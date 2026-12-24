@@ -2,6 +2,7 @@
 // surface that upwelling and shear keep smoothing and roughening. Reflections come from a mirrored
 // render of the city, spread by whatever part of the wave slopes a pixel cannot resolve.
 #include <mad_surface>
+#include <mad_shore>
 uniform sampler2D tWaves;
 uniform sampler2D tCurrents; // R silt, G smoothness, BA tilt
 uniform vec4 uScroll;        // how far each band has travelled, in tiles
@@ -10,9 +11,10 @@ uniform vec2 uWaveDir;       // direction the wind waves run, world xz
 uniform sampler2D tReflect;
 uniform mat4 uReflectMat;
 uniform vec4 uReflect;     // x enabled, y mip count, z pixel angle, w target distance
-uniform sampler2D tFlow;   // RG velocity (m/s, biased), B turbulence, A minimum stage at which the river reaches this point
-uniform vec4 uFlowRect;
-uniform vec4 uFlowInfo;    // x speed scale, y default speed, z map ready, w stage in metres
+uniform sampler2D tFlow;   // RG velocity (m/s, biased), B broken water; low water in the lower half, high water in the upper
+uniform vec4 uFlowRect;    // minimum east and north, one over width and height
+uniform vec4 uFlowInfo;    // x speed scale, y default speed, z maps ready, w share of the high-water field
+uniform vec3 uHarbour;     // colour of slack, settled water
 uniform float uRain;
 uniform sampler2D tWake;   // R turbulence, G foam, BA slope
 uniform vec4 uWakeRect;
@@ -47,20 +49,38 @@ void main() {
   vec2 dx = dFdx(p), dy = dFdy(p);
 
   // Current: direction and speed from the solved flow field.
-  vec2 fuv = (vec2(p.x, -p.y) - uFlowRect.xy) * uFlowRect.zw;
+  vec2 en = vec2(p.x, -p.y);
   vec2 vel = vec2(-0.25, 1.0) * uFlowInfo.y;
-  float turb = 0.0;
-  if (uFlowInfo.z > 0.5 && max(abs(fuv.x - 0.5), abs(fuv.y - 0.5)) < 0.5) {
-    vec4 fl = texture(tFlow, fuv);
-    if (fl.a > 0.0 && fl.a * 25.0 - 8.0 > uFlowInfo.w) discard; // land the river has not reached at this stage
-    vel = vec2(fl.r - 0.5, 0.5 - fl.g) * 8.0 * uFlowInfo.x;
-    turb = fl.b;
+  float turb = 0.0, slack = 0.0, overbank = 0.0;
+#ifdef STILL
+  vel = vec2(0.02, 0.01);
+  slack = 1.0;
+#else
+  if (uFlowInfo.z > 0.5) {
+    // Levees and high ground: the river stands here only once it has found a way in.
+    // Close by, the ground itself draws the waterline; from afar this map does, on both sides of it.
+    float arrival = arrivalAt(en);
+    if (arrival > uWaterLevel + (dist * uPixel > mix(0.18, 0.34, hash12(gl_FragCoord.xy)) ? 0.0 : 1.0)) discard;
+    overbank = smoothstep(2.0, 6.0, arrival);
+    vec2 fuv = (en - uFlowRect.xy) * uFlowRect.zw;
+    vec2 edge = abs(fuv - 0.5);
+    float in_ = 1.0 - smoothstep(0.47, 0.5, max(edge.x, edge.y));
+    if (in_ > 0.0) {
+      vec3 lo = texture(tFlow, vec2(fuv.x, clamp(fuv.y, 0.002, 0.998) * 0.5)).rgb;
+      vec3 hi = texture(tFlow, vec2(fuv.x, clamp(fuv.y, 0.002, 0.998) * 0.5 + 0.5)).rgb;
+      vec3 f = mix(lo, hi, uFlowInfo.w);
+      vec2 v = (f.rg * 255.0 - 128.0) * (4.0 / 127.0);
+      vel = mix(vel, vec2(v.x, -v.y) * uFlowInfo.x, in_);
+      turb = max(f.b, 0.0) * in_;
+    }
+    slack = 1.0 - smoothstep(0.08, 0.5, length(vel));
   }
+#endif
 
   vec4 wk = vec4(0.0);
   vec2 wuv = (vec2(p.x, -p.y) - uWakeRect.xy) * uWakeRect.zw;
   float wedge = max(abs(wuv.x - 0.5), abs(wuv.y - 0.5));
-  if (wedge < 0.5) wk = texture(tWake, wuv) * smoothstep(0.5, 0.46, wedge);
+  if (wedge < 0.5) wk = texture(tWake, wuv) * (1.0 - smoothstep(0.46, 0.5, wedge));
 
   // Upwelling and shear, drawn out along the stream. The larger the pattern, the longer it lasts.
   const vec2 LONG = vec2(1.0, 0.5);
@@ -70,7 +90,7 @@ void main() {
   w0 = advect(p, vel, 320.0, a0, a1);
   vec4 c1 = mix(texture(tCurrents, a1.yx * vec2(0.45, 1.0) / 640.0 + 0.37), texture(tCurrents, a0.yx * vec2(0.45, 1.0) / 640.0 + 0.37), w0);
   float smoothness = saturate(c0.g * 0.72 + c1.g * 0.42 - 0.07);
-  float ripple = mix(1.32, 0.52, smoothness * smoothness * (3.0 - 2.0 * smoothness)) * (1.0 + turb * 0.8);
+  float ripple = mix(1.32, 0.52, smoothness * smoothness * (3.0 - 2.0 * smoothness)) * (1.0 + turb * 0.9) * (1.0 - 0.35 * slack);
   ripple *= 1.0 - 0.7 * saturate(wk.r);
 
   w0 = advect(p, vel, 16.0, a0, a1);
@@ -89,7 +109,7 @@ void main() {
   float resolved = dot(s0.xy, s0.xy) + dot(s1.xy, s1.xy) + dot(s2.xy, s2.xy) + dot(s3.xy, s3.xy);
   // What the pixel averages over, plus ripples finer than the texture and rain.
   float var = max(m2 - resolved, 0.0) + 0.0012 * ripple * ripple + uRain * 0.012 + wk.r * 0.003;
-  slope += (c0.ba - 0.5) * 0.05 * (0.4 + uFlowInfo.x) + wk.ba;
+  slope += (c0.ba - 0.5) * 0.05 * (0.15 + min(length(vel), 2.5) * 0.6 + turb) + wk.ba;
 
   vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
   float nv = max(dot(N, V), 0.015);
@@ -111,6 +131,7 @@ void main() {
     r.y = abs(r.y) + 0.002;
     r = normalize(r);
     vec3 c = envRadiance(r, 0.06 + sigma * 1.2);
+#ifndef STILL
     if (uReflect.x > 0.5) {
       vec4 q = uReflectMat * vec4(world + r * uReflect.w, 1.0);
       vec2 uv = q.xy / q.w * 0.5 + 0.5;
@@ -122,6 +143,7 @@ void main() {
         c = mix(c, textureLod(tReflect, uv, lod).rgb, inside);
       }
     }
+#endif
     refl += c * w; wsum += w;
   }
   refl /= wsum;
@@ -143,9 +165,9 @@ void main() {
   vec3 E = skyIrradiance(vec3(0.0, 1.0, 0.0)) + uKeyColor * max(uKeyDir.y, 0.0) * sh * uExposure;
   vec3 lm = lightMapAt(p);
   E += (lm.r * uLampLevel * uLampColor + lm.g * uWarmLevel * vec3(1.0, 0.78, 0.52)) * uExposure * powerAt(p);
-  float silt = (c0.r - 0.5) * 0.45 + (c1.r - 0.5) * 0.5;
-  vec3 body = uMud * (1.0 + silt + 0.25 * wk.r) * mix(vec3(1.0), vec3(1.06, 1.0, 0.92), saturate(silt * 2.0 + 0.5)) * E / PI;
-  float foam = saturate(wk.g + turb * 0.25 * smoothstep(0.55, 0.9, c0.g));
+  float silt = ((c0.r - 0.5) * 0.22 + (c1.r - 0.5) * 0.26) * (1.0 - slack);
+  vec3 body = mix(uMud, mix(uHarbour, uMud * 0.8, overbank * 0.75), slack) * (1.0 + silt + 0.25 * wk.r + 0.2 * turb) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), saturate(silt * 2.0 + 0.5)) * E / PI;
+  float foam = saturate(wk.g + turb * 0.22 * smoothstep(0.62, 0.95, c0.r + (c1.g - 0.5) * 0.3));
   vec3 col = mix(body, vec3(0.62, 0.58, 0.50) * E / PI, foam * 0.7);
   col = col * (1.0 - F) + refl * F * (1.0 - foam * 0.7) + spec * (1.0 - foam);
   outColor = vec4(applyAtmosphere(col, world), 1.0);

@@ -72,6 +72,7 @@ vec3 envBRDF(vec3 f0, float rough, float nv) {
   return f0 * ab.x + ab.y;
 }
 
+#ifndef MAD_NO_SHADE // vertex shaders use the functions above but cannot discard
 /** Full lighting for one opaque surface. Returns exposed radiance with atmosphere applied. */
 vec3 shadeSurface(Surface s, vec3 world) {
   if (world.y < uClipY) discard;
@@ -120,4 +121,5 @@ vec3 shadeSurface(Surface s, vec3 world) {
   L += s.emissive * uExposure;
   return applyAtmosphere(L, world);
 }
+#endif
 #endif

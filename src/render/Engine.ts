@@ -150,6 +150,10 @@ export class Engine {
     m.lookAt(m.position.clone().add(fwd))
     m.updateMatrixWorld()
     m.updateProjectionMatrix()
+    // The picture may stand aside for an open panel; the mirror then looks the same way, left and right swapped.
+    const v = cam.view
+    if (v?.enabled) m.setViewOffset(v.fullWidth, v.fullHeight, -v.offsetX / wide, v.offsetY / wide, v.width, v.height)
+    else if (m.view?.enabled) m.clearViewOffset()
     const camSave = G.uCam.value.clone()
     const pixelSave = G.uPixel.value
     const clipSave = G.uClipY.value

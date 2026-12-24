@@ -1,0 +1,628 @@
+/* Scenarios. */
+.scenarios > li {
+  position: relative;
+  border-bottom: 1px solid var(--hair);
+}
+
+.scenarios > li.on::before {
+  content: '';
+  position: absolute;
+  left: -1.25rem;
+  top: 0.9rem;
+  bottom: 0.9rem;
+  width: 3px;
+  background: var(--amber);
+}
+
+.scenario {
+  display: grid;
+  grid-template-columns: 1fr;
+  width: 100%;
+  padding: 0.8rem 0 0.85rem;
+}
+
+.scenario-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.scenario b {
+  font-size: 1.08rem;
+  font-weight: 640;
+  line-height: 1.4;
+}
+
+.scenario .quiet {
+  font-size: 0.86rem;
+}
+
+.scenario .text {
+  margin-top: 0.3rem;
+  font-size: 0.9rem;
+  color: var(--paper-2);
+}
+
+.on > .scenario .text {
+  color: var(--paper);
+}
+
+.scenario:hover b {
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.24em;
+}
+
+.scenario-more {
+  padding-bottom: 0.95rem;
+}
+
+.timetable {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.52rem 1rem;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.timetable li {
+  display: contents;
+}
+
+.timetable .when {
+  color: var(--paper-2);
+}
+
+.timetable .link {
+  justify-self: start;
+  text-wrap: pretty;
+}
+
+/* A third column only where there is something to say in it. */
+.timetable:has(.quiet) {
+  grid-template-columns: max-content max-content 1fr;
+}
+
+.timetable .quiet {
+  text-align: right;
+}
+
+.sources {
+  margin-top: 0.55rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--paper-2);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.sources a {
+  color: var(--paper-2);
+}
+
+/* Levers. */
+.levers section {
+  padding: 0 0 1.15rem;
+  margin-bottom: 1.05rem;
+  border-bottom: 1px solid var(--hair);
+}
+
+.levers section > h3 {
+  margin-bottom: 0.5rem;
+}
+
+.lever-line {
+  display: grid;
+  grid-template-columns: 3.4rem 1fr;
+  align-items: center;
+}
+
+.radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0;
+  margin: 0 -0.65rem 0.3rem;
+}
+
+.radios .key {
+  min-height: 2.35rem;
+  padding: 0 0.65rem;
+  color: var(--paper-2);
+  font-weight: 520;
+}
+
+.radios .key[aria-checked='true'] {
+  color: var(--paper);
+}
+
+.radios .lamp::after {
+  left: 0.65rem;
+  right: 0.65rem;
+  bottom: 0.32rem;
+}
+
+.switch {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 2.5rem;
+}
+
+.switch-name small {
+  margin-left: 0.5rem;
+  color: var(--paper-2);
+}
+
+.switch-state {
+  color: var(--paper-2);
+}
+
+.switch-body {
+  position: relative;
+  width: 2.3rem;
+  height: 1.1rem;
+  background: #02040a;
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  border-radius: 2px;
+}
+
+.switch-body::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  bottom: 2px;
+  width: 0.95rem;
+  background: #8c8677;
+  border-radius: 1px;
+  transition:
+    transform var(--quick) var(--ease),
+    background var(--quick);
+}
+
+.switch[aria-checked='true'] .switch-body::after {
+  transform: translateX(calc(2.3rem - 0.95rem - 4px));
+  background: #e4dccb;
+}
+
+.switch:hover .switch-body {
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+
+/* The gauge: black figures on a white staff, and brown water in front of it. */
+.gauge {
+  display: grid;
+  grid-template-columns: 4.6rem 1fr;
+  gap: 0 1.1rem;
+}
+
+.gauge-staff {
+  width: 4.6rem;
+  background: var(--paper);
+  overflow: hidden;
+  cursor: ns-resize;
+}
+
+.gauge-paint i {
+  position: absolute;
+  left: 0;
+  width: 0.7rem;
+  height: 3px;
+  margin-top: -1.5px;
+  background: #14100a;
+}
+
+.gauge-paint .ten {
+  width: 1.3rem;
+}
+
+.gauge-paint b {
+  position: absolute;
+  left: 1.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 1.02rem;
+  font-weight: 760;
+  font-stretch: 84%;
+  line-height: 1;
+  font-style: normal;
+  color: #14100a;
+}
+
+.gauge-water {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--v) * 100%);
+  background: linear-gradient(rgb(94 78 56 / 0.72), rgb(52 46 38 / 0.9));
+}
+
+.gauge-line {
+  position: absolute;
+  inset: auto 0 calc(var(--v) * 100%);
+  height: 3px;
+  margin-bottom: -1.5px;
+  background: var(--amber);
+  box-shadow: 0 0 0 1px rgb(20 16 10 / 0.55);
+}
+
+.gauge-side {
+  position: relative;
+}
+
+.gauge-value {
+  position: absolute;
+  left: 0;
+  top: 33%;
+  z-index: 1;
+}
+
+.gauge-value b {
+  display: block;
+  font-size: 1.75rem;
+  font-weight: 600;
+  font-stretch: 94%;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.gauge-marks {
+  position: relative;
+}
+
+.gauge-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: 3.3rem 1fr;
+  gap: 0.4rem;
+  height: 24px;
+  margin-top: -12px;
+  align-items: center;
+  font-size: 0.86rem;
+}
+
+.gauge-mark::before {
+  content: '';
+  position: absolute;
+  left: -1.1rem;
+  top: 50%;
+  width: 0.85rem;
+  height: 1px;
+  background: var(--brass);
+  transform-origin: right;
+  transform: skewY(calc(var(--lean) * -1.2 * 1deg / 1px));
+}
+
+.gauge-mark b {
+  text-align: right;
+  font-weight: 580;
+}
+
+.gauge-mark span {
+  color: var(--paper-2);
+  white-space: nowrap;
+}
+
+.gauge-mark:hover span {
+  color: var(--paper);
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+}
+
+.gauge-effect {
+  grid-column: 1 / -1;
+  min-height: 2.7em;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.gauge > .link {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 0.3rem;
+}
+
+/* Places. */
+.places h3 {
+  margin: 1.35rem 0 0.2rem;
+  color: var(--brass);
+  font-size: 0.92rem;
+}
+
+.places h3:first-child {
+  margin-top: 0;
+}
+
+.place {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3rem;
+  margin-right: -0.7rem;
+  border-top: 1px solid var(--hair);
+}
+
+.places ul li:first-child {
+  border-top: 0;
+}
+
+.place-go {
+  flex: 1;
+  padding: 0.62rem 0 0.68rem;
+}
+
+.place-go b {
+  display: block;
+  font-weight: 620;
+  font-size: 0.98rem;
+}
+
+.place-go span {
+  display: block;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: var(--paper-2);
+}
+
+.place-go:hover b,
+.ride:hover b {
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.24em;
+}
+
+.place .icon-key {
+  margin-top: 0.35rem;
+  color: var(--paper-2);
+}
+
+.rides {
+  margin-top: 0.7rem;
+}
+
+.ride {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 0.9rem;
+  width: 100%;
+  padding: 0.62rem 0 0.66rem 0.9rem;
+  border-top: 1px solid var(--hair);
+}
+
+.ride::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.8rem;
+  bottom: 0.8rem;
+  width: 3px;
+  background: var(--c);
+}
+
+.ride b {
+  font-weight: 600;
+}
+
+.ride span:nth-child(2) {
+  grid-column: 1;
+  font-size: 0.88rem;
+  color: var(--paper-2);
+}
+
+.ride .speed {
+  grid-area: 1 / 2 / 3;
+  align-self: center;
+  color: var(--paper-2);
+}
+
+.ride[aria-pressed='true'] {
+  color: var(--amber);
+}
+
+.find {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--hair);
+}
+
+.finds {
+  margin-top: 0.8rem;
+}
+
+.find h4 {
+  font-size: 0.98rem;
+  font-weight: 620;
+}
+
+.find p {
+  font-size: 0.9rem;
+}
+
+.find.open p {
+  color: var(--paper-2);
+}
+
+/* Date and time. */
+.time section {
+  margin-top: 1.4rem;
+}
+
+.time-date {
+  font-size: 1.3rem;
+  font-weight: 580;
+  line-height: 1.25;
+}
+
+.time-set {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0.7rem 0 0 -0.55rem;
+}
+
+.time-set .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.time-set .icon-key {
+  width: 2.2rem;
+}
+
+/* All seven speeds on one line, like the settings of a tape machine. */
+.time .radios {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  margin: 0 -0.4rem;
+}
+
+.time .radios .key {
+  padding: 0 0.4rem;
+  font-size: 0.84rem;
+  font-stretch: 84%;
+}
+
+.time .radios .lamp::after {
+  left: 0.4rem;
+  right: 0.4rem;
+}
+
+/* The browser's own clock button only takes room the figures need. */
+.time-set input[type='time']::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.ui input {
+  min-width: 0;
+  height: 2.4rem;
+  box-sizing: border-box;
+  padding: 0 0.6rem;
+  background: #02040a;
+  border: 1px solid var(--hair-2);
+  border-radius: 2px;
+  color-scheme: dark;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ui input:hover {
+  border-color: var(--brass);
+}
+
+.time-set input[type='date'] {
+  flex: 1.4;
+}
+
+.time-set input[type='time'] {
+  flex: 1;
+  margin-left: 0.3rem;
+}
+
+.time-level {
+  margin: 0.15rem 0 0.7rem;
+}
+
+.time-level b {
+  font-weight: 640;
+}
+
+.chart {
+  position: relative;
+  height: 4.6rem;
+  background: #02040a;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.time-river .chart:last-of-type {
+  height: 5.6rem;
+}
+
+.chart canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.chart-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--amber);
+  pointer-events: none;
+}
+
+.chart-legend {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.25rem 0 0.8rem;
+  font-size: 0.78rem;
+  color: var(--paper-2);
+}
+
+.time section > .quiet {
+  margin-top: 0.8rem;
+  font-size: 0.86rem;
+}
+
+.time section > h3 {
+  margin-bottom: 0.45rem;
+}
+
+/* Keep this moment, and More. */
+.share {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.share-link {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.link-field {
+  width: 100%;
+  font-size: 0.82rem;
+  color: var(--paper-2);
+}
+
+.more-item {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  width: 100%;
+  min-height: max(3rem, 46px);
+  border-top: 1px solid var(--hair);
+  font-size: 1rem;
+}
+
+.more-item .icon {
+  color: var(--brass);
+}
+
+.more-item[aria-pressed='true'] .icon {
+  color: var(--amber);
+}
+
+@media (pointer: coarse) {
+  .ui input {
+    height: max(2.75rem, 44px);
+    /* Smaller than 16 px makes phones zoom the page when the field is touched. */
+    font-size: 16px;
+  }
+  .switch,
+  .radios .key {
+    min-height: max(2.75rem, 44px);
+  }
+  .timetable {
+    row-gap: 0.1rem;
+    align-items: center;
+  }
+}

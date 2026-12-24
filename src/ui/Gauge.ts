@@ -1,0 +1,83 @@
+/** The river gauge: a painted staff like the ones bolted to bridge piers, with the river standing against it. */
+import { RECORD_HIGH, RECORD_LOW } from '../city/levers'
+import { RIVER_MARKS, riverEffect, type RiverMark } from '../city/scenarios'
+import { h, setText } from './dom'
+import { feet, figure } from './format'
+import type { Host } from './host'
+import { Slider } from './Slider'
+import { spread } from './controls'
+
+const HEIGHT = 320
+const SPAN = RECORD_HIGH - RECORD_LOW
+const y = (ft: number) => HEIGHT * (1 - (ft - RECORD_LOW) / SPAN)
+
+export class Gauge {
+  readonly root: HTMLElement
+  private slider: Slider
+  private value = h('b')
+  private basis = h('span', { class: 'quiet' })
+  private effect = h('p', { class: 'gauge-effect' })
+  private back = h('button', { class: 'link', onclick: () => this.host.session.setLever('stage', undefined) }, 'Back to the level of the day')
+
+  constructor(private host: Host) {
+    this.slider = new Slider({
+      label: 'River stage at Memphis',
+      min: RECORD_LOW,
+      max: RECORD_HIGH,
+      step: 0.5,
+      page: 5,
+      value: 0,
+      vertical: true,
+      class: 'gauge-staff',
+      text: (v) => `${feet(v)}. ${riverEffect(v) ?? ''}`,
+      snap: (v) => RIVER_MARKS.find((m) => m.date && Math.abs(m.ft - v) < 0.35)?.ft ?? v,
+      onInput: (v) => host.session.setLever('stage', v),
+      reset: () => host.session.setLever('stage', undefined),
+    })
+    this.slider.root.style.height = `${HEIGHT}px`
+    const ticks: Node[] = []
+    for (let ft = -10; ft <= 48; ft += 2)
+      ticks.push(h('i', { class: ft % 10 === 0 ? 'ten' : '', style: `top:${y(ft).toFixed(1)}px` }, ft % 10 === 0 ? h('b', {}, figure(ft)) : null))
+    this.slider.root.append(
+      h('div', { class: 'gauge-paint', 'aria-hidden': 'true' }, ...ticks),
+      h('i', { class: 'gauge-water', 'aria-hidden': 'true' }),
+      h('i', { class: 'gauge-line', 'aria-hidden': 'true' }),
+    )
+    const dated = RIVER_MARKS.filter((m): m is RiverMark & { date: readonly [number, number, number] } => !!m.date)
+    const at = spread(
+      dated.map((m) => y(m.ft)),
+      24,
+      8,
+      HEIGHT - 8,
+    )
+    const marks = h(
+      'div',
+      { class: 'gauge-marks', style: `height:${HEIGHT}px` },
+      ...dated.map((m, i) =>
+        h(
+          'button',
+          {
+            class: 'gauge-mark',
+            style: `top:${at[i]!.toFixed(1)}px;--lean:${(y(m.ft) - at[i]!).toFixed(1)}px`,
+            'aria-label': `${feet(m.ft, 2)}, ${m.label}, ${m.date[0]}`,
+            onclick: () => host.session.setLever('stage', m.ft),
+          },
+          h('b', {}, figure(m.ft, 2)),
+          h('span', {}, m.label.replace(/^(Crest|Low) of \d+$/u, '$1'), ' ', h('small', {}, String(m.date[0]))),
+        ),
+      ),
+    )
+    this.root = h('div', { class: 'gauge' }, this.slider.root, h('div', { class: 'gauge-side' }, h('p', { class: 'gauge-value' }, this.value, this.basis), marks))
+    this.root.append(this.effect, this.back)
+  }
+
+  refresh(): void {
+    const { session } = this.host
+    const note = session.stageNote()
+    if (!this.slider.held) this.slider.show(note.ft)
+    setText(this.value, feet(note.ft, note.basis === 'observed' ? 2 : 1))
+    setText(this.basis, note.text)
+    setText(this.effect, riverEffect(note.ft) ?? (note.ft < 0 ? 'Below zero on the gauge: sandbars come out along both banks.' : 'Inside its banks.'))
+    this.back.hidden = session.byHand.stage === undefined
+  }
+}

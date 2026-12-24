@@ -33,7 +33,8 @@ export function castShadow(mesh: Mesh, depthMaterial: Material): Mesh {
   return twin
 }
 
-const RADII = [1, 5, 26]
+/** Half width of each cascade, times the reach. */
+export const RADII = [1, 5, 26]
 
 export class Shadows {
   private targets: WebGLRenderTarget[]

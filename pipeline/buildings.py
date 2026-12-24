@@ -1,190 +1,645 @@
-"""Turns footprints, structure records and lidar heights into building tiles.
+"""Builds every building that is not modelled by hand: measured shapes, streets, ages and materials into tiles.
 
-    python pipeline/buildings.py
+    python pipeline/buildings.py [--jobs 2] [--area e0 n0 e1 n1] [--as-is]
 
-First version: Overture footprints and heights with attributes from the National Structure Inventory.
+Steps: building_sources (outlines and records), building_fit (shapes from lidar, cached), building_site (fronts, walls,
+ground), building_looks (what it is made of), building_format (tiles). --as-is uses only shapes already measured.
+Writes near/ (everything, 1.28 km tiles), far/ (large and tall buildings only, 5.12 km tiles), names.bin and index.json.
 """
+import argparse
 import collections
+import functools
+import gc
 import json
-import sys
+import multiprocessing as mp
+import time
 
 import duckdb
 import numpy as np
-import pyproj
 import rasterio
 import shapely
 from scipy.spatial import cKDTree
 
-from building_format import *  # noqa: F403
-from building_format import encode_tile
-from common import GAUGE_ZERO, LOCAL_CRS, OUT, RAW, ROOT_MIN, fresh_dir, tile_size, write_index
+import building_fit as fitting
+import building_format as F
+import building_looks as L
+import building_parts as bp
+import building_roofs as br
+from building_site import INNER, Streets, Surroundings, node, outer_edges, plain, side_of
+from building_sources import Ground, buildings, osm_tags, streets, without_doubles
+from common import OUT, RAW, ROOT_MIN, fresh_dir, gz, linear_to_srgb, srgb_to_linear, tile_bounds, tile_size, write_index
 
-BRICK = [(132, 76, 58), (146, 88, 66), (120, 66, 52), (158, 104, 80), (112, 70, 58), (164, 120, 92)]
-PALE = [(206, 200, 188), (190, 184, 170), (214, 210, 202), (178, 172, 160), (196, 188, 168)]
-SIDING = [(214, 212, 204), (198, 200, 196), (186, 192, 190), (208, 200, 180), (150, 158, 160), (196, 180, 150), (120, 128, 128), (222, 220, 214)]
-METAL = [(176, 178, 176), (196, 194, 186), (150, 156, 160), (204, 202, 196), (168, 160, 146)]
+NEAR, FAR = 6, 4
+S = {}
 
 
-def read_footprints():
+@functools.lru_cache(maxsize=12)
+def _fits(tile):
+    return fitting.load(tile)
+
+
+def fit_of(i):
+    c = S["cen"][i]
+    s = tile_size(NEAR)
+    t = (int((c[0] - ROOT_MIN) // s), int((c[1] - ROOT_MIN) // s))
+    return _fits(t).get(S["key"][i])
+
+
+# ---------------------------------------------------------------------------------------------------- colours of roofs
+
+
+class Pictures:
+    """Aerial colour of roofs, moved by the lean of the picture where that is known."""
+
+    def __init__(self):
+        d = RAW / "imagery"
+        self.albedo = [rasterio.open(d / f) for f in ("r0_albedo.tif", "r1_albedo.tif") if (d / f).exists()]
+        self.raw = [rasterio.open(d / f) for f in ("r0_2025_030.tif", "r1_2025.tif") if (d / f).exists()]
+        self.lean = None
+        if (d / "lean_reader.py").exists() and (d / "lean_field.npz").exists():
+            import importlib.util
+
+            spec = importlib.util.spec_from_file_location("lean_reader", d / "lean_reader.py")
+            m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(m)
+            self.lean = m.Lean("2025")
+
+    def window(self, bounds):
+        """Reads the block of pixels over one tile once: [(array, e0, n1, res, kind)] finest first."""
+        out = []
+        for kind, sets in (("albedo", self.albedo), ("naip", self.raw)):
+            for d in sets:
+                b = d.bounds
+                if b.left >= bounds[2] or b.right <= bounds[0] or b.bottom >= bounds[3] or b.top <= bounds[1]:
+                    continue
+                k = max(1, int(round(0.6 / d.res[0])))
+                w = rasterio.windows.from_bounds(*bounds, d.transform).round_offsets().round_lengths()
+                a = d.read([1, 2, 3, 4], window=w, boundless=True, fill_value=0, out_shape=(4, max(1, int(w.height) // k), max(1, int(w.width) // k)))
+                t = d.window_transform(w)
+                out.append((a, t.c, t.f, d.res[0] * w.width / a.shape[2], kind))
+        return out
+
+    def roof(self, wins, poly, c, h):
+        """Median colour of the sunlit, bare part of a roof as sRGB albedo, and how much of it was seen."""
+        b = poly.bounds
+        step = float(np.clip(np.sqrt(poly.area) / 9, 0.5, 6))
+        gx, gy = np.meshgrid(np.arange(b[0] + step / 2, b[2], step), np.arange(b[1] + step / 2, b[3], step))
+        inner = poly.buffer(-0.8)
+        p = np.stack([gx.ravel(), gy.ravel()], 1)
+        if not inner.is_empty:
+            shapely.prepare(inner)
+            p = p[shapely.contains_xy(inner, p[:, 0], p[:, 1])]
+        if len(p) < 4:
+            p = np.array([[poly.representative_point().x, poly.representative_point().y]])
+        for a, e0, n1, res, kind in wins:
+            q = p
+            if kind == "naip" and self.lean is not None and res < 1.0:
+                x, y = self.lean.image(p[:, 0], p[:, 1], h)
+                q = np.stack([x, y], 1)
+            col = ((q[:, 0] - e0) / res).astype(int)
+            row = ((n1 - q[:, 1]) / res).astype(int)
+            ok = (col >= 0) & (row >= 0) & (col < a.shape[2]) & (row < a.shape[1])
+            if ok.sum() < max(1, 0.6 * len(p)):
+                continue
+            v = a[:, row[ok], col[ok]].astype(np.float32)
+            if v[:3].max() == 0:
+                continue
+            if kind == "naip":
+                ndvi = (v[3] - v[0]) / np.maximum(v[3] + v[0], 1)
+                green = ndvi > 0.16
+                rgb = v[:3] / 255
+                lin = srgb_to_linear(rgb)
+                haze = np.array([0.018, 0.024, 0.032], np.float32)[:, None]
+                rgb = linear_to_srgb(np.clip((lin - haze) * np.array([0.60, 0.575, 0.53], np.float32)[:, None], 0.004, 0.75)) * 255
+            else:
+                green = v[3] > 90
+                rgb = v[:3]
+            bare = ~green
+            if bare.sum() < max(2, 0.12 * len(green)):
+                return None, 0.0
+            lum = rgb.sum(0)
+            t = np.percentile(lum[bare], 60)
+            sun = bare & (lum > 0.62 * t) & (lum < 1.5 * t)
+            return np.median(rgb[:, sun], axis=1), float(bare.mean())
+        return None, 0.0
+
+
+# --------------------------------------------------------------------------------------------- what research found out
+
+WALL_WORDS = [("glass", "glass"), ("curtain", "glass"), ("terra", "terracotta"), ("limestone", "stone"), ("stone", "stone"), ("marble", "stone"), ("granite", "stone"), ("stucco", "stucco"), ("precast", "precast"), ("concrete", "precast"), ("brick", "brick"), ("clapboard", "siding"), ("siding", "siding"), ("metal", "metal"), ("steel", "metal"), ("panel", "panel")]
+
+
+def notes(cen, area):
+    """Colours, windows and names of single buildings: {row: dict}."""
+    out = {}
+    tree = cKDTree(cen)
+    for e, n, b in W["research"]:
+        fp = b.get("footprint") or {}
+        x, y = fp.get("center_E") or e, fp.get("center_N") or n
+        if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+            x, y = e, n
+        hit = None
+        p = shapely.Point(x, y)
+        near = [i for i in tree.query_ball_point((x, y), 90) if S["geo"][i].distance(p) < 6]
+        if near:
+            hit = max(near, key=lambda i: (S["geo"][i].covers(p), area[i]))
+        if hit is None:
+            continue
+        o = dict(name=b.get("name"), year=L.first_year(b.get("year")), tier=b.get("tier"))
+        text = str(b.get("wall_material") or "").lower()
+        o["wallmat"] = next((m for w, m in sorted(WALL_WORDS, key=lambda q: text.find(q[0]) if q[0] in text else 999) if w in text), None)
+        if "paint" in text and o["wallmat"] == "brick":
+            o["wallmat"] = "painted"
+        for k in ("wall", "trim", "glass", "roof"):
+            v = b.get(k + "_srgb")
+            if isinstance(v, dict):
+                v = next((q for q in v.values() if isinstance(q, list)), None)
+            if isinstance(v, list) and len(v) == 3 and all(isinstance(q, (int, float)) for q in v):
+                o[k] = tuple(int(q) for q in v)
+        w = b.get("window_pattern") or {}
+        num = lambda k: w.get(k) if isinstance(w.get(k), (int, float)) else None
+        o.update(bay=num("bay_m"), floor=num("floor_m"), w=num("win_w_ratio"), h=num("win_h_ratio"))
+        o["night"] = str(b.get("night_lighting") or "")
+        out[hit] = o
+    p = RAW.parent / "research/facades_from_naip.json"
+    if p.exists():
+        row = {k: i for i, k in enumerate(S["tab"]["id"])}
+        for b in json.loads(p.read_text())["buildings"]:
+            i = row.get(b["overture_id"])
+            if i is None:
+                continue
+            o = out.setdefault(i, dict(name=b["name"], year=None, tier=2, wallmat=None, bay=None, floor=None, w=None, h=None, night=""))
+            if not o.get("floor") and b.get("floor_height_m"):
+                o["floor"] = b["floor_height_m"]
+            if not o.get("bay") and b.get("window_spacing_m"):
+                o["bay"] = b["window_spacing_m"]
+            if "wall" not in o and b.get("palette"):
+                v = max(b["palette"][:2], key=lambda q: q["share"])["srgb"]
+                o["wall"] = tuple(int(int(v[k : k + 2], 16) * 0.93) for k in (1, 3, 5))
+    return out
+
+
+def looks_like(name):
+    """A hint from the name where the records are silent."""
+    n = (name or "").lower()
+    for words, kind in ((("garage", "parking"), "parking"), (("hospital", "clinic", "medical center"), "hospital"), (("church", "cathedral", "temple", "chapel", "tabernacle"), "church"), (("school", "academy"), "school"), (("hotel", "inn ", "suites"), "hotel"), (("warehouse",), "loft")):
+        if any(w in n for w in words):
+            return kind
+    return None
+
+
+# ---------------------------------------------------------------------------------------------------------- one building
+
+
+def blocks_of(f, base, front, floor0):
+    """Blocks of a house with their roles, heights above the base."""
+    B = f["blocks"]
+    size = (B[:, 2] - B[:, 0]) * (B[:, 3] - B[:, 1])
+    ends = [B[:, 2].max(), B[:, 3].max(), -B[:, 0].min(), -B[:, 1].min()]
+    body = int(np.argmax(size))
+    top = br.ridge_height(B[body])
+    rows, porch = [], False
+    for k, b in enumerate(B):
+        role = F.BODY
+        eave = b[6] - base
+        reach = [b[2], b[3], -b[0], -b[1]][front]
+        deep = (b[2] - b[0]) if front in (0, 2) else (b[3] - b[1])
+        if f["home"] and k != body and len(B) > 1:
+            stand = eave - floor0
+            if deep <= 4.4 and reach > ends[front] - 1.2 and 1.6 < stand < 3.7 and br.ridge_height(b) < top - 0.25 and size[k] < 0.5 * size[body]:
+                role, porch = F.PORCH, True
+            elif stand < 3.2 and size[k] < 0.35 * size[body] and deep > 4.4 and b[4] == br.FLAT and size[k] < 48 and size[k] > 14:
+                role = F.CARPORT
+        rows.append((b[0], b[1], b[2], b[3], b[4], b[5], max(eave, 1.6), b[7], role))
+    return rows, porch
+
+
+def units_of(f, base, kind, home):
+    out = []
+    for q in f.get("units", []):
+        big = max(q["hu"], q["hv"])
+        small = min(q["hu"], q["hv"])
+        k = F.BOX
+        h = q["h"]
+        if q["round"]:
+            k = F.DRUM
+        elif home:
+            if small > 0.8 or h < 0.5:
+                continue
+            k = F.CHIMNEY
+        elif kind == L.K["church"] and q["peak"] > 5 and small < 5:
+            k, h = F.SPIRE, q["peak"]
+        elif h > 2.3 and small > 1.6:
+            k = F.PENTHOUSE
+        elif kind in (L.K["loft"], L.K["mainstreet"], L.K["factory"]) and big < 1.0 and h > 0.9:
+            k = F.CHIMNEY
+        out.append(dict(u=q["u"], v=q["v"], z=q["base"] - base - 0.05, hu=q["hu"], hv=q["hv"], h=min(h, 25), kind=k))
+    return out
+
+
+def far_parts(rec):
+    """The same building in a few large pieces, for the distance."""
+    if rec["form"] == F.TANK:
+        return rec
+    out = dict(rec, units=[q for q in rec["units"] if q["h"] > 2.5 and min(q["hu"], q["hv"]) > 2.0], extra=rec.get("extra"))
+    if rec["form"] == F.BLOCKS:
+        size = [(b[2] - b[0]) * (b[3] - b[1]) for b in rec["blocks"]]
+        keep = [b for b, a in zip(rec["blocks"], size) if a > 0.12 * max(size) and b[8] == F.BODY]
+        return dict(out, blocks=keep or rec["blocks"][:1], units=[])
+    groups = []
+    for p in sorted(rec["_flat"], key=lambda p: -p[1]):
+        poly, z = p
+        for g in groups:
+            if abs(g["z"] - z) < 1.6:
+                g["polys"].append(poly)
+                g["z"] = (g["z"] * g["a"] + z * poly.area) / (g["a"] + poly.area)
+                g["a"] += poly.area
+                break
+        else:
+            groups.append(dict(z=z, a=poly.area, polys=[poly]))
+    total = sum(g["a"] for g in groups)
+    parts = []
+    for g in groups:
+        if g["a"] < 0.04 * total and g["a"] < 60:
+            continue
+        u = shapely.union_all([p.buffer(0.06, join_style="mitre") for p in g["polys"]]).simplify(0.8)
+        for p in getattr(u, "geoms", [u]):
+            if p.geom_type != "Polygon" or p.area < 12:
+                continue
+            rings = []
+            for r, ccw in [(p.exterior, True)] + [(q, False) for q in p.interiors if shapely.Polygon(q).area > 60]:
+                c = np.asarray(r.coords)[:-1]
+                if (np.sum(c[:, 0] * np.roll(c[:, 1], -1) - np.roll(c[:, 0], -1) * c[:, 1]) > 0) != ccw:
+                    c = c[::-1]
+                rings.append([(x, y, F.STREET, 0.0) for x, y in c])
+            parts.append(dict(rings=rings, z=g["z"], b=0.0, c=0.0, lip=0.0))
+    return dict(out, parts=parts) if parts else None
+
+
+def _tile(job):
+    (tx, ty), rows = job
+    t0 = time.time()
+    tab, geo, cen, area = S["tab"], S["geo"], S["cen"], S["area"]
+    b = tile_bounds(NEAR, tx, ty)
+    pad = 60.0
+    box = (b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad)
+    ground = Ground(box)
+    wins = S["pictures"].window(box)
+    fits = _fits((tx, ty))
+    rows = [i for i in rows if fits.get(S["key"][i]) is not None]
+    # Walls of buildings with free outlines, all of them at once.
+    own, mid, nor, length, top, where = [], [], [], [], [], []
+    shapes = {}
+    for i in rows:
+        f = fits[S["key"][i]]
+        if f["path"] != "parts":
+            continue
+        rings = node(f["parts"])
+        side = outer_edges(rings)
+        shapes[i] = (rings, side)
+        for k, rr in enumerate(rings):
+            p = f["parts"][k]
+            for r, ring in enumerate(rr):
+                q = ring * F.STEP
+                nxt = np.roll(q, -1, 0)
+                d = nxt - q
+                l = np.hypot(d[:, 0], d[:, 1])
+                for e in np.nonzero(side[k][r] < 0)[0]:
+                    m = (q[e] + nxt[e]) / 2
+                    ca, sa = np.cos(f["ang"]), np.sin(f["ang"])
+                    nu, nv = d[e][1] / max(l[e], 1e-6), -d[e][0] / max(l[e], 1e-6)
+                    own.append(i)
+                    mid.append(bp.unrotate(m[None], f["c"], f["ang"])[0])
+                    nor.append((nu * ca - nv * sa, nu * sa + nv * ca))
+                    length.append(l[e])
+                    top.append(p["a"] + p["b"] * m[0] + p["c"] * m[1])
+                    where.append((i, k, r, e))
+    role_at, foot_at, front_wall = {}, {}, {}
+    if own:
+        own, mid, nor, length, top = np.array(own), np.array(mid), np.array(nor), np.array(length), np.array(top)
+        role, foot, _, _ = S["around"].roles(own, mid, nor, length, top, S["address"], S["first"])
+        for w, r, z, m, l in zip(where, role, foot, mid, length):
+            role_at[w], foot_at[w] = int(r), z
+            if r == F.FRONT:
+                front_wall.setdefault(w[0], []).append((l, m))
+    out, far, names, stats = [], [], [], collections.Counter()
+    for i in rows:
+        f = fits[S["key"][i]]
+        rec = {k: v[i] for k, v in tab.items()}
+        tags = S["tags"].get(rec["osm_ref"] or "", {})
+        note = S["notes"].get(i)
+        c, ang = f["c"], f["ang"]
+        e, n = float(cen[i, 0]), float(cen[i, 1])
+        home = f["home"]
+        r = np.random.default_rng([int(abs(e) * 10), int(abs(n) * 10), 77]).random(8)
+        taste = S["taste"][:, i]
+        year = float(S["year"][i])
+        old_town = bool(S["old_town"][i])
+        # Ground along the outline, and the plane that fits it best in the building's frame.
+        line = np.asarray(shapely.segmentize(geo[i].exterior, 6.0).coords)[:-1]
+        z = ground.at(line[:, 0], line[:, 1])
+        z = np.where(np.isfinite(z), z, f["ground"])
+        uv = bp.rotate(line, c, ang)
+        base = float(np.percentile(z, 4))
+        A = np.c_[np.ones(len(z)), uv]
+        fall = np.linalg.lstsq(A, z, rcond=None)[0] if len(z) >= 4 and np.ptp(z) > 0.15 else np.array([z.mean(), 0, 0])
+        first = S["first"][i]
+        front = side_of(first, ang) if first.any() else 3
+        second = S["second"][i]
+        corner = 0
+        if second.any():
+            s2 = side_of(second, ang)
+            corner = 1 if s2 == (front + 1) % 4 else 2 if s2 == (front + 3) % 4 else 0
+        flags = (F.MEASURED if f["src"] == "lidar" else 0) | (F.FINE if f["src"] == "lidar" and f["level"] == 0 else 0) | (F.OLD_TOWN if old_town else 0)
+        span_u, span_v = np.ptp(uv[:, 0]), np.ptp(uv[:, 1])
+        width = float(span_v if front in (0, 2) else span_u)
+        # The entrance: ground at the front plus a step or a crawl space.
+        if i in front_wall:
+            l, m = max(front_wall[i], key=lambda q: q[0])
+            entry = float(ground.at(np.array([m[0]]), np.array([m[1]]))[0])
+            entry = entry if np.isfinite(entry) else base
+        else:
+            ahead = (uv * np.array([(1, 0), (0, 1), (-1, 0), (0, -1)][front])).sum(1)
+            entry = float(np.median(z[ahead > ahead.max() - 1.5]))
+        step = (0.5 if year < 1948 else 0.2) if home and area[i] > 60 else 0.12
+        floor0 = float(np.clip(entry - base + step, 0, 25))
+        # Main wall height above the entrance.
+        if f["path"] == "blocks":
+            size = (f["blocks"][:, 2] - f["blocks"][:, 0]) * (f["blocks"][:, 3] - f["blocks"][:, 1])
+            high = float(f["blocks"][int(np.argmax(size)), 6])
+            peak = max(br.ridge_height(q) for q in f["blocks"])
+        elif f["path"] == "parts":
+            a = np.array([p["area"] for p in f["parts"]])
+            t = np.array([p["a"] + p["b"] * p["poly"].centroid.x + p["c"] * p["poly"].centroid.y for p in f["parts"]])
+            o = np.argsort(t)
+            high = float(t[o][np.searchsorted(np.cumsum(a[o]), 0.7 * a.sum())]) if len(t) > 1 else float(t[0])
+            peak = float(t.max())
+        else:
+            high = peak = f["eave"]
+        h = high - base - floor0
+        dated = 0
+        start = L.first_year(tags.get("start_date") or tags.get("construction_date"))
+        if note and note.get("year"):
+            year, dated = note["year"], 2
+        elif start:
+            year, dated = start, 2
+        elif S["period"].get(i):
+            lo, hi = S["period"][i]
+            fits_period = not (rec["class"] in ("apartments", "parking") and area[i] > 900) and peak - base < 45
+            if fits_period and not lo <= year <= hi:
+                year = lo + (hi - lo) * (0.35 * r[7] + 0.65 * taste[2])
+        kind, use = L.classify(rec, tags, f, area[i], peak - base - floor0 if f["path"] == "parts" else h, year, e, n, old_town, width)
+        guess = looks_like((note or {}).get("name") or tags.get("name") or rec["name"])
+        if guess and kind not in ("church", "school", "hospital", "parking", "tank") and not home:
+            kind = guess if guess != "loft" or year < 1950 else kind
+            use = dict(parking="garage", hospital="hospital", church="church", school="school", hotel="hotel", loft=use)[guess]
+        roof, seen = S["pictures"].roof(wins, geo[i], c, max(high - base, 2.5))
+        if roof is None and rec["roof_r"]:
+            lin = srgb_to_linear(np.array([rec["roof_r"], rec["roof_g"], rec["roof_b"]], np.float32) / 255)
+            if (rec["veg_frac"] or 0) < 0.5:
+                roof = linear_to_srgb(np.clip((lin - np.array([0.018, 0.024, 0.032])) * np.array([0.60, 0.575, 0.53]), 0.004, 0.75)) * 255
+        known = roof is not None
+        roof = tuple(roof) if known else (112 + 30 * (r[6] - 0.5), 106 + 30 * (r[6] - 0.5), 100 + 30 * (r[6] - 0.5))
+        d = L.dress(kind, use, rec, year, h, area[i], e, n, r, taste, roof, old_town, width)
+        roof = L.roof_colour(roof if known else (0, 0, 0), kind, d["roofmat"], r[6])
+        extra = None
+        if note:
+            extra = {}
+            for k in ("wall", "trim"):
+                if k in note:
+                    d[k] = note[k]
+            if note.get("wallmat"):
+                d["wallmat"] = note["wallmat"]
+            if "glass" in note:
+                extra["glass"] = note["glass"]
+            if note.get("floor") and 2.4 < note["floor"] < 9:
+                d["floor"] = note["floor"]
+            if note.get("bay") and 0.9 < note["bay"] < 12.5:
+                extra["bay"] = note["bay"]
+            if note.get("w") and note.get("h"):
+                extra["w"], extra["h"] = note["w"], note["h"]
+            if any(w in note.get("night", "").lower() for w in ("floodlit", "uplight", "washed", "lit at night")):
+                extra["night"] = 1
+        name = (note or {}).get("name") or tags.get("name") or rec["name"] or S["listed"].get(i)
+        porch = 0
+        blocks, parts, flat = [], [], []
+        if f["path"] == "blocks":
+            form = F.BLOCKS
+            blocks, has = blocks_of(f, base, front, floor0)
+            if has:
+                porch = 2
+            elif kind in ("shotgun", "bungalow", "foursquare", "villa", "harbor") and r[7] < 0.9 or kind in ("cottage", "tudor") and r[7] < 0.45 or kind in ("ranch", "suburb") and r[7] < 0.5:
+                porch = 1
+        elif f["path"] == "parts":
+            form = F.PARTS
+            rings, side = shapes[i]
+            for k, rr in enumerate(rings):
+                p = f["parts"][k]
+                rows_ = []
+                for q, ring in enumerate(rr):
+                    m = ring * F.STEP
+                    en = bp.unrotate(m, c, ang)
+                    zz = ground.at(en[:, 0], en[:, 1])
+                    zz = np.where(np.isfinite(zz), zz, base) - base
+                    row = []
+                    for v in range(len(m)):
+                        a = role_at.get((i, k, q, v), INNER)
+                        g = zz[v]
+                        if a in (F.PARTY, F.HIDDEN):
+                            g = max(min(foot_at[(i, k, q, v)] - base - 0.3, 25.5), zz[v])
+                        row.append((m[v, 0], m[v, 1], a, max(g, 0.0)))
+                    rows_.append(row)
+                if not rows_:
+                    continue
+                o = rows_[0][0]
+                pa = p["a"] + p["b"] * o[0] + p["c"] * o[1] - base
+                parts.append(dict(rings=rows_, z=pa, b=p["b"], c=p["c"], lip=p["lip"]))
+                cc = p["poly"].centroid
+                flat.append((p["poly"], p["a"] + p["b"] * cc.x + p["c"] * cc.y - base))
+            if not parts:
+                stats["empty"] += 1
+                continue
+        else:
+            form = F.TANK
+            blocks = [(-f["radius"], -f["radius"], f["radius"], f["radius"], 7, 0, f["eave"] - base, min(f["dome"] / f["radius"], 1.6), 0)]
+        units = units_of(f, base, L.K[kind], home)
+        if use == "hospital":
+            flags |= F.GENERATOR
+        if dated == 2:
+            flags |= F.EXACT_YEAR
+        if name:
+            flags |= F.NAMED
+        if f["src"] == "lean":
+            flags |= F.MEASURED
+        garage = 0
+        if kind in ("ranch", "suburb") and width > 13 and porch != 2:
+            garage = (1 if r[5] < 0.5 else 2) if r[4] < (0.45 if kind == "ranch" else 0.75) else 0
+        cell = (int((e - ROOT_MIN) // tile_size(NEAR)) & 3) | (int((n - ROOT_MIN) // tile_size(NEAR)) & 3) << 2
+        q = dict(
+            c=c, ang=ang, base=base, floor0=floor0, form=form, flags=flags, tilt=(float(fall[1]), float(fall[2])), kind=L.K[kind], use=L.USE[use],
+            wall=d["wall"], trim=d["trim"], accent=d["accent"], roof=roof, wallmat=L.WALL[d["wallmat"]], roofmat=L.ROOF[d["roofmat"]],
+            year=int(np.clip(round(year), 1801, 2054)) if year else 0, floor=d["floor"], ground=d["ground"], front=front | corner << 2 | porch << 4 | garage << 6, cell=0,
+            blocks=blocks, parts=parts, units=units, extra=extra, _flat=flat, _name=name, _dated=dated, _en=(e, n),
+        )  # fmt: skip
+        stats[kind] += 1
+        stats["src " + f["src"]] += 1
+        out.append(q)
+        tall = peak - base
+        if tall > 12.5 or area[i] > 1700 or tall > 8.5 and area[i] > 700 or form == F.TANK and area[i] > 250:
+            g = far_parts(q)
+            if g:
+                q["cell"] = 1  # in a near tile: this one also stands in the city-wide set
+                far.append((tall * np.sqrt(area[i]), dict({k: v for k, v in g.items() if k != "_flat"}, cell=cell)))
+    # Neighbours follow each other in the file: close in the scene, close in memory, small steps between numbers.
+    size = tile_size(NEAR)
+    key = lambda q: _morton(int((q["_en"][0] - b[0]) / size * 64), int((q["_en"][1] - b[1]) / size * 64))
+    out.sort(key=key)
+    for q in out:
+        if q["_name"]:
+            names.append((round(q["c"][0] * 10), round(q["c"][1] * 10), q["_name"], q["year"] if q["_dated"] == 2 else 0))
+    data = F.encode_tile(out, NEAR, tx, ty, "near") if out else b""
+    return (tx, ty), data, far, names, stats, len(out), time.time() - t0
+
+
+def _morton(x, y):
+    k = 0
+    for b in range(7):
+        k |= ((x >> b) & 1) << (2 * b) | ((y >> b) & 1) << (2 * b + 1)
+    return k
+
+
+def survey():
+    """What needs the whole city at once: ages, spread over each block group, and tastes shared by neighbours."""
     c = duckdb.connect()
-    c.execute("INSTALL spatial; LOAD spatial;")
-    q = f"""select id, height, num_floors, subtype, class, roof_shape, names.primary as name, ST_AsWKB(geometry) g
-            from '{RAW}/overture/building.parquet' where coalesce(is_underground,false)=false"""
-    r = c.execute(q).to_arrow_table()
-    geo = shapely.from_wkb(np.array(r["g"].to_pylist(), dtype=object))
-    t = pyproj.Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True)
-    geo = shapely.transform(geo, lambda p: np.stack(t.transform(p[:, 0], p[:, 1]), 1))
-    return r, geo
+    r = c.sql(f"select id, e, n, area_m2, acs_bg, nsi_bg_med_year from '{RAW}/structures/buildings_r1_joined.parquet' order by id").fetchnumpy()
+    cen, area = np.stack([r["e"], r["n"]], 1), np.asarray(r["area_m2"], float)
+    med = np.ma.filled(np.ma.masked_invalid(np.ma.asarray(r["nsi_bg_med_year"], float)), 0)
+    year, _ = L.years(dict(acs_bg=r["acs_bg"], nsi_bg_med_year=med), cen, cen, area)
+    taste = np.stack([L.ranks(L.Noise(100 + k, [70, 45, 160, 120, 90][k]).at(cen[:, 0], cen[:, 1])) for k in range(5)])
+    W.update(row={k: i for i, k in enumerate(r["id"])}, year=year.astype(np.float32), taste=taste.astype(np.float32), districts=L.districts(), streets=Streets(*streets()), research=L.research())
+    s = tile_size(FAR)
+    return sorted({(int(x), int(y)) for x, y in np.unique(np.floor((cen - ROOT_MIN) / s).astype(int), axis=0)})
 
 
-def pick(options, h):
-    return options[int(h * 9973) % len(options)]
+W = {}
 
 
-def attributes(area, h, sub, cls, occ, stories, year, btype, r):
-    """Chooses proportions, materials and habits from what the records say about a building."""
-    occ = occ or ""
-    f = dict(style=HOUSE, use=USE["house"], color=pick(SIDING, r), trim=(214, 210, 200), floor=3.0, bay=3.1, win=(0.34, 0.48), ground=0, flags=0)
-    home = sub == "residential" or occ.startswith("RES1") or occ.startswith("RES2") or (not occ and not sub and area < 330)
-    if cls in ("garage", "shed", "carport", "roof") or (area < 45 and not occ):
-        f.update(style=BLANK, use=USE["garage"])
-        return f, "small"
-    if home and area < 620 and h < 12 and not occ.startswith("RES3"):
-        brick = btype == "M" or r < 0.55
-        f.update(color=pick(BRICK, r * 7 % 1) if brick else pick(SIDING, r * 3 % 1), trim=(72, 60, 54) if brick else (226, 224, 216))
-        return f, "house"
-    if occ.startswith("RES3") or cls in ("apartments", "dormitory") or sub == "residential":
-        new = year > 1995
-        f.update(style=FLATS if new else MASONRY, use=USE["flats"], color=pick(PALE if new and r < 0.5 else BRICK, r * 5 % 1), floor=3.0, bay=3.4, win=(0.42, 0.55))
-        return f, "house" if h < 10 and area < 1200 else "flat"
-    if cls in ("parking", "garages") or occ == "COM10":
-        f.update(style=GARAGE, use=USE["garage"], color=(172, 168, 160), floor=3.1, bay=8.5, win=(0.93, 0.5))
-        return f, "flat"
-    if occ.startswith("IND") or occ == "COM2" or cls in ("warehouse", "industrial", "hangar", "manufacture") or sub == "industrial" or (area > 4000 and h < 14):
-        old = year < 1955 and r < 0.6
-        f.update(style=SHED, use=USE["warehouse"], color=pick(BRICK if old else METAL, r * 5 % 1), floor=6.0, bay=6.0, win=(0.6, 0.4), ground=1, trim=(120, 118, 112))
-        return f, "flat"
-    if occ == "REL1" or cls in ("church", "cathedral", "chapel") or sub == "religious":
-        f.update(style=MASONRY, use=USE["church"], color=pick(BRICK, r), floor=5.0, bay=4.0, win=(0.25, 0.62))
-        return f, "house" if area < 1200 else "flat"
-    if occ.startswith("EDU") or cls in ("school", "university", "college") or sub == "education":
-        f.update(style=RIBBON if year > 1950 else MASONRY, use=USE["school"], color=pick(BRICK, r), floor=3.9, bay=3.0, win=(0.62, 0.5), flags=1)
-        return f, "flat"
-    if occ == "COM6" or cls == "hospital" or sub == "medical":
-        f.update(style=RIBBON, use=USE["hospital"], color=pick(PALE, r), floor=4.1, bay=3.2, win=(0.7, 0.45), ground=2)
-        return f, "flat"
-    if occ == "RES4" or cls == "hotel":
-        f.update(style=MASONRY, use=USE["hotel"], color=pick(PALE, r), floor=3.0, bay=3.7, win=(0.5, 0.55), ground=2)
-        return f, "flat"
-    if occ.startswith("GOV") or sub == "civic":
-        f.update(style=FRAME, use=USE["civic"], color=pick(PALE, r), floor=4.0, bay=3.2, win=(0.5, 0.55), ground=2, flags=1)
-        return f, "flat"
-    if occ in ("COM4", "COM5", "COM7") or cls == "office":
-        st = MASONRY if year < 1948 else FRAME if year < 1968 else RIBBON if r < 0.5 else CURTAIN
-        f.update(style=st, use=USE["office"], color=pick(BRICK if st == MASONRY and r < 0.5 else PALE, r * 3 % 1), floor=3.8, bay=2.6, win={MASONRY: (0.46, 0.55), FRAME: (0.62, 0.6), RIBBON: (1.0, 0.48), CURTAIN: (0.95, 0.72)}[st], ground=2, flags=1)
-        return f, "flat"
-    # Shops, restaurants and everything unlabelled.
-    f.update(style=MASONRY, use=USE["retail"], color=pick(BRICK if r < 0.6 else PALE, r * 3 % 1), floor=3.9, bay=2.9, win=(0.42, 0.55), ground=1, flags=1)
-    if h > 24:
-        f["use"] = USE["office"]
-    return f, "flat"
+def prepare(tab, geo):
+    """Fronts, ages and names of one block of the city."""
+    S.clear()
+    _fits.cache_clear()
+    cen = shapely.get_coordinates(shapely.centroid(geo))
+    area = shapely.area(geo)
+    at = np.array([W["row"][i] for i in tab["id"]])
+    S.update(tab=tab, geo=geo, cen=cen, area=area, key=[fitting._key({"id": tab["id"][i]}, geo[i]) for i in range(len(geo))])
+    S["year"], S["taste"] = W["year"][at].astype(float), W["taste"][:, at]
+    S["tags"] = osm_tags(tab["osm_ref"])
+    S["address"] = [plain(S["tags"].get(r or "", {}).get("addr:street")) or None for r in tab["osm_ref"]]
+    S["old_town"] = shapely.contains_xy(L.DOWNTOWN, cen[:, 0], cen[:, 1])
+    harbor = shapely.contains_xy(L.HARBOR_TOWN, cen[:, 0], cen[:, 1])
+    S["year"][harbor] = 1990 + 16 * S["taste"][2][harbor]
+    period, listed = {}, {}
+    tree = shapely.STRtree(shapely.points(cen))
+    for g, name, kind, _ in W["districts"]:
+        if kind == "district" and g.geom_type != "Point":
+            p = L.period_of(name)
+            if p:
+                for i in tree.query(g, predicate="contains"):
+                    if i not in period or p[1] - p[0] < period[i][1] - period[i][0]:
+                        period[int(i)] = p
+        elif kind == "building":
+            near = tree.query(g.centroid.buffer(70))
+            spot = g.centroid if g.geom_type == "Point" else g.representative_point()
+            best = [i for i in near if geo[i].distance(spot) < 14 and area[i] > 60]
+            if best:
+                listed[int(max(best, key=lambda i: area[i]))] = name
+    S.update(period=period, listed=listed)
+    st = W["streets"]
+    S["first"], S["second"], _ = st.fronts(cen, np.sqrt(area) * 0.62, S["address"])
+    S["around"] = Surroundings(st, geo, fit_of)
+    S["notes"] = notes(cen, area)
+    S["pictures"] = W.setdefault("pictures", None) or Pictures()
+    W["pictures"] = S["pictures"]
 
 
-def clean_ring(ring, ccw):
-    p = np.asarray(ring.coords)[:-1]
-    a = 0.5 * np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1])
-    return p if (a > 0) == ccw else p[::-1]
-
-
-def rectangle(poly):
-    r = np.asarray(shapely.minimum_rotated_rectangle(poly).exterior.coords)[:4]
-    e1, e2 = r[1] - r[0], r[2] - r[1]
-    l1, l2 = np.hypot(*e1), np.hypot(*e2)
-    c = r.mean(0)
-    if l1 >= l2:
-        return c, l1 / 2, l2 / 2, np.arctan2(e1[1], e1[0])
-    return c, l2 / 2, l1 / 2, np.arctan2(e2[1], e2[0])
+def _block(job):
+    """One far tile and the sixteen near tiles inside it."""
+    (fx, fy), out, area, measure = job
+    b = tile_bounds(FAR, fx, fy)
+    m = 160
+    tab, geo = buildings([b[0] - m, b[1] - m, b[2] + m, b[3] + m])
+    if len(geo) == 0:
+        return (fx, fy), {}, [], collections.Counter(), 0, 0
+    tab, geo, _ = without_doubles(tab, geo)
+    if measure:
+        fitting.run(tab, geo, 1, only=b, quiet=True)
+    prepare(tab, geo)
+    s = tile_size(NEAR)
+    tiles = collections.defaultdict(list)
+    for i, (e, n) in enumerate(S["cen"]):
+        if b[0] <= e < b[2] and b[1] <= n < b[3] and not (area and not (area[0] < e < area[2] and area[1] < n < area[3])):
+            tiles[(int((e - ROOT_MIN) // s), int((n - ROOT_MIN) // s))].append(i)
+    sizes, names, far, stats = {}, [], [], collections.Counter()
+    for t, rows in sorted(tiles.items()):
+        if not (fitting.CACHE / f"{t[0]}_{t[1]}.pkl").exists():
+            continue
+        (tx, ty), data, f, nm, st, n, _ = _tile((t, rows))
+        if not n:
+            continue
+        (out / f"near/{tx}_{ty}.bin").write_bytes(data)
+        sizes[t] = (len(data), n)
+        names += nm
+        far += f
+        stats += st
+    size = 0
+    if far:
+        far.sort(key=lambda v: -v[0])
+        data = F.encode_tile([v[1] for v in far], FAR, fx, fy, "far")
+        size = len(data)
+        (out / f"far/{fx}_{fy}.bin").write_bytes(data)
+    return (fx, fy), sizes, names, stats, len(far), size
 
 
 def main():
-    radius = float(sys.argv[sys.argv.index("--radius") + 1]) if "--radius" in sys.argv else 1e9
-    tab, geo = read_footprints()
-    n = len(geo)
-    height = np.array([np.nan if v is None else v for v in tab["height"].to_pylist()], float)
-    floors = np.array([0 if v is None else v for v in tab["num_floors"].to_pylist()], int)
-    sub, cls = tab["subtype"].to_pylist(), tab["class"].to_pylist()
-    cen = shapely.get_coordinates(shapely.centroid(geo))
-    area = shapely.area(geo)
-    # Structure inventory: nearest record inside about a building's width.
-    c = duckdb.connect()
-    s = c.execute(f"select x, y, occtype, num_story, med_yr_blt, bldgtype from '{RAW}/structures/nsi2022.parquet'").fetchnumpy()
-    t = pyproj.Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True)
-    sx, sy = t.transform(s["x"], s["y"])
-    d, near = cKDTree(np.stack([sx, sy], 1)).query(cen, distance_upper_bound=60)
-    hit = d < np.maximum(8, np.sqrt(area) * 0.7)
-    dem = rasterio.open(RAW / "dem/aws_r1_8m.tif")
-    ground = dem.read(1)
-    inv = ~dem.transform
-    cx, cy = inv * (cen[:, 0], cen[:, 1])
-    ix, iy = np.clip(cx.astype(int), 0, dem.width - 1), np.clip(cy.astype(int), 0, dem.height - 1)
-    base = ground[iy, ix] - GAUGE_ZERO
-    tiles, far = collections.defaultdict(list), collections.defaultdict(list)
-    kinds = collections.Counter()
-    for i in range(n):
-        g = geo[i]
-        if g.geom_type == "MultiPolygon":
-            g = max(g.geoms, key=lambda p: p.area)
-        if area[i] < 12 or max(abs(cen[i])) > radius:
-            continue
-        r = (i * 0.6180339887) % 1
-        has = hit[i]
-        occ = s["occtype"][near[i]] if has else None
-        stories = float(s["num_story"][near[i]]) if has else 0
-        year = int(s["med_yr_blt"][near[i]]) if has else 1965
-        btype = s["bldgtype"][near[i]] if has else None
-        h = height[i]
-        if not np.isfinite(h):
-            h = floors[i] * 3.3 + 1 if floors[i] else stories * 3.4 + 0.8 if stories else (3.4 if area[i] < 60 else 5.2 if area[i] < 500 else 7.5)
-        f, form = attributes(area[i], h, sub[i], cls[i], occ, stories, year, btype, r)
-        kinds[f["style"]] += 1
-        g = g.simplify(0.35)
-        if g.is_empty or g.geom_type != "Polygon":
-            continue
-        b = float(base[i])
-        rings = [clean_ring(g.exterior, True)] + [clean_ring(q, False) for q in g.interiors if shapely.Polygon(q).area > 12]
-        rec = dict(f, base=b, polys=[], roofs=[])
-        if form == "house":
-            c0, hl, hw, ang = rectangle(g)
-            eave = max(2.6, min(h * 0.62, h - 1.0))
-            ridge = eave + min(hw * 0.55, 4.2)
-            rec["top"] = b + eave
-            rec["polys"] = [dict(rings=rings, z0=b - 0.8, z1=b + eave, flags=0 if g.area / (4 * hl * hw) > 0.6 else POLY_ROOF)]
-            rec["roofs"] = [dict(c=c0, hl=hl - 0.1, hw=hw - 0.1, angle=ang, eave=b + eave, ridge=b + ridge, type=HIP if r < 0.5 else GABLE, hip=min(1.0, hw / hl))]
-        else:
-            rec["top"] = b + h
-            rec["polys"] = [dict(rings=rings, z0=b - 1.5, z1=b + h, flags=POLY_ROOF | (POLY_PARAPET if area[i] > 120 and f["style"] != SHED else 0))]
-        size = h * np.sqrt(area[i])
-        q6 = tile_size(6)
-        rec["cell"] = (int((cen[i, 0] - ROOT_MIN) // q6) & 3) | (int((cen[i, 1] - ROOT_MIN) // q6) & 3) << 2
-        for level, store, ok in ((6, tiles, True), (4, far, h > 13 or area[i] > 1800)):
-            if ok:
-                q = tile_size(level)
-                store[(int((cen[i, 0] - ROOT_MIN) // q), int((cen[i, 1] - ROOT_MIN) // q))].append((size, rec))
-    total = {"near": 0, "far": 0}
+    a = argparse.ArgumentParser()
+    a.add_argument("--jobs", type=int, default=2)
+    a.add_argument("--area", type=float, nargs=4)
+    a.add_argument("--as-is", action="store_true")
+    q = a.parse_args()
+    t0 = time.time()
+    todo = survey()
+    if q.area:
+        todo = [t for t in todo if (lambda b: b[2] > q.area[0] and b[3] > q.area[1] and b[0] < q.area[2] and b[1] < q.area[3])(tile_bounds(FAR, *t))]
+    # The middle of the city first: it takes longest.
+    todo.sort(key=lambda t: np.hypot(*(np.array(tile_bounds(FAR, *t)[:2]) + 2560)))
+    print("prepared", f"{time.time() - t0:.0f}s,", len(todo), "blocks", flush=True)
+    stats, sizes, names, far = collections.Counter(), {}, [], {}
+    gc.collect()
+    gc.freeze()
     with fresh_dir(OUT / "buildings") as out:
+        (out / "near").mkdir()
+        (out / "far").mkdir()
+        with mp.get_context("fork").Pool(q.jobs, maxtasksperchild=4) as pool:
+            for t, z, nm, st, n, size in pool.imap_unordered(_block, [(t, out, q.area, not q.as_is) for t in todo]):
+                sizes.update(z)
+                names += nm
+                stats += st
+                if n:
+                    far[t] = (size, n)
+                if z:
+                    print(t, sum(v[1] for v in z.values()), "buildings,", n, "far,", f"{sum(v[1] for v in sizes.values())} done, {time.time() - t0:.0f}s", flush=True)
+        text = gz(json.dumps(sorted(names), separators=(",", ":"), ensure_ascii=False).encode())
+        (out / "names.bin").write_bytes(text)
         idx = {}
-        for name, level, store in (("near", 6, tiles), ("far", 4, far)):
-            (out / name).mkdir()
-            for (x, y), items in store.items():
-                items.sort(key=lambda v: -v[0])
-                data = encode_tile([v[1] for v in items], level, x, y, name)
-                total[name] += len(data)
-                (out / name / f"{x}_{y}.bin").write_bytes(data)
+        for name, level, store in (("near", NEAR, sizes), ("far", FAR, far)):
             write_index(out / "tmp.json", {level: set(store)})
             idx[name] = json.loads((out / "tmp.json").read_text())
         (out / "tmp.json").unlink()
+        idx["count"] = sum(v[1] for v in sizes.values())
         (out / "index.json").write_text(json.dumps(idx, separators=(",", ":")))
-    print(dict(kinds), {k: (len(v), round(total[k] / 1e6, 2)) for k, v in (("near", tiles), ("far", far))})
+    print(dict(stats.most_common()))
+    print(idx["count"], "buildings,", len(sizes), "near tiles", round(sum(v[0] for v in sizes.values()) / 1e6, 2), "MB, largest", max(v[0] for v in sizes.values()) // 1000, "kB;",
+          sum(v[1] for v in far.values()), "far buildings", round(sum(v[0] for v in far.values()) / 1e6, 2), "MB; names", len(text) // 1000, "kB", f"{time.time() - t0:.0f}s")  # fmt: skip
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ OUT = Path(os.environ.get("MAD_OUT", REPO / "public" / "data"))
 # Local map frame: transverse Mercator on the Memphis riverfront, metres.
 LOCAL_CRS = "+proj=tmerc +lat_0=35.1450 +lon_0=-90.0600 +k=1 +x_0=0 +y_0=0 +datum=NAD83 +units=m +no_defs"
 # Height of the Memphis gauge zero. World Y = NAVD88 metres - GAUGE_ZERO, so water height = stage.
-GAUGE_ZERO = 56.06
+GAUGE_ZERO = 56.092  # NAVD88 height of the zero of the Memphis river gauge, metres (184.03 ft)
 
 # Quadtree shared by imagery and terrain: x counts east, y counts north, from the south-west corner.
 ROOT_MIN = -40960.0

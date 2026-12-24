@@ -1,0 +1,106 @@
+/** Everything the engine can make ahead of time, by name. Runs in the worker, in tests, and on the main thread if it must. */
+import { chopper, leaves, roar, thunder, whine, wind } from './synth/air'
+import { bass } from './synth/bass'
+import type { Clip } from './synth/core'
+import { bird, crickets, katydids, peepers, treefrogs, type Bird } from './synth/creatures'
+import { compressor, engine, streetcar, type EngineName } from './synth/engines'
+import { guitar, type GuitarNote, type GuitarTone } from './synth/guitar'
+import { clack, crossingCall, fogSignal, gong, rolling, squeal, steel } from './synth/iron'
+import { brushSwirl, brushTap, hat, hatFoot, kick, rim, shaker } from './synth/kit'
+import { room, type Room } from './synth/rooms'
+import { crowd, highway, hum, joint, mains, spray, tyres } from './synth/town'
+import { vibes } from './synth/vibes'
+import { laps, paddle, rain, rainOnWater, screws, wash } from './synth/water'
+
+/** What each recipe needs to know. Plain data, so that it can be posted to a worker and used as a key. */
+export interface Orders {
+  bass: { midi: number; force: number }
+  kick: { seed: number }
+  tap: { seed: number }
+  swirl: { seed: number }
+  rim: { seed: number }
+  hat: { seed: number; open: number }
+  foot: { seed: number }
+  shaker: { seed: number; accent: boolean }
+  vibes: { midi: number; force: number }
+  guitar: { notes: readonly GuitarNote[]; seconds: number; seed: number; tone: GuitarTone }
+  room: { name: Room; shorter: number }
+  /** An endless sound, by name. */
+  loop: { name: LoopName }
+  engine: { name: EngineName }
+  thunder: { seed: number; km: number }
+  bird: { name: Bird; seed: number }
+  clack: { seed: number }
+  joint: { seed: number }
+  gong: { seed: number }
+  horn: { seed: number }
+  fog: { seed: number }
+}
+export type Dish = keyof Orders
+
+/** The loops, each with the highest rate it needs: what a low rumble does not contain need not be stored. */
+const LOOPS = {
+  wash: [wash, 24000],
+  laps: [laps, 24000],
+  rain: [rain, 32000],
+  rainOnWater: [rainOnWater, 32000],
+  screws: [screws, 24000],
+  paddle: [paddle, 24000],
+  wind: [wind, 12000],
+  leaves: [leaves, 32000],
+  roar: [roar, 24000],
+  whine: [whine, 24000],
+  chopper: [chopper, 24000],
+  streetcar: [streetcar, 16000],
+  compressor: [compressor, 12000],
+  rolling: [rolling, 24000],
+  steel: [steel, 16000],
+  squeal: [squeal, 16000],
+  hum: [hum, 12000],
+  mains: [mains, 12000],
+  highway: [highway, 24000],
+  tyres: [tyres, 24000],
+  spray: [spray, 32000],
+  crowd: [crowd, 16000],
+  crickets: [crickets, 24000],
+  katydids: [katydids, 24000],
+  treefrogs: [treefrogs, 16000],
+  peepers: [peepers, 16000],
+} as const
+export type LoopName = keyof typeof LOOPS
+
+type Recipes = { [K in Dish]: (o: Orders[K], rate: number) => Clip }
+
+/** Dark sounds do not need every sample: half the rate is half the memory and half the work. */
+const half = (rate: number): number => rate / 2
+
+const RECIPES: Recipes = {
+  bass: (o, rate) => bass({ midi: o.midi, force: o.force, hold: 5 }, half(rate), o.midi * 31),
+  kick: (o, rate) => kick(half(rate), o.seed),
+  tap: (o, rate) => brushTap(rate, o.seed),
+  swirl: (o, rate) => brushSwirl(rate, o.seed),
+  rim: (o, rate) => rim(rate, o.seed),
+  hat: (o, rate) => hat(rate, o.seed, o.open),
+  foot: (o, rate) => hatFoot(rate, o.seed),
+  shaker: (o, rate) => shaker(rate, o.seed, o.accent),
+  vibes: (o, rate) => vibes(o.midi, o.force, rate, o.midi),
+  guitar: (o, rate) => guitar(o.notes, o.seconds, rate, o.seed, o.tone),
+  // A convolver insists on the sample rate of its context.
+  room: (o, rate) => room(o.name, rate, o.shorter),
+  loop: (o) => {
+    const [make, rate] = LOOPS[o.name]
+    return make(rate)
+  },
+  engine: (o) => engine(16000, o.name),
+  thunder: (o) => thunder(12000, o.seed, o.km),
+  bird: (o) => bird(24000, o.name, o.seed),
+  clack: (o) => clack(16000, o.seed),
+  joint: (o) => joint(12000, o.seed),
+  gong: (o) => gong(24000, o.seed),
+  horn: (o) => crossingCall(24000, o.seed),
+  fog: () => fogSignal(12000),
+}
+
+export function cook<K extends Dish>(name: K, order: Orders[K], rate: number): Clip {
+  return RECIPES[name](order, rate)
+}

@@ -1,0 +1,222 @@
+import { expect, test } from 'vitest'
+import { benchTime, benchView } from '../src/app/bench'
+import { Governor } from '../src/app/governor'
+import { marksFor, nextMark } from '../src/app/moments'
+import { guessTier, type DeviceHints } from '../src/app/tier'
+import { openingMoment, sunCrossing } from '../src/city/evening'
+import { DISCOVERIES, discoveryNear, isOpen } from '../src/city/discoveries'
+import { PLACE_KINDS, PLACES } from '../src/city/places'
+import { SCENARIOS } from '../src/city/scenarios'
+import { fromLocal } from '../src/core/time'
+import {
+  clockFace,
+  compass,
+  distance,
+  feet,
+  figure,
+  fromNow,
+  longDate,
+  momentText,
+  plainDate,
+  shiftSpeed,
+  shortDate,
+  speedLong,
+  speedShort,
+  SPEEDS,
+  splitValue,
+  timeText,
+} from '../src/ui/format'
+import { edgePush, fineness, Flick, hourMarks, momentAt, shareOf, tapeDay } from '../src/ui/tapeModel'
+
+test('times and dates read the way they are said in Memphis', () => {
+  const ms = fromLocal(2026, 12, 24, 19, 42, 5)
+  expect(timeText(ms)).toBe('7:42 pm')
+  expect(clockFace(fromLocal(2026, 1, 1, 0, 5))).toEqual({ time: '12:05', half: 'am', seconds: '00' })
+  expect(timeText(fromLocal(2026, 1, 1, 12), true)).toBe('noon')
+  expect(timeText(fromLocal(2026, 1, 1, 0), true)).toBe('midnight')
+  expect(shortDate(ms, 2026)).toBe('Thu, Dec 24')
+  expect(shortDate(ms, 2027)).toBe('Thu, Dec 24, 2026')
+  expect(plainDate(fromLocal(1937, 2, 10, 18))).toBe('February 10, 1937')
+  expect(longDate(fromLocal(1885, 1, 2, 12))).toBe('Friday, January 2, 1885')
+  expect(momentText(ms)).toBe('7:42 pm, Thursday, December 24, 2026')
+})
+
+test('levels, figures and speeds', () => {
+  expect(feet(-12.04, 2)).toBe('\u221212.04 ft')
+  expect(feet(48.7, 2)).toBe('48.70 ft')
+  expect(figure(-0.001, 1)).toBe('0.0')
+  expect(figure(4310)).toBe('4,310')
+  expect(SPEEDS.map(speedShort)).toEqual(['\u221210 min/s', '\u22121 min/s', 'Real time', '10\u00d7', '1 min/s', '10 min/s', '1 h/s'])
+  expect(speedLong(-600)).toBe('Backwards, 10 minutes a second')
+  expect(shiftSpeed(1, 1)).toBe(10)
+  expect(shiftSpeed(1, -1)).toBe(-60)
+  expect(shiftSpeed(-600, -1)).toBe(-600)
+  expect(shiftSpeed(3600, 1)).toBe(3600)
+  expect(shiftSpeed(30, 1)).toBe(60)
+  expect(shiftSpeed(30, -1)).toBe(10)
+  expect(compass(225)).toBe('southwest')
+  expect(compass(-10)).toBe('north')
+  expect(distance(100)).toBe('350 ft')
+  expect(distance(4000)).toBe('2.5 miles')
+  expect(fromNow(1500000, 0)).toBe('in 25 min')
+  expect(fromNow(-7200000, 0)).toBe('2 h ago')
+  expect(fromNow(20000, 0)).toBe('now')
+})
+
+test('a strip sets the figure and its unit apart', () => {
+  expect(splitValue('4,310 vehicles an hour')).toEqual({ figure: '4,310', unit: 'vehicles an hour' })
+  expect(splitValue('\u22129.4 ft, falling')).toEqual({ figure: '\u22129.4', unit: 'ft, falling' })
+  expect(splitValue('70 % dark')).toEqual({ figure: '70%', unit: 'dark' })
+  expect(splitValue('Closed')).toEqual({ figure: 'Closed', unit: '' })
+})
+
+test('the tape runs from noon to noon, also when the clocks change', () => {
+  const evening = tapeDay(fromLocal(2026, 12, 24, 19))
+  expect(evening).toEqual({ from: fromLocal(2026, 12, 24, 12), to: fromLocal(2026, 12, 25, 12) })
+  expect(tapeDay(fromLocal(2026, 12, 25, 11, 59))).toEqual(evening)
+  expect(shareOf(evening, fromLocal(2026, 12, 25, 0))).toBeCloseTo(0.5)
+  expect(momentAt(evening, 0.5)).toBe(fromLocal(2026, 12, 25, 0))
+  const short = tapeDay(fromLocal(2026, 3, 7, 20))
+  expect((short.to - short.from) / 3600000).toBe(23)
+  const long = tapeDay(fromLocal(2026, 10, 31, 20))
+  expect((long.to - long.from) / 3600000).toBe(25)
+  expect(hourMarks(long).at(0)!.hour).toBe(12)
+  expect(hourMarks(long).at(-1)!.hour).toBe(12)
+})
+
+test('a thrown tape runs out, a slow one stays put, and the edge winds on', () => {
+  const f = new Flick()
+  f.begin(0, 0)
+  for (let i = 1; i <= 6; i++) f.move(i * 16, i * 60000)
+  f.release(100)
+  expect(f.speed).toBeGreaterThan(0)
+  let run = 0
+  for (let i = 0; i < 600; i++) run += f.step(1 / 60)
+  expect(run).toBeGreaterThan(60000)
+  expect(f.speed).toBe(0)
+  f.begin(0, 0)
+  f.move(16, 60000)
+  f.release(600)
+  expect(f.speed).toBe(0)
+  expect(fineness(0)).toBe(1)
+  expect(fineness(400)).toBeLessThan(0.2)
+  expect(edgePush(700, 1400)).toBe(0)
+  expect(edgePush(1399, 1400)).toBeGreaterThan(0)
+  expect(edgePush(1, 1400)).toBeLessThan(0)
+})
+
+test('marks lie in order inside the evening and can be stepped through', () => {
+  const day = tapeDay(fromLocal(2026, 12, 24, 19))
+  const marks = marksFor(day.from, day.to)
+  expect(marks.length).toBeGreaterThan(4)
+  for (const [i, m] of marks.entries()) {
+    expect(m.ms).toBeGreaterThanOrEqual(day.from)
+    expect(m.ms).toBeLessThan(day.to)
+    if (i) expect(m.ms).toBeGreaterThanOrEqual(marks[i - 1]!.ms)
+  }
+  const sunset = sunCrossing(day.from, -0.833)
+  expect(marks.some((m) => m.label === 'Sunset' && Math.abs(m.ms - sunset) < 120000)).toBe(true)
+  const list = (ms: number) => {
+    const d = tapeDay(ms)
+    return marksFor(d.from, d.to)
+  }
+  const next = nextMark(marks[1]!.ms, 1, list)!
+  expect(next.ms).toBe(marks[2]!.ms)
+  expect(nextMark(next.ms, -1, list)!.ms).toBe(marks[1]!.ms)
+})
+
+test('the picture gives way quickly and recovers with patience', () => {
+  const seen: number[] = []
+  let asked = 0
+  const g = new Governor(
+    (s) => seen.push(s),
+    () => asked++,
+    { budget: 20, window: 10 },
+  )
+  const run = (ms: number, windows: number) => {
+    for (let i = 0; i < windows * 10; i++) g.frame(ms)
+  }
+  run(12, 5)
+  expect(seen).toEqual([])
+  run(30, 1)
+  expect(g.scale).toBeLessThan(0.9)
+  run(60, 8)
+  expect(g.scale).toBe(0.5)
+  run(60, 8)
+  expect(asked).toBeGreaterThan(0)
+  run(10, 4)
+  expect(g.scale).toBeCloseTo(0.6)
+  // The step up did not hold: back at once, and twice as patient.
+  run(30, 1)
+  expect(g.scale).toBe(0.5)
+  run(10, 7)
+  expect(g.scale).toBe(0.5)
+  run(10, 1)
+  expect(g.scale).toBeCloseTo(0.6)
+})
+
+test('a phone that saves power keeps its sharp picture', () => {
+  const g = new Governor(
+    () => {},
+    () => {},
+    { budget: 20, window: 10 },
+  )
+  for (let i = 0; i < 200; i++) g.frame(33.3)
+  expect(g.scale).toBe(1)
+})
+
+test('a tier is guessed from what the browser tells', () => {
+  const d: DeviceHints = { webgl2: true, renderer: '', cores: 8, memory: 8, touch: false, shortSide: 1080 }
+  expect(guessTier({ ...d, renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))' })).toBe('low')
+  expect(guessTier({ ...d, renderer: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2)' })).toBe('high')
+  expect(guessTier({ ...d, renderer: 'ANGLE (Intel, Intel(R) UHD Graphics 620)' })).toBe('low')
+  expect(guessTier({ ...d, renderer: 'Apple GPU', touch: true, shortSide: 390, cores: 6, memory: 0 })).toBe('medium')
+  expect(guessTier({ ...d, renderer: 'Mali-G52', touch: true, shortSide: 360, memory: 4 })).toBe('low')
+})
+
+test('the measuring path starts, ends and never jumps', () => {
+  let last = benchView(0)
+  for (let t = 0.25; t <= 60; t += 0.25) {
+    const v = benchView(t)
+    expect(Math.hypot(v.from[0] - last.from[0], v.from[1] - last.from[1], v.from[2] - last.from[2])).toBeLessThan(60)
+    last = v
+  }
+  expect(benchTime(60) - benchTime(0)).toBe(3600000)
+})
+
+test('scenarios, places and discoveries are complete and carry their sources', () => {
+  const now = Date.parse('2026-12-24T20:00:00Z')
+  const texts: string[] = []
+  expect(SCENARIOS[0]!.at(now)).toBe(openingMoment(now))
+  for (const s of SCENARIOS) {
+    expect(Number.isFinite(s.at(now))).toBe(true)
+    if (s.kind !== 'simulation') expect(s.sources.length).toBeGreaterThan(0)
+    for (const q of s.sources) expect(q.url).toMatch(/^https:\/\//u)
+    texts.push(s.title, s.text, s.when)
+  }
+  for (const p of PLACES) {
+    expect(PLACE_KINDS[p.kind]).toBeTruthy()
+    expect(p.source.url).toMatch(/^https:\/\//u)
+    texts.push(p.name, p.line)
+  }
+  for (const d of DISCOVERIES) {
+    expect(d.source.url).toMatch(/^https:\/\//u)
+    expect(d.within).toBeGreaterThan(0)
+    texts.push(d.title, d.text, d.hint ?? '')
+  }
+  for (const list of [SCENARIOS, PLACES, DISCOVERIES]) expect(new Set(list.map((x) => x.id)).size).toBe(list.length)
+  // House style: calm sentences, American spelling, no dashes standing in for a full stop.
+  for (const t of texts) expect(t).not.toMatch(/[!\u2014\u2013]|per cent|colour|centre\b/u)
+})
+
+test('a discovery opens only at its place and in its hours', () => {
+  const ducks = DISCOVERIES.find((d) => d.when?.hours)!
+  const [from] = ducks.when!.hours![0]!
+  const base = fromLocal(2026, 12, 23, 0)
+  const open = base + (from + 0.02) * 3600000
+  expect(isOpen(ducks.when, open, 10)).toBe(true)
+  expect(isOpen(ducks.when, open - 7200000, 10)).toBe(false)
+  expect(discoveryNear(ducks.east, ducks.north, ducks.up, open, 10, new Set())?.id).toBe(ducks.id)
+  expect(discoveryNear(ducks.east, ducks.north, ducks.up, open, 10, new Set([ducks.id]))?.id).not.toBe(ducks.id)
+  expect(discoveryNear(ducks.east + 30000, ducks.north, ducks.up, open, 10, new Set())).toBeNull()
+})

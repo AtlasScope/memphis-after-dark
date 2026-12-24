@@ -7,6 +7,7 @@ Output: public/data/terrain/{index.json, base.bin, L3_x_y.bin, L6_x_y.bin}
 
 Each tile is a Delaunay triangulation refined until it is within ERROR[level] metres of the raster,
 so flat bottomland costs a handful of triangles while the bluff and the levees keep their shape.
+Only its points are published: the browser finds the same triangles again from them.
 """
 import argparse
 import struct
@@ -17,22 +18,37 @@ import pydelatin
 import rasterio
 from rasterio.enums import Resampling
 from rasterio.windows import from_bounds
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, map_coordinates
 
-from common import GAUGE_ZERO, OUT, RAW, fresh_dir, gz, tile_bounds, tile_size, tiles_covering, write_index
+from common import GAUGE_ZERO, OUT, RAW, ROOT_MIN, fresh_dir, gz, tile_bounds, tile_size, tiles_covering, write_index
 
 # Largest vertical error allowed at each level, metres.
 ERROR = {1: 14, 2: 8, 3: 4.5, 4: 2.4, 5: 1.2, 6: 0.55, 7: 0.26, 8: 0.13, 9: 0.07}
 GRID = 257
 Z_OFFSET, Z_SCALE = -40.0, 0.02
 
-# path, coverage (minE, minN, maxE, maxN), finest level built from it
+# path (from pipeline/ground.py), coverage (minE, minN, maxE, maxN), finest level built from it
 LAYERS = [
-    ("lidar/r0_dtm.tif", (-3500, -4500, 3000, 3500), 8),
-    ("lidar/r1_dtm.tif", None, 7),
-    ("dem/aws_r1_8m.tif", None, 6),
-    ("dem/aws_r2_40m.tif", None, 4),
+    ("ground/r0_1m.tif", (-3500, -4500, 3000, 3500), 8),
+    ("ground/r1_4m.tif", (-9600, -12800, 9600, 8000), 7),
+    ("ground/r1_4m.tif", (-16400, -18400, 25600, 11600), 6),
+    ("ground/r2_30m.tif", None, 5),
 ]
+
+
+# The river bed is cut off this far below the zero stage: no water on record has uncovered anything deeper.
+DEEPEST = -4.8
+
+
+def river_lift():
+    """Height of the river surface relative to the gauge on a coarse grid over the whole square, rows from the south."""
+    f = RAW / "ground/lift.npy"
+    if not f.exists():
+        from river import course, lift
+
+        v = np.linspace(ROOT_MIN, -ROOT_MIN, 129)
+        np.save(f, lift(course(), *np.meshgrid(v, v)).astype(np.float32))
+    return np.load(f)
 
 
 def open_layers():
@@ -64,7 +80,13 @@ def read_grid(layers, b, pad=8):
             break
     if np.isnan(z).any():
         z = np.where(np.isnan(z), np.nanmedian(z) if np.isfinite(z).any() else GAUGE_ZERO + 8, z)
-    return z - GAUGE_ZERO, step
+    z -= GAUGE_ZERO
+    lift = river_lift()
+    k = (lift.shape[0] - 1) / -(2 * ROOT_MIN)
+    e = (e0 + (np.arange(n) + 0.5) * step - ROOT_MIN) * k
+    v = (n1 - (np.arange(n) + 0.5) * step - ROOT_MIN) * k
+    floor = map_coordinates(lift, np.meshgrid(v, e, indexing="ij"), order=1, mode="nearest") + DEEPEST
+    return np.maximum(z, floor).astype(np.float32), step
 
 
 def oct_encode(n):
@@ -84,8 +106,12 @@ def build(args):
     z, step = read_grid(layers, b, pad)
     s = gaussian_filter(z, 1.0)
     dzdy, dzdx = np.gradient(s, step)  # rows run south
-    inner = z[pad:-pad, pad:-pad]
     error = ERROR[level]
+    # Ripples smaller than the tolerance are plough lines, brush and noise: flatten them, keep everything larger.
+    soft = gaussian_filter(z, 1.3)
+    d = z - soft
+    z = soft + np.sign(d) * np.maximum(np.abs(d) - 0.8 * error, 0)
+    inner = z[pad:-pad, pad:-pad]
     while True:
         tin = pydelatin.Delatin(np.ascontiguousarray(inner[::-1], np.float32), max_error=error)
         if len(tin.vertices) // (3 if np.ndim(tin.vertices) == 1 else 1) < 20000:
@@ -105,42 +131,67 @@ def build(args):
     nx, ns = -dzdx[r_img, pad + col], -dzdy[r_img, pad + col]
     nrm = np.stack([nx, np.ones_like(nx), ns], 1)
     nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
-    # Counter-clockwise seen from above, with x east and y north.
-    p = np.stack([col, row], 1)
-    a = p[t]
-    area = (a[:, 1, 0] - a[:, 0, 0]) * (a[:, 2, 1] - a[:, 0, 1]) - (a[:, 2, 0] - a[:, 0, 0]) * (a[:, 1, 1] - a[:, 0, 1])
-    t = np.where((area > 0)[:, None], t, t[:, ::-1])
-    t = t[area != 0]
-    # Order vertices along a Morton curve so deltas stay small.
-    m = np.zeros(len(col), np.uint32)
-    for bit in range(9):
-        m |= ((col >> bit) & 1).astype(np.uint32) << (2 * bit) | ((row >> bit) & 1).astype(np.uint32) << (2 * bit + 1)
-    order = np.argsort(m)
-    inv = np.empty_like(order)
-    inv[order] = np.arange(len(order))
-    t = inv[t]
-    t = t[np.lexsort((t.min(1),))]
-    zq = np.clip(np.round((v[order, 2] - Z_OFFSET) / Z_SCALE), 0, 65535).astype(np.uint16)
-    return level, x, y, col[order].astype(np.uint16), row[order].astype(np.uint16), zq, oct_encode(nrm[order]), t.astype(np.uint16)
+    order = np.lexsort((col, row))
+    step = quantum(level)
+    zq = np.clip(np.round((v[order, 2] - Z_OFFSET) / (Z_SCALE * step)), 0, 65535 // step).astype(np.int32)
+    return level, x, y, col[order], row[order], zq, oct_encode(nrm[order]), len(t)
 
 
-def planes(a):
-    """Delta, zig-zag, then split into byte planes: compresses far better than raw integers."""
-    a = a.astype(np.int32).reshape(-1)
-    d = np.diff(a, prepend=0)
-    d = ((d + 32768) & 0xFFFF) - 32768  # wrap, so every step fits in 16 bits
-    u = ((d << 1) ^ (d >> 31)).astype(np.uint32) & 0xFFFF
-    return (u & 255).astype(np.uint8).tobytes() + (u >> 8).astype(np.uint8).tobytes()
+def quantum(level):
+    """Heights are stored in steps of about a sixth of the tolerance, as a multiple of Z_SCALE."""
+    return max(1, 1 << int(np.log2(ERROR[level] / 6 / Z_SCALE)))
+
+
+REACH = 8
+
+
+def predict(col, row, z):
+    """What the reader can guess of each height from the rows before it: the nearest point of the last row that had one near by."""
+    above = np.full(GRID, -1, np.int32)
+    out = np.empty(len(z), np.int32)
+    posts = np.arange(GRID)
+    start = np.searchsorted(row, np.arange(GRID + 1))
+    last = 0
+    for r in range(GRID):
+        a, b = start[r], start[r + 1]
+        if a == b:
+            continue
+        c, h = col[a:b], z[a:b]
+        up = above[c]
+        out[a:b] = np.where(up >= 0, up, np.concatenate([[last], h[:-1]]))
+        k = np.clip(np.searchsorted(c, posts), 1, max(1, b - a - 1)) if b - a > 1 else np.zeros(GRID, int)
+        if b - a > 1:
+            k = np.where(posts - c[k - 1] <= c[k] - posts, k - 1, k)
+        near = np.abs(c[k] - posts) <= REACH
+        above[near] = h[k[near]]
+        last = h[-1]
+    return out
+
+
+def gaps(col, row):
+    """Distances between points counted along the rows; 255 means 255 and carry on."""
+    d = np.diff(row * GRID + col, prepend=0)
+    n = d // 255
+    out = np.full(int((n + 1).sum()), 255, np.uint8)
+    out[np.cumsum(n + 1) - 1] = d % 255
+    return out
 
 
 def pack(tiles):
-    """count, then per tile: level x y minZ maxZ nv ni, then its arrays."""
-    head = [struct.pack("<II", 0x5444414D, len(tiles))]
-    body = []
-    for level, x, y, c, r, z, n, t in tiles:
-        head.append(struct.pack("<HHHHHHI", level, x, y, z.min(), z.max(), len(c), t.size))
-        body += [planes(c), planes(r), planes(z), n[:, 0].tobytes(), n[:, 1].tobytes(), planes(t)]
-    return gz(b"".join(head + body))
+    """count, then per tile: level x y minZ maxZ points, then the arrays of all tiles, one kind after the other."""
+    head = [struct.pack("<II", 0x32444D54, len(tiles))]
+    where, low, high, nx, nz = [], [], [], [], []
+    for level, x, y, c, r, z, n, _ in tiles:
+        k = quantum(level)
+        head.append(struct.pack("<HHHHHH", level, x, y, z.min() * k, z.max() * k, len(c)))
+        where.append(gaps(c, r))
+        d = z - predict(c, r, z)
+        u = (np.where(d < 0, -2 * d - 1, 2 * d)).astype(np.uint16)
+        low.append((u & 255).astype(np.uint8))
+        high.append((u >> 8).astype(np.uint8))
+        nx.append(n[:, 0].view(np.uint8))
+        nz.append(n[:, 1].view(np.uint8))
+    return gz(b"".join(head) + b"".join(np.concatenate(v).tobytes() for v in (where, low, high, nx, nz)))
 
 
 def main():
@@ -149,6 +200,7 @@ def main():
     ap.add_argument("--radius", type=float, help="only detail tiles within this many metres of the origin, for quick trials")
     a = ap.parse_args()
     layers = open_layers()
+    river_lift()
     want = {}
     for level in ERROR:
         s = set()
@@ -194,7 +246,7 @@ def main():
         write_index(out / "index.json", want)
     tris = {}
     for (level, _, _), r in built.items():
-        tris.setdefault(level, []).append(r[7].size // 3)
+        tris.setdefault(level, []).append(r[7])
     for level, v in tris.items():
         print("L%d  %5d tiles  size %6.0f m  mean %5.0f max %5d triangles" % (level, len(v), tile_size(level), np.mean(v), max(v)))
     print("%d packs, %.2f MB" % (len(groups), total / 1e6))

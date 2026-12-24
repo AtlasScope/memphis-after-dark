@@ -1,0 +1,100 @@
+// What every tree shader shares: the record of a tree, its model, wind, and light worked out at the vertices.
+#define MAD_NO_SHADE
+#include <mad_surface>
+#include <mad_vertex>
+#define MODELS 20
+uniform highp usampler2D tTree;
+uniform highp sampler2D tModel;   // first texel: height, radius; then two texels for each picture
+uniform vec2 uWind;
+uniform float uNear;              // trees closer than this are drawn branch by branch
+uniform vec4 uBark[MODELS];       // colour of the bark, how much paler the twigs are
+uniform vec4 uLeafA[MODELS], uLeafB[MODELS]; // colour and share of the leaves today, on the earliest and the latest tree
+uniform vec4 uBloom[MODELS];      // colour of the flowers and their share: 0..1 one half of the trees, below 0 the other half, 1..2 all
+
+struct Tree {
+  vec3 foot;
+  float H, R;       // height and crown radius
+  vec2 size;        // the same of its model
+  vec2 scale;       // across and up, against the model
+  int model;
+  float yaw, flip;  // turn about the trunk; -1 mirrors
+  float rank;       // 0 the most important tree of its tile, 1 the least
+  float late;       // 0..1, how late this one turns and drops
+  float tint;       // brightness of the crown in the aerial picture, 1 is usual
+  float mist;       // 1 where mistletoe grows
+};
+Tree treeAt(uint id) {
+  uvec4 t = texelFetch(tTree, ivec2(id & 1023u, id >> 10u), 0);
+  Tree a;
+  a.foot = vec3(uintBitsToFloat(t.x), float(t.z & 65535u) * 0.005 - 60.0, uintBitsToFloat(t.y));
+  a.H = float((t.z >> 16u) & 255u) * 0.2;
+  a.R = float(t.z >> 24u) * 0.2;
+  a.model = int(t.w & 31u);
+  a.mist = float((t.w >> 5u) & 1u);
+  a.rank = float((t.w >> 8u) & 255u) / 255.0;
+  a.yaw = float((t.w >> 16u) & 255u) * 0.0245437;
+  a.flip = ((t.w >> 23u) & 1u) == 0u ? 1.0 : -1.0;
+  a.tint = 0.62 + 0.05 * float((t.w >> 24u) & 15u);
+  a.late = float(t.w >> 28u) / 15.0;
+  a.size = texelFetch(tModel, ivec2(0, a.model), 0).xy;
+  a.scale = vec2(a.R, a.H) / a.size.yx;
+  return a;
+}
+/** Leaves on this tree today: colour, and how many are left. */
+vec4 foliage(Tree t) {
+  vec4 l = mix(uLeafA[t.model], uLeafB[t.model], t.late);
+  l.rgb *= t.tint;
+  return l;
+}
+/** Leaves come and go by whole twigs: how much of a patch that lets go at `when` is still there. */
+float kept(float share, float when) { return share >= 0.995 ? 1.0 : smoothstep(when - 0.10, when + 0.10, share * 1.2 - 0.1); }
+/** Flowers on this tree today: colour and share of the crown. Some are white where most are pink. */
+vec4 blossom(Tree t) {
+  vec4 b = uBloom[t.model];
+  float half_ = step(0.5, fract(t.late * 7.5 + 0.25));
+  float share = b.a > 1.0 ? b.a - 1.0 : b.a > 0.0 ? b.a * half_ : -b.a * (1.0 - half_);
+  return vec4(mix(b.rgb, vec3(0.72, 0.71, 0.68), b.r > 0.5 ? step(0.66, fract(t.yaw * 2.13)) : 0.0), share);
+}
+vec3 barkOf(Tree t) { return uBark[t.model].rgb * mix(0.85, 1.15, fract(t.yaw * 3.7)) * (1.0 - 0.42 * uWet); }
+
+/** How far the wind moves a point h metres up a tree. Gusts travel across the city with the wind. */
+vec2 sway(vec2 at, float h, float H, float phase) {
+  float v = length(uWind);
+  if (v < 0.2) return vec2(0.0);
+  vec2 dir = uWind / v;
+  float gust = vnoise(at * 0.013 - dir * uTime * v * 0.013);
+  float push = 0.0030 * v * v * (0.25 + 1.5 * gust * gust);
+  float w = 1.9 / (1.0 + H * 0.035);
+  float swing = sin(uTime * w + phase * 6.28) * 0.38 + sin(uTime * w * 2.3 + phase * 17.0) * 0.14;
+  float bend = pow(clamp(h / H, 0.0, 1.3), 1.7) * min(H, 24.0) / 20.0;
+  vec2 across = vec2(-dir.y, dir.x);
+  return (dir * (push + push * swing) + across * push * 0.45 * sin(uTime * w * 0.8 + phase * 11.0)) * bend;
+}
+
+/** The air between here and the eye, as a factor and an addend: applyAtmosphere() taken apart. */
+void airTo(vec3 world, out vec3 through, out vec3 add) {
+  vec3 v = world - uCam;
+  float d = max(length(v), 1.0);
+  vec3 dir = v / d;
+  float airM = layerDepth(uCam.y, world.y, uHaze.y, d) * uHaze.x;
+  float airR = layerDepth(uCam.y, world.y, 8000.0, d);
+  float fog = exp(-layerDepth(uCam.y - uFog.x, world.y - uFog.x, uHaze.w, d) * uHaze.z);
+  vec3 T = exp(-(vec3(7.87e-6, 14.59e-6, 30.25e-6) * airR + airM));
+  vec3 hd = normalize(vec3(dir.x, max(dir.y, 0.015), dir.z));
+  vec3 glow = cityGlowAt(mix(uCam.xz, world.xz, 0.6)) * uExposure;
+  vec3 fogCol = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.30 + glow * 1.6;
+  through = T * fog;
+  add = (skyRadiance(hd) * uExposure * uFog.z + glow * 0.35) * (1.0 - T) * fog + fogCol * (1.0 - fog);
+}
+
+/** Sun or moon on a crown, already exposed and over pi. The sample is taken clear of the tree's own shadow. */
+vec3 keyLight(vec3 p, float clear) {
+  if (uKeyColor.g <= 0.0) return vec3(0.0);
+  return uKeyColor * uCloudShadow * keyShadow(p + uKeyDir * clear, uKeyDir) * uExposure / PI;
+}
+/** Street lamps, light from the streets around, warm frontage; and in w how open the sky is. */
+vec4 cityLight(vec2 xz) {
+  vec3 lm = lightMapAt(xz);
+  float on = powerAt(xz) * uExposure / PI;
+  return vec4(lm.r * uLampLevel * on, uLampLevel > 0.0 ? lampsAround(xz) * uLampLevel * 0.34 * on : 0.0, lm.g * uWarmLevel * on, lm.b);
+}

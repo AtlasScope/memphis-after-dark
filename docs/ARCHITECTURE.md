@@ -87,11 +87,18 @@ Both use one material, `solid.frag.glsl`.
 
 * Model space: metres, +X right (east), +Y up, -Z forward (north). Vehicles and vessels face -Z.
 * Shapes: `box`, `beam`, `tube`, `lathe`, `prism`, `flat`, `wall`, `block`, `merge`, and `add` for raw triangles.
-* Materials: `MATTE PAINT METAL GLASS LAMP CARPAINT RUBBER WINDOW PLANTING BRICK STONE CONCRETE CORRUGATED LATTICE`.
+* `b.text('ORPHEUM', at, right=, up=, cap=0.9, font='limelight', depth=0.08, line=None, ...)` writes signs as solid letters in open
+  typefaces; `line=0.04` draws only their outline, as neon tubing does.
+* `pipeline/models/arch.py` has the parts buildings share, in plan coordinates (east, north): `Frame` (a building's own axes), `walls`,
+  `cut_wall` with `arch_shape` (arcades, doors, garages), `cornice`, `band`, `sweep`, `piers`, `column`, `flat_roof`, `gable`, `hip`,
+  `slopes`, `spire`, `railing`, `stairs`, `equipment`, `mast`, `flag`, `awning`, `lamp_post`.
+* Materials: `MATTE PAINT METAL GLASS LAMP CARPAINT RUBBER WINDOW PLANTING BRICK STONE CONCRETE CORRUGATED LATTICE MIRROR CLADDING
+  WOOD POOL SCREEN`. `MIRROR` is polished steel in slightly uneven sheets, `CLADDING` satin panels, `POOL` shallow still water, `SCREEN` a
+  video wall (needs `light=`).
   `CARPAINT` takes the instance's paint colour. `LATTICE` draws laced steel with holes on a plain strip.
 * Windows: `part = b.glazing(bay=3.2, storey=3.7, w=1.7, h=2.0, recess=0.35, mull=(0.85, 0), use=OFFICE)` registers a
   pattern, then `b.wall(a, b, y0, y1, part=part, color=..., mat=BRICK)` or `b.block(ring, y0, y1, part=part, ...)` puts
-  real recessed windows into that wall, with frames, blinds, lit rooms and working hours. Up to 16 patterns per mesh.
+  real recessed windows into that wall, with frames, blinds, lit rooms and working hours. Up to 255 patterns per mesh.
   Never model windows as geometry; do model cornices, piers, setbacks, canopies, signs, roof equipment.
 * Glowing surfaces: `mat=LAMP, light=<kcd/m2>, prog=ALWAYS | WITH_LAMPS | WITH_POWER | SHOW | HEAD | TAIL | BRAKE | TURN_LEFT |
   TURN_RIGHT`. A shop sign is about 0.05 to 0.3, a neon tube 2 to 5, a floodlit wall 0.002 to 0.01. `light` may be a function
@@ -100,8 +107,16 @@ Both use one material, `solid.frag.glsl`.
 * Look at a model in the city: `/?model=models/<area>.bin&at=<east>,<up>,<north>,<heading>&only=ground,river,streetlights`,
   or side by side with `&row=40`. With `tools/shoot.mjs` pass that as `--params "&model=..."`.
 
-A landmark replaces the generic buildings under it: list the building footprint (a polygon in east, north) in
-`pipeline/models/replaced.json` under your area's name, and `pipeline/buildings.py` leaves them out.
+* Set `b.ground = <height>` before adding a part when the ground under it is not at the model's origin: street light on walls needs it.
+
+Landmarks are published by area: `save_area('towers', meshes, places)` writes `towers.bin`, `towers.fine.bin` and `towers.area.json`, and
+`src/world/Landmarks.ts` does the rest: loading, culling, names under the pointer. An area is a handful of meshes, not one per
+building: every mesh costs up to five draw calls a frame (view, reflection, three shadow maps). Put the silhouette, walls, windows and
+anything visible from the river into the main meshes and railings, brackets, letter edges, small roof equipment into `fine` ones, which
+appear within `near` metres.
+
+A landmark replaces the generic buildings under it: `save_replaced('towers', plans)` lists the outlines (east, north) in
+`pipeline/models/replaced/towers.json`, and `pipeline/buildings.py` leaves out every building whose middle lies in one of them.
 
 ## The city model
 
@@ -123,6 +138,32 @@ A landmark replaces the generic buildings under it: list the building footprint 
 
 A system may also implement `pick(ray, pixel)`, what is under the pointer, and `followables(ms)`, things the camera
 can ride along with. Both use `Pick` and `Followable` from `src/world/World.ts`.
+
+## The ground and the river
+
+`pipeline/ground.py` merges lidar, the Corps of Engineers' river soundings and coarser elevation into three rasters that
+every other step uses: `ground/r0_1m.tif` (downtown), `ground/r1_4m.tif` (city) and `ground/r2_30m.tif` (surroundings)
+under `MAD_RAW`, in metres NAVD88. Subtract `GAUGE_ZERO` for scene height. Sample these, not other elevation files, so that
+things stand on the ground that is drawn.
+
+In the browser `world.get<Ground>('ground')?.terrain?.heightAt(east, north)` gives the height of the finest ground loaded so far.
+It improves as tiles arrive; things that must sit exactly on the ground bring their own heights.
+`world.get<River>('river')` knows the water: `levelAt(east, north)` is the height of the surface there (it falls about half a
+foot a mile), `dischargeAt(stage)` and `speedAt(stage)` come from the measured rating. Behind levees the river stands only
+once the stage has found a way in: `water/shore_{core,near,far}.webp`, from `pipeline/river.py`, hold the stage at which each
+spot first gets wet, levees included. `arrivalAt(en)` in `mad_shore.glsl` reads them, for ground and water alike, so distant
+shorelines are exact even where the terrain mesh is coarse.
+
+Close to the camera `mad_detail.glsl` adds twelve ground materials that `src/render/Detail.ts` draws at start-up: grass, leaf
+litter, sand, mud, riprap, cobblestones, paving and so on. `ground/surface.webp` (from `pipeline/surface.py`) says which goes where
+downtown; elsewhere the aerial photo decides.
+
+## Limits that this machine will not warn you about
+
+* **Sixteen textures per material.** Real graphics cards stop at 16 samplers in a fragment shader; software rendering does not
+  complain. `mad_surface` already takes ten, so a material that uses it has six left. `npm run samplers` checks every program.
+* Phones have about 200 MB for textures and meshes together. Prefer one-channel and two-channel formats.
+* No `discard` in large opaque materials unless it is needed, and no loops over textures that cannot be bounded.
 
 ## Streaming
 

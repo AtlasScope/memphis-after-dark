@@ -2,10 +2,10 @@
 in vec4 aPos;   // quantised position, window pattern
 in vec4 aNrm;
 in vec4 aCol;   // sRGB colour 0..1, material id / 255
-in vec4 aGlow;  // luminance code, program, occlusion
+in vec4 aGlow;  // luminance code, program, occlusion, height of the ground under this part
 in vec2 aUv;
 uniform vec4 uQuant; // origin xyz, metres per step
-uniform float uGround; // height of the ground the model stands on
+uniform float uGround; // height of the ground the model stands on, where the part does not say
 #ifdef INSTANCED
 in vec4 iPlace; // position, heading (radians clockwise from north)
 in vec4 iPose;  // pitch, roll, scale, state bits
@@ -43,7 +43,7 @@ void main() {
 #else
   vec3 w = (modelMatrix * vec4(p, 1.0)).xyz;
   n = normalize(mat3(modelMatrix) * n);
-  vHeight = w.y - uGround;
+  vHeight = w.y - (aGlow.w > 0.5 ? modelMatrix[3].y + aGlow.w * 0.5 - 32.5 : uGround);
 #endif
   vWorld = w;
   vNormal = n;

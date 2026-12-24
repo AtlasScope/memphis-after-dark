@@ -2,14 +2,19 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  DataTexture,
   DoubleSide,
   DynamicDrawUsage,
+  FloatType,
   FrontSide,
   GLSL3,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
+  RGBAFormat,
   ShaderMaterial,
+  Sphere,
+  Vector3,
   Vector4,
 } from 'three'
 import { belongs, globals, SURFACE, type U } from '../render/globals'
@@ -29,6 +34,8 @@ export interface SolidOptions {
   doubleSided?: boolean
   /** Ground height under a one-off model, for street light falloff. */
   ground?: number
+  /** 1 to 0 where fine detail dissolves with distance. */
+  fade?: U<number>
   /** Colour (linear) and level for glowing parts that follow a light programme. */
   show?: U<Vector4>
   /** The channel this belongs to, for the lens. */
@@ -54,6 +61,8 @@ function fill(g: BufferGeometry, d: MeshData): void {
   g.setAttribute('aGlow', new BufferAttribute(d.glow, 4))
   g.setAttribute('aUv', new BufferAttribute(d.uv, 2))
   g.setIndex(new BufferAttribute(d.index, 1))
+  // Positions are quantised, so the sphere is given; the margin covers the curve of the earth far away.
+  g.boundingSphere = new Sphere(new Vector3(d.sphere[0], d.sphere[1], d.sphere[2]), d.sphere[3] * 1.05 + 10)
 }
 
 function materials(d: MeshData, ctx: Context, o: SolidOptions, instanced: boolean): { main: ShaderMaterial; depth: ShaderMaterial } {
@@ -70,9 +79,13 @@ function materials(d: MeshData, ctx: Context, o: SolidOptions, instanced: boolea
   }
   if (d.glazing.length > 0) {
     defines['GLAZED'] = 1
-    const v = new Float32Array(96 * 4)
-    v.set(d.glazing)
-    uniforms['uGlazing'] = { value: v }
+    const t = new DataTexture(d.glazing, 6, d.glazing.length / 24, RGBAFormat, FloatType)
+    t.needsUpdate = true
+    uniforms['tGlazing'] = { value: t }
+  }
+  if (o.fade) {
+    defines['FADED'] = 1
+    uniforms['uFade'] = o.fade
   }
   const side = o.doubleSided ? DoubleSide : FrontSide
   return {
@@ -102,10 +115,9 @@ export function solidMesh(d: MeshData, ctx: Context, o: SolidOptions = {}): Mesh
   const m = materials(d, ctx, o, false)
   const mesh = new Mesh(g, m.main)
   mesh.name = d.name
-  mesh.frustumCulled = false
   mesh.renderOrder = 20
   if (o.reflect ?? true) mesh.layers.enable(LAYER_REFLECT)
-  if (o.shadow ?? true) castShadow(mesh, m.depth).frustumCulled = false
+  if (o.shadow ?? true) castShadow(mesh, m.depth)
   return mesh
 }
 

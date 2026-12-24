@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest'
+import { fromLocal } from '../src/core/time'
+import { foliageOf, KINDS, leavesOf } from '../src/world/foliage'
+import { thicker } from '../src/world/Trees'
+import { decodeForms, decodeTrees, octa, type FormInfo } from '../src/workers/trees.decode'
+
+const zig = (v: number) => ((v << 1) ^ (v >> 31)) & 0xffff
+
+/** Packs trees the way pipeline/tree_plan.py does: [east, north] in 1/8 m, ground in 5 cm, height and radius in 0.2 m, code. */
+function pack(tiles: { level: number; x: number; y: number; trees: number[][] }[]): ArrayBuffer {
+  const all = tiles.flatMap((t) => t.trees)
+  const n = all.length
+  const buffer = new ArrayBuffer(16 + tiles.length * 16 + n * 9)
+  new Int32Array(buffer, 0, 4).set([0x54524545, tiles.length, n, 0])
+  tiles.forEach((t, i) => new Int32Array(buffer, 16 + i * 16, 4).set([t.level, t.x, t.y, t.trees.length]))
+  const b = new Uint8Array(buffer, 16 + tiles.length * 16)
+  let j = 0
+  for (const t of tiles) {
+    let last = [0, 0, 0]
+    for (const [e, north, g, h, r, code] of t.trees as [number, number, number, number, number, number][]) {
+      ;[e, north, g].forEach((v, a) => {
+        const d = zig(v - last[a]!)
+        b[2 * a * n + j] = d & 255
+        b[(2 * a + 1) * n + j] = d >> 8
+      })
+      last = [e, north, g]
+      b.set([h], 6 * n + j)
+      b.set([r], 7 * n + j)
+      b.set([code], 8 * n + j)
+      j++
+    }
+  }
+  return buffer
+}
+
+describe('tree tiles', () => {
+  const file = pack([
+    { level: 8, x: 128, y: 127, trees: [[8, 16, 400, 100, 45, 0], [2560, 1200, 380, 30, 10, 12], [2000, 2559, -100, 80, 40, 7 | (2 << 5) | 128]] },
+    { level: 8, x: 129, y: 127, trees: [[0, 0, 0, 50, 20, 3]] },
+  ])
+  const t = decodeTrees(file, -40960, 81920)
+  const f = new Float32Array(t.records.buffer)
+  const find = (e: number, n: number) => {
+    for (let i = 0; i < 4; i++) if (Math.abs(f[i * 4]! - e) < 0.01 && Math.abs(f[i * 4 + 1]! + n) < 0.01) return i
+    return -1
+  }
+
+  it('puts every tree back where it stood', () => {
+    expect([...t.tiles]).toEqual([8, 128, 127, 0, 3, 8, 129, 127, 3, 1])
+    const a = find(1, -318)
+    expect(a).toBeGreaterThanOrEqual(0)
+    const z = t.records[a * 4 + 2]!
+    expect((z & 65535) * 0.005 - 60).toBeCloseTo(20, 2)
+    expect(((z >>> 16) & 255) * 0.2).toBeCloseTo(20)
+    expect((z >>> 24) * 0.2).toBeCloseTo(9)
+    expect(find(320, -170)).toBeGreaterThanOrEqual(0)
+    expect(find(250, -320 + 2559 / 8)).toBeGreaterThanOrEqual(0)
+    expect(find(320, -320)).toBe(3)
+  })
+
+  it('keeps ground below the zero of the gauge, the model and the mistletoe', () => {
+    const c = find(250, -320 + 2559 / 8)
+    expect((t.records[c * 4 + 2]! & 65535) * 0.005 - 60).toBeCloseTo(-5, 2)
+    expect(t.records[c * 4 + 3]! & 31).toBe(7)
+    expect((t.records[c * 4 + 3]! >>> 5) & 1).toBe(1)
+  })
+
+  it('lists the important trees of a tile first, always the same way', () => {
+    const ranks = [0, 1, 2].map((i) => (t.records[i * 4 + 3]! >>> 8) & 255)
+    expect(ranks).toEqual([0, 85, 170])
+    expect(decodeTrees(file.slice(0), -40960, 81920).records).toEqual(t.records)
+  })
+})
+
+describe('skeletons', () => {
+  // One chain of three nodes going up and a side shoot, with two sprays.
+  const nodes = [[0, 0, 0], [0, 1000, 0], [0, 1000, 0], [0, 1000, 0], [500, 200, -300]]
+  const start = [1, 0, 0, 1, 0]
+  const rad = [150, 140, 100, 60, 20]
+  const sprays = [[0, 1000, 0], [250, 100, -150]]
+  const bytes: number[] = []
+  const planes = (list: number[][]) => {
+    const flat = [0, 1, 2].flatMap((a) => list.map((p) => zig(p[a]!)))
+    bytes.push(...flat.map((v) => v & 255), ...flat.map((v) => v >> 8))
+  }
+  planes(nodes)
+  planes(sprays)
+  bytes.push(...start, ...rad, 255, 255, 255, 200, 200, ...[127, 254, 127, 127], ...[127, 127, 127, 127], 90, 180, 95, 60, 0, 5)
+  const info: FormInfo = { height: 3, radius: 1, nodes: 5, sprays: 2, at: 0, gauge: 1, mist: [[0.2, 2, 0.1, 0.3]] }
+  const s = decodeForms(new Uint8Array(bytes).buffer, [info])
+
+  it('joins nodes to pieces, thickest first', () => {
+    expect([...s.parts]).toEqual([0, 3, 0, 3])
+    expect(s.thin.length).toBe(3)
+    expect([...s.thin]).toEqual([...s.thin].sort((a, b) => b - a))
+    expect(s.thin[0]).toBeCloseTo(2 ** (140 / 25 - 9), 4)
+    // The upper end of the first piece is the lower end of the second.
+    expect(s.wood[4]).toBe(s.wood[8])
+    expect(s.wood[4]! >>> 16).toBe(2000)
+  })
+
+  it('puts mistletoe first and keeps each spray on its branch', () => {
+    expect(s.spray[1]! >>> 24).toBe(28)
+    const tops = [1, 2].map((i) => s.spray[i * 4]! >>> 16).sort((a, b) => a - b)
+    expect(tops).toEqual([4000, 4400])
+    for (let i = 0; i < 3; i++) expect(s.spray[i * 4 + 3]! >>> 16).toBe(3)
+  })
+
+  it('counts the pieces thicker than a radius', () => {
+    const r = new Float32Array([9, 5, 4, 4, 1, 0.5])
+    expect(thicker(r, 0, 6, 10)).toBe(0)
+    expect(thicker(r, 0, 6, 4)).toBe(2)
+    expect(thicker(r, 0, 6, 0.1)).toBe(6)
+    expect(thicker(r, 2, 3, 2)).toBe(2)
+  })
+
+  it('folds directions into two bytes', () => {
+    expect(octa(0, 1, 0)).toBe(127 | (127 << 8))
+    expect(octa(1, 0, 0)).toBe(254 | (127 << 8))
+  })
+})
+
+describe('leaves through the year', () => {
+  const names = Object.keys(KINDS)
+  const share = (month: number, day: number, name: string) => {
+    const f = foliageOf(fromLocal(2026, month, day, 12), names)
+    const i = names.indexOf(name)
+    return [f.early[i * 4 + 3]!, f.late[i * 4 + 3]!] as const
+  }
+
+  it('has bare elms and green pines at Christmas, with a few brown leaves on the oaks', () => {
+    expect(Math.max(...share(12, 24, 'vase'))).toBeLessThan(0.01)
+    expect(share(12, 24, 'pine')).toEqual([1, 1])
+    const [first, last] = share(12, 24, 'oak')
+    expect(first).toBeLessThan(0.02)
+    expect(last).toBeGreaterThan(0.1)
+    expect(last).toBeLessThan(0.5)
+  })
+
+  it('is green from late April to September', () => {
+    for (const [m, d] of [[4, 28], [6, 10], [9, 10]] as const) for (const name of names) expect(Math.min(...share(m, d, name)), `${name} ${m}/${d}`).toBeGreaterThan(0.93)
+  })
+
+  it('turns red or yellow in mid November', () => {
+    const f = foliageOf(fromLocal(2026, 11, 14, 12), names)
+    const i = names.indexOf('upright') * 4
+    expect(f.early[i]!).toBeGreaterThan(f.early[i + 1]!)
+    expect(f.late[i]!).toBeGreaterThan(2.5 * f.late[i + 1]!)
+  })
+
+  it('never jumps from one day to the next', () => {
+    for (const kind of Object.values(KINDS)) {
+      for (const late of [0, 0.5, 1]) {
+        for (let d = 1; d <= 366; d++) {
+          const a = leavesOf(kind, d, late)
+          const b = leavesOf(kind, d === 366 ? 1 : d + 1, late)
+          expect(Math.abs(a.share - b.share)).toBeLessThan(0.13)
+          if (a.share > 0.05) for (let c = 0; c < 3; c++) expect(Math.abs(a.colour[c]! - b.colour[c]!)).toBeLessThan(0.045)
+        }
+      }
+    }
+  })
+
+  it('has pears white in mid March and crepe myrtles in flower in July', () => {
+    const bloom = (m: number, d: number, name: string) => foliageOf(fromLocal(2026, m, d, 12), names).bloom[names.indexOf(name) * 4 + 3]!
+    expect(bloom(3, 18, 'pear')).toBeGreaterThan(1.9)
+    expect(bloom(3, 20, 'small')).toBeGreaterThan(0.8)
+    expect(bloom(7, 15, 'small')).toBeLessThan(-0.4)
+    expect(bloom(12, 24, 'small')).toBe(0)
+  })
+})

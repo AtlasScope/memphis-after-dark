@@ -1,0 +1,158 @@
+/**
+ * Lines on the river bridges that others move along: road lanes, railroad tracks, footpaths and the tram, each with its
+ * height, and how much room there is between the river and the steel.
+ */
+import data from './crossings.json'
+import type { Basis, Spot } from './types'
+
+export type BridgeId = 'hernando_de_soto' | 'harahan' | 'frisco' | 'memphis_arkansas' | 'mud_island'
+
+export interface BridgeFacts {
+  id: BridgeId
+  name: string
+  /** What people here call it. */
+  known?: string
+  /** Date of the opening, or the year alone. */
+  opened: string
+  /** Left out where no source names one. */
+  engineer?: string
+  carries: string
+}
+
+export const BRIDGES: Readonly<Record<BridgeId, BridgeFacts>> = {
+  hernando_de_soto: { id: 'hernando_de_soto', name: 'Hernando de Soto Bridge', known: 'the M bridge', opened: '1973-08-02', carries: 'Interstate 40, six lanes' },
+  harahan: { id: 'harahan', name: 'Harahan Bridge', known: 'Big River Crossing', opened: '1916-07-14', engineer: 'Ralph Modjeski', carries: 'two Union Pacific tracks and, since October 22, 2016, the walkway of Big River Crossing' },
+  frisco: { id: 'frisco', name: 'Frisco Bridge', opened: '1892-05-12', engineer: 'George S. Morison', carries: 'one BNSF track' },
+  memphis_arkansas: { id: 'memphis_arkansas', name: 'Memphis & Arkansas Bridge', known: 'the Old Bridge', opened: '1949-12-17', engineer: 'Modjeski and Masters', carries: 'Interstate 55, four lanes' },
+  mud_island: { id: 'mud_island', name: 'Mud Island bridge', opened: '1982-07-03', carries: 'a footbridge with a suspended tram under it, closed since July 2018' },
+}
+
+/** A line of points in the direction of travel. */
+export interface Line {
+  id: string
+  bridge: BridgeId
+  points: readonly Spot[]
+}
+
+export interface Lane extends Line {
+  road: 'I-40' | 'I-55'
+  direction: string
+  kind: 'through' | 'exit' | 'entrance'
+  /** Metres. */
+  width: number
+  mph: number
+  /** Lanes this one leads into; none where the road leaves the bridge. */
+  next: string[]
+}
+
+export interface Track extends Line {
+  railroad: string
+}
+
+export interface Path extends Line {
+  width: number
+}
+
+/** The room between two piers. */
+export interface Span {
+  bridge: BridgeId
+  name: string
+  from: readonly [east: number, north: number]
+  to: readonly [east: number, north: number]
+  /** Lowest steel above the zero of the Memphis gauge, metres. */
+  low: number
+  /** Whether tows use it. */
+  channel: boolean
+  /** How the height was found. */
+  basis: string
+}
+
+// The file is written by the pipeline and checked in tests/bridges.test.ts
+const file = data as unknown as { lanes: Lane[]; tracks: Track[]; paths: Path[]; trams: Line[]; spans: Span[] }
+
+/** Road lanes of Interstate 40 and 55 with their ramps. */
+export const lanes = (bridge?: BridgeId): readonly Lane[] => (bridge ? file.lanes.filter((l) => l.bridge === bridge) : file.lanes)
+/** Top of rail from Memphis to Arkansas. */
+export const tracks = (bridge?: BridgeId): readonly Track[] => (bridge ? file.tracks.filter((l) => l.bridge === bridge) : file.tracks)
+/** Big River Crossing on the Harahan Bridge and the walkway to Mud Island. */
+export const paths = (): readonly Path[] => file.paths
+/** The two parallel beams under the Mud Island bridge, at the height of the car floor. */
+export const trams = (): readonly Line[] => file.trams
+export const spans = (bridge?: BridgeId): readonly Span[] => (bridge ? file.spans.filter((s) => s.bridge === bridge) : file.spans)
+
+const lengths = new WeakMap<Line, Float64Array>()
+/** Metres from the start to each point. */
+function measure(line: Line): Float64Array {
+  let d = lengths.get(line)
+  if (!d) {
+    d = new Float64Array(line.points.length)
+    for (let i = 1; i < d.length; i++) {
+      const a = line.points[i - 1]!
+      const b = line.points[i]!
+      d[i] = d[i - 1]! + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
+    }
+    lengths.set(line, d)
+  }
+  return d
+}
+
+export const lengthOf = (line: Line): number => measure(line)[line.points.length - 1]!
+
+export interface Place {
+  east: number
+  north: number
+  up: number
+  /** Radians clockwise from north. */
+  heading: number
+  /** Rise over run, positive uphill. */
+  slope: number
+}
+
+/** The place `metres` along a line, with the direction of travel. Fills and returns `out` when given one. */
+export function placeOn(line: Line, metres: number, out: Place = { east: 0, north: 0, up: 0, heading: 0, slope: 0 }): Place {
+  const d = measure(line)
+  let lo = 0
+  let hi = d.length - 1
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1
+    if (d[m]! <= metres) lo = m
+    else hi = m
+  }
+  const a = line.points[lo]!
+  const b = line.points[hi]!
+  const k = Math.min(1, Math.max(0, (metres - d[lo]!) / (d[hi]! - d[lo]!)))
+  const e = b[0] - a[0]
+  const n = b[1] - a[1]
+  out.east = a[0] + e * k
+  out.north = a[1] + n * k
+  out.up = a[2] + (b[2] - a[2]) * k
+  out.heading = Math.atan2(e, n)
+  out.slope = (b[2] - a[2]) / Math.hypot(e, n)
+  return out
+}
+
+export interface Clearance {
+  span: Span
+  /** Metres between the river and the lowest steel now. */
+  metres: number
+  feet: number
+  basis: Basis
+}
+
+/**
+ * Room under each span at the present stage. `level` gives the height of the river surface at a place, normally
+ * `(east, north) => river.levelAt(east, north)`, because the surface falls on its way past the four bridges.
+ */
+export function clearances(level: (east: number, north: number) => number, bridge?: BridgeId): Clearance[] {
+  return spans(bridge).map((span) => {
+    const metres = span.low - level((span.from[0] + span.to[0]) / 2, (span.from[1] + span.to[1]) / 2)
+    return { span, metres, feet: metres / 0.3048, basis: 'reconstructed' }
+  })
+}
+
+/** The tightest channel span of a bridge: what the pilot of a tow has to know. */
+export function clearanceOf(bridge: BridgeId, level: (east: number, north: number) => number): Clearance {
+  const all = clearances(level, bridge)
+  const open = all.filter((c) => c.span.channel)
+  return (open.length ? open : all).reduce((a, b) => (b.metres < a.metres ? b : a))
+}

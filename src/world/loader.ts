@@ -1,5 +1,5 @@
 /** Priority queue for everything the city streams in. */
-import { ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, Texture } from 'three'
+import { ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, NearestFilter, NoColorSpace, RedFormat, RepeatWrapping, Texture } from 'three'
 export interface Job {
   url: string
   /** Lower runs first. */
@@ -89,6 +89,8 @@ export interface LookupOptions {
   repeat?: boolean
   mipmaps?: boolean
   anisotropy?: number
+  /** One channel of whole numbers: never blended. */
+  codes?: boolean
 }
 
 /** Loads an image as plain numbers: no colour management, no premultiplied alpha, row 0 first. */
@@ -98,6 +100,13 @@ export async function loadLookup(url: string, o: LookupOptions = {}): Promise<Te
   const bitmap = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
   const t = new Texture(bitmap)
   t.colorSpace = NoColorSpace
+  if (o.codes) {
+    t.format = RedFormat
+    t.magFilter = t.minFilter = NearestFilter
+    t.generateMipmaps = false
+    t.needsUpdate = true
+    return t
+  }
   t.flipY = false
   t.wrapS = t.wrapT = o.repeat ? RepeatWrapping : ClampToEdgeWrapping
   t.magFilter = LinearFilter

@@ -1,0 +1,456 @@
+.transport {
+  position: absolute;
+  inset: auto 0 0;
+  padding-bottom: var(--bottom);
+  pointer-events: auto;
+  transition: opacity var(--calm);
+}
+
+/* A local shadow behind the strip, gone as soon as the strip is. */
+.transport::before {
+  content: '';
+  position: absolute;
+  inset: -7rem 0 0;
+  z-index: -1;
+  pointer-events: none;
+  /* Solid as far up as the lettering reaches, then eased out so that no edge shows. */
+  --solid: calc(var(--transport) - 0.75rem);
+  background: linear-gradient(
+    to top,
+    rgb(7 11 20 / calc(var(--shade) + 0.08)) 0,
+    rgb(7 11 20 / var(--shade)) var(--solid),
+    rgb(7 11 20 / calc(var(--shade) * 0.86)) calc(var(--solid) + 1.1rem),
+    rgb(7 11 20 / calc(var(--shade) * 0.62)) calc(var(--solid) + 2.5rem),
+    rgb(7 11 20 / calc(var(--shade) * 0.34)) calc(var(--solid) + 4.1rem),
+    rgb(7 11 20 / calc(var(--shade) * 0.13)) calc(var(--solid) + 5.8rem),
+    transparent
+  );
+  transition: opacity var(--calm);
+}
+
+.transport-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: var(--row);
+  padding: 0 calc(var(--right) - 0.6rem) 0 calc(var(--left) - 0.6rem);
+  transition:
+    opacity var(--calm),
+    transform var(--calm) var(--ease);
+}
+
+.transport-left,
+.transport-right,
+.speed {
+  display: flex;
+  align-items: center;
+}
+
+.transport-right > .key:not(.icon-key) {
+  font-size: 0.76rem;
+  font-weight: 620;
+  font-stretch: 86%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.rule {
+  width: 1px;
+  height: 1.3rem;
+  margin: 0 0.45rem;
+  background: var(--hair-2);
+}
+
+.play .icon {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+
+.clock {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  white-space: nowrap;
+}
+
+.clock-time b {
+  font-size: 1.62rem;
+  font-weight: 560;
+  font-stretch: 96%;
+  letter-spacing: -0.012em;
+  line-height: 2.5rem;
+}
+
+.clock-time small {
+  margin-left: 0.22em;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.clock-date {
+  color: var(--paper-2);
+  font-size: 0.92rem;
+}
+
+.clock:hover .clock-date {
+  color: var(--paper);
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-underline-offset: 0.3em;
+}
+
+/* How far the film has got: its lamp fills from left to right. */
+.film[aria-pressed='true']::after {
+  background: linear-gradient(90deg, var(--amber) var(--reel, 0%), rgb(255 179 71 / 0.35) var(--reel, 0%));
+}
+
+.speed {
+  margin-left: 0.4rem;
+}
+
+.speed-name {
+  width: 5.6rem;
+  padding: 0;
+  font-weight: 560;
+}
+
+.speed-name:not(.plain) {
+  color: var(--amber);
+}
+
+.speed-name.plain {
+  color: var(--paper-2);
+}
+
+.speed .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.narrow-only {
+  display: none;
+}
+
+/* The tape. */
+.tape {
+  position: relative;
+  height: var(--tape);
+  cursor: ew-resize;
+  touch-action: none;
+  outline-offset: -2px !important;
+}
+
+.tape > * {
+  position: absolute;
+  pointer-events: none;
+}
+
+.tape-hours,
+.tape-marks {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1.15rem;
+  transition: opacity var(--calm);
+}
+
+.tape-hours span {
+  position: absolute;
+  bottom: 0.2rem;
+  transform: translateX(-50%);
+  font-size: 0.72rem;
+  font-weight: 480;
+  font-stretch: 90%;
+  line-height: 1;
+  color: var(--paper-2);
+  white-space: nowrap;
+}
+
+.tape-hours .first {
+  transform: none;
+  padding-left: calc(var(--left) - 0.1rem);
+}
+
+.tape-hours .last {
+  transform: translateX(-100%);
+  padding-right: calc(var(--right) - 0.1rem);
+}
+
+.tape-hours .mid {
+  color: var(--paper);
+  font-weight: 640;
+}
+
+.tape-sky {
+  left: 0;
+  right: 0;
+  top: 1.15rem;
+  height: 4px;
+  transition:
+    transform var(--calm) var(--ease),
+    height var(--calm) var(--ease);
+}
+
+.tape-marks {
+  top: 1.15rem;
+  height: 4px;
+}
+
+.tape-marks {
+  z-index: 1;
+}
+
+.tape-marks i {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+  background: var(--paper);
+}
+
+.tape-marks .sky {
+  background: #ffe2b0;
+}
+
+.tape-marks .event {
+  top: -5px;
+  height: 14px;
+  background: var(--amber);
+}
+
+.tape-tracks {
+  left: 0;
+  top: calc(1.15rem + 7px);
+  width: 100%;
+  height: calc(var(--tape) - 1.15rem - 13px);
+  transition: opacity var(--calm);
+}
+
+.tape-tracks.played {
+  clip-path: inset(0 calc(100% - var(--x, 0px)) 0 0);
+}
+
+.tape-head {
+  left: 0;
+  top: 0.75rem;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--amber);
+  transform: translateX(var(--x, 0));
+  z-index: 2;
+}
+
+.tape-head::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 0.62rem;
+  height: 0.5rem;
+  margin-left: -0.31rem;
+  background: var(--amber);
+  clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%);
+  transition: opacity var(--calm);
+}
+
+.tape-ghost {
+  left: 0;
+  top: 1.15rem;
+  bottom: 0;
+  width: 1px;
+  background: var(--paper);
+  opacity: 0;
+  transform: translateX(var(--g, 0));
+}
+
+.pointed:not(.held) .tape-ghost {
+  opacity: 0.6;
+}
+
+.tape-bubble {
+  left: 0;
+  bottom: calc(100% - 0.35rem);
+  z-index: 3;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.35rem 0.7rem 0.4rem;
+  background: var(--ink);
+  border: 1px solid var(--hair-2);
+  border-radius: 2px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(calc(var(--b, 0px) - 50%));
+  transition: opacity var(--quick);
+}
+
+.tape-bubble b {
+  font-weight: 620;
+}
+
+.tape-bubble span {
+  color: var(--paper-2);
+}
+
+:is(.pointed, .held) .tape-bubble {
+  opacity: 1;
+}
+
+/* While the city loads, the hairline of the tape fills from left to right. */
+.loading .transport {
+  pointer-events: none;
+}
+
+.loading .transport::before,
+.loading .transport-row,
+.loading :is(.tape-hours, .tape-marks, .tape-tracks, .tape-head) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.loading .tape-sky {
+  height: 3px;
+  background: var(--amber) !important;
+  transform: translateY(calc(var(--tape) - 1.15rem - 3px)) scaleX(var(--loaded, 0));
+  transform-origin: 0 0;
+  transition: transform 1.2s var(--ease);
+}
+
+/* Left alone, the whole strip sinks into a hairline of sky with the playhead on it. */
+.asleep .transport,
+.hidden .transport {
+  pointer-events: none;
+}
+
+.asleep .transport::before,
+.hidden .transport::before {
+  opacity: 0;
+}
+
+.asleep .transport-row,
+.hidden .transport-row {
+  opacity: 0;
+  transform: translateY(0.8rem);
+  visibility: hidden;
+  transition:
+    opacity var(--calm),
+    transform var(--calm) var(--ease),
+    visibility 0s var(--calm);
+}
+
+.asleep :is(.tape-hours, .tape-marks, .tape-tracks, .tape-ghost, .tape-bubble),
+.hidden :is(.tape-hours, .tape-marks, .tape-tracks, .tape-ghost, .tape-bubble) {
+  opacity: 0;
+}
+
+.asleep .tape-sky,
+.hidden .tape-sky {
+  transform: translateY(calc(var(--tape) - 1.15rem - 3px));
+  height: 3px;
+}
+
+.tape-head {
+  transition: top var(--calm) var(--ease);
+}
+
+.asleep .tape-head,
+.hidden .tape-head {
+  top: calc(var(--tape) - 9px);
+}
+
+.asleep .tape-head::before,
+.hidden .tape-head::before {
+  opacity: 0;
+}
+
+.hidden .slate,
+.hidden .caption,
+.hidden .pick,
+.hidden .dock {
+  visibility: hidden;
+}
+
+@media (max-width: 1080px) {
+  .transport-right > .key:not(.icon-key) {
+    padding: 0 0.6rem;
+  }
+  .lamp::after {
+    left: 0.6rem;
+    right: 0.6rem;
+  }
+  .speed-name {
+    width: 4.9rem;
+  }
+}
+
+/* Phones and narrow windows: two ways into the desk stay, the rest moves under More. */
+@media (max-width: 860px) {
+  .wide-only {
+    display: none !important;
+  }
+  .narrow-only {
+    display: inline-flex;
+  }
+  .clock {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    padding: 0 0.35rem;
+  }
+  .clock-time b {
+    font-size: 1.3rem;
+    line-height: 1.5rem;
+  }
+  .clock-time small {
+    font-size: 0.82rem;
+  }
+  .clock-date {
+    font-size: 0.8rem;
+    line-height: 1.1rem;
+  }
+  .transport-row {
+    gap: 0.3rem;
+  }
+}
+
+@media (max-width: 560px) {
+  :root {
+    --tape: 4rem;
+  }
+  .speed .icon-key {
+    display: none;
+  }
+  .speed {
+    margin-left: 0;
+  }
+  .speed-name {
+    width: auto;
+    padding: 0 0.4rem;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 374px) {
+  .speed {
+    display: none;
+  }
+}
+
+/* Short windows, mostly phones lying down. */
+@media (max-height: 480px) {
+  :root {
+    --row: 2.9rem;
+    --tape: 3.2rem;
+  }
+}
+
+@media (max-height: 380px) {
+  :root {
+    --tape: 2.7rem;
+  }
+}

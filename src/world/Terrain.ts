@@ -11,6 +11,9 @@ import frag from '../render/shaders/terrain.frag.glsl?raw'
 
 const ERROR = [60, 14, 8, 4.5, 2.4, 1.2, 0.55, 0.26, 0.13, 0.07]
 
+/** Steps per tile side for height lookups. */
+const GRID = 128
+
 interface Node {
   data: TerrainTileData
   mesh: Mesh | null
@@ -26,6 +29,7 @@ export class Terrain {
   private frustum = new Frustum()
   private pv = new Matrix4()
   private shown: Mesh[] = []
+  private grids = new Map<Node, Float32Array>()
   private busy = 0
   /** Allowed geometric error on screen, in pixels. */
   tolerance = 1.6
@@ -40,7 +44,7 @@ export class Terrain {
       glslVersion: GLSL3,
       vertexShader: vert,
       fragmentShader: frag,
-      uniforms: globals(...SURFACE, ...ORTHO, 'uBendCenter', 'uSeason'),
+      uniforms: globals(...SURFACE, ...ORTHO, 'uBendCenter', 'uSeason', 'tShore', 'uShore', 'uFall', 'uPixel', 'tDetail', 'tGround', 'uGroundRect'),
       defines: highShadows ? { HIGH_SHADOWS: 1 } : {},
     })
     this.group.matrixAutoUpdate = false
@@ -105,6 +109,61 @@ export class Terrain {
     this.group.add(m)
     node.mesh = m
     return m
+  }
+
+  /** Ground height at a place from the finest tile loaded so far, or 0 before anything has arrived. */
+  heightAt(east: number, north: number): number {
+    for (let level = this.index.maxLevel; level >= 1; level--) {
+      const s = tileSize(level)
+      const x = Math.floor((east - ROOT_MIN) / s)
+      const y = Math.floor((north - ROOT_MIN) / s)
+      const node = this.nodes.get(tileKey(level, x, y))
+      if (!node) continue
+      const grid = this.gridOf(node)
+      const u = ((east - ROOT_MIN) / s - x) * GRID
+      const v = ((north - ROOT_MIN) / s - y) * GRID
+      const i = Math.min(GRID - 1, Math.floor(u))
+      const j = Math.min(GRID - 1, Math.floor(v))
+      const a = j * (GRID + 1) + i
+      const fu = u - i
+      const fv = v - j
+      return (grid[a]! * (1 - fu) + grid[a + 1]! * fu) * (1 - fv) + (grid[a + GRID + 1]! * (1 - fu) + grid[a + GRID + 2]! * fu) * fv
+    }
+    return 0
+  }
+
+  /** Heights of one tile on a regular grid, drawn from its triangles the first time they are asked for. */
+  private gridOf(node: Node): Float32Array {
+    const known = this.grids.get(node)
+    if (known) return known
+    const g = new Float32Array((GRID + 1) * (GRID + 1))
+    const p = node.data.position
+    const t = node.data.index
+    const k = GRID / 256
+    for (let i = 0; i < t.length; i += 3) {
+      const a = t[i]! * 4
+      const b = t[i + 1]! * 4
+      const c = t[i + 2]! * 4
+      const ax = p[a]! * k
+      const ay = p[a + 2]! * k
+      const bx = p[b]! * k
+      const by = p[b + 2]! * k
+      const cx = p[c]! * k
+      const cy = p[c + 2]! * k
+      const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+      if (Math.abs(area) < 1e-9) continue // skirts stand upright
+      for (let y = Math.ceil(Math.min(ay, by, cy)); y <= Math.max(ay, by, cy); y++) {
+        for (let x = Math.ceil(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx); x++) {
+          const w1 = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area
+          const w2 = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area
+          if (w1 < -1e-6 || w2 < -1e-6 || w1 + w2 > 1 + 1e-6) continue
+          g[y * (GRID + 1) + x] = (p[a + 1]! + w1 * (p[b + 1]! - p[a + 1]!) + w2 * (p[c + 1]! - p[a + 1]!)) * 0.02 - 40
+        }
+      }
+    }
+    if (this.grids.size > 40) this.grids.delete(this.grids.keys().next().value!)
+    this.grids.set(node, g)
+    return g
   }
 
   /** Shows the right tiles for a camera. Called once per scene pass. */

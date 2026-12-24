@@ -1,0 +1,63 @@
+// Sprays of twigs with their leaves: small pictures that keep to their branch and turn about it to the eye.
+uniform highp usampler2D tSpray;
+uniform float uGloss[MODELS];
+out vec4 vUv;          // place in the card, coverage, height
+flat out vec4 vL;      // direction of the light in the card's axes; leaves kept
+out vec4 vThrough, vAdd;
+out vec3 vE, vSun;
+flat out vec4 vN;      // outward direction in the card's axes; gloss
+flat out vec3 vLeaf, vTwigs;
+
+void main() {
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  uint k = uint(gl_VertexID >> 2);
+  uint place = aBlock.z + k;
+  if (place >= aBlock.w) return;
+  Tree t = treeAt(aBlock.x);
+  float fade = nearFade(t);
+  if (fade <= 0.003) return;
+  uint i = aBlock.y + k;
+  uvec4 q = texelFetch(tSpray, ivec2(i & 2047u, i >> 11u), 0);
+  uint kind = q.y >> 24u;
+  bool ball = kind == 28u; // mistletoe, only where it grows
+  if (ball && t.mist < 0.5) return;
+  mat3 m = stand(t);
+  vec3 scale = t.scale.xyx, p = placeOf(q.x, q.y);
+  vec3 along = normalize(m * (octDecode(q.z & 255u, (q.z >> 8u) & 255u) * scale));
+  vec3 outward = normalize(m * octDecode((q.z >> 16u) & 255u, q.z >> 24u));
+  float open = float(q.w & 255u) / 255.0, hue = float((q.w >> 8u) & 255u) / 255.0, total = float(q.w >> 16u);
+  // Fewer cards further away, each a little larger; the last ones shrink to nothing instead of vanishing.
+  float share = float(aBlock.w) / total;
+  float last = ball ? 1.0 : saturate((float(aBlock.w) - float(place)) / (0.14 * float(aBlock.w)) + step(0.999, share));
+  float len = float((q.y >> 16u) & 255u) / 100.0 * mix(1.0, sqrt(t.scale.x * t.scale.y), 0.55) * (ball ? 1.0 : min(pow(share, -0.46), 2.3) * last);
+  vec4 leaf = foliage(t), bloom = blossom(t);
+  float flex = flexAt(t, p);
+  vec3 w = blown(t, t.foot + m * (p * scale), flex);
+  vec3 to = normalize(uCam - w);
+  // Seen end on, a spray still has some spread. In a breeze its tip nods.
+  vec3 jitter = fract(vec3(hue * 7.3, hue * 13.7, hue * 29.1)) - 0.5;
+  float v = length(uWind);
+  jitter += sin(uTime * vec3(3.9, 5.3, 4.6) + hue * 40.0 + w.xyz * 0.4) * min(0.03 * v, 0.45) * (ball ? 0.2 : 1.0);
+  vec3 axis = normalize(along - to * dot(along, to) * 0.6 + jitter * 0.35);
+  vec3 side = normalize(cross(axis, to) + 1e-5);
+  vec2 c = vec2((gl_VertexID & 1) == 0 ? 0.0 : 1.0, (gl_VertexID & 2) == 0 ? 0.0 : 1.0);
+  w += (side * (c.x - 0.5) + axis * (c.y - 0.05)) * 1.16 * len;
+  float mirrored = hue > 0.5 ? c.x : 1.0 - c.x;
+  vUv = vec4((float(kind & 7u) + mix(0.012, 0.988, mirrored)) / 8.0, (float(kind >> 3u) + mix(0.988, 0.012, c.y)) / 4.0, fade, w.y - t.foot.y);
+  float left = ball ? 1.0 : max(kept(leaf.a, hue), bloom.a > 0.0 ? kept(bloom.a * 0.7, hue) : 0.0);
+  vec3 T, A;
+  airTo(w, T, A);
+  vThrough = vec4(T, 0.0);
+  vAdd = vec4(A, w.y);
+  vec3 nrm = normalize(outward + to * 0.25), face = cross(side, axis);
+  float dim = mix(1.0, 0.30 + 0.70 * open, leaf.a), h = max(w.y - t.foot.y, 0.0);
+  vec4 city = cityLight(w.xz);
+  vE = skyIrradiance(nrm) / PI * dim * mix(city.w, 1.0, saturate(h / 60.0)) + lampsOn(city.xyz, h, nrm.y) * mix(0.55, 1.0, dim);
+  vSun = keyLight(w, 0.45) * mix(1.0, smoothstep(0.05, 0.45, open), leaf.a * 0.6);
+  vL = vec4(dot(uKeyDir, side), dot(uKeyDir, axis), dot(uKeyDir, face), left);
+  vN = vec4(dot(nrm, side), dot(nrm, axis), dot(nrm, face), ball ? 0.0 : uGloss[t.model]);
+  bool flower = bloom.a > 0.0 && (leaf.a < 0.02 || hue < bloom.a * smoothstep(0.1, 0.5, open));
+  vLeaf = ball ? MISTLETOE : flower ? bloom.rgb : leaf.rgb * mix(0.75, 1.25, hue);
+  vTwigs = barkOf(t) * uBark[t.model].a * TWIG;
+  gl_Position = toClip(w);
+}

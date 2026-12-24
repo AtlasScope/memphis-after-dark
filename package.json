@@ -15,9 +15,12 @@
     "lint": "oxlint",
     "format": "prettier --write \"src/**/*.{ts,css}\" \"tests/**/*.ts\"",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "samplers": "node tools/samplers.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "delaunator": "^5.1.0",
     "earcut": "^3.3.0",
     "three": "0.188.0"
   },

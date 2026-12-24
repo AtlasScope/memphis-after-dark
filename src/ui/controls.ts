@@ -1,0 +1,116 @@
+/** The desk's smaller controls: a row of keys where one is down, a switch, and labels that make room for each other. */
+import { h, setAttr } from './dom'
+
+export interface Radios<T extends string> {
+  root: HTMLElement
+  show(value: T): void
+}
+
+/** Keys of which exactly one is down. */
+export function radios<T extends string>(label: string, options: readonly (readonly [value: T, text: string, title?: string])[], onPick: (value: T) => void): Radios<T> {
+  const keys = options.map(([value, text, title]) =>
+    h('button', { class: 'key lamp', role: 'radio', 'aria-checked': 'false', tabindex: -1, title, onclick: () => pick(value) }, text),
+  )
+  const root = h('div', { class: 'radios', role: 'radiogroup', 'aria-label': label, onkeydown: (e: KeyboardEvent) => key(e) }, ...keys)
+  let now: T | null = null
+  function show(value: T): void {
+    if (value === now) return
+    now = value
+    const any = options.some(([v]) => v === value)
+    options.forEach(([v], i) => {
+      setAttr(keys[i]!, 'aria-checked', String(v === value))
+      keys[i]!.tabIndex = v === value || (!any && i === 0) ? 0 : -1
+    })
+  }
+  function pick(value: T): void {
+    show(value)
+    onPick(value)
+  }
+  function key(e: KeyboardEvent): void {
+    const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    const i = keys.indexOf(document.activeElement as HTMLButtonElement)
+    if (!by || i < 0) return
+    const next = (i + by + keys.length) % keys.length
+    keys[next]!.focus()
+    pick(options[next]![0])
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  return { root, show }
+}
+
+export interface Switch {
+  root: HTMLElement
+  show(on: boolean): void
+}
+
+/** A two-position switch with both positions written out, so its state never depends on color. */
+export function toggle(label: string, on: string, off: string, onFlip: (on: boolean) => void, note?: string): Switch {
+  const state = h('span', { class: 'switch-state' })
+  const button = h(
+    'button',
+    { class: 'switch', role: 'switch', 'aria-checked': 'false', onclick: () => onFlip(button.getAttribute('aria-checked') !== 'true') },
+    h('span', { class: 'switch-name' }, label, note ? h('small', {}, note) : null),
+    state,
+    h('i', { class: 'switch-body', 'aria-hidden': 'true' }),
+  )
+  return {
+    root: button,
+    show(value) {
+      setAttr(button, 'aria-checked', String(value))
+      const text = value ? on : off
+      if (state.textContent !== text) state.textContent = text
+    },
+  }
+}
+
+/**
+ * Moves labels apart along a line so that none are closer than `gap`, keeping their order and staying inside
+ * [min, max]. Labels move as little as possible: crowded neighbours form a block centred on where they want to be.
+ */
+export function spread(wanted: readonly number[], gap: number, min: number, max: number): number[] {
+  const order = wanted.map((_, i) => i).sort((a, b) => wanted[a]! - wanted[b]!)
+  interface Block {
+    items: number[]
+    start: number
+  }
+  const blocks: Block[] = []
+  const place = (items: number[]): number => {
+    const mean = items.reduce((s, i, k) => s + wanted[i]! - k * gap, 0) / items.length
+    return Math.max(min, Math.min(max - (items.length - 1) * gap, mean))
+  }
+  for (const i of order) {
+    let block: Block = { items: [i], start: place([i]) }
+    for (;;) {
+      const before = blocks.at(-1)
+      if (!before || before.start + before.items.length * gap <= block.start + 1e-9) break
+      blocks.pop()
+      const items = [...before.items, ...block.items]
+      block = { items, start: place(items) }
+    }
+    blocks.push(block)
+  }
+  const out = Array.from<number>({ length: wanted.length })
+  for (const b of blocks) b.items.forEach((i, k) => (out[i] = b.start + k * gap))
+  return out
+}
+
+export interface Entry {
+  /** What stands in the left column: a time, a level. */
+  when: string
+  label: string
+  /** A few quiet words after the label. */
+  note?: string
+  run: () => void
+}
+
+/** A timetable: figures in a column of their own, and what happens then as the thing to press. */
+export function timetable(entries: readonly Entry[], ordered = true): HTMLElement {
+  return h(
+    ordered ? 'ol' : 'ul',
+    { class: 'timetable' },
+    ...entries.map((e) =>
+      h('li', {}, h('span', { class: 'when' }, e.when), h('button', { class: 'link', onclick: e.run }, e.label), e.note ? h('span', { class: 'quiet' }, e.note) : null),
+    ),
+  )
+}

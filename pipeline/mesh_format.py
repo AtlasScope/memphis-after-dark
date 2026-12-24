@@ -7,15 +7,21 @@
 Model space: metres, +X east or right, +Y up, -Z north or forward. The reader is
 src/workers/meshes.decode.ts and the material is src/render/shaders/solid.frag.glsl.
 """
+import functools
+import json
+import os
 import struct
 from pathlib import Path
 
 import numpy as np
 
-from common import gz
+from common import OUT, RAW, gz
+
+# Open typefaces for signs, unpacked @fontsource packages (OFL or Apache licence). Only letter shapes are published.
+FONTS = Path(os.environ.get("MAD_FONTS", RAW.parent / "fonts" / "x"))
 
 # Material ids, see solid.frag.glsl
-MATTE, PAINT, METAL, GLASS, LAMP, CARPAINT, RUBBER, WINDOW, PLANTING, BRICK, STONE, CONCRETE, CORRUGATED, LATTICE = range(14)
+MATTE, PAINT, METAL, GLASS, LAMP, CARPAINT, RUBBER, WINDOW, PLANTING, BRICK, STONE, CONCRETE, CORRUGATED, LATTICE, MIRROR, CLADDING, WOOD, POOL, SCREEN = range(19)
 
 # What switches a glowing surface on
 WITH_LAMPS, ALWAYS, WITH_POWER, SHOW, TAIL, BRAKE, HEAD, TURN_LEFT, TURN_RIGHT = range(9)
@@ -23,7 +29,7 @@ WITH_LAMPS, ALWAYS, WITH_POWER, SHOW, TAIL, BRAKE, HEAD, TURN_LEFT, TURN_RIGHT =
 
 # Who uses the rooms behind a window, see mad_occupancy.glsl
 HOUSE, OFFICE, SHOP, WAREHOUSE, CIVIC, HOTEL, HOSPITAL, CHURCH, FLATS, PARKING, SCHOOL = range(11)
-MAX_GLAZING = 16
+MAX_GLAZING = 255
 
 
 def linear(rgb):
@@ -43,6 +49,7 @@ class MeshBuilder:
         self.p, self.n, self.c, self.g, self.uv, self.i = [], [], [], [], [], []
         self.count = 0
         self.presets = []
+        self.ground = None  # height of the ground under whatever is added next, for street light on walls
 
     # Windows -------------------------------------------------------------------
     def glazing(self, bay=3.0, storey=3.6, w=1.4, h=1.9, lift=0.0, recess=0.18, mull=(0, 0), bar=0.035, frame=(150, 148, 142),
@@ -122,7 +129,8 @@ class MeshBuilder:
         ao = ao(pos) if callable(ao) else ao
         lum = np.array([glow(v) for v in np.broadcast_to(np.asarray(light, float), (n,))]) if np.ndim(light) else np.full(n, glow(light))
         shut = 255 - np.round(np.clip(np.broadcast_to(np.asarray(ao, float), (n,)), 0, 1) * 255)
-        self.g.append(np.stack([lum, np.full(n, prog), shut, np.zeros(n)], 1))
+        base = 0 if self.ground is None else int(np.clip(round((self.ground + 32.5) * 2), 1, 255))
+        self.g.append(np.stack([lum, np.full(n, prog), shut, np.full(n, base)], 1))
         self.uv.append(np.zeros((n, 2)) if uv is None else np.asarray(uv, np.float64).reshape(-1, 2))
         self.i.append(np.asarray(tri, np.int64).reshape(-1, 3) + self.count)
         self.count += n
@@ -284,10 +292,53 @@ class MeshBuilder:
             self.p.append(np.concatenate([rot(p[:, :3] * scale) + np.asarray(offset, float), number[p[:, 3].astype(int)][:, None]], 1))
             self.n.append(rot(n))
             self.c.append(cc)
+            g = g.copy()
+            g[:, 3] = np.where(g[:, 3] > 0, np.clip(np.round(g[:, 3] * scale + offset[1] * 2 + 65 * (1 - scale)), 1, 255), 0)
             self.g.append(g)
             self.uv.append(uv * np.where(p[:, 3:] > 0, 1, scale))
             self.i.append(i + self.count)
         self.count += other.count
+        return self
+
+    # Lettering -----------------------------------------------------------------
+    def text(self, s, at, right=(1, 0, 0), up=(0, 1, 0), cap=1.0, font="archivo-black", weight=None, align="center", spacing=0.0, depth=0.08,
+             side=None, line=None, curve=5, **kw):
+        """Letters as solid shapes: crisp at any distance, lit like any other surface.
+
+        at: where the middle (or left, right) of the baseline sits; cap: height of a capital in metres; depth: how far the
+        letters stand off the wall; side: colour of their edges; line: draws only the outline, `line` metres wide, as neon
+        tubing does. `font` is the name of a package in FONTS. mat, light, prog and color apply to the front.
+        """
+        shapes, width = lettering(s, font, weight, cap, spacing, curve)
+        at, right, up = np.asarray(at, float), np.asarray(right, float), np.asarray(up, float)
+        right, up = right / np.linalg.norm(right), up / np.linalg.norm(up)
+        out = np.cross(right, up)
+        x0 = {"left": 0.0, "center": -width / 2, "right": -width}[align]
+        place = lambda q, d: at + np.outer(q[:, 0] + x0, right) + np.outer(q[:, 1], up) + out * d
+        import mapbox_earcut as earcut
+        import shapely
+
+        for g in shapes:
+            if line:
+                g = g.boundary.buffer(line / 2, quad_segs=1, join_style="mitre", mitre_limit=2)
+            for poly in getattr(g, "geoms", [g]):
+                if poly.is_empty:
+                    continue
+                poly = shapely.geometry.polygon.orient(poly)
+                rings = [np.asarray(r.coords)[:-1] for r in [poly.exterior, *poly.interiors]]
+                flat = np.concatenate(rings)
+                t = earcut.triangulate_float64(flat, np.cumsum([len(r) for r in rings]).astype(np.uint32)).reshape(-1, 3)
+                a, b, c = flat[t[:, 0]], flat[t[:, 1]], flat[t[:, 2]]
+                cw = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) < 0
+                t = np.where(cw[:, None], t[:, ::-1], t)
+                self.add(place(flat, depth), np.tile(out, (len(flat), 1)), t, uv=flat - flat.min(0), **kw)
+                if side is not None and depth > 0:
+                    for r in rings:
+                        for p, q in zip(r, np.roll(r, -1, 0)):
+                            e = np.array([p, q])
+                            v = np.concatenate([place(e, 0.0), place(e[::-1], depth)])
+                            m = (q - p)[1] * right - (q - p)[0] * up
+                            self.add(v, np.tile(m / max(np.linalg.norm(m), 1e-9), (4, 1)), [(0, 1, 2), (0, 2, 3)], color=side)
         return self
 
     # Output --------------------------------------------------------------------
@@ -334,3 +385,108 @@ def save_bundle(path, builders):
     data = gz(b"".join(out))
     path.write_bytes(data)
     print(f"{path.name}: {len(data) / 1000:.1f} KB")
+
+
+def save_area(name, meshes, places=(), near=900.0, reach=None):
+    """Publishes one area of landmarks for src/world/Landmarks.ts: `<name>.bin`, `<name>.fine.bin` and `<name>.area.json`.
+
+    meshes: [{"mesh": MeshBuilder, "at": (east, up, north), "fine": False, "near": metres, "shadow": True, "reflect": True}].
+    Fine meshes hold what is lost beyond `near` metres (railings, brackets, lettering edges): they load late and dissolve
+    with distance. places: [{"id", "name", "detail", "basis", "ring": [(east, north)...], "base", "top"}] can be pointed at.
+    reach: the area loads only once the camera is this close to it (metres), for places far from downtown.
+    """
+    out = OUT / "models"
+    entries = []
+    for fine in (False, True):
+        group = [m for m in meshes if bool(m.get("fine")) == fine]
+        path = out / f"{name}{'.fine' if fine else ''}.bin"
+        if group:
+            save_bundle(path, [m["mesh"] for m in group])
+        elif path.exists():
+            path.unlink()
+        for m in group:
+            e = {"name": m["mesh"].name, "at": [round(float(v), 3) for v in m["at"]]}
+            if fine:
+                e["near"] = m.get("near", near)
+            for k, usual in (("shadow", not fine), ("reflect", not fine), ("doubleSided", False)):
+                if m.get(k, usual) != usual:
+                    e[k] = bool(m[k])
+            entries.append(e)
+    for p in places:
+        p["ring"] = [[round(float(e), 1), round(float(n), 1)] for e, n in p["ring"]]
+        p["base"], p["top"] = round(float(p["base"]), 1), round(float(p["top"]), 1)
+    info = {"meshes": entries, "places": list(places)} | ({"reach": reach} if reach else {})
+    (out / f"{name}.area.json").write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
+    (out / "areas.json").write_text(json.dumps(sorted(p.name[: -len(".area.json")] for p in out.glob("*.area.json"))))
+
+
+def save_replaced(area, plans):
+    """Lists the plans (east, north rings) of buildings modelled by hand, so that pipeline/buildings.py leaves them out."""
+    p = Path(__file__).resolve().parent / "models" / "replaced" / f"{area}.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    rows = [[[round(float(e), 1), round(float(n), 1)] for e, n in ring] for ring in plans]
+    p.write_text("[\n" + ",\n".join(json.dumps(r, separators=(",", ":")) for r in rows) + "\n]\n")
+
+
+@functools.lru_cache(maxsize=64)
+def _font(name, weight):
+    from fontTools.ttLib import TTFont
+
+    files = sorted(FONTS.glob(f"*{name}-[0-9]*/package/files/{name}-latin-[0-9]*-normal.woff2"))
+    if not files:
+        raise ValueError(f"No typeface called {name} in {FONTS}")
+    want = weight or 700
+    best = min(files, key=lambda f: abs(int(f.name.split("-latin-")[1].split("-")[0]) - want))
+    f = TTFont(best)
+    return f, f.getGlyphSet(), f.getBestCmap()
+
+
+def lettering(s, font, weight=None, cap=1.0, spacing=0.0, curve=5):
+    """The letters of a line as polygons in metres, and its width. The baseline is y = 0."""
+    import shapely
+    from fontTools.pens.basePen import BasePen
+
+    f, glyphs, cmap = _font(font, weight)
+    height = getattr(f["OS/2"], "sCapHeight", 0) or 0.7 * f["head"].unitsPerEm
+    k = cap / height
+
+    class Flat(BasePen):
+        def __init__(self, gs):
+            super().__init__(gs)
+            self.rings = []
+
+        def _moveTo(self, p):
+            self.rings.append([p])
+
+        def _lineTo(self, p):
+            self.rings[-1].append(p)
+
+        def _curveToOne(self, a, b, c):
+            p = self._getCurrentPoint()
+            for t in np.linspace(0, 1, curve + 1)[1:]:
+                u = 1 - t
+                self.rings[-1].append(tuple(u**3 * p[i] + 3 * u * u * t * a[i] + 3 * u * t * t * b[i] + t**3 * c[i] for i in (0, 1)))
+
+        def _qCurveToOne(self, a, c):
+            p = self._getCurrentPoint()
+            for t in np.linspace(0, 1, curve)[1:]:
+                u = 1 - t
+                self.rings[-1].append(tuple(u * u * p[i] + 2 * u * t * a[i] + t * t * c[i] for i in (0, 1)))
+
+    x, out = 0.0, []
+    for ch in s:
+        g = glyphs[cmap.get(ord(ch), ".notdef")]
+        pen = Flat(glyphs)
+        g.draw(pen)
+        rings = [np.asarray(r, float) for r in pen.rings if len(r) > 2]
+        if rings:
+            area = [0.5 * np.sum(r[:, 0] * np.roll(r[:, 1], -1) - np.roll(r[:, 0], -1) * r[:, 1]) for r in rings]
+            sign = np.sign(area[int(np.argmax(np.abs(area)))])
+            solid = [shapely.Polygon(r).buffer(0) for r, a in zip(rings, area) if a * sign > 0]
+            holes = [shapely.Polygon(r).buffer(0) for r, a in zip(rings, area) if a * sign < 0]
+            shape = shapely.union_all(solid)
+            if holes:
+                shape = shape.difference(shapely.union_all(holes))
+            out.append(shapely.affinity.scale(shapely.affinity.translate(shape, x, 0), k, k, origin=(0, 0)))
+        x += g.width + spacing / k
+    return out, max(0.0, (x - spacing / k) * k)

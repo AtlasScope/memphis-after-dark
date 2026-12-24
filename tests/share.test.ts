@@ -1,0 +1,145 @@
+import { expect, test } from 'vitest'
+import { FIRST_MOMENT, LAST_MOMENT, packPose, packState, packTime, unpackPose, unpackState, unpackTime, type LinkState } from '../src/app/share'
+import { City } from '../src/city/City'
+import { Clock } from '../src/city/clock'
+import { openingMoment } from '../src/city/evening'
+import { leversAt, scenarioById, SCENARIOS } from '../src/city/scenarios'
+import { Session, TONIGHT, type DeskRig } from '../src/app/Session'
+import { fromLocal } from '../src/core/time'
+import type { CameraPose } from '../src/view/types'
+import type { World } from '../src/world/World'
+
+const pose: CameraPose = { east: -523.4, north: 331.2, up: 9, yaw: 0.71, pitch: -0.12, fov: 46 }
+const NOW = Date.parse('2026-12-24T20:00:00Z')
+
+test('a full link comes back as it was', () => {
+  const s: LinkState = {
+    pose,
+    ms: fromLocal(2021, 5, 12, 20, 14, 7),
+    rate: -600,
+    playing: false,
+    scenario: 'crack',
+    levers: 's12_wr',
+    solo: 'river',
+    muted: ['road', 'runway'],
+    follow: 'tow-2021.05:3',
+  }
+  const back = unpackState('#' + packState(s))!
+  expect(back).toMatchObject({ ms: s.ms, rate: -600, playing: false, scenario: 'crack', levers: 's12_wr', solo: 'river', muted: ['road', 'runway'], follow: 'tow-2021.05:3' })
+  expect(back.pose!.east).toBeCloseTo(pose.east, 1)
+  expect(back.pose!.yaw).toBeCloseTo(pose.yaw, 3)
+  expect(back.pose!.pitch).toBeCloseTo(pose.pitch, 3)
+})
+
+test('a link stays short and leaves out what is usual', () => {
+  const text = packState({ pose, ms: fromLocal(2026, 12, 24, 17, 12), rate: 1, playing: true, muted: [] })
+  expect(text).toBe('v=-523.4,331.2,9,40.68,-6.88,46&t=2026-12-24T17:12')
+})
+
+test('a damaged or foreign address is ignored part by part', () => {
+  expect(unpackState('')).toBeNull()
+  expect(unpackState('#section-2')).toBeNull()
+  expect(unpackState('#v=1,2&t=yesterday&x=NaN&s=<script>&mute=everything&solo=choir&f=a b')).toBeNull()
+  expect(unpackState('#v=%E0%A4%A&t=2026-12-24T17:12')).toEqual({ ms: fromLocal(2026, 12, 24, 17, 12) })
+  expect(unpackState('#x=99999&t=1600-01-01T00:00')).toEqual({ rate: 3600, ms: FIRST_MOMENT })
+  expect(unpackTime('3000-01-01T00:00')).toBe(LAST_MOMENT)
+  expect(unpackTime('2026-02-30T25:00')).toBeUndefined()
+})
+
+test('times survive in both halves of the repeated hour and across the spring gap', () => {
+  const hour = 3600000
+  const twice = Date.UTC(2026, 10, 1, 6, 30) // 1:30 am CDT, the first of two
+  for (const ms of [twice, twice + hour, fromLocal(2026, 3, 8, 1, 59, 59), fromLocal(2026, 3, 8, 3), fromLocal(1937, 2, 10, 17, 30)]) expect(unpackTime(packTime(ms))).toBe(ms)
+})
+
+test('a camera pose is clamped to what the city can show', () => {
+  expect(unpackPose('0,0,99999,725,120,1')).toMatchObject({ up: 30000, fov: 8 })
+  expect((unpackPose('0,0,9,-90,0')!.yaw * 180) / Math.PI).toBeCloseTo(270)
+  expect(unpackPose('0,,9,0,0')).toBeUndefined()
+  expect(packPose({ ...pose, yaw: -0.1 })).toContain(',354.27,')
+})
+
+/** A visit without graphics: only what the session needs of the camera and the world. */
+function visit(): { session: Session; clock: Clock; city: City } {
+  let at: CameraPose = { ...pose }
+  const rig: DeskRig = {
+    conducting: null,
+    freeClock: () => {},
+    mode: 'free',
+    get pose() {
+      return at
+    },
+    following: null,
+    flight: { progress: 0, resumable: false },
+    set: (p) => {
+      at = { ...p }
+    },
+    update: () => {},
+    travel: async () => true,
+    follow: () => {},
+    stand: () => {},
+    startFlight: () => {},
+    release: () => {},
+    onMode: () => () => {},
+  }
+  const world = { followables: () => [], get: () => undefined } as unknown as World
+  const clock = new Clock(openingMoment(NOW))
+  const city = new City()
+  return { session: new Session(clock, city, world, rig, NOW, () => false), clock, city }
+}
+
+test('every scenario can be shared and opened again with the changes made to it', () => {
+  for (const s of SCENARIOS) {
+    const a = visit()
+    a.session.open(s.id)
+    a.session.setLever('weather', 'fog')
+    a.session.setLever('i55', false)
+    a.city.setMuted('road', true)
+    a.city.setSolo('power')
+    const b = visit()
+    b.session.restore(unpackState(packState(a.session.state()))!)
+    expect(b.session.scenario.id).toBe(s.id)
+    expect(b.clock.ms).toBe(Math.round(a.clock.ms / 1000) * 1000)
+    expect(b.city.levers).toEqual({ ...a.city.levers, stage: b.city.levers.stage })
+    expect(b.city.levers.weather).toBe('fog')
+    expect(b.city.solo).toBe('power')
+    expect([...b.city.muted]).toEqual(['road'])
+  }
+})
+
+test('dated levers follow the tape in both directions', () => {
+  const { session, city } = visit()
+  session.open('crack')
+  expect(city.levers.i40).toBe(false)
+  session.goTo(fromLocal(2021, 5, 11, 9))
+  expect(city.levers.i40).toBe(true)
+  session.goTo(fromLocal(2021, 5, 12, 9))
+  expect(city.levers).toMatchObject({ i40: false, riverClosed: true })
+  session.goTo(fromLocal(2021, 5, 20, 9))
+  expect(city.levers).toMatchObject({ i40: false, riverClosed: false })
+  session.goTo(fromLocal(2021, 8, 3, 9))
+  expect(city.levers.i40).toBe(true)
+  // A hand on the lever wins over the date until it is put back.
+  session.setLever('i40', false)
+  session.goTo(fromLocal(2021, 8, 9, 9))
+  expect(city.levers.i40).toBe(false)
+  session.setLever('i40', undefined)
+  expect(city.levers.i40).toBe(true)
+})
+
+test('back to tonight restores the evening that was left', () => {
+  const { session, clock, city } = visit()
+  clock.seek(openingMoment(NOW) + 3600000)
+  clock.run(60)
+  const left = clock.ms
+  session.open('hurricane-elvis')
+  session.setLever('outage', 1)
+  session.goTo(fromLocal(1937, 2, 10, 18))
+  expect(session.away).toBe(true)
+  session.backToTonight()
+  expect(session.away).toBe(false)
+  expect(session.scenario).toBe(TONIGHT)
+  expect(clock.ms).toBe(left)
+  expect(clock.rate).toBe(60)
+  expect(city.levers).toEqual(leversAt(scenarioById('tonight')!, left))
+})

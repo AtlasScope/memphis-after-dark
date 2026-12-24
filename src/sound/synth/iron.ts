@@ -1,0 +1,252 @@
+/** Railways: wheels, joints, bridges, horns and bells. */
+import { Biquad, Saturator, TAU, add, between, breathe, db, edges, gauss, levelled, loopSize, noiseLoop, rng, spectrum, struck, wander, addLoop, type Clip } from './core'
+
+/** Loaded cars on steel rail at walking-to-running pace. Meant to be sped up and slowed down with the train. */
+export function rolling(rate: number): Clip {
+  const n = loopSize(11, rate)
+  const x = noiseLoop(n, rate, 151, spectrum([
+    [30, -10],
+    [80, -3],
+    [220, 0],
+    [600, -1],
+    [1300, -5],
+    [2600, -11],
+    [5500, -23],
+    [11000, -40],
+  ]))
+  const r = rng(152)
+  x.forEach((c, i) => breathe(c, wander(n, rate, 153 + i, 0.3, 3.5), 2.6))
+  // Some wheels have worn flat in one place, and knock once a turn while their car goes by.
+  for (let k = 0; k < 5; k++) {
+    const from = r() * n
+    const turns = Math.round(between(r, 7, 13))
+    const pan = between(r, 0.2, 0.8)
+    const gain = between(r, 0.5, 1) * 2.4
+    for (let j = 0; j < turns; j++) {
+      const hit = new Float32Array(Math.round(0.07 * rate))
+      const f = between(r, 88, 96)
+      const swell = Math.sin((Math.PI * (j + 0.5)) / turns)
+      for (let i = 0; i < hit.length; i++) hit[i] = Math.sin((TAU * f * i) / rate) * Math.exp(-i / (0.014 * rate)) * swell
+      const at = from + j * 0.262 * rate
+      const level = rms(x[0])
+      addLoop(x[0], hit, at, gain * level * (1 - pan))
+      addLoop(x[1], hit, at, gain * level * pan)
+    }
+  }
+  return levelled(rate, x)
+}
+
+function rms(x: Float32Array): number {
+  let e = 0
+  for (const v of x) e += v * v
+  return Math.sqrt(e / x.length)
+}
+
+/** One axle over a gap in the rail. */
+export function clack(rate: number, seed: number): Clip {
+  const r = rng(seed)
+  const x = new Float32Array(Math.round(0.22 * rate))
+  const heavy = seed % 2 ? 1 : 0.7
+  for (const [f, g, fall] of [
+    [86, 0.9 * heavy, 0.034],
+    [152, 0.6, 0.026],
+    [388, 0.42, 0.016],
+    [742, 0.4, 0.011],
+    [1180, 0.3, 0.008],
+    [1910, 0.18, 0.005],
+    [2960, 0.1, 0.003],
+  ] as const) {
+    const w = (TAU * f * between(r, 0.95, 1.05)) / rate
+    for (let i = 0; i < x.length; i++) x[i]! += Math.sin(w * i) * g * Math.exp(-i / (fall * rate)) * (1 - Math.exp(-i / (0.0007 * rate)))
+  }
+  const grit = Biquad.band(rate, 1700, 0.6)
+  for (let i = 0; i < 0.03 * rate; i++) x[i]! += grit.step(gauss(r)) * 0.5 * Math.exp(-i / (0.004 * rate))
+  new Saturator(1.3, 0.1).run(x)
+  return struck(rate, [edges(x, rate, 0.0004, 0.05)])
+}
+
+/** An old riveted truss with a train on it: every member sings its own low note. */
+export function steel(rate: number): Clip {
+  const n = loopSize(11, rate)
+  const drive = noiseLoop(n, rate, 161, spectrum([
+    [25, -6],
+    [60, 0],
+    [200, -2],
+    [600, -7],
+    [1500, -14],
+    [5000, -30],
+  ]))
+  const r = rng(162)
+  const out = drive.map((d) => {
+    const x = new Float32Array(n)
+    for (const [f, q, g] of [
+      [41, 7, 1],
+      [58, 9, 1.1],
+      [77, 11, 0.9],
+      [103, 13, 0.85],
+      [131, 14, 0.7],
+      [172, 16, 0.6],
+      [229, 18, 0.5],
+      [306, 20, 0.42],
+      [411, 22, 0.32],
+      [553, 24, 0.24],
+      [742, 22, 0.16],
+    ] as const) {
+      const y = Biquad.band(rate, f * between(r, 0.96, 1.04), q).runLoop(d.slice())
+      for (let i = 0; i < n; i++) x[i]! += y[i]! * g * Math.sqrt(q)
+    }
+    for (let i = 0; i < n; i++) x[i]! += d[i]! * 0.5
+    return x
+  }) as [Float32Array, Float32Array]
+  // Loose plates and lattice rattle when a heavy car passes.
+  for (const x of out) {
+    const level = rms(x)
+    for (let k = 0; k < 70; k++) {
+      const hit = new Float32Array(Math.round(0.03 * rate))
+      const f = between(r, 900, 2400)
+      for (let i = 0; i < hit.length; i++) hit[i] = Math.sin((TAU * f * i) / rate) * Math.exp(-i / (0.0035 * rate))
+      const at = r() * n
+      for (let j = 0; j < 4; j++) addLoop(x, hit, at + j * between(r, 0.02, 0.045) * rate, level * between(r, 0.15, 0.6) * Math.pow(0.7, j))
+    }
+  }
+  return levelled(rate, out)
+}
+
+/** A flange scraping through a curve at walking pace: a few high notes that catch and let go. */
+export function squeal(rate: number): Clip {
+  const n = loopSize(11, rate)
+  const x = new Float32Array(n)
+  const seconds = n / rate
+  for (const [f, g, seed] of [
+    [1810, 0.8, 171],
+    [2690, 0.5, 172],
+    [3470, 0.6, 173],
+    [4920, 0.25, 174],
+  ] as const) {
+    const k = Math.round(f * seconds)
+    const drift = wander(n, rate, seed, 0.4, 5)
+    const grip = wander(n, rate, seed + 40, 0.2, 1.6)
+    const rough = wander(n, rate, seed + 80, 60, 140)
+    for (let i = 0; i < n; i++) {
+      const on = Math.max(0, Math.min(1, (grip[i]! - 0.25) * 1.4))
+      x[i]! += Math.sin((TAU * k * i) / n + 1.6 * drift[i]!) * g * on * on * (1 + 0.35 * rough[i]!)
+    }
+  }
+  return levelled(rate, [x])
+}
+
+const TABLE = 2048
+
+/** A blast of air horns: bells in hertz, and when each blast starts and how long it lasts, in seconds. */
+function blow(rate: number, bells: readonly number[], blasts: readonly (readonly [at: number, length: number])[], seed: number, bright: number): Float32Array {
+  const r = rng(seed)
+  const last = blasts[blasts.length - 1]!
+  const x = new Float32Array(Math.round((last[0] + last[1] + 0.9) * rate))
+  for (const hz of bells) {
+    const tune = between(r, 0.996, 1.004)
+    const level = between(r, 0.8, 1.1)
+    const drift = wander(x.length, rate, seed + Math.round(hz), 0.5, 6)
+    // A diaphragm slapping a nozzle is close to a train of pulses; the bell in front favours the middle. One turn of the
+    // wave is drawn twice: open, and with only its first two partials for when the horn is filling or emptying.
+    const full = new Float32Array(TABLE + 1)
+    const soft = new Float32Array(TABLE + 1)
+    for (let h = 1; h * hz < Math.min(rate * 0.45, bright * 3.2); h++) {
+      const a = (Math.pow(h, -0.55) / (1 + ((h * hz) / bright) ** 3)) * between(r, 0.75, 1.2)
+      for (let i = 0; i <= TABLE; i++) {
+        const v = a * Math.sin((TAU * h * i) / TABLE)
+        full[i]! += v
+        if (h < 3) soft[i]! += v
+      }
+    }
+    for (const [from, length] of blasts) {
+      const s = Math.round(from * rate)
+      const e = Math.min(x.length, s + Math.round((length + 0.42) * rate))
+      const speak = between(r, 0.035, 0.09)
+      let phase = r()
+      for (let i = s; i < e; i++) {
+        const t = (i - s) / rate
+        const off = t - length
+        // Air takes a moment to fill the horn and to leave it: the note scoops up and sags away.
+        const bend = -0.045 * Math.exp(-t / 0.045) - (off > 0 ? 0.05 * (1 - Math.exp(-off / 0.12)) : 0)
+        phase += (hz * tune * (1 + bend + 0.0009 * drift[i]!)) / rate
+        phase -= Math.floor(phase)
+        const g = level * (1 - Math.exp(-t / speak)) * (off > 0 ? Math.exp(-off / 0.075) : 1) * (1 + 0.05 * drift[i]!)
+        const open = off > 0 ? Math.exp(-off / 0.05) : 1 - 0.7 * Math.exp(-t / 0.06)
+        const k = Math.floor(phase * TABLE)
+        const u = phase * TABLE - k
+        const a = full[k]! + (full[k + 1]! - full[k]!) * u
+        const b = soft[k]! + (soft[k + 1]! - soft[k]!) * u
+        x[i]! += (b + (a - b) * open) * g
+      }
+    }
+  }
+  return x
+}
+
+/** Five chimes of a common American locomotive horn, B major with an added sixth. */
+const FIVE_CHIME = [311, 370, 415, 490, 622] as const
+
+/** Long, long, short, long: the call for a road crossing. No two engineers blow it quite alike. */
+export function crossingCall(rate: number, seed: number): Clip {
+  const r = rng(seed * 5 + 1)
+  const lengths = [between(r, 2.6, 3.5), between(r, 2.4, 3.3), between(r, 0.65, 1.1), between(r, 3.6, 5)]
+  const blasts: [number, number][] = []
+  let t = 0.05
+  for (const l of lengths) {
+    blasts.push([t, l])
+    t += l + between(r, 0.75, 1.15)
+  }
+  const x = blow(rate, FIVE_CHIME, blasts, seed + 180, 1500)
+  scaleTo(x, 0.5)
+  new Saturator(1.4, 0.08).run(x)
+  Biquad.high(rate, 180).run(x)
+  return struck(rate, [edges(x, rate, 0.002, 0.3)])
+}
+
+/** One prolonged blast and two short ones: a tow under way in fog. */
+export function fogSignal(rate: number): Clip {
+  const x = blow(
+    rate,
+    [139, 175, 208],
+    [
+      [0.05, 4.6],
+      [5.9, 1],
+      [8.1, 1],
+    ],
+    190,
+    620,
+  )
+  scaleTo(x, 0.5)
+  new Saturator(1.3, 0.08).run(x)
+  Biquad.high(rate, 70).run(x)
+  return struck(rate, [edges(x, rate, 0.002, 0.3)])
+}
+
+function scaleTo(x: Float32Array, peak: number): void {
+  let p = 1e-9
+  for (const v of x) p = Math.max(p, Math.abs(v))
+  for (let i = 0; i < x.length; i++) x[i]! *= peak / p
+}
+
+/** The foot gong of a streetcar, struck twice. */
+export function gong(rate: number, seed: number): Clip {
+  const r = rng(seed)
+  const one = new Float32Array(Math.round(1.9 * rate))
+  for (const [ratio, g, fall] of [
+    [1, 0.35, 0.62],
+    [2.01, 0.9, 0.5],
+    [2.75, 0.62, 0.36],
+    [2.79, 0.4, 0.33],
+    [4.12, 0.5, 0.22],
+    [5.43, 0.34, 0.14],
+    [7.05, 0.2, 0.08],
+  ] as const) {
+    const w = (TAU * 408 * ratio) / rate
+    const p = r() * TAU
+    for (let i = 0; i < one.length; i++) one[i]! += Math.sin(w * i + p) * g * Math.exp(-i / (fall * rate)) * Math.min(1, i / (0.0008 * rate))
+  }
+  const x = new Float32Array(Math.round(2.4 * rate))
+  add(x, one, 0, 1)
+  add(x, one, between(r, 0.24, 0.3) * rate, db(-1.5))
+  return struck(rate, [edges(x, rate, 0.0005, 0.3)])
+}

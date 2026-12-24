@@ -9,13 +9,15 @@ export interface MeshData {
   normal: Int8Array
   /** sRGB colour, material id */
   color: Uint8Array
-  /** luminance code, switch program, occlusion, spare */
+  /** luminance code, switch program, occlusion, ground height code (0 none) */
   glow: Uint8Array
   /** metres x 32 */
   uv: Uint16Array
   index: Uint16Array | Uint32Array
   /** window patterns, 24 numbers each, in the order of MeshBuilder.glazing() */
   glazing: Float32Array
+  /** centre and radius in model space */
+  sphere: [number, number, number, number]
 }
 
 export function decodeMeshes(buffer: ArrayBuffer): MeshData[] {
@@ -43,11 +45,16 @@ export function decodeMeshes(buffer: ArrayBuffer): MeshData[] {
     const presets = v.getUint8(at)
     at += 1
     const glazing = new Float32Array(take(presets * 96))
+    const position = new Uint16Array(take(nv * 8))
+    const top = [0, 0, 0]
+    for (let i = 0; i < position.length; i += 4) for (let a = 0; a < 3; a++) if (position[i + a]! > top[a]!) top[a] = position[i + a]!
+    const half = top.map((t) => (t * scale) / 2) as [number, number, number]
     out.push({
       name,
       origin,
       scale,
-      position: new Uint16Array(take(nv * 8)),
+      position,
+      sphere: [origin[0] + half[0], origin[1] + half[1], origin[2] + half[2], Math.hypot(...half)],
       normal: new Int8Array(take(nv * 4)),
       color: new Uint8Array(take(nv * 4)),
       glow: new Uint8Array(take(nv * 4)),

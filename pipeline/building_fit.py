@@ -1,0 +1,331 @@
+"""Measures the shape of every building once and keeps the result, block by block of the city.
+
+    python pipeline/building_fit.py [--fresh] [--jobs 2] [--area e0 n0 e1 n1]
+
+The cache (MAD_RAW/cache/buildings) holds one file per 1.28 km tile. A tile is measured again when the lidar,
+the outlines or VERSION change. How buildings look is decided later, in buildings.py.
+"""
+import argparse
+import collections
+import json
+import multiprocessing as mp
+import pickle
+import sys
+import time
+
+import numpy as np
+import shapely
+
+import building_parts as bp
+import building_roofs as br
+from building_sources import R0, Lidar, buildings, without_doubles
+from common import GAUGE_ZERO, RAW, ROOT_MIN, tile_size
+
+VERSION = 6
+LEVEL = 6
+CACHE = RAW / "cache/buildings"
+HOMES = ("house", "detached", "semidetached_house", "bungalow", "static_caravan", "trailer", "shed", "garage", "garages", "carport", "cabin")
+
+
+def is_home(rec, area):
+    """One- and two-family houses and their outbuildings."""
+    occ, cls = rec["nsi_occ"] or "", rec["class"] or ""
+    if cls in ("apartments", "church", "school", "retail", "commercial", "industrial", "warehouse", "office", "hotel", "hospital"):
+        return False
+    if occ[:3] in ("COM", "IND", "GOV", "EDU", "REL", "AGR") and cls not in HOMES:
+        return False
+    if occ[:4] in ("RES1", "RES2") or occ[:5] in ("RES3A", "RES3B") or cls in HOMES:
+        return area < 900
+    return area < 330 and (rec["subtype"] in (None, "residential", "outbuilding"))
+
+
+def known_height(rec, lean, area, home):
+    """Height above ground from records when the lidar saw nothing, and where it comes from."""
+    flats = rec["class"] in ("apartments", "dormitory") or (rec["nsi_occ"] or "")[:4] == "RES3"
+    # The lean of a wall in the aerial picture is hard to read for low buildings; two storeys is the least for flats.
+    least = 7.2 if flats and area > 180 else 3.4 if area > 150 else 2.4
+    if lean.get(rec["id"], 0) >= least:
+        return float(lean[rec["id"]]), "lean"
+    if rec["tagged_height_m"]:
+        return float(rec["tagged_height_m"]), "tag"
+    if rec["num_floors"]:
+        return rec["num_floors"] * (3.0 if home else 3.6) + (1.6 if home else 0.8), "tag"
+    if rec["nga_h_mean"] and (rec["nga_cov"] or 0) > 0.4 and least - 0.6 < rec["nga_h_mean"] < 40:
+        return float(rec["nga_h_mean"] + (1.0 if home else 0.0)), "nga"
+    if rec["ml_height_m"] and least < rec["ml_height_m"] < 60:
+        return float(rec["ml_height_m"]), "ml"
+    if flats and area > 180:
+        return 9.6, "guess"
+    if rec["nsi_story"] and (rec["nsi_dist"] or 99) < 25:
+        return rec["nsi_story"] * (3.0 if home else 3.8) + (1.8 if home else 0.8), "nsi"
+    return (3.2 if area < 60 else 5.4 if area < 500 else 7.5), "guess"
+
+
+def from_records(poly, uvp, rec, lean, ground, area, home, c, ang):
+    """A plausible shape for a building that the lidar did not see."""
+    h, why = known_height(rec, lean, area, home)
+    flats = rec["class"] in ("apartments", "dormitory") or (rec["nsi_occ"] or "")[:4] == "RES3"
+    pitched = (home or flats and area < 1500 and h < 13) and (rec["nga_roof"] or "Pitched") != "Flat"
+    if pitched:
+        rects, cover, _ = br.rectangles(uvp)
+        if rects and cover > 0.8:
+            s = np.tan(np.radians(np.clip(rec["nga_slope"] or 24.0, 12, 42)))
+            blocks = []
+            for k, r in enumerate(rects):
+                wide = r[2] - r[0] >= r[3] - r[1]
+                half = min(r[2] - r[0], r[3] - r[1]) / 2
+                blocks.append(np.r_[r, br.GABLE_U if wide else br.GABLE_V, 3 if k == 0 and rec["id"][0] < "9" else 0, 0.0, s if half > 1.2 else 0.25])
+            top = br.ridge_height(blocks[0])
+            eave = max(2.5, min(h - top, 10.0 if flats else 7.5))
+            for b in blocks:
+                b[6] = ground + eave
+            return dict(path="blocks", blocks=np.array(blocks), units=[], src=why)
+    p = dict(poly=uvp, a=ground + max(h, 2.6), b=0.0, c=0.0, lip=0.0, area=area)
+    return dict(path="parts", parts=[p], units=[], src=why)
+
+
+def spread(rects):
+    return sum((r[2] - r[0]) * (r[3] - r[1]) for r in rects)
+
+
+def measure(rec, poly, lidar, lean):
+    """The shape of one building: a dict, or None when nothing stands there."""
+    area = poly.area
+    home = is_home(rec, area)
+    p = poly.simplify(0.12)
+    if p.geom_type != "Polygon" or p.is_empty or not p.is_valid:
+        p = poly
+    c = np.array(p.centroid.coords[0])
+    around = 4 * np.pi * area / max(p.exterior.length**2, 1e-6)
+    tank = rec["class"] in ("storage_tank", "silo") or (around > 0.93 and len(p.exterior.coords) > 9 and area > 12)
+    ang = bp.frame_of(p)
+    uvp = shapely.transform(p, lambda q: bp.rotate(q, c, ang))
+    out = dict(c=c, ang=ang, area=area, home=home)
+    if not lidar.ok:
+        g = float(rec.get("_ground", 20.0))
+        return dict(out, **from_records(p, uvp, rec, lean, g, area, home, c, ang), ground=g, err=9.0)
+    xy = np.asarray(p.exterior.coords)
+    k = br.gather(lidar.dsm.a, lidar.cls.a, lidar.dtm.a, lidar.dsm.e0, lidar.dsm.n1, lidar.res, xy[:, 0].copy(), xy[:, 1].copy(), c[0], c[1], np.cos(ang), np.sin(ang))
+    k[:, 2] -= GAUGE_ZERO
+    k[:, 4] -= GAUGE_ZERO
+    rise = k[:, 2] - k[:, 4]
+    ground = float(np.median(k[:, 4])) if len(k) else float(lidar.dtm.at(c[0], c[1])) - GAUGE_ZERO
+    if not np.isfinite(ground):
+        ground = 15.0
+    roof = (k[:, 3] == 6) & (rise > 1.8)
+    open_ground = ((k[:, 3] == 2) | (k[:, 3] == 1) | (k[:, 3] == 0)) & (rise < 1.8)
+    out["ground"] = ground
+    if len(k) >= 4 and open_ground.mean() > 0.72 or len(k) == 0:
+        # The survey shows bare ground. Either it was built since, or nothing stands here.
+        if len(k) and rec["presence"] == "check" and not lean.get(rec["id"]):
+            return None
+        return dict(out, **from_records(p, uvp, rec, lean, ground, area, home, c, ang), err=9.0)
+    if tank:
+        top = float(np.median(k[roof, 2])) if roof.sum() >= 3 else ground + known_height(rec, lean, area, home)[0]
+        r = np.hypot(k[:, 0], k[:, 1])
+        R = np.sqrt(area / np.pi)
+        rim, mid = k[roof & (r > 0.6 * R) & (r < 0.92 * R), 2], k[roof & (r < 0.3 * R), 2]
+        dome = float(np.clip(np.median(mid) - np.median(rim), 0, 0.6 * R)) if len(rim) > 2 and len(mid) > 0 else 0.0
+        eave = float(np.median(rim)) if len(rim) > 2 else top
+        return dict(out, path="tank", radius=R, eave=eave, dome=dome if dome > 0.35 else 0.0, units=[], src="lidar", err=0.1)
+    use = roof if roof.sum() >= max(6, 0.12 * len(k)) else (rise > 1.8) & (k[:, 3] != 5)
+    if use.sum() < 5:
+        return dict(out, **from_records(p, uvp, rec, lean, ground, area, home, c, ang), err=9.0)
+    canopy = rec["class"] == "roof"
+    uv, z, w = k[use, :2], k[use, 2], np.ones(int(use.sum()))
+    if home:
+        # Points in the crowns of trees beside a house can carry the class of a building.
+        top = np.median(z) + 4.5
+        z_ok = z < top
+        uv, z, w = uv[z_ok], z[z_ok], w[z_ok]
+    a = b = None
+    if area < 2600 and not canopy and len(p.interiors) == 0:
+        rects, cover, over = br.rectangles(uvp, gap=1.2 if area < 400 else 1.6)
+        if rects and cover > (0.8 if home else 0.9) and over < (0.25 if home else 0.12):
+            blocks, err = br.fit(uv, z, w, rects, lidar.res, detail=1.0 if lidar.level == 0 else 1.0)
+            if blocks is not None:
+                blocks = br.cross_gables(uv, z, w, blocks, lidar.res)
+                blocks = plausible(blocks, ground, home, rec)
+                err = br.error(uv[:, 0].copy(), uv[:, 1].copy(), z, w, blocks) if len(blocks) else 9.0
+                a = dict(path="blocks", blocks=blocks, err=err)
+    level = a is None or np.all(a["blocks"][:, 4] == br.FLAT)
+    # Everything that is not a plain house also gets a try with free outlines and level or tilted parts.
+    if a is None or not home and (level or a["err"] > 0.16 or area > 700) or home and a["err"] > 0.42 and area > 160 or home and level and area > 120:
+        cell = lidar.res if lidar.level == 0 else 1.0 if area < 3000 else 2.0
+        if area > 24000 and lidar.level == 0:
+            cell = 1.0
+        g = bp.Grid(p, lidar.sample, cell, ang)
+        g.z -= GAUGE_ZERO
+        g.ground -= GAUGE_ZERO
+        parts = bp.cut(g, detail=1.0 if lidar.level == 0 else 0.6)
+        if parts:
+            bp.parapets(g, parts)
+            top = bp.surface(g, parts)
+            ok = np.isfinite(top) & (g.cls != 5) & (g.z - g.ground > 1.8)
+            err = float(np.minimum(np.abs(g.z[ok] - top[ok]), 0.9).mean()) if ok.any() else 9.0
+            b = dict(path="parts", parts=parts, err=err, units=bp.rooftop(g, top) if lidar.level == 0 else bp.rooftop(g, top, least=0.9, most=24))
+    if a is None and b is None:
+        return dict(out, **from_records(p, uvp, rec, lean, ground, area, home, c, ang), err=9.0)
+    if a is not None and b is not None:
+        sa = a["err"] + 0.006 * len(a["blocks"]) + (0.05 if level and not home else 0.0)
+        sb = b["err"] + 0.01 * len(b["parts"]) + (0.05 if home else 0.0)
+        got = a if sa <= sb else b
+    else:
+        got = a or b
+    if got is a:
+        a["units"] = []
+        if lidar.level == 0:
+            g = bp.Grid(p, lidar.sample, 0.5, ang)
+            g.z -= GAUGE_ZERO
+            top, own = br.union(g.gu.ravel(), g.gv.ravel(), a["blocks"], -1e3)
+            top = np.where(own >= 0, top, np.nan).reshape(g.h, g.w)
+            a["units"] = bp.rooftop(g, top, least=0.7, most=4 if home else 12, pitched=home)
+    return dict(out, **got, src="lidar", canopy=canopy)
+
+
+def plausible(blocks, ground, home, rec):
+    """Pulls back pieces that were fitted to a tree or to the ground instead of a roof."""
+    out = []
+    size = (blocks[:, 2] - blocks[:, 0]) * (blocks[:, 3] - blocks[:, 1])
+    # The body is the largest piece whose height makes sense for a house.
+    good = [i for i in range(len(blocks)) if not home or 1.7 < blocks[i, 6] - ground < 8.6]
+    body = blocks[max(good, key=lambda i: size[i])] if good else None
+    known = (rec["nga_cov"] or 0) > 0.4 and rec["nga_h_top"] or None
+    for i, b in enumerate(blocks):
+        b = b.copy()
+        eave = b[6] - ground
+        ridge = br.ridge_height(b) - ground
+        if home:
+            wrong = eave > 8.6 or eave < 1.5 or ridge > 14 or (body is not None and size[i] < 0.8 * size.max() and b[6] > br.ridge_height(body) + 1.2)
+            if known and ridge > known + 4 and ridge > 7:
+                wrong = True
+            if wrong:
+                if body is not None and b is not body and not np.array_equal(b, body):
+                    b[6], b[7] = body[6], min(body[7], 0.7) if b[4] != br.FLAT else 0.0
+                else:
+                    b[6], b[7] = ground + 2.8, 0.45 if b[4] != br.FLAT else 0.0
+        elif eave < 1.6:
+            continue
+        out.append(b)
+    return np.array(out).reshape(-1, 8)
+
+
+_STATE = {}
+
+
+def _tile(job):
+    (tx, ty), rows = job
+    tab, geo, lean, stamp = _STATE["tab"], _STATE["geo"], _STATE["lean"], _STATE["stamp"]
+    path = CACHE / f"{tx}_{ty}.pkl"
+    s = tile_size(LEVEL)
+    e0, n0 = ROOT_MIN + tx * s, ROOT_MIN + ty * s
+    pad = 40.0
+    for i in rows:
+        b = geo[i].bounds
+        pad = max(pad, e0 - b[0] + 10, n0 - b[1] + 10, b[2] - e0 - s + 10, b[3] - n0 - s + 10)
+    box = (e0 - pad, n0 - pad, e0 + s + pad, n0 + s + pad)
+    t = time.time()
+    out, sources = {}, {}
+    for i in rows:
+        rec = {k: v[i] for k, v in tab.items()}
+        b = geo[i].bounds
+        fine = b[0] > R0[0] + 3 and b[1] > R0[1] + 3 and b[2] < R0[2] - 3 and b[3] < R0[3] - 3
+        if fine not in sources:
+            w = (max(box[0], R0[0]), max(box[1], R0[1]), min(box[2], R0[2]), min(box[3], R0[3])) if fine else box
+            sources[fine] = Lidar(w, fine)
+        try:
+            m = measure(rec, geo[i], sources[fine], lean)
+        except Exception as e:  # one odd outline must not stop the city
+            print("failed", rec["id"], repr(e), file=sys.stderr)
+            m = None
+        if m is not None:
+            m["level"] = sources[fine].level if sources[fine].ok else 2
+        out[_key(rec, geo[i])] = m
+    CACHE.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(pickle.dumps(dict(stamp=stamp, fits=out), protocol=5))
+    tmp.rename(path)
+    n = collections.Counter("none" if v is None else v["path"] + ":" + v["src"] for v in out.values())
+    return (tx, ty), len(rows), time.time() - t, n
+
+
+def _key(rec, g):
+    """A name for a building that survives a new download of the outlines."""
+    return f"{rec['id']}:{g.centroid.x:.0f},{g.centroid.y:.0f}"
+
+
+def stamp_of(tile):
+    """What a tile was measured from."""
+    s = tile_size(LEVEL)
+    e0, n0 = ROOT_MIN + tile[0] * s, ROOT_MIN + tile[1] * s
+    near = e0 < R0[2] and e0 + s > R0[0] and n0 < R0[3] and n0 + s > R0[1]
+    names = ["r1_dsm_2m.tif"] + (["r0_dsm_050.tif", "r0_class_050.tif"] if near else [])
+    return (VERSION, *[int((RAW / "lidar" / n).stat().st_mtime) if (RAW / "lidar" / n).exists() else 0 for n in names])
+
+
+def load(tile):
+    p = CACHE / f"{tile[0]}_{tile[1]}.pkl"
+    return pickle.loads(p.read_bytes())["fits"] if p.exists() else {}
+
+
+def run(tab, geo, jobs=2, fresh=False, only=None, quiet=False):
+    """Measures every tile that is missing or out of date."""
+    s = tile_size(LEVEL)
+    cen = shapely.get_coordinates(shapely.centroid(geo))
+    tiles = collections.defaultdict(list)
+    for i in range(len(geo)):
+        tiles[(int((cen[i, 0] - ROOT_MIN) // s), int((cen[i, 1] - ROOT_MIN) // s))].append(i)
+    lean = {}
+    p = RAW / "imagery/heights_from_lean_r0.json"
+    if p.exists():
+        lean = {b["id"]: b["height_m"] for b in json.loads(p.read_text())["buildings"] if b["height_m"] and b["confidence"] != "low"}
+    todo = []
+    for t, rows in tiles.items():
+        if only and not (ROOT_MIN + (t[0] + 1) * s > only[0] and ROOT_MIN + (t[1] + 1) * s > only[1] and ROOT_MIN + t[0] * s < only[2] and ROOT_MIN + t[1] * s < only[3]):
+            continue
+        path = CACHE / f"{t[0]}_{t[1]}.pkl"
+        if not fresh and path.exists():
+            try:
+                old = pickle.loads(path.read_bytes())
+                if old["stamp"] == stamp_of(t) and set(old["fits"]) >= {_key({"id": tab["id"][i]}, geo[i]) for i in rows}:
+                    continue
+            except Exception:
+                pass
+        todo.append((t, rows))
+    todo.sort(key=lambda j: -len(j[1]))
+    if not quiet:
+        print(len(tiles), "tiles,", len(todo), "to measure", flush=True)
+    t0, n, total = time.time(), 0, collections.Counter()
+    _STATE.update(tab=tab, geo=geo, lean=lean, stamp=None)
+    if not todo:
+        return
+    # The stamp differs between downtown and the rest, so it travels with the job through a small table.
+    _STATE["stamps"] = {t: stamp_of(t) for t, _ in todo}
+    if jobs == 1:
+        for j in todo:
+            _stamped(j)
+        return
+    with mp.get_context("fork").Pool(jobs) as pool:
+        for tile, m, dt, kinds in pool.imap_unordered(_stamped, todo):
+            n += m
+            total += kinds
+            if n % 7 == 0 or dt > 60:
+                print(tile, m, f"{dt:.0f}s", f"{n} done in {time.time() - t0:.0f}s", flush=True)
+    print(dict(total), f"{time.time() - t0:.0f}s", flush=True)
+
+
+def _stamped(job):
+    _STATE["stamp"] = _STATE["stamps"][job[0]]
+    return _tile(job)
+
+
+if __name__ == "__main__":
+    a = argparse.ArgumentParser()
+    a.add_argument("--fresh", action="store_true")
+    a.add_argument("--jobs", type=int, default=2)
+    a.add_argument("--area", type=float, nargs=4)
+    q = a.parse_args()
+    tab, geo = buildings(q.area)
+    tab, geo, n = without_doubles(tab, geo)
+    print(len(geo), "buildings,", n, "doubles dropped", flush=True)
+    run(tab, geo, q.jobs, q.fresh, q.area)

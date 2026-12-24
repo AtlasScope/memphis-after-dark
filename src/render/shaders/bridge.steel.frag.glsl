@@ -1,0 +1,284 @@
+// Painted steel: riveted plates, lacing bars, perforated covers, railings. Every pattern is worked out from metres on
+// the face and averaged over the pixel, so that it melts into the right share of steel and sky instead of flickering.
+flat in float vBelong;
+#define BELONG vBelong
+#include <mad_surface>
+uniform highp sampler2D tPaints; // a column a paint: linear colour and roughness; metal, rust, chalk
+uniform sampler2D tHang;         // the hangers of the M bridge as a screen: one column a hanger, tie to arch
+uniform float uLampOn;
+uniform vec4 uCrack;             // place of the fracture of 2021 and how far it is shown
+in vec3 vWorld;
+in vec2 vFace;
+in vec2 vLine;
+in vec2 vShow;
+in float vLamp;
+flat in vec4 fFace;
+flat in vec4 fNormal;
+flat in vec4 fAxis;
+flat in ivec4 fKind;
+flat in vec3 fGlow0, fGlow1;
+out vec4 outColor;
+
+struct Skin {
+  float cover;  // share of steel in the pixel
+  float tone;   // brightness against the plain paint
+  float cavity; // how much of the sky reaches it
+  float rust;   // extra rust, 0 to 1
+  vec2 tilt;    // lean of the surface along and across the face
+};
+
+/** Share of a pixel of width f around x that lies on stripes w wide, one every p. */
+float stripes(float x, float p, float w, float f) {
+  f = max(f, 1e-4);
+  vec2 u = vec2(x + 0.5 * f, x - 0.5 * f), i = floor(u / p) * w + min(mod(u, p), vec2(w));
+  return clamp((i.x - i.y) / f, 0.0, 1.0);
+}
+/** Share of a pixel of width f that lies between -h and h. */
+float band(float x, float h, float f) {
+  f = max(f, 1e-4);
+  return clamp((min(x + 0.5 * f, h) - max(x - 0.5 * f, -h)) / f, 0.0, 1.0);
+}
+float both(float a, float b) { return a + b - a * b; }
+
+/** A domed head with its shadow, centred on q = 0. */
+void rivet(inout Skin k, vec2 q, float r, float f) {
+  float seen = 1.0 - smoothstep(0.45 * r, 1.1 * r, f), d = length(q) / r;
+  if (seen <= 0.0 || d > 1.5) return;
+  if (d < 1.0) { k.tilt += seen * q / r * 0.8; k.tone *= 1.0 + 0.05 * seen; }
+  else { k.tone *= 1.0 - seen * 0.55 * (1.5 - d) * 2.0; k.rust += seen * 0.25 * (1.5 - d); }
+}
+/** A row of heads along x at a distance from the middle line. */
+void rivetRow(inout Skin k, vec2 p, float y, float pitch, float r, float f) {
+  float e = abs(p.y) - y;
+  if (abs(e) > 1.5 * r) return;
+  rivet(k, vec2(p.x - pitch * round(p.x / pitch), e * sign(p.y)), r, f);
+}
+/** The step where one plate ends on top of another: s is the distance from the edge, positive on the lower side. */
+void ledge(inout Skin k, float s, vec2 dir, float f) {
+  float seen = 1.0 - smoothstep(0.006, 0.03, f);
+  if (seen <= 0.0 || abs(s) > 0.03) return;
+  k.tone *= 1.0 - seen * 0.5 * smoothstep(0.022, 0.0, s) * step(0.0, s);
+  k.tilt += dir * seen * 0.7 * smoothstep(0.008, 0.0, abs(s + 0.004));
+  k.rust += seen * 0.3 * smoothstep(0.02, 0.0, abs(s));
+}
+
+/** Lacing: flat bars from flange to flange, one every c metres, leaning by c over the width H. */
+float lacing(vec2 p, float H, float c, float bar, float dir, vec2 f) {
+  float lean = c / H, wide = bar * sqrt(1.0 + lean * lean);
+  return stripes(p.x - dir * p.y * lean + 0.5 * wide, c, wide, f.x + f.y * lean);
+}
+
+Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f) {
+  Skin k = Skin(1.0, 1.0, 1.0, 0.0, vec2(0.0));
+  float fine = max(f.x, f.y);
+  float edge = min(0.09, 0.3 * h);
+  if (pat == RIVETED) {
+    rivetRow(k, p, h - 0.055, 0.125, 0.018, fine);
+    if (h > 0.34) rivetRow(k, vec2(p.x + 0.0625, p.y), h - 0.125, 0.125, 0.018, fine);
+    if (h > 0.2) ledge(k, h - (h > 0.34 ? 0.16 : 0.10) - abs(p.y), vec2(0.0, -sign(p.y)), fine);
+  } else if (pat == LATTICE || pat == ZIGZAG || pat == DIAMONDS) {
+    float H = 2.0 * (h - edge), y = abs(p.y);
+    if (pat == DIAMONDS) { edge = 0.03; H = 2.0 * (h - edge); }
+    float c = pat == LATTICE ? H * 0.86 : pat == ZIGZAG ? max(P, H * 0.9) : P;
+    float bar = pat == DIAMONDS ? 0.045 : 0.064;
+    float a, b;
+    if (pat == ZIGZAG) {
+      // One bar leaning each way in turn
+      a = lacing(p, H, 2.0 * c, bar, 1.0, f) ;
+      b = lacing(vec2(p.x + c, p.y), H, 2.0 * c, bar, -1.0, f);
+    } else {
+      a = lacing(p, H, c, bar, 1.0, f);
+      b = lacing(p, H, c, bar, -1.0, f);
+    }
+    float flange = 1.0 - band(p.y, h - edge, f.y);
+    k.cover = max(flange, both(a, b));
+    // The second set of bars lies on the first
+    float near = 1.0 - smoothstep(0.008, 0.035, fine);
+    k.tone *= 1.0 - near * 0.18 * b * (1.0 - a);
+    if (near > 0.0 && y < h - edge) {
+      float lean = c / H;
+      float t = mod(p.x - p.y * lean + 0.5 * c, c) - 0.5 * c;
+      if (pat != ZIGZAG) rivet(k, vec2(p.x - 0.5 * c * round(p.x / (0.5 * c)), p.y), 0.016, fine + (abs(t) > 0.05 ? 1.0 : 0.0));
+    }
+    if (pat != DIAMONDS) {
+      rivetRow(k, p, h - 0.5 * edge, pat == ZIGZAG ? c : 0.5 * c, 0.017, fine);
+      ledge(k, y - (h - edge), vec2(0.0), fine);
+    }
+  } else if (pat == OVALS) {
+    float half_ = min(0.42 * h, 0.2), reach = 0.3 * P;
+    vec2 q = vec2(p.x - P * (floor(p.x / P) + 0.5), p.y);
+    float s = length(vec2(max(abs(q.x) - (reach - half_), 0.0), q.y)) - half_;
+    float far = smoothstep(0.5 * half_, 1.6 * half_, fine);
+    float ends = step(0.45 * P, min(p.x, len - p.x));
+    k.cover = mix(1.0, mix(clamp(s / max(fine, 1e-3) + 0.5, 0.0, 1.0), meanCover(OVALS, h, P), far), ends);
+    if (s > 0.0 && ends > 0.5) { float rim = smoothstep(0.03, 0.0, s) * (1.0 - smoothstep(0.004, 0.02, fine)); k.tone *= 1.0 - 0.25 * rim; k.rust += 0.25 * rim; }
+    rivetRow(k, p, h - 0.05, 0.12, 0.018, fine);
+  } else if (pat == BATTENS) {
+    k.cover = max(1.0 - band(p.y, h - edge, f.y), stripes(p.x + 0.17 * P, P, 0.34 * P, f.x));
+    rivetRow(k, p, h - 0.5 * edge, 0.15, 0.017, fine);
+  } else if (pat == SLOT) {
+    // Two plates with an open slot, tied together every couple of metres
+    float s = 0.42 * h;
+    k.cover = max(1.0 - band(p.y, s, f.y), stripes(p.x + 0.25, 2.4, 0.5, f.x));
+    rivetRow(k, p, h - 0.055, 0.125, 0.018, fine);
+    rivetRow(k, p, s + 0.05, 0.125, 0.018, fine);
+  } else if (pat == WEB || pat == WELDED) {
+    float x = p.x - P * round(p.x / P), rim = min(0.13, 0.25 * h);
+    float up = abs(p.y) - (h - rim);
+    if (pat == WEB) {
+      // Angles along both flanges and upright every panel, all of them riveted on
+      if (up < 0.0) {
+        ledge(k, abs(x) - 0.055, vec2(sign(x), 0.0), fine);
+        if (abs(x) < 0.055) { k.tone *= 1.05; rivet(k, vec2(x, p.y - 0.13 * round(p.y / 0.13)), 0.017, fine); }
+      }
+      ledge(k, -up, vec2(0.0, -sign(p.y)), fine);
+      rivetRow(k, p, h - 0.5 * rim, 0.1, 0.017, fine);
+    } else {
+      float seen = 1.0 - smoothstep(0.02, 0.09, f.x);
+      k.tone *= 1.0 - seen * 0.35 * smoothstep(0.05, 0.0, abs(x - 0.03)) + seen * 0.12 * band(x, 0.012, f.x);
+    }
+    k.tone *= 1.0 - 0.10 * smoothstep(0.55 * h, h, -p.y);
+  } else if (pat == BOLTED) {
+    // Welded boxes joined by fields of high-strength bolts where they enter the gussets, with a hand hole behind them
+    float x = min(p.x, len - p.x), field = 0.62;
+    if (x < field + 0.5 && h > 0.12) {
+      vec2 g = vec2(0.085, 0.085);
+      if (abs(p.y) < h - 0.05 && x < field) rivet(k, vec2(x - g.x * (floor(x / g.x) + 0.5), p.y - g.y * round(p.y / g.y)), 0.017, fine);
+      ledge(k, x - field - 0.03, vec2(1.0, 0.0), fine);
+      k.rust += 0.12 * smoothstep(field + 0.4, field, x);
+    }
+    float hole = length(vec2(max(abs(x - 1.75) - 0.09, 0.0), p.y)) - 0.075;
+    if (len > 7.0 && h > 0.22 && h < 0.6) k.tone *= 1.0 - 0.85 * clamp(0.5 - hole / max(fine, 1e-3), 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.15, fine));
+  } else if (pat == PICKETS) {
+    k.cover = max(stripes(p.x, P, 0.022, f.x), max(1.0 - band(p.y, h - 0.03, f.y), 0.0));
+  } else if (pat == MESH) {
+    // Posts and rails with welded wire between them
+    float frame = max(stripes(p.x + 0.025, P, 0.05, f.x), 1.0 - band(p.y, h - 0.03, f.y));
+    float wire = both(stripes(p.x, 0.05, 0.004, f.x), stripes(p.y, 0.05, 0.004, f.y));
+    k.cover = max(frame, wire);
+    k.tone *= mix(0.8, 1.0, frame);
+  } else if (pat == TIES) {
+    k.cover = stripes(p.x, P, 0.58 * P, f.x);
+  } else if (pat == GRATE) {
+    float near = 1.0 - smoothstep(0.02, 0.08, fine);
+    k.cover = mix(0.6, both(stripes(p.y, 0.04, 0.012, f.y), stripes(p.x, P, 0.012, f.x)) * 0.8 + 0.2, near);
+    k.cover = max(k.cover, stripes(p.x + 0.02, 1.2, 0.04, f.x));
+  } else if (pat == EDGES) {
+    k.cover = stripes(p.y + h + 0.018, max(2.0 * h / 3.0, 0.04), 0.036, f.y);
+  } else if (pat == POSTS) {
+    // Stanchions with two cables or pipes
+    float r = min(0.03, 0.04 * h + 0.006);
+    k.cover = max(stripes(p.x + 0.025, P, 0.05, f.x), max(band(p.y - h + r, r, f.y), band(p.y - 0.05 * h, r * 0.8, f.y)));
+  } else if (pat == RIBS) {
+    float a = sin(p.y * 2.0 * PI / P), seen = 1.0 - smoothstep(0.2 * P, 0.6 * P, f.y);
+    k.tilt.y += seen * 0.5 * a;
+  }
+  return k;
+}
+
+void main() {
+  float cover = fFace.w;
+#ifdef THIN
+  float r = 0.9;
+  cover *= smoothstep(-r, r, vLine.x + vLine.y) - smoothstep(-r, r, vLine.x - vLine.y);
+#endif
+  if (cover < 0.004) discard;
+  vec3 w = vWorld;
+  int pat = fKind.x;
+  vec2 dx = dFdx(vFace), dy = dFdy(vFace);
+  vec2 f = vec2(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y)));
+  float h = fFace.x, len = fFace.y;
+  vec2 p = vFace;
+
+  Skin k = Skin(1.0, 1.0, 1.0, 0.0, vec2(0.0));
+#ifdef THIN
+  if (fKind.y == SCREEN)
+#endif
+  k = skinOf(pat, vec2(p.x, clamp(p.y, -h, h)), h, len, max(fFace.z, 0.02), f);
+  cover *= k.cover;
+  if (cover < 0.004) discard;
+
+  vec3 A = fAxis.xyz, N = fNormal.xyz;
+  vec3 B = cross(N, A);
+  if (B.y < 0.0) B = -B;
+#ifndef THIN
+  if (fKind.y == ROUND) {
+    float t = p.y / (h * 2.0 / PI);
+    N = normalize(N * cos(t) + cross(A, N) * sin(t));
+    B = cross(A, N);
+  }
+#endif
+  N = normalize(N + A * k.tilt.x + B * k.tilt.y);
+
+  vec4 paint = texelFetch(tPaints, ivec2(fKind.z, 0), 0), wear = texelFetch(tPaints, ivec2(fKind.z, 1), 0);
+  float dist = length(uCam - w), seed = fNormal.w;
+  float footprint = max(f.x, f.y);
+  // Weathering in the axes of the bar, so that streaks run along it and no two bars look alike
+  vec2 q = vec2(p.x * 0.55 + seed * 91.0, p.y * 1.4 + seed * 37.0);
+  float blotch = vnoise(q) * 0.6 + vnoise(q * 2.7 + 5.0) * 0.4;
+  float grain = footprint < 0.3 ? vnoise(q * 11.0) : 0.5;
+  float ends = exp(-min(p.x, len - p.x) * 1.1);
+  float lie = smoothstep(0.55, 0.95, N.y), under = smoothstep(0.3, 0.9, -N.y), upright = 1.0 - smoothstep(0.35, 0.8, abs(N.y));
+
+  vec3 albedo = paint.rgb;
+  // Sun and rain turn the paint to chalk from above; dirt stays where water runs off slowly
+  float chalk = wear.z * smoothstep(0.35, 0.75, blotch + 0.22 * lie + 0.10 * (seed - 0.5));
+  albedo = mix(albedo, albedo * 1.22 + vec3(0.045, 0.045, 0.046), chalk * 0.75);
+  albedo = mix(albedo, albedo * vec3(0.66, 0.74, 0.70), wear.z * smoothstep(0.62, 0.25, blotch) * 0.5);
+  float run = vnoise(vec2(dot(w.xz, normalize(vec2(N.z, -N.x) + 1e-4)) * 5.5, w.y * 0.22 + seed * 9.0));
+  albedo *= 1.0 - upright * 0.22 * smoothstep(0.55, 0.85, run) - 0.16 * lie * (0.5 + blotch) - 0.10 * under;
+  // Rust
+  float need = 1.12 - 0.62 * wear.y - 0.22 * ends - 0.35 * k.rust * wear.y - 0.10 * lie - 0.06 * under;
+  float rust = smoothstep(need, need + 0.26, blotch * 0.8 + 0.35 * grain) * step(0.01, wear.y);
+  rust = max(rust, upright * wear.y * smoothstep(0.72, 0.95, run + 0.25 * ends) * 0.55);
+  vec3 oxide = mix(vec3(0.115, 0.045, 0.022), vec3(0.27, 0.115, 0.05), 0.35 + 0.65 * grain * blotch);
+  albedo = mix(albedo, oxide, rust * 0.85);
+  albedo *= k.tone * (0.94 + 0.12 * grain);
+
+  Surface s;
+  s.metal = wear.x * (1.0 - rust);
+  s.rough = mix(paint.a, 0.92, max(rust, chalk * 0.5));
+  s.ao = k.cavity * mix(1.0, 0.45, fAxis.w) * (1.0 - 0.25 * under);
+  s.translucency = 0.0;
+  s.height = 30.0;
+
+  if (uCrack.w > 0.0 && dot(w - uCrack.xyz, w - uCrack.xyz) < 1.2) {
+    // Side plate, top and bottom cover torn through beside the weld; bare metal along the edges
+    vec3 c = w - uCrack.xyz;
+    float wander = 0.05 * (vnoise(vec2(w.y * 9.0, 3.0)) - 0.5) + 0.018 * (vnoise(vec2(w.y * 47.0, 8.0)) - 0.5) + 0.03 * (vnoise(vec2(w.z * 14.0, 1.0)) - 0.5);
+    float gap = abs(c.x - wander) - 0.011 * uCrack.w;
+    if (w.z < uCrack.z - 0.08 || abs(N.y) > 0.6) {
+      albedo = mix(albedo, vec3(0.33, 0.31, 0.29), smoothstep(0.03, 0.012, gap) * 0.8);
+      albedo = mix(albedo, vec3(0.002), clamp(0.5 - gap / max(footprint, 1e-3), 0.0, 1.0));
+    }
+  }
+
+  if (uWet > 0.0) { albedo *= mix(1.0, 0.72, uWet * (0.4 + 0.6 * lie)); s.rough = mix(s.rough, 0.22, uWet * (0.5 + 0.5 * lie)); }
+  if (uSnow > 0.0) albedo = mix(albedo, vec3(0.78, 0.80, 0.84), uSnow * lie * step(0.0, 0.5 - fAxis.w));
+  s.albedo = albedo;
+  s.normal = N;
+
+  // Roadway lamps, then the light shows: floods stand at the joints and shine along the members
+  vec3 E = uLampColor * vLamp * uLampOn;
+  if (fKind.w == ARCH || fKind.w == INNER) {
+    float far = len - p.x;
+    E += (fGlow0 * 7.0 / (7.0 + p.x * p.x) + fGlow1 * 7.0 / (7.0 + far * far)) * (1.0 - 0.45 * fAxis.w);
+  } else if (fKind.w == NORTH) E += mix(fGlow0, fGlow1, p.x / len) * (0.8 + 0.4 * ends) * (1.0 - 0.3 * fAxis.w);
+  s.emissive = s.albedo / PI * E * (E == vec3(0.0) ? 0.0 : powerAt(w.xz));
+  if (fKind.w == ROPE || fKind.w == STRIP) {
+    // Lamps in a row: candela a metre over the width of the line, gathered into dots close by
+    vec3 line = fKind.w == STRIP ? mix(fGlow0, fGlow1, p.x / len) : texture(tHang, vec2((vShow.x * 48.0 + 0.5) / 49.0, vShow.y)).rgb;
+    float wide = 2.0 * h, dots = 1.0;
+#ifndef THIN
+    wide = 4.0 * h / PI;
+#endif
+    if (f.x < fFace.z) {
+      vec2 o = vec2(p.x - fFace.z * (floor(p.x / fFace.z) + 0.5), p.y);
+      dots = mix(1.0, fFace.z / 0.05 * smoothstep(0.03, 0.02, length(o)), 1.0 - smoothstep(0.3, 1.0, f.x / fFace.z));
+      s.albedo = mix(s.albedo, vec3(0.5), smoothstep(0.034, 0.03, length(o)) * (1.0 - smoothstep(0.01, 0.03, f.x)));
+    }
+    s.emissive += line / max(wide, 0.02) * dots;
+  }
+  cover = min(cover, 1.0);
+  outColor = vec4(shadeSurface(s, w) * cover, cover);
+}

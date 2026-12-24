@@ -1,6 +1,9 @@
 /** Terrain meshes and the aerial imagery draped over them. */
 import type { PerspectiveCamera } from 'three'
 import { Ortho } from '../render/Ortho'
+import { buildDetail } from '../render/Detail'
+import { G } from '../render/globals'
+import { loadLookup } from './loader'
 import { Terrain } from './Terrain'
 import { TileIndex } from './quadtree'
 import type { Context, Frame, System } from './World'
@@ -19,7 +22,16 @@ export class Ground implements System {
     const layers = { low: 56, medium: 80, high: 128, ultra: 160 }[quality.tier]
     this.ortho = new Ortho(engine.renderer, loader, new TileIndex(json), layers, quality.tier === 'low')
     this.ortho.bias = quality.tier === 'low' ? 1.9 : quality.tier === 'medium' ? 1.5 : 1.2
-    await this.terrain.load()
+    buildDetail(engine.renderer, quality.tier === 'low' ? 256 : 512)
+    await Promise.all([this.terrain.load(), quality.tier === 'low' ? null : this.materials(loader.base + 'ground/')])
+  }
+
+  /** What the ground is made of around downtown. Elsewhere the photo decides. */
+  private async materials(at: string): Promise<void> {
+    const info = (await (await fetch(at + 'surface.json')).json()) as { rect: [number, number, number, number] }
+    G.tGround.value = await loadLookup(at + 'surface.webp', { codes: true })
+    const [w, s, e, n] = info.rect
+    G.uGroundRect.value.set(w, s, 1 / (e - w), 1 / (n - s))
   }
 
   update(f: Frame): void {

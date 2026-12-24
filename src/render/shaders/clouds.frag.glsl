@@ -55,15 +55,12 @@ vec3 lightAt(vec3 p, float r, float hn, vec3 L, vec3 E, float c, float dens) {
     od += cloudDensity(q, h2, false) * st;
     st *= 1.75;
   }
-  vec3 sum = vec3(0.0);
-  float a = 1.0, b = 1.0, g = 1.0;
-  for (int k = 0; k < 3; k++) {
-    float ph = mix(hg(c, -0.18 * g), hg(c, 0.78 * g), 0.62);
-    sum += b * ph * exp(-od * 28.0 * a);
-    a *= 0.32; b *= 0.55; g *= 0.55;
-  }
-  float powder = 1.0 - exp(-dens * 5.0 - 0.35);
-  return E * T * sum * mix(powder, 1.0, 0.5 + 0.5 * c);
+  // Light scattered once keeps the sun's direction. Light scattered many times fills the cloud evenly and leaks
+  // through slowly: a thick cloud sends back about three quarters of what falls on it.
+  float tau = od * 28.0;
+  float once = mix(hg(c, -0.18), hg(c, 0.78), 0.62) * exp(-tau) + mix(hg(c, -0.1), hg(c, 0.45), 0.62) * 0.55 * exp(-tau * 0.32);
+  float often = 0.19 / (1.0 + 0.13 * tau) * (1.0 - exp(-dens * 6.0 - 0.25));
+  return E * T * (once + often);
 }
 
 void main() {
@@ -80,9 +77,13 @@ void main() {
   if (uCloud.x > 0.01) {
     float t0 = raySphere(r, dir.y, RG + uCloud.y);
     float t1 = raySphere(r, dir.y, RG + uCloud.y + uCloud.z);
-    float a = min(t0, t1), b = min(max(t0, t1), a + 14.0);
-    if (a > 0.0 && a < 110.0) {
-      int N = int(uSteps);
+    float a = min(t0, t1), b = max(t0, t1);
+    // Far off the ray runs through the layer at a slant: longer strides there, and a few more of them.
+    float reach = clamp(b - a, 0.0, 14.0 + 0.55 * a);
+    b = a + reach;
+    float far = 1.0 - smoothstep(60.0, 95.0, a);
+    if (a > 0.0 && far > 0.0) {
+      int N = int(uSteps * (1.0 + smoothstep(14.0, 50.0, reach)));
       float dt = (b - a) / float(N);
       vec3 up = skyRadiance(vec3(0.0, 1.0, 0.0));
       vec3 side = 0.5 * (skyRadiance(normalize(vec3(dir.x, 0.12, dir.z))) + skyRadiance(normalize(vec3(-dir.x, 0.12, -dir.z))));
@@ -94,7 +95,7 @@ void main() {
         float hKm = rr - RG;
         p.y = hKm;
         float hn = saturate((hKm - uCloud.y) / uCloud.z);
-        float d = cloudDensity(p, hn, t < 45.0);
+        float d = cloudDensity(p, hn, t < 45.0) * far;
         if (d > 0.002) {
           vec3 amb = mix(side * 0.55, up * 0.9 + side * 0.35, hn) * 0.30;
           vec3 below = cityGlowAt(vec2(p.x, p.z) * 1000.0) * 0.85 * exp(-hn * 1.8);

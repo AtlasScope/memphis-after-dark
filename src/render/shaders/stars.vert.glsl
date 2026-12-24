@@ -16,7 +16,7 @@ void main() {
   float airmass = 1.0 / (d.y + 0.08);
   float ext = pow(10.0, -0.4 * (0.16 + uHaze.x * 2500.0) * airmass);
   float illum = 2.54e-9 * pow(10.0, -0.4 * aStar.w) * ext;       // klx
-  float tw = 1.0 + 0.55 * smoothstep(0.55, 0.0, d.y) * sin(uTime * (7.0 + 5.0 * hash11(aStar.x * 917.0)) + aStar.y * 400.0);
+  float tw = 1.0 + 0.55 * (1.0 - smoothstep(0.0, 0.55, d.y)) * sin(uTime * (7.0 + 5.0 * hash11(aStar.x * 917.0)) + aStar.y * 400.0);
   float cloud = cloudLayer(d).a;
   float size = 1.25 + clamp(1.6 - aStar.w * 0.35, 0.0, 2.2);      // pixels, bright stars bloom a little
   float omega = uPixel * uPixel * size * size * 2.2;

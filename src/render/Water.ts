@@ -1,4 +1,6 @@
 import {
+  BufferGeometry,
+  Float32BufferAttribute,
   GLSL3,
   HalfFloatType,
   LinearFilter,
@@ -67,7 +69,7 @@ export class Water {
       anisotropy,
     })
     this.uniforms = {
-      ...globals(...SURFACE, 'uBendCenter'),
+      ...globals(...SURFACE, 'uBendCenter', 'tShore', 'uShore'),
       ...belongs('river'),
       tWaves: { value: this.waves.texture },
       tCurrents: { value: FLAT_NORMAL as Texture },
@@ -79,15 +81,17 @@ export class Water {
       uReflect: { value: new Vector4(0, 6, 0.002, 700) },
       tFlow: { value: BLACK as Texture },
       uFlowRect: { value: new Vector4(0, 0, 1, 1) },
-      uFlowInfo: { value: new Vector4(1, 1.4, 0, 3) },
+      uFlowInfo: { value: new Vector4(1.15, 1.4, 0, 0.3) },
+      uHarbour: { value: new Vector3(0.03, 0.042, 0.026) },
       uRain: { value: 0 },
       tWake: { value: BLACK as Texture },
       uWakeRect: { value: new Vector4(1e6, 1e6, 1e-6, 1e-6) },
       uMud: { value: new Vector3(0.128, 0.098, 0.063) },
-      uRiverSlope: { value: 0.00008 },
+      uLift: { value: 0.0006 },
     }
-    const geo = new PlaneGeometry(90000, 90000, 48, 48)
+    const geo = new PlaneGeometry(90000, 90000, 72, 72)
     geo.rotateX(-Math.PI / 2)
+    geo.setAttribute('aFall', new Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count), 1))
     this.mesh = new Mesh(
       geo,
       new ShaderMaterial({
@@ -100,6 +104,26 @@ export class Water {
     )
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 400
+  }
+
+  /** Tilts the surface: `fall` gives its height above the height at the gauge for a place. */
+  tilt(fall: (east: number, north: number) => number): void {
+    const p = this.mesh.geometry.getAttribute('position')
+    const f = this.mesh.geometry.getAttribute('aFall')
+    for (let i = 0; i < p.count; i++) f.setX(i, fall(p.getX(i), -p.getZ(i)))
+    f.needsUpdate = true
+  }
+
+  /** Lakes and ponds: the same water without a current, each at its own level (attribute aLevel). */
+  still(geometry: BufferGeometry): Mesh {
+    const m = this.mesh.material as ShaderMaterial
+    const mesh = new Mesh(
+      geometry,
+      new ShaderMaterial({ glslVersion: GLSL3, vertexShader: vert, fragmentShader: frag, uniforms: this.uniforms, defines: { ...m.defines, TAPS: 2, STILL: 1 } }),
+    )
+    mesh.frustumCulled = false
+    mesh.renderOrder = 401
+    return mesh
   }
 
   prepare(renderer: WebGLRenderer): void {

@@ -71,7 +71,10 @@ float layerDepth(float h0, float h1, float H, float dist) {
 }
 
 uniform vec4 uLens;     // colour of the channel shown alone, and how far the lens has faded in
+#ifndef BELONG           // a shader that draws parts of several channels in one call names its own varying here
 uniform float uBelong;  // 1 on things that belong to that channel
+#define BELONG uBelong
+#endif
 
 /** The x-ray: everything outside the soloed channel falls back to a quiet blue night. */
 vec3 lens(vec3 c) {
@@ -80,7 +83,7 @@ vec3 lens(vec3 c) {
   l = l / (1.0 + l * 0.6);
   vec3 quiet = l * vec3(0.10, 0.15, 0.23) + vec3(0.0012, 0.0020, 0.0036);
   vec3 lit = uLens.rgb * (0.10 + 1.25 * l) + vec3(0.12) * l;
-  return mix(c, mix(quiet, lit, uBelong), uLens.a);
+  return mix(c, mix(quiet, lit, BELONG), uLens.a);
 }
 
 /** Aerial perspective: exposed colour in, exposed colour out. */

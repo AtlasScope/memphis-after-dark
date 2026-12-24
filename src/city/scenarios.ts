@@ -1,0 +1,317 @@
+/**
+ * Evenings and events that can be put on the desk. Each one says what it is, where it starts and what it changes,
+ * and names the source of every claim it makes.
+ */
+import { fromLocal, localParts, localWeekday } from '../core/time'
+import { openingMoment, sunCrossing } from './evening'
+import { DEFAULT_LEVERS, type Levers } from './levers'
+import type { Source } from './places'
+import type { Basis, ViewSpec } from './types'
+
+/**
+ * simulation: computed from typical patterns. reconstruction: a dated event rebuilt from sources.
+ * observation: a dated record shown as it was measured.
+ */
+export type ScenarioKind = 'simulation' | 'reconstruction' | 'observation'
+
+export interface Moment {
+  ms: number
+  label: string
+  basis: Basis
+}
+
+/** Levers that hold from one moment to another. */
+export interface Span {
+  from: number
+  until: number
+  levers: Partial<Levers>
+}
+
+export interface Scenario {
+  id: string
+  title: string
+  /** Short enough for a tape label. */
+  tag: string
+  kind: ScenarioKind
+  /** When it happened, or when it plays. */
+  when: string
+  /** One or two plain, true sentences. */
+  text: string
+  /** The moment it opens on. `now` is the visitor's own time. */
+  at(now: number): number
+  /** Scene seconds per real second to start with. */
+  rate: number
+  /** Changes that hold for as long as the scenario is on. */
+  levers: Partial<Levers>
+  /** Changes tied to the calendar, so that winding the tape back undoes them. Later spans win. */
+  spans?: readonly Span[]
+  view: ViewSpec
+  /** Points worth jumping to, on the tape and in the list. `now` as above, for evenings that move with the calendar. */
+  moments?: (now: number) => readonly Moment[]
+  sources: readonly Source[]
+}
+
+const NWS: Source = { name: 'National Weather Service, Memphis gauge', url: 'https://water.noaa.gov/gauges/MEMT1' }
+
+/** Whether the hub works through the night that begins on the day of `ms`: not on Saturdays and not into a holiday. */
+export function sortNight(ms: number): boolean {
+  const { month, day } = localParts(ms)
+  const weekday = localWeekday(ms)
+  const holiday =
+    (month === 12 && (day === 24 || day === 25 || day === 31)) ||
+    (month === 1 && day === 1) ||
+    (month === 7 && day === 4) ||
+    (month === 11 && weekday === 4 && day >= 22 && day <= 28)
+  return weekday !== 6 && !holiday
+}
+
+/** The next Tuesday, Wednesday or Thursday that is not a holiday: an ordinary night at the hub. */
+export function ordinaryNight(now: number): { year: number; month: number; day: number } {
+  const start = localParts(now)
+  for (let i = 0; ; i++) {
+    const ms = fromLocal(start.year, start.month, start.day + i, 12)
+    const weekday = localWeekday(ms)
+    if (weekday >= 2 && weekday <= 4 && sortNight(ms)) return localParts(ms)
+  }
+}
+
+/** A clock time in that night; an hour before noon means the morning after. */
+const thatNight = (now: number, hour: number, minute: number): number => {
+  const p = ordinaryNight(now)
+  return fromLocal(p.year, p.month, p.day + (hour < 12 ? 1 : 0), hour, minute)
+}
+
+const HOUR = 3600000
+const DAY = 24 * HOUR
+
+/** After the 2003 storm: seven in ten customers dark on the first day, about one in ten after a week. */
+const repairs = (): Span[] =>
+  Array.from({ length: 14 }, (_, i) => {
+    const from = i === 0 ? fromLocal(2003, 7, 22, 7, 15) : fromLocal(2003, 7, 22 + i, 6)
+    return { from, until: fromLocal(2003, 7, 23 + i, 6), levers: { outage: Math.round(70 * Math.exp(-0.29 * i)) / 100 } }
+  })
+
+export const SCENARIOS: readonly Scenario[] = [
+  {
+    id: 'tonight',
+    title: 'Tonight',
+    tag: 'Tonight',
+    kind: 'simulation',
+    when: 'Today, from blue hour',
+    text: 'An ordinary evening on today\u2019s date. Sun, moon and stars are where they are over Memphis; the traffic is what a day like this usually brings.',
+    at: openingMoment,
+    rate: 1,
+    levers: {},
+    view: { from: [-520, 330, 9], to: [60, 1010, 42], fov: 50 },
+    sources: [],
+  },
+  {
+    id: 'crack',
+    title: 'The crack',
+    tag: 'The crack, 2021',
+    kind: 'reconstruction',
+    when: 'May 11 to August 2, 2021',
+    text: 'On May 11, 2021 an inspector found a steel beam of the I-40 bridge cracked through. The road closed for almost three months. The river closed too, and when it reopened on May 14, 62 boats with 1,058 barges were waiting.',
+    at: () => fromLocal(2021, 5, 12, 20, 14),
+    rate: 1,
+    levers: {},
+    spans: [
+      { from: fromLocal(2021, 5, 11, 14), until: fromLocal(2021, 8, 2, 6), levers: { i40: false } },
+      { from: fromLocal(2021, 5, 11, 16, 17), until: fromLocal(2021, 5, 14, 10, 2), levers: { riverClosed: true } },
+    ],
+    view: { from: [-760, 180, 150], to: [-120, 900, 40], fov: 48 },
+    moments: () => [
+      { ms: fromLocal(2021, 5, 11, 14), label: 'The I-40 bridge closes that afternoon', basis: 'reconstructed' },
+      { ms: fromLocal(2021, 5, 11, 16, 17), label: 'The last tow passes under the bridge', basis: 'observed' },
+      { ms: fromLocal(2021, 5, 14, 10, 2), label: 'The first tow passes again, after 65.7 hours', basis: 'observed' },
+      { ms: fromLocal(2021, 8, 2, 6), label: 'All lanes of the bridge are open again', basis: 'reconstructed' },
+    ],
+    sources: [
+      { name: 'Bureau of Transportation Statistics', url: 'https://www.bts.gov/data-spotlight/i-40-bridge-failure-causes-multimodal-challenges' },
+      { name: 'MarineCadastre vessel positions, May 2021', url: 'https://hub.marinecadastre.gov/' },
+      { name: 'gCaptain', url: 'https://gcaptain.com/mississippi-river-reopens-to-vessel-traffic-in-memphis-as-backed-up-barges-top-1000' },
+      { name: 'Equipment World', url: 'https://www.equipmentworld.com/roadbuilding/article/15066797/major-i40-bridge-in-memphis-reopens' },
+    ],
+  },
+  {
+    id: 'high-water',
+    title: 'High water',
+    tag: 'High water, 2011',
+    kind: 'observation',
+    when: 'May 10, 2011',
+    text: 'The river crested at 48.03 feet, second only to 1937. Water stood on Riverside Drive, in Tom Lee Park and at the foot of Beale Street; the clubs up the hill stayed dry.',
+    at: () => fromLocal(2011, 5, 10, 19, 12),
+    rate: 1,
+    levers: {},
+    spans: [{ from: fromLocal(2011, 5, 9), until: fromLocal(2011, 5, 12), levers: { stage: 48.03 } }],
+    view: { from: [-420, -300, 88], to: [130, -620, 14], fov: 50 },
+    moments: () => [{ ms: fromLocal(2011, 5, 10, 19, 12), label: 'The crest, 48.03 feet', basis: 'observed' }],
+    sources: [
+      NWS,
+      { name: 'National Weather Service, 2011 flood', url: 'https://www.weather.gov/meg/2011riverflooding' },
+      { name: 'NPR', url: 'https://www.npr.org/2011/05/10/136162033/memphis-music-landmarks-spared-from-flooding' },
+    ],
+  },
+  {
+    id: 'low-water',
+    title: 'Low water',
+    tag: 'Low water, 2023',
+    kind: 'observation',
+    when: 'October 17, 2023',
+    text: 'The lowest river ever measured at Memphis: 12.04 feet below the gauge zero, 60 feet lower than in the flood of 2011. Towboats pushed fewer barges, loaded lighter.',
+    at: () => fromLocal(2023, 10, 17, 17, 50),
+    rate: 1,
+    levers: {},
+    spans: [{ from: fromLocal(2023, 10, 17), until: fromLocal(2023, 10, 18), levers: { stage: -12.04 } }],
+    view: { from: [-420, -300, 88], to: [130, -620, 0], fov: 50 },
+    moments: () => [{ ms: fromLocal(2023, 10, 17, 17, 50), label: 'The record low, \u221212.04 feet', basis: 'observed' }],
+    sources: [
+      NWS,
+      { name: 'Local Memphis', url: 'https://localmemphis.com/article/weather/mississippi-river-memphis-record-low/522-c9babe24-0c27-46d1-8ca6-24f1ddd11675' },
+      { name: 'Farm Policy News, University of Illinois', url: 'https://farmpolicynews.illinois.edu/2023/10/lower-mississippi-river-water-levels-will-likely-persist/' },
+    ],
+  },
+  {
+    id: 'night-launch',
+    title: 'Night launch',
+    tag: 'Night launch',
+    kind: 'simulation',
+    when: 'An ordinary weeknight, 9:45 pm to 6 am',
+    text: 'On the night of December 21, 2026, 156 FedEx aircraft landed here before a quarter past one, stood on the ramp together and were gone again by six. This night follows the same pattern.',
+    at: (now) => thatNight(now, 22, 36),
+    rate: 10,
+    levers: {},
+    view: { from: [5650, -8250, 210], to: [7000, -11300, 90], fov: 42 },
+    moments: (now) => [
+      { ms: thatNight(now, 22, 42), label: 'The busiest quarter hour of landings: sixteen', basis: 'simulated' },
+      { ms: thatNight(now, 2, 30), label: 'About 140 aircraft stand on the ramp at once', basis: 'simulated' },
+      { ms: thatNight(now, 4, 13), label: 'The busiest quarter hour of take-offs: twenty-three', basis: 'simulated' },
+    ],
+    sources: [{ name: 'adsb.lol, aircraft positions recorded in December 2026', url: 'https://github.com/adsblol/globe_history_2026' }],
+  },
+  {
+    id: 'grizzlies',
+    title: 'Grizzlies let out',
+    tag: 'Grizzlies let out',
+    kind: 'simulation',
+    when: 'December 29, 2026, after the game against the Spurs',
+    text: 'A full house at FedExForum is 17,794 people. Tip-off is at seven; watch the streets around Beale when it is over.',
+    at: () => fromLocal(2026, 12, 29, 21, 24),
+    rate: 10,
+    levers: { event: 'grizzlies' },
+    view: { from: [560, -540, 78], to: [820, -730, 18], fov: 50 },
+    moments: () => [{ ms: fromLocal(2026, 12, 29, 19), label: 'Tip-off', basis: 'reconstructed' }],
+    sources: [
+      { name: 'NBA schedule', url: 'https://www.nba.com/grizzlies/game/0022600466-spurs-vs-grizzlies-memphis-tn-12-29-2026' },
+      { name: 'FedExForum (Wikipedia)', url: 'https://en.wikipedia.org/wiki/FedExForum' },
+    ],
+  },
+  {
+    id: 'hurricane-elvis',
+    title: 'Hurricane Elvis',
+    tag: 'Hurricane Elvis, 2003',
+    kind: 'reconstruction',
+    when: 'July 22, 2003',
+    text: 'Not a hurricane but a line of storms that crossed the city in half an hour, with a gust of 103 miles an hour downtown. That night about 70 percent of the county was dark and the moon was down: look up for the Milky Way.',
+    at: () => fromLocal(2003, 7, 22, 21, 50),
+    rate: 1,
+    levers: {},
+    spans: [
+      { from: fromLocal(2003, 7, 22, 5, 30), until: fromLocal(2003, 7, 22, 6, 38), levers: { weather: 'overcast', windFrom: 290, windSpeed: 7 } },
+      { from: fromLocal(2003, 7, 22, 6, 38), until: fromLocal(2003, 7, 22, 7, 18), levers: { weather: 'storm', windFrom: 290, windSpeed: 40 } },
+      { from: fromLocal(2003, 7, 22, 7, 18), until: fromLocal(2003, 7, 22, 9, 30), levers: { weather: 'rain', windFrom: 300, windSpeed: 9 } },
+      { from: fromLocal(2003, 7, 22, 20), until: fromLocal(2003, 7, 23, 6), levers: { weather: 'clear' } },
+      { from: fromLocal(2003, 7, 22, 6, 45), until: fromLocal(2003, 7, 22, 7, 15), levers: { outage: 0.4 } },
+      ...repairs(),
+    ],
+    view: { from: [-980, -80, 34], to: [900, 60, 70], fov: 56 },
+    moments: () => [
+      { ms: fromLocal(2003, 7, 22, 6, 45), label: 'The wind reaches downtown', basis: 'observed' },
+      { ms: fromLocal(2003, 7, 22, 7, 15), label: 'The storm leaves the eastern suburbs', basis: 'observed' },
+      { ms: fromLocal(2003, 7, 22, 21, 50), label: 'The first dark night', basis: 'reconstructed' },
+      { ms: fromLocal(2003, 7, 29, 21, 45), label: 'A week later 100,000 people still wait for power', basis: 'reconstructed' },
+    ],
+    sources: [
+      { name: 'National Weather Service Memphis, study of the storm', url: 'https://www.weather.gov/media/meg/research/July22_2003.pdf' },
+      { name: '2003 Mid-South derecho (Wikipedia)', url: 'https://en.wikipedia.org/wiki/2003_Mid-south_derecho' },
+      { name: 'MLGW, ten years after', url: 'https://www.mlgw.com/news/news_elvis10years' },
+    ],
+  },
+  {
+    id: 'new-year',
+    title: 'New Year\u2019s Eve on Beale',
+    tag: 'New Year\u2019s Eve',
+    kind: 'simulation',
+    when: 'December 31, 2026, 4 pm to midnight',
+    text: 'At midnight a record drops at Beale and Second. It takes the place of the disco ball that marked the last new years.',
+    at: () => fromLocal(2026, 12, 31, 23, 56),
+    rate: 1,
+    levers: {},
+    spans: [{ from: fromLocal(2026, 12, 31, 16), until: fromLocal(2027, 1, 1, 3), levers: { event: 'newyear' } }],
+    view: { from: [470, -552, 42], to: [700, -598, 24], fov: 52 },
+    moments: () => [{ ms: fromLocal(2027, 1, 1), label: 'The record drops', basis: 'simulated' }],
+    sources: [{ name: 'Downtown Memphis', url: 'https://downtownmemphis.com/events/new-years-eve-on-beale-street' }],
+  },
+]
+
+export const scenarioById = (id: string | null | undefined): Scenario | undefined => SCENARIOS.find((s) => s.id === id)
+
+/** All levers as a scenario sets them at a moment. */
+export function leversAt(s: Scenario | null | undefined, ms: number): Levers {
+  const out: Levers = { ...DEFAULT_LEVERS, ...s?.levers }
+  for (const span of s?.spans ?? []) if (ms >= span.from && ms < span.until) Object.assign(out, span.levers)
+  return out
+}
+
+/** Levels on the Memphis gauge that mean something on the ground, lowest first. */
+export interface RiverMark {
+  ft: number
+  label: string
+  /** Dated records are printed on the scale; the rest is read out as the slider passes. */
+  date?: readonly [year: number, month: number, day: number]
+  /** Told once the river is at or above this level. */
+  effect?: string
+}
+
+export const RIVER_MARKS: readonly RiverMark[] = [
+  { ft: -12.04, label: 'Record low', date: [2023, 10, 17] },
+  { ft: -10.81, label: 'Low of 2022', date: [2022, 10, 21] },
+  { ft: -10.7, label: 'Low of 1988', date: [1988, 7, 10] },
+  { ft: 0, label: 'Gauge zero', effect: 'The gauge reads zero 184 feet above sea level, so a level below zero is nothing unusual.' },
+  { ft: 28, label: 'Action stage', effect: 'Dacus Lake Road, under the I-55 bridge in Arkansas, begins to flood.' },
+  { ft: 30, label: 'Mud Island boat ramp', effect: 'The boat ramp at the north end of Mud Island is under water.' },
+  { ft: 32, label: 'Arkansas side', effect: 'Most of the land between Memphis and West Memphis is under water.' },
+  { ft: 34, label: 'Flood stage', effect: 'Flood stage. Low ground inside the levees is under water.' },
+  { ft: 36, label: 'Marina', effect: 'Riverside Park Marina begins to flood.' },
+  { ft: 40, label: 'Moderate flood', effect: 'The Wolf and the Loosahatchie back up over wide areas.' },
+  { ft: 41.37, label: 'Crest of 2019', date: [2019, 3, 4] },
+  { ft: 44, label: 'Mud Island homes', effect: 'Water reaches apartments on Mud Island, north of the I-40 bridge.' },
+  { ft: 45, label: 'Foot of Beale', effect: 'The west end of Beale Street is under water.' },
+  { ft: 45.8, label: 'Crest of 1927', date: [1927, 4, 23] },
+  { ft: 46, label: 'Major flood', effect: 'Riverside Drive floods at Beale Street and water enters Tom Lee Park.' },
+  { ft: 47, label: 'Harbor Town', effect: 'The road north out of Harbor Town is under water.' },
+  { ft: 48, label: 'Riverside Drive', effect: 'Parts of Riverside Drive are covered.' },
+  { ft: 48.03, label: 'Crest of 2011', date: [2011, 5, 10] },
+  { ft: 48.7, label: 'Record high', date: [1937, 2, 10] },
+]
+
+export const RIVER_MARKS_SOURCE = NWS
+
+/** What the river has reached at a stage, from the weather service's own list of effects. */
+export function riverEffect(ft: number): string | null {
+  let out: string | null = null
+  for (const m of RIVER_MARKS) if (m.effect && ft >= m.ft && (ft >= 28 || m.ft < 28)) out = m.effect
+  return ft < 0 ? null : out
+}
+
+/** Days with a crest or a low that the weather service lists by name. The daily table reads slightly lower. */
+export function notedStage(ms: number): { ft: number; label: string } | null {
+  const p = localParts(ms)
+  const m = RIVER_MARKS.find((r) => r.date && r.date[0] === p.year && r.date[1] === p.month && r.date[2] === p.day)
+  return m ? { ft: m.ft, label: m.label } : null
+}
+
+/** Good light for looking at the river on a chosen day: the last hour of sun. */
+export const goldenHour = (ms: number): number => Math.round(sunCrossing(ms, 6) / 60000) * 60000
+
+export const DAY_MS = DAY

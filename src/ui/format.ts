@@ -1,0 +1,142 @@
+/** Everything the desk prints: times, dates, levels and speeds, always in Memphis time and local units. */
+import type { Basis } from '../city/types'
+import { localParts, localWeekday } from '../core/time'
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
+const MINUS = '\u2212'
+const two = (n: number) => String(n).padStart(2, '0')
+
+export interface ClockFace {
+  /** "7:42" */
+  time: string
+  /** "pm" */
+  half: 'am' | 'pm'
+  /** "05" */
+  seconds: string
+}
+
+export function clockFace(ms: number): ClockFace {
+  const p = localParts(ms)
+  return { time: `${p.hour % 12 || 12}:${two(p.minute)}`, half: p.hour < 12 ? 'am' : 'pm', seconds: two(p.second) }
+}
+
+/** "7:42 pm", "noon" and "midnight" on the dot. */
+export function timeText(ms: number, words = false): string {
+  const c = clockFace(ms)
+  if (words && c.time === '12:00') return c.half === 'pm' ? 'noon' : 'midnight'
+  return `${c.time} ${c.half}`
+}
+
+/** "7:42:05 pm", for precise scrubbing. */
+export function preciseTime(ms: number): string {
+  const c = clockFace(ms)
+  return `${c.time}:${c.seconds} ${c.half}`
+}
+
+/** "Thu, Dec 24", with the year when it is not `thisYear`. */
+export function shortDate(ms: number, thisYear?: number): string {
+  const p = localParts(ms)
+  const base = `${DAYS[localWeekday(ms)]!.slice(0, 3)}, ${MONTHS[p.month - 1]!.slice(0, 3)} ${p.day}`
+  return p.year === thisYear ? base : `${base}, ${p.year}`
+}
+
+/** "Dec 24", for lists that name the year elsewhere. */
+export function dayText(ms: number): string {
+  const p = localParts(ms)
+  return `${MONTHS[p.month - 1]!.slice(0, 3)} ${p.day}`
+}
+
+/** "December 24, 2026" */
+export function plainDate(ms: number): string {
+  const p = localParts(ms)
+  return `${MONTHS[p.month - 1]} ${p.day}, ${p.year}`
+}
+
+/** "Thursday, December 24, 2026" */
+export const longDate = (ms: number): string => `${DAYS[localWeekday(ms)]}, ${plainDate(ms)}`
+
+/** "7:42 pm, Thursday, December 24, 2026", as spoken by the live region and the tape. */
+export const momentText = (ms: number): string => `${timeText(ms)}, ${longDate(ms)}`
+
+export const monthName = (month: number, short = false): string => (short ? MONTHS[month - 1]!.slice(0, 3) : MONTHS[month - 1]!)
+
+/** A number with a real minus sign and thousands separators. */
+export function figure(n: number, digits = 0): string {
+  const s = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  return n < 0 && Number(s.replaceAll(',', '')) !== 0 ? MINUS + s : s
+}
+
+export const feet = (n: number, digits = 1): string => `${figure(n, digits)} ft`
+
+/** Scene seconds per real second, slowest reverse first. */
+export const SPEEDS = [-600, -60, 1, 10, 60, 600, 3600] as const
+export type Speed = (typeof SPEEDS)[number]
+
+const SPEED_TEXT: Record<number, [short: string, long: string]> = {
+  [-600]: [`${MINUS}10 min/s`, 'Backwards, 10 minutes a second'],
+  [-60]: [`${MINUS}1 min/s`, 'Backwards, 1 minute a second'],
+  1: ['Real time', 'Real time'],
+  10: ['10\u00d7', '10 times real time'],
+  60: ['1 min/s', '1 minute a second'],
+  600: ['10 min/s', '10 minutes a second'],
+  3600: ['1 h/s', '1 hour a second'],
+}
+
+export function speedShort(rate: number): string {
+  return SPEED_TEXT[rate]?.[0] ?? `${figure(rate)}\u00d7`
+}
+
+export function speedLong(rate: number): string {
+  return SPEED_TEXT[rate]?.[1] ?? (rate < 0 ? `Backwards, ${figure(-rate)} times real time` : `${figure(rate)} times real time`)
+}
+
+/** The next step along the shuttle; from an odd speed it lands on the nearest printed one. */
+export function shiftSpeed(rate: number, by: 1 | -1): Speed {
+  let i = SPEEDS.indexOf(rate as Speed)
+  if (i < 0) {
+    const above = SPEEDS.findIndex((s) => s > rate)
+    i = above < 0 ? SPEEDS.length - 1 : by > 0 ? above - 1 : above
+  }
+  return SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, i + by))]!
+}
+
+/** What a number or a movement rests on, in one word. */
+export const BASIS: Record<Basis, { word: string; meaning: string }> = {
+  observed: { word: 'Observed', meaning: 'A dated record: a gauge reading, a count, a published figure.' },
+  live: { word: 'Live', meaning: 'Read from a public service a moment ago.' },
+  reconstructed: { word: 'Reconstructed', meaning: 'A past event rebuilt from sources.' },
+  simulated: { word: 'Simulated', meaning: 'Computed here from typical patterns. Not a measurement.' },
+}
+
+/** Splits "4,310 vehicles an hour" into its figure and the words after it, so a strip can set them in two sizes. */
+export function splitValue(value: string): { figure: string; unit: string } {
+  const m = /^\s*([-\u2212+<>~]?\s?\d[\d.,:]*(?:\s?%)?)\s*(.*)$/u.exec(value)
+  return m ? { figure: m[1]!.replace(/\s+/gu, ''), unit: m[2]!.trim() } : { figure: value.trim(), unit: '' }
+}
+
+const POINTS = ['north', 'north-northeast', 'northeast', 'east-northeast', 'east', 'east-southeast', 'southeast', 'south-southeast'] as const
+const POINTS_2 = ['south', 'south-southwest', 'southwest', 'west-southwest', 'west', 'west-northwest', 'northwest', 'north-northwest'] as const
+
+/** "southwest" for 225 degrees. */
+export function compass(degrees: number): string {
+  const i = Math.round((((degrees % 360) + 360) % 360) / 22.5) % 16
+  return i < 8 ? POINTS[i]! : POINTS_2[i - 8]!
+}
+
+export const mph = (metresPerSecond: number): number => metresPerSecond * 2.236936
+
+/** "in 25 min", "2 h ago", "now". */
+export function fromNow(ms: number, now: number): string {
+  const min = Math.round((ms - now) / 60000)
+  if (Math.abs(min) < 1) return 'now'
+  const n = Math.abs(min)
+  const text = n < 60 ? `${n} min` : n < 2880 ? `${Math.floor(n / 60)} h${n < 600 && n % 60 ? ` ${n % 60} min` : ''}` : `${Math.round(n / 1440)} days`
+  return min > 0 ? `in ${text}` : `${text} ago`
+}
+
+/** "600 ft" or "2.4 miles" */
+export function distance(metres: number): string {
+  const ft = metres * 3.28084
+  return ft < 2000 ? `${figure(Math.round(ft / 50) * 50)} ft` : `${figure(metres / 1609.344, 1)} miles`
+}

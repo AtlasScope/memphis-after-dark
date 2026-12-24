@@ -25,6 +25,9 @@ export const G = {
   uBendCenter: u(new Vector3()), // true camera position, also during the reflection pass
   uExposure: u(1),
   uWaterLevel: u(3),
+  uFall: u(0), // height of the river surface near the camera above its height at the gauge
+  tShore: u<Texture | null>(null),
+  uShore: u(new Vector4(0, 0, 1, 0)),
 
   // Atmosphere
   uAtmo: u(new Vector4(0.02, 1.1, 0.8, 0.14)),
@@ -76,6 +79,11 @@ export const G = {
   // Aerial imagery
   tOrtho: u<Texture>(BLACK),
   tOrthoIndex: u<Texture>(BLACK),
+
+  // Ground materials for close views
+  tDetail: u<Texture | null>(null),
+  tGround: u<Texture>(BLACK),
+  uGroundRect: u(new Vector4(0, 0, 0, 0)),
 
   // Shadows
   tShadow0: u<Texture | null>(null),

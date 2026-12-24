@@ -1,0 +1,328 @@
+/* Archivo by Omnibus-Type, SIL Open Font License 1.1: one file with both the weight and the width axis. */
+@font-face {
+  font-family: 'Archivo Variable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2') format('woff2-variations');
+}
+
+:root {
+  /* Ink and paper, brass for lines, amber for the one thing that moves. */
+  --ink: #070b14;
+  --ink-2: #0b1322;
+  --ink-3: #121c2f;
+  --ink-4: #1c2942;
+  --paper: #f1eadb;
+  --paper-2: #c9c2b3;
+  --brass: #cdaa66;
+  --amber: #ffb347;
+  --mute: #b5482f;
+  --panel: #0a101c;
+  --hair: rgb(214 190 140 / 0.2);
+  --hair-2: rgb(214 190 140 / 0.38);
+  --font: 'Archivo Variable', 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --edge: clamp(1.1rem, 2vw, 2.4rem);
+  --left: max(var(--edge), env(safe-area-inset-left));
+  --right: max(var(--edge), env(safe-area-inset-right));
+  --top: clamp(1rem, 1.7vw, 2rem);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --row: 3.4rem;
+  --tape: 4.7rem;
+  --transport: calc(var(--row) + var(--tape) + var(--bottom));
+  --quick: 160ms;
+  --calm: 420ms;
+  --ease: cubic-bezier(0.25, 0.7, 0.3, 1);
+}
+
+html {
+  /* Follows the visitor's own text size and grows gently towards very large screens. */
+  font-size: clamp(90.6%, 68.75% + 0.28vw, 165%);
+  background: var(--ink);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+canvas#view {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  touch-action: none;
+  outline: none;
+}
+
+/* The controls have stepped aside, and the mouse pointer with them. */
+.still canvas#view {
+  cursor: none;
+}
+
+canvas#view:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: -4px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ui {
+  --night: 1;
+  /* How dark the ground under lettering has to be: over plain white .76 still gives small text 4.5:1. */
+  --shade: calc(0.79 - 0.13 * var(--night));
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  color: var(--paper);
+  font: 420 0.92rem/1.42 var(--font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Resets weigh nothing, so a single class is always enough to change them. */
+:where(.ui) :where(h1, h2, h3, h4, p, ul, ol, dl, dd, figure) {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+}
+
+:where(.ui) :where(ul, ol) {
+  list-style: none;
+}
+
+:where(.ui) :where(small, i, b, kbd) {
+  font: inherit;
+}
+
+:where(.ui) :where(button, input) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  margin: 0;
+}
+
+:where(.ui) :where(button) {
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  padding: 0;
+  text-align: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: default;
+  color: rgb(201 194 179 / 0.42);
+}
+
+.ui :focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+/* Headings take the focus so that a screen reader starts there; there is nothing to press on them. */
+.ui :is(h2, .about-body):focus-visible {
+  outline: none;
+}
+
+.quiet {
+  color: var(--paper-2);
+}
+
+/* Lettering as it is printed on equipment. */
+.cap {
+  font-size: 0.72rem;
+  font-weight: 620;
+  font-stretch: 82%;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  color: var(--paper-2);
+}
+
+.icon {
+  display: block;
+  width: 1.3rem;
+  height: 1.3rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linejoin: miter;
+}
+
+.icon .solid {
+  fill: currentColor;
+  stroke: none;
+}
+
+.icon .dot {
+  stroke-width: 2.4;
+  stroke-linecap: square;
+}
+
+/* A push button: lettering, and a small lamp that is lit while the thing is on. */
+.key {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  white-space: nowrap;
+  transition: color var(--quick);
+}
+
+.key:hover:not(:disabled) {
+  color: #fff;
+}
+
+.key:active:not(:disabled) > * {
+  transform: translateY(0.5px);
+}
+
+.icon-key {
+  width: 2.5rem;
+  padding: 0;
+}
+
+.lamp::after {
+  content: '';
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.42rem;
+  height: 2px;
+  background: var(--paper);
+  opacity: 0.16;
+  transition:
+    opacity var(--quick),
+    background var(--quick);
+}
+
+.lamp:hover:not(:disabled)::after {
+  opacity: 0.5;
+}
+
+.lamp:is([aria-pressed='true'], [aria-expanded='true'], [aria-checked='true'])::after {
+  background: var(--amber);
+  opacity: 1;
+}
+
+.link,
+.ui a {
+  color: var(--paper);
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.24em;
+}
+
+.ui .link:hover,
+.ui a:hover {
+  text-decoration-color: var(--amber);
+  text-decoration-thickness: 2px;
+}
+
+/* Where a number comes from: full square measured, disc live, half square rebuilt, open square computed. */
+.basis {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.45rem;
+  box-sizing: border-box;
+  border: 1.5px solid var(--brass);
+  vertical-align: 0.04em;
+}
+
+.basis.observed {
+  background: var(--brass);
+}
+
+.basis.live {
+  background: var(--brass);
+  border-radius: 50%;
+}
+
+.basis.reconstructed {
+  background: linear-gradient(90deg, var(--brass) 50%, transparent 50%);
+}
+
+.kind {
+  font-size: 0.86rem;
+  font-weight: 420;
+  font-stretch: 100%;
+  color: var(--brass);
+  white-space: nowrap;
+}
+
+.kind .basis {
+  margin: 0 0.45rem 0 0;
+}
+
+@media (pointer: coarse) {
+  .key {
+    min-height: 2.75rem;
+    min-height: max(2.75rem, 44px);
+  }
+  .icon-key {
+    width: max(2.75rem, 44px);
+  }
+  .link,
+  .caption-foot a {
+    display: inline-block;
+    padding: 0.72rem 0;
+    margin: -0.4rem 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui *,
+  .ui *::before,
+  .ui *::after {
+    transition-duration: 1ms !important;
+    animation: none !important;
+  }
+}
+
+.calm *,
+.calm *::before,
+.calm *::after {
+  transition-duration: 1ms !important;
+  animation: none !important;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --paper: #fff;
+    --paper-2: #e9e4d8;
+    --hair: rgb(241 234 219 / 0.6);
+    --hair-2: rgb(241 234 219 / 0.85);
+  }
+  .ui {
+    --shade: 0.94;
+  }
+}
