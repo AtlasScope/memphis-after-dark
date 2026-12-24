@@ -1,0 +1,109 @@
+import { Vector3 } from 'three'
+import { horizontalToVector, moonPosition, sunPosition, type Horizontal, type MoonState } from '../geo/astronomy'
+import { ORIGIN } from '../geo/projection'
+import { localHour } from '../core/time'
+import { clamp, curve, lerp, smoothstep } from '../core/math'
+import { MOON_KLX, SUN_KLX, transmittanceToGround } from './Atmosphere'
+import { G } from './globals'
+import type { Post } from './Post'
+
+/** log10 of clear-sky horizontal illuminance (klx) against sun altitude in degrees. */
+const ILLUMINANCE: [number, number][] = [
+  [-18, -6.2],
+  [-12, -5.05],
+  [-9, -3.75],
+  [-6, -2.47],
+  [-4, -1.6],
+  [-2, -0.8],
+  [0, -0.2],
+  [2, 0.15],
+  [5, 0.62],
+  [10, 1.05],
+  [20, 1.46],
+  [40, 1.84],
+  [60, 2.0],
+  [90, 2.1],
+]
+
+export interface LightInputs {
+  /** 0..1 share of the direct beam that clouds let through. */
+  sunThroughClouds: number
+  /** 0..1 how much of the city still has power. */
+  power: number
+  /** User exposure trim in stops. */
+  exposureTrim: number
+}
+
+export interface LightState {
+  sun: Horizontal
+  moon: MoonState
+  /** 0 full day .. 1 full night, crossing at civil twilight. */
+  night: number
+  /** Street lights: 0 off .. 1 on. */
+  lamps: number
+}
+
+/** Light thrown into the air above downtown on a clear, slightly humid night, kcd/m2. */
+const GLOW = 4.2e-4
+
+const tmp = new Vector3()
+
+/** Sets every light in the scene for a moment in time. Nothing here depends on history, so any moment can be revisited. */
+export function updateLighting(ms: number, inputs: LightInputs, post: Post): LightState {
+  const sun = sunPosition(ms, ORIGIN.lat, ORIGIN.lon)
+  const moon = moonPosition(ms, ORIGIN.lat, ORIGIN.lon)
+  const refraction = (h: number) => h + (h > -1 ? 0.0167 / Math.tan(((h + 7.31 / (h + 4.4)) * Math.PI) / 180) : 0)
+  const sunAlt = refraction(sun.altitude)
+  G.uSunDir.value.set(...horizontalToVector({ altitude: sunAlt, azimuth: sun.azimuth }))
+  G.uMoonDir.value.set(...horizontalToVector(moon))
+
+  const night = 1 - smoothstep(-7.5, 1.5, sunAlt)
+  // Photocells switch the lamps on around sunset; the ramp hides thousands of tiny individual delays.
+  const lamps = 1 - smoothstep(-4.2, -0.6, sunAlt)
+  G.uNight.value = night
+  G.uHour.value = localHour(ms)
+  // Districts without power are dark on the ground: the shaders look that up with powerAt().
+  G.uLampLevel.value = 0.03 * lamps
+  G.uLampOn.value = lamps
+  G.uWarmLevel.value = 0.05 * lamps
+  G.uWindowLevel.value = 1
+  G.uFog.value.y = GLOW * lamps
+
+  const key = G.uKeyColor.value
+  if (sunAlt > -0.9) {
+    const s = Math.sin((Math.max(sunAlt, 0.02) * Math.PI) / 180)
+    transmittanceToGround(s, tmp)
+    key.copy(tmp).multiplyScalar(SUN_KLX * smoothstep(-0.9, 0.5, sunAlt))
+    G.uKeyDir.value.copy(G.uSunDir.value)
+    if (G.uKeyDir.value.y < 0.012) G.uKeyDir.value.setY(0.012).normalize()
+  } else if (moon.altitude > 1) {
+    transmittanceToGround(Math.sin((moon.altitude * Math.PI) / 180), tmp)
+    const strength = MOON_KLX * Math.pow(moon.illumination, 1.6) * smoothstep(1, 6, moon.altitude) * (1 - smoothstep(-8, -3, sunAlt))
+    key.set(0.93, 0.97, 1.05).multiply(tmp).multiplyScalar(strength)
+    G.uKeyDir.value.copy(G.uMoonDir.value)
+  } else {
+    key.set(0, 0, 0)
+    G.uKeyDir.value.set(0, 1, 0)
+  }
+  G.uCloudShadow.value = inputs.sunThroughClouds
+
+  // Exposure follows the scene like a careful photographer: full adaptation by day, held back at night.
+  const daylight = Math.pow(10, curve(ILLUMINANCE, sunAlt)) * lerp(0.35, 1, inputs.sunThroughClouds)
+  const moonlight = moon.altitude > 0 ? MOON_KLX * Math.pow(moon.illumination, 1.6) * Math.sin((moon.altitude * Math.PI) / 180) : 0
+  const city = lerp(0.00006, 0.00075, inputs.power * lamps)
+  const scene = ((daylight + moonlight) * 0.2) / Math.PI + city
+  const target = lerp(0.2, 0.165, night)
+  G.uExposure.value = (target / Math.pow(scene / 0.001, 0.94) / 0.001) * Math.pow(2, inputs.exposureTrim)
+
+  const w = post.look.uWhite.value
+  const n = clamp(night)
+  const golden = Math.exp(-Math.pow((sunAlt - 2) / 5, 2))
+  w.set(lerp(1, 0.9, n) + 0.03 * golden, lerp(1, 0.98, n), lerp(1, 1.13, n) - 0.03 * golden)
+  // Film-like night: shadows lean blue, lamps stay warm. By day the picture is crisper.
+  post.look.uShade.value.set(lerp(0.97, 0.72, n), lerp(1, 0.97, n), lerp(1.04, 1.5, n))
+  post.look.uLook.value.x = lerp(1.22, 1.1, n)
+  post.look.uLook.value.y = lerp(1.08, 1.14, n)
+  post.look.uBloom.value = lerp(0.028, 0.06, n)
+  post.look.uVignette.value = lerp(0.18, 0.3, n)
+  return { sun: { altitude: sunAlt, azimuth: sun.azimuth }, moon, night, lamps }
+}

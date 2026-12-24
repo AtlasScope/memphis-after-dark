@@ -1,0 +1,123 @@
+#ifndef MAD_SURFACE
+#define MAD_SURFACE
+#include <mad_lightmap>
+uniform vec3 uKeyDir, uKeyColor;
+uniform float uCloudShadow;
+uniform float uWindowLevel, uHour, uNight, uWet, uSnow, uClipY, uPixel;
+uniform highp sampler2DShadow tShadow0, tShadow1, tShadow2;
+uniform mat4 uShadowMat[3];
+uniform vec4 uShadowTexel;               // metres per texel for each cascade
+uniform float uShadowOn;
+
+float shadowTap(highp sampler2DShadow s, vec3 p, float r) {
+  vec2 t = vec2(r) / vec2(textureSize(s, 0));
+  float v = texture(s, p);
+#ifdef HIGH_SHADOWS
+  v += texture(s, vec3(p.xy + vec2(t.x, t.y * 0.4), p.z)) + texture(s, vec3(p.xy + vec2(-t.x * 0.4, t.y), p.z));
+  v += texture(s, vec3(p.xy + vec2(-t.x, -t.y * 0.4), p.z)) + texture(s, vec3(p.xy + vec2(t.x * 0.4, -t.y), p.z));
+  v += texture(s, vec3(p.xy + t * vec2(1.6, 1.6), p.z)) + texture(s, vec3(p.xy + t * vec2(-1.6, 1.6), p.z));
+  v += texture(s, vec3(p.xy + t * vec2(1.6, -1.6), p.z)) + texture(s, vec3(p.xy + t * vec2(-1.6, -1.6), p.z));
+  return v / 9.0;
+#else
+  v += texture(s, vec3(p.xy + t * vec2(0.7, 0.7), p.z)) + texture(s, vec3(p.xy + t * vec2(-0.7, 0.7), p.z)) + texture(s, vec3(p.xy + t * vec2(0.0, -0.9), p.z));
+  return v * 0.25;
+#endif
+}
+float inBox(vec3 p) { vec3 a = abs(p - 0.5); return max(a.x, max(a.y, a.z)); }
+float keyShadow(vec3 world, vec3 n) {
+  if (uShadowOn < 0.5) return 1.0;
+  float slope = sqrt(1.0 - saturate(dot(n, uKeyDir)));
+  vec3 p = (uShadowMat[0] * vec4(world + n * uShadowTexel.x * (0.7 + 1.6 * slope), 1.0)).xyz;
+  float b = inBox(p);
+  if (b < 0.485) return shadowTap(tShadow0, p, 1.2);
+  p = (uShadowMat[1] * vec4(world + n * uShadowTexel.y * (0.7 + 1.6 * slope), 1.0)).xyz;
+  b = inBox(p);
+  if (b < 0.485) return shadowTap(tShadow1, p, 1.1);
+  p = (uShadowMat[2] * vec4(world + n * uShadowTexel.z * (0.7 + 1.6 * slope), 1.0)).xyz;
+  b = inBox(p);
+  if (b < 0.49) return mix(shadowTap(tShadow2, p, 1.0), 1.0, smoothstep(0.44, 0.49, b));
+  return 1.0;
+}
+
+/** Street light averaged over the surrounding block, for what bounces up onto walls. */
+float lampsAround(vec2 xz) {
+  vec2 en = vec2(xz.x, -xz.y);
+  vec2 uv = (en - uLightRect.xy) * uLightRect.zw;
+  vec2 e = abs(uv - 0.5);
+  if (max(e.x, e.y) < 0.5) { float m = textureLod(tLight, uv, 5.0).r; return m * m; }
+  uv = (en - uLightFarRect.xy) * uLightFarRect.zw;
+  e = abs(uv - 0.5);
+  if (max(e.x, e.y) < 0.5) { float m = textureLod(tLightFar, uv, 2.0).r; return m * m; }
+  return 0.0;
+}
+
+struct Surface {
+  vec3 albedo;
+  vec3 normal;
+  float rough;
+  float metal;
+  vec3 emissive;   // physical radiance, kcd/m2
+  float ao;
+  float translucency; // leaves and fabric let light through
+  float height;    // metres above the local ground
+};
+
+float D_GGX(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d + 1e-7); }
+float V_Smith(float nv, float nl, float a) { float k = a * 0.5; return 0.25 / ((nv * (1.0 - k) + k) * (nl * (1.0 - k) + k)); }
+vec3 envBRDF(vec3 f0, float rough, float nv) {
+  vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022), c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+  vec4 r = rough * c0 + c1;
+  float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+  vec2 ab = vec2(-1.04, 1.04) * a004 + r.zw;
+  return f0 * ab.x + ab.y;
+}
+
+/** Full lighting for one opaque surface. Returns exposed radiance with atmosphere applied. */
+vec3 shadeSurface(Surface s, vec3 world) {
+  if (world.y < uClipY) discard;
+  vec3 V = normalize(uCam - world);
+  vec3 N = s.normal;
+  float nv = max(dot(N, V), 1e-3);
+  vec3 lm = lightMapAt(world.xz + N.xz * 2.2);
+  // Streets sit in the shade of the buildings around them; the sky opens up with height.
+  float open = mix(lm.b, 1.0, saturate(s.height / 60.0));
+  float vis = s.ao * open;
+  vec3 f0 = mix(vec3(0.04), s.albedo, s.metal);
+  vec3 diff = s.albedo * (1.0 - s.metal);
+
+  float nl = dot(N, uKeyDir);
+  vec3 L = vec3(0.0);
+  float wrapped = mix(max(nl, 0.0), saturate(nl * 0.5 + 0.5) * 0.75, s.translucency);
+  if (wrapped > 0.0 && uKeyColor.g > 0.0) {
+    float sh = keyShadow(world, N) * uCloudShadow;
+    vec3 E = uKeyColor * sh;
+    L += diff / PI * E * wrapped;
+    if (nl > 0.0) {
+      vec3 H = normalize(V + uKeyDir);
+      float a = max(s.rough * s.rough, 0.002);
+      float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0);
+      vec3 F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+      L += E * nl * F * D_GGX(nh, a) * V_Smith(nv, nl, a);
+    }
+  }
+  // Street lamps shine down from about nine metres; above that only light bounced off the ground remains.
+  float h = max(s.height, 0.0);
+  float facing = mix(0.58, 1.0, saturate(N.y)) * mix(1.0, 0.35, saturate(-N.y));
+  float direct = facing * (1.0 - smoothstep(6.0, 13.0, h));
+  float bounce = 0.05 * exp(-h / 16.0) * mix(1.0, 1.5, saturate(-N.y));
+  float grid = powerAt(world.xz);
+  vec3 Ea = lm.r * uLampLevel * uLampColor * (direct + bounce);
+  if (uLampLevel > 0.0) Ea += lampsAround(world.xz + N.xz * 24.0) * uLampLevel * uLampColor * vec3(1.0, 0.92, 0.8) * 0.34 * mix(1.0, 0.12, saturate(N.y)) * exp(-h / 85.0);
+  Ea += lm.g * uWarmLevel * vec3(1.0, 0.78, 0.52) * (exp(-h / 4.5) + 0.05 * exp(-h / 18.0)) * mix(0.8, 1.0, saturate(N.y));
+  L += diff / PI * Ea * s.ao * grid;
+  L = L * uExposure;
+
+  vec3 amb = skyIrradiance(N) * vis;
+  L += diff / PI * amb;
+  vec3 R = reflect(-V, N);
+  float horizon = saturate(1.0 + R.y * 1.4);
+  L += envRadiance(R, s.rough) * envBRDF(f0, s.rough, nv) * mix(vis, 1.0, 0.25) * horizon;
+  L += s.emissive * uExposure;
+  return applyAtmosphere(L, world);
+}
+#endif

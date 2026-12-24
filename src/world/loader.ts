@@ -1,0 +1,109 @@
+/** Priority queue for everything the city streams in. */
+import { ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, Texture } from 'three'
+export interface Job {
+  url: string
+  /** Lower runs first. */
+  priority: number
+  run: (r: Response) => Promise<void>
+  signal: AbortController
+}
+
+export class Loader {
+  private queue: Job[] = []
+  private active = 0
+  private idle: (() => void)[] = []
+  failures = 0
+  bytes = 0
+
+  constructor(
+    readonly base: string,
+    private maxActive = 10,
+  ) {}
+
+  get pending(): number {
+    return this.queue.length + this.active
+  }
+
+  add(url: string, priority: number, run: (r: Response) => Promise<void>): Job {
+    const job: Job = { url, priority, run, signal: new AbortController() }
+    this.queue.push(job)
+    queueMicrotask(() => this.pump())
+    return job
+  }
+
+  cancel(job: Job): void {
+    const i = this.queue.indexOf(job)
+    if (i >= 0) this.queue.splice(i, 1)
+    else job.signal.abort()
+    this.settle()
+  }
+
+  private pump(): void {
+    while (this.active < this.maxActive && this.queue.length) {
+      let best = 0
+      for (let i = 1; i < this.queue.length; i++) if (this.queue[i]!.priority < this.queue[best]!.priority) best = i
+      const job = this.queue.splice(best, 1)[0]!
+      this.active++
+      void this.start(job)
+    }
+  }
+
+  private async start(job: Job): Promise<void> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch(this.base + job.url, { signal: job.signal.signal })
+        if (!r.ok) throw new Error(`${r.status} ${job.url}`)
+        this.bytes += Number(r.headers.get('content-length') ?? 0)
+        await job.run(r)
+        break
+      } catch (e) {
+        if (job.signal.signal.aborted) break
+        if (attempt === 2) {
+          this.failures++
+          console.warn('Could not load', job.url, e)
+        } else await new Promise((ok) => setTimeout(ok, 400 * (attempt + 1)))
+      }
+    }
+    this.active--
+    this.pump()
+    this.settle()
+  }
+
+  private settle(): void {
+    if (this.pending === 0) for (const f of this.idle.splice(0)) f()
+  }
+
+  /** Resolves when nothing is queued or in flight. */
+  whenIdle(): Promise<void> {
+    return this.pending === 0 ? Promise.resolve() : new Promise((ok) => this.idle.push(ok))
+  }
+}
+
+/** Reads a gzip-compressed payload. */
+export async function gunzip(r: Response): Promise<ArrayBuffer> {
+  if (!r.body) return r.arrayBuffer()
+  return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+
+export interface LookupOptions {
+  repeat?: boolean
+  mipmaps?: boolean
+  anisotropy?: number
+}
+
+/** Loads an image as plain numbers: no colour management, no premultiplied alpha, row 0 first. */
+export async function loadLookup(url: string, o: LookupOptions = {}): Promise<Texture> {
+  const r = await fetch(url)
+  if (!r.ok) throw new Error(`${r.status} for ${url}`)
+  const bitmap = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  const t = new Texture(bitmap)
+  t.colorSpace = NoColorSpace
+  t.flipY = false
+  t.wrapS = t.wrapT = o.repeat ? RepeatWrapping : ClampToEdgeWrapping
+  t.magFilter = LinearFilter
+  t.minFilter = o.mipmaps === false ? LinearFilter : LinearMipmapLinearFilter
+  t.generateMipmaps = o.mipmaps !== false
+  t.anisotropy = o.anisotropy ?? 1
+  t.needsUpdate = true
+  return t
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "off"
+  },
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import"
+  ],
+  "env": {
+    "browser": true,
+    "es2024": true,
+    "worker": true
+  },
+  "rules": {
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "Math",
+        "property": "random",
+        "message": "Use src/core/random.ts: every moment must look the same twice."
+      }
+    ],
+    "typescript/no-explicit-any": "error",
+    "import/no-cycle": "error",
+    "no-shadow": "off",
+    "unicorn/no-array-sort": "off",
+    "import/no-unassigned-import": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "unicorn/require-post-message-target-origin": "off",
+    "unicorn/require-module-specifiers": "off"
+  },
+  "ignorePatterns": [
+    "dist",
+    "node_modules",
+    "public",
+    "pipeline"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "tools/**"
+      ],
+      "rules": {
+        "no-eval": "off",
+        "no-restricted-properties": "off"
+      }
+    }
+  ]
+}

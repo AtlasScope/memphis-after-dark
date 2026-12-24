@@ -1,0 +1,142 @@
+# How Memphis After Dark is built
+
+A static site: TypeScript, Three.js (WebGL 2) and data files prepared ahead of time by the scripts in
+`pipeline/`. No server, no database, no API keys. Everything the city does is computed in the browser.
+
+## Ground rules
+
+1. **A moment is a moment.** Every moving thing is a pure function of scene time (`frame.ms`, epoch
+   milliseconds). Nothing integrates state from frame to frame. Dragging the clock back to 7:42 pm shows
+   the same tow, the same trucks and the same lit windows as before. Random choices come from
+   `src/core/random.ts` with fixed seeds, never `Math.random()`.
+   `frame.dt` (real seconds) may only drive camera easing, fades and interface motion.
+2. **Say what is simulated.** Positions of vehicles, vessels, people and lights are simulation unless a
+   dated observation is named. Reconstructed geometry is recorded in `docs/SOURCES.md`.
+3. **Real units.** Metres, seconds, and photometric light: luminance in kcd/m2, illuminance in klx.
+4. **Degrade, never break.** A system that fails to load is reported and left out.
+
+## Coordinates
+
+`src/geo/projection.ts` maps longitude and latitude to local metres (transverse Mercator at
+35.145 N, 90.06 W). In the scene **+X is east, +Y is up, -Z is north**. Y = 0 is the zero of the Memphis
+river gauge, so the water surface height in metres is the river stage in feet x 0.3048. Data files store
+east and north; vertex shaders turn north into -Z.
+
+## Frame
+
+`Engine` (src/render/Engine.ts) draws: atmosphere tables, clouds, shadow cascades, planar river
+reflection, the main HDR pass (4x MSAA, reversed depth), bloom, tone curve. `World` (src/world/World.ts)
+holds the systems:
+
+```ts
+export class Trolleys implements System {
+  readonly name = 'trolleys'
+  async load(ctx: Context) { /* fetch from ctx.loader.base, build meshes, ctx.engine.scene.add(...) */ }
+  update(frame: Frame) { /* place everything for frame.ms */ }
+  beforePass(camera, pass, pixel) { /* optional: cull or pick detail for this camera */ }
+  settled() { return true /* false while data the current view needs is still loading */ }
+}
+```
+
+Layers: 0 main view, `LAYER_SHADOW` (use `castShadow(mesh, depthMaterial)`), `LAYER_REFLECT` for things
+the river should mirror (enable it on anything near the water or tall enough to be seen in it).
+
+### Depth and draw order
+
+Reversed depth, 1 m to 160 km. Opaque objects use `renderOrder` 0 to 100, terrain 290 to 300, water 400,
+sky 500, stars 510, light sprites 600. Draw calls are the budget that matters most on phones: merge
+geometry, use instancing, and give each system one or two materials.
+
+## Shading
+
+All world materials are `ShaderMaterial` with `glslVersion: GLSL3` and share uniform objects from
+`src/render/globals.ts` by reference (`uniforms: { ...globals(...SURFACE, 'uBendCenter'), mine: {value} }`).
+Shader chunks are plain `#include <name>`:
+
+| chunk | gives you |
+| --- | --- |
+| `mad_vertex` | `toClip(world)`: every vertex shader ends with this (applies the curve of the earth) |
+| `mad_common` | hashes, noise, `blackbody(kelvin)`, `srgbToLinear` |
+| `mad_surface` | `struct Surface` and `shadeSurface(s, world)`: sun, moon, shadows, sky light, reflections, street light map, air. Returns the final exposed colour |
+| `mad_lightmap` | `lightMapAt(xz)`: street light on the ground, usable in vertex shaders |
+| `mad_facade` | `glaze(...)`: windows with depth, rooms and lights, used by buildings and models |
+| `mad_ortho` | `orthoAt(vec2(east, north))`: aerial colour of any place, vegetation in alpha |
+| `mad_sky` | `applyAtmosphere(color, world)` for things that do not use `shadeSurface` |
+
+`Surface.emissive` is physical radiance in kcd/m2; `shadeSurface` applies exposure. Do not tone map, do
+not add ambient constants, do not multiply by exposure twice. `s.height` is metres above the local ground:
+street lamps light the lowest dozen metres. Define `HIGH_SHADOWS` when `quality.highShadows` is set.
+
+`powerAt(world.xz)` is 1 where the grid is up and 0 in a district without power: multiply every mains-powered light by it.
+
+Useful uniforms: `uNight` 0 day to 1 night, `uHour` local hour 0 to 24, `uWindowLevel` power to buildings,
+`uLampLevel`, `uWet`, `uSnow`, `uWind`, `uSeason` (dormant grass, bare trees, autumn colour, fresh green),
+`uWaterLevel`, `uTime` (scene seconds, wraps every 8 hours).
+
+**Lights that are seen** (lamps, headlights, navigation lights, signals) are drawn by the shared
+`LightField` (`src/render/Lights.ts`) as energy-conserving sprites, so a lamp 5 km away has the right brightness and does not
+flicker. **Light that falls on things** comes from the baked street light map plus emissive surfaces.
+
+## Models
+
+Hand-modelled things are Python programs that write mesh bundles: `pipeline/models/<area>.py` builds
+`MeshBuilder`s (`pipeline/mesh_format.py`) and saves `public/data/models/<area>.bin`. In the browser
+`loadBundle(ctx, 'models/<area>.bin')` returns the meshes by name; `solidMesh(data, ctx, options)` makes a
+one-off object and `new SolidInstances(data, capacity, ctx, options)` a fleet (`begin()`, `add(pose)`, `end()`).
+Both use one material, `solid.frag.glsl`.
+
+* Model space: metres, +X right (east), +Y up, -Z forward (north). Vehicles and vessels face -Z.
+* Shapes: `box`, `beam`, `tube`, `lathe`, `prism`, `flat`, `wall`, `block`, `merge`, and `add` for raw triangles.
+* Materials: `MATTE PAINT METAL GLASS LAMP CARPAINT RUBBER WINDOW PLANTING BRICK STONE CONCRETE CORRUGATED LATTICE`.
+  `CARPAINT` takes the instance's paint colour. `LATTICE` draws laced steel with holes on a plain strip.
+* Windows: `part = b.glazing(bay=3.2, storey=3.7, w=1.7, h=2.0, recess=0.35, mull=(0.85, 0), use=OFFICE)` registers a
+  pattern, then `b.wall(a, b, y0, y1, part=part, color=..., mat=BRICK)` or `b.block(ring, y0, y1, part=part, ...)` puts
+  real recessed windows into that wall, with frames, blinds, lit rooms and working hours. Up to 16 patterns per mesh.
+  Never model windows as geometry; do model cornices, piers, setbacks, canopies, signs, roof equipment.
+* Glowing surfaces: `mat=LAMP, light=<kcd/m2>, prog=ALWAYS | WITH_LAMPS | WITH_POWER | SHOW | HEAD | TAIL | BRAKE | TURN_LEFT |
+  TURN_RIGHT`. A shop sign is about 0.05 to 0.3, a neon tube 2 to 5, a floodlit wall 0.002 to 0.01. `light` may be a function
+  of position, which is how floodlighting fades up a wall.
+* `ao=` darkens corners and undersides. Real light comes from the scene; never paint light or shadow into colours.
+* Look at a model in the city: `/?model=models/<area>.bin&at=<east>,<up>,<north>,<heading>&only=ground,river,streetlights`,
+  or side by side with `&row=40`. With `tools/shoot.mjs` pass that as `--params "&model=..."`.
+
+A landmark replaces the generic buildings under it: list the building footprint (a polygon in east, north) in
+`pipeline/models/replaced.json` under your area's name, and `pipeline/buildings.py` leaves them out.
+
+## The city model
+
+`src/city/` holds what the city is doing, separate from how it is drawn. `ctx.city` is the shared `City`:
+
+* `levers` (`src/city/levers.ts`): river stage, weather, wind, closed bridges, outage, tonight's event. A scene is fixed by
+  the time plus the levers; both go into the address bar. Read them every frame, never copy them at load.
+* `channels`: `river, rail, road, runway, power, rhythm`. The system that knows a subject registers its `Channel`
+  (`src/city/types.ts`) in `load`: `ctx.city.add({ id, name, color, unit, activity(ms), readings(ms), happenings(from, to) })`.
+  `activity` draws the waveform on the timeline, so it must be cheap and defined for any time.
+* `gain(id)` is a channel's level in the mix, `visible(id)` whether to draw its moving things.
+* The lens: `city.solo` shows one channel alone. Spread `belongs('rail')` (from `src/render/globals.ts`) into the
+  uniforms of materials that are part of a channel, pass `channel: 'rail'` to `solidMesh`, `SolidInstances` or
+  `LightField`; everything else fades to a quiet blue. `PathField` (`src/render/Paths.ts`) draws the channel's routes
+  as lines of light, seen only through its lens.
+* `Basis` labels every number and movement: `observed` (a dated record), `live`, `reconstructed`, `simulated`.
+* Feedback between systems goes through functions of time and levers, for example "vehicles an hour on the I-55 bridge
+  when I-40 is shut". Put such functions in `src/city/` so that drawing, numbers and sound agree.
+
+A system may also implement `pick(ray, pixel)`, what is under the pointer, and `followables(ms)`, things the camera
+can ride along with. Both use `Pick` and `Followable` from `src/world/World.ts`.
+
+## Streaming
+
+One quadtree (`src/world/quadtree.ts`): root square 81.92 km, tile size 81920 / 2^level. Files are gzip
+payloads with a neutral `.bin` extension; `ctx.pool.run(kind, buffer, options)` inflates and decodes them
+in a worker (`src/workers/`). `ctx.loader.add(url, priority, handler)` queues downloads, lower first.
+
+## Reviewing pictures
+
+`node tools/shoot.mjs shots.json outDir --w 1280 --h 720` renders exact stills in headless Chromium:
+`[{ "name": "bluff", "time": "2026-12-24T17:20:00-06:00", "view": { "p": [x,y,z], "t": [x,y,z], "fov": 42 } }]`.
+Look at the pictures, compare them with photographs, and be hard on them.
+
+## Code style
+
+Strict TypeScript, no semicolons, single quotes, 2 spaces, small modules, comments that explain why.
+No new runtime dependencies without a good reason. Shaders live in `src/render/shaders`, one file each.
