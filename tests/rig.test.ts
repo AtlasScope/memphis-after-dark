@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Vector3, type Ray } from 'three'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { Clock } from '../src/city/clock'
 import { openingMoment } from '../src/city/evening'
 import { fromLocal } from '../src/core/time'
@@ -9,6 +9,9 @@ import { hashToView, viewToHash } from '../src/view/link'
 import { Rig } from '../src/view/Rig'
 import type { CameraPose, Touchpoint } from '../src/view/types'
 import { World, type Context, type Followable, type System } from '../src/world/World'
+
+// Minutes of film and travel, frame by frame: a busy machine needs its time for them.
+vi.setConfig({ testTimeout: 60000 })
 
 const RAD = Math.PI / 180
 const WIDTH = 1200
@@ -1039,6 +1042,29 @@ describe('following', () => {
     }
   })
 
+  test('and it is the same picture in the valley as on the hill, after an hour or after a minute', () => {
+    const land = (_: number, north: number) => 40 + 25 * Math.tanh(north / 60)
+    for (const fps of [60, 20]) {
+      const s = new Scene(fps, land).at({ east: 100, north: -300, up: 90 })
+      const f = lorry()
+      const over = { ...f, pose: (ms: number) => ((q) => ({ ...q, y: land(q.x, -q.z) + 1 }))(f.pose(ms)!) }
+      s.rig.follow(over)
+      s.run(8)
+      for (const minutes of [60, 1, -7, 61, -240, 1, 1]) {
+        const before = seen(s, over)
+        const from = s.log.length
+        s.ms += minutes * 60000
+        s.run(0.2)
+        const after = seen(s, over)
+        // Where a slope is in the way the camera stands higher, but the lorry stays in the middle.
+        expect(Math.hypot(after.x - before.x, after.y - before.y), `${minutes} min at ${fps} fps`).toBeLessThan(8)
+        expect(Math.abs(after.behind - before.behind)).toBeLessThan(4)
+        for (const v of s.log.slice(from)) expect(v.pose.up).toBeGreaterThan(land(v.pose.east, v.pose.north) + 1.59)
+        s.run(2)
+      }
+    }
+  })
+
   test('left while the clock races, the camera glides on and does not end in the next county', () => {
     const s = new Scene().at({ east: 100, north: -300, up: 60 })
     s.rig.follow(lorry({ pose: (ms) => ({ x: 0, y: 20, z: (-(ms - OPENING) / 1000) * 25, heading: 0, speed: 25 }) }))
@@ -1346,7 +1372,7 @@ describe('the film', () => {
       expect(Math.abs(clock.ms - due)).toBeLessThan(45000)
       smooth(times)
     }
-  }, 30000)
+  })
 
   test('with less motion every way there is a cut, and the film still runs', () => {
     const { s, run } = cinema()
@@ -1378,6 +1404,30 @@ describe('the film', () => {
       s.rig.startFlight(0)
       s.run(3)
       expect(s.rig.pose.up - water).toBeCloseTo(3, 1)
+    }
+  })
+
+  test('glides after a river that a lever moves at a stroke, and never goes under', () => {
+    for (const fps of [60, 20]) {
+      const s = new Scene(fps)
+      s.rig.startFlight(0)
+      s.run(3)
+      let water = 3
+      // A foot up, half a meter down, up a flood and all the way back.
+      for (const to of [3.3, 2.8, 14.8, 3]) {
+        const from = s.log.length
+        const rise = Math.max(0, to - water)
+        water = G.uWaterLevel.value = to
+        s.run(5)
+        const seen = s.log.slice(from - 1).map((f) => f.pose.up)
+        // Lifted at once only as far as it has to be to stay dry.
+        const most = Math.max(0.03, rise - 1) + 12 / fps
+        for (let i = 1; i < seen.length; i++) {
+          expect(Math.abs(seen[i]! - seen[i - 1]!)).toBeLessThan(i === 1 ? most : 12 / fps)
+          expect(seen[i]!).toBeGreaterThan(to + 0.3)
+        }
+        expect(s.rig.pose.up).toBeCloseTo(filmPose(s.rig.flight.progress, WIDTH / HEIGHT, to).up, 1)
+      }
     }
   })
 })

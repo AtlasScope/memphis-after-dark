@@ -72,6 +72,21 @@ def offset(path, d):
     return p + np.stack([-t[:, 1], t[:, 0]], 1) * d
 
 
+def length(path):
+    """Length of a polyline in metres."""
+    return float(np.linalg.norm(np.diff(np.asarray(path, float), axis=0), axis=1).sum())
+
+
+def densify(path, step):
+    """More points along a path, its corners kept."""
+    p = np.asarray(path, float)
+    out = [p[0]]
+    for a, c in zip(p, p[1:]):
+        n = max(1, int(np.ceil(np.linalg.norm(c - a) / step)))
+        out += [a + (c - a) * k / n for k in range(1, n + 1)]
+    return np.array(out)
+
+
 def along(path, step, start=0.0, end=0.0):
     """Points every `step` metres along a polyline, with the direction there as (east, north)."""
     p = np.asarray(path, float)

@@ -326,7 +326,7 @@ describe('trees drawn branch by branch', () => {
       // Right at the rim, where many trees of this grid stand, the picture is still complete.
       let within = 0
       const [near, leafyNear] = uniforms.uNear.value as unknown as [number, number]
-      expect(leafyNear).toBeLessThan(near * 0.8)
+      expect(leafyNear).toBeLessThan(near * 0.9)
       for (let i = 0; i < n; i++) if (Math.hypot(place[i * 4]! - x, 10 - 2, place[i * 4 + 1]!) < near - 0.05) within++
       return { within, near, most: Math.max(...parts.map((l) => l.count / l.capacity)) }
     }

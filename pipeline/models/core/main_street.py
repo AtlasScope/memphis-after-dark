@@ -328,8 +328,8 @@ def springhill(p):
 def main10(p):
     """Number 10 Main: two equal halves of 1904 and 1914 under one cornice, with a bank's columns at the street."""
     b, d = p.b, p.d
-    granite, buff, tc = stone(196, 190, 180), stone(203, 192, 172), stone(212, 203, 184)
-    pale, dull = brick(204, 197, 184), brick(158, 134, 112)
+    granite, buff, tc = stone(196, 190, 180), stone(192, 178, 155), stone(205, 193, 170)
+    pale, dull = brick(184, 169, 144), brick(158, 134, 112)
     u, v = 23.1, 11.75
     ring = [(-u, -v), (u, -v), (u, v), (7, v), (7, 8), (-6, 8), (-6, v), (-u, v)]
     F = p.faces(ring)
@@ -374,11 +374,17 @@ def main10(p):
     run(b, [(-u, v), (-u, -v), (-u + 1.7, -v)], [(0, 0), (0.14, 0.03), (0.14, 0.16), (0, 0.22)], fl(12) - 0.1, **tc)
     run(b, [(-u, v), (-u, -v), (-u + 3.2, -v)], [(0, 0), (0.1, 0), (0.1, 0.3), (0.2, 0.34), (0.2, 0.55), (0.7, 0.62), (0.75, 0.85), (0, 0.98)], crown - 0.9, **tc)
     crest(W, crown - 0.6, "dentil", 0.205, 0.22, 0.27, 0.14, look=tc)
+    # Sunk courses run round the piers, six to a storey, and a little way on along the south side.
+    piers = [(0, m0 + bay / 2 - 1.07), *[(line[k] - bay / 2 + 1.07, line[k] + bay / 2 - 1.07) for k in range(1, 6)], (W.L - m0 - bay / 2 + 1.07, W.L)]
+    levels = [y for y in np.arange(fl(4) + 0.3, crown - 1.0, 0.61) if not fl(12) - 0.14 < y < fl(12) + 0.16]
+    W.blocks([(q, r, y, y + 0.035) for q, r in piers for y in levels], 0.004, faces="f", fine=True, **tone(buff, 0.45))
+    S.blocks([(0, 1.2, y, y + 0.035) for y in levels], 0.004, faces="f", fine=True, **tone(pale, 0.45))
+    W.blocks([(c - 1.15, c + 1.15, fl(k) + step / 2 - 1.36, fl(k) + step / 2 - 1.24) for c in mid for k in range(4, 11)], 0.05, 0.0, faces="ftb", fine=True, **tc)
     # The colonnade at the top: Corinthian columns between brick piers, windows of two storeys behind them.
     h0, h1 = crown + 0.08, 55.7
-    piers = [(0, m0 + 0.55), (line[2] - 0.62, line[2] + 0.62), (line[4] - 0.62, line[4] + 0.62), (W.L - m0 - 0.55, W.L)]
-    W.blocks([(q, r, h0, h1) for q, r in piers], 0.0, -0.9, faces="flr", **buff)
-    W.blocks([(q - 0.06, r + 0.06, h1 - 0.85, h1) for q, r in piers], 0.1, -0.2, **tc)
+    posts = [(0, m0 + 0.55), (line[2] - 0.62, line[2] + 0.62), (line[4] - 0.62, line[4] + 0.62), (W.L - m0 - 0.55, W.L)]
+    W.blocks([(q, r, h0, h1) for q, r in posts], 0.0, -0.9, faces="flr", **buff)
+    W.blocks([(q - 0.06, r + 0.06, h1 - 0.85, h1) for q, r in posts], 0.1, -0.2, **tc)
     CORINTH.press(b, W, [line[1], line[3], line[5]], h0, -0.45)
     W.win(m0, W.L - m0, h0, h1, 2, 6, pair(2.2, 2.35, frame=dark, use=FLATS, lift=0.25), out=-0.9, **tone(buff, 0.95))
     W.blocks([(0, W.L, h1, h1)], 0.0, -0.9, faces="b", **tc)
@@ -413,6 +419,8 @@ def main10(p):
     a, c = G[0] + trio / 2 - 3.748, G[-1] + trio / 2 + 3.748
     S.win(a, c, eave, att, 1, 6, dict(w=0.8, h=0.8, arch=1.0, recess=0.2, bar=0.05, frame=dark, use=FLATS, lift=0.1), **pale)
     S.wall(0, a, eave, att, **pale).wall(c, S.L, eave, att, **pale)
+    sills = [(q + (trio - 2.02 if j == 2 else 0) + 1.01 if 0 < k < 5 else q + trio / 3 * (j + 0.5), 0.65 if 0 < k < 5 else 0.82) for k, q in enumerate(G) for j in ((0, 2) if 0 < k < 5 else (0, 1, 2))]
+    S.blocks([(c - w, c + w, fl(k) + step / 2 - 1.28, fl(k) + step / 2 - 1.15) for c, w in sills for k in range(4, 12)], 0.05, 0.0, faces="ftb", fine=True, **tc)
     for y in (crown - 0.1, h1 + 0.1, eave - 0.1):
         S.run([(0, 0), (0.1, 0.03), (0.1, 0.2), (0, 0.25)], y, 3.2, **tone(pale, 0.92))
     g = E.lowest(0, E.L)
@@ -596,7 +604,7 @@ def comm_gar(p):
     for f in (S, E, N, W):
         g = f.lowest(0, f.L)
         f.wall(0, f.L, g - 1, first - 0.35, **dark)
-        decks(f, first, n, step, pre, rail=1.25, s0=0.4, s1=f.L - 0.4, out=0.35, deep=1.2, bay=9.0, slab=0.45)
+        decks(f, first, n, step, pre, rail=1.25, s0=0.4, s1=f.L - 0.4, out=0.35, bay=9.0, slab=0.45)
     top = first + n * step + 1.25
     lid(b, rect(-u, -v, u, v), top - 1.25, **concrete(176, 172, 164))
     for f in (S, E, N, W):  # inside of the topmost parapet

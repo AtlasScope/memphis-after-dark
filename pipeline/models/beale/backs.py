@@ -130,7 +130,7 @@ def yard(bl):
                 fr.box(f, s, s + 0.03, 0.06, 2.5, -0.14, -0.11, color=BLACK, mat=PAINT, skip=())
             for h in (0.12, 1.3, 2.45):
                 fr.box(b, L - 4.6, L - 0.7, h, h + 0.06, -0.15, -0.1, color=BLACK, mat=PAINT, skip=())
-    paved(b, bl, shapely.Polygon([*line, (762.0, -641.6), (746.8, -639.8)]).buffer(-0.12), lambda e, n: float(bl.floor(e, n)) + 0.05, 3.0, color=(128, 124, 116), mat=CONCRETE)
+    paved(b, bl, shapely.Polygon([*line, (762.0, -641.6), (746.8, -639.8)]).buffer(-0.12), lambda e, n: float(bl.floor(e, n)) + 0.05, 1.5, color=(128, 124, 116), mat=CONCRETE)
     # Green press, 7 m long, ribs on its sides
     c, yaw = np.array([746.9, -646.0]) - bl.origin, np.radians(-29)
     green = (44, 128, 84)
@@ -167,7 +167,7 @@ def sail(bl):
     A, C, D, B = (np.array(p) for p in ((788.77, -656.66), (802.9, -658.43), (804.47, -643.65), (790.3, -642.11)))
     brick, tile, violet = (138, 78, 60), (142, 64, 54), (108, 96, 120)
     area = shapely.Polygon([A, C, D, B])
-    paved(b, bl, area.buffer(-0.05), lambda e, n: float(bl.floor(e, n)) + 0.05, 3.0, color=(140, 92, 74), mat=BRICK)
+    paved(b, bl, area.buffer(-0.05), lambda e, n: float(bl.floor(e, n)) + 0.05, 1.5, color=(140, 92, 74), mat=BRICK)
     south, east, west = Front(bl, A, C, y), Front(bl, C, D, y), Front(bl, (789.28, -651.80), A, y)
     for fr, n, way in ((south, 4, 2), (east, 4, -1)):
         L = fr.length
@@ -202,7 +202,7 @@ def sail(bl):
         g.box(b, 0.3, W - 0.3, 1.0, 1.08, -0.2, 0.35, color=(120, 84, 56), mat=WOOD, skip=())
         Rooms.add(g, 0.4, W - 0.4, 1.08, 2.7, -0.1, "wet-willies", "bar", open_=1.0)
         for x in np.arange(0.9, W - 0.5, 0.8):
-            f.lathe([(0.17, 0), (0.03, 0.03), (0.03, 0.68), (0.17, 0.7), (0.17, 0.76), (0, 0.76)], center=g.at(x, 0, 0.75), sides=8, color=(150, 152, 154), mat=METAL)
+            f.lathe([(0.17, 0), (0.03, 0.03), (0.03, 0.68), (0.17, 0.7), (0.17, 0.76), (0, 0.76)], center=g.at(x, g.foot(x, 0.75) + 0.05, 0.75), sides=8, color=(150, 152, 154), mat=METAL)
     # Machines on a rack along the house
     rack = [turned((797.0, -650.5), u, v, -6.2) for u, v in ((-0.4, 4.6), (6.6, 4.6), (6.6, 7.0), (-0.4, 7.0))]
     arch.slab(b, bl.rel(rack), y + 3.7, y + 3.85, bottom=True, color=(120, 122, 122), mat=METAL)
@@ -241,7 +241,7 @@ def sail(bl):
         b.tube([(q[0], y - 0.5, -q[1]), (a[0], y + low + 0.1, -a[1])], 0.07, sides=8, color=(196, 198, 198), mat=METAL)
     b.tube([(peak[0], y - 0.5, -peak[1]), (peak[0], y + high + 0.25, -peak[1])], 0.09, sides=10, color=(196, 198, 198), mat=METAL)
     for s, d in ((3.2, -4.4), (6.4, -5.0), (9.6, -3.9), (12.0, -6.2), (8.4, -7.4), (11.6, -9.6)):
-        table(f, south, s, d, WHITE)
+        table(f, south, s, d, WHITE, y=south.foot(s, d) + 0.05)
     bl.place("wet_back", "Wet Willie's terrace", "Yard on the arena side with a bar under a white sail.", ring=[tuple(q) for q in (A, C, D, B)], top=5.0)
 
 

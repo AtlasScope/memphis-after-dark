@@ -3,6 +3,7 @@
  * Provided order matters only for what reads another system through `world.get`.
  */
 import { Air } from '../world/Air'
+import { Birds } from '../world/Birds'
 import { Bridges } from '../world/Bridges'
 import { Buildings } from '../world/Buildings'
 import { Colossus } from '../world/Colossus'
@@ -12,6 +13,7 @@ import { Ground } from '../world/ground'
 import { Heavens } from '../world/Heavens'
 import { Landmarks } from '../world/Landmarks'
 import { Neon } from '../world/Neon'
+import { People } from '../world/People'
 import { Plumes } from '../world/Plumes'
 import { River } from '../world/River'
 import { Riverside } from '../world/Riverside'
@@ -43,10 +45,13 @@ export const SYSTEMS: readonly (() => System)[] = [
   // After the weather, whose wind carries the steam.
   () => new Plumes(),
   () => new Fireworks(),
+  // After the boats, which some gulls follow.
+  () => new Birds(),
   // After the boats, whose searchlights share their two beams with the engines.
   () => new Trains(),
   () => new Trolleys(),
   () => new Traffic(),
+  () => new People(),
   // Before the aircraft: the list of what can be followed is short, and theirs is long.
   () => new Heavens(),
   () => new Air(),

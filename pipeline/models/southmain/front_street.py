@@ -383,7 +383,7 @@ def museum_lofts(p):
             holes.append((w * 3 + 0.3, w * 4 - 0.3, -2.4, 2.2))
         opened(f, holes, -4.0, y0, 0.5, **base)
         for a, b, c, d in holes:
-            f.wall(a, b, c, d, -0.5, color=(24, 25, 27), mat=MATTE, light=0.0008, prog=WITH_LAMPS)
+            f.wall(a, b, c, d, -0.5, color=(24, 25, 27), mat=MATTE, light=0.0008, prog=WARM)
             f.blocks([(s - 0.03, s + 0.03, max(c, -1.6), d) for s in np.arange(a + 0.2, b, 0.2)], -0.1, -0.13, faces="flr", fine=True, **dark)
     mulberry.wall(0, mulberry.L, -4.0, y0, 0.0, **base)
     # The court on top of the podium.

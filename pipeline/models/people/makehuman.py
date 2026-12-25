@@ -31,6 +31,11 @@ def pack(name):
 
 
 @lru_cache(maxsize=None)
+def catalog():
+    return json.loads((HOME / 'catalog.json').read_text())
+
+
+@lru_cache(maxsize=None)
 def target(name):
     """Where a body shape moves the points of the base mesh. The pack keeps differences from point to point."""
     meta, a = pack('targets')

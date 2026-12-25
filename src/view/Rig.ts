@@ -350,7 +350,7 @@ export class Rig implements LiveRig {
     if (this.course?.yields(w)) this.release()
     const before = { ...this.pose }
     if (this.cut === 'closing') this.roam(dt, IDLE)
-    else if (this.course) this.drive(dt, ms, w)
+    else if (this.course) this.drive(dt, ms, w, before)
     else this.roam(dt, w)
     this.clear(dt, before)
     this.measure(dt, before)
@@ -368,8 +368,8 @@ export class Rig implements LiveRig {
     this.speed = each((k) => (k === 'yaw' || k === 'pitch' ? clamp(v[k], -WHIRL, WHIRL) * Math.sign(share) : v[k] * (k === 'fov' ? Math.sign(share) : share)))
   }
 
-  /** Follows the course, first along the way there. */
-  private drive(dt: number, ms: number, w: Wishes): void {
+  /** Follows the course, first along the way there. `before` is the view of the last frame. */
+  private drive(dt: number, ms: number, w: Wishes, before: CameraPose): void {
     const course = this.course!
     this.time += dt
     const x = this.arc ? Math.min(1, this.time / this.seconds) : 1
@@ -384,7 +384,7 @@ export class Rig implements LiveRig {
       void this.go(course.above(), { seconds: 2.6, cut: this.calm })
       this.launch(ms)
       if (this.cut) return
-      this.drive(dt, ms, w)
+      this.drive(dt, ms, w, before)
       return
     }
     const next = this.arc ? this.arc.at(x, end) : end.pose
@@ -394,6 +394,11 @@ export class Rig implements LiveRig {
     next.fov = clamp(next.fov, 5, 90)
     Object.assign(this.pose, next)
     this.rest = next.up
+    if (end.elsewhere) {
+      // The heights of the old place mean nothing here.
+      this.settle()
+      Object.assign(before, this.pose)
+    }
     if (this.arc && x >= 1) {
       this.arc = null
       this.arrive()

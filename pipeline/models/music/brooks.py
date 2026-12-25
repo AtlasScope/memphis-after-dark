@@ -278,7 +278,7 @@ def grounds(S, B):
     o = np.subtract((5960.0, -55.0), S.origin)
     W = lambda *en: [(o[0] + e, o[1] + n) for e, n in en]
     plaza = shapely.Polygon(W((-57, -12.6), (-46, -11), (-43.8, -4.6), (-41.5, -3.8), (-30.5, -9.6), (-24, -14), (-17, -18.4), (-10, -18.8), (-2, -16), (0.5, -21), (-5, -23.6), (-13, -24.4), (-20.5, -22.6), (-27.5, -36), (-35.5, -33.5), (-46.5, -20), (-55.5, -20.6))).buffer(0)
-    carpet(b, plaza, S.origin, 0.14, 6.0, skirt=0.5, **PAVE)
+    carpet(b, plaza, S.origin, 0.14, 6.0, rim=True, **PAVE)
     turn = 7.0
     c = shapely.Point(W((-36, -21))[0])
     field = shapely.Polygon(W((-54.5, -13.6), (-45, -12.4), (-31.8, -10.6), (-22.6, -20.4), (-28.6, -34), (-35, -32), (-45.5, -18.6), (-54, -19.4))).buffer(-0.3)
@@ -307,7 +307,7 @@ def grounds(S, B):
         prism(b, B.rect(-50.5, v - 0.25, -51.4 + 0.36 * n + 0.4, v + 0.25), y0 - 0.5, y1 + 0.2, color=(148, 134, 114), mat=CONCRETE)
         lion(b, B(-51.1, v), y0 + 1.2, 156.0, 1.25, color=(120, 113, 101), mat=MATTE)
     ribbon(b, [B(-51.4 + 0.36 * n, -5.8), B(-45.5, -5.8)], 3.2, at, 0.16, color=(150, 138, 118), mat=CONCRETE)
-    carpet(b, B.rect(-44.4, -13.0, -39.7, 1.4), S.origin, 0.17, 6.0, skirt=0.5, **PAVE)
+    carpet(b, B.rect(-44.4, -13.0, -39.7, 1.4), S.origin, 0.17, 6.0, rim=True, **PAVE)
     stamp = Stamp(baluster)
     f = S.face(B(-44.4, 1.4), B(-44.4, -13.0), float(at([B(-44.4, -5.8)])[0]) + 0.15)
     for s0, s1 in ((0.0, 5.2), (9.2, 14.4)):

@@ -13,7 +13,7 @@ float inside(vec2 p) { vec2 a = abs(p - 0.5); return step(max(a.x, a.y), 0.5); }
  * leaves of its own that the sheet is too coarse to hold: the rim belongs to the sprays. Pines are airier, and closed only in
  * the thick of each tier.
  */
-bool pine() { return vLod.w > 31.5; }
+bool pine() { return (int(vLod.w + 0.5) & 32) != 0; }
 float closed(float leaves) { return mix(min(leaves * (pine() ? 1.0 : 1.2), 1.0), pine() ? smoothstep(0.70, 0.94, leaves) : smoothstep(0.62, 0.88, leaves), vMix.w); }
 float coarser() { return (pine() ? 2.0 : 3.0) * vMix.w; }
 float clear(vec2 p) { vec2 a = 0.5 - abs(p - 0.5); return mix(1.0, smoothstep(0.05, 0.14, min(a.x, a.y)), vMix.w); }
@@ -31,11 +31,18 @@ float leafy(vec2 at) {
 }
 /** Two layers of them, `at` in texels: one is about a hand wide. */
 float foliage(vec2 at) { return max(leafy(at / 1.35), 0.62 * leafy(mat2(0.8, -0.6, 0.6, 0.8) * at + vec2(17.0, 5.0))); }
-float spots(vec2 u0, vec2 u1, float w0, float w1) {
-  if (vMix.w == 0.0) return 0.5;
+/** How much a picture is magnified: 0 up to about the size it was painted for, 1 from two and a half times that. */
+float magnified() { return (1.0 - vMix.w) * smoothstep(0.3, 1.3, -vLod.x) * (pine() ? 0.6 : 1.0); }
+float spots(vec2 u0, vec2 u1, float w0, float w1, float big) {
+  if (vMix.w == 0.0 && big == 0.0) return 0.5;
   vec2 size = vec2(textureSize(tFar, 0));
-  return w0 * foliage(u0 * size) + (w1 > 0.0 ? w1 * foliage(u1 * size) : 0.0);
+  float finer = smoothstep(1.6, 2.4, -vLod.x) * (1.0 - vMix.w), s = 0.0; // seen still larger they give way to leaves half as big
+  if (finer < 1.0) s += (1.0 - finer) * (w0 * foliage(u0 * size) + (w1 > 0.0 ? w1 * foliage(u1 * size) : 0.0));
+  if (finer > 0.0) s += finer * (w0 * foliage(u0 * size * 2.0) + (w1 > 0.0 ? w1 * foliage(u1 * size * 2.0) : 0.0));
+  return s;
 }
+/** Close by the soft rim of a crown breaks up into single leaves, the more of them the thicker it is; none float in the air beyond it. */
+float broken(float leaves, float spot) { return smoothstep(-0.12, 0.12, spot - 1.0 + 1.34 * leaves - 0.3 * (1.0 - smoothstep(0.0, 0.4, leaves))); }
 #ifdef SHADOW
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main() {
@@ -43,7 +50,7 @@ void main() {
   vec2 c = textureLod(tFar, vR0.xy + p * vR0.zw, vLod.x).rg * inside(p);
   // Thin shade is a scatter of dots fixed to the tree, which the filter turns into half light.
   float a = (1.0 - (1.0 - c.r) * (1.0 - c.g * vMix.z)) * vMix.y;
-  if (a < 0.08 + 0.84 * hash12(floor(p * vR0.zw * vec2(textureSize(tFar, 0)) * exp2(-floor(vLod.x))) + vMix.w * 91.0)) discard;
+  if (a < 0.08 + 0.84 * hash12(floor(p * vR0.zw * vec2(textureSize(tFar, 0)) * exp2(-floor(max(vLod.x, 0.0)))) + vMix.w * 91.0)) discard;
   outColor = vec4(1.0);
 }
 #elif defined(CORE)
@@ -57,7 +64,7 @@ void main() {
     float when = mix(textureLod(tFarLeaf, u0, vLod.x - 1.0).a, textureLod(tFarLeaf, u1, vLod.y - 1.0).a, w1 / max(w0 + w1, 1e-3));
     c.g *= smoothstep(when - 0.3, when + 0.3, vMix.z * 1.6 - 0.3);
   }
-  c.g += 0.3 * vMix.w * (spots(u0, u1, w0, w1) - 0.5);
+  if (vMix.w > 0.0) c.g += 0.3 * vMix.w * (spots(u0, u1, w0, w1, 0.0) - 0.5);
   if ((1.0 - (1.0 - c.r * (1.0 - vMix.w)) * (1.0 - closed(c.g))) * vMix.y < 0.995) discard;
   outColor = vec4(0.0);
 }
@@ -101,8 +108,10 @@ void main() {
     bare = mix(bare, aim(textureLod(tFarBare, u1, vLod.y - 1.0), (how & 2) != 0, (how & 8) != 0), k);
     leaf = mix(leaf, aim(textureLod(tFarLeaf, u1, vLod.y - 1.0), (how & 2) != 0, (how & 8) != 0), k);
   }
-  float spot = spots(u0, u1, w0, w1);
-  float L = closed(c.g * (vMix.z >= 0.995 ? 1.0 : smoothstep(leaf.a - 0.3, leaf.a + 0.3, vMix.z * 1.6 - 0.3)) + 0.3 * vMix.w * (spot - 0.5)), mist = bare.a * vLod.z * (1.0 - vMix.w);
+  float big = magnified(), spot = spots(u0, u1, w0, w1, big);
+  c.g *= vMix.z >= 0.995 ? 1.0 : smoothstep(leaf.a - 0.3, leaf.a + 0.3, vMix.z * 1.6 - 0.3);
+  float L = closed(c.g + 0.3 * vMix.w * (spot - 0.5)), mist = bare.a * vLod.z * (1.0 - vMix.w);
+  if (big > 0.0) L = mix(L, broken(c.g, spot), big);
   c.r *= 1.0 - vMix.w;
   float a = (1.0 - (1.0 - max(c.r, mist)) * (1.0 - L)) * vMix.y;
 #if defined(MIRROR)
@@ -125,8 +134,8 @@ void main() {
   if (L + mist > 0.002) {
     n = whole(leaf.rg);
     up = n.y * vSky.w + n.z * vSide.w;
-    float nl = dot(n, vL.xyz), open = leaf.b;
-    vec3 base = mix(vLeaf * mix(0.72, 1.28, leaf.a), MISTLETOE, mist * (1.0 - L));
+    float nl = dot(n, vL.xyz), open = (how & 64) != 0 ? mix(leaf.b, 1.0, 0.5) : leaf.b; // the dark foot of a bush is hidden by the next one
+    vec3 base = mix(vLeaf * mix(0.72, 1.28, leaf.a) * mix(1.0, 0.60 + 0.76 * spot, big), MISTLETOE, mist * (1.0 - L));
     float flower = vBloom.a > 0.0 ? flowers(u0 * vec2(textureSize(tFar, 0)), open, leaf.a) : 0.0;
     base = mix(base, vBloom.rgb, flower);
     base = mix(base, SNOW, uSnow * 0.6 * smoothstep(0.0, 0.8, up));

@@ -8,11 +8,13 @@ import type { Mesh, Ray } from 'three'
 import { Vector3, Vector4 } from 'three'
 import { crowded, showLight, type ShowName } from '../city/gameNights'
 import type { Basis } from '../city/types'
+import { hash01 } from '../core/random'
 import { localParts } from '../core/time'
 import type { U } from '../render/globals'
-import { LightField, TINT, WITH_LAMPS } from '../render/Lights'
+import { LightField, TINT, WITH_LAMPS, WITH_POWER, type LightSpec } from '../render/Lights'
 import { floodlights } from './Festive'
 import { Fences } from './colossus/Fences'
+import { Skaters, type Rink } from './Skaters'
 import { solidMesh } from './Solid'
 import type { MeshData } from '../workers/meshes.decode'
 import type { Context, Frame, Pick, System } from './World'
@@ -44,6 +46,8 @@ interface MeshEntry {
   hours?: [number, number]
   /** Only there while people have come for its `show`: they themselves in the stands, their cars on the roof. For fine meshes only. */
   during?: boolean
+  /** Not drawn as a mesh: every corner is a small bulb of its colour that shines with so many candela. For fine meshes only. */
+  bulbs?: number
 }
 
 interface AreaFile {
@@ -57,6 +61,8 @@ interface AreaFile {
   season?: [number, number]
   /** Chain link round building sites: metres high, corners along the ground as east, up, north. */
   fences?: { height: number; at: [number, number, number][] }[]
+  /** An ice rink with people on it, whose shapes are in the fine bundle. */
+  rink?: Rink
 }
 
 interface Fine {
@@ -72,11 +78,30 @@ interface Fine {
 /** Whether an hour of the day lies between two others; the first may be the later one. */
 const within = (h: number, [a, b]: [number, number]) => (a < b ? h >= a && h < b : h >= a || h < b)
 
+/** Strings of bulbs, some of which twinkle. */
+function strings(d: MeshData, at: [number, number, number], candela: number): Mesh {
+  const n = d.position.length >> 2
+  const field = new LightField(n)
+  const linear = (v: number) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4)
+  field.begin()
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = [0, 1, 2].map((k) => d.origin[k]! + d.position[i * 4 + k]! * d.scale) as [number, number, number]
+    const l: LightSpec = { x: x + at[0], y: y + at[1], z: z - at[2], size: 0.03, color: [linear(d.color[i * 4]!), linear(d.color[i * 4 + 1]!), linear(d.color[i * 4 + 2]!)], candela, power: WITH_POWER }
+    if (hash01(i, n) > 0.82) Object.assign(l, { period: 2.2 + 3 * hash01(i, 3), duty: 0.8, phase: hash01(i, 4) })
+    field.add(l)
+  }
+  field.end()
+  return field.mesh
+}
+
 class Area {
   readonly center = new Vector3()
   private asked = [false, false]
   private fine: Fine[] = []
   private near = 0
+  private skaters?: Skaters
+  /** Whether it is there at all at this time of the year. */
+  open = true
 
   constructor(
     readonly name: string,
@@ -94,10 +119,13 @@ class Area {
     this.asked[0] = file.meshes.every((m) => m.near !== undefined)
   }
 
-  update(eye: Vector3, detail: number, day: number, hour: number, full: ReadonlySet<ShowName>): void {
+  update(frame: Frame, detail: number, day: number, hour: number, full: ReadonlySet<ShowName>): void {
     const s = this.file.season
+    const eye = frame.camera.position
     // A last day before the first one lies in the next year.
-    if (s && (s[0] <= s[1] ? day < s[0] || day > s[1] : day < s[0] && day > s[1])) {
+    this.open = !s || (s[0] <= s[1] ? day >= s[0] && day <= s[1] : day >= s[0] || day <= s[1])
+    this.skaters?.update(frame, detail, this.open && within(hour, this.file.rink!.hours))
+    if (!this.open) {
       for (const f of this.fine) f.mesh.visible = false
       return
     }
@@ -123,13 +151,15 @@ class Area {
         const d = data.get(e.name)
         if (!d) throw new Error(`${this.name} has no mesh called ${e.name}`)
         const fade = fine ? { value: 0 } : undefined
-        const mesh = solidMesh(d, this.ctx, { shadow: e.shadow ?? !fine, reflect: e.reflect ?? !fine, doubleSided: e.doubleSided, fade, show: e.show && this.shows.get(e.show) })
-        mesh.position.set(e.at[0], e.at[1], -e.at[2])
+        const mesh = e.bulbs ? strings(d, e.at, e.bulbs) : solidMesh(d, this.ctx, { shadow: e.shadow ?? !fine, reflect: e.reflect ?? !fine, doubleSided: e.doubleSided, fade, show: e.show && this.shows.get(e.show) })
+        if (!e.bulbs) mesh.position.set(e.at[0], e.at[1], -e.at[2])
         engine.scene.add(mesh)
         if (!fade) continue
         const [x, y, z, radius] = d.sphere
-        this.fine.push({ mesh, fade, radius, near: e.near!, hours: e.hours, during: e.during ? e.show : undefined, center: new Vector3(x, y, z).add(mesh.position) })
+        this.fine.push({ mesh, fade, radius, near: e.near!, hours: e.hours, during: e.during ? e.show : undefined, center: new Vector3(x + e.at[0], y + e.at[1], z - e.at[2]) })
       }
+      const { rink } = this.file
+      if (fine && rink) this.skaters = new Skaters(data, rink, this.ctx)
     })
   }
 }
@@ -142,7 +172,7 @@ export class Landmarks implements System {
   private full = new Set<ShowName>()
   private ctx!: Context
   private detail = 1
-  private hour = NaN
+  private quarter = NaN
   private day = 0
   private clock = 0
 
@@ -170,12 +200,12 @@ export class Landmarks implements System {
   }
 
   update(frame: Frame): void {
-    const hour = Math.floor(frame.ms / 3600000)
-    if (hour !== this.hour) {
+    const quarter = Math.floor(frame.ms / 900000)
+    if (quarter !== this.quarter) {
       const p = localParts(frame.ms)
-      this.hour = hour
+      this.quarter = quarter
       this.day = p.month * 100 + p.day
-      this.clock = p.hour
+      this.clock = p.hour + p.minute / 60
     }
     if (this.shows.size) {
       const { ballpark, stadium } = floodlights(localParts(frame.ms))
@@ -187,7 +217,7 @@ export class Landmarks implements System {
         if (crowded(name, frame.ms, floodlit, event)) this.full.add(name)
       }
     }
-    for (const a of this.areas) a.update(frame.camera.position, this.detail, this.day, this.clock, this.full)
+    for (const a of this.areas) a.update(frame, this.detail, this.day, this.clock, this.full)
   }
 
   /** Every landmark that can be pointed at. */
@@ -198,11 +228,14 @@ export class Landmarks implements System {
   pick(ray: Ray): Pick | null {
     let best: Landmark | null = null
     let near = Infinity
-    for (const l of this.all()) {
-      const t = hitPrism(ray, l)
-      if (t >= near) continue
-      near = t
-      best = l
+    for (const a of this.areas) {
+      if (!a.open) continue
+      for (const l of a.file.places) {
+        const t = hitPrism(ray, l)
+        if (t >= near) continue
+        near = t
+        best = l
+      }
     }
     if (!best) return null
     return { title: best.name, detail: best.detail, basis: best.basis ?? 'reconstructed', at: ray.at(near, new Vector3()), distance: near }

@@ -97,8 +97,8 @@ def armory(S, F):
     # Entrance walk under a translucent vault, and the green roof beside it.
     a = np.linspace(0, np.pi, 9)
     V = np.array([[[F(21.9 - 2.75 * np.cos(t), v)[0], Z(95.8) + 1.35 * np.sin(t), -F(21.9, v)[1]] for t in a] for v in np.linspace(-37.4, -25.2, 5)])
-    skin(b, V, color=(116, 152, 150), mat=PAINT, light=0.004, prog=WITH_LAMPS)
-    skin(b, V - [0, 0.04, 0], turn=True, color=(140, 164, 160), mat=PAINT, light=0.006, prog=WITH_LAMPS)
+    skin(b, V, color=(116, 152, 150), mat=PAINT, light=0.0014, prog=WITH_LAMPS)
+    skin(b, V - [0, 0.04, 0], turn=True, color=(140, 164, 160), mat=PAINT, light=0.0018, prog=WITH_LAMPS)
     for v in (-37.2, -33.4, -29.5):
         for u in (19.3, 24.5):
             post(b, F(u, v), G - 0.5, Z(95.85), 0.08, 8, color=(150, 154, 154), mat=METAL)
@@ -146,7 +146,7 @@ def hall(S, F):
     ring = ccw(ring)
     prism(b, ring, Z(101.95), Z(102.42), top=False, **RED)
     lid(b, ring, Z(102.42), **ROOF)
-    under(b, ring, Z(101.95), color=(170, 162, 140), mat=MATTE, light=0.003, prog=WITH_LAMPS)
+    under(b, ring, Z(101.95), color=(170, 162, 140), mat=MATTE, light=0.0011, prog=WITH_LAMPS)
     # Walls: glass between red rails on a grey base, a straight end to the north-west.
     r, half = R - 1.4, 11.4
     w = np.arcsin(half / r)
@@ -232,7 +232,7 @@ def carousel(S, c):
     N = 16
     lower, upper = (16.0, 97.5), (11.4, 98.7)
     turned(b, c, [(15.9, Z(97.2)), (16.0, Z(97.55)), (upper[0], Z(upper[1]))], N, soft=False, **SLATE)
-    turned(b, c, [(15.9, Z(97.2)), (11.0, Z(97.25)), (0.0, Z(97.3))], N, soft=False, inside=True, color=(120, 108, 90), mat=WOOD, light=0.010, prog=WITH_LAMPS)
+    turned(b, c, [(15.9, Z(97.2)), (11.0, Z(97.25)), (0.0, Z(97.3))], N, soft=False, inside=True, color=(120, 108, 90), mat=WOOD, light=0.0019, prog=WITH_LAMPS)
     part = b.glazing(bay=2.2, storey=2.7, w=2.0, h=2.2, lift=0.25, recess=0.05, mull=(1.0, 0), bar=0.06, frame=(66, 66, 64), glass=(30, 38, 40), use=CIVIC, level=0.014, blinds=0.0)
     turned(b, c, [(11.3, Z(98.6)), (11.3, Z(101.3))], N, soft=False, part=part, cols=32, rows=1, color=(84, 82, 78), mat=PAINT)
     turned(b, c, [(12.2, Z(101.2)), (12.2, Z(101.5)), (2.4, Z(104.1)), (0.0, Z(104.35))], N, soft=False, **SLATE)
@@ -251,9 +251,9 @@ def carousel(S, c):
         f.blocks([(s - 0.035, s + 0.035, 0.55, 4.2) for s in (f.L / 3, 2 * f.L / 3)], 0.04, -0.04, faces="flr", fine=True, **frame)
     # The machine.
     y = G + 0.12
-    turned(b, c, [(7.7, y), (7.7, y + 0.32), (0.0, y + 0.32)], 32, soft=False, color=(112, 74, 40), mat=WOOD, light=0.006, prog=WITH_LAMPS)
-    turned(b, c, [(2.3, y + 0.32), (2.3, y + 3.4)], 12, soft=False, color=(136, 92, 52), mat=PAINT, light=0.02, prog=WITH_LAMPS)
-    turned(b, c, [(8.2, y + 3.55), (2.3, y + 3.4)], 18, soft=False, inside=True, color=(170, 150, 110), mat=PAINT, light=0.03, prog=WITH_LAMPS)
+    turned(b, c, [(7.7, y), (7.7, y + 0.32), (0.0, y + 0.32)], 32, soft=False, color=(112, 74, 40), mat=WOOD, light=0.0016, prog=WITH_LAMPS)
+    turned(b, c, [(2.3, y + 0.32), (2.3, y + 3.4)], 12, soft=False, color=(136, 92, 52), mat=PAINT, light=0.0028, prog=WITH_LAMPS)
+    turned(b, c, [(8.2, y + 3.55), (2.3, y + 3.4)], 18, soft=False, inside=True, color=(170, 150, 110), mat=PAINT, light=0.0036, prog=WITH_LAMPS)
     turned(b, c, [(8.35, y + 4.5), (0.4, y + 5.3)], 18, soft=False, color=(120, 40, 44), mat=PAINT)
     gold = dict(color=(150, 104, 40), mat=PAINT)
     cols = [(150, 34, 40), (190, 170, 128), (36, 104, 110), (190, 170, 128)]
@@ -263,13 +263,13 @@ def carousel(S, c):
         f = S.face(p, q, y)
         x = np.linspace(0, f.L, 9)
         g = shapely.Polygon([*zip(x, 3.62 - 0.22 * np.sin(np.pi * x / f.L)), (f.L, 4.5), (f.L / 2, 4.86), (0, 4.5)])
-        f.sheet(g, 0.0, color=cols[i % 4], mat=PAINT, light=0.02, prog=WITH_LAMPS)
+        f.sheet(g, 0.0, color=cols[i % 4], mat=PAINT, light=0.0034, prog=WITH_LAMPS)
         f.sheet(shapely.Point(f.L / 2, 4.05).buffer(0.34, quad_segs=3), 0.03, fine=True, light=0.05, prog=WITH_LAMPS, **gold)
         for s in np.linspace(0.25, f.L - 0.25, 6):
             h = 3.66 - 0.22 * np.sin(np.pi * s / f.L)
             f.blocks([(s - 0.05, s + 0.05, h, h + 0.1)], 0.09, 0.02, faces="ftb", fine=True, color=(255, 214, 150), mat=LAMP, light=5.0, prog=WITH_LAMPS)
         e = np.array(arc(c, 1.0, a0, a1, 1)[0]) - c
-        d.beam(up(np.array(c) + e * 2.3, y + 3.42), up(np.array(c) + e * 8.2, y + 3.5), 0.12, 0.14, color=(150, 84, 34), mat=PAINT, light=0.03, prog=WITH_LAMPS)
+        d.beam(up(np.array(c) + e * 2.3, y + 3.42), up(np.array(c) + e * 8.2, y + 3.5), 0.12, 0.14, color=(150, 84, 34), mat=PAINT, light=0.0034, prog=WITH_LAMPS)
         for r in np.linspace(3.0, 7.8, 7):
             m = np.array(c) + e * r
             d.box((m[0], y + 3.38, -m[1]), (0.09, 0.09, 0.09), color=(255, 214, 150), mat=LAMP, light=5.0, prog=WITH_LAMPS, skip="t")

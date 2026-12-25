@@ -32,6 +32,9 @@ const SLACK = 0.25
 /** Which gear an engine is in at `v` metres a second: at a steady speed nobody changes back and forth. */
 export const shift = (gear: number, v: number): number => (v / GEAR > gear + 1 || v / GEAR < gear - SLACK ? Math.floor(v / GEAR) : gear)
 
+/** Under way (1) or standing (-1). Who creeps forward in a queue is still doing what they did before; 0 is not known yet. */
+export const footing = (before: number, v: number): number => (v > 1 ? 1 : v < 0.15 ? -1 : before)
+
 export class Wheels extends Mover {
   private readonly tyres: Loop
   private readonly spray: Loop
@@ -39,7 +42,6 @@ export class Wheels extends Mover {
   private readonly own: number
   private readonly motor: Motor
   private gear = Infinity
-  /** Under way: +1, standing: -1, not known yet: 0. */
   private going = 0
 
   constructor(what: Followable, booth: Booth, kind: keyof typeof MOTORS) {
@@ -86,7 +88,7 @@ export class Wheels extends Mover {
   private brakes(h: Here, v: number, d: number, pan: number, share: number): void {
     // Ordered in good time, by the first bus or truck that comes near.
     const b = this.booth.bakery.get('brake', { seed: this.own % 3 }, 3)
-    const going = v > 1 ? 1 : v < 0.15 ? -1 : this.going
+    const going = footing(this.going, v)
     if (b && this.going && going !== this.going && h.events && share > 0.5) {
       const stopped = going < 0
       this.booth.event(b, h.now + d / SPEED_OF_SOUND + (stopped ? 0.35 : 0.02), this.booth.graph.field.road, {

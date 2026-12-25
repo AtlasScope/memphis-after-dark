@@ -162,7 +162,7 @@ export class Channel {
 export class Track {
   readonly t: Float64Array
   private v: Float64Array[]
-  /** Metres made through the water until each knot, and the speed there. */
+  /** Metres made ahead through the water until each knot, and the speed there; negative while she backs. */
   private made: Float64Array
   private pace: Float64Array
   /** Lies in the same place when the recording starts and when it ends, so the repeated day has no seam for it. */
@@ -176,8 +176,8 @@ export class Track {
     })
     this.t = columns[0]!
     this.v = columns
-    const [, , , ve, vn, , ce, cn] = columns as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array]
-    this.pace = this.t.map((_, k) => Math.hypot(ve[k]! - ce[k]!, vn[k]! - cn[k]!))
+    const [, , , ve, vn, hd, ce, cn] = columns as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array]
+    this.pace = this.t.map((_, k) => (ve[k]! - ce[k]!) * Math.sin(hd[k]!) + (vn[k]! - cn[k]!) * Math.cos(hd[k]!))
     let sum = 0
     this.made = this.t.map((t, k) => (sum += k ? ((t - this.t[k - 1]!) * (this.pace[k]! + this.pace[k - 1]!)) / 2 : 0))
     const l = this.t.length - 1
@@ -202,7 +202,7 @@ export class Track {
     return a
   }
 
-  /** Metres made through the water since the recording began. Paddle wheels turn by it. */
+  /** Metres made ahead through the water since the recording began. Paddle wheels turn by it, backwards when she backs out. */
   through(time: number): number {
     const t = clamp(time, this.first, this.last)
     const a = this.before(t)

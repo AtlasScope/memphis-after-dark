@@ -139,6 +139,13 @@ def outside_parks(ways):
     return out
 
 
+def longer(g, m):
+    """A line that runs on at both ends by m metres."""
+    p = np.asarray(g.coords)[:, :2]
+    u, v = p[0] - p[1], p[-1] - p[-2]
+    return shapely.LineString([p[0] + u / max(np.hypot(*u), 1e-6) * m, *p, p[-1] + v / max(np.hypot(*v), 1e-6) * m])
+
+
 class Side:
     """Everything needed to decide, point by point, what a kerb looks like and what follows behind it."""
 
@@ -156,7 +163,7 @@ class Side:
         self.walk, self.cross, self.paths = outside_parks(walk), cross, outside_parks(wide)
         self.walk_g = np.array([w["g"] for w in self.walk], dtype=object)
         self.walk_t = shapely.STRtree(self.walk_g)
-        self.cross_g = np.array([w["g"] for w in cross], dtype=object)
+        self.cross_g = np.array([longer(w["g"], 2.2) for w in cross], dtype=object)  # some end before the kerb
         self.cross_t = shapely.STRtree(self.cross_g)
         self.build_g = np.asarray(buildings, dtype=object)
         self.build_t = shapely.STRtree(self.build_g)

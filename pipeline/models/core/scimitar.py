@@ -11,8 +11,8 @@ from shapely import box, union_all
 from .kit import *  # noqa: F403
 from .site import rect
 
-MARBLE, TRIM = stone(196, 190, 176), stone(204, 198, 184)
-ROUGH = stone(186, 178, 160)
+MARBLE, TRIM = stone(198, 189, 171), stone(205, 197, 180)
+ROUGH = stone(192, 183, 163)
 WORN = stone(150, 144, 131)  # the top of the cornice, black with a century of rain
 CARVED = stone(178, 171, 155)
 FRAME = (24, 26, 34)
@@ -39,8 +39,8 @@ def rambler(p):
     S, E, N, W = p.faces((U0, V0, U1, V1))
     M = lambda x: N.L - x
     n = len(p.b.uv)
-    _floors(W, PAIRS, BOWS, CORNER, W.L - CORNER)
-    _floors(N, {M(6.8): (0.84, 1.13)}, (M(11.4),), M(EDGE), M(CORNER))
+    _floors(W, PAIRS, BOWS, CORNER - 0.05, W.L - CORNER + 0.05)
+    _floors(N, {M(6.8): (0.84, 1.13)}, (M(11.4),), M(EDGE), M(CORNER) + 0.05)
     for f, turn, middles in ((W, 180, BOWS), (N, 90, (M(11.4),))):
         for c in middles:
             _bow(p, f, c, turn)
@@ -56,7 +56,7 @@ def rambler(p):
     _gable(p, W)
     small_stones(p.b, 1.5, n)
     _toothing(p, N, M(EDGE))
-    _base(p, W)
+    _base(p, W, S)
     _door(p, W)
     _shop(p, W, N, M)
     _sign(p, W)
@@ -77,8 +77,8 @@ def _floors(f, pairs, bows, a0, a1):
             solid.append((edge, q, low, low + 3 * step))
             edge = r
         else:
-            solid.append((edge, c - 1.55, low, low + 3 * step))
-            edge = c + 1.55
+            solid.append((edge, c - 1.5, low, low + 3 * step))  # a little way in behind the bow
+            edge = c + 1.5
     solid.append((edge, a1, low, low + 3 * step))
     f.blocks(solid, 0.0, faces="f", **MARBLE)
     # Fifth floor: arched windows in a wall that runs on above the bows.
@@ -233,7 +233,7 @@ def _gable(p, f):
     back.sheet(shapely.affinity.scale(shape, -1, 1, origin=(f.L / 2, 0)), 0.0, **MARBLE)
     for s in (-1, 1):
         f.sheet(shapely.Point(m + s * 1.8, 25.12).buffer(0.2, quad_segs=3), 0.06, 0.0, fine=True, **tone(TRIM, 0.94))
-    CARTOUCHE.press(p.b, f, [m], 24.42, 0.04, 1.3)
+    CARTOUCHE.press(p.b, f, [m], 24.42, 0.04, 1.2)
 
 
 def _toothing(p, f, s):
@@ -255,23 +255,31 @@ def _toothing(p, f, s):
         f.sheet(shapely.Polygon([(s - 0.18, h0), (s, h0), (s, h1), (s - w, h1), (s - w * 0.8, h1 - (h1 - h0) * 0.35), (s - 0.3, h1 - (h1 - h0) * 0.6)]), 0.04, -0.45, **CARVED)
 
 
-def _base(p, W):
+def _base(p, W, S):
     """Rock-faced basement and grooved ground floor of the southern half, with its tall narrow windows."""
-    a0, a1 = 19.9, W.L
-    n = len(p.b.uv)
+    a0, a1 = 25.25, W.L
     low = W.lowest(a0, a1)
+    W.wall(19.9, 20.12, W.low(20) - 1, 7.72, 0.0, **MARBLE)
+    n = len(p.b.uv)
     lower = {27.03: 0.97, 29.2: 0.97, 30.9: 0.97, 33.36: 0.97, 35.14: 0.97, 37.61: 0.9, 39.36: 0.94}
     foot = lambda x: -0.35 if x > 32 else 0.35
     holes = [box(x - w / 2, foot(x), x + w / 2, 2.0) for x, w in lower.items()]
     W.cut(holes, low - 1.0, 3.34, 0.3, a0, a1, 0.1, reveal=tone(ROUGH, 0.8), **ROUGH)
-    craggy(p.b, n)
-    W.rubble(np.floor(low), 3.34, [*holes, box(20.0, -9, 25.4, 9), box(a1 - 0.02, -9, a1 + 1, 9)], a0, a1, 0.1, 5, 0.26, (0.4, 1.0), 0.12, 0.1, **ROUGH)
-    W.blocks([(a0, a1, 3.34, 3.36)], 0.1, 0.0, faces="t", **ROUGH)
+    W.blocks([(a0, a1, low - 1, 3.34)], 0.1, 0.0, faces="r", **ROUGH)
+    turn = CORNER + 0.3  # the same round the corner, as far as the brick
+    S.wall(-0.1, turn, low - 1, 3.34, 0.1, **ROUGH)
+    craggy(p.b, n, (0.72, 0.74))
+    for f, q, r in ((W, a0, a1), (S, -0.1, turn)):
+        f.blocks([(q, r, 3.34, 3.36)], 0.1, 0.0, faces="ft", **ROUGH)
     n = len(p.b.uv)
     upper = {26.9: 1.1, 29.2: 0.97, 30.9: 1.14, 33.36: 1.12, 35.14: 0.93, 37.61: 0.83, 39.36: 0.94, 43.35: 2.1}
     tall = [box(x - w / 2, 3.36, x + w / 2, 6.74) for x, w in upper.items()]
-    W.cut(tall, 3.36, 7.72, 0.32, a0, a1, 0.0, reveal=tone(MARBLE, 0.85), **MARBLE)
+    W.cut(tall, 3.36, 7.02, 0.32, a0, a1, 0.0, reveal=tone(MARBLE, 0.85), **MARBLE)
+    S.wall(0, turn, 3.36, 7.02, **MARBLE)
     grooved(p.b, n, 0.41)
+    # Plain above; at the corner a shelf for the bowl of the round bay.
+    W.wall(a0, a1 - CORNER + 0.05, 7.02, 7.72, **MARBLE)
+    lid(p.b, [W.plan(a1), S.plan(CORNER), W.plan(a1 - CORNER)], 7.02, **MARBLE)
     for x, w in upper.items():
         W.pane(x - w / 2, x + w / 2, 3.36, 6.74, -0.3, (1, 2), bar=0.09, **(GLASS_ | dict(use=OFFICE, blinds=0.6)), color=FRAME)
     for x, w in lower.items():
@@ -290,9 +298,10 @@ def _door(p, W):
     grooved(b, n, 0.41)
     # Rings of the arch, keystone with a shield, impost and framed panels beside the door.
     W.hood(hole, 0.12, out + 0.05, above=4.5, back=out, **TRIM)
-    W.hood(hole, 0.62, out + 0.012, above=4.5, back=out, fine=True, **TRIM)
-    CARTOUCHE.press(d, W, [m], 5.86, out + 0.05, 0.5)
-    CARTOUCHE.press(d, W, [m], 6.72, out + 0.05, 0.72)
+    wedge = shapely.Polygon([(m - 1.2, 5.68), (m + 1.2, 5.68), (m + 0.85, 6.67), (m - 0.85, 6.67)]).difference(hole.buffer(0.12))
+    W.sheet(wedge, out + 0.02, out, fine=True, **TRIM)
+    CONSOLE.press(d, W, [m], 5.96, out + 0.02, 0.78)
+    CARTOUCHE.press(d, W, [m], 6.9, out + 0.02, 0.6)
     for q, r in ((a, m - 1.45), (m + 1.45, e)):
         W.run([(0, 0), (0.05, 0.03), (0.09, 0.12), (0.09, 0.2), (0, 0.22)], 4.34, q, r, out=out, fine=True, **TRIM)
         W.blocks([(q + 0.12, r - 0.12, g + 0.3, 4.26)], out + 0.012, out, faces="f", fine=True, **TRIM)
@@ -409,7 +418,7 @@ def _plain_sides(p, S, E):
     b, d = p.b, p.d
     s0, south = CORNER + 0.3, 0.7  # the brick of the south side stands 0.7 m in front of the marble corner
     A = p.face((U0 + s0, V0 - south), (U1, V0 - south))
-    S.wall(CORNER - 0.3, s0, S.lowest(0, S.L) - 1, TOP, **MARBLE)
+    S.wall(CORNER - 0.05, s0, 7.02, TOP, **MARBLE)
     p.face((U0 + s0, V0), (U0 + s0, V0 - south)).wall(0, south, A.lowest(0, 1) - 1, TOP, **PALE)
     side = p.face((U1, V0 - south), (U1, V1 - 0.75))
     for f, cols in ((A, 4), (side, 12)):
@@ -476,22 +485,36 @@ def _lion(b):
 
 
 def _cartouche(b):
-    """Oval shield in a rolled frame between scrolls, 1.25 m tall and 1.9 m wide."""
-    a = np.linspace(0, 2 * np.pi, 13)[:-1]
-    ring = lambda rx, ry, z: np.stack([rx * np.cos(a), 0.62 + ry * np.sin(a), np.full(12, z)], 1)
-    rows = [ring(0.5, 0.62, 0.0), ring(0.46, 0.58, 0.16), ring(0.34, 0.46, 0.2), ring(0.3, 0.42, 0.1)]
-    for lo, hi, k in zip(rows, rows[1:], (0.85, 1.08, 0.72)):
+    """Egg-shaped shield with a thick rim under a shell, a scroll at each shoulder and leaves at its foot; 1.35 m tall."""
+    half = [(0.0, 0.0), (0.17, 0.12), (0.31, 0.34), (0.39, 0.6), (0.4, 0.84), (0.32, 1.02), (0.17, 1.12)]
+    line = np.array([*half, (0.0, 1.15), *[(-x, y) for x, y in half[:0:-1]]])
+    middle = np.array([0.0, 0.64])
+    rows = [np.column_stack([middle + (line - middle) * k, np.full(len(line), z)]) for k, z in ((1.17, 0.0), (1.1, 0.17), (0.92, 0.2), (0.84, 0.08))]
+    for lo, hi, k in zip(rows, rows[1:], (0.8, 1.06, 0.66)):
         quads(b, np.stack([lo, np.roll(lo, -1, 0), np.roll(hi, -1, 0), hi], 1), **tone(TRIM, k))
-    dome = np.concatenate([rows[-1], [[0, 0.66, 0.2]]])
-    b.flat(dome, [(i, (i + 1) % 12, 12) for i in range(12)], **CARVED)
-    b.lathe([(0.0, 0.0), (0.16, 0.05), (0.2, 0.17), (0.0, 0.28)], sides=6, center=(0, 1.08, 0.08), **TRIM)
-    for s in (-1, 1):
-        for x, y, r, k in ((0.58, 0.36, 0.2, 1.0), (0.66, 0.78, 0.15, 0.88), (0.84, 0.2, 0.15, 1.08), (0.5, 0.05, 0.13, 0.84)):
-            t = np.linspace(0, 2 * np.pi, 7)[:-1]
-            v = [(s * (x + r * np.cos(q)), y + r * np.sin(q), 0.08) for q in t]
-            b.flat([*v, (s * x, y, 0.17)], [(i, (i + 1) % 6, 6)[::s] for i in range(6)], **tone(TRIM, k))
+    n = len(line)
+    b.flat(np.concatenate([rows[-1], [[0, 0.7, 0.22]]]), [(i, (i + 1) % n, n) for i in range(n)], **CARVED)
+    fan = np.radians(np.linspace(12, 168, 8))
+    for k, (a, c) in enumerate(zip(fan, fan[1:])):  # the shell
+        b.flat([(0, 1.08, 0.2), (0.36 * np.cos(a), 1.08 + 0.3 * np.sin(a), 0.1), (0.36 * np.cos(c), 1.08 + 0.3 * np.sin(c), 0.1)], [(0, 1, 2)], **tone(TRIM, 0.86 if k % 2 else 1.06))
+    for e in (-1, 1):
+        t = np.linspace(-0.9, 5.2, 11)
+        r = np.interp(t, (-0.9, 5.2), (0.26, 0.05))
+        b.tube([(e * (0.62 - q * np.cos(a)), 0.86 + q * np.sin(a), 0.1) for a, q in zip(t, r)], np.linspace(0.075, 0.035, 11), sides=4, **TRIM)
+        for x, y, a, size, k in ((0.2, 0.2, 12, 0.5, 1.05), (0.12, 0.12, -14, 0.42, 0.85), (0.3, 0.38, 34, 0.42, 0.9), (0.4, 0.58, 58, 0.3, 1.04)):
+            leaf(b, x, y, a, size, 0.05, e, **tone(TRIM, k))
 
 
-BALCONET, FESTOON, LION, CARTOUCHE = (Stamp(f) for f in (_balconet, _festoon, _lion, _cartouche))
+def _console(b):
+    """Leafy bracket on the keystone, thicker above; 0.8 m tall."""
+    w0, w1, y1 = 0.13, 0.21, 0.8
+    quads(b, [[(-w0, 0, 0.05), (w0, 0, 0.05), (w1, y1, 0.24), (-w1, y1, 0.24)], [(-w1, y1, 0), (-w0, 0, 0), (-w0, 0, 0.05), (-w1, y1, 0.24)],
+              [(w0, 0, 0), (w1, y1, 0), (w1, y1, 0.24), (w0, 0, 0.05)], [(-w1, y1, 0.24), (w1, y1, 0.24), (w1, y1, 0), (-w1, y1, 0)]], **TRIM)
+    for e in (-1, 1):
+        for y, a, size in ((0.62, -62, 0.34), (0.42, -68, 0.3), (0.24, -74, 0.24), (0.7, 20, 0.2)):
+            leaf(b, 0.03, y, a, size, 0.07 + 0.22 * y, e, **tone(CARVED, 0.9 if size > 0.29 else 1.1))
+
+
+BALCONET, FESTOON, LION, CARTOUCHE, CONSOLE = (Stamp(f) for f in (_balconet, _festoon, _lion, _cartouche, _console))
 ROSE = Stamp(rosette, 0.26, 6, 0.07, (190, 184, 168))
 BULBS = Stamp(lambda b: b.lathe([(0.0, -0.05), (0.045, 0.0), (0.0, 0.05)], sides=4, color=(255, 224, 170), mat=LAMP, light=1.4, prog=WITH_POWER))

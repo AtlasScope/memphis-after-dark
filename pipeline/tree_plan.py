@@ -331,21 +331,30 @@ def brush(like):
     # surface.py knows the lawns, the fields and what is paved, in cells of 2 m.
     code = np.asarray(Image.open(OUT / "ground/surface.webp").convert("L"))[1::2, 1::2][:, (x0 - R0[0]) // c :][:, : shape[1]]
     grown = ((near - red) / np.maximum(near + red, 12) > 0.25) & (crown < 0.35) & (ndimage.uniform_filter(crown, 5) < 0.5) & np.isin(code, (0, 2, 3, 5, 6, 7))
-    n, e = np.mgrid[y0 + 1.5 : y1 : 2.8, x0 + 1.6 : x1 : 3.2]
-    e[1::2] += 1.6
+    n, e = np.mgrid[y0 + 1.1 : y1 : 2.2, x0 + 1.2 : x1 : 2.4]
+    e[1::2] += 1.2
     e, n = e.ravel(), n.ravel()
-    e, n = e + 1.8 * (noise(e, n, 61) - 0.5), n + 1.8 * (noise(e, n, 62) - 0.5)
-    ok = grown[((y1 - n) / c).astype(int).clip(0, shape[0] - 1), ((e - x0) / c).astype(int).clip(0, shape[1] - 1)] & (noise(e, n, 63) < 0.9)
+    e, n = e + 1.9 * (noise(e, n, 61) - 0.5), n + 1.9 * (noise(e, n, 62) - 0.5)
+    ok = grown[((y1 - n) / c).astype(int).clip(0, shape[0] - 1), ((e - x0) / c).astype(int).clip(0, shape[1] - 1)]
     e, n = e[ok], n[ok]
     ground = sample(RAW / "ground/r1_4m.tif", e, n)
     low = ground - GAUGE_ZERO < 13.5  # as in habitat()
     e, n, ground = e[low], n[low], ground[low]
     one = np.ones(len(e))
-    h = 1.4 + 1.3 * patchy(e, n, 17, 64) ** 1.5 + 0.8 * noise(e, n, 65) ** 2
-    t = {k: 0 * one for k in like} | {"e": e, "n": n, "height": h, "radius": 0.7 * h + 0.35, "ground": ground}
-    t |= {"look": one, "young": one, "bright": 255 * one, "core": one, "kind": np.full(len(e), "shrub", dtype=object)}
+    t = {k: 0 * one for k in like} | {"e": e, "n": n, "height": 2.2 * one, "radius": 1.6 * one, "ground": ground, "look": one, "young": one, "core": one}
     t = place_all(t)
     t = pick(t, np.isin(t["place"], ("bottom", "shore", "swamp")))
+    # It grows in clumps, highest in their middle and so close that no plant shows as a ball, with young willows and a few
+    # saplings that have got ahead of the rest. Between the clumps are only grass and vines.
+    clump = 0.6 * patchy(t["e"], t["n"], 19, 64) + 0.4 * patchy(t["e"], t["n"], 7, 65)
+    t, clump = pick(t, clump > 0.40), clump[clump > 0.40]
+    e, n = t["e"], t["n"]
+    h, ahead, sort = 1.4 + 4.4 * (clump - 0.40) * (0.4 + 1.2 * noise(e, n, 66)), noise(e, n, 69) < 0.045, noise(e, n, 67)
+    willow = (h > 2.6) & (sort < 0.6)
+    t["height"] = np.where(ahead, 3.8 + 3.4 * noise(e, n, 70), h)
+    t["radius"] = np.where(ahead, 0.3 * t["height"], np.where(willow, 0.55 * h + 0.4, 0.8 * h + 0.6))
+    t["kind"] = np.where(ahead, np.where(sort < 0.5, "willow", "upright"), np.where(willow, "willow", "shrub")).astype(object)
+    t["bright"] = 60 + 195 * noise(e, n, 68)
     print(len(t["e"]), "plants of brush on the banks of the river")
     return {k: t[k] for k in like}
 

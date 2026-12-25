@@ -281,8 +281,8 @@ export class Core {
       const from = heading
       if (fine) {
         state |= this.signal(seg, front, seed)
-        // Lanes are wide: nobody drives exactly in the middle
-        const aside = 0.5 * (seed - 0.5) * (model >= MODEL.tractor ? 0.3 : 1)
+        // Lanes are wide: nobody drives exactly in the middle, and whoever is slow keeps to the right
+        const aside = model >= MODEL.carriage ? 0.55 : 0.5 * (seed - 0.5) * (model >= MODEL.tractor ? 0.3 : 1)
         px += Math.cos(heading) * aside
         pz += Math.sin(heading) * aside
       }

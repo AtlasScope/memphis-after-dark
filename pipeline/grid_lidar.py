@@ -353,72 +353,18 @@ def _to_map(e, n):
     return pyproj.Transformer.from_crs(LOCAL_CRS, "EPSG:4326", always_xy=True).transform(e, n)
 
 
-def straight(p, axis, wide, gap, least, fill):
-    """Straight runs of points along one axis: rows of (score, start, end, place on the two other axes, spread of both)."""
-    a, b = [k for k in range(3) if k != axis]
-    out = []
-    for sa in (0, 0.5):
-        for sb in (0, 0.5):
-            ia, ib = np.floor(p[:, a] / wide + sa).astype(np.int64), np.floor(p[:, b] / wide + sb).astype(np.int64)
-            cell = (ia + 20000) * 40000 + ib + 20000
-            order = np.lexsort((p[:, axis], cell))
-            c, t = cell[order], p[order, axis]
-            cut = np.flatnonzero((np.diff(c) != 0) | (np.diff(t) > gap)) + 1
-            for i, j in zip(np.r_[0, cut], np.r_[cut, len(t)]):
-                length = t[j - 1] - t[i]
-                if length < least or j - i < 5:
-                    continue
-                f = len(np.unique(np.floor(t[i:j] / 0.5))) / (length / 0.5 + 1)
-                if f < fill:
-                    continue
-                q = p[order[i:j]]
-                out.append((length * f, t[i], t[j - 1], np.median(q[:, a]), np.median(q[:, b])))
-    return sorted(out, reverse=True)
-
-
-def members(p):
-    """Bars of a yard from its points (two axes on the ground, height above it): the longest first, each point used once."""
-    free = np.ones(len(p), bool)
-    from scipy.spatial import cKDTree
-
-    flat = [cKDTree(p[:, [k for k in range(3) if k != axis]]) for axis in range(3)]
-    found = []
-    runs = [(s * w, axis, *rest) for axis, w, wide, gap, least, fill in ((0, 1.0, 0.5, 1.6, 2.4, 0.5), (1, 1.0, 0.5, 1.6, 2.4, 0.5), (2, 1.5, 0.7, 2.2, 3.0, 0.3)) for s, *rest in straight(p, axis, wide, gap, least, fill)]
-    for score, axis, t0, t1, qa, qb in sorted(runs, reverse=True):
-        near = np.array(flat[axis].query_ball_point((qa, qb), 1.15), int)
-        t = p[near, axis]
-        near = near[(t >= t0 - 0.2) & (t <= t1 + 0.2)]
-        other = p[near][:, [k for k in range(3) if k != axis]] - (qa, qb)
-        d = np.hypot(*other.T)
-        core = near[d < 0.42]
-        new = core[free[core]]
-        if len(core) < 5 or len(new) < 0.6 * len(core):
-            continue
-        # Steel stands free. Where points are all around, this is a crown or a wall
-        if axis != 2 and (d > 0.7).sum() > 1.3 * len(core):
-            continue
-        q = np.sort(p[new, axis])
-        filled = len(np.unique(np.floor(q / 0.5))) / ((q[-1] - q[0]) / 0.5 + 1)
-        if q[-1] - q[0] < 2.0 or filled < (0.28 if axis == 2 else 0.45):
-            continue
-        spread = p[near[d < 0.9]][:, [k for k in range(3) if k != axis]]
-        size = np.percentile(spread, 92, axis=0) - np.percentile(spread, 8, axis=0)
-        found.append((axis, q[0], q[-1], qa, qb, size[0], size[1], filled))
-        free[near[d < 0.55]] = False
-    return found
-
-
 def yards():
-    """Straight members of all substations the surveys cover, in MAD_RAW/power/yards_seen.pkl."""
+    """Points of all substations the surveys cover, in MAD_RAW/power/yard_points.pkl: metres east and north of the middle,
+    height above the ground, and whether steel is likely there. grid_steel.py reads the steel out of them."""
     import shapely
 
     _, _, areas = read()
-    f = HOME / "yards_seen.pkl"
+    f = HOME / "yard_points.pkl"
     done = pickle.loads(f.read_bytes()) if f.exists() else {}
     sets, ground, cover = [Points(k) for k in SETS], Ground(), Cover()
     start = time.time()
     for a in stations(areas):
-        if done.get(a["id"]) or max(map(abs, a["g"].bounds)) > EXTENT:
+        if a["id"] in done or max(map(abs, a["g"].bounds)) > EXTENT:
             continue
         x0, y0, x1, y1 = a["g"].bounds
         e, n, r = (x0 + x1) / 2, (y0 + y1) / 2, max(x1 - x0, y1 - y0) / 2 + 12
@@ -427,27 +373,23 @@ def yards():
             p = s.around(e, n, r)
             if len(p) < 200:
                 continue
-            inside = shapely.contains_xy(a["g"].buffer(2.5), p[:, 0], p[:, 1])
-            p = p[inside] if inside.any() else p[:0]
+            p = p[shapely.contains_xy(a["g"].buffer(2.5), p[:, 0], p[:, 1])]
             if len(p) > 200 and (best is None or len(p) > len(best[1])):
                 best = s.key, p
-        if best is None:
-            done[a["id"]] = None
-        else:
+            if len(p) > 4 * a["g"].area:
+                break  # dense enough; the next survey would have to be fetched for nothing
+        done[a["id"]] = None
+        if best:
             key_, p = best
             h = p[:, 2] - GAUGE_ZERO - ground(p[:, 0], p[:, 1])
-            q = np.stack([p[:, 0] - e, p[:, 1] - n, h], 1)[(h > 1.6) & (h < 60) & cover.bare(p[:, 0], p[:, 1])]
-            q = q[free_standing(q)] if len(q) else q
-            if len(q) < 60:
-                done[a["id"]] = None
-                continue
-            turn = axes(q)
-            c, s_ = np.cos(turn), np.sin(turn)
-            u = np.stack([q[:, 0] * c + q[:, 1] * s_, -q[:, 0] * s_ + q[:, 1] * c, q[:, 2]], 1)
-            m = members(u)
-            done[a["id"]] = dict(survey=key_, e=e, n=n, turn=float(turn), points=len(q), bars=m)
-            print(a["id"], a["tags"].get("name"), round(e), round(n), round(2 * r), "m", len(q), "points", len(m), "bars", round(time.time() - start), "s", flush=True)
-        f.write_bytes(pickle.dumps(done))
+            q = np.stack([p[:, 0] - e, p[:, 1] - n, h], 1)
+            k = (h > 0.7) & (h < 60)
+            q, bare = q[k], cover.bare(p[k, 0], p[k, 1])
+            if len(q) > 60:
+                done[a["id"]] = dict(survey=key_, e=e, n=n, points=q.astype(np.float32), steel=bare & free_standing(q))
+                print(a["id"], a["tags"].get("name"), round(e), round(n), round(2 * r), "m", len(q), "points,", int(done[a["id"]]["steel"].sum()), "of steel,", round(time.time() - start), "s", flush=True)
+        f.with_suffix(".new").write_bytes(pickle.dumps(done))
+        f.with_suffix(".new").replace(f)
 
 
 def tightness(s, o, z, length):

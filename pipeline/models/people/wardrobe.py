@@ -4,10 +4,11 @@ Zones: a figure is coloured by zone, and every person has his own colour for eac
 """
 from dataclasses import dataclass, replace
 
+import cv2
 import numpy as np
 
 from . import makehuman as mh, skeleton as sk
-from .mesh import Piece, keep, outside, parts, smooth, split, weld
+from .mesh import Piece, join, keep, parts, smooth, split, weld
 
 SKIN, HAIR, TOP, UNDER, BOTTOM, SHOES, SOLE, EXTRA, BAG, GLOW, EYE = range(11)
 ZONES = ['skin', 'hair', 'top', 'under', 'bottom', 'shoes', 'sole', 'extra', 'bag', 'glow', 'eye']
@@ -67,6 +68,22 @@ def flat(raw, points):
     return out
 
 
+def shade(name, faces, corners, spots, count):
+    """How light the cloth is painted at every point against the whole garment: washed thighs, worn edges, seams."""
+    info = next((o for kind in ('outfits', 'shoes') for o in mh.catalog()[kind] if o['file'] == f'proxies/{name}.pack'), None)
+    if info is None:
+        return np.full(count, .5)
+    image = cv2.imread(str(mh.HOME / 'textures' / info['material']['diffuse']), cv2.IMREAD_COLOR)
+    image = cv2.blur(image, (image.shape[1] // 48,) * 2).astype(float) @ [.07, .72, .21]
+    h, w = image.shape
+    at = spots[corners]
+    light = image[np.clip(((1 - at[..., 1] % 1) * h).astype(int), 0, h - 1), np.clip((at[..., 0] % 1 * w).astype(int), 0, w - 1)]
+    total, n = np.zeros(count), np.zeros(count)
+    np.add.at(total, faces.ravel(), light.ravel())
+    np.add.at(n, faces.ravel(), 1)
+    return total / np.maximum(n, 1)
+
+
 def wear(body, name, part=None, zone=TOP):
     """A garment of the wardrobe on this body. `part` picks connected parts, the largest first."""
     a, b = flat(body.raw, mh.fit(name, body.raw)), flat(body.stout, mh.fit(name, body.stout))
@@ -74,14 +91,16 @@ def wear(body, name, part=None, zone=TOP):
     ref, w = pack['refs'].reshape(-1, 3), pack['weights'].reshape(-1, 3)
     share = np.clip((sk.skin()[ref] * w[..., None]).sum(1), 0, None)
     share /= np.maximum(share.sum(1, keepdims=True), 1e-9)
-    faces, _, _ = mh.faces(f'proxies/{name}')
-    points, faces, _, share, other = weld(a, faces, share, b)
-    piece = Piece(points, faces, share, other - points - share @ body.drift, zone)
+    faces, corners, spots = mh.faces(f'proxies/{name}')
+    paint = shade(name, faces, corners, spots, len(a))
+    points, faces, _, share, other, paint = weld(a, faces, share, b, paint)
+    piece = Piece(points, faces, share, other - points - share @ body.drift, zone, paint=paint)
     if part is not None:
         label = parts(piece.faces, len(piece.points))
         order = np.argsort(-np.bincount(label))
         piece = keep(piece, np.isin(label, order[np.atleast_1d(part)]))
-    return replace(piece, zones=np.full(len(piece.faces), zone))
+    usual = np.median(piece.paint)
+    return replace(piece, zones=np.full(len(piece.faces), zone), paint=np.clip(piece.paint / max(usual, 1e-6) * .5, 0, 1))
 
 
 def swell(piece, amount):

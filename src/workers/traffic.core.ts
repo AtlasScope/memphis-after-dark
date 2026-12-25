@@ -14,7 +14,7 @@
 import { LIGHT, type Network } from '../city/network'
 import { hash32 } from '../core/random'
 import { school } from '../city/road'
-import { bell, KIND, make } from '../world/traffic/fleet'
+import { bell, KIND, make, MODEL } from '../world/traffic/fleet'
 import { SEG, TRAIT, type Streets } from './traffic.streets'
 
 /** Seconds a window lasts, seconds of practice before a block, and how many windows make a block. */
@@ -86,9 +86,11 @@ export interface CoreWindow {
 /** The trip begins or ends within the window; it is a bus; it only takes over from, or hands over to, another block. */
 export const TRIP = { begins: 1, ends: 2, bus: 4, fadesIn: 8, fadesOut: 16 } as const
 
-/** Trips with a timetable: buses. */
+/** Trips with a timetable: buses, and the rounds of carriages and pedicabs. */
 export interface Scripted {
   id: number
+  /** See `KIND`. */
+  kind: number
   route: number
   /** Seconds since 1970. */
   starts: number
@@ -120,7 +122,7 @@ const PEAK = 0.15
 const PEAK_BRIDGE = 0.3
 
 /** Everybody who sets off between two moments, in order. */
-export function departures(streets: Streets, d: Demand, from: number, to: number, scripted: readonly Scripted[] = [], scriptedFrom = from): Departure[] {
+export function departures(streets: Streets, d: Demand, from: number, to: number, scripted: readonly Scripted[] = [], busesFrom = from, ridesFrom = from): Departure[] {
   const { routes } = streets
   const out: Departure[] = []
   const at = (list: ArrayLike<number>, t: number): number => {
@@ -174,7 +176,7 @@ export function departures(streets: Streets, d: Demand, from: number, to: number
       }
     }
   }
-  for (const s of scripted) if (s.starts >= scriptedFrom && s.starts < to) out.push({ at: s.starts, route: s.route, id: s.id, kind: KIND.bus, dice: 0.5, script: s })
+  for (const s of scripted) if (s.starts >= (s.kind === KIND.bus ? busesFrom : ridesFrom) && s.starts < to) out.push({ at: s.starts, route: s.route, id: s.id, kind: s.kind, dice: 0.5, script: s })
   out.sort((a, b) => a.at - b.at || a.id - b.id)
   return out
 }
@@ -305,7 +307,7 @@ export function createCore(net: Network, streets: Streets): Core {
   const routeOf = new Int32Array(MOST)
   const identity = new Uint32Array(MOST)
   const starts = new Float64Array(MOST)
-  const bus = new Uint8Array(MOST)
+  const bus = new Uint8Array(MOST) // has a timetable
   const stop = new Int16Array(MOST) // next stop of a bus
   const stood = new Uint16Array(MOST)
   let scripts: (Scripted | null)[] = []
@@ -920,7 +922,7 @@ export function createCore(net: Network, streets: Streets): Core {
       out.route[k] = routeOf[i]!
       out.model[k] = model[i]!
       out.trailer[k] = trailer[i]!
-      out.flags[k] = (state[i] === 2 ? TRIP.ends : 0) | (bus[i] ? TRIP.bus : 0)
+      out.flags[k] = (state[i] === 2 ? TRIP.ends : 0) | (model[i] === MODEL.citybus ? TRIP.bus : 0)
     }
     for (let k = 0; k < trips; k++) out.first[k + 1]! += out.first[k]!
     const filled = new Int32Array(trips)
@@ -973,7 +975,7 @@ export function createCore(net: Network, streets: Streets): Core {
         etaAt[s].fill(-9)
         zipCount[s].fill(0)
       }
-      add(departures(streets, world.demand, now - EARLIER, now, world.scripted, now - 3600), world.obstacles)
+      add(departures(streets, world.demand, now - EARLIER, now, world.scripted, now - 3600, now - 86400), world.obstacles)
       prepare(world, warm)
       while (now < at) tick()
     },

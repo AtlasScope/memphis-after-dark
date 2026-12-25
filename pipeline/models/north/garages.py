@@ -1,5 +1,6 @@
 """Garages, offices and service buildings of the campus: plain precast and brick, but they fill its plan."""
 import numpy as np
+import shapely
 
 from kit import *  # noqa: F403
 
@@ -177,6 +178,8 @@ def offices(S):
         S.place(id, name, text, r, g, y(26))
     for box, h in (((-4.2, -5.0, 5.6, 4.0), 26.2), ((-9.0, -16.2, 7.2, -6.6), 26.0), ((-9.0, 9.0, 1.4, 14.0), 26.0), ((-6.2, 14.0, -2.0, 18.0), 24.2)):
         r = F.rect(*box)
+        if h > 26.1:
+            S.clear(grow(r, 0.4))  # the maps hold the stair tower as a building of its own
         front(b, [*r, r[0]], y(-1.5) if h > 26.1 else y(22.0), y(h), **(brick if box[1] < 5 else {"color": (222, 220, 214), "mat": CLADDING}))
         roof(b, r, y(h - 0.4), parapet=0.4, wall=(214, 208, 198), color=(140, 132, 128))
     for k in range(4):
@@ -218,6 +221,11 @@ def offices305(S):
 
 
 def event_hall(S):
+    """Hall with a pitched roof, low wings round it and red steel frames before its two gables on the plaza.
+
+    Heights of the hall and the western wing come from the survey of 2017; the southern wings are newer and only known
+    from above, so their heights and the look of the plaza front are guesses.
+    """
     q = ccw(S.local([(1522.8, 1178.8), (1523.4, 1198.6), (1484.3, 1199.9), (1483.6, 1180.1)]))
     g = level(69.0)
     b, f = S.on(g)
@@ -226,7 +234,43 @@ def event_hall(S):
     front(b, [*q, q[0]], g - 1.5, y(0.4), **PINK)
     front(b, [*q, q[0]], y(0.4), y(5.4), part=hall, rows=1, **PINK)
     gable(b, [tuple(p) for p in np.roll(q, -int(np.argmax(np.hypot(*(np.roll(q, -1, 0) - q).T))), 0)], y(5.4), 5.5, over=0.7, wall=(ROSE, CONCRETE), color=(176, 182, 190), mat=CORRUGATED)
-    S.place("sj-event", "Domino’s Event Center", "Hall for the campus’s events, beside the garage.", q, g, y(11))
+    F = S.frame(1503.5, 1189.4, -1.9)
+    pale = {"color": (222, 214, 200), "mat": CONCRETE}
+    west, kitchen = F.rect(-32.4, -8.2, -19.3, 9.7), F.rect(-34.9, -2.2, -32.4, 4.0)
+    south = F.ring((-0.5, -20.0), (19.6, -25.2), (19.6, -9.8), (-0.5, -9.8))
+    low = F.ring((-17.6, -15.4), (-0.5, -20.0), (-0.5, -9.8), (-17.6, -9.8))
+    for r, h in ((west, 4.9), (kitchen, 2.4), (low, 3.6), (south, 4.9)):
+        front(b, [*r, r[0]], g - 1.5, y(h), **PINK)
+        roof(b, r, y(h - 0.5), parapet=0.5, wall=pale["color"], color=(230, 228, 222))
+    equipment(f, west, y(4.4), seed=11, density=2.2, big=False)
+    equipment(f, low, y(3.1), seed=12, density=1.4, big=False)
+    # The southern wing repeats the hall's gable as a plain screen.
+    screen = ((-25.2, 5.9), (-18.0, 9.0), (-10.8, 5.9))
+    for u, line in ((19.6, screen), (19.0, screen[::-1])):
+        b.flat([F.at(u, line[0][0], y(4.8)), F.at(u, line[2][0], y(4.8)), *(F.at(u, v, y(h)) for v, h in line[::-1])], [(0, 1, 2, 3, 4)], **PINK)
+    for (v0, h0), (v1, h1) in zip(screen, screen[1:]):
+        b.beam(F.at(19.3, v0, y(h0 + 0.06)), F.at(19.3, v1, y(h1 + 0.06)), 0.8, 0.16, **pale)
+    for u in (-19.4, 19.4):
+        for v in (-9.2, 9.2):
+            b.box(F.at(u, v, y(4.0)), (1.9, 10.4, 1.9), yaw=F.heading, **pale)
+    # Red frames, two beams deep, and white canopies over the doors in the middle of both gables.
+    red = {"color": (176, 40, 46), "mat": PAINT}
+    for rows, h in (((8.5, 2.0, -3.6, -9.3), 6.6), ((-11.5, -15.5, -20.8, -24.9), 5.6)):
+        for v in rows:
+            b.box(F.at(21.9, v, y(h / 2 - 0.5)), (0.42, h + 1.0, 0.42), yaw=F.heading, **red)
+        for u in (21.0, 21.9):
+            for k in (h - 0.2, h - 1.5):
+                b.beam(F.at(u, rows[0], y(k)), F.at(u, rows[-1], y(k)), 0.24, 0.3, **red)
+        for v in (*rows, *(0.5 * (p + r) for p, r in zip(rows, rows[1:]))):
+            b.beam(F.at(19.5, v, y(h - 0.2)), F.at(21.9, v, y(h - 0.2)), 0.2, 0.26, **red)
+        m = 0.5 * (rows[1] + rows[2])
+        b.prism(shapely.Polygon(ccw(F.rect(19.6, m - 1.8, 22.6, m + 1.8))), y(3.1), y(3.6), bottom=True, color=(236, 234, 228), mat=PAINT)
+        f.box(F.at(21.0, m, y(3.08)), (0.8, 0.05, 0.8), yaw=F.heading, color=(255, 240, 214), mat=LAMP, light=1.0, prog=WITH_LAMPS)
+    doors = b.glazing(bay=2.0, storey=3.1, w=1.9, h=2.9, recess=0.05, mull=(0.95, 2.2), bar=0.08, frame=(150, 40, 46), glass=(40, 58, 66), mirror=0.3, blinds=0.0, use=CIVIC, seed=0.52, level=0.02)
+    front(b, [F(19.62, -23.0), F(19.62, -12.8)], y(0.1), y(3.2), part=doors, rows=1, **PINK)
+    S.place("sj-event", "Domino’s Event Center", "Hall for the campus’s events, beside the garage.", q, g, y(11), also=[west, south, low])
+    # Parked cars and trees stand where the maps put another building.
+    S.clear(S.local([(1480.4, 1203.2), (1463.8, 1207.9), (1461.4, 1199.6), (1478.0, 1194.8)]))
 
 
 def data_center(S):

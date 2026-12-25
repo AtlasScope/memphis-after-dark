@@ -150,8 +150,8 @@ export class Take implements Course {
 
 /** Per second: how quickly the camera changes its seat beside or behind the thing it rides with. */
 const SEAT = 4
-/** Scene seconds per real second that no clock here runs at: beyond them it has been set to another time. */
-const LEAP = 8000
+/** A step of the clock so many times as long as the last one, and a third of a minute more: it has been set to another time. */
+const LEAP = 5
 
 /** Behind and above something that moves, looking at it; or close by its shoulder, looking where it goes. */
 export class Ride implements Course {
@@ -171,8 +171,8 @@ export class Ride implements Course {
   private farTo: number
   private low = new Spring()
   private started = false
-  /** Time and heading of the thing at the last frame. */
-  private last = { ms: 0, heading: 0 }
+  /** Time, how far the clock had come, and heading of the thing at the last frame. */
+  private last = { ms: 0, step: 0, heading: 0 }
   private recent = { spin: 0, tip: 0 }
 
   constructor(
@@ -200,9 +200,10 @@ export class Ride implements Course {
     const at: Vec = [q.x, -q.z, q.y + Math.min(14, 1.2 + 0.03 * this.target.length)]
     const first = !this.started
     // When the clock is set to another time the thing is elsewhere, and the camera with it: the same picture there.
-    const leapt = !first && dt > 0 && Math.abs(ms - this.last.ms) > LEAP * 1000 * dt
+    const step = first ? 0 : Math.abs(ms - this.last.ms)
+    const leapt = dt > 0 && step > LEAP * this.last.step + 20000
     if (leapt) heading.set(heading.value + wrap(q.heading - this.last.heading), heading.speed)
-    this.last = { ms, heading: q.heading }
+    this.last = { ms, step, heading: q.heading }
     if (first) {
       this.started = true
       heading.set(q.heading)
@@ -228,7 +229,7 @@ export class Ride implements Course {
     const high = -d[2] * reach - low
     const up = low + (high + Math.sqrt(high * high + 4)) / 2
     const flat = Math.hypot(d[0], d[1]) * reach
-    return { pose: { east, north, up: at[2] + up, yaw, pitch: Math.atan2(-up, flat), fov: aid.lens(42 + 10 * lead) }, reach: Math.hypot(flat, up) }
+    return { pose: { east, north, up: at[2] + up, yaw, pitch: Math.atan2(-up, flat), fov: aid.lens(42 + 10 * lead) }, reach: Math.hypot(flat, up), elsewhere: leapt }
   }
 
   /** The visitor may look at it from any side without letting go of it. */

@@ -12,6 +12,7 @@ from scipy.ndimage import map_coordinates, maximum_filter, median_filter
 from shapely.geometry import LineString
 
 import common
+from flags import britain, fly, france, hung, spain, tennessee, united_states
 from kit import *
 
 PAVER, BAND = (145, 126, 119), (168, 160, 153)
@@ -21,6 +22,7 @@ RIVER_STONE = (176, 160, 138)
 LIFT = 0.10  # the paving lies this far above the surveyed ground, clear of the coarser terrain drawn below it
 STEP = 3.05  # ten feet between the pale bands, twice that on the mall
 HOME = SITES["plaza"]
+NATIONS = [united_states, tennessee, france, spain, britain]
 
 
 class Ground:
@@ -175,43 +177,13 @@ def fountain(m, f):
     m.lathe([(0.75, 0.62), (0.75, 1.0), (0.45, 1.12), (0.0, 1.12)], center=up((-87.0, -1.5), 0.0), sides=12, color=(150, 96, 70), mat=METAL)
 
 
-def nation(k):
-    """The colours of a flag as a function of place on the cloth: s from the pole, t from the top."""
-    RED, WHITE, BLUE, GOLD = (186, 34, 44), (236, 236, 232), (32, 52, 116), (240, 184, 40)
-
-    def britain(s, t):
-        x, y = abs(s - 0.5) * 2, abs(t - 0.5) * 2
-        if x < 0.14 or y < 0.22:
-            return RED
-        return WHITE if x < 0.26 or y < 0.42 or abs(x - y) < 0.2 else BLUE
-
-    def tennessee(s, t):
-        d = np.hypot((s - 0.45) * 1.6, t - 0.5)
-        return BLUE if d < 0.24 or s > 0.94 else WHITE if d < 0.32 or s > 0.9 else RED
-
-    return [
-        ((5, 7), lambda s, t: BLUE if s < 0.4 and t < 0.54 else RED if int(t * 7) % 2 == 0 else WHITE),
-        ((8, 5), tennessee),
-        ((3, 1), lambda s, t: (BLUE, WHITE, RED)[min(int(s * 3), 2)]),
-        ((1, 4), lambda s, t: GOLD if 0.25 < t < 0.75 else RED),
-        ((8, 5), britain),
-    ][k]
-
-
 def flagpole(m, f, p, y, h, k, turn):
     """An aluminium pole on a stepped granite plinth, its flag hanging out on a light north-west air."""
     for half, top in ((1.15, 0.26), (0.62, 0.52)):
         (m if half > 1 else f).prism(box(p[0] - half, p[1] - half, p[0] + half, p[1] + half), y - 0.3, y + top, color=GRANITE, mat=STONE)
     m.tube([up(p, y + 0.5), up(p, y + h)], [0.09, 0.045], sides=6, color=(206, 208, 208), mat=METAL)
     f.lathe([(0.0, 0.0), (0.1, 0.06), (0.1, 0.16), (0.0, 0.22)], center=up(p, y + h), sides=6, color=(196, 160, 80), mat=METAL)
-    (nx, ny), look = nation(k)
-    w, d, c, s = 2.5, 1.55, np.cos(turn), np.sin(turn)
-    fold = max(1, -(-4 // nx))
-    at = lambda i, j: (p[0] + c * w * 0.9 * i, y + h - 0.35 - d * j - 0.42 * i**1.6, -(p[1] + s * w * 0.9 * i + 0.13 * np.sin(i * 9 + j * 1.2 + k) * i))
-    for i in range(nx * fold):
-        for j in range(ny):
-            i0, i1, j0, j1 = i / nx / fold, (i + 1) / nx / fold, j / ny, (j + 1) / ny
-            f.flat([at(i0, j1), at(i1, j1), at(i1, j0), at(i0, j0)], [(0, 1, 2, 3), (3, 2, 1, 0)], color=look((i0 + i1) / 2, (j0 + j1) / 2))
+    fly(f, NATIONS[k](), hung(p, y + h - 0.35, 2.5, 1.55, turn, droop=0.17, phase=1.3 * k))
 
 
 def bollard(m, f, p, y):
@@ -223,7 +195,7 @@ def bollard(m, f, p, y):
 
 def bowl(m, f, p, y, seed):
     """A cast bowl a metre and a half wide with evergreen in it."""
-    m.lathe([(0.34, 0.0), (0.36, 0.05), (0.52, 0.24), (0.68, 0.5), (0.77, 0.74)], center=up(p, y), sides=16, color=(136, 125, 116), mat=MATTE)
+    spun(m, [(0.34, 0.0), (0.36, 0.05), (0.52, 0.24), (0.68, 0.5), (0.77, 0.74)], up(p, y), color=(136, 125, 116), mat=MATTE)
     m.lathe([(0.77, 0.74), (0.81, 0.75), (0.81, 0.81), (0.70, 0.81), (0.67, 0.68), (0.0, 0.70)], center=up(p, y), sides=16, color=(136, 125, 116), mat=MATTE, smooth=False)
     bush(f, p, y + 0.64, 0.66, 0.68, seed)
 

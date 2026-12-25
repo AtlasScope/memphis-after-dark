@@ -181,7 +181,7 @@ def pipe(b, pts, r, sides=7, color=(178, 180, 178), mat=METAL, bend=None, ao=1.0
         la, le = np.linalg.norm(a - c), np.linalg.norm(e - c)
         k = min(bend or r * 2.6, la * 0.48, le * 0.48)
         s, t = c + (a - c) / la * k, c + (e - c) / le * k
-        out += [(1 - x) ** 2 * s + 2 * x * (1 - x) * c + x * x * t for x in (0, 0.35, 0.7, 1)]
+        out += [(1 - x) ** 2 * s + 2 * x * (1 - x) * c + x * x * t for x in ((0, 0.35, 0.7, 1) if r > 0.45 else (0, 0.5, 1))]
     out.append(q[-1])
     return b.tube(out, r, sides=sides, caps=False, color=color, mat=mat, ao=ao)
 
@@ -194,3 +194,28 @@ def offset(line, t):
     n = np.stack([-d[:, 1], d[:, 0]], 1)
     a, c = np.r_[n[:1], n], np.r_[n, n[-1:]]
     return p + (a + c) * t / np.maximum(1 + (a * c).sum(1, keepdims=True), 0.3)
+
+
+def capsules(b, A, C, r, sides=8, bulge=0.36, color=(178, 180, 178), mat=PAINT, ao=1.0):
+    """Round vessels lying or standing from A to C with domed ends, four rings each: the small change of a refinery."""
+    A, C = np.asarray(A, float).reshape(-1, 3), np.asarray(C, float).reshape(-1, 3)
+    n = len(A)
+    if not n:
+        return b
+    d, s, u, L = _axes(A, C, (0, 1, 0))
+    r = np.broadcast_to(np.asarray(r, float), (n,))[:, None]
+    a = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    o = np.cos(a)[None, :, None] * s[:, None] + np.sin(a)[None, :, None] * u[:, None]
+    P, N = [], []
+    for end, k, tip, lean in ((A, 0.06, -bulge, -4.0), (A, 1.0, 0.0, -0.25), (C, 1.0, 0.0, 0.25), (C, 0.06, bulge, 4.0)):
+        P.append(end[:, None] + o * (r * k)[:, None] + (d * r * tip)[:, None])
+        v = o + d[:, None] * lean
+        N.append(v / np.linalg.norm(v, axis=2, keepdims=True))
+    P, N = np.concatenate(P, 1).reshape(-1, 3), np.concatenate(N, 1).reshape(-1, 3)
+    j, k = np.arange(sides), (np.arange(sides) + 1) % sides
+    one = np.concatenate([np.concatenate([np.stack([j, k, k + sides], 1), np.stack([j, k + sides, j + sides], 1)]) + i * sides for i in range(3)])
+    tri = (one[None] + np.arange(n)[:, None, None] * 4 * sides).reshape(-1, 3)
+    e = np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]])
+    wrong = (e * N[tri].mean(1)).sum(1) < 0
+    tri[wrong] = tri[wrong][:, ::-1]
+    return b.add(P, N, tri, color=_each(color, n, 4 * sides), mat=mat, ao=ao)

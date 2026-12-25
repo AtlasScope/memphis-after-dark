@@ -19,6 +19,7 @@ export type Kind = 'tow' | 'riverboat' | 'launch' | 'dredge' | 'train' | 'trolle
 /** What a moving thing sounds like, judged from its channel, its name and its length. */
 export function kindOf(f: Followable): Kind | null {
   if (f.gaze) return null // in the sky, far above all sound
+  if (f.id.startsWith('flock-')) return null // geese have no engine; voices/flocks.ts lets them call
   const words = `${f.title} ${f.detail}`
   // Cars that are kept in the barn stand there with everything switched off.
   if (f.id.startsWith('trolley-barn')) return null

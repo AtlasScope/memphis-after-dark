@@ -7,15 +7,15 @@ import numpy as np
 import shapely
 
 from arch import cut_wall, flag
-from mesh_format import CONCRETE, CORRUGATED, HOSPITAL, MATTE, METAL, OFFICE, PAINT, PLANTING, STONE
+from mesh_format import CHURCH, CONCRETE, CORRUGATED, HOSPITAL, MATTE, METAL, OFFICE, PAINT, PLANTING, STONE
 
 from .parts import Site, beacon, dish, parapet, ribbon
 
-FACE, SILL, SOFFIT, STAIN = (200, 195, 186), (216, 212, 204), (168, 163, 154), (176, 170, 160)
-PANE = (18, 21, 25)
+FACE, SILL, SOFFIT, STAIN = (203, 194, 181), (214, 208, 197), (166, 160, 149), (172, 164, 152)
+PANE = (14, 15, 18)
 S, ROW0, LAST = 3.715, 106.34, 25
 ROW = lambda k: ROW0 - k * S
-HALF, BACK = 0.86, 0.85
+HALF, BACK, DEEP = 0.86, 0.85, 1.5  # DEEP: recess of the tallest row
 LIP = 1.44                 # height of the level bands; above them the sill leans back to the glass
 TOP, HEAD = 121.9, 112.75  # parapet, and the edge over the taller top row
 HIGH = (109.27, 111.4)     # glass of that row
@@ -25,16 +25,18 @@ SHORT = [(1.4, 12.4), (13.45, 21.15), (22.2, 33.2)]                             
 
 
 LATE = (0, 1, 7, 15)  # rows with light far into the evening, besides the tallest one: the top three in 2022, single ones in 2026
+PALE = (2, 3, 4)      # rows with something pale behind the whole width of their glass, in February 2026
 
 
 def windows(b):
-    kw = dict(frame=(44, 44, 46), glass=PANE, blinds=0.25, mirror=0.22, bar=0.03, recess=0.03, use=OFFICE)
+    kw = dict(frame=(44, 44, 46), glass=PANE, blinds=0.04, mirror=0.03, bar=0.03, recess=0.03, use=OFFICE)
     # A cell is as high as a storey, though only its lower part shows between the spandrels: lower cells would be averaged
-    # too early with distance, and every window of the tower would glow a little.
-    part = lambda h, seed, **look: ribbon(b, 1.275, S, h + 0.6, lift=(h - S) / 2, seed=seed, **(kw | look))
+    # too early with distance, and every window of the tower would glow a little. Lamps and blinds change from opening to opening.
+    part = lambda h, seed, **look: ribbon(b, 1.275, S, h + 0.6, panes=4, lift=(h - S) / 2, seed=seed, **(kw | look))
     late = dict(use=HOSPITAL, cool=0.0)  # lit two times out of three until ten at night, in a warmer white
     return {
-        "pane": part(2 * HALF, 0.81),
+        "pane": part(2 * HALF, 0.81, use=CHURCH),  # hardly ever lit in the evening, as photographs of 2015 and 2022 show it
+        "pale": part(2 * HALF, 0.84, use=CHURCH, glass=(112, 107, 97), blinds=0.0, mirror=0.0),
         "late": part(2 * HALF, 0.82, **late),
         "top": part(HIGH[1] - HIGH[0], 0.83, **late),
         "hall": ribbon(b, 1.23, 8.0, 8.4, across=2.6, seed=0.85, **(kw | dict(blinds=0.0, level=0.03))),
@@ -49,7 +51,9 @@ def crate(b, w, g, openings):
     foot = ROW(LAST) - HALF
     # Unbroken uprights between the openings.
     for a, c in zip(edges[::2], edges[1::2]):
-        w.boxes(b, [(a, c, foot, HEAD, -BACK, 0)], skip="TB" + ("L" if a == 0 else "") + ("R" if c == L else ""), **concrete)
+        ends = "TB" + ("L" if a == 0 else "") + ("R" if c == L else "")
+        w.boxes(b, [(a, c, foot, HEAD, -BACK, 0)], skip=ends, **concrete)
+        w.boxes(b, [(a, c, ROW(0) + HALF, HEAD, -DEEP, -BACK)], skip="F" + ends, ao=0.6, **concrete)
     a, c = (np.array(q) for q in zip(*openings))
     k = np.arange(LAST)
     s0, z = [q.ravel() for q in np.meshgrid(a, ROW(k + 1) + HALF, indexing="ij")]
@@ -60,18 +64,32 @@ def crate(b, w, g, openings):
     # The top row is taller and lies under a slanting head.
     w.moulds(b, a, c, ROW(0) + HALF, [(-BACK, 0), (0, 0)], ends=False, color=SOFFIT, mat=CONCRETE, ao=0.5)
     w.moulds(b, a, c, ROW(0) + HALF, [(0, 0), (0, 1.4)], ends=False, **concrete)
-    w.moulds(b, a, c, ROW(0) + HALF, [(0, 1.4), (-BACK, HIGH[0] - ROW(0) - HALF)], ends=False, color=STAIN, mat=CONCRETE)
-    w.moulds(b, a, c, HIGH[1], [(-BACK, 0), (0, HEAD - HIGH[1])], ends=False, color=STAIN, mat=CONCRETE, ao=0.7)
+    w.moulds(b, a, c, ROW(0) + HALF, [(0, 1.4), (-DEEP, HIGH[0] - ROW(0) - HALF)], ends=False, color=STAIN, mat=CONCRETE)
+    w.moulds(b, a, c, HIGH[1], [(-DEEP, 0), (0, HEAD - HIGH[1])], ends=False, color=FACE, mat=CONCRETE)
     for p, q in openings:
-        n = max(1, round((q - p) / 2.55))
+        n = max(1, round((q - p) / 2.55)) / 2
         for k in range(LAST + 1):
-            w.wall(b, p, q, ROW(k) - HALF, ROW(k) + HALF, d=-BACK, part=g["late" if k in LATE else "pane"], cols=n, rows=2 * HALF / S, color=(60, 60, 62), mat=PAINT)
-        w.wall(b, p, q, *HIGH, d=-BACK, part=g["top"], cols=n, rows=(HIGH[1] - HIGH[0]) / S, color=(60, 60, 62), mat=PAINT)
+            w.wall(b, p, q, ROW(k) - HALF, ROW(k) + HALF, d=-BACK, part=g["late" if k in LATE else "pale" if k in PALE else "pane"], cols=n, rows=2 * HALF / S, color=(60, 60, 62), mat=PAINT)
+        w.wall(b, p, q, *HIGH, d=-DEEP, part=g["top"], cols=n, rows=(HIGH[1] - HIGH[0]) / S, color=(60, 60, 62), mat=PAINT)
     # Blank band and its joints.
-    w.wall(b, 0, L, HEAD, TOP, **concrete)
+    streaked(b, w)
     joints = [(p + q) / 2 for p, q in zip(edges[2:-1:2], edges[1:-1:2])] if len(openings) > 3 else np.linspace(0, L, 6)[1:-1]
     w.boxes(b, [(x - 0.03, x + 0.03, HEAD, TOP, 0, 0.012) for x in joints], skip="LRTB", color=(158, 152, 143))
     w.boxes(b, [(0, L, 115.0, 115.05, 0, 0.012)], skip="LRTB", color=(158, 152, 143))
+
+
+def streaked(b, w):
+    """The blank band under the roof, with the dark runs that half a century of rain has drawn on it from the edge down."""
+    rng = np.random.default_rng(int(w.length * 10) + ord(w.site.key[0]))
+    n = int(w.length / 0.8)
+    s, z = np.linspace(0, w.length, n + 1), np.array([HEAD, HEAD + 4.5, TOP])
+    run = np.convolve(rng.uniform(0, 1, n + 3), (0.25, 0.5, 0.25), "valid") ** 2
+    tone = np.stack([np.ones(n + 1), 1 - 0.14 * run, 0.9 - 0.3 * run], 1)
+    q = np.concatenate([w.pts(s, h) for h in z])
+    k = np.concatenate([np.arange(n) + j * (n + 1) for j in range(2)])
+    tri = np.concatenate([np.stack([k, k + 1, k + n + 2], 1), np.stack([k, k + n + 2, k + n + 1], 1)])
+    uv = np.stack([np.tile(s, 3), np.repeat(z - HEAD + HEAD % 7.2, n + 1)], 1)
+    b.add(q, np.tile(w.out, (len(q), 1)), tri, color=np.array(FACE) * tone.T.reshape(-1, 1), mat=CONCRETE, uv=uv)
 
 
 def disc(b, w):
@@ -81,9 +99,9 @@ def disc(b, w):
     stem = shapely.Polygon([(-1.0, 0.92), (0.72, 0.92), (0.72, -2.05), (1.15, -2.05), (1.15, -2.85), (-1.05, -2.85), (-1.05, -2.05), (-0.55, -2.05), (-0.55, 0.2), (-1.0, 0.2)])
     letter = shapely.union_all([dot, stem])
     disk = shapely.Point(0, 0).buffer(r, quad_segs=14)
-    w.plate(b, disk.difference(letter), 0.0, 0.42, at=((s, z),), color=(204, 40, 34), side=(150, 28, 26), mat=PAINT, light=0.005)
+    w.plate(b, disk.difference(letter), 0.0, 0.42, at=((s, z),), color=(188, 32, 30), side=(130, 24, 23), mat=PAINT, light=0.005)
     w.plate(b, letter, 0.0, 0.42, at=((s, z),), color=(246, 244, 240), mat=PAINT, light=0.02)
-    w.text(b, "bank", 20.35, 115.75, 3.85, d=0.05, font="roboto-slab", weight=700, align="left", spacing=-0.05, depth=0.3, side=(44, 42, 42), color=(66, 63, 62), mat=PAINT)
+    w.text(b, "bank", 20.35, 115.75, 3.85, d=0.05, font="roboto-slab", weight=700, align="left", spacing=-0.05, depth=0.3, side=(40, 38, 38), color=(58, 55, 54), mat=PAINT)
 
 
 def shaft(b, fine, s, g):

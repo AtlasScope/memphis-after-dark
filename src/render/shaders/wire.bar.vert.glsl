@@ -8,7 +8,7 @@
 uniform float uPixel;
 uniform vec4 uSteps; // metres: small parts end, single members end, whole street poles end, whole towers end
 uniform float uStreet; // number of the first street pole
-in uint aBar;        // support, and in the lowest 15 bits the bar
+in uint aBar;        // support, and in the lowest 15 bits the bar, counted within its kind
 out vec3 vWorld;
 out vec4 vPlace;     // THIN: pixels from the middle line, half the width in pixels, metres along, metres of one pixel. SOLID: turn round the bar or number of the side, metres along it, radius, place across a side or, on angle steel, how open the spot is to the sky
 out float vUp;       // metres above the foot
@@ -32,9 +32,10 @@ vec2 section(int shape, int i) {
 #endif
 
 void main() {
-  int id = int(aBar >> 15), n = int(aBar & 32767u) * 3;
-  vec4 A = texelFetch(tBar, spot(n), 0), B = texelFetch(tBar, spot(n + 1), 0), C = texelFetch(tBar, spot(n + 2), 0);
+  int id = int(aBar >> 15);
   Support s = supportOf(id);
+  int n = barOf(aBar, s);
+  vec4 A = texelFetch(tBar, spot(n), 0), B = texelFetch(tBar, spot(n + 1), 0), C = texelFetch(tBar, spot(n + 2), 0);
   int look = int(C.x + 0.5), stuff = look & 15, level = int(C.z + 0.5);
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   if (stuff == HANGER && s.pull) return;
@@ -62,9 +63,11 @@ void main() {
   float t = position.x, r = mix(A.w, B.w, t) * (stuff == WOOD && street ? s.girth : 1.0);
   vec3 p = mix(a, b, t);
   vAxis = axis;
-  vLook = vec4(float(look), C.y * fade, s.tone, fract(float(id) * 0.61803 + float(n) * 0.137));
+  // The share of steel in what stands for many bars gains as much as single thin bars do, see plainer() in wire_light
+  float dense = C.y < 0.95 ? 1.0 - pow(1.0 - C.y, clamp(uPixel / 0.00038, 1.0, 1.7)) : C.y;
+  vLook = vec4(float(look), dense * fade, s.tone, fract(float(id) * 0.61803 + float(n) * 0.137));
 #ifdef SOLID
-  vec3 ref = abs(axis.y) > 0.94 ? turned(vec3(0.0, 0.0, 1.0), s.heading) : vec3(0.0, 1.0, 0.0);
+  vec3 ref = abs(axis.y) > 0.94 ? turned(vec3(cos(C.w), 0.0, sin(C.w)), s.heading) : vec3(0.0, 1.0, 0.0);
   vec3 u = normalize(cross(axis, ref)), w = cross(u, axis);
   int shape = (look & SQUARE) == 0 ? 0 : stuff <= RUST ? 2 : 1;
   if (shape == 2) {

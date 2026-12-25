@@ -179,15 +179,15 @@ def shell(S, a, c, outline, holes=(), thick=0.75, stone=ROCK, brick=SOOTY):
     return f
 
 
-def soot(f, s0, s1, y0, y1, dark=0.75, color=(164, 146, 114), mat=STONE):
-    """Smoke stain over an opening, thinning upwards and to the sides."""
+def soot(f, s0, s1, y0, y1, dark=0.75):
+    """Smoke stain on the broken stone over an opening, thinning upwards and to the sides."""
     m, r = 7, 5
     s, y = np.meshgrid(np.linspace(s0, s1, m), np.linspace(y0, y1, r))
     h, w = (y - y0) / (y1 - y0), np.abs(2 * (s - s0) / (s1 - s0) - 1)
     k = dark * np.clip(1 - h, 0, 1) ** 0.8 * np.clip(1 - w ** 3, 0, 1)
-    col = np.array(color)[None] * (1 - k.ravel()[:, None]) + np.array(CHAR)[None] * k.ravel()[:, None]
+    col = np.array(ROCK["color"])[None] * (1 - k.ravel()[:, None]) + np.array(CHAR)[None] * k.ravel()[:, None]
     i = (np.arange(r - 1)[:, None] * m + np.arange(m - 1)).ravel()
-    f.b.add(f.lay(np.stack([s.ravel(), y.ravel()], 1), 0.02), np.tile(f.normal, (m * r, 1)), np.concatenate([np.stack([i, i + 1, i + m + 1], 1), np.stack([i, i + m + 1, i + m], 1)]), color=col, uv=np.stack([s.ravel(), y.ravel() - FOOT], 1), mat=mat)
+    f.b.add(f.lay(np.stack([s.ravel(), y.ravel()], 1), 0.02), np.tile(f.normal, (m * r, 1)), np.concatenate([np.stack([i, i + 1, i + m + 1], 1), np.stack([i, i + m + 1, i + m], 1)]), color=col, uv=np.stack([s.ravel() + ROCKFACED, y.ravel() - FOOT], 1), mat=STONE)
 
 
 def rubble(b, d, rng, c, ru, rv, h, n, colors, y=0.0, size=(0.25, 0.75), mat=STONE):

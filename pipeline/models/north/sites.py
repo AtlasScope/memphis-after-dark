@@ -174,9 +174,10 @@ def garage4(S, T):
 
 
 def plant_yard(S, T):
-    """Open yard beside the data center: four blue chiller modules on a concrete pad, two dark tanks, generators.
+    """Open yard beside the data center: four blue chiller modules on a concrete pad, two dark tanks, generators, a cooling tower.
 
-    The survey of 2017 has the western tank; the other one looks the same in the picture of 2025.
+    The survey of 2017 has the western tank, the cooling tower and the two northern generators, and gives their heights; the
+    other tank looks the same in the picture of 2025, and the heights of the rest are guesses.
     """
     b, f = S.main, S.fine
     A = S.frame(2095.5, 904.6, -50.2)
@@ -207,12 +208,29 @@ def plant_yard(S, T):
         for h in np.arange(0.5, 10.5, 0.33):
             f.beam(rail[0] + (0, h, 0), rail[1] + (0, h, 0), 0.03, 0.03, caps=False, color=(150, 154, 156), mat=METAL)
     B = S.frame(2112, 948, -16)
-    for v, n in ((5.2, 13.0), (-0.6, 13.0), (-9.6, 16.0)):
-        r = B.rect(-n / 2 - 1, v - 1.7, n / 2 - 1, v + 1.7)
-        front(b, [*ccw(r), ccw(r)[0]], g - 0.2, g + 3.6, color=(98, 108, 108), mat=CORRUGATED)
-        lid(b, r, g + 3.6, color=(92, 104, 104), mat=PAINT)
-        f.box(B.at(n / 2 - 3.4, v, g + 4.0), (3.0, 0.8, 2.6), yaw=B.heading, color=(70, 78, 80), mat=PAINT)
-    S.place("sj-yard", "St. Jude plant yard", "Chillers, generators and two round tanks beside the data center. Only one of the tanks stood here in 2017.", pad, g, g + 10.2)
+    g1 = level(71.0)
+    for v, h, tone in ((4.7, 5.2, (112, 124, 116)), (-0.6, 5.2, (112, 124, 116)), (-9.0, 4.6, (70, 78, 82))):
+        r = B.rect(-8.8, v - 1.8, 7.6, v + 1.8)
+        front(b, [*ccw(r), ccw(r)[0]], g1 - 0.6, g1 + h, color=tone, mat=CORRUGATED)
+        lid(b, r, g1 + h, color=tone, mat=PAINT)
+        f.box(B.at(5.4, v, g1 + h + 0.3), (3.2, 0.6, 2.8), yaw=B.heading, color=(104, 128, 146), mat=PAINT)
+        f.tube([B.at(-6.4, v, g1 + h - 0.1), B.at(-6.4, v, g1 + h + 1.5)], 0.22, sides=8, color=(150, 152, 150), mat=METAL)
+    # Cooling tower of three cells: louvers all round, fans on top.
+    fans(b, B, -23.5, -14.3, -18.0, -1.6, g1 + 4.4, 3, 1, r=2.0, color=(196, 200, 200), h=1.9)
+    r = B.rect(-23.4, -14.2, -18.1, -1.7)
+    front(b, [*r, r[0]], g1 - 0.6, g1 + 4.4, color=(96, 100, 102), mat=CORRUGATED)
+    for box, h in (((-28.4, 7.4, -17.5, 10.6), 3.3), ((-23.6, 3.9, -17.2, 7.4), 3.6)):
+        r = B.rect(*box)
+        front(b, [*r, r[0]], g1 - 0.6, g1 + h, color=(120, 122, 128), mat=CORRUGATED)
+        lid(b, r, g1 + h, color=(74, 74, 84), mat=PAINT)
+    for u, v in ((-27.6, -20.6), (-24.6, -20.4)):
+        b.lathe([(1.15, -0.5), (1.15, 2.9), (0.8, 3.3), (0.0, 3.45)], center=B.at(u, v, g1), sides=18, smooth=True, color=(226, 228, 226), mat=PAINT)
+    for k in range(3):
+        f.tube([B.at(-31.0, -17.4 + 0.5 * k, g1 + 3.9), B.at(-18.4, -17.4 + 0.5 * k, g1 + 3.9), B.at(-18.4, -14.2, g1 + 3.9)], 0.16, sides=7, color=(190, 192, 190), mat=PAINT)
+    for u in (-30.0, -24.4, -18.6):
+        f.box(B.at(u, -16.9, g1 + 1.7), (0.2, 4.4, 1.5), yaw=B.heading, color=(150, 152, 150), mat=PAINT)
+    north = [B(*p) for p in ((-30.0, 12.0), (12.0, 12.0), (12.0, -12.5), (-24.0, -12.5), (-30.0, -5.0))]
+    S.place("sj-yard", "St. Jude plant yard", "Chillers, generators and two round tanks beside the data center. Only one of the tanks stood here in 2017.", pad, g, g + 10.2, also=[north])
 
 
 def chicken(S, T):

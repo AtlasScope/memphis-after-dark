@@ -8,7 +8,7 @@ Where no survey reaches, the neighbours on the line decide alone.
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-from grid_match import PULLED, STEP, match, rooms
+from grid_match import POLES, PULLED, STEP, match, rooms
 
 
 def steel_at(p):
@@ -62,6 +62,41 @@ def look(p, shapes, kinds):
         if f and f[0]["gain"] > max(own + 12, 1.35 * own) and (not best or f[0]["gain"] > best[0]["gain"]):
             best = [r | dict(turn=float(turn)) for r in f]
     return best or fits
+
+
+def mast(p, fits, shapes, kinds):
+    """The points of a bare pole are few and those of a tree beside it many, so the tree may win. If wires run on well above
+    what was found, and either a column of points stands between them or little speaks for what was found, the crowns are
+    taken away and only poles are tried."""
+    if not fits:
+        return fits
+    cut = min(f["height"] for f in fits if f["gain"] > fits[0]["gain"] - 3) + 1.0
+    q = p[(p[:, 2] > cut) & (np.abs(p[:, 0]) < 9) & (np.abs(p[:, 1]) < 8)]
+
+    def levels(a, c):
+        return np.unique(np.floor(q[np.hypot(q[:, 0] - a, q[:, 1] - c) < 0.7, 2] * 2)) / 2
+
+    def wires(a, c):
+        """At how many heights something runs along the line beside a place: tight bundles of points, metres apart."""
+        beside = q[(np.abs(q[:, 0] - a) > 2) & (np.abs(q[:, 1] - c) < 4)]
+        beside = beside[np.argsort(beside[:, 2])]
+        parts = np.split(beside, np.flatnonzero(np.diff(beside[:, 2]) > 1.2) + 1)
+        return sum(len(r) >= 3 and np.std(r[:, 1]) < 1.2 and np.ptp(r[:, 2]) < 2.5 for r in parts)
+
+    best = None
+    for a, c in np.unique(np.round(q[np.abs(q[:, 0]) < 6, :2] * 2) / 2, axis=0):
+        n = levels(a, c)
+        if len(n) >= 5 and np.ptp(n) >= 5 and (best is None or len(n) > best[0]):
+            best = (len(n), a, c)
+    if best and wires(*best[1:]) >= 2 and best[0] >= max(len(levels(best[1] + d, best[2])) for d in (-3.5, -2.5, 2.5, 3.5)) + 2:
+        n, a, c = best
+        keep = (p[:, 2] > cut) | (np.hypot(p[:, 0] - a, p[:, 1] - c) < 0.7)
+    elif fits[0]["gain"] < 25 and len(q) >= 12 and wires(0.0, float(np.median(q[:, 1]))) >= 2:
+        a, keep = 0.0, p[:, 2] > cut
+    else:
+        return fits
+    poles = match(p[keep], a, shapes, [k for k in kinds if k in POLES])
+    return poles if poles and poles[0]["gain"] > PLAIN and poles[0]["height"] > cut + 3 else fits
 
 
 def candidates(kv):
@@ -261,7 +296,7 @@ def main():
         p = max(s["lidar"], key=lambda t: len(t[2]))[2] / 20.0 if s["lidar"] else np.zeros((0, 3))
         p = p[p[:, 2] < 115]
         kv = max(volts(way[w]["tags"]) for w in s["line"])
-        done[k] = look(p, shapes, candidates(kv)) if len(p) >= 20 else []
+        done[k] = mast(p, look(p, shapes, candidates(kv)), shapes, candidates(kv)) if len(p) >= 20 else []
         n += 1
         if n % 200 == 0:
             f.write_bytes(pickle.dumps(done))

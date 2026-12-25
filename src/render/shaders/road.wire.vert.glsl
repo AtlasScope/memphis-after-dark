@@ -20,7 +20,7 @@ void main() {
   float dist = max(length(toCam), 0.05), px = dist * uPixel;
   vec3 side = cross(along, toCam / dist);
   side /= max(length(side), 1e-3);
-  float wide = aFrom.w / px + 1.0;
+  float wide = 1.7 * aFrom.w / px + 1.0;
   p += side * position.y * wide * px;
   vWorld = p;
   vAlong = along;

@@ -1,5 +1,5 @@
 /** Street lamps and everything else that lights the ground: the map of their light and the lamps themselves. */
-import { AdditiveBlending, BufferAttribute, DynamicDrawUsage, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, ShaderMaterial, Box3, Vector3, Vector4 } from 'three'
+import { AdditiveBlending, BufferAttribute, DynamicDrawUsage, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, ShaderMaterial, Box3, Vector3, Vector4, type Texture } from 'three'
 import { clamp, lerp, smoothstep } from '../core/math'
 import { G, SKY, globals } from '../render/globals'
 import { pupil } from '../render/Lighting'
@@ -209,7 +209,8 @@ export class StreetLights implements System {
   private middle = { e: 0, n: 0 }
   private lit = { through: 0, led: 0, dead: 0, game: 0, old: 0 }
   private look = new Vector3()
-  private metered = { at: new Vector3(1e9, 0, 0), look: new Vector3(), lens: 1, version: -1, open: 1 }
+  private metered = { at: new Vector3(1e9, 0, 0), look: new Vector3(), lens: 1, version: -1, out: 0, open: 1, lit: 1 }
+  private districts: Districts | null = null
 
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
@@ -278,7 +279,10 @@ export class StreetLights implements System {
     const half = Math.atan(Math.tan((c.fov * Math.PI) / 360) * c.aspect)
     for (const p of this.posts) {
       if (this.festive) p.show(this.festive.extras)
-      p.dead = dead
+      p.burn.dead = dead
+      p.burn.led = led
+      p.burn.old = lit.old
+      p.burn.night = G.uLampOn.value > 0
       p.update(c.position, this.look, lens, half)
     }
 
@@ -299,14 +303,17 @@ export class StreetLights implements System {
   /**
    * At night one exposure does not fit all streets: Beale Street has twenty times the light of a side street in Midtown. As a
    * photographer would, the aperture closes in bright streets and opens in dark ones, half way, so that bright ones still look
-   * brighter. For the view from high up it opens a little.
+   * brighter. For the view from high up it opens a little. While part of the city has no power it matters whether the lamps
+   * burn right here.
    */
   private adapt(f: Frame, map: LightMap): void {
     const m = this.metered
     const c = f.camera.position
     const lens = Math.max(1, lensOf(f.camera.fov))
-    if (map.version !== m.version || c.distanceTo(m.at) > 1.5 + c.y * 0.02 || this.look.dot(m.look) < Math.cos(0.077 / lens) || Math.abs(lens / m.lens - 1) > 0.1) {
+    const out = G.uOutage.value
+    if (map.version !== m.version || out !== m.out || c.distanceTo(m.at) > 1.5 + c.y * 0.02 || this.look.dot(m.look) < Math.cos(0.077 / lens) || Math.abs(lens / m.lens - 1) > 0.1) {
       m.version = map.version
+      m.out = out
       m.at.copy(c)
       m.look.copy(this.look)
       m.lens = lens
@@ -314,28 +321,67 @@ export class StreetLights implements System {
       const above = Math.max(c.y - ground - 2, 0)
       const low = 1 - smoothstep(60, 220, above)
       const flat = Math.hypot(this.look.x, this.look.z) || 1
+      const places = low > 0 ? AHEAD.length * 2 : 0
+      if (out > 0) this.districts ??= new Districts(G.tFeeder.value)
       let sum = 0
       let known = 0
-      for (let i = 0; i < (low > 0 ? 10 : 0); i++) {
+      let on = 0
+      for (let i = 0; i < places; i++) {
         const ahead = (AHEAD[i >> 1]! * lens + above) / flat
         const side = (i & 1 ? 8 : -8) / flat
-        const lux = map.luxAt(c.x + this.look.x * ahead + this.look.z * side, -(c.z + this.look.z * ahead - this.look.x * side))
+        const east = c.x + this.look.x * ahead + this.look.z * side
+        const north = -(c.z + this.look.z * ahead - this.look.x * side)
+        on += out > 0 ? this.districts!.on(east, north, out) : 1
+        const lux = map.luxAt(east, north)
         if (!lux) continue
         sum += Math.log(lux.lamps + lux.shops * openShops(G.uHour.value) + 0.5)
         known++
       }
       const street = known ? clamp(Math.sqrt(5 / Math.exp(sum / known)), 0.35, 1.7) : 1
       m.open = lerp(1, street, low) * lerp(1, 1.6, smoothstep(1200, 6000, above))
+      m.lit = lerp(1 - out, places ? on / places : 1, low)
     }
-    // While the sky is bright, or the power is out, the exposure of the whole scene is right.
-    const share = smoothstep(4.5, 9.5, -f.light.sun.altitude) * (1 - G.uOutage.value)
-    const stops = -Math.log2(m.open) * share
+    // While the sky is bright, the exposure of the whole scene is right.
+    const stops = streetStops(m.open, m.lit, 1 - out) * smoothstep(4.5, 9.5, -f.light.sun.altitude)
     pupil.stops = f.still ? stops : lerp(stops, pupil.stops, Math.exp(-f.dt * 1.4))
   }
 }
 
 /** Metres ahead of the camera at which the light is metered. */
 const AHEAD = [6, 20, 38, 60, 90]
+
+/** Light for which updateLighting() exposes the picture at night when a share of all lamps burns. */
+const exposed = (power: number): number => lerp(0.00006, 0.00065, power)
+
+/**
+ * Stops by which the eye closes in a street, on top of the exposure for the whole city: `open` follows from the light on the
+ * street, `lit` is the share of the ground ahead that has power, `city` that of the whole city. In a dark block it opens only
+ * half as far as the darkness asks for, or it would not look dark.
+ */
+export function streetStops(open: number, lit: number, city: number): number {
+  const change = Math.log2(exposed(lit) / exposed(city))
+  return change * (change < 0 ? 0.5 : 1) - Math.log2(open) * lit
+}
+
+/** The picture of the power districts, read here and not on the graphics card. */
+class Districts {
+  private g: OffscreenCanvasRenderingContext2D | null = null
+
+  constructor(picture: Texture) {
+    const image = picture.image as ImageBitmap
+    if (typeof OffscreenCanvas !== 'undefined') this.g = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true })
+    this.g?.drawImage(image, 0, 0)
+  }
+
+  /** 1 where the lamps burn while a share of the city is without power, else 0. The same as powerAt() in the shaders. */
+  on(east: number, north: number, outage: number): number {
+    if (!this.g) return 1
+    const r = G.uFeederRect.value
+    const x = Math.floor((east - r.x) * r.z * this.g.canvas.width)
+    const y = Math.floor((north - r.y) * r.w * this.g.canvas.height)
+    return this.g.getImageData(x, y, 1, 1).data[0]! / 255 >= outage ? 1 : 0
+  }
+}
 
 /** Share of shopfront light still on at an hour of the night. */
 function openShops(hour: number): number {

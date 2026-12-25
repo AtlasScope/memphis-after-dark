@@ -40,7 +40,7 @@ vec3 cabin(vec3 p, vec3 d, float tint) {
   vec3 hit = p + d * t;
   vec3 up = skyIrradiance(vec3(0.0, 1.0, 0.0));
   vec3 room = up * 0.055; // what falls on seats and people through the panes
-  if ((vWhat.w & CABIN) != 0) room += vec3(1.0, 0.97, 0.9) * 0.11 * uExposure;
+  if ((vWhat.w & CABIN) != 0) room += vec3(1.0, 0.97, 0.9) * 0.036 * uExposure;
   vec3 seen = room * 0.045 / PI;
   bool roof = t == way.y && d.y > 0.0;
   if (roof) seen = room * 0.3 / PI;
@@ -156,7 +156,7 @@ void main() {
       vec3 d = normalize(vLocal - vEye.xyz);
       seen = near > 0.0 ? cabin(vLocal, d, tint) * tint : vec3(0.0);
       vec3 plain = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.018 * tint;
-      if ((vWhat.w & CABIN) != 0) plain += vec3(1.0, 0.97, 0.9) * 0.006 * uExposure;
+      if ((vWhat.w & CABIN) != 0) plain += vec3(1.0, 0.97, 0.9) * 0.0024 * uExposure;
       seen = mix(plain, seen, near) * (1.0 - pow(1.0 - nv, 5.0)) * (1.0 - film);
     }
     s.albedo = vec3(0.19, 0.165, 0.135) * film * 0.25;

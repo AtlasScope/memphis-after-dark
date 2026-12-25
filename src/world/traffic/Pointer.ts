@@ -9,7 +9,7 @@ import type { Core } from './Core'
 import { MODEL } from './fleet'
 import { colorName } from './paint'
 import type { Parked } from './Parked'
-import { called, errand, owner, story } from './stories'
+import { called, errand, owner, ride, story } from './stories'
 import type { Wide } from './Wide'
 
 export interface Known {
@@ -117,7 +117,7 @@ export class Pointer {
       id: `road-${route}-${id}`,
       channel: 'road',
       title: called(model, trailer, colorName(paint)),
-      detail: story(errand(ms, model, trailer, toward[route]!, seed, game), street(a, b, 1), street(b - 1, a - 1, -1), p.speed),
+      detail: model >= MODEL.carriage ? ride(model, p.speed, ms) : story(errand(ms, model, trailer, toward[route]!, seed, game), street(a, b, 1), street(b - 1, a - 1, -1), p.speed),
       basis: 'simulated',
       length: bodies.models[model]!.size[0] + (trailer ? bodies.models[trailer]!.size[0] : 0),
       pose: (at) => {
@@ -148,13 +148,15 @@ export class Pointer {
     }
   }
 
-  private last = { second: NaN, list: [] as Followable[] }
-  /** Some buses near downtown, a truck on a bridge and two cars: enough for a list, not everybody. */
+  private last = { key: NaN, list: [] as Followable[] }
+  /** The carriages and pedicabs, some buses near downtown, a truck and two cars: enough for a list, not everybody. */
   some(ms: number, game: boolean): Followable[] {
     // Asked again and again within the same moment by the list of rides and by the sound
-    const second = Math.floor(ms / 2000)
-    if (second === this.last.second) return this.last.list
     const { core, buses } = this.k
+    const index = Math.floor(ms / 1000 / WINDOW)
+    const w = core.window(index)
+    const key = Math.floor(ms / 2000) * 4 + (w ? 1 : 0) + (buses ? 2 : 0)
+    if (key === this.last.key) return this.last.list
     const out: Followable[] = []
     if (buses) {
       const near: [number, Ride][] = []
@@ -168,8 +170,6 @@ export class Pointer {
         if (f) out.push(f)
       }
     }
-    const index = Math.floor(ms / 1000 / WINDOW)
-    const w = core.window(index)
     if (w) {
       const now = ms / 1000 - w.from
       const { routeLength } = core.track.course
@@ -179,6 +179,11 @@ export class Pointer {
         const u = Math.floor(now - w.begin[k]!)
         const n = w.first[k + 1]! - w.first[k]!
         if (u < 5 || u > n - 2 || w.flags[k]! & TRIP.bus) continue
+        if (w.model[k]! >= MODEL.carriage) {
+          const f = this.trip(k, ms, game)
+          if (f) out.unshift(f)
+          continue
+        }
         const left = routeLength[w.route[k]!]! - w.metres[w.first[k]! + u]!
         if (left < 500) continue
         // The same one for as long as he is on the way
@@ -194,7 +199,7 @@ export class Pointer {
         if (f) out.push(f)
       }
     }
-    this.last = { second, list: out }
+    this.last = { key, list: out }
     return out
   }
 }

@@ -139,7 +139,8 @@ class Sheet:
                 p = t.reshape(-1, 2)
                 y = level(p) if level else self.ground.at(p) + lift
                 k = np.clip((uv(p) + 128.0) * 4, 0, 2047) if material in LAID else np.zeros_like(p)
-                self.of(p[:, 1].mean()).add(np.stack([p[:, 0], y, -p[:, 1]], 1), self.ground.normal(p), np.arange(len(p)).reshape(-1, 3), color=color, mat=material, uv=k, prog=style, light=roof_lamps.lux(p, y))
+                normal = np.tile([0.0, 1.0, 0.0], (len(p), 1)) if level else self.ground.normal(p)
+                self.of(p[:, 1].mean()).add(np.stack([p[:, 0], y, -p[:, 1]], 1), normal, np.arange(len(p)).reshape(-1, 3), color=color, mat=material, uv=k, prog=style, light=roof_lamps.lux(p, y))
 
     def shoulder(self, whole, reach=0.75, over=0.07):
         """A strip along the outer edge of all paving: uv points outwards, openness runs from the paving to the terrain."""

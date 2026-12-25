@@ -2,15 +2,15 @@
 import numpy as np
 import shapely
 
-from . import letters, plan, shift
+from . import letters, plan, shift, strip
 from . import yardstuff as yard
 from .halls import barrel_tent, dock, door, flat_hall, gabled, on_wall, ridged, roof_unit, shade, wallpack
 from .heights import ground_at
 from .kit import C, DARK, GALV, LOUVRE, MEMBRANE, PANEL, RIBBED, TILTUP, deck, pipe, stairs
 from .site import Site
-from .steel import (aframe, breaker, bus_duct, bus_run, cooler_frame, insulator, mast, pipe_rack, switch)
+from .steel import (aframe, breaker, bus_run, cable_trays, cooler_frame, insulator, mast, pipe_rack, switch)
 from arch import Frame, ccw, grow, up
-from mesh_format import CONCRETE, PAINT, WINDOW
+from mesh_format import CONCRETE, MATTE, PAINT, WINDOW
 
 O = plan.objects()
 E = Frame(0.0, 0.0, 0.0)  # u east, v north
@@ -18,6 +18,7 @@ N = Frame(0.0, 0.0, 90.0)  # u north, v west
 EAST, NORTH, WEST, SOUTH = np.array([1.0, 0]), np.array([0, 1.0]), np.array([-1.0, 0]), np.array([0, -1.0])
 # The paint of the roof letters, as the photographs show it: worn black that the sky brightens
 LETTER_GREY = (56, 57, 60)
+STEEL_GREY = (112, 117, 120)
 g = lambda p: plan.y(float(ground_at(p[0], p[1])))
 
 
@@ -51,6 +52,59 @@ def fan_hood(b, e, n, y, color=(178, 180, 176), dark=False):
     b.lathe([(0.72, 0.7), (0.72, 1.45), (0.98, 1.6), (0.9, 1.95), (0.01, 2.0)], center=up((e, n), y), sides=10, color=shade(col, 1.06), mat=PAINT)
 
 
+# The western wall of Macrohard, read through the reference camera of September 2026: north of each thing, in metres.
+# Black mains leave six openings in groups and drop to the rack; a grille closes the other bays.
+OPENINGS = {-16153.1: (-16144.8, -16148.4, -16149.4, -16150.9, -16153.8, -16157.8), -16222.0: (-16213.1, -16216.3, -16218.0, -16220.9, -16225.9, -16227.3),
+            -16289.9: (-16285.0, -16286.0, -16287.2, -16288.6, -16290.6, -16292.0), -16341.1: (-16337.0, -16338.2, -16339.4, -16340.8, -16345.2, -16346.4),
+            -16409.1: (-16399.6, -16401.0, -16404.2, -16405.5, -16407.7, -16409.4, -16411.2), -16477.5: (-16468.5, -16473.0, -16474.4, -16476.8, -16478.2, -16481.7, -16482.9)}
+GRILLES = (-16118.8, -16187.6, -16256.0, -16307.1, -16375.1, -16443.3, -16511.6, -16545.5)
+BRIDGED = (-16226.5, -16238.0)  # here the rack climbs over an opening in the wall
+
+
+def west_wall(b, fine, near, e):
+    z = plan.y
+    box, grey = C["louvre_charcoal"], (150, 156, 160)
+    for n in O["c2_macrohard"]["facade"]["charcoal_boxes"]["n"]:
+        # Louvred intake boxes from just above the ground to a metre under the roof edge
+        b.box(up((e - 0.85, n), z((93.4 + 104.2) / 2)), (1.7, 10.8, 5.8), color=box, mat=LOUVRE, skip=("+x",))
+        b.box(up((e - 0.85, n), z(104.3)), (1.9, 0.2, 6.0), color=shade(box, 1.25), mat=PAINT)
+        fine.box(up((e - 0.85, n), z(93.2)), (1.8, 0.5, 5.9), color=(70, 72, 74), mat=PAINT)
+        for v in (95.6, 97.8, 100.0):
+            fine.box(up((e - 0.85, n - 3.25), z(v)), (1.5, 0.08, 0.8), color=grey, mat=GALV)
+            fine.box(up((e - 0.85, n - 3.62), z(v + 0.55)), (1.5, 0.05, 0.05), color=grey, mat=GALV)
+    for n in GRILLES:
+        on_wall(near, (e, n), SOUTH, 2.5, z(100.9), z(102.6), out=0.05, color=(178, 170, 148), mat=LOUVRE)
+    for k, (c, pipes) in enumerate(OPENINGS.items()):
+        on_wall(b, (e, c), SOUTH, 2.3, z(100.9), z(102.5), out=0.03, color=(20, 20, 21), mat=PAINT)
+        on_wall(near, (e, c + 4.3), SOUTH, 6.5, z(102.7), z(104.3), out=0.03, color=(214, 206, 176), mat=TILTUP)  # sealant round the old louvres
+        for i, n in enumerate(pipes):
+            pipe(b if i % 2 == 0 else fine, [up((e, n), z(101.5)), up((e - 6.4, n + 0.7), z(101.5)), up((e - 6.4, n + 0.7), z(96.0))], 0.31, sides=8, steps=3)
+        n0, n1 = min(pipes) - 1.6, max(pipes) + 1.9
+        for v, w in ((99.5, 0.32), (97.4, 0.24)):
+            b.beam(up((e - 5.6, n0), z(v)), up((e - 5.6, n1), z(v)), w, w, color=grey, mat=PAINT)
+        for n in np.linspace(n0, n1, 4):
+            b.beam(up((e - 5.6, n), z(92.6)), up((e - 5.6, n), z(99.5)), 0.22, 0.22, up=(1, 0, 0.01), color=grey, mat=PAINT)
+            fine.beam(up((e - 5.6, n), z(99.5)), up((e, n), z(99.5)), 0.2, 0.24, color=grey, mat=PAINT)
+    # Four mains go down the wall beside the first cable bridge
+    for n in (-16083.7, -16084.6, -16085.6, -16086.6):
+        pipe(b, [up((e, n), z(102.4)), up((e - 1.3, n), z(102.4)), up((e - 1.3, n), z(96.0)), up((e - 6.0, n), z(96.0))], 0.32, sides=8, steps=3)
+    # Rack with the black mains the whole length of the wall, a silver return main under it
+    path = np.asarray(O["c2_pipe_rack_wall"]["path"], float)
+    n0, n1 = path[:, 1].min(), path[:, 1].max()
+    for i, o in enumerate((-1.7, -0.6, 0.5, 1.6)):
+        x, hop = 2196.4 + o, 1.6
+        q = [((x, n1), 95.8), ((x, BRIDGED[0] + 1.5), 95.8), ((x, BRIDGED[0]), 95.8 + hop), ((x, BRIDGED[1]), 95.8 + hop), ((x, BRIDGED[1] - 1.5), 95.8), ((x, n0), 95.8)]
+        b.tube([up(a, z(v)) for a, v in q], 0.47, sides=8, color=C["pipe_black"], mat=PAINT)
+    b.tube([up((2194.2, n1 - 30), z(94.6)), up((2194.2, n0 + 30), z(94.6))], 0.52, sides=9, color=(150, 162, 176), mat=GALV)
+    for n in np.arange(n0, n1 + 1, 8.6):
+        if BRIDGED[1] < n < BRIDGED[0]:
+            continue
+        for x in (2193.6, 2198.6):
+            b.beam(up((x, n), g((x, n)) - 0.2), up((x, n), z(95.3)), 0.24, 0.24, up=(1, 0, 0.01), color=grey, mat=PAINT)
+        b.beam(up((2193.4, n), z(95.2)), up((2198.8, n), z(95.2)), 0.22, 0.26, color=grey, mat=PAINT)
+        fine.beam(up((2193.6, n), z(94.0)), up((2198.6, n), z(94.0)), 0.18, 0.2, color=grey, mat=PAINT)
+
+
 def macrohard(s):
     m, near = s.main("c2_macrohard"), s.fine("macrohard", "c2_macrohard")
     o = O["c2_macrohard"]
@@ -64,26 +118,20 @@ def macrohard(s):
     f = o["facade"]
     racks, gear = s.main("c2_works"), s.fine("macrohard", "c2_works")
     for side, e, t in ((0, e0, SOUTH), (1, e1, NORTH)):
-        out = -1 if side == 0 else 1
         for k, n in enumerate(f["grey_panels"]["n"]):
-            on_wall(m, (e, n), t, 4.1, base - 0.5, z(105.0), out=0.04, color=C["panel_grey"], mat=PANEL)
-            on_wall(m, (e, n), t, 1.6, z(100.15), z(101.05), out=0.07, color=(30, 36, 42), mat=WINDOW)
-            on_wall(near, (e, n + 12.4), t, 1.9, z(99.9), z(101.2), out=0.05, color=(182, 172, 146), mat=LOUVRE)
+            on_wall(m, (e, n), t, 4.3, base - 0.5, z(105.0), out=0.04, color=C["panel_grey"], mat=PANEL)
+            on_wall(m, (e, n), t, 1.8, z(100.55), z(101.55), out=0.07, color=(30, 36, 42), mat=WINDOW)
             if k % 2 == 0:
                 door(near, (e, n + 5.2), t, base)
-        for n in f["charcoal_boxes"]["n"] if side == 0 else f["charcoal_boxes"]["n"][::2]:
-            w, d = 5.8, 1.5
-            racks.box(up((e + out * d / 2, n), z((98.6 + 104.2) / 2)), (d, 5.6, w), color=C["louvre_charcoal"], mat=LOUVRE)
-            racks.box(up((e + out * d / 2, n), z(104.32)), (d + 0.2, 0.2, w + 0.2), color=shade(C["louvre_charcoal"], 1.2), mat=PAINT)
-            if side == 0:
-                for i in (-1, 1):
-                    gear.beam(up((e + out * 1.4, n + i * 2.5), z(98.6)), up((e + out * 0.1, n + i * 2.5), z(96.9)), 0.14, 0.14, color=DARK, mat=PAINT)
-        # Groups of black pipes bend from the wall down to the rack
-        for j, n in enumerate(f["grey_panels"]["n"] if side == 0 else f["grey_panels"]["n"][1::3]):
-            for i in range(5 if j % 3 else 4):
-                a = np.array([e, n - 6.2 - i * 1.15])
-                tip = (4.6 + 0.35 * i) if side == 0 else 3.4
-                pipe(racks if i % 2 == 0 else gear, [up(a, z(100.9)), up(a + [out * tip, 0], z(100.9)), up(a + [out * tip, 0], z(98.1))], 0.32, sides=7, steps=3)
+    west_wall(racks, gear, near, e0)
+    # The eastern wall is seen in no photograph: every second box and every third group of pipes of the western one
+    for n in f["charcoal_boxes"]["n"][::2]:
+        racks.box(up((e1 + 0.75, n), z((98.6 + 104.2) / 2)), (1.5, 5.6, 5.8), color=C["louvre_charcoal"], mat=LOUVRE)
+        racks.box(up((e1 + 0.75, n), z(104.32)), (1.7, 0.2, 6.0), color=shade(C["louvre_charcoal"], 1.2), mat=PAINT)
+    for n in f["grey_panels"]["n"][1::3]:
+        for i in range(4):
+            a = np.array([e1, n - 6.2 - i * 1.15])
+            pipe(racks if i % 2 == 0 else gear, [up(a, z(100.9)), up(a + [3.4, 0], z(100.9)), up(a + [3.4, 0], z(98.1))], 0.32, sides=7, steps=3)
     # Lettering, and the fans beside it
     mark = s.main("c2_letters_1")
     at = lambda x, y: (2277.9 + y, -16069.5 - (x - 9.5) * 1.0058)
@@ -108,9 +156,6 @@ def macrohard(s):
     for e in np.arange(2222, 2372, 15.2):
         on_wall(near, (e, n1), WEST, 2.8, base + 0.4, base + 3.6, out=0.05, color=(212, 214, 212), mat=RIBBED)
         wallpack(near, (e + 5, n1), WEST, base + 9.0)
-    # Rack along the west wall, 5 m wide, with four black mains
-    pipe_rack(racks, gear, O["c2_pipe_rack_wall"]["path"], z(92.6), h=5.0, width=5.0, pipes=((-1.9, 0.5), (-0.6, 0.5), (0.7, 0.5), (1.9, 0.35)), step=8.5, base=g)
-
 
 def macroharder(s):
     m, near = s.main("c2_macroharder"), s.fine("macroharder", "c2_macroharder")
@@ -171,17 +216,39 @@ def macroharder(s):
             letters.on_roof(s.main("c2_letters_2r"), letters.letter("R", a, c, 0, 24.0), at, roof, -16808.7, 1, **kw)
     a = O["c2_macroharder_annex"]
     flat_hall(s.main("c2_annex"), a["polygon"], plan.y(a["base_elev_m"]), a["height_m"], wall=C["wall_tiltup_white"], wall_mat=PANEL, roof=C["roof_white"], roof_mat=MEMBRANE)
-    r = O["c2_pipe_rack_s"]
+    # Between the walls and the chillers, as photographed from the south: black mains on the ground, a pump and a cabinet every
+    # six metres, now and then a cream container, orange hoses along the western wall
     b, fine = s.main("c2_works"), s.fine("macroharder", "c2_works")
-    pipe_rack(b, fine, r["path"], z(91.4), h=5.0, width=4.0, pipes=((-1.4, 0.45), (-0.3, 0.45), (0.8, 0.45), (1.6, 0.3)), step=8.2, base=g)
-    pipe_rack(b, fine, [(2138.5, -16740.0), (2138.5, -16905.0), (2180.0, -16906.0)], z(91.4), h=0.9, width=2.4, pipes=((-0.6, 0.45), (0.5, 0.45)), step=9.0, base=g)
-    # Upright black pumps and white cabinets between the wall and the chillers
-    for k, e in enumerate(np.arange(2186, 2560, 9.0)):
-        if k % 3 == 2:
-            fine.box(up((e, -16903.6), base + 1.2), (2.4, 2.4, 1.8), color=(224, 226, 222), mat=PAINT, skip=("-y",))
+    grey, cream = (142, 146, 148), (214, 206, 182)
+    south, west = [(2150.0, -16908.0), (2578.0, -16907.0)], [(2138.4, -16744.0), (2138.4, -16900.0), (2150.0, -16907.0)]
+    for path in (south, west):
+        for d in (-0.55, 0.55):
+            b.tube([up(q, g(q) + 0.75) for q in plan.offset(plan.densify(path, 40.0), d)], 0.42, sides=7, color=C["pipe_black"], mat=PAINT)
+        pts, dirs = plan.along(path, 9.0, 2.0, 2.0)
+        for q, t in zip(pts, dirs):
+            fine.box(up(q, g(q) + 0.15), (2.4, 0.5, 0.4) if abs(t[1]) > 0.5 else (0.4, 0.5, 2.4), color=(150, 140, 118), mat=PAINT, skip=("-y",))
+    for k, e in enumerate(np.arange(2171.0, 2562.0, 6.1)):
+        if k % 8 == 5:
+            b.box(up((e, -16903.2), base + 1.55), (3.6, 2.7, 2.4), color=cream, mat=PANEL, skip=("-y",))
         else:
-            fine.box(up((e, -16903.4), base + 1.0), (1.7, 2.0, 1.7), color=(32, 34, 36), mat=PAINT, skip=("-y",))
-
+            b.box(up((e, -16902.4), base + 1.2), (2.1, 2.3, 1.9), color=(30, 32, 34), mat=PAINT, skip=("-y",))
+            fine.box(up((e + 1.9, -16904.9), base + 0.95), (2.1, 1.8, 1.7), color=shade(grey, 0.92 + 0.04 * (k % 4)), mat=PAINT, skip=("-y",))
+            fine.tube([up((e, -16903.3), base + 1.4), up((e, -16905.9), base + 1.2), up((e, -16907.6), base + 0.8)], 0.2, sides=5, color=C["pipe_black"], mat=PAINT)
+    for k, n in enumerate(np.arange(-16752.0, -16890.0, -9.4)):
+        big = k % 5 == 3
+        b.box(up((2142.6, n), base + (1.45 if big else 1.15)), (2.5, 2.7, 3.4) if big else (2.0, 2.2, 2.6), color=cream if big else (30, 32, 34), mat=PANEL if big else PAINT, skip=("-y",))
+    for d in (0.0, 0.32):
+        fine.tube([up((2145.2 + d, n), base + 0.16) for n in np.arange(-16738.0, -16894.0, -12.0)], 0.13, sides=5, color=(206, 84, 44), mat=PAINT)
+    for k in range(3):
+        a = np.array([2139.0 + 0.4 * k, -16901.5 - 1.25 * k])
+        pipe(b, [up(a, base + 0.8), up(a + [6.0, -1.0], base + 0.8), up(a + [8.2, -1.2], base + 0.3)], 0.42, sides=9, color=C["pipe_white"])
+        for d in (1.6, 4.4):
+            fine.tube([up(a + [d, -d / 6], base + 0.8), up(a + [d + 0.5, -(d + 0.5) / 6], base + 0.8)], 0.44, sides=9, caps=False, color=(26, 27, 29), mat=PAINT)
+    # Black fabric on the fence round the southern parking lot
+    path = plan.densify(O["c2_fence_south"]["path"], 9.0)
+    for q, r in zip(path, path[1:]):
+        v = [up(q, g(q) - 0.05), up(r, g(r) - 0.05), up(r, g(r) + 2.05), up(q, g(q) + 2.05)]
+        b.flat(v, [(0, 1, 2, 3), (3, 2, 1, 0)], color=(24, 25, 27), mat=MATTE)
 
 def minihard(s):
     o = O["c2_minihard"]
@@ -230,7 +297,7 @@ def sheds(s):
         m, near = s.main(when), s.fine("macrohard", when)
         (e0, n0), (e1, n1) = np.min(o["polygon"], 0), np.max(o["polygon"], 0)
         base = z(o["base_elev_m"])
-        ridged(m, E, e0, n0, e1, n1, base, o["roofline"]["points"], wall=C["wall_taupe"], wall_mat=PANEL, roof=(222, 226, 228), roof_mat=RIBBED, trim=(214, 216, 214))
+        ridged(m, E, e0, n0, e1, n1, base, o["roofline"]["points"], wall=(142, 139, 147), wall_mat=PANEL, roof=(184, 214, 236), roof_mat=RIBBED, trim=(206, 212, 218))
         for n in np.arange(n0 + 9, n1 - 4, 21):
             door(near, (e0, n), SOUTH, base)
             on_wall(near, (e0, n + 10), SOUTH, 4.4, base, base + 4.6, color=(176, 172, 164), mat=RIBBED)
@@ -241,11 +308,9 @@ def sheds(s):
     for k in (1, 2, 3):
         o = O[f"c2_ebuilding_{k}"]
         base = z(o["base_elev_m"])
-        gabled(m, o["polygon"], base, o["eave_m"], o["height_m"], wall=(226, 228, 228), roof=(224, 227, 229), along=0)
+        gabled(m, o["polygon"], base, o["eave_m"], o["height_m"], wall=(218, 222, 226), roof=(206, 218, 230), along=0)
         (e0, n0), (e1, n1) = np.min(o["polygon"], 0), np.max(o["polygon"], 0)
-        for e in np.arange(e0 + 6, e1 - 3, 9):
-            on_wall(near, (e, n0), EAST, 2.4, base + 0.2, base + 3.1, color=(170, 174, 174), mat=LOUVRE)
-            on_wall(near, (e, n1), WEST, 2.4, base + 0.2, base + 3.1, color=(170, 174, 174), mat=LOUVRE)
+        strip.building(m, near, k, o["polygon"], base)
         door(near, (e1, n0 + 6), NORTH, base)
         door(near, (e0, n1 - 6), SOUTH, base)
         # Switchgear on a slab at the side of the batteries
@@ -253,7 +318,9 @@ def sheds(s):
         for i in range(3):
             q = np.array([(e0 - 9.0) if side < 0 else (e1 + 12.0), n0 + 6 + i * 10.0])
             near.box(up(q, base + 1.5), (3.0, 3.0, 7.5), color=(206, 210, 208), mat=PANEL, skip=("-y",))
+    strip.covers(s.fine("strip", "c2_sheets"))
     m, near = s.main("c2_works"), s.fine("strip", "c2_works")
+    strip.toilets(s.fine("strip", "c2_sheets"))
     o = O["c2_site_office"]
     gabled(m, o["polygon"], g((2002, -16294)), 3.0, 3.8, wall=(214, 206, 180), roof=(206, 196, 168), along=0)
     o = O["c2_shed_west"]
@@ -288,7 +355,7 @@ def coolers(s):
         lo, hi = p.min(0) - 2.5, p.max(0) + 2.5
         y = plan.y(elev)
         ring = [(lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1])]
-        f, ext = cooler_frame(m, near, ring, y, y + 12.7, y + 14.9, turn, color=col, headers=3, ground=g, **small)
+        f, ext = cooler_frame(m, near, ring, y, y + 12.4, y + 14.3, turn, color=col, headers=3, ground=g, **small)
         # The two banks stand a little apart: a railed pipe gallery runs between them
         long_e = hi[0] - lo[0] > hi[1] - lo[1]
         mid = (lo + hi) / 2
@@ -301,22 +368,22 @@ def coolers(s):
         for e in np.arange(3, L - 2, 5.0):
             for side in (-1, 1):
                 q = np.array([lo[0] + e, lo[1] - 0.9 if side < 0 else hi[1] + 0.9]) if long_e else np.array([lo[0] - 0.9 if side < 0 else hi[0] + 0.9, lo[1] + e])
-                near.box(up(q, y + 15.3), (0.6, 0.8, 0.5), color=(226, 228, 228), mat=PAINT)
-                near.tube([up(q, y + 14.9), up(q, y + 12.3)], 0.16, sides=5, color=C["pipe_black"], mat=PAINT)
+                near.box(up(q, y + 14.75), (0.6, 0.8, 0.5), color=(226, 228, 228), mat=PAINT)
+                near.tube([up(q, y + 14.3), up(q, y + 11.7)], 0.16, sides=5, color=C["pipe_black"], mat=PAINT)
         # Cabinets at the feet
         for e in np.arange(6, L - 3, 10.0):
             q = np.array([lo[0] + e, lo[1] + 1.4]) if long_e else np.array([lo[0] + 1.4, lo[1] + e])
             near.box(up(q, g(q) + 1.2), (2.2, 2.0, 1.4) if long_e else (1.4, 2.0, 2.2), color=(224, 227, 228), mat=PAINT, skip=("-y",))
         end = np.array([hi[0] - 4, lo[1] - 3.4]) if not long_e else np.array([lo[0] - 3.4, lo[1] + 6])
-        stairs(near, end, 0 if not long_e else 90, g(end), y + 14.9, color=grey, run=4.0)
+        stairs(near, end, 0 if not long_e else 90, g(end), y + 14.3, color=grey, run=4.0)
     o = O["c2_fans_macrohard_large"]
     m, near = s.main("c2_cool_large"), s.fine("yard", "c2_cool_large")
     y = plan.y(o["base_elev_m"])
     r = np.array(o["polygon"])
     lo, hi = r.min(0) + 0.2, r.max(0) - 0.2
-    cooler_frame(m, near, [(lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1])], y, y + 12.5, y + 14.8, 0, bay=(9.7, 9.1), leg=0.42, color=C["steel_galv"], headers=3, ground=g, brace_every=1)
+    cooler_frame(m, near, [(lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1])], y, y + 11.4, y + 14.4, 0, bay=(9.7, 9.1), leg=0.42, color=STEEL_GREY, headers=3, ground=g, brace_every=1)
     for e, n in o["stair_towers"]["at"]:
-        stairs(near, (e - 2.4, n), 90, g((e, n)), y + 14.8, color=C["stair_yellow"], run=3.4)
+        stairs(near, (e - 2.4, n), 90, g((e, n)), y + 14.4, color=C["stair_yellow"], run=3.4, posts=STEEL_GREY)
     # Second cooler for Macroharder: steel in stacks in October, a frame in December
     base = plan.y(91.4)
     es, ns = np.arange(2150, 2268, 12.0), (-16665.0, -16677.0, -16689.0, -16699.0)
@@ -332,32 +399,41 @@ def coolers(s):
         for n in (ns[0], ns[-1]):
             near.beam(up((es[i], n), base + 0.4), up((es[i + 1], n), base + 9.5), 0.15, 0.15, **kw)
             near.beam(up((es[i], n), base + 9.5), up((es[i + 1], n), base + 0.4), 0.15, 0.15, **kw)
+    b = s.main("c2_works")
+    for e in es:
+        for n in ns:
+            b.box(up((e, n), base + 0.45), (1.2, 1.5, 1.2), color=(170, 167, 158), mat=CONCRETE, skip=("-y",))
     b = s.fine("macroharder", "c2_cool_nw_steel")
     for k, e in enumerate(np.arange(2156, 2262, 9.0)):
         yard.steel(b, e, -16672 - 9 * (k % 3), 90 if k % 2 else 0, L=8, w=4.6, h=1.4, color=(92, 66, 82), seed=k)
 
 
+# The three cable bridges, read through the reference camera of September 2026 (within half a metre against known corners)
+def cable_bridges(s):
+    m, near = s.main("c2_buses"), s.fine("yard", "c2_buses")
+    y, h, wall = plan.y(92.4), 9.1, 2202.9
+    kw = dict(y=y, h=h, base=g)
+    for n, start, jog, turn, side, climb in ((-16082.8, 2012.0, False, 2176.2, -16094.4, 14.0), (-16271.3, 1988.0, True, 2179.0, -16275.0, 8.5)):
+        west = [(start, n - 3.1), (2005.0, n - 3.1), (2011.5, n), (2021.0, n)] if jog else [(start, n), (2021.0, n)]
+        split = turn - 9.0
+        cable_trays(m, near, west + [(split, n)], lidded=plan.length(west), drop=6.6, **kw)
+        # The northern pair climbs into Macrohard, the southern pair turns off into the long building
+        cable_trays(m, near, [(split, n), (wall, n)], sides=(1,), rise=2.1, rise_over=climb, **kw)
+        cable_trays(m, near, [(split, n), (turn, n), (turn, side)], sides=(-1,), walk=False, **kw)
+    cable_trays(m, near, [(2010.4, -16477.5), (2031.4, -16477.5), (2031.4, -16414.1), (2181.0, -16414.1), (wall, -16415.3)], sides=(1,), rise=2.6, rise_over=21.0, drop=6.6, **kw)
+
+
 def pipes_and_buses(s):
     z = plan.y
-    m, near = s.main("c2_buses"), s.fine("yard", "c2_buses")
-    for k in (1, 2, 3):
-        o = O[f"c2_bus_{k}"]
-        p = [tuple(q) for q in o["path"]]
-        if k < 3:
-            # The run steps sideways twice before it enters the electrical building
-            e, n = p[0]
-            p = [p[0], (e + 9.0, n), (e + 11.5, n - 2.4), (e + 19.0, n - 2.4), (e + 23.5, n + 2.4), (e + 31.0, n + 2.4), (e + 34.0, n), p[1]]
-        bus_duct(m, near, p, z(92.4), h=o["height_m"], width=4.5, tubes=8, tray=True, frame=(38, 40, 42), color=C["bus_red_c2"], step=9.0, tube=0.17, base=g)
+    cable_bridges(s)
     m, near = s.main("c2_works"), s.fine("yard", "c2_works")
     o = O["c2_pipe_rack_w"]
     pipe_rack(m, near, o["path"], z(91.5), h=10.6, width=4.0, pipes=((-1.4, 0.5), (-0.2, 0.5), (1.0, 0.5)), step=10.0, tiers=2, base=g)
     # The bridge from Macrohard to Macroharder, five black mains
     o = O["c2_pipe_bridge"]
     pipe_rack(s.main("c2_bridge"), s.fine("yard", "c2_bridge"), o["path"], z(92.0), h=o["height_m"] - 1.2, width=o["width_m"] - 1.0, pipes=((-2.8, 0.5), (-1.4, 0.5), (0.0, 0.5), (1.4, 0.5), (2.8, 0.5)), step=9.5, tiers=2, base=g)
-    # Rack between long building 2 and the coolers, and along bus 2
-    pipe_rack(m, near, [(2120.0, -16255.5), (2196.0, -16255.5)], z(92.4), h=6.0, width=6.0, pipes=((-2.2, 0.5), (-0.9, 0.5), (0.4, 0.5), (1.7, 0.5)), step=9.0, base=g)
-    pipe_rack(m, near, [(2020.0, -16255.0), (2122.0, -16255.0)], z(92.0), h=2.2, width=5.0, pipes=((-1.6, 0.5), (-0.4, 0.5), (0.8, 0.5)), step=9.0, base=g)
-    pipe_rack(m, near, [(2191.0, -16202.0), (2191.0, -16275.0)], z(92.4), h=7.0, width=7.0, pipes=((-2.6, 0.45), (-1.3, 0.45), (0.0, 0.45), (1.3, 0.45), (2.6, 0.45)), step=8.0, tiers=2, base=g)
+    # From the small cooler along the south face of long building 1 to the rack at the wall, as photographed from the west
+    pipe_rack(m, near, [(2112.0, -16212.6), (2193.0, -16212.6)], z(92.4), h=5.4, width=4.4, pipes=((-1.6, 0.42), (-0.6, 0.42), (0.4, 0.42), (1.4, 0.42)), step=9.0, base=g)
     # White insulated mains with black bands
     m, near = s.main("c2_mains"), s.fine("yard", "c2_mains")
     for k in (1, 2, 3, 4):
@@ -521,9 +597,9 @@ def neighbor_wall(s):
         pts = [a + (c - a) * i / n for i in range(n + 1)]
         for e, q in zip(pts, pts[1:]):
             lo = min(g(tuple(e)), g(tuple(q)))
-            m.wall((q[0], -q[1]), (e[0], -e[1]), lo - 0.4, lo + 3.6, color=(166, 146, 112), mat=PANEL)
-            m.wall((e[0], -e[1]), (q[0], -q[1]), lo - 0.4, lo + 3.6, color=(166, 146, 112), mat=PANEL)
-            m.box(up(e, lo + 1.8), (0.5, 4.2, 0.5), color=(148, 128, 96), mat=PAINT, skip=("-y",))
+            m.wall((q[0], -q[1]), (e[0], -e[1]), lo - 0.4, lo + 3.6, color=(150, 139, 124), mat=PANEL)
+            m.wall((e[0], -e[1]), (q[0], -q[1]), lo - 0.4, lo + 3.6, color=(150, 139, 124), mat=PANEL)
+            m.box(up(e, lo + 1.8), (0.5, 4.2, 0.5), color=(128, 118, 105), mat=PAINT, skip=("-y",))
 
 
 def build():

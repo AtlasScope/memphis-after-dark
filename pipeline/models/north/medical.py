@@ -203,6 +203,7 @@ def hospital_base(S, F, y, glass, pale, metal):
         front(b, [*q, q[0]], y(7.2), y(8.0), **pale)
         roof(b, q, y(7.4), parapet=0.6, wall=BUFF, mat=STONE)
     for r, sign in ((F.rect(59.0, 27.0, 71.5, 40.0), "EMERGENCY"), (F.rect(59.0, -4.5, 70.0, 5.5), None)):
+        S.clear(grow(r, 0.8))  # closed boxes in the maps
         b.prism(shapely.Polygon(ccw(r)), y(1.4), y(2.3), bottom=True, color=(226, 228, 226), mat=PAINT)
         q = grow(r, -1.2)
         for p in q:

@@ -10,6 +10,7 @@ fences and repaints what is inside from yards.py. Writes, under MAD_RAW/colossus
 """
 import json
 import sys
+import time
 
 import cv2
 import numpy as np
@@ -54,7 +55,7 @@ def photo(b, name):
 
 def stand(b):
     """Everything that shades or dirties the ground it stands on, as one darkening."""
-    k = np.zeros((b.size, b.size), np.float32)
+    k = np.zeros(b.shape, np.float32)
     for o in plan.objects().values():
         if o["type"] == "building":
             for r in o.get("polygons") or [o["polygon"]]:
@@ -96,11 +97,11 @@ def paint(b, name):
         b.area(rings, kind, **opt)
     o = plan.objects()
     for key, kind, seed in (("c2_ditch", ("mud", "clay", 0.5), 300), ("c2_basin_1", "riprap", 301), ("c2_basin_2", "riprap", 302), ("c2_basin_3", "riprap", 303)):
-        b.area([plan.ring(key)], kind, soft=1.0, wander=0.8, seed=seed)
+        b.area([plan.ring(key)], kind, soft=0.6, wander=2.4 if kind == "riprap" else 0.8, seed=seed)
     for path, width, kind, opt in yards.ROADS:
         b.road(path, width, kind, **opt)
     for rings, seed, spacing in yards.WORKED:
-        b.traffic(rings, seed, spacing)
+        b.traffic(rings, [(path, width) for path, width, _, _ in yards.ROADS], seed, spacing)
     for key, kind, seed in (("c2_ponds", "water_green", 310), ("pp_ponds", "water_green", 311)):
         for i, r in enumerate(plan.rings(key)):
             brown = (key, i) in (("c2_ponds", 1), ("c2_ponds", 2), ("pp_ponds", 1))
@@ -111,7 +112,7 @@ def paint(b, name):
     for key in ("c2_batt_strip", "spam_batt_w", "spam_batt_e", "spam_batt_far", "gr_batt", "c1_batt_south"):
         p = plan.instances(key)
         if len(p) and b.touches(p[:, :2], 12):
-            m = np.zeros((b.size, b.size), np.uint8)
+            m = np.zeros(b.shape, np.uint8)
             for e, n, h in p:
                 t = np.radians(h)
                 u, v = np.array([np.sin(t), np.cos(t)]) * 5.6, np.array([np.cos(t), -np.sin(t)]) * 2.9
@@ -177,7 +178,8 @@ def build(preview=None):
 
     painted = shapely.union_all([shapely.Polygon(r).buffer(0) for r in yards.REPAINTED])
     keep = painted.buffer(KEEP)
-    with rasterio.open(OUT, "w", **prof) as f:
+    part = OUT.with_suffix(".part.tif")  # others read the finished picture while this one is painted
+    with rasterio.open(part, "w", **prof) as f:
         for name, win in names.items():
             c0, c1 = int((win[0] - E0) / STEP) // SIZE, int((win[2] - E0) / STEP) // SIZE
             r0, r1 = int((N1 - win[3]) / STEP) // SIZE, int((N1 - win[1]) / STEP) // SIZE
@@ -200,16 +202,17 @@ def build(preview=None):
                         rgb, v = base, veg
                     out = np.clip(np.concatenate([linear_to_srgb(rgb), v[..., None]], -1) * 255 + 0.5, 0, 255).astype(np.uint8)
                     out[..., :3] = np.maximum(out[..., :3], 1)
-                    far = np.zeros((b.size, b.size), np.uint8)
+                    far = np.zeros(b.shape, np.uint8)
                     for g in getattr(keep, "geoms", [keep]):
                         cv2.fillPoly(far, [b._px(np.asarray(g.exterior.coords))], 1, lineType=8, shift=6)
                     out[far == 0] = 0
                     out = out[PAD:-PAD, PAD:-PAD]
                     w, h = min(SIZE, width - x), min(SIZE, height - yy)
                     f.write(out[:h, :w].transpose(2, 0, 1), window=((yy, yy + h), (x, x + w)))
-                print(name, "row", row, flush=True)
+                print(name, "row", row, "of", r1, time.strftime("%H:%M:%S"), flush=True)
         f.update_tags(meaning="sRGB-encoded surface reflectance (bands 1-3), vegetation amount 0..255 (band 4); all 0 = no data",
                       source="NAIP 2025, USDA Farm Service Agency (public domain); yards painted by pipeline/models/colossus/ground.py")
+    part.replace(OUT)
     clear = [[[round(float(e), 1), round(float(n), 1)] for e, n in r] for r in yards.REPAINTED]
     (RAW / "colossus" / "clear.json").write_text(json.dumps({"note": "no trees and no older buildings inside", "rings": clear}))
     print(OUT, OUT.stat().st_size // 1000, "KB")

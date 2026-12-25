@@ -26,8 +26,10 @@ AREAS = {
     "music.guesthouse": (4200.0, 240.0, [("guest-house", 3360, -10600, ["guesthouse"])]),
     "music.crosstown": (None, 300.0, [("crosstown", 4130, 780, ["crosstown"])]),
     "music.overton": (4200.0, 240.0, [("overton-park", 5985, 20, ["shell", "brooks", "rusthall"]), ("overton-golf", 6245, -140, ["golf"]), ("overton-lake", 6130, 310, ["park.lake", "park.veterans"])]),
+    "music.overton.crowd": (None, 240.0, [("shell-crowd", 5985, 20, ["crowd.lawn"])]),
     "music.zoo": (4200.0, 240.0, [("zoo-gate", 5984, 545, ["zoo"])]),
     "music.stadium": (None, 260.0, [("stadium", 7524, -2648, ["stadium"])]),
+    "music.stadium.crowd": (None, 520.0, [("stadium-crowd", 7524, -2648, ["crowd.football"])]),
     "music.fairgrounds": (4200.0, 240.0, [("coliseum", 7258, -2955, ["coliseum"]), ("childrens-museum", 7585, -2210, ["cmom"])]),
     "music.trestle": (4200.0, 240.0, [("trestle", 6305, -2262, ["trestle"])]),
     "music.clark": (None, 300.0, [("clark-tower", 15335, -3600, ["clark"])]),
@@ -42,7 +44,7 @@ AREAS = {
 SHARED = {"overton-lake": "overton-golf"}
 SEASONS = {"music.graceland.xmas": (1119, 108)}  # first and last day as month and day: from the lighting ceremony to Elvis's birthday
 # What lights the parts marked SHOW of a sheet: src/city/gameNights.ts knows when.
-SHOWS = {"overton-park": "shell", "stadium": "stadium", "clark-tower": "crown"}
+SHOWS = {"overton-park": "shell", "shell-crowd": "shell", "stadium": "stadium", "clark-tower": "crown"}
 
 
 def triangles(b):
@@ -61,13 +63,15 @@ def draw(name, east, north, parts):
 
 
 def light(area):
-    """Names the programme that lights the SHOW parts of the area's meshes."""
+    """Names the programme that lights the SHOW parts of the area's meshes; a crowd is there only while it runs."""
     path = OUT / "models" / f"{area}.area.json"
     info = json.loads(path.read_text())
     for m in info["meshes"]:
         for sheet, show in SHOWS.items():
             if m["name"].startswith(sheet):
                 m["show"] = show
+                if "-crowd" in m["name"]:
+                    m["during"] = True
     path.write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
 
 

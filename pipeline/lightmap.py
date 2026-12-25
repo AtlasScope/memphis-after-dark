@@ -319,6 +319,14 @@ class Surface:
             rest = ~known & np.isfinite(G)
             B, T = np.where(rest & (solid > 0), G + solid, B), np.where(rest & (crown > 0), G + crown, T)
             known |= seen & rest
+        # Houses under trees are trees to the lidar, and those built since 2017 are bare ground: they are drawn all the same.
+        self.solids = self.solids or solids()
+        drawn = self.solids.read(1, window=from_bounds(x0, y0, x1, y1, transform=self.solids.transform), out_shape=(rows, cols), boundless=True, fill_value=0, resampling=rasterio.enums.Resampling.nearest)
+        which, count = ndimage.label(drawn > 0)
+        if count:
+            missing = np.bincount(which.ravel(), (B > -900).ravel(), count + 1) < 0.6 * np.bincount(which.ravel(), minlength=count + 1)
+            missing[0] = False
+            B = np.where(missing[which] & (B < -900) & ~self.deck & np.isfinite(G), G + drawn.astype(np.float32) / 2, B)
         G = np.where(np.isfinite(G), G, 60) - GAUGE_ZERO
         B, T = np.where(B > -900, B - GAUGE_ZERO, -1000), np.where(T > -900, T - GAUGE_ZERO, -1000)
         # Bare crowns are full of holes in the winter flight.

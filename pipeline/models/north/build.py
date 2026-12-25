@@ -19,7 +19,7 @@ GROUPS = {
         ("north-core", 1600, 960, ["hospital", "labs", "alsac", "grounds", "garages.offices305", "garages.event_hall"]),
         ("north-east", 1910, 1020, ["research", "garages.garage3", "garages.garage1", "garages.data_center", "sites"]),
     ]),
-    "medical": ("north.medical", 520.0, None, [("north-medical", 2280, -40, ["victorian", "adams", "medical", "health"])]),
+    "medical": ("north.medical", 520.0, None, [("north-medical", 2280, -40, ["victorian", "adams", "medical", "trauma", "health"])]),
     "harbor": ("north.harbor", 480.0, 4200.0, [("north-harbor", 510, 1880, ["harbor", "market", "commons", "zephyr"])]),
     "landing": ("north.landing", 420.0, 3600.0, [("north-landing", 275, 3920, ["landing"])]),
 }

@@ -42,18 +42,21 @@ def settle(z, west, north, step, zero=0.0, raster=None):
 
 
 def surveyed(renewed=True):
-    """The best ground at any point: 1 m fine downtown, 4 m fine elsewhere, with the earthworks since the survey."""
+    """The best ground at any point: 1 m fine downtown, 4 m fine in the city, with the earthworks since the survey,
+    30 m fine beyond, where some streets run on."""
     fine = Raster("ground/r0_1m.tif", keep=24)
     wide = Raster("ground/r1_4m.tif", keep=80, fix=functools.partial(earthworks.renew, zero=GAUGE_ZERO) if renewed else None)
+    far = Raster("ground/r2_30m.tif", keep=8)
     if renewed:
         fine.fix = functools.partial(settle, zero=GAUGE_ZERO, raster=fine.d)
 
     def level(p):
         p = np.asarray(p, np.float64)
         a = fine(p[:, 0], p[:, 1])
-        gap = ~np.isfinite(a)
-        if gap.any():
-            a = np.where(gap, wide(p[:, 0], p[:, 1]), a)
+        for more in (wide, far):
+            gap = ~np.isfinite(a)
+            if gap.any():
+                a[gap] = more(p[gap, 0], p[gap, 1])
         return a - GAUGE_ZERO
 
     return level

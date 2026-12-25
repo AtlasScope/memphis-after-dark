@@ -58,7 +58,9 @@ void main() {
     }
     vToward /= max(luma(light) / 0.075, 1e-9);
     vec3 night = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.24 + cityGlowAt(middle.xz) * uExposure * 0.7;
-    vTint = vec4(applyAtmosphere(light * uExposure + night, middle), cover);
+    // Even in a finale it keeps its folds instead of burning out
+    light *= uExposure / (1.0 + 0.4 * luma(light) * uExposure);
+    vTint = vec4(applyAtmosphere(light + night, middle), cover);
     gone = gone || cover < 0.004;
   }
   vec3 eye = normalize(uCam - middle), right = normalize(cross(vec3(0.0, 1.0, 0.0), eye)), up = cross(eye, right);

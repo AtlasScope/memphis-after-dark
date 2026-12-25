@@ -57,16 +57,6 @@ export class Stays {
 /** The car on a stall: how much of it is there (0 to 1) and the number that says which car it is. */
 export const stay = { shown: 0, car: 0 }
 
-const bits = new Float32Array(1)
-const word = new Uint32Array(bits.buffer)
-const raw = (v: number): number => {
-  bits[0] = v
-  return word[0]!
-}
-
-/** A number for a stall that depends on its place only. */
-export const stallHash = (x: number, z: number): number => hash32(raw(x) ^ Math.imul(raw(z), 73856093))
-
 /** Uniform for the sum of six tenths of one uniform number and four tenths of another. */
 export function evenly(far: number, x: number): number {
   const z = 0.6 * far + 0.4 * x

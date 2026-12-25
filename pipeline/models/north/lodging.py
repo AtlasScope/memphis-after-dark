@@ -351,11 +351,16 @@ def tri_delta(S):
     left = (-F.v[0], 0, F.v[1])
     plate(b, child(1.9), F.at(73.0, -8.9, y(4.75)), left, depth=0.12, side=(200, 190, 170), color=(238, 230, 210))
     f.text("350", F.at(73.85, -3.4, y(2.9)), right=left, cap=0.35, font="open-sans", weight=700, depth=0.03, color=(40, 40, 42))
-    # Campus side: a glazed porch.
-    r = F.rect(100.8, -14.0, 106.5, -5.0)
-    b.prism(shapely.Polygon(ccw(r)), y(3.9), y(4.5), bottom=True, **trim)
-    for u, w in ((106.0, -13.5), (106.0, -5.5)):
-        b.box(F.at(u, w, y(1.6)), (0.7, 4.8, 0.7), yaw=F.heading, **brick)
+    # Campus side: a glazed porch under a flat roof on brick piers, deep enough to drop someone off in the dry.
+    porch = F.rect(100.8, -14.3, 111.9, -4.6)
+    front(b, [*porch, porch[0]], y(3.9), y(5.3), **trim)
+    b.prism(shapely.Polygon(ccw(grow(porch, -0.02))), y(3.9), y(4.1), bottom=True, **trim)
+    roof(b, porch, y(4.9), parapet=0.4, wall=trim["color"], color=(96, 100, 106))
+    for u in (106.2, 111.2):
+        for w in (-13.6, -5.3):
+            b.box(F.at(u, w, y(1.6)), (0.9, 5.0, 0.9), yaw=F.heading, **brick)
+            b.box(F.at(u, w, y(0.4)), (1.1, 1.0, 1.1), yaw=F.heading, **trim)
+        f.box(F.at(u - 1.6, -9.45, y(3.88)), (1.3, 0.05, 1.3), yaw=F.heading, color=(255, 240, 214), mat=LAMP, light=0.9, prog=WITH_LAMPS)
     r = F.rect(100.8, -12.5, 103.5, -6.5)
     front(b, [r[0], r[1], r[2], r[3]], y(-1.0), y(3.9), part=door, rows=1, **brick)
     # Green sunshade and the black fence on the street.
@@ -366,7 +371,7 @@ def tri_delta(S):
     fence(f, [F(67.6, 21.0), F(67.6, -39.0)], y(0.0), h=1.7, color=(32, 33, 36), step=0.2)
     equipment(f, F.rect(77.5, 1, 96, 21), y(16.6), seed=71, density=0.9)
     equipment(f, F.rect(77.5, -37, 95, -18), y(16.6), seed=72, density=0.9)
-    S.place("sj-tri-delta", "Tri Delta Place", "Lodging for families of the hospital, named after the sorority that raises money for St. Jude.", [F(*p) for p in ring], g, y(22), also=[F.rect(78, 21.9, 99, 43)])
+    S.place("sj-tri-delta", "Tri Delta Place", "Lodging for families of the hospital, named after the sorority that raises money for St. Jude.", [F(*p) for p in ring], g, y(22), also=[F.rect(78, 21.9, 99, 43), grow(porch, 0.4)])
 
 
 def build(S):

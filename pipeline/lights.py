@@ -20,8 +20,11 @@ from pathlib import Path
 
 import numpy as np
 import pyproj
+import rasterio
 import shapely
 from numba import njit
+from rasterio.windows import from_bounds
+from scipy import ndimage
 from scipy.spatial import cKDTree
 
 from common import GAUGE_ZERO, LOCAL_CRS, OUT, RAW, gz, to_local
@@ -46,7 +49,7 @@ KINDS = [
     dict(name="shoebox", h=9.2, arm=0.6, spread=[1.7, 1.7, 1.7, 0, 2.8], klm=[24, 27], size=0.24, own="private", map=1),
     dict(name="wallpack", h=5.2, arm=0.25, spread=[1.9, 1.7, 0.05, 0.15, 2.5], klm=[4.0, 5.0], size=0.14, own="private", map=1),
     dict(name="canopy", h=4.7, arm=0, spread=[1.1, 1.1, 1.1, 0, 2.6], klm=[11, 14], size=0.22, own="private", map=1),
-    dict(name="mast", h=25, arm=0.8, spread=[1.3, 1.7, 0.45, 0.6, 2.4], klm=[170, 220], size=0.7, own="private", map=1),
+    dict(name="mast", h=25, arm=0.8, spread=[1.3, 1.7, 0.45, 0.6, 2.4], klm=[130, 150], size=0.7, own="private", map=1),
     dict(name="tower", h=40.5, arm=1.4, spread=[1.1, 1.0, 0.9, 1.7, 3.0], klm=[2600, 2600], size=2.6, own="event", map=1),
     dict(name="path", h=3.6, arm=0, spread=[1.7, 1.7, 1.7, 0, 2.6], klm=[1.3, 1.5], size=0.11, own="city", map=0),
     dict(name="globe", h=3.3, arm=0, spread=[2.6, 2.6, 2.6, 0, 2.2], klm=[1.7, 1.7], size=0.17, own="private", map=0),
@@ -60,6 +63,8 @@ KINDS = [
     dict(name="skycop", h=6.0, arm=0.45, spread=[2.0, 2.0, 2.0, 0, 2.4], klm=[0.001, 0.001], size=0.11, own="police", map=1),
     # Riverside Drive north of Beale Street: two lamps on one tall post, stored as two lamps back to back
     dict(name="twin", h=8.9, arm=1.15, spread=[2.0, 1.6, 1.2, 0.1, 2.4], klm=[8.5, 7.0], size=0.21, own="city", map=0),
+    # Light towers of the goods yards, a hundred to a hundred and fifty feet high
+    dict(name="yardmast", h=31, arm=0.9, spread=[2.0, 2.0, 2.0, 0, 2.4], klm=[430, 430], size=0.85, own="private", map=1),
 ]
 # down, strongest, level, up; old lamp then new lamp
 SHAPES = {
@@ -69,7 +74,7 @@ SHAPES = {
     "panel": [[0.02, 0.7, 1.2, 0.8], [0.02, 0.8, 1.4, 0.9]],
     "flash": [[20, 110, 150, 120], [20, 110, 150, 120]],
 }
-SHAPE_OF = dict(posttop="globe", acorn="globe", globe="globe", lantern="globe", teardrop="globe", twin="globe", works="globe", mast="flood", tower="flood", stadium="flood", highmast="flood", billboard="panel", skycop="flash")
+SHAPE_OF = dict(posttop="globe", acorn="globe", globe="globe", lantern="globe", teardrop="globe", twin="globe", works="globe", mast="flood", tower="flood", stadium="flood", highmast="flood", yardmast="flood", billboard="panel", skycop="flash")
 for k in KINDS:
     k["cd"] = SHAPES[SHAPE_OF.get(k["name"], "cutoff")]
 K = {k["name"]: i for i, k in enumerate(KINDS)}
@@ -738,8 +743,15 @@ def mapped_lamps(lamps, osm, streets, lots):
     for i in np.unique(run[run >= 0]):
         m = run == i
         az[m] = azimuth(xy[m, 0], xy[m, 1], streets.runs[i]["g"])
-    lamps.add(xy[:, 0], xy[:, 1], kind, az, source=0)
-    stamp(f"mapped lamps: {len(xy)}, " + ", ".join(f"{KINDS[k]['name']} {c}" for k, c in zip(*np.unique(kind, return_counts=True))))
+    # High masts are 28 to 46 m high; the lidar knows about half of them.
+    base, tall = np.full(len(xy), np.nan), Tall()
+    for i in np.flatnonzero(kind == K["highmast"]):
+        box = np.r_[xy[i] - 8, xy[i] + 8]
+        hit = tall.towers(*box, 20.0) if tall.covers(*box) else ()
+        if len(hit):
+            base[i] = tall.base(xy[i : i + 1, 0], xy[i : i + 1, 1], hit[0][2], "highmast")[0]
+    lamps.add(xy[:, 0], xy[:, 1], kind, az, source=0, base=base)
+    stamp(f"mapped lamps: {len(xy)}, height of {int(np.isfinite(base).sum())} masts measured, " + ", ".join(f"{KINDS[k]['name']} {c}" for k, c in zip(*np.unique(kind, return_counts=True))))
     return xy, kind
 
 
@@ -769,23 +781,63 @@ def filling_stations(lamps, osm):
     stamp(f"filling stations: {len(done)} with {m} canopy lights")
 
 
+class Tall:
+    """Light towers in the 2 m lidar of 2017, which covers 42 by 30 km: slim things far above all that is 6 to 12 m from them."""
+
+    def __init__(self):
+        self.top, self.low = (rasterio.open(RAW / f"lidar/r1_{k}_2m.tif") for k in ("dsm", "dtm"))
+        y, x = np.mgrid[-6:7, -6:7]
+        self.ring = (np.hypot(x, y) >= 3) & (np.hypot(x, y) <= 6)
+        self.ground = Raster("ground/r1_4m.tif")
+
+    def covers(self, x0, y0, x1, y1):
+        b = self.top.bounds
+        return x0 > b.left and x1 < b.right and y0 > b.bottom and y1 < b.top
+
+    def towers(self, x0, y0, x1, y1, least, around=9.0):
+        """East, north and height above the ground, the highest first; of two closer than 20 m only the higher one."""
+        w = from_bounds(x0 - 20, y0 - 20, x1 + 20, y1 + 20, transform=self.top.transform)
+        a, g = (d.read(1, window=w, boundless=True, fill_value=-9999).astype(np.float32) for d in (self.top, self.low))
+        h, t = np.where((a > -900) & (g > -900), a - g, 0), self.top.window_transform(w)
+        i, j = np.nonzero((h > least) & (h == ndimage.maximum_filter(h, 5)) & (ndimage.percentile_filter(h, 80, footprint=self.ring) < around))
+        p = np.c_[t.c + (j + 0.5) * t.a, t.f + (i + 0.5) * t.e, h[i, j]]
+        p = p[(p[:, 0] >= x0) & (p[:, 0] < x1) & (p[:, 1] >= y0) & (p[:, 1] < y1)]
+        p = p[np.argsort(-p[:, 2])]
+        return p[[np.hypot(*(p[:k, :2] - q[:2]).T).min(initial=99) > 20 for k, q in enumerate(p)]] if len(p) else p
+
+    def base(self, e, n, h, kind):
+        """Foot of a mast whose light hangs at a measured height. The posts of the models reach below their foot."""
+        return self.ground(e, n) - GAUGE_ZERO + h - KINDS[K[kind]]["h"]
+
+
 def yards(lamps, osm, footprints):
-    """Masts of the airport ramps (measured), rail yards and goods yards (by rule), substations."""
+    """Masts of the airport ramps and light towers of the rail yards (measured; by rule where the lidar ends), substations and
+    other goods yards (by rule)."""
     air = json.loads((RAW / "air/mem_airport.json").read_text())
     stand = {s[0]: (s[2], s[3]) for s in air["stands"]["items"]}
     middle = np.array(list(stand.values()))
+    tall = Tall()
     for e, n, h, who, _ in air["ramp_masts"]["items"]:
         ids = [w for w in (who or "").split("/") if w in stand]
         t = np.mean([stand[w] for w in ids], 0) if ids else middle[np.argmin(np.hypot(*(middle - [e, n]).T))]
-        lamps.add(e, n, "mast", np.arctan2(t[1] - n, t[0] - e), source=1, scale=1.0 if h > 15 else 0.4)
-    m = 0
+        lamps.add(e, n, "mast", np.arctan2(t[1] - n, t[0] - e), source=1, scale=1.0 if h > 15 else 0.4, base=tall.base([e], [n], h, "mast"))
+    m = seen = 0
     tree = shapely.STRtree(footprints)
+    pylons = cKDTree(np.array([r["g"].coords[0] for r in osm["points"] if r["tags"].get("power") == "tower"]))
     for a in osm["areas"]:
         t, g = a["tags"], a["g"]
         c = g.centroid
         if not inside(c.x, c.y):
             continue
-        if t.get("landuse") == "railway" and g.area > 40000:
+        if t.get("landuse") == "railway" and g.area > 40000 and tall.covers(*g.bounds):
+            p = tall.towers(*g.bounds, 28.0)
+            p = p[shapely.contains_xy(g.buffer(15), p[:, 0], p[:, 1])]
+            p = p[pylons.query(p[:, :2])[0] > 12]
+            # The taller the tower, the more lamps it carries
+            if len(p):
+                lamps.add(p[:, 0], p[:, 1], "yardmast", 0, source=1, base=tall.base(p[:, 0], p[:, 1], p[:, 2], "yardmast"), scale=np.clip(p[:, 2] / 38, 0.7, 1.3))
+                seen += len(p)
+        elif t.get("landuse") == "railway" and g.area > 40000:
             p, ang = grid_in(g, 15000, 4)
             if len(p):
                 # Between the groups of tracks there is room only here and there
@@ -800,7 +852,7 @@ def yards(lamps, osm, footprints):
         elif t.get("man_made") == "wastewater_plant" or t.get("landuse") == "port":
             p, ang = grid_in(g, 9000, 4)
             lamps.add(p[:, 0], p[:, 1], "shoebox", ang, source=2)
-    stamp(f"airport masts {len(air['ramp_masts']['items'])}, rail yard masts {m}")
+    stamp(f"airport masts {len(air['ramp_masts']['items'])}, light towers of rail yards {seen} measured, {m} by rule")
 
 
 # Square metres of yard per floodlight, and per small lamp on pipework and gangways, by what an industrial site does.
@@ -836,10 +888,10 @@ def industry(lamps, osm, footprints):
             p, ang = p[keep], ang[keep]
             if not len(p):
                 continue
-            # Off the grid a little; the lamps on pipework more.
-            shake = 0.16 if not small else 0.45
-            step = np.sqrt(each[small]) * shake
-            p = p + np.stack([hashed(p[:, 0], p[:, 1]) - 0.5, hashed(p[:, 1], p[:, 0]) - 0.5], 1) * 2 * step
+            # Yards grew over decades: their lamps keep to no grid, some are strong and many are missing.
+            step = np.sqrt(each[small]) * (0.36 if not small else 0.45)
+            there = hashed(p[:, 0], p[:, 1], np.full(len(p), 23)) > (0 if small or len(p) < 4 else 0.25)
+            p, ang = (p + np.stack([hashed(p[:, 0], p[:, 1]) - 0.5, hashed(p[:, 1], p[:, 0]) - 0.5], 1) * 2 * step)[there], ang[there]
             r = np.mean([red(p[:, 0] + x, p[:, 1] + y) for x, y in ((0, 0), (5, 0), (-5, 0), (0, 5), (0, -5))], 0)
             i = np.mean([infra(p[:, 0] + x, p[:, 1] + y) for x, y in ((0, 0), (5, 0), (-5, 0), (0, 5), (0, -5))], 0)
             blind = ~np.isfinite(r + i)  # the picture ends 11 km north
@@ -861,7 +913,7 @@ def industry(lamps, osm, footprints):
                 up = 3 + 15 * hashed(p[:, 1], p[:, 0]) ** 1.6
                 lamps.add(p[:, 0], p[:, 1], "works", source=2, base=ground(p[:, 0], p[:, 1]) - GAUGE_ZERO + up - KINDS[K["works"]]["h"], flags=8)
             else:
-                lamps.add(p[:, 0], p[:, 1], "shoebox", ang, source=2, scale=0.5 + 0.7 * hashed(p[:, 1], p[:, 0]))
+                lamps.add(p[:, 0], p[:, 1], "shoebox", ang + 0.6 * (hashed(p[:, 0], p[:, 1]) - 0.5), source=2, scale=0.45 + 1.3 * hashed(p[:, 1], p[:, 0]) ** 1.3)
                 taken = np.concatenate([taken, p])
             count[small] += len(p)
     stamp(f"industry: {len(sites)} sites with {count[0]} yard lamps and {count[1]} lamps on works")
@@ -1158,7 +1210,7 @@ def by_satellite(lamps, city, b, osm):
     low, high = np.ones(len(e)), np.ones(len(e))
     street = np.isin(kind, ("cobra", "arterial"))
     for who, a, z in ((np.isin(kind, ("shoebox", "wallpack")), 0.25, 2.5), (kind == "yard", 0.4, 2.0), (kind == "works", 0.3, 2.2), (kind == "canopy", 0.6, 1.6),
-                      ((kind == "mast") & (src == 2), 0.04, 1.4), ((kind == "mast") & (src == 1), 0.6, 1.3), (np.isin(kind, ("highway", "highmast")), 0.0, 1.0), (street & (src == 2) & ~known, 0.0, 1.0)):
+                      ((kind == "mast") & (src == 2), 0.04, 1.4), ((kind == "mast") & (src == 1), 0.6, 1.3), (kind == "yardmast", 0.25, 2.2), (np.isin(kind, ("highway", "highmast")), 0.0, 1.0), (street & (src == 2) & ~known, 0.0, 1.0)):
         low[who], high[who] = a, z
     f = np.ones(len(e))
     for turn in range(14):
@@ -1186,7 +1238,7 @@ def by_satellite(lamps, city, b, osm):
     size = np.array([abs(night.e[0, 1] - night.e[0, 0]), abs(night.n[1, 0] - night.n[0, 0])])
     walls = shapely.STRtree(b["g"][~b["home"] & (b["area"] > 250)])
     drives = shapely.STRtree(np.array([r["g"] for r in osm["roads"] if r["tags"].get("highway") in ("service", "unclassified", "track")], dtype=object))
-    have = cKDTree(np.c_[e, n][~bare & np.isin(kind, ("shoebox", "mast", "yard", "works"))])
+    have = cKDTree(np.c_[e, n][~bare & np.isin(kind, ("shoebox", "mast", "yardmast", "yard", "works"))])
     unit, made, blind = KINDS[K["shoebox"]]["klm"][1], [], 0
     for i, j in cells[np.argsort(-lack[lack > 0])]:
         want = lack[i, j] / SEEN_PER_LUX * size[0] * size[1] / 1000 * 0.75  # its neighbours share in what is added

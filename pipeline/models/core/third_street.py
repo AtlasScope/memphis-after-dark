@@ -201,16 +201,20 @@ def _toof_mural(f, top):
 
 
 def toyota_gar(p):
-    """Garage of the Toyota Center and AutoZone Park: open cream decks; at the top two long ramps lead up to the Madison side."""
-    b, d = p.b, p.d
+    """Garage of the Toyota Center and AutoZone Park: open cream decks; at the top two long ramps lead up to the Madison side.
+
+    Its front on Madison is measured in the photograph of the Scimitar Building of July 2023, see _madison(); decks of the
+    same height are assumed on the other sides.
+    """
+    b = p.b
     conc, floor = concrete(204, 196, 180), concrete(178, 172, 160)
     u0, u1, v0, v1, v2, ue = -17.6, 19.5, -47.6, 39.5, 46.8, 5.0
-    south, north, step = 22.4, 24.1, 3.05
-    for a, c, n, y in (((u0, v0), (u1, v0), 6, south), ((u1, v0), (u1, 2.0), 6, south), ((u0, 0.5), (u0, v0), 6, south), ((ue, v2), (u0, v2), 7, north), ((u1, v1), (ue, v1), 7, north)):
+    south, north, step = 22.4, 24.1, 3.28
+    for a, c, n, y in (((u0, v0), (u1, v0), 6, south), ((u1, v0), (u1, 2.0), 6, south), ((u0, 0.5), (u0, v0), 6, south), ((u1, v1), (ue, v1), 6, north)):
         f = p.face(a, c)
         first = y - n * step
         f.wall(0, f.L, f.lowest(0, f.L) - 1.2, first - 0.4, **tone(conc, 0.9))
-        decks(f, first, n, step, conc, 1.0, out=0.22, deep=1.1, bay=8.2, slab=0.42, posts=0.7)
+        decks(f, first, n, step, conc, 1.0, out=0.22, bay=8.2, slab=0.42, posts=0.7)
         f.blocks([(0, f.L, y, y + 1.0)], 0.0, -0.2, faces="tb", **conc)
         back = p.face(f.plan(f.L, -0.2), f.plan(0, -0.2))
         back.wall(0, back.L, y, y + 1.0, ao=0.8, **conc)
@@ -236,21 +240,13 @@ def toyota_gar(p):
     house(b, rect(-2.5, -29.5, 5.0, -20.5), 22.3, 27.4, cladding(176, 180, 182), part=louvre(b, (150, 154, 156), 2.0, 2.0))
     for q in ((-0.8, -25), (3.2, -25)):
         cone(b, q, [(1.7, 27.2), (1.5, 27.9), (1.55, 28.4), (1.4, 28.4), (1.35, 27.9), (0, 27.85)], 16, **paint(120, 124, 128))
+    # Stair towers: two sash windows to a storey. The southern one is taken to be like the one on Madison.
+    glass = sash(1.3, 1.97, frame=(32, 34, 38), use=PARKING, level=0.006, blinds=0.0, recess=0.12)
     T = p.face((12, 47), (5, 47))
-    T.win(1.2, 5.8, 3.5, 26, 7, 1, dict(w=2.6, h=2.2, recess=0.1, mull=(0.87, 0), frame=(110, 112, 112), use=PARKING, level=0.006, blinds=0.0), out=0.02, **conc)
-    # Upright PARK sign in blue discs on an orange blade, as it hangs on Madison.
-    f = p.face((5, 47), (-18, 47))
-    a, c = f.plan(17.5, 0.5), f.plan(17.5, 1.9)
-    for sgn, (m, n_) in ((-1, (a, c)), (1, (c, a))):
-        g_ = Face(b, d, np.add(m, f.t * 0.14 * sgn), np.add(n_, f.t * 0.14 * sgn))
-        g_.wall(0, 1.4, 4.2, 9.4, **paint(212, 112, 52))
-        for k, ch in enumerate("PARK"):
-            y = 8.75 - 1.25 * k
-            g_.sheet(shapely.Point(0.7, y).buffer(0.55, quad_segs=5), 0.015, color=from_photo(40, 78, 156), mat=PAINT, light=0.06, prog=WITH_POWER)
-            g_.text(ch, 0.7, y - 0.29, 0.58, 0.03, "montserrat", weight=700, depth=0.012, color=from_photo(244, 244, 240), mat=PAINT, light=0.3, prog=WITH_POWER)
-    Face(b, d, np.subtract(c, f.t * 0.14), np.add(c, f.t * 0.14)).wall(0, 0.28, 4.2, 9.4, **paint(212, 112, 52))
-    for y in (5.0, 8.6):
-        b.beam(f.at(17.5, y, 0), f.at(17.5, y, 0.5), 0.08, 0.08, **paint(60, 62, 64))
+    T.win(2.12, 6.26, 7.8, 27.6, 6, 2, glass, out=0.02, **conc)
+    p.face((-18.4, -40.6), (-18.4, -49)).win(2.13, 6.27, 6.2, 26.0, 6, 2, glass, out=0.02, **conc)
+    _shop_light(T, 1.7, 3.7, 6.97, 0.03)
+    _madison(p, p.face((ue, v2), (u0, v2)), conc)
     for q in ((-10, 20), (-10, 5), (10, 25), (10, 8), (-9, -12), (9, -12), (-9, -38), (11, -38)):
         y = 25.0 if q[0] < 1 and q[1] > 0 else 23.2 if q[1] > 0 else 22.4
         b.tube([up(q, y - 0.4), up(q, y + 5)], [0.08, 0.06], sides=5, **paint(80, 82, 84))
@@ -259,78 +255,86 @@ def toyota_gar(p):
     p.place([(-18.4, -49), (u1, -49), (u1, v1), (12, v1), (12, 47), (u0, 47), (u0, -40), (-18.4, -40)], 28)
 
 
-def toyota_main(p):
-    """Hein Building, 1914, now the Toyota Center: dark brick, tall windows in threes, and a cornice on great scrolled brackets."""
-    b, d = p.b, p.d
-    red, tc = brick(116, 80, 72), stone(208, 190, 152)
-    base = stone(196, 184, 164)
-    u, v = 23.2, 22.95
-    S, E, N, W = p.faces((-u, -v, u, v))
-    frame = (214, 202, 172)
-    s1, s2, attic, corn, top = 5.0, 9.0, 27.0, 31.0, 33.2
-    step = (attic - s2 - 0.6) / 5
-    for f in (W, N):
-        L, g = f.L, f.lowest(0, f.L)
-        n = 8
-        w = L / n
-        # Shops between terracotta piers; a storey of striped piers over them.
-        f.blocks([(w * k - (0.45 if k else 0), w * k + (0.45 if k < n else 0), g - 1, s1 - 0.8) for k in range(n + 1)], 0.0, -0.45, faces="flr", **base)
-        f.blocks([(0, L, s1 - 0.8, s1)], 0.0, -0.45, faces="fb", **base)
-        for k in range(n):
-            f.shop(w * k + 0.45, w * (k + 1) - 0.45, s1 - 0.8, 0.4, 0.5, 0.9, 4, ((k + 0.5) * w, 2.0) if k == (3 if f is W else 4) else None, (120, 112, 94), base, base, use=SHOP, level=0.018, number="175" if f is W else None)
-        f.run([(0, 0), (0.14, 0.03), (0.14, 0.26), (0.26, 0.4), (0.26, 0.5), (0, 0.56)], s1 - 0.3, caps=(f is N, f is W), **base)
-        ends = [(0, w), (L - w, L)]
-        mids = [(w * k, w * (k + 1)) for k in range(1, n - 1)]
-        one = sash(1.25, 2.2, frame=frame, use=OFFICE, blinds=0.35)
-        for h0, h1, rows in ((s1 + 0.25, s2, 1), (s2 + 0.6, attic, 5)):
-            for q, r in ends:
-                f.win(q, r, h0, h1, rows, 2, one, **red)
-            for q, r in mids:
-                f.blocks([(q, q + 0.6, h0, h1), (r - 0.6, r, h0, h1)], 0.0, -0.18, faces="flr", **red)
-                for row in range(rows):
-                    y = h0 + (h1 - h0) / rows * row
-                    f.pane(q + 0.6 + 0.35, r - 0.6 - 0.35, y + 0.55, y + 2.85, -0.3, (3, 2), bar=0.1, frame=frame, use=OFFICE, blinds=0.35, color=red["color"])
-                    f.blocks([(q + 0.6, r - 0.6, y, y + 0.55), (q + 0.6, r - 0.6, y + 2.85, y + (h1 - h0) / rows), (q + 0.6, q + 0.95, y + 0.55, y + 2.85), (r - 0.95, r - 0.6, y + 0.55, y + 2.85)], -0.18, -0.3, faces="flrtb", **red)
-                    f.blocks([(q + 0.8, r - 0.8, y + 0.42, y + 0.55)], -0.1, -0.18, faces="ftb", fine=True, **tc)
-                f.studs(np.linspace(q + 0.8, r - 0.8, 9), 0.17, h1 - 0.42, h1 - 0.06, 0.0, -0.18, "flrb", True, **tone(red, 1.05))
-        f.blocks([(w * k - (0.6 if k else 0), w * k + (0.6 if k < n else 0), h, h + 0.24) for k in range(n + 1) for h in np.arange(s1 + 0.5, s2 - 0.2, 0.62)], 0.05, 0.0, faces="flrtb", **tc)
-        for h in (s2 + 0.05, attic - 0.05):
-            f.run([(0, 0), (0.16, 0.05), (0.16, 0.3), (0.24, 0.38), (0.24, 0.48), (0, 0.55)], h, caps=(f is N, f is W), **tc)
-        f.wall(0, L, s2, s2 + 0.6, **red)
-        # Low storey of small windows in threes between brackets, which stand in pairs beside the end bays.
-        f.win(0, L, attic + 0.5, attic + 2.6, 1, 3 * n, dict(w=0.95, h=1.35, recess=0.2, mull=(0, 0.68), bar=0.08, frame=frame, use=OFFICE), **red)
-        f.wall(0, L, attic + 2.6, corn, **red)
-        two = [w * k for k in range(1, n) if k in (1, n - 1)]
-        big = [0.42, 0.92, *[x + e for x in two for e in (-0.27, 0.27)], *[w * k for k in range(2, n - 1)], L - 0.92, L - 0.42]
-        BRACKET.press(b, f, big, corn - 2.55, 0.0)
-        small = [w * k + w / 3 * j for k in range(n) for j in (1, 2)]
-        BRACKET.press(d, f, small, corn - 1.25, 0.0, 0.5)
-        f.wall(0, L, corn + 0.7, top, **red)
-        m = L / 2
-        f.blocks([(m - 5.2, m + 5.2, corn + 1.0, top + 0.12)], 0.12, 0.0, **tc)
-        f.text("HEIN BUILDING", m, corn + 1.38, 0.62, 0.13, "cinzel", weight=700, spacing=0.08, depth=0.03, color=(238, 226, 196))
-    line = [(u, v), (-u, v), (-u, -v)]
-    run(b, line, [(0, 0), (0.12, 0), (0.3, 0.12), (1.0, 0.2), (1.0, 0.45), (1.2, 0.66), (1.2, 0.8), (0, 0.86)], corn - 0.1, **tc)
-    run(b, line, [(0, 0), (0.08, 0.02), (0.08, 0.2), (-0.35, 0.22)], top - 0.06, **tc)
-    # East and south: plain brick, small white windows, four broad stacks of dark glass in the middle of the east wall.
-    old = brick(150, 108, 92)
-    for f in (E, S):
-        g = f.lowest(0, f.L)
-        f.wall(0, f.L, g - 1, 5.4, **old)
-        f.win(0, 13.8, 5.4, attic, 5, 3, sash(1.1, 1.9, frame=frame, use=OFFICE), **old)
-        f.win(f.L - 13.8, f.L, 5.4, attic, 5, 3, sash(1.1, 1.9, frame=frame, use=OFFICE), **old)
-        f.wall(13.8, f.L - 13.8, 5.4, attic, **old)
-        w = (f.L - 27.6) / 4
-        for k in range(4):
-            f.pane(13.8 + w * k + 0.5, 13.8 + w * (k + 1) - 0.5, 8.6, 8.6 + 4 * step, 0.02, (4, 4), bar=0.12, frame=(70, 72, 72), use=OFFICE, blinds=0.2, color=old["color"])
-        f.wall(0, f.L, attic, top + 0.13, **old)
-    roof(b, rect(-u, -v, u, v), 32.3, top + 0.12, 0.35, (92, 94, 96), red, tc)
-    house(b, rect(-10.5, -6.5, 10, 17), 32.2, 38, cladding(150, 152, 152), (92, 94, 96))
-    house(b, rect(3, 6.5, 8, 11), 37.9, 40, cladding(150, 152, 152))
-    house(b, rect(19.5, -5, 24.6, 6.5), -2, 41, old, coping=tc)
-    b.box(up((27.0, 2.0), 11.2), (7.0, 3.0, 3.6), color=(150, 158, 162), mat=PAINT)
-    equipment(d, rect(-21, -21, 21, -8), 32.3, 7, 0.9, big=False)
-    p.place((-u, -v, u, v), 41)
+def _shop_light(f, q, r, head, out):
+    """Office window of the garage: two lights over a white rail and two more below it."""
+    white = paint(226, 220, 206)
+    look = dict(frame=(34, 36, 40), use=OFFICE, level=0.0, blinds=0.2, color=(34, 36, 40))
+    f.pane(q, r, head - 1.28, head, out, (2, 1), bar=0.05, **look)
+    f.pane(q, r, head - 3.3, head - 1.58, out, (2, 2), bar=0.05, **look)
+    f.blocks([(q, r, head - 1.58, head - 1.28), ((q + r) / 2 - 0.06, (q + r) / 2 + 0.06, head - 3.3, head)], out + 0.06, out, **white)
+
+
+def _madison(p, f, conc):
+    """Front of the garage on Madison: a ground floor with offices, two ways in and a gate; five open decks; the PARK sign."""
+    L, g = f.L, f.lowest(0, f.L)
+    head, top, storey = 6.97, 25.47, 3.28
+    dark = tone(conc, 0.42)
+    bays = [(0.12, 1.79), (2.58, 4.44), (5.02, 7.08), (7.97, 19.57), (20.27, 21.21)]
+    sills = [11.42 + storey * k for k in range(4)]
+    rows = [(9.05, 10.26), *[(y, y + 2.12) for y in sills]]
+    f.cut([shapely.box(q, y0, r, y1) for q, r in bays for y0, y1 in rows], 7.9, top, 0.6, reveal=tone(conc, 0.85), **conc)
+    f.blocks([(0, L, top, top)], 0.0, -0.3, faces="t", **conc)
+    p.face(f.plan(L, -0.3), f.plan(0, -0.3)).wall(0, L, 24.1, top, ao=0.8, **conc)
+    deck = dict(recess=0.0, bar=0.002, frame=dark["color"], deck=True, use=PARKING, level=0.008)
+    for k, (q, r) in enumerate(bays):
+        if k == 2:  # a wall stands close behind this bay
+            f.blocks([(q, r, y0, y1) for y0, y1 in rows], -0.6, faces="f", ao=0.6, **conc)
+            continue
+        f.win(q, r, 11.17, 11.17 + 4 * storey, 4, 1, dict(w=r - q, h=2.12, lift=-0.33) | deck, out=-0.6, **dark)
+        f.win(q, r, 7.89, 11.17, 1, 1, dict(w=r - q, h=1.21, lift=0.12) | deck, out=-0.6, **dark)
+    # Louvred rails in the open decks, white posts between them in the wide bay.
+    grey, white = paint(176, 174, 168), paint(224, 222, 214)
+    f.blocks([(q, r, y + 0.08 + 0.14 * j, y + 0.14 + 0.14 * j) for q, r in bays for y in sills for j in range(6)], -0.12, -0.18, faces="ft", fine=True, **grey)
+    f.blocks([(s - 0.1, s + 0.1, y, y + 1.05) for s in (10.71, 13.94, 16.99) for y in sills], -0.02, -0.2, faces="flrt", fine=True, **white)
+    # Joints of the cast panels.
+    lines = [(0, L, 24.56, 24.6), (0, L, 8.36, 8.4)]
+    bands = [(24.6, top), (7.0, 8.36), *[(a[1], b_[0]) for a, b_ in zip(rows, rows[1:])], (rows[-1][1], 24.56)]
+    lines += [(s - 0.012, s + 0.012, y0, y1) for s in (2.2, 4.73, 7.5, 10.71, 13.94, 16.99, 19.92) for y0, y1 in bands]
+    f.blocks(lines, 0.004, faces="f", fine=True, **tone(conc, 0.5))
+    # Ground floor.
+    shops, ways, gate = [(0.3, 1.75), (2.2, 4.15), (4.8, 6.72), (20.08, 20.62)], [(7.8, 10.7), (12.1, 15.37)], (16.42, 19.34)
+    f.cut([shapely.box(q, head - 3.4, r, head) for q, r in shops] + [shapely.box(q, g - 2, r, head) for q, r in (*ways, gate)], g - 1.2, 7.9, 0.3, reveal=tone(conc, 0.85), **conc)
+    for q, r in shops[:3]:
+        _shop_light(f, q, r, head, -0.28)
+    f.pane(*shops[3], head - 3.4, head, -0.28, (1, 3), bar=0.05, frame=(34, 36, 40), use=OFFICE, level=0.0, color=(34, 36, 40))
+    inner = f.sub(0, L, -0.3)
+    for q, r in (*ways, gate):
+        y = f.low((q + r) / 2, 0)
+        deep = 2.2 if q == gate[0] else 6.0
+        inner.hollow(q, r, y - 0.3, head, deep, "lrt", **tone(conc, 0.6))
+        inner.blocks([(q, r, y - 0.3, y + 0.03)], 0.3, -deep, faces="t", **tone(conc, 0.62))
+        inner.pane(q, r, y, head, -deep, deck=True, use=PARKING, level=0.008, bar=0.002, frame=dark["color"], **dark)
+        f.blocks([(q, r, head - 0.16, head)], 0.03, -0.1, faces="fb", **white)
+    q, r = gate
+    y = f.low((q + r) / 2, 0)
+    f.blocks([(s - 0.03, s + 0.03, y + 0.1, head - 0.1) for s in np.arange(q + 0.12, r, 0.2)], -0.1, -0.16, faces="flr", fine=True, **white)
+    f.blocks([(q, r, h, h + 0.1) for h in (y + 0.08, 5.1, 5.75)], -0.06, -0.18, faces="ftb", fine=True, **white)
+    f.blocks([(q + 0.3, r - 0.4, 5.2, 5.72)], 0.05, -0.05, fine=True, color=(66, 110, 176), mat=PAINT)
+    f.text("ENTRANCE", (q + r) / 2 - 0.05, 5.33, 0.26, 0.055, "archivo-black", fine=True, depth=0.0, color=(240, 242, 244), mat=PAINT)
+    # The folded gate between the two ways in, and yellow posts before them.
+    f.blocks([(10.8, 10.9, g, head), (11.95, 12.05, g, head), *[(10.8, 12.05, h, h + 0.08) for h in np.arange(3.4, head, 0.55)]], 0.16, 0.06, fine=True, **white)
+    for s in (9.1, 11.4, 15.9, 18.3):
+        y = f.low(s, 0.9)
+        p.d.tube([f.at(s, y - 0.2, 0.9), f.at(s, y + 1.1, 0.9)], 0.08, sides=6, color=(214, 178, 44), mat=PAINT)
+    # Box lamps that wash the wall and the ground before it.
+    for s in (3.2, 10.0, 13.1, 18.4):
+        f.blocks([(s - 0.55, s + 0.55, 7.72, 8.0)], 0.42, 0.0, faces="flrt", fine=True, **paint(64, 58, 52))
+        quads(p.d, [[f.at(s - 0.55, 7.72, 0.0), f.at(s + 0.55, 7.72, 0.0), f.at(s + 0.55, 7.72, 0.42), f.at(s - 0.55, 7.72, 0.42)]], color=(255, 220, 170), mat=LAMP, light=1.0, prog=WITH_LAMPS)
+        p.lamp(*f.plan(s, 0.5), 7.6, 420.0, "ledWarm")
+    # Upright PARK sign: cream letters on coral discs that stand out from a blue blade.
+    blue, coral, cream = from_photo(34, 66, 140), from_photo(222, 138, 116), from_photo(244, 236, 212)
+    a, c = f.plan(15.9, 0.25), f.plan(15.9, 1.2)
+    for sgn, (m, n) in ((-1, (a, c)), (1, (c, a))):
+        side = Face(p.b, p.d, np.add(m, f.t * 0.13 * sgn), np.add(n, f.t * 0.13 * sgn))
+        side.wall(0, 0.95, 8.06, 11.87, color=blue, mat=PAINT)
+        side.blocks([(0, 0.95, 11.8, 11.9), (0, 0.05, 8.06, 11.8), (0.9, 0.95, 8.06, 11.8)], 0.03, 0.0, color=cream, mat=PAINT)
+        for k, ch in enumerate("PARK"):
+            y = 11.33 - 0.945 * k
+            side.sheet(shapely.Point(0.475, y).buffer(0.35, quad_segs=5), 0.08, 0.0, color=coral, mat=PAINT, light=0.06, prog=WITH_POWER)
+            side.text(ch, 0.475, y - 0.2, 0.4, 0.09, "archivo-black", depth=0.01, color=cream, mat=PAINT, light=0.3, prog=WITH_POWER)
+    Face(p.b, p.d, np.subtract(c, f.t * 0.13), np.add(c, f.t * 0.13)).wall(0, 0.26, 8.06, 11.9, color=cream, mat=PAINT)
+    for y in (8.6, 11.3):
+        p.b.beam(f.at(15.9, y, 0), f.at(15.9, y, 0.3), 0.08, 0.08, **paint(60, 62, 64))
 
 
 # Ornaments -----------------------------------------------------------------------------------------------------------
@@ -344,24 +348,11 @@ def _petal(b):
     b.flat([(-0.07, 0.03, 0.06), (0.07, 0.03, 0.06), (0.08, 0.4, 0.21), (0, 0.6, 0.35), (-0.08, 0.4, 0.21)], [(0, 1, 2, 3, 4)], **stone(224, 212, 182))
 
 
-def _bracket(b):
-    """Scrolled terracotta bracket, 2.4 m high and 0.42 m wide."""
-    c = stone(214, 196, 158)
-    side = [(0.0, 0.0), (0.2, 0.12), (0.24, 0.5), (0.2, 0.8), (0.34, 1.35), (0.72, 1.85), (0.9, 2.05), (0.9, 2.45), (0.0, 2.45)]
-    for x, order in ((-0.21, 1), (0.21, -1)):
-        b.flat([(x, y, z) for z, y in side], [tuple(range(9))[::order]], **tone(c, 0.82))
-    for k, ((z0, y0), (z1, y1)) in enumerate(zip(side[:-2], side[1:-1])):
-        quads(b, [[(-0.21, y0, z0), (0.21, y0, z0), (0.21, y1, z1), (-0.21, y1, z1)]], **tone(c, 1.06 if k % 2 else 0.96))
-        if k in (1, 3, 5):
-            m = ((y0 + y1) / 2, (z0 + z1) / 2 + 0.05)
-            b.box((0, m[0], m[1]), (0.2, 0.24, 0.12), skip=("-z",), **tone(c, 1.08))
-
-
 def _stripe(b):
     """Low fluted panel over a strip of windows."""
     for x in np.linspace(-0.75, 0.75, 6):
         b.box((x, 1.2, 0.05), (0.14, 2.4, 0.1), skip=("-z",), **brick(208, 197, 176))
 
 
-DIAMOND, PETAL, BRACKET, STRIPE = (Stamp(f) for f in (_diamond, _petal, _bracket, _stripe))
+DIAMOND, PETAL, STRIPE = (Stamp(f) for f in (_diamond, _petal, _stripe))
 LOTUS = Stamp(column, 11.5, 0.42, "egyptian", 0.18, 12, True, True, stone(212, 198, 168))

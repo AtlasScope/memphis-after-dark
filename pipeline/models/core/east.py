@@ -230,14 +230,19 @@ def ymca(p):
 def thomas_bldg(p):
     """First National Bank's operations center of 1971 by Francis Mah: an egg-crate of precast concrete, empty and dark."""
     b, d = p.b, p.d
-    cast, pale = concrete(176, 164, 146), concrete(192, 181, 164)
+    cast, pale = concrete(172, 159, 138), concrete(186, 174, 154)
     u0, v0, u1, v1 = -25.4, -26.9, 28.4, 26.4
     band, crate, top = 4.1, 7.6, 27.9
     rows = 6
     step = (top - 1.15 - crate) / rows
     glass = (20, 20, 20)
     F = p.faces((u0, v0, u1, v1))
-    corner = 1.15
+    c, corner = 0.45, 0.85  # the pier at the corner is cut off at 45 degrees, a groove parts it from the frames
+    for e, f in zip([F[3], *F[:3]], F):
+        A, B = e.plan(e.L - c, 0.3), f.plan(c, 0.3)
+        b.prism(shapely.Polygon([A, B, f.plan(c, -0.4), e.plan(e.L - c, -0.4)]), min(e.lowest(e.L - 1, e.L), f.lowest(0, 1)) - 1, top + 0.25, **cast)
+        edge = p.face(A, B)
+        edge.blocks([(0, edge.L, y, y + 0.03) for y in (band, *(crate + step * np.arange(1, rows)))], 0.005, faces="f", fine=True, **tone(cast, 0.5))
     for i, f in enumerate(F):
         L = f.L
         g = f.lowest(0, L)
@@ -249,18 +254,24 @@ def thomas_bldg(p):
         f.win(corner, L - corner, crate, crate + step, 1, n, dict(w=w * 0.62, h=step * 0.72, lift=-0.1, recess=0.1, bar=0.05, frame=(40, 38, 36), glass=glass, use=OFFICE, level=0.0, blinds=0.1), out=-0.2, **cast)
         f.blocks([(corner, L - corner, crate + step * k - 0.32, crate + step * k + 0.3) for k in range(1, rows + 1)], 0.0, -0.62, faces="ftb", **cast)
         # Sills lean out of every frame; thin double piers run from the band to the roof.
-        c = (X[:-1] + X[1:]) / 2
-        quads(d, [[f.at(x - w * 0.34, crate + step * k + 0.3, 0.02), f.at(x + w * 0.34, crate + step * k + 0.3, 0.02), f.at(x + w * 0.3, crate + step * k + 0.62, -0.5), f.at(x - w * 0.3, crate + step * k + 0.62, -0.5)] for x in c for k in range(1, rows)], **pale)
+        mid = (X[:-1] + X[1:]) / 2
+        quads(d, [[f.at(x - w * 0.34, crate + step * k + 0.3, 0.02), f.at(x + w * 0.34, crate + step * k + 0.3, 0.02), f.at(x + w * 0.3, crate + step * k + 0.62, -0.5), f.at(x - w * 0.3, crate + step * k + 0.62, -0.5)] for x in mid for k in range(1, rows)], **pale)
+        f.blocks([(x - w * 0.33, x + w * 0.33, crate + step * k + 0.02, crate + step * k + 0.24) for x in mid for k in range(1, rows)], 0.006, faces="f", fine=True, **tone(cast, 0.36))
         f.studs([x + e for x in X for e in (-0.17, 0.17)], 0.2, crate - 0.15, top - 1.1, 0.26, -0.62, "flr", False, **cast)
         f.studs(X, 0.14, crate - 0.15, top - 1.1, 0.12, -0.3, "f", False, **tone(cast, 0.8))
-        for q, r in ((0, corner), (L - corner, L)):
-            f.blocks([(q, r, g - 1, top)], 0.0, -0.62, faces="flr", **cast)
-            f.blocks([((q + r) / 2 - 0.42, (q + r) / 2 - 0.16, band - 2.6, top - 1.1), ((q + r) / 2 + 0.16, (q + r) / 2 + 0.42, band - 2.6, top - 1.1)], 0.16, 0.0, faces="flr", **cast)
-        f.blocks([(corner, L - corner, band, crate)], 0.0, -0.62, faces="fb", **cast)
-        f.blocks([(0, L, top - 1.1, top)], 0.28, -0.4, faces="fb", **cast)
+        for q, r in ((c, corner), (L - corner, L - c)):
+            f.wall(q, r, g - 1, top - 1.1, out=-0.25, **tone(cast, 0.66))
+        f.blocks([(corner, L - corner, band, crate)], 0.0, -0.62, faces="fblr", **cast)
+        f.blocks([(c + 0.12, L - c - 0.12, top - 1.1, top)], 0.26, -0.4, faces="fblr", **cast)
         # Ground floor: dark glass on the street sides, garage shutters on the others.
         bays = np.linspace(corner, L - corner, 8)
         f.studs(bays[1:-1], 0.95, g - 1, band, -0.1, -1.5, "flr", False, **cast)
+        fins = []  # a blade stands before every pier and leans back into the wall above the openings
+        for x in bays[1:-1]:
+            a, z, y = x - 0.2, x + 0.2, band + 0.3
+            fins += [[f.at(a, g - 1, 0.5), f.at(z, g - 1, 0.5), f.at(z, y, 0.5), f.at(a, y, 0.5)], [f.at(a, y, 0.5), f.at(z, y, 0.5), f.at(z, y + 0.8, 0), f.at(a, y + 0.8, 0)],
+                     [f.at(a, g - 1, -0.1), f.at(a, g - 1, 0.5), f.at(a, y, 0.5), f.at(a, y + 0.8, 0)], [f.at(z, g - 1, 0.5), f.at(z, g - 1, -0.1), f.at(z, y + 0.8, 0), f.at(z, y, 0.5)]]
+        quads(b, fins, **cast)
         for q, r in zip(bays, bays[1:]):
             if i in (0, 1):
                 f.pane(q, r, g, band, -1.2, (6, 1), bar=0.07, frame=(30, 30, 32), glass=(16, 17, 18), use=OFFICE, level=0.0, blinds=0.0, color=(30, 30, 32))
@@ -294,6 +305,9 @@ def thomas_bldg(p):
         f.blocks([(q, r, y + 1.05, y + 1.13)], 0.04, -0.34, faces="ftb", **stone(186, 180, 168))
     y = f.low(4, 0)
     f.blocks([(0.4, 7.4, y + 1.2, y + 1.75)], 0.06, -0.06, faces="flrtb", **paint(26, 26, 28))
+    f.blocks([(7.9, 9.7, y + 1.3, y + 2.45)], -0.1, -0.2, fine=True, **paint(26, 26, 28))
+    for k, words in enumerate(("EMPLOYEE", "ENTRANCE")):
+        f.text(words, 8.8, y + 2.02 - 0.34 * k, 0.2, -0.09, "archivo-black", fine=True, color=(236, 234, 228), depth=0.0)
     f.text("300 / COURT - THOMAS BUILDING", 3.9, y + 1.34, 0.27, 0.07, "archivo-black", fine=True, wide=6.4, color=(236, 234, 228), depth=0.0)
     p.place((u0, v0, u1, v1), 32)
 

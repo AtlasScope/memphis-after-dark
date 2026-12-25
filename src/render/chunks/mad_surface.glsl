@@ -128,6 +128,32 @@ vec4 streetMirror(vec3 world, vec3 V, vec3 N, float rough) {
 }
 #endif
 
+/** Share of the pixel that is window glass, set by `glaze`: it mirrors the houses across the street, not just their mean light. */
+float gPane = 0.0;
+
+/**
+ * The other side of the street as a window shows it. R: mirrored line of sight, N: where the wall faces, up: metres above the street,
+ * line: sine of the angle to which houses hide the sky, sky and sun: exposed light on them. Radiance, and in a how much of it is house.
+ */
+vec4 acrossTheStreet(vec3 world, vec3 R, vec3 N, float up, float line, vec3 sky, vec3 sun) {
+  const float AWAY = 25.0;
+  vec2 face = normalize(N.xz + 1e-5), along = vec2(face.y, -face.x);
+  float slant = max(dot(R.xz, face), 0.12), t = AWAY / slant, a = 0.03 + uPixel * (length(uCam - world) + t) / slant;
+  float u = dot(world.xz + R.xz * t, along), y = up + R.y * t, steep = line / sqrt(max(1.0 - line * line, 0.03));
+  if (y < 0.0) return vec4(vec3(0.19, 0.175, 0.16) * (sky + 0.4 * sun * max(uKeyDir.y, 0.0)) / PI, 1.0);
+  float lot = floor(u / 11.0);
+  vec3 h = hash32(vec2(lot, floor(dot(world.xz, face) / 20.0)));
+  float roof = AWAY * steep * (0.45 + 1.1 * h.x), house = 1.0 - smoothstep(-a, a, y - roof);
+  vec3 stone = mix(vec3(0.21, 0.115, 0.085), vec3(0.46, 0.42, 0.35), h.y) * (0.75 + 0.5 * h.z);
+  // Sun on that side falls over the roofs of this one, so the lower floors stay in its shade.
+  float lit = max(-dot(uKeyDir.xz, face), 0.0), shade = AWAY * (steep * 0.8 - uKeyDir.y / max(lit, 0.05));
+  float every = 2.2 + 1.6 * h.z, storey = 3.4 + 0.7 * h.y, x = (fract(u / every) - 0.5) * every, z = (fract(y / storey) - 0.5) * storey;
+  vec2 pane = clamp(vec2(every * 0.27 - abs(x), storey * 0.29 - abs(z)) / a + 0.5, 0.0, 1.0);
+  float window = mix(pane.x * pane.y, 0.31, smoothstep(0.5, 1.5, a));
+  vec3 light = sky * 0.55 + sun * lit * smoothstep(-1.5, 1.5, y - shade);
+  return vec4(mix(stone, vec3(0.035), window * 0.85) * light / PI, house);
+}
+
 /** Full lighting for one opaque surface. Returns exposed radiance with atmosphere applied. */
 vec3 shadeSurface(Surface s, vec3 world) {
   if (world.y < uClipY) discard;
@@ -140,7 +166,7 @@ vec3 shadeSurface(Surface s, vec3 world) {
   // Streets sit in the shade of the buildings around them; the sky opens up with height.
   float open = skyViewAt(lt.a, max(s.height, 0.0));
   float vis = s.ao * open;
-  vec3 f0 = mix(vec3(0.04), s.albedo, s.metal);
+  vec3 f0 = mix(vec3(0.04 + 0.05 * gPane), s.albedo, s.metal); // a window has two panes and four surfaces
   vec3 diff = s.albedo * (1.0 - s.metal);
 
   float nl = dot(N, uKeyDir);
@@ -168,7 +194,8 @@ vec3 shadeSurface(Surface s, vec3 world) {
   float grid = powerAt(world.xz);
   vec3 Ea = lampLight(lt) * (direct + bounce);
   float warm = warmLight(lt);
-  if (uLampLevel > 0.0) Ea += lampLight(lightAround(world.xz + N.xz * 24.0)) * vec3(1.0, 0.92, 0.8) * 0.34 * mix(1.0, 0.12, saturate(N.y)) * exp(-h / 85.0);
+  vec3 block = uLampLevel > 0.0 ? lampLight(lightAround(world.xz + N.xz * 24.0)) * vec3(1.0, 0.92, 0.8) : vec3(0.0);
+  Ea += block * 0.34 * mix(1.0, 0.12, saturate(N.y)) * exp(-h / 85.0);
   Ea += warm * vec3(1.0, 0.78, 0.52) * (exp(-h / 4.5) + 0.05 * exp(-h / 18.0)) * mix(0.8, 1.0, saturate(N.y)) * (1.0 - 0.95 * roof);
   L += diff / PI * Ea * s.ao * grid;
   for (int i = 0; i < 2; i++) {
@@ -193,14 +220,25 @@ vec3 shadeSurface(Surface s, vec3 world) {
 
   vec3 amb = skyIrradiance(N) * vis;
   // Walls and crowns that hide the sky are lit themselves, by the rest of the sky and here and there by the sun.
-  amb += vec3(0.30, 0.26, 0.21) * (1.0 - open) * s.ao * (0.35 * skyIrradiance(vec3(0.0, 1.0, 0.0)) + uKeyColor * uCloudShadow * uExposure * (0.19 * length(uKeyDir.xz) + 0.25 * max(uKeyDir.y, 0.0)));
+  vec3 sky = skyIrradiance(vec3(0.0, 1.0, 0.0)), sun = uKeyColor * uCloudShadow * uExposure;
+  vec3 walls = vec3(0.30, 0.26, 0.21) * (0.35 * sky + sun * (0.19 * length(uKeyDir.xz) + 0.25 * max(uKeyDir.y, 0.0)));
+  amb += walls * (1.0 - open) * s.ao;
   L += diff / PI * amb;
   vec3 R = reflect(-V, N);
   float horizon = saturate(1.0 + R.y * 1.4);
 #ifndef MIRROR_FLOOR
 #define MIRROR_FLOOR 0.25 // share of the surroundings that reaches even a hidden surface
 #endif
-  vec3 around = envRadiance(R, s.rough) * mix(vis, 1.0, MIRROR_FLOOR);
+  // Smooth things mirror the sky where they look over the roofs, and below that the houses that hide it.
+  float line = sqrt(max(1.0 - open * open, 0.0)), over = smoothstep(line * 0.7 - 0.05, line * 1.1 + 0.05, R.y);
+  walls = (walls + block * grid * uExposure * exp(-h / 30.0) * 0.25) / PI;
+  if (gPane > 0.0 && line > 0.1 && uNight < 0.9) {
+    vec4 there = acrossTheStreet(world, R, N, h, line, sky, sun * cloudShadeAt(world.xz));
+    walls = mix(walls, there.rgb, gPane * there.a * (1.0 - uNight));
+    over = mix(over, 1.0 - there.a, gPane);
+  }
+  float free = mix(mix(over, open, saturate(s.rough * 1.6)) * s.ao, 1.0, MIRROR_FLOOR * (1.0 - gPane));
+  vec3 around = envRadiance(R, s.rough) * free + walls * (1.0 - free) * s.ao;
 #ifdef WET_GROUND
   if (uStreet.x > 0.0 && N.y > 0.85 && s.rough < 0.55) {
     vec4 m = streetMirror(world, V, N, s.rough);
@@ -209,7 +247,8 @@ vec3 shadeSurface(Surface s, vec3 world) {
 #endif
   L += around * envBRDF(f0, s.rough, nv) * horizon;
   L += s.emissive * uExposure;
-  return applyAtmosphere(clamp(L, 0.0, 6e4), world);
+  // A mirror picture has no smoothing: a lamp far smaller than its pixel would fill a whole one and smear into a streak.
+  return applyAtmosphere(clamp(L, 0.0, uClipY > -1e5 ? 40.0 : 6e4), world);
 }
 #endif
 #endif

@@ -6,7 +6,8 @@ The road builder publishes every track with its switches (roads/network.bin) and
 builder the tracks across the river (src/city/crossings.json). Here the ways through this network are found: from the
 edge of the world over the bridges, into the yards and out again, each on the track to the right where there are two.
 Track numbers change with every build of the roads, so nothing here names one: ways are described by the places they pass.
-Run this again whenever the streets were built anew; it needs MAD_RAW and MAD_WORK and takes about four minutes.
+Run this again whenever the streets were built anew: it reads their working files too (MAD_WORK, see roads/source.py) and
+takes about four minutes.
 
 ways.bin holds the ways as chains of pieces, because most of them share most of their rails; railway.json holds what the
 timetable needs without any drawing: lengths, streets crossed, and the timetable itself (rail_times.py).
@@ -173,7 +174,7 @@ class Tracks:
             t = np.gradient(f[:, :2], axis=0)
             side = np.stack([t[:, 1], -t[:, 0]], 1) / (np.hypot(*t.T)[:, None] + 1e-9)
             g = np.median(np.stack([ground(f[:, :2] + side * o) for o in (-0.8, 0.0, 0.8)]), 0)
-            hole, mark = cuts(q, g, f[:, 2])
+            hole, mark = cuts(q, g, f[:, 2], banks=200.0)
             mark |= ~np.isfinite(g)
             if not hole.any() or mark.all():
                 continue

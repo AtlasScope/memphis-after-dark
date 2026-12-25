@@ -57,7 +57,7 @@ float flangeOf(float h) { return min(0.05 + 0.14 * h, 0.3 * h); }
 float lacingOf(float h) { return 0.045 + 0.1 * h; }
 /** A chain of eyebars, seen from above: thickness of each pack and their number. The period of such a member holds the
  *  thickness, and 2 m more for a mere pair. */
-vec2 chainOf(float period) { return period < 2.0 ? vec2(period > 0.5 ? 0.04 : period, 4.0) : vec2(period - 2.0, 2.0); }
+vec2 chainOf(float period) { return period < 2.0 ? vec2(period, 4.0) : vec2(period - 2.0, 2.0); }
 
 /** Share of a face that is steel once its pattern can no longer be told apart. h is half its width. */
 float meanCover(int pat, float h, float period) {
@@ -71,7 +71,7 @@ float meanCover(int pat, float h, float period) {
   if (pat == GROOVE) return 1.0 - 0.33 / (2.0 * h);
   if (pat == STRIPS) return 1.0 - 0.38 / (2.0 * h);
   if (pat == PICKETS) return 0.24;
-  if (pat == MESH) return 0.22;
+  if (pat == MESH) return 0.66;
   if (pat == TIES) return 0.58;
   if (pat == GRATE) return 0.6;
   if (pat == EDGES) { vec2 c = chainOf(period); return min(c.x * c.y / (2.0 * h), 1.0); }

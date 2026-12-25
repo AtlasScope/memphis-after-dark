@@ -56,8 +56,8 @@ FORMS: list[Form] = [
     # American elm and hackberry: limbs that rise together and arch out.
     Form('vase', 19, 9.0, 0.24, (0.22, 0.5, 0.78, 0.95, 1, 0.9, 0.62, 0.15), years=21, lam=0.47, angle=(38, 9), light=0.45,
          lift=(0.35, 0.16, -0.05), shed=0.11, trunk=0.34, spray='fine', size=0.95, droop=0.12, seeds=(5, 12), alpha=2.6),
-    # Tulip poplar, sweetgum, red maple, ginkgo: a leader and an oval crown.
-    Form('upright', 23, 6.0, 0.16, (0.55, 0.85, 1, 0.98, 0.88, 0.7, 0.45, 0.08), years=21, lam=0.535, angle=(55, 9), light=0.3,
+    # Tulip poplar, sweetgum, red maple, ginkgo: a leader and an oval crown, rounded at the top once they are grown.
+    Form('upright', 23, 6.0, 0.16, (0.5, 0.79, 0.95, 1, 0.98, 0.89, 0.71, 0.28), years=21, lam=0.535, angle=(55, 9), light=0.3,
          lift=(0.8, 0.32, 0.12), shed=0.10, trunk=0.32, spray='broad', size=0.85, seeds=(2, 9), alpha=2.4, lobes=1.5),
     # Cottonwood, sycamore, silver maple of the river bottoms: great limbs that rise from a short bole, no two crowns alike.
     Form('bottom', 27, 9.2, 0.2, (0.52, 0.82, 1, 0.98, 0.93, 0.81, 0.61, 0.24), years=24, lam=0.5, angle=(50, 13), light=0.38,

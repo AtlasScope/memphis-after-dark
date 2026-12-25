@@ -90,11 +90,16 @@ def stone_front(f):
         f.blocks([(s - 0.13, s + 0.13, 5.4, 5.72)], 0.22, 0.02, **BROWN)
 
 
+def floods(f):
+    """What lights the front by night: two floodlights on the lawn and the lantern under the roof of the portico."""
+    return Flood([up(f.plan(MID + x, 9.0), BASE - 0.4) for x in (-4.2, 4.2)] + [up(f.plan(MID, 1.35), BASE + 5.95)], (260.0, 260.0, 14.0))
+
+
 def doorway(f):
     """Entrance with columns, broken curved pediment, stained glass, and the balcony door above."""
     c = MID
     wall = shapely.box(6.42, -1.5, 13.08, 6.3)
-    f.cut(wall, [shapely.box(c - 1.0, 0.0, c + 1.0, 2.62), shapely.box(c - 0.52, 3.72, c + 0.52, 5.62)], 0.2, light=0.0032, prog=WITH_LAMPS, **STUCCO)
+    f.cut(wall, [shapely.box(c - 1.0, 0.0, c + 1.0, 2.62), shapely.box(c - 0.52, 3.72, c + 0.52, 5.62)], 0.2, light=floods(f), prog=LAMPLIGHT, **STUCCO)
     f.pane(c - 0.98, c - 0.62, 0.55, 2.2, -0.18, (1, 5), bar=0.03, frame=(60, 60, 58), glass=(20, 36, 92), use=HOUSE, blinds=0.0, level=0.02, cool=1.0)
     f.pane(c + 0.62, c + 0.98, 0.55, 2.2, -0.18, (1, 5), bar=0.03, frame=(60, 60, 58), glass=(20, 36, 92), use=HOUSE, blinds=0.0, level=0.02, cool=1.0)
     f.pane(c - 0.98, c + 0.98, 2.24, 2.6, -0.18, (6, 1), bar=0.03, frame=(60, 60, 58), glass=(24, 40, 96), use=HOUSE, blinds=0.0, level=0.02, cool=1.0)
@@ -129,11 +134,12 @@ def doorway(f):
 def portico(S, M, f):
     b, d = S.main, S.fine
     c, out = MID, 2.99
-    lit = dict(light=0.004, prog=WITH_LAMPS)
+    lit = dict(light=floods(f), prog=LAMPLIGHT)
     white = WHITE | lit
     floor = [f.plan(s, o) for s, o in ((c - 3.35, 0.0), (c - 3.35, 3.45), (c + 3.35, 3.45), (c + 3.35, 0.0))]
     prism(b, floor, BASE - 1.0, BASE + 0.02, color=(186, 178, 160), mat=STONE)
-    col = Stamp(lambda m: column(m, 5.88, 0.245, "winds", 16, look=white))
+    near = Flood([(x, -0.4, 6.0) for x in (-4.2, 4.2)], 260.0)  # the same lamps, as a column between them has them before it
+    col = Stamp(lambda m: column(m, 5.88, 0.245, "winds", 16, look=white | dict(light=near)))
     for s in (-2.86, -1.52, 1.52, 2.86):
         col.put(b, [up(f.plan(c + s, out), BASE + 0.02)], f.right, f.away)
     for s in (c - 3.02, c + 3.02):  # pilasters on the wall
@@ -377,7 +383,7 @@ def terrace(S, M, f):
             for face in S.faces(ring, BASE):
                 rubble(face, shapely.box(0.0, -1.0, face.L, h), ROCKS, seed=int(o1 * 9 + s), rows=(0.14, 0.24), wide=(0.2, 0.5))
             lid(b, grow(ring, 0.05), BASE + h + 0.05, color=(164, 148, 122), mat=STONE)
-        lion(S.fine, P(c + s * 2.38, 6.95), BASE + 0.28, np.degrees(np.arctan2(f.o[1], f.o[0])), 1.05, **(WHITE | dict(light=0.002, prog=WITH_LAMPS)))
+        lion(S.fine, P(c + s * 2.38, 6.95), BASE + 0.28, np.degrees(np.arctan2(f.o[1], f.o[0])), 1.05, **(WHITE | dict(light=0.0008, prog=LAMPLIGHT)))
         urn(b, P(c + s * 2.07, 5.35), BASE + 0.16, 0.75, 12, (50, 74, 42))
         urn(b, P(c + s * 3.0, 4.4), BASE, 0.6, 12, (50, 74, 42))
         # White iron bench at the foot of the steps.
@@ -398,7 +404,7 @@ def terrace(S, M, f):
             q = P(c + s * (3.05 if r > 0.6 else 4.3), o)
             turned(b, q, [(r * 0.7, BASE - 0.1), (r, BASE + h * 0.45), (r * 0.8, BASE + h * 0.8), (0.0, BASE + h)], 10, color=dark, mat=PLANTING, mark=LEAFY)
     walk = [P(s, o) for s, o in smooth([(c - 3.2, 3.9), (c - 5.2, 3.75), (c - 7.6, 3.4), (c - 10.0, 3.9), (c - 13.0, 5.6)], 0.7)]
-    ribbon(b, walk, 1.5, lambda q: np.maximum(GROUND.many(np.asarray(q) + S.origin), BASE - 0.5), 0.14, color=(122, 74, 60), mat=BRICK)
+    ribbon(b, walk, 1.5, lambda q: np.maximum(GROUND.many(np.asarray(q) + S.origin), BASE - 0.5), 0.06, color=(122, 74, 60), mat=BRICK)
 
 
 def build(S):

@@ -3,7 +3,8 @@
  * equal weight; some hold the difference to the number before, with the sign in the lowest bit.
  */
 import type { Net, NetNode } from '../city/gridFlow'
-import type { Bars, Kind, Supports } from '../render/Wires'
+import { BAR, type Bars } from '../render/bars'
+import type { Kind, Supports } from '../render/Wires'
 import { hash01 } from '../core/random'
 import type { SolarRow } from './gridSolar'
 
@@ -96,12 +97,15 @@ export function decodeGrid(raw: ArrayBuffer): GridFile {
 
   const cols = ['ax', 'ay', 'az', 'ar', 'bx', 'by', 'bz', 'br'].map((c) => get('bar_' + c))
   const [kind, level, dense] = [get('bar_kind'), get('bar_level'), get('bar_dense')]
-  const bars = new Float32Array(kind.length * 11)
+  const turn = 'bar_turn' in head.arrays ? get('bar_turn') : new Int32Array(kind.length)
+  const bars = new Float32Array(kind.length * BAR)
   for (let i = 0; i < kind.length; i++) {
-    for (let k = 0; k < 8; k++) bars[i * 11 + k] = cols[k]![i]! / (k % 4 === 3 ? 1000 : 100)
-    bars[i * 11 + 8] = kind[i]!
-    bars[i * 11 + 9] = level[i]!
-    bars[i * 11 + 10] = dense[i]! / 255
+    const o = i * BAR
+    for (let k = 0; k < 8; k++) bars[o + k] = cols[k]![i]! / (k % 4 === 3 ? 1000 : 100)
+    bars[o + 8] = kind[i]!
+    bars[o + 9] = level[i]!
+    bars[o + 10] = dense[i]! / 255
+    bars[o + 11] = (turn[i]! / 255) * (Math.PI / 2)
   }
 
   const te = get('tower_e')

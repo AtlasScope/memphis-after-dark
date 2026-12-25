@@ -144,7 +144,7 @@ def substation(b, fine, ring, y, turn=0.0, bays=3, h=14.0, seed=1, transformers=
     return f
 
 
-def bus_duct(b, fine, path, y, h=7.0, width=2.5, tubes=4, color=None, step=9.0, tray=False, frame=None, tube=0.15, base=None):
+def bus_duct(b, fine, path, y, h=7.0, width=2.5, tubes=4, color=None, step=9.0, frame=None, tube=0.15, base=None):
     """Overhead bus: parallel painted tubes on a steel frame, a post every `step` metres. base(p) gives the ground height."""
     color = color or C["bus_red"]
     p = np.asarray(path, float)
@@ -152,15 +152,9 @@ def bus_duct(b, fine, path, y, h=7.0, width=2.5, tubes=4, color=None, step=9.0, 
     line = fillet(q3, 1.2, 3) if len(p) > 2 else q3
     flat = np.stack([line[:, 0], -line[:, 2]], 1)
     fkw = dict(color=frame or C["steel_galv"], mat=GALV if frame is None else PAINT)
-    at = [(k - (tubes - 1) / 2) * (width - 0.5) / max(1, tubes - 1) for k in range(tubes)]
-    if tray:
-        at = [s for s in at if abs(s) > width * 0.12]
-    for s in at:
-        o = plan.offset(flat, s)
+    for k in range(tubes):
+        o = plan.offset(flat, (k - (tubes - 1) / 2) * (width - 0.5) / max(1, tubes - 1))
         b.tube([up(a, y + h) for a in o], tube, sides=6, color=color, mat=PAINT)
-    if tray:
-        for a, c in zip(flat, flat[1:]):
-            b.beam(up(a, y + h - 0.02), up(c, y + h - 0.02), width * 0.26, 0.16, color=(52, 54, 56), mat=PAINT)
     for s in (-width / 2, width / 2):
         o = plan.offset(flat, s)
         for a, c in zip(o, o[1:]):
@@ -178,6 +172,140 @@ def bus_duct(b, fine, path, y, h=7.0, width=2.5, tubes=4, color=None, step=9.0, 
     for a, t in zip(pts, dirs):
         o = np.array([-t[1], t[0]])
         fine.beam(up(a - o * width / 2, y + h - 0.24), up(a + o * width / 2, y + h - 0.24), 0.07, 0.07, **fkw)
+    return b
+
+
+CABLES = ((214, 92, 50), (202, 74, 48), (222, 112, 66), (192, 66, 54), (210, 98, 58))  # orange jackets, weathered differently
+BLACK_STEEL, LID, BRIGHT, PIER = (40, 42, 44), (116, 115, 120), (204, 208, 212), (158, 156, 150)
+TRAYS = ((0.88, 1.86), (1.98, 2.96))  # inner and outer edge of the trays on one side of the walk, read across the photograph
+WALK = 0.6  # half its width
+
+
+def mitred(path, d):
+    """A polyline moved sideways by d metres (positive to the left), its corners cut as two boards would meet."""
+    p = np.asarray(path, float)
+    t = np.diff(p, axis=0)
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    n = np.stack([-t[:, 1], t[:, 0]], 1)
+    m = np.concatenate([n[:1], n[:-1] + n[1:], n[-1:]])
+    m /= np.linalg.norm(m, axis=1, keepdims=True)
+    near = np.concatenate([n[:1], n])
+    return p + m * (d / np.maximum((m * near).sum(1), 0.3))[:, None]
+
+
+def ribbon(b, path, ys, s0, s1, down=False, **kw):
+    """Flat strip between two sideways offsets along a path, at the heights ys of its points; faces up unless `down`."""
+    lo, hi = mitred(path, s0), mitred(path, s1)
+    for i in range(len(lo) - 1):
+        q = [up(lo[i], ys[i]), up(lo[i + 1], ys[i + 1]), up(hi[i + 1], ys[i + 1]), up(hi[i], ys[i])]
+        b.flat(q[::-1] if down else q, [(0, 1, 2, 3)], **kw)
+
+
+def curtain(b, path, ys, s, depth, out, **kw):
+    """Upright strip hanging `depth` below the heights ys along a path moved by s; out: +1 faces left, -1 right."""
+    o = mitred(path, s)
+    for i in range(len(o) - 1):
+        q = [up(o[i], ys[i] - depth), up(o[i + 1], ys[i + 1] - depth), up(o[i + 1], ys[i + 1]), up(o[i], ys[i])]
+        b.flat(q[::-1] if out > 0 else q, [(0, 1, 2, 3)], **kw)
+
+
+def cable_trays(b, fine, path, y, h, sides=(1, -1), walk=True, rise=0.0, rise_over=9.0, lidded=0.0, drop=0.0, step=10.67, base=None):
+    """Cable bridge as photographed in September 2026: ladder trays full of orange cable, two on each side of a grated walk,
+    on pairs of black posts every 35 feet.
+
+    sides: which side of the walk carries trays (+1 left of the direction). rise: metres the last `rise_over` metres climb.
+    lidded: metres from the start that lie under aluminium lids. drop: metres the trays hang down at the start."""
+    p = np.asarray(path, float)
+    run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+
+    def cut(at):
+        nonlocal p, run
+        if at <= run[0] + 0.05 or at >= run[-1] - 0.05 or np.abs(run - at).min() < 0.05:
+            return
+        k = int(np.searchsorted(run, at))
+        q = p[k - 1] + (p[k] - p[k - 1]) * (at - run[k - 1]) / (run[k] - run[k - 1])
+        p, run = np.insert(p, k, q, 0), np.insert(run, k, at)
+
+    if rise:
+        cut(run[-1] - rise_over)
+    if lidded:
+        cut(lidded)
+    ys = y + h + rise * np.clip((run - (run[-1] - rise_over)) / rise_over, 0, 1) if rise else np.full(len(p), y + h, float)
+    open_from = int(np.argmin(np.abs(run - lidded))) if lidded else 0
+    flat = dict(color=BLACK_STEEL, mat=PAINT)
+    for side in sides:
+        for k, (a, c) in enumerate(TRAYS):
+            lo, hi = sorted((side * a, side * c))
+            w = (hi - lo - 0.08) / len(CABLES)
+            q, qy = p[open_from:], ys[open_from:]
+            for i in range(len(CABLES)):
+                s0 = lo + 0.04 + w * i
+                ribbon(b, q, qy + (0.05 if i % 2 else 0.02), s0 + 0.008, s0 + w - 0.008, color=CABLES[(i * 2 + k * 3 + (side > 0)) % len(CABLES)], mat=PAINT)
+            ribbon(b, q, qy - 0.05, lo, hi, color=(34, 30, 30), ao=0.6)
+            ribbon(b, p, ys - 0.1, lo, hi, down=True, color=(70, 72, 74), mat=PAINT, ao=0.7)
+            for s, o in ((lo, -1), (hi, 1)):
+                curtain(b, p, ys + 0.08, s, 0.18, o, color=(150, 154, 156), mat=GALV)
+                curtain(fine, q, qy + 0.08, s, 0.12, -o, color=(150, 154, 156), mat=GALV)
+            if lidded:
+                q, qy = p[:open_from + 1], ys[:open_from + 1] + 0.12
+                ribbon(b, q, qy, lo + 0.05, hi - 0.05, color=LID, mat=PAINT)
+                for s in (lo, hi):
+                    ribbon(b, q, qy + 0.02, s - 0.05, s + 0.05, color=BRIGHT, mat=GALV)
+            if drop:
+                # Down the gable: the cables face both ways, held by pale rungs
+                t = (p[1] - p[0]) / run[1]
+                n = np.array([-t[1], t[0]])
+                m = p[0] - t * 0.12 + n * (lo + hi) / 2
+                yaw = float(np.arctan2(-n[1], n[0]))
+                for i in range(len(CABLES)):
+                    b.box(up(m + n * (i - 2) * w, ys[0] - drop / 2 + 0.1), (w - 0.016, drop, 0.09), yaw=yaw, color=CABLES[(i * 2 + k * 3) % len(CABLES)], mat=PAINT, skip=("+y", "-y"))
+                for j in (-1, 1):
+                    b.box(up(m + n * j * (hi - lo) / 2, ys[0] - drop / 2 + 0.1), (0.05, drop, 0.16), yaw=yaw, color=BRIGHT, mat=GALV, skip=("-y",))
+                for v in np.arange(0.5, drop, 0.55):
+                    fine.box(up(m, ys[0] - v), (hi - lo, 0.05, 0.14), yaw=yaw, color=BRIGHT, mat=GALV)
+    if walk:
+        ribbon(b, p, ys - 0.02, -WALK, WALK, color=(66, 70, 72), mat=GALV, ao=0.8)
+        ribbon(b, p, ys - 0.06, -WALK, WALK, down=True, color=(58, 61, 63), mat=GALV, ao=0.7)
+        for s in (-WALK, WALK):
+            ribbon(b, p, ys + 0.03, s - 0.04, s + 0.04, color=(150, 154, 156), mat=GALV)
+    lo, hi = (TRAYS[1][1] if -1 in sides else WALK + 0.1) * -1, TRAYS[1][1] if 1 in sides else WALK + 0.1
+    if walk and len(sides) == 1:
+        # The walk lies on the outside here and needs its railing
+        s = lo if 1 in sides else hi
+        for v in (0.55, 1.1):
+            curtain(fine, p, ys + v + 0.025, s, 0.05, 1, color=(150, 154, 156), mat=GALV)
+            curtain(fine, p, ys + v + 0.025, s, 0.05, -1, color=(150, 154, 156), mat=GALV)
+    if sides == (1,):
+        lo = TRAYS[0][0] - 0.1
+    if sides == (-1,):
+        hi = -TRAYS[0][0] + 0.1
+    for s, o in ((lo + 0.1, -1), (hi - 0.1, 1)):
+        curtain(b, p, ys - 0.1, s, 0.5, o, **flat)
+        curtain(fine, p, ys - 0.1, s, 0.5, -o, **flat)
+    heights = lambda s: float(np.interp(s, run, ys))
+    pts, dirs = plan.along(p, step, 1.0, 1.0)
+    n = len(pts)
+    for i, (a, t) in enumerate(zip(pts, dirs)):
+        o = np.array([-t[1], t[0]])
+        top = heights(1.0 + (run[-1] - 2.0) * i / max(1, n - 1)) - 0.5
+        foot = base(a) if base else y
+        for s in (lo + 0.25, hi - 0.25):
+            b.beam(up(a + o * s, foot + 1.4), up(a + o * s, top), 0.36, 0.36, up=(1, 0, 0.01), **flat)
+            b.box(up(a + o * s, foot + 0.6), (1.0, 2.0, 1.0), yaw=float(np.arctan2(-o[1], o[0])), color=PIER, skip=("-y",))
+        b.beam(up(a + o * (lo - 0.1), top), up(a + o * (hi + 0.1), top), 0.26, 0.36, **flat)
+    # Rungs of the walk and pale straps over the cables
+    pts, dirs = plan.along(p, 0.9, 0.3, 0.3)
+    for i, (a, t) in enumerate(zip(pts, dirs)):
+        o = np.array([-t[1], t[0]])
+        at = heights(0.3 + (run[-1] - 0.6) * i / max(1, len(pts) - 1))
+        if walk:
+            fine.beam(up(a - o * WALK, at + 0.01), up(a + o * WALK, at + 0.01), 0.05, 0.05, color=(132, 136, 138), mat=GALV)
+            if len(sides) == 1 and i % 2 == 0:
+                q = a + o * (lo if 1 in sides else hi)
+                fine.beam(up(q, at), up(q, at + 1.12), 0.05, 0.05, up=(1, 0, 0.01), color=(150, 154, 156), mat=GALV)
+        if i % 2 == 0 and 0.3 + 0.9 * i > lidded:
+            for side in sides:
+                fine.beam(up(a + o * side * TRAYS[0][0], at + 0.08), up(a + o * side * TRAYS[1][1], at + 0.08), 0.06, 0.03, color=(196, 192, 188), mat=PAINT)
     return b
 
 

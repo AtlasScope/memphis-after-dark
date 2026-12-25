@@ -168,49 +168,55 @@ def chiller_trailer(b, fine):
 # Fans ----------------------------------------------------------------------------
 
 def fan_small_dry(b, fine):
-    """One cell of the small dry coolers: coil box and khaki cowl. Legs, pipes and walkways belong to the yard meshes."""
-    y0, y1, y2 = 12.7, 15.0, 16.5
-    s = 2.45
+    """One cell of the small dry coolers: coil, silver casing and khaki cowl. Legs, pipes and walkways belong to the yard meshes.
+
+    Sizes are read off the photograph of September 2026: ring 4.8 m across, its rim 16.5 m above the ground."""
+    y0, y1, y2 = 12.4, 14.3, 16.5
+    s, r, h = 2.45, 2.35, y2 - y1
+    silver = (164, 169, 173)
     if not fine:
-        b.box((0, (y0 + y1) / 2, 0), (2 * s, y1 - y0, 2 * s), skip=("-y",), color=(92, 96, 92), mat=PAINT, ao=0.9)
-        b.lathe([(2.05, 0), (2.08, y2 - y1)], center=(0, y1, 0), sides=8, color=C["cowl_beige"], mat=PAINT)
-        b.lathe([(2.08, 0), (0.01, 0)], center=(0, y2 - 0.35, 0), sides=8, color=(40, 41, 40), ao=0.5)
+        b.box((0, (y0 + y1) / 2, 0), (2 * s, y1 - y0, 2 * s), skip=("-y",), color=(132, 137, 141), mat=PAINT, ao=0.9)
+        b.lathe([(r * 0.96, 0), (r * 0.93, h * 0.55), (r * 1.03, h)], center=(0, y1, 0), sides=9, color=C["cowl_beige"], mat=PAINT)
+        b.lathe([(r * 0.93, 0), (0.01, 0)], center=(0, y1 + h * 0.5, 0), sides=9, color=(40, 41, 40), ao=0.5)
         return
-    b.box((0, y1 - 0.12, 0), (2 * s, 0.24, 2 * s), color=(168, 166, 148), mat=PAINT)
-    b.box((0, y0 + 0.14, 0), (2 * s, 0.28, 2 * s), color=C["steel_painted_bluegrey"], mat=PAINT)
-    b.box((0, (y0 + y1) / 2, 0), (2 * s - 0.1, y1 - y0 - 0.5, 2 * s - 0.1), skip=("+y", "-y"), color=(54, 58, 56), mat=COIL, ao=0.8)
+    b.box((0, y1 - 0.05, 0), (2 * s, 0.1, 2 * s), color=(134, 142, 150), mat=GALV, skip=("-y",))
+    b.box((0, y1 - 0.72, 0), (2 * s - 0.03, 1.25, 2 * s - 0.03), color=silver, mat=GALV, skip=("+y", "-y"))
+    b.box((0, y0 + 0.32, 0), (2 * s - 0.14, 0.5, 2 * s - 0.14), color=(46, 49, 48), mat=COIL, ao=0.7, skip=("+y",))
+    b.box((0, y0 + 0.06, 0), (2 * s, 0.16, 2 * s), color=C["steel_painted_bluegrey"], mat=PAINT, skip=("+y", "-y"))
     for i in (-1, 1):
         for j in (-1, 1):
-            b.box((i * (s - 0.06), (y0 + y1) / 2, j * (s - 0.06)), (0.14, y1 - y0 - 0.4, 0.14), color=C["steel_painted_bluegrey"], mat=PAINT, skip=("+y", "-y"))
-    cowl(b, (0, y1, 0), 2.12, y2 - y1, sides=18, throat=0.92, flare=1.03)
-    b.beam((-2.0, y1 + 0.95, 0), (2.0, y1 + 0.95, 0), 0.12, 0.16, color=(70, 72, 72), mat=PAINT)
-    FANS["fan_small_dry"] = [(0, y1 + 0.78, 0, 1.92, 2.2, 6)]
+            b.box((i * (s - 0.05), y1 - 0.72, j * (s - 0.05)), (0.13, 1.25, 0.13), color=(120, 126, 130), mat=GALV, skip=("+y", "-y"))
+    cowl(b, (0, y1, 0), r, h, sides=20, throat=0.90, flare=1.03)
+    b.beam((-2.1, y1 + 1.32, 0), (2.1, y1 + 1.32, 0), 0.12, 0.16, color=(70, 72, 72), mat=PAINT)
+    FANS["fan_small_dry"] = [(0, y1 + 1.1, 0, 2.02, 2.2, 6)]
 
 
 def fan_large_dry(b, fine):
-    """One cell of the large dry cooler: flared, ribbed, pale cowl on a coil box."""
-    y0, y1, y2 = 12.5, 14.9, 17.9
-    s = 3.72
+    """One cell of the large dry cooler: a flared, ribbed cowl 7.6 m across its rim on a casing of pale sheet and a dark coil."""
+    y0, y1, y2 = 11.2, 14.4, 17.9
+    s, r, h = 4.42, 3.57, y2 - y1
+    fascia = (176, 181, 184)
     if not fine:
-        b.box((0, (y0 + y1) / 2, 0), (2 * s, y1 - y0, 2 * s), skip=("-y",), color=(104, 108, 106), mat=PAINT, ao=0.9)
-        b.lathe([(3.15, 0), (2.95, 1.6), (3.4, y2 - y1)], center=(0, y1, 0), sides=10, color=C["cowl_beige"], mat=PAINT)
-        b.lathe([(2.95, 0), (0.01, 0)], center=(0, y1 + 1.6, 0), sides=10, color=(40, 41, 40), ao=0.5)
+        b.box((0, y1 - 0.55, 0), (2 * s, 1.1, 2 * s), skip=("-y",), color=(146, 152, 157), mat=PAINT)
+        b.box((0, (y0 + y1 - 1.1) / 2, 0), (2 * s - 0.2, y1 - 1.1 - y0, 2 * s - 0.2), skip=("-y", "+y"), color=(50, 54, 53), mat=PAINT, ao=0.8)
+        b.lathe([(r, 0), (r * 0.88, h * 0.52), (r * 1.07, h)], center=(0, y1, 0), sides=12, color=C["cowl_beige"], mat=PAINT)
+        b.lathe([(r * 0.88, 0), (0.01, 0)], center=(0, y1 + h * 0.5, 0), sides=12, color=(40, 41, 40), ao=0.5)
         return
-    b.box((0, y1 - 0.12, 0), (2 * s, 0.24, 2 * s), color=(170, 170, 158), mat=PAINT)
-    b.box((0, y0 + 0.16, 0), (2 * s, 0.32, 2 * s), color=C["steel_galv"], mat=GALV)
-    b.box((0, (y0 + y1) / 2, 0), (2 * s - 0.1, y1 - y0 - 0.5, 2 * s - 0.1), skip=("+y", "-y"), color=(56, 60, 58), mat=COIL, ao=0.8)
+    b.box((0, y1 - 0.05, 0), (2 * s, 0.1, 2 * s), color=(134, 142, 150), mat=GALV, skip=("-y",))
+    b.box((0, y1 - 0.6, 0), (2 * s - 0.04, 1.02, 2 * s - 0.04), color=fascia, mat=PANEL, skip=("+y", "-y"))
+    b.box((0, (y0 + y1 - 1.1) / 2 + 0.1, 0), (2 * s - 0.24, y1 - 1.3 - y0, 2 * s - 0.24), skip=("+y",), color=(50, 54, 53), mat=COIL, ao=0.75)
+    b.box((0, y0 + 0.12, 0), (2 * s, 0.24, 2 * s), color=(112, 117, 120), mat=PAINT, skip=("+y", "-y"))
     for i in (-1, 0, 1):
         for j in (-1, 1):
-            b.box((i * (s - 0.08), (y0 + y1) / 2, j * (s - 0.06)), (0.16, y1 - y0 - 0.4, 0.14), color=C["steel_galv"], mat=GALV, skip=("+y", "-y"))
-            b.box((j * (s - 0.06), (y0 + y1) / 2, i * (s - 0.08)), (0.14, y1 - y0 - 0.4, 0.16), color=C["steel_galv"], mat=GALV, skip=("+y", "-y"))
-    r = 3.3
-    cowl(b, (0, y1, 0), r, y2 - y1, sides=28, throat=0.88, flare=1.07, color=(196, 194, 174))
-    for t in np.linspace(0, 2 * np.pi, 14, endpoint=False):
-        p = [(np.cos(t) * r * k, y1 + h, np.sin(t) * r * k) for k, h in ((1.02, 0), (0.95, 1.05), (0.925, 1.8), (1.09, 3.0))]
+            b.box((i * (s - 0.08), (y0 + y1) / 2 - 0.4, j * (s - 0.07)), (0.16, y1 - y0 - 0.8, 0.14), color=(112, 117, 120), mat=PAINT, skip=("+y", "-y"))
+            b.box((j * (s - 0.07), (y0 + y1) / 2 - 0.4, i * (s - 0.08)), (0.14, y1 - y0 - 0.8, 0.16), color=(112, 117, 120), mat=PAINT, skip=("+y", "-y"))
+    cowl(b, (0, y1, 0), r, h, sides=30, throat=0.88, flare=1.07, color=(196, 194, 174))
+    for t in np.linspace(0, 2 * np.pi, 16, endpoint=False):
+        p = [(np.cos(t) * r * k, y1 + v, np.sin(t) * r * k) for k, v in ((1.02, 0), (0.95, h * 0.35), (0.915, h * 0.6), (1.085, h))]
         for a, c in zip(p, p[1:]):
             b.beam(a, c, 0.07, 0.09, up=(-np.sin(t), 0, np.cos(t)), color=(178, 176, 158), mat=PAINT)
-    b.beam((-2.9, y1 + 1.5, 0), (2.9, y1 + 1.5, 0), 0.16, 0.22, color=(70, 72, 72), mat=PAINT)
-    FANS["fan_large_dry"] = [(0, y1 + 1.35, 0, 2.85, 1.6, 8)]
+    b.beam((-3.1, y1 + 1.95, 0), (3.1, y1 + 1.95, 0), 0.16, 0.22, color=(70, 72, 72), mat=PAINT)
+    FANS["fan_large_dry"] = [(0, y1 + 1.7, 0, 3.05, 1.6, 8)]
 
 
 def fan_small_evap(b, fine):

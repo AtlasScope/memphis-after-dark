@@ -9,7 +9,7 @@ from rasterio.windows import from_bounds
 from common import RAW
 from mesh_format import MeshBuilder, save_area, save_replaced
 
-from .kit import Face, Frame, ccw, grow
+from .kit import Face, Frame, ccw, grow, seal
 
 HERE = Path(__file__).resolve().parent
 NAVD = 56.092  # NAVD88 height of the scene's zero
@@ -118,6 +118,8 @@ def gather(plots):
                 if getattr(p, key).p:
                     m.merge(getattr(p, key), offset=(p.frame.c[0] - o[0], p.row["ground"] - NAVD, o[1] - p.frame.c[1]), yaw=p.frame.heading)
             if m.p:
+                if not fine:
+                    seal(m)
                 meshes.append({"mesh": m, "at": (o[0], 0.0, o[1]), "fine": fine} | ({"near": FINE_FROM} if fine else {}))
     return meshes
 

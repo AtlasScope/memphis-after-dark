@@ -54,7 +54,7 @@ export function roar(rate: number): Clip {
   // Pockets of warmer and cooler air bend the sound away and back again.
   breathe(x, wander(n, rate, 102, 0.25, 4), 2.2)
   // Rumble moves the meter more than the ear.
-  return levelled(rate, [x], LOOP_LUFS + 2)
+  return levelled(rate, [x], LOOP_LUFS + 1)
 }
 
 /** The big fan at the front of a turning engine: its blades, twice its blades, and the turbine behind. */

@@ -8,8 +8,8 @@ from .heights import ground_at
 from .kit import (C, GALV, LOUVRE, MEMBRANE, PANEL, RIBBED, SEAMED, SOLAR, STEEL, container, deck, ladder, pipe, quad, rail, tank)
 from .site import Site
 from .steel import (aframe, bus_duct, crane, pipe_rack, substation)
-from arch import Frame, ccw, grow, up
-from mesh_format import CONCRETE, LAMP, MATTE, PAINT, PLANTING, RUBBER, WINDOW, WITH_LAMPS
+from arch import Frame, ccw, grow, sweep, up
+from mesh_format import CONCRETE, LAMP, MATTE, OFFICE, PAINT, PLANTING, RUBBER, WINDOW, WITH_LAMPS
 
 O = plan.objects()
 F = Frame(-8793.0, -9431.0, -5.7)  # the plant's own axes: u to the east-south-east, v to the north
@@ -173,6 +173,43 @@ def office(s):
             near.lathe([(0.75, 0), (0.75, 0.18), (0.6, 0.42), (0.3, 0.58), (0.01, 0.62)], center=c, sides=10, color=(228, 230, 230), mat=PAINT)
 
 
+def gate_house(m, near):
+    """Main gate on Paul R. Lowry Road: a sunk roof behind a fascia that leans outward, a glazed guard house in its shade, yellow
+    railings, barrier arms on both sides. Proportions from the photograph of September 2026."""
+    r = ccw(plan.ring("c1_gate_canopy"))
+    y, mid = BASE, r.mean(0)
+    top = y + 4.7
+    sweep(m, r, [(-0.85, 3.05), (0.0, 4.7), (-0.3, 4.7), (-0.3, 4.1)], y, color=(196, 200, 204), mat=PAINT)
+    deck(m, grow(r, -0.3), y + 4.12, 0, color=C["roof_white"], mat=MEMBRANE, ao=0.9)
+    m.flat([up(k, y + 3.06) for k in grow(r, -0.84)], [(3, 2, 1, 0)], color=(150, 150, 146), light=0.03, ao=0.6)
+    for (de, dn), size in (((-2.6, 2.4), (2.4, 1.5, 2.0)), ((3.6, -1.6), (1.3, 0.9, 1.1))):
+        m.box(up(mid + [de, dn], y + 4.12 + size[1] / 2), size, color=(150, 156, 148), mat=GALV, skip=("-y",))
+    # Guard house: a parapet wall, glass all round, a dark band above it
+    hut = grow(r, -2.5)
+    for p, q in zip(hut, np.roll(hut, -1, 0)):
+        m.wall((p[0], -p[1]), (q[0], -q[1]), y - 0.4, y + 0.95, color=(196, 198, 196), mat=PANEL)
+        m.wall((p[0], -p[1]), (q[0], -q[1]), y + 0.95, y + 2.3, part=m.glazing(bay=1.5, storey=1.35, w=1.42, h=1.25, recess=0.05, frame=(60, 64, 68), use=OFFICE, blinds=0.05, level=0.014), color=(60, 64, 68), mat=PAINT)
+        m.wall((p[0], -p[1]), (q[0], -q[1]), y + 2.3, y + 3.06, color=(30, 32, 35), mat=PAINT)
+    for p in grow(r, -1.2):
+        m.beam(up(p, y - 0.3), up(p, y + 3.06), 0.36, 0.36, up=(1, 0, 0.01), color=(226, 226, 220), mat=PAINT)
+    # Yellow railings at both ends, where the lanes part
+    for e, out in ((r[:, 0].min(), -1), (r[:, 0].max(), 1)):
+        line = [np.array([e - out * 1.0, n]) for n in np.linspace(r[:, 1].min() + 1.0, r[:, 1].max() - 1.0, 11)]
+        for q in line:
+            near.lathe([(0.09, 0), (0.09, 1.12), (0.01, 1.18)], center=up(q, y), sides=7, color=C["stair_yellow"], mat=PAINT)
+        for h in (0.12, 1.0):
+            near.beam(up(line[0], y + h), up(line[-1], y + h), 0.07, 0.07, color=C["stair_yellow"], mat=PAINT)
+    # Barrier arms, striped red and white, over the lanes north and south of the house
+    for e, n, way in ((-8584.0, r[:, 1].max() + 0.4, 1), (-8600.0, r[:, 1].min() - 0.4, -1)):
+        for lane in range(2):
+            q = np.array([e, n + way * lane * 5.4])
+            m.box(up(q, y + 0.55), (0.34, 1.1, 0.34), color=C["stair_yellow"], mat=PAINT, skip=("-y",))
+            for k in range(8):
+                a, c = q + [0, way * (0.2 + 0.6 * k)], q + [0, way * (0.8 + 0.6 * k)]
+                near.beam(up(a, y + 0.98), up(c, y + 0.98), 0.05, 0.11, color=(206, 44, 36) if k % 2 else (236, 236, 232), mat=PAINT)
+            near.box(up(q, y + 1.17), (0.14, 0.12, 0.14), color=(255, 132, 48), mat=LAMP, light=1.2, prog=WITH_LAMPS)
+
+
 def grounds(s):
     """Tanks, pump house, gates, guard house, island: here since the plant was built or before 2025."""
     m, near = s.main(), s.fine("grounds")
@@ -194,27 +231,7 @@ def grounds(s):
     d = (c - a) / np.linalg.norm(c - a)
     on_wall(m, a + d * 7, d, 3.4, y, y + 3.6, color=(120, 86, 58), mat=RIBBED)
     door(near, a + d * 14, d, y)
-    # Main gate: white roof on columns over the guard house, dark fascia, bollards
-    ring = plan.ring("c1_gate_canopy")
-    y = BASE
-    top = y + 5.5
-    deck(m, ring, top, 0, color=C["roof_white"], mat=MEMBRANE)
-    m.flat([up(k, top - 0.75) for k in ccw(ring)], [(3, 2, 1, 0)], color=(214, 212, 204), light=0.045, ao=0.7)
-    r = ccw(ring)
-    for p, q in zip(r, np.roll(r, -1, 0)):
-        m.wall((p[0], -p[1]), (q[0], -q[1]), top - 0.8, top + 0.1, color=(44, 48, 54), mat=PAINT)
-    for p in grow(r, -1.4):
-        m.beam(up(p, y - 0.3), up(p, top - 0.7), 0.5, 0.5, up=(1, 0, 0.01), color=(226, 226, 220), mat=PAINT)
-    c = r.mean(0)
-    for dn in (-3.4, 3.4):
-        m.box(up(c + [0, dn], y + 1.45), (5.2, 2.9, 2.6), color=(208, 208, 200), mat=PANEL, skip=("-y",))
-        for sx in (-1, 1):
-            near.box(up(c + [sx * 2.62, dn], y + 1.75), (0.06, 1.2, 2.0), color=(40, 48, 56), mat=WINDOW)
-        near.box(up(c + [0, dn - 1.32], y + 1.75), (3.4, 1.2, 0.06), color=(40, 48, 56), mat=WINDOW)
-        near.box(up(c + [0, dn + 1.32], y + 1.75), (3.4, 1.2, 0.06), color=(40, 48, 56), mat=WINDOW)
-    for sx in (-9, -5, 5, 9):
-        for dn in (-5.6, -1.2, 1.2, 5.6):
-            near.lathe([(0.11, 0), (0.11, 1.05), (0.01, 1.12)], center=up(c + [sx, dn], y), sides=8, color=C["stair_yellow"], mat=PAINT)
+    gate_house(m, near)
     # Dock face of the paved east yard: kerbs of the island
     from .ground import teardrop
 
@@ -405,7 +422,7 @@ def solar(s):
         near.box(up(q, g(q) + 0.06), (3.4, 0.2, 8.0), yaw=float(np.arctan2(t[0], t[1])), color=(170, 167, 158), skip=("-y",))
 
 
-def crates(m, ring, base, pitch, size, h, heading, colours, seed, fill=1.0, near=None, jitter=0.12, stack=0.0):
+def crates(m, ring, base, pitch, size, h, heading, colours, seed, fill=1.0, near=None, jitter=0.12, stack=0.0, vary=0.05):
     """Rows of packed boxes in an outline; the contents are not known."""
     rng = np.random.default_rng(seed)
     poly = shapely.Polygon(ccw(ring))
@@ -421,7 +438,7 @@ def crates(m, ring, base, pitch, size, h, heading, colours, seed, fill=1.0, near
                 continue
             col = colours[int(rng.integers(len(colours)))]
             k = 1 + (rng.random() < stack)
-            hh = h * k * rng.uniform(0.94, 1.04)
+            hh = h * k * rng.uniform(1 - vary, 1 + vary)
             m.box(up(p + rng.normal(0, jitter, 2), base + hh / 2), (size[1], hh, size[0]), yaw=a + rng.normal(0, 0.012), skip=("-y",), color=shade(col, rng.uniform(0.9, 1.06)), mat=PAINT,
                   ao=lambda q: np.clip(0.55 + 0.45 * (q[:, 1] - base) / 1.6, 0, 1))
             count += 1
@@ -434,7 +451,8 @@ def stored(s):
     m = s.main("c1_crates")
     stock.laydown(m)
     crates(s.main("c1_crates_dark"), O["c1_crates_dark"]["polygon"], y, (4.0, 2.9), (3.6, 2.4), 2.5, 95.7, [dark, (74, 76, 70), (58, 60, 58)], 8)
-    crates(s.main("c1_white_stack"), O["c1_white_stack"]["polygon"], plan.y(64.4), (6.2, 2.9), (5.9, 2.5), 3.0, 96, [white, (236, 238, 238)], 9, fill=0.92)
+    # Wrapped units set side by side without gaps: from afar one pale sheet with fine lines
+    crates(s.main("c1_white_stack"), O["c1_white_stack"]["polygon"], plan.y(64.4), (5.62, 2.44), (5.58, 2.41), 2.85, 96, [(224, 230, 236), (230, 235, 240)], 9, jitter=0.0, vary=0.004)
     # South pad and yards, seen from above in June 2026
     crates(m, [(-8926, -9738), (-8903, -9738), (-8903, -9717), (-8925, -9717)], plan.y(64.1), (3.2, 2.4), (2.9, 2.1), 2.4, 95.7, [(178, 198, 214), (196, 210, 220)], 10, fill=0.9)
     crates(m, [(-8930, -9762), (-8870, -9760), (-8870, -9746), (-8930, -9748)], plan.y(64.1), (3.2, 2.4), (2.9, 2.1), 2.4, 95.7, [(178, 198, 214), white], 11, fill=0.75)
@@ -500,9 +518,6 @@ def water(s):
         deck(m, shapely.Polygon(r, [inner[::-1]]), y + 1.0, color=(188, 187, 180), mat=CONCRETE)
         deck(m, inner, bottom, color=(150, 148, 140), mat=CONCRETE, ao=0.6)
         # Cross walls, the southern part still in orange plywood forms with bars standing out
-        a, b0, c, d = inner[np.argsort(-inner[:, 1])][[0, 1, 2, 3]]
-        for k in (0.33, 0.66):
-            p = np.array([inner[:, 0].min() + 1.5, 0.0])
         lo, hi = inner[:, 1].min(), inner[:, 1].max()
         for f, col in ((0.30, (206, 128, 62)), (0.62, C["concrete_new"])):
             line = shapely.LineString([(inner[:, 0].min() - 5, lo + (hi - lo) * f), (inner[:, 0].max() + 5, lo + (hi - lo) * f - 2.4)]).intersection(shapely.Polygon(inner))

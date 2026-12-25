@@ -12,9 +12,9 @@ import numpy as np
 import shapely
 import shapely.ops
 
-from common import GAUGE_ZERO, RAW
-from mesh_format import ALWAYS, CLADDING, CONCRETE, CORRUGATED, GLASS, LAMP, MATTE, METAL, OFFICE, CIVIC, PAINT, WAREHOUSE, WITH_LAMPS, WITH_POWER, MeshBuilder, lettering, save_area, save_replaced
-from models.air import apron, crossings
+from common import GAUGE_ZERO, OUT, RAW
+from mesh_format import ALWAYS, CLADDING, CONCRETE, CORRUGATED, GLASS, LAMP, MATTE, METAL, OFFICE, CIVIC, PAINT, SHOW, WAREHOUSE, WITH_LAMPS, WITH_POWER, MeshBuilder, lettering, save_area, save_replaced
+from models.air import apron, crossings, terminal
 from models.arch import Frame, ccw, equipment, flat_roof, grow, up, walls
 
 HUB = np.array([8760.0, -9150.0])
@@ -405,45 +405,6 @@ def px(x, y):
     return np.array([6930 + x / 2, -10900 - y / 2]) - TERMINAL
 
 
-def umbrella(b, c, half, y0, rim, dish):
-    """One concrete umbrella: a slender square stem under a dish of four warped quarters, straight along its ribs like the
-    side of a martini glass. Lamps at the head of the stem light the dish from below."""
-    low = y0 + (rim - y0) * 0.56
-    corner = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)], float)
-    ys = [y0, y0 + 0.5, low - 0.6, low + 0.25]
-    size = [0.44, 0.40, 0.48, 0.66]
-    rings = [np.array([up(c + corner[i] * w, y) for i in range(4)]) for w, y in zip(size, ys)]
-    # The lamps are yellow. A surface glows in the colour it is painted, so the concrete is a little creamier close to them.
-    near = lambda v: np.exp(-(((v[:, 0] - c[0]) ** 2 + (-v[:, 2] - c[1]) ** 2) / 9.0 + ((v[:, 1] - low - 0.4) / 3.2) ** 2))
-    glow = lambda v: 0.0010 + 0.021 * near(v) ** 1.6
-    tone = lambda v: np.array([236, 222, 194]) + np.array([8, -10, -56]) * near(v)[:, None] ** 0.6
-    kw = dict(mat=CONCRETE, prog=WITH_LAMPS)
-    for a, d in zip(rings, rings[1:]):
-        for i in range(4):
-            k = (i + 1) % 4
-            p = np.array([a[i], a[k], d[k], d[i]])
-            b.flat(p, [(0, 1, 2, 3)], light=glow, color=tone(p), **kw)
-    n = 5
-    g = np.linspace(0, 1, n)
-    rise = rim - 0.42 - low
-    for sx, sy in corner:
-        # Quarters are smooth in themselves and meet in a fold.
-        uu, vv = np.meshgrid(g, g)
-        h = low + rise * (1 - (1 - uu) * (1 - vv))
-        q = np.stack([c[0] + sx * half[0] * uu, h, -(c[1] + sy * half[1] * vv)], -1).reshape(-1, 3)
-        nn = np.stack([sx * rise * (1 - vv) / half[0], -np.ones_like(uu), -sy * rise * (1 - uu) / half[1]], -1).reshape(-1, 3)
-        nn /= np.linalg.norm(nn, axis=1, keepdims=True)
-        tri = [t for i in range(n - 1) for k in range(n - 1) for m in [i * n + k] for t in ((m, m + n, m + n + 1), (m, m + n + 1, m + 1))]
-        b.add(q, nn, tri if sx * sy > 0 else [t[::-1] for t in tri], light=glow, color=tone(q), **kw)
-    edge = np.array([up(c + corner[i] * half, rim - 0.42) for i in range(4)])
-    top = np.array([up(c + corner[i] * half, rim) for i in range(4)])
-    middle = up(c, dish)
-    for i in range(4):
-        k = (i + 1) % 4
-        b.flat([edge[i], edge[k], top[k], top[i]], [(0, 1, 2, 3)], color=(214, 204, 186), mat=CONCRETE)
-        b.flat([top[i], top[k], middle], [(0, 1, 2)], color=(212, 208, 198), mat=CONCRETE)
-
-
 def tent(b, fine, c, half, y, ground):
     """One bay of the canopy over the walk between the car parks: white fabric drawn up to a disc in the middle and out to
     points at the sides, pulled down around two masts whose lamps shine through it."""
@@ -460,7 +421,7 @@ def tent(b, fine, c, half, y, ground):
     nn /= np.linalg.norm(nn, axis=-1, keepdims=True)
     tri = [t for i in range(m - 1) for k in range(n - 1) for a in [i * n + k] for t in ((a, a + 1, a + n + 1), (a, a + n + 1, a + n))]
     warm = 0.0022 + 0.030 * funnel(uu, vv).reshape(-1) ** 0.8
-    kw = dict(color=(246, 240, 226), light=warm, prog=WITH_LAMPS)
+    kw = dict(color=(238, 237, 232), light=warm, prog=SHOW)
     b.add(q.reshape(-1, 3), nn.reshape(-1, 3), tri, **kw)
     b.add(q.reshape(-1, 3) - (0, 0.03, 0), -nn.reshape(-1, 3), [t[::-1] for t in tri], **kw)
     steel = dict(color=(232, 233, 232), mat=PAINT)
@@ -642,26 +603,14 @@ def control_tower(b, fine, t, base):
     return ccw(np.reshape(base["rings"][0], (-1, 2)) / 10)
 
 
-def terminal(j):
+def passengers(j):
+    """The passenger terminal with its halls, piers and Concourse B. Returns two meshes, the plans they replace, and lamps."""
     b, fine = MeshBuilder("airport.terminal"), MeshBuilder("airport.terminal.fine")
-    t = j["terminal_roof"]
-    kerb, rim, dish = (t[k] - GAUGE_ZERO for k in ("kerb_z", "rim_z", "centre_z"))
+    replaced, lamps = terminal.build(b, fine)
+    kerb = j["terminal_roof"]["kerb_z"] - GAUGE_ZERO
     b.ground = fine.ground = kerb
-    glass = b.glazing(bay=3.05, storey=7.0, w=2.95, h=6.8, recess=0.12, mull=(1.5, 2.3), frame=(44, 40, 34), glass=(22, 24, 26), mirror=0.12, blinds=0.0, level=0.040, cool=0.15, use=CIVIC, shop=True, seed=0.5)
     lounge = b.glazing(bay=3.0, storey=5.6, w=2.9, h=5.4, recess=0.12, mull=(1.5, 1.8), frame=(150, 154, 156), glass=(28, 34, 38), mirror=0.18, blinds=0.0, level=0.030, cool=0.55, use=CIVIC, shop=True, seed=0.3)
     band = b.glazing(bay=3.6, storey=4.5, w=3.2, h=1.9, recess=0.2, mull=(1.6, 0), frame=(120, 122, 122), glass=(30, 34, 38), blinds=0.3, level=0.014, cool=0.8, use=OFFICE)
-    replaced = []
-    for r in t["roofs"]:
-        (e0, e1), (n0, n1), (cols, rows) = r["e"], r["n"], r["modules"]
-        lo, hi = np.array([e0, n0]) - TERMINAL, np.array([e1, n1]) - TERMINAL
-        half = (hi - lo) / (cols, rows) / 2
-        for i in range(cols):
-            for k in range(rows):
-                umbrella(b, lo + half * (2 * i + 1, 2 * k + 1), half, kerb, rim, dish)
-        # The hall stands under the roof, one bay behind the kerb and close behind the outer stems elsewhere.
-        g = [lo + half * (1.25, 0.2), np.array([hi[0] - half[0] * 1.25, lo[1] + half[1] * 0.2]), hi - half * (1.25, 1.3), np.array([lo[0] + half[0] * 1.25, hi[1] - half[1] * 1.3])]
-        level(b, g, kerb, rim - 1.6, glass, (60, 54, 46), mat=METAL)
-        flat(b, g, kerb + 0.05, color=(150, 140, 124), light=0.012, prog=WITH_POWER)
     white, roof = (206, 192, 168), (216, 210, 198)
     y0 = kerb - 0.4
     def box(x0, y0_, x1, y1_, h, part=band, color=white):
@@ -671,11 +620,11 @@ def terminal(j):
         if h > 5:
             equipment(fine, ring, y0 + h, seed=int(x0), density=0.7)
         return ring
-    for a in ((293, 487, 340, 572, 8.6), (538, 487, 583, 572, 8.6), (163, 490, 193, 567, 7.6), (685, 480, 717, 557, 7.6), (88, 517, 163, 543, 6.0), (717, 507, 790, 530, 6.0), (285, 577, 600, 640, 9.4), (88, 615, 285, 642, 7.4), (600, 600, 770, 640, 7.4)):
+    for a in ((88, 517, 162, 543, 7.8), (716, 507, 790, 530, 7.8), (285, 577, 600, 640, 8.8), (88, 615, 285, 642, 8.8), (600, 600, 770, 640, 8.8), (532, 572, 592, 612, 9.5), (280, 572, 340, 590, 12.2), (412, 606, 468, 630, 14.3)):
         box(*a)
     # The older piers on both sides of the drive, a row of rooms along a corridor.
-    for a in ((62, 60, 77, 660, 5.0), (30, 62, 77, 117, 7.2), (27, 157, 77, 213, 7.2), (38, 260, 80, 335, 7.2), (38, 362, 85, 447, 7.2), (40, 480, 85, 555, 7.6), (40, 588, 88, 665, 7.6),
-              (790, 120, 806, 655, 5.0), (787, 122, 830, 188, 7.2), (787, 236, 832, 312, 7.2), (790, 362, 845, 427, 7.2), (790, 475, 848, 540, 7.6), (770, 593, 850, 657, 7.6)):
+    for a in ((62, 60, 77, 660, 6.2), (30, 62, 77, 117, 7.0), (27, 157, 77, 213, 7.0), (38, 260, 80, 335, 7.0), (38, 362, 85, 447, 7.0), (40, 480, 85, 555, 7.0), (40, 588, 88, 665, 7.0),
+              (790, 120, 806, 655, 6.2), (787, 122, 830, 188, 7.0), (787, 236, 832, 312, 7.0), (790, 362, 845, 427, 7.0), (790, 475, 848, 540, 7.0), (770, 593, 850, 657, 7.0)):
         box(*a)
     ring = np.reshape(j["buildings"][29]["rings"][0], (-1, 2)) / 10
     replaced.append(ring)
@@ -734,7 +683,7 @@ def terminal(j):
         fine.text(word, up(q, kerb - 0.4 + 7.9), right=(1, 0, 0), cap=1.7, font="barlow", weight=600, spacing=0.14, depth=0.25, side=(60, 62, 66), color=(250, 250, 246), mat=LAMP, light=0.12, prog=WITH_LAMPS, curve=3)
     replaced.append(control_tower(b, fine, j["control_tower"], j["buildings"][44]))
     b.ground = fine.ground = None
-    return b, fine, replaced
+    return b, fine, replaced, lamps
 
 
 CELL = 900.0
@@ -816,7 +765,7 @@ def build():
     b, fine, plans = hub(j)
     at = (HUB[0], 0, HUB[1])
     halls_ = [{"mesh": plain(b), "at": at, "reflect": False}, {"mesh": plain(fine), "at": at, "fine": True, "near": 700}]
-    t, tf, more = terminal(j)
+    t, tf, more, lamps = passengers(j)
     at = (TERMINAL[0], 0, TERMINAL[1])
     meshes = [{"mesh": plain(t), "at": at, "reflect": False}, {"mesh": plain(tf), "at": at, "fine": True, "near": 700}]
     # Areas load by the distance to their middle, so the signs come in three groups from north to south.
@@ -847,7 +796,13 @@ def build():
     under += [dict(id=f"airport-bridge-{k}", name="Taxiway bridge", detail="Jets on their way to and from the runways cross Winchester Road here.", basis="reconstructed", ring=d, base=f, top=31.5) for k, (d, f, _) in crossings.DECKS.items()]
     save_area("airport.road", [{"mesh": plain(way), "at": at, "reflect": False}, {"mesh": plain(way_fine), "at": at, "fine": True, "near": 400}], under, reach=5200)
     at_hub = [p for p in places if p["id"].startswith(("airport-s2", "airport-ramp"))]
-    save_area("airport", meshes, [p for p in places if p not in at_hub], reach=6500)
+    save_area("airport", meshes, [p for p in places if p not in at_hub], reach=6500, lamps=[{"tint": "halogen", "candela": 6000, "at": lamps}])
+    # The umbrellas and the cloth over the walk are white, but the light on them is yellow: see showLight in src/city/gameNights.ts.
+    path = OUT / "models" / "airport.area.json"
+    info = json.loads(path.read_text())
+    for m in info["meshes"]:
+        m["show"] = "terminal"
+    path.write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
     save_area("airport.hub", halls_, at_hub, reach=6500)
     for name, group in groups.items():
         save_area(f"airport.signs.{name}", group)

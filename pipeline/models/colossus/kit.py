@@ -113,7 +113,8 @@ def wheels(b, z, half=1.15, r=0.5, w=0.55, sides=10):
 
 
 def stairs(b, base, turn, y0, y1, w=1.0, run=4.2, color=None, posts=True):
-    """Zig-zag stair tower with open flights. base: (east, north) of its middle, turn: degrees of its long axis from east."""
+    """Zig-zag stair tower with open flights. base: (east, north) of its middle, turn: degrees of its long axis from east.
+    posts: True, False, or the colour of the four corner posts when it differs from the flights."""
     color = color or C["stair_yellow"]
     kw = {"color": color, "mat": PAINT}
     a = np.radians(turn)
@@ -135,10 +136,11 @@ def stairs(b, base, turn, y0, y1, w=1.0, run=4.2, color=None, posts=True):
             b.box(up(m, lo + rise * t / steps), (0.30, 0.04, w), yaw=-a, color=(96, 98, 98), mat=GALV, skip=("-x", "+x"))
         b.box(up(base + u * (run / 2 + 0.6) * s, hi - 0.05), (1.2, 0.08, w * 2.3), yaw=-a, color=(110, 112, 112), mat=GALV)
     if posts:
+        frame = kw if posts is True else {"color": posts, "mat": PAINT}
         for i in (-1, 1):
             for j in (-1, 1):
                 q = base + u * (run / 2 + 1.15) * i + v * w * 1.12 * j
-                b.beam(up(q, y0), up(q, y1 + 1.1), 0.14, 0.14, up=(1, 0, 0.01), **kw)
+                b.beam(up(q, y0), up(q, y1 + 1.1), 0.14, 0.14, up=(1, 0, 0.01), **frame)
         for k in range(n + 1):
             y = y0 + k * rise + 1.0
             for j in (-1, 1):

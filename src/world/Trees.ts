@@ -40,12 +40,13 @@ interface Limits {
   feet: number
   reach: number
 }
-// Two triangles an instance and 128 a block: with grass at most 0.23 million on `low`, 1.2 million on `high`.
-// On `high` the close-up circle ends where a picture is no longer stretched: 9 cm a pixel, seen from 110 m.
+// Two triangles an instance and 128 a block: with grass at most 0.25 million on `low`, 1.25 million on `high`,
+// and in the densest wood of the city 0.2 and 0.8 million.
+// On `high` the close-up circle ends where a picture is hardly stretched any more: 9 cm a pixel, seen from 110 m.
 const LIMITS: Record<Tier, Limits> = {
-  low: { thin: 900, thinShade: 420, soft: 1e9, near: 60, trees: 110, blocks: 460, hair: 0.1, instances: 32000, mirror: 10000, shade: 8000, feet: 260, reach: 90 },
-  medium: { thin: 1700, thinShade: 800, soft: 800, near: 90, trees: 420, blocks: 1700, hair: 0.07, instances: 80000, mirror: 24000, shade: 20000, feet: 900, reach: 160 },
-  high: { thin: 3000, thinShade: 1500, soft: 1200, near: 120, trees: 1000, blocks: 4000, hair: 0.05, instances: 160000, mirror: 50000, shade: 45000, feet: 1800, reach: 240 },
+  low: { thin: 900, thinShade: 420, soft: 1e9, near: 66, trees: 150, blocks: 640, hair: 0.1, instances: 30000, mirror: 10000, shade: 8000, feet: 260, reach: 90 },
+  medium: { thin: 1700, thinShade: 800, soft: 800, near: 100, trees: 520, blocks: 2100, hair: 0.07, instances: 80000, mirror: 24000, shade: 20000, feet: 900, reach: 160 },
+  high: { thin: 3000, thinShade: 1500, soft: 1200, near: 140, trees: 1300, blocks: 4600, hair: 0.05, instances: 110000, mirror: 50000, shade: 45000, feet: 1800, reach: 240 },
   ultra: { thin: 4500, thinShade: 2200, soft: 1600, near: 150, trees: 1600, blocks: 6400, hair: 0.04, instances: 280000, mirror: 80000, shade: 80000, feet: 3000, reach: 250 },
 }
 
@@ -82,7 +83,7 @@ interface Tile {
 /** Trees that keep more than this share of their leaves are drawn as solid crowns. */
 const LEAFY = 0.5
 /** Their pictures serve from this share of the distance on: bare twigs have to stay crisp for longer than leaves. */
-const LEAFY_NEAR = 0.6
+const LEAFY_NEAR = 0.85
 /** Width of a pixel a metre away for which the limits are meant: 1080 rows over 50 degrees. */
 const PIXEL = 0.00086
 const SIDES = 16

@@ -376,7 +376,7 @@ def orpheum(p):
             w.blocks([(0, w.L, 20.6, 20.85)], 0.06, faces="flrtb", **CREAM)
             w.blocks([(s - 0.45, s + 0.45, -1.5, 20.6) for s in np.linspace(0.45, w.L - 0.45, 4 if k != 3 else 7)], 0.16, faces="flrt", **TAN)
     ladder(p.face((-30.0, -14.6), (-13.6, -14.6)), 3.0, 3.6, 5.0, 21.0, 5.2, IRON)
-    house(p.b, rect(-23.1, -2.1, -13.7, 7.7), 22.2, 28.3, TAN, (150, 150, 146))
+    house(p.b, rect(-23.1, -2.1, -13.7, 7.7), 22.2, 28.3, TAN, (206, 202, 192))
     west = rect(-47.4, -20.3, -30.0, 20.4)
     roof(p.b, west, 9.5, 10.2, wall=TAN, color=(176, 176, 170), coping=CREAM)
     for k, (a, c) in enumerate(zip(west, np.roll(west, -1, 0))):

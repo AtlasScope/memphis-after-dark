@@ -1,5 +1,5 @@
 """Small tools for cloth and skin: cut, cover, thin out without losing the folds, and see where light cannot reach."""
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 import bpy
 import numpy as np
@@ -20,7 +20,7 @@ class Piece:
     normals: np.ndarray | None = None
     paint: np.ndarray | None = None  # 0 to 1, free for each zone, see wardrobe.py
     zones: np.ndarray | None = None  # per triangle, where one piece has several
-    open: np.ndarray = field(default_factory=lambda: np.ones(0))  # how much sky a point sees, set last
+    loose: float = .07  # how far from the skin the cloth hangs at most, a skirt far more than a shirt
 
     def __post_init__(self):
         if self.normals is None:
@@ -177,20 +177,37 @@ def seen(piece, others=(), around=40, reach=1.0, least=1):
     return keep(piece, free >= least)
 
 
-def cover(skin, garments, reach=.07, rings=1):
+def cover(skin, garments, rings=1):
     """The skin that shows: what no cloth covers, and a little more so that no gap opens when the body bends."""
-    hidden = np.zeros(len(skin.points), bool)
+    hidden, wide = np.zeros(len(skin.points), bool), np.zeros(len(skin.points), bool)
     for g in garments:
         # From a little under the skin, because tight cloth may dip below it
-        hidden |= np.isfinite(rays(tree(g.points, g.faces), skin.points - skin.normals * .012, skin.normals, reach + .012))
-    for _ in range(rings):
+        hit = np.isfinite(rays(tree(g.points, g.faces), skin.points - skin.normals * .012, skin.normals, g.loose + .012))
+        hidden |= hit
+        if g.loose > .1:
+            wide |= hit
+    under = hidden.copy()
+    for i in range(rings + 1):
         seen = ~hidden[skin.faces].all(1)
-        hidden[skin.faces[seen].ravel()] = False
+        free = np.zeros(len(skin.points), bool)
+        free[skin.faces[seen].ravel()] = True
+        # Under a skirt the leg goes on a little further up, one looks into it from below
+        hidden &= ~(free & (wide | (i < rings)))
     seen = ~hidden[skin.faces].all(1)
-    return keep(skin, seen)
+    # What lies under cloth gives way a little, so that no knee comes through
+    return keep(replace(skin, points=skin.points - skin.normals * np.where(under, np.where(wide, .014, .006), 0)[:, None]), seen)
 
 
-_scene = {}
+def clear(piece, body, gap=.004, within=.05):
+    """Pushes cloth out of the skin where smoothing drew it in."""
+    where = tree(body.points, body.faces)
+    points = piece.points.copy()
+    for i, p in enumerate(points):
+        at, n, _, far = where.find_nearest(Vector(p))
+        d = (p - np.array(at)) @ np.array(n)
+        if d < gap and far < within:
+            points[i] += np.array(n) * (gap - d)
+    return replace(piece, points=points, normals=smooth(points, piece.faces))
 
 
 def thin(piece, triangles, lens=None, own=0.0):
@@ -314,6 +331,8 @@ def openness(points, normals, faces, around=48, reach=.6, ground=True):
     local = np.stack([r * np.cos(a), r * np.sin(a), z], -1)
     out = np.zeros(len(points))
     for i, (p, n) in enumerate(zip(points, normals)):
+        if n @ n < .5:
+            n = np.array([0, 1.0, 0])
         t = np.cross(n, (0, 1, 0) if abs(n[1]) < .9 else (1, 0, 0))
         t /= np.linalg.norm(t)
         ways = local @ np.stack([t, np.cross(n, t), n])

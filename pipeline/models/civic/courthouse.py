@@ -11,6 +11,7 @@ import shapely
 from classic import *
 from figures import place as figure
 from figures import place_both, throne
+from flags import fly, hung, united_states
 
 STONE_C = (200, 200, 192)
 WORN = (172, 172, 164)  # the base courses have weathered darker
@@ -167,7 +168,7 @@ def door(m, f, v):
     # The lantern in the porch.
     f.beam((0, HEAD - 0.1, -1.2), (0, 9.0, -1.2), 0.03, 0.03, color=BRONZE, mat=METAL)
     hang = dict(center=(0, 8.1, -1.2), sides=12)
-    m.lathe([(0.0, 0.06), (0.16, 0.08), (0.25, 0.2), (0.285, 0.38), (0.29, 0.62)], color=(255, 226, 180), mat=LAMP, light=2.6, prog=WITH_POWER, **hang)
+    spun(m, [(0.0, 0.06), (0.10, 0.065), (0.18, 0.11), (0.24, 0.19), (0.275, 0.30), (0.288, 0.42), (0.29, 0.62)], color=(255, 226, 180), mat=LAMP, light=2.6, prog=WITH_POWER, **hang)
     f.lathe([(0.0, -0.06), (0.05, -0.03), (0.05, 0.03), (0.12, 0.05), (0.12, 0.09)], color=BRONZE, mat=METAL, **hang)
     f.lathe([(0.29, 0.56), (0.325, 0.56), (0.325, 0.66), (0.24, 0.74), (0.16, 0.86), (0.05, 0.92), (0.04, 1.0)], color=BRONZE, mat=METAL, **hang)
     for k in np.arange(6) * np.pi / 3:
@@ -379,7 +380,7 @@ def roofs(m, f, hole):
     equipment(f, rect(-36, -21, -23, 24), ROOF_Y, seed=5, density=0.5, big=False)
     equipment(f, rect(23, -21, 36, 24), ROOF_Y, seed=8, density=0.5, big=False)
     f.tube([up((-1.5, -31), ROOF_Y), up((-1.5, -31), 28.5)], [0.10, 0.05], sides=6, color=(210, 210, 206), mat=PAINT)
-    flag(f, (-1.5, -31), 28.2, 2.7, 1.6)
+    fly(f, united_states(), hung((-1.5, -31), 28.2, 2.9, 1.6, 0.6))
 
 
 def walk(m, f, u0, u1, v0, v1, top, foot, run, steps_at):

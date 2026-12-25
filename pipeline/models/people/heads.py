@@ -40,7 +40,7 @@ class Head:
         self.mouth = points[14590:14598].mean(0)
         front = self.fine.points[np.abs(self.fine.points[:, 0]) < .004]
         self.mouth[2] = front[np.abs(front[:, 1] - self.mouth[1]) < .012][:, 2].max()
-        self.chin = front[(front[:, 2] > self.eye[2] - .035) & (front[:, 1] < self.mouth[1])][:, 1].min()
+        self.chin = front[(front[:, 2] > self.eye[2] - .035) & (front[:, 1] < self.mouth[1]) & (front[:, 1] > self.mouth[1] - .075)][:, 1].min()
         self.top = points[:13380, 1].max()
         self.middle = np.array([0, self.eye[1] + .03, self.eye[2] - .085])
         self.line = self.hairline(self.fine)
@@ -69,16 +69,17 @@ class Head:
         points, faces, _ = weld(points, faces)
         p = Piece(points, faces, np.zeros((len(points), len(sk.BONES))), np.zeros((len(points), 3)), SKIN)
         p = split(keep(p, (np.abs(points[:, 0]) < .15)[faces].all(1)), self.body.collar(keep(p, (np.abs(points[:, 0]) < .15)[faces].all(1)).points) + .012)
-        balls = []
-        base, _, _ = mh.faces('base')
-        for a, b in EYES:
-            f = base[(base >= a).all(1) & (base < b).all(1)] - a
-            ball = Piece(self.points[a:b], f, np.zeros((b - a, len(sk.BONES))), np.zeros((b - a, 3)), EYE)
-            balls.append(keep(ball, ball.points[f].mean(1)[:, 2] > self.points[a:b, 2].mean() + .006))
-        p = patch(seen(p, balls, least=5), lambda c: np.linalg.norm(c - self.mouth) < .035)
+        p = patch(seen(p, least=5), lambda c: np.linalg.norm(c - self.mouth) < .035)
         q = carry(replace(self.fine, paint=self.line), p.points, p.faces)
-        out = join([q, *[thin(b, 14) for b in balls]])
-        return replace(out, share=self.follow(out.points))
+        # Between the lips the fine head looks into the mouth, there the few triangles know better
+        near = np.exp(-(np.linalg.norm(q.points - self.mouth, axis=1) / .026) ** 2)[:, None]
+        n = q.normals * (1 - near) + smooth(q.points, q.faces) * near
+        middle = q.points[q.faces].mean(1)
+        for a, b in EYES:
+            ball = self.points[a:b]
+            away = np.linalg.norm(middle - ball.mean(0), axis=1)
+            q.zones[away < np.linalg.norm(ball - ball.mean(0), axis=1).mean() * 1.03] = EYE
+        return replace(q, normals=n / np.linalg.norm(n, axis=1, keepdims=True), share=self.follow(q.points))
 
     def grown(self, height, zone=HAIR, floor=.2, rough=0.0, size=.02):
         """Hair that stands off the scalp by a height, a number or a function of the points."""

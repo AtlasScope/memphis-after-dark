@@ -632,23 +632,24 @@ def sprays(b, at, out, tone, size, rng, uv=None):
     b.add(v.reshape(-1, 3), np.repeat(light, 3, 0), np.arange(3 * n).reshape(-1, 3), color=np.repeat(np.clip(np.asarray(tone, float) * shade, 0, 255), 3, 0), mat=PLANTING, uv=uv)
 
 
-def bush(b, p, y, r, rng, sides=11, tone=None, leaves=55, tall=1.22, taper=0.0, rows=6):
+def bush(b, p, y, r, rng, sides=11, tone=None, leaves=55, tall=1.22, taper=0.0, rows=6, loose=0.08):
     """Clipped evergreen: a dark lumpy body and so many sprays of leaves to the square metre, which break its outline.
 
-    tall: height over radius; taper: how much narrower it gets towards the top (0 to 1). Sizes go in steps of seven centimetres.
+    tall: height over radius; taper: how much narrower it gets towards the top (0 to 1); loose: how uneven it is, for shrubs
+    left to grow. Sizes go in steps of seven centimetres.
     """
     r = round(0.07 * max(3, round(r / 0.07)), 2)
-    key = ("bush", r, sides, tone, leaves, tall, taper, rows, int(rng.integers(0, 4)))
-    stamp(b, up(p, y), key, lambda one, own: _bush(one, r, own, sides, tone, leaves, tall, taper, rows))
+    key = ("bush", r, sides, tone, leaves, tall, taper, rows, loose, int(rng.integers(0, 4)))
+    stamp(b, up(p, y), key, lambda one, own: _bush(one, r, own, sides, tone, leaves, tall, taper, rows, loose))
 
 
-def _bush(b, r, rng, sides, tone, leaves, tall, taper, rows):
+def _bush(b, r, rng, sides, tone, leaves, tall, taper, rows, loose):
     if tone is None:
         k, olive = (int(rng.integers(0, 3)) for _ in range(2))
         tone = (54 + 6 * k + 5 * olive, 68 + 6 * k, 43 + 4 * k)
     phi = np.linspace(-0.35, np.pi / 2, rows)[:, None]
     th = np.linspace(0, 2 * np.pi, sides, endpoint=False)[None] + rng.random()
-    lump = 1 + rng.normal(0, 0.08, (rows, sides)).clip(-0.15, 0.15)
+    lump = 1 + rng.normal(0, loose, (rows, sides)).clip(-0.15, 2 * loose)
     lump[-1] = lump[-1, 0]
     h = r * tall
     n = np.stack([np.cos(phi) * np.cos(th), np.broadcast_to(np.sin(phi), lump.shape), np.cos(phi) * np.sin(th)], -1)

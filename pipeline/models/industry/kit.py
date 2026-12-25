@@ -2,7 +2,8 @@
 
 Places are metres east and north on the map, heights metres above the ground at the spot unless a name says `level`.
 Three builders take the shapes: `b` what makes the outline, `m` what is seen within two or three kilometres, `d` what only
-somebody on foot or in a low helicopter sees. When all is in place, `finish` works out how much sky every corner sees
+somebody on foot or in a low helicopter sees. A fourth, `f`, gets the same outline in very few faces and a little slimmer:
+all sites share it as one light mesh that is there from the start, and it vanishes inside the others once they have come. When all is in place, `finish` works out how much sky every corner sees
 between its neighbours and how the lamps fall on the steel, which is what gives a mass of pipes its depth by day and night.
 """
 import functools
@@ -26,7 +27,7 @@ for q in (HERE, HERE.parent, HERE.parent.parent):
 from arch import ccw, gable, grow, up, walls  # noqa: E402
 from common import RAW  # noqa: E402
 from mesh_format import CLADDING, CONCRETE, CORRUGATED, GLASS, LATTICE, MATTE, METAL, PAINT, POOL, WAREHOUSE, OFFICE, MeshBuilder, glow  # noqa: E402
-from shapes import bars, boxes, offset, pipe, quads, shell, tubes  # noqa: E402
+from shapes import bars, boxes, capsules, offset, pipe, quads, shell, tubes  # noqa: E402
 
 GAUGE = 56.092  # height of the scene's zero, the river gauge's, in NAVD88
 
@@ -69,11 +70,11 @@ def circle(e, n, r, k=24):
 class Works:
     def __init__(self, name, east, north, mid=2600.0, fine=650.0):
         self.name, self.o, self.near = name, np.array([east, north], float), (mid, fine)
-        self.b, self.m, self.d = (MeshBuilder(name + s) for s in ("", ".mid", ".fine"))
+        self.b, self.m, self.d, self.f = (MeshBuilder(name + s) for s in ("", ".mid", ".fine", ".far"))
         self.lamps, self.mass, self.places, self.plans = [], [], [], []
         self.rng = np.random.default_rng(zlib.crc32(name.encode()))
         self.floor = float(level(east, north))
-        for b in (self.b, self.m, self.d):
+        for b in (self.b, self.m, self.d, self.f):
             b.ground = self.floor
 
     # Places -----------------------------------------------------------------------------------------
@@ -89,8 +90,11 @@ class Works:
         self.lamps.append((float(e), float(y), float(n), tint, float(cd)))
 
     def block(self, shape, top, share=1.0):
-        """Remembers a mass that keeps the sky from its neighbours. top: height in the scene; share: how solid it is."""
+        """Remembers a mass that keeps the sky from its neighbours. top: height in the scene; share: how solid it is.
+        A solid one also takes the place of the plain building the city data has there."""
         self.mass.append((shape, float(top), share))
+        if share >= 0.7 and shape.area > 12 and shape.geom_type == "Polygon":
+            self.plans.append([(round(e, 1), round(n, 1)) for e, n in shapely.Polygon(shape.exterior).simplify(0.6).exterior.coords[:-1]])
 
     def place(self, id, name, detail, basis, ring, top, base=None):
         base = float(np.mean([level(e, n) for e, n in ring])) - 1 if base is None else base
@@ -116,13 +120,13 @@ class Works:
         o = np.asarray(out, float)
         t = np.array([-o[1], o[0]])
         A, C = [], []
-        for s, k in ((-0.24, 0.0), (0.24, 0.0), (-0.34, 0.45), (0.34, 0.45), (0.0, 0.72)):
+        for s, k in ((-0.24, 0.0), (0.24, 0.0), (-0.32, 0.6), (0.32, 0.6)):
             q = np.array([e, n]) + t * s + o * k
             lo = y0 if k == 0 else y0 + 2.3
             if lo < y1:
                 A.append((*q, lo)), C.append((*q, y1 + 1.0))
-        ring = [np.array([e, n]) + t * s + o * k for s, k in ((-0.24, 0.0), (-0.34, 0.45), (0.0, 0.72), (0.34, 0.45), (0.24, 0.0))]
-        for y in np.arange(y0 + 2.3, y1 + 1.1, 2.4):
+        ring = [np.array([e, n]) + t * s + o * k for s, k in ((-0.24, 0.0), (-0.32, 0.6), (0.32, 0.6), (0.24, 0.0))]
+        for y in np.arange(y0 + 2.3, y1 + 1.1, 2.8):
             for a, c in zip(ring, ring[1:]):
                 A.append((*a, y)), C.append((*c, y))
         A, C = np.array(A), np.array(C)
@@ -138,8 +142,9 @@ class Works:
             quads(b or self.b, q[:, ::-1] if turn else q, color=color, ao=0.62 if turn else 1.0)
         quads(b or self.b, np.stack([self.p(*o[:-1].T, y - 0.16), self.p(*o[1:].T, y - 0.16), self.p(*o[1:].T, y), self.p(*o[:-1].T, y)], 1), color=color)
         if rail:
-            ring = [(*q, y) for q in np.stack([e + (r1 - 0.05) * np.cos(a), n + (r1 - 0.05) * np.sin(a)], 1)]
-            self.rails(ring, color=rail_color, mid=False)
+            t = np.linspace(a0, a1, k // 2 + 1 if k > 7 else k + 1)
+            ring = [(*q, y) for q in np.stack([e + (r1 - 0.05) * np.cos(t), n + (r1 - 0.05) * np.sin(t)], 1)]
+            self.rails(ring, color=rail_color, post=9, mid=False)
         for t in np.linspace(a0, a1, lamps, endpoint=False) + 0.4:
             self.lamp(e + (r1 + 0.1) * np.cos(t), n + (r1 + 0.1) * np.sin(t), y + 2.4, tint, cd)
 
@@ -178,17 +183,20 @@ class Works:
         comes down its side. neck: (height, radius) above which it is slimmer. to: where the overhead line heads for."""
         g = self.rng
         y0 = float(level(e, n)) if base is None else base
-        sides = 10 if r < 0.8 else 14 if r < 1.7 else 18 if r < 3 else 24
+        sides = 9 if r < 0.8 else 12 if r < 1.7 else 16 if r < 3 else 22
         at = self.p(e, n, 0)
         shell(self.b, at, [(r * 1.03, y0 - 0.5), (r * 1.03, y0 + foot)], sides, color=tuple(k * 0.72 for k in color), mat=PAINT)
         r1 = neck[1] if neck else r
         head = 0.5 * r1
-        prof = [(r, y) for y in np.linspace(y0 + foot, y0 + (neck[0] if neck else top - head), max(2, int((neck[0] if neck else top) / 4.2)))]
+        prof = [(r, y) for y in np.linspace(y0 + foot, y0 + (neck[0] if neck else top - head), max(2, int((neck[0] if neck else top) / 5.6)))]
         if neck:
-            prof += [(r1, y) for y in np.linspace(y0 + neck[0] + abs(r - r1) * 1.1, y0 + top - head, max(2, int((top - neck[0]) / 4.2)))]
-        prof += [(r1 * np.cos(t), y0 + top - head + head * np.sin(t)) for t in np.linspace(0, np.pi / 2, 5)[1:-1]] + [(0.02, y0 + top)]
+            prof += [(r1, y) for y in np.linspace(y0 + neck[0] + abs(r - r1) * 1.1, y0 + top - head, max(2, int((top - neck[0]) / 5.6)))]
+        prof += [(r1 * np.cos(t), y0 + top - head + head * np.sin(t)) for t in (0.5, 1.05)] + [(0.02, y0 + top)]
         shell(self.b, at, prof, sides, color=color, stain=0.05, seed=int(g.integers(1e6)))
         self.block(shapely.Point(e, n).buffer(r), y0 + top)
+        if top > 22 and r > 0.8:
+            q = (neck[1] if neck else r) - 0.25
+            shell(self.f, at, [(r - 0.25, y0), (r - 0.25, y0 + (neck[0] if neck else top - head)), (q, y0 + top - head), (0.05, y0 + top - 0.5)], 7, color=color, mat=PAINT)
         side = np.arctan2(to[1] - n, to[0] - e) if to else g.uniform(0, 2 * np.pi)
         if over and top > 12:
             q = float(np.clip(r1 * 0.17, 0.12, 0.42))
@@ -196,11 +204,11 @@ class Works:
             far = r + q + 0.35
             low = max(5.5, min(top * 0.35, 14))
             pts = [(0, top - 0.1), (0, top + 1.0 + q), (far, top + 1.0 + q), (far, low), (far + 3 + r, low)]
-            pipe(self.b, [self.p(e + c * a, n + s * a, y0 + y) for a, y in pts], q, color=[SILVER, OLD_ALU, ALU][int(g.integers(3))], sides=8)
+            pipe(self.b, [self.p(e + c * a, n + s * a, y0 + y) for a, y in pts], q, color=[SILVER, OLD_ALU, ALU][int(g.integers(3))], sides=6)
             for k in range(int(g.integers(1, 4))):
                 t, q = side + (k + 1) * 0.42, float(g.uniform(0.07, 0.2))
                 c, s, h = np.cos(t), np.sin(t), top * g.uniform(0.4, 0.95)
-                pipe(self.m, [self.p(e + c * a, n + s * a, y0 + y) for a, y in [(r - 0.1, h), (r + q + 0.3, h), (r + q + 0.3, 3.5), (r + 2.5, 3.5)]], q, color=SILVER, sides=6)
+                pipe(self.m, [self.p(e + c * a, n + s * a, y0 + y) for a, y in [(r - 0.1, h), (r + q + 0.3, h), (r + q + 0.3, 3.5), (r + 2.5, 3.5)]], q, color=SILVER, sides=5)
         if decks is None:
             decks = list(np.arange(top - 1.6 - head * 0.5, 7, -g.uniform(7.5, 10.5)))
         lad, last = side + np.pi * g.uniform(0.8, 1.2), y0
@@ -232,7 +240,7 @@ class Works:
         if rings:
             for h in np.arange(foot + rings, top - 1, rings):
                 q = rad(h)
-                shell(self.m, at, [(q, y0 + h - 0.1), (q + 0.16, y0 + h - 0.1), (q + 0.16, y0 + h + 0.1), (q, y0 + h + 0.1)], sides, color=color, mat=mat, smooth=False)
+                shell(self.m, at, [(q + 0.16, y0 + h - 0.1), (q + 0.16, y0 + h + 0.1), (q, y0 + h + 0.12)], sides, color=color, mat=mat, smooth=False)
         for k in decks:
             h = foot + (top - foot) * k
             self.deck(e, n, y0 + h, rad(h) + 0.05, rad(h) + 1.4, lamps=3, tint=tint)
@@ -240,18 +248,22 @@ class Works:
         q = rad(foot) + 0.3
         self.ladder(e + q * np.cos(a), n + q * np.sin(a), (np.cos(a), np.sin(a)), y0 + foot, y0 + top - 1.5)
         self.block(shapely.Point(e, n).buffer(r), y0 + top)
+        shell(self.f, at, [(r - 0.2, y0 + foot), (r1 - 0.2, y0 + top - 0.4)], 8, color=color, mat=PAINT)
 
     def tank(self, e, n, r, wall, roof="cone", rise=None, float_=None, color=WHITE, top_color=None, stair=None, base=None, lamps=1, inner=(112, 92, 78), stain=0.035, girder=True):
-        """Storage tank. roof: cone, dome (aluminium), open (a roof that floats on the oil at height float_) or flat."""
+        """Storage tank. roof: cone, dome (aluminium), open (a roof that floats on the oil at height float_) or flat.
+        stair: where the stair ends (angle), None for anywhere, False for a tank without one."""
         y0 = float(level(e, n)) if base is None else base
         at = self.p(e, n, 0)
         g = np.random.default_rng(int(abs(e * 10) + abs(n * 7)))
-        sides = 20 if r < 4 else 28 if r < 9 else 40 if r < 16 else 52
+        sides = 16 if r < 4 else 24 if r < 9 else 36 if r < 16 else 48
         shade = lambda c, k: tuple(np.clip(np.array(c, float) * k, 0, 255))
-        shell(self.b, at, [(r, y0 - 0.6), (r, y0 + wall * 0.14), (r, y0 + wall * 0.55), (r, y0 + wall)], sides, color=color, mat=PAINT, stain=stain, seed=int(g.integers(1e6)))
-        shell(self.m, at, [(r + 0.45, y0 - 0.4), (r + 0.45, y0 + 0.3), (r, y0 + 0.34)], sides, color=CONC, mat=CONCRETE, smooth=False)
+        shell(self.b, at, [(r, y0 - 0.6), (r, y0 + wall * 0.3), (r, y0 + wall)], sides, color=color, mat=PAINT, stain=stain, seed=int(g.integers(1e6)))
+        if r > 5:
+            shell(self.m, at, [(r + 0.6, y0 - 0.3), (r, y0 + 0.35)], sides, color=CONC, mat=CONCRETE)
         cap = top_color or shade(color, 0.97)
         disc = shapely.Point(e, n).buffer(r)
+        y1 = y0
         if roof == "open":
             y1 = y0 + (float_ if float_ is not None else wall * 0.5)
             shell(self.b, at, [(r - 0.03, y0 + wall), (r - 0.03, y1)], sides, color=inner, mat=PAINT, stain=0.12, seed=int(g.integers(1e6)))
@@ -298,16 +310,21 @@ class Works:
             self.block(disc, y0 + wall)
         else:
             h = (r * 0.055 if rise is None else rise) if roof == "cone" else 0.08
-            shell(self.b, at, [(r, y0 + wall), (r + 0.06, y0 + wall + 0.02), (r * 0.66, y0 + wall + h * 0.36), (r * 0.33, y0 + wall + h * 0.7), (0.02, y0 + wall + h)], sides, color=cap, mat=PAINT, stain=0.03, seed=int(g.integers(1e6)))
-            for t, q in ((0.8, 0.0), (0.2, 0.35), (2.4, 0.72)):
+            shell(self.b, at, [(r + 0.06, y0 + wall), (r * 0.5, y0 + wall + h * 0.53), (0.02, y0 + wall + h)], sides, color=cap, mat=PAINT, stain=0.03, seed=int(g.integers(1e6)))
+            for t, q in ((0.8, 0.0), (2.4, 0.72))[: 1 if r < 6 else 2]:
                 c = self.p(e + q * r * np.cos(t), n + q * r * np.sin(t), 0)
                 y = y0 + wall + h * (1 - q)
-                shell(self.m, c, [(0.28, y - 0.1), (0.28, y + 0.55), (0.45, y + 0.6), (0.02, y + 0.85)], 8, color=cap, mat=PAINT)
+                shell(self.m, c, [(0.28, y - 0.1), (0.45, y + 0.6), (0.02, y + 0.85)], 6, color=cap, mat=PAINT)
             self.block(disc, y0 + wall)
+        high = y1 if roof == "open" else y0 + wall + (rise or 0) - 0.4
+        shell(self.f, at, [(r - 0.3, y0), (r - 0.3, y0 + wall - 0.4)], 14, color=color, mat=PAINT)
+        shell(self.f, at, [(r - 0.3, min(high, y0 + wall - 0.4)), (0.05, high)], 14, color=cap, mat=PAINT)
+        if stair is False:
+            return
         # A stair winds up the shell to a small landing at the rim.
         a0 = (stair if stair is not None else g.uniform(0, 2 * np.pi)) if roof != "open" else ts
         turn = wall / 0.86 / (r + 0.45)
-        k = max(5, int(np.ceil(turn / 0.16)))
+        k = max(5, int(np.ceil(turn / 0.24)))
         t = a0 - np.linspace(turn, 0, k + 1)
         y = np.linspace(y0 + 0.2, y0 + wall, k + 1)
         i, o = (np.stack([e + q * np.cos(t), n + q * np.sin(t), y], 1) for q in (r + 0.06, r + 0.86))
@@ -316,9 +333,9 @@ class Works:
         w = o.copy()
         w[:, 2] -= 0.28
         quads(self.m, np.stack([self.p(*w[:-1].T), self.p(*w[1:].T), self.p(*o[1:].T), self.p(*o[:-1].T)], 1), color=dark, both=True)
-        self.rails(o, color=GALV, post=1.6, mid=False)
+        self.rails(o, color=GALV, post=2.4, mid=False)
         self.deck(e, n, y0 + wall + 0.1, r - 0.1, r + 1.0, a0 - 0.02, a0 + 1.7 / r + 0.05, b=self.m, color=dark, rail_color=GALV)
-        b0 = np.linspace(a0 - 0.9 * min(1, 6 / r), a0 + 1.3 * min(1, 9 / r), 9)
+        b0 = np.linspace(a0 - 0.9 * min(1, 6 / r), a0 + 1.3 * min(1, 9 / r), 6)
         self.rails([(e + (r - 0.15) * np.cos(q), n + (r - 0.15) * np.sin(q), y0 + wall) for q in b0], color=GALV, mid=False)
         if lamps:
             self.lamp(e + (r + 1.0) * np.cos(a0), n + (r + 1.0) * np.sin(a0), y0 + wall + 2.6, "led" if g.random() < 0.7 else "sodium", 380)
@@ -346,6 +363,7 @@ class Works:
         quads(self.m, np.stack([self.p(*i[:-1].T), self.p(*o[:-1].T), self.p(*o[1:].T), self.p(*i[1:].T)], 1), color=GRATE, both=True)
         self.rails(o, color=GALV, mid=False)
         self.block(shapely.Point(e, n).buffer(r), y0 + top, 0.7)
+        shell(self.f, at, [(max(0.02, (r - 0.3) * np.cos(t)), c + (r - 0.3) * np.sin(t)) for t in np.linspace(-np.pi / 2, np.pi / 2, 7)], 12, color=color, mat=PAINT)
         for w in (0.0, 1.2, 2.4):
             i = int(w * 5)
             self.lamp(*o[min(i, 12)][:2], o[min(i, 12)][2] + 2.2, cd=300)
@@ -406,10 +424,10 @@ class Works:
         for s in (-1, 1):
             x = side(s)
             bars(self.m, self.p(*x[k].T, q[k, 4]), self.p(*x[k + 1].T, q[k + 1, 4] + tiers[0] - 0.3), 0.14, color=color)
-        # Vertices every two bents, so that lamps leave pools of light on the pipes.
+        # Vertices every four bents, so that lamps leave pools of light on the pipes.
         fine = [line[0]]
         for a, c, L in zip(line, line[1:], seg):
-            m = max(1, int(round(L / (2 * step))))
+            m = max(1, int(round(L / (4 * step))))
             fine += [a + (c - a) * (i + 1) / m for i in range(m)]
         fine = np.array(fine)
         gf = level(fine[:, 0], fine[:, 1])
@@ -418,7 +436,7 @@ class Works:
         for h in tiers:
             t = -width / 2 + 0.35
             while t < width / 2 - 0.3:
-                r = float(g.choice([0.06, 0.09, 0.13, 0.18, 0.25, 0.34, big], p=[0.16, 0.2, 0.22, 0.18, 0.13, 0.08, 0.03]))
+                r = float(g.choice([0.06, 0.09, 0.13, 0.18, 0.25, 0.34, big], p=[0.08, 0.17, 0.24, 0.22, 0.16, 0.09, 0.04]))
                 t += r
                 if t + r > width / 2 - 0.2:
                     break
@@ -429,8 +447,8 @@ class Works:
                         a, c = (0, cut + 1) if g.random() < 0.5 else (cut, len(fine))
                     o = offset(fine, t)[a:c]
                     pts = self.p(*o.T, gf[a:c] + h + 0.04 + r)
-                    self.b.tube(pts, r, sides=5 if r < 0.15 else 6, caps=False, color=shades[g.choice(7, p=odds)], mat=METAL if g.random() < 0.3 else PAINT)
-                t += r + float(g.uniform(0.08, 0.3))
+                    self.b.tube(pts, r, sides=4 if r < 0.14 else 5 if r < 0.3 else 6, caps=False, color=shades[g.choice(7, p=odds)], mat=METAL if g.random() < 0.3 else PAINT)
+                t += r + float(g.uniform(0.1, 0.34))
         if trays:
             for i in range(trays):
                 o = offset(line, width / 2 - 0.45 - 0.75 * i)
@@ -441,7 +459,7 @@ class Works:
             h, reach = tiers[int(g.integers(len(tiers)))] + r + 0.5, g.uniform(1.0, 4.5)
             c, w, y = q[k, :2] + g.uniform(-2, 2) * np.array([q[k, 3], -q[k, 2]]), q[k, 2:4] * s, q[k, 4]
             far = c + w * (width / 2 + reach)
-            pipe(self.m, [self.p(*(c + w * width * 0.2), y + h), self.p(*far, y + h), self.p(*far, y + 0.8)], r, color=SILVER, sides=6)
+            pipe(self.m, [self.p(*(c + w * width * 0.2), y + h), self.p(*far, y + h), self.p(*far, y + 0.8)], r, color=SILVER, sides=5)
         n = max(1, int(round(seg.sum() / lamps)))
         for i in range(n):
             k = min(len(q) - 1, int((i + 0.5) * len(q) / n))
@@ -449,6 +467,8 @@ class Works:
             c = q[k, :2] + q[k, 2:4] * s * (width / 2 + 0.5)
             self.lamp(*c, q[k, 4] + top + 1.6, tint or ("sodium" if g.random() < 0.4 else "led"), float(g.choice([260, 360, 480])))
         self.block(shapely.LineString(line).buffer(width / 2, cap_style="flat"), float(gr.mean()) + top, 0.6)
+        if width > 4:
+            bars(self.f, self.p(*line[:-1].T, gr[:-1] + (tiers[0] + top) / 2), self.p(*line[1:].T, gr[1:] + (tiers[0] + top) / 2), width * 0.8, max(top - tiers[0], 0.8), color=(132, 136, 134))
         return self
 
     def frame(self, e0, n0, e1, n1, levels, bay=6.0, fill=0.7, color=STEEL, braced=True, lamps=True, stair=None, ground=None):
@@ -488,29 +508,29 @@ class Works:
                             self._drum(m, (y0 + a) + 3 * r + 0.8, r, L, False, off)
                     else:
                         r = min(g.uniform(0.4, 1.1), room * 0.4)
-                        shell(self.b, self.p(*m, 0), [(r, y0 + a + 0.3), (r, y0 + a + room - r * 0.5), (r * 0.7, y0 + a + room - r * 0.15), (0.02, y0 + a + room)], 10, color=[SILVER, OLD_ALU, WHITE][int(g.integers(3))], mat=PAINT)
+                        shell(self.b, self.p(*m, 0), [(r, y0 + a + 0.3), (r, y0 + a + room - r * 0.5), (0.02, y0 + a + room)], 9, color=[SILVER, OLD_ALU, WHITE][int(g.integers(3))], mat=PAINT)
             for s in ((e0 + 0.4, n0 + 0.4), (e1 - 0.4, n1 - 0.4), (e0 + 0.4, n1 - 0.4), (e1 - 0.4, n0 + 0.4))[: 4 if (e1 - e0) * (n1 - n0) > 120 else 2]:
                 if lamps and a > 0:
                     self.lamp(*s, y0 + a + 2.5, "sodium" if g.random() < 0.3 else "led", float(g.choice([260, 360, 460])))
         for k in range(int((e1 - e0) * (n1 - n0) / 60) + 1):
             r = float(g.uniform(0.08, 0.26))
             c = np.array([g.uniform(e0, e1), g.choice([n0 - 0.5, n1 + 0.5])]) if k % 2 else np.array([g.choice([e0 - 0.5, e1 + 0.5]), g.uniform(n0, n1)])
-            pipe(self.m, [self.p(*c, y0 + 0.4), self.p(*c, y0 + top * g.uniform(0.6, 1.05)), self.p((e0 + e1) / 2, (n0 + n1) / 2, y0 + top * g.uniform(0.6, 1.0))], r, color=SILVER, sides=6)
+            pipe(self.m, [self.p(*c, y0 + 0.4), self.p(*c, y0 + top * g.uniform(0.6, 1.05)), self.p((e0 + e1) / 2, (n0 + n1) / 2, y0 + top * g.uniform(0.6, 1.0))], r, color=SILVER, sides=5)
         if stair is None and top > 6:
             stair = (e1 + 1.6, (n0 + n1) / 2, (0, 1)) if g.random() < 0.5 else ((e0 + e1) / 2, n0 - 1.6, (1, 0))
         if stair:
             self.stairs(*stair[:2], stair[2], y0, y0 + top)
         self.block(shapely.box(e0, n0, e1, n1), y0 + top, 0.62)
+        if top > 14:
+            boxes(self.f, self.p((e0 + e1) / 2, (n0 + n1) / 2, y0 + top / 2), ((e1 - e0) * 0.86, top - 0.6, (n1 - n0) * 0.86), color=(112, 114, 112))
 
     def _drum(self, m, y, r, L, east, off):
         d = np.array([1.0, 0.0]) if east else np.array([0.0, 1.0])
         c = m + np.array([d[1], d[0]]) * off
         col = [SILVER, OLD_ALU, (166, 158, 140), WHITE][int(self.rng.integers(4))]
         A, C = c - d * L / 2, c + d * L / 2
-        tubes(self.b, self.p(*A, y), self.p(*C, y), r, sides=9, color=col, mat=PAINT)
-        for q, s in ((A, -1), (C, 1)):
-            tubes(self.b, self.p(*q, y), self.p(*(q + d * s * r * 0.4), y), r, sides=9, color=col, mat=PAINT, r1=0.04)
-            boxes(self.b, self.p(*(q - d * s * L * 0.2), y - r - 0.2), (0.3 if east else r * 1.4, 0.6, r * 1.4 if east else 0.3), color=CONC, mat=CONCRETE)
+        capsules(self.b, self.p(*A, y), self.p(*C, y), r, sides=6 if r < 0.55 else 8, color=col)
+        boxes(self.b, self.p(*c, y - r - 0.2), (L * 0.55 if east else r * 1.3, 0.6, r * 1.3 if east else L * 0.55), color=CONC, mat=CONCRETE)
 
     def coolers(self, e0, n0, e1, n1, deck, across=1, fan=None, forced=False, legs=True, ground=None, lamps=10.0):
         """Bank of air coolers, long flat bundles of finned pipe in a frame. Induced ones have their fans on top."""
@@ -540,8 +560,9 @@ class Works:
                 for j in range(across):
                     e, n = at(L * (i + 0.5) / k, cell * (j + 0.5))
                     q = self.p(e, n, 0)
-                    shell(self.b, q, [(r + 0.35, y), (r + 0.08, y + 0.4), (r, y + 0.85), (r - 0.1, y + 0.85), (r - 0.1, y + 0.1)], 14, color=SHEET, mat=PAINT, smooth=False)
-                    shell(self.b, q, [(r - 0.1, y + 0.12), (0.02, y + 0.12)], 14, color=(38, 40, 41), mat=PAINT)
+                    shell(self.b, q, [(r + 0.3, y), (r, y + 0.85)], 12, color=SHEET, mat=PAINT)
+                    shell(self.b, q, [(r - 0.05, y + 0.84), (r - 0.05, y + 0.12)], 12, color=(96, 98, 96), mat=PAINT, ao=0.6)
+                    shell(self.b, q, [(r - 0.1, y + 0.12), (0.02, y + 0.12)], 12, color=(38, 40, 41), mat=PAINT)
                     a = g.uniform(0, np.pi) + np.arange(4) * np.pi / 2
                     d, s = np.stack([np.cos(a), np.sin(a)], 1), np.stack([-np.sin(a), np.cos(a)], 1) * 0.22
                     m = np.array([e, n])
@@ -559,6 +580,7 @@ class Works:
             a = np.array([at(L * i / k, 0.2) for i in range(k)]), np.array([at(L * (i + 1) / k, 0.2) for i in range(k)])
             bars(self.m, self.p(*a[0][::3].T, y0), self.p(*a[1][::3].T, y - 1.5), 0.14, color=STEEL)
         self.block(shapely.box(e0, n0, e1, n1), y, 0.85)
+        boxes(self.f, self.p(*c, y - 0.9), (e1 - e0 - 0.5, 1.0, n1 - n0 - 0.5), color=(140, 143, 141), floor=True)
 
     def heater(self, e0, n0, e1, n1, h, stack=None, color=(136, 134, 128), shoulder=0.62, lift=2.2, decks=2):
         """Box furnace on short legs: radiant box, sloping shoulders, convection box on top. stack: (radius, top) in its middle."""
@@ -592,6 +614,8 @@ class Works:
                 for a in np.arange(-L / 2 + 2, L / 2, 9.0):
                     self.lamp(*(c + u * a + v * t * (W / 2 + 0.9)), y + 2.2, "sodium", 300)
         self.block(shapely.box(e0, n0, e1, n1), y1)
+        boxes(self.f, at(0, 0, (y0 + y1) / 2 - 0.3), (e1 - e0 - 0.6, y1 - y0 - 0.6, n1 - n0 - 0.6), color=color)
+        boxes(self.f, at(0, 0, (y1 + y3) / 2 - 0.4), (2 * l2 - 0.6, y3 - y1 - 0.4, 2 * w2 - 0.6) if east else (2 * w2 - 0.6, y3 - y1 - 0.4, 2 * l2 - 0.6), color=color)
         self.block(shapely.Point(*c).buffer(1).envelope.buffer(0), y3)
         if stack:
             self.stack(*c, stack[0], stack[1], foot=h - 0.4, base=y0)
@@ -653,6 +677,7 @@ class Works:
             self.lamp(*q[:2], q[2] + 3.0, "led", 380)
         self.stairs(*(np.array([e, n]) - u * (length / 2 + 1.8)), v, y0, y0 + deck)
         self.block(shapely.Polygon([q[:2] for q in ring[:4]]), y0 + deck)
+        boxes(self.f, at(0, 0, y0 + deck / 2 - 0.3), (width - 0.8, deck - 0.6, length - 0.8), heading=h, color=tuple(k * 0.8 for k in color))
 
     # Buildings --------------------------------------------------------------------------------------
     def hall(self, ring, h, wall=SHEET, roof=ROOF, pitch=0.0, doors=0, mat=CORRUGATED, base=0.9, windows=None, vents=0, lamps=None, floor=None, over=0.35, stripe=None, door_h=4.4):
@@ -676,7 +701,6 @@ class Works:
         else:
             self.b.prism(shapely.Polygon(q), y0 + h - 0.02, y0 + h, color=roof, mat=MATTE)
             walls(self.b, q, y0 + h, y0 + h + 0.5, color=wall, mat=mat)
-            walls(self.b, grow(q, -0.25)[::-1], y0 + h, y0 + h + 0.5, color=wall, mat=mat, ao=0.8) if False else None
         c = q.mean(0)
         for a, z in zip(q, np.roll(q, -1, 0)):
             L = float(np.linalg.norm(z - a))
@@ -698,6 +722,11 @@ class Works:
                 m = c + u * ((i + 0.5) / vents - 0.5)
                 boxes(self.b, (m[0], y0 + h + pitch + 0.5, -m[1]), (2.4, 1.6, 2.4), heading=-np.arctan2(u[1], u[0]), color=GALV)
         self.block(shapely.Polygon(r), y0 + h + pitch * 0.5)
+        if shapely.Polygon(r).area > 900:
+            small = shapely.Polygon(q).buffer(-0.4, join_style="mitre")
+            if not small.is_empty:
+                self.f.prism(small, y0, y0 + h - 0.4, color=wall, mat=PAINT, top=False)
+                self.f.prism(small, y0 + h - 0.45, y0 + h - 0.4 + pitch * 0.4, color=roof, mat=MATTE)
 
     def rect(self, e, n, length, width, heading):
         """Corners of a plan given by its middle, its length along a heading (degrees clockwise from north) and its width."""
@@ -716,6 +745,9 @@ class Works:
     def finish(self):
         """Works out sky and lamp light for every corner and returns the meshes for save_area."""
         out = []
+        if not self.near[0] and self.m.count:  # a small site has two meshes only
+            self.b.merge(self.m)
+            self.m = MeshBuilder(self.name + ".mid")
         built = [(b, k) for b, k in ((self.b, 0), (self.m, 1), (self.d, 2)) if b.count]
         lo = np.min([np.min([p[:, :3].min(0) for p in b.p], 0) for b, _ in built], 0)
         hi = np.max([np.max([p[:, :3].max(0) for p in b.p], 0) for b, _ in built], 0)
@@ -806,5 +838,5 @@ def lamp_list(sites):
     return [{"tint": t, "candela": c, "at": a} for (t, c), a in sorted(rows.items())]
 
 
-__all__ = ["Works", "level", "lamp_list", "circle", "bars", "boxes", "offset", "pipe", "quads", "shell", "tubes", "ccw", "gable", "grow", "up", "walls", "ALU", "OLD_ALU", "SILVER", "WHITE", "STEEL", "GALV", "DARK", "RUST", "CONC",
+__all__ = ["Works", "level", "lamp_list", "circle", "bars", "boxes", "capsules", "offset", "pipe", "quads", "shell", "tubes", "ccw", "gable", "grow", "up", "walls", "ALU", "OLD_ALU", "SILVER", "WHITE", "STEEL", "GALV", "DARK", "RUST", "CONC",
            "OLD_CONC", "YELLOW", "GRATE", "CREAM", "TAN", "SHEET", "ROOF", "CLADDING", "CONCRETE", "CORRUGATED", "GLASS", "LATTICE", "MATTE", "METAL", "PAINT", "POOL", "WAREHOUSE", "OFFICE", "MeshBuilder", "glow", "GAUGE"]

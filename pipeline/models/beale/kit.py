@@ -139,6 +139,10 @@ class Front:
     def plan(self, s, out=0.0):
         return self.a + self.t * s + self.o * out
 
+    def foot(self, s, out=0.0):
+        """How far the ground before (or behind) this front lies above its foot: the street falls along every one of them."""
+        return float(self.block.floor(*(self.plan(s, out) + self.block.origin))) - self.y
+
     def at(self, s, y, out=0.0):
         p = self.plan(s, out)
         return np.array([p[0], y + self.y, -p[1]])
@@ -182,7 +186,7 @@ class Front:
             x += w * rng.uniform(1.0, 1.8)
         return self
 
-    def stain(self, x, y, w, h, k, color, free, out):
+    def stain(self, x, y, w, h, k, color, free, out, mat=BRICK):
         """Dirt that water left: k times as bright as the wall at its upper edge, and gone at its sides and its foot."""
         while h > 0.25 and not free.contains(rect(x - w / 2, y - h, x + w / 2, y)):
             h *= 0.75
@@ -197,7 +201,7 @@ class Front:
                 c.append(np.array(color, float) * (1 - (1 - k) * (abs(u) < 1) * (1 - t) ** 1.3))
         i = np.arange(16).reshape(4, 4)
         a, b, d, e = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
-        self.f.add(np.array(p), np.tile(self.face, (16, 1)), np.concatenate([np.stack([a, e, d], 1), np.stack([a, d, b], 1)]), uv=np.array(uv), color=np.array(c), mat=BRICK)
+        self.f.add(np.array(p), np.tile(self.face, (16, 1)), np.concatenate([np.stack([a, e, d], 1), np.stack([a, d, b], 1)]), uv=np.array(uv), color=np.array(c), mat=mat)
 
     # Solids ---------------------------------------------------------------------
     def box(self, b, s0, s1, y0, y1, out0, out1, skip=("-z",), **kw):
@@ -465,20 +469,23 @@ def iron_column(fr, s, y0, y1, r=0.075, color=(40, 74, 62), out=0.0, style="plai
 
 
 def door(fr, s0, s1, y1, out, color=(52, 40, 34), glass=0.62, place=None, look=None, leaves=1, bar=METAL, pull=(150, 140, 110), b=None, lit=True):
-    """Door leaves with a glazed upper part and a kick plate."""
+    """Door leaves with a glazed upper part and a kick plate. They start at the pavement, wherever that is, not at the foot of
+    the front; doors on a terrace stay as they are."""
     b = b or fr.m
     w = (s1 - s0) / leaves
+    low = fr.foot((s0 + s1) / 2, out + 0.15 if out < -0.5 else 0.15)
+    low = low if abs(low) < 0.75 else 0.0
     for k in range(leaves):
         a0, a1 = s0 + k * w + 0.01, s0 + (k + 1) * w - 0.01
-        gy = y1 * (1 - glass)
+        gy = low + (y1 - low) * (1 - glass)
         hole = rect(a0 + 0.13, gy, a1 - 0.13, y1 - 0.15)
-        fr.sheet(b, rect(a0, 0.02, a1, y1).difference(hole), out, color=color, mat=PAINT)
-        fr.box(fr.f, a0 + 0.12, a1 - 0.12, 0.08, 0.3, out, out + 0.01, color=(120, 112, 96), mat=METAL)
+        fr.sheet(b, rect(a0, low - 0.05, a1, y1).difference(hole), out, color=color, mat=PAINT)
+        fr.box(fr.f, a0 + 0.12, a1 - 0.12, low + 0.08, low + 0.3, out, out + 0.01, color=(120, 112, 96), mat=METAL)
         p = pane(b, a1 - a0 - 0.26, y1 - 0.15 - gy, frame=color, level=0.0, blinds=0.0)
         q0, q1 = fr.plan(a0 + 0.13, out - 0.03), fr.plan(a1 - 0.13, out - 0.03)
         b.wall((q0[0], -q0[1]), (q1[0], -q1[1]), gy + fr.y, y1 - 0.15 + fr.y, part=p, cols=1, rows=1, color=color, mat=PAINT)
         x = a1 - 0.09 if (k % 2 == 0) else a0 + 0.09
-        fr.rod(fr.f, [(x, 0.85, out + 0.06), (x, 1.35, out + 0.06)], 0.014, color=pull, mat=METAL)
+        fr.rod(fr.f, [(x, low + 0.85, out + 0.06), (x, low + 1.35, out + 0.06)], 0.014, color=pull, mat=METAL)
         if place and lit:
             Rooms.add(fr, a0 + 0.13, a1 - 0.13, gy, y1 - 0.15, out - 0.018, place, look)
 
@@ -502,7 +509,7 @@ def shopfront(fr, s0, s1, top, plan, place, look="bar", color=(40, 44, 44), pane
     # Soffit and floor of the recess, lintel above
     b.flat([fr.at(s0, top, back - deep), fr.at(s1, top, back - deep), fr.at(s1, top, 0.0), fr.at(s0, top, 0.0)], [(0, 1, 2, 3)], color=panel, mat=PAINT, ao=0.4)
     for e in (s0, s1):
-        q = [fr.at(e, -0.4, 0.0), fr.at(e, -0.4, back - deep), fr.at(e, top, back - deep), fr.at(e, top, 0.0)]
+        q = [fr.at(e, -0.6, 0.0), fr.at(e, -0.6, back - deep), fr.at(e, top, back - deep), fr.at(e, top, 0.0)]
         b.flat(q, [(0, 1, 2, 3) if e == s0 else (3, 2, 1, 0)], color=panel, ao=0.55, **kw)
     s = s0
     t0 = g1 + 0.14
@@ -513,9 +520,9 @@ def shopfront(fr, s0, s1, top, plan, place, look="bar", color=(40, 44, 44), pane
         s = a1
         if kind == "C":
             m = (a0 + a1) / 2
-            fr.box(b, a0 + w * 0.2, a1 - w * 0.2, -0.4, top, back, back + 0.05, color=col_color, **kw)
+            fr.box(b, a0 + w * 0.2, a1 - w * 0.2, -0.6, top, back, back + 0.05, color=col_color, **kw)
             if column == "square":
-                fr.box(b, a0, a1, -0.4, top, back, 0.0, color=col_color, **kw)
+                fr.box(b, a0, a1, -0.6, top, back, 0.0, color=col_color, **kw)
                 fr.box(f, a0 - 0.03, a1 + 0.03, 0, 0.35, back, 0.04, color=col_color, **kw)
                 fr.box(f, a0 - 0.03, a1 + 0.03, top - 0.3, top, back, 0.04, color=accent or col_color, **kw)
             else:
@@ -531,7 +538,7 @@ def shopfront(fr, s0, s1, top, plan, place, look="bar", color=(40, 44, 44), pane
                 cheek = Front(fr.block, p + fr.block.origin, q + fr.block.origin, fr.y)
                 Rooms.add(cheek, 0.03, cheek.length - 0.03, g0 + 0.04, g1 - 0.04, 0.014, place, look)
                 b.wall((p[0], -p[1]), (q[0], -q[1]), g0 + fr.y, g1 + fr.y, part=part, cols=1, rows=1, color=frame, mat=PAINT)
-                b.wall((p[0], -p[1]), (q[0], -q[1]), fr.y - 0.4, g0 + fr.y, color=panel, mat=PAINT)
+                b.wall((p[0], -p[1]), (q[0], -q[1]), fr.y - 0.6, g0 + fr.y, color=panel, mat=PAINT)
                 b.wall((p[0], -p[1]), (q[0], -q[1]), g1 + fr.y, top + fr.y, color=panel, mat=PAINT)
             fr.sheet(b, rect(m0, door_h, m1, top), d, color=panel, **kw)
             if top - door_h > 0.55:
@@ -541,14 +548,14 @@ def shopfront(fr, s0, s1, top, plan, place, look="bar", color=(40, 44, 44), pane
             door(fr, a0 + 0.06, a1 - 0.06, door_h, back, door_color, place=place, look=look, leaves=len(kind))
             fr.sheet(b, rect(a0, door_h, a1, t0), back - 0.005, color=frame, **kw)
         elif kind == "P":
-            fr.sheet(b, rect(a0, -0.4, a1, top), back, color=panel, **kw)
+            fr.sheet(b, rect(a0, -0.6, a1, top), back, color=panel, **kw)
             fr.box(f, a0 + 0.12, a1 - 0.12, 0.35, min(2.5, top - 0.3), back, back + 0.02, color=tuple(int(c * 0.86) for c in panel), **kw)
             continue
         elif kind == "G":
-            fr.sheet(b, rect(a0, -0.4, a1, top), back, color=(118, 120, 122), mat=12)
+            fr.sheet(b, rect(a0, -0.6, a1, top), back, color=(118, 120, 122), mat=12)
             continue
         else:
-            fr.sheet(b, rect(a0, -0.4, a1, g0), back, color=panel, **kw)
+            fr.sheet(b, rect(a0, -0.6, a1, g0), back, color=panel, **kw)
             fr.box(f, a0 + 0.1, a1 - 0.1, 0.12, g0 - 0.1, back, back + 0.025, color=tuple(min(255, int(c * 1.18) + 4) for c in panel), **kw)
             fr.box(b, a0, a1, g0 - 0.05, g0 + 0.03, back, back + 0.09, color=frame, **kw)
             if kind == "W":
@@ -581,7 +588,7 @@ def shopfront(fr, s0, s1, top, plan, place, look="bar", color=(40, 44, 44), pane
         fr.moulding(f, [(out, 0), (out + 0.05, 0.02), (out + 0.07, 0.07), (out + 0.16, 0.10), (out + 0.16, 0.16), (0, 0.18)], y0 + h, s0 - 0.08, s1 + 0.08, color=col, mat=PAINT)
         fr.moulding(f, [(out, -0.05), (out + 0.04, -0.05), (out + 0.04, 0.0)], y0, s0 - 0.05, s1 + 0.05, color=col, mat=PAINT)
     if plinth:
-        fr.box(b, s0, s1, -0.4, 0.12, back - 0.02, back + 0.05, color=plinth, mat=CONCRETE)
+        fr.box(b, s0, s1, -0.6, 0.12, back - 0.02, back + 0.05, color=plinth, mat=CONCRETE)
     return lights
 
 
@@ -674,15 +681,24 @@ def balcony(fr, s0, s1, y, out=0.9, h=1.0, color=IRON, kind="bars"):
         fr.beam(fr.f, (s, y - fr.y - 0.1, out * 0.85), (s, y - fr.y - 0.75, 0.02), 0.035, 0.05, color=color, mat=PAINT)
 
 
-def fence(b, block, pts, y, h=1.1, color=BLACK, posts=2.2, step=0.13):
-    """Iron railing on the ground: pts are plan points of the scene."""
+def fence(b, block, pts, y=None, h=1.1, color=BLACK, posts=2.2, step=0.13):
+    """Iron railing through plan points of the scene, on the ground unless its height is given."""
+    if y is None:
+        pts = np.asarray(pts, float)
+        n = [max(1, round(np.hypot(*(q - p)) / posts)) for p, q in zip(pts, pts[1:])]
+        pts = np.array([p + (q - p) * k / m for p, q, m in zip(pts, pts[1:], n) for k in range(m)] + [pts[-1]])
+        y = [float(block.floor(*p)) for p in pts]
     p = block.rel(pts)
     ys = np.broadcast_to(np.asarray(y, float), (len(p),))
     arch.railing(b, [(q[0], q[1], v) for q, v in zip(p, ys)], h=h, post=posts, color=color, step=step)
 
 
+FLOORS = []  # what paved() has laid, for the light that falls on it
+
+
 def paved(b, block, area, height, step=1.5, **kw):
     """Lays a floor over an area of the scene: height(e, n) gives its level, step the size of the pieces that follow it."""
+    FLOORS.append((area, height))
     area = affinity.translate(area, -block.origin[0], -block.origin[1])
     h = lambda q: float(height(q[0] + block.origin[0], q[1] + block.origin[1]))
     x0, y0, x1, y1 = area.bounds

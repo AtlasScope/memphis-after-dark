@@ -27,7 +27,7 @@ const WIDE_LEVEL = 5
 type Set = MeshOptions['set']
 /** Raised roads share the level of the flat strips, so their keys are moved out of the way. */
 const DECKS = 1 << 28
-/** Metres from which the trolley's overhead line is drawn, and from which its arms and stays are too. */
+/** Metres from which the trolley's overhead line is drawn, and from which its arms and stays are too; on phones less. */
 const WIRES = 1300
 const ARMS = 500
 const NOTHING = new Uint32Array(0)
@@ -74,6 +74,8 @@ export class Roads implements System {
   /** How far the detailed tiles and the raised roads reach, metres. */
   private reach = 560
   private high = 6000
+  /** Share of the full distances at which wires are drawn. */
+  private wires = 1
   /** Overhead line of the trolley: one draw call after the sky. */
   private line: Mesh<InstancedBufferGeometry> | null = null
   private lineBox = new Box3()
@@ -86,6 +88,7 @@ export class Roads implements System {
     const d = ctx.quality.detail
     this.reach = d < 0.6 ? 260 : d < 0.9 ? 400 : 560
     this.high = d < 0.6 ? 2600 : d < 0.9 ? 4000 : 6500
+    this.wires = d < 0.6 ? 0.4 : 1
     this.fade.set(0, 1, d < 0.6 ? 600 : d < 0.9 ? 1100 : 1500, d < 0.6 ? 1000 : d < 0.9 ? 1900 : 2600)
     const read = async (path: string): Promise<TileIndex | null> => {
       try {
@@ -124,7 +127,7 @@ export class Roads implements System {
     }
     this.spans = [wires, n]
     const g = new InstancedBufferGeometry()
-    const steps = 6
+    const steps = this.wires < 1 ? 3 : 6
     const strip: number[] = []
     const index: number[] = []
     for (let k = 0; k <= steps; k++) {
@@ -141,7 +144,7 @@ export class Roads implements System {
         glslVersion: GLSL3,
         vertexShader: wireVert,
         fragmentShader: wireFrag,
-        uniforms: { ...globals(...SURFACE, 'uPixel'), ...belongs('rail'), uReach: { value: WIRES } },
+        uniforms: { ...globals(...SURFACE, 'uPixel'), ...belongs('rail'), uReach: { value: WIRES * this.wires } },
         side: DoubleSide,
         transparent: true,
         depthWrite: false,
@@ -385,8 +388,8 @@ export class Roads implements System {
     }
     if (this.line) {
       const d = this.lineBox.distanceToPoint(p)
-      this.line.geometry.instanceCount = this.spans[d < ARMS ? 1 : 0]
-      show(this.line, d < WIRES && this.frustum.intersectsBox(this.lineBox))
+      this.line.geometry.instanceCount = this.spans[d < ARMS * this.wires ? 1 : 0]
+      show(this.line, d < WIRES * this.wires && this.frustum.intersectsBox(this.lineBox))
     }
   }
 }

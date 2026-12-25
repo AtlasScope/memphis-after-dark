@@ -1,6 +1,7 @@
 /** Every place where a car can stand: downtown as mapped and measured, elsewhere along the aisles of the car parks. */
 import type { Columns, Parking } from '../city/network'
-import { hash01 } from '../core/random'
+import { hash01, hash32 } from '../core/random'
+import { deckStalls } from '../world/air/lot'
 
 /** Who parks there. The numbers are those of public/data/traffic/lots.bin. */
 export const USES = ['office', 'home', 'visit', 'medical', 'shop', 'hotel', 'arena', 'hub', 'church', 'school', 'works'] as const
@@ -13,15 +14,31 @@ export interface Stalls {
    * hundredths, 16 is level), how many stalls of the same car park are nearer to the door (5) and who parks there (4).
    */
   data: Float32Array
+  /** A number for each stall that depends on its place alone. */
+  hash: Uint32Array
   /** Stalls that lie together: first and number, middle and radius. */
   cells: Int32Array
   spheres: Float32Array
+  /** Cells that lie together, in the same way. */
+  blocks: Int32Array
+  around: Float32Array
 }
 
 /** Texels in a row of the texture with the stalls. */
 export const STALL_WIDTH = 1024
-/** Metres of a square whose stalls are looked at together. */
+/** Metres of a square whose stalls are looked at together, and how many of them lie side by side in a block. */
 const SQUARE = 128
+const SIDE = 8
+
+const bits = new Float32Array(1)
+const word = new Uint32Array(bits.buffer)
+const raw = (v: number): number => {
+  bits[0] = v
+  return word[0]!
+}
+
+/** The hash of a stall: from the bits of its two coordinates, so that the shader can do the same. */
+export const stallHash = (x: number, z: number): number => hash32(raw(x) ^ Math.imul(raw(z), 73856093))
 
 const code = (heading: number, slope: number, far: number, use: number): number => {
   const h = Math.round((heading / (2 * Math.PI)) * 1024) & 1023
@@ -54,6 +71,9 @@ export function buildStalls(lots: Columns | null, places: Parking | null): Stall
   let count = places?.count ?? 0
   const n = lots?.get('n')
   if (n) for (let i = 0; i < runs; i++) count += n[i]!
+  // The upper deck of the car park at the airport, seldom less than half full
+  const deck = lots ? deckStalls() : new Float32Array()
+  count += deck.length / 5
   const all = new Float32Array(count * 4)
   let k = 0
   if (places) {
@@ -82,45 +102,72 @@ export function buildStalls(lots: Columns | null, places: Parking | null): Stall
       }
     }
   }
+  for (let i = 0; i < deck.length; i += 5, k++) {
+    all.set(deck.subarray(i, i + 3), k * 4)
+    all[k * 4 + 3] = code(deck[i + 3]!, 0, 0.7 * deck[i + 4]!, USES.indexOf('hotel'))
+  }
   return sorted(all, count)
 }
 
-/** Stalls square by square, squares row by row. */
+/** Middle and radius of what lies between two corners. */
+function sphere(lo: readonly number[], hi: readonly number[], more: number): number[] {
+  return [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2, Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / 2 + more]
+}
+
+/** Stalls square by square, squares block by block. */
 function sorted(all: Float32Array, count: number): Stalls {
-  const wide = 400
+  const wide = 50 * SIDE
   const square = (v: number): number => Math.min(wide - 1, Math.max(0, Math.floor(v / SQUARE) + wide / 2))
+  const each = SIDE * SIDE
   const of = new Int32Array(count)
   const size = new Int32Array(wide * wide + 1)
   for (let i = 0; i < count; i++) {
-    of[i] = square(all[i * 4 + 2]!) * wide + square(all[i * 4]!)
-    size[of[i]! + 1]!++
+    const x = square(all[i * 4]!)
+    const z = square(all[i * 4 + 2]!)
+    const q = (Math.floor(z / SIDE) * (wide / SIDE) + Math.floor(x / SIDE)) * each + (z % SIDE) * SIDE + (x % SIDE)
+    of[i] = q
+    size[q + 1]!++
   }
-  let used = 0
-  for (let q = 0; q < wide * wide; q++) {
-    if (size[q + 1]) used++
-    size[q + 1]! += size[q]!
-  }
+  for (let q = 0; q < wide * wide; q++) size[q + 1]! += size[q]!
   const at = size.slice()
   const data = new Float32Array(Math.max(1, Math.ceil(count / STALL_WIDTH)) * STALL_WIDTH * 4)
-  for (let i = 0; i < count; i++) data.set(all.subarray(i * 4, i * 4 + 4), at[of[i]!]!++ * 4)
-  const cells = new Int32Array(used * 2)
-  const spheres = new Float32Array(used * 4)
-  let c = 0
-  for (let q = 0; q < wide * wide; q++) {
-    const a = size[q]!
-    const b = size[q + 1]!
-    if (a === b) continue
-    const lo = [Infinity, Infinity, Infinity]
-    const hi = [-Infinity, -Infinity, -Infinity]
-    for (let i = a; i < b; i++) {
-      for (let j = 0; j < 3; j++) {
-        lo[j] = Math.min(lo[j]!, data[i * 4 + j]!)
-        hi[j] = Math.max(hi[j]!, data[i * 4 + j]!)
-      }
-    }
-    cells.set([a, b - a], c * 2)
-    spheres.set([(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2, Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / 2 + 3], c * 4)
-    c++
+  const hash = new Uint32Array(count)
+  for (let i = 0; i < count; i++) {
+    const k = at[of[i]!]!++
+    for (let j = 0; j < 4; j++) data[k * 4 + j] = all[i * 4 + j]!
+    hash[k] = stallHash(data[k * 4]!, data[k * 4 + 2]!)
   }
-  return { count, data, cells, spheres }
+  const cells: number[] = []
+  const spheres: number[] = []
+  const blocks: number[] = []
+  const around: number[] = []
+  for (let b = 0; b < (wide * wide) / each; b++) {
+    const first = cells.length / 2
+    const low = [Infinity, Infinity, Infinity]
+    const high = [-Infinity, -Infinity, -Infinity]
+    for (let q = b * each; q < (b + 1) * each; q++) {
+      const from = size[q]!
+      const to = size[q + 1]!
+      if (from === to) continue
+      const lo = [Infinity, Infinity, Infinity]
+      const hi = [-Infinity, -Infinity, -Infinity]
+      for (let i = from; i < to; i++) {
+        for (let j = 0; j < 3; j++) {
+          const v = data[i * 4 + j]!
+          if (v < lo[j]!) lo[j] = v
+          if (v > hi[j]!) hi[j] = v
+        }
+      }
+      for (let j = 0; j < 3; j++) {
+        low[j] = Math.min(low[j]!, lo[j]!)
+        high[j] = Math.max(high[j]!, hi[j]!)
+      }
+      cells.push(from, to - from)
+      spheres.push(...sphere(lo, hi, 3))
+    }
+    if (cells.length / 2 === first) continue
+    blocks.push(first, cells.length / 2 - first)
+    around.push(...sphere(low, high, 6))
+  }
+  return { count, data, hash, cells: Int32Array.from(cells), spheres: Float32Array.from(spheres), blocks: Int32Array.from(blocks), around: Float32Array.from(around) }
 }

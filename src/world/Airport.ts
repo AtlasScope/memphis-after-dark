@@ -8,6 +8,7 @@ import { belongs, G, globals, ORTHO, SURFACE } from '../render/globals'
 import { LightField } from '../render/Lights'
 import { heightOn, type AirfieldData } from '../workers/airfield.decode'
 import { addSlopeLights, ARMS, fillField, gateDistance, inUse, lampLux, TUNNEL, type FieldState } from './air/field'
+import { glassHalls, TERMINAL } from './air/halls'
 import type { Floods } from './air/lamps'
 import type { NightInfo } from './air/nights'
 import type { Veils } from './air/Veils'
@@ -35,6 +36,7 @@ export class Airport {
   private state: FieldState = { use: [], level: 0, full: false }
   private drawn = ''
   private pavement: Mesh
+  private halls = glassHalls()
   /** Exposure the airfield lights are drawn with. */
   private open = { value: 1 }
 
@@ -57,7 +59,7 @@ export class Airport {
       blending: m.blending,
       premultipliedAlpha: true,
     })
-    ctx.engine.scene.add(this.pavement, this.lights.mesh)
+    ctx.engine.scene.add(this.pavement, this.lights.mesh, this.halls)
   }
 
   /** Airfield lights are aimed a few degrees upwards: far less of them falls on the wet ground in front of a viewer than into the eye. */
@@ -82,6 +84,7 @@ export class Airport {
       fillField(this.lights, this.data, this.state)
     }
     const cam = f.camera.position
+    this.halls.visible = Math.hypot(cam.x - TERMINAL[0], cam.z - TERMINAL[1]) < 3000
     addSlopeLights(lamps, this.data, this.state, cam)
     const r = TUNNEL
     if (f.light.lamps > 0.02 && Math.hypot(cam.x - r.x - 165 * r.dx, cam.z - r.z - 165 * r.dz) < 1500)
@@ -151,6 +154,7 @@ export class Airport {
   set shown(on: boolean) {
     this.pavement.visible = on
     this.lights.mesh.visible = on && this.lights.count > 0
+    this.halls.visible &&= on
   }
 }
 

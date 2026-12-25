@@ -78,7 +78,7 @@ export class Buses {
       let k = known.get(key)
       if (k === undefined) {
         known.set(key, (k = texts.length))
-        texts.push([b.lines[l]![0], `to ${b.names[b.head[p]!]!.replace(/ ?@.*/, '')}`])
+        texts.push([b.lines[l]![0], `to ${b.names[b.head[p]!]!.replace(/ at .*/, '')}`])
       }
       return k
     })

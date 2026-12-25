@@ -553,7 +553,7 @@ def super8(p):
         f.blocks([(s, s + 0.95, y + 0.03, y + 2.1) for s, y in doors], 0.03 - back, faces="f", fine=True, **paint(74, 82, 100))
         # Slabs with a deep white edge, two thin rails above them, a lamp by every second door.
         f.blocks([(0, L, st * k - 0.42, st * k + 0.02) for k in range(0 if south else 1, n)], 0.0, -back, faces="ft", **white)
-        f.blocks([(0, L, st * k - 0.42, st * k - 0.4) for k in range(0 if south else 1, n)], 0.0, -back, faces="b", light=0.0008, prog=WITH_LAMPS, **white)
+        f.blocks([(0, L, st * k - 0.42, st * k - 0.4) for k in range(0 if south else 1, n)], 0.0, -back, faces="b", light=0.0008, prog=WARM, **white)
         f.blocks([(0, L, st * k + h, st * k + h + 0.045) for k in range(0 if south else 1, n) for h in (0.55, 1.02)], -0.03, -0.08, faces="ftb", fine=True, **white)
         f.blocks([(s - 0.02, s + 0.02, st * k, st * k + 1.02) for k in range(0 if south else 1, n) for s in np.arange(w / 2, L, w)], -0.03, faces="f", fine=True, **white)
         f.blocks([(s - 0.12, s + 0.12, y + 2.2, y + 2.36) for s, y in doors[::2]], 0.1 - back, 0.02 - back, faces="fb", fine=True, color=(255, 226, 180), mat=LAMP, light=2.2, prog=WITH_LAMPS)

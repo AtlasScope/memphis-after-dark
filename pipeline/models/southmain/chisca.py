@@ -371,7 +371,7 @@ def chisca_annex(p):
             south.blocks([(x - 0.7, x + 0.7, 2.6, top - 0.6)], out + 0.02, out, faces="f", color=(96, 94, 88), mat=LATTICE)
     # Court side: open galleries with warm lamps and the stair tower.
     north.hollow(2.0, north.L - 2.0, h0, top - 0.5, 1.6, sides="lr", **white)
-    north.wall(2.0, north.L - 2.0, h0, top - 0.5, -1.6, light=0.0006, prog=WITH_LAMPS, **white)
+    north.wall(2.0, north.L - 2.0, h0, top - 0.5, -1.6, light=0.0006, prog=WARM, **white)
     north.wall(0, 2.0, h0, top - 0.5, 0.0, **white)
     north.wall(north.L - 2.0, north.L, h0, top - 0.5, 0.0, **white)
     doors = [(s, s + 0.95, h0 + st * k, h0 + st * k + 2.1) for k in range(4) for s in np.arange(3.2, north.L - 4, 4.5)]
@@ -392,7 +392,7 @@ def chisca_annex(p):
                 f.wall(20.0, f.L, -2.0, h0 - 0.4, 0.0, **paint(90, 88, 84))
         else:
             f.wall(0, f.L, -2.0, h0 - 0.4, 0.0, **paint(120, 118, 112))
-    flatten(p.b, poly(ring), lambda q: np.stack([q[:, 0], np.full(len(q), h0 - 0.45), -q[:, 1]], 1), -UP, True, color=(190, 188, 180), mat=PAINT, light=0.0008, prog=WITH_LAMPS, ao=0.6)
+    flatten(p.b, poly(ring), lambda q: np.stack([q[:, 0], np.full(len(q), h0 - 0.45), -q[:, 1]], 1), -UP, True, color=(190, 188, 180), mat=PAINT, light=0.0008, prog=WARM, ao=0.6)
     for u in np.arange(u0 + 0.8, u1, 6.7):
         for v in (v0 + 0.8, v1 - 0.8):
             p.b.tube([up((u, v), -2.0), up((u, v), h0 - 0.45)], 0.3, sides=12, caps=False, **slab)
@@ -473,7 +473,7 @@ def lofts_266(p):
     lid(p.b, rect(*t), T - 0.3, color=(196, 198, 196), mat=MATTE)
     e = rect(t[0] - 1.7, t[1] + 1.0, t[2] - 0.2, t[3] + 1.7)
     house(p.b, e, 3.7, 4.2, BLACK_, (60, 62, 64), 0.05)
-    flatten(p.b, poly(e), lambda q: np.stack([q[:, 0], np.full(len(q), 3.7), -q[:, 1]], 1), -UP, True, color=(150, 146, 138), mat=PAINT, light=0.0008, prog=WITH_LAMPS, ao=0.6)
+    flatten(p.b, poly(e), lambda q: np.stack([q[:, 0], np.full(len(q), 3.7), -q[:, 1]], 1), -UP, True, color=(150, 146, 138), mat=PAINT, light=0.0008, prog=WARM, ao=0.6)
     for q in ((t[0] - 1.2, t[3] + 1.2), (t[0] - 1.2, t[1] + 1.6), (t[2] - 0.8, t[3] + 1.2)):
         p.b.box(up(q, 1.2), (0.5, 5.2, 0.5), skip=("-y", "+y"), **BLACK_)
     g = shapely.Polygon(rect(t[0], t[1] + 1.0, t[2], t[3]))

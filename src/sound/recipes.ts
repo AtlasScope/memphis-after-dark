@@ -1,9 +1,9 @@
 /** Everything the engine can make ahead of time, by name. Runs in the worker, in tests, and on the main thread if it must. */
 import { chopper, leaves, propeller, roar, thunder, whine, wind } from './synth/air'
-import { mortar, shell } from './synth/bangs'
+import { mortar, shell, stars, type Stars } from './synth/bangs'
 import { bass } from './synth/bass'
 import type { Clip } from './synth/core'
-import { bird, cicadas, combs, crickets, geese, katydids, pebbles, peepers, toads, treefrogs, type Bird } from './synth/creatures'
+import { bird, cicadas, combs, crickets, katydids, pebbles, peepers, toads, treefrogs, type Bird } from './synth/creatures'
 import { airBrake, bikes, compressor, engine, motorcycle, streetcar, type EngineName } from './synth/engines'
 import { guitar, type GuitarNote, type GuitarTone } from './synth/guitar'
 import { clack, crossingBell, crossingCall, fogSignal, gong, hoof, rolling, squeal, steel } from './synth/iron'
@@ -13,6 +13,7 @@ import { bell, siren } from './synth/signals'
 import { cheer, crowd, highway, hum, joint, mains, spray, tyres } from './synth/town'
 import { vibes } from './synth/vibes'
 import { fountain, laps, paddle, rain, rainOnWater, screws, wash } from './synth/water'
+import { cranes, honkers, snowGeese } from './synth/wings'
 import { fans, turbines } from './synth/works'
 
 /** What each recipe needs to know. Plain data, so that it can be posted to a worker and used as a key. */
@@ -33,7 +34,6 @@ export interface Orders {
   engine: { name: EngineName }
   thunder: { seed: number; km: number }
   bird: { name: Bird; seed: number }
-  geese: { seed: number }
   clack: { seed: number }
   joint: { seed: number }
   gong: { seed: number }
@@ -43,7 +43,8 @@ export interface Orders {
   horn: { seed: number; brisk: boolean }
   fog: { seed: number }
   mortar: { seed: number }
-  shell: { seed: number; crackle: boolean }
+  shell: { seed: number; salute: boolean }
+  stars: { seed: number; name: Stars }
 }
 export type Dish = keyof Orders
 
@@ -89,6 +90,9 @@ const LOOPS = {
   toads: [toads, 16000],
   pebbles: [pebbles, 16000],
   cicadas: [cicadas, 24000],
+  snowGeese: [snowGeese, 12000],
+  honkers: [honkers, 12000],
+  cranes: [cranes, 16000],
 } as const
 export type LoopName = keyof typeof LOOPS
 
@@ -117,7 +121,6 @@ const RECIPES: Recipes = {
   engine: (o) => engine(16000, o.name),
   thunder: (o) => thunder(12000, o.seed, o.km),
   bird: (o) => bird(24000, o.name, o.seed),
-  geese: (o) => geese(12000, o.seed),
   clack: (o) => clack(16000, o.seed),
   joint: (o) => joint(12000, o.seed),
   gong: (o) => gong(24000, o.seed),
@@ -127,7 +130,8 @@ const RECIPES: Recipes = {
   horn: (o) => crossingCall(24000, o.seed, o.brisk),
   fog: () => fogSignal(12000),
   mortar: (o) => mortar(12000, o.seed),
-  shell: (o) => shell(o.crackle ? 24000 : 16000, o.seed, o.crackle),
+  shell: (o) => shell(16000, o.seed, o.salute),
+  stars: (o) => stars(24000, o.seed, o.name),
 }
 
 export function cook<K extends Dish>(name: K, order: Orders[K], rate: number): Clip {

@@ -150,7 +150,7 @@ def ground_south(S, F):
     for a, z, y0 in ((-112.2, 0.0, 4.3), (0.0, 127.6, 3.85)):
         p = [F(a, 0.2), F(z, 0.2), F(z, v), F(a, v)]
         lid(b, p, Y + y0, color=(96, 98, 98), mat=METAL)
-        under(b, p, Y + y0 - 0.22, color=(66, 62, 56), mat=METAL, light=0.004, prog=WITH_LAMPS)
+        under(b, p, Y + y0 - 0.22, color=(66, 62, 56), mat=METAL, light=0.0012, prog=WITH_LAMPS)
         S.face(F(a, 0.2), F(z, 0.2), Y).blocks([(0, z - a, y0 - 0.42, y0 + 0.06)], 0.04, 0.0, faces="flrb", **BLACK)
         for u in np.arange(np.ceil(a / G) * G, z + 0.1, G):
             d.beam(up(F(u, 0.45), Y + y0), up(F(u, v), Y + y0 + 3.4), 0.05, 0.05, **BLACK)
@@ -189,7 +189,7 @@ def ground_south(S, F):
         put = lambda q, s=s: g.at(np.full(len(q), s), q[:, 1], q[:, 0])
         flatten(b, k, put, g.right * (-1 if turn else 1), turn=not turn, **BLACK)
     P = lambda s, o, h: g.at(s, h, o)
-    dark = BLACK | dict(light=0.004, prog=WITH_LAMPS)
+    dark = BLACK | dict(light=0.0007, prog=WITH_LAMPS)
     quads(b, [[P(s0, 6.2, 5.95), P(s1, 6.2, 5.95), P(s1, 6.2, 6.28), P(s0, 6.2, 6.28)], [P(s0, 6.2, 6.28), P(s1, 6.2, 6.28), P(s1, 0, 5.7), P(s0, 0, 5.7)]], **BLACK)
     quads(b, [[P(s0, 0, 4.75), P(s1, 0, 4.75), P(s1, 6.2, 5.95), P(s0, 6.2, 5.95)]], ao=0.6, **dark)
     for s in np.linspace(s0 + 1.2, s1 - 1.2, 5):
@@ -208,7 +208,7 @@ def skylight(S, F, u0, v0, u1, v1, base, rise, along=True):
     """Glass house on the roof over a hall; the light from below shows at night."""
     T = F if along else S.frame(*(np.array(F(u1, v0)) + S.origin), np.degrees(np.arctan2(F.u[1], F.u[0])) + 90)
     a, c, e, g = (u0, u1, v0, v1) if along else (0.0, v1 - v0, 0.0, u1 - u0)
-    glass = dict(color=(112, 100, 82), mat=GLASS, light=0.0026, prog=WITH_LAMPS)
+    glass = dict(color=(112, 100, 82), mat=GLASS, light=0.001, prog=WITH_LAMPS)
     walls(S.main, T.rect(a, e, c, g), Y + base, Y + base + 1.0, color=(150, 152, 150), mat=METAL)
     pitched(S.main, T, a, c, e, g, Y + base + 1.0, Y + base + 1.0 + rise, ends=0.0, eaves=0.0, thick=0.05, roof=glass, trim=dict(color=(60, 66, 70), mat=METAL), gable=(glass, glass))
     n = max(2, int((c - a) / 1.6))
@@ -502,13 +502,13 @@ def younger(S, F):
     yard = shapely.Polygon(F.rect(36.5, 56.0, 72.5, 78.0))
     water = shapely.Polygon(F.rect(45.0, 60.5, 68.0, 71.0))
     y = float(np.median(at(np.asarray(yard.exterior.coords)))) + 0.3
-    carpet(b, yard.difference(water), S.origin, 0.0, 12.0, height=lambda q: np.full(len(q), y), skirt=1.0, color=(136, 122, 108), mat=CONCRETE)
+    carpet(b, yard.difference(water), S.origin, 0.0, 12.0, height=lambda q: np.full(len(q), y), rim=True, color=(136, 122, 108), mat=CONCRETE)
     lid(b, water, y - 0.1, color=(70, 156, 184), mat=POOL)
     rail(d, [F(36.5, 56.0), F(72.5, 56.0), F(72.5, 78.0)], y, 1.8, 0.0, 0.02, 3.0, 0.06, color=(40, 44, 46))
     # Platform roof on the north side.
     r = F.rect(0, 50.0, 121.0, 53.8)
     lid(b, r, Y + 3.5, color=(96, 98, 98), mat=METAL)
-    under(b, r, Y + 3.25, color=(66, 62, 56), mat=METAL, light=0.003, prog=WITH_LAMPS)
+    under(b, r, Y + 3.25, color=(66, 62, 56), mat=METAL, light=0.001, prog=WITH_LAMPS)
     S.face(F(121.0, 53.8), F(0, 53.8), Y).blocks([(0, 121.0, 3.1, 3.56)], 0.02, 0.0, faces="flrb", **BLACK)
     n = S.face(F(25 * G, 50), F(0, 50), Y)
     n.wall(0, n.L, -3.0, 5.6, **DEEP)
@@ -581,7 +581,7 @@ def plaza(S, F, P):
     pool = shapely.Polygon(P.rect(185.0, -58.0, 197.5, -27.5))
     bands = [shapely.Polygon([P(u, v) for u, v in q]) for q in (((177, 1.5), (184, 1.5), (184, -12), (180, -12)), ((192, -5), (198.5, -5), (198.5, -17), (193, -17)), ((206, 1.5), (212, 1.5), (212, -8), (206, -8)), ((200, -13), (205, -11), (205, -26), (199, -25)), ((168, -20), (173, -20), (173, -26), (168, -26)), ((168, -44), (173, -44), (177, -58), (168, -58)), ((200, -38), (206, -38), (206, -50), (200, -50)))]
     bands = shapely.union_all(bands).intersection(square).difference(pool)
-    carpet(b, square.difference(pool).difference(bands), S.origin, 0.22, 12.0, height=at, skirt=0.3, **pale)
+    carpet(b, square.difference(pool).difference(bands), S.origin, 0.22, 12.0, height=at, rim=True, **pale)
     carpet(b, bands, S.origin, 0.22, 12.0, height=at, **dark)
     y = float(np.median(at(np.asarray(pool.exterior.coords)))) + 0.16
     lid(b, pool, y, color=(18, 22, 24), mat=POOL)
@@ -596,7 +596,7 @@ def plaza(S, F, P):
             for q in (v - 2.9, v + 2.9):
                 b.beam(up(P(u, q), g), up(P(u, q), g + 3.3), 0.16, 0.16, up=(1, 0, 0), **BLACK)
         lid(b, P.rect(166.3, v - 3.3, 176.0, v + 3.3), g + 3.5, color=(120, 128, 136), mat=METAL)
-        under(b, P.rect(166.3, v - 3.3, 176.0, v + 3.3), g + 3.3, color=(130, 116, 96), mat=WOOD, light=0.003, prog=WITH_LAMPS)
+        under(b, P.rect(166.3, v - 3.3, 176.0, v + 3.3), g + 3.3, color=(130, 116, 96), mat=WOOD, light=0.0011, prog=WITH_LAMPS)
         walls(b, P.rect(166.3, v - 3.3, 176.0, v + 3.3), g + 3.3, g + 3.5, **BLACK)
         for u in np.arange(176.6, 180.4, 0.6):
             d.beam(up(P(u, v - 3.3), g + 3.4), up(P(u, v + 3.3), g + 3.4), 0.08, 0.2, **BLACK)

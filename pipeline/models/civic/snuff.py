@@ -227,7 +227,7 @@ def works(m, f):
 
 def warehouse(m, f):
     """One storey, 188 m long: red brick above, the snuff makers' yellow paint below."""
-    paint, x0, x1 = dict(color=(200, 158, 76), mat=BRICK), 43.6, 88.4
+    paint, x0, x1 = dict(color=(206, 166, 96), mat=BRICK), 43.6, 88.4
     ring = [(x0, -35.2), (x1, -35.2), (x1, 153.6), (x0, 147.2)]
     steps = [(0.0, 30.0, 6.0), (30.0, 63.0, 6.4), (63.0, 97.0, 6.9), (97.0, 130.0, 6.7), (130.0, 182.4, 7.1)]
     shutter = m.glazing(4.2, 4.0, 3.1, 3.0, lift=-0.35, recess=0.12, mull=(0, 0.33), bar=0.025, frame=(170, 172, 170), glass=(196, 198, 196), use=WAREHOUSE, level=0.0)
@@ -243,6 +243,8 @@ def warehouse(m, f):
         wall(m, P(n - s1 if s1 < 182 else 0.0), P(n - s0), 4.2, h, **RED)
         blk(m, x0 - 0.06, x0 + 0.4, -35.2 + s0, -35.2 + s1, h, h + 0.12, color=(120, 116, 110), mat=CONCRETE)
         blk(m, x0, x0 + 0.34, -35.2 + s0, -35.2 + s1, 5.0, h, skip="wb", **RED)
+    for s in (16.0, 34.0, 52.5, 76.0, 100.5, 118.0, 136.5):  # downpipes, painted with the wall
+        f.tube([up((x0 - 0.13, ring[3][1] - s), y) for y in (0.3, 5.7)], [0.09, 0.09], sides=6, color=(214, 188, 116), mat=PAINT)
     # The corner bay where lorries drove in.
     v0, v1 = -32.6, -25.6
     for p, q in (((x0, v0), (x0 + 11.0, v0)), ((x0 + 11.0, v0), (x0 + 11.0, v1)), ((x0 + 11.0, v1), (x0, v1))):

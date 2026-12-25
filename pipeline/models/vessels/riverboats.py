@@ -14,32 +14,55 @@ from guests import person
 from parts import (CAP, DARK, DECK, GREY, HOUSE, HULL, INSTRUMENTS, PLATE, RIBS, ROOF, STACK, TRIM, WALKED, WHITE, Vessel, at, board, door, edges, frame_on, lamp, lifering, on_wall, plating, quad,
                    rail, ring_of, slab, solid, staff, stair, window)
 
-RED, BLUE, BLACK, BARREL = (172, 30, 36), (50, 96, 146), (26, 27, 29), (28, 92, 168)
-TIMBER, PALE, ROOF_RED = (112, 88, 66), (206, 206, 198), (146, 40, 46)
+RED, BLUE, BLACK, BARREL = (172, 30, 36), (66, 101, 137), (26, 27, 29), (28, 92, 168)
+TIMBER, PALE, ROOF_RED = (112, 88, 66), (206, 206, 198), (138, 52, 55)
 
 
-def boat_hull(b, stations, low=-0.8, slot=None):
-    """A hull through (forward, half width, height of the deck). `slot`: forward from, forward to, half width of the opening for the wheel."""
+def boat_hull(b, stations, low=-0.8, slot=None, white=None):
+    """A hull through (forward, half width, height of the deck). `slot`: forward from, forward to, half width of the opening for
+    the wheel. `white`: height where a white boat's dark foot ends, how far her bulwark stands above the deck, and how much
+    narrower she is at the foot of her bow."""
     rows = [np.array(s, float) for s in stations]
     if b.lod == 2:
         rows = [rows[0], rows[2], rows[-4], rows[-1]]
-    first = max(r[0] for r in rows) - 8
-    foot = lambda r: (first + (r[0] - first) * 0.84 if r[0] > first else r[0], r[1] * 0.93)  # noqa: E731
+    start, end = rows[0][0], max(r[0] for r in rows)
+    first = end - 8
+    dark = {"color": BLACK, "mat": PLATE, "part": HULL}
+    pale = {"color": WHITE, "mat": PAINT}
+
+    def foot(r):
+        ahead = r[0] - (r[0] - first) * 0.16 if r[0] > first else r[0]
+        return ahead, r[1] * (0.93 - (white[2] * max(0.0, (r[0] - start) / (end - start)) ** 2 if white else 0.0))
+
+    def side(p, q):
+        """The plates between two pairs of points, each pair (low, high) as (starboard, forward, up)."""
+        if not white:
+            quad(b, [p[0], q[0], q[1], p[1]], **dark)
+            return
+        cut = lambda u, v: tuple(np.array(u) + (np.array(v) - u) * (white[0] - u[2]) / (v[2] - u[2]))  # noqa: E731
+        above = lambda v: (v[0], v[1], v[2] + white[1])  # noqa: E731
+        c, d = cut(*p), cut(*q)
+        quad(b, [p[0], q[0], d, c], **dark)
+        quad(b, [c, d, q[1], p[1]], **pale)
+        quad(b, [p[1], q[1], above(q[1]), above(p[1])], **pale)
+        if b.lod == 0:
+            quad(b, [q[1], p[1], above(p[1]), above(q[1])], **pale)
+
     for a, c in zip(rows, rows[1:]):
         (na, ha), (nc, hc) = foot(a), foot(c)
         for s in (1, -1):
-            p = [(s * ha, na, low), (s * hc, nc, low), (s * c[1], c[0], c[2]), (s * a[1], a[0], a[2])]
-            quad(b, p if s > 0 else p[::-1], color=BLACK, mat=PLATE, part=HULL)
+            ends = ((s * ha, na, low), (s * a[1], a[0], a[2])), ((s * hc, nc, low), (s * c[1], c[0], c[2]))
+            side(*(ends if s > 0 else ends[::-1]))
         inner = slot[2] if slot and a[0] < slot[1] - 0.1 and a[0] > slot[0] - 0.1 else 0.0
         for s in (1, -1):
             p = [(s * inner, a[0], a[2]), (s * a[1], a[0], a[2]), (s * c[1], c[0], c[2]), (s * inner, c[0], c[2])]
             quad(b, p if s > 0 else p[::-1], color=GREY, mat=WALKED, part=DECK)
             if inner:
                 p = [(s * inner, a[0], low), (s * inner, c[0], low), (s * inner, c[0], c[2]), (s * inner, a[0], a[2])]
-                quad(b, p[::-1] if s > 0 else p, color=BLACK, mat=PLATE, part=HULL)
+                quad(b, p[::-1] if s > 0 else p, **dark)
     a, z = rows[0], rows[-1]
-    quad(b, [(-foot(a)[1], a[0], low), (foot(a)[1], a[0], low), (a[1], a[0], a[2]), (-a[1], a[0], a[2])], color=BLACK, mat=PLATE, part=HULL)
-    quad(b, [(foot(z)[1], foot(z)[0], low), (-foot(z)[1], foot(z)[0], low), (-z[1], z[0], z[2]), (z[1], z[0], z[2])], color=BLACK, mat=PLATE, part=HULL)
+    side(((-foot(a)[1], a[0], low), (-a[1], a[0], a[2])), ((foot(a)[1], a[0], low), (a[1], a[0], a[2])))
+    side(((foot(z)[1], foot(z)[0], low), (z[1], z[0], z[2])), ((-foot(z)[1], foot(z)[0], low), (-z[1], z[0], z[2])))
 
 
 def lace(b, pts, y, deep=0.3, step=0.44, color=WHITE, part=HOUSE):
@@ -193,12 +216,23 @@ def island(name, lod):
     balusters(b, [*[(p[0] * 0.985, 6.7 + (p[1] - 6.7) * 0.97) for p in plat], (plat[0][0] * 0.985, 4.28)], bridge, h=0.95, gap=0.42)
     house = ring_of(1.35, -3.6, 1.6)
     cabin(b, house, upper, sun - 0.12, 3, upper + 0.95, 0.95, 0.008, share=0.55, skip=(1, 3))
-    # Blue canopies over the after half of the promenade and along its sides.
+    # Blue canopies over the after half of the promenade and along its sides, open where the stairs come up to the sun deck.
     cloth = {"color": BLUE, "mat": MATTE, "part": ROOF}
     side = [(3.35, -3.35, 5.74), (4.75, -3.35, 5.62), (4.75, 7.6, 5.62), (3.35, 7.6, 5.74)]
-    for p in ([(-4.75, -11.9, 5.62), (4.75, -11.9, 5.62), (4.75, -3.35, 5.62), (-4.75, -3.35, 5.62)], side, [(-e, n, y) for e, n, y in side][::-1]):
+    flat = lambda e0, e1, n0, n1: [(e0, n0, 5.62), (e1, n0, 5.62), (e1, n1, 5.62), (e0, n1, 5.62)]  # noqa: E731
+    after = [flat(-4.75, 4.75, -11.9, -3.35)] if lod else [flat(-4.75, 4.75, -11.9, -6.1), flat(-4.75, -3.3, -6.1, -3.35), flat(-2.2, 2.2, -6.1, -3.35), flat(3.3, 4.75, -6.1, -3.35)]
+    for p in (*after, side, [(-e, n, y) for e, n, y in side][::-1]):
         quad(b, p, **cloth)
         quad(b, [(e, n, y - 0.03) for e, n, y in p][::-1], **cloth, ao=0.5)
+    if lod < 2:
+        for s in (-1, 1):
+            # The side canopies rise toward the sun deck; a gore closes the step to the flat one astern of them.
+            quad(b, [(s * 3.35, -3.36, 5.6), (s * 4.75, -3.36, 5.6), (s * 4.75, -3.36, 5.625), (s * 3.35, -3.36, 5.745)][::s], **cloth)
+    if lod == 0:
+        for s in (-1, 1):  # frame around the opening
+            hole = [(s * 2.2, -6.1), (s * 3.3, -6.1), (s * 3.3, -3.45), (s * 2.2, -3.45)]
+            for a, c in edges(hole):
+                b.beam(at(*a, 5.6), at(*c, 5.6), 0.07, 0.13, color=WHITE, mat=PAINT, part=HOUSE)
     hem = [(4.76, -11.9), (4.76, 7.6), (-4.76, 7.6), (-4.76, -11.9), (4.76, -11.9)]
     for a, c in ((hem[0], hem[1]), (hem[2], hem[3]), (hem[3], hem[4])):
         plating(b, a, c, 5.36, 5.63, part=ROOF, color=BLUE, mat=MATTE, low=1, high=1)
@@ -435,23 +469,11 @@ def little(name, lod):
     return b
 
 
-def topsides(b, rows, foot=0.42, rise=0.35):
-    """White topsides over the dark foot of a hull, up to a low bulwark. `rows` as for boat_hull."""
-    for (na, ha, ya), (nc, hc, yc) in zip(rows, rows[1:]):
-        for s in (1, -1):
-            p = [(s * (ha + 0.02), na, foot), (s * (hc + 0.02), nc, foot), (s * (hc + 0.03), nc, yc + rise), (s * (ha + 0.03), na, ya + rise)]
-            for q in (p, p[::-1]) if b.lod == 0 else (p if s > 0 else p[::-1],):
-                quad(b, q, color=WHITE, mat=PAINT)
-    n, h, y = rows[-1]
-    quad(b, [(h + 0.02, n, foot), (-h - 0.02, n, foot), (-h - 0.03, n, y + rise), (h + 0.03, n, y + rise)], color=WHITE, mat=PAINT)
-
-
 def yacht(name, lod):
     """The long white motor yacht that shares the landing: 33 m, a high bow, a band of windows and one plain roof."""
     b = Vessel(name, lod)
     rows = [(-16.0, 3.1, 1.5), (-15.0, 3.45, 1.5), (-6, 3.6, 1.65), (4, 3.55, 2.0), (9, 3.1, 2.4), (13, 1.9, 2.85), (16.2, 0.25, 3.3)]
-    boat_hull(b, rows)
-    topsides(b, rows)
+    boat_hull(b, rows, white=(0.42, 0.35, 0.3))
     cabin(b, ring_of(2.95, -13.6, 6.2, 0.6), 1.5, 4.0, 13, 2.45, 0.95, 0.006, share=0.86, frame=DARK)
     slab(b, [(3.4, -15.6), (3.4, 6.4), (2.6, 8.4), (-2.6, 8.4), (-3.4, 6.4), (-3.4, -15.6)], 4.1, lip=0.14, top=HOUSE, edge=HOUSE)
     cabin(b, ring_of(2.55, -9.5, 5.6, 0.6), 4.1, 6.3, 9, 4.95, 0.9, 0.0, share=0.88, frame=DARK, dark=True)
@@ -472,15 +494,14 @@ def flybridge(name, lod):
     """A motor yacht of 19 m with an open upper bridge and a pulpit over the bow, after the outline of the one at the landing."""
     b = Vessel(name, lod)
     rows = [(-9.3, 2.35, 1.25), (-8.6, 2.6, 1.25), (-3, 2.7, 1.35), (2.5, 2.6, 1.6), (5.6, 2.0, 1.85), (8.0, 1.05, 2.1), (9.6, 0.16, 2.3)]
-    boat_hull(b, rows, low=-0.7)
-    topsides(b, rows, foot=0.3, rise=0.28)
+    boat_hull(b, rows, low=-0.7, white=(0.3, 0.28, 0.35))
     # The saloon: white below, one dark sweep of glass, and a raked windshield.
     low, high = ring_of(2.12, -5.4, 4.4, 1.0), ring_of(1.98, -5.4, 3.0, 0.8)
     for k, ((a, c), (p, q)) in enumerate(zip(edges(low), edges(high), strict=True)):
         plating(b, a, c, 1.35, 2.35, part=0)
         quad(b, [(*a, 2.35), (*c, 2.35), (*q, 3.4), (*p, 3.4)], color=(40, 50, 56), mat=GLASS, light=0.008 if k in (0, 5) else 0.0, prog=2)
         if lod < 2:
-            for t in (0.0, 0.34, 0.67):
+            for t in (0.0, 0.34, 0.67) if frame_on(a, c)[2] > 2 else (0.0,):
                 f, g = [x + (y - x) * t for x, y in zip(a, c)], [x + (y - x) * t for x, y in zip(p, q)]
                 b.beam(at(*f, 2.35), at(*g, 3.4), 0.13 if t else 0.2, 0.07, up=(1, 0, 0), color=WHITE, mat=PAINT)
     solid(b, 0, 5.35, 1.6, 2.5, 2.3, 0.62, color=WHITE)
@@ -503,7 +524,7 @@ def flybridge(name, lod):
         for e, n, w, l, h in ((0.55, 0.55, 0.6, 0.55, 0.55), (-0.75, 0.6, 0.6, 0.55, 0.55), (-1.6, -1.6, 0.6, 2.3, 0.45), (0.6, -2.7, 1.8, 0.6, 0.45)):
             solid(b, e, n, 3.55, w, l, h, color=(204, 196, 178), mat=MATTE)
         rail(b, [(2.25, -3.3), (2.25, -8.1), (-2.25, -8.1), (-2.25, -3.3)], 3.55, h=0.9, part=0, color=(204, 206, 208), gap=1.1)
-        rail(b, [(2.45, 2.2), (1.95, 5.5), (1.05, 7.9), (0.3, 10.2), (-0.3, 10.2), (-1.05, 7.9), (-1.95, 5.5), (-2.45, 2.2)], 2.05, h=0.75, part=0, color=(204, 206, 208), gap=1.0)
+        rail(b, [(2.45, 2.2), (1.95, 5.5), (1.05, 7.9), (0.3, 10.2), (-0.3, 10.2), (-1.05, 7.9), (-1.95, 5.5), (-2.45, 2.2)], 2.2, h=0.9, part=0, color=(204, 206, 208), gap=1.0)
         for e in (-2.2, 2.2):
             b.beam(at(e, -8.0, 1.25), at(e, -8.0, 3.4), 0.08, 0.08, up=(1, 0, 0), color=WHITE, mat=PAINT)
         b.tube([at(0, -1.0, 5.75), at(0, -1.0, 6.5)], 0.05, sides=6, color=WHITE, mat=PAINT)
@@ -513,7 +534,8 @@ def flybridge(name, lod):
     # Pulpit, swimming platform, and the covered tender that hangs at the stern.
     solid(b, 0, 10.05, 2.42, 0.5, 1.5, 0.12, skip=(), color=WHITE)
     solid(b, 0, -9.95, 0.28, 4.3, 1.3, 0.12, skip=(), color=(168, 150, 124))
-    solid(b, 0, -9.9, 0.55, 3.3, 1.2, 0.7, skip=(), color=(58, 84, 112), mat=MATTE)
+    for w, l, y, h in ((3.4, 1.15, 0.5, 0.4), (3.0, 0.8, 0.9, 0.22)):
+        solid(b, 0, -9.9, y, w, l, h, skip=(), color=(58, 84, 112), mat=MATTE)
     if lod == 0:
         door(b, (-1.2, -5.42), (1.2, -5.42), 1.2, 1.3, color=(204, 206, 208))
         for s in (-1, 1):
@@ -654,7 +676,7 @@ def landing_shed(name, lod):
     b = Vessel(name, lod)
     pontoon_deck(b, 0, 0, 4.3, 16.5, 0.6)
     rooms(b, -1.25, 1.25, -2.9, 8.0, 0.6, 2.7, step=2.7, doors=(2,), lit=0.0)
-    gable(b, -1.25, 1.25, -2.9, 8.0, 2.7, 3.35, color=(150, 40, 52))
+    gable(b, -1.25, 1.25, -2.9, 8.0, 2.7, 3.35, color=(140, 50, 56))
     if lod < 2:
         simple = [(-1.05, -7.6), (1.05, -7.6), (1.05, -4.9), (0.35, -3.7), (-0.35, -3.7), (-1.05, -4.9)]
         for a, c in edges(simple):

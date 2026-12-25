@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { BufferAttribute, BufferGeometry, OrthographicCamera, PerspectiveCamera, Scene, Vector3, type Camera, type InstancedBufferGeometry, type Material, type Mesh } from 'three'
 import { describe, expect, it } from 'vitest'
@@ -12,6 +12,7 @@ import { broad } from '../src/world/colossus/casters'
 import { Copies } from '../src/world/colossus/Copies'
 import { Fleet } from '../src/world/colossus/Fleet'
 import { merge, narrow } from '../src/world/colossus/merge'
+import { PastGround, type PastIndex } from '../src/world/colossus/pastGround'
 import { View } from '../src/world/colossus/view'
 import type { Manifest } from '../src/world/colossus/manifest'
 import { ageAt, radiusAt, rise } from '../src/world/colossus/plumeShape'
@@ -350,6 +351,66 @@ describe('the facts for the interface', () => {
     for (const d of f.debate) {
       const [a, b] = d.sides.map((s) => s.text.split(' ').length) as [number, number]
       expect(Math.abs(a - b)).toBeLessThanOrEqual(4)
+    }
+  })
+})
+
+describe('the ground at earlier dates', () => {
+  const index: PastIndex = {
+    finest: 7,
+    sites: {
+      one: [
+        { name: 'old', until: '2020-01-01', tiles: { 6: [10, 20], 7: [20, 40, 21, 41] } },
+        { name: 'newer', until: '2024-01-01', tiles: { 7: [21, 41, 21, 40] } },
+      ],
+      two: [{ name: 'south', until: '2026-01-01', tiles: { 7: [50, 60] } }],
+    },
+  }
+
+  it('looks a tile up in the epoch of the date, then in the later ones', () => {
+    const g = new PastGround(index)
+    expect(g.date(day(2015, 6, 1))).toBe(true)
+    expect(g.file(7, 20, 40)).toBe('colossus/ground/old/7/20_40.webp')
+    expect(g.file(7, 21, 41)).toBe('colossus/ground/old/7/21_41.webp')
+    expect(g.file(7, 21, 40)).toBe('colossus/ground/newer/7/21_40.webp')
+    expect(g.file(6, 10, 20)).toBe('colossus/ground/old/6/10_20.webp')
+    expect(g.file(7, 50, 60)).toBe('colossus/ground/south/7/50_60.webp')
+    expect(g.file(7, 22, 40)).toBeUndefined()
+  })
+
+  it('has nothing finer than the older pictures where one of them lies', () => {
+    const g = new PastGround(index)
+    g.date(day(2022, 6, 1))
+    expect(g.file(8, 42, 83)).toBeNull()
+    expect(g.file(9, 85, 160)).toBeNull()
+    expect(g.file(8, 40, 80)).toBeUndefined()
+  })
+
+  it('says when another picture holds, and gives way to the present', () => {
+    const g = new PastGround(index)
+    expect(g.date(day(2026, 12, 24))).toBe(false)
+    expect(g.file(7, 21, 41)).toBeUndefined()
+    expect(g.date(day(2025, 2, 1))).toBe(true)
+    expect(g.date(day(2025, 3, 1))).toBe(false)
+    expect(g.file(7, 50, 60)).toBe('colossus/ground/south/7/50_60.webp')
+    expect(g.file(7, 21, 41)).toBeUndefined()
+    expect(g.date(day(2026, 12, 24))).toBe(true)
+  })
+
+  it('is published in full: epochs in order, every tile there and beside a tile of today', () => {
+    const data = new URL('../public/data/', import.meta.url)
+    const { finest, sites: published } = read<PastIndex>('ground/index.json')
+    for (const epochs of Object.values(published)) {
+      expect(epochs.map((e) => e.until)).toEqual(epochs.map((e) => e.until).sort())
+      for (const e of epochs)
+        for (const [level, list] of Object.entries(e.tiles)) {
+          expect(Number(level)).toBeLessThanOrEqual(finest)
+          for (let i = 0; i < list.length; i += 2) {
+            const file = `${level}/${list[i]}_${list[i + 1]}.webp`
+            expect(existsSync(new URL(`colossus/ground/${e.name}/${file}`, data)), `${e.name} ${file}`).toBe(true)
+            expect(existsSync(new URL(`ortho/${file}`, data)), file).toBe(true)
+          }
+        }
     }
   })
 })

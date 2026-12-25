@@ -532,6 +532,7 @@ void facade(inout Surface s, vec3 w, float dist) {
 
   if (on && docks < 0.5) {
     g.size = size; g.hw = hw; g.recess = recess;
+    if (shop) gFoot = y - floor0 - (p.y - g.lift) - hw.y;
     if (panes == PANES_CURTAIN) g.bar = 0.03;
     if (panes == PANES_STEEL) g.bar = 0.045;
     if (gHouse || panes == PANES_SASH2 || panes == PANES_SASH) g.bar = 0.05;
@@ -561,11 +562,6 @@ void facade(inout Surface s, vec3 w, float dist) {
       }
     }
     float open = glaze(s, g, panes, cell, p, px, V, 1.0, dist, grid);
-    if (panes != PANES_DECK && open > 0.0) {
-      // Two panes have four surfaces; shadeSurface knows of one.
-      vec3 R = reflect(V, normalize(mix(N, s.normal, 0.999)));
-      s.emissive += open * (0.05 + 0.1 * g.mirror) * saturate(1.0 + R.y * 1.4) * mix(s.ao, 1.0, 0.4) * envRadiance(R, 0.06) / max(uExposure, 1e-9);
-    }
     if (window == PANES_CURTAIN && !shop) {
       // Between the panes of a curtain wall there is glass too, with insulation behind it.
       s.albedo = mix(s.albedo, wallC * 0.45, (1.0 - open) * 0.8);

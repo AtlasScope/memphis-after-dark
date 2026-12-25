@@ -110,7 +110,7 @@ def mad60(p):
     q = 7.6
     g = S.lowest(q, S.L)
     S.wall(q, S.L, g - 1, 1.85, **dark)
-    decks(S, 2.2, 6, 3.04, conc, 1.05, q, S.L, 0.2, 1.0, 7.5, top=False)
+    decks(S, 2.2, 6, 3.04, conc, 1.05, q, S.L, 0.2, 0.5, 7.5, top=False)
     S.win(q, S.L, panels, office, 4, 10, ribbon | dict(w=(S.L - q) / 10, mull=((S.L - q) / 20, 0)), **conc)
     S.wall(q, S.L, office, top + 0.8, **conc)
     S.pane(q + 9, q + 15.5, g, g + 3.0, 0.03, (1, 1), bar=0.12, deck=True, use=PARKING, frame=(200, 168, 60), color=dark["color"])
@@ -544,7 +544,7 @@ def brinkley_gar(p):
     F = p.faces((-u, -v, u, v))
     for f, first in zip(F, (3.4, 4.9, 3.4, 3.4)):
         f.wall(0, f.L, f.lowest(0, f.L) - 1, first - 0.35, **tone(conc, 0.85))
-        decks(f, first, 5, 3.1, conc, 1.05, out=0.2, deep=1.1, bay=8.5)
+        decks(f, first, 5, 3.1, conc, 1.05, out=0.2, bay=8.5)
         for s in f.row(8.5)[:-1] + f.L / len(f.row(8.5)) / 2:
             f.blocks([(s - 0.3, s + 0.3, first, first + 15.5)], 0.02, -0.4, faces="flr", **conc)
     # Top deck as surveyed: level in the west, a ramp up along the north side and one down to the south.

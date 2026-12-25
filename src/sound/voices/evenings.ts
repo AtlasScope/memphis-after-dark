@@ -1,21 +1,34 @@
-/** Evenings unlike the others: fireworks over downtown, and people by the thousand at a game. */
+/** Evenings unlike the others: fireworks over the city, and people by the thousand at a game. */
 import { smoothstep } from '../../core/math'
 import { hash01 } from '../../core/random'
 import { localParts } from '../../core/time'
+import { backyards, bursts, showsAt, type Burst, type Kind, type SiteName } from '../../city/celebrations'
 import type { City } from '../../city/City'
 import { showLight, tipOff } from '../../city/gameNights'
-import { bursts, floodlights } from '../../world/Festive'
-import type { StreetLights } from '../../world/StreetLights'
+import { floodlights } from '../../world/Festive'
 import type { World } from '../../world/World'
 import { bearing, type Here } from '../listener'
 import { SPEED_OF_SOUND, airCutoff, fall, heard } from '../loudness'
 import type { Point } from '../places'
+import type { Stars } from '../synth/bangs'
 import type { Booth } from './booth'
 import { Loop } from './loop'
 
-/** dB(A) at thirty metres of a bursting shell and of the mortar that throws it. */
+/** dB(A) at thirty metres of a bursting four-inch shell and of the mortar that throws it. */
 const BURST = 112
 const MORTAR = 96
+/** Flash powder is louder than the black powder that opens a shell of stars. */
+const SALUTE = 6
+/** What is heard of the stars themselves: from which part of their life on, and how loud. The same moments as in the picture. */
+const STARS: Partial<Record<Kind, readonly [name: Stars, from: number, loud: number]>> = {
+  crackle: ['crackle', 0.69, 102],
+  crossette: ['split', 0.42, 100],
+  willow: ['sizzle', 0.08, 88],
+  brocade: ['sizzle', 0.08, 88],
+  strobe: ['sizzle', 0.14, 85],
+}
+/** Below this a mortar or a star is lost under the bursts, dB(A). */
+const FAINT = 38
 /** Farther than this the bangs drown in the city, metres. */
 const REACH = 7000
 /** Seconds between two looks at the sky, and how far ahead a bang is handed over. */
@@ -32,6 +45,17 @@ export interface Gathering {
   lively: number
   /** Behind walls and a roof. */
   indoors: boolean
+  /** Scene time of the last shell of the show they came for. */
+  ends?: number
+}
+
+/** Where people stand to watch a show. Beale Street has a crowd of its own at the turn of the year. */
+const LOOKOUTS: Partial<Record<SiteName, readonly [at: Point, up: number, level: number]>> = {
+  island: [[-180, -760], 16, 66],
+  tomLee: [[-240, -860], 16, 60],
+  ballpark: [[1003, -232], 20, 66.5],
+  liberty: [[7440, -2560], 36, 62],
+  graceland: [[2900, -11080], 36, 60],
 }
 
 /** Hours from the tip-off to the final buzzer. */
@@ -58,7 +82,20 @@ export function gatherings(ms: number, event: City['levers']['event']): Gatherin
     if (leaving > 0.02) out.push({ at: [800, -690], up: 24, level: 50 + 15 * Math.sqrt(leaving), lively: 0.03, indoors: false })
   }
   if (showLight('shell', ms, 1, 0)[3] > 0.5) out.push({ at: [5965, 25], up: 27, level: 58, lively: 0.12, indoors: false })
+  for (const s of showsAt(ms)) {
+    const from = LOOKOUTS[s.site]
+    if (from) out.push({ at: from[0], up: from[1], level: from[2], lively: 0.14, indoors: false, ends: s.ms + s.lasts * 1000 })
+  }
   return out
+}
+
+/** 0..1: the applause after the last shell, `s` seconds later. */
+export const applause = (s: number): number => smoothstep(0.8, 2.4, s) * Math.exp(-Math.max(0, s - 5) / 4)
+
+/** Everything that bursts over the city between two moments, the small ones above the back yards as well. */
+export function aloft(from: number, to: number): Burst[] {
+  const small = backyards(from - 3000, to, 0).map(({ at, rise, to: [x, y, z], ...s }) => ({ ...s, ms: (at + rise) * 1000, rise, x, y, z, willow: false }))
+  return [...bursts(from, to), ...small.filter((s) => s.ms > from && s.ms <= to)]
 }
 
 /** 0..1: how loudly people cheer at a moment. They rise together and sit down one by one. */
@@ -117,7 +154,7 @@ export class Evenings {
     const cutoff = g.indoors ? 340 : airCutoff(d)
     const where = { pan: p.pan * smoothstep(20, 120, p.distance) * 0.85, cutoff, wet: 0.2 + 0.2 * smoothstep(50, 400, d) }
     this.crowd.set({ level: heard(level) * still, ...where }, h.now)
-    const loud = h.events ? cheering(h.ms, g.lively) : 0
+    const loud = h.events ? Math.max(cheering(h.ms, g.lively), g.ends ? applause((h.ms - g.ends) / 1000) : 0) : 0
     this.cheer.set({ level: loud > 0.02 ? heard(level + 13) * loud * still : 0, ...where }, h.now)
   }
 
@@ -125,33 +162,43 @@ export class Evenings {
   private fireworks(h: Here): void {
     if (h.now - this.asked < LOOK) return
     this.asked = h.now
-    const lights = this.world.get<StreetLights>('streetlights')
     // Whoever does not see them would only wonder.
-    if (!h.events || !lights?.festive || lights.calm) return this.heard.clear()
-    const all = bursts(h.ms - (REACH / SPEED_OF_SOUND) * 1000, h.ms + 3500)
+    const all = h.events && this.world.get('fireworks') ? aloft(h.ms - (REACH / SPEED_OF_SOUND) * 1000, h.ms + 3500) : []
     if (!all.length) return this.heard.clear()
+    const { bakery } = this.booth
     for (const s of all) {
+      const key = `${s.ms} ${s.x}`
       const seed = Math.floor(hash01(Math.round(s.ms), 621) * 4)
-      this.bang(h, `${s.ms}`, s.ms, s.x, s.y, s.z, BURST, () => this.booth.bakery.get('shell', { seed: seed % (s.willow ? 2 : 4), crackle: s.willow }, 1))
-      this.bang(h, `${s.ms} up`, s.ms - s.rise * 1000, s.x, s.y - 90, s.z, MORTAR, () => this.booth.bakery.get('mortar', { seed: seed % 2 }, 2))
+      // Twice the calibre is twice the pressure, and a deeper voice.
+      const size = 20 * Math.log10(s.inches / 4)
+      const pitch = Math.pow(4 / s.inches, 0.4)
+      const mine = s.kind === 'mine'
+      this.bang(h, { key: `${key} up`, ms: s.ms - s.rise * 1000, at: s.from, loud: MORTAR + size + (mine ? 8 : 0), least: FAINT, pitch, sound: () => bakery.get('mortar', { seed: seed % 2 }, 2) })
+      // A comet has nothing to burst, and a mine has done so in its mortar.
+      if (mine || s.kind === 'comet') continue
+      const at = [s.x, s.y, s.z] as const
+      const salute = s.kind === 'salute'
+      this.bang(h, { key, ms: s.ms, at, loud: BURST + size + (salute ? SALUTE : 0), least: 26, pitch, sound: () => bakery.get('shell', { seed: salute ? seed % 2 : seed, salute }, 1) })
+      const stars = STARS[s.kind]
+      if (stars) this.bang(h, { key: `${key} stars`, ms: s.ms + stars[1] * s.life * 1000, at, loud: stars[2] + size / 2, least: FAINT, pitch: 1, sound: () => bakery.get('stars', { name: stars[0], seed: seed % 2 }, 2) })
     }
   }
 
-  private bang(h: Here, key: string, ms: number, x: number, y: number, z: number, loud: number, sound: () => AudioBuffer | null): void {
-    if (this.heard.has(key)) return
-    const p = bearing(h, x, y, z)
-    const wait = (ms - h.ms) / 1000 / h.rate + p.distance / SPEED_OF_SOUND
+  private bang(h: Here, b: { key: string; ms: number; at: readonly [x: number, y: number, z: number]; loud: number; least: number; pitch: number; sound: () => AudioBuffer | null }): void {
+    if (this.heard.has(b.key)) return
+    const p = bearing(h, ...b.at)
+    const wait = (b.ms - h.ms) / 1000 / h.rate + p.distance / SPEED_OF_SOUND
     if (p.distance > REACH || wait < -0.15) return
-    const level = fall(loud, p.distance) - p.distance / 170
-    const buffer = level > 26 ? sound() : null
+    const level = fall(b.loud, p.distance) - p.distance / 170
+    const buffer = level > b.least + (this.booth.light ? 8 : 0) ? b.sound() : null
     if (!buffer || wait > NOTICE) return
-    this.heard.add(key)
+    this.heard.add(b.key)
     this.booth.event(buffer, h.now + Math.max(0, wait), this.booth.graph.field.rhythm, {
       level: heard(level) * 1.15,
       pan: p.pan * 0.75,
       cutoff: airCutoff(p.distance),
       wet: 0.3,
-      rate: 0.88 + 0.26 * hash01(Math.round(ms), 622),
+      rate: b.pitch * (0.93 + 0.14 * hash01(Math.round(b.ms), 622)),
     })
   }
 }

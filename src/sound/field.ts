@@ -8,6 +8,7 @@ import type { Here } from './listener'
 import { Beale } from './voices/beale'
 import type { Booth } from './voices/booth'
 import { Evenings } from './voices/evenings'
+import { Flocks } from './voices/flocks'
 import { Fountains } from './voices/fountains'
 import { Hours } from './voices/hours'
 import { River } from './voices/river'
@@ -22,6 +23,7 @@ export class Field {
   private readonly river: River
   private readonly weather: WeatherSounds
   private readonly wildlife: Wildlife
+  private readonly flocks: Flocks
   private readonly town: Town
   private readonly beale: Beale
   private readonly evenings: Evenings
@@ -36,6 +38,7 @@ export class Field {
     this.river = new River(booth, ears)
     this.weather = new WeatherSounds(booth, world)
     this.wildlife = new Wildlife(booth)
+    this.flocks = new Flocks(booth, world, ears)
     this.town = new Town(booth, world.ctx.city)
     this.beale = new Beale(booth)
     this.evenings = new Evenings(booth, world)
@@ -55,6 +58,7 @@ export class Field {
     this.river.update(h, still)
     this.weather.update(h, still)
     this.wildlife.update(h, still)
+    this.flocks.update(h)
     this.town.update(h, still)
     this.beale.update(h, still)
     this.evenings.update(h, still)

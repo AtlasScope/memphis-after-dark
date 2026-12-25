@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Texture } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { tracks } from '../src/city/crossings'
 import { STOCK } from '../src/city/consist'
 import { fromLocal, localParts } from '../src/core/time'
@@ -16,6 +16,9 @@ import { platformDoors } from '../src/world/trains/doors'
 import { dress } from '../src/world/trains/looks'
 import { pose, Rail, seat, spot } from '../src/world/trains/ride'
 import { Stock } from '../src/world/trains/Stock'
+
+// A month of trains takes a while on a busy machine.
+vi.setConfig({ testTimeout: 90000 })
 
 const open = (path: string): ArrayBuffer => {
   const b = gunzipSync(readFileSync(new URL(`../public/data/${path}`, import.meta.url)))
@@ -131,7 +134,7 @@ describe('trains', () => {
     for (let d = 0; d < 31; d++) for (let k = 0; k < 96; k++) most = Math.max(most, apart(start + d * DAY + k * 15 * MINUTE + d * 29000))
     for (let ms = start + 23 * DAY; ms < start + 24 * DAY; ms += 2 * MINUTE) apart(ms)
     expect(most).toBeGreaterThan(8)
-  }, 120000)
+  })
 
   it('run without jumps, and brake and pull gently', () => {
     const last = new Map<string, Train>()
@@ -150,7 +153,7 @@ describe('trains', () => {
         for (const t of trains(ms)) last.set(t.id, t)
       }
     expect(wrong.slice(0, 5)).toEqual([])
-  }, 120000)
+  })
 
   it('come and go only at the edge of the map or as the same cars in a yard', () => {
     let before = new Map(trains(start).map((t) => [t.id, t]))
@@ -176,7 +179,7 @@ describe('trains', () => {
       }
       before = now
     }
-  }, 60000)
+  })
 
   it('cross the river as often as the inventory says', () => {
     const list = passages(start, start + 30 * DAY)
@@ -422,7 +425,7 @@ describe('trolleys', () => {
         for (const d of DIAMONDS) if (Math.hypot(d.east - p.east, d.north - p.north) < 6 && closings(d.id, ms, ms + 1).some((c) => c.arrives <= ms && c.clears > ms)) throw new Error(`${t.id} under a train at ${new Date(ms).toISOString()}`)
       }
     }
-  }, 60000)
+  })
 })
 
 describe('bridges', () => {

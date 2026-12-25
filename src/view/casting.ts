@@ -19,8 +19,6 @@ const SPAN = 540
 const WATCH = [-15, -12, -9, -6, -3, 0, 3, 6].map((after) => ({ after: after * SECOND, eye: filmPose((BRIDGES + after) / FILM_SECONDS, 1, 0) }))
 /** Metres of open water to keep between the camera and any boat or barge. */
 const BERTH = 40
-/** Moments looked at per frame. All of them at once would be felt as a hitch. */
-const LOOKS = 2
 
 export class Casting {
   private readonly plan: number
@@ -35,22 +33,20 @@ export class Casting {
     this.plan = film.bridges
   }
 
-  /** Looks a little further into the show. At its end the best moment gets the part. */
+  /** Looks ten seconds further into the show: all of it at once would be felt as a hitch. At its end the best moment gets the part. */
   look(): void {
     const { film, plan } = this
     try {
-      for (let i = 0; i < LOOKS && !film.cast; i++) {
-        const ms = plan + this.turn++ * STEP
-        if (ms > plan + LATEST) {
-          // Without a train the first moment with open water; without that the planned one.
-          if (this.best !== undefined) film.bridges = this.best
-          film.cast = true
-        } else if (this.open(ms)) {
-          const seen = this.engine(ms)
-          if (this.best !== undefined && seen <= this.most) continue
-          this.best = ms
-          this.most = seen
-        }
+      const ms = plan + this.turn++ * STEP
+      if (ms > plan + LATEST) {
+        // Without a train the first moment with open water; without that the planned one.
+        if (this.best !== undefined) film.bridges = this.best
+        film.cast = true
+      } else if (this.open(ms)) {
+        const seen = this.engine(ms)
+        if (this.best !== undefined && seen <= this.most) return
+        this.best = ms
+        this.most = seen
       }
     } catch {
       // Trouble with trains or boats must not stop the film.

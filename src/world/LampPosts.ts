@@ -5,7 +5,7 @@
 import { Sphere, Vector3, type BufferAttribute, type Mesh } from 'three'
 import { smoothstep } from '../core/math'
 import type { MeshData } from '../workers/meshes.decode'
-import type { LampKind, Lamps } from './lights.decode'
+import { glassColour, type LampKind, type Lamps } from './lights.decode'
 import { solidMesh } from './Solid'
 import type { Context } from './World'
 
@@ -38,6 +38,8 @@ function open(d: MeshData): Model {
   return { count, position, normal, color: d.color, glow: d.glow, uv: d.uv, index: d.index }
 }
 
+const srgb = (x: number): number => (x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055)
+
 /** Something that stands on certain evenings: name of the model, foot and direction as for a lamp. */
 export interface Extra {
   name: string
@@ -60,7 +62,7 @@ export interface PostOptions {
   beyond?: LampPosts
 }
 
-const TALL = new Set(['highmast', 'mast', 'tower'])
+const TALL = new Set(['highmast', 'yardmast', 'mast', 'tower'])
 /** Magnification from which a lens counts as long. */
 const LONG = 1.3
 
@@ -72,8 +74,11 @@ export class LampPosts {
   edge = 0
   /** Goes up whenever they are chosen again. */
   filled = 0
-  /** Share of the city's lamps that are out of order: their glass stays dark. */
-  dead = 0
+  /**
+   * What burns. `dead` is the share of the city's lamps that are out of order: their glass stays dark. `led` is the share of
+   * its lamps that are LED, `old` that of private lamps that are not. By day the glass has its own colour.
+   */
+  readonly burn = { dead: 0, led: 1, old: 0, night: false }
   private models: (Model | null)[]
   private byName = new Map<string, Model>()
   private wood: Model | null
@@ -86,19 +91,17 @@ export class LampPosts {
   private half = 0
   private follows = -1
   private shown = 0
-  private city: boolean[]
   private found: { i: number; d: number }[] = []
 
   constructor(
     ctx: Context,
     bundle: Map<string, MeshData>,
     private lamps: Lamps,
-    kinds: LampKind[],
+    private kinds: LampKind[],
     readonly o: PostOptions,
   ) {
     const get = (name: string) => (bundle.has(name) && TALL.has(name) === o.tall ? open(bundle.get(name)!) : null)
     this.wood = get('cobra_wood')
-    this.city = kinds.map((k) => k.own === 'city')
     this.models = kinds.map((k) => (k.name === 'yard' ? this.wood : get(k.name)))
     if (!o.tall) for (const name of ['holiday_tree', 'stage']) if (bundle.has(name)) this.byName.set(name, open(bundle.get(name)!))
     const n = o.corners
@@ -134,8 +137,10 @@ export class LampPosts {
     }
     const still = Math.hypot(camera.x - this.at.x, camera.z - this.at.z) < stride && Math.abs(camera.y - this.at.y) < stride * 2
     const same = !beyond || (beyond.filled === this.follows && look.dot(this.look) > Math.cos(0.3 * half + 0.015) && Math.abs(lens / this.lens - 1) < 0.2)
-    if (still && same && long === this.long && this.dead === this.shown) return
-    this.shown = this.dead
+    const { dead, led, old, night } = this.burn
+    const mark = Math.round(dead * 500) + (night ? 1000 + 2000 * Math.round(led * 40) + 100000 * Math.round(old * 40) : 0)
+    if (still && same && long === this.long && mark === this.shown) return
+    this.shown = mark
     this.at.copy(camera)
     this.look.copy(look)
     this.lens = lens
@@ -260,7 +265,15 @@ export class LampPosts {
         data.glow[b + 3] = code
       }
       data.color.set(m.color, v * 4)
-      const dark = i >= 0 && (lamps.lum[i] === 0 || (this.city[lamps.kind[i]!]! && lamps.luck[i]! < this.dead))
+      const kind = i < 0 ? null : this.kinds[lamps.kind[i]!]!
+      const { dead, led, old, night } = this.burn
+      const dark = kind !== null && (lamps.lum[i] === 0 || (kind.own === 'city' && lamps.luck[i]! < dead))
+      if (night && kind && !dark && kind.own !== 'police') {
+        const c = glassColour(kind, x.e, x.n, (lamps.flags[i]! & 4) !== 0, lamps.luck[i]!, led, old)
+        const most = Math.max(...c)
+        for (let k = 0; k < 3; k++) c[k] = Math.round(255 * srgb(c[k]! / most))
+        for (let j = 0; j < m.count; j++) if (m.glow[j * 4]! > 0) data.color.set(c, (v + j) * 4)
+      }
       for (let j = 0; j < m.count; j++) {
         data.glow[(v + j) * 4] = dark ? 0 : m.glow[j * 4]!
         data.glow[(v + j) * 4 + 1] = m.glow[j * 4 + 1]!

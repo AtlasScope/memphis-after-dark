@@ -54,7 +54,7 @@ def door(f, s, globes):
 
     def paint(g, c, o=0.012, fine=True):
         q = g.centroid
-        f.sheet(g, o, fine=fine, color=c, mat=PAINT, light=float(shine(f.at(q.x, q.y), f.away, globes, 90.0, c)), prog=WITH_LAMPS)
+        f.sheet(g, o, fine=fine, color=c, mat=PAINT, light=float(shine(f.at(q.x, q.y), f.away, globes, 40.0, c)), prog=WITH_LAMPS)
 
     e = np.linspace(0, np.pi, 13)
     arch = shapely.Polygon(np.concatenate([[[s - 1.0, 0.02], [s + 1.0, 0.02], [s + 1.0, 2.1]], np.stack([s + 0.72 * np.cos(e), 2.12 + 0.42 * np.sin(e)], 1), [[s - 1.0, 2.1]]]))

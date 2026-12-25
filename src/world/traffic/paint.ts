@@ -85,7 +85,7 @@ const FIXED = new Map<number, number>([
   [MODEL.schoolbus, rgb(222, 146, 20)],
   [MODEL.citybus, rgb(212, 213, 211)],
   [MODEL.carriage, rgb(236, 233, 226)],
-  [MODEL.pedicab, rgb(150, 24, 28)],
+  [MODEL.pedicab, rgb(118, 24, 27)],
 ])
 
 /** Paint of a vehicle as 24 bits of sRGB, always the same for the same model and number between 0 and 1. */

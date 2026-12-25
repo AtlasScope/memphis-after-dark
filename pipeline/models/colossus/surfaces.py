@@ -36,18 +36,19 @@ def _loose(kind):
 
 
 class Block:
-    """A square of ground being painted, first row at the northern edge."""
+    """A piece of ground being painted, `size` pixels wide and `rows` high, first row at the northern edge."""
 
-    def __init__(self, e0, n1, size, step=STEP):
+    def __init__(self, e0, n1, size, step=STEP, rows=None):
         self.e0, self.n1, self.size, self.step = e0, n1, size, step
-        self.rgb = np.zeros((size, size, 3), np.float32)
-        self.veg = np.zeros((size, size), np.float32)
-        self.alpha = np.zeros((size, size), np.float32)  # how much of the picture underneath is painted over
-        self.loose = np.zeros((size, size), np.float32)  # how deep wheels mark what lies there now
+        self.shape = (rows or size, size)
+        self.rgb = np.zeros((*self.shape, 3), np.float32)
+        self.veg = np.zeros(self.shape, np.float32)
+        self.alpha = np.zeros(self.shape, np.float32)  # how much of the picture underneath is painted over
+        self.loose = np.zeros(self.shape, np.float32)  # how deep wheels mark what lies there now
         self._noise = {}
-        self.bounds = (e0, n1 - size * step, e0 + size * step, n1)
-        a = (np.arange(size, dtype=np.float32) + 0.5) * step
-        self.e, self.n = e0 + a[None, :], n1 - a[:, None]
+        self.bounds = (e0, n1 - self.shape[0] * step, e0 + size * step, n1)
+        self.e = e0 + (np.arange(size, dtype=np.float32) + 0.5)[None, :] * step
+        self.n = n1 - (np.arange(self.shape[0], dtype=np.float32) + 0.5)[:, None] * step
 
     # Noise ---------------------------------------------------------------------
     def value(self, seed, scale, turn=0.0, stretch=1.0):
@@ -61,7 +62,8 @@ class Block:
         k = self.step
         a = np.array([[c * k / sx, -s * k / sx, (c * (self.e0 + k / 2) + s * (self.n1 - k / 2)) / sx],
                       [-s * k / sy, -c * k / sy, (-s * (self.e0 + k / 2) + c * (self.n1 - k / 2)) / sy]])
-        corners = np.array([[0, 0, 1], [self.size, 0, 1], [0, self.size, 1], [self.size, self.size, 1]], float).T
+        h, w = self.shape
+        corners = np.array([[0, 0, 1], [w, 0, 1], [0, h, 1], [w, h, 1]], float).T
         p = a @ corners
         lo = np.floor(p.min(1)).astype(int) - 2
         hi = np.ceil(p.max(1)).astype(int) + 3
@@ -69,7 +71,7 @@ class Block:
         grid = _hash(ix, iy, seed) * 2 - 1
         m = a.copy()
         m[:, 2] -= lo
-        out = cv2.warpAffine(grid, m.astype(np.float64), (self.size, self.size), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+        out = cv2.warpAffine(grid, m.astype(np.float64), (w, h), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
         if len(self._noise) > 40:
             self._noise.clear()
         self._noise[key] = out
@@ -85,8 +87,8 @@ class Block:
 
     def grain(self, seed):
         """White noise per pixel, -1..1."""
-        ix = np.round((self.e0 + self.step / 2) / self.step).astype(int) + np.arange(self.size)
-        iy = np.round((self.n1 - self.step / 2) / self.step).astype(int) - np.arange(self.size)
+        ix = np.round((self.e0 + self.step / 2) / self.step).astype(int) + np.arange(self.shape[1])
+        iy = np.round((self.n1 - self.step / 2) / self.step).astype(int) - np.arange(self.shape[0])
         return _hash(*np.meshgrid(ix, iy), seed) * 2 - 1
 
     # Masks ---------------------------------------------------------------------
@@ -95,13 +97,23 @@ class Block:
         b = self.bounds
         return p[:, 0].max() > b[0] - margin and p[:, 0].min() < b[2] + margin and p[:, 1].max() > b[1] - margin and p[:, 1].min() < b[3] + margin
 
+    def window(self, pts, margin):
+        """The part of this block round some points as a block of its own, and where it lies; (None, None) if outside."""
+        p = np.asarray(pts, float)
+        j0, i0 = np.floor([(p[:, 0].min() - margin - self.e0) / self.step, (self.n1 - p[:, 1].max() - margin) / self.step]).astype(int)
+        j1, i1 = np.ceil([(p[:, 0].max() + margin - self.e0) / self.step, (self.n1 - p[:, 1].min() + margin) / self.step]).astype(int)
+        i0, j0, i1, j1 = max(i0, 0), max(j0, 0), min(i1, self.shape[0]), min(j1, self.shape[1])
+        if i1 <= i0 or j1 <= j0:
+            return None, None
+        return Block(self.e0 + j0 * self.step, self.n1 - i0 * self.step, j1 - j0, self.step, i1 - i0), np.s_[i0:i1, j0:j1]
+
     def _px(self, pts):
         p = np.asarray(pts, float)
         return np.round(np.stack([(p[:, 0] - self.e0) / self.step - 0.5, (self.n1 - p[:, 1]) / self.step - 0.5], 1) * 64).astype(np.int32)
 
     def inside(self, rings, holes=()):
         """Signed distance to the outlines in metres, positive inside."""
-        m = np.zeros((self.size, self.size), np.uint8)
+        m = np.zeros(self.shape, np.uint8)
         for r in rings:
             cv2.fillPoly(m, [self._px(r)], 1, lineType=8, shift=6)
         for r in holes:
@@ -114,7 +126,7 @@ class Block:
 
     def near(self, path):
         """Distance to a polyline in metres."""
-        m = np.ones((self.size, self.size), np.uint8)
+        m = np.ones(self.shape, np.uint8)
         cv2.polylines(m, [self._px(path)], False, 0, 1, lineType=8, shift=6)
         if m.all():
             return np.full(m.shape, 99.0, np.float32)
@@ -123,14 +135,20 @@ class Block:
     # Painting ------------------------------------------------------------------
     def lay(self, cover, kind, seed=1):
         """Blends a surface in with a coverage 0..1. kind: a name, or (name, name, share of the second)."""
-        if cover.max() <= 0.002:
+        rows, cols = np.flatnonzero(cover.max(1) > 0.002), np.flatnonzero(cover.max(0) > 0.002)
+        if not len(rows) or not len(cols):
             return
-        rgb, veg = self.surface(kind, seed)
-        k = cover[..., None]
-        self.rgb = self.rgb * (1 - k) + rgb * k
-        self.veg = self.veg * (1 - cover) + veg * cover
-        self.alpha = np.maximum(self.alpha, cover)
-        self.loose = self.loose * (1 - cover) + _loose(kind) * cover
+        i0, i1, j0, j1 = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
+        part = self if (i1 - i0) * (j1 - j0) > 0.8 * cover.size else Block(self.e0 + j0 * self.step, self.n1 - i0 * self.step, j1 - j0, self.step, i1 - i0)
+        rgb, veg = part.surface(kind, seed)
+        if part is self:
+            i0, i1, j0, j1 = 0, self.shape[0], 0, self.shape[1]
+        w = np.s_[i0:i1, j0:j1]
+        c = cover[w]
+        self.rgb[w] = self.rgb[w] * (1 - c[..., None]) + rgb * c[..., None]
+        self.veg[w] = self.veg[w] * (1 - c) + veg * c
+        self.alpha[w] = np.maximum(self.alpha[w], c)
+        self.loose[w] = self.loose[w] * (1 - c) + _loose(kind) * c
 
     def area(self, rings, kind, soft=0.35, wander=0.0, seed=1, holes=(), alpha=1.0):
         rings = [np.asarray(r, float) for r in rings]
@@ -164,52 +182,78 @@ class Block:
         """Darkens or brightens what is there."""
         self.rgb *= (1 + (factor - 1) * np.clip(cover, 0, 1))[..., None]
 
-    def traffic(self, rings, seed, spacing=21.0):
-        """What a year of trucks and rain leaves on loose ground: swathes, pairs of wheel tracks, damp hollows, litter.
+    def traffic(self, rings, roads, seed, spacing=13.0):
+        """What a year of trucks and rain leaves on loose ground: swathes, faint pairs of wheel tracks, damp hollows, litter.
 
-        One vehicle has passed per `spacing` squared metres, each on its own curve. Fresh tracks press damp soil up and are
-        darker, old ones have dried to dust and are lighter.
+        One vehicle has passed per `spacing` squared metres, most of them along the yard or beside a road, some turning
+        round. Fresh tracks press damp soil up and are darker, old ones have dried to dust and are lighter.
         """
         rings = [np.asarray(r, float) for r in rings]
         rings = [r for r in rings if self.touches(r, 90)]
         if not rings:
             return
-        where = np.zeros((self.size, self.size), np.float32)
+        where = np.zeros(self.shape, np.float32)
         for r in rings:
             where = np.maximum(where, smooth(-1.0, 2.5, self.inside([r])))
         where *= self.loose
         if where.max() < 0.02:
             return
-        dark, light, broad = (np.zeros((self.size, self.size), np.uint8) for _ in range(3))
+        dark, light, broad = (np.zeros(self.shape, np.float32) for _ in range(3))
+        tyre = max(1, int(round(0.5 / self.step)))
+
+        def wheels(p, tone, strength):
+            t = np.gradient(p, axis=0)
+            t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-6)
+            q = np.stack([-t[:, 1], t[:, 0]], 1)
+            part, w = self.window(p, 2.5)
+            if part is None:
+                return
+            m = np.zeros(part.shape, np.uint8)
+            for side in (-1.0, 1.0):
+                cv2.polylines(m, [part._px(p + q * side)], False, 255, tyre, lineType=cv2.LINE_AA, shift=6)
+            (dark if tone < 0.6 else light)[w] += m.astype(np.float32) * (strength / 255)
+
+        near = lambda p, d: self.bounds[0] - d < p[0] < self.bounds[2] + d and self.bounds[1] - d < p[1] < self.bounds[3] + d
         for k, r in enumerate(rings):
             lo, hi = r.min(0), r.max(0)
             n = int((hi - lo).prod() / spacing**2)
             rng = np.random.default_rng(seed * 1000 + k)
-            at = lo + rng.random((n, 2)) * (hi - lo)
-            # Most traffic follows the long and the short side of the yard; the rest swings across.
-            head = np.where(rng.random(n) < 0.62, np.pi / 2, 0.0) + rng.normal(0, 0.24, n) + np.where(rng.random(n) < 0.25, rng.uniform(-1.2, 1.2, n), 0)
-            bend, length, tone = rng.normal(0, 0.012, n), rng.uniform(22, 105, n), rng.random(n)
-            sway = rng.uniform(0, 6.28, (n, 2))
+            at, u = lo + rng.random((n, 2)) * (hi - lo), rng.random((n, 6))
+            z = rng.normal(0, 1, (n, 2))
             for i in range(n):
-                if not (self.bounds[0] - 110 < at[i, 0] < self.bounds[2] + 110 and self.bounds[1] - 110 < at[i, 1] < self.bounds[3] + 110):
+                if not near(at[i], 60):
                     continue
-                s = np.arange(0, length[i], 2.0)
-                a = head[i] + bend[i] * s + 0.22 * np.sin(s / 17 + sway[i, 0]) + 0.10 * np.sin(s / 7 + sway[i, 1])
-                p = at[i] + np.stack([np.cumsum(np.cos(a)), np.cumsum(np.sin(a))], 1) * 2.0
-                q = np.stack([-np.sin(a), np.cos(a)], 1)
-                if tone[i] < 0.22:
-                    cv2.polylines(broad, [self._px(p)], False, int(90 + 160 * tone[i] / 0.22), max(1, int(round(3.4 / self.step))), lineType=cv2.LINE_AA, shift=6)
+                turns = u[i, 0] < 0.16  # a truck turning round: an arc of ten to twenty metres radius
+                s = np.arange(0, 14 + 20 * u[i, 1] if turns else 18 + 60 * u[i, 1] ** 2, 1.5)
+                head = (np.pi / 2 if u[i, 2] < 0.62 else 0.0) + 0.11 * z[i, 0] + (6.28 * u[i, 3] if turns else 0)
+                bend = (1 if u[i, 3] < 0.5 else -1) / (10 + 10 * u[i, 4]) if turns else 0.004 * z[i, 1]
+                a = head + bend * s + 0.06 * np.sin(s / 13 + 6.28 * u[i, 4])
+                p = at[i] + np.stack([np.cumsum(np.cos(a)), np.cumsum(np.sin(a))], 1) * 1.5
+                if u[i, 5] < 0.2:
+                    cv2.polylines(broad, [self._px(p)], False, 0.4 + 2.5 * u[i, 5], max(1, int(round(3.0 / self.step))), lineType=8, shift=6)
+                else:
+                    wheels(p, u[i, 5], 0.35 + 0.65 * u[i, 3])
+        for k, (path, width) in enumerate(roads):
+            if not self.touches(path, width + 8):
+                continue
+            rng = np.random.default_rng(seed * 1000 + 500 + k)
+            q = np.asarray(path, float)
+            run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
+            for _ in range(int(run[-1] / 9)):
+                s0 = rng.random() * run[-1]
+                s = np.arange(s0, min(s0 + rng.uniform(15, 60), run[-1]), 1.5)
+                if len(s) < 4:
                     continue
-                m = dark if tone[i] < 0.68 else light
-                for side in (-1.0, 1.0):
-                    cv2.polylines(m, [self._px(p + q * side)], False, int(110 + 145 * ((tone[i] * 7) % 1)), max(1, int(round(0.55 / self.step))), lineType=cv2.LINE_AA, shift=6)
-        worn = 0.62 + 0.38 * smooth(-0.35, 0.45, self.fbm(seed + 61, 11.0, 3))
-        soft = lambda m, r: cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), r)
-        k = 1 - 0.16 * soft(broad, 2.6) - 0.34 * soft(dark, 0.7) * worn + 0.24 * soft(light, 0.7) * worn
+                p = np.stack([np.interp(s, run, q[:, 0]), np.interp(s, run, q[:, 1])], 1)
+                if near(p[0], 70):
+                    wheels(p + rng.normal(0, width * 0.24, 2) + np.outer(np.sin(s / 16 + 6.28 * rng.random()), rng.normal(0, 0.7, 2)), rng.random(), rng.uniform(0.4, 1.0))
+        worn = 0.35 + 0.65 * smooth(-0.35, 0.45, self.fbm(seed + 61, 9.0, 3))
+        soft = lambda m, r: cv2.GaussianBlur(np.minimum(m, 1.6), (0, 0), r)
+        k = 1 - 0.10 * soft(broad, 3.0) - 0.17 * soft(dark, 0.8) * worn + 0.13 * soft(light, 0.8) * worn
         # Water stands in the hollows for days and the soil round them stays dark; the crowns between bleach.
-        damp = self.fbm(seed + 62, 38.0, 6)
-        k *= 1 - 0.30 * smooth(0.10, 0.34, damp) + 0.10 * smooth(-0.12, -0.40, damp)
-        k *= 1 - 0.18 * smooth(0.36, 0.52, self.fbm(seed + 63, 9.0, 4))
+        damp = self.fbm(seed + 62, 34.0, 6)
+        k *= 1 - 0.32 * smooth(0.06, 0.36, damp) + 0.16 * smooth(-0.06, -0.40, damp)
+        k *= 1 - 0.22 * smooth(0.30, 0.52, self.fbm(seed + 63, 8.0, 4)) + 0.10 * self.fbm(seed + 65, 3.1, 3)
         # Scraps, clods and stones of about a foot
         g = self.grain(seed + 64)
         k += 0.45 * (g > 0.986) - 0.34 * (g < -0.982)
@@ -219,9 +263,12 @@ class Block:
         """Paint on the road, thinner than a pixel is fine."""
         if not self.touches(path, 1):
             return
-        d = self.near(path)
-        k = np.clip((width / 2 + self.step / 2 - d) / self.step, 0, min(1.0, width / self.step)) * alpha * (0.75 + 0.25 * self.fbm(77, 2.4, 2))
-        self.rgb = self.rgb * (1 - k[..., None]) + np.asarray(rgb, np.float32) * k[..., None]
+        part, w = self.window(path, 2)
+        if part is None:
+            return
+        d = part.near(path)
+        k = np.clip((width / 2 + self.step / 2 - d) / self.step, 0, min(1.0, width / self.step)) * alpha * (0.75 + 0.25 * part.fbm(77, 2.4, 2))
+        self.rgb[w] = self.rgb[w] * (1 - k[..., None]) + np.asarray(rgb, np.float32) * k[..., None]
 
     # Surfaces ------------------------------------------------------------------
     def surface(self, kind, seed=1):
@@ -235,7 +282,7 @@ class Block:
         return getattr(self, "_" + kind)(seed)
 
     def _tone(self, rgb, k, veg=0.0):
-        return np.clip(np.asarray(rgb, np.float32) * k[..., None], 0.004, 0.78), np.full((self.size, self.size), veg, np.float32)
+        return np.clip(np.asarray(rgb, np.float32) * k[..., None], 0.004, 0.78), np.full(self.shape, veg, np.float32)
 
     def _slabs(self, seed, size, turn, joint):
         c, s = np.cos(turn), np.sin(turn)
@@ -274,7 +321,7 @@ class Block:
         return self._tone(rgb, k)
 
     def _gravel(self, seed):
-        return self._stones((0.215, 0.192, 0.160), seed)
+        return self._stones((0.225, 0.200, 0.166), seed)
 
     def _gravel_blue(self, seed):
         return self._stones((0.205, 0.195, 0.178), seed, 0.8)
@@ -290,8 +337,8 @@ class Block:
 
     def _riprap(self, seed):
         """Broken limestone the size of a bucket: lit faces beside black gaps, and streaks of soil washed in between."""
-        k = 1 + 0.34 * self.grain(seed) + 0.42 * self.value(seed + 1, 0.8) + 0.12 * self.fbm(seed + 2, 7.0) + 0.10 * self.fbm(seed + 3, 30.0)
-        rgb, v = self._tone((0.212, 0.205, 0.192), np.clip(k, 0.25, 2.0))
+        k = 1 + 0.24 * self.grain(seed) + 0.30 * self.value(seed + 1, 0.8) + 0.16 * self.fbm(seed + 2, 7.0) + 0.14 * self.fbm(seed + 3, 30.0)
+        rgb, v = self._tone((0.176, 0.172, 0.166), np.clip(k, 0.3, 1.8))
         t = (0.55 * smooth(0.15, 0.6, self.fbm(seed + 4, 12.0, 4)))[..., None]
         return rgb * (1 - t) + np.asarray((0.19, 0.145, 0.10), np.float32) * t, v
 
@@ -306,12 +353,12 @@ class Block:
 
     def _clay(self, seed):
         k = 1 + 0.10 * self.grain(seed) + 0.16 * self.fbm(seed + 1, 4.0) + 0.16 * self.fbm(seed + 2, 20.0)
-        return self._tone((0.250, 0.142, 0.080), k, 0.02)
+        return self._tone((0.262, 0.166, 0.100), k, 0.02)
 
     def _haul(self, seed):
         """Clay and gravel rolled into a hard brown road."""
         k = 1 + 0.07 * self.grain(seed) + 0.10 * self.fbm(seed + 1, 5.0) + 0.12 * self.fbm(seed + 2, 30.0)
-        return self._tone((0.185, 0.140, 0.098), k)
+        return self._tone((0.205, 0.156, 0.110), k)
 
     def _mud(self, seed):
         k = 1 + 0.08 * self.grain(seed) + 0.18 * self.fbm(seed + 1, 6.0)

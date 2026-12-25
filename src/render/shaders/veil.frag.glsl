@@ -11,7 +11,7 @@ void main() {
   if (vPower.y < -1.5) {
     float s = vRay.x, end = min(s, vPower.z - s);
     float pools = (0.86 + 0.14 * cos(6.2832 * (s / 10.05 - 0.25))) * (1.0 - 0.5 * exp(-end * 0.16)) * (1.0 - 0.25 * vRay.y * vRay.y);
-    outColor = vec4(vec3(1.0, 0.96, 0.88) * vPower.x * pools * (0.75 + 0.5 * vnoise(vWorld.xz * 1.3)) * uLampOn * powerAt(vWorld.xz) * uExposure * own, 0.0);
+    outColor = vec4(vec3(1.0, 0.96, 0.88) * vPower.x * pools * (0.9 + 0.2 * vnoise(vWorld.xz * 1.3)) * uLampOn * powerAt(vWorld.xz) * uExposure * own, 0.0);
     return;
   }
   if (vPower.y < 0.0) {

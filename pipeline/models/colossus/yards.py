@@ -75,7 +75,7 @@ AREAS = [
     ([[(1760, -16480), (1796, -16480), (1796, -16612), (1762, -16612)]], ("grass", "earth", 0.4), dict(soft=1.5, wander=1.5, seed=55)),
     ([[(1908, -15968), (1939, -15968), (1939, -16602), (1908, -16602)]], ("gravel", "clay", 0.3), dict(soft=0.8, wander=0.8, seed=56)),
     ([box(1936, -16596, 2016.5, -15966)], ("gravel_light", "gravel", 0.35), dict(soft=0.6, wander=0.4, seed=57)),
-    ([box(1946, -16111, 1970, -16058), box(1986, -16300, 2014, -16260), box(1946, -16502, 1970, -16464)], ("clay", "gravel", 0.4), dict(soft=0.8, wander=0.8, seed=58)),
+    ([box(1946, -16111, 1970, -16058), box(1986, -16300, 2014, -16260), box(1946, -16502, 1970, -16464)], ("haul", "gravel", 0.4), dict(soft=0.8, wander=0.8, seed=58)),
     ([[(2040, -16013), (2122, -16026), (2122, -16072), (2036, -16072)], [(2050, -16498), (2121, -16496), (2119, -16602), (2046, -16602)]], ("gravel", "gravel_dark", 0.3), dict(soft=0.8, wander=0.8, seed=59)),
     ([[(2138, -16208), (2196, -16208), (2196, -16272), (2138, -16272)], [(2052, -16412), (2116, -16414), (2114, -16466), (2050, -16466)]], ("haul", "gravel", 0.4), dict(soft=1.0, wander=1.2, seed=60)),
     ([box(2188, -16560, 2203, -16060)], "gravel_dark", dict(soft=0.5, seed=61)),
@@ -134,7 +134,7 @@ AREAS = [
 ]
 
 # Yards that trucks cross all day: outlines, seed, metres between two tracks
-WORKED = [([CAMPUS], 400, 19.0), (SPAM_YARDS, 401, 22.0), ([GUN], 402, 20.0), ([PLANT], 403, 21.0), ([WATER], 404, 22.0), ([FENCE_ONE], 405, 24.0)]
+WORKED = [([CAMPUS], 400, 12.0), (SPAM_YARDS, 401, 14.0), ([GUN], 402, 13.0), ([PLANT], 403, 13.0), ([WATER], 404, 14.0), ([FENCE_ONE], 405, 16.0)]
 
 HAUL = dict(soft=0.9, wander=0.9, ruts=0.16)
 # (path, width, kind, options)

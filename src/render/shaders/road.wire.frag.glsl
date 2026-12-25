@@ -1,6 +1,6 @@
 #include <mad_lightmap>
 uniform vec3 uKeyDir, uKeyColor;
-uniform float uCloudShadow, uClipY;
+uniform float uCloudShadow, uClipY, uPixel;
 #include <wire_light>
 in vec3 vWorld;
 in vec3 vAlong;
@@ -10,7 +10,7 @@ out vec4 outColor;
 
 void main() {
   if (vWorld.y < uClipY) discard;
-  float cover = coverOf(vPlace.x, vRod.x / vPlace.z) * vRod.y;
+  float cover = coverOf(vPlace.x, plain(vRod.x / vPlace.z)) * vRod.y;
   if (cover < 0.0015) discard;
   // Copper gone brown, with the bright line that the pantograph rubs into it; arms wear the green of the poles.
   bool arm = vRod.x > 0.02;

@@ -13,6 +13,7 @@ import { powerChannel } from '../city/powerChannel'
 import { on } from '../city/powerTables'
 import { G, LENS } from '../render/globals'
 import { LightField, TINT, WITH_LAMPS } from '../render/Lights'
+import { BAR, LACE, MESH, STUFF } from '../render/bars'
 import { BarField, BarShadows, WIRE, WireField, WireTables } from '../render/Wires'
 import type { Quality } from '../render/quality'
 import type { GridFile } from './grid.decode'
@@ -96,7 +97,7 @@ export class Grid implements System {
     // The thickest bar of each kind says from how far its sides can be seen
     this.girth = Float32Array.from(file.kinds, (k) => {
       let r = 0
-      for (let i = k.bars[0]; i < k.bars[0] + k.bars[1] + k.bars[2]; i++) r = Math.max(r, file.bars[i * 11 + 3]!, file.bars[i * 11 + 7]!)
+      for (let i = k.bars[0] * BAR; i < (k.bars[0] + k.bars[1] + k.bars[2]) * BAR; i += BAR) r = Math.max(r, file.bars[i + 3]!, file.bars[i + 7]!)
       return r
     })
     this.last.x = 1e9
@@ -224,22 +225,43 @@ export class Grid implements System {
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - STEP
       if (d > end) return
       const k = file.kinds[s.kind[i]!]!
-      const [first, main, brace, fine, far, both] = k.bars
+      const [, main, brace, fine, far, both] = k.bars
       if (d < single) {
         const n = main + brace + (d < steps.x ? fine : 0)
-        this.thin.run(i, first, n)
-        const size = Math.max(s.height[i]!, k.name.startsWith('yard') ? 90 : 0)
-        if (d < (2 * this.girth[s.kind[i]!]!) / (SIDES * pixel) + size) this.solid.run(i, first, n)
-        if (d < 420) this.shadow.run(i, first, main)
+        this.thin.run(i, 0, n)
+        if (d < (2 * this.girth[s.kind[i]!]!) / (SIDES * pixel) + s.height[i]!) this.solid.run(i, 0, n)
+        if (d < 420) this.shadow.run(i, 0, main)
       }
-      if (far > 0 && d > 0.8 * single) this.thin.run(i, first + main + brace + fine, far)
+      if (far > 0 && d > 0.8 * single) this.thin.run(i, main + brace + fine, far)
       if (both > 0 && d < 0.5 * end) {
-        this.thin.run(i, first + main + brace + fine + far, both)
-        if (d < 0.075 / (0.5 * SIDES * pixel) + 90) this.solid.run(i, first + main + brace + fine + far, both)
-        if (d < 420) this.shadow.run(i, first + main + brace + fine + far, both)
+        this.thin.run(i, main + brace + fine + far, both)
+        if (d < 0.075 / (0.5 * SIDES * pixel) + 90) this.solid.run(i, main + brace + fine + far, both)
+        if (d < 420) this.shadow.run(i, main + brace + fine + far, both)
       }
     }
-    for (let i = 0; i < file.street; i++) if (this.campus || i < file.towers || i >= file.yard) support(i, steps.y, steps.w)
+    // A yard is up to 700 metres wide, so every bar of it is asked for itself
+    const yard = (i: number): void => {
+      const [x0, y0, z0] = [s.x[i]! - eye.x, s.y[i]! - eye.y, s.z[i]! - eye.z]
+      if (Math.hypot(x0, y0, z0) > 0.5 * steps.w + 400) return
+      const [first, main, brace, fine, far, both] = file.kinds[s.kind[i]!]!.bars
+      const b = file.bars
+      const until = [steps.y, steps.y, steps.x, 0, 0.5 * steps.w]
+      for (let k = 0, o = first * BAR; k < main + brace + fine + far + both; k++, o += BAR) {
+        const [dx, dy, dz] = [b[o + 4]! - b[o]!, b[o + 5]! - b[o + 1]!, b[o + 6]! - b[o + 2]!]
+        const x = x0 + (b[o]! + b[o + 4]!) / 2
+        const y = y0 + (b[o + 1]! + b[o + 5]!) / 2
+        const z = z0 - (b[o + 2]! + b[o + 6]!) / 2
+        const d = Math.sqrt(x * x + y * y + z * z) - STEP
+        if (d > until[b[o + 9]!]!) continue
+        this.thin.run(i, k, 1)
+        const stuff = b[o + 8]! & STUFF
+        const r = stuff === LACE ? 0.075 : stuff === MESH ? 0 : Math.max(b[o + 3]!, b[o + 7]!)
+        if (d - 0.5 * Math.sqrt(dx * dx + dy * dy + dz * dz) < (2 * r) / (SIDES * pixel)) this.solid.run(i, k, 1)
+        if (d < 420 && (stuff === LACE || r > 0.1)) this.shadow.run(i, k, 1)
+      }
+    }
+    for (let i = 0; i < file.yard; i++) if (this.campus || i < file.towers) support(i, steps.y, steps.w)
+    for (let i = file.yard; i < file.street; i++) yard(i)
     const middle = (a: number, b: number) => Math.hypot((s.x[a]! + s.x[b]!) / 2 - eye.x, (s.y[a]! + s.y[b]!) / 2 - eye.y, (s.z[a]! + s.z[b]!) / 2 - eye.z)
     const w = file.wires
     for (let i = 0; i < w.length; i += 6) {

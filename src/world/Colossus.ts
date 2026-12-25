@@ -20,8 +20,10 @@ import { Fences } from './colossus/Fences'
 import { Fleet } from './colossus/Fleet'
 import { Rounds } from './colossus/Rounds'
 import type { Manifest, SiteEntry, SiteName, TextEntry, ZoneEntry } from './colossus/manifest'
+import { PastGround, type PastIndex } from './colossus/pastGround'
 import { plantMaterials } from './colossus/plant'
 import { View } from './colossus/view'
+import type { Ground } from './ground'
 import { hitPrism } from './Landmarks'
 import { loadBundle } from './Solid'
 import type { Context, Frame, Pick, System } from './World'
@@ -148,15 +150,21 @@ export class Colossus implements System {
   private lamps?: LightField
   private fences?: Fences
   private rounds?: Rounds
+  private past: PastGround | null = null
   private open: U<number> = { value: 1 / 90 }
   private at = new Vector3(1e9, 0, 0)
   private minute = NaN
   private share = 0.6
   private ms = 0
 
-  load(ctx: Context): Promise<void> {
+  async load(ctx: Context): Promise<void> {
     this.ctx = ctx
-    return Promise.resolve()
+    // Known from the start: the ground is seen from far away, long before anything else here is fetched
+    try {
+      this.past = new PastGround((await (await fetch(ctx.loader.base + 'colossus/ground/index.json')).json()) as PastIndex)
+    } catch (e) {
+      console.warn('The sites keep the ground of today at every date', e)
+    }
   }
 
   settled(): boolean {
@@ -166,6 +174,7 @@ export class Colossus implements System {
   update(frame: Frame): void {
     const eye = frame.camera.position
     this.ms = frame.ms
+    this.ground(frame.ms)
     if (!this.asked) {
       // Middle between the sites; the nearest edge is what counts, so this only saves asking for the list downtown
       const d = Math.min(Math.hypot(eye.x + 8750, eye.z - 9400), Math.hypot(eye.x - 2000, eye.z - 17300))
@@ -190,6 +199,14 @@ export class Colossus implements System {
     this.view.from(frame.camera)
     for (const c of this.copies.values()) c.show(this.view)
     this.rounds?.update(frame.ms, eye, detail, G.uLampOn.value)
+  }
+
+  /** Before the pads, roads and yards of today, older pictures of the ground. */
+  private ground(ms: number): void {
+    const ortho = this.past && this.ctx.world?.get<Ground>('ground')?.ortho
+    if (!ortho) return
+    ortho.dated ??= this.past!.file
+    if (this.past!.date(ms)) ortho.renew()
   }
 
   /** What depends on the date and the hour. */

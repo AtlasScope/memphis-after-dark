@@ -31,10 +31,10 @@ float digit(vec2 p, int n) {
 }
 
 /** A lamp in the dark burns out to a disc of its own colour, not to white: exposed light with a ceiling, as the neon has it. */
-vec3 burning(vec3 c) {
+vec3 burning(vec3 c, float most) {
   c *= uExposure;
   float m = max(c.r, max(c.g, c.b)) + 1e-6;
-  return c * (2.4 * (1.0 - exp(-m / 2.4)) / m) / uExposure;
+  return c * (most * (1.0 - exp(-m / most)) / m) / uExposure;
 }
 
 void main() {
@@ -69,7 +69,7 @@ void main() {
     float lit = lens == 0 ? vLit.r : lens == 1 ? vLit.g : vLit.b;
     s.albedo = mix(vec3(0.018), vec3(0.012) + 0.03 * tint, glass);
     s.rough = mix(0.5, 0.2, glass);
-    s.emissive = burning(tint * shape * lit * (lens == 1 ? 11.0 : 5.6) * powerAt(vWorld.xz));
+    s.emissive = burning(tint * shape * lit * (lens == 1 ? 11.0 : 5.6) * powerAt(vWorld.xz), 5.0);
   }
   else if (paint == 8) {
     // On the left the hand or the walker, on the right the seconds that are left to reach the other side.
@@ -89,7 +89,7 @@ void main() {
     }
     s.albedo = vec3(0.016);
     s.rough = 0.3;
-    s.emissive = burning(E * powerAt(vWorld.xz));
+    s.emissive = burning(E * powerAt(vWorld.xz), 3.6);
   }
   outColor = vec4(shadeSurface(s, vWorld), 1.0);
 }

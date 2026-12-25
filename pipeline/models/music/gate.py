@@ -196,13 +196,12 @@ def drive(S):
     patch = smooth(S.local(PATCH), 1.5, True)
     door = S.local([(3209.4, -10945.2), (3209.4, -10939.4), (3204.2, -10939.0)])
     road = shapely.Polygon([*rim, *side, *S.local(FRONT), *down, *door]).buffer(0).difference(shapely.Polygon(lawn).buffer(0)).difference(shapely.Polygon(patch).buffer(0))
-    carpet(b, road, S.origin, 0.2, 5.0, height=ground, skirt=0.5, color=(66, 64, 62), mat=CONCRETE, grain=0.31)
+    carpet(b, road, S.origin, 0.06, 5.0, height=ground, color=(66, 64, 62), mat=CONCRETE, grain=0.31)
     apron = S.local([(3196.8, -10930.4), (3204.2, -10932.4), (3204.2, -10944.6), (3196.8, -10947.6)])
-    edge_ = lambda q: ground(q) - 0.13 * np.clip((3199.0 - S.origin[0] - np.asarray(q, float)[..., 0]) / 2.2, 0, 1)  # down to the street
-    carpet(b, apron, S.origin, 0.17, 1.5, height=edge_, skirt=0.3, color=(150, 142, 128), mat=CONCRETE)
+    carpet(b, apron, S.origin, 0.06, 1.5, height=settling(S.origin, [apron[1], apron[0], apron[3], apron[2]], 0.34, 1.6), color=(150, 142, 128), mat=CONCRETE)
     kerb = dict(color=(206, 204, 196), mat=PAINT)
     for line in (rim[3:], side, down, lawn, [*patch, patch[0]]):
-        ribbon(b, line, 0.26, ground, 0.2, 0.15, **kerb)
+        ribbon(b, line, 0.26, ground, 0.06, 0.2, **kerb)
 
 
 def deer(b, p, y, heading, k=1.0, **look):
@@ -227,9 +226,9 @@ def winter(S):
     the weeks around Christmas, and such a sheet holds fine work only."""
     S.main = S.fine
     b, d = S.main, S.fine
-    glow_ = dict(light=0.0035, prog=WITH_LAMPS)
     F = S.frame(3349.5, -11009.6, 14.0)
     y = float(S.ground(F(0, 0))) + 0.05
+    glow_ = dict(light=Flood([F.at(-7.0, -3.2, y + 0.2), F.at(-7.0, 3.2, y + 0.2), F.at(-0.9, 0.0, y + 2.2)], (200.0, 200.0, 30.0)), prog=LAMPLIGHT)
     S.on(y)
     wood = dict(color=(96, 70, 48), mat=WOOD)
     for x in (-2.4, 0.0, 2.4):  # stable, open to the west where the drive is
@@ -257,6 +256,7 @@ def winter(S):
     G = S.frame(3341.0, -10995.5, 12.0)
     at = lambda q: float(S.ground(q)) + 0.05
     y = at(G(0, 0))
+    glow_ = dict(light=Flood([up(G(u, v), y + 0.2) for u, v in ((-6.0, -1.5), (0.5, -5.5), (0.5, 5.5), (6.0, -5.0), (6.0, 5.0))], 110.0), prog=LAMPLIGHT)
     coat = dict(color=(134, 24, 28), mat=PAINT) | glow_
     side = shapely.Polygon(smooth([(-0.9, 0.55), (-0.2, 0.42), (0.55, 0.45), (0.95, 0.75), (1.12, 1.15), (0.85, 1.0), (0.4, 0.95), (-0.15, 1.05), (-0.55, 1.5), (-0.95, 1.55), (-1.05, 1.0)], 0.2, True))
     for v in (-0.5, 0.46):

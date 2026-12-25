@@ -9,7 +9,7 @@ import { farOf, headingOf, slopeOf, STALL_WIDTH, useOf, USES, type Stalls } from
 import { STILL_TEXELS, type Bodies, type Cell } from './Bodies'
 import type { Scene } from './Core'
 import { Listed } from './Listed'
-import { occupant, stallHash, stay, Stays } from './stay'
+import { occupant, stay, Stays } from './stay'
 import { TONES, type Tones } from './tones'
 import find from '../../render/shaders/traffic.park.glsl?raw'
 import boxVert from '../../render/shaders/traffic.box.vert.glsl?raw'
@@ -30,13 +30,13 @@ export class Parked {
   /** Number of the stall of each parked body, for the pointer. */
   readonly stall: Int32Array
   private readonly stays = new Stays()
-  private readonly hash: Uint32Array
   private readonly boxes: Listed
   private readonly roofs: Listed
   private readonly from = new Vector3(NaN, NaN, NaN)
   private readonly farBoxes = new Vector2()
   private readonly farRoofs = new Vector2()
   private readonly cells: Cell[] = []
+  private readonly near: number[] = []
   private time = NaN
   private fading = false
 
@@ -47,8 +47,6 @@ export class Parked {
     private readonly o: ParkedDrawing,
   ) {
     this.stall = new Int32Array(bodies.o.still)
-    this.hash = new Uint32Array(s.count)
-    for (let i = 0; i < s.count; i++) this.hash[i] = stallHash(s.data[i * 4]!, s.data[i * 4 + 2]!)
     const stalls = new DataTexture(s.data as Float32Array<ArrayBuffer>, STALL_WIDTH, s.data.length / 4 / STALL_WIDTH, RGBAFormat, FloatType)
     stalls.minFilter = stalls.magFilter = NearestFilter
     stalls.needsUpdate = true
@@ -75,9 +73,9 @@ export class Parked {
       })
     this.farBoxes.set(1e8, 1e9)
     this.farRoofs.set(o.roofs * 0.75, o.roofs)
-    this.boxes = new Listed(2048, 24, material(new Vector2(0, o.boxes), this.farBoxes))
+    this.boxes = new Listed(4096, 24, material(new Vector2(0, o.boxes), this.farBoxes))
     this.boxes.mesh.name = 'parked cars'
-    this.roofs = new Listed(8192, 6, material(new Vector2(o.boxes, 1e9), this.farRoofs))
+    this.roofs = new Listed(16384, 6, material(new Vector2(o.boxes, 1e9), this.farRoofs))
     this.roofs.mesh.name = 'parked cars far away'
     this.boxes.mesh.renderOrder = 26.7
     this.roofs.mesh.renderOrder = 26.8
@@ -94,24 +92,30 @@ export class Parked {
     boxes.begin()
     roofs.begin()
     if (this.level > 0) {
-      const { cells, spheres } = s
-      for (let c = 0; c < cells.length / 2; c++) {
-        const x = spheres[c * 4]!
-        const y = spheres[c * 4 + 1]!
-        const z = spheres[c * 4 + 2]!
-        const r = spheres[c * 4 + 3]!
-        const dx = x - camera.x
-        const dz = z - camera.z
-        if (Math.abs(dx) > o.roofs + r || Math.abs(dz) > o.roofs + r) continue
-        const d = Math.hypot(dx, y - camera.y, dz)
-        if (d - r > o.roofs || d + r < o.near) continue
-        let out = false
-        for (let i = 0; i < 8; i += 4) if (edges[i]! * x + edges[i + 1]! * y + edges[i + 2]! * z + edges[i + 3]! < -r - 6) out = true
-        if (out) continue
-        const lo = cells[c * 2]!
-        const hi = lo + cells[c * 2 + 1]!
-        if (d - r < o.boxes) boxes.push(lo, hi)
-        if (d + r > o.boxes) roofs.push(lo, hi)
+      const { cells, spheres, blocks, around } = s
+      // How far away, or -1 when it is out of reach or out of the picture
+      const seen = (v: Float32Array, k: number): number => {
+        const r = v[k + 3]!
+        const dx = v[k]! - camera.x
+        const dz = v[k + 2]! - camera.z
+        if (Math.abs(dx) > o.roofs + r || Math.abs(dz) > o.roofs + r) return -1
+        const dy = v[k + 1]! - camera.y
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz)
+        if (d - r > o.roofs || d + r < o.near) return -1
+        for (let i = 0; i < 8; i += 4) if (edges[i]! * v[k]! + edges[i + 1]! * v[k + 1]! + edges[i + 2]! * v[k + 2]! + edges[i + 3]! < -r - 6) return -1
+        return d
+      }
+      for (let b = 0; b < blocks.length; b += 2) {
+        if (seen(around, b * 2) < 0) continue
+        for (let c = blocks[b]!, end = c + blocks[b + 1]!; c < end; c++) {
+          const d = seen(spheres, c * 4)
+          if (d < 0) continue
+          const r = spheres[c * 4 + 3]!
+          const lo = cells[c * 2]!
+          const hi = lo + cells[c * 2 + 1]!
+          if (d - r < o.boxes) boxes.push(lo, hi)
+          if (d + r > o.boxes) roofs.push(lo, hi)
+        }
       }
     }
     boxes.end()
@@ -130,28 +134,29 @@ export class Parked {
     const { parked } = bodies
     let n = 0
     let used = 0
-    for (let c = 0; c < s.cells.length / 2; c++) {
-      const x = s.spheres[c * 4]!
-      const y = s.spheres[c * 4 + 1]!
-      const z = s.spheres[c * 4 + 2]!
-      const r = s.spheres[c * 4 + 3]!
-      const reach = o.near + r
-      if (Math.abs(x - from.x) > reach || Math.abs(z - from.z) > reach || Math.hypot(x - from.x, y - from.y, z - from.z) > reach) continue
+    let found = 0
+    const near = (v: Float32Array, k: number): boolean => Math.hypot(v[k]! - from.x, v[k + 1]! - from.y, v[k + 2]! - from.z) <= o.near + v[k + 3]!
+    for (let b = 0; b < s.blocks.length; b += 2) {
+      if (!near(s.around, b * 2)) continue
+      for (let c = s.blocks[b]!, end = c + s.blocks[b + 1]!; c < end; c++) if (near(s.spheres, c * 4)) this.near[found++] = c
+    }
+    for (let f = 0; f < found; f++) {
+      const c = this.near[f]!
       const lo = s.cells[c * 2]!
       const hi = lo + s.cells[c * 2 + 1]!
       const first = n
       for (let i = lo; i < hi && n < bodies.o.still; i++) {
         const code = s.data[i * 4 + 3]!
-        occupant(this.stays, useOf(code), farOf(code), this.hash[i]!)
+        occupant(this.stays, useOf(code), farOf(code), s.hash[i]!)
         if (stay.shown <= 0) continue
         if (this.stand(parked, n, i, code)) this.stall[n++] = i
       }
       if (n === first) continue
       const cell = (cells[used++] ??= { x: 0, y: 0, z: 0, radius: 0, first: 0, count: 0 })
-      cell.x = x
-      cell.y = y
-      cell.z = z
-      cell.radius = r
+      cell.x = s.spheres[c * 4]!
+      cell.y = s.spheres[c * 4 + 1]!
+      cell.z = s.spheres[c * 4 + 2]!
+      cell.radius = s.spheres[c * 4 + 3]!
       cell.first = first
       cell.count = n - first
     }

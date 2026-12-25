@@ -178,3 +178,10 @@ def crossings(osm, box):
         if (t.get("footway") == "crossing" or t.get("cycleway") == "crossing" or t.get("path") == "crossing") and b.intersects(w["g"]):
             out.append((w["g"], t))
     return out
+
+
+def paths(osm, box):
+    """Ways for people that the map leads over a street without calling that a crossing."""
+    b = shapely.box(*box)
+    named = lambda t: "crossing" in (t.get("footway"), t.get("cycleway"), t.get("path"))
+    return [w["g"] for w in osm["roads"] if w["tags"].get("highway") in ("footway", "cycleway", "path") and not named(w["tags"]) and "bridge" not in w["tags"] and "tunnel" not in w["tags"] and b.intersects(w["g"])]

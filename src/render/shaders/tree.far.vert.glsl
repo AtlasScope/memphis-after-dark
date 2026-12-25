@@ -6,7 +6,7 @@ uniform float uTexel;     // metres a pixel in the light's view
 out vec4 vP;              // place in the first and the second picture
 flat out vec4 vR0, vR1;   // where those pictures are in the sheet
 flat out vec4 vMix;       // share of the second, coverage, leaves left; for shadows a seed, else 1 where it is but the inside of a crown
-flat out vec4 vLod;       // mip level of both pictures; mistletoe; which are mirrored (1, 2) or taken from above (4, 8); evergreen (16), a pine (32)
+flat out vec4 vLod;       // mip level of both pictures, below 0 where they are magnified; mistletoe; which are mirrored (1, 2) or taken from above (4, 8); evergreen (16), a pine (32), brush (64)
 #if !defined(SHADOW) && !defined(CORE)
 out vec4 vThrough;        // air; height above the ground in w
 out vec4 vAdd;            // light added by the air; height of the point in w
@@ -59,11 +59,12 @@ void main() {
   float inner = 0.0;
 #if !defined(SHADOW) && !defined(MIRROR)
   // Close by the branches and sprays take over. Behind them the picture stays on as the dark inside of the crown, or the sky
-  // would shine through each gap between two sprays. Not for whoever stands below.
+  // would shine through each gap between two sprays. Not for whoever stands below: turned to the eye it would lean over them.
   float near = uNear[t.model];
   inner = 1.0 - smoothstep(near * 0.84, near * 0.92, real);
-  if (inner > 0.0) cover *= mix(1.0, smoothstep(0.25, 0.8, leaf.a) * smoothstep(1.2, 2.0, distance(eye.xz, t.foot.xz) / t.R), inner);
+  if (inner > 0.0) cover *= mix(1.0, smoothstep(0.25, 0.8, leaf.a) * smoothstep(1.2, 2.0, distance(eye.xz, t.foot.xz) / max(t.R, 0.3 * t.H)), inner);
 #endif
+  if (isBrush(t)) cover *= mix(0.62, 1.0, saturate(leaf.a)); // half of it is weeds, of which winter leaves stalks
   if (cover < 0.004) return;
   t.scale.x *= pow(share, -0.5);
   float R = t.R * pow(share, -0.5);
@@ -126,7 +127,7 @@ void main() {
   vR0 = r0;
   vR1 = r1;
   vec2 lod = log2(max(abs(vec2(r0.w / h0.y, r1.w / h1.y)) * 0.5 * uSheet.y * px, 1e-3));
-  vLod = vec4(clamp(lod - 0.35, 0.0, 5.0), t.mist, (f0 < 0.0 ? 1.0 : 0.0) + (f1 < 0.0 ? 2.0 : 0.0) + (row == 2 ? 4.0 : 0.0) + (row1 == 2 ? 8.0 : 0.0) + (isEvergreen(t.model) ? 16.0 : 0.0) + (t.model == PINE ? 32.0 : 0.0));
+  vLod = vec4(clamp(lod - 0.35, -4.0, 5.0), t.mist, (f0 < 0.0 ? 1.0 : 0.0) + (f1 < 0.0 ? 2.0 : 0.0) + (row == 2 ? 4.0 : 0.0) + (row1 == 2 ? 8.0 : 0.0) + (isEvergreen(t.model) ? 16.0 : 0.0) + (t.model == PINE ? 32.0 : 0.0) + (isBrush(t) ? 64.0 : 0.0));
 
   vec4 bloom = blossom(t);
 #ifdef SHADOW
@@ -154,8 +155,9 @@ void main() {
   vAdd = vec4(A, w.y);
   vec4 city = cityLight(t.foot.xz + right.xz * corner.x * 0.8, max(high, 0.0), t.H);
   vCity = city.xyz;
-  vSky = vec4(skyIrradiance(vec3(0.0, 1.0, 0.0)) * city.w / PI, up.y);
-  vSide = vec4(skyIrradiance(normalize(vec3(dir.x, 0.12, dir.z))) * city.w / PI, dir.y);
+  vec3 near_ = handedOn(city.w);
+  vSky = vec4(skyIrradiance(vec3(0.0, 1.0, 0.0)) * city.w / PI + near_, up.y);
+  vSide = vec4(skyIrradiance(normalize(vec3(dir.x, 0.12, dir.z))) * city.w / PI + near_, dir.y);
   // For a piece of forest the light is looked up above all its neighbours, or one of them would hold it in the dark as a whole.
   vec3 key = t.model < PATCHES ? keyOn(t, seen) : keyLight(seen, (t.H * 1.05 - max(high, 0.0)) / max(uKeyDir.y, 0.12));
   // What shows of a crown lies on the near side of its middle.

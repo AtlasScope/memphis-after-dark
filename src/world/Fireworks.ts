@@ -102,7 +102,7 @@ function lightOf(s: Shell, a: number, calm: boolean): number {
   const [few, more] = STARS[s.kind]
   const metal = s.kind === 'willow' || s.kind === 'brocade'
   const steady = ((few + more * s.inches) * STRENGTH[s.color]! * (s.inches / 4) * (metal ? 0.9 : s.kind === 'salute' ? 1 : 3.4) * smoothstep(0, 0.05, a) * (1 - smoothstep(s.life * 0.5, s.life, a))) / (1 + 0.5 * a)
-  const flash = calm ? 0 : (s.kind === 'salute' ? 800 : 42 * s.inches) * Math.exp(-a * (s.kind === 'salute' ? 20 : 17))
+  const flash = calm ? 0 : (s.kind === 'salute' ? 520 : 42 * s.inches) * Math.exp(-a * (s.kind === 'salute' ? 20 : 17))
   return steady + flash
 }
 

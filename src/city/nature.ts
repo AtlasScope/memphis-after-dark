@@ -13,7 +13,7 @@ import { fromLocal, localParts } from '../core/time'
 import { sunPosition } from '../geo/astronomy'
 import { ORIGIN } from '../geo/projection'
 import { humidity } from './colossus'
-import { sunCrossing } from './evening'
+import { openingMoment, sunCrossing } from './evening'
 import { DEFAULT_LEVERS, type Levers } from './levers'
 import type { Source } from './places'
 import { temperatureC } from './power'
@@ -188,7 +188,7 @@ export const CREATURES: Readonly<Record<Species, Creature>> = {
     name: 'European starlings',
     one: 'European starling',
     year: [1, 0.9, 0.3, 0.1, 0.1, 0.2, 0.3, 0.5, 0.6, 0.6, 0.9, 1],
-    text: 'Before they settle for the night they fly as one body. On January 15, 2019, at 5:19 in the evening, a thousand gathered here over the Medical District.',
+    text: 'Before they settle for the night they fly as one body. On January 15, 2019, at 5:19 in the evening, a thousand gathered over the Medical District; on November 8, 2025, it was 5,000 in North Memphis.',
     basis: 'simulated',
   },
   bat: {
@@ -314,8 +314,8 @@ export function alongWay(w: Way, ms: number, out: Spot3 = { e: 0, n: 0, up: 0, h
   return out
 }
 
-/** Hours around sunrise, noon or sunset. */
-type When = readonly [anchor: 'sunrise' | 'noon' | 'sunset', from: number, to: number]
+/** Hours around sunrise, sunset or the blue moment a visit begins with. */
+type When = readonly [anchor: 'sunrise' | 'sunset' | 'opening', from: number, to: number]
 
 /** What a kind does on a day in its best month. */
 interface Habit {
@@ -341,6 +341,8 @@ interface Habit {
   reach: number
   /** Only between these months, both included. */
   months?: readonly [number, number]
+  /** Comes every evening of the months in which the kind is at least this common, instead of now and then. */
+  sure?: number
 }
 
 const RIVER: Habit['through'] = [
@@ -352,31 +354,38 @@ const HABITS: readonly Habit[] = [
   { species: 'snowGoose', groups: 4.6, size: [22, 64, 170], when: ['sunrise', -0.7, 1.4], up: [170, 380], heading: [150, 24], through: [[-600, 1200, 1500], [200, -700, 1100], [-2200, -1500, 900]], shape: 'vee', gap: [2.1, 1.5], speed: 18, reach: 9000 },
   { species: 'snowGoose', groups: 4.6, size: [26, 72, 180], when: ['sunset', -0.45, 1.5], up: [170, 360], heading: [322, 20], through: [[-300, 1500, 900], [300, -300, 900], [-1700, 800, 900]], shape: 'vee', gap: [2.1, 1.5], speed: 18, reach: 9000 },
   { species: 'snowGoose', groups: 1.6, size: [30, 60, 120], when: ['sunset', 3, 11], up: [260, 480], heading: [186, 14], turnsInSpring: true, through: [[-100, 200, 900], [500, -400, 700]], shape: 'vee', gap: [2.2, 1.6], speed: 19, reach: 9000 },
-  { species: 'canadaGoose', groups: 4, size: [5, 11, 26], when: ['sunrise', 0, 3], up: [38, 90], heading: [90, 70], through: [[200, 1500, 700], [-100, -600, 600], [6300, 500, 900]], shape: 'vee', gap: [2, 1.5], speed: 16, reach: 5000 },
-  { species: 'canadaGoose', groups: 4, size: [5, 11, 26], when: ['sunset', -2.6, 0.3], up: [38, 90], heading: [270, 80], through: [[200, 1500, 700], [-100, -600, 600], [6300, 500, 900]], shape: 'vee', gap: [2, 1.5], speed: 16, reach: 5000 },
+  { species: 'canadaGoose', groups: 4, size: [5, 11, 26], when: ['sunrise', 0, 3], up: [58, 115], heading: [90, 70], through: [[200, 1900, 600], [-100, -1300, 500], [6300, 500, 900]], shape: 'vee', gap: [2, 1.5], speed: 16, reach: 5000 },
+  { species: 'canadaGoose', groups: 4, size: [5, 11, 26], when: ['sunset', -2.6, 0.3], up: [58, 115], heading: [270, 80], through: [[200, 1900, 600], [-100, -1300, 500], [6300, 500, 900]], shape: 'vee', gap: [2, 1.5], speed: 16, reach: 5000 },
   { species: 'crane', groups: 0.35, size: [9, 24, 45], when: ['sunrise', 0.8, 3.5], up: [300, 520], heading: [172, 14], through: [[500, -200, 700], [-300, 700, 700]], shape: 'vee', gap: [2.7, 2], speed: 16, reach: 9000 },
   { species: 'pelican', groups: 7, size: [14, 46, 150], when: ['sunrise', 1.8, 9.8], up: [150, 260], heading: [190, 22], turnsInSpring: true, through: [[-760, -1350, 380], [-150, 1700, 450], [-420, 300, 380], [-900, -1500, 300]], shape: 'chain', gap: [2.6, 1.2], speed: 12.5, soars: [58, 7, 1.15], reach: 9000 },
   { species: 'pelican', groups: 1.6, size: [6, 11, 22], when: ['sunrise', 1, 10], up: [8, 14], heading: [196, 5], through: [[-330, 600, 120], [-620, -700, 120]], shape: 'chain', gap: [3.2, 0.5], speed: 12, reach: 4500 },
-  { species: 'cormorant', groups: 5, size: [12, 38, 130], when: ['sunrise', -0.4, 2], up: [22, 80], heading: [196, 8], turnsInSpring: true, through: RIVER, shape: 'vee', gap: [1.9, 0.9], speed: 17, reach: 7000 },
-  { species: 'cormorant', groups: 2.6, size: [6, 16, 60], when: ['sunset', -3, 0.1], up: [18, 60], heading: [16, 8], through: RIVER, shape: 'vee', gap: [1.9, 0.9], speed: 17, reach: 7000 },
-  { species: 'gull', groups: 7, size: [9, 22, 60], when: ['sunset', -1, 0.55], up: [14, 62], heading: [18, 12], through: RIVER, shape: 'loose', gap: [38, 9], speed: 10.5, reach: 4500 },
-  { species: 'gull', groups: 5, size: [8, 18, 50], when: ['sunrise', -0.4, 1.2], up: [14, 62], heading: [200, 12], through: RIVER, shape: 'loose', gap: [38, 9], speed: 10.5, reach: 4500 },
+  { species: 'cormorant', groups: 5, size: [12, 38, 130], when: ['sunrise', -0.4, 2], up: [6, 20], heading: [196, 8], turnsInSpring: true, through: RIVER, shape: 'vee', gap: [1.9, 0.9], speed: 17, reach: 7000 },
+  { species: 'cormorant', groups: 2.6, size: [6, 16, 60], when: ['sunset', -3, 0.1], up: [6, 20], heading: [16, 8], through: RIVER, shape: 'vee', gap: [1.9, 0.9], speed: 17, reach: 7000 },
+  { species: 'gull', groups: 7, size: [9, 22, 60], when: ['sunset', -1, 0.55], up: [9, 17], heading: [18, 8], through: RIVER, shape: 'loose', gap: [38, 4.5], speed: 10.5, reach: 4500 },
+  { species: 'gull', groups: 5, size: [8, 18, 50], when: ['sunrise', -0.4, 1.2], up: [9, 17], heading: [200, 8], through: RIVER, shape: 'loose', gap: [38, 4.5], speed: 10.5, reach: 4500 },
   { species: 'gull', groups: 5, size: [6, 14, 40], when: ['sunrise', 1.5, 9], up: [50, 120], heading: [180, 180], through: RIVER, shape: 'swirl', gap: [52, 26], speed: 9.5, soars: [40, 6, 0.3], reach: 3500 },
-  { species: 'crow', groups: 9, size: [4, 9, 20], when: ['sunset', -1.1, 0.25], up: [32, 90], heading: [82, 24], through: [[200, 300, 900], [1500, -900, 1300], [3500, 500, 1800]], shape: 'loose', gap: [90, 12], speed: 10, reach: 3500, months: [10, 3] },
+  { species: 'crow', groups: 9, size: [4, 9, 20], when: ['sunset', -1.1, 0.25], up: [46, 90], heading: [66, 16], through: [[-500, 1500, 400], [1500, -2100, 700], [3500, 500, 1800]], shape: 'loose', gap: [90, 12], speed: 10, reach: 3500, months: [10, 3] },
   { species: 'eagle', groups: 5, size: [1, 1, 2], when: ['sunrise', 1.6, 9], up: [70, 170], heading: [200, 60], through: [[-1300, 1700, 500], [-1500, -500, 500], [-900, 3000, 600]], shape: 'loose', gap: [120, 30], speed: 11, soars: [48, 6, 0.55], reach: 4200 },
   { species: 'vulture', groups: 8, size: [2, 4, 9], when: ['sunrise', 2.6, 9.4], up: [80, 200], heading: [180, 180], through: [[-1900, -900, 800], [-900, -3300, 900], [2600, 4300, 1200], [6300, 300, 900]], shape: 'swirl', gap: [85, 70], speed: 11, soars: [44, 8, 0.45], reach: 4200 },
   { species: 'kite', groups: 8, size: [1, 2, 6], when: ['sunrise', 3.2, 12.6], up: [60, 150], heading: [180, 180], through: [[6300, 200, 700], [300, -1300, 500], [4300, -900, 900]], shape: 'swirl', gap: [60, 40], speed: 9, soars: [32, 9, 0.3], reach: 3000 },
-  { species: 'peregrine', groups: 2, size: [1, 1, 2], when: ['sunrise', 0.6, 10], up: [90, 160], heading: [180, 180], through: [[720, 250, 180], [820, -60, 160]], shape: 'loose', gap: [40, 20], speed: 13, soars: [46, 5, 0.5], reach: 3000 },
-  { species: 'pigeon', groups: 26, size: [12, 24, 60], when: ['sunrise', 0.3, 9.6], up: [26, 48], heading: [180, 180], through: [[420, 40, 120], [745, 95, 90], [-60, 880, 160], [640, -540, 120], [1010, -240, 150]], shape: 'loose', gap: [15, 6], speed: 14, soars: [48, 1.6, 0.05], reach: 900 },
+  { species: 'peregrine', groups: 2, size: [1, 1, 2], when: ['sunrise', 0.6, 10], up: [150, 185], heading: [180, 180], through: [[720, 250, 180], [820, -60, 160]], shape: 'loose', gap: [40, 14], speed: 13, soars: [46, 5, 0.5], reach: 3000 },
+  { species: 'pigeon', groups: 26, size: [12, 24, 60], when: ['sunrise', 0.3, 9.6], up: [24, 44], heading: [12, 7], through: [[250, 120, 50], [230, -420, 50], [-90, 900, 120], [280, 700, 40]], shape: 'loose', gap: [15, 5], speed: 14, soars: [48, 1.6, 0.05], reach: 1100 },
+  // A visit begins behind a tow below the M bridge at dusk, and somebody is on the way home then: geese high beyond the
+  // arches in winter, cormorants low over the water in spring and fall, egrets in late summer
+  { species: 'snowGoose', groups: 1, size: [44, 70, 110], when: ['opening', 0.0022, 0.0028], up: [111, 121], heading: [308, 3], through: [[-118, 680, 16]], shape: 'vee', gap: [2.1, 1.5], speed: 18, reach: 9000, sure: 0.3 },
+  { species: 'cormorant', groups: 1, size: [15, 24, 44], when: ['opening', 0.0022, 0.0028], up: [13, 17], heading: [348, 5], through: [[-270, 760, 25]], shape: 'vee', gap: [1.9, 0.9], speed: 17, reach: 7000, sure: 0.5, months: [3, 10] },
+  { species: 'egret', groups: 1, size: [5, 9, 16], when: ['opening', 0.0022, 0.0036], up: [36, 48], heading: [286, 6], through: [[-330, 690, 30]], shape: 'loose', gap: [11, 3], speed: 10, reach: 4500, sure: 0.5 },
+  { species: 'egret', groups: 4, size: [2, 5, 14], when: ['sunset', -1.2, 0.3], up: [30, 60], heading: [262, 24], through: [[-500, -300, 500], [-900, 1700, 500]], shape: 'loose', gap: [11, 3], speed: 10, reach: 4500 },
+  { species: 'heron', groups: 3, size: [1, 1, 2], when: ['sunrise', 0, 12], up: [16, 34], heading: [190, 170], through: [[-500, 300, 500], [-1000, -1100, 400]], shape: 'loose', gap: [30, 6], speed: 10, reach: 3500 },
   // Those that sleep together, at places where they were counted
-  { species: 'starling', groups: 1, size: [500, 900, 1400], when: ['sunset', -0.05, 0.12], up: [68, 92], heading: [90, 0], through: [[3179, -75, 60]], shape: 'body', gap: [62, 30], speed: 0, stays: 42, reach: 0, months: [11, 2] },
+  { species: 'starling', groups: 1, size: [1100, 2200, 4500], when: ['sunset', -0.05, 0.12], up: [74, 96], heading: [90, 0], through: [[3179, -75, 60]], shape: 'body', gap: [34, 18], speed: 0, stays: 42, reach: 0, months: [11, 2] },
   { species: 'swift', groups: 1, size: [60, 110, 260], when: ['sunset', 0.12, 0.2], up: [66, 74], heading: [0, 0], through: [[775, 297, 0], [1011, -222, 0], [1002, 499, 0]], shape: 'swirl', gap: [38, 30], speed: 0, stays: 52, reach: 0 },
   { species: 'martin', groups: 1, size: [40, 90, 200], when: ['sunset', 0.1, 0.25], up: [52, 66], heading: [0, 0], through: [[510, -466, 0], [200, -965, 0]], shape: 'body', gap: [90, 32], speed: 0, stays: 50, reach: 0, months: [6, 8] },
   // Hunters that stay over one part of town for a while
-  { species: 'swift', groups: 9, size: [5, 9, 18], when: ['sunrise', 0.5, 13], up: [50, 95], heading: [0, 0], through: [[745, 95, 220], [600, -520, 220], [300, 1500, 300], [6200, 200, 500]], shape: 'hunt', gap: [95, 26], speed: 0, stays: 95, reach: 0 },
+  { species: 'swift', groups: 9, size: [5, 9, 18], when: ['sunrise', 0.5, 13], up: [80, 130], heading: [0, 0], through: [[745, 95, 220], [600, -520, 220], [300, 1500, 300], [6200, 200, 500]], shape: 'hunt', gap: [95, 26], speed: 0, stays: 95, reach: 0 },
   { species: 'martin', groups: 5, size: [5, 10, 22], when: ['sunrise', 0.5, 12], up: [30, 60], heading: [0, 0], through: [[250, 1200, 200], [-250, -900, 200], [60, 60, 120]], shape: 'hunt', gap: [70, 18], speed: 0, stays: 100, reach: 0 },
   { species: 'tern', groups: 7, size: [4, 9, 24], when: ['sunrise', 0.4, 13], up: [9, 14], heading: [0, 0], through: [[-60, 1950, 160], [-1050, -1900, 200], [-420, 700, 160]], shape: 'hunt', gap: [70, 7], speed: 0, stays: 110, reach: 0, months: [5, 9] },
-  { species: 'nighthawk', groups: 5, size: [2, 3, 6], when: ['sunset', -0.4, 2.4], up: [34, 58], heading: [0, 0], through: [[1003, -232, 30], [640, -560, 60], [-100, 900, 80], [745, 95, 60]], shape: 'hunt', gap: [55, 14], speed: 0, stays: 80, reach: 0 },
+  { species: 'nighthawk', groups: 5, size: [2, 3, 6], when: ['sunset', -0.4, 2.4], up: [34, 58], heading: [0, 0], through: [[1003, -232, 30], [640, -560, 60], [-100, 760, 60]], shape: 'hunt', gap: [55, 14], speed: 0, stays: 80, reach: 0 },
   { species: 'bat', groups: 5, size: [1, 2, 3], when: ['sunset', 0.35, 3], up: [6.5, 8], heading: [0, 0], through: [[5965, 25, 40], [745, 95, 12], [-120, -760, 40], [6120, 260, 60]], shape: 'hunt', gap: [13, 2.6], speed: 0, stays: 85, reach: 0 },
 ]
 
@@ -387,8 +396,8 @@ const RECORDED: readonly { species: Species; at: readonly [number, number, numbe
   { species: 'martin', at: [2016, 7, 19, 20, 32], e: 510, n: -466, up: 70, heading: 0, count: 20000, until: 32 },
 ]
 
-/** The evening every visit begins with has geese on their way to roost behind the M bridge: this number makes it so. */
-export const SALT = 21
+/** Another number, another set of flocks for every day. */
+const SALT = 119
 
 const cached = new Map<number, readonly Flock[]>()
 
@@ -400,23 +409,24 @@ export function flocksOfDay(ms: number): readonly Flock[] {
   if (list) return list
   const day = Math.round(noon / DAY)
   const sunrise = sunCrossing(noon, -0.83, true)
-  const anchors = { sunrise, noon, sunset: sunCrossing(noon, -0.83) }
+  const anchors = { sunrise, sunset: sunCrossing(noon, -0.83), opening: openingMoment(noon) }
   const out: Flock[] = []
   HABITS.forEach((h, i) => {
     const [first, last] = h.months ?? [1, 12]
     if (first <= last ? p.month < first || p.month > last : p.month < first && p.month > last) return
     const s = season(h.species, noon)
     const wanted = h.groups * s
-    for (let k = 0; k < Math.ceil(h.groups * 1.5); k++) {
+    const tries = h.groups === 1 ? 1 : Math.ceil(h.groups * 1.5)
+    for (let k = 0; k < tries; k++) {
       const seed = hash32((day * 64 + i) * 64 + k + SALT * 7919)
       const r = (n: number) => hash01(seed, n, 17)
       // Every group of the best month either comes or stays away; one place has one gathering
-      if (r(0) * Math.ceil(h.groups * 1.5) > wanted * (h.stays && h.groups === 1 ? 3 : 1)) continue
+      if (h.sure ? s < h.sure : r(0) * tries > wanted * (h.stays && h.groups === 1 ? 3 : 1)) continue
       const [few, usual, many] = h.size
       const x = r(1)
       const count = Math.max(1, Math.round((x < 0.75 ? lerp(few, usual, x / 0.75) : lerp(usual, many, ((x - 0.75) / 0.25) ** 2)) * (many > 3 ? 0.45 + 0.55 * s : 1)))
       const [anchor, a, b] = h.when
-      const t = anchors[anchor] + lerp(a, b, h.groups > 1 ? (k + r(2)) / Math.ceil(h.groups * 1.5) : r(2)) * HOUR
+      const t = anchors[anchor] + lerp(a, b, (k + r(2)) / tries) * HOUR
       const [e, n, off] = h.through[h.groups === 1 && h.stays ? day % h.through.length : Math.floor(r(3) * h.through.length)]!
       const spring = h.turnsInSpring && p.month >= 2 && p.month <= 6 ? 180 : 0
       const heading = ((h.heading[0] + spring + (r(4) * 2 - 1) * h.heading[1]) * Math.PI) / 180
@@ -501,7 +511,7 @@ export const gullsBehind = (ms: number, levers: Readonly<Levers> = DEFAULT_LEVER
 /** Herons and egrets on a kilometer of water's edge. They fish by day and in the half light. */
 export function wadersPerKilometer(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): { heron: number; egret: number } {
   const awake = levers.weather === 'storm' ? 0 : smoothstep(-9, -3, altitude(ms))
-  return { heron: 1.5 * season('heron', ms) * awake, egret: 2.6 * season('egret', ms) * awake }
+  return { heron: 0.9 * season('heron', ms) * awake, egret: 1.5 * season('egret', ms) * awake }
 }
 
 /** Pigeons on the ground where people drop crumbs, 0 to 1: they go to roost at dusk. */

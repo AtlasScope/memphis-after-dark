@@ -217,6 +217,26 @@ describe.skipIf(!existsSync(file))('bridges.bin', () => {
     expect(wrong).toBe(0)
   })
 
+  // Strips write no depth, so the order in which they are drawn decides whether rails lie on their ties or under them
+  it('knows what lies on what in the decks of the railway bridges', () => {
+    const rail = [0, 0, 0, 0, 0, 0, 0, 0]
+    let strays = 0
+    let i = 0
+    for (const b of head.blocks) {
+      const channel = head.zones[b[15]!]![1]
+      for (const end = i + b.slice(9, 15).reduce((p, q) => p + q, 0); i < end; i++) {
+        const layer = f.layer[i]!
+        const north = f.place[i * 4 + 2]! < 600
+        if (north !== (layer === 7)) strays++
+        if (channel === 2) rail[layer]!++
+      }
+    }
+    expect(strays).toBe(0)
+    // Floor beams, stringers, ties, what is fixed to them, boards, rails
+    for (let l = 1; l <= 6; l++) expect(rail[l]!, `layer ${l}`).toBeGreaterThan(100)
+    expect(rail[3]!).toBeGreaterThan(rail[2]!)
+  })
+
   it('holds sound solids', () => {
     for (const s of f.solids) {
       const n = s.position.length / 3

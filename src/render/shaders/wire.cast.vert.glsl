@@ -7,9 +7,9 @@ out float vRun;
 flat out float vKeep;
 
 void main() {
-  int n = int(aBar & 32767u) * 3;
-  vec4 A = texelFetch(tBar, spot(n), 0), B = texelFetch(tBar, spot(n + 1), 0), C = texelFetch(tBar, spot(n + 2), 0);
   Support s = supportOf(int(aBar >> 15));
+  int n = barOf(aBar, s);
+  vec4 A = texelFetch(tBar, spot(n), 0), B = texelFetch(tBar, spot(n + 1), 0), C = texelFetch(tBar, spot(n + 2), 0);
   vec3 a = placed(A.xyz, s), b = placed(B.xyz, s), axis = normalize(b - a);
   vec3 V = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
   vec3 side = cross(axis, V);

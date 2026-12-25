@@ -5,6 +5,7 @@ from the lidar so that the walls could be straightened and measured. Dome letter
 What no photograph shows, the south side and the yard, is kept plain.
 """
 from cars import rows as standing
+from lamps import overhead, shine
 from kit import *
 from offices import decks
 
@@ -384,8 +385,10 @@ def side_blocks(S):
     f.grid(4.5, 14.5, 4, 2, 1.6, 1.6, 0.35, 1.5, 21, win=dict(mull=(1.2, 0.9), frame=IRON, level=0.008, seed=0.6), **CLAY)
     f.plane(4.5, 14.5, 0, 1.5, **CLAY).plane(4.5, 14.5, 21, f.n, **CLAY)
     lid(b, Polygon(block).difference(shapely.Point(C).buffer(R - 0.5)), 15.6, color=(206, 204, 198))
-    yard = rect(47.5, -70, 85.6, -57)
-    for f in S.faces(yard):
+    yard = rect(47.5, -70, 85.2, -57)
+    for i, f in enumerate(S.faces(yard)):
+        if i == 2:
+            continue  # the block stands there
         f.plane(FOOT, 5.9, **CLAY)
         f.plane(5.9, 10.2, out=-0.1, color=(118, 114, 106), mat=CORRUGATED)
         f.ribs(np.arange(0, f.n + 0.1, f.n / round(f.n / 4.3)), 5.9, 10.4, 0.3, 0.1, -0.1, "b", b=b, **iron)
@@ -703,7 +706,8 @@ def forum_garage():
         deck_lamp(S, p, 13.9)
     # Empty on the aerial of a Tuesday in June; when there is a game the roof fills up. Which car stands where is invented
     rng = np.random.default_rng(41)
-    S.guests.append((standing(S, roofs.y, [(a, c, o, "".join(rng.choice(list("wkgsbrmt."), n, p=(0.24, 0.21, 0.16, 0.12, 0.09, 0.07, 0.02, 0.02, 0.07)))) for a, c, o, n in roofs.rows], "arena-cars")[0], 450, "arena"))
+    full = standing(S, roofs.y, [(a, c, o, "".join(rng.choice(list("wkgsbrmt."), n, p=(0.24, 0.21, 0.16, 0.12, 0.09, 0.07, 0.02, 0.02, 0.07)))) for a, c, o, n in roofs.rows], "arena-cars")[0]
+    S.guests.append((shine(full, overhead(19, 0.25)), 450, "arena"))
     # Stair and lift tower at the plaza: grey blocks with lit landings, and a wall of glass
     A = Site("fedexforum").frame
     t = [S.to(*A(u, v)) for u, v in ((-111.5, -2.2), (-97.5, -13.8), (-93.1, -8.4), (-107.1, 3.1))]

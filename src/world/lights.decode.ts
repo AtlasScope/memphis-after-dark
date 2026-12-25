@@ -2,6 +2,7 @@
  * Lamps and the light they throw on the ground: unpacks the inventory and paints tiles of the light map.
  * Nothing here touches the page or WebGL, so that a worker and the tests can run it.
  */
+import { clamp, lerp, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
 
 /** One kind of lamp, as pipeline/lights.py describes it. */
@@ -91,7 +92,7 @@ export function decodeLamps(raw: ArrayBuffer): Lamps {
 }
 
 /** How long a kind stays when lamps are thinned out in the distance, relative to its number. */
-export const WEIGHT: Record<string, number> = { tower: 40, stadium: 40, skycop: 12, highmast: 10, billboard: 3, mast: 8, town: 5, highway: 1.7, arterial: 1.4, shoebox: 1.3, canopy: 1, cobra: 0.85, teardrop: 0.7, twin: 0.6, pendant: 0.5, acorn: 0.4, posttop: 0.4, yard: 0.7, works: 0.4, wallpack: 0.3, globe: 0.25, lantern: 0.25, path: 0.2 }
+export const WEIGHT: Record<string, number> = { tower: 40, stadium: 40, skycop: 12, highmast: 10, yardmast: 9, billboard: 3, mast: 8, town: 5, highway: 1.7, arterial: 1.4, shoebox: 1.3, canopy: 1, cobra: 0.85, teardrop: 0.7, twin: 0.6, pendant: 0.5, acorn: 0.4, posttop: 0.4, yard: 0.7, works: 0.4, wallpack: 0.3, globe: 0.25, lantern: 0.25, path: 0.2 }
 
 /** The lamps as their sprites need them, in each cell sorted by their place in the order of thinning. */
 export interface Arranged {
@@ -164,6 +165,54 @@ export function ledShare(ms: number): number {
 export function ledSharePrivate(ms: number): number {
   const year = 1970 + ms / 31556952000
   return Math.min(Math.max((year - 2010) / 19, 0), 0.9)
+}
+
+const fract = (x: number): number => x - Math.floor(x)
+
+/** hash12() and vnoise() of mad_common.glsl. */
+function hash12(x: number, y: number): number {
+  let a = fract(x * 0.1031)
+  let b = fract(y * 0.1031)
+  let c = a
+  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33)
+  a += d
+  b += d
+  c += d
+  return fract((a + b) * c)
+}
+
+function vnoise(x: number, y: number): number {
+  const i = Math.floor(x)
+  const j = Math.floor(y)
+  const u = smoothstep(0, 1, x - i)
+  const v = smoothstep(0, 1, y - j)
+  return lerp(lerp(hash12(i, j), hash12(i + 1, j), u), lerp(hash12(i, j + 1), hash12(i + 1, j + 1), u), v)
+}
+
+/** yardAge() of mad_lightmap.glsl: 1 where the owner of a car park or yard has not changed to LED yet. `old` is the share of those. */
+export function yardAge(east: number, north: number, old: number): number {
+  if (old <= 0) return 0
+  const edge = lerp(0.66 * Math.sqrt(old), 1 - 0.66 * Math.sqrt(1 - old), smoothstep(0.35, 0.65, old))
+  const ramps = Math.max(Math.abs(east - 7900) / 1500, Math.abs(north + 10300) / 2200)
+  return smoothstep(1, 1.1, ramps) * (1 - smoothstep(edge - 0.02, edge + 0.02, vnoise(east / 260 + 71.3, north / 260 + 71.3)))
+}
+
+type Colour = [r: number, g: number, b: number]
+const SODIUM: Colour = [1.95, 0.82, 0.12]
+const WARM_LED: Colour = [1.14, 0.98, 0.72]
+const mix3 = (a: Colour, b: Colour, t: number): Colour => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
+
+/** Colour of the light in the glass of a lamp, as lamp.vert.glsl has it for the lamps far away. `led` and `old` are the shares of ledShare() and ledSharePrivate(). */
+export function glassColour(kind: Pick<LampKind, 'own' | 'map'>, east: number, north: number, amber: boolean, order: number, led: number, old: number): Colour {
+  const aged = kind.own === 'city' ? 0 : yardAge(east, north, old)
+  if (kind.map === 1) {
+    const hue = vnoise(east / 170 + 13.1, north / 170 + 13.1)
+    const now = mix3([1.06, 0.99, 0.86], [0.96, 1, 1.12], smoothstep(0.25, 0.75, hue))
+    return mix3(now, mix3(SODIUM, [0.93, 1.04, 0.92], smoothstep(0.48, 0.54, hue)), aged)
+  }
+  if (kind.own !== 'city') return mix3(WARM_LED, SODIUM, aged)
+  // They were changed from west to east, more or less.
+  return !amber && clamp((east + 14000) / 36000) * 0.8 + 0.2 * order <= led ? WARM_LED : SODIUM
 }
 
 /** Share of city lamps that do not burn. The council heard of 5,600 dark ones in October 2026. */

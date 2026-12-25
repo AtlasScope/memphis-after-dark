@@ -175,6 +175,26 @@ class Face:
             self._quads(b, q, nrm, uv, color, len(r), **kw)
         return b
 
+    def sunk(self, b, fine, spans, z0, z1, d, rim=0.45, lean=0.6, sink=0.12, shade=0.85, color=(200, 200, 200), near=None, **kw):
+        """Flat panels between ribs that stand out from them, one for each (s0, s1) of `spans`.
+
+        Seen from the river the shadow of a rib is far smaller than a texel of the shadow map and gets lost. So the panel in the
+        main mesh turns away from the rib at either edge, which leaves the side next to the sunward rib dark at any hour, and
+        faces a little downwards, which dims it as the sun grows steeper to the wall. The true flat panel, in the colour `near`
+        if it has one of its own, lies before it in the fine mesh, close enough for real shadows.
+        """
+        s0, s1 = np.asarray(spans, float).T
+        c = np.asarray(color, float)
+        for a, t, la, lt, ca, ct in ((s0, s0 + rim, lean, 0, shade, 1), (s0 + rim, s1 - rim, 0, 0, 1, 1), (s1 - rim, s1, 0, -lean, 1, shade)):
+            n = [(self.out * np.cos(q) + self.right * np.sin(q)) * np.cos(sink) - UP * np.sin(sink) for q in (la, lt)]
+            p = np.stack([self.pts(a, z0, d), self.pts(t, z0, d), self.pts(t, z1, d), self.pts(a, z1, d)], 1)
+            k = np.arange(len(s0))[:, None] * 4
+            v = z0 % 7.2
+            uv = np.stack([np.stack([q - s0, np.full(len(s0), h)], 1) for q, h in ((a, v), (t, v), (t, v + z1 - z0), (a, v + z1 - z0))], 1)
+            tri = np.concatenate([k + np.array([[0, 1, 2]]), k + np.array([[0, 2, 3]])])
+            b.add(p.reshape(-1, 3), np.tile([n[0], n[1], n[1], n[0]], (len(s0), 1)), tri, color=np.tile([c * ca, c * ct, c * ct, c * ca], (len(s0), 1)), uv=uv.reshape(-1, 2), **kw)
+        return self.boxes(fine, [(a, t, z0, z1, d - 0.05, d + 0.015) for a, t in spans], skip="BLRT", color=near or color, **kw)
+
     def shafts(self, b, centres, section, z0, z1, top=True, color=(200, 200, 200), **kw):
         """Upright members of any section [(s, d), ...], listed left to right, one at each centre."""
         c = np.atleast_1d(np.asarray(centres, float))
@@ -350,11 +370,16 @@ def dish(b, foot, c, r, turn, sides=12, post=(120, 122, 122), **kw):
     e1 /= np.linalg.norm(e1)
     e2 = np.cross(e1, ax)
     t = np.linspace(0, 2 * np.pi, sides, endpoint=False)
-    rings = [c + (ax * h + (e1 * np.cos(t)[:, None] + e2 * np.sin(t)[:, None]) * q) * r for q, h in ((0.0, 0.0), (0.45, 0.06), (0.85, 0.22), (1.1, 0.42))]
-    for r0, r1 in zip(rings, rings[1:]):
-        for i in range(sides):
-            j = (i + 1) % sides
-            b.flat([r0[i], r0[j], r1[j], r1[i]], [(0, 1, 2, 3), (3, 2, 1, 0)], **kw)
+    out = e1 * np.cos(t)[:, None] + e2 * np.sin(t)[:, None]
+    q, h, rise = np.array([(0.0, 0.0, 0.0), (0.45, 0.06, 0.27), (0.85, 0.22, 0.6), (1.1, 0.42, 0.9)]).T  # radius, depth and slope of the bowl
+    pos = np.concatenate([c + (ax * b_ + out * a) * r for a, b_ in zip(q, h)])
+    nrm = np.concatenate([(ax - out * k) / np.hypot(1, k) for k in rise])
+    k = np.arange(sides)
+    a, d = np.concatenate([k + i * sides for i in range(3)]), np.concatenate([(k + 1) % sides + i * sides for i in range(3)])
+    tri = np.concatenate([np.stack([a, a + sides, d + sides], 1), np.stack([a, d + sides, d], 1)[sides:]])  # the innermost ring is one point
+    front = np.cross(pos[tri[0, 1]] - pos[tri[0, 0]], pos[tri[0, 2]] - pos[tri[0, 0]]) @ ax > 0
+    b.add(pos, nrm, tri if front else tri[:, ::-1], **kw)
+    b.add(pos, -nrm, tri[:, ::-1] if front else tri, **kw)
     return b.tube([foot, tuple(c)], 0.07, sides=5, color=post, mat=PAINT)
 
 

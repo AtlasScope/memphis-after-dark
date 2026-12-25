@@ -199,7 +199,7 @@ def alfreds_patio(bl):
         tent(b, f, top, s, out, w, cloth)
     tiki(bl, top, house, 11.2)
     for s, o in ((1.6, -1.3), (3.6, -2.6), (4.9, -1.2), (6.9, -3.2), (9.0, -1.4), (10.4, -2.6), (13.6, -1.2), (16.4, -1.3), (18.2, -2.4), (21.0, -1.3), (22.9, -2.2)):
-        table(f, top, s, o, (44, 44, 46))
+        table(f, top, s, o, (44, 44, 46), y=0.0)
     bl.place("alfreds_patio", "Alfred's patio", "Yard behind stuccoed arches with a deck and an outdoor bar at the corner of B.B. King Boulevard.", top=4.6)
 
 
@@ -449,7 +449,7 @@ def tin_roof(bl):
     # Counters with stools under the open windows
     for s0, s1 in (spans[0], spans[2]):
         for x in np.linspace(s0 + 0.5, s1 - 0.5, 5):
-            f.lathe([(0.17, 0), (0.03, 0.03), (0.03, 0.68), (0.17, 0.7), (0.17, 0.76), (0, 0.76)], center=fr.at(x, 0, 0.42), sides=8, color=(150, 152, 154), mat=METAL)
+            f.lathe([(0.17, 0), (0.03, 0.03), (0.03, 0.68), (0.17, 0.7), (0.17, 0.76), (0, 0.76)], center=fr.at(x, fr.foot(x, 0.42), 0.42), sides=8, color=(150, 152, 154), mat=METAL)
     side.wall(-SUNK, top, [], 0.2, color=wall, mat=BRICK)
     # Beside it the low part steps back from the street.
     LIT_wall(Front.of(bl, "tin_roof", 8), [], (132, 92, 76), 0.0, 5.3, True)

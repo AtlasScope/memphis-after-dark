@@ -61,7 +61,7 @@ export const bell = (x: number, school: number): number => {
   return x < 1 - s ? (0.9 * x) / (1 - s) : 0.9 + (0.1 * (x - 1 + s)) / s
 }
 
-export const KIND = { car: 0, single: 1, rig: 2, bus: 3 } as const
+export const KIND = { car: 0, single: 1, rig: 2, bus: 3, carriage: 4, pedicab: 5 } as const
 
 function choose(from: Share, x: number): Model {
   let sum = 0
@@ -88,6 +88,9 @@ export function make(kind: number, x: number): Make {
       const t = choose(SINGLES, at)
       m = { model: MODEL[t], trailer: 0, length: LENGTH[t]!, pull: 1.15, pace: 0.97 + spread * 0.1 }
     } else if (kind === KIND.bus) m = { model: MODEL.citybus, trailer: 0, length: LENGTH.citybus!, pull: 1.05, pace: 0.95 }
+    // Between a walk and a slow trot on the bigger streets, and what a strong pair of legs can pull
+    else if (kind === KIND.carriage) m = { model: MODEL.carriage, trailer: 0, length: LENGTH.carriage!, pull: 0.5, pace: 0.175 }
+    else if (kind === KIND.pedicab) m = { model: MODEL.pedicab, trailer: 0, length: LENGTH.pedicab!, pull: 0.7, pace: 0.26 }
     else {
       const t = choose(CARS, at)
       m = { model: MODEL[t], trailer: 0, length: LENGTH[t]!, pull: t === 'motorcycle' ? 2.6 : 1.9 + spread * 0.7, pace: 1.03 + spread * 0.2 }
@@ -97,5 +100,5 @@ export function make(kind: number, x: number): Make {
   return m
 }
 
-/** Slow visitors of Beale Street, who are not part of any count. */
+/** Bumper to bumper, or nose to wheel. */
 export const lengthOf = (m: Model): number => LENGTH[m] ?? RIG[m] ?? 5

@@ -5,6 +5,7 @@
 #define MODELS 20
 #define PATCHES 17  // from this model on a record stands for a piece of forest
 #define PINE 10
+#define SHRUB 16
 bool isEvergreen(int model) { return model == PINE || model == 11 || model == 14 || model == 19; } // magnolia, red cedar, a stand of pines
 uniform highp usampler2D tTree;
 uniform highp sampler2D tModel;   // first texel: height, radius; then two texels for each picture
@@ -75,6 +76,8 @@ float groundAt(vec2 xz) {
   vec2 off = abs(xz - uBendCenter.xz);
   return max(off.x, off.y) < 58.0 ? landAt(tLand, xz * 0.5) : landAt(tLandWide, xz * 0.125);
 }
+/** Bushes of the banks and woods, which drop all their leaves: the decoder gives them the earliest dates of their kind. */
+bool isBrush(Tree t) { return t.model == SHRUB && t.late < 0.25; }
 vec3 barkOf(Tree t) { return uBark[t.model].rgb * mix(0.85, 1.15, fract(t.yaw * 3.7)) * (1.0 - 0.42 * uWet); }
 
 /**
@@ -126,6 +129,11 @@ vec3 keyLight(vec3 p, float clear) {
 /** The same for a point of a crown, but for the shade of the crown itself, which inCrown() knows more evenly. */
 vec3 keyOn(Tree t, vec3 p) {
   return keyLight(p, max(t.R * 0.5 + 1.5 - dot(p - t.foot - vec3(0.0, t.H * 0.5, 0.0), uKeyDir), 0.35));
+}
+/** What hides the sky from a point, leaves and walls, passes some of the daylight on. `open`: how much of the sky is left. */
+vec3 handedOn(float open) {
+  vec3 sun = uKeyColor * uCloudShadow * uExposure;
+  return vec3(0.17, 0.165, 0.09) * (0.35 * skyIrradiance(vec3(0.0, 1.0, 0.0)) + sun * (0.19 * length(uKeyDir.xz) + 0.25 * max(uKeyDir.y, 0.0))) * (1.0 - open) / PI;
 }
 /**
  * Street lamps, light from the streets around, warm frontage; and in w how much of the sky reaches a point `h` above the

@@ -46,7 +46,7 @@ def comfort(p):
             f.wall(0, 2.1, g - 1, band, -0.9, **tone(white, 0.9))
             f.blocks([(2.1, 2.1, g - 1, band)], 0.0, -0.9, faces="l", **white).blocks([(0, 0.65, g - 1, band)], 0.0, -0.9, faces="fr", **white)
         else:
-            decks(f, base + 0.35, rows, storey, white, 1.05, 0.0, L, 0.08, 0.7, 9.0)
+            decks(f, base + 0.35, rows, storey, white, 1.05, 0.0, L, 0.08, 0.5, 9.0)
         # Street level: plain wall between piers, one wide way in for cars.
         gate = (34.4, 41.2) if i == 3 else (3.5, 9.5) if i == 1 else None
         for q, r in ([(0, gate[0]), (gate[1], L)] if gate else [(0, L)]):
@@ -104,7 +104,7 @@ def comfort(p):
             f.blocks([(m - 0.02, m + 0.02, lo, lo + 4.6)], 0.012, faces="f", fine=True, **tone(white, 0.8))
             if i in (3, 5):  # towards the river
                 for g_, look in ((orange, (236, 118, 36)), (yellow, (240, 178, 62))):
-                    f.sheet(shapely.affinity.translate(g_, m, 35.4), 0.1, 0.0, color=look, mat=PAINT, light=0.5, prog=WITH_POWER)
+                    f.sheet(shapely.affinity.translate(g_, m, 35.4), 0.1, 0.0, color=look, mat=PAINT, light=0.14, prog=WITH_POWER)
                 letters(f, "Comfort", m, 32.35, 1.12, paint(66, 72, 96), "bitter", 1.4, weight=800, out=0.14, depth=0.1)
                 letters(f, "INN", m, 31.0, 0.7, paint(66, 72, 96), "bitter", 1.4, weight=800, spacing=0.1, out=0.14, depth=0.1)
         f.blocks([(0, L, hi, hi + 0.28)], 0.14, -0.3, faces="ftb", **coping).blocks([(0, L, hi - 0.25, hi + 0.28)], 0.0, -0.3, faces="i", **coping)

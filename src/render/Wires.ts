@@ -5,8 +5,9 @@
  * a list of small integers: which bar of which support, or from which hold to which other. So thousands of spans cost two
  * draw calls, a new view only means a new list, and nothing is stored for a tower but its place and height.
  *
- * Whatever is thinner than a pixel is drawn a pixel wide and pale: exactly as much of the background is covered as the
- * real thing would cover, which neither flickers nor turns a fine wire into a black line.
+ * Whatever is thinner than a pixel is drawn a pixel wide and pale: as much of the background is covered as the real thing
+ * would cover, or up to 1.7 times as much where a pixel is coarser than the eye (plain() in wire_light). That neither
+ * flickers nor turns a fine wire into a black line.
  */
 import {
   CustomBlending,
@@ -31,6 +32,7 @@ import {
   ZeroFactor,
   type Scene,
 } from 'three'
+import { BAR, type Bars } from './bars'
 import { belongs, globals, SKY, SURFACE, type U } from './globals'
 import { LAYER_REFLECT, LAYER_SHADOW } from './Shadows'
 import type { Quality } from './quality'
@@ -68,9 +70,6 @@ export interface Supports {
   /** 1 on street poles that carry a lamp: they are drawn a little stouter, round the pole that comes with the lamp. */
   lamp: Uint8Array
 }
-
-/** Bars of all kinds, eleven numbers each: both ends with their radius, material, level, solidity. */
-export type Bars = Float32Array
 
 /** What a wire is; the thickness goes with it. */
 export const WIRE = { hv161: 0, hv500: 1, shield: 2, phase: 3, neutral: 4, cable: 5, hv115: 6, taut: 7 } as const
@@ -128,28 +127,30 @@ export class WireTables {
       a.data[o + 6] = s.lamp[i] ? 1.3 : 1
       a.data[o + 7] = ((i * 0.61803398875) % 1) as number
     }
-    const n = bars.length / 11
+    const n = bars.length / BAR
     const b = table(n * 3)
     for (let i = 0; i < n; i++) {
       const o = i * 12
-      const q = i * 11
+      const q = i * BAR
       for (let k = 0; k < 8; k++) b.data[o + k] = bars[q + k]!
       b.data[o + 8] = bars[q + 8]!
       b.data[o + 9] = bars[q + 10]!
       b.data[o + 10] = bars[q + 9]!
+      b.data[o + 11] = bars[q + 11]!
     }
     const rows = kinds.length
-    const size = new Float32Array(rows * 4)
+    const size = new Float32Array(rows * 8)
     const holds = new Float32Array(32 * rows * 4)
     kinds.forEach((k, i) => {
       size.set(k.size, i * 4)
+      size[(rows + i) * 4] = k.bars[0]
       k.holds.forEach((h, j) => holds.set(h.slice(0, 4), (i * 32 + j) * 4))
     })
     this.load = texture(new Float32Array(Math.max(lines, 1) * 4), Math.max(lines, 1), 1)
     this.uniforms = {
       tSupport: { value: texture(a.data, WIDE, a.rows) },
       tBar: { value: texture(b.data, WIDE, b.rows) },
-      tKind: { value: texture(size, rows, 1) },
+      tKind: { value: texture(size, rows, 2) },
       tHold: { value: texture(holds, 32, rows) },
       tLoad: { value: this.load },
       uSteps: { value: this.steps },
@@ -369,12 +370,7 @@ export class BarField extends List {
     if (!solid) this.mesh.layers.enable(LAYER_REFLECT)
   }
 
-  add(support: number, bar: number): void {
-    this.room(1)
-    this.data[this.n++] = ((support << 15) | bar) >>> 0
-  }
-
-  /** Neighbouring bars of one support. */
+  /** Neighbouring bars of one support, counted from the first bar of its kind. */
   run(support: number, first: number, count: number): void {
     this.room(count)
     for (let i = 0; i < count; i++) this.data[this.n++] = ((support << 15) | (first + i)) >>> 0

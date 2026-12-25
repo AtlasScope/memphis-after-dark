@@ -23,6 +23,7 @@ poly = shapely.Polygon
 BLACK, WHITE, IRON = paint(34, 35, 36), paint(214, 211, 203), paint(40, 42, 44)
 RED, BROWN, BUFF, PALE = brick(134, 74, 58), brick(112, 72, 58), brick(182, 154, 116), stone(204, 197, 182)
 NIGHT = (24, 27, 29)  # unlit shop glass
+WARM = 10  # program of walls and ceilings in the light of warm lamps, see `on` in solid.frag.glsl
 # Kitchens, bars and halls that are still open when the shops beside them leave one lamp on: the ids of their plots.
 LATE = frozenset("""orpheum amelia arcaderow m299 m303 m327 m345 m363 m396 m410 m495 m531 m314 m520 m522 m618 g78 g106 slider_inn vance115 wiseacre bbq
     guss vault m516 central_station arrive caption_hyatt hyatt_centric powerhouse_cinema old_dominick""".split())
@@ -84,18 +85,18 @@ def steps(bay):
 
 
 @functools.lru_cache(None)
-def units(seed, nx, nz, room, hours):
+def units(seed, nx, nz, room, hours, sign, most):
     """Numbers under which the renderer gives a shop the wanted room and hours: it draws both by chance from the number.
 
     A shop is one room behind two or three panes. hours: "late" open into the night, "evening" until half past ten, "shut" one
-    lamp left on at the back.
+    lamp left on at the back. sign: whether a small neon sign in it says that it is open.
     """
     lo, hi = ROOMS[room]
     r0, r1 = dict(late=(0.0, 0.24), evening=(0.27, 0.72), shut=(0.80, 1.0))[hours]
     found = []
-    for u in range(1, 90):
+    for u in range(1, most):
         trade = hash32(u * 7.7 + 3.0, seed * 173.0 + nx * 5 + nz * 11)
-        if lo < trade[0] < hi and r0 < hash13(u * 1.7 + 0.5, 9.0, seed * 311) < r1:
+        if lo < trade[0] < hi and (trade[1] > 0.46) == sign and r0 < hash13(u * 1.7 + 0.5, 9.0, seed * 311) < r1:
             found.append(u)
     return found
 
@@ -108,10 +109,13 @@ def steady(bay, nx, nz, late):
 
 
 def facing(f):
-    """The direction of a wall in town as whole numbers, the way the renderer mixes it into its chances."""
-    frame = getattr(f.b, "frame", None)
-    away = frame.u * f.o[0] + frame.v * f.o[1] if frame else f.o
-    return int(np.floor(round(away[0] * 127) / 127 * 4)), int(np.floor(round(-away[1] * 127) / 127 * 4))
+    """The direction of a wall in town as whole numbers, the way the renderer mixes it into its chances: after a file has rounded it."""
+    away = f.b.frame.u * f.o[0] + f.b.frame.v * f.o[1]
+    x, z = np.round(np.array((away[0], -away[1])) / np.abs(away).sum() * 127) / 127
+    y = 1 - abs(x) - abs(z)
+    x, z = x + min(y, 0) * (1 if x >= 0 else -1), z + min(y, 0) * (1 if z >= 0 else -1)
+    k = 4 / np.sqrt(x * x + y * y + z * z)
+    return int(np.floor(x * k)), int(np.floor(z * k))
 
 
 def cell(f, bay, spot):
@@ -124,12 +128,13 @@ def cell(f, bay, spot):
 def shop_cell(f, bay, seed, room, hours):
     """The next pane of a shop: panes from left to right look into one room, after every second or third begins another."""
     nx, nz = facing(f)
-    found = units(seed, nx, nz, room, hours) or units(seed, nx, nz, room, "evening") or [7]
-    seen = f.b.__dict__.setdefault("panes", {})
-    key = (nx, nz)
-    n = seen[key] = seen.get(key, -1) + 1
+    own = sum(map(ord, f.b.name))
     together = 2 if bay > 3.4 else 3
-    return found[(n // together + len(f.b.name) + sum(map(ord, f.b.name))) % len(found)] * together + n % together
+    most = min(200, int(1900 / (bay * together)))
+    found = units(seed, nx, nz, room, hours, own % 4 == 0, most) or units(seed, nx, nz, room, "evening", False, most) or [7]
+    seen = f.b.__dict__.setdefault("panes", {})
+    n = seen[nx, nz] = seen.get((nx, nz), -1) + 1
+    return found[(n // together + own) % len(found)] * together + n % together
 
 
 def eased(win):
@@ -162,13 +167,24 @@ def luma(color):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) @ (0.2126, 0.7152, 0.0722)
 
 
-def lit(look, e, prog=WITH_LAMPS):
+def lit(look, e, prog=WARM):
     """A surface under lamps. e: what a white wall would show there, kcd/m2, a number or a function of the points.
 
     `light` alone is what a surface sends out whatever its colour, so a brick wall would shine like a white one.
     """
     r = float(luma(look["color"]))
     return {**look, "light": (lambda x: e(x) * r) if callable(e) else e * r, "prog": prog}
+
+
+def underside(b, ring, y, source, e=0.0011, reach=2.0, steps=(0.0, 0.8, 2.0, 4.0, 30.0), **look):
+    """Ceiling over a pavement. source: plan of what lights it, a glass front or a row of lamps; from there the light fades within `reach` metres."""
+    source, whole = source if hasattr(source, "geom_type") else poly(ccw(source)), poly(ccw(ring)).buffer(0)
+    glow = lambda x: e * float(luma(look["color"])) * (0.12 + 0.88 * np.exp(-shapely.distance(shapely.points(x[:, 0], -x[:, 2]), source) / reach))
+    for a, c in zip(steps, steps[1:]):
+        band = whole.intersection(source.buffer(c, 4)).difference(source.buffer(a, 4) if a else source)
+        for g in shapely.get_parts(band):
+            if g.geom_type == "Polygon" and g.area > 1e-3:
+                flatten(b, g, lambda q: np.stack([q[:, 0], np.full(len(q), y), -q[:, 1]], 1), -UP, True, light=glow, prog=WARM, **look)
 
 
 def opened(f, holes, h0, h1, depth=0.2, out=0.0, s0=0.0, s1=None, reveal=None, sides="lrtb", fine=False, behind=None, **look):
@@ -224,6 +240,8 @@ def glass(f, s0, s1, h0, h1, out=0.0, cols=1, rows=1, frame=(46, 47, 48), tint=N
     name, free, at = f.b.name, False, None
     if look.get("shop"):
         room, show = SHOWN.get(name, ("store", (GOODS, MORE_GOODS)[sum(map(ord, name)) % 2]))
+        if show == DRESSED and h * rows < 1.9:  # a figure needs its head
+            show = GOODS
         hours = "late" if name in LATE else ("evening", "shut", "evening", "shut", "evening")[sum(map(ord, name)) % 5]
         look |= dict(level={"late": 0.0055, "evening": 0.0045, "shut": 0.0045}[hours], cool=0.0 if room == "bar" else 1.0, blinds=0.0)
         if plain:
@@ -360,7 +378,7 @@ def storey(f, h0, h1, holes, wall, frame=(206, 204, 196), cols=1, rows=2, depth=
     return f
 
 
-def washed(f, holes, h0, h1, light, depth=0.2, s0=0.0, s1=None, out=0.0, nodes=(), prog=WITH_LAMPS, **look):
+def washed(f, holes, h0, h1, light, depth=0.2, s0=0.0, s1=None, out=0.0, nodes=(), prog=WARM, **look):
     """Wall with square openings, cut finely enough to carry pools of light. light(s, h): kcd/m2; nodes: heights where it bends."""
     s1 = f.L if s1 is None else s1
     X = sorted({round(x, 3) for x in (s0, s1, *[a for q in holes for a in q[:2]])})
@@ -381,7 +399,7 @@ def pilasters(f, S, w, h0, h1, out, look, back=0.0, light=None, nodes=(0.0, 0.22
     """Flat fluted pilasters with plinth and capital. light(h): how a lamp at their foot leaves them, kcd/m2."""
     y0, y1 = h0 + foot, h1 - cap
     H = [y0 + (y1 - y0) * n for n in nodes]
-    glow = lambda q: {} if light is None else dict(light=lambda x: light(x[:, 1]), prog=WITH_LAMPS)
+    glow = lambda q: {} if light is None else dict(light=lambda x: light(x[:, 1]), prog=WARM)
     for a, c in zip(H, H[1:]):
         f.blocks([(s - w / 2, s + w / 2, a, c) for s in S], out, back, faces="flr", **look, **glow(0))
     f.blocks([(s - w / 2 - 0.07, s + w / 2 + 0.07, h0 - 1.6, y0) for s in S], out + 0.07, back, faces="flrt", **look, **glow(0))

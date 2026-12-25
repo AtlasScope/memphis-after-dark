@@ -7,17 +7,18 @@ barge has stood out from the bank like an arm (10 June 2025 at 18.7 ft). The bow
 in the harbor.
 
 How far the landing moves is worked out from the ground: the end of the gangway stays half a metre above the water. Put to
-the test with the berths of the Island Queen on eleven recorded days, that rule was right to about three metres for the new
-arrangement; for the old one at low water the photograph of 2021 and the recordings of October 2023 give a shorter way.
+the test with the berths of the Island Queen on recorded days, that rule misses them by 3 to 8 m in 2026, by 5 to 9 m in
+2021 and October 2023, by 11 m in November 2024, and by 25 m in March 2019, when the barges must have lain otherwise.
 """
 
 from functools import cache
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 from common import GAUGE_ZERO, RAW
 
-STAGES = tuple(range(-14, 51, 2))
+STAGES = tuple(range(-14, 49, 2))
 GANGWAY = 15.5  # metres
 # The new arrangement ends where its long barge would lie on the mud; then it is laid along the bank as it used to be.
 ARM_ABOVE = -7
@@ -154,49 +155,74 @@ def ease(x):
     return x * x * (3 - 2 * x)
 
 
-def moor(path, ahead, place):
-    """Brings an excursion boat to her berth whenever she rests near it, bow to the stones: her positions scatter by some metres and
-    no heading is sent. She backs out by her own length and comes round to her course in two minutes; on the way home she turns in
-    over the last hundred metres. `ahead` is how far the antenna stands ahead of her middle. Returns the largest move, metres."""
+def lane(place, stage, long=15.5):
+    """How far a boat can back straight out of her berth before she swings: until her bow is well clear of the boats beside her,
+    or until her stern comes to the shallow side of the harbor."""
     e, n, heading = place
     s, c = turn(heading)
-    e, n = e + s * ahead, n + c * ahead
-    near = path["still"] & (np.hypot(path["e"] - e, path["n"] - n) < 90)
+    far = np.arange(30, 44, 1.0)
+    deep = stage * 0.3048 - ground(e - s * (far + long), n - c * (far + long)) > 0.9
+    return float(far[deep].max()) if deep.any() else 30.0
+
+
+def moor(path, ahead, place, stage):
+    """Brings an excursion boat to her berth whenever she rests near it, bow to the stones: her positions scatter by some metres and
+    no heading is sent. She backs straight out, swings about her middle and falls in with her recorded course; on the way home she
+    does the same the other way round. `ahead` is how far the antenna stands ahead of her middle. Returns the largest move, metres."""
+    e, n, heading = place
+    s, c = turn(heading)
+    lie = np.radians(heading)
+    e0, n0, course = path["e"].copy(), path["n"].copy(), np.radians(path["h"])
+    off, slow = np.hypot(e0 - e - s * ahead, n0 - n - c * ahead), np.hypot(path["ve"], path["vn"]) < 0.15
+    near = (path["still"] & (off < 90)) | (slow & (off < 45))  # a record may end as she comes in, before she counts as at rest
     if not near.any():
         return 0.0
-    travel = np.r_[0, np.cumsum(np.hypot(np.diff(path["e"]), np.diff(path["n"])))]
+    back = lane(place, stage)
+    travel = np.r_[0, np.cumsum(np.hypot(np.diff(e0), np.diff(n0)))]
     edge = np.flatnonzero(np.diff(np.r_[0, near, 0]))
     rests = [(edge[0], edge[1] - 1)]
     for a, b in zip(edge[2::2], edge[3::2] - 1, strict=True):
-        if travel[a] - travel[rests[-1][1]] < 70:  # shifting her lines
+        if travel[a] - travel[rests[-1][1]] < 2 * back + 40:  # shifting her lines
             rests[-1] = (rests[-1][0], b)
         else:
             rests.append((a, b))
-    e0, n0, course, lie = path["e"].copy(), path["n"].copy(), np.radians(path["h"]), np.radians(heading)
     wrap = lambda x: (x + np.pi) % (2 * np.pi) - np.pi  # noqa: E731
+    middle = {"e": e0 - np.sin(course) * ahead, "n": n0 - np.cos(course) * ahead}
+    berth_at, astern = {"e": e, "n": n}, {"e": -s, "n": -c}
+    was = {key: v.copy() for key, v in middle.items()}
     for a, b in rests:
-        path["e"][a : b + 1], path["n"][a : b + 1], course[a : b + 1] = e, n, lie
+        for key, v in middle.items():
+            v[a : b + 1] = berth_at[key]
+        course[a : b + 1] = lie
         path["still"][a : b + 1] = True
     for i in range(len(rests) + 1):
         start, end = rests[i - 1][1] if i else 0, rests[i][0] if i < len(rests) else len(travel) - 1
         k = np.arange(start, end + 1)
+        if len(k) < 3:
+            continue
         gone = travel[k] - travel[start] if i else np.full(len(k), 1e6)
         left = travel[end] - travel[k] if i < len(rests) else np.full(len(k), 1e6)
-        # The way from the recorded place to the berth fades out over the water; on a short trip the one passes into the other.
-        for key, to, old in (("e", e, e0), ("n", n, n0)):
-            first, then = (to - old[start]) * (1 - ease(gone / 260)), (to - old[end]) * (1 - ease(left / 260))
-            path[key][k] = old[k] + (first * left + then * gone) / np.maximum(gone + left, 1e-6)
-        away = 0
+        # Beyond the lane she keeps to the recorded way, moved to where the lane ends; the move fades out over the water.
+        for key, v in middle.items():
+            first = berth_at[key] + astern[key] * back - np.interp(back, gone, was[key][k]) if i else 0.0
+            then = berth_at[key] + astern[key] * back - np.interp(-back, -left, was[key][k]) if i < len(rests) else 0.0
+            shift = first * (1 - ease((gone - back) / 260)) * left + then * (1 - ease((left - back) / 260)) * gone
+            v[k] = was[key][k] + shift / np.maximum(gone + left, 1e-6)
+            v[k] = np.where(gone < back, berth_at[key] + astern[key] * gone, v[k])
+            v[k] = np.where(left < back, berth_at[key] + astern[key] * left, v[k])
+            soft = gaussian_filter1d(v[k], 1.0, mode="nearest")
+            v[k] += (soft - v[k]) * np.clip(np.minimum(gone, left) / 15, 0, 1)
         if i:
-            away = min(int(np.searchsorted(gone, 28)), len(k) - 1)
-            clear = min(away + 8, len(k) - 1)
-            by = wrap(course[k[clear]] - lie)
-            course[k[:clear]] = lie + by * ease(np.clip(np.arange(clear) - away + 1, 0, None) / max(clear - away, 1))
-            away = clear
+            away = min(int(np.searchsorted(gone, back - 4)), len(k) - 1)
+            turned = np.clip((np.arange(len(k)) - away) * 15 / 240 + (gone - back + 4) / 180, 0, 1)
+            by = wrap(course[k[min(int(np.argmax(turned >= 1)) or len(k) - 1, len(k) - 1)]] - lie)
+            swing = turned < 1
+            course[k] = np.where(swing, lie + by * ease(turned), course[k])
         if i < len(rests):
-            home = max(away, int(np.argmax(left < 100)))
+            home = int(np.argmax(left < back + 90))
             by = wrap(lie - course[k[home]])
-            course[k[home:]] = course[k[home]] + by * ease(1 - left[home:] / max(left[home], 1e-6))
+            course[k[home:]] = course[k[home]] + by * ease((left[home] - left[home:]) / max(left[home] - back + 4, 1e-6))
+    path["e"], path["n"] = middle["e"] + np.sin(course) * ahead, middle["n"] + np.cos(course) * ahead
     path["h"] = np.degrees(np.unwrap(course))
     return float(np.hypot(path["e"] - e0, path["n"] - n0).max())
 

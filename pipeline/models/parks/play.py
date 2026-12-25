@@ -7,7 +7,7 @@ crawl through, reeds, a rope walk between three slatted towers, shade sails and 
 from .kit import *
 
 TRUNK = [(112, 62, 46), (98, 56, 44), (126, 72, 50), (84, 60, 54)]
-FUR, FUR_DARK = (168, 162, 152), (52, 50, 48)
+FUR, FUR_DARK = (184, 174, 158), (48, 46, 44)
 YELLOW, SLATE = (190, 150, 44), (84, 84, 84)
 TUBE = (182, 188, 192)
 
@@ -110,9 +110,9 @@ def slots(f, ring, rows, color=FUR_DARK):
         d = c - a
         w = ring[i % n, (j + 1) % m] - a
         w = w / np.linalg.norm(w)
-        out = np.cross(w, d)
+        out = np.cross(d, w)
         out /= np.linalg.norm(out)
-        mid = (a + ring[i % n, (j + 1) % m]) / 2 * 0.5 + (c + ring[min(i % n + 1, n - 1), (j + 1) % m]) / 2 * 0.5 + out * 0.035
+        mid = (a + ring[i % n, (j + 1) % m]) / 2 * 0.5 + (c + ring[min(i % n + 1, n - 1), (j + 1) % m]) / 2 * 0.5 + out * 0.02
         d = d / np.linalg.norm(d) * L / 2
         q = [mid - d - w * 0.035, mid - d + w * 0.035, mid + d + w * 0.035, mid + d - w * 0.035]
         quad(f, q, both=True, color=color)
@@ -185,33 +185,70 @@ def slide(b, f, a, way, drop, length):
             b.tube([p + side * s * 0.45, [p[0] + side[0] * s * 0.75, -0.2, p[2] + side[2] * s * 0.75]], 0.05, sides=6, color=(64, 70, 74), mat=PAINT)
 
 
+def fur(t, j):
+    """The otters are built of pale boards, no two quite alike."""
+    return tuple(np.array(FUR) * (0.90 + 0.14 * ((j * 5 + int(t * 17) * 3) % 7) / 6))
+
+
+def face(b, f, ring, eye, ear, nose, way):
+    """Eyes, ears, nose and whiskers on the last boards of a body with 16 sides; way: where the head points."""
+    for j in (14, 10):
+        ball(f, ring[eye][j], (0.055, 0.065, 0.055), sides=8, rows=5, color=(24, 22, 22))
+        ball(b, ring[ear][j], (0.10, 0.11, 0.08), sides=8, rows=5, color=(142, 134, 122))
+    ball(b, ring[nose][:-1].mean(0) + np.array(way) * 0.05, (0.17, 0.12, 0.13), sides=10, rows=6, color=(58, 60, 64))
+    side = ring[nose][0] - ring[nose][8]
+    side /= np.linalg.norm(side)
+    for s, j in ((1, 0), (-1, 8)):
+        for k in (-1, 0, 1):
+            root = ring[nose][j]
+            f.tube([root, root + side * s * 0.34 + np.array([0, 0.07 * k, 0]) - np.array(way) * 0.10], 0.007, sides=3, caps=False, color=(46, 44, 42))
+
+
+def paw(b, at, way):
+    """A broad flat foot with three toes."""
+    w = np.array(way, float) / np.linalg.norm(way)
+    s = np.cross((0, 1, 0), w)
+    ball(b, at, (0.24, 0.11, 0.24), sides=10, rows=5, color=FUR)
+    for k in (-1, 0, 1):
+        ball(b, np.asarray(at) + w * 0.20 + s * 0.14 * k, (0.085, 0.07, 0.085), sides=7, rows=5, color=(150, 142, 130))
+
+
+def slits(f, ring, first, last, seed):
+    """The light holes of a hollow animal: dark slits in every second board, set off from row to row."""
+    rng = np.random.default_rng(seed)
+    n = ring.shape[1] - 1
+    slots(f, ring, [(i, j, rng.uniform(0.26, 0.40)) for i in range(first, last) for j in range(n) if (i + j) % 2 == 0 and rng.random() < 0.72])
+
+
 def otter(b, f):
-    """Stands 4.3 metres tall and holds on to the trunk, which is on its -z side."""
-    s = spline([(0, -0.15, 0.55, 0.95, 0.85), (0, 0.7, 0.62, 1.08, 1.0), (0, 1.6, 0.55, 1.0, 0.92), (0, 2.5, 0.35, 0.78, 0.70), (0, 3.2, 0.18, 0.56, 0.52), (0, 3.65, 0.05, 0.50, 0.47)], 12)
-    ring = body(b, s, sides=14, up_=(0, 0, -1))
-    slots(f, ring, [(i, j, 0.34) for i, j in ((2, 1), (3, 4), (4, 0), (5, 3), (6, 6), (7, 2), (3, 7), (5, 8), (2, 10), (4, 12), (6, 11), (8, 5), (7, 9), (8, 13), (5, 13), (3, 13))])
-    ball(b, (0, 4.0, -0.12), (0.55, 0.44, 0.66), color=FUR)
-    ball(b, (0, 3.86, -0.64), (0.38, 0.23, 0.32), sides=10, rows=6, color=(184, 178, 168))
-    ball(b, (0, 3.98, -0.93), (0.13, 0.08, 0.08), sides=8, rows=5, color=(30, 28, 28))
+    """Stands 4.5 metres tall and holds on to the trunk, which is on its -z side, its nose up against the wood."""
+    s = spline([(0, -0.15, 0.55, 0.95, 0.85), (0, 0.7, 0.62, 1.08, 1.0), (0, 1.6, 0.55, 1.0, 0.92), (0, 2.5, 0.35, 0.78, 0.70), (0, 3.2, 0.18, 0.58, 0.54), (0, 3.75, 0.0, 0.55, 0.50), (0, 4.18, -0.28, 0.50, 0.44), (0, 4.42, -0.68, 0.32, 0.27), (0, 4.50, -0.98, 0.17, 0.14)], 19)
+    ring = body(b, s, sides=16, up_=(0, 0, -1), planks=fur)
+    slits(f, ring, 1, 12, 4)
+    face(b, f, ring, 15, 13, 18, (0, 0.25, -1))
     for x in (-1, 1):
-        ball(b, (x * 0.50, 4.20, 0.14), (0.09, 0.10, 0.08), sides=8, rows=5, color=(140, 134, 126))
-        ball(f, (x * 0.27, 4.12, -0.63), (0.06, 0.07, 0.05), sides=8, rows=5, color=(24, 22, 22))
-        body(b, spline([(x * 0.62, 2.55, 0.05, 0.24, 0.24), (x * 0.92, 2.35, -0.62, 0.21, 0.21), (x * 0.86, 2.62, -1.25, 0.17, 0.17), (x * 0.60, 2.85, -1.62, 0.15, 0.12)], 8), sides=8)
-        body(b, spline([(x * 0.62, 0.35, 0.2, 0.38, 0.34), (x * 0.80, 0.18, -0.45, 0.30, 0.20), (x * 0.84, 0.08, -0.95, 0.24, 0.10)], 7), sides=8)
-    body(b, spline([(0, 0.35, 1.3, 0.42, 0.34), (0.35, 0.20, 2.2, 0.34, 0.22), (1.1, 0.16, 2.9, 0.24, 0.15), (2.0, 0.14, 3.1, 0.10, 0.08)], 9), sides=9)
+        body(b, spline([(x * 0.62, 2.55, 0.05, 0.25, 0.25), (x * 0.92, 2.35, -0.62, 0.22, 0.22), (x * 0.86, 2.62, -1.25, 0.18, 0.18), (x * 0.60, 2.85, -1.62, 0.16, 0.13)], 8), sides=10)
+        ball(b, (x * 0.56, 2.90, -1.70), (0.20, 0.22, 0.12), sides=9, rows=5, color=FUR)
+        body(b, spline([(x * 0.62, 0.40, 0.25, 0.42, 0.38), (x * 0.82, 0.26, -0.35, 0.34, 0.25), (x * 0.86, 0.13, -0.85, 0.24, 0.12)], 7), sides=10)
+        paw(b, (x * 0.87, 0.10, -1.0), (x * 0.12, 0, -1))
+    body(b, spline([(0, 0.40, 1.2, 0.48, 0.38), (0.35, 0.24, 2.2, 0.36, 0.24), (1.1, 0.17, 2.9, 0.25, 0.16), (2.0, 0.14, 3.1, 0.09, 0.07)], 10), sides=10)
 
 
 def resting_otter(b, f):
     """Lies stretched out, head up towards -z, seven metres with its tail."""
-    s = spline([(0.3, 1.15, -2.5, 0.40, 0.40), (0.2, 0.95, -1.9, 0.50, 0.48), (0.0, 0.62, -1.0, 0.66, 0.58), (-0.15, 0.62, 0.2, 0.74, 0.62), (0.1, 0.55, 1.3, 0.62, 0.52), (0.6, 0.35, 2.3, 0.36, 0.30), (1.4, 0.24, 3.2, 0.24, 0.18), (2.4, 0.2, 3.7, 0.10, 0.09)], 18)
-    ring = body(b, s, sides=12)
-    slots(f, ring, [(i, j, 0.30) for i, j in ((3, 1), (4, 3), (5, 2), (6, 4), (7, 1), (8, 3), (9, 2), (10, 4), (5, 0), (7, 5), (9, 0))])
-    ball(b, (0.33, 1.45, -2.75), (0.46, 0.42, 0.55), color=FUR)
-    ball(b, (0.36, 1.33, -3.25), (0.27, 0.20, 0.26), sides=10, rows=6, color=(184, 178, 168))
+    s = spline([(0.36, 1.34, -3.42, 0.15, 0.12), (0.35, 1.38, -3.12, 0.30, 0.25), (0.33, 1.38, -2.72, 0.46, 0.40), (0.28, 1.12, -2.25, 0.46, 0.43), (0.18, 0.86, -1.7, 0.54, 0.50), (0.0, 0.66, -0.9, 0.68, 0.60), (-0.15, 0.64, 0.2, 0.76, 0.63), (0.1, 0.56, 1.3, 0.63, 0.53), (0.6, 0.35, 2.3, 0.36, 0.30), (1.4, 0.24, 3.2, 0.24, 0.18), (2.4, 0.2, 3.7, 0.10, 0.09)], 26)
+    # The body runs away from the nose, so the face is worked on the rings in reverse
+    ring = body(b, s, sides=16, planks=fur)
+    slits(f, ring, 9, 19, 9)
+    turned = np.roll(ring[:, :-1], 0, axis=1)
+    head = np.concatenate([turned, turned[:, :1]], axis=1)[::-1]
+    head = np.stack([head[:, (16 - j) % 16] for j in range(17)], axis=1)
+    face(b, f, head, 22, 20, 25, (0.05, 0.05, -1))
     for x in (-1, 1):
-        ball(b, (0.33 + x * 0.41, 1.62, -2.55), (0.08, 0.09, 0.07), sides=8, rows=5, color=(140, 134, 126))
-        ball(f, (0.33 + x * 0.24, 1.55, -3.13), (0.05, 0.06, 0.05), sides=8, rows=5, color=(24, 22, 22))
-        body(b, spline([(x * 0.55, 0.6, -1.3, 0.22, 0.22), (x * 0.95, 0.28, -1.75, 0.18, 0.16), (x * 0.95, 0.10, -2.4, 0.18, 0.08)], 6), sides=8)
+        body(b, spline([(x * 0.50, 0.62, -1.35, 0.26, 0.26), (x * 0.92, 0.32, -1.80, 0.20, 0.18), (x * 0.95, 0.13, -2.40, 0.18, 0.10)], 6), sides=10)
+        paw(b, (x * 0.95, 0.09, -2.55), (0, 0, -1))
+        body(b, spline([(x * 0.45, 0.50, 1.5, 0.28, 0.28), (x * 0.95, 0.26, 1.35, 0.22, 0.18), (x * 1.18, 0.12, 0.9, 0.17, 0.10)], 6), sides=10)
+        paw(b, (x * 1.20, 0.09, 0.78), (x * 0.2, 0, -1))
 
 
 def sturgeon(b, f):

@@ -1,6 +1,7 @@
 """Puts the park models into shared meshes and publishes them with their places."""
 from . import batture, bluff, canopy, cobbles, edges, heritage, landing, moving, north, pavilions, play, street_side, terrace
 from .kit import *
+import flyway  # noqa: E402
 import hall  # noqa: E402
 
 

@@ -169,7 +169,7 @@ def water(S, F):
     turned(b, c, [(3.0, LAKE + 2.95), (3.0, LAKE + 3.1), (0.0, LAKE + 4.7)], 8, soft=False, color=(86, 84, 80), mat=WOOD)
     # Pool terrace.
     T = S.frame(17470.0, -4400.0)
-    carpet(b, T.rect(-28.0, 26.5, -3.5, 50.0), S.origin, 0.2, 6, color=(168, 158, 142), mat=CONCRETE, skirt=0.4)
+    carpet(b, T.rect(-28.0, 26.5, -3.5, 50.0), S.origin, 0.2, 6, color=(168, 158, 142), mat=CONCRETE, rim=True)
     g = S.ground(T(-14.5, 39)) + 0.24
     lid(b, T.rect(-19.0, 31.2, -9.8, 47.4), g, color=(190, 188, 180), mat=CONCRETE)
     lid(b, T.rect(-18.6, 31.6, -10.2, 47.0), g + 0.02, color=(70, 160, 176), mat=POOL)

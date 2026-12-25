@@ -36,8 +36,8 @@ def mlgw_garage(p):
                 f.wall(a, b, -3.0, 5.05, **CONC)
         if gate is not None:
             f.wall(gate, gate + 7.0, 3.4, 5.05, **CONC)
-            f.hollow(gate, gate + 7.0, -3.0, 3.4, 8.0, sides="lrt", light=0.0008, prog=WITH_LAMPS, **CONC)
-            f.wall(gate, gate + 7.0, -3.0, 3.4, -8.0, light=0.0008, prog=WITH_LAMPS, **CONC)
+            f.hollow(gate, gate + 7.0, -3.0, 3.4, 8.0, sides="lrt", light=0.0008, prog=WARM, **CONC)
+            f.wall(gate, gate + 7.0, -3.0, 3.4, -8.0, light=0.0008, prog=WARM, **CONC)
             f.blocks([(gate + 0.3, gate + 6.7, 2.7, 3.1)], 0.25, 0.1, faces="flrtb", **paint(214, 176, 60))
     main.text("DOWNTOWN COMMUNITY OFFICE", 15.0, 4.36, 0.36, 0.05, "barlow", weight=600, color=(40, 84, 150), mat=PAINT, fine=True, depth=0.03, curve=2)
     y = south.low(94.0)

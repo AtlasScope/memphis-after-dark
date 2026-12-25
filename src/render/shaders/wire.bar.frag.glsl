@@ -21,7 +21,7 @@ float discs(float along, float px) {
 void main() {
   int look = int(vLook.x + 0.5), stuff = look & 15;
   float tone = vLook.z;
-  vec3 albedo = vec3(0.205, 0.212, 0.216) * (0.82 + 0.36 * tone); // zinc that has stood in the rain for years
+  vec3 albedo = vec3(0.243, 0.25, 0.254) * (0.82 + 0.36 * tone); // zinc that has stood in the rain for years
   float shine = 0.07, rough = 0.62, metal = 0.15;
   if (stuff == 1) { albedo = mix(vec3(0.115, 0.066, 0.043), vec3(0.15, 0.085, 0.055), tone); shine = 0.03; rough = 0.85; metal = 0.0; }
   else if (stuff == 2) { albedo = mix(vec3(0.085, 0.062, 0.046), vec3(0.205, 0.175, 0.145), tone); shine = 0.02; rough = 0.92; metal = 0.0; }
@@ -55,6 +55,7 @@ void main() {
   float wide = vPlace.y;
   bool beads = stuff == 3 || stuff == 8;
   if (beads) wide *= discs(vPlace.z, vPlace.w);
+  if (stuff <= 1 || beads) wide = plain(wide);
   float cover = coverOf(vPlace.x, wide) * vLook.y;
   if (stuff == LACE_BAR && vLook.y > 0.0) {
     // Front and back face, whose zigzags cross

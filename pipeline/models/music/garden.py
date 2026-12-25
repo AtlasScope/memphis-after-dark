@@ -176,11 +176,11 @@ def meditation(S):
         flatten(b, g, lambda q: up_all(q, y + 0.22), UP, color=(52, 74, 40), mat=PLANTING)
         edge(b, g, lambda q, o: up_all(q, o), y, y + 0.22, color=(150, 140, 124), mat=STONE)
     # Fountain: blue basin, one tall jet and rings of small ones, iron fence with bowls on posts.
-    lit = dict(light=0.05, prog=WITH_LAMPS)
+    lit = dict(light=0.006, prog=WITH_LAMPS)
     turned(b, c, [(2.5, y - 0.35), (2.5, y + 0.12), (2.82, y + 0.12), (2.82, y - 0.1)][::-1], 28, color=(186, 178, 164), mat=CONCRETE, soft=False)
     lid(b, arc(c, 2.5, 0, 360, 28)[:-1], y - 0.1, color=(24, 104, 150), mat=POOL)
     turned(b, c, [(2.5, y - 0.1), (2.5, y + 0.1)], 28, inside=True, color=(60, 140, 186), **lit)
-    spray = dict(color=(214, 228, 236), mat=GLASS, light=0.02, prog=WITH_LAMPS)
+    spray = dict(color=(214, 228, 236), mat=GLASS, light=0.003, prog=WITH_LAMPS)
     for r, n, h in ((0.0, 1, 1.5), (0.9, 6, 0.8), (1.75, 10, 0.45)):
         for k in range(n):
             q = c + r * np.array([np.cos(2 * np.pi * k / n), np.sin(2 * np.pi * k / n)])
@@ -272,7 +272,7 @@ def pergola(S, m, y):
                     a0 = k * 2.4 + i
                     s, z = f.L / 2 + 0.3 * np.cos(a0) * (k / 14), 0.45 + (h - 0.8) * (0.15 + 0.75 * ((k * 0.618) % 1))
                     pane = shapely.Point(s, z).buffer(0.13, quad_segs=2).intersection(hole)
-                    f.sheet(pane, -0.15, fine=True, color=colors[(k + i) % 4], mat=GLASS, light=0.006, prog=WITH_LAMPS)
+                    f.sheet(pane, -0.15, fine=True, color=colors[(k + i) % 4], mat=GLASS, light=0.0024, prog=WITH_LAMPS)
         prism(b, [*arc(m, 8.47, A[i] - 0.9, A[i] + 0.9, 1), *arc(m, 8.9, A[i] + 0.9, A[i] - 0.9, 1)], y - 1.0, y + 0.38 + max(h, steps[max(i - 1, 0)]) + 0.14, **RED)
     for a in (200, 236, 306, 342):  # figures against the wall
         p = arc(m, 7.95, a, a, 1)[0]

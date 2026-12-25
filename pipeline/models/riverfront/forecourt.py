@@ -35,13 +35,14 @@ def carts(fine, a, c, count):
 def rock(fine, c, size, height, color, seed):
     """A half sunk boulder: broken faces whose edges the weather has rounded."""
     rng = np.random.default_rng(seed)
-    n, m = 28, 13
+    n, m = 44, 20
     t, h = np.meshgrid(np.arange(n) * 2 * np.pi / n, np.linspace(-0.45, np.pi / 2, m))
     way = np.stack([np.cos(h) * np.cos(t), np.sin(h), -np.cos(h) * np.sin(t)], -1).reshape(-1, 3)
     cut = rng.normal(size=(17, 3))
     cut /= np.linalg.norm(cut, axis=1, keepdims=True)
     near = np.maximum(way @ cut.T, 1e-3) / rng.uniform(0.8, 1.05, 17)  # planes around the middle, blended where they meet
-    r = np.sum(near**14, 1) ** (-1 / 14) * (1 + rng.normal(0, 0.012, len(way)))
+    waves = [np.sin(way @ rng.normal(size=(3, 7)) * w + rng.uniform(0, 6, 7)).mean(1) for w in (3.0, 7.0, 13.0, 5.0)]
+    r = np.sum(near**14, 1) ** (-1 / 14) * (1 + 0.1 * waves[0] + 0.07 * waves[1] + 0.05 * waves[2] + rng.normal(0, 0.006, len(way)))
     p = way * np.minimum(r, 1.25)[:, None] * (size[0], height, size[1]) + up(c[:2], c[2])
     i = np.arange(n * (m - 1)).reshape(m - 1, n)
     j = np.roll(i, -1, 1)
@@ -52,7 +53,8 @@ def rock(fine, c, size, height, color, seed):
         np.add.at(normal, tri[:, k], way)
     normal[-n:] = normal[-n:].sum(0)
     p[-n:] = p[-n:].mean(0)
-    tone = np.array(color) * (1 + rng.normal(0, 0.05, (len(p), 1)) - 0.12 * (p[:, 1:2] < c[2] + 0.3 * height))
+    stain = 0.35 * waves[3] + 0.25 * waves[2] + rng.normal(0, 0.07, len(p)) - 0.15 * (p[:, 1] < c[2] + 0.25 * height)
+    tone = np.array(color) * (1 + stain[:, None])
     fine.add(p, normal / np.linalg.norm(normal, axis=1, keepdims=True), tri, color=np.clip(tone, 0, 255), mat=MATTE)
 
 
@@ -86,8 +88,8 @@ def easel(fine, c, heading, face):
 
 def draw(b, fine):
     carts(fine, (21.6, -86.1, -1.02), (20.35, -80.4, -0.98), 22)
-    rock(fine, (15.0, -90.8, -0.9), (0.95, 0.5), 0.42, (186, 170, 146), 4)
-    rock(fine, (17.6, -91.9, -0.95), (1.05, 0.75), 0.6, (158, 116, 88), 9)
+    rock(fine, (15.0, -90.8, -0.9), (0.95, 0.5), 0.42, (160, 148, 130), 4)
+    rock(fine, (17.6, -91.9, -0.95), (1.05, 0.75), 0.6, (134, 101, 79), 9)
     board(fine, (16.21, -91.89, -0.93), -75.0, 0.62, 0.95, 1.0, (222, 212, 164))
     b.lathe([(0.0, -0.08), (0.12, 0.0), (0.0, 0.1)], up((16.21, -91.89), 1.1), sides=8, color=(92, 62, 40), mat=PAINT)
     board(fine, (25.14, -96.03, -1.14), 170.0, 0.9, 1.15, 0.0, (150, 118, 82), (108, 82, 58))

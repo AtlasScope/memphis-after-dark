@@ -153,9 +153,9 @@ Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f, float slant) {
   } else if (pat == PICKETS) {
     k.cover = max(stripes(p.x, P, 0.022, f.x), max(1.0 - band(p.y, h - 0.03, f.y), 0.0));
   } else if (pat == MESH) {
-    // Posts and rails with welded wire between them
+    // Posts and rails with a coarse grille between them: what shows of it in photographs is two thirds steel
     float frame = max(stripes(p.x + 0.025, P, 0.05, f.x), 1.0 - band(p.y, h - 0.03, f.y));
-    float wire = both(stripes(p.x, 0.05, 0.004, f.x), stripes(p.y, 0.05, 0.004, f.y));
+    float wire = both(stripes(p.x, 0.05, 0.02, f.x), stripes(p.y, 0.05, 0.02, f.y));
     k.cover = max(frame, wire);
     k.tone *= mix(0.8, 1.0, frame);
   } else if (pat == GRATING) {

@@ -26,7 +26,7 @@ def covers(rec):
         reach = np.minimum(0.3 * rec["period"], 1.4 * half)
         c = np.ones(len(pat))
         for p, v in ((LATTICE, 0.24 + 0.76 * e), (ZIGZAG, 0.16 + 0.84 * e), (OVALS, 1 - (4 * reach - 0.86 * half) * half / (2 * h * rec["period"])), (BATTENS, 0.42), (NONE, 0.0), (PICKETS, 0.24),
-                     (MESH, 0.22), (TIES, 0.58), (GRATE, 0.6), (DIAMONDS, 0.36), (POSTS, 0.07), (GRATING, 0.3), (EDGES, np.minimum(0.07 / h, 1.0))):
+                     (MESH, 0.66), (TIES, 0.58), (GRATE, 0.6), (DIAMONDS, 0.36), (POSTS, 0.07), (GRATING, 0.3), (EDGES, np.minimum(0.07 / h, 1.0))):
             m = pat == p
             c[m] = np.broadcast_to(v, len(pat))[m]
         return c

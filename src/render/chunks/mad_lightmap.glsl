@@ -25,7 +25,8 @@ vec3 lightYard = vec3(0.93, 1.0, 0.98);
 float yardAge(vec2 en) {
   float old = min(fract(uLightFarRect.w) * 2.5, 1.0);
   float edge = mix(0.66 * sqrt(old), 1.0 - 0.66 * sqrt(1.0 - old), smoothstep(0.35, 0.65, old)); // so that this share of the city lies below it
-  return old > 0.0 ? 1.0 - smoothstep(edge - 0.02, edge + 0.02, vnoise(en / 260.0 + 71.3)) : 0.0;
+  float ramps = max(abs(en.x - 7900.0) / 1500.0, abs(en.y + 10300.0) / 2200.0); // those of the airport all have the same new lamps
+  return old > 0.0 ? smoothstep(1.0, 1.1, ramps) * (1.0 - smoothstep(edge - 0.02, edge + 0.02, vnoise(en / 260.0 + 71.3))) : 0.0;
 }
 
 /** Colour of the lamps of a car park or yard. Every owner buys his own, so it changes from lot to lot, not from post to post: neutral or cool LED, and among the old ones greenish metal halide or sodium. */

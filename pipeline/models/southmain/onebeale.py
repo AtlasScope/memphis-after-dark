@@ -100,9 +100,9 @@ def hyatt_centric(p):
     for f in (front, beale, river, court_b, court_f, south):
         f.blocks([(0, f.L, top - 0.02, top + 0.1)], 0.02, -0.3, faces="ftb", **paint(120, 122, 122))
     lid(p.b, ring, top - 0.6, color=(206, 208, 208), mat=MATTE)
-    flatten(p.b, poly(ccw(ring)), lambda q: np.stack([q[:, 0], np.full(len(q), 4.0), -q[:, 1]], 1), -UP, True, color=(206, 200, 188), mat=PAINT, light=0.0011, prog=WITH_POWER, ao=0.75)
     # Glass ground floor behind round concrete columns.
     base = [(6.6, 2.2), (30.0, 2.6), P(4.6, 4.8), P(9.0, 3.4), P(54.0, 3.4), P(54.0, 14.5), (32.0, 15.6), (6.6, 15.6)]
+    underside(p.b, ring, 4.0, base, color=(206, 200, 188), mat=PAINT, ao=0.75)
     glow = dict(frame=(96, 98, 100), use=SHOP, level=0.018, blinds=0.04, bar=0.05)
     for f in p.faces(base):
         if f.L > 1:
@@ -133,7 +133,7 @@ def hyatt_centric(p):
     Q = [np.array(q) for q in (q0, q1, q2, q3)]
     a, b, c_, d = Q
     y0 = [lo, lo, hi, hi]
-    for t, look in ((0.9, dict(color=(46, 48, 50), mat=METAL)), (0.0, dict(color=(132, 82, 46), mat=WOOD, light=0.001, prog=WITH_POWER))):
+    for t, look in ((0.9, dict(color=(200, 198, 190), mat=MATTE)), (0.0, dict(color=(132, 82, 46), mat=WOOD, light=0.001, prog=WITH_POWER))):
         v = [up(q, h + t) for q, h in zip(Q, y0)]
         order = [0, 1, 2, 3] if t else [3, 2, 1, 0]
         quads(p.b, [[v[i] for i in order]], [[(0, 0), (43, 0), (43, 16), (0, 16)]], **look)
@@ -476,7 +476,7 @@ def mobility_center(p):
         """Folded sheet: a ribbed panel from afar, single blades from near."""
         L = s1 - s0
         n = max(1, int(round(L / step)))
-        f.sheet(box(s0, y0, s1, y1).difference(slits) if slits is not None else box(s0, y0, s1, y1), 0.0, 0.0, light=lambda x: seep(x, k * min(1.0, 0.25 + 2.0 * float(luma(look["color"])))), prog=WITH_LAMPS, **look)
+        f.sheet(box(s0, y0, s1, y1).difference(slits) if slits is not None else box(s0, y0, s1, y1), 0.0, 0.0, light=lambda x: seep(x, k * min(1.0, 0.25 + 2.0 * float(luma(look["color"])))), prog=WARM, **look)
         f.blocks([(s0 + L * (i + 0.5) / n - 0.035, s0 + L * (i + 0.5) / n + 0.035, y0 - 0.1, y1 + 0.1) for i in range(n)], out, 0.0, faces="flr", fine=True, **(look | dict(mat=PAINT)))
 
     def dashes(s0, s1, seed):
@@ -489,7 +489,7 @@ def mobility_center(p):
     q = dashes(18.0, 97.0, 6)
     cut = poly([(36.0, h0 - 0.5), (52.0, h0 - 0.5), (46.0, top + 1), (41.5, top + 1)])
     s = box(0, h0 - 0.2, peabody.L - 9.0, top + 0.2).difference(cut).difference(q)
-    peabody.sheet(s, 0.0, 0.0, light=lambda x: seep(x, 0.4), prog=WITH_LAMPS, **rust)
+    peabody.sheet(s, 0.0, 0.0, light=lambda x: seep(x, 0.4), prog=WARM, **rust)
     blades = [x for x in np.arange(0.3, peabody.L - 9.2, 0.42)]
     rows = []
     for x in blades:
@@ -569,7 +569,7 @@ def zigzag(p, f, conc):
             for o in (lo - 0.2, hi + 0.35):
                 p.b.beam(f.at(a, max(ya, 1.6) + 2.95, o), f.at(b, yb + 2.95, o), 0.1, 0.36, **steel)
             quads(p.b, [[f.at(b, yb + 3.1, lo - 0.2), f.at(a, max(ya, 1.6) + 3.1, lo - 0.2), f.at(a, max(ya, 1.6) + 3.1, hi + 0.35), f.at(b, yb + 3.1, hi + 0.35)]], **steel)
-            quads(p.b, [[f.at(a, max(ya, 1.6) + 2.9, lo - 0.2), f.at(b, yb + 2.9, lo - 0.2), f.at(b, yb + 2.9, hi + 0.35), f.at(a, max(ya, 1.6) + 2.9, hi + 0.35)]], light=0.0011, prog=WITH_LAMPS, **soffit)
+            quads(p.b, [[f.at(a, max(ya, 1.6) + 2.9, lo - 0.2), f.at(b, yb + 2.9, lo - 0.2), f.at(b, yb + 2.9, hi + 0.35), f.at(a, max(ya, 1.6) + 2.9, hi + 0.35)]], light=0.0011, prog=WARM, **soffit)
         p.b.beam(f.at(a, ya - 0.5, hi + 0.06), f.at(b, yb - 0.5, hi + 0.06), 0.05, 0.05, color=(255, 252, 246), mat=LAMP, light=2.2, prog=WITH_LAMPS)
         if abs(yb - ya) < 0.01:
             for s in (a - 0.3, b + 0.3):
@@ -597,8 +597,8 @@ def ground_floor(p, beale, main, peabody, front, conc):
     front.wall(9.0, 30.0, -4.0, 3.75, -0.7, **conc)
     peabody.wall(0.0, 34.0, -4.0, 3.75, -0.7, **conc)
     peabody.wall(54.0, peabody.L, -4.0, 3.75, -0.7, **conc)
-    peabody.hollow(34.0, 54.0, -3.0, 3.75, 9.0, sides="lrt", light=0.0009, prog=WITH_LAMPS, **conc)
-    peabody.wall(34.0, 54.0, -3.0, 3.75, -9.0, light=0.0009, prog=WITH_LAMPS, **conc)
+    peabody.hollow(34.0, 54.0, -3.0, 3.75, 9.0, sides="lrt", light=0.0009, prog=WARM, **conc)
+    peabody.wall(34.0, 54.0, -3.0, 3.75, -9.0, light=0.0009, prog=WARM, **conc)
     for f in (beale, main, front):
         for s in np.arange(1.0, f.L, 8.2):
             f.blocks([(s - 0.35, s + 0.35, -2.5, 3.75)], 0.35, -0.4, faces="flr", **conc)
@@ -626,7 +626,7 @@ def mlgw(p):
     for f in p.faces(inner):
         n = int(round(f.L / 2.4))
         f.win(0, f.L, -0.2, y0, 1, n, dict(w=f.L / n - 0.08, h=3.9, mull=(0, 0.68), recess=0.0, bar=0.06, frame=(84, 86, 90), use=OFFICE, level=0.012, blinds=0.1), **paint(84, 86, 90))
-    flatten(p.b, poly(ring), lambda q: np.stack([q[:, 0], np.full(len(q), y0), -q[:, 1]], 1), -UP, True, color=(176, 172, 162), mat=PAINT, light=0.0008, prog=WITH_LAMPS, ao=0.7)
+    underside(p.b, ring, y0, inner, e=0.0009, color=(176, 172, 162), mat=PAINT, ao=0.7)
     roof(p.b, grow(ring, 0.3), top - 0.5, top + 0.1, 0.4, (160, 164, 166), pale, pale)
     c = (25.2, 34.4)
     house(p.b, rect(c[0] - 8, c[1] - 17, c[0] + 8, c[1] - 1), top - 0.5, 26.0, paint(130, 132, 134), (150, 152, 152), 0.3)

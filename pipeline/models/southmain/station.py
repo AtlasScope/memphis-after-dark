@@ -76,14 +76,14 @@ def base_front(f, bays, piers, attic, kinds, name=None, caps=(False, False), bla
     f.b.ground = None
     gaps = [(a, b) for a, b in zip(bays, bays[1:]) if b - a < 5.0]
     pilasters(f, [round((a + b) / 2, 3) for a, b in gaps], gaps[0][1] - gaps[0][0] - OPEN - 0.05, 0.0, SPRING + 0.1, 0.0, LIME, back=-0.7, light=wash)
-    glow = dict(light=lambda x: wash(x[:, 1]), prog=WITH_LAMPS)
+    glow = dict(light=lambda x: wash(x[:, 1]), prog=WARM)
     for a, b, o in piers:
         for y0, y1 in ((-1.6, 1.0), (1.0, 3.2), (3.2, 6.0), (6.0, SPRING + 0.1)):
             f.blocks([(a, b, y0, y1)], o, -0.7, faces="flr", **glow, **LIME)
         f.blocks([(a - 0.05, b + 0.05, -1.6, 0.5), (a - 0.05, b + 0.05, SPRING - 0.38, SPRING - 0.26), (a - 0.05, b + 0.05, SPRING - 0.1, SPRING + 0.1)], o + 0.08, -0.7, faces="flrtb", **glow, **LIME)
     for c, kind in zip(bays, kinds):
         filling(f, c, kind)
-    f.blocks([(0, L, SPRING + 0.1, ATTIC - 0.18)], 0.03, -0.72, faces="fb", light=0.0002, prog=WITH_LAMPS, **LIME)
+    f.blocks([(0, L, SPRING + 0.1, ATTIC - 0.18)], 0.03, -0.72, faces="fb", light=0.0002, prog=WARM, **LIME)
     f.run([(0.0, 0.0), (0.05, 0.0), (0.05, 0.4), (0.0, 0.4)], SPRING + 0.62, out=0.03, caps=caps, **LIME)
     f.run([(0.0, 0.0), (0.27, 0.0), (0.27, 0.18), (-0.2, 0.18)], ATTIC - 0.18, out=0.03, caps=caps, **LIME)
     up_light = lambda s, h: 0.0002 + 0.0011 * np.exp(-(h - ATTIC) / 0.9)
@@ -125,7 +125,7 @@ def tower_side(f, C, lit, rows=5, cream=True):
 
 def crown(f, s0=0.0, caps=(False, False)):
     """Cream terracotta: architrave, frieze with a roundel over every pier, dentils, cornice, a crest of palmettes. Turns the corners."""
-    L, light = f.L, dict(light=0.00055, prog=WITH_LAMPS)
+    L, light = f.L, dict(light=0.00055, prog=WARM)
     f.run([(0.0, 0.0), (0.16, 0.0), (0.16, 0.3), (0.0, 0.3)], 32.7, s0, caps=caps, **LIME)
     f.wall(s0, L, 33.0, 34.25, 0.04, **LIME, **light)
     disc = shapely.union_all([shapely.Point(s, 33.6).buffer(0.3, 5).difference(shapely.Point(s, 33.6).buffer(0.17, 4)) for s in f.row(2.45, s0, L)])
@@ -413,7 +413,7 @@ def platform(p):
     for a, b, i in ((-2.35, 0.0, 1), (0.0, 2.35, -1)):
         h0, h1 = (h + 0.45, h) if i > 0 else (h, h + 0.45)
         quads(p.b, [[up((0, a), h0 + 0.12), up((L, a), h0 + 0.12), up((L, b), h1 + 0.12), up((0, b), h1 + 0.12)]], **tin)
-        quads(p.b, [[up((L, a), h0), up((0, a), h0), up((0, b), h1), up((L, b), h1)]], color=(150, 148, 138), mat=PAINT, light=0.0012, prog=WITH_LAMPS)
+        quads(p.b, [[up((L, a), h0), up((0, a), h0), up((0, b), h1), up((L, b), h1)]], color=(150, 148, 138), mat=PAINT, light=0.0012, prog=WARM)
     for v in (-2.35, 2.35):
         p.b.beam(up((0, v), h + 0.42), up((L, v), h + 0.42), 0.1, 0.26, **steel)
     p.b.beam(up((0, 0), h - 0.14), up((L, 0), h - 0.14), 0.16, 0.3, **steel)

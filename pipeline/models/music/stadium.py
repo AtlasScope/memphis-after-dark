@@ -165,12 +165,12 @@ def turf(S, B):
     b, d = S.main, S.fine
     h = 0.16
     lawn = [tuple(B.o.at(s, -15.0)) for s in np.linspace(0, B.o.L, 90, endpoint=False)]
-    lid(b, B.ring(lawn), FIELD + h, color=(38, 62, 28), mat=TURF)
+    lid(b, B.ring(lawn), FIELD + h, color=(38, 62, 28), mat=MATTE)  # artificial, so not TURF, which turns to straw in winter
     q = lambda u0, u1, v0, v1, k=0.0: B.up(np.array([(u0, v0), (u1, v0), (u1, v1), (u0, v1)]), h + k)
     X, V = 54.864, 24.384
     for s in (-1, 1):
         a, c = sorted((s * 45.72, s * X))
-        quads(b, [q(a, c, -V, V, 0.02)], color=(22, 58, 112), mat=TURF)
+        quads(b, [q(a, c, -V, V, 0.02)], color=(22, 58, 112), mat=MATTE)
     w = 1.83
     for r in ((-X - w, X + w, V, V + w), (-X - w, X + w, -V - w, -V), (-X - w, -X, -V, V), (X, X + w, -V, V)):
         quads(b, [q(*r, 0.03)], **LINE)
@@ -215,17 +215,23 @@ def inner(s_angle):
     return -16.6 - 2.0 * e ** 1.5
 
 
+def openings(B):
+    """Along the front of the upper stand: both its ends, the stairs with their openings, the openings of the upper ring."""
+    first, last = B.o.of(CUT[0]), B.o.of(CUT[1])
+
+    def along(e, n):
+        x, y = np.asarray(B.S.local([(7529 + e, -2648 + n)])[0]) - np.asarray(B.F(0, 0))
+        a = np.radians(-53.8)
+        return B.o.near(x * np.cos(a) + y * np.sin(a), -x * np.sin(a) + y * np.cos(a))
+
+    doors = [along(*q) for q in DOORS]
+    return first, last, sorted(s if s >= first - 1 else s + B.o.L for s in doors), [along(*q) for q in UPPER]
+
+
 def stands(S, B):
     b, d, o = S.main, S.fine, B.o
     ang = lambda s: np.degrees(np.arctan2(*(o.at(s, 0.0)[::-1]))) % 360
-    first, last = o.of(CUT[0]), o.of(CUT[1])
-    doors = []
-    for e, n in DOORS:
-        x, y = np.asarray(B.S.local([(7529 + e, -2648 + n)])[0]) - np.asarray(B.F(0, 0))
-        a = np.radians(-53.8)
-        s = o.near(x * np.cos(a) + y * np.sin(a), -x * np.sin(a) + y * np.cos(a))
-        doors.append(s if s >= first - 1 else s + o.L)
-    doors = sorted(doors)
+    first, last, doors, upper = openings(B)
     cuts = [first, *doors, last]
     T = [t for t, _ in RISE if t >= -1.79 and t < 55]
     low, high = dict(color=(112, 122, 140), mat=CORRUGATED), dict(color=(150, 154, 158), mat=CORRUGATED)
@@ -295,10 +301,7 @@ def stands(S, B):
     # Openings to the gangway: cheeks, dark mouth, blue board with its number.
     for i, s in enumerate(doors):
         mouth(S, B, s, -1.8, 4.4, 6.5, 100 + (i + 14) % 24 + 1)
-    for e, n in UPPER:
-        x, y = np.asarray(B.S.local([(7529 + e, -2648 + n)])[0]) - np.asarray(B.F(0, 0))
-        a = np.radians(-53.8)
-        s = o.near(x * np.cos(a) + y * np.sin(a), -x * np.sin(a) + y * np.cos(a))
+    for s in upper:
         crown(S, B, s, 20.6)
     # Both ends of the upper stand towards the tower: raw concrete stairs in section, a rail on top.
     for s, side in ((first, 1), (last, -1)):
@@ -451,7 +454,7 @@ def glaze(S, B, f, w, g0, spring, crown_, rise, arch, i, middle):
     f.blocks([(s0, s1, door - 0.4, door), (s0, s1, mid - 0.15, mid + 0.15)], -0.55, -0.8, faces="ftb", color=(70, 74, 78), mat=PAINT)
     if middle:
         f.blocks([(s0 + 0.2, s1 - 0.2, door + 0.4, mid + 3.4)], -0.35, -0.7, faces="flrtb", **NAVY)
-        f.text("M", f.L / 2, door + 2.6, 5.4, -0.34, "alfa-slab-one", depth=0.03, color=(206, 208, 206), mat=PAINT, curve=2, light=0.004, prog=WITH_LAMPS)
+        f.text("M", f.L / 2, door + 2.6, 5.4, -0.34, "alfa-slab-one", depth=0.03, color=(206, 208, 206), mat=PAINT, curve=2, light=0.0016, prog=WITH_LAMPS)
         f.text("WELCOME TO MEMPHIS FOOTBALL", f.L / 2, door + 1.0, 0.62, -0.34, "archivo-black", wide=f.L - 2.6, depth=0.02, color=(206, 208, 206), mat=PAINT, curve=2)
         f.blocks([(s0, s1, door - 0.9, door - 0.5)], 3.2, -0.8, color=(196, 196, 192), mat=PAINT)
         f.wall(s0, s1, door - 0.95, door - 0.9, 0.0, color=(200, 200, 196), mat=PAINT)
@@ -495,7 +498,7 @@ def tower(S, B):
         x = u0 if u0 > 0 else u1
         f = B.toward((x, -75.5), (x, -99.0), (0.0, -87.0))
         f.wall(0, f.L, PLAZA - 2.5, 12.3, 0.0, **BLOCKS)
-    under(b, ring([(-47, -72.6), *rim[::-1], (47, -72.6)]), FIELD + 12.0, color=(70, 72, 74), mat=PAINT, light=0.004, prog=WITH_LAMPS)
+    under(b, ring([(-47, -72.6), *rim[::-1], (47, -72.6)]), FIELD + 12.0, color=(70, 72, 74), mat=PAINT, light=0.0013, prog=WITH_LAMPS)
     for u in (-13.0, -4.5, 4.5, 13.0):
         for v in (-75.0, -84.0, -94.0):
             prism(b, ring([(u - 0.45, v - 0.45), (u + 0.45, v - 0.45), (u + 0.45, v + 0.45), (u - 0.45, v + 0.45)]), FIELD + PLAZA - 2, FIELD + 12.0, color=(112, 112, 110), mat=CONCRETE)
@@ -527,7 +530,7 @@ def tower(S, B):
         for M in (J, K):
             for (o0, y0), (o1, y1) in zip(M, M[1:]):
                 n_ = y1 - y0 < 0.2 and y1 < 37
-                quads(b, [[f.at(0, y0, o0), f.at(L, y0, o0), f.at(L, y1, o1), f.at(0, y1, o1)]], **(SMOKE | dict(ao=0.6, light=0.004, prog=WITH_LAMPS) if n_ else PANEL))
+                quads(b, [[f.at(0, y0, o0), f.at(L, y0, o0), f.at(L, y1, o1), f.at(0, y1, o1)]], **(SMOKE | dict(ao=0.6, light=0.0011, prog=WITH_LAMPS) if n_ else PANEL))
         quads(b, [[f.at(0, 40.2, 4.3), f.at(L, 40.2, 4.3), f.at(L, 40.35, -1.0), f.at(0, 40.35, -1.0)], [f.at(0, 41.5, -1.0), f.at(L, 41.5, -1.0), f.at(L, 41.65, 4.55), f.at(0, 41.65, 4.55)]], ao=0.7, **PANEL)
         f.blocks([(s - 0.05, s + 0.05, 40.2, 41.7) for s in f.row(4.6)], 4.3, 4.1, faces="flr", fine=True, **SMOKE)
         for s in f.row(2.3):

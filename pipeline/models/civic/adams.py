@@ -7,6 +7,8 @@ import numpy as np
 import shapely
 
 from classic import *
+from flags import fly, hung, united_states
+from museum import museum
 from town import equipment_on
 
 LIME = (199, 202, 194)
@@ -210,10 +212,10 @@ def engine_house(m, f):
     x0, x1, v0, v1 = -23.9, -9.9, -38.0, -7.5
     a, c = (x0, v0), (x1, v0)
     foot = -1.5
-    doors = [(3.75, 3.45), (10.30, 3.0)]
+    doors = [(3.46, 3.22), (10.30, 3.06)]
     arch = lambda s, w, d=0.0: arch_shape(s, w + 2 * d, 0.0, 4.10 + d, steps=12)
-    round_ = shapely.Point(7.05, 3.72).buffer(0.42, 5)
-    small = shapely.box(6.52, 0.0, 7.58, 2.62)
+    round_ = shapely.Point(6.98, 3.73).buffer(0.42, 5)
+    small = shapely.box(6.47, 0.0, 7.49, 2.64)
     wall(m, a, c, foot, 0.02, **A)
     cut_wall(m, a, c, 0.0, 5.0, [arch(*d) for d in doors] + [small, round_], depth=0.45, **L)
     at = (x0, 0.0, -v0)
@@ -232,28 +234,29 @@ def engine_house(m, f):
         sheet(m, blob([(s - 0.17, 4.05), (s + 0.17, 4.05), (s + 0.27, 4.85), (s - 0.27, 4.85)]), at, right, top, front=0.28, back=0.0, **P)
         wreath(f, (x0 + s, 1.65, -v0 - 0.30), (1, 0, 0), 0.24, leaves=10, color=(34, 52, 34))
     sheet(m, small, at, right, top, front=-0.40, color=RED, mat=PAINT)
-    sheet(f, shapely.box(6.68, 0.55, 7.42, 2.45), at, right, top, front=-0.36, color=(28, 32, 36), mat=GLASS)
+    sheet(f, shapely.box(6.61, 0.55, 7.35, 2.45), at, right, top, front=-0.36, color=(28, 32, 36), mat=GLASS)
     for k in range(1, 6):
-        f.box((x0 + 7.05, 0.55 + k * 0.317, -v0 - 0.35), (0.74, 0.035, 0.03), color=RED, mat=PAINT)
-    sheet(m, shapely.box(6.30, 0, 7.80, 2.86).difference(small), at, right, top, front=0.10, back=0.0, **P)
+        f.box((x0 + 6.98, 0.55 + k * 0.317, -v0 - 0.35), (0.74, 0.035, 0.03), color=RED, mat=PAINT)
+    sheet(m, shapely.box(6.25, 0, 7.71, 2.88).difference(small), at, right, top, front=0.10, back=0.0, **P)
     sheet(m, round_.buffer(0.32, 5).difference(round_), at, right, top, front=0.12, back=0.0, **P)
     sheet(m, round_, at, right, top, front=-0.35, color=(30, 34, 38), mat=GLASS)
-    for s in (0.45, 1.45, 6.02, 8.08, 12.55, 13.55):
-        ribs(m, a, c, [s], 0.35, 4.55, 0.62, 0.18, **P)
-        ribs(m, a, c, [s], 0.0, 0.35, 0.78, 0.26, **P)
-        ribs(f, a, c, [s], 4.55, 4.80, 0.80, 0.30, foot=True, **P)
+    for s in (0.50, 1.21, 5.88, 8.08, 12.73, 13.50):
+        ribs(m, a, c, [s], 0.35, 4.55, 0.52, 0.18, **P)
+        ribs(m, a, c, [s], 0.0, 0.35, 0.64, 0.26, **P)
+        ribs(f, a, c, [s], 4.55, 4.80, 0.66, 0.30, foot=True, **P)
     line = [(x0, v0 + 1.1), a, c, (x1, v0 + 1.1)]  # the cornices only turn the corners
     course(m, line, [(0.0, 0.0), (0.14, 0.04), (0.14, 0.62), (0.22, 0.68), (0.55, 0.82), (0.58, 1.02), (0.0, 1.10)], 4.85, **P)
     f.text("FIRE  ENGINE  HOUSE  NO.1", (x0 + 7.0, 5.0, -v0 + 0.15), right, cap=0.34, font="cinzel", weight=500, depth=0.02, curve=2, color=(158, 158, 150), mat=MATTE)
     dentils(f, a, c, 5.42, step=0.22, w=0.12, h=0.10, d=0.24, **P)
     white = dict(frame=(232, 232, 226), use=OFFICE, blinds=0.7)
-    up_ = m.glazing(3.55, 4.0, 1.75, 2.35, lift=-0.62, recess=0.22, mull=(0.4375, 0.5875), bar=0.045, **white)
-    wall(m, a, c, 5.95, 9.95, part=up_, cols=3, rows=1, margin=1.675, **L)
+    up_ = m.glazing(3.40, 4.0, 1.66, 2.28, lift=-0.83, recess=0.22, mull=(0.415, 0.57), bar=0.045, **white)
+    wall(m, a, c, 5.95, 9.95, part=up_, cols=3, rows=1, margin=1.90, **L)
     for k in range(3):
-        s = 1.675 + 3.55 * (k + 0.5)
-        w = shapely.box(s - 0.88, 6.14, s + 0.88, 8.52)
-        sheet(m, shapely.box(s - 1.18, 6.0, s + 1.18, 8.82).difference(w), at, right, top, front=0.10, back=0.0, **P)
-        sheet(f, blob([(s - 0.15, 8.5), (s + 0.15, 8.5), (s + 0.24, 9.02), (s - 0.24, 9.02)]), at, right, top, front=0.24, back=0.0, **P)
+        s = 1.90 + 3.40 * (k + 0.5)
+        w = shapely.box(s - 0.83, 5.98, s + 0.83, 8.26)
+        sheet(m, shapely.box(s - 1.12, 5.96, s + 1.12, 8.54).difference(w), at, right, top, front=0.10, back=0.0, **P)
+        sheet(m, shapely.box(s - 0.11, 5.98, s + 0.11, 8.26), at, right, top, front=0.025, color=(232, 232, 226), mat=PAINT)
+        sheet(f, blob([(s - 0.15, 8.24), (s + 0.15, 8.24), (s + 0.24, 8.76), (s - 0.24, 8.76)]), at, right, top, front=0.24, back=0.0, **P)
     for p, q in ((a, (x0 + 1.25, v0)), ((x1 - 1.25, v0), c)):
         courses(f, p, q, 6.05, 9.75, step=0.47)
     course(m, line, [(0.0, 0.0), (0.08, 0.02), (0.08, 0.30), (0.20, 0.36), (0.26, 0.55), (0.95, 0.66), (0.95, 0.90), (1.08, 1.10), (0.0, 1.18)], 9.85, **A)
@@ -264,7 +267,7 @@ def engine_house(m, f):
     sheet(m, steps, (x1, 10.95, -v0 - 0.65), (-1, 0, 0), top, front=0.0, **L)
     f.lathe([(0.0, -0.5), (0.22, -0.3), (0.26, 0.1), (0.16, 0.35), (0.20, 0.55), (0, 0.72)], center=(x0 + 7.0, 11.75, -v0 - 0.12), sides=8, **P)
     f.tube([(x0 + 7.0, 11.5, -v0 - 1.0), (x0 + 7.0, 18.0, -v0 - 1.0)], [0.08, 0.04], sides=6, color=(222, 222, 218), mat=PAINT)
-    flag(f, (x0 + 7.0, v0 + 1.0), 17.8, 1.9, 1.15, heading=0.4)
+    fly(f, united_states(fine=False), hung((x0 + 7.0, v0 + 1.0), 17.8, 2.0, 1.15, 0.4))
     # Sides, back and roof; a ventilator over the old stalls.
     plain = m.glazing(3.6, 4.6, 1.15, 2.1, lift=0.2, recess=0.2, mull=(0.57, 1.05), bar=0.04, **white)
     for p, q, k in (((x1, v0), (x1, v1), 8), ((x0, v1), (x0, v0), 8), ((x1, v1), (x0, v1), 3)):
@@ -277,33 +280,6 @@ def engine_house(m, f):
         p, q = side(grow(rect(x0, v0, x1, v1), -0.35), i)
         wall(m, q, p, 9.5, 10.9, color=(178, 152, 122), mat=BRICK, ao=0.8)
     blk(m, -16.8, -14.3, -27.6, -17.8, 9.8, 12.25, color=(196, 196, 190), mat=WOOD)
-
-
-def museum(m, f):
-    """The plain halls next door that hold the rest of the Fire Museum."""
-    tan = dict(color=(190, 162, 130), mat=BRICK)
-    ring = rect(-47.9, -57.3, -30.7, -11.0)
-    for i in range(4):
-        wall(m, *side(ring, i), -3.0, 9.55, **tan)
-    lid(m, grow(ring, -0.3), lambda u, v: 9.25 - (v + 56) * 0.0148, color=(206, 204, 198))
-    course(m, ring + ring[:1], [(0.04, 9.55), (0.04, 9.65), (-0.34, 9.65), (-0.34, 8.6)], color=(196, 190, 178), mat=CONCRETE)
-    tower_ = rect(-35.1, -57.3, -31.4, -52.8)
-    for i in range(4):
-        wall(m, *side(tower_, i), 8.9, 14.2, **tan)
-    lid(m, tower_, 14.2, color=(196, 190, 178))
-    shop = m.glazing(3.0, 3.6, 2.6, 3.0, lift=-0.1, recess=0.25, mull=(1.3, 2.2), frame=(60, 60, 58), use=SHOP, shop=True, level=0.02, cool=0.0)
-    wall(m, (-47.3, -57.3), (-31.3, -57.3), 0.2, 3.8, 0.02, part=shop, cols=5, rows=1, **tan)
-    f.text("FIRE MUSEUM OF MEMPHIS", (-41.4, 5.6, 57.36), (1, 0, 0), cap=0.62, font="cinzel", weight=700, curve=2, color=(150, 34, 30), mat=PAINT)
-    for y in (4.4, 7.7):
-        rails(m, *side(ring, 0), [y], 0.22, 0.06, color=(214, 204, 182), mat=STONE)
-        rails(m, *side(ring, 1), [y], 0.22, 0.06, color=(214, 204, 182), mat=STONE)
-    # Red canvas over the way in, between the two houses.
-    for y0, y1, v0, v1 in ((3.0, 3.7, -40.4, -38.2),):
-        m.flat([(-30.7, y0, -v0), (-23.9, y0, -v0), (-23.9, y1, -v1), (-30.7, y1, -v1)], [(0, 1, 2, 3), (3, 2, 1, 0)], color=(150, 28, 34))
-        m.flat([(-30.7, y0 - 0.5, -v0), (-23.9, y0 - 0.5, -v0), (-23.9, y0, -v0), (-30.7, y0, -v0)], [(0, 1, 2, 3), (3, 2, 1, 0)], color=(150, 28, 34))
-    a, c = (-30.7, -50.0), (-30.7, -44.6)
-    awning(m, a, c, 4.3, out=2.6, drop=1.7, color=(158, 30, 34), valance=0.55)
-    f.text("MUSEUM ENTRANCE", (-28.06, 2.18, 47.3), (0, 0, -1), cap=0.30, font="cinzel", weight=700, depth=0.02, curve=2, color=(240, 238, 232), mat=PAINT)
 
 
 def crump(m, f):
@@ -356,6 +332,6 @@ def build(m, f):
     museum(m, f)
     crump(m, f)
     station = [(-5.1, -37.1), (0.6, -37.1), (0.6, -38.5), (16.2, -38.5), (16.2, -37.1), (21.9, -37.1), (21.9, -21.2), (17.4, -21.2), (17.4, 7.6), (21.7, 7.6), (21.7, 38.75), (-23.2, 38.75), (-23.2, 3.6), (0.45, 3.6), (0.45, -19.0), (-5.1, -19.0)]
-    houses = [(-47.9, -57.3), (-30.7, -57.3), (-30.7, -38.0), (-9.9, -38.0), (-9.9, -7.5), (-30.7, -7.5), (-30.7, -11.0), (-47.9, -11.0)]
+    houses = [(-47.9, -57.3), (-35.2, -57.3), (-35.2, -58.2), (-30.7, -58.2), (-30.7, -38.0), (-9.9, -38.0), (-9.9, -7.5), (-30.7, -7.5), (-30.7, -11.0), (-47.9, -11.0)]
     bank = [(-76.8, -57.4), (-47.9, -57.4), (-47.9, -29.0), (-53.7, -29.0), (-53.7, -37.0), (-76.8, -37.0)]
-    return dict(places={"oldpolice": (station, 20.6), "firemuseum": (houses, 11.9), "crump": (bank, 29.5)})
+    return dict(places={"oldpolice": (station, 20.6), "firemuseum": (houses, 14.2), "crump": (bank, 29.5)})

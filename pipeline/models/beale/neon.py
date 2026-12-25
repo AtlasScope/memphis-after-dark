@@ -740,8 +740,7 @@ def clusters(P, size=3.0):
 
 
 def bake_floor(sign, atlas, sheets, floor, reach=7.0, res=0.35, cell=2.2):
-    """The same on the pavement and the street. floor(e, n) gives the height of the paving. The patch lies on it; that kerbs
-    and lawns rise a little above it is a matter for neon.sheet.vert.glsl."""
+    """The same on the pavement and the street. floor is the Ground of paving.py."""
     src = pieces(sign, 0.4, gain=PAVING)
     if not src:
         return None
@@ -769,13 +768,13 @@ def bake_floor(sign, atlas, sheets, floor, reach=7.0, res=0.35, cell=2.2):
     at = atlas.put(img)
     cx, cz = max(2, int((x1 - x0) / cell) + 1), max(2, int((z1 - z0) / cell) + 1)
     vx, vz = np.meshgrid(np.linspace(x0, x1, cx), np.linspace(z0, z1, cz))
-    vy = floor(vx, -vz)
+    vy = floor.lit(vx, -vz)
     pos = np.stack([vx, vy, vz], -1).reshape(-1, 3)
     uv = np.stack([(vx - x0) / (x1 - x0) * (nx - 1) + at[0], (vz - z0) / (z1 - z0) * (nz - 1) + at[1]], -1).reshape(-1, 2)
     i = np.arange(cx * cz).reshape(cz, cx)
     a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
     tri = np.concatenate([np.stack([a, d, c], 1), np.stack([a, c, b], 1)])
-    sheets.add(pos, uv, tri, GROUND, sign.index, STEADY, 0, np.ones(3) * top, (0, 0, 0, 0), (0, 1, 0))
+    sheets.add(pos, uv, tri, GROUND, sign.index, STEADY, 0, np.ones(3) * top, (floor.slack, 0, 0, 0), (0, 1, 0))
     return mid
 
 
@@ -849,7 +848,7 @@ def spill(atlas, sheets, index, floor, reach=5.0, res=0.3):
         cx, cy = max(2, int((s1 - s0) / 2.0) + 1), max(2, int((o1 - o0) / 2.0) + 1)
         vs, vo = np.meshgrid(np.linspace(s0, s1, cx), np.linspace(o0, o1, cy))
         v = at(vs, vo)
-        v[..., 1] = floor(v[..., 0], -v[..., 2])
+        v[..., 1] = floor.lit(v[..., 0], -v[..., 2])
         uv = np.stack([(vs - s0) / (s1 - s0) * (nx - 1) + a[0], (vo - o0) / (o1 - o0) * (ny - 1) + a[1]], -1).reshape(-1, 2)
         i = np.arange(cx * cy).reshape(cy, cx)
         q0, q1, q2, q3 = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
@@ -857,7 +856,7 @@ def spill(atlas, sheets, index, floor, reach=5.0, res=0.3):
         e1, e2 = v.reshape(-1, 3)[tri[0, 1]] - v.reshape(-1, 3)[tri[0, 0]], v.reshape(-1, 3)[tri[0, 2]] - v.reshape(-1, 3)[tri[0, 0]]
         if np.cross(e1, e2)[1] < 0:
             tri = tri[:, ::-1]
-        sheets.add(v.reshape(-1, 3), uv, tri, GROUND, index(place, None), STEADY, 0, np.ones(3) * top, (0, 0, 0, 0), (0, 1, 0))
+        sheets.add(v.reshape(-1, 3), uv, tri, GROUND, index(place, None), STEADY, 0, np.ones(3) * top, (floor.slack, 0, 0, 0), (0, 1, 0))
         f = F.sum(0) * np.pi * 1000
         c = P.mean(0)
         out.append({"e": round(float(c[0]), 2), "n": round(float(-c[2]), 2), "height": round(float(c[1] - floor(np.array([c[0]]), np.array([-c[2]]))[0]), 2), "kind": f"room {place}", "rgb": [round(float(v), 3) for v in f / f.max()], "lumens": round(float(f @ [0.2126, 0.7152, 0.0722]) * REST)})

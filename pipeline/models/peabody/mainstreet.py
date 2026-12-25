@@ -294,11 +294,11 @@ def gayoso_main():
     """The hotel's front on Main Street: dark red brick striped with cream above and below, a canted bay at either end."""
     S = Site("gayoso_main")
     b, d = S.b, S.d
-    brick, cream = {"color": (112, 53, 43), "mat": BRICK}, {"color": (214, 196, 158), "mat": STONE}
+    brick, cream = {"color": (112, 53, 43), "mat": BRICK}, {"color": (212, 188, 140), "mat": STONE}
     ring = [(17.8, -53.3), (50.2, -53.3), (51.6, -52.2), (51.6, -49.8), (50.2, -48.7), (50.2, -38.2), (51.6, -37.1), (51.6, -34.6), (50.2, -33.5), (37.2, -33.5), (37.2, -36.5), (17.8, -36.5)]
     rows = [(4.25, 6.4), (8.3, 10.4), (11.7, 13.8), (15.1, 17.2), (18.9, 21.0)]
     sash = dict(bay=1.125, storey=2.15625, w=1.09, h=2.1, mull=(0, 1.05), bar=0.07, frame=(40, 34, 32), glass=(44, 50, 54), blinds=0.45, recess=0.04, use=FLATS)
-    warm = flood(17.5, 25.0, 0.009, 0.45)
+    warm = flood(17.5, 25.0, 0.0036, 0.4)
     for i, (p, q) in enumerate(zip(ring, ring[1:] + ring[:1])):
         f = S.face(p, q)
         rich = i in range(1, 8)
@@ -354,7 +354,7 @@ def bulbs(S, f, line, step=0.42, r=0.085):
     line = shapely.LineString(line)
     for t in np.arange(step / 2, line.length, step):
         p = line.interpolate(t)
-        S.d.lathe([(0.0, -r), (r, 0.0), (0.0, r)], center=f.at(p.x, p.y, 0.14), sides=5, color=(255, 214, 158), mat=LAMP, light=7.0)
+        S.d.lathe([(0.0, -r), (r, 0.0), (0.0, r)], center=f.at(p.x, p.y, 0.14), sides=5, color=(255, 214, 158), mat=LAMP, light=0.45)
 
 
 def majestic():
@@ -368,7 +368,7 @@ def majestic():
     crown = lambda s: 12.3 + 0.95 * np.sqrt(max(0.0, 1 - ((s - c) / 3.9) ** 2)) * (abs(s - c) < 3.4)
     line = [(s, float(crown(s))) for s in np.linspace(c - 3.4, c + 3.4, 13)]
     wall = Polygon([(0, 3.4), (L, 3.4), (L, 12.3), *line[::-1], (0, 12.3)])
-    glow = lambda p: 0.004 + 0.0 * p[:, 1]
+    glow = lambda p: 0.0026 + 0.0 * p[:, 1]
     holes = [box(c - 2.35, 3.75, c + 2.35, 6.6), Polygon([(c - 2.35, 9.35), (c + 2.35, 9.35), (c + 2.35, 10.55), (c + 1.2, 10.95), (c, 11.1), (c - 1.2, 10.95), (c - 2.35, 10.55)])]
     sides = (1.72, L - 1.72)
     for s in sides:
@@ -384,7 +384,7 @@ def majestic():
         f.block(x0, x1, y0 - 0.02, y0, 0.0, -0.4, "lrb", **white)
         if wide:  # white posts lit from below
             for s in np.linspace(x0, x1, 6):
-                f.block(s - 0.11, s + 0.11, y0, min(y1, float(crown(s)) - 1.6), -0.24, -0.4, "tb", light=0.012, prog=WITH_LAMPS, **white)
+                f.block(s - 0.11, s + 0.11, y0, min(y1, float(crown(s)) - 1.6), -0.24, -0.4, "tb", light=0.005, prog=WITH_LAMPS, **white)
     ring = lambda g, t, o, **kw: f.poly(g.buffer(t, join_style="mitre").difference(g), o, 0.0, b=b, **kw)
     ring(box(c - 2.35, 3.75, c + 2.35, 6.6), 0.3, 0.14, **green)
     ring(box(c - 2.35, 6.95, c + 2.35, 8.95), 0.22, 0.12, **green)
@@ -424,10 +424,10 @@ def majestic():
         f.poly(shapely.Point(c, y).buffer(r_, quad_segs=5), 0.45, 0.1, b=b, **cream)
     f.disc(c, 13.4, 0.42, 0.62, 10, **cream)
     for s in np.linspace(0.6, L - 0.6, 12):  # flood lamps along the top
-        d.box(f.at(s, float(crown(s)) + 0.22, 0.05), (0.22, 0.24, 0.2), color=(255, 244, 224), mat=LAMP, light=2.5)
+        d.box(f.at(s, float(crown(s)) + 0.22, 0.05), (0.22, 0.24, 0.2), color=(255, 236, 204), mat=LAMP, light=0.5)
     for s0, s1 in ((0.42, 3.02), (L - 3.02, L - 0.42)):
         band = box(s0 - 0.24, 3.6, s1 + 0.24, 11.75).difference(box(s0 + 0.24, 3.6, s1 - 0.24, 11.27))
-        f.poly(band, 0.07, 0.0, b=b, color=(236, 212, 168), mat=PAINT, light=0.075, prog=WITH_LAMPS)
+        f.poly(band, 0.07, 0.0, b=b, color=(236, 212, 168), mat=PAINT, light=0.011, prog=WITH_LAMPS)
         bulbs(S, f, [(s0, 3.75), (s0, 11.5), (s1, 11.5), (s1, 3.75)])
     # Dark shopfront, awnings, a bowed canopy with the name in blue neon
     f.plane(FOOT, MAIN + 0.7, **navy)
@@ -441,7 +441,7 @@ def majestic():
         S.face(f.p(*p), f.p(*q)).block(0, float(np.hypot(q[0] - p[0], q[1] - p[1])), 2.35, 3.2, 0.0, -0.1, "lrb", **navy)
     under = [f.p(*p) for p in bow] + [f.p(c + 3.6, 0.0), f.p(c - 3.6, 0.0)]
     lid(b, under, 3.15, **navy)
-    lid(b, under, 2.38, down=True, color=(200, 180, 160), light=0.05, prog=WITH_LAMPS)
+    lid(b, under, 2.38, down=True, color=(200, 180, 160), light=0.014, prog=WITH_LAMPS)
     for i, ch in enumerate("MAJESTIC"):
         t = 0.03 + 0.94 * i / 7
         d.text(ch, f.at(c - 3.6 + 7.2 * t, 3.3, 0.3 + 6.0 * t * (1 - t)), right=f.right, cap=0.42, font="josefin-sans", weight=700, depth=0.05, color=(70, 104, 255), mat=LIGHTBOX, light=2.6, prog=WITH_LAMPS)
@@ -461,12 +461,12 @@ def majestic():
         path = [p + (q - p) * t - (0, 0.55 * 4 * t * (1 - t), 0) for t in np.linspace(0, 1, 9)]
         for u, v in zip(path, path[1:]):
             d.beam(u, v, 0.02, 0.02, color=(20, 20, 20))
-            d.lathe([(0.0, -0.09), (0.05, -0.03), (0.0, 0.02)], center=tuple(v), sides=5, color=(255, 206, 140), mat=LAMP, light=6.0)
+            d.lathe([(0.0, -0.09), (0.05, -0.03), (0.0, 0.02)], center=tuple(v), sides=5, color=(255, 206, 140), mat=LAMP, light=1.2)
     for a, c_ in ((posts[0], posts[1]), (posts[2], posts[3])):
         path = [np.array(f.at(a[0] + (c_[0] - a[0]) * t, 2.15 - 1.6 * t * (1 - t), 4.2)) for t in np.linspace(0, 1, 10)]
         for u, v in zip(path, path[1:]):
             d.beam(u, v, 0.02, 0.02, color=(20, 20, 20))
-            d.lathe([(0.0, -0.09), (0.05, -0.03), (0.0, 0.02)], center=tuple(v), sides=5, color=(255, 206, 140), mat=LAMP, light=6.0)
+            d.lathe([(0.0, -0.09), (0.05, -0.03), (0.0, 0.02)], center=tuple(v), sides=5, color=(255, 206, 140), mat=LAMP, light=1.2)
     # The hall behind, three steps of roof
     side = {"color": (150, 118, 100), "mat": BRICK}
     for u0, u1, y in ((4.0, 27.4, 9.3), (27.4, 38.2, 10.5), (38.2, 50.0, 11.75)):

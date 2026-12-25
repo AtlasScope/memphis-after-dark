@@ -10,11 +10,11 @@ import numpy as np
 import shapely
 
 import refinery_plan as plan
-from kit import ALU, CONC, CONCRETE, DARK, GALV, GRATE, HERE, MATTE, OLD_ALU, PAINT, RUST, SILVER, STEEL, WHITE, Works, bars, boxes, level, pipe, quads, shell, tubes
+from kit import ALU, CONC, CONCRETE, DARK, GALV, GRATE, HERE, MATTE, OLD_ALU, PAINT, RUST, SILVER, STEEL, WHITE, Works, bars, boxes, capsules, level, pipe, quads, shell, tubes
 
 
 def works():
-    return Works("industry.refinery", -2170, -6560), Works("industry.refinery.west", -2490, -6600), Works("industry.refinery.east", -1700, -6640)
+    return Works("industry.refinery", -2170, -6560, 1900, 420), Works("industry.refinery.west", -2490, -6600, 1700, 380), Works("industry.refinery.east", -1700, -6640, 1700, 380)
 
 
 def build():
@@ -98,6 +98,8 @@ def cracker(w):
         shell(w.m, w.p(-2184.2, -6406, 0), [(1.9, y0 + h - 0.08), (2.06, y0 + h - 0.08), (2.06, y0 + h + 0.08), (1.9, y0 + h + 0.08)], 20, color=(150, 154, 154), mat=PAINT, smooth=False)
     w.deck(-2184.2, -6406, y0 + 43, 1.95, 3.6, lamps=5, tint="sodium", cd=520)
     w.block(shapely.Point(-2184.2, -6406).buffer(3.4), y0 + 21)
+    for e, n, r, lo, hi in ((-2194.6, -6407, 4.5, 10, 41), (-2181.5, -6416.5, 2.8, 24, 49), (-2184.2, -6406, 3.1, 0, 22), (-2184.2, -6406, 1.6, 22, 51)):
+        shell(w.f, w.p(e, n, 0), [(r, y0 + lo), (r, y0 + hi)], 8, color=grey, mat=PAINT)
     w.ladder(-2182.2, -6406.8, (0.9, -0.3), y0 + 22, y0 + 43)
 
 
@@ -107,43 +109,80 @@ def fill(w):
     if not path.exists():
         return
     g = np.random.default_rng(1941)
-    shades = [SILVER, OLD_ALU, ALU, WHITE, (168, 158, 138), (140, 142, 140), (128, 96, 76)]
-    for e, n, a, c, h in json.loads(path.read_text()):
-        y = float(level(e, n))
-        col = shades[int(g.choice(7, p=[0.26, 0.2, 0.18, 0.1, 0.1, 0.1, 0.06]))]
+    shades = np.array([SILVER, OLD_ALU, ALU, WHITE, (168, 158, 138), (140, 142, 140), (128, 96, 76)], float)
+    odds = [0.26, 0.2, 0.18, 0.1, 0.1, 0.1, 0.06]
+    caps, legs, beams, floors, plinths, pipes = [], [], [], [], [], []
+    rows = np.array(json.loads(path.read_text()))
+    ground = level(rows[:, 0], rows[:, 1])
+    for (e, n, a, c, h), y in zip(rows, ground):
+        col = shades[g.choice(7, p=odds)]
         east, L, W = a >= c, max(a, c), min(a, c)
-        u, v = (np.array([1.0, 0]), np.array([0, 1.0])) if east else (np.array([0, 1.0]), np.array([1.0, 0]))
-        m = np.array([e, n])
+        u, v = (np.array([1.0, 0, 0]), np.array([0, 1.0, 0])) if east else (np.array([0, 1.0, 0]), np.array([1.0, 0, 0]))
+        m, z = np.array([e, n, y]), np.array([0, 0, 1.0])
+        lie = lambda q, r, length: caps.append((q - u * (length / 2 - r * 0.36), q + u * (length / 2 - r * 0.36), r, col))
+        w.block(shapely.box(e - a / 2, n - c / 2, e + a / 2, n + c / 2), y + h, 0.6)
         if h < 2.2:  # pumps on their plinths, valve stations
-            k = max(1, int(L / 2.2))
-            s = (np.arange(k) - (k - 1) / 2) * L / k
-            q = m + u * s[:, None]
-            boxes(w.b, w.p(*q.T, y + 0.3), (1.6, 0.6, 1.1) if not east else (1.1, 0.6, 1.6), color=CONC, mat=CONCRETE)
-            A, C = q - v * 0.6, q + v * 0.6
-            tubes(w.b, w.p(*A.T, y + 0.95), w.p(*C.T, y + 0.95), 0.32, sides=7, color=col, mat=PAINT)
-            continue
-        if h < 6.2:  # exchangers in pairs, one above the other, or a drum
-            r = float(np.clip(min(W * 0.3, h * 0.24), 0.35, 1.3))
-            k = max(1, int(W / (2.6 * r)))
+            k = min(3, max(1, int(L / 2.6)))
             for i in range(k):
-                c0 = m + v * ((i - (k - 1) / 2) * W / k)
-                w._drum(c0, y + h - r, r, L * 0.86, east, 0)
+                q = m + u * ((i - (k - 1) / 2) * L / k)
+                caps.append((q - v * 0.6 + z * 0.95, q + v * 0.6 + z * 0.95, 0.33, col))
+                plinths.append((q + z * 0.3, (1.0, 0.6, 1.8) if east else (1.8, 0.6, 1.0)))
+        elif h < 6.2:  # exchangers, one above the other, or a drum
+            r = float(np.clip(min(W * 0.3, h * 0.24), 0.35, 1.3))
+            k = min(3, max(1, int(W / (2.8 * r))))
+            for i in range(k):
+                q = m + v * ((i - (k - 1) / 2) * W / k)
+                lie(q + z * (h - r), r, L * 0.9)
                 if h > 3.6 * r + 0.8:
-                    w._drum(c0, y + h - 3.2 * r, r, L * 0.86, east, 0)
-            if g.random() < 0.35:
-                q = m + v * (W / 2 + 0.4)
-                pipe(w.m, [w.p(*(q - u * L * 0.4), y + 0.8), w.p(*(q - u * L * 0.4), y + h * 0.8), w.p(*(q + u * L * 0.6), y + h * 0.8), w.p(*(q + u * L * 0.6), y + 0.6)], 0.14, color=SILVER, sides=6)
-            continue
-        if L < 3.4 or (h > 14 and L < 5):  # upright drums
-            r = float(np.clip(W * 0.36, 0.4, 1.4))
-            w.column(e, n, r, h, foot=1.6, color=col, over=h > 13)
-            continue
-        if h < 13 and (L > 2 * W or g.random() < 0.4):  # a short run of pipes on its own legs
-            floors = (h * 0.62, h - 0.6) if h > 7.5 else (h - 0.6,)
-            w.rack([m - u * L / 2, m + u * L / 2], max(W * 0.86, 1.6), floors, step=6.0, lamps=30, trays=0, drops=0.25)
-            continue
-        floors = list(np.arange(4.6, h - 2.4, 4.6)) or [h - 2.6]
-        w.frame(e - a / 2, n - c / 2, e + a / 2, n + c / 2, floors, bay=5.5, fill=0.7, lamps=g.random() < 0.5, stair=False)
+                    lie(q + z * (h - 3.2 * r), r, L * 0.9)
+                plinths.append((q + z * (h - 2 * r) / 2, (L * 0.5, h - 2 * r, r) if east else (r, h - 2 * r, L * 0.5)))
+            if g.random() < 0.4:
+                pipes.append(([m + v * W * 0.6 - u * L * 0.4 + z * 0.6, m + v * W * 0.6 - u * L * 0.4 + z * h, m + v * W * 0.6 + u * L * 0.6 + z * h, m + v * W * 0.6 + u * L * 0.6 + z * 0.6], 0.14))
+        elif L < 3.4 or (h > 14 and L < 5):  # upright drums with a gangway round the head
+            r = float(np.clip(W * 0.34, 0.4, 1.3))
+            caps.append((m + z * 0.4, m + z * (h - r * 0.36), r, col))
+            w.deck(e, n, y + h - 2.0, r, r + 1.0, g.uniform(0, 3), g.uniform(5, 8), rail=False, lamps=int(g.random() < 0.6), tint="sodium" if g.random() < 0.3 else "led")
+            if h > 13:
+                pipes.append(([m + z * h, m + z * (h + 0.8), m + u * (r + 0.4) + z * (h + 0.8), m + u * (r + 0.4) + z * 5], 0.16))
+        else:
+            s = max(W * 0.42, 0.7)
+            open_ = h < 13 and (L > 2 * W or g.random() < 0.45)
+            k = max(1, int(round(L / 8)))
+            tiers = ([h - 0.6] if h < 7.5 else [h * 0.6, h - 0.6]) if open_ else list(np.arange(4.8, h - 2.2, 5.2)) or [h - 2.6]
+            for i in range(k + 1):
+                q = m + u * L * 0.96 * (i / k - 0.5)
+                for o in (-s, s):
+                    legs.append((q + v * o - z * 0.3, q + v * o + z * tiers[-1]))
+                for t in tiers[-1:] if open_ else tiers:
+                    beams.append((q - v * s + z * t, q + v * s + z * t))
+            for t in tiers:
+                for o in (-s, s):
+                    beams.append((m - u * L * 0.48 + v * o + z * t, m + u * L * 0.48 + v * o + z * t))
+                if open_:  # a short run of pipes on its own legs
+                    for o in np.arange(-s + 0.3, s - 0.1, g.uniform(0.6, 0.9)):
+                        r = float(g.choice([0.09, 0.13, 0.18, 0.26], p=[0.3, 0.3, 0.25, 0.15]))
+                        pipes.append(([m - u * L * 0.5 + v * o + z * (t + r + 0.1), m + u * L * 0.5 + v * o + z * (t + r + 0.1)], r))
+                else:  # floors with a drum each
+                    floors.append((m + z * t, (L * 0.96, 0.08, 2 * s) if east else (2 * s, 0.08, L * 0.96)))
+                    r = float(g.uniform(0.45, 0.95))
+                    if W > 2.6 * r and g.random() < 0.75:
+                        lie(m + v * g.uniform(-0.4, 0.4) + z * (t + r + 0.4), r, L * 0.75)
+            if g.random() < 0.6:
+                w.lamp(*(m + v * s)[:2], y + tiers[-1] + 2.4, "sodium" if g.random() < 0.34 else "led", float(g.choice([260, 380])))
+    P = lambda q: w.p(q[:, 0], q[:, 1], q[:, 2])
+    for lo, hi, sides in ((0, 0.45, 5), (0.45, 1.0, 6), (1.0, 9, 8)):  # small ones need fewer sides
+        q = [k for k in caps if lo <= k[2] < hi]
+        capsules(w.b, P(np.array([k[0] for k in q])), P(np.array([k[1] for k in q])), np.array([k[2] for k in q]), sides=sides, color=np.array([k[3] for k in q]))
+    tubes(w.b, P(np.array([k[0] for k in legs])), P(np.array([k[1] for k in legs])), 0.15, sides=4, color=STEEL, mat=PAINT)
+    bars(w.b, P(np.array([k[0] for k in beams])), P(np.array([k[1] for k in beams])), 0.18, 0.3, color=STEEL)
+    boxes(w.b, P(np.array([k[0] for k in floors])), np.array([k[1] for k in floors]), color=GRATE, floor=True)
+    boxes(w.b, P(np.array([k[0] for k in plinths])), np.array([k[1] for k in plinths]), color=CONC, mat=CONCRETE)
+    for pts, r in pipes:
+        c = shades[g.choice(7, p=odds)]
+        if len(pts) == 2:
+            tubes(w.b, P(np.array(pts[:1])), P(np.array(pts[1:])), r, sides=4 if r < 0.15 else 5, color=c, mat=PAINT)
+        else:
+            w.m.tube(P(np.array(pts)), r, sides=5, caps=False, color=c, mat=PAINT)
 
 
 def flare(w, name, e, n, top):
@@ -158,6 +197,7 @@ def flare(w, name, e, n, top):
     a = np.linspace(0, 2 * np.pi, 5)[:-1] + 0.4
     x, z = e + 1.05 * np.cos(a), n + 1.05 * np.sin(a)
     tubes(w.b, w.p(x, z, y0 + 1), w.p(x, z, y0 + top - 0.2), 0.09, sides=5, color=SILVER, mat=PAINT)
+    shell(w.f, at, [(1.2, y0), (0.6, y0 + top - 1)], 5, color=grey, mat=PAINT)
     for h, k in ((top - 5.0, 3), (top - 15.0, 1), (top * 0.42, 1)):
         w.deck(e, n, y0 + h, 0.75, 2.5, lamps=k, tint="led", cd=320)
     w.ladder(e + 1.5, n, (1, 0), y0, y0 + top - 5)

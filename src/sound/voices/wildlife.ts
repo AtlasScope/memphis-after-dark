@@ -3,11 +3,10 @@ import { clamp, curve, smoothstep } from '../../core/math'
 import { hash01 } from '../../core/random'
 import type { Bird } from '../synth/creatures'
 import type { Here } from '../listener'
-import { airCutoff, heard } from '../loudness'
+import { heard } from '../loudness'
 import { marsh, type Point } from '../places'
 import type { Booth } from './booth'
-import { Cue } from './cue'
-import { Loop, type Sounding } from './loop'
+import { Loop } from './loop'
 import { Slots } from './slots'
 
 type Year = readonly (readonly [day: number, level: number])[]
@@ -87,19 +86,6 @@ const WARM: Record<Singer, readonly [number, number]> = { crickets: [9, 17], kat
 const FOREST: Point = [6376, 189]
 const WOODS = 850
 
-/** Snow geese winter in the fields of the Delta, from November to February. */
-const FLOCKS: Year = [
-  [0, 1],
-  [45, 1],
-  [66, 0],
-  [306, 0],
-  [325, 1],
-  [366, 1],
-]
-/** Seconds a flock takes to go over, and dB(A) underneath. */
-const PASSAGE = 17
-const FLOCK = 47
-
 /** Singers before and after sunrise: how likely each is at the height of its season. */
 const SINGERS: readonly { name: Bird; year: Year }[] = [
   {
@@ -166,10 +152,6 @@ export class Wildlife {
   private readonly choirs: Record<Singer, Loop>
   private readonly calls = new Slots(1300)
   private readonly nights = new Slots(9000, 0.4)
-  private readonly flyway = new Slots(140000, 9)
-  /** The next flock: audio time at which it comes, and which one. */
-  private due: { at: number; seed: number } | null = null
-  private flock: { cue: Cue; from: number; side: number } | null = null
 
   constructor(private readonly booth: Booth) {
     const strip = booth.graph.field.nature
@@ -211,30 +193,6 @@ export class Wildlife {
       if (dark < 0.9 || h.wind > 5 || h.rain > 0.1 || h.up > 220 || (h.east > 500 && !wood) || hash01(slot, 402) > 0.13) return
       this.call('owl', Math.floor(hash01(slot, 403) * 3), at, h, wood ? 1.5 * hash01(slot, 404) - 0.75 : -0.75, (wood ? 52 : 47) * still, 0.7)
     })
-    this.geese(h, dark, still)
-  }
-
-  /** On winter nights a flock goes over every quarter of an hour or so, too high to be seen. That they cross downtown is assumed. */
-  private geese(h: Here, dark: number, still: number): void {
-    this.flyway.due(h, (slot, at) => {
-      if (dark > 0.6 && h.rain < 0.3 && hash01(slot, 405) < 0.17 * curve(FLOCKS, h.day)) this.due = { at: at - 1, seed: slot % 2 }
-    })
-    const { booth, due } = this
-    // The sound is ordered some seconds ahead, so that it is ready when they come.
-    const b = due && booth.bakery.get('geese', { seed: due.seed }, 3)
-    if (due && h.now > due.at - 0.3) {
-      this.due = null
-      const side = hash01(Math.round(due.at), 406) < 0.5 ? -1 : 1
-      const at = Math.max(h.now, due.at)
-      if (b && h.events) this.flock = { cue: new Cue(booth, b, booth.graph.field.nature, at, this.passing(h, 0, side, still)), from: at, side }
-    }
-    if (!this.flock) return
-    this.flock.cue.set(h.events ? this.passing(h, (h.now - this.flock.from) / PASSAGE, this.flock.side, still) : { level: 0 }, h.now)
-    if (!h.events || this.flock.cue.over) this.flock = null
-  }
-
-  private passing(h: Here, gone: number, side: number, still: number): Sounding {
-    return { level: heard(FLOCK - 12 * smoothstep(300, 2500, h.up)) * still, pan: side * (1.5 * clamp(gone) - 0.75), cutoff: airCutoff(330), wet: 0.4 }
   }
 
   private sing(h: Here, slot: number, at: number, chance: number, dark: number): void {

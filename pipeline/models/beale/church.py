@@ -11,19 +11,24 @@ from mesh_format import BRICK, CONCRETE, GLASS, MATTE, METAL, PAINT, PLANTING, S
 from neon import Sign
 
 WHITE_WASH, SHADE, OLIVE = (198, 193, 180), (186, 181, 168), (120, 116, 84)
-STAINED = ((62, 74, 120), (120, 52, 58), (150, 118, 60), (58, 98, 92))
+# Amber panes in a border of ruby, blue and olive: the colour, and how much light of the nave each lets through, kcd/m2
+FIELD = (((176, 124, 52), 0.0019), ((160, 108, 46), 0.0015), ((182, 140, 74), 0.0022), ((118, 116, 62), 0.0011))
+BORDER = (((112, 34, 36), 0.0006), ((38, 52, 108), 0.0005), ((112, 34, 36), 0.0007), ((92, 104, 58), 0.0009))
 
 
-def leaded(fr, shape, out=-0.12):
-    """Stained glass as dark lights between lead bars; at night a lamp in the nave gives it a faint colour."""
+def leaded(fr, shape, out=-0.12, lit=0.0):
+    """Stained glass as small panes between lead bars; at night a few lamps in the nave give it a faint colour."""
     x0, y0, x1, y1 = shape.bounds
+    rng = np.random.default_rng(int(shape.area * 1000))
+    core = shape.buffer(-0.3)
     fr.sheet(fr.m, shape, out, color=(44, 46, 60), mat=GLASS)
     n, m = max(2, int((x1 - x0) / 0.32)), max(2, int((y1 - y0) / 0.4))
     for i in range(n):
         for j in range(m):
             cell = rect(x0 + (x1 - x0) * i / n + 0.02, y0 + (y1 - y0) * j / m + 0.02, x0 + (x1 - x0) * (i + 1) / n - 0.02, y0 + (y1 - y0) * (j + 1) / m - 0.02).intersection(shape)
             if cell.area > 0.004 and cell.geom_type == "Polygon":
-                fr.sheet(fr.f, cell, out + 0.012, color=STAINED[(i * 5 + j * 3 + i * j) % 4], mat=GLASS, light=0.0035, prog=WITH_LAMPS)
+                color, light = (FIELD if core.contains(cell.centroid) else BORDER)[int(rng.integers(0, 4))]
+                fr.sheet(fr.f, cell, out + 0.012, color=color, mat=GLASS, light=light * lit, prog=WITH_LAMPS)
 
 
 def church(bl):
@@ -93,14 +98,14 @@ def church(bl):
     holes = [circle_, *portals, *tall]
     bay.sheet(b, shape.difference(shapely.union_all(holes)), 0.0, both=True, thick=0.4, **kw)
     LIT.append((bay, holes, WHITE_WASH, False, 0.0, h0))
-    leaded(bay, circle_, -0.25)
+    leaded(bay, circle_, -0.25, lit=1.0)
     for r0, r1, d in ((1.75, 2.05, 0.14), (2.05, 2.25, 0.07)):
         bay.sheet(b, disc_big(B / 2, 14.6, r1).difference(disc_big(B / 2, 14.6, r0)), d, thick=d, **trim)
     for a in np.linspace(0, np.pi, 5)[:-1]:
         bay.beam(f, (B / 2 - 1.75 * np.cos(a), 14.6 - 1.75 * np.sin(a), -0.17), (B / 2 + 1.75 * np.cos(a), 14.6 + 1.75 * np.sin(a), -0.17), 0.09, 0.09, **trim)
     bay.sheet(f, disc_big(B / 2, 14.6, 0.62).difference(disc_big(B / 2, 14.6, 0.5)), -0.12, thick=0.1, **trim)
     for h in tall:
-        leaded(bay, h, -0.25)
+        leaded(bay, h, -0.25, lit=0.8)
         hooded(bay, h, trim)
     for h in portals:
         hooded(bay, h, trim, 0.26)

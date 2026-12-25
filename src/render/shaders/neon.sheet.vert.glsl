@@ -21,8 +21,6 @@ uniform highp sampler2D tSeen, tPictures; // see src/world/neon.panes.ts
 flat out vec4 vSeen, vShine; // the signs this window mirrors, and how brightly each of them burns
 #endif
 const float BIAS[6] = float[6](0.07, 0.11, 0.0, 0.0, 0.0, 0.12);
-// Kerbs and lawns rise this far above a patch of light on the ground, metres; from afar the ground is drawn more coarsely.
-const float KERB = 0.2;
 void main() {
   int row = int(aKind.y + 0.5), kind = int(aKind.x + 0.5);
   vec4 at = texelFetch(tSigns, ivec2(0, row), 0), state = texelFetch(tSigns, ivec2(1, row), 0);
@@ -79,7 +77,9 @@ void main() {
   if (vOn + shine.x + shine.y + shine.z + shine.w <= 0.0) return;
   vW = w;
   // Everything is drawn a little nearer than it is: light boxes by less than the centimetre at which letters stand before
-  // them, light on the ground where the line of sight passes above the kerbs, so that it stays off the feet of the walls.
-  gl_Position = toClip(w + (kind == 2 ? to * min((KERB + 0.0012 * d) / max(to.y, 0.01), 0.5) : to / d * min(kind == 4 ? min(0.0006 * d, 0.008) : BIAS[kind] + 0.0006 * d, 0.3 * d)));
+  // them, light on the ground where the line of sight is still a hand above it (aExtra.x), so that nothing swallows it and it
+  // stays off the feet of walls and posts. From afar the ground is drawn more coarsely and can be a kerb higher.
+  float rise = aExtra.x + 0.0012 * d + 0.2 * smoothstep(0.04, 0.09, d * uPixel);
+  gl_Position = toClip(w + (kind == 2 ? to * min(rise / max(to.y, 0.01), 0.5) : to / d * min(kind == 4 ? min(0.0006 * d, 0.008) : BIAS[kind] + 0.0006 * d, 0.3 * d)));
 #endif
 }

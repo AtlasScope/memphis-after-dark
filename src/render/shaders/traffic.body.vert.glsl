@@ -35,6 +35,7 @@ void main() {
 
   vec3 p = (vec3(q.x & 65535u, q.x >> 16, q.y & 65535u) - 32768.0) * uStep;
   int part = int((q.y >> 16) & 255u);
+  vec3 rest = p;
 #ifndef DEPTH_ONLY
   vec2 o = (vec2(q.z & 255u, (q.z >> 8) & 255u) - 128.0) / 127.0;
   vec3 n = vec3(o.x, 1.0 - abs(o.x) - abs(o.y), o.y);
@@ -77,7 +78,8 @@ void main() {
     p.xy = turned(p.xy, -more.y); n.xy = turned(n.xy, -more.y);
   }
 #ifndef DEPTH_ONLY
-  vLocal = p;
+  // The dots of a bus sign are counted on the sign, whichever way the body leans
+  vLocal = part == 20 ? rest : p;
 #endif
   p.xy = turned(p.xy, -pose.y); n.xy = turned(n.xy, -pose.y);
   p.yz = turned(p.yz, pose.x); n.yz = turned(n.yz, pose.x);

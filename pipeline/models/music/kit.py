@@ -19,20 +19,37 @@ for p in (HERE.parents[1], HERE.parent):
 
 import common  # noqa: E402
 from arch import Frame, arch_shape, ccw, flag, gable, grow, hip, mast, railing, stairs, up  # noqa: E402,F401
-from mesh_format import (BRICK, CARPAINT, CHURCH, CIVIC, CLADDING, CONCRETE, CORRUGATED, FLATS, GLASS, HOTEL, HOUSE, LAMP, LATTICE, MATTE, METAL, MIRROR, OFFICE,  # noqa: E402,F401
+from mesh_format import (BRICK, CARPAINT, CHURCH, CIVIC, CLADDING, CONCRETE, CORRUGATED, FLATS, GLASS, HOTEL, HOUSE, LAMP, LATTICE, LIGHTBOX, MATTE, METAL, MIRROR, OFFICE,  # noqa: E402,F401
                          PAINT, PARKING, PLANTING, POOL, RUBBER, SCHOOL, SCREEN, SHOP, SHOW, STONE, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, MeshBuilder, lettering, linear)
 
 UP = np.array([0.0, 1.0, 0.0])
 NAVD = 56.092
 TURF = 19  # mown grass, see solid.frag.glsl
+LAMPLIGHT = 10  # program of walls and ceilings in the light of warm lamps, see `on` in solid.frag.glsl
 LEAFY = 1950.0  # added to both uv of PLANTING it makes solid.frag.glsl draw the small leaves of a clipped shrub
 
 
-class Builder(MeshBuilder):
-    """A mesh builder that takes the grain of a material: how large its bricks, boards or stones are drawn, against their usual size."""
+class Flood:
+    """Small floodlights near a surface. Given as its `light`, they give every corner what falls on it from where they stand."""
 
-    def add(self, pos, nrm, tri, uv=None, grain=1.0, **kw):
-        return super().add(pos, nrm, tri, uv=uv if uv is None or grain == 1.0 else np.asarray(uv, float) * grain, **kw)
+    def __init__(self, lamps, candela):
+        self.lamps, self.candela = np.asarray(lamps, float).reshape(-1, 3), candela
+
+
+class Builder(MeshBuilder):
+    """A mesh builder that takes the grain of a material: how large its bricks, boards or stones are drawn, against their usual size.
+
+    What glows by itself (tubes, lit letters, boards) goes into the light-box material: the night picture is exposed for the
+    street, and in the plain materials everything above some 0.01 kcd/m2 turns white. Only the floodlights of a game may dazzle.
+    """
+
+    def add(self, pos, nrm, tri, color=(200, 200, 200), mat=MATTE, light=0.0, prog=WITH_LAMPS, uv=None, grain=1.0, **kw):
+        if isinstance(light, Flood):
+            light = shine(pos, nrm, light.lamps, light.candela, color)
+        elif mat in (PAINT, METAL, LAMP) and not callable(light) and np.max(light) > 0.008 and not (mat == LAMP and prog == SHOW):
+            mat = LIGHTBOX
+        uv = uv if uv is None or grain == 1.0 else np.asarray(uv, float) * grain
+        return super().add(pos, nrm, tri, color=color, mat=mat, light=light, prog=prog, uv=uv, **kw)
 
 
 class Ground:
@@ -585,10 +602,11 @@ def bar(b, p, q, w, h=None, **look):
     return b.beam(p, q, w, h or w, **look)
 
 
-def carpet(b, ring, origin, lift=0.15, step=6.0, holes=(), height=None, skirt=0.0, grain=1.0, **look):
+def carpet(b, ring, origin, lift=0.15, step=6.0, holes=(), height=None, rim=False, grain=1.0, **look):
     """Paving or lawn laid over the ground: the plan is cut into squares whose corners follow the terrain.
 
-    height: a function of plan points instead of the terrain. skirt: metres its rim goes down, so that no gap shows."""
+    height: a function of plan points instead of the terrain. rim: closes its sides, just down to the ground: the ground the
+    app draws gives way in depth (terrain.vert.glsl), so that whatever goes deeper is seen, and a walk looks like a wall."""
     g = ring if hasattr(ring, "exterior") or hasattr(ring, "geoms") else shapely.Polygon(ccw(ring)).buffer(0)
     for h in holes:
         g = g.difference(h if hasattr(h, "exterior") else shapely.Polygon(ccw(h)).buffer(0))
@@ -601,14 +619,20 @@ def carpet(b, ring, origin, lift=0.15, step=6.0, holes=(), height=None, skirt=0.
             c = shapely.box(i * step, j * step, (i + 1) * step, (j + 1) * step)
             if g.intersects(c):
                 flatten(b, c if g.contains(c) else g.intersection(c), put, UP, grain=grain, **look)
-    if skirt:
+    if rim:
         for part in getattr(g, "geoms", [g]):
             for r in [shapely.geometry.polygon.orient(part).exterior, *shapely.geometry.polygon.orient(part).interiors]:
                 q = np.asarray(shapely.segmentize(shapely.LineString(r.coords), step).coords)
                 top = put(q)
-                low = top - [0, skirt, 0]
+                low = np.stack([top[:, 0], np.minimum(GROUND.many(q + np.asarray(origin)) - 0.03, top[:, 1] - 0.02), top[:, 2]], 1)
                 quads(b, np.stack([low[:-1], low[1:], top[1:], top[:-1]], 1), grain=grain, **look)
     return b
+
+
+def settling(origin, line, drop, reach):
+    """Height for carpet() that sinks by `drop` towards a line, so that paving runs out in the ground instead of ending in a step."""
+    line = shapely.LineString(line)
+    return lambda q: GROUND.many(np.asarray(q, float) + np.asarray(origin)) - drop * (1 - np.clip(shapely.distance(line, shapely.points(np.asarray(q, float))) / reach, 0, 1))
 
 
 class Stamp:
@@ -683,6 +707,11 @@ def shine(P, N, lamps, cd, color):
     r2 = np.maximum(np.sum(d * d, -1), 0.05)
     cos = np.maximum(np.sum(d * np.asarray(N, float)[..., None, :], -1) / np.sqrt(r2), 0.0)
     return np.sum(cd * cos / r2, -1) * float(np.mean(linear(color))) / np.pi / 1000
+
+
+def rising(y0, y1, low, high):
+    """`light` that changes evenly between two heights, for walls lit from their foot or from under a ceiling."""
+    return lambda p: np.interp(np.asarray(p, float).reshape(-1, 3)[:, 1], [y0, y1], [low, high])
 
 
 def lamp(b, p, y, r=0.16, kcd=3.0, color=(255, 226, 184), prog=WITH_LAMPS, sides=8):
@@ -843,7 +872,7 @@ def ribbon(b, line, w, y, lift=0.2, h=0.0, step=2.5, **look):
     quads(b, np.stack([top[0][:-1], top[0][1:], top[1][1:], top[1][:-1]], 1), U((0, w)), **look)
     if h:
         for q, turn in ((l, False), (r, True)):
-            lo, hi = P(q, -0.4), P(q, h)
+            lo, hi = P(q, -lift - 0.03), P(q, h)
             k = np.stack([lo[:-1], lo[1:], hi[1:], hi[:-1]], 1)
             quads(b, k[:, ::-1] if turn else k, **look)
     return b

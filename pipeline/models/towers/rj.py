@@ -10,8 +10,8 @@ from mesh_format import CONCRETE, CORRUGATED, GLASS, MATTE, METAL, MIRROR, OFFIC
 
 from .parts import Site, beacon, deck, dish, grid, middles, parapet, ribbon
 
-GRANITE, PALE, DARK = (136, 113, 102), (168, 145, 132), (100, 83, 75)
-PANE, STEEL = (30, 38, 50), (52, 60, 70)
+GRANITE, PALE, SILL, DARK = (136, 113, 102), (168, 145, 132), (151, 130, 118), (100, 83, 75)
+PANE, STEEL = (17, 20, 26), (52, 60, 70)
 STOREY, TOPROW = 3.82, 73.98  # window rows; the middle of the highest one, half a storey under the first terrace
 PARAPET = 86.2
 ROW = lambda k: TOPROW - k * STOREY
@@ -24,14 +24,14 @@ START = 1.7  # where the ribbons begin, beyond the slot
 
 
 def windows(b):
-    kw = dict(frame=(70, 66, 64), glass=PANE, mirror=0.12, blinds=0.04, level=0.0, use=OFFICE)
+    kw = dict(frame=(70, 66, 64), glass=PANE, blinds=0.04, level=0.0, use=OFFICE)
     return {
         "punched": b.glazing(bay=3.1, storey=STOREY, w=2.08, h=1.8, recess=0.32, mull=(0, 0), bar=0.05, seed=0.21, **kw),
-        "tall": b.glazing(bay=6.35, storey=7.9, w=5.3, h=5.7, recess=0.35, mull=(2.65, 2.85), bar=0.09, seed=0.27, **kw),
+        "tall": b.glazing(bay=6.35, storey=7.9, w=5.3, h=5.7, recess=0.35, mull=(2.65, 2.85), bar=0.09, seed=0.27, **(kw | dict(blinds=0.0))),
         "ribbon": ribbon(b, 1.55, STOREY, 2.0, panes=4, recess=0.02, bar=0.03, seed=0.29, **kw),
         "slot": b.glazing(bay=3.13, storey=7.9, w=1.5, h=5.7, recess=0.35, mull=(0, 2.85), bar=0.06, seed=0.28, **kw),
         "lobby": ribbon(b, 1.53, 4.6, 4.45, across=1.2, recess=0.03, bar=0.05, seed=0.31, **kw),
-        "strip": ribbon(b, 1.5, 1.75, 1.71, recess=0.02, bar=0.035, seed=0.33, **(kw | dict(frame=(96, 102, 108), mirror=0.45))),
+        "strip": ribbon(b, 1.5, 1.75, 1.71, recess=0.02, bar=0.035, seed=0.33, **(kw | dict(frame=(96, 102, 108), mirror=0.2))),
         "base": b.glazing(bay=6.2, storey=4.4, w=5.2, h=3.0, recess=0.5, mull=(1.3, 0), bar=0.05, seed=0.35, **kw),
         "door": b.glazing(bay=3.1, storey=4.6, w=2.6, h=3.8, lift=-0.2, recess=0.6, mull=(1.3, 1.9), bar=0.05, seed=0.36, **kw),
     }
@@ -42,7 +42,7 @@ def field(b, fine, w, part, s0, s1, n, k0, k1):
     z0, z1 = ROW(k1) - STOREY / 2, ROW(k0) + STOREY / 2
     w.wall(b, s0, s1, z0, z1, part=part, cols=n, rows=k1 - k0 + 1, color=GRANITE, mat=CONCRETE)
     s, z = grid(middles(np.linspace(s0, s1, n + 1)), [ROW(k) - 0.925 for k in range(k0, k1 + 1)])
-    w.moulds(fine, s - 1.05, s + 1.05, z, [(0, -0.24), (0.04, -0.24), (0.04, -0.03), (-0.3, 0.03)], ends=False, color=PALE)
+    w.moulds(b, s - 1.05, s + 1.05, z, [(0, -0.24), (0.04, -0.24), (0.04, -0.03), (-0.3, 0.03)], ends=False, color=PALE)
 
 
 def plain(b, w, s0, s1, z0, z1, **kw):
@@ -118,11 +118,11 @@ def bevel(b, fine, s, g):
         z = np.array([ROW(k) - STOREY + 1.0 for k in range(k0, 16)] + [foot - 1.2])
         sill = z + np.where(z > foot, 1.5, 1.865)
         w.boxes(b, [(s0, s1, a + 0.42, c, -0.35, 0) for a, c in zip(z, sill)], skip="LRT", color=GRANITE, mat=CONCRETE)
-        w.boxes(b, [(s0, s1, a, a + 0.42, -0.35, -0.09) for a in z], skip="LRT", color=PALE, mat=CONCRETE)
-        w.moulds(b, np.full(len(z), s0), np.full(len(z), s1), sill, [(0.0, 0.0), (-0.34, 0.335)], ends=False, color=PALE, mat=CONCRETE)
+        w.boxes(b, [(s0, s1, a, a + 0.42, -0.35, -0.09) for a in z], skip="LRT", color=SILL, mat=CONCRETE)
+        w.moulds(b, np.full(len(z), s0), np.full(len(z), s1), sill, [(0.0, 0.0), (-0.34, 0.335)], ends=False, color=SILL, mat=CONCRETE)
         # The top band leans back into the terrace.
         w.moulds(b, s0, s1, ROW(k0) + 1.0, [(-0.35, 0), (0, 0), (0, top - ROW(k0) - 2.1), (-0.85, top - ROW(k0) - 1.0), (-1.6, top - ROW(k0) - 1.0), (-1.6, top - ROW(k0) - 2.0)], color=GRANITE, mat=CONCRETE)
-        w.moulds(b, s0 + 0.4, s1 - 0.4, ROW(k0) + 1.0, [(0.02, top - ROW(k0) - 2.05), (-0.78, top - ROW(k0) - 1.02)], ends=False, color=PALE)
+        w.moulds(b, s0 + 0.4, s1 - 0.4, ROW(k0) + 1.0, [(0.02, top - ROW(k0) - 2.05), (-0.78, top - ROW(k0) - 1.02)], ends=False, color=SILL)
         below = foot if s1 == w.length else dict((t[1], t[3]) for t in ((None, cut[0], None, 69.2), (None, cut[1], None, 61.5)))[s1]
         w.boxes(b, [(s1 - 0.7, s1, below - 0.1, top - 0.4, -0.4, 0.04)], skip="B", color=GRANITE, mat=CONCRETE)
     # The slot: dark glass, the ends of the pavilion's bands standing into it, a slim post along the ribbons.
@@ -178,9 +178,10 @@ def steps(b, fine, s, g):
 
 
 def crown(b, fine, s):
-    """A glass box with blunt corners behind four granite fronts, under a pointed roof whose slopes end at the fronts.
+    """A dark box with blunt corners behind four granite fronts, under a pointed roof of white panels that ends at the fronts.
 
-    Box, slopes and ledges follow the raw returns of 2017, the fronts a photograph from the west squared up on them.
+    Box, slopes and ledges follow the raw returns of 2017, the fronts a photograph from the west squared up on them. In
+    February 2026 the panels were gone from the northern slope and from half of the one towards the river, down to the frame.
     """
     u0, v0, u1, v1 = 1.5, 0.9, 20.7, 20.1
     cu, cv, half = (u0 + u1) / 2, (v0 + v1) / 2, (u1 - u0) / 2
@@ -197,11 +198,13 @@ def crown(b, fine, s):
         w = s.face(p, q)
         m = w.length / 2
         # Lower stage: pilasters, two sunk panels on each side of a dark louvre.
-        plain(b, w, 0, w.length, 86.1, 92.0, d=-0.25)
         edges = [(0, m - 8.9), (m - 6.4, m - 5.75), (m - 3.4, m - 2.72), (m + 2.72, m + 3.4), (m + 5.75, m + 6.4), (m + 8.9, w.length)]
+        spans = [(m - 8.9, m - 6.4), (m - 5.75, m - 3.4), (m + 3.4, m + 5.75), (m + 6.4, m + 8.9)]
+        w.sunk(b, fine, spans, 86.1, 91.9, -0.25, lean=0.8, shade=0.7, **granite)
+        w.boxes(b, [(*q, 91.45, 91.9, -0.25, -0.244) for q in spans], skip="BLRT", color=DARK, mat=CONCRETE)  # the ledge's shade
         w.boxes(b, [(a, c, 86.1, 91.95, -0.25, 0.0) for a, c in edges], **granite)
         w.boxes(b, [(0, w.length, 91.9, 92.5, -1.05, 0.06)], skip="", **granite)
-        w.boxes(b, [(m - 2.72, m + 2.72, 86.3, 91.9, -0.25, -0.12)], color=(44, 50, 54), mat=MATTE)
+        w.boxes(b, [(m - 2.72, m + 2.72, 86.1, 91.9, -0.25, -0.12)], color=(44, 50, 54), mat=MATTE)
         w.moulds(fine, np.full(22, m - 2.72), np.full(22, m + 2.72), 86.4 + np.arange(22) * 0.245, [(-0.12, 0), (0.0, 0.03), (0.0, 0.07), (-0.12, 0.2)], ends=False, color=(66, 74, 80), mat=METAL)
         # Upper stage: four open squares, over the middle pair a pediment with a round field sunk into it.
         for part in outer:
@@ -213,6 +216,8 @@ def crown(b, fine, s):
         w.boxes(b, [(m - 0.03, m + 0.03, 99.7, 100.35, -0.38, -0.32)], skip="B", color=(96, 98, 100))
         # White steel of the roof frame shows through the openings.
         bars = [((-2.6, 95.4), (-0.5, 92.7)), ((0.5, 95.4), (2.6, 92.7)), ((0.5, 92.7), (2.6, 95.4)), ((0.4, 95.0), (2.7, 95.0)), ((-4.3, 92.6), (-4.3, 95.5)), ((5.0, 92.6), (5.0, 95.5))]
+        if p[0] == u0 and q[0] == u0:  # more of it to be seen where the roof above has lost its panels
+            bars += [((x0, z), (x0 + 2.2, z)) for x0 in (-5.65, -2.6) for z in (93.2, 94.0, 94.8)] + [((x, 92.7), (x, 95.4)) for x in (-5.2, -3.8, -2.0, -1.1)]
         for (a, za), (c, zc) in bars:
             b.beam(w.pts(m + a, za, -1.45), w.pts(m + c, zc, -1.45), 0.13, 0.13, **white)
     s.box(b, cu - 7.4, cv - 7.4, cu + 7.4, cv + 7.4, 92.4, 96.85, color=(58, 60, 62))
@@ -220,20 +225,43 @@ def crown(b, fine, s):
     slope = lambda x: 96.9 + (9.35 - x) * 0.821
     low, top = 96.9, 0.6
     eave, hip, peak = slope(box), slope(g), slope(top)
+    waist = 9.35 - (102.0 - 96.9) / 0.821  # the slope at the upper edge of the louvre
     P = lambda x, y, z: s.at(cu + x, cv + y, z)
     turn = lambda x, y, k: [(x, y), (-y, x), (-x, -y), (y, -x)][k]
-    rib = dict(color=(198, 202, 204), mat=PAINT)
+    rib = dict(color=(212, 216, 218), mat=PAINT)
 
-    def pane(q, uv, color):
+    def pane(q, uv, color, mat=MIRROR):
         """Coated glass, flat; its joints follow from uv."""
         n = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[1]))
-        b.add(q, np.tile(n / np.linalg.norm(n), (len(q), 1)), [(0, i, i + 1) for i in range(1, len(q) - 1)], uv=uv, color=color, mat=MIRROR)
+        b.add(q, np.tile(n / np.linalg.norm(n), (len(q), 1)), [(0, i, i + 1) for i in range(1, len(q) - 1)], uv=uv, color=color, mat=mat)
 
     for k in range(4):
         at = lambda x, y, z: P(*turn(x, y, k), z)
-        # A slope of coated glass in strips a metre wide, a band of dark glass under it and dark cheeks at its ends.
-        edge = [(box, -g, eave), (box, g, eave), (g, g, hip), (top, top, peak), (top, -top, peak), (g, -g, hip)]
-        pane([at(*q) for q in edge], [((y + 8) * 1.6, 0.3 + (z - eave) * 0.4) for x, y, z in edge], (166, 172, 178))
+        # A slope in three fields, one above the louvre in its middle and one on each side of it.
+        gone = {1: (-1, 1), 2: (-1,)}.get(k, ())  # north and river side: fields without panels
+        for y in (-1, 0, 1):
+            edge = [(waist, -waist), (waist, waist), (top, top), (top, -top)] if y == 0 else [(box, 0), (box, g), (g, g), (waist, waist), (waist, 0)]
+            edge = [(x, q, slope(x)) for x, q in edge] if y >= 0 else [(x, -q, slope(x)) for x, q in edge][::-1]
+            sunk = 0.12 if y in gone and y else 0.0
+            pane([at(x - sunk, q, z - sunk) for x, q, z in edge], [(q + 8, z - eave) for x, q, z in edge], (40, 45, 52) if sunk else (221, 225, 226), mat=PAINT)
+            if y in gone and y:
+                # What is left there: rafters up the slope and purlins across it.
+                for q in (3.0, 4.2, 5.4, 6.4):
+                    b.beam(at(box, y * q, eave), at(q, y * q, slope(q)), 0.17, 0.14, **rib)
+                for z in (98.6, 99.9, 101.2):
+                    x = 9.35 - (z - 96.9) / 0.821
+                    b.beam(at(x, y * 3.0, z), at(x, y * min(x, g), z), 0.15, 0.12, **rib)
+        if k == 2:
+            # The lowest panels are missing on the other half as well.
+            x = 9.35 - (98.5 - 96.9) / 0.821 + 0.03
+            pane([at(box + 0.03, 3.0, eave), at(box + 0.03, g, eave), at(x, g, 98.5), at(x, 3.0, 98.5)], [(0, 0), (1, 0), (1, 1), (0, 1)], (150, 156, 160), mat=PAINT)
+            for q in np.linspace(3.0, g, 5):
+                b.beam(at(box + 0.05, q, low), at(x + 0.05, q, 98.5), 0.16, 0.12, **rib)
+        for q in (3.9, 4.8, 5.7):  # joints of the panels
+            for y in (-q, q):
+                if np.sign(y) not in gone:
+                    fine.beam(at(box, y, eave + 0.01), at(q, y, slope(q) + 0.01), 0.03, 0.02, color=(168, 174, 178), mat=PAINT)
+        # A dark band under the slope and dark cheeks at its ends.
         for q in ([(box, -g, low), (box, g, low), (box, g, eave), (box, -g, eave)], [(box, g, low), (g, g, low), (g, g, hip), (box, g, eave)],
                   [(g, -g, low), (box, -g, low), (box, -g, eave), (g, -g, hip)], [(box, g, 92.5), (box, box, 92.5), (box, box, low), (box, g, low)],
                   [(box, box, 92.5), (g, box, 92.5), (g, box, low), (box, box, low)]):
@@ -249,16 +277,18 @@ def crown(b, fine, s):
         # A louvre in the middle of the slope.
         lo, hi = 97.75, 101.9
         on = lambda z: 9.35 - (z - 96.9) / 0.821 + 0.1
-        b.flat([at(on(lo), -2.95, lo), at(on(lo), 2.95, lo), at(on(hi), 2.95, hi), at(on(hi), -2.95, hi)], [(0, 1, 2, 3)], color=(78, 88, 96), mat=PAINT)
+        b.flat([at(on(lo), -2.95, lo), at(on(lo), 2.95, lo), at(on(hi), 2.95, hi), at(on(hi), -2.95, hi)], [(0, 1, 2, 3)], color=(66, 72, 78), mat=PAINT)
         for z in np.arange(lo + 0.2, hi, 0.36):
-            fine.beam(at(on(z) + 0.05, -2.95, z), at(on(z) + 0.05, 2.95, z), 0.12, 0.05, color=(112, 122, 130), mat=METAL)
-        for y in (-4.4, -2.95, 2.95, 4.4):
-            b.beam(at(box, y, eave + 0.05), at(abs(y), y, slope(abs(y)) + 0.05), 0.1, 0.1, **rib)
+            fine.beam(at(on(z) + 0.05, -2.95, z), at(on(z) + 0.05, 2.95, z), 0.12, 0.05, color=(92, 99, 106), mat=METAL)
+        for y in (-2.95, 2.95):
+            b.beam(at(box, y, eave + 0.05), at(abs(y), y, slope(abs(y)) + 0.05), 0.12, 0.1, **rib)
     steel = dict(color=(92, 100, 110), mat=METAL)
-    b.lathe([(1.0, peak - 0.35), (0.57, peak + 0.05), (0.57, peak + 0.9), (0.36, peak + 0.92)], center=P(0, 0, 0), sides=12, **steel)
-    b.tube([P(0, 0, 104.9), P(0, 0, 107.0)], [0.36, 0.36], sides=8, caps=False, **steel)
-    b.tube([P(0, 0, 107.0), P(0, 0, 113.2)], [0.36, 0.28], sides=8, caps=False, color=(168, 172, 172), mat=METAL)
-    b.tube([P(0, 0, 113.2), P(0, 0, 122.6)], [0.28, 0.05], sides=8, caps=False, color=(84, 92, 100), mat=METAL)
+    # The spire stands on a white ball. Its girth at nine heights was measured in the photograph of February 2026.
+    a = np.linspace(-np.pi / 2, np.pi / 2, 8)
+    b.lathe([(0.62 * np.cos(q), 104.75 + 0.62 * np.sin(q)) for q in a], center=P(0, 0, 0), sides=14, smooth=True, color=(224, 227, 228), mat=PAINT)
+    b.tube([P(0, 0, 105.2), P(0, 0, 107.0)], [0.46, 0.45], sides=10, caps=False, **steel)
+    b.tube([P(0, 0, 107.0), P(0, 0, 113.2)], [0.44, 0.34], sides=10, caps=False, color=(150, 150, 146), mat=PAINT)
+    b.tube([P(0, 0, 113.2), P(0, 0, 122.6)], [0.32, 0.05], sides=10, caps=False, color=(74, 81, 88), mat=METAL)
     # Red lamps where the dusk photograph of March 2022 shows them: two on the pediments, two on the river side of the roof.
     for u, v, y in ((u0 + 0.35, cv, 100.4), (u1 - 0.35, cv, 100.4), (U0 + 0.3, V1 - 0.3, PARAPET + 0.3), (U0 + 0.3, VP + 0.3, PARAPET + 0.3)):
         beacon(b, s, u, v, y)
@@ -304,7 +334,7 @@ def build(b, fine, origin):
     equipment(fine, s.rect(-24.5, 1.5, -11, 20), s.y(84.18), seed=21, density=2.0, big=False)
     # White dishes before the crown, as in the drone photograph; how far from the edge they stand is assumed.
     for v, top, r in ((12.7, 87.4, 0.8), (11.3, 87.3, 0.7), (7.2, 87.5, 0.85), (5.7, 87.2, 0.75), (4.1, 86.8, 0.5)):
-        dish(b, s.at(-1.2, v, 84.2), s.at(-1.2, v, top), r, 0.7, sides=8)
+        dish(b, s.at(-1.2, v, 84.2), s.at(-1.2, v, top), r, 0.7, sides=10)
     s.box(b, -1.6, 7.9, -0.7, 8.8, 84.2, 88.6, color=(168, 122, 96), mat=PAINT)
     b.tube([s.at(-1.0, 10.1, 84.2), s.at(-1.0, 10.1, 87.8)], 0.06, sides=5, color=(226, 228, 226), mat=PAINT)
     ring = [(U0, 0.7), (-0.8, V0), (U1, V0), (U1, V1), (U0, V1)]

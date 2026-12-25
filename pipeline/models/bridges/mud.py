@@ -134,16 +134,26 @@ def build(site):
         c = p + r * side * 2.98
         s.bars(c[:-1] + UP * 0.56, c[1:] + UP * 0.56, r[:-1], 0.04, 1.0, shape=SCREEN, pat=(MESH,) * 3, period=2.1, paint="mud_rail", cls=BRACE)
         s.bars(c[:-1] + UP * 1.12, c[1:] + UP * 1.12, UP, 0.075, 0.075, shape=ROUND, paint="mud_rail_top", cls=BRACE)
-    # Globe lamps under the roof, along one side
-    k = np.arange(4.2, total - 3, 8.4)
-    c, n = frames(line, k)
-    top = np.interp(k, at, y)
-    for a, b, t in zip(c, n, top):
-        g = a + b * 2.45 + UP * (t - 0.62)
-        s.bars([g + UP * 0.17], [g + UP * 0.45], b, 0.03, 0.03, shape=ROUND, paint="mud_dark", cls=CLOSE)
-        globe(q, g, 0.19)
+    # A globe hangs from every strut of the roof but those above the piers, two feet beside the middle: places, height
+    # and size from two photographs of 2008, one of them with a fitted camera
+    struts = np.concatenate([np.array(f["members"], float) for f in M["members"] if f["name"] == "roof_struts"])
+    struts = (struts[:, :3] + struts[:, 3:]) / 2
+    pillars = np.array([np.mean([[part["X"], part["Z"]] for part in pier["parts"]], axis=0) for pier in M["piers"]])
+    way = L.directions(line)[np.argmin(((line[:, None, [0, 2]] - struts[None][:, :, [0, 2]]) ** 2).sum(2), 0)]
+    for a, b in zip(struts, L.right_of(way)):
+        if np.min(np.hypot(*(pillars - a[[0, 2]]).T)) < 1.0:
+            continue
+        g = a + b * 0.6 - UP * 0.95
+        s.bars([g + UP * 0.19], [g + UP * 0.82], b, 0.035, 0.035, shape=ROUND, paint="mud_dark", cls=CLOSE)
+        globe(q, g, 0.21)
         site.light("globe", g)
-        site.lamps.append([*g.tolist(), 100.0, a[1], "globe"])
+        site.lamps.append([*g.tolist(), 60.0, 33.86, "globe"])
+    # Two pipes stand on the wall of the pier at the foot of the curve and vanish into the floor
+    foot = pillars[np.argmin(np.abs(pillars[:, 0] - 476.8))]
+    t = L.directions(line)[np.argmin(np.hypot(*(line[:, [0, 2]] - foot).T))]
+    for e in (-0.53, -0.32):
+        p0 = np.array([foot[0], 28.5, foot[1]]) + t * e
+        s.bars([p0], [p0 + UP * 4.9], t, 0.11, 0.11, shape=ROUND, paint="tram_grey", cls=FINE)
     # Haul cables on sheaves beside the inner edge of each beam, on short ties between the beam and a light angle
     a, n = frames(line, np.linspace(2.1, total - 2.1, int((total - 4.2) / 4.2) + 1))
     for o in (-1, 1):

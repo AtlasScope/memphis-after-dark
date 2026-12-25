@@ -10,8 +10,8 @@ from mesh_format import BRICK, CONCRETE, CORRUGATED, FLATS, LAMP, MATTE, METAL, 
 
 from .parts import Site, deck, parapet, ribbon
 
-TAUPE, STRIPE, NAVY, GREY, CORE = (193, 186, 172), (150, 156, 161), (50, 76, 124), (156, 162, 164), (222, 206, 182)
-SPANDREL, PIER, RIBS, INFILL = (184, 176, 160), (168, 163, 151), (146, 138, 122), (96, 88, 80)
+TAUPE, STRIPE, NAVY, GREY, CORE = (180, 178, 173), (146, 153, 161), (46, 70, 114), (152, 159, 164), (204, 192, 174)
+SPANDREL, PIER, RIBS, INFILL = (172, 168, 160), (160, 157, 150), (140, 135, 124), (92, 87, 82)
 EDGE = (166, 168, 166)                    # the balconies seen from the front
 S, SLAB0 = 2.70, 69.7
 SLAB = lambda k: SLAB0 - k * S     # top of the k-th balcony floor from above, 19 of them

@@ -12,8 +12,9 @@ from mesh_format import CONCRETE, LAMP, MATTE, METAL, OFFICE, PAINT, SHOP, STONE
 
 from .parts import Site, bays, deck, ribbon
 
-WHITE, SHADE, LOUVRE, RINGC = (228, 236, 238), (206, 216, 220), (176, 180, 175), (228, 236, 238)
-PANE = (14, 26, 42)
+WHITE, SHADE, LOUVRE, RINGC = (228, 236, 238), (206, 216, 220), (150, 149, 142), (228, 236, 238)
+SPANDREL = (205, 212, 214)  # white as well, but a third of it lies in the shade of the fins whenever the sun is low
+PANE, BLUE = (14, 26, 42), (28, 72, 130)
 S, ROW0, ROWS = 3.455, 81.6, 22
 ROW = lambda k: ROW0 - k * S
 U0, V0, U1, V1 = -19.1, -17.3, 23.1, 19.1
@@ -27,27 +28,24 @@ def margin(w, n):
 
 
 def shaft(b, fine, s):
-    pane = ribbon(b, BAY, S, 2.5, panes=4, recess=0.06, bar=0.05, frame=WHITE, glass=PANE, blinds=0.0, use=OFFICE, seed=0.17)
+    pane = ribbon(b, BAY, S, 2.5, panes=4, recess=0.06, bar=0.02, frame=WHITE, glass=PANE, blinds=0.0, use=OFFICE, seed=0.17)
     white = dict(color=WHITE, mat=PAINT)
     lo, hi = ROW(ROWS - 1) - S / 2, ROW(0) + S / 2
     for side, w in s.faces(U0, V0, U1, V1).items():
         n = COUNT[side]
         m = margin(w, n)
         x = m + np.arange(n + 1) * BAY
-        w.wall(b, m, w.length - m, lo, hi, part=pane, cols=n // 4, rows=ROWS, **white)
+        w.wall(b, m, w.length - m, lo, hi, part=pane, cols=n // 4, rows=ROWS, color=SPANDREL, mat=PAINT)
         for a, c in ((0, m), (w.length - m, w.length)):
             w.wall(b, a, c, 6.4, 94.8, **white)
         w.wall(b, m, w.length - m, 6.4, lo, **white)
         w.wall(b, m, w.length - m, hi, 84.0, d=0.04, **white)
-        w.wall(b, m, w.length - m, 84.0, 94.8, d=-0.12, color=LOUVRE, mat=PAINT)
+        w.sunk(b, fine, [(p + 0.085, q - 0.085) for p, q in zip(x, x[1:])], 84.0, 94.8, -0.12, lean=0.8, shade=0.75, color=(200, 203, 200), near=LOUVRE, mat=PAINT)
         w.boxes(b, [(-0.16, w.length + 0.16, 94.8, 95.8, -0.7, 0.16)], skip="", **white)
         w.boxes(b, [(-0.12, 0.3, 6.4, 94.8, -0.2, 0.12), (w.length - 0.3, w.length + 0.12, 6.4, 94.8, -0.2, 0.12)], skip="LR", **white)
-        # Uprights: a wide one after every fourth window stands in the main mesh, the thin ones nearby.
-        wide = np.arange(n + 1) % 4 == 0
-        w.boxes(b, [(q - 0.10, q + 0.10, 6.4, 94.8, 0, 0.16) for q in x[wide]], **white)
-        w.boxes(fine, [(q - 0.04, q + 0.04, 6.6, 84.0, 0, 0.12) for q in x[~wide]], skip="BT", **white)
-        w.boxes(b, [(q - 0.06, q + 0.06, 84.0, 94.8, -0.12, 0.12) for q in x[1:-1][1::2]], skip="BT", **white)
-        w.boxes(fine, [(q - 0.06, q + 0.06, 84.0, 94.8, -0.12, 0.12) for q in x[1:-1][::2]], skip="BT", **white)
+        # White fins between all windows, unbroken from the arcade to the edge of the roof. Width and depth follow from the
+        # light they show and the shadow they throw in the photograph of February 2026.
+        w.boxes(b, [(q - 0.085, q + 0.085, 6.4, 95.76, -0.12, 0.2) for q in x], skip="B", **white)
         z = 84.1 + np.arange(35) * 0.306
         w.moulds(fine, np.full(35, m), np.full(35, w.length - m), z, [(-0.12, 0), (-0.03, 0.02), (-0.12, 0.2)], ends=False, color=(194, 191, 184), mat=PAINT)
         w.moulds(fine, np.full(ROWS, m), np.full(ROWS, w.length - m), np.array([ROW(k) - 1.3 for k in range(ROWS)]), [(0, 0), (0.05, 0.0), (0.05, 0.05), (0, 0.05)], ends=False, color=SHADE, mat=PAINT)
@@ -62,10 +60,10 @@ def ring(b, fine, s):
     glow = dict(light=0.012)
     for side, w in s.faces(*q).items():
         w.wall(b, 0, w.length, z0, z1, color=RINGC, mat=PAINT, **glow)
-        n = round(w.length / 1.93)
-        x = bays(n, w.length)
-        pair = np.concatenate([x[1:-1] - 0.09, x[1:-1] + 0.09])
-        w.boxes(fine, [(p - 0.03, p + 0.03, z0, z1, 0, 0.08) for p in pair], color=RINGC, mat=PAINT, light=0.012)
+        x = bays(round(w.length / 1.485), w.length)  # 26 panels on the long sides, counted
+        pair = np.concatenate([x[1:-1] - 0.11, x[1:-1] + 0.11])
+        w.boxes(fine, [(p - 0.035, p + 0.035, z0, z1, 0, 0.08) for p in pair], color=(240, 244, 242), mat=PAINT, light=0.012)
+        w.boxes(b, [(0, 0.26, z0, z1, 0, 0.07), (w.length - 0.26, w.length, z0, z1, 0, 0.07)], skip="BT", color=(244, 247, 246), mat=PAINT)
         w.boxes(fine, [(0, w.length, z0 + (z1 - z0) * t - 0.02, z0 + (z1 - z0) * t + 0.02, 0, 0.03) for t in (1 / 3, 2 / 3)], color=(186, 198, 200), mat=PAINT, light=0.009)
         w.boxes(b, [(-0.06, w.length + 0.06, z1 - 0.12, z1 + 0.08, -0.4, 0.08)], skip="B", color=(236, 242, 244), mat=PAINT)
         sign(b, w, (w.length - 20.9) / 2)
@@ -97,13 +95,13 @@ def sign(b, w, s0):
     r = np.where(np.arange(10) % 2 == 0, 0.36, 0.145) * a
     star = shapely.Polygon(np.stack([0.40 * a + r * np.cos(k + 0.12), 0.36 * a + r * np.sin(k + 0.12)], 1))
     at = ((s0, z0),)
-    w.plate(b, box.difference(red).difference(arc).difference(star), 0.0, 0.16, at=at, color=(34, 84, 150), mat=PAINT)
-    w.plate(b, red, 0.0, 0.16, at=at, color=(204, 42, 48), mat=PAINT)
+    w.plate(b, box.difference(red).difference(arc).difference(star), 0.0, 0.16, at=at, color=BLUE, mat=PAINT)
+    w.plate(b, red, 0.0, 0.16, at=at, color=(172, 32, 40), mat=PAINT)
     w.plate(b, shapely.union_all([arc, star.intersection(box)]), 0.0, 0.14, at=at, color=(240, 244, 246), mat=PAINT, light=0.008)
     for word, z in (("FIRST", 99.95), ("HORIZON", 97.05)):
         # This typeface has far more points in its outlines than letters of two metres need.
         shapes, _ = lettering(word, "alegreya", 900, 2.15, 0.02, 4)
-        w.plate(b, shapely.union_all(shapes).simplify(0.012), 0.03, 0.19, at=((s0 + a + 0.6, z),), side=(24, 56, 104), color=(34, 84, 150), mat=PAINT)
+        w.plate(b, shapely.union_all(shapes).simplify(0.012), 0.03, 0.19, at=((s0 + a + 0.6, z),), side=(14, 34, 66), color=BLUE, mat=PAINT)
 
 
 def base(b, fine, s):

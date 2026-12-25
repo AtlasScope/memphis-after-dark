@@ -12,6 +12,7 @@ import sys
 from kit import *
 from kit import SITES
 
+import diamond
 import mesh_format
 
 # name, metres within which the fine work shows, what lights its SHOW parts, "module: buildings"
@@ -92,8 +93,29 @@ def publish(meshes, places, plans, fences, marks):
         print("no place for", ", ".join(sorted(missing)))
 
 
+def holidays():
+    """The rink and the lights on the field of the ballpark: an area of its own, peabody.diamond, because it has a season."""
+    S = Site("autozone_park")
+    at = (S.frame.c[0], S.y0, S.frame.c[1])
+    lit, frame = diamond.garden(True)
+    parts = [(diamond.garden(False)[0].b, 700, {"hours": diamond.LIT[::-1]}), (lit.b, 700, {"hours": diamond.LIT}), (diamond.bulbs(lit), 3000, {"hours": diamond.LIT, "bulbs": 0.5}), (diamond.visitors(lit, frame), 260, {"hours": diamond.OPEN})]
+    meshes = [{"mesh": MeshBuilder(b.name).merge(b, (0, 0, 0), S.frame.heading), "at": at, "fine": True, "near": near} for b, near, _ in parts]
+    bodies, legs = diamond.skaters()
+    ice = shapely.box(*(diamond.RINK - (30, 15)), *(diamond.RINK + (42, 15)))
+    place = {"id": "deck-the-diamond", "name": "Deck the Diamond", "basis": "reconstructed", "base": S.y0 + diamond.GRASS, "top": S.y0 + 21.6, "ring": [S.frame(*q) for q in ice.exterior.coords[:-1]],
+             "detail": "From November 21 to January 3 people skate here on 9,600 square feet of ice and walk among figures of light. Where each piece stands is a guess."}
+    save_area("peabody.diamond", meshes + [{"mesh": b, "at": at, "fine": True} for b in bodies + legs], [place], season=diamond.SEASON)
+    path = mesh_format.OUT / "models" / "peabody.diamond.area.json"
+    info = json.loads(path.read_text())
+    info["meshes"] = [m | extra for m, (_, _, extra) in zip(info["meshes"], parts)]
+    c, along = np.array(S.frame(*diamond.RINK)), np.subtract(S.frame(1, 0), S.frame(0, 0))
+    info["rink"] = {"at": [round(float(v), 2) for v in (c[0], S.y0 + diamond.ICE, c[1])], "turn": round(float(np.arctan2(along[1], along[0])), 4), "size": [diamond.LONG, diamond.WIDE], "count": 46, "near": 320, "hours": diamond.OPEN, "hip": diamond.HIP, "bodies": [b.name for b in bodies], "legs": [b.name for b in legs]}
+    path.write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
+
+
 if __name__ == "__main__":
     result = build(sys.argv[1:])
     print(f"together {sum(triangles(m['mesh']) for m in result[0] if not m.get('fine'))} main, {sum(triangles(m['mesh']) for m in result[0] if m.get('fine'))} fine")
     if not sys.argv[1:]:
         publish(*result)
+        holidays()

@@ -9,9 +9,9 @@ import type { LightWorkerRequest } from '../src/workers/light.worker'
 import type { MeshData } from '../src/workers/meshes.decode'
 import { floodlights, strings } from '../src/world/Festive'
 import { LampPosts } from '../src/world/LampPosts'
-import { LampField } from '../src/world/StreetLights'
+import { LampField, streetStops } from '../src/world/StreetLights'
 import type { Context, Frame } from '../src/world/World'
-import { arrangeLamps, cameraShare, composeTile, decodeLamps, GUARD, ledShare, LINEAR, luxAt, poolOf, type LampKind, type LightInfo, type Planes } from '../src/world/lights.decode'
+import { arrangeLamps, cameraShare, composeTile, decodeLamps, glassColour, GUARD, ledShare, LINEAR, luxAt, poolOf, type LampKind, type LightInfo, type Planes } from '../src/world/lights.decode'
 
 const cobra: LampKind = { name: 'cobra', h: 8.3, arm: 2, spread: [2.1, 1.35, 0.85, 0.25, 2.6], klm: [5.8, 5.4], size: 0.17, own: 'city', map: 0, cd: [[0.2, 0.42, 0.1, 0.018], [0.22, 0.42, 0.03, 0.0015]] }
 const info: LightInfo = { glow: [], full: [100, 250, 100], cut: 9, amber: [], kinds: [cobra], near: [], city: [] }
@@ -174,10 +174,38 @@ describe('lamp posts', () => {
     const glass = () => Array.from({ length: p.count }, (_, i) => p.mesh.geometry.getAttribute('aGlow').getX(i * 3) > 0)
     p.update(at, east, 0.8, 0.8)
     expect(glass()).toEqual([true, true, true, true])
-    p.dead = [...lamps.luck.subarray(0, 4)].sort((a, b) => a - b)[1]! + 1e-6
+    p.burn.dead = [...lamps.luck.subarray(0, 4)].sort((a, b) => a - b)[1]! + 1e-6
     p.update(at, east, 0.8, 0.8)
-    expect(glass()).toEqual(places(p).map((e) => lamps.luck[e / 32]! >= p.dead))
+    expect(glass()).toEqual(places(p).map((e) => lamps.luck[e / 32]! >= p.burn.dead))
     expect(glass().filter((g) => !g)).toHaveLength(2)
+  })
+  it('burn in the colour of their lamps by night, and show clear glass by day', () => {
+    const lit = { ...post, glow: new Uint8Array(12).fill(100), color: new Uint8Array(12).fill(200) }
+    const p = new LampPosts(ctx, new Map([['cobra', lit]]), lamps, [cobra], { ...o, corners: 60 })
+    const glass = () => {
+      p.update(at, east, 0.8, 0.8)
+      const c = p.mesh.geometry.getAttribute('aCol').array
+      return Array.from(c.slice(0, 4), Number)
+    }
+    expect(glass()).toEqual([200, 200, 200, 200])
+    Object.assign(p.burn, { night: true, led: 0 })
+    expect(glass()).toEqual([255, 173, 70, 200])
+    p.burn.led = 1
+    expect(glass()).toEqual([255, 238, 208, 200])
+  })
+  it('have the same colour near by as the points of light far away', () => {
+    const lot = { own: 'private', map: 1 } as const
+    const colours = (old: number) => Array.from({ length: 4000 }, (_, i) => glassColour(lot, -9000 + (i % 80) * 137, 7000 - Math.floor(i / 80) * 211, false, 0, 1, old))
+    const sodium = colours(1).filter(([r, , b]) => r > 4 * b).length / 4000
+    expect(sodium).toBeGreaterThan(0.3)
+    expect(sodium).toBeLessThan(0.7)
+    // All ramps of the airport have new lamps, and beside some interstates the old ones burn on.
+    expect(glassColour(lot, 7900, -9500, false, 0, 1, 0.99)[2]).toBeGreaterThan(0.8)
+    const street = { own: 'city', map: 0 } as const
+    expect(glassColour(street, 7000, -7580, true, 0, 1, 0)).toEqual(glassColour(street, 7000, -7580, false, 0, 0, 0))
+    // The shaders have the same numbers.
+    const glsl = readFileSync('src/render/chunks/mad_lightmap.glsl', 'utf8') + readFileSync('src/render/shaders/lamp.vert.glsl', 'utf8')
+    for (const text of ['vnoise(en / 260.0 + 71.3)', 'vnoise(en / 170.0 + 13.1)', 'vec3(1.95, 0.82, 0.12), vec3(1.14, 0.98, 0.72)', 'vec3(1.06, 0.99, 0.86), vec3(0.96, 1.0, 1.12)', 'vec3(1.95, 0.82, 0.12), vec3(0.93, 1.04, 0.92)', '0.66 * sqrt(old), 1.0 - 0.66 * sqrt(1.0 - old)', '(w.x + 14000.0) / 36000.0']) expect(glsl).toContain(text)
   })
 })
 
@@ -331,6 +359,19 @@ describe('light metered in a street', () => {
       expect(coarse.length).toBe(16 * 16 * 4)
       expect(mean(coarse)).toBeCloseTo((2 * 5400) / 320 ** 2, 2)
     }
+  })
+  it('sets the exposure by what burns there while other districts have no power', () => {
+    // An ordinary night, and a street with four times the usual light
+    expect(streetStops(1, 1, 1)).toBeCloseTo(0, 9)
+    expect(streetStops(0.5, 1, 1)).toBeCloseTo(1, 9)
+    // 22 July 2003: seven lamps in ten are out, and the picture as a whole is exposed for the dark. From the air that is right.
+    expect(streetStops(1, 0.3, 0.3)).toBeCloseTo(0, 9)
+    // In a street that has power again it would burn out, in one without there is only the moon.
+    expect(streetStops(1, 1, 0.3)).toBeCloseTo(Math.log2(0.00065 / 0.000237), 9)
+    expect(streetStops(0.5, 1, 0.3)).toBeGreaterThan(streetStops(1, 1, 0.3))
+    expect(streetStops(1, 0, 0.3)).toBeGreaterThan(-1.2)
+    expect(streetStops(1, 0, 0.3)).toBeLessThan(-0.8)
+    expect(streetStops(1.7, 0, 0.3)).toBe(streetStops(1, 0, 0.3))
   })
 })
 

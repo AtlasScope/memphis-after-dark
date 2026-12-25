@@ -81,13 +81,13 @@ def flat_roof(b, ring, y, parapet=0.9, thick=0.35, color=(118, 116, 112), wall=(
     walls(b, r, y, y + parapet, color=wall, mat=wall_mat)
     for p, q in zip(inner, np.roll(inner, -1, 0)):
         b.wall((q[0], -q[1]), (p[0], -p[1]), y, y + parapet, color=wall, mat=wall_mat, ao=0.8)
-    return sweep(b, r, [(-thick - out, 0.0), (-thick - out, 0.12), (out, 0.12), (out, 0.0), (0.0, 0.0)], y + parapet, color=coping, mat=wall_mat)
+    return sweep(b, r, [(0.0, 0.0), (out, 0.0), (out, 0.12), (-thick - out, 0.12), (-thick - out, 0.0)], y + parapet, color=coping, mat=wall_mat)
 
 
 def sweep(b, ring, profile, y=0.0, closed=True, **kw):
     """Draws a moulding: profile is [(metres out from the wall, metres up)...], carried round the plan with mitred corners.
 
-    List the profile so that the visible side lies to its left when walked from first to last point seen in section with
+    List the profile so that the visible side lies to its right when walked from first to last point, seen in section with
     the wall on the left: bottom to top for a cornice, whose underside comes first.
     """
     r = ccw(ring) if closed else np.asarray(ring, float)

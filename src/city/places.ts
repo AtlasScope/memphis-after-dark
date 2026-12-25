@@ -133,7 +133,7 @@ export const PLACES: readonly Place[] = [
     name: 'Court Square',
     kind: 'downtown',
     line: 'Set aside in 1819 for a courthouse that was never built. The iron fountain came in 1876.',
-    view: { from: [768, 97, 29.5], to: [756.2, 124, 32], fov: 62 },
+    view: { from: [744, 92, 29.8], to: [747.6, 114, 34.5], fov: 60 },
     stand: [745, 95],
     source: { name: 'University of Memphis Special Collections', url: 'https://digitalcommons.memphis.edu/speccoll-mss-commercialappeal4/213' },
   },

@@ -51,6 +51,29 @@ def quads(b, p, uv=None, **kw):
     return b.add(p.reshape(-1, 3), np.repeat(n, 4, 0), tri, uv=uv.reshape(-1, 2), **kw)
 
 
+def seal(m, above=4.5, least=0.3):
+    """Lets the flat four-cornered faces of a mesh overlap their neighbours by a hair, so that no daylight shows through the joints.
+
+    Walls are put together from many pieces whose corners do not meet, and a bundle stores positions in steps of a few
+    millimetres, which left dotted lines of bright sky. above: only faces that reach this far over their ground, because
+    lower down there is no sky behind them and two colours in one plane would flicker underfoot; least: narrower strips stay.
+    """
+    q = np.concatenate([p[:, :3] for p in m.p])
+    by, first = 1.4 * (q.max(0) - q.min(0)).max() / 65535, 0
+    for k, (p, g, tri) in enumerate(zip(m.p, m.g, m.i)):
+        own, first = tri - first, first + len(p)
+        if len(p) % 4 or len(tri) != len(p) // 2 or (own // 4 != own[:, :1] // 4).any():
+            continue
+        q = p[:, :3].reshape(-1, 4, 3)
+        edge = np.roll(q, -1, 1) - q
+        long = np.linalg.norm(edge, axis=2)
+        ok = (long.min(1) > least) & (q[:, :, 1].max(1) > g[::4, 3] / 2 - 32.5 + above)
+        way = edge / np.maximum(long, 1e-9)[..., None]
+        q = q + by * (np.roll(way, 1, 1) - way) * ok[:, None, None]
+        m.p[k] = np.concatenate([q.reshape(-1, 3), p[:, 3:]], 1)
+    return m
+
+
 def lot(b, part, cell, cols=1):
     """Moves what was drawn last to other cells of its window pattern.
 
@@ -94,11 +117,18 @@ def grooved(b, first, step=0.41):
     return b
 
 
-def craggy(b, first):
-    """Plain stone walls drawn since `first` become rock-faced ashlar: the marked uv of solid.frag.glsl."""
+def craggy(b, first=0, scale=(1.0, 1.0), look=None):
+    """Plain stone walls drawn since `first` become rock-faced ashlar: the marked uv of solid.frag.glsl.
+
+    There four uneven courses fill 0.9 m; scale (along, up): how many times smaller the stones are here. look: only walls of
+    this colour, brighter and darker shades of it included.
+    """
     for i in range(first, len(b.uv)):
-        ours = (b.c[i][:, 3] == STONE) & (b.p[i][:, 3] == 0)
-        b.uv[i] = np.where(ours[:, None], b.uv[i] + [1024, 0], b.uv[i])
+        ours = (b.c[i][:, 3] == STONE) & (b.p[i][:, 3] == 0) & (b.uv[i].max(1) < 1024 / max(scale))
+        if look:
+            hue = b.c[i][:, :3] / np.maximum(b.c[i][:, :1], 1)
+            ours &= np.abs(hue - np.array(look["color"]) / look["color"][0]).max(1) < 0.004
+        b.uv[i] = np.where(ours[:, None], b.uv[i] * scale + [1024, 0], b.uv[i])
     return b
 
 
@@ -1109,6 +1139,38 @@ def lancet(f, c, w, h0, h1, trim, glass=None, lights=1, rise=None, hood=(0.16, 0
     return g
 
 
+def voussoirs(face, hole, wide, step=0.2, above=None, out=(0.035, 0.05, 0.065), joint=0.012, tints=(0.9, 0.97, 1.0, 1.04, 1.08), seed=1, **look):
+    """Wedge-shaped stones round an arched or round opening, in the fine mesh. above: foot of the ring; without it the ring is closed."""
+    rng = np.random.default_rng(seed)
+    ring = hole.buffer(wide, join_style="mitre", mitre_limit=3).difference(hole)
+    edge = shapely.LineString(hole.exterior.coords)
+    x0, y0, x1, y1 = ring.bounds
+    if above is not None:
+        ring = ring.intersection(shapely.box(x0, above, x1, y1))
+        edge = shapely.line_merge(edge.intersection(shapely.box(x0, above, x1, y1)))
+        edge = max(shapely.get_parts(edge), key=lambda g: g.length)
+    n = max(3, int(round(edge.length / step)))
+    n += above is not None and n % 2 == 0  # an odd number leaves a whole stone at the top
+    cuts = []
+    for d in np.arange(0 if above is None else 1, n) * edge.length / n:
+        q, r = (np.array(edge.interpolate(np.clip(d + e, 0, edge.length)).coords[0]) for e in (-0.02, 0.02))
+        away = np.array([q[1] - r[1], r[0] - q[0]]) / max(np.hypot(*(r - q)), 1e-9)
+        m = (q + r) / 2
+        if hole.contains(shapely.Point(m + away * 0.05)):
+            away = -away
+        cuts.append(shapely.LineString([m - away * 0.05, m + away * 2.2 * wide]))
+    for stone_ in shapely.get_parts(ring.difference(shapely.union_all(cuts).buffer(joint / 2, cap_style="flat"))):
+        if stone_.area > 0.004:
+            face.sheet(stone_, out[rng.integers(len(out))], 0.0, fine=True, **tone(look, tints[rng.integers(len(tints))]))
+
+
+def leaf(b, x, y, angle, size, z=0.03, side=1, **look):
+    """A carved leaf with a groove down its middle, growing from (x, y) at `angle` degrees; side -1: its mirror image."""
+    c, s = np.cos(np.radians(angle)), np.sin(np.radians(angle))
+    p = [(side * (x + u * c - v * s), y + u * s + v * c, z + h) for u, v, h in ((0, 0, 0), (0.4 * size, 0.27 * size, 0.035), (size, 0, 0.01), (0.4 * size, -0.27 * size, 0.035))]
+    b.flat(p, [(0, 3, 2), (0, 2, 1)] if side > 0 else [(0, 2, 3), (0, 1, 2)], **look)
+
+
 def merlons(f, s0, s1, h, wide, gap, tall, out, back, look, cap=None, ends=True):
     """Battlements between s0 and s1 standing on h; with `cap` each carries a coping."""
     n = max(1, int(round((s1 - s0 + (gap if ends else -gap)) / (wide + gap))))
@@ -1146,7 +1208,7 @@ def oriel(p, face, s, w, deep, h0, h1, rows, win, look, side=0.7, sidewin=None, 
     return a
 
 
-def decks(face, h0, floors, storey, wall, rail=1.1, s0=0.0, s1=None, out=0.12, deep=0.9, bay=9.0, level=None, slab=0.35, top=True, posts=0.5):
+def decks(face, h0, floors, storey, wall, rail=1.1, s0=0.0, s1=None, out=0.12, deep=0.5, bay=9.0, level=None, slab=0.35, top=True, posts=0.5):
     """Open parking levels: a heavy parapet band in front of every floor and a dark gap above it.
 
     h0: height of the first floor's surface; the bands reach from `slab` below each floor to `rail` above it.

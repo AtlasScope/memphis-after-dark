@@ -63,6 +63,7 @@ class Wide(Core):
     SPACE = 7.0
     TOL = np.array([0.14, 0.14, 0.09, 0.25, 0.25, 0.14, 0.14, 1e9])
     LONG = 150.0
+    RUN = 200.0
     BEHIND = (7.5, 10.0)
     PICTURE = False
 
@@ -334,7 +335,10 @@ def blocks():
 
 def run(block):
     """One block: the finished tiles of streets and of decks. Runs in a worker process of its own."""
-    w = Wide(block, *prepare())
+    shared = prepare()
+    if not any(wanted(x) for x in source.block(*block)["roads"]):
+        return block, {}, {}
+    w = Wide(block, *shared)
     if not w.E:
         return block, {}, {}
     w.plan()

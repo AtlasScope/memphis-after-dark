@@ -83,7 +83,7 @@ export const KINDS: Record<string, Kind> = {
   },
   // Privet keeps part of its leaves all winter and is the green under the bare woods.
   shrub: {
-    bark: [0.15, 0.128, 0.104], twig: 1.05, gloss: 0.01, green: [0.052, 0.088, 0.03], fresh: [0.12, 0.17, 0.05],
+    bark: [0.195, 0.154, 0.116], twig: 1.05, gloss: 0.01, green: [0.056, 0.092, 0.03], fresh: [0.12, 0.17, 0.05],
     turn: [[0.16, 0.14, 0.045], [0.08, 0.09, 0.035]], out: [72, 92], turning: [318, 338], fall: [326, 350], lag: [6, 8], stay: [-0.2, 0.75], dry: [0.046, 0.058, 0.03],
   },
 }
@@ -110,8 +110,9 @@ const BLOOMS: Record<string, readonly Bloom[]> = {
   upright: [{ colour: [0.24, 0.05, 0.045], share: 0.42, days: [48, 60, 72, 84], half: 1 }], // red maple
 }
 
-/** What the skin of a leaf throws back of any light: it takes the garishness out of a green. */
+/** What the skin of a leaf throws back of any light: it takes the garishness out of a green. A waxy one does more. */
 const SHINE = 0.02
+const WAX = 0.3
 
 export interface Foliage {
   /** Per model: colour and share of the leaves on the earliest and on the latest trees. */
@@ -153,8 +154,9 @@ export function foliageOf(ms: number, names: readonly string[]): Foliage {
     const kind = KINDS[name]!
     const a = leavesOf(kind, d, 0)
     const b = leavesOf(kind, d, 1)
-    f.early.set([...a.colour.map((c) => c + SHINE), a.share], i * 4)
-    f.late.set([...b.colour.map((c) => c + SHINE), b.share], i * 4)
+    const shine = SHINE + WAX * kind.gloss
+    f.early.set([...a.colour.map((c) => c + shine), a.share], i * 4)
+    f.late.set([...b.colour.map((c) => c + shine), b.share], i * 4)
     for (const b of BLOOMS[name] ?? []) {
       const s = b.share * smoothstep(b.days[0], b.days[1], d) * (1 - smoothstep(b.days[2], b.days[3], d))
       if (s > 0.001) f.bloom.set([...b.colour, b.half === 2 ? -s : b.half === 1 ? s : 1 + s], i * 4)

@@ -76,7 +76,7 @@ void main() {
   vec3 e = to - along * dot(to, along), s = uKeyDir - along * dot(uKeyDir, along);
   float sine = length(s);
   float phase = twigPhase(dot(e, s) / max(length(e) * sine, 1e-3)) * sine * 1.12;
-  vec3 lit = base * (keyOn(t, w) * phase * inside.x + sky * 0.85 * inside.y * city.w + lampsOn(city.xyz, h, 0.0)) * shade;
+  vec3 lit = base * (keyOn(t, w) * phase * inside.x + (sky * 0.85 * city.w + handedOn(city.w)) * inside.y + lampsOn(city.xyz, h, 0.0)) * shade;
   lit = mix(lit, sky * SNOW, uSnow * 0.35);
   vCol = vec4(lens(lit * T + A), fade);
 #else
@@ -84,7 +84,8 @@ void main() {
   vSideways = across;
   vToward = to;
   vStem = vec4(side * r, float(q.w) * 0.002 * t.scale.y + sunk, r, h); // not -1..1 across, or a strip that widens would bend its furrows
-  vOpen = shade * inside.y;
+  // In a wood in leaf a trunk sees other trunks and the dark undersides of crowns wherever it looks.
+  vOpen = shade * inside.y * mix(1.0, 0.55, leaves * (1.0 - smoothstep(0.15, 0.6, lightMapAt(w.xz).b)) * (1.0 - smoothstep(0.5, 0.9, h / t.H)));
   vFoot = above;
   vBase = vec4(bark * mix(1.0, inside.x, 0.7 - 0.7 * leaves), fade); // leaves throw their shade into the shadow maps
   vTurn = vec3(atan(dot(to, m * vec3(0.0, 0.0, 1.0)), dot(to, m * vec3(1.0, 0.0, 0.0))), BARK[min(t.model, PATCHES - 1)] * vec2(fat, 1.0));

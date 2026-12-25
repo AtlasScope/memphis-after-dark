@@ -234,13 +234,37 @@ def loader():
     return b
 
 
+def cab(b, front, back, y0, y1, half, lean=0.5):
+    """Upper part of a truck's cab from `front` to `back`: a sloping windscreen, side windows, all a little narrower at the top."""
+    low = [(-half, y0, front), (half, y0, front), (half, y0, back), (-half, y0, back)]
+    top = [(-half + 0.13, y1, front + lean), (half - 0.13, y1, front + lean), (half - 0.13, y1, back - 0.05), (-half + 0.13, y1, back - 0.05)]
+    v = np.array(low + top)
+    sides = [(1, 0, 4, 5), (2, 1, 5, 6), (3, 2, 6, 7), (0, 3, 7, 4)]
+    b.flat(v, [*sides, (7, 6, 5, 4)], color=WHITE, mat=PAINT)
+    solid(b, 0, (front + lean + back) / 2 - 0.02, y1 - 0.03, y1 + 0.12, 2 * half - 0.2, back - front - lean + 0.1, 0.12, 0.08, color=WHITE, mat=PAINT)
+    for k, f in enumerate((sides[0], sides[1], sides[3])):
+        q = v[list(f)]
+        n = np.cross(q[1] - q[0], q[2] - q[0])
+        n /= np.linalg.norm(n)
+        at = lambda s, t: (q[0] * (1 - s) + q[1] * s) * (1 - t) + (q[3] * (1 - s) + q[2] * s) * t + n * 0.012
+        s0, s1 = (0.05, 0.95) if k == 0 else (0.24, 0.92) if k == 1 else (0.08, 0.76)
+        b.flat([at(s0, 0.1), at(s1, 0.1), at(s1, 0.9), at(s0, 0.9)], [(0, 1, 2, 3)], color=(30, 34, 38), mat=GLASS)
+
+
 def tanker():
     """A fuel truck."""
     b = Craft("tanker@0")
-    b.box((0, 0.78, 0.4), (1.1, 0.24, 9.6), color=DARK, mat=PAINT)
-    solid(b, 0, -4.05, 0.62, 2.55, 2.42, 1.9, 0.18, 0.14, color=WHITE, mat=PAINT)
-    b.box((0, 1.98, -4.05), (2.45, 0.62, 1.55), color=(30, 34, 38), mat=GLASS, skip=("+y", "-y"))
-    b.box((0, 1.98, -4.9), (2.1, 0.66, 0.24), color=(30, 34, 38), mat=GLASS, skip=("+y", "-y", "+z"))
+    b.box((0, 0.78, 0.2), (1.1, 0.24, 10.0), color=DARK, mat=PAINT)
+    solid(b, 0, -3.72, 0.55, 1.56, 2.3, 1.32, 0.1, 0.05, color=WHITE, mat=PAINT)
+    solid(b, 0, -4.78, 0.72, 1.52, 1.86, 1.4, 0.2, 0.2, color=WHITE, mat=PAINT)
+    cab(b, -4.3, -3.08, 1.54, 2.36, 1.14)
+    b.box((0, 1.02, -5.49), (1.1, 0.5, 0.05), color=DARK, mat=METAL)
+    b.box((0, 0.6, -5.5), (2.3, 0.26, 0.22), color=(196, 198, 200), mat=METAL)
+    for way in (-1, 1):
+        # Mudguards, mirrors and the steps behind the front wheels.
+        b.box((way * 1.0, 1.12, -4.62), (0.34, 0.12, 1.24), color=WHITE, mat=PAINT)
+        b.box((way * 1.36, 1.86, -4.16), (0.2, 0.42, 0.07), color=DARK, mat=PAINT)
+        b.box((way * 1.0, 0.5, -3.7), (0.34, 0.1, 0.8), color=GREY, mat=METAL)
     # The tank: an oval on its side.
     a = np.linspace(0, 2 * np.pi, 17)
     q = np.stack([1.2 * np.cos(a), 1.85 + 0.82 * np.sin(a)], 1)
@@ -254,10 +278,10 @@ def tanker():
         b.flat(ring, [tuple(range(16)) if s > 0 else tuple(range(16))[::-1]], color=WHITE, mat=PAINT)
     b.box((0, 2.72, 1.0), (0.7, 0.08, 6.4), color=GREY, mat=METAL)
     b.box((1.05, 1.0, 3.9), (0.4, 0.7, 1.8), color=GREY, mat=PAINT)
-    wheels(b, (-1.02, 1.02), (-3.7, 2.7, 3.8), 0.5, 0.32, 12)
-    lamps(b, 0.95, 0.95, -5.03)
+    wheels(b, (-1.0, 1.0), (-4.62, 2.7, 3.8), 0.5, 0.32, 12)
+    lamps(b, 0.78, 1.0, -5.5)
     lamps(b, 0.95, 0.95, 5.22, back=True)
-    b.lathe([(0.08, 0.0), (0.09, 0.12), (0.0, 0.16)], center=(0, 2.55, -4.0), sides=7, color=(255, 150, 20), mat=LAMP, light=4.0, prog=ALWAYS)
+    b.lathe([(0.08, 0.0), (0.09, 0.12), (0.0, 0.16)], center=(0, 2.48, -3.5), sides=7, color=(255, 150, 20), mat=LAMP, light=4.0, prog=ALWAYS)
     return b
 
 
@@ -318,7 +342,7 @@ FAR = {
     "full": [DECK, CAN],
     "can": [((0, 1.2, 0), (2.4, 2.4, 3.1), (206, 209, 213))],
     "loader": [((0, 0.6, 0.5), (3.7, 0.7, 9.4), YELLOW), ((-1.75, 2.2, 0.6), (0.3, 3.6, 9.0), GREY), ((1.75, 2.2, 0.6), (0.3, 3.6, 9.0), GREY)],
-    "tanker": [((0, 1.7, 1.0), (2.4, 1.9, 8.0), WHITE), ((0, 1.5, -4.0), (2.4, 2.0, 1.9), WHITE)],
+    "tanker": [((0, 1.7, 1.0), (2.4, 1.9, 8.0), WHITE), ((0, 1.5, -3.7), (2.2, 1.9, 1.2), WHITE), ((0, 1.05, -4.8), (1.9, 0.9, 1.4), WHITE)],
     "van": [((0, 1.2, 0.2), (1.95, 1.7, 5.0), WHITE)],
     "bags": [((0, 1.2, 0), (1.5, 1.6, 3.1), (110, 126, 150))],
 }

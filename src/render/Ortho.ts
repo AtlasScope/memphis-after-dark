@@ -18,6 +18,8 @@ interface Tile {
   x: number
   y: number
   key: number
+  /** The file it was cut from, or is being fetched from. */
+  path: string
   layer: number
   job: Job | null
   used: number
@@ -54,6 +56,11 @@ export class Ortho {
   private dirty = { x0: 0, y0: 0, x1: CELLS, y1: CELLS }
   /** Texel size allowed relative to one screen pixel; larger is blurrier and lighter. */
   bias = 1.25
+  /**
+   * Where the picture of a cell comes from at the date on the clock: a file, null where nothing finer than the parent is
+   * right, undefined for the published tile. Whoever sets this calls renew() when its answers change.
+   */
+  dated: ((level: number, x: number, y: number) => string | null | undefined) | null = null
 
   constructor(
     private renderer: WebGLRenderer,
@@ -121,13 +128,9 @@ export class Ortho {
       const key = tileKey(w.level, w.x, w.y)
       let t = this.tiles.get(key)
       if (!t) {
-        t = { level: w.level, x: w.x, y: w.y, key, layer: -1, job: null, used: 0, fade: 0, bitmap: null }
+        t = { level: w.level, x: w.x, y: w.y, key, path: '', layer: -1, job: null, used: 0, fade: 0, bitmap: null }
         this.tiles.set(key, t)
-        const tile = t
-        t.job = this.loader.add(`ortho/${w.level}/${w.x}_${w.y}.webp`, w.score, async (r) => {
-          tile.bitmap = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-          this.ready.push(tile)
-        })
+        this.fetch(t, this.path(w.level, w.x, w.y)!, w.score)
       }
       t.used = this.tick
       if (t.job) t.job.priority = w.score
@@ -144,10 +147,12 @@ export class Ortho {
       let changed = false
       for (let i = 0; i < uploads && this.ready.length; i++) {
         const t = this.ready.shift()!
-        const layer = this.claim()
+        // One that waited here for a newer picture may have lost its layer to another tile.
+        const lost = this.tiles.get(t.key) !== t
+        const layer = lost ? -1 : t.layer >= 0 ? t.layer : this.claim()
         if (layer < 0) {
           t.bitmap?.close()
-          this.tiles.delete(t.key)
+          if (!lost) this.tiles.delete(t.key)
           continue
         }
         this.upload(t, layer)
@@ -164,12 +169,48 @@ export class Ortho {
     if (this.dirty.x1 > this.dirty.x0) this.writeIndex()
   }
 
+  private path(level: number, x: number, y: number): string | null {
+    const other = this.dated?.(level, x, y)
+    return other === undefined ? `ortho/${level}/${x}_${y}.webp` : other
+  }
+
+  private fetch(t: Tile, path: string, priority: number): void {
+    t.path = path
+    t.job = this.loader.add(path, priority, async (r) => {
+      const bitmap = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+      // The camera or the date may have moved on meanwhile.
+      if (this.tiles.get(t.key) !== t || t.path !== path) return bitmap.close()
+      t.bitmap = bitmap
+      this.ready.push(t)
+    })
+  }
+
+  /** Asks again where every tile comes from, after the date has changed. What is on the screen stays until its successor is here. */
+  renew(): void {
+    for (const t of this.tiles.values()) {
+      const path = this.path(t.level, t.x, t.y)
+      if (path === t.path) continue
+      if (t.job) this.loader.cancel(t.job)
+      const i = this.ready.indexOf(t)
+      if (i >= 0) this.ready.splice(i, 1)
+      t.bitmap?.close()
+      t.bitmap = null
+      if (path !== null) this.fetch(t, path, t.level)
+      else {
+        this.tiles.delete(t.key)
+        if (t.layer < 0) continue
+        this.free.push(t.layer)
+        this.touch(t)
+      }
+    }
+  }
+
   /** True when every tile the last view asked for is on the GPU. */
   get settled(): boolean {
     if (this.ready.length) return false
     for (const w of this.wanted) {
       const t = this.tiles.get(tileKey(w.level, w.x, w.y))
-      if (!t || t.layer < 0) return false
+      if (!t || t.layer < 0 || t.job) return false
     }
     return true
   }
@@ -184,15 +225,19 @@ export class Ortho {
     const seen = this.frustum.intersectsBox(this.box)
     const texel = s / INNER
     const allowed = d * pixelAngle * this.bias * (seen ? 1 : 5)
-    const exists = this.index.has(level, x, y)
+    const exists = this.has(level, x, y)
     if (exists) this.wanted.push({ level, x, y, score: level <= this.index.minLevel + 1 ? level : level + (seen ? 0 : 6) + d / 20000 })
     if (texel <= allowed || level >= this.index.maxLevel) return
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) this.visitChild(level + 1, x * 2 + i, y * 2 + j, pixelAngle)
   }
 
+  private has(level: number, x: number, y: number): boolean {
+    return this.index.has(level, x, y) && this.dated?.(level, x, y) !== null
+  }
+
   private visitChild(level: number, x: number, y: number, pixelAngle: number): void {
     // Branches without published tiles below the top levels hold nothing further down.
-    if (level > this.index.minLevel && !this.index.has(level, x, y)) return
+    if (level > this.index.minLevel && !this.has(level, x, y)) return
     this.visit(level, x, y, pixelAngle)
   }
 
@@ -233,8 +278,9 @@ export class Ortho {
     }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+    // One that takes the place of an older picture of the same cell is shown at once: the coarser tile would flash up in between.
+    t.fade = this.instant || t.layer >= 0 ? 1 : 0
     t.layer = layer
-    t.fade = this.instant ? 1 : 0
     this.touch(t)
   }
 

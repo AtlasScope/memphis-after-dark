@@ -91,6 +91,8 @@ export interface WideOptions {
   classes: number
   /** 1 for all vehicles, less where the page can draw fewer (they shine brighter instead). */
   keep: number
+  /** Nobody simulates downtown: its streets belong to the wide city too. */
+  whole?: boolean
 }
 
 /** The area that src/workers/traffic.core.ts looks after: a street belongs to it when its middle lies inside. */
@@ -111,7 +113,7 @@ export function buildWide(net: Network, flows: Columns, o: WideOptions): Wide {
     const f = (half - p[i + 3]!) / Math.max(p[i + 7]! - p[i + 3]!, 0.01)
     const e = p[i]! + (p[i + 4]! - p[i]!) * f
     const q = p[i + 1]! + (p[i + 5]! - p[i + 1]!) * f
-    if (!(e > CORE[0] && e < CORE[2] && q > CORE[1] && q < CORE[3])) ours[s] = 1
+    if (o.whole || !(e > CORE[0] && e < CORE[2] && q > CORE[1] && q < CORE[3])) ours[s] = 1
   }
   const abreast = new Uint8Array(S.count * 2)
   for (let l = 0; l < n; l++) if (net.lane.kind[l] === 0) abreast[net.lane.street[l]! * 2 + net.lane.back[l]!]!++

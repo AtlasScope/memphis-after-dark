@@ -46,9 +46,11 @@ void main() {
     float skin = 1.0 - smoothstep(0.005, 0.013, px);
     vec2 b = ridges(at * exp2(-k), skin);
     if (f > 0.0) b = mix(b, ridges(at * exp2(-k - 1.0), skin), f);
-    bark *= mix(1.0, b.x, detail);
-    n = normalize(n + side * b.y * detail * c);
+    float plain = 0.62 * smoothstep(0.009, 0.026, px); // furrows run together with distance: a tone, not a pattern of spots
+    bark *= mix(1.0, mix(b.x, 0.86, plain), detail);
+    n = normalize(n + side * b.y * detail * c * (1.0 - plain));
   }
+  bark *= mix(1.0, 0.86, (1.0 - detail / max(vTurn.z, 0.01)) * vTurn.z);
   // Rain throws soil and bits of leaves against the foot, which stands in the shade of what lies about it.
   float low = min(vStem.w, vFoot);
   if (low < 0.8) bark *= mix(vec3(0.40, 0.34, 0.27), vec3(1.0), smoothstep(0.0, 0.6, low + 0.22 * vnoise(vec2((vTurn.x + s) * 5.0, vStem.y * 6.0))));

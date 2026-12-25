@@ -36,6 +36,10 @@ def spam(s):
     # The eastern half is older and greyer; between north and south runs a low joint (picture of August 2025)
     deck(m, shapely.box(1819.0, -17304.6, 1913.4, -17107.1), top + 0.05, color=(205, 206, 204), mat=MEMBRANE)
     m.box(up((1813.2, -17216.4), top + 0.1), (200.6, 0.3, 0.5), color=(214, 212, 204), mat=PAINT, skip=("-y",))
+    # In satellite images of November 2026 the weathered roofs have turned white
+    fresh = s.main("spam_roof")
+    for name, y in (("spam_main", top), ("spam_south", low), ("spam_highbay", high)):
+        deck(fresh, shapely.Polygon(plan.ring(name)).buffer(-0.45, join_style=2), y + 0.14, color=(240, 241, 240), mat=MEMBRANE)
     # Row of vents along the western edge and refrigeration pipes on low stands
     for n in (17122.0, 17137.7, 17153.4, 17168.8, 17184.5, 17200.2, 17215.0, 17231.0, 17246.7, 17262.4, 17275.8, 17289.6):
         near.box(up((1732.0, -n), top + 0.5), (2.4, 1.0, 2.2), color=(120, 118, 112), mat=PAINT, skip=("-y",))
@@ -65,20 +69,20 @@ def spam(s):
 
     # Dry coolers going up on the north side: bare steel, then the deck that carries the first 45 fans
     m, near = s.main("spam_cooler"), s.fine("spam", "spam_cooler")
-    y = plan.y(84.4)
+    y, top = plan.y(84.4), 10.4
     kw = dict(color=(150, 158, 164), mat=PAINT)
     es, ns = np.arange(1757.0, 1915.5, 9.8), np.linspace(-17081.0, -17039.5, 5)
     for i, e in enumerate(es):
         for n in ns:
-            m.beam(up((e, n), y - 0.5), up((e, n), y + 11.2), 0.34, 0.34, up=(1, 0, 0.01), **kw)
-        m.beam(up((e, ns[0]), y + 11.0), up((e, ns[-1]), y + 11.0), 0.26, 0.5, **kw)
+            m.beam(up((e, n), y - 0.5), up((e, n), y + top), 0.34, 0.34, up=(1, 0, 0.01), **kw)
+        m.beam(up((e, ns[0]), y + top - 0.25), up((e, ns[-1]), y + top - 0.25), 0.26, 0.5, **kw)
         if i % 2 == 0 and i + 1 < len(es):
             for n in ns:
                 b = m if n in (ns[0], ns[-1]) else near
-                b.beam(up((e, n), y + 0.3), up((es[i + 1], n), y + 10.7), 0.15, 0.15, **kw)
-                b.beam(up((e, n), y + 10.7), up((es[i + 1], n), y + 0.3), 0.15, 0.15, **kw)
+                b.beam(up((e, n), y + 0.3), up((es[i + 1], n), y + top - 0.6), 0.15, 0.15, **kw)
+                b.beam(up((e, n), y + top - 0.6), up((es[i + 1], n), y + 0.3), 0.15, 0.15, **kw)
     for n in ns:
-        m.beam(up((es[0], n), y + 11.0), up((es[-1], n), y + 11.0), 0.26, 0.5, **kw)
+        m.beam(up((es[0], n), y + top - 0.25), up((es[-1], n), y + top - 0.25), 0.26, 0.5, **kw)
     for e in np.arange(1660, 1752, 9.8):
         for n in ns:
             near.box(up((e, n), y + 0.2), (1.6, 0.6, 1.6), color=(178, 174, 162), skip=("-y",))
@@ -178,6 +182,20 @@ def gun_range(s):
         m.beam(up((e, -18014.0), top - 0.3), up((e, n1), top - 0.3), 0.3, 0.55, **rust)
     for n in np.arange(-18014.0, n1 + 1, 6.3):
         m.beam(up((e0, n), top - 0.25), up((1297, n), top - 0.25), 0.24, 0.45, **rust)
+    # By November 30 the whole wing was white: the membrane follows the decking from south to north, the open corner is closed last
+    roof = s.main("gr_roof")
+    wing = shapely.Polygon([(e0, -17960.0), (1270.0, -17960.0), (1270.0, -17986.0), (1284.0, -17986.0), (1284.0, -18015.0), (1297.0, -18015.0), (1297.0, n1), (e1, n1), (e1, -18050.5), (e0, -18050.5)])
+    south = shapely.box(e0, n0, e1, -18108.0)
+    for part, a, c in ((south, n0, -18108.0), (wing, -18050.5, max(n1, -17960.0))):
+        for k in range(4):
+            strip = part.buffer(-0.3, join_style=2).intersection(shapely.box(e0, a + (c - a) * k / 4, e1, a + (c - a) * (k + 1) / 4))
+            for q in getattr(strip, "geoms", [strip]):
+                if q.area > 1:
+                    deck(roof, q, top + 0.12, color=C["roof_white"], mat=MEMBRANE)
+    corner = shapely.box(e0, n0, e1, n1).difference(shapely.unary_union([wing, shapely.box(e0, n0, e1, -18050.5)]))
+    for q in getattr(corner, "geoms", [corner]):
+        if q.area > 30:
+            flat_hall(roof, np.array(q.exterior.coords)[:-1], base, top - base, wall=wall, wall_mat=RIBBED, roof=C["roof_white"], trim=(206, 208, 206))
     flat_hall(m, plan.ring("gr_link"), base, plan.y(84.9) + 11.1 - base - 2.6, wall=wall, wall_mat=RIBBED, roof=C["roof_white"])
     flat_hall(m, plan.ring("gr_east"), base, plan.y(82.3) + 11.1 - base, wall=wall, wall_mat=RIBBED, roof=C["roof_white"], trim=(206, 208, 206))
     yard.crates(near, 1318, -18092, 8, 6, 4, colors=((120, 124, 126), W, (96, 100, 104)), size=(3.4, 2.4, 1.2), gap=1.2, seed=11)
@@ -191,10 +209,10 @@ def gun_range(s):
     m, near = s.main("gr_cooler_s"), s.fine("gun", "gr_cooler_s")
     r = plan.ring("gr_fans_s")
     y = plan.y(82.2)
-    f, ext = cooler_frame(m, near, r, y, y + 11.2, y + 13.4, 0, bay=(9.0, 10.0), color=STEELY, headers=2, ground=g)
+    f, ext = cooler_frame(m, near, r, y, y + 10.9, y + 12.8, 0, bay=(9.0, 10.0), color=STEELY, headers=2, ground=g)
     for d in (-1.0, 1.0):
-        m.tube([up((1500.0 + d, -18217.0), y + 12.8), up((1500.0 + d, -18096.0), y + 12.8)], 0.36, sides=7, color=C["pipe_black"], mat=PAINT)
-    stairs(near, (1484.0, -18220.5), 0, g((1484, -18221)), y + 13.4, color=STEELY, run=4.0)
+        m.tube([up((1500.0 + d, -18217.0), y + 12.3), up((1500.0 + d, -18096.0), y + 12.3)], 0.36, sides=7, color=C["pipe_black"], mat=PAINT)
+    stairs(near, (1484.0, -18220.5), 0, g((1484, -18221)), y + 12.8, color=STEELY, run=4.0)
     m, near = s.main("gr_cooler_n"), s.fine("gun", "gr_cooler_n")
     e0, n0, e1, n1 = bounds("gr_fans_n")
     kw = dict(color=(120, 98, 92), mat=PAINT)

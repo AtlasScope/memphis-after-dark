@@ -43,7 +43,23 @@ STANDING = [
 # Fan cells stand on steel whose feet were set out from one level; the cells of the southern coolers are lower than the rest
 DECKS = {"c2_fans_minihard_n": 88.0, "c2_fans_minihard_s": 88.0, "c2_fans_macrohard_small": 91.5, "c2_fans_macroharder_ne": 91.9, "c2_fans_macrohard_large": 92.8, "gr_fans_s": 82.2 - 1.5, "spam_fans_north": 84.4 - 2.0}
 
-CHILLER_PAINTS = [((0.30, 0.31, 0.235), 0.42), ((0.40, 0.385, 0.30), 0.16), ((0.138, 0.11, 0.08), 0.20), ((0.075, 0.08, 0.085), 0.12), ((0.025, 0.065, 0.24), 0.07), ((0.20, 0.23, 0.25), 0.03)]
+# Cream, tan, brown, dark gray, gray green; blue ones stand only where the photograph and the satellite show them
+CHILLER_PAINTS = [((0.47, 0.41, 0.30), 0.38), ((0.33, 0.275, 0.195), 0.20), ((0.15, 0.115, 0.082), 0.20), ((0.075, 0.08, 0.085), 0.14), ((0.20, 0.215, 0.205), 0.08), ((0.025, 0.065, 0.24), 0.0)]
+BLUE = len(CHILLER_PAINTS) - 1
+
+
+def blue(name, e, n):
+    """Two at the north-western corner of Macroharder, a cluster at the eastern end of its south side, some east of Macrohard."""
+    if name == "c2_chillers_macroharder":
+        return (e < 2146 and -16764 < n < -16748) or (e > 2500 and int(e * 7.3 + n) % 3 == 0)
+    return name == "c2_chillers_macrohard" and int(e * 3.1 + n * 1.7) % 17 == 0
+
+
+def september_chillers():
+    """Trailers in a row south of Macrohard, read off the photograph of September 2026; most had left by October 28."""
+    row = [2179.7, 2187.2, 2194.7, 2203.3, 2210.6, 2217.0, 2223.1, 2229.0, 2234.6, 2240.0, 2246.0, 2252.4, 2258.9, 2266.0, 2272.8, 2278.6, 2285.0, 2291.8]
+    p = np.array([(e, -16590.4, 180.0) for e in row] + [(2169.9, -16570.0, 176.0), (2179.8, -16577.4, 180.0), (2184.0, -16560.0, 184.0), (2196.1, -16558.5, 181.0)])
+    return np.column_stack([p[:, 0], feet(p[:, 0], p[:, 1]), p[:, 1], p[:, 2]])
 
 
 def feet(e, n):
@@ -113,8 +129,9 @@ def machines():
     chillers = [("one", "c1_chillers_2025", early_chillers(), "c1_chillers_2025")]
     for phase, name in (("c2_chill_e", "c2_chillers_macrohard"), ("c2_chill_s", "c2_chillers_macroharder")):
         chillers.append(("two", phase, rows(name), name))
+    chillers.append(("two", "c2_chill_sept", september_chillers(), "c2_chillers_september"))
     for site, phase, at, name in chillers:
-        out.append(group(site, phase, "chiller_trailer", at, ids=[(name, len(at))], tint=[pick_paint(rng, CHILLER_PAINTS) for _ in at], paints=[p for p, _ in CHILLER_PAINTS]))
+        out.append(group(site, phase, "chiller_trailer", at, ids=[(name, len(at))], tint=[BLUE if blue(name, q[0], q[2]) else pick_paint(rng, CHILLER_PAINTS) for q in at], paints=[p for p, _ in CHILLER_PAINTS]))
     # The power station itself is modelled in models/grid/plants.py; its water tanks stand further east and are left to us
     out.append(group("one", "tva_allen", "water_tank", np.array([(e, plan.y(66.0), n, 0.0) for e, n in ALLEN_TANKS]), ids=[("tva_allen_tanks", len(ALLEN_TANKS))]))
     t = early_turbines()

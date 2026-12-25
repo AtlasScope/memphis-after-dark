@@ -270,6 +270,13 @@ export function addLoop(out: Float32Array, x: Float32Array, at: number, gain: nu
   }
 }
 
+/** Adds a sound to a stereo loop at a place between left (-1) and right (1). */
+export function spread(out: readonly Float32Array[], x: Float32Array, at: number, gain: number, pan: number): void {
+  const a = ((pan + 1) * Math.PI) / 4
+  addLoop(out[0]!, x, at, gain * Math.cos(a))
+  addLoop(out[1]!, x, at, gain * Math.sin(a))
+}
+
 /**
  * The wave that something sends out which grows faster than sound can follow, a stroke of lightning or a bursting shell:
  * a jump, a straight fall through zero, a jump back. All lengths in samples; `round` is how much the air has worn its corners.

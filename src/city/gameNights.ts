@@ -7,8 +7,8 @@ import { hash01 } from '../core/random'
 import { fromLocal, localParts, type LocalParts } from '../core/time'
 import type { Levers } from './levers'
 
-/** Buildings whose SHOW parts follow the evening; the names stand in peabody.area.json, music.overton.area.json, music.stadium.area.json and music.clark.area.json. */
-export type ShowName = 'arena' | 'ballpark' | 'stadium' | 'shell' | 'crown'
+/** Buildings whose SHOW parts follow the evening; the names stand in peabody.area.json, music.overton.area.json, music.stadium.area.json, music.clark.area.json and airport.area.json. */
+export type ShowName = 'arena' | 'ballpark' | 'stadium' | 'shell' | 'crown' | 'terminal'
 
 /** Tip-offs at FedExForum in the season 2026-27, Memphis time: month, day, hour. */
 const HOME_2026: readonly (readonly [number, number, number])[] = [
@@ -82,6 +82,8 @@ export function showLight(name: ShowName, ms: number, lamps: number, floodlit: n
   if (name === 'ballpark' || name === 'stadium') return [1, 1, 1, floodlit]
   if (name === 'shell') return shellLight(ms)
   if (name === 'crown') return crownLight(ms, lamps)
+  // Yellow lamps under the white umbrellas of the airport terminal.
+  if (name === 'terminal') return [1.32, 0.97, 0.36, lamps]
   return [1.36, 0.94, 0.52, lamps * arenaLight(ms, event)]
 }
 

@@ -2,6 +2,7 @@
 
     python pipeline/river_traffic.py fetch 2024-12-24 2024-12-25     # keep the Memphis box of a national day
     python pipeline/river_traffic.py build [2024-12-24 ...]          # public/data/river/
+    python pipeline/river_traffic.py places                          # only the index: fleets, docks, landing, lines
 
 Positions come about once a minute and scatter by five to ten metres. A tow of 35 barges turns two degrees a minute,
 so a Kalman smoother that knows how sluggish each kind of vessel is finds the real path between them.
@@ -600,7 +601,8 @@ def build(day, line, gates, pier_list, landings):
             far = np.clip(np.hypot(recorded[0] - home[0], recorded[1] - home[1]) / 200 - 1, 0, 1)
             path["e"], path["n"] = recorded[0] + (path["e"] - recorded[0]) * far, recorded[1] + (path["n"] - recorded[1]) * far
             shape = MODELS[craft["model"]]
-            aside = max(moor(path, (shape["length"] / 2 - shape["antenna"]) * craft["scale"], home), (np.hypot(path["e"] - recorded[0], path["n"] - recorded[1]) * far).max())
+            aside = (np.hypot(path["e"] - recorded[0], path["n"] - recorded[1]) * far).max()
+            aside = max(aside, moor(path, (shape["length"] / 2 - shape["antenna"]) * craft["scale"], home, stage))
         if aside:
             path["ve"], path["vn"] = np.gradient(path["e"], STEP), np.gradient(path["n"], STEP)
         craft["moved"] = round(max(aside, clear_piers(path, outline, pier_list)), 1)
@@ -681,7 +683,7 @@ def main():
     shared = places(line)
     out = OUT / "river"
     out.mkdir(parents=True, exist_ok=True)
-    chosen = sys.argv[2:] or list(DAYS)
+    chosen = [] if sys.argv[1:] == ["places"] else sys.argv[2:] or list(DAYS)
     known = {}
     index = out / "index.json"
     if index.exists():

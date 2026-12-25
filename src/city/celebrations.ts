@@ -570,8 +570,9 @@ export interface Burst {
   kind: Kind
   /** Caliber in inches: 3 is a small shell of a city show, 8 a very large one. */
   inches: number
-  /** How far the stars get, meters. */
+  /** How far the stars get, meters, and how long they burn, seconds. */
   radius: number
+  life: number
   /** Long gold that comes down slowly and hisses. */
   willow: boolean
 }
@@ -585,7 +586,7 @@ export function bursts(from: number, to: number): Burst[] {
     for (const x of shellsOf(s)) {
       const ms = s.ms + (x.at + x.rise) * 1000
       if (ms <= from || ms > to || x.kind === 'confetti') continue
-      out.push({ ms, rise: x.rise, x: x.to[0], y: x.to[1], z: x.to[2], from: x.from, kind: x.kind, inches: x.inches, radius: x.radius, willow: x.kind === 'willow' || x.kind === 'brocade' })
+      out.push({ ms, rise: x.rise, x: x.to[0], y: x.to[1], z: x.to[2], from: x.from, kind: x.kind, inches: x.inches, radius: x.radius, life: x.life, willow: x.kind === 'willow' || x.kind === 'brocade' })
     }
   }
   return out

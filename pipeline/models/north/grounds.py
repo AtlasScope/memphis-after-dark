@@ -216,7 +216,7 @@ def forecourt(S, T=None):
         return zip(q, T(q + np.asarray(S.origin)) + 0.1)
 
     for p, y in drift(1.15, lambda w: w > 0.6):
-        bush(f, p, float(y), rng.uniform(0.55, 0.73), rng, sides=8, leaves=15, tall=0.95, rows=5)
+        bush(f, p, float(y), rng.uniform(0.52, 0.74), rng, sides=8, leaves=24, tall=1.0, rows=5, loose=0.15)
     for p, y in drift(0.9, lambda w: w < -0.62):
         tuft(f, p, float(y), rng, blades=22, tall=0.95)
     # White roof over the arrivals: only its outline and brightness are known.
@@ -230,7 +230,13 @@ def forecourt(S, T=None):
         for v in (-10.5, -3.5, 3.5, 10.5):
             b.lathe([(0.17, 0.0), (0.17, 4.6)], center=A.at(u, v, g), sides=10, color=(228, 226, 220), mat=PAINT)
             f.lathe([(0.0, -0.04), (0.16, -0.04), (0.16, 0.0)], center=A.at(u * 0.4, v, g + 4.58), sides=8, color=(255, 236, 206), mat=LAMP, light=5.0, prog=WITH_LAMPS)
-    S.clear(S.local([(1282.7, 1121.0), (1289.6, 1119.0), (1295.4, 1136.5), (1288.5, 1138.3)]))  # the site hut
+    # What still stands here in the maps was torn down for the towers, or was a hut of their site.
+    for kind, _, ring in PLANS["forecourt"]:
+        if kind in ("pave", "lawn"):
+            S.clear(S.local(ring))
+    # A brick house at the south end of the oval, and one that is a car park beside the interstate today.
+    S.clear(S.local([(1430.9, 894.0), (1425.5, 902.5), (1412.1, 893.9), (1409.7, 897.7), (1405.4, 894.9), (1407.8, 891.2), (1401.0, 886.9), (1406.5, 878.4), (1413.2, 882.7), (1414.2, 881.1), (1418.5, 883.9), (1417.5, 885.5)]))
+    S.clear(S.local([(1330.2, 850.9), (1337.5, 873.2), (1301.5, 884.9), (1296.6, 870.0), (1313.9, 864.4), (1311.4, 857.0)]))
     line = S.local(PLANS["hoarding"])
     ys = T(PLANS["hoarding"])
     for (p, q), (y0, y1) in zip(zip(line, line[1:]), zip(ys, ys[1:])):

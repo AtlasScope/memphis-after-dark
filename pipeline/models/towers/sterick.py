@@ -31,7 +31,7 @@ SIDES = {"W": (1, 1), "S": (1, 0), "N": (0, 1)}
 
 
 def windows(b):
-    kw = dict(frame=STEEL, glass=(34, 38, 44), blinds=0.12, level=0.0, use=OFFICE, bar=0.045)
+    kw = dict(frame=STEEL, glass=(24, 26, 30), blinds=0.12, level=0.0, use=OFFICE, bar=0.045)
     return {
         "pair": b.glazing(bay=3.83, storey=S, w=2.36, h=1.92, recess=0.22, mull=(1.18, 0.96), seed=0.41, **kw),
         "one": b.glazing(bay=2.7, storey=S, w=1.12, h=1.92, recess=0.22, mull=(0, 0.96), seed=0.43, **kw),
@@ -82,15 +82,19 @@ def dressed(b, fine, w, g, n, m, k0, k1, z0, z1, ornament=True, ends=(1, 1)):
     return e
 
 
-def crown(b, fine, w, e, z0, z1, ends=(1, 1)):
-    """Brown Gothic parapet: dark tracery set back between paler pier heads that hang down over the wall and rise above it."""
+def crown(b, fine, w, heads, z0, z1, ends=(1, 1)):
+    """Brown Gothic parapet: dark tracery set back between paler pier heads that hang down over the wall and rise above it.
+
+    heads: where the piers stand; a shoulder has one at its outer corner only.
+    """
     terra, head = dict(color=TERRA, mat=CONCRETE), dict(color=HEAD, mat=CONCRETE)
     rim = z1 - 0.7
     w.wall(b, 0, w.length, z0, rim, d=0.06, **terra)
     w.boxes(b, [(0, w.length, rim - 0.25, rim, -0.3, 0.2)], skip="", **terra)
     w.boxes(b, [(0.3, w.length - 0.3, z0, rim - 0.02, -0.3, 0.0)], skip="FLRB", back=True, **terra)
-    x = np.clip(e, 0.62, w.length - 0.62)
-    w.boxes(b, [(a, c, z0 - 0.35, z1 - 0.4, -0.3, 0.32) for a, c in ((-0.32 * ends[0], 0.3), (w.length - 0.3, w.length + 0.32 * ends[1]))], skip="", back=True, **head)
+    x = np.clip(heads, 0.62, w.length - 0.62)
+    corners = [q for q, on in (((-0.32, 0.3), ends[0]), ((w.length - 0.3, w.length + 0.32), ends[1])) if on]
+    w.boxes(b, [(a, c, z0 - 0.35, z1 - 0.4, -0.3, 0.32) for a, c in corners], skip="", back=True, **head)
     w.boxes(b, [(c - 0.54, c + 0.54, z0 - 0.35, z1 - 0.15, -0.12, 0.48) for c in x], back=True, **head)
     w.boxes(b, [(c - 0.26, c + 0.26, z0 - 0.35, z1 + 0.05, 0.48, 0.6) for c in x], **head)
     for c in x:
@@ -98,8 +102,8 @@ def crown(b, fine, w, e, z0, z1, ends=(1, 1)):
         for q in (-0.38, 0.38):
             tip(fine, w, c + q, z1 - 0.15, 0.14, 0.1, 0.46, 0.35, **head)
     h = rim - 0.25 - z0
-    for a, c in zip(e, e[1:]):
-        s0, s1 = max(a, 0.62) + 0.55, min(c, w.length - 0.62) - 0.55
+    stops = np.concatenate([[-0.5] if x[0] > 1 else [], x, [w.length + 0.5] if x[-1] < w.length - 1 else []])
+    for s0, s1 in zip(stops + 0.55, stops[1:] - 0.55):
         if s1 - s0 < 0.6:
             continue
         frame = shapely.box(s0, z0 + 0.05, s1, rim - 0.25)
@@ -261,9 +265,8 @@ def tower(b, fine, s, g):
             e = dressed(b, fine, q, g, 4, 1.1, k0, k1, z0, z1 - 2.6, ends=SIDES[side])
             crown(b, fine, q, e, z1 - 2.6, z1, ends=SIDES[side])
             west = s.face((W, sign * v), (W, sign * v_in)) if sign > 0 else s.face((W, sign * v_in), (W, sign * v))
-            low = 26 if v < 18 else 26
-            e = dressed(b, fine, west, g, 1, 0.42, k0, low, 45.7 if v > 18 else 45.7, z1 - 2.6)
-            crown(b, fine, west, np.array([0.0, west.length]), z1 - 2.6, z1)
+            dressed(b, fine, west, g, 1, 0.42, k0, 26, 45.7, z1 - 2.6)
+            crown(b, fine, west, np.array([0.0 if sign > 0 else west.length]), z1 - 2.6, z1, ends=(1, 0) if sign > 0 else (0, 1))
             east = s.face((E, sign * v_in), (E, sign * v)) if sign > 0 else s.face((E, sign * v), (E, sign * v_in))
             east.wall(b, 0, east.length, 45.7, z1 - 2.6, part=g["small"], cols=1, rows=max(1, round((z1 - 48.3) / S)), color=BUFF, mat=BRICK)
             east.wall(b, 0, east.length, z1 - 2.6, z1 - 0.6, color=TERRA, mat=CONCRETE)
@@ -276,7 +279,7 @@ def tower(b, fine, s, g):
     lo, hi = LINE(16) - S, 98.0
     e.wall(b, 0, e.length, lo, LINE(2) - S, part=g["plain"], cols=7, rows=14, margin=0.3, **kw)
     e.wall(b, 0, e.length, LINE(2) - S, LINE(0), part=g["plain"], cols=7, rows=3, margin=0.3, **kw)
-    e.wall(b, 0, e.length, LINE(0), 100.4, color=TERRA, mat=CONCRETE)
+    e.wall(b, 0, e.length, LINE(0), 99.94, color=TERRA, mat=CONCRETE)
     a, c = V - COURT, V + COURT
     e.wall(b, a, c, LINE(26) - S, lo, part=g["plain"], cols=4, rows=10, margin=0.6, **kw)
     e.wall(b, a, c, 5.0, LINE(26) - S, **kw)

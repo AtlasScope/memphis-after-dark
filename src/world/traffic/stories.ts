@@ -114,6 +114,14 @@ export function owner(use: string, seed: number): string {
   return pick(['the owner is having lunch', 'the owner takes a walk to the river', 'the owner went to hear some music', 'visitors from out of town'], x)
 }
 
+/** A horse carriage or a pedicab, which only go round and round. */
+export const ride = (model: number, speed: number, ms: number): string => {
+  const minute = (ms / 60000) % 30
+  const horse = model === MODEL.carriage
+  if (speed < 0.3 && minute > 16) return `Simulated: waits at its stand for guests until the ${roadClock(ms).hour % 1 < 0.5 ? 'half' : 'full'} hour.`
+  return `Simulated: ${horse ? 'a round past the Peabody, Cotton Row and Court Square' : 'visitors on their way between Beale Street, the river and the hotels'}. ${speed < 0.5 ? 'Waiting' : `${Math.max(1, Math.round(speed * 2.23694))} mph`}.`
+}
+
 /** Somebody in the traffic, in one line. */
 export function story(purpose: string, from: string, to: string, speed: number): string {
   const mph = Math.round(speed * 2.23694)

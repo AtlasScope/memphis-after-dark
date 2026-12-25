@@ -25,7 +25,7 @@ SHORT = [(3.05, 2.35, 2, 0), (7.2, 2.6, 3, 0), (11.7, 2.6, 3, 0), (16.2, 2.6, 3,
 
 
 def windows(b):
-    kw = dict(frame=WHITE, glass=(40, 42, 46), blinds=0.6, use=FLATS, bar=0.055, recess=0.14)
+    kw = dict(frame=WHITE, glass=(28, 29, 32), blinds=0.6, use=FLATS, bar=0.055, recess=0.14)
     g = {w: b.glazing(bay=w + 0.3, storey=S, w=w, h=H, mull=(w / n if n % 2 == 0 else 0, H / 2), seed=0.21 + 0.02 * i, **kw) for i, (w, n) in enumerate(((2.65, 3), (3.3, 3), (4.7, 4), (2.35, 2), (2.6, 3)))}
     g["one"] = b.glazing(bay=2.0, storey=S, w=1.25, h=1.9, mull=(0, 0.95), seed=0.31, **kw)
     g["slim"] = b.glazing(bay=0.84, storey=1.9, w=0.8, h=1.86, mull=(0, 0.93), seed=0.39, **{**kw, "frame": (96, 88, 82), "recess": 0.2})
@@ -535,4 +535,7 @@ def build(b, fine, origin):
         s.place("Court Square Building", "About 1927, six stories of brick and terra cotta at 123 South Court Avenue.", side, 23.5, key="courtsq_bldg"),
         s.place("119 South Court Avenue", "A house of about 1890 that got its front of cast stone and tall pilasters about 1925.", next_door, 20.5, key="court119"),
     ]
-    return [s.place("Exchange Building", detail, ring, 76.5), *small], [s.world.ring(*q) for q in (ring, side, next_door)]
+    # One of the maps has a house in the yard behind the tower, drawn perhaps from an aerial image in which the tower leans over
+    # it. The lidar of 2017 sees open ground there.
+    yard = [(-26.7, -14.0), (-12.2, -14.0), (-12.2, -0.5), (-26.7, -0.5)]
+    return [s.place("Exchange Building", detail, ring, 76.5), *small], [s.world.ring(*q) for q in (ring, side, next_door, yard)]

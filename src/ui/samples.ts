@@ -44,11 +44,7 @@ export class Samples {
       if (hit) {
         this.done.delete(key)
         this.done.set(key, hit)
-      } else if (this.session.city.channels.has(id) && !this.jobs.some((j) => j.key === key)) {
-        // Whatever was being worked out for this track has just been overtaken.
-        this.jobs = this.jobs.filter((j) => j.id !== id || j.day.from !== day.from)
-        this.jobs.push({ key, id, day, at: 0, out: new Float32Array(COUNT) })
-      }
+      } else if (this.session.city.channels.has(id) && !this.jobs.some((j) => j.key === key)) this.jobs.push({ key, id, day, at: 0, out: new Float32Array(COUNT) })
       const before = hit ?? this.latest.get(`${id}|${day.from}`)
       if (before) out[id] = before
     }
@@ -63,7 +59,8 @@ export class Samples {
     while (this.jobs.length && performance.now() < end) {
       const job = this.jobs[0]!
       const channel = city.channels.get(job.id)
-      if (!channel) {
+      // A lever was moved or the channel replaced since: half an answer of each would be wrong for both.
+      if (!channel || job.key !== this.key(job.id, job.day)) {
         this.jobs.shift()
         continue
       }

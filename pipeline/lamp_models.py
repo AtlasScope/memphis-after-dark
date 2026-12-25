@@ -63,13 +63,15 @@ def build():
     b.tube(arc((0, h - 0.35, -0.1), (0, h + 0.09, -a + 0.22), 0.05), 0.026, sides=5, color=STEEL, mat=METAL)
     b.beam((0, h - 0.05, -0.1), (0, h - 0.4, -0.13), 0.09, 0.03, color=STEEL, mat=METAL)
     head(b, (0, h, -a), 0.55, 0.27, 0.09, 0.8)
-    # High mast: a tapered tube with a ring of floodlights.
-    b, h, a = model("highmast")
-    b.lathe([(0.42, 0), (0.42, 0.3), (0.34, 0.35), (0.13, h + 0.6), (0, h + 0.65)], sides=10, color=STEEL, mat=METAL)
-    ring = [(np.sin(t) * 0.95, h + 0.18, np.cos(t) * 0.95) for t in np.linspace(0, 2 * np.pi, 13)]
-    b.tube(ring, 0.05, sides=4, caps=False, color=STEEL, mat=METAL)
-    for t in np.linspace(0, 2 * np.pi, 8, endpoint=False):
-        head(b, (np.sin(t) * 1.15, h, np.cos(t) * 1.15), 0.5, 0.5, 0.16, 1.2)
+    # High mast: a tapered tube with a ring of floodlights. The tube goes on 16 m below its foot, because the lamps hang at
+    # their measured height and some masts are that much taller than the model.
+    for name, count in (("highmast", 8), ("yardmast", 6)):
+        b, h, a = model(name)
+        b.lathe([(0.36, -16), (0.34, 0), (0.13, h + 0.6), (0, h + 0.65)], sides=10, color=STEEL, mat=METAL)
+        ring = [(np.sin(t) * 0.95, h + 0.18, np.cos(t) * 0.95) for t in np.linspace(0, 2 * np.pi, 13)]
+        b.tube(ring, 0.05, sides=4, caps=False, color=STEEL, mat=METAL)
+        for t in np.linspace(0, 2 * np.pi, count, endpoint=False):
+            head(b, (np.sin(t) * 1.15, h, np.cos(t) * 1.15), 0.5, 0.5, 0.16, 1.2)
     # Post tops
     b, h, a = model("posttop")
     b.lathe([(0.11, 0), (0.085, h - 0.3), (0.13, h - 0.28), (0.13, h - 0.22)], sides=8, color=(172, 168, 158), mat=CONCRETE)
@@ -123,7 +125,7 @@ def build():
     b.box((0, h + 0.1, -0.08), (0.38, 0.26, 0.2), color=BRONZE, mat=PAINT, skip=("-y",))
     b.flat([(-0.17, h - 0.03, -0.18), (0.17, h - 0.03, -0.18), (0.17, h - 0.03, 0.0), (-0.17, h - 0.03, 0.0)], [(0, 1, 2, 3)], color=(240, 240, 236), mat=LAMP, light=0.9)
     b, h, a = model("mast")
-    b.lathe([(0.3, 0), (0.3, 0.3), (0.25, 0.35), (0.11, h + 0.4), (0, h + 0.45)], sides=8, color=(178, 180, 180), mat=METAL)
+    b.lathe([(0.27, -10), (0.25, 0), (0.11, h + 0.4), (0, h + 0.45)], sides=8, color=(178, 180, 180), mat=METAL)
     b.beam((-1.5, h, -0.3), (1.5, h, -0.3), 0.1, 0.1, color=STEEL, mat=METAL)
     for x in (-1.3, -0.45, 0.45, 1.3):
         b.box((x, h + 0.02, -0.62), (0.6, 0.36, 0.34), color=(120, 124, 127), mat=PAINT, skip=("-z",))

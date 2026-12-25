@@ -73,7 +73,7 @@ export class Riverside implements System {
         vertexShader: vert,
         fragmentShader: frag,
         uniforms: {
-          ...globals(...SURFACE, ...ORTHO, 'uBendCenter', 'uSeason', 'tDetail', 'tGround', 'uGroundRect'),
+          ...globals(...SURFACE, ...ORTHO, 'uBendCenter', 'uLampOn', 'uSeason', 'tDetail', 'tGround', 'uGroundRect'),
           uQuant: { value: new Vector4(...d.origin, d.scale) },
           uReach: { value: this.reach },
         },

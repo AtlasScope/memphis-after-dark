@@ -4,6 +4,7 @@
 #include <mad_ortho>
 #include <mad_detail>
 uniform vec4 uSeason;
+uniform float uLampOn; // share of lamps burning
 uniform vec2 uReach; // metres: where the aerial picture starts to take over, and where it has
 in vec3 vWorld;
 in vec3 vNormal;

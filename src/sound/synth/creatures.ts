@@ -1,11 +1,6 @@
-/** What sings, saws, croaks and honks through the year. */
-import { Biquad, TAU, add, addLoop, bands, between, edges, gauss, levelled, loopSize, noiseLoop, rng, struck, wander, type Clip, type Rng } from './core'
-
-function spread(out: readonly Float32Array[], x: Float32Array, at: number, gain: number, pan: number): void {
-  const a = ((pan + 1) * Math.PI) / 4
-  addLoop(out[0]!, x, at, gain * Math.cos(a))
-  addLoop(out[1]!, x, at, gain * Math.sin(a))
-}
+/** What sings, saws and croaks through the year. */
+import { Biquad, TAU, add, bands, between, edges, gauss, levelled, loopSize, noiseLoop, rng, spread, struck, wander, type Clip, type Rng } from './core'
+import { caws, cries } from './wings'
 
 /**
  * Field crickets in the grass: bright little pulses in groups, every insect at its own steady rate. And in the bushes the
@@ -271,31 +266,6 @@ export function cicadas(rate: number): Clip {
   return levelled(rate, out)
 }
 
-/** Snow geese going over in the dark: a long line of thin, high voices, none of them ever quiet for long. */
-export function geese(rate: number, seed: number): Clip {
-  const r = rng(seed * 7 + 361)
-  const x = new Float32Array(17 * rate)
-  const birds = Array.from({ length: 34 }, () => ({ f: between(r, 500, 780), gain: 0.25 + 0.75 * r() * r(), at: r() }))
-  for (let t = 0.2; t < 16.4; t += between(r, 0.02, 0.2)) {
-    // The line passes over from end to end, so the birds that are heard change on the way.
-    const from = birds[Math.floor(Math.min(0.999, Math.max(0, t / 17 + between(r, -0.3, 0.3))) * birds.length)]!
-    const length = between(r, 0.1, 0.19)
-    const s = Math.round(t * rate)
-    const n = Math.round(length * rate)
-    const g = from.gain * between(r, 0.6, 1) * Math.pow(Math.sin((Math.PI * t) / 17), 1.4)
-    const top = between(r, 0.18, 0.34)
-    let phase = r()
-    for (let i = 0; i < n && s + i < x.length; i++) {
-      const u = i / n
-      phase += (from.f * (0.84 + top * Math.sin(Math.PI * Math.pow(u, 0.65)))) / rate
-      const p = TAU * phase
-      const v = 0.45 * Math.sin(p) + Math.sin(2 * p + 0.4) + 0.75 * Math.sin(3 * p + 1.1) + 0.4 * Math.sin(4 * p + 2) + 0.16 * Math.sin(5 * p)
-      x[s + i]! += v * g * Math.min(1, (u * length) / 0.014) * Math.min(1, ((1 - u) * length) / 0.05)
-    }
-  }
-  return struck(rate, [edges(x, rate, 0.4, 0.8)])
-}
-
 /** Spring peepers: a thousand sleigh bells in a wet field in March. */
 export function peepers(rate: number): Clip {
   const n = loopSize(11, rate)
@@ -322,7 +292,7 @@ export function peepers(rate: number): Clip {
   return levelled(rate, out)
 }
 
-export type Bird = 'sparrow' | 'wren' | 'cardinal' | 'robin' | 'mockingbird' | 'owl' | 'duck'
+export type Bird = 'sparrow' | 'wren' | 'cardinal' | 'robin' | 'mockingbird' | 'owl' | 'duck' | 'crow' | 'gull' | 'nighthawk' | 'swift'
 
 type Slur = readonly [at: number, length: number, from: number, to: number, bow?: number]
 
@@ -480,6 +450,33 @@ const SONGS: Record<Bird, (rate: number, r: Rng) => Float32Array> = {
     const breath = Biquad.band(rate, f * 1.6, 1.2)
     for (let i = 0; i < x.length; i++) x[i]! += breath.step(gauss(r) * Math.abs(x[i]!)) * 0.1
     return x
+  },
+  crow: caws,
+  gull: cries,
+  // One nasal buzz from the dark above the lamps.
+  nighthawk: (rate, r) => {
+    const x = new Float32Array(Math.round(0.32 * rate))
+    const f = between(r, 4200, 4900)
+    const buzz = between(r, 88, 104)
+    let phase = 0
+    for (let i = 0; i < x.length; i++) {
+      const u = i / x.length
+      phase += (TAU * f * (0.86 + 0.2 * Math.sin(Math.PI * Math.min(1, u * 0.8)))) / rate
+      x[i] = Math.sin(phase + 7 * Math.sin((TAU * buzz * i) / rate)) * Math.pow(u, 0.8) * Math.min(1, (1 - u) / 0.12)
+    }
+    return x
+  },
+  // Chimney swifts on each other's heels: a run of chips that hurries and slows down again.
+  swift: (rate, r) => {
+    const notes: Slur[] = []
+    const chips = 9 + Math.floor(r() * 11)
+    const f = between(r, 4700, 5700)
+    let t = 0
+    for (let k = 0; k < chips; k++) {
+      notes.push([t, 0.021, f * between(r, 1.25, 1.4), f * between(r, 0.8, 0.9)])
+      t += (0.12 - 0.066 * Math.sin((Math.PI * k) / chips)) * between(r, 0.9, 1.1)
+    }
+    return whistle(rate, notes, 0.05)
   },
 }
 

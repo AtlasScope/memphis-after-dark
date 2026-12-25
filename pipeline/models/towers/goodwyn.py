@@ -11,7 +11,7 @@ from mesh_format import BRICK, CONCRETE, FLATS, PAINT, STONE
 
 from .parts import Site, deck, parapet, tip
 
-BROWN, DEEP, WHITE, BASE, FOOT = (146, 107, 90), (126, 91, 77), (222, 220, 211), (216, 210, 195), (176, 168, 154)
+BROWN, DEEP, WHITE, BASE, FOOT = (139, 105, 90), (120, 89, 77), (222, 220, 211), (216, 210, 195), (176, 168, 154)
 S, ROW0 = 3.325, 54.9
 ROW = lambda k: ROW0 - k * S   # 13 rows of windows in the brick, middle heights from the top
 U0, V0, U1, V1 = -10.9, -8.0, 11.95, 7.35
@@ -22,7 +22,7 @@ LOW, HIGH = 13.9, 57.0         # brick shaft
 
 
 def windows(b):
-    kw = dict(frame=(236, 236, 230), glass=(44, 46, 48), blinds=0.65, use=FLATS, bar=0.05, recess=0.24)
+    kw = dict(frame=(236, 236, 230), glass=(28, 29, 31), blinds=0.65, use=FLATS, bar=0.05, recess=0.24)
     dark = dict(frame=(40, 40, 42), glass=(30, 30, 32), bar=0.05, recess=0.05)
     return {
         "pair": b.glazing(bay=2 * OFF, storey=S, w=W, h=H, mull=(0, H / 2), seed=0.11, **kw),
@@ -34,7 +34,7 @@ def windows(b):
         "terrace": b.glazing(bay=0.81, storey=2.6, w=0.66, h=2.6, blinds=0.3, seed=0.27, use=FLATS, **{**dark, "frame": (226, 226, 220), "bar": 0.03}),
         "mezz": b.glazing(bay=2.1, storey=1.95, w=2.08, h=1.92, mull=(0, 0), seed=0.17, **{**kw, "recess": 0.05, "blinds": 0.3}),
         "hall": b.glazing(bay=2.66, storey=6.2, w=2.6, h=6.1, mull=(1.3, 2.3), blinds=0.0, seed=0.19, use=FLATS, level=0.03, **dark),
-        "door": b.glazing(bay=2.02, storey=S, w=1.86, h=2.5, mull=(0.93, 0), seed=0.21, blinds=0.25, use=FLATS, **{**dark, "frame": (222, 222, 216), "bar": 0.07}),
+        "door": b.glazing(bay=2.02, storey=S, w=1.86, h=2.5, mull=(0.93, 0), seed=0.21, blinds=0.12, use=FLATS, **{**dark, "frame": (166, 163, 156), "bar": 0.07}),
     }
 
 
@@ -220,7 +220,7 @@ def entrances(b, fine, s, f, g):
 
 def rear(b, fine, s, f, g):
     """The west side with its new balconies, seen over the roof of the Exchange garage, and the plain south wall."""
-    brick, white = dict(color=(150, 109, 91), mat=BRICK), dict(color=WHITE, mat=CONCRETE)
+    brick, white = dict(color=(142, 106, 90), mat=BRICK), dict(color=WHITE, mat=CONCRETE)
     w, rise = f["W"], 0.4            # left end is the north corner; its windows sit a little higher than those of the fronts
     lo, hi = ROW(12) - S / 2 + rise, ROW(0) + S / 2 + rise
     door, one = (1.88, 5.92), (10.18, 11.58)
@@ -236,7 +236,11 @@ def rear(b, fine, s, f, g):
     w.wall(b, *door, 60.95, 63.55, d=0.02, part=g["terrace"], cols=5, rows=1, color=WHITE, mat=PAINT)
     a, c = 0.6, 7.05
     levels = [ROW(k) + rise - 1.68 for k in range(13)] + [57.0, 60.95]
-    w.boxes(b, [(a, c, z - 0.28, z, 0, 1.8) for z in levels], skip="", color=(196, 194, 186), mat=PAINT)
+    w.boxes(b, [(a, c, z - 0.28, z, 0, 1.8) for z in levels], skip="", color=(134, 122, 111), mat=PAINT)
+    # The balconies keep the wall beside their doors in the shade. From afar no shadow tells of it, so it is darker there.
+    for p, q in ((a, door[0]), (door[1], c)):
+        w.wall(b, p, q, levels[12], hi, d=0.012, color=(64, 50, 45), mat=BRICK)
+        w.wall(fine, p, q, levels[12], hi, d=0.024, **brick)
     for z in levels:
         ends = [(a + 0.05, 0.05), (a + 0.05, 1.74), (c - 0.05, 1.74), (c - 0.05, 0.05)]
         railing(fine, [(*w.plan(x, d), s.y(z)) for x, d in ends], h=1.05, kind="bars", color=(52, 52, 54), post=2.2, step=0.17)
@@ -251,7 +255,7 @@ def rear(b, fine, s, f, g):
 
 def roof(b, fine, s, g):
     """Flat roof, the brick penthouse flush with the west wall and glazed to the north, and the open escape stair beside it."""
-    brick, white, grey = dict(color=(158, 112, 92), mat=BRICK), dict(color=WHITE, mat=CONCRETE), dict(color=(150, 148, 142), mat=CONCRETE)
+    brick, white, grey = dict(color=(149, 109, 91), mat=BRICK), dict(color=WHITE, mat=CONCRETE), dict(color=(150, 148, 142), mat=CONCRETE)
     z0, z1, foot = 65.8, 72.4, 61.0
     x0, x1, y1 = -5.4, -0.3, -6.0     # the stair well, open to the sky along the south wall
     plan = s.polygon((U0, V0), (U1 - 0.3, V0), (U1 - 0.3, V1 - 0.3), (U0, V1 - 0.3)).difference(s.polygon((x0, V0 + 0.2), (x1, V0 + 0.2), (x1, y1), (x0, y1)))

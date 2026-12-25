@@ -9,8 +9,10 @@ import { decodeCraft, type CraftData } from '../src/workers/craft.decode'
 import { decodeApron, type Apron } from '../src/world/air/apron'
 import { addAround, lampsAround, type Around } from '../src/world/air/around'
 import { addSlopeLights, endsOf, gateFloods, inUse } from '../src/world/air/field'
+import { panes } from '../src/world/air/halls'
 import { addShades, MAST, type Floods } from '../src/world/air/lamps'
 import { lanes } from '../src/world/air/lanes'
+import { deckStalls } from '../src/world/air/lot'
 import { LANDS, decodeNight, type Night } from '../src/world/air/night'
 import { archiveSeconds, flowFor, infoFor, movementsPerHour, sceneTime, type NightIndex } from '../src/world/air/nights'
 import { advance, doorOf, planOf } from '../src/world/air/ramp'
@@ -334,5 +336,36 @@ describe('the files of the airport', () => {
     expect(seen(46).filter((s) => s.period).length).toBe(night.filter((s) => s.period).length)
     expect(seen(46).length).toBeLessThan(night.length)
     expect(seen(8).length).toBeGreaterThan(seen(46).length)
+  })
+})
+
+describe('the passenger terminal', () => {
+  it('has glass from the floor to the roof, inside the edges of the roofs', () => {
+    const { position: p, wall, index } = panes()
+    const area = JSON.parse(data('models/airport.area.json').toString()) as { places: { id: string; ring: [number, number][]; top: number }[] }
+    const rings = area.places.filter((q) => q.id.startsWith('airport-terminal')).map((q) => q.ring)
+    expect(rings).toHaveLength(3)
+    expect(Math.max(...index)).toBe(p.length / 3 - 1)
+    for (let i = 0; i < p.length / 3; i++) {
+      const [x, y, z] = [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!]
+      expect(wall[i * 4 + 3]).toBeCloseTo(y, 3)
+      if (i % 2) expect(y).toBeGreaterThan(47.4)
+      expect(y).toBeLessThan(51.6)
+      const under = rings.some((r) => x > Math.min(...r.map((q) => q[0])) + 7 && x < Math.max(...r.map((q) => q[0])) - 7 && -z > Math.min(...r.map((q) => q[1])) + 7 && -z < Math.max(...r.map((q) => q[1])) - 7)
+      expect(under).toBe(true)
+    }
+  })
+
+  it('has room between the cars on the deck in front of it', () => {
+    const s = deckStalls()
+    const n = s.length / 5
+    expect(n).toBeGreaterThan(1000)
+    let least = Infinity
+    for (let i = 0; i < n; i++) {
+      expect(s[i * 5 + 1]).toBeGreaterThan(37.5)
+      expect(s[i * 5 + 1]).toBeLessThan(38.7)
+      for (let k = i + 1; k < n; k++) least = Math.min(least, Math.hypot(s[i * 5]! - s[k * 5]!, s[i * 5 + 2]! - s[k * 5 + 2]!))
+    }
+    expect(least).toBeGreaterThan(2.5)
   })
 })

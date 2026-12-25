@@ -35,7 +35,11 @@ void main() {
   vec4 leaf = foliage(t), bloom = blossom(t);
   float flex = flexAt(t, p);
   vec3 w = blown(t, t.foot + m * (p * scale), flex);
-  vec3 to = normalize(uCam - w);
+  // Sprays give way to whoever moves through a crown: right before the eye they are seen to be flat.
+  vec3 to = uCam - w;
+  len *= smoothstep(0.7, 1.9, length(to - along * clamp(dot(to, along), 0.0, 1.2 * len)));
+  if (len < 0.01) return;
+  to = normalize(to);
   // Seen end on, a spray still has some spread. In a breeze its tip nods.
   vec3 jitter = fract(vec3(hue * 7.3, hue * 13.7, hue * 29.1)) - 0.5;
   float v = length(uWind);
@@ -57,7 +61,7 @@ void main() {
   vec2 inside = ball ? vec2(1.0) : inCrown(w - t.foot, t.H, t.R, leaf.a);
   float dim = mix(inside.y, 0.30 + 0.70 * open, leaf.a), h = max(w.y - t.foot.y, 0.0);
   vec4 city = cityLight(w.xz, h, t.H);
-  vE = skyIrradiance(nrm) / PI * dim * city.w + lampsOn(city.xyz, h, nrm.y) * mix(0.55, 1.0, dim);
+  vE = (skyIrradiance(nrm) / PI * city.w + handedOn(city.w)) * dim + lampsOn(city.xyz, h, nrm.y) * mix(0.55, 1.0, dim);
   vSun = keyOn(t, w);
   vE += vSun * HANDED * (0.4 + 0.6 * open) * leaf.a;
   vSun *= inside.x * mix(1.0, smoothstep(0.05, 0.45, open), leaf.a * 0.6);

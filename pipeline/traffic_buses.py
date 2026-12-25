@@ -298,6 +298,50 @@ def mall(p):
     return None if best is None else best[1]
 
 
+#: The feed cuts what the signs on the buses show
+HEADS = {
+    "AIRWAYS TRANSIT": "Airways Transit Center", "AMERICAN WAY TR": "American Way Transit Center", "CENTRAL STATION": "Central Station",
+    "MEMPHIS INTERNA": "Memphis International Airport", "METHODIST HOSPI": "Methodist Hospital", "RIVERDAL @ WINCH": "Riverdale at Winchester",
+    "SWTCC": "Southwest Tennessee College", "WILLIAM HUDSON": "Hudson Transit Center", "WOLFCHASE GALLE": "Wolfchase Galleria", "IRS": "IRS",
+    "CENTRAL AVE @ U-M CROSSWALK": "University of Memphis", "HUMPHREYS BLD @ WALNUT GROVE R": "Humphreys at Walnut Grove", "YALE RD @ AUSTIN PEAY HW": "Yale at Austin Peay",
+}
+SHORT = dict(
+    RD="Road", AVE="Avenue", AVW="Avenue", BLVD="Boulevard", BLD="Boulevard", DR="Drive", LN="Lane", PL="Place", PKWY="Parkway", PKY="Parkway", HWY="Highway", HW="Highway",
+    CV="Cove", CT="Court", CIR="Circle", EXT="Extended", MT="Mt.", JR="Jr.", MKTPL="Marketplace", MLK="M.L. King", GE="G.E.", AW="A.W.", IRS="IRS", IKEA="IKEA", US="US", TN="TN",
+    N="North", S="South", E="East", W="West", NGRAHAM="North Graham", NWILLETT="North Willett", EGEORGIA="East Georgia",
+    # Slips of the feed
+    MADISION="Madison", BULTER="Butler", HARRISION="Harrison", LARMA="Lamar", DRIVEIVE="Drive", STREETREET="Street", WHITINEY="Whitney", MOUTAIN="Mountain",
+    KIMBLL="Kimball", SOMERILLE="Somerville", CFAFT="Craft", STANDRIGE="Standridge", WILLET="Willett", RIVERDAL="Riverdale", BRANTLY="Brantley", PROTIA="Portia",
+)
+WAYS = {"ROAD", "AVENUE", "STREET", "DRIVE", "BOULEVARD", "PARKWAY", "LANE", "PLACE", "CIRCLE", "COVE", "HIGHWAY", "WAY"}
+
+
+def spoken(text):
+    """A name of the feed as a person would write it: "3RD ST @ MCLEMORE AVE" is 3rd Street at McLemore Avenue."""
+    parts = []
+    for part in text.replace("@", " at ").replace(" AT ", " at ").split(" at "):
+        words = part.replace("/", " / ").upper().split()
+        out = []
+        for i, w in enumerate(words):
+            if w == "ST":
+                w = "Street" if i and (i == len(words) - 1 or words[i + 1] in ("EXT", "N", "S", "E", "W", "/")) else "St."
+            elif w == "DR" and i == 0:
+                w = "Dr."
+            elif w in "NSEW" and i == len(words) - 1 and i > 0 and words[i - 1] in WAYS:
+                w = SHORT[w]
+            elif w in SHORT:
+                w = SHORT[w]
+            elif w[0].isdigit():
+                w = w.lower()
+            elif w.startswith("MC") and len(w) > 4:
+                w = "Mc" + w[2:].capitalize()
+            else:
+                w = "-".join(x.capitalize() for x in w.split("-"))
+            out.append(w)
+        parts.append(" ".join(out))
+    return " at ".join(x for x in parts if x)
+
+
 def main(path):
     from traffic_net import columns
 
@@ -336,18 +380,17 @@ def main(path):
 
     p = {k: [] for k in "pattern.line pattern.shape pattern.head pattern.stops stop.name stop.item stop.at stop.time".split()}
     order = {r["id"]: i for i, r in enumerate(F["routes"])}
-    title = lambda t: t.title().replace("'S", "'s").replace(" At ", " at ").replace("Uofm", "U of M").replace("Irs", "IRS").replace("Swtcc", "Southwest Tennessee CC")
     for q in F["patterns"]:
         s, _, _, where = M[q["shape"]]
         p["pattern.line"].append(order[q["route"]]), p["pattern.shape"].append(shapes.index(q["shape"]))
-        p["pattern.head"].append(name(title(q["headsign"])))
+        p["pattern.head"].append(name(HEADS.get(q["headsign"].strip()) or spoken(q["headsign"])))
         # The feed measures along its own points, a little longer or shorter than the sampled line
         at = np.array(q["dist_m"], float)
         i = np.clip(np.searchsorted(s, at), 0, len(s) - 1)
         p["pattern.stops"].append(len(at))
         for stop, k, m, t in zip(q["stops"], i, at, q["arr_s"]):
             item, metre = where[k]
-            p["stop.name"].append(name(title(F["stops"][stop]["name"]))), p["stop.item"].append(item)
+            p["stop.name"].append(name(spoken(F["stops"][stop]["name"]))), p["stop.item"].append(item)
             p["stop.at"].append(max(metre - (s[k] - m), 0)), p["stop.time"].append(t)
     t = [(d, *x[:2], x[2]) for d, day in enumerate(DAYS) for x in F["trips"][day]]
     write_columns(path, dict(network=G.N.fingerprint(), lines=[[r["short"], r["name"]] for r in F["routes"]], names=names, valid=F["meta"]["valid"]), [

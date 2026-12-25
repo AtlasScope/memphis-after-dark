@@ -217,13 +217,35 @@ test('the tape asks a system again once more of its record has arrived', () => {
   expect(samples.work(20)).toBe(false)
 })
 
+test('a lever moved while the tape is being worked out leaves no mixed line behind', () => {
+  const { session, city, clock } = visit()
+  city.add({ id: 'river', name: 'River', color: '#6FB7C9', unit: 'tows an hour', activity: () => (city.levers.riverClosed ? 0.25 : 0.75), readings: () => [] })
+  const samples = new Samples(session)
+  const day = tapeDay(clock.ms)
+  let now = 0
+  const time = vi.spyOn(performance, 'now').mockImplementation(() => now++)
+  samples.get(day)
+  // Time for about a third of the answers.
+  expect(samples.work(100)).toBe(false)
+  session.setLever('riverClosed', true)
+  samples.work(1000)
+  samples.get(day)
+  samples.work(1000)
+  expect(new Set(samples.get(day).river)).toEqual(new Set([0.25]))
+  session.setLever('riverClosed', false)
+  samples.get(day)
+  samples.work(1000)
+  expect(new Set(samples.get(day).river)).toEqual(new Set([0.75]))
+  time.mockRestore()
+})
+
 test('a fault in one system does not silence the others', () => {
   const told = vi.spyOn(console, 'error').mockImplementation(() => {})
   const broken = () => {
     throw new Error('no data')
   }
   const world = new World({} as Context)
-  const at = { title: 'The Pyramid', at: new Vector3(), distance: 700 }
+  const at = { title: 'The Pyramid', detail: 'It holds a shop and a hotel.', at: new Vector3(), distance: 700 }
   world.add({ name: 'broken', pick: broken, followables: broken })
   world.add({ name: 'landmarks', pick: () => at, followables: () => [{ id: 'tow' } as Followable] })
   for (let i = 0; i < 3; i++) expect(world.pick(new Ray(), 0.001)).toBe(at)

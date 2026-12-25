@@ -300,7 +300,7 @@ def court(S, Z, A):
     lid(b, A.rect(-2.9, 23.6, 1.3, 36.4), y, holes=[A.rect(-2.4, 24.1, 0.8, 35.9)], **GREY)
     lid(b, A.rect(-2.4, 24.1, 0.8, 35.9), y - 0.12, color=(38, 78, 98), mat=POOL)
     square = [A(u, v) for u, v in ((-24.0, -2.0), (22.8, -2.0), (22.8, -12.0), (21.0, -30.0), (21.5, -44.0), (-14.0, -46.0), (-19.5, -34.0), (-21.5, -16.0))]
-    carpet(b, square, S.origin, 0.13, 8.0, skirt=0.4, color=(120, 92, 79), mat=BRICK)
+    carpet(b, square, S.origin, 0.13, 8.0, rim=True, color=(120, 92, 79), mat=BRICK)
     at = lambda q: GROUND.many(np.asarray(q, float) + np.asarray(S.origin))
     for v in np.arange(-8.0, -44.0, -6.0):
         ribbon(d, [A(-13.8, v + 3.0), A(13.4, v + 3.0)], 0.35, at, 0.16, step=6.0, color=(96, 66, 58), mat=BRICK)

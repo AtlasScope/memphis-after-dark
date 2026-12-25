@@ -2,6 +2,7 @@
 import numpy as np
 
 import traffic_buses
+import traffic_rides
 import traffic_routes
 from traffic_net import CLASSES, write_columns
 
@@ -37,6 +38,10 @@ def routes(path):
     cars = len(trips)
     buses = traffic_buses.lines(G)
     trips += [np.array(t) for t, *_ in buses]
+    # So do those of carriages and pedicabs, which begin and end downtown
+    rides = traffic_rides.ways(G)
+    first_ride = len(trips)
+    trips += [np.array(t) for t, _ in rides]
     # Turns that our network does not have, but the timetable does
     own = traffic_buses.curves(G)
     x = np.r_[x, np.zeros(len(trips) - cars)]
@@ -70,19 +75,20 @@ def routes(path):
         come.append(near(t[-1], ARENA, 430) if not gate1 else 0)
         go.append(near(t[0], ARENA, 430) if not gate0 else 0)
         ends.append(int(gate0) + 2 * int(gate1))
-    ends[cars:] = [e for *_, e in buses]
+    ends[cars:first_ride] = [e for *_, e in buses]
+    ends[first_ride:] = [0] * len(rides)
     share = lambda v: np.clip(np.round(np.array(v) * np.sqrt(x) / max(np.max(np.array(v) * np.sqrt(x)), 1e-9) * 255), 0, 255)
     parts = np.array([(i, a, b) for i, a, b, _ in G.parts], float)
     n = N.lanes
     joins = np.array([(a if k == 0 else n + a, c if m == 0 else n + c) for k, a, m, c in G.joins] + own)
     order = np.argsort(joins[:, 0], kind="stable")
     joins = joins[order]
-    write_columns(path, dict(network=N.fingerprint(), core=traffic_routes.CORE, lanes=n, buses=cars), [
+    write_columns(path, dict(network=N.fingerprint(), core=traffic_routes.CORE, lanes=n, buses=cars, rides=[dict(route=first_ride + k, **i) for k, (_, i) in enumerate(rides)]), [
         ("piece.lane", parts[:, 0], 1), ("piece.from", parts[:, 1], 0.1), ("piece.to", parts[:, 2], 0.1),
         ("join.a", joins[:, 0], 1), ("join.b", joins[:, 1], 1),
         ("route.first", first, 1), ("route.steps", count, 1), ("route.weight", x, 0.1), ("route.toward", toward, 1), ("route.kind", kind, 1),
         ("route.bridge", bridge, 1), ("route.closed", closed, 1), ("route.su", np.clip(np.array(su) * 500, 0, 255), 1), ("route.comb", np.clip(np.array(comb) * 500, 0, 255), 1),
         ("route.come", share(come), 1), ("route.go", share(go), 1), ("route.ends", ends, 1), ("step", steps, 1),
     ])
-    print(cars, "routes of cars,", len(trips) - cars, "of buses,", len(steps), "steps; over the bridges", np.bincount(bridge, x).round())
+    print(cars, "routes of cars,", len(buses), "of buses,", len(rides), "of carriages and pedicabs,", len(steps), "steps; over the bridges", np.bincount(bridge, x).round())
     print("riverside", x[np.array(closed) & 1 > 0].sum().round(), "beale", x[np.array(closed) & 2 > 0].sum().round(), "arena", (np.array(come) > 0.05).sum(), (np.array(go) > 0.05).sum())

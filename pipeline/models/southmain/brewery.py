@@ -321,10 +321,13 @@ def tower(p, f, a, t):
     v0, v1 = -5.0 - 2.1, -5.0 + 2.1
     for c0, c1 in (((8.4, v1), (23.6, v1)), ((23.6, v0), (8.4, v0))):
         g = p.face(c0, c1)
-        g.wall(0, g.L, -2.5, 4.4, 0.0, light=lambda q: 0.0002 + 0.0006 * np.exp(-((q[:, 1] - 1.6) / 1.2) ** 2), prog=WITH_LAMPS, **DARKRED)
-        for s in (4.0, 8.0, 12.0):
-            sconce(g, [s], 2.0, IRON, 1.2, 0.35)
-    flatten(p.b, box(8.4, v0, 23.6, v1), lambda q: np.stack([q[:, 0], np.full(len(q), 4.35), -q[:, 1]], 1), -UP, True, color=(120, 84, 66), mat=BRICK, light=0.0003, prog=WITH_LAMPS, ao=0.7)
+        S = np.array((0, 1.2, *[s + d for s in (4.0, 8.0, 12.0) for d in (-1.6, -0.7, 0.0, 0.7, 1.6)], g.L))
+        H = np.array((-2.5, 0.2, 1.3, 2.2, 3.1, 4.4))
+        s, h = (np.stack([q[:-1, :-1], q[:-1, 1:], q[1:, 1:], q[1:, :-1]], -1).reshape(-1, 4) for q in np.meshgrid(S, H))
+        near = np.abs(s[..., None] - np.array((4.0, 8.0, 12.0))).min(-1)
+        quads(p.b, g.at(s, h), np.stack([s, h + 24.0], -1), light=(0.00006 + 0.0003 * np.exp(-((near / 1.0) ** 2 + ((h - 2.2) / 1.1) ** 2))).ravel(), prog=WARM, **DARKRED)
+        sconce(g, (4.0, 8.0, 12.0), 2.0, IRON, 1.2, 0.35)
+    flatten(p.b, box(8.4, v0, 23.6, v1), lambda q: np.stack([q[:, 0], np.full(len(q), 4.35), -q[:, 1]], 1), -UP, True, color=(120, 84, 66), mat=BRICK, light=0.00012, prog=WARM, ao=0.7)
     g = p.face((15.0, v0), (15.0, v1))
     g.blocks([(s, s + 0.03, -1.0, 2.6) for s in np.arange(0.05, 4.2, 0.16)] + [(0, 4.2, -0.9, -0.84), (0, 4.2, 1.2, 1.26), (0, 4.2, 2.5, 2.56)], 0.02, -0.02, faces="flrt", fine=True, **IRON)
     b = p.face((8.4, -0.6), (8.4, -9.4))
@@ -460,9 +463,9 @@ def behind(p):
     f = p.face((-23.2, 8.4), (-23.2, -8.0))
     c = [f.L / 2 - 4.6, f.L / 2, f.L / 2 + 4.6]
     for g, at in ((f, 0.0), (p.face((-22.8, -8.0), (-22.8, 8.4)), 0.0)):
-        g.cut([arch_shape(s, 3.0, 0.2, 5.0, 1.5, 10) for s in c], -4.0, 7.0, 0.4, 0, g.L, at, light=lambda q: 0.0005 * np.clip(1.4 - q[:, 1] / 6, 0, 1), prog=WITH_LAMPS, **wall)
+        g.cut([arch_shape(s, 3.0, 0.2, 5.0, 1.5, 10) for s in c], -4.0, 7.0, 0.4, 0, g.L, at, light=lambda q: 0.0005 * np.clip(1.4 - q[:, 1] / 6, 0, 1), prog=WARM, **wall)
     lid(p.b, rect(-23.2, -8.0, -22.8, 8.4), 7.0, **SAND)
-    lid(p.b, rect(-22.8, -8.0, 8.4, 8.6), 0.25, color=(150, 112, 92), mat=BRICK, light=0.0003, prog=WITH_LAMPS)
+    lid(p.b, rect(-22.8, -8.0, 8.4, 8.6), 0.25, color=(150, 112, 92), mat=BRICK, light=0.00016, prog=WARM)
     for u in (-17.0, -10.5, -4.0, 2.5):
         a, b, mid = np.array([u, -7.9]), np.array([u, 8.5]), 0.3
         low, high = 8.6, 12.4
@@ -626,7 +629,8 @@ def bottle_shop(p):
         c = (s0 + s1) / 2
         f.text("P  PARKING  >", c, 3.48, 0.34, 0.07, "barlow", weight=600, color=(238, 238, 234), mat=PAINT, light=0.1, prog=WITH_POWER, depth=0.02, curve=3)
         g = f.sub(s0, s1, -3.95)
-        g.wall(0, g.L, -1.5, 3.3, 0.0, light=0.0005, prog=WITH_LAMPS, **block_)
+        for a, c in ((-1.5, 0.4), (0.4, 1.6), (1.6, 2.5), (2.5, 3.3)):  # lamps in the ceiling graze the wall
+            g.wall(0, g.L, a, c, 0.0, light=lambda q: 0.0001 + 0.0005 * np.exp((q[:, 1] - 3.3) / 1.0), prog=WARM, **block_)
         glass(g, 1.2, 3.6, -0.6, 2.6, 0.05, 2, 1, dark["color"], use=SHOP, level=0.021)
     disc = shapely.Point(0, 0).buffer(0.7, 16)
     f = Face(p.b, p.d, west.plan(west.L - 6.4, 0.2), west.plan(west.L - 6.4, 2.2))

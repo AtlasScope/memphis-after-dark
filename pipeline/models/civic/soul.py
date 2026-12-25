@@ -29,8 +29,8 @@ def build(m, f):
     course(m, ring + ring[:1], [(0.0, top), (0.04, top), (0.04, top + 0.1), (-0.34, top + 0.1), (-0.34, 8.74)], color=(176, 176, 172), mat=METAL)
     # The name fills the wall above the windows, lit by pairs of small floodlights.
     paint = dict(cap=1.7, font="caprasimo", weight=400, align="left", depth=0.0, curve=3, color=(38, 39, 42), mat=MATTE)
-    f.text("SOUL & SPIRITS", *on_wall(a, c, 2.7, 6.66, 0.012), (0, 1, 0), spacing=0.24, **paint)
-    f.text("BREWERY", *on_wall(a, c, 27.5, 6.66, 0.012), (0, 1, 0), spacing=-0.1, **paint)
+    f.text("SOUL & SPIRITS", *on_wall(a, c, 2.7, 6.66, 0.035), (0, 1, 0), spacing=0.24, **paint)
+    f.text("BREWERY", *on_wall(a, c, 27.5, 6.66, 0.035), (0, 1, 0), spacing=-0.1, **paint)
     for s in np.arange(1.6, 60.0, 2.34):
         at_, right = on_wall(a, c, s, top - 0.12, 0.3)
         for d in (-0.16, 0.16):

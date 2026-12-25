@@ -5,6 +5,7 @@
 import { lengthOfPath, type Columns, type Network, type Path } from '../city/network'
 import { roadDay, roadMoment, type RoadDay } from '../city/road'
 import { hash01 } from '../core/random'
+import { KIND } from '../world/traffic/fleet'
 import type { Scripted } from './traffic.core'
 import { bend, type Streets } from './traffic.streets'
 
@@ -243,7 +244,7 @@ export function buildBuses(net: Network, streets: Streets, file: Columns): Buses
             if (place > (stops[stops.length - 1]?.at ?? 0) + 2) stops.push({ at: place, leaves: at + page.stopTime[i]! - (stands ? 0 : 40), stands })
           }
           const after = run > 0 ? { id: busId(day, trip, run - 1), seconds: Math.max(5, timeAt(page, p, runs[r * 2]!) - timeAt(page, p, runs[r * 2 - 1]!)) } : null
-          out.push({ id: busId(day, trip, run), route: route[r]!, starts, stops, plan: planOf(p, r), after })
+          out.push({ id: busId(day, trip, run), kind: KIND.bus, route: route[r]!, starts, stops, plan: planOf(p, r), after })
         }
       })
       return out

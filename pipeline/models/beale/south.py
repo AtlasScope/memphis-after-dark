@@ -33,17 +33,27 @@ def lights(fr, s0, s1, n, y0, y1, frame, place, look, gap=0.12, depth=0.16, spli
     return rect(s0, y0, s1, y1)
 
 
-def table(b, fr, s, out, color=(196, 60, 50)):
-    """Pub table with two steel chairs."""
-    c = fr.at(s, 0, out)
+def table(b, fr, s, out, color=(196, 60, 50), seat=(44, 60, 96), y=None, slats=False):
+    """Pub table with two steel chairs, on the ground or y metres above the foot of the front. slats: backs of three bars, not
+    of sheet metal."""
+    if y is None:
+        y = fr.foot(s, out)
+    c = fr.at(s, y, out)
     b.lathe([(0.26, 0.0), (0.05, 0.04), (0.035, 0.7), (0.34, 0.71), (0.34, 0.75), (0.0, 0.75)], center=c, sides=8, color=color, mat=PAINT)
     for k in (-1, 1):
-        q = fr.at(s + 0.62 * k, 0.24, out)
-        b.box(q + [0, 0.2, 0], (0.4, 0.05, 0.4), yaw=fr.yaw, color=(44, 60, 96), mat=PAINT)
-        b.box(q + fr.right * 0.19 * k + [0, 0.45, 0], (0.05, 0.5, 0.4), yaw=fr.yaw, color=(44, 60, 96), mat=PAINT)
+        q = fr.at(s + 0.62 * k, y + 0.24, out)
+        b.box(q + [0, 0.2, 0], (0.4, 0.05, 0.4), yaw=fr.yaw, color=seat, mat=PAINT)
+        back = q + fr.right * 0.19 * k
+        if slats:
+            for h in (0.38, 0.51, 0.65):
+                b.box(back + [0, h, 0], (0.02, 0.06, 0.38), yaw=fr.yaw, color=seat, mat=PAINT)
+            for o in (-0.19, 0.19):
+                b.beam(back + fr.face * o + [0, 0.2, 0], back + fr.face * o + fr.right * 0.03 * k + [0, 0.71, 0], 0.024, 0.024, color=seat, mat=PAINT)
+        else:
+            b.box(back + [0, 0.45, 0], (0.05, 0.5, 0.4), yaw=fr.yaw, color=seat, mat=PAINT)
         for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-            foot, seat = fr.at(s + 0.62 * k + 0.19 * x, 0.0, out + 0.19 * z), fr.at(s + 0.62 * k + 0.16 * x, 0.43, out + 0.16 * z)
-            b.beam(foot, seat, 0.024, 0.024, color=(44, 46, 50), mat=METAL)
+            foot, top = fr.at(s + 0.62 * k + 0.19 * x, y, out + 0.19 * z), fr.at(s + 0.62 * k + 0.16 * x, y + 0.43, out + 0.16 * z)
+            b.beam(foot, top, 0.024, 0.024, color=(44, 46, 50), mat=METAL)
 
 
 def bb_kings(bl):
@@ -89,8 +99,7 @@ def bb_kings(bl):
         g.tube([h.world(s0, 2.88, 1.02), h.world(s1, 2.88, 1.02)], "ruby", 0.01)
     g.floor = fr.y
     # Fenced terrace on the pavement
-    pts = [fr.plan(6.7, 0.1), fr.plan(6.7, 2.9), fr.plan(L + 0.4, 2.9)]
-    arch.railing(f, [(*p, fr.y) for p in pts], h=1.0, post=1.9, color=BLACK, step=0.14)
+    fence(f, bl, [fr.plan(s, o) + bl.origin for s, o in ((6.7, 0.1), (6.7, 2.9), (L + 0.4, 2.9))], h=1.0, posts=1.9, step=0.14)
     for k, s in enumerate((7.8, 9.7, 11.6, 13.5, 15.4, 17.0)):
         table(f, fr, s, 1.7 + 0.5 * (k % 2), ((196, 60, 50), (222, 220, 212))[k % 2])
     for g, xs in ((fr, (2.2, 5.0, 9.5, 12.2)), (sec, (2.0, 8.0, 11.0))):  # floodlights over the parapet
@@ -456,7 +465,16 @@ def gallina(bl):
     twin = [arched(m + d, 0.62, 12.95, 14.35, 0.31, 6) for d in (-0.42, 0.42)]
     holes += twin
     cut = shape.difference(shapely.union_all(holes))
-    fr.sheet(b, cut, 0.0, both=True, thick=T, color=wall, edge=(140, 78, 62), mat=BRICK)
+    fr.sheet(b, cut, 0.0, thick=T, color=wall, edge=(140, 78, 62), mat=BRICK)
+    # The rooms are gone, their grey plaster is still on its back
+    rear, turned = Front(bl, fr.plan(L, -T) + bl.origin, fr.plan(0, -T) + bl.origin, y), lambda g: affinity.scale(g, -1, 1, origin=(L / 2, 0))
+    plaster = (146, 143, 135)
+    rear.sheet(b, turned(cut), 0.0, color=plaster, mat=MATTE)
+    LIT.append((rear, [turned(h) for h in holes], plaster, False, 3.4, shoulder))
+    dirt = np.random.default_rng(23)
+    free = turned(cut).buffer(-0.04).intersection(rect(0, 4.95, L, shoulder))
+    for _ in range(90):
+        rear.stain(dirt.uniform(0.5, L - 0.5), dirt.uniform(6.0, shoulder), dirt.uniform(0.3, 1.9), dirt.uniform(0.7, 2.6), dirt.uniform(0.55, 0.88), plaster, free, dirt.uniform(0.002, 0.008), mat=MATTE)
     LIT.append((fr, holes, wall, True, 0.0, shoulder))
     # Corner piers stand forward; the east one shows the torn brick of the lost side wall
     for x in (0.0, L - 1.15):
@@ -526,59 +544,6 @@ def gallina(bl):
 def disc_(x, y, r, ry=None):
     a = np.linspace(0, 2 * np.pi, 9)[:-1]
     return shapely.Polygon([(x + r * np.cos(t), y + (ry or r) * np.sin(t)) for t in a])
-
-
-def patio(bl):
-    """The yard behind the Gallina front: bar, fountain, tables, bulbs in the trees."""
-    y = 17.95
-    bl.ground(y)
-    b, f = bl.m, bl.f
-    fr = Front(bl, [720.2, -608.1], [701.5, -601.95], y)
-    cream, beam = (206, 202, 190), (60, 52, 46)
-    # Half-timbered wall at the back with the bar under a lean-to roof
-    back = Front(bl, fr.plan(1.0, -26.0) + bl.origin, fr.plan(17.5, -26.0) + bl.origin, y)
-    W = back.length
-    back.box(b, 0, W, -1.0, 5.2, -0.3, 0.0, color=cream, mat=MATTE, skip=())
-    for x in np.linspace(0.1, W - 0.1, 8):
-        back.box(f, x - 0.08, x + 0.08, 3.1, 5.2, 0, 0.04, color=beam, mat=WOOD)
-    for h in (3.1, 5.05):
-        back.box(f, 0, W, h, h + 0.16, 0, 0.05, color=beam, mat=WOOD)
-    back.box(b, 1.5, W - 1.5, -0.5, 1.1, 1.6, 1.8, color=(78, 50, 34), mat=WOOD, skip=())
-    back.box(b, 1.4, W - 1.4, 1.1, 1.18, 1.4, 2.05, color=(110, 74, 46), mat=WOOD, skip=())
-    b.flat([back.at(0.8, 3.0, 0.0), back.at(W - 0.8, 3.0, 0.0), back.at(W - 0.8, 2.65, 2.6), back.at(0.8, 2.65, 2.6)][::-1], [(0, 1, 2, 3)], color=(96, 98, 96), mat=CORRUGATED)
-    b.flat([back.at(0.8, 3.0, 0.0), back.at(W - 0.8, 3.0, 0.0), back.at(W - 0.8, 2.65, 2.6), back.at(0.8, 2.65, 2.6)], [(0, 1, 2, 3)], color=(70, 60, 50), ao=0.6)
-    Rooms.add(back, 1.6, W - 1.6, 1.2, 2.6, 0.03, "silky-osullivans", "bar", open_=1.0)
-    for x in np.linspace(1.0, W - 1.0, 6):
-        back.box(f, x - 0.06, x + 0.06, 0, 2.7, 2.4, 2.52, color=beam, mat=WOOD)
-    g = Sign("silky_globes", "silky-osullivans", "dusk")
-    for k in range(9):
-        g.tube([back.world(1.6 + (W - 3.2) * k / 8, 2.42, 2.3)], "bulb" if k % 2 else "gold", 0.09)
-    g.floor = y
-    # Three-tier fountain
-    c = fr.plan(9.4, -13.0)
-    b.lathe([(1.9, -0.3), (1.9, 0.5), (1.7, 0.52), (1.65, 0.3), (0.35, 0.3), (0.28, 0.9), (0.45, 1.05), (1.1, 1.3), (1.12, 1.4), (0.3, 1.36), (0.2, 1.9), (0.7, 2.12), (0.72, 2.2), (0.2, 2.16), (0.13, 2.6), (0.38, 2.75), (0.0, 2.8), (0.0, 3.1)], center=(c[0], y, -c[1]), sides=16, color=(74, 76, 70), mat=METAL)
-    rng = np.random.default_rng(12)
-    done = []
-    for _ in range(60):
-        s, o = rng.uniform(1.5, 17.5), -rng.uniform(3.0, 22.0)
-        p = np.array([s, o])
-        if np.hypot(s - 9.4, o + 13.0) < 3.0 or any(np.hypot(*(p - d)) < 2.1 for d in done):
-            continue
-        done.append(p)
-        table(f, fr, s, o, (40, 40, 42))
-        if len(done) >= 16:
-            break
-    # Bulbs between the house walls
-    s = Sign("silky_yard", "silky-osullivans", "dusk")
-    for k in range(5):
-        o = -5.0 - 4.0 * k
-        p, q = fr.world(0.6, 5.6, o), fr.world(17.6, 5.6, o)
-        t = np.linspace(0, 1, 15)
-        pts = [p + (q - p) * v - [0, 1.1 * 4 * v * (1 - v), 0] for v in t]
-        f.tube([v - [bl.origin[0], 0, -bl.origin[1]] for v in pts], 0.006, sides=3, caps=False, color=BLACK)
-        for v in pts[1:-1]:
-            s.tube([v - [0, 0.05, 0]], "bulb", 0.03)
-    s.floor = y
 
 
 def silky(bl):
@@ -705,18 +670,8 @@ def green_wall(bl, side, top):
     LIT.append((side.part(s0, M, 0.03), [rect(w0 - s0, 0.1, w1 - s0, 3.7)], green, False, 3.0, top))
 
 
-def silky_shed(bl):
-    """Bar and stage at the west side of the yard."""
-    r = np.asarray(SITE["silky_shed"]["ring"])
-    y = SITE["silky_shed"]["pavement"]
-    bl.ground(y)
-    p = arch.ccw(bl.rel(r))
-    arch.walls(bl.m, p, y - 1.0, y + 4.0, color=(120, 86, 70), mat=WOOD)
-    arch.slab(bl.m, arch.grow(p, 0.35), y + 4.0, y + 4.18, bottom=True, color=(120, 122, 120), mat=CORRUGATED)
-
-
 def build(bl):
-    for part in (bb_kings, company_store, memphis_music, walking_pants, lawler, schwab, pig, silky_entry, gallina, patio, silky, silky_shed):
+    for part in (bb_kings, company_store, memphis_music, walking_pants, lawler, schwab, pig, silky_entry, gallina, silky):
         t = [sum(len(i) for i in b.i) for b in (bl.m, bl.f)]
         part(bl)
         u = [sum(len(i) for i in b.i) for b in (bl.m, bl.f)]

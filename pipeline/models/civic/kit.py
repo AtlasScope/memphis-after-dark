@@ -103,11 +103,27 @@ def lamp(b, p, y, tint="ledWarm", candela=350):
     return b
 
 
+def spun(b, profile, center, sides=16, **kw):
+    """Solid of revolution like `lathe`, but shaded round along its profile too: bowls, globes, bells."""
+    pr = np.asarray(profile, float)
+    d = np.diff(pr, axis=0)
+    n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+    n = np.concatenate([n[:1], n[1:] + n[:-1], n[-1:]])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    a = np.linspace(0, 2 * np.pi, sides + 1)
+    turn = lambda q: np.stack([np.outer(q[:, 0], np.cos(a)), np.repeat(q[:, 1:], sides + 1, 1), np.outer(q[:, 0], np.sin(a))], -1).reshape(-1, 3)
+    i, j = (k.ravel() for k in np.meshgrid(np.arange(len(pr) - 1), np.arange(sides), indexing="ij"))
+    q = i * (sides + 1) + j
+    tri = np.concatenate([np.stack([q, q + sides + 1, q + sides + 2], 1)[pr[i + 1, 0] > 1e-6], np.stack([q, q + sides + 2, q + 1], 1)[pr[i, 0] > 1e-6]])
+    uv = np.stack([np.tile(a * pr[:, 0].max(), len(pr)), np.repeat(pr[:, 1], sides + 1)], 1)
+    return b.add(turn(pr) + np.asarray(center, float), turn(n), tri, uv=uv, **kw)
+
+
 def lamp_post(b, p, y, h=4.2, globe=0.24, kcd=6.0, color=(40, 44, 42)):
     """Post with an opal globe, rounder than the shared one as people walk past it, and marked as a lamp for the view from the air."""
     b.lathe([(0.17, 0), (0.17, 0.10), (0.13, 0.16), (0.12, 0.46), (0.08, 0.58), (0.062, 0.66), (0.05, h - 0.12), (0.10, h - 0.05), (0.11, h + 0.02), (0.0, h + 0.02)], center=up(p, y), sides=10, color=color, mat=PAINT)
-    a = np.linspace(-np.pi / 2, np.pi / 2, 10)
-    b.lathe([(globe * np.cos(k), globe * (1 + np.sin(k))) for k in a], center=up(p, y + h), sides=16, color=(255, 236, 205), mat=LAMP, light=kcd, prog=WITH_LAMPS)
+    a = np.linspace(-np.pi / 2, np.pi / 2, 9)
+    spun(b, np.stack([globe * np.cos(a), globe * (1 + np.sin(a))], 1), up(p, y + h), color=(255, 236, 205), mat=LAMP, light=kcd, prog=WITH_LAMPS)
     return lamp(b, p, y + h + globe)
 
 

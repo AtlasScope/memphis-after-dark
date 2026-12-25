@@ -1,6 +1,6 @@
 /** The river itself: a low wash over its whole width and small waves at its edge. */
 import { clamp, smoothstep } from '../../core/math'
-import type { Ears } from '../ears'
+import { kindOf, type Ears } from '../ears'
 import type { Here, Place } from '../listener'
 import { heard } from '../loudness'
 import type { Booth } from './booth'
@@ -56,7 +56,7 @@ export class River {
     if (h.now - this.looked >= LOOK) {
       this.looked = h.now
       this.swell = 0
-      if (near < 160) for (const f of this.ears.travellers(h.ms)) if (f.channel === 'river' && f.length > 18) this.swell = Math.max(this.swell, this.wake(h, f.pose(h.ms)))
+      if (near < 160) for (const f of this.ears.travellers(h.ms)) if (f.channel === 'river' && f.length > 18 && kindOf(f)) this.swell = Math.max(this.swell, this.wake(h, f.pose(h.ms)))
     }
     const waves = 51 + SWELL * this.swell + 1.1 * clamp(h.wind - 1, 0, 10) + 2 * flood - 20 * Math.log10(1 + near / 7)
     const open = shore.distance < -20 ? 33 + 1.3 * h.wind - 20 * Math.log10(1 + up / 5) : 0

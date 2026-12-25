@@ -91,23 +91,17 @@ def gantries(out, yards, kinds):
         for y in yards:
             if not y["seen"] or np.hypot(y["e"] - s["e"], y["n"] - s["n"]) > 400:
                 continue
-            c, q = np.cos(-y["turn"]), np.sin(-y["turn"])
-            de, dn = s["e"] - y["e"], s["n"] - y["n"]
-            u, v = de * c + dn * q, -de * q + dn * c
-            across = np.array([s["d"][1], -s["d"][0]])
-            best = None
-            for kind, axis, a, b, z, length in y["members"]:
-                if kind != BEAM or z < 7 or length < 5:
+            at, across, best = np.array([s["e"] - y["e"], s["n"] - y["n"]]), np.array([s["d"][1], -s["d"][0]]), None
+            for m in y["members"]:
+                if m[0] != BEAM or m[1][2] < 7:
                     continue
-                way = np.array([c, q]) if axis == 0 else np.array([-q, c])
-                if abs(np.dot(way, across)) < 0.8:
-                    continue
-                run, off = (u - a, v - b) if axis == 0 else (v - b, u - a)
-                if -2.5 < run < length + 2.5 and abs(off) < 5.0 and (best is None or z > best[0]):
-                    best = (z, off, way, axis)
+                length = np.hypot(*(m[2] - m[1])[:2])
+                way = (m[2] - m[1])[:2] / length
+                run, off = np.dot(at - m[1][:2], way), np.dot(at - m[1][:2], [-way[1], way[0]])
+                if length > 5 and abs(np.dot(way, across)) > 0.8 and -2.5 < run < length + 2.5 and abs(off) < 5.0 and (best is None or m[1][2] > best[0]):
+                    best = (float(m[1][2]), np.array([way[1], -way[0]]) * off)
             if best:
-                z, off, way, axis = best
-                move = np.array([-q, c]) * -off if axis == 0 else np.array([c, q]) * -off
+                z, move = best
                 s["e"] += move[0]
                 s["n"] += move[1]
                 k = kinds["gantry500" if big else "gantry161"]
@@ -276,9 +270,11 @@ def arms(way, at, sup, kinds):
         side = 0 if halves[:, 0].sum() - less[0] > halves[:, 1].sum() - less[1] else 1
         for k in l["chain"]:
             taken.setdefault(k, []).append((-1, 1)[side] * dirs[k])
-        alone = all(len(taken[k]) == 1 for k in l["chain"])
+        # A long line still has its towers for itself when it meets another at an end
+        shared = sum(len(taken[k]) > 1 for k in l["chain"])
+        alone = shared <= 0.12 * len(l["chain"])
         n, both = (halves.max(1) > 0.35).sum(), (halves.min(1) > 0.35).sum()
-        two = circuits(l["tags"]) > 1 or (both > 0.5 * n and n > 1 and alone)
+        two = circuits(l["tags"]) > 1 or (both > 0.5 * n and n > 1 and not shared)
         mean = v.mean(0)
         best = np.argsort(-mean)
         if two and alone and len(seen) >= 8 and halves.mean(0).min() < 0.04 and halves.mean(0).max() > 0.25:
@@ -536,7 +532,7 @@ class Pack:
         self.parts, self.head, self.at = [], {}, 0
 
     def add(self, name, a, kind, delta=False):
-        """kind: u1, i2, u2, i4, u4. delta: store the difference to the number before."""
+        """kind: signed or not and the number of bytes: u1, i2, u2, i3, i4, u4. delta: store the difference to the number before."""
         a = np.asarray(np.round(a), np.int64)
         n, bits = len(a), int(kind[1]) * 8
         if delta:
@@ -569,14 +565,15 @@ def kinds_of(names, kinds, pack, yards):
         put(n, [round(v, 3) for v in (k.height, k.waist, k.foot, k.neck)], k.bars, [[round(float(v), 3) for v in h] for h in k.holds])
     for i, y in enumerate(yards):
         put(f"yard{i}", [0, 0, 1, 1], y["bars"], [])
-    assert len(bars) < 32768, "src/render/Wires.ts keeps the number of a bar in 15 bits"
-    say(len(bars), "bars")
-    b = np.array(bars, float)
+    assert max(sum(i["bars"][1:]) for i in info) < 32768, "src/render/Wires.ts keeps the number of a bar of its kind in 15 bits"
+    say(len(bars), "bars,", sum(len(y["bars"]) for y in yards), "of them in yards")
+    b = np.array([(*q, 0.0)[:12] for q in bars], float)
     for i, n in enumerate(("ax", "ay", "az", "ar", "bx", "by", "bz", "br")):
-        pack.add("bar_" + n, b[:, i] * (1000 if n.endswith("r") else 100), "i2")
+        pack.add("bar_" + n, b[:, i] * (1000 if n.endswith("r") else 100), "i2" if n.endswith("r") else "i3")
     pack.add("bar_kind", b[:, 8], "u1")
     pack.add("bar_level", b[:, 9], "u1")
     pack.add("bar_dense", b[:, 10] * 255, "u1")
+    pack.add("bar_turn", b[:, 11] * 255 / (np.pi / 2), "u1")
     return info
 
 

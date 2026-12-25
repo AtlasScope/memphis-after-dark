@@ -71,22 +71,73 @@ class Paint:
         hit = v > base + 24
         return float(hit[:, np.abs(o) < 1.0].mean()), float(hit[:, (np.abs(o) > 1.0) & (np.abs(o) < 2.0)].mean())
 
+    def bars(self, q):
+        """Are there bars across this way, about 1.2 m apart from kerb to kerb, and none beside it? On concrete they are
+        hardly brighter than the street, but they answer a comb of their own spacing."""
+        t = np.arange(0.5, q.length - 0.5, 0.15)
+        if len(t) < 16:
+            return False
+        p = shapely.get_coordinates(shapely.line_interpolate_point(q, t))
+        u = np.subtract(q.coords[-1], q.coords[0])
+        n = np.array([u[1], -u[0]]) / max(np.hypot(*u), 1e-6)
+        o = np.arange(-6, 6.01, 0.3)
+        x = p[:, None] + n * o[None, :, None]
+        v = self.lum(x[..., 0], x[..., 1])
+        comb = np.exp(2j * np.pi * t[None] / np.arange(0.9, 1.96, 0.1)[:, None])
+        h = len(t) // 2
+
+        def answer(m, *parts):
+            w = v[:, m].mean(1)
+            w = w - np.convolve(np.pad(w, 6, "edge"), np.ones(13) / 13, "valid")
+            return min(float(np.abs(comb[:, k] @ w[k]).max()) * 2 / len(t[k]) for k in parts)
+
+        inside = answer(np.abs(o) < 1.2, slice(None), slice(0, h), slice(h, None))
+        return inside > 7 and inside > 2.5 * max(answer(o < -3.2, slice(None)), answer(o > 3.2, slice(None)))
+
     def straight(self, q):
-        """The map often bends a crosswalk where it meets the middle of the street. Painters pull a string from kerb to kerb."""
+        """The map often bends a crosswalk where it meets the middle of the street, or ends it before the kerb. Painters
+        pull a string from kerb to kerb."""
         p = shapely.get_coordinates(shapely.line_interpolate_point(q, np.linspace(0, q.length, max(5, int(q.length / 0.5)))))
         c = p.mean(0)
         u = np.linalg.svd(p - c)[2][0]
         u = u if (p[-1] - p[0]) @ u > 0 else -u
         off = np.abs((p - c) @ np.array([u[1], -u[0]])).max()
-        if not 0.05 < off < 1.6:
+        if off >= 1.6:
             return q
         a, b = c + u * ((p[0] - c) @ u - 3), c + u * ((p[-1] - c) @ u + 3)
         x = [g for g in shapely.get_parts(shapely.intersection(shapely.LineString([a, b]), self.U)) if g.geom_type == "LineString" and abs(g.length - q.length) < 4 and shapely.dwithin(g, shapely.Point(c), 0.5)]
         return shapely.LineString([x[0].coords[0], x[0].coords[-1]]) if x else q
 
+    def pads(self, ends):
+        """Brick red plates for the blind where a walk runs down to the street, square to the kerb. Where the ends of two
+        crosswalks (place, way out of the street) meet at a corner there is one plate for both."""
+        rims = shapely.get_parts(shapely.boundary(self.U))
+        if not ends or not len(rims):
+            return
+        tree, found = shapely.STRtree(rims), {}
+        for p, u in ends:
+            pt = shapely.Point(p)
+            k = int(tree.nearest(pt))
+            if rims[k].distance(pt) < 0.7:
+                found.setdefault(k, []).append((float(shapely.line_locate_point(rims[k], pt)), u))
+        for k, v in found.items():
+            ring, L = rims[k], rims[k].length
+            v.sort(key=lambda x: x[0])
+            groups = [[v[0]]]
+            for x in v[1:]:
+                groups[-1].append(x) if x[0] - groups[-1][-1][0] < 1.75 else groups.append([x])
+            for g in groups:
+                s = np.mean([x[0] for x in g])
+                u = np.sum([x[1] for x in g], 0)
+                a, p, b = (np.array(shapely.line_interpolate_point(ring, (s + d) % L).coords[0]) for d in (-0.7, 0, 0.7))
+                t = (b - a) / max(np.hypot(*(b - a)), 1e-6)
+                n = np.array([t[1], -t[0]]) * (1 if t[1] * u[0] - t[0] * u[1] > 0 else -1)
+                if n @ u > 0.3 * np.hypot(*u):
+                    self.add(PAD, [p + n * 0.24, p + n * 0.86], 1.35, 0, True)
+
     def crosswalks(self):
         self.walks = []
-        mapped = []
+        mapped, ends = [], []
         for g, t in ctl.crossings(self.c.osm, self.c.box):
             part = shapely.intersection(g, self.U)
             for q in shapely.get_parts(shapely.line_merge(part) if part.geom_type.startswith("Multi") else part):
@@ -106,21 +157,35 @@ class Paint:
                 if style and self.c.stamped is not None and shapely.intersects(self.c.stamped, shapely.line_interpolate_point(q, 0.5, normalized=True)):
                     style = None  # concrete bands mark the way there, see beale()
                 mapped.append((q, style, inner))
+        for g in ctl.paths(self.c.osm, self.c.box) if self.lum is not None else []:
+            for q in shapely.get_parts(shapely.intersection(g, self.U)):
+                if q.geom_type != "LineString" or not 3.5 < q.length < 24 or max(shapely.distance(shapely.boundary(q), self.U.boundary), 0) > 0.3:
+                    continue
+                q = self.straight(q)
+                p = np.asarray(q.coords)
+                u = (p[-1] - p[0]) / max(np.hypot(*(p[-1] - p[0])), 1e-6)
+                mid = shapely.line_interpolate_point(q, 0.5, normalized=True)
+                on = min(self.near(mid, 9), key=lambda i: mid.distance(shapely.LineString(self.c.E[i]["p"])), default=None)
+                if on is None:
+                    continue
+                line = shapely.LineString(self.c.E[on]["p"])
+                s = shapely.line_locate_point(line, mid)
+                a, b = (np.array(shapely.line_interpolate_point(line, s + d).coords[0]) for d in (-1, 1))
+                if abs((b - a) @ u) < 0.75 * np.hypot(*(b - a)) and (self.bars(q) or self.look(q)[0] > 0.24):
+                    mapped.append((q, ZEBRA, 0.2))
         for q, style, _ in sorted(mapped, key=lambda x: -x[2]):
             if any(style and s and beside(q, w) for w, s in self.walks):
                 continue  # the map has this one twice
             self.walks.append((q, style))
             if style:
                 c = np.asarray(q.coords)
-                ends = shapely.line_interpolate_point(q, np.array([0.25, q.length - 0.25]))
-                c[0], c[-1] = shapely.get_coordinates(ends)
+                c[0], c[-1] = shapely.get_coordinates(shapely.line_interpolate_point(q, np.array([0.25, q.length - 0.25])))
                 self.add(style, c, 3.05)
             if q.length > 5 and shapely.contains_properly(CBD, shapely.Point(q.coords[0])):
-                # brick red warning pads where the walk runs down to the street
                 for a, b in ((0.0, 0.5), (q.length, q.length - 0.5)):
                     p, r = (np.array(shapely.line_interpolate_point(q, x).coords[0]) for x in (a, b))
-                    u = (p - r) / 0.5
-                    self.add(PAD, [p + u * 0.3, p + u * 1.0], 1.35, 0, True)
+                    ends.append((p, (p - r) / 0.5))
+        self.pads(ends)
         self.walk_tree = shapely.STRtree(np.array([w[0] for w in self.walks], dtype=object)) if self.walks else None
 
     def mall_walks(self):

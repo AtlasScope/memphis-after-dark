@@ -6,6 +6,7 @@ import { crossing, weatherOnRoads } from '../city/road'
 import { BLOCK, createCore, EARLIER, SAMPLES, WARM, WINDOW, type CoreWindow, type Scripted, type Snapshot, type Surroundings } from './traffic.core'
 import { demandFor } from './traffic.demand'
 import { seam } from './traffic.seam'
+import type { Rides } from './traffic.rides'
 import type { Streets } from './traffic.streets'
 
 /** What the page knows and the simulation does not. */
@@ -30,8 +31,9 @@ const KEEP = 16
 export interface Windows {
   /** Computes window `index` (its beginning is index x WINDOW seconds after 1970), with a pause after each longer part. */
   compute(index: number, setting: Setting): Generator<void, CoreWindow>
-  /** The timetable of the buses of a day, by the number of days since 1970. */
+  /** Trips of the buses that set off between two moments, and outings of carriages and pedicabs that touch that time. */
   buses: (from: number, to: number) => readonly Scripted[]
+  rides: Rides['scripted']
   /** How much of an outage every signal survives, 0 to 1. */
   power: Float32Array | null
 }
@@ -76,7 +78,7 @@ export function createWindows(net: Network, streets: Streets): Windows {
     return {
       demand: demandFor(streets, from, to, levers, setting.flooded),
       obstacles: { gates: shut, dark, speed: w.speed, headway: 1 + (1 / w.capacity - 1) * 1.4, slow },
-      scripted: all.buses(from - 3600, to),
+      scripted: [...all.buses(from - 3600, to), ...all.rides(from, to, levers, setting.flooded)],
     }
   }
 
@@ -131,6 +133,7 @@ export function createWindows(net: Network, streets: Streets): Windows {
       return seam(before, w, WINDOW)
     },
     buses: () => [],
+    rides: () => [],
     power: null,
   }
   return all

@@ -125,7 +125,7 @@ def cafe(bl):
     for g, s0, s1 in ((fr, cut, fr.length - 0.35), (sec, 6.0, L - cut)):
         g.shops(top, [], [(0.0, s1) if g is fr else (s0, L)], 4.0, wall)
         plan = [("C", 0.12), ("W", 1.5), ("W", 1.5), ("C", 0.12), ("W", 1.5), ("W", 1.5), ("C", 0.12)] if g is fr else [("C", 0.12), ("W", 1.5), ("W", 1.5), ("C", 0.12), ("D", 1.3), ("C", 0.12), ("W", 1.5), ("W", 1.5), ("C", 0.12), ("W", 1.5), ("W", 1.5), ("C", 0.12), ("W", 1.5), ("W", 1.5), ("C", 0.12)]
-        shopfront(g, s0, s1, 2.75, plan, "blues-city-cafe", "diner", (28, 28, 32), glass=(0.75, 2.65), transom=False, column="square", col_color=green, frame=(46, 70, 60), deep=0.7)
+        shopfront(g, s0, s1, 2.75, plan, "blues-city-cafe", "diner", (28, 28, 32), glass=(0.75, 2.65), transom=False, column="square", col_color=green, frame=(46, 70, 60), deep=0.7, door_h=2.62)
         # Band of small green windows that runs round the corner
         a0, a1 = (0.0, s1) if g is fr else (s0, L)
         n = int(round((a1 - a0) / 1.02))

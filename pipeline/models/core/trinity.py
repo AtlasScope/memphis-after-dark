@@ -11,9 +11,9 @@ from .kit import *  # noqa: F403
 from .site import rect
 
 ROUGH, CUT, CAST = stone(143, 132, 111), stone(158, 147, 126), matte(147, 136, 117)
-CREAM, SHINGLE, ROOF = paint(186, 175, 153), paint(178, 169, 151), matte(126, 123, 118)
-OAK, IRON, PLATE = wood(116, 80, 54), paint(36, 37, 39), metal(178, 168, 140)
-LEAD, CAME = dict(color=(30, 32, 34), mat=GLASS), matte(98, 98, 94)
+CREAM, BOARD, SHINGLE, ROOF = paint(176, 165, 142), paint(160, 149, 126), paint(168, 159, 140), matte(112, 108, 102)
+OAK, IRON, PLATE = wood(84, 55, 37), paint(36, 37, 39), metal(178, 168, 140)
+LEAD, CAME = dict(color=(30, 32, 34), mat=GLASS), matte(76, 77, 75)
 W0, E0, MID = -0.65, 12.65, 6.0  # the side walls and the ridge
 S0, N0 = -19.4, 1.55  # the gable walls
 RIDGE, FALL = 16.38, 0.945  # height of the ridge, metres the roof falls per metre
@@ -38,7 +38,7 @@ def _pier(b, f, c, foot, steps):
         h = top
 
 
-def _leads(f, shape, out, across, up_, wide=0.012, **look):
+def _leads(f, shape, out, across, up_, wide=0.009, **look):
     """Lead lines over a pane: a lattice of diamonds `across` wide and `up_` high, or without `up_` small upright panes."""
     a, h0, c, h1 = shape.bounds
     if up_ is None:
@@ -66,6 +66,7 @@ def _window(f, c, w, h0, h1, rise, rails, hood=None, glass=STAINED, deep=0.2, li
     f.sheet(shapely.union_all([g.difference(pane), shapely.union_all(bars).intersection(g)]), -deep + 0.07, **CREAM)
     if hood:
         f.hood(g, hood[0], 0.03, above=hood[1], **CUT)
+        voussoirs(f, g, hood[0], 0.2, hood[1], seed=int(c * 100) % 97, **CUT)
     return g
 
 
@@ -100,8 +101,8 @@ def _nave(p):
         f.blocks([(0, L, 9.36, 9.62)], 0.22, 0.0, faces="fb", **CUT)
         # Eaves: painted board and soffit, a dark gutter, a pipe down beside the corner.
         a, c = (-1.0, L + 0.55) if f.t[1] > 0 else (-0.55, L + 1.0)
-        f.blocks([(a, c, 9.28, 9.56)], 0.62, 0.5, faces="flrb", **CREAM)
-        f.blocks([(a, c, 9.34, 9.34)], 0.5, 0.0, faces="b", **CREAM)
+        f.blocks([(a, c, 9.28, 9.56)], 0.62, 0.5, faces="flrb", **BOARD)
+        f.blocks([(a, c, 9.34, 9.34)], 0.5, 0.0, faces="b", **BOARD)
         f.blocks([(a, c, 9.56, 9.79)], 0.74, 0.6, faces="flrtb", **paint(62, 54, 47))
         x = end + 0.75 * (1 if end < 1 else -1)
         d.tube([f.at(x, 9.3, 0.55), f.at(x, 8.9, 0.14), f.at(x, -0.2, 0.14)], 0.055, sides=5, caps=False, **CREAM)
@@ -113,8 +114,8 @@ def _nave(p):
             foot, ridge = (MID + e * 7.27, lo - 0.02), (MID, RIDGE - 0.02)
             P = lambda q, v_, drop: up((q[0], v_), q[1] - drop)
             turn = -1 if (e > 0) == north else 1
-            quads(b, [[P(foot, v, 0.36), P(ridge, v, 0.36), P(ridge, v, 0.0), P(foot, v, 0.0)][::-turn]], **CREAM)
-            quads(b, [[P(foot, v, 0.36), P(ridge, v, 0.36), P(ridge, wall, 0.36), P(foot, wall, 0.36)][::turn]], **CREAM)
+            quads(b, [[P(foot, v, 0.36), P(ridge, v, 0.36), P(ridge, v, 0.0), P(foot, v, 0.0)][::-turn]], **BOARD)
+            quads(b, [[P(foot, v, 0.36), P(ridge, v, 0.36), P(ridge, wall, 0.36), P(foot, wall, 0.36)][::turn]], **BOARD)
     for f in (p.face((W0, S0), (E0, S0)), p.face((E0, N0), (W0, N0))):
         n = 15
         for e in (-1, 1):
@@ -159,21 +160,25 @@ def _tower(p):
             f.sheet(eye, -0.2, **STAINED)
             f.sheet(eye.difference(eye.buffer(-0.08)), -0.1, **CREAM)
             f.sheet(eye.buffer(0.45, quad_segs=6).difference(eye), 0.03, 0.0, **CUT)
+            voussoirs(f, eye, 0.45, 0.13, seed=5, **CUT)
             blind = gothic(m, 1.1, 12.46, 15.45, 1.02)  # a tall pointed niche, walled up from the first
             holes.append(blind)
             f.sheet(blind, -0.1, **tone(ROUGH, 0.97))
             f.hood(blind, 0.5, 0.03, above=14.43, **CUT)
+            voussoirs(f, blind, 0.5, 0.2, 14.43, seed=7, **CUT)
             f.blocks([(0.58, L - 0.58, 12.28, 12.46)], 0.05, 0.0, faces="ftb", **CUT)
         body = shapely.box(0, foot, L, edge)
         f.sheet(body.difference(shapely.union_all(holes)), 0.0, -0.26, **ROUGH)
         # Belfry: dark louvres with pale edges under a painted gablet that leans back into the spire.
         f.sheet(belfry, -0.24, **matte(34, 33, 31))
-        f.blocks([(m - 0.42, m + 0.42, y, y + 0.05) for y in np.arange(16.95, 18.3, 0.2)], -0.04, -0.2, faces="ft", fine=True, **CREAM)
+        for y in np.arange(16.93, 18.55, 0.17):
+            w = 0.42 if y < 17.75 else 0.42 * np.sqrt(max(0.02, 1 - ((y - 17.75) / 0.92) ** 1.7))
+            f.blocks([(m - w, m + w, y, y + 0.045)], -0.04, -0.2, faces="ft", fine=True, **tone(CREAM, 0.8))
         f.blocks([(m - 0.6, m + 0.6, 16.68, 16.82)], 0.06, 0.0, **CUT)
         head = shapely.Polygon([(m - 0.67, 17.86), (m + 0.67, 17.86), (m + 0.67, 18.52), (m, 19.24), (m - 0.67, 18.52)]).difference(belfry)
-        f.sheet(head, 0.26, -0.3, **CREAM)
+        f.sheet(head, 0.26, -0.3, **BOARD)
         for e in (-1, 1):
-            b.beam(f.at(m + e * 0.78, 18.44, -0.1), f.at(m, 19.31, -0.1), 0.86, 0.09, up=(0, 1, 0), caps=True, **CREAM)
+            b.beam(f.at(m + e * 0.78, 18.44, -0.1), f.at(m, 19.31, -0.1), 0.86, 0.09, up=(0, 1, 0), caps=True, **BOARD)
         # Buttresses clasp the corners, each under a small painted gable.
         for s in (0.32, L - 0.32):
             hidden = i == 2 or (i in (1, 3) and (s > 1) == (i == 1))  # those that stand on the roof of the nave
@@ -204,12 +209,22 @@ def _spire(p):
 
     lo, hi = ring(h0), ring(h1)
     n = np.roll(np.arange(8), -1)
-    quads(b, np.stack([lo, lo[n], hi[n], hi], 1), **SHINGLE)
-    line = []
-    for h in np.arange(h0 + 0.3, h1 - 0.1, 0.29):  # shadow under every course of shingles
-        q, r = ring(h, 0.012), ring(h + 0.028, 0.012)
-        line.append(np.stack([q, q[n], r[n], r], 1))
-    quads(d, np.concatenate(line), **tone(SHINGLE, 0.62))
+
+    def belt(y0, y1, more=0.0):
+        """The eight sides between two heights; beside the belfry the four broad ones only left and right of its opening."""
+        q, r = ring(y0, more), ring(y1, more)
+        whole = np.stack([q, q[n], r[n], r], 1)
+        if y0 > 18.6:
+            return whole
+        parts = [whole[1::2]]
+        for c in whole[::2]:
+            e = [0.5 - 0.44 / np.linalg.norm(c[1] - c[0]), 0.5 - 0.44 / np.linalg.norm(c[2] - c[3])]
+            mix = lambda a, z, t: a + (z - a) * t
+            parts.append(np.array([[c[0], mix(c[0], c[1], e[0]), mix(c[3], c[2], e[1]), c[3]], [mix(c[1], c[0], e[0]), c[1], c[2], mix(c[2], c[3], e[1])]]))
+        return np.concatenate(parts)
+
+    quads(b, np.concatenate([belt(h0, 18.62), belt(18.62, h1)]), **SHINGLE)
+    quads(d, np.concatenate([belt(h, h + 0.028, 0.012) for h in np.arange(h0 + 0.3, h1 - 0.1, 0.29)]), **tone(SHINGLE, 0.62))  # shadow under every course
     for q, r in zip(lo, hi):  # rolls on the edges
         d.beam(tuple(q), tuple(r), 0.07, 0.07, **tone(SHINGLE, 1.06))
     for f in p.faces((TU - 0.5, TV - 0.5, TU + 0.5, TV + 0.5)):  # lucarnes; 0.5 is where their back edge meets the spire
@@ -403,12 +418,7 @@ def trinity(p):
     _tower(p)
     _portal(p)
     _school(p)
-    rock_face(p.b, p.d, ROUGH, seed=3, course=0.25, wide=(0.4, 1.1), thin=0.15, lift=(0.012, 0.024, 0.04), tints=(0.89, 0.95, 1.0, 1.05, 1.11))
-    # Its stones are small: courses of 0.3 m instead of the 0.6 m of the other buildings.
-    for look in (ROUGH,):
-        for c, uv in zip(p.b.c, p.b.uv):
-            q = (c[:, 3] == STONE) & (np.abs(c[:, :3] / np.maximum(c[:, :1], 1) - np.array(look["color"]) / look["color"][0]).max(1) < 0.004)
-            uv[q] *= 2.0
+    craggy(p.b, 0, (0.95, 1.65), ROUGH)  # courses of 11 to 17 cm, stones 40 to 80 cm long, as in the photographs
     t = HALF + 0.3
     p.place([(W0, S0), (TU - t, S0), (TU - t, -21.6), (TU + t, -21.6), (TU + t, S0), (E0, S0), (E0, N0), (13.0, N0), (13.0, 5.2), (3.0, 5.9), (3.0, 21.0), (-12.05, 21.0),
              (-12.05, 2.2), (-12.76, 2.2), (-12.76, -4.3), (W0, -4.3)], 29)
@@ -418,7 +428,7 @@ def trinity(p):
 def _lantern(b):
     """Six-sided iron lantern with amber glass and a pointed cap, on a plate."""
     b.box((0, 0, 0.02), (0.13, 0.5, 0.04), **IRON)
-    prism(b, (0, -0.17), 0.085, -0.17, 0.14, 6, color=(214, 138, 46), mat=LAMP, light=0.9, prog=WITH_LAMPS)
+    prism(b, (0, -0.17), 0.085, -0.17, 0.14, 6, color=(178, 104, 34), mat=LAMP, light=0.9, prog=WITH_LAMPS)
     for k in range(6):
         a = (k + 0.5) * np.pi / 3
         x, z = 0.095 * np.cos(a), 0.17 + 0.095 * np.sin(a)

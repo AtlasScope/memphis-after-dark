@@ -250,6 +250,7 @@ class Core:
     SPACE = 2.5  # metres between the stations that are measured before thinning
     TOL = np.array([0.03, 0.03, 0.02, 0.05, 0.05, 0.03, 0.03, 1e9])  # east, north, height, left, right, falls
     LONG = 160.0  # longest street piece
+    RUN = 70.0  # longest part of a wall between lanes
     PICTURE = True
     BEHIND = (2.2, 3.4)  # metres from an abutment to the undisturbed bank
     stamped = None  # paving pressed like brick, without the streets that cross it
@@ -444,14 +445,19 @@ class Core:
     def outside(self, p):
         """Height of walks, lots and verges: continuous with the kerb, then drifting to the ground."""
         g = self.H.beside(p)
-        d, k = self.rim.query(p, k=3, distance_upper_bound=12)
+        d, k = self.rim.query(p, k=12, distance_upper_bound=12)
         m = np.isfinite(d[:, 0])
         k = np.where(np.isfinite(d), k, k[:, :1])
         k[~m] = 0
         w = np.where(np.isfinite(d), 1 / (d + 0.05) ** 2, 0) + 1e-12
-        w /= w.sum(1, keepdims=True)
-        full = (self.rim_full[k] * w).sum(1)
-        edge = (self.rim_top[k] * w).sum(1)
+        # The edge of a highway in its trench says nothing about the walk on the wall above it.
+        F = self.rim_full[k]
+        top, foot = F.max(1), F.min(1)
+        two, mid = top - foot > 1.0, (top + foot) / 2
+        v = np.where(two[:, None], np.where((F > mid[:, None]) == (g > mid)[:, None], w, 0), np.where(np.arange(12) < 3, w, 0))
+        full = (F * v).sum(1) / np.maximum(v.sum(1), 1e-30)
+        full = np.where(v.sum(1) > 0, full, g)
+        edge = (self.rim_top[k[:, :3]] * w[:, :3]).sum(1) / w[:, :3].sum(1)
         (i, _), dist = self.rim_line.query_nearest(shapely.points(p), return_distance=True, all_matches=False, max_distance=12)
         r = np.full(len(p), 99.0)
         r[i] = dist
@@ -501,7 +507,7 @@ class Core:
             real = shapely.contains_xy(U, p[:, 0], p[:, 1])
             f = lambda q: np.where(real, self.H.pavement(q), self.outside(q))
             tram = rail.kind(R.edges[i]["tags"]) == rail.TRAM
-            if kind == rail.STREET and not tram and np.median(h - f(p)) > 2:
+            if kind == rail.STREET and np.median(h - f(p)) > (3 if tram else 2):
                 kind = rail.BRIDGE  # the survey saw the street below
             if kind == rail.STREET:
                 h, side = f(p), (f(p + n) - f(p - n)) / 2
@@ -830,7 +836,9 @@ class Core:
             m = np.stack([np.interp(t, S, nn[:, 0]), np.interp(t, S, nn[:, 1])], 1)
             q = q - m * (at(e["L"], t) + sections.BARRIER / 2)[:, None]
             h, = self.calm(t, self.H.pavement(q))
-            for m in lengths(thin(np.column_stack([q, h]), np.array([0.08, 0.08, 0.05])), t, 30):
+            # some stations stay in any case, or a straight wall would leave its tile
+            k = np.union1d(thin(np.column_stack([q, h]), np.array([0.08, 0.08, 0.05])), np.searchsorted(t, np.arange(0, t[-1], self.RUN / 2)))
+            for m in lengths(k, t, 30, self.RUN):
                 T = tile(middle(q[m]))
                 T.add(kerb_n=len(m), kerb_flags=MEDIAN, kerb_rise=np.zeros(len(m)))
                 T.xy("kerb", q[m], h[m])

@@ -15,7 +15,7 @@ void main() {
   if (vWorld.y < uClipY) discard;
   float r = RADIUS[vKind.x], s = vPlace.y, px = vPlace.z;
   vec3 albedo = vec3(0.155, 0.158, 0.16); // aluminium gone dull, which still flashes where it mirrors the sun
-  float shine = 0.17, spread = 0.12;
+  float shine = 0.13, spread = 0.2; // its outer strands run round it at a slant, which spreads the glint
   if (vKind.x == 2) { albedo = vec3(0.13); shine = 0.11; }
   else if (vKind.x == 4) { albedo = vec3(0.12); shine = 0.10; spread = 0.2; }
   else if (vKind.x == 5) { albedo = vec3(0.028); shine = 0.035; spread = 0.16; }
@@ -27,11 +27,7 @@ void main() {
     albedo = vec3(0.20, 0.17, 0.155);
     shine = 0.10; spread = 0.25;
   }
-  // The eye tells finer lines apart than a screen does, so what is thinner than a pixel is drawn up to 1.7 times as wide:
-  // then a wire stays as plain against the sky as it is to somebody who stands there
-  float wide = r / px;
-  wide *= mix(clamp(uPixel / 0.00038, 1.0, 1.7), 1.0, smoothstep(0.15, 0.6, wide));
-  float cover = coverOf(vPlace.x, wide) * vLoad.y;
+  float cover = coverOf(vPlace.x, plain(r / px)) * vLoad.y;
   if (cover < 0.0015) discard;
   vec3 V = normalize(uCam - vWorld), T = normalize(vAlong);
   vec3 c = cylinder(albedo, shine, spread, T, V, cloudShadeAt(vWorld.xz));

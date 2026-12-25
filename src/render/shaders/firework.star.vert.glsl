@@ -13,7 +13,7 @@ flat out vec4 vSpark; // how much the trail glitters, seed, picture (0 star, 1 c
 const float DRAG[13] = float[13](2.3, 2.0, 1.45, 1.7, 1.3, 2.2, 1.9, 2.6, 2.3, 7.5, 1.0, 1.5, 3.0);
 const float FALL[13] = float[13](3.6, 4.0, 8.2, 6.6, 7.0, 3.6, 4.4, 3.0, 3.6, 1.0, 5.0, 6.5, 1.1);
 const float TAIL[13] = float[13](0.46, 1.25, 3.5, 2.8, 2.1, 0.46, 0.95, 0.05, 0.6, 0.3, 1.1, 0.7, 0.01); // seconds of light behind it
-const float LINE[13] = float[13](5.0, 9.0, 10.0, 13.0, 24.0, 5.0, 14.0, 0.0, 4.0, 26.0, 34.0, 10.0, 0.0);  // candela a metre of it
+const float LINE[13] = float[13](5.0, 9.0, 14.0, 17.0, 26.0, 5.0, 14.0, 0.0, 4.0, 26.0, 34.0, 10.0, 0.0);  // candela a metre of it
 const float HEAD[13] = float[13](260.0, 200.0, 26.0, 48.0, 200.0, 270.0, 240.0, 620.0, 210.0, 500.0, 320.0, 230.0, 0.0);
 const float DUST[13] = float[13](0.0, 0.3, 0.85, 1.0, 0.75, 0.0, 0.5, 0.0, 0.2, 0.9, 0.8, 0.45, 0.0);     // how far it breaks up into sparks
 
@@ -79,7 +79,7 @@ void main() {
       dust = mix(hue, dust, kind == 1 ? 0.45 : 0.0);
     } else if (kind == 2 || kind == 3) {
       hue = kind == 2 ? dust : mix(dust, vec3(1.0, 0.7, 0.3), 0.6);
-      dust = kind == 2 ? vec3(1.0, 0.3, 0.035) : vec3(1.0, 0.46, 0.12);
+      dust = kind == 2 ? vec3(1.0, 0.36, 0.035) : vec3(1.0, 0.5, 0.11);
       // The tips light up once more before the end
       if (style > 0.5) { float tip = smoothstep(0.7, 0.76, clock / until); hue = mix(hue, gShell.second, tip); head *= 1.0 + 2.2 * tip; }
       width *= 0.8;

@@ -44,6 +44,8 @@ VOTES = {
 LAND = {"retail": "shop", "commercial": "office", "industrial": "works", "residential": "home", "religious": "church", "school": "school", "hospital": "medical", "university": "school", "college": "school"}
 #: Night shift and day shift of the parcel hub, and the travellers' car parks of the airport (east, north, east, north)
 HUB = (6900.0, -11300.0, 10400.0, -8300.0)
+#: The data centres on Paul R. Lowry Road, on Tulane Road and around Stateline Road have vehicles of their own (src/world/colossus)
+OTHERS = ((-9420.0, -9850.0, -8330.0, -8560.0), (1200.0, -18620.0, 2820.0, -15900.0))
 
 
 def find():
@@ -136,6 +138,7 @@ def settle(mask, shape, x0, y0, cell, rows, pitch, depth, out):
         ax, ay, ux, uy, length = rows[r, 0], rows[r, 1], rows[r, 2], rows[r, 3], rows[r, 4]
         vx, vy = -uy, ux
         count = int(length / pitch)
+        first = n
         for k in range(count):
             m = (k + 0.5) * pitch
             ok = True
@@ -149,8 +152,12 @@ def settle(mask, shape, x0, y0, cell, rows, pitch, depth, out):
                         break
                 if not ok:
                     break
-            if not ok:
-                continue
+            if ok and n < len(out):
+                out[n, 0], out[n, 1] = r, k
+                n += 1
+        # Taken only now: cars side by side in one row share the squares between them
+        for e in range(first, n):
+            m = (out[e, 1] + 0.5) * pitch
             for i in range(-5, 6):
                 for j in range(-3, 4):
                     x = ax + ux * (m + j * 0.155 * pitch) + vx * i * 0.09 * depth
@@ -158,28 +165,37 @@ def settle(mask, shape, x0, y0, cell, rows, pitch, depth, out):
                     c, q = int((x - x0) / cell), int((y - y0) / cell)
                     if 0 <= c < w and 0 <= q < h:
                         mask[q, c] = False
-            if n < len(out):
-                out[n, 0], out[n, 1] = r, k
-                n += 1
     return n
 
 
 def ground(x0, y0, picture, solid, cell=0.8):
-    """Where a car can stand in one block: pavement in the picture, no wall, no street. North is up the rows."""
+    """One block, north is up the rows: where a car can stand (pavement in the picture, no wall, no street), how restless the
+    picture is around, and how much of it is white (trailers, which are longer and whiter than any row of cars)."""
     from rasterio.features import rasterize
     from rasterio.transform import Affine
     from rasterio.windows import from_bounds
-    from scipy.ndimage import uniform_filter
+    from scipy.ndimage import distance_transform_edt, uniform_filter
 
     n = int((BLOCK + 80) / cell)
     size = n * cell
     window = from_bounds(x0, y0, x0 + size, y0 + size, picture.transform)
-    red, near = picture.read([1, 4], window=window, out_shape=(2, n, n), boundless=True, fill_value=0).astype(np.float32)[:, ::-1]
+    from traffic_paving import restless
+
+    px = picture.read([1, 2, 3, 4], window=window, out_shape=(4, n, n), boundless=True, fill_value=0)[:, ::-1]
+    red, near = px[[0, 3]].astype(np.float32)
     # Small gaps are oil, shade of a tree or a painted island
     free = uniform_filter(((near - red) / np.maximum(near + red, 1) < 0.14).astype(np.float32), 3) > 0.5
+    open_ = np.ones((n, n), np.float32)
     if len(solid):
-        free &= rasterize([(g, 1) for g in solid], (n, n), transform=Affine(cell, 0, x0, 0, cell, y0), fill=0, dtype="uint8") == 0
-    return free
+        open_ = (rasterize([(g, 1) for g in solid], (n, n), transform=Affine(cell, 0, x0, 0, cell, y0), fill=0, dtype="uint8") == 0).astype(np.float32)
+        free &= open_ > 0
+    around = np.maximum(uniform_filter(open_, 37), 0.05)  # 30 metres
+    white = uniform_filter((px[:3].min(0) > 205) * open_, 37) / around
+    # Kerbs, hedges and walls are restless without a car: only what lies three metres inside the pavement counts
+    inner = (distance_transform_edt(free) * cell > 3.2).astype(np.float32)
+    around = uniform_filter(inner, 37)
+    busy = np.where(around > 0.03, uniform_filter((restless(px) > 0.085) * inner, 37) / np.maximum(around, 0.03), 0.3)
+    return free, busy, white
 
 
 def uses(xy, places, votes, land, kinds):
@@ -197,6 +213,32 @@ def uses(xy, places, votes, land, kinds):
     hub = (xy[:, 0] > HUB[0]) & (xy[:, 0] < HUB[2]) & (xy[:, 1] > HUB[1]) & (xy[:, 1] < HUB[3])
     best[hub] = USE["hub"]
     return best
+
+
+def buildings(T, least):
+    """Every building of the city above a size in square metres."""
+    lon, lat = pyproj.Transformer.from_crs(LOCAL_CRS, "EPSG:4326", always_xy=True).transform([-HALF, HALF], [-HALF, HALF])
+    got = T.db.execute(f"select ST_AsWKB(geometry) from '{RAW}/overture/building.parquet' where bbox.xmin > {lon[0]} and bbox.xmax < {lon[1]} and bbox.ymin > {lat[0]} and bbox.ymax < {lat[1]} and ST_Area(geometry) > {least * 0.9e-10}").fetchall()
+    big = shapely.transform(shapely.from_wkb(np.array([bytes(x[0]) for x in got], dtype=object)), lambda p: np.stack(T.to.transform(p[:, 0], p[:, 1]), 1) + SHIFT)
+    return big[shapely.area(big) > least]
+
+
+def likely(g, T, lots):
+    """Which of the places that look like car parks can be some. A ploughed field has rows too, but nobody has a door there:
+    a car park lies at a building and is not many times larger. Airfields only have those that the map shows."""
+    big = buildings(T, 180)
+    tree = shapely.STRtree(big)
+    i, j = tree.query(g, predicate="dwithin", distance=60.0)
+    built = np.bincount(i, weights=np.minimum(shapely.area(big[j]), 60000), minlength=len(g))
+    close = np.zeros(len(g), bool)
+    close[np.unique(tree.query(g, predicate="dwithin", distance=45.0)[0])] = True
+    ok = close & (built * 14 > shapely.area(g))
+    _, fields = T("osm/osm_areas", "id", "tags['aeroway']='aerodrome'")
+    on = np.zeros(len(g), bool)
+    on[np.unique(shapely.STRtree(fields).query(shapely.point_on_surface(g), predicate="within")[0])] = True
+    mapped = np.zeros(len(g), bool)
+    mapped[np.unique(shapely.STRtree(lots).query(g, predicate="intersects")[0])] = True
+    return ok & (~on | (mapped & (shapely.area(g) < 200000)))
 
 
 def main(path):
@@ -223,7 +265,7 @@ def main(path):
         known = np.bincount(i, weights=shapely.length(shapely.intersection(aisles[j], g[i])), minlength=len(g))
         return known * 14 < 0.3 * shapely.area(g)
 
-    ok = bare(seen)
+    ok = bare(seen) & likely(seen, T, lots)
     for k in np.flatnonzero(ok):
         rows += found[k][2]
         owner += [k] * len(found[k][2])
@@ -257,45 +299,52 @@ def main(path):
             lon, lat = lonlat.transform([bx - 60, bx + BLOCK + 60], [by - 60, by + BLOCK + 60])
             got = T.db.execute(f"select ST_AsWKB(geometry) from '{RAW}/overture/building.parquet' where bbox.xmin < {lon[1]} and bbox.xmax > {lon[0]} and bbox.ymin < {lat[1]} and bbox.ymax > {lat[0]}").fetchall()
             walls = shapely.transform(shapely.from_wkb(np.array([bytes(r[0]) for r in got], dtype=object)), lambda p: np.stack(T.to.transform(p[:, 0], p[:, 1]), 1) + SHIFT) if got else np.zeros(0, object)
-            free = ground(bx - 40, by - 40, picture, np.concatenate([walls, streets[street_tree.query(box)]]))
+            free, busy, white = ground(bx - 40, by - 40, picture, np.concatenate([walls, streets[street_tree.query(box)]]))
             some = np.unique(owner[hit][owner[hit] >= 0])
             shape = rasterize([(shapes[k], n + 1) for n, k in enumerate(some)], free.shape, transform=Affine(0.8, 0, bx - 40, 0, 0.8, by - 40), fill=0, dtype="int32") if len(some) else np.zeros(free.shape, np.int32)
             hit = hit[np.argsort(owner[hit], kind="stable")]  # aisles of the map first
             own = np.where(owner[hit] >= 0, np.searchsorted(some, owner[hit]) + 1, 0) if len(some) else np.zeros(len(hit))
             out = np.zeros((120000, 2), np.int32)
             n = settle(free, shape, bx - 40, by - 40, 0.8, np.c_[rows[hit, :5], own], PITCH, DEPTH, out)
-            kept.append(np.c_[hit[out[:n, 0]], out[:n, 1]])
+            r, k = hit[out[:n, 0]], out[:n, 1]
+            q = rows[r, :2] + rows[r, 2:4] * ((k + 0.5) * PITCH)[:, None] - (bx - 40, by - 40)
+            i, j = (np.clip((q[:, m] / 0.8).astype(int), 0, len(free) - 1) for m in (1, 0))
+            kept.append(np.c_[r, k, np.round(busy[i, j] * 1000).astype(int), np.round(white[i, j] * 1000).astype(int)])
         print("north", by, sum(len(k) for k in kept), flush=True)
     kept = np.concatenate(kept)
     np.savez_compressed(RAW / "work" / "traffic_lots.npz", rows=rows, kept=kept)
     return publish(path, T, rows, kept, drives)
 
 
-def used(xy):
-    """How much of a car park is used, 0.1 to 1: the share of its ground on which the picture is restless."""
-    found = find()
-    share = np.array([f[1] for f in found])
-    out = np.full(len(xy), 0.75)
-    i, j = shapely.STRtree(np.array([f[0] for f in found], dtype=object)).query(shapely.points(xy), predicate="dwithin", distance=2.0)
-    out[i] = np.clip((share[j] - 0.14) / 0.26, 0.1, 1)
-    return out
+def occupied(share):
+    """Which part of the stalls is taken when a share of the ground is restless: a car stirs the picture as far as the stalls
+    beside and in front of it, three and a half in all. The picture was taken by day, when most places are a fifth short of
+    their busiest hour."""
+    return float(np.clip(1.2 * (1 - (1 - min(max(share - 0.05, 0) / 0.95, 0.999)) ** (1 / 3.5)), 0.01, 1))
 
 
 def publish(path, T, rows, kept, drives):
     """Runs of neighbouring stalls, each with its use and how far it is to the door at both ends."""
+    spot = rows[kept[:, 0], :2] + rows[kept[:, 0], 2:4] * ((kept[:, 1] + 0.5) * PITCH)[:, None]
+    away = np.ones(len(kept), bool)
+    for x0, y0, x1, y1 in OTHERS:
+        away &= ~((spot[:, 0] > x0) & (spot[:, 0] < x1) & (spot[:, 1] > y0) & (spot[:, 1] < y1))
+    # Trailers stand where a fifth of the yard is white
+    kept = kept[away & (kept[:, 3] < 200)]
     order = np.lexsort((kept[:, 1], kept[:, 0]))
     kept = kept[order]
     cut = np.flatnonzero((np.diff(kept[:, 0]) != 0) | (np.diff(kept[:, 1]) != 1)) + 1
     start = np.r_[0, cut]
     n = np.diff(np.r_[start, len(kept)])
     # At most 32 in a run; single stalls between bushes are rarely real
-    r, k0, c = [], [], []
+    r, k0, c, full = [], [], [], []
     for s, m in zip(start, n):
         if m < 2:
             continue
-        for q in range(0, m, 32):
-            r.append(kept[s, 0]), k0.append(kept[s, 1] + q), c.append(min(32, m - q))
-    r, k0, c = np.array(r), np.array(k0), np.array(c)
+        for q in range(0, m, 16):
+            r.append(kept[s, 0]), k0.append(kept[s, 1] + q), c.append(min(16, m - q))
+            full.append(occupied(kept[s + q : s + q + c[-1], 2].mean() / 1000))
+    r, k0, c, full = np.array(r), np.array(k0), np.array(c), np.array(full)
     u = rows[r, 2:4]
     a = rows[r, :2] + u * ((k0 + 0.5) * PITCH)[:, None]
     b = a + u * ((c - 1) * PITCH)[:, None]
@@ -311,10 +360,7 @@ def publish(path, T, rows, kept, drives):
     use = uses(m, places, votes, land, kinds)
 
     # The door: the nearest bigger building of the block
-    lon, lat = pyproj.Transformer.from_crs(LOCAL_CRS, "EPSG:4326", always_xy=True).transform([-HALF, HALF], [-HALF, HALF])
-    got = T.db.execute(f"select ST_AsWKB(ST_Centroid(geometry)), ST_AsWKB(geometry) from '{RAW}/overture/building.parquet' where bbox.xmin > {lon[0]} and bbox.xmax < {lon[1]} and bbox.ymin > {lat[0]} and bbox.ymax < {lat[1]} and ST_Area(geometry) > 6e-8").fetchall()
-    big = shapely.transform(shapely.from_wkb(np.array([bytes(x[1]) for x in got], dtype=object)), lambda p: np.stack(T.to.transform(p[:, 0], p[:, 1]), 1) + SHIFT)
-    big = big[shapely.area(big) > 500]
+    big = buildings(T, 500)
     near = shapely.STRtree(big)
 
     def door(p):
@@ -325,25 +371,38 @@ def publish(path, T, rows, kept, drives):
         return out
 
     da, db_ = door(a), door(b)
-    # Runs that belong together, by the squares of 60 m they touch
+    # Runs that belong together: neighbours whose drivers came for the same thing
     import scipy.sparse as sp
     from scipy.sparse.csgraph import connected_components
 
     tree = shapely.STRtree(shapely.points(m))
     i, j = tree.query(shapely.points(m), predicate="dwithin", distance=32.0)
+    for _ in range(3):
+        voices = np.zeros((len(m), len(USES)))
+        np.add.at(voices, (i, use[j]), c[j])
+        use = voices.argmax(1)
+    same = use[i] == use[j]
+    i, j = i[same], j[same]
     _, group = connected_components(sp.coo_matrix((np.ones(len(i)), (i, j)), (len(m), len(m))), directed=False)
-    # The share of stalls of the same car park that are nearer to a door
-    ra, rb = np.zeros(len(m)), np.zeros(len(m))
+    # Those who come first stand near the door. Where the picture shows no car nobody ever stands, so that only as many
+    # stalls stay as a busy day needs, and a third more.
+    ra, rb, stays = np.zeros(len(m)), np.zeros(len(m)), np.zeros(len(m), bool)
+    chance = np.random.default_rng(7).random(len(m))
     order = np.argsort(group, kind="stable")
     for k in np.split(order, np.flatnonzero(np.diff(group[order])) + 1):
+        far = (da[k] + db_[k]) / 2 - 90 * full[k] + 25 * chance[k]
+        k = k[np.argsort(far)]
+        cars = (c[k] * full[k]).sum()
+        before = np.cumsum(c[k]) - c[k]
+        k = k[before < max(cars * 1.35, 2)]
+        stays[k] = True
+        total = c[k].sum()
         v = np.sort(np.concatenate([np.linspace(da[x], db_[x], c[x]) for x in k]))
-        ra[k], rb[k] = np.searchsorted(v, da[k]) / len(v), np.searchsorted(v, db_[k], "right") / len(v)
-        # Everybody in a car park came for the same thing
-        use[k] = np.bincount(use[k], weights=c[k], minlength=len(USES)).argmax()
-
-    # Where the picture shows few cars only the busiest hours bring some
-    full = used(m)
-    ra, rb = 1 - (1 - ra) * full, 1 - (1 - rb) * full
+        share = min(1.0, cars / total)
+        for out, d in ((ra, da), (rb, db_)):
+            out[k] = 1 - (1 - np.searchsorted(v, d[k], "left" if out is ra else "right") / len(v)) * share
+    print(int(c.sum()), "stalls,", int(c[stays].sum()), "of them used", flush=True)
+    a, b, c, turn, use, ra, rb = (v[stays] for v in (a, b, c, turn, use, ra, rb))
 
     # One or two cars at the far end of driveways
     ends = []

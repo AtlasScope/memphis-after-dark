@@ -311,14 +311,14 @@ def street(S):
                               poly([(2933.3, -11033.3), (2946.0, -11021.7), (2956.7, -11032.2), (2945.0, -11044.4)]), line([(2946.0, -11036.0), (2952.0, -11041.0), (2960.0, -11042.7), (2985.0, -11042.7), (2996.0, -11040.6), (3007.6, -11036.4)], 5.3)])
     ring = disc.buffer(13.1, quad_segs=16).difference(disc.buffer(12.0, quad_segs=16))
     floor = floor.difference(road).difference(beds).difference(ring)
-    carpet(b, floor, S.origin, 0.2, 8.0, height=at, skirt=0.35, **PAVE)
+    carpet(b, floor, S.origin, 0.2, 8.0, height=at, rim=True, **PAVE)
     carpet(b, road.difference(disc.buffer(3.7, quad_segs=10)), S.origin, 0.2, 8.0, height=at, **ROAD)
     carpet(b, disc.buffer(3.7, quad_segs=10), S.origin, 0.21, 8.0, height=at, color=(150, 142, 126), mat=CONCRETE)
     carpet(b, ring, S.origin, 0.2, 8.0, height=at, color=(168, 160, 144), mat=CONCRETE)
     for r in (5.2, 6.4, 7.6, 8.8, 10.0, 11.2):  # the grooves of the record
         carpet(d, disc.buffer(r + 0.05, quad_segs=14).difference(disc.buffer(r, quad_segs=14)), S.origin, 0.245, 8.0, height=at, color=(66, 68, 74), mat=MATTE)
     for g in beds.geoms:
-        carpet(b, g, S.origin, 0.32, 8.0, height=at, skirt=0.4, color=(92, 80, 62), mat=MATTE)
+        carpet(b, g, S.origin, 0.32, 8.0, height=at, rim=True, color=(92, 80, 62), mat=MATTE)
         c = g.centroid
         for k in range(7):
             hedge(d, [(c.x, c.y - 12 + 4 * k - 1.3), (c.x, c.y - 12 + 4 * k + 1.3)], lambda q: at(q) + 0.3, 0.55, 2.0, (44, 60, 36), 2.0)

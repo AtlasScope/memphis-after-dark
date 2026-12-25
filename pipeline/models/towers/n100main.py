@@ -10,14 +10,14 @@ from mesh_format import CONCRETE, CORRUGATED, MATTE, METAL, OFFICE, PAINT, SHOP,
 
 from .parts import Site, bays, beacon, deck, middles, parapet
 
-WALL, FIN, SLAT = (217, 214, 205), (230, 228, 221), (210, 201, 182)
-NICHE = (142, 134, 121)  # the wall between the fins as it looks from afar, where nothing else tells of the shade in there
-NAVY, GRANITE, GOLD = (38, 48, 86), (42, 37, 32), (176, 148, 86)
+WALL, FIN, SLAT = (227, 226, 221), (232, 231, 227), (212, 205, 189)
+NICHE = (184, 175, 158)  # the wall between the fins as it looks from afar, where nothing else tells of the shade in there
+NAVY, GRANITE, GOLD = (24, 31, 60), (42, 37, 32), (176, 148, 86)
 TOP = 117.8
 TOWER = (-16.3, -9.75, 38.5, 16.45)
 STOREY = 3.365
 OPEN = 1.5       # width of the window columns
-PANEL, OUT, LIP = 0.30, 0.56, 0.50  # how far the pier panels, their fins and the lips between them stand out from the glass
+PANEL, OUT, LIP = 0.24, 0.57, 0.50  # how far the pier panels, their fins and the lips between them stand out from the glass
 DECKS = (18.2, 15.45, 12.65, 9.9, 6.95)  # parking decks, from the edges in photographs and the lidar's roof
 FOOT, EDGE = 5.6, 19.3  # lower and upper edge of the ribbed wall
 
@@ -40,15 +40,21 @@ def tower(b, fine, s):
             for a, c in ((0, margin), (w.length - margin, w.length)):
                 w.wall(b, a, c, z0, z1, **kw)
             w.wall(b, margin, w.length - margin, z0, z1, part=part, cols=n, rows=rows, **kw)
-        w.wall(b, 0, w.length, 115.94, TOP, d=0.12, color=WALL, mat=CONCRETE)
+        w.sunk(b, fine, [(q - OPEN / 2 + 0.08, q + OPEN / 2 - 0.08) for q in middles(e)], 115.94, TOP, 0.12, color=WALL, mat=CONCRETE)
         w.boxes(b, [(0, w.length, TOP - 0.03, TOP - 0.01, 0.12, PANEL)], skip="FLRT", color=WALL, mat=CONCRETE, ao=0.6)  # under the coping
         # Piers: a rough flat panel between two smooth fins, which end as small spikes against the sky.
         half = (bay - OPEN) / 2
-        w.boxes(b, [(x - half + 0.12, x + half - 0.12, 16.5, TOP, 0, PANEL) for x in e[1:-1]], skip="BLR", color=WALL, mat=CONCRETE)
-        for a, c in ((-PANEL, margin + half - 0.12), (w.length - margin - half + 0.12, w.length + PANEL)):
-            w.boxes(b, [(a, c, 16.5, TOP, 0, PANEL)], skip="BLR", color=WALL, mat=CONCRETE)
+        spans = [(x - half + 0.08, x + half - 0.08) for x in e[1:-1]]
+        w.sunk(b, fine, spans, 16.5, TOP, PANEL, color=WALL, mat=CONCRETE)
+        ends = [(-PANEL, margin + half - 0.08), (w.length - margin - half + 0.08, w.length + PANEL)]
+        w.boxes(b, [(a, c, 16.5, TOP, 0, PANEL) for a, c in ends], skip="BLRT", color=WALL, mat=CONCRETE)
+        w.boxes(b, [(a, c, 16.5, TOP, 0, PANEL) for a, c in spans + ends], skip="FBLR", color=WALL, mat=CONCRETE)
         fins = np.concatenate([e[1:] - half, e[:-1] + half])
-        w.boxes(b, [(x - 0.08, x + 0.08, 16.5, TOP + 0.62, 0, OUT) for x in fins], color=FIN, mat=PAINT)
+        # The north side never sees the sun from September to March, but the coarse shadows of distant views would let it fall
+        # on the sides of these fins; from afar they are left out there.
+        w.boxes(b, [(x - 0.08, x + 0.08, 16.5, TOP + 0.45, 0, OUT) for x in fins], skip="BLR" if side == "N" else "B", color=FIN, mat=PAINT)
+        if side == "N":
+            w.boxes(fine, [(x - 0.08, x + 0.08, 16.5, TOP + 0.45, 0, OUT) for x in fins], skip="FTB", color=FIN, mat=PAINT)
         # Every storey has two sloping panels and two rows of glass, and under each of the four a lip as deep as the fins.
         mid = middles(e)
         a = mid - OPEN / 2
@@ -80,7 +86,7 @@ def roof(b, fine, s):
     b.lathe([(9.6, 118.2), (r - 1.2, 118.2), (r - 1.2, 120.0), (r - 1.5, 120.05)], center=c, sides=48, **white)
     # 48 leaning panes in white frames. Many are covered from inside, no light burns behind them.
     pane = 2 * np.pi * (r - 1.0) / 48
-    glass = b.glazing(bay=pane, storey=3.5, w=pane - 0.06, h=3.46, recess=0.03, mull=(0, 2.25), bar=0.035, frame=(226, 225, 220), glass=(34, 40, 44), blinds=0.45, level=0.0, use=OFFICE, seed=0.41)
+    glass = b.glazing(bay=pane, storey=3.5, w=pane - 0.06, h=3.46, recess=0.03, mull=(0, 2.25), bar=0.035, frame=(226, 225, 220), glass=(34, 40, 44), blinds=0.6, level=0.0, use=OFFICE, seed=0.41)
     ray = lambda a, q, z: (c[0] + q * np.cos(a), c[1] + z, c[2] + q * np.sin(a))
     for k in range(24):
         right, left = k * np.pi / 12, (k + 1) * np.pi / 12
@@ -96,7 +102,7 @@ def roof(b, fine, s):
         fine.beam(ray(a, r - 1.3, 120.0), ray(a, r - 0.5, 123.4), 0.07, 0.1, up=(np.cos(a), 0, np.sin(a)), **white)
     fine.tube([ray(a, r - 0.78, 122.2) for a in np.linspace(0, 2 * np.pi, 49)], 0.05, sides=4, caps=False, **white)
     steel = dict(color=NAVY, mat=CORRUGATED)
-    for q, z0, z1, word, cap, gap, down in ((4.8, 126.4, 129.9, "CREW", 1.85, 0.07, 0.3), (3.9, 130.3, 135.1, "109", 2.75, 0.0, 0.0)):
+    for q, z0, z1, word, cap, gap, down in ((4.8, 126.4, 129.9, "CREW", 1.72, 0.07, 0.3), (3.9, 130.3, 135.1, "109", 2.5, 0.0, 0.0)):
         ring = [(u - q, v - q), (u + q, v - q), (u + q, v + q), (u - q, v + q)]
         for side, w in s.faces(u - q, v - q, u + q, v + q).items():
             w.wall(b, 0, w.length, z0, z1, **steel)

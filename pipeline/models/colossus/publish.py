@@ -133,21 +133,11 @@ def fences(origins):
     for site, phase, name in FENCES:
         o = plan.objects()[name]
         for path in fence_paths(name):
-            pts = densify(path, 9.0)
+            pts = plan.densify(path, 9.0)
             y = plan.y(ground_at(pts[:, 0], pts[:, 1]))
             q = np.stack([(pts[:, 0] - origins[site][0]) * 20, y * 100, (pts[:, 1] - origins[site][1]) * 20], 1)
             out.append({"site": site, "phase": phase, "height": o.get("height_m", 2.4), "at": np.round(q).astype(int).reshape(-1).tolist()})
     return out
-
-
-def densify(path, step):
-    """More points along a path, its corners kept."""
-    p = np.asarray(path, float)
-    out = [p[0]]
-    for a, c in zip(p, p[1:]):
-        n = max(1, int(np.ceil(np.linalg.norm(c - a) / step)))
-        out += [a + (c - a) * k / n for k in range(1, n + 1)]
-    return np.array(out)
 
 
 def main(what):

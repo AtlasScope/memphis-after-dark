@@ -292,7 +292,7 @@ def handy_park(bl):
         glow.floor = g0
         q = bl.rel([(e, n)])[0]
         b.tube([(q[0], g0 - 0.3, -q[1]), (q[0], g0 + 5.6, -q[1])], 0.06, sides=8, color=BLACK, mat=PAINT)
-        f.lathe([(0.17, 0), (0.17, 0.25), (0.1, 0.36), (0.06, 0.4)], center=(q[0], g0, -q[1]), sides=10, color=BLACK, mat=PAINT)
+        f.lathe([(0.17, -0.15), (0.17, 0.25), (0.1, 0.36), (0.06, 0.4)], center=(q[0], g0, -q[1]), sides=10, color=BLACK, mat=PAINT)
         ax = np.array([d[0], d[1]])
         f.beam((q[0] - ax[0] * 0.55, g0 + 5.45, -(q[1] - ax[1] * 0.55)), (q[0] + ax[0] * 0.55, g0 + 5.45, -(q[1] + ax[1] * 0.55)), 0.05, 0.06, color=BLACK, mat=PAINT)
         for s in (-1, 1):
@@ -301,12 +301,10 @@ def handy_park(bl):
             glow.tube([h + [bl.origin[0], 0.02, -bl.origin[1]]], "bulb", 0.11)
             glow.lamp(h + [bl.origin[0], -0.05, -bl.origin[1]], 1900, "bulb", face=np.array([0.0, -1.0, 0.0]))
     # Iron fence towards Rufus Thomas Boulevard and the terrace behind Club Handy
-    fence(f, bl, [(799.5, -533.5), (811.5, -534.6), (814.4, -538.6), (814.5, -556.0), (813.3, -578.5)], [17.6, 17.4, 17.35, 17.45, 17.3], h=1.9, step=0.15)
-    fence(f, bl, [(779.0, -533.5), (768.4, -536.5), (763.0, -537.8), (765.3, -549.0), (760.8, -549.9), (760.6, -561.0)], [18.0, 18.0, 17.95, 17.95, 17.85, 17.7], h=1.9, step=0.15)
-    ramp_ = [(798.8, -586.5), (798.6, -592.5)]
+    fence(f, bl, [(799.5, -533.5), (811.5, -534.6), (814.4, -538.6), (814.5, -556.0), (813.3, -578.5)], h=1.9, step=0.15)
+    fence(f, bl, [(779.0, -533.5), (768.4, -536.5), (763.0, -537.8), (765.3, -549.0), (760.8, -549.9), (760.6, -561.0)], h=1.9, step=0.15)
     b.prism(P(bl.rel([(798.6, -592.9), (806.0, -592.4), (806.4, -586.9), (798.9, -587.2)])), 17.3, 18.02, color=PALE, mat=CONCRETE)
-    fence(f, bl, [(806.2, -587.0), (799.0, -587.3), (798.7, -591.0)], 18.02, h=1.05, step=0.13)
-    del ramp_
+    fence(f, bl, [(806.2, -587.0), (799.0, -587.3), (798.7, -591.0)], h=1.05, step=0.13)
     for e, n, a in ((803.6, -558.6, 118), (805.2, -562.6, 118), (803.9, -567.4, 118)):  # benches on the east walk
         q = bl.rel([(e, n)])[0]
         f.box((q[0], flat(e, n) + 0.42, -q[1]), (1.8, 0.06, 0.45), yaw=np.radians(a), color=(40, 42, 44), mat=METAL)
@@ -721,8 +719,8 @@ def police(bl):
     for t in np.linspace(0.02, 0.98, 5):
         q = bl.rel(np.array(sw) * (1 - t) + np.array(nw) * t)
         b.beam(arch.up(q, y - 0.3), arch.up(q, y + 2.55), 0.11, 0.11, color=(92, 80, 68), mat=WOOD)
-    fence(f, bl, [(927.5, -617.45), (931.5, -617.7), (935.9, -618.05)], y, h=1.85, posts=2.1)
-    fence(f, bl, [(928.6, -605.3), (932.6, -605.3), (937.2, -605.6)], y, h=1.85, posts=2.1)
+    fence(f, bl, [(927.5, -617.45), (931.5, -617.7), (935.9, -618.05)], h=1.85, posts=2.1)
+    fence(f, bl, [(928.6, -605.3), (932.6, -605.3), (937.2, -605.6)], h=1.85, posts=2.1)
     bl.place("shed", "Yard shelter", "Open lean-to beside the fenced yard of the police station.", top=2.6)
 
 

@@ -10,7 +10,7 @@
   "poplar201": {"name": "201 Poplar, the jail", "detail": "Shelby County's jail, opened in 1981 and extended eastwards since. The county is looking for a site to replace it."},
   "adams": {"at": [869.3, 389.6], "base": 81.8},
   "oldpolice": {"name": "Old Central Police Station", "detail": "Built in 1911, by Shaw and Pfeil. The city sold it in 2016 and it stands empty."},
-  "firemuseum": {"name": "Fire Museum of Memphis", "detail": "Fire Engine House No. 1, of 1910, with its two red engine doors, and the halls beside it."},
+  "firemuseum": {"name": "Fire Museum of Memphis", "detail": "Fire Engine House No. 1 of 1910 and the halls beside it. The brick relief in the court remembers 54 firefighters killed on duty."},
   "crump": {"name": "Crump Building", "detail": "Once the North Memphis Savings Bank, at 114 North Main. Its renovation has been announced."},
   "archives": {"at": [984.0, 463.0], "base": 77.5, "name": "Shelby County Archives", "detail": "Opened in 1925 as the Criminal Courts Building with a jail upstairs, by Jones and Furbringer. The county's records have been here since 1998."},
   "countyoffice": {"name": "157 Poplar", "detail": "County offices between the archives and First Presbyterian Church."},

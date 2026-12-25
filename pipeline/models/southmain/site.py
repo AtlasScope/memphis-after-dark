@@ -11,10 +11,10 @@ import rasterio
 from rasterio.windows import from_bounds
 
 from common import RAW
-from mesh_format import LAMP, LIGHTBOX, MATTE, METAL, PAINT, MeshBuilder, save_area, save_replaced
+from mesh_format import LAMP, LIGHTBOX, MATTE, METAL, PAINT, WITH_LAMPS, MeshBuilder, save_area, save_replaced
 
 from core.kit import Frame, ccw, grow
-from southmain.kit import Face, rect
+from southmain.kit import WARM, Face, rect
 
 HERE = Path(__file__).resolve().parent
 NAVD = 56.092  # NAVD88 height of the scene's zero
@@ -55,10 +55,10 @@ class Builder(MeshBuilder):
     material, which burns out at a fixed level and keeps the hue.
     """
 
-    def add(self, pos, nrm, tri, color=(200, 200, 200), mat=MATTE, light=0.0, **kw):
-        if mat in (PAINT, METAL, LAMP) and not callable(light) and np.any(light):
+    def add(self, pos, nrm, tri, color=(200, 200, 200), mat=MATTE, light=0.0, prog=WITH_LAMPS, **kw):
+        if mat in (PAINT, METAL, LAMP) and prog != WARM and not callable(light) and np.any(light):
             mat = LIGHTBOX
-        return super().add(pos, nrm, tri, color=color, mat=mat, light=light, **kw)
+        return super().add(pos, nrm, tri, color=color, mat=mat, light=light, prog=prog, **kw)
 
     def text(self, *a, mat=PAINT, light=0.0, **kw):
         return super().text(*a, mat=LIGHTBOX if light and mat in (PAINT, METAL, LAMP) else mat, light=light, **kw)

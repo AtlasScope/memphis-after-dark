@@ -1,8 +1,8 @@
 """Rebuilds Beale Street from Main to the Handy House: python pipeline/models/beale/build.py [module ...]
 
-Needs MAD_RAW for the ground (ground/r0_1m.tif). Everything measured in photographs, lidar and imagery is in sites.json
-and signs.json beside this file. Writes public/data/models/beale.* and, on a full run, models/replaced/beale.json and
-MAD_RAW/beale/lamps.json with the light that the signs throw on the ground.
+Needs MAD_RAW for the ground, and the streets of pipeline/roads.py in public/data (see paving.py). Everything measured in
+photographs, lidar and imagery is in sites.json and signs.json beside this file. Writes public/data/models/beale.* and, on
+a full run, models/replaced/beale.json and MAD_RAW/beale/lamps.json with the light that the signs throw on the ground.
 """
 import importlib
 import sys
@@ -15,23 +15,15 @@ import numpy as np  # noqa: E402
 
 import kit  # noqa: E402
 import neon  # noqa: E402
-from common import GAUGE_ZERO  # noqa: E402
+import paving  # noqa: E402
 from mesh_format import BRICK, save_area, save_replaced  # noqa: E402
 
 # name, origin (east, north), metres within which the fine work shows, modules
 BLOCKS = [
-    ("beale-west", (640, -565), 300, ["north", "south", "street"]),
+    ("beale-west", (640, -565), 300, ["north", "south", "yard", "street"]),
     ("beale-east", (850, -605), 300, ["park", "east", "backs", "street"]),
     ("beale-end", (1010, -640), 300, ["church", "end"]),
 ]
-
-
-def paving():
-    """Height of the ground in the scene for arrays of east and north."""
-    from roads.source import Raster
-
-    r = Raster("ground/r0_1m.tif")
-    return lambda e, n: np.asarray(r(np.asarray(e, float), np.asarray(n, float)), float) - GAUGE_ZERO
 
 
 def age(b):
@@ -53,7 +45,7 @@ def above_lamps(b):
 
 
 def build(only=()):
-    floor = paving()
+    floor = paving.Ground()
     blocks = []
     for name, origin, near, modules in BLOCKS:
         b = kit.Block(name, origin)
@@ -83,6 +75,7 @@ if __name__ == "__main__":
         if b.f.count:
             meshes.append({"mesh": b.f, "at": at, "fine": True, "near": b.near})
         print(f"{b.m.name}: {sum(len(i) for i in b.m.i)} triangles, {sum(len(i) for i in b.f.i)} fine, {len(b.m.presets)} window patterns")
+    floor.cover(kit.FLOORS)
     neon.publish(floor)
     save_area("beale", meshes, [p for b in blocks for p in b.places])
     if not only:

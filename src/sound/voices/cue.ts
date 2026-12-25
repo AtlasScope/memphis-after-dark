@@ -1,4 +1,4 @@
-/** A finished sound that is played once and keeps moving while it lasts: a horn on an engine, a flock of geese overhead. */
+/** A finished sound that is played once and keeps moving while it lasts, like the horn of an engine. */
 import { Dial, type Strip } from '../graph'
 import { OPEN } from '../loudness'
 import type { Booth } from './booth'

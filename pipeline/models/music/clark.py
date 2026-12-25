@@ -56,10 +56,10 @@ def tower(S, F):
         f.win(RIB / 2, f.L - RIB / 2, LOW, FOOT, 30, n, dict(w=pitch - RIB, h=1.74, lift=1.1, recess=0.06, mull=((pitch - RIB) / 4, 0), bar=0.06, seed=3 + n) | GLASS_, out=-DEEP, cell=(0, 7 * n), **DARK)
         ribs(f, n, 0.0, FOOT, RIB, DEEP, **WHITE)
         f.blocks([(RIB + i * pitch, i * pitch + pitch, FOOT - 0.12, FOOT + 0.22) for i in range(n)], -0.3, -DEEP, faces="ftb", **WHITE)
-        crown(f, n, FOOT + 0.22, SPRING, APEX, TOP, 2.05, RIB, DEEP, dict(w=pitch - RIB, h=APEX - FOOT - 0.3, recess=0.05, mull=((pitch - RIB) / 2, 2.2), bar=0.08, seed=9) | GLASS_, rows=(5, 3), light=0.011)
+        crown(f, n, FOOT + 0.22, SPRING, APEX, TOP, 2.05, RIB, DEEP, dict(w=pitch - RIB, h=APEX - FOOT - 0.3, recess=0.05, mull=((pitch - RIB) / 2, 2.2), bar=0.08, seed=9) | GLASS_, rows=(5, 3), light=0.0055)
         # Lobby behind the free ribs.
         g = f.sub(2.6, f.L - 2.6, -3.2)
-        g.pane(0, g.L, 0.1, LOBBY, 0, (2 * n, 1), bar=0.07, frame=(120, 120, 116), glass=(70, 78, 80), mirror=0.15, use=OFFICE, level=0.02, blinds=0.0, color=(120, 118, 112))
+        g.pane(0, g.L, 0.1, LOBBY, 0, (2 * n, 1), bar=0.07, frame=(120, 120, 116), glass=(70, 78, 80), mirror=0.15, use=OFFICE, level=0.012, blinds=0.0, color=(120, 118, 112))
     run(b, ring, [(-3.3, LOBBY), (0.25, LOBBY), (0.25, LOW), (-DEEP, LOW)], BASE, True, **WHITE)
     run(b, ring, [(2.05, TOP), (2.12, TOP + 0.05), (2.12, CAP - 0.25), (2.22, CAP - 0.2), (2.22, CAP), (1.7, CAP), (1.7, CAP - 0.75)], BASE, True, **WHITE)
     # Raised storey, plant room and the long mast with its flag.
@@ -89,7 +89,7 @@ def tower(S, F):
     for u in (-42.0, -35.8):
         for v in (-4.2, 1.4):
             b.box(up(F(u, v), y(1.4)), (0.36, 3.2, 0.36), yaw=F.heading, **WHITE)
-    carpet(b, [F(-45, -23.3), F(37, -23.3), F(37, 20.7), F(-45, 20.7)], S.origin, 0.16, 12, [ring], skirt=0.4, color=(150, 146, 136), mat=CONCRETE)
+    carpet(b, [F(-45, -23.3), F(37, -23.3), F(37, 20.7), F(-45, 20.7)], S.origin, 0.12, 12, [ring], rim=True, color=(150, 146, 136), mat=CONCRETE)
     S.place("clark-tower", "Clark Tower", "Office tower of 34 storeys by Robert Lee Hall, finished in 1971 and opened a year later. The lights of its crown, dark for years, have been back since December 2021. Up for sale since July 2026.",
             [F(-U - 2, -V - 2), F(U + 2, -V - 2), F(U + 2, V + 2), F(-U - 2, V + 2)], BASE, y(121.9))
 
@@ -103,7 +103,7 @@ def garage(S, F):
     ring = [F(X0, Y0), F(X1, Y0), F(X1, Y1), F(X0, Y1)]
     grid = dict(color=(74, 68, 62), mat=CONCRETE)
     # Pierced screens: many small openings with the decks' lamps behind them.
-    holes = dict(w=0.26, h=0.3, recess=0.12, frame=(70, 64, 58), glass=(30, 30, 32), mirror=0.0, blinds=0.0, use=PARKING, deck=True, level=0.008, cool=0.3)
+    holes = dict(w=0.26, h=0.3, recess=0.12, frame=(70, 64, 58), glass=(30, 30, 32), mirror=0.0, blinds=0.0, use=PARKING, deck=True, level=0.0032, cool=0.5)
     for f, n in zip(S.faces(ring, BASE), (19, 32, 19, 32)):
         pitch = (f.L - RIB) / n
         f.win(RIB / 2, f.L - RIB / 2, -1.0, 23.4, 61, int((f.L - RIB) / 0.4), holes, out=-0.5, **grid)

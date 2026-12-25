@@ -26,6 +26,8 @@ float on(int program) {
   if (program == 1) return 1.0;
   if (program == 2) return uWindowLevel * powerAt(vWorld.xz);
   if (program == 3) return powerAt(vWorld.xz); // its level is in uShow
+  if (program == 9) return uLampOn * powerAt(vWorld.xz); // steel in the light of sodium lamps
+  if (program == 10) return uLampOn * powerAt(vWorld.xz); // walls and ceilings in the light of warm lamps
   bool lamps = (vState & 1) != 0;
   if (program == 4) return lamps ? 1.0 : 0.0;
   if (program == 5) return (vState & 2) != 0 ? 1.0 : lamps ? 0.12 : 0.0;
@@ -88,10 +90,15 @@ void main() {
       vec2 q = (vUv - 1900.0) * 26.0;
       vec4 a = leafAt(mat2(0.8, -0.6, 0.6, 0.8) * q, 0.0), b = leafAt(q * 0.84 + 17.3, 0.08), c = leafAt(mat2(0.316, -1.085, 1.085, 0.316) * q + 41.7, 0.3);
       vec3 leaf = mix(mix(mix(vec3(0.37, 0.0, 0.0), a.xyz * vec3(0.82, 1.0, 1.0), a.w), b.xyz * vec3(1.13, 1.0, 1.0), b.w), c.xyz * vec3(1.46, 1.0, 1.0), c.w);
-      float keep = saturate(1.4 - 36.0 * max(px.x, px.y));
+      float keep = saturate(1.4 - 36.0 * max(px.x, px.y)), even = 1.0 - 0.75 * smoothstep(0.9, 1.0, s.normal.y);
       s.albedo *= mix(1.0, leaf.x, keep);
       s.normal = normalize(s.normal + 1.1 * keep * leaf.yzz * vec3(1.0, 1.0, -1.0));
       s.rough = mix(1.0, 0.75, keep * c.w);
+      // Twigs stand out in tufts as wide as a hand, which still show where single leaves are too small to see. Ground cover is even.
+      q *= 0.36;
+      float tuft = vnoise(q), wide = saturate(1.5 - 11.0 * max(px.x, px.y)) * even;
+      s.albedo *= mix(1.0, 0.42 + 1.16 * tuft, wide);
+      s.normal = normalize(s.normal + 1.5 * wide * vec3(tuft - vnoise(q + vec2(0.4, 0.0)), 0.6 * tuft - 0.3, tuft - vnoise(q + vec2(0.0, 0.4))));
     }
   }
   else if (mat == 9) {
@@ -147,7 +154,7 @@ void main() {
     s.albedo *= 1.0 - near * line * 0.35 * saturate(1.0 - max(px.x, px.y) * 12.0);
     s.albedo *= 0.86 + 0.28 * fbm(vUv * vec2(0.5, 0.18) + 3.0);
   }
-  else if (mat == 12) { s.rough = 0.5; s.albedo *= 1.0 - near * 0.25 * smoothstep(0.5, 1.0, abs(fract(vUv.x / 0.28) - 0.5) * 2.0); }
+  else if (mat == 12) { s.rough = 0.5; s.albedo *= 1.0 - near * saturate(1.3 - px.x / 0.12) * 0.25 * smoothstep(0.5, 1.0, abs(fract(vUv.x / 0.28) - 0.5) * 2.0); }
   else if (mat == 13) {
     // Laced steel: zig-zag bars between two solid flanges.
     float t = abs(fract(vUv.x / 0.62 + vUv.y / 0.75) - 0.5), q = abs(fract(vUv.x / 0.62 - vUv.y / 0.75) - 0.5);
@@ -385,6 +392,10 @@ void main() {
     vec3 c = srgbToLinear(vColor);
     c /= max(luma(c), 0.02);
     if (vKind.z == 3) { c = uShow.rgb; L *= uShow.a; }
+    if (vKind.z == 9) c *= vec3(1.95, 0.82, 0.12);
+    if (vKind.z == 10) c *= vec3(1.30, 0.95, 0.60);
+    // Light that falls on masonry or a lawn shows its grain; only what shines by itself is even.
+    if ((mat >= 8 && mat <= 11) || mat == 16 || mat == 19) L *= clamp(luma(s.albedo) / max(luma(srgbToLinear(vColor)), 0.01), 0.3, 2.5);
     if (mat == 18) {
       // A video wall seen from the street: blocks of colour that cut every few seconds, on a grid of diodes.
       float cut = floor(uTime / 4.0), k = hash12(vec2(cut, floor(vWorld.x * 0.01)));

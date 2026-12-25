@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Sphere, Triangle, Vector3 } from 'three'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { programmeAt } from '../src/city/bridgeLights'
 import { openingMoment } from '../src/city/evening'
 import { trainAt, trains, WAYS } from '../src/city/rail'
 import { readRailWays } from '../src/city/railWays'
-import { usualStage } from '../src/city/stage'
+import { loadStages, recordedStage, usualStage } from '../src/city/stage'
 import { fromLocal, localHour } from '../src/core/time'
 import { Traffic, type Boat, type RiverIndex } from '../src/sim/river'
 import { Casting } from '../src/view/casting'
@@ -15,7 +15,11 @@ import { decodeBridges } from '../src/workers/bridges.decode'
 import { decodeMeshes } from '../src/workers/meshes.decode'
 import { World, type Context, type Followable, type System } from '../src/world/World'
 
+// Whole nights and every triangle of the city: a busy machine needs its time for them.
+vi.setConfig({ testTimeout: 180000 })
+
 const RAILS = new URL('../public/data/rail/ways.bin', import.meta.url)
+const GAUGE = new URL('../public/data/water/stage.bin', import.meta.url)
 const RAD = Math.PI / 180
 const WIDE = 16 / 9
 const PHONE = 390 / 844
@@ -262,7 +266,7 @@ describe.skipIf(!existsSync(new URL('areas.json', MODELS)))('what is modelled be
       }
       expect(least, where).toBeGreaterThan(12)
     }
-  }, 180000)
+  })
 })
 
 /** The recorded days of the river, as the page plays them. */
@@ -332,7 +336,7 @@ describe.skipIf(!existsSync(new URL('index.json', RIVER)))('the boats', () => {
       }
       expect(least, where).toBeGreaterThan(12)
     }
-  }, 30000)
+  })
 
   test('the shot of the old bridges is taken when the water there is open', () => {
     const world = new World({ city: { levers: { riverClosed: false } } } as Context)
@@ -363,7 +367,7 @@ describe.skipIf(!existsSync(new URL('index.json', RIVER)))('the boats', () => {
       }
     expect(moved).toBeGreaterThan(0)
     expect(moved).toBeLessThan(6)
-  }, 30000)
+  })
 })
 
 describe('the frame', () => {
@@ -546,5 +550,31 @@ describe('the night', () => {
         expect(seconds, `${new Date(film.bridges).toISOString()}, ${aspect.toFixed(2)}`).toBeGreaterThanOrEqual(8)
       }
     }
+  })
+})
+
+// Comes last: from here on the record of the gauge is loaded.
+describe('the river that carries the camera', () => {
+  test.skipIf(!existsSync(GAUGE))('never steps, not even where the record of the gauge has a gap or ends', () => {
+    const raw = gunzipSync(readFileSync(GAUGE))
+    loadStages(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
+    const minute = 60000
+    let edges = 0
+    let known = false
+    for (let ms = Date.UTC(1884, 11, 25, 14); ms < Date.UTC(2027, 1, 1); ms += 24 * 60 * minute) {
+      const now = recordedStage(ms) !== null
+      if (now !== known) {
+        edges++
+        // A gap begins and ends at the hour the gauge is read.
+        for (const at of [ms - 24 * 60 * minute, ms]) expect(Math.abs(usualStage(at + minute) - usualStage(at - minute)), new Date(at).toISOString()).toBeLessThan(0.02)
+      }
+      known = now
+    }
+    expect(known).toBe(false)
+    expect(edges).toBeGreaterThan(1)
+    // A week after the last reading the usual level counts again.
+    let last = Date.UTC(2026, 11, 1, 14)
+    while (recordedStage(last) !== null) last += 24 * 60 * minute
+    expect(usualStage(last + 7 * 24 * 60 * minute)).toBeCloseTo(usualStage(last + (7 + 365 * 4 + 1) * 24 * 60 * minute), 1)
   })
 })

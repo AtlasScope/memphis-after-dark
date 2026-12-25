@@ -2,12 +2,14 @@
  * Runs the simulations of the traffic, downtown and of the wide city, off the main thread. The page says which windows of
  * time it would like to have, the most urgent first; a newer wish replaces an older one, also in the middle of the work.
  */
-import { Network, readColumns, readParking } from '../city/network'
+import { Network, readColumns, readParking, type Columns } from '../city/network'
 import { lanes } from '../city/crossings'
 import { decodeVehicles, type VehicleData } from './traffic.decode'
 import type { CoreWindow } from './traffic.core'
 import { buildBuses, type BusLines } from './traffic.buses'
+import { fingerprint, noRoutes, usualFlows } from './traffic.match'
 import { RibbonMaker, type Ribbons } from './traffic.ribbons'
+import { buildRides } from './traffic.rides'
 import { buildStalls, type Stalls } from './traffic.stalls'
 import { buildStreets, type Course } from './traffic.streets'
 import { buildWide, type Strands, type Wide, type WideOptions, type WideWindow } from './traffic.wide'
@@ -131,18 +133,28 @@ async function work(): Promise<void> {
   }
 }
 
-async function start({ base, wide: o, lots, lines }: Extract<TrafficAsk, { kind: 'start' }>): Promise<void> {
+async function start({ base, wide: o, lots, lines: fine }: Extract<TrafficAsk, { kind: 'start' }>): Promise<void> {
   const data = decodeVehicles(await unpacked(base + 'models/vehicles.bin'))
   post({ kind: 'vehicles', data }, [data.corners])
   const [network, routes, flows, table] = await Promise.all([unpacked(base + 'roads/network.bin'), unpacked(base + 'traffic/routes.bin'), unpacked(base + 'traffic/flows.bin'), unpacked(base + 'traffic/buses.bin').catch(() => null)])
   const net = new Network(readColumns(network))
   const bridges = lanes()
-  const streets = buildStreets(net, readColumns(routes), bridges)
+  const own = await fingerprint(net)
+  const fits = (c: Columns): boolean => own === null || c.info.network === own
+  let ways = readColumns(routes)
+  const whole = !fits(ways) || ways.info.lanes !== net.lane.count
+  if (whole) {
+    console.warn('traffic/routes.bin belongs to another network.bin: no simulation downtown until pipeline/traffic.py has built flows, routes and buses again')
+    ways = noRoutes()
+  }
+  const streets = buildStreets(net, ways, bridges)
   windows = createWindows(net, streets)
-  const buses = table && buildBuses(net, streets, readColumns(table))
+  windows.rides = buildRides(streets, ways).scripted
+  const lines = table && !whole ? readColumns(table) : null
+  const buses = lines && fits(lines) ? buildBuses(net, streets, lines) : null
   if (buses) windows.buses = buses.scripted
   const maker = new RibbonMaker()
-  maker.downtown(net, streets, lines[0])
+  maker.downtown(net, streets, fine[0])
   const names: string[] = []
   const known = new Map<string, number>()
   const name = Int32Array.from(streets.street, (s) => {
@@ -178,10 +190,11 @@ async function start({ base, wide: o, lots, lines }: Extract<TrafficAsk, { kind:
   const power = await powerOf(base, net).catch(() => null)
   windows.power = power
   await pause()
-  wide = buildWide(net, readColumns(flows), o)
+  const day = readColumns(flows)
+  wide = buildWide(net, fits(day) ? day : usualFlows(net), { ...o, whole })
   wide.power = power
   const s = wide.strands
-  maker.outside(s, lines[1])
+  maker.outside(s, fine[1])
   const ribbons = maker.done()
   post({ kind: 'strands', strands: s }, [s.points, s.sphere, s.cellFirst, s.cellStrand, s.cellFrom, s.cellTo])
   post({ kind: 'ribbons', ribbons }, [ribbons.points])
@@ -189,7 +202,7 @@ async function start({ base, wide: o, lots, lines }: Extract<TrafficAsk, { kind:
   await pause()
   const [stands, places] = await Promise.all([lots ? unpacked(base + 'traffic/lots.bin').catch(() => null) : null, unpacked(base + 'roads/parking.bin').catch(() => null)])
   const stalls = buildStalls(stands && readColumns(stands), places && readParking(places))
-  post({ kind: 'stalls', stalls }, [stalls.data, stalls.cells, stalls.spheres])
+  post({ kind: 'stalls', stalls }, [stalls.data, stalls.hash, stalls.cells, stalls.spheres, stalls.blocks, stalls.around])
 }
 
 self.onmessage = (event: MessageEvent<TrafficAsk>) => {

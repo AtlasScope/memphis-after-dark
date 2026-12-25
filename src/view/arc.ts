@@ -11,6 +11,8 @@ import type { CameraPose } from './types'
 export interface Sight {
   pose: CameraPose
   reach: number
+  /** The clock has been set to another time: the same view of the thing, but in another place. */
+  elsewhere?: boolean
 }
 
 /** How far to pull back: 1.4 is what people liked best on flat maps; less keeps the city close, as from a helicopter. */

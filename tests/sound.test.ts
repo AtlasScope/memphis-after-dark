@@ -3,6 +3,7 @@ import { City } from '../src/city/City'
 import { colossus1 } from '../src/city/power'
 import { fillMissing } from '../src/city/provisional'
 import { CROSSINGS, blows, closings } from '../src/city/rail'
+import { flocksAt, passages } from '../src/city/nature'
 import { trolleyAt, trolleys } from '../src/city/trolley'
 import { fromLocal } from '../src/core/time'
 import { Conductor, type Cue } from '../src/sound/conductor'
@@ -25,10 +26,11 @@ import { barAfter, barAt, bpmAt, type Bar } from '../src/sound/tempo'
 import { trace } from '../src/sound/voices/mover'
 import { wakeAt } from '../src/sound/voices/river'
 import { engineRoom } from '../src/sound/voices/tow'
-import { shift } from '../src/sound/voices/wheels'
+import { footing, shift } from '../src/sound/voices/wheels'
 import { leaving } from '../src/sound/voices/trolley'
 import { rejoice } from '../src/sound/voices/beale'
-import { cheering, gatherings } from '../src/sound/voices/evenings'
+import { aloft, applause, cheering, gatherings } from '../src/sound/voices/evenings'
+import { talking } from '../src/sound/voices/flocks'
 import { splash } from '../src/sound/voices/fountains'
 import { quacking, sinceTest, sirensAround, spin, strokes } from '../src/sound/voices/hours'
 import { fromHere } from '../src/sound/voices/weather'
@@ -40,7 +42,6 @@ import { Track } from '../src/sound/track'
 import { Watch } from '../src/sound/watch'
 import { Sound } from '../src/sound/Sound'
 import { TRIP, WINDOW } from '../src/workers/traffic.core'
-import { bursts } from '../src/world/Festive'
 import type { Course } from '../src/workers/traffic.streets'
 import { CELL, CELLS } from '../src/workers/traffic.wide'
 import { MODEL } from '../src/world/traffic/fleet'
@@ -562,6 +563,17 @@ describe('listening to the city', () => {
     expect([gear, changes]).toEqual([0, 5])
   })
 
+  test('lets go of the brakes once a bus has stopped, not at every step in a queue', () => {
+    let going = 0
+    const changes: number[] = []
+    for (const v of [0.6, 3, 9, 4, 0.8, 0.4, 0.9, 0.3, 0, 0, 0.5, 0.8, 0.1, 0, 0.7, 2, 6]) {
+      const next = footing(going, v)
+      if (going && next !== going) changes.push(next)
+      going = next
+    }
+    expect(changes).toEqual([-1, 1])
+  })
+
   test('takes the cars out of the hum only where they are heard one by one', () => {
     const at = (up: number, traffic?: object): number => new Ears({ ...world([]), get: () => traffic } as unknown as World).singly(up)
     expect(at(2)).toBe(0)
@@ -580,6 +592,8 @@ describe('listening to the city', () => {
     const street = (title: string, length: number) => kindOf(thing({ channel: 'road', title, length }))
     expect([street('Truck', 10), street('City bus', 12), street('Pickup truck', 5.9), street('Motorcycle', 2.3), street('Horse-drawn carriage', 6.4), street('Pedicab', 2.8)]).toEqual(['truck', 'truck', 'car', 'motorcycle', 'carriage', null])
     expect(kindOf(thing({ channel: 'power' }))).toBe(null)
+    // A line of geese is announced on the river's channel and is as long as a tug, but it has no engine.
+    expect(kindOf(thing({ id: 'flock-snowGoose-20446-1-2', channel: 'river', title: 'Snow geese', length: 24 }))).toBe(null)
   })
 
   test('judges a boat by what she does, not by her name', () => {
@@ -910,15 +924,39 @@ describe('places with a sound of their own', () => {
 })
 
 describe('evenings unlike the others', () => {
-  test('every shell of a show can be heard, and no other evening has any', () => {
+  test('every shell can be heard, and none on a quiet evening', () => {
     const midnight = fromLocal(2027, 1, 1)
-    const all = bursts(midnight, midnight + 330000)
-    expect(all.length).toBeGreaterThan(150)
-    expect(bursts(fromLocal(2026, 12, 24, 20), fromLocal(2026, 12, 24, 20, 8))).toEqual([])
-    for (const s of all) expect(s.ms - s.rise * 1000).toBeGreaterThanOrEqual(midnight)
+    const key = (b: { ms: number; x: number }): string => `${b.ms} ${b.x}`
+    const all = aloft(midnight, midnight + 330000).map(key)
+    expect(all.length).toBeGreaterThan(400)
+    expect(new Set(all).size).toBe(all.length)
+    expect(aloft(fromLocal(2026, 12, 24, 20), fromLocal(2026, 12, 24, 20, 8))).toEqual([])
     // Asked for piece by piece, as the ear does, nothing is lost and nothing comes twice.
-    const pieces = Array.from({ length: 110 }, (_, i) => bursts(midnight + i * 3000 + 0.001, midnight + (i + 1) * 3000)).flat()
-    expect(pieces.map((s) => s.ms).sort()).toEqual(all.map((s) => s.ms).sort())
+    const pieces = Array.from({ length: 110 }, (_, i) => aloft(midnight + i * 3000, midnight + (i + 1) * 3000)).flat()
+    expect(pieces.map(key).sort()).toEqual(all.sort())
+  })
+
+  test('on the Fourth the whole city answers the river', () => {
+    const at = fromLocal(2026, 7, 4, 21, 10)
+    const all = aloft(at, at + 60000)
+    const small = all.filter((b) => b.inches < 2)
+    expect(small.length).toBeGreaterThan(20)
+    expect(small.every((b) => Math.hypot(b.x, b.z) > 1500 || b.y < 100)).toBe(true)
+    // The show itself goes up at the river, with kinds that sound different.
+    const show = all.filter((b) => b.inches >= 2)
+    expect(show.every((b) => Math.hypot(b.x, b.z) < 700)).toBe(true)
+    expect(new Set(aloft(at, at + 600000).map((b) => b.kind)).size).toBeGreaterThan(8)
+    const people = gatherings(at, 'none').find((g) => g.ends)!
+    expect(Math.hypot(people.at[0] + 200, people.at[1] + 800)).toBeLessThan(200)
+    expect(people.ends).toBe(fromLocal(2026, 7, 4, 21, 17))
+  })
+
+  test('people clap when the last shell has gone', () => {
+    expect(applause(-1)).toBe(0)
+    expect(applause(0.5)).toBe(0)
+    expect(applause(4)).toBe(1)
+    expect(applause(12)).toBeLessThan(0.3)
+    expect(applause(40)).toBeLessThan(0.001)
   })
 
   test('people gather where the city turns on the lights', () => {
@@ -969,6 +1007,27 @@ describe('evenings unlike the others', () => {
     expect(names(7, 17, 20)).not.toContain('Overton Park Shell')
     // They stand along the street, a few steps from its middle.
     for (const s of playing(fromLocal(2026, 12, 11, 22), false)) expect(toSegment(s.at[0], s.at[1], BEALE).distance).toBeLessThan(40)
+  })
+
+  test('the flocks that are drawn are the flocks that are heard', () => {
+    const flat = (): number => 20
+    const at = (ms: number, x = 0, y = 22, z = -300) => talking(flocksAt(ms), ms, { x, y, z }, flat)
+    // Every line of geese that passes within six hundred metres on a winter's day is heard as it does, and nobody else is louder.
+    const day = fromLocal(2026, 12, 24)
+    const near = passages(day, day + 24 * 3600000, 0, 300).filter((p) => p.distance < 600 && /Goose/.test(p.flock.species))
+    expect(near.length).toBeGreaterThan(1)
+    for (const { flock, ms } of near) {
+      const lines = at(ms)
+      expect(lines.find((l) => l.flock.id === flock.id)!.level).toBeGreaterThan(36)
+      // Nine kilometres to the south it is only seen.
+      expect(at(ms, 0, 22, 9000).some((l) => l.flock.id === flock.id)).toBe(false)
+    }
+    // The cranes of December 30, 2025 are heard a minute before they are overhead, and louder then.
+    const cranes = (seconds: number): number => at(fromLocal(2025, 12, 30, 8, 26) + seconds * 1000, 677, 40, 327).find((l) => l.flock.species === 'crane')?.level ?? 0
+    expect(cranes(-60)).toBeGreaterThan(30)
+    expect(cranes(0)).toBeGreaterThan(cranes(-60) + 6)
+    // In July there are only the Canada geese that stay.
+    for (let h = 0; h < 24; h += 0.25) for (const l of at(fromLocal(2026, 7, 10) + h * 3600000)) expect(l.flock.species).toBe('canadaGoose')
   })
 
   test('animals sing in their season, in the dark, and only when it is warm enough', () => {
@@ -1139,7 +1198,7 @@ describe('the workshop', () => {
   test('makes the same sound twice, and no sound that would upset a loudspeaker', () => {
     const a = cook('engine', { name: 'tow' }, 48000)
     expect(cook('engine', { name: 'tow' }, 48000).channels[0]).toEqual(a.channels[0])
-    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('hoof', { seed: 1 }, 48000), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), cook('geese', { seed: 0 }, 48000), cook('horn', { seed: 0, brisk: false }, 48000), cook('horn', { seed: 1, brisk: true }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
+    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('hoof', { seed: 1 }, 48000), cook('brake', { seed: 1 }, 48000), cook('mortar', { seed: 1 }, 48000), cook('shell', { seed: 1, salute: false }, 48000), cook('shell', { seed: 0, salute: true }, 48000), ...(['crackle', 'split', 'sizzle'] as const).map((name) => cook('stars', { name, seed: 0 }, 48000)), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), ...(['crow', 'gull', 'nighthawk', 'swift'] as const).map((name) => cook('bird', { name, seed: 0 }, 48000)), cook('horn', { seed: 0, brisk: false }, 48000), cook('horn', { seed: 1, brisk: true }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
       expect(finite(c)).toBe(true)
       let sum = 0
       for (const v of c.channels[0]!) sum += v

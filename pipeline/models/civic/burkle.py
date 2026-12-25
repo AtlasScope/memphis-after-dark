@@ -92,5 +92,5 @@ def build(m, f):
     a, c = (x - 0.06, v + 1.26), (x - 0.06, v - 1.26)
     ink = (62, 42, 34)
     for words, at, y, h, color in (("S", 0.3, 2.4, 0.36, (58, 132, 58)), ("LAVE HAVEN", 1.4, 2.44, 0.215, (44, 42, 42)), ("UNDERGROUND RAILROAD", 1.3, 2.2, 0.1, ink), ("MUSEUM", 1.3, 2.02, 0.1, ink), ("826 No. Second St.", 1.3, 1.66, 0.15, ink)):
-        f.text(words, *on_wall(a, c, at, y, 0.004), (0, 1, 0), h, font="crimson-pro", weight=600, depth=0.0, curve=2, color=color, mat=MATTE)
+        f.text(words, *on_wall(a, c, at, y, 0.016), (0, 1, 0), h, font="crimson-pro", weight=600, depth=0.0, curve=2, color=color, mat=MATTE)
     return dict(places={"burkle": (rect(-11.2, -6.4, 10.9, 7.5), 7.2)})

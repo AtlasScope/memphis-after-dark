@@ -48,13 +48,13 @@ def rings(S, F, front):
         t = np.array([0.0, 0.06, 0.2, 0.5, 1.0])
         G = np.stack([P(lip + (end - lip) * k, v0 + (v1 - v0) * k) for k in t])
         N = np.stack([[F.at(MID, v0, STAGE + 2.0)] * len(lip)] * len(t)) - G
-        glow = np.repeat(np.array([0.10, 0.07, 0.028, 0.012, 0.007]) * (1.0 + 0.25 * i), len(lip))
+        glow = np.repeat(np.array([0.022, 0.014, 0.006, 0.0026, 0.0014]) * (1.0 + 0.25 * i), len(lip))
         skin(b, G, N, **INNER, light=glow, prog=SHOW, ao=np.repeat([0.95, 0.9, 0.82, 0.76, 0.7], len(lip)))
         if i < 3:
             gap = shapely.Polygon(end + [20, 0]).difference(shapely.Polygon(curve(*RINGS[i + 1][1]) + [20, 0]))
-            front.sheet(gap, -v1, color=INNER["color"], mat=MATTE, ao=0.8, light=0.012, prog=SHOW)
+            front.sheet(gap, -v1, color=INNER["color"], mat=MATTE, ao=0.8, light=0.0026, prog=SHOW)
         else:
-            front.sheet(shapely.Polygon(end + [20, 0]), -v1, **INNER, ao=0.68, light=0.016, prog=SHOW)
+            front.sheet(shapely.Polygon(end + [20, 0]), -v1, **INNER, ao=0.68, light=0.0032, prog=SHOW)
             front.blocks([(20 + MID - 1.0, 20 + MID + 1.0, STAGE, STAGE + 2.2)], -v1 + 0.03, -v1, faces="flrt", fine=True, color=(188, 187, 181), mat=PAINT)
             front.blocks([(20 + MID - 0.012, 20 + MID + 0.012, STAGE, STAGE + 2.2)], -v1 + 0.035, -v1, faces="f", fine=True, **BLACK)
         # A thin rail of lamps behind every lip.
@@ -69,7 +69,7 @@ def arch(S, F, front):
     P = lambda c, v: np.array([F.at(u, v, h) for u, h in c])
     top = outer(10.2, 12.0, 0.0, 24, SIDE)
     band = shapely.Polygon(np.concatenate([[(MID - SIDE, -1.5)], top, [(MID + SIDE, -1.5)]]) + [20, 0]).difference(shapely.Polygon(np.concatenate([curve(*RINGS[0][1]), [(MID + 7.6, -2.0), (MID - 7.6, -2.0)]]) + [20, 0]))
-    front.sheet(band, -1.2, **WHITE, light=0.004, prog=SHOW)
+    front.sheet(band, -1.2, **WHITE, light=0.0014, prog=SHOW)
     # A rounded edge towards the opening, as deep as a hand.
     front.sheet(shapely.Polygon(np.concatenate([curve(7.72, 1.2, 7.52), [(MID + 7.72, -1), (MID - 7.72, -1)]]) + [20, 0]).difference(shapely.Polygon(np.concatenate([curve(7.6, 1.2, 7.4), [(MID + 7.6, -2.0), (MID - 7.6, -2.0)]]) + [20, 0])),
                 -1.14, -1.2, fine=True, **WHITE)
@@ -107,7 +107,7 @@ def wings(S, F, front):
         edge(b, shape, lambda q, o: front.at(q[:, 0], q[:, 1], o), 2.9, 3.3, **WHITE)
         y0, y1 = STAGE + 2.75, STAGE + 4.95
         front.blocks([(x[0], x[1], y0, y1)], 3.38, 3.3, faces="flrtb", **BLACK)
-        front.blocks([(x[0] + 0.08, x[1] - 0.08, y0 + 0.08, y1 - 0.08)], 3.4, 3.38, faces="f", color=(150, 152, 154), mat=MATTE, light=0.03, prog=SHOW)
+        front.blocks([(x[0] + 0.08, x[1] - 0.08, y0 + 0.08, y1 - 0.08)], 3.4, 3.38, faces="f", color=(150, 152, 154), mat=MATTE, light=0.005, prog=SHOW)
         back = S.face(F(max(inner, out), -2.9), F(min(inner, out), -2.9), Y)
         back.sheet(shapely.affinity.affine_transform(shape, [-1, 0, 0, 1, 20 + max(inner, out), 0]), 0.0, **WHITE)
         # Body of the tower and its lower rear.
@@ -168,7 +168,7 @@ def stage(S, F):
     b, d = S.main, S.fine
     line = [(-13.6, -4.7), (-6.2, -4.7), *smooth([(-6.2, -4.7), (-3.6, -5.5), (MID, -6.35), (5.2, -5.5), (7.8, -4.7)], 1.0)[1:-1], (7.8, -4.7), (15.2, -4.7)]
     ring = [F(u, v) for u, v in [*line, (15.2, -2.0), (10.4, 1.6), (6.5, 8.7), (-4.9, 8.7), (-8.9, 1.6), (-13.6, -2.0)]]
-    prism(b, ring, Y - 1.0, Y + STAGE, color=(190, 182, 166), mat=CONCRETE, light=0.004, prog=SHOW)
+    prism(b, ring, Y - 1.0, Y + STAGE, color=(190, 182, 166), mat=CONCRETE, light=0.0014, prog=SHOW)
     run(d, [F(u, v) for u, v in line], [(0, 0), (0.05, 0.0), (0.05, 0.09), (0, 0.1)], Y + STAGE - 0.09, color=(200, 192, 176), mat=CONCRETE)
     for u in (-9.4, 11.0):
         for k in range(3):
@@ -184,16 +184,16 @@ def grounds(S, F):
     west = [(-21.5, -2.0), (-18.0, -9.8), (-12.6, -10.6), (-7.6, -13.9), (-3.8, -15.0), (0.0, -15.35), (4.0, -14.9), (7.4, -14.0), (13.8, -11.6), (17.5, -8.6), (19.5, -3.0)]
     fore = [F(u, v) for u, v in [*west, (15.8, -2.0), (15.2, -4.6), (7.8, -4.6), (MID, -6.2), (-6.2, -4.6), (-13.6, -4.6), (-14.0, -2.0)]]
     fields = ([(-8.3, -12.2), (-6.0, -8.3), (-0.45, -8.9), (-0.45, -14.6), (-4.2, -14.2)], [(1.45, -8.9), (7.4, -8.6), (8.9, -12.4), (4.6, -14.1), (1.45, -14.6)])
-    carpet(b, fore, S.origin, 0.16, 5.0, holes=[[F(u, v) for u, v in r] for r in fields], skirt=0.5, **PAVE)
+    carpet(b, fore, S.origin, 0.09, 5.0, holes=[[F(u, v) for u, v in r] for r in fields], rim=True, **PAVE)
     for r in fields:
         g = shapely.Polygon([F(u, v) for u, v in r])
-        flags(d, g, lambda q: ground(S, q) + 0.2, seed=5, size=(0.3, 0.9), turn=23.4, colors=((132, 104, 80), (118, 94, 74), (146, 118, 92), (108, 88, 72)), sink=0, base=(96, 80, 66))
+        flags(d, g, lambda q: ground(S, q) + 0.1, seed=5, size=(0.3, 0.9), turn=23.4, colors=((132, 104, 80), (118, 94, 74), (146, 118, 92), (108, 88, 72)), sink=0, base=(96, 80, 66))
         carpet(b, [F(u, v) for u, v in r], S.origin, 0.05, 5.0, color=(122, 98, 78), mat=STONE)
-    ribbon(b, [F(0.5, -6.6), F(0.5, -36.2)], 1.5, lambda q: ground(S, q), 0.1, 0.1, **PAVE)
-    carpet(b, F.rect(-3.3, -39.8, 4.0, -36.1), S.origin, 0.2, 5.0, skirt=0.4, color=(150, 134, 112), mat=CONCRETE)
+    ribbon(b, [F(0.5, -6.6), F(0.5, -36.2)], 1.5, lambda q: ground(S, q), 0.03, 0.05, **PAVE)
+    carpet(b, F.rect(-3.3, -39.8, 4.0, -36.1), S.origin, 0.1, 5.0, rim=True, color=(150, 134, 112), mat=CONCRETE)
     # The terrace at the top of the lawn with its two open houses.
     top = [(-12.0, -50.0), (-9.8, -49.8), (-9.0, -51.0), (15.5, -51.8), (15.5, -56.5), (9.0, -60.0), (2.0, -60.2), (-7.0, -58.4), (-14.0, -56.0), (-12.4, -54.6)]
-    carpet(b, [F(u, v) for u, v in top], S.origin, 0.18, 6.0, skirt=0.5, **PAVE)
+    carpet(b, [F(u, v) for u, v in top], S.origin, 0.09, 6.0, rim=True, **PAVE)
     for u0, u1, v0, v1 in ((-9.0, -2.4, -54.4, -50.4), (2.6, 8.8, -55.0, -51.4)):
         y = S.ground(F((u0 + u1) / 2, (v0 + v1) / 2))
         G = Raised(F, y)

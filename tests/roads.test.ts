@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
 import { lanes as bridgeLanes, placeOn, type Place } from '../src/city/crossings'
-import { CONTROL, LANE, lengthOfPath, LIGHT, placeOnPath, readNetwork, readParking, readWalks, TRACK, TURN, WALK, type Path } from '../src/city/network'
+import { CONTROL, crossingOf, LANE, lengthOfPath, LIGHT, lightOf, placeOnPath, readColumns, readNetwork, readParking, readSignals, readWalks, TRACK, TURN, WALK, type Path } from '../src/city/network'
 import { decodeStreets, meshStreets, PAINT, SIDE, type MeshOptions } from '../src/workers/roads.decode'
 
 // Every lane of the city is looked at, which takes a while on a busy machine
@@ -182,13 +182,58 @@ describe.skipIf(missing('network.bin'))('the street network', () => {
   })
 })
 
+describe.skipIf(missing('signs.bin') || missing('network.bin'))('signals and signs', () => {
+  if (missing('signs.bin') || missing('network.bin')) return
+  const c = readColumns(open('signs.bin'))
+  const lamps = readSignals(c)
+  const net = readNetwork(open('network.bin'))
+  const [kind, a, b, turn] = [c.get('thing.kind'), c.get('thing.a'), c.get('thing.b'), c.get('thing.turn')]
+  const [HEAD, PERSON, STOP, NAME] = [3, 4, 5, 6]
+  const things = Array.from({ length: kind.length }, (_, i) => i)
+
+  it('burn as the traffic is told', () => {
+    expect(lamps).toEqual(net.signals)
+    for (let i = 0; i < lamps.length; i += 9)
+      for (const ms of [0, 17_000, 61_500, 1_790_000_123_456])
+        for (const axis of [0, 1]) {
+          expect(lightOf(lamps[i]!, axis, false, ms)).toBe(net.light(i, axis, false, ms))
+          expect(crossingOf(lamps[i]!, axis, ms) === 0).toBe(net.walk(i, axis, ms))
+        }
+  })
+
+  it('hang where a signal is, for a street that it knows', () => {
+    const heads = things.filter((i) => kind[i] === HEAD || kind[i] === PERSON)
+    expect(heads.length).toBeGreaterThan(5000)
+    const seen = new Set<number>()
+    for (const i of heads) {
+      const s = lamps[a[i]! - 1]!
+      expect(s).toBeDefined()
+      seen.add(a[i]!)
+      expect(Math.hypot(c.get('thing.x')[i]! - s.east, c.get('thing.y')[i]! - s.north)).toBeLessThan(90)
+      expect(s.phases.some((p) => p.group >> 1 === (b[i]! & 15))).toBe(true)
+    }
+    expect(seen.size / lamps.length).toBeGreaterThan(0.9)
+  })
+
+  it('name streets that the map names', () => {
+    const names = c.info.names as string[]
+    expect(names).toContain('Beale St')
+    expect(names).toContain('Union Ave')
+    for (const i of things) {
+      if (kind[i] === NAME || kind[i] === STOP) expect(names[a[i]!]).toBeDefined()
+      expect(Number.isFinite(turn[i])).toBe(true)
+    }
+  })
+})
+
 describe.skipIf(missing('parking.bin'))('parking', () => {
   if (missing('parking.bin')) return
   const p = readParking(open('parking.bin'))
   it('expands rows into stalls of a sensible size', () => {
+    // Leaning stalls are up to 8.5 m long for the same 5.2 m from the head to the aisle.
     expect(p.count).toBeGreaterThan(5000)
     let odd = 0
-    for (let i = 0; i < p.count; i++) if (!(p.width[i]! > 2 && p.width[i]! < 3.4 && p.length[i]! > 4.4 && p.length[i]! < 7)) odd++
+    for (let i = 0; i < p.count; i++) if (!(p.width[i]! > 2 && p.width[i]! < 3.4 && p.length[i]! > 4.4 && p.length[i]! < 8.7)) odd++
     expect(odd / p.count).toBeLessThan(0.01)
     for (const a of [p.east, p.north, p.up, p.heading]) expect(a.every(Number.isFinite)).toBe(true)
   })
@@ -261,8 +306,14 @@ describe('street tiles', () => {
       for (let k = b.cells[c]!; k < b.cells[c + 1]!; k += 30) {
         const corners = [0, 1, 2].map((q) => b.index[k + q]! * 4)
         const mid = (axis: number) => (corners.reduce((s, p) => s + b.position[p + axis]!, 0) / 3) * b.step
-        const place = [b.east + mid(0) - square[0], b.north + mid(2) - square[1]].map((v) => Math.max(0, Math.min(SIDE - 1, Math.floor((v / 640) * SIDE + 1e-4))))
-        expect(Math.abs(place[0]! + SIDE * place[1]! - (c % many))).toBeLessThanOrEqual(0)
+        // The middle of the triangle lies in the square, give or take a centimetre
+        const place = [b.east + mid(0) - square[0], b.north + mid(2) - square[1]]
+        const cell = [c % SIDE, Math.floor((c % many) / SIDE)]
+        for (const q of [0, 1]) {
+          const at = Math.max(0, Math.min(640, place[q]!)) / (640 / SIDE) - cell[q]!
+          expect(at).toBeGreaterThan(-1e-4)
+          expect(at).toBeLessThan(1 + 1e-4)
+        }
       }
     }
   })

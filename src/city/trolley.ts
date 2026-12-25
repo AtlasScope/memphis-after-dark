@@ -329,18 +329,6 @@ export interface Trolley {
   gong: boolean
 }
 
-interface Day {
-  /** Number of the date and the moment of its midnight. */
-  date: number
-  midnight: number
-  weekday: number
-}
-const dayAt = (ms: number, back: number): Day => {
-  const p = localParts(ms)
-  const date = dayNumber(p.year, p.month, p.day) - back
-  const d = new Date(date * 86400000)
-  return { date, midnight: fromLocal(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), 12) - 43200000, weekday: d.getUTCDay() }
-}
 const erasOn = (date: number): Era[] => ERAS.filter((_, i) => date >= eraDays[i]![0] && date < eraDays[i]![1])
 
 /** Cars in the barn on a date, in the order in which they are sent out. */
@@ -348,6 +336,30 @@ function roster(date: number): TrolleyCar[] {
   const year = new Date(date * 86400000).getUTCFullYear()
   const here = CARS.filter((c) => year >= c.from && year <= c.to)
   return here.map((c, k) => [c, hash01(date, k, 7) + k * 0.06] as const).sort((a, b) => a[1] - b[1]).map((x) => x[0])
+}
+
+interface Day {
+  /** Number of the date and the moment of its midnight. */
+  date: number
+  midnight: number
+  weekday: number
+  eras: readonly Era[]
+  cars: readonly TrolleyCar[]
+}
+const days = new Map<number, Day>()
+/** The day of a moment, or the one before it. Kept by the hour: the calendar is slow, and sounds ask for many moments. */
+function dayAt(ms: number, back: 0 | 1): Day {
+  const key = Math.floor(ms / 3600000) * 2 + back
+  const known = days.get(key)
+  if (known) return known
+  const p = localParts(ms)
+  const date = dayNumber(p.year, p.month, p.day) - back
+  const d = new Date(date * 86400000)
+  const midnight = fromLocal(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), 12) - 43200000
+  const day = { date, midnight, weekday: d.getUTCDay(), eras: erasOn(date), cars: roster(date) }
+  if (days.size > 200) days.clear()
+  days.set(key, day)
+  return day
 }
 
 /** Doors open after a second at the stop and close three seconds before the car moves. */
@@ -386,13 +398,11 @@ export function trolleys(ms: number): readonly Trolley[] {
   if (seen?.ms === ms) return seen.list
   const out: Trolley[] = []
   const today = dayAt(ms, 0)
-  const cars = roster(today.date)
   // Service runs past midnight, so yesterday's cars may still be out.
-  for (const back of [0, 1]) {
-    const day = back ? dayAt(ms, 1) : today
-    const list = back ? roster(day.date) : cars
+  const yesterday = dayAt(ms, 1)
+  for (const day of [today, yesterday]) {
     let first = 0
-    for (const era of erasOn(day.date)) {
+    for (const era of day.eras) {
       const gap = era.every(day.weekday) * 60
       const plan = planOf(era.line, era.round)
       const [open, close] = era.hours(day.weekday)
@@ -400,7 +410,7 @@ export function trolleys(ms: number): readonly Trolley[] {
       const n = Math.round(plan.seconds / gap)
       const before = lasting(plan.out)
       for (let k = 0; k < n; k++) {
-        const car = list[(first + k) % list.length]!
+        const car = day.cars[(first + k) % day.cars.length]!
         const start = open * 3600 + k * gap + wait
         const working = Math.max(1, Math.ceil((close * 3600 - start) / plan.seconds)) * plan.seconds
         const x = (ms - day.midnight) / 1000 - start
@@ -421,7 +431,7 @@ export function trolleys(ms: number): readonly Trolley[] {
   }
   // When no line runs one waits on the loop behind the barn, always the same, and the others stand one behind the other in the
   // shed, as many as fit on this track. On days with service the track is kept free, and the cars that stay in are on others.
-  const idle = erasOn(today.date).length || erasOn(today.date - 1).length ? [] : cars
+  const idle = today.eras.length || yesterday.eras.length ? [] : today.cars
   const outside = CARS.find((c) => idle.includes(c))
   const stored = { line: 'barn', way: 'barn', turned: false, second: false, speed: 0, doing: 'stored', doors: 0, stop: 'Car barn', gong: false } as const
   if (outside) out.push({ ...stored, id: `trolley-barn-${outside.number}`, car: outside, metres: (file.shed[1] + WAY.barn!) / 2 })
@@ -458,10 +468,10 @@ const FIRST = dayNumber(1993, 4, 29)
 
 /** What to say of the trolley on this date, in one or two plain sentences. */
 export function trolleyNote(ms: number): string {
-  const { date } = dayAt(ms, 0)
+  const { date, eras } = dayAt(ms, 0)
   if (date >= LAST) return 'No trolley has carried passengers since August 18, 2024. Four cars are being made ready; the restart planned for December 15, 2026 was put off without a new date, and a bus runs instead. Go back to a date before that, and they run.'
   if (date < FIRST) return 'The first car ran on Main Street on April 29, 1993.'
-  const lines = erasOn(date).map((e) => LINE_NAMES[e.line])
+  const lines = eras.map((e) => LINE_NAMES[e.line])
   if (!lines.length) return 'All trolleys stood still from June 11, 2014 to April 30, 2018, after two cars had caught fire.'
   return `${lines.join(', ')}: hours and intervals of that time; the exact minutes are made up.`
 }

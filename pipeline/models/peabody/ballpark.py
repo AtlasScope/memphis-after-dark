@@ -3,6 +3,7 @@
 Heights along two dozen cuts through the stands, the plan of every tier and the light towers were read off the 2017 lidar,
 field, warning track, aisles and lawns off the June 2025 aerial. Metres above 71.6 m NAVD88, the level of Union Avenue.
 """
+from figures import HAIR, SHIRTS, SKIN, TROUSERS, put, sitting
 from kit import *
 
 FIELD = -2.6
@@ -73,15 +74,21 @@ HOME = np.array([-42.5, -18.2])
 F1, F3 = np.array([0.99756, -0.06976]), np.array([0.06976, 0.99756])  # towards first and third base
 BASE = 27.43
 MOUND = HOME + (F1 + F3) / np.sqrt(2) * 18.44
+SQUARE = 6.1  # width of the mower's stripes
+DIRT = {"color": (156, 116, 90)}
 WALLS = [(-49.1, 47.1), (-47.6, 55.7), (-42.0, 59.4), (-40.3, 78.9), (10.6, 79.6), (13.1, 78.8), (21.4, 72.3), (38.6, 72.0), (42.4, 69.6), (63.0, 46.5), (63.0, 39.9), (63.7, 20.3), (64.6, 14.4), (61.2, 8.0), (57.9, -11.8), (55.6, -22.6), (52.6, -27.6), (48.0, -31.2), (39.5, -34.3)]
 
 
-def field(S):
-    b = S.b
+def along(s, t):
+    """Plan point s metres along the first foul line and t along the other."""
+    return HOME + F1 * s + F3 * t
+
+
+def field_plan():
+    """Dirt of the infield, warning track, chalk and grass."""
     line = [tuple(bowl(s)) for s in stations(0, END)]
     ground = Polygon([*line, *WALLS[::-1]]).buffer(0)
     disc = lambda p, r, n=10: shapely.Point(*p).buffer(r, quad_segs=n)
-    along = lambda s, t: HOME + F1 * s + F3 * t
     # Dirt of the infield: a circle round the mound cut off along the foul lines, less the grass square.
     wedge = Polygon([along(-1.6, -1.6), along(60, -1.6), along(60, 60), along(-1.6, 60)])
     skin = disc(MOUND, 28.96, 16).intersection(wedge).difference(Polygon([along(q, r) for q, r in ((0.9, 0.9), (BASE - 1.8, 0.9), (BASE - 1.8, BASE - 1.8), (0.9, BASE - 1.8))]))
@@ -102,19 +109,29 @@ def field(S):
         q = lambda x, y: HOME + w * x + f * y
         chalk.append(Polygon([q(0.37, -0.9), q(1.6, -0.9), q(1.6, 0.95), q(0.37, 0.95)]).buffer(0).boundary.buffer(0.05, cap_style="flat", join_style="mitre"))
     chalk = shapely.union_all(chalk).intersection(ground)
-    turf = inner.difference(skin).difference(chalk)
-    kw = {"ao": 0.97}
-    lid(b, skin.difference(chalk), FIELD + 0.1, color=(156, 116, 90), **kw)
-    lid(b, track.difference(chalk).difference(skin), FIELD + 0.1, color=(132, 88, 76), **kw)
-    lid(b, chalk, FIELD + 0.1, color=(206, 204, 198), **kw)
-    # Mown both ways: squares in three tones, lined up with the bases.
+    return skin.difference(chalk), track.difference(chalk).difference(skin), chalk, inner.difference(skin).difference(chalk)
+
+
+def mown(shape):
+    """Cuts part of the field into squares lined up with the bases. For each its plan, the tone of grass mown both ways, and
+    the corner towards the plate."""
     tones = [(58, 86, 42), (66, 95, 48), (76, 106, 56)]
-    size, n = 6.1, 22
-    for i in range(-4, n):
-        for j in range(-4, n):
-            c = Polygon([along(size * (i + p), size * (j + q)) for p, q in ((0, 0), (1, 0), (1, 1), (0, 1))]).intersection(turf)
+    for i in range(-4, 22):
+        for j in range(-4, 22):
+            c = Polygon([along(SQUARE * (i + p), SQUARE * (j + q)) for p, q in ((0, 0), (1, 0), (1, 1), (0, 1))]).intersection(shape)
             if not c.is_empty:
-                lid(b, c, FIELD + 0.1, color=tones[i % 2 + j % 2], mat=TURF)
+                yield c, tones[i % 2 + j % 2], along(SQUARE * i, SQUARE * j)
+
+
+def field(S):
+    b = S.b
+    skin, track, chalk, turf = field_plan()
+    kw = {"ao": 0.97}
+    lid(b, skin, FIELD + 0.1, **DIRT, **kw)
+    lid(b, track, FIELD + 0.1, color=(132, 88, 76), **kw)
+    lid(b, chalk, FIELD + 0.1, color=(206, 204, 198), **kw)
+    for c, tone, _ in mown(turf):
+        lid(b, c, FIELD + 0.1, color=tone, mat=TURF)
     b.lathe([(2.7, 0), (0.9, 0.24), (0.0, 0.26)], center=up(MOUND, FIELD + 0.1), sides=20, color=(150, 108, 84))
     d = S.d
     turn = np.arctan2(-F1[1], F1[0])
@@ -245,60 +262,20 @@ def folded_seats(b, rows):
     b.add(np.concatenate([front, top]).reshape(-1, 3), np.repeat(np.concatenate([n, np.tile([0, 1.0, 0], (len(m), 1))]), 4, 0), tri, color=np.repeat(np.concatenate([color, color]), 4, 0), mat=PAINT)
 
 
-SHIRTS = [(150, 30, 36), (150, 30, 36), (166, 44, 44), (198, 194, 186), (206, 202, 196), (112, 114, 118), (38, 46, 78), (30, 31, 34), (118, 146, 176), (66, 88, 66), (176, 156, 106), (84, 66, 90)]
-TROUSERS = [(56, 68, 92), (44, 52, 72), (138, 122, 98), (34, 34, 38), (96, 96, 98)]
-SKIN = [(212, 172, 142), (190, 142, 110), (152, 104, 76), (112, 74, 54), (84, 56, 42), (68, 46, 36)]
-HAIR = [(26, 22, 20), (26, 22, 20), (34, 28, 25), (52, 38, 28), (100, 74, 50), (128, 124, 120), (140, 28, 34), (140, 28, 34), (30, 36, 60)]
-
-
-def sitting(tall, side, forward):
-    """Somebody on a folding seat: corners as (right, up, out from the front of the seat), normals, triangles, and what is worn
-    at every corner: 0 shirt, 1 trousers, 2 skin, 3 hair. side and forward: how far the head leans, metres."""
-    p, n, t, wear = [], [], [], []
-
-    def tube(rings, sides, worn, cap=None, turn=0.0):
-        """rings: (right, up, out, half width, half depth) from below."""
-        a = np.arange(sides) * 2 * np.pi / sides + turn
-        first = sum(map(len, p))
-        for k, (x, y, z, w, d) in enumerate(rings):
-            p.append(np.stack([x + np.sin(a) * w, np.full(sides, y), z - np.cos(a) * d], 1))
-            n.append(np.stack([np.sin(a) / w, np.full(sides, 0.0), -np.cos(a) / d], 1))
-            wear.append([worn(k, -np.cos(q)) for q in a])
-        for k in range(len(rings) - 1):
-            for i in range(sides):
-                q = [first + k * sides + i, first + k * sides + (i + 1) % sides, first + (k + 1) * sides + (i + 1) % sides, first + (k + 1) * sides + i]
-                t.extend([(q[0], q[1], q[2]), (q[0], q[2], q[3])])
-        if cap:
-            p.append(np.array([cap])), n.append(np.array([(0, 1.0, 0)])), wear.append([worn(len(rings), 0)])
-            top = first + len(rings) * sides
-            t.extend([(top - sides + i, top - sides + (i + 1) % sides, top) for i in range(sides)])
-
-    x, z = side, forward
-    tube([(0, 0.44, 0.02, 0.17, 0.12), (x * 0.4, 0.78 * tall, 0.04 + z * 0.4, 0.19, 0.12), (x * 0.7, 0.97 * tall, 0.05 + z * 0.7, 0.2, 0.09), (x * 0.8, 1.05 * tall, 0.05 + z * 0.8, 0.06, 0.055)], 6, lambda k, f: 0)
-    tube([(x, 1.06 * tall, 0.02 + z, 0.05, 0.055), (x, 1.15 * tall, 0.03 + z, 0.078, 0.096), (x, 1.25 * tall, 0.04 + z, 0.076, 0.092)], 6, lambda k, f: 3 if k == 2 or k == 3 or (k == 1 and f > 0.4) else 2, (x, 1.31 * tall, 0.05 + z), np.pi / 6)
-    for e in (-0.1, 0.1):
-        tube([(e * 1.4, 0.05, -0.44, 0.05, 0.08), (e * 1.5, 0.5, -0.42, 0.075, 0.085), (e, 0.53, 0.0, 0.1, 0.1)], 4, lambda k, f: 1, None, np.pi / 4)
-    n = np.concatenate(n)
-    return np.concatenate(p), n / np.linalg.norm(n, axis=1)[:, None], np.array(t), np.concatenate(wear)
-
-
 def crowd(S, rows):
     """People in the seats, there only while the floodlights burn: close together behind the plate, thinning out towards the
     outfield, in twos and threes. About as many as come on an ordinary evening; who sits where is invented."""
     b = MeshBuilder("ballpark-crowd")
     rng = np.random.default_rng(1901)
-    m, o, r = facing_field(rows)
+    m, o, _ = facing_field(rows)
     party = np.repeat(rng.random(len(rows) // 3 + 1), 3)[:len(rows)]  # neighbours come or stay away together
     share = np.interp(np.linalg.norm(m - HOME, axis=1), [25, 45, 95], [0.5, 0.36, 0.14])
     here = np.flatnonzero((0.75 * party + 0.25 * rng.random(len(rows))) < share)
     pose = rng.integers(0, 10, len(here))
     for k in range(10):
-        p, n, t, wear = sitting(1 + 0.05 * rng.normal(), 0.05 * rng.normal(), 0.06 * rng.normal())
+        body = sitting(1 + 0.05 * rng.normal(), 0.05 * rng.normal(), 0.06 * rng.normal())
         for i in here[pose == k]:
-            colors = np.array([SHIRTS[rng.integers(len(SHIRTS))], TROUSERS[rng.integers(len(TROUSERS))], SKIN[rng.integers(len(SKIN))], HAIR[rng.integers(len(HAIR))]])
-            at = np.outer(p[:, 0], r[i]) + np.outer(p[:, 2], o[i]) + m[i]
-            to = np.outer(n[:, 0], r[i]) + np.outer(n[:, 2], o[i])
-            b.add(np.stack([at[:, 0], rows[i, 4] + p[:, 1], -at[:, 1]], 1), np.stack([to[:, 0], n[:, 1], -to[:, 1]], 1), t, color=colors[wear], ao=0.85)
+            put(b, body, m[i], -o[i], rows[i, 4], [c[rng.integers(len(c))] for c in (SHIRTS, TROUSERS, SKIN, HAIR)])
     S.guests.append((b, 420, "ballpark"))
 
 

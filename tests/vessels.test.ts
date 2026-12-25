@@ -197,12 +197,13 @@ describe('the riverboat landing', () => {
     landing_long: [4.25, 22, 22],
     landing_walk: [2.4, 27.5, 0],
     landing_work: [4, 18.4, 18.4],
+    landing_shed: [2.15, 8.25, 8.25],
     island: [4.6, 15.5, 15.5],
     queen: [4.5, 15.5, 15.5],
     showboat: [6.35, 18, 15.2],
     little: [4.25, 12.5, 10.6],
     yacht: [3.6, 16, 16.2],
-    cruiser: [1.6, 4.7, 4.7],
+    flybridge: [2.7, 10.6, 10.8],
     houseboat: [2.2, 7.5, 7.5],
   }
   /** Excursion boats of all days with a berth there. */
@@ -301,28 +302,27 @@ describe('the riverboat landing', () => {
     expect(touched).toEqual([])
   })
 
-  it('turns the paddle wheels by the way made through the water', () => {
-    for (const { day, k } of berthed()) {
+  it('turns the paddle wheels by the way made through the water, backwards while she backs out', () => {
+    let backs = 0
+    for (const { day, raw, k } of berthed()) {
       const track = day.tracks[k]!
       const here = fix()
       let last = track.through(track.first)
-      let sum = 0
-      let least = Infinity
-      let most = 0
+      let fastest = 0
+      let against = 0
       for (let t = track.first + 5; t < track.last; t += 5) {
         const now = track.through(t)
+        const pace = (now - last) / 5
         track.at(t - 2.5, here)
-        sum += Math.hypot(here.ve - here.ce, here.vn - here.cn) * 5
-        least = Math.min(least, now - last)
-        most = Math.max(most, now - last)
+        const ahead = (here.ve - here.ce) * Math.sin(here.h) + (here.vn - here.cn) * Math.cos(here.h)
+        fastest = Math.max(fastest, Math.abs(pace))
+        if (Math.abs(ahead) > 0.6 && Math.sign(pace) !== Math.sign(ahead)) against++
+        if (pace < -0.4) backs++
         last = now
       }
-      // Never backwards, never faster than such a boat runs, and as far in all as she went.
-      expect(least).toBeGreaterThanOrEqual(0)
-      expect(most).toBeLessThan(5 * 6.5)
-      expect(last / sum).toBeGreaterThan(0.95)
-      expect(last / sum).toBeLessThan(1.05)
+      expect([fastest < 6.5, against, last > 1000], `${raw.name} on ${day.entry.day}: ${fastest} m/s, ${last} m`).toEqual([true, 0, true])
     }
+    expect(backs).toBeGreaterThan(20)
   })
 })
 

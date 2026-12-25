@@ -226,7 +226,7 @@ export class Bridges implements System {
       else if (kind === 'green') f.add({ ...at, size: 0.12, color: TINT.green, candela: 26, power: ALWAYS, ...(b ? { dir: [0, 0, b] as const, cone: -0.1, spill: 0.03 } : {}) })
       else if (kind === 'path') f.add({ ...at, size: 0.05, color: TINT.ledWarm, candela: 40, dir: [0, -1, 0], cone: 0.35, spill: 0.12, power: WITH_LAMPS })
       else if (kind === 'portal') f.add({ ...at, size: 0.1, color: TINT.led, candela: 420, dir: [0, -1, 0], cone: 0.1, spill: 0.2, power: WITH_LAMPS })
-      else if (kind === 'globe') f.add({ ...at, size: 0.16, color: TINT.ledWarm, candela: 70, power: WITH_LAMPS })
+      else if (kind === 'globe') f.add({ ...at, size: 0.2, color: TINT.ledWarm, candela: 42, power: WITH_LAMPS })
     }
     f.end()
   }

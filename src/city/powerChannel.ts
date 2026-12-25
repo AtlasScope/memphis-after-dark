@@ -17,6 +17,7 @@ import {
   orderOn,
   peakOfDay,
   plantMW,
+  stormOf2003,
   temperatureC,
   temperatureIsMeasured,
 } from './power'
@@ -55,7 +56,8 @@ const DATED: readonly { ms: number; title: string; detail: string; basis: Basis;
   {
     ms: STORM_MS,
     title: '338,000 customers lose power',
-    detail: 'A line of storms crosses the county in half an hour. More than 80 percent of the customers are dark. Over 1,300 poles have to be repaired or replaced, and the last homes wait two weeks.',
+    detail:
+      'A line of storms crosses the county in half an hour. More than 80 percent of the customers are dark. Over 1,300 poles have to be repaired or replaced, and the last homes wait two weeks.',
     basis: 'observed',
     view: POWER_VIEWS.city,
     hours: 12,
@@ -91,7 +93,8 @@ const DATED: readonly { ms: number; title: string; detail: string; basis: Basis;
   ).map(([y, m, d, n]) => ({
     ms: fromLocal(y, m, d),
     title: n ? `Deadline: no more than ${n} temporary turbines` : 'Deadline: no temporary turbine is left',
-    detail: 'From the order that the state of Mississippi and the company signed in July 2026 for the plant in Southaven. The 41 permanent turbines that the state approved there are not part of it.',
+    detail:
+      'From the order that the state of Mississippi and the company signed in July 2026 for the plant in Southaven. The 41 permanent turbines that the state approved there are not part of it.',
     basis: 'simulated' as const,
     view: POWER_VIEWS.southaven,
   })),
@@ -127,14 +130,19 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
       out.push({
         label: 'Without power',
         value: ms < COUNTED ? `${Math.round(100 * levers.outage)} percent of the city` : `${customersDark(ms, levers).toLocaleString('en-US')} customers`,
-        basis: Math.abs(ms - STORM_MS - 7 * DAY) < 8 * DAY ? 'reconstructed' : 'simulated',
+        basis: levers.outage < 0.9 && Math.abs(levers.outage - stormOf2003((ms - STORM_MS) / DAY)) < 0.03 ? 'reconstructed' : 'simulated',
         note: `${ms < COUNTED ? '' : `Of about ${round(customers(ms), 1000)} that MLGW supplies. `}Around every substation the districts go dark one after the other.`,
       })
     if (one.compute > 0) {
       const both = two.compute > 0
       const running = one.turbinesRunning + two.turbinesRunning
       const standing = one.turbinesStanding + two.turbinesStanding
-      out.push({ label: both ? 'Both Colossus sites' : 'Colossus 1', value: megawatts(one.demand + two.demand), basis: one.basis, note: both ? two.note : one.note })
+      out.push({
+        label: both ? 'Both Colossus sites' : 'Colossus 1',
+        value: megawatts(one.demand + two.demand),
+        basis: levers.outage > 0.5 ? 'simulated' : one.basis,
+        note: `${both ? two.note : one.note}${levers.outage > 0.5 ? ' With the big lines down, the computers are assumed to run on whatever the turbines on the site can make.' : ''}`,
+      })
       if (one.curtailed || two.curtailed) {
         const now = one.tva + two.tva
         const usual = colossus1(ms - 12 * HOUR, levers).tva + colossus2(ms - 12 * HOUR, levers).tva
@@ -190,10 +198,16 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
       const top = Math.max(peak.mw * (1 - levers.outage), 0)
       const why =
         warmth > 27
-          ? `It is ${fahrenheit(warmth)} and the air conditioners of a whole county run.`
+          ? p.year < 1953
+            ? `It is ${fahrenheit(warmth)}, but hardly any home has air conditioning yet.`
+            : p.year < 1970
+              ? `It is ${fahrenheit(warmth)}, and more homes have air conditioning every year.`
+              : `It is ${fahrenheit(warmth)} and the air conditioners of a whole county run.`
           : warmth < 8
-            ? `It is ${fahrenheit(warmth)} and the heaters run.`
-            : 'On a mild day lights, stoves and screens make the top.'
+            ? p.year < 1953
+              ? `It is ${fahrenheit(warmth)}, but most homes are heated with coal or gas.`
+              : `It is ${fahrenheit(warmth)} and the heaters run.`
+            : `On a mild day lights${p.year < 1953 ? ' and stoves' : ', stoves and screens'} make the top.`
       if (p.year === 2007 && p.month === 8 && p.day === 15)
         add(`peak-${key}`, {
           ms: peak.ms,
@@ -202,11 +216,14 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
           basis: 'observed',
           view: POWER_VIEWS.city,
         })
-      else
+      else if (levers.outage < 0.99)
         add(`peak-${key}`, {
           ms: peak.ms,
           title: `Demand peaks at ${megawatts(top)}`,
-          detail: `${why} That is ${Math.round((100 * top) / RECORD_MW)} percent of the record of August 2007.`,
+          detail:
+            dark > 1000
+              ? `It is ${fahrenheit(warmth)}. With power for everybody it would be ${megawatts(peak.mw)}.`
+              : `${why} That is ${Math.round((100 * top) / RECORD_MW)} percent of the record of August 2007.`,
           basis: 'simulated',
           view: POWER_VIEWS.city,
         })
@@ -217,7 +234,10 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
         add(`dark-${key}`, {
           ms: dusk,
           until: lampsAt(fromLocal(p.year, p.month, p.day + 1, 12), true),
-          title: noon < COUNTED ? `Night falls and ${Math.round(100 * levers.outage)} percent of the city has no power` : `Night falls on ${dark.toLocaleString('en-US')} customers without power`,
+          title:
+            noon < COUNTED
+              ? `Night falls and ${Math.round(100 * levers.outage)} percent of the city has no power`
+              : `Night falls on ${dark.toLocaleString('en-US')} customers without power`,
           detail: 'Their street lights, signals and windows stay dark. Crews first mend the lines that serve the most people, so small groups of homes wait longest.',
           basis: 'simulated',
           view: POWER_VIEWS.city,
@@ -226,17 +246,18 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
         add(`lamps-${key}`, {
           ms: dusk,
           title: 'The street lights come on',
-          detail: `Each lamp has its own photocell, so they light one by one as the sky dims. MLGW counted ${T.STREET_LIGHTS.toLocaleString('en-US')} of them in 2024.`,
+          detail: `${p.year < 1970 ? 'They light street by street' : 'Each lamp has its own photocell, so they light one by one'} as the sky dims. MLGW counted ${T.STREET_LIGHTS.toLocaleString('en-US')} of them in 2024.`,
           basis: 'simulated',
           view: POWER_VIEWS.streets,
         })
-      add(`dawn-${key}`, {
-        ms: dawn,
-        title: 'The street lights go out',
-        detail: `The photocells see enough sky.${demandMW(dawn + 2 * HOUR, levers) > demandMW(dawn, levers) * 1.02 ? ' The city wakes up and draws more power by the minute.' : ''}`,
-        basis: 'simulated',
-        view: POWER_VIEWS.streets,
-      })
+      if (levers.outage < 0.99)
+        add(`dawn-${key}`, {
+          ms: dawn,
+          title: 'The street lights go out',
+          detail: `${p.year < 1970 ? 'The sky is bright enough.' : 'The photocells see enough sky.'}${demandMW(dawn + 2 * HOUR, levers) > demandMW(dawn, levers) * 1.02 ? ' The city wakes up and draws more power by the minute.' : ''}`,
+          basis: 'simulated',
+          view: POWER_VIEWS.streets,
+        })
 
       const order = orderOn(noon, levers)
       if (order) {
@@ -246,18 +267,19 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
         const less = colossus1(before, levers).tva + second - colossus1(middle, levers).tva - colossus2(middle, levers).tva
         const who = second > 50 ? 'both Colossus sites take' : 'Colossus 1 takes'
         const live = second > 50 ? 'live' : 'lives'
-        add(`order-${key}`, {
-          ms: order.from,
-          until: order.until,
-          title: 'Data centers are asked to cut back',
-          detail: `Within half an hour ${who} ${megawatts(less)} less from the lines and ${live} on batteries and turbines. MLGW gave 15 such orders in 2026 up to September 1 and did not name the days; this one is a guess.`,
-          basis: 'simulated',
-          view: POWER_VIEWS.allen,
-        })
+        // With the lines down there is nothing left to give up
+        if (less > 20)
+          add(`order-${key}`, {
+            ms: order.from,
+            until: order.until,
+            title: 'Data centers are asked to cut back',
+            detail: `Within half an hour ${who} ${megawatts(less)} less from the lines and ${live} on batteries and turbines. MLGW gave 15 such orders in 2026 up to September 1 and did not name the days; this one is a guess.`,
+            basis: 'simulated',
+            view: POWER_VIEWS.allen,
+          })
       }
     }
-    for (const d of DATED)
-      add(`dated-${d.ms}`, { ms: d.ms, title: d.title, detail: d.detail, basis: d.basis, view: d.view, ...(d.hours ? { until: d.ms + d.hours * HOUR } : {}) })
+    for (const d of DATED) add(`dated-${d.ms}`, { ms: d.ms, title: d.title, detail: d.detail, basis: d.basis, view: d.view, ...(d.hours ? { until: d.ms + d.hours * HOUR } : {}) })
     return out
   }
 

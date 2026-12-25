@@ -10,6 +10,8 @@ import { TRIP, type CoreWindow } from './traffic.core'
 /** Seconds that a change takes, and metres that can be made up in it without anybody noticing. */
 const CHANGE = 12
 const NEAR = 14
+/** Metres that somebody who stands may be put back in that time, so slowly that nobody sees it. */
+const BACK = 0.9
 
 const key = (w: CoreWindow, k: number): number => w.route[k]! * 4294967296 + w.id[k]!
 
@@ -59,7 +61,7 @@ export function seam(before: CoreWindow, after: CoreWindow, seconds: number): Co
     // Where the new version is when the window ends: nobody may be farther along by then
     const goal = after.metres[Math.min(fb + seconds, after.first[k + 1]! - 1)]!
     for (let q = from; q < Math.min(to, seconds - CHANGE); q++) {
-      if (before.metres[fa + q]! > goal) break
+      if (before.metres[fa + q]! > goal + BACK) break
       const off = Math.abs(before.metres[fa + q]! - after.metres[fb + q]!) + Math.abs(q - mid) * 0.004
       if (off < best) {
         best = off
@@ -89,8 +91,8 @@ export function seam(before: CoreWindow, after: CoreWindow, seconds: number): Co
         m = Number.isNaN(a) ? b : a + (b - a) * u * u * (3 - 2 * u)
         if (q <= seconds) m = Math.min(m, Math.max(goal, last))
       }
-      // Nobody rolls back: he waits until the other version of himself has come
-      last = metres[q - begin] = Math.max(m, last)
+      // Nobody drives back: he waits until the other version of himself has come
+      last = metres[q - begin] = Math.max(m, last - BACK / (CHANGE - 1))
     }
     parts.push({ w: after, k, from: begin, metres, flags: (after.flags[k]! & ~TRIP.begins) | (begin > 0 ? TRIP.begins : 0) })
   }

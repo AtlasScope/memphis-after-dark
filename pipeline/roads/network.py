@@ -503,6 +503,14 @@ def tracks(parts):
     return R, top
 
 
+def ruler(p, keep, steps):
+    """Turns metres on the plan of a line into metres as the browser counts them: from point to point of what is written
+    (`keep`, rounded to `steps`), uphill and downhill. On forty kilometres of track that makes a metre or two."""
+    q = np.round(p[keep] / steps) * steps
+    s, m = arc(p[:, :2])[keep], np.r_[0, np.cumsum(np.sqrt((np.diff(q, axis=0) ** 2).sum(1)))]
+    return lambda x: float(np.interp(x, s, m))
+
+
 def switches(R):
     """Where one line ends at another: (line, end) runs on into (line, s) forwards or backwards."""
     place = {}
@@ -724,7 +732,8 @@ def write(E, nodes, control, L, lamps, group, R, top, gates, points):
     T.add("rail.x", P[:, 0], 0.02, True)
     T.add("rail.y", P[:, 1], 0.02, True)
     T.add("rail.h", P[:, 2], 0.01, True)
-    sw = switches(R)
+    on = [ruler(np.column_stack([l["p"], h]), k, np.array([0.02, 0.02, 0.01])) for l, h, k in zip(R.lines, top, keep)]
+    sw = [(a, on[a](s), f, b, on[b](t), g) for a, s, f, b, t, g in switches(R)]
     for k, c in enumerate(("track", "at", "forward", "to", "enter", "onward")):
         T.add(f"switch.{c}", [x[k] for x in sw], 0.02 if c in ("at", "enter") else 1.0, True)
     # gates
@@ -740,11 +749,11 @@ def write(E, nodes, control, L, lamps, group, R, top, gates, points):
     T.add("gate.flags", [(1 if g["gates"] else 0) | (2 if g["lamps"] else 0) for g in gates])
     T.add("gate.tracks", [len(g["tracks"]) for g in gates])
     T.add("guard.track", [k for g in gates for k, _ in g["tracks"]], wide=True)
-    T.add("guard.at", [s for g in gates for _, s in g["tracks"]], 0.05, True)
+    T.add("guard.at", [on[k](s) for g in gates for k, s in g["tracks"]], 0.05, True)
     # trolley stops
     S = stops_of(R, points)
     T.add("stop.track", [s[0] for s in S], wide=True)
-    T.add("stop.at", [s[1] for s in S], 0.05, True)
+    T.add("stop.at", [on[s[0]](s[1]) for s in S], 0.05, True)
     T.add("stop.name", [names.setdefault(s[2], len(names)) for s in S], wide=True)
     b = joints(E, L)
     T.info["bridges"] = [dict(lane=a, ours=new[k], leaves=x) for a, k, x, _ in b]
@@ -875,7 +884,7 @@ def meeting(lines):
     for i, l in enumerate(lines):
         for q, s in ((ends[i, 0], 0.0), (ends[i, 1], l["g"].length)):
             pt = shapely.Point(q)
-            near = [j for j in tree.query(shapely.buffer(pt, 5.0)) if j != i]
+            near = [j for j in tree.query(pt, predicate="dwithin", distance=6.0) if j != i]
             d = shapely.distance(geo[near], pt) if near else []
             pairs = sorted(zip(d, near))
             if l["kind"] == SIDEWALK:  # goes on in the next block of the build, or round the corner
@@ -925,7 +934,8 @@ def walks(parts, E, lamps, group):
                 best = min(other, key=lambda x: abs((a - lamps[n]["axes"][x] + 90) % 180 - 90)) if other else 3
                 l["signal"], l["axis"] = n + 1, best
         lit += l["signal"] > 0
-    J = meeting(L)
+    on = [ruler(np.column_stack([l["p"], l["h"]]), np.arange(len(l["p"])), np.array([0.05, 0.05, 0.02])) for l in L]
+    J = [(a, on[a](s), b, on[b](t)) for a, s, b, t in meeting(L)]
     T = Table(b"MNT1", note="Sidewalks, paths and crossings downtown. Written by pipeline/roads/network.py, read by src/city/network.ts.")
     T.add("walk.points", [len(l["p"]) for l in L], wide=True)
     T.add("walk.kind", [l["kind"] for l in L])
