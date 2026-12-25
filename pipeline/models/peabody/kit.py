@@ -507,6 +507,32 @@ def lid(b, shape, y, holes=(), down=False, **kw):
     return b
 
 
+LEAFY = 1950.0  # added to both uv of PLANTING it makes solid.frag.glsl draw the small leaves of a clipped shrub
+
+
+def shrub(b, at, profile, sides=10, color=(48, 66, 38), rough=0.05, seed=1):
+    """A clipped or close-grown evergreen: a solid of revolution with small leaves and a slightly uneven skin. at: its foot as
+    (right, up, back), profile: (radius, height) from the bottom up."""
+    pr, a = np.asarray(profile, float), np.arange(sides + 1) * 2 * np.pi / sides
+    r = pr[:, :1] * (1 + rough * np.random.default_rng(seed).normal(size=(len(pr), sides + 1)))
+    r[:, -1] = r[:, 0]
+    t = np.gradient(pr, axis=0)
+    t /= np.linalg.norm(t, axis=1)[:, None]
+    high = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pr, axis=0), axis=1))])
+    flat = np.ones(sides + 1)
+    p = np.stack([r * np.cos(a), pr[:, 1:] * flat, r * np.sin(a)], 2) + np.asarray(at, float)
+    n = np.stack([t[:, 1:] * np.cos(a), -t[:, :1] * flat, t[:, 1:] * np.sin(a)], 2)
+    uv = np.stack([np.tile(a * pr[:, 0].max(), (len(pr), 1)), high[:, None] * flat], 2) + LEAFY
+    k = (np.arange(len(pr) - 1)[:, None] * (sides + 1) + np.arange(sides)).ravel()
+    w = sides + 1
+    b.add(p.reshape(-1, 3), n.reshape(-1, 3), np.concatenate([np.stack([k, k + w, k + w + 1], 1), np.stack([k, k + w + 1, k + 1], 1)]), uv=uv.reshape(-1, 2), color=color, mat=PLANTING)
+
+
+def ball(r, n=6):
+    """Profile of a clipped ball that touches the ground of its own axes."""
+    return [(r * np.cos(q), r + r * np.sin(q)) for q in np.linspace(-np.pi / 2, np.pi / 2, n + 1)]
+
+
 def grasses(S, plan, high=0.95, pitch=0.5, color=(140, 126, 90), seed=5):
     """A bed of tall ornamental grass: a dense low mass for the look from afar, and in the fine mesh a fountain of thin bent
     blades to every half metre."""

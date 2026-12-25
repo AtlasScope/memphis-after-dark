@@ -191,7 +191,7 @@ def pavilion(S):
         q = round(w * 32) / 32
         for k, (y0, y1) in enumerate(tiers):
             h = round((y1 - y0) * 32) / 32
-            win = pane | dict(bay=q, storey=h, w=q - 0.5, h=h - 0.1, mull=((q - 0.5) / 3, 0.62), level=(0.0095, 0.0016, 0.0006)[k], seed=seed + 0.1 * k)
+            win = pane | dict(bay=q, storey=h, w=q - 0.5, h=h - 0.1, mull=((q - 0.5) / 3, 0.62), level=(0.0095, 0.0007, 0.0002)[k], seed=seed + 0.1 * k)
             if k == 0:  # white doors under the canopy
                 doors = (1, 5) if bays == 7 else (1, 3)
                 for a, c in ((0, doors[0]), (doors[1], bays)):
@@ -569,14 +569,14 @@ def fans(S, front, taken):
     while the arena wears its evening dress. A photograph of a wet game night shows such a crowd; who stands where is invented."""
     b, rng = MeshBuilder("arena-fans"), np.random.default_rng(901)
     poses = [figures.standing(*q) for q in ((0.0, 0.0), (0.12, 0.0), (0.22, 0.0), (0.1, 0.7), (-0.18, 0.35), (-0.08, 0.0))]
-    coats = figures.COATS + [(24, 32, 66), (24, 32, 66), (70, 98, 140)]  # blue is worn a little more often here
+    coats, caps = figures.COATS + [(36, 41, 58), (36, 41, 58), (88, 106, 130)], figures.HAIR[:6] + [(36, 41, 58), (36, 41, 58), (30, 31, 34)]  # the home side wears blue
     here = []
 
     def one(p, facing, loose=0.25):
         p, y = np.asarray(p), float(S.ground([p])[0]) + 0.07
         a = np.arctan2(facing[1], facing[0]) + rng.normal(0, loose)
         b.ground = y - 0.05
-        figures.put(b, poses[rng.integers(6)], p, (np.cos(a), np.sin(a)), y, [c[rng.integers(len(c))] for c in (coats, figures.TROUSERS, figures.SKIN, figures.HAIR, [(26, 26, 28), (70, 52, 38), (196, 194, 188)])])
+        figures.put(b, poses[rng.integers(6)], p, (np.cos(a), np.sin(a)), y, [c[rng.integers(len(c))] for c in (coats, figures.TROUSERS, figures.SKIN, caps, [(26, 26, 28), (70, 52, 38), (196, 194, 188)])])
         here.append(p)
 
     for s in (11.0, 16.4, 22.2, 28.0, 33.6):  # one line to every pair of open doors

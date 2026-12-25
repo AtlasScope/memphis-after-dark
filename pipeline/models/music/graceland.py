@@ -404,6 +404,7 @@ def terrace(S, M, f):
             q = P(c + s * (3.05 if r > 0.6 else 4.3), o)
             turned(b, q, [(r * 0.7, BASE - 0.1), (r, BASE + h * 0.45), (r * 0.8, BASE + h * 0.8), (0.0, BASE + h)], 10, color=dark, mat=PLANTING, mark=LEAFY)
     walk = [P(s, o) for s, o in smooth([(c - 3.2, 3.9), (c - 5.2, 3.75), (c - 7.6, 3.4), (c - 10.0, 3.9), (c - 13.0, 5.6)], 0.7)]
+    S.keep(shapely.LineString(walk).buffer(0.75, cap_style="flat"))
     ribbon(b, walk, 1.5, lambda q: np.maximum(GROUND.many(np.asarray(q) + S.origin), BASE - 0.5), 0.06, color=(120, 80, 67), mat=BRICK)
 
 

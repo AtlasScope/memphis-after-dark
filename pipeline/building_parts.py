@@ -407,17 +407,20 @@ def measure(g, parts, z, use, tall):
         if np.hypot(p["b"], p["c"]) > 1.5 or t.max() > np.percentile(h, 96) + 1.0 or t.min() < np.percentile(h, 4) - 1.6:
             p.update(a=a, b=0.0, c=0.0)
         p["rough"] = float(np.median(np.abs(h - p["a"] - p["b"] * x - p["c"] * y)))
+        p["leaf"] = float((g.cls[r] == 5).mean())
         p["ground"] = float(np.median(g.ground[c]))
         ce = np.asarray(p["poly"].representative_point().coords[0])
         p["h"] = p["a"] + p["b"] * ce[0] + p["c"] * ce[1] - p["ground"]
         out.append(p)
     out = [p for p in tidy(out) if not p.get("small") and p["h"] >= tall]
     # A piece that is ragged all over and stands above its calm neighbours is the crown of a tree that hangs over the roof.
-    calm = [p for p in out if p.get("rough", 0) < 0.6]
+    # So is one that the survey calls leaves for a good part: from above some crowns are as smooth as a dome.
+    leafy = lambda p: p.get("leaf", 0) > 0.3
+    calm = [p for p in out if p.get("rough", 0) < 0.6 and not leafy(p)]
     if calm:
         usual = float(np.average([p["h"] for p in calm], weights=[p["area"] for p in calm]))
         for p in out:
-            if p.get("rough", 0) > 1.0 and p["h"] > usual + 2.5 and p["h"] < 32:
+            if p.get("rough", 0) > (0.3 if leafy(p) else 1.0) and p["h"] > usual + 2.5 and p["h"] < 32:
                 q = max(calm, key=lambda q: p["poly"].intersection(q["poly"].buffer(0.05)).length + q["area"] * 1e-4)
                 p.update(a=q["a"], b=q["b"], c=q["c"], h=q["h"], ground=q["ground"], crown=True)
     return out

@@ -10,6 +10,7 @@ import { clack, crossingBell, crossingCall, fogSignal, gong, hoof, rolling, sque
 import { brushSwirl, brushTap, hat, hatFoot, kick, rim, shaker } from './synth/kit'
 import { room, type Room } from './synth/rooms'
 import { bell, siren } from './synth/signals'
+import { step, type Shoe } from './synth/steps'
 import { cheer, crowd, halt, highway, hum, joint, mains, skates, spray, tyres } from './synth/town'
 import { vibes } from './synth/vibes'
 import { fountain, laps, paddle, rain, rainOnWater, screws, wash } from './synth/water'
@@ -40,6 +41,7 @@ export interface Orders {
   hoof: { seed: number }
   brake: { seed: number }
   halt: { seed: number }
+  step: { seed: number; shoe: Shoe }
   bell: { seed: number }
   horn: { seed: number; brisk: boolean }
   fog: { seed: number }
@@ -129,6 +131,7 @@ const RECIPES: Recipes = {
   hoof: (o) => hoof(16000, o.seed),
   brake: (o) => airBrake(24000, o.seed),
   halt: (o) => halt(24000, o.seed),
+  step: (o) => step(24000, o.seed, o.shoe),
   bell: () => bell(16000),
   horn: (o) => crossingCall(24000, o.seed, o.brisk),
   fog: () => fogSignal(12000),

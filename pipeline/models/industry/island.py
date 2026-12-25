@@ -107,8 +107,8 @@ def east():
     shell(w.b, w.p(-2882, -4877, 0), [(4.6, -8), (4.6, 12.4), (0.02, 12.6)], 18, color=(120, 96, 78), mat=11, smooth=False)
     # Mid-South Milling and its three bins.
     for e, n in ((-2768, -4737), (-2754, -4731), (-2754, -4745)):
-        w.tank(e, n, 7.6, 17.5, "cone", rise=3.6, color=(150, 156, 158), top_color=(156, 160, 160), stair=False, girder=False)
-    w.hall([(-2692, -4716), (-2673, -4709), (-2656, -4759), (-2676, -4771)], 8.2, wall=(214, 214, 206), roof=(74, 84, 98), pitch=2.4, doors=2)
+        w.tank(e, n, 7.6, 17.5, "cone", rise=3.6, color=(196, 200, 200), top_color=(204, 208, 206), stair=False, girder=False)
+    w.hall([(-2692, -4716), (-2673, -4709), (-2656, -4759), (-2676, -4771)], 8.2, wall=(214, 214, 206), roof=(208, 210, 206), pitch=2.4, doors=2)
     # ADM's river terminal and the asphalt works beside it.
     farm(w, (-3220, -4840, -3100, -4700))
     farm(w, (-3365, -4860, -3265, -4715))
@@ -133,7 +133,7 @@ def east():
     w.hall(long, 6.6, wall=(178, 176, 166), roof=(112, 118, 122), pitch=10.2, mat=11)
     w.hall([(-3516, -4920), (-3435, -4866), (-3412, -4902), (-3494, -4953)], 6.4, wall=(182, 178, 168), roof=(120, 126, 130), pitch=9.6, mat=11)
     w.hall([(-3665, -4836), (-3645, -4824), (-3607, -4880), (-3627, -4893)], 7.0, wall=(196, 194, 184), roof=(196, 196, 188), pitch=1.6, doors=3)
-    w.hall([(-3667, -4918), (-3658, -4912), (-3644, -4936), (-3652, -4942)], 6.0, roof=(120, 126, 130), pitch=1.0)
+    w.hall([(-3664, -4917), (-3658, -4912), (-3633, -4941), (-3639, -4946)], 5.0, roof=(120, 126, 130), pitch=1.0)
     top = float(level(-3527, -4952))
     lattice(w, -3527, -4953, 5.6, 5.6, top, top + 21.5, 0.75, step=4.3, color=(140, 146, 146))
     bridge(w, (-3527, -4953, top + 18.6), (-3611, -4888, top + 18.2), 2.6, 2.4, skin=(150, 156, 156), bents=34, lamps=40)
@@ -150,17 +150,21 @@ def east():
         quads(w.b, [[w.p(*(m + d * i + o * j), y + (4.4 if abs(k) else 2.0)) for i, j, k in ((-9, -4, 1), (-3, -4, 1), (-3, 3, 1), (-9, 3, 1))]], color=(92, 88, 82), both=True)
         shell(w.b, w.p(*(m - d * 6 - o * 0.5), 0), [(0.7, y + 1.2), (3.4, y + 4.4)], 4, color=(120, 116, 108), mat=1, smooth=False)
     w.tank(-3608.4, -5024, 18.8, 19.4, "cone", rise=4.6, color=WHITE, stair=1.2)
-    w.tank(-3566, -5009, 11.4, 21.5, "cone", rise=2.4, color=(128, 82, 62), top_color=(136, 92, 70), stair=2.4)
     w.tank(-3625, -4979, 9.0, 14.8, "cone", rise=0.8, color=WHITE)
     w.tank(-3618.7, -5066.2, 10.0, 12.6, "cone", rise=0.6, color=WHITE)
-    w.tank(-3656, -4930, 13.4, 8.2, "cone", rise=1.0, color=(196, 198, 192))
-    w.drums(np.array([-3640, -3636, -3632, -3628]), np.array([-5036, -5033, -5030, -5027.0]), 21, 1.6, 140, 2.4, color=WHITE)
-    w.drums(np.array([-3634, -3630, -3626]), np.array([-5005, -5002, -4999.0]), 17, 1.5, 140, 2.4, color=WHITE)
+    w.drums(np.array([-3625.6, -3622.1]), np.array([-4996.9, -5001.3]), 28, 1.7, 52, 2.4, color=WHITE)
+    w.drums(np.array([-3632.7, -3628.8, -3624.8]), np.array([-5051.9, -5050.3, -5047.9]), 16.5, 1.7, 145, 2.4, color=WHITE)
     jetty(w, (-3588, -5046), (-3507, -5142), pipes=3, feet=4)
     platform(w, -3505, -5145, 9, 6, 0.9, 13.6)
     # Trillogist: a small terminal for dark oils.
-    for e, n, r, h in ((-3702, -5091, 7.4, 13), (-3669, -5104, 7.6, 14.6), (-3654, -5092, 7.8, 14.6), (-3683, -5115, 7.6, 13), (-3673, -5085, 5.2, 12)):
-        w.tank(e, n, r, h, "cone", rise=0.7, color=(72, 74, 76), top_color=(86, 88, 90))
+    steel, dark = ((176, 180, 180), (186, 190, 190)), ((84, 88, 92), (98, 102, 106))
+    for e, n, r, h in ((-3651.4, -5091.9, 7.4, 14.6), (-3665.2, -5102.2, 7.3, 14.6), (-3681.5, -5114.4, 7.3, 13), (-3698.5, -5105.4, 5.0, 12), (-3745.2, -5015.1, 3.2, 9), (-3747.5, -5023.8, 3.2, 9),
+                       (-3737.3, -5024.6, 3.0, 8), (-3755.5, -5041.7, 3.5, 10), (-3746.0, -5055.5, 4.0, 11), (-3737.6, -5066.6, 4.2, 11), (-3728.2, -5078.9, 4.2, 11), (-3700.0, -5084.3, 4.0, 11),
+                       (-3686.6, -5085.3, 2.0, 8), (-3709.5, -5091.1, 4.0, 11), (-3692.1, -5094.3, 4.0, 11), (-3677.9, -5090.3, 4.0, 11), (-3668.7, -5083.7, 4.0, 11), (-3658.4, -5076.9, 4.2, 11), (-3686.3, -5100.1, 2.4, 8)):
+        k = dark if n in (-5015.1, -5023.8, -5102.2, -5105.4) else steel
+        w.tank(e, n, r, h, "cone", rise=r * 0.28, color=k[0], top_color=k[1], stair=r > 6, girder=False)
+    w.hall([(-3721, -5010), (-3705, -5033), (-3716, -5040), (-3732, -5017)], 6.0, wall=(186, 184, 176), roof=(168, 174, 180), pitch=1.6, doors=2)
+    w.frame(-3745, -5048, -3733, -5032, (5, 10, 15), fill=1.0, bay=6)
     jetty(w, (-3630, -5168), (-3597, -5212), pipes=3, feet=4)
     platform(w, -3594, -5216, 11, 6, 0.95, 13.4)
     arms(w, -3591, -5218, 13.4, 0.95, 1)
@@ -197,7 +201,9 @@ def middle():
     boxes(w.b, w.p(-4224, -5495, g + 49), (3, 4, 4), heading=run, color=(170, 172, 168))
     w.lamp(-4224, -5495, g + 52, "led", 500)
     w.tank(-4235, -5487.5, 4.8, 22, "cone", rise=2.6, color=(196, 200, 198), stair=False, girder=False, base=g)
-    silos(w, -4187, -5521.5, run, 5, 2, 5.0, 27.4, gallery=(3.6, 4.4), color=(214, 210, 198), base=g, house=None)
+    for e, n, r in ((-4204.5, -5510.5, 7.8), (-4191.2, -5519.2, 7.8), (-4176.2, -5529.0, 7.8), (-4164.6, -5536.6, 4.8)):
+        w.tank(e, n, r, 27.2, "cone", rise=1.1, color=(206, 202, 190), top_color=(216, 214, 206), stair=False, girder=False, base=g)
+    bridge(w, (-4211, -5506, g + 31.5), (-4163, -5537, g + 31.5), 2.2, 2.2, color=(186, 190, 188), bents=200, lamps=16)
     bridge(w, (-4197, -5478, g + 33), (-4211, -5503, g + 30), 2.2, 2.2, skin=(176, 178, 172), bents=200, lamps=0)
     # The covered belt to the river and the loading tower with its telescopic spout.
     bridge(w, (-4164, -5537, g + 13), (-4066, -5603, 34), 3.0, 2.8, skin=(190, 192, 186), bents=30, lamps=26)
@@ -231,6 +237,19 @@ def middle():
     pipeway(w, [(-4440, -5884), (-4452, -5855), (-4420, -5830)], 4)
     pipeway(w, [(-4640, -6135), (-4575, -6100), (-4545, -6045), (-4430, -6010), (-4400, -5985)], 6)
     w.rack([(-4358, -5916), (-4398, -5990), (-4356, -6014)], 3.0, (4.2,), lamps=22, trays=0, drops=0.1)
+    # Three clusters of small upright kettles where the oils are blended.
+    r = np.random.default_rng(1954)
+    for (e0, n0), (e1, n1), rows, tall in (((-4589, -5966), (-4556, -5977), 2, 9), ((-4552, -5982), (-4530, -5984), 2, 11), ((-4544, -5991), (-4528, -5999), 2, 9), ((-4483, -6027), (-4470, -6028), 2, 9), ((-4437, -6040), (-4424, -6043), 3, 9)):
+        long_ = float(np.hypot(e1 - e0, n1 - n0))
+        k = int(long_ / 4.9) + 1
+        side = np.array([n1 - n0, e0 - e1]) / long_
+        for i in range(k):
+            for j in range(rows):
+                e, n = np.array([e0 + (e1 - e0) * i / max(1, k - 1), n0 + (n1 - n0) * i / max(1, k - 1)]) + side * j * 5.0
+                c = tuple(int(v) for v in r.choice([[92, 96, 100], [118, 120, 120], [206, 206, 200], [132, 74, 62], [150, 132, 108]]))
+                w.tank(e, n, r.uniform(1.7, 2.2), tall + r.uniform(-1.5, 1.5), "cone", rise=0.6, color=c, stair=False, girder=False)
+    w.frame(-4574, -5994, -4560, -5982, (4.5, 9), fill=0.8, bay=6)
+    w.hall([(-4567, -5981), (-4555, -5973), (-4548, -5984), (-4560, -5992)], 5.4, roof=(206, 208, 204), pitch=0.8)
     jetty(w, (-4392, -5926), (-4263, -5983), pipes=6, y0=float(level(-4392, -5926)) + 4.2, feet=4)
     jetty(w, (-4356, -6014), (-4289, -6037), pipes=6, y0=float(level(-4356, -6014)) + 4.2, feet=4)
     platform(w, -4262, -5983, 12, 7, 0.46, 14.2)
@@ -266,7 +285,7 @@ def cement():
         shell(w.b, w.p(*q, 0), [(0.7, y + 0.8), (r, y + 3), (r, y + h), (0.3, y + h + 1.2)], 14, color=(196, 194, 186), mat=1)
     float_(w, (-4600, -6656), (-4553, -6569), 10.6, color=(186, 186, 180), rails=False, lamps=0)
     # MacroSource: a long shed for fertilizer with its belt from the dock, four concrete bins and a mixing tower.
-    shed = [(-4873, -6586), (-4857, -6565), (-4724, -6638), (-4738, -6661)]
+    shed = [(-4874, -6597), (-4856, -6566), (-4725, -6639), (-4738, -6667)]
     w.hall(shed, 7.6, wall=(176, 172, 160), roof=(116, 120, 122), pitch=8.4, doors=0, mat=11)
     f = float(level(-4760, -6655))
     bridge(w, (-4664, -6707, 13), (-4748, -6662, f + 15), 2.6, 2.4, skin=(150, 154, 152), bents=22)
@@ -282,7 +301,7 @@ def cement():
     w.tank(-4909, -6562, 15.6, 12.6, "cone", rise=0.8, color=WHITE)
     # Trumbull: asphalt, so the tanks are lagged and the heater smokes a little.
     t = float(level(-5090, -6780))
-    for e, n, r, h in ((-5119, -6710, 11, 13), (-5112, -6737, 13, 12.6), (-5074, -6790, 13, 13), (-5091, -6760, 7, 11), (-5110, -6768, 7, 11), (-5134, -6716, 5, 10), (-5136, -6741, 6, 10), (-5131, -6755, 5, 10), (-5122, -6752, 4, 12)):
+    for e, n, r, h in ((-5120, -6709, 11.6, 13), (-5113, -6736, 13, 12.6), (-5077, -6798, 13, 13), (-5094, -6761, 8.5, 11), (-5113, -6768, 8, 11), (-5134, -6716, 5, 10), (-5136, -6741, 6, 10), (-5131, -6755, 5, 10), (-5122, -6752, 4, 12)):
         w.tank(e, n, r, h, "cone", rise=0.8, color=(188, 190, 188), top_color=(196, 198, 194) if r > 8 else (120, 116, 110), base=t)
     w.heater(-5140, -6790, -5131, -6776, 9, stack=(1.1, 21.0))
     w.hall([(-5140, -6812), (-5122, -6803), (-5095, -6882), (-5114, -6891)], 6, roof=(168, 168, 162), pitch=1.4, doors=3)
@@ -319,8 +338,8 @@ def upper():
     leg(w, -5741, -7150, 38, 0.4, 3.4, base=c)
     boxes(w.b, w.p(-5749, -7144, c + 34.5), (3.4, 2.4, 3.4), color=(170, 172, 168))
     w.deck(-5749, -7144, c + 32.6, 0.4, 7.1, lamps=3)
-    w.tank(-5742, -7170, 6.4, 9, "cone", rise=2.2, color=(186, 182, 170), stair=False)
-    bridge(w, (-5749, -7146, c + 33), (-5742, -7166, c + 12), 1.8, 1.8, color=GALV, bents=200, lamps=0)
+    w.tank(-5742, -7170, 6.6, 31, "cone", rise=1.8, color=(200, 198, 190), stair=False, girder=False, base=c)  # younger than the laser survey; its height is read from its shadow
+    bridge(w, (-5749, -7146, c + 34), (-5742, -7168, c + 34), 1.8, 1.8, color=GALV, bents=200, lamps=0)
     w.hall([(-5767, -7123), (-5754, -7115), (-5752, -7119), (-5765, -7127)], 4.4, roof=(92, 100, 108), pitch=0.6)
     jetty(w, (-5732, -7188), (-5695, -7268), pipes=2, feet=5)
     float_(w, (-5716, -7294), (-5658, -7268), 11, color=(176, 172, 162), house=(10, 10, 7, 4.5, (206, 204, 196)), lamps=3)
@@ -334,8 +353,8 @@ def upper():
         w.tank(e, n, 5.4, 12.4, "cone", rise=0.6, color=(216, 216, 210))
     w.place("river-cement", "River Cement terminal", "Four concrete silos, 52 metres high with their head, hold 15,000 tons of cement that barges bring down the Mississippi.",
             "Outline from aerial pictures of June 2025, height from the 2017 laser survey, capacity from the Corps of Engineers' port series.", [(-6045, -7195), (-5985, -7195), (-5985, -7130), (-6045, -7130)], g + 53)
-    w.place("memphis-cement", "Memphis Cement terminal", "A single silo for 3,200 tons beside a loop of road, where trucks drive under and fill up.",
-            "Outline from aerial pictures of June 2025, height from the 2017 laser survey, capacity from the Corps of Engineers' port series.", [(-5765, -7180), (-5730, -7180), (-5730, -7130), (-5765, -7130)], c + 40)
+    w.place("memphis-cement", "Memphis Cement terminal", "Two silos beside a loop of road, where trucks drive under and fill up. The older one holds 3,200 tons.",
+            "Outlines from aerial pictures of June 2025, height of the older silo from the 2017 laser survey, its capacity from the Corps of Engineers' port series; the other silo is younger, its height is read from its shadow.", [(-5765, -7180), (-5730, -7180), (-5730, -7130), (-5765, -7130)], c + 40)
     return w
 
 

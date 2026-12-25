@@ -3,6 +3,17 @@ import { clamp } from '../core/math'
 import { fromLocal, localParts } from '../core/time'
 import { sunPosition } from '../geo/astronomy'
 import { ORIGIN } from '../geo/projection'
+import type { ChannelId } from '../city/types'
+
+/** The six tracks from top to bottom, lettered and colored as on the desk. The loading screen shows them before the systems have arrived. */
+export const TRACKS: Readonly<Record<ChannelId, { name: string; color: string }>> = {
+  river: { name: 'River', color: '#6FB7C9' },
+  rail: { name: 'Rail', color: '#D9A066' },
+  road: { name: 'Road', color: '#F2C14E' },
+  runway: { name: 'Runway', color: '#A78BFA' },
+  power: { name: 'Power', color: '#F26B3A' },
+  rhythm: { name: 'Rhythm', color: '#E05C8A' },
+}
 
 export interface TapeDay {
   /** Local noon at each end; 23 or 25 hours apart when the clocks change. */

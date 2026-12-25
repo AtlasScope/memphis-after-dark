@@ -39,6 +39,34 @@ test('fits the screen with targets a thumb can hit', async () => {
   }
 })
 
+test('the strip along the bottom fits every window, also with the longest date and speed on it', async () => {
+  const { page } = v
+  const size = page.viewportSize()!
+  await page.evaluate(() => {
+    const { session, clock } = (window as unknown as { mad: { session: { goTo(ms: number): void }; clock: { run(rate: number): void } } }).mad
+    session.goTo(Date.UTC(1937, 8, 23, 4, 48))
+    clock.run(-600)
+  })
+  for (const width of [320, 360, 375, 390, 430, 600, 768, 900, 940, 1024, 1180, 1440, 2560]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const row = document.querySelector('.transport-row')!
+            const shown = [...row.querySelectorAll('button')].map((b) => b.getBoundingClientRect()).filter((r) => r.width)
+            const last = Math.max(...shown.map((r) => r.right))
+            const [left, right] = ['.transport-left', '.transport-right'].map((q) => document.querySelector(q)!.getBoundingClientRect())
+            return row.scrollWidth <= row.clientWidth && last <= innerWidth && left!.right <= right!.left
+          }),
+        { message: `${width} pixels wide` },
+      )
+      .toBe(true)
+  }
+  await page.setViewportSize(size)
+  await page.getByRole('button', { name: 'Back to tonight' }).tap()
+})
+
 test('the desk is a sheet that follows the finger', async () => {
   const { page } = v
   await page.getByRole('button', { name: 'Desk', exact: true }).tap()

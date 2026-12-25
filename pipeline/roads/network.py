@@ -244,7 +244,8 @@ def lanes_of(E, trim, control):
         for x, l in enumerate(e["lanes"]):
             if l["kind"] not in ("drive", "bike"):
                 continue
-            o, w = mid(x)[[0, 1, 3]], float(abs(tr[x + 1][1, 1] - tr[x][1, 1]))
+            o, w = mid(x), float(abs(tr[x + 1][1, 1] - tr[x][1, 1]))
+            o = np.array([o[0], np.median(o) if "drawn" in e else o[1], o[-1]])
             if l["dir"] == 0:
                 q = 0.25 * w if w > 4.4 else 0.0
                 rows += [(-1, o - q, w / 2 if q else w, l), (1, o + q, w / 2 if q else w, l)]

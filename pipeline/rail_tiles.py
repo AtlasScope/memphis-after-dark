@@ -6,6 +6,8 @@ Building the street tiles takes hours, and rails are a small part of them. When 
 this writes what a full build would write: every piece of rail finds its line again by its place on the map, which stays.
 Rails set into streets keep the height of the paving, except where that belongs to a lower street beside or below a trolley.
 Running it twice changes nothing more. Needs MAD_RAW and MAD_WORK like roads.py, and rail_paths.py must follow.
+
+The lines are kept in MAD_WORK/city_rails.pkl: delete that file when roads/rail.py has changed, and allow five minutes more.
 """
 import numpy as np
 from scipy.spatial import cKDTree

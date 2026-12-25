@@ -1,13 +1,18 @@
-"""Streets that were rebuilt after the map was last drawn.
+"""Streets that no rule would guess: rebuilt after the map was last drawn, or with a promenade that looks like a lane.
 
 Riverside Drive between Beale Street and Georgia Avenue reopened on 8 September 2025: one lane each way on the bluff
 side, and beside them a lane that only leads to the car parking on the park side. The map still shows two carriageways
 with two lanes each. The kerbs were read from the aerial picture of June 2025, the lines from press photographs
 (traffic/riverside_drive_layout.json). Where along the road the groups of slanted stalls stand is assumed; their
 number is not: 88.
+
+Further north, from Adams Avenue to Beale Street, the concrete promenade above the landing lies hardly higher than the
+street and is as bare as it, so that the kerb was taken for the top of the river wall. Its lines are written down in
+riverside.json.
 """
 import json
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import shapely
@@ -106,11 +111,66 @@ def rebuilt(osm):
     return {**osm, "roads": out + ways, "areas": [*osm.get("areas", []), *islands]}
 
 
+@lru_cache
+def riverside():
+    """Sections of Riverside Drive as they were read, and the lines that begin or end between two junctions."""
+    d = json.loads((Path(__file__).parent / "riverside.json").read_text())
+    for x in d["sections"]:
+        x["tracks"], x["kerbs"] = ([shapely.LineString(v) for v in x[k]] for k in ("tracks", "kerbs"))
+    return d
+
+
+def offsets(line, q, n):
+    """How far to the right of the places q, with normals n, a line runs. Beyond its ends it keeps its distance."""
+    x = shapely.get_coordinates(shapely.line_interpolate_point(line, shapely.line_locate_point(line, shapely.points(q)))) - q
+    beside = np.abs(x[:, 0] * n[:, 1] - x[:, 1] * n[:, 0]) < 0.6
+    k = np.flatnonzero(beside)
+    return np.interp(np.arange(len(q)), k, (x * n).sum(1)[k]) if len(k) else None
+
+
+def along_river(edges):
+    """Riverside Drive from Adams Avenue to Beale Street: kerbs, lanes and lines as they were read."""
+    from . import lanes as paint
+    from .sections import arc, normals
+
+    sections = riverside()["sections"]
+    for e in edges:
+        near = [x for x in sections if x["way"] == e["way"]]
+        S, p = arc(e["p"]), e["p"]
+        if not near or p[0][1] < p[-1][1]:
+            continue
+        t = np.linspace(0, S[-1], max(2, int(S[-1] / 5) + 1))
+        on = lambda v: np.column_stack([np.interp(t, S, v[:, 0]), np.interp(t, S, v[:, 1])])
+        q, n = on(p), on(normals(p))
+        n /= np.hypot(*n.T)[:, None]
+        x = min(near, key=lambda x: x["tracks"][2].distance(shapely.Point(q[len(q) // 2])))
+        rows = [offsets(v, q, n) for v in (*x["kerbs"], *x["tracks"])]
+        if any(v is None or np.abs(v).max() > 16 for v in rows):
+            continue
+        e["L"], e["R"] = np.column_stack([t, -rows[0]]), np.column_stack([t, rows[1]])
+        e["drawn"] = [np.column_stack([t, v]) for v in rows[2:]]
+        b = np.array([np.median(v) for v in rows[2:]])
+        way = {"t": "through", "l": "left", "r": "right"}
+        e["lanes"] = [dict(kind="buffer" if c == "-" else "drive", dir={"b": -1, "f": 1, "-": 0}[c[0]], turn=frozenset(way[z] for z in c[1:]), width=float(w)) for c, w in zip(x["lanes"].split(), np.diff(b))]
+        e["fit"] = dict(b=b, proof=1.0, width=float(np.median(np.diff(b))), W=float(b[-1] - b[0]))
+        e["lines"] = [(int(k), getattr(paint, v.upper())) for k, v in x["lines"].items()]
+        e["bends"] = list(np.arange(40.0, S[-1] - 20, 40.0))
+        e["measured"], e["step"], e["painted"] = [True, True], [0.15, 0.15], True
+
+
+def strokes():
+    """Kind, points and width of the lines on Riverside Drive that no block has from end to end."""
+    from . import lanes as paint
+
+    return [(getattr(paint, x["kind"].upper()), np.array(x["line"]), 0.36 if x["kind"] == "double_yellow" else 0.12) for x in riverside()["strokes"]]
+
+
 def dress(edges):
-    """Kerbs, lanes and lines of the new street, which no rule for old streets would guess."""
+    """Kerbs, lanes and lines of these streets."""
     from . import lanes as paint
     from .sections import arc, at, normals
 
+    along_river(edges)
     mine = [e for e in edges if "rebuilt" in e["tags"]]
     if not mine:
         return

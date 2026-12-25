@@ -6,6 +6,7 @@ import { clamp } from '../core/math'
 import { fromLocal, localParts } from '../core/time'
 import { CHANNELS, type ChannelId } from '../city/types'
 import { lensFor } from '../view/film'
+import { hashToView, viewToHash } from '../view/link'
 import type { CameraPose } from '../view/types'
 
 export interface LinkState {
@@ -32,8 +33,6 @@ export const LAST_MOMENT = fromLocal(2050, 12, 31, 23, 59, 59)
 const two = (n: number) => String(n).padStart(2, '0')
 /** Shortest text for a number with at most `digits` decimals. */
 const short = (n: number, digits: number) => String(Number(n.toFixed(digits)))
-const degrees = (rad: number) => (rad * 180) / Math.PI
-const radians = (deg: number) => (deg * Math.PI) / 180
 
 /** Memphis wall clock time, or UTC with a Z in the one hour a year that happens twice. */
 export function packTime(ms: number): string {
@@ -52,24 +51,6 @@ export function unpackTime(text: string): number | undefined {
   return clamp(ms, FIRST_MOMENT, LAST_MOMENT)
 }
 
-export function packPose(p: CameraPose): string {
-  const yaw = ((degrees(p.yaw) % 360) + 360) % 360
-  return [short(p.east, 1), short(p.north, 1), short(p.up, 1), short(yaw, 2), short(degrees(p.pitch), 2), short(p.fov, 1)].join(',')
-}
-
-export function unpackPose(text: string): CameraPose | undefined {
-  const n = text.split(',').map((s) => (s.trim() === '' ? NaN : Number(s)))
-  if (n.length < 5 || n.slice(0, 5).some((v) => !Number.isFinite(v))) return undefined
-  const [east, north, up, yaw, pitch, fov] = n as [number, number, number, number, number, number | undefined]
-  return {
-    east: clamp(east, -40000, 40000),
-    north: clamp(north, -40000, 40000),
-    up: clamp(up, -30, 30000),
-    yaw: radians(((yaw % 360) + 360) % 360),
-    pitch: radians(clamp(pitch, -89.9, 89.9)),
-    fov: Number.isFinite(fov) ? clamp(fov!, 8, 90) : 46,
-  }
-}
 
 /** The lens a wide screen needs for what this screen shows, so that a link from a phone opens the same on a desk. */
 export function wideLens(fov: number, aspect: number): number {
@@ -89,7 +70,7 @@ const word = (s: string) => /^[\w.:-]{1,80}$/u.test(s)
 /** The part of the address after "#", without it. */
 export function packState(s: LinkState): string {
   const out: string[] = []
-  if (s.pose) out.push(`v=${packPose(s.pose)}`)
+  if (s.pose) out.push(`v=${viewToHash(s.pose)}`)
   if (s.ms !== undefined) out.push(`t=${packTime(s.ms)}`)
   if (s.rate !== undefined && s.rate !== 1) out.push(`x=${short(s.rate, 2)}`)
   if (s.playing === false) out.push('p=0')
@@ -116,7 +97,7 @@ export function unpackState(hash: string): LinkState | null {
     }
     switch (pair.slice(0, i)) {
       case 'v': {
-        const pose = unpackPose(value)
+        const pose = hashToView(value)
         if (pose) out.pose = pose
         break
       }

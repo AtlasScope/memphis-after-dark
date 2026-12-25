@@ -130,10 +130,15 @@ export function updateLighting(ms: number, inputs: LightInputs, post: Post): Lig
   G.uCloudShadow.value = inputs.sunThroughClouds
   // A thick fog returns about seven tenths of the light on its upper side, whitened on the way.
   const above = key.y * Math.max(G.uKeyDir.value.y, 0.02) * inputs.sunThroughClouds * 0.22
-  G.uFogSun.value.copy(key).multiplyScalar(above / Math.max(key.y, 1e-9)).lerp(tmp.set(above, above, above), 0.35)
+  G.uFogSun.value
+    .copy(key)
+    .multiplyScalar(above / Math.max(key.y, 1e-9))
+    .lerp(tmp.set(above, above, above), 0.35)
 
   // Exposure follows the scene; lamps and windows take over as the sky goes dark. Without power the eye opens to the moonlight.
-  const sky = Math.pow(10, curve(SCENE, sunAlt)) * lerp(0.35, 1, inputs.sunThroughClouds)
+  // Thick cloud takes most of the daylight away, and a camera follows most of the way: a grey day is grey, not dusk. A storm stays dark.
+  const grey = lerp(0.33, 0.19, smoothstep(0.02, 0.045, inputs.sunThroughClouds))
+  const sky = Math.pow(10, curve(SCENE, sunAlt)) * lerp(lerp(grey, 0.35, night), 1, inputs.sunThroughClouds)
   const moonlight = moon.altitude > 0 ? (MOON_KLX * Math.pow(moon.illumination, 1.6) * Math.sin((moon.altitude * Math.PI) / 180) * 0.2) / Math.PI : 0
   const city = lerp(0.00006, 0.00065, inputs.power * lamps)
   // Holding back suits a grey day. By night the same clouds hang bright over the lamps.

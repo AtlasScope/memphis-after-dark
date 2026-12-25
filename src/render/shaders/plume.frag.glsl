@@ -82,8 +82,8 @@ void main() {
   vec3 high = skyIrradiance(vec3(0.0, 1.0, 0.0)) / PI, low = skyIrradiance(vec3(0.0, -1.0, 0.0)) / PI;
   float grid = powerAt(vAt.xz);
   // The lamps of streets and yards shine down: what reaches the steam is what the ground sends back up, and a little of
-  // the lamps on the machines themselves.
-  vec3 lamps = (0.14 * vLook.x * uLampOn * vec3(1.0, 0.96, 0.9) + 0.11 * lampLight(lightAround(vAt.xz))) * uExposure * grid / PI;
+  // the lamps on the machines themselves, warm like most of them.
+  vec3 lamps = (0.07 * vLook.x * uLampOn * vec3(1.0, 0.88, 0.70) + 0.10 * lampLight(lightAround(vAt.xz))) * uExposure * grid / PI;
   vec3 flash = uStroke.w * uExposure * vec3(0.78, 0.87, 1.0) * 0.12;
   vec2 wind = plumeWind(), across = vec2(-wind.y, wind.x);
   bool single = vGrid.x * vGrid.y < 1.5;
@@ -121,10 +121,12 @@ void main() {
       float toward = density(locate(p + uKeyDir * v.r * 0.26), false, v.r * 0.3);
       float shade = 6.0 * v.r / (v.r + 1.5) * (way * (0.12 + 0.42 * toward) + 0.24 * toward) * vMore.z;
       vec3 J = sun * 0.62 * (once * exp(-shade) + 1.1 * twice * exp(-0.42 * shade) + 0.10 * exp(-0.25 * shade));
-      // In the folds between two billows less of the sky is in sight
-      float open_ = mix(0.5, 1.0, saturate(q * 0.75 + 0.5 - 0.55 * d));
-      J += mix(low, high, 0.42 + 0.3 * e - 0.1 * v.off.x * v.slope / (1.0 + v.slope)) * open_ * 0.92;
-      J += lamps * exp(-max(v.above, 0.0) / (10.0 + 3.0 * vAt.w)) * open_ + flash;
+      // In the folds between two billows less of the sky is in sight. Droplets pass most of the light on, so that even the
+      // underside of a plume in the shadow of a cloud stays pale: grey steam would look like smoke.
+      float open_ = mix(0.62, 1.0, saturate(q * 0.75 + 0.5 - 0.55 * d)), under = v.off.x * v.slope / (1.0 + v.slope);
+      J += mix(low, high, 0.66 + 0.2 * e - 0.1 * under) * open_;
+      // Lamplight comes from below: strongest over the openings and on the side that leans over the yard, gone 30 m up
+      J += lamps * exp(-max(v.above, 0.0) / (7.0 + 1.8 * vAt.w)) * open_ * (0.9 + 0.5 * under) + flash;
       float keep = exp(-sigma * stride);
       sum += through * (1.0 - keep) * J;
       seen += through * (1.0 - keep) * t;

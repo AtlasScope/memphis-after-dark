@@ -154,7 +154,7 @@ void main() {
     s.albedo *= 1.0 - near * line * 0.35 * saturate(1.0 - max(px.x, px.y) * 12.0);
     s.albedo *= 0.86 + 0.28 * fbm(vUv * vec2(0.5, 0.18) + 3.0);
   }
-  else if (mat == 12) { s.rough = 0.5; s.albedo *= 1.0 - near * saturate(1.3 - px.x / 0.12) * 0.25 * smoothstep(0.5, 1.0, abs(fract(vUv.x / 0.28) - 0.5) * 2.0); }
+  else if (mat == 12) { s.rough = 0.5; if (vUv.y > 1024.0) s.albedo *= vInst.rgb; s.albedo *= 1.0 - near * saturate(1.3 - px.x / 0.12) * 0.25 * smoothstep(0.5, 1.0, abs(fract(vUv.x / 0.28) - 0.5) * 2.0); }
   else if (mat == 13) {
     // Laced steel: zig-zag bars between two solid flanges.
     float t = abs(fract(vUv.x / 0.62 + vUv.y / 0.75) - 0.5), q = abs(fract(vUv.x / 0.62 - vUv.y / 0.75) - 0.5);
@@ -374,7 +374,15 @@ void main() {
   else if (mat == 19) {
     // Mown grass. Bermuda turns to straw after the first frost; the mower's stripes stay, they are in the vertex colours.
     s.albedo = mix(s.albedo, vec3(1.42, 1.12, 0.66) * mix(luma(s.albedo), 0.105, 0.5), uSeason.x * 0.82);
-    s.albedo *= 1.0 + 0.3 * near * (vnoise(w.xz * 9.0) - 0.5) + 0.24 * (fbm(w.xz * 0.13) - 0.5);
+    s.albedo *= 1.0 + 0.24 * (fbm(w.xz * 0.13) - 0.5);
+    // Close by: tufts, then blades that lie across each other with brown thatch between them. Counted from the corner of a
+    // square of 64 m, because far from the middle of the map a float is too coarse for a blade.
+    vec2 g = w.xz - 64.0 * floor(w.xz / 64.0);
+    float foot = sqrt(length(dFdx(w.xz)) * length(dFdy(w.xz))) + 1e-4, h = 0.5 + 0.3 * near * (vnoise(g * 9.0) - 0.5);
+    vec2 keep = saturate(1.5 - 2.0 * foot * vec2(34.0, 110.0));
+    if (keep.x > 0.0) h += 0.42 * keep.x * (vnoise(g * 34.0 + 7.0) - 0.5);
+    if (keep.y > 0.0) h += 0.85 * keep.y * (max(vnoise(vec2(dot(g, vec2(0.94, 0.34)) * 110.0, dot(g, vec2(-0.34, 0.94)) * 19.0)), vnoise(vec2(dot(g, vec2(-0.5, 0.87)) * 110.0, dot(g, vec2(0.87, 0.5)) * 19.0))) - 0.61);
+    s.albedo *= max(0.5 + h, 0.2) * mix(vec3(1.14, 0.92, 0.70), vec3(1.0), saturate(2.0 * h));
     s.rough = 0.96;
   }
   // Letters with diodes behind a pale perforated face: grey by day, by night they shine in the vertex colour.

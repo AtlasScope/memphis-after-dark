@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 from numba import njit
-from scipy.ndimage import map_coordinates, maximum_filter
+from scipy.ndimage import map_coordinates
 from scipy.spatial import Delaunay
 
 import terrain
@@ -19,7 +19,6 @@ from common import GAUGE_ZERO, OUT, RAW, ROOT_MIN, tile_bounds, tile_size
 LEVEL = 8  # finest level of the terrain downtown
 RES = 0.25
 AREA = (470.0, -740.0, 1120.0, -440.0)  # east and north of the lower left corner, then of the upper right one
-REACH = 0.9  # kerbs are steps: light may lie so far beside them on the height of the upper side
 
 
 def centres():
@@ -80,7 +79,7 @@ class Ground:
         self.survey = Raster("ground/r0_1m.tif")
         z, s = land(), streets()
         self.z = np.where(np.isfinite(z), z, self.survey(*centres()) - GAUGE_ZERO)
-        # How far something may still rise above lit(): next to nothing, or a kerb where the streets have not been built
+        # How far something may still rise above drape(): next to nothing, or a kerb where the streets have not been built
         self.slack = 0.05 if s is not None else 0.2
         if s is not None:
             self.z = np.where(np.isfinite(s), s, self.z)
@@ -104,8 +103,42 @@ class Ground:
             shapely.prepare(area)
             for r, c in np.argwhere(shapely.contains_xy(area, e, n)):
                 z[r, c] = max(z[r, c], height(e[r, c], n[r, c]))
-        self.top = maximum_filter(z, size=2 * round(REACH / RES) + 1)
+        self.top = z
 
-    def lit(self, e, n):
-        """Where light on the ground is drawn: never below what one sees there, so that nothing swallows it."""
-        return self.sample(self.top, e, n)
+    def drape(self, e, n, start=None):
+        """Heights for a grid of vertices that lays a sheet of light over ground and floors.
+
+        No kerb and no step may come through it, or they would swallow the light, but it should not float either: then it
+        would shine on the feet of whoever stands in it. Returns the heights and how far the sheet lies over the ground on
+        average. With start it is a floor over the bare ground instead, which has these heights wherever they are enough."""
+        under, clear = (self.top, 0.0) if start is None else (self.z, 0.02)
+        corner, w = mesh(e, n)
+        z = self.sample(under, (w * e.ravel()[corner]).sum(1), (w * n.ravel()[corner]).sum(1)) + clear
+        h = (self.sample(under, e, n) if start is None else np.asarray(start, float)).ravel()
+        most = h.copy()
+        for a in range(3):
+            np.maximum.at(most, corner[:, a], np.where(w[:, a] > 1e-6, z, -np.inf))
+        for _ in range(200):
+            lack = z - (w * h[corner]).sum(1)
+            if lack.max() < 0.003:
+                break
+            rise = np.zeros(e.size)
+            for a in range(3):
+                np.maximum.at(rise, corner[:, a], np.where(lack > 0.003, lack * w[:, a] / (w * w).sum(1), 0))
+            h = np.minimum(h + rise, most)
+        return h.reshape(e.shape), float(((w * h[corner]).sum(1) - z).mean())
+
+
+def mesh(e, n):
+    """Points on the triangles of a grid of vertices, RES apart: which three corners each belongs to and their weights.
+
+    Every cell is cut from its corner [0, 0] to [1, 1]."""
+    rows, cols = e.shape
+    size = max(np.hypot(e[0, -1] - e[0, 0], n[0, -1] - n[0, 0]) / (cols - 1), np.hypot(e[-1, 0] - e[0, 0], n[-1, 0] - n[0, 0]) / (rows - 1))
+    k = int(np.ceil(size / RES))
+    r, c = np.meshgrid(np.arange((rows - 1) * k + 1) / k, np.arange((cols - 1) * k + 1) / k, indexing="ij")
+    i, j = np.minimum(r.astype(int), rows - 2), np.minimum(c.astype(int), cols - 2)
+    u, v = r - i, c - j
+    corner = np.stack([i * cols + j, np.where(u >= v, (i + 1) * cols + j, i * cols + j + 1), (i + 1) * cols + j + 1], -1)
+    w = np.stack([1 - np.maximum(u, v), np.abs(u - v), np.minimum(u, v)], -1)
+    return corner.reshape(-1, 3), w.reshape(-1, 3)

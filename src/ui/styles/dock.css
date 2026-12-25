@@ -41,7 +41,7 @@
 }
 
 .dock-head h2 {
-  font-size: 1.12rem;
+  font-size: var(--xl);
   font-weight: 650;
   font-stretch: 112%;
   letter-spacing: -0.004em;
@@ -59,8 +59,10 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgb(214 190 140 / 0.35) transparent;
-  padding: 0 1.25rem 1.6rem;
+  padding: 0 1.25rem 1.8rem;
   touch-action: pan-y;
+  /* What goes on below the edge fades out instead of being cut. */
+  mask-image: linear-gradient(to top, transparent, #000 1.5rem);
 }
 
 .dock h3 {
@@ -68,13 +70,13 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.8rem;
-  font-size: 1rem;
+  font-size: var(--l);
   font-weight: 640;
 }
 
 .dock h3 .quiet {
   font-weight: 420;
-  font-size: 0.88rem;
+  font-size: var(--s);
 }
 
 .tabs {
@@ -143,6 +145,10 @@
   .dock.small {
     height: auto;
   }
+  /* The strips down to their names, on short phones too. */
+  .dock[data-panel='desk'] {
+    height: var(--sheet, max(52dvh, 27.5rem));
+  }
   .dock.pulled {
     transition: none;
   }
@@ -181,5 +187,8 @@
   }
   .dock-head {
     min-height: 2.6rem;
+  }
+  .dock-body {
+    mask-image: linear-gradient(to top, transparent, #000 0.7rem);
   }
 }

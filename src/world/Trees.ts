@@ -15,8 +15,9 @@ import { foliageOf, KINDS } from './foliage'
 import { ROOT_MIN, ROOT_SIZE, tileSize } from './quadtree'
 import { BLOCK, TreeDrawing, type Forms, type List } from './treeDrawing'
 import type { EachSurface, HeightAt } from './landWindow'
-import { Undergrowth } from './Undergrowth'
+import { CEILING, Undergrowth } from './Undergrowth'
 import type { Ground } from './ground'
+import type { Landmarks } from './Landmarks'
 import type { Roads } from './Roads'
 import type { Context, Frame, System } from './World'
 
@@ -245,7 +246,7 @@ export class Trees implements System {
     }
     feet.commit()
     land.wood(x, z, feet.data, feet.count, place, d.records)
-    land.pave(x, z, this.eachSurface)
+    if (above < CEILING + 10) land.pave(x, z, this.eachSurface, this.ctx.world?.get<Landmarks>('landmarks')?.kept(x, -z, 66)) // ten metres hold at least one step of the list
   }
 
   /** Under a closed roof of leaves the aperture opens by day, as a photographer's would and as it does in dark streets at night. */

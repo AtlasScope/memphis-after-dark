@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import shapely
 
 from . import blocks, halls, lamps, machines, picks, plan, routes, site as sites_, trucks, units, vehicles
 from .heights import ground_at
@@ -120,12 +121,22 @@ def groups(origins):
     return out, texts, all_
 
 
-FENCES = [("one", "always", "c1_fence"), ("one", "always", "c1_fence_north"), ("one", "gw_site", "gw_fence"), ("two", "c2_works", "c2_fence_south"), ("south", "pp_temp", "pp_fence")]
+FENCES = [("one", "always", "c1_fence"), ("one", "always", "c1_fence_north"), ("one", "gw_site", "gw_fence"), ("two", "c2_works", "c2_fence_south"), ("south", "pp_west", "pp_fence")]
 
 
 def fence_paths(name):
-    o = plan.objects()[name]
-    return o.get("paths") or [o["path"]]
+    """Course of a fence. The research file draws two of them straight across a drive: at the staff entrance of Colossus 1 the
+    fence follows both lanes in to the gates (photograph of September 2026), at the water plant the entrance is left open."""
+    o = plan.objects()
+    paths = o[name].get("paths") or [o[name]["path"]]
+    if name == "c1_fence":
+        p = paths[0]
+        k = next(i for i, q in enumerate(p) if q[0] > -8476 and q[1] > -9400)
+        return [[*p[: k + 1], [-8512.2, -9389.3]], [[-8511.4, -9360.8], [-8472.2, -9364.2], *p[k + 1 :]]]
+    if name == "gw_fence":
+        rest = shapely.difference(shapely.LineString(paths[0]), shapely.LineString(o["gw_entrance"]["path"]).buffer(6.5))
+        return [list(map(list, q.coords)) for q in shapely.get_parts(rest) if q.length > 3]
+    return paths
 
 
 def fences(origins):

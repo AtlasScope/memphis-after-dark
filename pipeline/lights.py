@@ -951,8 +951,8 @@ def event_lights(lamps, osm, streets):
 
 
 def listed(lamps):
-    """Sites whose builders draw every lamp themselves, its glare included, and leave a list: the machine halls of xAI and the
-    two gas plants. Whatever the rules had put there goes; from the lists comes only the light on the ground."""
+    """Sites whose builders draw every lamp themselves, its glare included, and leave a list: the machine halls of xAI, the two
+    gas plants and the car park of the airport. Whatever the rules had put there goes; from the lists comes only the light on the ground."""
     rows = []
     f = RAW / "colossus/lamps.json"
     if f.exists():
@@ -965,6 +965,10 @@ def listed(lamps):
     f = RAW / "power/plant_lamps.json"
     if f.exists():
         rows += [(e, n, K["works"], 0.0, 1.0) for e, n, _ in json.loads(f.read_text())]
+    f = OUT / "models/airport.area.json"
+    if f.exists():
+        # The car park of the passenger terminal: its tall posts throw their light to both sides.
+        rows += [(e, n, K["mast"], turn, 0.2) for a in json.loads(f.read_text()).get("lamps", []) for e, _, n in a["at"] for turn in (0.0, np.pi)]
     if not rows:
         return
     a = np.array(rows, float)
@@ -993,6 +997,9 @@ def modelled(lamps, footprints):
     if f.exists():
         e, n = np.array(json.loads(f.read_text())["lanterns"], float)[:, :2].T
         lamps.add(e, n, "lantern", source=1, flags=8)
+        # No lamps on wooden poles between the red lanterns in front of the hospital: photographs show none.
+        red = cKDTree(np.c_[e, n])
+        lamps.drop(lambda e, n, kind, source, flags: (source == 2) & np.isin(kind, [K["cobra"], K["arterial"]]) & (red.query(np.c_[e, n])[0] < 15))
     from building_sources import replaced
     from lamp_scan import glowing
 
@@ -1004,7 +1011,7 @@ def modelled(lamps, footprints):
     # Walls modelled by hand keep the light of our wall lamps but not their boxes. Where they have lamps of their own, ours go.
     wall = cKDTree(a[(a[:, 3] > 0.4) & (h > 2) & (h < 10), :2])
     lamps.drop(lambda e, n, kind, source, flags: (kind == K["wallpack"]) & (source == 2) & (wall.query(np.c_[e, n])[0] < 8))
-    hand = shapely.buffer(shapely.union_all(replaced()), 1.0)
+    hand = shapely.buffer(shapely.union_all(shapely.make_valid(np.array(replaced(), dtype=object))), 1.0)
     for p in lamps.parts:
         p[7][(p[2] == K["wallpack"]) & (p[4] == 2) & shapely.contains_xy(hand, p[0], p[1])] |= 8
     a = a[(h > 2) & (h < 7.5)]

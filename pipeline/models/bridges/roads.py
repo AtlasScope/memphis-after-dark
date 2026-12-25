@@ -14,7 +14,7 @@ ALL = -1e4, 1e4
 RIVER = (0.172, 0.153, 0.133, 0.8)  # brown-grey slab of the river spans
 CITY = (0.262, 0.248, 0.222, 1.0)  # paler, newer concrete east of the arches
 RAMP = (0.235, 0.215, 0.183, 0.9)
-OLD = (0.150, 0.133, 0.116, 1.0)  # I-55
+OLD = (0.146, 0.136, 0.125, 1.0)  # I-55
 PLAIN_ROAD = (0.215, 0.197, 0.171, 1.0)
 # These two from the aerial photo of June 2025, relative to the deck of I-55
 BANK = (0.169, 0.146, 0.125, 1.0)  # I-40 on the embankment in Arkansas

@@ -30,7 +30,7 @@ def striped(m, f, a, c, y0, y1, cells_=(), out=0.0, thick=(5.45, 9.6)):
 def house(m, f):
     small = m.glazing(1.55, 2.3, 0.85, 1.56, lift=-0.05, recess=0.12, mull=(0, 0), frame=(120, 118, 114), use=OFFICE, blinds=0.35)
     tall = m.glazing(2.56, 3.3, 1.1, 2.7, lift=0.05, recess=0.14, mull=(0.36, 1.35), frame=(156, 154, 150), use=OFFICE, blinds=0.2)
-    glass = m.glazing(4.85, 3.7, 4.7, 3.4, lift=0.0, recess=0.2, mull=(0.94, 1.15), frame=(164, 164, 162), use=SHOP, shop=True, cool=0.6, level=0.02, blinds=0.1)
+    glass = m.glazing(4.85, 3.7, 4.7, 3.4, lift=0.0, recess=0.2, mull=(0.94, 1.15), frame=(164, 164, 162), use=CIVIC + ONE_ROOM, shop=True, cool=0.6, level=0.02, blinds=0.1)
     tower = [(WEST, -37.1), (WEST, -41.8), (-14.6, -47.3), (EAST, -47.3), (EAST, -37.1)]
     # The end towards A. W. Willis Avenue, with one corner cut off.
     p = tower
@@ -60,7 +60,7 @@ def house(m, f):
         a, c = (WEST, v1), (WEST, v0)
         striped(m, f, a, c, FOOT, top, [three(v1 - v0, 2.6, 5.9, tall, k), three(v1 - v0, 6.6, 9.9, tall, k)])
     a, c = (DOORS, 19.0), (DOORS, 0.0)
-    doors = m.glazing(3.17, 4.1, 2.85, 3.9, lift=0.0, recess=0.1, mull=(1.42, 1.3), frame=(164, 164, 162), use=SHOP, shop=True, cool=0.6, level=0.02, blinds=0.0)
+    doors = m.glazing(3.17, 4.1, 2.85, 3.9, lift=0.0, recess=0.1, mull=(1.42, 1.3), frame=(164, 164, 162), use=CIVIC + ONE_ROOM, shop=True, cool=0.6, level=0.02, blinds=0.0)
     wall(m, a, c, FOOT, 1.6, **BRICKS)
     wall(m, a, c, 1.6, 5.7, part=doors, cols=6, rows=1, **BRICKS)
     striped(m, f, a, c, 5.7, 11.8, [(6.6, 9.9, [((i + 0.5) * 19 / 3 + d, 2.56, tall) for i in range(3) for d in (-1.28, 1.28)])])

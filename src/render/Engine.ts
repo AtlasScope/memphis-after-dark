@@ -120,6 +120,8 @@ export class Engine {
       minFilter: LinearMipmapLinearFilter,
       magFilter: LinearFilter,
       generateMipmaps: true,
+      // Water and wet asphalt blur the picture far more towards the eye than sideways.
+      anisotropy: { low: 4, medium: 4, high: 8, ultra: 16 }[this.quality.tier],
       depthTexture: new DepthTexture(w, h, this.reversedDepth ? FloatType : UnsignedIntType),
     })
   }
@@ -259,15 +261,17 @@ export class Engine {
     this.water.mesh.visible = true
     const w = this.water.uniforms
     const view = new Matrix4().multiplyMatrices(m.projectionMatrix, m.matrixWorldInverse)
-    const mips = Math.log2(this.mirror.width) - 2
     if (street) {
       G.tReflect.value = this.mirror.texture
       G.uReflectMat.value.copy(view)
-      G.uStreet.value.set(1, level, G.uPixel.value, mips)
+      G.uStreet.value.set(1, level, G.uPixel.value, 0)
     } else {
+      const p = m.projectionMatrix.elements
       w.tReflect.value = this.mirror.texture
+      w.tReflectDepth.value = this.mirror.depthTexture!
+      w.uReflectDepth.value.set(p[10]!, p[14]!, this.reversedDepth ? 1 : 0)
       w.uReflectMat.value.copy(view)
-      w.uReflect.value.set(1, mips, G.uPixel.value, w.uReflect.value.w)
+      w.uReflect.value.set(1, 0, G.uPixel.value, w.uReflect.value.w)
     }
     G.uCam.value.copy(camSave)
     G.uClipY.value = clipSave

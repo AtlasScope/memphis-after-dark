@@ -1,13 +1,18 @@
-"""Crosswalks that meet at a corner. Painters stop each at the rim of the other, and the square between them stays bare:
-two sets of bars never lie across each other. This looks at finished tiles, because the two may belong to neighbours."""
+"""Paint near junctions, put in order in finished tiles, because the two that meet may belong to neighbours.
+
+Where crosswalks meet at a corner, painters stop each at the rim of the other, and the square between them stays bare:
+two sets of bars never lie across each other. And lane lines end at the last crosswalk before a junction.
+"""
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
 
 from .pack import COLUMNS, decode, encode
 from .paint import LADDER, ZEBRA
 
 GAP = 0.2  # metres between the bars of one and the rim of the other
 MOST = 5.5  # a corner never takes more than this from a crosswalk
+REST = 8.0  # metres of street between a crosswalk and a junction that need no lines of their own
 
 
 def meet(tiles):
@@ -58,3 +63,40 @@ def meet(tiles):
         c.update({"mark.n": n, "mark.x": w[:, 0], "mark.y": w[:, 1], "mark.h": w[:, 2]})
         tiles[key] = encode(head, [c[k] for k in COLUMNS])
     return len(rest)
+
+
+def clear(tiles):
+    """Takes away the lane lines that would begin again between a crosswalk and the junction behind it, in place. Returns how many."""
+    opened, ends, size, lined, where = {}, [], [], [], []
+    for key, raw in tiles.items():
+        head, cols = decode(raw)
+        c = opened[key] = head, dict(zip(COLUMNS, cols))
+        c = c[1]
+        if not len(c["piece.n"]):
+            continue
+        last = np.cumsum(c["piece.n"])
+        first = last - c["piece.n"]
+        p = np.stack([head[0] + c["station.x"] * head[3], head[1] + c["station.y"] * head[3]], 1)
+        s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+        ends.append(np.stack([p[first], p[last - 1]], 1))
+        size.append(s[last - 1] - s[first])
+        lined.append(c["piece.lines"] > 0)
+        where += [(key, i) for i in range(len(last))]
+    ends, size, lined = np.concatenate(ends), np.concatenate(size), np.concatenate(lined)
+    near = cKDTree(ends.reshape(-1, 2)).query_ball_point(ends.reshape(-1, 2), 0.15)
+    beside = [[q // 2 for q in v if q // 2 != k // 2] for k, v in enumerate(near)]
+    gone = {}
+    for i in np.flatnonzero(lined & (size < REST)):
+        a, b = beside[2 * i], beside[2 * i + 1]
+        if len(a) + len(b) == 1 and not lined[k := (a or b)[0]] and size[k] < 4.6:
+            gone.setdefault(where[i][0], []).append(where[i][1])
+    for key, v in gone.items():
+        head, c = opened[key]
+        n = c["piece.lines"].copy()
+        keep = np.ones(len(n), bool)
+        keep[v] = False
+        rows = np.repeat(keep, n)
+        n[v] = 0
+        c.update({"piece.lines": n, **{k: c[k][rows] for k in ("line.kind", "line.a", "line.m", "line.b")}})
+        tiles[key] = encode(head, [c[k] for k in COLUMNS])
+    return sum(map(len, gone.values()))

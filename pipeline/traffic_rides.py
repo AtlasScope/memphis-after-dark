@@ -20,15 +20,14 @@ RIDES = [
         ("Jefferson Avenue", 700, 252, (1, 0)), ("North 2nd Street", 797, 70, (0, -1)), ("South 2nd Street", 740, -105, (0, -1)), ("Union Avenue", 580, -197, (-1, 0)), ("South Front Street", 446, -215, (0, -1)),
     ]),
     dict(kind="carriage", home=STABLE, turn=[
-        ("Court Avenue*", 895, 66, (1, 0)), ("South B. B. King Boulevard", 860, -125, (0, 1)), ("Jefferson Avenue", 860, 200, (-1, 0)), ("South Front Street", 527, 30, (0, -1)), ("South Front Street", 415, -313, (0, -1)),
-        ("Peabody Place", 470, -441, (1, 0)), ("South B. B. King Boulevard", 772, -392, (0, 1)),
+        ("Court Avenue*", 895, 66, (1, 0)), ("Jefferson Avenue", 860, 200, (-1, 0)), ("South Front Street", 527, 30, (0, -1)), ("Union Avenue", 580, -205, (1, 0)), ("South B. B. King Boulevard", 860, -125, (0, 1)),
     ]),
     dict(kind="pedicab", home=ALLEY, turn=[
         ("Lieutenant George W. Lee Avenue*", 775, -661, (1, 0)), ("Peabody Place", 770, -518, (-1, 0)), ("Union Avenue", 580, -197, (-1, 0)), ("Riverside Drive", 280, -240, (0, -1)), ("Beale Street", 282, -459, (1, 0)),
         ("South Main Street", 430, -600, (0, -1)), ("South Main Street", 285, -845, (0, -1)), ("South B. B. King Boulevard", 713, -680, (0, 1)),
     ]),
     dict(kind="pedicab", home=ALLEY, turn=[
-        ("Beale Street*", 325, -474, (1, 0)), ("South 2nd Street", 597, -540, (0, -1)), ("South B. B. King Boulevard", 668, -768, (0, 1)), ("South B. B. King Boulevard", 800, -300, (0, 1)), ("Jefferson Avenue", 860, 200, (-1, 0)),
+        ("*", 299, -403, (0, -1)), ("South 2nd Street", 597, -540, (0, -1)), ("South B. B. King Boulevard", 668, -768, (0, 1)), ("South B. B. King Boulevard", 800, -300, (0, 1)), ("Jefferson Avenue", 860, 200, (-1, 0)),
         ("North 2nd Street", 797, 70, (0, -1)), ("Monroe Avenue", 640, -96, (-1, 0)), ("Riverside Drive", 280, -240, (0, -1)),
     ]),
 ]
@@ -52,8 +51,13 @@ class Finder:
         w += 150 * np.isin(G.cls[b], [CLASSES.index(c) for c in ("service", "parking_aisle", "driveway", "alley")])
         key = a.astype(np.int64) * G.n + b
         _, k = np.unique(key, return_index=True)
-        self.graph = csr_matrix((np.maximum(w[k], 0.1), (a[k], b[k])), shape=(G.n, G.n))
-        self.left = left
+        self.cost, self.a, self.b, self.left = np.maximum(w[k], 0.1), a[k], b[k], left
+        self.keep([])
+
+    def keep(self, lanes):
+        """Keeps ways out of these lanes if there is another way."""
+        n = self.G.n
+        self.graph = csr_matrix((self.cost + 5000.0 * np.isin(self.b, lanes), (self.a, self.b)), shape=(n, n))
 
     def lanes(self, name, x, y, to):
         """The lanes side by side at a place: which of them is the right one depends on where the way goes next."""
@@ -91,6 +95,8 @@ class Finder:
 def ways(G):
     """[(lanes, dict(kind, rounds, stand: metres on its lane, first: place of the stand in the way, each: lanes of a round))]"""
     F, out = Finder(G), []
+    # Nobody drives where somebody else waits
+    F.keep([F.lanes(*r["turn"][0])[0] for r in RIDES])
     for r in RIDES:
         begin, end = (F.lanes(*p)[:1] for p in r["home"])
         turn = [F.lanes(*p) for p in r["turn"]]

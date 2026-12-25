@@ -77,7 +77,7 @@ export class Flow {
       this.drawnStage = stage
       this.threads(stage)
     }
-    const moving = afloat.filter((a) => !a.boat.track.stays)
+    const moving = afloat.filter((a) => !a.boat.round)
     const key = moving
       .map((a) => a.boat.id)
       .sort()

@@ -356,6 +356,7 @@ export function createCore(net: Network, streets: Streets): Core {
   let soft = SOFT * TAU
   let gates: Obstacles['gates'] = new Map()
   let reasons: Map<number, string> | null = null
+  let leads = -1
   /** Vehicles below this number are known, the first of them that has not set off yet. */
   let known = 0
   let upTo = 0
@@ -566,6 +567,7 @@ export function createCore(net: Network, streets: Streets): Core {
     const speed = v[i]!
     const mine = Math.sqrt(speed * speed + 4 * far) - speed
     let best = FAR
+    leads = -1
     for (let q = o, e = o + zipCount[was][z]!; q < e; q++) {
       const w = comers[q]!
       if (zipLink[was][q] === k || state[w] !== 1) continue
@@ -576,7 +578,10 @@ export function createCore(net: Network, streets: Streets): Core {
       if (their > mine || (their === mine && w > i)) continue
       const gap = far - there - len[w]! - room[i]!
       const keep = -bt + Math.sqrt(bt * bt + pace_ * pace_ + 2 * BRAKE * Math.max(gap, 0))
-      best = Math.min(best, far > 12 ? Math.max(keep, speed - 2.5) : keep)
+      if (keep < best) {
+        best = far > 12 ? Math.max(keep, speed - 2.5) : keep
+        leads = w
+      }
     }
     const c = zipCount[is][z]!
     if (c < Z) {
@@ -656,6 +661,7 @@ export function createCore(net: Network, streets: Streets): Core {
       }
       if (p0 >= lanes && zip[p0 - lanes]! >= 0) {
         want = Math.min(want, mesh(i, p0 - lanes, rem))
+        if (lastStep && leads >= 0) reason = `behind ${leads} who meshes`
         coast = false
       }
       const end = last[i]!
@@ -677,7 +683,7 @@ export function createCore(net: Network, streets: Streets): Core {
               // Right on red after a stop, where nothing comes
               go = (t & TRAIT.right) > 0 && halted[i]! > 1 && line < 2.5 && clear(i, k, 1, Math.max(line, 0))
               if (!go && speed === 0 && line < 2.5 && !(t & TRAIT.right)) wake[i] = step + red[base[k]! + phase[clockOf[k]!]!]!
-            } else if (r === 11) go = line < (speed * speed) / 6 + speed * 0.4 || ((t & TRAIT.left) > 0 && line < 1.5 && clear(i, k, 2, 0))
+            } else if (r === 11) go = line < (speed * speed) / 6 + (speed > 6 ? speed * 0.4 : 0) || ((t & TRAIT.left) > 0 && line < 1.5 && clear(i, k, 2, 0))
             else if (r === 1) {
               if (line < 2.5 && speed < 0.5) {
                 if (fits(i, g)) {
@@ -705,7 +711,10 @@ export function createCore(net: Network, streets: Streets): Core {
                 etas[k] = s
               }
             }
-            if (zip[k]! >= 0) want = Math.min(want, mesh(i, k, rem + size))
+            if (zip[k]! >= 0) {
+              want = Math.min(want, mesh(i, k, rem + size))
+              if (lastStep && leads >= 0) reason = `behind ${leads} who meshes`
+            }
           }
         } else if (gate[p]! >= 0 && gateAt[p]! > begins) {
           want = Math.min(want, rails(gate[p]!, rem + gateAt[p]! - begins, speed))
@@ -923,11 +932,11 @@ export function createCore(net: Network, streets: Streets): Core {
       ahead[i] = behind[i] = -1
       bus[i] = p.script ? 1 : 0
       scripts[i] = p.script
-      // Buses have served the stops behind them
-      if (p.script) while (stop[i]! < p.script.stops.length && p.script.stops[stop[i]!]!.at < d[i]!) stop[i] = stop[i]! + 1
+      // Buses have served the stops behind them, but not the one they stand at
+      if (p.script) while (stop[i]! < p.script.stops.length && p.script.stops[stop[i]!]!.at < d[i]! - 1) stop[i] = stop[i]! + 1
       if (p.at < now) {
         upTo = known
-        if (!enter(i, limit[segs[g * SIZE]! | 0]! * 0.85, 1)) waiting[queue++] = i
+        if (!enter(i, limit[segs[g * SIZE]! | 0]! * 0.85 * Math.min(pacing, 1.1), 1)) waiting[queue++] = i
       }
     }
   }

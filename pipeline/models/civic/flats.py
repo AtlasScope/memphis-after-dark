@@ -17,7 +17,7 @@ def harborside(m, f):
     dark = m.glazing(4.75, 3.05, 3.0, 1.95, lift=0.0, recess=0.16, mull=(0.75, 0), **(kw | {"frame": (58, 60, 62)}))
     top = m.glazing(4.75, 3.1, 2.2, 1.6, lift=0.0, recess=0.1, mull=(0.73, 0), **kw)
     punch = m.glazing(2.4, 3.05, 1.0, 1.6, lift=0.0, recess=0.12, mull=(0, 0.8), **kw)
-    shop = m.glazing(4.75, 3.6, 4.2, 3.1, lift=-0.1, recess=0.3, mull=(1.05, 2.4), frame=(52, 54, 56), use=SHOP, level=0.016)
+    shop = m.glazing(4.75, 3.6, 4.2, 3.1, lift=-0.1, recess=0.3, mull=(1.05, 2.4), frame=(52, 54, 56), use=HOTEL + ONE_ROOM, shop=True, level=0.016)
     base = m.glazing(4.75, 3.6, 3.0, 1.9, lift=0.1, recess=0.12, mull=(0.75, 0), **kw)
 
     def front(a, c, order, ground="home", deep=0.45):

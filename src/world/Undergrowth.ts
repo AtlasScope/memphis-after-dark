@@ -11,7 +11,7 @@ import frag from '../render/shaders/grass.frag.glsl?raw'
 /** Plants along one side of the fine, the middle and the wide grid; the last number leaves out the leaves. */
 const RINGS: Record<Tier, [number, number, number, number]> = { low: [36, 36, 48, 1], medium: [60, 70, 80, 0], high: [92, 110, 114, 0], ultra: [124, 140, 128, 0] }
 /** Above this height over the ground nothing of it can be seen. */
-const CEILING = 38
+export const CEILING = 38
 
 export class Undergrowth {
   private mesh: Mesh

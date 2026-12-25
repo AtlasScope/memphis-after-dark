@@ -7,7 +7,7 @@ import { recordedStage } from '../city/stage'
 import { FIRST_MOMENT, LAST_MOMENT } from '../app/share'
 import { fill, h, setAttr, setText } from './dom'
 import type { Panel } from './Dock'
-import { feet, figure, longDate, monthName, plainDate, speedLong, speedShort, SPEEDS, timeText } from './format'
+import { feet, figure, longDate, monthName, plainDate, speedLong, SPEEDS, timeText } from './format'
 import type { Host } from './host'
 import { icon } from './icons'
 import { sign } from './Desk'
@@ -20,6 +20,17 @@ const FIRST_YEAR = 1885
 const two = (n: number) => String(n).padStart(2, '0')
 /** The hour of the reading: 8 am standard time. */
 const eight = (year: number, day: number) => Date.UTC(year, 0, day, 14)
+
+/** What passes in the city in one second, figure over unit. */
+const DETENTS: Record<(typeof SPEEDS)[number], string> = {
+  [-600]: '\u221210\nmin',
+  [-60]: '\u22121\nmin',
+  1: 'Real\ntime',
+  10: '10\ns',
+  60: '1\nmin',
+  600: '10\nmin',
+  3600: '1\nh',
+}
 
 /** Lowest and highest reading of each year, null where the record has none. */
 interface Year {
@@ -47,6 +58,7 @@ export class Time implements Panel {
   private lastName = h('span')
   private drawn = ''
   private listed = ''
+  private entries: readonly Moment[] = []
 
   constructor(private host: Host) {
     const { session } = host
@@ -68,9 +80,10 @@ export class Time implements Panel {
     this.year = strip('Day of the year', { at: (share) => this.toDay(share), step: (by) => this.shiftDays(by), page: 30 })
     this.speed = radios(
       'Speed',
-      SPEEDS.map((s) => [String(s), speedShort(s), speedLong(s)] as const),
+      SPEEDS.map((s) => [String(s), DETENTS[s], speedLong(s)] as const),
       (v) => session.clock.run(Number(v)),
     )
+    this.speed.root.classList.add('shuttle')
     const days = RIVER_MARKS.filter((m) => m.date).toSorted((a, b) => b.ft - a.ft)
     this.root = h(
       'div',
@@ -84,8 +97,8 @@ export class Time implements Panel {
         h('button', { class: 'key icon-key', 'aria-label': 'Day after', onclick: () => this.shiftDays(1) }, icon('forth')),
         this.clockIn,
       ),
-      h('section', {}, h('h3', {}, 'Speed'), this.speed.root),
-      h('section', {}, h('h3', {}, 'This evening'), this.marks),
+      h('section', {}, h('h3', {}, 'Speed', h('span', { class: 'quiet' }, 'What passes in one second')), this.speed.root),
+      h('section', {}, h('h3', {}, 'This evening and the morning after'), this.marks),
       h(
         'section',
         { class: 'time-river' },
@@ -200,12 +213,21 @@ export class Time implements Panel {
 
   private list(): void {
     const { session } = this.host
-    const marks = session.marks(session.clock.ms)
+    const { ms } = session.clock
+    const marks = session.marks(ms)
     const key = marks.map((m) => m.ms).join()
-    if (key === this.listed) return
-    this.listed = key
-    const go = (m: Moment) => (m.place || m.view ? `See it at ${timeText(knownAs(m))}` : `Go to ${timeText(knownAs(m))}`)
-    fill(this.marks, timetable(marks.map((m) => ({ when: timeText(knownAs(m), true), label: m.label, title: go(m), run: () => this.onMoment(m) }))))
+    if (key !== this.listed) {
+      this.listed = key
+      this.entries = marks
+      const go = (m: Moment) => (m.place || m.view ? `See it at ${timeText(knownAs(m))}` : `Go to ${timeText(knownAs(m))}`)
+      fill(this.marks, timetable(marks.map((m) => ({ when: timeText(knownAs(m), true), label: m.label, title: go(m), notch: m.kind, run: () => this.onMoment(m) }))))
+    }
+    // The playhead lies between what has been and what is still to come.
+    const next = this.entries.findIndex((m) => m.ms > ms)
+    this.marks.querySelectorAll('li').forEach((row, i) => {
+      row.classList.toggle('past', next < 0 || i < next)
+      row.classList.toggle('next', i === next)
+    })
   }
 
   /** One pass over the record: 51,000 mornings, a few milliseconds. */

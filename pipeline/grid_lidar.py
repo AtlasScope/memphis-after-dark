@@ -3,7 +3,7 @@
     python pipeline/grid_lidar.py towers     points round every tower and high voltage pole (forty minutes, resumable)
     python pipeline/grid_lidar.py tall       the eight towers beside the river and the lake once more, in a wider window
     python pipeline/grid_lidar.py gaps       towers that nobody has mapped, in spans that are far too long (ten minutes)
-    python pipeline/grid_lidar.py yards      steel frames and busbars of the substations, as straight bars
+    python pipeline/grid_lidar.py yards      points inside every substation; grid_steel.py reads its beams and busbars from them
     python pipeline/grid_lidar.py sag        how tight the wires hang, for the constants in src/render/Wires.ts (ten minutes)
 
 Surfaces made from the points leave thin steel and wires out, so this reads the points themselves, from the USGS public
@@ -274,16 +274,6 @@ def tall():
 
 
 # ---- substation yards ----------------------------------------------------------------------------------------------
-
-
-def axes(p):
-    """Direction the steel of a yard runs in, radians counted from east to north: where seen along it, it piles up most."""
-    best = (0, 0.0)
-    for a in np.radians(np.arange(0, 90, 1.0)):
-        c, s = np.cos(a), np.sin(a)
-        n = sum((np.histogram(q, bins=np.arange(q.min(), q.max() + 0.6, 0.3))[0].astype(float) ** 2).sum() for q in (p[:, 0] * c + p[:, 1] * s, -p[:, 0] * s + p[:, 1] * c))
-        best = max(best, (n, a))
-    return best[1]
 
 
 def free_standing(p):

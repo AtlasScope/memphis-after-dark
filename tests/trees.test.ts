@@ -185,6 +185,21 @@ describe('the ground around the viewer', () => {
       expect(at(w, e, z)[2]).toBe(0)
     }
   })
+
+  it('keeps weeds off paved and mown ground, but not out of the beds in it', () => {
+    const [x, z] = [3390, 11060]
+    const w = new LandWindow(2, 0)
+    w.update(x, z, () => 0, false)
+    // A court that ends a metre and a half into a cell, with a bed of 4 by 4 m; its corners as east and north by turns.
+    const court = [3380, -11080, 3401.5, -11080, 3401.5, -11040, 3380, -11040]
+    const bed = [3390, -11062, 3394, -11062, 3394, -11058, 3390, -11058]
+    w.pave(x, z, undefined, [[court, bed]])
+    expect(at(w, 3382, 11050)[2]).toBe(0xffff)
+    expect(at(w, 3391, 11060)[2]).toBe(0)
+    expect(at(w, 3378, 11050)[2]).toBe(0)
+    const row = 0b0111
+    expect(at(w, 3400, 11050)[2]).toBe(row | (row << 4) | (row << 8) | (row << 12))
+  })
 })
 
 describe('skeletons', () => {

@@ -92,10 +92,10 @@ vec3 wallView(vec3 V, vec3 N, out vec3 T) {
 
 /** Average of a stripe over a pixel: d from its middle, h half its width, a the pixel's width. */
 float stripe(float d, float h, float a) { return (clamp(d + a * 0.5, -h, h) - clamp(d - a * 0.5, -h, h)) / a; }
-/** The same for stripes that repeat every `every` metres. */
+/** The same for stripes that repeat every `every` metres. With fewer than two pixels to a repeat they would break into false patterns, so by then only their mean is left. */
 float stripes(float x, float every, float h, float a) {
   float d = (fract(x / every + 0.5) - 0.5) * every;
-  return mix(stripe(d, h, a), 2.0 * h / every, smoothstep(0.35, 0.9, a / every));
+  return mix(stripe(d, h, a), 2.0 * h / every, smoothstep(0.18, 0.42, a / every));
 }
 float rect(vec2 q, vec2 h, vec2 a) { return stripe(q.x, h.x, a.x) * stripe(q.y, h.y, a.y); }
 
@@ -336,7 +336,7 @@ vec3 shopInside(vec2 gp, float x, float wide, float top, float low, vec3 v, vec3
   vec3 mean = bar ? vec3(0.20, 0.17, 0.13) : store ? vec3(0.27, 0.25, 0.22) : vec3(0.34, 0.32, 0.29);
   c = mix(c, mean, smoothstep(0.05, 0.22, max(px.x, px.y)));
   if (h.y > 0.45) c += openSign(vec2(x + d.x * 0.12 / d.z - wide * 0.27, gp.y + d.y * 0.12 / d.z - low - 1.75), max(px.x, px.y) * 1.5) * step(0.02, busy);
-  return c * (bar ? blackbody(2450.0 + 350.0 * h.y) : store ? blackbody(3400.0 + 1300.0 * h.y) : blackbody(3000.0 + 900.0 * h.y));
+  return c * (bar ? blackbody(2450.0 + 350.0 * h.y) : store ? blackbody(3400.0 + 1300.0 * h.y) : blackbody((hall ? 4000.0 : h.x > 0.91 ? 3400.0 : 3000.0) + 900.0 * h.y));
 }
 
 /**
@@ -436,7 +436,7 @@ float glaze(inout Surface s, Glazing g, int panes, vec2 cell, vec2 p, vec2 px, v
   vec3 trade = hash32(vec2(unit * 7.7 + 3.0, g.seed * 173.0 + dot(floor(N.xz * 4.0), vec2(5.0, 11.0))));
   bool vacant = !known && shown < 0.14, lobby = known ? g.use != 2 : !vacant && trade.x > 0.45 && (g.use == 1 || (g.use > 3 && g.use != 9));
   if (known) { unit = 0.0; trade = vec3(0.2, 0.4 * fract(g.seed * 3.7), fract(g.seed * 7.3)); }
-  trade.x = known && g.use == 4 ? 0.95 : lobby ? 0.9 : known ? trade.x : shown < 0.34 ? 0.41 * trade.x : shown < 0.72 ? 0.42 + 0.18 * trade.x : 0.60 + 0.15 * trade.x;
+  trade.x = known && lobby ? (g.use == 4 ? 0.95 : 0.92) : lobby ? 0.9 : known ? trade.x : shown < 0.34 ? 0.41 * trade.x : shown < 0.72 ? 0.42 + 0.18 * trade.x : 0.60 + 0.15 * trade.x;
   vec4 goods = vec4(0.0);
   if (g.shop && panes != PANES_DOORS && !lobby && !known && gFoot < 1.3 && dist < 140.0) {
     goods = shopWindow(gp, g.hw, vt, front, cell.x, px);

@@ -2,9 +2,9 @@
 import { clamp } from '../core/math'
 import { CHANNELS, type Basis, type ChannelId, type Happening, type Reading } from '../city/types'
 import { PARTS } from '../sound/types'
-import { fill, h, setAttr, setText } from './dom'
+import { fill, h, setAttr, setText, tag } from './dom'
 import type { Panel } from './Dock'
-import { BASIS, fromNow, grounds, house, splitValue, timeText } from './format'
+import { BASIS, fromNow, grounds, house, splitValue, tied, timeText } from './format'
 import type { Host } from './host'
 import { Slider } from './Slider'
 
@@ -34,10 +34,17 @@ export const sign = (basis: Basis): HTMLElement => {
   return h('i', { class: `basis ${known}`, title: `${word}. ${meaning}` }, h('span', { class: 'sr' }, word))
 }
 
+/** The same sign with its word beside it, for where nobody would think of waiting for a tooltip. */
+export const signed = (basis: Basis): HTMLElement => {
+  const known = basis in BASIS ? basis : 'reconstructed'
+  const { word, meaning } = BASIS[known]
+  return h('span', { class: 'kind', title: meaning }, h('i', { class: `basis ${known}`, 'aria-hidden': 'true' }), word)
+}
+
 interface Strip {
   root: HTMLElement
   figure: HTMLElement
-  /** What is counted, and the rest of the unit: "vehicles " and "an hour". Low screens have room for the rest only. */
+  /** What is counted, and the rest of the unit on a line of its own: "vehicles", "an hour". Low screens have room for the rest only. */
   thing: HTMLElement
   unit: HTMLElement
   mark: HTMLElement
@@ -158,8 +165,8 @@ export class Desk implements Panel {
     const thing = h('i')
     const unit = h('span')
     const mark = h('span', { class: 'mark' })
-    const solo = h('button', { class: 'square solo', 'aria-pressed': 'false', onclick: () => this.alone(id) }, 'S')
-    const mute = h('button', { class: 'square mute', 'aria-pressed': 'false', onclick: () => city.setMuted(id, !city.muted.has(id)) }, 'M')
+    const solo = h('button', { class: 'square solo', 'aria-pressed': 'false', onclick: () => this.alone(id) }, 'Solo')
+    const mute = h('button', { class: 'square mute', 'aria-pressed': 'false', onclick: () => city.setMuted(id, !city.muted.has(id)) }, 'Mute')
     const fader = new Slider({
       label: `${id} level`,
       min: 0,
@@ -221,7 +228,7 @@ export class Desk implements Panel {
       setAttr(s.name, 'aria-pressed', String(id === this.picked))
       setAttr(s.name, 'aria-label', `${name}, readings`)
       setAttr(s.solo, 'aria-pressed', String(city.solo === id))
-      setAttr(s.solo, 'aria-label', `${name} alone`)
+      setAttr(s.solo, 'aria-label', `Solo ${name}`)
       setAttr(s.solo, 'title', city.solo === id ? 'Back to the full mix' : `Show only ${name.toLowerCase()}`)
       setAttr(s.mute, 'aria-pressed', String(city.muted.has(id)))
       setAttr(s.mute, 'aria-label', `Mute ${name}`)
@@ -252,7 +259,7 @@ export class Desk implements Panel {
       const first = session.readings(id)[0]
       const v = first ? splitValue(first.value) : { figure: '\u2013', unit: 'no signal' }
       setText(s.figure, v.figure)
-      const [, thing = '', unit = v.unit] = /^(\S+ )(an? \S+)$/u.exec(v.unit) ?? []
+      const [, thing = '', unit = v.unit] = /^(\S+) (an? \S+)$/u.exec(v.unit) ?? []
       setText(s.thing, thing)
       setText(s.unit, unit)
       s.figure.classList.toggle('long', v.figure.length > 5)
@@ -293,7 +300,8 @@ export class Desk implements Panel {
       return {
         name: 'Sky',
         color: SKY,
-        closing: 'Every satellite stands where its orbit puts it. Few are bright enough for the eye; made visible, they shine like the brightest stars.',
+        closing:
+          'From December 21 to 27, 2026 every satellite stands where its orbit puts it; at other times the pattern is typical. Few are bright enough for the eye. Made visible, those in sunlight are white and those in the shadow of the Earth blue.',
       }
     const channel = this.host.session.city.channels.get(picked)
     return channel ? { name: channel.name, color: channel.color, part: PARTS[picked] } : null
@@ -318,7 +326,7 @@ export class Desk implements Panel {
           'dl',
           {},
           ...list.map((r) =>
-            h('div', {}, h('dt', {}, r.label), h('dd', {}, h('span', { class: 'value' }, house(r.value)), sign(r.basis)), h('dd', { class: 'why' }, grounds(r.basis, r.note))),
+            h('div', {}, h('dt', {}, r.label), h('dd', {}, h('span', { class: 'value' }, house(r.value)), sign(r.basis)), h('dd', { class: 'why' }, tied(grounds(r.basis, r.note)))),
           ),
           heading.part ? h('div', {}, h('dt', {}, 'Instrument'), h('dd', {}, heading.part.instrument), h('dd', { class: 'why' }, heading.part.plays)) : null,
         ),
@@ -358,12 +366,12 @@ export class Desk implements Panel {
     const color = e.label ? SKY : (to?.color ?? '#c4bdae')
     return h(
       'li',
-      { class: `send ${on ? 'on' : ''} ${past ? 'past' : ''}`, style: `--c:${color};--f:${from?.color ?? color}` },
+      { class: `send ${on ? 'on' : ''} ${past ? 'past' : ''}` },
       h(
         'div',
         { class: 'send-route' },
-        from && from !== to ? h('span', { class: 'from' }, from.name) : null,
-        h('span', { class: 'to' }, e.label ?? to?.name ?? e.channel),
+        from && from !== to ? h('span', { class: 'from' }, tag(from.name, from.color), h('span', { class: 'sr' }, ' to ')) : null,
+        tag(e.label ?? to?.name ?? e.channel, color),
         h(
           'button',
           { class: 'when', title: `Go to ${timeText(e.ms)}`, onclick: () => this.host.session.goTo(e.ms) },
@@ -372,7 +380,7 @@ export class Desk implements Panel {
         ),
       ),
       h('h4', {}, house(e.title), sign(e.basis)),
-      h('p', {}, house(e.detail)),
+      h('p', {}, tied(house(e.detail))),
       e.view ? h('button', { class: 'link', onclick: () => this.onShow(e) }, 'Show me') : null,
     )
   }

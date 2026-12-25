@@ -21,6 +21,8 @@ CAPSTONE = (200, 181, 152)
 WEST, SOUTH, NORTH, MID = -16.2, -29.6, -13.6, -21.6
 EAVE, RIDGE, SLOPE = 12.7, 18.8, 0.968
 CROSS = 14.3  # where the cross wing begins
+# Clear glass before a nave whose lamps burn on Christmas Eve, brighter towards the ceiling.
+NAVE = dict(color=(74, 57, 40), mat=GLASS, light=lambda p: np.interp(p[:, 1], [2.0, 15.0], [0.0008, 0.0021]), prog=WITH_LAMPS)
 
 
 def tower(m, f):
@@ -102,7 +104,7 @@ def nave(m, f):
     wall(m, c, (-15.0, c[1]), FOOT, 13.4, **T)  # the corner beside the tower
     at, right = on_wall(a, c, 0, 0)
     for k, h in enumerate([great, *slits]):
-        sheet(m, h, at, right, (0, 1, 0), -0.4, color=(40, 42, 48), mat=GLASS, light=0.0035, prog=WITH_LAMPS)
+        sheet(m, h, at, right, (0, 1, 0), -0.4, **NAVE)
         sheet(f if k else m, h.buffer(0.42 if not k else 0.24, join_style="mitre").difference(h), at, right, (0, 1, 0), 0.05, 0.0, **D)
         ring = h.difference(h.buffer(-0.07, join_style="mitre"))
         sheet(f, ring, at, right, (0, 1, 0), -0.32, -0.4, color=(226, 222, 210), mat=PAINT)
@@ -112,7 +114,7 @@ def nave(m, f):
     sheet(f, bars.intersection(great), at, right, (0, 1, 0), -0.3, -0.4, color=(226, 222, 210), mat=PAINT)
     # The door: three pairs of cream frames in a round arch of stone.
     sheet(m, door.buffer(0.55, join_style="mitre").difference(door).intersection(shapely.box(0, 1.0, n, 9)), at, right, (0, 1, 0), 0.3, 0.0, color=RUBBLE, mat=STONE)
-    sheet(m, door, at, right, (0, 1, 0), -0.4, color=(44, 46, 50), mat=GLASS, light=0.02, prog=WITH_LAMPS)
+    sheet(m, door, at, right, (0, 1, 0), -0.4, **NAVE | dict(light=0.0028))
     frame = shapely.union_all([shapely.box(mid - 2 + k * 4 / 6 - 0.07, 1.0, mid - 2 + k * 4 / 6 + 0.07, 3.6) for k in range(7)] + [shapely.box(mid - 2, 3.45, mid + 2, 3.75), shapely.box(mid - 2, 1.0, mid + 2, 1.7)])
     sheet(f, frame.intersection(door), at, right, (0, 1, 0), -0.3, -0.4, color=(232, 226, 206), mat=PAINT)
     stairs(m, (WEST - 1.9, MID), (WEST - 0.5, MID), 0.5, 1.0, 6.0, color=(168, 160, 146), mat=CONCRETE)
@@ -128,11 +130,13 @@ def nave(m, f):
     rails(f, a, c, [8.5], 0.24, 0.06, ends=False, **D)
     # Long walls. South: a clerestory over a glazed aisle on a base of rough stone. North: plain brick.
     s0, s1 = (-9.15, SOUTH + 2.1), (CROSS, SOUTH + 2.1)
-    strip = m.glazing(3.9, 2.9, 3.62, 2.2, lift=0.05, recess=0.12, mull=(0.905, 0), bar=0.035, frame=(206, 206, 200), use=CHURCH, level=0.006, blinds=0.0)
     wall(m, s0, s1, 8.6, 9.6, color=STEEL, mat=PAINT)
-    wall(m, s0, s1, 9.6, 12.5, part=strip, cols=6, rows=1, color=STEEL, mat=PAINT)
+    wall(m, s0, s1, 9.6, 9.95, color=STEEL, mat=PAINT)
+    wall(m, s0, s1, 9.95, 12.15, -0.03, **NAVE)
+    wall(m, s0, s1, 12.15, 12.5, color=STEEL, mat=PAINT)
+    ribs(m, s0, s1, [s for i in range(6) for s in np.linspace(0.32, 3.54, 5) + 0.15 + 3.858 * i], 9.95, 12.15, 0.05, 0.03, back=0.03, top=False, color=(206, 206, 200), mat=PAINT)
     aisle0, aisle1 = (-9.15, SOUTH - 0.4), (CROSS, SOUTH - 0.4)
-    big = m.glazing(3.9, 3.85, 3.6, 3.75, recess=0.2, mull=(0, 0.9375), bar=0.06, frame=(214, 212, 202), use=CHURCH, shop=True, level=0.008, cool=0.0, blinds=0.0)
+    big = m.glazing(3.9, 3.85, 3.6, 3.75, recess=0.2, mull=(0, 0.9375), bar=0.06, frame=(214, 212, 202), use=CHURCH + ONE_ROOM, shop=True, level=0.005, cool=0.0, blinds=0.0)
     wall(m, aisle0, aisle1, FOOT, 2.25, color=RUBBLE, mat=STONE)
     wall(m, aisle0, aisle1, 2.25, 6.1, part=big, cols=6, rows=1, color=STEEL, mat=PAINT)
     wall(m, aisle0, aisle1, 6.1, 7.9, color=(124, 122, 118), mat=MATTE)
@@ -193,7 +197,7 @@ def cross_wing(m, f):
     behind(m, a, c, east, 0.3, eave - 0.5, **T)
     at, right = on_wall(a, c, 0, 0)
     for s in slits:
-        sheet(m, s, at, right, (0, 1, 0), -0.3, color=(40, 42, 48), mat=GLASS, light=0.003, prog=WITH_LAMPS)
+        sheet(m, s, at, right, (0, 1, 0), -0.3, **NAVE)
         sheet(f, s.buffer(0.22, join_style="mitre").difference(s), at, right, (0, 1, 0), 0.05, 0.0, **D)
     for s0, y0, s1, y1 in ((mid - half - 0.1, eave, mid, RIDGE + 0.45), (mid, RIDGE + 0.45, mid + half + 0.1, eave)):
         m.beam(up((u1 - 0.1, v0 + s0), y0), up((u1 - 0.1, v0 + s1), y1), 0.6, 0.16, caps=True, **coping)
@@ -238,11 +242,11 @@ def school(m, f):
         y = lambda v: 12.3 - abs(v + 10.45) * 0.334
         m.beam(up((front + 0.14, v), y(v)), up((front + 0.14, w), y(w)), 0.56, 0.16, caps=True, color=(206, 200, 186))
     at, right = on_wall(a, c, 0, 0)
-    sheet(m, win, at, right, (0, 1, 0), -0.3, color=(60, 62, 66), mat=GLASS, light=0.006, prog=WITH_LAMPS)
+    sheet(m, win, at, right, (0, 1, 0), -0.3, **NAVE | dict(light=lambda p: np.interp(p[:, 1], [3.6, 8.7], [0.0012, 0.0024])))
     sheet(f, win.buffer(0.3, join_style="mitre").difference(win), at, right, (0, 1, 0), 0.06, 0.0, **D)
     bars = shapely.union_all([win.difference(win.buffer(-0.1, join_style="mitre")), *[shapely.box(3.15 + d - 0.05, 3.6, 3.15 + d + 0.05, 8.7) for d in (-0.42, 0.42)], *[shapely.box(1.9, y - 0.05, 4.4, y + 0.05) for y in (4.7, 5.9, 7.2)]])
     sheet(f, bars.intersection(win), at, right, (0, 1, 0), -0.22, -0.3, color=(232, 228, 214), mat=PAINT)
-    doors = m.glazing(2.8, 2.5, 2.5, 2.35, recess=0.12, mull=(0.625, 1.0), bar=0.08, frame=(232, 226, 206), use=CHURCH, level=0.02, shop=True)
+    doors = m.glazing(2.8, 2.5, 2.5, 2.35, recess=0.12, mull=(0.625, 1.0), bar=0.08, frame=(232, 226, 206), use=CHURCH + ONE_ROOM, level=0.006, shop=True)
     wall(m, (front, -9.05), (front, -11.85), 0.5, 3.0, out=0.1, part=doors, cols=1, rows=1, **pale)
     blk(m, front - 0.9, front, -12.6, -8.3, 3.05, 3.45, skip="e", color=(200, 190, 170), mat=MATTE)
     for v in (-12.35, -8.55):

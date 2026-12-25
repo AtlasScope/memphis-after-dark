@@ -165,10 +165,8 @@ export class Track {
   /** Metres made ahead through the water until each knot, and the speed there; negative while she backs. */
   private made: Float64Array
   private pace: Float64Array
-  /** Lies in the same place when the recording starts and when it ends, so the repeated day has no seam for it. */
-  readonly stays: boolean
 
-  constructor(raw: RawVessel, span: number) {
+  constructor(raw: RawVessel) {
     const scale = [1, 0.25, 0.25, 0.01, 0.01, 0.1 * RAD, 0.01, 0.01]
     const columns = raw.knots.map((c, k) => {
       let sum = 0
@@ -180,8 +178,6 @@ export class Track {
     this.pace = this.t.map((_, k) => (ve[k]! - ce[k]!) * Math.sin(hd[k]!) + (vn[k]! - cn[k]!) * Math.cos(hd[k]!))
     let sum = 0
     this.made = this.t.map((t, k) => (sum += k ? ((t - this.t[k - 1]!) * (this.pace[k]! + this.pace[k - 1]!)) / 2 : 0))
-    const l = this.t.length - 1
-    this.stays = this.t[0]! <= 60 && this.t[l]! >= span - 60 && Math.hypot(this.v[1]![0]! - this.v[1]![l]!, this.v[2]![0]! - this.v[2]![l]!) < 90
   }
   get first(): number {
     return this.t[0]!
@@ -241,6 +237,8 @@ export interface Day {
   tracks: Track[]
   /** For each vessel the first part of the same boat's record: herself, unless she took or left barges on the way. */
   whole: number[]
+  /** Whether the boat is there all day and ends in the place where she began, so that the repeated day has no seam for her. */
+  round: boolean[]
 }
 
 /** Which recording plays, and where its clock stands. */
@@ -272,6 +270,8 @@ export interface Boat {
   pace: number
   at: Fix
   fade: number
+  /** She stays all day and ends where she began. */
+  round: boolean
   /** How much of her barges shows: they come and go where she takes or leaves them. */
   load: number
   /** Metres it was moved from where it was recorded. */
@@ -310,7 +310,16 @@ export class Traffic {
     const { vessels } = file
     const whole: number[] = []
     vessels.forEach((v, k) => whole.push(typeof v.joins?.[0] === 'number' ? whole[k - 1]! : k))
-    this.days.set(file.day, { entry, vessels, whole, tracks: vessels.map((v) => new Track(v, entry.span)) })
+    const tracks = vessels.map((v) => new Track(v))
+    const [a, b] = [fix(), fix()]
+    const closed = tracks.map((first, k) => {
+      const last = tracks[whole.lastIndexOf(k)]
+      if (!last || first.first > 0 || last.last < entry.span) return false
+      first.at(first.first, a)
+      last.at(last.last, b)
+      return Math.hypot(a.e - b.e, a.n - b.n) < 3 && Math.cos(a.h - b.h) > 0.99
+    })
+    this.days.set(file.day, { entry, vessels, whole, tracks, round: whole.map((k) => closed[k]!) })
   }
 
   /**
@@ -369,18 +378,16 @@ export class Traffic {
       const track = day.tracks[k]!
       const [from, until] = raw.joins ?? NONE
       for (const turn of choice.loop ? [0, -1] : [0]) {
-        const [t, pace] = this.clock(raw, track, choice.t + turn * span, day.entry.stage, stage)
+        const scene = choice.t + turn * span
+        const round = day.round[k]!
+        const [t, pace] = round ? [scene, 1] : this.clock(raw, track, scene, day.entry.stage, stage)
         const [begin, end] = [from ?? track.first, until ?? track.last]
         if (t < begin || t > end || t === until) continue
-        // Vessels that lie still are there all day; the others dissolve where their recording begins and ends. Two parts of one
+        // Boats that stay are there all day; the others dissolve where their recording begins and ends. Two parts of one
         // record meet in the same place, unless another stage has moved them.
-        let fade = 1
-        if (!track.stays) {
-          const starts = from !== null ? moored : !choice.loop && track.first <= 0 && track.first > -60
-          const ends = until !== null ? moored : !choice.loop && track.last >= span - 1 && track.last < span + 60
-          if (!starts) fade = Math.min(fade, saturate((t - begin) / FADE))
-          if (!ends) fade = Math.min(fade, saturate((end - t) / FADE))
-        }
+        const starts = from !== null ? moored : round || (!choice.loop && track.first <= 0 && track.first > -60)
+        const ends = until !== null ? moored : round || (!choice.loop && track.last >= span - 1 && track.last < span + 60)
+        const fade = Math.min(starts ? 1 : saturate((t - begin) / FADE), ends ? 1 : saturate((end - t) / FADE))
         if (fade <= 0) continue
         const load = Math.min(from === null ? 1 : saturate((t - from) / FADE), until === null ? 1 : saturate((until - t) / FADE))
         const boat: Boat = {
@@ -392,6 +399,7 @@ export class Traffic {
           pace,
           at: fix(),
           fade,
+          round,
           load,
           moved: 0,
           seed: seedOf(raw, day.whole[k]!),

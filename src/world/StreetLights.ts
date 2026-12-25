@@ -7,7 +7,7 @@ import { LightMap, blankLightMap } from '../render/LightMap'
 import { LAYER_REFLECT } from '../render/Shadows'
 import vert from '../render/shaders/lamp.vert.glsl?raw'
 import frag from '../render/shaders/lamp.frag.glsl?raw'
-import { WEIGHT, again, cameraShare, deadShare, ledShare, ledSharePrivate, type Arranged, type LampKind, type Lamps, type LightInfo } from './lights.decode'
+import { WEIGHT, again, cameraShare, deadShare, ledShare, ledSharePrivate, poolRadius, type Arranged, type LampKind, type Lamps, type LightInfo } from './lights.decode'
 import { Festive, clock, floodlights } from './Festive'
 import { LampPosts } from './LampPosts'
 import { gunzip, loadLookup, type LookupOptions } from './loader'
@@ -60,7 +60,7 @@ export class LampField {
     g.instanceCount = 0
     const table = kinds.flatMap((k) => {
       const owner = ['city', 'private', 'event', 'stadium', 'police'].indexOf(k.own)
-      return [new Vector4(...(k.cd[0] as [number, number, number, number])), new Vector4(...(k.cd[1] as [number, number, number, number])), new Vector4(k.klm[0], k.klm[1], k.size, BACK[k.name] ?? 1), new Vector4(owner, k.map, WEIGHT[k.name] ?? 1, 0)]
+      return [new Vector4(...(k.cd[0] as [number, number, number, number])), new Vector4(...(k.cd[1] as [number, number, number, number])), new Vector4(k.klm[0], k.klm[1], k.size, BACK[k.name] ?? 1), new Vector4(owner, k.map, WEIGHT[k.name] ?? 1, poolRadius(k))]
     })
     this.material = new ShaderMaterial({
       glslVersion: GLSL3,

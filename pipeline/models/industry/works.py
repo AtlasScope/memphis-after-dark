@@ -14,7 +14,7 @@ from quay import RIVER, P, block, crane, float_, heap, lattice, truss, way
 
 RED = (150, 74, 60)
 CREAM = (214, 210, 196)
-YELLOW_ = (196, 170, 70)
+YELLOW_ = (182, 158, 78)
 HURLEY = (-5958, -7868)  # a free berth on the landing's river side, long enough for the dredge
 
 
@@ -151,7 +151,7 @@ def ensley():
     decks(w, (-6157, -7826), h - np.pi / 2, [(0, 13, 7.6, RIVER + 2.2, 2.7, (222, 222, 216)), (-1, 6.5, 6, RIVER + 4.9, 2.6, (222, 222, 216))])
     for x in (-5842, -5824):
         q = np.array([x, -7891.0 - (x + 5833) * 0.2])
-        bars(w.b, w.p(*(q - o * 9), RIVER + 3), w.p(*(q + o * 9), RIVER + 3), 0.8, 1.4, color=(206, 176, 60))
+        bars(w.b, w.p(*(q - o * 9), RIVER + 3), w.p(*(q + o * 9), RIVER + 3), 0.8, 1.4, color=(182, 158, 78))
     # The floating dry dock, with a barge full of bunks for the mat crews between its walls.
     m = np.array([-5452.0, -7954.0])
     dl, wd = 95, 35
@@ -383,7 +383,7 @@ def allen():
     for n in (-7976, -7990, -8006):
         for e in np.arange(-7796, -7560, 9.0):
             if r.random() < 0.6:
-                M.append((e + r.uniform(-1, 1), n, 0)), S.append((r.choice([2.5, 2.6, 3.0]), r.uniform(2.2, 3.2), r.uniform(6, 13))), K.append(r.choice([[190, 190, 184], [196, 150, 50], [120, 124, 120], [160, 70, 54]]))
+                M.append((e + r.uniform(-1, 1), n, 0)), S.append((r.choice([2.5, 2.6, 3.0]), r.uniform(2.2, 3.2), r.uniform(6, 13))), K.append(r.choice([[190, 190, 184], [168, 140, 78], [120, 124, 120], [138, 84, 72]]))
     M, S = np.array(M, float), np.array(S)
     M[:, 2] = level(M[:, 0], M[:, 1]) + S[:, 1] / 2
     boxes(w.b, P(w, M), S, color=np.array(K, float))
@@ -393,7 +393,7 @@ def allen():
     q = float(level(-8053, -7722))
     boxes(w.b, w.p(-8053, -7709, q - 5), (45, 11, 22), color=(168, 156, 140), mat=11)
     for i in range(7):
-        boxes(w.b, w.p(-8071 + i * 6, -7704, q + 1.6), (3.2, 2.4, 5), color=(130, 70, 58) if i % 2 else (150, 150, 144))
+        boxes(w.b, w.p(-8071 + i * 6, -7704, q + 1.6), (3.2, 2.4, 5), color=(122, 80, 68) if i % 2 else (150, 150, 144))
     w.rails([(-8075, -7698, q + 0.5), (-8031, -7698, q + 0.5), (-8031, -7720, q + 0.5), (-8075, -7720, q + 0.5), (-8075, -7698, q + 0.5)])
     w.place("allen-old", "Where the Allen coal plant stood", "The coal plant of 1959 made its last power in 2018, and its three stacks, 122 metres high, were brought down in February 2023. Six new gas turbines are being built beside it, due in July 2027, and its ash is still being dug out.",
             "Halls and roads from the aerial picture of June 2025, tanks and the row of new turbines from a Sentinel-2 picture of 20 December 2026; how far each turbine has come is assumed. Dates from TVA's inspector general, 21 July 2026, and the Daily Memphian, 2 February 2023.",

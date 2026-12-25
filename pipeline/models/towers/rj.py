@@ -18,6 +18,18 @@ ROW = lambda k: TOPROW - k * STOREY
 U0, U1, V0, V1 = -25.4, 20.4, -26.35, 20.35
 VP = 0.9  # south wall of the pavilion
 EDGES = (-8.25, -17.5, V0)  # outer edges of the three terraces, from the raw returns of the 2017 survey
+# What lies white on the open frame of the crown: for each side rows of (distance from the axis, left end, right end) down the
+# slope, and a tone. River side from the photograph of February 2026, the others from the aerial image of June 2025.
+SCRAPS = {
+    0: [([(5.6, -4.3, -3.0), (6.95, -4.3, -3.0)], 1.0)],
+    1: [([(6.1, 4.8, 6.1), (8.3, 4.8, 6.4)], 0.92)],
+    2: [([(0.7, -0.62, -0.1), (1.92, -1.92, -0.72), (3.1, -3.08, -0.95)], 1.0), ([(0.7, 0.12, 0.45), (1.92, 0.42, 1.15), (3.1, 0.8, 1.68)], 1.0),
+        ([(0.7, -0.06, 0.1), (1.92, -0.3, 0.38), (3.1, -0.68, 0.76)], 0.9),
+        ([(3.14, -3.13, -3.0), (3.75, -3.72, -3.35), (4.78, -4.76, -3.9), (5.45, -5.42, -4.3), (6.15, -6.13, -4.64)], 1.0),
+        ([(3.2, 3.0, 3.1), (4.0, 3.0, 3.24), (4.72, 3.0, 3.56), (5.5, 3.0, 4.1), (6.15, 3.0, 4.78)], 1.0),
+        ([(6.3, -5.95, -4.57), (7.1, -6.0, -4.5)], 1.0), ([(6.3, 3.1, 4.02), (7.9, 3.12, 4.0)], 1.0), ([(6.3, 4.35, 6.2), (6.8, 4.37, 6.17)], 0.93),
+        ([(6.95, 4.38, 6.15), (7.85, 4.4, 6.1)], 0.93)],
+}
 STEPS = ((VP, PARAPET, 75.95), (EDGES[0], 76.8, 68.3), (EDGES[1], 69.2, 60.7))  # wall at v, its top, the roof before it
 BEVEL = ((U0, 0.7), (-0.8, V0))
 START = 1.7  # where the ribbons begin, beyond the slot
@@ -177,11 +189,100 @@ def steps(b, fine, s, g):
         s.box(b, U1 - 0.35, v_next + 2.3, U1 - 0.01, v - 2.1, roof - 0.2, roof + 0.84, color=(150, 127, 115), mat=CONCRETE)
 
 
-def crown(b, fine, s):
-    """A dark box with blunt corners behind four granite fronts, under a pointed roof of white panels that ends at the fronts.
+def litter(b, w, m):
+    """What stood behind the four openings towards the river in February 2026: torn lining, boards, a brace; the last is empty."""
+    kw = dict(color=(214, 209, 206), mat=PAINT)
+    for i, z in enumerate((95.12, 94.5, 93.88, 93.26)):
+        j = 0.12 * (-1) ** i
+        for x0, x1, h in ((-5.62, -4.8, j), (-4.72, -4.12, -j), (-4.05, -3.45, j)):
+            b.beam(w.pts(m + x0, z, -0.95), w.pts(m + x1, z + h, -0.95), 0.06, 0.2, **kw)
+    b.beam(w.pts(m - 3.5, 94.7, -0.9), w.pts(m - 4.7, 92.75, -0.9), 0.06, 0.26, **kw)
+    w.boxes(b, [(m - 2.62, m - 1.42, z0, z1, -1.0, -0.94) for z0, z1 in ((95.0, 95.42), (94.36, 94.8), (93.72, 94.14), (92.7, 93.3))], **kw)
+    w.boxes(b, [(m - 1.28, m - 0.5, 93.65, 95.42, -0.98, -0.92)], color=(236, 238, 244), mat=PAINT)
+    w.boxes(b, [(m - 1.3, m - 0.5, 92.85, 93.4, -0.98, -0.92)], color=(112, 116, 150), mat=PAINT)
+    w.boxes(b, [(m + 0.4, m + 2.7, 92.6, 95.45, -1.35, -1.3)], color=(60, 64, 74), mat=MATTE)
+    w.boxes(b, [(m + 0.5, m + 2.35, 95.02, 95.42, -1.2, -1.1)], **kw)
+    b.beam(w.pts(m + 1.75, 93.35, -1.1), w.pts(m + 2.5, 92.68, -1.1), 0.12, 0.12, **kw)
 
-    Box, slopes and ledges follow the raw returns of 2017, the fronts a photograph from the west squared up on them. In
-    February 2026 the panels were gone from the northern slope and from half of the one towards the river, down to the frame.
+
+def tent(b, fine, P, g, box):
+    """The pointed roof: a white steel frame, open since its panels went, over the dark of the plant room; a louvre in every slope.
+
+    P gives a place from metres off the axis and a height; g is half the width of a front, box half the side of the glass box.
+    """
+    low, top, ring, mid = 96.9, 0.6, 3.1, 3.0  # ring and mid: upper edge of the louvres and half their width
+    slope = lambda x: low + (9.35 - x) * 0.821
+    eave, hip = slope(box), slope(g)
+    turn = lambda x, y, k: [(x, y), (-y, x), (-x, -y), (y, -x)][k]
+    rib, shade = dict(color=(222, 226, 228), mat=PAINT), dict(color=(48, 50, 53), mat=MATTE, ao=0.6)
+
+    def sheet(q, sharp=0, **kw):
+        """One flat pane; glass gets a sheet of its own to be a hair out of true. `sharp` is its number."""
+        q = np.array(q)
+        n = np.cross(q[1] - q[0], q[2] - q[0])
+        uv = np.array([(0.2, 0.3), (1.4, 0.3), (1.4, 2.9), (0.2, 2.9)] if len(q) == 4 else [(0, 0)] * len(q)) + (6.4 * sharp, 0)
+        b.add(q, np.tile(n / np.linalg.norm(n), (len(q), 1)), [(0, i, i + 1) for i in range(1, len(q) - 1)], uv=uv, **kw)
+
+    for k in range(4):
+        at = lambda x, y, z: P(*turn(x, y, k), z)
+        on = lambda x, y, lift=0.0: at(x, y, slope(x) + lift)
+        out = np.cross(np.subtract(on(5, 1), on(5, 0)), np.subtract(on(4, 0), on(5, 0)))
+        out *= np.sign(out[1]) / np.linalg.norm(out)
+        bar = lambda p, q, wide, deep=0.18, lift=0.0: b.beam(on(*p, lift), on(*q, lift), wide, deep, **rib)
+        # The dark behind the frame, far enough back for the bars to throw shadows on it.
+        for q in ([(ring, -ring), (ring, ring), (top, top), (top, -top)], [(box, -ring), (box, ring), (ring, ring), (ring, -ring)]):
+            sheet([on(x, y, -0.45) for x, y in q], **shade)
+        for y in (-1, 1):
+            q = [(box, ring * y), (box, g * y), (g, g * y), (ring, ring * y)][::y]
+            sheet([on(*c, -0.45) for c in q], **shade)
+            bar((ring, mid * y), (8.45, mid * y), 0.3)
+            bar((g, 6.38 * y), (8.45, 6.38 * y), 0.26)
+            for x in (6.18, 7.25):
+                bar((x, mid * y), (x, min(x, g) * y), 0.24)
+        bar((g + 0.05, g + 0.05), (top, top), 0.36, 0.24)
+        bar((ring, -ring), (ring, ring), 0.3)
+        bar((8.45, -g), (8.45, g), 0.26)
+        if k == 2:
+            bar((6.2, -4.07), (7.9, -4.07), 0.16)
+            bar((7.2, -4.05), (7.2, -mid), 0.16)
+        else:
+            bar((top, 0), (ring, 0), 0.26)
+        for rows, tone in SCRAPS.get(k, ()):
+            q = np.array([on(x, y, 0.13) for x, *ends in rows for y in ends])
+            tri = [t for i in range(0, len(q) - 2, 2) for t in ((i, i + 2, i + 3), (i, i + 3, i + 1))]
+            if np.dot(np.cross(q[2] - q[0], q[3] - q[0]), out) < 0:
+                tri = [t[::-1] for t in tri]
+            b.add(q, np.tile(out, (len(q), 1)), tri, uv=np.zeros((len(q), 2)), color=np.array((232, 235, 236)) * tone, mat=PAINT)
+        # A dark band under the slope, dark cheeks at its ends, and glass round the corner of the box.
+        glass = dict(color=(84, 91, 101), mat=MIRROR)
+        sheet([at(box, -g, low), at(box, g, low), at(box, g, eave), at(box, -g, eave)], k * 5, **glass)
+        sheet([at(box, g, low), at(g, g, low), at(g, g, hip), at(box, g, eave)], k * 5 + 1, **glass)
+        sheet([at(g, -g, low), at(box, -g, low), at(box, -g, eave), at(g, -g, hip)], k * 5 + 2, **glass)
+        sheet([at(box, g, 92.5), at(box, box, 92.5), at(box, box, low), at(box, g, low)], k * 5 + 3, **glass)
+        cut = g
+        if k == 1:  # the corner nearest the Riverview garage has lost two of its three panes towards the river
+            cut = box - 0.85
+            sheet([at(cut, box - 0.3, 92.5), at(g, box - 0.3, 92.5), at(g, box - 0.3, low), at(cut, box - 0.3, low)], color=(27, 32, 43), mat=MATTE, ao=0.5)
+            b.beam(at(cut, box, 92.5), at(cut, box, low), 0.12, 0.12, up=(1, 0, 0), color=(120, 124, 128), mat=METAL)
+        sheet([at(box, box, 92.5), at(cut, box, 92.5), at(cut, box, low), at(box, box, low)], k * 5 + 4, **glass)
+        b.flat([at(g, g, low + 0.01), at(box, g, low + 0.01), at(box, box, low + 0.01), at(g, box, low + 0.01)], [(0, 1, 2, 3)], color=(160, 170, 176), mat=PAINT)
+        b.beam(at(box, box, 92.5), at(box, box, low + 0.05), 0.14, 0.14, up=(1, 0, 0), color=(120, 124, 128), mat=METAL)
+        for x, y in ((box, 7.5), (7.5, box)):
+            fine.beam(at(x, y, 92.5), at(x, y, low), 0.07, 0.07, up=(1, 0, 0), color=(120, 124, 128), mat=METAL)
+        # The louvre in the middle of the slope.
+        a, c = 9.35 - (101.9 - low) / 0.821, 9.35 - (97.75 - low) / 0.821
+        b.flat([on(c, -2.95, 0.08), on(c, 2.95, 0.08), on(a, 2.95, 0.08), on(a, -2.95, 0.08)], [(0, 1, 2, 3)], color=(72, 79, 87), mat=PAINT)
+        for x in np.arange(a + 0.2, c, 0.44):
+            fine.beam(on(x, -2.95, 0.13), on(x, 2.95, 0.13), 0.12, 0.05, color=(96, 104, 112), mat=METAL)
+        if k in (1, 3):
+            bar((ring, 0), (8.4, 0), 0.2, 0.1, 0.12)
+
+
+def crown(b, fine, s):
+    """A dark box with blunt corners behind four granite fronts, under a pointed roof that ends at the fronts.
+
+    Box, slopes and ledges follow the raw returns of 2017, the fronts a photograph from the west squared up on them. The white
+    panels of the roof are gone: the aerial image of June 2025, squared up on the four slopes, shows the bare white frame.
     """
     u0, v0, u1, v1 = 1.5, 0.9, 20.7, 20.1
     cu, cv, half = (u0 + u1) / 2, (v0 + v1) / 2, (u1 - u0) / 2
@@ -201,93 +302,36 @@ def crown(b, fine, s):
         edges = [(0, m - 8.9), (m - 6.4, m - 5.75), (m - 3.4, m - 2.72), (m + 2.72, m + 3.4), (m + 5.75, m + 6.4), (m + 8.9, w.length)]
         spans = [(m - 8.9, m - 6.4), (m - 5.75, m - 3.4), (m + 3.4, m + 5.75), (m + 6.4, m + 8.9)]
         w.sunk(b, fine, spans, 86.1, 91.9, -0.25, lean=0.8, shade=0.7, **granite)
-        w.boxes(b, [(*q, 91.45, 91.9, -0.25, -0.244) for q in spans], skip="BLRT", color=DARK, mat=CONCRETE)  # the ledge's shade
+        w.boxes(b, [(*q, 91.52, 91.9, -0.25, -0.244) for q in spans], skip="BLRT", color=(52, 40, 35), mat=CONCRETE)  # the ledge's shade
         w.boxes(b, [(a, c, 86.1, 91.95, -0.25, 0.0) for a, c in edges], **granite)
         w.boxes(b, [(0, w.length, 91.9, 92.5, -1.05, 0.06)], skip="", **granite)
-        w.boxes(b, [(m - 2.72, m + 2.72, 86.1, 91.9, -0.25, -0.12)], color=(44, 50, 54), mat=MATTE)
+        w.boxes(b, [(m - 2.72, m + 2.72, 86.1, 91.9, -0.25, -0.12)], color=(39, 44, 51), mat=MATTE)
         w.moulds(fine, np.full(22, m - 2.72), np.full(22, m + 2.72), 86.4 + np.arange(22) * 0.245, [(-0.12, 0), (0.0, 0.03), (0.0, 0.07), (-0.12, 0.2)], ends=False, color=(66, 74, 80), mat=METAL)
         # Upper stage: four open squares, over the middle pair a pediment with a round field sunk into it.
         for part in outer:
             w.plate(b, part, -1.05, 0.0, at=((m, 0),), **granite)
         w.plate(b, middle.difference(shapely.union_all(holes)), -0.75, 0.05, at=((m, 0),), **granite)
-        w.plate(b, disc, -0.2, -0.13, at=((m, 0),), color=(160, 134, 118), mat=CONCRETE)
+        w.plate(b, disc, -0.26, -0.19, at=((m, 0),), color=(160, 134, 118), mat=CONCRETE)
         s.face(q, p).plate(b, middle.intersection(shapely.box(-4, 96.9, 4, 100)), 0.74, 0.75, at=((m, 0),), **granite)
         w.boxes(fine, [(m - 0.015, m + 0.015, 92.5, 99.7, 0.05, 0.06), *[(m + q - 0.015, m + q + 0.015, 86.1, 97.6, 0.05, 0.065) for q in (-3.05, 3.05)]], color=DARK)
         w.boxes(b, [(m - 0.03, m + 0.03, 99.7, 100.35, -0.38, -0.32)], skip="B", color=(96, 98, 100))
         # White steel of the roof frame shows through the openings.
         bars = [((-2.6, 95.4), (-0.5, 92.7)), ((0.5, 95.4), (2.6, 92.7)), ((0.5, 92.7), (2.6, 95.4)), ((0.4, 95.0), (2.7, 95.0)), ((-4.3, 92.6), (-4.3, 95.5)), ((5.0, 92.6), (5.0, 95.5))]
-        if p[0] == u0 and q[0] == u0:  # more of it to be seen where the roof above has lost its panels
-            bars += [((x0, z), (x0 + 2.2, z)) for x0 in (-5.65, -2.6) for z in (93.2, 94.0, 94.8)] + [((x, 92.7), (x, 95.4)) for x in (-5.2, -3.8, -2.0, -1.1)]
+        if p[0] == u0 and q[0] == u0:
+            litter(b, w, m)
+            continue
         for (a, za), (c, zc) in bars:
             b.beam(w.pts(m + a, za, -1.45), w.pts(m + c, zc, -1.45), 0.13, 0.13, **white)
-    s.box(b, cu - 7.4, cv - 7.4, cu + 7.4, cv + 7.4, 92.4, 96.85, color=(58, 60, 62))
+    s.box(b, cu - 7.4, cv - 7.4, cu + 7.4, cv + 7.4, 92.4, 96.85, color=(58, 60, 62), ao=0.7)
     deck(b, s, ring, 92.51, color=(120, 112, 104))
-    slope = lambda x: 96.9 + (9.35 - x) * 0.821
-    low, top = 96.9, 0.6
-    eave, hip, peak = slope(box), slope(g), slope(top)
-    waist = 9.35 - (102.0 - 96.9) / 0.821  # the slope at the upper edge of the louvre
     P = lambda x, y, z: s.at(cu + x, cv + y, z)
-    turn = lambda x, y, k: [(x, y), (-y, x), (-x, -y), (y, -x)][k]
-    rib = dict(color=(212, 216, 218), mat=PAINT)
-
-    def pane(q, uv, color, mat=MIRROR):
-        """Coated glass, flat; its joints follow from uv."""
-        n = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[1]))
-        b.add(q, np.tile(n / np.linalg.norm(n), (len(q), 1)), [(0, i, i + 1) for i in range(1, len(q) - 1)], uv=uv, color=color, mat=mat)
-
-    for k in range(4):
-        at = lambda x, y, z: P(*turn(x, y, k), z)
-        # A slope in three fields, one above the louvre in its middle and one on each side of it.
-        gone = {1: (-1, 1), 2: (-1,)}.get(k, ())  # north and river side: fields without panels
-        for y in (-1, 0, 1):
-            edge = [(waist, -waist), (waist, waist), (top, top), (top, -top)] if y == 0 else [(box, 0), (box, g), (g, g), (waist, waist), (waist, 0)]
-            edge = [(x, q, slope(x)) for x, q in edge] if y >= 0 else [(x, -q, slope(x)) for x, q in edge][::-1]
-            sunk = 0.12 if y in gone and y else 0.0
-            pane([at(x - sunk, q, z - sunk) for x, q, z in edge], [(q + 8, z - eave) for x, q, z in edge], (40, 45, 52) if sunk else (221, 225, 226), mat=PAINT)
-            if y in gone and y:
-                # What is left there: rafters up the slope and purlins across it.
-                for q in (3.0, 4.2, 5.4, 6.4):
-                    b.beam(at(box, y * q, eave), at(q, y * q, slope(q)), 0.17, 0.14, **rib)
-                for z in (98.6, 99.9, 101.2):
-                    x = 9.35 - (z - 96.9) / 0.821
-                    b.beam(at(x, y * 3.0, z), at(x, y * min(x, g), z), 0.15, 0.12, **rib)
-        if k == 2:
-            # The lowest panels are missing on the other half as well.
-            x = 9.35 - (98.5 - 96.9) / 0.821 + 0.03
-            pane([at(box + 0.03, 3.0, eave), at(box + 0.03, g, eave), at(x, g, 98.5), at(x, 3.0, 98.5)], [(0, 0), (1, 0), (1, 1), (0, 1)], (150, 156, 160), mat=PAINT)
-            for q in np.linspace(3.0, g, 5):
-                b.beam(at(box + 0.05, q, low), at(x + 0.05, q, 98.5), 0.16, 0.12, **rib)
-        for q in (3.9, 4.8, 5.7):  # joints of the panels
-            for y in (-q, q):
-                if np.sign(y) not in gone:
-                    fine.beam(at(box, y, eave + 0.01), at(q, y, slope(q) + 0.01), 0.03, 0.02, color=(168, 174, 178), mat=PAINT)
-        # A dark band under the slope and dark cheeks at its ends.
-        for q in ([(box, -g, low), (box, g, low), (box, g, eave), (box, -g, eave)], [(box, g, low), (g, g, low), (g, g, hip), (box, g, eave)],
-                  [(g, -g, low), (box, -g, low), (box, -g, eave), (g, -g, hip)], [(box, g, 92.5), (box, box, 92.5), (box, box, low), (box, g, low)],
-                  [(box, box, 92.5), (g, box, 92.5), (g, box, low), (box, box, low)]):
-            pane([at(*c) for c in q], [(0.8, 1.65)] * 4, (84, 91, 101))
-        b.flat([at(g, g, low + 0.01), at(box, g, low + 0.01), at(box, box, low + 0.01), at(g, box, low + 0.01)], [(0, 1, 2, 3)], color=(96, 98, 100), mat=PAINT)
-        b.beam(at(g, g, hip), at(top, top, peak), 0.18, 0.12, **rib)
-        b.beam(at(box, -g, eave), at(box, g, eave), 0.12, 0.1, **rib)
-        b.beam(at(box, box, 92.5), at(box, box, low + 0.05), 0.14, 0.14, up=(1, 0, 0), color=(120, 124, 128), mat=METAL)
-        for x, y in ((box, 7.5), (7.5, box)):
-            fine.beam(at(x, y, 92.5), at(x, y, low), 0.07, 0.07, up=(1, 0, 0), color=(120, 124, 128), mat=METAL)
-        for y in (-g, g):
-            b.beam(at(box, y, eave), at(g, y, hip), 0.12, 0.12, **rib)
-        # A louvre in the middle of the slope.
-        lo, hi = 97.75, 101.9
-        on = lambda z: 9.35 - (z - 96.9) / 0.821 + 0.1
-        b.flat([at(on(lo), -2.95, lo), at(on(lo), 2.95, lo), at(on(hi), 2.95, hi), at(on(hi), -2.95, hi)], [(0, 1, 2, 3)], color=(66, 72, 78), mat=PAINT)
-        for z in np.arange(lo + 0.2, hi, 0.36):
-            fine.beam(at(on(z) + 0.05, -2.95, z), at(on(z) + 0.05, 2.95, z), 0.12, 0.05, color=(92, 99, 106), mat=METAL)
-        for y in (-2.95, 2.95):
-            b.beam(at(box, y, eave + 0.05), at(abs(y), y, slope(abs(y)) + 0.05), 0.12, 0.1, **rib)
+    tent(b, fine, P, g, box)
     steel = dict(color=(92, 100, 110), mat=METAL)
     # The spire stands on a white ball. Its girth at nine heights was measured in the photograph of February 2026.
     a = np.linspace(-np.pi / 2, np.pi / 2, 8)
     b.lathe([(0.62 * np.cos(q), 104.75 + 0.62 * np.sin(q)) for q in a], center=P(0, 0, 0), sides=14, smooth=True, color=(224, 227, 228), mat=PAINT)
     b.tube([P(0, 0, 105.2), P(0, 0, 107.0)], [0.46, 0.45], sides=10, caps=False, **steel)
-    b.tube([P(0, 0, 107.0), P(0, 0, 113.2)], [0.44, 0.34], sides=10, caps=False, color=(150, 150, 146), mat=PAINT)
+    b.tube([P(0, 0, 107.0), P(0, 0, 113.2)], [0.44, 0.34], sides=10, caps=False, color=(114, 119, 121), mat=PAINT)
     b.tube([P(0, 0, 113.2), P(0, 0, 122.6)], [0.32, 0.05], sides=10, caps=False, color=(74, 81, 88), mat=METAL)
     # Red lamps where the dusk photograph of March 2022 shows them: two on the pediments, two on the river side of the roof.
     for u, v, y in ((u0 + 0.35, cv, 100.4), (u1 - 0.35, cv, 100.4), (U0 + 0.3, V1 - 0.3, PARAPET + 0.3), (U0 + 0.3, VP + 0.3, PARAPET + 0.3)):
@@ -303,7 +347,7 @@ def base(b, fine, s, g):
         w.wall(b, 0, w.length, 0.4, 5.0, part=g["door"], cols=n * 2, rows=1, **glass)
         w.wall(b, 0, w.length, 5.0, foot, part=g["base"], cols=n, rows=1, color=GRANITE, mat=CONCRETE)
         w.boxes(b, [(-0.18 * i, w.length + 0.18 * j, 4.9, 5.25, 0, 0.18), (-0.14 * i, w.length + 0.14 * j, foot - 0.2, foot + 0.1, 0, 0.14)], skip="", color=PALE, mat=CONCRETE)
-    # The bridge over Court Avenue's alley to the Riverview garage, and a low covered walk on the east side.
+    # The glazed bridge over Jefferson Avenue to the Riverview garage, and a low covered walk on the east side.
     br = dict(color=(150, 126, 110), mat=CONCRETE)
     e, w, n = s.face((20.0, V1), (20.0, 40.4)), s.face((15.2, 40.4), (15.2, V1)), s.face((20.0, 40.4), (15.2, 40.4))
     n.wall(b, 0, n.length, 5.6, 10.2, **br)
@@ -334,9 +378,10 @@ def build(b, fine, origin):
     s.box(b, -10.58, 3.52, -4.52, 15.58, 86.45, 86.6, color=(184, 178, 168), mat=PAINT)
     equipment(fine, s.rect(-24.5, 1.5, -11, 20), s.y(84.18), seed=21, density=2.0, big=False)
     # White dishes before the crown, as in the drone photograph; how far from the edge they stand is assumed.
-    for v, top, r in ((12.7, 87.4, 0.8), (11.3, 87.3, 0.7), (7.2, 87.5, 0.85), (5.7, 87.2, 0.75), (4.1, 86.8, 0.5)):
+    for v, top, r in ((12.6, 86.75, 0.68), (11.45, 86.7, 0.66), (7.25, 86.75, 0.7), (6.15, 86.75, 0.68), (5.2, 86.6, 0.5), (4.2, 86.15, 0.6)):
         dish(b, s.at(-1.2, v, 84.2), s.at(-1.2, v, top), r, 0.7, sides=10)
-    s.box(b, -1.6, 7.9, -0.7, 8.8, 84.2, 88.6, color=(168, 122, 96), mat=PAINT)
+    s.box(b, -1.6, 7.9, -0.7, 8.8, 84.2, 87.45, color=(190, 144, 118), mat=PAINT)
+    s.box(b, -1.6, 7.9, -0.7, 8.8, 87.45, 88.6, color=(156, 108, 80), mat=PAINT)
     b.tube([s.at(-1.0, 10.1, 84.2), s.at(-1.0, 10.1, 87.8)], 0.06, sides=5, color=(226, 228, 226), mat=PAINT)
     ring = [(U0, 0.7), (-0.8, V0), (U1, V0), (U1, V1), (U0, V1)]
     detail = "1985, 21 stories. Offices of the brokers Morgan Keegan, later Raymond James, whose name is still on it. Empty since 2024."

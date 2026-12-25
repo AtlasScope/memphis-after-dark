@@ -40,6 +40,8 @@ export interface Tow {
   reach: number
   width: number
   tons: number
+  /** Corner barges that are missing, added up: 1 and 2 at the head, 4 and 8 beside the boat, port before starboard. */
+  gaps: number
 }
 
 /** Short tons in a loaded barge: about 200 for each foot of draft in a dry cargo barge, twice that in a tank barge. */
@@ -63,11 +65,13 @@ export function buildTow(raw: RawVessel, k: number, boatLength: number, stage: n
   const openShare = down ? 0.16 : 0.24
   const barges: Barge[] = []
   let tons = 0
+  let gaps = 0
   const roll = (a: number, b = 0) => hash01(seed, 40 + a, b)
   for (let row = 0; row < rows; row++) {
     // Strings of empties and loads are kept together; corners of the first and last row are often missing.
     const missing =
       barge === 'hopper' && rows > 2 && abreast > 2 && ((row === rows - 1 && roll(1) < 0.3) || (row === 0 && roll(2) < 0.25)) ? (roll(3, row) < 0.5 ? 0 : abreast - 1) : -1
+    if (missing >= 0) gaps += (row === 0 ? 4 : 1) * (missing ? 2 : 1)
     for (let column = 0; column < abreast; column++) {
       if (column === missing) continue
       const id = row * 16 + column
@@ -109,7 +113,7 @@ export function buildTow(raw: RawVessel, k: number, boatLength: number, stage: n
       })
     }
   }
-  return { barges, rows, abreast, reach: start + rows * long, width: abreast * wide, tons: Math.round(tons / 100) * 100 }
+  return { barges, rows, abreast, reach: start + rows * long, width: abreast * wide, tons: Math.round(tons / 100) * 100, gaps }
 }
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']

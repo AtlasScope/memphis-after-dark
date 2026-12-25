@@ -77,7 +77,7 @@ def mill():
     q = [(e, n) for e in np.linspace(-9748, -9709, 5) for n in (-10688, -10670, -10652)]
     tubes(w.b, w.p(*np.array(q).T, b - 0.4), w.p(*np.array(q).T, b + 7), 0.35, sides=6, color=STEEL, mat=PAINT)
     for s in (-1, 1):
-        boxes(w.b, w.p(-9728.5, -10670 + s * 9.6, b + 26.2), (41.6, 1.6, 17.6), color=(126, 62, 50), mat=CORRUGATED)
+        boxes(w.b, w.p(-9728.5, -10670 + s * 9.6, b + 26.2), (41.6, 1.6, 17.6), color=(118, 70, 58), mat=CORRUGATED)
     w.stack(-9729, -10669, 3.9, 51, base=b, foot=26, color=(168, 170, 168), r1=3.7, decks=(0.72, 0.94), tint="led")
     for k, n in enumerate((-10661.5, -10669, -10676.5)):
         w.m.tube(w.p(np.array([-9709, -9690]), np.array([n, n]), np.array([b + 16, b + 16])), 1.9, sides=12, color=OLD_ALU, mat=PAINT)
@@ -146,12 +146,12 @@ def mill():
                     M.append((e + long / 2, n + r.uniform(-0.6, 0.6), 0.45 * k)), S.append((long * 0.96, 0.9 * k, r.uniform(1.6, 3.0)))
                     K.append(np.array(col) * r.uniform(0.75, 1.12))
                 e += long + r.uniform(0.6, 2.5)
-    rust = (134, 82, 52)
+    rust = (104, 74, 58)
     lay(-9395, -9110, (-10758, -10763, -10778, -10783, -10796, -10817, -10822, -10829, -10848, -10853, -10870, -10874), 12.4, rust)
     lay(-8998, -8855, (-10745, -10762, -10782, -10788, -10806, -10812, -10832, -10838, -10858, -10864, -10885, -10891, -10911, -10932), 12.4, rust)
-    lay(-9246, -9128, np.arange(-10352, -10236, 12), 12.4, (92, 106, 122), 0.7)
-    lay(-9556, -9514, np.arange(-10352, -10232, 8), 12.4, (86, 108, 138), 0.8)
-    lay(-9546, -9400, np.arange(-10178, -10090, 20), 12.4, (92, 104, 118), 0.75)
+    lay(-9246, -9128, np.arange(-10352, -10236, 12), 12.4, (92, 100, 110), 0.7)
+    lay(-9556, -9514, np.arange(-10352, -10232, 8), 12.4, (88, 102, 120), 0.8)
+    lay(-9546, -9400, np.arange(-10178, -10090, 20), 12.4, (92, 100, 110), 0.75)
     M, S, K = np.array(M), np.array(S), np.array(K)
     M[:, 2] += level(M[:, 0], M[:, 1])
     boxes(w.b, P(w, M), S, color=np.clip(K, 0, 255), mat=PAINT)
@@ -166,9 +166,9 @@ def mill():
         d, o = way(h)
         y = float(level(e, n))
         boxes(w.b, w.p(e, n, y + 0.6), (3.2, 1.2, 4.6), heading=h, color=(48, 46, 44))
-        boxes(w.b, w.p(e, n, y + 2.6), (2.8, 2.2, 4.4), heading=h, color=(186, 130, 36))
+        boxes(w.b, w.p(e, n, y + 2.6), (2.8, 2.2, 4.4), heading=h, color=(168, 128, 58))
         q0, q1, q2 = np.array([e, n]) + d * 1.6, np.array([e, n]) + d * 8, np.array([e, n]) + d * 13
-        bars(w.b, w.p(*np.array([q0, q1]).T, np.array([y + 3, y + 11])), w.p(*np.array([q1, q2]).T, np.array([y + 11, y + 5.5])), 0.6, 0.8, color=(186, 130, 36))
+        bars(w.b, w.p(*np.array([q0, q1]).T, np.array([y + 3, y + 11])), w.p(*np.array([q1, q2]).T, np.array([y + 11, y + 5.5])), 0.6, 0.8, color=(168, 128, 58))
         shell(w.b, w.p(*q2, 0), [(0.2, y + 5.5), (1.3, y + 4), (0.3, y + 3)], 6, color=(60, 56, 52), mat=PAINT, smooth=False)
     truss(w, (-9608, -10611, g + 11), (-9552, -10611, g + 23), 3, 2.6, color=(120, 124, 126))
     w.place("nucor", "Nucor Steel Memphis", "Scrap from the whole region is melted here with electricity and rolled into bars since 2008: about 890,000 tons a year from one furnace, day and night.",

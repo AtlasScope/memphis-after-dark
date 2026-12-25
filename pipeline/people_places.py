@@ -11,7 +11,7 @@ here, they are known one by one (src/city/beale.ts).
 Bus stops with their times: static GTFS of the Memphis Area Transit Authority, fetched 24 December 2026.
 Footways in Overton Park, Cooper-Young, Crosstown, around Stax and at Graceland: OpenStreetMap (ODbL). Sidewalks there
 are not mapped; they are laid beside the streets at the usual distance, which is an assumption.
-Seats: copied by hand from the models that draw them (pipeline/models/parks and others), as each table says.
+Seats: found in the models that draw them (people_spots.py), so that nobody sits in the air.
 """
 import gzip
 import json
@@ -105,48 +105,71 @@ def published_walks():
 
 # ---- doors ------------------------------------------------------------------------------------------------------------
 
-def doors(tables, walks):
+def doors(tables, walks, box):
+    """Doors in a box: of every place of business, and of houses that have none, which people simply live in."""
     kind_of = {c: (k, w) for k, (names, w) in GROUPS.items() for c in names.split()}
-    places = tables.rows("overture/place.parquet", "names.primary, basic_category, confidence", CORE)
-    walls = [r[-1] for r in tables.rows("overture/building.parquet", "id", CORE)]
+    places = tables.rows("overture/place.parquet", "names.primary, basic_category, confidence", box)
+    walls = [r[-1] for r in tables.rows("overture/building.parquet", "id", box)]
     walls = [g for g in walls if g.geom_type == "Polygon" and g.area > 40]
     tree = shapely.STRtree(walls)
-    side = [w for w in walks if w["kind"] == SIDEWALK]
+    side = [w for w in walks if w["kind"] == SIDEWALK or (w["kind"] == PATH and box is not CORE)]
     lines = np.array([w["g"] for w in side], dtype=object)
     ways = shapely.STRtree(lines)
-    found = {}
+    found, used = {}, set()
+
+    def door(p, wall, kind, weight, reach):
+        # Beale Street from Second to Fourth has its own list of doors
+        if 585 < p.x < 960 and abs(p.y - np.interp(p.x, (594, 745, 950), (-558, -605, -629))) < 16:
+            return
+        i = ways.query_nearest(p, max_distance=48, all_matches=False)
+        if not len(i):
+            return
+        at = lines[i[0]].interpolate(lines[i[0]].project(p))
+        if wall is not None:
+            way = shapely.LineString([at, shapely.centroid(wall) if not wall.contains(p) else p])
+            cut = shapely.intersection(way, shapely.boundary(wall))
+            q = shapely.get_point(shapely.shortest_line(at, wall), 1) if cut.is_empty else min(shapely.get_parts(cut), key=lambda x: x.distance(at)).centroid
+        else:
+            q = p
+        if q.distance(at) > reach:
+            return
+        h = side[i[0]]
+        up = np.interp(h["g"].project(q), np.r_[0, np.cumsum(np.hypot(*np.diff(h["p"][:, :2], axis=0).T))], h["p"][:, 2])
+        key = (round(q.x / 3), round(q.y / 3), kind)
+        old = found.get(key)
+        found[key] = [q.x, q.y, float(up), KINDS.index(kind), min((old[4] if old else 0) + weight, 6)]
+
     for name, category, sure, g in places:
         k = kind_of.get(category)
         if k is None or (sure or 0) < 0.55:
             continue
         p = shapely.centroid(g)
-        # Beale Street from Second to Fourth has its own list of doors
-        if 585 < p.x < 960 and abs(p.y - np.interp(p.x, (594, 745, 950), (-558, -605, -629))) < 16:
-            continue
-        i = ways.query_nearest(p, max_distance=48, all_matches=False)
-        if not len(i):
-            continue
-        at = lines[i[0]].interpolate(lines[i[0]].project(p))
         house = tree.query(p, predicate="intersects")
         house = house if len(house) else tree.query(p, predicate="dwithin", distance=8)
-        if len(house):
-            wall = walls[house[0]]
-            way = shapely.LineString([at, shapely.centroid(wall) if not wall.contains(p) else p])
-            cut = shapely.intersection(way, wall.exterior)
-            if cut.is_empty:
-                q = shapely.get_point(shapely.shortest_line(at, wall), 1)
-            else:
-                q = min(shapely.get_parts(cut), key=lambda x: x.distance(at)).centroid
-        else:
-            q = p
-        if q.distance(at) > 30:
+        used.update(house[:1])
+        door(p, walls[house[0]] if len(house) else None, k[0], k[1] * (3 if name and category == "hospital" else 1), 30)
+    rng = np.random.default_rng(7)
+    for i, wall in enumerate(walls):
+        c = shapely.centroid(wall)
+        if i not in used and 80 < wall.area < 900 and (box is not CORE or c.x < 700) and rng.random() < 0.4:
+            door(c, wall, "home", 0.4, 22)
+    # Who comes by car gets out in a parking lot, or leaves a garage at the street
+    for tags, g in tables.rows("osm/osm_areas.parquet", "tags", box):
+        t = dict(tags)
+        if t.get("amenity") != "parking" or t.get("access") in ("private", "no") or g.area < 150:
             continue
-        key = (round(q.x / 3), round(q.y / 3), k[0])
-        h = side[i[0]]
-        up = np.interp(h["g"].project(q), np.r_[0, np.cumsum(np.hypot(*np.diff(h["p"][:, :2], axis=0).T))], h["p"][:, 2])
-        old = found.get(key)
-        found[key] = [q.x, q.y, float(up), KINDS.index(k[0]), min((old[4] if old else 0) + k[1] * (3 if name and category == "hospital" else 1), 6)]
-    out = np.array(sorted(found.values()))
+        garage = t.get("parking") in ("multi-storey", "underground") or t.get("building")
+        inside = shapely.buffer(g, -2.5)
+        for _ in range(1 if garage else int(np.clip(g.area / 700, 1, 7))):
+            lo, hi = np.array(g.bounds[:2]), np.array(g.bounds[2:])
+            p = shapely.centroid(g)
+            for _ in range(12):
+                q = shapely.Point(lo + (hi - lo) * rng.random(2))
+                if not garage and inside.contains(q) and len(ways.query_nearest(q, max_distance=26, all_matches=False)):
+                    p = q
+                    break
+            door(p, g if garage else None, "park", 2.5 if garage else 1.0, 34)
+    out = np.array(sorted(found.values())).reshape(-1, 5)
     print("doors", len(out), {k: int((out[:, 3] == i).sum()) for i, k in enumerate(KINDS)}, flush=True)
     return out
 
@@ -413,7 +436,8 @@ def paths(tables):
         k = thin(np.column_stack([l["p"], l["h"]]), np.array([0.15, 0.15, 0.08]))
         l["p"], l["h"] = l["p"][k], np.asarray(l["h"])[k]
         l["g"] = shapely.LineString(l["p"])
-    on = [ruler(np.column_stack([l["p"], l["h"]]), np.arange(len(l["p"])), np.array([0.05, 0.05, 0.02])) for l in lines]
+        l["p"] = np.column_stack([l["p"], l["h"]])
+    on = [ruler(l["p"], np.arange(len(l["p"])), np.array([0.05, 0.05, 0.02])) for l in lines]
     J = [(a, on[a](s), b, on[b](t)) for a, s, b, t in meeting(lines)]
     T = Table(b"MNT1", note="Footways outside downtown and over the river. Written by pipeline/people_places.py.")
     T.add("walk.points", [len(l["p"]) for l in lines], wide=True)
@@ -421,10 +445,10 @@ def paths(tables):
     T.add("walk.width", [l["w"] for l in lines], 0.05)
     T.add("walk.signal", [0] * len(lines), wide=True)
     T.add("walk.axis", [0] * len(lines))
-    P, h = np.vstack([l["p"] for l in lines]), np.concatenate([l["h"] for l in lines])
+    P = np.vstack([l["p"] for l in lines])
     T.add("spot.x", P[:, 0], 0.05, True)
     T.add("spot.y", P[:, 1], 0.05, True)
-    T.add("spot.h", h, 0.02, True)
+    T.add("spot.h", P[:, 2], 0.02, True)
     for k, c in enumerate(("a", "sa", "b", "sb")):
         T.add("joint." + c, [j[k] for j in J], 0.1 if k % 2 else 1.0, True)
     T.write(OUT / "people" / "paths.bin")
@@ -441,6 +465,7 @@ def differences(rows, scale):
 
 def build():
     walks, tables = published_walks(), Tables()
+    outer = paths(tables)
     models = Models(walks)
     places = [[AREAS.index(a), WHAT.index(k), e, n, up, h] for a, k, e, n, up, h in models.seats(walks)]
     out = {
@@ -450,11 +475,10 @@ def build():
         "kinds": KINDS,
         "spots": differences(places, np.array([1, 1, 20, 20, 50, 0.5])),
         "beale": models.beale(),
-        "doors": differences(doors(tables, walks), np.array([10, 10, 50, 1, 10])),
+        "doors": differences(np.vstack([doors(tables, walks, CORE)] + [doors(tables, [l for l in outer if around([l["g"].centroid.coords[0]], box)[0]], box) for box in BOXES.values()]), np.array([10, 10, 50, 1, 10])),
         "posts": differences(posts(walks, models), np.array([10, 10, 50])),
         "stops": [[round(v * 10) for v in (*s["at"], *s["to"])] + [np.diff(np.r_[0, t]).tolist() for t in s["times"]] for s in stops(walks)],
     }
-    paths(tables)
     data = gzip.compress(json.dumps(out, separators=(",", ":")).encode(), 9, mtime=0)
     path = OUT / "people" / "places.bin"
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -38,11 +38,11 @@ PLACES = [
     (["gw_tank_1", "gw_tank_2", "gw_basin_1", "gw_basin_2"], "Water recycling plant", "Meant to clean treated wastewater for cooling. Work on it stopped in April 2026.", "observed", "water_status", "2026-04-15", "2026-12-22"),
     (["gw_tank_1", "gw_tank_2", "gw_basin_1", "gw_basin_2"], "Water recycling plant", "Meant to clean treated wastewater for cooling. Work stopped in April 2026 and resumed in December; the utility expects it to run by the end of 2028.", "observed", "water_status", "2026-12-22", None),
     (["c2_macrohard"], "First hall of Colossus 2", "About 1,670 feet long, on Tulane Road in Memphis. Satellite images of February 2025 show land being cleared beside it.", "observed", "site_growth", "2025-03-01", "2025-10-19"),
-    (["c2_macrohard"], "Macrohard", "The first hall of Colossus 2, about 1,670 feet long, in Memphis. The name on the roof is a joking reference to Microsoft (measured July 2026).", "observed", "site_macrohard", "2025-10-19", None),
+    (["c2_macrohard"], "Macrohard", "The first hall of Colossus 2, in Memphis, about 1,670 feet long (measured July 2026). The name on its roof is a joking reference to Microsoft.", "observed", "site_macrohard", "2025-10-19", None),
     (["c2_macrohard"], "Warehouse on Tulane Road", "Roofed by June 2023 (satellite images). The company that was then xAI bought it in early 2025.", "observed", None, "2023-01-01", "2025-03-01"),
     (["c2_macroharder", "c2_macroharder_annex"], "Macroharder", "A former GXO Logistics warehouse of 810,000 square feet in Southaven, Mississippi, just south of the state line (reported February 2026).", "observed", "site_macroharder", "2026-02-17", None),
-    (["c2_macroharder"], "Second hall of Colossus 2", "A warehouse on Stateline Road in Southaven, Mississippi, that GXO Logistics used until 2025.", "observed", "site_macroharder", "2025-03-01", "2026-02-17"),
-    (["c2_macroharder"], "Warehouse on Stateline Road", "Built in 2020 and 2021 (satellite images) and used by GXO Logistics until 2025.", "observed", None, "2020-11-01", "2025-03-01"),
+    (["c2_macroharder"], "Second hall of Colossus 2", "A former GXO Logistics warehouse on Stateline Road in Southaven, Mississippi, just south of the state line (reported February 2026).", "observed", "site_macroharder", "2025-03-01", "2026-02-17"),
+    (["c2_macroharder"], "Warehouse on Stateline Road", "Built in 2020 and 2021 (satellite images). It was a warehouse of GXO Logistics (reported February 2026).", "observed", None, "2020-11-01", "2025-03-01"),
     (["c2_minihard"], "Minihard", "The third hall on Tulane Road. Elon Musk said in July 2026 that it would hold 220,000 chips, as many as Macroharder, in a much denser layout.", "observed", "site_minihard", "2026-01-01", None),
     (["c2_longbuilding_1", "c2_longbuilding_2", "c2_longbuilding_3"], "Equipment hall", "One of three long halls built between November 2025 and September 2026 (satellite images). What stands inside has not been published.", "observed", None, "2026-01-15", None),
     (["c2_ebuilding_1", "c2_ebuilding_2", "c2_ebuilding_3"], "Electrical building", "Red bus ducts run from here to Macrohard. They appear to carry electricity, not water (satellite images, 2026).", "observed", "see_red_ducts", "2026-01-15", None),
@@ -59,12 +59,15 @@ PLACES = [
     (["c2_ponds"], "Stormwater pond", "Collects rain from the building site (satellite image, October 28, 2026).", "observed", None, "2025-09-01", None),
     (["spam_far_hall", "spam_far_switchyard"], "Switchyard by the railroad", "Stands between the two halves of a battery yard that was bare earth in April 2026 and complete in June (satellite images).", "observed", None, "2026-06-01", None),
     (["gr_tank"], "Older tank", "Stood here before the data center: built between 2018 and August 2025 (laser survey and aerial photographs).", "observed", None, "2019-01-01", None),
-    (["pp_building_1", "pp_building_2", "pp_building_3"], "Building of the power plant", "The plant stands on the site of an earlier gas-fired station, bought in July 2025. What this building holds is not published.", "observed", "site_plant", "2025-08-01", None),
-    (["pp_tank_1", "pp_tank_2"], "Silver tank", "What it holds has not been identified (satellite image, October 28, 2026).", "observed", None, "2026-06-01", None),
+    (["pp_building_1", "pp_building_3"], "Building of the power plant", "The plant stands on the site of an earlier gas-fired station, bought in July 2025. What this building holds is not published.", "observed", "site_plant", "2026-06-01", None),
+    (["pp_building_2"], "Building of the power plant", "The plant stands on the site of an earlier gas-fired station, bought in July 2025. What this building holds is not published.", "observed", "site_plant", "2026-08-15", None),
+    (["pp_tank_1", "pp_tank_2"], "Older tank", "It was here before the power plant: aerial photographs of 2016 and 2023 show it on the cleared site of an earlier gas-fired station. What it holds has not been identified.", "observed", "site_plant", None, None),
     (["pp_parking"], "Builders' parking lot", "About 130 vehicles stood here on October 28, 2026, most of them pickup trucks. The company counts about 6,500 construction jobs (December 2026).", "observed", "money_jobs_differ", "2025-09-01", None),
-    (["pp_wall_north", "pp_wall_west", "pp_wall_east_inner", "pp_wall_east_outer", "pp_wall_south_piece", "pp_wall_rail_s", "pp_wall_rail_n"], "Noise wall", "A first wall of about $7 million did not satisfy the neighbors, who have sued over what they call near-constant noise. The company is fighting the lawsuits (2026).", "observed", "com_noise", "2025-12-01", "2026-12-01"),
-    (["pp_wall_north", "pp_wall_west", "pp_wall_east_inner", "pp_wall_east_outer", "pp_wall_south_piece", "pp_wall_rail_s", "pp_wall_rail_n"], "Noise wall", "Neighbors have sued over what they call near-constant noise; the company is fighting the lawsuits. A wall 64 feet tall is planned here (December 2026).", "observed", "com_noise", "2026-12-01", None),
 ]
+# The walls of the plant went up one after the other
+for ids, since in ((["pp_wall_east_inner"], "2025-12-01"), (["pp_wall_east_outer", "pp_wall_south_piece", "pp_wall_rail_s", "pp_wall_rail_n"], "2026-04-01"), (["pp_wall_north", "pp_wall_west"], "2026-06-12")):
+    PLACES.append((ids, "Noise wall", "A first wall of about $7 million did not satisfy the neighbors, who have sued over what they call near-constant noise. The company is fighting the lawsuits (2026).", "observed", "com_noise", since, "2026-12-01"))
+    PLACES.append((ids, "Noise wall", "Neighbors have sued over what they call near-constant noise; the company is fighting the lawsuits. A wall 64 feet tall is planned here (December 2026).", "observed", "com_noise", "2026-12-01", None))
 
 # Machines: unit, title, statement, basis, fact. A phase given first narrows it to one group.
 UNITS = {

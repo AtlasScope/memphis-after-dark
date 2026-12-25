@@ -80,7 +80,9 @@ test('the desk opens by key, solos a channel and gives the focus back', async ()
   await page.keyboard.press('Enter')
   const desk = page.getByRole('dialog', { name: 'Desk' })
   await expect(desk).toBeVisible()
-  await desk.getByRole('button', { name: 'River alone' }).click()
+  // Whoever opens a panel goes on inside it.
+  expect(await desk.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+  await desk.getByRole('button', { name: 'Solo River' }).click()
   expect((await v.state()).solo).toBe('river')
   await expect(page.getByText('River alone')).toBeVisible()
   await page.getByRole('button', { name: 'Full mix' }).click()
@@ -92,6 +94,61 @@ test('the desk opens by key, solos a channel and gives the focus back', async ()
   await page.keyboard.press('Escape')
   await expect(desk).toBeHidden()
   await expect(key).toBeFocused()
+})
+
+test('the speed leads to all speeds at real time, and back to real time otherwise', async () => {
+  const { page } = v
+  await page.getByRole('button', { name: /Choose another speed/u }).click()
+  const panel = page.getByRole('dialog', { name: 'Date and time' })
+  await panel.getByRole('radio', { name: '10 min' }).last().click()
+  expect((await v.state()).rate).toBe(600)
+  await expect(page.locator('.transport').getByText('10 min/s')).toBeVisible()
+  await page.getByRole('button', { name: /Back to real time/u }).click()
+  expect((await v.state()).rate).toBe(1)
+  await expect(panel.getByRole('radio', { name: 'Real time' })).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+})
+
+test('right now asks the services only when it is pressed, and shows what they say', async () => {
+  const { page } = v
+  const asked: string[] = []
+  const now = Date.now()
+  const at = (hours: number) => new Date(now + hours * 3600000).toISOString()
+  const answers: Record<string, unknown> = {
+    'https://api.water.noaa.gov/nwps/v1/gauges/MEMT1': { status: { observed: { primary: 21.37, primaryUnit: 'ft', secondary: 700, secondaryUnit: 'kcfs', validTime: at(-0.4) } } },
+    'https://api.water.noaa.gov/nwps/v1/gauges/MEMT1/stageflow/forecast': { primaryUnits: 'ft', data: [{ validTime: at(24), primary: 22 }] },
+    'https://api.weather.gov/stations/KMEM/observations?limit=8': {
+      features: [{ properties: { timestamp: at(-0.2), textDescription: 'Light Rain', presentWeather: [], cloudLayers: [{ amount: 'OVC' }], windDirection: { value: 200 }, windSpeed: { value: 18 }, temperature: { value: 9 }, visibility: { value: 9000 } } }],
+    },
+  }
+  let silent = true
+  await page.route(/noaa\.gov|weather\.gov|usgs\.gov/u, (route) => {
+    asked.push(route.request().url())
+    const json = answers[route.request().url()]
+    return silent || !json ? route.abort() : route.fulfill({ json, headers: { 'access-control-allow-origin': '*' } })
+  })
+  await page.keyboard.press('v')
+  const card = page.getByRole('dialog', { name: 'Scenarios' }).getByRole('button', { name: /^Right now/u })
+  await expect(card).toBeVisible()
+  expect(asked).toEqual([])
+  const before = await v.state()
+  await card.click()
+  await expect(card).toContainText('No answer')
+  expect(await v.state()).toMatchObject({ scenario: 'tonight', levers: before.levers })
+  // The browser writes failed requests to its console by itself.
+  v.problems.length = 0
+
+  silent = false
+  await card.click()
+  await expect(card).toContainText('The river stood at 21.4')
+  expect(await v.state()).toMatchObject({ scenario: 'now', rate: 1, levers: { stage: 21.37, weather: 'rain', windFrom: 200, windSpeed: 5 } })
+  await expect(page.locator('.slate')).toContainText('Right now')
+  await expect(page.locator('.slate')).toContainText('Live')
+  await page.unroute(/noaa\.gov|weather\.gov|usgs\.gov/u)
+  await page.getByRole('button', { name: 'Back to tonight' }).click()
+  expect((await v.state()).levers['stage']).toBeNull()
+  await page.keyboard.press('Escape')
 })
 
 test('a scenario sets the date and the levers, and one key undoes it', async () => {
@@ -203,8 +260,39 @@ test('the About sheet opens and closes by key', async () => {
   const about = page.getByRole('dialog', { name: 'About this city' })
   await expect(about).toBeVisible()
   await expect(about.getByText(/OpenStreetMap/u).first()).toBeVisible()
+  // Another picture quality loads the page again, so an arrow only leads to it and does not press it.
+  await about.getByRole('radio', { name: 'Automatic' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(about.getByRole('radio', { name: 'Light' })).toBeFocused()
+  await expect(about.getByRole('radio', { name: 'Light' })).not.toBeChecked()
   await page.keyboard.press('Escape')
   await expect(about).toBeHidden()
+})
+
+test('single keys can be switched off, for the desk and for the camera', async () => {
+  const { page } = v
+  await page.getByRole('button', { name: 'About this city' }).click()
+  const about = page.getByRole('dialog', { name: 'About this city' })
+  const keys = about.getByRole('switch', { name: /Single keys/u })
+  await keys.click()
+  await expect(keys).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  const { pose } = await v.state()
+  await page.keyboard.press('b')
+  await page.keyboard.press('1')
+  await page.keyboard.press('w', { delay: 200 })
+  await expect(page.getByRole('dialog', { name: 'Desk' })).toBeHidden()
+  const s = await v.state()
+  expect(s.solo).toBeNull()
+  expect(s.pose).toEqual(pose)
+  await page.getByRole('button', { name: 'About this city' }).click()
+  await keys.click()
+  await expect(keys).toBeChecked()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('b')
+  await expect(page.getByRole('dialog', { name: 'Desk' })).toBeVisible()
+  await page.keyboard.press('Escape')
 })
 
 test('the picture can be had alone, and a panel brings the desk back', async () => {

@@ -123,10 +123,13 @@ def running(b, s):
     w = s.faces(U0, V0, U1, V1)["W"]
     at = np.array([0.35, 1.55, w.length - 1.55, w.length - 0.35])
     w.moulds(b, at - 0.2, at + 0.2, 63.75, [(0.0, 0.0), (0.48, 0.1), (0.44, 0.6), (0.8, 1.15), (0.8, 1.5), (0.0, 1.5)], color=DARK, mat=PAINT)
-    x = np.linspace(2.0, w.length - 2.0, len(WORN[0]) + 1)
-    for x0, x1, upper, lower in zip(x, x[1:], *WORN):
-        w.moulds(b, x0, x1, 64.72, [(0.06, 0.0), (0.34, 0.06), (0.34, 0.24), (0.0, 0.93)], ends=False, color=upper, mat=PAINT)
-        w.boxes(b, [(x0, x1, 63.95, 64.74, 0, 0.08)], skip="LRT", color=lower, mat=PAINT)
+    x = np.linspace(2.0, w.length - 2.0, len(WORN[0]))
+    for tones, foot, section in zip(WORN, (64.72, 63.95), ([(0.06, 0.0), (0.34, 0.06), (0.34, 0.24), (0.0, 0.93)], [(0.0, 0.0), (0.08, 0.0), (0.08, 0.79)])):
+        for (d0, h0), (d1, h1) in zip(section, section[1:]):
+            n = w.out * (h1 - h0) - np.array([0, d1 - d0, 0])
+            for x0, x1, c0, c1 in zip(x, x[1:], tones, tones[1:]):
+                q = np.array([w.pts(x0, foot + h0, d0), w.pts(x1, foot + h0, d0), w.pts(x1, foot + h1, d1), w.pts(x0, foot + h1, d1)])
+                b.add(q, np.tile(n / np.linalg.norm(n), (4, 1)), [(0, 1, 2), (0, 2, 3)], color=[c0, c1, c1, c0], mat=PAINT)
 
 
 def eaves(b, fine, w, heads):

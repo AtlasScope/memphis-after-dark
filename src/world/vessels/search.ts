@@ -17,8 +17,8 @@ import vert from '../../render/shaders/beam.vert.glsl?raw'
 import frag from '../../render/shaders/beam.frag.glsl?raw'
 
 const MOST = 8
-/** Thousands of candela on the axis of a one-kilowatt xenon lamp, and the tangent of its half angle. */
-const POWER = 40000
+/** Thousands of candela on the axis of a half-kilowatt xenon lamp, and the tangent of its half angle. */
+const POWER = 22000
 const SPREAD = 0.012
 
 interface Aim {
@@ -84,8 +84,8 @@ export class Searchlights {
 
   begin(): void {
     this.n = 0
-    // River air is damp on the clearest evening (one sees some seven kilometres through it); fog makes the beam thick and short.
-    this.damp.value = Math.max(5.5e-4, G.uHaze.value.x) + G.uHaze.value.z * 0.6
+    // Air over the river is a little damp on the clearest evening (one sees some fifteen kilometres through it); fog makes the beam thick and short.
+    this.damp.value = Math.max(2.6e-4, G.uHaze.value.x) + G.uHaze.value.z * 0.6
     for (const b of G.uBeamAt.value) b.w = 0
   }
 
@@ -137,12 +137,13 @@ export class Searchlights {
   private now: Aim = { x: 0, y: 0, z: 1, far: 1, on: 0 }
   private before: Aim = { x: 0, y: 0, z: 1, far: 1, on: 0 }
 
-  /** Points and lights the lamps of one boat. `share` is how dark it is, 0..1. */
-  add(field: LightField, a: Afloat, info: ModelInfo, stage: number, water: number, share: number): void {
+  /** Points and lights the lamps of one boat. `sun` is its height in degrees: every pilot waits until the buoys are hard to see. */
+  add(field: LightField, a: Afloat, info: ModelInfo, stage: number, water: number, sun: number): void {
     const { boat, hull, spot } = a
     const { raw } = boat
     const marks = info.marks.search ?? []
     const sails = raw.kind === 'towboat' && Math.hypot(boat.at.ve, boat.at.vn) > 0.4
+    const dark = smoothstep(0.15, -0.15, sun + 3.6 + 2.6 * hash01(hull.seed, 28))
     marks.forEach(([right, ahead, up], which) => {
       const from = out(spot, right! * raw.scale, ahead! * raw.scale, up! * raw.scale)
       const long = 17 + 9 * which + 6 * hash01(hull.seed, 30 + which)
@@ -165,7 +166,7 @@ export class Searchlights {
       y /= l
       z /= l
       const far = lerp(before.far, now.far, swing)
-      const on = lerp(before.on, now.on, smoothstep(0, 0.5, t - (now.on > before.on ? 2 : 0))) * share * (sails ? 1 : 0) * boat.fade
+      const on = lerp(before.on, now.on, smoothstep(0, 0.5, t - (now.on > before.on ? 2 : 0))) * dark * (sails ? 1 : 0) * boat.fade
       const yaw = Math.atan2(x, -z)
       if (a.away < 700)
         this.fleet.add({ model: this.fleet.model('searchlight'), x: from[0], y: from[1], z: from[2], heading: yaw, spin: Math.asin(y), lit: on, fade: boat.fade, seed: hull.seed })
@@ -177,7 +178,7 @@ export class Searchlights {
       this.to.setXYZW(i, x, y, z, Math.min(far * 1.02, 1600))
       this.spread.setX(i, SPREAD)
       // From inside the beam the lamp blinds; from beside it only the glass shows.
-      field.add({ x: px, y: py, z: pz, size: 0.24, color: [0.92, 0.98, 1.08], candela: 2.2e6 * on, dir: [x, y, z], cone: 0.9992, spill: 0.00006 })
+      field.add({ x: px, y: py, z: pz, size: 0.24, color: [0.92, 0.98, 1.08], candela: 1.2e6 * on, dir: [x, y, z], cone: 0.9992, spill: 0.00006 })
       if (i < 2) {
         G.uBeamAt.value[i]!.set(px, py, pz, POWER * on)
         G.uBeamTo.value[i]!.set(x, y, z, 1 / Math.hypot(1, SPREAD * 1.5))

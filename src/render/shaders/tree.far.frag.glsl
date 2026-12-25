@@ -52,7 +52,7 @@ vec2 soft(vec2 p) {
  * a cushion. They stay where they are in the picture, `at` in texels, and one size melts into the next. About -0.4 to 0.4.
  */
 vec2 tufts(vec2 at) {
-  float l = clamp(vLod.x + 1.5, 0.0, 7.0), k = floor(l), f = l - k; // two to four pixels wide: smaller ones would flicker
+  float l = clamp(vLod.x + 1.0, 0.0, 7.0), k = floor(l), f = l - k; // about two pixels wide: smaller ones would flicker
   vec2 p = mat2(0.83, 0.56, -0.56, 0.83) * at * exp2(-k); // askew, or rows would show
   return ((soft(p + k * 5.3) - 0.5) * (1.0 - f) + (soft(p * 0.5 + (k + 1.0) * 5.3) - 0.5) * f) / sqrt(1.0 - 2.0 * f + 2.0 * f * f);
 }

@@ -55,7 +55,7 @@ void main() {
   float wide = vPlace.y;
   bool beads = stuff == 3 || stuff == 8;
   if (beads) wide *= discs(vPlace.z, vPlace.w);
-  if (stuff <= 1 || beads) wide = plain(wide);
+  if (stuff < FENCE) wide = plain(wide);
   float cover = coverOf(vPlace.x, wide) * vLook.y;
   if (stuff == LACE_BAR && vLook.y > 0.0) {
     // Front and back face, whose zigzags cross

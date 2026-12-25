@@ -3,7 +3,8 @@
     python pipeline/grid_lidar.py towers     once, half an hour; downloads are kept
     python pipeline/grid_lidar.py tall       once: the eight towers beside the river and the lake in a wider window
     python pipeline/grid_lidar.py gaps       once, ten minutes: towers that are not on the map
-    python pipeline/grid_lidar.py yards      once
+    python pipeline/grid_lidar.py yards      once: the points of every substation
+    python pipeline/grid_steel.py            ten minutes: the steel of the substations out of those points
     python pipeline/grid_towers.py           once, an hour: which kind of tower stands where
     python pipeline/models/grid/units.py     the transformers of the substations
     python pipeline/models/grid/plants.py    both gas plants beside the city, and where their lamps are
@@ -25,6 +26,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 from scipy.spatial import cKDTree
 
+import grid_clear
 from common import GAUGE_ZERO, OUT, RAW, gz
 from grid_ground import Ground
 from grid_lidar import supports
@@ -133,7 +135,7 @@ def on_model(sup, yards, units, given, kinds, ground):
             q[:2] = near
     if given["yard"]:
         y = min(yards, key=lambda y: np.hypot(y["e"] - given["yard"][0], y["n"] - given["yard"][1]))
-        y["bars"] = [b for b in y["bars"] if b[3] > 1]  # the fence
+        y["bars"] = [b for b in y["bars"] if b[8] == S.MESH]  # the fence
 
 
 def links(sup, spans, given, kinds, ground):
@@ -587,6 +589,8 @@ def main():
     spans, loops, ways = string_up(sup, way, kinds)
     lift(spans, sup, kinds, ground)
     spans = links(sup, spans, given, kinds, ground)
+    ends = [np.array([hold(sup, kinds, i, h) for i, h in spans[:, c]]) for c in ([0, 2], [1, 3])]
+    grid_clear.keep(sup, [s["height"] for s in sup], room(spans, sup, kinds, ground)[2], ends, ground)
     new, chains = campus(ground)
     everyone = sup + new
     poles = street(ground, np.array([(s["e"], s["n"]) for s in everyone]))

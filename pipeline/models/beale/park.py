@@ -280,11 +280,11 @@ def handy_park(bl):
     holes = shapely.union_all([w for _, w in wells])
     joints = shapely.union_all([shapely.LineString(s).buffer(0.035, cap_style="flat") for s in (((777.4, -575.5), (792.2, -590.0)), ((793.7, -577.2), (775.9, -588.4)), ((775.9, -588.4), (790.8, -602.7)), ((792.2, -590.0), (774.5, -601.2)))])
     field = dark.difference(holes)
-    paved(f, bl, field.difference(joints), lift(0.055), 2.0, color=SLATE, mat=CONCRETE)
-    paved(f, bl, joints.intersection(field), lift(0.05), 2.0, color=(48, 46, 50), mat=CONCRETE)
+    paved(f, bl, field.difference(joints), lift(0.055), 1.25, color=SLATE, mat=CONCRETE, turn=6.4)
+    paved(f, bl, joints.intersection(field), lift(0.05), 1.25, color=(48, 46, 50), mat=CONCRETE)
     for _, w in wells:
-        paved(f, bl, w.difference(w.buffer(-0.26, join_style="mitre")), lift(0.075), 1.5, color=(196, 190, 176), mat=CONCRETE)
-        paved(f, bl, w.buffer(-0.26, join_style="mitre"), lift(0.04), 1.5, color=(62, 48, 38), mat=MATTE)
+        paved(f, bl, w.difference(w.buffer(-0.26, join_style="mitre")), lift(0.075), 0.7, color=(196, 190, 176), mat=CONCRETE)
+        paved(f, bl, w.buffer(-0.26, join_style="mitre"), lift(0.04), 0.7, color=(62, 48, 38), mat=MATTE)
     # Tall black lamps with two heads each along the square and the lawn
     for e, n in ((777.2, -575.4), (775.9, -583.9), (774.7, -592.6), (774.2, -601.3), (793.7, -577.3), (792.5, -585.8), (791.4, -594.5), (790.9, -602.8), (775.6, -566.0), (799.4, -566.8), (776.4, -553.5), (801.6, -556.0)):
         g0 = flat(e, n)

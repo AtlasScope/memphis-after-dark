@@ -696,26 +696,66 @@ def fence(b, block, pts, y=None, h=1.1, color=BLACK, posts=2.2, step=0.13):
 FLOORS = []  # what paved() has laid, for the light that falls on it
 
 
-def paved(b, block, area, height, step=1.5, **kw):
-    """Lays a floor over an area of the scene: height(e, n) gives its level, step the size of the pieces that follow it."""
-    FLOORS.append((area, height))
-    area = affinity.translate(area, -block.origin[0], -block.origin[1])
-    h = lambda q: float(height(q[0] + block.origin[0], q[1] + block.origin[1]))
+class Laid:
+    """A floor in triangles over a grid with lines at x and y and heights h: it is called for its level at a place."""
+
+    def __init__(self, x, y, h):
+        self.x, self.y, self.h = x, y, h
+
+    def __call__(self, p, q):
+        x, y, h = self.x, self.y, self.h
+        i, j = [int(np.clip(np.searchsorted(line, v, "right") - 1, 0, len(line) - 2)) for line, v in ((y, q), (x, p))]
+        u, v = (q - y[i]) / (y[i + 1] - y[i]), (p - x[j]) / (x[j + 1] - x[j])
+        third = h[i + 1, j] if u >= v else h[i, j + 1]
+        return float((1 - max(u, v)) * h[i, j] + abs(u - v) * third + min(u, v) * h[i + 1, j + 1])
+
+    def pieces(self, area):
+        """Corners of the triangles of an area, counter-clockwise."""
+        x, y = self.x, self.y
+        shapely.prepare(area)
+        for i in range(len(y) - 1):
+            for j in range(len(x) - 1):
+                a, d = (x[j], y[i]), (x[j + 1], y[i + 1])
+                for half in ((a, (x[j + 1], y[i]), d), (a, d, (x[j], y[i + 1]))):
+                    shape = shapely.Polygon(half)
+                    if area.contains(shape):
+                        yield np.array(half)
+                    elif area.intersects(shape):
+                        cut = area.intersection(shape)
+                        for g in getattr(cut, "geoms", [cut]):
+                            if g.geom_type == "Polygon" and g.area > 1e-3:
+                                for t in shapely.constrained_delaunay_triangles(g).geoms:
+                                    yield np.asarray(shapely.geometry.polygon.orient(t).exterior.coords)[:3]
+
+    def draw(self, b, area, place, color, mat, turn=0.0):
+        """Adds an area of it to a mesh, with joints that run on from piece to piece at an angle of so many degrees.
+
+        place(x, y, h) says where a point lies in the block, color may be a function of x and y."""
+        q = np.concatenate(list(self.pieces(area)))
+        v = np.array([place(x, y, self(x, y)) for x, y in q])
+        t = np.arange(len(q)).reshape(-1, 3)
+        down = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])[:, 1] < 0
+        t[down] = t[down, ::-1]
+        c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))
+        uv = q @ [[c, -s], [s, c]]
+        b.add(v, np.tile([0.0, 1.0, 0.0], (len(v), 1)), t, color=np.array([color(x, y) for x, y in q]) if callable(color) else color, mat=mat, uv=uv - uv.min(0))
+
+
+def lines(area, step):
+    """Lines of a grid over an area, across and along."""
     x0, y0, x1, y1 = area.bounds
-    for x in np.arange(np.floor(x0 / step), np.ceil(x1 / step)) * step:
-        for y in np.arange(np.floor(y0 / step), np.ceil(y1 / step)) * step:
-            cell = rect(x, y, x + step, y + step)
-            cut = area.intersection(cell)
-            for g in getattr(cut, "geoms", [cut]):
-                if g.geom_type != "Polygon" or g.area < 1e-3:
-                    continue
-                if g.area > cell.area * 0.999:
-                    q = [(x, y), (x + step, y), (x + step, y + step), (x, y + step)]
-                    b.flat([(e, h((e, n)), -n) for e, n in q], [(0, 1, 2, 3)], **kw)
-                    continue
-                for k in shapely.constrained_delaunay_triangles(g).geoms:
-                    q = np.asarray(shapely.geometry.polygon.orient(k).exterior.coords)[:3]
-                    b.flat([(e, h((e, n)), -n) for e, n in q], [(0, 1, 2)], **kw)
+    return [np.arange(np.floor(a / step), np.ceil(c / step) + 1) * step for a, c in ((x0, x1), (y0, y1))]
+
+
+def paved(b, block, area, height, step=1.5, color=(150, 146, 138), mat=CONCRETE, turn=0.0):
+    """Lays a floor over an area of the scene: height(e, n) gives its level, step the size of the pieces that follow it.
+
+    Where the bare ground would come through between its corners it rises a little more."""
+    x, y = lines(area, step)
+    e, n = np.meshgrid(x, y)
+    laid = Laid(x, y, block.floor.drape(e, n, [height(*q) for q in zip(e.ravel(), n.ravel())])[0])
+    FLOORS.append((area, laid))
+    laid.draw(b, area, lambda e, n, h: (e - block.origin[0], h, block.origin[1] - n), color, mat, turn)
 
 
 def text_shape(words, font, cap, weight=None, spacing=0.0, align="center", x=0.0, y=0.0, curve=4):

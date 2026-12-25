@@ -199,9 +199,7 @@ SIDE = [(0.0, 0.0), (0.09, 0.04), (0.12, 0.2), (0.17, 0.26), (0.18, 0.85), (0.22
 
 def _bracket(b):
     """Slender terracotta bracket, 2.42 m tall and 0.4 m wide, swelling towards the cornice; a small drop at its foot."""
-    for x, order in ((-0.2, 1), (0.2, -1)):
-        b.flat([(x, y, z) for z, y in SIDE], [tuple(range(len(SIDE)))[::order]], **tone(TERRA, 0.86))
-    quads(b, [[(-0.2, y0, z0), (0.2, y0, z0), (0.2, y1, z1), (-0.2, y1, z1)] for (z0, y0), (z1, y1) in zip(SIDE[:-2], SIDE[1:-1])], **TERRA)
+    console(b, SIDE, 0.2, 0.86, **TERRA)
 
 
 def _ribs(b):

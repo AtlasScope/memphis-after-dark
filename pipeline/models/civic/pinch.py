@@ -11,6 +11,7 @@ LINTEL = (206, 200, 188)
 DARK_BRICK, RED, OCHRE, CREAM = (116, 70, 58), (150, 88, 74), (182, 150, 104), (206, 198, 182)
 GREEN = (64, 96, 86)
 VACANT = dict(level=0.0)  # these windows never light up
+EMPTY = VACANT | dict(seed=0.6453)  # a number for which the shader pastes paper on the glass of a shop
 
 
 def corner_shop(m, f):
@@ -23,7 +24,7 @@ def corner_shop(m, f):
     brick = dict(color=CREAM, mat=BRICK)
     round_ = m.glazing(1.24, 4.1, 0.94, 2.75, lift=-0.1, recess=0.2, mull=(0, 1.5), arch=1, frame=(84, 74, 66), use=OFFICE, level=0.012, blinds=0.45)
     marks = [(s + d, 1.24, round_) for s in (4.0, n - 4.0) for d in (-1.24, 0, 1.24)]
-    shopfront(m, f, a, c, 1.3, 5.2, 6, frame=(84, 66, 56), base=(112, 92, 80), sign=(66, 56, 52), post=(96, 78, 66), level=0.016, use=OFFICE)
+    shopfront(m, f, a, c, 1.3, 5.2, 6, frame=(84, 66, 56), base=(112, 92, 80), sign=(66, 56, 52), post=(96, 78, 66), level=0.016, use=OFFICE + ONE_ROOM)
     wall(m, a, c, FOOT, 1.3, **brick)
     wall(m, a, c, 5.2, 5.75, **brick)
     cells(m, a, c, 5.75, 9.85, marks, **brick)
@@ -64,7 +65,7 @@ def printers(m, f):
     n = axes(a, c)[2]
     w = sash(m, 0.98, 3.3, 0.8, 2.15, frame=(196, 188, 176), level=0.01)
     marks = [(n / 2 + s, 0.98, w) for s in (-4.35, -3.37, -2.39, -1.41, 1.41, 2.39, 3.37, 4.35)] + [(n / 2, 0.8, sash(m, 0.8, 3.3, 0.55, 1.7, lift=0.2, frame=(196, 188, 176), level=0.01))]
-    shopfront(m, f, a, c, 0.4, 4.3, 5, frame=(196, 190, 178), base=(178, 170, 160), sign=(224, 220, 210), post=(206, 200, 190), level=0.014, use=OFFICE)
+    shopfront(m, f, a, c, 0.4, 4.3, 5, frame=(196, 190, 178), base=(178, 170, 160), sign=(224, 220, 210), post=(206, 200, 190), level=0.014, use=OFFICE + ONE_ROOM)
     wall(m, a, c, FOOT, 0.4, **brick)
     wall(m, a, c, 4.3, 5.1, color=(224, 220, 210), mat=PAINT)
     cells(m, a, c, 5.1, 8.4, marks, **brick)
@@ -105,7 +106,7 @@ def bottlers(m, f):
     n = axes(a, c)[2]
     big = sash(m, 1.9, 3.6, 1.4, 2.5, lift=0.1, frame=(96, 78, 64), level=0.012)
     at = [n / 2 - 2.45, n / 2, n / 2 + 2.45]
-    shopfront(m, f, (a[0], a[1] + 0.5), (c[0], c[1] - 0.5), 0.0, 4.5, 3, frame=(96, 78, 64), base=(150, 112, 96), sign=(222, 218, 208), post=(218, 212, 200), level=0.016, use=OFFICE)
+    shopfront(m, f, (a[0], a[1] + 0.5), (c[0], c[1] - 0.5), 0.0, 4.5, 3, frame=(96, 78, 64), base=(150, 112, 96), sign=(222, 218, 208), post=(218, 212, 200), level=0.016, use=OFFICE + ONE_ROOM)
     ribs(m, a, c, [0.3, n - 0.3], FOOT, 10.9, 0.6, 0.1, **white)
     wall(m, a, c, FOOT, 0.0, **white)
     wall(m, a, c, 4.5, 5.3, **white)
@@ -162,7 +163,7 @@ def three_floors(m, f, ring, roof_, top, y, color, sides, coping, cornice, use, 
 def studio(m, f):
     """348: three floors, now painted the colour of mustard."""
     a, c, _ = three_floors(m, f, rect(4.0, -16.75, 22.0, -8.75), (11.6, 11.0), (12.0, 11.35), [0.7, 4.7, 8.0, 11.0], OCHRE, (150, 143, 134), (190, 180, 160), 0.85, OFFICE)
-    shopfront(m, f, a, c, 0.7, 4.7, 3, frame=(70, 58, 48), base=(94, 70, 54), sign=(78, 62, 50), post=(84, 68, 54), level=0.018, use=OFFICE)
+    shopfront(m, f, a, c, 0.7, 4.7, 3, frame=(70, 58, 48), base=(94, 70, 54), sign=(78, 62, 50), post=(84, 68, 54), level=0.018, use=OFFICE + ONE_ROOM)
     equipment_on(m, [(15, -11.5, 2.0, 1.3, 1.0)], 11.2)
 
 
@@ -175,7 +176,7 @@ def infill(m, f):
     shell(m, ring, FOOT, 7.3, 7.9, grey["color"], skip=(1, 3), coping=(60, 58, 56))
     a, c = side(ring, 3)
     wide = m.glazing(3.6, 3.4, 2.9, 2.3, lift=0.0, recess=0.2, mull=(1.45, 0), frame=(42, 42, 44), use=OFFICE, level=0.012)
-    shopfront(m, f, a, c, 0.3, 4.0, 4, frame=(42, 42, 44), base=(60, 58, 56), sign=(50, 48, 48), post=(48, 46, 46), level=0.014, use=OFFICE)
+    shopfront(m, f, a, c, 0.3, 4.0, 4, frame=(42, 42, 44), base=(60, 58, 56), sign=(50, 48, 48), post=(48, 46, 46), level=0.014, use=OFFICE + ONE_ROOM)
     wall(m, a, c, FOOT, 0.3, **grey)
     wall(m, a, c, 4.0, 7.4, part=wide, cols=4, rows=1, **grey)
     wall(m, a, c, 7.4, 7.9, **grey)
@@ -190,7 +191,7 @@ def arches(m, f):
     shell(m, ring, FOOT, (10.05, 5.2), (10.55, 5.9), (188, 178, 164), skip=(3,))
     a, c = side(ring, 3)
     n = axes(a, c)[2]
-    shopfront(m, f, a, c, 0.2, 4.6, 3, frame=(216, 211, 200), base=(196, 190, 178), sign=(216, 211, 200), post=(222, 217, 206), use=SHOP, **VACANT)
+    shopfront(m, f, a, c, 0.2, 4.6, 3, frame=(216, 211, 200), base=(196, 190, 178), sign=(216, 211, 200), post=(222, 217, 206), use=SHOP, **EMPTY)
     wall(m, a, c, FOOT, 0.2, **white)
     at = [n / 2 - 1.38, n / 2, n / 2 + 1.38]
     clear_wall(m, f, a, c, (4.6, 8.75), [lancet(s, 0.92, 5.15, 8.3, steps=4, sharp=0.72) for s in at], depth=0.24, pane=(0.46, 1.5), **white)
@@ -207,7 +208,7 @@ def coffee_house(m, f):
     """358, of 1895: three floors of dark brick with chimneys, the yard beside it and the rear house."""
     ring = rect(4.0, 13.25, 30.6, 21.9)
     a, c, n = three_floors(m, f, ring, (14.1, 12.2), (14.75, 12.7), [0.0, 4.9, 9.2, 13.0], DARK_BRICK, (124, 76, 62), (150, 120, 104), 1.0, SHOP)
-    shopfront(m, f, a, c, 0.0, 4.9, 3, frame=(38, 36, 36), base=(40, 38, 38), sign=(44, 42, 42), post=(46, 44, 44), use=SHOP, **VACANT)
+    shopfront(m, f, a, c, 0.0, 4.9, 3, frame=(38, 36, 36), base=(40, 38, 38), sign=(44, 42, 42), post=(46, 44, 44), use=SHOP, **EMPTY)
     for v in (13.9, 21.2):
         blk(m, 4.3, 5.1, v - 0.5, v + 0.5, 13.6, 15.7, color=DARK_BRICK, mat=BRICK)
     blk(m, 12.3, 15.2, 14.6, 19.8, 13.6, 17.0, color=(208, 204, 196), mat=PAINT)
@@ -240,7 +241,7 @@ def pub(m, f):
     shell(m, rect(9.6, 37.7, 25.5, 43.8), FOOT, 4.0, 4.3, (150, 128, 112), skip=(0,), cover=(84, 92, 104))
     a, c = side(ring, 3)
     n = axes(a, c)[2]
-    shopfront(m, f, a, c, -0.4, 3.5, 5, frame=GREEN, base=(54, 80, 72), sign=GREEN, post=GREEN, use=SHOP, level=0.02, cool=0.0)
+    shopfront(m, f, a, c, -0.4, 3.5, 5, frame=GREEN, base=(54, 80, 72), sign=GREEN, post=GREEN, use=OFFICE + ONE_ROOM, level=0.014, cool=0.0)
     wall(m, a, c, FOOT, -0.4, **dark)
     wall(m, a, c, 3.5, 5.95, **dark)
     for s in grid(0.3, n - 0.3, 5):
@@ -287,7 +288,7 @@ def ballroom(m, f):
     a, c = (4.0, -67.9), (4.0, -85.7)
     n = axes(a, c)[2]
     tall = sash(m, n / 8, 4.0, 1.05, 2.75, lift=0.05, frame=(110, 104, 96), use=SHOP, level=0.012)
-    shopfront(m, f, a, c, 2.0, 5.7, 5, frame=(48, 46, 46), base=(70, 66, 64), sign=(222, 218, 208), post=(60, 58, 58), use=SHOP, level=0.012, cool=0.0)
+    shopfront(m, f, a, c, 2.0, 5.7, 5, frame=(48, 46, 46), base=(70, 66, 64), sign=(222, 218, 208), post=(60, 58, 58), use=OFFICE + ONE_ROOM, level=0.012, cool=0.0)
     wall(m, a, c, FOOT, 2.0, **white)
     wall(m, a, c, 5.7, 6.5, **white)
     wall(m, a, c, 6.5, 10.5, part=tall, cols=8, rows=1, **white)
@@ -303,7 +304,7 @@ def jackson(m, f):
     tan = dict(color=(168, 118, 98), mat=BRICK)
     shell(m, ring, FOOT, 4.95, 5.9, tan["color"], skip=(2,))
     a, c = side(ring, 2)
-    shopfront(m, f, a, c, 0.5, 3.9, 3, frame=(52, 48, 46), base=(80, 60, 50), sign=(120, 40, 34), post=(60, 52, 48), use=SHOP, level=0.026, cool=0.0)
+    shopfront(m, f, a, c, 0.5, 3.9, 3, frame=(52, 48, 46), base=(80, 60, 50), sign=(120, 40, 34), post=(60, 52, 48), use=SHOP + ONE_ROOM, level=0.026, cool=0.0)
     wall(m, a, c, FOOT, 0.5, **tan)
     wall(m, a, c, 3.9, 5.9, **tan)
     corbels(f, a, c, 5.2, step=0.5, w=0.2, h=0.3, d=0.14, band=0.14, **tan)
@@ -355,7 +356,7 @@ def sheds(m, f):
     front = rect(7.7, v0, u0, v1)
     shell(m, front, FOOT - 3, 1.1, 1.6, brick["color"], skip=(1, 3), cover=(120, 98, 84))
     a, c = side(front, 3)
-    shopfront(m, f, a, c, -3.0, 0.4, 5, frame=(92, 84, 78), base=(120, 96, 84), sign=(150, 130, 116), post=(104, 92, 84), use=SHOP, **VACANT)
+    shopfront(m, f, a, c, -3.0, 0.4, 5, frame=(92, 84, 78), base=(120, 96, 84), sign=(150, 130, 116), post=(104, 92, 84), use=SHOP, **EMPTY)
     wall(m, a, c, FOOT - 3, -3.0, **brick)
     wall(m, a, c, 0.4, 1.6, **brick)
     for u in (18.0, 30.5):

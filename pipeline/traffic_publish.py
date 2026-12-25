@@ -32,6 +32,12 @@ def routes(path):
     G = traffic_routes.graph()
     N = G.N
     trips, x, _ = traffic_routes.best(G)
+    # Where a carriage waits for guests nobody else gets by: those few trips are left out
+    rides = traffic_rides.ways(G)
+    stands = [t[i["first"]] for t, i in rides]
+    blocked = np.array([np.isin(t, stands).any() for t in trips])
+    print(int(blocked.sum()), "trips with", round(float(x[blocked].sum())), "vehicles a day left out for the stands of the carriages")
+    trips, x = [t for t, b in zip(trips, blocked) if not b], x[~blocked]
     order = np.argsort([t[0] for t in trips], kind="stable")  # neighbours in the file share their beginnings
     trips, x = [trips[i] for i in order], x[order]
     # Ways of the buses come last; nobody else takes them, so they weigh nothing
@@ -39,7 +45,6 @@ def routes(path):
     buses = traffic_buses.lines(G)
     trips += [np.array(t) for t, *_ in buses]
     # So do those of carriages and pedicabs, which begin and end downtown
-    rides = traffic_rides.ways(G)
     first_ride = len(trips)
     trips += [np.array(t) for t, _ in rides]
     # Turns that our network does not have, but the timetable does

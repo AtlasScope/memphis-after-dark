@@ -660,11 +660,7 @@ def _capital(b):
 
 def _console(b):
     """Scrolled bracket under a cornice, 0.4 m wide and 1.6 m high."""
-    c = stone(214, 206, 188)
-    side = [(0.0, 0.0), (0.16, 0.05), (0.2, 0.55), (0.34, 0.95), (0.8, 1.2), (0.85, 1.6), (0.0, 1.6)]
-    for x, order in ((-0.2, 1), (0.2, -1)):
-        b.flat([(x, y, z) for z, y in side], [tuple(range(7))[::order]], **c)
-    quads(b, [[(-0.2, y0, z0), (0.2, y0, z0), (0.2, y1, z1), (-0.2, y1, z1)] for (z0, y0), (z1, y1) in zip(side[:-2], side[1:-1])], **c)
+    console(b, [(0.0, 0.0), (0.16, 0.05), (0.2, 0.55), (0.34, 0.95), (0.8, 1.2), (0.85, 1.6), (0.0, 1.6)], 0.2, **stone(214, 206, 188))
 
 
 def _zig(b):

@@ -67,7 +67,7 @@ vec3 bricks(vec3 c, vec2 q, vec2 px, bool old, float paint, float fine) {
   vec3 brick = c * (1.0 + 0.42 * tone) * mix(vec3(1.0), vec3(1.05, 0.98, 0.93), hash11(row * 1.7 + floor(b.x + 0.5)));
   vec3 bare = mix(brick, mortar, joint * 0.8);
   vec3 coat = c * (1.0 + 0.06 * tone) * (1.0 - 0.26 * joint);
-  gBend += fine * 0.35 * vec2(exp(-abs(d.x) * 180.0) * sign(d.x), exp(-abs(d.y) * 180.0) * sign(d.y));
+  gBend += fine * (1.0 - smoothstep(0.003, 0.012, max(px.x, px.y))) * 0.35 * vec2(exp(-abs(d.x) * 180.0) * sign(d.x), exp(-abs(d.y) * 180.0) * sign(d.y));
   return mix(c, mix(bare, coat, paint), fine);
 }
 
@@ -96,9 +96,8 @@ vec3 wallMaterial(int mat, vec3 c, vec3 trim, vec3 accent, float u, float y, flo
   }
   if (mat == SIDING) {
     float e = dice(3.0) < 0.5 ? 0.115 : dice(3.0) < 0.8 ? 0.16 : 0.2;
-    float f = fract(y / e);
-    float k = 1.0 - smoothstep(0.25, 0.7, px.y / e);
-    c *= 1.0 - k * 0.42 * (1.0 - smoothstep(0.0, 0.11 + px.y / e, f)) + k * 0.05 * f;
+    float k = 1.0 - smoothstep(0.18, 0.42, px.y / e);
+    c *= 1.0 - 0.42 * stripes(y + 0.008, e, 0.008, max(px.y, 0.002)) + k * 0.05 * fract(y / e); // the shadow under each lap
     gBend.y -= 0.05 * k;
     rough = 0.72;
     return c * (1.0 + fine * 0.05 * (hash12(vec2(floor(u / 3.6 + floor(y / e) * 0.37), floor(y / e))) - 0.5));
@@ -133,12 +132,12 @@ vec3 wallMaterial(int mat, vec3 c, vec3 trim, vec3 accent, float u, float y, flo
     return c * (1.0 + mid * 0.04 * (hash11(floor(u / 7.6 + 0.5) + gSeed * 9.0) - 0.5)) * (1.0 - 0.5 * j) * (1.0 - 0.22 * stripes(y, 2.9, 0.02, px.y));
   }
   if (mat == METAL) {
-    float r = u / 0.305;
-    float k = 1.0 - smoothstep(0.3, 0.8, px.x / 0.305);
-    float f = abs(fract(r) - 0.5) * 2.0;
-    gBend.x += k * 0.55 * (smoothstep(0.62, 0.7, f) - smoothstep(0.86, 0.94, f)) * sign(fract(r) - 0.5);
+    // A rib every foot: its two flanks lean apart and cancel out where a pixel holds both.
+    float a = max(px.x, 0.003), k = 1.0 - smoothstep(0.18, 0.42, a / 0.305);
+    float d = (fract(u / 0.305 + 0.5) - 0.5) * 0.305;
+    gBend.x += k * 0.55 * (stripe(d + 0.033, 0.018, a) - stripe(d - 0.033, 0.018, a));
     rough = 0.5;
-    return c * (1.0 - 0.18 * k * smoothstep(0.7, 0.95, f)) * (1.0 - 0.12 * mid * stripes(y, 2.4, 0.03, px.y));
+    return c * (1.0 - 0.18 * stripes(u, 0.305, 0.026, a)) * (1.0 - 0.12 * mid * stripes(y, 2.4, 0.03, px.y));
   }
   if (mat == BLOCK) {
     float row = floor(y / 0.203);
@@ -157,9 +156,9 @@ vec3 wallMaterial(int mat, vec3 c, vec3 trim, vec3 accent, float u, float y, flo
     return q * (1.0 - 0.4 * j);
   }
   if (mat == BOARDS) {
-    float k = 1.0 - smoothstep(0.08, 0.25, px.x);
-    float j = stripe((fract(u / 0.3) - 0.5) * 0.3, 0.02, px.x);
-    gBend.x += k * 0.2 * sign(fract(u / 0.3) - 0.5) * j;
+    float a = max(px.x, 0.003), d = (fract(u / 0.3) - 0.5) * 0.3, k = 1.0 - smoothstep(0.18, 0.42, a / 0.3);
+    float j = stripe(d, 0.02, a);
+    gBend.x += k * 0.3 * (stripe(d - 0.02, 0.006, a) - stripe(d + 0.02, 0.006, a));
     return c * (1.0 - 0.14 * k * j) * (1.0 + 0.06 * mid * (hash11(floor(u / 0.3)) - 0.5));
   }
   if (mat == RUBBLE) {
@@ -360,7 +359,10 @@ void facade(inout Surface s, vec3 w, float dist) {
     float r = hash12(vec2(cx * 1.7 + 0.3, stack * 2.9 + 1.1) + wseed * 97.0);
     if (!street && (gKind == K_LOFT || gKind == 11) && hash12(vec2(cx * 2.3, story * 3.7) + wseed * 61.0) < 0.08) r = -1.0;
     float skip = street ? 0.0 : b2(vC.y) / 255.0;
-    on = cx >= 0.0 && cx < cols && (r >= skip || wide);
+    // Some rooms do without a window on this side, but no long wall of a house stays blind.
+    float sure = floor(hash11(wseed * 37.0 + 5.0) * cols);
+    bool kept = gHouse && len > 5.0 && (cx == sure || (cols > 3.5 && cx == mod(sure + floor(cols * 0.5), cols)));
+    on = cx >= 0.0 && cx < cols && (r >= skip || wide || kept);
     if (gHouse || gKind == K_GARDEN) {
       float r2 = hash12(vec2(cx * 3.1 + 7.7, stack * 1.3) + wseed * 53.0);
       if (street && window == PANES_SASH && pitch > hw.x * 4.3 + 0.5 && r2 < 0.45) { hw.x *= 1.95; panes = PANES_PAIR; }
@@ -695,26 +697,27 @@ void main() {
     if (vMat == PITCHED) {
       vec2 down = normalize(N.xz + 1e-5), side = vec2(-down.y, down.x);
       float x = dot(w.xz, side), t = dot(w.xz, down) / max(N.y, 0.2); // along the eaves, down the slope
+      vec2 rp = max(vec2(fwidth(x), fwidth(t)), vec2(0.004)); // a flat view of a roof squeezes its courses
       if (roof == SEAM || roof == CORRUGATED) {
-        float every = roof == SEAM ? 0.42 : 0.18, k = 1.0 - smoothstep(0.25, 0.7, foot / every);
+        float every = roof == SEAM ? 0.42 : 0.18, k = 1.0 - smoothstep(0.18, 0.42, rp.x / every);
         float d = (fract(x / every + 0.5) - 0.5) * every;
-        c *= 1.0 - 0.28 * k * stripe(d - 0.02, 0.02, max(foot, 0.004));
-        s.normal = normalize(N + vec3(side.x, 0.0, side.y) * k * (roof == SEAM ? 0.8 * stripe(d, 0.02, max(foot, 0.01)) * sign(d) : 0.5 * sin(x / every * 2.0 * PI)));
+        c *= 1.0 - 0.28 * stripes(x - 0.02, every, 0.02, rp.x);
+        s.normal = normalize(N + vec3(side.x, 0.0, side.y) * k * (roof == SEAM ? 0.8 * (stripe(d - 0.012, 0.01, rp.x) - stripe(d + 0.012, 0.01, rp.x)) : 0.5 * sin(x / every * 2.0 * PI)));
         s.rough = 0.42;
         s.metal = 0.0;
         float rust = smoothstep(0.55, 0.75, cloudy(w.xz * 0.5 + gSeed * 30.0));
         if (roof == CORRUGATED) c = mix(c, vec3(0.17, 0.075, 0.04), rust * 0.55);
       } else if (roof == TILE) {
-        float k = 1.0 - smoothstep(0.1, 0.3, foot);
-        c *= 1.0 - 0.45 * k * (1.0 - smoothstep(0.0, 0.2, fract(t / 0.33))) + 0.2 * k * (hash12(vec2(floor(x / 0.25), floor(t / 0.33))) - 0.5);
+        float k = 1.0 - smoothstep(0.18, 0.42, max(rp.x / 0.25, rp.y / 0.33));
+        c *= 1.0 - 0.4 * stripes(t - 0.03, 0.33, 0.03, rp.y) + 0.2 * k * (hash12(vec2(floor(x / 0.25), floor(t / 0.33))) - 0.5);
         s.normal = normalize(N + vec3(side.x, 0.0, side.y) * k * 0.7 * sin(x / 0.25 * 2.0 * PI));
         s.rough = 0.75;
       } else {
         // Shingles: courses, tabs of slightly different grey, and the streaks that algae draw in this climate.
-        float k = 1.0 - smoothstep(0.03, 0.1, foot);
+        float k = 1.0 - smoothstep(0.18, 0.42, max(rp.x / 0.3, rp.y / 0.143));
         float row = floor(t / 0.143), tab = floor(x / 0.3 + 0.5 * mod(row, 2.0) + 0.37 * hash11(row));
         c *= 1.0 + close * 0.22 * (vnoise(vec2(x * 1.6, t * 2.8)) - 0.5);
-        c *= 1.0 + k * (0.34 * (hash12(vec2(tab, row)) - 0.5) - 0.35 * (1.0 - smoothstep(0.0, 0.14, fract(t / 0.143))));
+        c *= 1.0 + k * 0.34 * (hash12(vec2(tab, row)) - 0.5) - 0.3 * stripes(t - 0.008, 0.143, 0.008, rp.y);
         float algae = smoothstep(0.5, 0.8, cloudy(vec2(x * 0.9 + gSeed * 40.0, t * 0.12)));
         c *= 1.0 - 0.3 * algae * step(0.35, dice(31.0)) * (N.z < 0.0 ? 1.0 : 0.35);
         s.rough = 0.93;

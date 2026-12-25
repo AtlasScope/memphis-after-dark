@@ -379,8 +379,13 @@ def roofs(m, f, hole):
         blk(m, u - 0.6, u + 0.6, v - 0.6, v + 0.6, ROOF_Y, ROOF_Y + 0.7, color=(214, 214, 210), mat=PAINT)
     equipment(f, rect(-36, -21, -23, 24), ROOF_Y, seed=5, density=0.5, big=False)
     equipment(f, rect(23, -21, 36, 24), ROOF_Y, seed=8, density=0.5, big=False)
-    f.tube([up((-1.5, -31), ROOF_Y), up((-1.5, -31), 28.5)], [0.10, 0.05], sides=6, color=(210, 210, 206), mat=PAINT)
-    fly(f, united_states(), hung((-1.5, -31), 28.2, 2.9, 1.6, 0.6))
+    # The flag on a stayed white pole: foot from the lidar, height and size of the cloth from a photograph.
+    p, white = (0.1, -33.3), dict(color=(222, 224, 224), mat=PAINT)
+    m.tube([up(p, ROOF_Y), up(p, 26.0), up(p, 33.7)], [0.13, 0.11, 0.07], sides=8, smooth=True, **white)
+    spun(f, [(0.0, 33.68), (0.11, 33.74), (0.03, 33.84), (0.02, 34.28), (0.13, 34.38), (0.13, 34.48), (0.0, 34.60)], up(p, 0.0), sides=8, color=(70, 66, 54), mat=METAL)
+    for a in (0.5, 0.5 + 2 * np.pi / 3, 0.5 + 4 * np.pi / 3):
+        f.tube([up((p[0] + 2.4 * np.cos(a), p[1] + 2.4 * np.sin(a)), ROOF_Y), up(p, 19.5)], [0.045, 0.045], sides=5, **white)
+    fly(f, united_states(), hung(p, 33.5, 5.49, 3.66, -0.7, droop=0.17), columns=14)
 
 
 def walk(m, f, u0, u1, v0, v1, top, foot, run, steps_at):
@@ -417,7 +422,8 @@ def low_walls(m):
         t = (c - a) / np.linalg.norm(c - a)
         o = np.array([t[1], -t[0]])
         for half, low, high, style in ((w, -3.6, -0.11, W), (w + 0.03, -0.11, 0.0, P)):
-            p = [up(q + k * half * o, (h + z) if z > -3 else -4.2) for z in (low, high) for q, h, k in ((a, y0, 1), (c, y1, 1), (c, y1, -1), (a, y0, -1))]
+            e = (half - w) * t * (abs(t[1]) > 0.5)  # the coping of the long sides covers the corners
+            p = [up(q + k * half * o, (h + z) if z > -3 else -4.2) for z in (low, high) for q, h, k in ((a - e, y0, 1), (c + e, y1, 1), (c + e, y1, -1), (a - e, y0, -1))]
             m.flat(p, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7), *([(3, 2, 1, 0)] if style is P else [])], **style)
 
 

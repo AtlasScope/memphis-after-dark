@@ -44,7 +44,7 @@ export const POWER_VIEWS = {
   freeport: { from: [620, -16160, 95], to: [1120, -16520, 12], fov: 46 },
   southaven: { from: [2520, -17950, 120], to: [1900, -18320, 10], fov: 46 },
   /** A street in the south of the city whose poles and lamps are on the map. */
-  streets: { from: [5030, -3650, 41], to: [5019, -3300, 38], fov: 58 },
+  streets: { from: [5019, -3602, 42.5], to: [5015, -3440, 40.5], fov: 54 },
 } as const satisfies Record<string, ViewSpec>
 
 const round = (n: number, step: number): string => (Math.round(n / step) * step).toLocaleString('en-US')
@@ -79,7 +79,8 @@ const DATED: readonly { ms: number; title: string; detail: string; basis: Basis;
   {
     ms: T.LINE_500,
     title: 'Colossus 2 is connected at 500,000 volts',
-    detail: 'TVA confirmed the connection and gave no figure. Elon Musk wrote that it brings almost a gigawatt. The mayor of Southaven said that fewer gas turbines would run.',
+    detail:
+      'TVA confirmed the connection and gave no figure. Elon Musk wrote that it brings almost a gigawatt. The mayor of Southaven said that fewer gas turbines would run now. The NAACP says in its lawsuit that they are illegal without a permit; the court has not decided.',
     basis: 'observed',
     view: POWER_VIEWS.freeport,
   },

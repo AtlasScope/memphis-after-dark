@@ -5,7 +5,7 @@ import shapely
 
 from kit import *  # noqa: F403
 
-BRICK_RED = (164, 84, 64)
+BRICK_RED = (157, 87, 69)
 BUFF = (204, 184, 156)  # pale bands in the brick
 STONE_LOW = (198, 184, 160)
 STEEL = (196, 200, 200)
@@ -26,15 +26,43 @@ def heart_sign(b, f, face, s, y, size=7.8, tilt=-13.0):
 
 
 def banner(b, f, face, s0, s1, y0, y1):
-    """Printed cloth on the corner of the tower: the slogan and a small heart on blue."""
-    face.wall(b, s0, s1, y0, y1, color=(38, 66, 134), mat=PAINT)
+    """Printed cloth on the corner of the tower: a child before flowers with both arms in the air, the slogan and a heart.
+
+    The real one is a photograph; here the scene is a drawing in flat colours, laid out the same way.
+    """
+    blue, garden = (46, 78, 146), (74, 84, 48)
+    face.wall(b, s0, s1, y0, y1, color=blue, mat=PAINT)
     a = Face(face.F, face.side, face.line + face.out * 0.12)
-    a.wall(b, s0, s1, y0, y1, color=(38, 66, 134), mat=PAINT)
-    a.wall(b, s0, s1, y1 - 8.0, y1, color=(74, 82, 66), mat=PAINT)
-    m = (s0 + s1) / 2
-    for k, words in enumerate(("The", "Heart", "Inside", "Is Even", "Bigger.")):
-        f.text(words, a.at(m, y1 - 10.6 - 2.05 * k), right=a.right, cap=1.25, font="crimson-pro", weight=600, depth=0.03, color=(236, 238, 242), mat=PAINT)
-    plate(f, heart(1.9), a.at(m, y0 + 2.2), a.right, depth=0.05, color=(206, 34, 42), mat=PAINT)
+    a.wall(b, s0, s1, y0, y1, color=blue, mat=PAINT)
+    a.wall(b, s0, s1, y1 - 10.4, y1, color=garden, mat=PAINT)
+    m, half = (s0 + s1) / 2, (s1 - s0) / 2
+    rng = np.random.default_rng(2010)
+    tones = ((206, 158, 60), (214, 112, 58), (186, 58, 52), (150, 166, 82), (112, 132, 62), (222, 190, 112), (56, 70, 42))
+    turn = np.linspace(0, 2 * np.pi, 7)[:-1]
+    for k in range(150):  # flowers and leaves out of focus
+        x, h, r = rng.uniform(-half + 0.5, half - 0.5), -rng.uniform(0.5, 9.9), rng.uniform(0.22, 0.5)
+        spot = [(x + r * np.cos(t + k) * rng.uniform(0.75, 1.0), h + r * np.sin(t + k) * rng.uniform(0.75, 1.0)) for t in turn]
+        plate(f, shapely.Polygon(spot), a.at(m, y1, 0.02 + 0.0004 * k), a.right, depth=0.0, color=tones[k % len(tones)], mat=PAINT)
+    skin, hair, sleeve = (190, 136, 108), (44, 32, 28), (206, 204, 216)
+    oval = lambda x, h, r, q: shapely.affinity.scale(shapely.Point(x, h).buffer(r, 5), 1.0, q, origin=(x, h))
+    child_ = [
+        (shapely.Polygon([(-1.75, -7.1), (-0.8, -6.7), (0.75, -6.7), (1.6, -7.3), (2.1, -10.4), (-2.1, -10.4)]), (34, 44, 82)),
+        (shapely.LineString([(-1.45, -7.3), (-2.3, -4.6)]).buffer(0.5, 3), sleeve),
+        (shapely.LineString([(1.4, -7.4), (2.25, -4.8)]).buffer(0.5, 3), sleeve),
+        (oval(-2.55, -3.6, 0.38, 1.2), skin),
+        (oval(2.5, -3.75, 0.38, 1.2), skin),
+        (oval(-0.25, -5.3, 1.12, 1.12), hair),
+        (oval(-0.27, -5.75, 0.86, 1.18), skin),
+        (shapely.union_all([shapely.LineString([(x - 0.17, -5.62), (x - 0.06, -5.53), (x + 0.06, -5.53), (x + 0.17, -5.62)]).buffer(0.035, 2) for x in (-0.62, 0.08)]), hair),
+        (shapely.Polygon([(-0.62, -6.12), (-0.45, -6.33), (-0.27, -6.40), (-0.09, -6.33), (0.08, -6.12), (-0.27, -6.18)]), (240, 232, 226)),
+    ]
+    for k, (shape, tone) in enumerate(child_):
+        plate(f, shape.intersection(shapely.box(-half, -10.4, half, 0)), a.at(m, y1, 0.10 + 0.012 * k), a.right, depth=0.0, color=tone, mat=PAINT)
+    for k, words in enumerate(("The", "Heart", "Inside", "Is", "Even", "Bigger.")):
+        f.text(words, a.at(m, y1 - 13.5 - 1.48 * k), right=a.right, cap=0.98, font="crimson-pro", weight=600, depth=0.03, curve=3, color=(236, 238, 242), mat=PAINT)
+    plate(f, shapely.box(-half, -0.05, half, 0.05), a.at(m, y0 + 2.2), a.right, depth=0.02, color=(236, 238, 242), mat=PAINT)
+    plate(f, heart(2.3), a.at(m, y0 + 2.25), a.right, depth=0.04, color=(236, 238, 242), mat=PAINT)
+    plate(f, heart(1.85), a.at(m, y0 + 2.27), a.right, depth=0.06, color=(214, 36, 42), mat=PAINT)
 
 
 def le_bonheur(S):
@@ -125,7 +153,7 @@ def le_bonheur(S):
     sign = Face(F, "w", -19.0)
     words = "Le Bonheur Children’s Hospital"
     cap = 43.7 / text_length(words, 1.0, "open-sans", 700, 0.03)
-    b.text(words, sign.at(0.9, y(60.9)), right=sign.right, cap=cap, font="open-sans", weight=700, spacing=0.03 * cap, depth=0.25, side=(24, 46, 92), color=(34, 68, 128), mat=PAINT)
+    b.text(words, sign.at(0.9, y(60.9)), right=sign.right, cap=cap, font="open-sans", weight=700, spacing=0.03 * cap, depth=0.25, curve=3, side=(24, 46, 92), color=(34, 68, 128), mat=PAINT)
     plant = [F(*p) for p in ((-9.7, 4.7), (5.2, 4.7), (5.2, 18.1), (-9.7, 18.1))]
     front(b, [*plant, plant[0]], y(63.0), y(74.6), color=(218, 222, 224), mat=CORRUGATED)
     roof(b, plant, y(74.1), parapet=0.5, wall=(218, 222, 224), mat=CORRUGATED, color=(206, 208, 206))
@@ -140,6 +168,7 @@ def le_bonheur(S):
     hospital_base(S, F, y, glass, pale, metal)
     west_wing(S, F, y, glass, pale, metal)
     S.place("mb-lebonheur", "Le Bonheur Children’s Hospital", "Twelve stories, opened in 2010, with a new wing on the west side since 2024. The stitched heart recalls the sewing circle that founded the hospital.", F.rect(-83.0, -41.0, 59.0, 43.0), g, y(74.6))
+    S.clear(F.rect(-83.0, -41.0, -53.0, 43.0))  # the new wing, which the notes on the city's buildings give as one of its own
 
 
 def helipad(b, f, F, u, v, y):

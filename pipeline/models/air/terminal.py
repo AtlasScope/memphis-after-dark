@@ -212,14 +212,19 @@ def wing(b, x0, n0, x1, n1):
     for k, (a, c) in enumerate(zip(corner, corner[1:] + corner[:1])):
         panel(b, a, c, ROAD - 0.5, BAND[0], color=TAN, **kw, **(lit if k == 2 else {}))
         panel(b, a, c, BAND[1], WING - 1.2, color=TAN, **kw)
-        panel(b, a, c, WING - 1.2, WING, out=0.12, color=SAND, **kw)
-        panel(b, a, c, *BAND, out=0.35 if k == 2 else 0.0, color=SAND, **kw, **(lit if k == 2 else {}))
-    for y, out in ((BAND[1], 0.35), (WING - 1.2, 0.0)):
-        level(b, shapely.box(x0, n1 - 0.1, x1, n1 + max(out, 0.12)), y, color=SAND, **kw)
-    level(b, shapely.box(x0, n0, x1, n1).difference(shapely.box(x0 + 0.35, n0 + 0.35, x1 - 0.35, n1 - 0.35)), WING, color=SAND, **kw)
+        if k != 2:
+            panel(b, a, c, *BAND, color=SAND, **kw)
+    # Both edges stand out from the wall and are seen from the drive below them, so they are closed underneath.
+    block(b, x0, n1 - 0.1, x1, n1 + 0.35, *BAND, bottom=True, color=SAND, **kw, **lit)
+    out, deep = 0.12, 0.35
+    b.box(((x0 + x1) / 2, WING - 0.6, -(n0 + n1) / 2), (x1 - x0 + 2 * out, 1.2, n1 - n0 + 2 * out), skip=("+y",), color=SAND, **kw)
+    level(b, shapely.box(x0 - out, n0 - out, x1 + out, n1 + out).difference(shapely.box(x0 + deep, n0 + deep, x1 - deep, n1 - deep)), WING, color=SAND, **kw)
+    inner = [(x0 + deep, n0 + deep), (x0 + deep, n1 - deep), (x1 - deep, n1 - deep), (x1 - deep, n0 + deep)]
+    for a, c in zip(inner, inner[1:] + inner[:1]):
+        panel(b, a, c, WING - 0.5, WING, color=SAND, **kw)
     level(b, shapely.box(x0 + 0.35, n0 + 0.35, x1 - 0.35, n1 - 0.35), WING - 0.5, color=(224, 220, 210), **kw)
-    # Doors to the drive, two leaves of dark glass each, with little light behind them.
-    doors = b.glazing(bay=1.55, storey=2.35, w=1.37, h=2.2, lift=-0.07, recess=0.22, mull=(0, 0), bar=0.05, frame=(44, 39, 33), glass=(24, 26, 28), blinds=0.0, level=0.0035, cool=0.15, use=CIVIC, seed=0.71)
+    # Doors to the drive, two leaves of dark glass each. Behind them the shader draws a long hall in which people stand about.
+    doors = b.glazing(bay=1.55, storey=2.35, w=1.37, h=2.2, lift=-0.07, recess=0.22, bar=0.05, frame=(44, 39, 33), glass=(24, 26, 28), blinds=0.0, level=0.008, cool=0.6, use=16 + CIVIC, shop=True, seed=0.37)
     m = (x0 + x1) / 2
     for x in (m - 5.4, m, m + 5.4):
         if x0 + 2 < x < x1 - 2:
@@ -257,9 +262,10 @@ def deck_height(q):
 
 
 def deck_light(q):
-    """Light of the twelve tall lamps on the deck, thousands of candela per square metre that come off grey concrete."""
+    """A share of the light of the twelve tall lamps, thousands of candela per square metre that come off grey concrete. The
+    rest comes from the light map, for which pipeline/lights.py takes the lamps from airport.area.json."""
     e = sum(1 / (1 + ((q[:, 0] - x) ** 2 + (q[:, 1] - n) ** 2) / 17.0**2) ** 1.5 for x, n in LAMPS)
-    return 0.0028 * np.minimum(e, 1.3) + 0.0002
+    return 0.0009 * np.minimum(e, 1.3) + 0.0001
 
 
 def car_park(b, fine):
@@ -308,11 +314,11 @@ def car_park(b, fine):
                 for k in range(parts):
                     p, s = a + (c - a) * k / parts, a + (c - a) * (k + 1) / parts
                     h = float(y(((p + s) / 2)[None])[0])
-                    panel(b, p, s, h - 0.75, h + 1.0, light=0.0012, prog=WITH_LAMPS, **pale)
-                    panel(b, s, p, h - 0.02, h + 1.0, out=0.22, light=0.0014, prog=WITH_LAMPS, **pale)
+                    panel(b, p, s, h - 0.75, h + 1.0, light=0.0006, prog=WITH_LAMPS, **pale)
+                    panel(b, s, p, h - 0.02, h + 1.0, out=0.22, light=0.0006, prog=WITH_LAMPS, **pale)
                     d = (s - p) / np.linalg.norm(s - p)
                     o = -np.array([d[1], -d[0]]) * 0.22
-                    b.flat([up(p, h + 1.0), up(s, h + 1.0), up(s + o, h + 1.0), up(p + o, h + 1.0)], [(0, 1, 2, 3)], light=0.0014, prog=WITH_LAMPS, **pale)
+                    b.flat([up(p, h + 1.0), up(s, h + 1.0), up(s + o, h + 1.0), up(p + o, h + 1.0)], [(0, 1, 2, 3)], light=0.0006, prog=WITH_LAMPS, **pale)
                     if long > 5:
                         panel(b, p, s, h - 0.75 - 2 * storey, h - 0.75, out=-0.05, part=open_, rows=2, **pale)
                     else:

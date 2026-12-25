@@ -50,7 +50,7 @@ A system that throws is reported once and skipped; the rest of the city carries 
 * `orderParts` (src/workers/meshes.decode.ts) sorts the triangles of every hand-built model by the size of the part they belong to,
   while it is unpacked. `solidMesh` then draws only parts larger than a pixel of the pass at hand: picture, mirror or shadow map.
   Parts below four metres hold 60 % of all triangles and 5 % of the surface.
-* The mirror pass rests while no water is in view (`Engine.seesWater`), and small devices draw it every other frame.
+* The mirror pass rests while no water is in view (`Engine.nearestWater`), and small devices draw it every other frame.
 * The shadow maps are drawn again when something asks for it: the near one often, the widest about once a second.
 * The governor (src/app) lowers the resolution first, then distances, then offers a lighter setting.
 
@@ -70,6 +70,34 @@ steps ahead of the camera (`Engine.ground` tells the height there). Ground shade
 includes; `shadeSurface` then mixes that picture into the reflections of smooth, level surfaces, stretched along the line of sight
 as far as the roughness asks for (`streetMirror` in `mad_surface.glsl`), and fades it out where the ground leaves the height of the
 mirror. `uStreet` holds strength, height and sharpness. Things that draw their own reflection should step back by `uStreet.x`.
+
+### The river as a mirror
+
+`Water` is one plane that follows the camera. Its short waves come from one tile of 64 waves (`waves.frag.glsl`) in four sizes, each
+moving at the speed that waves of that length have on deep water; the two finest are carried by the current and start over every eight
+seconds, at another time in every stretch of river and each time with another cut of the tile and another direction, so that moonlight
+shows no grid. What it mirrors is a picture of the scene seen from below the surface (`Engine.renderMirror`). `water.frag.glsl` reads
+it a few times along the line of sight, blurred far more towards the eye than sideways (`textureGrad` on an anisotropic texture): that
+is what turns a lamp on the bridge into a column of light. The depth of the mirror picture keeps a boat from being mirrored in the
+water behind it. During that pass `uClipY` holds the level of the water, which is also how a shader can tell that it draws the mirror.
+
+`Wakes` (src/world/Wakes.ts) draws what boats do to the river into a map of four squares around the camera, `tWake` with
+`uWakeTiles[4]` (east and north of the middle, half width, in use or not): three nested ones with turbulence, foam and the height of
+the surface, and one with the light of the deck lamps. A wake is the past track of the boat, so it is right at any moment and when
+time runs backwards.
+
+### Fog and the country beyond the map
+
+`uHaze` holds the clear air (density, scale height) and the ground fog (density, scale height); `mad_sky.glsl` sums both along the line
+of sight, in closed form, for everything that goes through `applyAtmosphere`. Where the map ends, 41 km out, `farLand.ts` goes on with
+its mirror image, which nobody can tell apart through that much air.
+
+### Night sky
+
+Stars are the Yale catalogue with their true brightness, dimmed by the glow of the city; when districts lose power the sky darkens by
+the published relation and more of them come out. `Heavens` adds the planets (`src/geo/planets.ts`), the space station and the Starlink
+satellites, worked out from the orbits of one date (`src/geo/fleet.ts`, `src/city/space.ts`) with their draw order between stars and
+clouds (`renderOrder` 512 and 513). `showSatellites` lifts them out of the glow.
 
 ### Depth and draw order
 
@@ -188,6 +216,38 @@ Close to the camera `mad_detail.glsl` adds twelve ground materials that `src/ren
 litter, sand, mud, riprap, cobblestones, paving and so on. `ground/surface.webp` (from `pipeline/surface.py`) says which goes where
 downtown; elsewhere the aerial photo decides.
 
+## Shop windows and panes
+
+`mad_facade.glsl` draws rooms behind every window without any geometry: `glaze` for flats and offices, `shopWindow` for the ground
+floors of shops, with walls, shelves, tables and lamps that shift as one walks past. The pane itself mirrors the other side of the
+street (`acrossTheStreet` in `mad_surface.glsl`, switched on by `gPane`): sky above, a row of houses with its own lit windows below.
+
+## The ground at another date
+
+Aerial pictures show June 2025. A system may hang other pictures over them for earlier dates: `Ortho.dated` answers for a tile with
+the file to use, `null` for "nothing so fine" or `undefined` for "as it is", and `Ortho.renew()` makes the change visible. The Colossus
+sites use it (`src/world/colossus/pastGround.ts`), so that dragging the clock back to 2023 shows the empty lots.
+
+## One visit
+
+`Session` (src/app/Session.ts) is the visit: the time, the open scenario (`src/city/scenarios.ts`: spans of levers over dates), what
+the visitor changed by hand, and where the camera was sent. The interface reads it and calls its methods. `src/app/share.ts` packs all
+of it into the address, so a link brings somebody else to the same place, moment and levers.
+
+`src/app/live.ts` is the only part that ever asks another server for something, and only when the visitor wants to see "right now":
+the river gauge and its forecast from the National Weather Service (with the Geological Survey as a second source) and the weather
+report of the airport. Every answer is checked field by field before it may move a lever, and is shown with its time and source. The
+headers in `vercel.json` allow the page to talk to these three hosts and to nobody else.
+
+`Governor` (src/app/governor.ts) watches the frame times and trades resolution for speed; `tier.ts` makes the first guess.
+
+## Sound
+
+Off until asked for. `src/sound` has two layers over one desk (`graph.ts`). The place: what is loudest from where the camera is, trains,
+towboats, aircraft, traffic, birds, water, each with its distance, its delay and its pitch. And a band that plays the city:
+`score.ts` turns one bar of one evening into notes, always the same ones, from the state of the channels; `tempo.ts` ties the bars to the
+clock; the river sets the key. Every sound is synthesised, in a worker, when it is first needed. There are no recordings.
+
 ## Limits that this machine will not warn you about
 
 * **Sixteen textures per material.** Real graphics cards stop at 16 samplers in a fragment shader; software rendering does not
@@ -211,3 +271,9 @@ Look at the pictures, compare them with photographs, and be hard on them.
 
 Strict TypeScript, no semicolons, single quotes, 2 spaces, small modules, comments that explain why.
 No new runtime dependencies without a good reason. Shaders live in `src/render/shaders`, one file each.
+
+## Building
+
+`npm run build` type checks and writes a static site to `dist`. Two small plugins in `vite.config.ts` do the rest: `fingerprint-data`
+publishes the data in a folder named after its content, so browsers may keep it for good, and `tidy-shaders` strips comments and
+indentation from the shaders (`tools/tidyShader.ts`; `tests/tidyShader.test.ts` checks that nothing else changes).

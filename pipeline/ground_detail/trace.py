@@ -146,9 +146,10 @@ def main():
     import garden
     import landing
     import quay
+    import seams
     import tom_lee
 
-    out = []
+    out, shapes = [], []
     pictures = {}
     every = tom_lee.SHAPES + flyway.SHAPES + landing.SHAPES + quay.SHAPES + garden.SHAPES
     # One window of the picture per park: they lie along three kilometres of river
@@ -161,21 +162,30 @@ def main():
             pictures[key] = Picture((*(np.min(same, 0) - 8), *(np.max(same, 0) + 8)))
         pic = pictures[key]
         g, mid, width = solve(pic, s)
-        g = shapely.make_valid(g.simplify(0.025))
+        # Whole centimetres, as they are written: rounding afterwards can fold a corner over itself
+        g = shapely.set_precision(shapely.make_valid(g.simplify(0.025)), 0.01)
         inner = g.buffer(-0.5)
         rgb = None
         if not inner.is_empty:
             q = np.array([p.coords[0] for p in shapely.get_parts(shapely.points(np.random.default_rng(1).uniform(inner.bounds[:2], inner.bounds[2:], (900, 2)))) if inner.contains(p)])
             if len(q):
                 rgb = [int(v) for v in np.median(pic.at(q, pic.rgb), axis=1)]
-        rings = [[np.round(np.asarray(r.coords)[:-1], 2).tolist() for r in [p.exterior, *p.interiors]] for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 0.5]
-        e = dict(name=s["name"], material=s["material"], picture=rgb, rings=rings)
+        e = dict(name=s["name"], material=s["material"], picture=rgb, rings=None)
         if mid is not None:
             e["line"] = np.round(mid, 2).tolist()
             e["width"] = round(width, 2)
         e |= {k: s[k] for k in ("guide", "angle") if k in s}
         out.append(e)
+        shapes.append([s["name"], s["material"], g])
         print(f"{s['name']:20} {s['material']:8} {g.area:7.0f} m2  picture {rgb}" + (f"  width {width:.2f}" if width else ""))
+    # The land that carries no paving, drawn by nobody, keeps its own edges
+    paved = [k for k, q in enumerate(shapes) if q[1] != "land"]
+    closed, n = seams.close([shapes[k] for k in paved])
+    for k, g in zip(paved, closed):
+        shapes[k][2] = g
+    print(f"{n} narrow gaps closed")
+    for e, (_, _, g) in zip(out, shapes):
+        e["rings"] = [[np.round(np.asarray(r.coords)[:-1], 2).tolist() for r in [p.exterior, *p.interiors]] for p in seams.parts(g) if p.area > 0.5]
     (HERE / "plan.json").write_text("[\n" + ",\n".join(json.dumps(e, separators=(",", ":")) for e in out) + "\n]\n")
 
 

@@ -29,7 +29,7 @@ def falls(p):
         for k in range(n):
             q, r = w * k + (1.2 if k == 0 else 0.6), w * (k + 1) - (1.2 if k == n - 1 else 0.6)
             f.shop(q, r, 4.2, 0.45, 0.6, 0.6, 3, None, (70, 66, 62), stone(120, 116, 108), pale, level=0.0, h0=max(g, f.highest(q, r)))
-            f.blocks([(q, r, 4.2, 4.9)], -0.1, -0.5, faces="ftb", **pale)
+            f.blocks([(q, r, 4.2, 4.9)], -0.1, -0.5, faces="ftb", **pale).blocks([(q, r, 4.2, 4.2)], 0.0, -0.1, faces="t", **pale)
             f.pane(q, r, 4.9, base - 1.0, -0.5, (3, 1), bar=0.07, frame=(70, 66, 62), use=FLATS, level=0.0, blinds=0.1)
         f.run([(0, 0), (0.12, 0), (0.12, 0.2), (0.35, 0.35), (0.35, 0.5), (0, 0.6)], base - 0.35, caps=False, **pale)
         f.bays(base, pale0, 6, groups, 1.62, win, 0.3, None, brown, brown, sill=(0.16, 0.36, pale), head=(0.22, 0.33, pale))
@@ -500,7 +500,7 @@ def shrine(p):
         for k in range(n):
             q, r = w * k + 0.4, w * (k + 1) - 0.4
             f.shop(q, r, 4.4, 0.45, 0.5, 0.7, 3, ((q + r) / 2, 1.9) if (f is S and k == 4) or (f is W and k == 1) else None, (56, 56, 54), stone(74, 72, 68), tc, use=SHOP if f is W else FLATS, level=0.014, number="66" if f is S else None)
-            f.blocks([(q, r, 4.4, 5.0)], -0.2, -0.5, faces="ftb", **tc)
+            f.blocks([(q, r, 4.4, 5.0)], -0.2, -0.5, faces="ftb", **tc).blocks([(q, r, 4.4, 4.4)], 0.0, -0.2, faces="t", **tc)
             f.pane(q, r, 5.0, base - 1.3, -0.5, (3, 1), bar=0.06, frame=(56, 56, 54), use=FLATS)
         SHAFTS.press(b, f, [w * k for k in range(1, n)], max(g, 0) + 0.1, 0.0, (base - 1.4 - max(g, 0)) / 6.6)
         SWAG.press(d, f, c, base - 1.15, 0.0, 1.0)

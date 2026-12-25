@@ -260,6 +260,7 @@ def island(name, lod):
     balusters(b, [(3.9, 10.9), (2.75, 13.1), (1.4, 14.7), (0.35, 15.3), (-0.35, 15.3), (-1.4, 14.7), (-2.75, 13.1), (-3.9, 10.9)], 1.24)
     if lod < 2:
         b.beam(at(-2.85, 9.55, 11.5), at(2.85, 9.55, 11.5), 0.05, 0.05, color=BLACK, mat=PAINT)
+        b.tube([at(0, 7.6, 10.85), at(0, 7.6, 11.65)], 0.035, sides=5, color=WHITE, mat=PAINT)  # carries the masthead light
         b.tube([at(0, 14.7, 1.3), at(0, 14.7, 8.2)], [0.06, 0.035], sides=6, color=WHITE, mat=PAINT)
         solid(b, 0, -7.0, sun - 0.2, 0.55, 0.55, 1.9, color=(176, 180, 180))
         for s in (-1, 1):
@@ -285,7 +286,7 @@ def island(name, lod):
         for n in (-1.6, 6.6):
             lamp(b, s * 2.6, n, bridge - 0.22 if n > 0 else 5.55, 0.05, 1, 0.2, 0.12)
         lamp(b, s * 2.6, 11.0, upper - 0.3, 0.10, 0, 0.2, 0.14)
-    b.marks = {"side": (1.7, 7.4, 10.4), "stern": (0, -11.9, 5.2), "search": [(0.9, 8.8, 11.2)], "wash": -16.5, "wheel": (0.0, -13.1, 1.72, 0.76), "flag": staff(b, 0.0, -11.3, upper, 9.1, 1.0)}
+    b.marks = {"side": (1.7, 7.4, 10.4), "stern": (0, -11.9, 5.2), "mast": (0, 7.6, 11.7), "search": [(0.9, 8.8, 11.2)], "wash": -16.5, "wheel": (0.0, -13.1, 1.72, 0.76), "flag": staff(b, 0.0, -11.3, upper, 9.1, 1.0)}
     return b
 
 
@@ -381,6 +382,7 @@ def queen(name, lod):
     if lod < 2:
         solid(b, 0, -3.9, sun, 0.55, 0.5, 2.7, color=(196, 192, 176))
         b.tube([at(0.0, -12.0, sun), at(0.0, -12.0, 10.2)], [0.05, 0.03], sides=6, color=GREY, mat=PAINT)
+        b.tube([at(0, 3.4, 9.35), at(0, 3.4, 10.15)], 0.035, sides=5, color=WHITE, mat=PAINT)  # carries the masthead light
         b.tube([at(0, 14.4, 0.95), at(0, 14.4, 6.6)], [0.05, 0.03], sides=6, color=WHITE, mat=PAINT)
     if lod == 0:
         lifering(b, (-1.35, 14.6), (-2.75, 12.9), 1.1, 1.45)
@@ -393,7 +395,7 @@ def queen(name, lod):
             lamp(b, s * 4.0, n, y - 0.3, 0.12, 0, 0.2, 0.15)
         lamp(b, s * 3.4, 1.4, top - 0.25, 0.06, 1, 0.2, 0.12)
     lamp(b, 0, 10.6, sun - 0.3, 0.10, 0, 0.2, 0.15)
-    b.marks = {"side": (1.6, 3.2, 8.3), "stern": (0, -12.4, 4.6), "search": [(0.6, 4.2, 9.6)], "wash": -16.0, "wheel": (0.0, -14.0, 1.25, 0.72), "flag": staff(b, 0.0, -7.2, sun, 4.4, 0.8)}
+    b.marks = {"side": (1.6, 3.2, 8.3), "stern": (0, -12.4, 4.6), "mast": (0, 3.4, 10.2), "search": [(0.6, 4.2, 9.6)], "wash": -16.0, "wheel": (0.0, -14.0, 1.25, 0.72), "flag": staff(b, 0.0, -7.2, sun, 4.4, 0.8)}
     return b
 
 

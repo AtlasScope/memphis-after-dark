@@ -162,7 +162,7 @@ def campus(S, T):
     pts = np.asarray(PLANS["lanterns"], float)
     ys = T(pts[:, :2])
     for k, ((e, n, h), y) in enumerate(zip(pts, ys)):
-        lantern(f, (e - o[0], n - o[1]), float(y), h=4.9, banner=(226, 206, 160) if k % 3 != 2 else None, heading=np.radians(h))
+        lantern(f, (e - o[0], n - o[1]), float(y), h=4.9, banner=(238, 206, 82) if k % 3 != 2 else None, heading=np.radians(h + 90), motto=k % 3 == 0)  # across the drive, to be read from it
     F = S.frame(1538.6, 878.9, 19)
     g = level(71.14)
     red, blue = (196, 40, 48), (44, 96, 152)

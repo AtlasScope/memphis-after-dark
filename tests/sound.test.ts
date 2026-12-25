@@ -5,6 +5,7 @@ import { colossus1 } from '../src/city/power'
 import { fillMissing } from '../src/city/provisional'
 import { CROSSINGS, blows, closings } from '../src/city/rail'
 import { flocksAt, passages } from '../src/city/nature'
+import { density } from '../src/city/people'
 import { trolleyAt, trolleys } from '../src/city/trolley'
 import { fromLocal } from '../src/core/time'
 import { Conductor, type Cue } from '../src/sound/conductor'
@@ -18,7 +19,10 @@ import { Limiter } from '../src/sound/limiter'
 import { bearing, type Here } from '../src/sound/listener'
 import { SPEED_OF_SOUND, airCutoff, heard } from '../src/sound/loudness'
 import { cook } from '../src/sound/recipes'
-import { BEALE, toSegment } from '../src/sound/places'
+import { BEALE, toSegment, type Point } from '../src/sound/places'
+import { SHOES } from '../src/sound/synth/steps'
+import { footfalls, type Footfall } from '../src/sound/walkers'
+import { ACT, ACTS, LOOK, POINT, POINTS, blankWindow } from '../src/workers/people.window'
 import { comeIn, compose, joinIn, type Moment, type Music } from '../src/sound/score'
 import { Shore, roughEdge } from '../src/sound/shore'
 import { bikeNight, playing } from '../src/sound/stages'
@@ -30,7 +34,7 @@ import { engineRoom } from '../src/sound/voices/tow'
 import { footing, shift } from '../src/sound/voices/wheels'
 import { leaving } from '../src/sound/voices/trolley'
 import { rejoice } from '../src/sound/voices/beale'
-import { RINK, aloft, applause, cheering, gatherings, skating } from '../src/sound/voices/evenings'
+import { RINK, aloft, applause, cheering, gatherings, murmur, skating } from '../src/sound/voices/evenings'
 import { talking } from '../src/sound/voices/flocks'
 import { splash } from '../src/sound/voices/fountains'
 import { quacking, sinceTest, sirensAround, spin, strokes } from '../src/sound/voices/hours'
@@ -1011,6 +1015,63 @@ describe('evenings unlike the others', () => {
     for (const s of playing(fromLocal(2026, 12, 11, 22), false)) expect(toSegment(s.at[0], s.at[1], BEALE).distance).toBeLessThan(40)
   })
 
+  test('people who are out are heard, and an empty street is not', () => {
+    const heardAt = (place: Point, ms: number, up = 1.7): number => murmur(density(place, ms), up)
+    const cooperYoung: Point = [6305, -2330]
+    const evening = fromLocal(2026, 10, 10, 20)
+    expect(heardAt(cooperYoung, evening)).toBeGreaterThan(44)
+    expect(heardAt(cooperYoung, evening)).toBeLessThan(62)
+    expect(heardAt(cooperYoung, evening, 120)).toBeLessThan(heardAt(cooperYoung, evening) - 10)
+    expect(heardAt(cooperYoung, fromLocal(2026, 10, 10, 4, 30))).toBe(0)
+    // A pasture on the other bank.
+    expect(heardAt([-3500, 500], evening)).toBe(0)
+    let last = 0
+    for (const n of [2, 4, 8, 16, 60, 250, 1000]) {
+      expect(murmur(n, 1.7)).toBeGreaterThanOrEqual(last)
+      last = murmur(n, 1.7)
+    }
+    expect(last).toBeLessThan(76)
+  })
+
+  test('the feet that are drawn are the feet that are heard', () => {
+    const clips = [
+      { name: 'stand', stride: [0, 0, 0, 0] },
+      { name: 'walk', stride: [1.5, 1.4, 1, 0.8] },
+    ]
+    const size = 1.04
+    const gone = (s: number): number => 12 + 1.4 * s + 0.2 * Math.sin(s / 3)
+    // Somebody who walks past, somebody who stands, somebody far away, and a dog.
+    const w = blankWindow(1000, 4)
+    w.n = 4
+    for (let i = 0; i < 4; i++) {
+      w.span.set([2, 28], i * 2)
+      w.look[i * LOOK] = size
+      w.look[i * LOOK + 6] = i === 3 ? 3 : 0
+      w.who[i] = 70 + i
+      for (let k = 0; k < ACTS; k++) w.acts.set([k ? 1e9 : -1, i === 1 ? 0 : 1, 0, 0, 0], (i * ACTS + k) * ACT)
+      for (let s = -1; s < POINTS - 1; s++) w.points.set([(i === 2 ? 300 : -32) + gone(s), 0, 3, i === 1 ? 5 : gone(s), 0], (i * POINTS + s + 1) * POINT)
+    }
+    const listen = (tick: number): Footfall[] => {
+      const out: Footfall[] = []
+      for (let t = 30000; t < 30030; t += tick) out.push(...footfalls({ window: w, clips }, t, t + tick, { x: 0, y: 1.7, z: 0 }, 25, 7))
+      return out
+    }
+    const steps = listen(0.05)
+    expect([...new Set(steps.map((s) => s.who))]).toEqual([70])
+    expect(Math.abs(steps.length - (2 * (gone(28) - gone(2))) / (1.5 * size))).toBeLessThan(2)
+    steps.forEach((s, i) => {
+      if (i) expect(s.step).toBe(steps[i - 1]!.step + 1)
+      // A heel is down whenever half a round is complete.
+      expect(Math.abs((2 * gone(s.t - 30000)) / (1.5 * size) - s.step)).toBeLessThan(0.02)
+    })
+    // None is lost or heard twice, however seldom one looks.
+    const inner = (list: Footfall[]): number[] => list.filter((s) => s.t > 30003 && s.t < 30027).map((s) => s.step)
+    for (const tick of [0.013, 0.37, 1.1]) expect(inner(listen(tick))).toEqual(inner(steps))
+    // Only the nearest, if there are many.
+    expect(footfalls({ window: w, clips }, 30010, 30011, { x: 300, y: 1.7, z: 0 }, 25, 7).every((s) => s.who === 72)).toBe(true)
+    expect(footfalls({ window: w, clips }, 30010, 30011, { x: 0, y: 1.7, z: 0 }, 25, 0)).toEqual([])
+  })
+
   test('blades are heard where and when people skate', () => {
     const file = JSON.parse(readFileSync('public/data/models/peabody.diamond.area.json', 'utf8')) as { season: number[]; rink: { at: number[]; hours: number[] } }
     expect(RINK.season).toEqual(file.season)
@@ -1212,7 +1273,7 @@ describe('the workshop', () => {
   test('makes the same sound twice, and no sound that would upset a loudspeaker', () => {
     const a = cook('engine', { name: 'tow' }, 48000)
     expect(cook('engine', { name: 'tow' }, 48000).channels[0]).toEqual(a.channels[0])
-    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('hoof', { seed: 1 }, 48000), cook('brake', { seed: 1 }, 48000), cook('halt', { seed: 1 }, 48000), cook('mortar', { seed: 1 }, 48000), cook('shell', { seed: 1, salute: false }, 48000), cook('shell', { seed: 0, salute: true }, 48000), ...(['crackle', 'split', 'sizzle'] as const).map((name) => cook('stars', { name, seed: 0 }, 48000)), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), ...(['crow', 'gull', 'nighthawk', 'swift'] as const).map((name) => cook('bird', { name, seed: 0 }, 48000)), cook('horn', { seed: 0, brisk: false }, 48000), cook('horn', { seed: 1, brisk: true }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
+    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('hoof', { seed: 1 }, 48000), cook('brake', { seed: 1 }, 48000), cook('halt', { seed: 1 }, 48000), ...SHOES.map((shoe) => cook('step', { shoe, seed: 1 }, 48000)), cook('mortar', { seed: 1 }, 48000), cook('shell', { seed: 1, salute: false }, 48000), cook('shell', { seed: 0, salute: true }, 48000), ...(['crackle', 'split', 'sizzle'] as const).map((name) => cook('stars', { name, seed: 0 }, 48000)), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), ...(['crow', 'gull', 'nighthawk', 'swift'] as const).map((name) => cook('bird', { name, seed: 0 }, 48000)), cook('horn', { seed: 0, brisk: false }, 48000), cook('horn', { seed: 1, brisk: true }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
       expect(finite(c)).toBe(true)
       let sum = 0
       for (const v of c.channels[0]!) sum += v

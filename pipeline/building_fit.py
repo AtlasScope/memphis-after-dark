@@ -280,6 +280,8 @@ def measure(rec, poly, lidar, lean, drawn, alone=True):
                     blocks = pitch(blocks, rec)
                 blocks = br.cross_gables(uv, z, w, blocks, lidar.res, q)
                 blocks = plausible(blocks, ground, home, rec)
+                if lidar.level == 1 and not home:
+                    blocks = uncrowned(blocks, k)
                 if len(blocks):
                     a = dict(path="blocks", blocks=blocks, err=br.error(uv[:, 0].copy(), uv[:, 1].copy(), z, w, blocks, q))
     level = a is None or np.all(a["blocks"][:, 4] == br.FLAT)
@@ -311,6 +313,12 @@ def measure(rec, poly, lidar, lean, drawn, alone=True):
     if home and got["err"] > (0.55 if lidar.level == 0 else 0.7):
         # What was measured are the trees above it.
         return dict(out, **seated(from_records(p, uvp, rec, lean, ground, area, home, c, ang), uv, z, ground, q), err=got["err"])
+    if got is b and lidar.level == 1 and not home and (k[:, 3] == 5).mean() > 0.5:
+        size = np.array([r["area"] for r in parts])
+        ragged = np.array([r.get("rough", 0) > 0.8 and not r.get("crown") for r in parts])
+        if size[ragged].sum() > 0.5 * size.sum():
+            # Where forest stood when the survey flew stands a building today, or it hides under its trees.
+            return dict(out, **from_records(p, uvp, rec, lean, ground, area, home, c, ang), err=got["err"])
     if got is b and lidar.level:
         for r in parts:
             r["a"] -= 0.05 + 0.38 * lidar.res * (abs(r["b"] * np.cos(ang) - r["c"] * np.sin(ang)) + abs(r["b"] * np.sin(ang) + r["c"] * np.cos(ang)))
@@ -352,13 +360,40 @@ def plausible(blocks, ground, home, rec):
     return np.array(out).reshape(-1, 8)
 
 
+def uncrowned(blocks, k):
+    """Pieces of a larger building that were fitted to the crown of a tree get the height of the rest."""
+    size, leaf = (blocks[:, 2] - blocks[:, 0]) * (blocks[:, 3] - blocks[:, 1]), np.zeros(len(blocks))
+    for i, b in enumerate(blocks):
+        on = (k[:, 0] > b[0]) & (k[:, 0] < b[2]) & (k[:, 1] > b[1]) & (k[:, 1] < b[3])
+        leaf[i] = (k[on, 3] == 5).mean() if on.sum() >= 4 else 0.0
+    calm = leaf <= 0.3
+    if calm.any():
+        body = max(np.flatnonzero(calm), key=lambda i: size[i])
+        usual = np.average(blocks[calm, 6], weights=size[calm])
+        for i in np.flatnonzero(~calm & (blocks[:, 6] > usual + 3.0)):
+            blocks[i, 6:8] = blocks[body, 6], min(blocks[i, 7], blocks[body, 7])
+    return blocks
+
+
 _STATE = {}
 
 
 def _tile(job):
     (tx, ty), rows = job
-    tab, geo, lean, stamp = _STATE["tab"], _STATE["geo"], _STATE["lean"], _STATE["stamp"]
     path = CACHE / f"{tx}_{ty}.pkl"
+    t = time.time()
+    out = measured((tx, ty), rows)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(pickle.dumps(dict(stamp=_STATE["stamp"], fits=out), protocol=5))
+    tmp.rename(path)
+    n = collections.Counter("none" if v is None else v["path"] + ":" + v["src"] for v in out.values())
+    return (tx, ty), len(rows), time.time() - t, n
+
+
+def measured(tile, rows):
+    """The shapes of some buildings of a tile, by the name of each."""
+    (tx, ty), tab, geo, lean = tile, _STATE["tab"], _STATE["geo"], _STATE["lean"]
     s = tile_size(LEVEL)
     e0, n0 = ROOT_MIN + tx * s, ROOT_MIN + ty * s
     pad = 40.0
@@ -366,7 +401,6 @@ def _tile(job):
         b = geo[i].bounds
         pad = max(pad, e0 - b[0] + 10, n0 - b[1] + 10, b[2] - e0 - s + 10, b[3] - n0 - s + 10)
     box = (e0 - pad, n0 - pad, e0 + s + pad, n0 + s + pad)
-    t = time.time()
     out, sources, ground = {}, {}, Ground(box)
     for i in rows:
         rec = {k: v[i] for k, v in tab.items()}
@@ -387,12 +421,7 @@ def _tile(job):
         if m is not None:
             m["level"] = sources[fine].level if sources[fine].ok else 2
         out[_key(rec, geo[i])] = m
-    CACHE.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_bytes(pickle.dumps(dict(stamp=stamp, fits=out), protocol=5))
-    tmp.rename(path)
-    n = collections.Counter("none" if v is None else v["path"] + ":" + v["src"] for v in out.values())
-    return (tx, ty), len(rows), time.time() - t, n
+    return out
 
 
 def _key(rec, g):

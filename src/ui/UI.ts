@@ -1,6 +1,7 @@
 /** Puts the desk on the page and keeps it in step with the visit. */
 import type { Moment } from '../city/calendar'
 import { PLACES, type Place } from '../city/places'
+import type { Scenario } from '../city/scenarios'
 import { CHANNELS, type ChannelId } from '../city/types'
 import { nextMark } from '../app/moments'
 import { recall, remember } from '../app/prefs'
@@ -14,7 +15,7 @@ import { Dock, type PanelId } from './Dock'
 import { h, setText, throttle } from './dom'
 import { Dossier } from './Dossier'
 import { Finds } from './Finds'
-import { momentText, plainDate, shiftSpeed, speedLong, timeText } from './format'
+import { house, momentText, plainDate, shiftSpeed, speedLong, timeText } from './format'
 import type { Host } from './host'
 import { Hover } from './Hover'
 import { Idle } from './idle'
@@ -107,6 +108,7 @@ export class UI {
       if (open) this.bare(false)
       this.transport.mark(open)
       this.root.classList.toggle('docked', !!open)
+      this.root.classList.toggle('console', !!open && !this.dock.open?.small)
       this.idle.hold('dock', !!open)
     }
     this.about.onClose = () => this.idle.hold('about', false)
@@ -124,6 +126,7 @@ export class UI {
       this.caption.clear()
       this.dock.makeRoom()
     }
+    this.scenarios.onNote = (text) => this.tell(text)
     this.desk.onShow = (e) => {
       if (!e.view) return
       session.rig.follow(null)
@@ -167,18 +170,18 @@ export class UI {
     session.clock.onChange(sync)
     session.onChange(
       throttle(() => {
-        if (session.scenario.id !== this.saidScenario) {
-          this.saidScenario = session.scenario.id
-          this.say.say(`${session.scenario.title}. ${momentText(session.clock.ms)}`)
-        }
+        const { scenario } = session
+        if (scenario !== this.said) this.say.say(`${scenario.title}. ${scenario.kind === 'live' ? scenario.text : momentText(session.clock.ms)}`)
+        this.said = scenario
       }, 400),
     )
-    this.saidScenario = session.scenario.id
+    this.said = session.scenario
     this.keys()
     this.sync()
   }
 
-  private saidScenario = ''
+  /** The scenario that was last spoken of. */
+  private said: Scenario
 
   /** A short written note that leaves by itself, also spoken. */
   tell(text: string, seconds = 5): void {
@@ -189,7 +192,7 @@ export class UI {
     this.noteTimer = window.setTimeout(() => this.note.classList.remove('on'), seconds * 1000)
   }
 
-  /** Until the city is there, the hairline of the tape fills from noon to noon. */
+  /** Until the city is there, the six tracks of the tape are wound on. */
   loading(share: number): void {
     this.root.style.setProperty('--loaded', share.toFixed(3))
     this.wait.setAttribute('aria-valuenow', String(Math.round(share * 100)))
@@ -213,17 +216,26 @@ export class UI {
         this.offer(touch ? 'Drag to move, pinch to come closer.' : 'Drag to move, scroll to come closer.', 'Play the film', () => this.film())
         return
       }
-      if (!first || (film && this.host.session.rig.mode !== 'flight')) return
-      this.caption.hint(
-        film
-          ? touch
-            ? 'Drag anywhere to take the camera.'
-            : 'Drag or scroll to take the camera.'
-          : touch
-            ? 'Drag to move, pinch to come closer. The film is under More.'
-            : 'Drag to move, scroll to come closer. Press O for the film.',
-        8,
-      )
+      if (!first || (film && this.host.session.rig.mode !== 'flight') || this.caption.card) return
+      const how = film
+        ? touch
+          ? 'Drag anywhere to take the camera.'
+          : 'Drag or scroll to take the camera.'
+        : touch
+          ? 'Drag to move, pinch to come closer. The film is under More.'
+          : 'Drag to move, scroll to come closer. Press O for the film.'
+      // Browsers keep a page silent until it is touched, so the city has to say that it can be heard.
+      if (this.host.sound.on) this.caption.hint(how, 8)
+      else
+        this.offer(
+          how,
+          'Turn on the sound',
+          () => {
+            this.caption.clear()
+            void this.sound()
+          },
+          14,
+        )
     }, 5200)
   }
 
@@ -248,7 +260,7 @@ export class UI {
     this.caption.ride(f)
     this.dock.makeRoom()
     this.label.close()
-    this.say.say(`Following ${f.title}. ${f.detail}`)
+    this.say.say(house(`Following ${f.title}. ${f.detail}`))
   }
 
   /** On foot at a place, looking at what one came for. */
@@ -329,8 +341,8 @@ export class UI {
   }
 
   /** A suggestion with one button that does it. */
-  offer(text: string, label: string, run: () => void): void {
-    this.caption.offer(text, label, run)
+  offer(text: string, label: string, run: () => void, seconds?: number): void {
+    this.caption.offer(text, label, run, seconds)
     this.idle.wake(12000)
     this.say.say(text)
   }
@@ -355,7 +367,7 @@ export class UI {
       this.say.say(`${m.label}. ${momentText(m.ms)}`)
       this.tell(m.label, 4)
     }
-    const panel = (id: PanelId) => () => this.dock.toggle(id, this.transport.way(id))
+    const panel = (id: PanelId) => () => this.dock.toggle(id)
     const solo = (id: ChannelId) => () => city.setSolo(city.solo === id ? null : id)
     listen(
       {

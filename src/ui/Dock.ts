@@ -72,9 +72,8 @@ export class Dock {
   show(id: PanelId, opener: HTMLElement | null = document.activeElement as HTMLElement | null): void {
     const panel = this.panels.get(id)
     if (!panel) return
-    const byKeyboard = opener?.matches(':focus-visible') ?? false
     this.open?.leave?.()
-    if (!this.open || !this.root.contains(opener)) this.opener = opener
+    if (!this.open || !this.root.contains(opener)) this.opener = opener === document.body ? null : opener
     this.open = panel
     setText(this.title, panel.title)
     panel.enter()
@@ -85,8 +84,8 @@ export class Dock {
     setAttr(this.root, 'data-panel', id)
     this.root.classList.toggle('small', !!panel.small)
     this.onChange(id)
-    // A keyboard needs the focus inside; a finger does not want a ring on the title.
-    if (byKeyboard) this.title.focus({ preventScroll: true })
+    // The next Tab leads into the panel and a screen reader starts at its name, however it was opened. The title shows no ring.
+    this.title.focus({ preventScroll: true })
   }
 
   close(): void {
@@ -96,7 +95,9 @@ export class Dock {
     this.open = null
     this.root.hidden = true
     this.onChange(null)
+    // Back to where the focus came from. A single key pressed over the picture came from nowhere.
     if (inside && this.opener?.isConnected) this.opener.focus({ preventScroll: true })
+    else if (inside) (document.activeElement as HTMLElement | null)?.blur()
     this.opener = null
   }
 

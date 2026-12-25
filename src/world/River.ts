@@ -9,6 +9,8 @@ import type { Ground } from './ground'
 import type { Context, Frame, System } from './World'
 
 const FOOT = 0.3048
+/** How briskly the surface follows a new level, per second: it is there after about two seconds. */
+const FOLLOW = 3
 
 interface RiverData {
   /** East, north and height above the surface at the gauge, from upstream to downstream or back. */
@@ -30,6 +32,9 @@ export class River implements System {
   readonly name = 'river'
   private ctx!: Context
   private data!: RiverData
+  private drawn = false
+  /** Metres a second at which the drawn surface rises. */
+  private rise = 0
 
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
@@ -104,9 +109,21 @@ export class River implements System {
   }
 
   update(f: Frame): void {
-    const stage = this.ctx.city.stageFt(f.ms)
+    const goal = this.ctx.city.stageFt(f.ms) * FOOT
     const u = this.ctx.engine.water.uniforms
-    G.uWaterLevel.value = stage * FOOT
+    if (f.still || !this.drawn) {
+      G.uWaterLevel.value = goal
+      this.rise = 0
+      this.drawn = true
+    } else {
+      // A click on the gauge can move the river by ten metres: it swells and sinks instead of jumping, like a damped spring.
+      const off = G.uWaterLevel.value - goal
+      const pull = this.rise + FOLLOW * off
+      const k = Math.exp(-FOLLOW * f.dt)
+      G.uWaterLevel.value = goal + (off + pull * f.dt) * k
+      this.rise = (pull - FOLLOW * (off + pull * f.dt)) * k
+    }
+    const stage = G.uWaterLevel.value / FOOT
     G.uFall.value = this.fallAt(f.camera.position.x, -f.camera.position.z)
     const [lo, hi] = this.data.flow.stages
     u.uFlowInfo.value.w = Math.min(1.15, Math.max(-0.15, (stage - lo) / (hi - lo)))

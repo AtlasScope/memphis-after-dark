@@ -386,6 +386,13 @@ def plate(b, shape, at, right, upward=(0, 1, 0), depth=0.08, side=None, **kw):
     return b
 
 
+def rocky(b, color):
+    """Turns all stone of this colour drawn so far into split-faced block with courses about eight inches high, see solid.frag.glsl."""
+    for c, uv in zip(b.c, b.uv):
+        if c[0, 3] == STONE and np.allclose(c[:, :3], color) and uv.max() < 1000:
+            uv[:, 0] += 1024.0
+
+
 def child(size=1.0):
     """The hospital's sign: a kneeling child in profile, hands folded, on the curve of the earth.
 
@@ -745,8 +752,10 @@ def table(f, F, u, v, y, r=0.36):
     f.lathe([(0.22, 0.0), (0.03, 0.05), (0.03, 0.7), (r, 0.71), (r, 0.74), (0.0, 0.74)], center=F.at(u, v, y), sides=12, color=(40, 42, 44), mat=PAINT)
 
 
-def lantern(b, p, y, h=5.2, banner=None, heading=0.0, kcd=1.6):
-    """St. Jude's red lamp post: a tall red pole with a six-sided lantern, some with yellow banners."""
+def lantern(b, p, y, h=5.2, banner=None, heading=0.0, kcd=1.6, motto=True):
+    """St. Jude's red lamp post: a tall red pole with a six-sided lantern, some with yellow banners.
+
+    One banner carries the child, the other the hospital's motto or a second child, printed on both sides."""
     red = (150, 28, 34)
     x, z = float(p[0]), -float(p[1])
     b.tube([(x, y, z), (x, y + h, z)], [0.075, 0.055], sides=6, color=red, mat=PAINT)
@@ -766,6 +775,16 @@ def lantern(b, p, y, h=5.2, banner=None, heading=0.0, kcd=1.6):
                 b.beam((x, y + yy, z), (x + d * 0.85 * c, y + yy, z - d * 0.85 * s), 0.035, 0.035, color=red, mat=PAINT)
             q = [(x + d * k * c, y + yy, z - d * k * s) for k, yy in ((0.12, h - 2.0), (0.78, h - 2.0), (0.78, h - 0.4), (0.12, h - 0.4))]
             b.flat(q, [(0, 1, 2, 3), (3, 2, 1, 0)], color=banner)
+        mark = child(0.30).simplify(0.006)
+        words, font = "Finding cures. Saving children.", {"font": "cabin", "weight": 600}
+        cap = 1.4 / text_length(words, 1.0, **font)
+        for d in (-1, 1):
+            r = np.array([d * c, 0, -d * s])
+            out = 0.012 * np.cross(r, (0, 1, 0))
+            for k in (-0.46,) if motto else (-0.46, 0.46):
+                plate(b, mark, np.array([x + k * c, y + h - 1.72, z - k * s]) + out, r, depth=0.0, color=(188, 40, 44))
+            if motto:
+                b.text(words, np.array([x + (0.46 + 0.4 * d * cap) * c, y + h - 1.2, z - (0.46 + 0.4 * d * cap) * s]) + out, right=(0, 1, 0), up=-r, cap=cap, depth=0.0, curve=2, color=(150, 108, 30), **font)
     return b
 
 

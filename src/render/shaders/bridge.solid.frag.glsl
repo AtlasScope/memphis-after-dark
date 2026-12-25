@@ -213,7 +213,7 @@ void main() {
     // Broken faces stand out from their joints and shade them: a hand's breadth of dusk round every block
     float shade = max(smoothstep(0.5 * course - 0.09 - f.y, 0.5 * course, abs(up)), smoothstep(half_ - 0.09 - f.x, half_, abs(off)));
     if (abs(N.y) < 0.8) { // shoulders are laid in courses like the walls
-      s.albedo *= (1.0 + seen * (0.34 * (id - 0.5)) - 0.36 * joint * seen) * (1.0 - (sooty ? 0.38 : 0.26) * shade * seen);
+      s.albedo *= (1.0 + seen * ((sooty ? 0.44 : 0.34) * (id - 0.5)) - 0.36 * joint * seen) * (1.0 - 0.26 * shade * seen);
       s.albedo = mix(s.albedo, s.albedo * vec3(1.06, 0.98, 0.86), seen * step(0.7, id));
       float rough = 1.0 - smoothstep(0.02, 0.12, foot);
       if (rough > 0.0) {
@@ -241,15 +241,14 @@ void main() {
         s.albedo = mix(s.albedo, rust * (0.74 + 0.52 * mid) * (1.0 - 0.35 * joint * seen), 0.96 * smoothstep(0.0, 0.8, iron));
         soot = stain.y * (0.7 + 0.6 * run);
       } else if (sooty) {
-        // Under the trusses the exhaust of seventy years has settled, in broad soft patches that change from block to
-        // block. Floods wash it off below, and leave their silt
-        float patchy = 0.55 + 0.9 * vnoise(vec2(round_ * 0.33 + 9.0, y * 0.21)) + seen * 0.5 * (id - 0.5);
-        soot = -vUv.w * patchy * mix(0.18, 1.0, smoothstep(9.5, 17.0, y + 3.0 * (broad - 0.5)));
-        s.albedo *= mix(vec3(0.80, 0.65, 0.50), vec3(1.0), smoothstep(7.5, 11.0, y + 1.6 * (mid - 0.5)));
+        // Under the trusses the exhaust of seventy years has settled in broad curtains, darker on some blocks than on
+        // others. Floods wash it off below
+        float curtain = 0.72 + 0.56 * vnoise(vec2(round_ * 0.8 + 9.0, y * 0.06)) + seen * 0.4 * (id - 0.5);
+        soot = -vUv.w * curtain * mix(0.10, 1.0, smoothstep(10.0, 19.0, y + 4.0 * (broad - 0.5)));
       }
       s.albedo *= mix(vec3(1.0), vec3(0.17, 0.16, 0.155), clamp(soot, 0.0, 1.0));
       // Lime runs from the copings
-      if (granite) s.albedo = mix(s.albedo, vec3(0.42, 0.39, 0.35), 0.55 * smoothstep(0.80, 0.95, vnoise(vec2(round_ * 2.6, y * 0.05 + 9.0))) * smoothstep(23.0, 29.4, y));
+      if (granite) s.albedo = mix(s.albedo, vec3(0.42, 0.39, 0.35), 0.35 * smoothstep(0.80, 0.95, vnoise(vec2(round_ * 2.6 + 0.5 * vnoise(vec2(y * 0.7, 4.0)), y * 0.16 + 9.0))) * smoothstep(23.0, 29.4, y));
     } else s.albedo *= 0.86;
     s.rough = 0.95;
   } else if (mat == PLATE) {
@@ -326,7 +325,7 @@ void main() {
     float wave = w.y + 0.25 * (vnoise(vec2(round_ * 0.6, 2.0)) - 0.5) + 0.12 * (vnoise(vec2(round_ * 3.1, 4.0)) - 0.5);
     float soft = max(0.12, f.y);
     float mud = falling(uFlood - soft, uFlood + soft, wave);
-    s.albedo = mix(s.albedo, vec3(0.235, 0.190, 0.140) * (0.75 + 0.5 * mid), mud * 0.55);
+    s.albedo = mix(s.albedo, vec3(0.235, 0.190, 0.140) * (0.75 + 0.5 * mid), mud * (mat == STONE && vUv.w < 0.0 ? 0.15 : 0.55));
     s.albedo *= 1.0 - 0.20 * exp(-pow((wave - uFlood) / 0.22, 2.0)) - 0.14 * exp(-pow((wave - 10.8) / 0.2, 2.0)) - 0.09 * exp(-pow((wave - RECORD) / 0.18, 2.0));
     float damp = falling(uWaterLevel + 0.15, uWaterLevel + 0.9, wave);
     s.albedo *= mix(1.0, 0.45, damp);

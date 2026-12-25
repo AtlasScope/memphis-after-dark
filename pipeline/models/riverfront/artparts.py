@@ -8,12 +8,13 @@ from shapely.geometry import box
 from .kit import *
 
 U, V = 43.0, 40.5  # half the roof, east to west and north to south
-TOP, SOFFIT, UNDER, FOOT = 7.9, 2.8, -0.9, -10.6
+TOP, SOFFIT, UNDER, FOOT = 8.0, 3.03, -0.9, -10.6
+HIGH = 6.32  # the one ceiling height of recess, lobby and court
 GARDEN = 7.72
-TERRACE = -3.85  # floor of the wide mouth towards the river
+TERRACE = -3.8  # floor of the wide mouth towards the river
 LEAN = 0.67  # metres outwards per metre down in the sloping base
 BRICK_FACE = (222, 206, 184)  # the pattern takes a fifth of it away
-TIMBER, PALE_TIMBER = (186, 126, 72), (206, 158, 106)
+TIMBER, PALE_TIMBER = (204, 154, 102), (216, 174, 126)
 BRONZE, COPING = (74, 64, 54), (222, 226, 228)
 NAVY = (34, 46, 74)
 CONCRETE_ = (170, 164, 152)
@@ -52,7 +53,7 @@ def boards(b, p, q, shape, joint=None, color=TIMBER, **kw):
         part = shape.intersection(box(-1.0, y0, 500.0, y1))
         sheet(b, part, (p[0], 0, -p[1]), r, (0, 1, 0), uv=lambda s: np.stack([s[:, 1] + 60 + 31 * k, s[:, 0] + 3], 1), color=color, mat=WOOD, **kw)
     if joint is not None:
-        sheet(b, shape.intersection(box(-1.0, joint - 0.007, 500.0, joint + 0.007)), (p[0], 0, -p[1]), r, (0, 1, 0), -0.012, color=(52, 36, 24), mat=MATTE)
+        sheet(b, shape.intersection(box(-1.0, joint - 0.05, 500.0, joint + 0.05)), (p[0], 0, -p[1]), r, (0, 1, 0), -0.012, color=(52, 36, 24), mat=MATTE)  # taller than the slit, so that no sky shows through it
 
 
 def recess(b, p, q, x0, x1, y0, y1, depth, lining, **back):
@@ -68,14 +69,48 @@ def recess(b, p, q, x0, x1, y0, y1, depth, lining, **back):
     return a, c, t, inward
 
 
-def post(b, at, y0, y1, w, color=PALE_TIMBER, **kw):
-    """A square glued post, its grain upright."""
-    u, v, h = at[0], at[1], w / 2
-    ring = [(u - h, v - h), (u + h, v - h), (u + h, v + h), (u - h, v + h)]
-    for k in range(4):
-        p, q = ring[k], ring[(k + 1) % 4]
-        x = 7.0 * k + 0.03
-        quad(b, [up(p, y0), up(q, y0), up(q, y1), up(p, y1)], uv=[(y0 + 40, x), (y0 + 40, x + w), (y1 + 40, x + w), (y1 + 40, x)], color=color, mat=WOOD, **kw)
+def post(b, at, y0, y1, w, d=None, color=PALE_TIMBER, **kw):
+    """A glued post, w wide from east to west and d from north to south: one piece, so its grain runs up a single board of the pattern."""
+    u, v, h, k = at[0], at[1], w / 2, (d or w) / 2
+    ring = [(u - h, v - k), (u + h, v - k), (u + h, v + k), (u - h, v + k)]
+    for i in range(4):
+        p, q = ring[i], ring[(i + 1) % 4]
+        x0, x1 = 1.4 * i + 0.02, 1.4 * i + 0.12
+        quad(b, [up(p, y0), up(q, y0), up(q, y1), up(p, y1)], uv=[(y0 + 40, x0), (y0 + 40, x1), (y1 + 40, x1), (y1 + 40, x0)], color=color, mat=WOOD, **kw)
+
+
+def sheets(wide, tall, u0=0.0, v0=0.0):
+    """uv of smooth metal sheets on a flat shape: their size in metres and where a joint lies, see solid.frag.glsl.
+
+    The pattern has room for seven sheets above v0 and for eleven below it.
+    """
+    return lambda q: np.stack([(q[:, 0] - u0) / wide * 1.25 + 125, (q[:, 1] - v0) / tall * 2.6 + 1650 + 2.6 * 8], 1)
+
+
+RIB = 0.53  # from one standing seam of its roofs to the next
+
+
+def seamed(b, fine, a, c, d, e, y0, y1, color=(196, 204, 210), first=0.0):
+    """A roof slope of standing seams, upper edge a to c at y0, lower edge e to d at y1, all plan points; close by the seams stand up."""
+    a, c, d, e = (np.asarray(p, float) for p in (a, c, d, e))
+    L = np.linalg.norm(c - a)
+    t = (c - a) / L
+    run = abs(float(np.dot(e - a, (-t[1], t[0]))))
+    deep = float(np.hypot(run, y0 - y1))
+    k = 0.444 / RIB  # the shader draws a seam every 0.444 of uv
+    quad(b, [up(a, y0), up(c, y0), up(d, y1), up(e, y1)], uv=[seam(20 * 0.444 + k * (np.dot(x - a, t) - first), y) for x, y in ((a, 0), (c, 0), (d, deep), (e, deep))], color=color, mat=MIRROR)
+    if fine is None:
+        return
+    left, right = float(np.dot(e - a, t)), L - float(np.dot(d - a, t))
+    down = np.array([*((e - a) - t * left), y1 - y0]) if run else np.array([0, 0, y1 - y0])
+    s = first % RIB
+    while s < L:
+        share = min(1.0, s / left if left > 0.02 else 1.0, (L - s) / right if right > 0.02 else 1.0)
+        if share > 0.03:
+            p = a + t * s
+            q = p + down[:2] * share
+            fine.beam(up(p, y0 + 0.02), up(q, y0 + 0.02 + down[2] * share), 0.045, 0.055, caps=True, color=color, mat=PAINT)
+        s += RIB
 
 
 def garden_chair(b, at, y, turn, **kw):

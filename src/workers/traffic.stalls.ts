@@ -74,8 +74,19 @@ export function buildStalls(lots: Columns | null, places: Parking | null): Stall
   // The upper deck of the car park at the airport, seldom less than half full
   const deck = lots ? deckStalls() : new Float32Array()
   count += deck.length / 5
+  // Places at kerbs that no map shows but the aerial picture
+  const kerbs = lots && places ? ((lots.info.kerbs as number | undefined) ?? 0) : 0
+  count += kerbs
   const all = new Float32Array(count * 4)
   let k = 0
+  for (let i = 0; i < kerbs; i++, k++) {
+    const x = lots!.get('kerb.x')[i]!
+    const z = -lots!.get('kerb.y')[i]!
+    all[k * 4] = x
+    all[k * 4 + 1] = lots!.get('kerb.h')[i]!
+    all[k * 4 + 2] = z
+    all[k * 4 + 3] = code(lots!.get('kerb.turn')[i]!, 0, lots!.get('kerb.far')[i]!, quarter(x, z))
+  }
   if (places) {
     for (let i = 0; i < places.count; i++, k++) {
       const x = places.east[i]!

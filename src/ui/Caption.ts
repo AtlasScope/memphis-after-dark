@@ -3,9 +3,9 @@ import type { Moment } from '../city/calendar'
 import type { Discovery } from '../city/discoveries'
 import type { Place } from '../city/places'
 import type { Followable } from '../world/World'
-import { fill, h, setText } from './dom'
-import { sign } from './Desk'
-import { curly, figure, house, mph } from './format'
+import { fill, h, setText, tag } from './dom'
+import { signed } from './Desk'
+import { curly, figure, house, mph, tied } from './format'
 import type { Host } from './host'
 import { icon } from './icons'
 
@@ -41,7 +41,6 @@ export class Caption {
     this.since = performance.now()
     this.until = this.since + seconds * 1000
     this.root.dataset['card'] = card
-    this.root.style.removeProperty('--c')
     fill(this.root, ...nodes, h('button', { class: 'key icon-key caption-close', 'aria-label': 'Close caption', onclick: () => this.dismiss() }, icon('close')))
     this.root.hidden = false
   }
@@ -71,7 +70,7 @@ export class Caption {
     this.put(
       'place',
       26,
-      ...(event?.text ? [h('h2', {}, event.label), h('p', {}, house(event.text))] : [h('h2', {}, p.name), h('p', {}, p.line)]),
+      ...(event?.text ? [h('h2', {}, tag(event.label)), h('p', {}, tied(house(event.text)))] : [h('h2', {}, tag(p.name)), h('p', {}, tied(p.line))]),
       p.stand ? h('button', { class: 'link', onclick: () => this.onStand(p) }, 'Stand here') : null,
       p.dossier ? h('button', { class: 'link', onclick: () => this.onRead() }, 'How it grew, and what is known') : null,
     )
@@ -82,11 +81,11 @@ export class Caption {
     this.put(
       'ride',
       Infinity,
-      h('h2', {}, curly(f.title), sign(f.basis)),
-      h('p', {}, house(f.detail)),
-      h('p', { class: 'caption-foot' }, this.pace, h('span', {}, this.seat, h('button', { class: 'link', onclick: () => this.host.session.rig.follow(null) }, 'Stop following'))),
+      h('h2', {}, tag(curly(f.title), this.host.session.city.channels.get(f.channel)?.color)),
+      h('p', {}, tied(house(f.detail))),
+      h('p', { class: 'caption-foot' }, this.pace, signed(f.basis)),
+      h('p', { class: 'caption-foot' }, this.seat, h('button', { class: 'link', onclick: () => this.host.session.rig.follow(null) }, 'Stop following')),
     )
-    this.root.style.setProperty('--c', this.host.session.city.channels.get(f.channel)?.color ?? '#c4bdae')
     this.refresh()
   }
 
@@ -103,8 +102,8 @@ export class Caption {
     this.put(
       'find',
       24,
-      h('h2', {}, d.title),
-      h('p', {}, d.text),
+      h('h2', {}, tag(d.title)),
+      h('p', {}, tied(d.text)),
       h(
         'p',
         { class: 'caption-foot' },
@@ -136,9 +135,9 @@ export class Caption {
   }
 
   /** Something the desk suggests, with the one button that does it. */
-  offer(text: string, label: string, run: () => void): void {
+  offer(text: string, label: string, run: () => void, seconds = 30): void {
     this.under = null
-    this.put('hint', 30, h('p', {}, text), h('button', { class: 'link', onclick: run }, label))
+    this.put('hint', seconds, h('p', {}, text), h('button', { class: 'link', onclick: run }, label))
   }
 
   refresh(): void {

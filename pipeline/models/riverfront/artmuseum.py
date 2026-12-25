@@ -29,7 +29,7 @@ def foot(b):
         sheet(b, g, ((EDGE_U + U - 1.0) / 2, FOOT, -s * wide), (-s, 0, 0), (0, 1, s * LEAN), uv=courses(BONDED), **brick)
     # underside of the box, and the concealed light that draws one line across the river front
     below = box(-U, -V, U, V).difference(box(EDGE_U + 0.05, -half + 0.05, U - 1.05, half - 0.05))
-    under(b, below, UNDER, color=(150, 134, 114), mat=MATTE, ao=0.5)
+    under(b, below, UNDER, color=TIMBER, mat=WOOD, ao=0.7, light=0.0006, prog=WITH_POWER)
     for s in (-1, 1):
         a, c = sorted((s * 15.95, s * (half - 0.4)))
         b.box((EDGE_U - 0.1, UNDER - 0.05, (a + c) / 2), (0.12, 0.07, c - a), color=(255, 232, 196), mat=LAMP, light=0.09, prog=WITH_POWER)
@@ -37,18 +37,19 @@ def foot(b):
         rows = ((0.02, 0.0045), (0.35, 0.0022), (0.9, 0.0007), (2.1, 0.00006))
         for (d0, k0), (d1, k1) in zip(rows, rows[1:]):
             q = [(EDGE_U - 0.03 - d * LEAN, UNDER - d, e) for d, e in ((d1, a), (d1, c), (d0, c), (d0, a))]
-            quad(b, q, uv=[(e + 100, BONDED) for e in (a, c, c, a)], light=[k1, k1, k0, k0], prog=WITH_POWER, **(brick | dict(color=(240, 188, 130))))
+            quad(b, q, uv=[(e + 100, BONDED) for e in (a, c, c, a)], light=[k1, k1, k0, k0], prog=WITH_POWER, **(brick | dict(color=(230, 200, 160))))
 
 
 def windows(b):
-    """Two big panes towards the river, six lights wide, deep in the brick."""
-    holes = [box(9.1, 0.26, 15.64, 5.3), box(2 * V - 15.45, 0.26, 2 * V - 8.9, 5.3)]
-    pane = b.glazing(bay=1.09, storey=5.04, w=1.03, h=4.96, recess=0.05, frame=(52, 50, 46), glass=(40, 44, 46), mirror=0.12, blinds=0.35, level=0.016, cool=0.15, use=CIVIC)
+    """Two big windows towards the river, six lights wide with one transom, deep in the brick."""
+    holes = [box(9.04, 0.34, 15.67, 5.42), box(2 * V - 15.58, 0.34, 2 * V - 8.95, 5.42)]
+    pane = b.glazing(bay=1.105, storey=5.08, w=1.045, h=5.0, recess=0.05, frame=(52, 50, 46), glass=(40, 44, 46), mirror=0.2, blinds=0.08, level=0.016, cool=0.15, use=CIVIC)
     d = 0.45
     for h in holes:
         x0, y0, x1, y1 = h.bounds
         z0, z1 = -V + x0, -V + x1
         b.wall((-U + d, z0), (-U + d, z1), y0, y1, part=pane, rows=1, color=(52, 50, 46), mat=PAINT)
+        b.box((-U + d - 0.03, y1 - 2.19, (z0 + z1) / 2), (0.1, 0.07, z1 - z0), color=(52, 50, 46), mat=PAINT)
         for q in ([(-U, y0, z0), (-U, y0, z1), (-U + d, y0, z1), (-U + d, y0, z0)], [(-U + d, y1, z0), (-U + d, y1, z1), (-U, y1, z1), (-U, y1, z0)],
                   [(-U, y0, z0), (-U + d, y0, z0), (-U + d, y1, z0), (-U, y1, z0)], [(-U + d, y0, z1), (-U, y0, z1), (-U, y1, z1), (-U + d, y1, z1)]):
             quad(b, q, color=(190, 170, 144), mat=MATTE, ao=0.65)
@@ -62,7 +63,7 @@ def box_(b):
     ribbed(b, (U, V), (-U, V), box(0, UNDER, 2 * U, TOP))
     ribbed(b, (-U, -V), (U, -V), box(0, UNDER, 2 * U, TOP))
     front = shapely.unary_union([box(0, SOFFIT, 2 * V, TOP), box(0, UNDER, 0.8, SOFFIT), box(2 * V - 0.7, UNDER, 2 * V, SOFFIT)])
-    ribbed(b, (U, -V), (U, V), front.difference(box(V + v0, UNDER, V + v1, TOP - 0.02)))
+    ribbed(b, (U, -V), (U, V), front.difference(box(V + v0, UNDER, V + v1, TOP + 1)))
     sweep(b, rect(-U, -V, U, V), [(0.0, 0.0), (0.012, 0.0), (0.012, 0.14), (0.0, 0.14)], UNDER, color=(226, 214, 196), mat=MATTE)
     # coping of white metal
     sweep(b, rect(-U, -V, U, V), [(0.0, -0.1), (0.05, -0.1), (0.05, 0.06), (-0.5, 0.06), (-0.5, -0.12)], TOP, color=COPING, mat=PAINT)

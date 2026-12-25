@@ -258,6 +258,15 @@ export function poolOf(kind: LampKind, cut: number, blur = 0): Pool {
   return { a, b1, b2, v0, p, k0: (p - 1) / (((Math.PI * a * (b1 + b2)) / 2) * share), edge }
 }
 
+/**
+ * Radius in metres of the pool under a floodlight, 0 for all other lamps. Far away lamp.vert.glsl draws these pools, because
+ * the coarse map would smear them; lightmap.py leaves the same lamps out of it.
+ */
+export function poolRadius(kind: LampKind): number {
+  const [along, towards, away] = kind.spread
+  return kind.size > 0.5 ? ((along + (towards + away) / 2) / 2) * kind.h : 0
+}
+
 /** Illuminance in lux on flat ground, u metres along the street and v metres towards it from below the light. */
 export function luxAt(kind: LampKind, cut: number, klm: number, u: number, v: number, blur = 0): number {
   const o = poolOf(kind, cut, blur / kind.h)

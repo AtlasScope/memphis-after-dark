@@ -12,6 +12,7 @@ import { Flocks } from './voices/flocks'
 import { Fountains } from './voices/fountains'
 import { Hours } from './voices/hours'
 import { River } from './voices/river'
+import { Steps } from './voices/steps'
 import { Streets } from './voices/streets'
 import { Town } from './voices/town'
 import { WeatherSounds } from './voices/weather'
@@ -27,6 +28,7 @@ export class Field {
   private readonly town: Town
   private readonly beale: Beale
   private readonly evenings: Evenings
+  private readonly steps: Steps
   private readonly hours: Hours
   private readonly works: Works
   private readonly fountains: Fountains
@@ -42,6 +44,7 @@ export class Field {
     this.town = new Town(booth, world.ctx.city)
     this.beale = new Beale(booth)
     this.evenings = new Evenings(booth, world)
+    this.steps = new Steps(booth, ears)
     this.hours = new Hours(booth, world.ctx.city)
     this.works = new Works(booth, world.ctx.city)
     this.fountains = new Fountains(booth)
@@ -62,6 +65,7 @@ export class Field {
     this.town.update(h, still)
     this.beale.update(h, still)
     this.evenings.update(h, still)
+    this.steps.update(h)
     this.hours.update(h, still)
     this.works.update(h, still)
     this.fountains.update(h, still)

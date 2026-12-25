@@ -69,7 +69,7 @@ def build(m, f):
     # Recessed ground floor: grey-brown panels and dark shopfront glass between columns.
     core = rect(MID - 29.6, -13.6, MID + 29.6, 13.6)
     soffit(m, ring, FOOT_OF_FINS + 0.3, [core], color=(150, 146, 138))
-    lobby = m.glazing(bay=3.07, storey=6.8, w=2.95, h=6.2, lift=-0.1, recess=0.1, mull=(1.5, 2.6), bar=0.04, frame=(70, 68, 66), glass=(18, 22, 27), blinds=0.1, use=OFFICE, shop=True, level=0.024, seed=0.23)
+    lobby = m.glazing(bay=3.07, storey=6.8, w=2.95, h=6.2, lift=-0.1, recess=0.1, mull=(1.5, 2.6), bar=0.04, frame=(70, 68, 66), glass=(18, 22, 27), blinds=0.1, use=OFFICE + ONE_ROOM, shop=True, level=0.004, seed=0.23)
     for i in range(4):
         a, c = side(core, i)
         wall(m, a, c, FOOT, 0.0, color=PIER, mat=CONCRETE)

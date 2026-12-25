@@ -41,7 +41,7 @@ export const AREAS: Readonly<Record<AreaId, Area>> = {
   main: { name: 'Main Street', east: 690, north: 60, radius: 900, hearts: [[640, 60, 160, 0.4], [600, -230, 130, 0.35], [760, 420, 170, 0.25]] },
   southmain: { name: 'South Main', east: 190, north: -1130, radius: 620, hearts: [[150, -1180, 140, 0.5], [90, -1370, 90, 0.25], [270, -850, 130, 0.25]] },
   river: { name: 'Tom Lee Park and the bluff', east: -280, north: -960, radius: 860, hearts: [[-240, -900, 90, 0.4], [-440, -1130, 110, 0.35], [80, -460, 110, 0.25]] },
-  bridge: { name: 'Big River Crossing', east: -1420, north: -1800, radius: 1000, hearts: [[-1250, -1890, 260, 0.6], [-900, -1880, 160, 0.4]] },
+  bridge: { name: 'Big River Crossing', east: -1560, north: -1640, radius: 900, hearts: [[-1330, -1862, 160, 0.6], [-1680, -1527, 240, 0.4]] },
   mudisland: { name: 'Mud Island', east: 90, north: 320, radius: 520, hearts: [[90, 300, 130, 1]] },
   north: { name: 'St. Jude and Uptown', east: 1420, north: 980, radius: 620, hearts: [[1500, 980, 220, 1]] },
   medical: { name: 'Medical District', east: 2020, north: -120, radius: 780, hearts: [[2010, -100, 260, 0.75], [2020, -640, 80, 0.25]] },
@@ -108,7 +108,8 @@ export function sunOf(day: RoadDay): { rise: number; set: number } {
   return s
 }
 const altitude = (ms: number): number => sunPosition(ms, ORIGIN.lat, ORIGIN.lon).altitude
-const bump = (x: number, a: number, b: number, c: number, d: number): number => smoothstep(a, b, x) * (1 - smoothstep(c, d, x))
+/** Rises from a to b, falls from c to d. */
+export const bump = (x: number, a: number, b: number, c: number, d: number): number => smoothstep(a, b, x) * (1 - smoothstep(c, d, x))
 /** Families in the parks: spring and autumn weekends are the fullest. */
 const SEASON = [
   [1, 0.45],
@@ -145,9 +146,21 @@ export function arenaWalkers(ms: number, l: L = DEFAULT_LEVERS): { coming: numbe
 }
 
 const FEAST_FROM = 0.95
+const crowds = new Map<number, number>()
+/** The curve of beale.ts by the minute, kept because it is asked thousands of times. */
+function street(ms: number, l: L): number {
+  const minute = Math.floor(ms / 60000)
+  const key = minute * 24 + ['none', 'grizzlies', 'newyear'].indexOf(l.event) * 8 + ['clear', 'fair', 'overcast', 'rain', 'storm', 'fog', 'snow'].indexOf(l.weather)
+  let v = crowds.get(key)
+  if (v === undefined) {
+    if (crowds.size > 20000) crowds.clear()
+    crowds.set(key, (v = crowd(minute * 60000, l)))
+  }
+  return v
+}
 /** People in the open on Beale Street between Second and Fourth. A usual evening follows the curve of beale.ts, a feast fills it. */
 export function onBeale(ms: number, l: L = DEFAULT_LEVERS): number {
-  const c = crowd(ms, l)
+  const c = street(ms, l)
   return (2900 * Math.min(c, 1) + 9100 * smoothstep(FEAST_FROM, 1, c)) * (0.55 + 0.45 * curve(COMFORT, felt(ms, l))) ** 0.5 * (1 - 0.7 * l.outage)
 }
 
@@ -249,7 +262,7 @@ export const STANDING: readonly { id: string; name: string; at: readonly [east: 
   { id: 'handy-park', name: 'Handy Park', at: [783.6, -603.5], look: 8, best: 'when a band plays' },
   { id: 'forum', name: 'Outside FedExForum', at: [760, -660], look: 60, best: 'the half hour after a game' },
   { id: 'bluff-sunset', name: 'Tom Lee Park', at: [-240, -860], look: 285, best: 'the half hour before sunset' },
-  { id: 'crossing', name: 'Big River Crossing', at: [-1155, -1933], look: 312, best: 'six in the morning to ten at night' },
+  { id: 'crossing', name: 'Big River Crossing', at: [-1262, -1927], look: 42, best: 'six in the morning to ten at night' },
 ]
 
 // ---- the channel ----------------------------------------------------------------------------------------------------------
@@ -257,9 +270,9 @@ export const STANDING: readonly { id: string; name: string; at: readonly [east: 
 /** Share of the walkers whose errand is the evening: how alive the city feels, 0 to about 1. */
 export function pulse(ms: number, l: L = DEFAULT_LEVERS): number {
   const a = arenaWalkers(ms, l)
-  const street = Math.min(1, crowd(ms, l)) * (1 - 0.7 * l.outage)
+  const beale = Math.min(1, street(ms, l)) * (1 - 0.7 * l.outage)
   const rest = people('main', ms, l) + people('southmain', ms, l) + people('river', ms, l) + people('cooper', ms, l) + people('square', ms, l)
-  return clamp(0.86 * street + (0.13 * (a.coming + a.leaving)) / 3000 + 0.16 * clamp(rest / 1500), 0, 1.05)
+  return clamp(0.86 * beale + (0.13 * (a.coming + a.leaving)) / 3000 + 0.16 * clamp(rest / 1500), 0, 1.05)
 }
 
 const n = (v: number, step = 1): string => (Math.round(v / step) * step).toLocaleString('en-US')

@@ -8,7 +8,10 @@ import { openingMoment, sunCrossing } from '../src/city/evening'
 import { knownAs, occasions, OCCASIONS, type Moment } from '../src/city/calendar'
 import { AREAS, DISCOVERIES, discoveryNear, hintFor, isOpen, nextOpen, type Window } from '../src/city/discoveries'
 import { fromOutline, PLACE_KINDS, PLACES } from '../src/city/places'
+import { City } from '../src/city/City'
+import { fillMissing } from '../src/city/provisional'
 import { leversAt, SCENARIOS } from '../src/city/scenarios'
+import { CHANNELS } from '../src/city/types'
 import { fromLocal } from '../src/core/time'
 import { noonOf, reached, STANDING, valueAt, type ColossusFile } from '../src/ui/colossusFile'
 import {
@@ -30,9 +33,11 @@ import {
   speedShort,
   SPEEDS,
   splitValue,
+  tied,
   timeText,
 } from '../src/ui/format'
-import { edgePush, fineness, Flick, hourMarks, momentAt, shareOf, tapeDay } from '../src/ui/tapeModel'
+import { SHELVES } from '../src/ui/Scenarios'
+import { edgePush, fineness, Flick, hourMarks, momentAt, shareOf, tapeDay, TRACKS } from '../src/ui/tapeModel'
 
 test('times and dates read the way they are said in Memphis', () => {
   const ms = fromLocal(2026, 12, 24, 19, 42, 5)
@@ -91,6 +96,27 @@ test('a strip sets the figure and its unit apart', () => {
   expect(splitValue('\u22129.4 ft, falling')).toEqual({ figure: '\u22129.4', unit: 'ft, falling' })
   expect(splitValue('70 % dark')).toEqual({ figure: '70%', unit: 'dark' })
   expect(splitValue('Closed')).toEqual({ figure: 'Closed', unit: '' })
+  // Words for small numbers are for sentences, not for a row of figures.
+  expect(splitValue('No train')).toEqual({ figure: '0', unit: 'trains' })
+  expect(splitValue('One train')).toEqual({ figure: '1', unit: 'train' })
+  expect(splitValue('No signal here')).toEqual({ figure: 'No signal here', unit: '' })
+})
+
+test('a figure stays with its unit', () => {
+  expect(tied('It fell to about 6 ft at 5:00 am, 12 feet in 3 days.')).toBe('It fell to about 6\u00a0ft at 5:00\u00a0am, 12\u00a0feet in 3 days.')
+})
+
+test('the loading screen letters the tracks as the desk does', () => {
+  const city = new City()
+  fillMissing(city)
+  for (const id of CHANNELS) {
+    const c = city.channels.get(id)!
+    expect({ name: c.name, color: c.color.toLowerCase() }).toEqual({ ...TRACKS[id], color: TRACKS[id].color.toLowerCase() })
+  }
+})
+
+test('every scenario has its shelf', () => {
+  expect(SHELVES.flatMap((s) => s.ids).toSorted()).toEqual(SCENARIOS.map((s) => s.id).toSorted())
 })
 
 test('the tape runs from noon to noon, also when the clocks change', () => {
@@ -166,10 +192,17 @@ test('the calendar knows what is on, and when it is not', () => {
     return occasions(from, to)
   }
   const at = (list: readonly Moment[], word: string) => list.find((m) => m.label.includes(word))?.ms
-  // Fireworks on Saturdays only, and only while the ballpark is decked out.
-  expect(at(evening(2026, 12, 26), 'Fireworks')).toBe(fromLocal(2026, 12, 26, 20))
-  for (const day of [24, 25, 27, 31] as const) expect(at(evening(2026, 12, day), 'Fireworks')).toBeUndefined()
-  expect(at(evening(2027, 1, 9), 'Fireworks')).toBeUndefined()
+  // Fireworks when the scene fires some: on Saturdays and New Year's Eve while the ballpark is decked out, and on the Fourth.
+  const shows = (...day: [number, number, number]) =>
+    evening(...day)
+      .filter((m) => /fireworks|Independence/iu.test(m.label))
+      .map(knownAs)
+  expect(shows(2026, 12, 26)).toEqual([fromLocal(2026, 12, 26, 20)])
+  expect(shows(2026, 11, 28)).toEqual([fromLocal(2026, 11, 28, 20)])
+  expect(shows(2026, 12, 31)).toEqual([fromLocal(2026, 12, 31, 20)])
+  for (const day of [24, 25, 27] as const) expect(shows(2026, 12, day)).toEqual([])
+  expect(shows(2027, 1, 9)).toEqual([])
+  expect(shows(2026, 7, 4)).toContain(fromLocal(2026, 7, 4, 21))
   expect(at(evening(2026, 12, 29), 'Tip-off')).toBe(fromLocal(2026, 12, 29, 19))
   expect(at(evening(2026, 12, 12), 'Tip-off')).toBe(fromLocal(2026, 12, 12, 16))
   expect(at(evening(2026, 12, 24), 'Tip-off')).toBeUndefined()

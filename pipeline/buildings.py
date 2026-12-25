@@ -6,7 +6,7 @@ Steps: building_sources (outlines and records), building_fit (shapes from lidar,
 ground), building_looks (what it is made of), building_format (tiles). Writes near/ (everything, 1.28 km tiles),
 far/ (large and tall buildings only, 5.12 km tiles), names.bin and index.json.
 Finished blocks of 5 km are kept in MAD_RAW/cache, so a second run only builds what has changed: a block whose lidar,
-aerial picture, notes or hand-made neighbours (models/replaced) are newer. --most stops early (exit code 1) and leaves the
+aerial picture, notes or hand-made neighbours (models/replaced) are newer, and in it only the tiles that are touched. --most stops early (exit code 1) and leaves the
 rest to the next run, so that others get the machine in between. --fresh builds everything again, --as-is uses
 only shapes already measured, --area builds a sample of the city into MAD_OUT.
 """
@@ -22,6 +22,7 @@ import re
 import sys
 import time
 import traceback
+import zlib
 
 import numpy as np
 import rasterio
@@ -726,41 +727,53 @@ def _block(job):
         return job[0], None
 
 
-def block(tile, area, measure, stamp):
-    """One far tile and the sixteen near tiles inside it."""
+def block(tile, area, measure, stamp, fresh=False):
+    """One far tile and the sixteen near tiles inside it. Tiles that would come out as they did last time are taken from there."""
     fx, fy = tile
     if stamp:
         stamp = stamps([tile])[tile]  # a survey may have arrived since the start
     b = tile_bounds(FAR, fx, fy)
     m = 160
-    got = dict(stamp=stamp, near={}, far=None, names=[], listed=[], stats=collections.Counter())
+    got = dict(stamp=stamp, near={}, far=None, names=[], listed=[], stats=collections.Counter(), tiles={})
     tab, geo = buildings([b[0] - m, b[1] - m, b[2] + m, b[3] + m])
     if len(geo):
         tab, geo, _ = without_doubles(tab, geo)
         if measure:
             only = b if area is None else (max(b[0], area[0]), max(b[1], area[1]), min(b[2], area[2]), min(b[3], area[3]))
             fitting.run(tab, geo, 1, only=only, quiet=True)
-        prepare(tab, geo, b)
         s = tile_size(NEAR)
+        cen = shapely.get_coordinates(shapely.centroid(geo))
         tiles = collections.defaultdict(list)
-        for i, (e, n) in enumerate(S["cen"]):
+        for i, (e, n) in enumerate(cen):
             if b[0] <= e < b[2] and b[1] <= n < b[3] and not (area and not (area[0] < e < area[2] and area[1] < n < area[3])):
                 tiles[(int((e - ROOT_MIN) // s), int((n - ROOT_MIN) // s))].append(i)
-        far = []
+        made = marks(tiles) if stamp else {}
+        last = ((piece(tile) or {}).get("tiles") or {}) if stamp and not fresh else {}
+        todo = [t for t in sorted(tiles) if t not in last or last[t]["mark"] != made[t]]
+        if todo:
+            c = np.array([tile_bounds(NEAR, *t) for t in todo])
+            c = [*(c[:, :2].min(0)), *(c[:, 2:].max(0))]
+            use = np.flatnonzero((cen[:, 0] > c[0] - m) & (cen[:, 0] < c[2] + m) & (cen[:, 1] > c[1] - m) & (cen[:, 1] < c[3] + m))
+            at = {int(i): k for k, i in enumerate(use)}
+            prepare({k: [v[i] for i in use] for k, v in tab.items()}, geo[use], c)
         for t, rows in sorted(tiles.items()):
-            if not (fitting.CACHE / f"{t[0]}_{t[1]}.pkl").exists():
-                continue
-            data, f, names, listed, stats, n = _tile((t, rows))
-            if not n:
-                continue
-            got["near"][t] = (data, n)
-            got["names"] += names
-            got["listed"] += listed
-            got["stats"] += stats
-            far += f
+            if t in todo:
+                one = dict(mark=made.get(t), near=None, far=[], names=[], listed=[], stats=collections.Counter())
+                if (fitting.CACHE / f"{t[0]}_{t[1]}.pkl").exists():
+                    data, far, names, listed, stats, n = _tile((t, [at[i] for i in rows]))
+                    if n:
+                        one.update(near=(data, n), far=far, names=names, listed=listed, stats=stats)
+            else:
+                one = last[t]
+            got["tiles"][t] = one
+            if one["near"]:
+                got["near"][t] = one["near"]
+            for k in ("names", "listed", "stats"):
+                got[k] += one[k]
+        far = sorted((f for t in sorted(got["tiles"]) for f in got["tiles"][t]["far"]), key=lambda v: -v[0])
         if far:
-            far.sort(key=lambda v: -v[0])
             got["far"] = (F.encode_tile([v[1] for v in far], FAR, fx, fy, "far"), len(far))
+        got["built"] = len(todo)
     if stamp:
         PIECES.mkdir(parents=True, exist_ok=True)
         tmp = PIECES / f"{fx}_{fy}.tmp"
@@ -772,23 +785,38 @@ def block(tile, area, measure, stamp):
 def stamps(todo):
     """What each block is made from, in short: when this changes, the block is built again."""
     hand, facts = replaced(), researched()
-    mark = lambda n: int((RAW / n).stat().st_mtime) if (RAW / n).exists() else 0
     out = {}
     for t in todo:
-        b = tile_bounds(FAR, *t)
-        box = shapely.box(b[0] - 160, b[1] - 160, b[2] + 160, b[3] + 160)
-        core = box.intersects(shapely.box(*R0))
         near = [(4 * t[0] + x, 4 * t[1] + y) for x in range(4) for y in range(4)]
-        said = []
-        for rows in facts.values():
-            for r in rows:
-                at = shapely.Polygon(r["ring"]) if "ring" in r else shapely.Point(r["e"], r["n"]) if "e" in r else None if isinstance(r, dict) or isinstance(r[0], str) else shapely.Point(r[:2])
-                if core if at is None else box.intersects(at):
-                    said.append(r)
-        files = ["imagery/r1_albedo.tif", "ground/r1_4m.tif", *(f"structures/{n}.parquet" for n in ("buildings_r1_joined", "house_style", "historic_buildings"))] + (["imagery/r0_albedo.tif", "imagery/r0_2025_030.tif", "ground/r0_1m.tif"] if core else [])
-        made = [VERSION, [fitting.stamp_of(n) for n in near], [g.wkt for g in hand if box.intersects(g)], said, [mark(n) for n in files]]
+        made = [VERSION, [fitting.stamp_of(n) for n in near], *surroundings(tile_bounds(FAR, *t), hand, facts)]
         out[t] = hashlib.sha1(json.dumps(made).encode()).hexdigest()
     return out
+
+
+def marks(tiles):
+    """The same for near tiles, with the measured shapes themselves in the place of the lidar. Walls know their neighbours, so those count too."""
+    hand, facts = replaced(), researched()
+    shapes = functools.lru_cache(None)(lambda x, y: zlib.crc32(p.read_bytes()) if (p := fitting.CACHE / f"{x}_{y}.pkl").exists() else 0)
+    out = {}
+    for x, y in tiles:
+        made = [VERSION, [shapes(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)], *surroundings(tile_bounds(NEAR, x, y), hand, facts)]
+        out[(x, y)] = hashlib.sha1(json.dumps(made).encode()).hexdigest()
+    return out
+
+
+def surroundings(b, hand, facts):
+    """What besides the lidar goes into the buildings of an area: what is modelled by hand, notes, and the state of the other sources."""
+    mark = lambda n: int((RAW / n).stat().st_mtime) if (RAW / n).exists() else 0
+    box = shapely.box(b[0] - 160, b[1] - 160, b[2] + 160, b[3] + 160)
+    core = box.intersects(shapely.box(*R0))
+    said = []
+    for rows in facts.values():
+        for r in rows:
+            at = shapely.Polygon(r["ring"]) if "ring" in r else shapely.Point(r["e"], r["n"]) if "e" in r else None if isinstance(r, dict) or isinstance(r[0], str) else shapely.Point(r[:2])
+            if core if at is None else box.intersects(at):
+                said.append(r)
+    files = ["imagery/r1_albedo.tif", "ground/r1_4m.tif", *(f"structures/{n}.parquet" for n in ("buildings_r1_joined", "house_style", "historic_buildings"))] + (["imagery/r0_albedo.tif", "imagery/r0_2025_030.tif", "ground/r0_1m.tif"] if core else [])
+    return [[g.wkt for g in hand if box.intersects(g)], said, [mark(n) for n in files]]
 
 
 def piece(t):
@@ -866,7 +894,7 @@ def main():
     done, count, failed = {}, 0, []
     if work:
         with mp.get_context("fork").Pool(q.jobs, maxtasksperchild=4) as pool:
-            for t, got in pool.imap_unordered(_block, [(t, q.area, not q.as_is, made[t]) for t in work]):
+            for t, got in pool.imap_unordered(_block, [(t, q.area, not q.as_is, made[t], q.fresh) for t in work]):
                 if got is None:
                     failed.append(t)
                     continue
@@ -874,7 +902,7 @@ def main():
                 count += n
                 if sample:
                     done[t] = got
-                print(t, n, "buildings,", got["far"][1] if got["far"] else 0, "far,", f"{count} done, {time.time() - t0:.0f}s", flush=True)
+                print(t, n, "buildings,", got["far"][1] if got["far"] else 0, "far,", got.get("built", 0), "tiles built,", f"{count} done, {time.time() - t0:.0f}s", flush=True)
     if failed:
         sys.exit(f"not built: {failed}")
     if left:

@@ -204,7 +204,8 @@ export function readSignals(c: Columns): Signal[] {
       list.push({ group: c.get('phase.group')[k]!, begin: t, green, yellow })
       t += green + yellow + c.get('phase.red')[k]!
     }
-    out.push({ east: c.get('signal.x')[i]!, north: c.get('signal.y')[i]!, cycle: t, offset: c.get('signal.offset')[i]!, phases: list })
+    // The file knows each phase to a fifth of a second, but neighbours must keep exactly the same round or their green wave drifts apart
+    out.push({ east: c.get('signal.x')[i]!, north: c.get('signal.y')[i]!, cycle: Math.round(t), offset: c.get('signal.offset')[i]!, phases: list })
   }
   return out
 }

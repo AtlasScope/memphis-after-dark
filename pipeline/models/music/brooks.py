@@ -5,6 +5,7 @@ from photographs. The walls of the galleries behind are reconstructed. The museu
 so its banners are gone and hardly a window is lit.
 """
 from .kit import *  # noqa: F403
+from .sculpture import robed
 
 Y = 82.7 - NAVD + 7.35  # the plaza at the doors
 TURN = -24.0
@@ -74,7 +75,7 @@ def marble_house(S, B):
     for s in arches:
         p = south.plan(s, 1.25)
         prism(b, [south.plan(s + x, 1.25 + z) for x, z in ((-0.42, 0.42), (0.42, 0.42), (0.42, -0.42), (-0.42, -0.42))], Y - 0.3, Y + 1.05, **CARVED)
-        figure(b, p, Y + 1.05, 2.1, heading=246, arms="pray" if s == arches[1] else "down", color=(186, 184, 176), mat=MATTE)
+        robed(b, p, Y + 1.05, 2.1, 246, "pray" if s == arches[1] else "down", color=(186, 184, 176), mat=MATTE)
     # West: the first entrance, an arch on two columns between closed walls under a stepped attic.
     M = west.L / 2
     hole = shapely.union_all([shapely.box(M - 3.45, 0.45, M + 3.45, 4.05), arch_shape(M, 3.0, 4.0, 6.05)])

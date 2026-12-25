@@ -1,4 +1,6 @@
 """Parts of old churches, shops and warehouses: pointed windows with coloured glass, buttresses, corbels, shopfronts."""
+import zlib
+
 import numpy as np
 import shapely
 
@@ -123,11 +125,13 @@ def hood(f, a, c, at, w, y, rise=0.16, thick=0.24, out=0.05, steps=6, **kw):
     return f
 
 
-def shopfront(m, f, a, c, y0, y1, bays, frame=(58, 60, 58), base=(92, 62, 50), sign=None, post=(66, 70, 66), level=0.02, cool=0.0, use=SHOP, door=None, **kw):
-    """Shop windows between iron posts, over a low bulkhead and under a beam. sign: colour of the board above."""
+def shopfront(m, f, a, c, y0, y1, bays, frame=(58, 60, 58), base=(92, 62, 50), sign=None, post=(66, 70, 66), level=0.02, cool=0.0, use=SHOP, seed=None):
+    """Shop windows between iron posts, over a low bulkhead and under a beam. sign: colour of the board above; seed: a number
+    that decides what is on show, else drawn from the place."""
+    seed = zlib.crc32(np.round([*a, *c], 1).tobytes()) % 97 / 97 if seed is None else seed
     n = axes(a, c)[2]
     h = y1 - y0
-    glass = m.glazing(n / bays, h - 0.55, n / bays - 0.22, h - 0.72, recess=0.32, mull=((n / bays - 0.22) / 2, (h - 0.72) * 0.72), bar=0.04, frame=frame, use=use, shop=True, level=level, cool=cool, blinds=0.12)
+    glass = m.glazing(n / bays, h - 0.55, n / bays - 0.22, h - 0.72, recess=0.32, mull=((n / bays - 0.22) / 2, (h - 0.72) * 0.72), bar=0.04, frame=frame, use=use, shop=True, level=level, cool=cool, blinds=0.12, seed=seed)
     wall(m, a, c, y0, y0 + 0.55, color=base, mat=PAINT)
     wall(m, a, c, y0 + 0.55, y1, part=glass, cols=bays, rows=1, color=frame, mat=PAINT)
     ribs(f, a, c, grid(0.12, n - 0.12, bays), y0, y1, 0.17, 0.14, top=False, color=post, mat=PAINT)

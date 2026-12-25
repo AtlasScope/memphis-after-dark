@@ -238,6 +238,8 @@ export class Fleet {
     // Shadows and mirror images need no rivets, and of small things far away nobody misses them.
     const cast = parts === this.twin
     const least = cast ? 3 : this.pass === 'main' ? 0.8 : 5
+    // The mirror of the river begins at its bank, which may be miles away: what stands before that is not in the picture.
+    const near = persp ? (camera as PerspectiveCamera).near : 0
     for (let k = 0; k < this.n; k++) {
       const x = this.sphere[k * 4]!
       const y = this.sphere[k * 4 + 1]!
@@ -247,11 +249,12 @@ export class Fleet {
       let metre = flat
       if (persp) {
         const depth = -(view[2]! * x + view[6]! * y + view[10]! * z + view[14]!)
+        if (depth + r < near) continue
         metre = sharp / Math.max(depth - r * 0.7, 1)
       }
       if (metre * r < least) continue
       // Vehicles have two levels, aircraft three.
-      const level = this.craft[this.kind[k]!] ? (metre > 12 && !cast ? 0 : metre > 2.6 ? 1 : 2) : metre > (cast ? 9 : 7) ? 0 : 2
+      const level = this.craft[this.kind[k]!] ? (metre > 12 && !cast ? 0 : metre > (cast ? 2.6 : 2) ? 1 : 2) : metre > (cast ? 9 : 4.5) ? 0 : 2
       const s = (this.kind[k]! * 3 + level) * 2
       parts._multiDrawStarts[count] = this.d.ranges[s]! * 4
       parts._multiDrawCounts[count] = this.d.ranges[s + 1]!

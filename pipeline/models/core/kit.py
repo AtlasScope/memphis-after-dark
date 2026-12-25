@@ -615,6 +615,14 @@ def round_wall(c, r):
     return place
 
 
+def console(b, side, half, shade=1.0, **look):
+    """Bracket with the outline `side` [(out, up)...] and `half` metres to either side; its top and its back stay open."""
+    for x in (-half, half):
+        flatten(b, shapely.Polygon(side), lambda q, x=x: np.stack([np.full(len(q), x), q[:, 1], q[:, 0]], 1), np.array([np.sign(x), 0.0, 0.0]), x > 0, **tone(look, shade))
+    quads(b, [[(-half, y0, z0), (half, y0, z0), (half, y1, z1), (-half, y1, z1)] for (z0, y0), (z1, y1) in zip(side[:-2], side[1:-1])], **look)
+    return b
+
+
 def turned(b, profile, x=0.0, z=0.0, sides=10, a0=0.0, a1=np.pi, flutes=0.0, color=(200, 200, 196), **kw):
     """Something round standing upright; by default only the half in front of a wall. flutes: darkness of every other facet."""
     a = np.linspace(a1, a0, sides + 1)
@@ -956,6 +964,13 @@ def tent(b, ring, y, top, lip=0.0, **look):
     if lip:
         flatten(b, shapely.Polygon(ccw(r)), lambda q: np.stack([q[:, 0], np.full(len(q), y), -q[:, 1]], 1), -UP, True, **(look | {"ao": 0.5}))
     return b
+
+
+def plate(b, q, thick, **look):
+    """A board or a thin slope of roof: four corners counter-clockwise from above, its underside `thick` metres below, and the edges."""
+    q = np.asarray(q, float)
+    k = q - [0, thick, 0]
+    return quads(b, [q, k[::-1], *[[k[i], k[i - 3], q[i - 3], q[i]] for i in range(4)]], **look)
 
 
 def gable(b, u0, v0, u1, v1, y, ridge, along="u", lip=0.0, over=0.0, wall=None, thick=0.18, **look):

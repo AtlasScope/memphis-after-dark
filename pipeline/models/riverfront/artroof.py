@@ -12,11 +12,12 @@ from .artcourt import EAST, NORTH, SOUTH, WEST
 from .artparts import *
 from .plants import leafy, tuft
 
-EVENT = (-38.5, 9.2, -8.4, 37.0)  # roof of the event pavilion
-METAL_ROOM = (17.6, -6.6, 39.4, 6.9)
-WORDS = (22.4, 15.2, 35.6, 27.6)
-PLANT = (-28.9, -33.2, -9.6, -16.7)
-STAIR = (8.3, 30.8, 15.7, 39.7)
+EVENT = (-39.2, 9.1, -9.0, 36.55)  # roof of the event pavilion
+METAL_ROOM = (16.5, -6.55, 37.8, 6.65)
+WORDS = (22.05, 15.2, 32.95, 27.2)
+PLANT = (-28.8, -32.7, -10.3, -16.6)
+STAIR = (7.7, 30.4, 14.85, 38.8)
+ROOM = 4.95  # height of the metal room above the garden
 
 # The roof garden, traced as centre lines and outlines: metres east and south of the roof's north-west corner.
 PATHS = [
@@ -86,16 +87,18 @@ def garden(b, fine):
         fine.box((e - U, GARDEN + 0.24, -(V - s)), (w, 0.45, d), color=(60, 66, 78), mat=PAINT)
     # thin black railing on the outer side of the walk
     line = np.array(here([(35.0, 1.6), (50.0, 1.4)]) + here([(59.6, 1.4), (68.0, 2.0), (74.0, 1.0), (80.0, 1.6), (84.4, 6.0), (85.0, 12.0), (83.0, 18.0), (82.0, 23.0), (84.0, 28.0), (85.2, 34.0), (85.2, 46.0), (84.6, 52.0), (82.6, 57.0), (82.2, 63.0), (84.6, 71.0), (83.2, 77.0), (78.0, 79.0), (68.0, 79.2), (58.0, 79.4), (52.0, 75.4), (45.0, 71.6), (38.0, 74.0), (28.0, 77.0), (18.0, 77.6), (10.0, 76.8), (6.8, 72.0), (6.9, 62.0), (7.6, 55.0), (4.6, 47.0), (4.8, 39.0), (8.8, 33.6), (9.6, 32.4)]))
-    railing(fine, [(p[0], p[1], GARDEN) for p in line], h=1.1, post=1.6, kind="cables", color=(38, 38, 40))
+    beside = [(-29.3, -10.8), (-29.6, -5.0), (-29.9, 0.0), (-29.7, 5.0), (-29.2, 9.4)]  # the same between the walk and the court
+    for way in (line, beside):
+        railing(fine, [(p[0], p[1], GARDEN) for p in way], h=1.1, post=1.6, kind="cables", color=(38, 38, 40))
 
 
 def event_pavilion(b, fine):
     """Glass towards the river, a boarded middle, and an open loggia in the south-east, all under one thin white roof on joists."""
     y, (u0, v0, u1, v1) = GARDEN, EVENT
     w, s, e, n = u0 + 1.4, v0 + 1.4, u1 - 1.4, v1 - 1.4
-    head, beam = y + 3.05, y + 3.7
-    m, back = -24.4, s + 5.6  # the loggia begins here, its back wall stands there
-    pane = b.glazing(bay=0.77, storey=3.05, w=0.70, h=3.0, recess=0.05, frame=(214, 208, 198), glass=(62, 50, 40), mirror=0.12, blinds=0.1, level=0.012, cool=0.0, use=CIVIC)
+    head, beam, plate = y + 3.28, y + 3.86, y + 4.27
+    m, back = -20.4, s + 5.6  # the loggia begins here, its back wall stands there
+    pane = b.glazing(bay=0.88, storey=3.28, w=0.82, h=3.22, recess=0.05, frame=(214, 208, 198), glass=(62, 50, 40), mirror=0.12, blinds=0.1, level=0.012, cool=0.0, use=CIVIC)
     glass = dict(part=pane, rows=1, color=(150, 112, 74), mat=WOOD)
     warm = dict(light=0.0022, prog=WITH_POWER)
     face(b, (w, n), (w, s), y, head, **glass)
@@ -111,27 +114,30 @@ def event_pavilion(b, fine):
     outer = rect(w, s, e, n)
     walls(b, grow(outer, 0.2), head, beam, **timber)
     under(b, Polygon(grow(outer, 0.2)).difference(room), head, color=(196, 148, 98), mat=WOOD, **warm)
-    b.prism(box(u0, v0, u1, v1), y + 3.98, y + 4.2, bottom=True, color=(232, 232, 228), mat=PAINT)
-    under(b, box(u0, v0, u1, v1).difference(room), y + 3.975, color=(214, 178, 132), mat=WOOD, ao=0.75)
-    b.prism(box(-29.3, 10.9, -18.7, 34.2), y + 4.2, y + 4.8, color=(230, 230, 226), mat=MATTE)
+    b.prism(box(u0, v0, u1, v1), plate + 0.01, plate + 0.25, bottom=True, color=(232, 232, 228), mat=PAINT)
+    under(b, box(u0, v0, u1, v1).difference(room), plate, color=(214, 178, 132), mat=WOOD, ao=0.75)
+    b.prism(box(-29.7, 10.5, -19.2, 32.9), plate + 0.25, plate + 0.86, color=(230, 230, 226), mat=MATTE)
     # square posts along every side, and the joists that carry the overhang
-    spots = [(w - 0.15, v) for v in np.linspace(n - 3.4, s + 0.3, 4)] + [(e + 0.15, v) for v in np.linspace(s + 0.3, n - 0.3, 5)]
-    spots += [(u, s - 0.15) for u in (m, (m + e) / 2, e - 0.3)] + [(u, n + 0.15) for u in np.linspace(w + 0.4, e - 0.4, 5)]
+    spots = [(w - 0.15, v) for v in (31.6, 23.9, 16.9, 10.0)] + [(e + 0.15, v) for v in np.linspace(s + 0.3, n - 0.3, 5)]
+    spots += [(e - 0.1, s + 0.1)] + [(u, n + 0.15) for u in np.linspace(w + 0.4, e - 0.4, 5)]
     for u, v in spots:
-        b.box((u, y + 1.52, -v), (0.36, 3.05, 0.36), skip=("-y", "+y"), **timber)
+        post(b, (u, v), y, head, 0.36, color=(214, 168, 116))
     ring = np.array(rect(w - 0.2, s - 0.2, e + 0.2, n + 0.2))
     for p, q in zip(ring, np.roll(ring, -1, 0)):
         L = np.linalg.norm(q - p)
         t = (q - p) / L
         o = np.array([t[1], -t[0]])
-        for k in range(int(L / 0.92)):
-            c = p + t * (k + 0.5) * 0.92 + o * 0.45
-            fine.box((c[0], y + 3.84, -c[1]), (0.1, 0.27, 1.1) if abs(t[0]) > 0.5 else (1.1, 0.27, 0.1), skip=("+y",), **timber)
+        for k in range(int(L / 0.81)):
+            c = p + t * (k + 0.5) * 0.81 + o * 0.45
+            fine.box((c[0], (beam + plate) / 2, -c[1]), (0.1, plate - beam, 1.1) if abs(t[0]) > 0.5 else (1.1, plate - beam, 0.1), skip=("+y",), **timber)
+    for u in (w + 6.1, m, e - 0.1):  # deep beams from south to north, their ends stand out under the eaves
+        b.box((u, (head + beam) / 2, -(s + n) / 2), (0.34, beam - head + 0.04, n - s + 1.8), color=(222, 180, 130), mat=WOOD)
+    railing(fine, [(m, s - 0.1, y), (e, s - 0.1, y)], h=1.05, post=1.5, kind="bars", color=(38, 38, 40))
     for u in np.arange(m + 1.5, e, 2.4):  # small lamps in the ceiling of the loggia
         for v in (s + 1.6, s + 4.0):
             fine.lathe([(0.09, 0.0), (0.0, -0.01)][::-1], (u, head - 0.015, -v), sides=8, color=(255, 232, 196), mat=LAMP, light=0.5, prog=WITH_POWER)
     # the museum's initials as open white frames on the river side of that roof
-    f = y + 4.25
+    f = plate + 0.86
     def bar(pts):
         for (a0, h0), (a1, h1) in zip(pts, pts[1:]):
             b.beam((u0 + 0.5, f + h0, -a0), (u0 + 0.5, f + h1, -a1), 0.13, 0.13, up=(1, 0, 0), color=(238, 238, 234), mat=PAINT)
@@ -142,17 +148,18 @@ def event_pavilion(b, fine):
 
 
 def metal_room(b):
-    """The tall gallery's upper part in coated metal, lilac towards the street, greener on the sides that face away from the sun."""
+    """The tall gallery's upper part. Its coating changes with the light: lilac towards the street, violet in the shade, aqua from the court."""
     y, (u0, v0, u1, v1) = GARDEN, METAL_ROOM
     r = rect(u0, v0, u1, v1)
-    for k, tone in enumerate(((206, 196, 208), (222, 210, 208), (150, 154, 172), (166, 182, 184))):
+    for k, tone in enumerate(((198, 180, 200), (208, 180, 200), (150, 132, 176), (150, 194, 190))):
         p, q = r[k], r[(k + 1) % 4]
         n = np.hypot(q[0] - p[0], q[1] - p[1])
-        quad(b, [up(p, y), up(q, y), up(q, y + 4.6), up(p, y + 4.6)], uv=[(0, 0.1), (n * 0.84, 0.1), (n * 0.84, 2.5), (0, 2.5)], color=tone, mat=CLADDING)
-    b.prism(box(u0, v0, u1, v1), y + 4.59, y + 4.6, color=(228, 228, 226), mat=MATTE)
-    sweep(b, r, [(0.0, -0.05), (0.04, -0.05), (0.04, 0.05), (-0.25, 0.05), (-0.25, 0.0)], y + 4.6, color=(214, 212, 214), mat=PAINT)
-    for u, v in ((36.9, 2.6), (36.9, -2.0)):
-        b.box((u, y + 5.0, -v), (1.2, 0.8, 1.6), color=(206, 208, 210), mat=METAL)
+        uv = sheets(n / round(n / 1.62), 12.0, 0, -0.5)(np.array([(0, 0), (n, 0), (n, ROOM), (0, ROOM)]))
+        quad(b, [up(p, y), up(q, y), up(q, y + ROOM), up(p, y + ROOM)], uv=uv, color=tone, mat=MIRROR)
+    b.prism(box(u0, v0, u1, v1), y + ROOM - 0.01, y + ROOM, color=(228, 228, 226), mat=MATTE)
+    sweep(b, r, [(0.0, -0.05), (0.04, -0.05), (0.04, 0.05), (-0.25, 0.05), (-0.25, 0.0)], y + ROOM, color=(214, 212, 214), mat=PAINT)
+    for u, v in ((35.4, 2.6), (35.4, -2.0)):
+        b.box((u, y + ROOM + 0.4, -v), (1.2, 0.8, 1.6), color=(206, 208, 210), mat=METAL)
 
 
 def stroke(a, c, w0, w1):
@@ -227,7 +234,7 @@ def words(b):
     under(b, box(u0, v0, u1, v1).difference(Polygon(foot)), y0, color=(150, 132, 108), mat=MATTE, ao=0.5)
     b.prism(box(u0 + 0.3, v0 + 0.3, u1 - 0.3, v1 - 0.3), y1 - 0.4, y1 - 0.3, color=(226, 226, 222), mat=MATTE)
     sweep(b, r, [(0.0, 0.0), (0.03, 0.0), (0.03, 0.05), (-0.3, 0.05), (-0.3, -0.35)], y1, color=(222, 222, 220), mat=PAINT)
-    for u, v, w, d in ((30.4, 20.6, 2.0, 3.4), (26.0, 22.6, 1.0, 1.0), (32.6, 24.4, 1.4, 1.0)):
+    for u, v, w, d in ((29.4, 20.6, 1.6, 3.2), (25.4, 22.6, 1.0, 1.0), (30.6, 24.4, 1.2, 1.0)):
         b.box((u, y1 + 0.2, -v), (w, 1.0, d), color=(214, 216, 216), mat=METAL)
 
 
@@ -262,12 +269,13 @@ def plant_yard(b, fine):
                 fine.lathe([(0.5, 0.0), (0.5, 0.12), (0.42, 0.12), (0.42, 0.02), (0.0, 0.02)], (-25.2 + i * 1.26, y + 2.65, -(v + k)), sides=12, color=(40, 42, 44), mat=PAINT)
     for v in (-21.4, -28.4):
         b.box((-12.5, y + 1.0, -v), (1.9, 1.9, 5.4), color=(150, 158, 160), mat=METAL)
-    b.box((-20.8, y + 1.3, 31.2), (11.8, 2.5, 3.2), color=(226, 226, 222), mat=MATTE)
+    b.box((-20.8, y + 1.3, 30.7), (11.8, 2.5, 3.2), color=(226, 226, 222), mat=MATTE)
 
 
 def stair_head(b):
+    """The small pale house over the public stair."""
     u0, v0, u1, v1 = STAIR
-    b.block([(u0, -v0), (u1, -v0), (u1, -v1), (u0, -v1)], GARDEN, GARDEN + 3.0, color=(204, 208, 210), mat=CLADDING, roof_color=(214, 218, 222))
+    b.block([(u0, -v0), (u1, -v0), (u1, -v1), (u0, -v1)], GARDEN, GARDEN + 4.8, color=(204, 208, 210), mat=CLADDING, roof_color=(214, 218, 222))
     b.box((u1 + 0.02, GARDEN + 1.1, -33.0), (0.05, 2.2, 1.1), color=(60, 62, 64), mat=GLASS)
 
 

@@ -5,7 +5,7 @@ import shapely
 from . import plan, stock
 from .halls import (FOOT, barrel_tent, dock, door, flat_hall, gabled, hip_tent, on_wall, ridged, roof_unit, shade, wallpack)
 from .heights import ground_at
-from .kit import (C, GALV, LOUVRE, MEMBRANE, PANEL, RIBBED, SEAMED, SOLAR, STEEL, container, deck, ladder, pipe, quad, rail, tank)
+from .kit import (C, GALV, LOUVRE, MEMBRANE, PANEL, RIBBED, SEAMED, SOLAR, STEEL, WRAPPED, container, deck, ladder, pipe, quad, rail, tank)
 from .site import Site
 from .steel import (aframe, bus_duct, crane, pipe_rack, substation)
 from arch import Frame, ccw, grow, sweep, up
@@ -173,6 +173,36 @@ def office(s):
             near.lathe([(0.75, 0), (0.75, 0.18), (0.6, 0.42), (0.3, 0.58), (0.01, 0.62)], center=c, sides=10, color=(228, 230, 230), mat=PAINT)
 
 
+def staff_gate(m, near):
+    """Two lanes from the road, each closed by a sliding gate, a booth on the strip between them. Read off the photograph of
+    September 2026; only the southern gate has the green lights."""
+    y = plan.y(64.5)
+    kw = dict(color=C["fence_black"], mat=PAINT)
+    a, c = (np.asarray(p, float) for p in O["c1_staff_gate"]["posts"])
+    for p in (a, c):
+        m.box(up(p, y + 2.1), (0.34, 4.2, 0.34), **kw)
+        for sgn in (-1, 1):
+            m.box(up(p + [sgn * 0.18, 0], y + 2.2), (0.05, 3.7, 0.12), color=(70, 255, 150), mat=LAMP, light=1.1, prog=WITH_LAMPS)
+    island, post, walk, corner = np.array([-8511.2, -9372.6]), np.array([-8511.1, -9364.9]), np.array([-8511.2, -9363.7]), np.array([-8511.3, -9361.0])
+    for p in (island, post, walk, corner):
+        m.box(up(p, y + 1.35), (0.2, 2.7, 0.2), **kw)
+    for p, q, bays in ((a, c, 4), (island, post, 4), (post, walk, 1)):
+        for h in (0.25, 2.25):
+            near.beam(up(p, y + h), up(q, y + h), 0.09, 0.14, **kw)
+        for i in range(bays):
+            f, t = p + (q - p) * i / bays, p + (q - p) * (i + 1) / bays
+            near.beam(up(f, y + 0.25), up(f, y + 2.25), 0.07, 0.07, up=(1, 0, 0.01), **kw)
+            near.beam(up(f, y + (0.25 if i % 2 else 2.25)), up(t, y + (2.25 if i % 2 else 0.25)), 0.06, 0.06, **kw)
+    # Booth with a pointed metal roof
+    b = np.array([-8515.6, -9374.6])
+    wide = lambda r: [b + [-r, -r], b + [r, -r], b + [r, r], b + [-r, r]]
+    for p, q in zip(wide(1.25), np.roll(wide(1.25), -1, 0)):
+        m.wall((p[0], -p[1]), (q[0], -q[1]), y - 0.3, y + 2.6, part=m.glazing(bay=1.25, storey=2.9, w=0.95, h=1.1, lift=0.3, recess=0.04, frame=(40, 42, 44), use=OFFICE, blinds=0.1, level=0.012), color=(96, 100, 104), mat=PAINT)
+    from arch import hip
+
+    hip(m, np.array(wide(1.7)), y + 2.55, 1.15, over=0.1, color=(118, 126, 134), mat=RIBBED)
+
+
 def gate_house(m, near):
     """Main gate on Paul R. Lowry Road: a sunk roof behind a fascia that leans outward, a glazed guard house in its shade, yellow
     railings, barrier arms on both sides. Proportions from the photograph of September 2026."""
@@ -249,23 +279,7 @@ def grounds(s):
     for pts in ([(-9, -11), (-5.4, -11), (9, 11), (5.4, 11)], [(-9, 11), (-5.4, 11), (-1.9, 5.6), (-3.7, 2.9)], [(9, -11), (5.4, -11), (1.9, -5.6), (3.7, -2.9)]):
         q = [mk(z, x) for x, z in pts]
         black.prism(shapely.Polygon(q), y + 0.12, y + 0.15, color=C["sign_white"], mat=PAINT)
-    # Staff gate
-    m, near = s.main("c1_works"), s.fine("grounds", "c1_works")
-    gate = O["c1_staff_gate"]
-    a, c = (np.asarray(p, float) for p in gate["posts"])
-    y = plan.y(64.5)
-    for p in (a, c):
-        m.box(up(p, y + 2.1), (0.34, 4.2, 0.34), color=C["fence_black"], mat=PAINT)
-        d = (p - (a + c) / 2) / np.linalg.norm(p - (a + c) / 2)
-        for sgn in (-1, 1):
-            m.box(up(p + [sgn * 0.18, 0], y + 2.2), (0.05, 3.7, 0.12), color=(70, 255, 150), mat=LAMP, light=1.1, prog=WITH_LAMPS)
-    t = (c - a) / np.linalg.norm(c - a)
-    near.beam(up(a, y + 0.5), up(c, y + 0.5), 0.08, 0.12, color=C["fence_black"], mat=PAINT)
-    near.beam(up(a, y + 2.0), up(c, y + 2.0), 0.08, 0.12, color=C["fence_black"], mat=PAINT)
-    near.beam(up(a, y + 4.05), up(c, y + 4.05), 0.12, 0.2, color=C["fence_black"], mat=PAINT)
-    for k in np.linspace(0, 1, 26):
-        q = a + (c - a) * k
-        near.beam(up(q, y + 0.2), up(q, y + 2.3), 0.03, 0.03, up=(1, 0, 0.01), color=C["fence_black"], mat=PAINT)
+    staff_gate(s.main("c1_works"), s.fine("grounds", "c1_works"))
 
 
 def power(s):
@@ -441,7 +455,7 @@ def crates(m, ring, base, pitch, size, h, heading, colours, seed, fill=1.0, near
             col = colours[int(rng.integers(len(colours)))]
             k = 1 + (rng.random() < stack)
             hh = h * k * rng.uniform(1 - vary, 1 + vary)
-            m.box(up(p + rng.normal(0, jitter, 2), base + hh / 2), (size[1], hh, size[0]), yaw=a + rng.normal(0, 0.012), skip=("-y",), color=shade(col, rng.uniform(0.9, 1.06)), mat=PAINT,
+            m.box(up(p + rng.normal(0, jitter, 2), base + hh / 2), (size[1], hh, size[0]), yaw=a + rng.normal(0, 0.012), skip=("-y",), color=shade(col, rng.uniform(0.9, 1.06)), mat=WRAPPED,
                   ao=lambda q: np.clip(0.55 + 0.45 * (q[:, 1] - base) / 1.6, 0, 1))
             count += 1
     return count

@@ -105,7 +105,10 @@ def tops(p):
     for k in np.unique(area[inner]):
         m = inner & (area == k)
         size = m.sum() * CELL**2
-        if size < (30 if keys[k, 4] > -999 else 120):  # little slopes tell more about sun and shade than about their colour
+        flat, (r, g, b, mat) = keys[k, 4] > -999, keys[k, :4]
+        if size < (30 if flat else 120):  # little slopes tell more about sun and shade than about their colour
+            continue
+        if flat and mat == PAINT or g > max(r, b) + 10:  # painted steel, whose colour photographs from the street give, and plants
             continue
         old, bare = m & (np.abs(z - survey) < 1.0), m & ~hidden
         if old.sum() * CELL**2 >= 120 and old.sum() > 0.3 * m.sum():

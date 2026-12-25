@@ -35,7 +35,7 @@ def calvary(p):
     # Nave: seven bays of lancets between buttresses with white caps.
     for f in (p.face((u0, v0), (u1, v0)), p.face((u1, v1), (u0, v1))):
         g = f.lowest(0, f.L)
-        f.wall(0, f.L, g - 1, 1.1, **stucco).wall(0, f.L, 1.1, eave + 0.2, **red)
+        f.wall(0, f.L, g - 1, 1.1, **stucco).wall(0, f.L, 1.1, eave - 0.1, **red)
         n = 7
         w = f.L / n
         for k in range(n):
@@ -92,7 +92,7 @@ def calvary(p):
         for x in (1.6, 3.2, 4.9, 6.5):
             lancet(f, x, 0.8, 2.4, 6.2, white, STAINED, 1, hood=(0.15, 0.1))
         for i in range(3):
-            f.blocks([(0, f.L, h_side - 0.55 + 0.15 * i, h_side - 0.4 + 0.15 * i)], 0.06 * (i + 1), 0.0, faces="fb", **red)
+            f.blocks([(0, f.L, h_side - 0.55 + 0.15 * i, h_side - 0.4 + 0.15 * i)], 0.06 * (i + 1), 0.0, faces="fbt", **red)
     # Tower.
     t = (-22.2, 0.45, -15.3, 8.35)
     F = p.faces(t)

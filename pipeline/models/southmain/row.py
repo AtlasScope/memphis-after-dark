@@ -2,7 +2,7 @@
 import numpy as np
 import shapely
 
-from southmain.kit import CORRUGATED, FLATS, Face, PALE, box, brick, ccw, grow, house, hung, lid, lintels, matte, opened, poly, quads, rect, sills, spots, tone, unit, up  # noqa: F401
+from southmain.kit import FLATS, PALE, box, ccw, grow, house, hung, lid, lintels, matte, opened, poly, quads, rect, sills, spots, tone, unit, up  # noqa: F401
 from southmain.site import ROW, landmark
 
 

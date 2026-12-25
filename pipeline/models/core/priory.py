@@ -110,7 +110,7 @@ def _house_front(p, S):
             S.blocks([(q, r, h - 0.2, h)], o0, 0.0, faces="flrb", **TRIM)
             for x in (q, r):
                 tri = [S.at(x, h, 0.0), S.at(x, h, o0), S.at(x, h + 0.82, o1), S.at(x, h + 0.82, 0.0)]
-                b.flat(tri if x == r else tri[::-1], [(0, 1, 2, 3)], **TRIM)
+                b.flat(tri if x == q else tri[::-1], [(0, 1, 2, 3)], **TRIM)
         S.blocks([(q, r, 6.95, 10.6)], 0.0, back, faces="lr", **HOUSE_)
     B = S.sub(0, L, back)
     # Ground floor: four pointed windows and the porch, each arch on its own short column.
@@ -217,10 +217,10 @@ def _parapet(p, f, s0, s1, posts, crosses):
     """Wall over the top storey, divided by slim piers and pierced with crosses."""
     f.wall(s0, s1, 15.0, 16.6, **HOUSE_)
     f.blocks([(s0, s1, 14.96, 15.1), (s0, s1, 16.1, 16.22)], 0.1, 0.0, faces="ftb", **TRIM)
-    f.blocks([(s0, s1, 16.55, 16.78)], 0.14, -0.3, faces="flrtb", **TRIM)
+    f.blocks([(s0, s1, 16.55, 16.78)], 0.14, -0.3, faces="flrtbi", **TRIM)
     posts = [s0 + 0.2, *posts, s1 - 0.2]
     f.blocks([(x - 0.2, x + 0.2, 14.1, 16.76) for x in posts], 0.22, 0.0, faces="flrt", **HOUSE_)
-    f.blocks([(x - 0.25, x + 0.25, 16.76, 16.88) for x in posts], 0.28, -0.35, **TRIM)
+    f.blocks([(x - 0.25, x + 0.25, 16.76, 16.88) for x in posts], 0.28, -0.35, faces="flrtbi", **TRIM)
     SLOT.press(p.d, f, crosses, 15.34, 0.0)
 
 
@@ -244,6 +244,7 @@ def _gallery(p, f, at, wide):
         f.blocks([(max(s0, x - 0.34), min(s1, x + 0.34), h0, h1) for x in (c - 1.79, c + 1.79)], o, 0.0, **TRIM)
     f.blocks([(c - 1.5, c + 1.5, 10.95, 11.06)], 0.06, -0.34, faces="ft", **TRIM)
     _parapet(p, f, s0, s1, [at(1.15), at(2.72)], [at(x) for x in (0.62, 1.46, 1.89, 2.33, 3.22)])
+    f.blocks([(s0, s1, 14.9, 16.6)], 0.0, -0.3, faces="i", **HOUSE_)
     for h0, h1, o in ((10.55, 10.72, 0.08), (10.72, 10.95, 0.2)):
         f.blocks([(s0, s1, h0, h1)], o, 0.0, faces="flrtb", **TRIM)
 
@@ -281,8 +282,8 @@ def _side(p, f, at):
     for x in axes:
         f.blocks([(at(x) - 0.26, at(x) + 0.26, crown(x) - 1.42, crown(x) - 0.98)], 0.01, faces="f", fine=True, **SHADE)
     for x in (6.6, 11.25):  # chimneys on the side walls
-        f.blocks([(at(x) - 0.5, at(x) + 0.5, 15.0, crown(x) + 0.95)], 0.02, -0.55, **BACK)
-        f.blocks([(at(x) - 0.58, at(x) + 0.58, crown(x) + 0.95, crown(x) + 1.13)], 0.1, -0.63, **TRIM)
+        f.blocks([(at(x) - 0.5, at(x) + 0.5, 15.0, crown(x) + 0.95)], 0.02, -0.55, faces="flri", **BACK)
+        f.blocks([(at(x) - 0.58, at(x) + 0.58, crown(x) + 0.95, crown(x) + 1.13)], 0.1, -0.63, faces="flrtbi", **TRIM)
 
 
 def priory(p):
@@ -296,7 +297,7 @@ def priory(p):
     _loggia(p, S, [(first + step * (k + 0.5), step) for k in range(6)], [(first - 0.52, 1.04), (first + 6 * step + 0.52, 1.04)], 0.0, S.L)
     _side(p, E, lambda x: x)
     _side(p, W, lambda x: W.L - x)
-    N.wall(0, N.L, -1.5, 15.3, **BACK).blocks([(0, N.L, 15.2, 15.32)], 0.05, -0.18, faces="ftbi", **TRIM)
+    N.wall(0, N.L, -1.5, 15.3, **BACK).blocks([(0, N.L, 15.2, 15.32)], 0.05, -0.32, faces="ftbi", **TRIM).blocks([(0, N.L, 15.0, 15.2)], 0.0, -0.32, faces="i", **BACK)
     r0 = grow(ccw(ring), -0.3)
     x0, y0, x1, y1 = np.min(r0, 0)[0], np.min(r0, 0)[1], np.max(r0, 0)[0], np.max(r0, 0)[1]
     quads(b, [[up((x0, y0), 16.5), up((x1, y0), 16.5), up((x1, y1), 15.1), up((x0, y1), 15.1)]], **FLAT)
@@ -342,7 +343,8 @@ def priory(p):
         f.wall(q, r, 10.6, 11.56, **BACK)
         f.sheet(shapely.Polygon([(s(u0), foot), (s(1.9), foot), (s(1.9), 13.2), (s(u0), 7.2)]).buffer(0), 0.0, **BACK)
         f.sheet(shapely.Polygon([(s(1.9), 11.5), (s(4.3), 11.5), (s(1.9), 13.2)]).buffer(0), 0.0, **BACK)
-    quads(b, [[up((u0 - 0.2, v1 + 0.1), 7.1), up((u0 - 0.2, v0 - 0.1), 7.1), up((1.9, v0 - 0.1), 13.2), up((1.9, v1 + 0.1), 13.2)], [up((1.9, v1), 13.2), up((1.9, v0), 13.2), up((4.4, v0), 11.2), up((4.4, v1), 11.2)]], **SLATE)
+    plate(b, [up((u0 - 0.2, v1 + 0.1), 7.1), up((u0 - 0.2, v0 - 0.1), 7.1), up((1.9, v0 - 0.1), 13.2), up((1.9, v1 + 0.1), 13.2)], 0.12, **SLATE)
+    quads(b, [[up((1.9, v1), 13.2), up((1.9, v0), 13.2), up((4.4, v0), 11.2), up((4.4, v1), 11.2)]], **SLATE)
     roof(b, rect(3.6, v0, u1, v1), 11.2, 11.55, 0.3, (150, 150, 152), BACK, TRIM)
     equipment(d, rect(7, v0 + 2, u1 - 2, v1 - 2), 11.2, 5, 1.0, big=False)
     # Iron fence along the pavement, with a gap before the porch.

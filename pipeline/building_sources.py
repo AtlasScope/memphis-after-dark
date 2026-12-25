@@ -105,6 +105,8 @@ def buildings(bounds=None):
     for k, b in enumerate(facts["added"]):
         p = shapely.Polygon(b["ring"])
         m = p.centroid
+        if any(g.covers(m) for g in gone):  # modelled by hand since the note was written
+            continue
         if bounds is None or bounds[0] <= m.x <= bounds[2] and bounds[1] <= m.y <= bounds[3]:
             own = dict(id=f"added-{k}", source="aerial picture", presence="standing", built=(b["height"], b["floors"], b["year"]) if "height" in b else None, name=b.get("name"), **{"class": b["class"]})
             for c in tab:

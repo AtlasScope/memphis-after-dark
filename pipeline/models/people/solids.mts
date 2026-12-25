@@ -167,7 +167,8 @@ for (const file of areas) {
       const o = placed.get(m.name)
       if (!o) continue
       done++
-      const [x, y, z] = [o[0] + m.origin[0], o[1] + m.origin[1], o[2] + m.origin[2]]
+      // A place is written as east, up, north; the corners of a model count south
+      const [x, y, z] = [o[0] + m.origin[0], o[1] + m.origin[1], m.origin[2] - o[2]]
       const at = (i: number): P => {
         const k = m.index[i]! * 4
         return [x + m.position[k]! * m.scale, y + m.position[k + 1]! * m.scale, -(z + m.position[k + 2]! * m.scale)]

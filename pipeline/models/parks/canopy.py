@@ -4,6 +4,7 @@ Own axes: x towards the bluff, z = minus the way north along the roof, heights a
 architects' drawings, checked against the aerial picture of 2025: coffers of 4.185 metres, long axis on heading 23.
 """
 from .kit import *
+from .pavilions import patch
 from roof_lamps import C, CELLS, FRAME, LIT, OPEN, ROWS  # noqa: E402,F401
 from roof_lamps import coffer as middle  # noqa: E402
 

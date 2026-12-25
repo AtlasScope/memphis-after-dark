@@ -1,6 +1,6 @@
 import { Ray, Vector3 } from 'three'
 import { expect, test, vi } from 'vitest'
-import { FIRST_MOMENT, LAST_MOMENT, packPose, packState, packTime, unpackPose, unpackState, unpackTime, wideLens, type LinkState } from '../src/app/share'
+import { FIRST_MOMENT, LAST_MOMENT, packState, packTime, unpackState, unpackTime, wideLens, type LinkState } from '../src/app/share'
 import { City } from '../src/city/City'
 import { Clock } from '../src/city/clock'
 import { openingMoment } from '../src/city/evening'
@@ -69,10 +69,10 @@ test('times survive in both halves of the repeated hour and across the spring ga
 })
 
 test('a camera pose is clamped to what the city can show', () => {
-  expect(unpackPose('0,0,99999,725,120,1')).toMatchObject({ up: 30000, fov: 8 })
-  expect((unpackPose('0,0,9,-90,0')!.yaw * 180) / Math.PI).toBeCloseTo(270)
-  expect(unpackPose('0,,9,0,0')).toBeUndefined()
-  expect(packPose({ ...pose, yaw: -0.1 })).toContain(',354.27,')
+  expect(unpackState('#v=0,0,99999,725,120,1')!.pose).toMatchObject({ up: 30000, fov: 8 })
+  expect((unpackState('#v=0,0,9,-90,0')!.pose!.yaw * 180) / Math.PI).toBeCloseTo(270)
+  expect(unpackState('#v=0,,9,0,0')).toBeNull()
+  expect(packState({ pose: { ...pose, yaw: -0.1 } })).toContain(',354.27,')
 })
 
 /** A visit without graphics: only what the session needs of the camera and the world. `aspect` is width over height. */
@@ -177,6 +177,46 @@ test('back to tonight restores the evening that was left', () => {
   expect(clock.ms).toBe(left)
   expect(clock.rate).toBe(60)
   expect(city.levers).toEqual(leversAt(scenarioById('tonight')!, left))
+})
+
+test('what the services say moves river and sky for a while, is marked as live and travels in a link as levers', () => {
+  const { session, clock, city } = visit()
+  const asked = fromLocal(2026, 12, 25, 9, 20)
+  const river = { ms: asked - 1200000, ft: 10.52, cfs: 481000, ahead: [{ ms: asked + 48 * 3600000, ft: 9.4 }], source: { name: 'Gauge', url: 'https://example.org' } }
+  const air = { ms: asked - 300000, kind: 'rain', words: 'Light Rain', windFrom: 250, windSpeed: 5.5, celsius: 4 } as const
+  city.add({ id: 'river', name: 'River', color: '#6FB7C9', unit: 'tows', activity: () => 0, readings: () => [{ label: 'Stage at Memphis', value: '10.5 ft, held by you', basis: 'simulated', note: 'Water goes by.' }] })
+  const left = clock.ms
+  expect(session.openLive({ asked, river: null, air: null })).toBe(false)
+  expect(session.away).toBe(false)
+
+  expect(session.openLive({ asked, river, air })).toBe(true)
+  expect(clock.ms).toBe(asked)
+  expect(city.levers).toMatchObject({ stage: 10.52, weather: 'rain', windFrom: 250, windSpeed: 5.5 })
+  expect(session.stageNote()).toEqual({ ft: 10.52, basis: 'live', text: 'read at 9:00 am' })
+  expect(session.readings('river')[0]).toMatchObject({ value: '10.5 ft, live', basis: 'live', note: 'Water goes by. Read at 9:00 am.' })
+  // The next day only the forecast still speaks, and long after that nobody.
+  expect(session.stageNote(asked + 24 * 3600000)).toMatchObject({ basis: 'live', text: 'forecast by the National Weather Service' })
+  expect(session.stageNote(asked + 96 * 3600000).basis).not.toBe('live')
+
+  const other = visit()
+  other.session.restore(unpackState(packState(session.state()))!)
+  expect(other.session.scenario).toBe(TONIGHT)
+  expect(other.city.levers).toMatchObject({ weather: 'rain', windFrom: 250, stage: 10.5 })
+
+  // A hand on the staff wins over the service.
+  session.setLever('stage', 30)
+  expect(session.stageNote()).toEqual({ ft: 30, basis: 'simulated', text: 'set by hand' })
+  expect(session.readings('river')[0]!.value).toBe('10.5 ft, held by you')
+  session.backToTonight()
+  expect(clock.ms).toBe(left)
+  expect(city.levers.stage).toBeNull()
+})
+
+test('a level that comes with a scenario is not put down to the visitor', () => {
+  const { session, city } = visit()
+  city.add({ id: 'river', name: 'River', color: '#6FB7C9', unit: 'tows', activity: () => 0, readings: () => [{ label: 'Stage at Memphis', value: '48.0 ft, held by you', basis: 'simulated' }] })
+  session.open('high-water')
+  expect(session.readings('river')[0]).toMatchObject({ value: '48.0 ft, recorded', basis: 'observed', note: 'Recorded that day.' })
 })
 
 test('a fault in one system leaves the desk working and is reported once', () => {

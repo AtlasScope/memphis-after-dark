@@ -3,6 +3,8 @@
 A group is one kind of thing that arrives together. Its `phase` is the word src/city/colossus.ts gives dates for; the order
 within a group is the order in which its members appear.
 """
+import functools
+
 import numpy as np
 
 from . import lamps, plan, shift, yards
@@ -188,10 +190,13 @@ def lots():
         line(1975, -17255, 2300, -17255, 70, 0, STAFF, fill=0.38), line(1990, -17268, 2300, -17268, 66, 180, STAFF, fill=0.42)]
     yield "south", "gr_works", "gun_lots", [
         line(1240, -18130, 1240, -18230, 16, 85, CREW, fill=0.55), line(1514, -18280, 1530, -18330, 10, 70, CREW, fill=0.8), line(1537, -18160, 1537, -18230, 11, 0, CREW, fill=0.6), line(1318, -17822, 1240, -17826, 14, 0, CREW, fill=0.6)]
-    yield "south", "pp_temp", "plant_lots", [
+    plant = [
         line(1574, -18020, 1574, -18095, 13, 88, CREW), line(1700, -18150, 1712, -18150, 3, 0, CREW), line(1676, -18060, 1676, -18125, 10, 88, CREW, fill=0.8), line(1910, -17975, 1910, -18130, 24, 0, CREW, fill=0.7),
-        line(1872, -18265, 1896, -18265, 8, 0, CREW), line(1900, -18258, 1922, -18262, 8, 0, CREW), line(1936, -18262, 1936, -18300, 7, 90, CREW), line(1740, -17869, 1790, -17869, 12, 0, CREW, fill=0.6), line(2072, -18344, 2092, -18344, 6, 0, CREW),
+        line(1872, -18265, 1896, -18265, 8, 0, CREW), line(1900, -18258, 1922, -18262, 8, 0, CREW), line(1936, -18262, 1936, -18300, 7, 90, CREW), line(1740, -17874, 1790, -17874, 12, 0, CREW, fill=0.6), line(2072, -18344, 2092, -18344, 6, 0, CREW),
         line(1640, -18483, 1690, -18483, 8, 0, CREW, fill=0.5), line(1716, -18530, 1722, -18560, 7, 60, CREW, fill=0.7)]
+    part = lambda r: plan.plant_part(*r["p"][0])
+    for phase in dict.fromkeys(map(part, plant)):
+        yield "south", phase, "plant_lots", [r for r in plant if part(r) == phase]
     yield "south", "spam_works", "rail_lots", [line(2570, -17270, 2563, -17390, 18, 4, CREW, fill=0.7), line(2660, -17290, 2645, -17480, 10, 0, CREW, fill=0.4), line(2715, -17200, 2735, -17300, 9, 0, CREW, fill=0.5)]
 
 
@@ -202,6 +207,34 @@ YARD = {  # machines at work: (site, phase): [(kind, e, n, heading)]
     ("south", "gr_works"): [("excavator", 1385, -18270, 160), ("excavator", 1412, -18345, 60), ("excavator", 1492, -17965, 180), ("telehandler", 1355, -17920, 90), ("telehandler", 1352, -18170, 0), ("telehandler", 1470, -18075, 20), ("telehandler", 1244, -17960, 200), ("boom_lift", 1462, -18195, 60), ("boom_lift", 1520, -18030, 180), ("boom_lift", 1350, -18010, 0), ("excavator", 1330, -18300, 0), ("excavator", 1490, -17900, 100)],
     ("south", "pp_temp"): [("telehandler", 1834, -17920, 20), ("telehandler", 1722, -18060, 90), ("telehandler", 1908, -18420, 180), ("telehandler", 1870, -18500, 0), ("telehandler", 1604, -18086, 45), ("excavator", 2010, -18432, 300), ("excavator", 1700, -18390, 230), ("excavator", 1948, -18545, 20), ("boom_lift", 1902, -18480, 90), ("boom_lift", 1948, -18395, 180), ("boom_lift", 1806, -18560, 0), ("telehandler", 2070, -18220, 90)],
 }
+for item in YARD.pop(("south", "pp_temp")):
+    YARD.setdefault(("south", plan.plant_part(*item[1:3])), []).append(item)
+
+
+def level_place(e, n, heading, others):
+    """The nearest spot within 14 m where a machine of 6 by 3 m stands level: what was read off a photograph is good to a few
+    metres, and the banks of the pads are narrower than that."""
+    f, r = (np.array([np.sin(a), np.cos(a)]) for a in np.radians([heading, heading + 90]))
+    foot = np.array([f * i * 2.9 + r * j * 1.4 for i in np.linspace(-1, 1, 5) for j in (-1, 0, 1)])
+    best = None
+    for d in np.arange(0, 14.1, 1.0):
+        for a in np.linspace(0, 2 * np.pi, 12, endpoint=False) if d else (0.0,):
+            p = np.array([e, n]) + d * np.array([np.sin(a), np.cos(a)])
+            if d and any(np.hypot(*(p - q)) < 7 for q in others):
+                continue
+            z = ground_at(*(p + foot).T)
+            rough = float(z.max() - z.min())
+            if rough < 0.3:
+                return float(p[0]), float(p[1])
+            if best is None or rough < best[0]:
+                best = (rough, float(p[0]), float(p[1]))
+    return best[1:]
+
+
+@functools.lru_cache(maxsize=1)
+def at_work():
+    """The machines of YARD where they stand level."""
+    return {key: [(k, *level_place(e, n, h, [q[1:3] for j, q in enumerate(items) if j != i]), h) for i, (k, e, n, h) in enumerate(items)] for key, items in YARD.items()}
 
 
 def vehicles():
@@ -229,7 +262,7 @@ def vehicles():
             c = [k for k in cars if k[0] == kind]
             e, n = np.array([k[1] for k in c]), np.array([k[2] for k in c])
             out.append(group(site, phase, kind, np.column_stack([e, feet(e, n), n, [k[3] for k in c]]), ids=[(name, len(c))], tint=[k[4] for k in c], paints=[p for p, _ in PAINTS], rank=[k[5] for k in c], lot=name))
-    for (site, phase), items in YARD.items():
+    for (site, phase), items in at_work().items():
         for kind in sorted({i[0] for i in items}):
             c = [i for i in items if i[0] == kind]
             e, n = np.array([i[1] for i in c], float), np.array([i[2] for i in c], float)
@@ -247,7 +280,7 @@ def people():
         return group(site, phase, "worker", np.column_stack([p[:, 0], feet(p[:, 0], p[:, 1]), p[:, 1], p[:, 2]]), ids=[(name, len(p))], tint=[pick_paint(rng, VESTS) for _ in p], paints=names, **more)
 
     out = [of("two", "c2_crew", shift.crew(), "crew")]
-    for (site, phase), items in YARD.items():
+    for (site, phase), items in at_work().items():
         at = [(e, n, rng.uniform(0, 360)) for e, n in shift.ALONE] if site == "two" else []
         for _, e, n, _ in items:
             for _ in range(int(rng.choice([0, 1, 1, 2]))):
@@ -266,9 +299,10 @@ def poles():
         for kind, unit in (("pole_twin", "pole_twin"), ("floodlight_tower", "light_tower")):
             p = [q for q in plan.sites()["night_lighting"]["poles"][key] if q[2] == kind]
             if p:
-                e, n = np.array([q[0] for q in p], float), np.array([q[1] for q in p], float)
-                turn = lamps.headings(p)
-                out.append(group(site, phase, unit, np.column_stack([e, feet(e, n), n, turn]), ids=[(kind, len(p))]))
+                at = np.array([(e, feet(e, n), n, turn) for (e, n, _), turn in zip(p, lamps.headings(p))], float)
+                when = np.array([plan.plant_part(e, n) if key == "power_plant" else phase for e, n, _ in p])
+                for w in dict.fromkeys(when):
+                    out.append(group(site, w, unit, at[when == w], ids=[(kind, int((when == w).sum()))]))
     for key in sorted({t[:2] for t in lamps.TOWERS}):
         p = np.array([t[2:] for t in lamps.TOWERS if t[:2] == key], float)
         out.append(group(*key, "light_tower", np.column_stack([p[:, 0], feet(p[:, 0], p[:, 1]), p[:, 1], p[:, 2]]), ids=[("light_tower", len(p))]))

@@ -154,7 +154,7 @@ def shaft(b, p, ax, ay, y, h, w, color, kind):
         lid(b, arc(p, w * 0.46, 0, 360, 8)[:-1], y + h - 0.52, color=color)
         turned(b, p, [(w * 0.12, y + h - 0.52), (w * 0.3, y + h - 0.3), (w * 0.26, y + h - 0.12), (0.02, y + h)], 8, color=color)
     else:
-        figure(b, p, y + foot, h - foot, heading=np.arctan2(ay[0], -ay[2]), color=color)
+        figure(b, p, y + foot, h - foot, heading=np.degrees(np.arctan2(-ay[2], ay[0])), color=color)
 
 
 def build(S, part):

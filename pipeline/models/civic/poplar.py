@@ -79,7 +79,7 @@ def tower(m, f):
     tower_side(m, *east, [(short(p), short(q)) for p, q in ((7.2, 15.6), (16.6, 21.4), (22.4, 30.4))], short(7.2), short(30.4), glass)
     tower_side(m, *west, [(short(p), short(q)) for p, q in ((9.7, 18.6), (19.6, 23.4), (24.4, 32.4))], short(9.7), short(32.4), glass)
     # The way in from Poplar Avenue: a deep porch with a glass wall.
-    lobby = m.glazing(2.2, 5.2, 2.05, 4.9, recess=0.05, mull=(0, 2.4), frame=(70, 66, 60), glass=(60, 72, 78), mirror=0.3, use=CIVIC, shop=True, level=0.02, cool=0.3)
+    lobby = m.glazing(2.2, 5.2, 2.05, 4.9, recess=0.05, mull=(0, 2.4), frame=(70, 66, 60), glass=(60, 72, 78), mirror=0.3, use=OFFICE + ONE_ROOM, shop=True, level=0.02, cool=0.3)
     back = north_ - 5
     wall(m, (mid + 11, back), (mid - 11, back), 0.1, 5.4, part=lobby, rows=1, color=(80, 76, 70), mat=METAL)
     wall(m, (mid + 11, north_), (mid + 11, back), 0, 5.4, ao=0.6, **B)
@@ -119,7 +119,7 @@ def slopes_(m):
     lid(m, q, top, **B)
     m.flat([up(p, y) for p, y in ((q[0], 3.3), (q[1], 3.3), (q[1], top(*q[1])), (q[0], top(*q[0])))], [(0, 1, 2, 3)], **B)
     soffit(m, q, 3.3, color=(168, 158, 144), ao=0.45)
-    glass = m.glazing(2.1, 3.2, 1.95, 3.0, recess=0.05, mull=(0, 2.2), frame=(70, 66, 60), glass=(60, 72, 78), mirror=0.3, use=CIVIC, shop=True, level=0.02, cool=0.3)
+    glass = m.glazing(2.1, 3.2, 1.95, 3.0, recess=0.05, mull=(0, 2.2), frame=(70, 66, 60), glass=(60, 72, 78), mirror=0.3, use=OFFICE + ONE_ROOM, shop=True, level=0.02, cool=0.3)
     wall(m, (-5.9, -22.0), (6.8, -22.0), 0.1, 3.3, part=glass, cols=6, rows=1, color=(80, 76, 70), mat=METAL, ao=0.8)
 
 
@@ -251,7 +251,7 @@ def jail():
         for y0, y1 in ((2.9, 4.0), (8.3, 9.5)):
             wall(m, p, q, y0, y1, 0.14, part=strip, rows=1, color=(90, 96, 102), mat=METAL)
     # Public entrance: a glass corner under a deep pale fascia. A curved shield of white metal wraps round it over the doors.
-    hall = m.glazing(1.9, 3.2, 1.8, 3.05, recess=0.05, mull=(0, 1.6), frame=(60, 70, 76), glass=(50, 70, 80), mirror=0.35, use=CIVIC, shop=True, level=0.02)
+    hall = m.glazing(1.9, 3.2, 1.8, 3.05, recess=0.05, mull=(0, 1.6), frame=(60, 70, 76), glass=(50, 70, 80), mirror=0.35, use=OFFICE + ONE_ROOM, shop=True, level=0.02)
     for p, q in (((65.2, 38.6), (65.2, 46.0)), ((65.2, 46.0), (47.0, 46.0))):
         wall(m, p, q, -2.0, 9.4, 0.04, part=hall, rows=3, color=(60, 70, 76), mat=METAL)
     white = dict(color=(214, 218, 220), mat=CLADDING)

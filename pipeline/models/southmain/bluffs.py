@@ -285,7 +285,6 @@ def porch(p, q, coat, bodies):
 
 def chimney(p, q, coat, rnd, street):
     """A stack against a side wall or through the ridge."""
-    u0, v0, u1, v1 = q["body"]
     look = brick(120, 74, 58) if (rnd >> 20) % 3 or coat[0]["mat"] == WOOD else coat[0]
     side = (street + (1 if (rnd >> 22) % 2 else 3)) % 4
     f = p.faces(q["body"])[side]

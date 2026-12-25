@@ -83,7 +83,7 @@ vec3 envBRDF(vec3 f0, float rough, float nv) {
 #ifdef WET_GROUND
 uniform sampler2D tReflect;
 uniform mat4 uReflectMat;
-uniform vec4 uStreet;                    // strength, height of the mirror, angle of one of its pixels, its mip levels
+uniform vec4 uStreet;                    // strength, height of the mirror, angle of one of its pixels, -
 
 /** Slope of the rings that drops draw in standing water. */
 vec2 dropRings(vec2 p) {
@@ -110,7 +110,7 @@ vec4 streetMirror(vec3 world, vec3 V, vec3 N, float rough) {
   slope += (vec2(vnoise(world.xz * 21.0), vnoise(world.zx * 21.0 + 5.0)) - 0.5) * sigma * (1.0 - smoothstep(6.0, 30.0, dist));
   vec2 toward = normalize(V.xz + 1e-5);
   float jitter = vnoise(world.xz * 67.0) - 0.5;
-  float lod = clamp(log2(max(4.0 * sigma / float(LOOKS) * 1.3 * 2.0 * AWAY / (AWAY + dist) / uStreet.z, 1.0)), 0.0, uStreet.w);
+  vec2 blur = max(vec2(2.4 * max(V.y, 0.04), 10.4 / float(LOOKS)) * sigma * AWAY / (AWAY + dist) / uStreet.z, 1.0) / vec2(textureSize(tReflect, 0));
   vec4 sum = vec4(0.0);
   float all = 0.0;
   for (int i = 0; i < LOOKS; i++) {
@@ -121,7 +121,7 @@ vec4 streetMirror(vec3 world, vec3 V, vec3 N, float rough) {
     vec4 q = uReflectMat * vec4(world + r * AWAY, 1.0);
     vec2 uv = q.xy / q.w * 0.5 + 0.5, e = abs(uv - 0.5);
     float inside = (1.0 - smoothstep(0.44, 0.5, e.x)) * (1.0 - smoothstep(0.44, 0.5, e.y)) * step(0.0, q.w), w = exp(-0.5 * g * g);
-    if (inside > 0.0) sum += vec4(textureLod(tReflect, uv, lod).rgb, 1.0) * inside * w;
+    if (inside > 0.0) sum += vec4(textureGrad(tReflect, uv, vec2(blur.x, 0.0), vec2(0.0, blur.y)).rgb, 1.0) * inside * w;
     all += w;
   }
   return vec4(sum.rgb / max(sum.a, 1e-4), sum.a / all * uStreet.x * (1.0 - smoothstep(2.0, 5.0, abs(world.y - uStreet.y))));

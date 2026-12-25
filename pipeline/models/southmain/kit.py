@@ -14,20 +14,21 @@ from core import kit as core
 from core.kit import (  # noqa: F401
     BRICK, CHURCH, CIVIC, CLADDING, CONCRETE, CORRUGATED, DARK, FLATS, GLASS, HOTEL, HOUSE, LAMP, LATTICE, MATTE, METAL, OFFICE, PAINT, PARKING, PLANTING,
     SHOP, STONE, UP, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, Frame, MeshBuilder, Stamp, arch_shape, arches, blade, brick, ccw, cladding, column, concrete,
-    cone, crest, decks, equipment, flag, flatten, gable, grow, hip, house, ladder, lantern, letters, lettering, lid, look_of, mast, matte, merlons, metal, ngon, offset,
-    painted, paint, prism, quads, railing, roof, rosette, run, slopes, stairs, stone, sweep, tent, tone, turned, up, urn, walls, wood)
-from mesh_format import ALWAYS, LIGHTBOX, MIRROR, ONE_ROOM, POOL, SCREEN, SHOW  # noqa: F401
+    cone, crest, decks, equipment, flatten, gable, grow, hip, house, ladder, lantern, letters, lettering, lid, mast, matte, merlons, metal, offset,
+    painted, paint, prism, quads, railing, roof, rosette, run, slopes, stairs, stone, sweep, tone, turned, up, urn, walls, wood)
+from mesh_format import LIGHTBOX, ONE_ROOM, POOL, SCREEN  # noqa: F401
 
 box = shapely.box
 poly = shapely.Polygon
 BLACK, WHITE, IRON = paint(34, 35, 36), paint(214, 211, 203), paint(40, 42, 44)
-RED, BROWN, BUFF, PALE = brick(134, 74, 58), brick(112, 72, 58), brick(182, 154, 116), stone(204, 197, 182)
+RED, BUFF, PALE = brick(134, 74, 58), brick(182, 154, 116), stone(204, 197, 182)
 NIGHT = (24, 27, 29)  # unlit shop glass
 F32 = np.float32
 WARM = 10  # program of walls and ceilings in the light of warm lamps, see `on` in solid.frag.glsl
 # Kitchens, bars and halls that are still open when the shops beside them leave one lamp on: the ids of their plots.
 LATE = frozenset("""orpheum amelia arcaderow m299 m303 m327 m345 m363 m396 m410 m495 m531 m314 m520 m522 m618 g78 g106 slider_inn vance115 wiseacre bbq
     guss vault m516 central_station arrive caption_hyatt hyatt_centric powerhouse_cinema old_dominick""".split())
+EARLY = {"lorraine", "legacy"}  # the museum closes in the afternoon
 # What one sees behind the panes; a store with goods in the window where nothing is said. "cafe": a bar with half curtains.
 ROOM = (
     dict.fromkeys("m511 m515 m346 m414 m416".split(), "clothes")
@@ -35,7 +36,7 @@ ROOM = (
     | dict.fromkeys("""amelia m299 m303 m345 m363 m385 m396 m410 m495 m505 m492 m531 g106 g124 slider_inn vance115 wiseacre bbq guss arcaderow
         caption_hyatt arrive old_dominick central_station""".split(), "bar")
     | dict.fromkeys("""orpheum halloran m263 m311 m322 m371 m372 m387 m390 m413 m421 m431 m498 m500 m506 m508 m516 m518 m530 m574 m580 h115 g153 ambassador
-        hyatt_centric mobility_center chisca powerhouse_cinema candy_factory""".split(), "hall")
+        hyatt_centric mobility_center chisca powerhouse_cinema candy_factory lorraine legacy""".split(), "hall")
 )
 CROWDS = {"orpheum", "powerhouse_cinema", "halloran"}  # halls where people stand about before the show
 SEEDS = (0.89, 0.07)  # of the hundred, the two that offer every kind of room towards nearly all sides
@@ -157,12 +158,13 @@ def interior(f, bay, room, hours, n):
     if room in PAINTS and hours != "shut":
         use = SHOP if room == "bar" else CIVIC if name in CROWDS else OFFICE
         return use + ONE_ROOM, PAINTS[room][own % len(PAINTS[room])], own % 40 + k
-    together, sign = 2 if bay > 3.4 else 3, look != "hall" and own % 4 == 0
-    for want in ((hours, sign), (hours, False), (hours, look != "hall"), ("evening", False)):
+    together, sign = 2 if bay > 3.4 else 3, look != "hall" and own % 4 == 0 and len(seen) == 1  # one neon sign for one shop in four
+    for first, rest in (((hours, sign), (hours, False)), ((hours, False),) * 2, ((hours, look != "hall"),) * 2, (("evening", False),) * 2):
         for seed in SEEDS:
-            found = np.array([u for u in units(seed, nx, nz, look, *want) if u * together * bay < 1900])  # a file has room for 2048 m
-            if len(found):
-                return SHOP if late and look != "hall" else OFFICE, seed, found[(k // together + own) % len(found)] * together + k % together
+            lots = [[u for u in units(seed, nx, nz, look, *w) if u * together * bay < 1900] for w in (first, rest)]  # a file has room for 2048 m
+            if all(lots):
+                unit = np.array([lots[min(j, 1)][(j + own) % len(lots[min(j, 1)])] for j in k // together])
+                return SHOP if late and look != "hall" else OFFICE, seed, unit * together + k % together
     raise ValueError(f"{name}: no {room} to be seen from {nx}, {nz}")
 
 
@@ -274,7 +276,7 @@ def glass(f, s0, s1, h0, h1, out=0.0, cols=1, rows=1, frame=(46, 47, 48), tint=N
         room = ROOM.get(name, "store")
         if room == "clothes" and h * rows < 1.9:  # a figure needs its head
             room = "store"
-        hours = "late" if name in LATE else ("evening", "shut", "evening", "shut", "evening")[sum(map(ord, name)) % 5]
+        hours = "late" if name in LATE else "shut" if name in EARLY else ("evening", "shut", "evening", "shut", "evening")[sum(map(ord, name)) % 5]
         look |= dict(level=0.0055 if hours == "late" else 0.0045, cool=0.0 if room in ("bar", "cafe") else 1.0, blinds=0.0)
         if plain:
             look |= dict(shop=False, seed=0.37, use=SHOP, level=0.0 if hours == "shut" else round(look["level"] * 0.7, 4))
@@ -500,7 +502,6 @@ def stepped(L, h, parts):
 
 
 MOULD = [(0, 0), (0.1, 0.0), (0.1, 0.14), (0.2, 0.2), (0.2, 0.36), (0.5, 0.5), (0.84, 0.54), (0.84, 0.74), (1.0, 0.86), (1.0, 1.0), (0, 1.0)]
-CROWN = [(0, 0), (0.25, 0), (0.25, 0.3), (0.7, 0.45), (0.7, 0.7), (1.0, 0.85), (1.0, 1.0), (0, 1.0)]
 
 
 def cornice(f, h, tall, out, look, s0=0.0, s1=None, brackets=0.0, dentils=0.0, profile=MOULD, caps=True, size=0.16, at=0.0):
@@ -536,13 +537,6 @@ def pent(f, h, rise, out, look, s0=0.0, s1=None, eave=0.16, soffit=(96, 84, 70),
     if ridge:
         f.blocks([(s0, s1, h + rise - 0.06, h + rise + 0.12)], 0.1, -0.12, faces="flrtb", **tone(look, 0.9))
     f.studs(f.row(0.6, s0, s1, 0.1, ends=True), 0.1, h - eave - 0.14, h - eave, out * 0.9, faces="flrb", color=soffit, mat=WOOD)
-    return f
-
-
-def finials(f, S, h, tall, look, out=-0.15):
-    """Urns or balls standing on a parapet."""
-    f_urn = Stamp(lambda b: urn(b, tall, **look))
-    f_urn.press(f.b, f, S, h, out)
     return f
 
 

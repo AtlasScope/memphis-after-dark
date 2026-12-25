@@ -95,8 +95,9 @@ def lowenstein_wh(p):
         W.pane(m + 0.2, r, 0.75, 3.3, -0.7, (1, 1), bar=0.07, frame=frame, shop=True, use=OFFICE, level=0.014)
         for a, c in ((q, m - 0.2), (m + 0.2, r)):
             W.pane(a, c, 3.3, s1, -0.7, (2, 1), bar=0.06, frame=frame, use=OFFICE)
+        W.blocks([(m - 0.2, m + 0.2, 0.75, s1)], -0.64, -0.75, faces="flr", **paint(*frame))
         POST.press(b, W, [m], g, -0.42, (s1 - g) / 5.0)
-        W.blocks([(q, r, s1, s1 + 0.9)], 0.05, -0.75, faces="fb", **tan)
+        W.blocks([(q, r, s1, s1 + 0.9)], 0.05, -0.75, faces="fbt", **tan)
         # Second storey: two arches in white surrounds.
         arches(W, [q + 1.33, r - 1.33], 1.7, 8.0, s1 + 0.9, s2 - 0.55, s1 + 1.05, 0.35, white, dict(mull=(1, 2), bar=0.07, frame=frame, use=OFFICE, color=white["color"]), (0.2, 0.09, tone(white, 1.03)), s0=q, s1=r, reveal=white, out=-0.25)
         # Third and fourth storeys: paired windows under one great arch.
@@ -136,10 +137,10 @@ def lowenstein_wh(p):
     W.blocks([(q - 0.1, r + 0.1, s4 - 0.55, s4) for q, r in pier], 0.24, 0.0, **terra)
     # Bands, bracketed cornices, the arcade of the top storey.
     line = [(-u, v), (-u, -v)]
-    run(b, line, [(0.12, 0), (0.4, 0.3), (0.55, 0.36), (0.55, 0.6), (0.7, 0.78), (0.7, 0.92), (0, 1.0)], s1, **tan)
+    run(b, line, [(0, 0), (0.12, 0), (0.4, 0.3), (0.55, 0.36), (0.55, 0.6), (0.7, 0.78), (0.7, 0.92), (0, 1.0)], s1, **tan)
     W.studs(W.row(0.52), 0.24, s1 + 0.08, s1 + 0.34, 0.5, 0.1, **tone(tan, 0.9))
-    run(b, line, [(0.12, 0), (0.3, 0.2), (0.45, 0.28), (0.45, 0.5), (0.6, 0.62), (0, 0.72)], s2 - 0.6, **tan)
-    run(b, line, [(0.1, 0), (0.15, 0.25), (0.45, 0.45), (0.65, 0.5), (0.65, 0.72), (0.75, 0.85), (0, 0.95)], s4 - 0.1, **white)
+    run(b, line, [(-0.3, 0), (0.12, 0), (0.3, 0.2), (0.45, 0.28), (0.45, 0.5), (0.6, 0.62), (-0.22, 0.74)], s2 - 0.6, **tan)
+    run(b, line, [(-0.2, 0), (0.1, 0), (0.15, 0.25), (0.45, 0.45), (0.65, 0.5), (0.65, 0.72), (0.75, 0.85), (-0.12, 1.0)], s4 - 0.1, **white)
     for (q, r), n in zip(bay, (3, 6, 3)):
         w = (r - q) / n
         c = [q + w * (k + 0.5) for k in range(n)]
@@ -148,7 +149,7 @@ def lowenstein_wh(p):
     W.blocks([(q, r, s5 + 0.1 + 0.55 * k, s5 + 0.1 + 0.55 * (k + 1)) for q, r in pier for k in range(0, 6, 2)], 0.08, -0.5, faces="flr", **red)
     W.blocks([(q, r, s5 + 0.1 + 0.55 * k, s5 + 0.1 + 0.55 * (k + 1)) for q, r in pier for k in range(1, 6, 2)], 0.08, -0.5, faces="flr", **white)
     W.wall(0, L, fr, 24.2, 0.02, **tone(white, 0.88))
-    run(b, line, [(0, 0), (0.16, 0.04), (0.16, 0.18), (0, 0.22)], fr, **white)
+    run(b, line, [(-0.12, 0), (0, 0), (0.16, 0.04), (0.16, 0.18), (0, 0.22)], fr, **white)
     letters(W, "B.LOWENSTEIN & BROS", L / 2, 23.35, 0.62, tone(white, 1.05), "alfa-slab-one", 0.0, spacing=0.03, out=0.14, depth=0.13, side=(168, 160, 144))
     W.wall(0, L, 24.2, top, **red)
     run(b, line, [(0, 0), (0.12, 0.03), (0.12, 0.2), (-0.35, 0.25)], top - 0.08, **tone(tan, 0.95))
@@ -275,7 +276,7 @@ def mbt(p):
             q, r = w * k + 0.65, w * (k + 1) - 0.65
             if k in (0, 3):  # a door in the outer bays of both fronts, under a canopy
                 f.shop(q, r, 3.5, 0.55, 0.1, 0.0, 1, ((q + r) / 2, 1.9), (190, 192, 190), granite, granite, use=OFFICE, level=0.02, number="44" if f is W else None)
-                f.blocks([(q, r, 3.5, 4.1)], 0.0, -0.6, faces="fb", **granite)
+                f.blocks([(q, r, 3.5, 4.1)], 0.0, -0.6, faces="fbt", **granite)
                 f.pane(q, r, 4.1, base - 1.0, -0.55, (3, 3), bar=0.07, frame=(196, 198, 192), use=OFFICE, blinds=0.8)
             else:
                 h = f.highest(q, r)
@@ -298,9 +299,9 @@ def mbt(p):
     g = N.lowest(0, N.L)
     x = lambda u: u1 - u
     N.wall(0, x(-11.85), 9.0, top, **painted_)
-    N.wall(x(-11.85), N.L, 12.8, top, out=0.02, **tone(cream, 0.72))
+    N.wall(x(-11.85), N.L, 12.8, top, **tone(cream, 0.72))
     N.wall(x(-11.85), N.L, 9.0, 12.8, **tone(painted_, 1.08))
-    N.wall(0, N.L, g - 1, 9.0, out=0.05, **brick(180, 168, 138))
+    N.blocks([(0, N.L, g - 1, 9.0)], 0.05, 0.0, faces="flrt", **brick(180, 168, 138))
     N.blocks([(0, N.L, h, h + 0.18) for h in (8.85, 5.9, 3.0)], 0.1, 0.0, faces="ftb", **matte(150, 136, 108))
     N.win(x(9.7), x(7.35), 13.6, 13.6 + 8 * step, 16, 1, dict(w=2.2, h=1.6, mull=(1.1, 0), bar=0.07, recess=0.05, frame=(206, 210, 204), glass=(36, 60, 64), use=OFFICE, blinds=0.7, level=0.01), out=0.03, **pale)
     E.wall(0, E.L, E.lowest(0, E.L) - 1, base, **tone(cream, 0.9))
@@ -333,7 +334,7 @@ def mbt(p):
                 f.wall(w * k, w * (k + 1), y, y + 3.9, **panel)
                 f.pane(w * k + 0.18, w * (k + 1) - 0.18, y + 0.35, y + 2.75, 0.02, (3, 1), bar=0.06, frame=(58, 68, 80), use=OFFICE, blinds=0.2, color=panel["color"])
         f.wall(0, f.L, 3.9 * floors, h, **panel)
-        f.blocks([(w * k - 0.09, w * k + 0.09, g, h) for k in range(n + 1)], 0.16, 0.0, faces="flr", **dark)
+        f.blocks([(w * k - 0.09, w * k + 0.09, g, h) for k in range(n + 1)], 0.16, 0.0, faces="flri", **dark)
         f.blocks([(0, f.L, h - 0.35, h + 0.05), (0, f.L, 3.75, 4.05)], 0.2, 0.0, faces="ftb", **dark)
         for i in (1, 2, 3):
             if not (i == 3 and floors == 3):
@@ -349,7 +350,7 @@ def mbt(p):
     for f in p.faces(low):
         f.wall(0, f.L, -1.5, 9.5, **matte(182, 178, 170))
     roof(b, low, 9.0, 9.5, 0.25, (190, 188, 182), matte(182, 178, 170))
-    equipment(d, rect(14, -10, 22, 10), 12.0, 3, 0.4, big=False)
+    equipment(d, rect(13.8, -11, 22.2, -0.5), 12.0, 3, 0.8, big=False)
     p.place((u0, v0, u1, v1), 50)
     p.clear((u0, v0, 32, 11.6))
 

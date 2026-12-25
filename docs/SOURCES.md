@@ -31,7 +31,7 @@ Street traffic, trains, people, lit windows, power flows and most lighting are *
 
 ### Files under the ODbL
 
-These files in `public/data` are databases derived from OpenStreetMap, Overture or adsb.lol. They are offered under the ODbL 1.0, not under the licence of the program code: `buildings/`, `roads/`, `light/`, `trees/`, `grid/`, `air/`, and the names and outlines in `river/` and `ground/`. The scripts in `pipeline/` show how they were derived.
+These files in `public/data` are databases derived from OpenStreetMap, Overture or adsb.lol. They are offered under the ODbL 1.0, not under the licence of the program code: `buildings/`, `roads/`, `light/`, `trees/`, `grid/`, `air/`, and the names and outlines in `ground/`. The files in `river/` hold only CC0 and public domain data. The scripts in `pipeline/` show how they were derived.
 
 ## What the scene is built from
 

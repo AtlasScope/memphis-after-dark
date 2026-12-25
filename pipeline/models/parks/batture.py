@@ -9,46 +9,57 @@ import tom_lee  # noqa: E402
 
 BASALT, BASALT_TOP = (58, 57, 58), (40, 40, 42)
 GRANITE = (52, 50, 50)
+PATINA = (96, 74, 55)  # brown bronze: a skin of patina with some shine of the metal below
+
+
+def skin(b, lo, hi, way, **kw):
+    """A strip between two lines of points, smooth along its length, that looks towards `way`."""
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+    n = np.cross(np.gradient((lo + hi) / 2, axis=0), hi - lo)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    n *= np.sign((n * way).sum(1).mean()) or 1.0
+    k = len(lo)
+    tri = [q for i in range(k - 1) for q in ((i, i + 1, k + i + 1), (i, k + i + 1, k + i))]
+    p = np.concatenate([lo, hi])
+    if np.dot(np.cross(p[tri[0][1]] - p[tri[0][0]], p[tri[0][2]] - p[tri[0][0]]), n[0]) < 0:
+        tri = [q[::-1] for q in tri]
+    b.add(p, np.concatenate([n, n]), tri, mat=CLADDING, **kw)
 
 
 def skiff(b, L=4.5, W=1.22, H=0.52):
-    """Flat-bottomed boat along x with the bow at +x, gunwale at y = 0."""
-    n = 13
+    """Flat-bottomed boat along x with the bow at +x, gunwale at y = 0: three planks to a side, each lapped over the one below."""
+    n = 17
     t = np.linspace(-1, 1, n)
     half = W / 2 * np.where(t < 0, 0.80 + 0.20 * np.cos(t * 1.5), np.cos(t * np.pi / 2 * 0.985) ** 0.62)
     top = 0.03 + 0.24 * np.maximum(t, 0) ** 2.2 + 0.06 * np.maximum(-t, 0) ** 2
     foot = -H + 0.30 * np.maximum(t, 0) ** 3.0
     x = t * L / 2
-    side = []
+    line = lambda s, f, lap, tight=1.0: np.stack([x + 0.12 * f * np.maximum(t, 0) ** 3, foot + (top - foot) * f, s * (half * (0.80 + 0.20 * f) * tight + lap)], 1)
     for s in (-1, 1):
-        rows = []
-        for f in (0.0, 0.34, 0.67, 1.0):
-            y = foot + (top - foot) * f
-            z = s * half * (0.80 + 0.20 * f)
-            rows.append(np.stack([x + 0.12 * f * np.maximum(t, 0) ** 3, y, z], 1))
-        side.append(rows)
-        for r in range(3):
-            for k in range(n - 1):
-                v = [rows[r][k], rows[r][k + 1], rows[r + 1][k + 1], rows[r + 1][k]]
-                lip = np.array([0, 0, s * 0.012 * r])
-                v = [q + lip for q in v]
-                quad(b, v if s > 0 else v[::-1], color=BRONZE, mat=PAINT, ao=0.55 + 0.22 * r)
-                w = [q * [1, 1, 0.93] + [0, 0.02, 0] for q in v]
-                quad(b, w[::-1] if s > 0 else w, color=(56, 46, 34), mat=PAINT, ao=0.4 + 0.2 * r)
-        b.tube(rows[3] + [0, 0.01, 0], 0.028, sides=6, color=(88, 70, 48), mat=PAINT)
-    for k in range(n - 1):
-        v = [side[1][0][k], side[1][0][k + 1], side[0][0][k + 1], side[0][0][k]]
-        quad(b, v, color=(48, 40, 30), mat=PAINT, ao=0.4)
-        quad(b, [q + [0, 0.03, 0] for q in v], both=True, color=(52, 43, 32), mat=PAINT, ao=0.4)
-    v = [side[1][0][0], side[0][0][0], side[0][3][0], side[1][3][0]]
-    quad(b, v, both=True, color=BRONZE, mat=PAINT)
-    for c, w in ((-1.55, 0.26), (-0.35, 0.24), (1.15, 0.24)):
-        h = np.interp(c, x, half) * 0.9
-        b.box((c, -0.13, 0), (w, 0.035, h * 2), color=(84, 66, 46), mat=PAINT)
+        out, up_ = np.array([0, 0.1, s]), np.array([0.0, 1, 0])
+        for r, (f0, f1) in enumerate(((0.0, 0.34), (0.34, 0.67), (0.67, 1.0))):
+            lap = 0.014 * r
+            skin(b, line(s, f0, lap), line(s, f1, lap), out, color=(88, 67, 49), ao=0.62 + 0.18 * r)
+            skin(b, line(s, f0, lap, 0.94), line(s, f1, lap, 0.94), -out, color=(74, 57, 43), ao=0.42 + 0.2 * r)
+            if r:  # the lap itself, below outside and above inside
+                skin(b, line(s, f0, lap - 0.014), line(s, f0, lap), -up_, color=(60, 47, 36), ao=0.5)
+                skin(b, line(s, f0, lap - 0.014, 0.94), line(s, f0, lap, 0.94), up_, color=(74, 57, 43), ao=0.5)
+        rail = line(s, 1.0, 0.014)
+        b.tube(rail + [0, 0.012, 0], 0.03, sides=6, color=(112, 87, 62), mat=CLADDING)
+    skin(b, line(-1, 0.0, 0), line(1, 0.0, 0), (0, -1.0, 0), color=(66, 51, 39), ao=0.5)
+    skin(b, line(-1, 0.0, 0) + [0, 0.03, 0], line(1, 0.0, 0) + [0, 0.03, 0], (0, 1.0, 0), color=(70, 54, 41), ao=0.45)
+    a, c = line(-1, 0.0, 0)[0], line(1, 0.0, 0)[0]
+    e, d = line(-1, 1.0, 0.028)[0], line(1, 1.0, 0.028)[0]
+    quad(b, [a, c, d, e], both=True, color=(88, 67, 49), mat=CLADDING)
+    bow0, bow1 = np.array([x[-1] - 0.02, foot[-1] - 0.03, 0]), np.array([x[-1] + 0.16, top[-1] + 0.09, 0])
+    b.beam(bow0, bow1, 0.12, 0.09, up=(1, 0, 0), caps=True, color=(100, 78, 57), mat=CLADDING)
+    for c_, w in ((-1.55, 0.26), (-0.35, 0.24), (1.15, 0.24)):
+        h = np.interp(c_, x, half) * 0.9
+        b.box((c_, -0.13, 0), (w, 0.035, h * 2), color=(98, 76, 55), mat=CLADDING)
     return b
 
 
-def swell(b, a, c, w, h, seed, n=26, m=9, color=(66, 54, 40)):
+def swell(b, a, c, w, h, seed, n=26, m=9, color=(104, 91, 69)):
     """Bronze water: a low heap of waves from a to c (x, z), w wide, h high in the middle."""
     a, c = np.asarray(a, float), np.asarray(c, float)
     d = c - a
@@ -80,7 +91,29 @@ def swell(b, a, c, w, h, seed, n=26, m=9, color=(66, 54, 40)):
     e = np.cross(v[tri[k][1]] - v[tri[k][0]], v[tri[k][2]] - v[tri[k][0]])
     if e[1] < 0:
         tri = [t[::-1] for t in tri]
-    b.add(v, nr.reshape(-1, 3), tri, color=color, mat=PAINT, ao=np.clip(0.6 + v[:, 1] / max(h, 0.1) * 0.4, 0.5, 1))
+    b.add(v, nr.reshape(-1, 3), tri, color=color, mat=CLADDING, ao=np.clip(0.6 + v[:, 1] / max(h, 0.1) * 0.4, 0.5, 1))
+
+
+def wreck(b):
+    """What is left of the side of the towboat: planks edge to edge that lean back together, their ends torn into splinters."""
+    rng = np.random.default_rng(1925)
+    side, w = np.array([0.76, 0, -0.65]), 0.232
+    for k in range(11):
+        foot = np.array([-3.15, 0.0, -1.70]) + side * w * k
+        high = 0.75 + 1.75 * np.exp(-(((k - 3.0) / 3.0) ** 2)) + rng.uniform(-0.22, 0.22)
+        lean = np.array([-0.40 + 0.012 * k, 1.0, -0.42]) / np.linalg.norm([-0.40 + 0.012 * k, 1.0, -0.42])
+        out = np.cross(side, lean)
+        out *= np.sign(out[1]) * 0.034 / np.linalg.norm(out)
+        u = np.array([0.0, 0.17, 0.34, 0.52, 0.70, 0.86, 1.0])
+        tip = high - np.array([0.10, 0.0, 0.26, 0.06, 0.33, 0.12, 0.30])[:: 1 if k % 2 else -1] * rng.uniform(0.6, 1.5, 7)
+        shade = np.array((86, 68, 50)) * rng.uniform(0.80, 1.08)
+        at = lambda i, h, o: foot + side * (w - 0.007) * u[i] + lean * h + o
+        for i in range(6):
+            for o in (out, -out):
+                toward(b, [at(i, 0, o), at(i + 1, 0, o), at(i + 1, tip[i + 1], o), at(i, tip[i], o)], o, color=shade, mat=CLADDING, ao=(0.55, 0.55, 1, 1))
+            quad(b, [at(i, tip[i], out), at(i + 1, tip[i + 1], out), at(i + 1, tip[i + 1], -out), at(i, tip[i], -out)], both=True, color=shade * 1.35, mat=CLADDING)
+        for i, s in ((0, -1), (6, 1)):
+            toward(b, [at(i, 0, out), at(i, 0, -out), at(i, tip[i], -out), at(i, tip[i], out)], side * s, color=shade * 0.8, mat=CLADDING, ao=0.7)
 
 
 def memorial(b, f):
@@ -89,35 +122,23 @@ def memorial(b, f):
     for x, w in ((-1.25, 0.72), (0.0, 0.62), (1.25, 0.72)):
         b.box((x, 0.60, 0), (w, 1.24, 0.66), color=GRANITE, mat=STONE)
     b.box((0, 0.07, 0), (3.7, 0.14, 1.15), color=(70, 67, 65), mat=STONE)
-    swell(b, (-1.95, 0.0), (1.95, 0.0), 1.25, 0.34, 1.0)
+    cast = MeshBuilder("cast")
     boat = MeshBuilder("boat")
     skiff(boat)
-    b.merge(boat, offset=(0, top, 0), yaw=np.pi)
+    cast.merge(boat, offset=(0, top, 0), yaw=np.pi)
     # A sill of bronze water between the stones and the hull
     sill = MeshBuilder("sill")
     swell(sill, (-2.0, 0.0), (2.0, 0.0), 1.30, 0.26, 4.0)
-    b.merge(sill, offset=(0, 1.14, 0))
-    b.box((0, 1.19, 0), (3.5, 0.10, 0.80), color=(60, 49, 36), mat=PAINT)
-    bronze(b, "lee", 3600, at=(-0.75, top + 0.06, -0.30), scale=1.12, turn=180)
-    # The man in the water, and what is left of the towboat behind him
-    swell(b, (-3.5, -2.35), (0.9, -2.35), 2.1, 0.26, 2.2)
-    bronze(b, "rescued", 3200, at=(-0.80, 0.18, -2.05), scale=1.12, turn=180)
-    rng = np.random.default_rng(1925)
-    for k in range(9):
-        x = -3.05 + 0.20 * k + rng.uniform(-0.04, 0.04)
-        h = 0.95 + 1.45 * np.exp(-((k - 2.5) / 2.2) ** 2) + rng.uniform(-0.25, 0.3)
-        p, q = np.array([x, 0.0, -1.75 - 0.17 * k]), np.array([x - 0.42 + rng.uniform(-0.1, 0.1), h, -2.15 - 0.17 * k + rng.uniform(-0.12, 0.12)])
-        d = (q - p) / np.linalg.norm(q - p)
-        w = 0.24
-        side = np.array([0.76, 0, -0.65]) * w / 2
-        face = np.cross(side, d)
-        face = face / np.linalg.norm(face) * 0.035
-        tipa, tipb = q - d * rng.uniform(0.0, 0.35), q - d * rng.uniform(0.0, 0.35)
-        for o in (face, -face):
-            v = [p - side + o, p + side + o, tipb + side + o, tipa - side + o]
-            quad(b, v, both=False, color=np.array(BRONZE) * rng.uniform(0.85, 1.15), mat=PAINT) if np.dot(np.cross(v[1] - v[0], v[2] - v[0]), o) > 0 else quad(b, v[::-1], color=np.array(BRONZE) * rng.uniform(0.85, 1.15), mat=PAINT)
-        quad(b, [p - side + face, p - side - face, tipa - side - face, tipa - side + face], both=True, color=BRONZE, mat=PAINT)
-        quad(b, [p + side + face, p + side - face, tipb + side - face, tipb + side + face], both=True, color=BRONZE, mat=PAINT)
+    cast.merge(sill, offset=(0, 1.14, 0))
+    cast.box((0, 1.19, 0), (3.5, 0.10, 0.80), color=(92, 78, 56), mat=CLADDING)
+    bronze(cast, "lee", 3600, at=(-0.75, top + 0.06, -0.30), scale=1.12, turn=180, color=PATINA, mat=CLADDING)
+    # The man in the water, his skin paler and greener, and what is left of the towboat behind him
+    swell(cast, (-3.5, -2.35), (0.9, -2.35), 2.1, 0.26, 2.2)
+    bronze(cast, "rescued", 3200, at=(-0.80, 0.18, -2.05), scale=1.12, turn=180, color=(114, 101, 80), mat=CLADDING)
+    wreck(cast)
+    # The satin material draws sheets of facade: one point in the middle of a sheet has neither joint nor change of tone
+    cast.uv = [np.tile([0.625, 1.3], (len(u), 1)) for u in cast.uv]
+    b.merge(cast)
     # Plates with the bare facts on both long sides
     for z, r in ((0.335, 1), (-0.335, -1)):
         for x, lines in ((-1.25 * r, ("TOM LEE", "1885 - 1952")), (1.25 * r, ("8 MAY 1925", "32 LIVES SAVED"))):

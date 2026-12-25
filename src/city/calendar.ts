@@ -1,8 +1,9 @@
 /**
  * What is on in Memphis: events that keep an hour and have a place to see them from. The scene follows the same dates
- * (world/Festive.ts, gameNights.ts, rail.ts), so whoever goes there finds what the list promises.
+ * (world/Festive.ts, gameNights.ts, rail.ts, celebrations.ts), so whoever goes there finds what the list promises.
  */
 import { formatTime, fromLocal, localParts } from '../core/time'
+import { showsBetween } from './celebrations'
 import { tipOff } from './gameNights'
 import type { Levers } from './levers'
 import type { Source } from './places'
@@ -34,19 +35,16 @@ export interface Occasion {
   source: Source
 }
 
-const SATURDAY = 6
-
-/** The same hour on every date from the first to the last, or on one weekday only. */
+/** The same hour on every date from the first to the last. */
 const every =
-  (hour: number, minute: number, first: Day, last?: Day, weekday?: number) =>
+  (hour: number, minute: number, first: Day, last?: Day) =>
   (from: number, to: number): number[] => {
     const out: number[] = []
     const p = localParts(from)
     for (let i = 0; ; i++) {
       const ms = fromLocal(p.year, p.month, p.day + i, hour, minute)
       if (ms >= to) return out
-      const on = weekday === undefined || new Date(Date.UTC(p.year, p.month - 1, p.day + i)).getUTCDay() === weekday
-      if (on && ms >= from && ms >= fromLocal(...first) && (!last || ms < fromLocal(last[0], last[1], last[2] + 1))) out.push(ms)
+      if (ms >= from && ms >= fromLocal(...first) && (!last || ms < fromLocal(last[0], last[1], last[2] + 1))) out.push(ms)
     }
   }
 
@@ -81,16 +79,6 @@ export const OCCASIONS: readonly Occasion[] = [
     what: { label: 'The last light show of the night on the M bridge', place: 'm-bridge' },
     at: every(22, 30, [2018, 10, 27]),
     source: { name: 'Signify, Mighty Lights', url: 'https://www.signify.com/en-us/blog/archive/showcase/mighty-lights' },
-  },
-  {
-    what: {
-      label: 'Fireworks over AutoZone Park',
-      place: 'autozone-park',
-      view: { from: [1190, -440, 46], to: [1040, -250, 78], fov: 58 },
-      text: 'On Saturdays at eight while the ballpark is lit up for the holidays, until January 3.',
-    },
-    at: every(20, 0, [2026, 11, 21], [2027, 1, 3], SATURDAY),
-    source: { name: 'Memphis Redbirds, Deck the Diamond', url: 'https://www.milb.com/memphis/events/deck-the-diamond/calendar' },
   },
   {
     what: { label: 'Tip-off at FedExForum', place: 'fedexforum' },
@@ -135,9 +123,15 @@ const trains = (from: number, to: number): Moment[] =>
       text: `Amtrak's City of New Orleans, once a day each way. It stays until ${formatTime(c.leaves)}.`,
     }))
 
+/** Every show the scene fires, from a little before its first shell. The one at midnight on Beale Street goes with the record drop. */
+const fireworks = (from: number, to: number): Moment[] =>
+  showsBetween(from, to)
+    .filter((s) => s.site !== 'landing')
+    .map((s) => ({ ms: s.ms - 20000, known: s.ms, label: s.name, basis: s.basis, view: s.view, text: s.text }))
+
 /** Everything between two moments, in order. */
 export function occasions(from: number, to: number): Moment[] {
-  const out = trains(from, to)
+  const out = [...trains(from, to), ...fireworks(from, to)]
   for (const { what, at } of OCCASIONS) for (const ms of at(from, to)) out.push({ ...what, ms, basis: 'simulated' })
   return out.sort((a, b) => a.ms - b.ms)
 }

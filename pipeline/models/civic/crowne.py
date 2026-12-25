@@ -17,7 +17,7 @@ def build(m, f):
     kw = dict(color=WHITE, mat=CONCRETE)
     ring = rect(W, S, E, N)
     rooms = m.glazing(3.67, STOREY, 3.5, 1.45, lift=0.18, recess=0.16, mull=(1.75, 0), bar=0.05, frame=(52, 50, 52), use=HOTEL, blinds=0.6, seed=0.09)
-    low = m.glazing(3.67, FIRST, 3.2, 2.9, lift=-0.2, recess=0.5, mull=(1.6, 0), bar=0.06, frame=(60, 50, 50), use=HOTEL, shop=True, level=0.014, cool=0.0)
+    low = m.glazing(3.67, FIRST, 3.2, 2.9, lift=-0.2, recess=0.5, mull=(1.6, 0), bar=0.06, frame=(60, 50, 50), use=HOTEL + ONE_ROOM, shop=True, level=0.014, cool=0.0)
     for i in (0, 2):
         a, c = side(ring, i)
         wall(m, a, c, FOOT, 0.0, color=BASE_C, mat=BRICK)
@@ -53,7 +53,7 @@ def build(m, f):
     equipment_on(f, [(-22.0, -6.6, 1.0, 1.0, 0.7), (-22.2, -4.0, 0.9, 0.9, 0.6), (-13.8, -6.6, 1.1, 1.1, 0.6), (8.6, -6.6, 1.0, 1.0, 0.6), (16.0, -6.6, 1.0, 1.0, 0.6), (23.4, -6.7, 1.1, 1.1, 0.6)], ROOF)
     # Low halls: the restaurant towards the garden, glass between white beams in its roof, and the kitchen behind.
     hall = rect(4.2, -22.1, 20.8, S)
-    big = m.glazing(3.3, 3.7, 2.9, 2.6, recess=0.25, mull=(1.45, 1.9), bar=0.05, frame=(70, 60, 58), use=SHOP, shop=True, level=0.016, cool=0.0)
+    big = m.glazing(3.3, 3.7, 2.9, 2.6, recess=0.25, mull=(1.45, 1.9), bar=0.05, frame=(70, 60, 58), use=SHOP + ONE_ROOM, shop=True, level=0.016, cool=0.0)
     for i in (0, 1, 3):
         a, c = side(hall, i)
         wall(m, a, c, FOOT, 0.4, color=BASE_C, mat=BRICK)

@@ -29,7 +29,7 @@ Every step needs the ones above it.
 | 6. Streets and rails | `roads.py`, `rail_paths.py` | `roads/`, `rail/` |
 | 7. Trees | `tree_atlas.py`, `tree_canopy.py`, `trees.py` | `trees/` |
 | 8. Light | `lights.py`, `lamp_scan.py`, `lightmap.py`, `feeders.py`, `festive.py`, `glow.py` | `light/` |
-| 9. Power | `grid_lidar.py`, `grid_towers.py`, `grid.py`, `grid_load.py` | `grid/`, tables in `src/city/` |
+| 9. Power | `grid_lidar.py`, `grid_steel.py`, `grid_towers.py` (with `grid_match.py`), `grid.py`, `grid_load.py` | `grid/`, tables in `src/city/` |
 | 10. What moves | `river_traffic.py`, `air_traffic.py`, `traffic_flows.py`, `traffic.py`, `traffic_tables.py`, `space.py` | `river/`, `air/`, `traffic/`, `space/` |
 | 11. Sky | `sky.py`, `planets.py` | `sky/`, `src/geo/` |
 

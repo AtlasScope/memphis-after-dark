@@ -99,3 +99,13 @@ def along(path, step, start=0.0, end=0.0):
     k = np.clip(np.searchsorted(s, at, side="right") - 1, 0, len(seg) - 1)
     d = np.diff(p, axis=0)[k] / np.maximum(seg[k], 1e-9)[:, None]
     return pts, d
+
+
+def plant_part(e, n):
+    """Phase of that part of the power plant's grounds in which (east, north) lies. They were cleared piece by piece, as the
+    satellite images from September 2025 to October 2026 show: the pads of the old station first, the south-west corner last."""
+    if n < -18250:
+        return "pp_corner" if e < 1745 else "pp_south"
+    if e > 2024:
+        return "pp_south" if n < -18190 else "pp_east"
+    return "pp_west" if e < 1690 or (e < 1800 and n > -17952) else "pp_temp"

@@ -2,7 +2,7 @@
 old warehouse, the South Line flats, Central BBQ and the brewery on B.B. King Boulevard."""
 from southmain.kit import *  # noqa: F403
 from southmain.site import landmark
-from southmain.row import body, front
+from southmain.row import front
 
 CREAM = stone(196, 188, 168)
 STEEL = paint(40, 42, 46)
@@ -235,7 +235,7 @@ def powerhouse(p):
             canopy(f, 0.4, f.L - 0.4, 3.6, 1.9, 0.5, tar, lamps=4)
             f.text("CINEMA", f.L / 2, 3.68, 0.36, 1.93, "archivo-black", spacing=0.12, color=(255, 150, 44), mat=LIGHTBOX, light=0.03, prog=WITH_POWER, depth=0.05)
     walls(p.b, rect(21.1, -15.6, 35.5, -3.3), 8.35, 8.7, **tar)
-    lid(p.b, rect(21.1, -15.6, 35.5, -3.3), 8.7, **tar)
+    lid(p.b, rect(21.1, -15.6, 35.5, -3.3), 8.7, color=(209, 201, 192))
     flatten(p.b, box(21.1, -15.6, 35.5, -3.3), lambda q: np.stack([q[:, 0], np.full(len(q), 8.35), -q[:, 1]], 1), -UP, True, color=(150, 146, 138), mat=PAINT, ao=0.55)
     # New halls towards Front Street: brick with a stepped parapet, dark panels like blind windows, the upright CINEMA.
     P = lambda *q: [p.local(*x) for x in q]

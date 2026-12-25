@@ -162,7 +162,8 @@ void main() {
       float dt = (b - a) / float(N);
       vec3 up = skyRadiance(vec3(0.0, 1.0, 0.0));
       vec3 side = 0.5 * (skyRadiance(normalize(vec3(dir.x, 0.12, dir.z))) + skyRadiance(normalize(vec3(-dir.x, 0.12, -dir.z))));
-      float jitter = hash12(gl_FragCoord.xy);
+      // Neighbouring pixels start at evenly spread places, so that a little blur is enough to smooth the steps away.
+      float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       // Long strides through clear air, short ones from just before the edge of a cloud: that is where all the light is.
       float t = a + jitter * dt, stride = dt;
       int empty = 0;

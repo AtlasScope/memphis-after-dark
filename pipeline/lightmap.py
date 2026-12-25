@@ -660,8 +660,7 @@ def main():
 
 def far_map(out, shops, quality):
     """The whole region at 40 m. The app shows 0.55 of this map, and the rest as a dot under each lamp, so that distant streets
-    stay strings of dots. Only 0.2 of the light of floodlights is drawn as dots, the bright middle of their wide pools, so it
-    is stored that much stronger."""
+    stay strings of dots. The wide pools of floodlights are not in it: 40 m would smear them, and lamp.vert.glsl draws them."""
     planes, wide = np.zeros((5, 1024, 1024)), np.zeros((3, 1024, 1024))
     planes[3:] = 1
     for y in range(8):
@@ -681,7 +680,7 @@ def far_map(out, shops, quality):
             if f.exists():
                 planes[3][at], planes[4][at] = np.load(f)
     np.save(RAW / "light_far.npy", planes.astype(np.float32))
-    planes[:3] += wide * (0.8 / 0.55 - 1)
+    planes[:3] = np.maximum(planes[:3] - wide, 0)
     b = encode(list(planes), out / "far.webp", quality)
     stamp(f"far: {b} bytes, means " + " ".join(f"{p.mean():.3f}" for p in planes))
 

@@ -42,8 +42,8 @@ def elvis_plaza(bl):
     strips = shapely.union_all([rays, ring]).intersection(ground)
     steps = shapely.Point(centre).buffer(4.1)
     lift = lambda k: lambda e, n: flat(e, n) + k
-    paved(f, bl, ground.difference(strips).difference(steps), lift(0.05), 2.4, color=TAN, mat=CONCRETE)
-    paved(f, bl, strips.difference(steps), lift(0.055), 2.4, color=(108, 64, 54), mat=BRICK)
+    paved(f, bl, ground.difference(strips).difference(steps), lift(0.05), 1.2, color=TAN, mat=CONCRETE)
+    paved(f, bl, strips.difference(steps), lift(0.055), 1.2, color=(108, 64, 54), mat=BRICK)
     kw = {"color": (150, 134, 110), "mat": CONCRETE}
     for k, r in enumerate((4.3, 3.9, 3.5)):
         b.lathe([(r, -1.0 if k == 0 else 0.17 * k), (r + 0.03, 0.17 * (k + 1) - 0.03), (r, 0.17 * (k + 1)), (r - 0.45 if k < 2 else 0.0, 0.17 * (k + 1))], center=(q[0], y, -q[1]), sides=48, **kw)

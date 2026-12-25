@@ -5,7 +5,7 @@ import { curly } from './format'
 import type { Host } from './host'
 
 export class Hover {
-  readonly root = h('div', { class: 'hover', 'aria-hidden': 'true', hidden: true })
+  readonly root = h('div', { class: 'hover tag', 'aria-hidden': 'true', hidden: true })
   /** Milliseconds the last looks at the city took. */
   private cost = 0
   private last = -Infinity

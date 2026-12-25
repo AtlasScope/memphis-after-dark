@@ -7,7 +7,24 @@ be seen from the air, that they read BREWERY is a guess, and so are the other si
 from town import *
 
 WHITE, BARE = dict(color=(222, 221, 216), mat=BRICK), dict(color=(138, 88, 74), mat=BRICK)
-WARM = dict(use=SHOP, shop=True, cool=0.0, level=0.02)
+WARM = dict(use=SHOP + ONE_ROOM, shop=True, cool=0.0, level=0.02)
+
+
+def wash(m, a, c, spots, foot, top):
+    """The fans of light that lamps on top of a wall throw down it, dying away above the windows."""
+    _, _, n = axes(a, c)
+    s = np.concatenate([[0.0], np.arange(spots[0] % 0.585, n, 0.585), [n]])
+    deep = np.array([0.0, 0.2, 0.55, 1.05, 1.65, top - foot])
+    at, right = on_wall(a, c, 0.0, top, 0.008)
+    S, D = np.meshgrid(s, deep)
+    S, D = S.ravel(), D.ravel()
+    fans = np.exp(-(((S[:, None] - spots) / (0.45 + 0.5 * D[:, None])) ** 2)).sum(1)
+    light = 0.0022 * fans * np.exp(-D / 0.95) * np.clip((top - foot - D) / 0.6, 0, 1)
+    k = len(s)
+    tri = [t for j in range(len(deep) - 1) for i in range(k - 1) for t in ((j * k + i, j * k + k + i, j * k + k + i + 1), (j * k + i, j * k + k + i + 1, j * k + i + 1))]
+    right = np.asarray(right, float)
+    pos = np.asarray(at) + np.outer(S, right) - np.outer(D, (0, 1, 0))
+    m.add(pos, np.tile(np.cross(right, (0, 1, 0)), (len(pos), 1)), tri, uv=np.stack([S, top - D], 1), color=WHITE["color"], mat=BRICK, light=light, prog=WITH_LAMPS)
 
 
 def build(m, f):
@@ -31,12 +48,12 @@ def build(m, f):
     paint = dict(cap=1.7, font="caprasimo", weight=400, align="left", depth=0.0, curve=3, color=(38, 39, 42), mat=MATTE)
     f.text("SOUL & SPIRITS", *on_wall(a, c, 2.7, 6.66, 0.035), (0, 1, 0), spacing=0.24, **paint)
     f.text("BREWERY", *on_wall(a, c, 27.5, 6.66, 0.035), (0, 1, 0), spacing=-0.1, **paint)
-    for s in np.arange(1.6, 60.0, 2.34):
+    spots = np.arange(1.6, 60.0, 2.34)
+    for s in spots:
         at_, right = on_wall(a, c, s, top - 0.12, 0.3)
         for d in (-0.16, 0.16):
             f.box((at_[0], at_[1], at_[2] - d), (0.2, 0.16, 0.2), color=(36, 36, 38), mat=PAINT)
-    wash = [on_wall(a, c, s, y, 0.008)[0] for s, y in ((1.0, 6.62), (60.4, 6.62), (60.4, top), (1.0, top))]
-    m.flat(wash, [(0, 1, 2, 3)], color=WHITE["color"], mat=BRICK, light=lambda p: np.interp(p[:, 1], [6.62, top], [0.0025, 0.008]), prog=WITH_LAMPS)
+    wash(m, a, c, spots, 6.62, top)
     # Door to the taproom under a flat black roof.
     black = dict(color=(34, 35, 38), mat=PAINT)
     door = m.glazing(3.2, 2.9, 2.9, 2.7, recess=0.05, mull=(0.725, 2.2), frame=(26, 27, 29), blinds=0.0, **WARM)

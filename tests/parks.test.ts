@@ -36,6 +36,39 @@ describe('floors above the ground', () => {
     expect(at(e, n, 99, () => 9) - at(e, n, 99, () => -2)).toBeCloseTo(11, 6)
   })
 
+  /** The heights under the feet of somebody who walks from point to point, a foot at a time. */
+  const walk = (way: [number, number][], feet: number, water = low) => {
+    const heights: number[] = []
+    for (let i = 1; i < way.length; i++) {
+      const [a, b] = [way[i - 1]!, way[i]!]
+      const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.3)
+      for (let k = 0; k < steps; k++) {
+        const y = at(a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps, feet + 0.6, water)
+        heights.push(y)
+        if (y === -Infinity) return heights
+        feet = y
+      }
+    }
+    return heights
+  }
+  const steepest = (h: number[]) => Math.max(...h.slice(1).map((y, i) => Math.abs(y - h[i]!)))
+
+  it('leads out on the Flyway, round its loop and back without a gap', () => {
+    const out: [number, number][] = [[-621, -1472.7], [-628.7, -1471.1], [-634.2, -1470.5], [-639.7, -1470.9], [-645, -1472.3], [-650.2, -1474.2], [-655.5, -1475.6], [-661, -1475.8], [-666, -1475]]
+    const loop: [number, number][] = [[-676, -1473.7], [-684, -1475.5], [-685.3, -1470], [-684.7, -1468], [-682.5, -1465], [-679.6, -1463], [-677, -1466], [-674.9, -1469.1], [-673.5, -1471.3]]
+    const h = walk([...out, ...loop, ...out.toReversed()], 22.6)
+    expect(Math.min(...h)).toBeGreaterThan(21.9)
+    expect(steepest(h)).toBeLessThan(0.1)
+  })
+
+  it('leads down the drum and out on the dock whatever the river does', () => {
+    const turns = read<{ decks: Deck[] }>('parks.moving.json').decks.filter((d) => d.half === 2.25).flatMap((d) => d.line!.map((p): [number, number] => [p[0], p[1]]))
+    const h = walk(turns, 14.4)
+    expect(Math.min(...h)).toBeGreaterThan(1)
+    expect(steepest(h)).toBeLessThan(0.35)
+    for (const water of [-2, 0.5, 9]) expect(steepest(walk([[8, -450], [84, -383]], water + 1.3, () => water))).toBe(0)
+  })
+
   it('knows the Flyway and says so when there is nothing', () => {
     expect(at(-684.5, -1475.5)).toBeCloseTo(22, 1)
     expect(at(-640, -1471)).toBeCloseTo(22.3, 1)

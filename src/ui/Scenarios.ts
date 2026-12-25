@@ -5,7 +5,7 @@ import type { Basis } from '../city/types'
 import { SCENARIOS, type Scenario, type ScenarioKind } from '../city/scenarios'
 import { fill, h, setAttr, setText } from './dom'
 import { tabs, type Panel } from './Dock'
-import { compass, dayText, mph, timeText } from './format'
+import { compass, dayText, mph, tied, timeText } from './format'
 import type { Host } from './host'
 import { Gauge } from './Gauge'
 import { radios, timetable, toggle } from './controls'
@@ -17,6 +17,14 @@ export const KIND: Record<ScenarioKind, { word: string; meaning: string; sign: B
   observation: { word: 'Observation', sign: 'observed', meaning: 'A dated record, shown as it was measured.' },
   live: { word: 'Live', sign: 'live', meaning: 'Read from public services a moment ago.' },
 }
+
+/** The evenings as one would look for them. Whatever has no place here yet is kept at the end. */
+export const SHELVES: readonly { title: string; ids: readonly string[] }[] = [
+  { title: 'Today', ids: ['tonight'] },
+  { title: 'December 2026', ids: ['night-launch', 'station', 'grizzlies', 'new-year'] },
+  { title: 'Days the city remembers', ids: ['crack', 'high-water', 'low-water', 'hurricane-elvis', 'string-of-lights'] },
+  { title: 'The power grid', ids: ['heat', 'colossus-growth'] },
+]
 
 const WEATHER: readonly (readonly [WeatherKind, string])[] = [
   ['clear', 'Clear'],
@@ -33,6 +41,14 @@ const EVENTS: readonly (readonly [Levers['event'], string])[] = [
   ['newyear', 'New Year\u2019s Eve'],
 ]
 
+interface Card {
+  root: HTMLElement
+  button: HTMLButtonElement
+  when: HTMLElement
+  text: HTMLElement
+  more: HTMLElement
+}
+
 export class Scenarios implements Panel {
   readonly id = 'scenarios'
   readonly title = 'Scenarios'
@@ -41,7 +57,11 @@ export class Scenarios implements Panel {
   onOpen: () => void = () => {}
   /** To one of the moments a scenario tells of. */
   onMoment: (m: Moment) => void = () => {}
-  private cards = new Map<string, { root: HTMLElement; button: HTMLButtonElement; more: HTMLElement }>()
+  /** Something to say and to show for a few seconds. */
+  onNote: (text: string) => void = () => {}
+  private cards = new Map<string, Card>()
+  /** The answer to an older question no longer counts once something else was put on. */
+  private question = 0
   private gauge: Gauge
   private weather
   private event
@@ -57,12 +77,18 @@ export class Scenarios implements Panel {
 
   constructor(private host: Host) {
     const { session } = host
-    const list = h('ul', { class: 'scenarios' })
-    for (const s of SCENARIOS) {
-      const card = this.card(s)
-      this.cards.set(s.id, card)
-      list.append(card.root)
-    }
+    const listed = new Set(SHELVES.flatMap((s) => s.ids))
+    const shelves = [...SHELVES, { title: 'More evenings', ids: SCENARIOS.filter((s) => !listed.has(s.id)).map((s) => s.id) }]
+    const list = shelves
+      .filter((s) => s.ids.length)
+      .map((shelf, i) =>
+        h(
+          'section',
+          { class: 'shelf' },
+          h('h3', {}, shelf.title),
+          h('ul', { class: 'scenarios' }, ...shelf.ids.flatMap((id) => SCENARIOS.find((s) => s.id === id) ?? []).map((s) => this.card(s).root), i ? null : this.live().root),
+        ),
+      )
     this.gauge = new Gauge(host)
     this.weather = radios('Weather', WEATHER, (v) => session.setLever('weather', v))
     this.weather.root.classList.add('close')
@@ -117,7 +143,7 @@ export class Scenarios implements Panel {
       this.back,
     )
     this.view = tabs('Scenarios and levers', [
-      { id: 'list', name: 'Evenings', pane: h('div', {}, list) },
+      { id: 'list', name: 'Evenings', pane: h('div', { class: 'shelves' }, ...list) },
       { id: 'levers', name: 'Levers', pane: levers },
     ])
     this.root = this.view.root
@@ -128,31 +154,87 @@ export class Scenarios implements Panel {
     for (const k of Object.keys(this.host.session.byHand) as (keyof Levers)[]) this.host.session.setLever(k, undefined)
   }
 
-  private card(s: Scenario): { root: HTMLElement; button: HTMLButtonElement; more: HTMLElement } {
-    const { session } = this.host
-    const moments = s.moments?.(session.now) ?? []
-    const more = h(
-      'div',
-      { class: 'scenario-more', hidden: true },
+  private card(s: Pick<Scenario, 'id' | 'title' | 'kind' | 'when' | 'text' | 'moments' | 'sources'>, run?: () => void): Card {
+    const when = h('span', { class: 'quiet' }, s.when)
+    const text = h('span', { class: 'text' }, tied(s.text))
+    const more = h('div', { class: 'scenario-more', hidden: true })
+    const button = h(
+      'button',
+      {
+        class: 'scenario',
+        onclick:
+          run ??
+          (() => {
+            this.question++
+            this.host.session.open(s.id)
+            this.onOpen()
+          }),
+      },
+      h('span', { class: 'scenario-head' }, h('b', {}, s.title), kindSign(s.kind)),
+      when,
+      text,
+    )
+    const card = { root: h('li', {}, button, more), button, when, text, more }
+    this.cards.set(s.id, card)
+    this.tell(card, s)
+    return card
+  }
+
+  /** What is under a card once it is open: its moments, and where it is known from. */
+  private tell(card: Card, s: Pick<Scenario, 'moments' | 'sources'>): void {
+    const moments = s.moments?.(this.host.session.now) ?? []
+    fill(
+      card.more,
       moments.length ? timetable(moments.map((m) => ({ when: `${dayText(m.ms)}, ${timeText(m.ms, true)}`, label: m.label, run: () => this.onMoment(m) }))) : null,
       s.sources.length
         ? h('p', { class: 'sources' }, 'Sources: ', ...s.sources.flatMap((q, i) => [i ? ', ' : null, h('a', { href: q.url, target: '_blank', rel: 'noopener' }, q.name)]))
         : null,
     )
-    const button = h(
-      'button',
+  }
+
+  /** The one card that has to ask somebody first, and says so before it does. */
+  private live(): Card {
+    return this.card(
       {
-        class: 'scenario',
-        onclick: () => {
-          session.open(s.id)
-          this.onOpen()
-        },
+        id: 'now',
+        title: 'Right now',
+        kind: 'live',
+        when: 'The river and the sky at this minute',
+        text: 'Asks the National Weather Service and the U.S. Geological Survey for the last reading of the gauge and the report from the airport. Your browser asks when you press this, and at no other time.',
+        sources: [],
       },
-      h('span', { class: 'scenario-head' }, h('b', {}, s.title), kindSign(s.kind)),
-      h('span', { class: 'quiet' }, s.when),
-      h('span', { class: 'text' }, s.text),
+      () => void this.askNow(),
     )
-    return { root: h('li', {}, button, more), button, more }
+  }
+
+  private async askNow(): Promise<void> {
+    const { host } = this
+    const card = this.cards.get('now')!
+    if (card.button.getAttribute('aria-busy') === 'true') return
+    const question = ++this.question
+    setAttr(card.button, 'aria-busy', 'true')
+    setText(card.when, 'Asking the gauge and the airport')
+    const live = await host.ask()
+    setAttr(card.button, 'aria-busy', null)
+    const answered = live.river !== null || live.air !== null
+    if (!answered) {
+      setText(card.when, 'No answer')
+      setText(card.text, 'Neither service answered, so nothing was changed. The page may be offline, or the services are at rest for a while. Press again to ask once more.')
+      this.onNote('Nobody answered. The city stays as it was.')
+      return
+    }
+    // Meanwhile something else may have been put on, which is then what counts.
+    if (question !== this.question) {
+      setText(card.when, `Asked at ${timeText(live.asked)}`)
+      return
+    }
+    host.session.openLive(live)
+    const { scenario } = host.session
+    setText(card.when, scenario.when)
+    setText(card.text, tied(scenario.text))
+    this.tell(card, scenario)
+    this.sync()
+    this.onOpen()
   }
 
   enter(): void {
@@ -197,9 +279,4 @@ export class Scenarios implements Panel {
 export function kindSign(kind: ScenarioKind): HTMLElement {
   const { word, meaning, sign } = KIND[kind]
   return h('span', { class: 'kind', title: meaning }, h('i', { class: `basis ${sign}`, 'aria-hidden': 'true' }), word)
-}
-
-/** One line for the slate: what is on the desk. */
-export function slateLine(s: Scenario, node: HTMLElement): void {
-  fill(node, h('b', {}, s.title), kindSign(s.kind))
 }

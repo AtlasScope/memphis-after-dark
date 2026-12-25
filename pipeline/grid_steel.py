@@ -22,15 +22,25 @@ from common import RAW
 BEAM, TUBE, COLUMN, POST, MAST, WIRE, GEAR, RAIL, LEG = range(9)
 HOME = RAW / "power"
 CELL = 0.25  # for the sections of beams
-HIGH = 10.5  # what is thin and higher than this hangs, what is lower lies on posts
+HIGH = 10.5  # what is thin and lower than this lies on posts; higher up only level tubes do
+RIGID = 15.5  # nothing thin lies on posts above this
 # Trees inside the outline of a yard that later photographs do not show: left, right, bottom, top in metres from its middle
 TREES = {90962732: (-60.0, 30.0, 270.0, 420.0)}
 
 
-def rows_of(p):
+# How rows are grown: reach of the first look, half width, looks ahead (how far, how wide around it, half width), points a
+# metre and length a row has at least. A wire high up returns a point only every second or third metre
+DENSE = (1.7, 0.18, ((1.2, 1.25, 0.2), (2.2, 1.2, 0.15)), 0.7, 2.0)
+SPARSE = (5.0, 0.22, ((4.0, 4.2, 0.3), (7.5, 3.6, 0.25)), 0.25, 12.0)
+
+
+def rows_of(p, how=DENSE):
     """Thin rows of points that run about level: (one end, other end, numbers of their points), each point in one row."""
+    reach, half, looks, least, short = how
+    if len(p) < 5:
+        return []
     tree = cKDTree(p)
-    far, near = tree.query(p, k=min(12, len(p)), distance_upper_bound=1.7)
+    far, near = tree.query(p, k=min(12, len(p)), distance_upper_bound=reach)
     ok = near < len(p)
     q = p[np.where(ok, near, 0)]
     count = ok.sum(1)
@@ -39,18 +49,18 @@ def rows_of(p):
     w, v = np.linalg.eigh(np.einsum("nki,nkj->nij", x, x))
     axis, thin = v[:, :, 2], 1 - w[:, 1] / np.maximum(w[:, 2], 1e-9)
     seeds = np.flatnonzero((count > 3) & (thin > 0.75) & (np.abs(axis[:, 2]) < 0.3))
-    free, out = np.ones(len(p), bool), []
+    free, tried, out = np.ones(len(p), bool), np.zeros(len(p), bool), []
 
     def fit(k):
         m = p[k].mean(0)
         return m, np.linalg.svd(p[k] - m, full_matrices=False)[2][0]
 
     for i in seeds[np.argsort(-thin[seeds] * np.minimum(count[seeds], 8))]:
-        if not free[i]:
+        if not free[i] or tried[i]:
             continue
-        a, got = axis[i], np.array(tree.query_ball_point(p[i], 1.7))
+        a, got = axis[i], np.array(tree.query_ball_point(p[i], reach))
         d = p[got] - p[i]
-        got = got[(np.linalg.norm(d - np.outer(d @ a, a), axis=1) < 0.18) & free[got]]
+        got = got[(np.linalg.norm(d - np.outer(d @ a, a), axis=1) < half) & free[got]]
         if len(got) < 4:
             continue
         for sign in (1, -1):
@@ -59,13 +69,13 @@ def rows_of(p):
             while True:
                 t = (p[got] - m) @ b
                 end = t.max()
-                m2, b2 = fit(got[t > end - 7]) if (t > end - 7).sum() > 5 else (m, b)
+                m2, b2 = fit(got[t > end - 4 * reach]) if (t > end - 4 * reach).sum() > 5 else (m, b)
                 b2 = b2 * np.sign(b2 @ b or 1)
                 if b2 @ b < 0.99:
                     break
                 m, b = m2, b2
                 end = ((p[got] - m) @ b).max()
-                for ahead, r, wide in ((1.2, 1.25, 0.2), (2.2, 1.2, 0.15)):
+                for ahead, r, wide in looks:
                     k = np.array(tree.query_ball_point(m + b * (end + ahead), r), int)
                     if not len(k):
                         continue
@@ -83,7 +93,8 @@ def rows_of(p):
         m, b = fit(got)
         t = (p[got] - m) @ b
         length = t.max() - t.min()
-        if length < 2.0 or len(got) < max(5, 0.7 * length) or free[got].mean() < 0.6:
+        if length < short or len(got) < max(5, least * length) or free[got].mean() < 0.6:
+            tried[got] = True  # from its other points it would grow into the same
             continue
         out.append((m + b * t.min(), m + b * t.max(), got))
         # The next rows are not grown out of the points beside this one
@@ -165,9 +176,8 @@ def bands(p, turn, dense):
                 round_ = box(a - 2, b, wide + 4, 6)[u0:u1] - inside[u0:u1]
                 if round_.sum() < 0.35 * count:
                     found.append((count - 0.5 * round_.sum(), count, a, b, u0, u1, wide / 2))
-    free, out = np.ones(len(high), bool), []
+    free, out, x = np.ones(len(high), bool), [], q[high] - lo
     for _, count, a, b, u0, u1, wide in sorted(found, reverse=True):
-        x = q[high] - lo
         k = np.flatnonzero(free & (x[:, 1] > a * 0.5 - 0.3) & (x[:, 1] < a * 0.5 + wide + 0.3) & (x[:, 2] > b * 0.5 - 0.3) & (x[:, 2] < b * 0.5 + 2.3) & (x[:, 0] >= u0) & (x[:, 0] < u1))
         if len(k) < 0.7 * count:
             continue
@@ -252,7 +262,7 @@ def level(yard, rows):
     for turn in ways(rows):
         for t in (turn, turn + np.pi / 2):
             left = np.flatnonzero(~used)
-            for a, b, half, k in bands(yard.p[left], t, 3.2 * np.median(thin) if thin else 3.0):
+            for a, b, half, k in bands(yard.p[left], t, min(3.0, 3.2 * np.median(thin)) if thin else 3.0):
                 out.append([BEAM, a, b, half, 0.0])
                 used[left[k]] = True
     rows = [r for r in rows if np.hypot(*(r[1] - r[0])[:2]) > 1.8 and used[r[2]].mean() < 0.5]
@@ -552,7 +562,16 @@ def read_yard(points, steel, outline, towers):
         return [], 0.0
     yard = Yard(p)
     massive = cKDTree(points[~steel & (points[:, 2] > 1.2)].astype(float))
-    flat = framed(squared([m for m in level(yard, rows_of(p)) if not against(massive, m)]))
+    rows = rows_of(p)
+    flat = [m for m in level(yard, rows) if not against(massive, m)]
+    # The frames for the buses of 500 kV stand high above everything else, where a few points a metre are enough to know one
+    left = np.flatnonzero(rest_of(yard, flat, []) & (p[:, 2] > HIGH))
+    for turn in ways(rows):
+        for t in (turn, turn + np.pi / 2):
+            more = [m for m in bands(p[left], t, 1.3) if np.hypot(*(m[1] - m[0])[:2]) > 16]
+            flat += [[BEAM, a, b, half, 0.0] for a, b, half, _ in more]
+            left = np.delete(left, np.concatenate([k for *_, k in more])) if more else left
+    flat = framed(squared(flat))
     beams = [m[:4] for m in flat if m[0] == BEAM and (m[1][2] + m[2][2]) / 2 > 6]
     edge = outline.exterior if outline.geom_type == "Polygon" else outline.boundary
     keep, high = [], []
@@ -568,9 +587,11 @@ def read_yard(points, steel, outline, towers):
     # length: a short piece of it is as straight as a tube
     long = lambda a, b: np.hypot(*(b - a)[:2])
     rigid, wires, short = [], [], []
+    left = np.flatnonzero(rest_of(yard, flat, []) & (p[:, 2] > HIGH))
+    high += [[TUBE, a, b, 0.055, 0.0] for a, b, _ in rows_of(p[left], SPARSE)]
     for a, b, pair in hanging(high):
         flatness = abs(b[2] - a[2]) + 2 * sag(yard, a, b)
-        (short if long(a, b) < 14 else rigid if flatness < 0.3 + 0.003 * long(a, b) else wires).append((a, b, pair))
+        (wires if max(a[2], b[2]) > RIGID else short if long(a, b) < 14 else rigid if flatness < 0.3 + 0.003 * long(a, b) else wires).append((a, b, pair))
     for a, b, pair in short:
         near = any(abs(c[2] - a[2]) + abs(d[2] - b[2]) < 0.6 and beside(a, b, c, d) for c, d, _ in rigid)
         (rigid if near and long(a, b) > 3 else wires).append((a, b, pair))
@@ -579,11 +600,20 @@ def read_yard(points, steel, outline, towers):
         v = np.r_[(m[2] - m[1])[1], -(m[2] - m[1])[0], 0] / np.hypot(*(m[2] - m[1])[:2]) * m[4] / 2
         keep.append([m[0], m[1] - v, m[2] - v, m[3]])
         m[1], m[2] = m[1] + v, m[2] + v
-    for a, b, _ in wires:
+    buses = []
+    for a, b, pair in wires:
         # Wires that come in are strung from their towers. Those between two beams of the yard belong to it
-        hung = [on_beam(q, beams) for q in (a, b)]
-        if long(a, b) > 4 and all(h is not None for h in hung) and np.hypot(*(hung[0] - hung[1])[:2]) > 5:
-            keep.append([WIRE, *hung, 0.02, sag(yard, *hung)])
+        if long(a, b) < 4:
+            continue
+        u = (b - a)[:2] / long(a, b)
+        c, d = on_beam(a, -u, beams), on_beam(b, u, beams)
+        if c is None or d is None or long(c, d) < 5 or (d - c)[:2] @ u < 0.9993 * long(c, d) or any(np.hypot(*(c - e)[:2]) + np.hypot(*(d - f)[:2]) < 1.2 and abs(c[2] - e[2]) < 1 for e, f, _ in buses):
+            continue
+        buses.append((c, d, pair))
+    for a, b, pair in buses:
+        v = np.r_[(b - a)[1], -(b - a)[0], 0] / long(a, b) * pair / 2
+        for side in (-1, 1) if pair else (0,):
+            keep.append([WIRE, a + side * v, b + side * v, 0.02, sag(yard, a, b)])
     feet = stand(yard, [m for m in keep if m[0] != WIRE], [(e, n, 6.0) for e, n in towers])
     left = rest_of(yard, keep, feet)
     main = direction(keep) if keep else 0.0
@@ -591,14 +621,26 @@ def read_yard(points, steel, outline, towers):
     return [tuple(m) for m in keep] + [tuple(f) for f in feet] + alone(p[k], main, massive), main
 
 
-def on_beam(q, beams):
-    """Where on a beam the wire hangs whose points end at q; None if there is no beam."""
+def on_beam(q, onward, beams):
+    """Where on a beam the wire hangs whose points end at q; None if there is no beam. The survey loses a thin wire now and
+    then, so the first beam that crosses its way within 45 m will do as well."""
     best = None
+    v = np.array([-onward[1], onward[0]])
     for _, a, b, half in beams:
+        s0, s1 = (a - q)[:2] @ v, (b - q)[:2] @ v
+        if abs(s1 - s0) < 0.5 * np.hypot(*(b - a)[:2]):
+            continue  # it runs beside the wire, not across its end
         t = np.clip((q - a)[:2] @ (b - a)[:2] / max(np.sum((b - a)[:2] ** 2), 1e-6), 0, 1)
         x = a + (b - a) * t
         d = np.hypot(*(q - x)[:2])
-        if d < 6.5 and -1.5 < x[2] - q[2] < 6 and (best is None or d < best[0]):
+        if d > 6.5:
+            if not -0.5 < s0 / (s0 - s1) * abs(s1 - s0) < abs(s1 - s0) + 0.5:
+                continue
+            x = a + (b - a) * s0 / (s0 - s1)
+            d = (x - q)[:2] @ onward
+            if not 0 < d < 45:
+                continue
+        if -1.5 < x[2] - q[2] < 6 and (best is None or d < best[0]):
             best = d, x - (0, 0, half)
     return None if best is None else best[1]
 

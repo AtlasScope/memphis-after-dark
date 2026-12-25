@@ -1,7 +1,6 @@
 """Warehouses and lofts along Front Street, and three houses east of Main Street. Masses, roof steps and roof colours are
 measured in the lidar and the aerial; of their fronts no free photograph was found, so bays and materials are drawn after
 houses of the same size and age that stand round the corner."""
-from mesh_format import CORRUGATED
 from southmain.kit import *  # noqa: F403
 from southmain.row import body, front
 from southmain.site import landmark
@@ -289,7 +288,6 @@ def f352(p):
     """Low hall with two taller corner pavilions, today a court of studios round a flat roof."""
     wall, trim_ = brick(120, 66, 56), CAST
     f = p.face((0, 0), (35.25, 0))
-    L = f.L
     holes = [(1.6, 4.6), (5.6, 8.6), (9.6, 12.6), (13.6, 16.4), (18.6, 21.0), (21.8, 24.2), (26.2, 29.8), (31.6, 34.2)]
     ground(f, [(a, b, 3.5, [("g", 1), ("g", 1)] if k != 4 else [("g", 0.6), ("D", 1), ("g", 0.6)], dict(depth=0.3, transom=0.8, lights=4, frame=STEEL, stall=wall, **SHOPS)) for k, (a, b) in enumerate(holes)], 4.3, wall)
     up_ = [(a + 0.3, b - 0.3, 5.0, 7.0) for a, b in holes]

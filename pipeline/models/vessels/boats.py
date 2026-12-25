@@ -384,7 +384,7 @@ def towboat(name, lod):
         big = n_levels > 2
         flag = staff(b, 0.0, s["levels"][1][0] + (0.8 if big else 0.4), s["deck"] + 2 * s["pitch"], 5.2 if big else 4.2, 1.0 if big else 0.8)
     # Lights every towboat shows: they are listed for the page, which switches and colours them.
-    b.marks = {"side": (H - 0.4 if not small else half + 0.5, (back + front) / 2, y + 0.4), "stern": (0.0, back - 0.8, y + 1.2), "search": [(half * 0.62, front + 0.2, y + 2.95), (-half * 0.62, front + 0.2, y + 2.95)], "wash": -L, "flag": flag}
+    b.marks = {"side": (H - 0.4 if not small else half + 0.5, (back + front) / 2, y + 0.4), "stern": (0.0, back - 0.8, y + 1.2), "mast": (0.0, (back + front) / 2 - 0.6, y + 6.25), "search": [(half * 0.62, front + 0.2, y + 2.95), (-half * 0.62, front + 0.2, y + 2.95)], "wash": -L, "flag": flag}
     return b
 
 

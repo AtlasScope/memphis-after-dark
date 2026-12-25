@@ -53,7 +53,7 @@ def rows(walls=()):
     for site, key, phase in (("one", "colossus1", "always"), ("two", "colossus2", "c2_works"), ("south", "power_plant", "pp_temp")):
         for (e, n, kind), turn in zip(night["poles"][key], headings(night["poles"][key])):
             h = KINDS[kind]["height"]
-            out.append((site, phase, kind, e, h, n, foot(e, n) + h, turn, "by rule"))
+            out.append((site, plan.plant_part(e, n) if key == "power_plant" else phase, kind, e, h, n, foot(e, n) + h, turn, "by rule"))
     for site, key in (("one", "colossus1"), ("two", "colossus2")):
         for e, n, z, kind, what in night["observed_lamps"][key]:
             phase = ("c1_works" if kind == "led_strip_green" else "c1_towers" if "tower" in what else "c1_bus_south_east" if "red bus" in what else "c1_turbines_south" if "turbine" in what else "always") if site == "one" else ("c2_cool_ne" if kind == "walkway" else "c2_cool_small")

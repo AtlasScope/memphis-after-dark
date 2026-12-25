@@ -23,6 +23,13 @@
   --hair: rgb(214 190 140 / 0.2);
   --hair-2: rgb(214 190 140 / 0.38);
   --font: 'Archivo Variable', 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  /* Six sizes of type and no others. The smallest is 12 px on a desk of ordinary size. */
+  --xs: 0.75rem;
+  --s: 0.85rem;
+  --m: 0.92rem;
+  --l: 1.02rem;
+  --xl: 1.2rem;
+  --xxl: 1.62rem;
   --edge: clamp(1.1rem, 2vw, 2.4rem);
   --left: max(var(--edge), env(safe-area-inset-left));
   --right: max(var(--edge), env(safe-area-inset-right));
@@ -38,8 +45,15 @@
 
 html {
   /* Follows the visitor's own text size and grows gently towards very large screens. */
-  font-size: clamp(90.6%, 68.75% + 0.28vw, 165%);
+  font-size: clamp(100%, 75% + 0.28vw, 165%);
   background: var(--ink);
+}
+
+/* The narrowest phones: a little smaller, so that no line has to lose a word. */
+@media (max-width: 350px) {
+  html {
+    font-size: 93.75%;
+  }
 }
 
 html,
@@ -89,12 +103,15 @@ canvas#view:focus-visible {
   --night: 1;
   /* How dark the ground under lettering has to be: over plain white .76 still gives small text 4.5:1. */
   --shade: calc(0.79 - 0.13 * var(--night));
+  /* Paper labels, dimmed a little at night so that they do not outshine the city. */
+  --label: rgb(calc(241 - 17 * var(--night)) calc(234 - 18 * var(--night)) calc(219 - 20 * var(--night)));
+  --label-ink: #14100a;
   position: fixed;
   inset: 0;
   z-index: 1;
   pointer-events: none;
   color: var(--paper);
-  font: 420 0.92rem/1.42 var(--font);
+  font: 420 var(--m) / 1.42 var(--font);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -111,6 +128,11 @@ canvas#view:focus-visible {
 
 :where(.ui) :where(ul, ol) {
   list-style: none;
+}
+
+/* No single word on the last line. */
+:where(.ui) :where(p, dd, .text) {
+  text-wrap: pretty;
 }
 
 :where(.ui) :where(small, i, b, kbd) {
@@ -155,12 +177,28 @@ button:disabled {
 
 /* Lettering as it is printed on equipment. */
 .cap {
-  font-size: 0.72rem;
+  font-size: var(--xs);
   font-weight: 620;
   font-stretch: 82%;
   letter-spacing: 0.055em;
   text-transform: uppercase;
   color: var(--paper-2);
+}
+
+/*
+ * A length of paper tape with a name on it, edged in the color of its system. The same tape runs across the desk;
+ * on the picture it is what names are written on, because ink on paper can be read over any sky.
+ */
+.tag {
+  display: inline-block;
+  padding: 0.36rem 0.55rem 0.3rem;
+  background: var(--label);
+  box-shadow: inset 0 2px var(--c, transparent);
+  color: var(--label-ink);
+  font-size: var(--s);
+  font-weight: 660;
+  font-stretch: 88%;
+  line-height: 1.1;
 }
 
 .icon {
@@ -272,9 +310,8 @@ button:disabled {
 }
 
 .kind {
-  font-size: 0.86rem;
+  font-size: var(--s);
   font-weight: 420;
-  font-stretch: 100%;
   color: var(--brass);
   white-space: nowrap;
 }
@@ -327,7 +364,7 @@ button:disabled {
  * colors on its own dark ground; everything else follows the theme.
  */
 @media (forced-colors: active) {
-  :is(.tape, .chart, .basis, .switch-body, .meter, .scribble, .gauge-staff, .strip-fader, .slider.line) {
+  :is(.tape, .chart, .basis, .switch-body, .meter, .scribble, .tag, .notch, .gauge-staff, .strip-fader, .slider.line) {
     forced-color-adjust: none;
   }
   .ui :is(.tape, .strip-fader, .slider.line) {
@@ -349,8 +386,14 @@ button:disabled {
     color: HighlightText;
   }
   .lamp:is([aria-pressed='true'], [aria-expanded='true'], [aria-checked='true'])::after,
-  .tab[aria-selected='true']::after {
+  .tab[aria-selected='true']::after,
+  .timetable .next::before {
     background: Highlight;
+  }
+  /* Shadows go away in these themes. */
+  .on > .scenario b,
+  .ride[aria-pressed='true'] b span:first-child {
+    text-decoration: underline 3px;
   }
 }
 
@@ -363,5 +406,7 @@ button:disabled {
   }
   .ui {
     --shade: 0.94;
+    --label: #fff;
+    --label-ink: #000;
   }
 }

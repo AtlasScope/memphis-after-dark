@@ -56,7 +56,7 @@ def bands(e, m, side):
         return None
     sg = -1 if side == "L" else 1
     o = np.arange(0.4, 6.1, 0.25)
-    at = m[side + "m"] + o
+    at = (np.median(e[side][:, 1]) if "drawn" in e else m[side + "m"]) + o
     g = np.interp(sg * at, OFF, m["nd"])
     l = np.interp(sg * at, OFF, m["lum"])
     near, wide = g[(o > 0.6) & (o < 1.6)].mean(), g[(o > 1.4) & (o < 3.2)].mean()

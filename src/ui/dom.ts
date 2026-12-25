@@ -20,6 +20,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
   return node
 }
 
+/** A name on a length of paper tape, edged in the color of its system. */
+export const tag = (text: string, color?: string): HTMLElement => h('span', { class: 'tag', style: color ? `--c:${color}` : undefined }, text)
+
 const SVG = 'http://www.w3.org/2000/svg'
 export function s<K extends keyof SVGElementTagNameMap>(tag: K, props: Record<string, Value> = {}, ...children: Child[]): SVGElementTagNameMap[K] {
   const node = document.createElementNS(SVG, tag)

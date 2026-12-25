@@ -727,7 +727,7 @@ def behind(mid, e, n):
 
 HOUSES = []
 OPEN = ("marquee", "lansky_terrace", "alfreds_patio", "tin_roof_yard")  # roofs and decks that one can walk under
-SHUT = ("alfreds_back", "handy_house")  # houses whose roofs the table does not describe
+SHUT = ("alfreds_back", "handy_house", "silky_shed")  # houses whose roofs the table does not describe
 
 
 def clusters(P, size=3.0):
@@ -766,9 +766,12 @@ def bake_floor(sign, atlas, sheets, floor, reach=7.0, res=0.35, cell=2.2):
         return mid
     img, top = encode_patch(E / 1000)
     at = atlas.put(img)
-    cx, cz = max(2, int((x1 - x0) / cell) + 1), max(2, int((z1 - z0) / cell) + 1)
-    vx, vz = np.meshgrid(np.linspace(x0, x1, cx), np.linspace(z0, z1, cz))
-    vy = floor.lit(vx, -vz)
+    for size in (cell, cell / 2):  # smaller cells where steps would lift it off the ground
+        cx, cz = max(2, int((x1 - x0) / size) + 1), max(2, int((z1 - z0) / size) + 1)
+        vx, vz = np.meshgrid(np.linspace(x0, x1, cx), np.linspace(z0, z1, cz))
+        vy, gap = floor.drape(vx, -vz)
+        if gap < 0.04:
+            break
     pos = np.stack([vx, vy, vz], -1).reshape(-1, 3)
     uv = np.stack([(vx - x0) / (x1 - x0) * (nx - 1) + at[0], (vz - z0) / (z1 - z0) * (nz - 1) + at[1]], -1).reshape(-1, 2)
     i = np.arange(cx * cz).reshape(cz, cx)
@@ -848,7 +851,7 @@ def spill(atlas, sheets, index, floor, reach=5.0, res=0.3):
         cx, cy = max(2, int((s1 - s0) / 2.0) + 1), max(2, int((o1 - o0) / 2.0) + 1)
         vs, vo = np.meshgrid(np.linspace(s0, s1, cx), np.linspace(o0, o1, cy))
         v = at(vs, vo)
-        v[..., 1] = floor.lit(v[..., 0], -v[..., 2])
+        v[..., 1] = floor.drape(v[..., 0], -v[..., 2])[0]
         uv = np.stack([(vs - s0) / (s1 - s0) * (nx - 1) + a[0], (vo - o0) / (o1 - o0) * (ny - 1) + a[1]], -1).reshape(-1, 2)
         i = np.arange(cx * cy).reshape(cy, cx)
         q0, q1, q2, q3 = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()

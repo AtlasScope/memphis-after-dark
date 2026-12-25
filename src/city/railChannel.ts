@@ -43,7 +43,7 @@ function perHour(ms: number): number {
   return n / (0.62 * Math.sqrt(2 * Math.PI))
 }
 
-const COUNTED = 'Simulated from the federal crossing inventory, which counts 31 trains a day on the Harahan and 25 on the Frisco.'
+const COUNTED = 'Simulated from the federal crossing inventory, which gives between 20 and 31 trains a day on the Harahan and about 25 on the Frisco.'
 
 function readings(ms: number): Reading[] {
   const now = over(ms - 2 * HOUR, ms + 1).filter((p) => p.to > ms)
@@ -52,7 +52,12 @@ function readings(ms: number): Reading[] {
   const next = calls(ms, ms + 2 * DAY)[0]
   const shut = CROSSINGS.filter((c) => closing(c.id, ms))
   const out: Reading[] = [
-    { label: 'On the two old rail bridges', value: list.length === 0 ? 'No train' : list.length === 1 ? 'One train' : `${list.length} trains`, basis: 'simulated', note: said ? `${said} ${COUNTED}` : COUNTED },
+    {
+      label: 'On the two old rail bridges',
+      value: list.length === 0 ? 'No train' : list.length === 1 ? 'One train' : `${list.length} trains`,
+      basis: 'simulated',
+      note: said ? `${said} ${COUNTED}` : COUNTED,
+    },
   ]
   if (next) {
     const here = ms >= next.arrives
@@ -141,7 +146,9 @@ function happenings(masts: readonly Mast[], from: number, to: number): Happening
     if (t.length < LONG) return
     const streets = closedBy(p.train, p.from, p.from + 100 * 60000)
     const longest = streets.reduce((m, s) => Math.max(m, minutes(s.closing)), 0)
-    const effect = streets.length ? ` On its way it closes ${streets.length > 3 ? `${streets.length} streets, among them ${names(streets.slice(0, 2).map((s) => s.crossing))}` : names(streets.map((s) => s.crossing))}, for up to ${longest} minutes.` : ''
+    const effect = streets.length
+      ? ` On its way it closes ${streets.length > 3 ? `${streets.length} streets, among them ${names(streets.slice(0, 2).map((s) => s.crossing))}` : names(streets.map((s) => s.crossing))}, for up to ${longest} minutes.`
+      : ''
     out.push({
       id: `rail-over-${p.train}`,
       channel: 'rail',
@@ -195,4 +202,3 @@ export function railChannel(masts: readonly Mast[]): Channel {
     happenings: (from, to) => happenings(masts, from, to),
   }
 }
-

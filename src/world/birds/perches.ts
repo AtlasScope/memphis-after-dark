@@ -51,13 +51,14 @@ interface Place {
   high: number
 }
 const PLACES: readonly Place[] = [
-  // Court Square, round the fountain
-  { species: 'pigeon', e: 749, n: 114, wide: 15, deep: 15, free: 8, most: 30, around: 30, high: 17 },
+  // Court Square, on the paving round the fountain
+  { species: 'pigeon', e: 749, n: 114, wide: 10.2, deep: 10.2, free: 6.3, most: 30, around: 30, high: 17 },
   { species: 'pigeon', e: 787, n: -557, wide: 11, deep: 8, free: 0, most: 18, around: 22, high: 13 },
   { species: 'pigeon', e: 793, n: 449, wide: 24, deep: 18, free: 6, most: 24, around: 38, high: 18 },
   { species: 'pigeon', e: 544, n: 243, wide: 13, deep: 16, free: 0, most: 16, around: 26, high: 14 },
-  { species: 'pigeon', e: 516, n: -545, wide: 7, deep: 6, free: 2.5, most: 12, around: 18, high: 13 },
-  { species: 'pigeon', e: 352, n: -96, wide: 11, deep: 24, free: 0, most: 26, around: 34, high: 12 },
+  { species: 'pigeon', e: 515, n: -552, wide: 6, deep: 4.5, free: 0, most: 12, around: 18, high: 13 },
+  // The old cobblestones of the landing
+  { species: 'pigeon', e: 304, n: -92, wide: 9, deep: 24, free: 0, most: 26, around: 34, high: 12 },
   // Lawns: Tom Lee Park, the island
   { species: 'canadaGoose', e: -292, n: -1010, wide: 24, deep: 30, free: 0, most: 14, around: 120, high: 26 },
   { species: 'canadaGoose', e: 68, n: 40, wide: 18, deep: 34, free: 0, most: 11, around: 110, high: 28 },
@@ -114,8 +115,9 @@ function edgeNear(lie: Lie, e: number, n: number, seed: number): readonly [e: nu
 }
 
 export class Perches {
-  private edges = new Map<string, ReturnType<typeof edgeNear>>()
-  private spots = new Map<string, Float32Array>()
+  // Both with the height of the ground they were looked for on: it changes while the finer map is still on its way
+  private edges = new Map<string, { ground: number; edge: ReturnType<typeof edgeNear> }>()
+  private spots = new Map<string, { ground: number; at: Float32Array }>()
 
   constructor(private lie: Lie) {}
 
@@ -152,8 +154,12 @@ export class Perches {
     const { e, n } = place
     const level = float ? lie.water(e, n) : lie.ground(e, n)
     const key = float ? `${id}@${Math.round(level * 5)}` : id
-    let spots = this.spots.get(key)
-    if (!spots) {
+    const known = this.spots.get(key)
+    let spots: Float32Array
+    if (known && Math.abs(known.ground - level) < 0.02) {
+      spots = known.at
+      if (!float) for (let i = 0; i < spots.length; i += 4) spots[i + 1] = lie.ground(spots[i]!, -spots[i + 2]!)
+    } else {
       const found: number[] = []
       for (let k = 0; found.length < count * 4 && k < count * 6; k++) {
         const a = 2 * Math.PI * hash01(seed, k, 11)
@@ -162,11 +168,11 @@ export class Perches {
         const y = n + Math.sin(a) * (place.free + (place.deep - place.free) * r)
         const ground = lie.ground(x, y)
         // Not on a wall or a roof, not in the water, and those who swim not on land
-        if (float ? ground > level - 0.5 : Math.abs(ground - level) > Math.max(1.2, 0.12 * Math.hypot(x - e, y - n)) || ground < lie.water(x, y) + 0.05) continue
+        if (float ? ground > level - 0.5 : Math.abs(ground - level) > Math.max(1.2, 0.22 * Math.hypot(x - e, y - n)) || ground < lie.water(x, y) + 0.05) continue
         found.push(x, float ? level : ground, -y, 2 * Math.PI * hash01(seed, k, 13))
       }
       if (this.spots.size > 80) this.spots.clear()
-      this.spots.set(key, (spots = new Float32Array(found)))
+      this.spots.set(key, { ground: level, at: (spots = new Float32Array(found)) })
     }
     return { id, species, float, x: e, y: level, z: -n, count: spots.length / 4, spots, around, high, shy, seed: seed & 4095, t: clock(ms, seed), up, shown }
   }
@@ -187,12 +193,14 @@ export class Perches {
         const [e, n] = [(i + hash01(seed, 3)) * CELL, (j + hash01(seed, 4)) * CELL]
         const level = lie.water(e, n)
         const key = `${i},${j},${watch},${Math.round(level * 5)}`
-        let edge = this.edges.get(key)
-        if (edge === undefined) {
+        const ground = lie.ground(e, n)
+        let known = this.edges.get(key)
+        if (!known || Math.abs(known.ground - ground) > 0.02 || (known.edge && Math.abs(lie.ground(known.edge[0], known.edge[1]) - known.edge[2]) > 0.05)) {
           if (looks-- <= 0) continue
           if (this.edges.size > 2000) this.edges.clear()
-          this.edges.set(key, (edge = edgeNear(lie, e, n, seed)))
+          this.edges.set(key, (known = { ground, edge: edgeNear(lie, e, n, seed) }))
         }
+        const { edge } = known
         if (!edge) continue
         const [x, y, up, facing] = edge
         // It comes and goes on the wing

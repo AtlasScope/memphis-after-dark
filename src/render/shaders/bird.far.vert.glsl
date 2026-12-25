@@ -21,7 +21,7 @@ void main() {
   bool gone = gGone || f.fade <= 0.0 || (!mirrored && i < f.near && distance(o.p, uEye) <= nearLimit(k, f, uPixel));
   // Too small for the picture: wider, and paler for it. Not quite as pale as it should be: the eye finds a dark point in the
   // sky long before it fills a pixel.
-  float wide = max(1.0, 1.6 * px / (2.0 * k.half_)), thick = max(1.0, 0.9 * px / (0.8 * k.chord.y * wide)), seen = f.fade * pow(thick * wide * wide, -0.66);
+  float wide = max(1.0, 1.6 * px / (2.0 * k.half_)), thick = max(1.0, 0.9 * px / (0.8 * k.chord.y * wide)), seen = f.fade * pow(thick * wide * wide, f.style == 4 ? -0.42 : -0.66); // a cloud of them most of all
   if (seen < 0.02) gone = true;
   if (gone) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 

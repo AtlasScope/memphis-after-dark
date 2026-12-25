@@ -465,7 +465,7 @@ def gallina(bl):
     twin = [arched(m + d, 0.62, 12.95, 14.35, 0.31, 6) for d in (-0.42, 0.42)]
     holes += twin
     cut = shape.difference(shapely.union_all(holes))
-    fr.sheet(b, cut, 0.0, thick=T, color=wall, edge=(140, 78, 62), mat=BRICK)
+    fr.sheet(b, cut, 0.0, thick=T, color=wall, edge=(130, 92, 78), mat=BRICK)
     # The rooms are gone, their grey plaster is still on its back
     rear, turned = Front(bl, fr.plan(L, -T) + bl.origin, fr.plan(0, -T) + bl.origin, y), lambda g: affinity.scale(g, -1, 1, origin=(L / 2, 0))
     plaster = (146, 143, 135)

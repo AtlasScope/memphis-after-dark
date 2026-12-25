@@ -115,6 +115,9 @@ export const house = (text: string): string =>
     .replace(/(\d)\s?([AP])M\b/gu, (_, digit: string, half: string) => `${digit} ${half.toLowerCase()}m`)
     .replace(/\b(\d)(\d{3})(?= (?:feet|ft|miles|mph|people|tons|passengers|seats|barges|MW)\b)/gu, '$1,$2')
 
+/** Running text in which no figure is parted from its unit at the end of a line: "6 ft", "5:12 pm". */
+export const tied = (text: string): string => text.replace(/(\d) (?=(?:ft|feet|miles?|am|pm|MW|mph|percent|tons)\b)/gu, '$1\u00a0')
+
 /** Scene seconds per real second, slowest reverse first. */
 export const SPEEDS = [-600, -60, 1, 10, 60, 600, 3600] as const
 export type Speed = (typeof SPEEDS)[number]
@@ -164,6 +167,9 @@ export function grounds(basis: Basis, note = ''): string {
 
 /** Splits "4,310 vehicles an hour" into its figure and the words after it, so a strip can set them in two sizes. */
 export function splitValue(value: string): { figure: string; unit: string } {
+  // In a sentence it is "no train" and "one train"; under a row of figures it is a figure.
+  const word = /^(no|one) (\S+)$/iu.exec(value.trim())
+  if (word) return word[1]!.toLowerCase() === 'no' ? { figure: '0', unit: word[2]!.replace(/s?$/u, 's') } : { figure: '1', unit: word[2]! }
   const m = /^\s*([-\u2212+<>~]?\s?\d[\d.,:]*(?:\s?%)?)\s*(.*)$/u.exec(value)
   return m ? { figure: m[1]!.replace(/\s+/gu, ''), unit: m[2]!.trim() } : { figure: value.trim(), unit: '' }
 }

@@ -302,7 +302,7 @@ def name_tower(S, H, g, y):
         right = (H.v[0] * sign, 0, -H.v[1] * sign)
         for words, wide, base, gap in ((NAME, 32.9, 35.0, 0.05), ("Danny Thomas, Founder", 15.7, 32.5, 0.1)):
             cap = wide / text_length(words, 1.0, "bitter", 700, gap)
-            b.text(words, H.at(u, -6.0, y(base)), right=right, cap=cap, font="bitter", weight=700, spacing=gap * cap, depth=0.3, **LETTERS)
+            b.text(words, H.at(u, -6.0, y(base)), right=right, cap=cap, font="bitter", weight=700, spacing=gap * cap, depth=0.3, curve=3, **LETTERS)
     north_end(S, H, y)
     equipment(f, inner, y(34.0), seed=31, density=0.8)
     for u in (-16, 0):

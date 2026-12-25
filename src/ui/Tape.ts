@@ -10,11 +10,21 @@ import { fill, h, setAttr, setText } from './dom'
 import { momentText, preciseTime, timeText } from './format'
 import type { Host } from './host'
 import { COUNT, Samples } from './samples'
-import { edgePush, fineness, Flick, hourLabel, hourMarks, momentAt, shareOf, skyStops, tapeDay, type TapeDay } from './tapeModel'
+import { edgePush, fineness, Flick, hourLabel, hourMarks, momentAt, shareOf, skyStops, tapeDay, TRACKS, type TapeDay } from './tapeModel'
 
 const MINUTE = 60000
 /** Weight of a track at its busiest, in lanes. */
-const SWELL = 1.45
+const SWELL = 1.3
+/** How strongly a track is drawn in its quietest and in its busiest hour: ahead of the playhead, under the pointer, behind the playhead. */
+const AHEAD = [0.3, 0.62] as const
+const POINTED = [0.55, 0.95] as const
+const PLAYED = [0.62, 1] as const
+
+/** Two hexadecimal digits for the end of a color. */
+const alpha = (v: number): string =>
+  Math.round(clamp(v) * 255)
+    .toString(16)
+    .padStart(2, '0')
 
 export class Tape {
   readonly root: HTMLElement
@@ -29,7 +39,9 @@ export class Tape {
   private ghost = h('div', { class: 'tape-ghost', 'aria-hidden': 'true' })
   private bubbleTime = h('b')
   private bubbleMore = h('span')
-  private bubble = h('div', { class: 'tape-bubble', 'aria-hidden': 'true' }, this.bubbleTime, this.bubbleMore)
+  private levels = CHANNELS.map((id) => h('i', { style: `--c:${TRACKS[id].color}` }, TRACKS[id].name))
+  private bubble = h('div', { class: 'tape-bubble', 'aria-hidden': 'true' }, this.bubbleTime, this.bubbleMore, h('div', { class: 'tape-levels' }, ...this.levels))
+  private load = h('div', { class: 'tape-load', 'aria-hidden': 'true' }, ...CHANNELS.map((id) => h('span', { style: `--c:${TRACKS[id].color}` }, h('b', {}, TRACKS[id].name), '\u00a0')))
   private samples: Samples
   private day: TapeDay = { from: 0, to: 1 }
   private marks: Mark[] = []
@@ -47,6 +59,8 @@ export class Tape {
   private hover: number | null = null
   /** The track under the pointer. */
   private track: ChannelId | null = null
+  /** The keyboard is on it: then the plate stands over the playhead. */
+  private focused = false
 
   constructor(private host: Host) {
     this.samples = new Samples(host.session)
@@ -58,7 +72,6 @@ export class Tape {
         tabindex: 0,
         'aria-label': 'Time, one evening from noon to noon',
         'aria-valuemin': 0,
-        'aria-valuemax': 1440,
         onpointerdown: (e: PointerEvent) => this.down(e),
         onpointermove: (e: PointerEvent) => this.move(e),
         onpointerup: (e: PointerEvent) => this.up(e),
@@ -66,7 +79,11 @@ export class Tape {
         onpointerleave: () => this.point(null),
         onwheel: (e: WheelEvent) => this.wheel(e),
         onkeydown: (e: KeyboardEvent) => this.key(e),
-        onfocus: () => this.speak(),
+        onfocus: () => {
+          this.focused = true
+          this.speak()
+        },
+        onblur: () => (this.focused = false),
       },
       this.hours,
       this.notches,
@@ -76,6 +93,7 @@ export class Tape {
       this.ghost,
       this.head,
       this.bubble,
+      this.load,
     )
     new ResizeObserver(() => this.measure()).observe(this.root)
     host.session.onChange(() => (this.stale = true))
@@ -113,7 +131,7 @@ export class Tape {
     // A small share of the frame, however long that is: a slow device must not wait minutes for its tracks.
     if (this.samples.work(clamp(dt * 100, this.held ? 1 : 3, 60))) this.stale = true
     if (this.stale) this.draw()
-    if (this.held || this.hover !== null) this.label()
+    if (this.held || this.hover !== null || this.focused) this.label()
   }
 
   private drive(dt: number): void {
@@ -236,7 +254,10 @@ export class Tape {
 
   speak(): void {
     const ms = this.clock.ms
-    setAttr(this.root, 'aria-valuenow', String(Math.round((ms - this.day.from) / MINUTE)))
+    // Asked right after a jump, the tape itself may still lie on the evening before.
+    const day = tapeDay(ms)
+    setAttr(this.root, 'aria-valuemax', String(Math.round((day.to - day.from) / MINUTE)))
+    setAttr(this.root, 'aria-valuenow', String(Math.round((ms - day.from) / MINUTE)))
     setAttr(this.root, 'aria-valuetext', momentText(ms))
   }
 
@@ -252,7 +273,7 @@ export class Tape {
     if (x !== null) this.root.style.setProperty('--g', `${x.toFixed(1)}px`)
   }
 
-  /** The small plate over the hand: exact time, and what is special there. */
+  /** The small plate over the hand: exact time, what is special there, and how loud the six systems are. */
   private label(): void {
     const at = this.held || this.hover === null ? shareOf(this.day, this.clock.ms) * this.width : this.hover
     const mark = this.markAt(at)
@@ -265,13 +286,24 @@ export class Tape {
       setText(this.bubbleTime, text)
       setText(this.bubbleMore, more)
     }
+    const all = this.samples.get(this.day)
+    CHANNELS.forEach((id, i) => {
+      const n = this.levels[i]!
+      const v = clamp(all[id]?.[this.sampleAt(ms)] ?? 0).toFixed(2)
+      if (n.style.getPropertyValue('--l') !== v) n.style.setProperty('--l', v)
+      n.classList.toggle('on', id === this.track)
+    })
     const half = this.bubble.offsetWidth / 2 + 8
     this.root.style.setProperty('--b', `${clamp(at, half, Math.max(half, this.width - half)).toFixed(1)}px`)
   }
 
+  private sampleAt(ms: number): number {
+    return clamp(Math.round(shareOf(this.day, ms) * (COUNT - 1)), 0, COUNT - 1)
+  }
+
   /** "Runway, at its busiest": the six tracks have no lettering of their own. */
   private loudness(id: ChannelId, ms: number): string {
-    const v = this.samples.get(this.day)[id]?.[clamp(Math.round(shareOf(this.day, ms) * (COUNT - 1)), 0, COUNT - 1)] ?? 0
+    const v = this.samples.get(this.day)[id]?.[this.sampleAt(ms)] ?? 0
     const name = this.host.session.city.channels.get(id)?.name ?? id
     return `${name}, ${v < 0.12 ? 'quiet' : v < 0.45 ? 'steady' : v < 0.8 ? 'busy' : 'at its busiest'}`
   }
@@ -279,7 +311,7 @@ export class Tape {
   /** Which system owns this hour. */
   private busiest(ms: number): string {
     const all = this.samples.get(this.day)
-    const i = clamp(Math.round(shareOf(this.day, ms) * (COUNT - 1)), 0, COUNT - 1)
+    const i = this.sampleAt(ms)
     let best: ChannelId | null = null
     let v = 0.3
     for (const id of CHANNELS) {
@@ -319,29 +351,36 @@ export class Tape {
     if (!a || !b) return
     a.clearRect(0, 0, pw, ph)
     b.clearRect(0, 0, pw, ph)
-    // Each track is a line whose weight says how busy the hour is. The busiest lean into their neighbours' lanes.
+    // Each track is a line whose weight and light say how busy the hour is. The busiest lean into their neighbours' lanes.
     const lane = ph / CHANNELS.length
-    const thin = Math.max(1, lane * 0.13)
+    const thin = Math.max(1, lane * 0.12)
     // Where the lanes are narrow there is no room to lean.
     const swell = lerp(0.95, SWELL, smoothstep(3.5, 7.5, lane / dpr))
     CHANNELS.forEach((id, i) => {
       const line = all[id]
+      const color = city.channels.get(id)?.color ?? TRACKS[id].color
       const quiet = city.solo ? city.solo !== id : city.muted.has(id)
       const mid = lane * (i + 0.5)
-      a.fillStyle = b.fillStyle = city.channels.get(id)?.color ?? '#c4bdae'
-      a.globalAlpha = quiet ? 0.12 : this.track === id ? 0.8 : 0.42
-      b.globalAlpha = quiet ? 0.2 : 0.95
+      a.globalAlpha = b.globalAlpha = quiet ? 0.28 : 1
       if (!line) {
-        a.globalAlpha = 0.16
+        a.fillStyle = color + alpha(0.2)
         a.fillRect(0, mid - thin / 2, pw, thin)
         return
       }
-      const edge = (k: number, side: number): [number, number] => [(k / (COUNT - 1)) * pw, mid + (side * (thin + clamp(line[k]!) ** 1.8 * lane * swell)) / 2]
+      const edge = (k: number, side: number): [number, number] => [(k / (COUNT - 1)) * pw, mid + (side * (thin + clamp(line[k]!) ** 1.5 * lane * swell)) / 2]
       const ribbon = new Path2D()
       for (let k = 0; k < COUNT; k++) ribbon.lineTo(...edge(k, -1))
       for (let k = COUNT - 1; k >= 0; k--) ribbon.lineTo(...edge(k, 1))
-      // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- a canvas, not an array
-      for (const g of [a, b]) g.fill(ribbon)
+      for (const [g, [low, high]] of [
+        [a, this.track === id ? POINTED : AHEAD],
+        [b, PLAYED],
+      ] as const) {
+        const light = g.createLinearGradient(0, 0, pw, 0)
+        for (let k = 0; k < COUNT; k += 6) light.addColorStop(k / (COUNT - 1), color + alpha(lerp(low, high, clamp(line[k]!))))
+        g.fillStyle = light
+        // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- a canvas, not an array
+        g.fill(ribbon)
+      }
     })
   }
 

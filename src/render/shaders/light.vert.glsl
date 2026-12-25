@@ -24,7 +24,9 @@ void main() {
   if (aBlink.w > 1.5) on *= uWindowLevel * powerAt(w.xz);
   else if (aBlink.w > 0.5) on *= saturate(uLampOn * 1.6 - 0.6 * hash12(w.xz)) * powerAt(w.xz);
   float c = dot(v, aBeam.xyz);
-  float beam = aBeam.w < -1.0 ? 1.0 : mix(aGlow.w, 1.0, smoothstep(aBeam.w - 0.18, aBeam.w + 0.1, c));
+  // A narrow beam has narrow edges, too.
+  float slim = 1.0 - aBeam.w;
+  float beam = aBeam.w < -1.0 ? 1.0 : mix(aGlow.w, 1.0, smoothstep(aBeam.w - min(0.18, 0.9 * slim), aBeam.w + min(0.1, 0.5 * slim), c));
   float size = aPlace.w / (d * uPixel);          // radius in pixels
   float r = max(size, 1.15) + 0.6;
   float px = r * uPixel * d;

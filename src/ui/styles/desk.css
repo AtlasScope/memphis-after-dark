@@ -1,4 +1,11 @@
 .bank {
+  /* Heights that the scale at the side has to know as well. */
+  --value: 4.1rem;
+  --keys: 1.5rem;
+  --between: 0.2rem;
+  --over: 0.25rem;
+  --under: 0.5rem;
+  --fader: 9.2rem;
   position: relative;
   container-type: inline-size;
   display: grid;
@@ -8,7 +15,6 @@
 }
 
 .strip {
-  --fader: 9.4rem;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -27,14 +33,14 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  height: 4.1rem;
+  height: var(--value);
   padding: 0.55rem 0 0 0.4rem;
   overflow: hidden;
 }
 
 .strip-value b {
   display: block;
-  font-size: 1.22rem;
+  font-size: var(--xl);
   font-weight: 620;
   font-stretch: 86%;
   letter-spacing: -0.01em;
@@ -43,7 +49,7 @@
 }
 
 .strip-value b.long {
-  font-size: 1.02rem;
+  font-size: var(--l);
   font-stretch: 74%;
 }
 
@@ -53,10 +59,14 @@
   line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 0.74rem;
+  font-size: var(--xs);
   font-stretch: 80%;
-  line-height: 0.92rem;
+  line-height: 0.95rem;
   color: var(--paper-2);
+}
+
+.strip-value .unit i {
+  display: block;
 }
 
 .strip-value .mark {
@@ -74,18 +84,20 @@
 }
 
 .strip-keys {
-  display: flex;
-  justify-content: center;
-  gap: 0.25rem;
-  padding: 0.3rem 0 0.5rem;
+  display: grid;
+  gap: var(--between);
+  padding: var(--over) 0.3rem var(--under);
 }
 
+/* Lettered as on every desk. */
 .square {
-  width: 1.6rem;
-  height: 1.6rem;
+  height: var(--keys);
   text-align: center;
-  font-size: 0.78rem;
-  font-weight: 700;
+  font-size: var(--xs);
+  font-weight: 640;
+  font-stretch: 78%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--paper-2);
   box-shadow: inset 0 0 0 1px var(--hair-2);
   transition:
@@ -119,8 +131,8 @@
 
 .bank-scale {
   position: relative;
-  height: 9.4rem;
-  margin-top: calc(4.1rem + 2.4rem);
+  height: var(--fader);
+  margin-top: calc(var(--value) + 2 * var(--keys) + var(--between) + var(--over) + var(--under));
 }
 
 .bank-scale span {
@@ -128,7 +140,7 @@
   right: 0.28rem;
   bottom: calc(0.55rem + (100% - 1.1rem) * var(--at));
   transform: translateY(50%);
-  font-size: 0.66rem;
+  font-size: var(--xs);
   font-stretch: 84%;
   line-height: 1;
   color: var(--paper-2);
@@ -223,10 +235,10 @@
   height: 1.75rem;
   margin-top: 0.55rem;
   text-align: center;
-  background: var(--paper);
-  color: #14100a;
+  background: var(--label);
+  color: var(--label-ink);
   border-radius: 0;
-  font-size: 0.8rem;
+  font-size: var(--s);
   font-weight: 680;
   font-stretch: 84%;
   letter-spacing: 0.005em;
@@ -256,7 +268,7 @@
   width: 0.9rem;
   height: 0.45rem;
   margin-left: -0.45rem;
-  background: var(--paper);
+  background: var(--label);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
@@ -287,7 +299,7 @@
 }
 
 .aux-value {
-  font-size: 0.82rem;
+  font-size: var(--s);
   line-height: 1.2;
   color: var(--paper-2);
 }
@@ -297,14 +309,14 @@
 }
 
 .aux-value b {
-  font-size: 1.05rem;
+  font-size: var(--l);
   font-weight: 620;
   font-stretch: 86%;
   color: var(--paper);
 }
 
 .aux .key {
-  font-size: 0.86rem;
+  font-size: var(--s);
 }
 
 .detail {
@@ -339,13 +351,13 @@
 .detail .why {
   grid-column: 1 / -1;
   text-align: left;
-  font-size: 0.82rem;
+  font-size: var(--s);
   line-height: 1.3;
   color: var(--paper-2);
 }
 
 .detail > .quiet {
-  font-size: 0.86rem;
+  font-size: var(--s);
 }
 
 .master {
@@ -415,50 +427,46 @@
 }
 
 .send {
-  position: relative;
-  padding: 0.75rem 0 0.8rem 0.95rem;
+  padding: 0.8rem 0 0.9rem;
   border-top: 1px solid var(--hair);
 }
 
 .sends {
-  margin-top: 0.6rem;
-}
-
-.send::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0.95rem;
-  bottom: 0.95rem;
-  width: 3px;
-  background: linear-gradient(var(--f), var(--c));
-  opacity: 0.55;
-}
-
-.send.on::before {
-  opacity: 1;
+  margin-top: 0.7rem;
 }
 
 .send.past {
   color: var(--paper-2);
 }
 
+.send.past .tag {
+  opacity: 0.72;
+}
+
+/* A patch: from one label to the other. */
 .send-route {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  font-size: 0.8rem;
+  font-size: var(--s);
   color: var(--paper-2);
+}
+
+.send-route .tag {
+  padding: 0.3rem 0.45rem 0.24rem;
+  font-size: var(--xs);
+}
+
+.send-route .from {
+  display: flex;
+  align-items: center;
 }
 
 .send-route .from::after {
   content: '';
-  display: inline-block;
-  width: 0.7rem;
-  height: 0.4rem;
-  margin-left: 0.4rem;
+  width: 1.5rem;
+  height: 0.5rem;
   background: var(--brass);
-  clip-path: polygon(0 40%, 70% 40%, 70% 0, 100% 50%, 70% 100%, 70% 60%, 0 60%);
+  clip-path: polygon(0 calc(50% - 0.5px), 72% calc(50% - 0.5px), 72% 0, 100% 50%, 72% 100%, 72% calc(50% + 0.5px), 0 calc(50% + 0.5px));
 }
 
 .send-route .when {
@@ -476,38 +484,29 @@
 }
 
 .send h4 {
-  margin: 0.1rem 0 0.12rem;
-  font-size: 0.96rem;
+  margin: 0.45rem 0 0.15rem;
+  font-size: var(--l);
   font-weight: 620;
   line-height: 1.3;
 }
 
 .send p {
-  font-size: 0.88rem;
+  font-size: var(--s);
   line-height: 1.38;
   color: var(--paper-2);
 }
 
 .send .link {
   margin-top: 0.35rem;
-  font-size: 0.88rem;
+  font-size: var(--s);
 }
 
 @media (pointer: coarse) {
-  .square {
-    width: 100%;
-    height: max(2.6rem, 44px);
-  }
-  .strip-keys {
-    flex-direction: column;
-    gap: 0;
-    padding: 0 0.25rem 0.5rem;
-  }
-  .square + .square {
-    margin-top: 4px;
-  }
-  .bank-scale {
-    margin-top: calc(4.1rem + max(5.2rem, 88px) + 4px + 0.5rem);
+  .bank {
+    --keys: max(2.6rem, 44px);
+    --between: 4px;
+    --over: 0rem;
+    --fader: 7.9rem;
   }
   .scribble {
     height: max(2.6rem, 44px);
@@ -532,53 +531,44 @@
 }
 
 /* Narrow desks: a figure of four digits still has to stay inside its strip. */
-@container (max-width: 22rem) {
+@container (max-width: 24rem) {
   .strip-value {
-    padding-left: 0.3rem;
+    padding-left: 0.28rem;
   }
   .strip-value b {
-    font-size: 1.12rem;
-    font-stretch: 72%;
+    font-size: var(--l);
+    font-stretch: 78%;
   }
   .strip-value b.long {
-    font-size: 0.98rem;
     font-stretch: 64%;
   }
-}
-
-@media (pointer: fine) {
-  @container (max-width: 22rem) {
-    .square {
-      width: 1.2rem;
-    }
+  .strip-value .unit {
+    font-stretch: 72%;
   }
-}
-
-@media (pointer: coarse) {
-  @container (max-width: 22rem) {
-    .strip-keys {
-      padding-inline: 1px;
-    }
+  .strip-keys {
+    padding-inline: 2px;
+  }
+  .scribble {
+    font-stretch: 76%;
   }
 }
 
 /* Low windows: shorter faders and one line for the unit. */
 @media (max-height: 480px) {
   .bank {
-    --value: 2.7rem;
-  }
-  .strip {
+    --value: 2.5rem;
+    --keys: 1.4rem;
+    --over: 0rem;
+    --under: 0.2rem;
     --fader: 5rem;
   }
   .strip-value {
-    height: var(--value);
-    padding-top: 0.15rem;
+    padding-top: 0.1rem;
   }
   .strip-value b,
   .strip-value b.long {
-    font-size: 1rem;
-    font-stretch: 74%;
-    line-height: 1.35rem;
+    font-size: var(--l);
+    line-height: 1.3rem;
   }
   .strip-value .unit {
     -webkit-line-clamp: 1;
@@ -587,30 +577,18 @@
   .strip-value .unit i {
     display: none;
   }
-  .strip-keys {
-    padding-bottom: 0.2rem;
-  }
   .scribble {
     margin-top: 0.25rem;
   }
-  .bank-scale {
-    height: 5rem;
-    margin-top: calc(var(--value) + 2.1rem);
-  }
-  .bank-scale span:nth-child(3) {
+  .bank-scale span:is(:nth-child(3), :nth-child(4)) {
     display: none;
   }
 }
 
 @media (max-height: 480px) and (pointer: coarse) {
   .bank {
-    --value: max(2.7rem, 44px);
-  }
-  .strip {
-    --fader: 4.5rem;
-  }
-  .bank-scale {
-    height: 4.5rem;
-    margin-top: calc(var(--value) + max(5.2rem, 88px) + 4px + 0.2rem);
+    --value: 2.4rem;
+    --keys: 44px;
+    --fader: 3.7rem;
   }
 }

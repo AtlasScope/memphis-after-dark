@@ -1,7 +1,8 @@
 """Hyde Square, the court in the middle of the art museum, and the steps that lead from it down to the terrace above the river.
 
-Everything here was measured in photographs of December 2026: one along the court's axis, whose camera was solved from the
-roof of the event pavilion, and one across the terrace towards the steps. The error is about a quarter of a metre.
+The plan was read off an aerial of late 2026 fitted to the roof's outline. Heights and doors come from photographs of the same
+weeks whose cameras were solved on that plan: one along the court's axis, one from the roof, one across the terrace.
+The error is about a third of a metre.
 """
 import numpy as np
 from shapely.geometry import Point, Polygon, box
@@ -9,17 +10,18 @@ from shapely.geometry import Point, Polygon, box
 from .artparts import *
 from .plants import leafy, tuft
 
-WEST, EAST, SOUTH, NORTH = -28.4, 16.4, -10.6, 10.0  # the timber walls, and the glass of the lobby in the east
-EAVES = box(-23.1, -6.6, 12.0, 5.7)
-SOFFIT_, LIP, RIM = 6.35, 6.5, 8.1  # ceiling under the eaves, edge of the eaves, upper end of their roof
-JOINT = 3.05
-DOORS = 19.4  # glass doors at the back of the lobby's porch
-OPEN = (-23.3, -17.4, -6.5, 5.5)  # where the steps come up
+WEST, EAST, SOUTH, NORTH = -28.6, 16.4, -10.55, 10.45  # the timber walls, and the glass of the lobby in the east
+EAVES = box(-23.05, -6.4, 12.4, 6.23)
+SOFFIT_, LIP, RIM = HIGH, 6.44, 8.05  # ceiling under the eaves, edge of the eaves, upper end of their roof
+JOINT = 3.03
+DOORS = 20.6  # glass doors at the back of the lobby's porch
+OPEN = (-24.4, -16.9, -6.3, 6.15)  # where the steps come up
 RISERS, GOING, REST = 27, 0.31, 1.6
 RISE = -TERRACE / RISERS
 CEILING = -0.7  # over the terrace
 MOUTH = lambda y: -(U - 1.8) - (UNDER - y) * LEAN  # the sloping face of the base at height y
 CLAY = (208, 176, 150)
+BED = (10.9, 3.7)  # the round bed in the court
 
 lamplit = dict(light=0.003, prog=WITH_POWER)
 black = dict(color=(26, 27, 30), mat=PAINT)
@@ -76,23 +78,23 @@ def terrace(b, fine):
         a, c = ((back, v), (OPEN[1], v)) if way > 0 else ((OPEN[1], v), (back, v))
         ribbed(b, a, c, box(0, f, OPEN[1] - back, CEILING), BONDED, light=0.001, prog=WITH_POWER)
         face(b, a, c, CEILING, 0.0, color=(206, 202, 194), mat=CONCRETE)
-    for u, v in ((-28.4, 3.6), (-28.4, -3.95), (-33.8, 10.5), (-33.8, -10.8)):
+    for u, v in ((-28.4, 3.55), (-28.4, -4.75), (-33.8, 11.0), (-33.8, -11.3)):
         b.box((u, (f + CEILING) / 2, -v), (0.8, CEILING - f, 0.8), color=(164, 158, 146), mat=CONCRETE, skip=("+y", "-y"), light=0.0009, prog=WITH_POWER)
-    railing(fine, [(MOUTH(f) - 0.12, 15.3, f), (MOUTH(f) - 0.12, -15.3, f)], h=1.07, post=1.2, kind="cables", color=(40, 40, 42))
+    railing(fine, [(MOUTH(f) - 0.12, 15.3, f), (MOUTH(f) - 0.12, -15.3, f)], h=1.07, post=0.81, kind="cables", color=(40, 40, 42))
     rng = np.random.default_rng(601)
     for u in np.arange(-41.4, -24.5, 2.6):  # clear globes in a loose grid
         for v in np.arange(-13.0, 13.5, 3.25):
             p = (u + rng.uniform(-0.5, 0.5), v + rng.uniform(-0.6, 0.6))
             if top.buffer(-0.8).contains(Point(p)):
-                fine.lathe([(0.0, -0.2), (0.055, -0.18), (0.08, -0.12), (0.055, -0.06), (0.02, -0.04), (0.02, 0.0)], (p[0], CEILING, -p[1]), sides=8, color=(255, 226, 184), mat=LAMP, light=0.35, prog=WITH_POWER)
+                fine.lathe([(0.0, -0.2), (0.045, -0.188), (0.075, -0.155), (0.08, -0.12), (0.07, -0.085), (0.04, -0.055), (0.02, -0.045), (0.02, 0.0)], (p[0], CEILING, -p[1]), sides=14, color=(255, 226, 184), mat=LAMP, light=0.35, prog=WITH_POWER)
     for k, at in enumerate(((-31.4, 0.6), (-34.6, -3.6), (-31.8, -7.4), (-36.4, 3.6), (-33.4, 6.6), (-38.2, -8.6), (-39.0, 9.4))):
         seats(fine, at, f, rng, square=k % 2 == 1)
 
 
 def strip_window(b):
     """The low window of the river room under the terrace; only three panes at its north end are lit after hours."""
-    for z0, z1, lit in ((-15.0, -10.8, 0.016), (-10.8, 15.0, 0.0)):
-        pane = b.glazing(bay=1.4, storey=0.65, w=1.32, h=0.6, recess=0.05, frame=BRONZE, glass=(28, 30, 32), mirror=0.05, blinds=0.0, level=lit, cool=0.2, use=CIVIC, shop=lit > 0)
+    for z0, z1, lit in ((-15.0, -10.9, 0.016), (-10.9, 15.0, 0.0)):
+        pane = b.glazing(bay=1.36, storey=0.65, w=1.32, h=0.6, recess=0.05, frame=BRONZE, glass=(28, 30, 32), mirror=0.05, blinds=0.0, level=lit, cool=0.2, use=CIVIC, shop=lit > 0)
         b.wall((MOUTH(-5.2) + 0.5, z0), (MOUTH(-5.2) + 0.5, z1), -5.25, -4.47, part=pane, color=BRONZE, mat=PAINT)
 
 
@@ -102,46 +104,43 @@ def walls_(b):
     dark = dict(color=(24, 24, 26), mat=GLASS)
     lining = dict(color=(150, 98, 54), mat=WOOD, ao=0.7)
     long = DOORS - WEST
-    # south: a wide opening behind upright fins
+    # south: a wide opening of six panes between deep fins
     p, q = (DOORS, SOUTH), (WEST, SOUTH)
-    x0, x1 = DOORS + 10.5, DOORS + 17.85
+    x0, x1 = DOORS + 12.0, DOORS + 20.0
     boards(b, p, q, box(0, 0, long, SOFFIT_).difference(box(x0, -1, x1, JOINT)), **lit)
     a, c, t, inward = recess(b, p, q, x0, x1, 0.0, JOINT, 0.5, lining, **dark)
-    for k in range(17):
-        m = a + (c - a) * (k + 0.5) / 17 + inward * 0.3
-        b.box((m[0], JOINT / 2, -m[1]), (0.07, JOINT, 0.28), color=(176, 118, 68), mat=WOOD, skip=("+y", "-y"))
+    for k in range(1, 6):
+        m = a + (c - a) * k / 6 + inward * 0.55
+        b.box((m[0], JOINT / 2, -m[1]), (0.12, JOINT, 0.42), color=(176, 118, 68), mat=WOOD, skip=("+y", "-y"), **lamplit)
     # north: glazed doors, and a slot that runs up to the ceiling
     p, q = (WEST, NORTH), (DOORS, NORTH)
-    door, slot = (-1.8 - WEST, 5.5 - WEST, 3.15), (-23.4 - WEST, -22.0 - WEST, SOFFIT_)
+    door, slot = (-0.95 - WEST, 7.15 - WEST, 3.1), (-23.8 - WEST, -22.4 - WEST, SOFFIT_)
     boards(b, p, q, box(0, 0, long, SOFFIT_).difference(shapely.union_all([box(x0, -1, x1, y) for x0, x1, y in (door, slot)])), **lit)
-    pane = b.glazing(bay=1.46, storey=3.15, w=1.38, h=3.05, recess=0.05, frame=BRONZE, glass=(30, 28, 26), mirror=0.14, blinds=0.0, level=0.012, cool=0.0, use=CIVIC)
+    pane = b.glazing(bay=1.35, storey=3.1, w=1.27, h=3.0, recess=0.05, frame=BRONZE, glass=(30, 28, 26), mirror=0.14, blinds=0.0, level=0.012, cool=0.0, use=CIVIC)
     recess(b, p, q, *door[:2], 0.0, door[2], 0.45, lining, part=pane, rows=1, color=BRONZE, mat=PAINT)
     recess(b, p, q, *slot[:2], 0.0, slot[2], 0.6, lining, **dark)
     # west: boards, and one slot not quite so tall
     p, q = (WEST, SOUTH), (WEST, NORTH)
-    boards(b, p, q, box(0, 0, NORTH - SOUTH, SOFFIT_).difference(box(1.53, -1, 2.57, 5.37)), **lit)
-    recess(b, p, q, 1.53, 2.57, 0.0, 5.37, 0.5, lining, **dark)
+    boards(b, p, q, box(0, 0, NORTH - SOUTH, SOFFIT_).difference(box(2.18, -1, 3.16, 5.31)), **lit)
+    recess(b, p, q, 2.18, 3.16, 0.0, 5.31, 0.5, lining, **dark)
     # east: a timber beam between the lobby's upper panes and the porch before its doors, see artfront.py
     b.box((EAST + 0.1, 3.25, -(NORTH + SOUTH) / 2), (0.44, 0.5, NORTH - SOUTH), color=PALE_TIMBER, mat=WOOD, skip=("+z", "-z"), **lamplit)
     under(b, box(EAST, SOUTH, DOORS, NORTH), 3.0, uv=lambda s: s[:, ::-1] + 40, color=(150, 100, 58), mat=WOOD, **lamplit)
     for u in np.arange(EAST + 0.35, DOORS, 0.38):
         b.box((u, 2.96, -(NORTH + SOUTH) / 2), (0.09, 0.09, NORTH - SOUTH), color=(196, 140, 88), mat=WOOD, skip=("+z", "-z", "+y"), **lamplit)
-    for v in (-4.0, 3.6):
-        post(b, (EAST + 0.35, v), 0.0, 3.0, 0.4, **lamplit)
+    for v in (-4.4, 4.3):
+        post(b, (EAST + 0.35, v), 0.0, 3.0, 0.42, **lamplit)
 
 
-def eaves(b):
+def eaves(b, fine):
     """Ceiling of bronze-tinted metal that mirrors the court, over it a standing seam roof that sheds rain inwards."""
     rim = box(WEST, SOUTH, EAST, NORTH)
-    under(b, rim.difference(EAVES), SOFFIT_, color=(190, 150, 110), mat=METAL, light=0.0016, prog=WITH_POWER)
+    under(b, box(WEST - 0.05, SOUTH - 0.05, EAST, NORTH + 0.05).difference(EAVES), SOFFIT_, uv=sheets(2.4, 1.37, 0.2, 0.0), color=(166, 124, 86), mat=MIRROR, ao=0.8, light=0.0016, prog=WITH_POWER)
     outer, inner = np.array(rect(*rim.bounds)), np.array(rect(*EAVES.bounds))
     for i in range(4):
         j = (i + 1) % 4
-        a, c, d, e = outer[i], outer[j], inner[j], inner[i]
-        t = (c - a) / np.linalg.norm(c - a)
-        deep = float(np.hypot(abs(np.dot(e - a, (-t[1], t[0]))), RIM - LIP))
-        quad(b, [up(a, RIM), up(c, RIM), up(d, LIP), up(e, LIP)], uv=[seam(20 + np.dot(x - a, t), y) for x, y in ((a, 0), (c, 0), (d, deep), (e, deep))], color=(196, 204, 210), mat=MIRROR)
-        face(b, d, e, SOFFIT_, LIP, color=(48, 44, 42), mat=PAINT)
+        seamed(b, fine, outer[i], outer[j], inner[j], inner[i], RIM, LIP)
+        face(b, inner[j], inner[i], SOFFIT_, LIP, color=(48, 44, 42), mat=PAINT)
     walls(b, rect(*rim.bounds), GARDEN - 0.05, RIM, color=(196, 200, 202), mat=PAINT)
     sweep(b, rect(*rim.bounds), [(0.0, -0.06), (0.05, -0.06), (0.05, 0.05), (-0.22, 0.05), (-0.22, -0.02)], RIM, color=COPING, mat=PAINT)
 
@@ -165,19 +164,19 @@ def yard(b, fine):
     """Pale grey boards, benches along the walls, white glass lamps, a round bed, rows of tables."""
     u0, u1, v0, v1 = OPEN
     hole, kerb = box(u0, v0, u1, v1), box(u0 - 0.9, v0 - 0.9, u1, v1 + 0.9)
-    bed = Point(8.8, 3.5).buffer(2.0, quad_segs=10)
+    bed = Point(BED).buffer(2.1, quad_segs=10)
     lay = lambda q: np.stack([q[:, 1] + 60, q[:, 0] + 60], 1)
     floor(b, box(WEST, SOUTH, DOORS, NORTH).difference(shapely.union_all([kerb, bed])), 0.0, uv=lay, color=(188, 183, 176), mat=WOOD, **(lamplit | dict(light=0.0014)))
     floor(b, kerb.difference(hole), 0.0, color=(190, 186, 178), mat=CONCRETE)
     floor(b, bed, 0.03, color=(72, 84, 46), mat=PLANTING, uv=leafy)
-    b.lathe([(2.03, 0.0), (2.03, 0.05), (1.99, 0.05)], (8.8, 0, -3.5), sides=40, **black)
+    b.lathe([(2.13, 0.0), (2.13, 0.05), (2.09, 0.05)], (BED[0], 0, -BED[1]), sides=40, **black)
     rng = np.random.default_rng(1916)
-    for t, r in zip(rng.uniform(0, 2 * np.pi, 110), 1.9 * np.sqrt(rng.uniform(0, 1, 110))):
-        tuft(fine, (8.8 + r * np.cos(t), 3.5 + r * np.sin(t)), 0.02, rng.uniform(0.12, 0.3), ((92, 106, 56), (120, 120, 74))[int(rng.random() < 0.3)], rng, blades=7)
-    sapling(fine, (9.1, 4.0), 0.0, 4.6, rng)
+    for t, r in zip(rng.uniform(0, 2 * np.pi, 120), 2.0 * np.sqrt(rng.uniform(0, 1, 120))):
+        tuft(fine, (BED[0] + r * np.cos(t), BED[1] + r * np.sin(t)), 0.02, rng.uniform(0.12, 0.3), ((92, 106, 56), (120, 120, 74))[int(rng.random() < 0.3)], rng, blades=7)
+    sapling(fine, (BED[0] - 0.9, BED[1] + 0.8), 0.0, 4.6, rng)
     # benches: a thick plank on brackets
     plank = dict(color=(214, 164, 114), mat=WOOD)
-    for a, c, wall in (((-22.0, NORTH), (-2.2, NORTH), -1), ((6.0, NORTH), (15.6, NORTH), -1), ((15.6, SOUTH), (-10.1, SOUTH), 1), ((-18.3, SOUTH), (-26.6, SOUTH), 1), ((WEST, -7.4), (WEST, 9.4), 0)):
+    for a, c, wall in (((-22.2, NORTH), (-1.1, NORTH), -1), ((7.3, NORTH), (16.0, NORTH), -1), ((16.0, SOUTH), (-11.9, SOUTH), 1), ((-20.2, SOUTH), (-28.2, SOUTH), 1), ((WEST, -7.2), (WEST, 9.9), 0)):
         a, c = np.array(a), np.array(c)
         off = np.array((0.0, 0.24 * wall)) if wall else np.array((0.24, 0.0))
         p, q = a + off, c + off
@@ -186,22 +185,20 @@ def yard(b, fine):
             m = p + (q - p) * (k + 0.5) / int(np.linalg.norm(q - p) / 0.8)
             fine.beam(up(m - off * 0.92, 0.1), up(m + off * 0.5, 0.4), 0.06, 0.09, color=(170, 116, 70), mat=WOOD)
     # the opening above the steps: black bars under an oak rail
-    line = [(u1, v0 - 0.12, 0.0), (u0 - 0.12, v0 - 0.12, 0.0), (u0 - 0.12, v1 + 0.12, 0.0), (u1, v1 + 0.12, 0.0)]
+    line = [(u1 + 0.65, v0 - 0.05, 0.0), (u0 - 0.1, v0 - 0.05, 0.0), (u0 - 0.1, v1 + 0.05, 0.0), (u1 + 0.65, v1 + 0.05, 0.0)]
     railing(fine, line, h=1.02, post=1.5, kind="bars", color=(28, 28, 30))
     for p, q in zip(line, line[1:]):
         fine.beam((p[0], 1.06, -p[1]), (q[0], 1.06, -q[1]), 0.075, 0.045, caps=True, **plank)
     # lamps under the eaves, and a black rail with its brackets along both long walls
-    for u, v in [(u, v) for u in (7.0, -1.6, -10.0, -18.6) for v in (-8.9, 7.8)] + [(-25.7, -5.2), (-25.7, 4.2)]:
+    for u, v in [(u, v) for u in (8.7, -0.7, -10.1, -19.5) for v in (-8.45, 8.1)] + [(-25.8, -4.6), (-25.8, 4.6)]:
         b.lathe([(0.0, 0.03), (0.27, 0.0), (0.28, 0.05), (0.26, 0.2), (0.18, 0.34), (0.05, 0.42), (0.03, 0.46)], (u, 5.05, -v), sides=14, color=(255, 240, 216), mat=LAMP, light=0.4, prog=WITH_POWER)
         fine.beam((u, 5.5, -v), (u, SOFFIT_, -v), 0.02, 0.02, up=(1, 0, 0), **black)
     for v, wall in ((SOUTH + 0.35, SOUTH), (NORTH - 0.35, NORTH)):
         fine.beam((WEST + 0.4, 5.6, -v), (EAST - 0.2, 5.6, -v), 0.05, 0.05, **black)
         for u in np.arange(WEST + 1.0, EAST, 1.25):
             fine.beam((u, 5.6, -v), (u, 5.6, -wall), 0.03, 0.03, **black)
-    for u in (-0.9, 2.2, 5.6, 9.0):
-        for v in (-0.9, -4.2, 3.4):
-            if np.hypot(u - 8.8, v - 3.5) > 3.2:
-                seats(fine, (u, v), 0.0, rng, table=(40, 42, 48))
+    for u, v in ((0.5, -0.6), (3.6, -0.6), (7.1, -0.45), (10.7, -0.55), (0.5, -3.9), (3.9, -3.9), (7.3, -3.8), (10.8, -3.8), (0.4, 3.7), (3.4, 3.75), (7.0, 3.75)):
+        seats(fine, (u, v), 0.0, rng, table=(40, 42, 48))
 
 
 def build(b, fine):
@@ -209,5 +206,5 @@ def build(b, fine):
     terrace(b, fine)
     strip_window(b)
     walls_(b)
-    eaves(b)
+    eaves(b, fine)
     yard(b, fine)

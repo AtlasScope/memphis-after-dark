@@ -11,11 +11,12 @@ import shapely
 from kit import *  # noqa: F403
 
 G = 81.6  # heights below are metres above this level of the avenue (NAVD88)
-WHITE = {"color": (234, 234, 230), "mat": CLADDING}
-STONE_TAN = {"color": (178, 156, 132), "mat": STONE}
-CREAM = {"color": (224, 214, 194), "mat": PAINT}
-SIDING = {"color": (204, 188, 166), "mat": PAINT}
+WHITE = {"color": (234, 234, 230), "mat": CORRUGATED}  # boards a foot wide, their seams upright
+STONE_TAN = {"color": (184, 162, 137), "mat": STONE}
+CREAM = {"color": (224, 214, 194), "mat": CORRUGATED}
+SIDING = {"color": (204, 188, 166), "mat": CORRUGATED}
 BRONZE = (74, 62, 52)
+CORRIDOR = 60.0  # longer than any piece of the bridges, so that a bridge is one window with one set of lamps and not a chessboard
 FLOOR, SILL, RIM, TOP = 13.1, 11.15, 21.9, 23.7  # underside of a pod, of the box below it, top of the wall, crest of the bevel
 HALF, CUT = 20.0, 4.2  # half the width of a pod and the length its corners lose on either side
 TOWERS = ((2536.4, -246.9, 27.1), (2582.7, -278.2, 27.0), (2571.9, -286.4, 27.0), (2616.2, -320.2, 27.2), (2605.4, -328.4, 27.8), (2644.4, -323.7, 27.1))
@@ -25,6 +26,25 @@ def eight(F, half, cut=CUT):
     """Square with cut corners, starting with its east side."""
     h, k = half, half - cut
     return F.ring((h, -k), (h, k), (k, h), (-k, h), (-h, k), (-h, -k), (-k, -h), (k, -h))
+
+
+def boards(b, a, c, y0, y1, **kw):
+    """Wall of level boards between two plan points; y0, y1: heights of its foot and top at both ends."""
+    a, c = np.asarray(a, float), np.asarray(c, float)
+    ln = float(np.hypot(*(c - a)))
+    o = out_of((c - a) / ln)
+    v = [up(a, y0[0]), up(c, y0[1]), up(c, y1[1]), up(a, y1[0])]
+    b.add(v, np.tile((o[0], 0, -o[1]), (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(0, 0), (0, ln), (y1[1] - y0[1], ln), (y1[0] - y0[0], 0)], **(SIDING | kw))
+
+
+def strip(b, a, c, y0, y1, part, step, rows=1, storey=3.15):
+    """Glass from one end of a wall to the other with a whole number of panes, each about `step` wide."""
+    a, c = np.asarray(a, float), np.asarray(c, float)
+    ln = float(np.hypot(*(c - a)))
+    o = out_of((c - a) / ln)
+    n = max(1, round(ln / step)) * step
+    v = [up(a, y0[0]), up(c, y0[1]), up(c, y1[1]), up(a, y1[0])]
+    b.add(v, np.tile((o[0], 0, -o[1]), (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(0, 0), (n, 0), (n, rows * storey), (0, rows * storey)], part=part, color=BRONZE, mat=PAINT)
 
 
 def windows(b, a, c, y, pane, ribbon, tall):
@@ -92,10 +112,10 @@ def stone_block(b, ring, foot, top, y, parapet=0.5):
     roof(b, ring, y(top - parapet), parapet=parapet, wall=(190, 172, 150), color=(224, 220, 210), mat=CONCRETE)
 
 
-def tube_walk(b, points, crests, y, panes, half=1.5, trough=1.8, deep=1.9):
+def tube_walk(b, points, crests, y, pane, half=1.5, trough=1.8, deep=1.9):
     """Footbridge between the pods: a trough of tan boards under a vault of dark glass, both `deep` metres high.
 
-    points: its middle line in plan; crests: height of the vault's top at each of them.
+    points: its middle line in plan; crests: height of the vault's top at each of them; pane: settings of the glass.
     """
     p = np.asarray(points, float)
     d = np.diff(p, axis=0)
@@ -111,13 +131,14 @@ def tube_walk(b, points, crests, y, panes, half=1.5, trough=1.8, deep=1.9):
     turn = np.linspace(0, np.pi, 8)
     across, high = half * np.cos(turn), deep * np.sin(turn)
     step = np.concatenate([[0], np.cumsum(np.hypot(np.diff(across), np.diff(high)))])
+    panes = b.glazing(bay=CORRIDOR, storey=step[-1], w=CORRIDOR, h=step[-1] - 0.02, mull=(1.5, 0), **pane)
     for i in range(len(p) - 1):
         j = i + 1
         n = max(1, round(float(np.hypot(*(p[j] - p[i]))) / 1.5))
         at = lambda k, x: p[k] + x * miter[k]
         for s in (1, -1):
             k0, k1 = (i, j) if s > 0 else (j, i)
-            b.flat([up(at(k0, s * trough), foot[k0]), up(at(k1, s * trough), foot[k1]), up(at(k1, s * trough), sill[k1]), up(at(k0, s * trough), sill[k0])], [(0, 1, 2, 3)], **SIDING)
+            boards(b, at(k0, s * trough), at(k1, s * trough), (foot[k0], foot[k1]), (sill[k0], sill[k1]))
             b.flat([up(at(k0, s * trough), sill[k0]), up(at(k1, s * trough), sill[k1]), up(at(k1, s * half), sill[k1]), up(at(k0, s * half), sill[k0])], [(0, 1, 2, 3)], **SIDING)
         b.flat([up(at(i, -trough), foot[i]), up(at(i, trough), foot[i]), up(at(j, trough), foot[j]), up(at(j, -trough), foot[j])], [(3, 2, 1, 0)], color=(176, 162, 142), mat=PAINT, ao=0.6)
         for k in range(len(turn) - 1):
@@ -129,7 +150,7 @@ def tube_walk(b, points, crests, y, panes, half=1.5, trough=1.8, deep=1.9):
         b.flat(v[::s], [tuple(range(len(v)))], **SIDING)
 
 
-def glass_link(b, a, c, width, y, y0, tops, part):
+def glass_link(b, a, c, width, y, y0, tops, part, step=1.35):
     """Closed bridge of dark glass between two points. tops: height of the roof at both ends."""
     a, c = np.asarray(a, float), np.asarray(c, float)
     t = (c - a) / np.hypot(*(c - a))
@@ -138,11 +159,7 @@ def glass_link(b, a, c, width, y, y0, tops, part):
     h = [tops[0], tops[1], tops[1], tops[0]]
     for i in range(4):
         j = (i + 1) % 4
-        ln = float(np.hypot(*(q[j] - q[i])))
-        bays = max(1, round(ln / 1.35))
-        v = [up(q[i], y(y0)), up(q[j], y(y0)), up(q[j], y(h[j])), up(q[i], y(h[i]))]
-        o = out_of((q[j] - q[i]) / ln)
-        b.add(v, np.tile((o[0], 0, -o[1]), (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(0, 0), (bays * 1.35, 0), (bays * 1.35, 9.45), (0, 9.45)], part=part, color=BRONZE, mat=PAINT)
+        strip(b, q[i], q[j], (y(y0), y(y0)), (y(h[i]), y(h[j])), part, step, rows=3)
     b.flat([up(p, y(y0)) for p in q], [(3, 2, 1, 0)], color=(120, 104, 88), mat=PAINT, ao=0.6)
     b.flat([up(p, y(k)) for p, k in zip(q, h)], [(0, 1, 2, 3)], color=(228, 226, 220), mat=PAINT)
 
@@ -155,16 +172,15 @@ def street_bridge(S, y, foot):
     n = out_of(t) * 1.85
     ln = float(np.hypot(*(c - a)))
     low, high = 10.0, 12.05  # roof at both ends
-    skin = {"color": (134, 120, 106), "mat": PAINT}
-    band = b.glazing(bay=2.4, storey=1.9, w=2.32, h=1.8, recess=0.05, bar=0.05, frame=BRONZE, glass=(30, 34, 42), mirror=0.35, blinds=0.0, use=HOSPITAL, level=0.016, seed=0.83)
-    cols = round(ln / 2.4)
+    skin = {"color": (138, 130, 120), "mat": PAINT}
+    band = b.glazing(bay=CORRIDOR, storey=1.9, w=CORRIDOR, h=1.8, recess=0.05, mull=(2.4, 0), bar=0.05, frame=BRONZE, glass=(30, 34, 42), mirror=0.35, blinds=0.0, use=HOSPITAL, level=0.012, seed=0.785)
     for s, (p, q) in ((1, (a, c)), (-1, (c, a))):
         h = (low, high) if s > 0 else (high, low)
         o = out_of((q - p) / ln)
-        for d0, d1, part, kw in ((-4.0, -2.1, 0, skin), (-2.1, -0.35, band, {"color": BRONZE, "mat": PAINT}), (-0.35, 0.0, 0, skin)):
+        strip(b, p + n * s, q + n * s, (y(h[0] - 2.1), y(h[1] - 2.1)), (y(h[0] - 0.35), y(h[1] - 0.35)), band, 2.4, storey=1.9)
+        for d0, d1 in ((-4.0, -2.1), (-0.35, 0.0)):
             v = [up(p + n * s, y(h[0] + d0)), up(q + n * s, y(h[1] + d0)), up(q + n * s, y(h[1] + d1)), up(p + n * s, y(h[0] + d1))]
-            u, w = (cols * 2.4, 1.9) if part else (ln, d1 - d0)
-            b.add(v, np.tile((o[0], 0, -o[1]), (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(0, 0), (u, 0), (u, w), (0, w)], part=part, **kw)
+            b.add(v, np.tile((o[0], 0, -o[1]), (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(0, 0), (ln, 0), (ln, d1 - d0), (0, d1 - d0)], **skin)
     q = [a + n, c + n, c - n, a - n]
     h = [low, high, high, low]
     b.flat([up(p, y(k)) for p, k in zip(q, h)], [(0, 1, 2, 3)], color=(224, 222, 214), mat=PAINT)
@@ -183,14 +199,14 @@ def street_bridge(S, y, foot):
 def signs(S, F, y):
     """Name and round mark on the side of the northern pod that drivers see, on both approaches."""
     b, f = S.main, S.fine
-    blue = {"color": (38, 96, 190), "mat": LAMP, "light": 0.05, "prog": WITH_POWER, "side": (22, 56, 120)}
+    blue = {"color": (38, 96, 190), "mat": LAMP, "light": 0.018, "prog": WITH_POWER, "side": (22, 56, 120)}
     for side, start in (("e", -6.7), ("w", 6.7)):
         face = Face(F, side, HALF if side == "e" else -HALF)
         k = face.sign
         disc = shapely.Point(0, 0).buffer(1.05, 10)
         at = face.at(start, y(14.57), 0.06)
         plate(b, disc, at, face.right, depth=0.12, **blue)
-        f.text("r", face.at(start - 0.05 * k, y(13.97), 0.2), right=face.right, cap=1.5, font="bitter", weight=700, depth=0.04, color=(244, 246, 250), mat=LAMP, light=0.09, prog=WITH_POWER)
+        f.text("r", face.at(start - 0.05 * k, y(13.97), 0.2), right=face.right, cap=1.5, font="bitter", weight=700, depth=0.04, color=(244, 246, 250), mat=LAMP, light=0.045, prog=WITH_POWER)
         words = "Regional One Health"
         width = text_length(words, 0.88, font="open-sans", weight=700, spacing=0.03)
         flat = {n: v for n, v in blue.items() if n != "side"}
@@ -209,6 +225,7 @@ def entrance(S, F, D, y, foot):
     face = Face(D, "n", 1.5)
     b.prism(shapely.Polygon(ccw(D.rect(-13.0, -2.4, 17.6, 1.5))), low - 0.8, y(6.82), top=False, **STONE_TAN)
     doors = b.glazing(bay=2.1, storey=3.3, w=2.02, h=3.2, recess=0.05, mull=(1.05, 2.3), bar=0.07, frame=BRONZE, glass=(34, 38, 42), mirror=0.2, blinds=0.0, use=HOSPITAL, level=0.035, cool=0.3, seed=0.87)
+    boards(b, D(1.4, 1.55), D(-12.95, 1.55), (y(3.45), y(3.45)), (y(6.6), y(6.6)))
     face = Face(D, "n", 1.54)
     face.wall(b, -12.4, 0.2, y(0.15), y(3.45), part=doors, rows=1, color=BRONZE, mat=PAINT)
     face.wall(b, 6.2, 10.4, y(0.15), y(3.45), part=doors, rows=1, color=BRONZE, mat=PAINT)
@@ -216,7 +233,7 @@ def entrance(S, F, D, y, foot):
     board = Face(D, "n", 3.36)
     f.text("HOSPITAL ENTRANCE", board.at(-6.1, y(3.98), 0.0), right=board.right, cap=0.46, font="open-sans", weight=700, spacing=0.05, depth=0.03, color=(240, 240, 236), mat=LAMP, light=0.06, prog=WITH_POWER)
     plate(b, shapely.box(-3.3, -0.5, 3.3, 0.5), face.at(8.3, y(4.9), 0.0), face.right, depth=0.16, color=(34, 32, 34), mat=PAINT)
-    f.text("EMERGENCY ENTRANCE", face.at(8.3, y(4.72), 0.18), right=face.right, cap=0.4, font="open-sans", weight=700, spacing=0.06, depth=0.02, color=(255, 58, 48), mat=LAMP, light=0.11, prog=WITH_POWER)
+    f.text("EMERGENCY ENTRANCE", face.at(8.3, y(4.75), 0.18), right=face.right, cap=0.36, font="open-sans", weight=700, spacing=0.03, depth=0.02, color=(255, 58, 48), mat=LAMP, light=0.11, prog=WITH_POWER)
     for u in (-8.4, -1.0, 6.4):
         railing(f, [F.at(u, 16.6, y(0.15)), F.at(u, 18.9, m)], h=0.95, post=1.2, kind="rails", color=(58, 50, 46))
     # Beds with low walls of the same stone on both sides of the steps.
@@ -228,6 +245,29 @@ def entrance(S, F, D, y, foot):
         roof(b, r, y(0.35), parapet=0.2, thick=0.24, wall=(186, 170, 150), mat=STONE, color=(70, 58, 46))
         for u in np.arange(u0 + 0.8, u1 - 0.5, 1.05):
             bush(f, F(u + rng.uniform(-0.15, 0.15), 17.55 + rng.uniform(-0.25, 0.25)), y(0.33), rng.uniform(0.42, 0.62), rng, sides=8, leaves=24, tall=1.0, rows=5, loose=0.12)
+
+
+def direction_sign(S, F, foot):
+    """White, red and blue board on a low wall at the foot of the steps, words and colours from a photograph."""
+    b, f = S.main, S.fine
+    p = F(-8.0, 25.5)
+    D = S.frame(*(np.asarray(p) + np.asarray(S.origin)), -46.0)
+    g = foot(p)
+    q = D.rect(-1.75, -0.32, 1.75, 0.32)
+    front(b, [*q, q[0]], g - 0.6, g + 0.66, **STONE_TAN)
+    b.box(D.at(0, 0, g + 0.70), (3.62, 0.08, 0.76), yaw=D.heading, color=(118, 122, 128), mat=CONCRETE)
+    for y0, y1, tone in ((0.74, 1.72, (32, 44, 176)), (1.72, 2.06, (196, 28, 36)), (2.06, 2.42, (238, 240, 242))):
+        b.box(D.at(0, 0, g + (y0 + y1) / 2), (3.2, y1 - y0, 0.24), yaw=D.heading, color=tone, mat=PAINT)
+    face = Face(D, "n", 0.12)
+    look = {"right": face.right, "font": "open-sans", "weight": 700, "depth": 0.006, "curve": 2, "align": "left", "color": (240, 240, 238), "mat": PAINT}
+    disc = shapely.Point(0, 0).buffer(0.13, 6)
+    plate(f, disc, face.at(1.36, g + 2.24, 0.004), face.right, depth=0.004, color=(120, 140, 170), mat=PAINT)
+    f.text("Regional One Health", face.at(1.14, g + 2.18, 0.004), cap=0.15, **(look | {"color": (96, 116, 150)}))
+    for words, u, h, cap in (("Emergency", 1.05, 1.80, 0.20), ("Entrance", 1.05, 1.52, 0.14), ("Main Hospital", 0.95, 1.30, 0.10), ("Elvis Presley Trauma Center", 0.95, 1.11, 0.10)):
+        f.text(words, face.at(u, g + h, 0.004), cap=cap, **look)
+    for h, k in ((1.90, 1.0), (1.59, 0.7)):  # arrows to the left
+        arrow = shapely.Polygon([(-0.16, 0), (-0.04, 0.09), (-0.04, 0.025), (0.14, 0.025), (0.14, -0.025), (-0.04, -0.025), (-0.04, -0.09)])
+        plate(f, shapely.affinity.scale(arrow, k, k, origin=(0, 0)), face.at(1.30, g + h, 0.004), face.right, depth=0.006, color=(240, 240, 238), mat=PAINT)
 
 
 def build(S):
@@ -255,6 +295,7 @@ def build(S):
     lamps_below(b, pods[1], [(-9, 11), (0, 11), (9, 11)], y)
     signs(S, pods[0], y)
     entrance(S, pods[1], S.frame(2594.3, -303.3, -51.3), y, foot)
+    direction_sign(S, pods[1], foot)
     # Stone base below the two southern pods, behind the columns; the middle one ends at the footbridge.
     for q in (pods[1].ring((-12.6, -12.6), (9.0, -12.6), (-12.6, 9.0)), pods[2].rect(-12.6, -12.6, 12.6, 12.6)):
         front(b, [*q, q[0]], min(foot(p) for p in q) - 1.5, y(SILL), **STONE_TAN)
@@ -302,22 +343,29 @@ def build(S):
             f.beam(P.at(u + 2.55, v, foot(P(u + 2.55, v)) - 0.3), P.at(u + 2.55, v, y(4.2)), 0.22, 0.22, color=(176, 190, 198), mat=PAINT)
         f.beam(P.at(u + 2.55, -0.6, y(4.2)), P.at(u + 2.55, -6.3, y(4.2)), 0.22, 0.3, color=(176, 190, 198), mat=PAINT)
     # Footbridges: the barrel of glass below the pods to the Adams Pavilion, and dark glass links on the upper floors.
-    hoops = b.glazing(bay=1.5, storey=1.2, w=1.42, h=1.19, recess=0.02, bar=0.04, frame=BRONZE, glass=(38, 38, 42), mirror=0.3, blinds=0.0, use=HOSPITAL, level=0.012, cool=0.4, seed=0.97)
+    hoops = dict(recess=0.02, bar=0.04, frame=BRONZE, glass=(38, 38, 42), mirror=0.3, blinds=0.0, use=HOSPITAL, level=0.016, cool=0.6, seed=0.302)
     way = [pods[2](-10.5, 10.5), pods[2](-12.6, 12.6), pods[1](12.6, -12.6), pods[1](-12.6, 12.6), pods[0](12.6, -12.6), pods[0](-12.6, 12.6), *S.local([(2540.4, -239.8), (2515.0, -237.1)])]
     tube_walk(b, way, [10.6] * 7 + [11.7], y, hoops)
+    for i, k in ((2, 0.1), (2, 0.5), (2, 0.9), (4, 0.1), (4, 0.5), (4, 0.9)):  # floodlights on the side of the steps and the avenue
+        t = np.subtract(way[i + 1], way[i])
+        D = S.frame(*(np.asarray(way[i]) + k * t + np.asarray(S.origin)), float(np.degrees(np.arctan2(t[1], t[0]))))
+        f.box(D.at(0, -1.86, y(8.15)), (0.5, 0.32, 0.12), yaw=D.heading, color=(255, 242, 216), mat=LAMP, light=3.0, prog=WITH_LAMPS)
     W = S.frame(2528.5, -238.55, -6.0)  # posts on both sides of the drive that passes below
     for u, top, tone in ((-8.6, 7.75, (226, 214, 192)), (1.9, 7.3, (150, 152, 142))):
         for v in (-1.15, 1.15):
             p = W(u, v)
             b.tube([up(p, foot(p) - 0.6), up(p, y(top))], 0.3, sides=10, color=tone, mat=PAINT)
         b.tube([W.at(u, -1.15, y(4.6)), W.at(u, 1.15, y(4.6))], 0.2, sides=8, color=tone, mat=PAINT)
-    curtain = b.glazing(bay=1.35, storey=3.15, w=1.3, h=3.08, recess=0.03, bar=0.05, frame=BRONZE, glass=(30, 34, 44), mirror=0.5, blinds=0.1, use=HOSPITAL, seed=0.99)
+    curtain = b.glazing(bay=54.0, storey=3.15, w=54.0, h=3.08, recess=0.03, mull=(1.35, 0), bar=0.05, frame=BRONZE, glass=(30, 34, 44), mirror=0.5, blinds=0.0, use=HOSPITAL, seed=0.485)
     a, c = S.local([(2538.3, -242.5), (2542.1, -225.0)])
     glass_link(b, a, c, 4.8, y, 12.6, (22.6, 21.2), curtain)
     # Hall of dark glass below the bend of the footbridge, beside the stair tower.
     H = S.frame(2547.5, -248.5, 131.3)
     q = H.ring((1.6, -2.6), (8.6, -2.6), (9.8, -1.4), (9.8, 1.6), (8.6, 2.6), (1.6, 2.6))
-    front(b, [*q, q[0]], min(foot(p) for p in q) - 0.6, y(6.82), part=curtain, rows=2, color=BRONZE, mat=PAINT)
+    low = min(foot(p) for p in q) - 0.1
+    front(b, [*q, q[0]], low - 0.9, low, color=BRONZE, mat=PAINT)
+    for a, c in zip(q, [*q[1:], q[0]]):
+        strip(b, a, c, (low, low), (y(6.82), y(6.82)), curtain, 1.35, rows=2)
     lid(b, q, y(6.82), color=BRONZE, mat=PAINT)
     L = S.frame(2541.2, -228.9, -12.0)
     for u in (-1.9, 1.9):
@@ -331,6 +379,7 @@ def build(S):
     q = M.rect(-1.7, -2.2, 1.7, 2.2)
     front(b, [*q, q[0]], min(foot(p) for p in q) - 1.5, y(FLOOR), **STONE_TAN)
     covered_walk(S, y, foot)
+    rocky(b, STONE_TAN["color"])
     bridge = street_bridge(S, y, foot)
     whole = shapely.union_all([shapely.Polygon(ccw(r)) for r in rings]).buffer(6, join_style="mitre").buffer(-5.8, join_style="mitre").simplify(0.4)
     base = S.local([(2625.9, -287.9), (2539.2, -277.6), (2537.1, -292.3), (2540.8, -292.8), (2538.5, -313.0), (2564.9, -316.4), (2566.5, -319.5), (2594.5, -322.3), (2590.9, -347.3), (2593.5, -347.6), (2589.1, -385.7), (2601.2, -387.1), (2603.0, -372.2), (2606.5, -372.7), (2607.9, -362.2), (2641.7, -367.1), (2648.0, -309.3), (2623.7, -305.9)])
@@ -341,13 +390,13 @@ def covered_walk(S, y, foot):
     """Raised walk to the buildings in the south: white roof, dark glass, tan trough, on slim posts above the sloping ground."""
     b = S.main
     p = [np.asarray(q) for q in S.local([(2658.6, -336.0), (2657.2, -345.0), (2655.2, -360.0), (2652.0, -384.0), (2650.4, -400.0)])]
-    wall = b.glazing(bay=2.4, storey=1.7, w=2.3, h=1.6, recess=0.04, bar=0.05, frame=BRONZE, glass=(34, 38, 44), mirror=0.3, blinds=0.0, use=HOSPITAL, level=0.012, seed=0.89)
+    wall = b.glazing(bay=CORRIDOR, storey=1.7, w=CORRIDOR, h=1.6, recess=0.04, mull=(2.4, 0), bar=0.05, frame=BRONZE, glass=(34, 38, 44), mirror=0.3, blinds=0.0, use=HOSPITAL, level=0.010, seed=0.351)
     for a, c in zip(p, p[1:]):
         t = (c - a) / np.hypot(*(c - a))
         n = out_of(t) * 1.9
         for line in ([a + n, c + n], [c - n, a - n]):
-            front(b, line, y(0.7), y(1.9), **SIDING)
-            front(b, line, y(1.9), y(3.6), part=wall, rows=1, color=BRONZE, mat=PAINT)
+            boards(b, *line, (y(0.7), y(0.7)), (y(1.9), y(1.9)))
+            strip(b, *line, (y(1.9), y(1.9)), (y(3.6), y(3.6)), wall, 2.4, storey=1.7)
             front(b, line, y(3.6), y(4.1), color=(228, 226, 220), mat=PAINT)
         q = [a + n, c + n, c - n, a - n]
         b.flat([up(v, y(4.1)) for v in q], [(0, 1, 2, 3)], color=(228, 226, 220), mat=PAINT)

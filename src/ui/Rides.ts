@@ -5,7 +5,7 @@
 import { CHANNELS, type ChannelId } from '../city/types'
 import type { Followable } from '../world/World'
 import { sign, SKY } from './Desk'
-import { h, setAttr, setText } from './dom'
+import { h, setAttr, setText, tag } from './dom'
 import { curly, figure, house, mph } from './format'
 import type { Host } from './host'
 
@@ -50,10 +50,10 @@ export class Rides {
   }
 
   private group(): Group {
-    const name = h('h3')
+    const name = tag('')
     const list = h('ul')
     const rest = h('button', { class: 'link rest', onclick: () => this.open(g) })
-    const g: Group = { root: h('section', { hidden: true }, name, list, rest), name, list, rest, lines: new Map(), open: false }
+    const g: Group = { root: h('section', { hidden: true }, h('h3', {}, name), list, rest), name, list, rest, lines: new Map(), open: false }
     return g
   }
 

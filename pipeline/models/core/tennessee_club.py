@@ -132,7 +132,7 @@ def _hood(f, m, wide, top, y0, y1, out):
     quads(b, [[f.at(*q) for q in (a, c, g, e)]], **CLAY)
     b.flat([f.at(m - wide / 2, y0, 0.0), f.at(*a), f.at(*e)], [(0, 1, 2)], **CLAY)
     b.flat([f.at(*c), f.at(m + wide / 2, y0, 0.0), f.at(*g)], [(0, 1, 2)], **CLAY)
-    f.blocks([(m - wide / 2 - 0.05, m + wide / 2 + 0.05, y0 - 0.16, y0 + 0.02)], out + 0.06, 0.0, faces="flrb", **paint(*GREEN))
+    f.blocks([(m - wide / 2 - 0.05, m + wide / 2 + 0.05, y0 - 0.16, y0 + 0.02)], out + 0.06, 0.0, faces="flrtb", **paint(*GREEN))
     n = int(wide / 0.26)
     for k in range(n + 1):  # rolls of the tiles
         s = m - wide / 2 + wide * k / n
@@ -210,7 +210,8 @@ def _court_side(p):
     b.flat([P(x0, y0, e), P(x1, y0, e), P(*ridge[0])], [(0, 1, 2)], **SHEET)
     quads(b, [[P(x1, y0, e), P(x1, n_, e), P(*ridge[1]), P(*ridge[0])], [P(x0, n_, e), P(x0, y0, e), P(*ridge[0]), P(*ridge[1])]], **SHEET)
     quads(b, [[P(x0, y0, e - 0.26), P(x1, y0, e - 0.26), P(x1, y0, e), P(x0, y0, e)], [P(x1, y0, e - 0.26), P(x1, n_, e - 0.26), P(x1, n_, e), P(x1, y0, e)]], **CREAM)
-    quads(b, [[P(x1, y0, e - 0.26), P(x0, y0, e - 0.26), P(x0, -9.75, e - 0.3), P(x1, -9.75, e - 0.3)], [P(x1, n_, e - 0.26), P(x1, -9.75, e - 0.26), P(-1.95, -9.75, e - 0.3), P(-1.95, n_, e - 0.3)]], ao=0.55, **CREAM)
+    quads(b, [[P(x1, y0, e - 0.26), P(x0, y0, e - 0.26), P(x0, -9.75, e - 0.3), P(x1, -9.75, e - 0.3)], [P(x1, n_, e - 0.26), P(x1, -9.75, e - 0.26), P(-1.95, -9.75, e - 0.3), P(-1.95, n_, e - 0.3)],
+              [P(-5.75, -9.75, e - 0.3), P(x0, -9.75, e - 0.26), P(x0, n_, e - 0.26), P(-5.75, n_, e - 0.3)]], ao=0.55, **CREAM)
     for u in np.linspace(x0 + 0.5, x1 - 0.3, 7):
         d.beam(P(u, y0 + 0.12, e - 0.34), P(u, -9.75, e - 0.38), 0.14, 0.16, **CREAM)
     for v in np.arange(-8.9, -1.0, 1.0):
@@ -282,7 +283,7 @@ def _porch(p):
     top = [(-1.25, -11.75), (4.15, -11.75), (4.6, -10.9), (3.0, -8.0), (-1.25, -8.0)]
     lid(b, top, 5.72, **SHEET)
     flatten(b, shapely.Polygon(top), lambda q: np.stack([q[:, 0], np.full(len(q), 5.34), -q[:, 1]], 1), -UP, True, ao=0.5, **matte(232, 226, 208))
-    run(b, [(-1.25, -11.75), (4.15, -11.75), (4.6, -10.9)], [(0.0, 0.0), (0.0, 0.2), (0.1, 0.26), (0.1, 0.4)], 5.34, **CREAM)
+    run(b, [(-1.25, -11.75), (4.15, -11.75), (4.6, -10.9)], [(0.0, 0.0), (0.0, 0.2), (0.1, 0.26), (0.1, 0.4), (0.0, 0.4)], 5.34, **CREAM)
     F = p.face((-1.25, -10.9), (3.6, -10.9))
     n = max(3, int(round((floor - g) / 0.165)))
     rise = [g + (floor - g) * (k + 1) / n for k in range(n)]
@@ -294,7 +295,7 @@ def _porch(p):
     for (v0, h0), (v1, h1) in zip(sweep_, sweep_[1:-1]):
         quads(b, [[P(x0, v0, h0), P(x0, v1, h1), P(x1, v1, h1), P(x1, v0, h0)]], **RED)
     for x, k in ((x0, -1), (x1, 1)):
-        flatten(b, shapely.Polygon(sweep_), lambda q, x=x: np.stack([np.full(len(q), x), q[:, 1], -q[:, 0]], 1), np.array([k, 0.0, 0.0]), k > 0, **RED)
+        flatten(b, shapely.Polygon(sweep_), lambda q, x=x: np.stack([np.full(len(q), x), q[:, 1], -q[:, 0]], 1), np.array([k, 0.0, 0.0]), k < 0, **RED)
     p.face((x1, -11.24), (x0, -11.24)).wall(0, x1 - x0, g - 0.6, 2.42, **RED)
     SPIRAL.press(b, p.face((3.3, -11.5), (4.4, -11.5)), [0.56], 2.42, 0.0)
     # Hand rails with a curl at the foot.
@@ -318,7 +319,7 @@ def _second_street(p):
     tall = [shapely.box(1.95, 10.6, 5.35, 13.2), shapely.box(1.75, 6.7, 5.5, 9.1), shapely.box(1.05, 11.2, 1.45, 13.2)]
     points = [gothic(4.05, 0.95, 3.4, 5.15), gothic(5.35, 0.95, 3.4, 5.15)]
     base = A.lowest(0, A.L) - 1
-    A.wall(a0, A.L, base, 1.62, 0.05, **DEEP)
+    A.wall(a0, A.L, base, 1.62, 0.05, **DEEP).blocks([(a0, a0, 1.62, 14.3)], 0.0, -0.6, faces="l", **STONE_)
     A.cut([door], 1.62, 5.7, 0.4, a0, None, reveal=SALMON, **SALMON)
     A.cut(tall, 5.7, 14.3, 0.24, a0, None, reveal=SALMON, **STONE_)
     A.blocks([(2.4, 6.4, 1.62, 5.7)], 0.03, 0.0, faces="flrt", **SALMON)
@@ -366,7 +367,7 @@ def _second_street(p):
     top = [arch_shape(c, 1.95, 10.75, 13.35, 0.975, 10) for c in C]
     R_ = p.face((8.1, 0.3), (9.1, 0.3))
     R_.wall(0, R_.L, base - 1, 1.5, **DEEP).wall(0, R_.L, 1.5, 14.3, **STONE_)
-    B.cut([big.intersection(shapely.box(0, base - 2, 20, 1.5))], base - 1, 1.5, 0.5, reveal=DEEP, **DEEP)
+    B.cut([big.intersection(shapely.box(0, base - 2, 20, 1.5))], base - 1, 1.5, 0.0, **DEEP).hollow(C[0] - 1.05, C[0] + 1.05, base - 1, 1.5, 0.5, "lr", **DEEP)
     B.cut([big.intersection(shapely.box(0, 1.5, 20, 9)), *low, *top], 1.5, 14.3, 0.28, reveal=SALMON, **STONE_)
     B.hood(big, 0.82, 0.07, above=3.55, **SALMON)
     B.sheet(shapely.union_all([shapely.box(0.35, 3.3, 1.1, 3.6), shapely.box(3.2, 3.3, 3.95, 3.6)]), 0.12, 0.0, **SALMON)
@@ -489,7 +490,7 @@ def _goodbar(p):
         f.win(0, f.L, 5.0, 18.5, 3, 3 if i == 2 else 5, sash(1.0, 2.1, arch=0.3, frame=(70, 66, 62), use=OFFICE), **old)
         rim = 19.7 if i == 2 else 20.4
         f.wall(0, f.L, 18.5, rim, **old)
-        f.blocks([(0, f.L, 18.7, rim)], 0.0, -0.3, faces="ti", **old)
+        f.blocks([(0, f.L, 18.7, rim)], 0.0, -0.3, faces="tilr", **old)
     lid(b, rect(-13.85, -11.25, -6.38, 11.9), 18.75, color=(170, 168, 162), ao=0.92)
     p.place((-13.85, -11.25, -6.38, 11.9), 20.5, "Overall-Goodbar Building", "Four-storey commercial house of the late 1880s beside the Tennessee Club.", "goodbar", "Outline and heights measured, front reconstructed from photographs of 2014 and 2023")
 

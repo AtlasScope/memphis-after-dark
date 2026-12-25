@@ -12,7 +12,7 @@ export interface ModelInfo {
   levels: number[]
   lamps: Lamp[]
   /** Places that lights and wakes start from: east, north, height; for the flag also its size. */
-  marks: { side?: number[]; stern?: number[]; search?: number[][]; wash?: number; wheel?: number[]; hold?: number[]; flag?: number[] }
+  marks: { side?: number[]; stern?: number[]; mast?: number[]; search?: number[][]; wash?: number; wheel?: number[]; hold?: number[]; flag?: number[] }
 }
 
 export interface FleetHead {

@@ -420,7 +420,7 @@ def save_bundle(path, builders):
     print(f"{path.name}: {len(data) / 1000:.1f} KB")
 
 
-def save_area(name, meshes, places=(), near=900.0, reach=None, season=None, lamps=()):
+def save_area(name, meshes, places=(), near=900.0, reach=None, season=None, lamps=(), kept=()):
     """Publishes one area of landmarks for src/world/Landmarks.ts: `<name>.bin`, `<name>.fine.bin` and `<name>.area.json`.
 
     meshes: [{"mesh": MeshBuilder, "at": (east, up, north), "fine": False, "near": metres, "shadow": True, "reflect": True}].
@@ -430,6 +430,8 @@ def save_area(name, meshes, places=(), near=900.0, reach=None, season=None, lamp
     season: first and last day it is there, month * 100 + day in Memphis time, the last one perhaps in the next year; such an area holds only fine meshes.
     lamps: [{"tint": a name in TINT of src/render/Lights.ts, "candela", "at": [[east, up, north]...]}], lamps that burn with the
     street lights and are seen as points from any distance: a mesh of that size is left out beyond a few hundred metres.
+    kept: paved and mown ground outside the streets, where the app must not grow weeds: polygons, each a list of rings (outline first,
+    then holes) of (east, north).
     """
     out = OUT / "models"
     entries = []
@@ -452,6 +454,8 @@ def save_area(name, meshes, places=(), near=900.0, reach=None, season=None, lamp
         p["ring"] = [[round(float(e), 1), round(float(n), 1)] for e, n in p["ring"]]
         p["base"], p["top"] = round(float(p["base"]), 1), round(float(p["top"]), 1)
     info = {"meshes": entries, "places": list(places)} | ({"reach": reach} if reach else {}) | ({"season": list(season)} if season else {}) | ({"lamps": list(lamps)} if lamps else {})
+    if kept:
+        info["kept"] = [[[round(float(v), 1) for q in ring for v in q[:2]] for ring in polygon] for polygon in kept]
     (out / f"{name}.area.json").write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
     (out / "areas.json").write_text(json.dumps(sorted(p.name[: -len(".area.json")] for p in out.glob("*.area.json"))))
 

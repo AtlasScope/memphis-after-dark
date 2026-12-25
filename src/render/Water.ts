@@ -27,9 +27,9 @@ import frag from './shaders/water.frag.glsl?raw'
 
 const WAVES = 64
 /** Sizes of the four bands: metres covered by one copy of the texture. Must match TILE in the shader. */
-const TILE = [4.3, 11, 29, 83]
+const TILE = [6.6, 17, 44, 127]
 /** Typical number of waves across one copy. */
-const CYCLES = 13
+const CYCLES = 20
 
 /** Waves of similar length running within a cone around +x, as integers so the tile repeats. */
 function waveSet(): Vector4[] {
@@ -78,7 +78,9 @@ export class Water {
       uWaveDir: { value: new Vector2(0, 1) },
       tReflect: { value: BLACK as Texture },
       uReflectMat: { value: new Matrix4() },
-      uReflect: { value: new Vector4(0, 6, 0.002, 700) },
+      uReflect: { value: new Vector4(0, 0, 0.002, 700) },
+      tReflectDepth: { value: BLACK as Texture },
+      uReflectDepth: { value: new Vector3(0, 1, 1) },
       tFlow: { value: BLACK as Texture },
       uFlowRect: { value: new Vector4(0, 0, 1, 1) },
       uFlowInfo: { value: new Vector4(1.15, 1.4, 0, 0.3) },

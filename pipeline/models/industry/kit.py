@@ -44,6 +44,10 @@ def _terrain(e, n):
         w = from_bounds(e - 1300, n - 1300, e + 2300, n + 2300, r.transform).round_offsets().round_lengths()
         z = r.read(1, window=w, boundless=True, fill_value=np.nan).astype(float)
         t = r.window_transform(w)
+    if not np.isfinite(z).any():  # beyond the city's map: the coarse one of the whole region
+        with rasterio.open(RAW / "ground/r2_30m.tif") as r:
+            w = from_bounds(e - 1300, n - 1300, e + 2300, n + 2300, r.transform).round_offsets().round_lengths()
+            z, t = r.read(1, window=w, boundless=True, fill_value=np.nan).astype(float), r.window_transform(w)
     return np.where(np.isfinite(z), z, np.nanmedian(z)) - GAUGE, t
 
 

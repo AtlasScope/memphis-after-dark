@@ -7,7 +7,7 @@ from southmain.site import landmark
 
 BLACK_ = paint(30, 32, 35)
 WHITEB = dict(color=(206, 202, 194), mat=BRICK)
-LEDS = (120, 156, 255)
+LEDS = (182, 204, 255)  # white by day, a cold blue white at night
 
 
 def dice(*k):
@@ -68,6 +68,13 @@ def slab_face(f, lo, top, rows, seed, first=5.0, storey=3.1, corner=None, led=Tr
     strips = [box(x, y, x + 0.5, y + 2.6 + 1.6 * dice(seed, i, j, 2)) for i, x in enumerate(np.arange(0.25, L - 0.6, 0.5)) for j, y in enumerate(np.arange(first - 0.8, top - 3, 4.1)) if dice(seed, i, j) < 0.2]
     grey = shapely.union_all(strips).difference(clear).intersection(box(0, first - 0.6, L, top - 0.2))
     f.sheet(grey, 0.012, 0.012, fine=True, **cladding(182, 183, 181))
+    for s, y, w, h, _, b in win:
+        if b and bars:  # every strip of light brushes over the wall beside it
+            x = s + w + 0.13
+            glow = box(x, y, min(x + 0.8, L), y + h).difference(clear)
+            along = lambda q: (q[:, 0] - f.a[0]) * f.t[0] - (q[:, 2] + f.a[1]) * f.t[1]
+            if not glow.is_empty:
+                f.sheet(glow, 0.02, 0.02, fine=True, **lit(wall, lambda q: 0.0016 * np.clip(1 - (along(q) - x) / 0.8, 0, 1), WITH_POWER))
     return win
 
 
@@ -83,8 +90,9 @@ def hyatt_centric(p):
     knee = (inner[0] + (inner[1] - 17.5) * 0.2917, 17.5)
     ring = [(5.0, -0.5), tuple(C), end, inner, knee, (5.0, 17.5)]
     front, beale, river, court_b, court_f, south = p.faces(ring)
-    slab_face(front, [(0, 4.3), (22, 3.95), (front.L, 4.75)], top, 6, 3, corner="r")
-    slab_face(beale, [(0, 4.75), (34, 4.0), (beale.L, 4.3)], top, 6, 8, corner="l")
+    folds = [(0, 4.3), (22, 3.95), (front.L, 4.75)], [(0, 4.75), (34, 4.0), (beale.L, 4.3)]
+    slab_face(front, folds[0], top, 6, 3, corner="r")
+    slab_face(beale, folds[1], top, 6, 8, corner="l")
     slab_face(river, [(0, 3.6), (river.L, 3.6)], top, 6, 21, corner="r")
     # Towards the court white fields stand between dark recesses.
     for f, seed in ((court_b, 31), (court_f, 44)):
@@ -102,7 +110,13 @@ def hyatt_centric(p):
     lid(p.b, ring, top - 0.6, color=(206, 208, 208), mat=MATTE)
     # Glass ground floor behind round concrete columns.
     base = [(6.6, 2.2), (30.0, 2.6), P(4.6, 4.8), P(9.0, 3.4), P(54.0, 3.4), P(54.0, 14.5), (32.0, 15.6), (6.6, 15.6)]
-    underside(p.b, ring, 4.0, base, color=(206, 200, 188), mat=PAINT, ao=0.75)
+    ceiling = dict(color=(206, 200, 188), mat=PAINT)
+    hem = [(5.0, 0.5), P(1.28 / 0.96, 1.0), P(58.0, 1.0)]
+    underside(p.b, [*hem, *ring[3:]], 4.0, base, ao=0.75, **ceiling)
+    for f, fold, a, b in ((front, folds[0], *hem[:2]), (beale, folds[1], *hem[1:])):  # the folded lower edge of the white skin runs back into the level ceiling
+        at = lambda s: up(np.array(a) + np.subtract(b, a) * s / f.L, 4.0)
+        q = [[f.at(s, h, 0.0), at(s), at(t), f.at(t, g, 0.0)] for (s, h), (t, g) in zip(fold, fold[1:])]
+        quads(p.b, q, ao=0.75, light=np.tile(np.array((0.35, 0.5, 0.5, 0.35)) * 0.0011 * luma(ceiling["color"]), len(q)), prog=WARM, **ceiling)
     glow = dict(frame=(96, 98, 100), use=SHOP, level=0.018, blinds=0.04, bar=0.05)
     for f in p.faces(base):
         if f.L > 1:
@@ -462,7 +476,7 @@ def mobility_center(p):
     def veil(f, shape, look, k=1.0):
         """The perforated sheet. Lamps under every deck shine through its holes, brightest just below each slab, so it is cut into level bands."""
         k *= min(1.0, 0.25 + 2.0 * float(luma(look["color"])))
-        s0, y0, s1, y1 = shape.bounds
+        s0, _, s1, _ = shape.bounds
         for i in range(-1, floors + 1):
             y = h0 + storey * i
             for a, c, lo, hi in ((0.0, 0.55, 0.0001, 0.0002), (0.55, 1.0, 0.0002, 0.0011)):

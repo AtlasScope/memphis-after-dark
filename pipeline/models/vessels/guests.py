@@ -114,7 +114,7 @@ def viking(name, lod):
         b.beam(at(-1.4, 41.2, yb + 6.0), at(1.4, 41.2, yb + 6.0), 0.2, 0.16, color=WHITE, mat=PAINT)
     board(b, (H + 0.0, 30), (H + 0.0, 46), 1.15, 1.5, 1.2, NAME, HOUSE, 0.05)
     board(b, (-H - 0.0, 46), (-H - 0.0, 30), 1.15, 1.5, 1.2, NAME, HOUSE, 0.05)
-    b.marks = {"side": (5.4, 41, yb + 1.6), "stern": (0, -L + 2, y - 3), "search": [(0, 44.6, yb + 3.1)], "wash": -L, "flag": staff(b, 0.0, -48.3, y, 3.6, 1.1)}
+    b.marks = {"side": (5.4, 41, yb + 1.6), "stern": (0, -L + 2, y - 3), "mast": (0, 40.5, yb + 8.1), "search": [(0, 44.6, yb + 3.1)], "wash": -L, "flag": staff(b, 0.0, -48.3, y, 3.6, 1.1)}
     return b
 
 
@@ -225,7 +225,7 @@ def tender(name, lod):
             solid(b, e, n, 1.25, 1.15, 1.15, 0.8, color=(170, 166, 156), mat=MATTE)
         rail(b, [(4.45, 13), (4.45, 23)], 1.25, part=0, color=(210, 200, 90))
         rail(b, [(-4.45, 20), (-4.45, 13)], 1.25, part=0, color=(210, 200, 90))
-    b.marks = {"side": (2.6, 4.4, y + 1.0), "stern": (0, -8.4, y + 1.0), "search": [(1.4, 5.8, y + 2.6), (-1.4, 5.8, y + 2.6)], "wash": -11.4, "flag": staff(b, 0.0, -8.6, y, 2.9, 0.75)}
+    b.marks = {"side": (2.6, 4.4, y + 1.0), "stern": (0, -8.4, y + 1.0), "mast": (0, 2.6, y + 6.3), "search": [(1.4, 5.8, y + 2.6), (-1.4, 5.8, y + 2.6)], "wash": -11.4, "flag": staff(b, 0.0, -8.6, y, 2.9, 0.75)}
     return b
 
 
@@ -264,7 +264,9 @@ def dredge(name, lod):
         b.beam(at(s, 44, 15.4), at(s, 56, 1.2), 0.06, 0.06, color=DARK, mat=PAINT)
     solid(b, 0, 58.5, -1.0, 9.6, 1.6, 2.0, skip=(), color=(120, 96, 80))
     boxes(b, [(-7, -43), (7, -43), (7, -31), (-7, -31)], 5.2, 4, 7)
-    b.marks = {"side": (4.0, 17, y + 1.2), "stern": (0, -52, 5), "search": [(2, 20.4, y + 2.8)], "wash": -53.0}
+    if lod < 2:
+        post(b, 0, 16.0, y + 2.6, y + 7.4, 0.12, color=WHITE)
+    b.marks = {"side": (4.0, 17, y + 1.2), "stern": (0, -52, 5), "mast": (0, 16.0, y + 7.5), "search": [(2, 20.4, y + 2.8)], "wash": -53.0}
     return b
 
 
@@ -331,7 +333,8 @@ def cruiser(name, lod, length=9.5, width=3.1):
         rail(b, [(H * 0.86, L * 0.2), (H * 0.52, L * 0.72), (0.1, L * 0.98), (-H * 0.52, L * 0.72), (-H * 0.86, L * 0.2)], 1.12, h=0.6, part=0, color=(200, 202, 204), gap=1.0)
         solid(b, 0, -L * 0.72, 1.0, width * 0.6, 0.7, 0.45, color=(214, 208, 196))
         solid(b, 0, -L - 0.1, 0.1, 0.5, 0.5, 1.2, color=(30, 31, 33))
-    b.marks = {"side": (H * 0.7, 0.4, 2.2), "stern": (0, -L * 0.4, 2.4), "search": [], "wash": -L}
+        b.tube([at(0, -L * 0.1, 2.08), at(0, -L * 0.1, 2.72)], 0.02, sides=4, color=WHITE, mat=PAINT)
+    b.marks = {"side": (H * 0.7, 0.4, 2.2), "stern": (0, -L * 0.4, 2.4), "mast": (0, -L * 0.1, 2.75), "search": [], "wash": -L}
     return b
 
 

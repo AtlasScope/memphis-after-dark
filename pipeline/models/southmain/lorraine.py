@@ -30,7 +30,7 @@ def soft(look):
     """A wall, a door or a curtain under the small lamps of the gallery ceilings: bright at the top, dim at the floor."""
     def fall(x):
         h = x[:, 1]
-        return 0.0004 + 0.0011 * np.exp(-np.maximum(np.where(h > DECK - 0.1, SOFFIT, DECK - 0.2) - h, 0) / 1.2)
+        return 0.0002 + 0.0012 * np.exp(-np.maximum(np.where(h > DECK - 0.1, SOFFIT, DECK - 0.2) - h, 0) / 1.1)
     return lit(look, fall)
 
 

@@ -31,6 +31,7 @@ import type { ViewSpec } from '../city/types'
 import { Bench, benchTime, benchView } from './bench'
 import { Governor } from './governor'
 import { guard } from './guard'
+import { askNow } from './live'
 import { saveFile, takePhoto } from './photo'
 import { Shift, toPage } from './picture'
 import { recall, remember } from './prefs'
@@ -367,6 +368,7 @@ export class App {
       darkness: () => 1 - smoothstep(-0.2, -0.07, G.uSunDir.value.y),
       photo: (o) => this.photo(o),
       link: () => `${location.origin}${location.pathname}#${packState(session.state())}`,
+      ask: () => askNow(Date.now()),
       quality: { tier: this.tier, chosen: this.chosen, choose: (tier) => this.choose(tier) },
       calm: this.calm,
     }

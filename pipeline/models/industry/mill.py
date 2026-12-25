@@ -7,7 +7,7 @@ tank wagons and barges. So this is the site as it stood on 20 December 2026; hei
 """
 import numpy as np
 
-from island import farm, pipeway
+from island import pipeway
 from kit import CONC, Works, bars, boxes, level, shell, tubes
 from quay import RIVER, P, block, bridge, cell, float_, jib, lattice, truss, way
 
@@ -30,10 +30,10 @@ def mill():
     put(-6791, -6879, 11, 10, -0.5, 30, storeys=7, color=PALE, mat=11)
     put(-6815, -6901, 17, 12, -0.5, 15.5, storeys=3)
     w.frame(-6760, -6899, -6752, -6888, (4, 8, 11), ground=g, fill=0.5)
-    for ring, h, k in (([(-6966, -6943), (-6938, -6963), (-6929, -6946), (-6957, -6926)], 6.8, 2), ([(-6957, -6924), (-6909, -6952), (-6890, -6894), (-6932, -6866)], 8.0, 5),
-                       ([(-6862, -6905), (-6845, -6910), (-6814, -6852), (-6838, -6843)], 5.2, 3), ([(-6783, -6853), (-6733, -6880), (-6728, -6849), (-6780, -6838)], 5.0, 5),
+    for ring, h, k in (([(-6968, -6949), (-6936, -6963), (-6928, -6946), (-6962, -6932)], 6.8, 2), ([(-6957, -6924), (-6909, -6952), (-6890, -6894), (-6932, -6866)], 8.0, 5),
+                       ([(-6862, -6905), (-6845, -6910), (-6814, -6852), (-6838, -6843)], 5.2, 3), ([(-6784, -6857), (-6776, -6857), (-6776, -6871), (-6733, -6880), (-6727, -6849), (-6779, -6839)], 5.0, 5),
                        ([(-6847, -6836), (-6829, -6841), (-6826, -6826), (-6844, -6822)], 5.4, 1), ([(-6679, -7132), (-6651, -7139), (-6647, -7123), (-6674, -7116)], 19, 2),
-                       ([(-6908, -7000), (-6900, -7006), (-6892, -6992), (-6902, -6988)], 7.5, 1)):
+                       ([(-6911, -7009), (-6896, -7017), (-6892, -6992), (-6905, -6988)], 7.5, 1)):
         w.hall(ring, h, wall=(204, 204, 198), roof=(210, 211, 207), pitch=0.8, doors=k)
     block(w, -6822, -6834, 14, 14, g - 0.5, g + 12, run, color=(178, 180, 176), storeys=2, mat=12)
     for i, e in enumerate((-6812, -6806.5, -6801)):
@@ -46,9 +46,15 @@ def mill():
     w.rack([(-6892, -7050), (-6846, -7050), (-6838, -7041)], 3.4, (5, 7), lamps=22, trays=0)
     # Where rail cars were filled, and the last piece of the silos.
     w.hall([(-6777, -6978), (-6747, -6968), (-6742, -6982), (-6772, -6992)], 12.5, wall=(150, 152, 148), roof=(168, 172, 172), pitch=1.2)
-    block(w, -6750, -7013, 16, 16, g - 0.5, g + 40, run, color=(192, 185, 170), storeys=0)
-    for i in range(6):  # torn edges where the floors went on
-        boxes(w.b, w.p(-6744 + (i % 3) * 2.2, -7006 - i * 2.4, g + 6 + i * 6.2), (3.0, 0.5, 2.6), heading=run + i, color=(150, 142, 128), mat=11)
+    block(w, -6750, -7013, 16, 16, g - 0.5, g + 40, run, color=(158, 150, 134), storeys=0)
+    r = np.random.default_rng(2026)
+    for i in range(26):  # torn edges where walls and floors went on, and the rubble at its foot
+        s, y = r.uniform(-7, 7), r.uniform(2, 39)
+        u, v = np.array([np.sin(run), np.cos(run)]), np.array([np.cos(run), -np.sin(run)])
+        q = np.array([-6750, -7013]) + u * 8.3 + v * s
+        boxes(w.b, w.p(*q, g + y), (r.uniform(0.5, 2.6), r.uniform(0.3, 1.6), r.uniform(0.8, 2.2)), heading=run, color=(136, 126, 110), mat=11)
+        q = np.array([-6750, -7013]) + u * r.uniform(9, 34) + v * r.uniform(-14, 14)
+        boxes(w.b, w.p(*q, float(level(*q)) + 0.4), r.uniform(0.6, 2.8, 3), heading=r.uniform(0, 6), color=(150, 142, 126), mat=11)
     # Boiler house: half of its steel stands open.
     w.frame(-6806, -7058, -6786, -7038, (7, 14, 21, 28), ground=g, fill=0.55, bay=7)
     block(w, -6777, -7040, 20, 25, g - 0.5, g + 13.6, run, color=(212, 212, 208), storeys=2, mat=1)
@@ -90,7 +96,8 @@ def mill():
     float_(w, (-6648, -7214), (-6612, -7220), 14, color=(176, 180, 182), house=(-2, 30, 11, 6.5, (212, 214, 212)), lamps=2)
     truss(w, (-6597, -7155, float(level(-6597, -7155)) + 1), (-6609, -7214, RIVER + 2.4), 2.2, 2.0)
     # Brenntag's and Vertex's tanks at the west fence.
-    farm(w, (-7070, -6990, -6995, -6880), guess=12.5)
+    for e, n, r in ((-7033, -6895, 6.7), (-7038, -6908, 6.7), (-7044, -6923, 6.8), (-7049, -6937, 6.8), (-7008, -6920, 10), (-7020, -6948, 10), (-7068, -6970, 7.6), (-7052, -6978, 7.8)):
+        w.tank(e, n, r, 14.4 if n == -6978 else 11.9, "cone", rise=0.8, color=(206, 206, 198), girder=False)
     for i in range(8):
         w.tank(-7021 + i * 1.5, -6812 - i * 5.0, 2.4, 11, "cone", rise=0.5, color=(212, 214, 210), stair=False, girder=False)
         w.tank(-7044 + i * 1.5, -6822 - i * 5.0, 2.4, 9.4, "cone", rise=0.5, color=(212, 214, 210), stair=False, girder=False)
@@ -113,22 +120,22 @@ def derrick():
     y = g + 0.6
     # Mast, the two stiff legs with their sills, the boom out over the dock.
     head = np.array([*m, y + 48.0])
-    jib(w, (*m, y + 1.5), head, 3.0, 0.7, color=(196, 160, 40), step=2.8)
+    jib(w, (*m, y + 1.5), head, 3.0, 0.7, color=(170, 142, 62), step=2.8)
     d, o = way(0.42)
     feet = [np.array([*(m + d * 26 + o * 15), y + 1.0]), np.array([*(m + d * 26 - o * 15), y + 1.0])]
     for f in feet:
-        jib(w, f, head - (0, 0, 1.0), 2.4, 0.6, color=(196, 160, 40), step=2.8)
+        jib(w, f, head - (0, 0, 1.0), 2.4, 0.6, color=(170, 142, 62), step=2.8)
         jib(w, (*m, y + 1.2), f, 1.8, 0.8, color=(186, 150, 40), step=2.8)
         boxes(w.b, w.p(*f[:2], g + 1.2), (7, 2.8, 7), heading=0.42, color=CONC, mat=11)
     boxes(w.b, w.p(*m, g + 1.0), (8, 2.2, 8), heading=0.42, color=CONC, mat=11)
     aim = np.array([np.sin(3.5), np.cos(3.5)])
     foot, tip = np.array([*(m + aim * 2.4), y + 2.4]), np.array([*(m + aim * 36), y + 62.0])
-    jib(w, foot, tip, 3.2, 0.5, color=(196, 160, 40), step=2.8)
+    jib(w, foot, tip, 3.2, 0.5, color=(170, 142, 62), step=2.8)
     hook = np.array([tip[0], tip[1], y + 30])
     A = [head + (0, 0, 0.4), head + (0.4, 0, 0.4), head - (0.4, 0, -0.4)] + [tip + (x, 0, 0) for x in (-0.7, -0.25, 0.25, 0.7)]
     C = [tip, tip, tip] + [hook + (x, 0, 0) for x in (-0.7, -0.25, 0.25, 0.7)]
     tubes(w.b, P(w, A), P(w, C), 0.09, sides=4, color=(54, 52, 50), mat=1)
-    boxes(w.b, w.p(*hook), (2.6, 3.2, 1.0), color=(196, 160, 40))
+    boxes(w.b, w.p(*hook), (2.6, 3.2, 1.0), color=(170, 142, 62))
     boxes(w.b, w.p(*(m + d * 17), y + 2.2), (6.5, 4.0, 9.0), heading=0.42, color=(188, 188, 180))
     for z in (0.35, 0.7):
         q = foot + (tip - foot) * z

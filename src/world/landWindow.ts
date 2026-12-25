@@ -9,6 +9,9 @@ export type HeightAt = (east: number, north: number) => number
 /** Calls back for each triangle of street around a place: what it is made of, then east and north of its corners. */
 export type EachSurface = (east: number, north: number, reach: number, visit: (kind: number, ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => void) => void
 
+/** A piece of ground and the holes in it: rings of corners, east and north by turns. */
+export type Outline = number[][]
+
 /** Cells along each side. Shaders find a cell by its number modulo this. */
 export const SIDE = 64
 /** Cells to each side over which the share of ground under crowns is averaged: a wood fills them, a street tree does not. */
@@ -67,14 +70,17 @@ export class LandWindow {
     return this.data[(j * SIDE + (Math.floor(x / this.cell) & (SIDE - 1))) * 4 + 1]!
   }
 
-  /** Marks what streets, walks and car parks cover, so that nothing grows out of them. */
-  pave(x: number, z: number, eachSurface: EachSurface | undefined): void {
+  /** Marks what streets, walks and car parks cover, and what is `kept` as paving or mown lawn elsewhere, so that nothing grows out of it. */
+  pave(x: number, z: number, eachSurface: EachSurface | undefined, kept: Iterable<Outline> = []): void {
     const { cell, paved, data } = this
     const side = SIDE * FINE
     const fine = cell / FINE
     const x0 = (Math.floor(x / cell) - SIDE / 2) * cell
     const z0 = (Math.floor(z / cell) - SIDE / 2) * cell
     paved.fill(0)
+    const mark = (i: number, j: number) => {
+      paved[Math.floor(j / FINE) * SIDE + Math.floor(i / FINE)]! |= 1 << ((j % FINE) * FINE + (i % FINE))
+    }
     eachSurface?.(x, -z, (SIDE * cell) / 2, (kind, ax, ay, bx, by, cx, cy) => {
       if (kind === SURFACE.verge || kind === SURFACE.dirt) return
       // In squares from the corner of the window, rows going south.
@@ -88,10 +94,25 @@ export class LandWindow {
         for (let i = Math.max(0, Math.ceil(Math.min(ai, bi, ci))); i <= last; i++) {
           const inside =
             ((bi - ai) * (j - aj) - (bj - aj) * (i - ai)) * sign >= 0 && ((ci - bi) * (j - bj) - (cj - bj) * (i - bi)) * sign >= 0 && ((ai - ci) * (j - cj) - (aj - cj) * (i - ci)) * sign >= 0
-          if (inside) paved[Math.floor(j / FINE) * SIDE + Math.floor(i / FINE)]! |= 1 << ((j % FINE) * FINE + (i % FINE))
+          if (inside) mark(i, j)
         }
       }
     })
+    // Row by row: an outline lies between every other pair of places where its edges cross the row.
+    for (const rings of kept) {
+      for (let j = 0; j < side; j++) {
+        const n = -(z0 + (j + 0.5) * fine)
+        const cuts: number[] = []
+        for (const r of rings) {
+          for (let b = 0, a = r.length - 2; b < r.length; a = b, b += 2) {
+            const [an, bn] = [r[a + 1]!, r[b + 1]!]
+            if (an > n !== bn > n) cuts.push((r[a]! + ((n - an) / (bn - an)) * (r[b]! - r[a]!) - x0) / fine - 0.5)
+          }
+        }
+        cuts.sort((a, b) => a - b)
+        for (let k = 1; k < cuts.length; k += 2) for (let i = Math.max(0, Math.ceil(cuts[k - 1]!)); i <= Math.min(side - 1, cuts[k]!); i++) mark(i, j)
+      }
+    }
     const i0 = x0 / cell
     const j0 = z0 / cell
     for (let j = 0; j < SIDE; j++) {

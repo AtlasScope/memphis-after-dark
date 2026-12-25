@@ -379,8 +379,8 @@ const HABITS: readonly Habit[] = [
   { species: 'heron', groups: 3, size: [1, 1, 2], when: ['sunrise', 0, 12], up: [16, 34], heading: [190, 170], through: [[-500, 300, 500], [-1000, -1100, 400]], shape: 'loose', gap: [30, 6], speed: 10, reach: 3500 },
   // Those that sleep together, at places where they were counted
   { species: 'starling', groups: 1, size: [1100, 2200, 4500], when: ['sunset', -0.05, 0.12], up: [74, 96], heading: [90, 0], through: [[3179, -75, 60]], shape: 'body', gap: [34, 18], speed: 0, stays: 42, reach: 0, months: [11, 2] },
-  { species: 'swift', groups: 1, size: [60, 110, 260], when: ['sunset', 0.12, 0.2], up: [66, 74], heading: [0, 0], through: [[775, 297, 0], [1011, -222, 0], [1002, 499, 0]], shape: 'swirl', gap: [38, 30], speed: 0, stays: 52, reach: 0 },
-  { species: 'martin', groups: 1, size: [40, 90, 200], when: ['sunset', 0.1, 0.25], up: [52, 66], heading: [0, 0], through: [[510, -466, 0], [200, -965, 0]], shape: 'body', gap: [90, 32], speed: 0, stays: 50, reach: 0, months: [6, 8] },
+  { species: 'swift', groups: 1, size: [60, 110, 260], when: ['sunset', 0.12, 0.2], up: [66, 74], heading: [0, 0], through: [[775, 297, 0], [1011, -222, 0], [1002, 499, 0]], shape: 'swirl', gap: [29, 24], speed: 0, stays: 52, reach: 0 },
+  { species: 'martin', groups: 1, size: [40, 90, 200], when: ['sunset', 0.1, 0.25], up: [52, 66], heading: [0, 0], through: [[510, -466, 0], [200, -965, 0]], shape: 'body', gap: [48, 26], speed: 0, stays: 50, reach: 0, months: [6, 8] },
   // Hunters that stay over one part of town for a while
   { species: 'swift', groups: 9, size: [5, 9, 18], when: ['sunrise', 0.5, 13], up: [80, 130], heading: [0, 0], through: [[745, 95, 220], [600, -520, 220], [300, 1500, 300], [6200, 200, 500]], shape: 'hunt', gap: [95, 26], speed: 0, stays: 95, reach: 0 },
   { species: 'martin', groups: 5, size: [5, 10, 22], when: ['sunrise', 0.5, 12], up: [30, 60], heading: [0, 0], through: [[250, 1200, 200], [-250, -900, 200], [60, 60, 120]], shape: 'hunt', gap: [70, 18], speed: 0, stays: 100, reach: 0 },

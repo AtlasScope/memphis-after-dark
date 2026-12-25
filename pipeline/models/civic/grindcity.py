@@ -9,7 +9,8 @@ from town import *
 
 SLATE, CREAM = dict(color=(112, 120, 134), mat=CORRUGATED), dict(color=(216, 208, 194), mat=METAL)
 WHITE, BLACK_ = dict(color=(218, 219, 214), mat=CORRUGATED), dict(color=(34, 35, 38), mat=PAINT)
-DECK, TABLE = dict(color=(118, 82, 70), mat=WOOD), dict(color=(230, 229, 222), mat=PAINT)
+# What stands under the strings of bulbs is lit by them.
+DECK, TABLE = dict(color=(118, 82, 70), mat=WOOD), dict(color=(230, 229, 222), mat=PAINT, light=0.0002)
 Y = 1.6  # deck and taproom floor
 HUT, R = 19.15, 6.69
 
@@ -77,14 +78,15 @@ def table(f, u, v, turn):
 def deck(m, f):
     """The terrace of brown boards with its prow towards the lawn, and the paved part beside it."""
     plan = Polygon([(-14.4, -8.8), (-14.4, -16.9), (-1.6, -16.9), (-1.6, -17.5), (3.5, -22.1), (8.2, -17.5), (8.2, -8.8)])
-    m.prism(plan, -1.0, Y, bottom=False, top=True, **DECK)
+    m.prism(plan, -1.0, Y, bottom=False, top=False, **DECK)
+    lid(m, plan, Y, light=0.00035, **DECK)
     blk(m, -22.6, -14.4, -19.2, -8.8, -1.0, 1.3, color=(196, 190, 178), mat=CONCRETE)
     for line in ([(-14.3, -9.0), (-14.3, -16.8), (-4.6, -16.8)], [(-1.5, -16.6), (-1.5, -17.5), (3.5, -21.95), (8.1, -17.45), (8.1, -9.0)]):
         railing(m, [(u, v, Y) for u, v in line], h=1.05, post=2.2, kind="solid", color=(222, 220, 212))
     stairs(m, (-3.1, -18.8), (-3.1, -16.9), 0.5, Y, 2.8, color=(150, 116, 100), mat=WOOD)
     for i, (u, v) in enumerate([(-11.0, -11.8), (-7.0, -11.6), (-9.0, -14.4), (1.6, -12.6), (4.6, -12.5), (2.6, -16.2), (5.4, -16.8)]):
-        m.lathe([(1.45, Y + 2.3), (0.03, Y + 2.95)], (u, 0.0, -v), sides=8, smooth=False, color=(232, 231, 226), mat=MATTE)
-        m.lathe([(0.03, Y + 2.93), (1.45, Y + 2.28)], (u, 0.0, -v), sides=8, smooth=False, color=(200, 198, 192), mat=MATTE, ao=0.6)
+        m.lathe([(1.45, Y + 2.3), (0.03, Y + 2.95)], (u, 0.0, -v), sides=8, smooth=False, color=(232, 231, 226), mat=MATTE, light=0.0004)
+        m.lathe([(0.03, Y + 2.93), (1.45, Y + 2.28)], (u, 0.0, -v), sides=8, smooth=False, color=(200, 198, 192), mat=MATTE, ao=0.6, light=0.00012)
         m.tube([(u, Y, -v), (u, Y + 2.9, -v)], [0.03, 0.03], sides=5, color=(120, 118, 112), mat=METAL)
         table(f, u, v, 0.4 + i)
     for i, (u, v) in enumerate([(-2.6, -11.0), (-2.4, -14.4), (-12.4, -15.2)]):
@@ -101,7 +103,7 @@ def deck(m, f):
 
 
 def build(m, f):
-    warm = dict(use=SHOP, shop=True, cool=0.0, blinds=0.0, level=0.026)
+    warm = dict(use=SHOP + ONE_ROOM, shop=True, cool=0.0, blinds=0.0, level=0.026)
     hall = rect(-20.4, -8.8, 10.3, 21.9)
     rollup = m.glazing(3.3, 3.75, 3.05, 3.4, lift=-0.165, recess=0.12, mull=(3.05 / 3, 3.4 / 6), bar=0.07, frame=(226, 222, 212), **warm)
     front = m.glazing(3.7, 3.75, 3.4, 3.45, lift=-0.14, recess=0.08, mull=(0.85, 0), bar=0.07, frame=(30, 31, 33), **warm)

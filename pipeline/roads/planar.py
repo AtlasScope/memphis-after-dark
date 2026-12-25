@@ -281,8 +281,8 @@ def split(edges, use, u, inset=0.4, bays=()):
 
 
 def breaks(e, a, b, room=6.0):
-    """Where the lines beside a strip change within it: the ends of the mouths of ramps."""
-    return [x for z in "LR" for y in e.get("mouth", {}).get(z, ()) for x in y if a + room < x < b - room]
+    """Where the lines beside a strip change within it, or bend: the ends of the mouths of ramps, and more."""
+    return [x for x in [*(x for z in "LR" for y in e.get("mouth", {}).get(z, ()) for x in y), *e.get("bends", ())] if a + room < x < b - room]
 
 
 def loose(edges, pieces):

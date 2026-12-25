@@ -228,89 +228,124 @@ def ymca(p):
 
 
 def thomas_bldg(p):
-    """First National Bank's operations center of 1971 by Francis Mah: an egg-crate of precast concrete, empty and dark."""
+    """First National Bank's operations center of 1971 by Francis Mah: an egg-crate of precast concrete, empty and dark.
+
+    Levels, bays, the low wall and its boards are measured in a photograph of May 2026, its camera solved from the survey.
+    """
     b, d = p.b, p.d
     cast, pale = concrete(172, 159, 138), concrete(186, 174, 154)
-    u0, v0, u1, v1 = -25.4, -26.9, 28.4, 26.4
-    band, crate, top = 4.1, 7.6, 27.9
-    rows = 6
-    step = (top - 1.15 - crate) / rows
-    glass = (20, 20, 20)
-    F = p.faces((u0, v0, u1, v1))
-    c, corner = 0.45, 0.85  # the pier at the corner is cut off at 45 degrees, a groove parts it from the frames
-    for e, f in zip([F[3], *F[:3]], F):
-        A, B = e.plan(e.L - c, 0.3), f.plan(c, 0.3)
-        b.prism(shapely.Polygon([A, B, f.plan(c, -0.4), e.plan(e.L - c, -0.4)]), min(e.lowest(e.L - 1, e.L), f.lowest(0, 1)) - 1, top + 0.25, **cast)
-        edge = p.face(A, B)
-        edge.blocks([(0, edge.L, y, y + 0.03) for y in (band, *(crate + step * np.arange(1, rows)))], 0.005, faces="f", fine=True, **tone(cast, 0.5))
+    ink, white = paint(26, 26, 28), dict(color=(236, 234, 228), mat=PAINT)
+    u, v = 26.7, 26.45
+    head, foot, first, step, rows, under, top = 2.85, 5.53, 7.55, 3.944, 5, 27.05, 28.35  # `first`: the slot under the lowest sills
+    n, edge, c, proud = 24, 0.44, 0.42, 0.15
+    F = p.faces((-u, -v, u, v))
+    for e, f in zip([F[3], *F[:3]], F):  # the piers at the corners are cut off at 45 degrees, a groove parts them from the frames
+        A, B = e.plan(e.L - c, proud), f.plan(c, proud)
+        b.prism(shapely.Polygon([A, B, f.plan(c, -0.4), e.plan(e.L - c, -0.4)]), min(e.lowest(e.L - 1, e.L), f.lowest(0, 1)) - 1, under, **cast)
+        side = p.face(A, B)
+        side.blocks([(0, side.L, y, y + 0.03) for y in (head, *(first + 0.2 + step * np.arange(rows)))], 0.005, faces="f", fine=True, **tone(cast, 0.5))
     for i, f in enumerate(F):
-        L = f.L
-        g = f.lowest(0, L)
-        n = 24
-        w = (L - 2 * corner) / n
-        X = corner + w * np.arange(n + 1)
-        # Glass lies deep in tapered frames; the lowest row is nearly flush.
-        f.win(corner, L - corner, crate + step, crate + step * rows, rows - 1, n, dict(w=w * 0.52, h=step * 0.64, lift=0.16, recess=0.22, bar=0.05, frame=(40, 38, 36), glass=glass, use=OFFICE, level=0.0, blinds=0.1), out=-0.62, **(cast | {"ao": 0.72}))
-        f.win(corner, L - corner, crate, crate + step, 1, n, dict(w=w * 0.62, h=step * 0.72, lift=-0.1, recess=0.1, bar=0.05, frame=(40, 38, 36), glass=glass, use=OFFICE, level=0.0, blinds=0.1), out=-0.2, **cast)
-        f.blocks([(corner, L - corner, crate + step * k - 0.32, crate + step * k + 0.3) for k in range(1, rows + 1)], 0.0, -0.62, faces="ftb", **cast)
-        # Sills lean out of every frame; thin double piers run from the band to the roof.
+        L, g = f.L, f.lowest(0, f.L)
+        w = (L - 2 * edge) / n
+        X = edge + w * np.arange(n + 1)
         mid = (X[:-1] + X[1:]) / 2
-        quads(d, [[f.at(x - w * 0.34, crate + step * k + 0.3, 0.02), f.at(x + w * 0.34, crate + step * k + 0.3, 0.02), f.at(x + w * 0.3, crate + step * k + 0.62, -0.5), f.at(x - w * 0.3, crate + step * k + 0.62, -0.5)] for x in mid for k in range(1, rows)], **pale)
-        f.blocks([(x - w * 0.33, x + w * 0.33, crate + step * k + 0.02, crate + step * k + 0.24) for x in mid for k in range(1, rows)], 0.006, faces="f", fine=True, **tone(cast, 0.36))
-        f.studs([x + e for x in X for e in (-0.17, 0.17)], 0.2, crate - 0.15, top - 1.1, 0.26, -0.62, "flr", False, **cast)
-        f.studs(X, 0.14, crate - 0.15, top - 1.1, 0.12, -0.3, "f", False, **tone(cast, 0.8))
-        for q, r in ((c, corner), (L - corner, L - c)):
-            f.wall(q, r, g - 1, top - 1.1, out=-0.25, **tone(cast, 0.66))
-        f.blocks([(corner, L - corner, band, crate)], 0.0, -0.62, faces="flr", **cast)
-        f.blocks([(corner, L - corner, band, band)], 0.0, -1.55, faces="b", **cast)  # soffit as deep as the openings below it
-        f.blocks([(c + 0.12, L - c - 0.12, top - 1.1, top)], 0.26, -0.4, faces="fblr", **cast)
-        # Ground floor: dark glass on the street sides, garage shutters on the others.
-        bays = np.linspace(corner, L - corner, 8)
-        f.studs(bays[1:-1], 0.95, g - 1, band, -0.1, -1.5, "flr", False, **cast)
-        fins = []  # a blade stands before every pier and leans back into the wall above the openings
-        for x in bays[1:-1]:
-            a, z, y = x - 0.2, x + 0.2, band + 0.3
-            fins += [[f.at(a, g - 1, 0.5), f.at(z, g - 1, 0.5), f.at(z, y, 0.5), f.at(a, y, 0.5)], [f.at(a, y, 0.5), f.at(z, y, 0.5), f.at(z, y + 0.8, 0), f.at(a, y + 0.8, 0)],
-                     [f.at(a, g - 1, -0.1), f.at(a, g - 1, 0.5), f.at(a, y, 0.5), f.at(a, y + 0.8, 0)], [f.at(z, g - 1, 0.5), f.at(z, g - 1, -0.1), f.at(z, y + 0.8, 0), f.at(z, y, 0.5)]]
+        pier = np.concatenate([[edge + 0.15], *[(x - 0.15, x + 0.15) for x in X[1:-1]], [L - edge - 0.15]])
+        level = first + step * np.arange(rows)
+        glass = dict(frame=(40, 38, 36), glass=(20, 20, 20), use=OFFICE, level=0.0, blinds=0.1, bar=0.05)
+        # Every window fills its box from pier to pier; the lowest row sits nearly flush, the others deep behind their sills.
+        f.win(edge, L - edge, foot, 7.44, 1, n, dict(w=w - 0.5, h=1.64, lift=0.02, recess=0.06, **glass), out=-0.2, **cast)
+        f.win(edge, L - edge, first + 0.8, first + 0.8 + step * rows, rows, n, dict(w=w - 0.5, h=2.2, lift=0.03, recess=0.05, **glass), out=-0.53, **(cast | {"ao": 0.72}))
+        f.blocks([(edge, L - edge, 7.2, first + 0.12)], 0.0, -0.2, faces="fb", **cast)
+        f.blocks([(edge, L - edge, y + 3.0, min(y + step + 0.12, under)) for y in level], 0.0, -0.53, faces="fb", **cast)
+        f.blocks([(x - w / 2 + 0.25, x + w / 2 - 0.25, y - 0.1, y + 0.1) for x in mid for y in level], 0.006, faces="f", fine=True, **tone(cast, 0.36))
+        cell = [(x - w / 2 + 0.25, x + w / 2 - 0.25, y) for x in mid for y in level]
+        f.blocks([(q, r, y + 0.12, y + 0.27) for q, r, y in cell], 0.1, 0.0, faces="fb", **pale)
+        quads(b, [[f.at(q, y + 0.27, 0.1), f.at(r, y + 0.27, 0.1), f.at(r, y + 0.85, -0.53), f.at(q, y + 0.85, -0.53)] for q, r, y in cell], **pale)
+        f.studs(pier, 0.2, foot, under, proud, -0.53, "flr", False, **cast)
+        f.studs(X[1:-1], 0.12, foot, under, 0.03, 0.0, "f", False, **tone(cast, 0.62))
+        for q, r in ((c, edge + 0.06), (L - edge - 0.06, L - c)):
+            f.wall(q, r, g - 1, under, -0.12, **tone(cast, 0.6))
+        f.blocks([(edge + 0.05, L - edge - 0.05, head, foot)], proud, -0.5, faces="ftblr", **cast)
+        f.blocks([(edge, L - edge, under - 0.07, under)], proud + 0.004, 0.0, faces="f", fine=True, **tone(cast, 0.45))
+        # Ground floor: a bay takes four frames; a fin stands before every pier and leans back into the wall over the openings.
+        X = X[::4]
+        ends = [edge + 0.05, 1.27, *[x + e for x in X[1:-1] for e in (-0.57, 0.57)], L - 1.27, L - edge - 0.05]
+        f.blocks([(q, r, g - 1, head) for q, r in zip(ends[::2], ends[1::2])], proud, -0.5, faces="flr", **cast)
+        fins, o = [], proud + 0.36
+        for x in X[1:-1]:
+            q, r, y0, y1 = x - 0.32, x + 0.32, 3.32, 3.72
+            fins += [[f.at(q, g - 1, o), f.at(r, g - 1, o), f.at(r, y0, o), f.at(q, y0, o)], [f.at(q, y0, o), f.at(r, y0, o), f.at(r, y1, proud), f.at(q, y1, proud)],
+                     [f.at(q, g - 1, proud), f.at(q, g - 1, o), f.at(q, y0, o), f.at(q, y1, proud)], [f.at(r, g - 1, o), f.at(r, g - 1, proud), f.at(r, y1, proud), f.at(r, y0, o)]]
         quads(b, fins, **cast)
-        for q, r in zip(bays, bays[1:]):
-            if i in (0, 1):
-                f.pane(q, r, g, band, -1.2, (6, 1), bar=0.07, frame=(30, 30, 32), glass=(16, 17, 18), use=OFFICE, level=0.0, blinds=0.0, color=(30, 30, 32))
+        for k, (q, r) in enumerate(zip(ends[1::2], ends[2::2])):
+            if i in (0, 1):  # dark glass
+                f.pane(q, r, g, head, -0.5, (6, 1), bar=0.09, frame=(30, 30, 32), glass=(16, 17, 18), use=OFFICE, level=0.0, blinds=0.0, color=(30, 30, 32))
+            elif k in (1, 3):  # gates that stand open
+                f.win(q, r, g, head, 1, 1, dict(w=r - q - 0.02, h=head - g - 0.02, recess=1.2, bar=0.002, frame=(58, 55, 50), deck=True, use=PARKING), out=-0.5, color=(58, 55, 50))
             else:
-                f.wall(q, r, g - 1, band, -0.9, color=from_photo(150, 136, 122), mat=CORRUGATED)
-        f.blocks([(corner, L - corner, g - 1, g + 0.02)], 0.0, -1.5, faces="t", **stone(120, 116, 110))
-    roof(b, rect(u0 - 0.28, v0 - 0.28, u1 + 0.28, v1 + 0.28), 27.0, top, 0.45, (72, 76, 82), cast, pale)
+                first_ = len(b.uv)
+                f.wall(q, r, g - 1, head, -0.5, color=from_photo(150, 136, 122), mat=CORRUGATED)
+                for j in range(first_, len(b.uv)):
+                    b.uv[j] = b.uv[j][:, ::-1]  # the ribs of a shutter lie level
+    F[0].blocks([(1.27, 2.36, F[0].low(2), head)], -0.44, -0.5, faces="fr", color=from_photo(150, 98, 52), mat=WOOD)  # a pane closed with plywood
+    k = c + 0.02
+    crown = [(-u - 0.2, -v + k), (-u + k, -v - 0.2), (u - k, -v - 0.2), (u + 0.2, -v + k), (u + 0.2, v - k), (u - k, v + 0.2), (-u + k, v + 0.2), (-u - 0.2, v - k)]
+    for q, r in zip(crown, np.roll(crown, -1, 0)):
+        f = p.face(q, tuple(r))
+        f.blocks([(0, f.L, under, top)], 0.0, -0.4, faces="fb", **cast)
+    roof(b, crown, 27.35, top, 0.75, (72, 76, 82), cast, pale)
     tar = matte(104, 108, 112)
     rng = np.random.default_rng(1971)
-    for x in np.arange(u0 + 1.2, u1 - 1.5, 1.05):  # streaks where the roofing was patched
-        a, h = rng.uniform(v0 + 1, 10), rng.uniform(5, 24)
-        lid(d, rect(x, a, x + rng.uniform(0.2, 0.5), min(a + h, v1 - 1)), 27.02, **tone(tar, rng.uniform(0.7, 1.15)))
+    for x in np.arange(-u + 1.2, u - 1.5, 1.05):  # streaks where the roofing was patched
+        q, h = rng.uniform(-v + 1, 10), rng.uniform(5, 24)
+        lid(d, rect(x, q, x + rng.uniform(0.2, 0.5), min(q + h, v - 1)), 27.37, **tone(tar, rng.uniform(0.7, 1.15)))
     grey = (150, 148, 142)
     lv = louvre(b, (128, 126, 120), 1.8, 2.6)
-    house(b, rect(-14.6, -9.2, -10.2, -2.2), 27.0, 32.0, matte(*grey), (120, 118, 114), 0.3)
-    house(b, rect(-10.0, -8.6, -3.6, -2.6), 27.0, 31.2, matte(*grey), (108, 108, 108), 0.3, part=lv)
-    house(b, rect(-3.4, -9.0, 11.0, -2.0), 27.0, 31.4, matte(140, 138, 134), (110, 110, 112), 0.3, part=lv)
-    house(b, rect(14.6, -9.2, 19.2, -2.4), 27.0, 29.8, matte(204, 202, 196), (210, 208, 202), 0.2)
-    house(b, rect(-9.0, -17.0, -2.2, -11.2), 27.0, 30.8, matte(*grey), (118, 118, 118), 0.3, part=lv)
-    for c, y in (((-8.3, -5.6), 31.0), ((-5.4, -5.6), 31.0), ((-7.2, -14.1), 30.6), ((-4.1, -14.1), 30.6)):
-        cone(b, c, [(1.15, y), (1.15, y + 0.7), (0.98, y + 0.7), (0.98, y + 0.35), (0.0, y + 0.35)], 12, **metal(140, 142, 142))
-    # Low wall of buff brick with the name board at the corner.
-    buff = brick(196, 178, 146)
-    a = [(u0 - 1.0, v0 - 5.2), (u1 + 1.5, v0 - 5.2)]
-    f = p.face(*a)
-    k = np.linspace(0, f.L, 9)
-    for q, r in zip(k, k[1:]):
-        y = f.low((q + r) / 2, 0)
-        f.blocks([(q, r, y - 0.8, y + 1.05)], 0.0, -0.3, faces="flr", **buff)
-        p.face(f.plan(r, -0.3), f.plan(q, -0.3)).wall(0, r - q, y - 0.8, y + 1.05, **buff)
-        f.blocks([(q, r, y + 1.05, y + 1.13)], 0.04, -0.34, faces="ftb", **stone(186, 180, 168))
-    y = f.low(4, 0)
-    f.blocks([(0.4, 7.4, y + 1.2, y + 1.75)], 0.06, -0.06, faces="flrtb", **paint(26, 26, 28))
-    f.blocks([(7.9, 9.7, y + 1.3, y + 2.45)], -0.1, -0.2, fine=True, **paint(26, 26, 28))
-    for k, words in enumerate(("EMPLOYEE", "ENTRANCE")):
-        f.text(words, 8.8, y + 2.02 - 0.34 * k, 0.2, -0.09, "archivo-black", fine=True, color=(236, 234, 228), depth=0.0)
-    f.text("300 / COURT - THOMAS BUILDING", 3.9, y + 1.34, 0.27, 0.07, "archivo-black", fine=True, wide=6.4, color=(236, 234, 228), depth=0.0)
-    p.place((u0, v0, u1, v1), 32)
+    house(b, rect(-16.4, -8.4, -13.3, -1.6), 27.35, 31.5, matte(*grey), (120, 118, 114), 0.3)
+    house(b, rect(-13.0, -8.4, -5.8, -2.4), 27.35, 31.8, matte(*grey), (108, 108, 108), 0.3, part=lv)
+    house(b, rect(-5.6, -8.6, 8.5, -1.7), 27.35, 31.5, matte(140, 138, 134), (110, 110, 112), 0.3, part=lv)
+    house(b, rect(-1.6, -5.5, 0.6, -3.6), 31.2, 33.0, matte(*grey), (150, 150, 148), 0.1)
+    house(b, rect(-10.2, -16.6, -4.4, -11.5), 27.35, 31.2, matte(*grey), (118, 118, 118), 0.3, part=lv)
+    for q, y in (((-11.2, -5.4), 31.5), ((-7.7, -5.4), 31.5), ((-8.8, -14.0), 30.9), ((-5.9, -14.0), 30.9)):
+        cone(b, q, [(1.15, y), (1.15, y + 0.7), (0.98, y + 0.7), (0.98, y + 0.35), (0.0, y + 0.35)], 12, **metal(140, 142, 142))
+    hood = matte(204, 202, 196)  # skylight whose roof climbs to the south
+    q = [up(x, y) for x, y in (((13.8, -8.6), 30.7), ((18.4, -8.6), 30.7), ((18.4, -2.4), 28.5), ((13.8, -2.4), 28.5))]
+    low_ = [up(x, 27.35) for x in ((13.8, -8.6), (18.4, -8.6), (18.4, -2.4), (13.8, -2.4))]
+    b.flat(q + low_, [(0, 1, 2, 3), (4, 5, 1, 0), (5, 6, 2, 1), (6, 7, 3, 2), (7, 4, 0, 3)], **hood)
+    # Low wall of buff brick along Court Avenue that turns into the yard; boards with the name and the ways in stand on it.
+    buff, cope, rim = brick(196, 178, 146), stone(186, 180, 168), 0.8
+    corner = (-u - 1.7, -v - 5.2)
+    street, yard = p.face(corner, (u + 0.4, corner[1])), p.face((corner[0], -v + 8.85), corner)
+    for f in (street, yard):
+        S = np.linspace(0, f.L, max(3, round(f.L / 5)))
+        f.blocks([(q, r, f.lowest(q, r) - 0.8, rim) for q, r in zip(S, S[1:])], 0.0, -0.3, faces="fi", **buff)
+        f.blocks([(0, f.L, rim, rim + 0.06)], 0.02, -0.32, faces="ftbi", **cope)
+    street.blocks([(street.L, street.L, street.low(street.L) - 0.8, rim)], 0.0, -0.3, faces="r", **buff)
+    yard.blocks([(0, 0, yard.low(0) - 0.8, rim)], 0.0, -0.3, faces="l", **buff)
+    at = lambda s: 8.85 - s  # measured from the corner of the building, northward
+    yard.blocks([(at(1.88), at(-5.18), 0.86, 1.14)], -0.06, -0.12, faces="flrti", **ink)
+    yard.text("300 / COURT - THOMAS BUILDING", at(-1.32), 0.9, 0.19, -0.055, "archivo-black", fine=True, wide=5.44, depth=0.0, **white)
+    yard.blocks([(at(-3.96), at(-5.18), 1.14, 1.82)], -0.06, -0.12, faces="flrti", **ink)
+    for words, h in (("EMPLOYEE", 1.66), ("ENTRANCE", 1.49)):
+        yard.text(words, at(-4.57), h, 0.12, -0.055, "archivo-black", fine=True, wide=1.0, depth=0.0, **white)
+    arrow = shapely.Polygon([(-0.09, 0), (0, -0.09), (0.09, 0), (0, 0.09)])
+    move = shapely.affinity.translate
+    yard.sheet(move(arrow.difference(shapely.affinity.scale(arrow, 0.6, 0.6)), at(-4.57), 1.34), -0.055, fine=True, **white)
+    yard.blocks([(at(-4.48), at(-4.72), 0.9, 1.12)], -0.052, faces="f", fine=True, **white)
+    yard.blocks([(at(-4.48), at(-4.76), 0.62, 0.79)], 0.006, faces="f", fine=True, **white)
+    # Hazard placard and a second one for the gas that puts out fires.
+    for s, look in ((-2.27, ((60, 96, 170), (232, 230, 224), (214, 176, 44), (190, 48, 40))), (-3.26, ((232, 230, 224),) * 4)):
+        for k, col in enumerate(look):  # left, below, right, above
+            e = np.radians(180 + 90 * k)
+            q = shapely.Polygon([(0.12 * np.cos(e) + 0.112 * x, 0.54 + 0.12 * np.sin(e) + 0.112 * y) for x, y in ((-1, 0), (0, -1), (1, 0), (0, 1))])
+            yard.sheet(move(q, at(s), 0), 0.012, fine=True, **paint(*col))
+    street.blocks([(53.0, 54.6, 0.86, 1.62)], -0.06, -0.12, faces="flrti", **ink)
+    for words, h in (("VISITOR", 1.4), ("ENTRANCE", 1.23)):
+        street.text(words, 53.8, h, 0.12, -0.055, "archivo-black", fine=True, wide=1.0, depth=0.0, **white)
+    # White steel fence that shuts the yard.
+    q = [(-u - 1.95 - 1.9 * k, -v + 10.4) for k in range(5)]
+    railing(d, [(*x, p.low(*x)) for x in q], h=1.7, post=1.9, kind="bars", color=(214, 212, 206), step=0.16)
+    p.place((-u, -v, u, v), 33)
 
 
 def omp_gar(p):
@@ -461,12 +496,7 @@ def _leaf(b):
 
 def _scroll(b):
     """Large scrolled console 1.7 m high."""
-    side = [(0, 0), (0.22, 0.0), (0.34, 0.16), (0.3, 0.42), (0.46, 0.85), (0.78, 1.2), (0.86, 1.5), (0.8, 1.7), (0, 1.7)]
-    for s in (-1, 1):
-        v = [(s * 0.3, y, z) for z, y in side]
-        b.flat(v if s < 0 else v[::-1], [tuple(range(len(v)))], **(EARTH | {"ao": 0.85}))
-    k = [(z, y) for z, y in side[:-1]]
-    quads(b, [[(0.3 * a, y0, z0) if n == 0 else (0.3 * a, y1, z1) for n, a in ((0, -1), (0, 1), (1, 1), (1, -1))] for (z0, y0), (z1, y1) in zip(k, k[1:])], **EARTH)
+    console(b, [(0, 0), (0.22, 0.0), (0.34, 0.16), (0.3, 0.42), (0.46, 0.85), (0.78, 1.2), (0.86, 1.5), (0.8, 1.7), (0, 1.7)], 0.3, 0.88, **EARTH)
     for y, z, r in ((0.2, 0.2, 0.2), (1.42, 0.62, 0.27)):
         b.tube([(-0.35, y, z), (0.35, y, z)], r, sides=8, **EARTH)
     quads(b, [[(-0.1, 0.5, 0.36), (0.1, 0.5, 0.36), (0.1, 1.05, 0.68), (-0.1, 1.05, 0.68)]], **(EARTH | {"color": from_photo(182, 168, 147)}))
@@ -474,11 +504,7 @@ def _scroll(b):
 
 def _bracket(b):
     """Modillion under the cornice."""
-    side = [(0, 0), (0.14, 0.02), (0.22, 0.18), (0.62, 0.32), (0.7, 0.5), (0, 0.5)]
-    for s in (-1, 1):
-        v = [(s * 0.14, y, z) for z, y in side]
-        b.flat(v if s < 0 else v[::-1], [tuple(range(len(v)))], **(EARTH | {"ao": 0.8}))
-    quads(b, [[(-0.14, y0, z0), (0.14, y0, z0), (0.14, y1, z1), (-0.14, y1, z1)] for (z0, y0), (z1, y1) in zip(side, side[1:-1])], **EARTH)
+    console(b, [(0, 0), (0.14, 0.02), (0.22, 0.18), (0.62, 0.32), (0.7, 0.5), (0, 0.5)], 0.14, 0.86, **EARTH)
 
 
 def _lion(b):

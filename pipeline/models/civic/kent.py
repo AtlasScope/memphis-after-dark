@@ -8,7 +8,7 @@ from town import *
 
 SIDING, SLATE, WHITE = dict(color=(116, 130, 129), mat=WOOD), dict(color=(56, 68, 82), mat=PAINT), (224, 224, 218)
 RED = dict(color=(146, 86, 72), mat=BRICK)
-WARM = dict(use=SHOP, shop=True, cool=0.0, level=0.014)
+WARM = dict(use=OFFICE + ONE_ROOM, shop=True, cool=0.0, level=0.003)
 
 
 def build(m, f):
@@ -37,7 +37,7 @@ def build(m, f):
     lid(m, low, 9.0, color=MEMBRANE, mat=MATTE, ao=0.92)
 
     # The hall: brick and high windows under a flat ridge with sloping shoulders.
-    high = m.glazing(3.2, 3.2, 1.9, 2.2, lift=0.1, recess=0.12, mull=(0.475, 0.55), frame=WHITE, blinds=0.0, use=SHOP, shop=True, cool=0.0, level=0.012)
+    high = m.glazing(3.2, 3.2, 1.9, 2.2, lift=0.1, recess=0.12, mull=(0.475, 0.55), frame=WHITE, blinds=0.0, use=OFFICE + ONE_ROOM, shop=True, cool=0.0, level=0.003)
     v0, v1 = -19.6, 12.4
     for a, c in (((7.8, v0), (7.8, v1)), ((-7.8, v1), (-7.8, v0))):
         wall(m, a, c, 9.0, 9.7, **RED)

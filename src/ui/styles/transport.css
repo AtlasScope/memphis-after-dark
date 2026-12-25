@@ -7,17 +7,22 @@
 }
 
 /* A local shadow behind the strip, gone as soon as the strip is. */
-.transport::before {
+.transport::before,
+.transport::after {
   content: '';
   position: absolute;
-  inset: -7rem 0 0;
   z-index: -1;
   pointer-events: none;
-  /* Solid as far up as the lettering reaches, then eased out so that no edge shows. */
+  transition: opacity var(--calm);
+}
+
+.transport::before {
+  inset: -7rem 0 0;
+  /* The tape lies on ink, so that its colors stay the ones on the desk. Above it the shadow is as deep as the lettering needs, then eased out so that no edge shows. */
   --solid: calc(var(--transport) - 0.75rem);
   background: linear-gradient(
     to top,
-    rgb(7 11 20 / calc(var(--shade) + 0.08)) 0,
+    rgb(7 11 20 / 0.97) calc(var(--tape) + var(--bottom) - 1.9rem),
     rgb(7 11 20 / var(--shade)) var(--solid),
     rgb(7 11 20 / calc(var(--shade) * 0.86)) calc(var(--solid) + 1.1rem),
     rgb(7 11 20 / calc(var(--shade) * 0.62)) calc(var(--solid) + 2.5rem),
@@ -25,7 +30,22 @@
     rgb(7 11 20 / calc(var(--shade) * 0.13)) calc(var(--solid) + 5.8rem),
     transparent
   );
-  transition: opacity var(--calm);
+}
+
+/* With a panel open, panel and transport are one console around the picture. */
+.transport::after {
+  inset: 0;
+  opacity: 0;
+  background: var(--panel);
+  border-top: 1px solid var(--hair);
+}
+
+.console .transport::after {
+  opacity: 1;
+}
+
+.console .transport::before {
+  opacity: 0;
 }
 
 .transport-row {
@@ -48,9 +68,9 @@
 }
 
 .transport-right > .key:not(.icon-key) {
-  font-size: 0.76rem;
+  font-size: var(--xs);
   font-weight: 620;
-  font-stretch: 86%;
+  font-stretch: 84%;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -77,7 +97,7 @@
 }
 
 .clock-time b {
-  font-size: 1.62rem;
+  font-size: var(--xxl);
   font-weight: 560;
   font-stretch: 96%;
   letter-spacing: -0.012em;
@@ -86,13 +106,13 @@
 
 .clock-time small {
   margin-left: 0.22em;
-  font-size: 0.92rem;
+  font-size: var(--l);
   font-weight: 500;
 }
 
 .clock-date {
   color: var(--paper-2);
-  font-size: 0.92rem;
+  font-size: var(--m);
 }
 
 .clock:hover .clock-date {
@@ -117,7 +137,8 @@
   font-weight: 560;
 }
 
-.speed-name:not(.plain) {
+.speed-name:not(.plain),
+.clock-date.fast {
   color: var(--amber);
 }
 
@@ -161,7 +182,7 @@
   position: absolute;
   bottom: 0.2rem;
   transform: translateX(-50%);
-  font-size: 0.72rem;
+  font-size: var(--xs);
   font-weight: 480;
   font-stretch: 90%;
   line-height: 1;
@@ -276,13 +297,9 @@
   left: 0;
   bottom: calc(100% + 0.3rem);
   z-index: 3;
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  padding: 0.35rem 0.7rem 0.4rem;
+  padding: 0.45rem 0.8rem 0.6rem;
   background: var(--ink);
   border: 1px solid var(--hair-2);
-  border-radius: 2px;
   white-space: nowrap;
   opacity: 0;
   transform: translateX(calc(var(--b, 0px) - 50%));
@@ -290,6 +307,7 @@
 }
 
 .tape-bubble b {
+  margin-right: 0.6rem;
   font-weight: 620;
 }
 
@@ -297,28 +315,108 @@
   color: var(--paper-2);
 }
 
-:is(.pointed, .held) .tape-bubble {
+/* How loud the six systems are at that moment, in the order of their tracks. */
+.tape-levels {
+  display: flex;
+  gap: 0.55rem;
+  margin-top: 0.3rem;
+}
+
+.tape-levels i {
+  position: relative;
+  padding-bottom: 0.42rem;
+  font-size: var(--xs);
+  font-stretch: 80%;
+  line-height: 1.2;
+  color: var(--paper-2);
+}
+
+.tape-levels .on {
+  color: var(--paper);
+  font-weight: 640;
+}
+
+.tape-levels i::before,
+.tape-levels i::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: rgb(241 234 219 / 0.16);
+}
+
+.tape-levels i::after {
+  background: var(--c);
+  transform: scaleX(var(--l, 0));
+  transform-origin: 0 0;
+}
+
+:is(.pointed, .held, .tape:focus-visible) .tape-bubble {
   opacity: 1;
 }
 
-/* While the city loads, the hairline of the tape fills from left to right. */
+/* While the city loads, six tracks are wound on, one for each system. Then they sink into the tape. */
+.tape-load {
+  left: var(--left);
+  right: var(--right);
+  bottom: max(1.4rem, var(--bottom));
+  display: grid;
+  gap: 0.18rem;
+  opacity: 0;
+  visibility: hidden;
+  transform: scaleY(0.4);
+  transform-origin: 0 100%;
+  transition:
+    opacity 700ms,
+    transform 700ms var(--ease),
+    visibility 0s 700ms;
+}
+
+.loading .tape-load {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.tape-load span {
+  position: relative;
+  padding-left: 4.4rem;
+  font-size: var(--s);
+  font-stretch: 90%;
+  line-height: 1.5;
+  color: var(--paper-2);
+}
+
+.tape-load span::before,
+.tape-load span::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 1px) 0 auto 4.4rem;
+  height: 2px;
+  background: rgb(241 234 219 / 0.1);
+}
+
+.tape-load b {
+  position: absolute;
+  left: 0;
+}
+
+.tape-load span::after {
+  background: var(--c);
+  transform: scaleX(var(--loaded, 0));
+  transform-origin: 0 0;
+  transition: transform 1.2s var(--ease);
+}
+
 .loading .transport {
   pointer-events: none;
 }
 
 .loading .transport::before,
 .loading .transport-row,
-.loading :is(.tape-hours, .tape-marks, .tape-tracks, .tape-head) {
+.loading :is(.tape-hours, .tape-marks, .tape-tracks, .tape-head, .tape-sky) {
   opacity: 0;
   visibility: hidden;
-}
-
-.loading .tape-sky {
-  height: 3px;
-  background: var(--amber) !important;
-  transform: translateY(calc(var(--tape) - 1.15rem - 3px)) scaleX(var(--loaded, 0));
-  transform-origin: 0 0;
-  transition: transform 1.2s var(--ease);
 }
 
 /* Left alone, the whole strip sinks into a hairline of sky with the playhead on it. */
@@ -327,8 +425,8 @@
   pointer-events: none;
 }
 
-.asleep .transport::before,
-.hidden .transport::before {
+:is(.asleep, .hidden) .transport::before,
+:is(.asleep, .hidden) .transport::after {
   opacity: 0;
 }
 
@@ -389,7 +487,7 @@
 }
 
 /* Phones and narrow windows: two ways into the desk stay, the rest moves under More. */
-@media (max-width: 860px) {
+@media (max-width: 920px) {
   .wide-only {
     display: none !important;
   }
@@ -404,14 +502,14 @@
     padding: 0 0.35rem;
   }
   .clock-time b {
-    font-size: 1.3rem;
-    line-height: 1.5rem;
+    font-size: var(--xl);
+    line-height: 1.4rem;
   }
   .clock-time small {
-    font-size: 0.82rem;
+    font-size: var(--s);
   }
   .clock-date {
-    font-size: 0.8rem;
+    font-size: var(--xs);
     line-height: 1.1rem;
   }
   .transport-row {
@@ -445,13 +543,24 @@
   .speed-name {
     width: auto;
     padding: 0 0.4rem;
-    font-size: 0.82rem;
+    font-size: var(--s);
   }
 }
 
+/* No room for the speed: where it is not real time, it takes the place of the date. */
 @media (max-width: 374px) {
   .speed {
     display: none;
+  }
+}
+
+/* Panels are sheets that stand on the transport: even a small one makes it part of the console. */
+@media (max-width: 700px) and (orientation: portrait), (max-width: 460px) {
+  .docked .transport::after {
+    opacity: 1;
+  }
+  .docked .transport::before {
+    opacity: 0;
   }
 }
 

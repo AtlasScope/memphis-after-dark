@@ -177,6 +177,8 @@ describe('lines over the bridges', () => {
     // 117 feet under the M at the zero of the gauge
     expect(clearanceOf('hernando_de_soto', () => 0).feet).toBeGreaterThan(112)
     expect(clearanceOf('hernando_de_soto', () => 0).feet).toBeLessThan(122)
+    // Published for the bridge of I-55: 112 feet
+    expect(Math.abs(clearanceOf('memphis_arkansas', () => 0).feet - 112)).toBeLessThan(2)
   })
 })
 

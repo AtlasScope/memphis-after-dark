@@ -188,7 +188,7 @@ export const DISCOVERIES: readonly Discovery[] = [
     within: 380,
     place: 'in the middle of the river, across from Beale Street',
     source: { name: 'U.S. Department of Agriculture, 2025', url: 'https://www.ams.usda.gov/sites/default/files/media/ReliableWaterwaySystem042025.pdf' },
-    more: [{ name: 'Corps of Engineers, tonnage of the river in 2023', url: 'https://services7.arcgis.com/n1YM8pTrFmm7L4hs/arcgis/rest/services' }],
+    more: [{ name: 'Corps of Engineers, tonnage of the river in 2023', url: 'https://catalog.data.gov/dataset/link-tonnages' }],
   },
   {
     id: 'spam-catfish',
@@ -832,7 +832,7 @@ export const DISCOVERIES: readonly Discovery[] = [
     id: 'dark-by-turns',
     area: 'beale',
     title: 'Dark by turns',
-    text: 'Two days before Christmas 2022 it was so cold that the whole Tennessee Valley ran short of power. Early on December 24, for the first time ever, the utility in this building had to switch off parts of the city in turns, meant to last half an hour each.',
+    text: 'On December 23 and 24, 2022 it was so cold that the whole Tennessee Valley ran short of power. For the first time ever the utility in this building had to switch off parts of the city in turns. More than half its customers were dark at some time.',
     east: 480,
     north: -621,
     up: 45,
@@ -989,7 +989,10 @@ export const DISCOVERIES: readonly Discovery[] = [
     up: 25,
     within: 200,
     place: 'at the balcony of the Lorraine Motel',
-    source: { name: 'Tri-State Defender, April 2, 2026', url: 'https://tri-statedefender.com/national-civil-rights-museum-to-mark-58th-anniversary-of-dr-kings-assassination/04/02/' },
+    source: {
+      name: 'Tri-State Defender, April 2, 2026',
+      url: 'https://tri-statedefender.com/national-civil-rights-museum-to-mark-58th-anniversary-of-dr-kings-assassination/04/02/',
+    },
   },
   {
     id: 'lorraine-guests',
@@ -1128,7 +1131,7 @@ export const DISCOVERIES: readonly Discovery[] = [
     id: 'casey-jones',
     area: 'north',
     title: 'Engine 382',
-    text: 'On the night of April 29, 1900 John Luther Jones took over another man’s run and left from a station here with engine 382. He died at Vaughan, Mississippi, the only one killed. People called him Casey.',
+    text: 'In the night of April 29 to 30, 1900 John Luther Jones took over another man’s run and left from a station here with engine 382. He died at Vaughan, Mississippi, the only one killed. People called him Casey.',
     east: 706,
     north: 638,
     up: 19,

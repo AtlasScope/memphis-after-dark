@@ -237,7 +237,7 @@ def entrance(S, b, f, F, y, front_):
     b.prism(shapely.Polygon([F(*p) for p in roof_]), y(2.44), y(2.8), bottom=True, **SKIN)
     words, long_ = "SHELBY COUNTY HEALTH DEPARTMENT", 16.5
     k = (long_ - text_length(words, 0.54, "open-sans", 700, 0.0)) / (len(words) - 1)
-    b.text(words, front_.at(56.75, y(4.12), 0.1), right=front_.right, cap=0.54, font="open-sans", weight=700, spacing=k, depth=0.07, side=(206, 206, 202), color=(246, 246, 242), mat=LAMP, light=0.045, prog=WITH_LAMPS)
+    b.text(words, front_.at(56.75, y(4.12), 0.1), right=front_.right, cap=0.54, font="open-sans", weight=700, spacing=k, depth=0.07, curve=2, side=(206, 206, 202), color=(246, 246, 242), mat=LAMP, light=0.045, prog=WITH_LAMPS)
     white = {"color": (226, 228, 226), "mat": PAINT}
     lobby = Face(F, "e", 65.34)
     for face, s, out in ((front_, 64.1, -0.24), (lobby, 1.5, 0.05), (Face(F, "e", 65.7), 5.1, 0.05)):

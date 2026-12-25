@@ -1,15 +1,16 @@
-/** Evenings unlike the others: fireworks over the city, and people by the thousand at a game. */
+/** People, wherever they are out, and evenings unlike the others: fireworks over the city, thousands at a game. */
 import { clamp, smoothstep } from '../../core/math'
 import { hash01 } from '../../core/random'
 import { localParts } from '../../core/time'
 import { backyards, bursts, showsAt, type Burst, type Kind, type SiteName } from '../../city/celebrations'
 import type { City } from '../../city/City'
 import { showLight, tipOff } from '../../city/gameNights'
+import { density } from '../../city/people'
 import { floodlights } from '../../world/Festive'
 import type { World } from '../../world/World'
 import { bearing, type Here } from '../listener'
 import { SPEED_OF_SOUND, airCutoff, fall, heard } from '../loudness'
-import type { Point } from '../places'
+import { BEALE, toSegment, type Point } from '../places'
 import type { Stars } from '../synth/bangs'
 import type { Booth } from './booth'
 import { Loop } from './loop'
@@ -71,6 +72,17 @@ export function skating(ms: number): boolean {
   const day = p.month * 100 + p.day
   const hour = p.hour + p.minute / 60
   return (day >= RINK.season[0] || day <= RINK.season[1]) && hour >= RINK.hours[0] && hour < RINK.hours[1]
+}
+
+/** dB(A) on foot among people of whom ten are within fifty metres, less the ten decibels that they add up to. */
+const MURMUR = 34
+
+/** What is heard of people who are simply out: a warm evening at Cooper-Young, noon on Main Street. `up` is how high above them one listens. */
+export function murmur(people: number, up: number): number {
+  // Everybody within fifty metres has a share in it, the nearest the largest.
+  const reach = Math.log((2500 + up * up) / (9 + up * up)) / 5.5
+  // Three strangers do not talk, and a crowd has to talk over itself.
+  return people > 3 ? (MURMUR + 10 * Math.log10(people * reach) + 8 * smoothstep(60, 500, people)) * smoothstep(3, 9, people) : 0
 }
 
 /** Hours from the tip-off to the final buzzer. */
@@ -138,6 +150,8 @@ export class Evenings {
   private asked = -1
   private looked = -1
   private place: Gathering | null = null
+  /** People out within fifty metres. */
+  private around = 0
   /** How thickly the bangs fall, about as many as in the last second, and when the last one was due. */
   private thick = 0
   private due = 0
@@ -162,11 +176,16 @@ export class Evenings {
     if (this.looked < 0 || h.now - this.looked > 1.5) {
       this.looked = h.now
       const near = (g: Gathering): number => Math.hypot(h.east - g.at[0], h.north - g.at[1])
-      this.place = gatherings(h.ms, this.world.ctx.city.levers.event).sort((a, b) => b.level - 20 * Math.log10(near(b) + 60) - a.level + 20 * Math.log10(near(a) + 60))[0] ?? null
+      const { levers } = this.world.ctx.city
+      this.place = gatherings(h.ms, levers.event).sort((a, b) => b.level - 20 * Math.log10(near(b) + 60) - a.level + 20 * Math.log10(near(a) + 60))[0] ?? null
+      // Beale Street has voices of its own.
+      const aside = smoothstep(120, 260, toSegment(h.east, h.north, BEALE).distance)
+      this.around = aside > 0 && h.up < 400 ? aside * density([h.east, h.north], h.ms, levers) : 0
     }
+    const amid = { level: heard(murmur(this.around, h.up)) * still, pan: 0, cutoff: airCutoff(25 + h.up), wet: 0.3 }
     const g = this.place
     if (!g) {
-      this.crowd.set({ level: 0 }, h.now)
+      this.crowd.set(amid, h.now)
       this.cheer.set({ level: 0 }, h.now)
       return
     }
@@ -176,7 +195,8 @@ export class Evenings {
     const level = g.level + 6 - 20 * Math.log10(d / 30) - d / 260
     const cutoff = g.indoors ? 340 : airCutoff(d)
     const where = { pan: p.pan * smoothstep(20, 120, p.distance) * 0.85, cutoff, wet: 0.2 + 0.2 * smoothstep(50, 400, d) }
-    this.crowd.set({ level: heard(level) * still, ...where }, h.now)
+    const there = heard(level) * still
+    this.crowd.set(amid.level > there ? amid : { level: there, ...where }, h.now)
     const loud = h.events ? Math.max(cheering(h.ms, g.lively), g.ends ? applause((h.ms - g.ends) / 1000) : 0) : 0
     this.cheer.set({ level: loud > 0.02 ? heard(level + 13) * loud * still : 0, ...where }, h.now)
   }

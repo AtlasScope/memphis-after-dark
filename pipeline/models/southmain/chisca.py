@@ -1,5 +1,5 @@
 """The Chisca, its motor lodge of 1961, and the 266 Lofts opposite."""
-from mesh_format import CORRUGATED, TURF
+from mesh_format import CORRUGATED
 from southmain.kit import *  # noqa: F403
 from southmain.site import landmark
 

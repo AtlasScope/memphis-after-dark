@@ -1,6 +1,7 @@
 /** Lights that vessels carry: the prescribed ones for the Western Rivers and the floods over the decks. */
+import { saturate } from '../../core/math'
 import { hash01 } from '../../core/random'
-import { TINT, WITH_LAMPS, type LightField } from '../../render/Lights'
+import { ALWAYS, TINT, WITH_LAMPS, type LightField } from '../../render/Lights'
 import type { ModelInfo } from '../../workers/fleet.decode'
 import type { Hull, Spot } from './Yard'
 
@@ -19,11 +20,20 @@ function turn(s: Spot, right: number, ahead: number, up = 0): [number, number, n
   return [(s.sin * ahead + s.cos * right) / l, up / l, (-s.cos * ahead + s.sin * right) / l]
 }
 
+const RED_WHITE_RED = [TINT.red, TINT.white, TINT.red] as const
+
+/** What a boat is doing, as far as her lights tell it. */
+export type Duty = 'pushing' | 'alone' | 'moored' | 'dredging'
+
 /**
- * Inland Rule 24: a towboat pushing ahead carries side lights and two yellow lights astern, and no white masthead light. The
- * head of the tow has its own side lights and a yellow flasher that shows forward only, 50 to 70 times a minute.
+ * The lights the Inland Navigation Rules ask for. Pushing barges on the Western Rivers (rule 24): side lights, two yellow
+ * lights one above the other astern and no white light at the masthead; the head of the tow has its own side lights and a
+ * yellow flasher that shows forward only, 50 to 70 times a minute. Everybody else under way (rule 23): side lights, a white
+ * light at the masthead that shows where the side lights do, and one white light astern. A dredge at work shows red over
+ * white over red (rule 27). Whoever lies at a dock needs none.
  */
-export function running(field: LightField, hull: Hull, s: Spot, info: ModelInfo, fade: number, load: number): void {
+export function running(field: LightField, hull: Hull, s: Spot, info: ModelInfo, duty: Duty, on: number, load: number): void {
+  if (duty === 'moored' || on <= 0) return
   const { marks } = info
   const k = hull.raw.scale
   const pair = (right: number, ahead: number, up: number, candela: number) => {
@@ -35,24 +45,34 @@ export function running(field: LightField, hull: Hull, s: Spot, info: ModelInfo,
         z,
         size: 0.1,
         color: side > 0 ? TINT.green : TINT.red,
-        candela: candela * fade,
+        candela: candela * on,
         dir: turn(s, side * Math.sin(0.982), Math.cos(0.982)),
         cone: cosd(56),
         spill: 0.0,
-        power: WITH_LAMPS,
       })
     }
   }
-  if (marks.side) pair(marks.side[0]! * k, marks.side[1]! * k, marks.side[2]! * k, 45)
-  if (marks.stern) {
-    const tug = hull.raw.kind === 'towboat' || hull.raw.kind === 'harbour'
-    for (const up of tug ? [0, 1.1] : [0]) {
-      const [x, y, z] = out(s, 0, marks.stern[1]! * k, marks.stern[2]! * k + up)
-      field.add({ x, y, z, size: 0.1, color: tug ? YELLOW : COOL, candela: 45 * fade, dir: turn(s, 0, -1), cone: cosd(67), spill: 0, power: WITH_LAMPS })
-    }
+  if (duty === 'dredging') {
+    const [, ahead, up] = marks.mast ?? [0, 0, 12]
+    RED_WHITE_RED.forEach((color, i) => {
+      const [x, y, z] = out(s, 0, ahead! * k, up! * k - i * 1.1)
+      field.add({ x, y, z, size: 0.12, color, candela: 50 * on })
+    })
+    return
   }
+  if (marks.side) pair(marks.side[0]! * k, marks.side[1]! * k, marks.side[2]! * k, 45)
+  if (duty === 'alone' && marks.mast) {
+    const [x, y, z] = out(s, 0, marks.mast[1]! * k, marks.mast[2]! * k)
+    field.add({ x, y, z, size: 0.1, color: TINT.white, candela: (hull.length < 12 ? 12 : 95) * on, dir: turn(s, 0, 1), cone: hull.length < 12 ? -1 : cosd(112), spill: 0 })
+    if (hull.length < 12) return // the one white light of a small boat shows all round
+  }
+  if (marks.stern)
+    for (const up of duty === 'pushing' ? [0, 1.1] : [0]) {
+      const [x, y, z] = out(s, 0, marks.stern[1]! * k, marks.stern[2]! * k + up)
+      field.add({ x, y, z, size: 0.1, color: duty === 'pushing' ? YELLOW : TINT.white, candela: (duty === 'pushing' ? 45 : 22) * on, dir: turn(s, 0, -1), cone: cosd(67), spill: 0 })
+    }
   const { tow } = hull
-  if (tow) {
+  if (tow && load > 0) {
     pair(tow.width / 2 - 0.7, tow.reach - 2.0, 3.4, 40 * load)
     const [x, y, z] = out(s, 0, tow.reach - 1.4, 3.6)
     field.add({
@@ -61,22 +81,24 @@ export function running(field: LightField, hull: Hull, s: Spot, info: ModelInfo,
       z,
       size: 0.12,
       color: YELLOW,
-      candela: 130 * fade * load,
+      candela: 130 * on * load,
       dir: turn(s, 0, 1),
       cone: cosd(100),
       spill: 0,
       period: 1.0 + hash01(hull.seed, 91) * 0.18,
       duty: 0.3,
       phase: hash01(hull.seed, 92),
-      power: WITH_LAMPS,
     })
   }
 }
 
-/** The fittings of a model as visible points of light; far away only the strong ones are worth a sprite. */
-export function floods(field: LightField, s: Spot, scale: number, info: ModelInfo, fade: number, least = 0): void {
-  for (const [x, y, z, power, tint, , fx, fz] of info.lamps) {
-    if (power! < least) continue
+/**
+ * The fittings of a model as visible points of light; far away only the strong ones are worth a sprite. Boats make their own
+ * electricity: `ashore` is for docks, which go dark with the city.
+ */
+export function floods(field: LightField, s: Spot, scale: number, info: ModelInfo, fade: number, least = 0, ashore = false): void {
+  info.lamps.forEach(([x, y, z, power, tint, , fx, fz], i) => {
+    if (power! < least) return
     const [wx, wy, wz] = out(s, x! * scale, -z! * scale, y! * scale - 0.06)
     const aimed = fx || fz
     field.add({
@@ -85,17 +107,18 @@ export function floods(field: LightField, s: Spot, scale: number, info: ModelInf
       z: wz,
       size: 0.09,
       color: tint === 0 ? COOL : WARM,
-      candela: power! * 420 * fade,
+      // Somebody switches them on one after the other at dusk.
+      candela: power! * 420 * saturate(fade * 1.6 - 0.6 * hash01(i, 61)),
       dir: aimed ? turn(s, fx!, -fz!, -0.42) : [0, -1, 0],
       cone: aimed ? 0.45 : 0.1,
       spill: 0.12,
-      power: WITH_LAMPS,
+      power: ashore ? WITH_LAMPS : ALWAYS,
     })
-  }
+  })
 }
 
 /** Moored fleets more than two barges wide show steady white lights at the corners toward the river; tugs pass these on both sides, so all four carry one. */
-export function moored(field: LightField, x: number, y: number, z: number, h: number, long: number, wide: number): void {
+export function moored(field: LightField, x: number, y: number, z: number, h: number, long: number, wide: number, lit: number): void {
   const [sin, cos] = [Math.sin(h), Math.cos(h)]
   for (const [a, r] of [
     [long / 2 - 1.5, wide / 2 - 1.5],
@@ -103,5 +126,5 @@ export function moored(field: LightField, x: number, y: number, z: number, h: nu
     [long / 2 - 1.5, -wide / 2 + 1.5],
     [-long / 2 + 1.5, -wide / 2 + 1.5],
   ] as const)
-    field.add({ x: x + sin * a + cos * r, y, z: z - cos * a + sin * r, size: 0.1, color: COOL, candela: 60, power: WITH_LAMPS })
+    field.add({ x: x + sin * a + cos * r, y, z: z - cos * a + sin * r, size: 0.1, color: COOL, candela: 60 * lit })
 }

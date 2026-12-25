@@ -93,6 +93,7 @@ class Sheet:
     def __init__(self, name, east, north):
         self.name, self.origin = name, (float(east), float(north))
         self.main, self.fine, self.close = Builder(name), Builder(name + "-fine"), Builder(name + "-close")
+        self.bulbs = Builder(name + "-bulbs")  # one corner a bulb: src/world/Landmarks.ts makes them points of light
         self.places, self.plans = [], []
 
     def frame(self, east, north, turn=0.0):
@@ -104,6 +105,10 @@ class Sheet:
 
     def world(self, ring):
         return [(float(e) + self.origin[0], float(n) + self.origin[1]) for e, n in ccw(ring)]
+
+    def keep(self, ring):
+        """Marks paved or mown ground, a polygon or a ring of plan points."""
+        keep(ring if hasattr(ring, "geom_type") else shapely.Polygon(ring).buffer(0), self.origin)
 
     def ground(self, p):
         """Height of the ground at a plan point."""
@@ -602,6 +607,14 @@ def bar(b, p, q, w, h=None, **look):
     return b.beam(p, q, w, h or w, **look)
 
 
+KEPT = []  # paved and mown ground of the area being drawn, polygons in world east and north: no weeds and no high grass there
+
+
+def keep(shape, origin):
+    """Remembers ground on which nothing grows wild. The app's undergrowth knows streets and, near downtown, lawns, but not these places."""
+    KEPT.append(shapely.transform(shape, lambda q: q + np.asarray(origin)))
+
+
 def carpet(b, ring, origin, lift=0.15, step=6.0, holes=(), height=None, rim=False, grain=1.0, **look):
     """Paving or lawn laid over the ground: the plan is cut into squares whose corners follow the terrain.
 
@@ -610,6 +623,7 @@ def carpet(b, ring, origin, lift=0.15, step=6.0, holes=(), height=None, rim=Fals
     g = ring if hasattr(ring, "exterior") or hasattr(ring, "geoms") else shapely.Polygon(ccw(ring)).buffer(0)
     for h in holes:
         g = g.difference(h if hasattr(h, "exterior") else shapely.Polygon(ccw(h)).buffer(0))
+    keep(g, origin)
     at = height or (lambda q: GROUND.many(np.asarray(q, float) + np.asarray(origin)))
     put = lambda q: np.stack([q[:, 0], at(q) + lift, -q[:, 1]], 1)
     x0, y0, x1, y1 = g.bounds
@@ -830,7 +844,7 @@ def hedge(b, line, y, h=0.9, w=0.8, color=(40, 58, 34), step=1.2):
     return b
 
 
-def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64):
+def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64, leaf=1.0):
     """Round bush: an uneven dark core and leaves that stand out from it, each with its own tilt and tone."""
     g = np.random.default_rng(seed)
     n, m = 9, 5
@@ -854,10 +868,10 @@ def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64):
     f /= np.linalg.norm(f, axis=1)[:, None]
     s = np.cross(f, g.normal(0, 1, (leaves, 3)))
     s /= np.linalg.norm(s, axis=1)[:, None]
-    l = g.uniform(0.2, 0.34, leaves)[:, None] * min(r, 0.5)
+    l = g.uniform(0.2, 0.34, leaves)[:, None] * min(r, 0.5) * leaf
     side = np.cross(f, s)
-    leaf = np.stack([q - s * l * 0.6, q + side * l * 0.45, q + s * l, q - side * l * 0.45], 1)
-    facing(b, leaf, f, color=np.clip(np.asarray(color, float) * g.uniform(0.75, 1.5, (leaves, 1)) * g.uniform(0.94, 1.06, (leaves, 3)), 0, 255), mat=PLANTING, mark=LEAFY)
+    blades = np.stack([q - s * l * 0.6, q + side * l * 0.45, q + s * l, q - side * l * 0.45], 1)
+    facing(b, blades, f, color=np.clip(np.asarray(color, float) * g.uniform(0.75, 1.5, (leaves, 1)) * g.uniform(0.94, 1.06, (leaves, 3)), 0, 255), mat=PLANTING, mark=LEAFY)
     return b
 
 

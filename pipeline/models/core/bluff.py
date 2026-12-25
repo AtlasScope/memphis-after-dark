@@ -121,6 +121,8 @@ def comfort(p):
     o = np.array([t[1], -t[0]]) * 1.4
     for f in (p.face(a + o, z + o), p.face(z - o, a - o)):
         f.win(0, f.L, 22.5, 25.0, 1, 8, dict(w=f.L / 8 - 0.12, h=1.3, recess=0.05, bar=0.05, frame=(196, 190, 182), use=OFFICE, level=0.05, blinds=0.0, lift=0.1), **cream)
+    end = p.face(z + o, z - o)
+    end.wall(0, end.L, 22.5, 25.0, **cream)
     k = ccw([a + o, z + o, z - o, a - o])
     lid(b, k, 25.0, **matte(168, 164, 156))
     flatten(b, shapely.Polygon(k), lambda q: np.stack([q[:, 0], np.full(len(q), 22.5), -q[:, 1]], 1), -UP, True, **(cream | {"ao": 0.5}))
@@ -241,7 +243,7 @@ def front_garage(p):
     W.cut(holes, W.lowest(0, L) - 1.2, top, 0.4, reveal=white, **white)
     W.win(first, first + w * n, 1.6, 6.3, 2, n, dict(w=w - 0.1, h=1.9, recess=0.4, bar=0.002, frame=(110, 110, 108), deck=True, use=PARKING), out=-0.28, color=(110, 110, 108), mat=CONCRETE)
     W.blocks([(q, r, 4.36, 4.72) for q, r in bays] + [(q, r, 1.6, 1.95) for q, r in bays[:8]], 0.05, 0.0, faces="flrtb", **teal)
-    W.blocks([(0, L, top - 0.16, top + 0.06)], 0.12, -0.3, faces="ftb", **white)
+    W.blocks([(0, L, top - 0.16, top + 0.06)], 0.12, -0.3, faces="ftbi", **white)
     W.studs(W.row(0.74), 0.4, 6.75, 7.2, 0.04, 0.0, **tone(white, 0.95))
     for q, r, h0, h1 in ((2.0, 7.4, 0.4, 6.2), (first + w * 8 + 0.8, first + w * 10 - 0.6, 0.6, 3.6)):  # framed panels
         g = shapely.box(q, h0, r, h1)
@@ -251,9 +253,9 @@ def front_garage(p):
         q = f.sub(f.L - 18, f.L - 2) if f is N else f.sub(2, 18)
         q.blocks([(0.4, 7.4, 4.36, 4.72), (8.2, 15.2, 4.36, 4.72)], 0.05, 0.0, faces="flrtb", **teal)
         q.win(0, 16, 4.72, 6.0, 1, 2, dict(w=7.0, h=1.26, recess=0.6, bar=0.002, frame=white["color"], deck=True, use=PARKING), out=0.012, **white)
-        f.blocks([(0, f.L, top - 0.16, top + 0.06)], 0.12, -0.3, faces="ftb", **white)
+        f.blocks([(0, f.L, top - 0.16, top + 0.06)], 0.12, -0.3, faces="ftbi", **white)
     E.wall(0, E.L, E.lowest(0, E.L) - 1, east + 1.0, **white)
-    E.blocks([(0, E.L, east + 0.95, east + 1.12)], 0.08, -0.32, faces="ftb", **white)
+    E.blocks([(0, E.L, east + 0.95, east + 1.12)], 0.08, -0.32, faces="ftbi", **white)
     lid(b, rect(u0 + 0.3, v0 + 0.3, mid, v1 - 0.3), west, **asphalt)
     lid(b, rect(mid, v0 + 0.3, u1 - 0.3, v1 - 0.3), east, **tone(asphalt, 1.05))
     p.face((mid, v1), (mid, v0)).wall(0, v1 - v0, west, east + 0.55, **white)
@@ -278,7 +280,7 @@ def front_garage(p):
         arc = [(o[0] + r * np.cos(t) * 1.0, o[1] - sign * r * np.sin(t) * 0.72) for r, ts in ((10.4, np.linspace(0.32, np.pi - 0.32, 11)), (8.2, np.linspace(np.pi - 0.32, 0.32, 11))) for t in ts]
         walls(b, ccw(arc), west, 8.5, **white)
         lid(b, arc, 8.5, **brown)
-        lid(b, rect(-7.2, sign * 47.0 - (3.2 if sign > 0 else 0), 9.0, sign * 47.0 + (0 if sign > 0 else 3.2)), 7.9, **brown)
+        b.prism(shapely.box(-7.2, sign * 47.0 - (3.2 if sign > 0 else 0), 9.0, sign * 47.0 + (0 if sign > 0 else 3.2)), 7.72, 7.9, bottom=True, **brown)
     for u_, h in ((-8.4, west), (11.5, east)):  # lamps of the upper decks
         for v in (-32, -18, 6, 20, 34):
             y0, y1 = up((u_, v), h), up((u_, v), h + 6.4)

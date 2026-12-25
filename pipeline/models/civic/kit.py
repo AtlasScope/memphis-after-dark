@@ -170,7 +170,8 @@ class Part(MeshBuilder):
         building would show the same pattern: every wall starts to count somewhere else, wherever it stands."""
         n = len(self.uv)
         super().wall(a, b, y0, y1, part, *rest, **kw)
-        if part and len(self.uv) > n:
+        shop = part and self.presets[part - 1][21]  # its rooms are two or three panes wide and begin at the wall's left end
+        if part and not shop and len(self.uv) > n:
             k = zlib.crc32((np.round([*a, *b, y0], 1) + 0.0).tobytes())
             self.uv[-1] = np.asarray(self.uv[-1], float) + np.multiply(self.presets[part - 1][:2], (k % 31, k // 31 % 23))
         return self

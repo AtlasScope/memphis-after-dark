@@ -150,7 +150,7 @@ def build(m, f):
                 wall(m, (15.9, door), c, y0, y1, **kw)
             else:
                 wall(m, a, c, y0, y1, **kw)
-    lobby = m.glazing(bay=3.2, storey=7.2, w=3.05, h=6.6, lift=-0.2, recess=0.1, mull=(1.55, 2.9), bar=0.04, frame=(40, 40, 42), glass=(16, 18, 21), blinds=0.0, level=0.035, use=CIVIC, shop=True, seed=0.77)
+    lobby = m.glazing(bay=3.2, storey=7.2, w=3.05, h=6.6, lift=-0.2, recess=0.1, mull=(1.55, 2.9), bar=0.04, frame=(40, 40, 42), glass=(16, 18, 21), blinds=0.0, level=0.008, use=OFFICE + ONE_ROOM, shop=True, seed=0.77)
     wall(m, (13.4, -door), (13.4, door), 0.0, 7.2, part=lobby, cols=2, rows=1, color=INK, mat=PAINT)
     for s in (-1, 1):
         blk(m, 13.4, 15.9, s * door - 0.01, s * door + 0.01, 0, 7.2, color=(224, 222, 212), mat=STONE, ao=0.6)

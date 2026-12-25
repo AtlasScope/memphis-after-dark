@@ -12,7 +12,7 @@ from .kit import *
 from .plants import leafy, mound
 
 CENTER = (941.8, 733.5, -18.4)
-TAN_WALL, COPING, ROOF_BROWN = (208, 184, 148), (218, 206, 184), (122, 100, 86)
+TAN_WALL, COPING, ROOF_BROWN = (178, 150, 114), (190, 168, 136), (122, 100, 86)
 ROOF, CROWN = 58.6, 64.0
 wall = dict(color=TAN_WALL, mat=CONCRETE)
 
@@ -28,25 +28,44 @@ STEPS = [  # plan, foot, top
 TERRACE = [(-62.5, 3.8), (-60.0, 1.5), (-36.0, 1.2), (-36.0, 14.0), (-43.0, 19.5), (-47.5, 22.0), (-54.0, 21.4), (-62.0, 12.0)]
 
 
+# The dark slot beside the western wing: its corners from the wing's end round to the cut corner of the main block
+SLOT = [(-18.6, 0.8), (-18.6, 1.9), (-15.7, 1.9), (-15.7, -0.2), (-13.4, -2.6)]
+
+
 def tower(b):
-    ribbon_ = b.glazing(3.0, 3.0, 2.98, 1.38, lift=0.05, recess=0.28, mull=(1.0, 0), bar=0.05, frame=(66, 62, 58), glass=(44, 42, 40), mirror=0.35, blinds=0.5, level=0.009, cool=0.0, use=HOTEL)
-    slot = b.glazing(1.7, 3.0, 1.62, 2.9, mirror=0.55, blinds=0.0, recess=0.4, frame=(44, 44, 46), glass=(26, 28, 32), level=0.004, use=HOTEL)
-    base = 5.5
+    """Fourteen unbroken ribbons of windows, drawn round the cut corners, with curtains behind nearly all of them."""
+    ribbon_ = b.glazing(3.2, 3.0, 3.2, 1.42, lift=0.05, recess=0.22, mull=(1.0667, 0), bar=0.035, frame=(58, 54, 48), glass=(94, 88, 76), mirror=0.22, blinds=0.22, level=0.009, cool=0.0, use=HOTEL)
+    slot = b.glazing(1.7, 3.0, 1.62, 2.9, mirror=0.55, blinds=0.0, recess=0.3, frame=(44, 44, 46), glass=(26, 28, 32), level=0.004, use=HOTEL)
+    base, head = 5.5, 57.3
     n = len(TOWER)
-    kind = {0: ribbon_, 1: slot, 2: ribbon_, 4: ribbon_, 6: ribbon_, 8: ribbon_, 10: ribbon_, 11: slot, 13: ribbon_}
+
+    def side(p, q, top):
+        face(b, p, q, base, 15.6, **wall)
+        face(b, p, q, 15.6, 57.6, part=ribbon_, rows=14, **wall)
+        face(b, p, q, 57.6, top, **wall)
+
     for i in range(n):
         p, q = TOWER[i], TOWER[(i + 1) % n]
-        part = kind.get(i, 0)
-        long = np.linalg.norm(np.subtract(q, p))
         top = ROOF if 1 <= i <= 6 else ROOF + 0.9  # the screen wall stands on those
-        if part == slot:
-            face(b, p, q, base, ROOF, part=part, color=(58, 58, 60), mat=PAINT)
-        elif part:
-            face(b, p, q, base, 15.6, **wall)
-            face(b, p, q, 15.6, 57.6, part=part, rows=14, margin=min(0.9, long * 0.12), **wall)
-            face(b, p, q, 57.6, top, **wall)
-        else:
+        if i == 1:
+            face(b, p, q, head, top, **wall)  # a block of concrete that closes the slot at its upper end
+        elif i == 11:
+            face(b, p, q, base, ROOF, part=slot, color=(58, 58, 60), mat=PAINT)
+        elif i in (7, 12):
             face(b, p, q, base, top, **wall)
+        else:
+            side(p, q, top)
+    under(b, Polygon(SLOT), head, color=(150, 126, 96), mat=CONCRETE, ao=0.6)
+    face(b, SLOT[0], SLOT[1], base, head, **(wall | dict(ao=0.8)))
+    face(b, SLOT[1], SLOT[2], base, head, part=slot, color=(44, 44, 46), mat=PAINT, ao=0.7)
+    face(b, SLOT[2], SLOT[3], base, head, part=slot, color=(44, 44, 46), mat=PAINT, ao=0.8)
+    side(SLOT[3], SLOT[4], head)
+    # In it stand two sharp prisms of dark polished stone, one a little behind the other.
+    for tip in ([(-18.45, 1.5), (-17.35, 0.0), (-17.1, 1.5)], [(-16.95, 1.7), (-16.2, 0.55), (-15.95, 1.7)]):
+        for p, q in zip(tip, tip[1:]):
+            for k in range(26):
+                y0, y1 = base + 2 * k, min(base + 2 * k + 1.96, head)
+                face(b, p, q, y0, y1, color=(74, 74, 76), mat=PAINT)
     # Where the tower reaches beyond the deck it stands on a plain ground floor, set back a little.
     beyond = Polygon(TOWER).difference(Polygon(DECK).buffer(0))
     for g in getattr(beyond, "geoms", [beyond]):

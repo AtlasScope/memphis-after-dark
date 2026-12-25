@@ -1,17 +1,17 @@
-/* Scenarios. */
+/* Scenarios, on shelves. */
+.shelf + .shelf {
+  margin-top: 1.7rem;
+}
+
+.dock .shelf h3 {
+  font-size: var(--s);
+  font-weight: 560;
+  color: var(--brass);
+}
+
 .scenarios > li {
   position: relative;
   border-bottom: 1px solid var(--hair);
-}
-
-.scenarios > li.on::before {
-  content: '';
-  position: absolute;
-  left: -1.25rem;
-  top: 0.9rem;
-  bottom: 0.9rem;
-  width: 3px;
-  background: var(--amber);
 }
 
 .scenario {
@@ -29,23 +29,32 @@
 }
 
 .scenario b {
-  font-size: 1.08rem;
+  font-size: var(--l);
   font-weight: 640;
   line-height: 1.4;
 }
 
 .scenario .quiet {
-  font-size: 0.86rem;
+  font-size: var(--s);
 }
 
 .scenario .text {
   margin-top: 0.3rem;
-  font-size: 0.9rem;
+  font-size: var(--m);
   color: var(--paper-2);
 }
 
 .on > .scenario .text {
   color: var(--paper);
+}
+
+/* The same lamp as under a key that is down. */
+.on > .scenario b {
+  box-shadow: 0 2px var(--amber);
+}
+
+.on > .scenario .scenario-head {
+  margin-bottom: 0.25rem;
 }
 
 .scenario:hover b {
@@ -55,50 +64,124 @@
   text-underline-offset: 0.24em;
 }
 
+.scenario[aria-busy='true'] .quiet {
+  color: var(--amber);
+}
+
 .scenario-more {
   padding-bottom: 0.95rem;
 }
 
+/* A timetable: every row can be pressed, and says so when the pointer comes near. */
 .timetable {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.52rem 1rem;
-  font-size: 0.9rem;
   line-height: 1.35;
 }
 
 .timetable li {
-  display: contents;
+  position: relative;
+  border-top: 1px solid var(--hair);
 }
 
-.timetable .when {
-  color: var(--paper-2);
+.timetable li:first-child {
+  border-top-color: transparent;
 }
 
-.timetable .link {
-  justify-self: start;
+.entry {
+  display: flex;
+  align-items: baseline;
+  gap: 0 0.9rem;
+  width: 100%;
+  padding: 0.42rem 0 0.46rem;
+}
+
+.entry .what {
+  flex: 1;
   text-wrap: pretty;
 }
 
-@media (pointer: fine) {
-  .timetable .link {
-    padding: 3px 0;
-    margin: -3px 0;
+.entry .when {
+  min-width: 4.4rem;
+  color: var(--paper-2);
+}
+
+.entry .quiet {
+  text-align: right;
+}
+
+/* Where columns can be shared, the figures get exactly the room they need. */
+@supports (grid-template-columns: subgrid) {
+  .timetable {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: 0.9rem;
+  }
+  .timetable.notched,
+  .timetable.noted {
+    grid-template-columns: max-content auto 1fr;
+  }
+  .timetable li,
+  .entry {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+  }
+  .entry .when {
+    min-width: 0;
   }
 }
 
-/* A third column only where there is something to say in it. */
-.timetable:has(.quiet) {
-  grid-template-columns: max-content max-content 1fr;
+.entry:hover .what {
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.24em;
 }
 
-.timetable .quiet {
-  text-align: right;
+/* The notch it has on the tape. */
+.notch {
+  align-self: center;
+  width: 2px;
+  height: 0.7rem;
+  background: var(--paper);
+}
+
+.notch.sky {
+  background: #ffe2b0;
+}
+
+.notch.event {
+  height: 1rem;
+  background: var(--amber);
+}
+
+.timetable .past :is(.what, .notch) {
+  opacity: 0.72;
+}
+
+/* The playhead, lying down between what has been and what is to come. */
+.timetable .next {
+  border-top-color: var(--amber);
+}
+
+.timetable .next::before {
+  content: '';
+  position: absolute;
+  left: -0.35rem;
+  top: calc(-0.31rem - 0.5px);
+  width: 0.5rem;
+  height: 0.62rem;
+  background: var(--amber);
+  clip-path: polygon(0 0, 45% 0, 100% 50%, 45% 100%, 0 100%);
+}
+
+.timetable .next .when {
+  margin-left: 0;
 }
 
 .sources {
   margin-top: 0.55rem;
-  font-size: 0.8rem;
+  font-size: var(--s);
   line-height: 1.45;
   color: var(--paper-2);
   user-select: text;
@@ -154,6 +237,59 @@
   left: var(--room);
   right: var(--room);
   bottom: 0.32rem;
+}
+
+/* Seven detents on a ruler, backwards to the left, like the shuttle of a tape machine. */
+.radios.shuttle {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0;
+  margin: 0.7rem 0 0;
+  border-top: 1px solid var(--hair-2);
+}
+
+.shuttle .key {
+  align-items: start;
+  min-height: 3.2rem;
+  padding: 0.7rem 0 0;
+  font-size: var(--s);
+  line-height: 1.2;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.shuttle .key::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 1px;
+  height: 0.4rem;
+  background: var(--brass);
+}
+
+.shuttle .lamp::after {
+  left: 50%;
+  right: auto;
+  top: -0.28rem;
+  bottom: auto;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-left: calc(0.5px - 0.35rem);
+  opacity: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%);
+}
+
+.shuttle .lamp[aria-checked='true']::after {
+  opacity: 1;
+}
+
+.shuttle .key:hover::before {
+  height: 0.6rem;
+}
+
+.shuttle .lamp:hover:not([aria-checked='true'])::after {
+  opacity: 0;
 }
 
 .switch {
@@ -240,7 +376,7 @@
   left: 1.7rem;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 1.02rem;
+  font-size: var(--l);
   font-weight: 760;
   font-stretch: 84%;
   line-height: 1;
@@ -278,7 +414,7 @@
 
 .gauge-value b {
   display: block;
-  font-size: 1.75rem;
+  font-size: var(--xxl);
   font-weight: 600;
   font-stretch: 94%;
   letter-spacing: -0.015em;
@@ -299,7 +435,7 @@
   height: var(--room);
   margin-top: calc(var(--room) / -2);
   align-items: center;
-  font-size: 0.86rem;
+  font-size: var(--s);
 }
 
 .gauge-leads {
@@ -339,7 +475,7 @@
   grid-column: 1 / -1;
   min-height: 2.7em;
   margin-top: 0.75rem;
-  font-size: 0.9rem;
+  font-size: var(--m);
 }
 
 .gauge > .link {
@@ -353,7 +489,7 @@
 .rides h3 {
   margin: 1.35rem 0 0.2rem;
   color: var(--brass);
-  font-size: 0.92rem;
+  font-size: var(--m);
 }
 
 .places h3:first-child {
@@ -379,12 +515,12 @@
 .place-go b {
   display: block;
   font-weight: 620;
-  font-size: 0.98rem;
+  font-size: var(--l);
 }
 
 .place-go span {
   display: block;
-  font-size: 0.88rem;
+  font-size: var(--s);
   line-height: 1.4;
   color: var(--paper-2);
 }
@@ -402,9 +538,13 @@
   color: var(--paper-2);
 }
 
+.rides h3 {
+  margin-bottom: 0.35rem;
+}
+
 .rides .rest {
-  margin: 0.45rem 0 0 0.9rem;
-  font-size: 0.88rem;
+  margin-top: 0.45rem;
+  font-size: var(--s);
 }
 
 .ride {
@@ -413,22 +553,12 @@
   grid-template-columns: 1fr auto;
   gap: 0 0.9rem;
   width: 100%;
-  padding: 0.62rem 0 0.66rem 0.9rem;
+  padding: 0.6rem 0 0.64rem;
   border-top: 1px solid var(--hair);
 }
 
 .rides li:first-child .ride {
   border-top: 0;
-}
-
-.ride::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0.8rem;
-  bottom: 0.8rem;
-  width: 3px;
-  background: var(--c);
 }
 
 .ride b {
@@ -437,7 +567,7 @@
 
 .ride span:nth-child(2) {
   grid-column: 1;
-  font-size: 0.88rem;
+  font-size: var(--s);
   color: var(--paper-2);
 }
 
@@ -447,8 +577,8 @@
   color: var(--paper-2);
 }
 
-.ride[aria-pressed='true'] {
-  color: var(--amber);
+.ride[aria-pressed='true'] b span:first-child {
+  box-shadow: 0 2px var(--amber);
 }
 
 .find {
@@ -461,12 +591,12 @@
 }
 
 .find h3 {
-  font-size: 0.98rem;
+  font-size: var(--l);
   font-weight: 620;
 }
 
 .find p {
-  font-size: 0.9rem;
+  font-size: var(--m);
 }
 
 .find.open p {
@@ -495,7 +625,7 @@
 .dossier-event {
   /* Room for the longest event, so that nothing below jumps while the strip is dragged. */
   min-height: 4.3em;
-  font-size: 0.92rem;
+  font-size: var(--m);
 }
 
 .dossier-event b {
@@ -524,7 +654,7 @@
 
 .dossier > .quiet {
   margin: 1.2rem 0 0.9rem;
-  font-size: 0.86rem;
+  font-size: var(--s);
 }
 
 .dispute {
@@ -534,13 +664,13 @@
 
 .dispute h4 {
   margin-bottom: 0.3rem;
-  font-size: 0.98rem;
+  font-size: var(--l);
   font-weight: 620;
 }
 
 .dispute dl > div {
   margin-bottom: 0.45rem;
-  font-size: 0.9rem;
+  font-size: var(--m);
 }
 
 .dispute dt,
@@ -558,7 +688,7 @@
 }
 
 .dispute > p {
-  font-size: 0.9rem;
+  font-size: var(--m);
   color: var(--paper-2);
 }
 
@@ -573,7 +703,7 @@
   min-height: 2.6rem;
   cursor: pointer;
   list-style: none;
-  font-size: 0.98rem;
+  font-size: var(--l);
   font-weight: 580;
 }
 
@@ -582,7 +712,7 @@
 }
 
 .fold summary .quiet {
-  font-size: 0.84rem;
+  font-size: var(--s);
   font-weight: 420;
 }
 
@@ -626,7 +756,7 @@
 
 .dossier-labels {
   padding-bottom: 0.9rem;
-  font-size: 0.88rem;
+  font-size: var(--s);
 }
 
 .dossier-labels > div {
@@ -647,7 +777,7 @@
 }
 
 .time-date {
-  font-size: 1.3rem;
+  font-size: var(--xl);
   font-weight: 580;
   line-height: 1.25;
 }
@@ -666,23 +796,6 @@
 
 .time-set .icon-key {
   width: 2.2rem;
-}
-
-/* All seven speeds on one line, like the settings of a tape machine, or on two where the panel is narrow. */
-.time {
-  container-type: inline-size;
-}
-
-.time .radios {
-  flex-wrap: nowrap;
-  justify-content: space-between;
-  margin-bottom: 0;
-  --room: 0.4rem;
-}
-
-.time .radios .key {
-  font-size: 0.84rem;
-  font-stretch: 84%;
 }
 
 /* The browser's own clock button only takes room the figures need. */
@@ -716,33 +829,15 @@
   margin-left: 0.3rem;
 }
 
-@container (max-width: 22.4rem) {
-  .time .radios {
-    display: grid;
-    grid-template-columns: repeat(4, max-content);
-  }
-}
-
-@media (pointer: coarse) {
-  @container (max-width: 24.1rem) {
-    .time .radios {
-      display: grid;
-      grid-template-columns: repeat(4, max-content);
-    }
-  }
-}
-
-/* The narrowest phones: the hour on a line of its own, so that the year stays readable. */
+/* The narrowest phones: the hour under the date, so that the year stays readable. */
 @media (max-width: 374px) {
   .time-set {
-    flex-wrap: wrap;
-  }
-  .time-set input[type='date'] {
-    flex: 1 1 60%;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
   }
   .time-set input[type='time'] {
-    flex: 0 1 8rem;
-    margin-left: 0.55rem;
+    grid-column: 2;
+    margin-left: 0;
   }
 }
 
@@ -787,13 +882,13 @@
   flex-wrap: wrap;
   justify-content: space-between;
   padding: 0.25rem 0 0.8rem;
-  font-size: 0.78rem;
+  font-size: var(--xs);
   color: var(--paper-2);
 }
 
 .time section > .quiet {
   margin-top: 0.8rem;
-  font-size: 0.86rem;
+  font-size: var(--s);
 }
 
 .time section > h3 {
@@ -813,7 +908,7 @@
 
 .link-field {
   width: 100%;
-  font-size: 0.82rem;
+  font-size: var(--s);
   color: var(--paper-2);
 }
 
@@ -824,7 +919,7 @@
   width: 100%;
   min-height: max(3rem, 46px);
   border-top: 1px solid var(--hair);
-  font-size: 1rem;
+  font-size: var(--l);
 }
 
 .more-item .icon {
@@ -854,12 +949,9 @@
     position: absolute;
     inset: 0 -0.45rem;
   }
-  .timetable {
-    row-gap: 4px;
-    align-items: center;
-  }
-  .timetable .link {
-    margin: 0;
+  .entry {
+    min-height: 44px;
+    align-content: center;
   }
   .dossier-head {
     margin-top: 0;

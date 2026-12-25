@@ -164,7 +164,7 @@ def office_tower(S, F, ground):
     # The hospital's name in red over Third Street.
     t = {"font": "bitter", "weight": 700, "depth": 0.18, "side": (120, 24, 30), "color": (214, 38, 44), "mat": LAMP, "light": 0.10, "prog": WITH_LAMPS}
     west = (-F.v[0], 0, F.v[1])
-    b.text("St. Jude Children’s Research Hospital", F.at(box[0], 4.0, y(72.0)), right=west, cap=1.55, **t)
+    b.text("St. Jude Children’s Research Hospital", F.at(box[0], 4.0, y(72.0)), right=west, cap=1.55, curve=3, **t)
     S.place("sj-office-tower", "Clinical Office Building, St. Jude", "Fifteen stories of offices for the people who run the clinics. It is due to open in 2027, together with the outpatient tower beside it.", F.rect(*pod), ground, y(78))
 
 

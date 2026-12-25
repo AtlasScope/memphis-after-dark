@@ -14,12 +14,14 @@ import { leversAt, notedStage, SCENARIOS, scenarioById, type Scenario } from '..
 import { clouded, readings, skyMoments } from '../city/space'
 import { recordedStage } from '../city/stage'
 import { CHANNELS, type Basis, type ChannelId, type Happening, type Reading, type ViewSpec } from '../city/types'
+import { figure } from '../ui/format'
 import { lensFor } from '../view/film'
 import type { CameraRig, LiveRig, TravelOptions } from '../view/types'
 import type { Heavens } from '../world/Heavens'
 import type { Weather } from '../world/Weather'
 import type { Followable, World } from '../world/World'
 import { tapeDay } from '../ui/tapeModel'
+import { liveStage, rightNow, type Live } from './live'
 import { FIRST_MOMENT, LAST_MOMENT, wideLens, type LinkState } from './share'
 import { guard } from './guard'
 import { marksFor, type Mark } from './moments'
@@ -44,10 +46,14 @@ export class Session {
   scenario: Scenario = TONIGHT
   /** Levers the visitor moved. They win over the scenario until they are put back. */
   byHand: Partial<Levers> = {}
+  /** What the public services answered when the visitor last asked them. */
+  private live: Live | null = null
   /** True while a hand holds the tape: the clock stands still under it. */
   held = false
   /** Where "back to tonight" leads. */
   private home: { ms: number; rate: number }
+  /** The noon before the evening the visit opened on. */
+  private readonly today: number
   private listeners: (() => void)[] = []
 
   constructor(
@@ -61,6 +67,7 @@ export class Session {
     readonly calm: () => boolean,
   ) {
     this.home = { ms: openingMoment(now), rate: 1 }
+    this.today = tapeDay(this.home.ms).from
   }
 
   onChange(f: () => void): () => void {
@@ -122,13 +129,19 @@ export class Session {
     this.tell()
   }
 
-  /** Whether the desk shows anything other than an ordinary tonight. */
-  get away(): boolean {
-    return this.scenario !== TONIGHT || Object.keys(this.byHand).length > 0 || tapeDay(this.clock.ms).from !== tapeDay(openingMoment(this.now)).from
+  /** Whether the tape lies on another evening than today's. */
+  get elsewhere(): boolean {
+    return tapeDay(this.clock.ms).from !== this.today
   }
 
-  open(id: string, o: { travel?: boolean } = {}): void {
-    const s = scenarioById(id)
+  /** Whether the desk shows anything other than an ordinary tonight. */
+  get away(): boolean {
+    return this.scenario !== TONIGHT || Object.keys(this.byHand).length > 0 || this.elsewhere
+  }
+
+  /** Puts a scenario on the desk: one of the list by its name, or one made on the spot. */
+  open(what: string | Scenario, o: { travel?: boolean } = {}): void {
+    const s = typeof what === 'string' ? scenarioById(what) : what
     if (!s) return
     this.noteHome()
     this.scenario = s
@@ -138,6 +151,15 @@ export class Session {
     this.applyLevers()
     if (o.travel !== false) void this.travel(s.view)
     this.tell()
+  }
+
+  /** The river and the weather as the public services gave them just now. False when nobody answered: then nothing changes. */
+  openLive(live: Live): boolean {
+    const s = rightNow(live, TONIGHT.view)
+    if (!s) return false
+    this.live = live
+    this.open(s)
+    return true
   }
 
   /** Undoes every change to time, levers and scenario. The camera stays where it is. */
@@ -198,6 +220,8 @@ export class Session {
   stageNote(ms = this.clock.ms): StageNote {
     const levers = this.leversFor(ms)
     const noted = notedStage(ms)
+    const told = this.scenario.kind === 'live' && this.live && this.byHand.stage === undefined ? liveStage(this.live, ms) : null
+    if (told) return { ft: told.ft, basis: 'live', text: told.text }
     if (levers.stage !== null) {
       if (noted && Math.abs(noted.ft - levers.stage) < 0.005) return { ft: noted.ft, basis: 'observed', text: 'recorded' }
       return { ft: levers.stage, basis: 'simulated', text: 'set by hand' }
@@ -237,7 +261,18 @@ export class Session {
 
   /** What one of the six systems measures right now. */
   readings(id: ChannelId): Reading[] {
-    return guard(`${id} readings`, () => this.city.channels.get(id)?.readings(this.clock.ms) ?? [], [])
+    const list = guard(`${id} readings`, () => this.city.channels.get(id)?.readings(this.clock.ms) ?? [], [])
+    return id === 'river' ? this.signed(list) : list
+  }
+
+  /** The river only sees that its level was set. Whether by a hand, by a recorded crest or by a public service is known here. */
+  private signed(list: Reading[]): Reading[] {
+    const [stage, ...rest] = list
+    if (!stage || this.city.levers.stage === null || this.byHand.stage !== undefined) return list
+    const { ft, basis, text } = this.stageNote()
+    const word = basis !== 'live' ? text : text.startsWith('read') ? 'live' : 'forecast'
+    const note = `${stage.note ?? ''} ${text.charAt(0).toUpperCase()}${text.slice(1)}${basis === 'observed' ? ' that day' : ''}.`.trim()
+    return [{ ...stage, value: `${figure(ft, 1)} ft, ${word}`, basis, note }, ...rest]
   }
 
   /** How busy one of the six systems is right now, 0 to 1. */
@@ -260,16 +295,18 @@ export class Session {
   /** What a link to this moment has to carry. */
   state(): LinkState {
     const { clock, city, rig } = this
-    const base = leversAt(this.scenario, clock.ms)
+    // What the services said was true for a moment only. A link carries it as levers beside an ordinary evening.
+    const listed = scenarioById(this.scenario.id)
+    const base = leversAt(listed, clock.ms)
     const out: LinkState = {
       pose: { ...rig.pose, fov: wideLens(rig.pose.fov, this.aspect) },
       ms: clock.ms,
       rate: this.pace,
       playing: clock.playing,
-      levers: packLevers({ ...base, ...this.byHand }, base),
+      levers: packLevers(this.leversFor(clock.ms), base),
       muted: CHANNELS.filter((id) => city.muted.has(id)),
     }
-    if (this.scenario !== TONIGHT) out.scenario = this.scenario.id
+    if (listed && listed !== TONIGHT) out.scenario = listed.id
     if (city.solo) out.solo = city.solo
     if (rig.following) out.follow = rig.following.id
     if (this.satellites) out.satellites = true

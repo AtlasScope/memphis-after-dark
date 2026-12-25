@@ -5,6 +5,7 @@ import { fold } from './controls'
 import { fill, h, setText } from './dom'
 import { tabs, type Panel } from './Dock'
 import type { Finds } from './Finds'
+import { tied } from './format'
 import type { Host } from './host'
 import { icon } from './icons'
 import { Rides } from './Rides'
@@ -68,7 +69,7 @@ export class Places implements Panel {
     const item = h(
       'li',
       { class: 'place' },
-      h('button', { class: 'place-go', onclick: () => this.onPlace(p) }, h('b', {}, p.name), h('span', {}, p.line)),
+      h('button', { class: 'place-go', onclick: () => this.onPlace(p) }, h('b', {}, p.name), h('span', {}, tied(p.line))),
       p.stand ? h('button', { class: 'key icon-key', 'aria-label': `Stand at ${p.name}`, title: 'Stand here', onclick: () => this.onStand(p) }, icon('stand')) : null,
       p.dossier ? h('button', { class: 'key icon-key', 'aria-label': `The file on ${p.name}`, title: 'Read on', onclick: () => this.onRead() }, icon('read')) : null,
     )
@@ -119,7 +120,7 @@ export class Places implements Panel {
 
   private find(d: Discovery): HTMLElement {
     const links = [d.source, ...(d.more ?? [])].flatMap((s, i) => [i ? ', ' : null, h('a', { href: s.url, target: '_blank', rel: 'noopener' }, s.name)])
-    return h('li', { class: 'find', id: `find-${d.id}` }, h('h3', {}, d.title), h('p', {}, d.text), h('p', { class: 'sources' }, ...links))
+    return h('li', { class: 'find', id: `find-${d.id}` }, h('h3', {}, d.title), h('p', {}, tied(d.text)), h('p', { class: 'sources' }, ...links))
   }
 
   /** The part of the city the camera is over, by the nearest thing in it. */

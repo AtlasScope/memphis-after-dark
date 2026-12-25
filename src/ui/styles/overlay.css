@@ -3,25 +3,27 @@
   position: absolute;
   left: 0;
   top: 0;
-  padding: calc(var(--top) + env(safe-area-inset-top)) 4rem 3.2rem var(--left);
+  padding: calc(var(--top) + env(safe-area-inset-top)) var(--right) 3.2rem var(--left);
   transition: opacity var(--calm);
 }
 
-/* A soft ground for the credit alone; what comes later stands on plates. */
+/* The sky is held back behind the credit alone, evenly across the picture as with a graduated filter. What comes later stands on plates. */
 .slate::before {
   content: '';
   position: absolute;
-  inset: 0 -8rem -4rem 0;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 14rem;
   z-index: -1;
   opacity: 0;
-  background: radial-gradient(
-    ellipse 100% 100% at 0 0,
-    rgb(7 11 20 / var(--shade)) 38%,
-    rgb(7 11 20 / calc(var(--shade) * 0.86)) 47%,
-    rgb(7 11 20 / calc(var(--shade) * 0.62)) 58%,
-    rgb(7 11 20 / calc(var(--shade) * 0.34)) 71%,
-    rgb(7 11 20 / calc(var(--shade) * 0.13)) 85%,
-    transparent 100%
+  background: linear-gradient(
+    rgb(7 11 20 / var(--shade)) 5rem,
+    rgb(7 11 20 / calc(var(--shade) * 0.86)) 6.2rem,
+    rgb(7 11 20 / calc(var(--shade) * 0.62)) 7.8rem,
+    rgb(7 11 20 / calc(var(--shade) * 0.34)) 9.8rem,
+    rgb(7 11 20 / calc(var(--shade) * 0.13)) 11.8rem,
+    transparent
   );
   transition: opacity 900ms;
 }
@@ -66,6 +68,7 @@
 
 .slate-when {
   margin-top: 0.35rem;
+  text-wrap: balance;
   color: var(--paper-2);
 }
 
@@ -74,57 +77,66 @@
   margin-bottom: 1.1rem;
 }
 
-.slate-line {
+/* One strip: a paper label at its left end, then what there is to say, then the key that undoes it. */
+.slate-line:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
   width: fit-content;
-  max-width: min(32rem, 78vw);
+  max-width: min(44rem, calc(100vw - 2 * var(--edge)));
   box-sizing: border-box;
-  padding: 0.55rem 1.1rem 0.65rem 1rem;
-  background: rgb(7 11 20 / 0.86);
-  border-left: 3px solid var(--c, var(--amber));
+  padding-right: 0.95rem;
+  background: rgb(7 11 20 / 0.88);
   pointer-events: auto;
+  transition: opacity var(--calm);
 }
 
 .slate-line + .slate-line:not([hidden]) {
   margin-top: 0.4rem;
 }
 
-.slate-scene p,
-.slate-foot,
-.slate-solo:not([hidden]) {
+.slate-line p {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.9rem;
+  align-items: center;
+  white-space: pre-wrap;
 }
 
-.slate-scene b {
-  font-size: 1.12rem;
-  font-weight: 660;
-  font-stretch: 106%;
+.slate-line .tag {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  margin-right: 0.45rem;
+  padding: 0.68rem 0.8rem 0.6rem;
+  font-size: var(--m);
 }
 
-.asleep .slate:not(.credit) {
+.slate-line .tag:last-child {
+  margin-right: 0;
+}
+
+/* On a second row they stand under the lettering of the label. */
+.slate-line > :is(.link, .quiet) {
+  align-self: center;
+  margin: 0.3rem 0 0.3rem 0.8rem;
+}
+
+.asleep .slate:not(.credit) .slate-line:not(.slate-sky) {
   opacity: 0;
 }
 
-.asleep .slate {
+.asleep .slate,
+.asleep .slate-line {
   pointer-events: none;
 }
 
-.asleep .slate .slate-line {
-  pointer-events: none;
-}
-
-/* Lower left: one short text at a time. */
+/* Lower left: one short text at a time, under a paper label with its name. */
 .caption {
   position: absolute;
   left: var(--left);
   bottom: calc(var(--transport) + 1.1rem);
   width: min(25rem, calc(100vw - 2.2rem));
   box-sizing: border-box;
-  padding: 0.8rem 2.7rem 0.95rem 1.05rem;
-  background: rgb(7 11 20 / 0.86);
-  border-left: 3px solid var(--c, var(--brass));
+  padding: 0 1.05rem 0.95rem;
+  background: rgb(7 11 20 / 0.88);
   pointer-events: auto;
   animation: caption-in 320ms var(--ease);
   transition:
@@ -139,39 +151,43 @@
   }
 }
 
-.caption h2 {
-  font-size: 1.08rem;
-  font-weight: 650;
-  line-height: 1.3;
+:is(.caption, .pick-plate) h2 {
+  margin: 0 1.9rem 0.6rem -1.05rem;
 }
 
-.caption h2 + p {
-  margin-top: 0.15rem;
+:is(.caption, .pick-plate) h2 .tag {
+  padding: 0.62rem 0.9rem 0.54rem 1.05rem;
+  font-size: var(--l);
+  line-height: 1.15;
 }
 
 .caption > .link {
-  margin-top: 0.5rem;
+  margin: 0.5rem 1.3rem 0 0;
+}
+
+@media (pointer: coarse) {
+  .caption > .link {
+    margin: 0 1.3rem -0.5rem 0;
+  }
 }
 
 .caption-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
   gap: 0 1.2rem;
   margin-top: 0.45rem;
-  font-size: 0.88rem;
+  font-size: var(--s);
 }
 
-.caption-foot span:has(.link) {
-  display: flex;
-  gap: 1.2rem;
+.caption[data-card='find'] .caption-foot {
+  justify-content: space-between;
 }
 
 .caption-close {
   position: absolute;
-  top: 0.2rem;
-  right: 0.2rem;
+  top: 0;
+  right: 0;
   color: var(--paper-2);
 }
 
@@ -184,11 +200,7 @@
 .caption[data-card='stand'] {
   width: auto;
   max-width: min(25rem, calc(100vw - 2.2rem));
-  padding-block: 0.62rem 0.68rem;
-}
-
-.caption:is([data-card='hint'], [data-card='stand']) .caption-close {
-  top: 0;
+  padding: 0.62rem 3rem 0.68rem 1.05rem;
 }
 
 .asleep .caption {
@@ -208,12 +220,12 @@
   left: 0;
   top: 0;
   max-width: 20rem;
-  padding: 0.18rem 0.6rem 0.24rem;
-  background: rgb(7 11 20 / 0.86);
-  border-left: 2px solid var(--c);
-  font-size: 0.86rem;
-  font-weight: 540;
+  overflow: hidden;
+  box-shadow:
+    inset 0 2px var(--c),
+    0 1px 5px rgb(7 11 20 / 0.5);
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .asleep .hover,
@@ -253,27 +265,27 @@
 
 .pick-plate {
   box-sizing: border-box;
-  max-width: min(19rem, calc(100vw - 1.3rem));
-  padding: 0.6rem 0.95rem 0.7rem;
+  max-width: min(20rem, calc(100vw - 1.3rem));
+  padding: 0 1.05rem 0.75rem;
   background: rgb(7 11 20 / 0.93);
-  border-top: 2px solid var(--c);
   pointer-events: auto;
 }
 
+.pick-plate.bare {
+  padding-top: 0.6rem;
+}
+
 .pick-plate h2 {
-  font-size: 1.02rem;
-  font-weight: 640;
-  line-height: 1.3;
+  margin-right: 0;
 }
 
 .pick-plate p {
-  font-size: 0.9rem;
   color: var(--paper-2);
 }
 
 .pick-plate .pick-why {
-  margin-top: 0.2rem;
-  font-size: 0.82rem;
+  margin-top: 0.25rem;
+  font-size: var(--s);
   line-height: 1.32;
 }
 
@@ -326,32 +338,26 @@
     bottom: calc(var(--transport) + 0.6rem);
   }
   /* One line is enough where height is short; the clock below shows the date anyway. */
-  .slate-line {
-    padding: 0.3rem 0.9rem 0.35rem 0.8rem;
+  .slate-line .tag {
+    padding-block: 0.5rem 0.42rem;
   }
-  .slate-scene:not([hidden]) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 0.9rem;
-  }
-  .slate-scene b {
-    font-size: 1rem;
-  }
-  .slate-foot .quiet {
+}
+
+/* The transport says the date as well. */
+@media (max-height: 480px), (max-width: 560px) {
+  .slate-scene > .quiet {
     display: none;
   }
 }
 
-@media (max-width: 1080px) {
-  .docked .slate-line {
-    max-width: calc(100vw - 24rem);
-  }
+/* Beside an open panel. */
+.console .slate-line:not([hidden]) {
+  max-width: calc(100vw - clamp(21.5rem, 27vw, 27rem) - 2 * var(--edge));
 }
 
-@media (max-width: 700px) {
-  .docked .slate-line {
-    max-width: 78vw;
+@media (max-width: 700px) and (orientation: portrait), (max-width: 460px) {
+  .console .slate-line:not([hidden]) {
+    max-width: calc(100vw - 2 * var(--edge));
   }
 }
 
@@ -400,7 +406,7 @@
 
 .problem-plate h1 {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: var(--xl);
   font-weight: 680;
   font-stretch: 112%;
   line-height: 1.25;

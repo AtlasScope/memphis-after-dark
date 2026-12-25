@@ -214,7 +214,7 @@ def cotton_row():
     """Fifteen houses on both sides of Front Street from Union Avenue to the garden beside the AutoZone building."""
     S = Site("cotton_row")
     b, d = S.b, S.d
-    red, brown, pink, tan = ({"color": c, "mat": BRICK} for c in ((140, 72, 54), (106, 70, 56), (150, 98, 80), (164, 138, 108)))
+    red, brown, pink, tan = ({"color": c, "mat": BRICK} for c in ((140, 72, 54), (106, 70, 56), (142, 100, 84), (164, 138, 108)))
     cream, white, dark = ({"color": c, "mat": PAINT} for c in ((206, 184, 136), (214, 212, 206), (58, 40, 38)))
     stone, lime = {"color": (190, 178, 156), "mat": STONE}, {"color": (176, 166, 148), "mat": STONE}
     # West side, from the north. Their backs stand 6.5 m lower, on Wagner Place

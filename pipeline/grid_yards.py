@@ -33,7 +33,24 @@ def insulator(kv, top):
     return min(want, 0.45 * top)
 
 
-def steel(members, fence, e, n, kv):
+def on_ground(members, over):
+    """A yard is seldom as level as it looks. Members were measured from the ground right below them, so each goes up or
+    down with it: what lies at both ends, what stands gets the height of its foot as an eighth number."""
+    lying = [i for i, m in enumerate(members) if m[0] in (BEAM, TUBE, RAIL, WIRE)]
+    out = [tuple(m) for m in members]
+    if lying:
+        for end in (1, 2):
+            up = over(np.array([members[i][end][:2] for i in lying]))
+            for i, z in zip(lying, up):
+                out[i] = (*out[i][:end], out[i][end] + (0, 0, z), *out[i][end + 1 :])
+    rest = [i for i, m in enumerate(members) if m[0] not in (BEAM, TUBE, RAIL, WIRE)]
+    if rest:
+        for i, z in zip(rest, over(np.array([members[i][1:3] for i in rest]))):
+            out[i] = (*out[i], float(z))
+    return out
+
+
+def steel(members, fence, e, n, kv, over):
     """Members as bars for the page: x to the east, y up, z to the north, from the middle of the yard.
 
     Rows of (x0, y0, z0, r0, x1, y1, z1, r1, material, level, share of steel, turn of the sides in radians)."""
@@ -65,8 +82,8 @@ def steel(members, fence, e, n, kv):
                 bar(a, knots[0], 0.11, 0.11, STRING, BRACE)
                 bar(b, knots[-1], 0.11, 0.11, STRING, BRACE)
             continue
-        _, x, y, top, half, turn, _ = m
-        foot, head = np.array([x, y, 0.0]), np.array([x, y, top])
+        _, x, y, top, half, turn, _, low = m
+        foot, head = np.array([x, y, low - 0.1]), np.array([x, y, low + top])
         if kind == COLUMN:
             if half > 0.24:
                 bar(foot, head, half, 0.88 * half, LACE | ANGLE, BOTH, 0.4, turn)
@@ -94,7 +111,7 @@ def steel(members, fence, e, n, kv):
                 u, v, w, d = v, u, d, w  # phases stand beside each other along u
             n_ = 3 if w > 2.2 else 1
             for k in range(n_):
-                o = np.array([x, y, 0.0]) + u * (w * 0.8 * ((k + 0.5) / n_ - 0.5))
+                o = np.array([x, y, low]) + u * (w * 0.8 * ((k + 0.5) / n_ - 0.5))
                 h = min(0.42 * top, 2.4)
                 bar(o, o + (0, 0, h), 0.09, 0.09, STEEL | ANGLE, BRACE, 1.0, turn)
                 if d > 1.2:
@@ -110,7 +127,10 @@ def steel(members, fence, e, n, kv):
             p = np.array(g.simplify(0.6).exterior.coords)[:, :2] - (e, n)
             for a, b in zip(p, p[1:]):
                 if np.hypot(*(b - a)) > 1.0:
-                    bar((*a, 1.2), (*b, 1.2), 1.2, 1.2, MESH, BRACE)
+                    q = np.linspace(a, b, int(np.hypot(*(b - a)) / 30) + 2)
+                    q = np.column_stack([q, over(q) + 1.2])
+                    for c, d in zip(q, q[1:]):
+                        bar(c, d, 1.2, 1.2, MESH, BRACE)
     return out
 
 
@@ -145,7 +165,9 @@ def build(ground):
             turn = float(np.arctan2(d[1], d[0]))
             members = from_map([rails[i] for i in tree.query(g, predicate="intersects")], e, n)
         y = float(np.median(ground(e + np.linspace(-15, 15, 5), n + np.linspace(-15, 15, 5))))
-        rows = steel(members, g, e, n, kv)
+        over = lambda q: np.asarray(ground(e + q[:, 0], n + q[:, 1]), float) - y
+        members = on_ground(members, over)
+        rows = steel(members, g, e, n, kv, over)
         yards.append(dict(id=a["id"], name=t.get("name") or "", owner=t.get("operator") or "", kv=kv, seen=bool(s and s["members"]), e=e, n=n, y=y, turn=0.0, bars=rows, members=members, outline=g))
         for p, shape in cans:
             if not g.contains(p):

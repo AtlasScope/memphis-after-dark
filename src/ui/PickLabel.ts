@@ -3,9 +3,9 @@ import { Vector3, type Ray } from 'three'
 import { inDossier } from '../city/places'
 import { clamp } from '../core/math'
 import type { Followable, Pick } from '../world/World'
-import { fill, h } from './dom'
-import { sign } from './Desk'
-import { curly, house } from './format'
+import { fill, h, tag } from './dom'
+import { signed } from './Desk'
+import { curly, house, tied } from './format'
 import type { Host } from './host'
 
 export class PickLabel {
@@ -62,10 +62,10 @@ export class PickLabel {
     const facing = [p.at.x, -p.at.z] as const
     this.put(
       color,
-      h('h2', {}, curly(p.title), p.basis ? sign(p.basis) : null),
-      p.detail ? h('p', {}, house(p.detail)) : null,
+      h('h2', {}, tag(curly(p.title), color)),
+      p.detail ? h('p', {}, tied(house(p.detail))) : null,
       // Some models say in a sentence how much of them is measured. That is worth more than a sign.
-      p.basis?.includes(' ') ? h('p', { class: 'pick-why' }, `${p.basis}.`) : null,
+      p.basis ? h('p', { class: 'pick-why' }, p.basis.includes(' ') ? `${p.basis}.` : signed(p.basis)) : null,
       h(
         'div',
         { class: 'pick-keys' },
@@ -88,6 +88,7 @@ export class PickLabel {
   private put(color: string | undefined, ...nodes: (Node | null)[]): void {
     fill(this.plate, ...nodes)
     this.root.style.setProperty('--c', color ?? '#cdaa66')
+    this.plate.classList.toggle('bare', nodes.length < 2)
     this.root.hidden = false
     this.size = { w: this.plate.offsetWidth, h: this.plate.offsetHeight }
     this.frame()

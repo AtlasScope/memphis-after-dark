@@ -21,7 +21,7 @@ def seg(u0, v0, y0, u1, v1, y1):
 def paints(p):
     p.add("harahan", [75, 63, 58], rough=0.95, rust=0.6, chalk=0.3)
     p.add("harahan_post", [90, 62, 54], rough=0.95, rust=0.7, chalk=0.15)  # the end posts are the reddest members of all
-    p.add("harahan_chord", [75, 63, 58], rough=0.95, rust=0.6, chalk=0.3, red=0.85)  # brick red toward the sky, unlike the struts between them
+    p.add("harahan_chord", [75, 63, 58], rough=0.95, rust=0.6, chalk=0.3, red=0.5)  # brick red toward the sky, unlike the struts between them
     p.add("ladder", [38, 31, 28], rough=0.9, rust=0.2, chalk=0.1)
     p.add("harahan_plate", [78, 62, 56], rough=0.95, rust=0.55, chalk=0.2)
     p.add("harahan_floor", [80, 57, 51], rough=0.95, rust=0.65, chalk=0.05)
@@ -37,10 +37,11 @@ def paints(p):
     p.add("weathering", [120, 78, 61], rough=0.95, rust=0.6)
     p.add("signal_black", [26, 27, 28], rough=0.6, rust=0.0, chalk=0.3)
     p.add("signal_grey", [112, 114, 114], rough=0.6, rust=0.1, chalk=0.4)
-    p.add("silver", [165, 167, 163], rough=0.55, metal=0.0, rust=0.28, chalk=0.35)
+    p.add("silver", [161, 160, 153], rough=0.55, metal=0.0, rust=0.28, chalk=0.35)
     p.add("floor_steel", [112, 106, 96], rough=0.85, rust=0.35, chalk=0.0)  # no rain washes the steel under the road of I-55
-    p.add("edge_steel", [100, 100, 97], rough=0.8, rust=0.3, chalk=0.2)
-    p.add("railing_old", [148, 143, 134], rough=0.7, rust=0.6, chalk=0.5)
+    p.add("edge_steel", [148, 146, 138], rough=0.7, rust=0.4, chalk=0.3)
+    p.add("brace_brown", [146, 132, 117], rough=0.8, rust=0.4, chalk=0.2)
+    p.add("railing_old", [140, 134, 124], rough=0.75, rust=0.75, chalk=0.25)
     p.add("limestone", [154, 142, 121], rough=0.93, rust=0.0)
     p.add("granite", [116, 102, 82], rough=0.95, rust=1.0)
     p.add("coping_brown", [68, 53, 45], rough=0.95, rust=0.4)
@@ -97,7 +98,7 @@ def outline(shape, length, width, n=9):
 STONES = {
     "harahan": {"paint": "granite", "coping": "coping_brown", "course": 0.95, "belt": 1.1, "trusses": 0.0},
     "frisco": {"paint": "granite", "coping": "coping_brown", "course": 0.61, "belt": 0.0, "trusses": 0.0},
-    "i55": {"paint": "limestone", "coping": "coping_grey", "course": 0.88, "belt": 1.7, "trusses": 8.4},
+    "i55": {"paint": "limestone", "coping": "coping_grey", "course": 0.88, "belt": 1.7, "trusses": 8.8},
 }
 
 
@@ -122,7 +123,7 @@ def stone_pier(site, pier, style, course=None, niches=None):
         (p, r0), (_, r1) = ring(*lower), ring(*upper)
         x, straight = np.abs(p[:, 0]), abs(p[8, 0])
         if under:
-            stain = -(0.12 + 0.88 * np.exp(-(((x - under) / 2.7) ** 2)))
+            stain = -(0.12 + 0.88 * np.exp(-(((x - under) / 3.0) ** 2)))
         else:
             stain = np.clip(1 - (x - straight) / (0.28 * lower[2]), 0, 1)
         q.prism(r0, r1, mat, colour, smooth=np.ones(len(p), bool), more=np.stack([np.full(len(p), course), stain * dirt], 1), **kw)
@@ -342,7 +343,7 @@ def harahan(site):
         "top_chord_eyebars": dict(shape=BARS, pat=(PLAIN, EDGES, EDGES), paint=C_, cls=MAIN, w=2.15, period=0.32),
         "top_chord_suspended": dict(shape=OPEN, pat=(RIVETED, STRIPS, LATTICE), paint=C_, cls=MAIN),
         "top_chord_central": dict(shape=OPEN, pat=(RIVETED, RIVETED, LATTICE), paint=C_, cls=MAIN),
-        "bottom_chord_central": dict(laced, paint=C_), "bottom_chord_suspended": dict(laced, paint=C_), "diagonal_heavy": closed, "diagonal": laced, "east_end_post": closed,
+        "bottom_chord_central": laced, "bottom_chord_suspended": laced, "diagonal_heavy": closed, "diagonal": laced, "east_end_post": closed,
         "end_post": dict(closed, paint="harahan_post"), "sub_diagonal": pair, "mid_strut": dict(shape=OPEN, pat=(RIVETED, RIVETED, ZIGZAG), paint=P, cls=MAIN, w=0.74),
         "diagonal_thin": dict(shape=BARS, pat=(PLAIN, EDGES, EDGES), paint=P, cls=MAIN, w=0.6, d=0.22, period=2.06),
         "verticals": laced, "pier_posts": laced, "top_struts": frame, "cross_struts": frame,
@@ -724,7 +725,7 @@ def frisco(site):
     table = {
         # The survey took the lower chords of the hung spans for eyebars. Seen from the river they are the same laced box
         # as elsewhere, and the lidar finds their tops 0.4 m above the pins; one survey alone gives a little over a metre
-        "top_eyebar": dict(bar, w=1.36, period=0.26, paint=C_), "bottom_chord": dict(laced, w=1.04, paint=C_), "bottom_chord_s": dict(laced, w=1.04, d=0.8, paint=C_), "diag_tie": dict(bar, w=1.05, period=2.22), "diag_comp": dict(laced, w=0.64),
+        "top_eyebar": dict(bar, w=1.36, period=0.26, paint=C_), "bottom_chord": dict(laced, w=1.04), "bottom_chord_s": dict(laced, w=1.04, d=0.8), "diag_tie": dict(bar, w=1.05, period=2.22), "diag_comp": dict(laced, w=0.64),
         "post": dict(pair, w=0.95), "hanger": dict(bar, w=0.5, period=2.06), "end_post": dict(boxy, shape=BOX, pat=(RIVETED,) * 3), "wide_end_posts": dict(boxy, pat=(RIVETED, GROOVE, LATTICE), period=2.5), "suspender": bar,
         "top_chord_s": dict(shape=OPEN, pat=(RIVETED, SLOT, LATTICE), paint=C_, cls=MAIN), "diag_s": dict(laced, w=0.62), "top_chord": dict(boxy, paint=C_), "diag_c": laced, "pier_post": dict(shape=BOX, pat=(RIVETED,) * 3, paint=P, cls=MAIN),
         "link": dict(paint=P, cls=MAIN), "mid_strut": dict(pair, w=0.95),

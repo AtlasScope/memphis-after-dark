@@ -446,16 +446,19 @@ def majestic():
         t = 0.03 + 0.94 * i / 7
         d.text(ch, f.at(c - 3.6 + 7.2 * t, 3.3, 0.3 + 6.0 * t * (1 - t)), right=f.right, cap=0.42, font="josefin-sans", weight=700, depth=0.05, color=(70, 104, 255), mat=LIGHTBOX, light=2.6, prog=WITH_LAMPS)
     f.text(c, 2.62, "GRILLE", 0.26, 1.96, font="josefin-sans", weight=600, spacing=0.12, depth=0.03, color=(190, 194, 204), mat=PAINT)
-    for s in (c - 1.0, c + 1.0):  # topiary by the door
-        for y, q in ((0.35, 0.34), (1.15, 0.26)):
-            d.lathe([(0.0, -q), (q, 0.0), (0.0, q)], center=f.at(s * 1.0, y, 0.6), sides=7, color=(52, 70, 40), mat=PLANTING)
-        d.box(f.at(s, MAIN + 0.3, 0.6), (0.5, 0.6, 0.5), **navy)
+    for s in (c - 1.0, c + 1.0):  # clipped bays by the door
+        y = float(S.ground([f.p(s, 0.75)])[0])
+        d.box(f.at(s, y + 0.2, 0.75), (0.5, 0.6, 0.5), yaw=f.yaw, **navy)
+        d.beam(f.at(s, y + 0.5, 0.75), f.at(s, y + 1.6, 0.75), 0.05, 0.05, color=(74, 58, 42), mat=WOOD)
+        for k, (h, r) in enumerate(((0.62, 0.31), (1.36, 0.24))):
+            shrub(d, f.at(s, y + h, 0.75), ball(r), seed=int(s * 10) + k)
     # Terrace behind an iron rail, strings of lamps over it
     posts = [(0.3, 4.2), (4.4, 4.2), (L - 4.4, 4.2), (L - 0.3, 4.2)]
+    low = lambda s, o: float(S.ground([f.p(s, o)])[0])
     for (s0, o0), (s1, o1) in ((posts[0], posts[1]), (posts[2], posts[3])):
-        railing(d, [(*f.p(s0, o0), MAIN), (*f.p(s1, o1), MAIN)], 1.05, 1.4, "bars", (28, 28, 32), step=0.14)
+        railing(d, [(*f.p(s0, o0), low(s0, o0)), (*f.p(s1, o1), low(s1, o1))], 1.05, 1.4, "bars", (28, 28, 32), step=0.14)
     for s, o in posts:
-        d.beam(f.at(s, MAIN, o), f.at(s, 2.2, o), 0.09, 0.09, color=(28, 28, 32), mat=PAINT)
+        d.beam(f.at(s, low(s, o) - 0.1, o), f.at(s, 2.2, o), 0.09, 0.09, color=(28, 28, 32), mat=PAINT)
     for k, (s0, s1) in enumerate(((0.3, 0.3), (4.4, 3.0), (L - 4.4, L - 3.0), (L - 0.3, L - 0.3))):
         p, q = np.array(f.at(s1, 2.7, 0.4)), np.array(f.at(s0, 2.15, 4.2))
         path = [p + (q - p) * t - (0, 0.55 * 4 * t * (1 - t), 0) for t in np.linspace(0, 1, 9)]

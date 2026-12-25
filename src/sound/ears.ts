@@ -3,6 +3,7 @@ import { clamp, curve, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
 import { localHour, localParts } from '../core/time'
 import type { ChannelId } from '../city/types'
+import type { People } from '../world/People'
 import type { Traffic } from '../world/Traffic'
 import type { Followable, World } from '../world/World'
 import { busesNear } from './buses'
@@ -13,6 +14,7 @@ import { AIRPORT, M_BRIDGE, OLD_BRIDGES, toSegment } from './places'
 import type { Flight, Moment } from './score'
 import type { Bar } from './tempo'
 import { Track } from './track'
+import type { Walkers } from './walkers'
 
 export type Kind = 'tow' | 'riverboat' | 'launch' | 'dredge' | 'train' | 'trolley' | 'tram' | 'jet' | 'propeller' | 'helicopter' | 'truck' | 'motorcycle' | 'car' | 'carriage'
 
@@ -153,6 +155,13 @@ export class Ears {
     const [core, buses] = [traffic?.['core'], traffic?.['buses']]
     const riding = core && buses ? busesNear(buses, core, h.ms, h.x, h.z, STREET) : []
     return [...this.drivers.near(h.ms, h.x, h.z, STREET), ...this.commuters.near(h.ms, h.x, h.z, STREET), ...riding, ...rest]
+  }
+
+  /** Everybody who is drawn on foot at a moment, in seconds of scene time. */
+  walkers(seconds: number): Walkers | null {
+    const stage = this.world.get<People>('people')?.['stage']
+    const window = stage?.window(seconds)
+    return stage && window ? { window, clips: stage['clips'] } : null
   }
 
   /**

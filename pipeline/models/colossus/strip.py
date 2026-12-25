@@ -42,6 +42,22 @@ def duct(b, fine, p, along, out, y0, y1, reach=1.7):
         fine.beam(up(a + out * 0.35, y), up(a + out * (reach + 0.2), y + (0.5 if k % 2 else -0.4)), 0.07, 0.07, color=(176, 180, 182), mat=GALV)
 
 
+def cabinet(b, fine, q, y, color=(44, 66, 54)):
+    """Green transformer in its cabinet: two doors with handle and warning label to the west, cooling fins behind."""
+    q = np.asarray(q, float)
+    b.box(up(q, y + 0.85), (1.9, 1.7, 2.0), color=color, mat=PAINT, skip=("-y",))
+    b.box(up(q, y + 1.74), (2.02, 0.09, 2.12), color=shade(color, 1.12), mat=PAINT, skip=("-y",))
+    for k in range(9):
+        b.box(up(q + [1.22, -0.8 + 0.2 * k], y + 0.86), (0.56, 1.2, 0.05), color=shade(color, 0.92), mat=PAINT)
+    for h in (0.34, 1.38):
+        b.box(up(q + [1.22, 0], y + h), (0.12, 0.12, 1.8), color=color, mat=PAINT)
+    west = q + WEST * 0.95
+    for d, w, y0, y1, c, mat in ((0.0, 0.035, 0.1, 1.62, (16, 22, 19), MATTE), (-0.97, 0.03, 0.1, 1.62, (16, 22, 19), MATTE), (0.97, 0.03, 0.1, 1.62, (16, 22, 19), MATTE), (0.16, 0.05, 0.7, 1.05, (170, 172, 170), GALV), (-0.45, 0.3, 1.1, 1.34, (226, 170, 30), PAINT), (0.5, 0.26, 1.12, 1.32, (228, 228, 224), PAINT)):
+        on_wall(fine, west + SOUTH * d, SOUTH, w, y + y0, y + y1, out=0.012, color=c, mat=mat)
+    for h in (0.1, 1.62):
+        on_wall(fine, west, SOUTH, 1.96, y + h - 0.015, y + h + 0.015, out=0.012, color=(16, 22, 19), mat=MATTE)
+
+
 def drape(b, e0, n0, e1, n1, y, color, hang=0.8, sag=0.35, seed=1, nx=6, ny=6):
     """A sheet thrown over cabinets: a wavy top with ragged edges that hang down."""
     rng = np.random.default_rng(seed)
@@ -82,7 +98,7 @@ def building(b, fine, k, polygon, y):
     # Dark green transformer on its slab at the corner
     q = np.array([e0 - 3.4, n0 + 2.7])
     b.box(up(q, y + 0.1), (5.0, 0.3, 2.9), color=(172, 168, 158), mat=MATTE, skip=("-y",))
-    b.box(up(q + [0.6, 0.1], y + 1.2), (2.2, 2.0, 2.0), color=(34, 52, 44), mat=PAINT, skip=("-y",))
+    cabinet(b, fine, q + [0.3, 0.1], y + 0.25)
     side, wall = (SOUTH, n0) if k < 3 else (NORTH, n1)
     for d in (10.7, 26.8, 37.2):
         duct(b, fine, (e1 - d, wall), np.array([1.0, 0.0]) if k < 3 else np.array([-1.0, 0.0]), side, y, y + 6.1)

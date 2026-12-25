@@ -262,7 +262,7 @@ def chicken(S, T):
         ledge(b, [a, c], g + 5.95, g + 6.25, 0.12, 0.3, color=(58, 50, 46), mat=PAINT)
     roof(b, q, g + 5.4, parapet=0.8, wall=(58, 50, 46), color=(226, 224, 218), mat=PAINT)
     equipment(b, q, g + 5.4, seed=11, density=0.9, big=False)
-    script = {"font": "leckerli-one", "color": (226, 24, 44), "mat": LAMP, "light": 0.22, "prog": WITH_POWER, "depth": 0.12, "side": (120, 16, 26)}
+    script = {"font": "leckerli-one", "color": (226, 24, 44), "mat": LAMP, "light": 0.12, "prog": WITH_POWER, "depth": 0.12, "curve": 2}
     for (u, v), (ru, rv), cap in (((13.75, -1.2), (0, 1), 1.0), ((0.0, 5.35), (-1, 0), 1.0), ((-4.0, -6.75), (1, 0), 0.9)):
         r = np.asarray(F(ru, rv)) - np.asarray(F(0, 0))
         b.text("Chick-fil-A", F.at(u, v, g + 4.3), right=(r[0], 0, -r[1]), cap=cap, **script)

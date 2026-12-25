@@ -7,12 +7,11 @@ uniform vec4 uSheets;   // how many there are, how many of them lie below the ey
 uniform vec4 uShells;   // how many, radius of the first, how much wider each next one is, how far the eye is in the mist, 0 to 1
 uniform vec3 uRiver;    // height of the water at the viewer, and what it rises towards east and south
 uniform vec3 uKeyDir, uKeyColor;
-uniform vec3 uSpans[6]; // light of the M Bridge from Arkansas to Memphis, klx
-uniform vec4 uBridge;   // its ends: x of both, z, and the width of what it lights
 out vec3 vAt;
 out vec3 vLight;        // of sky and lamps, exposed
 out vec3 vSun;          // and of the sun or the moon
 out float vAbove;       // metres above the water
+out float vThrough;     // share of the light of the mist that comes through the air between
 flat out vec2 vPart;    // metres of mist it stands for, upwards for a sheet and outwards for a shell; 1 for a shell
 
 /** Small drops throw light forwards: against a low sun or the moon the mist shines. What bounces about in it goes everywhere. */
@@ -38,11 +37,10 @@ void main() {
   vec3 dir = normalize(w - uCam), hd = normalize(vec3(dir.x, max(dir.y, 0.015), dir.z));
   vec3 glow = (cityGlowAt(w.xz) + 0.05 * lampLight(lightAround(w.xz)) * powerAt(w.xz)) * uExposure;
   vec3 c = fogColour(skyRadiance(hd) * uExposure * uFog.z, glow);
-  float t = clamp((w.x - uBridge.x) / (uBridge.y - uBridge.x), 0.0, 1.0) * 5.0, across = (w.z - uBridge.z) / uBridge.w, beyond = max(max(uBridge.x - w.x, w.x - uBridge.y), 0.0) / uBridge.w;
-  int s = min(int(t), 4);
-  c += mix(uSpans[s], uSpans[s + 1], t - float(s)) * uExposure / (1.0 + across * across + beyond * beyond);
   vLight = applyAtmosphere(c, w);
   vSun = applyAtmosphere(c + uKeyColor * cloudShadeAt(w.xz) * uExposure * phase(dot(dir, uKeyDir)), w) - vLight;
+  float d = length(w - uCam);
+  vThrough = exp(-layerDepth(uCam.y - uFog.x, w.y - uFog.x, uHaze.w, d) * uHaze.z - layerDepth(uCam.y, w.y, uHaze.y, d) * uHaze.x) * (1.0 - 0.9 * uLens.a);
   vAt = w;
   gl_Position = toClip(w);
 }

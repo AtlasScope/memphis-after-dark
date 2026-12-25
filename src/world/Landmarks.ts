@@ -17,6 +17,7 @@ import { Fences } from './colossus/Fences'
 import { Skaters, type Rink } from './Skaters'
 import { solidMesh } from './Solid'
 import type { MeshData } from '../workers/meshes.decode'
+import type { Outline } from './landWindow'
 import type { Context, Frame, Pick, System } from './World'
 
 /** One building as something to point at: an upright prism. */
@@ -59,6 +60,8 @@ interface AreaFile {
   lamps?: { tint: keyof typeof TINT; candela: number; at: [number, number, number][] }[]
   /** First and last day it is there, month * 100 + day in Memphis: pictures of light at the holidays. For fine meshes only. */
   season?: [number, number]
+  /** Paved and mown ground, where the undergrowth of Trees.ts must not grow. The map of the streets knows nothing of it. */
+  kept?: Outline[]
   /** Chain link round building sites: metres high, corners along the ground as east, up, north. */
   fences?: { height: number; at: [number, number, number][] }[]
   /** An ice rink with people on it, whose shapes are in the fine bundle. */
@@ -167,6 +170,8 @@ class Area {
 export class Landmarks implements System {
   readonly name = 'landmarks'
   private areas: Area[] = []
+  /** Kept ground of all areas with its limits: west, south, east, north. */
+  private grounds: { rings: Outline; box: [number, number, number, number] }[] = []
   private shows = new Map<ShowName, U<Vector4>>()
   /** The programmes that have an audience at the moment. */
   private full = new Set<ShowName>()
@@ -183,6 +188,10 @@ export class Landmarks implements System {
     const names = (await (await fetch(base + 'areas.json')).json()) as string[]
     const files = await Promise.all(names.map(async (n) => (await (await fetch(`${base}${n}.area.json`)).json()) as AreaFile))
     this.areas = files.map((f, i) => new Area(names[i]!, f, ctx, this.shows))
+    this.grounds = files.flatMap((f) => f.kept ?? []).map((rings) => {
+      const [e, n] = [0, 1].map((k) => rings[0]!.filter((_, i) => i % 2 === k)) as [number[], number[]]
+      return { rings, box: [Math.min(...e), Math.min(...n), Math.max(...e), Math.max(...n)] }
+    })
     const lamps = files.flatMap((f) => f.lamps ?? [])
     const points = new LightField(
       lamps.reduce((n, l) => n + l.at.length, 0),
@@ -218,6 +227,11 @@ export class Landmarks implements System {
       }
     }
     for (const a of this.areas) a.update(frame, this.detail, this.day, this.clock, this.full)
+  }
+
+  /** Paved and mown ground of these places within `reach` of a point to each side. */
+  *kept(east: number, north: number, reach: number): Generator<Outline> {
+    for (const { rings, box } of this.grounds) if (box[0] < east + reach && box[2] > east - reach && box[1] < north + reach && box[3] > north - reach) yield rings
   }
 
   /** Every landmark that can be pointed at. */

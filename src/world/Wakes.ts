@@ -46,7 +46,7 @@ export interface WakeSource {
   half: number
   /** Speed through the water, m/s. */
   speed: number
-  /** At the wheels, how hard they turn, 0 to 1.3; at the head of a tow, the length of the boat behind the barges. */
+  /** At the wheels, how hard they turn, 0 to 1.3; at the head of a tow, the length of the boat behind the barges and a thousand times the missing corners (Tow.gaps). */
   engine: number
   /** Length of the hull ahead of the wheels, or of everything behind the head. */
   long: number
@@ -179,16 +179,20 @@ export class Wakes {
     if (s.speed < 0.35 || this.n + STEPS.length * 2 > this.capacity) return
     const at = this.at
     const last = STEPS.length
+    // Along the hull the strip follows the hull, which in a bend lies at an angle to its course; behind it, the past track.
+    const hull = s.wheels ? 0 : s.long
     const stretch = s.wheels ? 1 : Math.max(1, (s.long + 520) / STEPS.at(-1)!)
+    const joint = s.wheels ? -1 : STEPS.reduce((b, v, i) => (Math.abs(v * stretch - hull) < Math.abs(STEPS[b]! * stretch - hull) ? i : b), 0)
     for (let i = 0; i < last; i++) {
-      const wanted = STEPS[i]! * (STEPS[i]! > 0 ? stretch : 1)
-      const ago = Math.max(0, wanted / s.speed)
+      const wanted = i === joint ? hull : STEPS[i]! * (STEPS[i]! > 0 ? stretch : 1)
+      const ago = Math.max(0, (wanted - hull) / s.speed)
       s.where(ago, at)
-      const lead = s.ahead + (wanted < 0 ? -wanted : 0)
+      const past = Math.min(wanted, hull)
+      const lead = s.ahead - past
       // The water has carried the mark along since it was made.
       this.east[i] = at.e + Math.sin(at.h) * lead + at.ce * ago
       this.north[i] = at.n + Math.cos(at.h) * lead + at.cn * ago
-      this.shed[i] = (s.clock - ago) * PATTERN - (wanted < 0 ? wanted : 0)
+      this.shed[i] = (s.clock - ago) * PATTERN - past
     }
     const zero = STEPS.indexOf(0)
     this.astern[zero] = 0

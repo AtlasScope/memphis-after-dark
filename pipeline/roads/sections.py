@@ -2,8 +2,8 @@
 import numpy as np
 import shapely
 
-from . import lanes as fitting
-from .graph import CLASSES
+from . import counted, lanes as fitting
+from .graph import CLASSES, layout
 from .measure import half_width
 
 BARRIER = 0.9  # room between the paved shoulders for the concrete barrier
@@ -113,11 +113,16 @@ def together(run, kerbs):
 
 def untold(e):
     """A broad two-way street whose lanes the map does not count."""
-    return not e["oneway"] and e["cls"] != "trunk" and CLASSES[e["cls"]][3] == 2 and not any(k.startswith(("lanes", "turn:lanes")) for k in e["tags"])
+    return not e["oneway"] and e["cls"] != "trunk" and CLASSES[e["cls"]][3] == 2 and not counted.told(e["tags"])
 
 
 def lane_count(edges, kerbs):
     """Two lanes each way only where the picture shows the broken lines between them; else one lane and room to park."""
+    known = counted.rows()
+    for e in edges:
+        if e["way"] in known and not e["oneway"] and not counted.told(e["tags"]):
+            e["tags"] = {**e["tags"], **counted.layout(known[e["way"]])}
+            e["lanes"], _ = layout(e["tags"], e["cls"])
     for run in runs(edges):
         some = [e for e in run if untold(e) and sum(x["kind"] == "drive" for x in e["lanes"]) == 4]
         if not some:
@@ -167,6 +172,9 @@ def assign(edges, kerbs, widths):
             else:
                 w = sum(x["width"] for x in e["lanes"]) / 2 + SHOULDER[e["cls"]][k] if e["cls"] in SHOULDER else h
                 e[side] = np.array([[0, w], [S, w]])
+            if e["way"] in counted.KERBS:
+                e[side] = np.array([[0, counted.KERBS[e["way"]][k]], [S, counted.KERBS[e["way"]][k]]])
+                e["measured"][k], e["step"][k] = True, e["step"][k] or 0.13
     parts = [[e] for e in edges if CLASSES[e["cls"]][1] < 2]
     for run in runs(edges):
         if len(run) > 1 and run[0]["cls"] not in SHOULDER:
@@ -296,14 +304,14 @@ def even(edges, reach=11.0, most=2.6):
         e[side] = np.vstack([ends, t]) if end == 0 else np.vstack([t, ends[::-1]])
 
 
-def matched(a, b, flip):
-    """Pairs of lane boundaries of two consecutive blocks that are the same painted line."""
-    x, y = a["fit"]["b"], (-b["fit"]["b"][::-1] if flip else b["fit"]["b"])
-    out = []
+def matched(x, y):
+    """Pairs of lane boundaries of two consecutive blocks that are the same painted line; x, y: offsets where they meet."""
+    order, out = np.argsort(y), []
+    y = y[order]
     for i, v in enumerate(x):
         j = int(np.abs(y - v).argmin())
         if abs(y[j] - v) < 1.7 and int(np.abs(x - y[j]).argmin()) == i:
-            out.append((i, len(y) - 1 - j if flip else j))
+            out.append((i, int(order[j])))
     return out
 
 
@@ -312,7 +320,8 @@ def join(edges):
     for e in edges:
         b, S = e["fit"]["b"], e["length"]
         t = min(TAPER, S * 0.4)
-        e["tracks"] = [np.array([[0, v], [t, v], [S - t, v], [S, v]]) for v in b]
+        e["tracks"] = [v.copy() for v in e["drawn"]] if "drawn" in e else [np.array([[0, v], [t, v], [S - t, v], [S, v]]) for v in b]
+    met = lambda e, end: np.array([v[-end, 1] for v in e["drawn"]]) if "drawn" in e else e["fit"]["b"]
     for e in edges:
         for end in (0, 1):
             k = e["next"][end]
@@ -321,13 +330,13 @@ def join(edges):
             f = edges[k[0]]
             if (e["id"], end) > k or f["id"] == e["id"]:
                 continue
-            flip = end == k[1]
-            for i, j in matched(e, f, flip):
-                x, y = e["fit"]["b"][i], f["fit"]["b"][j] * (-1 if flip else 1)
-                wa, wb = min(e["length"], 80), min(f["length"], 80)
-                v = (x * wa + y * wb) / (wa + wb)
-                e["tracks"][i][0 if end == 0 else 3, 1] = v
-                f["tracks"][j][0 if k[1] == 0 else 3, 1] = v * (-1 if flip else 1)
+            sg = -1 if end == k[1] else 1
+            a, b = met(e, end), met(f, k[1]) * sg
+            wa, wb = (1e6 if "drawn" in g else min(g["length"], 80) for g in (e, f))
+            for i, j in matched(a, b):
+                v = (a[i] * wa + b[j] * wb) / (wa + wb)
+                e["tracks"][i][-end, 1] = v
+                f["tracks"][j][-k[1], 1] = v * sg
 
 
 # Metres of taper for each metre by which the pavement narrows

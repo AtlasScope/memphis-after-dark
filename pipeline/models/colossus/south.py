@@ -298,11 +298,16 @@ def noise_wall(b, fine, path, h, inside, panel=6.0, color=None, seed=1):
             fine.box(up(p + o * (h * 0.36 + 0.3), y + 0.35), (1.4, 0.8, 1.4), color=(176, 173, 164), skip=("-y",))
 
 
+OLD_PLANT = ("pp_small_1", "pp_small_3")  # with the two tanks all that is left of the gas-fired station that stood here before
+# When each tent was first seen: number 2 in August 2025, 3 in January, 6 in April, 4, 5, 7 and 8 in June, 1 in October 2026
+TENTS = {1: "pp_corner", 2: "pp_temp", 3: "pp_east", 4: "pp_west", 5: "pp_west", 6: "pp_south", 7: "pp_west", 8: "pp_west"}
+
+
 def power_plant(s):
-    m, near = s.main("pp_perm"), s.fine("plant", "pp_perm")
     for k, wall, roof in ((1, C["wall_tiltup_white"], C["roof_white"]), (2, C["wall_tiltup_white"], C["roof_white"]), (3, C["wall_tiltup_white"], C["roof_white"])):
         o = O[f"pp_building_{k}"]
         r = ccw(o["polygon"])
+        m, near = s.main("pp_halls_2" if k == 2 else "pp_halls"), s.fine("plant", "pp_halls_2" if k == 2 else "pp_halls")
         y = g(r.mean(0))
         gabled(m, r, y, o["height_m"] - 1.0, o["height_m"], wall=wall, roof=roof, wall_mat=RIBBED, along=1 if k != 2 else 0)
         e0, n0, e1, n1 = bounds(f"pp_building_{k}")
@@ -313,7 +318,8 @@ def power_plant(s):
     cream = C["wall_cream_metal"]
     for name, wall, roof, eave, top in (("pp_small_1", cream, C["roof_cream"], 5.0, 6.0), ("pp_small_2", cream, C["roof_cream"], 4.2, 5.0), ("pp_small_3", (222, 224, 222), C["panel_grey"], 5.4, 6.3), ("pp_small_4", K, C["tent_tan"], 3.2, 4.0), ("pp_small_5", K, C["tent_tan"], 3.2, 4.0)):
         r = plan.ring(name)
-        gabled(m, r, g(r.mean(0)), eave, top, wall=wall, roof=roof)
+        gabled(s.main("always" if name in OLD_PLANT else "pp_halls_2"), r, g(r.mean(0)), eave, top, wall=wall, roof=roof)
+    m, near = s.main("pp_perm"), s.fine("plant", "pp_perm")
     # Main cable and pipe rack: three levels, 12 m wide, running from the northern building round to the control building
     path = O["pp_cable_rack"]["path"]
     pipe_rack(m, near, path, plan.y(87.6), h=7.0, width=12.0, pipes=((-4.6, 0.35), (-3.5, 0.35), (3.2, 0.3), (4.4, 0.3)), step=7.6, tiers=2, base=g)
@@ -337,9 +343,9 @@ def power_plant(s):
         c = up(o["centre"], y)
         dome = [(r * np.cos(t), h - o["dome_rise_m"] + o["dome_rise_m"] * np.sin(t)) for t in np.linspace(0, np.pi / 2, 6)]
         dome[-1] = (0.01, h)
-        m.lathe([(r, -1.0), *dome], center=c, sides=32 if r > 4 else 20, color=(196, 200, 202), mat=PANEL)
+        s.main("always").lathe([(r, -1.0), *dome], center=c, sides=32 if r > 4 else 20, color=(196, 200, 202), mat=PANEL)
         t = np.array([-0.6, 0.8])
-        ladder(near, np.asarray(o["centre"], float) + t * (r + 0.15), t, y, y + h - 1)
+        ladder(s.fine("plant"), np.asarray(o["centre"], float) + t * (r + 0.15), t, y, y + h - 1)
     o = O["pp_tank_row"]
     deck(m, o["pad"], plan.y(88.0) + 0.25, color=(184, 181, 172), mat=CONCRETE)
     for name, L, d in (("pp_tank_row", 13.1, 3.2), ("pp_cylinders", 11.5, 2.6)):
@@ -368,19 +374,26 @@ def power_plant(s):
     crane(m, (1726, -18060), 80, g((1726, -18060)), boom=30, angle=30)
 
     # Temporary yards: cable troughs and trestles between the trailers, tents, offices
-    m, near = s.main("pp_temp"), s.fine("plant", "pp_temp")
-    pipe_rack(m, near, [(1650.0, -17860.0), (1650.0, -18100.0)], plan.y(85.0), h=3.4, width=3.6, pipes=((-1.0, 0.2), (0.0, 0.2), (1.0, 0.25)), step=8.0, base=g)
-    pipe_rack(m, near, [(1984.0, -18010.0), (1984.0, -18140.0)], plan.y(87.8), h=3.4, width=3.6, pipes=((-1.0, 0.2), (0.0, 0.2), (1.0, 0.25)), step=8.0, base=g)
-    pipe_rack(m, near, [(2088.0, -18040.0), (2088.0, -18235.0)], plan.y(87.4), h=3.4, width=3.0, pipes=((-0.8, 0.2), (0.6, 0.25)), step=8.0, base=g)
-    pipe_rack(m, near, [(2062.0, -18240.0), (2062.0, -18296.0), (2062.0, -18332.0)], plan.y(86.6), h=4.2, width=4.0, pipes=((-1.2, 0.25), (0.0, 0.3), (1.2, 0.25)), step=8.0, base=g)
+    def yard_of(e, n):
+        when = plan.plant_part(e, n)
+        return s.main(when), s.fine("plant", when)
+
+    pipe_rack(*yard_of(1650, -17900), [(1650.0, -17860.0), (1650.0, -18100.0)], plan.y(85.0), h=3.4, width=3.6, pipes=((-1.0, 0.2), (0.0, 0.2), (1.0, 0.25)), step=8.0, base=g)
+    pipe_rack(*yard_of(1984, -18050), [(1984.0, -18010.0), (1984.0, -18140.0)], plan.y(87.8), h=3.4, width=3.6, pipes=((-1.0, 0.2), (0.0, 0.2), (1.0, 0.25)), step=8.0, base=g)
+    pipe_rack(*yard_of(2088, -18100), [(2088.0, -18040.0), (2088.0, -18235.0)], plan.y(87.4), h=3.4, width=3.0, pipes=((-0.8, 0.2), (0.6, 0.25)), step=8.0, base=g)
+    pipe_rack(*yard_of(2062, -18300), [(2062.0, -18240.0), (2062.0, -18296.0), (2062.0, -18332.0)], plan.y(86.6), h=4.2, width=4.0, pipes=((-1.2, 0.25), (0.0, 0.3), (1.2, 0.25)), step=8.0, base=g)
     for k in range(1, 9):
         o = O[f"pp_tent_{k}"]
         r = plan.ring(f"pp_tent_{k}")
-        barrel_tent(m, r, g(r.mean(0)), o["height_m"], color=C["tent_white"], open_end=k % 2, fine=near)
+        when = TENTS[k]
+        barrel_tent(s.main(when), r, g(r.mean(0)), o["height_m"], color=C["tent_white"], open_end=k % 2, fine=s.fine("plant", when))
+    # A long white tent of two halves, seen on January 13, 2026 only
+    r = np.array([(2027.0, -18370.0), (2042.0, -18367.5), (2053.5, -18438.5), (2038.5, -18441.0)])
+    barrel_tent(s.main("pp_tent_jan"), r, g(r.mean(0)), 6.5, color=C["tent_white"], open_end=0, fine=s.fine("plant", "pp_tent_jan"))
     for k in (9, 10):
         o = O[f"pp_tent_{k}"]
         r = plan.ring(f"pp_tent_{k}")
-        gabled(m, r, g(r.mean(0)), 3.6, 5.0, wall=C["tent_white"], roof=C["tent_white"], wall_mat=FABRIC, along=0, over=0.05)
+        gabled(s.main("pp_corner"), r, g(r.mean(0)), 3.6, 5.0, wall=C["tent_white"], roof=C["tent_white"], wall_mat=FABRIC, along=0, over=0.05)
     walls = (("pp_wall_north", "pp_wall_nw"), ("pp_wall_west", "pp_wall_nw"), ("pp_wall_east_inner", "pp_wall_e"), ("pp_wall_east_outer", "pp_wall_e2"), ("pp_wall_south_piece", "pp_wall_e2"), ("pp_wall_rail_s", "pp_wall_rail"), ("pp_wall_rail_n", "pp_wall_rail"))
     for k, (name, when) in enumerate(walls):
         o = O[name]
@@ -390,34 +403,39 @@ def power_plant(s):
 
 def clutter(s):
     """Laydown yards of the power plant."""
-    m, near = s.main("pp_temp"), s.fine("plant", "pp_temp")
+    at = lambda e, n: s.main(plan.plant_part(e, n))
+
+    def put(what, e, n, *a, **kw):
+        what(s.fine("plant", plan.plant_part(e, n)), e, n, *a, **kw)
+
     navy, violet, grey = C["accent_navy"], (84, 62, 128), (150, 154, 156)
     for i in range(5):
         for j in range(7):
-            yard.boxes(m, [(1640.0, -18517.6 - i * 8.6 - (j % 3) * 2.7, 12.2, 0, navy if (i * 3 + j) % 4 else violet)] if j < 3 else [])
-    yard.boxes(m, [(1852, -17884, 14, 22, (120, 92, 84)), (1853, -17892, 14, 22, (110, 112, 112)), (1850, -17876, 14, 22, (120, 92, 84)), (1868, -17848, 14, 80, W), (1875, -17848, 14, 82, R), (1878, -17849, 14, 82, R), (1881, -17850, 14, 82, R), (1887, -17878, 18, 20, (112, 84, 74)), (1888, -17886, 18, 20, grey), (1889, -17893, 18, 20, grey), (1886, -17871, 18, 20, (112, 84, 74)),
+            yard.boxes(s.main("pp_corner"), [(1640.0, -18517.6 - i * 8.6 - (j % 3) * 2.7, 12.2, 0, navy if (i * 3 + j) % 4 else violet)] if j < 3 else [])
+    for box in [(1852, -17884, 14, 22, (120, 92, 84)), (1853, -17892, 14, 22, (110, 112, 112)), (1850, -17876, 14, 22, (120, 92, 84)), (1868, -17848, 14, 80, W), (1875, -17848, 14, 82, R), (1878, -17849, 14, 82, R), (1881, -17850, 14, 82, R), (1887, -17878, 18, 20, (112, 84, 74)), (1888, -17886, 18, 20, grey), (1889, -17893, 18, 20, grey), (1886, -17871, 18, 20, (112, 84, 74)),
                    (1800, -17938, 12, 0, K), (1800, -17942, 12, 0, K), (1822, -17918, 10, 5, grey), (1938, -17947, 30, 0, (84, 70, 98), 6.0, 2.4), (1986, -17955, 12, 5, W), (1988, -17965, 12, 0, W), (1958, -17953, 10, 5, K, 6.0, 3.0),
                    (1896, -17982, 24, 90, (120, 96, 130)), (1897, -18026, 16, 90, W, 3.0, 3.0), (1896, -18046, 10, 0, GR), (1895, -18040, 10, 0, GR), (1896, -18080, 16, 90, W, 3.0, 3.0), (1890, -18004, 10, 0, W),
                    (1843, -18120, 18, 90, (90, 94, 96), 4.0, 3.0), (1849, -18120, 18, 90, (90, 94, 96), 4.0, 3.0), (1858, -18120, 18, 90, (90, 94, 96), 4.0, 3.0), (1836, -18103, 12, 88, K),
                    (1838, -18186, 16, 0, (120, 128, 124), 3.0, 3.0), (1838, -18192, 16, 0, (120, 128, 124), 3.0, 3.0), (1838, -18198, 16, 0, (120, 128, 124), 3.0, 3.0), (1862, -18192, 14, 90, (90, 94, 98)), (1868, -18192, 14, 90, (90, 94, 98)),
                    (1561, -18060, 12, 88, (150, 154, 150), 2.6, 3.0), (1560, -18030, 16, 88, W), (1560, -18046, 16, 88, W), (1586, -18118, 14, 0, W), (1588, -18125, 14, 0, K), (1606, -18108, 16, 5, (70, 74, 76)),
                    (1862, -18323, 9, 90, W), (1905, -18322, 30, -1, W), (1884, -18315, 18, 90, W), (1770, -18253, 14, 90, W, 6.0, 4.0), (1768, -18285, 26, 90, W), (1735, -18345, 24, 90, (112, 116, 118)),
-                   (1688, -18512, 16, 85, W), (1692, -18530, 14, 88, (110, 114, 110)), (1693, -18560, 18, 85, (110, 114, 110)), (1711, -18550, 12, 85, W), (1606, -18503, 14, 0, (150, 154, 156)), (1592, -18494, 20, 0, (120, 124, 126))])
+                   (1688, -18512, 16, 85, W), (1692, -18530, 14, 88, (110, 114, 110)), (1693, -18560, 18, 85, (110, 114, 110)), (1711, -18550, 12, 85, W), (1606, -18503, 14, 0, (150, 154, 156)), (1592, -18494, 20, 0, (120, 124, 126))]:
+        yard.boxes(at(*box[:2]), [box])
     for k in range(20):
-        yard.steel(near, 1712 + (k * 7) % 32, -17975 - 9 * k + (k % 2) * 4, 90 * (k % 2) + 5, L=9, w=4.2, h=1.3, seed=k + 200)
+        put(yard.steel, 1712 + (k * 7) % 32, -17975 - 9 * k + (k % 2) * 4, 90 * (k % 2) + 5, L=9, w=4.2, h=1.3, seed=k + 200)
     for k in range(16):
-        yard.steel(near, 1805 + (k * 11) % 44, -18272 - (k % 5) * 8, 90 * (k % 2) + 8, L=8, w=4.5, h=1.3, color=(110, 78, 96) if k % 3 else None, seed=k + 230)
+        put(yard.steel, 1805 + (k * 11) % 44, -18272 - (k % 5) * 8, 90 * (k % 2) + 8, L=8, w=4.5, h=1.3, color=(110, 78, 96) if k % 3 else None, seed=k + 230)
     for k in range(7):
-        yard.pipes(near, 1722 + (k % 3) * 9, -18128 - 5 * (k // 3), 8, L=10, r=0.3, rows=2, base=5, color=(90, 98, 106))
-    yard.crates(near, 1772, -18378, 4, 9, 7, colors=((186, 150, 116), W, (170, 120, 96), grey), size=(2.4, 1.6, 1.4), seed=12)
-    yard.crates(near, 1580, -18530, 10, 8, 9, colors=(navy, violet, grey, W), size=(2.6, 1.8, 1.7), gap=1.0, seed=13, fill=0.6)
-    yard.crates(near, 1668, -18536, 3, 4, 12, colors=((160, 74, 54), (176, 112, 70), W), size=(2.4, 1.6, 1.4), gap=0.7, seed=14, fill=0.75)
-    yard.crates(near, 1890, -18062, 90, 8, 4, colors=((170, 90, 60), W, (110, 60, 50)), size=(2.4, 1.4, 1.4), seed=15)
+        put(yard.pipes, 1722 + (k % 3) * 9, -18128 - 5 * (k // 3), 8, L=10, r=0.3, rows=2, base=5, color=(90, 98, 106))
+    put(yard.crates, 1772, -18378, 4, 9, 7, colors=((186, 150, 116), W, (170, 120, 96), grey), size=(2.4, 1.6, 1.4), seed=12)
+    put(yard.crates, 1580, -18530, 10, 8, 9, colors=(navy, violet, grey, W), size=(2.6, 1.8, 1.7), gap=1.0, seed=13, fill=0.6)
+    put(yard.crates, 1668, -18536, 3, 4, 12, colors=((160, 74, 54), (176, 112, 70), W), size=(2.4, 1.6, 1.4), gap=0.7, seed=14, fill=0.75)
+    put(yard.crates, 1890, -18062, 90, 8, 4, colors=((170, 90, 60), W, (110, 60, 50)), size=(2.4, 1.4, 1.4), seed=15)
     # Rows of boats and campers on the neighbouring lot south-west of the gate, white
     for i in range(7):
         for j in range(3):
             p = (1563.0 + i * 3.4 + j * 2.4, -18186 - j * 13.0)
-            near.box(up(p, g(p) + 1.4), (2.3, 2.4, 9.0), yaw=0.35, color=W, mat=PAINT, skip=("-y",))
+            s.fine("plant", plan.plant_part(*p)).box(up(p, g(p) + 1.4), (2.3, 2.4, 9.0), yaw=0.35, color=W, mat=PAINT, skip=("-y",))
 
 
 def build():

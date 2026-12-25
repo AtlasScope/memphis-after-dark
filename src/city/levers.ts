@@ -34,7 +34,7 @@ export const DEFAULT_LEVERS: Readonly<Levers> = {
   event: 'none',
 }
 
-export const RECORD_LOW = -12.04
+export const RECORD_LOW = -12.06
 export const RECORD_HIGH = 48.7
 
 const WEATHERS: WeatherKind[] = ['clear', 'fair', 'overcast', 'rain', 'storm', 'fog', 'snow']

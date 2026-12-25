@@ -355,24 +355,26 @@ describe('cars downtown', () => {
 
   it('lets carriages and pedicabs rest at their stands on a Friday evening', { timeout: SLOW }, () => {
     const windows = fresh()
-    // The window that ends at 19:25, when a round is over and the next one has not begun
-    const w = run(windows.compute(indexOf(at(2026, 10, 16, 19 + 20 / 60)), usual))
+    // The windows before and after 19:25, when a round is over and the next one has not begun
+    const i = indexOf(at(2026, 10, 16, 19 + 20 / 60))
+    const [a, b] = [i, i + 1].map((k) => run(windows.compute(k, usual))) as [CoreWindow, CoreWindow]
     const found: number[] = []
-    for (let k = 0; k < w.count; k++) {
-      if (w.model[k] !== MODEL.carriage && w.model[k] !== MODEL.pedicab) continue
-      found.push(w.model[k]!)
-      const n = w.first[k + 1]! - w.first[k]!
-      expect(n).toBeGreaterThan(WINDOW)
-      expect(w.metres[w.first[k + 1]! - 2]! - w.metres[w.first[k + 1]! - 32]!).toBeLessThan(0.2)
+    const next = places(b, 0)
+    for (const [who, { k, metres }] of places(a, WINDOW)) {
+      if (a.model[k] !== MODEL.carriage && a.model[k] !== MODEL.pedicab) continue
+      found.push(a.model[k]!)
+      expect(metres - a.metres[a.first[k]! + WINDOW - 30 - a.begin[k]!]!).toBeLessThan(0.2)
+      const there = next.get(who)
+      expect(Math.abs((there?.metres ?? Infinity) - metres)).toBeLessThan(0.5)
     }
-    expect(found.sort((a, b) => a - b)).toEqual([MODEL.carriage, MODEL.carriage, MODEL.pedicab, MODEL.pedicab])
+    expect(found.sort((p, q) => p - q)).toEqual([MODEL.carriage, MODEL.carriage, MODEL.pedicab, MODEL.pedicab])
   })
 
   it('sends nobody over a closed bridge, and lets them queue before the other', { timeout: SLOW }, () => {
     const s = streets()
     const bridges = lanes()
     const w = run(fresh().compute(peak, { levers: levers({ i40: false }), flooded: false }))
-    const over: Record<string, number> = { i40: 0, i55: 0 }
+    const over: Record<string, number> = { hernando_de_soto: 0, memphis_arkansas: 0 }
     let waiting = 0
     const p = places(w, 150)
     for (const { k, metres } of p.values()) {
@@ -385,13 +387,14 @@ describe('cars downtown', () => {
         if (l >= 0) continue
         until = Math.min(until, s.segAt[h]! - metres)
         const { bridge } = bridges[-1 - l]!
-        if (h === g) over[bridge] = (over[bridge] ?? 0) + 1
+        // The approaches of a closed bridge still serve those who stay in town
+        if (h === g && Math.ceil(s.routes.bridge[r]! / 2) === (bridge === 'hernando_de_soto' ? 1 : 2)) over[bridge] = (over[bridge] ?? 0) + 1
       }
       const j = w.first[k]! + 150 - w.begin[k]!
       if (until > 0 && until < 2500 && w.metres[j + 5]! - w.metres[j]! < 25) waiting++
     }
-    expect(over.i40).toBe(0)
-    expect(over.i55).toBeGreaterThan(60)
+    expect(over.hernando_de_soto).toBe(0)
+    expect(over.memphis_arkansas).toBeGreaterThan(60)
     expect(waiting).toBeGreaterThan(80)
   })
 })

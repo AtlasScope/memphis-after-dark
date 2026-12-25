@@ -12,14 +12,15 @@ uniform vec4 uGame;   // floodlights at the ballpark and at the stadium; share o
 out vec2 vP;
 out vec3 vL;
 out vec3 vHalo;
-out vec3 vShape;      // disc radius and lamp radius as shares of the sprite, halo radius in metres
+out vec4 vPool;       // light on the ground under a floodlight, and the radius of its pool in metres
+out vec4 vShape;      // disc radius and lamp radius as shares of the sprite, radius of the sprite in metres, how flat the pool looks from here
 void main() {
   float amber = step(127.5, aLamp.x);
   float code = aLamp.x - 128.0 * amber;
   float state = floor(code / 32.0);
   int k = int(code - state * 32.0 + 0.5) * 4;
   vec4 about = uKinds[k + 2];  // thousands of lumens old and new, radius, share of the light that goes backwards
-  vec4 more = uKinds[k + 3];   // 0 city, 1 private, 2 ballpark, 3 stadium, 4 police; colour: 0 street, 1 white; brightness class
+  vec4 more = uKinds[k + 3];   // 0 city, 1 private, 2 ballpark, 3 stadium, 4 police; colour: 0 street, 1 white; brightness class; radius of the pool of a floodlight
   vec3 w = aHead;
   vec3 toCam = uCam - w;
   float d = max(length(toCam), 0.5);
@@ -42,8 +43,9 @@ void main() {
   float front = dot(vec2(v.x, -v.z), vec2(cos(turn), sin(turn))) / max(length(v.xz), 1e-3);
   c *= mix(mix(about.w, 1.0, smoothstep(-0.35, 0.45, front)), 1.0, saturate(t * 1.4 - 0.4));
   float I = c * klm; // kcd
-  // Beyond the detailed part of the light map the pool under the lamp is drawn here, as a soft dot. Of the wide pools of floodlights it is only the middle.
-  I += klm * 0.12 / PI * (about.z < 0.5 ? 0.45 : 0.2) * max(v.y, 0.0) * (1.0 - middleSquare(en));
+  // Beyond the detailed part of the light map the pool under the lamp is drawn here: as a soft dot, or further below in its true size.
+  float beyond = 1.0 - middleSquare(en);
+  if (more.w == 0.0) I += klm * 0.12 / PI * 0.45 * max(v.y, 0.0) * beyond;
 
   float on = more.x > 2.5 ? uGame.y : more.x > 1.5 ? uGame.x : saturate(uLampOn * 1.6 - 0.6 * seed);
   if (more.x > 3.5) {
@@ -96,12 +98,20 @@ void main() {
     if (max(vHalo.r, vHalo.g) * 0.4 > 3e-3) r = max(r, wide / (d * uPixel));
     else vHalo = vec3(0.0);
   }
+  vPool = vec4(0.0);
+  float lean = 1.0;
+  if (more.w > 0.0 && beyond > 0.0 && v.y > 0.02) {
+    float pixel = 1.2 * uPixel * d, wide = max(more.w, pixel);
+    lean = max(v.y, pixel / wide);
+    vPool = vec4(colour * klm * 0.12 / PI * 1.4 / (PI * wide * wide) * v.y / lean * beyond * on * gain * through, wide);
+    r = max(r, 2.2 * wide / (d * uPixel));
+  }
   float whole = r * uPixel * d;
-  vShape = vec3(px / whole, size * uPixel * d / px, whole);
+  vShape = vec4(px / whole, size * uPixel * d / px, whole, lean);
   vP = position.xy;
   vec3 b = bend(w) + v * min(0.6 + about.z, d * 0.5);
   vec4 clip = projectionMatrix * viewMatrix * vec4(b, 1.0);
   clip.xy += position.xy * vec2(r * uPixel) * vec2(projectionMatrix[0][0], projectionMatrix[1][1]) * clip.w;
-  if (shown <= 0.0 || max(max(vL.r, vL.g), max(vHalo.r, vHalo.g)) < 2e-4 || w.y < uClipY) clip = vec4(2.0, 2.0, 2.0, 1.0);
+  if (shown <= 0.0 || max(max(max(vL.r, vL.g), max(vHalo.r, vHalo.g)), max(vPool.r, vPool.g)) < 2e-4 || w.y < uClipY) clip = vec4(2.0, 2.0, 2.0, 1.0);
   gl_Position = clip;
 }

@@ -585,7 +585,7 @@ describe('the file with the lines', () => {
     const side = new Vector3(Math.cos(s.turn[i]!), 0, Math.sin(s.turn[i]!))
     const tower = pickGrid(file, state, look(middle.clone().addScaledVector(side, 300), middle), 0.001, null, true)
     expect(tower?.title).toMatch(/volt line/)
-    expect(tower?.detail).toMatch(/3[012]\d feet high, measured from the air/)
+    expect(tower?.detail).toMatch(/32\d feet high, measured from the air/)
     expect(tower?.distance).toBeCloseTo(300, -1)
     // A named station from straight above, by day and with the city dark
     const n = file.net.nodes.findIndex((q) => q.weight > 0.01 && q.yard >= 0 && file.yards[q.yard]!.name !== '')

@@ -5,8 +5,9 @@
 import { fromLocal, localParts } from '../core/time'
 import { eventOn, type Moment } from './calendar'
 import { openingMoment, sunCrossing } from './evening'
-import { DEFAULT_LEVERS, type Levers } from './levers'
+import { DEFAULT_LEVERS, RECORD_LOW, type Levers } from './levers'
 import type { Source } from './places'
+import { POWER_SCENARIOS, stormSpans } from './powerStories'
 import type { ViewSpec } from './types'
 
 export type { Moment } from './calendar'
@@ -53,13 +54,6 @@ const NWS: Source = { name: 'National Weather Service, Memphis gauge', url: 'htt
 const HOUR = 3600000
 const DAY = 24 * HOUR
 
-/** After the 2003 storm: seven in ten customers dark on the first day, about one in ten after a week. */
-const repairs = (): Span[] =>
-  Array.from({ length: 14 }, (_, i) => {
-    const from = i === 0 ? fromLocal(2003, 7, 22, 7, 15) : fromLocal(2003, 7, 22 + i, 6)
-    return { from, until: fromLocal(2003, 7, 23 + i, 6), levers: { outage: Math.round(70 * Math.exp(-0.29 * i)) / 100 } }
-  })
-
 export const SCENARIOS: readonly Scenario[] = [
   {
     id: 'tonight',
@@ -80,26 +74,26 @@ export const SCENARIOS: readonly Scenario[] = [
     tag: 'The crack, 2021',
     kind: 'reconstruction',
     when: 'May 11 to August 2, 2021',
-    text: 'On May 11, 2021 an inspector found a steel beam of the I-40 bridge cracked through. The road closed for almost three months. The river closed too, and when it reopened on May 14, 62 boats with 1,058 barges were waiting.',
+    text: 'On May 11, 2021 inspectors found the steel beam that ties an arch of the I-40 bridge together cracked most of the way through. It took 83 days until every lane was open again. The river closed too, and when it opened on May 14, 62 boats with 1,058 barges were waiting.',
     at: () => fromLocal(2021, 5, 12, 20, 14),
     rate: 1,
     levers: {},
     spans: [
-      { from: fromLocal(2021, 5, 11, 14), until: fromLocal(2021, 8, 2, 6), levers: { i40: false } },
+      { from: fromLocal(2021, 5, 11, 14), until: fromLocal(2021, 8, 2, 13), levers: { i40: false } },
       { from: fromLocal(2021, 5, 11, 16, 17), until: fromLocal(2021, 5, 14, 10, 2), levers: { riverClosed: true } },
     ],
     view: { from: [-480, 380, 70], to: [-100, 920, 40], fov: 46 },
     moments: () => [
       { ms: fromLocal(2021, 5, 11, 14), label: 'The I-40 bridge closes that afternoon', basis: 'reconstructed' },
       { ms: fromLocal(2021, 5, 11, 16, 17), label: 'The last tow passes under the bridge', basis: 'observed' },
-      { ms: fromLocal(2021, 5, 14, 10, 2), label: 'The first tow passes again, after 65.7 hours', basis: 'observed' },
-      { ms: fromLocal(2021, 8, 2, 6), label: 'All lanes of the bridge are open again', basis: 'reconstructed' },
+      { ms: fromLocal(2021, 5, 14, 10, 2), label: 'The first tow passes again, after 66 hours', basis: 'observed' },
+      { ms: fromLocal(2021, 8, 2, 13), label: 'The last lanes of the bridge open again', basis: 'reconstructed' },
     ],
     sources: [
-      { name: 'Bureau of Transportation Statistics', url: 'https://www.bts.gov/data-spotlight/i-40-bridge-failure-causes-multimodal-challenges' },
+      { name: 'Hernando de Soto Bridge (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Hernando_de_Soto_Bridge' },
+      { name: 'gCaptain, May 14, 2021', url: 'https://gcaptain.com/mississippi-river-reopens-to-vessel-traffic-in-memphis-as-backed-up-barges-top-1000' },
+      { name: 'WREG, August 2, 2021', url: 'https://digital-release.wreg.com/?p=967879' },
       { name: 'MarineCadastre vessel positions, May 2021', url: 'https://hub.marinecadastre.gov/' },
-      { name: 'gCaptain', url: 'https://gcaptain.com/mississippi-river-reopens-to-vessel-traffic-in-memphis-as-backed-up-barges-top-1000' },
-      { name: 'Equipment World', url: 'https://www.equipmentworld.com/roadbuilding/article/15066797/major-i40-bridge-in-memphis-reopens' },
     ],
   },
   {
@@ -127,17 +121,17 @@ export const SCENARIOS: readonly Scenario[] = [
     tag: 'Low water, 2023',
     kind: 'observation',
     when: 'October 17, 2023',
-    text: 'The lowest river ever measured at Memphis: 12.04 feet below the gauge zero, 60 feet lower than in the flood of 2011. Towboats pushed fewer barges, loaded lighter.',
+    text: 'The lowest river ever measured at Memphis: 12.06 feet below the gauge zero, 60 feet lower than in the flood of 2011. Towboats pushed fewer barges, loaded lighter.',
     at: () => fromLocal(2023, 10, 17, 17, 50),
     rate: 1,
     levers: {},
-    spans: [{ from: fromLocal(2023, 10, 17), until: fromLocal(2023, 10, 18), levers: { stage: -12.04 } }],
+    spans: [{ from: fromLocal(2023, 10, 17), until: fromLocal(2023, 10, 18), levers: { stage: RECORD_LOW } }],
     view: { from: [-60, -420, 40], to: [330, -40, 2], fov: 50 },
-    moments: () => [{ ms: fromLocal(2023, 10, 17, 17, 50), label: 'The record low, \u221212.04 feet', basis: 'observed' }],
+    moments: () => [{ ms: fromLocal(2023, 10, 17, 17, 50), label: 'The record low, \u221212.06 feet', basis: 'observed' }],
     sources: [
       NWS,
-      { name: 'Local Memphis', url: 'https://localmemphis.com/article/weather/mississippi-river-memphis-record-low/522-c9babe24-0c27-46d1-8ca6-24f1ddd11675' },
-      { name: 'Farm Policy News, University of Illinois', url: 'https://farmpolicynews.illinois.edu/2023/10/lower-mississippi-river-water-levels-will-likely-persist/' },
+      { name: 'National Integrated Drought Information System', url: 'https://www.drought.gov/watersheds/mississippi-river-dashboard/drought-lower-mississippi' },
+      { name: 'WorldAtlas, on the tows of that fall', url: 'https://www.worldatlas.com/rivers/the-year-the-mississippi-hit-its-lowest-level-ever.html' },
     ],
   },
   {
@@ -180,12 +174,26 @@ export const SCENARIOS: readonly Scenario[] = [
     ],
   },
   {
+    id: 'station',
+    title: 'The space station overhead',
+    tag: 'Space station',
+    kind: 'simulation',
+    when: 'December 29, 2026, before sunrise',
+    text: 'The International Space Station climbs out of the northwest, passes almost straight overhead and goes down in the southeast, all in under seven minutes. Follow it, and the camera looks along. The orbit is the one NASA published on December 18; the clear sky is assumed.',
+    at: () => fromLocal(2026, 12, 29, 6, 40),
+    rate: 1,
+    levers: { weather: 'clear' },
+    view: { from: [-60, -640, 24], to: [-730, 1, 399], fov: 60 },
+    moments: () => [{ ms: fromLocal(2026, 12, 29, 6, 43) + 23000, label: 'Highest, 83 degrees up', basis: 'simulated' }],
+    sources: [{ name: 'NASA, trajectory of the space station', url: 'https://spotthestation.nasa.gov/trajectory_data.cfm' }],
+  },
+  {
     id: 'grizzlies',
     title: 'Grizzlies let out',
     tag: 'Grizzlies let out',
     kind: 'simulation',
     when: 'December 29, 2026, after the game against the Spurs',
-    text: 'A full house at FedExForum is 17,794 people. Tip-off is at seven; watch the streets around Beale when it is over.',
+    text: 'More than 16,000 people fill FedExForum on a sold-out night. Tip-off is at seven; watch the streets around Beale when it is over.',
     at: () => fromLocal(2026, 12, 29, 21, 24),
     rate: 10,
     levers: { event: 'grizzlies' },
@@ -202,7 +210,7 @@ export const SCENARIOS: readonly Scenario[] = [
     tag: 'Hurricane Elvis, 2003',
     kind: 'reconstruction',
     when: 'July 22, 2003',
-    text: 'Not a hurricane but a line of storms that crossed the city in half an hour, with a gust of 103 miles an hour downtown. That night about 70 percent of the county was dark and the moon was down: look up for the Milky Way.',
+    text: 'Not a hurricane but a line of storms that crossed the city in half an hour, with a gust of 103 miles an hour downtown. Four in five customers lost their power. That night two in three were still dark and the moon was down: look up for the Milky Way.',
     at: () => fromLocal(2003, 7, 22, 21, 50),
     rate: 1,
     levers: {},
@@ -212,14 +220,15 @@ export const SCENARIOS: readonly Scenario[] = [
       { from: fromLocal(2003, 7, 22, 7, 18), until: fromLocal(2003, 7, 22, 9, 30), levers: { weather: 'rain', windFrom: 300, windSpeed: 9 } },
       { from: fromLocal(2003, 7, 22, 20), until: fromLocal(2003, 7, 23, 6), levers: { weather: 'clear' } },
       { from: fromLocal(2003, 7, 22, 6, 45), until: fromLocal(2003, 7, 22, 7, 15), levers: { outage: 0.4 } },
-      ...repairs(),
+      // Four in five customers dark at first, and two weeks until the last of them is back
+      ...stormSpans(),
     ],
     view: { from: [-330, 380, 24], to: [150, -600, 190], fov: 62 },
     moments: () => [
       { ms: fromLocal(2003, 7, 22, 6, 45), label: 'The wind reaches downtown', basis: 'observed' },
       { ms: fromLocal(2003, 7, 22, 7, 15), label: 'The storm leaves the eastern suburbs', basis: 'observed' },
       { ms: fromLocal(2003, 7, 22, 21, 50), label: 'The first dark night', basis: 'reconstructed' },
-      { ms: fromLocal(2003, 7, 29, 21, 45), label: 'A week later 100,000 people still wait for power', basis: 'reconstructed' },
+      { ms: fromLocal(2003, 7, 29, 21, 45), label: 'A week later 74,000 customers still wait for power', basis: 'reconstructed' },
     ],
     sources: [
       { name: 'National Weather Service Memphis, study of the storm', url: 'https://www.weather.gov/media/meg/research/July22_2003.pdf' },
@@ -243,6 +252,7 @@ export const SCENARIOS: readonly Scenario[] = [
     moments: () => [{ ms: fromLocal(2027, 1, 1), label: 'The record drops', basis: 'simulated' }],
     sources: [{ name: 'Downtown Memphis', url: 'https://downtownmemphis.com/events/new-years-eve-on-beale-street' }],
   },
+  ...POWER_SCENARIOS,
 ]
 
 export const scenarioById = (id: string | null | undefined): Scenario | undefined => SCENARIOS.find((s) => s.id === id)
@@ -265,7 +275,7 @@ export interface RiverMark {
 }
 
 export const RIVER_MARKS: readonly RiverMark[] = [
-  { ft: -12.04, label: 'Record low', date: [2023, 10, 17] },
+  { ft: RECORD_LOW, label: 'Record low', date: [2023, 10, 17] },
   { ft: -10.81, label: 'Low of 2022', date: [2022, 10, 21] },
   { ft: -10.7, label: 'Low of 1988', date: [1988, 7, 10] },
   { ft: 0, label: 'Gauge zero', effect: 'The gauge reads zero 184 feet above sea level, so a level below zero is nothing unusual.' },

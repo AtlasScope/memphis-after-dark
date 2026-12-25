@@ -195,6 +195,8 @@ def _tower(p, c, r, door):
         round_, stone_ = (eye(0.76, 11.87, 13.1), eye(0.94, 11.79, 13.33)), (gem(0.68, 1.0), gem(0.86, 1.25))
         holes = [bell] if behind else [bell, stone_, round_, leaf if entrance else low]
         f.cut([k for _, k in holes], 12 if behind else -1.5, 25.6, 0.0, **WALL)
+        if f.o[1] > 0.9:  # the side against the nave is wider than what the nave hides
+            f.wall(0, w, -1.5, 12, **WALL)
         for k, edge in holes:
             _loft(f, [(edge, 0.0), (k, -0.17), (k, -0.32)], **TRIM)
         f.sheet(bell[0], -0.3, **matte(84, 82, 79))

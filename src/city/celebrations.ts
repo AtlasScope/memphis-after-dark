@@ -243,14 +243,14 @@ function plansOf(year: number, month: number, day: number): Plan[] {
       colors: FLAG,
       pace: 0.6,
     })
-  if ((year === 2026 && [1219, 1226, 1231].includes(md)) || (year === 2027 && md === 102))
+  if ((year === 2026 && [1121, 1128, 1205, 1212, 1219, 1226, 1231].includes(md)) || (year === 2027 && md === 102))
     out.push({
       site: 'ballpark',
       name: 'Fireworks over AutoZone Park',
       ms: at(20),
       lasts: 460,
       basis: 'simulated',
-      text: 'At eight on December 19, 26 and 31 and on January 2, while the ballpark is lit up for the holidays.',
+      text: 'At eight every Saturday and on New Year’s Eve, while the ballpark is lit up for the holidays.',
       source: DIAMOND,
       inches: [2, 2.5, 2.5, 3, 3],
       colors: HOLIDAY,

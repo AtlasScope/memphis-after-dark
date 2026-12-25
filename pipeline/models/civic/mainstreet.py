@@ -19,7 +19,8 @@ POLICE = rect(-38.0, -9.0, -5.5, 23.0)
 def county(m, f):
     storey, rows, head = 3.66, 10, 42.2  # head: upper end of the ten window rows
     foot = head - storey * rows
-    common = dict(storey=storey, h=2.22, lift=0.05, recess=0.1, bar=0.045, frame=(52, 54, 54), glass=(34, 46, 48), mirror=0.2, blinds=0.55, use=CIVIC, shop=True, level=0.017, cool=0.0)
+    # Offices that keep the hours of a shop: nearly every floor was lit on a night photograph of March 2022.
+    common = dict(storey=storey, h=2.22, lift=0.05, recess=0.1, bar=0.045, frame=(52, 54, 54), glass=(34, 46, 48), mirror=0.2, blinds=0.55, use=SHOP, level=0.018, cool=0.0)
     part = {k: m.glazing(bay=p, w=w, mull=(w / 2, 0), seed=s, **common) for k, p, w, s in (("long", 67.5 / 24, 2.02, 0.31), ("short", 3.0, 2.24, 0.33))}
     stone = dict(color=CAST, mat=CONCRETE)
     for i in range(4):
@@ -52,7 +53,7 @@ def county(m, f):
         ribs(f, a, c, at, DECK, 45.0, 0.05, 0.012, color=(150, 148, 142), mat=CONCRETE, top=False)
     core = rect(11.6, -33.9, 27.4, 28.4)
     soffit(m, grow(COUNTY, -0.4), foot - 0.3, [core], color=(188, 186, 180))
-    lobby = m.glazing(bay=2.8, storey=5.1, w=2.66, h=4.6, lift=-0.1, recess=0.08, mull=(1.4, 2.3), bar=0.045, frame=(70, 70, 70), glass=(26, 34, 36), blinds=0.1, use=CIVIC, shop=True, level=0.02, cool=0.0, seed=0.35)
+    lobby = m.glazing(bay=2.8, storey=5.1, w=2.66, h=4.6, lift=-0.1, recess=0.08, mull=(1.4, 2.3), bar=0.045, frame=(70, 70, 70), glass=(26, 34, 36), blinds=0.1, use=OFFICE + ONE_ROOM, shop=True, level=0.007, cool=0.0, seed=0.35)
     walls(m, core, FOOT, DECK, color=CAST, mat=CONCRETE)
     walls(m, core, DECK, foot - 0.3, part=lobby, color=CAST, mat=CONCRETE, ao=0.7)
     pit = rect(9.76, -27.0, 19.1, -13.2)
@@ -124,7 +125,7 @@ def police(m, f):
     # The tall open base: a glazed hall set well back, corner columns.
     core = grow(POLICE, -3.4)
     soffit(m, POLICE, base, [core], color=(176, 172, 164))
-    hall = m.glazing(bay=2.93, storey=base - DECK, w=2.8, h=base - DECK - 0.7, lift=-0.2, recess=0.1, mull=(1.4, 2.7), bar=0.05, frame=(60, 60, 60), glass=(24, 30, 38), blinds=0.05, use=CIVIC, shop=True, level=0.013, cool=1.0, seed=0.47)
+    hall = m.glazing(bay=2.93, storey=base - DECK, w=2.8, h=base - DECK - 0.7, lift=-0.2, recess=0.1, mull=(1.4, 2.7), bar=0.05, frame=(60, 60, 60), glass=(24, 30, 38), blinds=0.05, use=OFFICE + ONE_ROOM, shop=True, level=0.005, cool=1.0, seed=0.47)
     walls(m, core, FOOT, DECK, **stone)
     walls(m, core, DECK, base, part=hall, ao=0.6, **stone)
     for u in (-38.0, -5.5):

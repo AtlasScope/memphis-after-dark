@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 import shapely.ops
 
+from . import changes
 from . import control as ctl
 from .graph import CLASSES, leaving
 from .planar import CBD, FAST, loose
@@ -48,6 +49,10 @@ class Paint:
             self.seen_walks()
         self.approaches()
         self.through()
+        here = shapely.box(*core.box)
+        for kind, q, width in changes.strokes():
+            if here.contains(shapely.Point(q[0])):
+                self.add(kind, q, width)
 
     def add(self, kind, pts, width, param=0, lot=False):
         self.marks.append((kind, np.asarray(pts, float), width, int(param), lot))

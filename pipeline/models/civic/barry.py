@@ -121,5 +121,5 @@ def middle(m, f, top):
     blk(m, back, u + 0.12, -4.4, 1.0, 7.4, 14.4, skip="we", **white)
     wall(m, (u + 0.12, -4.4), (u + 0.12, 1.0), 7.4, 13.8, part=pair, cols=3, rows=2, **white)
     wall(m, (u + 0.12, -4.4), (u + 0.12, 1.0), 13.8, 14.4, **white)
-    doors = m.glazing(2.4, 3.1, 2.2, 2.7, lift=-0.1, recess=0.1, mull=(1.1, 2.1), bar=0.06, frame=(90, 84, 80), use=FLATS, shop=True, level=0.012, cool=0.1)
+    doors = m.glazing(2.4, 3.1, 2.2, 2.7, lift=-0.1, recess=0.1, mull=(1.1, 2.1), bar=0.06, frame=(90, 84, 80), use=FLATS + ONE_ROOM, shop=True, level=0.012, cool=0.1)
     wall(m, (u, -3.9), (u, 0.9), 0.0, 3.0, out=0.03, part=doors, cols=2, rows=1, color=RED, mat=BRICK)

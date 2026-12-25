@@ -6,8 +6,9 @@ they stand on the lawn is a guess.
 """
 from . import handwriting
 from .garden import up_all
-from .graceland import IRON, STUCCO, WHITE
+from .graceland import BASE, IRON, MID, STUCCO, WHITE, WIDTH, frame as house
 from .kit import *  # noqa: F403
+from .sculpture import robed
 
 GREEN = dict(color=(22, 48, 36), mat=PAINT)
 WIRE = dict(color=(214, 216, 212), mat=PAINT)
@@ -195,6 +196,8 @@ def drive(S):
     fieldstone(S, S.local([(3203.45, -11077.2), (3290.0, -11077.6), (3370.4, -11078.0)]), ground, lambda q: ground(q) + 1.65, 12, faces=False)
     rim, side, down, lawn = (smooth(S.local(p), 2.2) for p in (RIM, HOUSE_SIDE, DOWN, LAWN[:1] + LAWN[1:] + LAWN[:1]))
     patch = smooth(S.local(PATCH), 1.5, True)
+    for ring in (lawn, patch):  # mown under its trees; OpenStreetMap has nothing there
+        S.keep(ring)
     door = S.local([(3209.4, -10945.2), (3209.4, -10939.4), (3204.2, -10939.0)])
     road = shapely.Polygon([*rim, *side, *S.local(FRONT), *down, *door]).buffer(0).difference(shapely.Polygon(lawn).buffer(0)).difference(shapely.Polygon(patch).buffer(0))
     carpet(b, road, S.origin, 0.06, 5.0, height=ground, color=(66, 64, 62), mat=CONCRETE, grain=0.31)
@@ -222,10 +225,57 @@ def deer(b, p, y, heading, k=1.0, **look):
     return b
 
 
+def cone(b, p, y, h=1.55, r=0.42, seed=1, **look):
+    """A tree of pale husks on a pole, tier above tier."""
+    g = np.random.default_rng(seed)
+    b.beam(up(p, y - 0.1), up(p, y + 0.5), 0.045, 0.045, up=(1, 0, 0), color=(120, 96, 66), mat=WOOD)
+    y += 0.34
+    turned(b, p, [(r * 0.86, y), (r * 0.1, y + h * 0.97), (0.0, y + h)], 10, color=(136, 100, 66), mat=MATTE, **look)
+    leaf, away = [], []
+    for t in np.arange(11) / 11:
+        n = int(30 * (1 - t)) + 7
+        a = 2 * np.pi * (np.arange(n) + g.random(n)) / n
+        d, side = np.stack([np.cos(a), 0 * a, -np.sin(a)], 1), np.stack([np.sin(a), 0 * a, np.cos(a)], 1)
+        k = r * (1 - 0.93 * t)
+        root = np.array(up(p, y + h * t + 0.1)) + d * (k - 0.06)
+        tip = np.array(up(p, y + h * t)) + d * (k + g.uniform(0.0, 0.09, (n, 1))) + side * g.uniform(-0.06, 0.06, (n, 1)) + UP * g.uniform(-0.04, 0.05, (n, 1))
+        leaf.append(np.stack([root - side * 0.013, root + side * 0.013, tip + side * 0.009, tip - side * 0.009], 1))
+        away.append(d + UP * 0.5)
+    leaf, away = np.concatenate(leaf), np.concatenate(away)
+    tone = g.integers(0, 3, len(leaf))
+    for k, c in enumerate(((224, 188, 142), (204, 160, 110), (178, 132, 86))):
+        facing(b, leaf[tone == k], away[tone == k], color=c, mat=MATTE, **look)
+    return b
+
+
+def dressed(S):
+    """The front of the house in December, after a photograph of 2019: bulbs along eaves, cornice and gable, six cones by the walk.
+
+    Unlit the bulbs are as dark as the blue ones beside the drive; that they shine blue too is a conclusion."""
+    M = house(S)
+    f, c = S.face(M(0, 0), M(WIDTH, 0), BASE), MID
+    spots = []
+    for line in ([(-0.2, 0.45, 5.9), (c - 3.6, 0.45, 5.9)], [(c + 3.6, 0.45, 5.9), (WIDTH + 0.2, 0.45, 5.9)], [(c - 3.44, 0.6, 6.62), (c - 3.44, 3.6, 6.62), (c + 3.44, 3.6, 6.62), (c + 3.44, 0.6, 6.62)],
+                 [(c - 3.5, 3.7, 6.93), (c, 3.7, 8.46), (c + 3.5, 3.7, 6.93)]):
+        p = np.array([up(f.plan(s, o), BASE + h) for s, o, h in line])
+        run_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+        spots.append(np.stack([np.interp(np.arange(0.2, run_[-1], 0.45), run_, p[:, k]) for k in range(3)], 1))
+    spots = np.concatenate(spots)
+    for q in spots:
+        S.close.beam(q, q - UP * 0.075, 0.032, 0.032, up=(1, 0, 0), color=(26, 36, 78), mat=PAINT)
+    n = len(spots) // 3 * 3
+    S.bulbs.add(spots[:n] - UP * 0.05, np.tile(UP, (n, 1)), np.arange(n).reshape(-1, 3), color=(34, 84, 255))
+    for k, (s, o) in enumerate(((-2.7, 5.0), (1.0, 6.3), (2.9, 6.4))):
+        for i, x in enumerate((s, 2 * c - s)):
+            q = f.plan(x, o)
+            cone(S.fine, q, float(S.ground(q)), seed=2 * k + i, light=0.0005, prog=LAMPLIGHT)
+
+
 def winter(S):
     """Life-size crib on the lawn before the house, and a sleigh with four reindeer: a sheet of its own that is shown only in
     the weeks around Christmas, and such a sheet holds fine work only."""
     S.main = S.fine
+    dressed(S)
     b, d = S.main, S.fine
     F = S.frame(3349.5, -11009.6, 14.0)
     y = float(S.ground(F(0, 0))) + 0.05
@@ -242,11 +292,9 @@ def winter(S):
     facing(b, [up(F(-1.8, -2.9), y + 2.47), up(F(-1.8, 2.9), y + 2.47), up(F(1.6, 2.9), y + 1.97), up(F(1.6, -2.9), y + 1.97)], -UP, ao=0.6, **wood)
     for i, (u, v, h, c, turn, arms) in enumerate(((0.0, 0.75, 1.62, (60, 88, 150), 200, "pray"), (0.2, -0.8, 1.74, (120, 84, 60), 165, "pray"), (-1.9, 2.0, 1.72, (150, 60, 52), 250, "down"), (-2.5, 2.7, 1.74, (90, 60, 120), 235, "down"),
                                    (-3.0, 1.6, 1.70, (170, 130, 50), 260, "down"), (-1.8, -2.1, 1.7, (122, 108, 84), 120, "down"), (-2.6, -2.7, 1.6, (110, 92, 70), 110, "down"))):
-        figure(d, F(u - 0.2, v), y, h, turn, arms, color=c, mat=MATTE, **glow_)
-        a = np.radians(turn)  # the face looks out of a hood of the colour of the coat
-        ball(d, np.array(F(u - 0.2, v)) + 0.026 * h * np.array([np.cos(a), np.sin(a)]), y + 0.921 * h, 0.06 * h, 9, 7, color=(190, 146, 118), **glow_)
+        robed(d, F(u - 0.2, v), y, h, turn, arms, (190, 146, 118), color=c, mat=MATTE, **glow_)
         if i in (2, 3, 4):  # the kings
-            turned(d, F(u - 0.2, v), [(0.071 * h, y + 0.945 * h), (0.082 * h, y + 1.02 * h), (0.066 * h, y + 1.0 * h)], 9, color=(178, 136, 48), mat=METAL, **glow_)
+            turned(d, F(u - 0.2, v), [(0.053 * h, y + 0.955 * h), (0.064 * h, y + 1.03 * h), (0.05 * h, y + 1.01 * h)], 9, color=(178, 136, 48), mat=METAL, **glow_)
     prism(d, F.rect(-0.75, -0.35, -0.25, 0.35), y + 0.1, y + 0.45, **(wood | glow_))
     ball(d, F(-0.5, 0.0), y + 0.5, 0.14, 7, 5, color=(226, 214, 190), **glow_)
     for u, v in ((-1.5, -1.4), (-2.2, 0.2), (-1.4, 1.3)):  # sheep

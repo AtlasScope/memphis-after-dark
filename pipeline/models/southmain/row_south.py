@@ -2,7 +2,6 @@
 from southmain.kit import *  # noqa: F403
 from southmain.row import body, front, rear, side_windows
 
-BLUE_SIGN, DARK_RED = paint(36, 80, 168), paint(94, 36, 34)
 
 
 def flanks(p, wall, sides, floors, n, w=1.0, h=1.9, top=9.0, **kw):

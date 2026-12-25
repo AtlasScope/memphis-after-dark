@@ -9,6 +9,7 @@ import { sign } from './Desk'
 import { BASIS } from './format'
 import type { Host } from './host'
 import { icon } from './icons'
+import { setSingleKeys, singleKeys } from './keys'
 
 const TIER_TEXT: Record<Tier, string> = { low: 'Light', medium: 'Medium', high: 'High', ultra: 'Highest' }
 
@@ -31,13 +32,13 @@ const KEYS: readonly (readonly [keys: string, does: string])[] = [
   ['Esc', 'Close, or let go of what you follow'],
 ]
 
-/** Not 'live': nothing here is asked from the network, so that sign never appears. */
-const BASES: readonly Basis[] = ['observed', 'reconstructed', 'simulated']
+const BASES: readonly Basis[] = ['observed', 'live', 'reconstructed', 'simulated']
 
 export class About {
   readonly root: HTMLDialogElement
   private tier: Radios<Tier | 'auto'>
   private calm: Switch
+  private single: Switch
   onClose: () => void = () => {}
 
   constructor(
@@ -45,10 +46,14 @@ export class About {
     /** Keys and gestures of the camera, as the rig describes them. */
     camera: readonly (readonly [string, string])[],
   ) {
-    this.tier = radios('Picture quality', [['auto', 'Automatic'], ...TIERS.map((t) => [t, TIER_TEXT[t]] as const)], (v) => host.quality.choose(v === 'auto' ? null : v))
+    this.tier = radios('Picture quality', [['auto', 'Automatic'], ...TIERS.map((t) => [t, TIER_TEXT[t]] as const)], (v) => host.quality.choose(v === 'auto' ? null : v), true)
     this.calm = toggle('Reduced motion', 'On', 'Off', (on) => {
       host.calm = on
       this.calm.show(on)
+    })
+    this.single = toggle('Single keys', 'On', 'Off', (on) => {
+      setSingleKeys(on)
+      this.single.show(on)
     })
     const keys = (list: readonly (readonly [string, string])[]) =>
       h('dl', { class: 'keys' }, ...list.map(([k, does]) => h('div', {}, h('dt', {}, ...k.split('  ').map((x) => h('kbd', {}, x))), h('dd', {}, does))))
@@ -90,10 +95,22 @@ export class About {
                 {},
                 'Ground, river bed and building heights are measured. The sun, the moon and the stars stand where they stood. The river is at its recorded level on any day that has a reading. Boats and aircraft follow real ones, recorded on a few chosen days, and pass at the same minute on every other date. Trains, cars and people are worked out from counts and timetables; no one you see is a real person being tracked.',
               ),
+              h(
+                'p',
+                {},
+                'The page talks to its own server only. The one exception is the scenario Right now: when you press it, your browser asks the National Weather Service and the U.S. Geological Survey how river and weather stand.',
+              ),
             ),
-            h('section', {}, h('h3', {}, 'Picture'), this.tier.root, this.calm.root),
+            h('section', {}, h('h3', {}, 'Picture'), this.tier.root, h('p', { class: 'quiet' }, 'Another quality loads the city again, at the same place and moment.'), this.calm.root),
             h('section', {}, h('h3', {}, 'Camera'), keys(camera)),
-            h('section', {}, h('h3', {}, 'Keys'), keys(KEYS)),
+            h(
+              'section',
+              {},
+              h('h3', {}, 'Keys'),
+              keys(KEYS),
+              this.single.root,
+              h('p', { class: 'quiet' }, 'Letters, digits and signs act at once. Switch them off if you speak to your computer or often hit a key by accident.'),
+            ),
             ...SOURCES.map((g) =>
               h(
                 'section',
@@ -125,6 +142,7 @@ export class About {
   show(): void {
     this.tier.show(this.host.quality.chosen ? this.host.quality.tier : 'auto')
     this.calm.show(this.host.calm)
+    this.single.show(singleKeys())
     if (!this.root.open) this.root.showModal()
     this.root.querySelector<HTMLElement>('.about-body')!.scrollTop = 0
   }

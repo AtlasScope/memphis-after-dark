@@ -45,15 +45,25 @@ PADS = [
     (box(2585, -17672, 2652, -17402), 85.0, 3),
     (box(2650, -17562, 2726, -17500), 84.9, 3),
     # Gun Range: halls joined by a link, so one floor; the battery yard one step lower
-    ([(1240, -18248), (1540, -18248), (1540, -17925), (1240, -17925)], 82.2, 3),
+    ([(1231, -18248), (1540, -18248), (1540, -17925), (1231, -17925)], 82.2, 3),
     (box(1352, -18402, 1542, -18254), 80.2, 3),
     # Southaven power plant
-    ([(1592, -18096), (1668, -18096), (1668, -17856), (1592, -17856)], 85.0, 3),
+    ([(1592, -18096), (1682, -18096), (1682, -17856), (1592, -17856)], 85.0, 3),
     ([(1700, -18248), (2090, -18248), (2090, -18020), (2040, -17970), (1890, -17920), (1720, -17952)], 87.7, 4),
-    ([(1736, -18566), (2000, -18566), (2000, -18252), (1700, -18252), (1712, -18330)], 86.4, 4),
+    ([(1708, -18566), (2000, -18566), (2000, -18252), (1700, -18252), (1708, -18330)], 86.4, 4),
+    ([(1732, -17864), (1796, -17864), (1796, -17904), (1759, -17911), (1759, -17949), (1732, -17949)], 88.4, 3),
     ([(2016, -18452), (2108, -18452), (2108, -18252), (2016, -18252)], 86.4, 4),
     ([(2052, -17926), (2092, -17852), (2130, -17850), (2141, -17872), (2136, -17950), (2120, -17992), (2096, -17976)], 90.4, 2.5),
 ]
+
+def graded():
+    """Ground between the pads that was levelled with them: (outline, ditches left open in it). Its height is the smoothest
+    surface that joins the pads and the land around, for no survey of it has been published."""
+    from . import yards
+
+    south = plan.objects()["c1_south_pad"]
+    return [(south["polygon"], south["islands"]), *((r, []) for r in (yards.CAMPUS, *yards.SPAM_YARDS, yards.GUN, yards.PLANT))]
+
 
 # outline, level of the bottom, run per rise of the banks
 def basins():
@@ -98,11 +108,62 @@ def lidar(win, rel, step=STEP):
     return z.astype(np.float32)
 
 
+def membrane(z, free, rounds=80):
+    """Smoothest surface over the free posts that joins the others. Coarse grids first, so that wide gaps settle too."""
+    w = 1 - free.astype(np.float32)
+    if not free.any():
+        return z
+    h, k = z.shape
+    if min(h, k) > 12:
+        size = ((k + 1) // 2, (h + 1) // 2)
+        part = cv2.resize(w, size, interpolation=cv2.INTER_AREA)
+        low = cv2.resize(z * w, size, interpolation=cv2.INTER_AREA) / np.maximum(part, 1e-6)
+        z = np.where(free, cv2.resize(membrane(low, part < 1e-3, rounds), (k, h), interpolation=cv2.INTER_LINEAR), z)
+    else:
+        z = np.where(free, np.average(z, weights=w), z)
+    for _ in range(rounds):
+        p = np.pad(z, 1, mode="edge")
+        z = np.where(free, 0.25 * (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]), z)
+    return z.astype(np.float32)
+
+
+def smoothed(z, win):
+    """Levels the ground between the pads. Old ditches do not reach into it, except where they still lie open."""
+    pads = np.zeros(z.shape, bool)
+    level = z.copy()
+    for r, h, _ in PADS:
+        m = mask([r], win, STEP) > 0
+        pads |= m
+        level[m] = h
+    whole = cv2.morphologyEx(z, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31)))
+    near = np.full(z.shape, 1e9, np.float32)
+    for r, open_ in graded():
+        r = np.asarray(r, float)
+        if not (win[0] < r[:, 0].mean() < win[2] and win[1] < r[:, 1].mean() < win[3]):
+            continue
+        m = mask([r], win, STEP)
+        i, j = np.nonzero(m)
+        cut = np.s_[max(i.min() - 60, 0) : i.max() + 60, max(j.min() - 60, 0) : j.max() + 60]
+        m, old = m[cut], z[cut]
+        fill = membrane(np.where(pads[cut], level[cut], whole[cut]), (m > 0) & ~pads[cut])
+        # Banks: next to the levelled ground the old one may lie no higher or lower than a slope of one in three allows
+        d, label = cv2.distanceTransformWithLabels(1 - m, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        at = np.zeros(label.max() + 1, int)
+        at[label[m > 0]] = np.flatnonzero(m > 0)
+        edge = fill.reshape(-1)[at[label]]
+        new = np.where(m > 0, fill, np.clip(old, edge - d / 3, edge + d / 3))
+        if open_:
+            hole = mask(open_, win, STEP)[cut]
+            new = np.where(hole > 0, np.minimum(fill, np.maximum(old, fill - cv2.distanceTransform(hole, cv2.DIST_L2, 5) / 1.5)), new)
+        z[cut] = new
+        near[cut] = np.minimum(near[cut], d)
+    return z, near
+
+
 def grade(name):
     """Heights of one window and how far each post lies from the nearest pad or basin."""
     win, rel = WINDOWS[name]
-    z = lidar(win, rel)
-    touched = np.full(z.shape, 1e9, np.float32)
+    z, touched = smoothed(lidar(win, rel), win)
     inside = lambda r: win[0] < np.mean(np.asarray(r)[:, 0]) < win[2] and win[1] < np.mean(np.asarray(r)[:, 1]) < win[3]
     for r, level, run in PADS:
         if not inside(r):

@@ -145,6 +145,8 @@ def lamplight(b, site):
     reach = shapely.buffer(roof_lamps.roofs(), 8.0)
     shapely.prepare(reach)
     k = np.flatnonzero((g[:, 0] == 0) & ~np.isin(c[:, 3], (LAMP, GLASS, MIRROR)) & shapely.contains_xy(reach, at[:, 0], at[:, 1]))
+    if not len(k):
+        return
     shade = ((c[k, :3] / 255) ** 2.2) @ (0.2126, 0.7152, 0.0722) / np.pi
     light = roof_lamps.shine(at[k], np.stack([n[k, 0], -n[k, 2], n[k, 1]], 1)) * shade * (1 - 0.6 * g[k, 2] / 255)
     seen = light > 1.5e-5

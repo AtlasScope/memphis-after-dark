@@ -17,7 +17,7 @@ import { Extras, type Dredge } from './vessels/extras'
 import { Fleet } from './vessels/Fleet'
 import { Flow } from './vessels/flow'
 import { Landing, type Standing } from './vessels/Landing'
-import { floods, moored, running } from './vessels/lamps'
+import { floods, moored, running, type Duty } from './vessels/lamps'
 import { Names } from './vessels/names'
 import { Searchlights } from './vessels/search'
 import { describe, describeRaft, worksHere } from './vessels/tell'
@@ -171,7 +171,7 @@ export class Vessels implements System {
     this.dredge = levers.riverClosed || outlet ? null : this.extras.dredge(seconds, now, lit)
     if (this.dredge && lit > 0) floods(this.lamps, this.dredge.spot, 1, this.fleet.about(this.fleet.model('dredge')), lit * this.dredge.fade)
     this.churn(eye, lit)
-    this.sweep(lit)
+    this.sweep(f.light.sun.altitude)
     this.fleet.end()
     this.lamps.end()
     this.lamps.mesh.visible = lit > 0
@@ -195,7 +195,8 @@ export class Vessels implements System {
       this.yard.tow(hull, spot, fade * boat.load, lit, away < 420)
       if (lit > 0 && away < 16000) {
         const info = this.fleet.about(hull.model)
-        if (away < 9000) running(this.lamps, hull, spot, info, fade, boat.load)
+        // Running lights belong to the time between sunset and sunrise.
+        if (away < 9000) running(this.lamps, hull, spot, info, duty(boat, hull), fade * saturate(lit * 12), boat.load)
         floods(this.lamps, spot, boat.raw.scale, info, fade * lit, away < 700 ? 0 : away < 3000 ? 0.5 : 1)
       }
       if (share >= 0.5) this.afloat.push({ boat, hull, spot, away })
@@ -230,7 +231,7 @@ export class Vessels implements System {
         wheels: true,
       }
       this.wakes.add(source, eye)
-      this.wakes.add({ ...source, ahead: hull.ahead - hull.antenna, half: hull.half, engine: hull.tow ? hull.length : 0, long: hull.ahead + hull.astern, wheels: false }, eye)
+      this.wakes.add({ ...source, ahead: hull.ahead - hull.antenna, half: hull.half, engine: hull.tow ? hull.length + 1000 * hull.tow.gaps : 0, long: hull.ahead + hull.astern, wheels: false }, eye)
     }
     if (lit <= 0) return
     for (const { boat, hull, spot, away } of this.afloat.slice(0, 3)) {
@@ -253,11 +254,11 @@ export class Vessels implements System {
   }
 
   /** Searchlights of the nearest tows, and the ones that lie on the wheelhouse roof unlit. */
-  private sweep(lit: number): void {
+  private sweep(sun: number): void {
     this.search.begin()
     for (const a of this.afloat.slice(0, 6)) {
       if (a.away > 7000) break
-      this.search.add(this.lamps, a, this.fleet.about(a.hull.model), this.stage, this.levelAt(a.boat.at.e, a.boat.at.n), lit)
+      this.search.add(this.lamps, a, this.fleet.about(a.hull.model), this.stage, this.levelAt(a.boat.at.e, a.boat.at.n), sun)
     }
     this.search.end()
   }
@@ -269,7 +270,7 @@ export class Vessels implements System {
     index.fleets.forEach(([, e, n], k) => {
       const level = this.levelAt(e, n)
       const s = this.yard.raft(k, level, lit, Math.sin(seconds / 47 + k * 1.7) + 0.6 * Math.sin(seconds / 19 + k))
-      if (lit > 0) moored(this.lamps, s.x, level + 4.4, s.z, s.h, s.long, s.wide)
+      if (lit > 0) moored(this.lamps, s.x, level + 4.4, s.z, s.h, s.long, s.wide, lit)
     })
     index.docks.forEach(([model, e, n, heading, scale], k) => this.dock(model, e, n, heading * RAD, scale, k, lit, eye))
     // A boat lies at her berth unless the recording shows her under way or somewhere else.
@@ -314,7 +315,7 @@ export class Vessels implements System {
   private dock(model: string, e: number, n: number, h: number, scale: number, k: number, lit: number, eye: Vector3): Spot {
     const spot: Spot = { x: e, y: this.levelAt(e, n), z: -n, h, sin: Math.sin(h), cos: Math.cos(h) }
     this.yard.fixed(model, e, spot.y, -n, h, { scale, seed: hash01(k, 301), lit })
-    if (lit > 0 && Math.hypot(e - eye.x, -n - eye.z) < 6000) floods(this.lamps, spot, scale, this.fleet.about(this.fleet.model(model)), lit)
+    if (lit > 0 && Math.hypot(e - eye.x, -n - eye.z) < 6000) floods(this.lamps, spot, scale, this.fleet.about(this.fleet.model(model)), lit, 0, true)
     return spot
   }
 
@@ -401,6 +402,16 @@ export class Vessels implements System {
       .sort((a, b) => rank(b) - rank(a))
       .map((a) => this.follow(a))
   }
+}
+
+/** What a boat is doing: one that has not moved for ten minutes and has no barges to hold lies at a dock or against a fleet. */
+function duty(boat: Boat, hull: Hull): Duty {
+  const { track, t, raw } = boat
+  if (raw.model === 'pontoon') return 'moored'
+  if (worksHere(boat)) return 'dredging'
+  if (hull.tow && boat.load > 0.5) return 'pushing'
+  const [a, b] = [track.at(t - 300, before), track.at(t + 300, after)]
+  return Math.hypot(b.e - a.e, b.n - a.n) < 5 && Math.hypot(boat.at.ve, boat.at.vn) < 0.25 ? 'moored' : 'alone'
 }
 
 /** Guests come on board a few minutes before an excursion boat leaves and go ashore after she is back: how many of them are there. */

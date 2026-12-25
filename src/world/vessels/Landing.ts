@@ -60,7 +60,7 @@ export class Landing {
       parts.forEach(([model, e, n, heading], k) => {
         const s = this.spot(l, e, n, heading)
         this.yard.fixed(model, s.x, s.y, s.z, s.h, { seed: hash01(k, 301), lit, fade: l.share })
-        if (lit > 0) floods(lamps, s, 1, this.fleet.about(this.fleet.model(model)), lit * l.share)
+        if (lit > 0) floods(lamps, s, 1, this.fleet.about(this.fleet.model(model)), lit * l.share, 0, true)
       })
       const [e, n, heading, deck] = gangway
       const hinge = this.spot(l, e, n, heading, deck)

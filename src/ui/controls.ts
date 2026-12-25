@@ -7,8 +7,16 @@ export interface Radios<T extends string> {
   show(value: T): void
 }
 
-/** Keys of which exactly one is down. */
-export function radios<T extends string>(label: string, options: readonly (readonly [value: T, text: string, title?: string])[], onPick: (value: T) => void): Radios<T> {
+/**
+ * Keys of which exactly one is down. The arrow keys press as they go, except where a choice costs something: with `wait`
+ * they only move, and Space or Enter presses.
+ */
+export function radios<T extends string>(
+  label: string,
+  options: readonly (readonly [value: T, text: string, title?: string])[],
+  onPick: (value: T) => void,
+  wait = false,
+): Radios<T> {
   const keys = options.map(([value, text, title]) =>
     h('button', { class: 'key lamp', role: 'radio', 'aria-checked': 'false', tabindex: -1, title, onclick: () => pick(value) }, text),
   )
@@ -33,7 +41,7 @@ export function radios<T extends string>(label: string, options: readonly (reado
     if (!by || i < 0) return
     const next = (i + by + keys.length) % keys.length
     keys[next]!.focus()
-    pick(options[next]![0])
+    if (!wait) pick(options[next]![0])
     e.preventDefault()
     e.stopPropagation()
   }
@@ -171,21 +179,30 @@ export interface Entry {
   note?: string
   /** What pressing it does, for a pointer that waits. */
   title?: string
+  /** The notch it has on the tape: "sky", "city" or "event". */
+  notch?: string
   run: () => void
 }
 
-/** A timetable: figures in a column of their own, and what happens then as the thing to press. */
+/** A timetable: one row for each entry, figures in a column of their own, and the whole row to press. */
 export function timetable(entries: readonly Entry[], ordered = true): HTMLElement {
   return h(
     ordered ? 'ol' : 'ul',
-    { class: 'timetable' },
+    { class: `timetable ${entries.some((e) => e.notch) ? 'notched' : ''} ${entries.some((e) => e.note) ? 'noted' : ''}` },
     ...entries.map((e) =>
       h(
         'li',
         {},
-        h('span', { class: 'when' }, e.when),
-        h('button', { class: 'link', title: e.title, onclick: e.run }, e.label),
-        e.note ? h('span', { class: 'quiet' }, e.note) : null,
+        h(
+          'button',
+          { class: 'entry', title: e.title, onclick: e.run },
+          h('span', { class: 'when' }, e.when),
+          e.notch ? h('i', { class: `notch ${e.notch}` }) : null,
+          ' ',
+          h('span', { class: 'what' }, e.label),
+          ' ',
+          e.note ? h('span', { class: 'quiet' }, e.note) : null,
+        ),
       ),
     ),
   )

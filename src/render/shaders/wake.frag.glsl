@@ -39,7 +39,6 @@ void main() {
     return;
   }
   float half_ = vBoat.x, engine = vBoat.y;
-  float off = abs(b), beside = off - half_;
   vec2 water = vec2(vBoat.z, b);          // fixed to the water, so foam stays behind
   float force = clamp(speed / 3.2, 0.0, 1.6);
   float fine = 1.0 - smoothstep(0.5, 1.4, vTexel);
@@ -48,30 +47,39 @@ void main() {
 
   // Foam here is the share of the surface it covers; the river shader breaks it up into flecks and lace.
   if (kind == 0) {
-    float down = -vBoat.z;
-    // Threads of foam leave the middle outward and astern, like the bones of a herring.
-    float threads = mix(0.5, fbm(vec2((down + off) * 0.10, (down - off) * 0.48)), 1.0 - smoothstep(0.9, 2.4, vTexel));
-    float core = mix(mix(half_ * 0.80, half_ + 3.5, smoothstep(0.0, 28.0, a)), 5.5, smoothstep(36.0, 120.0, a));
+    float down = -vBoat.z, reach = max(a, 0.0);
+    // The jet of the wheels is no straight pipe: it wanders, and its two sides are never alike.
+    b -= (vnoise(vec2(down * 0.021, 3.0)) - 0.5) * min(reach * 0.05, 11.0);
+    float off = abs(b), beside = off - half_;
+    float ragged = down + 11.0 * (vnoise(vec2(b * 0.13 + 9.0, down * 0.06)) - 0.5);
+    // Threads of foam leave the middle outward and astern.
+    float threads = mix(0.5, fbm(vec2((ragged + off) * 0.10, (ragged - off) * 0.44)), 1.0 - smoothstep(0.9, 2.4, vTexel));
+    float core = mix(mix(half_ * 0.80, half_ + 3.0, smoothstep(0.0, 28.0, a)), 5.0, smoothstep(36.0, 130.0, a));
     float fringe = mix(half_ * 0.9, half_ + 9.5, smoothstep(0.0, 75.0, a)) + 0.014 * a;
-    float open_ = step(0.0, a), inside = plateau(off / core) * open_, lacy = plateau(off / fringe) * open_;
-    float solid = 1.0 - smoothstep(18.0, 95.0, a), torn = 1.0 - smoothstep(50.0, 170.0, a), thin = exp(-a / 135.0);
-    foam = engine * inside * max(solid * (0.62 + 0.7 * threads), torn * (0.22 + 0.62 * smoothstep(0.30, 0.68, threads)));
-    foam = max(foam, engine * lacy * smoothstep(0.0, 14.0, a) * thin * (0.07 + 0.62 * smoothstep(0.42, 0.68, threads * 0.7 + patches * 0.32)));
-    turb = engine * lacy * (0.85 * exp(-a / 120.0) + 0.5 * exp(-a / 420.0));
-    // Short crests stand on the jet every eleven to fifteen metres and follow it around the bend: over a metre from trough to
-    // crest behind a line boat at work, less and closer together behind a tug.
-    float size = clamp(half_ / 7.6, 0.45, 1.1);
+    float open_ = step(0.0, a), inside = plateau(off / core) * open_, lacy = plateau(off / (fringe * (0.72 + 0.56 * patches))) * open_;
+    float solid = 1.0 - smoothstep(14.0, 85.0, a), torn = 1.0 - smoothstep(40.0, 190.0, a), thin = exp(-reach / 135.0);
+    foam = engine * inside * max(solid * (0.56 + 0.62 * threads), torn * (0.14 + 0.66 * smoothstep(0.30, 0.72, threads * 0.75 + patches * 0.25)));
+    foam = max(foam, engine * lacy * smoothstep(0.0, 14.0, a) * thin * (0.05 + 0.58 * smoothstep(0.42, 0.72, threads * 0.62 + patches * 0.40)));
+    turb = engine * lacy * (0.85 * exp(-reach / 120.0) + 0.5 * exp(-reach / 420.0));
+    // Short crests stand on the jet every ten to sixteen metres and follow it around the bend, over a metre high behind a line
+    // boat at work, lower and closer together behind a tug. Each has its own strength, length and place across the jet, and
+    // changes within half a minute; farther astern more and more of them are missing.
+    float size = clamp(half_ / 7.6, 0.45, 1.1), slow = down * 0.012;
     float wave = (10.8 + 4.8 * smoothstep(60.0, 380.0, a)) * size;
-    float turns = (a + b * b / 46.0) / wave + (patches - 0.5) * 0.38, phase = 6.2832 * turns;
-    float own = 0.45 + 0.9 * vnoise(vec2(turns * 1.3, vBoat.z * 0.012));
-    float narrow = plateau((b - 3.0 * (vnoise(vec2(turns * 0.7, 4.0)) - 0.5)) / (6.4 * size + 0.016 * a));
-    float rise = smoothstep(8.0, 46.0, a) * exp(-a / 150.0) * 0.44 * engine * narrow * own;
+    float slant = (vnoise(vec2(a * 0.024, slow + 5.0)) - 0.5) * 1.1;
+    float turns = (a + b * b / (46.0 * size) + b * slant) / wave + 1.1 * vnoise(vec2(a / (wave * 2.1), slow));
+    float crest = floor(turns), bump = 0.5 - 0.5 * cos(6.2832 * (turns - crest));
+    vec3 own = vec3(vnoise(vec2(crest * 7.31, slow)), vnoise(vec2(crest * 3.77 + 40.0, slow)), vnoise(vec2(crest * 5.13 + 80.0, slow)));
+    float strong = 1.45 * smoothstep(0.16 + 0.34 * smoothstep(90.0, 420.0, a), 0.80, own.x);
+    float across = plateau((b - (own.y - 0.5) * (8.0 * size + 0.03 * a)) / (mix(3.0, 8.5, own.z) * size + 0.014 * a));
+    float rise = smoothstep(6.0, 40.0, a) * exp(-reach / 165.0) * 0.32 * engine * across * strong;
     float keep = shown(wave);
-    height += (sin(phase) + 0.21 * sin(2.0 * phase + 0.6)) * rise * keep * wave / 6.2832;
+    height += pow(bump, 1.5) * rise * keep * wave / 3.1416;
     rough += rise * (1.0 - keep);
-    foam += rise * 2.6 * exp(-a / 420.0) * pow(0.5 + 0.5 * sin(phase - 0.35), 5.0) * (0.45 + 1.1 * threads) * keep;
+    // They break at the top; seen from afar that is a chain of bright strokes with dull water between.
+    foam += rise * mix(1.0, 3.0, keep * pow(bump, 4.0)) * exp(-reach / 420.0) * mix(0.35, 1.0, keep) * (0.30 + 1.2 * threads) * mix(0.4, 1.0, keep);
     // The water boils up behind the wheels and stays lumpy for a while.
-    float boil = engine * plateau(off / (half_ + 1.0)) * open_ * smoothstep(-1.0, 4.0, a) * exp(-a / 34.0) * size;
+    float boil = engine * plateau(off / (half_ + 1.0)) * open_ * smoothstep(-1.0, 4.0, a) * exp(-reach / 34.0) * size;
     height += boil * (0.55 * smoothstep(1.0, 8.0, a) + fine * (1.2 * (vnoise(water * 0.33) - 0.5) + 0.5 * (vnoise(water * 0.8 + 5.0) - 0.5)));
     height += arm(a, max(beside, -half_), speed, 0.085 * force, rough);
     // Along the hull itself the river slides past with a thin seam of foam.
@@ -80,23 +88,33 @@ void main() {
     turb += hull * 0.4 * (1.0 - smoothstep(0.0, 5.0, beside));
   } else {
     // The head of a hull or a tow: water piles up under the rake, breaks at the corners and rubs along the sides.
-    float push = clamp((speed - 0.5) / 2.4, 0.0, 1.5);
-    float front = bell((a - 1.5) / 3.2) * (1.0 - smoothstep(-1.2, 1.6, beside));
+    // A corner barge may be missing: 1 and 2 stand for the head of the tow, 4 and 8 for the row at the boat, port first.
+    float code = floor(engine / 1000.0), boat = engine - 1000.0 * code, tail = vLong - boat;
+    bool right = b > 0.0;
+    float noHead = right ? mod(floor(code / 2.0), 2.0) : mod(code, 2.0), noTail = right ? floor(code / 8.0) : mod(floor(code / 4.0), 2.0);
+    const float LONG = 60.1, WIDE = 10.8;
+    float off = abs(b), whole = off - half_;
+    half_ -= WIDE * (noHead * (1.0 - step(LONG, a)) + noTail * step(tail - LONG, a));
+    float beside = off - half_, push = clamp((speed - 0.5) / 2.4, 0.0, 1.5);
+    float gap = noHead * step(LONG - 8.0, a) * step(-WIDE, whole), at = a - LONG * gap;
+    float front = bell((at - 1.5) / 3.2) * (1.0 - smoothstep(-1.2, 1.6, gap > 0.5 ? whole : beside));
     foam = push * front * (0.35 + 0.75 * smoothstep(0.30, 0.62, lumps * 0.7 + patches * 0.4));
-    height += push * 0.42 * bell((a - 0.5) / 3.6) * (1.0 - smoothstep(-1.5, 2.5, beside));
-    float corner = smoothstep(0.0, 3.0, a) * (1.0 - smoothstep(12.0, 40.0, a));
-    foam += push * corner * (1.0 - smoothstep(0.0, 0.30 * a + 1.5, beside)) * step(-0.5, beside) * smoothstep(0.36, 0.6, lumps) * 0.85;
+    height += push * 0.42 * bell((at - 0.5) / 3.6) * (1.0 - smoothstep(-1.5, 2.5, gap > 0.5 ? whole : beside));
+    float corner = smoothstep(0.0, 3.0, at) * (1.0 - smoothstep(12.0, 40.0, at));
+    foam += push * corner * (1.0 - smoothstep(0.0, 0.30 * at + 1.5, beside)) * step(-0.5, beside) * smoothstep(0.36, 0.6, lumps) * 0.85;
     float line = bell((beside - 0.4) / 0.7) * step(0.0, a) * (1.0 - smoothstep(vLong - 6.0, vLong + 45.0, a));
     foam += push * line * 0.45 * (0.15 + 0.85 * smoothstep(0.44, 0.64, patches * 0.7 + lumps * 0.4));
-    // White eddies turn in the corners between the last barges and the boat that pushes them.
-    float past = a - (vLong - vBoat.y);
-    float eddy = smoothstep(-1.0, 2.0, past) * (1.0 - smoothstep(7.0, 27.0, past)) * (1.0 - smoothstep(-2.5, 1.5, beside)) * smoothstep(6.0, 9.0, off) * step(0.5, vBoat.y);
-    foam += min(push, 1.0) * eddy * (0.12 + 0.72 * smoothstep(0.40, 0.62, lumps * 0.6 + patches * 0.45));
+    // White eddies turn in the corners between the last barges and the boat that pushes them, and where a barge is missing.
+    float past = a - tail, before = past + LONG;
+    float eddy = smoothstep(-1.0, 2.0, past) * (1.0 - smoothstep(7.0, 27.0, past)) * (1.0 - smoothstep(-2.5, 1.5, beside)) * smoothstep(6.0, 9.0, off);
+    eddy += noTail * smoothstep(-1.0, 2.0, before) * (1.0 - smoothstep(5.0, 22.0, before)) * (1.0 - smoothstep(-2.5, 1.5, whole)) * step(-WIDE, whole);
+    eddy *= step(0.5, boat);
+    foam += min(push, 1.0) * eddy * (0.08 + 0.72 * smoothstep(0.42, 0.66, lumps * 0.55 + patches * 0.5));
     turb += 0.5 * eddy;
     // The slick a wide tow leaves: small waves are gone until the wind makes new ones.
     float behind = smoothstep(vLong - 10.0, vLong + 30.0, a);
-    turb += behind * 0.55 * (1.0 - smoothstep(-3.0, 3.0, beside - 0.02 * (a - vLong))) * exp(-(a - vLong) / 520.0) * min(push, 1.0);
-    height += arm(a, beside, speed, 0.105 * push, rough);
+    turb += behind * 0.55 * (1.0 - smoothstep(-3.0, 3.0, whole - 0.02 * (a - vLong))) * exp(-(a - vLong) / 520.0) * min(push, 1.0);
+    height += arm(a, whole, speed, 0.105 * push, rough);
   }
   turb += rough * 2.2;
   outColor = vec4(turb, clamp(foam, 0.0, 1.2), height, 0.0) * fade;

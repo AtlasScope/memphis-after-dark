@@ -7,7 +7,7 @@ import { fold, sharp, strip } from './controls'
 import { sign } from './Desk'
 import type { Panel } from './Dock'
 import { fill, h, setAttr, setText } from './dom'
-import { curly, figure, monthName, plainDate } from './format'
+import { curly, figure, monthName, plainDate, tied } from './format'
 import type { Host } from './host'
 import { icon } from './icons'
 
@@ -111,12 +111,12 @@ export class Dossier implements Panel {
   }
 
   private dispute(d: Dispute): HTMLElement {
-    return h('article', { class: 'dispute' }, h('h4', {}, d.title), h('dl', {}, ...d.sides.map((s) => h('div', {}, h('dt', {}, s.who), h('dd', {}, s.text)))), h('p', {}, d.open))
+    return h('article', { class: 'dispute' }, h('h4', {}, d.title), h('dl', {}, ...d.sides.map((s) => h('div', {}, h('dt', {}, s.who), h('dd', {}, tied(s.text))))), h('p', {}, d.open))
   }
 
   private topic(name: string, facts: readonly Fact[]): HTMLElement | null {
     if (!facts.length) return null
-    return fold(name, String(facts.length), () => h('ul', { class: 'facts' }, ...facts.map((x) => h('li', {}, h('p', {}, x.text), this.foot(x)))))
+    return fold(name, String(facts.length), () => h('ul', { class: 'facts' }, ...facts.map((x) => h('li', {}, h('p', {}, tied(x.text)), this.foot(x)))))
   }
 
   private foot(x: Fact): HTMLElement {

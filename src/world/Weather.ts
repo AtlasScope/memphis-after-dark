@@ -258,7 +258,7 @@ export class Weather implements System {
       glslVersion: GLSL3,
       vertexShader: vert,
       fragmentShader: frag,
-      uniforms: { ...globals(...SURFACE, 'uBendCenter'), uFall: { value: new Vector3(0, 0, 0) }, uSnowing: { value: 0 } },
+      uniforms: { ...globals(...SURFACE, 'uBendCenter'), uFall: { value: new Vector3(0, 0, 0) }, uSnowing: { value: 0 }, uFloor: { value: 0 } },
       transparent: true,
       depthWrite: false,
     })
@@ -272,7 +272,7 @@ export class Weather implements System {
         glslVersion: GLSL3,
         vertexShader: sheetVert,
         fragmentShader: sheetFrag,
-        uniforms: { ...globals(...SURFACE, 'uBendCenter'), uFall: this.material.uniforms['uFall']!, uRain: { value: 0 } },
+        uniforms: { ...globals(...SURFACE, 'uBendCenter'), uFall: this.material.uniforms['uFall']!, uFloor: this.material.uniforms['uFloor']!, uRain: { value: 0 } },
         transparent: true,
         depthWrite: false,
         side: DoubleSide,
@@ -378,6 +378,7 @@ export class Weather implements System {
     this.sheets.visible = this.fall.visible && !snowing
     ;(this.sheets.material as ShaderMaterial).uniforms['uRain']!.value = a.rain
     this.material.uniforms['uSnowing']!.value = snowing ? 1 : 0
+    if (this.fall.visible) this.material.uniforms['uFloor']!.value = this.ctx.engine.ground?.(f.camera.position.x, -f.camera.position.z) ?? 0
     ;(this.material.uniforms['uFall']!.value as Vector3).set(e * (snowing ? 0.8 : 1), snowing ? -1.3 : -8.5, s * (snowing ? 0.8 : 1))
   }
 }

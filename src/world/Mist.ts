@@ -17,7 +17,7 @@ import type { River } from './River'
 import type { Context, Frame, Pick, System } from './World'
 
 /** Level sheets, upright shells, and how much wider each next shell is. */
-const PARTS = { low: [0, 0, 2], medium: [7, 6, 2], high: [11, 9, 1.62], ultra: [14, 10, 1.55] } as const
+const PARTS = { low: [0, 0, 2], medium: [7, 8, 1.6], high: [11, 14, 1.32], ultra: [14, 18, 1.25] } as const
 /** Radius of the innermost shell, meters. */
 const NEAREST = 9
 /** Meters from the viewer to where it ends. */
@@ -27,16 +27,40 @@ const THICK = 0.034
 /** Meters covered by one turn of each pattern, as in mist.frag.glsl, and how fast each drifts compared with the wind. */
 const PATTERNS = [
   [1130, 0.3],
-  [240, 0.38],
-  [67, 0.5],
+  [190, 0.38],
+  [53, 0.5],
 ] as const
 const SIDE = 128
+/** Side of the scatter of numbers that repeats in the fourth channel. */
+const SCATTER = 32
+/** Light of the M Bridge on thick mist right below it, kcd/m2 with the diodes full on, and how far it reaches, meters. */
+const SHOW = 0.0013
+const SHOW_REACH = 42
+
+/**
+ * Every number from 0 to 1 once, each next one put where the ones before it are farthest away: neighbors always differ, and
+ * what is left to chance by it looks like fine grain without clumps or lines.
+ */
+function scatter(side: number): Float32Array {
+  const energy = Float32Array.from({ length: side * side }, (_, i) => hash01(i, 5, 311) * 1e-3)
+  const out = new Float32Array(side * side).fill(-1)
+  for (let n = 0; n < out.length; n++) {
+    let best = -1
+    for (let i = 0; i < out.length; i++) if (out[i]! < 0 && (best < 0 || energy[i]! < energy[best]!)) best = i
+    out[best] = (n + 0.5) / out.length
+    const x = best % side
+    const y = (best - x) / side
+    for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) energy[((y + dy + side) % side) * side + ((x + dx + side) % side)]! += Math.exp((dx * dx + dy * dy) / -4.5)
+  }
+  return out
+}
 
 /** Noise that repeats: broad banks, billows and wisps. Worked out a few rows at a time. */
 class Banks {
   readonly data = new Uint8Array(SIDE * SIDE * 4)
   readonly texture = new DataTexture(this.data, SIDE, SIDE)
   private row = 0
+  private grain = scatter(SCATTER)
 
   constructor() {
     const t = this.texture
@@ -68,7 +92,7 @@ class Banks {
         this.data[at] = 255 * clamp((broad - 0.25) / 0.47)
         this.data[at + 1] = 255 * clamp(1 - billow * 1.75)
         this.data[at + 2] = 255 * clamp((wisp - 0.22) / 0.53)
-        this.data[at + 3] = 255
+        this.data[at + 3] = 255 * this.grain[(this.row % SCATTER) * SCATTER + (i % SCATTER)]!
       }
       if (this.row === SIDE - 1) this.texture.needsUpdate = true
     }
@@ -101,6 +125,7 @@ export class Mist implements System {
   private river: U<Vector3> = { value: new Vector3() }
   private about: U<Vector4> = { value: new Vector4() }
   private blown: U<Vector2[]> = { value: PATTERNS.map(() => new Vector2()) }
+  private along: U<Vector2> = { value: new Vector2(1, 0) }
   private spans: U<Vector3[]> = { value: Array.from({ length: 6 }, () => new Vector3()) }
   private plan = programmeAt('m', 0)
 
@@ -133,7 +158,8 @@ export class Mist implements System {
           uMist: this.about,
           uBlown: this.blown,
           uSpans: this.spans,
-          uBridge: { value: new Vector4(-426, 122.5, -897.87, 34) },
+          uAlong: this.along,
+          uBridge: { value: new Vector4(-426, 122.5, -897.87, SHOW_REACH) },
           tBanks: { value: this.banks.texture },
         },
         side: DoubleSide,
@@ -194,11 +220,15 @@ export class Mist implements System {
     this.mesh.geometry.instanceCount = many + (within > 0 ? shells : 0)
     this.about.value.set(THICK * much, much, REACH, this.state.high)
     const t = (f.ms / 1000) % 864000
+    const speed = this.wind.length()
+    const along = this.along.value
+    if (speed > 0.1) along.copy(this.wind).divideScalar(speed)
     PATTERNS.forEach(([size, share], i) => {
       // A breath of air moves it even when the vane hangs still, each layer a little differently
       const e = (this.wind.x * share + 0.15 * (i - 1)) * t
       const s = (this.wind.y * share + 0.12 * (1 - i)) * t
-      this.blown.value[i]!.set((e / size) % 1, (s / size) % 1)
+      if (i === 0) this.blown.value[i]!.set((e / size) % 1, (s / size) % 1)
+      else this.blown.value[i]!.set((((e * along.x + s * along.y) * 0.55) / size) % 1, ((s * along.x - e * along.y) / size) % 1)
     })
     this.lit(f.ms)
   }
@@ -211,7 +241,7 @@ export class Mist implements System {
     spans.value.forEach((v, i) => {
       const u = (i + 0.5) / 6
       lightAt(plan, u, archAt(u, false), tint)
-      v.fromArray(tint).multiplyScalar(0.0042)
+      v.fromArray(tint).multiplyScalar(SHOW)
     })
   }
 

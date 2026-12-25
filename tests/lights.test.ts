@@ -11,7 +11,7 @@ import { floodlights, strings } from '../src/world/Festive'
 import { LampPosts } from '../src/world/LampPosts'
 import { LampField, streetStops } from '../src/world/StreetLights'
 import type { Context, Frame } from '../src/world/World'
-import { again, arrangeLamps, cameraShare, composeTile, decodeLamps, glassColour, GUARD, ledShare, LINEAR, luxAt, poolOf, type LampKind, type LightInfo, type Planes } from '../src/world/lights.decode'
+import { again, arrangeLamps, cameraShare, composeTile, decodeLamps, glassColour, GUARD, ledShare, LINEAR, luxAt, poolOf, poolRadius, type LampKind, type LightInfo, type Planes } from '../src/world/lights.decode'
 
 const cobra: LampKind = { name: 'cobra', h: 8.3, arm: 2, spread: [2.1, 1.35, 0.85, 0.25, 2.6], klm: [5.8, 5.4], size: 0.17, own: 'city', map: 0, cd: [[0.2, 0.42, 0.1, 0.018], [0.22, 0.42, 0.03, 0.0015]] }
 const info: LightInfo = { glow: [], full: [100, 250, 100], cut: 9, amber: [], kinds: [cobra], near: [], city: [] }
@@ -478,6 +478,15 @@ describe.skipIf(!existsSync(published))('the published lamps', () => {
     ]
     for (const [name, klm, u, v, blur, lux] of same) expect(luxAt(light.kinds.find((k) => k.name === name)!, light.cut, klm, u, v, blur)).toBeCloseTo(lux, 2)
   })
+  it('have their wide pools drawn far away where they are floodlights, and only there', () => {
+    const light = JSON.parse(readFileSync('public/data/light/light.json', 'utf8')) as LightInfo
+    expect(light.kinds.filter((k) => poolRadius(k) > 0).map((k) => k.name)).toEqual(['highmast', 'mast', 'tower', 'stadium', 'billboard', 'yardmast'])
+    // Half the light of a mast in a yard of the railway falls within its height.
+    const mast = light.kinds.find((k) => k.name === 'yardmast')!
+    expect(poolRadius(mast)).toBeCloseTo(2 * mast.h, 6)
+    // The pipeline leaves the same lamps out of the coarse map.
+    expect(readFileSync('pipeline/lightmap.py', 'utf8')).toContain('WIDE = np.array([k["size"] > 0.5 for k in KINDS])')
+  })
   it('are amber beside the same interstates for the shaders and for the pipeline', () => {
     const light = JSON.parse(readFileSync('public/data/light/light.json', 'utf8')) as LightInfo
     const glsl = readFileSync('src/render/chunks/mad_lightmap.glsl', 'utf8')
@@ -514,6 +523,23 @@ describe.skipIf(!existsSync(published))('the published lamps', () => {
       }
     }
     expect(boxes).toBe(700)
+  })
+  it('stand in pairs back to back on Riverside Drive, and on high masts in the yards of the railways', () => {
+    const z = gunzipSync(readFileSync(published))
+    const lamps = decodeLamps(z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer)
+    const names = (JSON.parse(readFileSync('public/data/light/light.json', 'utf8')) as LightInfo).kinds.map((k) => k.name)
+    const all = Array.from({ length: lamps.count }, (_, i) => i)
+    const twins = all.filter((i) => names[lamps.kind[i]!] === 'twin')
+    expect(twins.length).toBeGreaterThan(100)
+    for (const i of twins) {
+      // The other lamp of the post looks the other way: half a turn is 128 of 256.
+      const other = twins.filter((j) => j !== i && Math.hypot(lamps.e[j]! - lamps.e[i]!, lamps.n[j]! - lamps.n[i]!) < 0.2)
+      expect(other).toHaveLength(1)
+      expect(Math.abs(Math.abs(lamps.az[other[0]!]! - lamps.az[i]!) - 128)).toBeLessThan(2)
+    }
+    // The light towers of Tennessee Yard, as the laser of 2017 saw them.
+    const yard = all.filter((i) => names[lamps.kind[i]!] === 'yardmast' && Math.hypot(lamps.e[i]! - 14700, lamps.n[i]! + 12800) < 900)
+    expect(yard.length).toBeGreaterThan(15)
   })
   it('stand where Memphis stands', () => {
     const z = gunzipSync(readFileSync(published))

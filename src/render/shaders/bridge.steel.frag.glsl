@@ -253,7 +253,7 @@ void main() {
   // Dust and droppings lie grey on top of dark steel
   albedo = mix(albedo, vec3(0.155, 0.135, 0.128), lie * wear.z * (1.0 - smoothstep(0.08, 0.25, paint.g)) * (0.9 + 0.9 * blotch));
   // On the chords of the two railway bridges rain and sun have left bare rust, brick red
-  albedo = mix(albedo, vec3(0.150, 0.052, 0.040) * (0.8 + 0.4 * blotch), lie * wear.w * (0.7 + 0.3 * blotch));
+  albedo = mix(albedo, vec3(0.108, 0.041, 0.033) * (0.8 + 0.4 * blotch), lie * wear.w * (0.7 + 0.3 * blotch));
   // No two members were painted, washed or bleached alike
   albedo *= 1.0 + wear.z * 0.24 * (fract(seed * 5.77) - 0.5);
   albedo = mix(albedo, albedo * vec3(0.66, 0.74, 0.70), wear.z * falling(0.25, 0.62, blotch) * 0.5);

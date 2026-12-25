@@ -12,9 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from mesh_format import OUT, save_area, save_replaced  # noqa: E402
-from music.kit import Builder, Sheet  # noqa: E402
+from music.kit import KEPT, Builder, Sheet  # noqa: E402
+from music.mown import lawns, outlines  # noqa: E402
 
 CLOSE = 45.0  # metres within which wires, grilles and handwriting are drawn
+BULBS = 2500.0  # the same for strings of bulbs, and what each of them shines with
+CANDELA = 0.45
 
 # Published area: distance at which it loads (None: at once), distance of the fine work, sheets (name, east, north, modules).
 AREAS = {
@@ -63,10 +66,12 @@ def draw(name, east, north, parts):
 
 
 def light(area):
-    """Names the programme that lights the SHOW parts of the area's meshes; a crowd is there only while it runs."""
+    """Names the programme that lights the SHOW parts of the area's meshes; a crowd is there only while it runs. Tells bulbs from meshes."""
     path = OUT / "models" / f"{area}.area.json"
     info = json.loads(path.read_text())
     for m in info["meshes"]:
+        if m["name"].endswith("-bulbs"):
+            m["bulbs"] = CANDELA
         for sheet, show in SHOWS.items():
             if m["name"].startswith(sheet):
                 m["show"] = show
@@ -81,6 +86,7 @@ def build(only=()):
         if only and area not in only:
             continue
         meshes, places, drawn = [], [], {}
+        KEPT.clear()
         for row in sheets:
             S = drawn[row[0]] = draw(*row)
             at = (row[1], 0.0, row[2])
@@ -89,10 +95,12 @@ def build(only=()):
                 host.main.merge(S.main, offset=(S.origin[0] - host.origin[0], 0.0, host.origin[1] - S.origin[1]))
                 S.main = Builder(row[0])
             # No water near by: nothing here needs to be drawn once more for the river's mirror image.
-            meshes += [{"mesh": S.main, "at": at, "reflect": False}, {"mesh": S.fine, "at": at, "fine": True, "near": near}, {"mesh": S.close, "at": at, "fine": True, "near": CLOSE}]
+            meshes += [{"mesh": S.main, "at": at, "reflect": False}, {"mesh": S.fine, "at": at, "fine": True, "near": near}, {"mesh": S.close, "at": at, "fine": True, "near": CLOSE},
+                       {"mesh": S.bulbs, "at": at, "fine": True, "near": BULBS}]
             places += S.places
             plans += S.plans
-        save_area(area, [m for m in meshes if m["mesh"].count], places, near=near, reach=reach, season=SEASONS.get(area))
+        kept = outlines(KEPT + lawns([row[1:3] for row in sheets])) if KEPT else []
+        save_area(area, [m for m in meshes if m["mesh"].count], places, near=near, reach=reach, season=SEASONS.get(area), kept=kept)
         light(area)
     if not only:
         save_replaced("music", plans)

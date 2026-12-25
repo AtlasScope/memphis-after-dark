@@ -10,7 +10,9 @@ uniform vec4 uBand;          // slope strength of each band
 uniform vec2 uWaveDir;       // direction the wind waves run, world xz
 uniform sampler2D tReflect;
 uniform mat4 uReflectMat;
-uniform vec4 uReflect;     // x enabled, y mip count, z pixel angle, w target distance
+uniform vec4 uReflect;     // x enabled, y -, z pixel angle, w target distance
+uniform highp sampler2D tReflectDepth;
+uniform vec3 uReflectDepth; // turns depth back into metres: two terms of the mirror's projection, 1 where depth runs backwards
 uniform sampler2D tFlow;   // RG velocity (m/s, biased), B broken water; low water in the lower half, high water in the upper
 uniform vec4 uFlowRect;    // minimum east and north, one over width and height
 uniform vec4 uFlowInfo;    // x speed scale, y default speed, z maps ready, w share of the high-water field
@@ -26,15 +28,16 @@ vec3 bumps(vec2 p) {
   return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b, c) - a + k * u.yx));
 }
 
-/** Water beaten by propellers: sharp little crests of four sizes. Slope in xy, height in z, 0..1. What is finer than the pixel drops out. */
+/** Water beaten by propellers: billows of four sizes. Slope in xy, height in z, 0..1. What is finer than the pixel drops out. */
 vec3 chop(vec2 p, float pixel) {
-  const vec4 SIZE = vec4(1.9, 0.85, 0.38, 0.17), SHARE = vec4(0.30, 0.32, 0.24, 0.14);
+  const vec4 SIZE = vec4(1.9, 0.85, 0.38, 0.17), SHARE = vec4(0.24, 0.29, 0.27, 0.20);
   p += 1.1 * vec2(vnoise(p * 0.45), vnoise(p.yx * 0.45 + 7.0));
   vec3 sum = vec3(0.0);
   for (int i = 0; i < 4; i++) {
     vec3 n = bumps(p / SIZE[i] + float(i) * vec2(7.3, 12.1));
-    float s = 2.0 * n.x - 1.0, keep = saturate(1.6 - pixel / (SIZE[i] * 0.55));
-    sum += SHARE[i] * vec3(-2.0 * sign(s) * n.yz * keep, mix(0.64, 1.0 - abs(s), keep));
+    // Froth has rounded backs: a hard crease along the crests would look like broken ice.
+    float s = 2.0 * n.x - 1.0, r = sqrt(s * s + 0.022), keep = saturate(1.6 - pixel / (SIZE[i] * 0.55));
+    sum += SHARE[i] * vec3(-2.0 * s / r * n.yz * keep, mix(0.64, 1.09 - r, keep));
   }
   return sum;
 }
@@ -97,13 +100,13 @@ uniform vec3 uMud;
 in vec3 vWorld;
 out vec4 outColor;
 
-const vec4 TILE = vec4(4.3, 11.0, 29.0, 83.0); // metres covered by one copy of the wave texture, per band
+const vec4 TILE = vec4(6.6, 17.0, 44.0, 127.0); // metres covered by one copy of the wave texture, per band
 
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 
-/** Mean slope (xy) and mean squared slope (z) of one band over the pixel. */
-vec3 band(vec2 p, vec2 dx, vec2 dy, mat2 r, float size, float travel, float gain) {
-  vec4 s = textureGrad(tWaves, (p * r) / size - vec2(travel, 0.0), (dx * r) / size, (dy * r) / size);
+/** Mean slope (xy) and mean squared slope (z) of one band over the pixel. `from` is the corner of the pattern to begin at. */
+vec3 band(vec2 p, vec2 dx, vec2 dy, mat2 r, float size, vec2 from, float travel, float gain) {
+  vec4 s = textureGrad(tWaves, (p * r) / size + from - vec2(travel, 0.0), (dx * r) / size, (dy * r) / size);
   return vec3(r * s.xy * gain, s.z * gain * gain);
 }
 
@@ -114,6 +117,9 @@ float advect(vec2 p, vec2 vel, float period, out vec2 a0, out vec2 a1) {
   a1 = p - vel * (f1 - 0.5) * period + vec2(371.0, 113.0);
   return 1.0 - abs(2.0 * f0 - 1.0);
 }
+
+/** Where in the wave pattern a restart begins (xy) and how far its waves turn aside (z). Eight hours of restarts, then again. */
+vec3 cut(float n) { n = mod(n, 3600.0); return vec3(hash12(vec2(n, 3.0)), hash12(vec2(n, 11.0)), hash12(vec2(n, 23.0)) - 0.5); }
 
 void main() {
   vec3 world = vWorld;
@@ -174,14 +180,23 @@ void main() {
   float beaten = saturate(wk.g * 1.4);
   ripple *= 1.0 - 0.7 * saturate(wk.r) * (1.0 - beaten);
 
-  w0 = advect(p, vel, 16.0, a0, a1);
+  // Short waves live for seconds. Each stretch of river starts its copies at its own time, and every start takes another cut of
+  // the pattern and another direction: moonlight would show the grid if all copies were alike.
+  float when = uTime / 8.0 + 3.0 * vnoise(p / 140.0), f0 = fract(when), f1 = fract(when + 0.5);
+  a0 = p - vel * (f0 - 0.5) * 8.0;
+  a1 = p - vel * (f1 - 0.5) * 8.0 + vec2(371.0, 113.0);
+  w0 = 1.0 - abs(2.0 * f0 - 1.0);
   float w1 = 1.0 - w0;
+  vec3 k0 = cut(floor(when)), k1 = cut(floor(when + 0.5) + 1800.0);
   float base = atan(uWaveDir.y, uWaveDir.x);
-  mat2 r0 = turn(base + 0.35), r1 = turn(base - 0.42), r2 = turn(base + 0.18), r3 = turn(base - 0.75);
-  vec3 s0 = band(a0, dx, dy, r0, TILE.x, uScroll.x, uBand.x * ripple) * w0 + band(a1, dx, dy, r0, TILE.x, uScroll.x, uBand.x * ripple) * w1;
-  vec3 s1 = band(a0, dx, dy, r1, TILE.y, uScroll.y, uBand.y * ripple) * w0 + band(a1, dx, dy, r1, TILE.y, uScroll.y, uBand.y * ripple) * w1;
-  vec3 s2 = band(p, dx, dy, r2, TILE.z, uScroll.z, uBand.z);
-  vec3 s3 = band(p, dx, dy, r3, TILE.w, uScroll.w, uBand.w);
+  mat2 r2 = turn(base + 0.18), r3 = turn(base - 0.75);
+  vec3 s0 = band(a0, dx, dy, turn(base + 0.35 + 0.7 * k0.z), TILE.x, k0.xy, uScroll.x, uBand.x * ripple) * w0
+          + band(a1, dx, dy, turn(base + 0.35 + 0.7 * k1.z), TILE.x, k1.xy, uScroll.x, uBand.x * ripple) * w1;
+  vec3 s1 = band(a0, dx, dy, turn(base - 0.42 - 0.6 * k0.z), TILE.y, k0.yx, uScroll.y, uBand.y * ripple) * w0
+          + band(a1, dx, dy, turn(base - 0.42 - 0.6 * k1.z), TILE.y, k1.yx, uScroll.y, uBand.y * ripple) * w1;
+  vec2 sway = (c1.rg - 0.5) * vec2(26.0, 19.0);
+  vec3 s2 = band(p + sway, dx, dy, r2, TILE.z, vec2(0.0), uScroll.z, uBand.z);
+  vec3 s3 = band(p - sway.yx, dx, dy, r3, TILE.w, vec2(0.0), uScroll.w, uBand.w);
   // Cross-fading two copies lowers the slopes a little in the middle of the blend; make that up.
   float keep = 1.0 / sqrt(w0 * w0 + w1 * w1);
   s0.xy *= keep; s1.xy *= keep;
@@ -194,12 +209,12 @@ void main() {
   float wash = 0.0;                      // share of the pixel that foam covers
   vec3 beat = vec3(0.0, 0.0, 0.82);      // slope and height of the chop under it
   if (wk.g > 0.004) {
-    // White gathers on the crests of the chop. With less of it only the highest strings are left.
-    float pixel = sqrt(length(dx) * length(dy)), high = 0.90 - 0.50 * pow(wk.g, 0.85);
+    // White gathers on the crests of the chop and thins out down their sides. With less of it only the highest strings are left.
+    float pixel = sqrt(length(dx) * length(dy)), high = 0.95 - 0.70 * pow(wk.g, 0.9);
     beat = mix(chop(a1, pixel), chop(a0, pixel), w0);
     float web = beat.z * 0.8 + 0.2 * mix(vnoise(a1 * 0.7 + 31.0), vnoise(a0 * 0.7 + 31.0), w0);
-    wash = mix(smoothstep(0.1, 1.12, wk.g) * 0.95, smoothstep(high - 0.05, high + 0.15, web), saturate(1.6 - pixel / 0.55));
-    slope += beat.xy * 0.24 * beaten;
+    wash = mix(smoothstep(0.1, 1.12, wk.g) * 0.95, pow(smoothstep(high - 0.13, high + 0.25, web), 1.25), saturate(1.6 - pixel / 0.55));
+    slope += beat.xy * 0.17 * max(beaten, 0.8 * smoothstep(0.5, 1.0, wk.r));
   }
 
   vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -209,11 +224,12 @@ void main() {
 
   // Reflection: taps spread along the line of sight. Slopes that lean away from the viewer show less of themselves.
   vec2 toward = normalize(V.xz + 1e-5);
-  float jitter = fract(s0.x * 37.0 + s1.y * 23.0) - 0.5;
+  // Waves draw a lamp out into a column: long towards the eye, and the lower one looks the slimmer. Each tap reaches to the next.
+  vec2 blur = max(vec2(2.4 * max(V.y, 0.02), 8.0 / float(TAPS)) * sigma / uReflect.z, 1.0);
   vec3 refl = vec3(0.0);
-  float wsum = 0.0;
+  float wsum = 0.0, here = (uReflectMat * vec4(world, 1.0)).w;
   for (int i = 0; i < TAPS; i++) {
-    float g = ((float(i) + 0.5 + jitter * 0.9) / float(TAPS) * 2.0 - 1.0) * 2.0;
+    float g = ((float(i) + 0.5) / float(TAPS) * 2.0 - 1.0) * 2.0;
     vec2 sl = slope - toward * g * sigma;
     vec3 n = normalize(vec3(-sl.x, 1.0, -sl.y));
     float seen = max(dot(n, V), 0.0) / n.y;
@@ -229,9 +245,12 @@ void main() {
       vec2 ed = abs(uv - 0.5);
       float inside = (1.0 - smoothstep(0.46, 0.5, ed.x)) * (1.0 - smoothstep(0.46, 0.5, ed.y)) * step(0.0, q.w);
       if (inside > 0.0) {
-        float spread = sigma * 2.0 * 2.0 / float(TAPS) * 1.2;
-        float lod = clamp(log2(max(spread / uReflect.z, 1.0)), 0.0, uReflect.y);
-        c = mix(c, textureLod(tReflect, uv, lod).rgb, inside);
+        // What stands nearer than this spot, a boat in front of it, cannot be mirrored here.
+        float d = textureLod(tReflectDepth, uv, 0.0).r;
+        float metres = uReflectDepth.y / ((uReflectDepth.z > 0.5 ? d : d * 2.0 - 1.0) + uReflectDepth.x);
+        inside *= smoothstep(0.9, 1.0, metres / here);
+        vec2 texel = blur / vec2(textureSize(tReflect, 0));
+        c = mix(c, textureGrad(tReflect, uv, vec2(texel.x, 0.0), vec2(0.0, texel.y)).rgb, inside);
       }
     }
 #endif
@@ -257,16 +276,25 @@ void main() {
   vec4 lamps = lightTexel(p);
   E += (lampLight(lamps) + warmLight(lamps) * vec3(1.0, 0.78, 0.52)) * uExposure * powerAt(p);
   E += (deckLight.x * vec3(0.92, 1.0, 1.02) + deckLight.y * vec3(1.0, 0.72, 0.42)) * uExposure;
+  for (int i = 0; i < 2; i++) {
+    if (uBeamAt[i].w <= 0.0) continue; // searchlights of tows
+    vec3 to = uBeamAt[i].xyz - world;
+    float r2 = dot(to, to);
+    to /= sqrt(r2);
+    E += vec3(0.86, 0.95, 1.10) * uBeamAt[i].w * smoothstep(uBeamTo[i].w, 1.0, dot(-to, uBeamTo[i].xyz)) / r2 * max(to.y, 0.0) * uExposure;
+  }
   float silt = ((c0.r - 0.5) * 0.22 + (c1.r - 0.5) * 0.26) * (1.0 - slack);
   vec3 body = mix(uMud, mix(uHarbour, uMud * 0.8, overbank * 0.75), slack) * (1.0 + silt + 0.25 * wk.r + 0.2 * turb) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), saturate(silt * 2.0 + 0.5)) * E / PI;
   // Air beaten into the water lightens it, and the troughs of the chop lie in their own shade.
-  float milk = saturate(wk.g * 1.2), shade = 0.18 + 1.0 * beat.z;
+  float milk = saturate(wk.g * 1.2), shade = 0.36 + 0.78 * beat.z;
   body = mix(body, vec3(0.33, 0.285, 0.215) * E / PI, 0.8 * milk) * mix(1.0, shade, milk);
   float foam = saturate(wash + turb * 0.22 * smoothstep(0.62, 0.95, c0.r + (c1.g - 0.5) * 0.3));
   float white = max(foam * 0.7, wash * 0.95);
-  vec3 crest = normalize(vec3(-slope.x - beat.x * 0.47, 1.0, -slope.y - beat.y * 0.47));
+  vec3 crest = normalize(vec3(-slope.x - beat.x * 0.36, 1.0, -slope.y - beat.y * 0.36));
   vec3 Ef = E * (0.72 + 0.28 * crest.y) + uKeyColor * (max(dot(crest, uKeyDir), 0.0) - max(uKeyDir.y, 0.0)) * sh * uExposure;
   vec3 col = mix(body, mix(vec3(0.42, 0.365, 0.28), vec3(0.70, 0.665, 0.59), wash) * max(Ef, E * 0.2) / PI * shade, white);
-  col = col * (1.0 - F * (1.0 - wash)) + refl * F * (1.0 - white) + spec * (1.0 - foam);
+  // Bubbles and their film break the mirror up between the flecks, too.
+  F *= 1.0 - 0.8 * milk;
+  col = col * (1.0 - F * (1.0 - wash)) + refl * F * (1.0 - white) + spec * (1.0 - foam) * (1.0 - 0.8 * milk);
   outColor = vec4(applyAtmosphere(col, world), 1.0);
 }

@@ -1,5 +1,6 @@
 /** What the interface needs from the application around it. The lab page used for design work provides a stand-in. */
 import type { Ray, Vector3 } from 'three'
+import type { Live } from '../app/live'
 import type { Session } from '../app/Session'
 import type { SoundEngine } from '../sound/types'
 import type { Tier } from '../render/quality'
@@ -27,6 +28,8 @@ export interface Host {
   photo(o: { scale: number; caption: boolean }): Promise<void>
   /** Address of exactly this view and moment. */
   link(): string
+  /** Asks the public services how river and weather stand at this minute. Only ever on a visitor's request. */
+  ask(): Promise<Live>
   readonly quality: {
     readonly tier: Tier
     /** True when the visitor chose the tier; otherwise it was guessed and adapts. */

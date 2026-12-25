@@ -4,12 +4,15 @@ Seats are flat things 36 to 66 cm above what lies round them and no wider than a
 metre high. Which way somebody sits follows from the back of the bench, from a table in front of it, or, where there is
 neither, from what the place looks at. A few places are written down by hand, each with its reason.
 """
+import warnings
+
 import numpy as np
 import shapely
 from scipy.ndimage import distance_transform_edt, gaussian_filter, grey_opening, label
 
 from common import GAUGE_ZERO
 
+warnings.filterwarnings("ignore", "All-NaN")  # at the rim of a zone there is nothing to compare with
 AREAS = ["beale", "arena", "main", "southmain", "river", "bridge", "mudisland", "north", "medical", "overton", "square", "cooper", "crosstown", "stax", "graceland"]
 WHAT = ["bench", "table", "rail", "view", "lawn", "quiet", "fish", "busk", "watch"]
 CELL = 0.1

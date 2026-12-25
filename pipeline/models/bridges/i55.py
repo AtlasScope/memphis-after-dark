@@ -230,6 +230,19 @@ def sway(site):
     return upright, leaning, piers
 
 
+def cut(g, road):
+    """Splits members at the underside of the slab: what hangs below it sees far less of the sky."""
+    m = np.array(g["members"], float)
+    down = m[:, 4] < m[:, 1]
+    m[down] = m[down][:, [3, 4, 5, 0, 1, 2]]
+    at = road(L.to_uv(m[:, :3])[0]) - 0.35
+    k = (m[:, 1] < at - 0.5) & (m[:, 4] > at + 0.5)
+    t = ((at - m[:, 1]) / np.where(k, m[:, 4] - m[:, 1], 1.0))[:, None]
+    mid = m[:, :3] + (m[:, 3:] - m[:, :3]) * t
+    over = np.where(k[:, None], np.c_[mid, m[:, 3:]], m)
+    return [{**g, "members": over}, {**g, "name": g["name"] + "_foot", "members": np.c_[m[:, :3], mid][k]}]
+
+
 def floor(site, k, drop):
     """What carries the road, from a photograph taken on the river in 2023: floor beams that fill the room between the slab
     and the lower chord, stringers, brackets outside for the sidewalks, and between the chords bracing like a row of Ks.
@@ -250,7 +263,7 @@ def floor(site, k, drop):
     for x in np.linspace(-7.6, 7.6, 9):
         s.bars(at(c, x, -0.58), at(d, x, -0.58), T3, 0.25, 0.6, shape=IBEAM, cls=MINOR, **dark)
     for side in (1, -1):
-        s.bars(at(b, side * 0.6, -2.24), at(a, side * 7.75, -2.24, 0.55), UP, 0.3, 0.32, shape=IBEAM, paint=P, cls=MINOR, under=True)
+        s.bars(at(b, side * 0.6, -2.24), at(a, side * 7.75, -2.24, 0.55), UP, 0.3, 0.32, paint="brace_brown", cls=MINOR, under=True)
         # Level plates hold them at the chord and at the middle of the beam
         for i in a:
             ring_ = [at(i, side * x, -2.41, du) for x, du in ((8.3, -0.75), (8.3, 1.0), (7.75, 1.0), (7.35, 0.75), (7.35, -0.5), (7.75, -0.75))]
@@ -259,10 +272,10 @@ def floor(site, k, drop):
             # Brackets: a plate from the truss to the channel at the edge of the sidewalk, its lower side sloping
             ring_ = [at(i, side * x, h + drop) for x, h in ((8.9, -0.06), (10.42, -0.06), (10.42, -0.42), (8.9, -1.56 - drop))]
             q.raw(ring_, A3, [[p, r, 0.76, 0.75] for p, r in ((-0.7, 0.7), (0.7, 0.7), (0.7, 0.3), (-0.7, -0.7))], outward_fan(np.array(ring_), A3), PLATE, "floor_steel")
-        s.bars(at(every, side * 10.42, -0.42 + drop), at(every, side * 8.9, -1.56), A3, 0.3, 0.03, cls=FINE, **dark)
-        s.bars(at(a, side * 9.7, -0.24 + drop), at(b, side * 9.7, -0.24 + drop), T3, 0.2, 0.36, shape=IBEAM, cls=FINE, **dark)
+        s.bars(at(every, side * 10.42, -0.42 + drop), at(every, side * 8.9, -1.56), A3, 0.3, 0.04, paint=P, cls=FINE, under=True)
+        s.bars(at(c, side * 9.7, -0.24 + drop), at(d, side * 9.7, -0.24 + drop), T3, 0.2, 0.36, shape=IBEAM, cls=FINE, **dark)
         # Two pipes run along the middle, through a sleeve in every beam
-        s.bars(at(a, 0.45 + side * 0.14, -1.5), at(b, 0.45 + side * 0.14, -1.5), UP, 0.16, 0.16, shape=ROUND, cls=FINE, **dark)
+        s.bars(at(c, 0.45 + side * 0.14, -1.5), at(d, 0.45 + side * 0.14, -1.5), UP, 0.16, 0.16, shape=ROUND, cls=FINE, **dark)
     for i in b:
         ring_ = [at(i, x, -2.41, du) for x, du in ((-1.1, 0.0), (1.1, 0.0), (0.9, -0.55), (-0.9, -0.55))]
         q.raw(ring_, -UP, [[p, r, 1.1, 0.3] for p, r in ((-1.0, 0.25), (1.0, 0.25), (0.8, -0.25), (-0.8, -0.25))], outward_fan(np.array(ring_), -UP), PLATE, P)
@@ -294,6 +307,11 @@ def arkansas(site):
             groups_ += [{**g, "members": m[~k]}, {**g, "name": "posts", "members": m[k]}]
         else:
             groups_.append(g)
+    line_ = L.i55()[:, 0]
+    road = lambda x: np.interp(x, L.to_uv(line_)[0], line_[:, 1])
+    groups_ = [h for g in groups_ for h in (cut(g, road) if g["name"] in ("verticals", "posts", "diagonals", "pier_posts", "end_posts") else [g])]
+    for name in ("verticals", "posts", "diagonals", "pier_posts", "end_posts"):
+        table[name + "_foot"] = dict(table[name], pat=(RIVETED,) * 3, cls=MINOR)
     inner = lambda name, mid: (name == "approach_girders") & (np.abs(L.to_uv(mid)[1] - MIDDLE) < 5.0)
     groups(site, {**I, "members": groups_}, table, {"t": T3, "x": A3, "h": UP}, under=inner)
     # Gussets where diagonals meet the chords. They stand between the plates of the chord and the faces of the diagonals, so
@@ -325,12 +343,12 @@ def arkansas(site):
     wr = float(np.linalg.norm((r - c)[0, [0, 2]]))
     wl = float(np.linalg.norm((c - l)[0, [0, 2]]))
     # Curb and sidewalk; along its edge a channel of steel carries a narrow ledge of concrete with the railing
-    right = [[wr, 0.0], [wr, 0.8], [wr + 0.3, 0.8], [wr + 0.3, 0.2], [wr + 2.55, 0.2], [wr + 2.55, 0.32], [wr + 2.8, 0.32], [wr + 2.8, 0.17], [wr + 2.74, 0.17], [wr + 2.74, -0.42], [wr + 2.62, -0.42], [wr + 2.62, -0.06], [wr + 0.2, -0.06], [wr + 0.2, -0.45]]
+    right = [[wr, 0.0], [wr + 0.02, 0.08], [wr + 0.17, 0.33], [wr + 0.22, 0.82], [wr + 0.38, 0.82], [wr + 0.38, 0.2], [wr + 2.55, 0.2], [wr + 2.55, 0.32], [wr + 2.8, 0.32], [wr + 2.8, 0.17], [wr + 2.74, 0.17], [wr + 2.74, -0.42], [wr + 2.62, -0.42], [wr + 2.62, -0.06], [wr + 0.2, -0.06], [wr + 0.2, -0.45]]
     left = [[-a - (wl - wr), b] for a, b in right[::-1]]
     drop = r[:, 1] - c[:, 1]
     # The curbs are washed by traffic; what lies behind them has not been swept for decades
-    dirt = ["deck_concrete", "deck_concrete", *["sidewalk_old"] * 4, "deck_edge", "deck_edge", "edge_steel", "edge_steel", "floor_steel", "slab_under", "slab_under"]
-    mats = [CONCRETE] * 8 + [PAINTED] * 3 + [CONCRETE] * 2
+    dirt = [*["deck_concrete"] * 4, *["sidewalk_old"] * 4, "deck_edge", "deck_edge", "edge_steel", "edge_steel", "floor_steel", "slab_under", "slab_under"]
+    mats = [CONCRETE] * 10 + [PAINTED] * 3 + [CONCRETE] * 2
     for prof, colours, what in ((right, dirt, mats), (left, dirt[::-1], mats[::-1])):
         pr = np.broadcast_to(np.array(prof, float), (len(c), len(prof), 2)).copy()
         pr[..., 1] += drop[:, None]
@@ -344,8 +362,6 @@ def arkansas(site):
         s.bars(p[:-1] + UP * 0.88, p[1:] + UP * 0.88, UP, 0.14, 0.14, shape=ROUND, paint="railing_old", cls=MINOR)
         z = L.resample(np.stack([p, rt[long]], 1), 2.15)
         s.bars(z[:, 0], z[:, 0] + UP * 0.86, z[:, 1], 0.10, 0.17, paint="railing_old", cls=FINE)
-        p = (c + rt * side * ((wr if side > 0 else wl) + 0.15) + UP * (drop[:, None] + 0.8))[long]
-        s.bars(p[:-1] + UP * 0.14, p[1:] + UP * 0.14, rt[long][:-1], 0.08, 0.28, shape=SCREEN, pat=(POSTS,) * 3, period=2.2, paint=P, cls=MINOR)
     floor(site, k, float(drop[0]))
     # East abutment: a wall below the end of the trusses and two curved wings with parapets that end in square posts
     e = I["east_abutment"]
@@ -390,9 +406,18 @@ def arkansas(site):
     site.signs.append(["arkansas_blue", L.uv(446.72, -81.2, y + 5.12).tolist(), (T3 * 5.15).tolist(), [0, 3.68, 0]])
     for x in (-80.4, -78.6, -76.8):
         s.bars([L.uv(446.85, x, y + 5.2)], [L.uv(446.85, x, y + 8.7)], A3, 0.06, 0.09, paint="galvanised", cls=CLOSE)
-    for sign in ("red", "green"):
-        for x in I["lights"]["navigation"][sign]:
-            site.light(sign, x, 0, 1)
+    # A photograph taken by day shows the red lamp of the third pier under the edge of the sidewalk, 2.9 m below the road.
+    # The survey, working from a photograph by night, had it as much too low, and so probably the green ones
+    for u in piers:
+        for v in (-72.1, -93.5):
+            y = float(np.interp(u, uu, c[:, 1]))
+            s.bars([L.uv(u, v, y - 0.4)], [L.uv(u, v, y - 2.7)], A3, 0.06, 0.06, shape=ROUND, paint="galvanised", cls=CLOSE)
+            s.bars([L.uv(u, v, y - 2.7)], [L.uv(u, v, y - 3.05)], A3, 0.22, 0.22, shape=ROUND, paint="signal_black", cls=CLOSE)
+            site.light("red", L.uv(u, v, y - 2.9), 0, 1)
+    for x in I["lights"]["navigation"]["green"]:
+        s.bars([np.array(x) + UP * 3.9], [np.array(x) + UP * 3.1], A3, 0.06, 0.06, shape=ROUND, paint="galvanised", cls=CLOSE)
+        s.bars([np.array(x) + UP * 3.1], [np.array(x) + UP * 2.75], A3, 0.22, 0.22, shape=ROUND, paint="signal_black", cls=CLOSE)
+        site.light("green", np.array(x) + UP * 2.9, 0, 1)
 
 
 def build(site):

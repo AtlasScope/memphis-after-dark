@@ -60,7 +60,7 @@ def _window(f, c, w, h0, h1, rise, rails, hood=None, glass=STAINED, deep=0.2, li
     hood: width and foot of the ring of rough stones over it."""
     g = gothic(c, w, h0, h1, rise)
     pane = g.buffer(-0.08)
-    f.sheet(pane, -deep + 0.012, **glass)
+    f.sheet(g, -deep + 0.012, **glass)  # goes on behind the frame, which stands free of it
     _leads(f, pane, -deep + 0.02, *((0.17, 0.27) if lights == 2 else (0.1, None)), **CAME)
     bars = [shapely.box(c - 0.032, h0, c + 0.032, h1)] * (lights - 1) + [shapely.box(c - w, y - t, c + w, y + t) for y, t in rails]
     f.sheet(shapely.union_all([g.difference(pane), shapely.union_all(bars).intersection(g)]), -deep + 0.07, **CREAM)
@@ -103,7 +103,7 @@ def _nave(p):
         a, c = (-1.0, L + 0.55) if f.t[1] > 0 else (-0.55, L + 1.0)
         f.blocks([(a, c, 9.28, 9.56)], 0.62, 0.5, faces="flrb", **BOARD)
         f.blocks([(a, c, 9.34, 9.34)], 0.5, 0.0, faces="b", **BOARD)
-        f.blocks([(a, c, 9.56, 9.79)], 0.74, 0.6, faces="flrtb", **paint(62, 54, 47))
+        f.blocks([(a, c, 9.56, 9.79)], 0.74, 0.6, faces="flrtbi", **paint(62, 54, 47))
         x = end + 0.75 * (1 if end < 1 else -1)
         d.tube([f.at(x, 9.3, 0.55), f.at(x, 8.9, 0.14), f.at(x, -0.2, 0.14)], 0.055, sides=5, caps=False, **CREAM)
     lo = top - 0.62 * FALL
@@ -115,7 +115,7 @@ def _nave(p):
             P = lambda q, v_, drop: up((q[0], v_), q[1] - drop)
             turn = -1 if (e > 0) == north else 1
             quads(b, [[P(foot, v, 0.36), P(ridge, v, 0.36), P(ridge, v, 0.0), P(foot, v, 0.0)][::-turn]], **BOARD)
-            quads(b, [[P(foot, v, 0.36), P(ridge, v, 0.36), P(ridge, wall, 0.36), P(foot, wall, 0.36)][::turn]], **BOARD)
+            quads(b, [[P(foot, v, 0.36), P(ridge, v, 0.36), P(ridge, wall, 0.36), P(foot, wall, 0.36)][::turn], [P(foot, v, 0.36), P(foot, wall, 0.36), P(foot, wall, 0.0), P(foot, v, 0.0)][::turn]], **BOARD)
     for f in (p.face((W0, S0), (E0, S0)), p.face((E0, N0), (W0, N0))):
         n = 15
         for e in (-1, 1):

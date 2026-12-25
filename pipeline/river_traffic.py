@@ -25,6 +25,7 @@ from scipy.ndimage import gaussian_filter1d
 
 from common import OUT, RAW, gz, to_local
 from river_afloat import Water, ease_off
+from river_apart import Body, keep_apart
 from river_landing import berth, moor
 from river_places import piers, places
 from river_tows import MODELS, compose, outline_of, smaller
@@ -268,6 +269,25 @@ def shifts(v):
     return [p for p in out if len(p["t"]) >= 4]
 
 
+def compass(v):
+    """Some boats send a heading that is off by a constant, because the instrument was never set to the bow, or one that has
+    nothing to do with where they go. The first is put right by the courses she makes at speed, the second is not used."""
+    k = np.flatnonzero((v["sog"] > 1.5) & np.isfinite(v["hdg"]) & np.isfinite(v["cog"]))
+    if len(k) < 20:
+        return v
+    off = np.radians(v["hdg"][k]) - v["cog"][k]
+    mean = math.atan2(np.median(np.sin(off)), np.median(np.cos(off)))
+    along = np.abs((np.degrees(off) + 90) % 180 - 90)  # going astern is no fault
+    fits = np.abs((np.degrees(off - mean) + 180) % 360 - 180) < 30
+    if abs(mean) > 0.6 and fits.mean() > 0.8:
+        print(f"  {v['name'] or 'a boat'}: her heading is put right by {-math.degrees(mean):.0f} degrees")
+        return {**v, "hdg": (v["hdg"] - math.degrees(mean)) % 360}
+    if (along < 40).mean() < 0.65:
+        print(f"  {v['name'] or 'a boat'}: her heading is not used")
+        return {**v, "hdg": np.full(len(v["hdg"]), np.nan)}
+    return v
+
+
 def smooth(v, line, water):
     """A dense path every STEP seconds: time, east, north, speeds, and the heading in unwrapped degrees where it was sent."""
     t, e, n = v["t"].astype(float), v["e"], v["n"]
@@ -397,17 +417,23 @@ def settle(path):
 
 
 def calm(path, reach):
-    """The head of a long tow comes around slowly: its heading is eased until the head moves sideways at 2.5 m/s at most.
-    Returns over how many steps that had to be done."""
-    h = path["h"]
-    for sigma in (0, 1.5, 3, 6, 10, 16, 24):
-        path["h"] = gaussian_filter1d(h, sigma, mode="nearest") if sigma else h
-        if np.abs(np.gradient(np.radians(path["h"]), STEP)).max() * reach < 2.5:
+    """The head of a long tow comes around slowly: where it would move sideways faster than 2.5 m/s its heading is eased, there
+    and not elsewhere. Returns over how many steps that had to be done."""
+    wide = 0
+    for sigma in (1, 1.5, 3, 6, 10, 16, 24):
+        fast = np.abs(np.diff(np.radians(path["h"]))) / STEP * reach > 2.5
+        if not fast.any():
             break
-    return sigma
+        wide, at = sigma, np.flatnonzero(fast)
+        k = np.arange(len(path["h"]))
+        i = np.searchsorted(at, k)
+        away = np.minimum(np.abs(k - at[np.clip(i - 1, 0, None)]), np.abs(at[np.clip(i, None, len(at) - 1)] - k))
+        share = np.clip(2 - away / (3 * sigma), 0, 1)
+        path["h"] = path["h"] + (gaussian_filter1d(path["h"], sigma, mode="nearest") - path["h"]) * share * share * (3 - 2 * share)
+    return wide
 
 
-def headings(path, flow):
+def headings(path, flow, long):
     """Where no heading was sent: the bow points where the boat drives through the water, not where the river carries her."""
     we, wn = path["ve"] - flow[:, 0], path["vn"] - flow[:, 1]
     through = np.hypot(we, wn)
@@ -423,10 +449,23 @@ def headings(path, flow):
         return
     i = np.flatnonzero(known)
     un = np.degrees(np.unwrap(np.radians(h[i])))
-    path["h"] = np.interp(np.arange(len(h)), i, un)
-    kernel = np.hanning(17)
-    pad = np.pad(path["h"], 8, mode="edge")
-    path["h"] = np.convolve(pad, kernel / kernel.sum(), "valid")
+    # A small boat turns within seconds, a towboat takes minutes.
+    path["h"] = gaussian_filter1d(np.interp(np.arange(len(h)), i, un), 0.8 if long < 15 else 3, mode="nearest")
+
+
+def lean(path, flow, slip):
+    """A hull goes ahead or astern through the water and slips sideways a little, by `slip` metres a second at most. Where the
+    heading says otherwise it lags behind the turn or was sent wrong, and gives in to the way she makes."""
+    we, wn = path["ve"] - flow[:, 0], path["vn"] - flow[:, 1]
+    through = np.hypot(we, wn)
+    aim = np.degrees(np.arctan2(we, wn))
+    off = (path["h"] - aim + 180) % 360 - 180
+    most = np.degrees(np.arcsin(np.minimum(1, slip / np.maximum(through, slip))))
+    # Nobody backs at more than two metres a second for long.
+    astern = (np.abs(off) > 90) & (gaussian_filter1d(through, 4, mode="nearest") < 2.2)
+    from_line = np.where(astern, (off + 360) % 360 - 180, off)
+    fix = np.clip(from_line, -most, most) - from_line
+    path["h"] = path["h"] + gaussian_filter1d(np.where(through > slip, fix, 0), 1.2, mode="nearest")
 
 
 # ---------------------------------------------------------------- one evening
@@ -493,9 +532,13 @@ def clear_piers(path, tow, pier_list):
     return worst
 
 
-def knots(path, near=0.9, turn=0.35):
-    """The fewest times from which cubic pieces give the dense path back within a metre and a third of a degree."""
+def knots(path, near=0.9, turn=0.35, reach=0.0):
+    """The fewest times from which cubic pieces give the dense path back within a metre and a third of a degree. Beside another
+    hull half a metre has to do, at the head of the tow as well."""
     t, n = path["t"], len(path["t"])
+    close = path.get("close", np.zeros(n, bool))
+    near = np.where(close, min(near, 0.5), near)
+    turn = np.where(close, min(turn, max(0.12, math.degrees(0.6 / max(reach, 1)))), turn)
     fixed = sorted({0, n - 1, *(int(np.searchsorted(t, at)) for at in path.get("meets", ()))})
     keep = set(fixed)
     stack = list(zip(fixed[:-1], fixed[1:], strict=True))
@@ -512,7 +555,7 @@ def knots(path, near=0.9, turn=0.35):
             q = h00 * path[p][a] + h10 * h * path[v][a] + h01 * path[p][b] + h11 * h * path[v][b]
             gap = np.maximum(gap, np.abs(q - path[p][k]))
         lag = np.abs(path["h"][a] + (path["h"][b] - path["h"][a]) * u - path["h"][k])
-        score = np.maximum(gap / near, lag / turn)
+        score = np.maximum(gap / near[k], lag / turn[k])
         if score.max() > 1 or h > 3600 and not path["still"][a:b].all():
             m = a + 1 + int(np.argmax(score)) if score.max() > 1 else (a + b) // 2
             keep.add(m)
@@ -558,7 +601,7 @@ def build(day, line, gates, pier_list, landings):
         for key in ("t", "e", "n", "sog", "cog", "hdg"):
             v[key] = v[key][inside]
         v["roam"], v["boat"] = np.hypot(np.ptp(v["e"]), np.ptp(v["n"])), len(known)
-        known += [part for whole in pieces(v, water) for part in shifts(whole)]
+        known += [part for whole in pieces(compass(v), water) for part in shifts(whole)]
     done = []
     for v in known:
         path = smooth(v, line, water)
@@ -572,8 +615,8 @@ def build(day, line, gates, pier_list, landings):
         path = window(path, begin, end)
         if path is None:
             continue
-        current = flow.at(path["e"], path["n"])
-        headings(path, current)
+        path["flow"] = current = flow.at(path["e"], path["n"])
+        headings(path, current, v["length"])
         m, s = crossing(path, line, gates["m"]), crossing(path, line, gates["south"])
         through = np.hypot(path["ve"] - current[:, 0], path["vn"] - current[:, 1])
         going = ~path["still"] & (np.hypot(path["ve"], path["vn"]) > 0.8)
@@ -591,7 +634,11 @@ def build(day, line, gates, pier_list, landings):
                 break
             smaller(craft)
             outline = outline_of(craft)
-        calm(path, outline[0])
+        long = MODELS[craft["model"]]["length"] * craft["scale"]
+        if craft["kind"] != "dredge":  # she hauls herself sideways over the bar with cables
+            lean(path, current, 1.7 if "tow" in craft else 0.9)
+        # Without barges nobody spins faster than her own length and engines allow.
+        calm(path, max(outline[0], long * 2))
         home = berth(landings, day, v["name"], stage) if craft["kind"] == "excursion" else None
         recorded = path["e"].copy(), path["n"].copy()
         # The dredge works where the survey still shows the bar that she is taking away.
@@ -614,11 +661,19 @@ def build(day, line, gates, pier_list, landings):
         if at:
             done[-1][1].setdefault("joins", [None, None])[1] = round(at - begin)
             craft["joins"] = [round(at - begin), None]
-        done.append((v, craft, path, current, round(pace * 3.6, 1)))
-    for v, craft, path, current, pace in done:
+        done.append((v, craft, path, round(pace * 3.6, 1)))
+    chains = {}
+    for row in done:
+        chains.setdefault(len(chains) if row[1].get("joins", [None])[0] is None else len(chains) - 1, []).append(row)
+    around = [chain for chain in chains.values() if come_round(chain, begin, end)]
+    part_company(day, done, pier_list, water)
+    for chain in around:
+        lay_back(chain, 25)
+    for v, craft, path, pace in done:
         # Harbour tugs shuffle about all day; a boat's width of tolerance is enough for them.
-        k = knots(path) if craft["kind"] == "towboat" and craft["way"] else knots(path, 2.5, 2.0)
-        table = np.c_[path["t"][k] - begin, path["e"][k] * 4, path["n"][k] * 4, path["ve"][k] * 100, path["vn"][k] * 100, path["h"][k] * 10, current[k] * 100]
+        ahead = outline_of(craft)[0]
+        k = knots(path, reach=ahead) if craft["kind"] == "towboat" and craft["way"] else knots(path, 2.5, 2.0, ahead)
+        table = np.c_[path["t"][k] - begin, path["e"][k] * 4, path["n"][k] * 4, path["ve"][k] * 100, path["vn"][k] * 100, path["h"][k] * 10, path["flow"][k] * 100]
         table = np.round(table).astype(int)
         table[1:] -= table[:-1].copy()
         craft["knots"] = table.T.tolist()
@@ -637,6 +692,79 @@ def build(day, line, gates, pier_list, landings):
     up, down = sum(1 for r in rows if r[-1] > 0), sum(1 for r in rows if r[-1] < 0)
     print(f"{day}: stage {stage}, {len(vessels)} vessels, {up} up, {down} down, {sum(r[4] for r in rows)} knots, {len(data) / 1024:.0f} KB, opening {opening}")
     return {"day": day, "file": f"{day}.bin", "from": int(begin), "span": int(end - begin), "stage": stage, "closed": body["closed"], "opening": opening, "note": about["note"], "up": up, "down": down}, rows
+
+
+def part_company(day, done, pier_list, water):
+    """Moves boats over that would stand in each other, in a moored raft or on a pier."""
+    bodies, owners = [], []
+    for _, craft, path, _ in done:
+        alone = {key: craft[key] for key in ("model", "scale")}
+        ahead, _, half = outline_of(craft)
+        piece = (path, outline_of(alone), (ahead, half) if "tow" in craft else (0.0, 0.0))
+        if craft.get("joins", [None])[0] is not None:
+            bodies[-1].append(piece)
+            owners[-1].append(craft)
+        else:
+            bodies.append([piece])
+            owners.append([craft])
+    bodies = [Body(parts, name=crafts[0].get("name") or crafts[0]["model"]) for parts, crafts in zip(bodies, owners, strict=True)]
+    for body, deep, when in sorted(keep_apart(bodies, pier_list, water), key=lambda row: -row[1]):
+        print(f"  {day}: {body.name} still stands {deep:.1f} m inside something at {dt.datetime.fromtimestamp(when, CITY):%H:%M}")
+    for body, crafts in zip(bodies, owners, strict=True):
+        moved = body.finish()
+        for craft, (path, _, _) in zip(crafts, body.parts, strict=True):
+            craft["moved"] = round(max(craft["moved"], moved), 1)
+            if moved > 3 and "tow" not in craft and craft["kind"] != "dredge":
+                lean(path, path["flow"], 0.9)  # her bow follows the way around
+
+
+def come_round(chain, begin, end):
+    """The page repeats a recorded day, so a boat that is there at both noons has to be in one place then. What her record has
+    beyond a day is cut where its two ends come closest, and if she rests near there she is laid where the day began."""
+    first, last = chain[0][2], chain[-1][2]
+    if first["t"][0] > begin or last["t"][-1] < end:
+        return False
+    span = end - begin
+    more = round((last["t"][-1] - span - first["t"][0]) / STEP)
+    a, b = np.arange(more + 1), len(last["t"]) - 1 - more + np.arange(more + 1)
+    ok = (a < len(first["t"]) - 8) & (b > 8)
+    a, b = a[ok], b[ok]
+    turned = np.abs((first["h"][a] - last["h"][b] + 180) % 360 - 180)
+    i = int(np.argmin(np.hypot(first["e"][a] - last["e"][b], first["n"][a] - last["n"][b]) + turned / 3))
+    for path, keep in ((last, slice(None, b[i] + 1)), (first, slice(a[i], None))):
+        size = len(path["t"])
+        for key, value in list(path.items()):
+            if isinstance(value, np.ndarray) and len(value) == size:
+                path[key] = value[keep]
+    return lay_back(chain, 120)
+
+
+def lay_back(chain, most):
+    """Slides a boat over the last hour of rest before noon to where the repeated day finds her. Returns whether that was possible."""
+    first, last = chain[0][2], chain[-1][2]
+    de, dn = first["e"][0] - last["e"][-1], first["n"][0] - last["n"][-1]
+    turn = (first["h"][0] - last["h"][-1] + 180) % 360 - 180
+    if math.hypot(de, dn) > most or abs(turn) > 60:
+        return False
+    slow = np.hypot(last["ve"], last["vn"]) < 0.25
+    rest = len(slow) - 1 - np.flatnonzero(np.r_[False, ~slow])[-1] if (~slow).any() else len(slow)
+    n = int(min(rest, 3600 / STEP, len(slow) - 1))
+    if n * STEP < 12 * math.hypot(de, dn):
+        return False
+    if n < 2:
+        return math.hypot(de, dn) < 0.5 and abs(turn) < 1
+    u = np.linspace(0, 1, n)
+    ease = u * u * (3 - 2 * u)
+    last["e"][-n:] += de * ease
+    last["n"][-n:] += dn * ease
+    last["h"][-n:] += turn * ease
+    if math.hypot(de, dn) > 0.3 or abs(turn) > 0.3:
+        last["ve"], last["vn"] = np.gradient(last["e"], STEP), np.gradient(last["n"], STEP)
+        last["still"][-n:] = False
+        last["ve"][last["still"]] = last["vn"][last["still"]] = 0
+        last["ve"][-1] = last["vn"][-1] = 0
+    chain[-1][1]["moved"] = round(max(chain[-1][1]["moved"], math.hypot(de, dn)), 1)
+    return True
 
 
 def meet(a, b):
