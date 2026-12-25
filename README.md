@@ -2,7 +2,25 @@
 
 An interactive 3D portrait of the Memphis riverfront, from sunset to the first light of morning.
 
-**Status** · Design brief. The first interactive build is planned.
+**Status** · The first interactive build runs and is still in progress. [docs/OPEN.md](docs/OPEN.md) lists what is unfinished or wrong.
+
+![The Hernando de Soto Bridge at blue hour, with a towboat passing beneath](docs/pictures/opening.jpg)
+
+## Run it
+
+```sh
+npm install
+npm run dev      # http://localhost:5173
+npm test         # unit tests
+npm run build    # static files in dist/, ready for Vercel or any other static host
+```
+
+Everything the scene needs is in `public/data`. There is no server and no API key. Every sound is computed in the browser, and nothing is recorded: M turns it on.
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · How the program is put together
+- [docs/DATA.md](docs/DATA.md) · What the data files hold and which script writes them
+- [docs/SOURCES.md](docs/SOURCES.md) · Sources, dates, licences, and what is observed, reconstructed or simulated
+- [pipeline/](pipeline/README.md) · The scripts that turn public data into those files
 
 ## One night on the Mississippi
 
