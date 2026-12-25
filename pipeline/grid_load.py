@@ -39,7 +39,7 @@ def raw(name, url):
     f = HOME / name
     if not f.exists():
         HOME.mkdir(parents=True, exist_ok=True)
-        q = urllib.request.Request(url, headers={"User-Agent": "memphis-3d-research/1.0"})
+        q = urllib.request.Request(url, headers={"User-Agent": "python-requests"})
         with urllib.request.urlopen(q, timeout=600) as r:
             f.write_bytes(r.read())
     return str(f)

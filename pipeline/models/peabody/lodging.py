@@ -5,18 +5,18 @@ Bays, storeys and colours: photographs. Company marks are redrawn plainly in ope
 be told apart.
 """
 from kit import *
-from offices import INK, sheer, shopfront
+from offices import footbridge, INK, sheer, shopfront, vault
 
 STUCCO = {"mat": CONCRETE}
 IVORY = (222, 212, 184)
 
 
-def low_box(S, ring, y, color, roof_color=(188, 186, 180), parapet=0.6, mat=CONCRETE, foot=FOOT, d=None):
+def low_box(S, ring, y, color, roof_color=(188, 186, 180), parapet=0.6, mat=CONCRETE, foot=FOOT, d=None, well=None):
     """Plain block with a parapet, for podiums and back parts."""
     b = d or S.b
     for f in S.faces(ring):
         f.plane(foot, y + parapet, b=b, color=color, mat=mat)
-    return roof(b, rect(*ring) if np.ndim(ring) == 1 else ring, y, parapet, color=roof_color, wall=color, mat=mat, coping=color)
+    return roof(b, rect(*ring) if np.ndim(ring) == 1 else ring, y, parapet, color=roof_color, wall=color, mat=mat, coping=color, holes=[well] if well else ())
 
 
 def globe(d, p, r=0.12, light=6.0, color=(255, 226, 180)):
@@ -307,21 +307,25 @@ def doubletree():
     f.text(7.5, 3.5, "DOUBLETREE BY HILTON", 0.45, 0.05, font="cinzel", weight=700, depth=0.05, color=(58, 50, 44), mat=PAINT)
     f.rails([3.05, 4.15], 0.3, 0.16, b=d, **cream)
     # Ballrooms towards Peabody Place, with a deck to the west
-    hall = [(-8.3, -21.5), (-9.2, -36.4), (22, -40.2), (22.2, -8.6), (-6.4, -2.2)]
+    hall = [(-8.3, -21.5), (-8.6, -36.2), (22.4, -42.3), (22.5, -8.6), (-6.4, -2.2)]
     for i, f in enumerate(S.faces(hall)):
-        f.plane(FOOT, 6.4, **tan)
-        f.rails([6.0], 0.45, 0.08, b=b, **cap)
+        f.plane(FOOT, 6.85, **tan)
+        f.rails([6.45], 0.45, 0.08, b=b, **cap)
         if i < 3 and f.n > 20:
             n = max(1, round(f.n / 6))
             f.ribs(spread(0, f.n, n + 1), 0, 6.0, 0.8, 0.25, **tan)
             for s in spread(0, f.n, n, ends=False):
                 f.plane(0.8, 3.6, s - 1.6, s + 1.6, 0.04, b=d, color=(34, 38, 42), mat=GLASS)
-    roof(b, hall, 6.0, 0.45, color=(206, 204, 198), wall=tan["color"], coping=cap["color"])
-    solid(b, [(-9.2, -36.4), (-9.0, -39.6), (9.6, -41.8), (9.4, -38.6)], FOOT, 4.3, top_kw={"color": (196, 192, 184)}, **tan)
-    solid(b, [(-7.7, -21.6), (-4.9, -21.9), (-3.0, -8.0), (-5.0, -3.5), (-7.2, -4.5)], FOOT, 8.9, top_kw={"color": (186, 180, 170)}, **tan)
-    low_box(S, [(-20.5, -5.5), (-22.5, -20), (-7.7, -21.6), (-6.6, -4.0)], 4.5, (178, 156, 124), (196, 192, 186), 1.4)
+    roof(b, hall, 6.0, 0.85, color=(206, 204, 198), wall=tan["color"], coping=cap["color"])
+    solid(b, [(-8.6, -36.2), (-8.4, -42.3), (9.0, -46.6), (9.4, -39.7)], FOOT, 4.25, top_kw={"color": (122, 98, 90)}, **tan)
+    solid(b, [(-8.4, -22.3), (-4.9, -22.8), (-1.6, -4.4), (-5.2, -3.7)], FOOT, 8.9, top_kw={"color": (186, 180, 170)}, **tan)
+    west, well = [(-20.2, -5.0), (-22.8, -19.2), (-8.4, -21.9), (-5.6, -4.6)], [(-18.9, -15.7), (-11.05, -17.1), (-10.3, -12.9), (-18.15, -11.5)]
+    low_box(S, west, 5.9, (178, 156, 124), (204, 198, 188), 1.2, well=well)
+    upright(b, well, 4.5, 5.9, inward=True, **tan)
+    lid(b, well, 4.5, color=(96, 86, 76))
+    solid(b, rect(-16.6, -2.9, -8.2, -0.4), 2.65, 3.05, bottom=True, top_kw={"color": (150, 140, 124)}, **tan)
     equipment(d, rect(-3, -34, 18, -12), 6.0, seed=82, density=0.8)
-    S.place([*old[:2], (-22.5, -20), (-9.5, -39), (22, -41), (22.2, 41), (19.4, 55.4), (4, 55.4), (-4.4, 56.6), (-8.4, 53.4)], 38)
+    S.place([*old[:2], (-22.8, -19.2), (-8.6, -42.3), (9.0, -46.6), (22.4, -42.3), (22.4, 41), (19.4, 55.4), (4, 55.4), (-4.4, 56.6), (-8.4, 53.4)], 38)
     return S
 
 
@@ -417,6 +421,7 @@ def garden_inn():
     mast(d, S.face((u0, v1), (u1, v1)).p(-3.5, 1.5), 0, 10.5, 0.07)
     flag(d, S.face((u0, v1), (u1, v1)).p(-3.5, 1.5), 8.8, 2.1, 1.25)
     S.place(rect(u0, v0, u1, v1 + 1.3), 27)
+    S.clear(rect(-22.8, 15.6, -0.8, 19.2))  # one map still has a shed of 21 m on the pavement, gone since the hotel opened
     return S
 
 
@@ -585,15 +590,13 @@ def hampton():
     S.face((-3.6, -16.5), (3.6, -16.5)).plane(FOOT, 5.2, win=dict(bay=1.8125, storey=3.375, w=1.7, h=3.2, mull=(0.85, 2.4), frame=white, glass=(36, 42, 48), use=HOTEL, level=0.03, seed=0.9), rows=1, **brick)
     for a, q_ in (((3.6, -16.5), (3.6, -13)), ((-3.6, -13), (-3.6, -16.5))):
         S.face(a, q_).plane(FOOT, 5.2, **brick)
-    for (a, q_) in (((-36, 17), (-36, 28.5)), ((-29, 28.5), (-29, 17))):
-        f = S.face(a, q_)
-        sheer(f, 8.6, 12.6, 2.0, 4.0, glass=(60, 74, 80), mirror=0.3, frame=(200, 200, 194), seed=0.85, level=0.014)
-        f.rails([7.7, 12.6], 0.9, 0.2, **pale)
-        for j in range(4):
-            y = (8.6, 12.6) if j % 2 else (12.6, 8.6)
-            d.beam(f.at(f.n * j / 4, y[0], 0.25), f.at(f.n * (j + 1) / 4, y[1], 0.25), 0.2, 0.18, **pale)
-    lid(b, rect(-36, 17, -29, 28.5), 13.5, color=(190, 190, 186))
-    lid(b, rect(-36, 17, -29, 28.5), 7.7, down=True, color=(170, 170, 164))
+    pair = [S.face((-36.0, 39.1), (-36.0, 16.1)), S.face((-29.7, 16.1), (-29.7, 39.1))]  # length, floor and vault from the lidar
+    footbridge(S, pair, 8.0, 9.65, 12.7, 13.0, seed=0.85, level=0.0075)
+    lid(b, rect(-36.0, 16.1, -29.7, 39.1), 8.0, down=True, color=(150, 148, 142))
+    vault(b, *pair, 13.0, 1.25, color=(204, 202, 196), mat=PAINT)
+    for p in ((-35.4, 17.2), (-30.3, 17.2)):
+        b.box(up(p, (FOOT + 8.0) / 2), (0.9, 8.0 - FOOT, 0.9), color=(190, 184, 172), mat=CONCRETE, skip=("-y", "+y"))
+    S.clear([(-12.5, -16.6), (8.4, -16.6), (6.6, -0.4), (-12.5, -0.4)])  # the map holds the lobby wing as a house of its own
     S.place([(-30, -1), (5.6, -1), (9.1, -17.4), (27.3, -17.1), (28.6, -14.6), *arc(c, R + 1.2, a0, a1, 7), (-30, 18.3)], 26)
     return S
 

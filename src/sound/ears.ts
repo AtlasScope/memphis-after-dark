@@ -3,6 +3,8 @@ import { clamp, curve, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
 import { localHour, localParts } from '../core/time'
 import type { ChannelId } from '../city/types'
+import type { Industry } from '../world/Industry'
+import type { SitesFile } from '../world/industry/sites'
 import type { People } from '../world/People'
 import type { Traffic } from '../world/Traffic'
 import type { Followable, World } from '../world/World'
@@ -21,7 +23,7 @@ export type Kind = 'tow' | 'riverboat' | 'launch' | 'dredge' | 'train' | 'trolle
 /** What a moving thing sounds like, judged from its channel, its name and its length. */
 export function kindOf(f: Followable): Kind | null {
   if (f.gaze) return null // in the sky, far above all sound
-  if (f.id.startsWith('flock-')) return null // geese have no engine; voices/flocks.ts lets them call
+  if (/^(flock|people)-/.test(f.id)) return null // neither has an engine: voices/flocks.ts and voices/steps.ts let them be heard
   const words = `${f.title} ${f.detail}`
   // Cars that are kept in the barn stand there with everything switched off.
   if (f.id.startsWith('trolley-barn')) return null
@@ -121,6 +123,11 @@ export class Ears {
     return usual ? curve(usual, localHour(ms)) : 0.45
   }
 
+  /** 0..1: how full the streets feel. The channel counts heads against a festival night, and a street feels half full long before it is. */
+  crowd(ms: number): number {
+    return Math.pow(this.activity('rhythm', ms), 0.7)
+  }
+
   /** Everything that moves, or nothing if some system cannot say. */
   travellers(ms: number): Followable[] {
     let all: Followable[]
@@ -157,11 +164,20 @@ export class Ears {
     return [...this.drivers.near(h.ms, h.x, h.z, STREET), ...this.commuters.near(h.ms, h.x, h.z, STREET), ...riding, ...rest]
   }
 
-  /** Everybody who is drawn on foot at a moment, in seconds of scene time. */
-  walkers(seconds: number): Walkers | null {
+  /** Where the port and the mill burn, melt and pour, once the city has that list. */
+  sites(): SitesFile | null {
+    return this.world.get<Industry>('industry')?.['f'] ?? null
+  }
+
+  /** Everybody who is drawn on foot during half a minute, by the parts of the city that are in sight. */
+  walkers(index: number): Walkers[] {
     const stage = this.world.get<People>('people')?.['stage']
-    const window = stage?.window(seconds)
-    return stage && window ? { window, clips: stage['clips'] } : null
+    if (!stage) return []
+    // Parts overlap, so the nearest one alone would miss some of those who walk right here.
+    return stage['order'].flatMap((area) => {
+      const window = stage['parts'].get(area)?.windows.get(index)
+      return window?.n ? [{ window, clips: stage['clips'] }] : []
+    })
   }
 
   /**
@@ -182,7 +198,7 @@ export class Ears {
       traffic: this.activity('road', ms),
       flights: this.flights(all, bar, ms, span),
       outage: city.levers.outage,
-      crowd: this.activity('rhythm', ms),
+      crowd: this.crowd(ms),
       newYear: city.levers.event === 'newyear' && date.month === 1 && date.day === 1 && date.hour === 0 && date.minute < 2,
       lead: city.solo === 'rhythm',
     }

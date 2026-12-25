@@ -111,7 +111,7 @@ export class Traffic implements System {
       this.ribbons = new Ribbons(m.ribbons)
       this.ctx.engine.scene.add(this.ribbons.mesh)
     } else if (m.kind === 'stalls') {
-      this.parked = new Parked(m.stalls, this.bodies!, this.tones!, PARKED[this.ctx.quality.tier])
+      this.parked = new Parked(m.stalls, this.bodies!, this.tones!, PARKED[this.ctx.quality.tier], () => this.ctx.engine.ground)
       this.ctx.engine.scene.add(this.parked.group)
     } else {
       this.failed = true

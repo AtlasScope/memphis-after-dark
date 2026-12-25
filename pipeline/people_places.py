@@ -36,6 +36,8 @@ STREET = {"primary": 9.0, "secondary": 8.0, "tertiary": 6.2, "residential": 4.4,
 BOXES = {
     "overton": (5100, -300, 6900, 1150), "square": (5850, -1050, 6700, -250), "cooper": (5950, -2750, 6700, -1950), "crosstown": (3850, 330, 4520, 1000), "stax": (2380, -3560, 2860, -3040), "graceland": (2960, -11420, 3820, -10560),
 }
+# Parks by the river, whose own footways the net of the streets leaves out
+SHORE = {"tomlee": (-900, -1750, 215, -330), "mudisland": (-200, -160, 420, 1320)}
 KINDS = ["office", "food", "night", "shop", "stay", "sight", "health", "faith", "park", "home"]
 # Kind of door by category, and how many people use it compared with a restaurant
 GROUPS = {
@@ -413,12 +415,28 @@ def neighbourhood(tables, box):
     return out
 
 
-def paths(tables):
+def shore(tables, walks, box):
+    """Footways of a park as mapped, without what the net of downtown has already."""
+    known = shapely.union_all([w["g"].buffer(3.0, quad_segs=2) for w in walks if w["g"].intersects(shapely.box(*box))])
+    out = []
+    for t, g in tables.rows("osm/osm_roads.parquet", "tags", box):
+        t = dict(t)
+        h = t.get("highway")
+        if g.geom_type != "LineString" or h not in FOOT or t.get("access") in ("no", "private") or t.get("tunnel") == "yes" or t.get("bridge") == "yes":
+            continue
+        wide = 4.0 if h == "pedestrian" else 3.0 if h in ("cycleway", "track") else 2.2
+        for part in shapely.get_parts(shapely.difference(shapely.intersection(g, shapely.box(*box)), known)):
+            if part.geom_type == "LineString" and part.length > 7:
+                out.append(dict(g=part, w=wide, kind=STEPS if h == "steps" else PATH))
+    return out
+
+
+def paths(tables, walks):
     """Footways beyond the net of downtown, and the path over the river."""
-    ground = Raster("ground/r1_4m.tif")
     lines = []
-    for name, box in BOXES.items():
-        part = neighbourhood(tables, box)
+    for name, box in {**SHORE, **BOXES}.items():
+        ground = Raster("ground/r0_1m.tif" if name in SHORE else "ground/r1_4m.tif")
+        part = shore(tables, walks, box) if name in SHORE else neighbourhood(tables, box)
         for l in part:
             g = shapely.segmentize(l["g"], 12.0)
             p = shapely.get_coordinates(g)
@@ -465,7 +483,7 @@ def differences(rows, scale):
 
 def build():
     walks, tables = published_walks(), Tables()
-    outer = paths(tables)
+    outer = paths(tables, walks)
     models = Models(walks)
     places = [[AREAS.index(a), WHAT.index(k), e, n, up, h] for a, k, e, n, up, h in models.seats(walks)]
     out = {

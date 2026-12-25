@@ -5,7 +5,7 @@ and the roof plant to the June 2025 aerial. The drum and the lantern follow a ph
 towards Second Street and Peabody Place are a guess, because they were cut after the lidar flight and no photograph shows them.
 """
 from kit import *
-from offices import INK, sheer, shopfront
+from offices import BRIDGE, INK, footbridge, sheer, shopfront, vault
 
 PALE = (206, 201, 190)
 STONE_ = (134, 130, 124)
@@ -63,20 +63,24 @@ def walls(S):
     S.face((-53.1, 27), (-53.1, -50)).plane(17.6, 25.5, **pale)
     front(S.face((-54.4, -50), (-54.4, -66.4)), 19.4, bay=8.2, levels=(8.2, 13.2), seed=0.25, shops=True)
     front(S.face((-54.4, -66.4), (-37, -66.4)), 19.4, bay=8.7, levels=(8.2, 13.2), seed=0.27, shops=True)
-    S.face((-37, -66.4), (-37, -64.4)).plane(LOW, 19.4, **pale)
+    S.face((-37, -66.4), (-37, -64.9)).plane(LOW, 19.4, **pale)
     S.face((-50.4, -50), (-50.4, -62)).plane(18.6, 25.4, **pale)
     S.face((-50.4, -62), (-37, -62)).plane(18.6, 25.4, **pale)
-    S.face((-37, -62), (-37, -64.4)).plane(18.6, 25.4, **pale)
+    S.face((-37, -62), (-37, -64.9)).plane(18.6, 25.4, **pale)
     ledge(b, [(-54.4, -66.4), (-37, -66.4), (-37, -62), (-50.4, -62), (-50.4, -50), (-54.4, -50)], 18.8, 0.6)
-    # Peabody Place: the long wall with a sloping glass roof along the third floor, then the lower part beside the drum
-    f = S.face((-37, -64.4), (19, -64.4))
+    # Peabody Place: the long wall with a sloping glass roof along the third floor, the bay where the footbridge from the
+    # hotel ends, then the lower part beside the drum
+    f = S.face((-37, -64.9), (19, -64.9))
     front(f, 25.4, levels=(8.2, 13.2), seed=0.33, shops=True)
-    g = f.sub(7, 43)
-    b.flat([g.at(0, 17.1, 1.8), g.at(g.n, 17.1, 1.8), g.at(g.n, 18.1, 0), g.at(0, 18.1, 0)], [(0, 1, 2, 3)], color=(58, 84, 104), mat=GLASS)
-    b.flat([g.at(0, 17.0, 0), g.at(g.n, 17.0, 0), g.at(g.n, 17.0, 1.8), g.at(0, 17.0, 1.8)], [(0, 1, 2, 3)], color=PALE, ao=0.6)
-    for k in range(13):
-        S.d.beam(g.at(g.n * k / 12, 17.12, 1.8), g.at(g.n * k / 12, 18.14, 0), 0.1, 0.1, color=(214, 212, 206), mat=PAINT)
-    S.face((19, -66), (19, -64.4)).plane(18, 25.4, **pale)
+    g = f.sub(2, 46.8)
+    b.flat([g.at(0, 17.1, 1.6), g.at(g.n, 17.1, 1.6), g.at(g.n, 18.1, 0), g.at(0, 18.1, 0)], [(0, 1, 2, 3)], color=(58, 84, 104), mat=GLASS)
+    b.flat([g.at(0, 17.0, 0), g.at(g.n, 17.0, 0), g.at(g.n, 17.0, 1.6), g.at(0, 17.0, 1.6)], [(0, 1, 2, 3)], color=PALE, ao=0.6)
+    for k in range(16):
+        S.d.beam(g.at(g.n * k / 15, 17.12, 1.6), g.at(g.n * k / 15, 18.14, 0), 0.1, 0.1, color=(214, 212, 206), mat=PAINT)
+    front(S.face((9.8, -66.5), (19, -66.5)), 21.0, bay=9.2, levels=(16.2,), seed=0.35, shops=True)
+    S.face((9.8, -64.9), (9.8, -66.5)).plane(LOW, 21.0, **pale)
+    S.face((19, -66.5), (19, -64.9)).plane(18, 21.0, **pale)
+    lid(b, rect(9.8, -66.5, 19, -64.9), 20.6, color=ROOF)
     front(S.face((19, -66.2), (38, -66.2)), 19.4, bay=9.5, levels=(8.2, 13.2), seed=0.36, shops=True)
     ledge(b, [(19, -66.2), (38, -66.2), (38, -61.5), (19, -61.5)], 18.8, 0.6)
     # Towards the Peabody
@@ -124,7 +128,7 @@ def walls(S):
 def roofs(S):
     b, d = S.b, S.d
     WELL = Polygon(arc(C, 15.3, 0, 354, 59)).intersection(box(45.4, -70, 60, -20))  # light well behind the glass crown
-    main = Polygon([(-53.1, -50), (-50.4, -50), (-50.4, -62), (-37, -62), (-37, -64.4), (19, -64.4), (19, -61.5), (34, -61.5), *NOTCH, (46.2, -20), (46.2, 24.4), (42.2, 24.4),
+    main = Polygon([(-53.1, -50), (-50.4, -50), (-50.4, -62), (-37, -62), (-37, -64.9), (19, -64.9), (19, -61.5), (34, -61.5), *NOTCH, (46.2, -20), (46.2, 24.4), (42.2, 24.4),
                     (42.2, 50.4), (-1.5, 50.4), (-1.5, 67.4), (-24, 67.4), (-24, 38), (-45, 38), (-45, 27), (-53.1, 27)]).union(Polygon(arc(C, R - 1.4, 0, 352, 44))).difference(WELL)
     # The glass over the old mall: ridges of 7.35 m at 45 degrees, the far edge stepped bay by bay
     hall = Polygon([(-25, -23.5), (-25, 24.6), (-22.9, 26.2), (-20.6, 24.0), (-17.6, 26.4), (-15.8, 24.0), (-12.8, 20.4), (-14.2, 18.8), (-11.4, 16.6), (-12.8, 14.6), (-8.2, 10.0), (-9.4, 7.8),
@@ -361,20 +365,35 @@ def lantern(S):
 
 
 def bridges(S):
-    """Two glazed bridges over B.B. King to the car park, white trusses with a flat roof."""
-    b, d = S.b, S.d
-    white = {"color": (208, 206, 198), "mat": PAINT}
-    for v0, v1, x0, x1, y0, y1 in ((29.5, 42.5, 43.9, 66.5, 6.6, 11.3), (-19.2, -13.2, 53.2, 66.5, 8.4, 12.6)):
-        for f in (S.face((x0, v0), (x1, v0)), S.face((x1, v1), (x0, v1))):
-            sheer(f, y0 + 0.5, y1 - 0.6, 2.6, y1 - y0 - 1.1, glass=(50, 66, 74), mirror=0.3, seed=0.87, level=0.012, frame=(186, 186, 180))
-            f.rails([y0, y1 - 0.6], 0.6, 0.18, **pale)
-            k = max(2, round(f.n / 4.5))
-            for j in range(k):
-                a, q = (y0 + 0.5, y1 - 0.5) if j % 2 else (y1 - 0.5, y0 + 0.5)
-                d.beam(f.at(f.n * j / k, a, 0.2), f.at(f.n * (j + 1) / k, q, 0.2), 0.2, 0.16, **white)
-            f.ribs(np.linspace(0, f.n, k + 1), y0 + 0.5, y1 - 0.5, 0.2, 0.26, b=d, **white)
-        lid(b, rect(x0, v0, x1, v1), y1, color=(196, 196, 190))
-        lid(b, rect(x0, v0, x1, v1), y0, down=True, color=(150, 150, 146))
+    """Two glazed bridges over B.B. King to the car park, their plans, sills, eaves and roofs measured in the lidar. The wide
+    one runs on over the yard behind the kerb and then turns south; the narrow one has a vaulted roof."""
+    b = S.b
+    # The wide one. eaves: ring of its roof; the walls stand half a metre behind it
+    low, sill, head, eave, flat, crown = 4.1, 6.3, 8.8, 9.35, 10.3, 11.4
+    eaves = [(43.6, 28.3), (73.9, 28.3), (73.9, 25.0), (88.5, 25.0), (88.4, 42.8), (43.6, 42.6)]
+    inner = [(43.6, 32.5), (78.1, 32.5), (78.1, 25.0), (84.3, 25.0), (84.2, 38.6), (43.6, 38.5)]
+    walls_ = [(43.6, 28.8), (74.4, 28.8), (74.4, 25.0), (87.9, 25.0), (87.9, 42.2), (43.6, 42.1)]
+    footbridge(S, [S.face(walls_[0], walls_[1])], low, sill, head, eave - 0.3, seed=0.83, level=0.005)
+    footbridge(S, [S.face(walls_[3], walls_[4]), S.face(walls_[4], walls_[5])], low, sill, head, eave - 0.3, seed=0.87, level=0.005)
+    S.face(walls_[1], walls_[2]).plane(low, eave - 0.3, **BRIDGE)
+    lid(b, walls_, low, down=True, color=(150, 148, 142))
+    lid(b, eaves, eave - 0.3, down=True, **BRIDGE)
+    cream = {"color": (206, 198, 184), "mat": PAINT}
+    for i in (0, 1, 3, 4):
+        f = S.face(eaves[i], eaves[i + 1])
+        f.plane(eave - 0.3, eave, **BRIDGE)
+        b.flat([up(eaves[i], eave), up(eaves[i + 1], eave), up(inner[i + 1], flat), up(inner[i], flat)], [(0, 1, 2, 3)], **cream)
+    lid(b, inner, flat, **cream)
+    solid(b, [(47.2, 32.8), (79.0, 32.9), (79.0, 28.0), (83.9, 28.0), (83.8, 37.8), (47.2, 37.5)], flat, crown, top_kw=dict(color=(212, 207, 198)), **cream)
+    for p in ((45.6, 41.3), (45.6, 29.6), (74.6, 41.5), (74.9, 29.6), (87.4, 41.6), (87.4, 29.6)):  # only the one at the far corner is certain
+        b.box(up(p, (LOW + low) / 2), (0.9, low - LOW, 0.9), color=(190, 186, 176), mat=CONCRETE, skip=("-y", "+y"))
+    # The narrow one, higher and between the lantern and the stair towers of the car park
+    pair = [S.face((53.2, -21.0), (80.0, -20.9)), S.face((80.0, -12.9), (53.2, -13.0))]
+    footbridge(S, pair, 7.7, 9.2, 11.2, 11.5, seed=0.91)
+    lid(b, rect(53.2, -21.0, 80.0, -12.9), 7.7, down=True, color=(150, 148, 142))
+    vault(b, *pair, 11.5, 1.2, color=(204, 202, 196), mat=PAINT)
+    S.clear(eaves)
+    S.clear(rect(53.2, -21.0, 80.0, -12.9))
 
 
 def mall():

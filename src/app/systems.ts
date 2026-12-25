@@ -12,6 +12,7 @@ import { Fireworks } from '../world/Fireworks'
 import { Grid } from '../world/Grid'
 import { Ground } from '../world/ground'
 import { Heavens } from '../world/Heavens'
+import { Industry } from '../world/Industry'
 import { Landmarks } from '../world/Landmarks'
 import { Mist } from '../world/Mist'
 import { Neon } from '../world/Neon'
@@ -40,6 +41,7 @@ export const SYSTEMS: readonly (() => System)[] = [
   () => new Neon(),
   () => new Riverside(),
   () => new Colossus(),
+  () => new Industry(),
   () => new StreetLights(),
   () => new Trees(),
   () => new Grid(),

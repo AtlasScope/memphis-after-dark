@@ -28,7 +28,7 @@ def samples(p, tri, step=0.6):
         i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
         w = np.stack([i[i + j <= n], j[i + j <= n]], 1) / n
         s = np.flatnonzero(level == k)
-        for part in np.array_split(s, max(1, len(s) * len(w) // 2_000_000)):
+        for part in np.array_split(s, max(1, len(s) * len(w) // 200_000)):
             yield (a[part, None] + (b - a)[part, None] * w[None, :, :1] + (c - a)[part, None] * w[None, :, 1:]).reshape(-1, 3)
 
 
@@ -44,7 +44,10 @@ def remember(name, builders, origin):
     m = np.zeros((win[3] - win[1], win[2] - win[0]), np.uint8)
     for b in builders:
         p = np.concatenate([q[:, :3] for q in b.p]).astype(float)
-        for s in samples(p, np.concatenate([np.asarray(i).reshape(-1, 3) for i in b.i])):
+        tri = np.concatenate([np.asarray(i).reshape(-1, 3) for i in b.i])
+        # Roofs are the largest faces by far and touch nobody: only what comes near the ground is looked at closely
+        over = (p[:, 1] - plan.y(ground_at(p[:, 0] + origin[0], origin[1] - p[:, 2])))[tri]
+        for s in samples(p, tri[(over.min(1) < 7) & (over.max(1) > 0)]):
             e, n = s[:, 0] + origin[0], origin[1] - s[:, 2]
             up = s[:, 1] - plan.y(ground_at(e, n))
             ok = (up > 0.3) & (up < 3.2)
@@ -169,8 +172,8 @@ KINDS = {  # width that must be free on either side, metres per second, length
 
 # site, phase, who and how many, round and round or to and fro, points to pass (east, north)
 ROUTES = [
-    # Round the halls of Colossus 1
-    ("one", "c1_works", {"pickup": 3}, True, [(-8680, -9240), (-8793, -9221), (-8925, -9242), (-8957, -9300), (-8967, -9420), (-8947, -9500), (-8923, -9560), (-8900, -9640), (-8793, -9640), (-8690, -9645), (-8646, -9600), (-8650, -9453), (-8650, -9400), (-8643, -9313)]),
+    # Round the halls of Colossus 1, since the western yard is no longer full of rented chillers
+    ("one", "c1_rounds", {"pickup": 3}, True, [(-8680, -9240), (-8793, -9221), (-8925, -9242), (-8957, -9300), (-8967, -9420), (-8947, -9500), (-8923, -9560), (-8900, -9640), (-8793, -9640), (-8690, -9645), (-8646, -9600), (-8650, -9453), (-8650, -9400), (-8643, -9313)]),
     # From the staff gate to the entrance
     ("one", "c1_works", {"worker": 4}, False, [(-8514, -9384), (-8524, -9373), (-8600, -9374), (-8640, -9369), (-8651, -9368)]),
     # Round the hall on Tulane Road that is being fitted out
@@ -191,10 +194,15 @@ ROUTES = [
 ]
 
 
+# What had left before the first of these rounds
+GONE = ("c1_chillers_2025", "c1_chillers_north", "c1_batt_then", "c1_turbines_early", "c1_turbines_june", "c1_turbines_small")
+
+
 def rounds(groups, fences):
     """All routes with their heights, as src/world/colossus/Rounds.ts reads them."""
     from .trucks import VESTS
 
+    groups = [g for g in groups if g["phase"] not in GONE]
     out, maps = [], {}
     for site, phase, who, closed, points in ROUTES:
         if site not in maps:

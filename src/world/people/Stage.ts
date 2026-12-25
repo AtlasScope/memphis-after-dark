@@ -211,7 +211,7 @@ export class Stage {
       const gone = c0 * points[p + 3]! + c1 * points[a + 3]! + c2 * points[b + 3]! + c3 * points[e + 3]!
       const h = points[a + 4]!
       const heading = h + turn(points[b + 4]! - h) * f
-      if (loose[i] && ground && away < FEET[0]) cy += (ground(cx, -cz) - cy) * Math.min(1, (FEET[0] - away) / (FEET[0] - FEET[1]))
+      if (loose[i] && ground && away < FEET[0]) cy += settle(ground(cx, -cz) - cy) * Math.min(1, (FEET[0] - away) / (FEET[0] - FEET[1]))
 
       // What is being done now, and what was done just before
       let o = i * ACTS * ACT
@@ -294,7 +294,7 @@ export class Stage {
       area: w.area,
       who: w.who[i]!,
       x,
-      y: w.loose[i] && this.ground ? this.ground(x, -z) : y,
+      y: w.loose[i] && this.ground ? y + settle(this.ground(x, -z) - y) : y,
       z,
       heading: points[a + 4]! + turn(points[b + 4]! - points[a + 4]!) * f,
       speed: Math.hypot(points[b]! - points[a]!, points[b + 2]! - points[a + 2]!),
@@ -323,6 +323,9 @@ export class Stage {
     return out
   }
 }
+
+/** How far feet move to meet the ground: all the way for a survey that is a little off, not at all from a bridge down to the street below. */
+const settle = (gap: number): number => gap * Math.max(0, Math.min(1, (1.7 - Math.abs(gap)) / 0.6))
 
 /** The short way round. */
 function turn(a: number): number {

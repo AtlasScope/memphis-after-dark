@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 from shapely import affinity
 
-from arch import equipment, flag, railing
+from arch import flag, railing
 from mesh_format import BRICK, CONCRETE, CORRUGATED, GLASS, MATTE, METAL, OFFICE, PAINT, STONE
 
 from .parts import Site, bays, deck, flood, lancet, middles, painted, parapet, reflect, rounded, shine, tip, urn, wash
@@ -258,11 +258,35 @@ def mansard(b, fine, s):
         for face, d in ((w, 0.0), (s.face(tuple(q), tuple(p)), 0.06)):  # the second one is seen across the roof
             face.plate(fine, lily, d - 0.02, d, at=spots, color=CREST, mat=METAL)
         w.boxes(fine, [(0, w.length, z1 + 0.62, z1 + 0.72, -0.05, 0.0)], skip="", back=True, color=CREST, mat=METAL)
-    deck(b, s, ring(head), z1, color=(126, 122, 114))
-    s.box(b, -11.8, -1.2, -8.8, 1.2, z1, 107.6, color=(110, 108, 104))
+    summit(b, s, head, z1)
     p = s.at(-6.0, 6.8, 100)
     b.tube([p, (p[0], s.y(110.95), p[2])], 0.52, sides=10, color=(28, 28, 28), mat=PAINT)
     b.lathe([(0.52, 110.95), (0.66, 110.95), (0.66, 111.35), (0.3, 111.35)], center=(p[0], s.base, p[2]), sides=10, color=(28, 28, 28), mat=PAINT)
+
+
+def summit(b, s, head, z):
+    """The flat top: a pale rim round a field that standing water has stained nearly black, a low hatch and two vents in it.
+
+    Tones and outline after the aerial image of June 2025, heights after the laser returns.
+    """
+    rng = np.random.default_rng(47)
+    u, v = np.linspace(head[0], head[2], 17), np.linspace(head[1], head[3], 29)
+    U, V = np.meshgrid(u, v, indexing="ij")
+    grain = rng.normal(0, 1, U.shape)
+    grain = (grain + np.roll(grain, 1, 0) + np.roll(grain, 1, 1) + np.roll(grain, -1, 1)) / 2
+    edge = np.minimum.reduce([U - head[0] - 2.4, head[2] - 1.0 - U, V - head[1] - 2.2, head[3] - 1.6 - V])
+    dark = np.clip(0.5 + 0.55 * edge + 0.28 * grain, 0, 1) * (0.82 + 0.1 * grain).clip(0.5, 1)
+    dark *= np.clip(np.hypot((U + 10.2) / 3.4, (V - 0.4) / 3.6) - 0.55, 0, 1)   # dry round the hatch
+    color = np.array((176, 178, 172)) * (1 - dark[..., None]) + np.array((96, 95, 98)) * dark[..., None]
+    at = np.array([s.at(p, r, z) for p, r in zip(U.ravel(), V.ravel())])
+    n = len(v)
+    k = (np.arange(len(u) - 1)[:, None] * n + np.arange(n - 1)).ravel()
+    tri = np.concatenate([np.stack([k, k + n, k + n + 1], 1), np.stack([k, k + n + 1, k + 1], 1)])
+    b.add(at, np.tile((0.0, 1.0, 0.0), (len(at), 1)), tri, color=color.reshape(-1, 3), mat=MATTE)
+    s.box(b, -12.0, -2.4, -8.4, 2.0, z, z + 0.8, color=(196, 198, 192), mat=PAINT)
+    s.box(b, -7.6, 1.5, -6.4, 2.9, z, z + 0.7, color=(188, 190, 186), mat=PAINT)
+    for p, r in ((-9.0, 6.6), (-9.2, -5.6)):
+        s.box(b, p - 0.7, r - 0.7, p + 0.7, r + 0.7, z, z + 0.55, color=(222, 222, 214), mat=PAINT)
 
 
 def tower(b, fine, s, g):
@@ -338,8 +362,6 @@ def wings(b, fine, s, g):
     for v0, v1, u in ((10.5, 14.3, 5.2), (-14.2, -10.2, 5.5)):  # stair heads
         s.box(b, u, v0, u + 8.8, v1, 45.7, 48.6, color=BUFF, mat=BRICK)
         s.box(b, u - 0.1, v0 - 0.1, u + 8.9, v1 + 0.1, 48.5, 48.75, color=CREAM)
-    equipment(fine, s.rect(15, -21.5, 23, -10), s.y(45.7), seed=31, density=1.6, big=False)
-    equipment(fine, s.rect(-1, 15, 22, 21.5), s.y(45.7), seed=32, density=1.4, big=False)
     deck(b, s, [(E, -COURT), (EAST, -COURT), (EAST, COURT), (E, COURT)], 5.7, color=(140, 134, 124))
     back = s.face((EAST, -COURT), (EAST, COURT))
     back.wall(b, 0, back.length, -2.5, 6.2, color=BUFF, mat=BRICK)

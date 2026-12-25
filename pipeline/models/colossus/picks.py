@@ -6,7 +6,7 @@ given as `fact`). They say who said a thing where it is not measured, and take n
 import numpy as np
 import shapely
 
-from . import plan
+from . import first_year, plan
 from .heights import ground_at
 
 O = plan.objects()
@@ -54,7 +54,9 @@ PLACES = [
     (["gr_west", "gr_east", "gr_link"], "Gun Range", "A data center under construction on the former training ground of Southaven's police and fire departments. The city approved it on September 1, 2026.", "observed", "site_gunrange", "2026-09-05", None),
     (["c1_pump_house"], "Pump house", "Pumps for the fire water tank beside it (company photograph, September 2026).", "observed", None, None, None),
     (["c1_tank_1", "c1_tank_2", "c1_tank_3"], "White tank", "What it holds has not been published. It stands in the company photograph of September 2026.", "observed", None, "2025-09-05", None),
-    (["c2_tent_1", "c2_tent_2", "c2_tent_3", "c2_tent_4"], "Work tent", "Four large tents served the building work in January 2026. The last two were gone by December 20 (satellite images).", "observed", None, "2026-01-01", "2026-12-15"),
+    (["c2_tent_1"], "Work tent", "Put up between mid-September and the end of October 2026 (satellite images).", "observed", None, "2026-10-01", None),
+    (["c2_tent_2"], "Work tent", "It has served the building work since October 2025 (satellite images).", "observed", None, "2025-10-01", None),
+    (["c2_tent_3", "c2_tent_4"], "Work tent", "One of three that stood south of the road by January 2026. The last were gone by December 20 (satellite images).", "observed", None, "2026-01-01", "2026-12-15"),
     (["c2_substation_hall"], "Switchgear hall", "Part of the campus substation, in place in satellite images since June 2026.", "observed", None, "2026-06-01", None),
     (["c2_ponds"], "Stormwater pond", "Collects rain from the building site (satellite image, October 28, 2026).", "observed", None, "2025-09-01", None),
     (["spam_far_hall", "spam_far_switchyard"], "Switchyard by the railroad", "Stands between the two halves of a battery yard that was bare earth in April 2026 and complete in June (satellite images).", "observed", None, "2026-06-01", None),
@@ -89,11 +91,15 @@ UNITS = {
     "radome": ("White dome", "One of ten seen since June 2026. They look like covers of Starlink ground antennas and fit an application to the FCC, but no official source identifies them.", "observed", "sky_domes"),
 }
 TRAILERS = ("Temporary gas turbine", "The company agreed in July 2026 to remove all temporary units by mid-July 2027. The NAACP alleges they needed air permits; the company says mobile units do not.", "observed", "turb_order")
+RENTED = ("Chiller on a trailer", f"About {round(len(first_year.CHILLERS + first_year.CHILLERS_NORTH), -1)} rented chillers stood west of the hall in June 2025 (aerial photograph). All were gone by February 2026 (satellite images).", "observed", None)
 GROUPS = {
     ("pp_trailers", None): TRAILERS,
     ("spam_cooler", None): ("Dry cooler", "Works like a car radiator: fans draw air past closed pipes, so no steam rises. We count 45 here (October 2026).", "observed", None),
     ("c2_crew", None): ("Change of shifts", "About thirty people in high-visibility vests stand round a light tower here in a company photograph taken near sunset in September 2026.", "reconstructed", None),
-    ("c1_chillers_2025", None): ("Chiller on a trailer", "Rented chillers stood here in 2025 and were gone by February 2026 (satellite images). Their number is estimated.", "reconstructed", None),
+    ("c1_chillers_2025", None): RENTED,
+    ("c1_chillers_north", None): RENTED,
+    ("c1_batt_then", None): ("Batteries", "Battery cabinets stood here in 2025 (aerial photograph of June). They were gone or had moved by February 2026 (satellite images).", "observed", "power_battery_c1"),
+    ("c1_turbines_small", None): ("Gas turbine on a trailer", "One of up to 35 that ran here in the first year. Places follow a satellite image of March 2025; the makes of these smaller sets are not identified.", "reconstructed", "turb_c1_history"),
     ("c1_sub2", "transformer_large"): ("Transformer", "One of five in the substation of 2025. Red bus ducts lead from here into the south hall (satellite images).", "observed", "see_red_ducts"),
     ("c2_substation", "transformer_large"): ("Transformer", "One of twelve in place on October 28, 2026. TVA connected the campus to its grid at 500,000 volts a month later.", "observed", "power_500kv"),
 }

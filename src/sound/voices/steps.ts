@@ -10,12 +10,12 @@ import { CHILD, footfalls, type Footfall } from '../walkers'
 import type { Booth } from './booth'
 
 /** dB(A) at thirty metres; a hoof on stone has fourteen more than a leather heel. */
-const LOUD: Record<Shoe, number> = { hard: 32, soft: 22, run: 28, wet: 26, snow: 27 }
+const LOUD: Record<Shoe, number> = { hard: 32, soft: 22, run: 28, wet: 25, snow: 25 }
 /** Share of those with hard heels, by the way they walk. */
 const SMART: Readonly<Record<string, number>> = { 'walk woman': 0.45, walk: 0.35, stride: 0.5, swagger: 0.5, stroll: 0.2, old: 0.2 }
 /** Seconds in which a step is handed over before it falls. */
 const AHEAD = 0.12
-/** Metres, and people at once, on a computer and on a phone. */
+/** Metres, and walkers at once, on a computer and on a phone. */
 const REACH = [22, 13] as const
 const MOST = [7, 3] as const
 
@@ -42,8 +42,7 @@ export class Steps {
     if (!h.events || h.up > 25 || !(to > from) || to - from > 1.5) return
     const small = this.booth.light ? 1 : 0
     for (const index of new Set([Math.floor(from / WINDOW), Math.floor(to / WINDOW)])) {
-      const all = this.ears.walkers(index * WINDOW)
-      if (all) for (const s of footfalls(all, from, to, h, REACH[small], MOST[small])) this.fall(h, s)
+      for (const s of footfalls(this.ears.walkers(index), from, to, h, REACH[small], MOST[small])) this.fall(h, s)
     }
   }
 

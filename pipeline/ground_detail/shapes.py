@@ -5,7 +5,7 @@ S = "*"  # sharp corner
 
 class Plan(list):
     def ribbon(self, name, material, points, width, snap=1.0):
-        """A path along its centre line; width in metres, one for all or one per point."""
+        """A path along its centre line; width in metres, one for all or one per point. snap may differ for left and right."""
         self.append(dict(name=name, material=material, line=points, width=width, snap=snap))
 
     def area(self, name, material, outline, holes=(), snap=0.8, guide=None, angle=None):

@@ -348,7 +348,8 @@ def main(path):
     F, M, G = feed(), matched(), traffic_routes.graph()
     info, _ = columns(path.parent / "routes.bin")
     assert info["network"] == G.N.fingerprint(), "build routes first"
-    number = {(name, first): info["buses"] + k for k, (_, name, first, _) in enumerate(lines(G))}
+    # Counted from the first way of a bus, so that new routes of cars change nothing here
+    number = {(name, first): k for k, (_, name, first, _) in enumerate(lines(G))}
     shapes = list(M)
     names, known = [], {}
 

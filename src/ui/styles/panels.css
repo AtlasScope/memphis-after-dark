@@ -140,9 +140,13 @@
 
 /* The notch it has on the tape. */
 .notch {
-  align-self: center;
+  --tall: 0.7rem;
+  align-self: start;
   width: 2px;
-  height: 0.7rem;
+  height: var(--tall);
+  /* Level with the first line of what it stands for. */
+  margin-top: 0.3rem;
+  margin-top: calc((1lh - var(--tall)) / 2);
   background: var(--paper);
 }
 
@@ -151,7 +155,7 @@
 }
 
 .notch.event {
-  height: 1rem;
+  --tall: 1rem;
   background: var(--amber);
 }
 
@@ -160,7 +164,7 @@
 }
 
 /* The playhead, lying down between what has been and what is to come. */
-.timetable .next {
+.timetable li.next {
   border-top-color: var(--amber);
 }
 
@@ -302,7 +306,7 @@
 }
 
 .switch-name small {
-  margin-left: 0.5rem;
+  margin-left: 0.25rem;
   color: var(--paper-2);
 }
 
@@ -388,7 +392,9 @@
   position: absolute;
   inset: auto 0 0;
   height: calc(var(--v) * 100%);
-  background: linear-gradient(rgb(94 78 56 / 0.72), rgb(52 46 38 / 0.9));
+  /* Like tinted glass: the staff turns brown, its figures stay black. */
+  background: linear-gradient(#c7a677, #a48257);
+  mix-blend-mode: multiply;
 }
 
 .gauge-line {
@@ -607,7 +613,7 @@
 .dossier-head {
   display: flex;
   align-items: center;
-  margin: -0.35rem -0.6rem 0 0;
+  margin: 0 -0.6rem 0 0;
 }
 
 .dossier-head .time-date {
@@ -922,6 +928,16 @@
   font-size: var(--l);
 }
 
+@media (max-height: 480px) {
+  .more-item {
+    min-height: max(2.7rem, 44px);
+  }
+  /* The keys say it well enough where there is hardly room for them. */
+  .share > .quiet {
+    display: none;
+  }
+}
+
 .more-item .icon {
   color: var(--brass);
 }
@@ -949,12 +965,10 @@
     position: absolute;
     inset: 0 -0.45rem;
   }
+  /* By padding, not by height: a shared grid leaves its lines at the top. */
   .entry {
-    min-height: 44px;
-    align-content: center;
-  }
-  .dossier-head {
-    margin-top: 0;
+    padding-block: 0.76rem;
+    padding-block: max(0.46rem, calc((44px - 1lh) / 2));
   }
   /* The staff's own marks a fingertip apart, and the reading in the gap that leaves. */
   .gauge {
@@ -969,11 +983,14 @@
     position: relative;
     display: inline-block;
   }
+  .dossier-ways {
+    margin-top: 1.2rem;
+  }
   .sources a::before,
   .dossier-event a::before {
     content: '';
     position: absolute;
-    inset: -1.1rem -0.7rem;
+    inset: min(-1.1rem, (1lh - 44px) / 2) -0.7rem;
   }
   .sources:has(a + a) {
     margin-top: 0;

@@ -229,35 +229,37 @@ def cotton_row():
     back(S.face((-87.4, 55.3), (-73.6, 55.3)), -3.0, 9.4, 4, 3, brown, 0.2)
     back(S.face((-73.6, 55.3), (-58.0, 55.3)), -2.4, 9.8, 5, 3, red, 0.22)
     # Farmhouse: a cream front with a plain gable wall behind
-    lot(S, -117.6, 23.0, W, 35.7, [(-116.0, 8.3), (-104.0, 11.6), (-88.0, 10.2), (W, 9.1)], -8.0, tan, (208, 205, 198))
-    house(east(23.0, 35.7), 10.4, 9.3, 5, 1, 4.6, cream, {"color": (216, 204, 172), "mat": PAINT}, 0.3, shop=(52, 60, 58), pier=1.3)
-    back(rear(23.0, 35.7, -117.6), -5.6, 8.6, 5, 4, red, 0.33, w=1.2, h=2.0)
+    lot(S, -117.6, 21.7, W, 35.7, [(-116.0, 8.3), (-104.0, 11.6), (-88.0, 10.2), (W, 9.1)], -8.0, tan, (208, 205, 198))
+    house(east(21.7, 35.7), 10.4, 9.3, 5, 1, 4.6, cream, {"color": (216, 204, 172), "mat": PAINT}, 0.3, shop=(52, 60, 58), pier=1.3)
+    back(rear(21.7, 35.7, -117.6), -5.6, 8.6, 5, 4, red, 0.33, w=1.2, h=2.0)
     # Joseph N. Oliver Building: the tall one, with red bays in a cream front and bare brick flanks
-    v0, v1 = 0.4, 19.6
+    v0, v1 = -0.9, 19.7
     flank = {"color": (112, 62, 50), "mat": BRICK}
     lot(S, -118.6, v0, W, v1, [(-102.5, 24.7), (-78.0, 26.1), (W, 24.8)], -8.0, flank, (204, 201, 194), 0.5)
     f = east(v0, v1)
+    k = f.n / 19.2  # places along this front and the next two were read from photographs, their full widths from the lidar
     limewall = {"color": (186, 170, 142), "mat": STONE}
     maroon = {"color": (122, 38, 30), "mat": PAINT}
-    f.cut([arched(9.6, 5.6, 0.0, 4.9, 1.2), box(1.4, 0.0, 4.6, 4.2), box(14.6, 0.0, 17.8, 4.2)], FOOT, 5.8, depth=0.9, behind=dict(win=dict(bay=3.1875, storey=4.1875, w=3.1, h=4.0, mull=(1.0, 1.1), bar=0.1, frame=(100, 34, 28), glass=(26, 28, 30), shop=True, use=SHOP, level=0.02, seed=0.4), color=(100, 34, 28)), **limewall)
+    f.cut([arched(9.6 * k, 5.6, 0.0, 4.9, 1.2), box(1.4 * k, 0.0, 4.6 * k, 4.2), box(14.6 * k, 0.0, 17.8 * k, 4.2)], FOOT, 5.8, depth=0.9, behind=dict(win=dict(bay=3.1875, storey=4.1875, w=3.1, h=4.0, mull=(1.0, 1.1), bar=0.1, frame=(100, 34, 28), glass=(26, 28, 30), shop=True, use=SHOP, level=0.02, seed=0.4), color=(100, 34, 28)), **limewall)
     f.block(0, f.n, 5.8, 6.25, 0.3, 0.0, "", b=b, **stone)
     y0, y1 = 6.25, 17.2
     sash = SASH | dict(frame=(150, 142, 126))
-    for a, c, m in ((0.0, 4.9, 2.3), (14.3, f.n, 16.9)):
+    for a, c, m in ((0.0, 4.9 * k, 2.3 * k), (14.3 * k, f.n, 16.9 * k)):
         f.strips(y0, y1, [m], 1.3125, sash | dict(bay=1.3125, storey=3.65625, w=0.9, h=1.7, seed=0.42), 3, a, c, **limewall)
-    f.plane(y0, y1, 7.0, 12.2, cols=2, rows=3, win=sash | dict(bay=2.59375, storey=3.65625, w=1.5, h=1.9, mull=(0.75, 0.95), seed=0.44), **limewall)
-    for m in (5.95, 13.25):  # two tall bays with red frames
-        q = [f.p(m - 1.05), f.p(m - 0.6, 0.75), f.p(m + 0.6, 0.75), f.p(m + 1.05)]
+    f.plane(y0, y1, 7.0 * k, 12.2 * k, cols=2, rows=3, win=sash | dict(bay=2.59375, storey=3.65625, w=1.5, h=1.9, mull=(0.75, 0.95), seed=0.44), **limewall)
+    for m in (5.95 * k, 13.25 * k):  # two tall bays with red frames
+        w = 1.05 * k
+        q = [f.p(m - w), f.p(m - 0.6, 0.75), f.p(m + 0.6, 0.75), f.p(m + w)]
         for a, c in zip(q, q[1:]):
             g = S.face(a, c)
             g.grid(y0 + 0.5, y1 - 0.4, 1, 3, 0.24, 1.25, 0.1, lead=0.0, win=dict(mull=(0, 1.1), frame=(100, 34, 28), glass=(44, 46, 48), blinds=0.7, seed=0.46, use=OFFICE, level=0.014), **maroon)
         lid(b, q, y1 - 0.4, **maroon)
         lid(b, q, y0 + 0.5, down=True, **maroon)
-        f.plane(y0, y0 + 0.5, m - 1.05, m + 1.05, **limewall)
-        f.plane(y1 - 0.4, y1, m - 1.05, m + 1.05, **limewall)
+        f.plane(y0, y0 + 0.5, m - w, m + w, **limewall)
+        f.plane(y1 - 0.4, y1, m - w, m + w, **limewall)
     f.block(0, f.n, 17.2, 17.6, 0.25, 0.0, "", b=b, **stone)
     f.plane(17.6, 21.0, cols=8, rows=1, win=sash | dict(bay=2.40625, storey=3.40625, w=1.1, h=1.8, seed=0.48), **limewall)
-    for m in (0.9, 4.6, 14.6, 18.3):
+    for m in (0.9 * k, 4.6 * k, 14.6 * k, 18.3 * k):
         f.block(m - 0.55, m + 0.55, 18.2, 20.3, 0.08, 0.0, "", b=b, **maroon)
     f.moulding([(0, -0.6), (0.2, -0.5), (0.2, -0.2), (0.95, 0.15), (0.95, 0.4), (0.0, 0.5)], 21.0, **stone)
     for s in np.arange(0.5, f.n, 0.95):
@@ -274,46 +276,46 @@ def cotton_row():
     f.awning(1.2, 8.4, -3.3, 1.5, 0.8, False, (38, 92, 150), b=b)
     f.block(0.0, 3.4, 25.2, 27.6, 0.0, -4.5, "b", b=b, **flank)
     # Stewart: glass front in a dark red iron frame
-    v0, v1 = -8.8, 0.1
+    v0, v1 = -8.5, -0.9
     lot(S, -117.0, v0, W, v1, [(-104.0, 11.5), (-68.0, 12.0), (W, 14.8)], -8.0, red, (198, 196, 190))
     f = east(v0, v1)
     shopfront(f, 0.4, f.n - 0.4, 0.0, 4.3, 2.4, -0.5, (74, 72, 70), 0.022, 0.55)
     f.block(0, f.n, 4.3, 6.0, 0.1, -0.5, "", b=b, color=(146, 144, 138), mat=STONE)
     iron = {"color": (74, 30, 28), "mat": PAINT}
-    f.bays(6.0, 15.0, [(1.55, 1.9), (4.45, 2.9), (7.35, 1.9)], 2, 0.5, 0.35, lead=0.12, sill=0.5, win=dict(mull=(0.62, 1.15), bar=0.12, frame=(206, 204, 196), glass=(64, 66, 66), blinds=0.95, seed=0.57, use=OFFICE, level=0.012), **iron)
+    f.bays(6.0, 15.0, [(m * f.n / 8.9, w * f.n / 8.9) for m, w in ((1.55, 1.9), (4.45, 2.9), (7.35, 1.9))], 2, 0.5, 0.35, lead=0.12, sill=0.5, win=dict(mull=(0.62, 1.15), bar=0.12, frame=(206, 204, 196), glass=(64, 66, 66), blinds=0.95, seed=0.57, use=OFFICE, level=0.012), **iron)
     f.plane(15.0, 16.3, **iron)
     f.moulding([(0, -0.5), (0.15, -0.45), (0.15, -0.2), (0.55, 0.05), (0.55, 0.25), (0, 0.3)], 16.2, **iron)
     f.plane(FOOT, 0.0, color=(120, 116, 108), mat=CONCRETE)
     back(rear(v0, v1, -117.0), -5.5, 11.9, 3, 5, red, 0.58, w=1.8, h=2.2)
     # Vergos: white painted, a triple window between two single ones
-    v0, v1 = -17.7, -8.8
-    lot(S, -119.0, v0, W - 0.4, v1, [(-116.4, 9.3), (-66.0, 14.0), (W - 0.4, 15.5)], -8.0, pink, (128, 132, 134), south={"color": (188, 172, 146), "mat": PAINT})
-    f = east(v0, v1, W - 0.4)
+    v0, v1 = -19.4, -8.5
+    lot(S, -119.4, v0, W, v1, [(-117.0, 9.3), (-66.0, 14.0), (W, 15.5)], -8.0, pink, (128, 132, 134), south={"color": (188, 172, 146), "mat": PAINT})
+    f = east(v0, v1)
     shopfront(f, 0.7, f.n - 0.7, 0.0, 4.4, 2.5, -0.5, (44, 46, 46), 0.022, 0.6)
     for a, c in ((0, 0.7), (f.n - 0.7, f.n)):
         f.block(a, c, FOOT, 5.2, 0.08, -0.5, "b", b=b, **white)
     f.block(0, f.n, 4.4, 5.2, 0.1, -0.5, "", b=b, **white)
-    f.bays(5.2, 15.6, [(1.35, 0.95), (4.4, 2.9), (7.5, 0.95)], 3, 1.45, 0.3, lead=0.08, sill=0.5, win=dict(mull=(0.95, 1.0), bar=0.1, frame=(86, 48, 38), glass=(36, 38, 40), blinds=0.3, seed=0.62, use=OFFICE, level=0.012), **white)
+    f.bays(5.2, 15.6, [(m * f.n / 8.9, w * f.n / 8.9) for m, w in ((1.35, 0.95), (4.45, 2.9), (7.55, 0.95))], 3, 1.45, 0.3, lead=0.08, sill=0.5, win=dict(mull=(0.95, 1.0), bar=0.1, frame=(86, 48, 38), glass=(36, 38, 40), blinds=0.3, seed=0.62, use=OFFICE, level=0.012), **white)
     f.plane(15.6, 16.9, **white)
     f.moulding([(0, -0.7), (0.12, -0.6), (0.12, -0.3), (0.6, 0.0), (0.6, 0.2), (-0.3, 0.25)], 16.8, color=(82, 56, 46), mat=PAINT)
     f.plane(FOOT, 0.0, color=(120, 116, 108), mat=CONCRETE)
-    f = rear(v0, v1, -119.0)
+    f = rear(v0, v1, -119.4)
     back(f, -5.5, 9.7, 3, 4, tan, 0.64, w=1.9, h=2.2)
     f.block(0.4, f.n - 0.4, 5.6, 5.8, 1.6, 0.0, b=b, color=(40, 42, 42), mat=PAINT)
     f.awning(0.3, f.n - 0.3, 9.4, 1.7, 0.9, False, (34, 84, 62), b=b)
-    S.face((-116.4, v1), (-116.4, v0)).plane(9.3, 14.45, out=0.03, cols=3, rows=1, win=dict(bay=2.96875, storey=5.0, w=1.9, h=2.4, seed=0.65, use=FLATS), **tan)
+    S.face((-117.0, v1), (-117.0, v0)).plane(9.3, 14.45, out=0.03, cols=3, rows=1, win=dict(bay=2.96875, storey=5.0, w=1.9, h=2.4, seed=0.65, use=FLATS), **tan)
     # Barton Flats: tan arches on Front Street, red with steel balconies towards the river
-    v0, v1 = -37.0, -27.8
-    lot(S, -118.2, v0, W - 1.0, v1, [(-108.0, 10.9), (-94.0, 13.4), (W - 1.0, 12.4)], -8.0, red, (140, 142, 142), south=False)
-    f = east(v0, v1, W - 1.0)
+    v0, v1 = -38.3, -27.3
+    lot(S, -117.4, v0, W, v1, [(-108.0, 10.9), (-94.0, 13.4), (W, 12.4)], -8.0, red, (140, 142, 142), south=False)
+    f = east(v0, v1)
     house(f, 12.9, 11.4, 5, 2, 4.3, tan, lime, 0.7, shop=(46, 34, 30), arch=0.4, pier=0.75, belt=1.3)
     painted = {"color": (124, 34, 36), "mat": PAINT}
-    f = S.face((-118.2, v0), (W - 1.0, v0))
+    f = S.face((-117.4, v0), (W, v0))
     f.strips(-5.0, 10.0, [2.2, 5.6, 9.2, 14.4, 17.4, 20.4, 26.0, 29.4, 32.8, 39.0, 42.4, 45.8, 52.0, 55.4, 58.8, 65.0, 68.4], 1.3125, dict(bay=1.3125, storey=3.75, w=1.05, h=2.1, mull=(0, 1.05), bar=0.12, frame=(206, 202, 194), glass=(40, 44, 48), blinds=0.4, seed=0.73, use=FLATS, level=0.0095), 4, **painted)
     f.plane(-8.0, -5.0, **painted)
-    for s0, s1, y in ((0.0, 10.2, 11.35), (10.2, 24.2, 13.85), (24.2, f.n, 12.85)):
+    for s0, s1, y in ((0.0, 9.4, 11.35), (9.4, 23.4, 13.85), (23.4, f.n, 12.85)):
         f.plane(10.0, y, s0, s1, **painted)
-    f = rear(v0, v1, -118.2)
+    f = rear(v0, v1, -117.4)
     f.plane(-8.0, -5.0, **tan)
     f.grid(-5.0, 10.0, 2, 4, 1.3, 1.0, 0.3, lead=0.12, sill=0.4, win=dict(mull=(0.62, 0.7), bar=0.06, frame=(52, 54, 56), glass=(48, 54, 58), blinds=0.3, seed=0.72, use=FLATS, level=0.0095), **painted)
     f.plane(10.0, 11.4, **tan)
@@ -326,11 +328,15 @@ def cotton_row():
             for s in (-1.6, 1.6):
                 d.beam(f.at(m + s, y - 0.1, 1.2), f.at(m + s, y - 1.0, 0.05), 0.06, 0.06, color=(30, 30, 32), mat=PAINT)
     S.face((-104.0, v1), (-107.4, v1)).block(0, 3.4, -8.0, 15.0, 0.7, 0.0, b=b, **tan)
-    # Garden with its wall and garage doors on Wagner Place between Vergos and Barton
-    f = S.face((-117.6, -17.7), (-117.6, -27.8))
-    f.cut([box(0.9, -6.4, 3.7, -4.0), box(4.6, -6.4, 7.4, -4.0), arched(9.0, 1.1, -6.4, -4.2)], -8.0, -2.6, depth=0.5, behind=dict(color=(70, 62, 56), mat=WOOD), **red)
-    lid(b, rect(-117.6, -27.8, -112.0, -17.7), -2.6, color=(76, 92, 52), mat=PLANTING)
-    f = S.face((W - 1.2, -27.8), (W - 1.2, -17.7))
+    # Raised garden between Vergos and Barton with a passage beside it, garage doors under it on Wagner Place
+    n0, n1, y = -25.7, -19.4, -2.55
+    f = S.face((-117.6, n1), (-117.6, v1))
+    f.cut([box(0.5, -6.4, 3.0, -4.0), box(3.5, -6.4, 6.0, -4.0), arched(7.1, 1.0, -6.4, -4.2)], -8.0, y, depth=0.5, behind=dict(color=(70, 62, 56), mat=WOOD), **red)
+    lid(b, rect(-117.6, n0, W - 1.6, n1), y, color=(132, 86, 72), mat=BRICK)
+    for bed in (rect(-116.8, n0 + 0.5, -102, -23.4), rect(-99, -21.3, -76, n1 - 0.1), rect(-72, n0 + 0.5, -55, -22.6)):
+        solid(b, bed, y, y + 0.4, color=(120, 72, 58), mat=BRICK, top_kw=dict(color=(66, 84, 46), mat=PLANTING))
+    S.face((-117.6, n0), (W - 1.6, n0)).block(0, 70.6, -8.0, y + 0.95, 0.0, -0.25, "lr", b=b, **red)
+    f = S.face((W - 1.2, v1), (W - 1.2, n1))
     f.block(0, f.n, FOOT, 2.3, 0.0, -0.4, "", b=b, **red)
     # East side of Front Street. Street fronts are typical ones for the row
     U = -23.5
@@ -373,7 +379,7 @@ def cotton_row():
     f.strips(1.2, 8.6, spread(3.0, f.n - 3.0, 11), 1.3125, SASH | dict(bay=1.3125, storey=3.6875, w=1.2, h=2.0, seed=0.97, use=OFFICE), 2, out=0.02, **tan)
     for i, (r, y, seed) in enumerate(((rect(-112, 2, -50, 18), 24.8, 11), (rect(-5, -26, 21, -10), 9.4, 12), (rect(-20, -36, 20, -28), 11.2, 13), (rect(-100, 25, -50, 34), 9.4, 14), (rect(-5, -7, 2, 5), 12.3, 15), (rect(-112, -36, -50, -29), 12.4, 16), (rect(-115, -16, -50, -10), 14.4, 17))):
         equipment(d, r, y, seed, 0.12)
-    S.place(rect(-119, -37.3, W, 36), 24, clear=False)
+    S.place(rect(-119.4, -38.3, W, 35.7), 24, clear=False)
     return S
 
 

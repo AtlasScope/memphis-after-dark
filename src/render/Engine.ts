@@ -21,7 +21,7 @@ import type { Texture } from 'three'
 import './glsl'
 import { smoothstep } from '../core/math'
 import { BLACK, G } from './globals'
-import { iris } from './Lighting'
+import { iris, shade } from './Lighting'
 import { Post } from './Post'
 import { LAYER_REFLECT, Shadows } from './Shadows'
 import { Sky } from './Sky'
@@ -314,6 +314,9 @@ export class Engine {
     r.clear(true, true, false)
     r.render(this.scene, this.camera)
     this.post.look.uIris.value = iris(this.camera)
+    const { x, y, z } = this.camera.position
+    const e = this.camera.matrixWorld.elements
+    this.post.look.uGaze.value.set(-e[8]!, -e[10]!, Math.max(0, y - (this.ground?.(x, -z) ?? y)), shade.stops)
     this.post.look.uSeed.value = still ? 0.37 : (this.frame % 64) / 64
     this.post.render(r, this.debugTexture ?? this.main.texture, null)
   }

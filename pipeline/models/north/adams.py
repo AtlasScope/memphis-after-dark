@@ -5,6 +5,7 @@ Both look north, so their frames are turned round: +u runs west and +v south, an
 import numpy as np
 import shapely
 
+import planting
 from kit import *  # noqa: F403
 from victorian import block, chimney, pane, windows
 
@@ -98,7 +99,7 @@ def mollie(S):
     g = level(80.8)
     b, f = S.on(g)
     y = lambda k: g + k
-    brick = {"color": (160, 66, 52), "mat": BRICK}
+    brick = {"color": (158, 80, 69), "mat": BRICK}
     clay = {"color": (172, 80, 60), "mat": STONE}
     dark = {"color": (138, 56, 44), "mat": STONE}
     white = {"color": (228, 222, 210), "mat": PAINT}
@@ -334,14 +335,15 @@ def mollie(S):
         front_cheek = [F(u + 0.12, V), F(u + 0.12, foot), F(u - 0.12, foot), F(u - 0.12, V)]
         b.prism(shapely.Polygon(ccw(front_cheek)), y(low_ - 0.8), y(low_ + 0.12), **stone)
     # Two red chimneys, and the iron fence on its wall of grey blocks along the pavement.
-    chimney(b, F, 4.6, -4.7, y(9.5), y(13.3), 0.6, 0.85, color=(150, 60, 48), cap=(140, 58, 46))
-    chimney(b, F, -3.9, -5.6, y(9.8), y(13.2), 0.85, 0.6, color=(150, 60, 48), cap=(140, 58, 46))
-    chimney(b, F, -0.5, 9.2, y(9.4), y(12.4), 0.85, 0.6, color=(150, 60, 48), cap=(140, 58, 46))
+    chimney(b, F, 4.6, -4.7, y(9.5), y(13.3), 0.6, 0.85, color=(150, 76, 66), cap=(140, 70, 60))
+    chimney(b, F, -3.9, -5.6, y(9.8), y(13.2), 0.85, 0.6, color=(150, 76, 66), cap=(140, 70, 60))
+    chimney(b, F, -0.5, 9.2, y(9.4), y(12.4), 0.85, 0.6, color=(150, 76, 66), cap=(140, 70, 60))
     for s0, s1 in ((-8.6, 2.5), (4.1, 8.6)):
         post(b, F(s0, -16.4), F(s1, -16.4), y(-2.4), y(-0.95), 0.0, 0.4, rear=True, color=(138, 134, 126), mat=STONE)
         fence(f, [F(s0, -16.2), F(s1, -16.2)], y(-0.95), h=1.15, color=IRON["color"], step=0.15, posts=2.2)
     for s in (2.5, 4.1):
         b.box(F.at(s, -16.2, y(-0.9)), (0.4, 2.6, 0.4), yaw=F.heading, color=(138, 134, 126), mat=STONE)
+    planting.mollie(S, F)
     S.place("vv-mollie", "Mollie Fontaine Taylor House", "Begun in 1886 as Noland Fontaine’s wedding present to his daughter Mollie, across the street from his own house. Later a lounge that opens a few nights a year.", F.rect(-5.8, -11.0, 6.0, 10.7), g, y(14.3))
 
 

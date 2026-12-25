@@ -4,18 +4,21 @@
  * signs, the tram cars and everything that changes with the date.
  */
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   DataTexture,
   DoubleSide,
   FloatType,
   GLSL3,
-  InstancedBufferAttribute,
   InstancedBufferGeometry,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
   LinearFilter,
   LinearMipmapLinearFilter,
   Mesh,
   NearestFilter,
+  Ray,
   RGBAFormat,
   ShaderMaterial,
   Sphere,
@@ -24,7 +27,6 @@ import {
   Vector3,
   Vector4,
   type PerspectiveCamera,
-  type Ray,
 } from 'three'
 import { fromLocal, localParts, localWeekday } from '../core/time'
 import { clamp, smoothstep } from '../core/math'
@@ -35,6 +37,7 @@ import { ALWAYS, LightField, TINT, WITH_LAMPS, WITH_POWER, type LightSpec } from
 import { castShadow, LAYER_REFLECT } from '../render/Shadows'
 import type { BridgeFile, BridgeSolid } from '../workers/bridges.decode'
 import belong from '../render/shaders/bridge.belong.glsl?raw'
+import car from '../render/shaders/bridge.car.glsl?raw'
 import tools from '../render/shaders/bridge.tools.glsl?raw'
 import showLight from '../render/shaders/bridge.show.glsl?raw'
 import solidVert from '../render/shaders/bridge.solid.vert.glsl?raw'
@@ -95,7 +98,7 @@ export class Bridges implements System {
   steel: BridgeSteel | null = null
   private ctx!: Context
   private solids: { mesh: Mesh; data: BridgeSolid }[] = []
-  private cars: InstancedBufferAttribute | null = null
+  private cars: InstancedInterleavedBuffer | null = null
   private floods: Flood[] = []
   private sprites = new LightField(420, true)
   private lamps = new LightField(420, false)
@@ -122,7 +125,6 @@ export class Bridges implements System {
   private stages: { zone: number; stage: Stage }[] = []
   /** The machines of the repair crew on the closed lanes. */
   private crew: Mesh | null = null
-  private pose: Pose = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }
   /** The ground as the engine knows it while this system is loaded: with the decks. */
   private paved: ((east: number, north: number) => number) | null = null
   private floodDay = 0
@@ -160,16 +162,17 @@ export class Bridges implements System {
     })
 
     const shared = { ...globals(...SURFACE, 'uBendCenter', 'uLampOn', 'tDetail', 'tGround', 'uGroundRect'), uRoadLens: LENS.road, uRailLens: LENS.rail, ...u }
-    const material = (car: boolean) =>
+    const material = (tram: boolean) =>
       new ShaderMaterial({
         glslVersion: GLSL3,
-        vertexShader: `${belong}\n${solidVert}`,
+        vertexShader: tram ? `${belong}\n${car}\n${solidVert}` : `${belong}\n${solidVert}`,
         fragmentShader: `${tools}\n${showLight}\n${solidFrag}`,
         uniforms: shared,
-        defines: { ...(car ? { CAR: 1 } : {}), ...(ctx.quality.highShadows ? { HIGH_SHADOWS: 1 } : {}) },
+        defines: { ...(tram ? CAR : {}), ...(ctx.quality.highShadows ? { HIGH_SHADOWS: 1 } : {}) },
         side: DoubleSide,
       })
-    const depth = (car: boolean) => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: solidCast, fragmentShader: 'out vec4 o; void main() { o = vec4(1.0); }', defines: car ? { CAR: 1 } : {}, side: DoubleSide })
+    const depth = (tram: boolean) =>
+      new ShaderMaterial({ glslVersion: GLSL3, vertexShader: tram ? `${car}\n${solidCast}` : solidCast, fragmentShader: 'out vec4 o; void main() { o = vec4(1.0); }', defines: tram ? { ...CAR } : {}, side: DoubleSide })
     const look = material(false)
     const cast = depth(false)
     for (const s of file.solids) {
@@ -182,8 +185,10 @@ export class Bridges implements System {
       g.setIndex(new BufferAttribute(s.index, 1))
       g.boundingSphere = new Sphere(new Vector3(s.sphere[0], s.sphere[1], s.sphere[2]), s.sphere[3])
       if (tram && g instanceof InstancedBufferGeometry) {
-        this.cars = new InstancedBufferAttribute(new Float32Array(8), 4)
-        g.setAttribute('iCar', this.cars)
+        this.cars = new InstancedInterleavedBuffer(new Float32Array(18), 9)
+        g.setAttribute('iFore', new InterleavedBufferAttribute(this.cars, 4, 0))
+        g.setAttribute('iAft', new InterleavedBufferAttribute(this.cars, 4, 4))
+        g.setAttribute('iHigh', new InterleavedBufferAttribute(this.cars, 1, 8))
         g.instanceCount = 2
         g.boundingSphere.set(new Vector3(404, 32, -466), 270)
       }
@@ -258,11 +263,15 @@ export class Bridges implements System {
     if (this.cars) {
       const a = this.cars.array
       for (let i = 0; i < 2; i++) {
-        const p = tramPose(i, f.ms, this.pose)
-        a[i * 4] = p.x
-        a[i * 4 + 1] = p.y
-        a[i * 4 + 2] = p.z
-        a[i * 4 + 3] = p.heading + i * Math.PI // the arms of a car reach around the outer side of its beam
+        const line = trams()[i]!
+        const middle = tramStand(i, f.ms).metres
+        for (let k = 0; k < 4; k++) {
+          // The arms of a car reach around the outer side of its beam: the two face opposite ways
+          const p = placeOn(line, middle + (1.5 - k) * SECTION * (i ? -1 : 1), onBeam)
+          a[i * 9 + k * 2] = p.east
+          a[i * 9 + k * 2 + 1] = -p.north
+          a[i * 9 + 8] = p.up
+        }
       }
       this.cars.needsUpdate = true
     }
@@ -350,6 +359,8 @@ export class Bridges implements System {
         id = data.name === 'deso' || data.name === 'repair' ? 'hernando_de_soto' : data.name === 'mud' ? 'mud_island' : this.which(ray.at(t, new Vector3()))
       }
     }
+    const car = strikeCar(ray, this.ms)
+    if (car < distance) return { ...this.aboutTram(), at: ray.at(car, new Vector3()), distance: car }
     if (!id) return null
     const at = ray.at(distance, new Vector3())
     if (this.uniforms.uCrack.value.w > 0 && at.distanceTo(CRACK) < 1.5) {
@@ -366,6 +377,17 @@ export class Bridges implements System {
       }
     }
     return { ...this.about(id), at, distance }
+  }
+
+  private aboutTram(): Omit<Pick, 'at' | 'distance'> {
+    const runs = tramRuns(this.ms)
+    const state = runs ? 'On its way between Front Street and the island.' : this.ms < TRAM_CLOSES ? 'At rest in its station.' : 'Parked: the tram closed in July 2018.'
+    return {
+      title: 'Mud Island tram',
+      detail: `${state} One of two cars, each for up to 180 people, hung under the footbridge and drawn by a cable at 7 miles an hour. The first ride was on July 3, 1982.`,
+      basis: runs ? 'simulated' : 'reconstructed',
+      channel: 'rhythm',
+    }
   }
 
   private about(id: Part): Omit<Pick, 'at' | 'distance'> {
@@ -387,7 +409,7 @@ export class Bridges implements System {
       `${b.known ? `${b.known[0]!.toUpperCase()}${b.known.slice(1)}. ` : ''}Opened ${longDate(b.opened)}.`,
       b.engineer ? `Engineer: ${b.engineer}.` : '',
       `Carries ${b.carries}.`,
-      id === 'mud_island' ? '' : `Room for boats now: ${Math.round(room.feet)} feet.`,
+      id === 'mud_island' ? '' : `Room for boats now: ${Math.round(room.official ?? room.feet)} feet.`,
       b.story,
     ]
     const { event } = this.ctx.city.levers
@@ -418,7 +440,7 @@ export class Bridges implements System {
       title: 'Mud Island tram',
       detail: 'Hung under the footbridge and drawn by a cable at 7 miles an hour. It ran from 1982 to 2018.',
       basis: 'simulated',
-      length: 12,
+      length: 18,
       pose: (t) => (tramRuns(t) ? tramPose(i, t) : null),
     }))
   }
@@ -534,19 +556,28 @@ function strike(ray: Ray, s: BridgeSolid): number {
   return best
 }
 
+/** Seconds of a ride at 7 miles an hour with soft ends, of the stop after it, and of the way there and back. */
+const RIDE = 169
+const STOP = 70
+const ROUND = 2 * (RIDE + STOP)
+/** Whole rounds between 10 am and 5 pm: nobody is left hanging over the harbor. */
+const DAY_S = Math.floor((7 * 3600) / ROUND) * ROUND
 /** Service changes on the hour only, and local time is slow to work out. */
-const service = { hour: NaN, runs: false }
-/** Whether the tram was in service: from April to October, daily but Monday, 10 am to 5 pm. The hours are typical ones. */
-export function tramRuns(ms: number): boolean {
-  if (ms < TRAM_OPENS || ms >= TRAM_CLOSES) return false
+const service = { hour: NaN, open: Infinity }
+/** Seconds since the tram began its day, negative when it rests. It ran from April to October, daily but Monday, 10 am to 5 pm. The hours are typical ones. */
+function tramClock(ms: number): number {
+  if (ms < TRAM_OPENS || ms >= TRAM_CLOSES) return -1
   const now = Math.floor(ms / 3600000)
   if (now !== service.hour) {
     const { month, hour } = localParts(now * 3600000)
     service.hour = now
-    service.runs = month > 3 && month < 11 && hour >= 10 && hour < 17 && localWeekday(ms) !== 1
+    service.open = month > 3 && month < 11 && hour >= 10 && hour < 17 && localWeekday(ms) !== 1 ? (now - hour + 10) * 3600000 : Infinity
   }
-  return service.runs
+  const s = (ms - service.open) / 1000
+  return s < DAY_S ? s : -1
 }
+/** Whether the tram was in service. */
+export const tramRuns = (ms: number): boolean => tramClock(ms) >= 0
 
 interface Pose {
   x: number
@@ -556,39 +587,58 @@ interface Pose {
   speed: number
 }
 const onBeam: Place = { east: 0, north: 0, up: 0, heading: 0, slope: 0 }
-/** The cars balance each other on one cable: while one crosses to the island the other comes back. Fills `out` when given one. */
-export function tramPose(car: number, ms: number, out: Pose = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }): Pose {
-  const line = trams()[car]!
-  const ends = 9 // a car stops short of the end of its beam
-  const way = lengthOf(line) - 2 * ends
-  const top = 7 * 0.44704
-  const ride = way / top + 12 // speeding up and braking
-  const round = 2 * (ride + 70)
+/** A car has three stiff sections of this length, as in pipeline/models/bridges/tram.py. */
+const SECTION = 5.23
+const CAR = { CAR: 1, SECTION }
+/** From the ends of a beam, on the island and at Front Street, to the middle of a docked car: its nose shows in the opening of the station. */
+const DOCKS = [12.9, 10.7] as const
+const stand = { metres: 0, speed: 0 }
+/** Where a car is on its beam. The two balance each other on one cable: while one crosses to the island the other comes back. */
+function tramStand(car: number, ms: number): typeof stand {
+  const way = lengthOf(trams()[car]!) - DOCKS[0] - DOCKS[1]
+  const clock = tramClock(ms)
   let k = 0
-  let speed = 0
-  if (tramRuns(ms)) {
-    const t = (((ms / 1000) % round) + round) % round
-    const half = t % (ride + 70)
-    const s = clamp(half / ride)
-    // A flat speed with soft ends
-    const e = 12 / ride
+  stand.speed = 0
+  if (clock >= 0) {
+    const t = clock % ROUND
+    const s = clamp((t % (RIDE + STOP)) / RIDE)
+    // A flat speed between twelve seconds of speeding up and as many of braking
+    const e = 12 / RIDE
     k = s < e ? (s * s) / (2 * e) : s > 1 - e ? 1 - e - (1 - s) ** 2 / (2 * e) : s - e / 2
     k /= 1 - e
-    speed = half < ride ? top * clamp(Math.min(s, 1 - s) / e) : 0
-    if (t >= ride + 70) {
-      k = 1 - k
-      speed = -speed
-    }
+    if (t >= RIDE + STOP) k = 1 - k
+    stand.speed = (way / (RIDE - 12)) * clamp(Math.min(s, 1 - s) / e)
   }
-  if (car === 1) {
-    k = 1 - k
-    speed = -speed
-  }
-  const p = placeOn(line, ends + k * way, onBeam)
+  // At rest the car on the southern beam waits at Front Street, as in a photograph of 2008
+  stand.metres = DOCKS[0] + (car === 0 ? 1 - k : k) * way
+  return stand
+}
+/** The middle of a car. Fills `out` when given one. */
+export function tramPose(car: number, ms: number, out: Pose = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }): Pose {
+  const { metres, speed } = tramStand(car, ms)
+  const p = placeOn(trams()[car]!, metres, onBeam)
   out.x = p.east
   out.y = p.up
   out.z = -p.north
   out.heading = p.heading
-  out.speed = Math.abs(speed)
+  out.speed = speed
   return out
+}
+
+const CABIN = new Box3(new Vector3(-1.09, -3.54, -9.12), new Vector3(1.09, 0.11, 9.12))
+const local = new Ray()
+const seen: Pose = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }
+/** Distance along a ray to a car of the tram, or infinity. In a curve a car bends; to point at, a straight box is close enough. */
+function strikeCar(ray: Ray, ms: number): number {
+  let best = Infinity
+  for (let i = 0; i < 2; i++) {
+    const p = tramPose(i, ms, seen)
+    const c = Math.cos(p.heading)
+    const s = Math.sin(p.heading)
+    const { origin: o, direction: d } = ray
+    local.origin.set((o.x - p.x) * c + (o.z - p.z) * s, o.y - p.y, (o.z - p.z) * c - (o.x - p.x) * s)
+    local.direction.set(d.x * c + d.z * s, d.y, d.z * c - d.x * s)
+    if (local.intersectBox(CABIN, spot)) best = Math.min(best, spot.distanceTo(local.origin))
+  }
+  return best
 }

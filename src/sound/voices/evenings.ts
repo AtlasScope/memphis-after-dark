@@ -9,7 +9,7 @@ import { density } from '../../city/people'
 import { floodlights } from '../../world/Festive'
 import type { World } from '../../world/World'
 import { bearing, type Here } from '../listener'
-import { SPEED_OF_SOUND, airCutoff, fall, heard } from '../loudness'
+import { Masking, SPEED_OF_SOUND, airCutoff, fall, heard } from '../loudness'
 import { BEALE, toSegment, type Point } from '../places'
 import type { Stars } from '../synth/bangs'
 import type { Booth } from './booth'
@@ -29,8 +29,9 @@ const STARS: Partial<Record<Kind, readonly [name: Stars, from: number, loud: num
   brocade: ['sizzle', 0.08, 88],
   strobe: ['sizzle', 0.14, 85],
 }
-/** Below this a mortar or a star is lost under the bursts, dB(A). */
+/** Below this a mortar or a star is lost under the bursts, and a burst under the city, dB(A). */
 const FAINT = 38
+const FAR = 31
 /** Farther than this the bangs drown in the city, metres. */
 const REACH = 7000
 /** Seconds between two looks at the sky, and how far ahead a bang is handed over. */
@@ -146,7 +147,9 @@ export class Evenings {
   private readonly cheer: Loop
   private readonly blades: Loop
   private readonly halts = new Slots(1700)
-  private readonly heard = new Set<string>()
+  /** Bangs that are done with, and when they were due. */
+  private readonly heard = new Map<string, number>()
+  private readonly masking = new Masking()
   private asked = -1
   private looked = -1
   private place: Gathering | null = null
@@ -225,6 +228,8 @@ export class Evenings {
     // Whoever does not see them would only wonder.
     const all = h.events && this.world.get('fireworks') ? aloft(h.ms - (REACH / SPEED_OF_SOUND) * 1000, h.ms + 3500) : []
     if (!all.length) return this.heard.clear()
+    // Over the back yards it goes on for hours.
+    for (const [key, at] of this.heard) if (at < h.now - 5) this.heard.delete(key)
     const { bakery } = this.booth
     for (const s of all) {
       const key = `${s.ms} ${s.x}`
@@ -238,7 +243,7 @@ export class Evenings {
       if (mine || s.kind === 'comet') continue
       const at = [s.x, s.y, s.z] as const
       const salute = s.kind === 'salute'
-      this.bang(h, { key, ms: s.ms, at, loud: BURST + size + (salute ? SALUTE : 0), least: 26, pitch, sound: () => bakery.get('shell', { seed: salute ? seed % 2 : seed, salute }, 1) })
+      this.bang(h, { key, ms: s.ms, at, loud: BURST + size + (salute ? SALUTE : 0), least: FAR, pitch, sound: () => bakery.get('shell', { seed: salute ? seed % 2 : seed, salute }, 1) })
       const stars = STARS[s.kind]
       if (stars) this.bang(h, { key: `${key} stars`, ms: s.ms + stars[1] * s.life * 1000, at, loud: stars[2] + size / 2, least: FAINT, pitch: 1, sound: () => bakery.get('stars', { name: stars[0], seed: seed % 2 }, 2) })
     }
@@ -249,11 +254,13 @@ export class Evenings {
     const p = bearing(h, ...b.at)
     const wait = (b.ms - h.ms) / 1000 / h.rate + p.distance / SPEED_OF_SOUND
     if (p.distance > REACH || wait < -0.15) return
+    const { light } = this.booth
     const level = fall(b.loud, p.distance) - p.distance / 170
-    const buffer = level > b.least + (this.booth.light ? 8 : 0) ? b.sound() : null
+    const buffer = level > b.least + (light ? 8 : 0) ? b.sound() : null
     if (!buffer || wait > NOTICE) return
-    this.heard.add(b.key)
     const at = h.now + Math.max(0, wait)
+    this.heard.set(b.key, at)
+    if (!this.masking.passes(level, at, light ? 7 : 12)) return
     // In a finale they share the loudness, as an ear would make them after the first few.
     this.thick = this.thick * Math.exp(-Math.max(0, at - this.due) / 0.9) + 1
     this.due = Math.max(this.due, at)

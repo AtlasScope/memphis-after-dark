@@ -140,7 +140,7 @@ export class App {
   private soothe(): void {
     document.documentElement.classList.toggle('calm', this.calm)
     this.rig.calm = this.calm
-    for (const name of ['weather', 'streetlights', 'bridges']) {
+    for (const name of ['weather', 'streetlights', 'bridges', 'fireworks']) {
       const s = this.world.get<System & { calm: boolean }>(name)
       if (s) s.calm = this.calm
     }

@@ -16,10 +16,10 @@ TOP, HALL, STRIP = 26.9, 29.9, 19.1  # parapet, raised hall roof, the glass wing
 BAND = 22.2  # foot of the dark band
 SOFFIT = 5.4  # underside of what bridges Front Street
 
-COPPER, SLATE, METAL_WHITE = (152, 110, 80), (86, 89, 98), (212, 213, 210)
+COPPER, SLATE, METAL_WHITE = (160, 118, 86), (124, 129, 137), (202, 203, 200)
 LIGHT_GREY, MEMBRANE = (150, 149, 144), (222, 219, 212)
 BLUE, LEAF = (38, 70, 140), (150, 206, 172)
-TEAL = dict(frame=(168, 182, 180), glass=(44, 78, 80), bar=0.05, recess=0.06)
+TEAL = dict(frame=(172, 182, 180), glass=(54, 76, 80), bar=0.045, recess=0.06)
 
 BODY = [(-78.2, -62.5), (72.6, -62.5), (72.6, 47.9), (31.7, 47.9), (31.7, 83.5), (-18.4, 65.9), (-18.4, 52.6), (-15.6, 52.6), (-15.6, 47.9), (-67.3, 47.9), (-67.3, 38.6), (-78.2, 38.6)]
 RAISED = rect(-63, -48.8, 59.2, 34.5)
@@ -29,9 +29,9 @@ TUNNEL = (-53.0, -24.0)  # where Front Street passes below
 
 
 def clad(b, p, q, y0, y1, w=1.15, h=5.3, light=0.0, prog=WITH_POWER, **kw):
-    """Metal sheets w wide and h high on the wall from p to q."""
+    """Smooth metal sheets w wide and h high with fine joints, on the wall from p to q."""
     x, y = np.linalg.norm(np.subtract(q, p)) * 1.25 / w, (y1 - y0) * 2.6 / h
-    quad(b, [up(p, y0), up(q, y0), up(q, y1), up(p, y1)], uv=[(0, 0), (x, 0), (x, y), (0, y)], mat=CLADDING, light=light, prog=prog, **kw)
+    quad(b, [up(p, y0), up(q, y0), up(q, y1), up(p, y1)], uv=[(0, 1650), (x, 1650), (x, 1650 + y), (0, 1650 + y)], mat=MIRROR, light=light, prog=prog, **kw)
 
 
 def letters(b, s, frame, y0, y1, u0, u1, font="cinzel", weight=700, depth=0.18, side=None, **kw):
@@ -112,12 +112,12 @@ def west_front(b, fine):
     for s in np.arange(a + 2, c, 4.125):
         fine.box((-78.6, 11.4, -(38.6 - s)), (0.35, 0.3, 0.5), color=(70, 72, 76), mat=PAINT)
         fine.box((-78.6, 11.56, -(38.6 - s)), (0.25, 0.04, 0.4), color=(96, 132, 255), mat=LAMP, light=0.8, prog=WITH_POWER)
-    led = dict(color=(40, 60, 255), mat=LAMP, light=1.1, prog=WITH_POWER)
-    b.box((-78.3, -2.3, -(38.6 - 10)), (0.16, 0.12, 20), **led)
-    b.box((-78.3, 11.05, -(38.6 - 10)), (0.16, 0.10, 20), **led)
-    b.box((-78.3, 12.6, -(38.6 - 95.4)), (0.16, 0.12, 11.4), **led)
+    led = dict(color=(118, 134, 226), mat=LAMP, light=1.1, prog=WITH_POWER)  # pale by day, blue once they burn
+    b.box((-78.25, -2.3, -(38.6 - 10)), (0.1, 0.08, 20), **led)
+    b.box((-78.25, 11.05, -(38.6 - 10)), (0.1, 0.08, 20), **led)
+    b.box((-78.25, 12.6, -(38.6 - 95.4)), (0.1, 0.08, 11.4), **led)
     for y, h in ((4.3, 13.2), (19.6, 14.0)):
-        b.box((-78.3, y, -(38.6 - (0.2 if y < 10 else 101.0))), (0.16, h, 0.10), **led)
+        b.box((-78.25, y, -(38.6 - (0.2 if y < 10 else 101.0))), (0.1, h, 0.08), **led)
     # Below hangs the dark undercroft over the tracks, on columns.
     face(b, (-73.5, 38.6), (-73.5, -57), -8.5, -2.5, color=(92, 88, 84), mat=CONCRETE, ao=0.45, light=0.0008, prog=WITH_POWER)
     under(b, Polygon([(-78.2, -62.5), (-72.0, -62.5), (-72.0, -57.0), (-73.5, -57.0), (-73.5, 38.6), (-78.2, 38.6)]), -2.5, color=(118, 114, 108), mat=CONCRETE, ao=0.4)
@@ -233,7 +233,7 @@ def glass_wing(b, fine):
         for s in (-1, 1):
             foot, head = x0 + 5.1, x0 + 5.1 + s * 4.6
             line = shapely.LineString([(foot, SOFFIT + 0.4), (head, STRIP - 0.6)]).buffer(0.16, cap_style="flat")
-            sheet(b, line, (0, 0, 71.0), (1, 0, 0), (0, 1, 0), 0.015, color=(122, 146, 146), mat=PAINT)
+            sheet(b, line, (0, 0, 71.0), (1, 0, 0), (0, 1, 0), 0.015, color=(92, 112, 114), mat=PAINT)
     # the lower storey west of the road and its foot
     low = b.glazing(1.5, 5.2, 1.44, 5.0, mull=(0, 1.7), mirror=0.45, blinds=0.0, level=0.010, use=CIVIC, **TEAL)
     t = TUNNEL[0]
@@ -265,11 +265,11 @@ def main_street(b, fine):
 
     s, n, out = -70.4, -59.0, 77.4
     for p, q in (((out, s), (out, n)), ((72.6, s), (out, s)), ((out, n), (72.6, n))):
-        glass_hall(b, p, q, 5.9, STRIP, (1.63, 2.2), 0.006, (190, 200, 198), mirror=0.55, cool=0.7, frame=(196, 210, 208), glass=(34, 60, 66), bar=0.05)
+        glass_hall(b, p, q, 5.9, STRIP, (1.88, 1.88), 0.006, (190, 200, 198), mirror=0.55, cool=0.7, frame=(196, 208, 206), glass=(48, 78, 90), bar=0.05)
     clad(b, (69.8, s), (72.6, s), 0, STRIP, w=1.2, color=(190, 190, 186))
     floor(b, shapely.box(61.0, s - 0.8, out, n), STRIP, color=(214, 216, 214), mat=PAINT)
     under(b, shapely.box(68.8, s, out, n), 5.9, color=(206, 206, 202), mat=PAINT, ao=0.6, light=0.0016, prog=WITH_POWER)
-    white = dict(color=(222, 224, 220), mat=PAINT)
+    white = dict(color=(212, 210, 198), mat=PAINT)
     for v, k in ((s - 0.55, -1), (n + 0.55, 1)):  # upright white frames with a ladder of rungs
         for u in (out - 0.2, out - 2.6):
             b.box((u, (5.8 + STRIP) / 2, -v), (0.34, STRIP - 5.8, 0.34), **white)
@@ -277,7 +277,7 @@ def main_street(b, fine):
             fine.beam((out - 2.6, y, -v), (out - 0.2, y, -v), 0.14, 0.14, **white)
             fine.beam((out - 0.2, y, -v), (out - 0.2, y, -(v - k * 0.55)), 0.12, 0.12, **white)
     # the pane over the top on steel fins
-    quad(b, [(out - 4.4, STRIP + 0.55, -s + 0.6), (out + 2.1, STRIP + 0.15, -s + 0.6), (out + 2.1, STRIP + 0.15, -n - 0.6), (out - 4.4, STRIP + 0.55, -n - 0.6)], color=(150, 190, 186), mat=GLASS)
+    quad(b, [(out - 4.4, STRIP + 0.55, -s + 0.6), (out + 2.1, STRIP + 0.15, -s + 0.6), (out + 2.1, STRIP + 0.15, -n - 0.6), (out - 4.4, STRIP + 0.55, -n - 0.6)], color=(150, 186, 184), mat=GLASS)
     quad(b, [(out - 4.4, STRIP + 0.52, -n - 0.6), (out + 2.1, STRIP + 0.12, -n - 0.6), (out + 2.1, STRIP + 0.12, -s + 0.6), (out - 4.4, STRIP + 0.52, -s + 0.6)], color=(120, 160, 158), mat=PAINT, ao=0.7)
     for v in np.linspace(s, n, 8):
         fine.beam((out - 0.1, STRIP - 0.5, -v), (out + 2.0, STRIP + 0.05, -v), 0.05, 0.22, color=(110, 122, 124), mat=PAINT)

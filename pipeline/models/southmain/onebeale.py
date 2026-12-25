@@ -655,8 +655,15 @@ def mlgw(p):
     roof(p.b, grow(ring, 0.3), top - 0.5, top + 0.1, 0.4, (160, 164, 166), pale, pale)
     c = (25.2, 34.4)
     house(p.b, rect(c[0] - 8, c[1] - 17, c[0] + 8, c[1] - 1), top - 0.5, 26.0, paint(130, 132, 134), (150, 152, 152), 0.3)
-    house(p.b, rect(c[0] - 14.5, c[1] + 11.0, c[0] - 8.5, c[1] + 17.5), top - 0.5, 27.9, paint(130, 132, 134), (150, 152, 152), 0.2)
-    equipment(p.b, ((4, 4), (46, 4), (46, 64), (4, 64)), top - 0.5, 11, 0.45)
+    house(p.b, rect(22.4, 40.0, 26.6, 55.6), top - 0.5, top + 0.5, paint(150, 150, 140), (176, 176, 158), 0.05)  # long low skylight
+    for v in np.arange(18.6, 33.0, 1.62):
+        unit(p, 15.3, v, 2.7, 1.2, top - 0.5, top + 0.9, paint(186, 186, 182))
+    for v in np.arange(22.6, 31.0, 1.62):
+        unit(p, 35.0, v, 2.4, 1.2, top - 0.5, top + 0.9, paint(186, 186, 182))
+    for u, v in ((20.2, 31.0), (20.0, 27.0), (30.8, 26.0), (30.6, 19.6)):
+        cone(p.b, (u, v), [(0.95, 26.0), (0.95, 26.7), (0.7, 26.75), (0.0, 26.6)], 12, **paint(196, 196, 190))
+    for u in (20.4, 25.0):
+        p.b.box(up((u, 11.6), top - 0.1), (0.6, 0.5, 11.0), skip=("-y",), **paint(176, 176, 170))
     for f in (p.faces(ring)[2], p.faces(ring)[3]):
         f.text("MLGW", 7.0, top - 2.6, 1.7, 0.5, "archivo-black", color=(40, 84, 150), mat=PAINT, light=0.25, prog=WITH_POWER, depth=0.14)
     p.place(ring, top, basis="measured")

@@ -49,6 +49,8 @@
   outline-offset: -4px;
   user-select: text;
   -webkit-user-select: text;
+  mask-image: linear-gradient(to top, transparent, #000 1.5rem);
+  scroll-padding-bottom: 2.4rem;
 }
 
 .about-columns {
@@ -156,10 +158,11 @@
   /* The name of a source is one line of type: the room above and below belongs to it. */
   .credits a {
     position: relative;
+    display: inline-block;
   }
   .credits a::before {
     content: '';
     position: absolute;
-    inset: -0.95rem -0.25rem;
+    inset: -0.95rem -0.5rem;
   }
 }

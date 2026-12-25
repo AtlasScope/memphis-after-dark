@@ -294,7 +294,7 @@ def court(S, Z, A):
                 if i % 2 == 0:
                     f.pane(p + 1.1, q - 1.1, 0.15, 3.0, 0.02, mull=(2, 1), frame=(60, 52, 44), glass=(26, 30, 32), use=SHOP, level=0.006, cool=0.1, bar=0.06, blinds=0.1)
             f.blocks([(0, f.L, 0.0, 0.5), (0, f.L, 5.0, 5.12)], 0.05, 0.0, faces="ft", fine=True, **SAND2)
-    carpet(b, Z.rect(-7.75, 3.0, 6.75, 46.0), S.origin, 0.13, 6.0, holes=[A.rect(-2.9, 23.6, 1.3, 36.4)], color=(150, 106, 78), mat=BRICK)
+    carpet(b, Z.rect(-7.75, 3.0, 6.75, 46.0), S.origin, 0.13, 6.0, holes=[A.rect(-2.9, 23.6, 1.3, 36.4)], rim=True, color=(150, 106, 78), mat=BRICK)
     y = S.ground(A(-0.8, 30.0)) + 0.35
     prism(b, A.rect(-2.9, 23.6, 1.3, 36.4), y - 0.9, y, top=False, **GREY)
     lid(b, A.rect(-2.9, 23.6, 1.3, 36.4), y, holes=[A.rect(-2.4, 24.1, 0.8, 35.9)], **GREY)

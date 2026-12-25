@@ -15,7 +15,7 @@ from scipy.spatial import cKDTree
 
 from common import GAUGE_ZERO, OUT, RAW, gz
 
-from . import changes, core, decks, earthworks, graph, rail, sections, signs, source
+from . import changes, core, decks, earthworks, graph, planar, rail, sections, signs, source
 from .control import Control, drivable, rank
 from .graph import CLASSES, CODE
 from .heights import along as walk, stations, surveyed
@@ -201,7 +201,7 @@ def trims(E, nodes, control, ends, stops):
             s = z + (0.0 if fast else 1.0)
             if (e["key"], k) in ends and not fast:
                 a = ends[(e["key"], k)]
-                z = max(a if k == 0 else S - a, 0.0)
+                z = planar.reach(E, nodes, [(i, k)], max(a if k == 0 else S - a, 0.0))
                 s = z + 0.9
             if (e["key"], k) in stops:
                 a = stops[(e["key"], k)][0]
@@ -328,7 +328,7 @@ def links(E, nodes, L):
             c = e["p"][0 if k == 0 else -1]
             goals = []
             for j, m in arms:
-                if (j, m) == (i, k) or not out.get((j, m)):
+                if j == i or not out.get((j, m)):  # nor back into the other end of a loop
                     continue
                 if any(np.hypot(*(p - c)) < 12 for p in no.get((e["way"], E[j]["way"]), [])):
                     continue

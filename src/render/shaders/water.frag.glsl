@@ -58,7 +58,7 @@ float swell(vec2 en) {
 float crestBefore(vec2 en, vec2 back, float climb, float dist) {
   float reach = min(min(1.0 / max(climb, 0.001), 110.0), dist * 0.9);
   int n = int(clamp(reach / 2.4, 2.0, 26.0));
-  float stride = reach / float(n), at = reach, clear = reach * climb - swell(en + back * reach);
+  float stride = reach / float(n), at = reach, clear = reach * climb - swell(en + back * reach), older = clear;
   for (int i = 0; i < n; i++) {
     float next = at - stride, gap = next * climb - swell(en + back * next);
     if (gap < 0.0) {
@@ -66,7 +66,10 @@ float crestBefore(vec2 en, vec2 back, float climb, float dist) {
       float guess = mix(at, next, saturate(clear / max(clear - gap, 0.0001))), left = guess * climb - swell(en + back * guess);
       return left < 0.0 ? mix(at, guess, saturate(clear / max(clear - left, 0.0001))) : mix(guess, next, saturate(left / max(left - gap, 0.0001)));
     }
-    at = next; clear = gap;
+    // The top of a crest may fall between two looks: a curve through the last three finds it, or its outline would be dotted.
+    float bend = 0.5 * (older + gap) - clear, lean = 0.5 * (gap - older), top = lean * lean - 4.0 * bend * clear;
+    if (bend > 0.0 && top > 0.0 && abs(lean) < 2.0 * bend) return at + stride * (lean + sqrt(top)) / (2.0 * bend);
+    older = clear; at = next; clear = gap;
   }
   return 0.0;
 }
@@ -206,11 +209,13 @@ void main() {
   // What the pixel averages over, plus ripples finer than the texture and rain.
   float var = max(m2 - resolved, 0.0) + 0.0012 * ripple * ripple + uRain * 0.012 + wk.r * 0.003 + beaten * 0.04;
   slope += (c0.ba - 0.5) * 0.05 * (0.15 + min(length(vel), 2.5) * 0.6 + turb) + wk.ba;
+  // The far side of a wake crest is hidden from the eye: its rim is seen at a slant, and mirrors what stands beyond it.
+  slope -= V.xz * max(dot(slope, V.xz) - 0.5 * V.y, 0.0) * smoothstep(0.02, 0.12, length(wk.ba)) / max(dot(V.xz, V.xz), 1e-4);
   float wash = 0.0;                      // share of the pixel that foam covers
   vec3 beat = vec3(0.0, 0.0, 0.82);      // slope and height of the chop under it
   if (wk.g > 0.004) {
     // White gathers on the crests of the chop and thins out down their sides. With less of it only the highest strings are left.
-    float pixel = sqrt(length(dx) * length(dy)), high = 0.95 - 0.70 * pow(wk.g, 0.9);
+    float pixel = sqrt(length(dx) * length(dy)), high = 0.95 - 0.70 * pow(max(wk.g, 0.0), 0.9);
     beat = mix(chop(a1, pixel), chop(a0, pixel), w0);
     float web = beat.z * 0.8 + 0.2 * mix(vnoise(a1 * 0.7 + 31.0), vnoise(a0 * 0.7 + 31.0), w0);
     wash = mix(smoothstep(0.1, 1.12, wk.g) * 0.95, pow(smoothstep(high - 0.13, high + 0.25, web), 1.25), saturate(1.6 - pixel / 0.55));
@@ -220,7 +225,7 @@ void main() {
   vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
   float nv = max(dot(N, V), 0.015);
   float sigma = sqrt(var * 0.5); // spread along one axis
-  float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) / (1.0 + 13.0 * sigma * (1.0 - nv));
+  float F = 0.02 + 0.98 * pow(max(1.0 - nv, 0.0), 5.0) / (1.0 + 13.0 * sigma * (1.0 - nv));
 
   // Reflection: taps spread along the line of sight. Slopes that lean away from the viewer show less of themselves.
   vec2 toward = normalize(V.xz + 1e-5);
@@ -265,8 +270,8 @@ void main() {
   if (sh > 0.0) {
     vec2 dS = vec2(H.x / H.y, H.z / H.y) - vec2(N.x / N.y, N.z / N.y);
     float v2 = max(var, 0.0009);
-    float D = exp(-dot(dS, dS) / v2) / (PI * v2 * pow(H.y, 4.0));
-    float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
+    float D = exp(-dot(dS, dS) / v2) / (PI * v2 * squared(H.y * H.y));
+    float Fh = 0.02 + 0.98 * pow(1.0 - saturate(dot(V, H)), 5.0);
     glint = D * Fh / (4.0 * max(nv, 0.08));
   }
   vec3 spec = uKeyColor * glint * sh * uExposure;

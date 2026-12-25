@@ -19,10 +19,11 @@ for p in (HERE.parents[1], HERE.parent):
 
 from arch import Frame, arch_shape, hip, awning, ccw, cut_wall, equipment, flag, grow, mast, railing, slopes, spire, stairs, sweep, up, walls  # noqa: E402,F401
 from mesh_format import (BRICK, CHURCH, CIVIC, CLADDING, CONCRETE, CORRUGATED, FLATS, GLASS, HOTEL, HOUSE, LAMP, LATTICE, MATTE, METAL, OFFICE, PAINT, PARKING,  # noqa: E402,F401
-                         PLANTING, POOL, SHOP, SIGN, STONE, TURF, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, MeshBuilder, lettering)
+                         ONE_ROOM, PLANTING, POOL, SHOP, SIGN, STONE, TURF, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, MeshBuilder, lettering)
 
 UP = np.array([0.0, 1.0, 0.0])
 DARK = (30, 31, 33)
+LOBBY, TABLES = 0.8, 0.59  # seeds that give a known room behind shop glass cream walls, a restaurant ochre ones
 
 
 def quads(b, p, uv=None, **kw):
@@ -258,11 +259,20 @@ class Face:
         if "cell" not in win and not win.get("shop") and win.get("level") != 0.0:
             win["cell"] = (self.lot(s0, h0), int(abs(h0) * 1.9) % 31)
         cell = win.pop("cell", (0, 0))
-        # Bars are counted from the middle of a pane, so an even number across needs the grid moved by half a light.
-        if mull[0] > 1 and mull[0] % 2:
+        known = win.get("shop") and win.get("use", OFFICE) >= ONE_ROOM
+        # Bars are counted from the middle of a pane, so an odd number across needs the grid moved by half a light.
+        if mull[0] > 1 and (mull[0] % 2 or known):
             self.pane_odd(s0, s1, h0, h1, out, mull, fine, bar, win, color, mat, ao, cell)
-            return self
-        return self.win(s0, s1, h0, h1, 1, 1, dict(w=w, h=h, recess=0.0, mull=m, bar=bar) | win, out=out, fine=fine, cell=cell, color=color, mat=mat, ao=ao)
+        else:
+            self.win(s0, s1, h0, h1, 1, 1, dict(w=w, h=h, recess=0.0, mull=m, bar=bar) | win, out=out, fine=fine, cell=cell, color=color, mat=mat, ao=ao)
+        return self.along(s0, fine) if known else self
+
+    def along(self, s, fine=False):
+        """Lets the glass drawn last show its own stretch of the one long room behind the wall, see ONE_ROOM."""
+        b = self.d if fine else self.b
+        bay = b.presets[int(b.p[-1][0, 3]) - 1][0]
+        b.uv[-1] = b.uv[-1] + [round(max(s, 0.0) / bay) * bay, 0]
+        return self
 
     def pane_odd(self, s0, s1, h0, h1, out, mull, fine, bar, win, color, mat, ao, cell):
         """An odd number of lights: one cell per light, each framed by half a bar."""
@@ -376,35 +386,38 @@ class Face:
 
     def shop(self, s0, s1, h1, depth=0.35, bulk=0.45, transom=0.8, lights=2, door=None, frame=(46, 47, 48), stall=None, reveal=None, h0=None, level=None,
              top=None, tint=(24, 27, 29), use=SHOP, blinds=0.12, number=None):
-        """Shopfront: glass over a stall riser, a transom, and a door at `door` = (s, width) with the house number over it. top: look of a solid transom."""
+        """Shopfront: glass over a stall riser, a transom, and a door at `door` = (s, width) with the house number over it.
+
+        top: look of a solid transom. The glass goes on behind the bar of an open one, so that both show the same room.
+        use: with ONE_ROOM added a known room, else shops drawn by lot.
+        """
         g = self.highest(s0, s1) if h0 is None else h0
         stall, reveal = stall or dict(color=(60, 60, 60), mat=STONE), reveal or dict(color=(90, 88, 84), mat=STONE)
         self.hollow(s0, s1, g - 0.02, h1, depth, sides="lrt", **reveal)
-        look = dict(frame=frame, glass=tint, use=use, shop=True, blinds=blinds, seed=(0.37, 0.58, 0.79)[self.lot(s0) % 3]) | ({} if level is None else {"level": level})
+        seed = (0.37, 0.58, 0.79)[self.lot(s0) % 3] if use < ONE_ROOM else TABLES if use == SHOP + ONE_ROOM else LOBBY
+        look = dict(frame=frame, glass=tint, use=use, shop=True, blinds=blinds, seed=seed) | ({} if level is None else {"level": level})
         cuts = [(s0, s1)] if door is None else [(s0, door[0] - door[1] / 2), (door[0] + door[1] / 2, s1)]
         t = h1 - transom
+        head = t if top or transom <= 0.05 else h1
         for p, q in cuts:
             if 0.005 < q - p <= 0.3:  # no room for glass beside the door
                 self.blocks([(p, q, g - 1.5, t)], -depth + 0.06, -depth, faces="flr", color=frame, mat=PAINT)
             elif q - p > 0.3:
                 self.blocks([(p, q, g - 1.5, g + bulk)], -depth + 0.06, -depth, faces="flrt", **stall)
-                self.pane(p, q, g + bulk, t, -depth, (max(1, int(round(lights * (q - p) / (s1 - s0)))), 1), bar=0.045, **look)
+                self.pane(p, q, g + bulk, head, -depth, (max(1, int(round(lights * (q - p) / (s1 - s0)))), 1), bar=0.045, **look)
         if door:
             p, q = door[0] - door[1] / 2, door[0] + door[1] / 2
             tall = g + 2.35 if t - g > 2.5 else t
             self.pane(p, q, g + 0.02, tall, -depth, (2 if door[1] > 1.4 else 1, 1), bar=0.075, **look)
-            if t - tall > 0.15:
-                self.pane(p, q, tall, t, -depth, (1, 1), bar=0.05, **look)
+            if head - tall > 0.15:
+                self.pane(p, q, tall, head, -depth, (1, 1), bar=0.05, **look)
             self.blocks([(p, q, g - 1.5, g + 0.02)], 0.0, -depth, faces="flrt", color=(120, 118, 114), mat=STONE)
             mid = [door[0] - 0.09, door[0] + 0.05] if door[1] > 1.4 else [q - 0.22]
             self.blocks([(m, m + 0.04, g + 0.85, g + 1.35) for m in mid], -depth + 0.07, -depth + 0.02, faces="flr", fine=True, color=(190, 186, 176), mat=METAL)
             if number:
                 self.number(number, door[0], tall + 0.12 if t - tall > 0.42 else t + 0.14, -depth + 0.01)
-        if transom > 0.05:
-            if top:
-                self.blocks([(s0, s1, t, h1)], -depth + 0.05, -depth, faces="fb", **top)
-            else:
-                self.pane(s0, s1, t, h1, -depth, (max(1, lights), 1), bar=0.045, **look)
+        if transom > 0.05 and top:
+            self.blocks([(s0, s1, t, h1)], -depth + 0.05, -depth, faces="fb", **top)
         self.blocks([(s0, s1, t - 0.05, t + 0.05)], -depth + 0.07, -depth, faces="ftb", color=frame, mat=PAINT)
         return self
 
@@ -945,6 +958,7 @@ def prism(b, c, r, y0, y1, sides=8, top=None, turn=None, cap=False, **look):
         quads(b, np.stack([lo[:-1], lo[1:], hi[1:], hi[:-1]], 1), **look)
         if cap:
             b.flat(hi[:-1], [(0, i, i + 1) for i in range(1, sides - 1)], **look)
+            b.flat(lo[:-1][::-1], [(0, i, i + 1) for i in range(1, sides - 1)], ao=0.6, **{k_: v for k_, v in look.items() if k_ != "ao"})
     return b
 
 
@@ -1197,14 +1211,14 @@ def leaf(b, x, y, angle, size, z=0.03, side=1, **look):
     b.flat(p, [(0, 3, 2), (0, 2, 1)] if side > 0 else [(0, 2, 3), (0, 1, 2)], **look)
 
 
-def merlons(f, s0, s1, h, wide, gap, tall, out, back, look, cap=None, ends=True):
+def merlons(f, s0, s1, h, wide, gap, tall, out, back, look, cap=None, ends=True, faces="flrt"):
     """Battlements between s0 and s1 standing on h; with `cap` each carries a coping."""
     n = max(1, int(round((s1 - s0 + (gap if ends else -gap)) / (wide + gap))))
     step = (s1 - s0 - (wide if ends else -gap)) / max(n - 1 if ends else n, 1)
     a = [s0 + step * k + (0 if ends else gap / 1.0) for k in range(n)]
-    f.blocks([(q, q + wide, h, h + tall) for q in a], out, back, faces="flrt", **look)
+    f.blocks([(q, q + wide, h, h + tall) for q in a], out, back, faces=faces, **look)
     if cap:
-        f.blocks([(q - 0.05, q + wide + 0.05, h + tall, h + tall + 0.12) for q in a], np.asarray(out) + 0.05, back - 0.05, faces="flrtb", **cap)
+        f.blocks([(q - 0.05, q + wide + 0.05, h + tall, h + tall + 0.12) for q in a], np.asarray(out) + 0.05, back - 0.05, faces="flrtb" + ("i" if "i" in faces else ""), **cap)
     return f
 
 

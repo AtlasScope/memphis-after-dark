@@ -63,8 +63,8 @@ SEEN = [(134, 524.6), (144.7, 523.4), (132.9, 513.5), (141.1, 510.4), (135.4, 50
         (61.1, 303.4), (55.6, 292.7), (68.4, 287.4), (43.7, 242.8), (37, 241.1), (28.8, 232.8), (36.9, 217.9), (26.3, 207.9), (33.9, 206.9), (32.5, 193), (87.3, 155.9), (79.2, 152.4), (99.4, 145.8), (112.4, 142.2), (109.7, 130.3), (119.1, 127.5), (126, 117.3), (135.9, 112.2)]
 HIDDEN = [(94, 424), (80.4, 412), (90, 408), (78.6, 392.6), (68, 356), (49.4, 341), (63.4, 322), (50, 312), (54.4, 276.6), (69.4, 268), (47, 264), (41, 184), (53, 174), (45.4, 164), (60.4, 164), (56.4, 152.4), (103.6, 498), (110, 486), (118, 514)]
 
-CREAM, BENCH, BED, DEEP, LIP = (205, 184, 158), (190, 162, 128), (160, 125, 86), (138, 105, 68), (122, 96, 73)
-MAUVE, PAVER = (160, 136, 128), (143, 118, 113)
+CREAM, BENCH, BED, DEEP, LIP = (205, 186, 162), (190, 165, 134), (160, 128, 92), (138, 108, 74), (138, 112, 88)
+MAUVE, PAVER = (152, 134, 130), (126, 111, 110)
 STEP = 0.024  # one contour step of the model, metres
 
 
@@ -147,8 +147,8 @@ def river(b, height, part):
                 for run in np.split(np.arange(len(r)), np.flatnonzero(~free)):
                     run = run[free[run]]
                     if len(run) > 1:
-                        bevel(b, r[run], height, y, y - STEP + 0.002, 0.05, LIP if k > 1 else (118, 90, 62))
-    edge(b, here, height, low - 0.02, 0.0, out=False, color=(98, 74, 58), ao=0.8)
+                        bevel(b, r[run], height, y, y - STEP + 0.002, 0.05, LIP if k > 1 else (128, 100, 72))
+    edge(b, here, height, low - 0.02, 0.0, out=False, color=(122, 96, 76), ao=0.85)
 
 
 def paving(b, height, part):
@@ -160,7 +160,8 @@ def paving(b, height, part):
     band = MODEL.simplify(0.9).buffer(1.5, join_style="mitre", mitre_limit=1.6).union(MODEL.buffer(0.35)).intersection(hard).difference(flats)
     lay(b, band, height, color=tone(MAUVE, 3, 0.05), mat=CONCRETE)
     bricks = hard.difference(band).difference(flats).difference(Polygon(RED))
-    lay(b, bricks, height, color=tone(PAVER, 5, 0.12), mat=BRICK, uv=(1.0, 0.72), turn=20, cell=4.0)
+    lay(b, bricks, height, color=tone(PAVER, 5, 0.08), mat=MIRROR, cell=4.0)
+    b.uv[-1][:] = (1796.0, 0.0)  # the shader's mixed bricks, which follow the scene's own axes
     edge(b, hard.union(MODEL.intersection(part)).union(Polygon(LAKE).intersection(part)), height, -0.7, 0.0, color=(158, 138, 122), mat=CONCRETE)
     return hard, flats
 

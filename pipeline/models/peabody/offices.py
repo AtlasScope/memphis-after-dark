@@ -37,6 +37,42 @@ def decks(f, y0, y1, rows, cols, win=None, pier=0.6, rail=1.05, depth=0.5, s0=0.
     return f
 
 
+BRIDGE = {"color": (212, 212, 206), "mat": PAINT}
+
+
+def footbridge(S, sides, low, sill, head, eave, seed=0.87, level=0.006, ends="\\/"):
+    """The long sides of a glazed bridge between two buildings: a deep white sill, posts in pairs, and tubes that lean to and
+    fro in front of the glass, as a photograph shows them over Peabody Place. Heights come from the lidar. ends: whether a
+    tube comes down from the first corner and goes up to the last one."""
+    b = S.b
+    for k, f in enumerate(sides):
+        shopfront(f, 0, f.n, sill, head, 1.9, out=-0.35, color=(168, 174, 174), level=level, seed=seed + 0.02 * k, use=OFFICE + ONE_ROOM)
+        f.block(0, f.n, low, sill, 0.0, -0.5, "lr", b=b, **BRIDGE)
+        f.block(0, f.n, head, eave, 0.0, -0.5, "lr", b=b, **BRIDGE)
+        n = max(1, round(f.n / 7.6))
+        w, gap = f.n / n / 2, 0.38
+        runs = [((c - w + gap, sill), (c, head)) for c in 2 * w * np.arange(1, n)] + [((c, head), (c + w - gap, sill)) for c in 2 * w * np.arange(1, n)]
+        runs += [((0.0, head), (w - gap, sill))] * ("\\" in ends) + [((f.n - w + gap, sill), (f.n, head))] * ("/" in ends)
+        for (s0, y0), (s1, y1) in runs:
+            b.beam(f.at(s0, y0, -0.14), f.at(s1, y1, -0.14), 0.2, 0.2, **BRIDGE)
+        f.ribs([w * (2 * j + 1) + e for j in range(n) for e in (-gap, gap)], sill, head, 0.18, -0.02, -0.3, "tb", **BRIDGE)
+
+
+def vault(b, f, g, eave, rise, steps=8, **kw):
+    """A round metal roof from side to side. f and g: the long sides, each seen from outside."""
+    a0, a1, c1, c0 = (np.array(p) for p in (f.p(0, 0.1), f.p(f.n, 0.1), g.p(0, 0.1), g.p(g.n, 0.1)))
+    half = np.linalg.norm(c0 - a0) / 2
+    r = (half**2 + rise**2) / (2 * rise)
+    x = np.linspace(-1, 1, steps + 1)
+    y, across = eave + rise - r + np.sqrt(r**2 - (half * x) ** 2), (c0 - a0) / (2 * half)
+    lean = half * x / r
+    pos = np.concatenate([[up(p + (q - p) * (t + 1) / 2, h) for t, h in zip(x, y)] for p, q in ((a0, c0), (a1, c1))])
+    nrm = np.tile(np.stack([across[0] * lean, np.sqrt(1 - lean**2), -across[1] * lean], 1), (2, 1))
+    k = np.arange(steps)
+    m = steps + 1
+    b.add(pos, nrm, np.concatenate([np.stack([k, k + m, k + m + 1], 1), np.stack([k, k + m + 1, k + 1], 1)]), uv=np.stack([np.repeat([0.0, f.n], m), np.tile((x + 1) * half, 2)], 1), **kw)
+
+
 # Waterford Plaza -------------------------------------------------------------------------------------------------------
 def waterford():
     """A comb of white piers, set back step by step along the street. In every gap a window beside a balcony."""

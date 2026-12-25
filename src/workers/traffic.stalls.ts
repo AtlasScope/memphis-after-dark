@@ -11,7 +11,8 @@ export interface Stalls {
   count: number
   /**
    * Four numbers for each stall: east, up, minus north, and one that holds the heading (10 bits), the slope along it (5, in
-   * hundredths, 16 is level), how many stalls of the same car park are nearer to the door (5) and who parks there (4).
+   * hundredths, 16 is level), how many stalls of the same car park are nearer to the door (5) and who parks there (4). It is
+   * negative at a kerb, where every car looks the way the street goes.
    */
   data: Float32Array
   /** A number for each stall that depends on its place alone. */
@@ -47,10 +48,14 @@ const code = (heading: number, slope: number, far: number, use: number): number 
   return h | (s << 10) | (f << 15) | (use << 20)
 }
 
-export const headingOf = (c: number): number => ((c & 1023) / 1024) * 2 * Math.PI
-export const slopeOf = (c: number): number => (((c >>> 10) & 31) - 16) / 100
-export const farOf = (c: number): number => (((c >>> 15) & 31) + 0.5) / 32
-export const useOf = (c: number): number => c >>> 20
+export const headingOf = (c: number): number => ((Math.abs(c) & 1023) / 1024) * 2 * Math.PI
+export const slopeOf = (c: number): number => (((Math.abs(c) >>> 10) & 31) - 16) / 100
+export const farOf = (c: number): number => (((Math.abs(c) >>> 15) & 31) + 0.5) / 32
+export const useOf = (c: number): number => Math.abs(c) >>> 20
+export const atKerb = (c: number): boolean => c < 0
+
+/** Outside downtown, where nobody has surveyed the car parks (DOWNTOWN in pipeline/traffic_lots.py). */
+export const wide = (x: number, z: number): boolean => x < -3480 || x > 2980 || z < -3480 || z > 4480
 
 /** Who parks at a kerb or in a car park downtown, by quarter. */
 export function quarter(x: number, z: number): number {
@@ -79,13 +84,15 @@ export function buildStalls(lots: Columns | null, places: Parking | null): Stall
   count += kerbs
   const all = new Float32Array(count * 4)
   let k = 0
-  for (let i = 0; i < kerbs; i++, k++) {
-    const x = lots!.get('kerb.x')[i]!
-    const z = -lots!.get('kerb.y')[i]!
-    all[k * 4] = x
-    all[k * 4 + 1] = lots!.get('kerb.h')[i]!
-    all[k * 4 + 2] = z
-    all[k * 4 + 3] = code(lots!.get('kerb.turn')[i]!, 0, lots!.get('kerb.far')[i]!, quarter(x, z))
+  if (kerbs) {
+    const c = (name: string): ArrayLike<number> => lots!.get(`kerb.${name}`)
+    const [x, y, h, turn, slope, far] = [c('x'), c('y'), c('h'), c('turn'), c('slope'), c('far')]
+    for (let i = 0; i < kerbs; i++, k++) {
+      all[k * 4] = x[i]!
+      all[k * 4 + 1] = h[i]!
+      all[k * 4 + 2] = -y[i]!
+      all[k * 4 + 3] = -code(turn[i]!, slope[i]!, far[i]!, quarter(x[i]!, -y[i]!))
+    }
   }
   if (places) {
     for (let i = 0; i < places.count; i++, k++) {
@@ -96,7 +103,7 @@ export function buildStalls(lots: Columns | null, places: Parking | null): Stall
       all[k * 4] = x
       all[k * 4 + 1] = places.up[i]!
       all[k * 4 + 2] = z
-      all[k * 4 + 3] = code(places.heading[i]!, 0, away, use)
+      all[k * 4 + 3] = code(places.heading[i]!, 0, away, use) * (places.kerb[i] ? -1 : 1)
     }
   }
   if (lots && n) {

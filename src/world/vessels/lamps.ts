@@ -63,8 +63,12 @@ export function running(field: LightField, hull: Hull, s: Spot, info: ModelInfo,
   if (marks.side) pair(marks.side[0]! * k, marks.side[1]! * k, marks.side[2]! * k, 45)
   if (duty === 'alone' && marks.mast) {
     const [x, y, z] = out(s, 0, marks.mast[1]! * k, marks.mast[2]! * k)
-    field.add({ x, y, z, size: 0.1, color: TINT.white, candela: (hull.length < 12 ? 12 : 95) * on, dir: turn(s, 0, 1), cone: hull.length < 12 ? -1 : cosd(112), spill: 0 })
-    if (hull.length < 12) return // the one white light of a small boat shows all round
+    if (hull.length < 12) {
+      // The one white light of a small boat shows all round.
+      field.add({ x, y, z, size: 0.1, color: TINT.white, candela: 12 * on })
+      return
+    }
+    field.add({ x, y, z, size: 0.1, color: TINT.white, candela: 95 * on, dir: turn(s, 0, 1), cone: cosd(112), spill: 0 })
   }
   if (marks.stern)
     for (const up of duty === 'pushing' ? [0, 1.1] : [0]) {

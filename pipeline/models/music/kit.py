@@ -844,12 +844,13 @@ def hedge(b, line, y, h=0.9, w=0.8, color=(40, 58, 34), step=1.2):
     return b
 
 
-def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64, leaf=1.0):
-    """Round bush: an uneven dark core and leaves that stand out from it, each with its own tilt and tone."""
+def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64, leaf=1.0, core=(9, 5), near=None):
+    """Round bush: an uneven dark core and leaves that stand out from it, each with its own tilt and tone. near: mesh for the leaves."""
     g = np.random.default_rng(seed)
-    n, m = 9, 5
+    n, m = core
     a, e = np.meshgrid(np.arange(n + 1) * 2 * np.pi / n, np.linspace(-0.5, np.pi / 2, m))
-    lump = 1 + 0.13 * np.sin(a * 3 + seed) * np.cos(e) + 0.1 * np.sin(a * 5 + e * 4 + seed * 2.7) * np.cos(e)
+    swell = lambda a, e: 1 + 0.13 * np.sin(a * 3 + seed) * np.cos(e) + 0.1 * np.sin(a * 5 + e * 4 + seed * 2.7) * np.cos(e)
+    lump = swell(a, e)
     out = np.stack([np.cos(a) * np.cos(e), np.sin(e), -np.sin(a) * np.cos(e)], -1)
     c, size = np.array([p[0], y + h * 0.36, -p[1]]), np.array([r, h * 0.64, r])
     P = c + out * size * lump[..., None] * 0.9
@@ -863,7 +864,7 @@ def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64, leaf=1.0):
     z = 1 - (i + 0.5) / leaves * 1.3
     w = i * 2.39996 + g.uniform(-0.2, 0.2, leaves)
     o = np.stack([np.cos(w) * np.sqrt(1 - z * z), z, -np.sin(w) * np.sqrt(1 - z * z)], 1)
-    q = c + o * size * g.uniform(0.86, 1.08, leaves)[:, None]
+    q = c + o * size * (swell(w, np.arcsin(np.clip(z, -1, 1))) * g.uniform(0.86, 0.98, leaves))[:, None]
     f = o + g.normal(0, 0.45, (leaves, 3))
     f /= np.linalg.norm(f, axis=1)[:, None]
     s = np.cross(f, g.normal(0, 1, (leaves, 3)))
@@ -871,7 +872,7 @@ def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64, leaf=1.0):
     l = g.uniform(0.2, 0.34, leaves)[:, None] * min(r, 0.5) * leaf
     side = np.cross(f, s)
     blades = np.stack([q - s * l * 0.6, q + side * l * 0.45, q + s * l, q - side * l * 0.45], 1)
-    facing(b, blades, f, color=np.clip(np.asarray(color, float) * g.uniform(0.75, 1.5, (leaves, 1)) * g.uniform(0.94, 1.06, (leaves, 3)), 0, 255), mat=PLANTING, mark=LEAFY)
+    facing(near or b, blades, f, color=np.clip(np.asarray(color, float) * g.uniform(0.75, 1.5, (leaves, 1)) * g.uniform(0.94, 1.06, (leaves, 3)), 0, 255), mat=PLANTING, mark=LEAFY)
     return b
 
 
@@ -946,28 +947,6 @@ def figure(b, p, y, h=1.7, heading=0.0, arms="down", **look):
         else:
             pts = [shoulder, shoulder - UP * 0.28 * k + r * s * 0.04 * k, shoulder - UP * 0.5 * k + f * 0.14 * k]
         b.tube(pts, [0.065 * k, 0.06 * k, 0.04 * k], sides=6, **look)
-    return b
-
-
-def lion(b, p, y, heading, h=0.95, **look):
-    """Seated lion of painted stone. heading: where it looks, degrees counter-clockwise from east."""
-    look = look or dict(color=(230, 228, 222), mat=PAINT)
-    a = np.radians(heading)
-    f, r = np.array([np.cos(a), 0, -np.sin(a)]), np.array([np.sin(a), 0, np.cos(a)])
-    o = np.array(up(p, y))
-    at = lambda x, s, z: o + h * (f * x + r * s + UP * z)
-    b.tube([at(-0.30, 0, 0.12), at(-0.24, 0, 0.26), at(-0.10, 0, 0.45), at(0.05, 0, 0.64), at(0.10, 0, 0.76)], [0.15 * h, 0.21 * h, 0.19 * h, 0.17 * h, 0.13 * h], sides=9, **look)
-    g = lambda x, z: (o + h * f * x)[[0, 2]] * [1, -1]
-    ball(b, g(0.12, 0), o[1] + 0.80 * h, 0.20 * h, 10, 7, **look)  # mane
-    ball(b, g(0.24, 0), o[1] + 0.86 * h, 0.115 * h, 8, 6, **look)
-    b.box(at(0.35, 0, 0.82), (0.12 * h, 0.09 * h, 0.12 * h), yaw=-a, **look)
-    for s in (-1, 1):
-        ball(b, (o + h * (f * -0.18 + r * s * 0.16))[[0, 2]] * [1, -1], o[1] + 0.17 * h, 0.165 * h, 8, 6, **look)
-        b.tube([at(0.10, s * 0.11, 0.55), at(0.15, s * 0.11, 0.28), at(0.15, s * 0.11, 0.04), at(0.27, s * 0.11, 0.03)], [0.085 * h, 0.06 * h, 0.05 * h, 0.05 * h], sides=6, **look)
-        b.tube([at(-0.12, s * 0.22, 0.05), at(0.08, s * 0.22, 0.04)], [0.06 * h, 0.05 * h], sides=6, **look)
-        ball(b, (o + h * (f * 0.16 + r * s * 0.13))[[0, 2]] * [1, -1], o[1] + 0.99 * h, 0.04 * h, 6, 4, **look)
-    b.tube([at(-0.38, 0.0, 0.06), at(-0.42, 0.14, 0.05), at(-0.28, 0.27, 0.05), at(-0.10, 0.30, 0.05)], 0.032 * h, sides=5, **look)
-    b.box(o - UP * 0.03, (0.92 * h, 0.06, 0.56 * h), yaw=-a, **look)
     return b
 
 

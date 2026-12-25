@@ -225,16 +225,19 @@ def dog_pose(name, t, joints, order):
         r['prop'] = turn(Y, np.radians(26 * w(14) * (.35 + .65 * max(0, w(1, .1)))))
     else:  # sitting
         look = keys(t, (0, 0), (.25, 28), (.5, 0), (.72, -30))
-        r['hips'] = turn(X, -np.radians(36))
-        root = np.array([0, -.105, -.06])
+        # Up on the front legs, the rest on the ground: turned about the shoulders
+        place = dict(zip(order, joints))
+        r['hips'] = turn(X, -np.radians(47))
+        shoulder = (place['thigh.l'] - place['hips']) * [0, 1, 1]
+        root = shoulder - r['hips'] @ shoulder + [0, -.012, 0]
         for side in ('thigh.r', 'foot.r'):
-            r[side] = turn(X, -np.radians(66))
+            r[side] = turn(X, np.radians(36))
         for side in ('shin.r', 'toe.r'):
-            r[side] = turn(X, np.radians(50))
-        for side in ('thigh.l', 'foot.l'):
-            r[side] = turn(X, np.radians(7))
+            r[side] = turn(X, -np.radians(86))
+        for side in ('thigh.l', 'foot.l', 'shin.l', 'toe.l'):
+            r[side] = turn(X, np.radians(3))
         r['trunk'] = turn(Y, np.radians(look)) @ turn(X, np.radians(2 + 3 * w(2)))
-        r['prop'] = turn(X, np.radians(38)) @ turn(Y, np.radians(20 * w(10) * max(0, w())))
+        r['prop'] = turn(X, np.radians(48)) @ turn(Y, np.radians(20 * w(10) * max(0, w())))
     return r, root
 
 
@@ -653,7 +656,8 @@ def _(f, t):
     trunk_over(f, waist=(0, 9, 0), chest=(0, 9, 0), head=(0, 4, 0))
     for side, k in (('l', 1), ('r', -1)):
         f.shrug(side, 0, 8)
-        f.arm_to(side, [.26 * k, 1.06, .46], elbow=(.8, -1, -.4), palm=(-.15, -1, .3))
+        f.arm_to(side, [.262 * k, 1.082, .352], elbow=(.8, -1, -.3), palm=(-.1, -1, .15))
+        f.wrist(side, down=-4)
 
 
 @both('swing', 32, seconds=2.9, note='on a swing: legs reach out on the way forward and fold on the way back')

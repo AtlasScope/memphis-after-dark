@@ -2,6 +2,7 @@
 // lamps and sunsets glow without turning to paint, and a crisper photographic print by day.
 uniform sampler2D tScene;
 uniform sampler2D tBloom;
+uniform sampler2D tAround;  // the same picture, very blurred: how bright it is around here
 uniform float uBloom;
 uniform float uGrain;
 uniform float uVignette;
@@ -13,7 +14,9 @@ uniform float uSharpen;
 uniform float uFade;       // 0 black .. 1 image
 uniform float uIris;       // closes a little when the camera looks towards a low sun
 uniform vec3 uShade;       // tint of the shadows
+uniform float uLift;       // stops by which deep shade opens
 in vec2 vUv;
+flat in float vOpen;      // opens under the shade of a cloud
 out vec4 outColor;
 
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -70,7 +73,11 @@ void main() {
   c = mix(c, texture(tBloom, vUv).rgb, uBloom);
   vec2 q = vUv - 0.5;
   c *= 1.0 - uVignette * smoothstep(0.2, 0.95, dot(q, q) * 2.2);
-  c *= uWhite * uFade * uIris;
+  // An eye wanders and adapts: the shade opens, the sky beside it keeps its blue.
+  float around = dot(texture(tAround, vUv).rgb, LUMA) * uIris;
+  float open = 1.0 + (vOpen - 1.0) * (1.0 - smoothstep(0.1, 0.55, around));
+  open *= exp2(uLift * (1.0 - smoothstep(0.02, 0.2, around * open)));
+  c *= uWhite * uFade * uIris * open;
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c *= mix(uShade, vec3(1.0), smoothstep(0.0, 0.16, sqrt(max(lum, 0.0)) * 0.4));
   c = max(c, 0.0);

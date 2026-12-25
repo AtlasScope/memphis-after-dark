@@ -23,10 +23,16 @@ export const ARMS = [
 ] as const
 export const ROOF = 45.4
 /**
- * The road under runway 18C and its taxiways, as in pipeline/models/air/crossings.py: middle of its western mouth (east,
- * height, south), direction, length, and the middle and half the width of the roadways on either side.
+ * The road under runway 18C and its taxiways (pipeline/models/air/crossings.py): for each roadway where its traffic enters
+ * and where it leaves (east, south), and a height just above its surface. `half`: metres from its middle to the kerbs.
  */
-export const TUNNEL = { x: 7480.8, y: 19.98, z: 10278.3, dx: 0.99409, dz: -0.10854, long: 331.7, off: 7.45, half: 6.85 } as const
+export const TUNNEL = {
+  half: 7.6,
+  ways: [
+    { from: [7481.52, 10284.88], to: [7811.37, 10250.24], y: 19.84 },
+    { from: [7809.51, 10233.27], to: [7479.66, 10267.85], y: 19.91 },
+  ],
+} as const
 /** Metres from the middle line of the concourse to its roof edge, and between the floodlights on it. */
 const EDGE = 14
 const APART = 38

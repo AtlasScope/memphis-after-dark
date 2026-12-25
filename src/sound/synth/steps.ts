@@ -1,5 +1,5 @@
 /** Steps on a sidewalk. A step is two small blows, the heel and then the ball of the foot, with the sole rolling between them. */
-import { Biquad, TAU, between, edges, gauss, rng, struck, type Clip } from './core'
+import { Biquad, TAU, between, betweenLog, edges, gauss, rng, struck, type Clip } from './core'
 
 export const SHOES = ['hard', 'soft', 'run', 'wet', 'snow'] as const
 export type Shoe = (typeof SHOES)[number]
@@ -45,12 +45,12 @@ export function step(rate: number, seed: number, shoe: Shoe): Clip {
     rush(heel, 0.0015, 0.017, 900, 0.7, 1.2)
     rush(heel + 0.055, 0.01, 0.03, 2100, 0.6, 0.3)
   } else if (shoe === 'snow') {
-    // Dry snow breaks grain by grain, first under the heel and then under the ball.
-    blow(heel, SOLE, 0.25, 0.004)
-    for (let k = 0; k < 64; k++) {
+    // The wet snow of Memphis gives way grain by grain, first under the heel and then, longer, under the ball.
+    blow(heel, SOLE, 0.35, 0.004)
+    for (let k = 0; k < 80; k++) {
       const first = k % 5 < 2
-      const at = heel + (first ? 0.085 * r() ** 0.8 : 0.1 + 0.15 * r() ** 0.7)
-      rush(at, 0.0004, between(r, 0.0012, 0.0032), between(r, 1300, 4800), 1.4, between(r, 0.2, 1) * (first ? 0.7 : 1))
+      const crush = (r() + r() + r()) / 3
+      rush(heel + (first ? 0.065 * crush : 0.075 + 0.11 * crush), 0.0005, between(r, 0.0014, 0.0038), betweenLog(r, 620, 3300), 1.2, between(r, 0.25, 1) * (first ? 0.6 : 1))
     }
   } else {
     blow(heel, SOLE, shoe === 'wet' ? 0.7 : 1, 0.0025)

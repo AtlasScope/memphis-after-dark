@@ -137,7 +137,7 @@ function onTheStreet(x: number, y: number, z: number): number {
   }
   // In the park and in the yards behind the houses the eye gets used to the dark again. Second Street has signs of its own.
   const [west, east] = [ROADWAY[0][0], ROADWAY[3][0]]
-  const dark = smoothstep(11.5, 17, aside) * (1 - smoothstep(8, 20, y - ROADWAY[0][1])) * smoothstep(4, 20, Math.min(x - west, east - x))
+  const dark = smoothstep(11, 14.5, aside) * (1 - smoothstep(8, 20, y - ROADWAY[0][1])) * smoothstep(4, 20, Math.min(x - west, east - x))
   return (1 - smoothstep(25, 230, best)) * (1 - 0.8 * dark)
 }
 

@@ -40,13 +40,15 @@ vec3 across(vec3 w, vec3 n) {
   return t / max(length(t), 1e-9);
 }
 
-/** Sheet with ribs along the second coordinate: the flanks lean, the valleys lie in the shade of the ribs. */
+/** Sheet with ribs along the second coordinate: the flanks lean, the valleys lie in the shade of the ribs. They fade out
+    while a rib is still three pixels wide: finer ones beat against the grid of the screen. */
 void ribs(inout Surface s, vec3 w, float period, float top, float lean, vec2 px) {
-  float keep = saturate(1.3 - 3.0 * px.x / period);
-  float f = fract(vUv.x / period) * period, flank = period * 0.14;
-  float up = band(f, 0.0, flank, px.x), down = band(f, flank + top, 2.0 * flank + top, px.x);
-  if (keep > 0.0) s.normal = normalize(s.normal + across(w, s.normal) * lean * keep * (down - up));
-  s.ao *= 1.0 - 0.12 * mix(1.0, 1.0 - share(vUv.x, period, flank, flank + top, px.x), keep);
+  float foot = 1.4 * px.x, keep = saturate(1.55 - 5.0 * px.x / period), flank = period * 0.14;
+  float valley = 1.0 - top / period;
+  if (keep <= 0.0) { s.ao *= 1.0 - 0.12 * valley; return; }
+  float up = share(vUv.x, period, 0.0, flank, foot), down = share(vUv.x, period, flank + top, 2.0 * flank + top, foot);
+  s.normal = normalize(s.normal + across(w, s.normal) * lean * keep * (down - up));
+  s.ao *= 1.0 - 0.12 * mix(valley, 1.0 - share(vUv.x, period, flank, flank + top, foot), keep);
 }
 
 /** Leans the normal as a rough surface with these two slopes along the pattern would. */

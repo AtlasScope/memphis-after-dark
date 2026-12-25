@@ -2,17 +2,20 @@
 import { Color, Vector3 } from 'three'
 import type { City } from '../city/City'
 import { CHANNELS } from '../city/types'
-import { clamp, damp } from '../core/math'
+import { clamp, damp, smoothstep } from '../core/math'
 import { seasonOf } from '../core/season'
 import { ORIGIN } from '../geo/projection'
 import type { Engine } from '../render/Engine'
 import { G, LENS } from '../render/globals'
-import { updateLighting, type LightState } from '../render/Lighting'
+import { shade, updateLighting, type LightState } from '../render/Lighting'
 import type { Weather } from '../world/Weather'
 import type { Frame, World } from '../world/World'
 
 /** Typical height of the bluff and the streets above the gauge zero, metres. */
 const STREET = 15
+
+/** Stops by which the aperture opens when the shade of a cloud covers everything in view. */
+const SHADE = 1.2
 
 export class Stage {
   light!: LightState
@@ -36,6 +39,9 @@ export class Stage {
     out.value = still ? city.levers.outage : damp(out.value, city.levers.outage, 3, dt)
     const air = this.world.get<Weather>('weather')?.air
     this.light = updateLighting(ms, { sunThroughClouds: air?.sun ?? 1, power: 1 - city.levers.outage, exposureTrim: air?.trim ?? 0 }, engine.post)
+    // In a time lapse the shade of a hundred clouds races past, and a camera set by hand does not pump with it.
+    const open = SHADE * smoothstep(3, 12, this.light.sun.altitude) * G.uCloudShadow.value * (1 - smoothstep(30, 300, Math.abs(rate)))
+    shade.stops = still ? open : damp(shade.stops, open, 1.4, dt)
     const season = seasonOf(ms)
     G.uSeason.value.set(season.dormant, season.bare, season.autumn, season.fresh)
     const sky = engine.sky

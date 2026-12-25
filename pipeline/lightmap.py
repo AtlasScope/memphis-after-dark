@@ -26,13 +26,16 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+import shapely
 from numba import njit, prange
 from PIL import Image
+from rasterio.features import rasterize
+from rasterio.transform import from_origin
 from rasterio.windows import from_bounds
 from scipy import ndimage
 
 from common import GAUGE_ZERO, OUT, RAW, linear_to_srgb, tile_bounds
-from lights import AMBER, KINDS
+from lights import AMBER, K, KINDS, PUMPS, buildings, open_roofs
 
 FULL = (100.0, 250.0, 100.0)  # lux at 255: street lamps, white lamps, warm light
 QCUT = 9.0
@@ -67,8 +70,9 @@ def lux(kind, klm, h, u, v, blur=0.0):
 
 
 @njit(cache=True, parallel=True, fastmath=True)
-def _splat(out, blocked, G, B, T, D, res, x0, y1, step, lamps, pools, shadows):
-    """Adds lamps to `out` (rows from the north). lamps: e, n, y, h, az, lumen, kind row in `pools`, channel. D: bridge decks."""
+def _splat(out, blocked, G, B, T, D, R, res, x0, y1, step, lamps, pools, shadows):
+    """Adds lamps to `out` (rows from the north). lamps: e, n, y, h, az, lumen, kind row in `pools`, channel. D: bridge decks. R:
+    undersides of open roofs, which stop only the rays that go through them."""
     rows, cols = out.shape[1], out.shape[2]
     H, W = B.shape
     # One band of rows per thread, so that no two threads write to the same place.
@@ -121,7 +125,7 @@ def _splat(out, blocked, G, B, T, D, res, x0, y1, step, lamps, pools, shadows):
                             if ix < 0 or iy < 0 or ix >= W or iy >= H:
                                 continue
                             z = g + (y - g) * f
-                            if B[iy, ix] > z:
+                            if B[iy, ix] > z or abs(R[iy, ix] - z) <= 0.5 * (y - g) / m + 0.05:
                                 k = 0.0
                                 break
                             t = T[iy, ix]
@@ -185,12 +189,6 @@ def solids():
     """Heights of all buildings above the ground in half metres, one number per square metre: drawn once, read in pieces."""
     f = RAW / "lidar/solid_1m.tif"
     if not f.exists():
-        import shapely
-        from rasterio.features import rasterize
-        from rasterio.transform import from_origin
-
-        from lights import buildings
-
         half, block = 26624, 2048
         part = f.with_suffix(f".{os.getpid()}.tif")
         with rasterio.open(part, "w", driver="GTiff", width=2 * half, height=2 * half, count=1, dtype="uint8", transform=from_origin(-half, half, 1, 1), tiled=True, blockxsize=512, blockysize=512, compress="deflate", sparse_ok=True) as out:
@@ -227,7 +225,7 @@ class Surface:
         # Highest last return per metre in the county survey of 2017: 12.5 km by 20.5 km around the airport and Midtown.
         f = RAW / "trees/top_1m.npy"
         self.survey = np.load(f, mmap_mode="r") if f.exists() else None
-        self.solids = None
+        self.solids = self.open = None
 
     def elsewhere(self, x0, y0, x1, y1, res, ground):
         """Heights above the ground beyond the fine lidar: (solid, crown, measured). Buildings by their outlines. Crowns from the
@@ -334,6 +332,42 @@ class Surface:
         T[B > -900] = -1000
         return G.astype(np.float32), B.astype(np.float32), T.astype(np.float32), known
 
+    def uncover(self, G, B, x0, y1, res):
+        """Open roofs stand on posts: takes them out of the solid things. Returns what is left of these, the underside of the
+        roofs (-1000 where there is none) and the share of the sky that they leave to the ground, as below a long strip."""
+        if self.open is None:
+            g, high = open_roofs(buildings("j.class = 'roof'"))
+            # And those that the lamps of filling stations bring along.
+            t = np.load(RAW / "lights.npz")
+            k = (t["kind"] == K["canopy"]) & ((t["flags"] & 2) > 0)
+            c, s = np.cos(t["az"][k]), np.sin(t["az"][k])
+            at, u, v = np.c_[t["e"][k], t["n"][k]], np.c_[c, s] * PUMPS[0] / 2, np.c_[-s, c] * PUMPS[1] / 2
+            pieces = shapely.polygons(np.stack([at - u - v, at + u - v, at + u + v, at - u + v], 1))
+            g = np.r_[g, shapely.get_parts(shapely.union_all(shapely.buffer(pieces, 0.1, join_style="mitre")))]
+            high = np.r_[high, np.full(len(g) - len(high), KINDS[K["canopy"]]["h"] + 1.0)]
+            self.open = g, high, shapely.STRtree(g)
+        g, high, tree = self.open
+        rows, cols = B.shape
+        B, R, share = B.copy(), np.full(B.shape, -1000, np.float32), np.ones(B.shape, np.float32)
+        for i in np.sort(tree.query(shapely.box(x0, y1 - rows * res, x0 + cols * res, y1), predicate="intersects")):
+            a, lap = g[i].bounds, int(14 / res)
+            c0, c1 = max(int((a[0] - x0) / res) - lap, 0), min(int((a[2] - x0) / res) + lap, cols)
+            r0, r1 = max(int((y1 - a[3]) / res) - lap, 0), min(int((y1 - a[1]) / res) + lap, rows)
+            part = np.s_[r0:r1, c0:c1]
+            under = rasterize([(g[i], 1)], out_shape=(r1 - r0, c1 - c0), transform=from_origin(x0 + c0 * res, y1 - r0 * res, res, res), fill=0, dtype="uint8") > 0
+            if not under.any():
+                continue
+            top = np.median(G[part][under]) + high[i]
+            # The lidar sees the same roof a little beside its outline.
+            rim = ndimage.binary_dilation(under, iterations=int(4 / res)) & (np.abs(B[part] - top) < 1.5)
+            B[part][under | rim] = -1000
+            R[part][under] = top - 0.9
+            h = high[i] - 0.9
+            near = np.where(under, ndimage.distance_transform_edt(under) - 0.5, 0.5 - ndimage.distance_transform_edt(~under)) * res
+            far = 2 * near.max() - near
+            share[part] *= 1 - np.clip(0.5 * (near / np.hypot(near, h) + far / np.hypot(far, h)), 0, 1)
+        return B, R, share
+
 
 def fill_inside(planes, inside, soft=2.5):
     """Under buildings the map carries on what is outside the nearest wall, so that facades never pick up a dark edge."""
@@ -366,10 +400,9 @@ def shopfronts(b=None):
     """Points on facades with the light they throw out: e, n, outward direction, lux. From Overture places."""
     import duckdb
     import pyproj
-    import shapely
 
     from common import LOCAL_CRS
-    from lights import Streets, buildings, inside
+    from lights import Streets, inside
     from roads.source import load
 
     cache = RAW / "shopfronts.npy"
@@ -549,9 +582,11 @@ def near_tile(sf, shops, x, y):
     m, res, step, pad = 240.0, 1.0, 2.5, 32
     x0, y0, x1, y1, px = x0 - pad * step, y0 - pad * step, x1 + pad * step, y1 + pad * step, 512 + 2 * pad
     G, B, T, known = sf.window(x0 - m, y0 - m, x1 + m, y1 + m, res)
+    B, R, share = sf.uncover(G, B, x0 - m, y1 + m, res)
     sky, shut = sky_outside(G, B, T, res, m, step, px, 12, 250.0)
     c = ((np.arange(px) + 0.5) * step + m) / res
     ij = np.minimum(c.astype(int), G.shape[0] - 1)
+    sky = sky * ndimage.uniform_filter(share, 3)[np.ix_(ij, ij)]
     # Lamps shine through below a bridge. Of its deck only the ragged edge would throw shadows.
     edge = ndimage.binary_dilation(sf.deck, iterations=2)
     edge &= np.abs(B - ndimage.maximum_filter(np.where(sf.deck, G, -1000), 5)) < 2.5
@@ -560,7 +595,7 @@ def near_tile(sf, shops, x, y):
     sky = np.stack([outside(p, roof, 0.7) for p in sky])
     out = np.zeros((3, px, px), np.float64)
     rows, pools = lamp_rows(x0, y0, x1, y1, step)
-    _splat(out, roof, G.astype(np.float64), B.astype(np.float64), T.astype(np.float64), sf.deck, res, x0, y1, step, rows, pools, True)
+    _splat(out, roof, G.astype(np.float64), B.astype(np.float64), T.astype(np.float64), sf.deck, R.astype(np.float64), res, x0, y1, step, rows, pools, True)
     rim = ndimage.binary_dilation(sf.deck[np.ix_(ij, ij)], iterations=2)
     if rim.any():
         out = np.stack([np.where(rim, ndimage.median_filter(p, 3), p) for p in out])
@@ -608,7 +643,7 @@ def lamps_flat(x0, y0, x1, y1, step, only=None):
     out = np.zeros((3, rows, cols), np.float64)
     e = np.zeros((2, 2), np.float64)
     lamps, pools = lamp_rows(x0, y0, x1, y1, step, only=only)
-    _splat(out, np.zeros((rows, cols), bool), e, e, e, e > 0, 1.0, x0, y1, step, lamps, pools, False)
+    _splat(out, np.zeros((rows, cols), bool), e, e, e, e > 0, e, 1.0, x0, y1, step, lamps, pools, False)
     return out
 
 
@@ -687,10 +722,6 @@ def far_map(out, shops, quality):
 
 def practice(out):
     """Average light on carriageways by class of street, downtown and on car parks, against what engineers aim for."""
-    import shapely
-    from rasterio.features import rasterize
-    from rasterio.transform import from_origin
-
     from lights import DOWNTOWN, Streets, frame
     from roads.source import load
 

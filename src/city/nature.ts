@@ -508,14 +508,8 @@ export function passages(from: number, to: number, e = 0, n = 0, levers: Readonl
 /** Gulls behind a large tow under way, at most. */
 export const gullsBehind = (ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): number => 22 * season('gull', ms) * fliesIn(levers) * smoothstep(-6.5, -2, altitude(ms))
 
-/** Herons and egrets on a kilometer of water's edge. They fish by day and in the half light. */
-export function wadersPerKilometer(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): { heron: number; egret: number } {
-  const awake = levers.weather === 'storm' ? 0 : smoothstep(-9, -3, altitude(ms))
-  return { heron: 0.9 * season('heron', ms) * awake, egret: 1.5 * season('egret', ms) * awake }
-}
-
-/** Pigeons on the ground where people drop crumbs, 0 to 1: they go to roost at dusk. */
-export const pigeonsDown = (ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): number => fliesIn(levers) * smoothstep(-4, 1, altitude(ms))
+/** Herons and egrets on a kilometer of water's edge in their best months. */
+export const WADERS = { heron: 0.9, egret: 1.5 } as const
 
 /** Carp that jump behind a boat with an engine, a minute. Cold water makes them slow. */
 export const carpPerMinute = (ms: number): number => 9 * season('carp', ms)
@@ -594,11 +588,12 @@ export interface Mist {
   basis: Basis
 }
 /**
- * How many degrees warmer than the air the river has to be before it steams, by month. Cold dry air takes up more water, so
- * that winter needs more. Chosen so that as many mornings of each month steam as the weather records of the airport, held
- * against the temperature of the river, say: sixteen a year, most of them from August to November.
+ * How many degrees warmer than the air the river is on a morning that counts as one with steam, by month. The coldest mornings
+ * of winter and spring come with wind, so that those months ask for more. Chosen so that the measured temperatures of 1996 to
+ * 2025 give as many of them in each month as the airport's hourly records of dew point, wind and sky do: some fifteen a
+ * year, most of them from August to November.
  */
-const STEAMS = [12.3, 13.5, 11.8, 9, 6.4, 7.6, 9, 7.3, 9.4, 11, 10.3, 12.8]
+const STEAMS = [15, 12.5, 15.3, 10.9, 11.3, 9.1, 9.7, 9.1, 11.2, 12.1, 11.1, 13.2]
 
 /**
  * Steam on the river: it needs water much warmer than the air, a clear night that has cooled the land, hardly any wind and
@@ -611,7 +606,7 @@ export function mist(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): Mis
   const eaten = 1 - smoothstep(3, 15, sun)
   const open = levers.weather === 'clear' || levers.weather === 'fair' ? 1 : levers.weather === 'overcast' ? 0.35 : levers.weather === 'fog' ? 1 : 0
   const need = byMonth(STEAMS, ms)
-  const steam = smoothstep(need - 2.5, need + 2, warmer) * still * eaten * open * smoothstep(0.55, 0.8, humidity(ms, levers))
+  const steam = smoothstep(need - 2.4, need + 4.1, warmer) * still * eaten * open * smoothstep(0.55, 0.8, humidity(ms, levers))
   const fog = levers.weather === 'fog' ? 0.8 : 0
   const much = Math.max(steam, fog)
   return { much, high: lerp(3.5, 11, much), warmer, basis: 'simulated' }

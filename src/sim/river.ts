@@ -113,6 +113,9 @@ const SPAN_USE: Record<'m' | 'south', Record<'up' | 'down', Record<Water, number
   },
 }
 
+/** Share of the boats bound up that take the west arch of the M bridge in low water: near the record low none did (17 October 2023). */
+const westArch = (stage: number): number => 0.66 * smoothstep(-11.5, -7.5, stage)
+
 /** The channel as a ruler: metres upstream along the line, metres to the Tennessee side of it. */
 export class Channel {
   readonly count: number
@@ -165,6 +168,9 @@ export class Track {
   /** Metres made ahead through the water until each knot, and the speed there; negative while she backs. */
   private made: Float64Array
   private pace: Float64Array
+  /** Metres over ground since the last stop and to the next one, for each knot. */
+  private since: Float64Array
+  private until: Float64Array
 
   constructor(raw: RawVessel) {
     const scale = [1, 0.25, 0.25, 0.01, 0.01, 0.1 * RAD, 0.01, 0.01]
@@ -178,6 +184,13 @@ export class Track {
     this.pace = this.t.map((_, k) => (ve[k]! - ce[k]!) * Math.sin(hd[k]!) + (vn[k]! - cn[k]!) * Math.cos(hd[k]!))
     let sum = 0
     this.made = this.t.map((t, k) => (sum += k ? ((t - this.t[k - 1]!) * (this.pace[k]! + this.pace[k - 1]!)) / 2 : 0))
+    const speed = this.t.map((_, k) => Math.hypot(ve[k]!, vn[k]!))
+    const way = (k: number) => ((this.t[k]! - this.t[k - 1]!) * (speed[k]! + speed[k - 1]!)) / 2
+    const [since, until] = [new Float64Array(this.t.length).fill(1e6), new Float64Array(this.t.length).fill(1e6)]
+    for (let k = 0; k < since.length; k++) since[k] = speed[k]! < 0.3 ? 0 : k ? since[k - 1]! + way(k) : 1e6
+    for (let k = until.length - 1; k >= 0; k--) until[k] = speed[k]! < 0.3 ? 0 : k < until.length - 1 ? until[k + 1]! + way(k + 1) : 1e6
+    this.since = since
+    this.until = until
   }
   get first(): number {
     return this.t[0]!
@@ -205,6 +218,14 @@ export class Track {
     const h = Math.max(this.t[a + 1]! - this.t[a]!, 1e-6)
     const x = t - this.t[a]!
     return this.made[a]! + x * (this.pace[a]! + ((this.pace[a + 1]! - this.pace[a]!) * x) / (2 * h))
+  }
+
+  /** How far she has come since she last lay still, and how far she goes until she does again, metres. */
+  stops(time: number): [since: number, until: number] {
+    const t = clamp(time, this.first, this.last)
+    const a = this.before(t)
+    const u = (t - this.t[a]!) / Math.max(this.t[a + 1]! - this.t[a]!, 1e-6)
+    return [lerp(this.since[a]!, this.since[a + 1]!, u), lerp(this.until[a]!, this.until[a + 1]!, u)]
   }
 
   /** Position between the records: cubic pieces that keep position and velocity. */
@@ -239,6 +260,8 @@ export interface Day {
   whole: number[]
   /** Whether the boat is there all day and ends in the place where she began, so that the repeated day has no seam for her. */
   round: boolean[]
+  /** When the boat's record ends, a day earlier: where the day repeats, she does not appear before that. */
+  again: number[]
 }
 
 /** Which recording plays, and where its clock stands. */
@@ -319,7 +342,8 @@ export class Traffic {
       last.at(last.last, b)
       return Math.hypot(a.e - b.e, a.n - b.n) < 3 && Math.cos(a.h - b.h) > 0.99
     })
-    this.days.set(file.day, { entry, vessels, whole, tracks, round: whole.map((k) => closed[k]!) })
+    const again = whole.map((k) => tracks[whole.lastIndexOf(k)]!.last - entry.span)
+    this.days.set(file.day, { entry, vessels, whole, tracks, round: whole.map((k) => closed[k]!), again })
   }
 
   /**
@@ -381,8 +405,9 @@ export class Traffic {
         const scene = choice.t + turn * span
         const round = day.round[k]!
         const [t, pace] = round ? [scene, 1] : this.clock(raw, track, scene, day.entry.stage, stage)
-        const [begin, end] = [from ?? track.first, until ?? track.last]
-        if (t < begin || t > end || t === until) continue
+        const begin = from ?? (choice.loop ? Math.max(track.first, day.again[k]!) : track.first)
+        const end = until ?? track.last
+        if (t < begin || t > end || t === until || (choice.loop && round && t === end)) continue
         // Boats that stay are there all day; the others dissolve where their recording begins and ends. Two parts of one
         // record meet in the same place, unless another stage has moved them.
         const starts = from !== null ? moored : round || (!choice.loop && track.first <= 0 && track.first > -60)
@@ -413,17 +438,37 @@ export class Traffic {
   }
 
   /**
-   * The time on a boat's own track, and how fast it runs. At another stage she is faster or slower than she was, but passes the
-   * bridge when she did, and is back in step with the other parts of her record where they meet.
+   * The time on a boat's own track, and how fast it runs. At another stage she passes the bridge when she did, faster or slower
+   * than she was, and is back in step with her record farther off: there she meets, waits for and leaves the others as she did.
    */
   private clock(raw: RawVessel, track: Track, scene: number, known: number, stage: number): [t: number, pace: number] {
     if (!raw.way || Math.abs(stage - known) < 1.5) return [scene, 1]
     const more = usualPace(raw.way, stage) / usualPace(raw.way, known) - 1
-    const hub = raw.gates[0] ?? raw.gates[1] ?? (track.first + track.last) / 2
+    const [from, hub, until] = this.passage(raw, track)
     const d = scene - hub
-    const end = raw.joins?.[d < 0 ? 0 : 1] ?? null
-    const x = end === null ? 0 : Math.min(1, d / (end - hub))
-    return [scene + d * more * (1 - x), 1 + more * (end === null ? 1 : 1 - 2 * x)]
+    const x = Math.min(1, d / ((d < 0 ? from : until) - hub))
+    return [scene + d * more * (1 - x) ** 2, 1 + more * (1 - x) * (1 - 3 * x)]
+  }
+
+  private passages = new WeakMap<RawVessel, [from: number, hub: number, until: number]>()
+  /** When she passes the bridge, and how long before and after it she is on her way: at most forty minutes, and not beyond a stop. */
+  private passage(raw: RawVessel, track: Track): [from: number, hub: number, until: number] {
+    const known = this.passages.get(raw)
+    if (known) return known
+    const hub = raw.gates[0] ?? raw.gates[1] ?? (track.first + track.last) / 2
+    const at = fix()
+    const free = (way: number): number => {
+      const end = raw.joins?.[way < 0 ? 0 : 1] ?? null
+      let t = hub
+      while (Math.abs(t - hub) < 2400 && (end === null || (end - t) * way > 30)) {
+        track.at((t += 30 * way), at)
+        if (Math.hypot(at.ve, at.vn) < 0.4) break
+      }
+      return t === hub ? hub + way : t
+    }
+    const found: [number, number, number] = [free(-1), hub, free(1)]
+    this.passages.set(raw, found)
+    return found
   }
 
   private berth(raw: RawVessel, { entry, day, water }: Choice, stage: number): Boat['berth'] {
@@ -443,11 +488,12 @@ export class Traffic {
   /** Where a boat was some seconds ago (or will be, for negative ones). Returns how far that is from the recorded place. */
   place(boat: Boat, ago: number, stage: number, out: Fix, seed = boat.seed): number {
     const { track, berth } = boat
-    track.at(boat.t - ago * boat.pace, out)
+    const t = boat.t - ago * boat.pace
+    track.at(t, out)
     out.ve *= boat.pace
     out.vn *= boat.pace
     const home = berth ? 1 - smoothstep(60, 300, Math.hypot(out.e - berth.e, out.n - berth.n)) : 0
-    const moved = home < 1 ? this.lever(boat, stage, out, seed, 1 - home) : 0
+    const moved = home < 1 ? this.lever(boat, t, stage, out, seed, 1 - home) : 0
     if (!berth || home <= 0) return moved
     out.e += berth.de * home
     out.n += berth.dn * home
@@ -456,7 +502,7 @@ export class Traffic {
   }
 
   /** What another stage than the recorded one changes about a place, in the given share. */
-  private lever({ raw, day }: Boat, stage: number, out: Fix, seed: number, share: number): number {
+  private lever({ raw, day, track }: Boat, t: number, stage: number, out: Fix, seed: number, share: number): number {
     const known = day.entry.stage
     const change = Math.abs(stage - known)
     if (change < 1.5 || day.entry.closed) return 0
@@ -465,11 +511,14 @@ export class Traffic {
     out.cn *= flow
     const { s, d } = this.channel.project(out.e, out.n)
     if (Math.abs(d) > 1100) return 0 // in a harbour, not on the river
-    const [full, otherSpan] = this.shift(raw, seed, s, d, known, stage)
+    // A boat that lies still stays where she was recorded, among the others there: only on her way she changes to the lane of this stage.
+    const [since, until] = track.stops(t)
+    const under = (more: number) => smoothstep(0, 1500, Math.min(since + more, until - more))
+    const [full, otherSpan] = this.shift(raw, seed, s, d, known, stage, under(0))
     const shift = full * share
     const other = otherSpan * share
     if (Math.abs(shift) < 0.05) return 0
-    const ahead = this.shift(raw, seed, s + 60, d, known, stage)[0] * share
+    const ahead = this.shift(raw, seed, s + 60, d, known, stage, under(60 * raw.way))[0] * share
     const [ue, un] = this.channel.along(s)
     // Toward Tennessee is to the right of upstream.
     out.e += un * shift
@@ -496,11 +545,11 @@ export class Traffic {
   }
 
   /** How far to the side a boat runs at this stage compared with the recorded one. */
-  private shift(raw: RawVessel, seed: number, s: number, d: number, known: number, stage: number): [metres: number, otherSpan: number] {
+  private shift(raw: RawVessel, seed: number, s: number, d: number, known: number, stage: number, under: number): [metres: number, otherSpan: number] {
     let shift = 0
     let other = 0
     if (raw.way) {
-      shift = this.lane(raw.way, stage, s) - this.lane(raw.way, known, s)
+      shift = (this.lane(raw.way, stage, s) - this.lane(raw.way, known, s)) * under
       for (const [name, at] of [
         ['m', this.index.gates.m],
         ['south', this.index.gates.south],
@@ -531,8 +580,13 @@ export class Traffic {
     const index = this.recorded(raw, gate)
     const use = SPAN_USE[gate][raw.way > 0 ? 'up' : 'down']
     const pick = (water: Water): number => {
-      if (water === waterClass(known)) return index
       const roll = hash01(seed, gate === 'm' ? 1 : 2, water === 'low' ? 1 : water === 'high' ? 3 : 2)
+      const same = water === waterClass(known)
+      if (gate === 'm' && raw.way > 0 && water === 'low') {
+        const west = roll < westArch(stage)
+        return same && west === roll < westArch(known) ? index : west ? 0 : 1
+      }
+      if (same) return index
       let sum = 0
       return Math.max(
         0,

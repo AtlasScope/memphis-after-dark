@@ -18,9 +18,9 @@ CLEAN.set_forkserver_preload(["roads.core", "roads.wide"])
 def publish(folder, level, tiles):
     """Writes finished tiles {(x, y): bytes} and their index in one go."""
     (OUT / "roads").mkdir(parents=True, exist_ok=True)
-    cut = corners.meet(tiles)
-    if cut:
-        print(f"{folder}: {cut} crosswalks stop where another one begins", flush=True)
+    cut, bare = corners.meet(tiles), corners.clear(tiles)
+    if cut or bare:
+        print(f"{folder}: {cut} crosswalks stop where another one begins, {bare} short pieces behind a crosswalk lose their lines", flush=True)
     with fresh_dir(OUT / "roads" / folder) as d:
         for (x, y), b in tiles.items():
             (d / f"{x}_{y}.bin").write_bytes(b)

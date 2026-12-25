@@ -254,9 +254,9 @@ def minihard(s):
     o = O["c2_minihard"]
     base = plan.y(o["base_elev_m"])
     (e0, n0), (e1, n1) = np.min(o["polygon"], 0), np.max(o["polygon"], 0)
-    half = -16290.0
     top = base + o["height_m"]
-    for when, a, c in (("c2_minihard_n", half, n1), ("c2_minihard_s", n0, half)):
+    # On 15 June 2026 the middle had its roof; both ends came by September
+    for when, a, c in (("c2_minihard_s", -16105.0, n1), ("c2_minihard_n", -16335.0, -16105.0), ("c2_minihard_s", n0, -16335.0)):
         m, near = s.main(when), s.fine("minihard", when)
         flat_hall(m, [(e0, a), (e1, a), (e1, c), (e0, c)], base, o["height_m"], wall=C["wall_dark"], wall_mat=RIBBED, roof=(226, 222, 210), trim=(196, 198, 196))
         for n in np.arange(a + 14, c - 8, 26):
@@ -264,17 +264,17 @@ def minihard(s):
                 on_wall(near, (e, n), t, 4.6, base, base + 4.8, out=0.05, color=(150, 154, 154), mat=RIBBED)
                 on_wall(near, (e, n + 11), t, 5.0, base + 6.5, base + 10.2, out=0.4, color=(64, 68, 70), mat=LOUVRE)
                 door(near, (e, n + 5), t, base)
-    # While it was going up: columns, beams and part of the deck
+    # While it was going up: columns, beams and part of the dark deck, a little lower than the finished roof
     m = s.main("c2_minihard_frame")
     rust = (112, 74, 62)
-    es, ns = np.linspace(e0 + 0.3, e1 - 0.3, 6), np.linspace(n0 + 0.3, n1 - 0.3, 40)
+    es, ns = np.linspace(e0 + 0.6, e1 - 0.6, 6), np.linspace(-16470.0, -16106.0, 29)
     for e in es:
-        for n in ns[::1]:
-            m.beam(up((e, n), base), up((e, n), top - 0.5), 0.34, 0.34, up=(1, 0, 0.01), color=rust, mat=PAINT, caps=False)
-        m.beam(up((e, n0), top - 0.3), up((e, n1), top - 0.3), 0.3, 0.6, color=rust, mat=PAINT)
+        for n in ns:
+            m.beam(up((e, n), base), up((e, n), top - 0.8), 0.34, 0.34, up=(1, 0, 0.01), color=rust, mat=PAINT, caps=False)
+        m.beam(up((e, ns[0]), top - 0.6), up((e, ns[-1]), top - 0.6), 0.3, 0.6, color=rust, mat=PAINT)
     for n in ns:
-        m.beam(up((e0, n), top - 0.3), up((e1, n), top - 0.3), 0.3, 0.6, color=rust, mat=PAINT)
-    deck(m, [(e0, -16420.0), (e1, -16420.0), (e1, -16120.0), (e0, -16120.0)], top, color=(150, 156, 160), mat=RIBBED)
+        m.beam(up((es[0], n), top - 0.6), up((es[-1], n), top - 0.6), 0.3, 0.6, color=rust, mat=PAINT)
+    deck(m, [(es[0], -16400.0), (es[-1], -16400.0), (es[-1], -16160.0), (es[0], -16160.0)], top - 0.25, color=(84, 89, 100), mat=RIBBED)
     # Racks across the finished roof, running down its west side
     b, near = s.main("c2_roof_racks"), s.fine("minihard", "c2_roof_racks")
     for path in O["c2_roof_racks"]["paths"]:
@@ -297,7 +297,7 @@ def sheds(s):
         m, near = s.main(when), s.fine("macrohard", when)
         (e0, n0), (e1, n1) = np.min(o["polygon"], 0), np.max(o["polygon"], 0)
         base = z(o["base_elev_m"])
-        ridged(m, E, e0, n0, e1, n1, base, o["roofline"]["points"], wall=(142, 139, 147), wall_mat=PANEL, roof=(184, 214, 236), roof_mat=RIBBED, trim=(206, 212, 218))
+        ridged(m, E, e0, n0, e1, n1, base, o["roofline"]["points"], wall=(142, 139, 147), wall_mat=PANEL, roof=(224, 231, 236), roof_mat=RIBBED, trim=(206, 212, 218))
         for n in np.arange(n0 + 9, n1 - 4, 21):
             door(near, (e0, n), SOUTH, base)
             on_wall(near, (e0, n + 10), SOUTH, 4.4, base, base + 4.6, color=(176, 172, 164), mat=RIBBED)
@@ -308,7 +308,7 @@ def sheds(s):
     for k in (1, 2, 3):
         o = O[f"c2_ebuilding_{k}"]
         base = z(o["base_elev_m"])
-        gabled(m, o["polygon"], base, o["eave_m"], o["height_m"], wall=(218, 222, 226), roof=(206, 218, 230), along=0)
+        gabled(m, o["polygon"], base, o["eave_m"], o["height_m"], wall=(218, 222, 226), roof=(226, 230, 233), along=0)
         (e0, n0), (e1, n1) = np.min(o["polygon"], 0), np.max(o["polygon"], 0)
         strip.building(m, near, k, o["polygon"], base)
         door(near, (e1, n0 + 6), NORTH, base)
@@ -336,11 +336,13 @@ COIL_DARK = LOUVRE
 
 
 def tents(s):
-    for k in (1, 2, 3, 4):
-        o = O[f"c2_tent_{k}"]
-        when = "c2_tents_n" if k < 3 else "c2_tents_s"
-        y = g(np.mean(o["polygon"], 0))
-        barrel_tent(s.main(when), o["polygon"], y, o["height_m"], color=C["tent_white"], open_end=0, fine=s.fine("yard", when), long=0 if k != 2 else 1)
+    """Two in the north and two in the south stood in October 2026. In satellite pictures of January to June 2026 there are three
+    of 61 m in the south; the middle one was gone by September, half of the last one by October."""
+    ring = lambda k: O[f"c2_tent_{k}"]["polygon"]
+    box = lambda e0, n0, e1, n1: [[e0, n0], [e1, n0], [e1, n1], [e0, n1]]
+    for when, r, long in (("c2_tent_oct", ring(1), 0), ("c2_tents_n", ring(2), 1), ("c2_tents_s", ring(3), 0), ("c2_tents_s", ring(4), 0),
+                          ("c2_tent_mid", box(2052.5, -16519.5, 2113.5, -16495.5), 0), ("c2_tent_half", box(2083.7, -16552.4, 2113.5, -16525.4), 0)):
+        barrel_tent(s.main(when), r, g(np.mean(r, 0)), O["c2_tent_1"]["height_m"], color=C["tent_white"], open_end=0, fine=s.fine("yard", when), long=long)
 
 
 def coolers(s):

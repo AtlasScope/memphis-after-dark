@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 
-from . import crossings, deso, extents, i55, mud, old, repair, signs
+from . import crossings, deso, extents, i55, mud, old, repair, signs, tram
 from . import lines as L
 from .kit import *
 from .shade import shade
@@ -48,7 +48,7 @@ def main(args):
     rec["open"], sky = shade(rec, list(meshes.values()), first.paints)
     sky = dict(zip(meshes, sky))
     meshes["repair"] = repair.vehicles(first.paints).merged()
-    meshes["tram"] = mud.tram(first.paints).merged()
+    meshes["tram"] = tram.car(first.paints).merged()
     table, steel, bars = pack_steel(rec, first.steel.zones)
     blobs = {"steel": steel}
     head = {"bars": bars, "blocks": table, "step": STEP, "solids": {}, "uv": UV_STEP}

@@ -41,16 +41,18 @@ vec3 cabin(vec3 p, vec3 d, float tint) {
   vec3 up = skyIrradiance(vec3(0.0, 1.0, 0.0));
   vec3 room = up * 0.055; // what falls on seats and people through the panes
   if ((vWhat.w & CABIN) != 0) room += vec3(1.0, 0.97, 0.9) * 0.036 * uExposure;
-  vec3 seen = room * 0.045 / PI;
+  // Pale panels in a bus, dark cloth in a car
+  bool bus = vRoom.y - vRoom.x > 5.0;
+  vec3 seen = room * (bus ? 0.3 : 0.045) / PI;
   bool roof = t == way.y && d.y > 0.0;
   if (roof) seen = room * 0.3 / PI;
   else if (t != way.y && hit.y > sill + 0.03 && hit.y < top - 0.05) {
     // Through the other side. Pillars every now and then.
     float post = t == way.x ? abs(fract((hit.z - vRoom.x) / 0.95 + 0.12) - 0.5) : 0.0;
     vec3 out_ = envRadiance(normalize(vec3(d.x, max(d.y, 0.03), d.z)), 0.45) * (d.y > 0.0 ? 1.0 : 0.45);
-    seen = mix(out_ * tint, room * 0.05 / PI, smoothstep(0.43, 0.46, post));
+    seen = mix(out_ * tint, room * (bus ? 0.3 : 0.05) / PI, smoothstep(0.43, 0.46, post));
   }
-  if (vRoom.y - vRoom.x > 5.0) {
+  if (bus) {
     // A bus: seats in pairs on both sides of the aisle, a third of them taken, and the driver in front of all
     float dir = d.z < 0.0 ? -1.0 : 1.0, start = vRoom.x + 0.95, k = (p.z - start) / 0.82;
     k = dir > 0.0 ? ceil(k) : floor(k);
@@ -67,7 +69,9 @@ vec3 cabin(vec3 p, vec3 d, float tint) {
       if (guest && dot(head, head) < 0.0106) return room * mix(0.07, 0.3, fract(own * 57.0)) / PI;
       if (guest && dot(body, body) < 1.0 || back) return room * (back && !guest ? vec3(0.03, 0.045, 0.09) : mix(vec3(0.03), vec3(0.24, 0.16, 0.13), fract(own * 91.0))) / PI;
     }
-    return roof ? room * 0.42 / PI : hit.y < low + 0.01 ? room * 0.06 / PI : seen + room * 0.012;
+    // Two rows of lamps run along the ceiling
+    if (roof) return room * (0.42 + ((vWhat.w & CABIN) != 0 ? 2.6 * smoothstep(0.09, 0.05, abs(abs(hit.x) - 0.5 * half_)) : 0.0)) / PI;
+    return hit.y < low + 0.01 ? room * 0.06 / PI : seen + room * 0.006;
   }
   // Seat backs stand every 85 cm behind the driver's
   float first = vRoom.x + min(1.36, 0.52 * (vRoom.y - vRoom.x));
@@ -152,12 +156,12 @@ void main() {
     if (vRoom.y > vRoom.x) {
       // Panes behind the driver are darker on everything that is not a sedan
       bool rear = vLocal.z > vRoom.x + 1.55;
-      tint = rear && vRoom.w > 1.5 ? 0.16 : 0.62;
+      tint = rear && vRoom.w > 1.5 ? (vRoom.y - vRoom.x > 5.0 ? 0.4 : 0.16) : 0.62;
       vec3 d = normalize(vLocal - vEye.xyz);
       seen = near > 0.0 ? cabin(vLocal, d, tint) * tint : vec3(0.0);
       vec3 plain = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.018 * tint;
       if ((vWhat.w & CABIN) != 0) plain += vec3(1.0, 0.97, 0.9) * 0.0024 * uExposure;
-      seen = mix(plain, seen, near) * (1.0 - pow(1.0 - nv, 5.0)) * (1.0 - film);
+      seen = mix(plain, seen, near) * (1.0 - pow(max(1.0 - nv, 0.0), 5.0)) * (1.0 - film);
     }
     s.albedo = vec3(0.19, 0.165, 0.135) * film * 0.25;
     s.emissive = seen / max(uExposure, 1e-9);
@@ -174,7 +178,7 @@ void main() {
     s.rough = mix(s.rough, 0.9, lies);
     s.emissive *= 1.0 - lies;
   }
-  if (vShine > 0.0 || mat == 4) {
+  if ((vShine > 0.0 && mat != 3) || mat == 4) {
     vec3 c = srgbToLinear(vColor.rgb);
     s.albedo = c * 0.35;
     if (vWhat.z == 20) {

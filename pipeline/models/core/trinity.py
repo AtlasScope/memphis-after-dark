@@ -98,7 +98,7 @@ def _nave(p):
             f.blocks([(s - 0.26 - 0.2 * k, s + 0.26 + 0.2 * k, 8.27 + 0.28 * k, 8.55 + 0.28 * k) for k in (1, 2, 3)], 0.22, 0.0, faces="flrb", **ROUGH)
         _pier(b, f, end, g, [(STRING[0], 0.78, 0.46), (5.9, 0.7, 0.4), (7.75, 0.56, 0.3)])
         f.blocks([(end - 0.43, end + 0.43, *STRING), (end - 0.44, end + 0.44, 0.5, 0.74)], 0.54, 0.0, **CUT)
-        f.blocks([(0, L, 9.36, 9.62)], 0.22, 0.0, faces="fb", **CUT)
+        f.blocks([(0, L, 9.36, 9.5)], 0.22, 0.0, faces="fb", **CUT)
         # Eaves: painted board and soffit, a dark gutter, a pipe down beside the corner.
         a, c = (-1.0, L + 0.55) if f.t[1] > 0 else (-0.55, L + 1.0)
         f.blocks([(a, c, 9.28, 9.56)], 0.62, 0.5, faces="flrb", **BOARD)
@@ -173,7 +173,7 @@ def _tower(p):
         f.sheet(belfry, -0.24, **matte(34, 33, 31))
         for y in np.arange(16.93, 18.55, 0.17):
             w = 0.42 if y < 17.75 else 0.42 * np.sqrt(max(0.02, 1 - ((y - 17.75) / 0.92) ** 1.7))
-            f.blocks([(m - w, m + w, y, y + 0.045)], -0.04, -0.2, faces="ft", fine=True, **tone(CREAM, 0.8))
+            f.blocks([(m - w, m + w, y, y + 0.045)], -0.04, -0.2, faces="ftb", fine=True, **tone(CREAM, 0.8))
         f.blocks([(m - 0.6, m + 0.6, 16.68, 16.82)], 0.06, 0.0, **CUT)
         head = shapely.Polygon([(m - 0.67, 17.86), (m + 0.67, 17.86), (m + 0.67, 18.52), (m, 19.24), (m - 0.67, 18.52)]).difference(belfry)
         f.sheet(head, 0.26, -0.3, **BOARD)

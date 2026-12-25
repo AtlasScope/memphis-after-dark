@@ -41,15 +41,15 @@ def calvary(p):
         for k in range(n):
             lancet(f, w * (k + 0.5), 1.15, 2.0, 6.3, white, STAINED, 1, hood=(0.2, 0.1), rails=(3.1, 4.2, 5.2), bar=0.05)
         at = [w * k for k in range(n + 1)]
-        f.blocks([(x - 0.38, x + 0.38, g - 1, 3.4) for x in at], 0.85, 0.0, faces="flr", **red)
-        f.blocks([(x - 0.38, x + 0.38, 3.4, 6.2) for x in at], 0.5, 0.0, faces="flr", **red)
+        f.blocks([(x - 0.38, x + 0.38, g - 1, 3.4) for x in at], 0.85, 0.0, faces="flri", **red)
+        f.blocks([(x - 0.38, x + 0.38, 3.4, 6.2) for x in at], 0.5, 0.0, faces="flri", **red)
         for h, o0, o1, t in ((3.4, 0.9, 0.5, 0.45), (6.2, 0.55, 0.0, 0.7)):
             quads(b, [[f.at(x - 0.42, h, o0), f.at(x + 0.42, h, o0), f.at(x + 0.42, h + t, o1), f.at(x - 0.42, h + t, o1)] for x in at], **white)
             for s_, order in ((-0.42, 1), (0.42, -1)):
                 for x in at:
                     b.flat([f.at(x + s_, h, o1), f.at(x + s_, h, o0), f.at(x + s_, h + t, o1)][::order], [(0, 1, 2)], **white)
         for i in range(3):  # stepped brick under the eaves
-            f.blocks([(0, f.L, eave - 0.45 + 0.15 * i, eave - 0.3 + 0.15 * i)], 0.06 * (i + 1), 0.0, faces="fb", **red)
+            f.blocks([(0, f.L, eave - 0.9 + 0.15 * i, eave - 0.75 + 0.15 * i)], 0.06 * (i + 1), 0.0, faces="fb", **red)
     gable(b, u0, v0, u1, v1, eave, ridge, "u", lip=0.55, over=0.0, thick=0.2, **steel)
     k = (ridge - eave) / half
     for side in (-1, 1):  # raised seams of the metal roof
@@ -93,6 +93,10 @@ def calvary(p):
             lancet(f, x, 0.8, 2.4, 6.2, white, STAINED, 1, hood=(0.15, 0.1))
         for i in range(3):
             f.blocks([(0, f.L, h_side - 0.55 + 0.15 * i, h_side - 0.4 + 0.15 * i)], 0.06 * (i + 1), 0.0, faces="fbt", **red)
+    # The chancel is a little wider than the nave: its ends beside the nave's roof.
+    for f, turn in ((p.face((u1, v1 + 0.45), (u1, v1 - 1.1)), False), (p.face((u1, v0 + 1.1), (u1, v0 - 0.45)), True)):
+        end = [(0, -1.5), (1.55, -1.5), (1.55, h_side + 0.7), (0, h_side)]
+        f.sheet(shapely.Polygon([(1.55 - x, y) for x, y in end] if turn else end), 0.0, **red)
     # Tower.
     t = (-22.2, 0.45, -15.3, 8.35)
     F = p.faces(t)
@@ -163,7 +167,7 @@ def calvary(p):
         west.sheet(gothic(c, 1.5, q, 3.2, 0.9), 0.03, **paint(110, 32, 30))
         west.hood(gothic(c, 1.5, q, 3.2, 0.9), 0.2, 0.12, above=1.0, **white)
         for e in (-1, 1):
-            b.beam(west.at(c + e * 1.15, 3.2, 0.3), west.at(c, 4.35, 0.3), 0.55, 0.14, up=(0, 1, 0), **white)
+            b.beam(west.at(c + e * 1.15, 3.2, 0.3), west.at(c, 4.35, 0.3), 0.55, 0.14, up=(0, 1, 0), caps=True, **white)
         west.blocks([(s0, s1, 7.0, 7.2)], 0.12, 0.0, faces="ftb", **white)
         west.blocks([(c - 0.06, c + 0.06, 7.2, 8.4), (c - 0.32, c + 0.32, 7.85, 7.98)], 0.1, 0.0, **white)
     house_ring = _parish_house(p, brick(158, 114, 96), white)
@@ -199,7 +203,7 @@ def _parish_house(p, old, white):
     lancet(W, m, 3.6, 8.4, 13.2, white, dict(color=(40, 44, 52), mat=GLASS), 3, 2.2, hood=(0.3, 0.14), bar=0.14, rails=(10.0,))
     lancet(W, m, 0.7, 15.0, 16.9, white, matte(120, 116, 106), 1, hood=(0.14, 0.08))
     for e in (-1, 1):  # white copings of the gable and the Celtic cross
-        b.beam(W.at(m + e * (L - 3.4) / 2, 13.2, -0.1), W.at(m, 19.8, -0.1), 0.5, 0.2, up=(0, 1, 0), **white)
+        b.beam(W.at(m + e * (L - 3.4) / 2, 13.2, -0.1), W.at(m, 19.8, -0.1), 0.5, 0.2, up=(0, 1, 0), caps=True, **white)
     cross(b, tuple(W.at(m, 19.75, -0.1)), 1.7, white, 0.6, 0.2, W.t)
     ringx = shapely.Point(m, 20.87).buffer(0.42, quad_segs=4)
     W.sheet(ringx.difference(ringx.buffer(-0.12)), 0.0, -0.2, **white)
@@ -208,7 +212,8 @@ def _parish_house(p, old, white):
     for f in T:
         f.wall(0, f.L, 1.2, 14.0, **old)
         f.blocks([(0, f.L, 12.9, 13.1)], 0.1, 0.0, faces="ftb", **white)
-        merlons(f, 0, f.L, 14.0, 0.7, 0.55, 0.7, 0.0, -0.3, old, white)
+        merlons(f, 0, f.L, 14.0, 0.7, 0.55, 0.7, 0.0, -0.3, old, white, faces="flrti")
+        f.blocks([(0, f.L, 13.8, 14.0)], 0.0, -0.3, faces="ti", **old)
     for y, dx in ((3.0, 0.0), (6.4, 0.0), (9.6, 0.0)):
         for x in (1.1, 2.3):
             lancet(T[3], x, 0.6, y, y + 1.7, white, PLAIN, 1, hood=(0.1, 0.07))
@@ -311,7 +316,7 @@ def magevney(p):
         b.box(tuple(P.at(s, (y - 0.3 + 2.5) / 2, 2.2)), (0.12, 2.8 - y, 0.12), **trim)
     b.box(tuple(P.at(P.L / 2, 2.52, 2.2)), (0.1, 0.16, P.L), **trim)
     for s in np.arange(0.12, P.L, 0.3):
-        d.beam(P.at(s, 2.9, 0.02), P.at(s, 2.6, 2.5), 0.05, 0.11, up=(0, 1, 0), **trim)
+        d.beam(P.at(s, 2.9, 0.02), P.at(s, 2.6, 2.5), 0.05, 0.11, up=(0, 1, 0), caps=True, **trim)
     for o in np.arange(0.3, 2.4, 0.3):
         b.beam(P.at(0.0, 2.93 - 0.12 * o, o), P.at(P.L, 2.93 - 0.12 * o, o), 0.11, 0.03, up=(0, 1, 0), **trim)
     # Low white walls hold the garden above the drive and the car park; a gate closes the passage beside the house.

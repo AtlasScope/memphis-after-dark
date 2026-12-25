@@ -1,12 +1,9 @@
-// Decks, piers, plates and roofs. The tram cars use it too, placed by `iCar`.
+// Decks, piers, plates and roofs. The tram cars use it too, placed by `couple` of bridge.car.
 #include <mad_common>
 #include <mad_vertex>
 in vec4 aNormal; // octahedral normal, place between lower and upper chord (x 127, 0 outside the shows), open sky
 in vec4 aLook;   // material and channel, paint or lane layout, lamp light, height above ground in quarter metres
 in vec4 aUv;
-#ifdef CAR
-in vec4 iCar;    // place, radians clockwise from north
-#endif
 uniform float uSmall; // metres up to which gusset plates are drawn
 out vec3 vWorld;
 out vec3 vNormal;
@@ -22,9 +19,7 @@ void main() {
   n.z += n.z >= 0.0 ? -t : t;
   n = normalize(n);
 #ifdef CAR
-  float c = cos(iCar.w), s = sin(iCar.w);
-  p = vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c) + iCar.xyz;
-  n = vec3(n.x * c - n.z * s, n.y, n.x * s + n.z * c);
+  couple(p, n);
 #endif
   int m = int(aLook.x + 0.5);
   fMat = ivec2(m & 15, int(aLook.y + 0.5));

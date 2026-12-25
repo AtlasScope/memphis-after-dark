@@ -2,9 +2,10 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { fromLocal, localParts } from '../src/core/time'
-import { archAt, describeLights, dimmers, HARAHAN_LEDS, lightAt, M_LEDS, nextShow, nightOf, programmeAt, themeOf } from '../src/city/bridgeLights'
+import { archAt, describeLights, dimmedBy, dimmers, HARAHAN_LEDS, lightAt, M_LEDS, nextShow, nightOf, programmeAt, themeOf } from '../src/city/bridgeLights'
 import { clearanceOf, clearances, deckAt, lanes, lengthOf, paths, placeOn, spans, tracks, trams } from '../src/city/crossings'
 import { decodeBridges, TABLE_WIDTH } from '../src/workers/bridges.decode'
+import { tramPose, tramRuns } from '../src/world/Bridges'
 
 const at = (y: number, m: number, d: number, h: number, min = 0, s = 0) => fromLocal(y, m, d, h, min, s)
 const color = (bridge: 'm' | 'harahan', ms: number, x: number, y: number) => {
@@ -33,9 +34,33 @@ describe('the light shows', () => {
     expect(programmeAt('m', at(2026, 6, 20, 21, 4)).kind).toBe('show')
     expect(programmeAt('m', at(2026, 6, 20, 21, 20)).kind).toBe('still')
     expect(programmeAt('m', at(2026, 6, 20, 22, 36)).kind).toBe('show')
-    expect(programmeAt('m', at(2026, 6, 20, 23, 30)).kind).toBe('dark')
+    // In one colour until dawn, as the Light List says and a traffic camera saw
+    expect(programmeAt('m', at(2026, 6, 20, 23, 30)).kind).toBe('still')
+    expect(programmeAt('m', at(2026, 6, 21, 4, 30)).kind).toBe('still')
+    expect(localParts(night.until).hour).toBe(5)
+    expect(programmeAt('m', at(2026, 6, 21, 6)).kind).toBe('dark')
     expect(nextShow(at(2026, 6, 20, 21, 5))).toBe(at(2026, 6, 20, 21, 30))
     expect(nextShow(at(2026, 6, 20, 23))).toBe(at(2026, 6, 21, 20, 30))
+  })
+
+  it('give way to a pilot who clicks three times', () => {
+    const call = at(2026, 6, 20, 23)
+    dimmers.m = (ms) => dimmedBy('m', call, ms)
+    dimmers.harahan = (ms) => dimmedBy('harahan', call, ms)
+    const level = (bridge: 'm' | 'harahan', minutes: number) => programmeAt(bridge, call + minutes * 60000).level
+    expect([-1, 5, 14, 16].map((t) => level('m', t))).toEqual([1, 0, 0, 1])
+    expect([-1, 5, 29, 31].map((t) => level('harahan', t))).toEqual([1, 0.5, 0.5, 1])
+    delete dimmers.m
+    delete dimmers.harahan
+  })
+
+  it('show the colour that was seen on Christmas Eve of 2026', () => {
+    const p = programmeAt('m', at(2026, 12, 25, 6, 40))
+    expect(p.kind).toBe('still')
+    expect(p.level).toBe(1)
+    expect(p.theme.basis).toBe('observed')
+    const [r, g, b] = p.theme.wash
+    expect(b > r && r > g).toBe(true)
   })
 
   it('begin early in winter', () => {
@@ -120,6 +145,49 @@ describe('the light shows', () => {
   })
 })
 
+describe('the tram to Mud Island', () => {
+  const metres = (car: number, ms: number) => {
+    const p = tramPose(car, ms)
+    const line = trams()[car]!
+    let best = 0
+    for (let m = 0, near = Infinity; m <= lengthOf(line); m += 0.5) {
+      const q = placeOn(line, m)
+      const d = Math.hypot(q.east - p.x, -q.north - p.z)
+      if (d < near) [near, best] = [d, m]
+    }
+    return best / lengthOf(line)
+  }
+
+  it('ran on summer days until 2018 and rests in its stations since', () => {
+    expect(tramRuns(at(2015, 7, 11, 13))).toBe(true)
+    expect(tramRuns(at(2015, 7, 13, 13))).toBe(false) // a Monday
+    expect(tramRuns(at(2015, 1, 10, 13))).toBe(false)
+    expect(tramRuns(at(2026, 7, 11, 13))).toBe(false)
+    // As in the photograph of November 2008: the southern car at Front Street
+    expect(metres(0, at(2008, 11, 8, 14))).toBeGreaterThan(0.97)
+    expect(metres(1, at(2008, 11, 8, 14))).toBeLessThan(0.03)
+  })
+
+  it('has two cars that balance each other and never jump', () => {
+    const before = [tramPose(0, at(2015, 7, 11, 9, 59)), tramPose(1, at(2015, 7, 11, 9, 59))]
+    let passed = 0
+    for (let s = -60; s < 7 * 3600 + 60; s += 3) {
+      const ms = at(2015, 7, 11, 10) + s * 1000
+      for (const car of [0, 1]) {
+        const p = tramPose(car, ms)
+        const old = before[car]!
+        expect(Math.hypot(p.x - old.x, p.z - old.z)).toBeLessThan(3 * 3.4)
+        expect(p.speed).toBeLessThan(3.3)
+        before[car] = p
+      }
+      if (Math.hypot(before[0]!.x - before[1]!.x, before[0]!.z - before[1]!.z) < 10) passed++
+      if (s % 1500 === 0) expect(metres(0, ms) + metres(1, ms)).toBeCloseTo(1, 1)
+    }
+    // Some hundred times a day they pass each other in the middle
+    expect(passed).toBeGreaterThan(80)
+  })
+})
+
 describe('lines over the bridges', () => {
   it('make a road network that joins up', () => {
     const all = new Map(lanes().map((l) => [l.id, l]))
@@ -174,11 +242,17 @@ describe('lines over the bridges', () => {
     const high = clearances(() => 14.84)
     expect(low).toHaveLength(spans().length)
     low.forEach((c, i) => expect(c.metres - high[i]!.metres).toBeCloseTo(17.84))
-    // 117 feet under the M at the zero of the gauge
-    expect(clearanceOf('hernando_de_soto', () => 0).feet).toBeGreaterThan(112)
-    expect(clearanceOf('hernando_de_soto', () => 0).feet).toBeLessThan(122)
-    // Published for the bridge of I-55: 112 feet
-    expect(Math.abs(clearanceOf('memphis_arkansas', () => 0).feet - 112)).toBeLessThan(2)
+    // The steel of the three old bridges hangs where the Coast Guard's list says, to a hand's breadth
+    for (const id of ['harahan', 'frisco', 'memphis_arkansas'] as const) {
+      const c = clearanceOf(id, () => 0)
+      expect(c.span.name).toBe('east span')
+      expect(Math.abs(c.feet - c.official!), id).toBeLessThan(0.4)
+    }
+    // Under the M there is more room than the list promises
+    const m = clearanceOf('hernando_de_soto', () => 3.048)
+    expect(m.official).toBeCloseTo(98.7)
+    expect(m.feet - m.official!).toBeGreaterThan(5)
+    expect(m.feet - m.official!).toBeLessThan(10)
   })
 })
 

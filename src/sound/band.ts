@@ -116,7 +116,7 @@ export class Band {
     const current = this.now
     const place = current?.bar.place ?? 0
     const load = this.ears.activity('power', ms)
-    const crowd = this.ears.activity('rhythm', ms)
+    const crowd = this.ears.crowd(ms)
     const power = 1 - Math.min(1, Math.max(0, (city.levers.outage - 0.12) / 0.5))
     this.organ.set(load, power, crowd > 0.6 && (place === 8 || place === 9), now)
   }

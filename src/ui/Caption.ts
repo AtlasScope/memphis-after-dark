@@ -137,7 +137,7 @@ export class Caption {
   /** Something the desk suggests, with the one button that does it. */
   offer(text: string, label: string, run: () => void, seconds = 30): void {
     this.under = null
-    this.put('hint', seconds, h('p', {}, text), h('button', { class: 'link', onclick: run }, label))
+    this.put('hint', seconds, h('p', {}, tied(text)), h('button', { class: 'link', onclick: run }, label))
   }
 
   refresh(): void {

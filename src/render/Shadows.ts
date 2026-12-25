@@ -92,6 +92,7 @@ export class Shadows {
     G.uShadowOn.value = strong ? 1 : 0
     if (!strong) return
     const texel = G.uShadowTexel.value
+    let busy = false
     RADII.forEach((k, i) => {
       const r = Math.min(reach * k, 9000)
       const cam = this.cams[i]!
@@ -100,8 +101,11 @@ export class Shadows {
       const sun = `${dir.x.toFixed(4)},${dir.y.toFixed(4)},${dir.z.toFixed(4)}`
       const place = `${this.center.x.toFixed(0)},${this.center.z.toFixed(0)},${r.toFixed(0)}`
       const age = ++this.age[i]!
-      const wanted = place !== this.places[i] || age >= (sun === this.suns[i] ? LONGEST : SHORTEST)[i]! * (this.thrifty ? 1.5 : 1)
-      if (!force && !wanted) return
+      const due = (sun === this.suns[i] ? LONGEST : SHORTEST)[i]! * (this.thrifty ? 1.5 : 1)
+      const wanted = place !== this.places[i] || age >= due
+      // One map a frame keeps frames alike: a wider one waits for a frame in which no other was drawn, though not for long.
+      if (!force && (!wanted || (busy && i > 0 && age < 2 * due))) return
+      busy = true
       this.suns[i] = sun
       this.places[i] = place
       this.age[i] = 0

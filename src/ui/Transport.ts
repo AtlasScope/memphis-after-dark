@@ -2,7 +2,7 @@
 import { localParts } from '../core/time'
 import { h, setAttr, setText } from './dom'
 import type { PanelId } from './Dock'
-import { clockFace, dayText, longDate, shiftSpeed, shortDate, speedLong, speedShort, timeText } from './format'
+import { clockFace, dayText, shiftSpeed, shortDate, speedShort } from './format'
 import type { Host } from './host'
 import { icon, setIcon, type IconName } from './icons'
 import type { CameraPose } from '../view/types'
@@ -26,6 +26,8 @@ export class Transport {
   private date = h('span', { class: 'clock-date' })
   private speed: HTMLButtonElement
   private speedText = h('span')
+  /** What the speed key does, for whoever hears the desk. What it shows stays the first part of its name. */
+  private speedDoes = h('span', { class: 'sr' })
   private film: HTMLButtonElement
   private sound: HTMLButtonElement
   private soundIcon = icon('soundOff')
@@ -38,8 +40,6 @@ export class Transport {
   /** The film has the clock. */
   private led = false
   private reel = -1
-  /** Seconds since the clock was last given its name. */
-  private named = 0
   /** Too narrow for a weekday beside a year, and for a speed beside the clock. */
   private narrow = matchMedia('(max-width: 480px)')
   private slim = matchMedia('(max-width: 374px)')
@@ -55,8 +55,10 @@ export class Transport {
     this.clockKey = h(
       'button',
       { class: 'clock', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: 'Date and time (T)', onclick: () => act.open('time', this.clockKey) },
-      h('span', { class: 'clock-time' }, this.time, this.half),
+      h('span', { class: 'clock-time' }, this.time, ' ', this.half),
+      ' ',
       this.date,
+      h('span', { class: 'sr' }, '. Date and time'),
     )
     this.ways.set('time', this.clockKey)
     this.slower = h(
@@ -69,6 +71,7 @@ export class Transport {
       'button',
       { class: 'key speed-name', onclick: () => (this.led || clock.rate !== 1 ? clock.run(1) : act.open('time', this.speed)) },
       this.speedText,
+      this.speedDoes,
     )
     this.film = h('button', { class: 'key lamp film', 'aria-pressed': 'false', title: 'Film (O)', onclick: () => act.film() }, 'Film')
     this.sound = h('button', { class: 'key icon-key', 'aria-pressed': 'false', onclick: () => act.sound() }, this.soundIcon)
@@ -164,11 +167,10 @@ export class Transport {
     // At real time there is nothing to go back to: then the key leads to all the speeds there are.
     const back = this.led || clock.rate !== 1
     setText(this.speedText, this.led ? 'Film time' : speedShort(clock.rate))
-    setAttr(this.speed, 'aria-label', back ? `Speed: ${this.led ? 'the film sets it' : speedLong(clock.rate)}. Back to real time` : 'Real time. Choose another speed')
+    setText(this.speedDoes, back ? '. Back to real time' : '. Choose another speed')
     setAttr(this.speed, 'title', back ? 'Back to real time' : 'Choose another speed (T)')
     setAttr(this.speed, 'aria-haspopup', back ? null : 'dialog')
     this.speed.classList.toggle('plain', this.led || clock.rate === 1)
-    this.name()
     this.slower.disabled = clock.rate <= -600
     this.faster.disabled = clock.rate >= 3600
     const filming = rig.mode === 'flight'
@@ -180,12 +182,6 @@ export class Transport {
     setAttr(this.sound, 'title', sound.on ? 'Sound is on (M)' : 'Sound is off (M)')
   }
 
-  /** What the clock says, for whoever comes across it with a screen reader. */
-  private name(): void {
-    const { ms, rate } = this.host.session.clock
-    this.named = 0
-    setAttr(this.clockKey, 'aria-label', `${timeText(ms)}, ${longDate(ms)}${this.slim.matches && rate !== 1 ? `, ${speedLong(rate)}` : ''}. Date and time`)
-  }
 
   /** The running clock. */
   frame(dt: number, awake: boolean): void {
@@ -206,8 +202,6 @@ export class Transport {
     const { year } = localParts(ms)
     setText(this.date, fast ? speedShort(clock.rate) : this.narrow.matches && year !== this.thisYear ? `${dayText(ms)}, ${year}` : shortDate(ms, this.thisYear))
     this.date.classList.toggle('fast', fast)
-    this.named += dt
-    if (this.named > 5) this.name()
   }
 }
 

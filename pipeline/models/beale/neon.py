@@ -66,10 +66,11 @@ class Shade:
 class Sign:
     all = []
 
-    def __init__(self, key, place, mode="open", lift=1.0):
+    def __init__(self, key, place, mode="open", lift=1.0, reach=7.0):
         """mode: open (while its house is), dusk (from dusk till the street empties), night (with the street lamps),
-        always (never switched off)."""
-        self.key, self.place, self.mode, self.lift = key, place, mode, lift
+        always (never switched off). lift: share of its light that is let fall on walls and ground. reach: how far beside
+        it the ground gets that light here; what falls farther away is left to the light map of the city."""
+        self.key, self.place, self.mode, self.lift, self.reach = key, place, mode, lift, reach
         self.index = len(Sign.all)
         Sign.all.append(self)
         self.tubes, self.faces, self.lamps = [], [], []
@@ -739,7 +740,7 @@ def clusters(P, size=3.0):
         left = left[~near]
 
 
-def bake_floor(sign, atlas, sheets, floor, reach=7.0, res=0.35, cell=2.2):
+def bake_floor(sign, atlas, sheets, floor, res=0.35, cell=2.2):
     """The same on the pavement and the street. floor is the Ground of paving.py."""
     src = pieces(sign, 0.4, gain=PAVING)
     if not src:
@@ -748,8 +749,8 @@ def bake_floor(sign, atlas, sheets, floor, reach=7.0, res=0.35, cell=2.2):
     mid = P.mean(0)
     if sign.floor is not None and sign.floor - float(floor(np.array([mid[0]]), np.array([-mid[2]]))[0]) > 1.5:
         return mid  # it hangs over a deck
-    x0, x1 = P[:, 0].min() - reach, P[:, 0].max() + reach
-    z0, z1 = P[:, 2].min() - reach, P[:, 2].max() + reach
+    x0, x1 = P[:, 0].min() - sign.reach, P[:, 0].max() + sign.reach
+    z0, z1 = P[:, 2].min() - sign.reach, P[:, 2].max() + sign.reach
     nx, nz = int((x1 - x0) / res) + 1, int((z1 - z0) / res) + 1
     gx, gz = np.meshgrid(np.linspace(x0, x1, nx), np.linspace(z0, z1, nz))
     y = floor(gx, -gz)
@@ -766,11 +767,11 @@ def bake_floor(sign, atlas, sheets, floor, reach=7.0, res=0.35, cell=2.2):
         return mid
     img, top = encode_patch(E / 1000)
     at = atlas.put(img)
-    for size in (cell, cell / 2):  # smaller cells where steps would lift it off the ground
+    for size in (cell, cell / 2):  # smaller cells where steps between terraces would lift it off the ground
         cx, cz = max(2, int((x1 - x0) / size) + 1), max(2, int((z1 - z0) / size) + 1)
         vx, vz = np.meshgrid(np.linspace(x0, x1, cx), np.linspace(z0, z1, cz))
         vy, gap = floor.drape(vx, -vz)
-        if gap < 0.04:
+        if gap < 0.07:
             break
     pos = np.stack([vx, vy, vz], -1).reshape(-1, 3)
     uv = np.stack([(vx - x0) / (x1 - x0) * (nx - 1) + at[0], (vz - z0) / (z1 - z0) * (nz - 1) + at[1]], -1).reshape(-1, 2)

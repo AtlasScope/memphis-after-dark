@@ -5,6 +5,7 @@ every floor and, where the two cross, the blunt ends of the beams standing out o
 fins and beam ends were measured on two photographs whose cameras were solved against the lidar.
 """
 from kit import *
+from terraces import dish
 
 WHITE = MARBLE
 PANEL = (229, 229, 223)
@@ -278,28 +279,33 @@ def quilt(b, u, v0, v1, y0, y1, kind, one, two):
         sheet(b, g.intersection(box(0.04, 0.04, w - 0.04, h - 0.04)), base, right, upw, 0.062, color=two, mat=PAINT)
 
 
+def balustrade(m, f, a, c, foot):
+    """The concrete wall that holds up the platform, with its blocky balustrade. a, c: left to right seen from the street."""
+    stone, dark = dict(color=(176, 168, 152)), dict(color=(70, 70, 70))
+    wall(m, a, c, foot, -0.05, **stone, mat=CONCRETE)
+    rails(m, a, c, [-0.05], 0.28, 0.22, back=0.6, free=True, **stone, mat=MATTE)
+    rails(m, a, c, [0.92], 0.2, 0.1, back=0.5, free=True, color=(132, 128, 120), mat=MATTE)
+    length = axes(a, c)[2]
+    n = int(length / 0.62)
+    for heavy, b, w, look in ((True, m, 1.1, dark), (False, f, 0.3, stone)):
+        ribs(b, a, c, [length * k / n for k in range(n + 1) if (k % 9 == 0) == heavy], 0.23, 0.92, w, -0.02, back=0.46, top=False, free=(0.23, 0.92), **look, mat=MATTE)
+
+
 def terrace(m, f):
-    """The podium along Front Street: concrete wall, blocky balustrade, steps, quilt panels and bowl planters."""
-    stone, dark = (176, 168, 152), (132, 128, 120)
-    u = -33.2
+    """The platform above Front Street and Adams Avenue: walls with balustrades, steps, quilt panels and bowl planters.
+    Its paving belongs to the plaza (plaza.py)."""
+    stone = (176, 168, 152)
+    u, south = -33.2, -54.2
     street = lambda v: -1.9 - 0.026 * (v + 40)
-    for v0, v1 in ((-44.0, 12.6), (20.6, 46.0)):
-        wall(m, (u, v1), (u, v0), -4.6, -0.05, color=stone, mat=CONCRETE)
-        rails(m, (u, v1), (u, v0), [-0.05], 0.28, 0.22, back=0.6, free=True, color=stone, mat=MATTE)
-        rails(m, (u, v1), (u, v0), [0.92], 0.2, 0.1, back=0.5, free=True, color=dark, mat=MATTE)
-        n = int((v1 - v0) / 0.62)
-        for k in range(n + 1):
-            v = v0 + (v1 - v0) * k / n
-            heavy = k % 9 == 0
-            blk(m if heavy else f, u + 0.02, u + 0.46, v - (0.55 if heavy else 0.15), v + (0.55 if heavy else 0.15), 0.23, 0.92, skip="b" if heavy else "tb", color=(70, 70, 70) if heavy else stone, mat=MATTE)
-    lid(m, rect(u + 0.1, -44.0, -21.0, 46.0), 0.03, color=(168, 158, 146), mat=CONCRETE)
+    for a, c, foot in (((u, 12.6), (u, south), -4.6), ((u, 46.0), (u, 20.6), -4.6), ((u, south), (40.1, south), -2.2)):
+        balustrade(m, f, a, c, foot)
     # Steps down to the street opposite the north bays, with sandstone cheeks and pipe rails.
     for v in (12.6, 20.6):
-        blk(m, u - 4.6, u + 4.4, v - 0.2, v + 0.2, -4.6, 0.1 if v < 15 else 0.1, color=stone, mat=CONCRETE)
+        blk(m, u - 4.6, u + 4.4, v - 0.2, v + 0.2, -4.6, 0.24, color=stone, mat=CONCRETE)
     foot = street(16.6) - 0.35
-    stairs(m, (u - 4.4, 16.6), (u + 0.4, 16.6), foot, 0.03, 7.6, color=(158, 152, 140), mat=CONCRETE)
+    stairs(m, (u - 4.4, 16.6), (u + 0.4, 16.6), foot, 0.12, 7.6, color=(158, 152, 140), mat=CONCRETE)
     for v in (14.6, 18.6):
-        railing(f, [(u - 4.2, v, foot + 0.1), (u + 0.4, v, 0.03)], h=0.9, post=2.2, kind="rails", color=(120, 122, 124), mat=METAL)
+        railing(f, [(u - 4.2, v, foot + 0.1), (u + 0.4, v, 0.12)], h=0.9, post=2.2, kind="rails", color=(120, 122, 124), mat=METAL)
     panels = [("check", (62, 122, 100), (196, 208, 196)), ("zig", (74, 112, 160), (206, 214, 220)), ("zig", (104, 104, 104), (214, 214, 208)), ("tri", (222, 214, 200), (134, 52, 46)), ("ring", (52, 108, 160), (160, 132, 70)), ("check", (198, 178, 72), (62, 56, 44)),
               ("tri", (184, 112, 52), (112, 58, 34)), ("maze", (44, 110, 88), (200, 208, 200)), ("zig", (220, 212, 200), (166, 58, 50)), ("check", (38, 37, 37), (196, 172, 92)), ("tri", (150, 186, 162), (222, 216, 204))]
     v = 1.2
@@ -309,5 +315,4 @@ def terrace(m, f):
         v -= 3.95
     # Glass-fibre bowls on the pavement below.
     for v in (26.0, 9.0, -8.0, -25.0, -41.0):
-        y = street(v)
-        m.lathe([(0.55, -0.4), (0.62, 0.0), (0.75, 0.42), (1.18, 0.78), (1.22, 0.9), (1.05, 0.9), (0.95, 0.72), (0, 0.72)], center=(u - 3.4, y, -v), sides=14, color=(150, 146, 138), mat=CONCRETE)
+        dish(m, (u - 3.4, v), street(v))

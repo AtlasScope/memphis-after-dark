@@ -1,6 +1,7 @@
 """Ground picture and ground heights of the Colossus sites as they are now.
 
-    python -m colossus.ground            (from pipeline/models, with MAD_RAW set)
+    python -m colossus.ground                        (from pipeline/models, with MAD_RAW set)
+    python -m colossus.ground albedo [e0 n0 e1 n1]   only the picture, or only the blocks of it that touch this box
 
 The aerial photographs of June and August 2025 are older than most of what stands here. This keeps them outside the
 fences and repaints what is inside from yards.py. Writes, under MAD_RAW/colossus/:
@@ -9,6 +10,7 @@ fences and repaints what is inside from yards.py. Writes, under MAD_RAW/colossus
   clear.json           outlines where no tree or older building stands any more
 """
 import json
+import shutil
 import sys
 import time
 
@@ -19,7 +21,7 @@ from rasterio.enums import Resampling
 from rasterio.transform import from_origin
 from rasterio.windows import from_bounds
 
-from . import heights, plan, yards
+from . import first_year, heights, plan, yards
 from .surfaces import STEP, Block, smooth
 from common import LOCAL_CRS, RAW, linear_to_srgb, srgb_to_linear
 
@@ -73,10 +75,10 @@ def stand(b):
     for name, (half_w, half_l, depth) in {"turbine_smt130_scr": (3.0, 15.5, 0.35), "chiller_trailer": (1.3, 7, 0.30), "battery_dense": (2.4, 7, 0.25), "battery_pair": (2.0, 6, 0.25),
                                           "battery_module_c2": (2.2, 6.5, 0.22), "turbine_pe6000": (5, 22, 0.3), "turbine_pgm130": (2.6, 20, 0.3), "turbine_titan350": (3, 17, 0.3),
                                           "turbine_tm2500": (1.7, 16, 0.3), "turbine_mobilepac": (2.1, 13, 0.3), "turbine_tallstack": (2.4, 13, 0.3), "transformer_large": (2.6, 4.6, 0.3)}.items():
-        for o in plan.objects().values():
+        for key, o in plan.objects().items():
             if o.get("unit") != name and o.get("transformer_unit") != name:
                 continue
-            for e, n, h in o.get("instances") or o.get("transformers") or []:
+            for e, n, h in first_year.TODAY.get(key) or o.get("instances") or o.get("transformers") or []:
                 if not (b.bounds[0] - 30 < e < b.bounds[2] + 30 and b.bounds[1] - 30 < n < b.bounds[3] + 30):
                     continue
                 t = np.radians(h)
@@ -169,7 +171,7 @@ def marks(b):
         b.line(path, 0.15, rgb, 0.7)
 
 
-def build(preview=None):
+def build(box=()):
     names = {"one": heights.WINDOWS["one"][0], "two": heights.WINDOWS["two"][0]}
     width, height = int(round((2860 - E0) / STEP / 512 + 1)) * 512, int(round((N1 + 18660) / STEP / 512 + 1)) * 512
     prof = dict(driver="GTiff", width=width, height=height, count=4, dtype="uint8", crs=LOCAL_CRS, transform=from_origin(E0, N1, STEP, STEP), tiled=True, blockxsize=512, blockysize=512,
@@ -179,7 +181,10 @@ def build(preview=None):
     painted = shapely.union_all([shapely.Polygon(r).buffer(0) for r in yards.REPAINTED])
     keep = painted.buffer(KEEP)
     part = OUT.with_suffix(".part.tif")  # others read the finished picture while this one is painted
-    with rasterio.open(part, "w", **prof) as f:
+    only = shapely.box(*box) if box else None
+    if only:
+        shutil.copyfile(OUT, part)
+    with rasterio.open(part, "r+") if only else rasterio.open(part, "w", **prof) as f:
         for name, win in names.items():
             c0, c1 = int((win[0] - E0) / STEP) // SIZE, int((win[2] - E0) / STEP) // SIZE
             r0, r1 = int((N1 - win[3]) / STEP) // SIZE, int((N1 - win[1]) / STEP) // SIZE
@@ -188,7 +193,7 @@ def build(preview=None):
                     x, yy = col * SIZE, row * SIZE
                     e, n = E0 + x * STEP, N1 - yy * STEP
                     area = shapely.box(e, n - SIZE * STEP, e + SIZE * STEP, n)
-                    if not keep.intersects(area) or x >= width or yy >= height:
+                    if not keep.intersects(area) or x >= width or yy >= height or (only and not only.intersects(area)):
                         continue
                     b = Block(e - PAD * STEP, n + PAD * STEP, SIZE + 2 * PAD)
                     base, veg = photo(b, name)
@@ -222,4 +227,4 @@ if __name__ == "__main__":
     if "albedo" not in sys.argv:
         heights.build()
     if "heights" not in sys.argv:
-        build()
+        build([float(v) for v in sys.argv[2:6]])

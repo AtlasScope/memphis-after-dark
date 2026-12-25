@@ -37,9 +37,9 @@ export class Places implements Panel {
     const places = h('div', { class: 'places' })
     for (const kind of KINDS) places.append(h('h3', {}, PLACE_KINDS[kind]), h('ul', {}, ...PLACES.filter((p) => p.kind === kind).map((p) => this.place(p))))
     this.view = tabs(
-      'Places, follow and found',
+      'Visit, follow and found',
       [
-        { id: 'places', name: 'Places', pane: places },
+        { id: 'places', name: 'Visit', pane: places },
         { id: 'follow', name: 'Follow', pane: this.rides.root },
         { id: 'found', name: 'Found', pane: h('div', {}, this.foundNote, this.found) },
       ],

@@ -2,42 +2,17 @@
 
 Axes and heights are explained in artparts.py. The plan follows an aerial of late 2026 that was fitted to lidar roof corners
 around it (error under a metre); heights are scaled from photographs taken from the river and the street. No drawing was
-available. The court, the street side and the roof have modules of their own.
+available. The foot, the court, the street side, the roof and the paving have modules of their own.
 """
 import numpy as np
-from shapely.geometry import Polygon, box
+from shapely.geometry import box
 
-from . import artcourt, artfront, artroof
-from .artcourt import MOUTH
+from . import artcourt, artfoot, artfront, artroof
 from .artparts import *
 
-EDGE_U, EDGE_V = -(U - 1.8), V - 1.75  # top of the sloping foot, west and north
-RUN = (UNDER - FOOT) * LEAN
-
-
-def foot(b):
-    """The sloping brick foot towards the river with the wide mouth in it."""
-    k = np.hypot(1, LEAN)
-    T = (UNDER - FOOT) * k
-    t = lambda y: (y - FOOT) * k
-    mouth = Polygon([(-15.85, t(UNDER) + 0.01), (-15.1, t(-5.2)), (15.1, t(-5.2)), (15.85, t(UNDER) + 0.01)])
-    half, wide = EDGE_V, EDGE_V + RUN
-    sheet(b, Polygon([(-wide, 0), (wide, 0), (half, T), (-half, T)]).difference(mouth), (EDGE_U - RUN, FOOT, 0), (0, 0, 1), (LEAN, 1, 0), uv=courses(BONDED), **brick)
-    long = (U - 1.0 - EDGE_U) / 2
-    for s in (-1, 1):
-        g = Polygon([(-long, 0), (long + RUN, 0), (long, T), (-long, T)] if s > 0 else [(-long - RUN, 0), (long, 0), (long, T), (-long, T)])
-        sheet(b, g, ((EDGE_U + U - 1.0) / 2, FOOT, -s * wide), (-s, 0, 0), (0, 1, s * LEAN), uv=courses(BONDED), **brick)
-    # underside of the box, and the concealed light that draws one line across the river front
-    below = box(-U, -V, U, V).difference(box(EDGE_U + 0.05, -half + 0.05, U - 1.05, half - 0.05))
-    under(b, below, UNDER, color=TIMBER, mat=WOOD, ao=0.7, light=0.0006, prog=WITH_POWER)
-    for s in (-1, 1):
-        a, c = sorted((s * 15.95, s * (half - 0.4)))
-        b.box((EDGE_U - 0.1, UNDER - 0.05, (a + c) / 2), (0.12, 0.07, c - a), color=(255, 232, 196), mat=LAMP, light=0.09, prog=WITH_POWER)
-        # and washes the brick under it in amber that is gone two metres down
-        rows = ((0.02, 0.0045), (0.35, 0.0022), (0.9, 0.0007), (2.1, 0.00006))
-        for (d0, k0), (d1, k1) in zip(rows, rows[1:]):
-            q = [(EDGE_U - 0.03 - d * LEAN, UNDER - d, e) for d, e in ((d1, a), (d1, c), (d0, c), (d0, a))]
-            quad(b, q, uv=[(e + 100, BONDED) for e in (a, c, c, a)], light=[k1, k1, k0, k0], prog=WITH_POWER, **(brick | dict(color=(230, 200, 160))))
+# Strips of windows in the north wall: from, to, sill, head; panes in groups of eight between piers of timber.
+STRIPS = ((-28.4, 24.3, 4.4, 6.0), (-18.9, 40.6, 0.85, 2.45))
+GROUP, PERIOD, FIRST = 7.85, 9.43, 1.67
 
 
 def windows(b):
@@ -56,11 +31,37 @@ def windows(b):
     return holes
 
 
-def box_(b):
+def strips(b, fine):
+    """Two long recesses in the north wall, one above the other but shifted; returns their holes in the wall's own metres."""
+    d = 0.62
+    pane = b.glazing(bay=GROUP / 8, storey=1.6, w=GROUP / 8 - 0.05, h=1.52, recess=0.04, frame=BRONZE, glass=(38, 36, 33), mirror=0.16, blinds=0.15, level=0.013, cool=0.35, use=OFFICE)
+    wood = dict(color=(176, 124, 78), mat=WOOD)
+    holes = []
+    for u0, u1, y0, y1 in STRIPS:
+        holes.append(box(U - u1, y0, U - u0, y1))
+        for q in ([(u1, V, y0), (u0, V, y0), (u0, V - d, y0), (u1, V - d, y0)], [(u1, V - d, y1), (u0, V - d, y1), (u0, V, y1), (u1, V, y1)],
+                  [(u1, V, y0), (u1, V - d, y0), (u1, V - d, y1), (u1, V, y1)], [(u0, V - d, y0), (u0, V, y0), (u0, V, y1), (u0, V - d, y1)]):
+            quad(b, [up(p[:2], p[2]) for p in q], color=(196, 178, 154), mat=MATTE, ao=0.65)
+        at = u0
+        for k in range(-4, 6):
+            a, c = max(FIRST + k * PERIOD, u0), min(FIRST + k * PERIOD + GROUP, u1 - 0.8)
+            if c - a < 1.0:
+                continue
+            if a > at:
+                boards(b, (a, V - d), (at, V - d), box(0, y0, a - at, y1), color=wood["color"], ao=0.75)
+            face(b, (c, V - d), (a, V - d), y0, y1, part=pane, rows=1, cols=round((c - a) / GROUP * 8), color=BRONZE, mat=PAINT)
+            for i in range(1, round((c - a) / GROUP * 8)):  # slender fins before the panes
+                post(fine, (a + (c - a) * i / round((c - a) / GROUP * 8), V - d + 0.1), y0, y1, 0.05, 0.16, color=wood["color"], ao=0.8)
+            at = c
+        boards(b, (u1, V - d), (at, V - d), box(0, y0, u1 - at, y1), color=wood["color"], ao=0.75)
+    return shapely.unary_union(holes)
+
+
+def box_(b, fine):
     """The upper box: ribbed brick all round over a pale lip, open to Front Street below a deep brick band."""
     v0, v1 = artfront.GATE
     ribbed(b, (-U, V), (-U, -V), box(0, UNDER, 2 * V, TOP).difference(shapely.unary_union(windows(b))))
-    ribbed(b, (U, V), (-U, V), box(0, UNDER, 2 * U, TOP))
+    ribbed(b, (U, V), (-U, V), box(0, UNDER, 2 * U, TOP).difference(strips(b, fine)))
     ribbed(b, (-U, -V), (U, -V), box(0, UNDER, 2 * U, TOP))
     front = shapely.unary_union([box(0, SOFFIT, 2 * V, TOP), box(0, UNDER, 0.8, SOFFIT), box(2 * V - 0.7, UNDER, 2 * V, SOFFIT)])
     ribbed(b, (U, -V), (U, V), front.difference(box(V + v0, UNDER, V + v1, TOP + 1)))
@@ -69,12 +70,12 @@ def box_(b):
     sweep(b, rect(-U, -V, U, V), [(0.0, -0.1), (0.05, -0.1), (0.05, 0.06), (-0.5, 0.06), (-0.5, -0.12)], TOP, color=COPING, mat=PAINT)
     inner = grow(rect(-U, -V, U, V), -0.45)
     for p, q in zip(inner, np.roll(inner, -1, 0)):
-        face(b, q, p, GARDEN - 0.02, TOP, color=(190, 186, 178), mat=MATTE, ao=0.8)
+        face(b, q, p, GARDEN - 0.4, TOP, color=(190, 186, 178), mat=MATTE, ao=0.8)
 
 
 def corners(fine):
     """At the corners the courses show their ends, a hand's breadth of teeth against the sky."""
-    tooth = dict(color=(206, 192, 172), mat=MATTE)
+    tooth = dict(color=(192, 176, 154), mat=MATTE)
     h, w = 0.11, 0.075
     zero = 82.2 - NAVD  # the courses follow the height in the scene, see solid.frag.glsl
     level = lambda y0, y1: np.arange(np.ceil((y0 + zero) / h) * h, y1 + zero - h, h) - zero
@@ -86,16 +87,16 @@ def corners(fine):
             for v in (v0 - 0.02, v1 + 0.02):
                 fine.box((U - 0.02, y + h * 0.56, -v), (0.09, w, 0.09), **tooth)
     for y in level(FOOT, UNDER):
-        d = (UNDER - y - h / 2) * LEAN
+        d = UNDER - y - h / 2
         for s in (-1, 1):
-            fine.box((EDGE_U - d + 0.01, y + h * 0.56, -s * (EDGE_V + d - 0.01)), (0.12, w, 0.12), **tooth)
+            fine.box((EDGE_U - d * WEST_LEAN + 0.01, y + h * 0.56, -s * (EDGE_V + d * LEAN - 0.01)), (0.12, w, 0.12), **tooth)
 
 
 def build():
     b, fine = MeshBuilder("artmuseum"), MeshBuilder("artmuseum-fine")
     b.ground = fine.ground = -1.5
-    foot(b)
-    box_(b)
+    artfoot.build(b, fine)
+    box_(b, fine)
     corners(fine)
     artcourt.build(b, fine)
     artfront.build(b, fine)

@@ -44,7 +44,7 @@ export class Searchlights {
     private traffic: Traffic,
     private fleet: Fleet,
   ) {
-    const steps = 14
+    const steps = 24
     const at: number[] = []
     const index: number[] = []
     for (let i = 0; i <= steps; i++) {

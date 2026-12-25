@@ -52,7 +52,7 @@ vec3 mastGlint(vec3 w, vec3 n, float rough, vec3 f0, out vec2 lit) {
     vec3 h = normalize(l + v);
     float nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.1), q = nh * nh * (a2 - 1.0) + 1.0;
     float shine = a2 / (PI * q * q) * 0.25 / (vh * vh);
-    sum += (f0 + (1.0 - f0) * pow(1.0 - vh, 5.0)) * shine * nl * near * 42.0 / d2;
+    sum += (f0 + (1.0 - f0) * pow(max(1.0 - vh, 0.0), 5.0)) * shine * nl * near * 42.0 / d2;
   }
   lit = vec2(all.x / max(all.y, 1e-7), all.y / (all.y + 1e-4));
   return sum;

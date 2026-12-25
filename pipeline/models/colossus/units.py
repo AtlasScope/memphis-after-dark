@@ -417,6 +417,36 @@ def turbine_smt130_scr(b, fine):
         b.lathe([(0.12, 0), (0.12, 1.3), (0.05, 1.5)], center=(-3.4 - (k % 2) * 0.3, 0.1, -7.4 - k * 0.3), sides=6, color=(168, 44, 40), mat=PAINT)
 
 
+def turbine_small(b, fine):
+    """One of the smaller sets of the first year, after the aerial photograph of June 2025: a white trailer with its filter on
+    the roof and a short stack, and a narrow skid beside it. Make and height are not known."""
+    white, grey = C["tank_white"], (186, 189, 187)
+    exhaust("turbine_small", -6.3, 7.2, 1.7, 480, 25)
+    if not fine:
+        bx(b, (-8, 5.0), (-1.4, 1.4), 3.9, 0.9, color=white, mat=PAINT, skip=())
+        bx(b, (5.0, 7.6), (-1.1, 1.1), 7.2, color=grey, mat=PAINT)
+        bx(b, (-7.4, -4.0), (-1.4, 1.4), 5.3, 3.9, color=C["filter_bluegrey"], mat=PAINT)
+        bx(b, (-3.0, 4.0), (-2.7, -1.6), 2.3, color=grey, mat=PAINT)
+        return
+    trailer(b, (-8, 5.0), 1.4, 3.9, color=white, axles=3, ribs=6)
+    # Square stack with an open top and a flange half way
+    for s in (-1, 1):
+        b.box((s * 0.95, 3.6, -6.3), (0.1, 7.2, 2.0), color=grey, mat=PANEL)
+        b.box((0, 3.6, -6.3 + s * 0.95), (1.9, 7.2, 0.1), color=grey, mat=PANEL)
+    for y in (4.1, 7.1):
+        b.box((0, y, -6.3), (2.2, 0.12, 2.2), skip=("+y", "-y"), color=(140, 146, 148), mat=GALV)
+    b.flat([(-0.9, 5.9, -5.4), (0.9, 5.9, -5.4), (0.9, 5.9, -7.2), (-0.9, 5.9, -7.2)], [(0, 1, 2, 3)], color=(44, 40, 38), ao=0.35)
+    bx(b, (-7.4, -4.0), (-1.4, 1.4), 5.3, 3.9, color=C["filter_bluegrey"], mat=PAINT, skip=())
+    for s in (-1, 1):
+        a, c = ((s * 1.4, 7.2), (s * 1.4, 4.2)) if s > 0 else ((s * 1.4, 4.2), (s * 1.4, 7.2))
+        quad(b, a, c, 4.1, 5.15, out=0.02, color=(52, 58, 64), mat=LOUVRE, ao=0.6)
+    b.tube([(0, 4.15, 1.6), (0, 4.15, -3.6)], 0.34, sides=10, color=(182, 186, 186), mat=PAINT)
+    bx(b, (-3.0, 0.4), (-2.7, -1.6), 2.3, 0.2, color=grey, mat=PANEL, skip=())
+    bx(b, (1.2, 4.0), (-2.7, -1.6), 1.7, 0.2, color=(206, 208, 204), mat=PANEL, skip=())
+    blower(b, -2.2, -5.2, r=0.5, w=0.7)
+    pipe(b, [(1.7, 0.3, 7.6), (1.7, 0.3, -5.0)], 0.1, sides=5, color=C["stair_yellow"])
+
+
 def turbine_tm2500(b, fine):
     """Two-trailer aeroderivative set, about 30 MW: generator trailer, turbine trailer, square exhaust, inlet filter."""
     grey = (176, 180, 180)
@@ -687,6 +717,7 @@ MODELS = {
     "fan_small_evap": (fan_small_evap, 340),
     "tower_cell_large": (tower_cell_large, 700),
     "turbine_smt130_scr": (turbine_smt130_scr, 420),
+    "turbine_small": (turbine_small, 360),
     "turbine_tm2500": (turbine_tm2500, 380),
     "turbine_mobilepac": (turbine_mobilepac, 380),
     "turbine_tallstack": (turbine_tallstack, 500),

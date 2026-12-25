@@ -88,6 +88,18 @@ These files in `public/data` are databases derived from OpenStreetMap, Overture 
 
 Timetables of the Memphis Area Transit Authority and Amtrak carry no clear licence. Only times are used, as facts; the feeds are not in this repository.
 
+### Live, only on request
+
+When a visitor asks for the present state of the river and the weather, the browser puts these questions to federal services that
+answer anyone without a key. Nothing is asked otherwise, nothing about the visitor is sent beyond what every web request carries, and
+no answer is stored. What cannot be read stays as it was. The code is `src/app/live.ts`.
+
+| Service                                                                                                 | Asked for                                        | Licence       |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------- |
+| [National Water Prediction Service](https://water.noaa.gov/gauges/MEMT1), NOAA                          | River stage and flow at Memphis and the forecast | Public domain |
+| [Water Services](https://waterdata.usgs.gov/monitoring-location/USGS-07032000/), U.S. Geological Survey | The same gauge, if the first does not answer     | Public domain |
+| [National Weather Service](https://www.weather.gov/documentation/services-web-api)                      | The latest reports of Memphis airport            | Public domain |
+
 ### Program parts and lettering
 
 Three.js (MIT), earcut (ISC), delaunator (ISC). The typeface of the interface and the typefaces from which signs were cut are under the SIL Open Font License 1.1. No typeface was traced from a sign.

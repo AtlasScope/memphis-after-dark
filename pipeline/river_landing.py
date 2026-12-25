@@ -213,8 +213,9 @@ def moor(path, ahead, place, stage):
             soft = gaussian_filter1d(v[k], 1.0, mode="nearest")
             v[k] += (soft - v[k]) * np.clip(np.minimum(gone, left) / 15, 0, 1)
         if i:
-            away = min(int(np.searchsorted(gone, back - 4)), len(k) - 1)
-            turned = np.clip((np.arange(len(k)) - away) * 15 / 240 + (gone - back + 4) / 180, 0, 1)
+            # Her bow begins to swing while it still slides out past the next boat, and she is round when she gathers way.
+            away = min(int(np.searchsorted(gone, 14)), len(k) - 1)
+            turned = np.clip((np.arange(len(k)) - away) * 15 / 330 + (gone - 14) / 170, 0, 1)
             by = wrap(course[k[min(int(np.argmax(turned >= 1)) or len(k) - 1, len(k) - 1)]] - lie)
             swing = turned < 1
             course[k] = np.where(swing, lie + by * ease(turned), course[k])

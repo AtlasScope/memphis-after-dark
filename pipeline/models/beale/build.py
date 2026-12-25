@@ -2,9 +2,11 @@
 
 Needs MAD_RAW for the ground, and the streets of pipeline/roads.py in public/data (see paving.py). Everything measured in
 photographs, lidar and imagery is in sites.json and signs.json beside this file. Writes public/data/models/beale.* and, on
-a full run, models/replaced/beale.json and MAD_RAW/beale/lamps.json with the light that the signs throw on the ground.
+a full run, models/replaced/beale.json, MAD_RAW/beale/lamps.json with the light that the signs throw on the ground, and
+paved.json with the outlines of its floors, on which pipeline/surface.py lets no grass grow.
 """
 import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -12,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parents[1])]
 
 import numpy as np  # noqa: E402
+import shapely  # noqa: E402
 
 import kit  # noqa: E402
 import neon  # noqa: E402
@@ -79,4 +82,7 @@ if __name__ == "__main__":
     neon.publish(floor)
     save_area("beale", meshes, [p for b in blocks for p in b.places])
     if not only:
+        hard = shapely.get_parts(shapely.union_all(kit.HARD).simplify(0.1))
+        rings = lambda p: [[[round(v, 1) for v in q] for q in r.coords[:-1]] for r in (p.exterior, *p.interiors)]
+        (HERE / "paved.json").write_text(json.dumps([rings(p) for p in hard], separators=(",", ":")) + "\n")
         save_replaced("beale", [r for b in blocks for r in b.plans] + kit.SITES["gone"] + [s["ring"] for s in kit.SITE.values()])

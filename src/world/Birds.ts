@@ -37,7 +37,7 @@ import fly from '../render/shaders/bird.fly.glsl?raw'
 import nearFrag from '../render/shaders/bird.near.frag.glsl?raw'
 import nearVert from '../render/shaders/bird.near.vert.glsl?raw'
 import { MOVES, readFlyers, type Form } from './birds/forms'
-import { Perches, type Perch } from './birds/perches'
+import { bring, DOWN, Perches, tempo, type Perch } from './birds/perches'
 import { gunzip } from './loader'
 import type { River } from './River'
 import type { Vessels } from './Vessels'
@@ -107,8 +107,8 @@ export class Birds implements System {
   private standing: Perch[] = []
   private wake = { gulls: 0, carp: 0 }
   private looked = { ms: NaN, levers: '', x: NaN, z: NaN, y: NaN }
-  /** How frightened each flock is, 0 to 1, eased. */
-  private fear = new Map<string, number>()
+  /** How frightened each flock is, 0 to 1, and how much that changes in a second. */
+  private fear = new Map<string, { now: number; rate: number }>()
   private drawn = ''
   private most = { far: 5000, near: 150 }
   private ms = 0
@@ -208,7 +208,10 @@ export class Birds implements System {
       if (row.count > 0 && away < REACH && this.forms.has(row.species)) rows.push({ ...row, away, near: 0 })
     }
     for (const { flock, way } of this.flying) add(this.fly(flock, way, f.ms))
-    for (const perch of this.standing) add(this.stand(perch))
+    for (const perch of this.standing) {
+      bring(perch, f.ms)
+      if (perch.shown > 0) add(this.stand(perch))
+    }
     this.behind(f.ms, add)
     rows.sort((a, b) => a.away - b.away)
     return rows.length > ROWS ? rows.slice(0, ROWS) : rows
@@ -247,17 +250,19 @@ export class Birds implements System {
   }
 
   private stand(p: Perch): Bare {
+    // Whence they come and where they go: as in bird.fly.glsl
+    const way = p.seed * 2.4
     return {
       id: p.id,
       species: p.species,
       style: p.float ? FLOAT : STAND,
       count: p.count,
-      x: p.x,
-      y: p.y + p.up * p.high,
-      z: p.z,
+      x: p.x + Math.sin(way) * p.off,
+      y: p.y + p.up * p.high + 0.05 * p.off,
+      z: p.z - Math.cos(way) * p.off,
       wide: 8 + p.up * p.around,
       perch: p,
-      data: [p.x, p.y, p.z, p.t, 0, 0, 0, 0, 1, 0, p.y, p.float ? FLOAT : STAND, 0, 0, 0, 0, 0, p.count, p.seed, 0, 0, p.shown, 0, 0, 0, 0, p.around, p.high],
+      data: [p.x, p.y, p.z, p.t, 0, 0, 0, 0, 1, 0, p.y, p.float ? FLOAT : STAND, 0, p.leaving, 0, p.off, 0, p.count, p.seed, 0, 0, p.shown, 0, 0, 0, 0, p.around, p.high],
     }
   }
 
@@ -297,19 +302,45 @@ export class Birds implements System {
     }
   }
 
-  /** How frightened a flock is: standing ones when somebody comes close, flying ones when somebody is among them. */
-  private alarm(r: Row, f: Frame): number {
-    const own = r.perch?.up ?? 0
-    if (r.style === LEAP) return 0
-    const { camera } = f
-    const flat = r.perch ? Math.hypot(r.perch.x - camera.position.x, r.perch.z - camera.position.z, Math.max(0, camera.position.y - r.perch.y - 4) * 1.4) : 0
-    const now = this.fear.get(r.id) ?? 0
-    // Once up they wait until the coast is clear
-    const wanted = r.perch ? (flat < r.perch.shy * (now > 0.3 ? 2 : 1) ? 1 : 0) : r.away < 40 ? 1 : 0
-    const next = f.still ? wanted : damp(now, wanted, wanted > now ? 2.6 : 0.5, f.dt)
-    if (next > 0.002) this.fear.set(r.id, next)
-    else this.fear.delete(r.id)
-    return Math.max(own, next < 0.004 ? 0 : next)
+  /**
+   * How frightened a flock is, and how much that changes in a second: standing ones take off when somebody comes close,
+   * flying ones make way for whoever is among them.
+   */
+  private alarm(r: Row, f: Frame): readonly [now: number, rate: number] {
+    if (r.style === LEAP) return [0, 0]
+    const { x, y, z } = f.camera.position
+    const s = this.fear.get(r.id) ?? { now: 0, rate: 0 }
+    const { perch } = r
+    if (!perch) {
+      const wanted = r.away < 40 ? 1 : 0
+      s.now = f.still ? wanted : damp(s.now, wanted, wanted > s.now ? 2.6 : 0.5, f.dt)
+      this.keep(r.id, s)
+      return [s.now < 0.004 ? 0 : s.now, 0]
+    }
+    let near = false
+    if (r.away < 60) {
+      const { spots, shy } = perch
+      const above = Math.max(0, y - perch.y - 4) * 1.4
+      // Once up they wait until the coast is clear. One startles all.
+      const reach = shy * (s.now > 0 ? 2 : 1)
+      for (let i = 0; i < spots.length && !near; i += 4) near = Math.hypot(spots[i]! - x, spots[i + 2]! - z, above) < reach
+    }
+    if (f.still) {
+      s.now = near ? 1 : 0
+      s.rate = 0
+    } else {
+      s.rate = damp(s.rate, near ? tempo(perch) : -DOWN * tempo(perch), 5, f.dt)
+      const next = clamp(s.now + s.rate * f.dt)
+      if (next === 0 || next === 1) s.rate = 0
+      s.now = next
+    }
+    this.keep(r.id, s)
+    return perch.up >= s.now ? [perch.up, perch.rising] : [s.now, s.rate]
+  }
+
+  private keep(id: string, s: { now: number; rate: number }): void {
+    if (s.now > 0.002 || s.rate > 0) this.fear.set(id, s)
+    else this.fear.delete(id)
   }
 
   private write(f: Frame): void {
@@ -325,7 +356,7 @@ export class Birds implements System {
       left -= r.near
       data[16] = row
       data[19] = r.near
-      data[20] = this.alarm(r, f)
+      ;[data[20], data[12]] = r.perch ? this.alarm(r, f) : [this.alarm(r, f)[0], data[12]!]
       if (r.perch) {
         const need = Math.ceil(r.count / ACROSS)
         if (spots + need > SPOTS) data[21] = 0

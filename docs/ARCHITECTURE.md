@@ -31,10 +31,18 @@ holds the systems:
 ```ts
 export class Trolleys implements System {
   readonly name = 'trolleys'
-  async load(ctx: Context) { /* fetch from ctx.loader.base, build meshes, ctx.engine.scene.add(...) */ }
-  update(frame: Frame) { /* place everything for frame.ms */ }
-  beforePass(camera, pass, pixel) { /* optional: cull or pick detail for this camera */ }
-  settled() { return true /* false while data the current view needs is still loading */ }
+  async load(ctx: Context) {
+    /* fetch from ctx.loader.base, build meshes, ctx.engine.scene.add(...) */
+  }
+  update(frame: Frame) {
+    /* place everything for frame.ms */
+  }
+  beforePass(camera, pass, pixel) {
+    /* optional: cull or pick detail for this camera */
+  }
+  settled() {
+    return true /* false while data the current view needs is still loading */
+  }
 }
 ```
 
@@ -47,12 +55,12 @@ A system that throws is reported once and skipped; the rest of the city carries 
 
 ### What keeps the cost down
 
-* `orderParts` (src/workers/meshes.decode.ts) sorts the triangles of every hand-built model by the size of the part they belong to,
+- `orderParts` (src/workers/meshes.decode.ts) sorts the triangles of every hand-built model by the size of the part they belong to,
   while it is unpacked. `solidMesh` then draws only parts larger than a pixel of the pass at hand: picture, mirror or shadow map.
   Parts below four metres hold 60 % of all triangles and 5 % of the surface.
-* The mirror pass rests while no water is in view (`Engine.nearestWater`), and small devices draw it every other frame.
-* The shadow maps are drawn again when something asks for it: the near one often, the widest about once a second.
-* The governor (src/app) lowers the resolution first, then distances, then offers a lighter setting.
+- The mirror pass rests while no water is in view (`Engine.nearestWater`), and small devices draw it every other frame.
+- The shadow maps are drawn again when something asks for it: the near one often, the widest about once a second.
+- The governor (src/app) lowers the resolution first, then distances, then offers a lighter setting.
 
 ### Sky and weather
 
@@ -111,15 +119,15 @@ All world materials are `ShaderMaterial` with `glslVersion: GLSL3` and share uni
 `src/render/globals.ts` by reference (`uniforms: { ...globals(...SURFACE, 'uBendCenter'), mine: {value} }`).
 Shader chunks are plain `#include <name>`:
 
-| chunk | gives you |
-| --- | --- |
-| `mad_vertex` | `toClip(world)`: every vertex shader ends with this (applies the curve of the earth) |
-| `mad_common` | hashes, noise, `blackbody(kelvin)`, `srgbToLinear` |
-| `mad_surface` | `struct Surface` and `shadeSurface(s, world)`: sun, moon, shadows, sky light, reflections, street light map, air. Returns the final exposed colour |
-| `mad_lightmap` | `lightMapAt(xz)`: street light on the ground, usable in vertex shaders |
-| `mad_facade` | `glaze(...)`: windows with depth, rooms and lights, used by buildings and models |
-| `mad_ortho` | `orthoAt(vec2(east, north))`: aerial colour of any place, vegetation in alpha; `winterGrass` and `underTrees` turn the June picture into the season at hand |
-| `mad_sky` | `applyAtmosphere(color, world)` for things that do not use `shadeSurface` |
+| chunk          | gives you                                                                                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mad_vertex`   | `toClip(world)`: every vertex shader ends with this (applies the curve of the earth)                                                                        |
+| `mad_common`   | hashes, noise, `blackbody(kelvin)`, `srgbToLinear`                                                                                                          |
+| `mad_surface`  | `struct Surface` and `shadeSurface(s, world)`: sun, moon, shadows, sky light, reflections, street light map, air. Returns the final exposed colour          |
+| `mad_lightmap` | `lightMapAt(xz)`: street light on the ground, usable in vertex shaders                                                                                      |
+| `mad_facade`   | `glaze(...)`: windows with depth, rooms and lights, used by buildings and models                                                                            |
+| `mad_ortho`    | `orthoAt(vec2(east, north))`: aerial colour of any place, vegetation in alpha; `winterGrass` and `underTrees` turn the June picture into the season at hand |
+| `mad_sky`      | `applyAtmosphere(color, world)` for things that do not use `shadeSurface`                                                                                   |
 
 `Surface.emissive` is physical radiance in kcd/m2; `shadeSurface` applies exposure. Do not tone map, do
 not add ambient constants, do not multiply by exposure twice. `s.height` is metres above the local ground:
@@ -143,29 +151,29 @@ Hand-modelled things are Python programs that write mesh bundles: `pipeline/mode
 one-off object and `new SolidInstances(data, capacity, ctx, options)` a fleet (`begin()`, `add(pose)`, `end()`).
 Both use one material, `solid.frag.glsl`.
 
-* Model space: metres, +X right (east), +Y up, -Z forward (north). Vehicles and vessels face -Z.
-* Shapes: `box`, `beam`, `tube`, `lathe`, `prism`, `flat`, `wall`, `block`, `merge`, and `add` for raw triangles.
-* `b.text('ORPHEUM', at, right=, up=, cap=0.9, font='limelight', depth=0.08, line=None, ...)` writes signs as solid letters in open
+- Model space: metres, +X right (east), +Y up, -Z forward (north). Vehicles and vessels face -Z.
+- Shapes: `box`, `beam`, `tube`, `lathe`, `prism`, `flat`, `wall`, `block`, `merge`, and `add` for raw triangles.
+- `b.text('ORPHEUM', at, right=, up=, cap=0.9, font='limelight', depth=0.08, line=None, ...)` writes signs as solid letters in open
   typefaces; `line=0.04` draws only their outline, as neon tubing does.
-* `pipeline/models/arch.py` has the parts buildings share, in plan coordinates (east, north): `Frame` (a building's own axes), `walls`,
+- `pipeline/models/arch.py` has the parts buildings share, in plan coordinates (east, north): `Frame` (a building's own axes), `walls`,
   `cut_wall` with `arch_shape` (arcades, doors, garages), `cornice`, `band`, `sweep`, `piers`, `column`, `flat_roof`, `gable`, `hip`,
   `slopes`, `spire`, `railing`, `stairs`, `equipment`, `mast`, `flag`, `awning`, `lamp_post`.
-* Materials: `MATTE PAINT METAL GLASS LAMP CARPAINT RUBBER WINDOW PLANTING BRICK STONE CONCRETE CORRUGATED LATTICE MIRROR CLADDING
-  WOOD POOL SCREEN`. `MIRROR` is polished steel in slightly uneven sheets, `CLADDING` satin panels, `POOL` shallow still water, `SCREEN` a
+- Materials: `MATTE PAINT METAL GLASS LAMP CARPAINT RUBBER WINDOW PLANTING BRICK STONE CONCRETE CORRUGATED LATTICE MIRROR CLADDING
+WOOD POOL SCREEN`. `MIRROR` is polished steel in slightly uneven sheets, `CLADDING` satin panels, `POOL` shallow still water, `SCREEN` a
   video wall (needs `light=`).
   `CARPAINT` takes the instance's paint colour. `LATTICE` draws laced steel with holes on a plain strip.
-* Windows: `part = b.glazing(bay=3.2, storey=3.7, w=1.7, h=2.0, recess=0.35, mull=(0.85, 0), use=OFFICE)` registers a
+- Windows: `part = b.glazing(bay=3.2, storey=3.7, w=1.7, h=2.0, recess=0.35, mull=(0.85, 0), use=OFFICE)` registers a
   pattern, then `b.wall(a, b, y0, y1, part=part, color=..., mat=BRICK)` or `b.block(ring, y0, y1, part=part, ...)` puts
   real recessed windows into that wall, with frames, blinds, lit rooms and working hours. Up to 255 patterns per mesh.
   Never model windows as geometry; do model cornices, piers, setbacks, canopies, signs, roof equipment.
-* Glowing surfaces: `mat=LAMP, light=<kcd/m2>, prog=ALWAYS | WITH_LAMPS | WITH_POWER | SHOW | HEAD | TAIL | BRAKE | TURN_LEFT |
-  TURN_RIGHT`. A shop sign is about 0.05 to 0.3, a neon tube 2 to 5, a floodlit wall 0.002 to 0.01. `light` may be a function
+- Glowing surfaces: `mat=LAMP, light=<kcd/m2>, prog=ALWAYS | WITH_LAMPS | WITH_POWER | SHOW | HEAD | TAIL | BRAKE | TURN_LEFT |
+TURN_RIGHT`. A shop sign is about 0.05 to 0.3, a neon tube 2 to 5, a floodlit wall 0.002 to 0.01. `light` may be a function
   of position, which is how floodlighting fades up a wall.
-* `ao=` darkens corners and undersides. Real light comes from the scene; never paint light or shadow into colours.
-* Look at a model in the city: `/?model=models/<area>.bin&at=<east>,<up>,<north>,<heading>&only=ground,river,streetlights`,
+- `ao=` darkens corners and undersides. Real light comes from the scene; never paint light or shadow into colours.
+- Look at a model in the city: `/?model=models/<area>.bin&at=<east>,<up>,<north>,<heading>&only=ground,river,streetlights`,
   or side by side with `&row=40`. With `tools/shoot.mjs` pass that as `--params "&model=..."`.
 
-* Set `b.ground = <height>` before adding a part when the ground under it is not at the model's origin: street light on walls needs it.
+- Set `b.ground = <height>` before adding a part when the ground under it is not at the model's origin: street light on walls needs it.
 
 Landmarks are published by area: `save_area('towers', meshes, places)` writes `towers.bin`, `towers.fine.bin` and `towers.area.json`, and
 `src/world/Landmarks.ts` does the rest: loading, culling, names under the pointer. An area is a handful of meshes, not one per
@@ -180,18 +188,18 @@ A landmark replaces the generic buildings under it: `save_replaced('towers', pla
 
 `src/city/` holds what the city is doing, separate from how it is drawn. `ctx.city` is the shared `City`:
 
-* `levers` (`src/city/levers.ts`): river stage, weather, wind, closed bridges, outage, tonight's event. A scene is fixed by
+- `levers` (`src/city/levers.ts`): river stage, weather, wind, closed bridges, outage, tonight's event. A scene is fixed by
   the time plus the levers; both go into the address bar. Read them every frame, never copy them at load.
-* `channels`: `river, rail, road, runway, power, rhythm`. The system that knows a subject registers its `Channel`
+- `channels`: `river, rail, road, runway, power, rhythm`. The system that knows a subject registers its `Channel`
   (`src/city/types.ts`) in `load`: `ctx.city.add({ id, name, color, unit, activity(ms), readings(ms), happenings(from, to) })`.
   `activity` draws the waveform on the timeline, so it must be cheap and defined for any time.
-* `gain(id)` is a channel's level in the mix, `visible(id)` whether to draw its moving things.
-* The lens: `city.solo` shows one channel alone. Spread `belongs('rail')` (from `src/render/globals.ts`) into the
+- `gain(id)` is a channel's level in the mix, `visible(id)` whether to draw its moving things.
+- The lens: `city.solo` shows one channel alone. Spread `belongs('rail')` (from `src/render/globals.ts`) into the
   uniforms of materials that are part of a channel, pass `channel: 'rail'` to `solidMesh`, `SolidInstances` or
   `LightField`; everything else fades to a quiet blue. `PathField` (`src/render/Paths.ts`) draws the channel's routes
   as lines of light, seen only through its lens.
-* `Basis` labels every number and movement: `observed` (a dated record), `live`, `reconstructed`, `simulated`.
-* Feedback between systems goes through functions of time and levers, for example "vehicles an hour on the I-55 bridge
+- `Basis` labels every number and movement: `observed` (a dated record), `live`, `reconstructed`, `simulated`.
+- Feedback between systems goes through functions of time and levers, for example "vehicles an hour on the I-55 bridge
   when I-40 is shut". Put such functions in `src/city/` so that drawing, numbers and sound agree.
 
 A system may also implement `pick(ray, pixel)`, what is under the pointer, and `followables(ms)`, things the camera
@@ -250,10 +258,10 @@ clock; the river sets the key. Every sound is synthesised, in a worker, when it 
 
 ## Limits that this machine will not warn you about
 
-* **Sixteen textures per material.** Real graphics cards stop at 16 samplers in a fragment shader; software rendering does not
+- **Sixteen textures per material.** Real graphics cards stop at 16 samplers in a fragment shader; software rendering does not
   complain. `mad_surface` already takes ten, so a material that uses it has six left. `npm run samplers` checks every program.
-* Phones have about 200 MB for textures and meshes together. Prefer one-channel and two-channel formats.
-* No `discard` in large opaque materials unless it is needed, and no loops over textures that cannot be bounded.
+- Phones have about 200 MB for textures and meshes together. Prefer one-channel and two-channel formats.
+- No `discard` in large opaque materials unless it is needed, and no loops over textures that cannot be bounded.
 
 ## Streaming
 

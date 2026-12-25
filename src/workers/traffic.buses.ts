@@ -163,7 +163,7 @@ export function buildBuses(net: Network, streets: Streets, file: Columns): Buses
   const runFirst = starts('shape.runs')
   const total = runFirst[ways]!
   const runs = new Float32Array(total * 2)
-  const [route, runItem, runCount] = [Int32Array.from(c('run.route')), c('run.first'), c('run.count')]
+  const [route, runItem, runCount] = [Int32Array.from(c('run.route'), (k) => k + streets.routes.buses), c('run.first'), c('run.count')]
   const { segFirst, segPiece, segAt, segFrom } = streets
   const laneAt: Float32Array[] = []
   // A copy, because the page takes the course of the streets away

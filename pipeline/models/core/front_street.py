@@ -156,7 +156,7 @@ def metro67(p):
         c = [m + bay * (2 * k + 1) for k in range(9)]
         c = [x * L / 47 for x in c]
         # Rusticated base with arches two storeys high.
-        arches(f, c, 3.0, 5.0, g - 1.2, 8.1, g + 0.1, 0.7, lime, dict(mull=(4, 5), bar=0.06, frame=bronze, shop=True, use=SHOP, level=0.014, blinds=0.1, color=(150, 120, 78)), None, steps=12, reveal=tone(lime, 0.95))
+        arches(f, c, 3.0, 5.0, g - 1.2, 8.1, g + 0.1, 0.7, lime, dict(mull=(4, 5), bar=0.06, frame=bronze, shop=True, use=FLATS + ONE_ROOM, seed=LOBBY, level=0.014, blinds=0.1, color=(150, 120, 78)), None, steps=12, reveal=tone(lime, 0.95))
         KEY.press(d, f, c, 6.15, 0.0, 1.25)
         for q in np.arange(0.6, 8.0, 0.6):  # deep joints between the courses
             f.blocks([(a, a2, q, q + 0.07) for a, a2 in zip([0] + [x + 1.55 for x in c], [x - 1.55 for x in c] + [L])], 0.006, 0.0, faces="f", fine=True, **tone(lime, 0.55))
@@ -285,7 +285,7 @@ def madhotel(p):
             N.number("79", (q + r) / 2, h + 2.95, -0.78)
         else:
             N.blocks([(q, r, h - 1, h + 0.55)], -0.5, -0.8, faces="ft", **stone(70, 72, 72))
-            N.pane(q, r, h + 0.55, 4.0, -0.78, (2, 2), bar=0.06, frame=dark, use=HOTEL, level=0.016, blinds=0.1, shop=True)
+            N.pane(q, r, h + 0.55, 4.0, -0.78, (2, 2), bar=0.06, frame=dark, use=HOTEL + ONE_ROOM, seed=LOBBY, level=0.016, blinds=0.1, shop=True)
         N.blocks([(q, r, 4.0, 4.75)], -0.62, -0.8, faces="ftb", **paint(52, 54, 52))
         N.pane(q, r, 4.75, b0 - 0.4, -0.78, (3, 1), bar=0.06, frame=dark, use=HOTEL, level=0.014, blinds=0.3)
         if not door:
@@ -369,7 +369,7 @@ def madhotel(p):
     # The bar: a white glazed pavilion along the penthouse, seen from above in June 2025.
     room = (-7.5, -9.8, -1.3, 3.4)
     for f in p.faces(room):
-        f.pane(0, f.L, deck + 0.35, deck + 2.75, 0.0, (max(2, int(f.L / 1.3)), 1), bar=0.05, frame=(236, 236, 232), use=HOTEL, level=0.05, blinds=0.0, shop=True, color=(232, 232, 228))
+        f.pane(0, f.L, deck + 0.35, deck + 2.75, 0.0, (max(2, int(f.L / 1.3)), 1), bar=0.05, frame=(236, 236, 232), use=SHOP + ONE_ROOM, seed=TABLES, level=0.05, blinds=0.0, shop=True, color=(232, 232, 228))
         f.wall(0, f.L, deck, deck + 0.35, **paint(236, 236, 232))
     b.prism(shapely.Polygon(rect(-8.1, -10.4, -1.2, 4.0)), deck + 2.75, deck + 3.0, bottom=True, **paint(238, 238, 234))
     for q in ((-9.0, 7.6), (-5.4, 7.4)):  # parasols on the open north end
@@ -422,14 +422,14 @@ def brinkley(p):
         f.blocks([(0, L, 5.15, 5.24), (0, L, 6.3, 6.42)], 0.03, 0.0, faces="ftb", fine=True, **metal(150, 128, 92))
         for k in range(n):
             q, r = w * k + (q0 if k == 0 else 0.4), w * (k + 1) - (q0 if k == n - 1 else 0.4)
-            f.shop(q, r, 5.0, 0.5, 0.45, 1.1, 1 if corner else 3, ((q + r) / 2, 1.9) if corner or k == 2 else None, (168, 150, 112), slate, slate, use=SHOP, level=0.016, number="80" if k == 2 else None)
+            f.shop(q, r, 5.0, 0.5, 0.45, 1.1, 1 if corner else 3, ((q + r) / 2, 1.9) if corner or k == 2 else None, (168, 150, 112), slate, slate, use=OFFICE + ONE_ROOM if corner or k == 2 else SHOP, level=0.016, number="80" if k == 2 else None)
             if not corner and k not in (0, 5, 2):
                 for a in np.linspace(q, r, 3)[:-1]:
                     e = a + (r - q) / 2
                     s = np.linspace(a + 0.05, e - 0.05, 6)
                     for j, (s0, s1) in enumerate(zip(s, s[1:])):  # striped canvas
                         f.awning(s0, s1, 3.9, 1.2, 0.8, (30, 30, 32) if j % 2 == 0 else (226, 218, 196), 0.2, fine=True)
-        f.blocks([(0, L, base, plinth)], 0.12, -0.3, faces="ft", **tc)
+        f.blocks([(0, L, base, plinth)], 0.12, -0.3, faces="ftb", **tc)
         f.run([(0, 0), (0.1, 0.03), (0.1, 0.2), (0, 0.26)], plinth - 0.2, caps=False, mitre=0.414, **tc)
         module, deep = 2.05, 0.42
         kw = dict(ends=(L - 1.75) / 2) if corner else {}
@@ -494,12 +494,13 @@ def shrine(p):
         w = f.L / n
         g = f.lowest(0, f.L)
         c = [w * (k + 0.5) for k in range(n)]
-        # Shops and a mezzanine between slim enamelled columns with swags above.
-        f.blocks([(w * k - (0.4 if k else 0), w * k + (0.4 if k < n else 0), g - 1, base - 1.3) for k in range(n + 1)], 0.0, -0.5, faces="flr", **tc)
+        # Shops and a mezzanine between slim enamelled columns with swags above. The end piers are as wide as the shops are deep.
+        side = lambda k: 0.4 if 0 < k < n else 0.5
+        f.blocks([(w * k - (side(k) if k else 0), w * k + (side(k) if k < n else 0), g - 1, base - 1.3) for k in range(n + 1)], 0.0, -0.5, faces="flr", **tc)
         f.blocks([(0, f.L, base - 1.3, base)], 0.0, -0.5, faces="fb", **tc)
         for k in range(n):
-            q, r = w * k + 0.4, w * (k + 1) - 0.4
-            f.shop(q, r, 4.4, 0.45, 0.5, 0.7, 3, ((q + r) / 2, 1.9) if (f is S and k == 4) or (f is W and k == 1) else None, (56, 56, 54), stone(74, 72, 68), tc, use=SHOP if f is W else FLATS, level=0.014, number="66" if f is S else None)
+            q, r = w * k + side(k), w * (k + 1) - side(k + 1)
+            f.shop(q, r, 4.4, 0.45, 0.5, 0.7, 3, ((q + r) / 2, 1.9) if (f is S and k == 4) or (f is W and k == 1) else None, (56, 56, 54), stone(74, 72, 68), tc, use=SHOP if f is W else FLATS + ONE_ROOM, level=0.014, number="66" if f is S else None)
             f.blocks([(q, r, 4.4, 5.0)], -0.2, -0.5, faces="ftb", **tc).blocks([(q, r, 4.4, 4.4)], 0.0, -0.2, faces="t", **tc)
             f.pane(q, r, 5.0, base - 1.3, -0.5, (3, 1), bar=0.06, frame=(56, 56, 54), use=FLATS)
         SHAFTS.press(b, f, [w * k for k in range(1, n)], max(g, 0) + 0.1, 0.0, (base - 1.4 - max(g, 0)) / 6.6)
@@ -515,7 +516,7 @@ def shrine(p):
         f.bays(casements, 47.5, 1, [1] * n, 4.1, dict(w=4.0, h=4.6, lift=-0.2, mull=(0.67, 1.15), bar=0.05, recess=0.15, frame=(64, 78, 72), use=FLATS, level=0.012), 0.35, None, tc, tc)
         LAMP_IRON.press(d, f, [w * k for k in range(1, n)] + [0.35, f.L - 0.35], casements + 2.2, 0.0, 1.5)
         f.wall(0, f.L, 47.5, top + 0.7, **tc)
-        f.studs(f.row(w, ends=True, size=0.9), 0.9, 47.0, top + 1.15, 0.12, -0.35, "flrt", False, **tc)
+        f.studs(f.row(w, ends=True, size=0.9), 0.9, 47.0, top + 1.15, 0.12, -0.35, "flrti", False, **tc)
         URN.press(d, f, f.row(w, ends=True, size=0.9), top + 1.15, -0.12, 1.3)
     prof = [(0, 0), (0.1, 0), (0.1, 0.2), (0.32, 0.32), (0.32, 0.46), (0, 0.55)]
     for h in (base - 0.3, hall - 0.2, casements - 0.3, 47.4):
@@ -548,7 +549,7 @@ def brinkley_gar(p):
         for s in f.row(8.5)[:-1] + f.L / len(f.row(8.5)) / 2:
             f.blocks([(s - 0.3, s + 0.3, first, first + 15.5)], 0.02, -0.4, faces="flr", **conc)
     # Top deck as surveyed: level in the west, a ramp up along the north side and one down to the south.
-    north, south = [(-u, 18.95), (-8, 18.95), (19, 20.4), (u, 20.4)], [(-u, 18.95), (-8, 18.95), (9, 18.1)]
+    north, south = [(-u, 18.95), (-8, 18.95), (19, 20.4), (u, 20.4)], [(-u, 18.95), (-8, 18.95), (10.1, 18.05)]
     for line, v0, v1 in ((north, -4, v), (south, -v, -4)):
         quads(b, [[up((q, v0), y), up((r, v0), z), up((r, v1), z), up((q, v1), y)] for (q, y), (r, z) in zip(line, line[1:])], **floor)
     for a, c in (((-8, -4), (9, -4)), ((9, -4), (-8, -4))):  # wall between the two ramps
@@ -594,7 +595,7 @@ def union88(p):
         f.blocks([(solid[i], solid[i + 1], g - 1, 4.3) for i in range(0, len(solid), 2)], 0.0, -0.4, faces="flr", **lime)
         f.blocks([(0, L, 4.3, base - 0.3)], 0.0, -0.4, faces="fb", **lime)
         for i, (q, r) in enumerate(cells):
-            f.shop(q, r, 4.3, 0.35, 0.45, 0.9, 3 if r - q > 4 else 2, ((q + r) / 2, 1.9) if i == 2 else None, (30, 30, 32), stone(60, 58, 58), lime, use=SHOP, level=0.02, blinds=0.5, number="88" if f is S else None)
+            f.shop(q, r, 4.3, 0.35, 0.45, 0.9, 3 if r - q > 4 else 2, ((q + r) / 2, 1.9) if i == 2 else None, (30, 30, 32), stone(60, 58, 58), lime, use=OFFICE + ONE_ROOM, level=0.02, blinds=0.5, number="88" if f is S else None)
         f.run([(0, 0), (0.12, 0.03), (0.12, 0.2), (0.3, 0.32), (0.3, 0.46), (0, 0.55)], base - 0.4, caps=(f is S, f is E), **lime)
         f.blocks([(q, r, base, base + step + 0.35) for q, r in piers], 0.04, 0.0, faces="flrt", **lime)
         lows, highs = [x for x in slim if x < strips[1][0] or x > strips[1][1]], [x for x in slim if strips[1][0] < x < strips[1][1]]
@@ -618,7 +619,7 @@ def union88(p):
             f.blocks([(q, r, top + 0.1, top + h)], 0.05, -0.35, faces="flrt", **pale)
             c = p.face(f.plan(r, -0.35), f.plan(q, -0.35))
             c.wall(0, c.L, top, top + h, **tone(pale, 0.85))
-        f.blocks([(0, 1.3, top + 0.1, top + 0.9), (L - 1.3, L, top + 0.1, top + 0.9)], 0.05, -0.35, faces="flrt", **pale)
+        f.blocks([(0, 1.3, top + 0.1, top + 0.9), (L - 1.3, L, top + 0.1, top + 0.9)], 0.05, -0.35, faces="flrti", **pale)
         DISC.press(d, f, f.row(1.05), top - 0.75, 0.0)
         # The bank's green boards beside the corner.
         q, r = (L - 5.3 * k, L - 1.5) if f is S else (1.5, 5.3 * k)
@@ -629,7 +630,7 @@ def union88(p):
     for f, cols in ((N, 4), (W, 4)):
         f.wall(0, f.L, f.lowest(0, f.L) - 1, 12, **red)
         f.win(0, f.L, 12, top - 0.4, 10, cols, sash(1.05, 1.6, frame=frame, use=OFFICE, blinds=0.7), **red)
-        f.wall(0, f.L, top - 0.4, top + 0.5, **red)
+        f.wall(0, f.L, top - 0.4, top + 0.5, **red).blocks([(0, f.L, top, top + 0.5)], 0.0, -0.35, faces="tilr", **red)
     ladder(N, 6.0, 4.2, 12, 40, step)
     roof(b, rect(-u, -v, u, v), 41.6, top, 0.35, (152, 148, 140), red)
     house(b, rect(-5.2, 5.4, 7.6, 11.1), 41.5, 52.6, red, coping=lime)

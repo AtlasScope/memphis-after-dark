@@ -121,7 +121,7 @@ def _tower(p):
     for a in np.arange(24) * np.pi / 12:
         d.tube([at(4.02, 18.27, a), at(2.1, 20.03, a), at(0.2, 21.95, a)], 0.03, sides=3, caps=False, **tone(SHEET, 0.9))
     for a in np.arange(12) * np.pi / 6:
-        d.beam(at(2.9, 17.68, a), at(3.8, 17.9, a), 0.16, 0.14, **CREAM)
+        d.beam(at(2.9, 17.68, a), at(3.8, 17.9, a), 0.16, 0.14, caps=True, **CREAM)
 
 
 def _hood(f, m, wide, top, y0, y1, out):
@@ -213,9 +213,9 @@ def _court_side(p):
     quads(b, [[P(x1, y0, e - 0.26), P(x0, y0, e - 0.26), P(x0, -9.75, e - 0.3), P(x1, -9.75, e - 0.3)], [P(x1, n_, e - 0.26), P(x1, -9.75, e - 0.26), P(-1.95, -9.75, e - 0.3), P(-1.95, n_, e - 0.3)],
               [P(-5.75, -9.75, e - 0.3), P(x0, -9.75, e - 0.26), P(x0, n_, e - 0.26), P(-5.75, n_, e - 0.3)]], ao=0.55, **CREAM)
     for u in np.linspace(x0 + 0.5, x1 - 0.3, 7):
-        d.beam(P(u, y0 + 0.12, e - 0.34), P(u, -9.75, e - 0.38), 0.14, 0.16, **CREAM)
+        d.beam(P(u, y0 + 0.12, e - 0.34), P(u, -9.75, e - 0.38), 0.14, 0.16, caps=True, **CREAM)
     for v in np.arange(-8.9, -1.0, 1.0):
-        d.beam(P(x1 - 0.12, v, e - 0.34), P(-1.95, v, e - 0.38), 0.14, 0.16, **CREAM)
+        d.beam(P(x1 - 0.12, v, e - 0.34), P(-1.95, v, e - 0.38), 0.14, 0.16, caps=True, **CREAM)
     seam = tone(SHEET, 0.9)
     for u in np.arange(x0 + 0.35, x1, 0.55):
         k = min((u - x0) / (ridge[0][0] - x0), (x1 - u) / (x1 - ridge[0][0]))
@@ -414,9 +414,9 @@ def _second_street(p):
     b.flat([P(out, y1, e), P(7.0, y1, e - 0.2), P(7.0, y1, e + 2.95 * 1.12)], [(0, 1, 2)], **CREAM)
     b.flat([P(7.0, y0, e - 0.2), P(out, y0, e - 0.24), P(out, y0, e), P(7.0, y0, e + 2.95 * 1.12)], [(0, 1, 2, 3)], **CREAM)
     for v in np.arange(y0 + 0.4, 0.2, 0.62):
-        d.beam(P(8.1, v, e - 0.28), P(out - 0.12, v, e - 0.34), 0.14, 0.18, **CREAM)
+        d.beam(P(8.1, v, e - 0.28), P(out - 0.12, v, e - 0.34), 0.14, 0.18, caps=True, **CREAM)
     for v in np.arange(0.8, 12.4, 0.62):
-        d.beam(P(9.1, v, e - 0.28), P(out - 0.12, v, e - 0.34), 0.14, 0.18, **CREAM)
+        d.beam(P(9.1, v, e - 0.28), P(out - 0.12, v, e - 0.34), 0.14, 0.18, caps=True, **CREAM)
     for v in np.arange(y0 + 0.3, y1, 0.55):
         d.tube([P(out, v, e + 0.02), P(7.4, v, e + 2.55 * 1.12 + 0.02)], 0.028, sides=3, caps=False, **tone(SHEET, 0.9))
 
@@ -466,7 +466,7 @@ def _goodbar(p):
     G = p.faces((-13.85, -11.25, -6.38, 11.9))
     f = G[0]
     g, L = f.lowest(0, f.L), f.L
-    f.shop(0.85, L - 0.85, 5.0, 0.7, 0.35, 0.9, 6, (L / 2, 1.8), (60, 92, 96), teal, salmon, use=OFFICE)
+    f.shop(0.85, L - 0.85, 5.0, 0.7, 0.35, 0.9, 6, (L / 2, 1.8), (60, 92, 96), teal, salmon, use=OFFICE + ONE_ROOM)
     f.blocks([(0, 0.85, g - 1, 5.0), (L - 0.85, L, g - 1, 5.0), (0, L, 5.0, 6.05)], 0.0, -0.7, faces="flrb", **salmon)
     f.run([(0, 0), (0.12, 0.04), (0.12, 0.2), (0, 0.24)], 6.05, **teal)
     f.blocks([(0, L, 5.2, 5.28)], 0.05, 0.0, **CREAM)

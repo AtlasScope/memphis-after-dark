@@ -11,7 +11,7 @@ uniform vec2 uWind;    // metres a second towards east and south
 in vec2 vUv;
 out vec4 outColor;
 
-float hg(float c, float g) { float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
+float hg(float c, float g) { float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5)); }
 
 /**
  * What reaches a height from the sun or moon through the air. The earth curves away under a long ray, so clouds far to

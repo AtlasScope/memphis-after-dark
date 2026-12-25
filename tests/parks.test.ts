@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { type Deck, Decks } from '../src/world/decks'
 import { hitPrism } from '../src/world/Landmarks'
+import { decodeMeshes } from '../src/workers/meshes.decode'
 import { Ray, Vector3 } from 'three'
 
 const read = <T>(file: string): T => JSON.parse(readFileSync(new URL(`../public/data/models/${file}`, import.meta.url), 'utf8')) as T
@@ -104,6 +106,46 @@ describe('places people walk into', () => {
 
   it('keeps feet off the mounds', () => {
     expect(free(-1350, -2495, 30.5, [-1405, -2495])).toBeLessThan(0.6)
+  })
+})
+
+describe('ground sheet of the parks', () => {
+  const raw = readFileSync(new URL('../public/data/models/parks.ground.bin', import.meta.url))
+  const data = raw[0] === 0x1f ? gunzipSync(raw) : raw
+  const meshes = decodeMeshes(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer)
+  const SHOULDER = 11
+  const CELL = 0.4
+
+  it('has its strip of turf beside the paving and not on top of it', () => {
+    let on = 0
+    let all = 0
+    for (const m of meshes) {
+      const x = (i: number) => (m.position[i * 4]! * m.scale) / CELL
+      const y = (i: number) => (m.position[i * 4 + 2]! * m.scale) / CELL
+      const wide = Math.ceil((65536 * m.scale) / CELL)
+      const paved = new Uint8Array(wide * wide)
+      for (let t = 0; t < m.index.length; t += 3) {
+        const a = m.index[t]!
+        if (m.color[a * 4 + 3] === SHOULDER) continue
+        const [ax, ay, bx, by, cx, cy] = [x(a), y(a), x(m.index[t + 1]!), y(m.index[t + 1]!), x(m.index[t + 2]!), y(m.index[t + 2]!)]
+        const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+        for (let j = Math.floor(Math.min(ay, by, cy)); j <= Math.max(ay, by, cy); j++) {
+          for (let i = Math.floor(Math.min(ax, bx, cx)); i <= Math.max(ax, bx, cx); i++) {
+            const v = ((i + 0.5 - ax) * (cy - ay) - (cx - ax) * (j + 0.5 - ay)) / area
+            const w = ((bx - ax) * (j + 0.5 - ay) - (i + 0.5 - ax) * (by - ay)) / area
+            if (v >= 0 && w >= 0 && v + w <= 1) paved[j * wide + i] = 1
+          }
+        }
+      }
+      // Its outer row is the one marked as wholly open
+      for (let i = 0; i < m.color.length / 4; i++) {
+        if (m.color[i * 4 + 3] !== SHOULDER || m.glow[i * 4 + 2] !== 0) continue
+        all++
+        on += paved[Math.floor(y(i)) * wide + Math.floor(x(i))]!
+      }
+    }
+    expect(all).toBeGreaterThan(1000)
+    expect(on / all).toBeLessThan(0.08) // some reach across a narrow bed to the other side
   })
 })
 

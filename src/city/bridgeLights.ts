@@ -1,9 +1,10 @@
 /**
  * Mighty Lights: what the LEDs on the Hernando de Soto and Harahan bridges do at any moment, as pure functions of time.
  *
- * Known from the operator and the visitor bureau: the lights come on at sundown and stay on until the last show; shows
- * of about ten minutes start at the top and the middle of every hour, on both bridges in concert, the last at 10:30 pm;
- * in between the steel glows in one colour, often that of a cause; holidays and big local events have shows of their own.
+ * Known from the operator and the visitor bureau: shows of about ten minutes start at the top and the middle of every
+ * hour after sundown, on both bridges in concert, the last at 10:30 pm; in between the steel glows in one colour, often
+ * that of a cause, and the hangers are dark; holidays and big local events have shows of their own. The Coast Guard's
+ * Light List says the lights burn from dusk to dawn, and a traffic camera saw the M in its still colour until dawn.
  * No list of nights and colours is published, so which colour burns on an ordinary night is made up here (`simulated`),
  * and so are the figures of the shows.
  */
@@ -28,6 +29,10 @@ const VIOLET: Rgb = [0.3, 0.03, 1]
 const PURPLE: Rgb = [0.52, 0.03, 0.86]
 const MAGENTA: Rgb = [1, 0.02, 0.5]
 const WHITE: Rgb = [1, 0.9, 0.78]
+/** Seen on the M by the state's traffic cameras on December 24, 2026, all evening and again before dawn. */
+const LAVENDER: Rgb = [0.6, 0.46, 1]
+/** And on the Harahan the same evening. */
+const ROSE: Rgb = [1, 0.45, 0.6]
 /** High-pressure sodium, the bulbs that drew the M before the LEDs. */
 const SODIUM: Rgb = [1, 0.42, 0.06]
 
@@ -90,7 +95,9 @@ function choose(d: Day, event: Levers['event']): Theme {
   const race = d.weekday === 6 ? d.day : d.weekday === 5 ? d.day + 1 : 99 // the first Saturday in December and the eve
   if (d.month === 12 && race <= 7) return pick('St. Jude Memphis Marathon', [RED, WHITE, MAGENTA], 'reconstructed', RED)
   if ((d.month === 12 && d.day === 31) || (d.month === 1 && d.day === 1)) return pick('New Year', [GOLD, WHITE, AZURE], 'simulated', GOLD)
-  if (d.month === 12 && d.day > 10) return pick('the holidays', [RED, GREEN, WHITE], 'reconstructed', d.day % 2 ? GREEN : RED)
+  // The cameras of that Christmas Eve showed lavender at rest, and deep blue, lilac, white and green in the shows. The
+  // other nights of the season are taken to be like it
+  if (d.month === 12 && d.day > 10) return pick('the holidays', [LAVENDER, BLUE, WHITE, GREEN, MAGENTA], d.year === 2026 && d.day === 24 ? 'observed' : 'simulated', LAVENDER)
   const some = hash01(d.number, 11) < 0.55
   if (d.month === 2 && some) return pick('Black History Month', [RED, GREEN, GOLD], 'reconstructed')
   if (d.month === 5 && some && (d.weekday === 0 || d.weekday > 4)) return pick('Memphis in May', [MAGENTA, GOLD, TEAL], 'reconstructed')
@@ -108,9 +115,9 @@ const MINUTE = 60000
 const SHOW = 10 * MINUTE
 
 export interface Night {
-  /** Lights on. */
+  /** Lights on, at dusk. */
   from: number
-  /** Dark again, after the last show. */
+  /** Dark again, at dawn. */
   until: number
   /** Start of every show. */
   shows: number[]
@@ -125,7 +132,8 @@ function hours(d: Day, event: Levers['event']): Night {
   if (step === 60) shows.push(at(22, 30))
   // Invented for the lever: one more at the stroke of midnight
   if (event === 'newyear') shows.push(at(23, 59) + MINUTE)
-  return { from, until: shows[shows.length - 1]! + SHOW + MINUTE / 2, shows }
+  // On December 25, 2026 they still burned at 6:40 am, with the sun less than six degrees below the horizon
+  return { from, until: sunCrossing(from + 0.6 * DAY, -3, true), shows }
 }
 
 /** All that holds from one noon to the next. */
@@ -135,8 +143,8 @@ interface Evening {
   event: Levers['event']
   night: Night
   theme: Theme
-  /** When bulbs that burn all night go out. */
-  dawn: number
+  /** The theme of the Harahan: the same, but at rest it may glow in a colour of its own. */
+  crossing: Theme
 }
 /** The last evenings asked for: local time is slow to work out, and every frame asks. */
 const evenings: Evening[] = []
@@ -144,8 +152,9 @@ function eveningOf(ms: number, event: Levers['event']): Evening {
   for (const e of evenings) if (ms >= e.from && ms < e.until && e.event === event) return e
   const d = dayOf(ms)
   const noon = (day: number) => fromLocal(d.year, d.month, day) + DAY / 2
-  const night = hours(d, event)
-  const e: Evening = { from: noon(d.day), until: noon(d.day + 1), event, night, theme: choose(d, event), dawn: sunCrossing(night.from + 0.6 * DAY, -3, true) }
+  const theme = choose(d, event)
+  const crossing = theme.wash === LAVENDER ? { ...theme, wash: ROSE } : theme
+  const e: Evening = { from: noon(d.day), until: noon(d.day + 1), event, night: hours(d, event), theme, crossing }
   if (evenings.unshift(e) > 12) evenings.pop()
   return e
 }
@@ -158,7 +167,7 @@ export const themeOf = (ms: number, event: Levers['event'] = 'none'): Theme => e
 export interface Programme {
   /** Dark, the sodium bulbs of 1986 to 2018, one still colour, or a show. */
   kind: 'dark' | 'bulbs' | 'still' | 'show'
-  /** Fades in at sundown and out after the last show. */
+  /** Fades in at sundown and out at dawn. */
   level: number
   theme: Theme
   /** Seconds into the show, and how long until it ends. */
@@ -169,10 +178,18 @@ export interface Programme {
 }
 
 /**
- * The railroad and the Coast Guard can have the lights lowered while a train or a tow passes. Whoever knows about them
- * may set a function of time here that gives the share of light left, 0 to 1.
+ * The lights give way to boats and trains. Whoever knows about them may set a function of time here that gives the share
+ * of light left, 0 to 1.
  */
 export const dimmers: Partial<Record<'m' | 'harahan', (ms: number) => number>> = {}
+/** What a pilot gets for three clicks on marine channel 28, from the Light List (nos. 10255 and 10305). */
+export const CALLED = { m: { left: 0, minutes: 15 }, harahan: { left: 0.5, minutes: 30 } } as const
+/** The share of light left at `ms` when a pilot clicked at `call`: a dimmer in the making. */
+export function dimmedBy(bridge: 'm' | 'harahan', call: number, ms: number): number {
+  const { left, minutes } = CALLED[bridge]
+  const s = (ms - call) / 1000
+  return 1 - (1 - left) * smoothstep(0, 2, s) * (1 - smoothstep(minutes * 60 - 4, minutes * 60, s))
+}
 
 /** What a bridge does at a moment. Fills and returns `out` when given one. */
 export function programmeAt(
@@ -181,15 +198,15 @@ export function programmeAt(
   event: Levers['event'] = 'none',
   out: Programme = { kind: 'dark', level: 0, theme: themeOf(ms, event), t: 0, left: 0, seed: 0 },
 ): Programme {
-  const { night, theme, dawn } = eveningOf(ms, event)
+  const { night, theme, crossing } = eveningOf(ms, event)
   out.kind = 'dark'
-  out.theme = theme
+  out.theme = bridge === 'm' ? theme : crossing
   out.level = out.t = out.left = out.seed = 0
   const led = ms >= (bridge === 'm' ? M_LEDS : HARAHAN_LEDS)
   if (!led) {
     if (bridge === 'harahan' || ms < M_BULBS || (ms > FLOOD_DARK[0] && ms < FLOOD_DARK[1])) return out
     // The bulbs burned from dusk; how long into the night is not recorded
-    out.level = smoothstep(night.from, night.from + 6 * MINUTE, ms) * (1 - smoothstep(dawn - MINUTE, dawn, ms))
+    out.level = smoothstep(night.from, night.from + 6 * MINUTE, ms) * (1 - smoothstep(night.until - MINUTE, night.until, ms))
     if (out.level > 0) out.kind = 'bulbs'
     return out
   }
@@ -207,7 +224,7 @@ export function programmeAt(
   return out
 }
 
-/** Start of the next show after `ms`, or null when there is none before the lights go out. */
+/** Start of the next show after `ms`, or null when the last one of the night has begun. */
 export function nextShow(ms: number, event: Levers['event'] = 'none'): number | null {
   for (const at of [ms, ms + 0.7 * DAY]) for (const s of nightOf(at, event).shows) if (s > ms) return s
   return null
@@ -371,5 +388,6 @@ export function describeLights(ms: number, event: Levers['event'] = 'none', brid
   if (p.kind === 'dark') return null
   if (p.kind === 'bulbs') return { text: 'Lit by 200 sodium bulbs along the M', basis: 'reconstructed' }
   if (p.kind === 'show') return { text: `Light show: ${p.theme.name === 'Tonight in one color' ? 'ten minutes, both bridges together' : p.theme.name}`, basis: p.theme.basis }
-  return { text: p.theme.name === 'Tonight in one color' ? 'Lit in one color until the next show' : `Lit for ${p.theme.name}`, basis: p.theme.basis }
+  const more = nightOf(ms, event).shows.some((s) => s > ms)
+  return { text: p.theme.name === 'Tonight in one color' ? `Lit in one color until ${more ? 'the next show' : 'dawn'}` : `Lit for ${p.theme.name}`, basis: p.theme.basis }
 }

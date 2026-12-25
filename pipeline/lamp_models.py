@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from common import OUT
-from lights import K, KINDS
+from lights import K, KINDS, PUMPS
 from mesh_format import ALWAYS, CONCRETE, GLASS, LAMP, LATTICE, MATTE, METAL, PAINT, WITH_LAMPS, WOOD, MeshBuilder, save_bundle
 
 # Glowing glass is only as bright as it takes to look lit: the light that reaches the eye comes from the sprite of the lamp,
@@ -205,6 +205,16 @@ def build():
     b, h, a = model("canopy")
     b.box((0, h + 0.05, 0), (0.5, 0.08, 0.5), color=(225, 226, 226), mat=PAINT, skip=("-y",))
     b.flat([(-0.22, h, -0.22), (0.22, h, -0.22), (0.22, h, 0.22), (-0.22, h, 0.22)], [(0, 1, 2, 3)], color=(248, 248, 246), mat=LAMP, light=1.4)
+    # Filling stations whose roof is in no map: every light brings its piece of one, with a post and a pump. Neighbours join.
+    b, h, a = model("canopy_roof")
+    u, v = PUMPS[0] / 2, PUMPS[1] / 2
+    b.box((0, h + 0.55, 0), (2 * v, 0.9, 2 * u), color=(216, 216, 212), mat=PAINT, skip=("-y",))
+    b.flat([(-v, h + 0.1, -u), (v, h + 0.1, -u), (v, h + 0.1, u), (-v, h + 0.1, u)], [(0, 1, 2, 3)], color=(236, 238, 238), mat=LAMP, light=0.03)
+    b.flat([(-0.22, h, -0.22), (0.22, h, -0.22), (0.22, h, 0.22), (-0.22, h, 0.22)], [(0, 1, 2, 3)], color=(248, 248, 246), mat=LAMP, light=1.4)
+    b.box((0, h / 2 - 0.95, 1.9), (0.26, h + 2.1, 0.26), color=(206, 206, 202), mat=PAINT, skip=("-y", "+y"))
+    b.box((0, -0.92, 0.4), (1.1, 2.2, 4.2), color=(168, 166, 160), mat=CONCRETE, skip=("-y",))
+    b.box((0, 0.93, 0), (0.5, 1.5, 0.95), color=(196, 198, 200), mat=PAINT, skip=("-y",))
+    b.box((0, 1.3, 0), (0.54, 0.44, 0.7), color=(30, 32, 38), mat=MATTE)
     return out
 
 

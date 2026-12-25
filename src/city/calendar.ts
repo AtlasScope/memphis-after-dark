@@ -71,12 +71,12 @@ export const OCCASIONS: readonly Occasion[] = [
     source: { name: 'The Peabody Memphis', url: 'https://peabodymemphis.com/peabody-ducks' },
   },
   {
-    what: { label: 'The Peabody ducks come down to the fountain', place: 'peabody' },
+    what: { label: 'The Peabody ducks come down', place: 'peabody' },
     at: every(11, 0, [1982, 1, 1]),
     source: { name: 'The Peabody Memphis', url: 'https://peabodymemphis.com/peabody-ducks' },
   },
   {
-    what: { label: 'The last light show of the night on the M bridge', place: 'm-bridge' },
+    what: { label: 'The last light show on the M bridge', place: 'm-bridge' },
     at: every(22, 30, [2018, 10, 27]),
     source: { name: 'Signify, Mighty Lights', url: 'https://www.signify.com/en-us/blog/archive/showcase/mighty-lights' },
   },
@@ -116,7 +116,7 @@ const trains = (from: number, to: number): Moment[] =>
       // Early enough to see it roll along the platform.
       ms: c.arrives - 30000,
       known: c.arrives,
-      label: c.number === '58' ? 'The night train to Chicago comes in' : 'The morning train to New Orleans comes in',
+      label: c.number === '58' ? 'The train to Chicago comes in' : 'The train to New Orleans comes in',
       basis: 'simulated',
       place: 'central-station',
       view: PLATFORM,

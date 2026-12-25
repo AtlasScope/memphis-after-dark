@@ -177,3 +177,30 @@ def smaller(craft):
         tow["abreast"] -= 1
     else:
         del craft["tow"]
+
+
+def pare(craft, ahead, side):
+    """Cuts a tow whose size nobody sent down to what the records of other boats leave room for: they cannot have sailed through
+    its barges. `ahead` and `side`: where they were, every five seconds, metres from the antenna. Returns the barges taken off;
+    where no tow of a usual shape fits, she runs without."""
+    tow = craft["tow"]
+    size = {"hopper": HOPPER, "tank": TANK, "deck": DECK}[tow["barge"]]
+    model = MODELS[craft["model"]]
+    start = model["antenna"] * craft["scale"]
+    least = 2 if model["length"] > 40 and tow["barge"] != "tank" else 1
+    count = tow["rows"] * tow["abreast"]
+    best = (0.3 * count + 3, 0, 0)
+    for rows in range(tow["rows"], 0, -1):
+        for abreast in range(tow["abreast"], least - 1, -1):
+            if rows > 2 * abreast + 1:
+                continue
+            # Four metres are within the scatter of two positions. Each moment deeper than that weighs against a third of a barge.
+            deep = np.minimum(np.minimum(start + rows * (size[0] + 0.5) - ahead, abreast * (size[1] + 0.15) / 2 - side), ahead - start)
+            cost = np.maximum(deep - 4, 0).sum() / 10 + 0.3 * (count - rows * abreast)
+            if cost < best[0]:
+                best = cost, rows, abreast
+    if best[1]:
+        tow["rows"], tow["abreast"] = best[1:]
+    else:
+        del craft["tow"]
+    return count - best[1] * best[2]

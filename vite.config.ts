@@ -69,9 +69,21 @@ function tidyShaders(): Plugin {
   }
 }
 
+/**
+ * Pages that show a link want the full address of its picture. Vercel names the project's own address while it builds; without
+ * one the picture keeps its relative address, which some of them understand.
+ */
+function pictureAddress(host = process.env['VERCEL_PROJECT_PRODUCTION_URL'] ?? process.env['VERCEL_URL'] ?? ''): Plugin {
+  return {
+    name: 'picture-address',
+    apply: 'build',
+    transformIndexHtml: (html) => (/^[a-z0-9.-]+$/i.test(host) ? html.replace('content="./social.jpg"', `content="https://${host}/social.jpg"`) : html),
+  }
+}
+
 export default defineConfig({
   base: './',
-  plugins: [fingerprintData(), tidyShaders()],
+  plugins: [fingerprintData(), tidyShaders(), pictureAddress()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
     target: 'es2022',

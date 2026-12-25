@@ -234,7 +234,9 @@ class Tracks:
         return out
 
     def close_gaps(self, reach=30.0):
-        """A track that ends at a switch is led the last centimetres onto the other one, so that no wheel jumps there."""
+        """A track that ends at a switch is led the last centimetres onto the other one, so that no wheel jumps there. Where one
+        of the two was carried across a hole and the other was not, their heights differ by up to three metres: they meet
+        over a longer way, in which no train climbs more than about two in a hundred."""
         done = set()
         for (i, on), outs in sorted(self.out.items()):
             n = along(self.p[i])[-1]
@@ -244,14 +246,15 @@ class Tracks:
                     continue
                 goal, _ = self.nearest(to, self.p[i][0 if end == 0 else -1])
                 gap = goal - self.p[i][0 if end == 0 else -1]
-                if np.linalg.norm(gap) > 3:
+                if np.hypot(*gap[:2]) > 3 or abs(gap[2]) > 5:
                     continue
                 done.add((i, end))
                 s = along(self.p[i])
-                q = np.unique(np.r_[s, np.arange(0, min(reach, n), 3.0) if end == 0 else n - np.arange(0, min(reach, n), 3.0)])
+                far = min(max(reach, 75 * abs(gap[2])), n)
+                q = np.unique(np.r_[s, np.arange(0, far, 3.0) if end == 0 else n - np.arange(0, far, 3.0)])
                 fine = np.stack([np.interp(q, s, self.p[i][:, k]) for k in range(3)], 1)
-                f = np.clip(1 - (q if end == 0 else n - q) / min(reach, n), 0, 1)
-                self.p[i] = fine + gap * (f * f * (3 - 2 * f))[:, None]
+                off = q if end == 0 else n - q
+                self.p[i] = fine + gap * np.stack([ease(1 - off / min(reach, n))] * 2 + [ease(1 - off / far)], 1)
 
     def nearest(self, i, at):
         """The place on a track nearest to a point, and the metres to it."""

@@ -10,8 +10,8 @@ out vec4 outColor;
 
 /** Candela of one low beam, by the angle to the side and the angle below the horizon. */
 float beam(float side, float down) {
-  float hot = 17000.0 * exp(-pow((side - 0.03) / 0.13, 2.0) - pow((down - 0.024) / 0.03, 2.0));
-  float wide = 4200.0 * exp(-side * side / 0.3) * exp(-pow((down - 0.055) / 0.12, 2.0));
+  float hot = 17000.0 * exp(-squared((side - 0.03) / 0.13) - squared((down - 0.024) / 0.03));
+  float wide = 4200.0 * exp(-side * side / 0.3) * exp(-squared((down - 0.055) / 0.12));
   return hot + wide + 700.0 * exp(-side * side / 0.5 - down / 0.4);
 }
 

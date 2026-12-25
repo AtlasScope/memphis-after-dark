@@ -13,10 +13,10 @@ export class FullscreenPass {
   readonly material: ShaderMaterial
   private scene = new Scene()
 
-  constructor(fragmentShader: string, uniforms: Record<string, IUniform>, defines: Record<string, string | number> = {}, blending = NoBlending) {
+  constructor(fragmentShader: string, uniforms: Record<string, IUniform>, defines: Record<string, string | number> = {}, blending = NoBlending, vertexShader = vert) {
     this.material = new ShaderMaterial({
       glslVersion: GLSL3,
-      vertexShader: vert,
+      vertexShader,
       fragmentShader,
       uniforms,
       defines,

@@ -21,12 +21,12 @@ def moxy(p):
         w = (r - q) / 5
         E.blocks([(q + w * k - (0.3 if k else 0), q + w * k + (0.3 if k < 5 else 0), g - 1, first) for k in range(6)], 0.0, -0.4, faces="flr", **white)
         for k in range(5):
-            E.shop(q + w * k + 0.3, q + w * (k + 1) - 0.3, first - 0.5, 0.35, 0.35, 0.6, 3, None, (40, 42, 45), dark, white, use=HOTEL, level=0.016)
+            E.shop(q + w * k + 0.3, q + w * (k + 1) - 0.3, first - 0.5, 0.35, 0.35, 0.6, 3, None, (40, 42, 45), dark, white, use=HOTEL + ONE_ROOM, level=0.016)
         E.blocks([(q, r, first - 0.5, first)], 0.0, -0.4, faces="fb", **white)
         E.run([(0, 0), (0.1, 0), (0.1, 0.22), (0, 0.26)], first - 0.05, q, r, **matte(212, 210, 204))
     E.hollow(*gap, E.lowest(*gap) - 1, 16.5, 1.4, "lrt", **white).wall(*gap, 16.5, top, **white)
-    E.sub(*gap, -1.4).pane(0, 6, first, top, 0, (4, 4), bar=0.08, frame=(44, 46, 50), use=HOTEL, level=0.02, blinds=0.2)
-    E.sub(*gap, -1.4).pane(0, 6, E.lowest(*gap), first, 0, (4, 1), bar=0.08, frame=(44, 46, 50), use=HOTEL, level=0.03, shop=True, blinds=0.0)
+    E.sub(*gap, -1.4).pane(0, 6, first, 16.5, 0, (4, 4), bar=0.08, frame=(44, 46, 50), use=HOTEL, level=0.02, blinds=0.2)
+    E.sub(*gap, -1.4).pane(0, 6, E.lowest(*gap), first, 0, (4, 1), bar=0.08, frame=(44, 46, 50), use=HOTEL + ONE_ROOM, seed=LOBBY, level=0.03, shop=True, blinds=0.0)
     for f, n in ((W, 16), (S, 4), (N, 4)):
         f.wall(0, f.L, f.lowest(0, f.L) - 1, first - 1.0, **matte(206, 204, 198))
         f.win(0, f.L, first - 1.0, top, 4, n, win | dict(w=1.15), **white)
@@ -61,9 +61,9 @@ def moxy(p):
         for u in (10.4, 13.6):
             d.beam(up((u, v), p.low(u, v) - 0.3), up((u, v), 3.0), 0.1, 0.1, up=(1, 0, 0), **steel)
     for u in (10.4, 13.6):
-        d.beam(up((u, -20.2), 3.05), up((u, -7.8), 3.05), 0.1, 0.14, **steel)
+        d.beam(up((u, -20.2), 3.05), up((u, -7.8), 3.05), 0.1, 0.14, caps=True, **steel)
     for v in np.arange(-20, -7.7, 0.5):
-        d.beam(up((10.1, v), 3.16), up((13.9, v), 3.16), 0.05, 0.1, **steel)
+        d.beam(up((10.1, v), 3.16), up((13.9, v), 3.16), 0.05, 0.1, caps=True, **steel)
     p.place((-6.5, v0, u1, v1), 24)
 
 
@@ -115,8 +115,8 @@ def lowenstein_wh(p):
     W.hood(arch, 0.55, 0.1, above=5.7, back=-0.1, **white)
     W.hood(arch.buffer(0.62, join_style="mitre"), 0.14, 0.18, above=5.7, back=0.0, fine=True, **tone(white, 1.04))
     inner = W.sub(m - w / 2, m + w / 2, -0.95)
-    inner.pane(0, w, g + 0.02, 9.35, 0.0, (6, 6), bar=0.07, frame=(222, 222, 216), shop=True, use=OFFICE, level=0.02, blinds=0.0)
-    inner.pane(w / 2 - 1.0, w / 2 + 1.0, g + 0.02, 2.5, 0.08, (2, 1), bar=0.12, frame=(232, 232, 226), shop=True, use=OFFICE, level=0.03, blinds=0.0)
+    inner.pane(0, w, g + 0.02, 9.35, 0.0, (6, 6), bar=0.07, frame=(222, 222, 216), shop=True, use=OFFICE + ONE_ROOM, seed=LOBBY, level=0.02, blinds=0.0)
+    inner.pane(w / 2 - 1.0, w / 2 + 1.0, g + 0.02, 2.5, 0.08, (2, 1), bar=0.12, frame=(232, 232, 226), shop=True, use=OFFICE + ONE_ROOM, seed=LOBBY, level=0.03, blinds=0.0)
     inner.blocks([(0, w, 3.05, 3.35)], 0.12, 0.0, **paint(226, 226, 220))
     CARVED.press(d, W, [m - 3.45, m + 3.45], 8.35, -0.08, 0.95)
     n = 3
@@ -152,7 +152,7 @@ def lowenstein_wh(p):
     run(b, line, [(-0.12, 0), (0, 0), (0.16, 0.04), (0.16, 0.18), (0, 0.22)], fr, **white)
     letters(W, "B.LOWENSTEIN & BROS", L / 2, 23.35, 0.62, tone(white, 1.05), "alfa-slab-one", 0.0, spacing=0.03, out=0.14, depth=0.13, side=(168, 160, 144))
     W.wall(0, L, 24.2, top, **red)
-    run(b, line, [(0, 0), (0.12, 0.03), (0.12, 0.2), (-0.35, 0.25)], top - 0.08, **tone(tan, 0.95))
+    run(b, line, [(0, 0), (0.12, 0.03), (0.12, 0.2), (-0.35, 0.25), (-0.35, 0.0)], top - 0.08, **tone(tan, 0.95))
     # Jefferson Avenue: the same storeys in plainer brick; the alley side painted.
     N.wall(0, N.L, N.lowest(0, N.L) - 1, 1.0, **tan)
     for h0, h1, rows, w_, h_ in ((1.0, s1, 1, 1.5, 2.7), (s1, s2 - 0.1, 1, 1.5, 2.9), (s2 - 0.1, s4, 2, 1.5, 2.7), (s4, fr + 0.3, 1, 1.4, 2.4)):
@@ -204,13 +204,13 @@ def courtyard(p):
             E.blocks([(q, r, first, top - 0.9)], out, 0.0, faces="lr", **look)
             E.blocks([(q, r, top - 0.9, top + crown)], out, -0.3, faces="lrti", **white)
             E.blocks([(q, r, first, first)], out, 0.0, faces="b", **look)
-            E.run([(0, 0), (0.22, 0.1), (0.22, 0.4), (0, 0.45)], top + crown - 0.3, q, r, out=out, **white)
+            E.run([(0, 0), (0.22, 0.1), (0.22, 0.4), (-0.75, 0.45), (-0.75, 0.2)], top + crown - 0.3, q, r, out=out, **white)
     n = 7
     w = E.L / n
     E.blocks([(w * k - (0.35 if k else 0), w * k + (0.35 if k < n else 0), g - 1, first - 0.6) for k in range(n + 1)], 0.0, -0.4, faces="flr", **stone_)
     E.blocks([(0, E.L, first - 0.6, first)], 0.12, -0.4, faces="ftb", **stone_)
     for k in range(n):
-        E.shop(w * k + 0.35, w * (k + 1) - 0.35, first - 0.6, 0.35, 0.45, 0.7, 3, ((k + 0.5) * w, 2.0) if k == 3 else None, (70, 78, 72), stone_, stone_, use=HOTEL, level=0.02, number="75")
+        E.shop(w * k + 0.35, w * (k + 1) - 0.35, first - 0.6, 0.35, 0.45, 0.7, 3, ((k + 0.5) * w, 2.0) if k == 3 else None, (70, 78, 72), stone_, stone_, use=HOTEL + ONE_ROOM, level=0.02, number="75")
         if k != 3:
             E.awning(w * k + 0.4, w * (k + 1) - 0.4, 3.0, 1.0, 0.7, (52, 92, 72), 0.2)
     # The other sides.
@@ -232,7 +232,7 @@ def courtyard(p):
         f.blocks([(0, f.L, top + 0.9, top + h)], 0.0, -0.4, faces="flrt", **white)
         r = p.face(f.plan(f.L, -0.4), f.plan(0, -0.4))
         r.wall(0, r.L, top - 0.3, top + h, **white)
-        f.run([(0, 0), (0.25, 0.12), (0.25, 0.42), (0, 0.5)], top + h - 0.4, **white)
+        f.run([(0, 0), (0.25, 0.12), (0.25, 0.42), (-0.4, 0.5), (-0.4, 0.3)], top + h - 0.4, **white)
     # Round glazed drum at the corner of Main and the lane.
     drum = ngon((16.4, 13.8), 3.7, 18)
     for f in p.faces(drum):
@@ -275,7 +275,7 @@ def mbt(p):
         for k in range(4):
             q, r = w * k + 0.65, w * (k + 1) - 0.65
             if k in (0, 3):  # a door in the outer bays of both fronts, under a canopy
-                f.shop(q, r, 3.5, 0.55, 0.1, 0.0, 1, ((q + r) / 2, 1.9), (190, 192, 190), granite, granite, use=OFFICE, level=0.02, number="44" if f is W else None)
+                f.shop(q, r, 3.5, 0.55, 0.1, 0.0, 1, ((q + r) / 2, 1.9), (190, 192, 190), granite, granite, use=OFFICE + ONE_ROOM, level=0.02, number="44" if f is W else None)
                 f.blocks([(q, r, 3.5, 4.1)], 0.0, -0.6, faces="fbt", **granite)
                 f.pane(q, r, 4.1, base - 1.0, -0.55, (3, 3), bar=0.07, frame=(196, 198, 192), use=OFFICE, blinds=0.8)
             else:
@@ -335,7 +335,7 @@ def mbt(p):
                 f.pane(w * k + 0.18, w * (k + 1) - 0.18, y + 0.35, y + 2.75, 0.02, (3, 1), bar=0.06, frame=(58, 68, 80), use=OFFICE, blinds=0.2, color=panel["color"])
         f.wall(0, f.L, 3.9 * floors, h, **panel)
         f.blocks([(w * k - 0.09, w * k + 0.09, g, h) for k in range(n + 1)], 0.16, 0.0, faces="flri", **dark)
-        f.blocks([(0, f.L, h - 0.35, h + 0.05), (0, f.L, 3.75, 4.05)], 0.2, 0.0, faces="ftb", **dark)
+        f.blocks([(0, f.L, h - 0.35, h + 0.05), (0, f.L, 3.75, 4.05)], 0.2, 0.0, faces="ftbilr", **dark)
         for i in (1, 2, 3):
             if not (i == 3 and floors == 3):
                 F[i].wall(0, F[i].L, F[i].lowest(0, F[i].L) - 1, h, **matte(182, 178, 170))
@@ -461,7 +461,9 @@ def welcomewagon(p):
     for f, q in ((N, pts[2:]), (W, [(W.L, 20.65), (W.L - 1.5, 20.65), (W.L - 1.5, 20.85), (m, 22.0), (1.5, 20.85), (1.5, 20.65), (0, 20.65)])):
         for (s1, h1), (s0, h0) in zip(q, q[1:]):  # stone coping, sloping with the gables
             if s1 - s0 > 0.01:
-                quads(b, [[f.at(s0, h0, 0.08), f.at(s1, h1, 0.08), f.at(s1, h1 + 0.14, 0.08), f.at(s0, h0 + 0.14, 0.08)], [f.at(s0, h0 + 0.14, 0.08), f.at(s1, h1 + 0.14, 0.08), f.at(s1, h1 + 0.14, -0.48), f.at(s0, h0 + 0.14, -0.48)]], **tc)
+                quads(b, [[f.at(s0, h0, 0.08), f.at(s1, h1, 0.08), f.at(s1, h1 + 0.14, 0.08), f.at(s0, h0 + 0.14, 0.08)], [f.at(s0, h0 + 0.14, 0.08), f.at(s1, h1 + 0.14, 0.08), f.at(s1, h1 + 0.14, -0.48), f.at(s0, h0 + 0.14, -0.48)],
+                          [f.at(s0, h0, -0.05), f.at(s1, h1, -0.05), f.at(s1, h1, 0.08), f.at(s0, h0, 0.08)], [f.at(s0, h0, -0.48), f.at(s1, h1, -0.48), f.at(s1, h1, -0.35), f.at(s0, h0, -0.35)],
+                          [f.at(s1, h1, -0.48), f.at(s0, h0, -0.48), f.at(s0, h0 + 0.14, -0.48), f.at(s1, h1 + 0.14, -0.48)]], **tc)
     for f, c, h in ((W, m, 20.6), (N, x(23), 21.0)):
         DROP.press(b, f, [c], h, 0.05)
     # The firewall to the south and the back.
@@ -472,7 +474,7 @@ def welcomewagon(p):
             f.wall(1.2, q, 5.0, attic, **rear)
             f.wall(0, 1.2, 5.0, attic, **tc)
         f.win(q, f.L, 5.0, attic, 3, cols, sash(1.2, 2.3, arch=0.2, frame=(196, 190, 178), use=OFFICE), **rear)
-        f.wall(0, f.L, attic, 21.2 if f is S else 20.7, **rear)
+        f.wall(0, f.L, attic, 21.2 if f is S else 20.75, **rear)
         if f is S:
             f.blocks([(0, f.L, 20.7, 21.2)], 0.0, -0.3, faces="lrti", **rear)
     roof(b, rect(-u + 0.4, -v, u, v - 0.4), 20.45, 20.75, 0.3, (164, 160, 152), rear, tc)
@@ -508,9 +510,13 @@ def leader(p):
         f.blocks([(f.L - 0.13, f.L, under - 0.9, top + 0.95)], 0.75, -0.55, faces="flrtb", **pre)
         f.blocks([(0, f.L, top - 0.5, top)], 0.1, -0.35, faces="fbt", **pre)
         f.sub(0, f.L, -2.6).pane(0 if f is N else 2.6, f.L - (0 if f is S else 2.6), open_, top - 0.5, 0, (n * 2, 1), bar=0.08, frame=bronze, use=OFFICE, level=0.004, blinds=0.2)
-        f.blocks([(w * k + x - (0.13 if k or x else 0.0), w * k + x + 0.13, top - 0.5, top + 0.95) for k in range(n) for x in (0.0, slot)] + [(f.L - 0.13, f.L, top - 0.5, top + 0.95)], 0.75, -0.55, faces="i", **pre)
+        free = (under - 0.9, under), (open_, top + 0.95)  # where the fins stand clear of the wall
+        f.blocks([(q, r, *h) for h in free for q, r in [(w * k + x - (0.13 if k or x else 0.0), w * k + x + 0.13) for k in range(n) for x in (0.0, slot)] + [(f.L - 0.13, f.L)]], 0.75, -0.55, faces="i", **pre)
+        f.blocks([(w * k, w * k + slot, open_ - 0.25, open_) for k in range(n)], -0.05, -0.55, faces="fb", **pre)
         f.blocks([(0, f.L, top - 0.5, top - 0.5)], -0.35, -2.7, faces="b", **soffit)
     E.wall(0, E.L, under, top, **pre)
+    for q, r in ((v0 + 2.6, v0), (v1, v1 - 2.6)):  # its inner side in the open storey
+        p.face((u1, q), (u1, r)).wall(0, 2.6, open_, top - 0.4, ao=0.7, **pre)
     slab = rect(u0, v0, u1, v1)
     flatten(b, shapely.Polygon(slab), lambda q: np.stack([q[:, 0], np.full(len(q), under), -q[:, 1]], 1), -UP, True, ao=0.45, **soffit)
     lid(b, slab, open_ - 0.01, **matte(150, 146, 138))
@@ -519,10 +525,10 @@ def leader(p):
     for f, n in zip(G, (6, 16, 6, 16)):
         g = f.lowest(0, f.L)
         f.wall(0, f.L, g - 1, g + 0.05, **matte(110, 106, 100))
-        f.pane(0, f.L, g + 0.05, under, 0, (n, 2), bar=0.1, frame=bronze, glass=(66, 62, 54), shop=True, use=OFFICE, level=0.003, blinds=0.85)
+        f.pane(0, f.L, g + 0.05, under, 0, (n, 2), bar=0.1, frame=bronze, glass=(66, 62, 54), shop=True, use=OFFICE + ONE_ROOM, seed=LOBBY, level=0.003, blinds=0.85)
     f = G[0]
     f.blocks([(f.L * 0.5 - 1.25, f.L * 0.5 + 1.25, f.low(8) - 0.2, 2.7)], 0.25, 0.0, faces="flrt", **paint(*bronze))
-    f.pane(f.L * 0.5 - 1.0, f.L * 0.5 + 1.0, f.low(8), 2.4, 0.27, (2, 1), bar=0.09, frame=bronze, shop=True, use=OFFICE, level=0.006, blinds=0.0)
+    f.pane(f.L * 0.5 - 1.0, f.L * 0.5 + 1.0, f.low(8), 2.4, 0.27, (2, 1), bar=0.09, frame=bronze, shop=True, use=OFFICE + ONE_ROOM, seed=LOBBY, level=0.006, blinds=0.0)
     f.text("158", f.L * 0.5, 2.85, 0.32, 0.05, "montserrat", weight=600, color=from_photo(210, 200, 180), mat=PAINT)
     wall_ = p.face((u0 - 0.2, 14), (u0 - 0.2, -14))
     g = wall_.lowest(0, wall_.L)
@@ -629,7 +635,8 @@ def aloft(p):
     E.wall(panel, E.L, top - 0.6, top, **blue)
     g = N.lowest(0, N.L)
     n = 9
-    N.pane(0, N.L, g, 4.6, -0.4, (12, 1), bar=0.07, frame=(70, 74, 78), use=HOTEL, shop=True, level=0.03, blinds=0.0)
+    N.pane(0, N.L, g, 4.6, -0.4, (12, 1), bar=0.07, frame=(70, 74, 78), use=HOTEL + ONE_ROOM, seed=LOBBY, shop=True, level=0.03, blinds=0.0)
+    N.hollow(0, N.L, g - 1, 4.6, 0.4, "lr", **white)
     N.blocks([(0, N.L, 4.6, 5.2)], 0.3, -0.4, **white)
     N.win(0, N.L, 5.2, top - 0.8, 11, n, dict(w=N.L / n, h=2.5, recess=0.05, mull=(N.L / n / 2, 0), bar=0.05, frame=(180, 186, 190), glass=(44, 54, 60), mirror=0.2, use=HOTEL, blinds=0.4), **white)
     N.wall(0, N.L, top - 0.8, top, **white)
@@ -657,7 +664,7 @@ def aloft(p):
             continue
         g = f.lowest(0, f.L)
         f.wall(0, f.L, g - 1, g + 0.4, **paint(70, 74, 78))
-        f.pane(0.3, f.L - 0.3, g + 0.4, 3.7, 0.0, (max(2, int(f.L / 1.8)), 1), bar=0.07, frame=(70, 74, 78), use=HOTEL, shop=True, level=0.03, blinds=0.0) if i in (1, 2) else f.wall(0, f.L, g + 0.4, 3.7, **white)
+        f.pane(0.3, f.L - 0.3, g + 0.4, 3.7, 0.0, (max(2, int(f.L / 1.8)), 1), bar=0.07, frame=(70, 74, 78), use=HOTEL + ONE_ROOM, seed=LOBBY, shop=True, level=0.03, blinds=0.0) if i in (1, 2) else f.wall(0, f.L, g + 0.4, 3.7, **white)
         f.wall(0, 0.3, g + 0.4, 3.7, **white) if i in (1, 2) else None
         f.wall(f.L - 0.3, f.L, g + 0.4, 3.7, **white) if i in (1, 2) else None
         f.wall(0, f.L, 3.7, 4.9, **white)

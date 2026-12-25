@@ -123,8 +123,9 @@ def solve(pic, s):
         half = nd.gaussian_filter1d(half, 2.0 / STEP, mode="nearest")
         n = normals(p, False)
         # The sides of a path stand in long forms: shadows and grass that hang over them must not make them wave
-        l = snap(pic, p - n * half[:, None], -n, s["snap"], False, even=5.0)
-        r = snap(pic, p + n * half[:, None], n, s["snap"], False, even=5.0)
+        left, right = s["snap"] if isinstance(s["snap"], tuple) else (s["snap"], s["snap"])
+        l = snap(pic, p - n * half[:, None], -n, left, False, even=5.0)
+        r = snap(pic, p + n * half[:, None], n, right, False, even=5.0)
         g = shapely.Polygon(np.vstack([l, r[::-1]]))
         if not g.is_valid:
             q = [shapely.Polygon([l[i], l[i + 1], r[i + 1], r[i]]) for i in range(len(p) - 1)]

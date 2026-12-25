@@ -36,4 +36,11 @@ void main() {
   vPower = vec3(aFrom.w, aSpread, aTo.w);
   vDir = aTo.xyz;
   gl_Position = toClip(w);
+  if (aSpread < -1.5) {
+    // The paint of a street counts as lifted, the more the further away it is (road.vert.glsl). Its light has to lie above it.
+    vec3 view = w - uCam;
+    float d = max(length(view), 0.01);
+    vec4 q = toClip(w - view / d * min(0.0007 * d / max(-view.y / d, 0.01), 0.4 * d));
+    gl_Position.z = q.z * clamp(gl_Position.w / q.w, 0.5, 2.0);
+  }
 }

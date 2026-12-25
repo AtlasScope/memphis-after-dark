@@ -25,10 +25,10 @@ from scipy.ndimage import gaussian_filter1d
 
 from common import OUT, RAW, gz, to_local
 from river_afloat import Water, ease_off
-from river_apart import Body, keep_apart
+from river_apart import Body, among, keep_apart
 from river_landing import berth, moor
 from river_places import piers, places
-from river_tows import MODELS, compose, outline_of, smaller
+from river_tows import MODELS, compose, outline_of, pare, smaller
 
 AIS = RAW / "river" / "ais"
 CITY = ZoneInfo("America/Chicago")
@@ -637,8 +637,8 @@ def build(day, line, gates, pier_list, landings):
         long = MODELS[craft["model"]]["length"] * craft["scale"]
         if craft["kind"] != "dredge":  # she hauls herself sideways over the bar with cables
             lean(path, current, 1.7 if "tow" in craft else 0.9)
-        # Without barges nobody spins faster than her own length and engines allow.
-        calm(path, max(outline[0], long * 2))
+        # Nobody spins faster than her length and engines allow, with a few barges much slower than without.
+        calm(path, max(outline[0], 130.0 if "tow" in craft else long * 2.8))
         home = berth(landings, day, v["name"], stage) if craft["kind"] == "excursion" else None
         recorded = path["e"].copy(), path["n"].copy()
         # The dredge works where the survey still shows the bar that she is taking away.
@@ -652,6 +652,8 @@ def build(day, line, gates, pier_list, landings):
             aside = max(aside, moor(path, (shape["length"] / 2 - shape["antenna"]) * craft["scale"], home, stage))
         if aside:
             path["ve"], path["vn"] = np.gradient(path["e"], STEP), np.gradient(path["n"], STEP)
+            if not home and "tow" not in craft and craft["kind"] != "dredge":
+                lean(path, current, 0.9)  # her bow follows the way around the bank
         craft["moved"] = round(max(aside, clear_piers(path, outline, pier_list)), 1)
         if aside > 45:
             print(f"  {day}: {v['name'] or 'a boat'} is moved {aside:.0f} m off dry ground")
@@ -694,20 +696,33 @@ def build(day, line, gates, pier_list, landings):
     return {"day": day, "file": f"{day}.bin", "from": int(begin), "span": int(end - begin), "stage": stage, "closed": body["closed"], "opening": opening, "note": about["note"], "up": up, "down": down}, rows
 
 
-def part_company(day, done, pier_list, water):
-    """Moves boats over that would stand in each other, in a moored raft or on a pier."""
-    bodies, owners = [], []
+def as_bodies(done):
+    """The boats of a day for the solver, each with the crafts that her record is made of."""
+    parts, owners = [], []
     for _, craft, path, _ in done:
         alone = {key: craft[key] for key in ("model", "scale")}
         ahead, _, half = outline_of(craft)
         piece = (path, outline_of(alone), (ahead, half) if "tow" in craft else (0.0, 0.0))
         if craft.get("joins", [None])[0] is not None:
-            bodies[-1].append(piece)
+            parts[-1].append(piece)
             owners[-1].append(craft)
         else:
-            bodies.append([piece])
+            parts.append([piece])
             owners.append([craft])
-    bodies = [Body(parts, name=crafts[0].get("name") or crafts[0]["model"]) for parts, crafts in zip(bodies, owners, strict=True)]
+    return [Body(p, name=crafts[0].get("name") or crafts[0]["model"]) for p, crafts in zip(parts, owners, strict=True)], owners
+
+
+def part_company(day, done, pier_list, water):
+    """Moves boats over that would stand in each other, in a moored raft or on a pier."""
+    bodies, owners = as_bodies(done)
+    for body, crafts in zip(bodies, owners, strict=True):
+        met = among(body, bodies) if any(c.get("tow", {}).get("basis") == "rule" for c in crafts) else []
+        for k, craft in enumerate(crafts):
+            here = met[met[:, 0] == k] if len(met) and craft.get("tow", {}).get("basis") == "rule" else []
+            if len(here) and (less := pare(craft, here[:, 1], here[:, 2])):
+                left = "{rows} by {abreast}".format(**craft["tow"]) if "tow" in craft else "none are left"
+                print(f"  {day}: {body.name} pushes {less} barges less than drawn, others sailed there: {left}")
+    bodies, owners = as_bodies(done)
     for body, deep, when in sorted(keep_apart(bodies, pier_list, water), key=lambda row: -row[1]):
         print(f"  {day}: {body.name} still stands {deep:.1f} m inside something at {dt.datetime.fromtimestamp(when, CITY):%H:%M}")
     for body, crafts in zip(bodies, owners, strict=True):

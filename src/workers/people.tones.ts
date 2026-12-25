@@ -92,11 +92,13 @@ const TRAINER: Paint[] = [
 ]
 /** Dogs. */
 const FUR: Paint[] = [
-  [40, 33, 28],
-  [98, 66, 42],
-  [168, 128, 84],
-  [206, 192, 168],
-  [120, 114, 108],
+  [38, 33, 30],
+  [52, 40, 32],
+  [96, 64, 41],
+  [128, 88, 54],
+  [156, 120, 80],
+  [98, 90, 82],
+  [186, 166, 136],
 ]
 
 export const TABLES = { skin: SKIN, hair: HAIR, cloth: CLOTH, denim: DENIM, leather: LEATHER, trainer: TRAINER, fur: FUR }

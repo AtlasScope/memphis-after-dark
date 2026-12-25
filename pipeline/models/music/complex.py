@@ -312,7 +312,7 @@ def street(S):
     ring = disc.buffer(13.1, quad_segs=16).difference(disc.buffer(12.0, quad_segs=16))
     floor = floor.difference(road).difference(beds).difference(ring)
     carpet(b, floor, S.origin, 0.2, 8.0, height=at, rim=True, **PAVE)
-    carpet(b, road.difference(disc.buffer(3.7, quad_segs=10)), S.origin, 0.2, 8.0, height=at, **ROAD)
+    carpet(b, road.difference(disc.buffer(3.7, quad_segs=10)), S.origin, 0.2, 8.0, height=at, rim=True, **ROAD)
     carpet(b, disc.buffer(3.7, quad_segs=10), S.origin, 0.21, 8.0, height=at, color=(150, 142, 126), mat=CONCRETE)
     carpet(b, ring, S.origin, 0.2, 8.0, height=at, color=(168, 160, 144), mat=CONCRETE)
     for r in (5.2, 6.4, 7.6, 8.8, 10.0, 11.2):  # the grooves of the record

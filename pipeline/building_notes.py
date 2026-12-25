@@ -47,7 +47,14 @@ south_bluffs_houses kings_palace_row flynns_row ghost_river_row metal_museum_blu
 # How the dossiers say that the 2017 survey shows something else.
 NEWER = r"entirely new|new since|new:|new\.|new or rebuilt|all new|built after|nylon net|new bar built|everything\."
 # Outlines on the map where nothing stands, beyond the lists in the dossiers: east, north, radius, sources to drop.
-GONE = [[2092, -262, 42, "Esri"], [2827, -558, 30, ""], [1963, 808, 40, ""], [2399, -210, 45, "Esri"]]
+GONE = [[2092, -262, 42, "Esri"], [2827, -558, 30, ""], [1963, 808, 40, ""], [2399, -210, 45, "Esri"], [1373, 3822, 50, ""], [6662, -8522, 15, ""]]
+# Outlines of water towers, as the leaning picture shows them: up to twenty metres from where they stand. src/world/Industry.ts draws those.
+WATER_TOWERS = [
+    (19283, 10120), (21052, 9305), (12305, 9131), (16655, 8392), (18797, 7455), (21051, 7136), (17087, 6846), (1629, 6735), (-12143, 5780), (-14111, 4248),
+    (-11582, 1331), (-8610, 983), (-8596, 982), (7695, 387), (-11379, -1381), (-13137, -2118), (-4367, -5153), (-4387, -5157), (22907, -6653), (52, -6810),
+    (-259, -6840), (15627, -15350), (3474, -15496), (22817, -15535), (22649, -17007), (2321, -17096), (10801, -17801), (24236, -17828), (7390, -17864),
+]  # fmt: skip
+GONE += [[e, n, 3, ""] for e, n in WATER_TOWERS]
 
 
 def first_year(text):

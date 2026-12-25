@@ -1,9 +1,11 @@
-"""Civic Center Plaza: the paved mall between City Hall and the federal building, and its continuation across Main Street.
+"""Civic Center Plaza: the paved mall between City Hall and the federal building, the square before City Hall down to
+Adams Avenue, and its continuation across Main Street; what surrounds it is in terraces.py.
 
 At the west end stands the fountain of 1967, dark basins behind curling walls of river stone, a memorial to the nations
 that claimed the land; two rows of flags lead to it. Outlines, wall heights and the paving grid were read from lidar
 (2017) and the aerial photograph of June 2025. The clock tower of the trolley station, still in the lidar, was gone by
-then and is left out. The ground jets east of Main Street are dry in December.
+then and is left out. The two pairs of lawns before City Hall mirror each other; in June 2025 the northern pair was
+finished and half of the southern one, the rest is drawn after its mirror image. The ground jets are dry in December.
 """
 import rasterio
 from rasterio.windows import from_bounds
@@ -14,6 +16,7 @@ from shapely.geometry import LineString
 import common
 from flags import britain, fly, france, hung, spain, tennessee, united_states
 from kit import *
+from terraces import GRASS, boxes, court, drape, edges, grasses, lanes, steps
 
 PAVER, BAND = (145, 126, 119), (168, 160, 153)
 GRANITE, KERB = (104, 96, 92), (150, 142, 134)
@@ -23,6 +26,14 @@ LIFT = 0.10  # the paving lies this far above the surveyed ground, clear of the 
 STEP = 3.05  # ten feet between the pale bands, twice that on the mall
 HOME = SITES["plaza"]
 NATIONS = [united_states, tennessee, france, spain, britain]
+MIRROR = -115.0  # sum of the v of two points that mirror each other across the walk to City Hall's door
+# Paths between the northern lawns, which the southern ones repeat: a pale square where they meet, concrete from there to
+# Main Street, brick between pale borders to a pad and a patch of brick beside City Hall.
+SQUARE = box(-33.1, -35.0, -26.0, -28.1)
+CORNER = Polygon([(-29.4, -28.1), (-26.0, -28.1), (-26.0, -30.6), (-18.1, -23.0), (-15.0, -23.0), (-15.0, -17.2), (-20.8, -17.2), (-20.8, -18.9)])
+PATCH = box(-44.5, -46.5, -38.5, -40.7)
+PAD = box(-41.3, -43.2, -36.9, -38.8).difference(PATCH)
+PATH = Polygon([(-33.1, -32.9), (-39.4, -39.2), (-37.9, -43.0), (-30.1, -35.0), (-33.1, -35.0)]).difference(shapely.union_all([PAD, PATCH]))
 
 
 class Ground:
@@ -33,18 +44,28 @@ class Ground:
         self.frame = Frame(e, n, HOME.get("turn", -18.0))
         with rasterio.open(common.RAW / "ground" / "r0_1m.tif") as r:
             w = from_bounds(e - 150, n - 150, e + 150, n + 150, r.transform).round_offsets().round_lengths()
-            z = median_filter(r.read(1, window=w).astype(float), 3) - HOME["base"]
+            self.own = median_filter(r.read(1, window=w).astype(float), 3) - HOME["base"]
             # Beside the raised lawns the survey smears their edges over the paving: the paving stays level there.
-            self.z = maximum_filter(z, 3)
+            self.high = maximum_filter(self.own, 3)
             self.t = ~r.window_transform(w)
 
-    def __call__(self, u, v):
+    def at(self, z, u, v):
         c, r = self.t * tuple(float(x) for x in self.frame(u, v))
-        return min(float(map_coordinates(self.z, [[r - 0.5], [c - 0.5]], order=1, mode="nearest")[0]), 0.36 if u < 0 or v > 10 else 0.22)
+        return float(map_coordinates(z, [[r - 0.5], [c - 0.5]], order=1, mode="nearest")[0])
+
+    def __call__(self, u, v):
+        return min(self.at(self.high, u, v), 0.22 if 14 < u < 52 and -58 < v < 7 else 0.36)
+
+    def bare(self, u, v):
+        """The survey itself, for ground that slopes."""
+        return self.at(self.own, u, v)
 
 
-def paving(m, land, height, u0, v0, step=STEP, wide=0.34):
-    """Brown slabs, a metre wide, in a grid of pale bands, draped over the ground; the grid passes through (u0, v0)."""
+def paving(m, land, height, u0, v0, step=STEP, wide=0.34, sheer=None):
+    """Brown slabs, a metre wide, in a grid of pale bands, draped over the ground; the grid passes through (u0, v0).
+
+    sheer: where the edge drops upright instead of sloping out into the ground, because a step or a wall begins there.
+    """
     a, b, c, d = land.bounds
     lines = lambda lo, hi, o: np.arange(np.floor((lo - o) / step), np.ceil((hi - o) / step) + 1) * step + o
     us, vs = lines(a, c, u0), lines(b, d, v0)
@@ -68,7 +89,8 @@ def paving(m, land, height, u0, v0, step=STEP, wide=0.34):
             o = np.stack([d[:, 1], -d[:, 0]], 1) / np.linalg.norm(d, axis=1, keepdims=True)
             o = (o + np.roll(o, 1, 0)) / np.maximum(1 + np.sum(o * np.roll(o, 1, 0), 1, keepdims=True), 0.25)
             top = [up(s, h(*s)) for s in p]
-            foot = [up(s, h(*s) - 0.3) for s in p + 0.6 * o]
+            out = np.full(len(p), 0.6) if sheer is None else np.where(shapely.contains_xy(sheer, p), 0.0, 0.6)
+            foot = [up(p[i] + out[i] * o[i], h(*(p[i] + 0.6 * o[i])) - 0.3) for i in range(len(p))]
             for i in range(len(p)):
                 k = (i + 1) % len(p)
                 m.flat([foot[i], foot[k], top[k], top[i]], [(0, 1, 2, 3)], color=BAND, mat=MATTE)
@@ -81,8 +103,8 @@ def lawn(m, ring, top, color):
     cap(m, r, top, 0.5, color=color, mat=STONE)
     inner = grow(r, -0.5)
     for a, c in zip(inner, np.roll(inner, -1, 0)):
-        m.wall((c[0], -c[1]), (a[0], -a[1]), top - 0.08, top, color=color, mat=STONE)
-    lid(m, inner, top - 0.08, color=(104, 118, 62), mat=TURF)
+        m.wall((c[0], -c[1]), (a[0], -a[1]), top - 0.06, top, color=color, mat=STONE)
+    lid(m, inner, top - 0.06, **GRASS)
 
 
 def spur(m, f, path, foot, head, seed):
@@ -200,32 +222,61 @@ def bowl(m, f, p, y, seed):
     bush(f, p, y + 0.64, 0.66, 0.68, seed)
 
 
+def across(shape):
+    """The same on the other side of the walk to City Hall."""
+    return shapely.affinity.scale(shape, 1, -1, origin=(0, MIRROR / 2))
+
+
+def walks(m, h, lawns):
+    """The paths between the four lawns before City Hall."""
+    pale, brick = dict(color=(178, 168, 154), mat=CONCRETE), dict(color=(146, 110, 100), mat=BRICK)
+    for turn in (lambda g: g, across):
+        for g, size, kw in ((SQUARE, 1.75, pale | dict(color=(186, 174, 158))), (CORNER, 1.5, pale), (PAD, 1.45, pale | dict(color=(200, 196, 190))), (PATH.difference(PATH.buffer(-0.55, join_style="mitre")), 1.1, pale)):
+            g = turn(g).difference(lawns)
+            drape(m, g, h, 2.0, slabs=(g.bounds[:2], (size, size)), **kw)
+        for g, kw in ((PATH.buffer(-0.55, join_style="mitre"), brick), (PATCH, brick | dict(color=(158, 116, 100)))):
+            drape(m, turn(g).difference(lawns), h, 2.0, **kw)
+
+
 def build(m, f):
     height = Ground()
-    beds = [
-        ([(-44.0, -17.4), (-44.0, -38.6), (-39.2, -38.6), (-22.6, -17.4)], 0.62),
-        ([(-37.4, -46.4), (-19.6, -46.4), (-19.6, -23.6)], 0.72),
-        ([(36.3, -36.7), (51.0, -36.7), (51.0, -22.2), (45.3, -22.2), (45.3, -25.5), (42.3, -25.5), (42.3, -28.5), (39.3, -28.5), (39.3, -31.5), (36.3, -31.5)], 0.8),
-        ([(17.7, -54.8), (32.6, -54.8), (32.6, -40.6), (27.0, -40.6), (27.0, -43.5), (24.0, -43.5), (24.0, -46.5), (21.0, -46.5), (21.0, -49.5), (17.7, -49.5)], 0.85),
-        ([(36.0, -54.8), (41.7, -54.8), (41.7, -52.0), (44.7, -52.0), (44.7, -49.0), (47.8, -49.0), (47.8, -46.0), (51.0, -46.0), (51.0, -40.6), (36.0, -40.6)], 0.88),
+    h = lambda u, v: height(u, v) + LIFT
+    north = [
+        ([(-43.9, -17.2), (-43.9, -39.2), (-39.4, -39.2), (-33.1, -32.9), (-33.1, -28.1), (-29.4, -28.1), (-20.8, -18.9), (-20.8, -17.2)], 0.70),
+        ([(-15.6, -23.0), (-18.1, -23.0), (-26.0, -30.6), (-26.0, -35.0), (-30.1, -35.0), (-37.9, -43.0), (-37.9, -46.5), (-15.6, -46.5)], 0.74),
+    ]
+    beds = north + [([(u, MIRROR - v) for u, v in ring], top) for ring, top in north] + [
+        ([(36.3, -36.7), (51.0, -36.7), (51.0, -22.2), (45.3, -22.2), (45.3, -25.5), (42.3, -25.5), (42.3, -28.5), (39.3, -28.5), (39.3, -31.5), (36.3, -31.5)], 0.86),
+        ([(17.7, -54.8), (32.6, -54.8), (32.6, -40.6), (27.0, -40.6), (27.0, -43.5), (24.0, -43.5), (24.0, -46.5), (21.0, -46.5), (21.0, -49.5), (17.7, -49.5)], 0.95),
+        ([(36.0, -54.8), (41.7, -54.8), (41.7, -52.0), (44.7, -52.0), (44.7, -49.0), (47.8, -49.0), (47.8, -46.0), (51.0, -46.0), (51.0, -40.6), (36.0, -40.6)], 0.98),
     ]
     # The kerbs stand a little outside their surveyed line, over the slope that the metre-wide ground raster makes of them.
     beds = [(grow(ring, 0.4), top) for ring, top in beds]
     green = shapely.union_all([Polygon(b[0]).buffer(-0.1, join_style="mitre") for b in beds])
     for ring, top in beds:
         lawn(m, ring, top, GRANITE if ring[0][0] < 0 else KERB)
+    troughs = [(-15.25, -46.5, -11.2, -23.0), (-15.25, -92.0, -11.2, -68.5)]
+    for k, r in enumerate(troughs):
+        grasses(m, f, r, 11 + k)
+    walks(m, h, green)
 
-    # The bed of magnolias beside Main Street is left to the ground below.
     pale = box(-93.2, -9.6, -82.0, 4.6)
-    middle = box(-32.6, -34.4, -26.0, -27.6)
-    special = shapely.union_all([pale, middle])
-    mall = shapely.union_all([box(-104.5, -16.9, -5.2, 10.4), box(-53.5, -62.0, -5.2, -16.9)]).difference(shapely.union_all([box(-108, -10.4, -93.2, 5.4), box(-18.2, -51.5, -9.4, -21.6), green, special]))
-    east = shapely.union_all([box(4.8, -60.0, 52.0, 10.6), box(10.5, 10.6, 29.5, 34.5)]).difference(green)
-    paving(m, mall, height, -13.9, -10.4, 2 * STEP)
-    paving(m, east, height, 8.4, -19.5)
-    h = lambda u, v: height(u, v) + LIFT
+    paths = shapely.union_all([SQUARE, CORNER, PATCH, PAD, PATH])
+    special = shapely.union_all([pale, green, paths, across(paths), *[box(*r).buffer(-0.1, join_style="mitre") for r in troughs]])
+    # From the fountain round City Hall, whose ground floor stands back behind its columns, to the wall above Adams Avenue.
+    inside = shapely.union_all([box(-108, -10.4, -93.2, 5.4), box(-88.0, -92.1, -56.2, -22.1)])
+    mall = shapely.union_all([box(-104.5, -16.9, -5.2, 10.4), box(-105.2, -111.1, -5.2, -11.0)]).difference(shapely.union_all([inside, special]))
+    paving(m, mall, height, -13.9, -10.4, 2 * STEP, sheer=box(-110, -113, -31, -10.9))
     lid(m, pale, h, color=PALE, mat=CONCRETE)
-    lid(m, middle, h, color=(206, 190, 164), mat=STONE)
+    # East of the street the square ends at a long lawn, steps and a hedge, and south of that at the sunken court.
+    east = [(4.8, -59.0, 54.9, -3.8), (4.8, -3.8, 58.3, 3.1), (58.3, -3.8, 59.6, -1.1), (4.8, 3.1, 54.6, 10.6), (10.5, 10.6, 29.5, 34.5), (4.8, -67.75, 36.0, -59.0), (4.8, -90.3, 11.35, -67.75), (4.8, -111.1, 13.9, -90.3)]
+    east = shapely.union_all([box(*r) for r in east]).difference(green)
+    paving(m, east, height, 8.4, -19.5, sheer=shapely.union_all([box(54, -62, 62, 12), box(10.4, -92, 45, -58)]))
+    boxes(m, f, LIFT)
+    court(m, f, paving)
+    edges(m, f)
+    steps(m, f)
+    lanes(m, height.bare)
 
     fountain(m, f)
     order = [0, 4, 2, 3, 1]  # United States, Britain, France, Spain, Tennessee
@@ -233,7 +284,8 @@ def build(m, f):
         for i in range(11):
             u = -78.4 + 5.55 * i
             flagpole(m, f, (u, v), h(u, v), 9.2, order[(i + j * 2) % 5], -0.75 + 0.12 * np.sin(i * 2.1 + j))
-    for u, v in [(-46.2, -20 - 7.4 * k) for k in range(5)] + [(-24.6, -19.0), (-31.2, -26.2), (-33.4, -36.8), (-39.0, -44.6)] + [(-17.6, -20.0 - 7.4 * k) for k in range(5)] + [(-52.0 + 9.2 * k, -48.6) for k in range(5)] + [(33.9, -39.0 - 5.2 * k) for k in range(4)] + [(34.0 - 2.1 * k, -34.4 - 2.2 * k) for k in range(0, 8, 2)]:
+    west = [(-46.2, -20 - 7.4 * k) for k in range(4)] + [(-21.2, -20.4), (-27.0, -26.7), (-34.3, -38.6), (-39.0, -44.9)] + [(-52.0 + 9.2 * k, -48.9) for k in range(5)]
+    for u, v in [*west, *[(u, MIRROR - v) for u, v in west]] + [(33.9, -39.0 - 5.2 * k) for k in range(4)] + [(34.0 - 2.1 * k, -34.4 - 2.2 * k) for k in range(0, 8, 2)]:
         bollard(m, f, (u, v), h(u, v))
     for k, (u, v) in enumerate([(-55.0, -14.2), (-55.0, -4.0), (-24.0, -13.6), (-16.4, -13.6), (-16.4, 5.4), (-49.0, 8.2), (-68.0, 8.2), (-68.0, -14.6), (12.0, 6.6), (30.0, 6.6), (49.5, 6.6), (49.5, -14.0)]):
         bowl(m, f, (u, v), h(u, v), k)
@@ -242,7 +294,8 @@ def build(m, f):
         for j in range(8):
             u, v = 8.4 + STEP * i, -19.5 + STEP * (1 - j)
             f.lathe([(0.17, 0.006), (0.07, 0.014), (0.0, 0.0)], center=up((u, v), h(u, v)), sides=10, color=(120, 122, 122), mat=METAL, smooth=False)
+    square = [(-93.0, -16.0), (-49.8, -16.0), (-49.8, -111.0), (11.3, -111.0), (11.3, -60.0), (54.9, -60.0), (54.9, 9.0), (-93.0, 9.0)]
     return dict(
-        places={"civicplaza": (rect(-93.0, -16.0, 52.0, 9.0), 0.5), "memorial": (rect(-107.5, -10.3, -82.5, 5.4), 5.8)},
+        places={"civicplaza": (square, 0.5), "memorial": (rect(-107.5, -10.3, -82.5, 5.4), 5.8)},
         extra=[rect(-9.0, -12.0, 11.0, 7.0)],
     )

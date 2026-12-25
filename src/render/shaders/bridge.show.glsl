@@ -29,7 +29,7 @@ float mirrored(vec3 w, vec3 N, vec3 K, float level, float time, float foot) {
     float line = max(1.0 - abs(sin(q.x + 0.4 * time)), 1.0 - abs(sin(q.y - 0.3 * time)));
     water *= mix(1.0, 0.45 + 2.6 * line * line * line * line * line * line, net);
   }
-  return water * facing * (0.025 + 0.6 * pow(1.0 - K.y, 5.0));
+  return water * facing * (0.025 + 0.6 * pow(max(1.0 - K.y, 0.0), 5.0));
 }
 /** The floods of the M Bridge stand on its joints and shine inward: seen from the river, the nearer truss is dark against
  *  the glow of the one behind it. */

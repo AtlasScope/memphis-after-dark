@@ -212,7 +212,7 @@ def grounds(S, F):
         prism(b, F.rect(u - 0.55, -7.75, u + 0.55, -6.65), y + 1.75, y + 1.87, color=(178, 168, 148), mat=STONE)
         if u < 29:
             prism(b, F.rect(u + 0.45, -7.4, u + 3.25, -7.0), y - 0.6, y + 1.4, color=(140, 124, 102), mat=STONE)
-    carpet(b, F.rect(18.6, -6.6, 38.0, 9.2), S.origin, 0.14, 6.0, color=(150, 132, 106), mat=CONCRETE)
+    carpet(b, F.rect(18.6, -6.6, 38.0, 9.2), S.origin, 0.1, 6.0, rim=True, color=(150, 132, 106), mat=CONCRETE)
 
 
 def masts(S, F):

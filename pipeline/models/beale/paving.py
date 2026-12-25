@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 from numba import njit
-from scipy.ndimage import map_coordinates
+from scipy.ndimage import map_coordinates, maximum_filter
 from scipy.spatial import Delaunay
 
 import terrain
@@ -103,7 +103,7 @@ class Ground:
             shapely.prepare(area)
             for r, c in np.argwhere(shapely.contains_xy(area, e, n)):
                 z[r, c] = max(z[r, c], height(e[r, c], n[r, c]))
-        self.top = z
+        self.top = maximum_filter(z, size=3)  # a kerb is a step and not the ramp between two samples
 
     def drape(self, e, n, start=None):
         """Heights for a grid of vertices that lays a sheet of light over ground and floors.

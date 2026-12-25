@@ -47,7 +47,7 @@ void main() {
   vW = p;
   // Grazing light is mirrored best.
   float c = (uCam.y - floor_) / max(distance(uCam, m), 0.1);
-  vOn *= 0.03 + 0.97 * pow(1.0 - c, 5.0);
+  vOn *= 0.03 + 0.97 * pow(max(1.0 - c, 0.0), 5.0);
   vTint *= step(0.0, dot(aNormal, uCam - m));
   vec3 q = p + (uCam - p) * 0.02;
   gl_Position = toClip(q);

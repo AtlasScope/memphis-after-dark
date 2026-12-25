@@ -28,7 +28,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 from common import GAUGE_ZERO, LOCAL_CRS, OUT, RAW, gz, to_local
-from lamp_places import Kerbs, parapet, settle
+from lamp_places import Kerbs, below, parapet, settle
 from roads.source import Raster, load as load_osm
 
 # Height of the light source and reach of the arm in metres. `spread` shapes the pool on the ground in units of the
@@ -657,7 +657,7 @@ def car_parks(lamps, osm, footprints, poles):
 def wall_lights(lamps, b):
     """Security lights along the walls of big work and shop buildings."""
     downtown = inside(b["e"], b["n"], DOWNTOWN)
-    big = np.flatnonzero((b["area"] > 2200) & ~b["home"] & ~downtown & ~np.isin(b["kind"], ["stadium", "grandstand", "parking"]))
+    big = np.flatnonzero((b["area"] > 2200) & ~b["home"] & ~downtown & ~np.isin(b["kind"], ["stadium", "grandstand", "parking", "roof"]))
     for i in big:
         g = b["g"][i]
         for ring in [q.exterior for q in shapely.get_parts(g) if q.geom_type == "Polygon"]:
@@ -755,30 +755,96 @@ def mapped_lamps(lamps, osm, streets, lots):
     return xy, kind
 
 
-def filling_stations(lamps, osm):
+# A filling station whose roof is in no map gets one in pieces: metres along the row of pumps and across it.
+PUMPS = (5.5, 6.4)
+
+
+def open_roofs(b):
+    """Roofs on posts, over pumps, drives and parked cars: their outlines where the app draws them, and how high the top is."""
+    k = np.flatnonzero((b["kind"] == "roof") & (b["area"] > 50) & (b["area"] < 1500))
+    top, low, out = Raster("lidar/r1_dsm_2m.tif"), Raster("lidar/r1_dtm_2m.tif"), []
+    roofs = outlines({n: b[n][k] for n in ("g", "area", "mapped")})
+    for g, told in zip(roofs, b["h"][k]):
+        q = grid_in(g, 9, 1.0)[0]
+        h = top(q[:, 0], q[:, 1]) - low(q[:, 0], q[:, 1]) if len(q) else np.array([np.nan])
+        h = np.median(h[np.isfinite(h)]) if np.isfinite(h).any() else 0
+        out.append(h if 2.8 < h < 9 else np.clip(told, 4.5, 6.5))
+    return roofs, np.array(out)
+
+
+def filling_stations(lamps, osm, b, kerbs):
+    """Lights under the roofs over the pumps. The place given for a station is often a point in its shop or on the street, so the
+    lamps go under the nearest mapped roof, else to where the lidar of 2017 saw one, else over the forecourt: free ground close
+    to the street and to that point. In the last two cases every lamp brings its piece of the roof along (flag 2)."""
     import duckdb
 
     at = [(a["g"].centroid.x, a["g"].centroid.y) for a in osm["areas"] + osm["points"] if a["tags"].get("amenity") == "fuel"]
     rows = duckdb.sql(f"select bbox.xmin, bbox.ymin from '{RAW}/overture/place.parquet' where basic_category = 'gas_station' and confidence > 0.6").fetchall()
     t = pyproj.Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True)
     x, y = t.transform(np.array([r[0] for r in rows]), np.array([r[1] for r in rows]))
-    xy = np.array(at + list(zip(x, y)))
-    roof = [a["g"] for a in osm["areas"] if a["tags"].get("building") == "roof" and 60 < a["g"].area < 1500]
-    tree = shapely.STRtree(roof)
-    done, m = [], 0
-    for p in xy:
-        if not inside(*p) or inside(*p, DOWNTOWN) or (done and np.min(np.hypot(*(np.array(done) - p).T)) < 70):
-            continue
-        done.append(p)
-        i, d = tree.query_nearest(shapely.points(p), max_distance=45, return_distance=True, all_matches=False)
-        if len(i):
-            q, ang = grid_in(roof[i[0]], 45, 0.6)
-            scale = 1.0
+    places = []
+    for p in np.array(at + list(zip(x, y))):
+        if inside(*p) and not inside(*p, DOWNTOWN) and not (places and np.min(np.hypot(*(np.array(places) - p).T)) < 70):
+            places.append(p)
+    places = np.array(places)
+    roofs, high = open_roofs(b)
+    ground = Raster("ground/r1_4m.tif")
+    near = cKDTree(shapely.get_coordinates(shapely.centroid(roofs)))
+    far = shapely.STRtree(shapely.points(places)).query_nearest(roofs, return_distance=True, all_matches=False)[1]
+    m = np.zeros(3, int)
+    for g, h, d in zip(roofs, high, far):
+        # The city draws every such roof with lit panels below it, 0.85 m under its top. Those of carports and schools are weaker.
+        q, ang = grid_in(g, 45, 0.6)
+        base = ground(q[:, 0], q[:, 1]) - GAUGE_ZERO + max(h - 0.95, 2.2) - KINDS[K["canopy"]]["h"] if len(q) else 0
+        lamps.add(q[:, 0], q[:, 1], "canopy", ang, source=1, base=base, scale=1.4 if d < 60 else 0.3)
+        m[0 if d < 60 else 1] += len(q)
+
+    walls, tall = shapely.STRtree(b["g"][b["area"] > 40]), Tall()
+    y, x = np.mgrid[-36:37:2.0, -36:37:2.0]
+    ring = np.stack([x, y], -1)[np.hypot(x, y) < 37]
+    luck = lambda p, k: np.modf(np.abs(p[0] * 7.31 + p[1] * 3.17) * k)[0]
+
+    def room(q, most=12.0):
+        """Metres to the nearest wall or street."""
+        i, d = walls.query_nearest(shapely.points(q), max_distance=most, return_distance=True, all_matches=False)
+        out = np.full(len(q), most)
+        out[i[0]] = d
+        return np.minimum(out, kerbs.distance(q, most)[0])
+
+    def rows(mid, ang, n, wide):
+        """Middles of the pieces of a roof, `n` along it and one or two across."""
+        u, v = np.array([np.cos(ang), np.sin(ang)]), np.array([-np.sin(ang), np.cos(ang)])
+        across = np.array([-0.5, 0.5] if wide else [0.0]) * PUMPS[1]
+        return (mid + (np.arange(n) - (n - 1) / 2)[:, None, None] * PUMPS[0] * u + across[:, None] * v).reshape(-1, 2)
+
+    without = places[np.isinf(near.query(places, distance_upper_bound=60)[0])]
+    seen = none = 0
+    for p in without:
+        found = tall.roof(p, walls, kerbs.roads)
+        if found:
+            mid, ang, long, wide = found
+            q = rows(mid, ang, int(np.clip(round(long / PUMPS[0]), 1, 7)), wide > 9.6)
+            seen += 1
         else:
-            q, ang, scale = p + np.array([[-5.0, -4], [5, -4], [-5, 4], [5, 4]]), 0.0, 1.5
-        lamps.add(q[:, 0], q[:, 1], "canopy", ang, source=1 if len(i) else 2, scale=scale)
-        m += len(q)
-    stamp(f"filling stations: {len(done)} with {m} canopy lights")
+            c = p + ring
+            free = room(c)
+            street, to = kerbs.distance(c, 40.0)
+            cost = np.hypot(*ring.T) + 4 * np.maximum(9 - free, 0) + 0.6 * np.maximum(np.minimum(street, 40) - 14, 0) + 25 * tall.crowded(c)
+            j = np.argmin(np.where(free > 4.5, cost, np.inf))
+            if free[j] <= 4.5:
+                none += 1
+                continue
+            # The roof runs along the street.
+            ang = np.arctan2(to[j, 1] - c[j, 1], to[j, 0] - c[j, 0]) + np.pi / 2 if np.isfinite(street[j]) else 0.0
+            for n, wide in ((2 + int(luck(p, 1) * 2.99), True), (3, True), (2, True), (3, False), (2, False), (1, False)):
+                q = rows(c[j], ang, n, wide)
+                if room(q, 4.0).min() > 3.3:
+                    break
+        # One height for the whole roof.
+        base = np.nanmedian(ground(q[:, 0], q[:, 1])) - GAUGE_ZERO
+        lamps.add(q[:, 0], q[:, 1], "canopy", ang, source=0 if found else 2, base=base, scale=1.1 * (0.75 + 0.5 * luck(p, 17)), flags=2)
+        m[2] += len(q)
+    stamp(f"filling stations: {len(places)}, {len(places) - len(without)} with a mapped roof ({m[0]} lights); of the others {seen} roofs seen by the lidar, {len(without) - seen - none} by rule ({m[2]} lights), {none} without room; {m[1]} lights under other open roofs")
 
 
 class Tall:
@@ -804,6 +870,49 @@ class Tall:
         p = p[(p[:, 0] >= x0) & (p[:, 0] < x1) & (p[:, 1] >= y0) & (p[:, 1] < y1)]
         p = p[np.argsort(-p[:, 2])]
         return p[[np.hypot(*(p[:k, :2] - q[:2]).T).min(initial=99) > 20 for k, q in enumerate(p)]] if len(p) else p
+
+    def heights(self, p, half):
+        """Heights above the ground in a square around a place and the transform of that piece, or None where the lidar ends."""
+        x0, y0, x1, y1 = p[0] - half, p[1] - half, p[0] + half, p[1] + half
+        if not self.covers(x0, y0, x1, y1):
+            return None, None
+        w = from_bounds(x0, y0, x1, y1, transform=self.top.transform)
+        a, g = (d.read(1, window=w).astype(np.float32) for d in (self.top, self.low))
+        return np.where((a > -900) & (g > -900), a - g, 0), self.top.window_transform(w)
+
+    def roof(self, p, walls, streets, around=48):
+        """A roof over pumps that no map has: something flat, 4 to 7.5 m high and of the right size within `around` metres that is
+        neither a known building nor over the street. Its middle, direction, length and width, or None."""
+        h, t = self.heights(p, around + 10)
+        if h is None:
+            return None
+        label, count = ndimage.label((h > 3.9) & (h < 7.6))
+        best, out = around, None
+        for k in range(1, count + 1):
+            i, j = np.nonzero(label == k)
+            z = h[i, j]
+            if not 16 <= len(i) <= 180 or (np.abs(z - np.median(z)) < 0.45).mean() < 0.72:
+                continue
+            box = shapely.buffer(shapely.minimum_rotated_rectangle(shapely.multipoints(np.c_[t.c + (j + 0.5) * t.a, t.f + (i + 0.5) * t.e])), 1.0, join_style="mitre")
+            c = shapely.get_coordinates(box)
+            u, v = sorted((c[1] - c[0], c[2] - c[1]), key=lambda a: -np.hypot(*a))
+            long, wide, mid = np.hypot(*u), np.hypot(*v), c[:4].mean(0)
+            d = np.hypot(*(mid - p))
+            if wide < 6.5 or long > 46 or len(i) * 4 < 0.62 * box.area or d > best:
+                continue
+            on = [shapely.area(shapely.intersection(tree.geometries[tree.query(box, predicate="intersects")], box)).sum() / box.area for tree in (walls, streets)]
+            if on[0] < 0.3 and on[1] < 0.15:
+                best, out = d, (mid, float(np.arctan2(u[1], u[0])), long, wide)
+        return out
+
+    def crowded(self, q):
+        """Share of the ground within 7 m of some places close to each other that lies under trees or anything else that is high."""
+        mid = q.mean(0)
+        h, t = self.heights(mid, np.ptp(q, 0).max() / 2 + 12)
+        if h is None:
+            return np.zeros(len(q))
+        share = ndimage.uniform_filter((h > 2.5).astype(np.float32), 7)
+        return share[((q[:, 1] - t.f) / t.e).astype(int), ((q[:, 0] - t.c) / t.a).astype(int)]
 
     def base(self, e, n, h, kind):
         """Foot of a mast whose light hangs at a measured height. The posts of the models reach below their foot."""
@@ -1289,18 +1398,22 @@ def bridge_lamps(lamps):
     stamp(f"bridge lamps: {len(b)}")
 
 
+def on_ground(e, n):
+    """Height of the ground above the gauge, from the finest raster that has the place."""
+    out = np.full(len(e), np.nan)
+    order = np.lexsort((np.floor(e / 1000), np.floor(n / 1000)))
+    for name in ("r0_1m", "r1_4m", "r2_30m"):
+        i = order[~np.isfinite(out[order])]
+        out[i] = Raster(f"ground/{name}.tif")(e[i], n[i]) - GAUGE_ZERO
+    return out
+
+
 def base_heights(t, streets, kerbs):
     """Ground under every post, or the deck of the bridge that carries it."""
     e, n, z = t["e"], t["n"], t["base"].astype(np.float64)
-    near, far, around = Raster("ground/r0_1m.tif"), Raster("ground/r1_4m.tif"), Raster("ground/r2_30m.tif")
+    far = Raster("ground/r1_4m.tif")
     need = np.flatnonzero(~np.isfinite(z))
-    order = need[np.lexsort((np.floor(e[need] / 1000), np.floor(n[need] / 1000)))]
-    g = near(e[order], n[order])
-    bad = ~np.isfinite(g)
-    g[bad] = far(e[order][bad], n[order][bad])
-    bad = ~np.isfinite(g)
-    g[bad] = around(e[order][bad], n[order][bad])
-    z[order] = g - GAUGE_ZERO
+    z[need] = on_ground(e[need], n[need])
     # Bridges: the deck runs straight from abutment to abutment.
     bridges = [r for r in streets.runs if r["bridge"] and r["g"].length > 12]
     tree = shapely.STRtree([r["g"] for r in bridges])
@@ -1397,9 +1510,9 @@ def memphis():
 def pack(t):
     """lamps.bin, gzip: "LMP1", cells u32, lamps u32; per cell x i16, y i16, count u32; then one plane after another for
     all lamps in cell order: east low, east high, north low, north high (1/40 m in the cell), base low, base high (cm above
-    -40, difference to the lamp before), kind, azimuth (256 per turn), light (1/64 of the kind's, 0 for one that is dark for good), flags (1 stands on a bridge that has its own posts
-    and lights, 2 on a wooden pole, 4 still sodium in December 2026, 8 post belongs to a model, 16 measured, 32 placed by
-    rule)."""
+    -40, difference to the lamp before), kind, azimuth (256 per turn), light (1/64 of the kind's, 0 for one that is dark for
+    good), flags (1 stands on a bridge that has its own posts and lights, 2 on a wooden pole or, over pumps, with its own
+    piece of roof, 4 still sodium in December 2026, 8 post belongs to a model, 16 measured, 32 placed by rule)."""
     e, n = t["e"], t["n"]
     cx, cy = np.floor(e / CELL).astype(int), np.floor(n / CELL).astype(int)
     u, v = np.clip(np.round((e - cx * CELL) * 40), 0, 51199).astype(np.uint32), np.clip(np.round((n - cy * CELL) * 40), 0, 51199).astype(np.uint32)
@@ -1462,7 +1575,8 @@ def main():
     stamp(f"street lamps: {len(xy)}, of these {public} (counted by the utility: Memphis {CITY_LAMPS}, Bartlett 8433)")
     foot = b["g"][b["area"] > 60]
     car_parks(lamps, osm, foot, slim)
-    filling_stations(lamps, osm)
+    kerbs = Kerbs()
+    filling_stations(lamps, osm, b, kerbs)
     yards(lamps, osm, foot)
     industry(lamps, osm, b["g"][b["area"] > 400])
     stamp(f"{wall_lights(lamps, b)} buildings with wall lights")
@@ -1473,13 +1587,21 @@ def main():
     event_lights(lamps, osm, streets)
     by_satellite(lamps, city, b, osm)
     beyond(lamps)
-    kerbs = Kerbs()
+    names, around = np.array([k["name"] for k in KINDS]), (outlines(b), tracks(osm), water())
     t = lamps.table()
-    t, said = settle(t, np.array([k["name"] for k in KINDS])[t["kind"]], ON_STREET, kerbs, outlines(b), tracks(osm), water())
+    t, said = settle(t, names[t["kind"]], ON_STREET, kerbs, *around)
     stamp(f"{len(kerbs)} pieces of driven ground; posts: {said}")
     del osm, foot, lots
     b = {k: b[k] for k in ("e", "n", "year")}
     t = base_heights(t, streets, kerbs)
+    low = below(t, kerbs) & ((t["flags"] & 9) == 0) & np.isin(names[t["kind"]], ON_STREET)
+    low[low] = np.abs(t["base"][low] - on_ground(t["e"][low], t["n"][low])) < 1.5
+    t["base"][low] = np.nan
+    t, said = settle(t, names[t["kind"]], ON_STREET, kerbs, *around, only=low)
+    again = ~np.isfinite(t["base"])
+    t["base"][again] = np.nan_to_num(on_ground(t["e"][again], t["n"][again]))
+    stamp(f"{int(low.sum())} posts beside bridges stand on the ground below: {said}")
+    del around
     on_wood(t, power, b)
     t = camera_boxes(t, streets, city)
     amber = np.isin(t["kind"], (K["highway"], K["highmast"])) & near_lines(t["e"], t["n"], AMBER)

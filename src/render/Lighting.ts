@@ -77,6 +77,9 @@ export const pupil = { stops: 0 }
 /** Stops by which it opens under a closed roof of leaves by day. Set by Trees. */
 export const roof = { stops: 0 }
 
+/** Stops by which it opens when all the ground in view lies in the shade of a cloud. Set by Stage; the last pass finds out how much of it does. */
+export const shade = { stops: 0 }
+
 /** How far the aperture closes when the camera looks towards a low sun, or stands in the floodlight of a ramp. */
 export function iris(camera: Camera): number {
   const open = Math.pow(2, roof.stops - Math.max(dazzle.stops, dazzle.street, pupil.stops) - Math.min(pupil.stops, 0))
@@ -157,5 +160,6 @@ export function updateLighting(ms: number, inputs: LightInputs, post: Post): Lig
   // Rain and fog wrap every lamp in light.
   post.look.uBloom.value = lerp(0.028, 0.085 + 0.06 * G.uWet.value, n)
   post.look.uVignette.value = lerp(0.14, 0.3, n)
+  post.look.uLift.value = 0.5 * smoothstep(0, 10, sunAlt)
   return { sun: { altitude: sunAlt, azimuth: sun.azimuth }, moon, night, lamps }
 }

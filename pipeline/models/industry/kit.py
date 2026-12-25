@@ -26,7 +26,7 @@ for q in (HERE, HERE.parent, HERE.parent.parent):
 
 from arch import ccw, gable, grow, walls  # noqa: E402
 from common import RAW  # noqa: E402
-from mesh_format import CLADDING, CONCRETE, CORRUGATED, GLASS, MATTE, METAL, PAINT, OFFICE, MeshBuilder  # noqa: E402
+from mesh_format import CLADDING, CONCRETE, CORRUGATED, GLASS, MATTE, METAL, PAINT, OFFICE, WITH_POWER, MeshBuilder  # noqa: E402
 from shapes import bars, boxes, capsules, offset, pipe, quads, shell, tubes  # noqa: E402
 
 GAUGE = 56.092  # height of the scene's zero, the river gauge's, in NAVD88
@@ -684,9 +684,10 @@ class Works:
         boxes(self.f, at(0, 0, y0 + deck / 2 - 0.3), (width - 0.8, deck - 0.6, length - 0.8), heading=h, color=tuple(k * 0.8 for k in color))
 
     # Buildings --------------------------------------------------------------------------------------
-    def hall(self, ring, h, wall=SHEET, roof=ROOF, pitch=0.0, doors=0, mat=CORRUGATED, base=0.9, windows=None, vents=0, lamps=None, floor=None, over=0.35, stripe=None, door_h=4.4):
+    def hall(self, ring, h, wall=SHEET, roof=ROOF, pitch=0.0, doors=0, mat=CORRUGATED, base=0.9, windows=None, vents=0, lamps=None, floor=None, over=0.35, stripe=None, door_h=4.4, band=None):
         """Shed or office on a four-cornered plan (or any, with pitch 0). pitch: rise of the ridge, along the longer side.
-        doors: loading doors along each long side; windows: (bay, storey, width, height) for offices."""
+        doors: loading doors along each long side; windows: (bay, storey, width, height) for offices; band: (metres below the
+        eaves, height, cd/m2) of the row of milky panels that lets light in by day and out by night."""
         r = ccw(ring)
         y0 = float(np.mean([level(e, n) for e, n in r])) if floor is None else floor
         q = np.array(self.here(r))
@@ -710,6 +711,17 @@ class Works:
             L = float(np.linalg.norm(z - a))
             t = (z - a) / L
             o = np.array([t[1], -t[0]])
+            if mat == CORRUGATED and L > 20:
+                # Sheet metal comes in bays: a joint with a downpipe at each frame of the building.
+                k = int(round(L / 8.5))
+                m = a + t * np.arange(0, k + 1)[:, None] * L / k + o * 0.06
+                y1 = y0 + h - 0.1
+                boxes(self.m, np.stack([m[:, 0], np.full(k + 1, (y0 + base + y1) / 2), -m[:, 1]], 1), (0.24, y1 - y0 - base, 0.14), heading=-np.arctan2(t[1], t[0]), color=tuple(v * 0.8 for v in wall))
+                if band:
+                    under, high, glow = band
+                    lo, hi = m[:-1] + t * 0.5, m[1:] - t * 0.5
+                    f = lambda v, y: np.stack([v[:, 0], np.full(k, y0 + h - under + y), -v[:, 1]], 1)
+                    quads(self.b, np.stack([f(lo, 0), f(hi, 0), f(hi, high), f(lo, high)], 1), color=(196, 200, 188), mat=CORRUGATED, light=glow / 1000, prog=WITH_POWER)
             if doors and L >= 0.9 * max(np.linalg.norm(np.roll(q, -1, 0) - q, axis=1)):
                 for i in range(doors):
                     m = a + t * L * (i + 0.5) / doors + o * 0.07

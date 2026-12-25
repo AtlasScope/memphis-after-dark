@@ -68,7 +68,7 @@ def comfort(p):
     deck = matte(150, 146, 138)
     lid(b, rect(-22.3, split, 23.1, 22.9), north, **deck)
     lid(b, rect(-22.3, -22.3, 23.1, split), south, **tone(deck, 0.96))
-    p.face((23.1, split), (-22.3, split)).wall(0, 45.4, north, south + 0.02, **white)
+    p.face((23.1, split), (-22.3, split)).wall(0, 45.4, north, south, **white)
     for f, h in ((p.face((-22.3, 22.9), (23.1, 22.9)), north), (p.face((23.1, 22.9), (23.1, split)), north), (p.face((-22.3, split), (-22.3, 22.9)), north),
                  (p.face((23.1, split), (23.1, -22.3)), south), (p.face((23.1, -22.3), (-22.3, -22.3)), south), (p.face((-22.3, -22.3), (-22.3, split)), south)):
         f.wall(0, f.L, h, top, **tone(white, 0.94))
@@ -77,8 +77,8 @@ def comfort(p):
     lid(b, rect(-17.2, -19.6, -9.8, -14.2), south + 0.06, color=(58, 152, 178), mat=GLASS, light=0.01, prog=WITH_POWER)
     lid(b, rect(-6.5, -21.0, 9.5, -13.8), south + 0.03, **matte(58, 92, 66))
     q = p.face((-7.2, -21.4), (9.6, -21.4))
-    q.blocks([(1.4 * k, 1.4 * (k + 1), south, south + 2.3) for k in range(0, 12, 2)], 0.03, -0.03, faces="fblr", **matte(44, 106, 78))
-    q.blocks([(1.4 * k, 1.4 * (k + 1), south, south + 2.3) for k in range(1, 12, 2)], 0.03, -0.03, faces="fblr", **matte(96, 150, 118))
+    q.blocks([(1.4 * k, 1.4 * (k + 1), south, south + 2.3) for k in range(0, 12, 2)], 0.03, -0.06, faces="fblrt", **matte(44, 106, 78))
+    q.blocks([(1.4 * k, 1.4 * (k + 1), south, south + 2.3) for k in range(1, 12, 2)], 0.03, -0.06, faces="fblrt", **matte(96, 150, 118))
     back = p.face((9.6, -21.34), (-7.2, -21.34))
     back.wall(0, back.L, south, south + 2.3, **matte(70, 126, 98))
     railing(d, [(-19.0, -13.0, south), (-8.2, -13.0, south), (-8.2, -20.9, south)], 1.1, 1.8, "bars", (224, 222, 216))
@@ -189,9 +189,11 @@ def claridge(p):
         f.run([(0, 0), (0.3, 0.1), (0.3, 0.3), (0.55, 0.5), (0.55, 0.66), (0, 0.8)], attic - 0.12, caps=(i == 1, i == 2), **terra)
         # Brick quoins at the ends of the shaft.
         h = np.arange(third + 0.5, belt - 0.5, 0.92)
-        f.blocks([(q, r, k, k + 0.46) for k in h for q, r in ((0, 0.62), (L - 0.62, L))], 0.05, 0.0, faces="ft", fine=True, **tone(wall, 1.1))
+        f.blocks([(q, r, k, k + 0.46) for k in h for q, r in ((0, 0.62), (L - 0.62, L))], 0.05, 0.0, faces="ftlr", fine=True, **tone(wall, 1.1))
         # Attic of 1960: metal and glass, set back a little.
-        f.win(0, L, attic, top - 0.5, 1, bays * 3, dict(w=w / 3 - 0.14, h=2.4, recess=0.05, mull=(0, 1.5), bar=0.06, frame=(120, 116, 110), use=FLATS, blinds=0.5), out=-0.15, **paint(92, 84, 78))
+        a, z = (0.0, L - 0.15) if i == 1 else (0.15, L)  # the two glass walls meet at the corner of the streets
+        f.blocks([(a, a, attic, top - 0.5)], 0.0, -0.15, faces="r", **side) if i == 1 else f.blocks([(z, z, attic, top - 0.5)], 0.0, -0.15, faces="l", **side)
+        f.win(a, z, attic, top - 0.5, 1, bays * 3, dict(w=w / 3 - 0.16, h=2.4, recess=0.05, mull=(0, 1.5), bar=0.06, frame=(120, 116, 110), use=FLATS, blinds=0.5), out=-0.15, **paint(92, 84, 78))
         f.blocks([(0, L, top - 0.5, top)], 0.05, -0.2, faces="ftb", **paint(120, 108, 98))
         if i == 2:  # canopy over the door on Adams Avenue
             f.blocks([(door - 4.2, door + 4.2, 4.2, 4.75)], 4.2, 0.0, faces="flrtb", **paint(224, 220, 210))

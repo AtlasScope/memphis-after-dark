@@ -31,6 +31,10 @@ NOT_HOUSES = ("871a", "ba4c", "5158", "3739", "8aee", "25c2", "f44b", "f8ad", "4
 NEW = {"fd34": (8.9, 8.9, "flat"), "ee2e": (8.3, 10.1, "hip"), "91a7": (8.3, 9.9, "hip"), "abfe": (7.0, 9.6, "hip")}
 DRAWN = {"abfe": [(-147.6, -936.4), (-137.4, -920.6), (-110.2, -936.6), (-128.4, -955.5), (-139.2, -951.4)]}
 
+# Roofs that the search below took for one: read from the survey by hand.
+READ = {"22b1f7f9": [dict(at=[-6.4, -8.0, 6.9, 6.0], eaves=8.5, ridge=13.2, kind="gable", along="u"), dict(at=[-14.5, -9.2, -6.3, 5.5], eaves=10.9, ridge=13.6, kind="gable", along="v"),
+                     dict(at=[0.3, -6.6, 13.2, 4.6], eaves=5.3, ridge=9.8, kind="gable", along="v")]}
+
 
 def table(name, columns, box, struct=True):
     """Rows of a parquet file whose bounds touch the box, with outlines in local metres."""
@@ -197,7 +201,7 @@ def main():
         else:
             tree = kind.at(e, n)[0] == 5
             known = ndimage.binary_opening(inside & (h > 2.1) & ~tree, np.ones((3, 3)))
-            parts, miss = rebuild(us, vs, h, known, inside & tree)
+            parts, miss = (READ[i[:8]], None) if i[:8] in READ else rebuild(us, vs, h, known, inside & tree)
         if not parts:
             print("nothing left of", i)
             continue

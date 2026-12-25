@@ -53,6 +53,12 @@ export interface TripPose {
 /** Metres from the camera to which wheels steer and trailers follow on their own line. */
 const FINE = 170
 const PLAIN = 700
+/** Metres on both sides of a place that say how sharply the road bends there, and how much of the corner that the road cuts
+ * off within them a long vehicle gives back, because its rear wheels need the room. */
+const SWING = 8
+/** After so many wheelbases a bend no longer shows in how a vehicle stands. */
+const FAR = 6
+const WIDE: Readonly<Record<number, number>> = { [MODEL.tractor]: 1, [MODEL.citybus]: 0.7, [MODEL.schoolbus]: 0.7, [MODEL.boxtruck]: 0.6, [MODEL.dump]: 0.6, [MODEL.parcel]: 0.3 }
 
 export class Core {
   readonly track: Track
@@ -277,36 +283,40 @@ export class Core {
     let py = y
     let pz = z
     let heading = Math.atan2(dx, -dz)
+    const swing = fine ? (WIDE[model] ?? 0) * Math.min(1, (FINE - Math.sqrt(d2)) / 40) : 0
     if (d2 < PLAIN * PLAIN) {
-      const from = heading
-      if (fine) {
-        state |= this.signal(seg, front, seed)
-        // Lanes are wide: nobody drives exactly in the middle, and whoever is slow keeps to the right
-        const aside = model >= MODEL.carriage ? 0.55 : 0.5 * (seed - 0.5) * (model >= MODEL.tractor ? 0.3 : 1)
-        px += Math.cos(heading) * aside
-        pz += Math.sin(heading) * aside
-      }
+      let from = heading
       // The rear axle: on a straight road behind the front one, in a bend on its own shorter way
       track.at(route, front - base, seg)
       let bx = track.x
       let bz = track.z
       const by = track.y
       if (fine) {
-        const ax = track.dx
-        const az = track.dz
-        const bend = Math.abs(dx * az - dz * ax) / Math.max(Math.hypot(dx, dz) * Math.hypot(ax, az), 1e-6)
-        track.at(route, front - 3.2 * base, seg)
-        const far = Math.abs(dx * track.dz - dz * track.dx) / Math.max(Math.hypot(dx, dz) * Math.hypot(track.dx, track.dz), 1e-6)
-        if (bend > 0.006 || far > 0.006) {
-          this.follow(route, front, base, seg)
+        state |= this.signal(seg, front, seed)
+        // Lanes are wide: nobody drives exactly in the middle, and whoever is slow keeps to the right
+        const aside = model >= MODEL.carriage ? 0.55 : 0.5 * (seed - 0.5) * (model >= MODEL.tractor ? 0.3 : 1)
+        const ox = Math.cos(heading) * aside
+        const oz = Math.sin(heading) * aside
+        if (this.bends(route, front, seg, base, FAR * base, swing > 0 ? SWING : 0)) {
+          // Steered along the bend itself, not along the short straight pieces of which it is made
+          this.lead(route, front - 1, seg, swing)
+          const ax = track.x
+          const az = track.z
+          this.lead(route, front + 1, track.seg, swing)
+          from = Math.atan2(track.x - ax, az - track.z)
+          if (swing > 0) {
+            this.lead(route, front, seg, swing)
+            px = track.x
+            pz = track.z
+          }
+          this.follow(route, front, base, seg, swing)
           bx = this.behind.x
           bz = this.behind.z
         }
-        const aside = Math.hypot(px - x, pz - z)
-        if (aside > 0) {
-          bx += px - x
-          bz += pz - z
-        }
+        px += ox
+        pz += oz
+        bx += ox
+        bz += oz
       }
       dx = px - bx
       dz = pz - bz
@@ -339,7 +349,7 @@ export class Core {
     }
     const slot = bodies.add(k, px, py, pz, heading, pitch, 0, steer, metres, kept.paint[k]!, model, state, fade, seed, dive, sway, mx, my, mz, speed)
     if (bus && this.sign) bodies.sign(slot, this.sign(w.id[k]!, s.t))
-    if (trailer) this.trail(slot, k, route, front, base, seg, trailer, d2, x, z, seed, state, fade, metres, mx, my, mz, speed)
+    if (trailer) this.trail(slot, k, route, front, base, seg, trailer, d2, swing, seed, state, fade, metres, mx, my, mz, speed)
   }
 
   /** Turn of the next bends within sight of the driver. One in six does not bother to signal. */
@@ -355,16 +365,63 @@ export class Core {
     return 0
   }
 
+  /**
+   * Where the front axle runs. A long vehicle keeps to the outside before a bend and in it, so that the wheels behind it miss
+   * the corner: away from the middle of its way over the next and the last `SWING` metres.
+   */
+  private lead(route: number, s: number, seg: number, swing: number): void {
+    const { track } = this
+    if (swing <= 0) {
+      track.at(route, s, seg)
+      return
+    }
+    track.at(route, s - SWING, seg)
+    let mx = track.x
+    let mz = track.z
+    track.at(route, s - SWING / 2, track.seg)
+    mx += 2 * track.x
+    mz += 2 * track.z
+    track.at(route, s + SWING / 2, track.seg)
+    mx += 2 * track.x
+    mz += 2 * track.z
+    track.at(route, s + SWING, track.seg)
+    mx += track.x
+    mz += track.z
+    track.at(route, s, track.seg)
+    track.x += swing * (track.x - (mx + 2 * track.x) / 8)
+    track.z += swing * (track.z - (mz + 2 * track.z) / 8)
+  }
+
+  /**
+   * Whether the way of a vehicle leaves the straight line through its front axle: at its rear axle, or so far behind it that
+   * the bend still shows in how it stands, or ahead where a long one begins to swing out.
+   */
+  private bends(route: number, front: number, seg: number, base: number, far: number, ahead: number): boolean {
+    const { track } = this
+    track.at(route, front, seg)
+    const { x, z } = track
+    const l = Math.max(Math.hypot(track.dx, track.dz), 1e-6)
+    const ux = track.dx / l
+    const uz = track.dz / l
+    track.at(route, front - base, seg)
+    if (Math.abs((track.x - x) * uz - (track.z - z) * ux) > 0.01) return true
+    track.at(route, front - far, track.seg)
+    if (Math.abs((track.x - x) * uz - (track.z - z) * ux) > 0.05) return true
+    if (ahead <= 0) return false
+    track.at(route, front + ahead, seg)
+    return Math.abs((track.x - x) * uz - (track.z - z) * ux) > 0.02
+  }
+
   /** Drags the rear axle behind the front one, from a place where the road was still straight for it. */
-  private follow(route: number, front: number, base: number, seg: number): void {
+  private follow(route: number, front: number, base: number, seg: number, swing: number): void {
     const { track, behind } = this
-    const steps = 12
-    const far = 3.6 * base
+    const steps = 20
+    const far = FAR * base
     track.at(route, front - far - base, seg)
     let bx = track.x
     let bz = track.z
     for (let i = 0; i <= steps; i++) {
-      track.at(route, front - far + (far * i) / steps, track.seg)
+      this.lead(route, front - far + (far * i) / steps, track.seg, swing)
       const ex = track.x - bx
       const ez = track.z - bz
       const f = 1 - base / Math.max(Math.hypot(ex, ez), 0.1)
@@ -375,7 +432,7 @@ export class Core {
     behind.z = bz
   }
 
-  private trail(slot: number, k: number, route: number, front: number, base: number, seg: number, trailer: number, d2: number, fx: number, fz: number, seed: number, state: number, fade: number, metres: number, mx: number, my: number, mz: number, speed: number): void {
+  private trail(slot: number, k: number, route: number, front: number, base: number, seg: number, trailer: number, d2: number, swing: number, seed: number, state: number, fade: number, metres: number, mx: number, my: number, mz: number, speed: number): void {
     const { track, behind } = this
     const { data } = this.bodies
     const info = this.info[trailer]!
@@ -395,11 +452,10 @@ export class Core {
     bx = track.x
     bz = track.z
     if (d2 < FINE * FINE * 2.2) {
-      const straight = Math.abs((hx - fx) * (bz - hz) - (hz - fz) * (bx - hx)) / (reach * arm)
-      if (straight > 0.004 || Math.abs(Math.hypot(bx - hx, bz - hz) - arm) > 0.05) {
-        // Coupling and trailer axles, step by step along the way they came
-        const far = 46
-        const steps = 22
+      // Coupling and trailer axles, step by step along the way they came
+      const far = 90
+      if (this.bends(route, front, seg, reach + arm, far, swing > 0 ? SWING : 0)) {
+        const steps = 40
         track.at(route, front - far - reach - arm, seg)
         bx = track.x
         bz = track.z
@@ -407,7 +463,7 @@ export class Core {
         let ax = track.x
         let az = track.z
         for (let i = 0; i <= steps; i++) {
-          track.at(route, front - far + (far * i) / steps, track.seg)
+          this.lead(route, front - far + (far * i) / steps, track.seg, swing)
           let ex = track.x - ax
           let ez = track.z - az
           let f = 1 - base / Math.max(Math.hypot(ex, ez), 0.1)

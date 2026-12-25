@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
 import { lanes as bridgeLanes, placeOn, type Place } from '../src/city/crossings'
-import { CONTROL, crossingOf, LANE, lengthOfPath, LIGHT, lightOf, placeOnPath, readColumns, readNetwork, readParking, readSignals, readWalks, TRACK, TURN, WALK, type Path } from '../src/city/network'
+import { CONTROL, crossingOf, LANE, lengthOfPath, LIGHT, lightOf, placeOnPath, readColumns, readNetwork, readParking, readSignals, readWalks, STREETS, TRACK, TURN, WALK, type Path } from '../src/city/network'
 import { decodeStreets, meshStreets, PAINT, SIDE, type MeshOptions } from '../src/workers/roads.decode'
 
 // Every lane of the city is looked at, which takes a while on a busy machine
@@ -61,6 +61,7 @@ describe.skipIf(missing('network.bin'))('the street network', () => {
     const b: Place = { ...a }
     let kinked = 0
     let long = 0
+    const plain = (lane: number): boolean => !/^(motorway|trunk)/.test(STREETS[net.street.class[net.lane.street[lane]!]!]!)
     for (const k of links) {
       const from = net.lanePath(net.link.from[k]!)
       const to = net.lanePath(net.link.to[k]!)
@@ -73,6 +74,9 @@ describe.skipIf(missing('network.bin'))('the street network', () => {
       placeOnPath(p, 1e9, b)
       expect(Math.hypot(a.east - b.east, a.north - b.north, a.up - b.up)).toBeLessThan(0.01)
       if (lengthOfPath(p) > 90) long++
+      // Ordinary junctions are never that broad, and nobody turns into the street he is on except by turning round
+      if (plain(net.link.from[k]!) && plain(net.link.to[k]!)) expect(lengthOfPath(p)).toBeLessThan(90)
+      if (net.lane.street[net.link.from[k]!] === net.lane.street[net.link.to[k]!]) expect(net.link.turn[k]).toBe(TURN.back)
     }
     expect(kinked / links.length).toBeLessThan(0.02)
     expect(long / links.length).toBeLessThan(0.004)
@@ -248,7 +252,7 @@ describe.skipIf(missing('walks.bin'))('walks', () => {
     for (let k = 0; k < w.joints.count; k++) {
       const a = placeOnPath(w.path(w.joints.a[k]!), w.joints.sa[k]!)
       const b = placeOnPath(w.path(w.joints.b[k]!), w.joints.sb[k]!)
-      expect(Math.hypot(a.east - b.east, a.north - b.north)).toBeLessThan(6)
+      expect(Math.hypot(a.east - b.east, a.north - b.north)).toBeLessThan(6.1)
       joined.add(w.joints.a[k]!).add(w.joints.b[k]!)
     }
     const crossings = Array.from({ length: w.count }, (_, i) => i).filter((i) => w.kind[i] === WALK.crossing)

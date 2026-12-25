@@ -5,7 +5,6 @@ The base follows three photographs of 25 July 2023 and lidar returns from the to
 """
 import numpy as np
 
-from arch import equipment
 from mesh_format import CONCRETE, CORRUGATED, MATTE, METAL, OFFICE, PAINT, SHOP, STONE
 
 from .parts import Site, bays, beacon, deck, middles, parapet
@@ -73,7 +72,7 @@ def tower(b, fine, s):
             w.moulds(fine, q, q + OPEN, h, shape, ends=False, color=SLAT if shape is panel else FIN)
             w.moulds(fine, q, q + OPEN, h, [(0.0, 0.0), (LIP, 0.0)], ends=False, color=SLAT, ao=0.45)
     ring = [(-16.6, -10.05), (38.8, -10.05), (38.8, 16.75), (-16.6, 16.75)]
-    deck(b, s, [(TOWER[0], TOWER[1]), (TOWER[2], TOWER[1]), (TOWER[2], TOWER[3]), (TOWER[0], TOWER[3])], 116.9, color=(176, 173, 164))
+    deck(b, s, [(TOWER[0], TOWER[1]), (TOWER[2], TOWER[1]), (TOWER[2], TOWER[3]), (TOWER[0], TOWER[3])], 116.9, color=(212, 209, 202))
     parapet(b, s, ring, 116.9, TOP - 116.9, thick=0.45, color=WALL, coping=FIN)
 
 
@@ -119,10 +118,15 @@ def roof(b, fine, s):
     for q in (-3.0, 3.0):
         p = s.at(u - 3.6, v + q, 135.0)
         fine.tube([p, (p[0], p[1] + 1.3, p[2])], 0.05, sides=5, color=(90, 92, 94), mat=PAINT)
-    s.box(b, 19.4, 0.4, 33.2, 10.0, 116.9, 123.6, color=(190, 186, 176), mat=CONCRETE)
-    s.box(b, 19.1, 0.1, 33.5, 10.3, 123.5, 123.9, skip=(), color=(212, 209, 200))
-    s.box(b, -10.0, -4.0, -4.2, 10.0, 116.9, 119.0, color=(170, 167, 158), mat=CONCRETE)
-    equipment(fine, s.rect(22, -9, 38, -1), s.y(116.9), seed=5, density=2.2, big=False)
+    stone, house = dict(color=(190, 186, 176), mat=CONCRETE), [(19.4, 0.4), (33.2, 0.4), (33.2, 10.0), (19.4, 10.0)]
+    for w in s.faces(19.4, 0.4, 33.2, 10.0).values():
+        w.wall(b, 0, w.length, 116.9, 124.4, **stone)
+    deck(b, s, house, 123.7, color=(208, 205, 198))
+    parapet(b, s, house, 123.7, 0.7, thick=0.35, coping=(212, 209, 200), **stone)
+    s.box(b, 33.2, 2.9, 37.4, 7.1, 116.9, 121.2, **stone)
+    s.box(b, 33.4, -9.2, 35.6, -6.6, 116.9, 119.0, color=(172, 174, 172), mat=PAINT)
+    s.box(b, -10.0, -4.0, -4.2, 10.0, 116.9, 119.0, color=(206, 203, 196), mat=PAINT)
+    s.box(b, -9.2, -9.2, -3.9, -4.1, 116.9, 117.05, color=(150, 134, 122), mat=MATTE)   # bare patch in the membrane, June 2025
     # Red lamps at the corners of the roof, the only light on the building; the screens above stay black (dusk photograph of 2022).
     for p in ((-16.1, 16.2), (-16.1, -9.5), (38.3, -9.5), (38.3, 16.2)):
         beacon(b, s, *p, 118.0)
@@ -237,7 +241,7 @@ def garage(b, fine, s):
     e.boxes(b, [(12.5, e.length, 3.86, 5.45, -0.3, 0.02), (12.5, e.length, 1.6, 3.14, -0.3, 0.02), (18.6, e.length, -2.2, 1.6, -0.3, 0.0)], skip="", color=(206, 202, 191), mat=CONCRETE)
     e.boxes(b, [(12.5, e.length, 3.14, 3.86, -0.3, 0.0)], color=(30, 38, 82), mat=PAINT)
     arc = [(35.4 + 16.57 * np.cos(t), -5.8 + 16.57 * np.sin(t)) for t in np.radians(np.linspace(-61, 1, 13))]
-    b.prism(s.polygon((33.0, -11.4), (33.0, -20.9), (41.5, -20.9), *arc, (51.9, -2.8), (42.6, -2.8), (42.6, -5.5), (42.2, -7.6), (41.2, -9.3), (39.5, -10.5), (36.8, -11.2)), s.y(20.5), s.y(20.8), bottom=True, color=(226, 225, 220), mat=PAINT)
+    b.prism(s.polygon((33.0, -11.4), (33.0, -20.9), (41.5, -20.9), *arc, (51.9, -2.8), (42.6, -2.8), (42.6, -5.5), (42.2, -7.6), (41.2, -9.3), (39.5, -10.5), (36.8, -11.2)), s.y(20.5), s.y(20.8), bottom=True, color=(192, 202, 208), mat=PAINT)
 
 
 def base(b, fine, s):
@@ -251,11 +255,10 @@ def base(b, fine, s):
     for u, v0, v1, z0, z1 in ((-46.35, -22.6, -16.6, FOOT, EDGE), (-45.55, -22.4, -16.6, -2.2, FOOT), (50.25, -13.2, -20.2, -2.2, EDGE)):
         s.face((u, v0), (u, v1)).wall(b, 0, abs(v1 - v0), z0, z1, color=(126, 118, 105), mat=CONCRETE, ao=0.5)
     garage(b, fine, s)
-    deck(b, s, [(-46.5, -22.6), (26.0, -22.6), (26.0, -20.2), (50.4, -20.2), (50.4, 22.0), (-46.5, 22.0)], 18.15, color=(150, 147, 139))
+    deck(b, s, [(-46.5, -22.6), (26.0, -22.6), (26.0, -20.2), (50.4, -20.2), (50.4, 22.0), (-46.5, 22.0)], 18.15, color=(148, 149, 150))
     s.box(b, -35.0, 2.0, -17.0, 9.0, 18.1, 19.5, color=(176, 173, 165), mat=CONCRETE)
     s.box(b, 4.5, -22.3, 20.0, -14.0, 18.1, 18.55, color=(160, 157, 150), mat=CONCRETE)
     s.box(b, -33.0, -7.6, -28.5, -3.6, 18.1, 20.7, color=(168, 166, 160), mat=PAINT)
-    equipment(fine, s.rect(-45, 11, -19, 21), s.y(18.15), seed=10, density=1.6, big=False)
     # The canopy over the entrance on Main Street.
     main.boxes(b, [(16.2, 29.4, 4.8, 5.25, 0.27, 4.4)], skip="", back=False, color=(214, 212, 205), mat=PAINT)
     main.boxes(b, [(16.2, 29.4, 4.78, 4.8, 0.27, 4.4)], skip="FLRT", color=(150, 147, 140), ao=0.6)

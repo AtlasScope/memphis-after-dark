@@ -114,7 +114,7 @@ def ends(b, fine, s, g):
     """Return walls beside the cores, each with one column of windows, and the cores themselves."""
     stone, line = dict(color=TAUPE, mat=CONCRETE), dict(color=STRIPE, mat=PAINT)
     z0 = HEAD - 20 * S
-    for v, (c0, c1) in ((VS, (-25.0, -20.3)), (VN, (22.8, 29.0))):
+    for v, (c0, c1) in ((VS, (-25.0, -19.1)), (VN, (22.9, 29.0))):
         foot = ROOF - 0.1 if v == VS else FOOT
         for x0, x1 in ((W0, -8.4), (2.7, E0)):
             w = s.face((x0, v), (x1, v)) if v == VS else s.face((x1, v), (x0, v))
@@ -171,11 +171,13 @@ def crown(b, fine, s, g):
     s.box(b, -7.0, -19.0, 2.0, 21.5, DECK, 78.25, color=(232, 230, 224), mat=MATTE)
     for u, v in ((-3.2, 12.0), (-1.4, 3.5), (-3.0, -7.5), (4.5, 8.0), (4.8, -11.0)):  # only small vents show in the imagery
         fine.lathe([(0.35, 0), (0.35, 0.5), (0.5, 0.55), (0.0, 0.8)], center=s.at(u, v, 78.25 if u < 2 else DECK), sides=8, color=(170, 172, 170), mat=PAINT)
-    for u, v, h in ((-3.0, 25.5, 91.5), (0.5, -23.0, 91.0)):  # aerials on the cores
-        p = s.at(u, v, 0)
-        b.tube([(p[0], s.y(84.4), p[2]), (p[0], s.y(h), p[2])], [0.07, 0.03], sides=5, color=(150, 152, 152), mat=PAINT)
-        for z in (h - 2.6, h - 1.9, h - 1.2):
-            fine.beam(s.at(u - 0.8, v, z), s.at(u + 0.8, v, z), 0.04, 0.04, color=(150, 152, 152), mat=PAINT)
+    # An aerial on either core, placed by the returns of 2017 and the photograph of February 2026.
+    look = dict(color=(120, 126, 134), mat=PAINT)
+    b.tube([s.at(-8.2, 23.05, 84.5), s.at(-8.2, 23.05, 88.6)], [0.08, 0.04], sides=5, **look)
+    for z, half in ((86.7, 1.0), (87.3, 0.9), (87.9, 0.8), (88.3, 0.55)):
+        fine.beam(s.at(-8.2, 23.05 - half, z), s.at(-8.2, 23.05 + half, z), 0.04, 0.04, **look)
+    b.tube([s.at(2.5, -19.3, z) for z in (84.4, 91.4)], [0.09, 0.08], sides=6, **look)
+    b.tube([s.at(2.5, -19.3, z) for z in (91.4, 92.6, 93.3)], [0.14, 0.12, 0.03], sides=6, **look)
 
 
 def podium(b, fine, s, g):

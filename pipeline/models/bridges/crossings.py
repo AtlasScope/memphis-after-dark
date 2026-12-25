@@ -4,8 +4,9 @@ import json
 import numpy as np
 
 from . import lines as L
+from .kit import unit
 from .lines import smooth
-from .mud import BEAM
+from .mud import BEAM, WALLS
 
 
 def thin(p, tol=0.03):
@@ -194,11 +195,14 @@ def build(path):
     trail = smooth(np.concatenate([L.bluff_path()[:-1, 0], walk, west, L.loop_path()[1:, 0]]), 3.0, 1.0)
     mud = L.monorail()
     t = L.right_of(L.directions(mud[:, 0]))
+    out = lambda c, a, b: np.vstack([c[0] - unit(c[1] - c[0]) * a, c, c[-1] + unit(c[-1] - c[-2]) * b])
     paths = [
         {"id": "big-river-crossing", "bridge": "harahan", "width": 3.1, "points": rows(trail)},
-        {"id": "mud-island-walkway", "bridge": "mud_island", "width": 5.6, "points": rows(mud[:, 0], 0.02)},
+        {"id": "mud-island-walkway", "bridge": "mud_island", "width": 5.6, "points": rows(out(mud[:, 0], *WALLS), 0.02)},
     ]
-    trams = [{"id": f"tram-{i + 1}", "bridge": "mud_island", "points": rows(mud[:, 0] + t * o - [0, 1.2, 0], 0.02)} for i, o in enumerate((BEAM, -BEAM))]
+    # The beams of the tram run on into both stations
+    beams = [out(mud[:, 0] + t * o - [0, 1.2, 0], 23, 23) for o in (BEAM, -BEAM)]
+    trams = [{"id": f"tram-{i + 1}", "bridge": "mud_island", "points": rows(c, 0.02)} for i, c in enumerate(beams)]
     out = {
         "note": "Lines on the river bridges in metres east, north and above the zero of the Memphis gauge, in the direction of travel. Tracks run from Memphis to Arkansas at the top of the rails. Made by pipeline/models/bridges.py.",
         "lanes": lanes, "tracks": tracks, "paths": paths, "trams": trams, "spans": spans(),
@@ -208,25 +212,35 @@ def build(path):
     return len(text)
 
 
+# Room for boats in the main channel by the Coast Guard's Light List, volume V, 2024: number of the entry, feet above the
+# zero of the Memphis gauge, feet from pier to pier. On the three old bridges the steel in lidar agrees to 0.2 feet. The
+# tie girders of the M Bridge hang nine feet above its figure, which is the record flood plus sixty feet to the inch
+LIGHT_LIST = {"hernando_de_soto": (10255, 108.7, 870), "harahan": (10305, 108.3, 770), "frisco": (10310, 109.0, 770), "memphis_arkansas": (10315, 112.8, 770)}
+
+
 def spans():
     """Lowest steel over the water, span by span. It is measured on the structure; the river below it moves."""
     out = []
 
-    def add(bridge, name, a, b, low, channel, basis):
-        out.append({"bridge": bridge, "name": name, "from": a, "to": b, "low": low, "channel": channel, "basis": basis})
+    def add(bridge, name, a, b, low, channel, basis, main=False):
+        o = {"bridge": bridge, "name": name, "from": a, "to": b, "low": low, "channel": channel, "basis": basis}
+        if main:
+            entry, feet, wide = LIGHT_LIST[bridge]
+            o["official"] = {"entry": entry, "feet": feet, "wide": wide}
+        out.append(o)
 
     flat = lambda p: [round(float(p[0]), 1), round(float(-p[2]), 1)]
     n = -L.MEDIAN
     board = L.M["clearance_boards"][0]
-    low = round(board["Y"] + int(board["text"]) * 0.3048, 2)  # the board marked 50 hangs 50 feet below the steel
-    add("hernando_de_soto", "west arch", [L.PIER_A, n], [L.PIER_B, n], low, True, "clearance boards on the pier, photo and lidar")
-    add("hernando_de_soto", "east arch", [L.PIER_B, n], [L.PIER_C, n], low, True, "clearance boards on the pier, photo and lidar")
+    low = round(board["Y"] + int(board["text"]) * 0.3048, 2)  # the same height as the lower side of the tie girders in lidar
+    add("hernando_de_soto", "west arch", [L.PIER_A, n], [L.PIER_B, n], low, True, "lower side of the tie girders in lidar", True)
+    add("hernando_de_soto", "east arch", [L.PIER_B, n], [L.PIER_C, n], low, True, "lower side of the tie girders in lidar", True)
     for key, v, names in (("harahan", 39.1, "bottom"), ("frisco", -21.8, "bottom"), ("memphis_arkansas", -82.8, "bottom")):
         s = L.S[key]
         y = [min(m[1], m[4]) for g in s["members"] if g["name"].startswith("bottom_chord") or g["name"] == "floorbeams" for m in g["members"]]
         depth = max(s["sections"][g["section"]]["d"] for g in s["members"] if g["name"].startswith("bottom_chord"))
         # The chords of the youngest of the three hang where its diagonals meet; see settle() in lines.py
-        basis = "bottom chord where the diagonals in lidar meet, less half its depth; published: 112 feet" if key == "memphis_arkansas" else "bottom chord in lidar less half its depth"
+        basis = "bottom chord where the diagonals in lidar meet, less half its depth" if key == "memphis_arkansas" else "bottom chord in lidar less half its depth"
         piers = s["frame"]["pier_u"]
         for i in range(3):
             a, b = piers[i], piers[i + 1]
@@ -240,10 +254,10 @@ def spans():
                     if a + 15 < u < b - 15:
                         near.append(min(m[1], m[4]) - d)
             low = min(near) if near else min(y) - depth / 2
-            add(key, ("east", "middle", "west")[i] + " span", flat(L.uv(a, v)), flat(L.uv(b, v)), round(float(low), 2), i < 2, basis)
+            add(key, ("east", "middle", "west")[i] + " span", flat(L.uv(a, v)), flat(L.uv(b, v)), round(float(low), 2), i < 2, basis, i == 0)
     m = L.S["mud_island"]
     p = L.monorail()[:, 0]
     s = L.along(p[:, None])
     q = lambda d: [round(float(np.interp(d, s, p[:, 0])), 1), round(float(-np.interp(d, s, p[:, 2])), 1)]
-    add("mud_island", "harbour span", q(109.2), q(203.7), 29.2, False, "underside of the suspended cars, estimated")
+    add("mud_island", "harbour span", q(109.2), q(203.7), 29.12, False, "underside of the suspended cars, from a photograph with the brackets above them as the ruler")
     return out

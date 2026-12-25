@@ -35,6 +35,20 @@ def facing(b, q, to, **kw):
     b.flat(q if n @ np.asarray(to, float) >= 0 else q[::-1], [tuple(range(len(q)))], **kw)
 
 
+def plank(b, q, to, color, number):
+    """One board of four corners, its grain along the longer side."""
+    q = np.asarray(q, float)
+    n = np.cross(q[1] - q[0], q[2] - q[0])
+    n /= np.linalg.norm(n)
+    if n @ np.asarray(to, float) < 0:
+        q, n = q[::-1], -n
+    a, c = np.linalg.norm(q[1] - q[0]), np.linalg.norm(q[2] - q[1])
+    long, wide = np.array([0, a, a, 0]), np.array([0, 0, 1, 1]) * 0.1 + 0.02
+    if a < c:
+        long, wide = np.array([0, 0, c, c]), np.array([0, 1, 1, 0]) * 0.1 + 0.02
+    b.add(q, np.tile(n, (4, 1)), [(0, 1, 2), (0, 2, 3)], color=color, mat=WOOD, uv=np.stack([long + 2.6 * (number % 23), wide + 0.14 * (number % 31)], 1))
+
+
 def both(b, q, **kw):
     q = np.asarray(q, float)
     b.flat(q, [tuple(range(len(q)))], **kw)
@@ -68,7 +82,7 @@ def tower(yd):
     at = lambda deg, r, h: yd.at(s0 - r * np.sin(np.radians(deg)), g + h, o0 + r * np.cos(np.radians(deg)))
     away = lambda deg: at(deg, 1.0, 0.0) - at(deg, 0.0, 0.0)
     up, core, rim, inner, drum = np.array([0.0, 1.0, 0.0]), 0.7, 1.6, 0.92, 1.55
-    metal, wood = {"color": (122, 124, 119), "mat": MATTE}, {"color": OLD_WOOD, "mat": WOOD}
+    metal, wood = {"color": (122, 124, 119), "mat": MATTE}, {"color": OLD_WOOD, "mat": MATTE}
     b.lathe([(core, -0.5), (core, 3.35)], center=at(0, 0, 0), sides=14, smooth=False, **metal)
     rng = np.random.default_rng(31)
     for k in range(14):
@@ -83,15 +97,15 @@ def tower(yd):
     for a0, a1 in zip(steps, steps[1:]):
         h0, h1, mid = ramp(a0), ramp(a1), (a0 + a1) / 2
         facing(b, [at(a0, core, h0), at(a0, rim, h0), at(a1, rim, h1), at(a1, core, h1)], up, **wood)
-        facing(b, [at(a0, core, h0 - 0.09), at(a0, rim, h0 - 0.09), at(a1, rim, h1 - 0.09), at(a1, core, h1 - 0.09)], -up, color=(62, 58, 50), mat=WOOD, ao=0.6)
+        facing(b, [at(a0, core, h0 - 0.09), at(a0, rim, h0 - 0.09), at(a1, rim, h1 - 0.09), at(a1, core, h1 - 0.09)], -up, color=(62, 58, 50), mat=MATTE, ao=0.6)
         edge = [at(a0, rim, h0 - 0.13), at(a1, rim, h1 - 0.13), at(a1, rim, h1 + 0.07), at(a0, rim, h0 + 0.07)]
-        facing(b, edge, away(mid), color=MOSS, mat=WOOD)
-        facing(b, edge, -away(mid), color=MOSS, mat=WOOD)
+        facing(b, edge, away(mid), color=MOSS, mat=MATTE)
+        facing(b, edge, -away(mid), color=MOSS, mat=MATTE)
     n = 72
     for k in range(n):
         a0, a1 = 80 + 550 * k / n, 80 + 550 * (k + 0.86) / n
         tone = np.array(OLD_WOOD) * rng.uniform(0.8, 1.35) + rng.uniform(-6, 6, 3)
-        facing(f, [at(a0, core, ramp(a0) + 0.022), at(a0, rim, ramp(a0) + 0.022), at(a1, rim, ramp(a1) + 0.022), at(a1, core, ramp(a1) + 0.022)], up, color=np.clip(tone, 30, 200), mat=WOOD)
+        plank(f, [at(a0, core, ramp(a0) + 0.022), at(a0, rim, ramp(a0) + 0.022), at(a1, rim, ramp(a1) + 0.022), at(a1, core, ramp(a1) + 0.022)], up, np.clip(tone, 30, 200), k)
     # Platform: wide towards the deck, narrow where the ramp comes up behind it
     ring = [(a, drum) for a in np.linspace(-100, 95, 16)] + [(a, inner) for a in np.linspace(95, 260, 10)]
     floor_ = shapely.Polygon([at(a, r, 0)[[0, 2]] * [1, -1] for a, r in ring]).buffer(0)
@@ -104,7 +118,7 @@ def tower(yd):
         out = out if out @ (p + q - 2 * at(0, 0, 0)) > 0 else -out
         side = [p + up * 3.2, q + up * 3.2, q + up * 4.2, p + up * 4.2]
         facing(b, side, out, **wood)
-        facing(b, side, -out, color=(84, 76, 62), mat=WOOD)
+        facing(b, side, -out, color=(84, 76, 62), mat=MATTE)
         out /= np.linalg.norm(out)
         long = np.linalg.norm(q - p)
         m = max(1, round(long / 0.145))
@@ -112,17 +126,17 @@ def tower(yd):
             u, v = p + (q - p) * (k + 0.05) / m, p + (q - p) * (k + 0.95) / m
             tone = np.array(OLD_WOOD) * rng.uniform(0.82, 1.3) + rng.uniform(-5, 5, 3)
             top = 4.22 + rng.uniform(-0.02, 0.02)
-            facing(f, [u + out * 0.022 + up * 3.42, v + out * 0.022 + up * 3.42, v + out * 0.022 + up * top, u + out * 0.022 + up * top], out, color=np.clip(tone, 30, 200), mat=WOOD)
-        facing(f, [p + out * 0.045 + up * 3.18, q + out * 0.045 + up * 3.18, q + out * 0.045 + up * 3.42, p + out * 0.045 + up * 3.42], out, color=MOSS, mat=WOOD)
-        facing(f, [p - out * 0.05 + up * 4.24, q - out * 0.05 + up * 4.24, q + out * 0.06 + up * 4.24, p + out * 0.06 + up * 4.24], up, color=MOSS, mat=WOOD)
-        facing(f, [p + out * 0.06 + up * 4.18, q + out * 0.06 + up * 4.18, q + out * 0.06 + up * 4.24, p + out * 0.06 + up * 4.24], out, color=MOSS, mat=WOOD)
+            plank(f, [u + out * 0.022 + up * 3.42, v + out * 0.022 + up * 3.42, v + out * 0.022 + up * top, u + out * 0.022 + up * top], out, np.clip(tone, 30, 200), int(rng.integers(700)))
+        facing(f, [p + out * 0.045 + up * 3.18, q + out * 0.045 + up * 3.18, q + out * 0.045 + up * 3.42, p + out * 0.045 + up * 3.42], out, color=MOSS, mat=MATTE)
+        facing(f, [p - out * 0.05 + up * 4.24, q - out * 0.05 + up * 4.24, q + out * 0.06 + up * 4.24, p + out * 0.06 + up * 4.24], up, color=MOSS, mat=MATTE)
+        facing(f, [p + out * 0.06 + up * 4.18, q + out * 0.06 + up * 4.18, q + out * 0.06 + up * 4.24, p + out * 0.06 + up * 4.24], out, color=MOSS, mat=MATTE)
     for a in np.arange(30, 390, 60):
-        b.beam(at(a, 0.8, 3.44), at(a, 0.8, 5.3), 0.13, 0.13, color=(76, 64, 50), mat=WOOD)
+        b.beam(at(a, 0.8, 3.44), at(a, 0.8, 5.3), 0.13, 0.13, color=(76, 64, 50), mat=MATTE)
     # The hat: a pale rim and shingles
     hat = at(0, 0, 0)
     b.lathe([(1.33, 4.98), (1.36, 5.2)], center=hat, sides=18, color=(196, 188, 172), mat=PAINT)
     b.lathe([(1.36, 5.2), (0.86, 5.78), (0.42, 6.34), (0.0, 6.74)], center=hat, sides=18, smooth=False, color=(96, 70, 56), mat=MATTE)
-    b.lathe([(0.0, 5.72), (1.33, 4.98)], center=hat, sides=18, color=(58, 54, 48), mat=WOOD)
+    b.lathe([(0.0, 5.72), (1.33, 4.98)], center=hat, sides=18, color=(58, 54, 48), mat=MATTE)
     rows = np.linspace(0, 1, 10)
     for u, v in zip(rows, rows[1:]):
         r0, r1, h0, h1 = 1.38 * (1 - u), 1.38 * (1 - v), 5.19 + 1.56 * u, 5.19 + 1.56 * v
@@ -156,7 +170,7 @@ def tower(yd):
 def pickets(yd, b, p, q, y, h, color, gap=0.16):
     """Wooden railing of flat pickets between two points of the plan."""
     w = yd.wall(p, q)
-    L, kw = w.length, {"color": color, "mat": WOOD}
+    L, kw = w.length, {"color": color, "mat": MATTE}
     w.box(b, 0, L, y + h - 0.09, y + h, -0.03, 0.03, skip=(), **kw)
     w.box(b, 0, L, y + 0.08, y + 0.16, -0.03, 0.03, skip=(), **kw)
     n = max(1, round(L / gap))
@@ -208,15 +222,15 @@ def portico(yd):
     rail = yd.wall((30.27, -24.2), (30.27, -16.25))
     rail.box(b, 0, rail.length, 4.28, 4.39, -0.04, 0.04, skip=(), **wood)
     for o in (-23.6, -20.3, -17.0):
-        b.beam(yd.at(WALL, 2.35, o), yd.at(30.32, 3.3, o), 0.12, 0.12, color=(66, 52, 40), mat=WOOD)
-        b.beam(yd.at(30.33, g - 0.4, o + 0.9), yd.at(30.33, 3.3, o + 0.9), 0.13, 0.13, color=(48, 50, 46), mat=WOOD)
+        b.beam(yd.at(WALL, 2.35, o), yd.at(30.32, 3.3, o), 0.12, 0.12, color=(66, 52, 40), mat=MATTE)
+        b.beam(yd.at(30.33, g - 0.4, o + 0.9), yd.at(30.33, 3.3, o + 0.9), 0.13, 0.13, color=(48, 50, 46), mat=MATTE)
     for i in range(2):  # two rows of old bars, no two of them alike
         fence(f, bl, [yd.plan(30.42 + 0.1 * i, o) + bl.origin for o in (-24.6, -20.2, -15.9)], h=2.2 - 0.18 * i, posts=1.5, step=0.125 + 0.03 * i, color=(28, 26, 24))
     glow = Sign("silky_pen", HOUSE, "night")
     for o in (-22.9, -20.1, -17.3):
         q = yd.world(30.75, 3.12, o)
-        glow.tube([q], "amber", 0.03)
-        glow.lamp(q - [0, 0.05, 0], 420, "amber", np.array([0.0, -1.0, 0.0]) - 0.2 * p.face)
+        glow.tube([q], "yellow", 0.03)
+        glow.lamp(q - [0, 0.05, 0], 380, "yellow", np.array([0.0, -1.0, 0.0]) - 0.2 * p.face)
         f.lathe([(0.09, 0.02), (0.03, 0.1), (0.0, 0.1)], center=yd.at(30.75, 3.14, o), sides=6, color=BLACK, mat=METAL)
     glow.floor = yd.fr.y
     yd.lights.append(glow)
@@ -247,32 +261,33 @@ def goat_house(yd):
 # The pen -------------------------------------------------------------------------------------------------------------
 def pen(yd):
     b, f, bl = yd.bl.m, yd.bl.f, yd.bl
-    mottled(b, yd, PEN, (148, 124, 82), (88, 70, 46), 0.9, 5, MATTE, lambda s, o: 0.055)
+    mottled(b, yd, PEN, (150, 126, 84), (100, 80, 54), 0.9, 5, TURF, lambda s, o: 0.055)
     rng = np.random.default_rng(6)
-    for _ in range(900):  # single straws
+    for _ in range(1500):  # single straws
         s, o = rng.uniform(24.3, WALL), rng.uniform(-28.4, -13.5)
         if not PEN.contains(shapely.Point(s, o)):
             continue
-        a, l = rng.uniform(0, np.pi), rng.uniform(0.09, 0.2)
-        d, w = np.array([np.cos(a), np.sin(a)]) * l, np.array([-np.sin(a), np.cos(a)]) * 0.006
+        a, l = rng.uniform(0, np.pi), rng.uniform(0.04, 0.11)
+        d, w = np.array([np.cos(a), np.sin(a)]) * l, np.array([-np.sin(a), np.cos(a)]) * 0.0035
         h = yd.ground(s, o) + 0.062
         q = [yd.at(s + x, h + e, o + y) for x, y, e in ((-d[0] - w[0], -d[1] - w[1], 0), (d[0] - w[0], d[1] - w[1], 0.012), (d[0] + w[0], d[1] + w[1], 0.012), (-d[0] + w[0], -d[1] + w[1], 0))]
-        facing(f, q, (0, 1, 0), color=np.array((196, 168, 112)) * rng.uniform(0.6, 1.12), mat=MATTE)
+        facing(f, q, (0, 1, 0), color=np.array((186, 158, 106)) * rng.uniform(0.6, 1.12), mat=MATTE)
     for s, o, r, a in ((26.35, -16.6, 0.34, 20), (26.0, -15.9, 0.3, 50), (26.75, -17.25, 0.32, 80), (25.8, -16.7, 0.26, 10), (26.3, -15.2, 0.3, 65)):
         q = [yd.at(s + r * np.cos(np.radians(a + k)), yd.ground(s, o) + 0.085, o + 0.7 * r * np.sin(np.radians(a + k))) for k in (45, 135, 225, 315)]
         facing(f, q, (0, 1, 0), color=(92, 92, 92), mat=CONCRETE)
-    mottled(b, yd, GRASS, (62, 96, 40), (42, 72, 30), 1.3, 8, TURF, lambda s, o: 0.055)
+    mottled(b, yd, GRASS, (66, 98, 44), (48, 78, 34), 1.3, 8, PLANTING, lambda s, o: 0.055)
     ring = np.array(PEN.exterior.coords)
     line = ring[[0, 1, 2, 3, 4, 5, 6]]
     fence(f, bl, [yd.plan(*q) + bl.origin for q in line], h=1.18, posts=1.8)
     for s, o in ((25.3, -13.4), (28.0, -13.4)):  # gate posts
-        yd.wall((s - 0.5, o), (s + 0.5, o)).box(f, 0.42, 0.58, -0.4, 1.5, -0.08, 0.08, skip=(), color=(72, 64, 52), mat=WOOD)
+        yd.wall((s - 0.5, o), (s + 0.5, o)).box(f, 0.42, 0.58, -0.4, 1.5, -0.08, 0.08, skip=(), color=(72, 64, 52), mat=MATTE)
     # Low evergreens inside the fence
     for k in range(15):
         t = (k + 0.5) / 15
         q = np.array([np.interp(t, (0, 0.35, 0.65, 1), (24.95, 24.65, 24.85, 26.4)), np.interp(t, (0, 0.35, 0.65, 1), (-16.4, -20.4, -24.0, -26.6))]) + rng.uniform(-0.12, 0.12, 2)
         r, h = rng.uniform(0.26, 0.42), rng.uniform(0.35, 0.62)
         f.lathe([(r * 0.7, 0.0), (r, h * 0.35), (r * 0.8, h * 0.8), (r * 0.3, h), (0.0, h * 1.02)], center=yd.at(q[0], yd.ground(*q), q[1]), sides=8, color=np.array((58, 74, 42)) * rng.uniform(0.8, 1.15), mat=PLANTING)
+        f.uv[-1] = f.uv[-1] + 1950  # leaves instead of a smooth cushion, see solid.frag.glsl
     f.lathe([(0.17, 0.0), (0.23, 0.24), (0.21, 0.24), (0.16, 0.05), (0.0, 0.05)], center=yd.at(28.9, yd.ground(28.9, -23.6) + 0.05, -23.6), sides=10, color=(34, 34, 34), mat=PAINT)
     cannon(yd, 27.5, -21.8)
 
@@ -416,7 +431,7 @@ def star(yd):
     b.tube([yd.at(s, 4.4, o), c], 0.05, sides=8, color=(206, 206, 200), mat=PAINT)
     f.lathe([(0.2, 0.0), (0.2, 0.03), (0.09, 0.06), (0.09, 0.2)], center=yd.at(s, g, o), sides=10, color=(170, 170, 164), mat=PAINT)
     b.lathe([(0.0, -0.16), (0.12, -0.1), (0.16, 0.0), (0.12, 0.1), (0.0, 0.16)], center=c, sides=10, color=(150, 150, 146), mat=PAINT)
-    glow = Sign("silky_star", HOUSE, "dusk", lift=0.12)
+    glow = Sign("silky_star", HOUSE, "dusk", lift=0.05)
     n = 60
     for k in range(n):
         y = 1 - 2 * (k + 0.5) / n
@@ -477,11 +492,15 @@ def painted_wall(yd):
     """The neighbour's side wall: brick, further north red paint and a framed advertisement for stout."""
     f = yd.bl.f
     w = yd.wall((WALL, -25.4), (WALL, -1.95))
+    paint = w.part(0.0, w.length, 0.02)  # the light on it lies before the letters
     x = lambda o: o + 25.4
     red, y1 = (142, 56, 46), 6.62
     w.sheet(f, rect(x(-14.2), -0.4, x(-2.0), y1), 0.012, color=red, mat=PAINT)
-    LIT.append((w, [], (150, 100, 78), True, 0.0, y1))
     a, c, y0, y2 = x(-9.3), x(-5.3), 0.95, 5.4
+    brick, sign = rect(-1, -1, x(-14.2), 8), rect(a, y0, c, y2)
+    LIT.append((w, [rect(x(-14.2), -1, 30, 8)], (150, 100, 78), True, 0.0, y1))
+    LIT.append((paint, [brick, sign], red, False, 0.0, y1))
+    LIT.append((paint, [brick, rect(x(-14.2), -1, a, 8), rect(c, -1, 30, 8), rect(a, -1, c, y0), rect(a, y2, c, 8)], (84, 76, 58), False, 0.0, y1))
     w.sheet(f, rect(a, y0, c, y2), 0.018, color=(198, 176, 74), mat=PAINT)
     w.sheet(f, rect(a + 0.22, y0 + 0.22, a + 1.55, y2 - 0.22), 0.022, color=(58, 60, 66), mat=PAINT)
     w.sheet(f, rect(a + 1.55, y0 + 0.22, c - 0.22, y2 - 0.22), 0.022, color=(34, 42, 54), mat=PAINT)
@@ -499,13 +518,12 @@ def build(yd):
     portico(yd)
     goat_house(yd)
     goats(yd)
-    glow = Sign("silky_palms", HOUSE, "dusk", lift=0.35)
+    glow = Sign("silky_palms", HOUSE, "dusk", lift=0.05)
     for k, (s, o, lit) in enumerate(PALMS):
         palm(yd, s, o, lit, glow, 40 + k)
     glow.floor = yd.fr.y
     star(yd)
     deck(yd)
-    painted_wall(yd)
     P = lambda s, o: [float(v) for v in yd.plan(s, o) + yd.bl.origin]
     s, o = TOWER
     yd.bl.place("silky_goats", "Goat tower at Silky O'Sullivan's", "The bar keeps live goats, and this winding ramp is theirs. A board warns of diving ones.", ring=[P(s + 1.7 * np.cos(a), o + 1.7 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 9)[:-1]], top=6.8, base=yd.fr.y)

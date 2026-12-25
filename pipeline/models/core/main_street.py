@@ -42,9 +42,9 @@ def kress(p):
             E.blocks([(q + w * i + 0.17, q + w * (i + 1) - 0.17, y + h0, y + h1) for i in range(n) for h0, h1 in ((0.0, 0.09), (0.86, 0.98))], -0.38, -0.5, faces="ftb", **gold)
             SHIELD.press(d, E, [q + w * (i + 0.5) for i in range(n)], y + 0.12, -0.49, 0.72)
         E.blocks([(q, r, eave - 0.35, eave), (q, r, eave - 0.02, eave + 0.01)], [-0.1, 0.0], [-0.5, -0.1], faces="fb", **cream)
-        E.shop(q, r, foot, depth=0.7, bulk=0.55, transom=1.1, lights=3 if k != 1 else 4, door=((q + r) / 2, 2.3) if k == 1 else None, frame=(120, 92, 54), stall=dict(color=(58, 62, 60), mat=STONE), reveal=cream, use=HOTEL, number="9")
+        E.shop(q, r, foot, depth=0.7, bulk=0.55, transom=1.1, lights=3 if k != 1 else 4, door=((q + r) / 2, 2.3) if k == 1 else None, frame=(120, 92, 54), stall=dict(color=(58, 62, 60), mat=STONE), reveal=cream, use=HOTEL + ONE_ROOM, number="9")
     # Sign band and the two gilt lines that run round it.
-    E.blocks([(0, E.L, foot, sill)], 0.05, -0.5, faces="fb", **cream)
+    E.blocks([(0, E.L, foot, sill)], 0.05, -0.5, faces="ftb", **cream)
     E.run([(0, 0), (0.12, 0.02), (0.2, 0.1), (0.2, 0.2), (0.06, 0.26), (0, 0.26)], foot - 0.02, out=0.05, **gold)
     E.run([(0, 0), (0.16, 0.06), (0.16, 0.16), (0, 0.2)], sill - 0.18, out=0.05, **gold)
     ROSE.press(d, E, E.row(0.62), (foot + sill) / 2 + 0.02, 0.05, 0.2)
@@ -54,7 +54,7 @@ def kress(p):
     BULB.press(d, E, E.row(0.75), eave + 0.5, 0.36, 1.0)
     ROSE.press(d, E, E.row(1.5), eave - 0.22, 0.0, 0.17)
     # Parapet: panels pierced like a balustrade between the piers that run through.
-    for q, r in ((0.9, mid[0] - 0.5), (mid[1] + 0.5, E.L - 0.9)):
+    for q, r in ((0.9, mid[0] + 0.02), (mid[1] - 0.02, E.L - 0.9)):
         E.blocks([(q, r, eave + 0.9, top + 0.15)], -0.05, -0.4, faces="fti", **cream)
         crest(E, eave + 1.2, "arch", -0.045, tall=0.8, step=0.42, wide=0.17, s0=q + 0.15, s1=r - 0.15, look=cream)
         E.run([(0, 0), (0.12, 0.05), (0.12, 0.2), (-0.35, 0.2)], top - 0.05, q, r, out=-0.05, **cream)
@@ -133,6 +133,7 @@ def porter(p):
                 if q == 11 or q in rows:
                     if q > run_from:
                         f.win(c - 1.45, c + 1.45, fl(run_from), fl(q), q - run_from, 1, opening | dict(lift=0.1), out=-0.35, **tan)
+                        f.blocks([(c - 1.45, c + 1.45, fl(q), fl(q))], 0.0, -0.35, faces="b", **red)
                     if q in rows:
                         f.blocks([(c - 1.45, c + 1.45, fl(q), fl(q + 1))], 0.0, -0.35, faces="tb", **red)
                         arches(f, [c], 2.5, fl(q) + 2.0, fl(q), fl(q + 1), fl(q) + 0.55, 0.35, red, dict(mull=(2, 3), bar=0.06, frame=(70, 52, 44), use=FLATS, color=tan["color"], blinds=0.4), (0.24, 0.1, tan), 1.2, c - 1.45, c + 1.45, 8, tan)
@@ -299,7 +300,7 @@ def springhill(p):
         w = L / n
         g.blocks([(w * k - (0.45 if k else 0), w * k + (0.45 if k < n else 0), gd - 1, first) for k in range(n + 1)], 0.0, -0.4, faces="flr", **base)
         for k in range(n):
-            g.shop(w * k + 0.45, w * (k + 1) - 0.45, first - 0.7, 0.4, 0.4, 0.7, 3, ((k + 0.5) * w, 1.9) if k == 1 else None, (228, 226, 220), base, base, use=HOTEL)
+            g.shop(w * k + 0.45, w * (k + 1) - 0.45, first - 0.7, 0.4, 0.4, 0.7, 3, ((k + 0.5) * w, 1.9) if k == 1 else None, (228, 226, 220), base, base, use=HOTEL + ONE_ROOM)
         g.blocks([(0, L, first - 0.7, first)], 0.0, -0.4, faces="fb", **base)
         g.run([(0, 0), (0.12, 0), (0.12, 0.28), (0, 0.32)], first - 0.1, **trim)
     for f in (S, E, N, W):
@@ -347,10 +348,11 @@ def main10(p):
     W.blocks([(q - 0.1, r + 0.1, 7.6, 8.4) for q, r in ((0, m0 + 0.75), (line[3] - 0.85, line[3] + 0.85), (line[6] - 0.75, W.L))], 0.12, -0.2, **granite)
     IONIC.press(b, W, [line[k] for k in (1, 2, 4, 5)], 0.75, -0.62)
     W.blocks([(line[k] - 0.72, line[k] + 0.72, g - 1, 0.75) for k in (1, 2, 4, 5)], 0.12, -1.0, faces="flrt", **granite)
+    W.blocks([(line[k] - 0.42, line[k] + 0.42, 0.7, 8.4) for k in (1, 2, 4, 5)], -1.0, faces="f", **granite)  # the wall behind them
     for k, c in enumerate(mid):
         q, r = line[k] + (0.75 if k == 0 else 0.85 if k == 3 else 0.42), line[k + 1] - (0.75 if k == 5 else 0.85 if k == 2 else 0.42)
         door = (c, 2.0) if k in (2, 3) else None
-        W.sub(0, W.L, -1.0).shop(q, r, 4.3, 0.12, 0.5, 0.9, 2, door, (62, 56, 50), stone(70, 68, 66), granite, use=SHOP if k not in (2, 3) else FLATS, level=0.018, number="12" if k == 2 else "10")
+        W.sub(0, W.L, -1.0).shop(q, r, 4.3, 0.12, 0.5, 0.9, 2, door, (62, 56, 50), stone(70, 68, 66), granite, use=SHOP if k not in (2, 3) else FLATS + ONE_ROOM, level=0.018, number="12" if k == 2 else "10")
         W.blocks([(q, r, 4.3, 4.95)], -0.85, -1.0, faces="fbt", **tone(granite, 0.93))
         W.pane(q, r, 4.95, 8.4, -1.0, (2, 2), bar=0.07, frame=dark, use=FLATS, blinds=0.5)
     W.blocks([(0, W.L, 8.4, 8.4)], 0.0, -1.0, faces="b", **granite)
@@ -463,8 +465,8 @@ def williamlen(p):
         for k in range(n):
             q, r = w * k + 0.42, w * (k + 1) - 0.42
             door = ((q + r) / 2, 1.9) if (f is S and k in (4, 10)) or (f is W and k == 1) else None
-            f.shop(q, r, 3.9, 0.4, 0.45, 0.6, 2, door, (44, 44, 46), stone(66, 62, 60), white, use=HOTEL if f is S else SHOP, number="110" if f is S and k == 4 else None)
-            f.blocks([(q, r, 3.9, 4.75)], -0.12, -0.45, faces="ftb", **tone(white, 0.95))
+            f.shop(q, r, 3.9, 0.4, 0.45, 0.6, 2, door, (44, 44, 46), stone(66, 62, 60), white, use=HOTEL + ONE_ROOM if f is S else SHOP, number="110" if f is S and k == 4 else None)
+            f.blocks([(q, r, 3.9, 4.75)], -0.12, -0.45, faces="ftb", **tone(white, 0.95)).blocks([(q, r, 3.9, 3.9)], 0.0, -0.12, faces="t", **white)
             f.pane(q, r, 4.75, base - 1.1, -0.45, (3, 1), bar=0.06, frame=(44, 44, 46), use=HOTEL, blinds=0.4)
         f.blocks([(0, f.L, base - 1.1, base)], 0.0, -0.45, faces="fb", **white)
         ZIG.press(d, f, f.row(0.82), base - 1.0, 0.0)
@@ -605,6 +607,8 @@ def comm_gar(p):
         g = f.lowest(0, f.L)
         f.wall(0, f.L, g - 1, first - 0.35, **dark)
         decks(f, first, n, step, pre, rail=1.25, s0=0.4, s1=f.L - 0.4, out=0.35, bay=9.0, slab=0.45)
+        ends = first - 0.35, first + n * step + 1.25
+        f.blocks([(0, 0.4, *ends)], 0.0, -0.4, faces="fr", **pre).blocks([(f.L - 0.4, f.L, *ends)], 0.0, -0.4, faces="fl", **pre)
     top = first + n * step + 1.25
     lid(b, rect(-u, -v, u, v), top - 1.25, **concrete(176, 172, 164))
     for f in (S, E, N, W):  # inside of the topmost parapet

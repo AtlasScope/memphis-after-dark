@@ -7,7 +7,7 @@ import functools
 
 import numpy as np
 
-from . import lamps, plan, shift, yards
+from . import first_year, lamps, plan, shift, yards
 from .heights import ground_at
 from .two import BAYS_E, BAYS_W
 from .trucks import VESTS
@@ -22,11 +22,8 @@ STANDING = [
     ("one", "c1_batt_south", None, ["c1_batt_south"]),
     ("one", "c1_batt_first", None, ["c1_batt_west_a", "c1_batt_west_b"]),
     ("one", "c1_batt_2025", None, ["c1_batt_north", "c1_batt_nw3", "c1_batt_west"]),
-    ("one", "c1_turbines_south", None, ["c1_turbines_south"]),
-    ("one", "c1_turbines_north", None, ["c1_turbines_north"]),
     ("one", "c1_domes", "radome", ["c1_starlink_gateway"]),
     ("one", "c1_sub2", "transformer_large", ["c1_sub_southeast"]),
-    ("two", "c2_batteries", None, ["c2_batt_strip"]),
     ("two", "c2_cool_mini_n", None, ["c2_fans_minihard_n"]),
     ("two", "c2_cool_mini_s", None, ["c2_fans_minihard_s"]),
     ("two", "c2_cool_small", None, ["c2_fans_macrohard_small"]),
@@ -51,7 +48,10 @@ BLUE = len(CHILLER_PAINTS) - 1
 
 
 def blue(name, e, n):
-    """Two at the north-western corner of Macroharder, a cluster at the eastern end of its south side, some east of Macrohard."""
+    """Two at the north-western corner of Macroharder, a cluster at the eastern end of its south side, some east of Macrohard;
+    at Colossus 1 those that are blue in the aerial photograph."""
+    if name == "c1_chillers":
+        return (round(e, 1), round(n, 1)) in first_year.BLUE_AT
     if name == "c2_chillers_macroharder":
         return (e < 2146 and -16764 < n < -16748) or (e > 2500 and int(e * 7.3 + n) % 3 == 0)
     return name == "c2_chillers_macrohard" and int(e * 3.1 + n * 1.7) % 17 == 0
@@ -80,19 +80,21 @@ def rows(name):
     return np.column_stack([p[:, 0], y, p[:, 1], p[:, 2]])
 
 
-def early_chillers():
-    """Rented chillers of 2025: the south-western blocks as the preview of 19 October 2025 shows them, the rows further north assumed."""
-    out = []
-    for e, n0, step, count in ((-8977, -9688, 6.4, 8), (-8960, -9685.5, 6.1, 9), (-8938, -9699, 6.3, 7), (-8918.5, -9706, 6.6, 6), (-8980, -9638.5, 6.0, 2), (-8954, -9639, 6.3, 5), (-8923, -9639, 6.4, 3), (-8954, -9632.5, -6.3, 9), (-8926, -9632.5, -6.4, 9)):
-        out += [(e, n0 - step * k, 95.7) for k in range(count)]
-    p = np.array(out)
-    return np.column_stack([p[:, 0], feet(p[:, 0], p[:, 1]), p[:, 1], p[:, 2]])
+def placed(points, heading=None):
+    """Instances from (east, north) with one heading, or from (east, north, heading)."""
+    p = np.array(points, float)
+    turn = np.full(len(p), heading) if heading is not None else p[:, 2]
+    return np.column_stack([p[:, 0], feet(p[:, 0], p[:, 1]), p[:, 1], turn])
 
 
-def early_turbines():
-    """Up to 35 turbines stood here in the spring of 2025. Ten south and two north are known places; these twelve more are arranged."""
-    p = np.array([(-8865.6 - 11.0 * k, -9722.6 + 3.2 * k, 191.5) for k in range(4)] + [(-8790 - 10.5 * k, -9680.0 + 1.0 * k, 11.5) for k in range(3)] + [(-8803.0 - 16.0 * k, -9195.0 + 1.6 * k, 178.0) for k in range(5)])
-    return np.column_stack([p[:, 0], feet(p[:, 0], p[:, 1]), p[:, 1], p[:, 2]])
+def battery_blocks():
+    """The strip on Tulane Road was filled block by block: by satellite pictures two by 8 September 2025, three more by 13 January
+    2026, the last after 6 April, from its southern end."""
+    at = rows("c2_batt_strip")
+    block = np.select([at[:, 2] > -16080, at[:, 2] > -16178, at[:, 2] > -16280, at[:, 2] > -16381, at[:, 2] > -16480], [0, 1, 2, 3, 4], 5)
+    pick = lambda *which: np.concatenate([at[block == k] for k in which])
+    last = pick(4)
+    return [("c2_batteries_first", pick(2, 3)), ("c2_batteries", pick(1, 0, 5)), ("c2_batteries_last", last[np.argsort(last[:, 2], kind="stable")])]
 
 
 # Middles of the four tanks in the aerial picture of June 2025
@@ -128,7 +130,7 @@ def machines():
     y = np.full(len(e), plan.y(O["c2_substation"]["base_elev_m"]))
     out.append(group("two", "c2_substation", "transformer_large", np.column_stack([e, y, n, np.where(e > 1660, 90.0, 270.0)]), ids=[("c2_substation", len(e))]))
     rng = np.random.default_rng(31)
-    chillers = [("one", "c1_chillers_2025", early_chillers(), "c1_chillers_2025")]
+    chillers = [("one", "c1_chillers_2025", placed(first_year.CHILLERS, first_year.ALONG), "c1_chillers"), ("one", "c1_chillers_north", placed(first_year.CHILLERS_NORTH, first_year.ALONG), "c1_chillers")]
     for phase, name in (("c2_chill_e", "c2_chillers_macrohard"), ("c2_chill_s", "c2_chillers_macroharder")):
         chillers.append(("two", phase, rows(name), name))
     chillers.append(("two", "c2_chill_sept", september_chillers(), "c2_chillers_september"))
@@ -136,9 +138,13 @@ def machines():
         out.append(group(site, phase, "chiller_trailer", at, ids=[(name, len(at))], tint=[BLUE if blue(name, q[0], q[2]) else pick_paint(rng, CHILLER_PAINTS) for q in at], paints=[p for p, _ in CHILLER_PAINTS]))
     # The power station itself is modelled in models/grid/plants.py; its water tanks stand further east and are left to us
     out.append(group("one", "tva_allen", "water_tank", np.array([(e, plan.y(66.0), n, 0.0) for e, n in ALLEN_TANKS]), ids=[("tva_allen_tanks", len(ALLEN_TANKS))]))
-    t = early_turbines()
-    out.append(group("one", "c1_turbines_early", "turbine_smt130_scr", t[:9], ids=[("c1_turbines_early", 9)]))
-    out.append(group("one", "c1_turbines_2025", "turbine_smt130_scr", t[9:], ids=[("c1_turbines_early", 3)]))
+    for phase, points in first_year.TURBINES.items():
+        out.append(group("one", phase, "turbine_smt130_scr", placed(points), ids=[(phase, len(points))]))
+    out.append(group("one", "c1_turbines_small", "turbine_small", placed(first_year.SMALL), ids=[("c1_turbines_small", len(first_year.SMALL))]))
+    for unit, points, turn in (("battery_pair", first_year.PAIRS, first_year.ALONG), ("battery_dense", first_year.DENSE, first_year.ALONG - 90)):
+        out.append(group("one", "c1_batt_then", unit, placed(points, turn), ids=[("c1_batt_then", len(points))]))
+    for phase, at in battery_blocks():
+        out.append(group("two", phase, "battery_module_c2", at, ids=[("c2_batt_strip", len(at))]))
     return out
 
 

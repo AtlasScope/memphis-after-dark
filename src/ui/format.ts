@@ -47,10 +47,10 @@ export function dayText(ms: number): string {
   return `${MONTHS[p.month - 1]!.slice(0, 3)} ${p.day}`
 }
 
-/** "December 24, 2026" */
-export function plainDate(ms: number): string {
+/** "December 24, 2026", or "December 24" when the year is `thisYear`. */
+export function plainDate(ms: number, thisYear?: number): string {
   const p = localParts(ms)
-  return `${MONTHS[p.month - 1]} ${p.day}, ${p.year}`
+  return `${MONTHS[p.month - 1]} ${p.day}${p.year === thisYear ? '' : `, ${p.year}`}`
 }
 
 /** "Thursday, December 24, 2026" */
@@ -115,8 +115,12 @@ export const house = (text: string): string =>
     .replace(/(\d)\s?([AP])M\b/gu, (_, digit: string, half: string) => `${digit} ${half.toLowerCase()}m`)
     .replace(/\b(\d)(\d{3})(?= (?:feet|ft|miles|mph|people|tons|passengers|seats|barges|MW)\b)/gu, '$1,$2')
 
-/** Running text in which no figure is parted from its unit at the end of a line: "6 ft", "5:12 pm". */
-export const tied = (text: string): string => text.replace(/(\d) (?=(?:ft|feet|miles?|am|pm|MW|mph|percent|tons)\b)/gu, '$1\u00a0')
+/** A name as the map gives it. Where a building has two, the map keeps them as "Holiday Inn;School of Hospitality". */
+export const named = (text: string): string => curly(text).replace(/;(?=\S)/gu, ', ').replace(/ {2,}/gu, ' ')
+
+/** Running text in which no figure is parted from its unit at the end of a line, nor a pair of figures: "6 ft", "9 to 3". */
+export const tied = (text: string): string =>
+  text.replace(/(\d) (?=(?:ft|feet|miles?|am|pm|MW|mph|percent|tons|pounds|ounces)\b)/gu, '$1\u00a0').replace(/(\d) to (?=\d)/gu, '$1\u00a0to\u00a0')
 
 /** Scene seconds per real second, slowest reverse first. */
 export const SPEEDS = [-600, -60, 1, 10, 60, 600, 3600] as const
@@ -155,7 +159,7 @@ export const BASIS: Record<Basis, { word: string; meaning: string }> = {
   observed: { word: 'Observed', meaning: 'A dated record: a gauge reading, a count, a published figure.' },
   live: { word: 'Live', meaning: 'Read from a public service a moment ago.' },
   reconstructed: { word: 'Reconstructed', meaning: 'Put together from published facts: a timetable, a report, dated photographs.' },
-  simulated: { word: 'Simulated', meaning: 'Computed here from typical patterns. Not a measurement.' },
+  simulated: { word: 'Simulated', meaning: 'Computed here from typical patterns, not measured.' },
 }
 
 /** What stands behind a number: the word for it and the note, unless the note begins with that word itself. */

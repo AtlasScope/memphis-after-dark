@@ -27,7 +27,7 @@ SLAB, SLAB_Y = shapely.Polygon([(18.1, -4.9), (22.0, -4.9), (22.0, -13.9), (21.8
 FOUNTAIN, FOUNTAIN_Y = (10.4, -7.5), 0.44
 HALL = ((8.55, -22.3), (15.75, -21.9), (17.1, -30.5), (9.95, -31.2))  # north-east corner first, then westwards
 STAGE = shapely.Polygon([(15.95, -19.3), (19.9, -19.3), (19.9, -24.1), (15.95, -24.1)])
-WHOLE = shapely.Polygon([(1.6, -0.9), (WALL, -0.7), (WALL, -29.0), (28.6, -29.2), (18.0, -33.5), (17.2, -30.6), (15.7, -21.9), (8.5, -22.3), (9.6, -31.2), (9.9, -35.3)])
+WHOLE = shapely.Polygon([(1.6, -0.9), (WALL, -0.7), (WALL, -29.0), (28.6, -29.2), (18.0, -33.5), (17.2, -30.6), (16.0, -23.9), (8.75, -24.2), (9.6, -31.2), (9.9, -35.3)])
 
 
 class Yard:
@@ -113,6 +113,7 @@ def paving(yd):
     for g in (TERRACE, SLAB, goats.DECK, goats.PEN, goats.GRASS, STAGE):
         rest = rest.difference(g)
     scene = lambda g: affinity.translate(move(g), *bl.origin)
+    HARD.append(scene(shapely.union_all([WHOLE, TERRACE, shapely.Polygon(HALL)])))
     mottled(b, yd, rest, (112, 82, 68), (86, 64, 54), 1.0, 3, BRICK, yd.lift)
     for area, h, color, mat in ((TERRACE, TERRACE_Y, (158, 152, 140), CONCRETE), (SLAB, SLAB_Y, (112, 82, 68), BRICK)):
         plan = move(area)
@@ -136,11 +137,11 @@ def bar(yd):
     plate(b, [fr.at(2.0, 3.34, -T), fr.at(18.1, 3.34, -T), fr.at(18.1, 2.64, eave), fr.at(2.0, 2.64, eave)], TIN, BOARDS, n=10)
     # It turns the corner along the wall of the house
     plate(b, [fr.at(2.2, 3.3, eave), fr.at(5.9, 2.64, eave), fr.at(5.9, 2.64, -6.8), fr.at(2.95, 3.3, -6.8)], TIN, BOARDS)
-    wood = {"color": DARK, "mat": WOOD}
-    run(fr, b, 5.9, 18.1, 2.5, 2.68, eave - 0.04, eave + 0.02, color=BOARDS, mat=WOOD)
+    wood, timber = {"color": DARK, "mat": WOOD}, {"color": DARK, "mat": MATTE}
+    run(fr, b, 5.9, 18.1, 2.5, 2.68, eave - 0.04, eave + 0.02, color=BOARDS, mat=MATTE)
     for s in np.linspace(6.0, 18.0, 6):
-        fr.box(b if s in (6.0, 18.0) else f, s - 0.06, s + 0.06, -0.4, 2.55, eave, eave + 0.12, skip=(), **wood)
-    fr.box(f, 5.78, 5.9, -0.4, 2.6, -6.75, -6.63, skip=(), **wood)
+        fr.box(b if s in (6.0, 18.0) else f, s - 0.06, s + 0.06, -0.4, 2.55, eave, eave + 0.12, skip=(), **timber)
+    fr.box(f, 5.78, 5.9, -0.4, 2.6, -6.75, -6.63, skip=(), **timber)
     for s in (s0, s1):  # its ends, and boards before the store beside it
         fr.box(b, s - 0.05, s + 0.05, -0.4, 2.75, -3.4, -T, skip=(), **wood)
     fr.box(b, 2.0, s0, -0.4, 2.62, -3.5, -3.42, skip=(), **wood)
@@ -221,12 +222,12 @@ def porch(yd):
     t0, t1, wide = 7.25, 19.6, 4.55
     plate(b, [side.at(t0, 4.78, 0.0), side.at(t1, 4.78, 0.0), side.at(t1, 3.6, wide), side.at(t0, 3.6, wide)], TIN, CREAM, n=8)
     run(side, b, t0, t1, 3.36, 3.58, wide - 0.05, wide + 0.02, color=CREAM, mat=PAINT)
-    side.box(b, t0, t1, 3.2, 3.38, wide - 0.32, wide - 0.18, skip=(), color=DARK, mat=WOOD)
+    side.box(b, t0, t1, 3.2, 3.38, wide - 0.32, wide - 0.18, skip=(), color=DARK, mat=MATTE)
     glow = Sign("silky_porch", HOUSE, "night")
     for t in np.linspace(t0 + 0.15, t1 - 0.15, 5):
         g = side.foot(t, wide - 0.25)
-        side.box(b, t - 0.08, t + 0.08, g - 0.3, 3.24, wide - 0.33, wide - 0.17, skip=(), color=DARK, mat=WOOD)
-        side.beam(f, (t, 2.7, wide - 0.25), (t, 3.28, wide - 0.85), 0.07, 0.07, color=DARK, mat=WOOD)
+        side.box(b, t - 0.08, t + 0.08, g - 0.3, 3.24, wide - 0.33, wide - 0.17, skip=(), color=DARK, mat=MATTE)
+        side.beam(f, (t, 2.7, wide - 0.25), (t, 3.28, wide - 0.85), 0.07, 0.07, color=DARK, mat=MATTE)
         lantern(side, t, 2.35, wide - 0.17, kcd=0.05)
         glow.tube([side.world(t, 2.47, wide)], "bulb", 0.042)
     # The way into the house and two windows
@@ -327,7 +328,9 @@ def stage(yd):
         s = front.length * k / 9
         front.beam(f, (s, y1 - 0.42 if k % 2 else y1 - 0.1, 0), (s + front.length / 9, y1 - 0.1 if k % 2 else y1 - 0.42, 0), 0.025, 0.025, **black)
     back = yd.wall((s0 + 0.1, o0 + 0.14), (s1 - 0.1, o0 + 0.14))
-    back.sheet(b, rect(0, 0.4, back.length, y0 - 0.05), 0.0, both=True, thick=0.03, color=(34, 28, 38), mat=MATTE)
+    cloth = (84, 76, 92)
+    back.sheet(b, rect(0, 0.4, back.length, y0 - 0.05), 0.0, both=True, thick=0.03, color=cloth, mat=MATTE)
+    LIT.append((back, [], cloth, False, 0.4, y0 - 0.05))
     # Amplifiers, loudspeakers on stands, drums
     for s, o, w, h in ((16.9, -23.1, 0.66, 0.6), (18.9, -23.2, 0.7, 0.55), (19.3, -22.9, 0.5, 0.9)):
         yd.fr.box(f, s - w / 2, s + w / 2, 0.44, 0.44 + h, o - 0.17, o + 0.17, skip=(), color=(30, 30, 32), mat=PAINT)
@@ -353,7 +356,7 @@ def stage(yd):
         q = yd.world(s, y1 - 0.5, o1 - 0.12)
         f.tube([yd.at(s, y1 - 0.48, o1 - 0.1), yd.at(s, y1 - 0.42, o1 + 0.12)], 0.075, sides=8, **black)
         glow.tube([q - yd.fr.face * 0.02], gas_, 0.042, BREATHE, k * 3)
-        glow.lamp(q, 520, gas_, -0.75 * yd.fr.face - np.array([0.0, 0.65, 0.0]))
+        glow.lamp(q, 1900, gas_, -0.95 * yd.fr.face - np.array([0.0, 0.3, 0.0]))
     glow.floor = Y + 0.44
 
 
@@ -362,7 +365,7 @@ def hall(yd):
     b, f = yd.bl.m, yd.bl.f
     ne, nw, sw, se = HALL
     eave, top, deep = 3.3, 4.75, 1.5
-    white, siding = {"color": (206, 203, 192), "mat": PAINT}, {"color": (176, 172, 160), "mat": WOOD}
+    white, siding = {"color": (206, 203, 192), "mat": PAINT}, {"color": (176, 172, 160), "mat": MATTE}
     mid = lambda p, q: ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
     n, s = mid(ne, nw), mid(se, sw)
     for e0, e1, tone in ((ne, se, (120, 130, 136)), (nw, sw, (104, 116, 124))):
@@ -400,7 +403,7 @@ def hall(yd):
         for k in range(1, 15):
             w.box(f, 0, w.length, 0.22 * k - 0.014, 0.22 * k, 0.0, 0.014, skip=("+y",), color=(140, 136, 126), mat=PAINT)
     # An arch of lamps where one comes in from the tables
-    glow = Sign("silky_arch", HOUSE, "night")
+    glow = Sign("silky_arch", HOUSE, "night", lift=0.4)
     a = yd.wall((13.1, -20.3), (14.8, -20.4))
     base, r, c = yd.level(14, -20.3), a.length / 2, a.length / 2
     for d in (0.0, 0.24):
@@ -420,27 +423,27 @@ def hall(yd):
         f.beam(yd.at(s, yd.ground(s, o) - 0.2, o), yd.at(s, h, o), 0.06, 0.06, color=(96, 98, 96), mat=METAL)
 
 
-LAMPS = ((21.45, -13.1, 3.35, 0.08), (16.6, -16.6, 2.6, 0.05), (19.3, -28.2, 2.3, 0.05), (28.9, -30.1, 2.3, 0.05), (23.6, -23.2, 2.3, 0.05))  # s, o, how high the lantern hangs, its bulb
+LAMPS = ((21.45, -13.1, 3.35, 1700), (16.6, -16.6, 2.6, 700), (19.3, -28.2, 2.3, 700), (28.9, -30.1, 2.3, 700), (23.6, -23.2, 2.3, 700))  # s, o, how high the lantern hangs, its lumens
 
 
 def posts(yd):
     """Cast-iron lamp posts: a tall one at the end of the kerb and small ones round the tables."""
     f = yd.bl.f
-    glow = Sign("silky_lamps", HOUSE, "night")
+    glow = Sign("silky_lamps", HOUSE, "night", reach=9.0)
     iron = {"color": (32, 33, 33), "mat": PAINT}
-    for s, o, h, r in LAMPS:
-        k = 1.5 if r > 0.06 else 1.0
+    for s, o, h, lumens in LAMPS:
+        k = 1.5 if lumens > 1000 else 1.0
         c = yd.at(s, yd.level(s, o), o)
         f.lathe([(0.17 * k, 0.0), (0.17 * k, 0.12), (0.12 * k, 0.18), (0.1 * k, 0.62), (0.12 * k, 0.68), (0.06 * k, 0.78), (0.045 * k, h * 0.6), (0.06 * k, h * 0.61), (0.04 * k, h * 0.64), (0.035 * k, h - 0.12), (0.08 * k, h - 0.04), (0.05 * k, h)], center=c, sides=10, **iron)
         w0, w1, tall = 0.1 * k, 0.16 * k, 0.4 * k
         top = c + [0, h, 0]
         f.lathe([(w1 * 1.5, tall), (w1 * 0.8, tall + 0.1 * k), (0.03, tall + 0.2 * k), (0.03, tall + 0.27 * k), (0.0, tall + 0.3 * k)], center=top, sides=4, smooth=False, **iron)
-        f.lathe([(w0 * 1.414 * 0.94, 0.02), (w1 * 1.414 * 0.94, tall)], center=top, sides=4, smooth=False, color=(255, 222, 170), mat=LAMP, light=0.9 if k > 1 else 0.7, prog=WITH_LAMPS)
+        f.lathe([(w0 * 1.414 * 0.94, 0.02), (w1 * 1.414 * 0.94, tall)], center=top, sides=4, smooth=False, color=(255, 222, 170), mat=LAMP, light=0.42, prog=WITH_LAMPS)
         for i in range(4):
             a = np.pi / 2 * i
             u = np.array([np.cos(a), 0, np.sin(a)])
             f.beam(top + u * w0 * 1.414, top + u * w1 * 1.414 + [0, tall, 0], 0.016 * k, 0.016 * k, **iron)
-        glow.tube([yd.scene(top + [0, tall * 0.5, 0])], "bulb", r)
+        glow.lamp(yd.scene(top + [0, tall * 0.5, 0]), lumens)
     glow.floor = Y
     yd.lights.append(glow)
 
@@ -501,6 +504,7 @@ def shone(yd, before):
 def build(bl):
     bl.ground(Y)
     yd = Yard(bl)
+    goats.painted_wall(yd)
     before = len(bl.m.p), len(bl.f.p)
     candles = Sign("silky_candles", HOUSE, "dusk")
     parts = (paving, bar, porch, lambda y: fountain(y, candles), stage, hall, posts, fences, goats.build, lambda y: tables(y, candles))

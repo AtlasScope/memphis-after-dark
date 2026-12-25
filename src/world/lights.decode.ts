@@ -65,7 +65,10 @@ export interface Lamps {
   az: Uint8Array
   /** Light as a share of the kind's, 64 = 1. */
   lum: Uint8Array
-  /** 1: post and light belong to a bridge, 2: on a wooden pole, 4: still sodium today, 8: post belongs to a model. 16 measured, 32 placed by rule. */
+  /**
+   * 1: post and light belong to a bridge, 2: on a wooden pole or, over pumps, with its own piece of roof, 4: still sodium
+   * today, 8: post belongs to a model. 16 measured, 32 placed by rule.
+   */
   flags: Uint8Array
   /** 0..1 per lamp: below the share given for a date the lamp is out of order. */
   luck: Float32Array

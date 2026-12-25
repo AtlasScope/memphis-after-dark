@@ -7,9 +7,7 @@ from .roads import *
 from .site import *
 
 M = L.S["mud_island"]
-# Length, width and height of a car. It hangs right under its beam; in a photograph from the axis of the bridge it is 0.62 as
-# wide as the brackets above it, and only so narrow a car clears the piers. The length is a guess from its 180 places.
-CAR = (12.0, 2.2, 2.75)
+WALLS = 2.54, 1.58  # from the ends of the trusses to the floors of the stations on the island and at Front Street
 BEAM = 1.65  # from the middle of the bridge to the beam each car runs on
 
 
@@ -24,10 +22,15 @@ def paints(p):
     p.add("mud_rail_top", [186, 48, 56], rough=0.4, rust=0.05)
     p.add("mud_concrete", [173, 146, 117], rough=0.92)
     p.add("mud_floor", [120, 112, 102], rough=0.9)
-    p.add("tram_red", [186, 26, 34], rough=0.28, rust=0.0)
-    p.add("tram_white", [222, 220, 214], rough=0.4, rust=0.0)
+    p.add("tram_red", [178, 24, 32], rough=0.24, rust=0.0, chalk=0.05)
+    p.add("tram_roof", [142, 40, 42], rough=0.6, rust=0.0, chalk=0.4)
+    p.add("tram_dark", [62, 24, 28], rough=0.6, rust=0.0, chalk=0.0)
+    p.add("tram_white", [222, 220, 214], rough=0.3, rust=0.0, chalk=0.0)
+    p.add("tram_amber", [226, 150, 40], rough=0.3, rust=0.0, chalk=0.0)
+    p.add("tram_lamp", [214, 30, 34], rough=0.2, rust=0.0, chalk=0.0)
     p.add("tram_glass", [22, 26, 30], rough=0.08, rust=0.0)
     p.add("tram_grey", [92, 94, 96], rough=0.6, metal=0.4, rust=0.1)
+    p.add("mud_void", [13, 12, 11], rough=1.0, rust=0.0, chalk=0.0)
     p.add("globe", [238, 236, 226], rough=0.4, rust=0.0)
 
 
@@ -55,6 +58,46 @@ def globe(solid, middle, radius):
     faces = [f for i in range(rings - 1) for j in range(slices) for f in ([at(i, j), at(i, j + 1), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i + 1, j)])]
     faces = [f for f in faces if len({tuple(np.round(n[k], 6)) for k in f}) == 3]
     solid.raw(middle + n * radius, n, [[9, 9, 9, 9]] * len(n), faces, PAINTED, "globe")
+
+
+def shoe(q, s, o, along, out, seat, chord, low, high):
+    """A bearing: two plates lean against each other below the posts, each with a flange along its edges and a rib. low and
+    high: places of flange, rib and flange across the bridge, at the foot and at the chord."""
+    for f in (-1, 1):
+        a = [o + along * f * 0.48 + out * v + UP * (seat + 0.02) for v in low]
+        b = [o + along * f * 0.11 + out * v + UP * chord for v in high]
+        face = np.cross(a[2] - a[0], b[0] - a[0])
+        corners = [a[0], a[2], b[2], b[0]]
+        face = face if np.dot(face, along) * f > 0 else -face
+        q.raw(corners, face, [[9, 9, 9, 9]] * 4, outward_fan(corners, face), PLATE, "mud_steel")
+        s.bars(a, b, along, 0.12, 0.03, paint="mud_steel", cls=MINOR)
+
+
+def portal(site, line, post, wall):
+    """At its ends the bridge rests on two shafts of the station itself. They stand right below the trusses and have a flat
+    head: size and place from the photograph of the tram at Front Street, taken over for the island. post: where the last
+    posts of the truss stand along the bridge; wall: where the building of the station begins."""
+    s, q = site.steel, site.solid
+    k = int(wall > post)
+    p, r = (x[k] for x in frames(line, np.array([post, post + 0.5]) - 0.5 * k))
+    on = np.cross(UP, r)  # along the bridge towards Front Street
+    seat, chord = 32.42, 33.45
+    near = post - np.sign(wall - post) * 1.05
+    c = p + on * ((near + wall) / 2 - post)
+    half = abs(wall - near) / 2
+    for e in (1, -1):
+        out = r * e
+        m = c + out * 3.3
+        lo = sample_ground(site.ground, m[0], m[2]) - 1
+        along = (on[0], on[2])
+        slim = lambda y: rect(m[0] + 0.14 * out[0], m[2] + 0.14 * out[2], y, half, 0.61, along, 0.05)
+        full = lambda y: rect(m[0], m[2], y, half, 0.75, along, 0.05)
+        more = [[3.02, 32.27]] * 8
+        q.prism(slim(lo), slim(31.35), CONCRETE, "mud_concrete", bottom=True, more=more, top=False)
+        q.prism(slim(31.35), full(31.8), CONCRETE, "mud_concrete", more=more, top=False)
+        q.prism(full(31.8), full(seat), CONCRETE, "mud_concrete", more=more)
+        shoe(q, s, np.array([p[0], 0, p[2]]) + out * 3.3, on, out, seat, chord, (0.55, 0.0, -0.55), (0.28, 0.11, -0.06))
+    return p * [1, 0, 1], r, on
 
 
 def build(site):
@@ -99,8 +142,18 @@ def build(site):
     total = L.along(line[:, None])[-1]
     at = np.linspace(0, total, int(total / 4.2) + 1)
     p, r = frames(line, at)
+    # The trusses end a little before the stations: floor, railings, roof and beams run on to the walls
+    on = np.cross(UP, r[[0, -1]])
+    beyond = lambda a, b: np.vstack([p[0] - on[0] * a, p, p[-1] + on[1] * b])
+    walk, across = beyond(*WALLS), np.vstack([r[:1], r, r[-1:]])
+    walk[[0, -1], 1] += -0.02, 0.05  # to the height of the floors there
+    sec = next(M["sections"][g["section"]] for g in M["members"] if g["name"] == "tram_track_beams")
+    for e in (1, -1):
+        for a, v, n in ((p[0], on[0] * -WALLS[0], r[0]), (p[-1], on[1] * 7.5, r[-1])):
+            a = a + n * e * BEAM - UP * 1.2
+            s.bars([a], [a + v], n, sec["w"], sec["d"], **h)
     # Floor
-    q.sweep(p, r, [[-3.05, 0.0], [3.05, 0.0], [3.05, -0.14], [-3.05, -0.14]], [PLANKS, CONCRETE, CONCRETE, CONCRETE], ["mud_floor", "mud_dark", "mud_soffit", "mud_dark"], closed=True)
+    q.sweep(walk, across, [[-3.05, 0.0], [3.05, 0.0], [3.05, -0.14], [-3.05, -0.14]], [PLANKS, CONCRETE, CONCRETE, CONCRETE], ["mud_floor", "mud_dark", "mud_soffit", "mud_dark"], closed=True)
     # Below it stringers and crossed rods; ribs stiffen the chords where the web members meet them
     beams = np.concatenate([np.array(f["members"], float) for f in M["members"] if f["name"] == "floorbeams"])
     c = (beams[:, :3] + beams[:, 3:]) / 2
@@ -123,16 +176,18 @@ def build(site):
     keep = np.r_[True, np.hypot(*np.diff(ridge[:, [0, 2]], axis=0).T) > 0.01]
     ridge = ridge[keep]
     y = np.interp(at, L.along(ridge[:, None]) * total / L.along(ridge[:, None])[-1], ridge[:, 1]) - p[:, 1]
+    y = np.r_[y[0], y, y[-1]]
+    cover = beyond(0.45, 1.2)  # there the roofs of the stations begin
     w, e = M["roof"]["half_width"], M["roof"]["eave_below_ridge"]
-    prof = np.stack([np.stack([np.full(len(at), a), y - b], 1) for a, b in ((-w, e + 0.28), (-w, e), (0, 0), (w, e), (w, e + 0.28))], 1)
-    third = len(at) // 3
-    for i, j, sheet in ((0, third, "mud_roof"), (third, 2 * third, "mud_roof_pale"), (2 * third, len(at) - 1, "mud_roof")):  # newer sheets over the harbour
-        q.sweep(p[i:j + 1], r[i:j + 1], prof[i:j + 1], [PAINTED, ROOF, ROOF, PAINTED], ["mud_dark", sheet, sheet, "mud_dark"])
-    q.sweep(p, r, prof[:, 1:4] - [0, 0.06], ROOF, "mud_dark", flip=True)
+    prof = np.stack([np.stack([np.full(len(y), a), y - b], 1) for a, b in ((-w, e + 0.28), (-w, e), (0, 0), (w, e), (w, e + 0.28))], 1)
+    third = len(y) // 3
+    for i, j, sheet in ((0, third, "mud_roof"), (third, 2 * third, "mud_roof_pale"), (2 * third, len(y) - 1, "mud_roof")):  # newer sheets over the harbour
+        q.sweep(cover[i:j + 1], across[i:j + 1], prof[i:j + 1], [PAINTED, ROOF, ROOF, PAINTED], ["mud_dark", sheet, sheet, "mud_dark"])
+    q.sweep(cover, across, prof[:, 1:4] - [0, 0.06], ROOF, "mud_dark", flip=True)
     # Railing: burgundy mesh, bright red rail
     for side in (1, -1):
-        c = p + r * side * 2.98
-        s.bars(c[:-1] + UP * 0.56, c[1:] + UP * 0.56, r[:-1], 0.04, 1.0, shape=SCREEN, pat=(MESH,) * 3, period=2.1, paint="mud_rail", cls=BRACE)
+        c = walk + across * side * 2.98
+        s.bars(c[:-1] + UP * 0.56, c[1:] + UP * 0.56, across[:-1], 0.04, 1.0, shape=SCREEN, pat=(MESH,) * 3, period=2.1, paint="mud_rail", cls=BRACE)
         s.bars(c[:-1] + UP * 1.12, c[1:] + UP * 1.12, UP, 0.075, 0.075, shape=ROUND, paint="mud_rail_top", cls=BRACE)
     # A globe hangs from every strut of the roof but those above the piers, two feet beside the middle: places, height
     # and size from two photographs of 2008, one of them with a fitted camera
@@ -207,48 +262,26 @@ def build(site):
                 q.prism(full(shoulder - 0.56), full(shoulder), CONCRETE, "mud_concrete", more=more, top=False)
                 q.prism(full(shoulder), rect(x - 0.16 * over[0], z - 0.16 * over[1], seat, 0.55, 0.49, along, ch), CONCRETE, "mud_concrete")
             elif part["type"] == "steel_pedestal":
-                # Two plates lean against each other below the double posts, each with a flange along its edges and a rib
                 out = np.array([x - middle[0], 0, z - middle[1]])
                 out = unit(out - ax * np.dot(out, ax))
-                o = np.array([x, 0, z])
-                for f in (-1, 1):
-                    low = [o + ax * f * 0.48 + out * v + UP * (seat + 0.02) for v in (0.28, -0.14, -0.58)]
-                    high = [o + ax * f * 0.11 + out * v + UP * chord for v in (-0.47, -0.64, -0.80)]
-                    face = np.cross(low[2] - low[0], high[0] - low[0])
-                    corners = [low[0], low[2], high[2], high[0]]
-                    face = face if np.dot(face, ax) * f > 0 else -face
-                    q.raw(corners, face, [[9, 9, 9, 9]] * 4, outward_fan(corners, face), PLATE, "mud_steel")
-                    s.bars(low, high, ax, 0.12, 0.03, paint="mud_steel", cls=MINOR)
+                shoe(q, s, np.array([x, 0, z]), ax, out, seat, chord, (0.28, -0.14, -0.58), (-0.47, -0.64, -0.80))
             else:
                 g = sample_ground(site.ground, x, z)
                 block(q, x, z, min(y0, g - 1), wall, part["size_along"] / 2, part["size_across"] / 2, "mud_concrete", ax=(ax[0], ax[2]), course=joints, top=wall)
-
-
-def tram(paint_book):
-    """One car around its own origin: forward is -Z, the origin sits on its beam, 1.2 m below the walkway."""
-    q = Solid(paint_book)
-    length, width, height = CAR
-    top, x, z = -0.75, width / 2, length / 2  # the roof just clears the brackets
-    lo = top - height
-
-    def ring_(y, inset, cut=0.42):
-        a, b = x - inset, z - inset
-        c = cut
-        return np.array([[a, y, b - c], [a, y, -b + c], [a - c, y, -b], [-a + c, y, -b], [-a, y, -b + c], [-a, y, b - c], [-a + c, y, b], [a - c, y, b]])
-
-    bands = [(lo, 0.10, "tram_grey"), (lo + 0.22, 0.0, "tram_white"), (lo + 0.52, 0.0, "tram_red"), (lo + 1.12, 0.0, "tram_glass"), (top - 0.52, 0.02, "tram_red"), (top - 0.14, 0.06, "tram_red"), (top, 0.22, None)]
-    for (y0, i0, colour), (y1, i1, _) in zip(bands[:-1], bands[1:]):
-        q.prism(ring_(y0, i0), ring_(y1, i1), GLASS if colour == "tram_glass" else PAINTED, colour, top=y1 == top, bottom=y0 == lo)
-    # posts between the windows, doors in the middle
-    for side in (1, -1):
-        for v in np.linspace(-z + 0.55, z - 0.55, 9):
-            wide = 0.09 if abs(v) > 0.8 else 0.14
-            q.box([side * (x + 0.012), (lo + 1.12 + top - 0.52) / 2, v], [0.02, 0, 0], [0, (top - 0.52 - lo - 1.12) / 2, 0], [0, 0, wide], PAINTED, "tram_red")
-        q.box([side * (x + 0.014), lo + 1.35, 0], [0.02, 0, 0], [0, 0.83, 0], [0, 0, 0.03], PAINTED, "tram_grey")
-    # Two carriages on the lower flange of the beam, held by arms that reach around the ends of the brackets: how it is
-    # done cannot be seen in any photograph, but there is no other way past them. The arms are on the right.
-    for v in (-z * 0.55, z * 0.55):
-        q.box([0.1, top + 0.05, v], [0.42, 0, 0], [0, 0.05, 0], [0, 0, 0.3], PAINTED, "tram_grey")
-        q.box([0.47, top + 0.42, v], [0.05, 0, 0], [0, 0.42, 0], [0, 0, 0.2], PAINTED, "tram_grey")
-        q.box([0.29, top + 0.72, v], [0.13, 0, 0], [0, 0.13, 0], [0, 0, 0.42], PAINTED, "tram_grey")
-    return q
+    # Both stations: the cars dock inside, one floor below the walkway, between the shafts the bridge ends on
+    p, r, on = portal(site, line, 1.0, -2.5)
+    a, b = p - on * 3.45 - r * 2.82, p - on * 3.45 + r * 2.82
+    q.quad(a + UP * 29.0, b + UP * 29.0, b + UP * 32.19, a + UP * 32.19, PAINTED, "mud_void")  # the dark dock on the island
+    p, r, on = portal(site, line, total, total + 1.55)
+    # In front of the dock at Front Street a small platform for the mechanics, closed by a railing with a net
+    y, a, b = 27.78, p - on * 2.25, p + on * 1.6
+    q.box((a + b) / 2 + UP * (y - 0.06), r * 2.8, UP * 0.06, (a - b) / 2, PAINTED, "tram_grey")
+    ends = a - r * 2.75, a + r * 2.75
+    rail = dict(paint="galvanised", cls=MINOR)
+    s.bars([ends[0] + UP * (y + 1.05)], [ends[1] + UP * (y + 1.05)], UP, 0.05, 0.05, shape=ROUND, **rail)
+    s.bars([ends[0] + UP * (y + 0.52)], [ends[1] + UP * (y + 0.52)], on, 0.02, 0.98, shape=SCREEN, pat=(MESH,) * 3, period=1.88, **rail)
+    m = np.stack([a + r * v for v in (-2.75, -0.86, 1.02, 2.75)])
+    s.bars(m + UP * y, m + UP * (y + 1.05), on, 0.05, 0.05, **rail)
+    for m in ends:
+        s.bars([m + UP * (y + 1.05)], [m + on * 1.2 + UP * (y + 1.05)], UP, 0.05, 0.05, shape=ROUND, **rail)
+        s.bars([m + UP * (y - 0.1)], [m + on * 1.2 + UP * (y - 1.3)], r, 0.1, 0.1, **rail)

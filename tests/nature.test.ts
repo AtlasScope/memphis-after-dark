@@ -1,15 +1,21 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { backyards, bursts, shellsOf, showsAt, showsBetween } from '../src/city/celebrations'
+import { backyards, bursts, festivities, shellsOf, showsAt, showsBetween } from '../src/city/celebrations'
 import { openingMoment } from '../src/city/evening'
 import { DEFAULT_LEVERS, type Levers } from '../src/city/levers'
 import { alongWay, carpPerMinute, CREATURES, dragonflies, fireflies, flocksAt, flocksOfDay, gullsBehind, mist, monarchs, moths, passages, season, type Species } from '../src/city/nature'
+import { loadDays } from '../src/city/power'
 import { fromLocal, localParts } from '../src/core/time'
 import { MOVES, readFlyers } from '../src/world/birds/forms'
+import { Perches, type Perch } from '../src/world/birds/perches'
 
 const MINUTE = 60000
 const DAY = 86400000
+const unpacked = (name: string): ArrayBuffer => {
+  const b = gunzipSync(readFileSync(new URL(`../public/data/${name}`, import.meta.url)))
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
+}
 const weather = (w: Levers['weather'], windSpeed = DEFAULT_LEVERS.windSpeed): Levers => ({ ...DEFAULT_LEVERS, weather: w, windSpeed })
 
 describe('fireworks', () => {
@@ -73,6 +79,16 @@ describe('fireworks', () => {
     expect(showsAt(show!.ms + 60000)).toHaveLength(1)
     expect(showsAt(show!.ms + show!.lasts * 1000 + 30000)).toHaveLength(1)
     expect(showsAt(show!.ms + show!.lasts * 1000 + 200000)).toHaveLength(0)
+  })
+
+  it('leave the holidays to the ballpark, which opens on Christmas Eve and on Christmas Day', () => {
+    for (const day of [24, 25]) {
+      const list = festivities(fromLocal(2026, 12, day), fromLocal(2026, 12, day + 1))
+      expect(list.map((h) => [h.title, localParts(h.ms).hour, localParts(h.ms).minute])).toEqual([['AutoZone Park opens for the holidays', 17, 30]])
+    }
+    const texts = festivities(fromLocal(2026, 1, 1), fromLocal(2027, 2, 1)).map((h) => `${h.title} ${h.detail}`)
+    expect(texts.length).toBeGreaterThan(15)
+    for (const t of texts) expect(t).not.toMatch(/[!–—]|per cent|colour|centre/)
   })
 
   it('go off in back yards at New Year and not at Christmas', () => {
@@ -168,6 +184,48 @@ describe('birds through the year', () => {
   })
 })
 
+describe('birds on the ground', () => {
+  // A river west of a straight bank, land 20 m high elsewhere
+  const perches = new Perches({ ground: (e) => (e < -150 ? -3 + (e + 260) * 0.06 : 20), water: () => 3.35 })
+  const at = (ms: number, e = 700, n = 100) => perches.around(ms, DEFAULT_LEVERS, e, n, 1500, true)
+
+  it('are there by day and gone at night', () => {
+    const noon = at(fromLocal(2026, 12, 24, 12, 31))
+    expect(noon.filter((p) => p.species === 'pigeon').length).toBeGreaterThan(3)
+    expect(noon.filter((p) => p.species === 'gull').length).toBeGreaterThan(1)
+    expect(at(fromLocal(2026, 12, 24, 22)).filter((p) => p.species !== 'gull')).toEqual([])
+    const herons = perches.around(fromLocal(2026, 7, 5, 12), DEFAULT_LEVERS, -260, 300, 1100, true).filter((p) => p.species !== 'pigeon' && p.species !== 'canadaGoose')
+    expect(herons.length).toBeGreaterThan(2)
+    for (const h of herons) expect(Math.abs(h.y - 3.35)).toBeLessThan(0.5)
+  })
+
+  it('come and leave on the wing instead of popping up', () => {
+    let seen = 0
+    // Around sunrise and around sunset, seen from two places
+    for (const [from, to, e, n] of [[6, 8.5, -260, 100], [17.5, 19.5, 640, 60]] as const) {
+      const start = fromLocal(2026, 10, 9, from)
+      let before = new Map<string, Perch>()
+      for (let s = 0; s < (to - from) * 3600; s += 2) {
+        const all = perches.around(start + s * 1000, DEFAULT_LEVERS, e, n, 750, true)
+        const now = new Map(all.map((p) => [p.species === 'pigeon' ? p.id.replace(/-\d+$/, '') : p.id, p] as const))
+        for (const [id, p] of now) {
+          const was = before.get(id)
+          if (!was) {
+            if (s) expect(p.shown, `${id} appears`).toBeLessThan(0.15)
+            seen++
+            continue
+          }
+          expect(Math.abs(p.up - was.up), `${id} rises`).toBeLessThan(0.8)
+          expect(Math.abs(p.off - was.off), `${id} is on its way`).toBeLessThan(30)
+        }
+        for (const [id, p] of before) if (!now.has(id)) expect(p.shown, `${id} vanishes`).toBeLessThan(0.15)
+        before = now
+      }
+    }
+    expect(seen).toBeGreaterThan(10)
+  })
+})
+
 describe('insects and mist', () => {
   it('fireflies light up in the hour after sunset, in May and June', () => {
     expect(fireflies(fromLocal(2026, 6, 12, 20, 50))).toBeGreaterThan(0.8)
@@ -187,17 +245,21 @@ describe('insects and mist', () => {
   })
 
   it('the river steams on some cold clear mornings, and the sun eats it', () => {
+    // With the temperatures that were measured at the airport
+    loadDays(unpacked('grid/days.bin'))
     const months: number[] = []
-    for (let d = 0; d < 365; d++) {
-      const day = fromLocal(2026, 1, 1 + d, 6, 30)
-      if (mist(day).much > 0.25) months.push(localParts(day).month)
-      expect(mist(fromLocal(2026, 1, 1 + d, 14)).much).toBe(0)
+    let afternoon = 0
+    for (let d = 0; d < 5 * 365; d++) {
+      const day = fromLocal(2021, 1, 1 + d, 6)
+      if (mist(day).much > 0.3) months.push(localParts(day).month)
+      afternoon = Math.max(afternoon, mist(fromLocal(2021, 1, 1 + d, 14)).much)
     }
-    expect(months.length).toBeGreaterThan(7)
-    expect(months.length).toBeLessThan(25)
-    expect(months.filter((m) => m > 8 || m < 4).length).toBeGreaterThan(months.length * 0.6)
+    expect(afternoon).toBe(0)
+    expect(months.length / 5).toBeGreaterThan(9)
+    expect(months.length / 5).toBeLessThan(22)
+    expect(months.filter((m) => m > 7 && m < 12).length).toBeGreaterThan(months.length * 0.5)
     // Wind tears it to pieces; with fog in the air it lies there at any hour
-    const best = fromLocal(2026, 11, 15, 6)
+    const best = fromLocal(2025, 11, 11, 6)
     expect(mist(best).much).toBeGreaterThan(0.8)
     expect(mist(best, weather('clear', 9)).much).toBeLessThan(0.1)
     expect(mist(fromLocal(2026, 6, 15, 14), weather('fog')).much).toBeGreaterThan(0.5)
@@ -205,8 +267,8 @@ describe('insects and mist', () => {
 })
 
 describe('birds.bin', () => {
-  const raw = gunzipSync(readFileSync(new URL('../public/data/models/birds.bin', import.meta.url)))
-  const { forms, index, corners } = readFlyers(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
+  const raw = unpacked('models/birds.bin')
+  const { forms, index, corners } = readFlyers(raw)
 
   it('has a form for every kind there is', () => {
     expect(forms.map((f) => f.name).sort()).toEqual(Object.keys(CREATURES).sort())
@@ -217,7 +279,7 @@ describe('birds.bin', () => {
     const n = corners.image.width as number
     expect(Math.max(...index)).toBeLessThan(n)
     expect(index.length / 3).toBeLessThan(800)
-    expect(raw.length).toBeLessThan(400000)
+    expect(raw.byteLength).toBeLessThan(400000)
   })
 
   it('has birds of the right size', () => {

@@ -288,7 +288,7 @@ def handy_park(bl):
     # Tall black lamps with two heads each along the square and the lawn
     for e, n in ((777.2, -575.4), (775.9, -583.9), (774.7, -592.6), (774.2, -601.3), (793.7, -577.3), (792.5, -585.8), (791.4, -594.5), (790.9, -602.8), (775.6, -566.0), (799.4, -566.8), (776.4, -553.5), (801.6, -556.0)):
         g0 = flat(e, n)
-        glow = Sign(f"park_lamp_{int(e)}_{int(-n)}", "street", "night")
+        glow = Sign(f"park_lamp_{int(e)}_{int(-n)}", "street", "night", reach=11.0)
         glow.floor = g0
         q = bl.rel([(e, n)])[0]
         b.tube([(q[0], g0 - 0.3, -q[1]), (q[0], g0 + 5.6, -q[1])], 0.06, sides=8, color=BLACK, mat=PAINT)

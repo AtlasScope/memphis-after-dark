@@ -1297,12 +1297,14 @@ export function edgesOf(s: Site): Edge[] {
     return i
   }
   edgeIds.clear()
+  const h = heightsOf(t, p0, p1)
+  const base = t.firstCorner[t.firstRing[p0]!]!
   if (many) {
     for (let p = p0; p < p1; p++) {
       for (let r = t.firstRing[p]!; r < t.firstRing[p + 1]!; r++) {
         const c0 = t.firstCorner[r]!
         const c1 = t.firstCorner[r + 1]!
-        for (let c = c0; c < c1; c++) edgeIds.set(idOf(c) * 65536 + idOf(c + 1 < c1 ? c + 1 : c0), p)
+        for (let c = c0; c < c1; c++) edgeIds.set(idOf(c) * 65536 + idOf(c + 1 < c1 ? c + 1 : c0), c)
       }
     }
   }
@@ -1321,15 +1323,75 @@ export function edgesOf(s: Site): Edge[] {
         if (role === Role.Inner) {
           const q = many ? edgeIds.get(idOf(d) * 65536 + idOf(c)) : undefined
           if (q !== undefined) {
-            na = partHeight(t, q, ua, va)
-            nb = partHeight(t, q, ub, vb)
+            nb = h[q - base]!
+            na = h[after(t, q) - base]!
           }
         }
-        out.push({ part: p, ring: r, ua, va, ub, vb, len, ha: partHeight(t, p, ua, va), hb: partHeight(t, p, ub, vb), gA: t.gnd[c]! / 10, gB: t.gnd[d]! / 10, role, na, nb, lip: t.lip[p]! * STEP })
+        out.push({ part: p, ring: r, ua, va, ub, vb, len, ha: h[c - base]!, hb: h[d - base]!, gA: t.gnd[c]! / 10, gB: t.gnd[d]! / 10, role, na, nb, lip: t.lip[p]! * STEP })
       }
     }
   }
   return out
+}
+
+/** The corner that follows another on its ring. */
+function after(t: BuildingTile, c: number): number {
+  let lo = 0
+  let hi = t.firstCorner.length - 1
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1
+    if (t.firstCorner[m]! <= c) lo = m
+    else hi = m
+  }
+  return c + 1 < t.firstCorner[lo + 1]! ? c + 1 : t.firstCorner[lo]!
+}
+
+/** Metres between two roofs at a corner below which they are meant to meet there. */
+const WELD = 0.3
+
+/**
+ * Height of the roof at every corner of a building with a free outline. Slopes are stored in hundredths, so that the
+ * planes of a dome or a hip miss each other by some centimetres where they meet: such corners get one height.
+ */
+export function heightsOf(t: BuildingTile, p0: number, p1: number): Float32Array {
+  const base = t.firstCorner[t.firstRing[p0]!]!
+  const h = new Float32Array(t.firstCorner[t.firstRing[p1]!]! - base)
+  const tilted = new Uint8Array(h.length)
+  let some = false
+  for (let p = p0; p < p1; p++) {
+    const tilt = t.pb[p] !== 0 || t.pc[p] !== 0 ? 1 : 0
+    if (tilt) some = true
+    for (let c = t.firstCorner[t.firstRing[p]!]!; c < t.firstCorner[t.firstRing[p + 1]!]!; c++) {
+      h[c - base] = partHeight(t, p, t.u[c]! * STEP, t.v[c]! * STEP)
+      tilted[c - base] = tilt
+    }
+  }
+  if (!some || p1 - p0 < 2) return h
+  const at = new Map<number, number[]>()
+  for (let i = 0; i < h.length; i++) {
+    const key = ((t.u[base + i]! & 0xffff) << 16) | (t.v[base + i]! & 0xffff)
+    const list = at.get(key)
+    if (list) list.push(i)
+    else at.set(key, [i])
+  }
+  for (const list of at.values()) {
+    if (list.length < 2) continue
+    list.sort((a, b) => h[a]! - h[b]!)
+    for (let i = 0; i < list.length; ) {
+      let j = i + 1
+      while (j < list.length && h[list[j]!]! - h[list[i]!]! < WELD) j++
+      let sum = 0
+      let level = NaN
+      for (let k = i; k < j; k++) {
+        sum += h[list[k]!]!
+        if (!tilted[list[k]!]) level = h[list[k]!]!
+      }
+      const one = Number.isNaN(level) ? sum / (j - i) : level
+      for (let k = i; k < j; k++) if (tilted[list[k]!]) h[list[k]!] = one
+      i = j
+    }
+  }
+  return h
 }
 
 export function partHeight(t: BuildingTile, p: number, u: number, v: number): number {
@@ -1351,6 +1413,8 @@ function free(m: Sheet, s: Site, level: number, far: boolean): void {
   const { t, b, look } = s
   const kind = t.kind[b]!
   const edges = edgesOf(s)
+  const heights = heightsOf(t, t.firstPart[b]!, t.firstPart[b + 1]!)
+  const base = t.firstCorner[t.firstRing[t.firstPart[b]!]!]!
   const canopy = kind === K_CANOPY
   const raise = (lip: number) => (level > 0 ? 0 : lip * 0.6)
   const deckLip = kind === K_PARKING ? 1.05 : 0
@@ -1372,11 +1436,15 @@ function free(m: Sheet, s: Site, level: number, far: boolean): void {
     const first = m.v
     // Earcut wants plain lists; its triangles run the way the outline does.
     const tris = earcut(flat, holes.length ? holes : undefined)
-    m.fan(flat, tris, (u, v) => partHeight(t, p, u, v) + up, first)
+    // The corners come in the order of the outline.
+    const from = t.firstCorner[r0]! - base
+    let at = from
+    m.fan(flat, tris, () => heights[at++]! + up, first)
     if (canopy) {
       const depth = 0.85
       m.face(Mat.Canopy, 0, 0, -1)
-      m.fan(flat, tris, (u, v) => partHeight(t, p, u, v) - depth, m.v, true)
+      at = from
+      m.fan(flat, tris, () => heights[at++]! - depth, m.v, true)
     }
   }
   for (const e of edges) {

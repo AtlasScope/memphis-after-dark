@@ -415,12 +415,15 @@ def measure(g, parts, z, use, tall):
     out = [p for p in tidy(out) if not p.get("small") and p["h"] >= tall]
     # A piece that is ragged all over and stands above its calm neighbours is the crown of a tree that hangs over the roof.
     # So is one that the survey calls leaves for a good part: from above some crowns are as smooth as a dome.
-    leafy = lambda p: p.get("leaf", 0) > 0.3
-    calm = [p for p in out if p.get("rough", 0) < 0.6 and not leafy(p)]
+    leaf = lambda p: p.get("leaf", 0)
+    calm = [p for p in out if p.get("rough", 0) < 0.6 and leaf(p) <= 0.3] or [p for p in out if p.get("rough", 0) < 0.6]
     if calm:
-        usual = float(np.average([p["h"] for p in calm], weights=[p["area"] for p in calm]))
+        calm.sort(key=lambda p: p["h"])
+        size = np.cumsum([p["area"] for p in calm])
+        usual = calm[int(np.searchsorted(size, size[-1] / 2))]["h"]
         for p in out:
-            if p.get("rough", 0) > (0.3 if leafy(p) else 1.0) and p["h"] > usual + 2.5 and p["h"] < 32:
+            ragged = 0.0 if leaf(p) >= 0.5 or leaf(p) > 0.3 and p["area"] < 45 else 0.3 if leaf(p) > 0.3 else 1.0
+            if p.get("rough", 0) >= ragged and p["h"] > usual + 2.5 and p["h"] < 32:
                 q = max(calm, key=lambda q: p["poly"].intersection(q["poly"].buffer(0.05)).length + q["area"] * 1e-4)
                 p.update(a=q["a"], b=q["b"], c=q["c"], h=q["h"], ground=q["ground"], crown=True)
     return out

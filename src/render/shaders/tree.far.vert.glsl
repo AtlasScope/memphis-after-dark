@@ -155,7 +155,7 @@ void main() {
   vAdd = vec4(A, w.y);
   vec4 city = cityLight(t.foot.xz + right.xz * corner.x * 0.8, max(high, 0.0), t.H);
   vCity = city.xyz;
-  vec3 near_ = handedOn(city.w);
+  vec3 near_ = handedOn(city.w) + burstsOn(seen);
   vSky = vec4(skyIrradiance(vec3(0.0, 1.0, 0.0)) * city.w / PI + near_, up.y);
   vSide = vec4(skyIrradiance(normalize(vec3(dir.x, 0.12, dir.z))) * city.w / PI + near_, dir.y);
   // For a piece of forest the light is looked up above all its neighbours, or one of them would hold it in the dark as a whole.

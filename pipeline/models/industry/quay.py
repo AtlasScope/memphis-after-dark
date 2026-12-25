@@ -9,7 +9,7 @@ import shapely
 from kit import CONC, CONCRETE, CORRUGATED, DARK, GALV, GLASS, GRATE, MATTE, PAINT, RUST, STEEL, YELLOW, bars, boxes, level, quads, shell, tubes
 
 RIVER = 3.35
-SHEET_PILE = (120, 92, 74)
+SHEET_PILE, MUD = (104, 82, 68), (116, 106, 90)  # rust above, what the river leaves behind below
 
 
 def way(heading):
@@ -240,8 +240,11 @@ def chutes(w, a, ends, r=0.32, color=(166, 168, 164)):
 
 # River ----------------------------------------------------------------------------------------------
 def cell(w, e, n, r, top, color=SHEET_PILE):
-    """Mooring cell: a ring of steel sheet piles filled with stone; top in the scene."""
-    shell(w.b, w.p(e, n, 0), [(r, -9), (r, 3.0), (r, 7.0), (r, top)], 16, color=color, mat=CORRUGATED, stain=0.12, seed=int(abs(e)))
+    """Mooring cell: a ring of steel sheet piles filled with stone; top in the scene. Up to where the river stood last spring
+    a film of dried mud covers the rust."""
+    line = min(9.2, top - 1.5)
+    shell(w.b, w.p(e, n, 0), [(r, -9), (r, 3.2), (r, 6.4), (r, line)], 16, color=MUD, mat=CORRUGATED, stain=0.1, seed=int(abs(e)))
+    shell(w.b, w.p(e, n, 0), [(r, line), (r, top)], 16, color=color, mat=CORRUGATED, stain=0.14, seed=int(abs(n)))
     shell(w.b, w.p(e, n, 0), [(r, top), (r + 0.15, top), (r + 0.15, top + 0.45), (r - 0.2, top + 0.45), (0.02, top + 0.5)], 16, color=CONC, mat=CONCRETE, smooth=False)
     tubes(w.b, w.p(e, n, top + 0.4), w.p(e, n, top + 1.5), 0.3, sides=6, color=DARK, mat=PAINT)
 

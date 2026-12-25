@@ -12,8 +12,8 @@ import numpy as np
 from mesh_format import CORRUGATED, GLASS, LAMP, METAL, PAINT, RUBBER, WITH_LAMPS, MeshBuilder
 from shapes import bars, boxes, quads, shell, tubes
 
-SALMON = (196, 130, 88)      # girders and legs: a sun-bleached orange
-SALMON_ = (178, 106, 82)     # trolley and machine houses, a little redder
+SALMON = (188, 150, 126)     # girders and legs: a sun-bleached orange
+SALMON_ = (170, 122, 104)    # trolley and machine houses, a little redder
 GREY = (128, 132, 134)
 DARK = (46, 46, 46)
 GRATE = (118, 120, 118)
@@ -222,7 +222,7 @@ def sides(L, W, y0, y1):
     """The five faces of a box as (corner, along, up) seen from outside: left, right, front, doors, roof."""
     x, z = W / 2, L / 2
     return [((-x, y0, -z), (0, 0, L), (0, y1 - y0, 0)), ((x, y0, z), (0, 0, -L), (0, y1 - y0, 0)), ((x, y0, -z), (-W, 0, 0), (0, y1 - y0, 0)),
-            ((-x, y0, z), (W, 0, 0), (0, y1 - y0, 0)), ((-x, y1, z), (0, 0, -L), (W, 0, 0))]
+            ((-x, y0, z), (W, 0, 0), (0, y1 - y0, 0)), ((x, y1, z), (0, 0, -L), (-W, 0, 0))]
 
 
 def plate(face, u0, u1, v0, v1, sink=0.0):
@@ -271,9 +271,12 @@ def chassis(name, L, far=False):
     """The bare frame a box rides on, with its tandem axle at the rear and the landing gear let down."""
     b = MeshBuilder(name)
     if far:
-        for f in sides(L, 1.18, 0.9, 1.15):
-            tinted(b, [plate(f, 0, np.linalg.norm(f[1]), 0, np.linalg.norm(f[2]))], 0, 0.6)
-        boxes(b, (0, 0.55, L / 2 - 1.7), (2.44, 1.0, 2.2), color=(38, 38, 38), mat=RUBBER)
+        # Two beams with a gap look like one that is a little darker. The cross pieces at both ends carry the corners of a box.
+        for at, long_, wide, y0, k in ((0, L, 1.18, 0.86, 0.72), (-L / 2 + 0.14, 0.28, 2.44, 0.96, 0.95), (L / 2 - 0.14, 0.28, 2.44, 0.96, 0.95)):
+            for f in sides(long_, wide, y0, 1.17):
+                o, u, v = f
+                tinted(b, [plate(((o[0], o[1], o[2] + at), u, v), 0, np.linalg.norm(u), 0, np.linalg.norm(v))], 0, k)
+        boxes(b, (0, 0.48, L / 2 - 1.7), (2.4, 0.86, 2.1), color=(52, 50, 48), mat=RUBBER)
         return b
     z0, z1 = -L / 2, L / 2
     def bar(x0, x1, y0, y1, a, c):

@@ -6,13 +6,17 @@
  *
  * Streets run from junction to junction and carry lanes. A lane begins behind one junction and ends at the stop line
  * of the next; its number counts from 0 in the order of the streets. Links lead from the end of a lane to the
- * beginning of the next ones, along a smooth curve. `roads/network.bin` holds every drivable street downtown and the
- * main roads of the whole city, all tracks, level crossings and trolley stops; `roads/parking.bin` the places for
- * parked cars; `roads/walks.bin` the sidewalks, paths and crossings for people.
+ * beginning of the next ones, along a smooth curve. Across the river a long link of the kind `on` joins the banks;
+ * the lanes on the bridge itself are those of crossings.ts, see `Network.bridges`.
+ *
+ * `roads/network.bin` holds every drivable street downtown and the main roads of the whole city, all tracks, level
+ * crossings and trolley stops; `roads/parking.bin` the places for parked cars; `roads/walks.bin` the sidewalks, paths
+ * and crossings for people.
  *
  * What is known and what is not: courses, lane counts, turn lanes, signs, signals and speed limits are
- * OpenStreetMap's; widths and stop lines downtown are measured in the lidar and the pictures; signal timing is
- * simulated with usual American values and depends on the time alone, so that it is the same for everybody.
+ * OpenStreetMap's; lane counts that it lacks are read from the aerial picture downtown and guessed from the class
+ * elsewhere; widths and stop lines downtown are measured in the lidar and the pictures; signal timing is simulated with
+ * usual American values and depends on the time alone, so that it is the same for everybody.
  *
  * File format (all three, gzip, little endian): 'MNT1', length of the directory, directory as JSON, then the columns
  * one after the other. The directory lists [name, bytes, count, scale] per column. Columns of 0 bytes hold plain

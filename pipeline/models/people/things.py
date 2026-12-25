@@ -7,7 +7,7 @@ import numpy as np
 from . import motion, skeleton as sk
 from .heads import tube
 from .mesh import Piece, join, smooth, solid, thin, tree
-from .wardrobe import BAG, EXTRA, GLOW, SHOES, SKIN, SOLE, UNDER
+from .wardrobe import BAG, EXTRA, GLOW, HAIR, SHOES, SKIN, SOLE, UNDER
 
 PROP, ROOT = 'prop', 'root'  # two more bones: a thing that a loop moves on its own, and the ground under the person
 ALL = sk.BONES + [PROP, ROOT]
@@ -272,12 +272,14 @@ def stroller(scale=1.0):
             hood.append([x, .82 + r * np.sin(q * 1.35), .74 - r * np.cos(q * 1.35) + .04])
     f = [t for c in (0, 1) for i in range(5) for t in ((c * 6 + i, c * 6 + i + 1, (c + 1) * 6 + i), (c * 6 + i + 1, (c + 1) * 6 + i + 1, (c + 1) * 6 + i))]
     parts_ += [thing(*seat, ROOT, EXTRA), thing(*back, ROOT, EXTRA), thing(hood, f, ROOT, EXTRA, .45)]
-    # Somebody small under a blanket
+    # Somebody small under a blanket, knees over the edge of the seat
     from .heads import tube as t
-    child = thing(*t([[0, .50, .98], [0, .56, .88], [0, .62, .78], [0, .70, .74]], [.07, .10, .10, .06], 7), ROOT, UNDER)
-    head = thing(*t([[0, .74, .74], [0, .78, .75], [0, .86, .75], [0, .89, .74]], [.03, .058, .058, .025], 7), ROOT, SKIN, 0)
+    child = [thing(*t([[0, .52, .80], [0, .58, .77], [0, .66, .735], [0, .735, .715]], [.070, .082, .078, .045], 8), ROOT, UNDER, .35)]
+    child.append(thing(*t([[0, .52, .77], [0, .555, .84], [0, .555, .93], [0, .52, 1.00], [0, .43, 1.03]], [.05, .092, .088, .080, .055], 9), ROOT, BAG, .55))
+    child.append(thing(*t([[0, .745, .715], [0, .775, .735], [0, .830, .745], [0, .872, .735]], [.030, .058, .062, .040], 8), ROOT, SKIN, 0))
+    child.append(thing(*t([[0, .800, .700], [0, .845, .705], [0, .885, .715], [0, .905, .720]], [.050, .064, .052, .015], 8), ROOT, HAIR, .3))
     basket = thing(*box((.34, .10, .34), (0, .27, .80), round_=.02), ROOT, BAG, .3)
-    return join([*parts_, child, head, basket])
+    return join([*parts_, *child, basket])
 
 
 def wheelchair():
@@ -318,12 +320,12 @@ def bicycle():
 # ---- a dog ----------------------------------------------------------------------------------------------------------------
 
 # Borrowed slots: the body is the hips, head and neck the trunk, the four legs have an upper and a lower half
-DOG = {'hips': (0, .47, 0), 'trunk': (0, .56, .22), 'thigh.l': (.062, .43, .17), 'shin.l': (.062, .245, .165), 'foot.l': (-.062, .43, .17), 'toe.l': (-.062, .245, .165),
-       'thigh.r': (.058, .43, -.20), 'shin.r': (.058, .26, -.235), 'foot.r': (-.058, .43, -.20), 'toe.r': (-.058, .26, -.235), PROP: (0, .53, -.28)}
+DOG = {'hips': (0, .47, 0), 'trunk': (0, .55, .21), 'thigh.l': (.066, .43, .17), 'shin.l': (.066, .245, .150), 'foot.l': (-.066, .43, .17), 'toe.l': (-.066, .245, .150),
+       'thigh.r': (.062, .43, -.19), 'shin.r': (.062, .26, -.225), 'foot.r': (-.062, .43, -.19), 'toe.r': (-.062, .26, -.225), PROP: (0, .53, -.28)}
 
 
 def dog():
-    """A dog of middle size and of no particular breed, shoulders 52 cm high."""
+    """A dog of middle size and of no particular breed, something of a retriever in it, shoulders 55 cm high."""
     j = {k: np.array(v, float) for k, v in DOG.items()}
     pieces = []
 
@@ -331,19 +333,22 @@ def dog():
         p, f = tube(path, radius, sides)
         pieces.append((p, f, bone))
 
-    add([[0, .50, .30], [0, .485, .24], [0, .455, .10], [0, .475, -.08], [0, .495, -.22], [0, .49, -.29]], [.05, .088, .098, .080, .078, .045], 'hips', 10)
-    add([[0, .51, .22], [0, .60, .32], [0, .665, .37]], [.075, .056, .052], 'trunk', 8)
-    add([[0, .685, .345], [0, .69, .40], [0, .675, .455], [0, .655, .53], [0, .652, .56]], [.045, .062, .048, .032, .018], 'trunk', 8)
+    # Barrel and keel of the chest, neck, skull and muzzle
+    add([[0, .49, .315], [0, .485, .265], [0, .462, .17], [0, .458, .03], [0, .478, -.11], [0, .488, -.22], [0, .482, -.295]], [.05, .088, .108, .103, .088, .086, .048], 'hips', 10)
+    add([[0, .425, .245], [0, .385, .15], [0, .392, .03], [0, .43, -.09]], [.05, .078, .068, .045], 'hips', 8)
+    add([[0, .505, .205], [0, .588, .285], [0, .665, .338]], [.098, .082, .068], 'trunk', 9)
+    add([[0, .700, .322], [0, .714, .362], [0, .702, .412]], [.048, .070, .060], 'trunk', 9)
+    add([[0, .690, .405], [0, .674, .448], [0, .664, .500], [0, .662, .532]], [.052, .041, .034, .024], 'trunk', 7)
     for k in (1, -1):
-        add([[.035 * k, .735, .37], [.052 * k, .725, .355], [.066 * k, .665, .365], [.062 * k, .63, .375]], [.012, .024, .022, .008], 'trunk', 5)
+        add([[.046 * k, .760, .345], [.068 * k, .742, .348], [.083 * k, .695, .360], [.080 * k, .650, .370]], [.012, .022, .022, .009], 'trunk', 5)
     for side, k in (('l', 1), ('r', -1)):
         upper, lower = ('thigh.l', 'shin.l') if k > 0 else ('foot.l', 'toe.l')
-        add([[.055 * k, .47, .175], [.062 * k, .36, .165], j[lower]], [.052, .036, .024], upper, 6)
-        add([j[lower], [.062 * k, .12, .172], [.062 * k, .035, .17], [.062 * k, .022, .205]], [.024, .017, .020, .017], lower, 6)
+        add([[.058 * k, .475, .18], [.074 * k, .385, .155], [.070 * k, .30, .145], j[lower]], [.064, .056, .036, .028], upper, 6)
+        add([j[lower], [.066 * k, .13, .160], [.066 * k, .045, .160], [.066 * k, .026, .185], [.066 * k, .020, .215]], [.028, .021, .023, .026, .018], lower, 6)
         upper, lower = ('thigh.r', 'shin.r') if k > 0 else ('foot.r', 'toe.r')
-        add([[.052 * k, .47, -.205], [.060 * k, .37, -.185], j[lower]], [.066, .048, .024], upper, 6)
-        add([j[lower], [.058 * k, .20, -.275], [.058 * k, .09, -.255], [.058 * k, .032, -.245], [.058 * k, .022, -.21]], [.024, .018, .015, .020, .017], lower, 6)
-    add([[0, .525, -.27], [0, .56, -.35], [0, .64, -.42], [0, .71, -.435]], [.026, .020, .016, .007], PROP, 5)
+        add([[.052 * k, .475, -.20], [.068 * k, .39, -.175], [.070 * k, .315, -.165], j[lower]], [.080, .070, .046, .029], upper, 6)
+        add([j[lower], [.062 * k, .175, -.268], [.062 * k, .09, -.250], [.062 * k, .042, -.238], [.062 * k, .025, -.21], [.062 * k, .020, -.18]], [.029, .021, .018, .022, .026, .018], lower, 6)
+    add([[0, .515, -.27], [0, .545, -.35], [0, .60, -.43], [0, .665, -.475], [0, .70, -.485]], [.034, .026, .021, .014, .006], PROP, 6)
     names = [b for _, _, b in pieces]
     total = np.concatenate([p for p, _, _ in pieces])
     start = np.cumsum([0] + [len(p) for p, _, _ in pieces])

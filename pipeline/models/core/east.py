@@ -55,13 +55,13 @@ def commonwealth(p):
         LEAF.press(d, f, f.row(0.72), top + 0.06, 0.02)
         # Street level as restored: glass between dark granite piers under the white band.
         granite = paint(58, 40, 38)
-        shops = [(cells[k] + 0.35, cells[k + 2] - 0.35) for k in range(0, len(cells) - 1, 2)]
+        shops = [(max(cells[k] + 0.35, 0.46), min(cells[k + 2] - 0.35, L - 0.46)) for k in range(0, len(cells) - 1, 2)]  # end piers as wide as they are deep
         edge = [0.0, *[x for q in shops for x in q], L]
         f.blocks([(edge[i], edge[i + 1], g - 1, base - 0.95) for i in range(0, len(edge), 2)], 0.0, -0.45, faces="flr", **granite)
         f.blocks([(0, L, 4.35, base - 0.95)], 0.0, -0.45, faces="fb", **granite)
         for i, (q, r) in enumerate(shops):
             mid = f is S and i == 4
-            f.shop(q, r, 4.35, 0.42, 0.35, 0.75, 3, ((q + r) / 2, 1.9) if mid or i % 3 == 1 else None, (28, 28, 30), granite, granite, use=SHOP, level=0.03, number="240" if mid else None)
+            f.shop(q, r, 4.35, 0.42, 0.35, 0.75, 3, ((q + r) / 2, 1.9) if mid or i % 3 == 1 else None, (28, 28, 30), granite, granite, use=FLATS + ONE_ROOM if mid else SHOP, level=0.03, number="240" if mid else None)
     m = S.L / 2
     S.blocks([(m - 3.0, m + 3.0, 4.0, 4.4)], 1.7, 0.0, faces="flrtb", **paint(34, 34, 36))
     S.text("THE COMMONWEALTH", m, 4.1, 0.24, 1.72, "josefin-sans", weight=700, spacing=0.12, color=(236, 232, 222), light=0.35, prog=WITH_POWER, depth=0.03)
@@ -116,7 +116,7 @@ def ymca(p):
     for i, (c, h) in enumerate(zip(C, holes)):
         y0 = h.bounds[1]
         door = i == 2
-        N.pane(c - 1.47, c + 1.47, y0, 5.35, -0.72, (2 if door else 3, 3), bar=0.1, frame=(66, 54, 44), use=SHOP, shop=True, level=0.05, color=(66, 54, 44))
+        N.pane(c - 1.47, c + 1.47, y0, 5.35, -0.72, (2 if door else 3, 3), bar=0.1, frame=(66, 54, 44), use=CIVIC + ONE_ROOM, seed=LOBBY, shop=True, level=0.02, color=(66, 54, 44))
         N.hood(h, 0.42, 0.34, above=3.7, back=0.25, **tone(low, 1.05))
         for t in np.linspace(0.25, np.pi - 0.25, 9):  # wedge stones round the arch
             a = np.array([c + 1.92 * np.cos(t), 3.875 + 1.92 * np.sin(t)])
@@ -164,7 +164,7 @@ def ymca(p):
     crest(N, y1 + 0.75, "dentil", 0.42, tall=0.24, step=0.28, wide=0.14, s0=q0, s1=q1, look=terra)
     BRACKET.press(b, N, N.row(0.92, q0 + 0.1, q1 - 0.1), y1 + 0.95, 0.34)
     N.run([(0.34, 0), (0.42, 0.06), (1.25, 0.2), (1.25, 0.42), (1.45, 0.6), (1.45, 0.78), (0, 0.95)], y1 + 1.45, q0 - 0.3, q1 + 0.3, **terra)
-    N.blocks([(0, L, top, top + 0.16)], 0.08, -0.35, faces="flrtb", **tone(terra, 0.95))
+    N.blocks([(0, L, top, top + 0.16)], 0.08, -0.35, faces="flrtbi", **tone(terra, 0.95))
     # Side and back: red-brown brick, white windows in close groups, the old name painted near the corner.
     plain = sash(1.0, 1.75, frame=white, use=HOTEL, blinds=0.5)
     for i, f in enumerate(F):
@@ -233,7 +233,8 @@ def thomas_bldg(p):
     Levels, bays, the low wall and its boards are measured in a photograph of May 2026, its camera solved from the survey.
     """
     b, d = p.b, p.d
-    cast, pale = concrete(172, 159, 138), concrete(186, 174, 154)
+    cast, pale = concrete(166, 151, 128), concrete(176, 162, 140)
+    ledge = concrete(118, 107, 91)  # tops of the sills, dark with dirt
     ink, white = paint(26, 26, 28), dict(color=(236, 234, 228), mat=PAINT)
     u, v = 26.7, 26.45
     head, foot, first, step, rows, under, top = 2.85, 5.53, 7.55, 3.944, 5, 27.05, 28.35  # `first`: the slot under the lowest sills
@@ -260,7 +261,7 @@ def thomas_bldg(p):
         f.blocks([(x - w / 2 + 0.25, x + w / 2 - 0.25, y - 0.1, y + 0.1) for x in mid for y in level], 0.006, faces="f", fine=True, **tone(cast, 0.36))
         cell = [(x - w / 2 + 0.25, x + w / 2 - 0.25, y) for x in mid for y in level]
         f.blocks([(q, r, y + 0.12, y + 0.27) for q, r, y in cell], 0.1, 0.0, faces="fb", **pale)
-        quads(b, [[f.at(q, y + 0.27, 0.1), f.at(r, y + 0.27, 0.1), f.at(r, y + 0.85, -0.53), f.at(q, y + 0.85, -0.53)] for q, r, y in cell], **pale)
+        quads(b, [[f.at(q, y + 0.27, 0.1), f.at(r, y + 0.27, 0.1), f.at(r, y + 0.85, -0.53), f.at(q, y + 0.85, -0.53)] for q, r, y in cell], **ledge)
         f.studs(pier, 0.2, foot, under, proud, -0.53, "flr", False, **cast)
         f.studs(X[1:-1], 0.12, foot, under, 0.03, 0.0, "f", False, **tone(cast, 0.62))
         for q, r in ((c, edge + 0.06), (L - edge - 0.06, L - c)):
@@ -386,6 +387,7 @@ def omp_gar(p):
         lo = 13.4 if f.o[0] else 13.5
         quads(b, [[f.at(0, lo, 0.1), f.at(L, lo, 0.1), f.at(L, h1 + r, 0.1), f.at(0, h0 + r, 0.1)], [f.at(L, h1 - 0.2, -0.15), f.at(0, h0 - 0.2, -0.15), f.at(0, h0 + r, -0.15), f.at(L, h1 + r, -0.15)],
                   [f.at(0, h0 + r, 0.1), f.at(L, h1 + r, 0.1), f.at(L, h1 + r, -0.15), f.at(0, h0 + r, -0.15)]], **cast)
+        f.blocks([(0, L, lo, lo)], 0.1, 0.0, faces="b", **cast)
     line = matte(226, 224, 216)
     q = []
     for v0_, v1_, h in ((v0 + 0.6, v0 + 5.6, ns), (-5.8, -0.8, ns), (0.8, 5.8, nn), (v1 - 5.6, v1 - 0.6, nn)):

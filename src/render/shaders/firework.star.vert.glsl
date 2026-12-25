@@ -18,12 +18,12 @@ const float HEAD[13] = float[13](260.0, 200.0, 26.0, 48.0, 200.0, 270.0, 240.0, 
 const float DUST[13] = float[13](0.0, 0.3, 0.85, 1.0, 0.75, 0.0, 0.5, 0.0, 0.2, 0.9, 0.8, 0.45, 0.0);     // how far it breaks up into sparks
 
 vec3 gFrom, gDir, gPiece;
-float gReach, gDrag, gFall, gSplit;
+float gReach, gDrag, gFall, gSplit, gLee = 1.0;
 vec3 fly(float s) {
   float e = 1.0 - exp(-gDrag * s), slip = s - e / gDrag;
   vec3 p = gFrom + gDir * gReach * e;
   p.y -= gFall * slip;
-  p.xz += uGale * slip;
+  p.xz += uGale * gLee * slip;
   if (s > gSplit) p += gPiece * (1.0 - exp(-3.4 * (s - gSplit)));
   return p;
 }
@@ -130,7 +130,9 @@ void main() {
       r = 0.12 + 0.7 * g.x;
       d = normalize(vec3(cos(a) * r, 1.0, sin(a) * r));
       gReach = gShell.reach * (0.4 + 0.75 * g.y);
-      gFall = 0.75 + 0.6 * hash12(vec2(k, 5.0));
+      gFall = 0.5 + 0.5 * hash12(vec2(k, 5.0));
+      gLee = 0.12; // between houses there is hardly any wind
+      if (mod(k, 2.0) < 0.5) hue = gShell.second;
       picture = 2.0;
     }
     gDir = d;
@@ -154,6 +156,8 @@ void main() {
 
   float born = rising ? 1.0 : smoothstep(0.0, 0.05, s), over = 1.0 - smoothstep(until * 0.84, until, s);
   float bright = rising ? 1.0 : gShell.strength * (0.8 + 0.4 * h);
+  // From afar fewer stars are drawn, and the eye takes them for one light
+  bright *= 1.0 + 3.0 * smoothstep(1200.0, 5000.0, d);
   vec3 air = airBetween(p, d) * uExposure * 0.001 * mix(1.0, 0.25, uLens.a);
   // White hot for the first moment
   hue = mix(hue, vec3(1.0, 0.9, 0.75), rising ? 0.0 : 0.75 * exp(-clock * 9.0));

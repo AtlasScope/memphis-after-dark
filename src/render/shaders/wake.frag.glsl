@@ -68,13 +68,15 @@ void main() {
     float wave = (10.8 + 4.8 * smoothstep(60.0, 380.0, a)) * size;
     float slant = (vnoise(vec2(a * 0.024, slow + 5.0)) - 0.5) * 1.1;
     float turns = (a + b * b / (46.0 * size) + b * slant) / wave + 1.1 * vnoise(vec2(a / (wave * 2.1), slow));
-    float crest = floor(turns), bump = 0.5 - 0.5 * cos(6.2832 * (turns - crest));
+    float crest = floor(turns), bump = max(0.5 - 0.5 * cos(6.2832 * (turns - crest)), 0.0);
     vec3 own = vec3(vnoise(vec2(crest * 7.31, slow)), vnoise(vec2(crest * 3.77 + 40.0, slow)), vnoise(vec2(crest * 5.13 + 80.0, slow)));
     float strong = 1.45 * smoothstep(0.16 + 0.34 * smoothstep(90.0, 420.0, a), 0.80, own.x);
-    float across = plateau((b - (own.y - 0.5) * (8.0 * size + 0.03 * a)) / (mix(3.0, 8.5, own.z) * size + 0.014 * a));
-    float rise = smoothstep(6.0, 40.0, a) * exp(-reach / 165.0) * 0.32 * engine * across * strong;
+    // A crest tapers toward its ends and its top is uneven: a level one would lie there like a log.
+    float across = bell((b - (own.y - 0.5) * (8.0 * size + 0.03 * a)) / (mix(3.4, 9.5, own.z) * size + 0.014 * a)) * (0.72 + 0.56 * vnoise(vec2(b * 0.42 / size, crest * 3.1 + slow * 2.0)));
+    float rise = smoothstep(6.0, 40.0, a) * exp(-reach / 165.0) * 0.30 * engine * across * strong;
     float keep = shown(wave);
-    height += pow(bump, 1.5) * rise * keep * wave / 3.1416;
+    // They flatten long before the last foam is gone.
+    height += pow(bump, 1.5) * rise * exp(-reach / 110.0) * keep * wave / 2.9;
     rough += rise * (1.0 - keep);
     // They break at the top; seen from afar that is a chain of bright strokes with dull water between.
     foam += rise * mix(1.0, 3.0, keep * pow(bump, 4.0)) * exp(-reach / 420.0) * mix(0.35, 1.0, keep) * (0.30 + 1.2 * threads) * mix(0.4, 1.0, keep);

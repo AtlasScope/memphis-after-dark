@@ -6,7 +6,7 @@ a drone photograph of 2026, plan and roof from lidar. The south side and the low
 import numpy as np
 import shapely
 
-from arch import arch_shape, awning, cut_wall, equipment, hip, railing, stairs
+from arch import arch_shape, awning, cut_wall, hip, railing, stairs
 from mesh_format import BRICK, CONCRETE, FLATS, PAINT, STONE
 
 from .parts import Site, deck, parapet, tip
@@ -272,18 +272,24 @@ def roof(b, fine, s, g):
     parapet(b, s, house, z1, 0.65, thick=0.3, **brick)
     for a, c in zip(house, house[1:] + house[:1]):
         w = s.face(a, c)
-        w.wall(b, 0, w.length, z0, z1 + 0.65, **brick)
+        split = a[0] == U0 and c[0] == U0  # the west wall is greyer up to the height of the old roof edge
+        w.wall(b, 0, w.length, z0 + 2.3 * split, z1 + 0.65, **brick)
+        if split:
+            w.wall(b, 0, w.length, z0, z0 + 2.3, color=(152, 121, 110), mat=BRICK)
     s.face((-1.5, 0.9), (U0, 0.9)).wall(b, 0.1, 9.3, z0, z1, d=0.03, part=g["glazed"], cols=5, rows=1, color=(42, 42, 44), mat=PAINT)
     for u, v, r, h in ((-8.6, -1.2, 0.45, 1.5), (-6.4, -2.4, 0.45, 1.5), (-3.4, -0.9, 0.35, 1.2), (-4.4, -3.6, 0.5, 1.3)):  # white vents
         fine.lathe([(r, 0), (r, h - 0.3), (r + 0.12, h - 0.25), (0.0, h)], center=s.at(u, v, z1), sides=10, color=(222, 222, 216), mat=PAINT)
-    s.box(b, 7.0, -2.8, 10.6, 1.8, z0, z0 + 1.0, color=(186, 184, 176), mat=PAINT)
+    # A skylight on its curb and two round vents, where laser returns and the aerial image of June 2025 agree.
+    s.box(b, 7.4, -2.6, 10.6, 3.2, z0, z0 + 0.95, color=(170, 172, 168), mat=PAINT)
+    s.box(b, 8.05, -1.0, 9.95, 2.3, z0 + 0.95, z0 + 1.2, color=(150, 188, 194), mat=PAINT)
+    for v in (0.5, 4.5):
+        b.lathe([(0.42, 0), (0.42, 0.5), (0.72, 0.55), (0.72, 0.85), (0.0, 0.95)], center=s.at(4.6, v, z0), sides=12, color=(218, 216, 208), mat=PAINT)
     # Cream shade over the terrace, in the photograph of 2026.
     cream = dict(color=(222, 208, 176), mat=PAINT)
     s.box(b, -8.0, 2.6, -2.2, 5.9, 67.45, 67.8, skip=("+y",), **cream)
     hip(b, s.rect(-8.0, 2.6, -2.2, 5.9), s.y(67.8), 0.55, over=0.0, **cream)
     for u, v in ((-7.8, 2.8), (-2.4, 2.8), (-7.8, 5.7), (-2.4, 5.7)):
         s.box(fine, u - 0.05, v - 0.05, u + 0.05, v + 0.05, z0, 67.5, color=(212, 204, 186), mat=PAINT)
-    equipment(fine, s.rect(0.5, -6.0, 6.2, 5.5), s.y(z0), seed=127, density=1.2, big=False)
 
 
 def build(b, fine, origin):

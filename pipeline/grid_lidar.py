@@ -44,7 +44,7 @@ class Points:
 
         self.key, (self.name, self.deep) = name, SETS[name]
         self.web = requests.Session()
-        self.web.headers["User-Agent"] = "memphis-3d-research/1.0"
+        self.web.headers["User-Agent"] = "python-requests"
         self.web.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=12))
         self.to_local = pyproj.Transformer.from_crs("EPSG:3857", LOCAL_CRS, always_xy=True)
         self.to_web = pyproj.Transformer.from_crs(LOCAL_CRS, "EPSG:3857", always_xy=True)

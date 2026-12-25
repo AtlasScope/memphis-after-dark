@@ -92,7 +92,7 @@ float clearOf(vec3 w, vec3 N) {
   float nl = dot(N, uKeyDir);
   if (uShadowOn < 0.5 || nl <= 0.0) return 0.0;
   int c = inBox((uShadowMat[0] * vec4(w, 1.0)).xyz) < 0.485 ? 0 : inBox((uShadowMat[1] * vec4(w, 1.0)).xyz) < 0.485 ? 1 : 2;
-  return uShadowTexel[c] * max(3.4 * sqrt(1.0 - nl * nl) - 0.7 - 1.6 * sqrt(1.0 - nl), 0.0);
+  return uShadowTexel[c] * max(3.4 * sqrt(max(1.0 - nl * nl, 0.0)) - 0.7 - 1.6 * sqrt(max(1.0 - nl, 0.0)), 0.0);
 }
 
 void main() {
@@ -125,7 +125,7 @@ void main() {
     float lane = ((track.x < 0.5 ? abs(t) : track.x < 1.5 ? vUv.z : vUv.w) - track.y) / track.z;
     float inLane = step(0.0, lane) * step(lane, track.w) * step(0.35, min(vUv.z, vUv.w)), sharp = 1.0 - smoothstep(0.8, 3.0, f.x);
     float l = fract(lane) - 0.5, worn = look.a * (0.75 + 0.5 * vnoise(vec2(y * 0.03, floor(lane) * 7.0 + sign(t))));
-    float broad = 1.0 - smoothstep(0.26, 0.46, abs(l)), wheel = exp(-pow(abs(l) - 0.24, 2.0) / 0.0065), oil = exp(-l * l / 0.006) * (0.6 + 0.8 * vnoise(vec2(y * 0.3, lane * 3.0)));
+    float broad = 1.0 - smoothstep(0.26, 0.46, abs(l)), wheel = exp(-squared(abs(l) - 0.24) / 0.0065), oil = exp(-l * l / 0.006) * (0.6 + 0.8 * vnoise(vec2(y * 0.3, lane * 3.0)));
     // Trucks keep to the middle and the right
     float heavy = track.w > 1.5 ? mix(0.75, 1.2, smoothstep(0.5, 1.5, lane)) : 1.0;
     s.albedo *= 1.0 - inLane * worn * mix(0.15, heavy * (0.17 * broad + 0.07 * wheel + 0.13 * oil), sharp);
@@ -326,7 +326,7 @@ void main() {
     float soft = max(0.12, f.y);
     float mud = falling(uFlood - soft, uFlood + soft, wave);
     s.albedo = mix(s.albedo, vec3(0.235, 0.190, 0.140) * (0.75 + 0.5 * mid), mud * (mat == STONE && vUv.w < 0.0 ? 0.15 : 0.55));
-    s.albedo *= 1.0 - 0.20 * exp(-pow((wave - uFlood) / 0.22, 2.0)) - 0.14 * exp(-pow((wave - 10.8) / 0.2, 2.0)) - 0.09 * exp(-pow((wave - RECORD) / 0.18, 2.0));
+    s.albedo *= 1.0 - 0.20 * exp(-squared((wave - uFlood) / 0.22)) - 0.14 * exp(-squared((wave - 10.8) / 0.2)) - 0.09 * exp(-squared((wave - RECORD) / 0.18));
     float damp = falling(uWaterLevel + 0.15, uWaterLevel + 0.9, wave);
     s.albedo *= mix(1.0, 0.45, damp);
     s.rough = mix(s.rough, 0.35, damp);

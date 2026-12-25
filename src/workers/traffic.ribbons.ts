@@ -36,8 +36,9 @@ export const pack = (p: Passing): number =>
 
 export const densityOf = (w: number): number => 2 ** (((w >>> 13) & 4095) / 200 - 14)
 
-/** Vehicles a day below which a lane downtown is left dark, for each metre that its line may miss it. */
-const QUIET = 240
+/** Vehicles a day below which a lane downtown is left dark, and the same for each metre that its line may miss it. */
+const QUIET = 60
+const COARSE = 240
 /** Signals and queues: how fast a street is in the end, against its limit. */
 const WAITING = 0.42
 
@@ -85,7 +86,7 @@ export class RibbonMaker {
     }
     const bridges = bridgeLanes()
     for (let i = 0; i < pieces; i++) {
-      if (sum[i]! < QUIET * most) continue
+      if (sum[i]! < Math.max(QUIET, COARSE * most)) continue
       let tide = 0
       for (let k = 1; k < TIDES.length; k++) if (tides[i * TIDES.length + k]! > tides[i * TIDES.length + tide]!) tide = k
       const street = streets.street[i]!

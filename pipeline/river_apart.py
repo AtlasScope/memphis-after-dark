@@ -17,9 +17,9 @@ from river_places import DOCKS, FLEETS
 TICK = 5.0  # seconds: in that time no boat covers half the width of a tow
 ROOM = 2.0  # metres kept between two hulls, for fenders, ropes and the rounding of the published path
 SIDE = 24  # steps to every side that are tried; one step to a tick is the pace at which she moves over
-# Metres to a step, and metres added to every outline: first gently, then quicker, farther and with more room for the corners
-# that the smoothing cuts.
-TRIES = ((3.0, 0.0), (6.0, 2.0), (6.0, 5.0))
+# Metres to a step, metres added to every outline, and seconds over which the way around is smoothed: first gently, then
+# quicker, farther, and with more room for the corners that the smoothing cuts.
+TRIES = ((3.0, 0.0, 30.0), (6.0, 3.0, 20.0), (6.0, 5.0, 12.0), (8.0, 4.0, 8.0))
 BEFORE = 180  # ticks before and after a meeting in which she may leave her recorded path
 SIZES = {"hopper": (60.1, 10.82), "tank": (91.5, 16.62), "deck": (59.9, 10.82)}
 
@@ -41,8 +41,8 @@ class Body:
             begin = path["t"][0] if k == 0 else path["meets"][0]
             end = path["t"][-1] if k == len(self.parts) - 1 else path["meets"][-1] - TICK
             t = np.arange(math.ceil(begin / TICK), math.floor(end / TICK) + 1) * TICK
-            rows.append(np.stack([t, *(np.interp(t, path["t"], path[key]) for key in ("e", "n", "h")), *(np.full(len(t), v) for v in (*boat, *tow))]))
-        t, self.e, self.n, h, ahead, astern, half, far, wide = np.concatenate(rows, axis=1)
+            rows.append(np.stack([t, *(np.interp(t, path["t"], path[key]) for key in ("e", "n", "h")), *(np.full(len(t), v) for v in (*boat, *tow, k))]))
+        t, self.e, self.n, h, ahead, astern, half, far, wide, self.part = np.concatenate(rows, axis=1)
         self.first, h = round(t[0] / TICK), np.radians(h)
         self.sin, self.cos = np.sin(h), np.cos(h)
         start = ahead + 0.5
@@ -71,6 +71,23 @@ class Body:
             path["ve"][path["still"]] = path["vn"][path["still"]] = 0
             path["close"] = np.interp(path["t"], clock, self.near) > 0
         return float(np.hypot(self.de, self.dn).max())
+
+
+def among(body, others):
+    """Every moment in which the middle of another boat stands among her barges as recorded: the part of her record, metres ahead
+    of her antenna, metres to the side."""
+    rows = [np.zeros((0, 3))]
+    for o in others:
+        low, high = max(body.first, o.first), min(body.first + len(body.e), o.first + len(o.e))
+        if o is body or high <= low:
+            continue
+        mine, hers = slice(low - body.first, high - body.first), slice(low - o.first, high - o.first)
+        middle = o.hulls[hers, 0, 0]
+        de, dn = o.e[hers] + o.sin[hers] * middle - body.e[mine], o.n[hers] + o.cos[hers] * middle - body.n[mine]
+        ahead, side = de * body.sin[mine] + dn * body.cos[mine], np.abs(de * body.cos[mine] - dn * body.sin[mine])
+        at, long, wide = body.hulls[mine, 1].T
+        rows.append(np.stack([body.part[mine], ahead, side], 1)[(np.abs(ahead - at) < long) & (side < wide)])
+    return np.concatenate(rows)
 
 
 def fixtures(piers):
@@ -218,14 +235,14 @@ def make_room(body, others, water):
     away = np.minimum(np.abs(k - ticks[np.clip(i - 1, 0, None)]), np.abs(ticks[np.clip(i, None, len(ticks) - 1)] - k))
     free, best = away < BEFORE, None
     rows = np.flatnonzero(free)
-    for step, room in TRIES:
+    for step, room, ease in TRIES:
         wider = boxes + np.array([0, 0, 0, 0, room, room])
         move = np.zeros((len(k), 2))
         for run in np.split(rows, np.flatnonzero(np.diff(rows) > 1) + 1):
             # One tick of the recorded path on either side ties the way around to it, unless her record begins or ends there.
             a, b = max(run[0] - 1, 0), min(run[-1] + 2, len(k))
             move[a:b] = route(body.e[a:b], body.n[a:b], body.sin[a:b], body.cos[a:b], body.hulls[a:b], starts[a : b + 1], wider, free[a:b], step, water.deep, WEST, NORTH, SQUARE)
-        de, dn = (gaussian_filter1d(move[:, c], 30 / TICK, mode="nearest") for c in (0, 1))
+        de, dn = (gaussian_filter1d(move[:, c], ease / TICK, mode="nearest") for c in (0, 1))
         left = deepest(body.e + de, body.n + dn, body.sin, body.cos, body.hulls, starts, boxes)
         bad = np.maximum(left, 0).sum()
         if best is None or bad < best[0] * 0.7:

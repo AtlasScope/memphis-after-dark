@@ -330,7 +330,7 @@ def priory(p):
     house(b, rect(6.9, 2.9, 8.9, 6.2), 14.0, 16.4, BACK, FLAT["color"], 0.2)
     u0, u1, v0, v1 = -6.3, 22.0, 12.0, 33.0
     S2, E2, N2, W2 = p.faces((u0, v0, u1, v1))
-    for f, n, top, head in ((E2, 6, 10.6, 11.56), (W2, 6, 6.8, 7.2)):
+    for f, n, top, head in ((E2, 6, 10.6, 11.55), (W2, 6, 6.8, 7.2)):
         f.wall(0, f.L, f.lowest(0, f.L) - 1, 0.6, **BACK)
         f.win(0, f.L, 0.6, top, 3 if f is E2 else 2, n, win2, **BACK)
         f.wall(0, f.L, top, head, **BACK)
@@ -340,7 +340,7 @@ def priory(p):
         q, r = sorted((s(1.9), s(u1)))
         f.wall(q, r, foot, 0.6, **BACK)
         f.win(q, r, 0.6, 10.6, 3, 6, win2, **BACK)
-        f.wall(q, r, 10.6, 11.56, **BACK)
+        f.wall(q, r, 10.6, 11.55, **BACK)
         f.sheet(shapely.Polygon([(s(u0), foot), (s(1.9), foot), (s(1.9), 13.2), (s(u0), 7.2)]).buffer(0), 0.0, **BACK)
         f.sheet(shapely.Polygon([(s(1.9), 11.5), (s(4.3), 11.5), (s(1.9), 13.2)]).buffer(0), 0.0, **BACK)
     plate(b, [up((u0 - 0.2, v1 + 0.1), 7.1), up((u0 - 0.2, v0 - 0.1), 7.1), up((1.9, v0 - 0.1), 13.2), up((1.9, v1 + 0.1), 13.2)], 0.12, **SLATE)

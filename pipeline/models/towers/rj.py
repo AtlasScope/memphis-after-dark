@@ -6,9 +6,9 @@ import shapely
 import shapely.affinity
 
 from arch import equipment
-from mesh_format import CONCRETE, CORRUGATED, GLASS, MATTE, METAL, MIRROR, OFFICE, PAINT, STONE
+from mesh_format import CONCRETE, GLASS, MATTE, METAL, MIRROR, OFFICE, PAINT, STONE
 
-from .parts import Site, beacon, deck, dish, grid, middles, parapet, ribbon
+from .parts import Site, beacon, deck, grid, middles, parapet, ribbon
 
 GRANITE, PALE, SILL, DARK = (136, 113, 102), (168, 145, 132), (151, 130, 118), (100, 83, 75)
 PANE, STEEL = (17, 20, 26), (52, 60, 70)
@@ -195,14 +195,14 @@ def litter(b, w, m):
     for i, z in enumerate((95.12, 94.5, 93.88, 93.26)):
         j = 0.12 * (-1) ** i
         for x0, x1, h in ((-5.62, -4.8, j), (-4.72, -4.12, -j), (-4.05, -3.45, j)):
-            b.beam(w.pts(m + x0, z, -0.95), w.pts(m + x1, z + h, -0.95), 0.06, 0.2, **kw)
-    b.beam(w.pts(m - 3.5, 94.7, -0.9), w.pts(m - 4.7, 92.75, -0.9), 0.06, 0.26, **kw)
-    w.boxes(b, [(m - 2.62, m - 1.42, z0, z1, -1.0, -0.94) for z0, z1 in ((95.0, 95.42), (94.36, 94.8), (93.72, 94.14), (92.7, 93.3))], **kw)
-    w.boxes(b, [(m - 1.28, m - 0.5, 93.65, 95.42, -0.98, -0.92)], color=(236, 238, 244), mat=PAINT)
-    w.boxes(b, [(m - 1.3, m - 0.5, 92.85, 93.4, -0.98, -0.92)], color=(112, 116, 150), mat=PAINT)
+            b.beam(w.pts(m + x0, z, -0.2), w.pts(m + x1, z + h, -0.2), 0.06, 0.27, **kw)
+    b.beam(w.pts(m - 3.5, 94.7, -0.15), w.pts(m - 4.7, 92.75, -0.15), 0.06, 0.26, **kw)
+    w.boxes(b, [(m - 2.62, m - 1.42, z0, z1, -0.28, -0.22) for z0, z1 in ((95.0, 95.42), (94.36, 94.8), (93.72, 94.14), (92.7, 93.3))], **kw)
+    w.boxes(b, [(m - 1.28, m - 0.5, 93.65, 95.42, -0.24, -0.18)], color=(236, 238, 244), mat=PAINT)
+    w.boxes(b, [(m - 1.3, m - 0.5, 92.85, 93.4, -0.24, -0.18)], color=(112, 116, 150), mat=PAINT)
     w.boxes(b, [(m + 0.4, m + 2.7, 92.6, 95.45, -1.35, -1.3)], color=(60, 64, 74), mat=MATTE)
-    w.boxes(b, [(m + 0.5, m + 2.35, 95.02, 95.42, -1.2, -1.1)], **kw)
-    b.beam(w.pts(m + 1.75, 93.35, -1.1), w.pts(m + 2.5, 92.68, -1.1), 0.12, 0.12, **kw)
+    w.boxes(b, [(m + 0.5, m + 2.35, 95.02, 95.42, -0.3, -0.2)], **kw)
+    b.beam(w.pts(m + 1.75, 93.35, -0.3), w.pts(m + 2.5, 92.68, -0.3), 0.12, 0.12, **kw)
 
 
 def tent(b, fine, P, g, box):
@@ -214,7 +214,7 @@ def tent(b, fine, P, g, box):
     slope = lambda x: low + (9.35 - x) * 0.821
     eave, hip = slope(box), slope(g)
     turn = lambda x, y, k: [(x, y), (-y, x), (-x, -y), (y, -x)][k]
-    rib, shade = dict(color=(222, 226, 228), mat=PAINT), dict(color=(48, 50, 53), mat=MATTE, ao=0.6)
+    rib, shade = dict(color=(222, 226, 228), mat=PAINT), dict(color=(62, 54, 46), mat=MATTE, ao=0.7)
 
     def sheet(q, sharp=0, **kw):
         """One flat pane; glass gets a sheet of its own to be a hair out of true. `sharp` is its number."""
@@ -228,7 +228,8 @@ def tent(b, fine, P, g, box):
         on = lambda x, y, lift=0.0: at(x, y, slope(x) + lift)
         out = np.cross(np.subtract(on(5, 1), on(5, 0)), np.subtract(on(4, 0), on(5, 0)))
         out *= np.sign(out[1]) / np.linalg.norm(out)
-        bar = lambda p, q, wide, deep=0.18, lift=0.0: b.beam(on(*p, lift), on(*q, lift), wide, deep, **rib)
+        broad = 1.0 if k == 2 else 1.3  # the beams look wider in the aerial image than from the river
+        bar = lambda p, q, wide, deep=0.18, lift=0.0: b.beam(on(*p, lift), on(*q, lift), wide * broad, deep, **rib)
         # The dark behind the frame, far enough back for the bars to throw shadows on it.
         for q in ([(ring, -ring), (ring, ring), (top, top), (top, -top)], [(box, -ring), (box, ring), (ring, ring), (ring, -ring)]):
             sheet([on(x, y, -0.45) for x, y in q], **shade)
@@ -239,7 +240,7 @@ def tent(b, fine, P, g, box):
             bar((g, 6.38 * y), (8.45, 6.38 * y), 0.26)
             for x in (6.18, 7.25):
                 bar((x, mid * y), (x, min(x, g) * y), 0.24)
-        bar((g + 0.05, g + 0.05), (top, top), 0.36, 0.24)
+        bar((g + 0.05, g + 0.05), (top, top), 0.45 / broad, 0.24)
         bar((ring, -ring), (ring, ring), 0.3)
         bar((8.45, -g), (8.45, g), 0.26)
         if k == 2:
@@ -247,6 +248,10 @@ def tent(b, fine, P, g, box):
             bar((7.2, -4.05), (7.2, -mid), 0.16)
         else:
             bar((top, 0), (ring, 0), 0.26)
+            for y in (0.95, 1.8) if k == 0 else ():
+                bar((y + 0.3, y), (ring, y), 0.2)
+            for x in (1.2, 2.0) if k == 1 else ():
+                bar((x, 0.2 - x), (x, x - 0.2), 0.3)
         for rows, tone in SCRAPS.get(k, ()):
             q = np.array([on(x, y, 0.13) for x, *ends in rows for y in ends])
             tri = [t for i in range(0, len(q) - 2, 2) for t in ((i, i + 2, i + 3), (i, i + 3, i + 1))]
@@ -273,7 +278,7 @@ def tent(b, fine, P, g, box):
         a, c = 9.35 - (101.9 - low) / 0.821, 9.35 - (97.75 - low) / 0.821
         b.flat([on(c, -2.95, 0.08), on(c, 2.95, 0.08), on(a, 2.95, 0.08), on(a, -2.95, 0.08)], [(0, 1, 2, 3)], color=(72, 79, 87), mat=PAINT)
         for x in np.arange(a + 0.2, c, 0.44):
-            fine.beam(on(x, -2.95, 0.13), on(x, 2.95, 0.13), 0.12, 0.05, color=(96, 104, 112), mat=METAL)
+            fine.beam(on(x, -2.8, 0.13), on(x, 2.8, 0.13), 0.12, 0.05, color=(96, 104, 112), mat=METAL)
         if k in (1, 3):
             bar((ring, 0), (8.4, 0), 0.2, 0.1, 0.12)
 
@@ -292,7 +297,7 @@ def crown(b, fine, s):
     disc = shapely.Point(0, 97.43).buffer(1.16, quad_segs=6)
     outer = [shapely.box(-g, 92.5, -3.46, 96.95).difference(shapely.box(-5.68, 92.65, -3.4, 95.43))]
     outer.append(shapely.affinity.scale(outer[0], -1, 1, origin=(0, 0)))
-    middle = shapely.union_all([shapely.box(-3.46, 92.5, 3.46, 97.67), shapely.Polygon([(-2.7, 97.6), (2.7, 97.6), (0, 99.75)])])
+    middle = shapely.union_all([shapely.box(-3.46, 92.5, 3.46, 97.67), shapely.Polygon([(-2.7, 97.6), (2.7, 97.6), (0, 99.62)])])
     holes = [shapely.box(-2.64, 92.65, -0.44, 95.43), shapely.box(0.44, 92.65, 2.64, 95.43), disc]
     ring = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
     for p, q in zip(ring, ring[1:] + ring[:1]):
@@ -314,7 +319,7 @@ def crown(b, fine, s):
         w.plate(b, disc, -0.26, -0.19, at=((m, 0),), color=(160, 134, 118), mat=CONCRETE)
         s.face(q, p).plate(b, middle.intersection(shapely.box(-4, 96.9, 4, 100)), 0.74, 0.75, at=((m, 0),), **granite)
         w.boxes(fine, [(m - 0.015, m + 0.015, 92.5, 99.7, 0.05, 0.06), *[(m + q - 0.015, m + q + 0.015, 86.1, 97.6, 0.05, 0.065) for q in (-3.05, 3.05)]], color=DARK)
-        w.boxes(b, [(m - 0.03, m + 0.03, 99.7, 100.35, -0.38, -0.32)], skip="B", color=(96, 98, 100))
+        w.boxes(b, [(m - 0.03, m + 0.03, 99.55, 100.35, -0.38, -0.32)], skip="B", color=(96, 98, 100))
         # White steel of the roof frame shows through the openings.
         bars = [((-2.6, 95.4), (-0.5, 92.7)), ((0.5, 95.4), (2.6, 92.7)), ((0.5, 92.7), (2.6, 95.4)), ((0.4, 95.0), (2.7, 95.0)), ((-4.3, 92.6), (-4.3, 95.5)), ((5.0, 92.6), (5.0, 95.5))]
         if p[0] == u0 and q[0] == u0:
@@ -372,16 +377,27 @@ def build(b, fine, origin):
     crown(b, fine, s)
     base(b, fine, s, g)
     plan = [(U0, VP), (U1, VP), (U1, V1), (U0, V1)]
-    deck(b, s, plan, 84.18, color=(150, 146, 138))
+    deck(b, s, plan, 84.18, color=(208, 205, 199))
     parapet(b, s, plan, 84.18, PARAPET - 84.18, color=GRANITE, coping=PALE)
-    s.box(b, -10.5, 3.6, -4.6, 15.5, 84.1, 86.55, color=(176, 168, 158), mat=CORRUGATED)
-    s.box(b, -10.58, 3.52, -4.52, 15.58, 86.45, 86.6, color=(184, 178, 168), mat=PAINT)
-    equipment(fine, s.rect(-24.5, 1.5, -11, 20), s.y(84.18), seed=21, density=2.0, big=False)
-    # White dishes before the crown, as in the drone photograph; how far from the edge they stand is assumed.
-    for v, top, r in ((12.6, 86.75, 0.68), (11.45, 86.7, 0.66), (7.25, 86.75, 0.7), (6.15, 86.75, 0.68), (5.2, 86.6, 0.5), (4.2, 86.15, 0.6)):
-        dish(b, s.at(-1.2, v, 84.2), s.at(-1.2, v, top), r, 0.7, sides=10)
-    s.box(b, -1.6, 7.9, -0.7, 8.8, 84.2, 87.45, color=(190, 144, 118), mat=PAINT)
-    s.box(b, -1.6, 7.9, -0.7, 8.8, 87.45, 88.6, color=(156, 108, 80), mat=PAINT)
+    # White cooling units on a platform before the crown: places and heights from the returns of 2011 and 2017, and there in the
+    # photograph of 2026, where only their upper halves with the fans look over the parapet.
+    white, grey = dict(color=(228, 230, 228), mat=PAINT), dict(color=(150, 150, 146), mat=PAINT)
+    for u0, v0, u1, v1, top, look in ((-8.7, 12.2, -5.3, 15.1, 86.95, white), (-8.7, 7.0, -5.0, 9.6, 86.95, white), (-8.6, 5.1, -7.4, 6.6, 86.6, white),
+                                      (-8.5, 3.0, -4.9, 4.9, 86.6, grey), (-8.5, 9.95, -5.5, 12.2, 85.7, grey), (-11.0, 3.0, -9.6, 6.8, 85.5, grey), (-1.4, 1.7, 0.0, 5.5, 86.15, grey)):
+        s.box(b, u0, v0, u1, v1, 84.7, top, skip=(), **look)
+    for v, off in ((8.3, 0.65), (13.65, 0.72)):
+        for u, r in ((-7.95, 0.62), (-6.15, 0.62)):
+            for dv in (-off, off):
+                b.lathe([(r, 0), (r, 0.3), (r - 0.1, 0.3), (r - 0.1, 0.12), (0, 0.12)], center=s.at(u, v + dv, 86.95), sides=10, color=(214, 216, 214), mat=PAINT)
+    for u in (-10.6, -4.2):
+        fine.beam(s.at(u, 2.9, 84.8), s.at(u, 19.2, 84.8), 0.2, 0.2, color=(128, 128, 124), mat=PAINT)
+    for v in (2.9, 6.9, 10.9, 15.2, 19.2):
+        fine.beam(s.at(-10.6, v, 84.8), s.at(-4.2, v, 84.8), 0.2, 0.2, color=(128, 128, 124), mat=PAINT)
+    for v in (5.6, 7.3):
+        s.box(b, -24.2, v, -21.9, v + 1.2, 84.1, 85.4, color=(142, 142, 138), mat=PAINT)
+    equipment(fine, s.rect(-20.5, 1.5, -12, 20), s.y(84.18), seed=21, density=0.8, big=False)
+    s.box(b, -1.6, 8.45, -0.7, 9.5, 84.1, 87.45, color=(190, 144, 118), mat=PAINT)
+    s.box(b, -1.6, 8.45, -0.7, 9.5, 87.45, 88.6, color=(156, 108, 80), mat=PAINT)
     b.tube([s.at(-1.0, 10.1, 84.2), s.at(-1.0, 10.1, 87.8)], 0.06, sides=5, color=(226, 228, 226), mat=PAINT)
     ring = [(U0, 0.7), (-0.8, V0), (U1, V0), (U1, V1), (U0, V1)]
     detail = "1985, 21 stories. Offices of the brokers Morgan Keegan, later Raymond James, whose name is still on it. Empty since 2024."

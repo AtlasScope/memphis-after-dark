@@ -11,6 +11,7 @@ import { Evenings } from './voices/evenings'
 import { Flocks } from './voices/flocks'
 import { Fountains } from './voices/fountains'
 import { Hours } from './voices/hours'
+import { Port } from './voices/port'
 import { River } from './voices/river'
 import { Steps } from './voices/steps'
 import { Streets } from './voices/streets'
@@ -31,6 +32,7 @@ export class Field {
   private readonly steps: Steps
   private readonly hours: Hours
   private readonly works: Works
+  private readonly port: Port
   private readonly fountains: Fountains
   private readonly streets: Streets
   private readonly air: Graph['air']
@@ -47,6 +49,7 @@ export class Field {
     this.steps = new Steps(booth, ears)
     this.hours = new Hours(booth, world.ctx.city)
     this.works = new Works(booth, world.ctx.city)
+    this.port = new Port(booth, ears)
     this.fountains = new Fountains(booth)
     this.streets = new Streets(booth, ears)
     this.air = booth.graph.air
@@ -68,6 +71,7 @@ export class Field {
     this.steps.update(h)
     this.hours.update(h, still)
     this.works.update(h, still)
+    this.port.update(h, still)
     this.fountains.update(h, still)
     this.streets.update(h)
     this.cast.update(h)

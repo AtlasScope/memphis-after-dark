@@ -246,7 +246,7 @@ THROUGH = [
     ("brinkley-cn>", 1, 0.9, 1900, "tank grain"), ("brinkley-cn<", 1, 0.9, 1900, "tank grain"),
     ("bnsf>", 8, 0.8, 2700, "stack coal grain mixed auto"), ("bnsf<", 8, 0.8, 2700, "stack empty mixed steel auto"),
     ("cn-east>", 6, 0.84, 2700, "mixed grain stack tank"), ("cn-east<", 6, 0.84, 2700, "mixed empty stack tank"),
-    ("cn-river>", 2, 0.8, 1500, "mixed grain"), ("cn-river<", 3, 0.8, 1500, "mixed tank"),
+    ("cn-river>", 2, 0.65, 1500, "mixed grain"), ("cn-river<", 2, 0.65, 1500, "mixed tank"),
 ]
 # Trains that end in a yard, stand there and go back: way in, way out, tracks, trains, share, longest, kinds.
 TURNS = [
@@ -257,8 +257,9 @@ TURNS = [
     ("ns-forrest%d>", "ns-forrest%d<", (2, 1), 1, 1.0, (1300, 1300), "mixed"),
     ("csx-leewood%d>", "csx-leewood%d<", (1,), 1, 0.8, (1200,), "mixed"),
 ]
-# Trains a day on each line, from the crossing inventory.
-WANTED = {"marion": 23.4, "brinkley": 7.6, "bnsf": 25.0, "cn-east": 15.7, "cn-river": 4.4, "ns": 2.0, "csx": 1.6}
+# Trains a day on each line, from the crossing inventory. Along the riverfront it counts four (Adams to Union) and five
+# (north of the Pyramid) with the two of Amtrak, so two or three are freight.
+WANTED = {"marion": 23.4, "brinkley": 7.6, "bnsf": 25.0, "cn-east": 15.7, "cn-river": 2.5, "ns": 2.0, "csx": 1.6}
 # Where trains wait: way, a place shortly before what they wait for. Written as a train engineer would see it, and chosen so
 # that no street in the east of the city lies under a train that stands.
 WAITS = {
@@ -270,8 +271,16 @@ WAITS = {
     "bnsf>": [(-6420, 2840), (15000, -13400)], "bnsf<": [(15000, -13500), (2750, -2300)], "bnsf-ramp%d>": [(-6420, 2840)], "bnsf-ramp%d<": [(2750, -2300)],
     "cn-east>": [(8200, 13650), (400, -7760)], "cn-east<": [(-3250, -8640)], "cn-river>": [(7800, 13250)], "cn-river<": [(200, -3350), (1330, 3000)],
 }
-# Always there: a train on each of the old bridges while the lights on the Hernando de Soto Bridge play, winter and summer.
-PINNED = [("marion-ns<", (-1449, -1814), 22 * 3600 + 35 * 60), ("bnsf>", (-1449, -1814), 21 * 3600 + 35 * 60)]
+# Trains with a place in the evening or the day that people come for: way, seconds at which the head is in the middle of
+# the old bridges, share of dates, longest metres, kinds. In order: one on each bridge while the lights of the Hernando de
+# Soto Bridge play, winter and summer; a double stack against the last light of a winter and of a summer evening; and coal
+# on the Harahan Bridge, which Union Pacific hands over here less often than BNSF (how often is a guess).
+MIDDLE = (-1449, -1814)
+PINNED = [
+    ("marion-ns<", 22 * 3600 + 35 * 60, 1.0, 2300, "stack auto"), ("bnsf>", 21 * 3600 + 35 * 60, 1.0, 2300, "stack coal"),
+    ("bnsf>", 17 * 3600 + 6 * 60, 1.0, 2500, "stack"), ("bnsf<", 19 * 3600 + 28 * 60, 1.0, 2500, "stack"),
+    ("marion-ns<", 11 * 3600 + 20 * 60, 0.9, 2100, "empty mixed"), ("marion-ns>", 14 * 3600 + 40 * 60, 0.9, 2100, "coal auto"),
+]
 
 
 class Maker:
@@ -500,10 +509,10 @@ class Maker:
 
     def make(self, stops):
         passenger = self.passenger(stops)
-        for way, spot, t in PINNED:
-            m = self.ways.at(way, np.array(spot, float), 60)
-            run = self.run(way, 2300)
-            k = self.through(way, t - float(run.when(np.array([m]))[0]), 1.0, 2300, "stack auto" if way.startswith("marion") else "stack coal", calm=30.0, play=60)
+        for way, t, share, longest, kinds in PINNED:
+            m = self.ways.at(way, np.array(MIDDLE, float), 60)
+            run = self.run(way, longest)
+            k = self.through(way, t - float(run.when(np.array([m]))[0]), share, longest, kinds, calm=30.0, play=60)
             if k is None:
                 self.lost += ["pinned"] * 20
         jobs = []

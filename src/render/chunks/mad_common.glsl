@@ -25,6 +25,8 @@ float fbm(vec2 p) {
   return s;
 }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+/** A square. pow() of a negative number is undefined, and many graphics cards answer with something that is not a number. */
+float squared(float x) { return x * x; }
 vec3 srgbToLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 /** Approximate linear sRGB of a black body, luminance normalised, 1500-12000 K. */
 vec3 blackbody(float k) {

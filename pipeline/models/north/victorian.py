@@ -3,6 +3,7 @@ the James Lee House, the measured drawings of the Historic American Buildings Su
 import numpy as np
 import shapely
 
+import planting
 from kit import *  # noqa: F403
 
 STREET = -16.7  # Adams Avenue runs downhill to the west at this angle
@@ -68,6 +69,24 @@ def porch(b, f, F, line, posts, floor, y1, stone, trim, skirt, arch=True, slim=0
                 f.box(up(q, floor + 0.5), (0.09, 0.64, 0.09), yaw=-float(np.arctan2(t0[1], t0[0])), **trim)
 
 
+def lattice(b, f, F, line, posts, y0, y1, stone, color=(76, 86, 102)):
+    """Painted lattice under the edge of a porch, between stone piers below its columns."""
+    p = [F(*q) for q in line]
+    d = length(p)
+    order = sorted(posts)
+    for s in order:
+        q, t = along(p, float(np.clip(s, 0.3, d - 0.3)))
+        b.box(up(q - out_of(t) * 0.17, (y0 + y1) / 2), (0.52, y1 - y0, 0.44), yaw=-float(np.arctan2(t[1], t[0])), **stone)
+    for s0, s1 in zip(order, order[1:]):
+        a, t0 = along(p, s0 + 0.05)
+        c, t1 = along(p, min(s1, d) - 0.05)
+        if t0 @ t1 < 0.9 or s1 - s0 < 0.8:
+            continue
+        a, c = a + out_of(t0) * 0.02, c + out_of(t0) * 0.02
+        w, h = float(np.hypot(*(c - a))) * 4.4, (y1 - y0) * 4.4
+        f.add([up(a, y0), up(c, y0), up(c, y1), up(a, y1)], np.tile(up(out_of(t0), 0.0), (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(0, 0), (w, 0), (w, h), (0, h)], color=color, mat=LATTICE)
+
+
 def steps(b, F, u, v, w, rise, ground, n, stone, cheeks=True, run=0.32):
     """Stone steps in front of a door, going down to the south, between low cheeks."""
     for k in range(n):
@@ -88,7 +107,7 @@ def quoins(b, face, s0, s1, y0, y1, out, step=0.62, **kw):
         face.pier(b, s0 - 0.02, s1 + 0.02, a + 0.04, a + (y1 - y0) / n - 0.04, out, **kw)
 
 
-def chimney(b, F, u, v, y0, y1, w=0.9, d=0.6, color=(150, 84, 62), cap=(196, 182, 160)):
+def chimney(b, F, u, v, y0, y1, w=0.9, d=0.6, color=(150, 98, 80), cap=(196, 182, 160)):
     b.box(F.at(u, v, (y0 + y1) / 2), (w, y1 - y0, d), yaw=F.heading, color=color, mat=BRICK)
     b.box(F.at(u, v, y1 + 0.1), (w + 0.25, 0.3, d + 0.25), yaw=F.heading, color=cap, mat=STONE)
     b.box(F.at(u, v, y1 - 0.55), (w + 0.14, 0.16, d + 0.14), yaw=F.heading, color=cap, mat=STONE)
@@ -100,7 +119,7 @@ def woodruff(S):
     g = level(81.3)
     b, f = S.on(g)
     y = lambda k: g + k
-    brick = {"color": (170, 92, 62), "mat": BRICK}
+    brick = {"color": (166, 110, 90), "mat": BRICK}
     stone = {"color": (186, 162, 134), "mat": STONE}
     trim = {"color": (226, 219, 206), "mat": PAINT}
     slate = {"color": (184, 187, 185), "mat": MATTE}
@@ -191,20 +210,21 @@ def woodruff(S):
     brackets(f, T["s"], -1.35, 1.35, y(5.7), 2, h=1.1, out=0.8, w=0.3, **trim)
     steps(b, F, 0, -8.95, 2.6, 1.35, g, 8, stone)
     for s in (-1, 1):
-        f.lathe([(0.0, -0.24), (0.18, -0.16), (0.25, 0.0), (0.18, 0.17), (0.0, 0.25)], center=F.at(s * 1.58, -11.1, y(0.75)), sides=10, **stone)
+        f.lathe([(0.2, -0.3), (0.13, -0.24), (0.13, -0.18)], center=F.at(s * 1.58, -11.1, y(0.75)), sides=10, **stone)
+        ball(f, F.at(s * 1.58, -11.1, y(0.78)), 0.26, sides=12, **stone)
     # White wooden porch on the west side of the tower.
-    porch(b, f, F, [(-9.3, -5.0), (-9.3, -8.3), (-2.3, -8.3)], [0.15, 1.6, 3.3, 3.9, 6.3, 6.9, 9.7, 10.1], y(1.35), y(6.1), stone, trim, {"color": (170, 96, 70), "mat": BRICK})
+    porch(b, f, F, [(-9.3, -5.0), (-9.3, -8.3), (-2.3, -8.3)], [0.15, 1.6, 3.3, 3.9, 6.3, 6.9, 9.7, 10.1], y(1.35), y(6.1), stone, trim, {"color": (164, 112, 92), "mat": BRICK})
     lid(b, [F(*p) for p in ((-9.3, -8.3), (-2.2, -8.3), (-2.2, -5.6), (-8.3, -5.6), (-8.3, -5.0), (-9.3, -5.0))], y(6.1), color=(96, 98, 100))
     lid(b, [F(*p) for p in ((-9.3, -8.3), (-2.2, -8.3), (-2.2, -5.6), (-8.3, -5.6), (-8.3, -5.0), (-9.3, -5.0))], y(1.37), color=(122, 112, 104), mat=WOOD)
     for s in (-6.7, -4.3):
         pane(b, south, s, y(1.7), 1.05, 3.2, win(1.05, 3.2))
     for u, v in ((8.0, -4.0), (-7.6, 1.5), (6.6, 4.6)):
         chimney(b, F, u, v, y(11.5), y(16.4))
-    # Rose-coloured flowers in the slates, a green board on the lawn.
+    # Rose-coloured flowers in the slates.
     for face, s in ((south, -6.9), (south, -3.2), (right, 3.6), (right, 7.0)):
         flower = shapely.union_all([shapely.Point(0.2 * np.cos(a), 0.2 * np.sin(a)).buffer(0.17, quad_segs=2) for a in (0, 1.57, 3.14, 4.71)])
         plate(f, flower, face.at(s, y(12.75), -0.62), face.right, upward=(F.v[0] * 0.38, 1, -F.v[1] * 0.38), depth=0.05, color=(196, 132, 126))
-    board(b, f, F.at(5.8, -25.0, g + 0.0), F, ["Woodruff-Fontaine", "House Museum"], (96, 98, 58))
+    planting.woodruff(S, F, g)
     S.place("vv-woodruff", "Woodruff-Fontaine House", "Built in 1870 and 1871 for the carriage maker Amos Woodruff, later the home of the cotton merchant Noland Fontaine. A museum today.", F.rect(-9.3, -8.9, 10.3, 11), g, y(21))
 
 
@@ -225,18 +245,6 @@ def dormers(b, f, face, s, y, w, h, back, depth, part, trim):
         b.flat([up(p, y + h0), up(q, y + h1), up(q - n * (depth + 0.3), y + h1), up(p - n * (depth + 0.3), y + h0)], [(0, 1, 2, 3)], **trim)
     shape = shapely.Polygon([*arcs, (r + 0.3, h - 0.12), (-r - 0.3, h - 0.12)]).difference(shapely.Point(0, h - r).buffer(r, quad_segs=5))
     plate(b, shape, up(m + n * 0.0, y), (t[0], 0, -t[1]), depth=0.2, side=trim["color"], **trim)
-
-
-def board(b, f, at, F, lines, color):
-    """Painted board between two posts at the edge of a lawn."""
-    x, y, z = at
-    right = (F.u[0], 0, -F.u[1])
-    for s in (-1.25, 1.25):
-        b.box((x + right[0] * s, y + 0.8, z + right[2] * s), (0.09, 2.2, 0.09), yaw=F.heading, color=(40, 42, 44), mat=PAINT)
-    b.box((x, y + 1.15, z), (2.3, 1.1, 0.08), yaw=F.heading, color=color, mat=PAINT)
-    n = np.array([-F.v[0], 0, F.v[1]]) * 0.045
-    for k, words in enumerate(lines):
-        f.text(words, (x + n[0], y + 1.3 - 0.36 * k, z + n[2]), right=right, cap=0.2, font="sorts-mill-goudy", weight=400, depth=0.01, color=(238, 236, 224), mat=PAINT)
 
 
 def lee(S):
@@ -366,6 +374,7 @@ def lee(S):
         post(b, F(u0, -8.6), F(u1, -8.6), y(0.55), y(0.75), 0.06, 0.55, rear=True, color=(190, 184, 172), mat=STONE)
     for u in (-1.6, 1.6):
         b.box(F.at(u, -8.8, y(0.45)), (0.7, 1.3, 0.7), yaw=F.heading, **trim)
+    planting.lee(S, F, g)
     S.place("vv-lee", "James Lee House", "Begun in 1848 and given its tower and sandstone front in 1873. Empty for half a century, it reopened as an inn in 2014.", F.rect(-10.1, -1.9, 5.4, 30.8), g, y(18.7))
 
 
@@ -493,9 +502,10 @@ def mallory(S):
     for s0, s1 in ((u0 - 0.1, u0 + 0.75), (u1 - 0.75, u1 + 0.1)):
         quoins(b, gate, s0, s1, y(1.6), y(5.5), 0.12, step=0.55, **pale)
     hood(b, gate, mid, y(1.7), 1.75, 3.35, band=0.42, out=0.14, sill=False, **pale)
-    skirt = {"color": (112, 108, 100), "mat": STONE}
+    skirt = {"color": (34, 36, 42), "mat": MATTE}
     for line, where in (([(-10.4, -4.0), (-10.4, -11.0), (-2.8, -11.0)], [0.15, 3.6, 6.9, 7.2, 10.9, 14.4]), ([(2.0, -11.0), (9.8, -11.0), (9.8, -3.0)], [0.15, 3.7, 7.4, 7.9, 11.5, 15.6])):
         porch(b, f, F, line, where, y(1.7), y(6.0), pale, tan, skirt, slim=0.26)
+        lattice(b, f, F, line, where, g - 0.6, y(1.55), pale)
         u = [p[0] for p in line]
         for h, c in ((6.0, (86, 84, 82)), (1.72, (120, 104, 92))):
             lid(b, F.rect(min(u), -11.0, max(u), -8.9), y(h), color=c)
@@ -506,7 +516,15 @@ def mallory(S):
             pane(b, face, s, y(1.9), 1.2, 3.0, win(1.2, 3.0, 1.0))
             hood(b, face, s, y(1.9), 1.25, 3.05, band=0.25, out=0.1, **pale)
     f.box(gate.at(mid, y(4.3), -0.5), (0.18, 0.3, 0.18), color=(255, 214, 160), mat=LAMP, light=0.6, prog=WITH_LAMPS)
-    steps(b, F, mid, v0 - 0.4, 2.1, 1.7, g, 10, pale)
+    steps(b, F, mid, v0 - 0.4, 2.1, 1.7, g, 10, pale, cheeks=False)
+    for s in (-1, 1):
+        for v, h in ((-11.75, 2.12), (-12.7, 1.42), (-13.6, 0.8)):
+            b.box(F.at(mid + s * 1.47, v, y(h / 2 - 0.35)), (0.76, h + 0.6, 0.94), yaw=F.heading, **pale)
+            b.box(F.at(mid + s * 1.47, v, y(h)), (0.86, 0.12, 1.0), yaw=F.heading, **tan)
+        f.lathe([(0.12, 0.0), (0.07, 0.1), (0.2, 0.3), (0.25, 0.52), (0.29, 0.55), (0.0, 0.55)], center=F.at(mid + s * 1.47, -11.75, y(2.18)), sides=10, color=(38, 42, 50), mat=PAINT)
+        rail = [F.at(mid + s * 1.0, v, y(h)) for v, h in ((-11.5, 2.6), (-14.4, 0.95), (-14.4, 0.0))]
+        f.tube(rail, 0.022, sides=5, color=(40, 42, 46), mat=PAINT)
+        f.tube([F.at(mid + s * 1.0, -11.5, y(1.7)), rail[0]], 0.022, sides=5, color=(40, 42, 46), mat=PAINT)
     mast(b, F(-6.3, -13.4), g, y(12.8), r=0.06, color=(220, 220, 216))
     chimney(b, F, 3.2, 4.5, y(14), y(20.6), color=(170, 118, 98))
     chimney(b, F, -6.0, 5.6, y(13), y(18.8), color=(170, 118, 98))
@@ -517,6 +535,7 @@ def mallory(S):
         for s in where:
             for h in (1.5, 5.4):
                 pane(b, face, s, y(h), 1.0, 2.1, win(1.0, 2.1))
+    planting.mallory(S, F, g, mid)
     S.place("vv-mallory", "Mallory-Neely House", "Built about 1852 and enlarged to 25 rooms by the cotton merchant James Neely, who bought it in 1883. Most of the furniture is still the family’s own.", F.rect(-10.4, -11.0, 10.4, 20.6), g, y(25.5))
 
 
@@ -533,7 +552,7 @@ def massey(S):
     white = {"color": (234, 232, 224), "mat": PAINT}
     metal = {"color": (178, 182, 184), "mat": CORRUGATED}
     green = {"color": (38, 72, 64), "mat": PAINT}
-    brick = {"color": (150, 82, 62), "mat": BRICK}
+    brick = {"color": (148, 92, 80), "mat": BRICK}
     glass = {"color": (34, 38, 40), "mat": GLASS}
     win = windows(b, (236, 234, 226), glass=(44, 50, 46), blinds=0.95, seed=0.74)
     sash = win(1.15, 2.6)
@@ -617,6 +636,7 @@ def massey(S):
         u = c + a * 1.2
         q = [F.at(u + o, v, h) for o in (-0.18, 0.18) for v, h in ((V1, y(-0.7)), (V1 - 2.1, y(-0.7)), (V1 - 2.1, y(-0.02)), (V1 - 0.25, y(floor + 0.06)), (V1, y(floor + 0.06)))]
         b.flat(q, [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5), (6, 7, 2, 1), (7, 8, 3, 2), (8, 9, 4, 3)], **stone)
+    planting.massey(S, F, c)
     S.place("vv-massey", "Massey House", "A cottage of the 1840s, the oldest house on this stretch of Adams Avenue. Memphis City Beautiful keeps its office here.", [F(*p) for p in ((-4.4, -5.2), (c - 5.0, -5.2), (c - 5.0, V0), (c - 3.1, V0), (c - 3.1, V1), (c + 3.1, V1), (c + 3.1, V0), (c + 5.0, V0), (c + 5.0, -5.2), (11.2, -5.2), (11.2, 11.6), (-4.4, 11.6))], g, y(6.5))
 
 
@@ -625,3 +645,4 @@ def build(S):
     massey(S)
     woodruff(S)
     lee(S)
+    planting.garden(S)

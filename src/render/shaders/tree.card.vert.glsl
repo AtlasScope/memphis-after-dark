@@ -61,7 +61,7 @@ void main() {
   vec2 inside = ball ? vec2(1.0) : inCrown(w - t.foot, t.H, t.R, leaf.a);
   float dim = mix(inside.y, 0.30 + 0.70 * open, leaf.a), h = max(w.y - t.foot.y, 0.0);
   vec4 city = cityLight(w.xz, h, t.H);
-  vE = (skyIrradiance(nrm) / PI * city.w + handedOn(city.w)) * dim + lampsOn(city.xyz, h, nrm.y) * mix(0.55, 1.0, dim);
+  vE = (skyIrradiance(nrm) / PI * city.w + handedOn(city.w) + burstsOn(w)) * dim + lampsOn(city.xyz, h, nrm.y) * mix(0.55, 1.0, dim);
   vSun = keyOn(t, w);
   vE += vSun * HANDED * (0.4 + 0.6 * open) * leaf.a;
   vSun *= inside.x * mix(1.0, smoothstep(0.05, 0.45, open), leaf.a * 0.6);

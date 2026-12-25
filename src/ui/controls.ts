@@ -59,7 +59,8 @@ export function toggle(label: string, on: string, off: string, onFlip: (on: bool
   const button = h(
     'button',
     { class: 'switch', role: 'switch', 'aria-checked': 'false', onclick: () => onFlip(button.getAttribute('aria-checked') !== 'true') },
-    h('span', { class: 'switch-name' }, label, note ? h('small', {}, note) : null),
+    // The space is for whoever hears it: "bridge I-40", not "bridgeI-40".
+    h('span', { class: 'switch-name' }, label, note && ' ', note ? h('small', {}, note) : null),
     state,
     h('i', { class: 'switch-body', 'aria-hidden': 'true' }),
   )
@@ -118,8 +119,11 @@ export function strip(label: string, o: { at: (share: number) => void; step: (by
       onpointercancel: () => (held = false),
       onkeydown: (e: KeyboardEvent) => {
         const by: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -o.page, PageUp: o.page }
-        if (!(e.key in by) || e.ctrlKey || e.metaKey || e.altKey) return
-        o.step(by[e.key]!)
+        if (e.ctrlKey || e.metaKey || e.altKey) return
+        if (e.key in by) o.step(by[e.key]!)
+        else if (e.key === 'Home') o.at(0)
+        else if (e.key === 'End') o.at(1)
+        else return
         e.preventDefault()
         e.stopPropagation()
       },

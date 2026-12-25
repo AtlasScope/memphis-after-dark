@@ -76,7 +76,7 @@ void main() {
   vec3 e = to - along * dot(to, along), s = uKeyDir - along * dot(uKeyDir, along);
   float sine = length(s);
   float phase = twigPhase(dot(e, s) / max(length(e) * sine, 1e-3)) * sine * 1.12;
-  vec3 lit = base * (keyOn(t, w) * phase * inside.x + (sky * 0.85 * city.w + handedOn(city.w)) * inside.y + lampsOn(city.xyz, h, 0.0)) * shade;
+  vec3 lit = base * (keyOn(t, w) * phase * inside.x + (sky * 0.85 * city.w + handedOn(city.w) + burstsOn(w)) * inside.y + lampsOn(city.xyz, h, 0.0)) * shade;
   lit = mix(lit, sky * SNOW, uSnow * 0.35);
   vCol = vec4(lens(lit * T + A), fade);
 #else

@@ -22,10 +22,11 @@ interface Way {
 }
 
 /**
- * A round and the rest after it take half an hour, and everybody sets off at the full or the half hour. So they all rest
- * while one block of the simulation hands over to the next, and both blocks have them at the same place.
+ * A round and the rest after it take half an hour, and everybody sets off two minutes before the full or the half hour. So
+ * they all rest while one block of the simulation hands over to the next, and both blocks have them at the same place.
  */
 const ROUND = 1800
+const EARLY = 120
 /** Share of their pace that is left between queues and corners. */
 const USUAL = { carriage: 0.95, pedicab: 0.98 }
 /** No outing is longer than this. */
@@ -93,7 +94,7 @@ export function buildRides(streets: Streets, file: Columns): Rides {
           if (!h) continue
           const k = ride * 2 + (h[1] ? 1 : 0)
           const { at, reach, time, end } = plans[k]!
-          const leaves = roadMoment(day, h[0]) / 1000
+          const leaves = roadMoment(day, h[0]) / 1000 - EARLY
           // Out early enough to rest a little before the first round
           const starts = leaves - reach[0]! - 420
           if (starts >= to || leaves + at.length * ROUND + 1800 < from) continue

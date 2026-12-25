@@ -23,9 +23,9 @@
   transition: opacity var(--quick);
 }
 
-/* Out of the mix, but still legible: 0.6 keeps the figures above 4.5:1. */
+/* Out of the mix, but still legible: 0.64 keeps the figures above 4.5:1. */
 .strip:is(.out, .silent) :is(.strip-value, .strip-fader) {
-  opacity: 0.6;
+  opacity: 0.64;
 }
 
 .strip-value {
@@ -440,7 +440,7 @@
 }
 
 .send.past .tag {
-  opacity: 0.72;
+  opacity: 0.78;
 }
 
 /* A patch: from one label to the other. */
@@ -515,9 +515,12 @@
     height: max(2.75rem, 44px);
   }
   .send-route .when {
+    --reach: max(0.95rem, calc((44px - 1lh) / 2));
+    position: relative;
+    z-index: 1;
     min-width: 44px;
-    padding: 0.95rem 0 0.95rem 0.8rem;
-    margin-block: -0.95rem;
+    padding: var(--reach) 0 var(--reach) 0.8rem;
+    margin-block: calc(-1 * var(--reach));
     text-align: right;
   }
   .aux-value {
@@ -590,5 +593,11 @@
     --value: 2.4rem;
     --keys: 44px;
     --fader: 3.7rem;
+  }
+}
+
+@media (max-height: 380px) and (pointer: coarse) {
+  .bank {
+    --fader: 3rem;
   }
 }

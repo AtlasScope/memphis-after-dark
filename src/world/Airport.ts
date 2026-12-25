@@ -86,9 +86,13 @@ export class Airport {
     const cam = f.camera.position
     this.halls.visible = Math.hypot(cam.x - TERMINAL[0], cam.z - TERMINAL[1]) < 3000
     addSlopeLights(lamps, this.data, this.state, cam)
-    const r = TUNNEL
-    if (f.light.lamps > 0.02 && Math.hypot(cam.x - r.x - 165 * r.dx, cam.z - r.z - 165 * r.dz) < 1500)
-      for (const side of [-1, 1]) veils.strip(r.x - r.dz * r.off * side, r.y, r.z + r.dx * r.off * side, r.dx, r.dz, r.long, r.half, 0.0009)
+    if (f.light.lamps > 0.02 && Math.hypot(cam.x - 7645, cam.z - 10259) < 1500)
+      for (const { from, to, y } of TUNNEL.ways) {
+        const dx = to[0] - from[0]
+        const dz = to[1] - from[1]
+        const long = Math.hypot(dx, dz)
+        veils.strip(from[0], y, from[1], dx / long, dz / long, long, TUNNEL.half, 0.0009)
+      }
   }
 
   /**

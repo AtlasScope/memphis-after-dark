@@ -1,7 +1,7 @@
 """Puts the riverfront buildings into shared meshes and publishes them with their places and the plans they replace."""
 from .kit import *
-from . import amphitheatre, artmuseum, cannon, convention, cossitt, cottonrow, foot, gate, lawschool, park, pyramid, riverline, riverwalk, terminal, welcome
-from .skin import Ground, soil
+from . import amphitheatre, artground, artmuseum, cannon, convention, cossitt, cottonrow, foot, gate, lawschool, park, pyramid, riverline, riverwalk, terminal, welcome
+from .skin import KEPT, Ground, keep, soil
 
 PYRAMID = Frame(737.685, 1218.016, -18.2046)
 PLAZA = 69.3 - NAVD
@@ -26,7 +26,16 @@ def place_of(key, name, detail, ring, base, top, basis="measured"):
     return {"id": key, "name": name, "basis": basis, "detail": detail, "ring": ring, "base": base, "top": top}
 
 
+def tended():
+    """Everything marked with keep() since the last call, as polygons for save_area."""
+    whole = shapely.union_all([shapely.make_valid(g).buffer(0.4) for g in KEPT]).simplify(0.5)
+    KEPT.clear()
+    rings = lambda g: [np.asarray(r.coords)[:-1] for r in (g.exterior, *g.interiors) if Polygon(r).area > 12]
+    return [rings(g) for g in shapely.get_parts(whole) if g.geom_type == "Polygon" and g.area > 4]
+
+
 def group_pyramid():
+    keep(PYRAMID.rect(-46, -126, 46, -80))  # drive and pavement before the porch
     meshes = group("pyramid", 737.685, PLAZA, 1218.016, [(*pyramid.build(), PYRAMID, PLAZA), (*foot.build(), PYRAMID, PLAZA)], 420.0)
     places = [place_of(
         "pyramid", "The Pyramid",
@@ -39,12 +48,12 @@ def group_bluff():
     """The edge of the bluff along Front Street: museum, library, law school, and the cotton houses across the street."""
     law, books, row = Frame(*lawschool.CENTER), Frame(*cossitt.CENTER), Frame(*cottonrow.CENTER)
     y_law, y_books, y_row = lawschool.GROUND - NAVD, cossitt.GROUND - NAVD, cottonrow.GROUND - NAVD
-    parts = [(*artmuseum.build(), MUSEUM, GALLERY), (*lawschool.build(), law, y_law), (*lawschool.build_bridge(), SCENE, y_law), (*cossitt.build(), books, y_books), (*cottonrow.build(), row, y_row)]
+    parts = [(*artmuseum.build(), MUSEUM, GALLERY), (*artground.build(), SCENE, 0.0), (*lawschool.build(), law, y_law), (*lawschool.build_bridge(), SCENE, y_law), (*cossitt.build(), books, y_books), (*cottonrow.build(), row, y_row)]
     lots = [row.rect(cottonrow.WEST, v0, cottonrow.ENDS[k], v1) for k, (v0, v1) in cottonrow.LOTS.items()]
     v = [x for lot in cottonrow.LOTS.values() for x in lot]
     places = [
         place_of("memphis-art-museum", "Memphis Art Museum",
-                 "Herzog & de Meuron with archimania, opened on 6 December 2026: one brick storey around a court, a garden on its roof.",
+                 "Herzog & de Meuron with archimania, opened on 6 December 2026: a brick box around a court, with a garden on its roof.",
                  MUSEUM.rect(-43, -40.5, 43, 40.5), GALLERY - 9, GALLERY + 15, "reconstructed"),
         place_of("memphis-law-school", "University of Memphis Law School",
                  "Opened in 1885 as custom house, court house and post office, enlarged in 1903 and 1930, law school since 2010.",
@@ -62,6 +71,8 @@ def group_bluff():
 def group_island_north():
     """Terminal, amphitheatre and the river from Cairo to Greenville."""
     y = 71.0 - NAVD
+    bowl = [(92, 340), (104, 372), (128, 384), (158, 340), (168, 313), (124, 268), (98, 279), (84, 308)]
+    keep(bowl)
     parts = [terminal.build(), amphitheatre.build(soil((70, 230, 180, 395))), riverwalk.build(riverwalk.NORTH, (5, 300, 185, 545))[:2]]
     landing = MeshBuilder("landing"), MeshBuilder("landing-fine")
     landing[0].ground = landing[1].ground = 71.0 - NAVD
@@ -73,7 +84,7 @@ def group_island_north():
         place_of("mississippi-river-model", "Riverwalk", "The lower Mississippi from Cairo, Illinois, to the Gulf in concrete, 1982: 2,000 feet long, thirty inches to the mile. The bed is dry.",
                  river, y - 2, y + 2.5, "reconstructed"),
         place_of("mud-island-amphitheatre", "Mud Island Amphitheatre", "Concert bowl of 1982 by Roy P. Harrover facing the skyline. No season has been held here since 2018.",
-                 [(92, 340), (104, 372), (128, 384), (158, 340), (168, 313), (124, 268), (98, 279), (84, 308)], y - 2, 89 - NAVD)]
+                 bowl, y - 2, 89 - NAVD)]
     plans = [terminal.T.ring(*terminal.BODY), terminal.NORTH_WING, terminal.SOUTH_WING, terminal.NORTH_ROOF, terminal.SOUTH_ROOF, amphitheatre.HOUSE, amphitheatre.ROOF, park.LANDING]
     return group("island-north", 130.0, y, 430.0, [(*p, SCENE, 0.0) for p in (*parts, landing)], 300.0), places, plans
 
@@ -90,6 +101,7 @@ def group_island_south():
     park.lawn(fine, over)
     park.frame_bed(b, over)
     park.flags(b, fine)
+    keep([(48.5, -85.5), (67.5, -85.5), (67.5, -64.5), (48.5, -64.5)])
     places = [
         place_of("memphis-letters", "MEMPHIS letters", "Set up in 2019 on the lawn of Mud Island, three metres high, with the towers of downtown behind them.", park.SIGN, y - 1, y + 4),
         place_of("river-model-gulf", "Gulf of Mexico", "The model river ends in this painted pool, one acre of shallow water south of New Orleans at the scale of the Riverwalk.",
@@ -115,6 +127,7 @@ def group_convention():
     """The convention block at the north end of Main Street with the hotel beside it."""
     y = 80.0 - NAVD
     hall, hotel = Frame(*convention.CENTER), Frame(*riverline.CENTER)
+    keep(hall.ring((-32, -197), (8, -197), (8, -140), (-20, -140)))  # the paved corner with the sculpture
     parts = [(*convention.build(), hall, y), (*cannon.build(), hall, y), (*riverline.build(), hotel, y)]
     places = [
         place_of("renasant-convention-center", "Renasant Convention Center", "Exhibition hall designed in 1967 by Haglund & Venable, rebuilt and clad in copper-coloured metal from 2018 to 2021. Front Street runs through beneath it.",
@@ -129,15 +142,20 @@ def group_convention():
 GROUPS = {"pyramid": group_pyramid, "bluff": group_bluff, "island-north": group_island_north, "island-south": group_island_south, "entrance": group_entrance, "convention": group_convention}
 
 
-def publish(only=()):
-    meshes, places, plans = [], [], []
-    for name, make in GROUPS.items():
-        if only and name not in only:
-            continue
-        m, p, r = make()
-        meshes += m
-        places += p
-        plans += r
-    save_area("riverfront", meshes, places)
-    if not only:
+def make(name):
+    """One group: its meshes, places, the plans of what it replaces, the ground it looks after."""
+    KEPT.clear()
+    return *GROUPS[name](), tended()
+
+
+def save(meshes, places, plans, kept):
+    save_area("riverfront", meshes, places, kept=kept)
+    if plans:
         save_replaced("riverfront", plans)
+
+
+def publish(only=()):
+    """Builds and writes all groups, or only some for a quick look; then the list of replaced plans stays as it is."""
+    parts = [make(name) for name in GROUPS if not only or name in only]
+    meshes, places, plans, kept = [[x for p in parts for x in p[k]] for k in range(4)]
+    save(meshes, places, [] if only else plans, kept)

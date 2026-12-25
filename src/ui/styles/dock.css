@@ -63,6 +63,8 @@
   touch-action: pan-y;
   /* What goes on below the edge fades out instead of being cut. */
   mask-image: linear-gradient(to top, transparent, #000 1.5rem);
+  /* The keyboard stops clear of the tabs above and of the fading edge. */
+  scroll-padding: 3.6rem 0 2.2rem;
 }
 
 .dock h3 {
@@ -190,5 +192,22 @@
   }
   .dock-body {
     mask-image: linear-gradient(to top, transparent, #000 0.7rem);
+  }
+  /* Short lists fit without scrolling. */
+  .dock.small .dock-body {
+    padding-bottom: 0.7rem;
+  }
+}
+
+@media (max-height: 380px) and (min-width: 461px) {
+  .dock.small {
+    bottom: var(--transport);
+    max-height: calc(100% - var(--transport));
+  }
+  .dock.small .dock-body {
+    padding-bottom: 0;
+  }
+  .dock .share {
+    padding-bottom: 0.7rem;
   }
 }

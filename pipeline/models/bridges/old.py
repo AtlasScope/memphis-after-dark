@@ -38,10 +38,10 @@ def paints(p):
     p.add("signal_black", [26, 27, 28], rough=0.6, rust=0.0, chalk=0.3)
     p.add("signal_grey", [112, 114, 114], rough=0.6, rust=0.1, chalk=0.4)
     p.add("silver", [161, 160, 153], rough=0.55, metal=0.0, rust=0.28, chalk=0.35)
-    p.add("floor_steel", [112, 106, 96], rough=0.85, rust=0.35, chalk=0.0)  # no rain washes the steel under the road of I-55
+    p.add("floor_steel", [124, 104, 84], rough=0.85, rust=0.4, chalk=0.0)  # no rain washes the steel under the road of I-55
     p.add("edge_steel", [148, 146, 138], rough=0.7, rust=0.4, chalk=0.3)
-    p.add("brace_brown", [146, 132, 117], rough=0.8, rust=0.4, chalk=0.2)
-    p.add("railing_old", [140, 134, 124], rough=0.75, rust=0.75, chalk=0.25)
+    p.add("brace_brown", [176, 150, 122], rough=0.8, rust=0.4, chalk=0.2)
+    p.add("railing_old", [118, 110, 98], rough=0.75, rust=0.4, chalk=0.15)
     p.add("limestone", [154, 142, 121], rough=0.93, rust=0.0)
     p.add("granite", [116, 102, 82], rough=0.95, rust=1.0)
     p.add("coping_brown", [68, 53, 45], rough=0.95, rust=0.4)

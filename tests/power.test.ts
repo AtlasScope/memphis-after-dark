@@ -585,7 +585,10 @@ describe('the file with the lines', () => {
     const side = new Vector3(Math.cos(s.turn[i]!), 0, Math.sin(s.turn[i]!))
     const tower = pickGrid(file, state, look(middle.clone().addScaledVector(side, 300), middle), 0.001, null, true)
     expect(tower?.title).toMatch(/volt line/)
-    expect(tower?.detail).toMatch(/32\d feet high, measured from the air/)
+    // The tops of the four on the banks of the river and the lake are 88 to 98 m above the ground in the lidar
+    expect(s.height[i]).toBeGreaterThan(90)
+    expect(s.height[i]).toBeLessThan(99)
+    expect(tower?.detail).toContain(`${Math.round(s.height[i]! / 0.3048)} feet high, measured from the air`)
     expect(tower?.distance).toBeCloseTo(300, -1)
     // A named station from straight above, by day and with the city dark
     const n = file.net.nodes.findIndex((q) => q.weight > 0.01 && q.yard >= 0 && file.yards[q.yard]!.name !== '')

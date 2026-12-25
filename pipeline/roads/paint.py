@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 import shapely.ops
 
-from . import changes
+from . import changes, planar
 from . import control as ctl
 from .graph import CLASSES, leaving
 from .planar import CBD, FAST, loose
@@ -366,6 +366,7 @@ class Paint:
         if first is None:
             return None
         patch = first[2] + rim(first[0], first[1], first[3])  # as far as the area of the junction reaches
+        patch = max(first[2], planar.reach(c.E, c.nodes, [(q, x) for q, x, _, _ in chain], patch))
         near = []
         for q, x, o, S in chain if self.walk_tree is not None else ():
             line = shapely.LineString(c.E[q]["p"])
@@ -384,7 +385,7 @@ class Paint:
         d = max(d, patch + 0.2)
         for q, x, o, S in chain:
             if q in c.pieces and d - o <= S - 1.5:
-                return q, x, max(d - o, rim(q, x, S) + 0.2)
+                return q, x, d - o if q == first[0] else max(d - o, rim(q, x, S) + 0.2)
         return None
 
     def gaps(self, i):

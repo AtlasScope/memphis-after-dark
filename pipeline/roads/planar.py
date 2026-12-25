@@ -125,6 +125,31 @@ def heading(e, s):
     return d / max(np.hypot(*d), 1e-9)
 
 
+def reach(edges, nodes, way, found):
+    """How far from a junction its area reaches along an approach. `split` found `found` metres; behind a sharp bend it takes
+    everything up to the bend, so this looks how far the approach needs to leave the paving of all others that meet there.
+    `way`: the pieces of the approach outwards from the junction, (street, end that lies towards it)."""
+    if found < 25:
+        return found
+    i, end = way[0]
+    e, rank = edges[i], lambda f: CLASSES[f["cls"]][1]
+    half = lambda f: (float(np.median(f["L"][:, 1])) + float(np.median(f["R"][:, 1]))) / 2
+    pts = []
+    for j, x in way:
+        S = arc(edges[j]["p"])
+        t = np.arange(0.0, S[-1], 1.0)
+        t = t if x == 0 else S[-1] - t
+        pts.append(np.stack([np.interp(t, S, edges[j]["p"][:, 0]), np.interp(t, S, edges[j]["p"][:, 1])], 1))
+    pts, far = shapely.points(np.concatenate(pts)[:170]), 0
+    for j, _ in nodes.get(e["a"] if end == 0 else e["b"], ()):
+        if j not in edges or j == i or e["next"][end] and j == e["next"][end][0] or rank(edges[j]) < min(2, rank(e)):
+            continue
+        clear = np.flatnonzero(shapely.distance(pts, shapely.LineString(edges[j]["p"])) > half(edges[j]) + 0.8 * half(e) + 1)
+        far = max(far, clear[0] if len(clear) else len(pts))
+    far += 8.0  # for the rounded corner
+    return far if found > far + 10 else found
+
+
 def spans(ok):
     """First and last index of every run of true values."""
     c = np.flatnonzero(np.diff(np.r_[0, np.asarray(ok, int), 0]))

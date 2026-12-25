@@ -72,7 +72,7 @@ def _rooms(f, s0, s1, piers, out=0.0, singles=()):
     for k in range(3):
         y = FLOOR + STOREY * k
         f.blocks([(s0, s1, y - 0.22, y + 0.1)], out + 0.1, out - 0.35, faces="ftb", **WHITE)
-    f.blocks([(s0, s1, TOP - 0.32, TOP + 0.12)], out + 0.14, out - 0.35, faces="ftb", **WHITE)
+    f.blocks([(s0, s1, TOP - 0.32, TOP + 0.12)], out + 0.14, out - 0.35, faces="ftbi", **WHITE)
     places = [x for a, c in zip(piers, piers[1:]) for x in (a + 0.55, c - 3.8)] + list(singles)
     for x in places:
         f.win(x, x + 3.25, FLOOR, TOP, 3, 3, ROOM, out=out - 0.35, **WHITE)
@@ -104,7 +104,7 @@ def _west(p, W):
     _fins(W, 0.05, L - 0.4, LOW, at=(DECK + 0.1, _level(1) + 0.1))
     _fins(W, 0.05, 37.2, HIGH, at=(_level(5) + 0.1, HIGH[1] - 0.25))
     _fins(W, 37.4, L - 0.4, (HIGH[0], TOP + 0.35), at=(_level(5) + 0.1, FLOOR, FLOOR + STOREY, FLOOR + 2 * STOREY))
-    W.blocks([(L - 0.42, L + 0.05, LOW[0] - 0.05, LOW[1] + 0.1), (L - 0.42, L + 0.05, HIGH[0] - 0.25, TOP + 0.4)], 0.72, 0.0, faces="flrtb", **WHITE)
+    W.blocks([(L - 0.42, L + 0.05, LOW[0] - 0.05, LOW[1] + 0.1), (L - 0.42, L + 0.05, HIGH[0] - 0.25, TOP + 0.4)], 0.72, 0.0, faces="flrtbi", **WHITE)
     # The blind corner of the hotel: cast panels, four of them swung out along one edge.
     W.wall(0, 8.7, FLOOR - 0.2, TOP, **WHITE)
     W.blocks([(0, 8.7, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftbi", **WHITE)
@@ -123,7 +123,7 @@ def _west(p, W):
     W.blocks([(q, q + 0.95, FLOOR + STOREY * k + 0.1, FLOOR + STOREY * k + 2.15) for q in (39.1, 42.0) for k in range(3)], -2.17, -2.2, faces="f", **paint(88, 92, 96))
     W.blocks([(37.4, L, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftbi", **WHITE)
     # White pipe that runs under the second deck.
-    d.beam(W.at(24.6, 7.85, -0.3), W.at(44.2, 7.85, -0.3), 0.2, 0.2, **PIPE)
+    d.beam(W.at(24.6, 7.85, -0.3), W.at(44.2, 7.85, -0.3), 0.2, 0.2, caps=True, **PIPE)
     d.beam(W.at(44.2, 7.9, -0.3), W.at(44.2, 6.9, -0.3), 0.2, 0.2, **PIPE)
     _street(p, W)
 
@@ -134,7 +134,8 @@ def _street(p, W):
     g, in_ = W.low(12), -1.1
     head, sill, trans = 4.45, 1.32, 3.05
     frame = (206, 208, 207)
-    glass = dict(shop=True, use=SHOP, level=0.028, blinds=0.0, frame=frame, glass=(20, 23, 25))
+    glass = dict(shop=True, use=SHOP + ONE_ROOM, seed=TABLES, level=0.028, blinds=0.0, frame=frame, glass=(20, 23, 25))
+    lobby = glass | dict(use=HOTEL + ONE_ROOM, seed=LOBBY)
     # Restaurant: wide lights at the corner, narrow ones farther on, all under one row of transoms.
     W.blocks([(1.1, 22.37, W.lowest(0, 23) - 1, sill)], in_ + 0.06, in_, faces="ft", **WHITE)
     W.pane(1.1, 10.3, sill, trans, in_, (5, 1), bar=0.09, **glass)
@@ -142,9 +143,9 @@ def _street(p, W):
     W.pane(1.1, 22.37, trans, head, in_, (11, 1), bar=0.09, **glass)
     W.blocks([(1.1, 22.37, trans - 0.05, trans + 0.05)], in_ + 0.05, in_, faces="ftb", **paint(*frame))
     W.blocks([(23.33, 23.42, g, head), (25.9, 26.05, g - 1, head)], in_ + 0.08, in_ - 0.05, faces="flr", **WHITE)
-    W.pane(23.42, 24.55, g + 0.05, trans, in_, (1, 1), bar=0.09, **glass)
-    W.pane(24.55, 25.9, g + 0.05, trans, in_, (1, 1), bar=0.12, **glass)
-    W.pane(23.42, 25.9, trans, head, in_, (2, 1), bar=0.09, **glass)
+    W.pane(23.42, 24.55, g + 0.05, trans, in_, (1, 1), bar=0.09, **lobby)
+    W.pane(24.55, 25.9, g + 0.05, trans, in_, (1, 1), bar=0.12, **lobby)
+    W.pane(23.42, 25.9, trans, head, in_, (2, 1), bar=0.09, **lobby)
     W.text("24", 25.25, 3.42, 0.2, in_ + 0.01, "montserrat", True, weight=600, depth=0.004, color=(238, 238, 234), mat=PAINT)
     W.blocks([(23.0, 23.32, 2.5, 3.0)], -0.7, -0.74, faces="flrtb", fine=True, **paint(28, 28, 30))
     W.blocks([(23.03, 23.29, 2.53, 2.97)], -0.695, -0.7, faces="f", fine=True, **matte(224, 222, 214))
@@ -156,8 +157,8 @@ def _street(p, W):
     W.win(a, c, ground, head, 1, 1, dict(w=c - a - 0.02, h=head - ground - 0.02, recess=1.2, bar=0.002, frame=SHADE["color"], deck=True, use=PARKING), out=-12.9, **SHADE)
     side = p.face(W.plan(a, in_), W.plan(a, -12.9))
     side.blocks([(0, side.L, ground - 0.2, sill)], 0.04, 0.0, faces="ft", **WHITE)
-    side.pane(0, side.L, sill, trans, 0.0, (6, 1), bar=0.09, **glass)
-    side.pane(0, side.L, trans, head, 0.0, (6, 1), bar=0.09, **glass)
+    side.pane(0, side.L, sill, trans, 0.0, (6, 1), bar=0.09, **lobby)
+    side.pane(0, side.L, trans, head, 0.0, (6, 1), bar=0.09, **lobby)
     back = p.face(W.plan(c, -12.9), W.plan(c, in_))
     back.wall(0, back.L, ground - 0.2, head, **tone(WHITE, 0.94))
     # Raised way in along the glass, with a guard of glass.
@@ -176,7 +177,7 @@ def _street(p, W):
     for s in np.arange(c + 0.32, 40.9, 0.32):
         for y0, y1 in ((g, 1.88), (3.85, head)) if s < 40.15 else ((g, head),):
             W.blocks([(s - 0.008, s + 0.008, y0, y1)], in_ + 0.024, in_ + 0.02, faces="f", fine=True, **SHADE)
-    W.pane(c, 40.15, 1.88, 3.85, in_ - 0.08, (4, 1), bar=0.06, shop=True, use=SHOP, level=0.024, blinds=0.0, frame=(48, 50, 52), glass=(18, 20, 22))
+    W.pane(c, 40.15, 1.88, 3.85, in_ - 0.08, (4, 1), bar=0.06, shop=True, use=SHOP + ONE_ROOM, seed=TABLES, level=0.024, blinds=0.0, frame=(48, 50, 52), glass=(18, 20, 22))
     W.blocks([(40.95, L - 0.8, g - 1, head)], in_ + 0.05, in_ - 0.4, faces="fl", **WHITE)
     W.blocks([(L - 0.8, L, g - 1, head + 0.1)], 0.0, -1.4, faces="flr", **WHITE)
     W.blocks([(L - 0.62, L - 0.2, 2.28, 2.56)], 0.012, 0.0, faces="f", fine=True, **paint(150, 34, 34))
@@ -263,7 +264,7 @@ def _north(p, N):
             _fins(N, a + 0.32, c - 0.32, LOW, HIGH, at=(DECK + 0.1, _level(5) + 0.1))
     _rooms(N, 4.7, L, sorted(L - np.array([0.25, 9.6, 19.0, 28.4, 37.8])), singles=(L - 41.6,))
     # Street floor: restaurant at the west corner, four openings of the garage, a shop under the stair.
-    glass = dict(shop=True, use=SHOP, level=0.028, blinds=0.0, frame=(206, 208, 207), glass=(20, 23, 25))
+    glass = dict(shop=True, use=SHOP + ONE_ROOM, seed=TABLES, level=0.028, blinds=0.0, frame=(206, 208, 207), glass=(20, 23, 25))
     for a, c in ((L - 7.15 + 0.28, L - 1.28), (L - 13.35 + 0.28, L - 7.43)):
         low = N.lowest(a, c)
         N.blocks([(a, c, low - 1, 1.3)], -0.5, -0.6, faces="ft", **WHITE)
@@ -292,15 +293,15 @@ def _east(p, E):
     E.blocks([(s0, s0, g - 1, TOP)], 0.0, -1.6, faces="l", **WHITE)
     E.wall(L - 6.0, s0, TOP, TOP + 2.5, **WHITE)
     E.blocks([(c - 0.45, c + 0.45, g - 1, FLOOR - 0.2) for c in (0.5, 22.9)], -0.7, -1.45, faces="flri", **WHITE)
-    E.blocks([(0, L, 4.45, DECK)], -0.05, -1.45, faces="fb", **WHITE)
+    E.blocks([(0, L, 4.45, DECK)], -0.05, -1.62, faces="fb", **WHITE)
     E.win(0, s0, g, 4.45, 1, 5, dict(w=s0 / 5 - 0.02, h=4.4 - g, recess=1.2, bar=0.002, frame=SHADE["color"], deck=True, use=PARKING), out=-1.6, **SHADE)
-    E.blocks([(0, s0, FLOOR - 1.0, FLOOR - 0.15)], 0.0, -1.5, faces="ftb", **WHITE)
+    E.blocks([(0, s0, FLOOR - 1.0, FLOOR - 0.15)], 0.0, -1.5, faces="ftbl", **WHITE)
     E.studs(np.arange(2.4, s0, 4.7), 0.3, FLOOR - 1.35, FLOOR - 1.0, -0.05, -0.95, "flrb", False, **WHITE)
     E.wall(0, 7.0, FLOOR - 0.15, TOP, **WHITE)
     E.wall(37.0, s0, FLOOR - 0.15, TOP, **WHITE)
     E.blocks([(0, 7.0, TOP - 0.02, TOP + 0.12), (37.0, s0, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftbi", **WHITE)
     E.hollow(7.0, 37.0, FLOOR - 0.15, TOP, 1.5, "lr", **WHITE)
-    E.blocks([(7.0, 37.0, TOP - 0.24, TOP + 0.02)], 0.0, -1.5, faces="fb", **WHITE)  # the roof reaches out over the gallery
+    E.blocks([(7.0, 37.0, TOP - 0.24, TOP)], 0.0, -1.5, faces="fb", **WHITE)  # the roof reaches out over the gallery
     E.blocks([(7.0, 37.0, FLOOR - 0.16, FLOOR - 0.15)], 0.0, -1.5, faces="t", **SHADE)
     _rooms(E, 7.0, 37.0, [7.9, 17.3, 26.7, 36.1], out=-1.5)
     # Posts and pipes along the alley.

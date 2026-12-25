@@ -5,7 +5,7 @@ import { clamp } from '../core/math'
 import type { Followable, Pick } from '../world/World'
 import { fill, h, tag } from './dom'
 import { signed } from './Desk'
-import { curly, house, tied } from './format'
+import { house, named, tied } from './format'
 import type { Host } from './host'
 
 export class PickLabel {
@@ -62,7 +62,7 @@ export class PickLabel {
     const facing = [p.at.x, -p.at.z] as const
     this.put(
       color,
-      h('h2', {}, tag(curly(p.title), color)),
+      h('h2', {}, tag(named(p.title), color)),
       p.detail ? h('p', {}, tied(house(p.detail))) : null,
       // Some models say in a sentence how much of them is measured. That is worth more than a sign.
       p.basis ? h('p', { class: 'pick-why' }, p.basis.includes(' ') ? `${p.basis}.` : signed(p.basis)) : null,
@@ -74,7 +74,7 @@ export class PickLabel {
         inDossier(...facing) ? h('button', { class: 'link', onclick: () => this.go(() => this.onRead()) }, 'Read on') : null,
       ),
     )
-    this.onNamed(house([p.title, p.detail].filter(Boolean).join('. ')))
+    this.onNamed(house([named(p.title), p.detail].filter(Boolean).join('. ')))
   }
 
   private ground(ray: Ray, spot: { east: number; north: number }): void {

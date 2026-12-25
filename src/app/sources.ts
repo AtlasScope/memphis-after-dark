@@ -68,7 +68,12 @@ export const SOURCES: readonly SourceGroup[] = [
         licence: 'Public domain',
         url: 'https://waterdata.usgs.gov/monitoring-location/07032000/',
       },
-      { name: 'National Weather Service', gives: 'Crests, record lows and what floods at each level', licence: 'Public domain', url: 'https://water.noaa.gov/gauges/MEMT1' },
+      {
+        name: 'National Weather Service',
+        gives: 'Crests, record lows and what floods at each level. For Right now also the river, its forecast and the weather at the airport',
+        licence: 'Public domain',
+        url: 'https://water.noaa.gov/gauges/MEMT1',
+      },
       {
         name: 'MarineCadastre, NOAA, BOEM and U.S. Coast Guard',
         gives: 'Recorded positions of boats on a few chosen days, May 2021 among them',
@@ -127,7 +132,7 @@ export const SOURCES: readonly SourceGroup[] = [
         url: 'https://planet4589.org/space/gcat',
       },
       {
-        name: 'Mallama, Hilton, Cole and others, 2018 to 2025',
+        name: 'Mallama, Hilton, Cole and others, 2018 to 2026',
         gives: 'How bright planets and satellites are, from published measurements',
         licence: 'Scientific papers, only the numbers used',
         url: 'https://arxiv.org/abs/2507.00107',

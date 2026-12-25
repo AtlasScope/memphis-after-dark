@@ -7,10 +7,10 @@ window in a photograph of 30 December 2010.
 import numpy as np
 import shapely
 
-from arch import equipment, flag
+from arch import flag
 from mesh_format import CONCRETE, LAMP, MATTE, METAL, OFFICE, PAINT, SHOP, STONE, MeshBuilder, lettering
 
-from .parts import Site, bays, deck, ribbon
+from .parts import Site, bays, ribbon
 
 WHITE, SHADE, LOUVRE, RINGC = (228, 236, 238), (206, 216, 220), (150, 149, 142), (228, 236, 238)
 SPANDREL = (205, 212, 214)  # white as well, but a third of it lies in the shade of the fins whenever the sun is low
@@ -19,6 +19,7 @@ S, ROW0, ROWS = 3.455, 81.6, 22
 ROW = lambda k: ROW0 - k * S
 U0, V0, U1, V1 = -19.1, -17.3, 23.1, 19.1
 BAY = 1.465
+RING = (-17.8, -15.1, 20.8, 17.3)  # outline of the panels that carry the name
 COUNT = {"N": 28, "S": 28, "E": 24, "W": 24}
 ANNEX = (-20.7, -65.4, 24.3, -17.4)
 
@@ -49,12 +50,13 @@ def shaft(b, fine, s):
         z = 84.1 + np.arange(35) * 0.306
         w.moulds(fine, np.full(35, m), np.full(35, w.length - m), z, [(-0.12, 0), (-0.03, 0.02), (-0.12, 0.2)], ends=False, color=(194, 191, 184), mat=PAINT)
         w.moulds(fine, np.full(ROWS, m), np.full(ROWS, w.length - m), np.array([ROW(k) - 1.3 for k in range(ROWS)]), [(0, 0), (0.05, 0.0), (0.05, 0.05), (0, 0.05)], ends=False, color=SHADE, mat=PAINT)
-    deck(b, s, [(U0, V0), (U1, V0), (U1, V1), (U0, V1)], 94.7, color=(168, 164, 156))
+    inside = s.polygon((RING[0] + 1.5, RING[1] + 1.5), (RING[2] - 1.5, RING[1] + 1.5), (RING[2] - 1.5, RING[3] - 1.5), (RING[0] + 1.5, RING[3] - 1.5))
+    b.prism(s.polygon((U0, V0), (U1, V0), (U1, V1), (U0, V1)).buffer(-0.02, join_style="mitre").difference(inside), s.y(94.69), s.y(94.7), color=(192, 188, 182), mat=MATTE, ao=0.85)
 
 
 def ring(b, fine, s):
     """Pale panels in front of the plant, lit on every night of the year, with the bank's name on all sides."""
-    q = (-17.8, -15.1, 20.8, 17.3)
+    q = RING
     z0, z1 = 94.7, 103.4
     # Soft enough for the letters to stand dark against it, as in the photographs of 2010 and 2020.
     glow = dict(light=0.012)
@@ -73,16 +75,58 @@ def ring(b, fine, s):
     for w in s.faces(q[0] + 1.5, q[1] + 1.5, q[2] - 1.5, q[3] - 1.5).values():  # the back of the frame
         p, r = w.plan(w.length), w.plan(0)
         b.wall((p[0], -p[1]), (r[0], -r[1]), s.y(z0), s.y(z1), color=(150, 154, 154), mat=PAINT, ao=0.8)
-    # Cooling towers and air handlers in the middle.
-    metal = dict(color=(186, 190, 190), mat=PAINT)
-    for box in ((13.6, -6.5, 16.9, 11.5, 94.7, 100.4), (10.6, -3.0, 12.8, 3.0, 94.7, 96.5), (-13.8, 6.0, -11.4, 12.5, 94.7, 97.0), (4.2, 6.0, 4.9, 12.0, 94.7, 98.0)):
-        s.box(b, *(box[i] for i in (0, 1, 2, 3)), box[4], box[5], **metal)
-    for v in (-4.0, 0.0, 4.0, 8.0):
-        b.lathe([(1.3, 0), (1.3, 1.0), (1.1, 1.0)], center=s.at(15.2, v, 100.4), sides=16, color=(120, 124, 126), mat=PAINT)
-    equipment(fine, s.rect(-15, -12, 12, 14), s.y(94.7), seed=41, density=2.0, big=True, keep=[s.rect(-14, 5, -11, 13)])
-    for u, v, h in ((-9.0, -8.0, 107.8), (5.0, 11.0, 107.2), (16.0, 14.0, 106.1)):
-        p = s.at(u, v, 0)
-        fine.tube([(p[0], s.y(94.7), p[2]), (p[0], s.y(h), p[2])], [0.06, 0.02], sides=5, color=(200, 202, 202), mat=PAINT)
+    scaffold(b, fine, s, q)
+    # Five short aerials look over the screen, in the returns of 2011 and 2017 and in the photograph of February 2026.
+    for u, v, h, head in ((16.3, 5.3, 104.9, 0.0), (16.3, 3.8, 106.4, 0.24), (16.0, 2.2, 106.0, 0.0), (15.7, 1.2, 105.8, 0.2), (10.4, -10.1, 105.9, 0.22)):
+        look = dict(color=(116, 122, 130), mat=PAINT)
+        b.tube([s.at(u, v, 100.3), s.at(u, v, h)], [0.08, 0.06], sides=5, **look)
+        if head:
+            b.lathe([(0.0, 0), (head, 0.05), (head, 0.3), (0.0, 0.35)], center=s.at(u, v, h - 0.3), sides=6, **look)
+
+
+def scaffold(b, fine, s, q):
+    """What stands inside the ring: the steel that holds it upright, a few boxes and an open well at the east end.
+
+    Places and heights are those of the laser returns of 2011 and 2017, which agree within 0.1 m; the pale roof is that of
+    the aerial image of June 2025.
+    """
+    floor, walk = 94.8, 102.1
+    steel, pale = dict(color=(176, 182, 184), mat=PAINT), dict(color=(204, 206, 202), mat=PAINT)
+    x0, y0, x1, y1 = -13.3, -10.4, 16.0, 13.2       # girders that run round inside the ring
+    well = (12.5, -13.3, 18.9, 0.8)
+    s.prism(b, s.polygon((q[0] + 1.5, q[1] + 1.5), (q[2] - 1.5, q[1] + 1.5), (q[2] - 1.5, q[3] - 1.5), (q[0] + 1.5, q[3] - 1.5)).buffer(-0.02).difference(s.polygon((well[0], well[1]), (well[2], well[1]), (well[2], well[3]), (well[0], well[3]))), floor - 0.05, floor, color=(206, 202, 196), mat=MATTE, ao=0.8)
+    s.box(b, *well, 92.3, 92.35, color=(96, 98, 98), mat=MATTE, ao=0.4)
+    for w in s.faces(*well).values():
+        p, r = w.plan(w.length), w.plan(0)
+        b.wall((p[0], -p[1]), (r[0], -r[1]), s.y(92.3), s.y(floor), color=(136, 138, 136), mat=CONCRETE, ao=0.5)
+    for u0, v0, u1, v1 in ((x0, y0, x1, y0), (x0, y0, x0, y1), (x1, y0, x1, y1), (x0, y1, -1.1, y1), (4.1, y1, x1, y1)):
+        s.box(b, u0 - 0.2, v0 - 0.2, u1 + 0.2, v1 + 0.2, walk - 0.45, walk, skip=(), **steel)
+    # Every six metres a beam to the ring and a strut down to the roof.
+    inner = (q[0] + 1.5, q[1] + 1.5, q[2] - 1.5, q[3] - 1.5)
+    for u in (x0, -7.4, -1.5, 4.5, 10.4, x1):
+        b.beam(s.at(u, inner[1], walk - 0.15), s.at(u, y0, walk - 0.15), 0.22, 0.3, **steel)
+        b.beam(s.at(u, y1, walk - 0.15), s.at(u, inner[3], walk - 0.15), 0.22, 0.3, **steel)
+        if x0 < u < x1:
+            b.beam(s.at(u, y0, walk - 0.2), s.at(u, y0 + 4.9, floor), 0.2, 0.2, **steel)
+            b.beam(s.at(u, y1, walk - 0.2), s.at(u, y1 - 4.9, floor), 0.2, 0.2, **steel)
+    for v in (y0, -4.6, 1.2, 7.1, y1):
+        b.beam(s.at(inner[0], v, walk - 0.15), s.at(x0, v, walk - 0.15), 0.22, 0.3, **steel)
+        b.beam(s.at(x1, v, walk - 0.15), s.at(inner[2], v, walk - 0.15), 0.22, 0.3, **steel)
+        if y0 < v < y1:
+            b.beam(s.at(x0, v, walk - 0.2), s.at(x0 + 4.9, v, floor), 0.2, 0.2, **steel)
+            if v > 1.5:
+                b.beam(s.at(x1, v, walk - 0.2), s.at(x1 - 4.9, v, floor), 0.2, 0.2, **steel)
+    for u, v, du, dv in ((x0, y1, 4.6, -4.6), (x1, y1, -4.6, -4.6), (x0, y0, 4.6, 4.6)):  # level braces across the corners
+        fine.beam(s.at(u + du, v, 100.4), s.at(u, v + dv, 100.4), 0.16, 0.16, **steel)
+    # Plant: a box with a higher end, a low one in the middle, a lean-to beside the well and the frame over it.
+    s.box(b, -9.6, 3.6, -1.6, 7.4, floor, 97.85, **pale)
+    s.box(b, -4.5, 4.6, -1.3, 8.1, floor, 98.95, color=(186, 190, 190), mat=PAINT)
+    s.box(b, -1.9, -8.3, 2.0, -5.3, floor, 95.95, color=(178, 182, 182), mat=PAINT)
+    lean = [s.at(u, v, z) for v in (-9.6, 0.6) for u, z in ((10.1, floor), (12.5, floor), (12.5, 97.0), (10.1, 95.3))]
+    b.flat(lean, [(3, 2, 6, 7), (0, 3, 7, 4), (0, 1, 2, 3), (5, 4, 7, 6), (1, 5, 6, 2)], **pale)
+    for p, r in (((9.8, 1.0), (19.3, 1.0)), ((10.5, -10.5), (10.5, 1.0))):
+        b.beam(s.at(*p, 102.85), s.at(*r, 102.85), 0.25, 0.35, **steel)
+    b.beam(s.at(10.5, 1.0, floor), s.at(10.5, 1.0, 102.7), 0.25, 0.25, up=(1, 0, 0), **steel)
 
 
 def sign(b, w, s0):

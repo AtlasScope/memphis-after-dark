@@ -204,7 +204,7 @@ def orpheum(p):
     # Street wings, their roofs, and the south wing's blank side to the small square.
     wing(p, f, 0.0, c0, (1.9, 4.9, 8.0, 11.1), [(0.8, 5.9, [("g", 1.6), ("g", 1.6), ("d", 1.0)]), (6.9, 12.2, [("g", 1.6), ("g", 1.6), ("w", 0.9)])])
     wing(p, f, c1, L, (1.6, 4.25, 6.95, 9.6), [(0.7, 5.3, [("g", 1.6), ("g", 1.6), ("d", 1.0)]), (6.1, 10.7, [("g", 1.6), ("g", 1.6), ("d", 1.0)])])
-    south = [(20.3, -16.4), tuple(A), f.plan(c0, 0), (23.0, -3.6), (20.3, -3.6)]
+    south = [(18.2, -14.5), (20.3, -14.5), (20.3, -16.4), tuple(A), f.plan(c0, 0), (23.0, -3.6), (21.7, -3.6)]
     north = [(24.6, 9.4), f.plan(c1, 0), tuple(B), (24.6, 20.35)]
     lid(p.b, south, 9.05, **dark_roof)
     lid(p.b, north, 9.1, **dark_roof)
@@ -215,6 +215,7 @@ def orpheum(p):
     s.blocks([(k * s.L / 3 - 0.35, k * s.L / 3 + 0.35, -1.5, 9.7) for k in (1, 2)], 0.12, faces="flrt", **TAN)
     b_ = p.face((20.3, -14.5), (20.3, -16.4))
     b_.wall(0, b_.L, -2, 9.75, **TAN)
+    p.face((18.2, -14.5), (20.3, -14.5)).wall(0, 2.1, -2, 9.75, **TAN)
     n = p.face(B, (22.3, 20.35))  # towards Beale: one shop window round the corner, then blind bays
     N = n.L
     opened(n, [(0.9, 4.6, -2, 3.7), (12.2, 13.6, -2, 2.6)], -2, 4.35, 0.3, **GLAZED)
@@ -339,7 +340,8 @@ def orpheum(p):
 
     # Auditorium under its low hipped roof, the stage house, and the part on Front Street.
     aud = rect(-13.6, -14.5, 23.8, 20.35)
-    for a, c, bays in ((aud[0], aud[1], 6), (aud[2], aud[3], 6)):
+    cut = ((18.2, -14.5), (21.7, -3.4))
+    for a, c, bays in ((aud[0], cut[0], 5), (aud[2], aud[3], 6)):
         w = p.face(a, c)
         w.wall(0, w.L, -2, 23.0, **TAN)
         w.blocks([(0, w.L, 23.0, 23.35)], 0.1, -0.5, faces="flrtb", **CREAM)
@@ -353,7 +355,7 @@ def orpheum(p):
             y = w.low(s)
             door(w, s - 0.95, s + 0.95, y + 0.04, y + 2.3, 0.03, solid=paint(96, 90, 82), leaves=2)
             canopy(w, s - 1.4, s + 1.4, y + 2.6, 1.0, 0.16, look=paint(70, 70, 70), lamps=1)
-    for a, c in ((aud[1], aud[2]), (aud[3], aud[0])):
+    for a, c in (cut, (cut[1], (23.8, -3.4)), ((23.8, -3.4), aud[2]), (aud[3], aud[0])):
         w = p.face(a, c)
         w.wall(0, w.L, 9.0, 23.0, **TAN)
         w.blocks([(0, w.L, 23.0, 23.35)], 0.1, -0.5, faces="flrtb", **CREAM)
@@ -362,8 +364,12 @@ def orpheum(p):
     r0, r1 = (-6.5, 2.95), (12.0, 2.95)
     q = grow(aud, -0.5)
     P = lambda a, y: up(a, y)
-    p.b.flat([P(q[0], y0), P(q[1], y0), P(r1, y1), P(r0, y1)], [(0, 1, 2, 3)], **grey)
-    p.b.flat([P(q[1], y0), P(q[2], y0), P(r1, y1)], [(0, 1, 2)], **grey)
+    # The two slopes that meet over the cut corner end at the oblique wall, which rises to them.
+    a_, m_, c_, e_ = (17.8, -14.0), (19.6, -8.45), (21.4, -2.9), (q[2][0], -2.9)
+    p.b.flat([P(q[0], y0), P(a_, y0), P(m_, 24.48), P(r1, y1), P(r0, y1)], [(0, 1, 2, 3, 4)], **grey)
+    p.b.flat([P(m_, 24.48), P(c_, 23.86), P(e_, y0), P(q[2], y0), P(r1, y1)], [(0, 1, 2, 3, 4)], **grey)
+    p.b.flat([P(a_, 22.9), P(c_, 22.9), P(c_, 23.96), P(m_, 24.58), P(a_, 23.3)], [(0, 1, 2, 3, 4)], **CREAM)
+    p.b.flat([P(c_, 22.9), P(e_, 22.9), P(e_, 23.3), P(c_, 23.96)], [(0, 1, 2, 3)], **CREAM)
     p.b.flat([P(q[2], y0), P(q[3], y0), P(r0, y1), P(r1, y1)], [(0, 1, 2, 3)], **grey)
     p.b.flat([P(q[3], y0), P(q[0], y0), P(r0, y1)], [(0, 1, 2)], **grey)
     cone(p.b, (4.0, 4.0), [(0.7, 26.6), (0.7, 27.5), (1.0, 27.6), (0.0, 28.0)], 12, **paint(120, 96, 80))

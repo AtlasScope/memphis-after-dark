@@ -6,7 +6,7 @@ plans follow the laser. Where a pipe runs and what stands inside the baghouse is
 import numpy as np
 import shapely
 
-from kit import CORRUGATED, OLD_ALU, PAINT, STEEL, WHITE, Works, bars, boxes, level, shell, tubes
+from kit import CORRUGATED, OLD_ALU, PAINT, STEEL, WHITE, WITH_POWER, Works, bars, boxes, level, shell, tubes
 from quay import P, bridge, heap, lattice, leg, truss, way
 
 TAN = (182, 170, 152)
@@ -17,7 +17,7 @@ BLUE = (112, 146, 178)
 
 def hall(w, e0, n0, e1, n1, h, g, monitor=None, **k):
     """One bay of the mill; monitor: (width, height) of the raised vent along its ridge."""
-    w.hall([(e0, n0), (e1, n0), (e1, n1), (e0, n1)], h, floor=g, **({"wall": TAN, "roof": TAN_ROOF, "pitch": 1.2} | k))
+    w.hall([(e0, n0), (e1, n0), (e1, n1), (e0, n1)], h, floor=g, **({"wall": TAN, "roof": TAN_ROOF, "pitch": 1.2, "band": None if "wall" in k else (2.6, 1.2, 3.5)} | k))
     if not monitor:
         return
     b, t = monitor
@@ -27,10 +27,10 @@ def hall(w, e0, n0, e1, n1, h, g, monitor=None, **k):
     size = (L, t, b) if long else (b, t, L)
     boxes(w.b, w.p(*c, y + t / 2 - 0.5), size, color=tuple(v * 0.86 for v in k.get("wall", TAN)), mat=CORRUGATED)
     boxes(w.b, w.p(*c, y + t - 0.4), (L + 0.6, 0.25, b + 1.4) if long else (b + 1.4, 0.25, L + 0.6), color=k.get("roof", TAN_ROOF))
-    # The furnace and the hot bars show as a dull red band under the vent.
+    # Where the hot bars run, the vent glows a dull orange at night.
     for s in (-1, 1):
         q = w.p(c[0] + (0 if long else s * (b / 2 + 0.05)), c[1] + (s * (b / 2 + 0.05) if long else 0), y + t * 0.45)
-        boxes(w.b, q, (L * 0.96, t * 0.34, 0.06) if long else (0.06, t * 0.34, L * 0.96), color=(70, 52, 44))
+        boxes(w.b, q, (L * 0.96, t * 0.34, 0.06) if long else (0.06, t * 0.34, L * 0.96), color=(78, 54, 40), light=0.0035, prog=WITH_POWER)
 
 
 def mill():

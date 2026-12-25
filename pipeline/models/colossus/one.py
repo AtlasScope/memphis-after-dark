@@ -2,7 +2,7 @@
 import numpy as np
 import shapely
 
-from . import plan, stock
+from . import first_year, plan, stock
 from .halls import (FOOT, barrel_tent, dock, door, flat_hall, gabled, hip_tent, on_wall, ridged, roof_unit, shade, wallpack)
 from .heights import ground_at
 from .kit import (C, GALV, LOUVRE, MEMBRANE, PANEL, RIBBED, SEAMED, SOLAR, STEEL, WRAPPED, container, deck, ladder, pipe, quad, rail, tank)
@@ -502,8 +502,11 @@ def stored(s):
         crane(m, (e, n), turn, g((e, n)), boom=35, angle=66 if k == 0 else 58)
     o = O["c1_north_tent"]
     barrel_tent(m, o["polygon"], plan.y(o["base_elev_m"]), o["height_m"], color=C["tent_white"], open_end=1, long=0)
+    # Only the photograph of September 2026 shows this one
     o = O["c1_canopy_tent"]
-    hip_tent(m, o["polygon"], plan.y(o["base_elev_m"]), 3.0, 5.0)
+    hip_tent(s.main("c1_canopy"), o["polygon"], plan.y(o["base_elev_m"]), 3.0, 5.0)
+    for r in first_year.HALLS:
+        gabled(s.main("c1_halls_then"), r, g(np.mean(r, 0)), 3.4, 4.6, wall=(214, 216, 212), roof=(232, 233, 230), along=0)
 
 
 def water(s):

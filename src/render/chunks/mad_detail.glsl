@@ -37,7 +37,8 @@ vec4 detailLayer(int layer, vec2 en, vec2 dx, vec2 dy) {
   vec2 uv = en * k;
   if (layer == 9 || layer == 11) return textureGrad(tDetail, vec3(uv, layer), dx * k, dy * k);
 #ifndef HIGH_SHADOWS
-  return textureGrad(tDetail, vec3(uv, layer), dx * k, dy * k);
+  // One copy has to do on small devices. The blotches as large as a quarter of it are taken out, or its repeats would show as rows of dots.
+  return textureGrad(tDetail, vec3(uv, layer), dx * k, dy * k) - textureLod(tDetail, vec3(uv, layer), log2(float(textureSize(tDetail, 0).x)) - 3.0) + 0.5;
 #else
   float l = vnoise(en * 0.21 + 5.0) * 8.0, i = floor(l), f = l - i;
   vec4 a = textureGrad(tDetail, vec3(uv + sin(vec2(3.0, 7.0) * i), layer), dx * k, dy * k);

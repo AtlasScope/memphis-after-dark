@@ -4,7 +4,8 @@ Along every mapped aisle there is a row of stalls on both sides. The aerial pict
 pavement; buildings, streets and other aisles cut it short. Car parks without mapped aisles, and those that no map shows
 (traffic_paving.py), are filled with rows that follow the cars in the picture. What stands around a car park says who parks
 there, the distance to the door which stalls fill up first, and the picture how much the place is used at all. Driveways of
-houses get one or two cars.
+houses get one or two cars. The kerbs of downtown (traffic_kerbs.py) and the top decks of garages (traffic_decks.py) are
+looked after separately and published with the rest.
 """
 from importlib import import_module
 
@@ -15,6 +16,8 @@ import pyproj
 import rasterio
 import shapely
 
+import traffic_decks
+import traffic_kerbs
 from common import LOCAL_CRS, RAW
 from roads.source import SHIFT, Raster, raster
 from traffic_net import write_columns
@@ -431,17 +434,23 @@ def publish(path, T, rows, kept, drives):
 
     high = Raster("ground/r1_4m.tif", keep=60)
     ya, yb = high(a[:, 0], a[:, 1]) - 56.092, high(b[:, 0], b[:, 1]) - 56.092
+    # Garages: the height is that of the deck
+    D = traffic_decks.runs()
+    a, b, ya, yb = np.r_[a, D[:, :2]], np.r_[b, D[:, 2:4]], np.r_[ya, D[:, 4]], np.r_[yb, D[:, 5]]
+    c, turn, ra, rb = np.r_[c, D[:, 6].astype(int)], np.r_[turn, D[:, 7]], np.r_[ra, D[:, 8]], np.r_[rb, D[:, 9]]
+    use = np.r_[use, uses((D[:, :2] + D[:, 2:4]) / 2, places, votes, land, kinds)]
     ok = np.isfinite(ya) & np.isfinite(yb)
     # Along a curve that keeps neighbours together, so that the differences are small
     key = np.lexsort((a[:, 0], np.floor(a[:, 1] / 256), np.floor(a[:, 0] / 2048)))
     key = key[ok[key]]
     a, b, c, turn, use, ra, rb, ya, yb = (v[key] for v in (a, b, c, turn, use, ra, rb, ya, yb))
     cols = [
-        ("x", a[:, 0], 0.1), ("y", a[:, 1], 0.1), ("h", ya, 0.1),
-        ("dx", b[:, 0] - a[:, 0], 0.1), ("dy", b[:, 1] - a[:, 1], 0.1), ("dh", yb - ya, 0.1),
+        ("x", a[:, 0], 0.1), ("y", a[:, 1], 0.1), ("h", ya, 0.05),
+        ("dx", b[:, 0] - a[:, 0], 0.1), ("dy", b[:, 1] - a[:, 1], 0.1), ("dh", yb - ya, 0.05),
         ("n", c, 1), ("turn", turn % (2 * np.pi - 0.012), 2 * np.pi / 256), ("use", use, 1), ("from", ra, 1 / 255), ("to", rb, 1 / 255),
     ]
     from collections import Counter
 
     print({USES[k]: int(v) for k, v in sorted(Counter(np.repeat(use, c)).items())}, "together", int(c.sum()), "in", len(c), "runs")
-    write_columns(path, dict(uses=USES), cols)
+    kerbs = traffic_kerbs.places()
+    write_columns(path, dict(uses=USES, kerbs=len(kerbs[0][1])), cols + kerbs)

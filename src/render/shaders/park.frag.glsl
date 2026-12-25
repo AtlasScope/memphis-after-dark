@@ -55,7 +55,7 @@ void main() {
   if (smoothstep(uReach.x, uReach.y, dist) > grain) discard;
   int kind = vKind.x;
   bool styled = vKind.y > 0, raised = vKind.y == 2; // raised: a deck in the air
-  vec3 N = normalize(vNormal), tone = pow(vTone, vec3(2.2)), albedo = tone;
+  vec3 N = normalize(vNormal), tone = pow(max(vTone, 0.0), vec3(2.2)), albedo = tone;
   float close = 1.0 - smoothstep(0.008, 0.035, foot), mid = 1.0 - smoothstep(0.06, 0.4, foot);
   float big = vnoise(en * 0.06) - 0.5, mottle = vnoise(en * 0.8 + 3.0) - 0.5;
   float rough = 0.9, cavity = 1.0, wetness = 1.0, translucency = 0.0;
@@ -95,6 +95,7 @@ void main() {
     vec4 d = cells(turn(a * 1.05 + 1.3) * q * vec2(17.0, 44.0) + 5.0);
     float t = max(c.y, d.y * 0.92), gap = 1.0 - smoothstep(0.02, 0.10, min(c.x, d.x + 0.05));
     vec3 chip = mix(vec3(0.045, 0.026, 0.017), vec3(0.33, 0.215, 0.125), t * t);
+    chip = mix(chip, luma(chip) * tone / luma(tone), 0.6); // old mulch goes grey, fresh chips are tan
     chip = mix(chip, vec3(luma(chip)) * vec3(1.05, 1.0, 0.94), 0.45 * hash12(vec2(c.y, d.y) * 91.0));
     albedo = mix(tone * (1.0 + 0.25 * mottle + 0.2 * big), chip * (luma(tone) / 0.125) * (1.0 - 0.6 * gap), close);
     N = normalize(N + vec3(c.z, 0.0, c.w) * 0.55 * close);

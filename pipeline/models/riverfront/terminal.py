@@ -15,7 +15,7 @@ HEAD = 93.85 - NAVD
 RISE, DROP = 1.05, 1.65  # a parapet band reaches this far above and below its floor
 CONC = (188, 166, 136)
 DARK = (120, 104, 86)
-PAVE = (142, 116, 106)
+PAVE = (130, 113, 108)
 conc = dict(color=CONC, mat=CONCRETE)
 
 BODY = [(-4.2, -10.6), (4.4, -11.0), (28, -10.8), (37.5, -5.3), (37.5, 3.2), (28, 10.8), (-4.2, 10.6), (-11, 3.8), (-11, -3.6)]

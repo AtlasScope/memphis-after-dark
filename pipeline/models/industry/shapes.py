@@ -102,7 +102,7 @@ def quads(b, Q, color=(160, 164, 164), mat=PAINT, both=False, ao=1.0, light=0.0,
     return b
 
 
-def boxes(b, M, size, heading=0.0, color=(180, 180, 176), mat=PAINT, ao=1.0, floor=False):
+def boxes(b, M, size, heading=0.0, color=(180, 180, 176), mat=PAINT, ao=1.0, floor=False, light=0.0, prog=0):
     """Boxes about the middles M with sizes (along x, up, along z), turned by a heading; without undersides unless `floor`."""
     M = np.asarray(M, float).reshape(-1, 3)
     n = len(M)
@@ -123,7 +123,7 @@ def boxes(b, M, size, heading=0.0, color=(180, 180, 176), mat=PAINT, ao=1.0, flo
         q.append([M - X - Z - Y, M + X - Z - Y, M + X + Z - Y, M - X + Z - Y])
     c = np.asarray(color, float)
     for f in q:
-        quads(b, np.stack(f, 1), color=c, mat=mat, ao=ao)
+        quads(b, np.stack(f, 1), color=c, mat=mat, ao=ao, light=light, prog=prog)
     return b
 
 

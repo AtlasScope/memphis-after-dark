@@ -267,7 +267,7 @@ def floor(site, k, drop):
         # Level plates hold them at the chord and at the middle of the beam
         for i in a:
             ring_ = [at(i, side * x, -2.41, du) for x, du in ((8.3, -0.75), (8.3, 1.0), (7.75, 1.0), (7.35, 0.75), (7.35, -0.5), (7.75, -0.75))]
-            q.raw(ring_, -UP, [[p, r, 0.88, 0.48] for p, r in ((-0.8, 0.4), (0.8, 0.4), (0.8, -0.1), (0.6, -0.4), (-0.6, -0.4), (-0.8, -0.1))], outward_fan(np.array(ring_), -UP), PLATE, P)
+            q.raw(ring_, -UP, [[p, r, 0.88, 0.48] for p, r in ((-0.8, 0.4), (0.8, 0.4), (0.8, -0.1), (0.6, -0.4), (-0.6, -0.4), (-0.8, -0.1))], outward_fan(np.array(ring_), -UP), PLATE, "floor_steel")
         for i in every:
             # Brackets: a plate from the truss to the channel at the edge of the sidewalk, its lower side sloping
             ring_ = [at(i, side * x, h + drop) for x, h in ((8.9, -0.06), (10.42, -0.06), (10.42, -0.42), (8.9, -1.56 - drop))]
@@ -278,7 +278,7 @@ def floor(site, k, drop):
         s.bars(at(c, 0.45 + side * 0.14, -1.5), at(d, 0.45 + side * 0.14, -1.5), UP, 0.16, 0.16, shape=ROUND, cls=FINE, **dark)
     for i in b:
         ring_ = [at(i, x, -2.41, du) for x, du in ((-1.1, 0.0), (1.1, 0.0), (0.9, -0.55), (-0.9, -0.55))]
-        q.raw(ring_, -UP, [[p, r, 1.1, 0.3] for p, r in ((-1.0, 0.25), (1.0, 0.25), (0.8, -0.25), (-0.8, -0.25))], outward_fan(np.array(ring_), -UP), PLATE, P)
+        q.raw(ring_, -UP, [[p, r, 1.1, 0.3] for p, r in ((-1.0, 0.25), (1.0, 0.25), (0.8, -0.25), (-0.8, -0.25))], outward_fan(np.array(ring_), -UP), PLATE, "floor_steel")
     s.bars(at(b, 0.45, -1.5, -0.25), at(b, 0.45, -1.5, 0.25), UP, 0.56, 0.56, shape=ROUND, cls=CLOSE, **dark)
 
 
@@ -312,7 +312,8 @@ def arkansas(site):
     groups_ = [h for g in groups_ for h in (cut(g, road) if g["name"] in ("verticals", "posts", "diagonals", "pier_posts", "end_posts") else [g])]
     for name in ("verticals", "posts", "diagonals", "pier_posts", "end_posts"):
         table[name + "_foot"] = dict(table[name], pat=(RIVETED,) * 3, cls=MINOR)
-    inner = lambda name, mid: (name == "approach_girders") & (np.abs(L.to_uv(mid)[1] - MIDDLE) < 5.0)
+    # Below the road lie the inner girders of the approach and the feet of the posts, between walkway and chord
+    inner = lambda name, mid: name.endswith("_foot") | ((name == "approach_girders") & (np.abs(L.to_uv(mid)[1] - MIDDLE) < 5.0))
     groups(site, {**I, "members": groups_}, table, {"t": T3, "x": A3, "h": UP}, under=inner)
     # Gussets where diagonals meet the chords. They stand between the plates of the chord and the faces of the diagonals, so
     # nothing shows beyond the outer edge of a chord

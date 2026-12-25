@@ -23,7 +23,7 @@
   "lauderdale": {"at": [1300.0, 720.0], "base": 70.0, "name": "Lauderdale Courts, 185 Winchester", "detail": "Elvis Presley lived in this block with his parents from 1949 to 1953."},
   "lauderdale-south": {"name": "Lauderdale Courts", "detail": "Public housing by J. Frazer Smith and E. L. Harrison, opened in 1938 with 449 apartments around lawns. It is let as Uptown Square today."},
   "plaza": {"at": [800.0, 470.0], "base": 82.2},
-  "civicplaza": {"name": "Civic Center Plaza", "detail": "The paved square of the government quarter, on both sides of Main Street. Its ground jets east of the street are off for the winter."},
+  "civicplaza": {"name": "Civic Center Plaza", "detail": "The paved square of the government quarter, on both sides of Main Street. Its renewal went on from October 2024; the lawns before City Hall are shown finished, and the ground jets are off for the winter."},
   "memorial": {"name": "Civic Center Fountain", "detail": "Curling walls of river stone over dark basins, 1967: a memorial to the nations that claimed this land, whose flags line the mall."},
   "pinch": {"at": [1000.0, 1045.0], "base": 76.5, "turn": -18.0, "name": "358 North Main", "detail": "Three floors of 1895 in the Pinch. Comeback Coffee poured here from 2019 to April 2025; the owner hung the bulbs outside when the street lamps failed."},
   "pinch-343": {"name": "343-347 North Main", "detail": "A corner building for two shops, with round-headed windows in threes. Architects have their office here."},

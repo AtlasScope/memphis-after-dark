@@ -74,6 +74,8 @@ export interface Span {
   low: number
   /** Whether tows use it. */
   channel: boolean
+  /** The main channel in the Coast Guard's Light List of 2024: number, feet above the zero of the gauge, feet from pier to pier. */
+  official?: { entry: number; feet: number; wide: number }
   /** How the height was found. */
   basis: string
 }
@@ -197,9 +199,11 @@ export function deckAt(east: number, north: number, from = Infinity): number | n
 
 export interface Clearance {
   span: Span
-  /** Metres between the river and the lowest steel now. */
+  /** Metres between the river and the lowest steel now, as measured. */
   metres: number
   feet: number
+  /** What a pilot reckons with: the Coast Guard's figure for the main channel less the stage, feet. */
+  official: number | null
   basis: Basis
 }
 
@@ -209,14 +213,15 @@ export interface Clearance {
  */
 export function clearances(level: (east: number, north: number) => number, bridge?: BridgeId): Clearance[] {
   return spans(bridge).map((span) => {
-    const metres = span.low - level((span.from[0] + span.to[0]) / 2, (span.from[1] + span.to[1]) / 2)
-    return { span, metres, feet: metres / 0.3048, basis: 'reconstructed' }
+    const river = level((span.from[0] + span.to[0]) / 2, (span.from[1] + span.to[1]) / 2)
+    const metres = span.low - river
+    return { span, metres, feet: metres / 0.3048, official: span.official ? span.official.feet - river / 0.3048 : null, basis: 'reconstructed' }
   })
 }
 
-/** The tightest channel span of a bridge: what the pilot of a tow has to know. */
+/** The main channel of a bridge, or its tightest span where the Coast Guard names none: what a pilot has to know. */
 export function clearanceOf(bridge: BridgeId, level: (east: number, north: number) => number): Clearance {
   const all = clearances(level, bridge)
-  const open = all.filter((c) => c.span.channel)
-  return (open.length ? open : all).reduce((a, b) => (b.metres < a.metres ? b : a))
+  const main = all.filter((c) => c.official !== null)
+  return (main.length ? main : all).reduce((a, b) => (b.metres < a.metres ? b : a))
 }

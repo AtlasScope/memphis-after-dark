@@ -70,13 +70,19 @@ def garden(b, fine):
     left = deck.difference(solid)
     paths = shapely.unary_union([ribbon(here(p), 2.3) for p in PATHS] + [Point(here([(65.6, 69.0)])[0]).buffer(3.5, quad_segs=8), box(EVENT[0] + 0.3, EVENT[1] + 0.3, EVENT[2] - 0.3, EVENT[3] - 0.3)])
     round_ = Point(here([(65.4, 67.2)])[0]).buffer(9.4, quad_segs=10)
-    layers = [(paths, (200, 196, 186), CONCRETE), (round_.difference(ribbon(here([(65.0, 58.0), (65.0, 66.0)]), 4.2)), (92, 88, 68), PLANTING)]
+
+    def spread(shape, **kw):
+        """What casts shadows lies a foot lower than what is seen close by: under a low sun a level roof would stripe itself."""
+        floor(fine, shape, GARDEN, **kw)
+        floor(b, shape.simplify(0.15), GARDEN - 0.3, **kw)
+
+    layers = [(paths, (186, 182, 172), CONCRETE), (round_.difference(ribbon(here([(65.0, 58.0), (65.0, 66.0)]), 4.2)), (92, 88, 68), PLANTING)]
     layers += [(shapely.unary_union([rounded(here(p)) for p in g]), c, m) for g, c, m in ((GREEN, (62, 82, 44), PLANTING), (SOIL, SOIL_TONE, PLANTING), (STONES, (176, 156, 132), MATTE))]
     for g, c, m in layers:
         g = g.intersection(left)
         left = left.difference(g)
-        floor(b, g, GARDEN, color=c, mat=m, uv=leafy if m == PLANTING and c != SOIL_TONE else None)
-    floor(b, left, GARDEN, color=(150, 140, 124), mat=MATTE)
+        spread(g, color=c, mat=m, uv=leafy if m == PLANTING and c != SOIL_TONE else None)
+    spread(left, color=(142, 134, 122), mat=MATTE)
     # low grasses give the beds relief close by
     rng = np.random.default_rng(12)
     beds = shapely.unary_union([layers[1][0], layers[2][0], layers[3][0]]).intersection(deck.difference(solid)).difference(paths)
@@ -86,7 +92,7 @@ def garden(b, fine):
     for e, s, w, d in ((67.5, 68.5, 0.5, 1.4), (9.0, 70.0, 0.5, 1.8), (54.5, 57.8, 2.6, 0.5), (46.0, 26.0, 1.4, 0.5)):
         fine.box((e - U, GARDEN + 0.24, -(V - s)), (w, 0.45, d), color=(60, 66, 78), mat=PAINT)
     # thin black railing on the outer side of the walk
-    line = np.array(here([(35.0, 1.6), (50.0, 1.4)]) + here([(59.6, 1.4), (68.0, 2.0), (74.0, 1.0), (80.0, 1.6), (84.4, 6.0), (85.0, 12.0), (83.0, 18.0), (82.0, 23.0), (84.0, 28.0), (85.2, 34.0), (85.2, 46.0), (84.6, 52.0), (82.6, 57.0), (82.2, 63.0), (84.6, 71.0), (83.2, 77.0), (78.0, 79.0), (68.0, 79.2), (58.0, 79.4), (52.0, 75.4), (45.0, 71.6), (38.0, 74.0), (28.0, 77.0), (18.0, 77.6), (10.0, 76.8), (6.8, 72.0), (6.9, 62.0), (7.6, 55.0), (4.6, 47.0), (4.8, 39.0), (8.8, 33.6), (9.6, 32.4)]))
+    line = np.array(here([(35.0, 1.6), (50.0, 1.4)]) + here([(59.6, 1.4), (68.0, 2.0), (74.0, 1.8), (80.0, 3.2), (83.4, 5.8), (84.9, 7.4), (85.0, 9.9), (84.1, 12.9), (82.6, 15.6), (81.1, 19.0), (80.7, 22.7), (81.4, 26.2), (82.6, 30.1), (83.8, 33.5), (84.0, 38.1), (83.7, 44.7), (83.9, 50.3), (83.0, 56.3), (80.8, 63.7), (80.3, 67.3), (80.4, 73.9), (81.8, 78.4), (78.0, 79.4), (68.0, 79.2), (58.0, 79.4), (52.0, 75.4), (45.0, 71.6), (38.0, 74.0), (28.0, 77.0), (18.0, 77.6), (10.0, 76.8), (6.8, 72.0), (6.9, 62.0), (7.6, 55.0), (4.6, 47.0), (4.8, 39.0), (8.8, 33.6), (9.6, 32.4)]))
     beside = [(-29.3, -10.8), (-29.6, -5.0), (-29.9, 0.0), (-29.7, 5.0), (-29.2, 9.4)]  # the same between the walk and the court
     for way in (line, beside):
         railing(fine, [(p[0], p[1], GARDEN) for p in way], h=1.1, post=1.6, kind="cables", color=(38, 38, 40))
@@ -151,7 +157,7 @@ def metal_room(b):
     """The tall gallery's upper part. Its coating changes with the light: lilac towards the street, violet in the shade, aqua from the court."""
     y, (u0, v0, u1, v1) = GARDEN, METAL_ROOM
     r = rect(u0, v0, u1, v1)
-    for k, tone in enumerate(((198, 180, 200), (208, 180, 200), (150, 132, 176), (150, 194, 190))):
+    for k, tone in enumerate(((156, 148, 164), (172, 156, 174), (128, 130, 144), (134, 164, 160))):
         p, q = r[k], r[(k + 1) % 4]
         n = np.hypot(q[0] - p[0], q[1] - p[1])
         uv = sheets(n / round(n / 1.62), 12.0, 0, -0.5)(np.array([(0, 0), (n, 0), (n, ROOM), (0, ROOM)]))
@@ -242,7 +248,7 @@ def plant_yard(b, fine):
     """Machines behind orange-red panels with long dark points, after a beadwork pattern."""
     y, tall = GARDEN, 3.8
     m = rect(*PLANT)
-    red, dark = (176, 50, 36), (108, 22, 50)
+    red, dark = (150, 34, 34), (92, 18, 36)
     walls(b, m, y - 0.02, y + tall, color=red, mat=PAINT)
     inner = np.array(grow(m, -0.15))
     for p, q in zip(inner, np.roll(inner, -1, 0)):

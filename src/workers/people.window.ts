@@ -3,6 +3,8 @@
  * The page only has to draw smooth curves through it, so a frame costs the same whatever people are up to.
  */
 
+import type { AreaId } from '../city/people'
+
 /** Seconds in a window. */
 export const WINDOW = 30
 /** Points a person has: one before the window, one each second, two after it. */
@@ -20,6 +22,8 @@ export const PARTS = 6
 export const NOTHING = 0xffff
 
 export interface PeopleWindow {
+  /** Part of the city, and half minutes since 1970. */
+  area: AreaId
   index: number
   n: number
   points: Float32Array
@@ -32,12 +36,15 @@ export interface PeopleWindow {
   far: Uint16Array
   /** Number of the person in the crowd, the same in every window. */
   who: Int32Array
+  /** 1 for those whose height comes from a coarser survey than the ground that is drawn: the page sets their feet on it. */
+  loose: Uint8Array
   /** How many people are out here in truth, where not all of them can be drawn. */
   counted: number
 }
 
-export function blankWindow(index: number, room: number): PeopleWindow {
+export function blankWindow(index: number, room: number, area: AreaId = 'beale'): PeopleWindow {
   return {
+    area,
     index,
     n: 0,
     points: new Float32Array(room * POINTS * POINT),
@@ -47,21 +54,10 @@ export function blankWindow(index: number, room: number): PeopleWindow {
     parts: new Uint16Array(room * PARTS).fill(NOTHING),
     far: new Uint16Array(room),
     who: new Int32Array(room),
+    loose: new Uint8Array(room),
     counted: 0,
   }
 }
 
-/** Only the part that is used, to be sent. */
-export function trimmed(w: PeopleWindow): PeopleWindow {
-  const { n } = w
-  return {
-    ...w,
-    points: w.points.slice(0, n * POINTS * POINT),
-    acts: w.acts.slice(0, n * ACTS * ACT),
-    span: w.span.slice(0, n * 2),
-    look: w.look.slice(0, n * LOOK),
-    parts: w.parts.slice(0, n * PARTS),
-    far: w.far.slice(0, n),
-    who: w.who.slice(0, n),
-  }
-}
+/** The memory behind a window, to be handed over instead of copied. */
+export const memory = (w: PeopleWindow): ArrayBuffer[] => [w.points, w.acts, w.span, w.look, w.parts, w.far, w.who, w.loose].map((v) => v.buffer as ArrayBuffer)

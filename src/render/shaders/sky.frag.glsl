@@ -19,7 +19,7 @@ out vec4 outColor;
 vec3 sunDisc(vec3 d) {
   float c = dot(d, uSunDir);
   const float R = 0.004654;
-  float ang = acos(min(c, 1.0));
+  float ang = acos(clamp(c, -1.0, 1.0));
   if (ang > R * 1.2 || uSunDir.y < -0.03) return vec3(0.0);
   float mu = sqrt(max(0.0, 1.0 - (ang / R) * (ang / R)));
   float edge = 1.0 - smoothstep(R * 0.96, R * 1.04, ang);

@@ -31,7 +31,7 @@ def meet(tiles):
     if len(lines) < 2:
         return 0
     line = np.array(lines, dtype=object)
-    band = shapely.buffer(line, np.array(wide) / 2 + GAP, cap_style="flat")
+    band = shapely.buffer(line, np.array(wide) / 2 + GAP, cap_style="square")  # they may just miss each other's ends
     way = np.array([np.subtract(g.coords[-1], g.coords[0]) for g in lines])
     way /= np.maximum(np.hypot(*way.T), 1e-6)[:, None]
     rest, changed = {}, {}
@@ -70,8 +70,8 @@ def clear(tiles):
     opened, ends, size, lined, where = {}, [], [], [], []
     for key, raw in tiles.items():
         head, cols = decode(raw)
-        c = opened[key] = head, dict(zip(COLUMNS, cols))
-        c = c[1]
+        c = dict(zip(COLUMNS, cols))
+        opened[key] = head, c
         if not len(c["piece.n"]):
             continue
         last = np.cumsum(c["piece.n"])
@@ -82,6 +82,8 @@ def clear(tiles):
         size.append(s[last - 1] - s[first])
         lined.append(c["piece.lines"] > 0)
         where += [(key, i) for i in range(len(last))]
+    if not ends:
+        return 0
     ends, size, lined = np.concatenate(ends), np.concatenate(size), np.concatenate(lined)
     near = cKDTree(ends.reshape(-1, 2)).query_ball_point(ends.reshape(-1, 2), 0.15)
     beside = [[q // 2 for q in v if q // 2 != k // 2] for k, v in enumerate(near)]

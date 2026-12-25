@@ -112,38 +112,61 @@ def shaft(b, fine, s, g):
 
 
 def roof(b, fine, s):
-    """Behind the parapet: a sunken court with cooling towers, the brown lift house and its thicket of aerials."""
+    """Behind the parapet: a sunken court with cooling towers, the brown lift house and its thicket of aerials.
+
+    Plan and heights of everything after the laser returns of 2011 and 2017, colours after the aerial image of June 2025.
+    """
     pit = (-12.4, 8.6, 14.0, 17.4)
     hole = shapely.Polygon(s.ring((pit[0], pit[1]), (pit[2], pit[1]), (pit[2], pit[3]), (pit[0], pit[3])))
     ring = [(U0, V0), (U1, V0), (U1, V1), (U0, V1)]
-    b.prism(s.polygon(*ring).difference(hole), s.y(119.49), s.y(119.5), color=(156, 152, 144), mat=MATTE, ao=0.85)
+    # A sunken field of tan membrane, with a wing on either side of the lift house, in a border of grey.
+    field = s.polygon((-11.9, 8.0), (-11.9, -18.2), (-5.2, -18.2), (-5.2, -14.6), (6.0, -14.6), (6.0, -18.2), (14.1, -18.2), (14.1, 8.0)).buffer(-0.9).buffer(0.9)
+    b.prism(s.polygon(*ring).difference(hole).difference(field), s.y(119.45), s.y(119.7), color=(164, 164, 160), mat=MATTE, ao=0.85)
+    b.prism(field, s.y(119.49), s.y(119.5), color=(188, 178, 166), mat=MATTE, ao=0.85)
     b.prism(hole, s.y(113.39), s.y(113.4), color=(96, 94, 90), ao=0.4)
     for w in s.faces(*pit).values():
         p, r = w.plan(w.length), w.plan(0)
         b.wall((p[0], -p[1]), (r[0], -r[1]), s.y(113.4), s.y(119.5), color=(150, 146, 138), mat=CONCRETE, ao=0.6)
     parapet(b, s, ring, 119.5, TOP - 119.5, thick=1.2, color=(190, 185, 176), mat=CONCRETE, coping=(204, 199, 190))
-    metal = dict(color=(122, 132, 131), mat=CORRUGATED)
-    for u0, u1, n in ((-11.4, -0.8, 4), (1.0, 13.0, 5)):
-        s.box(b, u0, 10.6, u1, 14.9, 113.4, 122.3, **metal)
-        s.box(b, u0 - 0.1, 10.5, u1 + 0.1, 15.0, 122.1, 122.35, color=(170, 178, 176), mat=PAINT)
-        for u in np.linspace(u0, u1, 2 * n + 1)[1::2]:
-            b.lathe([(1.14, 0), (1.14, 0.55), (1.0, 0.85), (0.9, 0.85), (0.9, 0.3), (0.0, 0.3)], center=s.at(u, 12.75, 122.3), sides=16, color=(158, 166, 164), mat=PAINT)
-    house = (-4.4, -14.1, 6.4, -0.6)
+    # Two rows of cooling cells with gratings to walk on before, behind and between them, three wide fans on each.
+    for u0, u1 in ((-11.9, -0.3), (2.4, 13.7)):
+        s.box(b, u0, 10.5, u1, 14.7, 113.4, 121.9, color=(128, 138, 137), mat=CORRUGATED)
+        s.box(b, u0, 10.5, u1, 14.7, 121.9, 122.95, color=(92, 100, 101), mat=CORRUGATED)
+        s.box(b, u0 - 0.08, 10.42, u1 + 0.08, 14.78, 122.85, 123.05, color=(142, 156, 162), mat=PAINT)
+        for u in np.linspace(u0, u1, 7)[1::2]:
+            c, dark = s.at(u, 12.6, 123.05), dict(color=(84, 90, 92), mat=PAINT)
+            b.lathe([(1.55, 0), (1.5, 0.28), (1.38, 0.28), (1.38, 0.05), (0.0, 0.05)], center=c, sides=18, **dark)
+            b.lathe([(0.34, 0.05), (0.34, 0.22), (0.0, 0.24)], center=c, sides=8, color=(166, 178, 184), mat=PAINT)
+            for k in range(8):
+                x, y = np.cos(k * np.pi / 4 + 0.3), np.sin(k * np.pi / 4 + 0.3)
+                fine.beam((c[0] + 0.3 * x, c[1] + 0.13, c[2] + 0.3 * y), (c[0] + 1.36 * x, c[1] + 0.13, c[2] + 1.36 * y), 0.3, 0.04, color=(166, 178, 184), mat=PAINT)
+    for q in ((-12.3, 9.5, 14.0, 10.5), (-12.3, 14.7, 14.0, 16.0), (-0.3, 10.5, 2.4, 14.7)):
+        s.box(b, *q, 117.35, 117.5, skip=(), color=(118, 122, 122), mat=PAINT)
+    house = (-3.65, -14.15, 5.65, -1.0)
     s.box(b, *house, 119.5, 123.0, color=(108, 90, 78), mat=CORRUGATED)
     s.box(b, house[0] - 0.15, house[1] - 0.15, house[2] + 0.15, house[3] + 0.15, 122.9, 123.4, color=(206, 204, 198), mat=PAINT)
-    for u0, u1 in ((-12.3, -5.6), (6.0, 12.6)):
-        s.box(b, u0, 1.3, u1, 4.8, 119.5, 121.7, color=(178, 174, 166), mat=CONCRETE)
-    white = dict(color=(232, 234, 234), mat=PAINT)
-    p = s.at(-0.2, -0.4, 0)
-    b.lathe([(0.75, 0), (0.75, 1.6), (1.0, 1.7), (1.0, 3.4), (0.7, 3.7), (0, 3.9)], center=(p[0], s.y(123.4), p[2]), sides=12, **white)
-    rng = np.random.default_rng(73)
-    spots = [(-3.6, -1.4, 131.8), (-3.2, -3.2, 128.8), (-2.4, -1.2, 130.6), (-0.9, -5.0, 131.2), (0.6, -7.2, 129.2), (1.6, -2.0, 131.9), (2.2, -9.0, 130.0), (3.4, -4.4, 128.4), (4.6, -6.2, 126.8), (5.6, -12.0, 131.4), (-3.8, -8.2, 127.6), (0.2, -12.6, 126.4)]
-    for i, (u, v, top) in enumerate(spots):
+    for u0, v0, u1, v1, z in ((-11.7, 1.0, -5.0, 4.8, 121.65), (6.5, 1.0, 13.2, 4.8, 121.65), (-10.3, -18.0, -6.0, -15.0, 121.1), (7.7, -18.0, 11.8, -15.2, 121.1)):
+        s.box(b, u0, v0, u1, v1, 119.4, z, color=(206, 204, 198), mat=PAINT)
+    s.box(b, -11.2, -12.4, -8.3, -11.4, 119.4, 123.8, color=(66, 48, 46), mat=CORRUGATED)   # looks over the edge at the south end
+    s.box(b, -11.25, -12.45, -8.25, -11.35, 123.8, 123.88, color=(74, 54, 50), mat=PAINT)
+    # An open frame of dark steel at the north edge of the lift house, four metres high.
+    rust = dict(color=(84, 62, 56), mat=PAINT)
+    foot, top = [s.at(u, v, 123.4) for u, v in ((-1.3, -1.0), (0.8, -1.0), (0.8, 0.4), (-1.3, 0.4))], s.y(127.4)
+    for i, p in enumerate(foot):
+        q = foot[(i + 1) % 4]
+        b.beam(p, (p[0], top, p[2]), 0.12, 0.12, **rust)
+        for z in (124.9, 126.2, 127.35):
+            (b if z > 127 else fine).beam((p[0], s.y(z), p[2]), (q[0], s.y(z), q[2]), 0.09, 0.09, **rust)
+        fine.beam((p[0], s.y(123.5), p[2]), (q[0], s.y(126.2), q[2]), 0.06, 0.06, **rust)
+    # Drum, dishes and aerials stand where the returns of 2011 and 2017 and the photograph of February 2026 agree.
+    white, pale, dark = (dict(color=c, mat=PAINT) for c in ((232, 234, 234), (164, 166, 166), (104, 96, 90)))
+    b.lathe([(0.14, 0), (0.14, 0.8), (0.62, 0.85), (0.62, 2.5), (0.42, 2.7), (0, 2.75)], center=s.at(3.9, -11.2, 123.35), sides=12, **white)
+    for u, v, top, foot, look in ((3.0, -1.5, 130.7, 123.3, pale), (3.0, -3.1, 130.7, 123.3, pale), (3.0, -5.1, 130.5, 123.3, white), (2.0, -8.9, 130.4, 123.3, white), (-0.3, -14.3, 129.6, 119.5, dark)):
         p = s.at(u, v, 0)
-        mesh = b if i % 3 == 0 else fine
-        mesh.tube([(p[0], s.y(123.3), p[2]), (p[0], s.y(top), p[2])], [0.09, 0.035], sides=5, color=(214, 216, 216) if i % 2 else (128, 116, 104), mat=PAINT)
-    for u, v, z, r in ((-3.9, -5.4, 124.6, 1.0), (1.2, -0.9, 124.4, 0.8), (3.6, -1.0, 124.8, 0.9), (5.9, -9.8, 125.0, 1.3), (-1.8, -13.6, 124.4, 0.8)):
-        dish(fine, s.at(u, v, 123.3), s.at(u, v, z), r, rng.uniform(0, 2 * np.pi))
+        b.tube([(p[0], s.y(foot), p[2]), (p[0], s.y(top), p[2])], [0.09, 0.04], sides=5, **look)
+        fine.lathe([(0.0, 0), (0.13, 0.05), (0.13, 0.4), (0.0, 0.45)], center=(p[0], s.y(top - 0.45), p[2]), sides=6, **look)
+    for u, v, z, r, turn in ((5.2, -1.3, 125.6, 0.8, 2.8), (5.3, -4.55, 124.4, 0.55, 1.9), (5.3, -6.1, 125.2, 0.4, 1.2), (5.3, -7.2, 125.2, 0.4, 1.7), (5.3, -8.7, 125.4, 0.6, 2.7), (5.3, -13.85, 124.9, 0.45, 2.0), (2.6, -14.5, 125.0, 0.5, 1.6)):
+        dish(b if r > 0.5 else fine, s.at(u, max(v, -14.0), 123.3), s.at(u, v, z), r, turn)  # radians from east by south
     # Striped posts with red lamps at the corners.
     for u, v in ((U0 + 0.6, V0 + 0.6), (U1 - 0.6, V0 + 0.6), (U1 - 0.6, V1 - 0.6), (U0 + 0.6, V1 - 0.6)):
         p = s.at(u, v, 0)

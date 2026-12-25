@@ -199,6 +199,7 @@ button:disabled {
   font-weight: 660;
   font-stretch: 88%;
   line-height: 1.1;
+  text-wrap: pretty;
 }
 
 .icon {
@@ -385,10 +386,13 @@ button:disabled {
     background: Highlight;
     color: HighlightText;
   }
-  .lamp:is([aria-pressed='true'], [aria-expanded='true'], [aria-checked='true'])::after,
-  .tab[aria-selected='true']::after,
-  .timetable .next::before {
+  .ui .lamp:is([aria-pressed='true'], [aria-expanded='true'], [aria-checked='true'])::after,
+  .ui .tab[aria-selected='true']::after,
+  .ui .timetable .next::before {
     background: Highlight;
+  }
+  .ui .timetable li.next {
+    border-top-color: Highlight;
   }
   /* Shadows go away in these themes. */
   .on > .scenario b,

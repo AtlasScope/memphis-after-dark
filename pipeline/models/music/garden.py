@@ -5,7 +5,8 @@ The sides that no photograph shows are plain and reconstructed.
 """
 from .graceland import DARK, IRON, SASH, SIDE, STUCCO, WHITE, grille
 from .kit import *  # noqa: F403
-from .sculpture import Lace, bouquet, kneeling, putto, robed, spray
+from .patio import board, fountain_boy, jar, lounge, table, vase
+from .sculpture import Lace, bouquet, boy, kneeling, robed, spray
 
 Z = 26.728  # the lidar heights below were read above this level
 SLATE = dict(color=(66, 72, 82), mat=WOOD)
@@ -94,23 +95,23 @@ def pool(S):
     s0, s1, deep = 5.12, 6.95, 1.0  # the steps show as a red patch in the aerial photograph
     patio = shapely.Polygon(ring).difference(shapely.Polygon([low.plan(s, o) for s, o in ((s0, 0.3), (s1, 0.3), (s1, -deep), (s0, -deep))]))
     inside = patio.buffer(-0.22, join_style="mitre")
-    flags(b, inside.difference(coping), y, 57, (0.3, 1.3), 17.0, colors=SAND, sink=0)
+    flags(b, patio.buffer(-0.19, join_style="mitre").difference(coping), y, 57, (0.3, 1.3), 17.0, colors=SAND, sink=0, base=(116, 102, 88))
     flatten(b, patio.difference(inside), lambda q: up_all(q, y + 0.03), UP, **KERB)
     edge(b, shapely.segmentize(patio, 1.5), sunk(S, y + 0.03, Z + 2.88), 0, 1, **KERB)
+    edge(b, inside, lambda q, o: up_all(q, o), y + 0.03, y - 0.03, **KERB)
     for k in range(3):
         low.blocks([(s0, s1, -0.8, -0.16 * (k + 1))], -deep + 0.33 * (k + 1), -deep + 0.33 * k, **KERB)
-    flatten(b, coping.difference(water), lambda q: up_all(q, y + 0.05), UP, color=(190, 180, 160), mat=CONCRETE)
+    flatten(b, coping.difference(water), lambda q: up_all(q, y + 0.05), UP, color=(168, 156, 136), mat=CONCRETE)
     edge(b, water, lambda q, o: up_all(q, o), y + 0.05, y - 0.32, color=(196, 206, 200), mat=MATTE)
     edge(b, coping, lambda q, o: up_all(q, o), y - 0.1, y + 0.05, color=(180, 170, 150))
     lid(b, water, y - 0.16, color=(38, 118, 122), mat=POOL)
-    # Diving board, iron furniture, urns with winter plants.
+    # Diving board, iron furniture, jars of flowers.
     o = np.array(S.local([(3391.9, -11049.9)])[0])
     away = np.array(S.local([(3388.2, -11045.9)])[0]) - o
     away /= np.hypot(*away)
     f = Face(b, d, o, o + away * 3.0, y)
-    f.blocks([(0.0, 3.0, 0.42, 0.47)], 0.24, -0.24, **WHITE)
-    for s in (0.2, 1.2):
-        f.blocks([(s, s + 0.05, 0, 0.42)], 0.2, -0.2, **WHITE)
+    board(d, f)
+    S.keep(patio)
     side = lambda *p: [np.asarray(q) for q in S.local(p)]
     for line in ([*side((3380.3, -11036.5), (3379.1, -11042.0), (3379.7, -11049.9)), low.plan(0.1, -0.11), low.plan(s0 - 0.08, -0.11), low.plan(s0 - 0.08, -deep - 0.05), low.plan(s1 + 0.08, -deep - 0.05), low.plan(s1 + 0.08, -0.11)],
                  [low.plan(s1 + 0.08, -0.11), low.plan(low.L - 0.05, -0.11), *side((3390.9, -11053.5), (3392.5, -11050.1), (3394.3, -11046.4), (3395.5, -11043.0), (3394.7, -11039.6))]):
@@ -118,11 +119,17 @@ def pool(S):
     for g in (low.sub(s0 - 2.2, s0 - 0.5), S.face(*S.local([(3390.7, -11054.0), (3391.5, -11052.4)]), y)):  # black stone benches before the wall
         g.blocks([(0.0, g.L, -0.24, -0.16)], 0.62, 0.16, **BLACK)
         g.blocks([(0.2, 0.42, -0.7, -0.24), (g.L - 0.42, g.L - 0.2, -0.7, -0.24)], 0.55, 0.23, **BLACK)
-    for e, n in ((3381.6, -11038.2), (3392.6, -11039.2), (3393.4, -11044.0), (3382.2, -11051.4), (3389.6, -11052.6)):
-        urn(b, S.local([(e, n)])[0], y, 0.62, 10, (58, 78, 48), color=(44, 38, 36), mat=MATTE)
-    for e, n, a in ((3381.0, -11044.0, 80), (3381.2, -11047.4, 95), (3392.2, -11041.9, -100)):
-        g = Face(b, d, *seat(S.local([(e, n)])[0], a, 1.3), y)
-        bench(g, 1.3)
+    place = lambda e, n: S.local([(e, n)])[0]
+    lounge(d, S.close, place(3393.6, -11039.9), y, 200, 1, 3)
+    lounge(d, S.close, place(3394.4, -11043.9), y, 172, 3, 4)
+    lounge(d, S.close, place(3381.6, -11038.1), y, -30, 1, 5)
+    table(d, place(3392.1, -11040.9), y)
+    table(d, place(3392.7, -11043.4), y, 20, False)
+    fountain_boy(d, place(3393.6, -11046.7), y, 160)
+    for k, (e, n) in enumerate(((3392.4, -11048.0), (3380.6, -11043.6), (3381.2, -11049.0), (3387.6, -11037.6), (3391.9, -11038.0))):
+        jar(d, S.close, place(e, n), y, k + 1, k == 2)
+    for s in (s0 - 0.45, s1 + 0.4):
+        vase(d, low.plan(s, -0.55), y, int(s * 10))
     walls_ = S.local([(3385.7, -11037.2), (3392.5, -11036.4)])
     f = S.face(walls_[0], walls_[1], y)
     f.blocks([(0, f.L, -0.4, 0.55)], 0.0, -0.35, **RED)
@@ -147,19 +154,6 @@ def sunk(S, y, low=np.inf):
 def up_all(q, y):
     q = np.asarray(q, float)
     return np.stack([q[:, 0], np.full(len(q), float(y)), -q[:, 1]], 1)
-
-
-def seat(p, heading, w):
-    """Ends of a bench at p that looks toward `heading` degrees counter-clockwise from east."""
-    a = np.radians(heading)
-    t = np.array([-np.sin(a), np.cos(a)]) * w / 2
-    return np.asarray(p) - t, np.asarray(p) + t
-
-
-def bench(g, w, cushion=(202, 200, 186)):
-    g.blocks([(0, w, 0.38, 0.44)], 0.28, -0.28, fine=True, color=cushion)
-    g.blocks([(0, w, 0.44, 0.86)], -0.2, -0.27, fine=True, color=cushion)
-    g.blocks([(s, s + 0.04, 0, 0.62) for s in (0.0, w - 0.04)], 0.28, -0.28, fine=True, faces="flrt", **WHITE)
 
 
 def statue(S, p, y, heading):
@@ -219,7 +213,8 @@ def meditation(S):
     q = S.local([(3384.2, -11062.6)])[0]
     prism(b, box_at(q, 0.62, 12), y, y + 0.85, **TAN)
     prism(b, box_at(q, 0.74, 12), y + 0.85, y + 0.93, color=(150, 136, 112), mat=STONE)
-    urn(b, q, y + 0.93, 0.62, 10, (74, 92, 46), color=(38, 36, 34), mat=MATTE)
+    urn(b, q, y + 0.93, 0.62, 16, color=(38, 36, 34), mat=MATTE)
+    shrub(d, q, y + 1.5, 0.3, 0.42, 9, (74, 92, 46), 130, 0.45)
     q = S.local([(3383.6, -11061.9)])[0]
     prism(b, box_at(q, 0.36, 12), y, y + 0.55, **BLACK)
     robed(d, q, y + 0.55, 1.35, 0, "down", **BLACK)
@@ -227,7 +222,7 @@ def meditation(S):
     turned(b, q, [(0.42, y + 0.05), (0.42, y + 0.3), (0.2, y + 0.38), (0.2, y + 0.7), (0.0, y + 0.7)], 14, **MARBLE)
     robed(d, q, y + 0.7, 1.1, 270, "down", **MARBLE)
     for a, r in ((23, 4.3), (62, 3.75)):
-        putto(d, arc(c, r, a, a, 1)[0], y, 0.95, a + 180, **BLACK)
+        boy(d, arc(c, r, a, a, 1)[0], y, 0.95, a + 180, **BLACK)
     fountain(S, c, y)
     graves(S, c, y - 0.07)
     pergola(S, m, y)
@@ -262,7 +257,7 @@ def fountain(S, c, y):
     turned(b, c, [(2.42, y - 0.12), (2.42, y)], 28, inside=True, color=(96, 176, 204))
     for k in range(6):
         q = c + (1.35 * np.array([np.cos(1.257 * k), np.sin(1.257 * k)]) if k < 5 else 0)
-        spray(d, q, y - 0.08, 0.62 if k < 5 else 1.0, k, 8 if k < 5 else 14)
+        spray(S.close, q, y - 0.08, 0.62 if k < 5 else 1.0, k, 10 if k < 5 else 16)
     lace.fence(d, S.close, arc(c, 2.86, 0, 360, 27), y)
     for a in (9.7, 100.7, 183.7, 268.0):
         p = arc(c, 2.88, a, a, 1)[0]
@@ -288,19 +283,35 @@ def graves(S, c, y):
         flatten(b, shapely.Polygon(box_at(p, 1.08, a, 2.26)), lambda q: up_all(q, y + 0.19), UP, **granite)
         prism(b, box_at(p, 0.84, a, 1.96), y + 0.19, y + 0.225, color=(46, 37, 32), mat=METAL)
         T = y + 0.228
-        frame = shapely.Polygon(box_at(p, 0.79, a, 1.91)).difference(shapely.Polygon(box_at(p, 0.69, a, 1.81)))
-        flatten(d, frame, lambda q: up_all(q, T), UP, color=(112, 88, 54), mat=PAINT)
-        across, along = np.array([right[0], 0, -right[1]]), np.array([head[0], 0, -head[1]])
-        line = lambda s, v, cap: near.text(s, up(p + head * v, T), across, along, cap, "cinzel", 700, spacing=0.05, depth=0.0, curve=2, **GOLD)
-        for k, word in enumerate(name.split()):
-            line(word, 0.655 - 0.115 * k, 0.078)
-        line(born, 0.315, 0.043)
-        line(died, 0.245, 0.043)
-        rows = [np.linspace(-0.27, 0.27, 2) * r.uniform(0.7, 1.0) for _ in range(9)]
-        bars = [(p + right * x0 + head * v, p + right * x1 + head * v) for (x0, x1), v in zip(rows, 0.13 - 0.075 * np.arange(9))]
-        bars += [(p + right * -0.035 + head * 0.8, p + right * 0.035 + head * 0.8)]
-        quads(near, [[up(q - head * 0.008, T), up(w - head * 0.008, T), up(w + head * 0.008, T), up(q + head * 0.008, T)] for q, w in bars], **GOLD)
-        quads(near, [[up(p + right * x + head * z, T) for x, z in ((-0.009, 0.755), (0.009, 0.755), (0.009, 0.845), (-0.009, 0.845))]], **GOLD)
+        frame = shapely.Polygon(box_at(p, 0.81, a, 1.93)).difference(shapely.Polygon(box_at(p, 0.70, a, 1.82)))
+        flatten(d, frame, lambda q: up_all(q, T - 0.002), UP, color=(74, 56, 40), mat=PAINT)
+        lay = lambda shape, **look: flatten(near, shapely.transform(shape, lambda q: p + right * q[:, :1] + head * q[:, 1:]), lambda q: up_all(q, T), UP, **(GOLD | look))
+        # Rows as they stand in a photograph taken from the feet: it gives the width of each line and how tall its narrow letters are.
+        rows = [(word, 0.745 - 0.145 * k, 0.072 * len(word), 0.105) for k, word in enumerate(name.split())] + [(born, 0.30, 0.033 * len(born), 0.06), (died, 0.225, 0.033 * len(died), 0.06)]
+        if "AARON" in name:
+            rows += [("SON OF", 0.178, 0.10, 0.02), ("VERNON ELVIS PRESLEY", 0.120, 0.53, 0.042), ("AND", 0.090, 0.05, 0.018), ("GLADYS LOVE PRESLEY", 0.035, 0.53, 0.042), ("FATHER OF", 0.005, 0.14, 0.02), ("LISA MARIE PRESLEY", -0.052, 0.49, 0.042)]
+        for text, v, width, cap in rows:
+            shapes, w = lettering(text, "cinzel", 700, cap, 0.06, 2)
+            for g in shapes:
+                lay(shapely.affinity.affine_transform(g, (width / w, 0, 0, 1, -width / 2, v)))
+        lay(shapely.union_all([shapely.box(-0.006, 0.86, 0.006, 0.925), shapely.box(-0.026, 0.895, 0.026, 0.907)]))
+        # The epitaph is somebody's text: strokes stand for its words.
+        words, x, v = [], -0.31, -0.13 if "AARON" in name else 0.13
+        while v > -0.74:
+            end = r.uniform(0.12, 0.31)
+            while x < end:
+                long = r.uniform(0.022, 0.085)
+                words.append(shapely.box(x, v, min(x + long, 0.315), v + 0.009))
+                x += long + 0.013
+            x, v = -0.31, v - 0.042
+        lay(shapely.MultiPolygon(words), color=(112, 90, 58))
+        # Leaves in relief along the edge.
+        rim = shapely.box(-0.378, -0.938, 0.378, 0.938).exterior
+        s = np.arange(0, rim.length, 0.03)
+        q, ahead = (shapely.get_coordinates(rim.interpolate(k % rim.length)) for k in (s, s + 0.02))
+        ahead = (ahead - q) / np.maximum(np.linalg.norm(ahead - q, axis=1, keepdims=True), 1e-9)
+        away = np.stack([-ahead[:, 1], ahead[:, 0]], 1) * np.where(np.arange(len(q)) % 2, 1, -1)[:, None]
+        lay(shapely.MultiPolygon([shapely.Polygon([m, m + t * 0.015 + n * 0.003, m + t * 0.022 + n * 0.019, m + t * 0.005 + n * 0.014]) for m, t, n in zip(q, ahead, away)]))
     for e, n, a, w in LEDGERS:
         p = S.local([(e, n)])[0]
         for more, h0, h1 in ((0.0, -0.03, 0.15), (-0.14, 0.15, 0.2)):
@@ -333,7 +344,7 @@ def graves(S, c, y):
         d.tube(ring, 0.07, sides=6, caps=False, color=(54, 72, 42), mat=PLANTING)
         for s in range(0, 14, 2):
             v = ring[s] + out * 0.05
-            bouquet(near, (v[0], -v[2]), v[1] - 0.05, tone, 0.075, s + 40)
+            bouquet(near, (v[0], -v[2]), v[1] - 0.05, tone, 0.075, s + 40, 9)
         for v in (side * 0.2, side * -0.2, out * -0.4):
             d.tube([o + UP * 0.2 - out * 0.06, np.array(up(q, y)) + v], 0.007, sides=3, color=(52, 60, 50), mat=PAINT)
 
@@ -504,6 +515,7 @@ def yard(S):
 
 
 def build(S):
+    S.keep(S.local([(3371.0, -11079.0), (3401.0, -11079.0), (3401.0, -10958.0), (3371.0, -10958.0)]))  # all mown between house, pool and garden wall
     trophy(S)
     pool(S)
     meditation(S)

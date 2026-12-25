@@ -38,9 +38,9 @@ def _street_floor(p, f, bays, door):
         if k == door:
             _entrance(p, f, s0, s1, g)
             continue
-        f.shop(s0, s1, 2.92, 0.32, FOOT - 0.33, 0.0, 2, None, (150, 141, 122), PLINTH, TERRA, h0=0.33, use=SHOP, level=0.02)
+        f.shop(s0, s1, 2.92, 0.32, FOOT - 0.33, 0.0, 2, None, (150, 141, 122), PLINTH, TERRA, h0=0.33, use=OFFICE + ONE_ROOM, level=0.02)
         f.hollow(s0, s1, 2.92, SHOP_TOP, 0.32, "lrtb", **TERRA)
-        f.pane(s0, s1, 2.98, SHOP_TOP, -0.32, (4, 1), bar=0.12, frame=FRAME, glass=(24, 27, 29), use=SHOP, shop=True, level=0.02, seed=(0.37, 0.58, 0.79)[f.lot(s0) % 3])
+        f.pane(s0, s1, 2.98, SHOP_TOP, -0.32, (4, 1), bar=0.12, frame=FRAME, glass=(24, 27, 29), use=OFFICE + ONE_ROOM, shop=True, level=0.02, seed=LOBBY)
         f.blocks([(s0, s1, 2.84, 2.98)], -0.24, -0.32, faces="ftb", color=FRAME, mat=PAINT)
     # Fine lines cut into the terracotta: a long panel with a pointed foot on every pier, level ones in the frieze.
     line = lambda g_: f.sheet(g_, 0.004, fine=True, **tone(TERRA, 0.66))
@@ -183,7 +183,7 @@ def toyota_main(p):
         w = (f.L - 27.6) / 4
         for k in range(4):
             f.pane(13.8 + w * k + 0.5, 13.8 + w * (k + 1) - 0.5, 8.9, 8.9 + 4 * STOREY, 0.02, (4, 4), bar=0.12, frame=(70, 72, 72), use=OFFICE, blinds=0.2, color=OLD["color"])
-        f.wall(0, f.L, 27.0, TOP + 0.1, **OLD)
+        f.wall(0, f.L, 27.0, TOP + 0.08, **OLD)
     roof(b, rect(-U, -V, U, V), 32.3, TOP + 0.08, 0.35, (92, 94, 96), RED, TERRA)
     house(b, rect(-10.5, -6.5, 10, 17), 32.2, 38, cladding(150, 152, 152), (92, 94, 96))
     house(b, rect(3, 6.5, 8, 11), 37.9, 40, cladding(150, 152, 152))

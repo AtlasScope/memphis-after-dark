@@ -5,7 +5,7 @@ from photographs. The walls of the galleries behind are reconstructed. The museu
 so its banners are gone and hardly a window is lit.
 """
 from .kit import *  # noqa: F403
-from .sculpture import robed
+from .sculpture import lion, robed
 
 Y = 82.7 - NAVD + 7.35  # the plaza at the doors
 TURN = -24.0
@@ -306,8 +306,8 @@ def grounds(S, B):
     for v in (-9.7, -1.9):
         prism(b, B.rect(-51.8, v - 0.65, -50.5, v + 0.65), y0 - 0.5, y0 + 1.15, color=(140, 126, 106), mat=CONCRETE)
         prism(b, B.rect(-50.5, v - 0.25, -51.4 + 0.36 * n + 0.4, v + 0.25), y0 - 0.5, y1 + 0.2, color=(148, 134, 114), mat=CONCRETE)
-        lion(b, B(-51.1, v), y0 + 1.2, 156.0, 1.25, color=(120, 113, 101), mat=MATTE)
-    ribbon(b, [B(-51.4 + 0.36 * n, -5.8), B(-45.5, -5.8)], 3.2, at, 0.16, color=(150, 138, 118), mat=CONCRETE)
+        lion(S.fine, B(-51.1, v), y0 + 1.15, 156.0, 1.25, color=(120, 113, 101), mat=MATTE)
+    carpet(b, B.rect(-51.4 + 0.36 * n, -7.4, -44.4, -4.2), S.origin, 0.15, 6.0, rim=True, color=(150, 138, 118), mat=CONCRETE)
     carpet(b, B.rect(-44.4, -13.0, -39.7, 1.4), S.origin, 0.17, 6.0, rim=True, **PAVE)
     stamp = Stamp(baluster)
     f = S.face(B(-44.4, 1.4), B(-44.4, -13.0), float(at([B(-44.4, -5.8)])[0]) + 0.15)
@@ -318,7 +318,7 @@ def grounds(S, B):
     # The garden court to the north: an oval lawn round a white fountain between hedges.
     path = shapely.Polygon([B(*p) for p in arc((-32.4, 18.0), 5.0, 0, 360, 36, ry=9.6)])
     lawn = shapely.Polygon([B(*p) for p in arc((-32.4, 18.0), 3.2, 0, 360, 32, ry=7.4)])
-    carpet(b, path.difference(lawn), S.origin, 0.16, 5.0, color=(150, 128, 100), mat=CONCRETE)
+    carpet(b, path.difference(lawn), S.origin, 0.06, 5.0, rim=True, color=(150, 128, 100), mat=CONCRETE)
     y = float(at([B(-32.4, 23.4)])[0])
     c = B(-32.4, 23.4)
     turned(b, c, [(1.9, y - 0.2), (1.9, y + 0.42), (1.65, y + 0.45), (1.6, y + 0.3), (0.0, y + 0.3)], 24, color=(186, 186, 180), mat=MATTE)

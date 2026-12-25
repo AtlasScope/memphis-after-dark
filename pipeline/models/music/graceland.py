@@ -4,6 +4,7 @@ Walls, ridges and eaves are measured in the lidar of 2017 (the house is turned b
 drawn from photographs of 2010 to 2024. Parts of the north wing lie under trees in every survey and are estimated.
 """
 from .kit import *  # noqa: F403
+from .sculpture import conifer, lilyturf, lion, settee, tulip
 
 BASE = 32.1  # floor of the front terrace
 BACK = 12.95  # rear wall of the stair hall's gable, metres behind the front
@@ -20,7 +21,7 @@ SHINGLE = dict(color=(88, 76, 68), mat=WOOD)
 DARK = (24, 42, 36)
 IRON = dict(color=(28, 30, 30), mat=PAINT)
 BROWN = dict(color=(70, 54, 44), mat=PAINT)
-SASH = dict(bar=0.045, frame=(220, 218, 210), glass=(26, 28, 30), use=HOUSE, blinds=0.55, level=0.0085, cool=0.0)
+SASH = dict(bar=0.0155, frame=(220, 218, 210), glass=(26, 28, 30), use=HOUSE, blinds=0.55, level=0.0085, cool=0.0)
 TEAL = (24, 92, 92)
 
 
@@ -37,8 +38,11 @@ def grille(f, s0, s1, h0, h1, out, n=(3, 4), **look):
     for i in range(-n[1], n[0] + n[1]):
         lines.append(shapely.LineString([(s0 + i * w, h0), (s0 + (i + n[1]) * w, h1)]))
         lines.append(shapely.LineString([(s0 + i * w, h1), (s0 + (i + n[1]) * w, h0)]))
-    g = shapely.union_all([x.buffer(0.011, cap_style="flat") for x in lines]).intersection(shapely.box(s0, h0, s1, h1))
-    f.sheet(g.union(shapely.box(s0, h0, s1, h1).boundary.buffer(0.018, join_style="mitre")), out, fine=2, **look)
+    box = shapely.box(s0, h0, s1, h1)
+    for g in shapely.intersection(lines, box):  # one strip per bar: cut out of one sheet, every crossing would cost eight triangles
+        if g.length > 0.02:
+            f.sheet(g.buffer(0.0065, cap_style="flat"), out, fine=2, **look)
+    f.sheet(box.boundary.buffer(0.012, join_style="mitre"), out, fine=2, **look)
 
 
 def arched(s, w, h0, spring):
@@ -55,7 +59,7 @@ def voussoirs(f, s, spring, r0=0.55, r1=0.98, n=9):
 
 def stone_front(f):
     """Five bays of Tishomingo limestone, the middle three metres either side left to the white wall under the portico."""
-    windows = (2.2, 5.3, 13.9, 17.0)
+    windows = (2.2, 5.52, 13.68, 17.0)
     w = 1.02
     lower, upper = [arched(s, w, 0.42, 2.8) for s in windows], [shapely.box(s - w / 2, 3.95, s + w / 2, 5.45) for s in windows]
     parts = [shapely.box(0, -1.5, 6.42, 6.3), shapely.box(13.08, -1.5, WIDTH, 6.3)]
@@ -69,17 +73,19 @@ def stone_front(f):
         a, c = s - w / 2, s + w / 2
         f.pane(a, c, 0.42, 2.78, -0.16, (4, 6), **SASH)
         f.sheet(shapely.Polygon(arc((s, 2.8), w / 2, 0, 180, 10)), -0.12, **WHITE)
-        f.pane(a, c, 3.95, 5.45, -0.16, (3, 4), **SASH)
+        f.pane(a, c, 3.95, 5.45, -0.16, (3, 4), **(SASH | dict(glass=(112, 112, 106))))  # white curtains stand behind the panes
         for h in (1.6, 4.7):
             f.blocks([(a, c, h - 0.03, h + 0.03)], -0.12, -0.16, faces="fb", fine=True, **WHITE)
+        for h0, h1 in ((0.42, 2.74), (3.95, 5.45)):  # the sash frames
+            f.sheet(shapely.box(a, h0, c, h1).difference(shapely.box(a + 0.045, h0 + 0.06, c - 0.045, h1 - 0.045)), -0.13, -0.16, **WHITE)
         f.blocks([(a - 0.08, c + 0.08, 0.33, 0.42), (a - 0.08, c + 0.08, 3.86, 3.95), (a - 0.03, c + 0.03, 2.74, 2.82)], 0.07, -0.16, faces="flrtb", **WHITE)
         shutters(f, a, c, 0.42, 2.76, color=DARK)
         shutters(f, a, c, 3.95, 5.45, color=DARK)
-        grille(f, a + 0.03, c - 0.03, 3.98, 5.42, -0.05)
-        grille(f, a + 0.03, c - 0.03, 0.46, 2.74, -0.05, (3, 6))
+        grille(f, a + 0.03, c - 0.03, 3.98, 5.42, -0.05, (5, 5))
+        grille(f, a + 0.03, c - 0.03, 0.46, 2.74, -0.05, (5, 8))
         voussoirs(f, s, 2.8)
     # White planter boxes under the windows beside the portico.
-    for s in (5.05, 14.15):
+    for s in (5.3, 13.9):
         f.blocks([(s - 0.95, s + 0.95, -0.3, 0.3)], 0.62, 0.12, **WHITE)
         f.blocks([(s - 0.88, s + 0.88, 0.3, 0.52)], 0.56, 0.18, color=(46, 62, 38), mat=PLANTING)
     f.blocks([(-0.05, 6.5, 5.55, 6.05), (13.0, WIDTH + 0.05, 5.55, 6.05)], 0.05, -0.02, faces="flrb", **WHITE)
@@ -362,47 +368,48 @@ def den(S, M):
 
 
 def terrace(S, M, f):
-    """Rough stone steps between the lions, beds, hedges, benches and the brick walk."""
+    """The way up to the door: steps between two low walls that splay to the piers of the lions, urns at the walls' inner ends,
+    benches before them and beds behind them. Measured in a frontal photograph against the columns and windows; the few
+    points the survey has under the tree there agree."""
     b, d = S.main, S.fine
     c = MID
     P = lambda s, o: f.plan(s, o)
     pave = dict(color=(150, 132, 108), mat=STONE)
-    top = [P(s, o) for s, o in ((c - 3.6, 3.2), (c - 2.0, 5.7), (c + 2.0, 5.7), (c + 3.6, 3.2))]
-    prism(b, top, BASE - 1.6, BASE, **pave)
-    for k in range(4):
-        y = BASE - 0.17 * (k + 1)
-        ring = [P(s, o) for s, o in ((c - 1.75, 5.6), (c - 1.75, 6.06 + 0.4 * k), (c + 1.75, 6.06 + 0.4 * k), (c + 1.75, 5.6))]
-        prism(b, ring, BASE - 1.6, y, **pave)
+    prism(b, [P(c + s, o) for s, o in ((-3.5, 3.2), (-1.55, 5.0), (-1.55, 5.5), (1.55, 5.5), (1.55, 5.0), (3.5, 3.2))], BASE - 1.6, BASE, **pave)
+    for k in range(3):
+        o = 6.1 + 0.4 * k
+        prism(b, [P(c - 1.55, 5.4), P(c - 1.55, o), P(c + 1.55, o), P(c + 1.55, 5.4)], BASE - 1.6, BASE - 0.19 * (k + 1), **pave)
+    lit = WHITE | dict(light=0.0008, prog=LAMPLIGHT)
+    ahead, cap = np.degrees(np.arctan2(f.o[1], f.o[0])), BASE + 0.14
+    slab = lambda b, q, w, l, y0, y1, **look: prism(b, [np.array(q) + f.t * i * w / 2 + f.o * k * l / 2 for i, k in ((-1, 1), (1, 1), (1, -1), (-1, -1))], y0, y1, **look)
     for s in (-1, 1):
-        # Cheek walls and pedestals of the same stone as the house.
-        for (a, z, o0, o1, h) in ((1.78, 2.35, 4.7, 6.4, 0.12), (1.8, 2.95, 6.4, 7.55, 0.2)):
-            s0, s1 = sorted((c + s * a, c + s * z))
-            g = f.sub(s0, s1, o1)
-            ring = [P(s0, o0), P(s1, o0), P(s1, o1), P(s0, o1)]
-            prism(b, ring, BASE - 1.9, BASE + h, **ROCK)
-            for face in S.faces(ring, BASE):
-                rubble(face, shapely.box(0.0, -1.0, face.L, h), ROCKS, seed=int(o1 * 9 + s), rows=(0.14, 0.24), wide=(0.2, 0.5))
-            lid(b, grow(ring, 0.05), BASE + h + 0.05, color=(164, 148, 122), mat=STONE)
-        lion(S.fine, P(c + s * 2.38, 6.95), BASE + 0.28, np.degrees(np.arctan2(f.o[1], f.o[0])), 1.05, **(WHITE | dict(light=0.0008, prog=LAMPLIGHT)))
-        urn(b, P(c + s * 2.07, 5.35), BASE + 0.16, 0.75, 12, (50, 74, 42))
-        urn(b, P(c + s * 3.0, 4.4), BASE, 0.6, 12, (50, 74, 42))
-        # White iron bench at the foot of the steps.
-        g = f.sub(*sorted((c + s * 3.15, c + s * 4.65)), 7.7)
-        g.base = BASE - 0.85
-        g.blocks([(0, 1.5, 0.42, 0.46)], 0.5, 0.04, fine=True, **WHITE)
-        lace = shapely.box(0.0, 0.46, 1.5, 0.95).difference(shapely.union_all([shapely.Point(x, y).buffer(0.055, quad_segs=2) for x in np.arange(0.1, 1.5, 0.14) for y in (0.56, 0.7, 0.84)]))
-        g.sheet(lace, 0.05, fine=True, **WHITE)
-        g.sheet(shapely.box(0.05, 0.0, 0.12, 0.42).union(shapely.box(1.38, 0.0, 1.45, 0.42)), 0.48, fine=True, **WHITE)
+        Q = lambda a, o: P(c + s * a, o)
+        ring = [Q(a, o) for a, o in ((1.5, 5.65), (1.98, 5.75), (2.9, 6.55), (3.68, 7.2), (4.49, 7.2), (4.49, 8.05), (3.68, 8.05), (3.68, 7.78), (2.9, 7.05), (2.2, 6.6), (1.5, 6.3))]
+        prism(b, ring, BASE - 1.9, cap - 0.06, **ROCK)
+        for k, face in enumerate(S.faces(ring, BASE)):
+            rubble(face, shapely.box(0.0, -1.0, face.L, 0.08), ROCKS, seed=60 + k + s, rows=(0.14, 0.24), wide=(0.2, 0.5))
+        prism(b, grow(ring, 0.05), cap - 0.06, cap, color=(164, 148, 122), mat=STONE, bottom=True)
+        q = Q(4.085, 7.62)
+        slab(b, q, 0.70, 0.84, cap, cap + 0.11, **lit)
+        slab(b, q, 0.61, 0.74, cap + 0.11, cap + 0.19, **lit)
+        lion(d, q, cap + 0.19, ahead, 1.15, s > 0, **lit)  # the one to the south holds a shield
+        q = Q(1.75, 6.0)
+        slab(b, q, 0.35, 0.35, cap, cap + 0.09, **WHITE)
+        tulip(b, q, cap + 0.09)
+        conifer(d, q, cap + 0.66, 0.5, 0.15, 70 + s)
+        q, v = Q(2.48, 7.66), f.o * 0.83 - f.t * s * 0.56  # the benches turn to the steps
+        settee(d, q, float(S.ground(q)) + 0.06, np.degrees(np.arctan2(v[1], v[0])), 1.6)
     green, dark = (52, 70, 40), (36, 52, 32)
     top_ = BASE - 0.05
     hedge(b, [P(-0.6, 2.0), P(4.0, 2.0), P(6.1, 1.9)], top_, 1.25, 1.1, dark)
     hedge(b, [P(13.4, 1.9), P(16.0, 2.0), P(WIDTH + 0.8, 2.0)], top_, 1.25, 1.1, dark)
     for s in (-1, 1):
-        hedge(b, [P(c + s * 3.5, 4.3), P(c + s * 2.45, 5.9)], BASE - 0.1, 0.32, 0.9, green)
-        hedge(b, [P(c + s * 3.7, 4.6), P(c + s * 6.5, 4.9), P(c + s * 9.6, 4.0)], BASE - 0.15, 0.3, 0.55, green)
-        for o, r, h in ((3.9, 0.75, 1.7), (3.75, 0.5, 1.0)):
-            q = P(c + s * (3.05 if r > 0.6 else 4.3), o)
-            turned(b, q, [(r * 0.7, BASE - 0.1), (r, BASE + h * 0.45), (r * 0.8, BASE + h * 0.8), (0.0, BASE + h)], 10, color=dark, mat=PLANTING, mark=LEAFY)
+        for line, h, w in (([(3.25, 4.25), (2.55, 5.45)], 0.16, 1.0), ([(2.75, 5.85), (4.3, 6.75)], 0.12, 0.95), ([(4.1, 4.65), (6.5, 4.9), (9.6, 4.0)], 0.14, 0.55)):
+            line = [P(c + s * a, o) for a, o in line]
+            hedge(b, line, BASE - 0.12, h, w, green)
+            lilyturf(S.close, shapely.LineString(line).buffer(w / 2 + 0.06, cap_style="flat"), BASE - 0.02, int(h * 100 + s), 18)
+        for at_, o, r, h, tone in ((3.2, 3.8, 0.66, 1.75, dark), (4.4, 3.75, 0.5, 1.05, green)):
+            shrub(d, P(c + s * at_, o), BASE - 0.1, r, h, int(at_ * 10) + s, tone, 420 if r > 0.6 else 230, 0.44, (18, 10), S.close)
     walk = [P(s, o) for s, o in smooth([(c - 3.2, 3.9), (c - 5.2, 3.75), (c - 7.6, 3.4), (c - 10.0, 3.9), (c - 13.0, 5.6)], 0.7)]
     S.keep(shapely.LineString(walk).buffer(0.75, cap_style="flat"))
     ribbon(b, walk, 1.5, lambda q: np.maximum(GROUND.many(np.asarray(q) + S.origin), BASE - 0.5), 0.06, color=(120, 80, 67), mat=BRICK)

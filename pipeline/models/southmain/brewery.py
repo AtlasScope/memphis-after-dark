@@ -732,6 +732,26 @@ def brewery_garage(p):
     p.place((u0, vs, u1, vn), 13.3, basis="measured")
 
 
+def corner_tower(f, s0, w, y0, st, top, wall, trim, south):
+    """Corner bay of the warehouse: narrow windows beside the white board, a stone foot, a parapet that rises in steps."""
+    g = f.sub(s0, s0 + w)
+    m = 1.75 if south else w - 1.75
+    holes = [(m - 0.6, m + 0.6, y0 + st * j + 0.75, y0 + st * j + 3.35) for j in (1, 2, 3)]
+    g.wall(0, w, y0, y0 + st - 0.1, 0.0, **trim)
+    opened(g, holes, y0 + st - 0.1, top + 0.6, 0.2, **wall)
+    hung(g, holes, -0.16, (52, 74, 62), cols=2, rows=3)
+    sills(g, holes, trim)
+    g.blocks([(0, w, y0 + st - 0.35, y0 + st)], 0.14, faces="flrtb", **trim)
+    g.blocks([(0, w, top - 0.1, top + 0.7)], 0.08, faces="flrtb", **trim)
+    q = [(0.0, 0.9), (1.5, 1.7)] if south else [(0.0, 1.7), (w - 1.5, 0.9)]
+    parapet(g, stepped(w, top + 1.3, q), top + 0.6, wall, thick=0.45, cap=trim)
+    if south:
+        door(g, w / 2 - 0.62, w / 2 + 0.62, g.low(w / 2) + 0.05, 3.15, 0.02, (40, 62, 52), leaves=1)
+        g.blocks([(w / 2 - 1.3, w / 2 - 0.66, -1.5, 3.9), (w / 2 + 0.66, w / 2 + 1.3, -1.5, 3.9), (w / 2 - 1.3, w / 2 + 1.3, 3.2, 3.9)], 0.16, faces="flrtb", **tone(trim, 1.12))
+        g.blocks([(w / 2 - 1.5, w / 2 + 1.5, 3.9, 4.15)], 0.3, faces="flrtb", **tone(trim, 1.12))
+        g.blocks([(w / 2 - 1.75, w / 2 + 1.75, 4.45, 5.0)], 0.05, faces="flrtb", fine=True, **tone(trim, 0.92))
+
+
 @landmark("lofts_south_bluffs", "bluffs")
 def lofts_south_bluffs(p):
     """Orgill Brothers' hardware warehouse, lofts since the 1990s: concrete frame, green factory windows, painted name."""
@@ -746,23 +766,28 @@ def lofts_south_bluffs(p):
             continue
         n = int(round(f.L / 5.4))
         w = f.L / n
+        a, c = (0.0, f.L - w) if i == 0 else (w, f.L) if i == 1 else (0.0, f.L)  # the corner bay stands up like a tower
+        k0, k1 = round(a / w), round(c / w)
         f.wall(0, f.L, -3.0, y0, 0.0, **red)
-        f.win(0, f.L, y0, y0 + 4 * st, 4, n, fac, **red)
-        f.wall(0, f.L, y0 + 4 * st, top + 0.6, 0.0, **red)
-        f.blocks([(max(0, w * k - 0.32), min(f.L, w * k + 0.32), -2.0, y0 + 4 * st) for k in range(n + 1)] + [(0, f.L, y0 + st * j - 0.2, y0 + st * j + 0.2) for j in range(5)], 0.08, faces="flrtb", **buff)
-        f.blocks([(0, f.L, top + 0.6, top + 0.78)], 0.1, -0.35, faces="flrtb", **buff)
+        f.win(a, c, y0, y0 + 4 * st, 4, k1 - k0, fac, **red)
+        f.wall(a, c, y0 + 4 * st, top + 0.6, 0.0, **red)
+        f.blocks([(max(0, w * k - 0.32), min(f.L, w * k + 0.32), -2.0, y0 + 4 * st) for k in range(k0, k1 + 1)] + [(a, c, y0 + st * j - 0.2, y0 + st * j + 0.2) for j in range(5)], 0.08, faces="flrtb", **buff)
+        f.blocks([(a, c, top + 0.6, top + 0.78)], 0.1, -0.35, faces="flrtb", **buff)
         if i == 0:
-            f.text("ORGILL BROS. & CO.", f.L / 2, y0 + 4 * st + 0.45, 0.62, 0.012, "alegreya-sc", weight=700, spacing=0.08, color=(196, 184, 156), mat=PAINT, depth=0.0, curve=3)
+            f.text("ORGILL BROS. & CO.", f.L * 0.7, y0 + 4 * st + 0.45, 0.62, 0.012, "alegreya-sc", weight=700, spacing=0.08, color=(168, 132, 106), mat=PAINT, depth=0.0, curve=3)
         if i in (0, 1):
-            # Raised loading dock under a blue sheet awning on brackets.
-            f.blocks([(1.0, f.L - 5.6, -2.0, 0.55)], 2.4, 0.0, faces="flrt", color=(150, 146, 136), mat=CONCRETE)
-            quads(f.b, [[f.at(1.0, 3.7, 2.9), f.at(f.L - 5.6, 3.7, 2.9), f.at(f.L - 5.6, 4.4, 0.05), f.at(1.0, 4.4, 0.05)], [f.at(1.0, 4.34, 0.05), f.at(f.L - 5.6, 4.34, 0.05), f.at(f.L - 5.6, 3.64, 2.9), f.at(1.0, 3.64, 2.9)]], color=(54, 92, 118), mat=METAL)
-            f.blocks([(1.0, f.L - 5.6, 3.62, 3.74)], 2.92, 2.86, faces="fb", color=(54, 92, 118), mat=METAL)
-            for s in np.arange(1.4, f.L - 5.6, 5.4):
+            corner_tower(f, c if i == 0 else 0.0, w, y0, st, top, red, buff, i == 0)
+            # Raised loading dock under a sheet awning on brackets.
+            s0, s1 = (1.0, c - 0.3) if i == 0 else (a + 0.3, f.L - 0.6)
+            sheet_ = dict(color=(104, 122, 138), mat=METAL)
+            f.blocks([(s0, s1, -2.0, 0.55)], 2.4, 0.0, faces="flrt", color=(150, 146, 136), mat=CONCRETE)
+            quads(f.b, [[f.at(s0, 3.7, 2.9), f.at(s1, 3.7, 2.9), f.at(s1, 4.4, 0.05), f.at(s0, 4.4, 0.05)], [f.at(s0, 4.34, 0.05), f.at(s1, 4.34, 0.05), f.at(s1, 3.64, 2.9), f.at(s0, 3.64, 2.9)]], **sheet_)
+            f.blocks([(s0, s1, 3.62, 3.74)], 2.92, 2.86, faces="fb", **sheet_)
+            for s in np.arange(s0 + 0.4, s1, 5.4):
                 f.d.beam(f.at(s, 3.66, 2.8), f.at(s, 2.6, 0.05), 0.07, 0.07, **IRON)
-            railing(f.d, [(*f.plan(s, 2.35), 0.55) for s in (1.0, f.L - 9.0)], 1.05, 1.8, "rails", (30, 32, 34))
+            railing(f.d, [(*f.plan(s, 2.35), 0.55) for s in (s0, s1 - 3.4)], 1.05, 1.8, "rails", (30, 32, 34))
     lid(p.b, rect(*q), top, color=(142, 144, 142), mat=MATTE)
-    pent_ = (-19.4, -37.0, 22.9, 3.4)
+    pent_ = (-19.4, -37.0, 21.6, 3.4)
     cream = paint(196, 186, 162)
     for i, f in enumerate(p.faces(pent_)):
         if i != 2:
@@ -773,8 +798,9 @@ def lofts_south_bluffs(p):
     rng = np.random.default_rng(4)
     for k in range(9):
         p.b.box(up((-24 + 5.4 * k + rng.uniform(-0.6, 0.6), -39.2), top + 0.45), (2.2, 0.7, 0.7), skip=("-y",), color=(60, 84, 44), mat=PLANTING)
+    house(p.b, rect(-8.0, -36.4, -4.2, -31.0), 23.6, 27.0, cream, (150, 150, 146), 0.15)
     # North part, older and taller.
-    r = (-26.2, 3.4, 27.1, 41.2)
+    r = (-18.3, 3.4, 27.4, 41.4)
     h = 28.3
     seg = dict(w=1.9, h=2.5, arch=0.18, recess=0.22, mull=(0.63, 0.62), bar=0.05, frame=green, use=FLATS, blinds=0.35)
     for i, f in enumerate(p.faces(r)):
@@ -782,7 +808,7 @@ def lofts_south_bluffs(p):
         low = 18.0 if i == 0 else -3.0
         if i == 0:
             f.wall(0, f.L, 18.0, h + 0.7, 0.0, **old)
-            f.win(0, f.L, 23.9, 27.6, 1, n, seg, out=0.004, **old)
+            f.text("ORGILL BROS. & CO.", f.L - 1.2, 25.7, 1.5, 0.012, "alegreya-sc", weight=700, align="right", spacing=0.06, color=(150, 118, 100), mat=PAINT, depth=0.0, curve=3)
             continue
         f.wall(0, f.L, low, 1.4, 0.0, **old)
         f.win(0, f.L, 1.4, 27.0, 6, n, seg, **old)
@@ -792,7 +818,17 @@ def lofts_south_bluffs(p):
             f.text("ORGILL BROTHERS", f.L / 2, 25.65, 0.85, 0.012, "alegreya-sc", weight=700, wide=18, color=(170, 150, 126), mat=PAINT, depth=0.0, curve=3)
     lid(p.b, rect(*r), h, color=(140, 142, 144), mat=MATTE)
     house(p.b, rect(5.0, 33.0, 10.6, 39.0), h, 31.2, old, (150, 150, 146), 0.2)
-    equipment(p.b, ((-22, 8), (22, 8), (22, 30), (-22, 30)), h, 5, 0.6)
+    equipment(p.b, ((-15, 8), (22, 8), (22, 30), (-15, 30)), h, 5, 0.6)
+    # Cars park under a long sheet roof on posts, two metres off the west wall.
+    tin = dict(color=(104, 122, 138), mat=METAL)
+    roof_ = [((-26.4, 4.2), 4.2), ((-20.4, 4.2), 5.35), ((-20.4, 41.0), 5.35), ((-26.4, 41.0), 4.2)]
+    p.b.flat([up(q, y) for q, y in roof_], [(0, 1, 2, 3)], **tin)
+    p.b.flat([up(q, y - 0.16) for q, y in roof_], [(3, 2, 1, 0)], ao=0.6, **tin)
+    quads(p.b, [[up(q0, y0_ - 0.16), up(q1, y1_ - 0.16), up(q1, y1_), up(q0, y0_)] for (q0, y0_), (q1, y1_) in zip(roof_, roof_[1:] + roof_[:1])], **tin)
+    for v in np.linspace(4.8, 40.4, 8):
+        for u, y in ((-25.6, 4.2), (-21.2, 5.05)):
+            p.b.beam(up((u, v), p.low(u, v) - 0.3), up((u, v), y), 0.16, 0.16, up=(1, 0, 0), **IRON)
+        p.b.beam(up((-26.2, v), 4.06), up((-20.6, v), 5.14), 0.14, 0.24, **IRON)
     # Two white boards at the corner of Tennessee Street and G.E. Patterson Avenue.
     south, east = p.faces(q)[0], p.faces(q)[1]
     for f, s in ((south, south.L - 1.5), (east, 1.5)):
@@ -819,6 +855,8 @@ def emerge(p):
         f.blocks([(max(0, w * k - 0.35), min(f.L, w * k + 0.35), -2.0, y0 + 4 * st) for k in range(n + 1)] + [(0, f.L, y0 + st * j - 0.2, y0 + st * j + 0.16) for j in range(5)], 0.08, faces="flrtb", **buff)
         f.blocks([(0, f.L, top + 0.5, top + 0.66)], 0.1, -0.3, faces="flrtb", **buff)
     roof(p.b, ring, top, top + 0.5, 0.3, (168, 170, 170), wall, buff)
-    house(p.b, rect(-4.5, -3.5, 1.5, 3.0), top, 23.8, wall, (170, 170, 164), 0.2)
-    equipment(p.b, ((-14, -18), (14, -18), (14, -6), (-14, -6)), top, 7, 0.6)
+    house(p.b, rect(-1.3, 10.8, 2.8, 20.3), top, 23.8, wall, (170, 170, 164), 0.2)
+    house(p.b, rect(-5.1, 14.9, -1.3, 20.3), top, 21.5, wall, (170, 170, 164), 0.2)
+    for u, v in ((-6.0, -3.6), (6.0, -3.6)):
+        unit(p, u, v, 2.6, 2.2, top, top + 1.2)
     p.place(ring, 18.0, basis="measured")

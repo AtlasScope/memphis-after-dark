@@ -29,7 +29,10 @@ def madison200(p):
         a = vb + (-6.6 - vb) * j / m
         d.beam(up((u0, a), h(a) + 0.05), up((u1, a), h(a) + 0.05), 0.09, 0.12, **pale)
     for s in np.linspace(u0, u1, 6):
-        b.beam(up((s, vb), h(vb) + 0.08), up((s, vt), h(vt) + 0.08), 0.32, 0.36, up=(0, 1, 0), **pale)
+        b.beam(up((s, vb), h(vb) + 0.08), up((s, vt), h(vt) + 0.08), 0.32, 0.36, up=(0, 1, 0), caps=True, **pale)
+    for g_ in (p.face((u0, -5.6), (u0, -3.6)), p.face((u1, -3.6), (u1, -5.6))):  # the cheeks seen from the planted slot
+        ends = (h(-5.6), h(-3.6)) if g_.o[0] > 0 else (h(-3.6), h(-5.6))
+        g_.sheet(shapely.Polygon([(0, h(-5.6) - 0.7), (2, h(-5.6) - 0.7), (2, ends[1]), (0, ends[0])]), 0.0, **conc)
     # Cheeks, the wall under the glass, the door.
     for x, sign in ((u0, -1), (u1, 1)):
         g_ = p.face((x, vt), (x, vb)) if sign < 0 else p.face((x, vb), (x, vt))
@@ -39,7 +42,7 @@ def madison200(p):
     S = p.face((u0, vb), (u1, vb))
     g = S.lowest(0, S.L)
     S.wall(0, S.L, g - 1, h(vb), **conc)
-    S.pane(4, S.L - 4, S.highest(4, S.L - 4) + 0.05, 3.2, 0.02, (12, 1), bar=0.07, frame=(66, 68, 70), use=OFFICE, shop=True, level=0.016, color=conc["color"])
+    S.pane(4, S.L - 4, S.highest(4, S.L - 4) + 0.05, 3.2, 0.02, (12, 1), bar=0.07, frame=(66, 68, 70), use=OFFICE + ONE_ROOM, seed=LOBBY, shop=True, level=0.016, color=conc["color"])
     S.blocks([(S.L / 2 - 3.5, S.L / 2 + 3.5, 3.25, 3.6)], 2.0, 0.0, **pale)
     letters(S, "200 MADISON", S.L / 2, 3.72, 0.42, paint(60, 62, 64), "montserrat", 0.12, weight=600, out=1.85, depth=0.05)
     N = p.face((u1, vt), (u0, vt))
@@ -134,15 +137,15 @@ def toof(p):
         N.blocks([(q - 0.1 if q else 0, min(r + 0.1, L), 3.75, 4.4)], 0.1, -0.1, **tc)
         N.blocks([(q, r, h, h + 0.09) for h in (3.2, 3.4, 3.6)], 0.04, 0.0, faces="flrtb", fine=True, **green)
     N.blocks([(0, L, 4.4, s2)], 0.05, -0.6, faces="fb", **red)
-    N.run([(0, 0), (0.18, 0.04), (0.18, 0.26), (0, 0.3)], s2 - 0.25, out=0.05, **tc)
+    N.run([(0, 0), (0.18, 0.04), (0.18, 0.26), (-0.06, 0.3)], s2 - 0.25, out=0.05, **tc)
     N.shop(1.1, 7.6, 4.4, 0.5, 0.6, 1.0, 4, None, frame, stone(96, 92, 86), tc, use=SHOP, level=0.016)
     N.shop(15.3, 21.8, 4.4, 0.5, 0.6, 1.0, 4, None, frame, stone(96, 92, 86), tc, use=SHOP, level=0.016)
-    N.shop(8.6, 14.3, 4.4, 1.6, 0.4, 1.0, 3, (11.45, 2.0), frame, stone(96, 92, 86), tc, use=FLATS, level=0.024, number="195")
+    N.shop(8.6, 14.3, 4.4, 1.6, 0.4, 1.0, 3, (11.45, 2.0), frame, stone(96, 92, 86), tc, use=FLATS + ONE_ROOM, level=0.024, number="195")
     # Brick frame with a terracotta roll round five papyrus columns and six window pairs.
     q, r = 2.2, L - 2.2
     N.blocks([(0, q, s2, fifth - 0.6), (r, L, s2, fifth - 0.6)], 0.0, -0.8, faces="flr", **red)
     N.blocks([(q, r, order, fifth - 0.6)], 0.0, -0.8, faces="fb", **red)
-    N.blocks([(q, q + 0.2, s2, order), (r - 0.2, r, s2, order), (q, r, order - 0.2, order)], 0.12, -0.2, faces="flrb", **tc)
+    N.blocks([(q, q + 0.2, s2, order), (r - 0.2, r, s2, order), (q, r, order - 0.2, order)], 0.12, -0.2, faces="flrbt", **tc)
     N.win(q, r, s2, order, 3, 6, pair(2.35, 2.55, frame=frame, use=FLATS, lift=-0.25), out=-0.8, **tc)
     N.blocks([(q, r, s2, s2)], 0.0, -0.8, faces="t", **tc)
     w = (r - q) / 6
@@ -186,7 +189,7 @@ def _toof_mural(f, top):
         """A standing figure in outline, k metres tall."""
         q = [(-0.16, 0), (-0.03, 0), (0.0, 0.42), (0.05, 0.0), (0.17, 0), (0.13, 0.5), (0.17, 0.78), (0.3, 0.62), (0.34, 0.66), (0.19, 0.86), (0.06, 0.88), (-0.06, 0.88), (-0.2, 0.84), (-0.3, 0.6), (-0.25, 0.57), (-0.15, 0.74), (-0.12, 0.5)]
         body = shapely.Polygon([(x + (a + lean * h) * k, 1.6 + h * k) for a, h in q])
-        return shapely.union_all([body, shapely.Point(x + lean * 0.95 * k, 1.6 + 0.955 * k).buffer(0.062 * k, quad_segs=6)])
+        return shapely.union_all([body, shapely.Point(x + lean * 0.95 * k, 1.6 + 0.955 * k).buffer(0.062 * k, quad_segs=6)]).intersection(box(0.4, 1.4, L - 0.4, top + 0.2))
 
     painted(f, [
         (box(0.4, 1.4, L - 0.4, H), white),

@@ -48,6 +48,7 @@ test('times and dates read the way they are said in Memphis', () => {
   expect(shortDate(ms, 2026)).toBe('Thu, Dec 24')
   expect(shortDate(ms, 2027)).toBe('Thu, Dec 24, 2026')
   expect(plainDate(fromLocal(1937, 2, 10, 18))).toBe('February 10, 1937')
+  expect(plainDate(ms, 2026)).toBe('December 24')
   expect(longDate(fromLocal(1885, 1, 2, 12))).toBe('Friday, January 2, 1885')
   expect(momentText(ms)).toBe('7:42 pm, Thursday, December 24, 2026')
   // The systems format their own times; the browser puts a narrow space before the letters.
@@ -104,6 +105,7 @@ test('a strip sets the figure and its unit apart', () => {
 
 test('a figure stays with its unit', () => {
   expect(tied('It fell to about 6 ft at 5:00 am, 12 feet in 3 days.')).toBe('It fell to about 6\u00a0ft at 5:00\u00a0am, 12\u00a0feet in 3 days.')
+  expect(tied('Backed a pause, 9 to 3.')).toBe('Backed a pause, 9\u00a0to\u00a03.')
 })
 
 test('the loading screen letters the tracks as the desk does', () => {

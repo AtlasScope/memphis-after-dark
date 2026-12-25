@@ -24,6 +24,7 @@ import shapely
 
 import building_parts as bp
 import building_roofs as br
+import building_rounds as rounds
 from building_looks import DOWNTOWN
 from building_sources import R0, Ground, Lidar, buildings, without_doubles
 from common import GAUGE_ZERO, RAW, ROOT_MIN, tile_size
@@ -48,6 +49,12 @@ def is_home(rec, area, centre):
     if occ[:4] in ("RES1", "RES2") or occ[:5] in ("RES3A", "RES3B") or cls in HOMES:
         return area < 900
     return area < 330 and (rec["subtype"] in (None, "residential", "outbuilding"))
+
+
+def is_tank(rec):
+    """Whether a round building would be a tank or a bin for grain rather than something with windows."""
+    occ = (rec["nsi_occ"] or "")[:3]
+    return occ not in ("REL", "EDU", "GOV", "RES", "COM") and rec["class"] in (None, "industrial", "warehouse", "agricultural", "farm") and not rec["name"]
 
 
 def known_height(rec, lean, area, home):
@@ -193,6 +200,10 @@ def raised(parts, units):
     """
     keep = list(units)
     for p in parts:
+        if p.get("crown"):
+            # What is left of the crown is no machine on the roof either.
+            keep = [q for q in keep if q["h"] < 1.6 or not p["poly"].contains(shapely.Point(q["u"], q["v"]))]
+            continue
         if p["b"] or p["c"] or p["area"] < 60:
             continue
         on = [q for q in keep if q["h"] > 1.6 and p["poly"].contains(shapely.Point(q["u"], q["v"]))]
@@ -295,6 +306,13 @@ def measure(rec, poly, lidar, lean, drawn, alone=True):
         g.z -= GAUGE_ZERO
         g.ground -= GAUGE_ZERO
         parts = bp.borrowed(g, bp.cut(g, detail=1.0 if lidar.level == 0 else 0.6))
+        disc = rounds.find(g, is_tank(rec)) if parts and not home else []
+        if disc:
+            if len(disc) == 1 and is_tank(rec) and not disc[0].get("crown") and 0.75 < np.pi * disc[0]["r"] ** 2 / area < 1.3:
+                r = disc[0]
+                h = np.interp([0.0, r["r"]], r["knots"], r["heights"]) if r["knots"] else np.repeat(r["heights"], 2)
+                return dict(out, c=bp.unrotate(np.array([[r["u"], r["v"]]]), c, ang)[0], path="tank", radius=r["r"], eave=r["ground"] + h[1], dome=float(h[0] - h[1]), units=[], src="lidar", err=r["miss"])
+            parts = rounds.put(g, parts, disc)
         if parts:
             bp.parapets(g, parts)
             top = bp.surface(g, parts)
@@ -306,7 +324,7 @@ def measure(rec, poly, lidar, lean, drawn, alone=True):
         return dict(out, **from_records(p, uvp, rec, lean, ground, area, home, c, ang), err=9.0)
     if a is not None and b is not None:
         sa = a["err"] + 0.006 * len(a["blocks"]) + (0.05 if level and not home else 0.0)
-        sb = b["err"] + 0.01 * len(b["parts"]) + (0.05 if home else 0.0)
+        sb = b["err"] + 0.01 * (sum("round" not in r for r in b["parts"]) + len(disc)) + (0.05 if home else 0.0)
         got = a if sa <= sb else b
     else:
         got = a or b
@@ -319,8 +337,15 @@ def measure(rec, poly, lidar, lean, drawn, alone=True):
         if size[ragged].sum() > 0.5 * size.sum():
             # Where forest stood when the survey flew stands a building today, or it hides under its trees.
             return dict(out, **from_records(p, uvp, rec, lean, ground, area, home, c, ang), err=got["err"])
+    if lidar.level == 1 and not home and (k[:, 3] == 5).mean() > 0.35:
+        top = max((r["h"] for r in parts if not r.get("crown")), default=0.0) if got is b else float((a["blocks"][:, 6] - ground).max())
+        if top > max(10.0, 0.9 * np.sqrt(area)):
+            return dict(out, **from_records(p, uvp, rec, lean, ground, area, home, c, ang), err=got["err"])  # one tree, not a tower
     if got is b and lidar.level:
         for r in parts:
+            if "round" in r:
+                r["a"] -= 0.05 + 0.48 * lidar.res * r["round"]  # the same for the whole roof, so that its wedges still meet
+                continue
             r["a"] -= 0.05 + 0.38 * lidar.res * (abs(r["b"] * np.cos(ang) - r["c"] * np.sin(ang)) + abs(r["b"] * np.sin(ang) + r["c"] * np.cos(ang)))
     if got is a:
         a["units"] = []

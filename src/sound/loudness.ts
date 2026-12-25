@@ -16,6 +16,22 @@ export function heard(level: number): number {
 /** Level at a distance in metres from a source whose level at 30 metres is known. */
 export const fall = (at30: number, metres: number): number => at30 - 20 * Math.log10(Math.max(metres, 6) / 30)
 
+/** Loud blows cover the faint ones that follow, and the ear takes a moment to recover: decibels a second. */
+const RECOVERS = 6
+
+export class Masking {
+  private level = -Infinity
+  private at = 0
+
+  /** False for a blow of `level` dB(A) at second `at` that lies more than `under` decibels below what is left of those before it. */
+  passes(level: number, at: number, under: number): boolean {
+    const left = this.level - RECOVERS * Math.max(0, at - this.at)
+    if (level < left - under) return false
+    if (level > left) [this.level, this.at] = [level, at]
+    return true
+  }
+}
+
 /** Hertz at which a low-pass filter lets everything through. The slowest clock the engine runs at still reaches it. */
 export const OPEN = 15500
 

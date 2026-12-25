@@ -359,7 +359,7 @@ def court(S, F):
         g = shapely.LineString(line).buffer(0.2, cap_style="flat", join_style="mitre")
         top = float(at(line).max()) + 1.1
         prism(b, g.exterior.coords[:-1], top - 3.0, top, **WHITE)
-        carpet(b, shapely.Polygon(L(ring)).buffer(-0.2), S.origin, 0.2, 8.0, height=at, color=(86, 98, 50), mat=TURF)
+        carpet(b, shapely.Polygon(L(ring)).buffer(-0.2), S.origin, 0.2, 8.0, height=at, rim=True, color=(86, 98, 50), mat=TURF)
     # Floor of the arcade and the walk to the door.
     front = shapely.Polygon([F(u, v) for u, v in ((-11.4, -27.6), (11.4, -27.6), (11.4, -4.6), (-11.4, -4.6))]).union(shapely.Polygon([F(u, v) for u, v in ((-26.1, -5.0), (25.7, -5.0), (25.7, 0.2), (-26.1, 0.2))]))
     carpet(b, front, S.origin, 0.22, 8.0, height=at, rim=True, color=(128, 112, 96), mat=STONE, grain=2.0)

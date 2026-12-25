@@ -205,7 +205,7 @@ void main() {
   } else if (kind == 3) {
     vec3 dir = -to / d, n = normalize(vN);
     // Both faces of the glass mirror; what they send back is missing from the room behind.
-    float c = saturate(dot(-dir, n)), once = 0.04 + 0.96 * pow(1.0 - c, 5.0), back = 2.0 * once / (1.0 + once);
+    float c = saturate(dot(-dir, n)), once = 0.04 + 0.96 * pow(max(1.0 - c, 0.0), 5.0), back = 2.0 * once / (1.0 + once);
     if (vOn > 0.0) L = room(vW, dir, n, uPixel) * vOn * mix(0.93 * (1.0 - back), 1.0, vExtra.x);
     L += mirrored(vW, dir, n) * back * 2.2;
     cap *= 2.5;

@@ -253,16 +253,16 @@ function cymbals(bar: Bar, m: Moment, stop: boolean): Note[] {
   const hit = (part: Part, beat: number, force: number, pan = 0): void => void out.push({ part, beat, beats: 0, midi: 0, force: clamp(force * (0.86 + 0.28 * r())), pan })
   if (t > 0.05) for (const b of [1, 3]) hit('foot', b, 0.24 + 0.3 * smoothstep(0.05, 0.4, t))
   if (stop) return out
-  // Empty streets leave the cymbals alone. Then come the long and the short of each beat, then every third of it.
+  // Empty streets leave the cymbals alone. Then come the long and the short of each beat, and at rush hour every third of it.
   const ride = smoothstep(0.16, 0.45, t)
-  const full = smoothstep(0.45, 0.8, t)
+  const full = smoothstep(0.58, 1, t)
   for (let b = 0; b < BEATS; b++) {
     if (ride > 0.05) hit('hat', b, 0.42 * ride * (b % 2 ? 1.15 : 0.9))
     if (ride > 0.25 || r() < ride) hit('hat', b + U, 0.27 * ride + 0.05)
     if (full > 0.05 && r() < 0.35 + 0.65 * full) hit('hat', b + T, 0.24 * full)
   }
-  if (t > 0.5) {
-    const s = smoothstep(0.5, 0.95, t)
+  if (t > 0.6) {
+    const s = smoothstep(0.6, 1.05, t)
     for (let b = 0; b < BEATS; b++) for (const [k, f] of [[0, 0.4], [T, 0.2], [U, 0.55]] as const) hit('shaker', b + k, (0.25 + 0.75 * s) * f)
   }
   if (t > 0.3 && bar.place % 4 === 3 && r() < 0.5) hit('open', 3 + U, 0.3)

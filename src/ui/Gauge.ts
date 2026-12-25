@@ -79,7 +79,8 @@ export class Gauge {
     const { session } = this.host
     const note = session.stageNote()
     if (!this.slider.held) this.slider.show(note.ft)
-    setText(this.value, feet(note.ft, note.basis === 'observed' ? 2 : 1))
+    // Read off a gauge to the hundredth, or only set by hand.
+    setText(this.value, feet(note.ft, note.basis === 'simulated' ? 1 : 2))
     setText(this.basis, note.text)
     setText(this.effect, riverEffect(note.ft) ?? (note.ft < 0 ? 'Below zero on the gauge: sandbars come out along both banks.' : 'Inside its banks.'))
     this.back.hidden = session.byHand.stage === undefined

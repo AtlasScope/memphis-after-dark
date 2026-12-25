@@ -55,6 +55,8 @@ const PRINT = 3
 const FLOWERS = 4
 const RAGLAN = 5
 
+export type Kind = 'man' | 'woman' | 'child' | 'old' | 'grown'
+
 type Table = readonly (readonly [name: string, share: number])[]
 
 function pick(table: Table, r: number): string {
@@ -112,8 +114,8 @@ const childs = (t: number): Table => [
 const DARK = [0, 0, 1, 2, 8, 8, 19, 28, 13, 32]
 const COATS = [0, 0, 0, 1, 2, 3, 8, 8, 20, 28, 29, 30, 13]
 const BRIGHT = [6, 7, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 33, 11, 10]
-const TEES = [0, 0, 0, 1, 2, 4, 4, 6, 6, 6, 7, 8, 9, 14, 13, 16, 20, 22, 26, 33, 12]
-const SHIRTS = [6, 6, 12, 11, 7, 10, 4, 21, 27, 31]
+const TEES = [0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 8, 8, 8, 9, 9, 13, 14, 20, 19, 12, 12, 33, 17, 22, 26, 30]
+const SHIRTS = [6, 6, 6, 12, 12, 11, 7, 10, 4, 5, 21, 27, 31, 0, 8]
 const TROUSERS = [0, 1, 2, 30, 30, 8, 20, 28, 31]
 const SPORT = [0, 0, 1, 8, 9, 14, 16, 18, 22, 26]
 const WARD = [9, 8, 10, 22, 2, 13, 32]
@@ -133,19 +135,26 @@ export class Cast {
     return this.names.get(name) ?? NOTHING
   }
 
-  /** One person. `kind` asks for somebody in particular; everything else follows from the seed. */
-  person(seed: number, errand: Errand, air: Air, things: readonly Thing[] = [], kind?: 'man' | 'woman' | 'child' | 'old' | 'grown'): Look {
-    const r = mulberry32(seed)
+  /** Who somebody is, without what they wear: the first throws of the dice of `person`. */
+  static nature(r: () => number, errand: Errand, kind?: Kind): { share: number; who: 'man' | 'woman' | 'child'; old: boolean } {
     const share = r()
     const child = kind === 'child'
     const who = child ? 'child' : kind === 'man' || kind === 'woman' ? kind : r() < (errand === 'ward' ? 0.24 : errand === 'run' ? 0.55 : 0.5) ? 'man' : 'woman'
     const old = kind === 'old' || (kind !== 'grown' && !child && errand !== 'run' && errand !== 'night' && r() < 0.13)
+    return { share, who, old }
+  }
+
+  /** One person. `kind` asks for somebody in particular; everything else follows from the seed. */
+  person(seed: number, errand: Errand, air: Air, things: readonly Thing[] = [], kind?: Kind): Look {
+    const r = mulberry32(seed)
+    const { share, who, old } = Cast.nature(r, errand, kind)
+    const child = who === 'child'
     // People of Memphis; those who came from elsewhere are a little lighter on the whole
     const folk = share < 0.65 ? 'black' : share < 0.86 ? 'white' : share < 0.96 ? 'latin' : 'asian'
     const bell = (r() + r() + r()) / 3
     const skin = Math.round(folk === 'black' ? 0.2 + 6.4 * bell : folk === 'white' ? 8.7 + 2.8 * bell : folk === 'latin' ? 5.6 + 4 * bell : 7.4 + 3 * bell)
     const grey = old ? (r() < 0.75 ? 6 + Math.floor(r() * 2) : 1) : r() < 0.05 ? 6 : -1
-    const dark = folk === 'black' || folk === 'asian' ? (r() < 0.86 ? Math.floor(r() * 2.4) : folk === 'black' && who === 'woman' ? [8, 9, 10][Math.floor(r() * 3)]! : 2) : folk === 'latin' ? Math.floor(r() * 3.4) : [2, 3, 3, 4, 4, 5, 8][Math.floor(r() * 7)]!
+    const dark = folk === 'black' || folk === 'asian' ? (r() < 0.94 ? Math.floor(r() * 2.4) : folk === 'black' && who === 'woman' ? [8, 9, 10, 4][Math.floor(r() * 4)]! : 2) : folk === 'latin' ? Math.floor(r() * 3.4) : [2, 3, 3, 4, 4, 5, 8][Math.floor(r() * 7)]!
     const hairTone = grey >= 0 ? grey : dark
     const t = air.felt + (r() + r() - 1) * 7
     const outfit = pick(who === 'man' ? mans(errand, t) : who === 'woman' ? womans(errand, t) : childs(t), r())
@@ -179,7 +188,7 @@ export class Cast {
     let bottom = one(TROUSERS)
     let under = one(SHIRTS)
     let extra = one(DARK)
-    let shoes = of('trainer', [0, 0, 0, 1, 1, 2, 3, 4][Math.floor(r() * 8)]!)
+    let shoes = of('trainer', [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 3, 4][Math.floor(r() * 16)]!)
     let cloth: number = CLOTH.trainers
     let pattern = PLAIN
     const denim = of('denim', [0, 0, 1, 1, 2, 2, 3, 4][Math.floor(r() * 8)]!)
@@ -201,7 +210,7 @@ export class Cast {
         pattern = [PLAIN, PRINT, PRINT, STRIPES, RAGLAN][Math.floor(r() * 5)]!
         break
       case 'tank and shorts':
-        top = r() < 0.5 ? one(BRIGHT) : one(TEES)
+        top = r() < 0.3 ? one(BRIGHT) : one(TEES)
         if (r() < 0.6) jeans()
         break
       case 'hoodie':
@@ -210,8 +219,8 @@ export class Cast {
         pattern = r() < 0.4 ? PRINT : PLAIN
         break
       case 'shirt and jeans':
-        top = r() < 0.6 ? one(SHIRTS) : one(BRIGHT)
-        pattern = r() < 0.42 ? CHECKS : PLAIN
+        top = r() < 0.78 ? one(SHIRTS) : one(BRIGHT)
+        pattern = r() < 0.36 ? CHECKS : PLAIN
         if (r() < 0.75) jeans()
         if (r() < 0.6) smart()
         break
@@ -258,7 +267,7 @@ export class Cast {
       case 'short dress':
       case 'long dress':
       case 'dress':
-        top = bottom = r() < 0.7 ? one(BRIGHT) : one(DARK)
+        top = bottom = r() < 0.55 ? one(BRIGHT) : one(DARK)
         under = one([6, 7, 27, 18])
         pattern = r() < 0.45 ? FLOWERS : PLAIN
         if (r() < 0.6) smart()

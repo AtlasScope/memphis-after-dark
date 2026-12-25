@@ -4,6 +4,7 @@ Coordinates are metres east and north in the frame of the lidar survey, read to 
 every edge onto the nearest edge in the picture. S marks a corner that stays sharp, all other points are rounded.
 """
 
+import bluff_wall
 from shapes import Plan, S
 
 SHAPES = Plan()
@@ -144,8 +145,13 @@ ribbon("bluff walk north", "pale", [(75, -626.9), (68.4, -636.6), (62.7, -645.8)
 ribbon("bluff link south", "pale", [(20.2, -679.4), (19.6, -684), (18.6, -689), (18.2, -693), (19.2, -698.4), (22.4, -704.2), (27.4, -708.4), (31.4, -711.6)], 2.5, snap=0.6)
 ribbon("cutbank stair", "pale", [(1.2, -645.6), (1.9, -648.5), (2.7, -651.5), (3.0, -653.6), (0.7, -656.8), (1.6, -659.4), (4.2, -662.8), (6.6, -666.4), (7.4, -671.6), (10.2, -671.9), (13.1, -675), (15.8, -678.2)], 1.9, snap=0.3)
 # The Bluff Walk itself, below the terraces of the houses from Carlisle past Huling and Butler to its end above the south lawn
-ribbon("bluff walk middle", "pale", [(-35.2, -718.4), (-45.5, -735.7), (-58.4, -758.8), (-72.5, -781.5), (-85.4, -804.5), (-98.5, -827.6), (-112.5, -849.7), (-126, -872.6), (-138.2, -895.9), (-150.9, -919.2), (-163.8, -942.1), (-176.9, -964.7), (-190.2, -987.4), (-204.5, -1009.4), (-219.6, -1031.1), (-235.4, -1051.9), (-251.4, -1072.8), (-266.2, -1094.4), (-271.4, -1102), (-275.6, -1109), (-278.4, -1116), (-281.2, -1122.6), (-285.6, -1128.6), (-289.8, -1133.6)], [2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.8, 3.2, 4.0], snap=0.5)
-ribbon("bluff walk south", "pale", [(-290.4, -1134.8), (-293.5, -1137.6), (-314.6, -1153.2), (-331.1, -1173.4), (-346.7, -1194.4), (-362.9, -1215.3), (-378.9, -1236.3), (-395.1, -1257.2), (-410.9, -1277.5), (-426, -1299), (-431.3, -1306.3), (-437, -1312)], [3.0, 2.6, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 3.4], snap=0.5)
+# Where a wall holds the slope above, it is the wall that says how far the paving goes; only the edge below follows the picture
+above, beyond = (bluff_wall.middle(f) for f in bluff_wall.FACES["bluff walk middle"])
+rest = [(-190.2, -987.4), (-204.5, -1009.4), (-219.6, -1031.1), (-235.4, -1051.9), (-251.4, -1072.8), (-266.2, -1094.4), (-271.4, -1102), (-275.6, -1109), (-278.4, -1116), (-281.2, -1122.6), (-285.6, -1128.6), (-289.8, -1133.6)]
+wide = bluff_wall.WIDE
+ribbon("bluff walk middle", "pale", [(-35.2, -718.4), *above[1:], *beyond, *rest], [wide] * (len(above) + len(beyond)) + [2.4] * 8 + [2.4, 2.8, 3.2, 4.0], snap=(0.0, 0.5))
+below = bluff_wall.middle(bluff_wall.FACES["bluff walk south"][0])
+ribbon("bluff walk south", "pale", [(-290.4, -1134.8), (-293.5, -1137.6), *below[1:], (-431.3, -1306.3), (-437, -1312)], [3.0, 2.6] + [wide] * (len(below) - 1) + [2.4, 3.4], snap=(0.0, 0.5))
 ribbon("bluff walk butler", "pale", [(-289.4, -1134.4), (-286.2, -1142.2), (-280.8, -1149.1), (-273.9, -1154.6), (-268.2, -1156.5), (-262, -1157)], [3.2, 2.5, 2.6, 2.8, 2.4, 2.4], snap=0.5)
 ribbon("bluff walk huling", "pale", [(-124.4, -887.8), (-122, -889.2), (-119.6, -890.6)], 3.0, snap=0.3)
 area("butler corner", "pale", [(-294, -1133, S), (-290.6, -1129.8), (-286.6, -1131.4), (-287.6, -1136.4), (-289.6, -1138.2, S), (-291.4, -1136.4, S)], snap=0)

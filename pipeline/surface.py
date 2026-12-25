@@ -8,6 +8,7 @@ Codes: 0 let the photo decide, 1 lawn, 2 rough grass, 3 leaf litter, 4 tilled so
 """
 
 import json
+from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -104,6 +105,9 @@ def main():
             paint(code, [g], COBBLE)
 
     onto(code, GRID)  # the river parks as they were rebuilt since
+    # Plazas and yards that models of buildings bring along: outlines with their holes
+    for plan in sorted((Path(__file__).parent / "models").glob("*/paved.json")):
+        paint(code, [shapely.Polygon(p[0], p[1:]).buffer(0.5) for p in json.loads(plan.read_text())], PAVERS)
 
     out = OUT / "ground"
     out.mkdir(parents=True, exist_ok=True)

@@ -177,22 +177,25 @@ def fedex_logistics():
     f.cut([box(1.0, 0.9, 21.0, 3.6), box(1.0, 5.2, 21.0, 7.4)], low, 10.9, depth=0.35, behind=dict(win=PANE | dict(bay=2.5, storey=2.75, w=2.4, h=2.6, mull=(1.2, 0), seed=0.88), color=(34, 34, 35)), **BRICKS)
     bc, br = np.array([-51.0, 6.5]), 19.6
     a = np.linspace(4, 84, 17)
-    for y0, y1 in ((low, 1.1), (3.9, 5.2), (7.6, 10.9)):
+    for y0, y1 in ((low, 1.9), (3.9, 5.2), (7.6, 10.9)):
         sector(b, bc, [(br, y0), (br, y1)], a, **BRICKS)
-    for y0, y1, lv in ((1.1, 3.9, 0.02), (5.2, 7.6, 0.012)):
+    for y0, y1, lv in ((1.9, 3.9, 0.02), (5.2, 7.6, 0.012)):
         q = arc(bc, br - 0.35, 4, 84, 8)
         for i, (u, v) in enumerate(zip(q, q[1:])):
             f = S.face(u, v)
             f.plane(y0, y1, win=PANE | dict(bay=1.6875, storey=y1 - y0, w=1.62, h=y1 - y0 - 0.1, mull=(0, 0.8), level=lv, seed=0.9), cols=2, rows=1, cell=(2 * i, int(y0)), color=(34, 34, 35))
         sector(b, bc, [(br, y0), (br - 0.35, y0)], a, **FOOTING)
         sector(b, bc, [(br - 0.35, y1), (br, y1)], a, **IRON)
-    wing = [(-61.5, 4), (-31.5, 4), *arc(bc, br, 4, 84, 8), (-49.5, 24.0), (-49.5, 27.5), (-61.5, 27.5)]
+    wing = [(-62, 4), (-31.5, 4), *arc(bc, br, 4, 84, 8), (-50, 26.0), (-50, 23.4), (-51.2, 23.4), (-51.2, 17), (-60.2, 17), (-60.2, 14.8), (-62, 14.8)]
     lid(b, wing, 10.6, **white)
     sector(b, bc, [(br - 0.3, 10.6), (br - 0.3, 11.0), (br + 0.05, 11.0), (br + 0.05, 10.8)], a, **IRON)
-    S.face((-49.0, 25.9), (-49.5, 27.5)).plane(low, 11.0, **BRICKS)
+    for q in ([(-48.95, 26.0), (-50, 26.0), (-50, 23.4), (-51.2, 23.4)], [(-60.2, 17), (-60.2, 14.8), (-62, 14.8)]):  # beside the corner block
+        for k in zip(q, q[1:]):
+            S.face(*k).plane(low, 11.0, **BRICKS)
+    corner(S, low)
     # The long workshop: brick bays of paired black windows on two floors
     main = [(-62, -37), (-31, -37), (-31, -43), (-14, -43), (-13, -50), (49, -50), (50, -40), (54, -38), (62, -38), (62, 3), (-62, 4)]
-    for (a, e), lit in (((( -62, 27.5), (-62, -37)), 1), (((-49.5, 27.5), (-62, 27.5)), 1), (((-13, -50), (49, -50)), 1), (((62, -38), (62, 3)), 1), (((-31, -43), (-14, -43)), 0), (((-14, -43), (-13, -50)), 0), (((49, -50), (50, -40)), 0), (((50, -40), (54, -38)), 0), (((54, -38), (62, -38)), 0), (((-31, -37), (-31, -43)), 0)):
+    for (a, e), lit in ((((-62, 14.8), (-62, -37)), 2), (((-13, -50), (49, -50)), 1), (((62, -38), (62, 3)), 1), (((-31, -43), (-14, -43)), 0), (((-14, -43), (-13, -50)), 0), (((49, -50), (50, -40)), 0), (((50, -40), (54, -38)), 0), (((54, -38), (62, -38)), 0), (((-31, -37), (-31, -43)), 0)):
         f = S.face(a, e)
         if not lit:
             f.plane(low, 10.9, **BRICKS)
@@ -200,9 +203,12 @@ def fedex_logistics():
             n = max(1, round(f.n / 6.1))
             w = f.n / n
             at = [w * (k + 0.5) + o for k in range(n) for o in (-1.35, 1.35)]
-            f.cut([box(s - 0.85, y0, s + 0.85, y1) for s in at for y0, y1 in ((1.4, 4.4), (5.6, 8.6))], low, 9.9, depth=0.35, behind=dict(win=PANE | dict(bay=1.6875, storey=3.0, w=1.66, h=2.98, mull=(0.83, 2.1), seed=0.92), color=(34, 34, 35)), **BRICKS)
+            rows = ((2.7, 5.0), (6.1, 8.6)) if lit > 1 else ((1.4, 4.4), (5.6, 8.6))  # Second Street lies two metres higher
+            for y0, y1 in rows:
+                h = round((y1 - y0) * 32) / 32
+                f.cut([box(s - 0.85, y0, s + 0.85, y1) for s in at], low if y0 < 4 else 5.3, 5.3 if y0 < 4 else 9.9, depth=0.35, behind=dict(win=PANE | dict(bay=1.6875, storey=h, w=1.66, h=h - 0.02, mull=(0.83, h - 0.9), seed=0.92), color=(34, 34, 35)), **BRICKS)
             f.ribs([w * k for k in range(n + 1)], low, 9.9, 1.1, 0.25, 0.0, "tb", **BRICKS)
-            f.block(0, f.n, low, 1.0, 0.32, 0.0, "b", **FOOTING)
+            f.block(0, f.n, low, rows[0][0] - 0.3, 0.32, 0.0, "b", **FOOTING)
             f.moulding([(0, 0), (0.25, 0), (0.3, 0.1), (0.3, 0.25), (0.05, 0.3)], 9.65, **BRICKS)
             sconces(f, [w * k for k in range(1, n)], 7.6)
             attic(f, 9.9, 10.9, 3.05)
@@ -212,9 +218,18 @@ def fedex_logistics():
     low_yard = rect(-61.8, -49.5, -31, -37)
     solid(b, low_yard, low, 6.4, **BRICKS, top_kw=white)
     S.face((-61.8, -49.5), (-31, -49.5)).strips(1.6, 4.4, [5, 12, 19, 26], 3.4, PANE | dict(bay=1.6875, storey=2.8125, w=1.6, h=2.7, mull=(0.8, 1.9), seed=0.94), 1, 0.03, **IRON)
-    solid(b, rect(-10.5, -57, 15, -50), 3.6, 4.1, color=(60, 60, 60), mat=PAINT, bottom=True, top_kw=white)  # south porch
-    for u in (-9.8, -1.8, 6.3, 14.3):
-        b.box(up((u, -56.4), 1.3), (0.4, 4.8, 0.4), skip=("-y", "+y"), **IRON)
+    # Service wing on G. W. Lee Avenue as the lidar has it, and the porch that the aerial picture of 2025 shows west of it
+    dock = rect(-0.6, -57.6, 12.6, -49.9)
+    south, east_, _, west_ = S.faces(dock)
+    for f in (east_, west_):
+        f.plane(low, 5.5, **BRICKS)
+    south.cut([box(1.1, low, 4.3, 3.1), box(5.4, low, 8.6, 3.1), box(10.2, low, 11.4, 2.0)], low, 5.5, depth=0.3, behind=dict(color=(66, 68, 70), mat=CORRUGATED), **BRICKS)
+    roof(b, dock, 4.8, 0.7, 0.3, (222, 222, 218), BRICKS["color"], BRICK, coping=IRON["color"])
+    solid(b, rect(-13.6, -57.6, -0.6, -49.9), 4.3, 4.85, color=(60, 60, 60), mat=PAINT, bottom=True, top_kw=white)
+    for u, v in ((-13.2, -57.2), (-6.9, -57.2), (-13.2, -50.6)):
+        b.box(up((u, v), 1.6), (0.35, 5.4, 0.35), skip=("-y", "+y"), **IRON)
+    equipment(d, rect(5.4, -57, 12, -50.8), 4.8, 98, 0.5)
+    S.clear(rect(-13.6, -57.6, 12.6, -49.9))
     # Skylights, air handlers and the dark strip of plant between the two roofs
     for u, v0, v1 in ((-46, -24, -12), (-25, -24, -12), (-25, -10, 0), (-4, -25, 0), (4.6, -25, 0), (30.5, -37, -26), (30.5, -22, 0), (42.6, -37, -26), (42.6, -22, 0)):
         solid(b, rect(u - 0.85, v0, u + 0.85, v1), 10.4, 10.9, color=(190, 190, 186), mat=PAINT)
@@ -240,9 +255,53 @@ def fedex_logistics():
         f = S.face((u1, 3.2), (u1, 7.8)) if east else S.face((u0, 7.8), (u0, 3.2))
         f.plane(13.9, hi - 0.4, 0.3, f.n - 0.3, 0.04, win=PANE | dict(bay=2.0, storey=3.6875, w=1.9, h=3.6, mull=(0.95, 1.2), seed=0.96, level=0.02), cols=2, rows=1, color=(34, 34, 35))
     garden_roof(S, c, r)
-    body = [(-62, -49.5), (-31, -49.5), (-13, -50), (49, -50), (62, -38), (62, c[1]), *arc(c, r, 0, 103.8, 5), (0, 38), (0, 23), (-13, 23), (-13, 4), (-31.5, 4), *arc(bc, br, 4, 84, 5), (-49.5, 27.5), (-62, 27.5)]
+    body = [(-62, -49.5), (-31, -49.5), (-13, -50), (49, -50), (62, -38), (62, c[1]), *arc(c, r, 0, 103.8, 5), (0, 38), (0, 23), (-13, 23), (-13, 4), (-31.5, 4), *arc(bc, br, 4, 84, 5), (-51.2, 27.1), (-62, 27.1)]
     S.place(body, 15)
     return S
+
+
+def corner(S, low):
+    """The old showroom at Second Street: brick piers on stone feet, canopies hung on rods, a glazed steel lantern on the roof.
+    Taken from the lidar and a photograph of the guitar maker's time; his signs are gone."""
+    b, d = S.b, S.d
+    top, eave, pier = 11.0, 11.65, 1.62
+    ring = rect(-61.2, 17, -51.2, 27.1)
+    south, east, north, west = S.faces(ring)
+    for f, s0, s1, out in ((north, 0.4, 9.2, 1.5), (west, 0.7, 10.1, 2.2)):
+        w = round((f.n - 3 * pier) / 2 * 32) / 32
+        starts = [0, pier + w, f.n - pier]
+        f.cut([box(s + pier, low, s + pier + w, 9.4) for s in starts[:2]], low, eave, depth=0.65, **BRICKS)
+        for s in starts:
+            f.block(s - 0.05, s + pier + 0.05, low, 2.85, 0.07, -0.65, "b", **FOOTING)
+        for k, s in enumerate(starts[:2]):
+            a, e = s + pier, s + pier + w
+            f.plane(1.9, 5.65, a, e, -0.5, win=PANE | dict(bay=w, storey=3.75, w=w - 0.1, h=3.7, mull=(w / 2, 2.5), use=OFFICE + ONE_ROOM, shop=True, blinds=0, level=0.02, seed=0.98), cols=1, rows=1, cell=(k, 0), color=(34, 34, 35))
+            f.plane(6.1, 9.4, a, e, -0.5, win=PANE | dict(bay=w, storey=3.3125, w=w - 0.1, h=3.2, mull=(w / 2, 1.6), seed=0.99), cols=1, rows=1, cell=(k, 1), color=(34, 34, 35))
+            f.block(a, e, 5.6, 6.1, -0.35, -0.5, "lr", **IRON)
+            f.block(a - 0.12, e + 0.12, 9.4, 9.66, 0.05, 0.0, "", b=d, **BRICKS)
+        f.block(s0, s1, 5.86, 6.2, out, 0.0, "b", b=b, **IRON)
+        b.flat([f.at(s0, 5.86, 0), f.at(s1, 5.86, 0), f.at(s1, 5.86, out), f.at(s0, 5.86, out)], [(0, 1, 2, 3)], color=(186, 180, 168), mat=PAINT, light=0.004, prog=WITH_LAMPS)
+        for s in (s0 + 0.5, (s0 + s1) / 2, s1 - 0.5):
+            d.beam(f.at(s, 6.2, out - 0.12), f.at(s, 9.8, 0.0), 0.05, 0.05, color=(96, 98, 98), mat=METAL)
+        for s in (s0 + 2.4, s1 - 2.4):
+            d.box(f.at(s, 5.85, out / 2), (0.22, 0.03, 0.22), yaw=f.yaw, color=(255, 226, 184), mat=LAMP, light=6.0, skip=("+y",))
+    south.plane(low, eave, 0.0, 1.0, **BRICKS)
+    south.plane(10.5, eave, 1.0, south.n, **BRICKS)
+    east.plane(10.5, eave, 0.0, 6.4, **BRICKS)
+    east.plane(low, eave, 6.4, east.n, **BRICKS)
+    roof(b, ring, top, eave - top, 0.45, (222, 222, 218), BRICKS["color"], BRICK, coping=(206, 202, 192))
+    q = rect(-59.2, 18.9, -53.8, 24.3)
+    steel = {"color": (92, 95, 97), "mat": PAINT}
+    for i, f in enumerate(S.faces(q)):
+        f.plane(top, 20.6, win=dict(bay=1.8125, storey=1.59375, w=1.75, h=1.53, mull=(0, 0), bar=0.05, frame=(58, 60, 62), glass=(150, 160, 166), mirror=0.25, blinds=1.0, recess=0.02, use=OFFICE, level=0.002, seed=0.995), cols=3, rows=6, color=(58, 60, 62))
+        for k in range(3):  # trusses behind the glass, drawn on it
+            y0, y1 = top + 0.2 + 3.2 * k, top + 3.1 + 3.2 * k
+            f.rails([y0], 0.2, 0.03, b=b, **steel)
+            for a, e in ((0.2, f.n / 2), (f.n - 0.2, f.n / 2)):
+                b.beam(f.at(a, y1, 0.0), f.at(e, y0 + 0.2, 0.0), 0.07, 0.14, **steel)
+    for p in q:
+        b.box(up(p, (top + 20.6) / 2), (0.34, 20.6 - top, 0.34), skip=("-y", "+y"), color=(70, 72, 74), mat=PAINT)
+    solid(b, grow(q, 0.3), 20.55, 20.9, color=(70, 72, 74), mat=PAINT, bottom=True, top_kw=dict(color=(222, 222, 218)))
 
 
 def garden_roof(S, c, r):

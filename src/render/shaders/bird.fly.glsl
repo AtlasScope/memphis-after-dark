@@ -19,6 +19,7 @@ struct Flock {
   float alarm, fade, spots, stay;        // how frightened; share shown; first row of places; half the time it stays, seconds
   vec4 more;                             // what it follows: velocity towards east and south; radius and height of the flight from danger
 };
+// For those that stand or float, `drift` is how fast their alarm rises and how fast they come or leave, and `gap.y` how far away they are
 Flock flockAt(float row) {
   int y = int(row + 0.5);
   vec4 a = texelFetch(tFlocks, ivec2(0, y), 0), b = texelFetch(tFlocks, ivec2(1, y), 0), c = texelFetch(tFlocks, ivec2(2, y), 0), d = texelFetch(tFlocks, ivec2(3, y), 0);
@@ -195,13 +196,18 @@ vec3 spotOf(Flock f, Kind kind, float i, float t) {
       p.xz += 0.55 * q;
       gYaw += 1.6 * sin(s * 1.9 + u.x * 40.0);
     } else gYaw += 0.25 * sway(t * 0.15, u.z);
-    if (f.alarm > 0.0) {
-      float a = smoothstep(0.3 * u.x, 0.3 * u.x + 0.7, f.alarm), r = f.more.z * (0.75 + 0.5 * u.y), w = kind.cruise * 0.8 / r * (hash11(f.seed) < 0.5 ? 1.0 : -1.0), b = w * t + (f.count > 1.5 ? 0.9 * v.z : 0.0);
-      vec3 off = vec3(r * cos(b), f.more.w * (0.8 + 0.4 * u.z), r * sin(b));
-      vec3 air = f.at + off;
-      p = vec3(mix(p.xz, air.xz, a * a), mix(p.y, max(air.y, p.y), sqrt(a))).xzy;
-      gRest = 1.0 - smoothstep(0.0, 0.07, a);
-      gFear = 0.6 * a;
+    float alarm = clamp(f.alarm + f.drift.x * (t - f.t), 0.0, 1.0);
+    if (alarm > 0.0) {
+      // Up steeply, away from whoever came too close, then round in a loose bunch until the coast is clear
+      float late = f.count > 1.5 ? min(0.3, 9.0 / f.more.z) * u.x : 0.0, a = smoothstep(late, late + 0.7, alarm);
+      float off_ = max(f.gap.y + f.drift.y * (t - f.t), 0.0), r = f.more.z * (0.75 + 0.5 * u.y), w = kind.cruise * 0.8 / r * (hash11(f.seed) < 0.5 ? 1.0 : -1.0), b = w * t + (f.count > 1.5 ? 0.9 * v.z : 0.0);
+      vec3 air = f.at + vec3(vec2(cos(b), sin(b)) * r * exp(-off_ / 90.0) + ahead(f.seed * 2.4) * off_, f.more.w * (0.8 + 0.4 * u.z) + 0.05 * off_).xzy;
+      if (f.count > 1.5) air += vec3(v.x, 0.3 * v.y, v.z) * 7.0;
+      vec2 flee = spot.xz - uEye.xz;
+      float d = length(flee);
+      p = vec3(mix(p.xz, air.xz, a) + flee / max(d, 1.0) * 9.0 * a * (1.0 - a) * exp(-d * d / 400.0), mix(p.y, max(air.y, p.y), mix(a, sqrt(a), 0.6))).xzy;
+      gRest = 1.0 - smoothstep(0.0, 0.05, a);
+      gFear = 0.6 * a * exp(-off_ / 90.0);
     } else gRest = 1.0;
   }
   if (f.alarm > 0.0 && f.style < 7) {

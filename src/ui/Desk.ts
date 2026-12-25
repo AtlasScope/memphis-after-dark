@@ -79,7 +79,7 @@ export class Desk implements Panel {
   private skyAt = NaN
   private detail = h('section', { class: 'detail', 'aria-live': 'off' })
   private sends = h('ol', { class: 'sends' })
-  private sendsNote = h('p', { class: 'quiet' })
+  private sendsNote = h('p', { class: 'quiet' }, 'Nothing is being passed on right now. Close a bridge or raise the river and see what follows.')
   private place: Slider
   private volume: Slider
   private master: HTMLElement
@@ -347,7 +347,7 @@ export class Desk implements Panel {
     const next = all.filter((e) => e.ms > now).slice(0, 5)
     const past = all.filter((e) => e.ms <= now && !on.includes(e)).slice(-2)
     const shown = [...past, ...on, ...next].slice(0, 9)
-    setText(this.sendsNote, shown.length ? '' : 'Nothing is being passed on right now. Close a bridge or raise the river and see what follows.')
+    this.sendsNote.hidden = !!shown.length
     const key = shown.map((e) => `${e.id}${on.includes(e) ? '*' : ''}${e.title}${e.detail}`).join('|')
     if (key !== this.sendsFor) {
       this.sendsFor = key

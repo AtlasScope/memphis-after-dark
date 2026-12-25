@@ -185,6 +185,18 @@ void main() {
     s.albedo = mix(s.albedo * mix(1.0, tone, keep), vec3(0.70, 0.60, 0.50), joint);
     s.rough = 0.85;
   }
+  else if (mat == 14 && vUv.x > 1793.0) {
+    // The paving of Mud Island: small bricks of many firings, wine red, mauve and blue grey, in running bond. It follows the
+    // scene's axes, turned by twenty degrees, and fades to its mean before the bricks could flicker.
+    vec2 q = mat2(0.9397, -0.3420, 0.3420, 0.9397) * w.xz / vec2(0.205, 0.103);
+    float foot = max(max(fwidth(q.x), fwidth(q.y)), 1e-3), keep = saturate(1.6 - 1.3 * foot);
+    q.x += 0.5 * mod(floor(q.y), 2.0);
+    vec3 h = hash32(floor(q)), tint = h.x < 0.3 ? vec3(0.88, 1.0, 1.16) : mix(vec3(0.80, 0.70, 0.71), vec3(1.26, 1.14, 1.08), h.y);
+    vec2 f = abs(fract(q) - 0.5);
+    float joint = max(smoothstep(0.5 - 0.03 - 0.5 * foot, 0.5, f.x), smoothstep(0.5 - 0.05 - foot, 0.5, f.y));
+    s.albedo *= mix(vec3(1.0), tint * (0.9 + 0.2 * h.z) * (1.0 - 0.45 * joint), keep) * (0.84 + 0.32 * fbm(w.xz * 0.32));
+    s.rough = 0.85;
+  }
   else if (mat == 14 && vUv.x > 1536.0) {
     // Painted parts of the Pyramid in the light of coloured lamps: uv carries the hue, green to blue, and how strong.
     float k = vUv.y / 1024.0;
@@ -325,7 +337,7 @@ void main() {
           beam += LAMPS[i].z * exp(-0.5 * d * d - 0.46 * h / (1.0 + 0.03 * h)) * smoothstep(0.0, 0.7, h);
         }
         // Brushed steel seen almost edge on throws the light of the whole row forward, up to the top.
-        beam = beam * (1.0 + 2.7 * lip) + 0.9 * pow(1.0 - slant, 12.0) * exp((14.0 - z) / 150.0);
+        beam = beam * (1.0 + 2.7 * lip) + 0.9 * pow(max(1.0 - slant, 0.0), 12.0) * exp((14.0 - z) / 150.0);
         lit += beam * vec2(0.3 * (1.0 - blue), blue); // green looks as bright at a third of the power, and stays green
         lit += vec2(0.9, 0.3) * (0.06 * exp(-ridge / 3.0 + (24.0 - z) / 12.0) + 0.035 * exp(-ridge / 25.0));
         lit += vec2(0.3, 0.5) * exp(-16.0 * ridge * ridge) * smoothstep(18.0, 26.0, z);
@@ -448,7 +460,7 @@ void main() {
       // Where a stroke is thinner than a pixel it burns through, so that a sign still shines across the river.
       c *= L * uExposure;
       float m = max(c.r, max(c.g, c.b)) + 1e-6, pale = min(c.r, min(c.g, c.b)) / m;
-      float cap = mix(1.2, 3.2, pale) * max(1.0, pow(L * 3.0, 0.4)) * (1.0 + 3.0 * smoothstep(0.1, 1.5, max(px.x, px.y)));
+      float cap = mix(1.2, 3.2, pale) * max(1.0, pow(max(L * 3.0, 0.0), 0.4)) * (1.0 + 3.0 * smoothstep(0.1, 1.5, max(px.x, px.y)));
       c *= cap * (1.0 - exp(-m / cap)) / m;
       c += 0.35 * (mat3(1.115, -0.371, -0.166, -1.027, 0.553, -0.255, -0.087, -0.182, 0.421) * c);
       L = 1.0 / uExposure;

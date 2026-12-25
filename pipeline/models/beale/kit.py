@@ -13,7 +13,7 @@ import shapely
 from shapely import affinity
 
 import arch
-from mesh_format import BRICK, CONCRETE, FLATS, LAMP, MATTE, METAL, PAINT, STONE, WAREHOUSE, WITH_LAMPS, MeshBuilder, lettering
+from mesh_format import BRICK, CONCRETE, FLATS, LAMP, MATTE, METAL, PAINT, STONE, TURF, WAREHOUSE, WITH_LAMPS, MeshBuilder, lettering
 
 HERE = Path(__file__).resolve().parent
 SITES = json.loads((HERE / "sites.json").read_text())
@@ -694,6 +694,7 @@ def fence(b, block, pts, y=None, h=1.1, color=BLACK, posts=2.2, step=0.13):
 
 
 FLOORS = []  # what paved() has laid, for the light that falls on it
+HARD = []  # where no grass grows, for the map of ground materials
 
 
 class Laid:
@@ -755,6 +756,8 @@ def paved(b, block, area, height, step=1.5, color=(150, 146, 138), mat=CONCRETE,
     e, n = np.meshgrid(x, y)
     laid = Laid(x, y, block.floor.drape(e, n, [height(*q) for q in zip(e.ravel(), n.ravel())])[0])
     FLOORS.append((area, laid))
+    if mat != TURF:
+        HARD.append(area)
     laid.draw(b, area, lambda e, n, h: (e - block.origin[0], h, block.origin[1] - n), color, mat, turn)
 
 

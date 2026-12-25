@@ -2,10 +2,13 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test, vi } from 'vitest'
 import { City } from '../src/city/City'
 import { colossus1 } from '../src/city/power'
+import { powerChannel } from '../src/city/powerChannel'
 import { fillMissing } from '../src/city/provisional'
 import { CROSSINGS, blows, closings } from '../src/city/rail'
+import { railChannel } from '../src/city/railChannel'
+import { roadChannel } from '../src/city/road'
 import { flocksAt, passages } from '../src/city/nature'
-import { density } from '../src/city/people'
+import { density, rhythmChannel } from '../src/city/people'
 import { trolleyAt, trolleys } from '../src/city/trolley'
 import { fromLocal } from '../src/core/time'
 import { Conductor, type Cue } from '../src/sound/conductor'
@@ -17,8 +20,9 @@ import { chordAt, keyOf, moodOf, tones } from '../src/sound/harmony'
 import { LICKS } from '../src/sound/licks'
 import { Limiter } from '../src/sound/limiter'
 import { bearing, type Here } from '../src/sound/listener'
-import { SPEED_OF_SOUND, airCutoff, heard } from '../src/sound/loudness'
+import { Masking, SPEED_OF_SOUND, airCutoff, fall, heard } from '../src/sound/loudness'
 import { cook } from '../src/sound/recipes'
+import { DEFAULT_LEVERS } from '../src/city/levers'
 import { BEALE, toSegment, type Point } from '../src/sound/places'
 import { SHOES } from '../src/sound/synth/steps'
 import { footfalls, type Footfall } from '../src/sound/walkers'
@@ -29,11 +33,13 @@ import { bikeNight, playing } from '../src/sound/stages'
 import { LOOP_LUFS, loudness, midiHz, momentary, peakOf, type Clip } from '../src/sound/synth/core'
 import { barAfter, barAt, bpmAt, type Bar } from '../src/sound/tempo'
 import { trace } from '../src/sound/voices/mover'
+import { drawbars } from '../src/sound/voices/organ'
 import { wakeAt } from '../src/sound/voices/river'
 import { engineRoom } from '../src/sound/voices/tow'
 import { footing, shift } from '../src/sound/voices/wheels'
 import { leaving } from '../src/sound/voices/trolley'
 import { rejoice } from '../src/sound/voices/beale'
+import { DOCKS, FLARES, FURNACE, portDin } from '../src/sound/voices/port'
 import { RINK, aloft, applause, cheering, gatherings, murmur, skating } from '../src/sound/voices/evenings'
 import { talking } from '../src/sound/voices/flocks'
 import { splash } from '../src/sound/voices/fountains'
@@ -152,6 +158,33 @@ describe('the score', () => {
     expect(phrases({ hour: 23, crowd: 0.95 })).toBeGreaterThan(2 * phrases({ hour: 3, crowd: 0.02 }))
     // Even at its busiest it leaves room: a phrase in fewer than three bars out of four.
     expect(phrases({ hour: 23, crowd: 1 })).toBeLessThan(90)
+  })
+
+  test('tells the hours apart by what the real channels of the city say', () => {
+    const city = new City()
+    for (const c of [rhythmChannel(city), railChannel([]), roadChannel(city), powerChannel(city.levers)]) city.add(c)
+    const ears = new Ears({ ctx: { city }, followables: () => [], get: (name: string) => (name === 'air' ? {} : undefined) } as unknown as World)
+    const played = (from: number): Music[] => {
+      const out: Music[] = []
+      for (let bar = barAt(from); out.length < 48; bar = barAfter(bar)) out.push(compose(bar, ears.moment(bar, bar.start, bar.length)))
+      return out
+    }
+    const rush = played(fromLocal(2026, 10, 15, 17))
+    const night = played(fromLocal(2026, 10, 15, 3))
+    const saturday = played(fromLocal(2026, 10, 17, 22, 30))
+    const phrases = (list: Music[]): number => list.filter((x) => x.phrase).length
+    // Rush hour has every cymbal going, the small hours have none.
+    expect(count(rush, 'shaker')).toBeGreaterThan(300)
+    expect(count(rush, 'hat')).toBeGreaterThan(300)
+    expect(count(night, 'shaker')).toBe(0)
+    expect(count(night, 'hat')).toBeLessThan(20)
+    // Beale Street on a Saturday gives the guitar three times as much to say as a Thursday before dawn.
+    expect(phrases(saturday)).toBeGreaterThan(3 * phrases(night))
+    // The organ hums on a mild night and has its full voice in the heat.
+    const load = (...at: Parameters<typeof fromLocal>): number => city.channels.get('power')!.activity(fromLocal(...at))
+    expect(drawbars(load(2026, 4, 15, 3))[0]).toBeLessThan(0.4)
+    expect(drawbars(load(2026, 12, 25, 18))[0]).toBeGreaterThan(0.5)
+    expect(drawbars(load(2026, 7, 22, 16))[1]).toBeGreaterThan(0.95)
   })
 
   test('never leaves a guitar that plays alone silent for long, or asks it for two things at once', () => {
@@ -597,6 +630,7 @@ describe('listening to the city', () => {
     const street = (title: string, length: number) => kindOf(thing({ channel: 'road', title, length }))
     expect([street('Truck', 10), street('City bus', 12), street('Pickup truck', 5.9), street('Motorcycle', 2.3), street('Horse-drawn carriage', 6.4), street('Pedicab', 2.8)]).toEqual(['truck', 'truck', 'car', 'motorcycle', 'carriage', null])
     expect(kindOf(thing({ channel: 'power' }))).toBe(null)
+    expect(kindOf(thing({ id: 'people-main-7', channel: 'rhythm', title: 'Waiting for the trolley', length: 1.8 }))).toBe(null)
     // A line of geese is announced on the river's channel and is as long as a tug, but it has no engine.
     expect(kindOf(thing({ id: 'flock-snowGoose-20446-1-2', channel: 'river', title: 'Snow geese', length: 24 }))).toBe(null)
   })
@@ -907,6 +941,35 @@ describe('places with a sound of their own', () => {
     expect(din({ turbinesRunning: 20, demand: 400 }).turbines - din({ turbinesRunning: 10, demand: 200 }).turbines).toBeCloseTo(3.01, 2)
   })
 
+  test('the port is heard where it stands and when it works', () => {
+    const file = JSON.parse(readFileSync('public/data/models/industry.sites.json', 'utf8')) as Record<'flares' | 'docks', { name: string; kind: string; at: number[]; feeder: number; lamps: number[][]; spout: number[] | null }[]> & { furnace: { at: number[][]; feeder: number } }
+    const apart = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!)
+    FLARES.forEach((f, i) => expect(apart(f.at, file.flares[i]!.at)).toBeLessThan(20))
+    expect(apart(FURNACE.at, file.furnace.at[0]!)).toBeLessThan(30)
+    for (const d of DOCKS) {
+      const dock = file.docks[d.seed]!
+      expect(dock.kind).toBe(d.kind)
+      const [e, , n] = dock.spout ?? dock.lamps[0]!
+      expect(apart(d.at, [e!, 0, n!])).toBeLessThan(20)
+      expect(d.feeder).toBe(dock.feeder)
+    }
+    const l = DEFAULT_LEVERS
+    const monday = fromLocal(2026, 10, 12, 0)
+    const hours = (from: number, count: number, levers = l) => Array.from({ length: count * 12 }, (_, i) => portDin(from + i * 300000, levers))
+    // The furnace roars for more than half of a working night, and the elevator pours in the weeks of the harvest.
+    const night = hours(monday, 6)
+    expect(night.filter((d) => d.arc > 70).length / night.length).toBeGreaterThan(0.5)
+    expect(night.some((d) => d.arc === 0)).toBe(true)
+    expect(hours(monday, 24).some((d) => d.docks[0]! > 60)).toBe(true)
+    // At Christmas the mill and the docks rest, the refinery never does.
+    const feast = hours(fromLocal(2026, 12, 25, 0), 24)
+    expect(feast.every((d) => d.arc === 0 && d.docks.every((x) => x === 0) && d.refinery > 80)).toBe(true)
+    // Without power everything falls silent but the flares, which burn what the refinery still holds.
+    const dark = portDin(monday, { ...l, outage: 1 })
+    expect([dark.refinery, dark.arc, ...dark.docks]).toEqual([0, 0, 0, 0, 0, 0, 0])
+    dark.flares.forEach((x, i) => expect(x).toBeGreaterThan(portDin(monday, l).flares[i]! + 10))
+  })
+
   test('a fountain is heard from the benches around it, and not in a blackout', () => {
     const at = (east: number, north: number, outage = 0) => splash({ x: east, y: 28, z: -north, east, north, rightX: 1, rightZ: 0, aheadX: 0, aheadZ: -1, outage } as Here)
     // Where a visitor to Court Square is put down.
@@ -1040,7 +1103,7 @@ describe('evenings unlike the others', () => {
     ]
     const size = 1.04
     const gone = (s: number): number => 12 + 1.4 * s + 0.2 * Math.sin(s / 3)
-    // Somebody who walks past, somebody who stands, somebody far away, and a dog.
+    // Somebody who stands on a moving cart, somebody who walks beside it, somebody far away, and a dog.
     const w = blankWindow(1000, 4)
     w.n = 4
     for (let i = 0; i < 4; i++) {
@@ -1048,16 +1111,16 @@ describe('evenings unlike the others', () => {
       w.look[i * LOOK] = size
       w.look[i * LOOK + 6] = i === 3 ? 3 : 0
       w.who[i] = 70 + i
-      for (let k = 0; k < ACTS; k++) w.acts.set([k ? 1e9 : -1, i === 1 ? 0 : 1, 0, 0, 0], (i * ACTS + k) * ACT)
-      for (let s = -1; s < POINTS - 1; s++) w.points.set([(i === 2 ? 300 : -32) + gone(s), 0, 3, i === 1 ? 5 : gone(s), 0], (i * POINTS + s + 1) * POINT)
+      for (let k = 0; k < ACTS; k++) w.acts.set([k ? 1e9 : -1, i === 0 ? 0 : 1, 0, 0, 0], (i * ACTS + k) * ACT)
+      for (let s = -1; s < POINTS - 1; s++) w.points.set([(i === 2 ? 300 : -32) + gone(s), 0, 3, i === 0 ? 5 : gone(s), 0], (i * POINTS + s + 1) * POINT)
     }
     const listen = (tick: number): Footfall[] => {
       const out: Footfall[] = []
-      for (let t = 30000; t < 30030; t += tick) out.push(...footfalls({ window: w, clips }, t, t + tick, { x: 0, y: 1.7, z: 0 }, 25, 7))
+      for (let t = 30000; t < 30030; t += tick) out.push(...footfalls([{ window: w, clips }], t, t + tick, { x: 0, y: 1.7, z: 0 }, 25, 7))
       return out
     }
     const steps = listen(0.05)
-    expect([...new Set(steps.map((s) => s.who))]).toEqual([70])
+    expect([...new Set(steps.map((s) => s.who))]).toEqual([71])
     expect(Math.abs(steps.length - (2 * (gone(28) - gone(2))) / (1.5 * size))).toBeLessThan(2)
     steps.forEach((s, i) => {
       if (i) expect(s.step).toBe(steps[i - 1]!.step + 1)
@@ -1067,9 +1130,10 @@ describe('evenings unlike the others', () => {
     // None is lost or heard twice, however seldom one looks.
     const inner = (list: Footfall[]): number[] => list.filter((s) => s.t > 30003 && s.t < 30027).map((s) => s.step)
     for (const tick of [0.013, 0.37, 1.1]) expect(inner(listen(tick))).toEqual(inner(steps))
-    // Only the nearest, if there are many.
-    expect(footfalls({ window: w, clips }, 30010, 30011, { x: 300, y: 1.7, z: 0 }, 25, 7).every((s) => s.who === 72)).toBe(true)
-    expect(footfalls({ window: w, clips }, 30010, 30011, { x: 0, y: 1.7, z: 0 }, 25, 0)).toEqual([])
+    // Whoever stands there does not take the place of somebody who walks.
+    expect(footfalls([{ window: w, clips }], 30023, 30024, { x: 0, y: 1.7, z: 0 }, 25, 1).map((s) => s.who)).toContain(71)
+    expect(footfalls([{ window: w, clips }], 30010, 30011, { x: 300, y: 1.7, z: 0 }, 25, 7).every((s) => s.who === 72)).toBe(true)
+    expect(footfalls([{ window: w, clips }], 30010, 30011, { x: 0, y: 1.7, z: 0 }, 25, 0)).toEqual([])
   })
 
   test('blades are heard where and when people skate', () => {
@@ -1212,6 +1276,28 @@ describe('the switch', () => {
 })
 
 describe('levels', () => {
+  test('a bang close by covers the faint ones for a moment, and no longer', () => {
+    const m = new Masking()
+    expect(m.passes(80, 10, 12)).toBe(true)
+    expect(m.passes(60, 10.1, 12)).toBe(false)
+    expect(m.passes(72, 10.2, 12)).toBe(true)
+    expect(m.passes(60, 12.5, 12)).toBe(true)
+    // In a street of Midtown at the turn of the year hundreds go up. The loud ones all come through, and never too many at once.
+    const from = fromLocal(2027, 1, 1)
+    const heardAt = aloft(from, from + 60000)
+      .map((s) => {
+        const metres = Math.hypot(s.x - 4500, s.z - 2000)
+        return { at: s.ms / 1000 + metres / SPEED_OF_SOUND, level: fall(112 + 20 * Math.log10(s.inches / 4), metres) - metres / 170 }
+      })
+      .filter((s) => s.level > 31)
+      .sort((a, b) => a.at - b.at)
+    const ear = new Masking()
+    const kept = heardAt.filter((s) => ear.passes(s.level, s.at, 12))
+    expect(heardAt.length).toBeGreaterThan(1.6 * kept.length)
+    expect(kept.length).toBeGreaterThan(40)
+    expect(kept.filter((s) => s.level > 80).length).toBeGreaterThan(0.9 * heardAt.filter((s) => s.level > 80).length)
+  })
+
   test('louder in the street is louder in the headphones, and never too loud', () => {
     for (let l = 0; l < 130; l++) expect(heard(l + 1)).toBeGreaterThanOrEqual(heard(l))
     expect(heard(5)).toBe(0)
@@ -1258,7 +1344,7 @@ describe('levels', () => {
 describe('the workshop', () => {
   const finite = (c: Clip): boolean => c.channels.every((x) => x.every(Number.isFinite))
 
-  test.each(['wash', 'rain', 'wind', 'mains', 'tyres', 'streetcar', 'turbines', 'fans', 'cheer', 'skates', 'siren', 'crickets', 'katydids', 'combs', 'toads', 'pebbles', 'cicadas', 'crossing', 'fountain', 'motorcycle', 'bikes'] as const)('makes a loop of %s that closes without a seam and is as loud as the others', (name) => {
+  test.each(['wash', 'rain', 'wind', 'mains', 'tyres', 'streetcar', 'turbines', 'fans', 'refinery', 'flare', 'arc', 'pour', 'cheer', 'skates', 'siren', 'crickets', 'katydids', 'combs', 'toads', 'pebbles', 'cicadas', 'crossing', 'fountain', 'motorcycle', 'bikes'] as const)('makes a loop of %s that closes without a seam and is as loud as the others', (name) => {
     const c = cook('loop', { name }, 48000)
     expect(finite(c)).toBe(true)
     expect(Math.abs(loudness(c.channels, c.rate) - LOOP_LUFS)).toBeLessThan(0.6)

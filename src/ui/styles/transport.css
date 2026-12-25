@@ -105,7 +105,6 @@
 }
 
 .clock-time small {
-  margin-left: 0.22em;
   font-size: var(--l);
   font-weight: 500;
 }
@@ -255,9 +254,10 @@
   clip-path: inset(0 calc(100% - var(--x, 0px)) 0 0);
 }
 
+/* Its flag begins right below the hours, so that it never covers one. */
 .tape-head {
   left: 0;
-  top: 0.75rem;
+  top: 0.96rem;
   bottom: 0;
   width: 2px;
   margin-left: -1px;

@@ -77,9 +77,15 @@ void main() {
   bool dog = (marks & 3) == 3;
 
   if (dog) {
-    float coat = vnoise(p.zy * 9.0 + seed * 50.0);
-    c = mix(c, vSecond.rgb, smoothstep(0.45, 0.55, coat) * step(0.4, seed));
-    float nose = blob(p.zy - vec2(-0.565, 0.655), vec2(0.014, 0.013)), look = blob(vec2(abs(p.x) - 0.034, p.y - 0.702), vec2(0.009)) * step(p.z, -0.40);
+    // One in three is patched, one in three has a dark back, the rest are of one colour; belly, chest and paws are paler
+    float coat = vnoise(p.zy * 9.0 + seed * 50.0), kind = fract(seed * 3.0 + 0.17);
+    float pale = max(smoothstep(0.43, 0.36, p.y) * smoothstep(0.3, 0.22, abs(p.z)) * step(0.29, p.y), max(smoothstep(0.09, 0.05, p.y), smoothstep(-0.46, -0.5, p.z) * smoothstep(0.68, 0.66, p.y)));
+    if (seed < 0.33) c = mix(c, vSecond.rgb, smoothstep(0.45, 0.55, coat));
+    else if (seed < 0.6) c *= mix(1.0, 0.3, smoothstep(0.44, 0.52, p.y + 0.05 * coat) * step(-0.3, p.z));
+    c = mix(c, c * 1.5 + 0.03, pale * kind);
+    // Ears hang beside the skull
+    c *= 1.0 - 0.45 * smoothstep(0.058, 0.07, abs(p.x)) * step(0.63, p.y) * smoothstep(-0.40, -0.385, p.z);
+    float nose = blob(p.zy - vec2(-0.552, 0.67), vec2(0.014, 0.012)), look = blob(vec2(abs(p.x) - 0.045, p.y - 0.726), vec2(0.009)) * step(p.z, -0.39);
     c = mix(c, vec3(0.008), clamp(nose + look, 0.0, 1.0) * seen(0.02, px));
     c *= 0.86 + 0.28 * vnoise(vec2(p.x * 160.0 + p.z * 40.0, p.y * 30.0 + p.z * 90.0));
     s.rough = 0.75;
@@ -96,7 +102,7 @@ void main() {
         c = mix(c, c * vec3(0.86, 0.56, 0.55), lips * 0.75 * seen(0.018, px));
         float hollow = blob(q - vec2(abs(eye.x), eye.y + 0.003), vec2(0.021, 0.013));
         c *= 1.0 - 0.3 * hollow * seen(0.03, px);
-        vec2 b = q - vec2(abs(eye.x) + 0.002, eye.y + 0.0225 - 5.0 * pow(q.x - abs(eye.x) - 0.006, 2.0));
+        vec2 b = q - vec2(abs(eye.x) + 0.002, eye.y + 0.0225 - 5.0 * squared(q.x - abs(eye.x) - 0.006));
         c = mix(c, vSecond.rgb, blob(b, vec2(0.019, 0.0042)) * 0.8 * close);
         if ((marks & 8) != 0) {
           // Beard: jaw, chin and upper lip, soft at its edge
@@ -177,7 +183,7 @@ void main() {
     } else c *= 0.7 + 0.6 * paint;
     // The weave shows from close by
     c *= 1.0 + (hash12(floor(p.xy * 900.0) + floor(p.z * 900.0)) - 0.5) * 0.12 * seen(0.003, px);
-    float edge = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    float edge = pow(1.0 - saturate(dot(N, V)), 3.0);
     c *= 1.0 + 0.7 * edge; // fibres stand up along the outline and catch light from behind
   }
   s.albedo = c * mix(1.0, 0.78, uWet * step(2.0, float(zone)));

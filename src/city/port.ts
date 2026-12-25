@@ -7,7 +7,7 @@
  */
 import { clamp, lerp, saturate, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
-import { localHour, zoneOffset } from '../core/time'
+import { zoneOffset } from '../core/time'
 import type { Levers } from './levers'
 import type { Basis } from './types'
 
@@ -34,8 +34,21 @@ export const BEHIND = {
   },
 } as const satisfies Record<string, { basis: Basis; note: string }>
 
+const offsets = new Map<number, number>()
+/** Milliseconds on the clock of Memphis. It changes against UTC on the hour at most, and asking the calendar is slow: so answers are kept. */
+function local(ms: number): number {
+  const hour = Math.floor(ms / 3600000)
+  let o = offsets.get(hour)
+  if (o === undefined) {
+    if (offsets.size > 400) offsets.clear()
+    o = zoneOffset(hour * 3600000)
+    offsets.set(hour, o)
+  }
+  return ms + o
+}
+
 /** Days since 1970 on the calendar of Memphis. */
-const dayNumber = (ms: number) => Math.floor((ms + zoneOffset(ms)) / 1000 / DAY)
+const dayNumber = (ms: number) => Math.floor(local(ms) / 1000 / DAY)
 /** 0 = Sunday. */
 const weekday = (day: number) => (day + 4) % 7
 
@@ -44,11 +57,11 @@ const weekday = (day: number) => (day + 4) % 7
  * stand still. That they rest is assumed; the railways publish no hours for it.
  */
 export function holiday(ms: number): boolean {
-  const local = new Date(ms + zoneOffset(ms))
+  const now = new Date(local(ms))
   // From 20:00 the hours count for the next day, until 06:00 for the one before.
-  const h = local.getUTCHours()
+  const h = now.getUTCHours()
   const rests = (shift: number) => {
-    const d = new Date(local.getTime() + shift * DAY * 1000)
+    const d = new Date(now.getTime() + shift * DAY * 1000)
     const m = d.getUTCMonth()
     const n = d.getUTCDate()
     return (m === 11 && n === 25) || (m === 0 && n === 1) || (m === 10 && d.getUTCDay() === 4 && n > 21 && n < 29)
@@ -87,12 +100,12 @@ const TURN: Record<Trade, readonly [work: number, pause: number, share: number]>
 export function openHours(kind: Trade, ms: number): boolean {
   if (kind === 'liquid') return true
   if (holiday(ms)) return false
-  const local = new Date(ms + zoneOffset(ms))
-  const h = local.getUTCHours() + local.getUTCMinutes() / 60
-  const day = local.getUTCDay()
+  const now = new Date(local(ms))
+  const h = now.getUTCHours() + now.getUTCMinutes() / 60
+  const day = now.getUTCDay()
   if (kind === 'grain') {
     // Corn and soybeans come in from the middle of September; then the elevators load day and night.
-    const date = (local.getUTCMonth() + 1) * 100 + local.getUTCDate()
+    const date = (now.getUTCMonth() + 1) * 100 + now.getUTCDate()
     if (date >= 915 && date <= 1130) return day !== 0 || h >= 12
     return day !== 0 && h >= 6 && h < (day === 6 ? 14 : 19)
   }
@@ -145,7 +158,7 @@ export function flameAt(stack: number, ms: number, power = true): number {
     if (hash01(d, stack, 91) > UPSETS) continue
     const from = (d + hash01(d, stack, 92)) * DAY
     const lasts = lerp(1.5, 7, hash01(d, stack, 93)) * HOUR
-    const now = (ms + zoneOffset(ms)) / 1000 - from
+    const now = local(ms) / 1000 - from
     if (now < 0 || now > lasts) continue
     const size = lerp(7, 17, hash01(d, stack, 94))
     length += size * smoothstep(0, 400, now) * (1 - smoothstep(lasts - 2400, lasts, now)) * lerp(0.75, 1.1, breath)
@@ -167,12 +180,12 @@ const TAP = 55 * 60
 
 /** What the arc furnace of the steel mill on Paul R. Lowry Road does. */
 export function furnaceAt(ms: number, power = true): Heat {
-  const local = (ms + zoneOffset(ms)) / 1000
-  const day = Math.floor(local / DAY)
-  const h = (local - day * DAY) / HOUR
+  const now = local(ms) / 1000
+  const day = Math.floor(now / DAY)
+  const h = (now - day * DAY) / HOUR
   // Wednesday is the day for repairs.
   if (!power || holiday(ms) || (weekday(day) === 3 && h >= 6 && h < 20)) return { arc: 0, glow: 0 }
-  const s = local % TAP
+  const s = now % TAP
   const m = s / 60
   const between = (a: number, b: number) => smoothstep(a, a + 0.25, m) * (1 - smoothstep(b - 0.2, b, m))
   // Two baskets of scrap. The arc bores into each of them with a roar, then burns calmly under the foaming slag.
@@ -195,8 +208,8 @@ export interface Crane {
   /** Half way between its rails, and the height of the ground there. */
   middle: number
   y: number
-  /** Boxes it handles: index in the yard's list, place, place on a chassis in the truck lane, height of its roof in the stack. */
-  jobs: readonly (readonly [box: number, t: number, s: number, laneT: number, laneS: number, roof: number])[]
+  /** Boxes it handles: index in the yard's list; place in the stack and on a chassis in the truck lane, each with the height of the roof there. */
+  jobs: readonly (readonly [box: number, t: number, s: number, h: number, laneT: number, laneS: number, laneH: number])[]
 }
 
 export interface Lift {
@@ -211,9 +224,8 @@ export interface Lift {
   busy: boolean
 }
 
-/** Height of the spreader on the way, and of the roof of a box on a chassis. */
+/** Height of the spreader on the way, above the ground under the crane. */
 export const HIGH = 15.6
-export const ON_CHASSIS = 4.1
 
 /** Seconds of one move, and of the wait after each round. */
 const MOVE = 190
@@ -221,7 +233,7 @@ const WAIT = 160
 
 /** Share of the cranes at work at an hour: the yard never closes, and is busiest when trains must leave in the evening. */
 export function yardActivity(ms: number): number {
-  const h = localHour(ms)
+  const h = ((local(ms) / 1000) % DAY) / HOUR
   const share = h < 5 ? 0.45 : h < 10 ? 0.85 : h < 16 ? 0.7 : h < 22 ? 0.9 : 0.6
   const d = weekday(dayNumber(ms))
   return d === 0 || d === 6 ? share * 0.65 : share
@@ -260,7 +272,7 @@ export function craneAt(crane: Crane, index: number, ms: number, levers: Readonl
   const done = (1 << k) - 1
   const place = (job: number, lane: boolean): readonly [t: number, s: number, h: number] => {
     const j = crane.jobs[job]!
-    return lane ? [j[3], j[4], ON_CHASSIS] : [j[1], j[2], j[5]]
+    return lane ? [j[4], j[5], j[6]] : [j[1], j[2], j[3]]
   }
   const [at0, as0, ah] = place(k, back)
   const [bt, bs, bh] = place(k, !back)

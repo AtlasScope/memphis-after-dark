@@ -5,7 +5,7 @@
 import { DataTexture, FloatType, GLSL3, Group, NearestFilter, RGBAFormat, ShaderMaterial, Vector2, Vector3 } from 'three'
 import type { Levers } from '../../city/levers'
 import { belongs, globals, SURFACE } from '../../render/globals'
-import { farOf, headingOf, slopeOf, STALL_WIDTH, useOf, USES, type Stalls } from '../../workers/traffic.stalls'
+import { atKerb, farOf, headingOf, slopeOf, STALL_WIDTH, useOf, USES, wide, type Stalls } from '../../workers/traffic.stalls'
 import { STILL_TEXELS, type Bodies, type Cell } from './Bodies'
 import type { Scene } from './Core'
 import { Listed } from './Listed'
@@ -14,6 +14,12 @@ import { TONES, type Tones } from './tones'
 import find from '../../render/shaders/traffic.park.glsl?raw'
 import boxVert from '../../render/shaders/traffic.box.vert.glsl?raw'
 import boxFrag from '../../render/shaders/traffic.box.frag.glsl?raw'
+
+/** Metres from the camera within which one could see that tyres float over the ground or sink into it. */
+const FEET = 90
+/** Half the distance between the axles and between the wheels of a car. */
+const BASE = 1.38
+const TRACK = 0.8
 
 export interface ParkedDrawing {
   /** Metres from the camera within which cars have bodies, within which boxes, and within which a roof. */
@@ -45,6 +51,8 @@ export class Parked {
     private readonly bodies: Bodies,
     private readonly tones: Tones,
     private readonly o: ParkedDrawing,
+    /** Height of the ground as it is drawn: east, north. */
+    private readonly ground: () => ((east: number, north: number) => number) | null,
   ) {
     this.stall = new Int32Array(bodies.o.still)
     const stalls = new DataTexture(s.data as Float32Array<ArrayBuffer>, STALL_WIDTH, s.data.length / 4 / STALL_WIDTH, RGBAFormat, FloatType)
@@ -171,11 +179,11 @@ export class Parked {
     const { s, from, tones } = this
     const { car, shown } = stay
     let x = s.data[i * 4]!
-    const y = s.data[i * 4 + 1]!
+    let y = s.data[i * 4 + 1]!
     let z = s.data[i * 4 + 2]!
     let heading = headingOf(code)
     let slope = slopeOf(code)
-    if (((car >>> 12) & 7) === 0) {
+    if (((car >>> 12) & 7) === 0 && !atKerb(code)) {
       heading += Math.PI
       slope = -slope
     }
@@ -184,7 +192,26 @@ export class Parked {
     x += Math.sin(heading) * along + Math.cos(heading) * aside
     z += -Math.cos(heading) * along + Math.sin(heading) * aside
     heading += ((car >>> 27) / 31 - 0.5) * 0.05
-    if (Math.hypot(x - from.x, y - from.y, z - from.z) >= this.o.near) return false
+    const d = Math.hypot(x - from.x, y - from.y, z - from.z)
+    if (d >= this.o.near) return false
+    let lean = 0
+    const under = d < FEET + 10 && wide(x, z) ? this.ground() : null
+    if (under) {
+      // Outside downtown the car parks are part of the terrain. Decks of garages lie far above it and keep their own height
+      const fx = Math.sin(heading)
+      const fz = -Math.cos(heading)
+      const front = under(x + fx * BASE, -(z + fz * BASE))
+      const rear = under(x - fx * BASE, -(z - fz * BASE))
+      const on = (front + rear) / 2
+      if (Math.abs(on - y) < 0.8) {
+        const right = under(x - fz * TRACK, -(z + fx * TRACK))
+        const left = under(x + fz * TRACK, -(z - fx * TRACK))
+        const near = Math.min(1, Math.max(0, (FEET + 10 - d) / 20))
+        y += (on - y) * near
+        slope = Math.min(0.15, Math.max(-0.15, (front - rear) / (2 * BASE))) * near
+        lean = Math.min(0.15, Math.max(-0.15, (left - right) / (2 * TRACK))) * near
+      }
+    }
     if (shown < 1) this.fading = true
     const model = tones.cars[car & 63]!
     let k = slot * STILL_TEXELS * 4
@@ -193,7 +220,7 @@ export class Parked {
     out[k++] = z
     out[k++] = heading
     out[k++] = Math.atan(slope)
-    out[k++] = 0
+    out[k++] = Math.atan(lean)
     out[k++] = 0
     out[k++] = 0
     out[k++] = tones.paints[model * TONES + ((car >>> 6) & 63)]!

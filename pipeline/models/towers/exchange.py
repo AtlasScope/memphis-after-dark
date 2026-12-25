@@ -7,12 +7,12 @@ import numpy as np
 import shapely
 
 from arch import arch_shape, cut_wall, equipment
-from mesh_format import BRICK, CONCRETE, FLATS, GLASS, OFFICE, PAINT, STONE
+from mesh_format import BRICK, CONCRETE, FLATS, GLASS, METAL, OFFICE, PAINT, STONE
 
 from .parts import Site, deck, tip, urn
 
 BROWN, SPANDREL, TERRA, BASE, WHITE = (146, 123, 109), (131, 111, 98), (232, 226, 210), (224, 216, 198), (236, 238, 236)
-COPPER, DARK, STUCCO = (128, 184, 164), (52, 92, 84), (232, 230, 222)
+COPPER, DARK, STUCCO, ROOF = (128, 184, 164), (52, 92, 84), (232, 230, 222), (222, 219, 214)
 # The two strips of worn copper on the river side, from north to south, as in the drone photograph of February 2026.
 WORN = (
     [(121, 168, 145), (144, 162, 147), (136, 143, 135), (135, 150, 136), (108, 108, 104), (115, 116, 107), (118, 114, 114), (98, 98, 95),
@@ -207,7 +207,7 @@ def mansard(b, fine, s, v0, v1, g, dormers):
         w.plate(fine, shapely.Polygon([(-0.55, 0.1), (-0.3, -0.12), (0, 0.02), (0.3, -0.12), (0.55, 0.1), (0.25, 0.12), (0, 0.26), (-0.25, 0.12)]), 0.2, 0.28, at=[(k, z1 - 0.1) for k in x], color=(150, 200, 180), mat=PAINT)
         urn(b, s.at(*a, z0 - 0.1), 1.1, 0.28, (118, 172, 152), mat=PAINT)
         urn(b, s.at(*p, z1 + 0.2), 1.0, 0.24, (118, 172, 152), mat=PAINT)
-    deck(b, s, ring(head), z1 + 0.2, color=(148, 146, 140))
+    deck(b, s, ring(head), z1 + 0.2, color=ROOF)
     for side, centres in dormers.items():
         w = s.faces(*foot)[side]
         for k, c in enumerate(centres):
@@ -332,16 +332,22 @@ def roofs(b, fine, s):
     brick, white = dict(color=(150, 142, 134), mat=BRICK), dict(color=(222, 222, 218), mat=PAINT)
     ring = [(U0, V0), (U1, V0), (U1, V1), (U0, V1)]
     deck(b, s, ring, 66.6, color=(130, 128, 122))
-    deck(b, s, [(U0, COURT[0] - 0.4), (9.9, COURT[0] - 0.4), (9.9, 8.4), (U0, 8.4)], 70.3, color=(176, 174, 168))
+    # Everything up here is white and nearly bare: laser returns of 2011 and 2017, aerial image of June 2025.
+    brown = dict(color=(150, 112, 94), mat=METAL)
+    deck(b, s, [(U0, COURT[0] - 0.4), (9.9, COURT[0] - 0.4), (9.9, 8.4), (U0, 8.4)], 70.3, color=ROOF)
     s.box(b, -5.5, -9.6, 2.2, 9.4, 70.3, 76.1, **white)  # links the two mansards
-    s.box(b, -10.0, -3.0, -6.4, 2.2, 70.3, 74.2, color=(196, 194, 190), mat=PAINT)
-    s.box(b, -7.8, 3.6, -5.5, 7.6, 70.3, 74.5, color=(196, 194, 190), mat=PAINT)
+    for u in (-5.5, 1.95):
+        s.box(b, u - 0.04, -9.6, u + 0.29, 9.4, 76.1, 76.5, **brown)
+    east = s.face((2.2, -9.4), (2.2, 9.4))
+    east.boxes(b, [(v + 9.4 - 0.32, v + 9.4 + 0.32, 73.1, 74.1, 0, 0.03) for v in (-6.2, -3.7, -1.4, 0.9, 3.2, 5.4, 7.9)], skip="BLRT", color=(58, 60, 60), mat=PAINT)
+    unit = dict(color=(206, 210, 208), mat=PAINT)
+    s.box(b, -10.0, -1.6, -6.9, 2.8, 70.3, 74.25, **unit)
+    b.lathe([(1.25, 0), (1.25, 0.12), (1.1, 0.12), (1.1, 0.02), (0.0, 0.02)], center=s.at(-8.4, 0.6, 74.25), sides=16, color=(70, 76, 78), mat=PAINT)
+    s.box(b, -8.0, 4.5, -5.5, 8.4, 70.3, 74.65, **unit)
+    s.box(b, -12.0, 6.5, -9.0, 8.4, 70.3, 74.0, **white)
     s.box(b, 9.2, -8.6, 9.88, 8.4, 70.3, 71.2, **white)
-    for u, v in ((-3.6, 3.0), (-1.0, 3.4), (-3.0, -2.4), (0.6, -3.0)):
-        s.box(fine, u - 0.8, v - 0.7, u + 0.8, v + 0.7, 76.1, 77.2, color=(226, 228, 228), mat=PAINT)
-    equipment(fine, s.rect(3, -8, 9, 8), s.y(70.3), seed=19, density=2.2, big=False)
-    for u, v in ((-4.0, -15.0), (3.0, -14.2), (-3.2, 15.2), (4.1, 14.0)):  # vents on the mansards
-        fine.lathe([(0.3, 0), (0.3, 0.7), (0.45, 0.8), (0.0, 1.05)], center=s.at(u, v, 75.95), sides=10, color=(170, 172, 170), mat=PAINT)
+    s.box(b, 9.16, -8.6, 9.93, 8.4, 71.2, 71.32, **brown)
+    b.tube([s.at(-7.4, 12.0, 75.9), s.at(-7.4, 12.0, 78.0)], 0.1, sides=6, color=(170, 172, 170), mat=PAINT)
 
 
 def base(b, fine, s, g):

@@ -10,8 +10,8 @@ from .kit import *
 
 TURN = 24.3
 W = Frame(464.2, 466.95, TURN)  # u along the north-west front, v to the north-north-west
-GREEN, FASCIA = (170, 186, 160), (228, 230, 224)
-BRICK = (150, 78, 62)
+GREEN, FASCIA = (178, 184, 170), (222, 224, 218)  # both checked against the photograph
+BRICK = (150, 104, 92)
 Y = lambda z: z - NAVD
 roofing = dict(color=GREEN, mat=CORRUGATED)
 trim = dict(color=FASCIA, mat=PAINT)

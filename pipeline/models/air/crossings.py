@@ -23,6 +23,10 @@ ALONG = (MOUTHS[1] - MOUTHS[0]) / LONG
 RIGHT = np.array([ALONG[1], -ALONG[0]])  # to the south
 CUT = 28.0  # beyond the edges of the cut, metres from the middle of the road
 ROOM = 15.6  # from the middle to the inner walls; the outer lanes end at 13.9
+# The two roadways cross the tunnel a little aslant (pipeline/roads). Hence, metres right of the middle at its western and its
+# eastern mouth: how far the raised walks reach out from the outer walls, and the kerbs from the wall between the roadways.
+WALKS = {-1: (-15.52, -14.2), 1: (14.25, 14.25)}
+KERBS = {-1: (-3.9, -2.48), 1: (1.32, 2.65)}
 FLOOR, CEILING = 19.8, 25.4
 
 # Decks, corners from the north-west clockwise, and the lines on which columns stand: beside the lanes and between them.
@@ -169,16 +173,24 @@ def tube(b, see):
             face(b, [(on(a, v), FLOOR - 0.6), (on(c, v), FLOOR - 0.6), (on(c, v), CEILING), (on(a, v), CEILING)], color=PALE, light=np.array([la * 0.45, lc * 0.45, lc, la]), ao=np.array([oa, oc, oc, oa]), **kw)
         for v0, v1 in ((-ROOM, -0.5), (0.5, ROOM)):
             face(b, [(on(s0, v0), CEILING), (on(s1, v0), CEILING), (on(s1, v1), CEILING), (on(s0, v1), CEILING)], color=DUSK, light=np.array([l0, l1, l1, l0]) * 0.4, ao=np.array([o0, o1, o1, o0]) * 0.6, **kw)
-        # Raised walks along the outer walls.
+        # Raised walks along the outer walls, and a kerb on both sides of the one in the middle: without it one would see the
+        # ground there, which wears the grass of the aerial picture.
         for way in (-1, 1):
-            p, q, r = way * (ROOM - 1.35), way * ROOM, FLOOR + 0.8
-            a, c, la, lc, oa, oc = (s0, s1, l0, l1, o0, o1) if way < 0 else (s1, s0, l1, l0, o1, o0)
-            lit, open_ = np.array([la, lc, lc, la]), np.array([oa, oc, oc, oa])
-            face(b, [(on(a, p), FLOOR - 0.3), (on(c, p), FLOOR - 0.3), (on(c, p), r), (on(a, p), r)], color=PALE, light=lit * 0.7, ao=open_, **kw)
-            face(b, [(on(a, p), r), (on(c, p), r), (on(c, q), r), (on(a, q), r)], color=DUSK, light=lit * 0.8, ao=open_, **kw)
+            for edge, q, r, turned in ((WALKS[way], way * ROOM, FLOOR + 0.8, way > 0), (KERBS[way], way * 0.5, FLOOR + 0.3, way < 0)):
+                a, c, la, lc, oa, oc = (s1, s0, l1, l0, o1, o0) if turned else (s0, s1, l0, l1, o0, o1)
+                p0, p1 = (on(s, np.interp(s, (0, LONG), edge)) for s in (a, c))
+                lit, open_ = np.array([la, lc, lc, la]), np.array([oa, oc, oc, oa])
+                face(b, [(p0, FLOOR - 0.6), (p1, FLOOR - 0.6), (p1, r), (p0, r)], color=PALE, light=lit * 0.7, ao=open_, **kw)
+                face(b, [(p0, r), (p1, r), (on(c, q), r), (on(a, q), r)], color=DUSK, light=lit * 0.8, ao=open_, **kw)
         if k % 2 == 0:
             for v in (-12.2, -4.6, 4.6, 12.2):
                 b.box(up(on((s0 + s1) / 2 + LONG / n / 2, v) - AT, CEILING - 0.12), (1.5, 0.14, 0.34), yaw=np.arctan2(-ALONG[1], ALONG[0]), color=(255, 246, 226), mat=LAMP, light=2.2, prog=ALWAYS, skip=("+y",))
+    # What of the walks and kerbs shows at the mouths.
+    for way in (-1, 1):
+        for edge, q, r in ((WALKS[way], way * ROOM, FLOOR + 0.8), (KERBS[way], way * 0.5, FLOOR + 0.3)):
+            for s, p in zip((0.0, LONG), edge):
+                v0, v1 = sorted((p, q), reverse=s > 0)
+                face(b, [(on(s, v0), FLOOR - 0.6), (on(s, v1), FLOOR - 0.6), (on(s, v1), r), (on(s, v0), r)], color=PALE, mat=CONCRETE)
 
 
 def cover(b, see):

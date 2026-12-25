@@ -397,7 +397,7 @@ def stands(S):
     low1 = [(18.9, 15.4), (28.4, 20.0), (36.2, 17.3)]
     canopy(21.0, 37.4, [(o, y) for o, y in high])
     canopy(37.4, 66.5, low3)
-    canopy(66.5, S2 - 5.5, [(12.6, 21.2), (27.0, 20.1), (34.5, 18.0)], 3.2)
+    canopy(66.5, S2 - 5.5, [(12.6, 21.2), (27.0, 20.1), (36.4, 17.2)], 3.2)
     canopy(S2 - 5.5, S2 + 47.6, low1)
     canopy(S2 + 47.6, S2 + 65.8, [(13.0, 21.1), (27.8, 20.0), (36.8, 17.6)])
 
@@ -456,6 +456,12 @@ def outside(S):
     pavilion(S, (19.6, -74, 27.4, -66), 18.6, tall, 0.58)
     pavilion(S, (27.4, -71.4, 37, -62.6), 16.9, [(0.8, 3.8), (5.2, 9.4), (11.0, 14.6)], 0.6)
     pavilion(S, (37, -73.2, 45.2, -61), 18.6, tall, 0.62)
+    # Flat roofs that close the corners between the towers and the round roof
+    flat = Polygon(rect(-65, -72.3, -44, -60)).difference(shapely.Point(TURN).buffer(RADIUS + 36.2))
+    lid(b, flat, 16.9, color=ROOFING, mat=PAINT)
+    lid(b, flat, 16.5, down=True, color=(52, 66, 64), ao=0.5)
+    S.face((-65, -72.3), (-44, -72.3)).plane(16.4, 16.95, color=GREEN, mat=PAINT)
+    solid(b, rect(20, -66.4, 27.8, -61.4), 8.0, 16.9, color=WALL, mat=BRICK, top_kw=dict(color=(112, 116, 118), mat=MATTE))
     # Upper terrace in right field, open to the sky
     tier(b, S2 + 66, S2 + 82.6, [(19, 8.3), (28.6, 8.3)], color=(150, 146, 136), mat=CONCRETE)
     railing(d, [(*bowl(S2 + 82.5, o), 8.3) for o in (15, 28.5)], 1.05, 2.0, "rails", DARK)

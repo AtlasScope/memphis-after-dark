@@ -84,6 +84,7 @@ export class LampPosts {
   private models: (Model | null)[]
   private byName = new Map<string, Model>()
   private wood: Model | null
+  private roof: Model | null
   private extras: readonly Extra[] = []
   private data: MeshData
   private at = new Vector3(1e9, 0, 0)
@@ -104,6 +105,7 @@ export class LampPosts {
   ) {
     const get = (name: string) => (bundle.has(name) && TALL.has(name) === o.tall ? open(bundle.get(name)!) : null)
     this.wood = get('cobra_wood')
+    this.roof = get('canopy_roof')
     this.models = kinds.map((k) => (k.name === 'yard' ? this.wood : get(k.name)))
     if (!o.tall) for (const name of ['holiday_tree', 'stage']) if (bundle.has(name)) this.byName.set(name, open(bundle.get(name)!))
     const n = o.corners
@@ -162,7 +164,9 @@ export class LampPosts {
   /** The model for a number in `found`: lamps count from 0, extras from -1 downwards. */
   private modelOf(i: number): Model {
     if (i < 0) return this.byName.get(this.extras[-1 - i]!.name)!
-    return this.lamps.flags[i]! & 2 && this.wood ? this.wood : this.models[this.lamps.kind[i]!]!
+    const { flags, kind } = this.lamps
+    const other = !(flags[i]! & 2) ? null : this.kinds[kind[i]!]!.name === 'canopy' ? this.roof : this.wood
+    return other ?? this.models[kind[i]!]!
   }
 
   private fill(): void {

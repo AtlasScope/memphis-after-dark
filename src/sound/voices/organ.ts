@@ -2,6 +2,7 @@
  * POWER in the band: a tonewheel organ through a rotating speaker. Three keys, nine drawbars in three groups that open
  * with the load on the grid. Without mains the wheels run down and the pitch sinks with them.
  */
+import { smoothstep } from '../../core/math'
 import type { Hold } from '../score'
 import { midiHz, rng } from '../synth/core'
 import { Dial } from '../graph'
@@ -131,13 +132,9 @@ export class Organ {
 
   /** Continuous state: load 0..1 pulls the drawbars, power 0..1 turns the wheels, and a full room gets the fast rotor at the peak of a chorus. */
   set(load: number, power: number, fast: boolean, now: number): void {
-    const open = (a: number, b: number): number => {
-      const t = Math.min(1, Math.max(0, (load - a) / (b - a)))
-      return t * t * (3 - 2 * t)
-    }
-    // Between a mild night and a winter evening the load on the grid nearly doubles. The organ goes from a hum to a full voice.
-    this.bars[1]!.to(DRAWN[1] * (0.1 + 0.9 * open(0.36, 0.74)), now)
-    this.bars[2]!.to(DRAWN[2] * open(0.48, 0.9), now)
+    const [second, third] = drawbars(load)
+    this.bars[1]!.to(DRAWN[1] * second, now)
+    this.bars[2]!.to(DRAWN[2] * third, now)
     this.mains.to(power, now, power > this.mains.value ? 1.4 : 0.9)
     this.wheelDial.to(power > 0.5 ? -40 * (1 - power) : -1900 * (1 - power), now, power > 0.5 ? 0.7 : 1.5)
     for (const d of this.rotors.horn) d.to(fast ? 6.7 : 0.8, now)
@@ -170,6 +167,11 @@ export class Organ {
       k.midi = next
     }
   }
+}
+
+/** How far the two upper drawbars are out, 0..1. Between a mild night and a July afternoon the load on the grid triples, and the organ goes from a hum to a full voice. */
+export function drawbars(load: number): [second: number, third: number] {
+  return [0.1 + 0.9 * smoothstep(0.26, 0.56, load), smoothstep(0.36, 0.85, load)]
 }
 
 /** Detune is followed in steps of 128 samples where the browser allows it: far cheaper, and nobody can hear the steps. */

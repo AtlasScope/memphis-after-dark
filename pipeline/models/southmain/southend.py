@@ -430,70 +430,127 @@ def stpaul(p):
     p.place(ring, 13.3, basis="measured")
 
 
-def south_line_block(p, c, turn, seed):
-    """One block of 37 by 24 metres: pale clapboard, dark gabled bays at the corners and the middle, white balconies."""
+def south_line_block(p, c, turn, dormers):
+    """One block of 37 by 23 metres: a dark wing with a roof of its own across each end, pale clapboard between them, white porches.
+
+    u runs along the block. The porches stand as the survey shows them, four on each side; the end at +u may have dormers."""
     F = Frame(*c, turn)
-    put = lambda q: tuple(F(*q))
-    pale, dark, white = dict(color=(172, 168, 158), mat=WOOD), dict(color=(62, 62, 64), mat=WOOD), paint(212, 212, 208)
+    put = lambda u, v: tuple(F(u, v))
+    P = lambda u, v, h: up(put(u, v), h)
+    pale, dark, white = dict(color=(172, 168, 158), mat=WOOD), dict(color=(66, 62, 59), mat=WOOD), paint(212, 212, 208)
     shingle = dict(color=(104, 108, 114), mat=MATTE)
     y = p.low(*c)
-    H, W, D = y + 10.3, 37.4, 21.6
-    win = dict(w=1.9, h=1.65, recess=0.06, mull=(0.95, 0.83), bar=0.09, frame=(214, 214, 210), use=FLATS, blinds=0.45)
-    body_ = [(-W / 2, -D / 2), (W / 2, -D / 2), (W / 2, D / 2), (-W / 2, D / 2)]
-    for i, (a, b) in enumerate(zip(body_, body_[1:] + body_[:1])):
-        f = p.face(put(a), put(b))
-        f.wall(0, f.L, y - 1.2, y + 0.6, 0.0, **pale)
-        f.win(0, f.L, y + 0.6, H - 0.4, 3, 10 if i % 2 == 0 else 6, win, **(pale if i % 2 == 0 else dark))
-        f.wall(0, f.L, H - 0.4, H, 0.0, **white)
-    # Main roof along the block with dark gables at both ends.
-    ridge = H + 3.6
-    P = lambda u, v, h: up(put((u, v)), h)
-    e = 0.5
-    quads(p.b, [[P(-W / 2 - e, -D / 2 - e, H - 0.1), P(W / 2 + e, -D / 2 - e, H - 0.1), P(W / 2 + e, 0, ridge), P(-W / 2 - e, 0, ridge)], [P(W / 2 + e, D / 2 + e, H - 0.1), P(-W / 2 - e, D / 2 + e, H - 0.1), P(-W / 2 - e, 0, ridge), P(W / 2 + e, 0, ridge)]], **shingle)
-    for i in (-1, 1):
-        t = [P(i * W / 2, -i * D / 2, H), P(i * W / 2, i * D / 2, H), P(i * W / 2, 0, ridge)]
-        p.b.flat(t, [(0, 1, 2)], **dark)
-        for a, b in (((-D / 2 - e, H - 0.25), (0, ridge - 0.1)), ((0, ridge - 0.1), (D / 2 + e, H - 0.25))):
-            p.b.beam(P(i * (W / 2 + e), *a), P(i * (W / 2 + e), *b), 0.1, 0.32, **white)
-    # Bays with gables of their own, white corner boards; decks between them.
-    for i in (-1, 1):
-        bays_ = (-14.8, 0.0, 14.8)
-        for m in bays_:
-            a, b = put((m - i * -3.3, i * (D / 2 + 1.4))), put((m + i * -3.3, i * (D / 2 + 1.4)))
-            f = p.face(a, b) if i > 0 else p.face(put((m - 3.3, -(D / 2 + 1.4))), put((m + 3.3, -(D / 2 + 1.4))))
-            f.wall(0, f.L, y - 1.2, y + 0.6, 0.0, **dark)
-            f.win(0, f.L, y + 0.6, H - 0.4, 3, 2, win | dict(w=1.35, mull=(0.0, 0.83)), **dark)
-            f.wall(0, f.L, H - 0.4, H, 0.0, **dark)
-            f.blocks([(0, f.L, y - 1.2, H)], 0.0, -1.4, faces="lr", **dark)
-            f.blocks([(0, 0.14, y - 1.0, H), (f.L - 0.14, f.L, y - 1.0, H)], 0.03, -0.12, faces="flr", fine=True, **white)
-            top = H + 3.3
-            q = lambda s, h, o: f.at(s, h, o)
-            quads(p.b, [[q(-e, H - 0.3, 0.45), q(f.L / 2, top, 0.45), q(f.L / 2, top, -8.0), q(-e, H - 0.3, -2.0)], [q(f.L / 2, top, 0.45), q(f.L + e, H - 0.3, 0.45), q(f.L + e, H - 0.3, -2.0), q(f.L / 2, top, -8.0)]], **shingle)
-            p.b.flat([q(0, H, 0.0), q(f.L, H, 0.0), q(f.L / 2, top - 0.15, 0.0)], [(0, 1, 2)], **dark)
-            for s0, s1, h0, h1 in ((-e, f.L / 2, H - 0.4, top - 0.1), (f.L / 2, f.L + e, top - 0.1, H - 0.4)):
-                p.b.beam(q(s0, h0, 0.42), q(s1, h1, 0.42), 0.08, 0.3, **white)
-            f.blocks([(f.L / 2 - 0.3, f.L / 2 + 0.3, H + 0.7, H + 1.7)], 0.05, faces="flrtb", fine=True, **white)
-        for m in (-7.4, 7.4):
-            f = p.face(put((m + 3.6, D / 2)), put((m - 3.6, D / 2))) if i > 0 else p.face(put((m - 3.6, -D / 2)), put((m + 3.6, -D / 2)))
-            for k in range(3):
-                balcony(f, 1.6, 5.6, y + 0.65 + 3.08 * k, 1.5, white, white, "bars", posts=white)
-            f.blocks([(1.5, 5.7, H - 0.45, H - 0.25)], 1.7, 0.0, faces="flrtb", **white)
+    eave, ridge, cross = y + 10.2, y + 13.55, y + 14.3
+    E, A, M, W, D, o = 18.7, 9.2, 13.7, 11.5, 10.9, 0.5  # end wall, inner side and ridge of a wing; half its width, half the middle's; eaves
+    h0, st = y + 0.5, 3.1
+    h1 = h0 + 3 * st
+    sash = dict(w=0.95, h=1.95, recess=0.06, mull=(0, 0.98), bar=0.07, frame=(214, 214, 210), use=FLATS, blinds=0.45)
+    pair, glazed, small = sash | dict(w=1.95, mull=(0.98, 0.98)), sash | dict(w=1.9, h=2.25, lift=-0.2, mull=(0.95, 0)), sash | dict(w=0.5, h=0.95, mull=(0, 0))
+
+    def boards(f, parts, look, s1=None):
+        """Clapboard with columns of windows: parts [(middle, half of the column, window)...]."""
+        s, s1 = 0.0, f.L if s1 is None else s1
+        f.wall(0, s1, y - 1.2, h0, 0.0, **look)
+        f.wall(0, s1, h1, eave, 0.0, **look)
+        for m, w, win in sorted(parts, key=lambda q: q[0]):
+            if m - w > s + 0.01:
+                f.wall(s, m - w, h0, h1, 0.0, **look)
+            f.win(m - w, m + w, h0, h1, 3, 1, win, **look)
+            s = m + w
+        if s1 > s + 0.01:
+            f.wall(s, s1, h0, h1, 0.0, **look)
+
+    def eaves(f, s0, s1):
+        f.blocks([(s0, s1, eave - 0.3, eave - 0.04)], o, 0.0, faces="flrb", **white)
+
+    for k in (-1, 1):
+        def side(u0, u1, v):
+            f = p.face(put(u0, k * v), put(u1, k * v)) if k < 0 else p.face(put(u1, k * v), put(u0, k * v))
+            return f, (lambda u: u - u0) if k < 0 else (lambda u: u1 - u)
+
+        porches = []
+        f, at = side(-A, A, D)
+        boards(f, [(at(6.2), 1.1, pair), (at(1.0), 1.1, glazed), (at(-3.2), 1.1, pair), (at(-7.0), 1.1, glazed)], pale)
+        eaves(f, 0, f.L)
+        porches += [(f, at(1.0)), (f, at(-7.0))]
+        for u0, u1, singles, porch in ((A, E, (17.2, 15.3), 12.2), (-E, -A, (-11.2, -13.1), -16.4)):
+            f, at = side(u0, u1, W)
+            boards(f, [(at(u), 0.75, sash) for u in singles] + [(at(porch), 1.1, glazed)], dark)
+            porches.append((f, at(porch)))
+            top = at(np.sign(u0 + u1) * M)
+            h = [eave + (0.33 if abs(f_ - at(np.sign(u0 + u1) * E)) < 0.01 else 0.36) for f_ in (0.0, f.L)]
+            f.b.flat([f.at(0, eave), f.at(f.L, eave), f.at(f.L, h[1]), f.at(top, cross - 0.08), f.at(0, h[0])], [(0, 1, 2, 3, 4)], **dark)
+            f.blocks([(top - 0.2, top + 0.2, eave + 1.0, eave + 2.1), (0, 0.14, y - 1.0, eave), (f.L - 0.14, f.L, y - 1.0, eave)], 0.04, faces="flrtb", **white)
+            e = np.sign(u0 + u1)
+            a, b = (put(e * A, k * W), put(e * A, k * D))
+            r = p.face(a, b) if e * k > 0 else p.face(b, a)
+            r.wall(0, r.L, y - 1.2, eave + 0.4, 0.0, **dark)
+        for f, m in porches:
+            for j in range(3):
+                balcony(f, m - 1.9, m + 1.9, h0 + st * j - 0.05, 1.7, white, white, "bars", posts=white)
+            f.blocks([(m - 2.05, m + 2.05, h1 + 0.06, h1 + 0.32)], 1.95, 0.0, faces="flrtb", **white)
+    for e in (-1, 1):
+        f = p.face(put(e * E, -e * W), put(e * E, e * W))
+        for s in (0.0, f.L - 5.4):
+            boards(f.sub(s, s + 5.4), [((1.5 if s == 0 else 3.9), 0.75, sash), ((3.5 if s == 0 else 1.9), 0.75, sash)], dark)
+        g = f.sub(5.4, f.L - 5.4, -0.35)
+        boards(g, [(2.1, 0.5, small)], pale, 4.6)
+        q = f.sub(5.4 + 7.6, f.L - 5.4, -0.35)
+        boards(q, [(q.L - 2.1, 0.5, small)], pale)
+        opened(g, [(4.9, 7.3, y - 0.3, eave - 0.5)], y - 1.2, eave, 1.2, s0=4.6, s1=7.6, **pale)
+        g.wall(4.9, 7.3, y - 0.3, eave - 0.5, -1.2, ao=0.5, **pale)
+        f.blocks([(5.32, 5.5, y - 1.0, eave), (f.L - 5.5, f.L - 5.32, y - 1.0, eave), (0, 0.14, y - 1.0, eave), (f.L - 0.14, f.L, y - 1.0, eave)], 0.05, -0.36, faces="flr", **white)
+        eaves(f, -o, f.L + o)
+
+    def slope(u0, a, u1, b, v0, v1, look, down=False):
+        q = [P(u0, v0, a), P(u1, v0, b), P(u1, v1, b), P(u0, v1, a)]
+        p.b.flat(q[::-1] if down else q, [(0, 1, 2, 3)], **look)
+
+    lo = eave - 0.05
+    p.b.flat([P(-M, -D - o, lo), P(M, -D - o, lo), P(M, 0, ridge), P(-M, 0, ridge)], [(0, 1, 2, 3)], **shingle)
+    p.b.flat([P(M, D + o, lo), P(-M, D + o, lo), P(-M, 0, ridge), P(M, 0, ridge)], [(0, 1, 2, 3)], **shingle)
+    V = W + o
+    for u0, a, u1, b in ((A - o, lo, M, cross), (M, cross, E + o, lo), (-E - o, lo, -M, cross), (-M, cross, -A + o, lo)):
+        slope(u0, a, u1, b, -V, V, shingle)
+        for k in (-1, 1):
+            slope(u0, a - 0.06, u1, b - 0.06, *sorted((k * W, k * V)), white | dict(ao=0.6), down=True)
+            p.b.beam(P(u0, k * V, a - 0.12), P(u1, k * V, b - 0.12), 0.08, 0.32, **white)
+    for v in (-8.2, -3.8, 3.8, 8.2) if dormers else ():
+        u, back, foot, top = 17.7, 14.7, eave + 1.05, y + 13.3
+        g = p.face(put(u, v - 0.95), put(u, v + 0.95))
+        g.wall(0, 1.9, foot - 0.2, top, 0.0, **white)
+        g.blocks([(0.42, 1.48, foot + 0.45, top - 0.45)], 0.03, faces="flrtb", fine=True, **paint(170, 174, 176))
+        p.b.flat([P(back, v - 0.95, top + 0.2), P(u, v - 0.95, foot), P(u, v - 0.95, top)], [(0, 1, 2)], **dark)
+        p.b.flat([P(u, v + 0.95, top), P(u, v + 0.95, foot), P(back, v + 0.95, top + 0.2)], [(0, 1, 2)], **dark)
+        p.b.flat([P(back, v - 1.15, top + 0.24), P(u + 0.25, v - 1.15, top + 0.06), P(u + 0.25, v + 1.15, top + 0.06), P(back, v + 1.15, top + 0.24)], [(0, 1, 2, 3)], **white)
+        g.blocks([(-0.2, 2.1, top - 0.1, top + 0.06)], 0.25, 0.0, faces="flrb", **white)
 
 
 @landmark("south_line", "bluffs")
 def south_line(p):
-    """Four of the six blocks between Front Street and the tracks, and the sign wall."""
-    for k, (e, n, turn) in enumerate(((-54.7, -1543.2, 90.0), (-20.6, -1536.0, 0.0), (-55.8, -1586.6, 90.0), (-44.6, -1636.6, 0.0), (-45.0, -1676.6, 0.0), (-58.4, -1713.0, 90.0))):
+    """The six blocks between Front Street and the tracks, the pool between two of them and the sign wall beside it."""
+    for k, (e, n, turn, dormers) in enumerate(((-54.2, -1543.2, 90, True), (-20.0, -1536.0, 0, False), (-55.2, -1586.8, -90, True), (-44.4, -1636.4, 180, True), (-44.9, -1677.2, 180, True), (-58.2, -1712.9, 90, False))):
         c = p.local(e, n)
-        south_line_block(p, c, turn, k)
-        a, b = (12.4, 19.2) if turn else (19.2, 12.4)
-        p.place(rect(c[0] - a, c[1] - b, c[0] + a, c[1] + b), p.low(*c) + 13.9, id="south_line" if not k else f"south_line_{k + 1}", basis="measured")
-    q = p.local(-72.5, -1521.0)
-    s = p.face((q[0], q[1] + 2.4), (q[0], q[1] - 2.4))
-    y = s.low(2.4)
-    s.blocks([(0, 4.8, y - 0.5, y + 1.75)], 0.2, -0.2, faces="flrt", **brick(196, 190, 178))
-    s.text("SOUTH LINE", 2.4, y + 0.95, 0.42, 0.23, "poiret-one", weight=400, fine=True, color=(40, 42, 44), mat=PAINT, depth=0.04, curve=3)
-    s.text("CENTRAL STATION", 2.4, y + 0.5, 0.2, 0.22, "josefin-sans", fine=True, color=(40, 42, 44), mat=PAINT, depth=0.02, curve=2)
+        south_line_block(p, c, turn, dormers)
+        a, b = (12.0, 19.2) if turn % 180 else (19.2, 12.0)
+        p.place(rect(c[0] - a, c[1] - b, c[0] + a, c[1] + b), p.low(*c) + 14.4, id="south_line" if not k else f"south_line_{k + 1}", basis="measured")
+    deck, pool = [rect(*p.local(*a), *p.local(*b)) for a, b in (((-53.7, -1662.4), (-24.4, -1652.6)), ((-51.2, -1660.5), (-28.0, -1654.4)))]
+    y = max(p.low(*q) for q in deck) + 0.05
+    lid(p.b, deck, y, holes=[pool], color=(140, 104, 86), mat=BRICK)
+    lid(p.b, pool, y - 0.02, color=(84, 168, 180), mat=POOL)
+    for a, c in zip(pool, np.roll(pool, -1, 0)):
+        p.face(a, c).blocks([(0, float(np.hypot(*np.subtract(a, c))), y - 0.02, y + 0.06)], 0.4, 0.0, faces="flrt", color=(176, 172, 162), mat=CONCRETE)
+    railing(p.d, [(*p.local(-64.0, n), p.low(*p.local(-64.0, n))) for n in (-1649.6, -1656.0, -1663.4)], 1.5, 2.4, "bars", (26, 28, 30))
+    q = p.local(-66.6, -1655.0)
+    s = p.face((q[0], q[1] + 2.15), (q[0], q[1] - 2.15))
+    y = s.low(2.15)
+    s.blocks([(0, 4.3, y - 0.5, y + 1.7)], 0.3, -0.3, faces="flrt", **brick(196, 190, 178))
+    s.b.box(up(s.plan(2.15, 0.0), y + 1.76), (0.72, 0.12, 4.46), 0.0, **stone(196, 190, 178))
+    r = p.face(s.plan(4.3, -0.3), s.plan(0, -0.3))
+    r.wall(0, 4.3, y - 0.5, y + 1.7, **brick(196, 190, 178))
+    s.blocks([(0.55, 3.75, y + 0.74, y + 0.8)], 0.34, 0.3, faces="flrtb", fine=True, color=(40, 42, 44), mat=PAINT)
+    s.text("CENTRAL STATION", 2.15, y + 0.42, 0.2, 0.31, "poiret-one", weight=400, fine=True, color=(40, 42, 44), mat=PAINT, depth=0.02, curve=3)
+    s.text("SOUTH LINE", 2.15, y + 0.92, 0.48, 0.31, "poiret-one", weight=400, fine=True, color=(40, 42, 44), mat=PAINT, depth=0.04, curve=3)
 
 
 @landmark("wiseacre", "lorraine")

@@ -36,7 +36,7 @@ void main() {
     middle += off;
     middle.y += 0.3 * a;
     middle.xz += uGale * (0.85 + 0.35 * h.y) * a;
-    size = s.reach * (0.26 + 0.24 * h.y) * (1.0 - exp(-2.6 * a)) + 1.6 * pow(a, 0.8);
+    size = s.reach * (0.26 + 0.24 * h.y) * (1.0 - exp(-2.6 * a)) + 1.6 * pow(max(a, 0.0), 0.8);
     float thick = s.kind == 9 ? 0.5 : s.kind == 11 ? 0.42 : 0.3;
     float cover = thick * s.smoke * smoothstep(0.0, 0.7, a) * exp(-a / 24.0) * (1.0 - smoothstep(52.0, 74.0, a));
     vec3 eye = uCam - middle;
@@ -50,7 +50,8 @@ void main() {
       if (uFlareAt[i].w <= 0.0) continue;
       vec3 to = uFlareAt[i].xyz - middle;
       float r2 = dot(to, to) + size * size * 0.6;
-      vec3 E = uFlareColor[i] * uFlareAt[i].w / r2;
+      // Burning metal gives white light as well as the color of its salt
+      vec3 E = mix(vec3(luma(uFlareColor[i])), uFlareColor[i], 0.62) * uFlareAt[i].w / r2;
       // Light that comes from behind shines through thin smoke all the better
       E *= 0.75 + 0.5 * saturate(-dot(normalize(to), eye));
       light += E * 0.075;
@@ -59,7 +60,7 @@ void main() {
     vToward /= max(luma(light) / 0.075, 1e-9);
     vec3 night = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.24 + cityGlowAt(middle.xz) * uExposure * 0.7;
     // Even in a finale it keeps its folds instead of burning out
-    light *= uExposure / (1.0 + 0.4 * luma(light) * uExposure);
+    light *= uExposure / (1.0 + 0.85 * luma(light) * uExposure);
     vTint = vec4(applyAtmosphere(light + night, middle), cover);
     gone = gone || cover < 0.004;
   }

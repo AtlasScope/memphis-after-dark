@@ -28,7 +28,8 @@ void main() {
   float f = bump(vAcross.x), pair = bump((abs(vAcross.x) - 0.7) / 0.28) / 0.56;
   if (many < 1.0) f = mix(f, pair, two) * along(vLane, vRun.z);
   if (many > 0.0) {
-    float cell = (vAcross.x + 1.0) * 13.0, own = hash(floor(cell) + 61.0 * vLane);
+    // The same threads everywhere, so that they run on from a lane through a junction into the next one
+    float cell = (vAcross.x + 1.0) * 13.0, own = hash(floor(cell) + 7.0);
     f = mix(f, pair * own * own * 3.0 * bump((fract(cell) - 0.5) / 0.3) / 0.3 * along(own, min(1.0, vRun.z * 1.5)), many);
   }
   outColor = vec4(min(vL * f, vec3(6000.0)), 0.0);

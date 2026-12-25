@@ -310,7 +310,7 @@ def _front(p):
     S.wall(0, L, 19.35, 20.7, **WALL)
     S.run([(0, 0), (0.17, 0.07), (0.17, 0.17), (0, 0.26)], 19.27, caps=False, **TRIM)
     S.blocks([(0, L, 20.36, 20.46)], 0.1, 0.0, faces="ftb", **TRIM)
-    S.blocks([(0, L, 20.52, 20.72)], 0.17, -0.85, faces="ftb", **TRIM)
+    S.blocks([(0, L, 20.52, 20.72)], 0.17, -0.85, faces="ftbi", **TRIM)
     STAR.press(d, S, [m + x for x in (-5.72, -4.74, -3.76, -1.83, -0.82, 0.82, 1.83, 3.76, 4.74, 5.72)], 20.03, 0.0)
     p.face((-1.6, FRONT + 0.72), (-14.9, FRONT + 0.72)).wall(0, L, 15.0, 20.7, **tone(WALL, 0.92))
     for s in (m - 2.695, m + 2.695):
@@ -396,7 +396,7 @@ def _transept(p, u0, u1, v0, v1, end):
     f.blocks([(0, L, 15.2, 17.0)], 0.0, -0.85, faces="lr", **WALL)
     f.blocks([(q - 0.06, r + 0.06, h - 0.02, h + 0.16) for q, r, h in levels], 0.1, -0.95, faces="flrtbi", **TRIM)
     for e in (-1, 1):
-        b.beam(f.at(s + e * 0.45, 18.1, 0.05), f.at(s + e * 3.45, 15.0, 0.05), 0.12, 0.16, up=(0, 1, 0), **TRIM)
+        b.beam(f.at(s + e * 0.45, 18.1, 0.05), f.at(s + e * 3.45, 15.0, 0.05), 0.12, 0.16, up=(0, 1, 0), caps=True, **TRIM)
     DROP.press(p.d, f, [s + e * x for e in (-1, 1) for x in (1.25, 1.9, 2.55)], [18.15, 17.05, 16.5] * 2)
     cross(b, tuple(f.at(s, 19.36, -0.42)), 1.2, TRIM, 0.62, 0.15, f.t)
     # Broad corner piers, drawn in once half way up.

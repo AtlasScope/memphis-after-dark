@@ -8,6 +8,7 @@ import { airBrake, bikes, compressor, engine, motorcycle, streetcar, type Engine
 import { guitar, type GuitarNote, type GuitarTone } from './synth/guitar'
 import { clack, crossingBell, crossingCall, fogSignal, gong, hoof, rolling, squeal, steel } from './synth/iron'
 import { brushSwirl, brushTap, hat, hatFoot, kick, rim, shaker } from './synth/kit'
+import { arc, flare, pour, refinery } from './synth/port'
 import { room, type Room } from './synth/rooms'
 import { bell, siren } from './synth/signals'
 import { step, type Shoe } from './synth/steps'
@@ -82,6 +83,10 @@ const LOOPS = {
   spray: [spray, 32000],
   turbines: [turbines, 16000],
   fans: [fans, 16000],
+  refinery: [refinery, 16000],
+  flare: [flare, 16000],
+  arc: [arc, 12000],
+  pour: [pour, 24000],
   crowd: [crowd, 16000],
   cheer: [cheer, 16000],
   skates: [skates, 24000],

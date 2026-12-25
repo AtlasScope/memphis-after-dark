@@ -142,7 +142,7 @@ void main() {
   vec3 through = mix(vec3(1.0), vec3(0.95, 1.0, 0.62), woods * (1.0 - uSeason.y)); // daylight below a roof of leaves
   // What hides the sky is lit itself. The ground counts that too, and without it herbs would stand out black against it.
   vec3 day = 0.35 * skyIrradiance(vec3(0.0, 1.0, 0.0)) + uKeyColor * uCloudShadow * uExposure * (0.19 * length(uKeyDir.xz) + 0.25 * max(uKeyDir.y, 0.0));
-  vE = (skyIrradiance(nrm) * lm.b + vec3(0.17, 0.165, 0.12) * day * (1.0 - lm.b)) / PI * root * through + (lm.r * uLampLevel * uLampColor + lm.g * uWarmLevel * vec3(1.0, 0.78, 0.52)) * on * mix(0.7, 1.0, root);
+  vE = (skyIrradiance(nrm) * lm.b + vec3(0.17, 0.165, 0.12) * day * (1.0 - lm.b)) / PI * root * through + burstsOn(w) * lm.b * root + (lm.r * uLampLevel * uLampColor + lm.g * uWarmLevel * vec3(1.0, 0.78, 0.52)) * on * mix(0.7, 1.0, root);
   vSun = uKeyColor.g > 0.0 ? uKeyColor * uCloudShadow * keyShadow(w + uKeyDir * 0.06, vec3(0.0, 1.0, 0.0)) * uExposure / PI * root : vec3(0.0);
   vL = vec4(uKeyDir, leaf ? max(dot(nrm, uKeyDir), 0.0) : mix(0.62, 1.0, max(uKeyDir.y, 0.0)) * 0.72 + 0.5 * pow(max(dot(-view, uKeyDir), 0.0), 3.0));
   // Over sixty metres the air hardly matters; the lens over one channel does.

@@ -109,9 +109,10 @@ class Kerbs:
         return d, to
 
 
-def settle(t, kind, street, kerbs, walls, rails, water):
+def settle(t, kind, street, kerbs, walls, rails, water, only=None):
     """Moves posts to where they can stand. `t` is the table of lamps, `kind` its kinds by name, `street` those that belong
-    to a street. Returns the table without the lamps for which there is no place, and what happened, in words."""
+    to a street. Returns the table without the lamps for which there is no place, and what happened, in words. `only` picks
+    out posts that are known to stand on the ground: they keep clear of bridges as well."""
     # A post with two lamps is stored as two lamps back to back. The first leads.
     pair = np.flatnonzero(kind == "twin")
     _, first, of = np.unique(np.round(np.c_[t["e"][pair], t["n"][pair]], 2), axis=0, return_index=True, return_inverse=True)
@@ -119,20 +120,23 @@ def settle(t, kind, street, kerbs, walls, rails, water):
     lead[pair] = pair[first[of.ravel()]]
     own = ((t["flags"] & 9) == 0) & (lead == np.arange(len(kind)))
     post = own & np.isin(kind, ("cobra", "arterial", "highway", "highmast", "posttop", "acorn", "pendant", "teardrop", "twin", "shoebox", "mast", "path", "globe", "lantern", "yard"))
+    if only is not None:
+        post &= only
     xy = np.c_[t["e"], t["n"]].astype(np.float64)
     tree = dict(wall=shapely.STRtree(walls), rail=shapely.STRtree(rails), water=shapely.STRtree(water))
     said = []
 
     def taken(p, kerb, wall, rail):
         q, bad = shapely.points(p), np.zeros(len(p), bool)
-        for of, gap in ((kerbs.roads, kerb), (tree["wall"], wall), (tree["rail"], rail), (tree["water"], 0.0)):
+        decks = () if only is None else ((kerbs.decks, wall),)
+        for of, gap in ((kerbs.roads, kerb), (tree["wall"], wall), (tree["rail"], rail), (tree["water"], 0.0), *decks):
             if len(of.geometries):
                 bad[of.query(q, predicate="dwithin", distance=gap)[0]] = True
         return bad
 
     # Bridges first: their lamps stand on the parapet. What stands on a deck has nothing to do with the street below it.
     deck = np.zeros(len(xy), bool)
-    if len(kerbs.deck):
+    if len(kerbs.deck) and only is None:
         near = np.flatnonzero(post & np.isin(kind, street))
         deck[near[np.unique(kerbs.decks.query(shapely.points(xy[near]), predicate="dwithin", distance=3.0)[0])]] = True
 
@@ -176,6 +180,17 @@ def settle(t, kind, street, kerbs, walls, rails, water):
     t["e"], t["n"] = xy[lead, 0], xy[lead, 1]
     keep = ~np.isin(lead, gone)
     return {k: v[keep] for k, v in t.items()}, ", ".join(said)
+
+
+def below(t, kerbs):
+    """Which lamps stand beside or under a bridge and not on it: the deck hangs more than 2 m above their foot."""
+    out = np.zeros(len(t["e"]), bool)
+    if len(kerbs.deck):
+        xy = np.c_[t["e"], t["n"]].astype(np.float64)
+        near = np.unique(kerbs.decks.query(shapely.points(xy), predicate="dwithin", distance=3.0)[0])
+        far, k = cKDTree(kerbs.top[:, :2]).query(xy[near])
+        out[near] = (far < 45) & (kerbs.top[k, 2] > t["base"][near] + 2)
+    return out
 
 
 def parapet(e, n, kerbs, reach=4.0):

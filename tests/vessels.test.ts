@@ -7,13 +7,15 @@ import { M_BRIDGE_ROOM, riverChannel } from '../src/city/river'
 import { usualStage } from '../src/city/stage'
 import { formatDate, fromLocal, localHour } from '../src/core/time'
 import { berthAt, GANGWAY, landingAt } from '../src/sim/landing'
-import { fix, recordedAt, Traffic, waterShares, type Choice, type DayEntry, type DayFile, type RiverIndex } from '../src/sim/river'
+import { fix, recordedAt, Traffic, waterShares, type Boat, type Choice, type DayEntry, type DayFile, type RiverIndex } from '../src/sim/river'
 import { buildTow, PITCH } from '../src/sim/tow'
 import { decodeFleet } from '../src/workers/fleet.decode'
 import { Extras } from '../src/world/vessels/extras'
+import type { LightField, LightSpec } from '../src/render/Lights'
 import type { Fleet } from '../src/world/vessels/Fleet'
+import { running, type Duty } from '../src/world/vessels/lamps'
 import type { Names } from '../src/world/vessels/names'
-import type { Spot, Yard } from '../src/world/vessels/Yard'
+import type { Hull, Spot, Yard } from '../src/world/vessels/Yard'
 
 const data = (path: string) => readFileSync(new URL(`../public/data/${path}`, import.meta.url))
 let traffic: Traffic
@@ -26,6 +28,30 @@ beforeAll(() => {
 const choose = (ms: number, closed = false) => traffic.choose(ms, closed, openingMoment, usualStage)
 /** A moment of a recorded day itself. */
 const on = (entry: DayEntry, t: number): Choice => ({ entry, t, exact: true, loop: false, day: entry.day, water: entry.stage })
+
+/** An outline from above: its middle, heading, half length and half width. */
+type Box = readonly [e: number, n: number, h: number, l: number, w: number]
+
+/** How deep two outlines stand in each other, metres; negative while there is room between them. */
+function overlap(a: Box, b: Box): number {
+  let least = Infinity
+  for (const h of [a[2], a[2] + Math.PI / 2, b[2], b[2] + Math.PI / 2]) {
+    const reach = (x: Box) => x[3] * Math.abs(Math.cos(x[2] - h)) + x[4] * Math.abs(Math.sin(x[2] - h))
+    least = Math.min(least, reach(a) + reach(b) - Math.abs((b[0] - a[0]) * Math.sin(h) + (b[1] - a[1]) * Math.cos(h)))
+  }
+  return least
+}
+
+/** The boat, and her barges as one block. */
+function outlines({ raw, day, at, load }: Boat, stage: number): Box[] {
+  const model = traffic.index.models[raw.model]!
+  const [length, width] = [model.length * raw.scale, model.width * raw.scale]
+  const tow = load > 0.3 ? buildTow(raw, day.whole[day.vessels.indexOf(raw)]!, length, stage) : null
+  const place = (ahead: number, l: number, w: number): Box => [at.e + Math.sin(at.h) * ahead, at.n + Math.cos(at.h) * ahead, at.h, l, w]
+  const middle = model.antenna * raw.scale - length / 2
+  const boat = place(middle, length / 2, width / 2)
+  return tow ? [boat, place(middle + (length / 2 + tow.reach) / 2, (tow.reach - length / 2) / 2, tow.width / 2)] : [boat]
+}
 
 describe('the clock of the recorded river', () => {
   it('opens every December evening with the northbound tow below the M bridge', () => {
@@ -155,10 +181,48 @@ describe('the tracks', () => {
     expect(met).toBeGreaterThan(4)
   })
 
+  it('never lead through another boat or a moored fleet', () => {
+    const rafts = traffic.index.fleets.map(([, e, n, h, rows, abreast, kind]): Box => [e, n, (h * Math.PI) / 180, (rows * PITCH[kind][0]) / 2, (abreast * PITCH[kind][1]) / 2])
+    let met = 0
+    for (const day of traffic.days.values()) {
+      const { entry } = day
+      for (let t = 100; t < entry.span; t += 300) {
+        const all = traffic.boats(on(entry, t), entry.stage)!.map((boat) => ({ boat, boxes: outlines(boat, entry.stage) }))
+        all.forEach(({ boat, boxes }, i) => {
+          for (const other of all.slice(0, i)) {
+            if (other.boat.id === boat.id || Math.hypot(other.boat.at.e - boat.at.e, other.boat.at.n - boat.at.n) > 1200) continue
+            for (const a of boxes) for (const b of other.boxes) expect(overlap(a, b), `${boat.raw.name} and ${other.boat.raw.name} on ${entry.day} at ${t}`).toBeLessThan(2.5)
+            met++
+          }
+          for (const raft of rafts) if (Math.hypot(raft[0] - boat.at.e, raft[1] - boat.at.n) < 900) for (const a of boxes) expect(overlap(a, raft), `${boat.raw.name} in a fleet on ${entry.day} at ${t}`).toBeLessThan(2.5)
+        })
+      }
+    }
+    expect(met).toBeGreaterThan(5000)
+  }, 120000)
+
+  it('close when the recorded day starts again: nobody jumps, and nobody is there twice', () => {
+    for (const { entry } of traffic.days.values()) {
+      const was = new Map<string, Boat>()
+      for (let t = -400; t <= 400; t += 4) {
+        const now = traffic.boats({ entry, t: t + entry.span, exact: false, loop: true, day: '2026-01-01', water: entry.stage }, entry.stage)!.filter((b) => b.fade > 0.05)
+        expect(new Set(now.map((b) => b.id)).size, `${entry.day}, ${t} s from noon`).toBe(now.length)
+        for (const b of now) {
+          const before = was.get(b.id)
+          if (!before) continue
+          const [far, fast] = [Math.hypot(b.at.e - before.at.e, b.at.n - before.at.n), Math.max(Math.hypot(b.at.ve, b.at.vn), Math.hypot(before.at.ve, before.at.vn))]
+          expect(far, `${b.raw.name} on ${entry.day}, ${t} s from noon`).toBeLessThan(fast * 6 + 3)
+        }
+        was.clear()
+        for (const b of now) was.set(b.id, b)
+      }
+    }
+  }, 60000)
+
   it('keep clear of the bridge piers at every stage', () => {
     const { piers } = traffic.index
     let checked = 0
-    for (const stage of [-8, 13.5, 25, 41]) {
+    for (const stage of [-12, -8, 13.5, 25, 41]) {
       const day = traffic.days.get('2024-12-24')!
       day.vessels.forEach((raw, k) => {
         if (!raw.way || raw.kind !== 'towboat') return
@@ -349,6 +413,21 @@ describe('tows', () => {
     expect(tow.reach).toBeGreaterThan(440)
   })
 
+  it('name every corner barge that is missing, so that the water is not white where no hull is', () => {
+    let missing = 0
+    for (const day of traffic.days.values())
+      day.vessels.forEach((raw, k) => {
+        const tow = buildTow(raw, k, 49, day.entry.stage)
+        if (!tow) return
+        const there = (row: number, column: number) => tow.barges.some((b) => b.row === row && b.column === column)
+        const corners = [there(tow.rows - 1, 0), there(tow.rows - 1, tow.abreast - 1), there(0, 0), there(0, tow.abreast - 1)]
+        expect(tow.gaps, raw.name).toBe(corners.reduce((sum, is, i) => sum + (is ? 0 : 2 ** i), 0))
+        expect(tow.barges.length).toBe(tow.rows * tow.abreast - corners.filter((is) => !is).length)
+        missing += corners.filter((is) => !is).length
+      })
+    expect(missing).toBeGreaterThan(3)
+  })
+
   it('never pull a boat far from her recorded path when nobody sent their size', () => {
     for (const day of traffic.days.values()) for (const v of day.vessels) if (v.tow?.basis === 'rule') expect(v.moved, `${v.name} on ${day.entry.day}`).toBeLessThan(85)
   })
@@ -359,6 +438,47 @@ describe('tows', () => {
       const tow = raw.tow && buildTow(raw, k, 49, -9)
       if (tow) expect(tow.rows * tow.abreast).toBeLessThanOrEqual(30)
     })
+  })
+})
+
+describe('the lights of a boat under way', () => {
+  const info = { marks: { side: [4, 6, 9], stern: [0, -20, 5], mast: [0, 5, 12] } } as unknown as Parameters<typeof running>[3]
+  const spot: Spot = { x: 0, y: 0, z: 0, h: 0, sin: 0, cos: 1 } // bound north, so ahead is -z and starboard +x
+  const shown = (duty: Duty, tow: Hull['tow'] = null, length = 49): LightSpec[] => {
+    const out: LightSpec[] = []
+    running({ add: (l: LightSpec) => out.push(l) } as unknown as LightField, { raw: { scale: 1 }, tow, length, seed: 5 } as Hull, spot, info, duty, 1, 1)
+    return out
+  }
+  const colour = ({ color: [r, g, b] }: LightSpec) => (r > 0.8 && g > 0.8 && b > 0.6 ? 'white' : r > 0.8 && g > 0.4 ? 'yellow' : r > g ? 'red' : 'green')
+  /** Whether it can be seen from a bearing off the bow, degrees to starboard. */
+  const seen = (l: LightSpec, bearing: number) => !l.dir || l.dir[0] * Math.sin((bearing * Math.PI) / 180) - l.dir[2] * Math.cos((bearing * Math.PI) / 180) > l.cone!
+  const from = (all: LightSpec[], bearing: number) =>
+    all
+      .filter((l) => seen(l, bearing))
+      .map(colour)
+      .sort()
+      .join(' ')
+
+  it('are those of a pushing boat on the Western Rivers', () => {
+    const all = shown('pushing', { barges: [], rows: 5, abreast: 5, reach: 320, width: 54, tons: 0, gaps: 0 })
+    expect(all.some((l) => colour(l) === 'white')).toBe(false)
+    expect(from(all, 30)).toBe('green green yellow')
+    expect(from(all, -30)).toBe('red red yellow')
+    expect(from(all, 180)).toBe('yellow yellow')
+    const flash = all.filter((l) => l.period)
+    expect(flash.map((l) => [colour(l), l.z < -300])).toEqual([['yellow', true]])
+    expect(60 / flash[0]!.period!).toBeGreaterThanOrEqual(50)
+    expect(60 / flash[0]!.period!).toBeLessThanOrEqual(70)
+  })
+
+  it('are those of a single boat when she pushes nothing, and none at a dock', () => {
+    const all = shown('alone')
+    expect(from(all, 40)).toBe('green white')
+    expect(from(all, -40)).toBe('red white')
+    expect(from(all, 180)).toBe('white')
+    expect(from(shown('alone', null, 9), 180)).toBe('white')
+    expect(shown('moored')).toEqual([])
+    expect(shown('dredging').map(colour)).toEqual(['red', 'white', 'red'])
   })
 })
 

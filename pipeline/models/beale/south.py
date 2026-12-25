@@ -404,10 +404,15 @@ def silky_entry(bl):
 
 def lantern(fr, s, y, out=0.0, kcd=0.12):
     """Wall lantern with a warm bulb."""
-    c = fr.at(s, y, out + 0.16)
-    fr.beam(fr.f, (s, y + 0.34, out), (s, y + 0.34, out + 0.16), 0.03, 0.03, color=BLACK, mat=PAINT)
-    fr.f.lathe([(0.03, -0.04), (0.07, 0.0), (0.1, 0.24), (0.0, 0.34)], center=c, sides=6, color=BLACK, mat=PAINT)
-    fr.f.lathe([(0.05, 0.03), (0.075, 0.12), (0.05, 0.2)], center=c, sides=6, color=(255, 206, 140), mat=LAMP, light=kcd * 60, prog=WITH_LAMPS)
+    c, f = fr.at(s, y, out + 0.16), fr.f
+    iron = {"color": BLACK, "mat": PAINT}
+    fr.beam(f, (s, y + 0.36, out), (s, y + 0.36, out + 0.16), 0.03, 0.03, **iron)
+    f.lathe([(0.0, -0.07), (0.03, -0.05), (0.075, 0.0), (0.07, 0.015)], center=c, sides=6, smooth=False, **iron)
+    f.lathe([(0.066, 0.01), (0.097, 0.24)], center=c, sides=6, smooth=False, color=(255, 206, 140), mat=LAMP, light=kcd * 3, prog=WITH_LAMPS)
+    f.lathe([(0.09, 0.235), (0.13, 0.24), (0.08, 0.31), (0.02, 0.35), (0.0, 0.39)], center=c, sides=6, smooth=False, **iron)
+    for a in np.arange(6) * np.pi / 3:
+        u = np.array([np.cos(a), 0.0, np.sin(a)])
+        f.beam(c + u * 0.07, c + u * 0.1 + [0, 0.24, 0], 0.011, 0.011, **iron)
 
 
 def props(bl, fr, xs, high, levels, gap, foot, knee, color, cross=()):

@@ -27,8 +27,7 @@ RIDES = [
         ("South Main Street", 430, -600, (0, -1)), ("South Main Street", 285, -845, (0, -1)), ("South B. B. King Boulevard", 713, -680, (0, 1)),
     ]),
     dict(kind="pedicab", home=ALLEY, turn=[
-        ("*", 299, -403, (0, -1)), ("South 2nd Street", 597, -540, (0, -1)), ("South B. B. King Boulevard", 668, -768, (0, 1)), ("South B. B. King Boulevard", 800, -300, (0, 1)), ("Jefferson Avenue", 860, 200, (-1, 0)),
-        ("North 2nd Street", 797, 70, (0, -1)), ("Monroe Avenue", 640, -96, (-1, 0)), ("Riverside Drive", 280, -240, (0, -1)),
+        ("*", 299, -403, (0, -1)), ("South 2nd Street", 597, -540, (0, -1)), ("South B. B. King Boulevard", 800, -300, (0, 1)), ("Monroe Avenue", 640, -96, (-1, 0)), ("Riverside Drive", 280, -240, (0, -1)),
     ]),
 ]
 ROUNDS = dict(carriage=(7, 13), pedicab=(8, 15))  # on a quiet and on a busy day

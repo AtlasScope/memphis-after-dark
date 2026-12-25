@@ -14,6 +14,7 @@ import sys
 import time
 
 import numpy as np
+from numba import njit
 from scipy.ndimage import label
 from scipy.spatial import cKDTree
 
@@ -142,6 +143,36 @@ def ways(rows):
     return out
 
 
+@njit(cache=True)
+def stretches(add, wide, dense):
+    """Stretches of at least seven metres in which a tube, wide/2 metres across and two deep, is hardly ever empty and holds
+    `dense` points a metre, with few beside and above it. add: sums of the points from one corner on, across and up, for
+    every metre along. Rows of (rank, points, across, up, from metre, to metre)."""
+    na, nb, ni = add.shape
+    out = []
+    for a in range(2, na - 2 * wide - 3):
+        for b in range(2, nb - 11):
+            start, last, full, count, beside = -1, -9, 0, 0, 0
+            for i in range(ni + 4):
+                c = add[a + wide, b + 4, i] - add[a, b + 4, i] - add[a + wide, b, i] + add[a, b, i] if i < ni else 0
+                if start >= 0 and i - last > 3:
+                    long = last + 1 - start
+                    if long >= 7 and full >= 0.75 * long and count >= dense * long:
+                        beside = 0
+                        for k in range(start, last + 1):
+                            beside += add[a + wide + 2, b + 6, k] - add[a - 2, b + 6, k] - add[a + wide + 2, b, k] + add[a - 2, b, k]
+                        beside -= count
+                        # Wires hang below it, so only its sides and what is above it have to be free
+                        if beside < 0.35 * count:
+                            out.append((count - 0.5 * beside, count, a, b, start, last + 1))
+                    start = -1
+                if c > 0:
+                    if start < 0:
+                        start, full, count = i, 0, 0
+                    last, full, count = i, full + 1, count + c
+    return out
+
+
 def bands(p, turn, dense):
     """Lattice beams along one direction. The surveys often show only the zigzag of one, which is no row: a band of points
     two or three metres wide and up to two deep, without gaps, with nothing beside it. dense: points a metre that a beam
@@ -157,28 +188,14 @@ def bands(p, turn, dense):
     np.add.at(n, (j, k, i), 1)
     add = np.cumsum(np.cumsum(np.pad(n, ((1, 0), (1, 0), (0, 0))), 0, np.int32), 1, np.int32)
     del n
-    box = lambda a, b, w, h: add[a + w, b + h] - add[a, b + h] - add[a + w, b] + add[a, b]
-    found = []
-    total = add.sum(2)
-    for wide in (4, 6):
-        sums = total[wide:, 4:] - total[:-wide, 4:] - total[wide:, :-4] + total[:-wide, :-4]
-        for a, b in np.argwhere(sums[2 : -wide - 3, 2:-7] >= 7 * dense) + 2:
-            inside = box(a, b, wide, 4)
-            full = np.flatnonzero(inside > 0)
-            if len(full) < 7:
-                continue
-            for run in np.split(full, np.flatnonzero(np.diff(full) > 3) + 1):
-                u0, u1 = run[0], run[-1] + 1
-                count = int(inside[u0:u1].sum())
-                if u1 - u0 < 7 or len(run) < 0.75 * (u1 - u0) or count < dense * (u1 - u0):
-                    continue
-                # Wires hang below it, so only its sides and what is above it have to be free
-                round_ = box(a - 2, b, wide + 4, 6)[u0:u1] - inside[u0:u1]
-                if round_.sum() < 0.35 * count:
-                    found.append((count - 0.5 * round_.sum(), count, a, b, u0, u1, wide / 2))
+    found = [(*s, wide / 2) for wide in (4, 6) for s in stretches(add, wide, dense)]
+    order = np.argsort(q[high, 0])
+    high = high[order]
     free, out, x = np.ones(len(high), bool), [], q[high] - lo
     for _, count, a, b, u0, u1, wide in sorted(found, reverse=True):
-        k = np.flatnonzero(free & (x[:, 1] > a * 0.5 - 0.3) & (x[:, 1] < a * 0.5 + wide + 0.3) & (x[:, 2] > b * 0.5 - 0.3) & (x[:, 2] < b * 0.5 + 2.3) & (x[:, 0] >= u0) & (x[:, 0] < u1))
+        first, end = np.searchsorted(x[:, 0], (u0, u1))
+        v, z = x[first:end, 1], x[first:end, 2]
+        k = first + np.flatnonzero(free[first:end] & (v > a * 0.5 - 0.3) & (v < a * 0.5 + wide + 0.3) & (z > b * 0.5 - 0.3) & (z < b * 0.5 + 2.3))
         if len(k) < 0.7 * count:
             continue
         v, z = x[k, 1], x[k, 2]

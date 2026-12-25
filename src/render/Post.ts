@@ -1,10 +1,11 @@
-import { HalfFloatType, LinearFilter, RGBAFormat, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget } from 'three'
+import { HalfFloatType, LinearFilter, NoBlending, RGBAFormat, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget } from 'three'
 import type { Texture } from 'three'
 import { FullscreenPass } from './fullscreen'
-import { BLACK } from './globals'
+import { BLACK, globals } from './globals'
 import down from './shaders/bloomdown.frag.glsl?raw'
 import up from './shaders/bloomup.frag.glsl?raw'
 import composite from './shaders/composite.frag.glsl?raw'
+import compositeVert from './shaders/composite.vert.glsl?raw'
 
 const RT = { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false } as const
 
@@ -30,8 +31,16 @@ export class Post {
     uFade: { value: 1 },
     uShade: { value: new Vector3(1, 1, 1) },
     uIris: { value: 1 },
+    uGaze: { value: new Vector4() },
+    uLift: { value: 0 },
   }
-  private final = new FullscreenPass(composite, { tScene: { value: BLACK }, tBloom: { value: BLACK }, ...this.look })
+  private final = new FullscreenPass(
+    composite,
+    { tScene: { value: BLACK }, tBloom: { value: BLACK }, tAround: { value: BLACK }, ...this.look, ...globals('uCam', 'tCityGlow', 'uGlowRect') },
+    {},
+    NoBlending,
+    compositeVert,
+  )
 
   constructor(private levels: number) {}
 
@@ -77,6 +86,7 @@ export class Post {
     const f = this.final.material.uniforms
     f['tScene']!.value = scene
     f['tBloom']!.value = src
+    f['tAround']!.value = (this.ups[Math.min(3, this.ups.length - 1)] ?? this.downs.at(-1))?.texture ?? BLACK
     this.final.render(renderer, target)
   }
 }

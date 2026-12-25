@@ -340,7 +340,7 @@ export class Film {
     this.stops = [
       { at: OPENING, ms: opening },
       // All bridges play light shows together, on the hour and the half hour. The one at half past ten is the last. It
-      // begins just before the arches come into the picture, and when it is over they go dark.
+      // begins just before the arches come into the picture; after it they rest in one colour until dawn.
       { at: BRIDGES, ms: fromLocal(d.year, d.month, d.day, 22, 30) + 52000 },
       { at: DAWN, ms: sunCrossing(next, -5.5, true) },
       { at: FILM_SECONDS, ms: openingMoment(next) },

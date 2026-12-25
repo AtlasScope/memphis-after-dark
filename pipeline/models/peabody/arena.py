@@ -23,6 +23,7 @@ OUT = np.array([-0.9244, 0.3814])  # from there towards Beale and Third
 STAIR = [(-50.6, -15.6), (-30.3, -24.3), (-27.1, -16.8), (-47.3, -8.0)]
 BESIDE = [(-54.3, -25.5), (-32.2, -35.4), (-27.9, -25.6), (-49.9, -15.7)]
 SOUTH = [(-25.3, -57.4), (17.2, -76.0), (24.0, -60.0), (-19.0, -41.0)]
+STEP = [(-25.5, 53.0), (-36.4, 58.6), (-32.3, 66.2)]  # where the hall's roof steps down to the room beside the terrace
 WEST = [(-82.2, 13.2), (-88.0, -9.9), (-54.6, -25.0), (-36.0, -20.0), (-36.0, 10.0)]
 
 
@@ -54,7 +55,7 @@ def red_wall(f, y0, y1, seed, w=2.7, h=1.3):
 
 def drum(S):
     b, d = S.b, S.d
-    low = [(Polygon(p).buffer(0.3), y) for p, y in ((np.array([*FRONT, *WEST]), 15.0), (rect(-5, 55, 63.5, 77), 15.0), (rect(-36, 48, -5, 66), 5.5), (SOUTH, 15.0), (rect(66, -57, 86, -38), 15.0), (rect(47, -70, 86, -55), 5.5), (BESIDE, 21.0), (STAIR, 30.0))]
+    low = [(Polygon(p).buffer(0.3), y) for p, y in ((np.array([*FRONT, *WEST]), 15.0), (rect(-5, 55, 63.5, 77), 15.0), (rect(-36, 48, -5, 66), 5.5), (SOUTH, 15.0), (rect(66, -57, 85.2, -47.9), 15.0), (rect(66, -47.9, 85.2, -43.5), 22.2), (rect(47, -70, 86, -55), 5.5), (BESIDE, 21.0), (STAIR, 30.0))]
     gaps = [(26.0, 36.0, 1.6, 11.2), (-29.8, -24.4, 3.5, 10.4), (-23.6, -18.2, 3.5, 10.4)]
     n, rows, quads = 144, 17, []
     a = np.linspace(0, 360, n + 1) + 6.0 - 2.5
@@ -206,7 +207,7 @@ def pavilion(S):
             f.block(s0, f.n, y0, y1, 0.16, 0.0, "lr", **iron)
         f.ribs([s0 + w * k for k in range(bays + 1)], FOOT, 16.2, 0.42, 0.38, 0.0, "tb", **iron)
         f.ribs([s0 + w * k for k in range(bays + 1)], FOOT, 16.2, 0.14, 0.62, 0.38, "tb", b=d, **iron)
-    north.block(0, 4.4, FOOT, 17.0, 0.55, -2.4, "b", **CLAY | {"color": (118, 82, 66)})
+    north.block(-2.9, 4.4, FOOT, 17.0, 0.55, -2.4, "b", **CLAY | {"color": (118, 82, 66)})
     # Roof: level over the hall, rising 1.2 m to its edge
     A, B = FRONT
     A2, B2 = np.array([-52.85, 68.0]), B - OUT * 8
@@ -214,9 +215,9 @@ def pavilion(S):
     edge = lambda p: 17.0 - 1.15 * np.clip((A - p) @ OUT / 8, 0, 1)
     top = [(*q, edge(np.asarray(q))) for q in (A, B, B2, A2)]
     b.flat([up(q[:2], q[2]) for q in top], [(0, 1, 2, 3)], color=(214, 213, 207))
-    hall = Polygon([A2, B2, (-79.0, 13.2), (-40, 13.2), (-40, 30), (-35.3, 40), (-35.3, 68)]).buffer(0)
+    hall = Polygon([A2, B2, (-79.0, 13.2), (-20, 13.2), (-20, 45), *STEP, (-32.4, 68)]).buffer(0).difference(shapely.Point(C).buffer(R - 0.3))
     lid(b, hall, 15.85, color=(214, 213, 207))
-    for p, q in ((A, B), (A2, A), (B, B2), ((-35.3, 68.0), A2)):
+    for p, q in ((A, B), (A2, A), (B, B2), ((-32.4, 68.0), A2)):
         p, q = np.asarray(p, float), np.asarray(q, float)
         yp, yq = edge(p), edge(q)
         v = [up(p, yp - 0.45), up(q, yq - 0.45), up(q, yq), up(p, yp)]
@@ -230,7 +231,7 @@ def pavilion(S):
         p, q = A + (B - A) * s0, A + (B - A) * s1
         v = [up(q, 16.55), up(p, 16.55), up(p - OUT * 2.4, 16.2), up(q - OUT * 2.4, 16.2)]
         b.flat(v, [(0, 1, 2, 3)], color=(206, 206, 198), mat=PAINT, light=lit, prog=WITH_LAMPS)
-    b.flat([up(q, y) for q, y in (((-59.3, 66.85), 15.4), ((-35.3, 66.85), 15.4), ((-35.3, 68.0), 15.4), (A, 16.5))], [(0, 1, 2, 3)], color=(206, 206, 198), mat=PAINT, ao=0.6)
+    b.flat([up(q, y) for q, y in (((-59.3, 66.85), 15.4), ((-32.4, 66.85), 15.4), ((-32.4, 68.0), 15.4), (A, 16.5))], [(0, 1, 2, 3)], color=(206, 206, 198), mat=PAINT, ao=0.6)
     for m in mids:
         for o, r, kcd in ((0.55, 0.2, 9.0), (1.9, 0.12, 6.0)):
             p = up(A + (B - A) * m - OUT * o, 16.55 - o * 0.145 - 0.03)
@@ -334,9 +335,11 @@ def side_blocks(S):
     f.block(0, f.n, 9.9, 10.5, -5.3, -5.8, "lr", b=b, **iron)
     near = Polygon([(-35.3, 45), (-5, 45), (-5, 66.9), (-35.3, 66.9)]).difference(shapely.Point(C).buffer(R - 0.2))
     lid(b, near, 6.3, color=(160, 124, 108), mat=BRICK)
-    lid(b, near.intersection(box(-35.3, 40, -18.5, 61.6)), 10.35, color=(176, 174, 168))
-    f = S.face((-35.3, 44), (-35.3, 66.9))
-    f.plane(6.3, 15.85, **CLAY)
+    # A lower room in the corner between the terrace, the hall and the drum, square to the hall
+    room = [STEP[1], STEP[2], (-18.4, 60.0), (-22.5, 50.8)]
+    lid(b, Polygon([*room, (-14, 45), (-25.5, 45)]).buffer(0).difference(shapely.Point(C).buffer(R - 0.2)), 10.5, color=(176, 174, 168))
+    for p, q, y0, y1 in ((STEP[0], STEP[1], 10.5, 15.85), (STEP[1], STEP[2], 10.5, 15.85), (STEP[2], (-32.4, 68), 6.3, 15.85), (room[2], STEP[2], 6.3, 10.9), (room[3], room[2], 6.3, 10.9)):
+        S.face(p, q).plane(y0, y1, **CLAY)
     # The long canopy to the glass hall
     f = S.face((-5.0, 66.9), (-35.3, 66.9))
     f.block(0.4, f.n, 3.95, 4.3, 4.1, 0.0, b=b, **iron)
@@ -362,7 +365,7 @@ def side_blocks(S):
         g.plane(13.9, 15.5, color=(120, 122, 118), mat=CORRUGATED)
         g.ribs(np.arange(1.0, g.n, 2.9), 13.9, 15.5, 0.4, 0.22, 0.0, "b", b=d, **iron)
         g.block(0, g.n, 15.5, 15.85, 0.35, -0.6, "b", color=(214, 213, 207), mat=PAINT)
-    lid(b, Polygon([(-79.0, 13.2), (-82.2, 13.2), (-88, -9.9), (-54.6, -25), (-40, -20), (-40, 13.2)]).buffer(0), 15.7, color=(214, 213, 207))
+    lid(b, Polygon([(-79.0, 13.2), (-82.2, 13.2), (-88, -9.9), (-54.6, -25), (-30, -15), (-30, 13.2)]).buffer(0).difference(shapely.Point(C).buffer(R - 0.3)), 15.7, color=(214, 213, 207))
     # Lift and stair tower in the same reds as the drum, a lower one beside it
     for k, f in enumerate(S.faces(STAIR)):
         red_wall(f, 15.5, 33.4, 60 + k)
@@ -377,24 +380,30 @@ def side_blocks(S):
                 f.rails([4.2, 14.6], 0.5, 0.1, color=(190, 182, 166), mat=STONE)
                 f.strips(5.6, 13.4, spread(4, f.n - 4, 6), 3.0, dict(bay=3.0, storey=3.875, w=2.9, h=3.2, mull=(1.0, 0.8), frame=IRON, glass=(38, 42, 42), level=0.008, seed=0.7), rows=2, out=0.04, **CLAY)
     lid(b, Polygon(SOUTH).difference(shapely.Point(C).buffer(R - 0.5)), 15.6, color=(206, 204, 198))
-    block = rect(66, -57, 85.2, -34)
-    for i, f in enumerate(S.faces(block)):
-        if i < 3:
-            for y0, y1 in ((FOOT, 4.5), (14.5, 15.8)) if i == 1 else ((FOOT, 15.8),):
-                f.plane(y0, y1, **CLAY)
+    # South-east block with a narrow tower against the drum
+    block, tower = rect(66, -57, 85.2, -47.9), rect(66, -47.9, 85.2, -43.5)
+    S.face(block[0], block[1]).plane(FOOT, 15.8, **CLAY)
     f = S.face(block[1], block[2])
-    f.grid(4.5, 14.5, 4, 2, 1.6, 1.6, 0.35, 1.5, 21, win=dict(mull=(1.2, 0.9), frame=IRON, level=0.008, seed=0.6), **CLAY)
-    f.plane(4.5, 14.5, 0, 1.5, **CLAY).plane(4.5, 14.5, 21, f.n, **CLAY)
-    lid(b, Polygon(block).difference(shapely.Point(C).buffer(R - 0.5)), 15.6, color=(206, 204, 198))
+    f.plane(FOOT, 4.5, **CLAY).plane(14.5, 15.8, **CLAY)
+    f.grid(4.5, 14.5, 2, 2, 1.0, 1.6, 0.35, win=dict(mull=(1.2, 0.9), frame=IRON, level=0.008, seed=0.6), **CLAY)
+    red_wall(S.face(tower[0], tower[1]), 15.6, 26.0, 64)
+    red_wall(S.face(tower[1], tower[2]), FOOT, 26.0, 65)
+    red_wall(S.face(tower[2], tower[3]), FOOT, 26.0, 66)
+    for ring, y in ((block, 15.6), (tower, 25.8)):
+        lid(b, Polygon(ring).difference(shapely.Point(C).buffer(R - 0.5)), y, color=(206, 204, 198))
     yard = rect(47.5, -70, 85.2, -57)
     for i, f in enumerate(S.faces(yard)):
         if i == 2:
             continue  # the block stands there
         f.plane(FOOT, 5.9, **CLAY)
         f.plane(5.9, 10.2, out=-0.1, color=(118, 114, 106), mat=CORRUGATED)
-        f.ribs(np.arange(0, f.n + 0.1, f.n / round(f.n / 4.3)), 5.9, 10.4, 0.3, 0.1, -0.1, "b", b=b, **iron)
+        f.ribs(np.arange(0, f.n + 0.1, f.n / round(f.n / 4.3)), 5.9, 15.6, 0.3, 0.1, -0.1, "b", b=b, **iron)
+        for y in (12.1, 13.8, 15.4):  # an open steel frame goes on above the metal screen
+            f.block(0, f.n, y, y + 0.22, 0.05, -0.08, "lr", b=b, **iron)
     upright(b, grow(yard, -0.2), 6.0, 10.2, inward=True, color=(104, 102, 96))
     lid(b, yard, 6.0, color=(120, 118, 114))
+    for u in (57, 66, 75.6):
+        b.beam(up((u, -69.8), 15.5), up((u, -57.2), 15.5), 0.24, 0.3, **iron)
     for k in range(5):  # cooling towers
         p = up((57 + 6.0 * k, -63.5), 6.0)
         b.box((p[0], 7.9, p[2]), (5.4, 3.8, 5.6), color=(166, 168, 164), mat=PAINT, skip=("-y",))
@@ -615,6 +624,13 @@ def smooth(points, step=3.0):
     return np.array([*out, q[-2]])
 
 
+def edges(q):
+    """Both edges of a ramp (east, north, height, width to its right, width to its left) and the directions to its left."""
+    t = np.gradient(q[:, :2], axis=0)
+    n = np.stack([-t[:, 1], t[:, 0]], 1) / np.linalg.norm(t, axis=1)[:, None]
+    return q[:, :2] - n * q[:, 3:4], q[:, :2] + n * q[:, 4:5], n
+
+
 def deck_lamp(S, p, y, h=8.0):
     """Light pole of a parking deck with two flat heads."""
     S.b.tube([up(p, y), up(p, y + h)], [0.12, 0.08], sides=5, color=(120, 104, 90), mat=PAINT)
@@ -631,7 +647,7 @@ def forum_garage():
     brick, band = {"color": (134, 88, 72), "mat": BRICK}, {"color": (190, 182, 166), "mat": CONCRETE}
     floor = {"color": (150, 145, 136), "mat": CONCRETE}
     levels = [3.7, 7.1, 10.5, 13.9]
-    inner = smooth([(-20, -44.6), (0, -38.2), (15, -29.8), (30, -19.6), (45, -5.5), (57, 6.5)], 6.0)
+    inner = smooth([(-20, -45.7), (0.5, -39.4), (15.7, -31), (30.5, -20.2), (45.6, -6.1), (57, 5.5)], 6.0)
     outer = smooth([(-30, -57), (-15, -54.4), (0, -50), (13, -44.4), (26, -36.5), (39, -26.6), (50.5, -16.5), (62, -5.5), (71, 4.4), (75, 13), (75.2, 22), (72, 29), (66.5, 33.2), (58, 34.6)], 5.0)
     deck = Polygon([(-72, 4.5), (-46, 4.5), (-46, -38), (-36, -38), (-36, -50), (-30, -50), *outer[:1], *outer[:6], *inner[2:], (57, 34), (39, 34), (39, 47), (22, 55), (-72, 55)]).buffer(0)
     ramp_w = box(-46.1, -28, -36, 4.6)
@@ -653,41 +669,42 @@ def forum_garage():
     roofs.line([(33.6, 24.4), (33.6, 25.5), (44.8, 25.5), (44.8, 24.4)]).line([(-36.3, 9), (-32.6, 8.6), (-29.6, 6.8), (-28.8, 4.2)]).line([(-71.2, 48), (-66.3, 48), (-66.3, 45.6)])
     for k in range(4):
         roofs.line([(-70.9 + 1.3 * k, 47.9), (-69.9 + 1.3 * min(k, 2.7), 45.6)])
-    line = smooth([(-24, -51, 13.9), (-5, -46, 12.7), (10, -40, 11.2), (25, -32, 10.0), (40, -20.8, 8.3), (55, -6.6, 7.1), (65.5, 6.5, 5.9), (69.3, 17.5, 4.9), (66, 27.4, 4.1), (57, 29.4, 3.7)], 4.0)
-    roofs.deck(deck, holes=[ramp_w, shapely.LineString(line[:, :2]).buffer(4.6, cap_style="flat")])
+    # East, north and height of a line along the long ramp, and how far it reaches to the street and to the decks
+    line = smooth([(-24, -51, 13.9, 5.4, 4.8), (-5, -46, 12.7, 5.6, 4.7), (10, -40, 11.2, 5.8, 5.1), (25, -32, 10.0, 4.9, 5.8), (40, -20.8, 8.3, 4.0, 7.0),
+                   (55, -6.6, 7.1, 3.1, 7.0), (65.5, 6.5, 5.9, 5.1, 4.4), (69.3, 17.5, 4.9, 6.6, 4.1), (66, 27.4, 4.1, 4.4, 6.6), (57, 29.4, 3.7, 4.2, 5.8)], 4.0)
+    roofs.deck(deck, holes=[ramp_w, Polygon([*edges(line)[0], *edges(line)[1][::-1]]).buffer(0)])
     # The cut in the deck where the west ramp comes up: a wall on the deck's side, the dark of the floor below at its foot
     f = S.face((-36, 4.6), (-36, -28))
     f.poly(Polygon([(0, 10.2), (f.n, 13.6), (f.n, 13.9), (0, 13.9)]), **band)
     f.block(0, 24.5, 13.9, 14.95, 0.0, -0.22, "", b=b, **band)
     S.face((-46.1, 4.6), (-36, 4.6)).plane(9.8, 13.9, color=(16, 16, 17)).block(0, 10.1, 13.9, 14.95, 0.0, -0.22, "", b=b, **band)
     # Ramps: the straight one on the west side, the long one round the outside
-    for way, half in (([(-41, 4.4, 10.6), (-41, -28, 13.9)], 5.0), (line, 4.6)):
-        q = np.asarray(way, float)
-        t = np.gradient(q[:, :2], axis=0)
-        t /= np.linalg.norm(t, axis=1)[:, None]
-        n = np.stack([-t[:, 1], t[:, 0]], 1) * half
+    for q in (np.array([(-41, 4.4, 10.6, 5, 5), (-41, -28, 13.9, 5, 5)], float), line):
+        street, inside, n = edges(q)
         for lo, side in ((0.0, 1), (0.55, -1)):
             for i in range(len(q) - 1):
-                v = [up(q[i, :2] - n[i], q[i, 2] - lo), up(q[i + 1, :2] - n[i + 1], q[i + 1, 2] - lo), up(q[i + 1, :2] + n[i + 1], q[i + 1, 2] - lo), up(q[i, :2] + n[i], q[i, 2] - lo)]
+                v = [up(street[i], q[i, 2] - lo), up(street[i + 1], q[i + 1, 2] - lo), up(inside[i + 1], q[i + 1, 2] - lo), up(inside[i], q[i, 2] - lo)]
                 b.flat(v, [(0, 1, 2, 3) if side > 0 else (3, 2, 1, 0)], **floor, ao=1.0 if side > 0 else 0.5, light=0.0004 if side > 0 else 0.0)
-        for e in ((-1, 1) if half == 5.0 else (-1,)):
+        for e, edge in ((-1, street), (1, inside)):
             for i in range(len(q) - 1):
-                p0, p1 = q[i, :2] + n[i] * e, q[i + 1, :2] + n[i + 1] * e
+                if e > 0 and q is line and q[i, 1] < 3:  # there the decks begin
+                    continue
+                p0, p1 = edge[i], edge[i + 1]
                 y0, y1 = q[i, 2], q[i + 1, 2]
                 for o, flip in ((0.0, False), (-0.22, True)):
-                    a, c = p0 + n[i] / half * e * o, p1 + n[i + 1] / half * e * o
+                    a, c = p0 + n[i] * e * o, p1 + n[i + 1] * e * o
                     v = [up(a, y0 - 0.6), up(c, y1 - 0.6), up(c, y1 + 1.05), up(a, y0 + 1.05)]
                     front = (e < 0) != flip
                     b.flat(v if front else v[::-1], [(0, 1, 2, 3)], **band)
-                v = [up(p0, y0 + 1.05), up(p1, y1 + 1.05), up(p1 - n[i + 1] / half * e * 0.22, y1 + 1.05), up(p0 - n[i] / half * e * 0.22, y0 + 1.05)]
+                v = [up(p0, y0 + 1.05), up(p1, y1 + 1.05), up(p1 - n[i + 1] * e * 0.22, y1 + 1.05), up(p0 - n[i] * e * 0.22, y0 + 1.05)]
                 b.flat(v if e < 0 else v[::-1], [(0, 1, 2, 3)], **band)
     # Brick piers carry the outer edge of the ramp once it has left the front of the decks
     length = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line[:, :2], axis=0), axis=1))])
     for s in np.arange(11.5, length[-1] - 1, 8.5):
-        p = np.array([np.interp(s, length, line[:, k]) for k in range(3)])
-        q = np.array([np.interp(s + 0.5, length, line[:, k]) for k in range(3)])
+        p = np.array([np.interp(s, length, line[:, k]) for k in range(4)])
+        q = np.array([np.interp(s + 0.5, length, line[:, k]) for k in range(4)])
         t = (q - p)[:2] / np.linalg.norm((q - p)[:2])
-        o = p[:2] + np.array([t[1], -t[0]]) * 4.45
+        o = p[:2] + np.array([t[1], -t[0]]) * (p[3] - 0.15)
         yaw = np.arctan2(t[1], t[0])
         g = float(S.ground([o])[0])
         b.box(up(o, (g - 0.6 + p[2] - 0.5) / 2), (1.1, p[2] - g + 0.1, 0.9), yaw=yaw, skip=("-y",), **brick)
@@ -704,7 +721,7 @@ def forum_garage():
         g = S.face(q, p)
         g.plane(13.9, 14.95, out=0.2, **band)
     ring = [(-72, 4.5), (-46, 4.5), (-46, -38)]
-    for a, c, cols, foot in ((ring[0], ring[1], 3, -2.6), (ring[1], ring[2], 5, -1.6), ((57, 6.5), (57, 34), 3, -0.4), ((57, 34), (39, 34), 2, -0.4), ((-46, -38), (-36, -38), 1, FOOT)):
+    for a, c, cols, foot in ((ring[0], ring[1], 3, -2.6), (ring[1], ring[2], 5, -1.6), ((57, 5.5), (57, 34), 3, -0.4), ((57, 34), (39, 34), 2, -0.4), ((-46, -38), (-36, -38), 1, FOOT)):
         f = S.face(a, c)
         ramped = a == ring[1]
         f.plane(foot - 1.2, 0.3, **brick)

@@ -16,7 +16,7 @@ void main() {
   if (dot(N, V) < 0.0) N = -N;
   vec2 bow = vec2(vnoise(vModel.zy * 1.4 + vLook.x * 9.0), vnoise(vModel.yz * 1.2 + 4.0)) - 0.5;
   N = normalize(N + vec3(bow.x, bow.y, bow.x) * 0.012);
-  float nv = saturate(dot(N, V)), f = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+  float nv = saturate(dot(N, V)), f = 0.04 + 0.96 * pow(max(1.0 - nv, 0.0), 5.0);
   f = min(f * 1.9, 1.0); // two faces of the pane
   vec3 R = reflect(-V, N);
   vec3 light = envRadiance(R, 0.05) * f;

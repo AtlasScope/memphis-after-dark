@@ -15,6 +15,12 @@ from terrain import GRID, Z_OFFSET, Z_SCALE, build as terrain_tile, quantum
 from common import tile_size, tiles_covering, tile_bounds
 
 CELL = 2.5
+KEPT = []  # whatever is paved, planted or mown by hand: the app grows no weeds there
+
+
+def keep(shape):
+    """Marks ground that is looked after, in scene axes."""
+    KEPT.append(shape if hasattr(shape, "geom_type") else shapely.Polygon(shape))
 
 
 def drawn(bounds, levels=(7, 8), step=0.5):
@@ -100,6 +106,7 @@ def lay(b, shape, height, lift=0.0, color=(150, 140, 130), mat=MATTE, uv=(1.0, 1
 
     uv: metres per unit of the material's pattern, None for a material that has none (the file is smaller by a third).
     """
+    keep(shape)
     pts, tri, count = [], [], 0
     for g in pieces(shape, cell):
         g = shapely.geometry.polygon.orient(g)

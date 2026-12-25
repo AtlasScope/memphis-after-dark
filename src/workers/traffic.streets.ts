@@ -92,6 +92,8 @@ export interface Streets extends Course {
 
 export interface Routes {
   count: number
+  /** Where the ways of the buses begin: before them come those of the cars, behind them those of carriages and pedicabs. */
+  buses: number
   weight: Float32Array
   toward: Uint8Array
   kind: Uint8Array
@@ -513,6 +515,7 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
     rules,
     routes: {
       count: R,
+      buses: (file.info.buses as number | undefined) ?? R,
       weight,
       toward: Uint8Array.from(file.get('route.toward')),
       kind: Uint8Array.from(file.get('route.kind')),

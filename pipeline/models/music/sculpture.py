@@ -1,4 +1,4 @@
-"""Carved and cast figures, and the lace of cast iron round a grave or a pool.
+"""Carved and cast figures, plants in pots and borders, and the lace of cast iron round a grave or a pool.
 
 At the distance of a walk not a face but folds, sleeves, hair and hands tell a garden statue from a chess pawn. Sizes are
 shares of the height of a figure; none of them is a portrait, their poses follow photographs.
@@ -99,16 +99,167 @@ def kneeling(b, p, y, h=0.9, heading=0.0, **look):
     return b
 
 
-def putto(b, p, y, h=0.9, heading=0.0, **look):
-    """A curly child on a rock, hands on its belly."""
+def boy(b, p, y, h=0.9, heading=0.0, **look):
+    """A sturdy curly child on a round plinth, one hand on its hip, a bird held to its chest."""
     at = stand(p, y, heading, h)
-    loft(b, at, ((0.0, 0.18, 0.18, 0.0, 0.10), (0.05, 0.175, 0.165, 0.0, 0.14), (0.13, 0.13, 0.115, 0.0, 0.10), (0.15, 0.098, 0.078, 0.0, 0.03), (0.25, 0.105, 0.088, 0.0, 0.02), (0.35, 0.128, 0.105, -0.006, 0.0),
-                 (0.45, 0.118, 0.108, 0.012, 0.0), (0.55, 0.108, 0.095, 0.008, 0.0), (0.62, 0.118, 0.084, 0.0, 0.0), (0.665, 0.070, 0.060, 0.0, 0.0), (0.71, 0.050, 0.050, 0.0, 0.0)), 14, 7, **look)
-    blob(b, at, (0.012, 0, 0.805), (0.095, 0.086, 0.105), **look)
-    blob(b, at, (-0.012, 0, 0.838), (0.110, 0.108, 0.105), 12, 7, 0.09, **look)
+    turned(b, p, [(0.17 * h, y), (0.175 * h, y + 0.025 * h), (0.155 * h, y + 0.05 * h), (0.0, y + 0.05 * h)], 14, **look)
+    loft(b, at, ((0.40, 0.075, 0.070, -0.010, 0), (0.45, 0.118, 0.100, -0.008, 0), (0.53, 0.116, 0.106, 0.010, 0), (0.62, 0.102, 0.094, 0.012, 0), (0.70, 0.108, 0.078, 0.0, 0), (0.745, 0.094, 0.060, -0.004, 0),
+                 (0.772, 0.050, 0.045, 0.0, 0), (0.81, 0.042, 0.042, 0.004, 0)), 16, **look)
+    blob(b, at, (0.014, 0, 0.885), (0.082, 0.074, 0.092), 12, 8, **look)
+    blob(b, at, (0.094, 0, 0.872), (0.014, 0.012, 0.016), 6, 4, **look)
+    blob(b, at, (-0.014, 0, 0.908), (0.094, 0.090, 0.090), 14, 8, 0.08, **look)
     for s in (-1, 1):
-        b.tube(at([(0.0, s * 0.112, 0.605), (0.0, s * 0.168, 0.47), (0.095, s * 0.06, 0.41)]), np.array([0.036, 0.033, 0.026]) * h, sides=7, **look)
+        b.tube(at([(0.0, s * 0.058, 0.47), (0.014 + 0.012 * s, s * 0.080, 0.27), (-0.008, s * 0.076, 0.085)]), np.array([0.066, 0.048, 0.031]) * h, sides=8, **look)
+        blob(b, at, (0.030, s * 0.084, 0.068), (0.052, 0.028, 0.024), 7, 4, **look)
+    for line in ([(0.0, -0.108, 0.725), (-0.025, -0.205, 0.605), (0.062, -0.122, 0.505)], [(0.0, 0.108, 0.725), (0.012, 0.188, 0.605), (0.098, 0.058, 0.640)]):
+        b.tube(at(line), np.array([0.037, 0.033, 0.024]) * h, sides=8, **look)
+        blob(b, at, line[-1], (0.026, 0.026, 0.024), 6, 4, **look)
+    return blob(b, at, (0.122, 0.012, 0.668), (0.030, 0.046, 0.030), 7, 5, **look)
+
+
+def lion(b, p, y, heading, h=1.0, shield=False, **look):
+    """A seated lion of painted stone with a mane of curls; with `shield` its left paw rests on one that stands before it."""
+    look = look or dict(color=(224, 222, 215), mat=PAINT)
+    place, r = stand(p, y, heading, h), np.random.default_rng(7)
+    at = lambda q: place(np.asarray(q, float) * (1, 1.2, 1))  # as broad as in the photographs
+    tube = lambda line, radii, sides=8: b.tube(at(line), np.array(radii) * h, sides=sides, **look)
+    lump = lambda c, size, sides=9, rings=6, **k: blob(b, at, c, size, sides, rings, **(look | k))
+
+    def paw(x, s, z=0.028):
+        for k in (-1.5, -0.5, 0.5, 1.5):
+            lump((x - 0.006 * abs(k), s + 0.021 * k, z), (0.036, 0.0135, 0.028), 6, 4)
+    tube([(-0.15, 0, 0.10), (-0.12, 0, 0.26), (-0.055, 0, 0.42), (0.005, 0, 0.56), (0.02, 0, 0.68)], (0.13, 0.155, 0.150, 0.135, 0.11), 14)
+    for s in (-1, 1):
+        lump((-0.115, s * 0.112, 0.17), (0.150, 0.078, 0.165), 14, 9)
+        tube([(-0.07, s * 0.150, 0.045), (0.05, s * 0.156, 0.038), (0.10, s * 0.156, 0.030)], (0.048, 0.044, 0.036))
+        paw(0.125, s * 0.156)
+        if shield and s < 0:
+            tube([(0.0, -0.105, 0.53), (0.0, -0.170, 0.405), (0.10, -0.158, 0.445), (0.185, -0.118, 0.560)], (0.085, 0.066, 0.050, 0.040), 10)
+            paw(0.215, -0.105, 0.590)
+        else:
+            tube([(0.02, s * 0.088, 0.52), (0.080, s * 0.092, 0.33), (0.078, s * 0.088, 0.16), (0.085, s * 0.088, 0.04)], (0.088, 0.062, 0.046, 0.046), 10)
+            paw(0.120, s * 0.088)
+    # Head: skull, muzzle, chin, brows and ears; the mane is one mass with locks that hang down it and turn out at their ends.
+    for c, size in (((0.100, 0, 0.822), (0.088, 0.084, 0.100)), ((0.188, 0, 0.806), (0.076, 0.050, 0.042)), ((0.252, 0, 0.828), (0.018, 0.026, 0.015)), ((0.176, 0, 0.752), (0.064, 0.036, 0.020)), ((0.150, 0, 0.862), (0.060, 0.024, 0.030))):
+        lump(c, size, 12, 8)
+    for s in (-1, 1):
+        lump((0.206, s * 0.028, 0.788), (0.044, 0.028, 0.030))
+        lump((0.146, s * 0.043, 0.876), (0.040, 0.028, 0.015))
+        lump((0.170, s * 0.040, 0.850), (0.010, 0.011, 0.008), 6, 4, color=np.array(look["color"]) * 0.45)
+        lump((0.036, s * 0.118, 0.936), (0.022, 0.030, 0.036))
+    c, size = np.array([-0.005, 0, 0.712]), np.array([0.150, 0.158, 0.240])
+    lump(c, size, 16, 11)
+    for e in np.radians(np.linspace(80, -62, 11)):
+        n = max(3, int(round(17 * np.cos(e))))
+        for a in (np.arange(n) + r.uniform(0.2, 0.8)) * 2 * np.pi / n:
+            o = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
+            if o[0] > 0.56 and 0.08 < o[2] < 0.80:
+                continue  # here the face looks out
+            down = np.array([np.sin(e) * np.cos(a), np.sin(e) * np.sin(a), -np.cos(e)]) if o[2] < 0.96 else np.array([-1.0, 0, 0])
+            side, q = np.cross(o, down) * r.choice((-1, 1)), c + o * size
+            tube([q - down * 0.03 - o * 0.006, q + o * 0.013 + side * 0.012, q + down * 0.045 + o * 0.016 - side * 0.006, q + down * 0.085 + o * 0.010 + side * 0.014], (0.013, 0.027, 0.023, 0.005), 4)
+    for a in np.linspace(0, 2 * np.pi, 17)[:-1]:  # hair round the face: it stands up a little and falls
+        o, k = np.array([0, np.cos(a), np.sin(a)]), 0.6 + 0.4 * np.sin(a)
+        q = np.array([0.098, 0, 0.822]) + o * (0.075, 0.074, 0.092)
+        tube([q, q + o * 0.026 + (0.014, 0, 0), q + o * 0.046 * k - (0.004, 0, 0.034), q + o * 0.050 * k - (0.020, 0, 0.078)], (0.012, 0.024, 0.022, 0.006), 4)
+    tube([(-0.24, 0, 0.05), (-0.27, 0.12, 0.035), (-0.16, 0.236, 0.032), (0.0, 0.238, 0.036)], (0.028, 0.022, 0.020, 0.020), 6)
+    lump((0.035, 0.238, 0.040), (0.052, 0.030, 0.032), rough=0.1)
+    if shield:
+        a = np.radians(heading + 24)
+        d, side = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+        q = at((0.232, -0.105, 0.0))
+        m = np.array([q[0], -q[2]])
+        f = Face(b, b, m - side * 0.15 * h, m + side * 0.15 * h, y)
+        plate = shapely.Polygon(np.array([(0, 0), (0.10, 0.13), (0.145, 0.27), (0.152, 0.40), (0.150, 0.53), (-0.150, 0.53), (-0.152, 0.40), (-0.145, 0.27), (-0.10, 0.13)]) * h + (0.15 * h, 0))
+        f.sheet(plate, 0.018 * h, -0.022 * h, **look)
+        f.sheet(plate.buffer(-0.030 * h).difference(plate.buffer(-0.040 * h)), 0.024 * h, 0.018 * h, **look)
+        b.tube([up(m + side * k * h, y + 0.548 * h) for k in (-0.155, -0.05, 0.05, 0.155)], np.array([0.030, 0.026, 0.026, 0.030]) * h, sides=10, **look)
     return b
+
+
+def bend(line, n=3):
+    """A line through the given points without corners (Catmull and Rom), n pieces between two of them."""
+    q = np.asarray(line, float)
+    q = np.concatenate([[2 * q[0] - q[1]], q, [2 * q[-1] - q[-2]]])
+    t = np.arange(n)[:, None] / n
+    out = [0.5 * (2 * q[i] + (q[i + 1] - q[i - 1]) * t + (2 * q[i - 1] - 5 * q[i] + 4 * q[i + 1] - q[i + 2]) * t**2 + (3 * q[i] - q[i - 1] - 3 * q[i + 1] + q[i + 2]) * t**3) for i in range(1, len(q) - 2)]
+    return np.concatenate([*out, q[-2:-1]])
+
+
+def tulip(b, p, y, h=0.66, sides=20, **look):
+    """White urn in the shape of a tulip on a domed foot."""
+    look = look or dict(color=(224, 222, 215), mat=PAINT)
+    line = ((0.235, 0.0), (0.225, 0.05), (0.15, 0.13), (0.07, 0.19), (0.06, 0.25), (0.10, 0.32), (0.165, 0.45), (0.195, 0.62), (0.225, 0.78), (0.285, 0.92), (0.345, 0.985), (0.33, 1.0), (0.24, 0.92))
+    return turned(b, p, [(r * h, y + z * h) for r, z in line], sides, **look)
+
+
+def settee(b, p, y, heading, w=1.25, **look):
+    """Garden seat of white cast iron with a pierced back of fern leaves, from both sides."""
+    look = look or dict(color=(224, 222, 215), mat=PAINT)
+    a = np.radians(heading)
+    d, t = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+    at, half = stand(p, y, heading, 1.0), w / 2
+    leaf = lambda x, z, turn, long, wide, k=2: shapely.affinity.rotate(shapely.affinity.scale(shapely.Point(x, z).buffer(1, quad_segs=k), long, wide), turn, origin=(x, z))
+    fan = lambda x, z, r, long, wide, n, a0=8, a1=172: [leaf(x + r * np.cos(np.radians(k)), z + r * np.sin(np.radians(k)), k, long, wide) for k in np.linspace(a0, a1, n)]
+    s = np.linspace(0, w, 25)
+    crown = 0.88 + 0.03 * np.cos(4 * np.pi * s / w) + 0.05 * np.exp(-((s - half) / 0.12) ** 2)
+    back = shapely.Polygon([(0.04, 0.43), (w - 0.04, 0.43), *zip(s[::-1], crown[::-1])])
+    holes = shapely.union_all([g for x in (0.24 * w, 0.76 * w) for g in fan(x, 0.47, 0.15, 0.062, 0.018, 9) + fan(x, 0.47, 0.30, 0.055, 0.020, 13, 10, 170)] + fan(half, 0.50, 0.14, 0.06, 0.020, 5, 45, 135) + [leaf(half, 0.82, 90, 0.06, 0.024)])
+    lace = back.difference(holes.intersection(back.buffer(-0.022)))
+    for flip in (False, True):
+        q = [np.asarray(p) - d * 0.23 + t * k for k in (-half, half)]
+        f = Face(b, b, *(q[::-1] if flip else q), y)
+        f.sheet(shapely.affinity.scale(lace, -1, 1, origin=(half, 0)) if flip else lace, 0.006, None if flip else -0.006, **look)
+    seat = shapely.box(-0.20, -half, 0.22, half)
+    slots = shapely.union_all([leaf(x, k, 90 * (i % 2), 0.046, 0.018, 1) for i, x in enumerate(np.arange(-0.15, 0.2, 0.066)) for k in np.arange(-half + 0.08, half - 0.05, 0.1)])
+    lay = lambda q, z=0.0: at(np.column_stack([q, np.full(len(q), 0.43 + z)]))
+    for g, turn in ((seat.difference(slots), False), (seat, True)):
+        flatten(b, g, lambda q: lay(np.asarray(q), -0.012 if turn else 0.0), -UP if turn else UP, turn=not turn, **look)
+    # Apron, arms and bent legs.
+    front = shapely.Polygon([(0, 0.44), (0, 0.27), *((x, 0.27 + 0.11 * np.sin(np.pi * x / w)) for x in np.linspace(0, w, 11)[1:-1]), (w, 0.27), (w, 0.44)]).difference(shapely.union_all([leaf(x, 0.405, 90, 0.020, 0.012, 1) for x in np.arange(0.06, w, 0.05)]))
+    Face(b, b, *(np.asarray(p) + d * 0.22 + t * k for k in (-half, half)), y).sheet(front, 0.006, -0.006, **look)
+    for k in (-half, half):
+        for line, r in (([(-0.22, k, 0.66), (-0.05, k, 0.70), (0.14, k, 0.665), (0.205, k, 0.59), (0.17, k, 0.52), (0.11, k, 0.54), (0.115, k, 0.59)], 0.016), ([(0.16, k, 0.53), (0.21, k, 0.47), (0.19, k, 0.43)], 0.015), ([(-0.20, k, 0.45), (-0.08, k, 0.60), (0.06, k, 0.62), (0.10, k, 0.54), (0.02, k, 0.49), (-0.04, k, 0.54)], 0.011),
+                        ([(0.21, k, 0.43), (0.235, k, 0.24), (0.215, k, 0.12), (0.265, k, 0.0)], 0.019), ([(-0.21, k, 0.43), (-0.225, k, 0.24), (-0.25, k, 0.12), (-0.30, k, 0.0)], 0.019)):
+            b.tube(at(bend(line)), r, sides=5, **look)
+    return b
+
+
+def conifer(b, p, y, h=0.5, r=0.15, seed=1, color=(44, 64, 38)):
+    """A young spruce, for urns in winter."""
+    g = np.random.default_rng(seed)
+    turned(b, p, [(r * 0.8, y), (r * 0.62, y + 0.35 * h), (0.0, y + 0.95 * h)], 9, color=np.array(color) * 0.6, mat=PLANTING, mark=LEAFY)
+    n = 120
+    z = 1 - np.sqrt(g.random(n))
+    a = np.arange(n) * 2.39996
+    d, side = np.stack([np.cos(a), 0 * a, -np.sin(a)], 1), np.stack([np.sin(a), 0 * a, np.cos(a)], 1)
+    k = (r * (1 - 0.94 * z))[:, None]
+    root = np.array(up(p, y)) + UP * (z * h)[:, None] + d * k * 0.6
+    tip = root + d * k * g.uniform(0.4, 0.75, (n, 1)) + UP * g.uniform(0.0, 0.05, (n, 1)) * h / 0.5
+    s = side * g.uniform(0.013, 0.022, (n, 1)) * h / 0.5
+    return facing(b, np.stack([root - s, root + s, tip + s * 0.4, tip - s * 0.4], 1), d + UP * 0.6, color=np.array(color) * g.uniform(0.75, 1.5, (n, 1)), mat=PLANTING, mark=LEAFY)
+
+
+def lilyturf(b, shape, y, seed=1, dense=15, h=0.34, color=(46, 66, 36)):
+    """Tufts of narrow leaves that arch over: the dark green border of walks here, summer and winter. y: a height or a function of plan points."""
+    g = np.random.default_rng(seed)
+    x0, y0, x1, y1 = shape.bounds
+    q = np.column_stack([g.uniform(x0, x1, (n := int(dense * (x1 - x0) * (y1 - y0)))), g.uniform(y0, y1, n)])
+    q = np.repeat(q[shapely.contains_xy(shape, q[:, 0], q[:, 1])], 6, axis=0)
+    n = len(q)
+    o = np.stack([q[:, 0], np.asarray(y(q), float) if callable(y) else np.full(n, float(y)), -q[:, 1]], 1)
+    a, l = g.uniform(0, 2 * np.pi, n), h * g.uniform(0.75, 1.2, (n, 1))
+    d, side = np.stack([np.cos(a), 0 * a, -np.sin(a)], 1), np.stack([np.sin(a), 0 * a, np.cos(a)], 1) * g.uniform(0.008, 0.013, (n, 1))
+    mid, tip = o + d * l * 0.42 + UP * l * 0.82, o + d * l * 1.0 + UP * l * g.uniform(0.35, 0.7, (n, 1))
+    # Each leaf is two triangles, widest where it bends; it shades like the clump it belongs to.
+    P = np.stack([o, mid - side, mid + side, tip], 1).reshape(-1, 3)
+    N = np.repeat((UP + d * 0.35)[:, None], 4, 1).reshape(-1, 3)
+    tri = (np.arange(n)[:, None, None] * 4 + np.array([(0, 2, 1), (1, 2, 3)])[None]).reshape(-1, 3)
+    q = P[tri]
+    back = np.sum(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]) * N[tri[:, 0]], 1) < 0
+    tri[back] = tri[back][:, ::-1]
+    tone = np.repeat(np.array(color) * g.choice((0.75, 0.9, 1.05, 1.25, 1.5), (n, 1)), 4, 0)
+    return b.add(P, N / np.linalg.norm(N, axis=1, keepdims=True), tri, color=tone, mat=PLANTING, uv=np.zeros((len(P), 2)) + LEAFY)
 
 
 def strap(b, line, w=0.013):
@@ -170,32 +321,43 @@ class Lace:
         prism(b, [np.asarray(p) + (q - np.asarray(p)) * 1.12 for q in ring], y + h, y + h + 0.03, **IRONWORK)
 
 
-def spray(b, p, y, h, seed=1, streaks=8):
-    """A jet of water: thin streaks that rise together, turn over and fall as single drops."""
+def spray(b, p, y, h, seed=1, streaks=20):
+    """A jet of water: threads that rise together, break, turn over and fall as single drops."""
     r = np.random.default_rng(seed)
-    look = dict(color=(226, 233, 238), mat=MATTE)
+    look = dict(color=(222, 230, 236), mat=MATTE)
     for k in range(streaks):
-        a, top, out = 2 * np.pi * (k + r.random()) / streaks, h * r.uniform(0.78, 1.0), h * r.uniform(0.10, 0.24)
+        a, top, out = 2 * np.pi * (k + r.random()) / streaks, h * r.uniform(0.74, 1.0), h * r.uniform(0.08, 0.24)
         way = np.array([np.cos(a), np.sin(a)])
-        at = lambda t: up(np.asarray(p) + way * out * t, y + top * (1 - (1 - np.minimum(t, 2.0)) ** 2))  # t: 0 at the nozzle, 1 at the top, 2 back at the water
-        b.tube([at(0.0), at(0.45), at(0.9)], [0.006, 0.0055, 0.0045], sides=3, caps=False, **look)
-        for t in np.linspace(1.0, 1.93, 6) + r.uniform(-0.05, 0.05, 6):
-            b.tube([at(t), at(t + 0.055)], [0.0065, 0.004], sides=3, caps=False, **look)
+        at = lambda t: up(np.asarray(p) + way * out * t, y + top * (1 - (1 - min(t, 2.0)) ** 2))  # t: 0 at the nozzle, 1 at the top, 2 back at the water
+        t = r.uniform(0, 0.03)
+        while t < 1.93:
+            long = 0.15 - 0.085 * t if t < 1.1 else 0.024
+            b.tube([at(t), at(t + long)], [0.0034, 0.0014], sides=3, caps=False, **look)
+            t += long + r.uniform(0.3, 1.0) * (0.01 + 0.09 * t)
     return b
 
 
-def bouquet(b, p, y, color, r=0.13, seed=1):
-    """Flowers that visitors leave: a dome of blossoms over some green."""
+def bouquet(b, p, y, color, r=0.13, seed=1, n=14):
+    """Flowers that visitors leave: small cups of petals over their leaves."""
     g = np.random.default_rng(seed)
-    n = g.normal(size=(16, 3)) * (1, 0.6, 1) + (0, 0.9, 0)
-    n /= np.linalg.norm(n, axis=1, keepdims=True)
-    side = np.cross(n, g.normal(size=(16, 3)))
-    side /= np.linalg.norm(side, axis=1, keepdims=True)
-    other = np.cross(n, side)
-    c = np.array(up(p, y + 0.04)) + n * (r, 1.15 * r, r)
-    s = g.uniform(0.022, 0.034, (16, 1)) * r / 0.13
-    tone = np.clip(np.asarray(color) * g.uniform(0.8, 1.15, (16, 1)), 0, 255)
-    tone[::5] = (58, 76, 40)
-    for q, m, t in zip(np.stack([c - side * s - other * s, c + side * s - other * s, c + side * s + other * s, c - side * s + other * s], 1), n, tone):
-        facing(b, q, m, color=t, mat=MATTE)
-    return turned(b, p, [(0.35 * r, y), (0.8 * r, y + 0.55 * r), (0.6 * r, y + 1.0 * r), (0.0, y + 1.15 * r)], 6, color=(52, 68, 38), mat=PLANTING)
+    c = np.array(up(p, y + 0.02))
+    turned(b, p, [(0.4 * r, y), (0.8 * r, y + 0.5 * r), (0.55 * r, y + 0.95 * r), (0.0, y + 1.05 * r)], 7, color=(40, 54, 30), mat=PLANTING)
+
+    def spread(n, low):
+        v = g.normal(size=(n, 3)) * (1, 0.7, 1) + (0, low, 0)
+        v /= np.linalg.norm(v, axis=1, keepdims=True)
+        s = np.cross(v, g.normal(size=(n, 3)))
+        s /= np.linalg.norm(s, axis=1, keepdims=True)
+        return v, s, np.cross(v, s)
+    m = n * 3 // 2
+    v, s, o = spread(m, 0.3)
+    q, l = c + v * (0.84 * r, 0.98 * r, 0.84 * r), r * g.uniform(0.22, 0.40, (m, 1))
+    facing(b, np.stack([q - s * l, q - o * l * 0.35, q + s * l, q + o * l * 0.35], 1), v, color=np.array((58, 78, 40)) * g.uniform(0.7, 1.4, (m, 1)), mat=PLANTING)
+    v, s, o = spread(n, 0.95)
+    q, l = c + v * (0.90 * r, 1.05 * r, 0.90 * r), r * g.uniform(0.19, 0.28, (n, 1))
+    tone = np.clip(np.asarray(color) * g.uniform(0.78, 1.18, (n, 1)), 0, 255)
+    for k in range(3):  # wide petals about the middle of each blossom
+        a0, a1, a2 = (2 * np.pi * (k + e) / 3 for e in (0.04, 0.5, 0.96))
+        rim = lambda a, m: q + (s * np.cos(a) + o * np.sin(a)) * l * m + v * l * 0.35
+        facing(b, np.stack([q, rim(a0, 0.85), rim(a1, 1.1), rim(a2, 0.85)], 1), v, color=tone * (0.84 + 0.09 * k), mat=MATTE)
+    return b

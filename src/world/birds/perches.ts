@@ -1,11 +1,14 @@
 /**
  * Where birds stand, graze and float: the edge of the water, squares where people drop crumbs, lawns, the still water of the
- * harbor. Which places are taken follows from the date alone; where exactly each bird stands, from the ground and the river.
+ * harbor. Which places are taken, and when their birds come and leave, follows from the date alone; where exactly each bird
+ * stands, from the ground and the river.
  */
+import { sunCrossing } from '../../city/evening'
 import type { Levers } from '../../city/levers'
-import { fliesIn, pigeonsDown, season, wadersPerKilometer, type Species } from '../../city/nature'
-import { smoothstep } from '../../core/math'
+import { fliesIn, season, WADERS, type Species } from '../../city/nature'
+import { clamp, smoothstep } from '../../core/math'
 import { hash01, hash32 } from '../../core/random'
+import { localParts } from '../../core/time'
 
 export interface Perch {
   id: string
@@ -22,13 +25,26 @@ export interface Perch {
   /** How wide and how high they circle when something startles them, meters. */
   around: number
   high: number
-  /** How close a visitor may come. */
+  /** How close a visitor may come to any of them. */
   shy: number
+  /** Scene time from which to which they are down. Before and after it they are on the wing. */
+  from: number
+  until: number
+  /** True where something startles them every few minutes. */
+  nervous: boolean
+  own: number
+  /** The same for the shader, where numbers are short. */
   seed: number
+
+  // What changes from one picture to the next: see bring()
   /** Seconds on a clock of its own. */
   t: number
-  /** 0 on the ground, 1 in the air, by its own habits; and the share that is shown. */
+  /** 0 on the ground, 1 on the wing by its own habits, and how much that changes in a second. */
   up: number
+  rising: number
+  /** How far away they still are, or again, meters, and how fast that changes; and the share that is shown. */
+  off: number
+  leaving: number
   shown: number
 }
 
@@ -78,16 +94,55 @@ const WATCH = 2.5 * HOUR
 const CELL = 150
 /** Meters of water's edge that a cell with an edge holds on average. */
 const EDGE = 170
+const FISHER = { around: 55, high: 15, shy: 24 } as const
 
+/** Meters a second on the way here and away, and how far they get before nobody can see them any more. */
+const PACE = 11
+const SIGHT = 900
+
+/** The share of its flight up to the circle that a flock does in a second: wide circles take their time. Down it goes slower. */
+export const tempo = (p: Pick<Perch, 'around'>): number => 6.5 / p.around
+export const DOWN = 0.7
+/** Seconds between the ground and the edge of sight. */
+const coming = (around: number): number => 1 / (DOWN * tempo({ around })) + 3 + SIGHT / PACE
+
+const every = (seed: number): number => 240 + 260 * hash01(seed, 1)
 /** Rises to 1 when something startles a flock on the ground, and falls when it settles again: every few minutes. */
-function startled(ms: number, seed: number): number {
-  const every = 240 + 260 * hash01(seed, 1)
-  const s = (ms / 1000 + 5000 * hash01(seed, 2)) % every
-  const stay = 10 + 9 * hash01(seed, 3)
-  return smoothstep(0, 1.7, s) * (1 - smoothstep(stay, stay + 4.5, s))
+function startled(p: Perch, ms: number): number {
+  const s = (ms / 1000 + 5000 * hash01(p.own, 2)) % every(p.own)
+  const stay = 10 + 9 * hash01(p.own, 3)
+  return clamp(s * tempo(p)) * clamp(1 - (s - stay) * DOWN * tempo(p))
+}
+/** How far up they are by their own habits: they arrive, are startled now and then, and leave. */
+function aloft(p: Perch, ms: number): number {
+  const s = Math.max(p.from - ms, ms - p.until) / 1000
+  return Math.max(clamp(s * DOWN * tempo(p)), p.nervous ? startled(p, ms) : 0)
 }
 
-const clock = (ms: number, seed: number): number => (ms / 1000 + 7200 * hash01(seed, 4)) % 7200
+/** Brings the birds of a place to where they are at this moment. */
+export function bring(p: Perch, ms: number): void {
+  p.t = (ms / 1000 + 7200 * hash01(p.own, 4)) % 7200
+  p.up = aloft(p, ms)
+  p.rising = (aloft(p, ms + 40) - aloft(p, ms - 40)) / 0.08
+  const s = Math.max(p.from - ms, ms - p.until) / 1000 - 1 / (DOWN * tempo(p)) - 3
+  p.off = Math.max(0, s * PACE)
+  p.leaving = s <= 0 ? 0 : ms > p.until ? PACE : -PACE
+  p.shown = 1 - smoothstep(0.7 * SIGHT, SIGHT, p.off)
+}
+
+const days = new Map<string, readonly [from: number, until: number]>()
+/** From when to when on the local day of `ms` the sun stands above an altitude in degrees. */
+function daylight(ms: number, altitude: number): readonly [from: number, until: number] {
+  const a = Math.round(altitude * 4) / 4
+  const { month, day, year } = localParts(ms)
+  const key = `${year}-${month}-${day}@${a}`
+  let d = days.get(key)
+  if (!d) {
+    if (days.size > 400) days.clear()
+    days.set(key, (d = [sunCrossing(ms, a, true), sunCrossing(ms, a)]))
+  }
+  return d
+}
 
 /** Where the ground meets the water near a place: ankle deep. Null where there is no edge. */
 function edgeNear(lie: Lie, e: number, n: number, seed: number): readonly [e: number, n: number, y: number, facing: number] | null {
@@ -125,31 +180,39 @@ export class Perches {
   around(ms: number, levers: Readonly<Levers>, east: number, north: number, reach: number, all: boolean): Perch[] {
     const out: Perch[] = []
     this.waders(ms, levers, east, north, Math.min(reach, 1100), all, out)
-    const down = pigeonsDown(ms, levers)
-    PLACES.forEach((p, i) => {
-      if (Math.hypot(p.e - east, p.n - north) > reach) return
-      const seed = hash32(i * 977 + 5)
-      // Another number of them every hour, changed while they are in the air
-      const spell = Math.floor((ms / 1000 + 5000 * hash01(seed, 2) - 6) / ((240 + 260 * hash01(seed, 1)) * 8))
-      const usual = p.species === 'pigeon' ? 1 : season(p.species, ms)
-      if (p.species !== 'pigeon' && hash01(seed, spell, 8) > 0.55) return
-      const count = Math.round(p.most * usual * (0.5 + 0.5 * hash01(seed, spell, 9)))
-      const leave = 0.3 + 0.4 * hash01(seed, 7)
-      const here = smoothstep(leave - 0.25, leave + 0.25, down)
-      if (count < 1 || here <= 0) return
-      out.push(this.perch(`${p.species}-place-${i}-${count}`, p.species, false, p, count, seed, ms, p.around, p.high, p.species === 'pigeon' ? 6 : 16, Math.max(p.species === 'pigeon' ? startled(ms, seed) : 0, 1 - smoothstep(0.35, 0.9, here)), smoothstep(0, 0.35, here)))
-    })
+    if (fliesIn(levers) > 0.2)
+      PLACES.forEach((p, i) => {
+        if (Math.hypot(p.e - east, p.n - north) > reach) return
+        const seed = hash32(i * 977 + 5)
+        const pigeon = p.species === 'pigeon'
+        // They go to roost at dusk. Pigeons come in other numbers every hour, changed while something has startled them, and
+        // geese graze here for an hour and then somewhere else.
+        const long = every(seed) * 8000
+        const shift = (5000 * hash01(seed, 2) - 1.4 / tempo(p)) * 1000
+        const spell = Math.floor((ms + shift) / long)
+        let [from, until] = daylight(ms, -3 + 3.5 * hash01(seed, 7))
+        if (!pigeon) {
+          if (hash01(seed, spell, 8) > 0.55) return
+          const travel = coming(p.around) * 1000
+          from = Math.max(from, spell * long - shift + travel)
+          until = Math.min(until, (spell + 1) * long - shift - travel)
+        }
+        const count = Math.round(p.most * (pigeon ? 1 : season(p.species, ms)) * (0.5 + 0.5 * hash01(seed, spell, 9)))
+        if (count > 0) this.perch(`${p.species}-place-${i}-${count}`, p.species, false, p, count, seed, ms, p.around, p.high, pigeon ? 3.6 : 9, from, until, pigeon, out)
+      })
     const gulls = season('gull', ms) * fliesIn(levers)
     RAFTS.forEach(([e, n, wide, deep, most], i) => {
       const count = Math.round(most * gulls * 0.8)
       if (count < 2 || Math.hypot(e - east, n - north) > reach) return
       const seed = hash32(i * 1013 + 77)
-      out.push(this.perch(`gull-raft-${i}-${count}`, 'gull', true, { e, n, wide, deep, free: 0 }, count, seed, ms, 60, 14, 26, 0, 1))
+      this.perch(`gull-raft-${i}-${count}`, 'gull', true, { e, n, wide, deep, free: 0 }, count, seed, ms, 60, 14, 18, 0, Infinity, false, out)
     })
     return out
   }
 
-  private perch(id: string, species: Species, float: boolean, place: Pick<Place, 'e' | 'n' | 'wide' | 'deep' | 'free'>, count: number, seed: number, ms: number, around: number, high: number, shy: number, up: number, shown: number): Perch {
+  /** Finds each bird of a place its spot, unless they are too far away at the moment. */
+  private perch(id: string, species: Species, float: boolean, place: Pick<Place, 'e' | 'n' | 'wide' | 'deep' | 'free'>, count: number, seed: number, ms: number, around: number, high: number, shy: number, from: number, until: number, nervous: boolean, out: Perch[]): void {
+    if (until - from < 5 * 60000 || Math.max(from - ms, ms - until) > coming(around) * 1000) return
     const { lie } = this
     const { e, n } = place
     const level = float ? lie.water(e, n) : lie.ground(e, n)
@@ -174,12 +237,20 @@ export class Perches {
       if (this.spots.size > 80) this.spots.clear()
       this.spots.set(key, { ground: level, at: (spots = new Float32Array(found)) })
     }
-    return { id, species, float, x: e, y: level, z: -n, count: spots.length / 4, spots, around, high, shy, seed: seed & 4095, t: clock(ms, seed), up, shown }
+    this.put({ id, species, float, x: e, y: level, z: -n, count: spots.length / 4, spots, around, high, shy, from, until, nervous, own: seed }, ms, out)
+  }
+
+  private put(p: Omit<Perch, 'seed' | 't' | 'up' | 'rising' | 'off' | 'leaving' | 'shown'>, ms: number, out: Perch[]): void {
+    const perch: Perch = { ...p, seed: p.own & 4095, t: 0, up: 0, rising: 0, off: 0, leaving: 0, shown: 0 }
+    bring(perch, ms)
+    out.push(perch)
   }
 
   private waders(ms: number, levers: Readonly<Levers>, east: number, north: number, reach: number, all: boolean, out: Perch[]): void {
-    const { heron, egret } = wadersPerKilometer(ms, levers)
-    if (heron + egret <= 0 || reach < 100) return
+    if (levers.weather === 'storm' || reach < 100) return
+    const heron = WADERS.heron * season('heron', ms)
+    const egret = WADERS.egret * season('egret', ms)
+    const travel = coming(FISHER.around)
     const { lie } = this
     let looks = all ? 1e9 : 10
     for (let i = Math.floor((east - reach) / CELL); i <= (east + reach) / CELL; i++)
@@ -190,6 +261,11 @@ export class Perches {
         const seed = hash32(cell + watch * 31)
         const roll = (hash01(seed, 2) * 1000) / EDGE
         if (roll > heron + egret) continue
+        // They fish by day and in the half light, and come and go on the wing
+        const [first, last] = daylight(ms, -9 + 6 * hash01(seed, 7))
+        const from = Math.max(first, (watch - hash01(cell, 1)) * WATCH + travel * 1000)
+        const until = Math.min(last, (watch + 1 - hash01(cell, 1)) * WATCH - travel * 1000)
+        if (until - from < 10 * 60000 || Math.max(from - ms, ms - until) > travel * 1000) continue
         const [e, n] = [(i + hash01(seed, 3)) * CELL, (j + hash01(seed, 4)) * CELL]
         const level = lie.water(e, n)
         const key = `${i},${j},${watch},${Math.round(level * 5)}`
@@ -203,27 +279,8 @@ export class Perches {
         const { edge } = known
         if (!edge) continue
         const [x, y, up, facing] = edge
-        // It comes and goes on the wing
-        const into = ((s - watch) * WATCH) / 1000
-        const left = WATCH / 1000 - into
         const species = roll < heron ? 'heron' : 'egret'
-        out.push({
-          id: `${species}-${key}`,
-          species,
-          float: false,
-          x,
-          y: up,
-          z: -y,
-          count: 1,
-          spots: new Float32Array([x, up, -y, facing]),
-          around: 55,
-          high: 15,
-          shy: 24,
-          seed: seed & 4095,
-          t: into,
-          up: Math.max(1 - smoothstep(16, 24, into), 1 - smoothstep(16, 24, left)),
-          shown: smoothstep(0, 9, into) * smoothstep(0, 9, left),
-        })
+        this.put({ id: `${species}-${key}`, species, float: false, x, y: up, z: -y, count: 1, spots: new Float32Array([x, up, -y, facing]), ...FISHER, from, until, nervous: false, own: seed }, ms, out)
       }
   }
 }

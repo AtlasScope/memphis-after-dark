@@ -95,7 +95,8 @@ def rebuilt(osm):
             if n in moved:
                 p, nodes = np.asarray(w["g"].coords)[:, :2], list(w["nodes"])
                 if np.hypot(*(p[end] - moved[n])) > 3:  # the old end stays as a bend on the way
-                    p, nodes = (np.vstack([p[:1], p]), [n, NEW + 90000 + len(out), *nodes[1:]]) if end == 0 else (np.vstack([p, p[-1:]]), [*nodes[:-1], NEW + 90000 + len(out), n])
+                    bend = NEW + 1_000_000 + 2 * len(out) - end
+                    p, nodes = (np.vstack([p[:1], p]), [n, bend, *nodes[1:]]) if end == 0 else (np.vstack([p, p[-1:]]), [*nodes[:-1], bend, n])
                 p = p.copy()
                 p[end] = moved[n]
                 w = dict(w, g=shapely.LineString(p), nodes=nodes)

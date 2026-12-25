@@ -243,6 +243,7 @@ function plansOf(year: number, month: number, day: number): Plan[] {
       colors: FLAG,
       pace: 0.6,
     })
+  // The club's calendar names December 19, 26, 31 and January 2. It begins on the 19th; the Saturdays before are taken to be alike.
   if ((year === 2026 && [1121, 1128, 1205, 1212, 1219, 1226, 1231].includes(md)) || (year === 2027 && md === 102))
     out.push({
       site: 'ballpark',
@@ -250,7 +251,10 @@ function plansOf(year: number, month: number, day: number): Plan[] {
       ms: at(20),
       lasts: 460,
       basis: 'simulated',
-      text: 'At eight every Saturday and on New Year’s Eve, while the ballpark is lit up for the holidays.',
+      text:
+        md > 1120 && md < 1219
+          ? 'At eight, while the ballpark is lit up for the holidays. Announced for the Saturdays from December 19 on; that this one had some too is assumed.'
+          : 'At eight on December 19, 26 and 31 and on January 2, while the ballpark is lit up for the holidays.',
       source: DIAMOND,
       inches: [2, 2.5, 2.5, 3, 3],
       colors: HOLIDAY,
@@ -597,14 +601,16 @@ export function bursts(from: number, to: number): Burst[] {
 
 /** Neighborhoods with many houses: middle (east, north) and radius, meters, and their share. */
 const STREETS: readonly (readonly [number, number, number, number])[] = [
-  [5200, 5200, 2600, 0.16],
-  [4300, -3300, 1900, 0.15],
-  [9300, 800, 2600, 0.15],
-  [7600, -5600, 2700, 0.16],
-  [2600, -7400, 2300, 0.13],
-  [12500, -2600, 3000, 0.11],
-  [-10400, -700, 2100, 0.09],
-  [1700, 3000, 1100, 0.05],
+  [5200, 5200, 2600, 0.15],
+  [4300, -3300, 1900, 0.14],
+  [9300, 800, 2600, 0.13],
+  [7600, -5600, 2700, 0.14],
+  [2600, -7400, 2300, 0.11],
+  [12500, -2600, 3000, 0.09],
+  [-10400, -700, 2100, 0.08],
+  [1700, 3000, 1100, 0.06],
+  [2500, -3100, 1200, 0.05],
+  [4700, 700, 1200, 0.05],
 ]
 
 interface Restless {
@@ -632,9 +638,9 @@ function restlessness(ms: number, n: Restless): number {
   const h = (ms - n.noon) / HOUR
   if (n.newYear) {
     const m = (h - 12) * 60
-    return m < -240 ? 0 : m < 0 ? 0.03 + 0.25 * Math.exp(m / 12) : 3.4 * Math.exp(-m / 16) + 0.08 * Math.exp(-m / 90)
+    return m < -240 ? 0 : m < 0 ? 0.05 + 0.5 * Math.exp(m / 12) : 15 * Math.exp(-m / 14) + 0.3 * Math.exp(-m / 90)
   }
-  return h < n.dusk - 1 ? 0 : (n.share * 2.3 * clamp(h - n.dusk + 1)) / (1 + Math.exp((h - 12.1) * 2.6))
+  return h < n.dusk - 1 ? 0 : (n.share * 11 * clamp(h - n.dusk + 1)) / (1 + Math.exp((h - 11.9) * 2.4))
 }
 
 /** Small ones over the back yards that go up inside [from, to], on the nights when people do that. `at` counts in seconds from `zero`. */
@@ -643,12 +649,13 @@ export function backyards(from: number, to: number, zero: number): Shell[] {
   const night = restlessNight(noonBefore(to))
   if (!night.share) return out
   const SLOT = 500
+  const TRIES = 10
   for (let k = Math.floor(from / SLOT); k <= Math.floor(to / SLOT); k++) {
     const rate = (restlessness(k * SLOT, night) * SLOT) / 1000
-    for (let i = 0; i < 3; i++) {
-      const id = hash32(k * 3 + i)
+    for (let i = 0; i < TRIES; i++) {
+      const id = hash32(k * TRIES + i)
       const h = (n: number) => hash01(id, n, 41)
-      if (h(0) * 3 > rate) continue
+      if (h(0) * TRIES > rate) continue
       const ms = (k + h(1)) * SLOT
       if (ms < from || ms > to) continue
       let which = 0

@@ -30,7 +30,7 @@ import {
   type OrthographicCamera,
   type PerspectiveCamera,
 } from 'three'
-import { belongs, G, globals, SKY, SURFACE, type U } from '../../render/globals'
+import { belongs, G, globals, SURFACE, type U } from '../../render/globals'
 import { LAYER_REFLECT, LAYER_SHADOW } from '../../render/Shadows'
 import { CHUNK, FRAMES, MESH_WIDTH, ROWS, type PeopleData } from '../../workers/people.decode'
 import { palette } from './colours'
@@ -170,7 +170,7 @@ export class Bodies {
           glslVersion: GLSL3,
           vertexShader: floorVert,
           fragmentShader: floorFrag,
-          uniforms: { ...globals(...SKY, 'uBendCenter', 'uPixel', 'uClipY'), ...belongs('rhythm'), tPeople: shared.tPeople!, tList: list },
+          uniforms: { ...globals(...SURFACE, 'uBendCenter', 'uPixel', 'uClipY'), ...belongs('rhythm'), tPeople: shared.tPeople!, tList: list },
           transparent: true,
           depthWrite: false,
           blending: CustomBlending,

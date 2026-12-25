@@ -5,10 +5,11 @@ The other houses of Harbor Town come from the city's general buildings, which kn
 import numpy as np
 import shapely
 
+import planting
 from kit import *  # noqa: F403
 
 PAINTED = (226, 216, 194)  # the inn's painted brick
-WARM = (162, 88, 66)
+WARM = (160, 96, 77)
 BOTTLE = (36, 80, 74)  # cast iron, shutters, window frames
 SEA = (112, 172, 162)  # metal roofs over the corners
 SHINGLE = (124, 119, 114)
@@ -510,6 +511,7 @@ def round_house(S):
     b.tube([up(p, y(4.6)), up(p, y(9.4))], 0.3, sides=12, color=(38, 124, 178), mat=PAINT)
     wall_ = bow(17.4, 203, 272, 14)
     ledge(b, wall_, g - 0.4, y(0.95), 0.2, 0.2, color=(154, 150, 142), mat=STONE)
+    lid(b, [*bow(17.3, 203, 272, 14), *bow(14.4, 272, 203, 14)], y(0.8), color=(82, 68, 54))
     f.tube([up(top, y(10.8)), up(top, y(12.0))], 0.03, sides=5, **IRON)
     f.beam(up((top[0] - 0.5, top[1]), y(11.8)), up((top[0] + 0.5, top[1]), y(11.8)), 0.05, 0.3, caps=True, **IRON)
     S.place("mi-round-house", "Round house, Harbor Town", "White steel, curved glass and a blue chimney next to the house with the dome.", hull, g, y(10.9))
@@ -525,6 +527,7 @@ def build(S):
     pavilion(S)
     domed_house(S)
     round_house(S)
+    planting.gate(S, S.frame(464.25, 2142.35, -50.9), (S.local([(484.5, 2139.2)])[0], level(73.3)))
     g = level(73.0)
     S.on(g)
     trellis(S, [(433.0, 2132.6), (433.6, 2129.6), (435.6, 2127.2), (438.6, 2125.8), (440.8, 2125.4)], g)

@@ -4,11 +4,13 @@
     python traffic.py flows     public/data/traffic/flows.bin: vehicles a day on every street
     python traffic.py routes    public/data/traffic/routes.bin: trips through downtown and over the bridges
     python traffic.py buses     public/data/traffic/buses.bin: the timetable of MATA
-    python traffic.py lots      public/data/traffic/lots.bin: stalls of the car parks outside downtown
+    python traffic.py lots      public/data/traffic/lots.bin: stalls of the car parks outside downtown, places at the
+                                kerbs of downtown, and the top decks of garages
     python traffic.py vehicles  public/data/models/vehicles.bin
 
 flows, routes and buses name streets and lanes by their numbers, so they have to be built again after every change of
 public/data/roads/network.bin. The page compares a fingerprint and falls back to usual values when they do not match.
+lots reads the heights of the garages from the published buildings: run it again when those have changed.
 """
 import sys
 

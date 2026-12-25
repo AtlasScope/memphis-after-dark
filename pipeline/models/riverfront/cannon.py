@@ -12,9 +12,10 @@ from shapely.geometry import Point, Polygon
 from .convention import clad, letters
 from .kit import *
 
-STONE_TAN, SHELL, BRICK_RED = (206, 185, 152), (216, 217, 214), (122, 70, 60)
-ROOF_WHITE, FASCIA = (224, 222, 216), (222, 222, 218)
+STONE_TAN, SHELL, BRICK_RED = (204, 178, 136), (190, 191, 187), (138, 96, 84)
+ROOF_WHITE, FASCIA = (216, 214, 208), (208, 208, 204)
 WING, HOUSE, RING, BALLROOM, ARCADE = 14.5, 13.7, 18.05, 22.3, 6.4  # roof levels
+SHELF = 2.12  # from shelf to shelf between the stone piers
 DARK = dict(frame=(70, 74, 78), glass=(30, 38, 42), bar=0.05, recess=0.08)
 
 
@@ -41,11 +42,11 @@ def ballroom(b, fine):
     deep = n + np.array((-3.6, 0.0))
     turn = deep + (s - deep) * 0.24
     slot = b.glazing(1.25, 12.8, 1.2, 12.6, mull=(0, 3.2), mirror=0.5, blinds=0.0, level=0.012, use=CIVIC, frame=(150, 158, 160), glass=(60, 88, 100), bar=0.05, recess=0.05)
-    clad(b, s, turn, 8.0, 20.8, w=1.4, color=(196, 197, 194), ao=0.8)
+    clad(b, s, turn, 8.0, 20.8, w=1.4, color=(150, 151, 148), ao=0.8)
     face(b, turn, deep, 8.0, 20.8, part=slot, cols=2, rows=1, color=(150, 156, 158), mat=PAINT)
-    face(b, deep, n, 8.0, 20.8, color=(186, 187, 184), mat=PAINT, ao=0.7)
+    face(b, deep, n, 8.0, 20.8, color=(150, 151, 148), mat=PAINT, ao=0.7)
     rim = Polygon([s, *[pts[i] for i in inner], deep])
-    under(b, rim, 20.8, color=(120, 122, 122), mat=PAINT, ao=0.5)
+    under(b, rim, 20.8, color=(104, 106, 106), mat=PAINT, ao=0.6)
     floor(b, rim, 8.0, color=(170, 172, 170), mat=PAINT)
 
     ring_ = [(-2.7, -71.2), (-2.7, -113.4), *pts]
@@ -68,10 +69,10 @@ def ballroom(b, fine):
     glass_hall(b, (foyer, -113.4), (foyer, -71.2), -0.3, 5.9, (1.6, 2.8), 0.024, (120, 122, 122), mirror=0.25, cool=0.6, **DARK)
     for k in np.linspace(-110.0, -74.5, 5):
         b.lathe([(0.52, -0.3), (0.52, 5.9)], (bow(k, -0.9), 0, -k), sides=16, color=(176, 176, 174), mat=PAINT, ao=0.8)
-    kw = dict(color=(172, 174, 176), mat=METAL)
-    for g in word("THE CANNON CENTER", "barlow", 600, 0.0, 17.5, 0.0, 0.9):
+    kw = dict(color=(150, 152, 154), mat=METAL)
+    for g in word("THE CANNON CENTER", "barlow", 500, 0.0, 15.0, 0.0, 0.74):
         x = g.centroid.x
-        p, q = np.array((bow(-107.5 + x - 0.4, 0.62), -107.9 + x)), np.array((bow(-107.5 + x + 0.4, 0.62), -107.1 + x))
+        p, q = (np.array((bow(-105.3 + x + k, 0.62), -105.3 + x + k)) for k in (-0.4, 0.4))
         r = (q - p) / np.linalg.norm(q - p)
         sheet(fine, shapely.affinity.translate(g, -x, 0).simplify(0.01), up((p + q) / 2, 7.55), (r[0], 0, -r[1]), (0, 1, 0), 0.06, back=-0.06, **kw)
 
@@ -141,10 +142,34 @@ def arcade(b, fine):
         quad(b, [(x[0], 5.05, z), (x[1], 5.05, z), (x[1], 7.55, z), (x[0], 7.55, z)], uv=[(0, 0), (5, 0), (5, 2.5), (0, 2.5)], color=(120, 120, 120), mat=SCREEN, light=0.35, prog=WITH_POWER)
 
 
-def stone(b, p, q, y0, y1, **kw):
-    """Tan cast stone in courses of a metre and a half."""
-    x, y = np.linalg.norm(np.subtract(q, p)) * 1.2 / 2.5, (y1 - y0) * 0.6 / 1.45
-    quad(b, [up(p, y0), up(q, y0), up(q, y1), up(p, y1)], uv=[(0, 0), (x, 0), (x, y), (0, y)], **(dict(color=STONE_TAN, mat=STONE) | kw))
+def stone(b, fine, p, q, y0, y1, hole=None):
+    """Tan cast stone: a deep joint at every shelf of the windows, finer ones between them, two upright ones on a broad face.
+
+    hole: an opening (along from p, height) that niche() lines.
+    """
+    p, q = np.asarray(p, float), np.asarray(q, float)
+    long = np.linalg.norm(q - p)
+    r = (q - p) / long
+    shape = shapely.box(0, y0, long, y1)
+    shape = shape.difference(hole) if hole is not None else shape
+    lay = dict(right=(r[0], 0, -r[1]), upward=(0, 1, 0))
+    uv = lambda s: np.stack([0.4 + 2.8 * s[:, 0] / long, (s[:, 1] - 4.0) * 2.4 / SHELF + 24.0], 1)
+    sheet(b, shape, up(p, 0), uv=uv, color=STONE_TAN, mat=CONCRETE, **lay)
+    lines = [shapely.box(0, y + d - h, long, y + d + h) for y in np.arange(4.0 - 2 * SHELF, y1, SHELF) for d, h in ((0.0, 0.022), (0.36, 0.009), (1.24, 0.009))]
+    if long > 3:
+        lines += [shapely.box(x - 0.009, y0, x + 0.009, y1) for x in (1.05, long - 1.05)]
+    sheet(fine, shapely.union_all(lines).intersection(shape), up(p, 0), front=0.012, color=(122, 100, 72), mat=MATTE, **lay)
+
+
+def niche(b, u0, u1, y0, y1, v, deep=1.3):
+    """The hollow in a pier with a white column in it."""
+    kw = dict(color=STONE_TAN, mat=MATTE, ao=0.65)
+    face(b, (u0, v), (u0, v + deep), y0, y1, **kw)
+    face(b, (u1, v + deep), (u1, v), y0, y1, **kw)
+    face(b, (u0, v + deep), (u1, v + deep), y0, y1, color=(58, 62, 64), mat=PAINT, ao=0.6)
+    floor(b, shapely.box(u0, v, u1, v + deep), y0, **kw)
+    under(b, shapely.box(u0, v, u1, v + deep), y1, **kw)
+    b.lathe([(0.42, y0), (0.42, y1)], ((u0 + u1) / 2, 0, -v - 0.55), sides=14, color=(200, 200, 196), mat=PAINT, ao=0.75)
 
 
 def south_front(b, fine):
@@ -156,15 +181,12 @@ def south_front(b, fine):
     x = [5.8, 14.2, 22.6, 31.0, 39.4, 47.8]
     piers_ = [(k, k + 4.7) for k in x] + [(56.2, 61.0)]
     for i, (u0, u1) in enumerate(piers_):
-        niche = None if i in (0, 6) else (u0 + 1.35, u0 + 3.15)
-        if niche:
-            holes = [shapely.box(niche[0] - u0, 1.0, niche[1] - u0, 4.3)]
-            cut_wall(b, (u0, front), (u1, front), 0.0, head, holes, depth=1.3, behind=dict(color=(46, 48, 50), mat=PAINT, ao=0.5), color=STONE_TAN, mat=STONE)
-            b.lathe([(0.42, 1.0), (0.42, 4.3)], ((niche[0] + niche[1]) / 2, 0, -front - 0.55), sides=14, color=(206, 206, 202), mat=PAINT, ao=0.7)
-        else:
-            stone(b, (u0, front), (u1, front), -0.5, head)
-        stone(b, (u1, front), (u1, wall_), -0.5, head)
-        stone(b, (u0, wall_ + (4.0 if i == 0 else 0)), (u0, front), -0.5, head)
+        hollow = None if i in (0, 6) else (1.35, 3.15)
+        stone(b, fine, (u0, front), (u1, front), -0.5, head, hollow and shapely.box(hollow[0], 1.0, hollow[1], 4.3))
+        if hollow:
+            niche(b, u0 + hollow[0], u0 + hollow[1], 1.0, 4.3, front)
+        stone(b, fine, (u1, front), (u1, wall_), -0.5, head)
+        stone(b, fine, (u0, wall_ + (4.0 if i == 0 else 0)), (u0, front), -0.5, head)
         quad(b, [up((u0, front), head), up((u1, front), head), up((u1, wall_ + 1.2), head), up((u0, wall_ + 1.2), head)], color=(206, 182, 146), mat=MATTE)
         fine.box(((u0 + u1) / 2 - 0.2, 5.5, -front + 0.14), (0.24, 0.42, 0.28), color=(120, 122, 120), mat=PAINT)
         fine.box(((u0 + u1) / 2 - 0.2, 5.72, -front + 0.14), (0.2, 0.03, 0.22), color=(255, 226, 180), mat=LAMP, light=0.8, prog=WITH_POWER)
@@ -174,8 +196,8 @@ def south_front(b, fine):
         face(b, (u0, wall_), (u1, wall_), 1.0, 4.0, part=tall, cols=3, rows=1, color=(120, 122, 122), mat=PAINT)
         face(b, (u0, wall_), (u1, wall_), 4.0, 12.5, part=bay, cols=3, rows=4, color=(120, 122, 122), mat=PAINT)
         face(b, (u0, wall_ - 0.1), (u1, wall_ - 0.1), -0.5, 1.0, color=(150, 152, 150), mat=PAINT)
-        for y in (4.0, 6.12, 8.25, 10.37):
-            b.box(((u0 + u1) / 2, y, -wall_ + 0.5), (u1 - u0, 0.14, 1.1), color=(158, 160, 158), mat=PAINT)
+        for y in 4.0 + SHELF * np.arange(4):
+            b.box(((u0 + u1) / 2, y, -wall_ + 0.5), (u1 - u0, 0.14, 1.1), color=(118, 120, 118), mat=PAINT)
         b.box(((u0 + u1) / 2, 12.25, -wall_ + 0.6), (u1 - u0, 0.7, 1.2), color=(168, 170, 168), mat=PAINT)
     # clerestory and the corner towards the glass room
     back = wall_ + 1.0
@@ -212,7 +234,7 @@ def west_wing(b, fine):
     holes = [shapely.box(s, 0.6, s + 4.2, 3.6) for s in (8.0, 20.0, 32.0, 44.0)]
     cut_wall(b, (x, -73.2), (x, end), -0.5, 10.4, holes, depth=1.6, behind=dict(part=b.glazing(1.4, 3.0, 1.35, 2.9, mirror=0.2, blinds=0.0, level=0.014, use=CIVIC, **DARK), color=(90, 92, 92), mat=PAINT), color=STONE_TAN, mat=CONCRETE)
     face(b, (x, -73.2), (x, end), 10.4, 12.6, part=pane, color=(150, 150, 146), mat=PAINT)
-    stone(b, (x, end), (-8.8, end), -0.5, 10.4)
+    stone(b, fine, (x, end), (-8.8, end), -0.5, 10.4)
     face(b, (x, end), (-8.8, end), 10.4, 12.6, part=pane, color=(150, 150, 146), mat=PAINT)
     roof = [(-21.3, -139.8), (-8.8, -140.6), (-8.8, -125.0), (12.5, -125.0), (12.5, -113.4), (-2.7, -113.4), (-2.7, -73.2), (-21.3, -73.2)]
     floor(b, Polygon(roof), WING, color=ROOF_WHITE, mat=MATTE)

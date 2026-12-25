@@ -5,7 +5,7 @@ Placed after photographs of November and December 2026, one of them with a solve
 spaces behind frames without panes, because clear glass by day hardly shows; what hangs and stands in the rooms is invented.
 """
 import numpy as np
-from shapely import affinity  # noqa: F401  (shapely.affinity is used below)
+from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 
 from .artcourt import DOORS, EAST, NORTH, SOUTH, lamplit
@@ -13,7 +13,7 @@ from .artparts import *
 from .plants import leafy
 
 GATE = (-10.1, 10.2)  # the recess, south and north
-BACK, FRONT = U - 7.9, U + 4.35  # its doors, and the outer edge of its canopy
+BACK, FRONT = U - 7.9, U + 3.85  # its doors, and the outer edge of its canopy
 GLASS_ = U - 0.45  # line of the long windows
 JOIN, POSTS = 3.05, (-2.9, 4.75)  # height where the boards are cut, the two tall posts
 STREET = lambda v: float(np.interp(v, (-44, -26, -20, -14, -2, 10, 22, 28, 34, 40, 46), (-0.16, -0.24, -0.35, -0.62, -0.8, -0.98, -1.2, -1.5, -1.72, -1.88, -2.1)))
@@ -66,7 +66,7 @@ def recess_(b, fine):
     b.box((FRONT, HIGH + 0.01, -(v0 + v1) / 2), (0.06, 0.05, v1 - v0), color=(206, 200, 190), mat=PAINT)
     for v, s in ((v0, -1), (v1, 1)):
         q = [(U, HIGH, -v), (FRONT, HIGH, -v), (FRONT, lip, -v), (U, TOP, -v)]
-        quad(b, q if s < 0 else q[::-1], uv=[(x * 0.45 + 100, STACKED) for x in ((0, 4.35, 4.35, 0) if s < 0 else (0, 4.35, 4.35, 0)[::-1])], **(brick | dict(color=(226, 214, 192))))
+        quad(b, q if s < 0 else q[::-1], uv=[(x * 0.45 + 100, STACKED) for x in ((0, 4.35, 4.35, 0) if s < 0 else (0, 4.35, 4.35, 0)[::-1])], **(brick | dict(color=(214, 200, 178))))
     # a plank on blocks along the uppermost step
     for a, c in ((v0 - 0.3, POSTS[0] - 0.4), (POSTS[0] + 0.4, POSTS[1] - 0.4)):
         b.box((U + 0.85, 0.15, -(a + c) / 2), (0.4, 0.07, c - a), color=(214, 164, 114), mat=WOOD)
@@ -85,7 +85,7 @@ def lobby(b, fine):
     floor(b, box(DOORS, v0, BACK, v1), 0.0, color=(188, 180, 168), mat=CONCRETE, ao=0.45, **glow(0.0016))
     under(b, box(EAST, v0, BACK, v1), HIGH, color=(168, 114, 68), mat=WOOD, ao=0.4, **low)
     boards(b, (EAST, v1), (BACK, v1), over, joint=2.75, **dim, **low)
-    boards(b, (BACK, v0), (EAST, v0), shapely.affinity.scale(over, -1, 1, origin=((BACK - EAST) / 2, 0)), joint=2.75, **dim, **low)
+    boards(b, (BACK, v0), (EAST, v0), affinity.scale(over, -1, 1, origin=((BACK - EAST) / 2, 0)), joint=2.75, **dim, **low)
     floor(b, box(EAST, v0, DOORS + 0.2, v1), 3.02, color=(120, 90, 62), mat=MATTE, ao=0.4)
     face(b, (DOORS + 0.2, v0), (DOORS + 0.2, v1), 2.98, 3.3, color=PALE_TIMBER, mat=WOOD, ao=0.5, **low)
     bars(b, (BACK, v0), (BACK, v1), 0.0, HIGH, 1.7, (2.6,), color=(74, 66, 58))
@@ -108,7 +108,7 @@ def lobby(b, fine):
             low_, high = 3.1 + (hem - 3.1) * y0, 3.1 + (hem - 3.1) * {0.0: 0.42, 0.42: 0.72, 0.72: 1.0}[y0]
             cloth = Polygon([*zip(s, low_), *zip(s[::-1], high[::-1])])
             if side < 0:
-                cloth = shapely.affinity.scale(cloth, -1, 1, origin=(8.8, 0))
+                cloth = affinity.scale(cloth, -1, 1, origin=(8.8, 0))
             tone = tuple(np.array((224, 96, 40) if side > 0 else (150, 74, 44)) * k)
             sheet(b, cloth, (u, 0, -v0 - (0 if side > 0 else 17.6)), (0, 0, -side), (0, 1, 0), uv=leafy, color=tone, mat=PLANTING, **glow(0.006))
     b.box((26.4, 0.55, -5.2), (1.0, 1.1, 5.2), color=PALE_TIMBER, mat=WOOD, **low)
@@ -143,9 +143,9 @@ def picture(b, at, w, h, kind, rng):
             lay(Point(w * x, h * z).buffer(h * r, quad_segs=8), tone, 2 + k)
     elif kind % 5 == 3:  # somebody's portrait, seen from too far away to know who
         lay(box(0, 0, w, h), (128, 118, 96), 2)
-        lay(shapely.affinity.scale(Point(w / 2, 0).buffer(1, quad_segs=8), 0.36 * w, 0.46 * h), (56, 62, 78), 3)
-        lay(shapely.affinity.scale(Point(w * 0.5, h * 0.6).buffer(1, quad_segs=8), 0.13 * h, 0.18 * h), (120, 76, 54), 4)
-        lay(shapely.affinity.scale(Point(w * 0.5, h * 0.72).buffer(1, quad_segs=8), 0.14 * h, 0.09 * h), (34, 28, 26), 5)
+        lay(affinity.scale(Point(w / 2, 0).buffer(1, quad_segs=8), 0.36 * w, 0.46 * h), (56, 62, 78), 3)
+        lay(affinity.scale(Point(w * 0.5, h * 0.6).buffer(1, quad_segs=8), 0.13 * h, 0.18 * h), (120, 76, 54), 4)
+        lay(affinity.scale(Point(w * 0.5, h * 0.72).buffer(1, quad_segs=8), 0.14 * h, 0.09 * h), (34, 28, 26), 5)
     else:  # pale strokes on a dark ground
         for k in range(7):
             x = w * (0.1 + 0.13 * k)

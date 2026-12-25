@@ -219,7 +219,7 @@ test('whatever moves can be ridden with, from behind and from beside it', async 
   await expect(caption).toBeHidden()
   await v.launchRafts(0)
   // The panel opens again where it was left.
-  await list.getByRole('tab', { name: 'Places' }).click()
+  await list.getByRole('tab', { name: 'Visit' }).click()
   await page.keyboard.press('Escape')
 })
 
@@ -261,10 +261,10 @@ test('the About sheet opens and closes by key', async () => {
   await expect(about).toBeVisible()
   await expect(about.getByText(/OpenStreetMap/u).first()).toBeVisible()
   // Another picture quality loads the page again, so an arrow only leads to it and does not press it.
-  await about.getByRole('radio', { name: 'Automatic' }).focus()
+  await about.getByRole('radio', { name: 'Light' }).focus()
   await page.keyboard.press('ArrowRight')
-  await expect(about.getByRole('radio', { name: 'Light' })).toBeFocused()
-  await expect(about.getByRole('radio', { name: 'Light' })).not.toBeChecked()
+  await expect(about.getByRole('radio', { name: 'Medium' })).toBeFocused()
+  await expect(about.getByRole('radio', { name: 'Medium' })).not.toBeChecked()
   await page.keyboard.press('Escape')
   await expect(about).toBeHidden()
 })

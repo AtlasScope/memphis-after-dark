@@ -290,7 +290,7 @@ vec3 shopInside(vec2 gp, float x, float wide, float top, float low, vec3 v, vec3
     float z = bar ? 1.15 + 2.3 * float(i) : 2.0 + 2.5 * float(i), tp = z / d.z;
     if (tp >= t) break;
     vec2 p = vec2(x + d.x * tp, gp.y + d.y * tp - low);
-    float w = bar ? 1.9 : store ? 3.2 : 2.7, k = floor(p.x / w), m = (p.x / w - k - 0.5) * w, light = bar ? 0.32 + 0.8 * exp(-pow(p.y - 0.95, 2.0) * 2.0 - m * m * 0.7) : 0.7;
+    float w = bar ? 1.9 : store ? 3.2 : 2.7, k = floor(p.x / w), m = (p.x / w - k - 0.5) * w, light = bar ? 0.32 + 0.8 * exp(-squared(p.y - 0.95) * 2.0 - m * m * 0.7) : 0.7;
     vec3 r = hash32(vec2(k * 3.0 + float(i) * 29.0, seed * 41.0)), r2 = hash32(vec2(k * 5.0 + float(i) * 13.0, seed * 67.0));
     vec4 it = vec4(0.0);
     if (bar) {

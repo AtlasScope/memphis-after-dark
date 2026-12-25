@@ -99,7 +99,8 @@ def build(only=()):
                        {"mesh": S.bulbs, "at": at, "fine": True, "near": BULBS}]
             places += S.places
             plans += S.plans
-        kept = outlines(KEPT + lawns([row[1:3] for row in sheets])) if KEPT else []
+        guest = area in SEASONS or area.endswith(".crowd")  # what comes and goes stands on ground that another area describes
+        kept = [] if guest else outlines(KEPT + lawns(area, [row[1:3] for row in sheets]))
         save_area(area, [m for m in meshes if m["mesh"].count], places, near=near, reach=reach, season=SEASONS.get(area), kept=kept)
         light(area)
     if not only:

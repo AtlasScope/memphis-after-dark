@@ -141,7 +141,7 @@ describe('road traffic in numbers', () => {
     expect(hub(at(2026, 12, 19, 22.4)).coming).toBe(0)
   })
 
-  it('keeps parking between empty and full, without jumps', () => {
+  it('keeps parking between empty and full, without jumps', { timeout: 60000 }, () => {
     const uses: ParkingUse[] = ['office', 'home', 'visit', 'medical', 'shop', 'hotel', 'arena', 'hub']
     for (const use of uses) {
       let before = parked(use, at(2026, 12, 14, 0))

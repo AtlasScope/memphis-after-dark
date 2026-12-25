@@ -52,7 +52,7 @@ const STARS: Record<Kind, readonly [number, number]> = {
   salute: [30, 0],
   comet: [0, 0],
   mine: [22, 3],
-  confetti: [170, 0],
+  confetti: [520, 0],
 }
 /** What the pointer reads. */
 const WORDS: Record<Kind, readonly [string, string]> = {
@@ -101,7 +101,7 @@ function lightOf(s: Shell, a: number, calm: boolean): number {
   if (a <= 0 || a > s.life || s.kind === 'confetti') return 0
   const [few, more] = STARS[s.kind]
   const metal = s.kind === 'willow' || s.kind === 'brocade'
-  const steady = ((few + more * s.inches) * STRENGTH[s.color]! * (s.inches / 4) * (metal ? 0.9 : s.kind === 'salute' ? 1 : 3.4) * smoothstep(0, 0.05, a) * (1 - smoothstep(s.life * 0.5, s.life, a))) / (1 + 0.5 * a)
+  const steady = ((few + more * s.inches) * STRENGTH[s.color]! * (s.inches / 4) * (metal ? 1.2 : s.kind === 'salute' ? 1 : 4.4) * smoothstep(0, 0.05, a) * (1 - smoothstep(s.life * 0.5, s.life, a))) / (1 + 0.5 * a)
   const flash = calm ? 0 : (s.kind === 'salute' ? 520 : 42 * s.inches) * Math.exp(-a * (s.kind === 'salute' ? 20 : 17))
   return steady + flash
 }
@@ -265,6 +265,7 @@ export class Fireworks implements System {
       const lod = d < 3500 ? 1 : d < FAR ? 0.7 : 0.42
       let count = Math.round((few + more * s.inches) * (show ? 1 : 0.5) * this.detail * lod)
       if (s.kind === 'crossette') count = Math.max(count - (count % 4), 16)
+      if (s.kind === 'confetti' && this.puffs < 40) count = 130
       const burning = start < x.open + s.life * 1.2 + (s.kind === 'willow' || s.kind === 'brocade' ? 2.6 : 1)
       const c = COLORS[s.color]!
       const c2 = COLORS[s.second]!

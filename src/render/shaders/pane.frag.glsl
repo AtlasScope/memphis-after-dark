@@ -17,11 +17,11 @@ void main() {
   // Bars every metre and a half and at two heights. They stand out from the glass, so they look wider from the side.
   const float pane = 1.55;
   vec2 px = max(vec2(fwidth(vAt.x) * pane, fwidth(vAt.y)), 1e-4);
-  float wide = 0.08 + 0.13 * min(sqrt(1.0 - nv * nv) / nv, 6.0);
+  float wide = 0.08 + 0.13 * min(sqrt(max(1.0 - nv * nv, 0.0)) / nv, 6.0);
   float bar = mix(covers((fract(vAt.x + 0.5) - 0.5) * pane, wide, px.x), wide / pane, smoothstep(0.5, 1.0, px.x / pane));
   bar = max(bar, max(covers(vAt.y - 44.8, 0.12, px.y), covers(vAt.y - 47.5, 0.12, px.y)));
   // What it mirrors: the sky, and above it the underside of the roof with the light of its lamps.
-  float schlick = 0.04 + 0.96 * pow(1.0 - nv, 5.0), F = 2.0 * schlick / (1.0 + schlick);
+  float schlick = 0.04 + 0.96 * pow(max(1.0 - nv, 0.0), 5.0), F = 2.0 * schlick / (1.0 + schlick);
   vec3 R = reflect(-V, N), gold = vec3(1.32, 0.97, 0.36) * uLampOn * uExposure;
   float edge = (51.6 - vAt.y) / (vFace.y < -0.5 ? 22.0 : 8.0), rise = R.y / max(length(R.xz), 1e-3);
   vec3 below = skyIrradiance(vec3(0.0, -1.0, 0.0)) * 0.2 + gold * 0.004;

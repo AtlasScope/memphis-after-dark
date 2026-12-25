@@ -11,6 +11,7 @@ import shapely
 
 import refinery_plan as plan
 from kit import ALU, CONC, CONCRETE, DARK, GALV, GRATE, HERE, OLD_ALU, PAINT, SILVER, STEEL, WHITE, Works, bars, boxes, capsules, level, pipe, quads, shell, tubes
+from quay import cell, truss
 
 
 def works():
@@ -278,34 +279,6 @@ def docks(w):
         for k in (0.12, 0.88):
             q = a + d * L * k + o * (wide / 2 + 6)
             cell(w, *q, 4.6, 15.5)
-
-
-def cell(w, e, n, r, top, color=(120, 92, 74)):
-    """Mooring cell: a ring of steel sheet piles filled with stone; top in the scene."""
-    shell(w.b, w.p(e, n, 0), [(r, -9), (r, 3.0), (r, 7.0), (r, top)], 18, color=color, mat=12, stain=0.12, seed=int(abs(e)))
-    shell(w.b, w.p(e, n, 0), [(r, top), (r + 0.15, top), (r + 0.15, top + 0.45), (r - 0.2, top + 0.45), (0.02, top + 0.5)], 18, color=CONC, mat=CONCRETE, smooth=False)
-    tubes(w.b, w.p(e, n, top + 0.4), w.p(e, n, top + 1.5), 0.3, sides=8, color=DARK, mat=PAINT)
-
-
-def truss(w, a, c, wide, tall, color=(136, 140, 140), deck=GRATE, b=None, step=2.6):
-    """Walkway or belt bridge: four chords with uprights and diagonals, and a floor; ends as (east, north, height in the scene)."""
-    a, c = np.asarray(a, float), np.asarray(c, float)
-    d = c - a
-    L = float(np.linalg.norm(d))
-    k = max(2, int(round(L / step)))
-    o = np.array([d[1], -d[0], 0]) / np.linalg.norm(d[:2]) * wide / 2
-    s = a + d * np.linspace(0, 1, k + 1)[:, None]
-    lift = np.array([0, 0, tall])
-    b = b or w.b
-    P = lambda q: w.p(q[..., 0], q[..., 1], q[..., 2])
-    for g in (o, -o):
-        for z in (0 * lift, lift):
-            bars(b, P(s[:1] + g + z), P(s[-1:] + g + z), 0.16, color=color)
-        bars(b, P(s + g), P(s + g + lift), 0.1, color=color)
-        up_ = np.arange(k) % 2 == 0
-        lo, hi = np.where(up_[:, None], s[:-1] + g, s[:-1] + g + lift), np.where(up_[:, None], s[1:] + g + lift, s[1:] + g)
-        bars(b, P(lo), P(hi), 0.1, color=color)
-    quads(b, [[P(s[0] - o), P(s[-1] - o), P(s[-1] + o), P(s[0] + o)]], color=deck, both=True)
 
 
 def lagoon(w):

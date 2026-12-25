@@ -19,8 +19,8 @@ OPEN = (-24.4, -16.9, -6.3, 6.15)  # where the steps come up
 RISERS, GOING, REST = 27, 0.31, 1.6
 RISE = -TERRACE / RISERS
 CEILING = -0.7  # over the terrace
-MOUTH = lambda y: -(U - 1.8) - (UNDER - y) * LEAN  # the sloping face of the base at height y
-CLAY = (208, 176, 150)
+MOUTH = lambda y: EDGE_U - (UNDER - y) * WEST_LEAN  # the sloping face of the base at height y
+CLAY = (204, 186, 162)
 BED = (10.9, 3.7)  # the round bed in the court
 
 lamplit = dict(light=0.003, prog=WITH_POWER)
@@ -65,10 +65,11 @@ def terrace(b, fine):
     plan = Polygon([(edge, -15.6), (back, s), (back, n), (edge, 15.6)])
     floor(b, plan, f, uv=lambda q: 2 * q + 200, color=CLAY, mat=STONE, light=0.0005, prog=WITH_POWER)
     b.prism(plan, f - 0.62, f - 0.001, top=False, bottom=False, color=CONCRETE_, mat=CONCRETE)
+    b.box((edge + 0.1, f + 0.08, 0), (0.24, 0.18, 31.0), color=CONCRETE_, mat=CONCRETE)  # a low kerb under the railing
     under(b, box(edge, -15.6, MOUTH(f - 0.62) + 0.5, 15.6), f - 0.62, color=(120, 114, 104), mat=CONCRETE, ao=0.5)
     # timber ceiling, on under the court's walkway to where the steps come out into the light
     top = Polygon([(MOUTH(UNDER) + 0.02, -15.9), (back, s), (OPEN[0], s), (OPEN[0], n), (back, n), (MOUTH(UNDER) + 0.02, 15.9)])
-    under(b, top, CEILING, color=(196, 134, 80), mat=WOOD, light=0.0022, prog=WITH_POWER)
+    under(b, top, CEILING, color=(206, 164, 118), mat=WOOD, light=0.0022, prog=WITH_POWER)
     face(b, (MOUTH(UNDER) + 0.02, -15.9), (MOUTH(UNDER) + 0.02, 15.9), UNDER, CEILING, color=(140, 126, 106), mat=MATTE, ao=0.5)
     face(b, (OPEN[0], s), (OPEN[0], n), CEILING, 0.0, color=CONCRETE_, mat=CONCRETE)
     for way, v, w in ((1, n, 15.5), (-1, s, -15.5)):
@@ -87,7 +88,7 @@ def terrace(b, fine):
             p = (u + rng.uniform(-0.5, 0.5), v + rng.uniform(-0.6, 0.6))
             if top.buffer(-0.8).contains(Point(p)):
                 fine.lathe([(0.0, -0.2), (0.045, -0.188), (0.075, -0.155), (0.08, -0.12), (0.07, -0.085), (0.04, -0.055), (0.02, -0.045), (0.02, 0.0)], (p[0], CEILING, -p[1]), sides=14, color=(255, 226, 184), mat=LAMP, light=0.35, prog=WITH_POWER)
-    for k, at in enumerate(((-31.4, 0.6), (-34.6, -3.6), (-31.8, -7.4), (-36.4, 3.6), (-33.4, 6.6), (-38.2, -8.6), (-39.0, 9.4))):
+    for k, at in enumerate(((-31.4, 0.6), (-34.6, -3.6), (-31.8, -7.4), (-36.4, 3.6), (-33.4, 6.6), (-37.6, -8.6), (-37.8, 9.4))):
         seats(fine, at, f, rng, square=k % 2 == 1)
 
 
@@ -102,7 +103,7 @@ def walls_(b):
     """Upright boards on three sides, dark doors and slots set into them, the lobby's glass in the east."""
     lit = dict(joint=JOINT, **lamplit)
     dark = dict(color=(24, 24, 26), mat=GLASS)
-    lining = dict(color=(150, 98, 54), mat=WOOD, ao=0.7)
+    lining = dict(color=(164, 120, 82), mat=WOOD, ao=0.7)
     long = DOORS - WEST
     # south: a wide opening of six panes between deep fins
     p, q = (DOORS, SOUTH), (WEST, SOUTH)
@@ -111,7 +112,7 @@ def walls_(b):
     a, c, t, inward = recess(b, p, q, x0, x1, 0.0, JOINT, 0.5, lining, **dark)
     for k in range(1, 6):
         m = a + (c - a) * k / 6 + inward * 0.55
-        b.box((m[0], JOINT / 2, -m[1]), (0.12, JOINT, 0.42), color=(176, 118, 68), mat=WOOD, skip=("+y", "-y"), **lamplit)
+        b.box((m[0], JOINT / 2, -m[1]), (0.12, JOINT, 0.42), color=(186, 138, 94), mat=WOOD, skip=("+y", "-y"), **lamplit)
     # north: glazed doors, and a slot that runs up to the ceiling
     p, q = (WEST, NORTH), (DOORS, NORTH)
     door, slot = (-0.95 - WEST, 7.15 - WEST, 3.1), (-23.8 - WEST, -22.4 - WEST, SOFFIT_)
@@ -125,9 +126,9 @@ def walls_(b):
     recess(b, p, q, 2.18, 3.16, 0.0, 5.31, 0.5, lining, **dark)
     # east: a timber beam between the lobby's upper panes and the porch before its doors, see artfront.py
     b.box((EAST + 0.1, 3.25, -(NORTH + SOUTH) / 2), (0.44, 0.5, NORTH - SOUTH), color=PALE_TIMBER, mat=WOOD, skip=("+z", "-z"), **lamplit)
-    under(b, box(EAST, SOUTH, DOORS, NORTH), 3.0, uv=lambda s: s[:, ::-1] + 40, color=(150, 100, 58), mat=WOOD, **lamplit)
+    under(b, box(EAST, SOUTH, DOORS, NORTH), 3.0, uv=lambda s: s[:, ::-1] + 40, color=(170, 128, 90), mat=WOOD, ao=0.5, **lamplit)
     for u in np.arange(EAST + 0.35, DOORS, 0.38):
-        b.box((u, 2.96, -(NORTH + SOUTH) / 2), (0.09, 0.09, NORTH - SOUTH), color=(196, 140, 88), mat=WOOD, skip=("+z", "-z", "+y"), **lamplit)
+        b.box((u, 2.96, -(NORTH + SOUTH) / 2), (0.09, 0.09, NORTH - SOUTH), color=(190, 146, 102), mat=WOOD, ao=0.6, skip=("+z", "-z", "+y"), **lamplit)
     for v in (-4.4, 4.3):
         post(b, (EAST + 0.35, v), 0.0, 3.0, 0.42, **lamplit)
 

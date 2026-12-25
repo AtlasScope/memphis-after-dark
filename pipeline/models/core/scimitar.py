@@ -264,7 +264,7 @@ def _base(p, W, S):
     lower = {27.03: 0.97, 29.2: 0.97, 30.9: 0.97, 33.36: 0.97, 35.14: 0.97, 37.61: 0.9, 39.36: 0.94}
     foot = lambda x: -0.35 if x > 32 else 0.35
     holes = [box(x - w / 2, foot(x), x + w / 2, 2.0) for x, w in lower.items()]
-    W.cut(holes, low - 1.0, 3.34, 0.3, a0, a1, 0.1, reveal=tone(ROUGH, 0.8), **ROUGH)
+    W.cut(holes, low - 1.0, 3.34, 0.3, a0, a1 + 0.1, 0.1, reveal=tone(ROUGH, 0.8), **ROUGH)
     W.blocks([(a0, a1, low - 1, 3.34)], 0.1, 0.0, faces="r", **ROUGH)
     turn = CORNER + 0.3  # the same round the corner, as far as the brick
     S.wall(-0.1, turn, low - 1, 3.34, 0.1, **ROUGH)
@@ -277,8 +277,10 @@ def _base(p, W, S):
     W.cut(tall, 3.36, 7.02, 0.32, a0, a1, 0.0, reveal=tone(MARBLE, 0.85), **MARBLE)
     S.wall(0, turn, 3.36, 7.02, **MARBLE)
     grooved(p.b, n, 0.41)
+    W.blocks([(x - w / 2, x + w / 2, 3.36, 3.36) for x, w in upper.items()], 0.0, -0.32, faces="t", **tone(MARBLE, 0.85))
     # Plain above; at the corner a shelf for the bowl of the round bay.
-    W.wall(a0, a1 - CORNER + 0.05, 7.02, 7.72, **MARBLE)
+    W.wall(a0, a1 - CORNER + 0.42, 7.02, 7.72, **MARBLE)
+    S.wall(CORNER - 0.42, CORNER, 7.02, 7.72, **MARBLE)
     lid(p.b, [W.plan(a1), S.plan(CORNER), W.plan(a1 - CORNER)], 7.02, **MARBLE)
     for x, w in upper.items():
         W.pane(x - w / 2, x + w / 2, 3.36, 6.74, -0.3, (1, 2), bar=0.09, **(GLASS_ | dict(use=OFFICE, blinds=0.6)), color=FRAME)
@@ -310,7 +312,7 @@ def _door(p, W):
     # Glass in the arch, doors under it.
     inside = GLASS_ | dict(use=HOTEL, blinds=0.0, level=0.03)
     W.pane(m - 1.45, m + 1.45, 2.75, 5.94, out - 0.83, (2, 2), bar=0.09, **inside, color=FRAME)
-    W.pane(m - 1.45, m + 1.45, g + 0.02, 2.75, out - 0.83, (2, 1), bar=0.12, **(inside | dict(shop=True)), color=FRAME)
+    W.pane(m - 1.45, m + 1.45, g + 0.02, 2.75, out - 0.83, (2, 1), bar=0.12, **(inside | dict(shop=True, use=HOTEL + ONE_ROOM, seed=LOBBY)), color=FRAME)
     W.blocks([(m - 1.45, m + 1.45, g - 1.2, g + 0.02)], out, out - 0.85, faces="ft", **tone(ROUGH, 0.9))
     W.blocks([(m - 0.1, m - 0.05, g + 0.9, g + 1.6), (m + 0.05, m + 0.1, g + 0.9, g + 1.6)], out - 0.76, out - 0.82, faces="flrtb", fine=True, **metal(190, 186, 176))
     W.blocks([(24.22, 24.24, 1.2, 1.62)], 0.12, -0.3, faces="l", fine=True, **IRON)
@@ -336,7 +338,7 @@ def _shop(p, W, N, M):
     foot, under, top, light = 1.08, 3.9, 4.28, 5.94
     corner = (U0, V1)
     line = [N.plan(M(far)), corner, W.plan(end)]
-    glass = dict(frame=FRAME, use=SHOP, shop=True, level=0.03, blinds=0.0, bar=0.004, recess=0.0, seed=0.58)
+    glass = dict(frame=FRAME, use=SHOP + ONE_ROOM, shop=True, level=0.03, blinds=0.0, bar=0.004, recess=0.0, seed=TABLES)
     # Stone foot down to the pavement, dark piers, glass between them.
     for f, a, e in ((W, 0.0, end), (N, M(far), M(9.35)), (N, M(5.4), M(0.0))):
         g = f.lowest(a, e)
@@ -347,6 +349,7 @@ def _shop(p, W, N, M):
     panes = [(W, 0.79, 4.63), (W, 5.23, 9.3), (W, 9.93, 13.61), (W, 14.32, 19.55), (N, M(13.3), M(9.6)), (N, M(4.7), M(0.76))]
     for f, a, e in panes:
         f.win(a, e, foot, under, 1, 1, glass | dict(w=e - a, h=under - foot), out=-0.24, color=FRAME, mat=PAINT)
+        f.along(a)
     bars = {W: (2.7, 7.25, 11.75, 16.1, 18.0), N: (M(11.5), M(2.7))}
     for f, S in bars.items():
         f.studs(S, 0.08, foot, under, -0.15, -0.24, "flr", False, **IRON)
@@ -355,9 +358,10 @@ def _shop(p, W, N, M):
     # Way in from Madison: a deep porch, dark, with doors at its back.
     a, e = M(9.35), M(5.4)
     g = N.low((a + e) / 2, 0.5)
-    N.hollow(a, e, g - 0.02, under, 2.2, sides="lrt", **IRON)
+    N.sub(0, N.L, -0.06).hollow(a, e, g - 0.02, under, 2.14, sides="lrt", **IRON)
     N.blocks([(a, e, g - 1, g + 0.03)], 0.0, -2.2, faces="ft", **stone(120, 118, 112))
     N.win(a, e, g + 0.03, under, 1, 2, glass | dict(w=(e - a) / 2, h=under - g - 0.03, bar=0.07, mull=((e - a) / 4, 0)), out=-2.2, color=FRAME, mat=PAINT)
+    N.along(a)
     for f, a, e in ((W, 0.0, end), (N, M(far), M(0.0))):  # closed above the glass, where the canopy hides it only from above
         f.blocks([(a, e, under, top)], -0.02, -0.3, faces="fb", **IRON)
     # Canopy with its mitred corner, bulbs along the edge.
@@ -391,7 +395,9 @@ def _shop(p, W, N, M):
     N.wall(M(CORNER), N.L, light + 0.8, 7.02, **MARBLE)
     lid(b, [corner, W.plan(CORNER), N.plan(M(CORNER))], 7.02, **MARBLE)
     small_stones(b, 1.5, n)
-    N.wall(M(EDGE), M(far), N.lowest(0, 2) - 1, light + 0.8, **TRIM)
+    N.wall(M(EDGE), M(far), N.lowest(0, 2) - 1, light + 0.8, **TRIM).blocks([(M(far), M(far), N.lowest(0, 2) - 1, light + 0.8)], 0.0, -0.3, faces="r", **TRIM)
+    for f, q in ((W, CORNER - 0.42), (N, M(CORNER))):  # the wall goes on for a hand's breadth beside the bowl
+        f.wall(q, q + 0.42, 7.02, 7.72, **MARBLE)
 
 
 def _sign(p, W):

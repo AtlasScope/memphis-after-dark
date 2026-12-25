@@ -18,7 +18,7 @@ Stander stand() {
   if (k > int(e >> 24)) return s;
   int i = int(e & 0xffffffu) + k;
   vec4 p = texelFetch(tStalls, ivec2(i & 1023, i >> 10), 0);
-  uint code = uint(p.w), use = code >> 20;
+  uint code = uint(abs(p.w)), use = code >> 20;
   uint h = hash32(floatBitsToUint(p.x) ^ (floatBitsToUint(p.z) * 73856093u));
   vec4 full = uFull[use], turn = uTurn[use];
   float z = full.z + turn.y * float(h & 65535u) / 65536.0, over = step(1.0, z), x = z - over;
@@ -31,8 +31,8 @@ Stander stand() {
   s.heading = float(code & 1023u) / 1024.0 * 6.2831853;
   s.pitch = (float((code >> 10) & 31u) - 16.0) / 100.0;
   s.at = p.xyz;
-  // One in seven stands the other way round, and nobody exactly in the middle
-  if (((s.car >> 12) & 7u) == 0u) { s.heading += 3.14159265; s.pitch = -s.pitch; }
+  // One in eight stands the other way round, but not at a kerb (a negative number), and nobody exactly in the middle
+  if (((s.car >> 12) & 7u) == 0u && p.w > 0.0) { s.heading += 3.14159265; s.pitch = -s.pitch; }
   vec2 off = vec2(float((s.car >> 15) & 63u), float((s.car >> 21) & 63u)) / 63.0 - 0.5;
   s.at.xz += vec2(sin(s.heading), -cos(s.heading)) * off.x * 0.7 + vec2(cos(s.heading), sin(s.heading)) * off.y * 0.3;
   s.heading += (float(s.car >> 27) / 31.0 - 0.5) * 0.05;

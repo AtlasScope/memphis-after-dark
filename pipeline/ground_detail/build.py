@@ -6,7 +6,8 @@ Input: plan.json (trace.py) and the lidar ground. Output: public/data/models/par
 the shore. Every material is a set of polygons draped a hand's breadth above the ground; around them runs a shoulder of
 lawn or planting that hides the blurred edge the aerial picture has there. Attributes, as park.vert.glsl reads them:
 colour, material number in alpha, uv in quarter metres along and across, openness = distance from the paving (shoulder only),
-luminance = light in thousands of lux of the lamps under a roof (roof_lamps.py).
+luminance = light in thousands of lux of the lamps under a roof (roof_lamps.py), ground = how much nearer the paving may come
+before a wall (bluff_wall.py), half centimetres.
 """
 import json
 import sys
@@ -22,6 +23,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE)]
 from common import GAUGE_ZERO, OUT, RAW  # noqa: E402
 from mesh_format import MeshBuilder, save_bundle  # noqa: E402
 
+import bluff_wall  # noqa: E402
 import flyway  # noqa: E402
 import roof_lamps  # noqa: E402
 import shape  # noqa: E402
@@ -31,7 +33,7 @@ CONCRETE, ASPHALT, FINES, CHIPS, RUBBER, TURF, PAINT, PAVERS, BOARDS, FLAGS, PEB
 LOOK = dict(
     pale=(CONCRETE, (143, 139, 129)), rose=(CONCRETE, (134, 121, 110)), curb=(CONCRETE, (142, 138, 130)), worn=(CONCRETE, (126, 119, 108)), old=(CONCRETE, (134, 128, 117)), asphalt=(ASPHALT, (86, 84, 83)), court=(ASPHALT, (78, 78, 82)),
     fines=(FINES, (139, 131, 117)), chips=(CHIPS, (102, 78, 58)), sage=(RUBBER, (118, 132, 129)), blue=(RUBBER, (62, 102, 114)), turf=(TURF, (58, 92, 44)),
-    green=(RUBBER, (58, 104, 62)), sky=(RUBBER, (48, 92, 138)), sand=(RUBBER, (170, 146, 112)), mat=(PAVERS, (138, 132, 121)), setts=(PAVERS, (134, 121, 107)), brown=(PAVERS, (126, 106, 92)), rollin=(PAVERS, (92, 94, 118)), boards=(BOARDS, (122, 106, 88)), flags=(FLAGS, (142, 119, 90)), sandy=(CONCRETE, (150, 134, 113)), tan=(PAVERS, (134, 118, 102)), slate=(PAVERS, (94, 97, 98)), pebbles=(PEBBLES, (150, 146, 138)), broken=(PEBBLES, (124, 121, 113)), limestone=(PEBBLES, (158, 157, 153)), mulch=(CHIPS, (84, 61, 47)),
+    green=(RUBBER, (58, 104, 62)), sky=(RUBBER, (48, 92, 138)), sand=(RUBBER, (170, 146, 112)), mat=(PAVERS, (138, 132, 121)), setts=(PAVERS, (134, 121, 107)), brown=(PAVERS, (126, 106, 92)), rollin=(PAVERS, (92, 94, 118)), boards=(BOARDS, (122, 106, 88)), flags=(FLAGS, (142, 119, 90)), sandy=(CONCRETE, (150, 134, 113)), tan=(PAVERS, (134, 118, 102)), slate=(PAVERS, (94, 97, 98)), pebbles=(PEBBLES, (150, 146, 138)), broken=(PEBBLES, (124, 121, 113)), limestone=(PEBBLES, (158, 157, 153)), mulch=(CHIPS, (82, 68, 56)),
 )
 STYLE = dict(sage=1, rollin=1, curb=1, broken=1, limestone=1)  # a second look of the same material
 RAISED = 2  # style of concrete that hangs in the air: no saw cuts along it, and from afar no ground shows through
@@ -55,6 +57,10 @@ class Ground:
         self.a = nd.gaussian_filter(a, 0.7) - GAUGE_ZERO
 
     def at(self, p):
+        return self.raw(bluff_wall.before(p))
+
+    def raw(self, p):
+        """The land itself, which climbs in a slope where a wall stands."""
         p = np.atleast_2d(p)
         z = nd.map_coordinates(self.a, [self.n - p[:, 1], p[:, 0] - self.e], order=1, mode="nearest")
         return shape.flat(p, z + GAUGE_ZERO) - GAUGE_ZERO if p[:, 1].max() > -575 else z
@@ -141,29 +147,59 @@ class Sheet:
                 k = np.clip((uv(p) + 128.0) * 4, 0, 2047) if material in LAID else np.zeros_like(p)
                 normal = np.tile([0.0, 1.0, 0.0], (len(p), 1)) if level else self.ground.normal(p)
                 self.of(p[:, 1].mean()).add(np.stack([p[:, 0], y, -p[:, 1]], 1), normal, np.arange(len(p)).reshape(-1, 3), color=color, mat=material, uv=k, prog=style, light=roof_lamps.lux(p, y))
+                up = np.round(bluff_wall.pull(p, self.ground.raw) * 200)
+                self.of(p[:, 1].mean()).g[-1][:, 3] = up  # the shader takes it for how much nearer the paving may come
 
-    def shoulder(self, whole, reach=0.75, over=0.07):
-        """A strip along the outer edge of all paving: uv points outwards, openness runs from the paving to the terrain."""
+    def shoulder(self, whole):
+        """A strip along the paving, away from it, wherever the picture shows green beside the edge: uv points outwards,
+        openness runs from the paving to the terrain. The turf stands a little proud of the paving, else the pale rim comes
+        through where the two are cut differently, and then drops below the streets next door, which lie on the bare ground."""
+        rows = np.array([(-0.07, LIFT + 0.03), (0.08, -0.015), (0.75, -0.08)])  # metres out from the edge, metres above the ground
+        wide = rows[-1, 0] - rows[0, 0]
         for g in polygons(whole):
-            for r in [g.exterior, *g.interiors]:
+            for k, r in enumerate([g.exterior, *g.interiors]):
                 p = shapely.get_coordinates(shapely.segmentize(r, 1.8).simplify(0.02))[:-1]
                 if len(p) < 3:
                     continue
                 d = np.roll(p, -1, 0) - np.roll(p, 1, 0)
                 d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
-                out = np.stack([d[:, 1], -d[:, 0]], 1) * (1 if r.is_ccw else -1) * (1 if r is g.exterior else -1)
-                a, b = p - out * over, p + out * reach
+                way = (1 if r.is_ccw else -1) * (1 if k == 0 else -1)
+                out = np.stack([d[:, 1], -d[:, 0]], 1) * way
                 n = len(p)
-                q = np.concatenate([a, b])
-                y = self.ground.at(q) + np.r_[np.full(n, LIFT + 0.012), np.full(n, 0.0)]
                 i = np.arange(n)
                 j = (i + 1) % n
-                tri = np.concatenate([np.stack([i, i + n, j + n], 1), np.stack([i, j + n, j], 1)])
+                s = p[j] - p[i]
+                turf = green((p[i] + p[j]) / 2, np.stack([s[:, 1], -s[:, 0]], 1) * way / np.linalg.norm(s, axis=1, keepdims=True))
+                i, j = i[turf], j[turf]
+                if not len(i):
+                    continue
+                q = np.concatenate([p + out * o for o, _ in rows])
+                y = self.ground.at(q) + np.repeat(rows[:, 1], n)
+                tri = np.concatenate([np.concatenate([np.stack([i + m, i + m + n, j + m + n], 1), np.stack([i + m, j + m + n, j + m], 1)]) for m in (0, n)])
                 m = q[tri]
-                area = np.cross(np.c_[m[:, 1] - m[:, 0], np.zeros(len(m))], np.c_[m[:, 2] - m[:, 0], np.zeros(len(m))])[:, 2]
+                area = (m[:, 1, 0] - m[:, 0, 0]) * (m[:, 2, 1] - m[:, 0, 1]) - (m[:, 1, 1] - m[:, 0, 1]) * (m[:, 2, 0] - m[:, 0, 0])
                 tri = np.where((area < 0)[:, None], tri[:, ::-1], tri)
                 self.of(p[:, 1].mean()).add(np.stack([q[:, 0], y, -q[:, 1]], 1), self.ground.normal(q), tri, mat=SHOULDER, color=(0, 0, 0),
-                                            uv=(np.concatenate([out, out]) + 1) * 100, ao=np.r_[np.zeros(n), np.ones(n)])
+                                            uv=(np.concatenate([out] * 3) + 1) * 100, ao=np.repeat((rows[:, 0] - rows[0, 0]) / wide, n))
+
+
+def green(p, out):
+    """Whether lawn or planting lies beside pieces of an edge, given by their middle and the way out, from the picture of June
+    2025. The share of green tells thin lawns from asphalt, which the near infrared does not. Where other paving or bare
+    ground follows, the edge stays as crisp as it is."""
+    lean = np.array([0.82, -0.10])  # that picture lies this much off
+    share = np.zeros(len(p))
+    with rasterio.open(RAW / "imagery" / "r0_2025_030.tif") as d:
+        for tile in np.unique(np.floor(p / 400), axis=0):
+            k = np.flatnonzero((np.floor(p / 400) == tile).all(1))
+            win = rasterio.windows.from_bounds(*(p[k].min(0) - 6), *(p[k].max(0) + 6), d.transform).round_offsets().round_lengths()
+            a = d.read((1, 2, 3), window=win).astype(np.float32)
+            t = d.window_transform(win)
+            a = nd.uniform_filter((2 * a[1] - a[0] - a[2]) / np.maximum(a.sum(0), 60), 3)
+            for m in (0.6, 0.9, 1.2):
+                q = p[k] + out[k] * m + lean
+                share[k] += nd.map_coordinates(a, [(t.f - q[:, 1]) / t.a - 0.5, (q[:, 0] - t.c) / t.a - 0.5], order=1, mode="nearest") / 3
+    return share > 0.04  # lawns 0.06 and more, paving and bare mulch 0.02 and less
 
 
 def paint_shapes():

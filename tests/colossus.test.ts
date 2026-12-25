@@ -44,6 +44,18 @@ describe('what stands when at Colossus', () => {
     expect(series[3]! - series[2]!).toBeGreaterThan(700)
   })
 
+  it('counts what aerial and satellite pictures show', () => {
+    const count = (site: string, kind: string, ms: number) =>
+      sites.groups.filter((g) => g.site === site && g.unit.startsWith(kind)).reduce((n, g) => n + Math.round((g.at.length / 4) * standing(g.phase, ms)), 0)
+    // 35 gas turbines in the first spring, twelve since that September; 119 rented chillers on 10 June 2025, none by February
+    expect([day(2025, 3, 6), day(2025, 9, 17), day(2026, 12, 24)].map((t) => count('one', 'turbine_', t))).toEqual([35, 12, 12])
+    expect([day(2025, 6, 10), day(2026, 2, 11)].map((t) => count('one', 'chiller_', t))).toEqual([119, 0])
+    // Two cabinets a unit: 240 at Colossus 1, 720 on Tulane Road, where five of six blocks were full in January 2026
+    expect([day(2023, 6, 1), day(2026, 6, 15)].map((t) => count('one', 'battery_', t))).toEqual([0, 120])
+    expect([day(2025, 9, 8), day(2026, 1, 13), day(2026, 12, 24)].map((t) => count('two', 'battery_', t))).toEqual([120, 300, 360])
+    expect(count('two', 'battery_', day(2026, 12, 24)) + count('south', 'battery_', day(2026, 12, 24))).toBe(689)
+  })
+
   it('has the older power station next door from the start and the newer one since 2018', () => {
     expect(standing('tva_southaven', day(2013, 1, 1))).toBe(1)
     expect(standing('tva_allen', day(2014, 1, 1))).toBe(0)
@@ -234,7 +246,8 @@ describe('the machines', () => {
     const size = (name: string) => (models.get(name)?.index.length ?? 0) / 3
     const far = (site: string) => sites.groups.filter((g) => g.site === site).reduce((n, g) => n + (g.at.length / 4) * (size(`${g.unit}.block`) || size(`${g.unit}.far`)), 0)
     expect(far('two') + far('south')).toBeLessThan(52000)
-    expect(far('one')).toBeLessThan(16000)
+    // With all that came and went there: 119 chillers, 44 pairs of batteries and 30 turbines are no more
+    expect(far('one')).toBeLessThan(18000)
   })
 })
 

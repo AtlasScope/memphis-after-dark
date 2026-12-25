@@ -5,6 +5,7 @@ import type { Scenario } from '../city/scenarios'
 import { CHANNELS, type ChannelId } from '../city/types'
 import { nextMark } from '../app/moments'
 import { recall, remember } from '../app/prefs'
+import { localParts } from '../core/time'
 import type { Touchpoint } from '../view/types'
 import type { Followable } from '../world/World'
 import { About } from './About'
@@ -152,8 +153,9 @@ export class UI {
       this.say.say(`Found: ${d.title}. ${d.text}`)
     }
     this.finds.onWait = (d, at) => {
+      const day = plainDate(at, localParts(session.clock.ms).year)
       const today = plainDate(at) === plainDate(session.clock.ms)
-      this.offer(`There is something to find here ${d.time}.`, today ? `Go to ${timeText(at)}` : `Go to ${timeText(at)}, ${plainDate(at)}`, () => {
+      this.offer(`There is something to find here ${d.time}.`, today ? `Go to ${timeText(at)}` : `Go to ${timeText(at)}, ${day}`, () => {
         this.caption.clear()
         session.goTo(at)
       })

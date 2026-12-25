@@ -557,9 +557,9 @@ def towers():
     strain = dict(arms=((5.2, 6.2), (5.8, 10.8), (5.2, 15.3)), cap=5.4, head=2.0, foot=5.3, neck=1.35, string=1.5, rise=2.0, leg=0.1, brace=0.045, knee=(2.8, 0.7))
     k = [
         double(),
-        # The lighter one, nearly as common in the west of the city: 260 of them
+        # The lighter one, one for every three of the common ones
         double("doubleslim", 35.0, ((3.65, 4.8), (4.45, 9.25), (3.65, 13.2)), 4.4, 1.7, 2.95, 0.9, 2.1, 0.5, 0.065, 0.032),
-        # Where the line bends sharply or ends (214 of them), and two that lean their strings into a gentle bend (103, 73)
+        # Where the line bends sharply or ends, and two that lean their strings into a gentle bend
         double("strain", 38.0, **strain),
         double("angle", 38.0, ((5.2, 4.5), (6.1, 10.0), (5.2, 15.0)), 6.1, 2.3, 4.1, 1.15, 2.9, 2.3, 0.085, 0.04, (2.8, 0.95)),
         double("anglewide", 38.0, ((6.05, 4.5), (6.65, 10.6), (5.95, 16.2)), 6.8, 2.3, 4.1, 1.35, 3.0, 2.3, 0.09, 0.042, (2.9, 0.95)),

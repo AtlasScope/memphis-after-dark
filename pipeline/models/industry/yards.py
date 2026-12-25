@@ -75,8 +75,9 @@ DOCKS = [
     ("martin-marietta", "stone", [(-5423, 11, -7120)], None),
 ]
 
-# Louvres and doors of the melt shop, through which the arc is seen: east, height above the ground, north, metres wide
-FURNACE = {"at": [(-9728.5, 34.5, -10660.4), (-9728.5, 34.5, -10679.6), (-9708.0, 9.0, -10676.0), (-9749.0, 8.0, -10664.0)], "wide": [18, 18, 7, 6]}
+# Where the light of the arc gets out of the melt shop: louvres along both sides of the ridge, a door in the east wall and one
+# in the south wall. East, height above the ground, north; metres wide and high; which way it looks, degrees from north.
+FURNACE = [(-9513.3, 39.9, -10706, 96, 1.2, 90), (-9522.7, 39.9, -10706, 96, 1.2, 270), (-9504.7, 0.3, -10704, 9, 7.5, 90), (-9527.0, 0.3, -10760.3, 11, 9, 180)]
 
 
 def lin(c):
@@ -153,12 +154,14 @@ def lamar(d):
                 x = max(x, lane[-1] + 18.6) if lane else x
                 lane.append(x)
             shift = (np.mean([stacks[k][0] / 10 for k in mine]) - np.mean(lane)) if mine else 0
+            y = float(level(*spot(t, MIDDLE[kind])))
             for k, x in zip(mine, lane):
-                jobs.append([k, round(stacks[k][0] / 10, 1), round(stacks[k][1] / 10, 1), round(x + shift, 1), LANE[kind], round(stacks[k][4] * TALL, 1)])
-            y = float(np.mean(level(*spot(np.array([t]), np.array([MIDDLE[kind]])).T)))
+                a, c, x = stacks[k][0] / 10, stacks[k][1] / 10, x + shift
+                roof, low = float(level(*spot(a, c))) + stacks[k][4] * TALL - y, float(level(*spot(x, LANE[kind]))) + RIDE + TALL - y
+                jobs.append([k, round(a, 1), round(c, 1), round(roof, 2), round(x, 1), LANE[kind], round(low, 2)])
             cranes.append({"kind": kind, "t": t, "s": s, "middle": MIDDLE[kind], "y": round(y, 2), "jobs": jobs})
             for j in jobs:  # a chassis waits at every place in the lane
-                bare.append((*spot(j[3], j[4]), np.degrees(h), stacks[j[0]][2], 0 if j[0] % 3 else 3))
+                bare.append((*spot(j[4], j[5]), np.degrees(h), stacks[j[0]][2], 0 if j[0] % 3 else 3))
     return rows, bare, cranes
 
 
@@ -187,14 +190,14 @@ def sites():
     t = np.array([q[:2] for q in TOWERS])
     ground = level(t[:, 0], t[:, 1])
     towers = [[round(e, 1), round(n, 1), round(float(y), 1), kinds.index(k), round(h / KINDS[k], 3), how, lin(c), town] for (e, n, k, h, how, c), y, town in zip(TOWERS, ground, TOWNS, strict=True)]
-    base = float(level(-9728.5, -10670))
+    base = float(level(-9420, -10700))  # the same as in steel.py
     return {
         "paints": [lin(c) for c in d["paints"]], "frames": [lin(c) for c in d["frames"]],
         "yards": yards,
         "crane": {"at": list(LAMAR[:2]), "heading": round(float(LAMAR[2]), 5), "lamps": {"big": beams(**units.BIG), "small": beams(**units.SMALL)}, "all": cranes},
         "towers": towers,
-        "flares": [{"name": name, "at": [e, round(float(level(e, n)) + top, 1), n], "feeder": district(e, n)} for name, e, n, top in FLARES],
-        "furnace": {"at": [[e, round(base + y, 1), n] for e, y, n in FURNACE["at"]], "wide": FURNACE["wide"], "feeder": district(*FURNACE["at"][0][::2])},
+        "flares": [{"name": name, "at": [e, round(float(level(e, n)) + top, 1), n], "feeder": min(district(*f[1:3]) for f in FLARES)} for name, e, n, top in FLARES],  # one refinery: both go together
+        "furnace": {"feeder": district(-9513, -10706), "openings": [[e, round(base + y, 1), n, *size] for e, y, n, *size in FURNACE], "vent": [-9518, round(base + 41, 1), -10700]},
         "docks": [{"name": name, "kind": kind, "feeder": district(lamps[0][0], lamps[0][2]), "lamps": [list(q) for q in lamps], "spout": list(tip) if tip else None} for name, kind, lamps, tip in DOCKS],
     }
 

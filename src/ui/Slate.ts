@@ -71,7 +71,7 @@ export class Slate {
       this.soloed = city.solo
       this.solo.hidden = !city.solo
       const channel = city.solo ? city.channels.get(city.solo) : undefined
-      if (city.solo) fill(this.soloText, tag(channel?.name ?? TRACKS[city.solo].name, channel?.color ?? TRACKS[city.solo].color), ' alone')
+      if (city.solo) fill(this.soloText, tag(channel?.name ?? TRACKS[city.solo].name, channel?.color ?? TRACKS[city.solo].color), ' ', h('span', {}, 'alone'))
     }
   }
 }

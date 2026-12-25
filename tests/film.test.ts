@@ -342,31 +342,43 @@ describe.skipIf(!existsSync(new URL('index.json', RIVER)))('the boats', () => {
     const world = new World({ city: { levers: { riverClosed: false } } } as Context)
     const vessels = { name: 'vessels', traffic, stage: 0 }
     world.add(vessels as System)
-    let moved = 0
-    // Two minutes late in September a tow comes by just then.
-    for (const [month, late] of [
-      [1, 0],
-      [6, 0],
-      [9, 0],
-      [9, 120],
-    ] as const)
+    /** Metres from the camera to the nearest boat around the moment of the shot. */
+    const nearest = (film: Film, stage: number): number => {
+      let least = Infinity
+      for (let t = BRIDGES - 6; t <= BRIDGES + 6; t += 1) {
+        const [e, n, u] = at(t, WIDE, stage * FT)
+        for (const boat of traffic.boats(traffic.choose(film.timeAt(t / FILM_SECONDS), false, openingMoment, usualStage), stage)!)
+          least = Math.min(least, box(boat, e!, n!, u! - stage * FT).away)
+      }
+      return least
+    }
+    let blocked = 0
+    for (const month of [1, 6, 9])
       for (const stage of [-10, 0, 12, 40]) {
         vessels.stage = stage
+        const evening = new Film(fromLocal(2026, month, 20)).bridges
+        // The planned moment, and the next one at which a boat would come by just then.
+        let busy = 60000
         const film = new Film(fromLocal(2026, month, 20))
-        const planned = (film.bridges += late * 1000)
-        const casting = new Casting(world, film)
-        for (let i = 0; i < 200 && !film.cast; i++) casting.look()
-        if (film.bridges !== planned) moved++
-        let least = Infinity
-        for (let t = BRIDGES - 6; t <= BRIDGES + 6; t += 1) {
-          const [e, n, u] = at(t, WIDE, stage * FT)
-          for (const boat of traffic.boats(traffic.choose(film.timeAt(t / FILM_SECONDS), false, openingMoment, usualStage), stage)!)
-            least = Math.min(least, box(boat, e!, n!, u! - stage * FT).away)
+        for (; busy < 5400000; busy += 90000) {
+          film.bridges = evening + busy
+          if (nearest(film, stage) < 15) break
         }
-        expect(least, `month ${month}, ${late} s late, stage ${stage}`).toBeGreaterThan(25)
+        for (const planned of busy < 5400000 ? [evening, evening + busy] : [evening]) {
+          film.cast = false
+          film.bridges = planned
+          const before = nearest(film, stage)
+          const casting = new Casting(world, film)
+          for (let i = 0; i < 200 && !film.cast; i++) casting.look()
+          expect(nearest(film, stage), `month ${month}, ${(planned - evening) / 1000} s late, stage ${stage}`).toBeGreaterThan(25)
+          if (before < 15) {
+            blocked++
+            expect(film.bridges).not.toBe(planned)
+          }
+        }
       }
-    expect(moved).toBeGreaterThan(0)
-    expect(moved).toBeLessThan(6)
+    // Boats do come by, or this would prove nothing.
+    expect(blocked).toBeGreaterThan(0)
   })
 })
 
@@ -425,13 +437,13 @@ describe('the night', () => {
     }
   })
 
-  test('has a light show on both bridges when it looks at them, and dark steel when the stars come out', () => {
+  test('has a light show on both bridges when it looks at them, and one quiet colour when the stars come out', () => {
     for (const [y, m, d] of DATES.filter(([year]) => year > 2019)) {
       const film = new Film(fromLocal(y, m, d))
       const lights = (bridge: 'm' | 'harahan', t: number) => programmeAt(bridge, film.timeAt(t / FILM_SECONDS)).kind
       for (let t = 130; t <= 150; t++) expect(lights('m', t), `${m}/${d}, ${t} s`).toBe('show')
       for (let t = 153; t <= 184; t++) expect(lights('harahan', t), `${m}/${d}, ${t} s`).toBe('show')
-      expect(lights('harahan', 190)).toBe('dark')
+      expect(lights('harahan', 190)).toBe('still')
       expect(lights('m', 0)).not.toBe('dark')
     }
   })
@@ -527,7 +539,8 @@ describe('the night', () => {
       return { x: p.east, y: p.up, z: -p.north, heading: Math.atan2(p.east - q.east, p.north - q.north), speed: t.speed }
     }
     const world = new World({} as Context)
-    const followables = (ms: number) => trains(ms).map(({ id, length }): Followable => ({ id, channel: 'rail', title: '', detail: '', basis: 'simulated', length, pose: (now) => pose(id, now) }))
+    const followables = (ms: number) =>
+      trains(ms).map(({ id, length }): Followable => ({ id, channel: 'rail', title: '', detail: '', basis: 'simulated', length, pose: (now) => pose(id, now) }))
     world.add({ name: 'trains', followables })
     for (let day = 0; day < 365; day += 15) {
       const film = new Film(fromLocal(2026, 12, 24 + day))

@@ -191,7 +191,7 @@ export class Time implements Panel {
     const key = `${note.ft.toFixed(2)}${text}`
     if (this.level.dataset['key'] !== key) {
       this.level.dataset['key'] = key
-      fill(this.level, h('b', {}, feet(note.ft, note.basis === 'observed' ? 2 : 1)), ` ${text}`, sign(note.basis))
+      fill(this.level, h('b', {}, feet(note.ft, note.basis === 'simulated' ? 1 : 2)), ` ${text}`, sign(note.basis))
     }
     this.list()
     const last = Math.max(evening.year, this.lastYear)
