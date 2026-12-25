@@ -1,7 +1,7 @@
 # Where the work stopped
 
 Work stopped on 25 December 2026 before all parts were finished. The city runs and everything it needs is in the repository. This page
-lists what is known to be wrong or missing, so that somebody can go on from here.
+lists what is known to be wrong or missing, so that somebody can go on from here. [NEXT.md](NEXT.md) puts it in order.
 
 ## State of the checks
 
@@ -57,7 +57,7 @@ Each part was meant to be built and then taken apart by a second, critical look.
 - On 4 March 2019 the Island Queen leaves her berth faster than such a boat could: she swings by 110 degrees within a minute and slides
   sideways meanwhile. Her positions were recorded once a minute and leave no more time. `moor()` in `pipeline/river_landing.py` could let
   her cast off a little earlier. In the wake of such a sharp turn straight white bars can be seen.
-- Traffic: an unfinished change that leads cars over very short lanes in one curve is kept in the history of this branch (commit b227e7e).
+- Traffic: an unfinished change that leads cars over very short lanes in one curve is kept in the history of pull request 1 (commit b227e7e).
   With it, queues grow through the evening peak, so it was taken back.
 - Beale Street between Second and Fourth has too few people in the late evening.
 - "Grizzlies let out" and New Year's Eve do not send people into the streets yet.

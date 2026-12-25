@@ -2,7 +2,7 @@
 
 An interactive 3D portrait of the Memphis riverfront, from sunset to the first light of morning.
 
-**Status** · The first interactive build runs and is still in progress. [docs/OPEN.md](docs/OPEN.md) lists what is unfinished or wrong.
+**Status** · The first interactive build runs and is still in progress. [docs/OPEN.md](docs/OPEN.md) lists what is unfinished or wrong. [docs/NEXT.md](docs/NEXT.md) says what to do next, step by step.
 
 ![The Hernando de Soto Bridge at blue hour, with a towboat passing beneath](docs/pictures/opening.jpg)
 
