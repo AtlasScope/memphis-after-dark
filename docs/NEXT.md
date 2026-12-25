@@ -1,6 +1,6 @@
 # Next steps
 
-What is in `main` runs, is tested and can be published as it is. The steps below are small on purpose: each one can be done alone, ends in
+What is in `main` runs and passes its tests. Step 2 belongs before the link is shared widely. The steps below are small on purpose: each one can be done alone, ends in
 its own pull request and leaves `main` working. Stopping after any of them is fine.
 
 **Version 1 is finished when** the city runs smoothly on a real phone and a real computer, steps 1 to 4 are done, and it is live at a public
