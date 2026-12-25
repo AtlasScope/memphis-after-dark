@@ -168,6 +168,15 @@ vec3 livery(int which, int slot, vec3 base) {
   return c;
 }
 
+/** Somebody on a seat: head and shoulders, in two places out of five. at: metres from the middle of the seat, and above the floor. */
+void sitting(inout vec3 paint, inout float light, vec2 at, float luck) {
+  if (luck > 0.4) return;
+  if (length((at - vec2(0.0, 1.17)) * vec2(1.15, 0.92)) < 0.115) paint = mix(vec3(0.045, 0.028, 0.020), vec3(0.30, 0.18, 0.13), step(at.y, 1.20 + 0.03 * sin(luck * 90.0)));
+  else if (abs(at.x) < 0.23 - 0.10 * smoothstep(0.86, 1.03, at.y) && at.y < 1.03) paint = 0.03 + 0.20 * vec3(fract(luck * 37.0), fract(luck * 71.0), fract(luck * 113.0)) * fract(luck * 53.0);
+  else return;
+  light = 0.8;
+}
+
 /** A room behind a window, found by following the line of sight through the pane. All in the car's own axes. Returns kcd/m2. */
 vec3 roomBehind(int kind, vec3 lamp, float level) {
   vec3 dir = normalize(vModel - vEye), at = vModel;
@@ -194,8 +203,8 @@ vec3 roomBehind(int kind, vec3 lamp, float level) {
       paint = vec3(0.62);
     } else { paint = vec3(0.10, 0.12, 0.17); light = 0.7; }
   } else if (t == tx && kind != 1) {
-    // The windows of the far side, dark, between posts.
-    float win = step(abs(fract(q.z / 1.92 + 0.5) - 0.5), 0.37) * step(abs(q.y - (upper ? 3.44 : 1.5)), 0.30);
+    // The windows of the far side, dark, between posts. Those of the lounge take almost the whole wall.
+    float win = kind == 4 && upper ? step(abs(fract(q.z / 1.30) - 0.5), 0.455) * step(abs(q.y - 3.80), 0.76) : step(abs(fract(q.z / 1.92 + 0.5) - 0.5), 0.37) * step(abs(q.y - (upper ? 3.44 : 1.5)), 0.30);
     paint = mix(paint, vec3(0.02, 0.025, 0.03), win);
   }
   // Seats: their backs stand in the way of low lines of sight.
@@ -207,13 +216,16 @@ vec3 roomBehind(int kind, vec3 lamp, float level) {
       paint = kind == 2 ? vec3(0.045, 0.075, 0.13) : mix(vec3(0.5), vec3(0.045, 0.070, 0.115), step(0.12, top - b.y));
       light = 0.8;
       q = b;
-    }
+    } else if (0.45 * inv.x < t) sitting(paint, light, vec2((f - (kind == 2 ? 0.50 : 0.78)) * row, b.y - low), hash12(vec2(floor(b.z / row) + s * 40.0, vLook.x * 61.0)));
   } else if (kind == 1) {
     vec3 b = at + dir * (0.7 * inv.x);
     if (0.7 * inv.x < t && b.y < low + 1.02 && abs(fract(b.z / pitch) - 0.5) > 0.22) { paint = vec3(0.05, 0.08, 0.15); light = 0.9; }
-  } else if (kind == 4) {
-    vec3 b = at + dir * (0.8 * inv.x);
-    if (0.8 * inv.x < t && b.y < low + 1.0 && fract(b.z / 1.1) < 0.6) { paint = vec3(0.10, 0.13, 0.22); light = 0.8; }
+  } else if (kind == 4 && upper && 0.7 * inv.x < t) {
+    // The lounge: single chairs turned to the tall windows.
+    vec3 b = at + dir * (0.7 * inv.x);
+    float f = (fract(b.z / 0.92) - 0.5) * 0.92;
+    if (abs(f) < 0.29 && b.y < low + 0.98) { paint = vec3(0.030, 0.052, 0.105); light = 0.8; }
+    sitting(paint, light, vec2(f, b.y - low), hash12(vec2(floor(b.z / 0.92) + s * 40.0, vLook.x * 61.0)));
   }
   // Curtains: half of the sleepers have drawn them late in the evening, or put the lamp out.
   float drawn = 0.0, on = 1.0;
@@ -225,6 +237,7 @@ vec3 roomBehind(int kind, vec3 lamp, float level) {
     if (drawn > 0.5) { paint = vec3(0.10, 0.16, 0.30) * (0.8 + 0.4 * sin(at.z * 60.0)); light = 0.5; }
     on = mix(0.05, 1.0, on);
   } else if (kind == 2) on = 0.55 + 0.45 * smoothstep(7.0, 9.0, uHour) * (1.0 - smoothstep(21.5, 23.0, uHour));
+  else if (kind == 4) on = 0.6; // one wants to look out
   return paint * light * lamp * level * on * (kind >= 5 ? 0.30 : 0.20); // darker than the rooms of the city, so that one sees the seats
 }
 

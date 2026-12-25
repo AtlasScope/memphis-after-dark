@@ -1,4 +1,4 @@
-"""What stands beside the tracks: the lorry gate of the yard on Lamar Avenue, the shops, tower and turntable of Harrison Yard and
+"""What stands beside the tracks: the truck gate of the yard on Lamar Avenue, the shops, tower and turntable of Harrison Yard and
 the shops of Tennessee Yard.
 
 Outlines from the 1.2 m aerial picture of June 2025 (USDA NAIP), heights from the 2017 laser survey. Containers, cranes and
@@ -14,7 +14,7 @@ LIGHT, IVORY, TARRED = (206, 208, 204), (204, 198, 184), (120, 112, 104)
 
 
 def gate():
-    """Ten lanes under one roof, and the portal in front of it whose cameras read the numbers of containers and chassis."""
+    """Lanes under one roof, and the portal in front of it whose cameras take pictures of trucks, chassis and containers."""
     e0, n0, h = LAMAR
     at = lambda t, s: (e0 + np.sin(h) * t + np.cos(h) * s, n0 + np.cos(h) * t - np.sin(h) * s)
     w = Works("industry.yards-lamar", *at(-270, 196), mid=None, fine=350)
@@ -52,8 +52,8 @@ def gate():
     for a in s[::3]:
         w.lamp(*at(-289, a), g + 6.6, "led", 900)
     w.hall([at(-649, 173), at(-634, 173), at(-634, 184), at(-649, 184)], 7.6, wall=LIGHT, roof=(212, 214, 212), pitch=0.8, doors=1)
-    w.place("intermodal-gate", "Lorry gate on Lamar Avenue", "Cameras on the portal read the numbers of box and chassis while the lorry rolls through; under the roof the driver is told where to put it.",
-            "Outlines from the aerial picture of June 2025, heights from the 2017 laser survey. That cameras read the numbers is how BNSF describes its gates; the lanes' equipment is reconstructed.",
+    w.place("intermodal-gate", "Truck gate on Lamar Avenue", "Cameras on the portal take pictures of every truck, chassis and box that rolls through; behind it the lanes meet under one roof.",
+            "Outlines from the aerial picture of June 2025, heights from the 2017 laser survey. The cameras are described in BNSF's notice of October 2009; the equipment of the lanes is reconstructed.",
             [at(-292, 170), at(-254, 170), at(-254, 226), at(-292, 226)], g + 9)
     return w
 
@@ -124,7 +124,7 @@ def harrison():
 
 
 def tennessee():
-    """The shops of Tennessee Yard, once the Frisco railroad's."""
+    """The shops of Tennessee Yard."""
     w = Works("industry.yards-tennessee", 14960, -12970, mid=None, fine=500)
     wall = (164, 156, 144)
     w.hall([(15007, -12901), (15144, -12932), (15141, -12963), (15003, -12930)], 9.8, wall=wall, roof=(182, 168, 166), pitch=0.6)
@@ -137,8 +137,8 @@ def tennessee():
     g = float(level(14997, -13262))
     shell(w.b, w.p(14997, -13280, 0), [(12.8, g - 0.4), (12.8, g + 0.3), (12.1, g + 0.3), (12.1, g - 1.4)], 32, color=TARRED, mat=11, smooth=False)
     w.tank(14540, -12834, 10.5, 9.0, "cone", color=WHITE)
-    w.place("tennessee-yard", "Tennessee Yard", "Engines are looked after here. Next door the cranes of the container yard run on five hundred metres of rail for every train they unload.",
-            "Outlines from the aerial picture of June 2025, heights from the 2017 laser survey, name and operator (BNSF) from OpenStreetMap.",
+    w.place("tennessee-yard", "Tennessee Yard", "BNSF's shops and tracks beside the container yard. Of an old turntable only the round pit is left.",
+            "Outlines from the aerial picture of June 2025, heights from the 2017 laser survey, name and operator (BNSF) from OpenStreetMap. That the pit held a turntable is concluded from its shape.",
             [(14765, -13020), (14895, -12860), (15005, -12880), (15145, -12940), (15140, -12965), (15030, -13000), (14885, -13130)], float(level(14960, -12970)) + 13)
     return w
 

@@ -14,8 +14,8 @@ GARDEN = 7.72
 TERRACE = -3.8  # floor of the wide mouth towards the river
 EDGE_U, EDGE_V = 3.9 - U, V - 1.75  # upper edge of the sloping foot, west and north
 WEST_LEAN, LEAN = 0.5, 0.63  # metres outwards per metre down in it, towards the river and at the sides
-BRICK_FACE = (208, 190, 166)  # the pattern takes a fifth of it away
-TIMBER, PALE_TIMBER = (204, 154, 102), (216, 174, 126)
+BRICK_FACE = (199, 183, 168)  # the pattern takes a fifth of it away
+TIMBER, PALE_TIMBER = (204, 150, 110), (216, 170, 132)
 BRONZE, COPING = (74, 64, 54), (222, 226, 228)
 NAVY = (34, 46, 74)
 CONCRETE_ = (170, 164, 152)
@@ -52,7 +52,7 @@ def boards(b, p, q, shape, joint=None, color=TIMBER, **kw):
     cuts = [(-50.0, 50.0)] if joint is None else [(-50.0, joint - 0.007), (joint + 0.007, 50.0)]
     for k, (y0, y1) in enumerate(cuts):
         part = shape.intersection(box(-1.0, y0, 500.0, y1))
-        sheet(b, part, (p[0], 0, -p[1]), r, (0, 1, 0), uv=lambda s: np.stack([s[:, 1] + 60 + 31 * k, s[:, 0] + 3], 1), color=color, mat=WOOD, **kw)
+        sheet(b, part, (p[0], 0, -p[1]), r, (0, 1, 0), uv=lambda s: np.stack([s[:, 0] + 600, s[:, 1] + 1565 + 20 * k], 1), color=color, mat=MIRROR, **kw)
     if joint is not None:
         sheet(b, shape.intersection(box(-1.0, joint - 0.05, 500.0, joint + 0.05)), (p[0], 0, -p[1]), r, (0, 1, 0), -0.012, color=(52, 36, 24), mat=MATTE)  # taller than the slit, so that no sky shows through it
 
@@ -80,12 +80,12 @@ def post(b, at, y0, y1, w, d=None, color=PALE_TIMBER, **kw):
         quad(b, [up(p, y0), up(q, y0), up(q, y1), up(p, y1)], uv=[(y0 + 40, x0), (y0 + 40, x1), (y1 + 40, x1), (y1 + 40, x0)], color=color, mat=WOOD, **kw)
 
 
-def sheets(wide, tall, u0=0.0, v0=0.0):
+def sheets(wide, tall, u0=0.0, v0=0.0, polished=False):
     """uv of smooth metal sheets on a flat shape: their size in metres and where a joint lies, see solid.frag.glsl.
 
-    The pattern has room for seven sheets above v0 and for eleven below it.
+    The pattern has room for seven sheets above v0 and for eleven below it. Polished ones mirror the sky.
     """
-    return lambda q: np.stack([(q[:, 0] - u0) / wide * 1.25 + 125, (q[:, 1] - v0) / tall * 2.6 + 1650 + 2.6 * 8], 1)
+    return lambda q: np.stack([(q[:, 0] - u0) / wide * 1.25 + (750 if polished else 125), (q[:, 1] - v0) / tall * 2.6 + 1650 + 2.6 * 8], 1)
 
 
 RIB = 0.53  # from one standing seam of its roofs to the next

@@ -12,8 +12,9 @@ MARKS = ["BLUF", "DELT", "WOLF", "COTN", "RIVR", "HATC"]
 NAMES = BIRDS + MARKS + ["PLCU", "HRNU", "MAIN STREET", "RIVERFRONT LOOP", "MEDICAL CENTER", "NOT IN SERVICE"]
 
 
-def word(text, z, y, cap, faces=SIDES, color=None):
-    return dict(kind=WORD, text=text, z=z, y=y, cap=cap, faces=faces, color=color)
+def word(text, z, y, cap, faces=SIDES, color=None, long=None):
+    """long: metres from the first letter to the last, for sign writing that is narrower or wider than the typeface."""
+    return dict(kind=WORD, text=text, z=z, y=y, cap=cap, faces=faces, color=color, long=long)
 
 
 def number(z, y, cap, count=4, faces=SIDES, face="sans", color=None, wide=1.0):
@@ -69,7 +70,7 @@ SCHEMES = {
     "top40": [name(2, 0.0, 4.80, 0.92, room=8.0), number(-5.05, 5.72, 0.15, 6)],
     # Trolleys
     # Seen from outside both flanks of the W2 look alike, so what stands on the left lies the other way round on the right.
-    "w2": [mark for side, k in ((RIGHT, 1), (LEFT, -1)) for mark in (word("MAIN STREET TROLLEY", k * -4.39, 1.318, 0.205, side), word("MEMPHIS, TENNESSEE", k * -4.39, 1.685, 0.075, side), number(k * -1.59, 1.278, 0.265, 3, side, "roman"))] + [number(0.0, 1.155, 0.13, 3, FRONT | REAR, "roman"), word("MATA", -0.555, 1.14, 0.10, FRONT | REAR), word("MATA", 0.555, 1.14, 0.10, FRONT | REAR)],
+    "w2": [mark for side, k in ((RIGHT, 1), (LEFT, -1)) for mark in (word("MAIN STREET TROLLEY", k * -4.43, 1.318, 0.215, side, long=3.46), word("MEMPHIS, TENNESSEE", k * -4.43, 1.685, 0.085, side, long=1.50), number(k * -1.59, 1.278, 0.265, 3, side, "roman"))] + [number(0.0, 1.155, 0.13, 3, FRONT | REAR, "roman"), word("MATA", -0.54, 1.135, 0.095, FRONT | REAR, long=0.36), word("MATA", 0.54, 1.135, 0.095, FRONT | REAR, long=0.36)],
     "gomaco": [number(-4.85, 1.42, 0.17, 3, face="roman", wide=1.35), number(4.85, 1.42, 0.17, 3, face="roman", wide=1.35), number(-0.27, 1.42, 0.18, 3, FRONT, "roman", wide=1.5), number(0.27, 1.42, 0.18, 3, REAR, "roman", wide=1.5)],
     "birney": [word("MAIN STREET TROLLEY", 0.0, 1.30, 0.17), word("MEMPHIS, TENNESSEE", 0.0, 2.635, 0.105), number(-2.3, 2.635, 0.13, 4, face="roman"), number(2.3, 2.635, 0.13, 4, face="roman"), word("MATA", -0.38, 0.84, 0.085, FRONT), word("MATA", 0.38, 0.84, 0.085, REAR)],
 }
@@ -98,7 +99,8 @@ def tables(cells):
             else:
                 c = cells[m["text"]]
                 n = m.get("count", 1) if m["kind"] == NUMBER else 1
-                row += [m["z"], m["y"] + (c["middle"][1] - 0.5) * cap, c["size"][0] * cap * n * m.get("wide", 1.0) / 2, c["size"][1] * cap / 2, m["kind"], m["faces"], rgb, n, *c["at"]]
+                wide = m["long"] / (c["width"] * cap) if m.get("long") else m.get("wide", 1.0)
+                row += [m["z"], m["y"] + (c["middle"][1] - 0.5) * cap, c["size"][0] * cap * n * wide / 2, c["size"][1] * cap / 2, m["kind"], m["faces"], rgb, n, *c["at"]]
         assert len(row) <= 10 * 12, key
         lists.append([key, [round(float(v), 5) for v in row]])
     return names, lists

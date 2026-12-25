@@ -45,6 +45,7 @@ export class Slate {
   credit(on: boolean): void {
     this.crediting = on
     this.root.classList.toggle('credit', on)
+    this.refresh()
   }
 
   refresh(): void {
@@ -55,10 +56,11 @@ export class Slate {
     const date = longDate(clock.ms)
     // On paper stands what makes this evening another one: the event, the day, or only what was moved.
     const elsewhere = session.elsewhere
-    const key = `${session.away}|${scenario.id}|${changed}|${elsewhere ? date : ''}`
+    const key = `${session.away}|${scenario.id}|${changed}|${elsewhere ? date : ''}|${this.crediting}`
     if (key !== this.key) {
       this.key = key
-      this.scene.hidden = !session.away
+      // While the credit names the day, a plate with nothing but the day can wait.
+      this.scene.hidden = !session.away || (this.crediting && scenario === TONIGHT && elsewhere && !changed)
       if (scenario !== TONIGHT) fill(this.sceneText, tag(scenario.title), ' ', kindSign(scenario.kind))
       else fill(this.sceneText, tag(elsewhere ? date : 'Levers changed'))
       const more = [scenario === TONIGHT ? '' : date, changed && (elsewhere || scenario !== TONIGHT) ? 'levers changed' : ''].filter(Boolean).join(', ')

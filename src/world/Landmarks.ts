@@ -157,7 +157,7 @@ class Area {
     this.asked[fine ? 1 : 0] = true
     const { loader, pool, engine } = this.ctx
     loader.add(`models/${this.name}${fine ? '.fine' : ''}.bin`, fine ? 6 : 1.5, async (r) => {
-      const data = new Map((await pool.run<MeshData[]>('meshes', await r.arrayBuffer())).map((m) => [m.name, m]))
+      const data = new Map((await pool.run<MeshData[]>('meshes', await r.arrayBuffer(), { far: !fine })).map((m) => [m.name, m]))
       for (const e of this.file.meshes) {
         if ((e.near !== undefined) !== fine) continue
         const d = data.get(e.name)

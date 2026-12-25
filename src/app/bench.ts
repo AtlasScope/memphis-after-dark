@@ -103,11 +103,11 @@ export class Bench {
     this.node.textContent = [
       `${r.fps} frames a second over ${r.seconds} s`,
       `Frame time  p50 ${f.p50}  p90 ${f.p90}  p95 ${f.p95}  p99 ${f.p99}  worst ${f.worst} ms`,
-      `Late frames  over 20 ms ${r.late.over20} %   over 40 ms ${r.late.over40} %`,
+      `Late frames  over 20 ms ${r.late.over20}%   over 40 ms ${r.late.over40}%`,
       `Draw calls  median ${r.calls.median}  most ${r.calls.max}`,
       `Triangles  median ${r.triangles.median.toLocaleString('en-US')}  most ${r.triangles.max.toLocaleString('en-US')}`,
       `Memory  ${r.memory.geometries} geometries, ${r.memory.textures} textures${r.memory.heapMB === null ? '' : `, heap ${r.memory.heapMB} MB`}`,
-      `Picture  ${r.picture.width} x ${r.picture.height}, ${r.picture.tier}, scale ${r.picture.scale}`,
+      `Picture  ${r.picture.width} × ${r.picture.height}, ${r.picture.tier}, scale ${r.picture.scale}`,
       `Device  ${r.device.renderer}, ${r.device.cores} cores, screen ${r.device.screen} at ${r.device.pixelRatio}x`,
     ].join('\n')
     console.info(JSON.stringify(r))

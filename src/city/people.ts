@@ -3,7 +3,8 @@
  *
  * What this rests on. Nobody publishes how many people stand in a street of Memphis at a given minute. Published are:
  * 5 million visits to Beale Street in 2023; about 22 million visits to downtown in 2025 and 68,400 jobs there (Downtown
- * Memphis Commission); 17,794 seats at FedExForum; 7,000 and more employees of St. Jude and 24,000 people who work in the
+ * Memphis Commission); 17,794 seats at FedExForum; 2,927 people at an average game of the Redbirds in 2025 (Stats Crew) and
+ * 8,876 on 4 July 2026 (Minor League Baseball); 7,000 and more employees of St. Jude and 24,000 people who work in the
  * Medical District, whose shifts change at seven and seven; opening hours (Big River Crossing six to ten, National Civil
  * Rights Museum nine to five except on Tuesdays, Graceland from nine). The curves between those numbers are drawn by hand
  * from what kind of place it is, and are estimates by an order of size, not counts. Weather: leisure in the open rests on
@@ -145,6 +146,71 @@ export function arenaWalkers(ms: number, l: L = DEFAULT_LEVERS): { coming: numbe
   return { coming: p.coming * k * 0.8, leaving: p.leaving * k }
 }
 
+/** How many of a crowd pass in an hour if all of them do so while this rises from a to b and falls from c to d. */
+const flow = (x: number, a: number, b: number, c: number, d: number): number => (2 * bump(x, a, b, c, d)) / (c + d - a - b)
+
+/** Tuesday 31 March 2026, on which weeks at home and on the road begin to take turns. */
+const FIRST_HOME_WEEK = 20543
+/** Games of 2026 with fireworks after the last out: src/city/celebrations.ts. */
+const FIREWORKS = new Set([516, 606, 620, 703, 704, 718, 725, 808, 822])
+/** Hours that a game of baseball lasts. */
+const INNINGS = 2.7
+/**
+ * Hour of the first pitch at AutoZone Park, or null: Tuesday to Sunday of every other week from April to September, as the
+ * floodlights have it (src/world/Festive.ts), and the known evenings with fireworks.
+ */
+export function firstPitch(d: RoadDay): number | null {
+  const md = d.month * 100 + d.date
+  if (d.year === 2026 && FIREWORKS.has(md)) return 18.58
+  if (d.year < 2000 || md < 401 || md > 920 || d.weekday === 1) return null
+  const known = d.year * 10000 + md
+  if (known === 20110510) return 19.08
+  if ((known >= 20210511 && known <= 20210516) || (known >= 20030722 && known <= 20030805)) return null
+  if (Math.floor((d.index - FIRST_HOME_WEEK) / 7) % 2 !== 0) return null
+  return d.weekday === 0 ? 14.08 : 19.08
+}
+/** Spectators by weekday, from Sunday, so that they come to the average of 2025. */
+const STANDS = [2700, 0, 2000, 2000, 2500, 3700, 4700] as const
+const WASHED: Record<Levers['weather'], number> = { clear: 1, fair: 1, overcast: 0.95, rain: 0.3, storm: 0.05, fog: 0.9, snow: 0 }
+
+/** People who all go to one door or come from it, on foot at a moment. */
+export interface Throng {
+  to: 'forum' | 'ballpark' | 'peabody'
+  east: number
+  north: number
+  coming: number
+  leaving: number
+}
+
+/** Crowds with one errand in a part of the city: a game of basketball or baseball, the ducks of the Peabody at eleven and at five. */
+export function throngs(area: AreaId, ms: number, l: L = DEFAULT_LEVERS): Throng[] {
+  const out: Throng[] = []
+  const add = (to: Throng['to'], east: number, north: number, coming: number, leaving: number): void => {
+    if (coming + leaving > 0.3) out.push({ to, east, north, coming, leaving })
+  }
+  const { day, hour } = roadClock(ms)
+  if (area === 'arena') {
+    const a = arenaWalkers(ms, l)
+    const k = l.weather === 'storm' ? 0.8 : 1
+    add('forum', 780, -693, a.coming * k, a.leaving * k)
+  } else if (area === 'main') {
+    const start = firstPitch(day)
+    if (start !== null) {
+      const show = day.year === 2026 && FIREWORKS.has(day.month * 100 + day.date)
+      // Seven minutes on foot, for three in four: the others park next door
+      const many = (show ? 8200 : STANDS[day.weekday]!) * WASHED[l.weather] * 0.088
+      const end = start + INNINGS + (show ? 0.25 : 0)
+      add('ballpark', 842, -256, many * flow(hour, start - 1.4, start - 0.5, start - 0.1, start + 0.7), many * flow(hour, end - 0.8, end - 0.05, end + 0.12, end + 0.6))
+    }
+    // The lobby fills with people of the house and of the street: these are the latter
+    const many = (day.weekday === 0 || day.weekday === 6 || day.holiday !== null ? 170 : 110) * outdoors(ms, l).errand * homeDay(day) * 0.085
+    const march = hour < 14 ? 11 : 17
+    add('peabody', 736, -234, many * flow(hour, march - 0.75, march - 0.4, march - 0.2, march), many * flow(hour, march + 0.1, march + 0.25, march + 0.4, march + 0.8))
+  }
+  return out
+}
+const onFoot = (list: readonly Throng[]): number => list.reduce((n, t) => n + t.coming + t.leaving, 0)
+
 const FEAST_FROM = 0.95
 const crowds = new Map<number, number>()
 /** The curve of beale.ts by the minute, kept because it is asked thousands of times. */
@@ -186,12 +252,10 @@ export function people(area: AreaId, ms: number, l: L = DEFAULT_LEVERS): number 
   switch (area) {
     case 'beale':
       return onBeale(ms, l)
-    case 'arena': {
-      const a = arenaWalkers(ms, l)
-      return (a.coming + a.leaving) * (l.weather === 'storm' ? 0.8 : 1) + 25 * curve(DINNER, hour) * errand
-    }
+    case 'arena':
+      return onFoot(throngs(area, ms, l)) + 25 * curve(DINNER, hour) * errand
     case 'main':
-      return home * (free ? curve(MAIN_FREE, hour) * (0.35 * errand + 0.65 * leisure) : curve(MAIN_WORK, hour) * (0.75 * errand + 0.25 * leisure)) + (rinkOpen(ms) ? 70 : 0)
+      return home * (free ? curve(MAIN_FREE, hour) * (0.35 * errand + 0.65 * leisure) : curve(MAIN_WORK, hour) * (0.75 * errand + 0.25 * leisure)) + (rinkOpen(ms) ? 70 : 0) + onFoot(throngs(area, ms, l))
     case 'southmain': {
       // Trolley Night: the last Friday of the month
       const party = day.weekday === 5 && day.date > 24 && hour > 17 && hour < 22.5 ? 1.5 : 1
@@ -239,6 +303,8 @@ export function people(area: AreaId, ms: number, l: L = DEFAULT_LEVERS): number 
   }
 }
 
+/** Twice the square of how far around its door a crowd spreads, 130 metres, as for the hearts below. */
+const THRONG = 2 * 130 * 130 + 2500
 /** People that one would count within fifty metres of a place: for the murmur of the street, or for how empty it feels. */
 export function density(place: readonly [east: number, north: number], ms: number, l: L = DEFAULT_LEVERS): number {
   let sum = 0
@@ -250,7 +316,9 @@ export function density(place: readonly [east: number, north: number], ms: numbe
       const w = 2 * spread * spread + 2500
       near += share * (2500 / w) * Math.exp(-((place[0] - e) ** 2 + (place[1] - n) ** 2) / w)
     }
-    if (near > 1e-4) sum += near * people(id, ms, l)
+    const crowds = throngs(id, ms, l)
+    if (near > 1e-4) sum += near * (people(id, ms, l) - onFoot(crowds))
+    for (const t of crowds) sum += (t.coming + t.leaving) * (2500 / THRONG) * Math.exp(-((place[0] - t.east) ** 2 + (place[1] - t.north) ** 2) / THRONG)
   }
   return sum
 }
@@ -277,20 +345,25 @@ export function pulse(ms: number, l: L = DEFAULT_LEVERS): number {
 
 const n = (v: number, step = 1): string => (Math.round(v / step) * step).toLocaleString('en-US')
 const about = (v: number): string => (v >= 1000 ? n(v, 100) : v >= 100 ? n(v, 10) : n(v))
-const VIEWS: Record<'beale' | 'midnight' | 'arena' | 'bluff' | 'crossing', ViewSpec> = {
+const VIEWS: Record<'beale' | 'midnight' | 'arena' | 'ballpark' | 'bluff' | 'crossing', ViewSpec> = {
   beale: { from: [604, -559, 26], to: [720, -598, 19], fov: 52 },
   midnight: { from: [690, -592, 30], to: [599, -561, 29], fov: 50 },
   arena: { from: [650, -560, 46], to: [800, -690, 18], fov: 48 },
+  ballpark: { from: [800, -300, 36], to: [856, -248, 19], fov: 52 },
   bluff: { from: [-205, -840, 27], to: [-470, -1010, 12], fov: 48 },
   crossing: { from: [-1120, -1960, 47], to: [-1500, -1755, 36], fov: 46 },
 }
 
 function readings(ms: number, l: L): Reading[] {
   const beale = onBeale(ms, l)
-  const a = arenaWalkers(ms, l)
   const out: Reading[] = [{ label: 'On Beale Street', value: `${about(beale)} people`, basis: 'simulated', note: 'People in the open between Second and Fourth. A drawn curve that fits the 5 million visits counted in 2023.' }]
-  if (a.leaving + a.coming > 60) out.push({ label: a.leaving > a.coming ? 'Walking home from the arena' : 'Walking to the arena', value: `${about(a.leaving + a.coming)} people`, basis: 'simulated', note: 'On foot around FedExForum, from its 17,794 seats and the hour of the game.' })
-  const downtown = people('main', ms, l) + people('southmain', ms, l)
+  for (const t of [...throngs('arena', ms, l), ...throngs('main', ms, l)]) {
+    const many = t.coming + t.leaving
+    if (many < 60 || t.to === 'peabody') continue
+    const where = t.to === 'forum' ? 'arena' : 'ballpark'
+    out.push({ label: t.leaving > t.coming ? `Walking home from the ${where}` : `Walking to the ${where}`, value: `${about(many)} people`, basis: 'simulated', note: t.to === 'forum' ? 'On foot around FedExForum, from its 17,794 seats and the hour of the game.' : 'On foot around AutoZone Park, from the 2,927 people of an average game in 2025.' })
+  }
+  const downtown = people('main', ms, l) + people('southmain', ms, l) - onFoot(throngs('main', ms, l))
   out.push({ label: 'Main Street and South Main', value: `${about(downtown)} people`, basis: 'simulated', note: 'People on the sidewalks at this minute, drawn from the kind of day it is.' })
   const river = people('river', ms, l) + people('bridge', ms, l) + people('mudisland', ms, l)
   if (out.length < 4) out.push({ label: 'By the river', value: `${about(river)} people`, basis: 'simulated', note: 'Tom Lee Park, the bluff, Mud Island and Big River Crossing.' })
@@ -315,6 +388,8 @@ function happenings(from: number, to: number, l: L): Happening[] {
       add('tipoff', roadMoment(index, game), 0.3, { title: 'Tip-off at FedExForum', detail: 'Up to 17,794 people are in their seats. The sidewalks around the arena are empty for two and a half hours.', view: VIEWS.arena })
       add('letout', roadMoment(index, game + ARENA.game), 0.75, { title: 'Grizzlies let out', detail: `About ${n(ARENA.people, 1000)} people leave FedExForum within the hour, and some of them turn to Beale Street.`, view: VIEWS.arena })
     }
+    const pitch = firstPitch(d)
+    if (pitch !== null && WASHED[l.weather] > 0.5) add('pitch', roadMoment(index, pitch), 0.3, { title: 'First pitch at AutoZone Park', detail: 'The Redbirds play at home. An average game of 2025 had 2,927 people in its stands, and most of them walk in from the garages around.', view: VIEWS.ballpark })
     if (party) {
       add('filling', roadMoment(index, 21), 2.9, { title: 'Beale Street fills for the new year', detail: `About ${n(onBeale(roadMoment(index, 23.6), l), 1000)} people stand between Second and Fourth by midnight. In 2014 the organisers counted 15,000.`, view: VIEWS.beale })
       add('midnight', roadMoment(index + 1, 0), 0.4, { title: 'Midnight on Beale Street', detail: 'The crowd faces the stage at Second Street as the year turns.', view: VIEWS.midnight })

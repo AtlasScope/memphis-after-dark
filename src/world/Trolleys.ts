@@ -4,7 +4,7 @@
  */
 import { Vector2, Vector3, type Ray } from 'three'
 import { loadRailWays, type RailWays } from '../city/railWays'
-import { inShed, LENGTH, tellTrolley, trolleyAt, trolleys, type Trolley, type TrolleyType } from '../city/trolley'
+import { inShed, LENGTH, RETURN, tellTrolley, trolleyAt, trolleys, type Trolley, type TrolleyType } from '../city/trolley'
 import { clamp } from '../core/math'
 import { hash01 } from '../core/random'
 import { LENS } from '../render/globals'
@@ -23,12 +23,12 @@ import type { Context, Followable, Frame, Pick, System } from './World'
 const REACH = 7000
 const STORED = 1100
 const SHED = 80
-const PAINT = ['red', 'green', 'white', 'blue', 'lilac', 'gold', 'orange', 'ochre'] as const
+const PAINT = ['red', 'green', 'white', 'blue', 'lilac', 'gold', 'orange', 'ochre', 'sky'] as const
 const SIGN = { main: 'MAIN STREET', riverfront: 'RIVERFRONT LOOP', madison: 'MEDICAL CENTER', barn: 'NOT IN SERVICE' } as const
 /** The tracks of each line, for the lens; the barn is none. */
 const TRACKS = { main: ['main>', 'main<'], riverfront: ['riverfront'], madison: ['madison>', 'madison<'], barn: [] } as const
 /** Half the distance between the trucks; the small cars have one, whose axles are this far from the middle. */
-const TRUCKS: Record<TrolleyType, number> = { w2: 4.35, gomaco: 3.75, birney: 1.2 }
+const TRUCKS: Record<TrolleyType, number> = { w2: 3.88, gomaco: 3.75, birney: 1.2 }
 
 interface Seen extends Box {
   id: string
@@ -146,7 +146,7 @@ export class Trolleys implements System {
     c.seed = hash01(Number(car.number), 3)
     c.fade = serves ? 1 : clamp((STORED - away) / (STORED * 0.25), 0, 1)
     c.lit = lit
-    c.words = stock.word(SIGN[t.line]) + (t.second ? 32768 : 0)
+    c.words = stock.word(SIGN[t.line]) + (this.ms < RETURN ? 16384 : 0) + (t.second ? 32768 : 0)
     c.boxes = -1
     c.lead = -1
     const body = stock.add(c)
@@ -227,11 +227,12 @@ export class Trolleys implements System {
       },
       inside: (at) => {
         const now = trolleyAt(t.id, at)
-        const eye = this.stock?.about(this.stock.model(t.car.type)).marks.eye
-        if (!now || !eye) return null
-        // Standing in the aisle towards the rear, so that the whole car lies ahead.
+        const seat = this.stock?.about(this.stock.model(t.car.type)).marks.seat
+        if (!now || !seat) return null
+        // By a window on the side of the sidewalk, behind the middle. The rows look the same from both ends of the car.
         const p = seatOn(this.ways, now.way, now.metres, TRUCKS[now.car.type], pose())
-        const [x, y, z] = spot(p, 0, eye[1]!, Math.abs(eye[2]!) * 0.8)
+        if (now.speed < 0) p.heading += Math.PI
+        const [x, y, z] = spot(p, seat[0]!, seat[1]!, seat[2]!)
         return { x, y, z, heading: p.heading }
       },
     }

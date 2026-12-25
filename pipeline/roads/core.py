@@ -845,7 +845,29 @@ class Core:
                 T.xy("kerb", q[m], h[m])
 
     def walls(self, tile):
-        """The abutments beside streets that pass below a railway. Their lines have the street on the left."""
+        """The abutments beside streets that pass below a railway, and the walls of terraces. Their lines have the street on the left."""
+
+        def wall(q, s, floor, top, ok):
+            for i, j in spans(ok):
+                if j - i < 3:
+                    continue
+                part = np.arange(i, j)
+                k = part[thin(np.column_stack([q[part], floor[part], top[part]]), np.array([0.04, 0.04, 0.05, 0.08]))]
+                for w in lengths(k, s, 40):
+                    T = tile(middle(q[w]))
+                    T.add(kerb_n=len(w), kerb_flags=ABUTMENT, kerb_rise=np.clip((top[w] - floor[w] + 0.3) / 0.04, 0, 255))
+                    T.xy("kerb", q[w], floor[w] - 0.3)
+
+        def steps(p):
+            S = arc(p[:, :2])
+            s = np.linspace(0, S[-1], max(2, int(S[-1] / 1.5) + 1))
+            return s, np.stack([np.interp(s, S, p[:, k]) for k in range(p.shape[1])], 1)
+
+        for c in earthworks.TERRACES:
+            if self.mine(np.mean(c["wall"], 0)[:2]):
+                s, p = steps(np.array(c["wall"]))
+                q = p[:, :2]
+                wall(q, s, np.min([self.H.ground(q - normals(q) * d) for d in self.BEHIND], 0), p[:, 2] + 0.12, np.ones(len(s), bool))
         places = [c for c in (earthworks.news() or {"places": []})["places"] if self.mine(np.mean(c["outline"], 0))]
         if not places:
             return
@@ -857,22 +879,11 @@ class Core:
             line, m = shapely.LineString(f[:, :2]), len(f)
             others = shapely.union_all([g for k, g in enumerate(shapes) if k != n])
             for p in (o[:m][::-1], o[m:][::-1]):
-                S = arc(p)
-                s = np.linspace(0, S[-1], max(2, int(S[-1] / 1.5) + 1))
-                q = np.stack([np.interp(s, S, p[:, 0]), np.interp(s, S, p[:, 1])], 1)
+                s, q = steps(p)
                 floor = np.interp(shapely.line_locate_point(line, shapely.points(q)), arc(f[:, :2]), f[:, 2])
                 top = np.max([self.H.ground(q + normals(q) * d) for d in self.BEHIND], 0)
                 top = median_filter(top, 5, mode="nearest") + 0.12
-                ok = (top - floor > 0.6) & ~shapely.contains_xy(paved, q) & ~shapely.contains_xy(others, q)
-                for i, j in spans(ok):
-                    if j - i < 3:
-                        continue
-                    part = np.arange(i, j)
-                    k = part[thin(np.column_stack([q[part], floor[part], top[part]]), np.array([0.04, 0.04, 0.05, 0.08]))]
-                    for w in lengths(k, s, 40):
-                        T = tile(middle(q[w]))
-                        T.add(kerb_n=len(w), kerb_flags=ABUTMENT, kerb_rise=np.clip((top[w] - floor[w] + 0.3) / 0.04, 0, 255))
-                        T.xy("kerb", q[w], floor[w] - 0.3)
+                wall(q, s, floor, top, (top - floor > 0.6) & ~shapely.contains_xy(paved, q) & ~shapely.contains_xy(others, q))
 
     def traffic(self):
         """What moves here needs more than the picture shows: heights along every street, stop lines, stalls, walks."""

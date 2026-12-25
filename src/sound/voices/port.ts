@@ -55,8 +55,6 @@ const ARC = 85
 const POUR = 77
 /** Half the width of a place, inside which nothing gets louder, metres. */
 const WIDE = { refinery: 260, hall: 45, dock: 8, flare: 6 }
-/** Beyond this nobody hears any of it, metres. */
-const REACH = 7000
 
 /** dB(A) at thirty metres; 0 where nothing works. */
 export interface Din {
@@ -101,7 +99,9 @@ export class Port {
   update(h: Here, still: number): void {
     if (h.now - this.asked > 0.5) {
       this.asked = h.now
-      this.ask(h)
+      const file = this.ears.sites()
+      if (file !== this.file) [this.file, this.there] = [file, file && sources(file)]
+      this.din = this.there && portDin(h.ms, this.ears.world.ctx.city.levers, this.there)
     }
     const { din, there, loops } = this
     /** The loudest of several places plays the loop. */
@@ -121,13 +121,5 @@ export class Port {
     place(loops.flare, there?.flares ?? [], din?.flares ?? [], WIDE.flare)
     place(loops.arc, there ? [there.furnace] : [], [din?.arc ?? 0], WIDE.hall)
     place(loops.pour, there?.docks ?? [], din?.docks ?? [], WIDE.dock)
-  }
-
-  private ask(h: Here): void {
-    const file = this.ears.sites()
-    if (file !== this.file) [this.file, this.there] = [file, file && sources(file)]
-    const { there } = this
-    const near = (s: Spot): boolean => Math.hypot(h.east - s.at[0], h.north - s.at[2]) < REACH
-    this.din = there && (near(there.furnace) || near(there.refinery)) ? portDin(h.ms, this.ears.world.ctx.city.levers, there) : null
   }
 }

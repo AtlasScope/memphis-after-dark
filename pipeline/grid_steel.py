@@ -26,8 +26,16 @@ HOME = RAW / "power"
 CELL = 0.25  # for the sections of beams
 HIGH = 10.5  # what is thin and lower than this lies on posts; higher up only level tubes do
 RIGID = 15.5  # nothing thin lies on posts above this
-# Trees inside the outline of a yard that later photographs do not show: left, right, bottom, top in metres from its middle
-TREES = {90962732: (-60.0, 30.0, 270.0, 420.0)}
+# Crowns, and one roof, inside the outline of a yard that grid_leaves.py does not know for what they are. Left, right,
+# bottom, top in metres from the middle of the yard
+TREES = {
+    90962732: ((-60.0, 30.0, 270.0, 420.0),),  # gone in later photographs
+    98032931: ((-44.0, -18.0, 48.5, 55.0),),
+    98106301: ((51.5, 58.0, -159.0, -139.0), (91.0, 106.0, -143.0, -135.0)),
+    207346118: ((-37.0, -22.0, 58.0, 65.0),),
+    576021135: ((59.5, 65.5, -45.0, -30.0), (33.0, 39.0, 23.0, 35.0)),
+    1207554480: ((15.0, 34.0, -5.0, 6.0), (-21.0, 9.0, 37.0, 51.0)),
+}
 
 
 # How rows are grown: reach of the first look, half width, looks ahead (how far, how wide around it, half width), points a
@@ -678,14 +686,15 @@ def edge_distance(edge, p):
 def main():
     import shapely
 
-    from grid_osm import LACKING, read, stations
+    from grid_eye import LACKING, NOTHING
+    from grid_lidar import supports
+    from grid_osm import key, read, stations
 
     lines, points, areas = read()
     seen = pickle.loads((HOME / "yard_points.pkl").read_bytes())
-    # Towers of the lines: on the map, found between two of those, and read by eye
-    more = HOME / "towers_more.pkl"
-    masts = [(q["g"].x, q["g"].y, 6.0) for q in points if q["tags"].get("power") in ("tower", "pole")]
-    masts += [(s["e"], s["n"], 6.0) for s in (pickle.loads(more.read_bytes()).values() if more.exists() else ())]
+    # Towers and poles are drawn with the lines: those on the map, corners of lines without a mark, and those read by eye
+    masts = [(q["g"].x, q["g"].y, 6.0) for q in points if q["tags"].get("power") in ("tower", "pole") and key(q["g"].coords[0]) not in NOTHING]
+    masts += [(s["e"], s["n"], 6.0) for k, s in supports(lines, points).items() if not s["told"] and k not in NOTHING]
     masts = np.array(masts + [q[:3] for q in LACKING])
     out_file = HOME / "yards_read.pkl"
     done = pickle.loads(out_file.read_bytes()) if out_file.exists() else {}
@@ -700,8 +709,7 @@ def main():
         near = near[shapely.contains_xy(g.buffer(6), near[:, 0], near[:, 1])] if len(near) else near
         q = s["points"]
         steel = s["steel"] & ~leafy(q.astype(float))
-        if a["id"] in TREES:
-            w, r, b, t = TREES[a["id"]]
+        for w, r, b, t in TREES.get(a["id"], ()):
             steel = steel & ~((q[:, 0] > w) & (q[:, 0] < r) & (q[:, 1] > b) & (q[:, 1] < t))
         m, turn = read_yard(q, steel, g, near)
         done[a["id"]] = dict(survey=s["survey"], e=s["e"], n=s["n"], turn=turn, members=m)

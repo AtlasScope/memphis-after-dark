@@ -161,15 +161,15 @@ def middle(S, P, stamp):
     low = [shapely.box(c - 1.05, 3.2, c + 1.05, 6.5)] + [shapely.box(c + x - 0.85, 4.0, c + x + 0.85, 6.5) for x in (-3.0, 3.0)]
     for q in low[1:]:
         sash(f, (q.bounds[0] + q.bounds[2]) / 2, 1.7, 4.0, 6.5, 2)
-    f.pane(c - 1.05, c + 1.05, 3.2, 6.5, -0.16, (4, 5), bar=0.06, **(PANES | dict(level=0.03, blinds=0.0)))
+    f.pane(c - 1.05, c + 1.05, 3.2, 6.5, -0.16, (4, 5), bar=0.035, **(PANES | dict(level=0.03, blinds=0.0)))
     for x, q in zip((-2.96, 0, 2.96), tops):
         a, y0, e, y1 = q.bounds
-        f.pane(a, e, y0, 10.55, -0.17, (4, 4 if x else 1), bar=0.035, **PANES)
+        f.pane(a, e, y0, 10.55, -0.17, (4, 4 if x else 1), bar=0.022, **PANES)
         f.pane(a, e, 10.55, y1, -0.17, bar=0.0, **PANES)
         t = np.radians((30, 60, 90, 120, 150))
         fan = [shapely.LineString([(c + x + 0.25 * np.cos(k), 10.55 + 0.25 * np.sin(k)), (c + x + 0.75 * np.cos(k), 10.55 + 0.75 * np.sin(k))]).buffer(0.018) for k in t]
         f.sheet(shapely.union_all([q.difference(q.buffer(-0.08)), shapely.box(a, 10.5, e, 10.6), shapely.box(c + x - 0.03, y0, c + x + 0.03, 10.55), *fan]), -0.1, -0.17, fine=True, **WHITE)
-    f.pane(c - 0.53, c + 0.53, 13.65, 15.45, -0.17, (3, 2), bar=0.03, **PANES)
+    f.pane(c - 0.53, c + 0.53, 13.65, 15.45, -0.17, (3, 2), bar=0.02, **PANES)
     f.sheet(attic.difference(attic.buffer(-0.07)), -0.1, -0.17, fine=True, **WHITE)
     stonework(f, wall, tops + [attic] + low, 3, ring=rings)
     gabled(f, c, g.intersection(shapely.box(-1, 12.75, 99, 99)), 3.7)
@@ -192,7 +192,7 @@ def middle(S, P, stamp):
     back = S.face(P(c0, 8.6), P(-c0, 8.6), Y0)
     stonework(back, shapely.box(0, 1.0, back.L, 12.75), [sash(back, s, 1.0, 8.6, 11.0) for s in (1.1, back.L - 1.1)], 4, rough=False)
     turned(b, P(0, 8.6), [(4.3, Y0 + 7.4), (4.3, Y0 + 8.5)], 20, TURN, TURN + 180, ry=1.26, **BODY)
-    part = b.glazing(**(PANES | dict(bay=2.4, storey=3.4, w=1.35, h=2.9, lift=0.25, recess=0.15, mull=(0.45, 0.58), bar=0.05)))
+    part = b.glazing(**(PANES | dict(bay=2.4, storey=3.4, w=1.35, h=2.9, lift=0.25, recess=0.15, mull=(0.45, 0.58), bar=0.028)))
     turned(b, P(0, 8.6), [(4.3, Y0 + 8.5), (4.3, Y0 + 11.9)], 20, TURN, TURN + 180, part, 6, 1, ry=1.26, **BODY)
     turned(b, P(0, 8.6), [(4.3, Y0 + 11.9), (4.3, Y0 + 12.2), (4.45, Y0 + 12.25), (4.45, Y0 + 12.45), (4.3, Y0 + 12.5), (4.3, Y0 + 13.1), (4.38, Y0 + 13.1), (4.38, Y0 + 13.25), (3.95, Y0 + 13.25), (3.95, Y0 + 12.4)], 20, TURN, TURN + 180, ry=1.26, **SMOOTH)
     lid(b, [P(0, 8.6)] + [P(4.1 * np.cos(a), 8.6 + 5.2 * np.sin(a)) for a in np.linspace(0, np.pi, 17)], Y0 + 12.4, **GRAVEL)
@@ -257,7 +257,7 @@ def dormer(H, s, back=False):
     f = H.S.face((a[0], -a[2]), (c[0], -c[2]), Y0)
     f.blocks([(-0.1, 1.7, 12.66, 13.72)], 0.03, 0.0, **WHITE)
     for i in (0, 1):
-        f.pane(0.03 + 0.8 * i, 0.77 + 0.8 * i, 12.74, 13.64, 0.035, (3, 2), bar=0.03, **PANES)
+        f.pane(0.03 + 0.8 * i, 0.77 + 0.8 * i, 12.74, 13.64, 0.035, (3, 2), bar=0.02, **PANES)
 
 
 def garden_bay(H, f, s, stamp):
@@ -277,8 +277,8 @@ def garden_bay(H, f, s, stamp):
         else:
             y = 3.5 if i == 2 else 4.4
             g.blocks([(0, lo, y, 7.0), (hi, g.L, y, 7.0), (lo, hi, 5.9, 6.05), (lo, hi, 6.9, 7.0), (lo, hi, y, y + 0.08)], 0.03, -0.05, faces="flrtb", **WHITE)
-            g.pane(lo, hi, 6.05, 6.9, -0.03, (4, 2), bar=0.03, **PANES)
-            g.pane(lo, hi, y + 0.08, 5.9, -0.03, (2, 0), bar=0.07, **PANES)
+            g.pane(lo, hi, 6.05, 6.9, -0.03, (4, 2), bar=0.02, **PANES)
+            g.pane(lo, hi, y + 0.08, 5.9, -0.03, (2, 0), bar=0.045, **PANES)
         g.blocks([(0, g.L, 7.0, 7.25)], 0.05, 0.0, **SMOOTH)
         balustrade(g, stamp, 8.0, 0, g.L, [0.08, g.L - 0.08], tall=0.92, look=SMOOTH, wide=0.08)
     lid(b, [f.plan(s - half, -0.1)] + pts + [f.plan(s + half, -0.1)], Y0 + 8.05, **GRAVEL)
@@ -303,7 +303,7 @@ def half(S, P, k, stamp):
     gab = dutch(c, 11.75, 1.35, 1.0, 13.55, 0.8)
     eye = arch_shape(c, 0.78, 12.55, 13.85)
     holes = [sash(g, at(2.4), 1.0, 9.15, 10.95), sash(g, at(6.8), 2.9, 9.15, 10.95, 3), sash(g, at(5.95), 3.8, 4.4, 7.0, 3), eye]
-    g.pane(c - 0.39, c + 0.39, 12.55, 13.85, -0.17, (2, 3), bar=0.03, **PANES)
+    g.pane(c - 0.39, c + 0.39, 12.55, 13.85, -0.17, (2, 3), bar=0.02, **PANES)
     ring = [wedges(g, c, 13.46, 0.39, 0.39, 0.26, 7, seed=70 + k, fine=True, out=0.05)]
     stonework(g, shapely.box(0, 1.0, g.L, EDGE).union(gab), holes, 80 + k, ring=ring)
     gabled(g, c, gab.intersection(shapely.box(-1, 11.75, 99, 99)), 3.0)
@@ -391,7 +391,7 @@ def additions(S, P):
     for s in east.row(1.6):
         g = arch_shape(s, 1.15, 3.6, 6.7)
         east.sheet(g, 0.03, 0.0, **WHITE)
-        east.pane(s - 0.45, s + 0.45, 3.7, 6.05, 0.04, (2, 4), bar=0.04, **PANES)
+        east.pane(s - 0.45, s + 0.45, 3.7, 6.05, 0.04, (2, 4), bar=0.024, **PANES)
     prism(b, P.rect(27.5, 16.5, 29.1, 18.1), Y0 + 7.0, Y0 + 18.0, **BODY)
     prism(b, P.rect(27.35, 16.35, 29.25, 18.25), Y0 + 17.5, Y0 + 17.8, bottom=True, **SMOOTH)
     F = S.frame(*(np.array(S.origin) + P(-17.5, 15.5)), TURN)
@@ -439,7 +439,7 @@ def museum(S):
             s = np.abs(v - (HALL[i][1] if abs(f.at(0, 0)[2] + M(*HALL[i])[1]) < 1e-6 else HALL[i + 1][1]))
             openings = [shapely.box(x - 1.45, 3.6, x + 1.45, 7.9) for x in s]
             for q in openings:
-                f.pane(q.bounds[0], q.bounds[2], 3.6, 7.9, -0.35, (3, 3), bar=0.07, frame=(120, 118, 112), glass=(28, 32, 34), blinds=0.1, use=CIVIC, level=0.006, cool=0.3)
+                f.pane(q.bounds[0], q.bounds[2], 3.6, 7.9, -0.35, (3, 3), bar=0.045, frame=(120, 118, 112), glass=(28, 32, 34), blinds=0.1, use=CIVIC, level=0.006, cool=0.3)
                 a, y0, c, y1 = q.buffer(0.42, join_style="mitre").bounds
                 f.blocks([(a, a + 0.42, 2.9, y1), (c - 0.42, c, 2.9, y1), (a, c, y1 - 0.42, y1)], 0.14, 0.0, **FRAME_)
             f.blocks([(0, f.L, 0.5, 3.6)], 0.1, 0.0, faces="ft", **FRAME_)
@@ -469,8 +469,8 @@ def museum(S):
         f.blocks([(s, s + 0.95, 1.0, 10.3)], 0.45, 0.0, **FRAME_)
     arch = arch_shape(c, w, 2.7, 13.3, rise=1.75)
     f.sheet(arch_shape(c, w + 0.9, 2.7, 13.75, rise=1.95).difference(arch), 0.35, -1.0, **FRAME_)
-    f.pane(c - r, c + r, 2.7, 6.0, -0.8, (6, 0), bar=0.08, frame=(150, 150, 146), glass=(24, 28, 30), blinds=0.0, use=CIVIC, level=0.02, cool=0.2)
-    f.pane(c - r, c + r, 6.0, 11.55, -0.8, (6, 4), bar=0.08, frame=(150, 150, 146), glass=(24, 28, 30), blinds=0.0, use=CIVIC, level=0.012, cool=0.2)
+    f.pane(c - r, c + r, 2.7, 6.0, -0.8, (6, 0), bar=0.05, frame=(150, 150, 146), glass=(24, 28, 30), blinds=0.0, use=CIVIC, level=0.02, cool=0.2)
+    f.pane(c - r, c + r, 6.0, 11.55, -0.8, (6, 4), bar=0.05, frame=(150, 150, 146), glass=(24, 28, 30), blinds=0.0, use=CIVIC, level=0.012, cool=0.2)
     f.pane(c - r, c + r, 11.55, 13.3, -0.82, bar=0.0, frame=(150, 150, 146), glass=(24, 28, 30), blinds=0.0, use=CIVIC, level=0.012, cool=0.2)
     f.blocks([(c - r, c + r, 5.7, 6.0)], -0.3, -0.8, **FRAME_)
     V = S.frame(9180, -2176.3)

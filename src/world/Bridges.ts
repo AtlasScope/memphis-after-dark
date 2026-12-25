@@ -18,15 +18,16 @@ import {
   LinearMipmapLinearFilter,
   Mesh,
   NearestFilter,
-  Ray,
+  OrthographicCamera,
+  type PerspectiveCamera,
   RGBAFormat,
+  Ray,
+  SRGBColorSpace,
   ShaderMaterial,
   Sphere,
-  SRGBColorSpace,
   UnsignedByteType,
   Vector3,
   Vector4,
-  type PerspectiveCamera,
 } from 'three'
 import { fromLocal, localParts, localWeekday } from '../core/time'
 import { clamp, smoothstep } from '../core/math'
@@ -196,7 +197,18 @@ export class Bridges implements System {
       const mesh = new Mesh(g, tram ? material(true) : look)
       mesh.renderOrder = 24
       mesh.layers.enable(LAYER_REFLECT)
-      castShadow(mesh, tram ? depth(true) : cast)
+      const twin = castShadow(mesh, tram ? depth(true) : cast)
+      // In the wider shadow maps a gusset plate is smaller than a texel
+      const range = g.drawRange
+      let had = 0
+      twin.onBeforeRender = (_renderer, _scene, camera) => {
+        had = range.count
+        const wide = camera instanceof OrthographicCamera && camera.right - camera.left > 0.4 * ctx.quality.shadowSize
+        range.count = wide && s.coarse ? s.coarse : s.index.length
+      }
+      twin.onAfterRender = () => {
+        range.count = had
+      }
       scene.add(mesh)
       this.solids.push({ mesh, data: s })
       if (s.name === 'repair') this.crew = mesh

@@ -155,7 +155,7 @@ void main() {
   float half_ = max(width + spread * w, 0.8 * px) + 0.45 * px;
 
   float born = rising ? 1.0 : smoothstep(0.0, 0.05, s), over = 1.0 - smoothstep(until * 0.84, until, s);
-  float bright = rising ? 1.0 : gShell.strength * (0.8 + 0.4 * h);
+  float bright = rising ? 1.0 : gShell.strength * (0.8 + 0.4 * h) * gShell.each;
   // From afar fewer stars are drawn, and the eye takes them for one light
   bright *= 1.0 + 3.0 * smoothstep(1200.0, 5000.0, d);
   vec3 air = airBetween(p, d) * uExposure * 0.001 * mix(1.0, 0.25, uLens.a);

@@ -228,6 +228,28 @@ export function fogBetween(celsius: number, damp: number, warm: number, vapour =
 }
 
 /**
+ * How thick steam gets: the most water in droplets, in grams per cubic metre, that the mixture holds anywhere on its way, and
+ * the share of tower air at which it does. Water that condenses warms the air, so only a part of the surplus turns to droplets.
+ */
+export function droplets(celsius: number, damp: number, warm: number, vapour = saturated(warm)): { most: number; at: number } {
+  const outside = damp * saturated(celsius)
+  let most = 0
+  let at = 1
+  for (let k = 1; k <= 100; k++) {
+    const f = k / 100
+    const t = celsius + f * (warm - celsius)
+    // 0.66 hPa: vapour that has to condense to warm the air around it by one degree
+    const kept = (saturated(t + 0.5) - saturated(t - 0.5)) / 0.66
+    const water = (216.7 * (outside + f * (vapour - outside) - saturated(t))) / (273 + t) / (1 + kept)
+    if (water > most) {
+      most = water
+      at = f
+    }
+  }
+  return { most, at }
+}
+
+/**
  * How far steam from a wet cooling tower can be seen, as parts of outside air taken up before the last droplet is gone;
  * 0 when there is none to see. At Colossus 1 satellite pictures show steam at 6 and 9 degrees and none at 13 and 19.
  */

@@ -25,7 +25,7 @@ GREENS = ((6159.2, -135.7), (6251.5, 20.1), (6131.5, -75.8), (6178.3, -235.1), (
 def window(f, c, w, holes, h0=1.36, h1=3.42, lights=2, rise=None, seed=1, deep=0.2, **more):
     """Casements in a pale frame; the band of stone round the house is their sill."""
     g = shapely.box(c - w / 2, h0, c + w / 2, h1) if rise is None else arch_shape(c, w, h0, h1, rise)
-    f.pane(c - w / 2, c + w / 2, h0, h1, -deep, mull=(lights, 3), bar=0.05, seed=seed, **(GLASS_ | more))
+    f.pane(c - w / 2, c + w / 2, h0, h1, -deep, mull=(lights, 3), bar=0.03, seed=seed, **(GLASS_ | more))
     for s in (c - w / 2, c + w / 2 - 0.09):
         f.blocks([(s, s + 0.09, h0, h1)], -deep + 0.07, -deep, faces="flr", fine=True, **CREAM)
     f.blocks([(c - w / 2, c + w / 2, h1 - 0.09, h1)] + [(c - 0.045, c + 0.045, h0, h1)] * (lights > 1), -deep + 0.07, -deep, faces="flrb", fine=True, **CREAM)
@@ -54,11 +54,11 @@ def roofs(S, F, Y):
     deck(b, box, Y + 6.78, Y + 6.95, 0.16, dict(color=(52, 54, 58), mat=MATTE), CREAM, CREAM)
     f = S.face(F(7.9, 8.75), F(4.1, 8.75), Y)
     for s in f.row(1.25):
-        f.pane(s - 0.45, s + 0.45, 5.35, 6.55, 0.02, mull=(1, 2), bar=0.05, seed=9, **GLASS_)
+        f.pane(s - 0.45, s + 0.45, 5.35, 6.55, 0.02, mull=(1, 2), bar=0.03, seed=9, **GLASS_)
         f.blocks([(s - 0.52, s - 0.45, 5.28, 6.62), (s + 0.45, s + 0.52, 5.28, 6.62), (s - 0.52, s + 0.52, 6.55, 6.62), (s - 0.52, s + 0.52, 5.28, 5.35)], 0.06, 0.0, fine=True, **CREAM)
     f = S.face(F(1.05, 7.35), F(1.05, 6.05), Y)
     f.wall(0, 1.3, 5.2, 6.75, **CREAM)
-    f.pane(0.25, 1.05, 5.62, 6.5, 0.02, mull=(2, 2), bar=0.05, seed=9, **GLASS_)
+    f.pane(0.25, 1.05, 5.62, 6.5, 0.02, mull=(2, 2), bar=0.03, seed=9, **GLASS_)
     for v in (7.35, 6.05):
         facing(b, [P(1.05, v, 5.2), P(2.1, v, 5.2), P(2.1, v, 6.75), P(1.05, v, 6.75)], np.array(P(0, v - 6.7, 0)) - P(0, 0, 0), **SLATE)
     facing(b, [P(0.9, 7.48, 6.72), P(0.9, 5.92, 6.72), P(2.2, 5.92, 7.15), P(2.2, 7.48, 7.15)], UP, **SLATE)
@@ -92,7 +92,7 @@ def timbers(S, F, Y):
         G.blocks([(s - 0.065, s + 0.065, base + 0.2, min(y, roof(s) - 0.05))], 0.08, 0.02, faces="flr", **TIMBER)
     for s in (m - 0.62, m, m + 0.62):
         G.blocks([(s - 0.06, s + 0.06, y + 0.14, roof(s) - 0.1)], 0.08, 0.02, faces="flr", **TIMBER)
-    G.pane(m - 0.55, m + 0.55, y + 0.14, y + 0.95, 0.04, mull=(2, 1), bar=0.05, seed=9, **GLASS_)
+    G.pane(m - 0.55, m + 0.55, y + 0.14, y + 0.95, 0.04, mull=(2, 1), bar=0.03, seed=9, **GLASS_)
     pitched(S.main, F, 7.4, 12.44, 1.55, 7.35, Y + E, Y + 6.66, vr=4.45, ends=0.42, eaves=0.18, roof=SLATE, trim=CREAM)
 
 

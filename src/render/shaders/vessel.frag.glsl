@@ -186,6 +186,12 @@ void main() {
     s.normal = normalize(s.normal + vec3(rel.x, 0.0, rel.y) * (mat == 37 ? 0.35 : 1.15));
     s.albedo *= 0.62 + 0.75 * vnoise(g * 3.1) * vnoise(g * 1.3 + 7.0) * 1.8;
     s.rough = mat == 35 ? 0.42 : 0.9;
+  } else if (mat == 12) {
+    // Louvres of the engine room: blades ten centimetres apart with darkness between them, from afar the mean of both.
+    float c = fract(vUv.y / 0.10), keep = saturate(1.6 - grain / 0.04), blade = smoothstep(0.02, 0.34, c);
+    s.albedo *= mix(0.60, 0.16 + 0.66 * blade, keep) * (1.0 - 0.35 * smoothstep(0.42, 0.8, fbm(vec2(q.x * 4.0, q.y * 0.6))));
+    s.normal = normalize(s.normal + tv * 0.4 * blade * keep);
+    s.rough = 0.6;
   } else if (mat == 38) {
     s.albedo = mix(s.albedo, vec3(0.012), 0.9 * smoothstep(0.25, 0.8, fbm(vec2(q.x * 2.0, q.y * 0.8)) + 0.25)); s.rough = 0.9;
   } else {

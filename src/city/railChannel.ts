@@ -7,7 +7,7 @@ import type { Mast } from './railWays'
 import { trolleyReading } from './trolley'
 import type { Channel, Happening, Reading, ViewSpec } from './types'
 
-/** Trains an hour on the two old bridges that read as fully busy; the federal inventory counts 56 a day. */
+/** Trains an hour on the two old bridges that read as fully busy; the timetable brings about 56 a day over them. */
 const FULL = 6
 const HOUR = 3600000
 const DAY = 24 * HOUR

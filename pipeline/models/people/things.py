@@ -161,6 +161,37 @@ def stick(j):
     return join([thing(p, q, PROP, SHOES, .5), thing(*grip, PROP, SHOES, .6)])
 
 
+# Where a dog at heel walks beside its owner: to the right and ahead of the middle, metres. people.trips.ts has the same numbers
+HEEL = (.50, .45)
+
+
+def lead(j, size):
+    """The lead of a dog: a loop round the hand, and a slack band down to the collar of a dog of some size, .8 or 1.06."""
+    f = pose(j, 'walk', 'lead', .1)
+    at, along, _ = palm(f, 'r')
+    end = np.array([-HEEL[0], .600 * size, HEEL[1] + .262 * size])
+    t = np.linspace(0, 1, 9)[:, None]
+    path = at * (1 - t) + end * t - [0, .30, 0] * t * (1 - t)
+    side = motion.unit(np.cross(end - at, (0, 1, 0)))
+    pts = np.concatenate([path - side * .011, path + side * .011])
+    n = len(path)
+    faces = [q for i in range(n - 1) for q in ((i, i + 1, i + n), (i + 1, i + 1 + n, i + n))]
+    share = np.zeros((2 * n, len(ALL)))
+    share[:, ALL.index('hand.r')] = np.tile(1 - t[:, 0], 2)
+    share[:, ALL.index(ROOT)] = np.tile(t[:, 0], 2)
+    # The rest position from which both bones together bring a point to its place
+    r, home, own = f.r['hand.r'], f.at('hand.r'), f.of('hand.r')
+    rest = np.array([np.linalg.solve(w * r + (1 - w) * np.eye(3), p - w * (home - r @ own)) for p, w in zip(pts, share[:, ALL.index('hand.r')])])
+    band = Piece(rest, np.array(faces), share, np.zeros_like(rest), BAG)
+    band.paint[:] = .35
+    k = np.linspace(0, 2 * np.pi, 9)[:-1]
+    ring_ = at + along * .02 - np.array([0, .070, 0]) + np.stack([0 * k, .075 * np.cos(k), .032 * np.sin(k)], 1)
+    loop = np.concatenate([ring_ - [.011, 0, 0], ring_ + [.011, 0, 0]])
+    m = len(ring_)
+    round_ = [q for i in range(m) for q in ((i, (i + 1) % m, i + m), ((i + 1) % m, (i + 1) % m + m, i + m))]
+    return join([band, held(thing(loop, round_, 'hand.r', BAG, .35), f, 'hand.r')])
+
+
 def on_skin(points, skin, off):
     from mathutils import Vector
     where = tree(skin.points, skin.faces)
@@ -264,13 +295,21 @@ def stroller(scale=1.0):
     # Seat and hood in one shell
     seat = box((.36, .05, .34), (0, .47, .84), motion.euler(0, -8, 0), .02)
     back = box((.36, .46, .05), (0, .68, .68), motion.euler(0, 28, 0), .02)
-    a = np.linspace(-.15, 1.15, 6)
-    hood = []
-    for x in (-.19, 0, .19):
-        for q in a:
-            r = .27 if x == 0 else .235
-            hood.append([x, .82 + r * np.sin(q * 1.35), .74 - r * np.cos(q * 1.35) + .04])
-    f = [t for c in (0, 1) for i in range(5) for t in ((c * 6 + i, c * 6 + i + 1, (c + 1) * 6 + i), (c * 6 + i + 1, (c + 1) * 6 + i + 1, (c + 1) * 6 + i))]
+    # Hoops from behind the head to over the knees, turning about a point beside the head, with cloth between them and at the sides
+    hood, f, turn_ = [], [], np.radians([118, 96, 72, 48, 26])
+    for a in turn_:
+        for x, r in ((-.195, .235), (-.17, .285), (0, .305), (.17, .285), (.195, .235)):
+            hood.append([x, .745 + r * np.sin(a), .745 + r * np.cos(a)])
+    for i in range(len(turn_) - 1):
+        for c in range(4):
+            q = i * 5 + c
+            f += [(q, q + 1, q + 5), (q + 1, q + 6, q + 5)]
+    for x in (-.195, .195):
+        k = len(hood)
+        hood.append([x, .745, .745])
+        for i in range(len(turn_) - 1):
+            a, b = i * 5 + (0 if x < 0 else 4), i * 5 + (5 if x < 0 else 9)
+            f.append((k, a, b) if x < 0 else (k, b, a))
     parts_ += [thing(*seat, ROOT, EXTRA), thing(*back, ROOT, EXTRA), thing(hood, f, ROOT, EXTRA, .45)]
     # Somebody small under a blanket, knees over the edge of the seat
     from .heads import tube as t
@@ -305,7 +344,7 @@ def bicycle():
     out += [rod([crank, saddle - [0, .05, -.016]], .015), rod([crank, low], .017), rod([[0, .80, -.12], head], .014), rod([head + [0, .06, -.02], low], .018),
             rod([[.055, .34, -.45], [.03, .30, -.1], crank], .009), rod([[-.055, .34, -.45], [-.03, .30, -.1], crank], .009), rod([[.05, .34, -.45], [0, .80, -.12]], .008), rod([[-.05, .34, -.45], [0, .80, -.12]], .008),
             rod([low, [.05, .62, .47], [.055, .34, .62]], .010), rod([low, [-.05, .62, .47], [-.055, .34, .62]], .010),
-            rod([[.30, 1.035, .40], [.24, 1.05, .44], [.05, 1.03, .42], [0, 1.02, .40], [-.05, 1.03, .42], [-.24, 1.05, .44], [-.30, 1.035, .40]], .012, zone=RUBBER), rod([head + [0, .05, -.02], [0, 1.02, .40]], .012)]
+            rod([[.32, 1.035, .40], [.25, 1.05, .44], [.05, 1.03, .42], [0, 1.02, .40], [-.05, 1.03, .42], [-.25, 1.05, .44], [-.32, 1.035, .40]], .012, zone=RUBBER), rod([head + [0, .05, -.02], [0, 1.02, .40]], .012)]
     out.append(thing(*box((.15, .055, .26), (0, .955, -.18), round_=.03), ROOT, RUBBER, .3))
     for k in range(10):
         a = k * 2 * np.pi / 10
@@ -343,11 +382,11 @@ def dog():
         add([[.046 * k, .760, .345], [.068 * k, .742, .348], [.083 * k, .695, .360], [.080 * k, .650, .370]], [.012, .022, .022, .009], 'trunk', 5)
     for side, k in (('l', 1), ('r', -1)):
         upper, lower = ('thigh.l', 'shin.l') if k > 0 else ('foot.l', 'toe.l')
-        add([[.058 * k, .475, .18], [.074 * k, .385, .155], [.070 * k, .30, .145], j[lower]], [.064, .056, .036, .028], upper, 6)
-        add([j[lower], [.066 * k, .13, .160], [.066 * k, .045, .160], [.066 * k, .026, .185], [.066 * k, .020, .215]], [.028, .021, .023, .026, .018], lower, 6)
+        add([[.058 * k, .475, .18], [.074 * k, .385, .155], [.070 * k, .30, .145], j[lower]], [.066, .060, .042, .034], upper, 6)
+        add([j[lower], [.066 * k, .13, .160], [.066 * k, .045, .160], [.066 * k, .026, .185], [.066 * k, .020, .215]], [.034, .028, .027, .032, .022], lower, 6)
         upper, lower = ('thigh.r', 'shin.r') if k > 0 else ('foot.r', 'toe.r')
-        add([[.052 * k, .475, -.20], [.068 * k, .39, -.175], [.070 * k, .315, -.165], j[lower]], [.080, .070, .046, .029], upper, 6)
-        add([j[lower], [.062 * k, .175, -.268], [.062 * k, .09, -.250], [.062 * k, .042, -.238], [.062 * k, .025, -.21], [.062 * k, .020, -.18]], [.029, .021, .018, .022, .026, .018], lower, 6)
+        add([[.052 * k, .475, -.20], [.068 * k, .39, -.175], [.070 * k, .315, -.165], j[lower]], [.082, .074, .052, .035], upper, 6)
+        add([j[lower], [.062 * k, .175, -.268], [.062 * k, .09, -.250], [.062 * k, .042, -.238], [.062 * k, .025, -.21], [.062 * k, .020, -.18]], [.035, .027, .024, .027, .032, .022], lower, 6)
     add([[0, .515, -.27], [0, .545, -.35], [0, .60, -.43], [0, .665, -.475], [0, .70, -.485]], [.034, .026, .021, .014, .006], PROP, 6)
     names = [b for _, _, b in pieces]
     total = np.concatenate([p for p, _, _ in pieces])

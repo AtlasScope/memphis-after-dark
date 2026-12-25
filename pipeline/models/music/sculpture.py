@@ -117,11 +117,12 @@ def boy(b, p, y, h=0.9, heading=0.0, **look):
     return blob(b, at, (0.122, 0.012, 0.668), (0.030, 0.046, 0.030), 7, 5, **look)
 
 
-def lion(b, p, y, heading, h=1.0, shield=False, **look):
-    """A seated lion of painted stone with a mane of curls; with `shield` its left paw rests on one that stands before it."""
+def lion(b, p, y, heading, h=1.0, shield=0, **look):
+    """A seated lion of painted stone with a mane of curls; shield: 1, its left paw rests on one that stands before it, -1 its right."""
     look = look or dict(color=(224, 222, 215), mat=PAINT)
     place, r = stand(p, y, heading, h), np.random.default_rng(7)
-    at = lambda q: place(np.asarray(q, float) * (1, 1.2, 1))  # as broad as in the photographs
+    hand = -1 if shield < 0 else 1
+    at = lambda q: place(np.asarray(q, float) * (1, 1.2 * hand, 1))  # as broad as in the photographs
     tube = lambda line, radii, sides=8: b.tube(at(line), np.array(radii) * h, sides=sides, **look)
     lump = lambda c, size, sides=9, rings=6, **k: blob(b, at, c, size, sides, rings, **(look | k))
 
@@ -165,7 +166,7 @@ def lion(b, p, y, heading, h=1.0, shield=False, **look):
     tube([(-0.24, 0, 0.05), (-0.27, 0.12, 0.035), (-0.16, 0.236, 0.032), (0.0, 0.238, 0.036)], (0.028, 0.022, 0.020, 0.020), 6)
     lump((0.035, 0.238, 0.040), (0.052, 0.030, 0.032), rough=0.1)
     if shield:
-        a = np.radians(heading + 24)
+        a = np.radians(heading + 24 * hand)
         d, side = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
         q = at((0.232, -0.105, 0.0))
         m = np.array([q[0], -q[2]])

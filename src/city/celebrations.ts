@@ -633,14 +633,14 @@ function restlessNight(noon: number): Restless {
   return restless
 }
 
-/** Bursts a second over the whole city. */
+/** Bursts a second over the whole city. Nobody has counted them: a guess, as if one house in fifteen or twenty fired a hundred of them that night. */
 function restlessness(ms: number, n: Restless): number {
   const h = (ms - n.noon) / HOUR
   if (n.newYear) {
     const m = (h - 12) * 60
-    return m < -240 ? 0 : m < 0 ? 0.05 + 0.5 * Math.exp(m / 12) : 15 * Math.exp(-m / 14) + 0.3 * Math.exp(-m / 90)
+    return m < -240 ? 0 : m < 0 ? 0.05 + 1.2 * Math.exp(m / 12) : 36 * Math.exp(-m / 14) + 0.5 * Math.exp(-m / 90)
   }
-  return h < n.dusk - 1 ? 0 : (n.share * 11 * clamp(h - n.dusk + 1)) / (1 + Math.exp((h - 11.9) * 2.4))
+  return h < n.dusk - 1 ? 0 : (n.share * 36 * clamp(h - n.dusk + 1)) / (1 + Math.exp((h - 11.9) * 2.4))
 }
 
 /** Small ones over the back yards that go up inside [from, to], on the nights when people do that. `at` counts in seconds from `zero`. */
@@ -649,7 +649,7 @@ export function backyards(from: number, to: number, zero: number): Shell[] {
   const night = restlessNight(noonBefore(to))
   if (!night.share) return out
   const SLOT = 500
-  const TRIES = 10
+  const TRIES = 22
   for (let k = Math.floor(from / SLOT); k <= Math.floor(to / SLOT); k++) {
     const rate = (restlessness(k * SLOT, night) * SLOT) / 1000
     for (let i = 0; i < TRIES; i++) {

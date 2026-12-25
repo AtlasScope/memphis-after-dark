@@ -28,7 +28,7 @@ import {
   Vector2,
   ZeroFactor,
 } from 'three'
-import { fogBetween, humidity, standing, turbinesAtWork } from '../city/colossus'
+import { droplets, fogBetween, humidity, standing, turbinesAtWork } from '../city/colossus'
 import { plantMW, temperatureC, temperatureIsMeasured } from '../city/power'
 import { clamp, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
@@ -88,10 +88,15 @@ const RINGS = 13
 /** Some parts of a plume reach this much higher than it does on average. */
 const OVER = 1.25
 const AROUND = 14
+/** Extinction per metre for each gram of droplets in a cubic metre: 3/2 of the water over their radius, about six micrometres. */
+const THICK = 0.25
 
 interface Live extends Rise {
   p: Plume
-  strength: number
+  /** Extinction per metre where the mixture holds most water, and the shares of tower air at which it holds most and none. */
+  sigma: number
+  most: number
+  none: number
   size: number
   pace: number
   far: number
@@ -193,7 +198,7 @@ export class Plumes implements System {
     this.strips?.g.dispose()
     const steps = Math.round(14 + 22 * Math.min(this.ctx.quality.detail, 1.1))
     const g = sleeve()
-    const list = rows(g, ['aAt', 'aGrid', 'aFlow', 'aMore', 'aLook'], Math.max(1, this.steam.length))
+    const list = rows(g, ['aAt', 'aGrid', 'aFlow', 'aMore', 'aLook', 'aMix'], Math.max(1, this.steam.length))
     g.instanceCount = 0
     const make = (inside: number) => {
       const uniforms: Record<string, U<unknown>> = {
@@ -279,13 +284,17 @@ export class Plumes implements System {
       const warm = p.warm + 0.2 * celsius
       const fog = fogBetween(celsius, damp, warm, p.vapour)
       if (!fog || fog[1] < 1) continue
-      const r = rise(p, warm, celsius, wind, fog[0], Math.min(fog[1], 26))
+      const last = Math.min(fog[1], 26)
+      const r = rise(p, warm, celsius, wind, fog[0], last)
       if (r.end < p.radius * 0.6) continue
       const size = clamp(p.radius * 3.2 + r.end * 0.22, 6, 70)
+      const water = droplets(celsius, damp, warm, p.vapour)
       this.live.push({
         p,
         ...r,
-        strength: smoothstep(1, 2.2, fog[1]) * smoothstep(0.02, 0.35, share),
+        sigma: THICK * water.most * smoothstep(1, 2.2, fog[1]) * smoothstep(0.02, 0.35, share),
+        most: water.at,
+        none: Math.min(1 / (1 + last), water.at - 0.02),
         size,
         pace: wind + 0.45 * p.speed,
         far: 0,
@@ -324,7 +333,7 @@ export class Plumes implements System {
     }
     const drawn = this.noise.ready ? seen.sort((a, b) => b.far - a.far) : []
     const { hull } = this
-    const [at, grid, flow, more, look] = hull.rows as [InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute]
+    const [at, grid, flow, more, look, mix] = hull.rows as [InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute]
     let within = false
     drawn.forEach((l, i) => {
       const { p } = l
@@ -334,8 +343,9 @@ export class Plumes implements System {
       grid.setXYZW(i, p.count[0], p.count[1], p.gap[0], p.gap[1])
       flow.setXYZW(i, (p.heading / 180) * Math.PI, p.speed, l.lift, l.end * OVER)
       const periods = (seconds * l.pace) / l.size
-      more.setXYZW(i, periods % 1, (periods * 2.7) % 1, l.strength, l.size)
+      more.setXYZW(i, periods % 1, (periods * 2.7) % 1, l.sigma, l.size)
       look.setXYZW(i, (p.lux ?? 0) / 1000, l.start, l.seed, (inside ? 1 : 0) + ((periods * 0.27) % 1) * 0.999)
+      mix.setXYZW(i, l.none, l.most, l.mixed, l.power)
     })
     send(hull.g, hull.rows, drawn.length)
     hull.mesh.visible = drawn.length > 0

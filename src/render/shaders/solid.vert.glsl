@@ -6,6 +6,8 @@ in vec4 aGlow;  // luminance code, program, occlusion, height of the ground unde
 in vec2 aUv;
 uniform vec4 uQuant; // origin xyz, metres per step
 uniform float uGround; // height of the ground the model stands on, where the part does not say
+uniform float uCell;   // far away: edge of the cells in which corners are gathered, in steps, see meshes.decode.ts; near by 0
+uniform vec3 uCam;
 #ifdef INSTANCED
 in vec4 iPlace; // position, heading (radians clockwise from north)
 in vec4 iPose;  // pitch, roll, scale, state bits
@@ -21,7 +23,10 @@ flat out ivec3 vKind; // material, window pattern, program
 flat out vec4 vInst;  // paint, seed
 flat out int vState;
 void main() {
-  vec3 p = aPos.xyz * uQuant.w + uQuant.xyz;
+  vec3 q = aPos.xyz;
+  // Bright things stay whole and where they are.
+  if (uCell > 0.0 && aGlow.x < 149.5) q = (floor((q + 0.5) / uCell) + 0.5) * uCell;
+  vec3 p = q * uQuant.w + uQuant.xyz;
   vec3 n = vec3(aNrm.x, 1.0 - abs(aNrm.x) - abs(aNrm.y), aNrm.y);
   float t = max(-n.y, 0.0);
   n.x += n.x >= 0.0 ? -t : t;
@@ -52,4 +57,16 @@ void main() {
   vShine = vec2(aGlow.x > 0.5 ? pow(10.0, (aGlow.x - 1.0) / 254.0 * 6.0 - 5.0) : 0.0, 1.0 - aGlow.z / 255.0);
   vKind = ivec3(int(aCol.a * 255.0 + 0.5), int(aPos.w + 0.5), int(aGlow.y + 0.5));
   gl_Position = toClip(w);
+#ifndef INSTANCED
+  if (uCell > 0.0) {
+    // A sign and the wall behind it may now share their cells. So each face keeps the depth of the plane in which it lay:
+    // the corner slides along the line of sight, which is not seen, until it meets that plane.
+    vec3 sight = normalize(w - uCam);
+    float facing = dot(sight, n);
+    vec3 moved = mat3(modelMatrix) * ((aPos.xyz - q) * uQuant.w);
+    float slide = dot(moved, n) / (facing < 0.0 ? min(facing, -0.15) : max(facing, 0.15));
+    vec4 there = toClip(w + sight * slide);
+    gl_Position.z = there.z / there.w * gl_Position.w;
+  }
+#endif
 }

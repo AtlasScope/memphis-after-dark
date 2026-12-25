@@ -1,6 +1,7 @@
 #include <mad_sky>
 in vec3 vWorld;
 in vec2 vAt;
+in vec2 vRow;
 flat in vec4 vFire;
 flat in vec4 vSize;
 uniform vec3 uKeyDir, uKeyColor;
@@ -52,16 +53,21 @@ void main() {
   } else {
     // A cloud of dust or fume, thickest where it starts.
     vec2 q = vec2(vAt.x * wide, vAt.y * tall) / (0.45 * wide), g = q - vec2(0.0, mod(uTime * 0.23, 2048.0));
-    float n = fbm(g * 1.7 + seed * 5.0), r = length(vec2(vAt.x * 1.05, vAt.y * 1.7 - 0.75));
     bool fume = kind > 2.5;
-    // Dust has edges, fume from a roof is a veil that thins out.
-    float body = saturate(1.0 - r);
-    a = vFire.y * (fume ? body * body * (0.5 + 1.3 * n) * smoothstep(0.0, 0.3, vAt.y) : saturate(body * 1.5 + (n - 0.5) * 1.7) * smoothstep(0.0, 0.12, vAt.y));
+    if (fume) {
+      // Fume from a roof is a veil in shreds that thins out. Neighbours overlap and share their pattern: no picture has an edge.
+      float across = 1.0 - vAt.x * vAt.x, t = mod(uTime * 0.35, 2048.0);
+      float n = fbm(vRow / vec2(19.0, 13.0) - vec2(t * 0.12, t)) * 0.7 + fbm(vRow / 7.0 + vec2(5.0, -1.9 * t)) * 0.3;
+      a = vFire.y * across * across * smoothstep(0.0, 0.16, vAt.y) * pow(max(1.0 - vAt.y, 0.0), 1.6) * smoothstep(0.30, 0.72, n + 0.12 * (1.0 - vAt.y));
+    } else {
+      float n = fbm(g * 1.7 + seed * 5.0), r = length(vec2(vAt.x * 1.05, vAt.y * 1.7 - 0.75));
+      a = vFire.y * saturate(saturate(1.0 - r) * 1.5 + (n - 0.5) * 1.7) * smoothstep(0.0, 0.12, vAt.y);
+    }
     float power = powerAt(vWorld.xz);
     vec3 lamp = vec3(1.1, 0.98, 0.72) * 0.030 * uLampOn * power * uExposure;
     vec3 day = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.8 + uKeyColor * uExposure * uCloudShadow * 0.42;
     light = mix(vec3(0.42, 0.36, 0.26), vec3(0.30, 0.27, 0.25), fume ? 1.0 : vFire.w) / PI * day + lamp * 0.2;
-    if (fume) light += furnace(vFire.w, 1.0) * min(0.012 * uExposure, WHITE * 0.3) * exp(-2.2 * vAt.y);
+    if (fume) light += furnace(vFire.w, 1.0) * min(0.008 * uExposure, WHITE * 0.22) * exp(-2.8 * vAt.y);
   }
   a *= vSize.w;
   // The air dims a flame like anything else; what it adds counts only for the covered part.

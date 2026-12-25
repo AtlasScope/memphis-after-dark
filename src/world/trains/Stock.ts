@@ -53,7 +53,8 @@ export interface StockInfo {
     stack?: number[]
     doors?: number[][]
     bulbs?: number[][]
-    eye?: number[]
+    /** Eyes of a passenger by the window, looking ahead. */
+    seat?: number[]
     wire?: number
   }
 }

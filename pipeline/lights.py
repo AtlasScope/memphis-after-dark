@@ -757,6 +757,7 @@ def mapped_lamps(lamps, osm, streets, lots):
 
 # A filling station whose roof is in no map gets one in pieces: metres along the row of pumps and across it.
 PUMPS = (5.5, 6.4)
+RING = [(0, 0), *((8 * np.cos(a), 8 * np.sin(a)) for a in np.arange(8) * np.pi / 4)]
 
 
 def open_roofs(b):
@@ -779,7 +780,10 @@ def filling_stations(lamps, osm, b, kerbs):
     import duckdb
 
     at = [(a["g"].centroid.x, a["g"].centroid.y) for a in osm["areas"] + osm["points"] if a["tags"].get("amenity") == "fuel"]
-    rows = duckdb.sql(f"select bbox.xmin, bbox.ymin from '{RAW}/overture/place.parquet' where basic_category = 'gas_station' and confidence > 0.6").fetchall()
+    # Also listed: fuel terminals, a supplier of towboats, truck scales, oil changes and offices of oil dealers.
+    other = "boat|terminal|jiffy lube|cat scale|oil co( |$)|oil company|454 wisconsin"
+    rows = duckdb.sql(f"""select bbox.xmin, bbox.ymin from '{RAW}/overture/place.parquet' where basic_category = 'gas_station' and confidence > 0.6
+        and coalesce(operating_status, '') <> 'permanently_closed' and not regexp_matches(lower(concat_ws(' ', names."primary", addresses[1].freeform)), '{other}')""").fetchall()
     t = pyproj.Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True)
     x, y = t.transform(np.array([r[0] for r in rows]), np.array([r[1] for r in rows]))
     places = []
@@ -788,7 +792,7 @@ def filling_stations(lamps, osm, b, kerbs):
             places.append(p)
     places = np.array(places)
     roofs, high = open_roofs(b)
-    ground = Raster("ground/r1_4m.tif")
+    red, infra, ground = Raster("imagery/r1_2025_120.tif", 1), Raster("imagery/r1_2025_120.tif", 4), Raster("ground/r1_4m.tif")
     near = cKDTree(shapely.get_coordinates(shapely.centroid(roofs)))
     far = shapely.STRtree(shapely.points(places)).query_nearest(roofs, return_distance=True, all_matches=False)[1]
     m = np.zeros(3, int)
@@ -830,6 +834,9 @@ def filling_stations(lamps, osm, b, kerbs):
             free = room(c)
             street, to = kerbs.distance(c, 40.0)
             cost = np.hypot(*ring.T) + 4 * np.maximum(9 - free, 0) + 0.6 * np.maximum(np.minimum(street, 40) - 14, 0) + 25 * tall.crowded(c)
+            # Pumps stand on level, paved ground.
+            r, i, z = (np.array([a(c[:, 0] + dx, c[:, 1] + dy) for dx, dy in RING]) for a in (red, infra, ground))
+            cost = cost + 14 * np.mean(i > r * 1.25, 0) + 12 * np.nan_to_num(np.ptp(z, 0))
             j = np.argmin(np.where(free > 4.5, cost, np.inf))
             if free[j] <= 4.5:
                 none += 1

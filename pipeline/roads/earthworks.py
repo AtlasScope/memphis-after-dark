@@ -1,7 +1,7 @@
 """Ground that the survey does not know.
 
-The lidar was flown in March 2017. It shows the railway bank instead of the streets that pass below it, and the
-old cloverleaf where Interstate 55 meets Crump Boulevard. That junction was rebuilt as a flyover with a
+The lidar was flown in March 2017. It shows the railway bank instead of the streets that pass below it, a slope where a
+wall holds the car park of Central Station, and the old cloverleaf where Interstate 55 meets Crump Boulevard. That junction was rebuilt as a flyover with a
 roundabout under it, in traffic since May 2025. Its plan is known from the map and the picture of June 2025, its heights are
 reconstructed here: they meet the surveyed ground all around, keep believable grades, and leave room for lorries
 under every bridge.
@@ -38,6 +38,15 @@ WAYS = {
 LOOPS = [(-775, -2172), (-700, -2150), (-655, -2110), (-612, -2110), (-560, -2122), (-508, -2160), (-496, -2215), (-496, -2285), (-520, -2330), (-575, -2362), (-640, -2372), (-700, -2380), (-745, -2330), (-770, -2300), (-790, -2250)]
 LIMIT = (-1116.0, -2716.0, -494.0, -2098.0)  # beyond, the survey still holds
 RING = 30.0  # the roundabout: between Crump Boulevard's old embankments (31) and Riverside Drive (25)
+# Raised ground behind a retaining wall. The survey took the strip along the wall for a house and let its ground run down in a
+# slope instead. From north to south, with the heights that the laser saw: the top of the wall, and where the level ground ends.
+TERRACES = [
+    {
+        "name": "Car park of Central Station above South Main Street",
+        "wall": [(78.4, -1441.5, 28.05), (78.2, -1455, 27.95), (77.6, -1482, 27.8), (77.2, -1505, 27.7), (76.3, -1532, 27.65), (75.8, -1555, 27.67), (75.2, -1580, 27.66), (74.8, -1604, 27.58), (74.2, -1624, 27.56), (73.7, -1644, 27.53), (73.2, -1663.5, 27.54)],
+        "level": [(60.2, -1441.5, 28.0), (61.2, -1455, 27.7), (62.6, -1482, 27.3), (63.4, -1505, 27.25), (64.3, -1532, 27.1), (65.2, -1555, 27.2), (66.3, -1580, 27.2), (67.3, -1604, 27.2), (68.0, -1624, 27.4), (68.7, -1644, 27.5), (69.6, -1663.5, 27.4)],
+    }
+]
 
 
 def area(E):
@@ -296,7 +305,29 @@ def renew(z, west, north, step, zero=0.0):
         z -= zero
         carve(z, west, north, step, mine)
         z += zero
+    for c in TERRACES:
+        if box.intersects(shapely.LineString(c["wall"])):
+            fill(z, west, north, step, zero, np.array(c["wall"]), np.array(c["level"]))
     return z
+
+
+def fill(z, west, north, step, zero, wall, level):
+    """Raises the ground of a terrace between its wall and the level ground behind. Like the banks beside an underpass it
+    begins a cell behind the wall, so that no slope of the terrain stands in front."""
+    g = shapely.Polygon(np.vstack([wall[:, :2], level[::-1, :2]]))
+    x0, y0, x1, y1 = g.bounds
+    a, b = max(int((x0 - west) / step), 0), min(int((x1 - west) / step) + 2, z.shape[1])
+    i, j = max(int((north - y1) / step), 0), min(int((north - y0) / step) + 2, z.shape[0])
+    if a >= b or i >= j:
+        return
+    x, y = np.meshgrid(west + (np.arange(a, b) + 0.5) * step, north - (np.arange(i, j) + 0.5) * step)
+    p = shapely.points(x, y)
+    lines = [shapely.LineString(v[:, :2]) for v in (wall, level)]
+    u, w = (shapely.distance(k, p) for k in lines)
+    top, flat = (np.interp(shapely.line_locate_point(k, p), arc(v[:, :2]), v[:, 2]) for k, v in zip(lines, (wall, level)))
+    inside = shapely.contains(g, p) & (u > 0.9 * step)
+    h = (top * w + flat * u) / np.maximum(u + w, 1e-6) + zero
+    z[i:j, a:b] = np.where(inside, np.maximum(z[i:j, a:b], h), z[i:j, a:b])
 
 
 def openings(margin=2.5):

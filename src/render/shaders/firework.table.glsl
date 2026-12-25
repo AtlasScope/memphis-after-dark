@@ -18,12 +18,13 @@ struct Shell {
   vec3 second;    // what they turn into or hold inside
   float count;    // of stars, the rising shell itself included
   float smoke;    // share of its smoke that is drawn
+  float each;     // light of one star, when a few stand for many
 };
 Shell shellAt(float row) {
   int y = int(row + 0.5);
   vec4 a = texelFetch(tShells, ivec2(0, y), 0), b = texelFetch(tShells, ivec2(1, y), 0), c = texelFetch(tShells, ivec2(2, y), 0);
   vec4 d = texelFetch(tShells, ivec2(3, y), 0), e = texelFetch(tShells, ivec2(4, y), 0), f = texelFetch(tShells, ivec2(5, y), 0);
-  return Shell(a.xyz, uNow - a.w, b.xyz, b.w, c.x, c.y, int(c.z + 0.5), c.w, d.rgb, d.w, e.rgb, e.w, f.x);
+  return Shell(a.xyz, uNow - a.w, b.xyz, b.w, c.x, c.y, int(c.z + 0.5), c.w, d.rgb, d.w, e.rgb, e.w, f.x, f.y);
 }
 vec3 toward(float k, float seed) { // a direction, evenly spread
   vec2 h = hash22(vec2(k * 1.37 + 3.1, seed * 0.37 + 11.7));

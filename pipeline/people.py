@@ -176,6 +176,7 @@ def build(only):
                 'phone': lambda: things.telephone(body.joints), 'camera': lambda: things.camera(body.joints), 'cup': lambda: things.cup(body.joints), 'umbrella': lambda: things.umbrella(body.joints),
                 'cane': lambda: things.stick(body.joints), 'backpack': lambda: things.backpack(body), 'bag': lambda: things.shoulder_bag(body), 'guitar': lambda: things.guitar(body.joints),
                 'saxophone': lambda: things.saxophone(body.joints), 'rod': lambda: things.fishing_rod(body.joints), 'stroller': things.stroller, 'wheelchair': things.wheelchair, 'bicycle': things.bicycle,
+                'lead small': lambda: things.lead(body.joints, .8), 'lead large': lambda: things.lead(body.joints, 1.06),
             }.items():
                 def thing(work=work):
                     p = work()

@@ -13,8 +13,8 @@ from kit import *  # noqa: F403
 EVERGREEN = (54, 68, 42)
 HOLLY = (46, 62, 38)
 PATH = {"color": (166, 116, 100), "mat": BRICK}
-# From the foot of the steps to the garden walk, which the streets draw a hand below the lawn.
-LANDING = {"color": (170, 166, 156), "mat": CONCRETE, "rim": (150, 146, 136)}
+# From the foot of the steps to the garden walk of the streets: a slab that lies flush with the lawn.
+LANDING = {"color": (180, 176, 166), "mat": CONCRETE, "rim": (150, 146, 136)}
 RIBBON = (164, 26, 34)
 
 # World coordinates: the winding brick walks on both sides of the way in, middle lines, 1.5 m wide.
@@ -35,11 +35,12 @@ class Feet:
 
     def __init__(self, S, F, ring, seed):
         self.S, self.F, self.rng = S, F, np.random.default_rng(seed)
-        self.floor = Drawn.under([F(*p) for p in ring] if F else S.local(ring), S.origin)
-        self.top = self.floor.patch(*self.floor.box)
+        ring = [F(*p) for p in ring] if F else S.local(ring)
+        self.floor, self.soil = Drawn.under(ring, S.origin), Soil(ring, S.origin)
+        keep(shapely.Polygon(ccw(ring)), S.origin)  # the lawns here are mown
 
     def ground(self, p):
-        return float(self.top([np.add(p, self.S.origin)])[0])
+        return float(self.soil.read([np.add(p, self.S.origin)])[0])
 
     def shrub(self, u, v, r, tall=1.25, tone=EVERGREEN, sides=9, leaves=30, loose=0.1, sink=0.08):
         """One shrub out of five of its kind: repeated shapes pack into a fraction of the bytes."""
@@ -65,6 +66,20 @@ class Feet:
         shape = shapely.LineString(smooth(p, 0.6) if len(p) > 2 else p).buffer(wide / 2, cap_style="flat", join_style="round")
         carpet(self.S.main, shape, self.floor, self.S.origin, lift=lift, step=2.5, **look)
 
+    def landing(self, line, wide, ends=(0.04, 0.02)):
+        """Concrete from the foot of the steps to the walk that the streets draw. ends: how far it stands out of the lawn."""
+        p = [np.asarray(self.F(*q), float) for q in line]
+        d = length(p)
+        f = shapely.LineString(p).buffer(wide / 2, cap_style="flat", join_style="mitre")
+        read, origin = self.soil.read, np.asarray(self.S.origin)
+
+        class Sloping:
+            def patch(_, *box):
+                along_ = lambda q: shapely.line_locate_point(shapely.LineString(p), shapely.points(q - origin)) / d
+                return lambda q: read(q) + ends[0] + (ends[1] - ends[0]) * along_(np.atleast_2d(np.asarray(q, float)))
+
+        carpet(self.S.main, f, Sloping(), self.S.origin, lift=0.0, step=0.5, **LANDING)
+
 
 def wreath(f, center, right, r=0.33, rng=None):
     """Fir wreath with a red bow, hanging flat on a wall or a window."""
@@ -85,23 +100,25 @@ def wreath(f, center, right, r=0.33, rng=None):
 
 
 def wrapped(f, at, r=0.5):
-    """A ball of box on its stem, tied into green cloth for the winter: folds run from the top down to the knot."""
-    n = 18
-    a = np.linspace(0, 2 * np.pi, n, endpoint=False)
-    fold = 1 + 0.035 * np.where(np.arange(n) % 2, 1, -1)
-    rows = [(0.1, -0.62), (0.3, -0.5), (0.46, -0.22), (0.52, 0.06), (0.44, 0.34), (0.25, 0.5), (0.02, 0.56)]
-    v = np.array([(np.cos(t) * q * k * 2 * r, h * 2 * r, np.sin(t) * q * k * 2 * r) for q, h in rows for t, k in zip(a, fold)])
-    i, j = np.meshgrid(np.arange(len(rows) - 1), np.arange(n), indexing="ij")
-    k = lambda i, j: (i * n + j % n).ravel()
-    tri = np.concatenate([np.stack([k(i, j), k(i + 1, j), k(i + 1, j + 1)], 1), np.stack([k(i, j), k(i + 1, j + 1), k(i, j + 1)], 1)])
-    p = v[tri]
-    nrm = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    flip = np.sum(nrm * p.mean(1), 1) < 0
-    tri[flip] = tri[flip][:, ::-1]
-    p = v[tri]
-    nrm = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
-    f.add(p.reshape(-1, 3) + np.asarray(at) + (0, 0.62 * 2 * r, 0), np.repeat(nrm, 3, 0), np.arange(3 * len(tri)).reshape(-1, 3), color=(16, 84, 62), mat=MATTE)
+    """A ball of box tied into green cloth for the winter: soft folds run from the top down to the knot."""
+    n = 40
+    a = np.linspace(0, 2 * np.pi, n + 1)
+    rows = np.array([(0.1, -0.6), (0.24, -0.55), (0.4, -0.38), (0.5, -0.14), (0.53, 0.08), (0.48, 0.28), (0.36, 0.44), (0.2, 0.53), (0.0, 0.56)]) * 2 * r
+    # Folds gather where the cloth is tied and pull smooth over the belly.
+    deep = np.array([0.16, 0.12, 0.07, 0.035, 0.025, 0.035, 0.06, 0.09, 0.0])[:, None]
+    wave = np.cos(9 * a + 0.8 * np.sin(2 * a)) * 0.6 + np.cos(16 * a + 1.3) * 0.4
+    q = rows[:, :1] * (1 + deep * wave)
+    v = np.stack([q * np.cos(a), np.repeat(rows[:, 1:], n + 1, 1), q * np.sin(a)], -1)
+    du = np.roll(v[:, :-1], -1, 1) - np.roll(v[:, :-1], 1, 1)
+    du = np.concatenate([du, du[:, :1]], 1)
+    nrm = np.cross(np.gradient(v, axis=0), du)
+    nrm[np.sum(nrm * v, -1) < 0] *= -1
+    nrm[-1] = (0, 1, 0)
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=-1, keepdims=True), 1e-9)
+    i, j = [k.ravel() for k in np.meshgrid(np.arange(len(rows) - 1), np.arange(n), indexing="ij")]
+    k = i * (n + 1) + j
+    tri = np.concatenate([np.stack([k, k + n + 1, k + n + 2], 1), np.stack([k, k + n + 2, k + 1], 1)])
+    f.add(v.reshape(-1, 3) + np.asarray(at) + (0, 1.2 * r, 0), nrm.reshape(-1, 3), tri, color=(16, 84, 62), mat=MATTE)
 
 
 def museum_sign(S, F, G, u, v):
@@ -127,7 +144,7 @@ def museum_sign(S, F, G, u, v):
         face = Face(F, side, v - 0.031 if side == "s" else v + 0.031)
         at = lambda s, h, o=0.0: face.at(u + s, y(h), o)
         plate(f, frame(1.13, 0.44, 0.1).difference(frame(1.115, 0.425, 0.1)), at(0, 1.36), face.right, depth=0.004, **white)
-        words = {"right": face.right, "font": "sorts-mill-goudy", "weight": 400, "depth": 0.006, "curve": 2, **white}
+        words = {"right": face.right, "font": "vollkorn", "weight": 600, "depth": 0.006, "curve": 2, **white}
         f.text("Woodruff Fontaine", at(0, 1.52, 0.004), cap=0.15, **words)
         f.text("House Museum", at(0, 1.31, 0.004), cap=0.15, **words)
         f.text("circa 1871 Victorian Mansion", at(0, 1.2, 0.004), cap=0.05, **(words | {"font": "open-sans", "weight": 600}))
@@ -153,12 +170,10 @@ def woodruff(S, F, g):
     right = Face(F, "s", -8.0).right
     wreath(f, F.at(5.3, -7.86, y(3.42)), right)
     wreath(f, F.at(-6.7, -5.72, y(3.1)), right, 0.3)
-    for s in (-1.6, 1.6):
-        S.main.box(F.at(s, -9.75, y(1.0)), (0.62, 1.4, 0.62), yaw=F.heading, color=(186, 162, 134), mat=STONE)
-        f.lathe([(0.2, 0.0), (0.27, 0.36), (0.3, 0.36), (0.3, 0.42), (0.0, 0.42)], center=F.at(s, -9.75, y(1.7)), sides=10, color=(40, 42, 40), mat=PAINT)
-        wrapped(f, F.at(s, -9.75, y(2.08)))
+    for s in (-1.58, 1.58):
+        wrapped(f, F.at(s, -9.62, y(1.03)))
     museum_sign(S, F, G, 6.2, -24.6)
-    G.walk([(0.0, -11.4), (0.0, -13.1)], 1.9, look=LANDING)
+    G.landing([(0.0, -12.44), (0.0, -13.2)], 1.9)
 
 
 def garden(S):
@@ -189,23 +204,33 @@ def lee(S, F, g):
 
 
 def mallory(S, F, g, mid):
-    """Low shrubs before the lattice under the porch, black urns at the door, the board of the museum, the walk."""
+    """Box and holly before the lattice under the porch, iron bowls on the lawn, the board of the museum, the walk."""
     b, f, y = S.main, S.fine, lambda k: g + k
-    G = Feet(S, F, [(-12, -30), (12, -30), (12, -8), (-12, -8)], 83)
-    for u, r in ((-9.6, 0.55), (-9.0, 0.5), (-7.6, 0.5), (-6.6, 0.55), (-5.8, 0.5), (3.6, 0.45), (4.3, 0.55), (5.0, 0.6), (6.5, 0.6), (7.4, 0.62), (8.6, 0.42), (9.3, 0.5)):
-        G.shrub(u, -11.75, r, tall=1.6, loose=0.16, tone=(60, 78, 44))
-    board = Face(F, "s", -11.62)
-    b.box(F.at(3.0, -11.5, y(1.2)), (1.15, 0.75, 0.05), yaw=F.heading, color=(228, 228, 222), mat=PAINT)
-    for s in (-0.5, 0.5):
-        b.box(F.at(3.0 + s, -11.47, y(0.5)), (0.05, 1.7, 0.05), yaw=F.heading, color=(60, 62, 66), mat=PAINT)
-    for words, h, cap in (("Mallory-Neely House", 1.38, 0.085), ("Open Friday & Saturday", 1.2, 0.055), ("Tickets sold at Carriage House", 1.08, 0.045)):
-        f.text(words, board.at(3.0, y(h), -0.088), right=board.right, cap=cap, font="sorts-mill-goudy", weight=400, depth=0.006, curve=2, color=(52, 54, 60), mat=PAINT)
-    G.walk([(mid, -13.9), (mid, -17.9)], 1.9, look=LANDING)
+    G = Feet(S, F, [(-15, -30), (14, -30), (14, -8), (-15, -8)], 83)
+    for u, r in ((-6.95, 0.6), (-6.35, 0.5), (-5.25, 0.55), (-4.75, 0.62), (-4.0, 0.56), (4.1, 0.6), (4.75, 0.55), (5.15, 0.5), (6.15, 0.62), (6.95, 0.66), (7.95, 0.46), (8.65, 0.5), (10.35, 0.62)):
+        G.shrub(u, -11.55, r, tall=1.75, loose=0.16, tone=(60, 78, 44))
+    iron = {"color": (38, 42, 50), "mat": PAINT}
+    bowl = [(0.17, 0.0), (0.1, 0.05), (0.08, 0.16), (0.2, 0.26), (0.38, 0.38), (0.42, 0.42), (0.36, 0.42), (0.0, 0.36)]
+    for u, v in ((-3.05, -11.9), (2.95, -11.95)):
+        h = G.ground(F(u, v))
+        b.box(F.at(u, v, h + 0.02), (0.56, 0.3, 0.42), yaw=F.heading, color=(206, 202, 192), mat=MATTE)
+        f.lathe(bowl, center=F.at(u, v, h + 0.17), sides=14, **iron)
+    p = F(-10.6, -13.6)
+    f.lathe([(0.36, 0.0), (0.36, 0.22), (0.2, 0.3), (0.12, 0.45), (0.1, 0.62), (0.24, 0.72), (0.4, 0.95), (0.46, 1.0), (0.38, 1.0), (0.0, 0.9)], center=up(p, G.ground(p) - 0.02), sides=16, **iron)
+    u = 3.05
+    board = Face(F, "s", -11.12)
+    b.box(F.at(u, -11.09, y(0.62)), (1.02, 0.68, 0.05), yaw=F.heading, color=(228, 228, 222), mat=PAINT)
+    for s in (-0.42, 0.42):
+        b.box(F.at(u + s, -11.05, y(0.1)), (0.05, 1.5, 0.05), yaw=F.heading, color=(60, 62, 66), mat=PAINT)
+    for words, h, cap in (("Mallory-Neely House", 0.8, 0.074), ("Open Friday & Saturday", 0.66, 0.05), ("Tickets sold at Carriage House", 0.55, 0.04)):
+        f.text(words, board.at(u, y(h)), right=board.right, cap=cap, font="vollkorn", weight=600, depth=0.006, curve=2, color=(52, 54, 60), mat=PAINT)
+    plate(f, shapely.union_all([shapely.box(-0.16, -0.012, 0.1, 0.012), shapely.Polygon([(0.08, -0.045), (0.18, 0.0), (0.08, 0.045)])]), board.at(u, y(0.42)), board.right, depth=0.006, color=(52, 54, 60), mat=PAINT)
+    G.landing([(mid, -15.05), (mid, -17.7)], 1.9)
 
 
 def massey(S, F, c):
     G = Feet(S, F, [(-8, -14), (14, -14), (14, -4), (-8, -4)], 40)
-    G.walk([(c, -10.9), (c, -13.9)], 1.7, look=LANDING)
+    G.landing([(c, -11.36), (c + 0.3, -12.1), (c + 1.24, -13.55)], 1.5)
     azalea = {"tone": (62, 78, 44), "loose": 0.16, "leaves": 30}
     G.row([(c + 1.9, -10.3), (c + 5.2, -9.4), (c + 9.4, -8.2)], 0.62, step=1.1, tall=1.45, **azalea)
     for u, v, r in ((c - 2.4, -10.2, 0.62), (c - 4.2, -9.4, 0.7), (c - 5.3, -8.8, 0.66), (c - 6.5, -7.6, 0.6)):
@@ -216,21 +241,21 @@ def mollie(S, F):
     """Hydrangeas along the fence: bare canes in December, each with the dry head of last summer's white flower."""
     f = S.fine
     G = Feet(S, F, [(-9, -17), (9, -17), (9, -13), (-9, -13)], 86)
+
+    def draw(one, own):
+        for _ in range(17):
+            a, lean, h = own.uniform(0, 2 * np.pi), own.uniform(0.04, 0.42), own.uniform(0.68, 1.12)
+            tip = np.array((lean * np.cos(a), h, lean * np.sin(a)))
+            one.tube([tip * (0.2, 0.0, 0.2), tip], 0.007, sides=3, color=(96, 76, 58), mat=WOOD)
+            r, tone = own.uniform(0.07, 0.105), own.uniform(0.85, 1.15)
+            out = own.normal(size=(16, 3))
+            out /= np.linalg.norm(out, axis=1, keepdims=True)
+            sprays(one, tip + out * (0.75 * r, 0.9 * r, 0.75 * r), out, tuple(int(k * tone) for k in (138, 112, 84)), 0.075, own)
+
     for s0, s1 in ((-8.2, 1.7), (4.8, 8.3)):
-        for s in np.arange(s0, s1 + 0.1, 0.95):
+        for s in np.arange(s0, s1 + 0.1, 0.8):
             p = F(s, -15.3 + G.rng.uniform(-0.15, 0.15))
-            y0 = G.ground(p)
-
-            def draw(one, own):
-                for _ in range(15):
-                    a, lean, h = own.uniform(0, 2 * np.pi), own.uniform(0.05, 0.55), own.uniform(0.85, 1.35)
-                    tip = np.array((lean * np.cos(a), h, lean * np.sin(a)))
-                    one.tube([tip * (0.25, 0.0, 0.25), tip], 0.008, sides=3, color=(120, 96, 72), mat=WOOD)
-                    r = own.uniform(0.075, 0.115)
-                    tone = own.uniform(0.9, 1.1)
-                    one.lathe([(0.0, -0.7 * r), (0.9 * r, -0.35 * r), (r, 0.2 * r), (0.55 * r, 1.0 * r), (0.0, 1.4 * r)], center=tip, sides=6, color=tuple(int(c * tone) for c in (176, 146, 108)), mat=PLANTING)
-
-            stamp(f, up(p, y0), ("hydrangea", int(G.rng.integers(0, 5))), draw)
+            stamp(f, up(p, G.ground(p) - 0.03), ("hydrangea", int(G.rng.integers(0, 6))), draw)
 
 
 def gate(S, domed, round_):

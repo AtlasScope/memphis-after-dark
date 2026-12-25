@@ -322,6 +322,7 @@ void main() {
   else if (mat == GLOBE) {
     // White glass: light that falls in on one side comes out all round
     s.translucency = 0.8; s.rough = 0.25; s.ao = vLight.w;
+    s.normal = normalize(N + 0.35 * normalize(uCam - w)); // no bright line where it is seen edge on
     s.emissive += s.albedo / PI * 0.5 * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + skyIrradiance(vec3(0.0, -1.0, 0.0))) * vLight.w / max(uExposure, 1e-9);
   }
 

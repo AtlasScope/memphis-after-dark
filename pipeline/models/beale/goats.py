@@ -267,15 +267,15 @@ def pen(yd):
     b, f, bl = yd.bl.m, yd.bl.f, yd.bl
     mottled(b, yd, PEN, (150, 126, 84), (100, 80, 54), 0.9, 5, TURF, lambda s, o: 0.055)
     rng = np.random.default_rng(6)
-    for _ in range(1500):  # single straws
+    for _ in range(4200):  # single straws
         s, o = rng.uniform(24.3, WALL), rng.uniform(-28.4, -13.5)
         if not PEN.contains(shapely.Point(s, o)):
             continue
-        a, l = rng.uniform(0, np.pi), rng.uniform(0.04, 0.11)
-        d, w = np.array([np.cos(a), np.sin(a)]) * l, np.array([-np.sin(a), np.cos(a)]) * 0.0035
+        a, l = rng.uniform(0, np.pi), rng.uniform(0.03, 0.09)
+        d, w = np.array([np.cos(a), np.sin(a)]) * l, np.array([-np.sin(a), np.cos(a)]) * 0.0022
         h = yd.ground(s, o) + 0.062
         q = [yd.at(s + x, h + e, o + y) for x, y, e in ((-d[0] - w[0], -d[1] - w[1], 0), (d[0] - w[0], d[1] - w[1], 0.012), (d[0] + w[0], d[1] + w[1], 0.012), (-d[0] + w[0], -d[1] + w[1], 0))]
-        facing(f, q, (0, 1, 0), color=np.array((186, 158, 106)) * rng.uniform(0.6, 1.12), mat=MATTE)
+        facing(f, q, (0, 1, 0), color=np.array((176, 148, 98)) * rng.uniform(0.5, 1.1), mat=MATTE)
     for s, o, r, a in ((26.35, -16.6, 0.34, 20), (26.0, -15.9, 0.3, 50), (26.75, -17.25, 0.32, 80), (25.8, -16.7, 0.26, 10), (26.3, -15.2, 0.3, 65)):
         q = [yd.at(s + r * np.cos(np.radians(a + k)), yd.ground(s, o) + 0.085, o + 0.7 * r * np.sin(np.radians(a + k))) for k in (45, 135, 225, 315)]
         facing(f, q, (0, 1, 0), color=(92, 92, 92), mat=CONCRETE)
@@ -289,9 +289,10 @@ def pen(yd):
     for k in range(15):
         t = (k + 0.5) / 15
         q = np.array([np.interp(t, (0, 0.35, 0.65, 1), (24.95, 24.65, 24.85, 26.4)), np.interp(t, (0, 0.35, 0.65, 1), (-16.4, -20.4, -24.0, -26.6))]) + rng.uniform(-0.12, 0.12, 2)
-        r, h = rng.uniform(0.26, 0.42), rng.uniform(0.35, 0.62)
+        r, h, had = rng.uniform(0.26, 0.42), rng.uniform(0.35, 0.62), len(f.uv)
         f.lathe([(r * 0.7, 0.0), (r, h * 0.35), (r * 0.8, h * 0.8), (r * 0.3, h), (0.0, h * 1.02)], center=yd.at(q[0], yd.ground(*q), q[1]), sides=8, color=np.array((58, 74, 42)) * rng.uniform(0.8, 1.15), mat=PLANTING)
-        f.uv[-1] = f.uv[-1] + 1950  # leaves instead of a smooth cushion, see solid.frag.glsl
+        for i in range(had, len(f.uv)):
+            f.uv[i] = f.uv[i] + 1950  # leaves instead of a smooth cushion, see solid.frag.glsl
     f.lathe([(0.17, 0.0), (0.23, 0.24), (0.21, 0.24), (0.16, 0.05), (0.0, 0.05)], center=yd.at(28.9, yd.ground(28.9, -23.6) + 0.05, -23.6), sides=10, color=(34, 34, 34), mat=PAINT)
     cannon(yd, 27.5, -21.8)
 

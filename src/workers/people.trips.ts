@@ -3,7 +3,7 @@
  * Which trips there are in a minute follows from the number of people in src/city/people.ts and from fixed seeds, so the
  * same minute always has the same people in it.
  */
-import { AREAS, arenaWalkers, felt, museumOpen, outdoors, people, rinkOpen, type AreaId } from '../city/people'
+import { AREAS, felt, museumOpen, outdoors, people, rinkOpen, throngs, type AreaId, type Throng } from '../city/people'
 import type { Levers } from '../city/levers'
 import type { Signal } from '../city/network'
 import { roadClock, type RoadDay } from '../city/road'
@@ -79,7 +79,14 @@ export interface Wear {
   family?: boolean
   /** Somebody who asks for silence: no phone, no laughing. */
   quiet?: boolean
+  /** The lead of a dog. */
+  lead?: 'lead small' | 'lead large'
 }
+
+/** Where a dog at heel walks beside its owner: ahead and to the right, metres. The leads in pipeline/models/people/things.py end there. */
+const HEEL = { ahead: 0.45, right: 0.5 } as const
+/** How far things reach out ahead of the person: they have to stay on the sidewalk while the light is red. */
+const REACH: Partial<Record<Thing, number>> = { stroller: 1.15, bicycle: 0.95, wheelchair: 0.5, 'lead small': 0.95, 'lead large': 1.05 }
 
 export function role(town: Town, seed: number, errand: Errand, air: Air, w: Wear): Role {
   const { cast, clip } = town
@@ -98,7 +105,10 @@ export function role(town: Town, seed: number, errand: Errand, air: Air, w: Wear
   const { who, old } = Cast.nature(mulberry32(seed), errand, w.kind)
   const first = { child: who === 'child', old }
   if (first.old) gait = w.pace < 1.05 ? 'old' : gait
-  if (first.old && !w.steps && h(1) < 0.16) {
+  if (w.lead) {
+    things.push(w.lead)
+    high = 'lead'
+  } else if (first.old && !w.steps && h(1) < 0.16) {
     things.push('cane')
     gait = high = 'walk with cane'
   } else if (w.alone && !w.steps && h(2) < 0.008) {
@@ -121,7 +131,7 @@ export function role(town: Town, seed: number, errand: Errand, air: Air, w: Wear
   const female = who === 'woman'
   if (gait === 'walk' && female && h(11) < 0.5) gait = 'walk woman'
   if (gait === 'stroll' && !female && errand === 'night' && h(12) < 0.25) gait = 'swagger'
-  if (gait !== 'wheel' && !first.child && things[0] !== 'stroller') {
+  if (gait !== 'wheel' && !first.child && !w.lead && things[0] !== 'stroller') {
     if (female ? h(13) < 0.46 : h(13) < 0.06) {
       things.push('bag')
       if (!high && h(14) < 0.3) high = 'strap'
@@ -212,8 +222,16 @@ const FORUM: readonly Gate[] = [
   { east: 772.3, north: -707.7, up: 19, kind: 'event', weight: 1, lead: [{ east: 758.8, north: -704.8, up: 18.5 }, { east: 729.0, north: -694.2, up: 17.3 }] },
   { east: 798.6, north: -680, up: 19, kind: 'event', weight: 0.8 },
 ]
-/** The gate of AutoZone Park at Union and B.B. King. */
-const DIAMOND: Gate = { east: 938, north: -172, up: 17.8, kind: 'event', weight: 1 }
+const way = (up: number, ...at: readonly (readonly [number, number])[]): Spot[] => at.map(([east, north]) => ({ east, north, up }))
+/** AutoZone Park: from the doors of the stands over the plaza, between its benches, through the three openings of the gate at Union and B.B. King. */
+const DIAMOND: readonly Gate[] = [
+  { east: 882.9, north: -258.9, up: 17.9, kind: 'event', weight: 1, lead: way(17.9, [844.9, -250], [837.7, -251.2], [834.1, -253]) },
+  { east: 882.3, north: -260.8, up: 17.9, kind: 'event', weight: 1, lead: way(17.9, [845.4, -251.6], [839.5, -256.2], [836.3, -257.7]) },
+  { east: 881.6, north: -262.7, up: 17.9, kind: 'event', weight: 1, lead: way(17.9, [857.3, -260.7], [850.2, -261.6], [847.2, -260.5], [842.3, -260.7], [839, -262.3]) },
+]
+/** The doors of the Peabody on Union Avenue. */
+const PEABODY: Gate = { east: 736.1, north: -234.4, up: 19.1, kind: 'event', weight: 1 }
+const THRONGS: Record<Throng['to'], readonly Gate[]> = { forum: FORUM, ballpark: DIAMOND, peabody: [PEABODY] }
 
 /** Both ends of Big River Crossing: in Tennessee and in Arkansas. */
 const CROSSING: readonly [Spot, Spot] = [
@@ -277,7 +295,6 @@ export class Trips {
       const far = town.net.reach(area === 'bridge' ? [CROSSING[0]] : a.hearts.map(([east, north]) => ({ east, north, up: 0 })), 1300)
       this.doors = [...all, ...(area === 'mudisland' ? ISLAND : [])].filter((d) => d.kind !== 'office' && d.kind !== 'health' && d.kind !== 'faith' && far(d) < 950)
     } else this.doors = all
-    if (area === 'main') this.doors.push(DIAMOND)
     let sum = 0
     this.draw = Float64Array.from(this.doors, (d) => {
       let pull = 0
@@ -349,8 +366,6 @@ export class Trips {
     const r = hash01(seed, 3, 17)
     const free = d.weekday === 0 || d.weekday === 6
     switch (this.area) {
-      case 'arena':
-        return r < 0.93 ? 'game' : 'walk'
       case 'medical':
       case 'north':
         return r < 0.42 ? 'ward' : r < 0.74 && !free ? 'work' : 'walk'
@@ -390,6 +405,7 @@ export class Trips {
       case 'night':
         return at(0.17, 0.6, 0.79, 0.94)
       case 'game':
+      case 'innings':
         return at(0.07, 0.5, 0.68, 0.92)
       case 'visit':
         return at(0.26, 0.68, 0.83, 0.95)
@@ -472,11 +488,11 @@ export class Trips {
   }
 
   /** One group that sets out in a minute. */
-  private party(seed: number, start: number, hour: number, d: RoadDay, dark: boolean, ends?: [Gate, Gate]): Party | null {
+  private party(seed: number, start: number, hour: number, d: RoadDay, dark: boolean, trip?: { from: Gate; to: Gate; errand: Errand }): Party | null {
     const { town, area } = this
-    const errand = this.errand(seed, hour, d)
+    const errand = trip?.errand ?? this.errand(seed, hour, d)
     let route: Route | null
-    if (ends) route = this.route(`${ends[0].east},${ends[0].north},${ends[1].east},${ends[1].north},${seed % 3}`, ends[0], ends[1], (seed % 3) + 1)
+    if (trip) route = this.route(`${trip.from.east},${trip.from.north},${trip.to.east},${trip.to.north},${seed % 3}`, trip.from, trip.to, (seed % 3) + 1)
     else {
       const a = this.door(seed + 1, hour, d)
       if (!a) return null
@@ -496,32 +512,38 @@ export class Trips {
     if (errand === 'ride' && steps) return null
     const n = this.size(seed, errand)
     const family = errand === 'visit' && hour > 8 && hour < 20.5 && n > 2 && hash01(seed, 9, 31) < 0.6
-    const children = family ? Math.min(n - 1, 1 + Math.floor(hash01(seed, 10, 31) * 2)) : errand === 'game' && n > 2 && hash01(seed, 9, 31) < 0.3 ? 1 : 0
+    const game = errand === 'game' || errand === 'innings'
+    const children = family ? Math.min(n - 1, 1 + Math.floor(hash01(seed, 10, 31) * 2)) : game && n > 2 && hash01(seed, 9, 31) < (errand === 'game' ? 0.3 : 0.6) ? 1 : 0
     const air = airAt(start * 1000, this.levers, dark)
-    const hurry = area === 'arena' ? 1.06 : 1
+    const hurry = trip ? 1.06 : 1
     const pace = (errand === 'ride' ? 3.9 + 1.5 * hash01(seed, 11, 31) : errand === 'run' ? 2.45 + 0.95 * hash01(seed, 11, 31) : errand === 'work' || errand === 'ward' ? 1.26 + 0.36 * hash01(seed, 11, 31) : family ? 0.92 + 0.2 * hash01(seed, 11, 31) : 0.98 + 0.4 * hash01(seed, 11, 31)) * hurry
     if (route.length / pace > this.longest) return null
     const course = travel(route, start, pace, town.signals, seed)
-    const mid = lane(route, n, seed)
     const out: Person[] = []
     const rank = hash01(seed, 13, 31)
-    rows(n, seed).forEach(([side, back, late], i) => {
+    const loose = OUTER.has(area)
+    const dog = n < 3 && !steps && (errand === 'walk' || errand === 'visit') && area !== 'graceland' && area !== 'stax' && hash01(seed, 14, 31) < (PARKS.has(area) ? 0.2 : 0.035)
+    const large = hash01(seed, 19, 31) < 0.5
+    const lead = !dog ? undefined : large ? 'lead large' : 'lead small'
+    const group = rows(n, seed).map((place, i) => {
       const child = i >= n - children
       const own = seedOf(seed, i, 7)
-      const r = role(town, own, errand, air, { kind: child ? 'child' : errand === 'game' || (family && i < 2) ? 'grown' : undefined, pace, steps, alone: n === 1, family: family && i === 0 && children > 0 })
+      return { place, own, r: role(town, own, errand, air, { kind: child ? 'child' : game || dog || (family && i < 2) ? 'grown' : undefined, pace, steps, alone: n === 1, family: family && i === 0 && children > 0, lead: i ? undefined : lead }) }
+    })
+    // The dog has the outer side of its owner to itself
+    const mid = lane(route, n, seed) - (dog ? 0.4 : 0)
+    const flip = dog ? -1 : 1
+    const reach = Math.max(...group.map(({ r }) => Math.max(0, ...r.things.map((x) => REACH[x] ?? 0))))
+    group.forEach(({ place: [side, back, late], own, r }, i) => {
       const wide = errand === 'ride' ? 1.35 : 1
-      const go: Go = { go: true, t0: 0, t1: 0, course, back: back * wide * (errand === 'ride' ? 2 : 1), aside: mid + side * wide, low: r.low, high: r.high, rest: r.rest, late, door: 3 }
+      const go: Go = { go: true, t0: 0, t1: 0, course, back: reach + back * wide * (errand === 'ride' ? 2 : 1), aside: mid + side * wide * flip, low: r.low, high: r.high, rest: r.rest, late, door: 3 }
       go.t0 = whenAt(course, go.back + late)
       go.t1 = whenAt(course, route.length + go.back + late)
-      out.push({ seed: own, look: r.look, pieces: [go], from: go.t0, to: go.t1, rank, group: seed, loose: OUTER.has(area) })
-      if (i === 0 && n < 3 && !steps && (errand === 'walk' || errand === 'visit') && area !== 'graceland' && area !== 'stax' && hash01(seed, 14, 31) < (PARKS.has(area) ? 0.2 : 0.035)) {
-        // Somebody with a dog: it runs a step ahead, on the side of the hand that holds the lead
-        const look = (): Look => town.cast.hound(own + 5)
-        const c = town.clip('dog walk')
-        const dog: Go = { ...go, back: go.back - 0.75, aside: go.aside + 0.52, low: c, high: c, rest: town.clip('dog stand'), late: 0 }
-        go.high = town.clip('lead')
-        out.push({ seed: own + 5, look, pieces: [dog], from: go.t0, to: go.t1, rank, group: seed, loose: OUTER.has(area) })
-      }
+      out.push({ seed: own, look: r.look, pieces: [go], from: go.t0, to: go.t1, rank, group: seed, loose })
+      if (i || !dog) return
+      const c = town.clip('dog walk')
+      const hound: Go = { ...go, back: go.back - HEEL.ahead, aside: go.aside + HEEL.right, low: c, high: c, rest: town.clip('dog stand'), late: 0 }
+      out.push({ seed: own + 5, look: () => town.cast.hound(own + 5, large), pieces: [hound], from: go.t0, to: go.t1, rank, group: seed, loose, heels: own })
     })
     return { people: out }
   }
@@ -536,34 +558,26 @@ export class Trips {
     const { day, hour } = roadClock(ms)
     const dark = hour < 7 || hour > 18
     const l = this.levers
-    if (this.area === 'arena') {
-      const walkers = arenaWalkers(ms, l)
-      const all = walkers.coming + walkers.leaving
-      if (all > 1) {
-        // On their way for about seven minutes
-        const keep = Math.min(1, this.limit / (all * 1.05))
-        for (const [many, out] of [
-          [walkers.leaving, true],
-          [walkers.coming, false],
-        ] as const) {
-          const groups = (many / 420) * BUCKET / 2.7
-          const n = Math.floor(groups + hash01(b, out ? 1 : 2, 41))
-          for (let k = 0; k < n; k++) {
-            const seed = seedOf(b, k * 2 + (out ? 1 : 0), 101)
-            if (hash01(seed, 15, 31) >= keep) continue
-            const forum = choose(FORUM, (g) => g.weight, hash01(seed, 16, 31))!
-            const far = this.door(seed + 3, hour, day, forum, 130, 760)
-            const p = far && this.party(seed, b * BUCKET + BUCKET * hash01(seed, 17, 31), hour, day, dark, out ? [forum, far] : [far, forum])
-            if (p) list.push(p)
-          }
-        }
-      }
-      return list
-    }
     const all = people(this.area, ms, l)
     if (all < 0.3) return list
-    const target = all * Math.max(0.2, 1 - (this.room ? this.sitting(ms) * (1 + this.way2seats()) : 0))
-    const keep = Math.min(1, this.limit / all)
+    const keep = Math.min(1, this.limit / (all * 1.05))
+    for (const t of throngs(this.area, ms, l)) {
+      const gates = THRONGS[t.to]
+      for (const out of [true, false]) {
+        // On their way for about seven minutes to a game, for five to the ducks
+        const groups = ((out ? t.leaving : t.coming) * BUCKET) / (t.to === 'peabody' ? 306 : 430) / 2.7
+        const n = Math.floor(groups + hash01(b, out ? 1 : 2, 41 + t.to.length))
+        for (let k = 0; k < n; k++) {
+          const seed = seedOf(b, k * 2 + (out ? 1 : 0), 92 + t.to.length)
+          if (hash01(seed, 15, 31) >= keep) continue
+          const gate = choose(gates, (g) => g.weight, hash01(seed, 16, 31))!
+          const far = this.door(seed + 3, hour, day, gate, t.to === 'forum' ? 130 : 60, t.to === 'forum' ? 760 : 520)
+          const p = far && this.party(seed, b * BUCKET + BUCKET * hash01(seed, 17, 31), hour, day, dark, { from: out ? gate : far, to: out ? far : gate, errand: t.to === 'peabody' ? 'visit' : hash01(seed, 3, 17) > 0.93 ? 'walk' : t.to === 'forum' ? 'game' : 'innings' })
+          if (p) list.push(p)
+        }
+      }
+    }
+    const target = this.everyday(ms) * Math.max(0.2, 1 - (this.room ? this.sitting(ms) * (1 + this.way2seats()) : 0))
     const n = Math.floor((target * BUCKET) / this.lasting(day, hour) + hash01(b, this.no, 43))
     for (let k = 0; k < n; k++) {
       const seed = seedOf(b, k, this.no + 7)
@@ -593,11 +607,15 @@ export class Trips {
     return mean
   }
 
-  /** Share of the people here who sit or stand somewhere. */
+  /** Those here who do not go to a game or come from one. */
+  private everyday(ms: number): number {
+    return throngs(this.area, ms, this.levers).reduce((n, t) => n - t.coming - t.leaving, people(this.area, ms, this.levers))
+  }
+  /** Share of them who sit or stand somewhere. */
   private sitting(ms: number): number {
     const share = SITTING[this.area] ?? 0
     // More of them than there are seats never sit
-    return share && Math.min(share, (MOST * this.room * 0.62) / Math.max(1, people(this.area, ms, this.levers)))
+    return share && Math.min(share, (MOST * this.room * 0.62) / Math.max(1, this.everyday(ms)))
   }
   private way2seats(): number {
     if (this.along < 0) {
@@ -649,7 +667,7 @@ export class Trips {
     }
     if (kind === 'watch') return rinkOpen(ms) ? 0.7 : 0
     if (this.area === 'beale' && !open('silky-osullivans', ms + 1200e3)) return 0
-    return Math.min(MOST, (people(this.area, ms, l) * (SITTING[this.area] ?? 0)) / Math.max(this.room * 0.62, 1)) * (l.weather === 'rain' && kind !== 'rail' && kind !== 'view' ? 0.1 : 1)
+    return Math.min(MOST, (this.everyday(ms) * (SITTING[this.area] ?? 0)) / Math.max(this.room * 0.62, 1)) * (l.weather === 'rain' && kind !== 'rail' && kind !== 'view' ? 0.1 : 1)
   }
 
   /** A visit: there, a while, and off again. */

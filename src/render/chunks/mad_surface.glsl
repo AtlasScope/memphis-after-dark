@@ -80,7 +80,7 @@ vec3 envBRDF(vec3 f0, float rough, float nv) {
 }
 
 /** Fireworks on a surface, klx. Close by they are far brighter than the night the camera is set for: the eye gives way, so does this. */
-float burstLux(float power, float r2) { float e = power / r2; return e / (1.0 + 26.0 * e); }
+float burstLux(float power, float r2) { float e = power / r2; return e / (1.0 + 36.0 * e); }
 /** The same on leaves and blades, which take light from every side: exposed, over pi. */
 vec3 burstsOn(vec3 world) {
   vec3 e = vec3(0.0);
@@ -221,7 +221,9 @@ vec3 shadeSurface(Surface s, vec3 world) {
     vec3 to = uBurstAt[i].xyz - world;
     float wide = uBurstColor[i].w, r2 = dot(to, to) + wide * wide * 0.3, blur = wide * wide / r2 + 0.3 * s.rough * s.rough;
     to /= sqrt(r2);
-    vec3 F = f0 + (1.0 - f0) * pow(max(1.0 - nv, 0.0), 5.0);
+    // Grass, brick and dry asphalt have no gloss, not even at a grazing angle
+    float gloss = 1.0 - smoothstep(0.35, 0.75, s.rough);
+    vec3 F = (f0 + (1.0 - f0) * pow(max(1.0 - nv, 0.0), 5.0)) * gloss;
     float seen = smoothstep(1.0 - 0.9 * blur, 1.0 - 0.1 * blur, dot(reflect(-V, N), to)) / (PI * blur);
     L += uBurstColor[i].rgb * vis * (diff / PI * burstLux(uBurstAt[i].w, r2) * (0.8 * max(dot(N, to), 0.0) + 0.1 + 0.1 * N.y) + F * seen * uBurstAt[i].w / r2);
   }

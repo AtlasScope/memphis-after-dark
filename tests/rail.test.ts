@@ -267,6 +267,16 @@ describe('Amtrak', () => {
     expect(times(2027, 2, 2)[0]).toBe('59 04:42 04:55')
   })
 
+  it('follows the notices of works on the line and of the clock put forward', () => {
+    expect(times(2026, 8, 20)).toEqual(['59 04:42 04:55', '58 20:25 20:45'])
+    expect(times(2026, 10, 1)).toEqual(['59 06:42 06:55', '58 22:25 22:45'])
+    // Two hours later the northbound train belongs to the next day.
+    expect(times(2027, 1, 12)).toEqual(['58 00:25 00:45', '59 08:42 08:55'])
+    expect(times(2027, 1, 18)).toEqual([])
+    expect(times(2027, 1, 17)).toEqual(['59 06:42 06:55', '58 22:25 22:45'])
+    expect(times(2027, 3, 14)).toEqual(['59 07:42 07:55', '58 22:25 22:45'])
+  })
+
   it('stands at the platform with its doors open', () => {
     const c = calls(fromLocal(2026, 12, 22, 20), fromLocal(2026, 12, 23, 1))[0]!
     const mid = (c.opens + c.shuts) / 2
@@ -408,11 +418,39 @@ describe('trolleys', () => {
     expect(lines(2024, 8, 18)).toBe('')
   })
 
-  it('keep their distance from each other and from the trains they cross', () => {
-    const noon = fromLocal(2010, 7, 9, 11)
+  it('send out the cars that were there', () => {
+    const out = (y: number, m: number, d: number, h = 14) => trolleys(fromLocal(y, m, d, h)).filter((t) => t.line !== 'barn')
+    const numbers = (y: number, m: number, d: number) => out(y, m, d).map((t) => t.car.number).sort()
+    // Three cars opened the line again; on a Saturday all of them were needed.
+    expect(numbers(2018, 6, 2)).toEqual(['234', '453', '540'])
+    expect(numbers(2018, 6, 4)).toHaveLength(2)
+    // The first trolleys were small cars from Porto; the big ones from Melbourne came later.
+    expect(new Set(out(1994, 6, 1).map((t) => t.car.type))).toEqual(new Set(['birney']))
+    for (const [y, m, d] of [[1996, 5, 4], [2003, 5, 4], [2010, 7, 9], [2014, 3, 3], [2022, 9, 2]] as const) {
+      const list = numbers(y, m, d)
+      expect(new Set(list).size, `${y}`).toBe(list.length)
+    }
+    // Madison Avenue: three cars by day, one in the evening and on Sundays.
+    const madison = (y: number, m: number, d: number, h: number) => out(y, m, d, h).filter((t) => t.line === 'madison').length
+    expect([madison(2010, 7, 9, 12), madison(2010, 7, 9, 21), madison(2010, 7, 11, 12), madison(2010, 7, 11, 21)]).toEqual([3, 1, 1, 0])
+  })
+
+  it('turn back before the station until the last block was opened in February 2021', () => {
+    const south = (y: number, m: number, d: number) => {
+      let low = Infinity
+      for (let ms = fromLocal(y, m, d, 11); ms < fromLocal(y, m, d, 13); ms += 5000) for (const t of trolleys(ms)) if (t.line === 'main') low = Math.min(low, ways.place(t.way, t.metres).north)
+      return low
+    }
+    expect(south(2019, 10, 12)).toBeGreaterThan(-1395)
+    expect(south(2019, 10, 12)).toBeLessThan(-1360)
+    expect(south(2022, 10, 8)).toBeLessThan(-1450)
+  })
+
+  /** A morning to the afternoon in steps of two seconds: nobody jumps, touches another or stands under a train. */
+  const watch = (begin: number, hours: number) => {
     const from = new Map<string, readonly [number, number]>()
-    for (let ms = noon; ms < noon + 5 * HOUR; ms += 2000) {
-      const cars = trolleys(ms).map((t) => ({ t, p: ways.place(t.way, t.metres) }))
+    for (let ms = begin; ms < begin + hours * HOUR; ms += 2000) {
+      const cars = trolleys(ms).filter((t) => t.line !== 'barn').map((t) => ({ t, p: ways.place(t.way, t.metres) }))
       for (let i = 0; i < cars.length; i++) {
         const { t, p } = cars[i]!
         const old = from.get(t.id)
@@ -425,6 +463,14 @@ describe('trolleys', () => {
         for (const d of DIAMONDS) if (Math.hypot(d.east - p.east, d.north - p.north) < 6 && closings(d.id, ms, ms + 1).some((c) => c.arrives <= ms && c.clears > ms)) throw new Error(`${t.id} under a train at ${new Date(ms).toISOString()}`)
       }
     }
+  }
+  it('keep their distance from each other and from the trains they cross', () => {
+    watch(fromLocal(2010, 7, 9, 11), 5)
+  })
+  it('do so on other days, from the first car to the last', () => {
+    watch(fromLocal(2010, 7, 11, 8), 11)
+    watch(fromLocal(2019, 10, 12, 7), 5)
+    watch(fromLocal(2022, 10, 8, 22), 4)
   })
 })
 

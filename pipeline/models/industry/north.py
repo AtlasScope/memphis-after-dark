@@ -66,7 +66,7 @@ def paper():
     for e, n in ((1555, 4240), (1500, 4400), (1520, 4520), (1880, 4640), (1980, 4640), (1905, 4550), (1870, 4480)):
         w.lamp(e, n, g + 11, "led", 1400)
         tubes(w.b, w.p(e, n, g - 0.3), w.p(e, n, g + 11), 0.11, sides=6, color=GALV, mat=PAINT)
-    w.place("paper-mill", "Tissue mill at Mahannah Avenue", "Toilet paper and napkins have been made here for more than sixty years. In the 27-metre hall at its north end a machine from 2013 dries the paper with hot air blown through it.",
+    w.place("paper-mill", "Tissue mill at Mahannah Avenue", "Bathroom and facial tissue is made here. In the hall at the north end, 27 metres high, a machine of 2013 dries the paper with hot air blown through it.",
             "Outlines from the aerial picture of June 2025, heights from the 2017 laser survey, history from the owner, Kruger Products, and the State of Tennessee (2011, 2013). Walls and pipes reconstructed.",
             [(1517, 4148), (1765, 4138), (1855, 4240), (1855, 4560), (2008, 4720), (2008, 4850), (1845, 4850), (1700, 4635), (1590, 4585), (1573, 4300), (1540, 4300)], g + 40)
     return w
@@ -112,7 +112,7 @@ def landing():
     w.plans.append([(1326, 3745), (1392, 3745), (1392, 3872), (1335, 3872), (1332, 3858), (1326, 3858)])
     heap(w, 1310, 3804, 6.5, 13, 2.6, -0.12, color=(176, 158, 124), seed=44)
     heap(w, 1319, 3778, 6, 17, 2.2, -0.2, color=(176, 158, 124), seed=45)
-    w.place("stripped-boat", "A stripped river boat", "Ninety metres of hull lie aground here, cleared down to the rusty deck. Whose boat it was, we could not find out.",
+    w.place("stripped-boat", "A stripped river boat", "Some 80 metres of hull lie aground here, cleared down to the rusty deck. Whose boat it was, we could not find out.",
             "Outline from the aerial picture of June 2025; whether it still lay there in December 2026 is not known.", [tuple(q) for q in rim[[0, 2, 6, 9]]] + [(1328, 3928), (1318, 3913), (1290, 3932), (1257, 3955)], 9)
     w.place("belt-stub", "The end of a grain belt", "Until about 2023 a grain elevator with its bins stood on this bank. Only the last piece of the belt that filled the barges is left, out in the water.",
             "Elevator in the 2017 laser survey, gone in the aerial picture of October 2023; the user, Cargill, from the Corps of Engineers' port series.", [(1234, 3826), (1277, 3822), (1277, 3838), (1234, 3838)], 19)

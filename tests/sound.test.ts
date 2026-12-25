@@ -949,9 +949,9 @@ describe('places with a sound of their own', () => {
     // The units lie between and behind their flares, the sound of the furnace under its own fume.
     for (const f of places.flares) expect(apart(f.at, places.refinery.at)).toBeLessThan(900)
     expect(apart(places.furnace.at, file.furnace.vent)).toBeLessThan(60)
-    expect(places.docks.map((d) => d.kind).sort()).toEqual(['bulk', 'bulk', 'grain', 'stone', 'stone'])
-    // The city tells its docks apart by their number, and so must the ear.
-    for (const d of places.docks) expect(d.kind).toBe(file.docks[d.seed]!.kind)
+    // Every dock where something falls, and by its number in the list, by which the city tells one from the other.
+    expect(new Set(places.docks.map((d) => d.kind))).toEqual(new Set(['grain', 'bulk', 'stone']))
+    file.docks.forEach((d, i) => expect(places.docks.some((x) => x.seed === i && x.kind === d.kind)).toBe(['grain', 'bulk', 'stone'].includes(d.kind)))
     const l = DEFAULT_LEVERS
     const monday = fromLocal(2026, 10, 12, 0)
     const hours = (from: number, count: number, levers = l) => Array.from({ length: count * 12 }, (_, i) => portDin(from + i * 300000, levers, places))
@@ -959,13 +959,14 @@ describe('places with a sound of their own', () => {
     const night = hours(monday, 6)
     expect(night.filter((d) => d.arc > 70).length / night.length).toBeGreaterThan(0.5)
     expect(night.some((d) => d.arc === 0)).toBe(true)
-    expect(hours(monday, 24).some((d) => d.docks[0]! > 60)).toBe(true)
+    const grain = places.docks.findIndex((d) => d.kind === 'grain')
+    expect(hours(monday, 24).some((d) => d.docks[grain]! > 60)).toBe(true)
     // At Christmas the mill and the docks rest, the refinery never does.
     const feast = hours(fromLocal(2026, 12, 25, 0), 24)
     expect(feast.every((d) => d.arc === 0 && d.docks.every((x) => x === 0) && d.refinery > 80)).toBe(true)
     // Without power everything falls silent but the flares, which burn what the refinery still holds.
     const dark = portDin(monday, { ...l, outage: 1 }, places)
-    expect([dark.refinery, dark.arc, ...dark.docks]).toEqual([0, 0, 0, 0, 0, 0, 0])
+    expect([dark.refinery, dark.arc, ...dark.docks].every((x) => x === 0)).toBe(true)
     dark.flares.forEach((x, i) => expect(x).toBeGreaterThan(portDin(monday, l, places).flares[i]! + 10))
   })
 

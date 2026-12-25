@@ -160,7 +160,7 @@ def metal_room(b):
     for k, tone in enumerate(((156, 148, 164), (172, 156, 174), (128, 130, 144), (134, 164, 160))):
         p, q = r[k], r[(k + 1) % 4]
         n = np.hypot(q[0] - p[0], q[1] - p[1])
-        uv = sheets(n / round(n / 1.62), 12.0, 0, -0.5)(np.array([(0, 0), (n, 0), (n, ROOM), (0, ROOM)]))
+        uv = sheets(n / round(n / 1.42), 12.0, 0, -0.5, True)(np.array([(0, 0), (n, 0), (n, ROOM), (0, ROOM)]))
         quad(b, [up(p, y), up(q, y), up(q, y + ROOM), up(p, y + ROOM)], uv=uv, color=tone, mat=MIRROR)
     b.prism(box(u0, v0, u1, v1), y + ROOM - 0.01, y + ROOM, color=(228, 228, 226), mat=MATTE)
     sweep(b, r, [(0.0, -0.05), (0.04, -0.05), (0.04, 0.05), (-0.25, 0.05), (-0.25, 0.0)], y + ROOM, color=(214, 212, 214), mat=PAINT)
@@ -245,10 +245,10 @@ def words(b):
 
 
 def plant_yard(b, fine):
-    """Machines behind orange-red panels with long dark points, after a beadwork pattern."""
+    """Machines behind crimson panels with long dark points, after a beadwork pattern."""
     y, tall = GARDEN, 3.8
     m = rect(*PLANT)
-    red, dark = (150, 34, 34), (92, 18, 36)
+    red, dark = (140, 26, 42), (88, 16, 50)
     walls(b, m, y - 0.02, y + tall, color=red, mat=PAINT)
     inner = np.array(grow(m, -0.15))
     for p, q in zip(inner, np.roll(inner, -1, 0)):

@@ -79,7 +79,7 @@ void main() {
   if (dog) {
     // One in three is patched, one in three has a dark back, the rest are of one colour; belly, chest and paws are paler
     float coat = vnoise(p.zy * 9.0 + seed * 50.0), kind = fract(seed * 3.0 + 0.17);
-    float pale = max(smoothstep(0.43, 0.36, p.y) * smoothstep(0.3, 0.22, abs(p.z)) * step(0.29, p.y), max(smoothstep(0.09, 0.05, p.y), smoothstep(-0.46, -0.5, p.z) * smoothstep(0.68, 0.66, p.y)));
+    float pale = max((1.0 - smoothstep(0.36, 0.43, p.y)) * (1.0 - smoothstep(0.22, 0.3, abs(p.z))) * step(0.29, p.y), max(1.0 - smoothstep(0.05, 0.09, p.y), (1.0 - smoothstep(-0.5, -0.46, p.z)) * (1.0 - smoothstep(0.66, 0.68, p.y))));
     if (seed < 0.33) c = mix(c, vSecond.rgb, smoothstep(0.45, 0.55, coat));
     else if (seed < 0.6) c *= mix(1.0, 0.3, smoothstep(0.44, 0.52, p.y + 0.05 * coat) * step(-0.3, p.z));
     c = mix(c, c * 1.5 + 0.03, pale * kind);

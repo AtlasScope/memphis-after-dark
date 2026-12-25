@@ -474,7 +474,8 @@ def run(f, t, stride, lean, swing, stance, air, kick, wide=.03, sink=.05):
     for side, k in (('l', -1), ('r', 1)):
         a = k * c
         f.shrug(side, 2, 5 * a)
-        f.arm_by(side, 12, -8 + swing * a, 88 + 10 * a, 34, palm=(-1, .1, 0))
+        # The hand crosses in front of the chest only at the end of its way forward
+        f.arm_by(side, 13, -8 + swing * a, 88 + 10 * a, 13 + 17 * a, palm=(-1, .1, 0))
 
 
 @both('jog', 32, stride=2.35, note='2.4 to 3 metres a second')
@@ -656,7 +657,7 @@ def _(f, t):
     trunk_over(f, waist=(0, 9, 0), chest=(0, 9, 0), head=(0, 4, 0))
     for side, k in (('l', 1), ('r', -1)):
         f.shrug(side, 0, 8)
-        f.arm_to(side, [.262 * k, 1.082, .352], elbow=(.8, -1, -.3), palm=(-.1, -1, .15))
+        f.arm_to(side, [.238 * k, 1.082, .352], elbow=(.7, -1, -.3), palm=(-.1, -1, .15))
         f.wrist(side, down=-4)
 
 

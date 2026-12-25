@@ -106,12 +106,12 @@ def on_wall(a, c, s, y, out=0.0):
     return at(p[0], p[1], y)
 
 
-def window(b, a, c, s, y, w, h, lit=0.05, frame=DARK, glass=GLASSY, frame_part=0, rim=0.06):
-    """A framed pane on a wall, centre s along it, sill at y. Each has a number, so the shader can light rooms one by one."""
+def window(b, a, c, s, y, w, h, lit=0.05, frame=DARK, glass=GLASSY, frame_part=0, rim=0.06, out=0.0):
+    """A framed pane on a wall, centre s along it, sill at y, `out` metres in front of it. Each has a number, so the shader can light rooms one by one."""
     b.windows += 1
     if b.lod == 2:
         return
-    q = lambda ds, dy, o: on_wall(a, c, s + ds, y + dy, o)  # noqa: E731
+    q = lambda ds, dy, o: on_wall(a, c, s + ds, y + dy, o + out)  # noqa: E731
     if b.lod == 0:
         b.flat([q(-w / 2 - rim, -rim, 0.035), q(w / 2 + rim, -rim, 0.035), q(w / 2 + rim, h + rim, 0.035), q(-w / 2 - rim, h + rim, 0.035)], [(0, 1, 2, 3)], color=frame, mat=PAINT, part=frame_part, ao=0.8)
     keep, b.ground = b.ground, (b.windows % 250 + 1) / 2 - 32.5
@@ -128,7 +128,7 @@ def door(b, a, c, s, y, w=0.86, h=1.95, pane=True, color=(120, 124, 126)):
     b.flat([q(-w / 2, 0.12, 0.05), q(w / 2, 0.12, 0.05), q(w / 2, h, 0.05), q(-w / 2, h, 0.05)], [(0, 1, 2, 3)], color=color, mat=PAINT, part=DOOR, ao=0.75)
     if b.lod == 0:
         if pane:
-            window(b, a, c, s, y + 1.2, 0.36, 0.5, frame_part=DOOR, rim=0.04)
+            window(b, a, c, s, y + 1.2, 0.36, 0.5, frame=(92, 96, 98), rim=0.04, out=0.025)
         b.beam(q(w / 2 - 0.12, 0.98, 0.09), q(w / 2 - 0.12, 1.14, 0.09), 0.03, 0.03, color=GREY, mat=METAL)
 
 

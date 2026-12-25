@@ -2,8 +2,12 @@
 //   node streets.mts <folder of roads/near> <east0> <north0> <east1> <north1> <out>
 // Writes three corners a triangle, each east, height and north in metres as float32.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
 import { gunzipSync } from 'node:zlib'
-import { decodeStreets, meshStreets } from '../../../src/workers/roads.decode.ts'
+
+// The sources of the page name each other without ".ts", as its bundler likes it. Node wants the whole name.
+registerHooks({ resolve: (name, context, next) => next(/^\.\.?\//.test(name) && !/\.m?ts$/.test(name) ? `${name}.ts` : name, context) })
+const { decodeStreets, meshStreets } = await import('../../../src/workers/roads.decode.ts')
 
 const [folder = '', e0, n0, e1, n1, out = ''] = process.argv.slice(2)
 const [west, south, east, north] = [Number(e0), Number(n0), Number(e1), Number(n1)]

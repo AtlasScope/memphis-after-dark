@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from kit import Sheet, daylight_off  # noqa: E402
+from kit import Sheet, daylight_off, tended  # noqa: E402
 from mesh_format import save_area, save_replaced  # noqa: E402
 
 # Published area -> its sheets (name, east, north, what stands on it), how near the fine work appears, when it loads.
@@ -57,7 +57,7 @@ def build(only=()):
             for k, at in S.lamps.items():
                 lamps.setdefault(k, []).extend(at)
         seen = [{"tint": t, "candela": c, "at": at} for (t, c), at in lamps.items()]
-        save_area(area, [m for m in meshes if m["mesh"].count], places, near=near, reach=reach, lamps=seen)
+        save_area(area, [m for m in meshes if m["mesh"].count], places, near=near, reach=reach, lamps=seen, kept=tended())
     if not only:
         save_replaced("north", plans)
 

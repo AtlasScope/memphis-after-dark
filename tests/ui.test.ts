@@ -123,6 +123,7 @@ test('a figure stays with its unit', () => {
   expect(tied('It fell to about 6 ft at 5:00 am, 12 feet in 3 days.')).toBe('It fell to about 6\u00a0ft at 5:00\u00a0am, 12\u00a0feet in 3 days.')
   expect(tied('Backed a pause, 9 to 3.')).toBe('Backed a pause, 9\u00a0to\u00a03.')
   expect(named('Holiday Inn;School of Hospitality')).toBe('Holiday Inn, School of Hospitality')
+  expect(house('From Elders Row Drive to I 40.')).toBe('From Elders Row Drive to I-40.')
 })
 
 test('the loading screen letters the tracks as the desk does', () => {

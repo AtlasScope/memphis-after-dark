@@ -234,13 +234,27 @@ void main() {
   }
   else if (mat == 14 && vUv.y > 1640.0) {
     // Smooth painted or anodised sheets with fine dark joints, one size in uv as for the cladding below: 1.25 wide, 2.6 tall.
+    // From uv.x 512 on they are polished and take their light from the sky.
     vec2 size = vec2(1.25, 2.6), c = vec2(vUv.x, vUv.y - 1650.0) / size, foot = max(px / size, vec2(1e-3));
     const vec2 slit = vec2(0.008, 0.004);
     vec2 e = c + 0.5 * foot, f = c - 0.5 * foot, k = floor(e + 0.5), l = floor(f + 0.5);
     vec2 cut = saturate((2.0 * slit * (k - l) + clamp(e - k, -slit, slit) - clamp(f - l, -slit, slit)) / foot);
     float keep = saturate(1.5 - 2.5 * max(foot.x, foot.y));
-    s.metal = 0.12; s.rough = 0.4;
+    bool polished = vUv.x > 512.0;
+    s.metal = polished ? 0.55 : 0.12; s.rough = polished ? 0.3 : 0.4;
     s.albedo *= (1.0 + 0.05 * keep * (hash12(floor(c)) - 0.5)) * (1.0 - 0.7 * max(cut.x, cut.y)) * (1.0 - 0.1 * near * smoothstep(0.4, 0.8, grime));
+  }
+  else if (mat == 14 && vUv.x > 512.0 && vUv.y > 1536.0) {
+    // Upright cedar boards of the art museum: metres across the boards and along them, a new row of boards every twenty. Each
+    // has a tone of its own; where several fall into one pixel, that of threes and nines remains, so that no wall is flat.
+    float x = vUv.x / 0.14, foot = px.x / 0.14, row = floor(vUv.y / 20.0), keep = saturate(1.5 - 2.0 * foot);
+    vec3 h = vec3(hash12(vec2(floor(x), row)), hash12(vec2(floor(x / 3.0) + 57.0, row)), hash12(vec2(floor(x / 9.0) + 91.0, row))) - 0.5;
+    h *= vec3(0.36 * keep, 0.22 * saturate(1.5 - 0.7 * foot), 0.14 * saturate(1.5 - 0.23 * foot));
+    float grain = vnoise(vec2(vUv.x * 46.0, vUv.y * 1.1)) + 0.5 * vnoise(vec2(vUv.x * 130.0, vUv.y * 2.7)) - 0.75;
+    s.albedo *= (1.0 + h.x + h.y + h.z + 0.16 * keep * grain) * (1.0 - 0.45 * keep * smoothstep(0.455, 0.49, abs(fract(x) - 0.5)));
+    s.albedo *= mix(vec3(1.0), vec3(0.94, 1.02, 1.12), clamp(4.0 * (h.x + h.y), -1.0, 1.0));
+    s.rough = 0.72;
+    mat = 16; // lamplight on it shows the boards
   }
   else if (mat == 14 && vUv.y > 1536.0) {
     // The Pyramid's glass tip: slim white uprights every 1.263 m, dark level bars every 1.95 m, and behind the clear panes a

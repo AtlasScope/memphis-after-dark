@@ -24,11 +24,14 @@ const handlers: Record<string, Handler> = {
     const result = decodeBridges(data)
     return { result, transfer: bridgeBuffers(result) as Transferable[] }
   },
-  meshes: (data) => {
-    const result = decodeMeshes(data)
+  meshes: (data, options) => {
+    const result = decodeMeshes(data, (options as { far?: boolean } | undefined)?.far)
     return {
       result,
-      transfer: result.flatMap((m) => [m.position.buffer, m.normal.buffer, m.color.buffer, m.glow.buffer, m.uv.buffer, m.index.buffer, m.glazing.buffer, m.steps!.buffer]) as Transferable[],
+      transfer: result.flatMap((m) => [
+        ...[m.position, m.normal, m.color, m.glow, m.uv, m.index, m.glazing, m.steps!].map((a) => a.buffer),
+        ...(m.far ? [m.far.index.buffer, m.far.starts.buffer] : []),
+      ]) as Transferable[],
     }
   },
   fleet: (data) => {

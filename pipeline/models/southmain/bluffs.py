@@ -90,6 +90,32 @@ def cuts(a, c, others):
     return out
 
 
+def roofed(q, u, v):
+    """Height of the roof of one part above a point of the plan, 0 beside it."""
+    a, b, c, d = q["at"]
+    x, y = min(u - a, c - u), min(v - b, d - v)
+    if x <= 0 or y <= 0:
+        return 0.0
+    if q["kind"] == "gable":
+        t = y / ((d - b) / 2) if q["along"] == "u" else x / ((c - a) / 2)
+    else:
+        t = min(min(x, y) / (min(c - a, d - b) / 2), 1.0)
+    return q["eaves"] + 0.12 + (q["ridge"] - q["eaves"]) * t
+
+
+def leaning(f, a, c, others):
+    """A wall from a to c in stretches (from, to, height up to which the roofs of lower parts hide it, 0 where it stands free)."""
+    out = []
+    for s in np.arange(a + 0.125, c, 0.25):
+        h = max((roofed(o, *f.plan(s, 0.3)) for o in others), default=0.0)
+        if out and (out[-1][2] > 0) == (h > 0):
+            out[-1][1:] = [s + 0.125, max(out[-1][2], h)]
+        else:
+            out.append([s - 0.125, s + 0.125, h])
+    out[0][0], out[-1][1] = a, c
+    return out
+
+
 def dormer(p, f, s, inset, z, slope, look, coat, w=1.5, tall=1.45):
     """A gabled window standing on the slope behind the eaves of side f."""
     y0, y1, y2 = z + slope * inset, z + slope * inset + tall, z + slope * inset + tall + 0.62
@@ -190,29 +216,35 @@ def dwelling(p, r, edge):
         q["slope"] = (q["ridge"] - q["eaves"]) / across if q["kind"] != "flat" else 0.0
         q["wall"] = q["eaves"] + lap * q["slope"] - 0.12
         bodies.append(q)
+    rooms = lambda q: [o for o in bodies if o is not q and not o["porch"]]
+    clear = lambda q: [o["body"] for o in rooms(q) if o["wall"] > q["wall"] + 0.3 or (abs(o["wall"] - q["wall"]) <= 0.3 and bodies.index(o) < bodies.index(q))]
     for q in bodies:
-        clear = [o["body"] for o in bodies if o is not q and not o["porch"] and (o["wall"] > q["wall"] + 0.3 or (abs(o["wall"] - q["wall"]) <= 0.3 and bodies.index(o) < bodies.index(q)))]
         level = max(1, int(round((q["wall"] - 0.7) / 3.2)))
+        st = (q["wall"] - 0.55) / level
         for i, f in enumerate(p.faces(q["body"])):
             gabled = q["kind"] == "gable" and (i in (1, 3)) == (q["along"] == "u")
-            for a, c in cuts(f.a, f.c, clear):
+            for a, c in cuts(f.a, f.c, clear(q)):
                 if q["porch"]:
                     continue
                 f.wall(a, c, -1.6, 0.55, **BASE)
-                n = int(round((c - a) / 2.9))
-                back = q["eaves"] < 4.8 and i == (street + 2) % 4 and c - a > 4.6
-                if n < 1 or c - a < 1.5 or back:
+                if q["eaves"] < 4.8 and i == (street + 2) % 4 and c - a > 4.6:  # garage doors
                     f.wall(a, c, 0.55, q["wall"], **coat[0])
-                    if back:
-                        k = 2 if c - a > 6 else 1
-                        w = 2.5
-                        f.blocks([(a + (c - a) * (j + 0.5) / k - w / 2, a + (c - a) * (j + 0.5) / k + w / 2, 0.05, 2.25) for j in range(k)], 0.03, faces="f", **TRIM)
-                else:
-                    f.win(a, c, 0.55, q["wall"], level, max(1, int(round((c - a) / 2.6))) if i == river else n, DOORS if i == river else SASH if level > 1 else PLAIN, **coat[0])
+                    k = 2 if c - a > 6 else 1
+                    f.blocks([(a + (c - a) * (j + 0.5) / k - 1.25, a + (c - a) * (j + 0.5) / k + 1.25, 0.05, 2.25) for j in range(k)], 0.03, faces="f", **TRIM)
+                    continue
+                for s0, s1, high in leaning(f, a, c, rooms(q)):
+                    n = int(round((s1 - s0) / (2.6 if i == river else 2.9))) if s1 - s0 > 1.5 else 0
+                    first = next((j for j in range(level) if 0.55 + st * j + (st - 1.85) / 2 > high + 0.15), level) if n else level
+                    y = 0.55 + st * first
+                    if first:
+                        f.wall(s0, s1, 0.55, y, **coat[0])
+                    if first == level:
+                        continue
+                    f.win(s0, s1, y, q["wall"], level - first, n, DOORS if i == river and not high else SASH if level > 1 else PLAIN, **coat[0])
                     if coat[2] and i == street and level > 1:
-                        w = (c - a) / n
-                        st = (q["wall"] - 0.55) / level
-                        f.blocks([(a + w * (k + 0.5) + x - 0.21, a + w * (k + 0.5) + x + 0.21, 0.55 + st * (j + 0.5) - 0.92, 0.55 + st * (j + 0.5) + 0.94) for k in range(n) for j in range(level) for x in (-0.76, 0.76)], 0.05, faces="flr", fine=True, **paint(*coat[2]))
+                        w = (s1 - s0) / n
+                        mids = [(s0 + w * (k + 0.5) + x, 0.55 + st * (j + 0.5)) for k in range(n) for j in range(first, level) for x in (-0.76, 0.76)]
+                        f.blocks([(s - 0.21, s + 0.21, h - 0.92, h + 0.94) for s, h in mids], 0.05, faces="flr", fine=True, **paint(*coat[2]))
             if gabled:
                 L = f.L
                 peak = q["wall"] + q["slope"] * L / 2
@@ -230,7 +262,7 @@ def dwelling(p, r, edge):
         if main["kind"] == "gable" and (river in (1, 3)) == (main["along"] == "u"):
             top = min(main["wall"] + main["slope"] * g.L / 2, main["ridge"] - 0.1)
             p.b.flat([g.at(0, main["eaves"] - 0.2, 0), g.at(g.L, main["eaves"] - 0.2, 0), g.at(g.L / 2, top, 0)], [(0, 1, 2)], **coat[0])
-    free = [(a, c) for a, c in cuts(wall.a, wall.c, [o["body"] for o in bodies if o is not main]) if c - a > 2.2]
+    free = [(s0, s1) for a, c in cuts(wall.a, wall.c, clear(main)) for s0, s1, high in leaning(wall, a, c, rooms(main)) if not high and s1 - s0 > 2.2]
     if free and main["eaves"] > 4.8:
         a, c = max(free, key=lambda x: x[1] - x[0])
         n = max(1, int(round((c - a) / 2.9)))

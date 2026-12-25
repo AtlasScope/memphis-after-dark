@@ -7,10 +7,11 @@ in vec4 aGrid;
 in vec4 aFlow;
 in vec4 aMore;
 in vec4 aLook;
+in vec4 aMix;
 uniform float uInside; // this call draws the plumes that hold the camera, or all others
 out vec3 vWorld;
 void main() {
-  vAt = aAt; vGrid = aGrid; vFlow = aFlow; vMore = aMore; vLook = aLook;
+  vAt = aAt; vGrid = aGrid; vFlow = aFlow; vMore = aMore; vLook = aLook; vMix = aMix;
   float u = max(length(uDrift), 0.5), jet = aFlow.y * aAt.w / (0.333 + u / aFlow.y);
   vRise = vec2(3.0 * jet * jet / u, 4.0 * aFlow.z * aFlow.z * aFlow.z);
   float h = aFlow.w * pow(position.y, 1.6);

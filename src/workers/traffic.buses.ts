@@ -2,13 +2,12 @@
  * The buses of the timetable. Downtown they are trips of the simulation, with their stops, and wait in the same queues as
  * everybody else; outside they keep to the timetable (src/world/traffic/Buses.ts). Both follow the same ways.
  */
-import { CONTROL, lengthOfPath, type Columns, type Network, type Path } from '../city/network'
+import { lengthOfPath, type Columns, type Network, type Path } from '../city/network'
 import { roadDay, roadMoment, type RoadDay } from '../city/road'
 import { hash01 } from '../core/random'
 import { KIND } from '../world/traffic/fleet'
 import type { Scripted } from './traffic.core'
-import { between, joint } from './traffic.curves'
-import type { Streets } from './traffic.streets'
+import { bend, type Streets } from './traffic.streets'
 
 export interface BusLines {
   /** Number and name of each line, as MATA writes them. */
@@ -92,8 +91,9 @@ export function buildBuses(net: Network, streets: Streets, file: Columns): Buses
   const [fx, fy, fh] = [c('free.x'), c('free.y'), c('free.h')]
   const ways = itemFirst.length - 1
 
-  /** Metres at which each item of a way begins. */
+  /** Metres at which each item of a way begins, and its length. */
   const itemAt = new Float32Array(item.length)
+  const itemLength = new Float32Array(item.length)
   const first = new Int32Array(ways + 1)
   const parts: Float32Array[] = []
   let free = 0
@@ -120,24 +120,23 @@ export function buildBuses(net: Network, streets: Streets, file: Columns): Buses
     const path = (p: Path): void => {
       for (let i = 0; i < p.length; i += 4) add(p[i]!, p[i + 2]!, -p[i + 1]!)
     }
-    // Metres into the lane at which the bus comes into it
-    let enter = 0
     for (let i = itemFirst[k]!; i < itemFirst[k + 1]!; i++) {
       const lane = item[i]! - 1
       if (lane < 0) {
         itemAt[i] = metres
         for (let j = freeFirst[free]!; j < freeFirst[free + 1]!; j++) add(fx[j]!, fh[j]!, -fy[j]!)
         free++
-        enter = 0
       } else {
-        const here = net.lanePath(lane)
-        const next = i + 1 < itemFirst[k + 1]! ? item[i + 1]! - 1 : -1
-        const way = next < 0 ? null : joint(here, net.lanePath(next), net.lane.control[lane] === CONTROL.free ? 0.5 * lengthOfPath(here) : 0)
-        itemAt[i] = metres - enter
-        path(between(here, enter, way ? way.leave : lengthOfPath(here)))
-        if (way) path(way.path)
-        enter = way ? way.enter : 0
+        const before = i > itemFirst[k]! ? item[i - 1]! - 1 : -1
+        if (before >= 0) {
+          let own = -1
+          for (let q = net.link.first[before]!; q < net.link.first[before + 1]!; q++) if (net.link.to[q] === lane) own = q
+          path(own >= 0 ? net.linkPath(own) : bend(net.lanePath(before), net.lanePath(lane)))
+        }
+        itemAt[i] = metres
+        path(net.lanePath(lane))
       }
+      itemLength[i] = metres - itemAt[i]!
     }
     parts.push(Float32Array.from(line))
     first[k + 1] = first[k]! + line.length / 4
@@ -165,6 +164,7 @@ export function buildBuses(net: Network, streets: Streets, file: Columns): Buses
   const total = runFirst[ways]!
   const runs = new Float32Array(total * 2)
   const [route, runItem, runCount] = [Int32Array.from(c('run.route'), (k) => k + streets.routes.buses), c('run.first'), c('run.count')]
+  const { segFirst, segPiece, segAt, segFrom } = streets
   const laneAt: Float32Array[] = []
   // A copy, because the page takes the course of the streets away
   const lengthOf = Float32Array.from(route, (r) => streets.routeLength[r]!)
@@ -174,7 +174,9 @@ export function buildBuses(net: Network, streets: Streets, file: Columns): Buses
       const i1 = i0 + runCount[r]! - 1
       runs[r * 2] = itemAt[i0]!
       runs[r * 2 + 1] = itemAt[i1]! + lengthOfPath(net.lanePath(item[i1]! - 1))
-      laneAt.push(streets.marks[route[r]! - streets.routes.buses]!)
+      const at: number[] = []
+      for (let s = segFirst[route[r]!]!; s < segFirst[route[r]! + 1]!; s++) if (segPiece[s]! < streets.lanes) at.push(segAt[s]! - segFrom[s]!)
+      laneAt.push(Float32Array.from(at))
     }
   }
 

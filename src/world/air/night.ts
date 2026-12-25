@@ -44,8 +44,9 @@ export interface Flight {
   medical: string | null
   /** A helicopter stays on its pad until this second. */
   stay: number
-  /** Abandoned approaches before the landing. */
+  /** Abandoned approaches before the landing, and the second when the last of them was lowest, or 0. */
   around: number
+  low: number
 }
 
 export interface Night {
@@ -217,12 +218,26 @@ export function decodeNight(buffer: ArrayBuffer, runways: readonly string[]): Ni
       medical: medical.get(i) ?? null,
       stay: stay.get(i) ?? 0,
       around: around.get(i) ?? 0,
+      low: 0,
     }
+    if (f.around) f.low = lowest(night, f)
     night.flights.push(f)
     const end = Math.max(f.t1, f.stay)
     for (let b = Math.max(0, Math.floor(f.t0 / BUCKET)); b <= Math.min(night.buckets.length - 1, Math.floor(end / BUCKET)); b++) night.buckets[b]!.push(f)
   }
   return night
+}
+
+/** When an approach that was given up came closest to the ground: the lowest knot well before the landing itself. */
+function lowest(n: Night, f: Flight): number {
+  let low = 400
+  let when = 0
+  for (let i = f.from; i < f.to && n.t[i]! < f.event - 420; i++) {
+    if (n.z[i]! >= low || Math.hypot(n.x[i]! - 7400, n.y[i]! + 11600) > 6000) continue
+    low = n.z[i]!
+    when = n.t[i]!
+  }
+  return when
 }
 
 /** Halves go to the even neighbour, as in the packing script. */

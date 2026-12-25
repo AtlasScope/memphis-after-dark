@@ -269,6 +269,17 @@ export class PeopleSim {
         D[(i * SAMPLES + k) * 2 + 1]! += y * most
       }
     }
+    // A dog and its owner step aside together, mostly for whatever is more in the way of either
+    list.forEach((dog, i) => {
+      if (dog.heels === undefined) return
+      const j = list.findIndex((p) => p.seed === dog.heels)
+      if (j < 0) return
+      for (let k = 0; k < SAMPLES; k++) {
+        const [a, b] = [(i * SAMPLES + k) * 2, (j * SAMPLES + k) * 2]
+        const [p, q] = [Math.hypot(D[a]!, D[a + 1]!), Math.hypot(D[b]!, D[b + 1]!)]
+        for (const c of [0, 1]) D[a + c] = D[b + c] = p + q > 0 ? (D[a + c]! * p + D[b + c]! * q) / (p + q) : 0
+      }
+    })
     return D
   }
 }

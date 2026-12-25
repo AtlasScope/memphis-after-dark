@@ -8,6 +8,7 @@ Where no survey reaches, the neighbours on the line decide alone.
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
+from grid_eye import SEEN, WATER, YOUNGER
 from grid_match import POLES, PULLED, STEP, match, rooms
 
 
@@ -30,19 +31,16 @@ LATTICE = {"lattice", "waist", "umbrella", "delta"}
 PLAIN = 8.0  # evidence from which a support speaks for itself
 READ = 99.0  # the mark of a support that was read by eye
 
-# The eight towers beside the Mississippi and McKellar Lake, read by eye from their points: kind, height over the level
-# around them, metres across the line and along it from where the map has them, and on which of its six arms, left ones
-# first, a wire hangs. They are too large for grid_match.py.
-WATER = {
-    (-194284, -146187): ("deltatall", 88.2, 4.5, 1.0),
-    (-195895, -133464): ("deltatall", 98.3, 4.1, 2.9),
-    (-207847, -95332): ("deltatall", 95.2, 4.3, -10.8),
-    (-222354, -87622): ("deltatall", 91.8, 0.4, 9.1),
-    (-164098, -129256): ("doubletall", 63.1, 0.1, -0.8, [1, 1, 0, 1, 0, 0]),
-    (-165186, -139881): ("doubletall", 76.8, 2.5, -1.3, [1, 1, 0, 1, 0, 0]),
-    (-166215, -148683): ("doubletall", 78.1, -2.4, -2.2, [1, 0, 0, 1, 1, 0]),
-    (-167334, -159675): ("doubletall", 76.4, 0.0, 1.3, [1, 1, 0, 1, 0, 0]),
-}
+
+def by_eye(k):
+    """What grid_eye.py knows of a support, or None."""
+    if k in YOUNGER:
+        kind, height = YOUNGER[k]
+        return dict(kind=kind, height=height, side=0.0, along=0.0, flip=1, strung=[], seen=False, gain=READ, turn=0.0)
+    if k not in SEEN and k not in WATER:
+        return None
+    kind, height, across, along, *arms = SEEN[k] if k in SEEN else WATER[k]
+    return dict(kind=kind.lstrip("-"), height=height, side=across, along=along, flip=-1 if kind[0] == "-" else 1, strung=arms[0] if arms else [], seen=True, gain=READ, turn=0.0)
 
 
 def look(p, shapes, kinds):
@@ -229,9 +227,8 @@ def decide(supports, fits, kv, turn, ends, tops):
     out = {}
     for i, k in enumerate(lines.ks):
         b = next((b for b in fits.get(k, []) if b["kind"] == pick[i]), None)
-        if k in WATER:
-            kind, height, across, along, *arms = WATER[k]
-            out[k] = dict(kind=kind, height=height, side=across, along=along, flip=1, strung=arms[0] if arms else [], seen=True, gain=READ, turn=0.0)
+        if known := by_eye(k):
+            out[k] = known
         elif b and b["gain"] > PLAIN and b["height"] >= least(kv[k]):
             out[k] = {q: b[q] for q in ("kind", "height", "side", "along", "flip", "strung")} | dict(seen=True, gain=b["gain"], turn=b.get("turn", 0.0))
             if abs(b["along"]) > 5 and b["gain"] < 60:
@@ -251,7 +248,7 @@ def decide(supports, fits, kv, turn, ends, tops):
     # Among trees a pole can be taken for a lower one. With little evidence a height far from that of the neighbours does not count
     far = []
     for i, k in enumerate(lines.ks):
-        near = neighbours(i, 4) if sure[i] and k not in WATER and out[k]["gain"] < 35 else None
+        near = neighbours(i, 4) if sure[i] and out[k]["gain"] < 35 else None
         if near and not 0.8 < high[i] / near[0] < 1.25:
             far.append(i)
     for i in far:

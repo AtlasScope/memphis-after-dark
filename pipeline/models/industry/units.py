@@ -12,8 +12,8 @@ import numpy as np
 from mesh_format import CORRUGATED, GLASS, LAMP, METAL, PAINT, RUBBER, WITH_LAMPS, MeshBuilder
 from shapes import bars, boxes, quads, shell, tubes
 
-SALMON = (188, 150, 126)     # girders and legs: a sun-bleached orange
-SALMON_ = (170, 122, 104)    # trolley and machine houses, a little redder
+SALMON = (166, 122, 102)     # girders and legs: a sun-bleached orange, little brighter than the ground in the picture
+SALMON_ = (152, 102, 86)     # trolley and machine houses, a little redder
 GREY = (128, 132, 134)
 DARK = (46, 46, 46)
 GRATE = (118, 120, 118)

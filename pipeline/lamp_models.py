@@ -208,7 +208,8 @@ def build():
     # Filling stations whose roof is in no map: every light brings its piece of one, with a post and a pump. Neighbours join.
     b, h, a = model("canopy_roof")
     u, v = PUMPS[0] / 2, PUMPS[1] / 2
-    b.box((0, h + 0.55, 0), (2 * v, 0.9, 2 * u), color=(216, 216, 212), mat=PAINT, skip=("-y",))
+    b.box((0, h + 0.55, 0), (2 * v, 0.9, 2 * u), color=(216, 216, 212), mat=PAINT, skip=("-y", "+y"))
+    b.flat([(-v, h + 1.0, -u), (v, h + 1.0, -u), (v, h + 1.0, u), (-v, h + 1.0, u)], [(3, 2, 1, 0)], color=(116, 116, 112), mat=MATTE)
     b.flat([(-v, h + 0.1, -u), (v, h + 0.1, -u), (v, h + 0.1, u), (-v, h + 0.1, u)], [(0, 1, 2, 3)], color=(236, 238, 238), mat=LAMP, light=0.03)
     b.flat([(-0.22, h, -0.22), (0.22, h, -0.22), (0.22, h, 0.22), (-0.22, h, 0.22)], [(0, 1, 2, 3)], color=(248, 248, 246), mat=LAMP, light=1.4)
     b.box((0, h / 2 - 0.95, 1.9), (0.26, h + 2.1, 0.26), color=(206, 206, 202), mat=PAINT, skip=("-y", "+y"))

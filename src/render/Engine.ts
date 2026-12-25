@@ -25,11 +25,9 @@ import { iris, shade } from './Lighting'
 import { Post } from './Post'
 import { LAYER_REFLECT, Shadows } from './Shadows'
 import { Sky } from './Sky'
+import { nearestWater } from './nearestWater'
 import { Water } from './Water'
 import type { Quality } from './quality'
-
-/** Slopes of the lines of sight that look for water. */
-const DIPS = [0.004, 0.008, 0.015, 0.027, 0.045, 0.075, 0.12, 0.2, 0.33, 0.55, 0.95, 1.8, 5]
 
 /** Where the height of a wet street is taken, metres ahead of the camera, and how much each place counts. */
 const AHEAD = [
@@ -151,53 +149,6 @@ export class Engine {
     this.post.setSize(w, h)
   }
 
-  /** Looks along a fan of lines of sight, most of them close to the horizon, for the nearest that meets water. Buildings in between do not count. */
-  private nearestWater(): number {
-    if (!this.wet) return 0
-    const cam = this.camera
-    const up = cam.position.y - G.uWaterLevel.value
-    if (up < 30 && this.wet(cam.position.x, -cam.position.z)) return 0
-    const e = cam.matrixWorld.elements
-    const tall = Math.tan((cam.fov * Math.PI) / 360) * 1.15
-    const wide = tall * cam.aspect
-    const ahead = Math.atan2(-e[8]!, e[10]!) // clockwise from north
-    const span = Math.min(Math.PI, Math.atan(wide / Math.max(0.05, Math.hypot(e[8]!, e[10]!) - tall * Math.abs(e[9]!))))
-    let nearest = Infinity
-    for (let i = -8; i <= 8; i++) {
-      const a = ahead + (span * i) / 8
-      const x = Math.sin(a)
-      const z = -Math.cos(a)
-      /** Distance in front of the camera where this line of sight meets water, or Infinity. */
-      const meets = (dip: number): number => {
-        const far = up / dip
-        // Within the picture? In the camera's own axes, looking along -z.
-        const front = -(e[8]! * x - e[9]! * dip + e[10]! * z)
-        if (far > 14000 || front * far >= nearest || front <= 0) return Infinity
-        if (Math.abs(e[0]! * x - e[1]! * dip + e[2]! * z) > front * wide || Math.abs(e[4]! * x - e[5]! * dip + e[6]! * z) > front * tall) return Infinity
-        return this.wet!(cam.position.x + x * far, -(cam.position.z + z * far)) ? front * far : Infinity
-      }
-      // From the steepest line up: the first hit is the nearest, and between it and the line below lies the bank.
-      for (let d = DIPS.length - 1; d >= 0; d--) {
-        let found = meets(DIPS[d]!)
-        if (found === Infinity) continue
-        nearest = found
-        let near = DIPS[d]!
-        let past = DIPS[d + 1] ?? near * 2
-        for (let k = 0; k < 4; k++) {
-          const mid = Math.sqrt(near * past)
-          found = meets(mid)
-          if (found === Infinity) past = mid
-          else {
-            nearest = found
-            near = mid
-          }
-        }
-        break
-      }
-    }
-    return nearest
-  }
-
   /** How much of the mirror belongs to the wet street: all of it for somebody standing there, nothing from the air or over the river. */
   private wetStreet(still: boolean): number {
     const rain = smoothstep(0.2, 0.6, G.uWet.value)
@@ -292,7 +243,7 @@ export class Engine {
     if (still) this.sky.refreshEnvironment(r)
     this.shadows.update(r, this.scene, this.focus, this.shadowReach, still)
 
-    if (still || this.frame % 6 === 0) this.shore = this.nearestWater()
+    if (still || this.frame % 6 === 0) this.shore = this.wet ? nearestWater(this.camera, this.camera.position.y - G.uWaterLevel.value, G.uPixel.value, this.wet) : 0
     // Small devices draw the mirror in every other frame; it keeps the matrices it was drawn with, so it stays in place.
     const river = this.water.uniforms.uReflect.value
     const street = this.reflectionsOn ? this.wetStreet(still) : 0

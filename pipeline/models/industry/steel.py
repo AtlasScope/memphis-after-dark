@@ -171,6 +171,9 @@ def mill():
         bars(w.b, w.p(*np.array([q0, q1]).T, np.array([y + 3, y + 11])), w.p(*np.array([q1, q2]).T, np.array([y + 11, y + 5.5])), 0.6, 0.8, color=(168, 128, 58))
         shell(w.b, w.p(*q2, 0), [(0.2, y + 5.5), (1.3, y + 4), (0.3, y + 3)], 6, color=(60, 56, 52), mat=PAINT, smooth=False)
     truss(w, (-9608, -10611, g + 11), (-9552, -10611, g + 23), 3, 2.6, color=(120, 124, 126))
+    # What the city's data has here as houses: bins, a strip of the melt shop's roof, the towers of the gas plant.
+    w.plans += [[(-9745, -10762), (-9690, -10762), (-9690, -10815), (-9745, -10815)], [(-9612, -10560), (-9549, -10560), (-9549, -10762), (-9612, -10762)], [(-9385, -10398), (-9225, -10398), (-9225, -10556), (-9385, -10556)],
+                [(-9295, -10798), (-9266, -10798), (-9266, -10814), (-9295, -10814)]]
     w.place("nucor", "Nucor Steel Memphis", "Scrap from the whole region is melted here with electricity and rolled into bars since 2008: about 890,000 tons a year from one furnace, day and night.",
             "Outlines from the aerial picture of June 2025 and the 2017 laser survey; year and capacity from the Global Energy Monitor's steel plant list. Pipes and bins reconstructed.",
             [(-9750, -10760), (-9500, -10800), (-9040, -10790), (-9040, -10585), (-9440, -10400), (-9550, -10400), (-9750, -10640)], g + 46)

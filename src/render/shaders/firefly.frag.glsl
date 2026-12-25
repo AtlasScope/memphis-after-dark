@@ -31,7 +31,7 @@ void main() {
     float a = max(1.0 - smoothstep(chord * 0.7, chord + 0.06, abs(one)), 1.0 - smoothstep(chord * 0.8, chord * 1.3 + 0.06, abs(two)));
     // Clear skin between veins that stand close along the front edge, and a dark spot near the tip
     float edge = max(smoothstep(0.35, 0.9, -one / max(chord, 1e-3)) * step(abs(one), chord + 0.03), smoothstep(0.35, 0.9, -two / max(chord * 1.3, 1e-3)) * step(abs(two), chord * 1.3 + 0.03));
-    float spot = step(0.84, x) * step(x, 0.93) * step(abs(one + 0.02), 0.06);
+    float spot = smoothstep(0.82, 0.86, x) * (1.0 - smoothstep(0.91, 0.95, x)) * (1.0 - smoothstep(0.03, 0.08, abs(one + 0.02)));
     color = vec4(vTint * (1.0 - 0.75 * spot), 1.0) * vForm.y * a * (0.75 + 0.9 * edge + 2.0 * spot);
   } else {
     // Orange with black veins, a black edge with two rows of white dots

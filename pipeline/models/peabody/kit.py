@@ -100,9 +100,10 @@ class Site:
             self._ground = Ground(self, reach)
         return self._ground(points)
 
-    def carpet(self, shape, lift=0.07, step=4.0, holes=(), b=None, turn=0.0, **kw):
+    def carpet(self, shape, lift=0.07, step=4.0, holes=(), b=None, turn=0.0, level=None, **kw):
         """Paving, lawn or soil laid over the measured ground: the plan cut into squares whose corners follow the terrain.
-        turn: degrees by which the squares and the joints of the material are turned."""
+        turn: degrees by which the squares and the joints of the material are turned. level: own heights instead, a function
+        of plan points."""
         import mapbox_earcut as earcut
 
         b = b or self.b
@@ -127,7 +128,7 @@ class Site:
                     f = np.concatenate(rings)
                     t = turned(f, earcut.triangulate_float64(f, np.cumsum([len(r) for r in rings]).astype(np.uint32)).reshape(-1, 3))
                     p = np.stack([f[:, 0] * c - f[:, 1] * s, f[:, 0] * s + f[:, 1] * c], 1)
-                    b.add(np.stack([p[:, 0], self.ground(p) + lift, -p[:, 1]], 1), np.tile([0, 1.0, 0], (len(f), 1)), t, uv=f - np.floor([x0, y0]), **kw)
+                    b.add(np.stack([p[:, 0], (level or self.ground)(p) + lift, -p[:, 1]], 1), np.tile([0, 1.0, 0], (len(f), 1)), t, uv=f - np.floor([x0, y0]), **kw)
         return b
 
     def clear(self, ring, more=0.6):

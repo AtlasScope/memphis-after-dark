@@ -15,7 +15,7 @@ WALL = dict(color=(176, 168, 156), mat=CONCRETE)
 RED = dict(color=(176, 138, 126), mat=BRICK)
 GRASS = dict(color=(92, 98, 66), mat=TURF)
 SOIL = dict(color=(70, 62, 50), mat=MATTE)
-ASPHALT = dict(color=(112, 111, 110), mat=MATTE)
+ASPHALT = dict(color=(138, 136, 131), mat=MATTE)
 SLABS = ((0.0, 0.0), (1.2, 1.2))
 
 
@@ -220,16 +220,17 @@ def edges(m, f):
 
 
 def lanes(m, ground):
-    """The ground behind the wall: the drive from Second Street, the lane to the yard between the old police station and the Fire Museum."""
+    """What lies between the plaza's walls and the lane behind them, whose asphalt belongs to the streets."""
     y = lambda u, v: ground(u, v) + 0.1
-    drape(m, shapely.union_all([box(62.0, -54.0, 68.0, -4.4), box(68.0, -16.6, 88.0, -4.4)]), y, **ASPHALT)
-    drape(m, shapely.union_all([box(36.6, -69.4, 42.9, -61.4), box(42.9, -67.9, 62.0, -61.4), box(62.0, -64.3, 81.0, -54.0)]), y, slabs=SLABS, **WALL)
-    drape(m, box(62.0, -4.4, 88.0, -1.1), y, slabs=SLABS, **CAST)
+    drape(m, shapely.union_all([box(36.6, -69.4, 42.9, -61.4), box(42.9, -67.9, 60.0, -61.4)]), y, slabs=SLABS, **WALL)
+    drape(m, box(62.0, -6.1, 88.0, -1.1), y, slabs=SLABS, **CAST)
     # At the foot of the wall the ground rises in a narrow bank, overgrown with evergreens.
     us, vs = np.array([60.1, 60.6, 61.1, 61.6, 62.05]), np.arange(-61.5, -0.5, 0.5)
     h = np.array([[y(u, v) for v in vs] for u in us])
     top = RegularGridInterpolator((us, vs), gaussian_filter1d(maximum_filter1d(h, 5, axis=1), 2.0, axis=1), bounds_error=False, fill_value=None)
-    cover(m, (60.1, -61.0, 62.05, -1.2), lambda u, v: top(np.stack([u, v], -1)), 0.34, 62, cell=0.65)
-    # An island between the drive and the parked cars.
-    drape(m, box(72.8, -13.7, 82.2, -10.9), lambda u, v: y(u, v) + 0.1, **WALL)
-    drape(m, box(73.1, -13.4, 81.9, -11.2), lambda u, v: y(u, v) + 0.13, **GRASS)
+    for k, (v0, v1, u1) in enumerate(((-61.0, -56.0, 60.9), (-56.0, -51.0, 61.4), (-51.0, -1.2, 62.05))):
+        cover(m, (60.1, v0, u1, v1), lambda u, v: top(np.stack([u, v], -1)), 0.34, 62 + k, cell=0.65)
+    # An island with parking bays beside the drive.
+    drape(m, box(69.4, -14.45, 91.6, -11.1), y, **ASPHALT)
+    drape(m, box(72.8, -13.9, 82.2, -11.3), lambda u, v: y(u, v) + 0.12, **WALL)
+    drape(m, box(73.1, -13.6, 81.9, -11.6), lambda u, v: y(u, v) + 0.15, **GRASS)

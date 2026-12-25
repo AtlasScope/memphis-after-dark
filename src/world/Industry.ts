@@ -155,7 +155,7 @@ export class Industry implements System {
       })
       // Fume finds its way out along the ridge, lit from below.
       const to: readonly [number, number] = [wind.x / 3.5, wind.y / 3.5]
-      for (const k of [-1.5, -0.5, 0.5, 1.5]) if (all > 0.01) fires.add({ kind: FUME, x: ve, y: vy - 3, z: -vn + k * 24, height: 26 + 5 * Math.abs(k), width: 50, lean: to, strength: 0.5 * all, seed: 11 + k * 3, colour })
+      for (const k of [-1.5, -0.5, 0.5, 1.5]) if (all > 0.01) fires.add({ kind: FUME, x: ve, y: vy - 2, z: -vn + k * 24, height: 44, width: 62, lean: to, strength: 0.6 * all, seed: k * 24, colour })
     }
     f.docks.forEach((d, i) => {
       if (!d.spout && d.kind !== 'stone' && d.kind !== 'bulk') return

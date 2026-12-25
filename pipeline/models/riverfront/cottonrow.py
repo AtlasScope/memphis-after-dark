@@ -13,7 +13,7 @@ from .kit import *
 CENTER, GROUND = (478.0, -190.0, -18.1), 81.0
 WEST, EAST = -10.3, 33.4
 STONE_GREY, CONCRETE_WHITE = (174, 156, 133), (222, 218, 206)
-ORANGE_BRICK, ROSE_BRICK, DARK_BRICK, PALE_STONE = (160, 92, 66), (164, 104, 84), (104, 72, 64), (202, 195, 180)
+ORANGE_BRICK, ROSE_BRICK, DARK_BRICK, PALE_STONE = (158, 102, 80), (158, 112, 96), (114, 90, 80), (202, 195, 180)
 LOTS = dict(white=(108.7, 131.0), arches=(92.6, 108.7), tall=(58.2, 80.6), narrow=(50.2, 58.2), corner=(34.4, 50.2))
 ENDS = dict(white=28.5, arches=EAST, tall=EAST, narrow=EAST, corner=EAST)  # the tavern on Monroe Avenue begins behind the first
 ROOF = dict(color=(214, 211, 204), mat=MATTE)
@@ -96,7 +96,7 @@ def arches(b, fine):
     length = v1 - v0
     brick, stone = dict(color=ORANGE_BRICK, mat=BRICK), dict(color=PALE_STONE, mat=STONE)
     dark = b.glazing(1.45, 1.6, 1.38, 1.5, bar=0.09, recess=0.05, frame=PALE_STONE, glass=(28, 40, 38), mirror=0.2, blinds=0.1, level=0.0, **OLD)
-    shell(b, "arches", 0.3, 15.15, EAST, 2.4, DARK_BRICK, (140, 92, 76))
+    shell(b, "arches", 0.3, 15.15, EAST, 2.4, DARK_BRICK, (140, 106, 92))
     shopfronts(b, v1, length, 0.0, 4.5, 4, stone, lit=0.0)
     row = b.glazing(1.95, 3.6, 1.3, 2.2, recess=0.35, mull=(0, 1.1), bar=0.08, frame=(96, 90, 80), glass=(24, 28, 28), blinds=0.3, level=0.0, **OLD)
     front(b, v1, 0, length, 4.5, 8.3, part=row, cols=8, rows=1, color=(178, 166, 148), mat=STONE)
@@ -132,7 +132,7 @@ def tall(b, fine):
     v0, v1 = LOTS["tall"]
     length = v1 - v0
     stone = dict(color=STONE_GREY, mat=STONE)
-    shell(b, "tall", 0.8, 19.4, EAST, 1.15, DARK_BRICK, (134, 92, 78), stories=4, parapet=0.8)
+    shell(b, "tall", 0.8, 19.4, EAST, 1.15, DARK_BRICK, (134, 102, 90), stories=4, parapet=0.8)
     shopfronts(b, v1, length, 0.6, 5.7, 6, stone, lit=0.02, seed=0.45)
     slim = b.glazing(1.22, 4.2, 0.86, 3.3, recess=0.45, mull=(0, 1.65), bar=0.07, frame=(182, 176, 162), glass=(34, 42, 40), mirror=0.2, blinds=0.5, level=0.011, **OLD)
     arch = b.glazing(2.25, 7.3, 1.55, 6.35, lift=0.1, recess=0.5, mull=(0.78, 1.59), bar=0.09, frame=(182, 176, 162), glass=(30, 36, 36), mirror=0.2, blinds=0.4, arch=1.0, level=0.012, **OLD)
@@ -171,7 +171,7 @@ def narrow(b, fine):
     """Two old houses at the Union end: a narrow one with a metal cornice, and the corner with its north-facing skylights."""
     v0, v1 = LOTS["narrow"]
     brick = dict(color=ORANGE_BRICK, mat=BRICK)
-    shell(b, "narrow", 1.0, 15.45, EAST, 3.15, DARK_BRICK, (146, 96, 80))
+    shell(b, "narrow", 1.0, 15.45, EAST, 3.15, DARK_BRICK, (142, 108, 94))
     shopfronts(b, v1, v1 - v0, 1.0, 5.2, 3, dict(color=(120, 84, 72), mat=BRICK), lit=0.018, seed=0.8)
     pane = dict(frame=(214, 208, 196), glass=(60, 66, 68), mirror=0.1, blinds=0.7, recess=0.25, level=0.01, **OLD)
     two = b.glazing(0.98, 3.5, 0.86, 2.0, lift=0.1, mull=(0, 1.0), bar=0.07, **pane)
@@ -189,7 +189,7 @@ def narrow(b, fine):
         b.box((u, 15.4 - 0.0726 * (u - WEST), -54.2), (w, 1.1, 2.0), color=(74, 66, 62), mat=PAINT)
     v0, v1 = LOTS["corner"]
     rose = dict(color=ROSE_BRICK, mat=BRICK)
-    shell(b, "corner", 1.3, 16.4, EAST, 1.6, ROSE_BRICK, (150, 100, 84))
+    shell(b, "corner", 1.3, 16.4, EAST, 1.6, ROSE_BRICK, (146, 112, 98))
     shopfronts(b, v1, v1 - v0, 1.3, 5.8, 5, rose, lit=0.0)
     slim = b.glazing(2.257, 4.35, 1.05, 3.0, lift=0.05, mull=(0, 1.5), bar=0.08, arch=0.3, frame=(196, 186, 170), glass=(36, 38, 38), mirror=0.1, blinds=0.5, recess=0.35, level=0.0, **OLD)
     front(b, v1, 0, v1 - v0, 5.8, 14.5, part=slim, cols=7, rows=2, **rose)

@@ -4,10 +4,12 @@
 in vec4 aAt;    // foot, kind: 0 flame, 1 opening in a wall, 2 cloud, 3 fume lit from below
 in vec4 aSize;  // height, width, lean to the east and to the south per metre of height
 in vec4 aLook;  // luminance in kcd/m2 or density, seed, colour 0..1, heading of an opening
+                // (seed of fume: metres to the south of the middle of its row, so that a row of pictures shares one cloud)
 uniform vec3 uCam;
 uniform float uPixel;
 out vec3 vWorld;
 out vec2 vAt;          // across -1..1, up 0..1
+out vec2 vRow;         // metres to the right and up from the middle of a row of fume
 flat out vec4 vFire;   // kind, strength, seed, colour
 flat out vec4 vSize;   // height, width, one pixel in metres, share of a pixel that is covered
 void main() {
@@ -32,6 +34,7 @@ void main() {
   vec3 at = foot + side * position.x * w * 0.5 + rise * (position.y * h - (h - tall) * 0.5);
   vWorld = at;
   vAt = position.xy;
+  vRow = vec2(dot(at - foot + vec3(0.0, 0.0, aLook.y), side), at.y - foot.y);
   vFire = vec4(aAt.w, aLook.xyz);
   vSize = vec4(h, w, px, wide * tall / (w * h));
   gl_Position = toClip(at);

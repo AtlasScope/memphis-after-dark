@@ -113,6 +113,8 @@ const LOCAL: readonly (readonly [from: RegExp, to: string | ((...parts: string[]
 export const house = (text: string): string =>
   LOCAL.reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), curly(text))
     .replace(/(\d)\s?([AP])M\b/gu, (_, digit: string, half: string) => `${digit} ${half.toLowerCase()}m`)
+    // The map writes its interstates "I 40".
+    .replace(/\bI (?=\d{2,3}\b)/gu, 'I-')
     .replace(/\b(\d)(\d{3})(?= (?:feet|ft|miles|mph|people|tons|passengers|seats|barges|MW)\b)/gu, '$1,$2')
 
 /** A name as the map gives it. Where a building has two, the map keeps them as "Holiday Inn;School of Hospitality". */

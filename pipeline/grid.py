@@ -28,12 +28,14 @@ from scipy.spatial import cKDTree
 
 import grid_clear
 from common import GAUGE_ZERO, OUT, RAW, gz
+from grid_ends import beam, gantries, hooks, lacking
+from grid_eye import NOTHING
 from grid_ground import Ground
 from grid_lidar import supports
 from grid_net import build as build_net
 from grid_osm import EXTENT, SHIFT, circuits, high_voltage, key, read, volts
 from grid_towers import READ, decide, stands, tops
-from grid_yards import BEAM, build as build_yards
+from grid_yards import build as build_yards
 from models.grid import structures as S
 
 
@@ -50,68 +52,6 @@ def say(*a):
 def turned(d, x, z):
     """East and north of a point given across the line and along it."""
     return x * d[1] + z * d[0], -x * d[0] + z * d[1]
-
-
-def beam(points):
-    """Height of the highest level beam across the line at a gantry, from its points (along, across, up)."""
-    p = points[(np.abs(points[:, 0]) < 1.5) & (np.abs(points[:, 1]) < 7)]
-    if len(p) < 30:
-        return None
-    seen = np.zeros((28, 140))
-    i, j = np.floor(p[:, 1] / 0.5).astype(int) + 14, np.floor(p[:, 2] / 0.25).astype(int)
-    ok = (i >= 0) & (i < 28) & (j >= 0) & (j < 140)
-    seen[i[ok], j[ok]] = 1
-    share = np.maximum(seen[:, :-1], seen[:, 1:]).mean(0)
-    good = np.flatnonzero((share > 0.55) & (np.arange(139) * 0.25 > 8))
-    return float(good.max() * 0.25 + 0.25) if len(good) else None
-
-
-def hooks(way, sup, yards):
-    """Many lines end in a yard at a place where the map has no gantry. The wires need something to end on."""
-    import shapely
-
-    tree = shapely.STRtree([y["outline"] for y in yards])
-    n = 0
-    for l in way.values():
-        c = np.array(l["g"].coords)[:, :2]
-        for q, before in ((c[0], c[1]), (c[-1], c[-2])):
-            if key(q) in sup or np.abs(q).max() > EXTENT or not len(tree.query(shapely.Point(q).buffer(14), predicate="intersects")):
-                continue
-            d = (q - before) / max(np.hypot(*(q - before)), 1e-6)
-            sup[key(q)] = dict(e=q[0], n=q[1], d=d, kind="portal", line=[l["id"]])
-            n += 1
-    say(n, "line ends got a gantry")
-
-
-def gantries(out, yards, kinds):
-    """Where the survey of a yard shows the beam a line ends on, the wires hang on that beam and no second one is drawn."""
-    found = 0
-    for s in out:
-        if not s["kind"].startswith("portal"):
-            continue
-        big = s["kind"] == "portal500"
-        for y in yards:
-            if not y["seen"] or np.hypot(y["e"] - s["e"], y["n"] - s["n"]) > 400:
-                continue
-            at, across, best = np.array([s["e"] - y["e"], s["n"] - y["n"]]), np.array([s["d"][1], -s["d"][0]]), None
-            for m in y["members"]:
-                if m[0] != BEAM or m[1][2] < 7:
-                    continue
-                length = np.hypot(*(m[2] - m[1])[:2])
-                way = (m[2] - m[1])[:2] / length
-                run, off = np.dot(at - m[1][:2], way), np.dot(at - m[1][:2], [-way[1], way[0]])
-                if length > 5 and abs(np.dot(way, across)) > 0.8 and -2.5 < run < length + 2.5 and abs(off) < 5.0 and (best is None or m[1][2] > best[0]):
-                    best = (float(m[1][2]), np.array([way[1], -way[0]]) * off)
-            if best:
-                z, move = best
-                s["e"] += move[0]
-                s["n"] += move[1]
-                k = kinds["gantry500" if big else "gantry161"]
-                rail = next(h[1] for h in k.holds if h[4] == S.PHASE)
-                s["kind"], s["height"], s["seen"] = k.name, z + y["y"] - s["y"] + k.height - rail, True
-                found += 1
-                break
-    say(found, "gantries as surveyed")
 
 
 def plants():
@@ -162,8 +102,11 @@ def links(sup, spans, given, kinds, ground):
 
 def extra(sup, seen, fits, ground):
     """Puts the map right where the survey knows better. Corners of a line that nobody called a tower and that lie in a
-    river are none: only wires were seen there, high over the water. Towers that were found between two mapped ones are
-    added to both lists. Returns which ones stand between two neighbours, in both directions."""
+    river are none: only wires were seen there, high over the water. Neither are those of grid_eye.NOTHING. Towers that were
+    found between two mapped ones are added to both lists. Returns which ones stand between two neighbours, in both
+    directions."""
+    for k in NOTHING:
+        del sup[k]
     ks = [k for k, s in sup.items() if not s["told"]]
     wet = 0
     for k, y in zip(ks, ground([sup[k]["e"] for k in ks], [sup[k]["n"] for k in ks])):
@@ -180,7 +123,7 @@ def extra(sup, seen, fits, ground):
         sup[k], seen[k] = s, s
         out.setdefault((a, b), []).append(k)
         out.setdefault((b, a), []).insert(0, k)
-    say(wet, "corners in the water left out,", sum(len(q) for q in out.values()) // 2, "towers added that the map lacks")
+    say(wet, "corners in the water and", len(NOTHING), "on land left out,", sum(len(q) for q in out.values()) // 2, "towers added that the map lacks")
     return out
 
 
@@ -191,7 +134,7 @@ def high(ground, kinds, yards):
     sup = supports(lines, points)
     seen, fits = (pickle.loads((RAW / "power" / f).read_bytes()) for f in ("towers.pkl", "matches.pkl"))
     between = extra(sup, seen, fits, ground)
-    hooks(way, sup, yards)
+    say(hooks(way, sup, yards), "line ends got a gantry")
     near = {}
     for l in way.values():
         ks = [k for k in map(key, l["g"].coords) if k in sup]
@@ -223,6 +166,7 @@ def high(ground, kinds, yards):
         d = np.array([c * s["d"][0] + q * s["d"][1], c * s["d"][1] - q * s["d"][0]])
         de, dn = turned(d, b["side"], b["along"])
         out.append(b | dict(key=k, e=s["e"] + de, n=s["n"] + dn, d=d * b["flip"], kv=kv[k], pull=bool(b["pull"] or ends[k]), base=lidar[1] - GAUGE_ZERO if lidar and b["seen"] else None, mapped=s["kind"], line=s["line"]))
+    lacking(out)
     foot = ground([s["e"] for s in out], [s["n"] for s in out])
     for s, y in zip(out, foot):
         s["y"] = float(y)
@@ -232,7 +176,7 @@ def high(ground, kinds, yards):
         # Nobody can touch a wire from the ground, not even at supports whose points were few
         k = kinds[s["kind"]]
         s["height"] = max(s["height"], k.height - k.waist + 3.0, k.height + 7.5 - min(h[1] - (0 if s["pull"] else h[3]) for h in k.holds if h[4] == S.PHASE))
-    gantries(out, yards, kinds)
+    say("%d gantries as surveyed, %d drawn where the survey shows a row of points" % gantries(out, yards, kinds))
     say(len(out), "supports,", sum(s["seen"] for s in out), "measured")
     return out, way
 
@@ -305,7 +249,7 @@ def string_up(sup, way, kinds):
             q = slots(s, kinds[s["kind"]])
             if len(q) == 8:
                 mine = np.roll(use, 0 if dirs[k] > 0 else 3)
-                if one and s.get("gain") == READ:
+                if one and s.get("gain") == READ and len(s["strung"]) == 6:
                     mine = np.array(s["strung"]) > 0
                 elif one and s.get("turn") and len(s["strung"]) == 6 and use.sum() == 3:
                     # A tower that stands across its line has no left and right as the line sees it

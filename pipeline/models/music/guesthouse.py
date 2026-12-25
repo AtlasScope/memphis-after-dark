@@ -14,7 +14,7 @@ LOUVRE = dict(color=(26, 30, 31), mat=WOOD, grain=2.0)
 SHINGLE = dict(color=(58, 62, 68), mat=WOOD, grain=0.7)
 FLAT = dict(color=(178, 177, 172), mat=MATTE)
 PAVE = dict(color=(142, 131, 113), mat=CONCRETE)
-WINDOW_ = dict(w=1.5, h=1.8, lift=0.75, recess=0.14, mull=(0.5, 0.45), bar=0.045, frame=(214, 213, 207), glass=(26, 31, 36), blinds=0.35, use=HOTEL, level=0.0095, cool=0.05)
+WINDOW_ = dict(w=1.5, h=1.8, lift=0.75, recess=0.14, mull=(0.5, 0.45), bar=0.028, frame=(214, 213, 207), glass=(26, 31, 36), blinds=0.35, use=HOTEL, level=0.0095, cool=0.05)
 SHOPPY = dict(frame=(206, 204, 196), glass=(28, 30, 32), shop=True, use=HOTEL, level=0.0095, cool=0.0)
 Y = 27.6  # the forecourt
 # Eaves of the porches on the drive side, from north to south, in metres south and east of the middle of the front.
@@ -161,7 +161,7 @@ def ground_floor(S, F):
         hole = shapely.box(m - 1.9, 0.5, m + 1.9, 2.75).union(shapely.affinity.scale(shapely.Point(m, 3.15).buffer(1.9, quad_segs=8), 1, 0.92, origin=(m, 3.15)).intersection(shapely.box(0, 3.1, f.L, 9)))
         f.cut(gable_shape(f.L, -1.5, 4.25, ridge - 0.1), list(hole.geoms), 0.2, **ROCK)
         g = f.sub(0, f.L, -0.18)
-        g.pane(m - 1.9, m + 1.9, 0.5, 2.75, 0.0, (6, 3), bar=0.05, **SHOPPY)
+        g.pane(m - 1.9, m + 1.9, 0.5, 2.75, 0.0, (6, 3), bar=0.035, **SHOPPY)
         fan = shapely.affinity.scale(shapely.Point(m, 3.15).buffer(1.9, quad_segs=8), 1, 0.92, origin=(m, 3.15)).intersection(shapely.box(0, 3.1, f.L, 9))
         g.sheet(fan, 0.0, color=(40, 38, 34), mat=GLASS, light=0.0035, prog=WITH_LAMPS)
         rays = shapely.union_all([shapely.LineString([(m, 3.15), (m + 2.1 * np.cos(a), 3.15 + 2.0 * np.sin(a))]).buffer(0.035) for a in np.radians(np.arange(22.5, 180, 22.5))] + [shapely.Point(m, 3.15).buffer(0.95).boundary.buffer(0.035)]).intersection(fan)

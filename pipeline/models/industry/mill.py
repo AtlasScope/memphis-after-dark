@@ -1,4 +1,4 @@
-"""What is left of the great corn mill at the head of the island's port road, and the stiff-leg derrick up the bank from it.
+"""What is left of the great corn mill at the head of the island's port road, and the tanks of the terminal beside it.
 
 The mill closed in January 2015. A picture of October 2023 (USGS NAIP) still shows all of it; in the one of 10 June 2025 the
 mill house, the cookers and the bins are cleared away, and Sentinel-2 pictures show the shadow of the silos whole on 20 December
@@ -7,9 +7,10 @@ tank wagons and barges. So this is the site as it stood on 20 December 2026; hei
 """
 import numpy as np
 
+import derrick
 from island import pipeway
-from kit import CONC, Works, bars, boxes, level, shell, tubes
-from quay import RIVER, P, block, bridge, cell, float_, jib, lattice, truss, way
+from kit import Works, boxes, level, shell
+from quay import RIVER, block, bridge, cell, float_, lattice, truss
 
 PALE = (190, 184, 170)
 BRIGHT = (206, 206, 200)
@@ -98,64 +99,25 @@ def mill():
     # Brenntag's and Vertex's tanks at the west fence.
     for e, n, r in ((-7033, -6895, 6.7), (-7038, -6908, 6.7), (-7044, -6923, 6.8), (-7049, -6937, 6.8), (-7008, -6920, 10), (-7020, -6948, 10), (-7068, -6970, 7.6), (-7052, -6978, 7.8)):
         w.tank(e, n, r, 14.4 if n == -6978 else 11.9, "cone", rise=0.8, color=(206, 206, 198), girder=False)
-    for i in range(8):
-        w.tank(-7021 + i * 1.5, -6812 - i * 5.0, 2.4, 11, "cone", rise=0.5, color=(212, 214, 210), stair=False, girder=False)
-        w.tank(-7044 + i * 1.5, -6822 - i * 5.0, 2.4, 9.4, "cone", rise=0.5, color=(212, 214, 210), stair=False, girder=False)
+    # Its blending tanks stand in pairs; the map has the places, the laser the heights.
+    for e, n, k, h, east in ((-7018.7, -6809.1, 7, 10.6, 1.1), (-7040.7, -6819.7, 7, 9.4, 0.85), (-7049.3, -6840.3, 3, 11.2, 1.5)):
+        for i in range(k):
+            for s in (0, 1):
+                w.tank(e + i * east + s * -5.0 + 1.0, n - i * (4.75 if k > 3 else 5.3) - s * 1.2, 1.9, h, "cone", rise=0.5, color=(212, 214, 210), stair=False, girder=False)
+    for e, n, r, h in ((-7084.7, -6865.0, 1.8, 6), (-7088.2, -6870.2, 1.8, 6.4), (-7083.7, -6872.8, 1.8, 6), (-7091.0, -6876.2, 2.3, 7.6), (-7094.0, -6879.6, 1.2, 6.4), (-7099.9, -6894.7, 2.9, 7), (-7104.9, -6901.0, 1.8, 6),
+                       (-7104.1, -6907.2, 1.8, 7), (-7109.3, -6908.1, 1.8, 8), (-7107.3, -6917.0, 1.8, 8)):
+        w.tank(e, n, r, h, "cone", rise=0.4, color=(206, 206, 200), stair=False, girder=False)
+    w.drums(np.array([-7004.2, -6999.6, -6994.8, -6990.1, -6985.7, -6981.1]) + 0.6, np.array([-6889.6, -6891.4, -6893.2, -6895.1, -6896.7, -6898.6]), 17, 1.55, 24, 2.0, color=(196, 198, 194))
     w.hall([(-7013, -6806), (-6976, -6795), (-6968, -6845), (-6999, -6852)], 5.6, wall=(200, 200, 194), roof=(208, 210, 206), pitch=1.0, doors=4)
     # Whatever the city's list of buildings still has here is gone or stands above.
     w.plans.append([(-6970, -6945), (-6935, -6860), (-6850, -6815), (-6725, -6830), (-6700, -6960), (-6580, -6970), (-6640, -7150), (-6960, -7105)])
+    w.plans.append([(-6576, -7026), (-6534, -7026), (-6534, -7092), (-6576, -7092)])
+    w.plans += [[(-7060, -6802), (-7008, -6802), (-7003, -6852), (-7060, -6858)], [(-7112, -6862), (-7078, -6862), (-7078, -6875), (-7094, -6922), (-7112, -6922)], [(-7013, -6880), (-6974, -6892), (-6980, -6910), (-7014, -6896)]]
     w.place("corn-mill", "What is left of the corn mill", "Cargill closed the wet corn mill in January 2015. The mill house was cleared away by June 2025 and its silos, 42 metres high, fell in 2026, all but one tower. The corn oil refinery next to it works on.",
             "Closure as announced by the company in 2014. State from the aerial picture of June 2025 and from Sentinel-2 pictures of 20 December 2025 and 2026; heights from the 2017 laser survey. Machinery reconstructed.",
             [(-6960, -7100), (-6690, -7135), (-6690, -6990), (-6760, -6960), (-6725, -6850), (-6850, -6815), (-6965, -6940)], g + 40)
     return w
 
 
-def derrick():
-    """Barnhart's stiff-leg derrick: a mast held by two rigid legs instead of guy ropes, on a square of concrete by the water."""
-    w = Works("industry.derrick", -7640, -6690, mid=None, fine=600)
-    g = float(level(-7640, -6683))
-    yard = w.rect(-7640, -6683, 40, 40, 0.42)
-    w.slab(yard, 0.6, color=(150, 146, 138), sink=2.0)
-    m = np.array([-7640.0, -6687.0])
-    y = g + 0.6
-    # Mast, the two stiff legs with their sills, the boom out over the dock.
-    head = np.array([*m, y + 48.0])
-    jib(w, (*m, y + 1.5), head, 3.0, 0.7, color=(170, 142, 62), step=2.8)
-    d, o = way(0.42)
-    feet = [np.array([*(m + d * 26 + o * 15), y + 1.0]), np.array([*(m + d * 26 - o * 15), y + 1.0])]
-    for f in feet:
-        jib(w, f, head - (0, 0, 1.0), 2.4, 0.6, color=(170, 142, 62), step=2.8)
-        jib(w, (*m, y + 1.2), f, 1.8, 0.8, color=(186, 150, 40), step=2.8)
-        boxes(w.b, w.p(*f[:2], g + 1.2), (7, 2.8, 7), heading=0.42, color=CONC, mat=11)
-    boxes(w.b, w.p(*m, g + 1.0), (8, 2.2, 8), heading=0.42, color=CONC, mat=11)
-    aim = np.array([np.sin(3.5), np.cos(3.5)])
-    foot, tip = np.array([*(m + aim * 2.4), y + 2.4]), np.array([*(m + aim * 36), y + 62.0])
-    jib(w, foot, tip, 3.2, 0.5, color=(170, 142, 62), step=2.8)
-    hook = np.array([tip[0], tip[1], y + 30])
-    A = [head + (0, 0, 0.4), head + (0.4, 0, 0.4), head - (0.4, 0, -0.4)] + [tip + (x, 0, 0) for x in (-0.7, -0.25, 0.25, 0.7)]
-    C = [tip, tip, tip] + [hook + (x, 0, 0) for x in (-0.7, -0.25, 0.25, 0.7)]
-    tubes(w.b, P(w, A), P(w, C), 0.09, sides=4, color=(54, 52, 50), mat=1)
-    boxes(w.b, w.p(*hook), (2.6, 3.2, 1.0), color=(170, 142, 62))
-    boxes(w.b, w.p(*(m + d * 17), y + 2.2), (6.5, 4.0, 9.0), heading=0.42, color=(188, 188, 180))
-    for z in (0.35, 0.7):
-        q = foot + (tip - foot) * z
-        w.lamp(*q[:2], q[2] + 1, "led", 420)
-    w.lamp(*m, y + 20, "led", 1400)
-    # The landing in front of it and what waits to be lifted.
-    float_(w, (-7672, -6716), (-7628, -6728), 15, color=(140, 120, 106), house=(-14, 8, 6, 3, (206, 204, 196)), lamps=2)
-    for e, n, L, c in ((-7610, -6668, 14, (150, 152, 148)), (-7604, -6676, 9, (120, 90, 70)), (-7664, -6660, 11, (170, 172, 168))):
-        w.drums(np.array([e]), np.array([n]), L, 1.7, 24, 2.4, color=c)
-    for e, n in ((-7682, -6712), (-7615, -6732)):
-        cell(w, e, n, 3.6, 14.6)
-    boxes(w.f, w.p(*m, y + 24), (2, 46, 2), color=(150, 124, 40))
-    bars(w.f, P(w, foot), P(w, tip), 1.8, color=(150, 124, 40))
-    for f in feet:
-        bars(w.f, P(w, f), P(w, head), 1.2, color=(150, 124, 40))
-    w.place("ichabod", "Ichabod, the 1,250-ton derrick", "Built to lift reactor vessels on to barges when nuclear steelwork was made on this island, and run today by Barnhart Crane and Rigging for the heaviest loads that travel by river.",
-            "Position from OpenStreetMap and aerial pictures, height 70 metres from the FAA's obstacle file, capacity and name from the company. The history joins the company's page with a photograph in the University of Memphis archive and is likely, not certain. Lattice reconstructed.",
-            [(-7675, -6735), (-7605, -6735), (-7605, -6650), (-7675, -6650)], g + 70)
-    return w
-
-
 def build():
-    return [mill(), derrick()]
+    return [mill(), *derrick.build()]

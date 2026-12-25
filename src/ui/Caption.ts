@@ -151,7 +151,9 @@ export class Caption {
       setText(this.pace, !p ? 'Out of sight for now' : v ? `${figure(v)} miles an hour` : 'Not moving')
       const { beside } = this.host.session.rig
       this.seat.hidden = beside === null
-      setText(this.seat, beside ? 'Go behind it' : 'Sit beside it')
+      // Nobody sits beside people who are out for a walk.
+      const [behind, along] = f.channel === 'rhythm' ? ['Walk behind them', 'Walk beside them'] : ['Go behind it', 'Sit beside it']
+      setText(this.seat, beside ? behind : along)
     }
   }
 }

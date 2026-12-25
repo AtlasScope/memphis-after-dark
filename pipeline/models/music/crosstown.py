@@ -13,7 +13,7 @@ DEEP = dict(color=(130, 116, 98), mat=BRICK)  # spandrels, always a little in th
 TRIM = dict(color=(170, 160, 142), mat=STONE, grain=1.6)
 ROOF = dict(color=(178, 179, 176), mat=MATTE)
 BLACK = dict(color=(30, 32, 34), mat=METAL)
-STEEL = dict(bar=0.05, frame=(42, 47, 52), glass=(27, 34, 40), mirror=0.06, blinds=0.25)
+STEEL = dict(bar=0.033, frame=(42, 47, 52), glass=(27, 34, 40), mirror=0.06, blinds=0.25)
 FRONT = dict(bar=0.07, frame=(26, 28, 30), glass=(28, 30, 32), shop=True, use=SHOP, level=0.009, cool=0.15)
 FLOOR = (34.45 - 11.0) / 7  # floors three to nine
 R = 0.38  # how far windows and spandrels lie behind the piers

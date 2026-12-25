@@ -224,7 +224,7 @@ def lace(L, pitch=0.42):
 
 def opening(f, s, w, h0, h1, bars=True, trim=0.16, door=False, level=None):
     """Window or door in boarded walls: white surround, sash, and the white iron bars all windows here wear."""
-    f.pane(s - w / 2, s + w / 2, h0, h1, 0.012, (2 if door else 0, 0 if door else 2), bar=0.05, frame=WHITE["color"], glass=(34, 34, 34), blinds=0.25, **(WARM | ({"level": level} if level else {})))
+    f.pane(s - w / 2, s + w / 2, h0, h1, 0.012, (2 if door else 0, 0 if door else 2), bar=0.032, frame=WHITE["color"], glass=(34, 34, 34), blinds=0.25, **(WARM | ({"level": level} if level else {})))
     a, c = s - w / 2, s + w / 2
     f.blocks([(a - trim, a, h0, h1), (c, c + trim, h0, h1), (a - trim - 0.04, c + trim + 0.04, h1, h1 + trim)] + ([] if door else [(a - trim - 0.04, c + trim + 0.04, h0 - 0.12, h0)]), 0.05, 0.0, **WHITE)
     if bars:

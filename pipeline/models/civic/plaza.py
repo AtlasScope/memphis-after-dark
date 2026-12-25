@@ -10,7 +10,7 @@ finished and half of the southern one, the rest is drawn after its mirror image.
 import rasterio
 from rasterio.windows import from_bounds
 from scipy.interpolate import splev, splprep
-from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, median_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, maximum_filter, median_filter
 from shapely.geometry import LineString
 
 import common
@@ -40,12 +40,13 @@ class Ground:
     """Heights above the plaza's own zero, in its axes: the survey itself, and the paving's own level.
 
     The survey smears the edges of lawns, walls and stairs over the paving beside them. There the paving takes the level
-    of the open paving round about instead. raised: the outlines of everything that is not paving.
+    of the open paving round about, and rises only as far as the smear, which the terrain shows, would stand above it.
+    beds: what stands on the paving; beyond: what lies outside it.
     """
 
     CELL, U, V = 0.5, (-116.0, 96.0), (-122.0, 42.0)
 
-    def __init__(self, raised):
+    def __init__(self, beds, beyond):
         e, n = HOME["at"]
         frame = Frame(e, n, HOME.get("turn", -18.0))
         with rasterio.open(common.RAW / "ground" / "r0_1m.tif") as r:
@@ -57,11 +58,15 @@ class Ground:
         a, b = np.array(frame(1.0, 0.0), float) - x, np.array(frame(0.0, 1.0), float) - x
         c, r = t * (x[0] + a[0] * u + b[0] * v, x[1] + a[1] * u + b[1] * v)
         self.own = map_coordinates(z, [r - 0.5, c - 0.5], order=1, mode="nearest")
-        hidden = shapely.contains_xy(raised, u, v)
+        hidden = shapely.contains_xy(shapely.union_all([beds.buffer(1.2), beyond]), u, v)
         level = self.own[tuple(distance_transform_edt(hidden, return_distances=False, return_indices=True))]
         for _ in range(160):
             level = np.where(hidden, gaussian_filter(level, 3.0), self.own)
-        self.level = gaussian_filter(level, 1.6)
+        level = gaussian_filter(level, 1.6)
+        covered = shapely.contains_xy(beds.buffer(-0.1), u, v)
+        smear = maximum_filter(np.where(covered, 0, np.clip(self.own - level, 0, 0.3)), 3)
+        smear = smear[tuple(distance_transform_edt(covered, return_distances=False, return_indices=True))]
+        self.level = level + gaussian_filter(smear, 0.8)
 
     def at(self, z, u, v):
         return float(map_coordinates(z, [[(u - self.U[0]) / self.CELL], [(v - self.V[0]) / self.CELL]], order=1, mode="nearest")[0])
@@ -90,7 +95,7 @@ def paving(m, land, height, u0, v0, step=STEP, wide=0.34, sheer=None):
             k = wide / 2
             for shape, color, size in ((box(u + k, v + k, u + step - k, v + step - k), PAVER, (slab, slab)), (box(u - k, v + k, u + k, v + step - k), BAND, (wide, strip)), (box(u - k, v - k, u + step - k, v + k), BAND, (strip, wide))):
                 q = shape.intersection(land)
-                if q.area > 0.05:
+                if q.area > 0.004:
                     tone = 1.0 if color is BAND else 0.95 + 0.1 * ((i * 7 + j * 13 + i * j) % 5) / 4
                     lid(m, q, h, slabs=(shape.bounds[:2], size), color=tuple(c * tone for c in color), mat=CONCRETE)
     for g in getattr(land, "geoms", [land]):
@@ -273,11 +278,11 @@ def build(m, f):
     beds = [(grow(ring, 0.4), top) for ring, top in beds]
     green = shapely.union_all([Polygon(b[0]).buffer(-0.1, join_style="mitre") for b in beds])
     troughs = [(-15.25, -46.5, -11.2, -23.0), (-15.25, -92.0, -11.2, -68.5)]
-    raised = [Polygon(ring).buffer(1.2) for ring, _ in beds] + [box(*r).buffer(1.2) for r in troughs]
+    troughed = shapely.union_all([green, *[box(*r) for r in troughs]])
     # Beyond the paving: the wall above Adams Avenue and Front Street, the fountain, City Hall, the sunken court, the lawn
     # and the hedge in the east, the planted strip before the county's podium.
-    raised += [box(*r) for r in ((-130, -130, 100, -109.6), (-130, -130, -103.4, 50), (-109, -12, -92, 7), (-90, -94, -54.5, -20.5), (9.4, -130, 100, -66.4), (35, -130, 100, -58.4), (53.2, -70, 100, -2.4), (57.4, -10, 100, 50), (53.4, 2.2, 100, 50), (30.5, 11.4, 100, 50))]
-    height = Ground(shapely.union_all(raised))
+    beyond = [(-130, -130, 100, -109.6), (-130, -130, -103.4, 50), (-109, -12, -92, 7), (-90, -94, -54.5, -20.5), (9.4, -130, 100, -66.4), (35, -130, 100, -58.4), (53.2, -70, 100, -2.4), (57.4, -10, 100, 50), (53.4, 2.2, 100, 50), (30.5, 11.4, 100, 50)]
+    height = Ground(troughed, shapely.union_all([box(*r) for r in beyond]))
     h = lambda u, v: height(u, v) + LIFT
     for ring, top in beds:
         lawn(m, ring, top, GRANITE if ring[0][0] < 0 else KERB)

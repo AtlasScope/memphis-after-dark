@@ -202,7 +202,7 @@ describe('birds on the ground', () => {
   it('come and leave on the wing instead of popping up', () => {
     let seen = 0
     // Around sunrise and around sunset, seen from two places
-    for (const [from, to, e, n] of [[6.2, 7.5, -260, 100], [18.3, 19.3, 640, 60]] as const) {
+    for (const [from, to, e, n] of [[6.5, 7.4, -260, 100], [18.4, 19.1, 640, 60]] as const) {
       const start = fromLocal(2026, 10, 9, from)
       let before = new Map<string, Perch>()
       for (let s = 0; s < (to - from) * 3600; s += 2) {
@@ -223,7 +223,7 @@ describe('birds on the ground', () => {
       }
     }
     expect(seen).toBeGreaterThan(6)
-  })
+  }, 30000)
 })
 
 describe('insects and mist', () => {

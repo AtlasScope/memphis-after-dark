@@ -62,6 +62,8 @@ export interface Person {
   group: number
   /** The ground there is drawn from a coarser survey: the page puts the feet on it. */
   loose: boolean
+  /** The seed of whoever leads this dog: both step aside together. */
+  heels?: number
 }
 
 /** Seconds in which somebody turns round at the end of a way or sits down. */

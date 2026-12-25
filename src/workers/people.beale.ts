@@ -213,7 +213,7 @@ export class Beale {
           }
         }
       }
-      for (let round = 0; round < 3; round++) for (let s = 1; s < n - 1; s++) l.d[s] = (next[s - 1]! + 2 * next[s]! + next[s + 1]!) / 4, next[s] = l.d[s]!
+      for (let round = 0; round < 3; round++) for (let s = 1; s < n - 1; s++) l.d[s] = next[s] = (next[s - 1]! + 2 * next[s]! + next[s + 1]!) / 4
     }
     // Knots wherever there is room between lines, doorways, walls and posts
     const sites: Site[] = []

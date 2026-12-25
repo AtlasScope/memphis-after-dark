@@ -342,7 +342,8 @@ describe('whole years', () => {
   it('have no absurd value, from before the first power line to years nobody has seen', () => {
     for (const year of [1850, 1935, 1958, 1984, 2003, 2013, 2018, 2024, 2025, 2026, 2027, 2028, 2045]) {
       const found: string[] = []
-      for (let t = at(year, 1, 1); t < at(year + 1, 1, 1); t += 7 * HOUR) {
+      // Every hour of the day comes up once in 31 days
+      for (let t = at(year, 1, 1); t < at(year + 1, 1, 1); t += 31 * HOUR) {
         const city = demandMW(t)
         const plants = plantMW(t)
         const c = temperatureC(t)

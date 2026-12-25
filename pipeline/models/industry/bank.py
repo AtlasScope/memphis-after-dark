@@ -16,6 +16,13 @@ def terminals():
     w = Works("industry.bank", -1640, -2700, mid=None, fine=600)
     farm(w, (-1700, -2850, -1290, -2590))
     farm(w, (-1680, -3300, -1510, -3160), skip=((-1650, -3170),))
+    white, rusty = (212, 212, 204), (138, 98, 80)
+    for e, n, r, h, roof, top_ in ((-1336.7, -2715.8, 9.1, 15.2, "cone", white), (-1421.8, -2818.6, 10.1, 12.2, "cone", white), (-1392.7, -2809.5, 6.7, 12.6, "open", white), (-1361.9, -2810.2, 7.3, 9.5, "cone", rusty),
+                                   (-1381.1, -2835.8, 4.9, 11.8, "open", rusty), (-1358.8, -2836.6, 4.4, 12.2, "cone", white), (-1334.1, -2819.4, 2.2, 10.8, "cone", white), (-1340.7, -2819.4, 2.3, 10.8, "cone", white)):
+        w.tank(e, n, r, h, roof, float_=h * 0.4 if roof == "open" else None, color=white, top_color=top_, stair=r > 4 or None, girder=r > 4)
+    for e, n, h in ((-1704.7, -2718.6, 6.4), (-1699.8, -2719.6, 5.6), (-1704.5, -2725.5, 7.0), (-1694.9, -2725.3, 5.6), (-1690.6, -2726.5, 5.6), (-1705.4, -2733.7, 5.8), (-1707.2, -2740.4, 7.0), (-1708.1, -2747.7, 7.0)):
+        w.tank(e, n, 1.8, h, "cone", rise=0.4, color=white, stair=False, girder=False)
+    w.plans.append([(-1536, -2470), (-1474, -2470), (-1474, -2514), (-1536, -2514)])  # small tanks that stood under the bluff
     w.tank(-1649, -3170, 12.2, 15.4, "open", float_=4.5, color=(214, 214, 206), top_color=(196, 196, 188))
     # Pipes: over the road on a bridge, down to three landings in the river.
     w.rack([(-1655, -2612), (-1606, -2622), (-1606, -2645), (-1528, -2665)], 3.2, (6.0, 8.0), lamps=24, trays=1)

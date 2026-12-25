@@ -21,7 +21,7 @@ import {
 import { belongs, G, globals, SURFACE, type U } from '../render/globals'
 import type { ChannelId } from '../city/types'
 import { castShadow, LAYER_REFLECT } from '../render/Shadows'
-import { partsAbove, type MeshData } from '../workers/meshes.decode'
+import { CELLS, partsAbove, type MeshData } from '../workers/meshes.decode'
 import type { Context } from './World'
 import vert from '../render/shaders/solid.vert.glsl?raw'
 import frag from '../render/shaders/solid.frag.glsl?raw'
@@ -74,6 +74,7 @@ function materials(d: MeshData, ctx: Context, o: SolidOptions, instanced: boolea
   const uniforms: Record<string, { value: unknown }> = {
     ...globals(...SURFACE, 'uBendCenter', 'uLampOn', 'uSeason'),
     uQuant: quant,
+    uCell: { value: 0 },
     uGround: { value: o.ground ?? 0 },
     ...belongs(o.channel),
     uShow: o.show ?? { value: new Vector4(1, 1, 1, 1) },
@@ -103,7 +104,7 @@ function materials(d: MeshData, ctx: Context, o: SolidOptions, instanced: boolea
       vertexShader: depthVert,
       fragmentShader: DEPTH_FRAG,
       defines: instanced ? { INSTANCED: 1 } : {},
-      uniforms: { uQuant: quant },
+      uniforms: { uQuant: quant, uCell: { value: 0 } },
       side: DoubleSide,
     }),
   }
@@ -111,16 +112,30 @@ function materials(d: MeshData, ctx: Context, o: SolidOptions, instanced: boolea
 
 const place = new Vector3()
 
-/** Leaves out the parts that are smaller than a pixel of the picture, of the mirror on the river or of the shadow map. */
+/**
+ * Leaves out the parts that are smaller than a pixel of the picture, of the mirror on the river or of the shadow map, and
+ * gathers corners that such a pixel cannot tell apart.
+ */
 function dropTiny(mesh: Mesh, d: MeshData): void {
-  const { steps } = d
+  const { steps, far } = d
   if (!steps) return
   const [x, y, z, radius] = d.sphere
+  const material = mesh.material as ShaderMaterial
   mesh.onBeforeRender = (renderer, _scene, camera) => {
     let tiny: number
-    if (camera instanceof OrthographicCamera) tiny = (camera.top - camera.bottom) / renderer.getRenderTarget()!.height
-    else tiny = Math.max(0, place.set(x, y, z).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position) - radius) * G.uPixel.value
-    mesh.geometry.setDrawRange(0, partsAbove(steps, tiny))
+    let cell: number
+    if (camera instanceof OrthographicCamera) cell = tiny = (camera.top - camera.bottom) / renderer.getRenderTarget()!.height
+    else {
+      tiny = Math.max(0, place.set(x, y, z).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position) - radius) * G.uPixel.value
+      // A corner moves by half a cell at most, which must not be seen.
+      cell = tiny * 0.75
+    }
+    let k = -1
+    if (far) while (k + 1 < CELLS.length && CELLS[k + 1]! <= cell) k++
+    if (k < 0) mesh.geometry.setDrawRange(0, partsAbove(steps, tiny))
+    else mesh.geometry.setDrawRange(far!.starts[k]!, far!.starts[k + 1]! - far!.starts[k]!)
+    material.uniforms['uCell']!.value = k < 0 ? 0 : far!.unit << k
+    material.uniformsNeedUpdate = true
   }
 }
 
@@ -128,6 +143,7 @@ function dropTiny(mesh: Mesh, d: MeshData): void {
 export function solidMesh(d: MeshData, ctx: Context, o: SolidOptions = {}): Mesh {
   const g = new BufferGeometry()
   fill(g, d)
+  if (d.far) g.setIndex(new BufferAttribute(d.far.index, 1))
   const m = materials(d, ctx, o, false)
   const mesh = new Mesh(g, m.main)
   mesh.name = d.name

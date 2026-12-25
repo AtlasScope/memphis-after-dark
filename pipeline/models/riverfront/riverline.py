@@ -12,7 +12,7 @@ from .kit import *
 from .plants import leafy, mound
 
 CENTER = (941.8, 733.5, -18.4)
-TAN_WALL, COPING, ROOF_BROWN = (178, 150, 114), (190, 168, 136), (122, 100, 86)
+TAN_WALL, COPING, ROOF_BROWN = (160, 140, 115), (174, 158, 134), (116, 98, 87)
 ROOF, CROWN = 58.6, 64.0
 wall = dict(color=TAN_WALL, mat=CONCRETE)
 
@@ -34,7 +34,7 @@ SLOT = [(-18.6, 0.8), (-18.6, 1.9), (-15.7, 1.9), (-15.7, -0.2), (-13.4, -2.6)]
 
 def tower(b):
     """Fourteen unbroken ribbons of windows, drawn round the cut corners, with curtains behind nearly all of them."""
-    ribbon_ = b.glazing(3.2, 3.0, 3.2, 1.42, lift=0.05, recess=0.22, mull=(1.0667, 0), bar=0.035, frame=(58, 54, 48), glass=(94, 88, 76), mirror=0.22, blinds=0.22, level=0.009, cool=0.0, use=HOTEL)
+    ribbon_ = b.glazing(3.2, 3.0, 3.2, 1.42, lift=0.05, recess=0.22, mull=(1.0667, 0), bar=0.035, frame=(52, 49, 44), glass=(64, 62, 54), mirror=0.14, blinds=0.12, level=0.009, cool=0.0, use=HOTEL)
     slot = b.glazing(1.7, 3.0, 1.62, 2.9, mirror=0.55, blinds=0.0, recess=0.3, frame=(44, 44, 46), glass=(26, 28, 32), level=0.004, use=HOTEL)
     base, head = 5.5, 57.3
     n = len(TOWER)
@@ -55,7 +55,7 @@ def tower(b):
             face(b, p, q, base, top, **wall)
         else:
             side(p, q, top)
-    under(b, Polygon(SLOT), head, color=(150, 126, 96), mat=CONCRETE, ao=0.6)
+    under(b, Polygon(SLOT), head, color=(140, 122, 100), mat=CONCRETE, ao=0.6)
     face(b, SLOT[0], SLOT[1], base, head, **(wall | dict(ao=0.8)))
     face(b, SLOT[1], SLOT[2], base, head, part=slot, color=(44, 44, 46), mat=PAINT, ao=0.7)
     face(b, SLOT[2], SLOT[3], base, head, part=slot, color=(44, 44, 46), mat=PAINT, ao=0.8)
@@ -70,10 +70,10 @@ def tower(b):
     beyond = Polygon(TOWER).difference(Polygon(DECK).buffer(0))
     for g in getattr(beyond, "geoms", [beyond]):
         if g.area > 0.05:
-            under(b, g, base, color=(150, 132, 106), mat=CONCRETE, ao=0.6)
+            under(b, g, base, color=(140, 126, 106), mat=CONCRETE, ao=0.6)
     stand = Polygon(TOWER).buffer(-0.7, join_style="mitre").difference(Polygon(DECK).buffer(-1.5, join_style="mitre"))
     stand = max(getattr(stand, "geoms", [stand]), key=lambda g: g.area)
-    walls(b, np.asarray(stand.exterior.coords)[:-1], -1.0, base, color=(172, 152, 122), mat=CONCRETE, ao=0.75)
+    walls(b, np.asarray(stand.exterior.coords)[:-1], -1.0, base, color=(156, 142, 120), mat=CONCRETE, ao=0.75)
     # Roof of the western part, then the screen wall that stands higher round the rest.
     low = Polygon(TOWER).buffer(-0.4, join_style="mitre").difference(Polygon(RAISED))
     floor(b, low, ROOF, color=ROOF_BROWN, mat=MATTE, ao=0.85)
@@ -97,7 +97,7 @@ def tower(b):
         b.box((u, ROOF + 2.7, -12.6), (4.4, 5.4, 5.6), color=(182, 184, 184), mat=PAINT)
         b.lathe([(1.7, ROOF + 5.4), (1.7, ROOF + 6.0), (0.0, ROOF + 5.9)], (u, 0, -12.6), sides=14, color=(120, 124, 126), mat=PAINT)
     for u, v, w, d in ((22.0, 5.4, 6.0, 4.2), (23.4, 11.4, 3.4, 7.8)):
-        b.box((u, ROOF + 2.4, -v), (w, 4.8, d), color=(198, 176, 142), mat=CONCRETE)
+        b.box((u, ROOF + 2.4, -v), (w, 4.8, d), color=(176, 160, 136), mat=CONCRETE)
     equipment(b, [(-35, 3), (-20, 3), (-20, 21), (-35, 21)], ROOF, seed=11, density=2.0, big=False)
     mast(b, (-22.5, 14), ROOF, 7.0)
     mast(b, (-24.8, 15), ROOF, 5.5)
@@ -113,19 +113,19 @@ def podium(b, fine):
     deck = ccw(DECK)
     shape = Polygon(DECK).buffer(0)
     walls(b, deck, 2.9, 6.3, **wall)
-    under(b, shape, 2.9, color=(168, 150, 122), mat=CONCRETE, ao=0.45, light=0.002, prog=WITH_POWER)
-    floor(b, shape.buffer(-0.4, join_style="mitre"), 5.45, color=(196, 174, 140), mat=CONCRETE)
+    under(b, shape, 2.9, color=(154, 140, 118), mat=CONCRETE, ao=0.45, light=0.002, prog=WITH_POWER)
+    floor(b, shape.buffer(-0.4, join_style="mitre"), 5.45, color=(176, 160, 136), mat=CONCRETE)
     floor(b, shape.buffer(0.05, join_style="mitre").difference(shape.buffer(-0.4, join_style="mitre")), 6.32, color=COPING, mat=CONCRETE)
     inner = grow(deck, -0.4)
     for p, q in zip(inner, np.roll(inner, -1, 0)):
         face(b, q, p, 5.45, 6.32, **(wall | dict(ao=0.8)))
     room = ccw(np.asarray(shape.buffer(-4.2, join_style="mitre").exterior.coords)[:-1])
     for p, q in zip(room, np.roll(room, -1, 0)):
-        glass_hall(b, p, q, -1.0, 2.9, (1.15, 0), 0.016, (110, 96, 78), mat=CONCRETE, mirror=0.25, cool=0.0, frame=(50, 46, 42), glass=(28, 26, 24))
+        glass_hall(b, p, q, -1.0, 2.9, (1.15, 0), 0.016, (102, 92, 78), mat=CONCRETE, mirror=0.25, cool=0.0, frame=(50, 46, 42), glass=(28, 26, 24))
     line = shape.buffer(-1.0, join_style="mitre").exterior
     for s in np.arange(0, line.length, 7.2):
         p = line.interpolate(s)
-        b.lathe([(0.52, -1.0), (0.52, 2.9)], (p.x, 0, -p.y), sides=14, color=(202, 178, 142), mat=CONCRETE, ao=0.8)
+        b.lathe([(0.52, -1.0), (0.52, 2.9)], (p.x, 0, -p.y), sides=14, color=(176, 158, 132), mat=CONCRETE, ao=0.8)
     outer = grow(deck, -0.15)
     railing(fine, [(*outer[i], 6.32) for i in range(0, 3)], h=0.5, post=2.4, kind="rails", color=(70, 64, 58))
 
@@ -134,11 +134,11 @@ def terrace(b, fine):
     """The deck across Main Street that once linked the hotel with the convention centre."""
     r = ccw(TERRACE)
     walls(b, r, 7.4, 11.0, **wall)
-    under(b, Polygon(TERRACE), 7.4, color=(176, 156, 126), mat=CONCRETE, ao=0.5)
+    under(b, Polygon(TERRACE), 7.4, color=(158, 144, 122), mat=CONCRETE, ao=0.5)
     floor(b, Polygon(TERRACE).buffer(-0.4, join_style="mitre"), 10.75, color=(150, 128, 108), mat=CONCRETE)
     floor(b, Polygon(TERRACE).difference(Polygon(TERRACE).buffer(-0.4, join_style="mitre")), 11.02, color=COPING, mat=CONCRETE)
     for u, v in ((-58.0, 4.4), (-58.0, 11.4), (-43.0, 4.0), (-43.0, 15.6)):
-        b.lathe([(0.75, -1.0), (0.75, 7.4)], (u, 0, -v), sides=16, color=(200, 176, 140), mat=CONCRETE)
+        b.lathe([(0.75, -1.0), (0.75, 7.4)], (u, 0, -v), sides=16, color=(176, 158, 132), mat=CONCRETE)
     pts = [(*p, 11.02) for p in grow(r, -0.2)]
     railing(fine, pts + pts[:1], h=0.75, post=2.2, kind="rails", color=(58, 54, 50))
 
@@ -158,7 +158,7 @@ def lobby(b):
 
 def slab_north(b):
     """The pale slab: ribbon windows on both long sides, blank ends, a taller stair end with small square windows."""
-    pale = dict(color=(206, 192, 188), mat=CONCRETE)
+    pale = dict(color=(202, 195, 187), mat=CONCRETE)
     white = dict(color=(222, 218, 212), mat=CONCRETE)
     band_ = b.glazing(3.0, 3.4, 2.98, 1.75, recess=0.3, mull=(1.5, 0), bar=0.05, frame=(80, 78, 78), glass=(40, 42, 46), mirror=0.3, blinds=0.45, level=0.0085, cool=0.1, use=HOTEL)
     small = b.glazing(4.2, 3.4, 1.0, 1.1, recess=0.25, frame=(90, 88, 88), glass=(36, 38, 42), mirror=0.3, blinds=0.2, level=0.008, use=HOTEL)
@@ -176,7 +176,7 @@ def slab_north(b):
     face(b, (u0, v0), (u1, v0), -1.0, 48.0, **pale)
     face(b, (u1, m), (u0, m), 42.4, 48.0, **pale)
     flat_roof(b, rect(u0, m, u1, v1), 42.4, parapet=0.9, color=(214, 212, 206), wall=(222, 218, 212), wall_mat=CONCRETE, coping=(226, 224, 218))
-    flat_roof(b, rect(u0, v0, u1, m), 47.4, parapet=0.8, color=(222, 220, 214), wall=(206, 192, 188), wall_mat=CONCRETE, coping=(226, 224, 218))
+    flat_roof(b, rect(u0, v0, u1, m), 47.4, parapet=0.8, color=(222, 220, 214), wall=(202, 195, 187), wall_mat=CONCRETE, coping=(226, 224, 218))
     b.box((-26.2, 44.9, -43.0), (4.6, 5.0, 8.4), color=(196, 188, 180), mat=PAINT)
     for u in (-31.0, -23.6):
         b.box((u, 43.4, -47.0), (0.3, 2.0, 21.0), color=(200, 198, 192), mat=PAINT)

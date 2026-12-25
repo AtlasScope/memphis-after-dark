@@ -39,8 +39,8 @@ const PAINT: Partial<Record<CarType, Shares>> = {
   coil: [['coil-black', 0.62], ['coil-blue', 0.38]],
 }
 const COAL: Shares = [['coal-steel', 0.72], ['coal-black', 0.18], ['coal-red', 0.1]]
-/** Domestic boxes are 53 feet long and mostly white, the ones from the sea 40 feet and of every colour. */
-const LONG: Shares = [['box-white', 0.27], ['box-white2', 0.2], ['box-white3', 0.13], ['box-orange', 0.12], ['box-blue', 0.09], ['box-navy', 0.07], ['box-rust', 0.06], ['box-grey', 0.06]]
+/** Domestic boxes are 53 feet long, two of three white and the rest green, blue or orange; the ones from the sea have 40 feet and every colour. */
+const LONG: Shares = [['box-white', 0.3], ['box-white2', 0.21], ['box-white3', 0.14], ['box-green', 0.1], ['box-blue', 0.09], ['box-orange', 0.08], ['box-navy', 0.04], ['box-grey', 0.04]]
 const SHORT: Shares = [['box-blue', 0.15], ['box-rust', 0.16], ['box-green', 0.13], ['box-sky', 0.12], ['box-orange', 0.1], ['box-grey', 0.1], ['box-white', 0.08], ['box-brown', 0.05], ['box-magenta', 0.05], ['box-sand', 0.03], ['box-teal', 0.03]]
 
 /** Heights above the rail where they are not those of most cars. */

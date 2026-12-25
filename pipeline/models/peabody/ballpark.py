@@ -76,7 +76,12 @@ BASE = 27.43
 MOUND = HOME + (F1 + F3) / np.sqrt(2) * 18.44
 SQUARE = 6.1  # width of the mower's stripes
 DIRT = {"color": (156, 116, 90)}
-WALLS = [(-49.1, 47.1), (-47.6, 55.7), (-42.0, 59.4), (-40.3, 78.9), (10.6, 79.6), (13.1, 78.8), (21.4, 72.3), (38.6, 72.0), (42.4, 69.6), (63.0, 46.5), (63.0, 39.9), (63.7, 20.3), (64.6, 14.4), (61.2, 8.0), (57.9, -11.8), (55.6, -22.6), (52.6, -27.6), (48.0, -31.2), (39.5, -34.3)]
+# Corners of the wall round the outfield, from the left-field end of the seats to the right-field end, and the height of its
+# top from each corner to the next. Where it holds back a lawn the top climbs with the grass.
+WALLS = [(-49.1, 47.1), (-47.9, 46.9), (-46.4, 55.4), (-41.1, 58.9), (-40.8, 62.9), (-40.5, 66.4), (-40.2, 69.4), (-39.9, 73.4), (-39.5, 78.1), (10.6, 79.6), (13.1, 78.8), (21.4, 72.3), (38.6, 72.0), (42.4, 69.6),
+         (63.0, 46.5), (63.0, 39.9), (63.7, 20.3), (64.6, 14.4), (61.2, 8.0), (57.9, -11.8), (55.6, -22.6), (52.6, -27.6), (48.0, -31.2), (39.5, -34.3)]
+TOPS = [(-1.4, -1.4), (-1.4, -1.4), (-1.4, -1.4), (-1.4, -1.0), (-1.0, -0.5), (-0.5, 0.35), (0.35, 1.0), (1.0, 2.25), (2.25, 2.1), (2.1, 2.1), (2.1, -0.1), (-0.1, -0.1), (-0.1, -0.1),
+        (-0.1, -0.1), (-0.1, -0.1), (-0.2, -0.3), (-0.3, -0.3), (-0.4, -0.4), (-0.4, -0.4), (-0.4, -0.5), (-0.5, -0.6), (-0.7, -0.8), (-0.8, -1.2)]
 
 
 def along(s, t):
@@ -147,21 +152,55 @@ def field(S):
         b.flat([up(q, 1.0), up(p, 1.0), up(p, 12.3), up(q, 12.3)], [(0, 1, 2, 3), (3, 2, 1, 0)], color=(210, 170, 40), mat=LATTICE)
 
 
+# Heights of the grass banks above the park's zero: first post, then rows to the north, four metres apart both ways. Posts
+# beyond the wall go on with the slope, so that the grass meets the wall at the right height.
+LEFT_BANK = ((-68, 44), [(1.8, 1.0, 0.1, -0.8, -1.6, -2.3, -2.6, -2.8), (2.1, 1.2, 0.4, -0.5, -1.4, -2.0, -2.5, -2.8), (2.3, 1.5, 0.5, -0.4, -1.3, -2.0, -2.5, -2.8), (2.3, 1.6, 0.7, -0.3, -1.1, -1.8, -2.3, -2.6),
+                         (2.3, 2.0, 0.9, 0.0, -0.7, -1.4, -1.8, -2.1), (2.3, 2.2, 1.3, 0.6, -0.1, -0.8, -1.2, -1.4), (2.3, 2.3, 2.1, 1.2, 0.6, 0.0, -0.3, -0.4), (2.3, 2.3, 2.3, 2.0, 1.4, 0.8, 0.6, 0.6),
+                         (2.3, 2.3, 2.3, 2.3, 2.1, 1.7, 1.6, 1.6), (2.3, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3)])
+RIGHT_BANK = ((36, -56), [(1.7, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3), (1.4, 2.1, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3, 2.3), (0.9, 1.1, 1.4, 1.6, 1.9, 2.3, 2.3, 2.3, 2.3, 2.3), (0.0, 0.2, 0.4, 0.6, 1.0, 1.5, 2.3, 2.3, 2.3, 2.3),
+                          (-0.9, -0.7, -0.5, -0.2, 0.2, 0.7, 1.4, 2.3, 2.3, 2.3), (-1.7, -1.5, -1.2, -0.9, -0.5, 0.0, 0.7, 1.5, 2.3, 2.3), (-2.4, -2.1, -1.8, -1.4, -1.0, -0.5, 0.2, 0.9, 1.9, 2.3), (-2.7, -2.5, -2.2, -1.8, -1.3, -0.8, -0.2, 0.6, 1.5, 2.3),
+                          (-2.8, -2.6, -2.4, -2.0, -1.5, -1.0, -0.4, 0.3, 1.2, 2.3), (-2.8, -2.6, -2.4, -2.1, -1.7, -1.2, -0.7, 0.0, 0.9, 2.3)])
+
+
+def inset(line, d):
+    """The line moved d metres to its right, corners mitred."""
+    line = np.asarray(line, float)
+    t = np.diff(line, axis=0)
+    n = np.stack([t[:, 1], -t[:, 0]], 1) / np.linalg.norm(t, axis=1)[:, None]
+    a, c = np.vstack([n[:1], n]), np.vstack([n, n[-1:]])
+    return line + (a + c) / (1 + (a * c).sum(1))[:, None] * d
+
+
+def posts(table):
+    """Heights between the posts of a table, for Site.carpet."""
+    (u0, v0), rows = table[0], np.array(table[1])
+
+    def level(p):
+        x, y = np.clip((p[:, 0] - u0) / 4, 0, rows.shape[1] - 1.001), np.clip((p[:, 1] - v0) / 4, 0, rows.shape[0] - 1.001)
+        i, j = x.astype(int), y.astype(int)
+        s, t = x - i, y - j
+        return (rows[j, i] * (1 - s) + rows[j, i + 1] * s) * (1 - t) + (rows[j + 1, i] * (1 - s) + rows[j + 1, i + 1] * s) * t
+
+    return level
+
+
 def outfield(S):
     b, d = S.b, S.d
     pad = {"color": (26, 54, 42), "mat": PAINT}
-    tops = {0: -0.8, 3: 1.9, 4: 1.9, 5: 1.6, 6: 0.2, 7: 0.2, 8: 0.2, 9: 0.2, 10: 0.2, 11: 0.2, 12: -0.4}
-    line = WALLS
-    for i, (p, q) in enumerate(zip(line, line[1:])):
-        top = tops.get(i, -0.7)
-        f = S.face(q, p)  # seen from the field
-        f.plane(LOW, top, out=0.0, **pad)
-        S.face(p, q).plane(LOW, top, out=0.15, **pad)
-        lid(b, Polygon([p, q, S.face(p, q).p(f.n, 0.15), S.face(p, q).p(0, 0.15)]), top, color=(196, 164, 44) if i > 2 else pad["color"], mat=PAINT)
-    for i, s, words in ((3, 0.12, "319"), (3, 0.62, "360"), (8, 0.35, "400"), (10, 0.3, "373"), (15, 0.5, "322")):
-        f = S.face(line[i + 1], line[i])
-        y = tops.get(i, -0.7) - 1.5
-        f.text(f.n * (1 - s), y, words, 0.85, 0.03, font="oswald", weight=600, depth=0.02, color=(226, 190, 52))
+    face = inset(WALLS, 0.15)
+    for p, q, p1, q1, (h0, h1) in zip(WALLS, WALLS[1:], face, face[1:], TOPS):
+        f, g = S.face(p1, q1), S.face(q, p)  # the side towards the field, the back
+        f.poly(Polygon([(0, LOW), (f.n, LOW), (f.n, h1), (0, h0)]), **pad)
+        g.poly(Polygon([(0, LOW), (g.n, LOW), (g.n, h0), (0, h1)]), **pad)
+        run = f.n > 9 and h0 > -0.35  # what a ball has to clear carries a yellow line
+        b.flat([up(p, h0), up(p1, h0), up(q1, h1), up(q, h1)], [(0, 1, 2, 3)], color=(196, 164, 44) if run else pad["color"], mat=PAINT)
+        if run:
+            f.poly(Polygon([(0, h0 - 0.13), (f.n, h1 - 0.13), (f.n, h1), (0, h0)]), out=0.01, b=d, color=(196, 164, 44), mat=PAINT)
+        for s in np.arange(2.44, f.n - 0.6, 2.44):  # joints of the padding
+            f.block(s - 0.02, s + 0.02, FIELD + 0.1, h0 + (h1 - h0) * s / f.n - 0.14, 0.015, 0.0, "lrtb", b=d, color=(10, 24, 19), mat=PAINT)
+    for i, share, words in ((8, 0.12, "319"), (8, 0.62, "360"), (13, 0.35, "400"), (15, 0.3, "373"), (19, 0.84, "322")):
+        f = S.face(face[i], face[i + 1])
+        f.text(f.n * share, max(TOPS[i]) - 1.2, words, 0.85, 0.03, font="oswald", weight=600, depth=0.02, color=(226, 190, 52))
     # The low wall in front of the seats, dugouts, and the net behind the plate
     tier(b, 0, END, [(0.0, LOW), (0.0, -0.85), (0.25, -0.85)], **pad)
     for f in dugouts(S):
@@ -170,27 +209,39 @@ def outfield(S):
         f.rails([-2.2], 0.08, 0.05, b=d, color=(150, 156, 156), mat=METAL)
         f.ribs(np.arange(1.2, f.n, 2.4), -3.1, -0.95, 0.12, 0.08, b=d, color=GREEN, mat=PAINT)
         f.block(0.4, f.n - 0.4, -2.9, -2.45, 0.04, 0.0, b=d, color=(150, 110, 70), mat=WOOD)
-    # Lawns at both ends of the seats
+    # Grass banks at both ends of the seats, their heights read from the lidar every four metres
     lawn = {"color": (70, 100, 50), "mat": TURF}
-    left = [(-49.4, 45.0), (-47.8, 55.7), (-42.3, 59.6), (-41.2, 76.2), (-50.2, 76.4), (-63.5, 64.6), (-66.5, 48.3)]
-    b.flat([up(p, y) for p, y in zip(left, (-0.75, -0.75, -0.65, -0.3, 0.5, 2.35, 2.35))], [(0, 1, 2, 6), (2, 3, 4), (2, 4, 5), (2, 5, 6)], **lawn)
-    right = [(39.0, -34.6), (48.2, -31.6), (52.9, -28.0), (56.0, -22.8), (69.0, -22.9), (67.8, -29.0), (59.6, -41.8), (50.5, -48.8), (38.2, -51.3)]
-    b.flat([up(p, y) for p, y in zip(right, (-1.2, -0.95, -0.95, -0.95, 2.35, 2.4, 2.4, 2.4, 2.4))], [(3, 4, 5), (3, 5, 2), (2, 5, 6), (2, 6, 1), (1, 6, 7), (1, 7, 0), (0, 7, 8)], **lawn)
+    left = [*WALLS[1:9], (-42.0, 77.3), (-50.2, 77.0), (-57.5, 72.8), (-63.5, 64.6), (-66.5, 48.3), (-64.0, 46.2)]
+    S.carpet(Polygon(left), 0.05, level=posts(LEFT_BANK), **lawn)
+    right = [*WALLS[20:][::-1], (70.6, -22.9), (70.6, -29.0), (67.0, -35.5), (62.0, -42.5), (55.0, -47.3), (47.0, -50.3), (38.4, -52.0)]
+    S.carpet(Polygon(right), 0.05, level=posts(RIGHT_BANK), **lawn)
     rail = {"kind": "rails", "color": (32, 42, 40)}
-    railing(d, [(*p, 2.4) for p in left[4:]], 1.0, 2.0, **rail)
-    railing(d, [(*p, 2.4) for p in right[4:]], 1.0, 2.0, **rail)
-    # Concourse north of the field and its fence
-    walk = Polygon([(-66, 80.2), (-52, 84.5), (72, 86.5), (72, 81.2), (13, 81), (10.6, 79.9), (-42, 79.2)])
-    lid(b, walk, 2.05, color=(168, 160, 144), mat=CONCRETE)
-    railing(d, [(-41, 79.4, 2.05), (10.4, 79.9, 2.05), (13.6, 80.8, 2.05), (46, 81.1, 2.05)], 1.05, 2.4, **rail)
-    # Bullpens between fence and concourse
-    lid(b, rect(21.6, 73.5, 41.5, 80.6), -1.28, color=(74, 104, 54), mat=TURF)
+    railing(d, [(*p, 2.35) for p in left[8:13]], 1.0, 2.0, **rail)
+    railing(d, [(*p, 2.35) for p in right[4:]], 1.0, 2.0, **rail)
+    # Walk north of the field, falling to the east, and the edge of the hill where people sit on the grass
+    paved = {"color": (168, 160, 144), "mat": CONCRETE}
+    fall = lambda u: np.interp(u, (-66, -46, -38, -30, -20, -10, 0, 10, 30, 50, 58, 66, 72), (2.35, 2.3, 2.2, 2.1, 1.9, 1.75, 1.55, 1.35, 1.2, 1.1, 0.9, 0.8, 0.45))
+    hill = lambda u: np.interp(u, (-66, -46, -38, -30, -22, -14, -6, 2, 8), (3.9, 3.9, 3.7, 3.5, 3.3, 3.0, 2.5, 1.9, 1.5))
+    walk = [(-66, 78.5), (-50.2, 77.0), (-42, 77.3), WALLS[8], WALLS[9], WALLS[10], (21.4, 72.5), (21.6, 80.8), (45.0, 80.9), (45.0, 73.0), (48.5, 74.6), (50, 81.0), (72, 81.2), (72, 84.5), (8, 84.5), (8, 82.6), (-66, 82.6)]
+    S.carpet(Polygon(walk), 0.0, level=lambda p: fall(p[:, 0]), **paved)
+    us = [-66, -46, -38, -30, -22, -14, -6, 2, 8]
+    for u0, u1 in zip(us, us[1:]):
+        f = S.face((u0, 82.5), (u1, 82.5))
+        f.poly(Polygon([(0, fall(u0) - 0.4), (f.n, fall(u1) - 0.4), (f.n, hill(u1)), (0, hill(u0))]), color=(150, 144, 132), mat=CONCRETE)
+        b.flat([up((u0, 82.5), hill(u0)), up((u1, 82.5), hill(u1)), up((u1, 84.4), hill(u1) + 0.1), up((u0, 84.4), hill(u0) + 0.1)], [(0, 1, 2, 3)], **lawn)
+    railing(d, [(u, 78.45 + 0.03 * (u + 39), float(fall(u))) for u in range(-39, 11, 7)] + [(13.6, 79.2, 1.33), (21.3, 73.2, 1.27), (21.3, 81.0, 1.27), (45.2, 81.1, 1.12), (45.2, 74.0, 1.12)], 1.05, 2.4, **rail)
+    # Bullpens between fence and walk
+    pen = Polygon([WALLS[11], WALLS[12], WALLS[13], (45.0, 72.6), (45.0, 80.8), (21.5, 80.8)])
+    lid(b, pen, -1.28, color=(74, 104, 54), mat=TURF)
+    for p, q in (((21.5, 72.6), (21.5, 80.8)), ((21.5, 80.8), (45.0, 80.8)), ((45.0, 80.8), (45.0, 72.6))):
+        f = S.face(p, q)
+        f.poly(Polygon([(0, -1.6), (f.n, -1.6), (f.n, fall(q[0])), (0, fall(p[0]))]), color=(120, 116, 106), mat=CONCRETE)
     for u in (25.0, 37.5):
         lid(b, rect(u - 3.4, 74.2, u + 3.4, 79.4), -1.22, color=(150, 106, 84))
         for v in (75.0, 78.6):
             b.lathe([(1.3, 0), (0.4, 0.2), (0, 0.22)], center=(u - 2, -1.22, -v), sides=12, color=(156, 114, 90))
     # Batter's eye: planted slope, dark wall, evergreens
-    slope = [(43.4, 69.6), (63.4, 47.2), (67.5, 52.0), (48.5, 74.5)]
+    slope = [WALLS[13], WALLS[14], (67.5, 52.0), (48.5, 74.5)]
     b.flat([up(p, y) for p, y in zip(slope, (-0.2, -0.2, 1.7, 1.7))], [(0, 1, 2, 3)], **lawn)
     f = S.face((63.4, 58.4), (49.6, 74.2))
     f.block(0, f.n, 0.2, 5.4, 0.25, -0.6, color=(20, 34, 30), mat=PAINT)

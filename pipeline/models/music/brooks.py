@@ -4,8 +4,9 @@ Plan and heights from the lidar of 2017 and the aerial photograph of 2025, eleva
 from photographs. The walls of the galleries behind are reconstructed. The museum moved to the river in December 2026,
 so its banners are gone and hardly a window is lit.
 """
+from .approach import approach
 from .kit import *  # noqa: F403
-from .sculpture import lion, robed
+from .sculpture import robed
 
 Y = 82.7 - NAVD + 7.35  # the plaza at the doors
 TURN = -24.0
@@ -226,7 +227,7 @@ def galleries(S, B):
         x = np.linspace(0, g.L - 0.6, n + 1)
         g.blocks([(k, k + 0.6, h0, h1) for k in x for h0, h1 in ((0.55, 4.3), (4.7, 7.3))], 0.09, 0.0, faces="flr", **LIME)
         for k, q in zip(x, x[1:]):
-            g.pane(k + 1.1, q - 0.5, 1.0, 3.7, 0.02, mull=(2, 2), bar=0.05, **(GLASS_ | dict(level=0.003)))
+            g.pane(k + 1.1, q - 0.5, 1.0, 3.7, 0.02, mull=(2, 2), bar=0.032, **(GLASS_ | dict(level=0.003)))
     for v in np.arange(-13.6, -4.6, 0.95):  # white fins over the roof light
         b.beam(B.at(17.9, v, Y + 9.3), B.at(24.6, v, Y + 9.3), 0.12, 0.35, color=(202, 201, 196), mat=PAINT)
     # The terrace over the lower floor on the slope.
@@ -296,25 +297,7 @@ def grounds(S, B):
         p = W((e, n))[0]
         y = float(at([p])[0])
         turned(b, p, [(0.13, y - 0.2), (0.13, y + 0.9), (0.15, y + 0.92), (0.15, y + 1.04), (0.0, y + 1.1)], 8, **BLACK)
-    # The stair with the lions on the park road and the terrace before the old entrance.
-    L = lambda v, u: B(u, v)
-    y0, y1 = float(at([B(-52.0, -6.0)])[0]) + 0.05, Y - 0.12
-    n = max(4, int(round((y1 - y0) / 0.15)))
-    for k in range(n):
-        u0 = -51.4 + 0.36 * k
-        prism(b, B.rect(u0, -9.0, -51.4 + 0.36 * n, -2.6), y0 - 0.5, y0 + (y1 - y0) * (k + 1) / n, color=(122, 108, 90), mat=CONCRETE)
-    for v in (-9.7, -1.9):
-        prism(b, B.rect(-51.8, v - 0.65, -50.5, v + 0.65), y0 - 0.5, y0 + 1.15, color=(140, 126, 106), mat=CONCRETE)
-        prism(b, B.rect(-50.5, v - 0.25, -51.4 + 0.36 * n + 0.4, v + 0.25), y0 - 0.5, y1 + 0.2, color=(148, 134, 114), mat=CONCRETE)
-        lion(S.fine, B(-51.1, v), y0 + 1.15, 156.0, 1.25, color=(120, 113, 101), mat=MATTE)
-    carpet(b, B.rect(-51.4 + 0.36 * n, -7.4, -44.4, -4.2), S.origin, 0.15, 6.0, rim=True, color=(150, 138, 118), mat=CONCRETE)
-    carpet(b, B.rect(-44.4, -13.0, -39.7, 1.4), S.origin, 0.17, 6.0, rim=True, **PAVE)
-    stamp = Stamp(baluster)
-    f = S.face(B(-44.4, 1.4), B(-44.4, -13.0), float(at([B(-44.4, -5.8)])[0]) + 0.15)
-    for s0, s1 in ((0.0, 5.2), (9.2, 14.4)):
-        balustrade(f, stamp, 0.0, s0, s1, (s0 + 0.32, s1 - 0.32), 0.0, 0.95)
-        q = S.face(f.plan(s1, -0.36), f.plan(s0, -0.36), f.base)
-        q.blocks([(0, s1 - s0, 0.0, 0.2), (0, s1 - s0, 0.75, 0.95)], 0.04, 0.0, faces="ftb", **CARVED)
+    approach(S, B, Y, at, Stamp(baluster))
     # The garden court to the north: an oval lawn round a white fountain between hedges.
     path = shapely.Polygon([B(*p) for p in arc((-32.4, 18.0), 5.0, 0, 360, 36, ry=9.6)])
     lawn = shapely.Polygon([B(*p) for p in arc((-32.4, 18.0), 3.2, 0, 360, 32, ry=7.4)])

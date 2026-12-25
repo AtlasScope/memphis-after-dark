@@ -86,7 +86,6 @@ interface Flying {
   up: number
   open: number
   show: Show | null
-  row: number
 }
 interface Light {
   at: Vector3
@@ -233,7 +232,7 @@ export class Fireworks implements System {
     const end = start + STEP / 1000
     const add = (shell: Shell, up: number, show: Show | null) => {
       const open = up + shell.rise
-      if (up < end && start < open + SMOKE) flying.push({ shell, up, open, show, row: 0 })
+      if (up < end && start < open + SMOKE) flying.push({ shell, up, open, show })
     }
     shows.forEach((s) => {
       const t0 = (s.ms - this.zero) / 1000
@@ -248,25 +247,28 @@ export class Fireworks implements System {
     })
     for (const s of backyards(from - 9000, from + STEP, this.zero)) add(s, s.at, null)
 
-    // The latest first: when there is no more room, it is the oldest smoke that is left out
-    flying.sort((a, b) => b.up - a.up)
-    if (flying.length > ROWS) flying.length = ROWS
+    // The latest first: when there is no more room, it is the oldest smoke that is left out. Back yards come after the shows
+    flying.sort((a, b) => (a.show ? 0 : 1) - (b.show ? 0 : 1) || b.up - a.up)
     const stars = this.starOf.array as Uint16Array
     const puffs = this.puffOf.array as Uint16Array
     const room = this.starOf.count
     let n = 0
     let glows = 0
     let clouds = 0
-    flying.forEach((x, row) => {
-      x.row = row
+    let row = 0
+    for (const x of flying) {
       const { shell: s, show } = x
       const d = show ? away[shows.indexOf(show)]! : this.spot.set(...s.to).distanceTo(f.camera.position)
+      const burning = start < x.open + s.life * 1.2 + (s.kind === 'willow' || s.kind === 'brocade' ? 2.6 : 1)
+      const smokes = s.kind !== 'comet' && s.kind !== 'confetti' && d < (show ? FAR : 1200) && clouds < this.puffs
+      if (row >= ROWS || !(burning || smokes)) continue
+      flying[row] = x
       const [few, more] = STARS[s.kind]
-      const lod = d < 3500 ? 1 : d < FAR ? 0.7 : 0.42
-      let count = Math.round((few + more * s.inches) * (show ? 1 : 0.5) * this.detail * lod)
+      const all = few + more * s.inches
+      const lod = show ? (d < 3500 ? 1 : d < FAR ? 0.7 : 0.42) : d < 1500 ? 0.5 : d < 3500 ? 0.35 : d < FAR ? 0.21 : 0.14
+      let count = Math.max(Math.round(all * this.detail * lod), 1)
       if (s.kind === 'crossette') count = Math.max(count - (count % 4), 16)
       if (s.kind === 'confetti' && this.puffs < 40) count = 130
-      const burning = start < x.open + s.life * 1.2 + (s.kind === 'willow' || s.kind === 'brocade' ? 2.6 : 1)
       const c = COLORS[s.color]!
       const c2 = COLORS[s.second]!
       let share = 0
@@ -276,11 +278,10 @@ export class Fireworks implements System {
           stars[n * 2] = row
           stars[n * 2 + 1] = k
         }
-        if (glows < 80 && d < 20000) puffs.set([row, 0], (clouds + glows++) * 2)
+        if (glows < 80 && d < 20000 && end > x.open) puffs.set([row, 0], (clouds + glows++) * 2)
       }
-      const smokes = s.kind !== 'comet' && s.kind !== 'confetti' && d < (show ? FAR : 1200)
       const own = !show ? 1 : s.inches >= 5 ? 3 : s.inches >= 3 && s.kind !== 'salute' ? 2 : 1
-      if (smokes && clouds < this.puffs) {
+      if (smokes) {
         // The oldest that still find room are already fading
         share = 1 - smoothstep(this.puffs * 0.6, this.puffs, clouds)
         // Glows come after the smoke in the list: the first of them makes room
@@ -291,8 +292,12 @@ export class Fireworks implements System {
           clouds++
         }
       }
-      data.set([...s.to, x.open, ...s.from, s.rise, s.radius, s.life, KINDS.indexOf(s.kind), s.seed, ...c, STRENGTH[s.color]!, ...c2, count + 1, share, 0, 0, 0], row * COLUMNS * 4)
-    })
+      // The few stars that stand for a small shell in the distance give the light of all
+      const each = show ? 1 : Math.min(all / count, 9) ** 0.75
+      data.set([...s.to, x.open, ...s.from, s.rise, s.radius, s.life, KINDS.indexOf(s.kind), s.seed, ...c, STRENGTH[s.color]!, ...c2, count + 1, share, each, 0, 0], row * COLUMNS * 4)
+      row++
+    }
+    flying.length = row
     this.stars.geometry.instanceCount = n
     this.smoke.geometry.instanceCount = clouds + glows
     if (!flying.length) return

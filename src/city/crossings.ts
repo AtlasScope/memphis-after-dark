@@ -183,12 +183,13 @@ function highest(strips: readonly Strip[], east: number, north: number, from: nu
       if ((k < 0 && i === 1) || (k > 1 && i === s.points.length - 1)) continue
       const t = Math.min(1, Math.max(0, k))
       const off = Math.hypot(east - a[0] - x * t, north - a[1] - y * t)
-      if (off <= near) {
-        near = off
-        height = a[2] + (b[2] - a[2]) * t - s.drop
-      }
+      const h = a[2] + (b[2] - a[2]) * t - s.drop
+      // The ramp in Arkansas winds below the bridge it comes from: the higher of two parts counts, and in it the nearest point
+      if (off > s.half || h > from || h < height - 1 || (h < height + 1 && off > near)) continue
+      near = off
+      height = h
     }
-    if (height <= from && height > best) best = height
+    if (height > best) best = height
   }
   return best > -Infinity ? best : null
 }

@@ -14,13 +14,6 @@ from common import RAW, to_local
 FILE = RAW / "power" / "osm.pkl"
 EXTENT = 40900.0  # what the ground reaches
 SHIFT = (0.65, -0.55)  # from the map to the aerial photographs and lidar, the same for the whole city
-# Towers inside substations that the map lacks, read from the survey of 2017 and seen in the photograph of 2025: east, north,
-# metres to keep clear around them, kind, height, which way it looks, and whether the line that ends beside it ends on it
-LACKING = (
-    (4757.1, -5078.6, 6.0, "strain", 36.75, (0.0, 1.0), False),  # Millbranch: no wires are left on it
-    (8698.3, -1126.2, 6.0, "waist", 23.5, (-0.219, -0.976), True),  # Poplar Avenue
-    (28608.3, 3374.2, 9.5, None, 85.6, (0.0, 1.0), False),  # Cordova: a radio mast, drawn with the others of the city
-)
 
 
 def _table(rows):

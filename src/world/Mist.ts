@@ -23,7 +23,9 @@ const NEAREST = 9
 /** Meters from the viewer to where it ends. */
 const REACH = 4800
 /** Extinction in the thickest parts, 1/m. */
-const THICK = 0.034
+const THICK = 0.06
+/** How far the highest tongues reach above the banks. */
+const TONGUES = 1.45
 /** Meters covered by one turn of each pattern, as in mist.frag.glsl, and how fast each drifts compared with the wind. */
 const PATTERNS = [
   [1130, 0.3],
@@ -212,13 +214,14 @@ export class Mist implements System {
     const level = (e: number, n: number) => river?.levelAt(e, n) ?? G.uWaterLevel.value
     const here = level(x, -z)
     this.river.value.set(here, (level(x + 2000, -z) - here) / 2000, (level(x, -z - 2000) - here) / 2000)
+    const { high } = this.state
     let below = 0
-    for (let k = 0; k < many; k++) if (here + ((k + 0.5) / many) ** 1.3 * this.state.high < y) below++
-    const within = smoothstep(1.7, 1.15, (y - here) / this.state.high)
-    this.sheets.value.set(many, below, this.state.high, REACH)
+    for (let k = 0; k < many; k++) if (here + ((k + 0.5) / many) ** 1.3 * high * TONGUES < y) below++
+    const within = smoothstep(1.7, 1.15, (y - here) / high)
+    this.sheets.value.set(many, below, high * TONGUES, REACH)
     this.shells.value.set(shells, NEAREST, wider, within)
     this.mesh.geometry.instanceCount = many + (within > 0 ? shells : 0)
-    this.about.value.set(THICK * much, much, REACH, this.state.high)
+    this.about.value.set(THICK * much, much, REACH, high)
     const t = (f.ms / 1000) % 864000
     const speed = this.wind.length()
     const along = this.along.value

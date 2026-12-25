@@ -26,7 +26,7 @@ for q in (HERE, HERE.parent, HERE.parent.parent):
 
 from arch import ccw, gable, grow, walls  # noqa: E402
 from common import RAW  # noqa: E402
-from mesh_format import CLADDING, CONCRETE, CORRUGATED, GLASS, MATTE, METAL, PAINT, OFFICE, WITH_POWER, MeshBuilder  # noqa: E402
+from mesh_format import BRICK, CLADDING, CONCRETE, CORRUGATED, GLASS, MATTE, METAL, PAINT, OFFICE, WITH_POWER, MeshBuilder  # noqa: E402
 from shapes import bars, boxes, capsules, offset, pipe, quads, shell, tubes  # noqa: E402
 
 GAUGE = 56.092  # height of the scene's zero, the river gauge's, in NAVD88
@@ -64,6 +64,28 @@ def level(e, n):
         u, v = np.clip(x - i, 0, 1), np.clip(y - j, 0, 1)
         out[k] = (z[j, i] * (1 - u) + z[j, i + 1] * u) * (1 - v) + (z[j + 1, i] * (1 - u) + z[j + 1, i + 1] * u) * v
     return out if out.ndim else float(out)
+
+
+def sheets(b, ring, y0, y1, color, bay=8.5, seed=0, mat=CORRUGATED):
+    """Walls of sheet metal. Every bay and every length of sheet has aged a little differently, and mud splashes the lowest:
+    without that a wall of a hundred metres looks like cardboard."""
+    r = np.asarray(ccw(ring), float)
+    c, rnd = np.asarray(color, float), np.random.default_rng(zlib.crc32(repr((np.round(r, 1).tolist(), seed)).encode()))
+    rows = 1 if y1 - y0 < 5 else 2 if y1 - y0 < 18 else 3 if y1 - y0 < 30 else 4
+    for p, q in zip(r, np.roll(r, -1, 0)):
+        L = float(np.linalg.norm(q - p))
+        if L < 0.2:
+            continue
+        k, d = max(1, int(round(L / bay))), (q - p) / L
+        s, y = np.linspace(0, L, k + 1), np.linspace(y0, y1, rows + 1)
+        i, j = (v.ravel() for v in np.meshgrid(np.arange(k), np.arange(rows), indexing="ij"))
+        S, Y = np.stack([s[i], s[i + 1], s[i + 1], s[i]], 1), np.stack([y[j], y[j], y[j + 1], y[j + 1]], 1)
+        P_ = np.stack([p[0] + d[0] * S, Y, -(p[1] + d[1] * S)], -1).reshape(-1, 3)
+        tone = 1 + rnd.normal(0, 0.028, k)[i] + rnd.normal(0, 0.012, k * rows)
+        tone = np.repeat(tone[:, None], 4, 1) * np.where(Y < y0 + 0.1, 0.90, np.where(Y > y1 - 0.1, 0.97, 1.0))
+        n = np.tile((d[1], 0.0, d[0]), (len(P_), 1))
+        t = np.arange(len(i))[:, None] * 4
+        b.add(P_, n, np.concatenate([t + (0, 1, 2), t + (0, 2, 3)]), color=np.clip(c * tone.reshape(-1, 1), 0, 255), mat=mat, uv=np.stack([S, Y - y0], -1).reshape(-1, 2))
 
 
 def circle(e, n, r, k=24):
@@ -695,7 +717,10 @@ class Works:
             part = self.b.glazing(*windows, use=OFFICE, frame=(120, 122, 122))
             walls(self.b, q, y0 - 0.6, y0 + h, part=part, margin=1.0, color=wall, mat=mat)
         else:
-            walls(self.b, q, y0 + base, y0 + h, color=wall, mat=mat)
+            if mat == CORRUGATED:
+                sheets(self.b, q, y0 + base, y0 + h, wall)
+            else:
+                walls(self.b, q, y0 + base, y0 + h, color=wall, mat=mat)
             walls(self.b, q, y0 - 0.8, y0 + base, color=OLD_CONC, mat=CONCRETE)
             if stripe:
                 walls(self.b, grow(q, 0.05), y0 + h - 1.4, y0 + h - 0.5, color=stripe, mat=PAINT)
@@ -722,6 +747,10 @@ class Works:
                     lo, hi = m[:-1] + t * 0.5, m[1:] - t * 0.5
                     f = lambda v, y: np.stack([v[:, 0], np.full(k, y0 + h - under + y), -v[:, 1]], 1)
                     quads(self.b, np.stack([f(lo, 0), f(hi, 0), f(hi, high), f(lo, high)], 1), color=(196, 200, 188), mat=CORRUGATED, light=glow / 1000, prog=WITH_POWER)
+            elif mat == BRICK and L > 12:
+                k = int(round(L / 6.1))
+                m = a + t * np.arange(0, k + 1)[:, None] * L / k + o * 0.1
+                boxes(self.b, np.stack([m[:, 0], np.full(k + 1, y0 + h / 2 + 0.1), -m[:, 1]], 1), (0.62, h + 0.8, 0.3), heading=-np.arctan2(t[1], t[0]), color=tuple(v * 0.94 for v in wall), mat=BRICK)
             if doors and L >= 0.9 * max(np.linalg.norm(np.roll(q, -1, 0) - q, axis=1)):
                 for i in range(doors):
                     m = a + t * L * (i + 0.5) / doors + o * 0.07

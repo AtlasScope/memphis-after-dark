@@ -16,13 +16,16 @@ export interface MeshData {
   index: Uint16Array | Uint32Array
   /** How much of the index to draw to see every part down to a size, see `orderParts`. */
   steps?: Uint32Array
+  /** The same model for great distances, see `gather`. */
+  far?: Far
   /** window patterns, 24 numbers each, in the order of MeshBuilder.glazing() */
   glazing: Float32Array
   /** centre and radius in model space */
   sphere: [number, number, number, number]
 }
 
-export function decodeMeshes(buffer: ArrayBuffer): MeshData[] {
+/** `far`: with coarser versions for great distances. */
+export function decodeMeshes(buffer: ArrayBuffer, far = false): MeshData[] {
   const v = new DataView(buffer)
   if (v.getUint32(0, true) !== 0x4d44414e) throw new Error('Not a mesh bundle')
   const count = v.getUint32(4, true)
@@ -58,6 +61,7 @@ export function decodeMeshes(buffer: ArrayBuffer): MeshData[] {
     const glow = packed?.glow ?? new Uint8Array(take(nv * 4))
     const uv = packed?.uv ?? new Uint16Array(take(nv * 4))
     const index = packed?.index ?? (form === 1 ? new Uint32Array(take(ni * 4)) : new Uint16Array(take(ni * 2)))
+    const steps = orderParts(position, index, scale)
     out.push({
       name,
       origin,
@@ -70,7 +74,8 @@ export function decodeMeshes(buffer: ArrayBuffer): MeshData[] {
       uv,
       glazing,
       index,
-      steps: orderParts(position, index, scale),
+      steps,
+      far: far ? gather(position, glow, index, scale, steps) : undefined,
     })
   }
   return out
@@ -190,6 +195,124 @@ export function partsAbove(steps: Uint32Array, tiny: number): number {
   let k = 0
   while (k < PART_SIZES.length && PART_SIZES[k]! > tiny) k++
   return steps[k]!
+}
+
+/** Edges, in metres, of the cells in which the corners of a model are gathered when it is far away. Each is twice the one before. */
+export const CELLS = [1, 2, 4, 8, 16] as const
+
+/** Code of the luminance from which a thing is seen although it is thinner than a pixel: 33 cd/m2. The shader knows it too. */
+const BRIGHT = 150
+
+export interface Far {
+  /** The index of the model, and after it the triangles that are left for each size of cell. */
+  index: Uint16Array | Uint32Array
+  /** Where the triangles for each size begin, and where the last ones end. */
+  starts: Uint32Array
+  /** Edge of the smallest cell in steps of the quantised positions. */
+  unit: number
+}
+
+/**
+ * Thins a model out for great distances. All corners in one cell of a grid count as one, so most triangles shrink to a line or
+ * lie on top of another one, and these are left out. What is left is drawn with the same corners, which solid.vert.glsl moves
+ * to the middle of their cells: no hole opens, and nothing moves by more than a cell. Parts smaller than a cell go as they do
+ * in `orderParts`. Bright things stay whole, since a thread of light is seen however thin it is.
+ */
+export function gather(position: Uint16Array, glow: Uint8Array, index: Uint16Array | Uint32Array, scale: number, steps: Uint32Array): Far {
+  const nv = position.length >> 2
+  const unit = Math.max(1, Math.round(CELLS[0] / scale))
+  let bits = 4
+  while (1 << bits < nv * 2) bits++
+  const mask = (1 << bits) - 1
+  const slots = new Int32Array(mask + 1)
+
+  // The cells that hold corners: three numbers each, in the order in which they were met.
+  let cells = 0
+  let at = new Uint16Array(nv * 3)
+  const add = (x: number, y: number, z: number): number => {
+    let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)
+    for (h = (h ^ (h >>> 15)) & mask; ; h = (h + 1) & mask) {
+      const o = slots[h]!
+      if (o < 0) {
+        slots[h] = cells
+        at[cells * 3] = x
+        at[cells * 3 + 1] = y
+        at[cells * 3 + 2] = z
+        return cells++
+      }
+      if (at[o * 3] === x && at[o * 3 + 1] === y && at[o * 3 + 2] === z) return o
+    }
+  }
+  slots.fill(-1)
+  const cellOf = new Uint32Array(nv)
+  for (let v = 0; v < nv; v++) cellOf[v] = add(Math.floor(position[v * 4]! / unit), Math.floor(position[v * 4 + 1]! / unit), Math.floor(position[v * 4 + 2]! / unit))
+
+  let left = new Uint32Array(partsAbove(steps, CELLS[0]) / 3)
+  for (let t = 0; t < left.length; t++) left[t] = t * 3
+  const kept: Uint32Array[] = []
+  CELLS.forEach((size, k) => {
+    if (k > 0) {
+      // Eight cells make one of the next size.
+      const [before, count] = [at, cells]
+      at = new Uint16Array(count * 3)
+      cells = 0
+      slots.fill(-1)
+      const into = new Uint32Array(count)
+      for (let c = 0; c < count; c++) into[c] = add(before[c * 3]! >> 1, before[c * 3 + 1]! >> 1, before[c * 3 + 2]! >> 1)
+      for (let v = 0; v < nv; v++) cellOf[v] = into[cellOf[v]!]!
+    }
+    const end = partsAbove(steps, size)
+    let room = 4
+    while (1 << room < left.length * 2) room++
+    const seen = new Int32Array(1 << room).fill(-1)
+    const last = (1 << room) - 1
+    const corners = new Uint32Array(left.length * 3)
+    let n = 0
+    for (const i of left) {
+      if (i >= end) break // smaller parts come later
+      if (glow[index[i]! * 4]! < BRIGHT) {
+        let a = cellOf[index[i]!]!
+        let b = cellOf[index[i + 1]!]!
+        let c = cellOf[index[i + 2]!]!
+        if (a === b || b === c || a === c) continue
+        // The same triangle always begins with the same corner, and one seen from behind is another one.
+        if (b < a && b < c) [a, b, c] = [b, c, a]
+        else if (c < a && c < b) [a, b, c] = [c, a, b]
+        let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)
+        let known = false
+        for (h = (h ^ (h >>> 15)) & last; ; h = (h + 1) & last) {
+          const o = seen[h]!
+          if (o < 0) break
+          if (corners[o * 3] === a && corners[o * 3 + 1] === b && corners[o * 3 + 2] === c) {
+            known = true
+            break
+          }
+        }
+        if (known) continue
+        seen[h] = n
+        corners[n * 3] = a
+        corners[n * 3 + 1] = b
+        corners[n * 3 + 2] = c
+      }
+      left[n++] = i
+    }
+    kept.push(left.slice(0, n))
+    left = left.slice(0, n)
+  })
+
+  const starts = new Uint32Array(CELLS.length + 1)
+  starts[0] = index.length
+  kept.forEach((k, i) => (starts[i + 1] = starts[i]! + k.length * 3))
+  const all = index.length && nv > 65535 ? new Uint32Array(starts.at(-1)!) : new Uint16Array(starts.at(-1)!)
+  all.set(index)
+  let o = index.length
+  for (const list of kept)
+    for (const i of list) {
+      all[o++] = index[i]!
+      all[o++] = index[i + 1]!
+      all[o++] = index[i + 2]!
+    }
+  return { index: all, starts, unit }
 }
 
 /** Undoes `pack` of mesh_format.py: every column holds differences to the vertex before, low bytes first, then high bytes. */

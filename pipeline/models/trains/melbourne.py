@@ -263,11 +263,11 @@ def end(m, e):
                 v = np.array([(x * p[0], EDGE - 0.02, e * p[1]), (x * q[0], EDGE - 0.02, e * q[1]), (x * q[0], b, e * q[1]), (x * p[0], a, e * p[1])])
                 n = np.cross(v[1] - v[0], v[2] - v[0])
                 m.flat(v if n[2] * e > 0 else v[::-1], [(0, 1, 2, 3)], part=BODY, mat=PAINT)
-    # Bumper of black channel iron round the front, with ribs in the middle and a light tread on top.
+    # Bumper of bare channel iron round the front, with dark ribs in the middle and a light tread on top.
     outer = [(1.33, 6.38), (0.86, 6.93), (0.36, NOSE + 0.16), (-0.36, NOSE + 0.16), (-0.86, 6.93), (-1.33, 6.38)]
     inner = [(-1.20, 6.30), (-0.76, 6.70), (-0.30, NOSE - 0.04), (0.30, NOSE - 0.04), (0.76, 6.70), (1.20, 6.30)]
     ring = shapely.affinity.scale(poly(outer + inner), 1, e, origin=(0, 0))
-    m.slab(ring, 0.70, 0.90, axis="y", color=(62, 61, 57), mat=METAL)
+    m.slab(ring, 0.70, 0.90, axis="y", color=(98, 98, 94), mat=IRON)
     if m.lod == 0:
         m.slab(ring.buffer(-0.012), 0.90, 0.915, axis="y", color=(168, 166, 158), mat=TREAD)
         for y in (0.735, 0.78, 0.825, 0.87):
@@ -525,7 +525,7 @@ def tram(name="w2", lod=0):
         # Their light comes from lamps higher than those of the other cars: stock.frag.glsl knows them by a 1 here.
         for p, g in zip(m.p, m.g):
             g[(p[:, 3].astype(int) & (INSIDE | 64) == INSIDE) & (g[:, 3] == 0), 3] = 1
-        m.marks["seat"] = [HALF - 0.23, FLOOR + 1.20, ROWS[1] + 0.03]
+        m.marks["seat"] = [0.98, FLOOR + 1.20, ROWS[2] + 0.03]
     m.marks.update(trucks=TRUCKS, bogie="truck_w", wire=WIRE)
     m.marks["doors"] = [[s * HALF, FLOOR, at(s, sum(GATE) / 2)] for s in (-1, 1)] + [[s * 1.06, FLOOR, e * 6.56] for s in (-1, 1) for e in (-1, 1)]
     return m

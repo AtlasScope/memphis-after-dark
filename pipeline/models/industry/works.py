@@ -173,6 +173,7 @@ def ensley():
         truss(w, (*x, RIVER + 2.2), (*y, float(level(*y)) + 0.3), 4.6, 2.4, color=(120, 122, 118), step=3.6)
     mississippi(w, -6065, -7839, h)
     hurley(w, *HURLEY, h)
+    w.plans.append([tuple(q) for q in w.rect(*((a + c) / 2), L + 20, 90, h)])  # the city's data has dry dock and barges as houses
     # The yard behind the bank: shops, stores, offices.
     pale, grey = (206, 204, 194), (176, 178, 174)
     sheds(w, [(-5695, -8166, 52, 26, 97, 7, 2.0, 4, pale, (198, 196, 186)), (-5541, -8141, 46, 22, 97, 6.4, 0, 3, (188, 178, 160), (176, 160, 130)), (-5446, -8196, 104, 27, 97, 8.6, 2.6, 6, pale, (200, 200, 192)),
@@ -379,7 +380,7 @@ def allen():
     w.tank(-7489, -7879, 7.6, 9, "cone", rise=0.8, color=(150, 170, 164))
     # The city's data still holds the power house, its bunkers and the first sixteen turbines.
     w.plans += [[(-8246, -7759), (-7982, -7770), (-7812, -7796), (-7812, -7848), (-7857, -7861), (-7857, -7995), (-7920, -7995), (-7939, -7970), (-8020, -7969), (-8200, -7948), (-8200, -7825), (-8246, -7801)],
-                [(-7840, -8040), (-7640, -8040), (-7640, -8118), (-7840, -8118)]]
+                [(-7840, -8040), (-7640, -8040), (-7640, -8118), (-7840, -8118)], [(-7788, -8160), (-7710, -8160), (-7710, -8203), (-7788, -8203)]]
     # Machines and trailers in rows, as in the picture.
     r = np.random.default_rng(1959)
     M, S, K = [], [], []

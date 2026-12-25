@@ -34,12 +34,12 @@ def lawns(area, places, reach=REACH):
     return [shapely.intersection(x.buffer(0), near) for x in g[shapely.intersects(g, near)]] + [shapely.Polygon(r) for r in TRACED.get(area, ())]
 
 
-def outlines(shapes, slack=0.3, least=6.0):
-    """One polygon for all ground that touches, as rings of corners. Small gaps between pavings close: a bed of a square metre
-    has its own plants already."""
+def outlines(shapes, slack=0.3, least=6.0, gap=1.6):
+    """One polygon for all ground that touches, as rings of corners. Strips narrower than twice the gap close: between a walk
+    and a lawn runs a mown edge, and a small bed has its own plants already."""
     if not len(shapes):
         return []
-    whole = shapely.union_all([shapely.make_valid(s).buffer(0.15, join_style="mitre") for s in shapes]).buffer(-0.15, join_style="mitre").simplify(slack)
+    whole = shapely.union_all([shapely.make_valid(s).buffer(gap, join_style="mitre") for s in shapes]).buffer(-gap, join_style="mitre").simplify(slack)
     out = []
     for g in getattr(whole, "geoms", [whole]):
         if g.geom_type == "Polygon" and g.area > least:

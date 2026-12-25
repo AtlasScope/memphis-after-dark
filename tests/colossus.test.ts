@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { BufferAttribute, BufferGeometry, OrthographicCamera, PerspectiveCamera, Scene, Vector3, type Camera, type InstancedBufferGeometry, type Material, type Mesh } from 'three'
 import { describe, expect, it } from 'vitest'
-import { companyAt, fogBetween, parked, standing, steamAt, STOOD, temporaryTurbines, turbinesAtWork } from '../src/city/colossus'
+import { companyAt, droplets, fogBetween, parked, standing, steamAt, STOOD, temporaryTurbines, turbinesAtWork } from '../src/city/colossus'
 import { colossus1, colossus2 } from '../src/city/power'
 import { hash01 } from '../src/core/random'
 import { fromLocal } from '../src/core/time'
@@ -15,6 +15,7 @@ import { merge, narrow } from '../src/world/colossus/merge'
 import { PastGround, type PastIndex } from '../src/world/colossus/pastGround'
 import { View } from '../src/world/colossus/view'
 import type { Manifest } from '../src/world/colossus/manifest'
+import { Billows } from '../src/world/colossus/billows'
 import { ageAt, radiusAt, rise } from '../src/world/colossus/plumeShape'
 import { along, Way, type Pose } from '../src/world/colossus/ways'
 import { decodeMeshes } from '../src/workers/meshes.decode'
@@ -265,6 +266,38 @@ describe('steam', () => {
     expect(steamAt(6, 0.9)).toBeGreaterThan(steamAt(6, 0.5))
   })
 
+  it('gets thicker the colder the air, and holds water only where fog can form', () => {
+    const cold = droplets(-3, 0.75, 27)
+    const mild = droplets(9, 0.54, 29.8)
+    // A gram or two in a cubic metre, which hides what lies ten metres behind
+    expect(cold.most).toBeGreaterThan(mild.most)
+    expect(cold.most).toBeLessThan(3)
+    expect(mild.most).toBeGreaterThan(0.2)
+    const last = 1 / (1 + fogBetween(9, 0.54, 29.8)![1])
+    expect(mild.at).toBeGreaterThan(last)
+    expect(droplets(33, 0.6, 34.6).most).toBeLessThan(0.05)
+    expect(droplets(20, 0.6, 90, 85).most).toBe(0)
+  })
+
+  it('is stirred by noise that keeps its middle at a half and has no seam', () => {
+    const noise = new Billows()
+    noise.step(noise.size)
+    expect(noise.ready).toBe(true)
+    const n = noise.size
+    const mean = noise.data.reduce((s, v) => s + v, 0) / noise.data.length / 255
+    expect(Math.abs(mean - 0.5)).toBeLessThan(0.02)
+    // Steps across the edge are no larger than steps inside
+    let seam = 0
+    let inside = 0
+    for (let j = 0; j < n; j++)
+      for (let k = 0; k < n; k++) {
+        const row = (k * n + j) * n
+        seam += Math.abs(noise.data[row]! - noise.data[row + n - 1]!)
+        inside += Math.abs(noise.data[row + 20]! - noise.data[row + 21]!)
+      }
+    expect(seam).toBeLessThan(inside * 1.6)
+  })
+
   it('leaves a chimney as clear gas and shows further up', () => {
     const fog = fogBetween(-5, 0.7, 90, 85)!
     expect(fog[0]).toBeGreaterThan(0.5)
@@ -278,6 +311,9 @@ describe('steam', () => {
     const r = rise(bank, 29.8, 9, 2.7, fog[0], fog[1])
     expect(r.end).toBeGreaterThan(18)
     expect(r.end).toBeLessThan(60)
+    // By then it holds as much outside air as makes the last droplets go
+    expect(r.mixed).toBeGreaterThan(fog[1] * 0.8)
+    expect(r.power).toBeGreaterThan(0.7)
     const windy = rise(bank, 29.8, 9, 9, fog[0], fog[1])
     expect(windy.end).toBeLessThan(r.end)
     // It lies over with the wind: much further along than up

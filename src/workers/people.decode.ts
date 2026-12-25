@@ -196,9 +196,13 @@ export function decodeFigures(raw: ArrayBuffer, joints: MotionHead['joints'], sl
         const q = a.p + (high - d)
         if (d === 0) high++
         const [bone, other] = [bones![q]!, bones![total + q]!]
+        const part = weight![q]! / 63
         for (let k = 0; k < 3; k++) {
           let x = xyz[q * 3 + k]!
-          if (l) x = bone === root || bone === prop ? x * l.scale : x + l.shift[bone * 3 + k]! * 1e4
+          if (l) {
+            const move = (b: number): number => (b === root || b === prop ? x * (l.scale - 1) : l.shift[b * 3 + k]! * 1e4)
+            x += part * move(bone) + (1 - part) * move(other)
+          }
           v[k] = Math.max(-32768, Math.min(32767, Math.round(x))) & 0xffff
         }
         corners[to++] = (v[0]! | (v[1]! << 16)) >>> 0

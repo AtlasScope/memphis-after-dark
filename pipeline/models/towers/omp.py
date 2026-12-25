@@ -13,6 +13,7 @@ from .parts import Site, beacon, deck, parapet, ribbon
 FRAME, PANE, SPANDREL, COPING = (44, 58, 104), (86, 100, 110), (152, 174, 190), (196, 204, 212)
 CREAM, ROOF, PLANT, GRANITE = (232, 222, 200), (58, 62, 70), (66, 78, 96), (74, 72, 74)
 S, FIRST, TOP, LOBBY = 3.85, 55.5, 61.9, 5.45   # storey, head of the second row of panes, parapet, lowest row of panes
+ROW = 0.3125                                    # height of a storey in the texture, a whole number of its steps
 CU, CV = 0.15, 0.2                              # centre of symmetry
 HALF = [(0.0, -22.05), (13.0, -22.05), (16.9, -17.85), (22.05, -17.85), (22.05, 0.1)]  # half of the plan, from the south
 RUN, STEP, LONG = 1.99, 7.49, 4.74              # along a diagonal side: first hanging bay, spacing, width
@@ -24,28 +25,30 @@ def turned(p):
 
 
 def windows(b):
-    # One cell is a pane and the spandrel under it, on the grid of the mirror surface so that its joints meet the transoms.
-    kw = dict(frame=FRAME, glass=PANE, mirror=1.0, blinds=0.12, bar=0.03, recess=0.0, use=OFFICE)
-    h = 3.3 * 2.65 / S
+    # One cell is a pane and the spandrel under it, squeezed to ROW of texture (see sheets). The bars are too thin to show,
+    # those of the fine mesh stand in for them.
+    kw = dict(frame=FRAME, glass=PANE, mirror=1.0, blinds=0.12, bar=0.003, recess=0.0, use=OFFICE)
+    h = ROW * 2.65 / S
     return {
-        "skin": ribbon(b, 1.6, 3.3, h, lift=(3.3 - h) / 2, seed=0.51, **kw),
-        "top": ribbon(b, 1.6, 3.3, 3.3 * 3.2 / 6.4, lift=-0.4 * 3.3 / 6.4, seed=0.53, **kw),
+        "skin": ribbon(b, 1.6, ROW, h, lift=(ROW - h) / 2, seed=0.51, **kw),
+        "top": ribbon(b, 1.6, ROW, ROW * 3.2 / 6.4, lift=-0.4 * ROW / 6.4, seed=0.53, **kw),
         # The narrow columns at the corners stay dark: they show the same rooms as their neighbours.
-        "edge": ribbon(b, 1.6, 3.3, h, lift=(3.3 - h) / 2, seed=0.51, level=0.0, **kw),
-        "edge top": ribbon(b, 1.6, 3.3, 3.3 * 3.2 / 6.4, lift=-0.4 * 3.3 / 6.4, seed=0.53, level=0.0, **kw),
-        "lobby": ribbon(b, 1.6, 3.3, 3.2, across=1.66, seed=0.55, **(kw | dict(blinds=0.0, mirror=0.55, level=0.05, glass=(70, 82, 92)))),
+        "edge": ribbon(b, 1.6, ROW, h, lift=(ROW - h) / 2, seed=0.51, level=0.0, **kw),
+        "edge top": ribbon(b, 1.6, ROW, ROW * 3.2 / 6.4, lift=-0.4 * ROW / 6.4, seed=0.53, level=0.0, **kw),
+        "lobby": ribbon(b, 1.6, ROW, ROW * 0.97, across=ROW * 0.503, seed=0.55, **(kw | dict(blinds=0.0, mirror=0.55, level=0.05, glass=(70, 82, 92)))),
         "low": b.glazing(bay=1.5, storey=3.0, w=1.46, h=2.9, recess=0.12, mull=(0, 2.2), frame=(60, 64, 74), glass=(40, 48, 56), bar=0.03, mirror=0.3, use=OFFICE, level=0.04, seed=0.57),
     }
 
 
 def sheets(b, w, s0, s1, z0, z1, part, cols, rows):
-    """A wall of mirror panes. Its texture lies 311 sheets up, in pieces of at most nine: lower down the material draws the
-    coloured lamps of the Pyramid, for which it was made first."""
+    """A wall of mirror panes. The material was made for the steel sheets of the Pyramid: raised joints every 3.3 m of texture
+    catch the sun as white lines, and coloured lamps shine on all that lies low in the texture. So up to nine storeys share
+    one sheet, 311 sheets up."""
     n = (rows + 8) // 9
     cut = [round(rows * i / n) for i in range(n + 1)]
     for i, (p, q) in enumerate(zip(cut, cut[1:])):
         w.wall(b, s0, s1, z0 + (z1 - z0) * p / rows, z0 + (z1 - z0) * q / rows, part=part, cols=cols / 2, rows=q - p, color=SPANDREL, mat=MIRROR)
-        b.uv[-1] = b.uv[-1] + (102.4 * i, 1026.3)
+        b.uv[-1] = b.uv[-1] + (102.4 * i, 3285 * ROW)
 
 
 def skin(b, fine, w, g, z0, ends=True):

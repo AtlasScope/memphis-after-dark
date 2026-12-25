@@ -12,7 +12,7 @@ import { FROM, HOW_MANY, type Shade } from './people.tones'
 import { LOOK, NOTHING, PARTS, type PeopleWindow } from './people.window'
 
 /** What brings somebody out, which decides what they wear. */
-export type Errand = 'walk' | 'work' | 'night' | 'game' | 'run' | 'ride' | 'ward' | 'visit' | 'church' | 'gala'
+export type Errand = 'walk' | 'work' | 'night' | 'game' | 'innings' | 'run' | 'ride' | 'ward' | 'visit' | 'church' | 'gala'
 
 /** The air outside: degrees Celsius as felt, and whether it rains or snows. */
 export interface Air {
@@ -37,7 +37,7 @@ export interface Look {
 }
 
 /** Things in a hand or on a back. */
-export type Thing = 'phone' | 'camera' | 'cup' | 'umbrella' | 'cane' | 'backpack' | 'bag' | 'guitar' | 'saxophone' | 'rod' | 'stroller' | 'wheelchair' | 'bicycle'
+export type Thing = 'phone' | 'camera' | 'cup' | 'umbrella' | 'cane' | 'backpack' | 'bag' | 'guitar' | 'saxophone' | 'rod' | 'stroller' | 'wheelchair' | 'bicycle' | 'lead small' | 'lead large'
 /** Things that change the outline of somebody far away: they stay when the figure becomes a single piece. */
 const LARGE = new Set<Thing>(['umbrella', 'stroller', 'wheelchair', 'bicycle', 'rod', 'guitar'])
 
@@ -71,9 +71,10 @@ function pick(table: Table, r: number): string {
 const range = (t: number, from: number, to: number, soft = 4): number => Math.max(0, Math.min(1, (t - from) / soft + 0.5)) * Math.max(0, Math.min(1, (to - t) / soft + 0.5))
 
 function mans(errand: Errand, t: number): Table {
-  if (errand === 'run') return [['runner', 1]]
+  if (errand === 'run') return [['runner', range(t, 4, 50)], ['hoodie', range(t, -30, 10)]]
+  if (errand === 'ride') return [['runner', 1.4 * range(t, 9, 50)], ['tee and shorts', 3 * range(t, 17, 50)], ['tee and jeans', 2 * range(t, 14, 45)], ['hoodie', 3 * range(t, -10, 19)], ['field jacket', 2 * range(t, -30, 13)]]
   if (errand === 'ward') return [['scrubs', 5], ['field jacket', 2 * range(t, -20, 14)], ['down jacket', 2 * range(t, -20, 7)]]
-  const suit = errand === 'work' ? 2.4 : errand === 'night' ? 0.7 : errand === 'church' ? 5 : errand === 'gala' ? 9 : 0.25
+  const suit = errand === 'work' ? 2.4 : errand === 'night' ? 0.7 : errand === 'church' ? 5 : errand === 'gala' ? 9 : errand === 'visit' ? 0.03 : 0.25
   return [
     ['tee and jeans', 3 * range(t, 17, 45)],
     ['tee and shorts', 4 * range(t, 22, 50) * (errand === 'work' ? 0.15 : 1)],
@@ -87,7 +88,8 @@ function mans(errand: Errand, t: number): Table {
 }
 
 function womans(errand: Errand, t: number): Table {
-  if (errand === 'run') return [['runner', 1]]
+  if (errand === 'run') return [['runner', range(t, 4, 50)], ['sweater and leggings', range(t, -30, 10)]]
+  if (errand === 'ride') return [['runner', 1.6 * range(t, 9, 50)], ['tank and shorts', 3 * range(t, 20, 50)], ['tee and jeans', 2 * range(t, 14, 45)], ['sweater and leggings', 4 * range(t, -10, 19)], ['down jacket', 2 * range(t, -30, 8)]]
   if (errand === 'ward') return [['scrubs', 5], ['long coat', 1.4 * range(t, -20, 10)], ['down jacket', 2 * range(t, -20, 8)]]
   const fine = errand === 'night' || errand === 'gala' ? 1 : 0
   return [
@@ -100,7 +102,7 @@ function womans(errand: Errand, t: number): Table {
     ['long coat', (1.8 + fine) * range(t, -20, 12)],
     ['down jacket', 3.2 * range(t, -30, 9)],
     ['evening dress', (errand === 'gala' ? 9 : 1.2 * fine) * range(t, 12, 45)],
-    ['suit', (errand === 'work' ? 2 : 0.25) * range(t, 8, 34)],
+    ['suit', (errand === 'work' ? 2 : errand === 'visit' ? 0.03 : 0.25) * range(t, 8, 34)],
   ]
 }
 
@@ -279,10 +281,11 @@ export class Cast {
         top = bottom = one([0, 0, 14, 13, 19, 24, 8, 17, 6])
         smart()
     }
-    if (errand === 'game' && r() < 0.55) {
-      top = FROM.cloth + [8, 8, 33, 10, 6, 0][Math.floor(r() * 6)]!
+    if ((errand === 'game' || errand === 'innings') && r() < 0.55) {
+      // Blues for basketball, reds for baseball
+      top = FROM.cloth + (errand === 'game' ? [8, 8, 33, 10, 6, 0] : [14, 14, 14, 13, 6, 8])[Math.floor(r() * 6)]!
       if (outfit !== 'long coat' && outfit !== 'overcoat' && outfit !== 'down jacket') pattern = PRINT
-      under = FROM.cloth + [6, 33, 18][Math.floor(r() * 3)]!
+      under = FROM.cloth + [6, errand === 'game' ? 33 : 8, 18][Math.floor(r() * 3)]!
     }
     if (outfit === 'down jacket') cloth |= CLOTH.quilted
     // Hats and wraps have the colour of the extra piece
@@ -298,6 +301,8 @@ export class Cast {
     if (parts[1] === NOTHING) parts[1] = this.piece(`${who}/face/0`)
     parts[2] = this.piece(`${who}/hair/${hair}`)
     let screen = false
+    // The dog walks on the right, so that is the hand for the lead
+    const led = things.some((x) => x.startsWith('lead'))
     let small = 4
     for (const thing of things) {
       const n = this.piece(`${who}/thing/${thing}`)
@@ -310,7 +315,7 @@ export class Cast {
     const mean = who === 'man' ? 1 : who === 'woman' ? 0.985 : 0.92
     const size = who === 'child' ? 0.78 + 0.3 * r() : mean * (1 + 0.035 * (r() + r() + r() - 1.5) * 1.6) * (old ? 0.975 : 1)
     const heavy = errand === 'run' ? -0.3 + 0.4 * r() : Math.max(-0.4, Math.min(1, 0.22 + (r() + r() + r() - 1.5) * 0.75))
-    const marks = skeleton + (r() < 0.5 ? MARK.mirrored : 0) + (beard ? MARK.beard : 0) + (shaved ? MARK.shaved : 0) + (screen ? MARK.screen : 0) + grow * 64 + cloth * 512
+    const marks = skeleton + (r() < 0.5 && !led ? MARK.mirrored : 0) + (beard ? MARK.beard : 0) + (shaved ? MARK.shaved : 0) + (screen ? MARK.screen : 0) + grow * 64 + cloth * 512
     return {
       skeleton,
       size,
@@ -324,8 +329,8 @@ export class Cast {
     }
   }
 
-  /** A dog, with a coat of its own. */
-  hound(seed: number): Look {
+  /** A dog, with a coat of its own. A lead comes in two lengths, and a dog fits one of them. */
+  hound(seed: number, large: boolean): Look {
     const r = mulberry32(seed)
     const fur = (): number => FROM.fur + Math.floor(r() * HOW_MANY.fur)
     const coat = fur()
@@ -333,7 +338,7 @@ export class Cast {
     parts[0] = this.piece('dog')
     return {
       skeleton: 3,
-      size: 0.72 + 0.5 * r(),
+      size: large ? 0.98 + 0.16 * r() : 0.74 + 0.13 * r(),
       heavy: 0,
       dress: [coat + 256 * fur() + 65536 * coat, coat + 256 * coat + 65536 * (FROM.cloth + 14), coat + 256 * coat, 3],
       parts,

@@ -62,6 +62,7 @@ class Sheet:
         world = [(e + o[0], n + o[1]) for e, n in ccw(ring)]
         self.places.append({"id": id, "name": name, "detail": detail, "basis": basis, "ring": world, "base": base, "top": top})
         self.plans.append(world)
+        keep(shapely.Polygon(world))
         for r in also:
             self.clear(r)
 
@@ -387,10 +388,22 @@ def plate(b, shape, at, right, upward=(0, 1, 0), depth=0.08, side=None, **kw):
 
 
 def rocky(b, color):
-    """Turns all stone of this colour drawn so far into split-faced block with courses about eight inches high, see solid.frag.glsl."""
-    for c, uv in zip(b.c, b.uv):
-        if c[0, 3] == STONE and np.allclose(c[:, :3], color) and uv.max() < 1000:
-            uv[:, 0] += 1024.0
+    """Turns all stone of this colour drawn so far into split-faced block with courses about eight inches high, see solid.frag.glsl.
+
+    A wall that goes on where another ends takes up its stones, so that a bend made of short pieces shows no pattern.
+    """
+    ends, run = {}, 0.0
+    for p, n, c, uv in zip(b.p, b.n, b.c, b.uv):
+        if c[0, 3] != STONE or not np.allclose(c[:, :3], color) or uv.max() >= 1000:
+            continue
+        first, last = (tuple(np.round(p[k, :3], 2)) for k in (uv[:, 0].argmin(), uv[:, 0].argmax()))
+        upright = abs(n[0, 1]) < 0.5
+        start = ends.get(first, run) if upright else run
+        if start + uv[:, 0].max() > 900:
+            start = 0.0
+        if upright:
+            run = ends[last] = start + float(uv[:, 0].max())
+        uv[:, 0] += 1024.0 + start
 
 
 def child(size=1.0):
@@ -499,6 +512,23 @@ class Drawn:
         return lambda points: read(*np.atleast_2d(np.asarray(points, float)).T)
 
 
+KEPT = []  # what is paved, planted or mown by hand, polygons in world east and north: the app grows no weeds there
+
+
+def keep(shape, origin=(0, 0)):
+    KEPT.append(shapely.transform(shapely.make_valid(shape), lambda q: q + np.asarray(origin)))
+
+
+def tended():
+    """Everything marked with keep() since the last call, as polygons for save_area(kept=)."""
+    if not KEPT:
+        return []
+    whole = shapely.union_all([g.buffer(0.4) for g in KEPT]).buffer(-0.1).simplify(0.4)
+    KEPT.clear()
+    rings = lambda g: [np.asarray(r.coords)[:-1] for r in (g.exterior, *g.interiors) if shapely.Polygon(r).area > 12]
+    return [rings(g) for g in shapely.get_parts(whole) if g.geom_type == "Polygon" and shapely.Polygon(g.exterior).area > 12]
+
+
 def carpet(b, ring, ground, origin, lift=0.05, step=3.0, holes=(), rim=None, leafy=False, **kw):
     """Paving, lawn or bare soil laid over the ground: the plan cut into squares whose corners follow the terrain.
 
@@ -511,6 +541,8 @@ def carpet(b, ring, ground, origin, lift=0.05, step=3.0, holes=(), rim=None, lea
     g = ring if hasattr(ring, "geom_type") else shapely.Polygon(ccw(ring)).buffer(0)
     for h in holes:
         g = g.difference(shapely.Polygon(ccw(h)).buffer(0))
+    if not isinstance(ground, Plain):
+        keep(g, origin)
     x0, y0, x1, y1 = g.bounds
     height = ground.patch(x0 + origin[0], y0 + origin[1], x1 + origin[0], y1 + origin[1])
     shift = LEAFY - np.array([(x0 + x1) / 2, (y0 + y1) / 2]) if leafy else 0.0
@@ -546,6 +578,24 @@ def carpet(b, ring, ground, origin, lift=0.05, step=3.0, holes=(), rim=None, lea
                 b.add(np.stack([f[:, 0], y, -f[:, 1]], 1), np.tile([0, 1.0, 0], (len(f), 1)), t, uv=f + shift, **kw)
     b.ground = before
     return b
+
+
+class Soil:
+    """The drawn ground itself, for what stands on it. A slab laid on it needs an edge and is pierced where the net bulges."""
+
+    def __init__(self, ring=None, origin=(0, 0)):
+        self.read = None
+        if ring is not None:
+            p = np.asarray(ring, float) + np.asarray(origin)
+            self.read = self.patch(*p.min(0), *p.max(0))
+
+    def patch(self, e0, n0, e1, n1):
+        if self.read:
+            return self.read
+        from models.riverfront.skin import soil
+
+        read = soil((e0 - 2, n0 - 2, e1 + 2, n1 + 2), step=0.5)
+        return lambda points: read(*np.atleast_2d(np.asarray(points, float)).T)
 
 
 class Plain:

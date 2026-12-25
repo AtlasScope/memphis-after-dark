@@ -31,56 +31,79 @@ export interface TrolleyCar {
   number: string
   /** Row of colours, see LIVERIES. */
   livery: number
-  /** Years in which it was here. */
-  from: number
-  to: number
+  /** Years in which it was on the road: the first of them, and the first without it. */
+  years: readonly (readonly [from: number, until: number])[]
 }
 
-/** Colours in words, for captions; the paint itself is in pipeline/models/trains/trolleys.py. */
-export const LIVERIES = ['red and cream', 'green and cream', 'white and dark blue', 'blue and cream', 'lilac and cream', 'golden yellow', 'orange and cream', 'ochre yellow'] as const
+/** Colours in words, for captions; the paint itself is in pipeline/models/trains/paint.py. */
+export const LIVERIES = ['red and cream', 'green and cream', 'white and dark blue', 'blue and cream', 'lilac and cream', 'golden yellow', 'orange and cream', 'ochre yellow', 'sky blue and cream'] as const
 
-/** Cars seen on photographs with their numbers and colours, 2007 to 2023. */
+/** Until further notice. */
+const ON = 9999
+/** When the cars came back from the pause of four years, with glowing signs in place of the painted ones. */
+export const RETURN = fromLocal(2018, 4, 30)
+/**
+ * Cars with their numbers and colours from photographs of 2007 to 2023. Number 234, 453 and 540 opened the line again in
+ * April 2018, 539 and 455 followed within a year. When the others came and went is known to a few years only.
+ */
 export const CARS: readonly TrolleyCar[] = [
-  { type: 'w2', number: '455', livery: 0, from: 1997, to: 2030 },
-  { type: 'gomaco', number: '453', livery: 5, from: 2004, to: 2030 },
-  { type: 'w2', number: '540', livery: 2, from: 1997, to: 2030 },
-  { type: 'w2', number: '454', livery: 1, from: 1997, to: 2030 },
-  { type: 'birney', number: '1979', livery: 6, from: 1993, to: 2030 },
-  { type: 'birney', number: '187', livery: 7, from: 1993, to: 2014 },
-  { type: 'w2', number: '452', livery: 3, from: 1997, to: 2014 },
-  { type: 'w2', number: '539', livery: 4, from: 1997, to: 2014 },
-  { type: 'birney', number: '204', livery: 7, from: 1993, to: 2014 },
-  { type: 'w2', number: '417', livery: 0, from: 1997, to: 2014 },
-  { type: 'birney', number: '156', livery: 7, from: 1993, to: 2014 },
-  { type: 'w2', number: '234', livery: 1, from: 1997, to: 2014 },
-  { type: 'birney', number: '194', livery: 7, from: 1993, to: 2014 },
-  { type: 'w2', number: '545', livery: 3, from: 1997, to: 2014 },
+  { type: 'w2', number: '455', livery: 0, years: [[2004, 2015], [2019, ON]] },
+  { type: 'gomaco', number: '453', livery: 5, years: [[2004, ON]] },
+  { type: 'w2', number: '540', livery: 2, years: [[1995, ON]] },
+  { type: 'w2', number: '234', livery: 1, years: [[1995, ON]] },
+  { type: 'w2', number: '539', livery: 8, years: [[1995, 2015], [2019, ON]] },
+  { type: 'w2', number: '454', livery: 1, years: [[2004, 2015]] },
+  { type: 'w2', number: '417', livery: 4, years: [[1995, 2015]] },
+  { type: 'w2', number: '545', livery: 3, years: [[1995, 2015]] },
+  { type: 'birney', number: '1979', livery: 6, years: [[1993, 2015]] },
+  { type: 'birney', number: '187', livery: 7, years: [[1993, 2015]] },
+  { type: 'birney', number: '204', livery: 7, years: [[1993, 2015]] },
+  { type: 'birney', number: '156', livery: 7, years: [[1993, 2015]] },
+  { type: 'birney', number: '194', livery: 7, years: [[1993, 2015]] },
 ]
 /** Metres over the bumpers. */
 export const LENGTH: Record<TrolleyType, number> = { w2: 14.6, birney: 9.3, gomaco: 14.05 }
 
 // When they ran -------------------------------------------------------------------------------------------------------
 
+/** short: Main Street without its last block, which lay behind the building site of Central Station. */
+type Ring = Line | 'short'
+type Hours = readonly [first: number, last: number]
+
 interface Era {
   line: Line
+  ring: Ring
   /** First day of service and the first day without it: year, month, day. */
   from: readonly [number, number, number]
   to: readonly [number, number, number]
   /** Minutes between cars and minutes for a round, by day of the week, 0 = Sunday. */
   every: (weekday: number) => number
   round: number
-  /** Hours of the first and last departure. */
-  hours: (weekday: number) => readonly [number, number]
+  /** Hours of the first and last departure of one car of the line, or null on days when it stays in. */
+  hours: (weekday: number, car: number) => Hours | null
 }
 
-const old = (weekday: number): readonly [number, number] => [6, weekday === 5 || weekday === 6 ? 25 : 23.5]
+/** By the timetable of those years: Sundays, Mondays to Thursdays, Fridays, Saturdays. */
+const old = (d: number): Hours => (d === 0 ? [10, 18] : d === 6 ? [9.5, 25] : [6, d === 5 ? 25 : 23.5])
+/** On Madison one car was enough on Sundays and after six in the evening, and two on Saturdays. */
+const madison = (d: number, car: number): Hours | null => {
+  if (car === 0) return d === 0 ? [8.5, 18.5] : [6, d === 6 ? 25 : 23.5]
+  return d === 0 || (d === 6 && car === 2) ? null : [6, 18]
+}
 const ten = () => 10
+/** After the pause of four years: two cars, on Fridays and Saturdays three. */
+const few = {
+  line: 'main',
+  round: 60,
+  every: (d: number) => (d === 5 || d === 6 ? 20 : 30),
+  hours: (d: number): Hours => (d === 0 ? [10, 18] : [d === 6 ? 8 : 6.75, 24]),
+} as const
 const ERAS: readonly Era[] = [
-  { line: 'main', from: [1993, 4, 29], to: [2014, 6, 11], every: ten, round: 40, hours: old },
-  { line: 'riverfront', from: [1997, 10, 1], to: [2014, 6, 11], every: ten, round: 40, hours: old },
-  { line: 'madison', from: [2004, 3, 15], to: [2014, 4, 8], every: ten, round: 30, hours: old },
-  // After the pause of four years: two cars, on Fridays and Saturdays three.
-  { line: 'main', from: [2018, 4, 30], to: [2024, 8, 18], every: (d) => (d === 5 || d === 6 ? 20 : 30), round: 60, hours: (d) => (d === 0 ? [10, 18] : [d === 6 ? 8 : 6.75, 24]) },
+  { line: 'main', ring: 'main', from: [1993, 4, 29], to: [2014, 6, 11], every: ten, round: 40, hours: old },
+  { line: 'riverfront', ring: 'riverfront', from: [1997, 10, 1], to: [2014, 6, 11], every: ten, round: 40, hours: old },
+  { line: 'madison', ring: 'madison', from: [2004, 3, 15], to: [2014, 4, 8], every: ten, round: 30, hours: madison },
+  { ...few, ring: 'short', from: [2018, 4, 30], to: [2021, 2, 27] },
+  { ...few, ring: 'main', from: [2021, 2, 27], to: [2024, 8, 18] },
 ]
 const dayNumber = (y: number, m: number, d: number): number => Math.round(Date.UTC(y, m - 1, d) / 86400000)
 const eraDays = ERAS.map((e) => [dayNumber(...e.from), dayNumber(...e.to)] as const)
@@ -161,10 +184,16 @@ const NOSE = 9
 const ASIDE = 78
 /** Seconds a car rests at the end of the line before it goes round again. */
 const REST = 170
-const RINGS: Record<Line, readonly Part[]> = {
+/** Where cars turned back until February 2021, by the metres of both tracks, which are one there. */
+const BACK = { south: 2884, north: 92.5 }
+const RINGS: Record<Ring, readonly Part[]> = {
   main: [
     { way: 'main>', from: NOSE, to: WAY['main>']! - NOSE - 1, end: 'Central Station', rest: 0 },
     { way: 'main<', from: NOSE + 1, to: WAY['main<']! - NOSE, end: 'North End', rest: REST, turned: true },
+  ],
+  short: [
+    { way: 'main>', from: NOSE, to: BACK.south, end: 'G.E. Patterson Avenue', rest: 0 },
+    { way: 'main<', from: BACK.north, to: WAY['main<']! - NOSE, end: 'North End', rest: REST, turned: true },
   ],
   // A ring: its end is its beginning, so the car stops a few metres into the next round.
   riverfront: [{ way: 'riverfront', from: NOSE, to: WAY['riverfront']! + NOSE, end: 'North End', rest: REST }],
@@ -184,7 +213,7 @@ interface Plan {
 }
 const plans = new Map<string, Plan>()
 /** A round that lasts the planned minutes: up to 38 seconds at each stop, the rest at the far end. */
-function planOf(line: Line, minutes: number): Plan {
+function planOf(line: Ring, minutes: number): Plan {
   const key = `${line}.${minutes}`
   const old = plans.get(key)
   if (old) return old
@@ -331,10 +360,10 @@ export interface Trolley {
 
 const erasOn = (date: number): Era[] => ERAS.filter((_, i) => date >= eraDays[i]![0] && date < eraDays[i]![1])
 
-/** Cars in the barn on a date, in the order in which they are sent out. */
-function roster(date: number): TrolleyCar[] {
+/** Cars in the barn on a date, in the order in which they are sent out. While no line runs, those that are still kept. */
+function roster(date: number, serves: boolean): TrolleyCar[] {
   const year = new Date(date * 86400000).getUTCFullYear()
-  const here = CARS.filter((c) => year >= c.from && year <= c.to)
+  const here = CARS.filter((c) => (serves ? c.years.some(([a, b]) => year >= a && year < b) : c.years.at(-1)![1] === ON))
   return here.map((c, k) => [c, hash01(date, k, 7) + k * 0.06] as const).sort((a, b) => a[1] - b[1]).map((x) => x[0])
 }
 
@@ -356,7 +385,8 @@ function dayAt(ms: number, back: 0 | 1): Day {
   const date = dayNumber(p.year, p.month, p.day) - back
   const d = new Date(date * 86400000)
   const midnight = fromLocal(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), 12) - 43200000
-  const day = { date, midnight, weekday: d.getUTCDay(), eras: erasOn(date), cars: roster(date) }
+  const eras = erasOn(date)
+  const day = { date, midnight, weekday: d.getUTCDay(), eras, cars: roster(date, eras.length > 0) }
   if (days.size > 200) days.clear()
   days.set(key, day)
   return day
@@ -404,12 +434,14 @@ export function trolleys(ms: number): readonly Trolley[] {
     let first = 0
     for (const era of day.eras) {
       const gap = era.every(day.weekday) * 60
-      const plan = planOf(era.line, era.round)
-      const [open, close] = era.hours(day.weekday)
+      const plan = planOf(era.ring, era.round)
       const wait = lag(era.line, gap)
       const n = Math.round(plan.seconds / gap)
       const before = lasting(plan.out)
       for (let k = 0; k < n; k++) {
+        const hours = era.hours(day.weekday, k)
+        if (!hours) continue
+        const [open, close] = hours
         const car = day.cars[(first + k) % day.cars.length]!
         const start = open * 3600 + k * gap + wait
         const working = Math.max(1, Math.ceil((close * 3600 - start) / plan.seconds)) * plan.seconds

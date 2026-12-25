@@ -19,7 +19,7 @@ def bank(f, c, n, h0, h1, holes, w=1.15, post=0.27, deep=0.26, rows=2, look=TRIM
     W = n * w + (n - 1) * post
     a, z = c - W / 2, c + W / 2
     s = a + np.arange(n) * (w + post)
-    f.win(a - post / 2, z + post / 2, h0, h1, 1, n, dict(w=w - 0.04, h=h1 - h0 - 0.04, recess=0.0, mull=(0, (h1 - h0) / rows), bar=0.055, seed=seed) | SASH, out=-deep, **(BRICK_ if brick else look))
+    f.win(a - post / 2, z + post / 2, h0, h1, 1, n, dict(w=w - 0.04, h=h1 - h0 - 0.04, recess=0.0, mull=(0, (h1 - h0) / rows), bar=0.036, seed=seed) | SASH, out=-deep, **(BRICK_ if brick else look))
     holes += [shapely.box(x, h0, x + w, h1) for x in s] if brick else [shapely.box(a, h0, z, h1)]
     f.blocks([(a - 0.3, z + 0.3, h1, h1 + 0.28), (a - 0.24, z + 0.24, h0 - 0.18, h0)], [0.05, 0.1], 0.0, faces="ftb", **look)
     if not brick:

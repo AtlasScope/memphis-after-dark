@@ -78,6 +78,8 @@ const Q: GroundPose = { ...P }
 const AFTER = 220
 const BEFORE = 90
 const G9 = 9.81
+/** Seconds after lift-off when the recorded climb takes over. Reports are too coarse to show how the wheels leave the ground. */
+const CLEAR = 13
 
 /** Height of the wheels `u` seconds before touchdown: a steady glide that loses `sink` metres a second, then the flare. */
 export const flare = (u: number, sink: number) => (u < 6 ? 0.25 * u + ((sink - 0.25) / 12) * u * u : 1.5 + 3 * (sink - 0.25) + (u - 6) * sink)
@@ -85,6 +87,13 @@ export const flare = (u: number, sink: number) => (u < 6 ? 0.25 * u + ((sink - 0
 const GLIDE = Math.tan((3 * Math.PI) / 180)
 
 const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+/** How far the nose points above the way through the air: more the slower it is. */
+const attack = (speed: number, light: boolean) => (light ? 0.035 : lerp(0.105, 0.035, smoothstep(62, 190, speed)))
+/** Nobody climbs much steeper than twenty degrees; at the edge of that the recorded slope is mostly scatter. */
+const eased = (pitch: number) => (pitch > 0.28 ? 0.28 + (pitch - 0.28) * 0.45 : pitch)
+/** How far wheels and flaps are out, `u` seconds before the wheels touch. */
+const wheels = (u: number) => smoothstep(152, 136, u)
+const slats = (u: number) => 0.3 * smoothstep(420, 400, u) + 0.35 * smoothstep(250, 230, u) + 0.35 * smoothstep(135, 118, u)
 
 export interface RunwayLine {
   name: string
@@ -194,10 +203,11 @@ export class Traffic {
     const r = this.lines.get(f.runway)
     c.heading = speed > 2 || !r ? Math.atan2(S.vx, S.vy) : Math.atan2(r.ux, r.uy)
     const span = Math.min(t + 2.5, f.t1) - Math.max(t - 2.5, f.t0)
-    if (speed > 18 && span > 1) {
+    if (speed > 12 && span > 1) {
       const rate = turn(Math.atan2(B.vx, B.vy) - Math.atan2(A.vx, A.vy)) / span
       const most = heli || cls === 'ga' ? 0.6 : 0.5
-      c.bank = clamp(Math.atan((speed * rate) / G9), -most, most)
+      // Slower than a trainer can fly it is a wind or a wheel that turns it.
+      c.bank = clamp(Math.atan((speed * rate) / G9), -most, most) * smoothstep(12, 26, speed)
     }
     const path = Math.atan2(S.vz, Math.max(speed, 1))
     if (heli) {
@@ -207,8 +217,8 @@ export class Traffic {
       return true
     }
     const light = cls === 'ga'
-    c.pitch = path + (light ? 0.035 : lerp(0.105, 0.035, smoothstep(62, 190, speed)))
-    if (f.kind === LANDS && f.event) this.land(f, t, c, path)
+    c.pitch = eased(path + attack(speed, light))
+    if (f.kind === LANDS && f.event) this.land(f, t, c)
     else if (f.kind === LEAVES && f.event) this.leave(f, t, c)
     else {
       c.landing = c.z < 900 && c.climb < 1.5 ? 1 : 0
@@ -220,7 +230,7 @@ export class Traffic {
     return true
   }
 
-  private land(f: Flight, t: number, c: Craft, path: number): void {
+  private land(f: Flight, t: number, c: Craft): void {
     const u = f.event - t
     const floor = this.floor(f, c.x, c.y, u)
     if (floor !== null) {
@@ -228,7 +238,7 @@ export class Traffic {
       else if (u < 60) {
         sample(this.night!, f, f.event - 20, A)
         c.z = lerp(floor + flare(u, Math.hypot(A.vx, A.vy) * GLIDE), c.z, smoothstep(9, 58, u))
-      }
+      } else if (f.low) c.z = this.clear(c.x, c.y, c.z)
     }
     const light = f.type.cls === 'ga'
     const touch = light ? 0.05 : 0.085
@@ -238,43 +248,90 @@ export class Traffic {
       c.bank = 0
       c.climb = 0
       c.phase = 'runway'
-    } else if (u < 9) c.pitch = lerp(c.pitch - path * 0.4, touch, smoothstep(8, 0.6, u))
+    } else {
+      c.pitch = lerp(touch, c.pitch, smoothstep(0.8, 7.5, u))
+      c.bank *= smoothstep(0, 5, u)
+    }
     c.lift = u > 0 ? 1 : 1 - smoothstep(0, 5, -u)
-    c.gear = smoothstep(152, 136, u)
-    c.flaps = 0.3 * smoothstep(420, 400, u) + 0.35 * smoothstep(250, 230, u) + 0.35 * smoothstep(135, 118, u)
-    c.spoilers = light ? 0 : smoothstep(0.4, 1.4, -u) * smoothstep(8, 16, c.speed)
-    c.reverse = light ? 0 : smoothstep(1.6, 3.6, -u) * smoothstep(26, 36, c.speed)
-    c.landing = smoothstep(760, 740, u) * smoothstep(3300, 3050, c.z)
+    c.gear = wheels(u)
+    c.flaps = slats(u)
+    c.landing = smoothstep(760, 740, u)
+    if (f.low) {
+      // An approach given up: wheels and flaps were out for that one, too, and came in again on the way round.
+      const v = f.low - t
+      c.gear = Math.max(c.gear, v > 0 ? wheels(v) : 1 - smoothstep(5, 15, -v))
+      c.flaps = Math.max(c.flaps, v > 0 ? slats(v) : 1 - 0.35 * smoothstep(2, 9, -v) - 0.35 * smoothstep(40, 70, -v))
+      c.landing = Math.max(c.landing, smoothstep(760, 740, v))
+    }
+    this.brake(f, -u, c.speed, 1, c)
+    c.landing *= smoothstep(3300, 3050, c.z)
     c.taxi = u < 0 ? 1 : 0
     c.logo = c.z < 3000
   }
 
+  /** Spoilers and reversed thrust `since` seconds after touchdown; `left`: how much of them the crew still leaves out. */
+  private brake(f: Flight, since: number, speed: number, left: number, c: Craft): void {
+    if (f.type.cls === 'ga') return
+    c.spoilers = smoothstep(0.4, 1.4, since) * smoothstep(8, 16, speed) * left
+    c.reverse = smoothstep(1.6, 3.6, since) * smoothstep(26, 36, speed) * left
+  }
+
+  /** Between two reports the curve of an approach given up close to the ground may swing below the runway: it stays above it. */
+  private clear(x: number, y: number, z: number): number {
+    for (const r of this.lines.values()) {
+      const far = (x - r.x) * r.ux + (y - r.y) * r.uy
+      if (far < -400 || far > r.long + 400 || Math.abs((x - r.x) * r.uy - (y - r.y) * r.ux) > 200) continue
+      const high = z - surfaceAlong(r, x, y)
+      return high < 15 ? z - high + 15 * Math.exp(high / 15 - 1) : z
+    }
+    return z
+  }
+
   private leave(f: Flight, t: number, c: Craft): void {
     const u = t - f.event
-    const floor = this.floor(f, c.x, c.y, u)
-    if (floor !== null) {
-      if (u <= 0) c.z = floor
-      else if (u < 50) {
-        // The first report from the air comes late, so the record starts some way up; that lead melts away in the climb.
-        sample(this.night!, f, f.event, A)
-        c.z = floor + Math.max(0, c.z - floor - Math.max(0, A.z - floor) * (1 - smoothstep(0, 50, u))) * smoothstep(-0.5, 3.5, u)
-      }
-    }
     const light = f.type.cls === 'ga'
-    const rotate = light ? 0.09 : 0.16
-    if (u < 9) c.pitch = lerp(rotate * smoothstep(-2.6, 1.6, u), c.pitch, smoothstep(2.5, 9, u))
     if (u <= 0) {
+      c.z = this.floor(f, c.x, c.y, u) ?? c.z
       this.track(f, c)
       c.bank = 0
       c.climb = 0
       c.phase = 'runway'
-    } else c.bank *= smoothstep(1, 8, u)
+    } else {
+      if (u < 50) this.rise(f, u, c)
+      c.bank *= smoothstep(1, 8, u)
+    }
+    if (u < CLEAR) {
+      const pulled = (light ? 0.09 : 0.16) * smoothstep(-2.6, 1.6, u)
+      c.pitch = lerp(pulled, eased(Math.atan2(c.climb, Math.max(c.speed, 1)) + attack(c.speed, light)), smoothstep(1.2, 8, u))
+    }
     c.lift = smoothstep(-6, 0.6, u)
     c.gear = 1 - smoothstep(4, 14, u)
     c.flaps = 0.42 * (1 - smoothstep(55, 95, u))
     c.landing = smoothstep(3300, 3050, c.z)
     c.taxi = u < 0 ? 1 : 0
     c.logo = c.z < 3000
+  }
+
+  /** Height and climb in the first seconds of a flight: one steady pull from the runway into the recorded climb. */
+  private rise(f: Flight, u: number, c: Craft): void {
+    const night = this.night!
+    const floor = this.floor(f, c.x, c.y, u)
+    if (floor === null) return
+    // The first report from the air comes late, so the record starts some way up; that lead melts away in the climb.
+    sample(night, f, f.event, A)
+    const lead = Math.max(0, A.z - (this.floor(f, A.x, A.y) ?? A.z))
+    const high = (s: number) => sample(night, f, f.event + s, B).z - lead * (1 - smoothstep(0, 50, s))
+    const end = Math.min(CLEAR, f.t1 - f.event)
+    if (u >= end) {
+      c.z = Math.max(floor, high(u))
+      return
+    }
+    const top = high(end)
+    const up = Math.max(0, top - (this.floor(f, B.x, B.y, end) ?? top))
+    const climb = clamp(high(end + 0.5) - high(end - 0.5), 0, (3 * up) / end)
+    const s = u / end
+    c.z = floor + s * s * (up * (3 - 2 * s) - climb * end * (1 - s))
+    c.climb = s * ((6 * up * (1 - s)) / end + climb * (3 * s - 2))
   }
 
   /** On its wheels an aircraft points along the runway; the slower it is, the less the scatter of its reports may turn it. */
@@ -318,6 +375,29 @@ export class Traffic {
     P.heading += turn(way + off - Q.heading) * k
   }
 
+  /** Fills `P` for somebody rolling to a stand or away from it. Returns the share of the gap to the recording still left. */
+  private roll(ways: readonly Way[], f: Flight | null, arrives: boolean, t: number): number {
+    onWays(ways, t, P)
+    const w = arrives ? ways[0]! : ways[ways.length - 1]!
+    if (!f || t < w.t[0]!) return 0
+    const at = along(w, t)
+    const from = arrives ? f.t1 : f.t0
+    const left = 1 - smoothstep(0, arrives ? AFTER : BEFORE, Math.abs(at - along(w, from)))
+    this.meet(f, from, w, left)
+    return left
+  }
+
+  /** The same with the speed over the ground: where the gap closes, that adds to the speed along the way. */
+  private rolling(ways: readonly Way[], f: Flight | null, arrives: boolean, t: number): void {
+    if (this.roll(ways, f, arrives, t) <= 0) return
+    this.roll(ways, f, arrives, t + 0.5)
+    const { x, y } = P
+    this.roll(ways, f, arrives, t - 0.5)
+    const speed = Math.hypot(x - P.x, y - P.y)
+    this.roll(ways, f, arrives, t)
+    P.speed = speed
+  }
+
   private stay(v: Visit, t: number, c: Craft): boolean {
     const start = v.in[0]?.t[0] ?? v.parked
     const end = v.departure ? v.departure.t0 : v.leaves
@@ -332,24 +412,26 @@ export class Traffic {
     c.gear = 1
     c.strobe = false
     if (t < v.parked && v.in.length) {
-      onWays(v.in, t, P)
-      const w = v.in[0]!
-      if (v.arrival) this.meet(v.arrival, v.arrival.t1, w, 1 - smoothstep(0, AFTER, along(w, t) - along(w, v.arrival.t1)))
+      const landed = v.arrival!
+      this.rolling(v.in, landed, true, t)
       c.phase = P.speed < -0.05 ? 'push' : 'taxi'
-      const u = t - v.arrival!.event
+      const u = t - landed.event
       c.flaps = 1 - smoothstep(35, 62, u)
+      const off = t - landed.t1
+      if (off < 6) {
+        sample(this.night!, landed, landed.t1, S)
+        this.brake(landed, u, Math.hypot(S.vx, S.vy), 1 - smoothstep(1, 6, off), c)
+      }
       // The landing lamps go out when the aircraft has left the runway.
-      const off = u - (v.arrival!.t1 - v.arrival!.event)
       c.landing = 1 - smoothstep(12, 13, off)
       c.strobe = off < 14
       c.taxi = smoothstep(v.parked - 30, v.parked - 31, t)
       c.logo = true
     } else if (t >= v.leaves && v.out.length) {
-      onWays(v.out, t, P)
+      this.rolling(v.out, v.departure, false, t)
       c.phase = P.speed < -0.05 ? 'push' : 'taxi'
       const last = v.out[v.out.length - 1]!
       const first = v.out[0]!
-      if (v.departure && t >= last.t[0]!) this.meet(v.departure, v.departure.t0, last, 1 - smoothstep(0, BEFORE, along(last, v.departure.t0) - along(last, t)))
       const pushed = v.out.length > 1 ? last.t[0]! : first.t[0]!
       c.flaps = 0.42 * smoothstep(pushed + 20, pushed + 45, t)
       c.taxi = smoothstep(pushed - 12, pushed - 11, t)

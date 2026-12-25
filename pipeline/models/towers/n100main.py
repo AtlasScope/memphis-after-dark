@@ -244,7 +244,14 @@ def garage(b, fine, s):
     e.boxes(b, [(12.5, e.length, 3.86, 5.45, -0.3, 0.02), (12.5, e.length, 1.6, 3.14, -0.3, 0.02), (18.6, e.length, -2.2, 1.6, -0.3, 0.0)], skip="", color=(206, 202, 191), mat=CONCRETE)
     e.boxes(b, [(12.5, e.length, 3.14, 3.86, -0.3, 0.0)], color=(30, 38, 82), mat=PAINT)
     arc = [(35.4 + 16.57 * np.cos(t), -5.8 + 16.57 * np.sin(t)) for t in np.radians(np.linspace(-61, 1, 13))]
-    b.prism(s.polygon((33.0, -11.4), (33.0, -20.9), (41.5, -20.9), *arc, (51.9, -2.8), (42.6, -2.8), (42.6, -5.5), (42.2, -7.6), (41.2, -9.3), (39.5, -10.5), (36.8, -11.2)), s.y(20.5), s.y(20.8), bottom=True, color=(192, 202, 208), mat=PAINT)
+    cover = s.polygon((33.0, -11.4), (33.0, -20.9), (41.5, -20.9), *arc, (51.9, -2.8), (42.6, -2.8), (42.6, -5.5), (42.2, -7.6), (41.2, -9.3), (39.5, -10.5), (36.8, -11.2))
+    b.prism(cover, s.y(20.5), s.y(20.8), bottom=True, color=(188, 197, 204), mat=PAINT)
+    b.prism(cover.buffer(-0.18), s.y(20.8), s.y(20.83), color=(160, 169, 178), mat=PAINT)
+    # Seams between its sheets and two vents, from the aerial image of 2025.
+    for p, q in (((38.7, -11.4), (39.4, -20.6)), ((41.0, -9.8), (45.3, -18.4)), ((42.1, -8.6), (48.8, -14.6)), ((42.7, -7.6), (51.4, -8.7))):
+        fine.beam(s.at(*p, 20.85), s.at(*q, 20.85), 0.2, 0.05, color=(180, 190, 198), mat=PAINT)
+    for u, v in ((35.0, -14.9), (43.7, -5.9)):
+        fine.lathe([(0.3, 0), (0.3, 0.4), (0.0, 0.45)], center=s.at(u, v, 20.83), sides=10, color=(92, 98, 98), mat=PAINT)
 
 
 def base(b, fine, s):
@@ -261,7 +268,7 @@ def base(b, fine, s):
     # The roof of the podium after the survey of 2017: a raised slab, a box, and an open pit with cooling units behind the stained beam.
     pit, stone = (2.3, -22.7, 20.7, -14.2), dict(color=(178, 175, 167), mat=CONCRETE)
     whole = s.polygon((-46.5, -22.6), (26.0, -22.6), (26.0, -20.2), (50.4, -20.2), (50.4, 22.0), (-46.5, 22.0))
-    s.prism(b, whole.difference(s.polygon((pit[0], pit[1]), (pit[2], pit[1]), (pit[2], pit[3]), (pit[0], pit[3]))), 18.1, 18.15, color=(148, 149, 150), mat=MATTE)
+    s.prism(b, whole.difference(s.polygon((pit[0], pit[1]), (pit[2], pit[1]), (pit[2], pit[3]), (pit[0], pit[3]))), 18.1, 18.15, color=(140, 145, 150), mat=MATTE)
     s.box(b, *pit, 17.0, 17.05, color=(78, 76, 72), mat=CONCRETE, ao=0.6)
     for u0, v0, u1, v1 in ((2.2, -22.4, 2.55, -14.1), (20.35, -22.4, 20.7, -14.1), (2.55, -14.45, 20.35, -14.1), (8.2, -22.4, 8.55, -14.45)):
         s.box(b, u0, v0, u1, v1, 17.0, 19.35, **stone)
@@ -274,6 +281,7 @@ def base(b, fine, s):
     for u in (-27.7, -23.4):
         fine.lathe([(0.2, 0), (0.2, 0.95), (0.32, 1.0), (0.0, 1.2)], center=s.at(u, 5.7, 19.5), sides=8, color=(150, 150, 146), mat=PAINT)
     s.box(b, -34.7, -7.0, -28.3, -3.8, 18.1, 20.75, color=(168, 166, 160), mat=PAINT)
+    s.box(b, -16.15, 16.4, -15.75, 21.4, 18.1, 18.3, color=(192, 200, 204), mat=PAINT)  # joint between two roof sheets
     # The canopy over the entrance on Main Street.
     main.boxes(b, [(16.2, 29.4, 4.8, 5.25, 0.27, 4.4)], skip="", back=False, color=(214, 212, 205), mat=PAINT)
     main.boxes(b, [(16.2, 29.4, 4.78, 4.8, 0.27, 4.4)], skip="FLRT", color=(150, 147, 140), ao=0.6)

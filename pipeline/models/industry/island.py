@@ -170,6 +170,11 @@ def east():
     arms(w, -3591, -5218, 13.4, 0.95, 1)
     m, d, o, hd, y = float_(w, (-3738, -5342), (-3632, -5254), 11, color=(150, 146, 138), house=(-26, 30, 9, 5.5, (206, 206, 200)), lamps=4)
     float_(w, (-3650, -5290), (-3616, -5262), 9, color=(140, 128, 116), rails=False, lamps=1)
+    for e, n in ((-3631, -4987), (-3628, -4992)):
+        w.tank(e, n, 2.1, 10, "cone", rise=0.5, color=WHITE, stair=False, girder=False)
+    # Sheds and tanks that the city's data still has although they are gone.
+    w.plans += [[(-3676, -4910), (-3638, -4910), (-3638, -4947), (-3676, -4947)], [(-3652, -4892), (-3628, -4892), (-3628, -4914), (-3652, -4914)], [(-3648, -4945), (-3624, -4945), (-3624, -4962), (-3648, -4962)],
+                [(-3578, -4995), (-3548, -4995), (-3548, -5022), (-3578, -5022)], [(-3712, -5080), (-3676, -5080), (-3676, -5103), (-3712, -5103)]]
     w.place("adm-river-port", "ADM river terminal", "Tank farm behind the bank of McKellar Lake; the barges are filled at the pier head on tall piles, high enough for the river's 15 metres of rise and fall.",
             "Outlines from aerial pictures of June 2025, heights from the 2017 laser survey. Company as listed by the Corps of Engineers' port series.", [(-3222, -4842), (-3095, -4842), (-3095, -4695), (-3222, -4695)], 40)
     w.place("fertilizer-docks", "Fertilizer terminal", "Barges bring fertilizer up the river; belts carry it from two floating docks to the ridge of the sheds and drop it inside.",

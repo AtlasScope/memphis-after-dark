@@ -171,7 +171,7 @@ def guard(S, y):
     for i, f in enumerate(S.faces(ring, y)):
         f.wall(0, f.L, -0.8, 2.5, 0.0, **PIER)
         for s in f.row(2.0, 0.3, f.L - 0.3):
-            f.pane(s - 0.5, s + 0.5, 0.95, 2.1, 0.02, (2, 2), bar=0.05, frame=(214, 212, 204), glass=(26, 28, 30), use=HOUSE, level=0.02, cool=0.4, blinds=0.2)
+            f.pane(s - 0.5, s + 0.5, 0.95, 2.1, 0.02, (2, 2), bar=0.03, frame=(214, 212, 204), glass=(26, 28, 30), use=HOUSE, level=0.02, cool=0.4, blinds=0.2)
     roof = S.local([(3204.4, -10945.2), (3209.3, -10945.2), (3209.3, -10939.4), (3204.4, -10939.4)])
     prism(b, roof, y + 2.48, y + 2.82, bottom=True, **WHITE)
     for p in S.local([(3204.7, -10939.7), (3209.0, -10939.7)]):
@@ -212,6 +212,9 @@ def drive(S):
     patch = smooth(S.local(PATCH), 1.5, True)
     for ring in (lawn, patch):  # mown under its trees; OpenStreetMap has nothing there
         S.keep(ring)
+    # Two strips the outlines leave out, before the house and beside the garden wall. They are mown too.
+    for line, w in (((3368.0, -10957.5), (3369.3, -10984.0), (3369.6, -10998.5)), 3.4), (((3402.3, -11039.0), (3401.9, -11052.0), (3404.4, -11064.0)), 2.3):
+        S.keep(shapely.LineString(S.local(line)).buffer(w))
     door = S.local([(3209.4, -10945.2), (3209.4, -10939.4), (3204.2, -10939.0)])
     road = shapely.Polygon([*rim, *side, *S.local(FRONT), *down, *door]).buffer(0).difference(shapely.Polygon(lawn).buffer(0)).difference(shapely.Polygon(patch).buffer(0))
     carpet(b, road, S.origin, 0.06, 5.0, height=ground, color=(66, 64, 62), mat=CONCRETE, grain=0.31)

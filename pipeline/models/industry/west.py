@@ -127,7 +127,7 @@ def interstate():
     loader(w, -8060.5, -1114, 1.3, 34.5)
     platform(w, -8060, -1109, 20, 9, 1.31, 12.4, color=(150, 146, 136))
     dolphins(w, np.array([-8118, -8089, -8034, -8007, -7981]), np.array([-1129, -1121, -1100, -1092, -1083]), 15.8, r=0.5)
-    w.place("west-elevator-bridge", "Grain elevator by the interstate", "The first of West Memphis's four river elevators. In October the bins fill faster than barges can empty them.",
+    w.place("west-elevator-bridge", "Grain elevator by the interstate", "One of four elevators on the Arkansas bank: grain comes by truck and leaves by barge.",
             "Outlines from the aerial picture of June 2025, heights from the 2017 laser survey, the user from the Corps of Engineers' port series: Consolidated Grain and Barge. Machinery reconstructed.",
             [(-8150, -1040), (-8145, -1000), (-8060, -990), (-8040, -1000), (-8050, -1020), (-8100, -1030)], g + 49)
     return w
@@ -182,7 +182,7 @@ def lower():
         bridge(w, a, c, 2.8, 2.6, skin=(158, 168, 176), bents=34, lamps=42)
     loader(w, -11239, -5173, 0.33, 41.6)
     dolphins(w, np.array([-11205, -11217, -11228, -11253, -11267, -11280]), np.array([-5093, -5117, -5143, -5205, -5230, -5255]), 17.1, r=0.5)
-    w.place("west-harbor", "Port of West Memphis", "Steel, stone and sacks change here between barge and truck. The ridge of the older shed is 16 metres high so that a crane can run under it.",
+    w.place("west-harbor", "Port of West Memphis", "Steel, stone and sacks change here between barge and truck. The older of the two sheds is 16 metres high at its ridge.",
             "Outlines from the aerial picture of June 2025, heights from the 2017 laser survey, equipment from the Corps of Engineers' port series.",
             [(-11175, -4572), (-10985, -4630), (-10985, -4665), (-11085, -4680), (-11172, -4650)], 30)
     w.place("rice-elevator", "Rice elevator", "Five steel bins hold 628,000 bushels of rice and grain from the fields of eastern Arkansas; the spout over the river runs at 12,000 bushels an hour.",

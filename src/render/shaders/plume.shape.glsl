@@ -4,7 +4,8 @@ flat varying vec4 vAt;    // middle of the bank, radius of one opening
 flat varying vec4 vGrid;  // openings along and across, their spacing
 flat varying vec4 vFlow;  // heading of the bank, speed at the opening, rise by warmth in m per s^(2/3), greatest height the steam reaches
 flat varying vec2 vRise;  // push of the jet in m^3 per s, four times the cube of the rise by warmth
-flat varying vec4 vMore;  // time in periods of the middle and the fine noise, strength, size of the middle noise in metres
+flat varying vec4 vMore;  // time in periods of the middle and the fine noise, extinction per metre where most water is held, size of the middle noise in metres
+flat varying vec4 vMix;   // shares of tower air at which the last droplet goes and most water is held; parts of outside air at the end, power with which they grow
 flat varying vec4 vLook;  // light of the lamps below in klx, height where it begins, seed, inside (whole part) and time in periods of the coarse noise
 uniform vec2 uDrift;       // wind up there, east and south, m/s
 
