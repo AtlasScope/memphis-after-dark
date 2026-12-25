@@ -15,7 +15,8 @@ import { LIGHT, type Network } from '../city/network'
 import { hash32 } from '../core/random'
 import { school } from '../city/road'
 import { bell, KIND, make, MODEL } from '../world/traffic/fleet'
-import { SEG, TRAIT, type Streets } from './traffic.streets'
+import { SEG, TRAIT } from './traffic.rules'
+import type { Streets } from './traffic.streets'
 
 /** Seconds a window lasts, seconds of practice before a block, and how many windows make a block. */
 export const WINDOW = 300
@@ -304,6 +305,7 @@ export function createCore(net: Network, streets: Streets): Core {
   const halted = new Uint16Array(MOST)
   const refused = new Uint16Array(MOST) // seconds at a junction although no light was red
   const wake = new Int32Array(MOST) // nothing changes for him before this step
+  const hold = new Int32Array(MOST) // whoever he waits for, -1 if it is a light or a gap
   const ahead = new Int32Array(MOST)
   const behind = new Int32Array(MOST)
   const state = new Uint8Array(MOST) // 0 not yet, 1 on the road, 2 gone
@@ -357,6 +359,8 @@ export function createCore(net: Network, streets: Streets): Core {
   let gates: Obstacles['gates'] = new Map()
   let reasons: Map<number, string> | null = null
   let leads = -1
+  /** Who stood in the way when somebody last asked `clear` or `fits`. */
+  let stander = -1
   /** Vehicles below this number are known, the first of them that has not set off yet. */
   let known = 0
   let upTo = 0
@@ -387,9 +391,15 @@ export function createCore(net: Network, streets: Streets): Core {
       // Somebody is on the other curve and has not cleared the shared place
       if (patience < FED_UP) {
         const tail = back[p]!
-        if (tail >= 0 && pos[tail]! - len[tail]! < theirs[f]! + 0.4) return false
+        if (tail >= 0 && pos[tail]! - len[tail]! < theirs[f]! + 0.4) {
+          stander = tail
+          return false
+        }
         const gone = left[p]!
-        if (gone >= 0 && state[gone] === 1 && pieceLength[p]! + d[gone]! - leftAt[p]! - len[gone]! < theirs[f]! + 0.4) return false
+        if (gone >= 0 && state[gone] === 1 && pieceLength[p]! + d[gone]! - leftAt[p]! - len[gone]! < theirs[f]! + 0.4) {
+          stander = gone
+          return false
+        }
       }
       if (patience > IMPATIENT) continue
       const r = rankOf(other) & 7
@@ -423,7 +433,11 @@ export function createCore(net: Network, streets: Streets): Core {
       const p = segs[h * SIZE]! | 0
       const b = back[p]!
       // Where the last one would stand if he braked now
-      if (b >= 0) return space + pos[b]! - len[b]! - segs[h * SIZE + FROM]! + (v[b]! * v[b]!) / 5 - (p < lanes ? booked[p]! : 0) >= need
+      if (b >= 0) {
+        const room = space + pos[b]! - len[b]! - segs[h * SIZE + FROM]! + (v[b]! * v[b]!) / 5 - (p < lanes ? booked[p]! : 0) >= need
+        if (!room) stander = b
+        return room
+      }
       space += segs[h * SIZE + TO]! - segs[h * SIZE + FROM]!
       if (space - (p < lanes ? booked[p]! : 0) >= need) return true
     }
@@ -450,15 +464,13 @@ export function createCore(net: Network, streets: Streets): Core {
     return true
   }
 
-  /** Whether those in front of somebody who stands wait for each other in a ring, so that nobody would ever move again. */
+  /** Whether somebody who stands waits for himself in the end, one behind the other all the way round, so that nobody would ever move again. */
   const ring = (i: number): boolean => {
-    let j = i
-    for (let n = 0; n < 32; n++) {
-      let f = ahead[j]!
-      for (let h = seg[j]! + 1; f < 0 && h <= last[j]!; h++) f = back[segs[h * SIZE]!]!
-      if (f < 0 || v[f]! > 0.3) return false
-      if (f === i) return true
-      j = f
+    let j = stander
+    for (let n = 0; n < 48 && j >= 0; n++) {
+      if (j === i) return true
+      if (state[j] !== 1 || v[j]! > 0.3) return false
+      j = hold[j]!
     }
     return false
   }
@@ -616,6 +628,7 @@ export function createCore(net: Network, streets: Streets): Core {
         // Standing behind somebody who stands
         if (lead >= 0 && v[lead] === 0 && pos[lead]! - len[lead]! - pos[i]! < room[i]! + 0.6) {
           next[i] = 0
+          hold[i] = lead
           if (lastStep) lastStep.set(i, `behind ${lead}`)
           continue
         }
@@ -635,6 +648,7 @@ export function createCore(net: Network, streets: Streets): Core {
       const look = 10 + speed * 1.8 + (speed * speed) / (2 * SOFT)
       let reason = ''
       let coast = true
+      let holds = -1
       // Bends, the end of the way
       if (rem < look) {
         const e = segs[j + END]!
@@ -682,6 +696,7 @@ export function createCore(net: Network, streets: Streets): Core {
             const r = rankOf(k)
             const line = rem - 0.6
             let go = true
+            stander = -1
             if (r === 0) {
               // Right on red after a stop, where nothing comes
               go = (t & TRAIT.right) > 0 && halted[i]! > 1 && line < 2.5 && clear(i, k, 1, Math.max(line, 0))
@@ -700,6 +715,7 @@ export function createCore(net: Network, streets: Streets): Core {
             // One of a ring has to give in and to squeeze into the junction
             if (!go && r !== 0 && speed < 0.3 && refused[i]! > 20 && line < 3) go = ring(i)
             if (!go) {
+              holds = stander
               if (lastStep) reason = `line ${k} rank ${r}${fits(i, g) ? '' : ` full behind ${blocker(i, g)}`}${r && !clear(i, k, r & 3 || 3, Math.max(line, 0)) ? ' crossed' : ''}${beyond(i, g, Math.max(line, 0)) ? '' : ' no room between'}`
               // Whoever stands in the middle of a junction squeezes through soon, or two such would wait for each other
               if (r !== 0 && line < 3 && speed < 1) refused[i] = Math.min(refused[i]! + (p0 < lanes && pieceLength[p0]! < len[i]! ? 7 + (i & 3) : 1), 60000)
@@ -744,6 +760,7 @@ export function createCore(net: Network, streets: Streets): Core {
         const keep = -bt + Math.sqrt(bt * bt + other * other + 2 * BRAKE * Math.max(gap - room[i]!, 0))
         if (keep < want) {
           want = keep
+          holds = front
           if (lastStep) reason = `behind ${front}`
         }
       }
@@ -774,6 +791,7 @@ export function createCore(net: Network, streets: Streets): Core {
       }
       // Nobody brakes harder than tyres do
       const to_ = Math.max(want, speed - 7.5)
+      hold[i] = holds
       next[i] = to_ < 0.08 ? 0 : to_
       if (lastStep && to_ >= 0.3) lastStep.set(i, `moves ${to_.toFixed(1)} on ${p0}`)
       else if (lastStep) lastStep.set(i, `${reason || 'end'}, for ${halted[i]!} s, refused ${refused[i]!}`)
@@ -932,7 +950,7 @@ export function createCore(net: Network, streets: Streets): Core {
       pos[i] = x
       d[i] = segs[g * SIZE + AT]! + x - segs[g * SIZE + FROM]!
       v[i] = halted[i] = refused[i] = wake[i] = state[i] = stop[i] = stood[i] = 0
-      ahead[i] = behind[i] = -1
+      ahead[i] = behind[i] = hold[i] = -1
       bus[i] = p.script ? 1 : 0
       scripts[i] = p.script
       // Buses have served the stops behind them, but not the one they stand at
@@ -944,7 +962,7 @@ export function createCore(net: Network, streets: Streets): Core {
     }
   }
 
-  const vehicles = [seg, last, piece, pos, d, v, len, pull, pace, room, halted, refused, wake, ahead, behind, state, model, trailer, routeOf, identity, starts, bus, stop, stood]
+  const vehicles = [seg, last, piece, pos, d, v, len, pull, pace, room, halted, refused, wake, ahead, behind, state, model, trailer, routeOf, identity, starts, bus, stop, stood, hold]
   const street = [back, left, leftAt, booked, eta[0], eta[1], etaAt[0], etaAt[1], waits, waitsAt]
 
   /** Forgets those who have arrived, so that the list does not grow from window to window. */
@@ -957,6 +975,7 @@ export function createCore(net: Network, streets: Streets): Core {
     }
     renumber(ahead, known)
     renumber(behind, known)
+    renumber(hold, known)
     renumber(back, pieces)
     renumber(left, pieces)
     renumber(active, count)

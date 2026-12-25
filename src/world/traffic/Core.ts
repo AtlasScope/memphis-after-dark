@@ -53,11 +53,15 @@ export interface TripPose {
 /** Metres from the camera to which wheels steer and trailers follow on their own line. */
 const FINE = 170
 const PLAIN = 700
-/** Metres on both sides of a place that say how sharply the road bends there, and how much of the corner that the road cuts
- * off within them a long vehicle gives back, because its rear wheels need the room. */
-const SWING = 8
+/** Metres on both sides over which the front axle rounds off the way. */
+const EASE = 1.5
 /** After so many wheelbases a bend no longer shows in how a vehicle stands. */
 const FAR = 6
+/**
+ * Metres on both sides of a place that say how sharply the road bends there, and how much of the corner that the road cuts
+ * off within them a long vehicle gives back, because its rear wheels need the room.
+ */
+const SWING = 8
 const WIDE: Readonly<Record<number, number>> = { [MODEL.tractor]: 1, [MODEL.citybus]: 0.7, [MODEL.schoolbus]: 0.7, [MODEL.boxtruck]: 0.6, [MODEL.dump]: 0.6, [MODEL.parcel]: 0.3 }
 
 export class Core {
@@ -297,19 +301,16 @@ export class Core {
         const aside = model >= MODEL.carriage ? 0.55 : 0.5 * (seed - 0.5) * (model >= MODEL.tractor ? 0.3 : 1)
         const ox = Math.cos(heading) * aside
         const oz = Math.sin(heading) * aside
-        if (this.bends(route, front, seg, base, FAR * base, swing > 0 ? SWING : 0)) {
+        if (this.bends(route, front, seg, base, FAR * base, swing > 0 ? SWING : EASE)) {
           // Steered along the bend itself, not along the short straight pieces of which it is made
           this.lead(route, front - 1, seg, swing)
           const ax = track.x
           const az = track.z
           this.lead(route, front + 1, track.seg, swing)
           from = Math.atan2(track.x - ax, az - track.z)
-          if (swing > 0) {
-            this.lead(route, front, seg, swing)
-            px = track.x
-            pz = track.z
-          }
           this.follow(route, front, base, seg, swing)
+          px = track.x
+          pz = track.z
           bx = this.behind.x
           bz = this.behind.z
         }
@@ -366,30 +367,35 @@ export class Core {
   }
 
   /**
-   * Where the front axle runs. A long vehicle keeps to the outside before a bend and in it, so that the wheels behind it miss
-   * the corner: away from the middle of its way over the next and the last `SWING` metres.
+   * Where the front axle runs: on the mean of a few metres of the way, so that the small corners between the points of a bend
+   * do not show. A long vehicle keeps to the outside before a bend and in it, so that the wheels behind it miss the corner:
+   * away from the mean of its way over the next and the last `SWING` metres.
    */
   private lead(route: number, s: number, seg: number, swing: number): void {
     const { track } = this
-    if (swing <= 0) {
-      track.at(route, s, seg)
-      return
+    let x = 0
+    let z = 0
+    if (swing > 0) {
+      for (let i = -2; i <= 2; i++) {
+        if (!i) continue
+        track.at(route, s + (i * SWING) / 2, seg)
+        const weight = i === 1 || i === -1 ? 2 : 1
+        x += weight * track.x
+        z += weight * track.z
+        seg = track.seg
+      }
     }
-    track.at(route, s - SWING, seg)
+    track.at(route, s - EASE, seg)
     let mx = track.x
     let mz = track.z
-    track.at(route, s - SWING / 2, track.seg)
-    mx += 2 * track.x
-    mz += 2 * track.z
-    track.at(route, s + SWING / 2, track.seg)
-    mx += 2 * track.x
-    mz += 2 * track.z
-    track.at(route, s + SWING, track.seg)
+    track.at(route, s + EASE, track.seg)
     mx += track.x
     mz += track.z
     track.at(route, s, track.seg)
-    track.x += swing * (track.x - (mx + 2 * track.x) / 8)
-    track.z += swing * (track.z - (mz + 2 * track.z) / 8)
+    mx = (mx + 2 * track.x) / 4
+    mz = (mz + 2 * track.z) / 4
+    track.x = swing > 0 ? mx + swing * (mx - (x + 2 * mx) / 8) : mx
+    track.z = swing > 0 ? mz + swing * (mz - (z + 2 * mz) / 8) : mz
   }
 
   /**
@@ -407,12 +413,11 @@ export class Core {
     if (Math.abs((track.x - x) * uz - (track.z - z) * ux) > 0.01) return true
     track.at(route, front - far, track.seg)
     if (Math.abs((track.x - x) * uz - (track.z - z) * ux) > 0.05) return true
-    if (ahead <= 0) return false
     track.at(route, front + ahead, seg)
     return Math.abs((track.x - x) * uz - (track.z - z) * ux) > 0.02
   }
 
-  /** Drags the rear axle behind the front one, from a place where the road was still straight for it. */
+  /** Drags the rear axle behind the front one, from a place where the road was still straight for it. Leaves `track` at the front one. */
   private follow(route: number, front: number, base: number, seg: number, swing: number): void {
     const { track, behind } = this
     const steps = 20
@@ -454,7 +459,7 @@ export class Core {
     if (d2 < FINE * FINE * 2.2) {
       // Coupling and trailer axles, step by step along the way they came
       const far = 90
-      if (this.bends(route, front, seg, reach + arm, far, swing > 0 ? SWING : 0)) {
+      if (this.bends(route, front, seg, reach + arm, far, swing > 0 ? SWING : EASE)) {
         const steps = 40
         track.at(route, front - far - reach - arm, seg)
         bx = track.x

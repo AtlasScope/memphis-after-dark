@@ -8,7 +8,8 @@ import { roadDay, roadMoment, type RoadDay } from '../city/road'
 import type { Columns } from '../city/network'
 import { KIND, make } from '../world/traffic/fleet'
 import type { Scripted } from './traffic.core'
-import { SEG, type Streets } from './traffic.streets'
+import { SEG } from './traffic.rules'
+import type { Streets } from './traffic.streets'
 
 /** One way in the file: from the stable to the stand, some rounds that end there, and home. */
 interface Way {
@@ -54,16 +55,12 @@ function hours(ride: number, d: RoadDay, game: boolean): [hour: number, long: bo
 
 export function buildRides(streets: Streets, file: Columns): Rides {
   const ways = (file.info.rides as Way[] | undefined) ?? []
-  const { segFirst, segPiece, segAt, segFrom, lanes, rules } = streets
+  const { marks, rules, routes } = streets
   const plans = ways.map((w) => {
     // Metres at which each visit to the stand happens
+    const lane = marks[w.route - routes.buses]!
     const at: number[] = []
-    let n = 0
-    for (let s = segFirst[w.route]!; s < segFirst[w.route + 1]!; s++) {
-      if (segPiece[s]! >= lanes) continue
-      const k = n++ - w.first
-      if (k >= 0 && k % w.each === 0 && k / w.each <= w.rounds) at.push(segAt[s]! - segFrom[s]! + w.stand)
-    }
+    for (let k = w.first; k <= w.first + w.rounds * w.each && k < lane.length; k += w.each) at.push(lane[k]! + w.stand)
     // How long the way to each of them takes without queues
     const pace = make(KIND[w.kind], 0.5).pace * USUAL[w.kind]
     const { segs, first, limit, wait, blocks } = rules
