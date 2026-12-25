@@ -285,6 +285,11 @@ void main() {
 
   // Roadway lamps, then the light shows: floods stand at the joints and shine along the members
   vec3 E = uLampColor * vLamp * uLampOn;
+  if (fKind.w == DARK && vShow.y > 0.0) {
+    // On the Mud Island bridge it hangs inside: what faces out stays dark
+    float a = vShow.y * 2.0 * PI;
+    E *= 0.12 + 1.1 * clamp(0.25 + N.x * cos(a) + N.z * sin(a), 0.0, 1.0);
+  }
   if (fKind.w == ARCH || fKind.w == INNER) {
     float far = len - p.x;
     E += (fGlow0 * 7.0 / (7.0 + p.x * p.x) + fGlow1 * 7.0 / (7.0 + far * far)) * (1.0 - 0.45 * fAxis.w) * (fKind.w == ARCH ? inward(N, w.z) : 1.0);

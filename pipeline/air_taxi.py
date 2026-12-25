@@ -227,18 +227,37 @@ class Taxiways:
         way = self.route(node, lane, h, None if front else bearing(lane_at, spot))
         if not way:
             return None
-        small, bends = self._small(stand)
+        reach, bends = self._room(stand)
         p = self._join(way)
         lead = beyond(p[0], h, -120)
         if front:
-            q = beyond(lane_at, self._in(*way[-1]), 16 if small else 45)
+            q = beyond(lane_at, self._in(*way[-1]), reach)
             return [(rounded([lead, *p, q], **bends), 1), (rounded([q, lane_at, spot], **bends), -1)]
         return [(rounded([lead, *p, spot], **bends), 1)]
 
-    def _small(self, stand):
-        """Whether a stand is for Caravans, which turn in a few metres, and how round their ways are."""
-        small = stand in MORE_STANDS and MORE_STANDS[stand][0] == "C208"
-        return small, dict(r=14.0, soft=4.0) if small else {}
+    def _room(self, stand):
+        """How far past its line an aircraft is moved along the lane, and how round its ways are: Caravans turn in a few metres."""
+        if stand in MORE_STANDS and MORE_STANDS[stand][0] == "C208":
+            return 14, dict(r=14.0, soft=4.0)
+        return (32 if "-" in stand or stand[0] in "MRUG" else 26), {}
+
+    def _behind(self, node, i, s, reach):
+        """The lane behind a stand's line as seen by an aircraft that will leave along edge `i`: its tail is pushed along it."""
+        p, back = [self.at[node]], self._out(i, s) + pi
+        while reach > 0.5:
+            on = [(between(back, self._out(j, t)), j, t) for j, t in self.near[node] if j != i and self.edges[j][2] not in (self.rwy, self.stand_kind)]
+            if not on or min(on)[0] > 0.9:
+                return [*p, beyond(p[-1], back, reach)]
+            _, i, s = min(on)
+            for q in self.edges[i][3][::s][1:]:
+                d = hypot(q[0] - p[-1][0], q[1] - p[-1][1])
+                if d > reach:
+                    return [*p, beyond(p[-1], bearing(p[-1], q), reach)]
+                if d > 0.05:
+                    p.append(q)
+                    reach -= d
+            node, back = self._end(i, s), self._in(i, s)
+        return p
 
     def depart(self, stand, rwy):
         """Legs from a stand to the start of a runway: pushed back first unless the stand is left forwards."""
@@ -254,8 +273,8 @@ class Taxiways:
             return None
         p = self._join(way)
         tail = [*p, beyond(p[-1], h, 60)]
-        small, bends = self._small(stand)
+        reach, bends = self._room(stand)
         if front:
             return [(rounded([spot, *tail], **bends), 1)]
-        q = beyond(lane_at, self._out(*way[0]), -14 if small else -45)
-        return [(rounded([spot, lane_at, q], **bends), -1), (rounded([q, *tail], **bends), 1)]
+        back = self._behind(lane, *way[0], reach)
+        return [(rounded([spot, *back], **bends), -1), (rounded([*back[:0:-1], *tail], **bends), 1)]

@@ -14,7 +14,7 @@ from shapely.geometry import LineString
 import common
 from kit import *
 
-PAVER, BAND = (134, 104, 97), (178, 168, 157)
+PAVER, BAND = (145, 126, 119), (168, 160, 153)
 GRANITE, KERB = (104, 96, 92), (150, 142, 134)
 PALE = (188, 186, 178)
 RIVER_STONE = (176, 160, 138)
@@ -42,20 +42,23 @@ class Ground:
 
 
 def paving(m, land, height, u0, v0, step=STEP, wide=0.34):
-    """Brown slabs in a grid of pale bands, draped over the ground; the grid passes through (u0, v0)."""
+    """Brown slabs, a metre wide, in a grid of pale bands, draped over the ground; the grid passes through (u0, v0)."""
     a, b, c, d = land.bounds
     lines = lambda lo, hi, o: np.arange(np.floor((lo - o) / step), np.ceil((hi - o) / step) + 1) * step + o
     us, vs = lines(a, c, u0), lines(b, d, v0)
     h = lambda u, v: height(u, v) + LIFT
-    kw = dict(mat=CONCRETE)
+    inner = step - wide
+    slab, strip = inner / round(inner), 1.2
     for i, u in enumerate(us):
         for j, v in enumerate(vs):
-            for shape, color in ((box(u + wide / 2, v + wide / 2, u + step - wide / 2, v + step - wide / 2), PAVER), (box(u - wide / 2, v + wide / 2, u + wide / 2, v + step - wide / 2), BAND), (box(u - wide / 2, v - wide / 2, u + step - wide / 2, v + wide / 2), BAND)):
+            k = wide / 2
+            for shape, color, size in ((box(u + k, v + k, u + step - k, v + step - k), PAVER, (slab, slab)), (box(u - k, v + k, u + k, v + step - k), BAND, (wide, strip)), (box(u - k, v - k, u + step - k, v + k), BAND, (strip, wide))):
                 q = shape.intersection(land)
                 if q.area > 0.05:
                     tone = 1.0 if color is BAND else 0.95 + 0.1 * ((i * 7 + j * 13 + i * j) % 5) / 4
-                    lid(m, q, h, color=tuple(k * tone for k in color), **kw)
+                    lid(m, q, h, slabs=(shape.bounds[:2], size), color=tuple(c * tone for c in color), mat=CONCRETE)
     for g in getattr(land, "geoms", [land]):
+        g = shapely.geometry.polygon.orient(g)
         for ring in [g.exterior, *g.interiors]:
             p = np.asarray(ring.segmentize(6.0).coords)
             for s, e in zip(p, p[1:]):
@@ -207,14 +210,14 @@ def flagpole(m, f, p, y, h, k, turn):
 
 def bollard(m, f, p, y):
     """A granite post with a ring of light under a flat lid."""
-    m.box(center=up(p, y + 0.42), size=(0.42, 1.04, 0.42), color=GRANITE, mat=STONE)
+    m.box(center=up(p, y + 0.42), size=(0.42, 1.04, 0.42), color=(154, 138, 131), mat=MATTE)
     f.lathe([(0.15, 0.94), (0.15, 1.16)], center=up(p, y), sides=8, color=(255, 214, 160), mat=LAMP, light=1.6, prog=WITH_LAMPS)
     f.lathe([(0.21, 1.16), (0.21, 1.24), (0.0, 1.27)], center=up(p, y), sides=8, color=(60, 60, 58), mat=METAL, smooth=False)
 
 
 def bowl(m, f, p, y, seed):
     """A cast bowl a metre and a half wide with evergreen in it."""
-    m.lathe([(0.32, 0.0), (0.62, 0.38), (0.8, 0.74), (0.7, 0.74), (0.66, 0.64)], center=up(p, y), sides=9, color=(150, 136, 124), mat=CONCRETE)
+    m.lathe([(0.32, 0.0), (0.62, 0.38), (0.8, 0.74), (0.7, 0.74), (0.66, 0.64)], center=up(p, y), sides=9, color=(136, 125, 116), mat=CONCRETE)
     f.lathe([(0.55, 0.66), (0.52, 0.92), (0.3, 1.16), (0.0, 1.26)], center=up(p, y), sides=6, color=(58, 78, 44), mat=PLANTING)
 
 

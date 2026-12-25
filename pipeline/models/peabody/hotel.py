@@ -6,7 +6,7 @@ the Union, Second and B.B. King fronts; the walls towards the court were never s
 from ducks import ducks
 from kit import *
 
-BRICK_ = (144, 113, 82)  # measured against the limestone of the base in a photograph
+BRICK_ = (144, 117, 94)  # the mean of two photographs in midday sun, set against the limestone of the base
 CREAM = (186, 171, 144)
 BASE = (166, 162, 152)
 SILL = (196, 187, 162)
@@ -172,7 +172,7 @@ def base(S):
 
     def street(f, top, upper, lower, seed, balustrade=True, s0=0.0, s1=None):
         """upper: [(middle, width, pattern)], lower: [(middle, width, kind)] with kind awning, plain or door."""
-        s1 = f.n if s1 is None else s1
+        s1, f.joints = f.n if s1 is None else s1, CHANNELLED
         holes = [box(s - w / 2, 0.45 if k != "door" else 0.0, s + w / 2, 3.7) for s, w, k in lower]
         f.cut(holes, FOOT, 4.7, s0, s1, depth=0.45, behind=dict(win=(shop | {"seed": seed}), color=(30, 30, 32)), **stone)
         for s, w, k in lower:

@@ -29,8 +29,10 @@ interface Passage {
   changed: boolean
 }
 
+/** The distance to the nearest repetition. */
+const wrap = (d: number, span: number): number => d - Math.round(d / span) * span
 const thousands = (n: number): string => (Math.round(n / 1000) * 1000).toLocaleString('en-US')
-const signed = (ft: number): string => ft.toFixed(1).replace('-', '\u2212')
+const signed = (ft: number): string => (Math.abs(ft) < 0.05 ? 0 : ft).toFixed(1).replace('-', '\u2212')
 
 export function riverChannel(city: City, source: RiverSource): Channel {
   const { traffic } = source
@@ -61,9 +63,12 @@ export function riverChannel(city: City, source: RiverSource): Channel {
         const at = raw.gates[0]
         if (at === null || (raw.kind !== 'towboat' && raw.kind !== 'cruise' && raw.kind !== 'excursion')) return
         for (const j of shifts) {
-          const ms = probe + (at + j * choice.entry.span - choice.t) * 1000
-          if (ms < from || ms >= to || choose(ms).entry.day !== choice.entry.day || choose(ms).exact !== choice.exact) continue
-          const own = choose(ms)
+          let ms = probe + (at + j * choice.entry.span - choice.t) * 1000
+          if (ms < from - 120000 || ms >= to + 120000) continue
+          let own = choose(ms)
+          // A repeated day is a minute longer or shorter than the recorded one: the second look is exact, whatever was asked for.
+          if (choice.loop) own = choose((ms += wrap(at - own.t, choice.entry.span) * 1000))
+          if (ms < from || ms >= to || own.entry.day !== choice.entry.day || own.exact !== choice.exact) continue
           out.push({ raw, k, ms, tow: towOf(raw, day.whole[k]!, stageOf(ms, own)), choice: own, changed: changed(ms, own) })
         }
       })
@@ -136,13 +141,59 @@ export function riverChannel(city: City, source: RiverSource): Channel {
     return out
   }
 
-  /** Seen from the water below the bridge for boats going up, from above it for boats coming down. */
+  /** The outlines of all boats and tows that will lie on the water near a place within the next two and a half minutes. */
+  const hulls = (boats: readonly Boat[], stage: number, x: number, y: number) =>
+    boats
+      .filter((b) => Math.hypot(b.at.e - x, b.at.n - y) < 1200 + 150 * Math.hypot(b.at.ve, b.at.vn))
+      .map((b) => {
+        const { day, raw } = b
+        const { length, width } = traffic.index.models[raw.model]!
+        const tow = towOf(raw, day.whole[day.vessels.indexOf(raw)]!, stage)
+        const way = Array.from({ length: 16 }, (_, i) => {
+          const at = fix()
+          traffic.place(b, -10 * i, stage, at)
+          return at
+        })
+        return { way, back: length + 25, reach: (tow?.reach ?? length) + 25, half: Math.max(tow?.width ?? 0, width * raw.scale) / 2 + 25 }
+      })
+
+  /**
+   * Both ways are seen from the water below the bridge: a boat going up over her quarter as she comes under the arch, a boat coming
+   * down over the length of her barges, from beside her way and if possible with the city behind her. No boat may run over the camera.
+   */
   const viewOf = (p: Passage): ViewSpec => {
+    const stage = stageOf(p.ms, p.choice)
     const up = city.stageFt(p.ms) * 0.3048
-    const e = p.raw.way > 0 ? -300 : -15
-    return p.raw.way > 0
-      ? { from: [e - 215, NORTH - 470, up + 7], to: [e + 10, NORTH - 90, up + 13], fov: 42 }
-      : { from: [e + 170, NORTH - 560, up + 9], to: [e + 20, NORTH + 40, up + 16], fov: 40 }
+    const boats = traffic.boats(p.choice, stage) ?? []
+    // Around the seam of the repeated day the same boat can be there twice.
+    const own = boats.find((b) => b.raw === p.raw && Math.abs(b.t - p.raw.gates[0]!) < 300)
+    if (!own) return { from: [-230, NORTH - 517, up + 10], to: [20, NORTH + 20, up + 17], fov: 42 }
+    const { e, n, ve, vn } = own.at
+    const speed = Math.max(Math.hypot(ve, vn), 0.5)
+    const north = p.raw.way > 0
+    const near = hulls(boats, stage, e, n - 400)
+    const there = fix()
+    const stand = (side: number): readonly [number, number] => {
+      traffic.place(own, (north ? 250 + Math.abs(side) / 4 : -517) / speed, stage, there)
+      const right = (north ? side : -side) / speed
+      return [there.e + vn * right, there.n - ve * right]
+    }
+    const free = ([x, y]: readonly [number, number]): boolean => {
+      const { s, d } = traffic.channel.project(x, y)
+      const [left, right] = traffic.room(stage, s)
+      if (d < left || d > right) return false
+      return near.every(({ way, back, reach, half }) =>
+        way.every((at) => {
+          const [sin, cos] = [Math.sin(at.h), Math.cos(at.h)]
+          const ahead = (x - at.e) * sin + (y - at.n) * cos
+          return ahead < -back || ahead > reach || Math.abs((x - at.e) * cos - (y - at.n) * sin) > half
+        }),
+      )
+    }
+    const sides = north ? [-125, 125, -190, 190] : [-95, 95, -150, 150, -210, 210]
+    const side = sides.find((x) => free(stand(x))) ?? sides[0]!
+    const from = stand(side)
+    return north ? { from: [...from, up + 9], to: [e + 15, n + 30, up + 22], fov: 46 } : { from: [...from, up + 10], to: [e - Math.sign(side) * 50, n + 20, up + 17], fov: 42 }
   }
 
   /** Times at which the dredge has dropped back to the foot of the bar and starts up it again, seconds of the recording, with her place. */
@@ -177,11 +228,15 @@ export function riverChannel(city: City, source: RiverSource): Channel {
         id: `river-${p.choice.entry.day}-${p.k}-${Math.round(p.ms / 3600000)}`,
         channel: 'river',
         ms: p.ms,
-        until: p.ms + 240000,
+        // Coming down she has soon gone past the place she is seen from.
+        until: p.ms + (p.raw.way > 0 ? 240000 : 90000),
         title: `${p.raw.name ?? 'A towboat'} passes the M bridge`,
         detail: `${p.raw.way > 0 ? 'Northbound' : 'Southbound'} ${what}${load}.${trucks} Recorded on ${formatDate(recordedAt(p.choice))}.`,
         basis: p.changed ? 'simulated' : 'observed',
-        view: viewOf(p),
+        // Worked out when somebody wants to look.
+        get view() {
+          return viewOf(p)
+        },
       } satisfies Happening
     })
     const choice = choose(from)
@@ -211,7 +266,8 @@ export function riverChannel(city: City, source: RiverSource): Channel {
             detail: 'With the channel closed at the M bridge, every tow on the lower Mississippi stops here. In May 2021 it came to 62 vessels with 1,058 barges in three days.',
             basis: 'reconstructed',
             from: 'road',
-            view: { from: [-900, -2600, 260], to: [-1900, -3600, 0], fov: 50 },
+            // Over the towboat that waits below the bridge, along her barges to the empty channel.
+            view: { from: [-1330, -1250, 38], to: [-876, -359, 8], fov: 42 },
           })
     }
     return out.sort((a, b) => a.ms - b.ms)

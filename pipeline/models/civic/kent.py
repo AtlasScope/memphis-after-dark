@@ -44,13 +44,14 @@ def build(m, f):
         wall(m, a, c, 9.7, 12.9, part=high, cols=10, rows=1, **RED)
         wall(m, a, c, 12.9, 13.3, **RED)
     section = [(-7.8, 9.0), (7.8, 9.0), (7.8, 13.4), (5.6, 15.2), (-5.6, 15.2), (-7.8, 13.4)]
-    n = 15.6
-    sheet(m, Polygon([(u + 7.8, h + (0.45 if h > 13 else 0)) for u, h in section]), *on_wall((-7.8, v0), (7.8, v0), 0, 0), (0, 1, 0), 0.0, -0.35, **RED)
-    sheet(m, Polygon([(7.8 - u, h + (0.45 if h > 13 else 0)) for u, h in section[::-1]]), *on_wall((7.8, v1), (-7.8, v1), 0, 0), (0, 1, 0), 0.0, -0.35, **RED)
+    gable_ = Polygon([(u + 7.8, h + (0.45 if h > 13 else 0)) for u, h in section])
+    for a, c in (((-7.8, v0), (7.8, v0)), ((7.8, v1), (-7.8, v1))):
+        sheet(m, gable_, *on_wall(a, c, 0, 0), (0, 1, 0), 0.0, -0.35, **RED)
+        behind(m, a, c, gable_, 0.35, 12.8, **RED)
     top = [(8.1, 13.15), (5.6, 15.2), (-5.6, 15.2), (-8.1, 13.15)]
     for (u0, h0), (u1, h1) in zip(top, top[1:]):
         flat_ = h0 == h1
-        m.flat([up((u0, v0), h0), up((u0, v1), h0), up((u1, v1), h1), up((u1, v0), h1)], [(0, 1, 2, 3)], color=MEMBRANE if flat_ else (128, 136, 148), mat=MATTE if flat_ else METAL)
+        slope(m, [(u0, v0, h0), (u0, v1, h0), (u1, v1, h1), (u1, v0, h1)], 0.2, color=MEMBRANE if flat_ else (128, 136, 148), mat=MATTE if flat_ else METAL)
     # Raised roof towards Mill Avenue, and the storey of siding at the corner.
     for a, c in (((3.0, v1), (3.0, 32.0)), ((3.0, 32.0), (-3.2, 32.0)), ((-3.2, 32.0), (-3.2, v1))):
         wall(m, a, c, 8.9, 11.5, **SIDING)

@@ -6,10 +6,10 @@ the National Register nomination (January 1974), which show the north side and t
 """
 from brickwork import *
 
-RED = (158, 108, 88)
+RED = (150, 104, 88)
 LIME = (202, 194, 178)
 PALE = (226, 220, 208)
-SLATE = (104, 106, 114)
+SLATE = (110, 111, 116)
 B = dict(color=RED, mat=BRICK)
 W, E, S, N = -14.6, 20.4, 2.4, 21.2
 MID, EAVE, RIDGE = 11.8, 11.7, 18.9
@@ -185,8 +185,14 @@ def friary(m, f):
     U = lambda u, v, y: up((u, v), y)
     R = dict(color=SLATE, mat=MATTE)
     o = 0.45
-    m.flat([U(W0 - o, N0, eave - 0.1), U(W0 - o, S0, eave - 0.1), U(um, S0, ridge), U(um, N0, ridge)], [(0, 1, 2, 3)], **R)
-    m.flat([U(W1 + o, S0, eave - 0.1), U(W1 + o, S, eave - 0.1), U(um, S, ridge), U(um, S0, ridge)], [(0, 1, 2, 3)], **R)
+    # The high roof over the choir stands between v0 and v1; the lower one runs into it from the south.
+    top, half = 20.2, 8.6
+    v0, v1 = MID - half, MID + half
+    base = eave + 0.9
+    slope(m, [(W0 - o, v0 + 1, eave - 0.1), (W0 - o, S0 - 0.3, eave - 0.1), (um, S0 - 0.3, ridge), (um, v0 + 1, ridge)], **R)
+    slope(m, [(W1 + o, S0 - 0.3, eave - 0.1), (W1 + o, S, eave - 0.1), (um, S, ridge), (um, S0 - 0.3, ridge)], **R)
+    at = lambda u: eave - 0.1 + (ridge - eave + 0.1) * (W1 + o - u) / (W1 + o - um)
+    m.flat([U(um, S, ridge), U(W, S, at(W)), U(W, v0 + 1, at(W)), U(um, v0 + 1, ridge)], [(0, 1, 2, 3)], **R)
     # South end: gable, then a lower lean-to.
     gable = Polygon([(0, FOOT), (W1 - W0, FOOT), (W1 - W0, eave), (um - W0, ridge), (0, eave)])
     pierced(m, (W0, S0), (W1, S0), gable, [], **B)
@@ -195,14 +201,16 @@ def friary(m, f):
         a, c = side(low, i)
         wall(m, a, c, FOOT, 1.0, **B)
         wall(m, a, c, 1.0, 4.4, part=cell, cols=4 if i == 0 else 2, rows=1, **B)
-    m.flat([U(W0 - o, -24.9, 4.2), U(W1 + o, -24.9, 4.2), U(W1 + o, S0, 9.2), U(W0 - o, S0, 9.2)], [(0, 1, 2, 3)], **R)
+    slope(m, [(W0 - o, -24.9, 4.2), (W1 + o, -24.9, 4.2), (W1 + o, S0, 9.2), (W0 - o, S0, 9.2)], **R)
     for u, i in ((W0, 1), (W1, 0)):
         tri = [U(u, -24.6, 4.4), U(u, S0, 4.4), U(u, S0, 9.1)]
         m.flat(tri if u == W1 else tri[::-1], [(0, 1, 2)], **B)
-    # The high roof over the choir, hipped to the west.
-    top, half = 20.2, 8.6
-    v0, v1 = MID - half, MID + half
-    base = eave + 0.9
+    # The high roof over the choir, hipped to the west, and what closes the walls under it.
+    wall(m, (W0, v1), (W0, v0), eave, base, **B)
+    wall(m, (W, v1), (W0, v1), 9.4, base, **B)
+    wall(m, (W, N), (W, N0), FOOT, 9.45, color=PALE, mat=PAINT)
+    wall(m, (W, N), (W, N - 4.0), 9.0, EAVE + 0.1, **B)
+    lid(m, rect(W0, v1, W, N0), 9.42, color=(150, 148, 144))
     m.flat([U(W0, v0, base), U(W, v0, base), U(W, MID, top), U(-17.2, MID, top)], [(0, 1, 2, 3)], **R)
     m.flat([U(W0, v1, base), U(W, v1, base), U(W, MID, top), U(-17.2, MID, top)], [(3, 2, 1, 0)], **R)
     m.flat([U(W0, v1, base), U(W0, v0, base), U(-17.2, MID, top)], [(0, 1, 2)], **R)
@@ -230,14 +238,15 @@ def friary(m, f):
         for k in range(1, 6):
             p = t(s0 + (s1 - s0) * k / 6, y0 + (y1 - y0) * k / 6 + 0.35)
             f.box(p, (0.24, 0.3, 0.24), **kw)
-    m.flat([U(W - n + 0.6, N0, 9.4), U(W - mid, N0, 14.2), U(W - mid, MID, 14.2), U(W - n + 0.6, MID, 9.4)], [(3, 2, 1, 0)], **R)
-    m.flat([U(W - n + 6.0, N0, 9.4), U(W - mid, N0, 14.2), U(W - mid, MID, 14.2), U(W - n + 6.0, MID, 9.4)], [(0, 1, 2, 3)], **R)
+    slope(m, [(W - n + 0.6, N0, 9.4), (W - n + 0.6, MID, 9.4), (W - mid, MID, 14.2), (W - mid, N0, 14.2)], **R)
+    slope(m, [(W - n + 6.0, MID, 9.4), (W - n + 6.0, N0, 9.4), (W - mid, N0, 14.2), (W - mid, MID, 14.2)], **R)
     # Low house between friary and garden.
     shed = rect(-4.4, -9.0, 8.0, S)
+    high = lambda v: 7.6 + (v + 9.2) * 2.6 / (S + 9.2)
     for i in (0, 1, 3):
         a, c = side(shed, i)
-        wall(m, a, c, FOOT, 8.0, **B)
-    m.flat([U(-4.6, -9.2, 7.6), U(8.2, -9.2, 7.6), U(8.2, S, 10.2), U(-4.6, S, 10.2)], [(0, 1, 2, 3)], **R)
+        m.flat([U(*a, FOOT), U(*c, FOOT), U(*c, high(c[1]) - 0.05), U(*a, high(a[1]) - 0.05)], [(0, 1, 2, 3)], **B)
+    slope(m, [(-4.6, -9.2, 7.6), (8.2, -9.2, 7.6), (8.2, S, 10.2), (-4.6, S, 10.2)], **R)
 
 
 def build(m, f):

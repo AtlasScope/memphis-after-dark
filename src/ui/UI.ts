@@ -113,7 +113,7 @@ export class UI {
     this.places.onPlace = (p) => this.goTo(p)
     this.time.onMoment = this.scenarios.onMoment = (m) => this.attend(m)
     this.places.onStand = (p) => this.standAt(p)
-    this.places.onFollow = (f) => this.follow(f)
+    this.places.rides.onFollow = (f) => this.follow(f)
     this.places.onRead = this.caption.onRead = this.label.onRead = () => this.dock.show('dossier')
     this.dossier.onFly = (p) => {
       session.rig.follow(null)

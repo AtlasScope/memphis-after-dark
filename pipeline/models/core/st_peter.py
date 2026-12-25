@@ -251,7 +251,7 @@ def _tower(p, c, r, door):
             if above is not None:
                 _weather(g, h1, out, above)
         _rough(g, 0, g.L, g.lowest(0, g.L), 0.79)
-        g.blocks([(0.02, g.L - 0.02, 25.6, 27.7)], 0.18, -0.3, faces="flrt", **TRIM)
+        g.blocks([(0.02, g.L - 0.02, 25.6, 27.7)], 0.18, -0.3, faces="flrti", **TRIM)
     lid(b, ring, 26.6, **matte(120, 116, 110))
 
 

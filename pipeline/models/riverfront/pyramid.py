@@ -22,11 +22,10 @@ OPEN = {"south": (0, 1), "east": (1, 0), "north": (0, 1), "west": (1, 0)}  # lef
 
 STEEL = (198, 199, 205)
 TRIM = (236, 237, 238)
-BRONZE = (178, 160, 146)
+BRONZE = (152, 138, 127)
 BRONZE_SIDE = (74, 61, 52)
 PANE = (9, 33, 50)  # clear glass over a dark loft
 TEAL = (20, 84, 100)  # painted walls some way behind it
-PURLIN = (40, 58, 70)
 
 
 def out_at(z):
@@ -71,33 +70,21 @@ class Slope:
 
 
 def steel(b):
-    """The skin in rows of sheets. The uv counts sheets of 1.6 by 3.3, the pattern of the mirror material."""
+    """The skin in rows of sheets. The uv counts sheets of 1.6 by 3.3, the pattern of the mirror material, which also draws
+    the dust that rain carries down from the decks and the signs."""
     rows = [(FOOT, 14.14), (14.14, FRAME), (FRAME, 17.79)] + [(17.79 + JOINT * k, 17.79 + JOINT * (k + 1)) for k in range(16)]
-    uv = lambda x, z, dirty: ((x + 80) / SHEET * 1.6 + dirty * 1024, (z - 14.14) / JOINT * 3.3 + 9.9)
-    # rain carries dust down from the deck and from behind the signs: (left, right, top, bottom, strength at the top)
-    dirt = {"south": [(-12.5, 12.5, 75.0, 52.0, 0.85), (-19.0, 13.0, 47.5, 38.0, 0.6), (-19.5, 19.0, 28.7, 13.0, 0.75)], "west": [(-12.5, 12.5, 75.0, 40.0, 0.7)]}
+    uv = lambda x, z: ((x + 80) / SHEET * 1.6, (z - 14.14) / JOINT * 3.3 + 9.9)
     for face in FACES:
         for z0, z1 in rows:
             (l0, r0), (l1, r1) = limits(face, z0), limits(face, z1)
             if z0 < FRAME:
                 l0, l1, r0, r1 = -39.3, -39.3, 39.3, 39.3
-            cuts = [(l0, l1, r0, r1, 0.0, 0.0)]
-            for a, c, top, bottom, k in dirt.get(face, ()):
-                if z0 >= bottom - 1 and z1 <= top + 2 and l1 < a and r1 > c:
-                    s = lambda z: k * np.clip((z - bottom) / (top - bottom), 0, 1) ** 0.6
-                    m = 3.0
-                    cuts = [(l0, l1, a, a, 0, 0), (a, a, a + m, a + m, 0, 1), (a + m, a + m, c - m, c - m, 1, 1), (c - m, c - m, c, c, 1, 0), (c, c, r0, r1, 0, 0)]
-                    dust = (s(z0), s(z1))
-            for x0, x1, x2, x3, kl, kr in cuts:
-                d = kl + kr > 0
-                ao = 1.0 - (np.array([kl * dust[0], kr * dust[0], kr * dust[1], kl * dust[1]]) if d else np.zeros(4))
-                p = [spot(face, x0, out_at(z0), z0), spot(face, x2, out_at(z0), z0), spot(face, x3, out_at(z1), z1), spot(face, x1, out_at(z1), z1)]
-                quad(b, p, uv=[uv(x0, z0, d), uv(x2, z0, d), uv(x3, z1, d), uv(x1, z1, d)], color=STEEL, mat=MIRROR, ao=ao)
+            p = [spot(face, l0, out_at(z0), z0), spot(face, r0, out_at(z0), z0), spot(face, r1, out_at(z1), z1), spot(face, l1, out_at(z1), z1)]
+            quad(b, p, uv=[uv(l0, z0), uv(r0, z0), uv(r1, z1), uv(l1, z1)], color=STEEL, mat=MIRROR)
 
 
 def ridges(b, fine):
     """Two of the four ridges are open channels, four metres wide with a ribbed floor; the other two are plain edges."""
-    clean = dict(color=(226, 228, 232), mat=MIRROR, uv=(0.8, 1.65))
     for su, sv in ((1, -1), (-1, 1)):
         d, c = np.array([su, sv]) / np.sqrt(2), np.array([-sv, su]) / np.sqrt(2)  # along the ridge outwards, across it
         rise = SLOPE / np.sqrt(2)
@@ -105,17 +92,21 @@ def ridges(b, fine):
         top, foot = 1.0, (APEX - 14.3) / rise
         edge, floor = 2.0 * rise, 2.0 * rise + 0.86
         lay = lambda q, **kw: quad(b, q, **kw)
-        # ribbed floor, darker under the lip, then the polished cheeks with their bright upper edge
-        n = 40
+        # Ribbed floor, darker under the lip, between two cheeks. The southern one is plain steel; the northern one is a
+        # bright blue band in sunlight on two photographs. How it is lit at night is a guess: by the lamp at its foot.
+        n, north = 40, np.sign(c[1])
         for k in range(n):
             a0, a1 = foot + (top - foot) * k / n, foot + (top - foot) * (k + 1) / n
-            k0, k1 = (0.24 * np.exp(-(APEX - rise * a - 14.0) / 14.0) for a in (a0, a1))  # a lamp at its foot
-            lay([at(a0, -2, floor), at(a0, 2, floor), at(a1, 2, floor), at(a1, -2, floor)], color=(138, 142, 144), mat=MIRROR, ao=0.8, uv=washed(0.75, k0, k0, k1, k1))
-        for s in (-1, 1):
-            q = [at(foot, 2 * s, floor), at(top, 2 * s, floor), at(top, 2 * s, edge), at(foot, 2 * s, edge)]
-            lay(q if s < 0 else q[::-1], uv=[(0.8, 1.65)] * 4, color=clean["color"], mat=MIRROR)
-            e = [at(foot, 2 * s, edge - 0.10), at(top, 2 * s, edge - 0.10)]
-            b.beam(e[0], e[1], 0.34, 0.16, up=(d[0], 1.1, -d[1]), color=TRIM, mat=METAL)
+            g0, g1 = (np.exp(-(APEX - rise * a - 14.0) / 14.0) for a in (a0, a1))
+            lay([at(a0, -2, floor), at(a0, 2, floor), at(a1, 2, floor), at(a1, -2, floor)], color=(138, 142, 144), mat=MIRROR, ao=0.8, uv=washed(0.75, 0.24 * g0, 0.24 * g0, 0.24 * g1, 0.24 * g1))
+            q = [at(a0, 1.8 * north, floor), at(a1, 1.8 * north, floor), at(a1, 2.03 * north, edge), at(a0, 2.03 * north, edge)]
+            g0, g1 = 0.1 + 0.22 * g0, 0.1 + 0.22 * g1
+            t = washed(0.7, g0, g1, g1, g0)
+            lay(q if north < 0 else q[::-1], uv=t if north < 0 else t[::-1], color=(30, 122, 178), mat=MIRROR)
+        q = [at(foot, -2 * north, floor), at(top, -2 * north, floor), at(top, -2 * north, edge), at(foot, -2 * north, edge)]
+        lay(q if north > 0 else q[::-1], uv=[(0.8, 1.65)] * 4, color=(226, 228, 232), mat=MIRROR)
+        for across, wide in ((-2.0 * north, 0.34), (2.1 * north, 0.14)):  # a broad pale edge on one side, a thin one on the other
+            b.beam(at(foot, across, edge - 0.05), at(top, across, edge - 0.05), wide, 0.26, up=(d[0], 1.1, -d[1]), color=TRIM, mat=METAL)
         length = (foot - top) * np.hypot(1, rise)
         for k in range(int(length / 0.762)):
             a = foot - (k + 0.5) * 0.762 / np.hypot(1, rise)
@@ -142,12 +133,12 @@ def deck_edge(s, d=0.0):
 
 
 def cap(b, fine):
-    """Glass above 76 m: thin white bars every 1.26 m up the slope, dark steel every 1.95 m behind it, one broad white bar.
+    """Glass above 76 m, a pattern of the mirror material (uv.y from 1600 at the broad bar), one broad white bar across it.
 
     Two teal-walled floors around the lift head show through by day.
     """
-    pane = dict(bay=SHEET, storey=1.95, w=SHEET - 0.09, h=1.95, recess=0.1, frame=PURLIN, mirror=0.0, blinds=0.0, use=SHOP, shop=True, bar=0.045)
-    low, high, bright, teal = (b.glazing(level=k, cool=c, glass=g, **pane) for k, c, g in ((0.00012, 1.0, PANE), (0.00006, 1.0, PANE), (0.016, 0.8, PANE), (0.00006, 1.0, TEAL)))
+    # the ao channel carries the light behind the panes, in steps of a 255th
+    low, high, bright, teal = (PANE, 2), (PANE, 1), (PANE, 200), (TEAL, 1)
     floors = shapely.unary_union([Polygon([(x0, y0), (x1, y0), (x1 - 0.7, y1), (x0 + 0.7, y1)]) for x0, x1, y0, y1 in ((-5.0, 5.0, 104.3, 107.3), (-4.2, 4.2, 108.2, 109.6), (-1.9, 1.9, 109.9, 111.4))])
     for face in FACES:
         p = Slope(face)
@@ -162,10 +153,10 @@ def cap(b, fine):
             g = whole.intersection(box(a - 1, y0, c + 1, y1)).difference(hole)
             g = g.difference(lit.union(floors)) if only is None else g.intersection(only)
             start = len(b.uv)
-            p.sheet(b, g, color=TRIM, mat=PAINT, part=part)
+            p.sheet(b, g, color=part[0], mat=MIRROR, ao=1 - part[1] / 255, prog=WITH_LAMPS)
             for k in range(start, len(b.uv)):  # bars and bays share one count across the pieces
                 pos = b.p[k][:, :3] - p.zero
-                b.uv[k] = np.stack([pos @ p.right - first, pos @ p.up - (t1 - 3 * 1.95 if y0 < t1 else t1)], 1) + [0, 0]
+                b.uv[k] = np.stack([pos @ p.right - first, pos @ p.up - t1 + 1600.0], 1)
         # the frame: both edges, the foot and the broad bar
         steel_bar = dict(color=TRIM, mat=PAINT)
         start = len(b.uv)
@@ -183,7 +174,7 @@ def cap(b, fine):
             for g in getattr(line, "geoms", [line]):
                 if g.length > 0.4:
                     (x0, y0), (x1, y1) = g.coords[0], g.coords[-1]
-                    p.bar(fine, x0, y0, x1, y1, 0.075, 0.17, color=TRIM, mat=PAINT)
+                    p.bar(fine, x0, y0, x1, y1, 0.07, 0.06, color=(206, 208, 208), mat=PAINT)
         if face == "south":  # a single green lamp hangs inside, high on the right
             p.sheet(b, box(5.1, 108.9, 5.8, 109.3), 0.06, color=(140, 255, 96), mat=LAMP, light=0.02, prog=WITH_POWER)
 

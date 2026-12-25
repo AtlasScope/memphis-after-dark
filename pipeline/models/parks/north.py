@@ -47,7 +47,7 @@ def room(b, f, L=6.1, W=2.55, H=2.75, slats=(), rails=(), net_floor=0.0, glow=LE
         for y in (0.0, H):
             b.box((0, y, z), (W - 0.18, 0.20, 0.18), skip=("-x", "+x"), **k)
     b.box((0, H + 0.02, 0), (W - 0.1, 0.10, L - 0.1), skip=("-y",), color=(120, 134, 142), mat=CORRUGATED)
-    quad(b, [(-w, H - 0.07, -l), (w, H - 0.07, -l), (w, H - 0.07, l), (-w, H - 0.07, l)], uv=[(0, 0), (0, W), (L, W), (L, 0)], color=TEAL, mat=CORRUGATED, ao=0.62, light=0.0035)
+    quad(b, [(-w, H - 0.07, -l), (w, H - 0.07, -l), (w, H - 0.07, l), (-w, H - 0.07, l)], uv=[(0, 0), (0, W), (L, W), (L, 0)], color=TEAL, mat=CORRUGATED, ao=0.62, light=lit(TEAL, 0.5))
     z1 = l - net_floor
     quad(b, [(-w, 0.105, z1), (w, 0.105, z1), (w, 0.105, -l), (-w, 0.105, -l)], uv=[(0, z1 + l), (W, z1 + l), (W, 0), (0, 0)], color=BOARDS, mat=WOOD, ao=0.8)
     quad(b, [(-w, -0.09, -l), (w, -0.09, -l), (w, -0.09, z1), (-w, -0.09, z1)], color=(70, 72, 72), mat=PAINT, ao=0.5)
@@ -310,7 +310,7 @@ def garden(b, f, site):
     g0 = ground((431.4, 305.6))
     m, h = MeshBuilder("nest"), MeshBuilder("nest-fine")
     nest(m, h, 1.85, 1.15, 21, rows=9)
-    m.lathe([(0.0, 0.1), (1.7, 0.1)], sides=16, color=(150, 118, 84), mat=WOOD)
+    m.lathe([(1.7, 0.1), (0.0, 0.1)], sides=16, color=(150, 118, 84), mat=WOOD)
     m.lathe([(1.7, 0.04), (0.0, 0.0)], sides=16, color=(80, 62, 46), mat=WOOD)
     for k in range(7):
         a = k * 0.9 + 0.2

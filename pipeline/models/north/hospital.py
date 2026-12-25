@@ -108,7 +108,7 @@ def care(S):
     for u, v in ((3, 5), (-6, -4), (8, -6)):
         f.box(F.at(u, v, y(25.1)), (2.4, 1.2, 1.8), yaw=F.heading, color=(196, 196, 190), mat=PAINT)
     hull = [(30.3, 56.4), (-29.0, 56.4), (-29.0, 40.0), (-13.8, 22.8), (-26.4, 9.9), (-26.4, -9.9), (-13.8, -22.8), (-29.0, -40.0), (-29.0, -56.4), (30.3, -56.4), (30.2, -40.5), (20.8, -21.0), (20.8, 21.0), (30.2, 40.5)]
-    S.place("sj-hospital", "St. Jude Children’s Research Hospital", "Danny Thomas opened the hospital on 4 February 1962. No family receives a bill for treatment, travel, housing or food.", [F(*p) for p in hull], g, y(25))
+    S.place("sj-hospital", "St. Jude Children’s Research Hospital", "Danny Thomas opened the hospital on February 4, 1962. No family receives a bill for treatment, travel, housing or food.", [F(*p) for p in hull], g, y(25))
 
 
 def bridge_window(b, a, c, y, dark=False):
@@ -443,7 +443,7 @@ def pinkel(S):
     f.box(H.at(171, -38.0, y(1.6)), (7.0, 2.6, 2.4), yaw=H.heading, color=(38, 128, 118), mat=PAINT)
     round_end(S, H, g, y, stone, dark)
     hull = [(u0, vs), (u1, vs), (191, -20), (195.5, -5), (195.5, 3), (190, 12), (u1, vn), (u0, vn), (123.5, 0), (123.5, -11)]
-    S.place("sj-pinkel", "Donald P. Pinkel Research Tower", "The hospital’s main research tower, 61 metres to the top of its spine. Since 2017 it bears the name of Donald Pinkel, the first director.", [H(*p) for p in hull], g, y(61), also=[H.rect(123, -40, 178, 12)])
+    S.place("sj-pinkel", "Donald P. Pinkel Research Tower", "The hospital’s main research tower, 200 feet to the top of its spine. Since 2017 it bears the name of Donald Pinkel, the first director.", [H(*p) for p in hull], g, y(61), also=[H.rect(123, -40, 178, 12)])
 
 
 def round_end(S, H, g, y, stone, dark):

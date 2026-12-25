@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, GLSL3, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial } from 'three'
 import { belongs, globals, SURFACE, type U } from '../../render/globals'
 import type { Context } from '../World'
-import type { Manifest } from './manifest'
+import type { Manifest, SiteEntry } from './manifest'
 import vert from '../../render/shaders/fence.vert.glsl?raw'
 import frag from '../../render/shaders/fence.frag.glsl?raw'
 
@@ -12,7 +12,7 @@ export class Fences {
   readonly phases: string[]
   readonly stand: U<Float32Array>
 
-  constructor(m: Manifest, ctx: Context) {
+  constructor(m: Pick<Manifest, 'fences'> & { sites: Pick<SiteEntry, 'name' | 'origin'>[] }, ctx: Context) {
     this.phases = [...new Set(m.fences.map((f) => f.phase))]
     this.stand = { value: new Float32Array(this.phases.length).fill(1) }
     const pos: number[] = []

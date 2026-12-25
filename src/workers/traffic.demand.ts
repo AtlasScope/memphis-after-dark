@@ -9,8 +9,10 @@ const BRIDGES = [null, ['i40', 'east'], ['i40', 'west'], ['i55', 'east'], ['i55'
 const CLOSED = { riverside: 1, beale: 2, southMain: 4 } as const
 
 /** Everything that decides how many vehicles set off between two moments, seconds since 1970. */
-export function demandFor(streets: Streets, from: number, to: number, levers: Readonly<Levers>, flooded: boolean): Demand {
+export function demandFor(streets: Streets, since: number, to: number, levers: Readonly<Levers>, flooded: boolean): Demand {
   const step = 60
+  // Whole minutes, so that two calls that share a minute agree about it
+  const from = Math.floor(since / step) * step
   const n = Math.ceil((to - from) / step) + 2
   const make = (): Float32Array => new Float32Array(n)
   const d: Demand = { from, step, rate: Array.from({ length: 6 }, make), bridge: Array.from({ length: 5 }, make), single: Array.from({ length: 5 }, make), rig: Array.from({ length: 5 }, make), trucks: make(), come: make(), go: make(), shut: new Uint8Array(n) }

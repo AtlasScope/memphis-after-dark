@@ -67,10 +67,13 @@ void main() {
     float in_ = smoothstep(-0.5 * l - 36.0, -0.5 * l - 6.0, f);
     float nose = exp(-sq(a / 0.42)) * in_ * step(f, 0.5 * l - 3.6);
     float gear = (exp(-sq((a - 0.092 * s) / 0.62)) + 0.4 * exp(-sq((a - 0.072 * s) / 0.5))) * in_ * (1.0 - smoothstep(-0.07 * l, -0.02 * l, f));
-    float spots = vnoise(vec2(r, f) * 1.7 + s) * vnoise(vec2(r, f) * 0.45 + l);
+    // Oil: a grey film, in it patches drawn out by the wheels, and single drops that only show from close by.
+    float film = fbm(vec2(r * 0.9, f * 0.35) + s), patches = smoothstep(0.54, 0.80, fbm(vec2(r * 2.7, f * 1.1) + l));
+    float drops = smoothstep(0.80, 0.93, vnoise(vec2(r, f) * 6.5 + s)) * (1.0 - smoothstep(0.06, 0.2, foot));
+    float oil = 0.20 * film + 0.42 * patches * film + 0.5 * drops * film;
     float drip = exp(-(sq(a - 0.092 * s) + sq(f + 0.05 * l)) / 9.0) + 0.8 * exp(-(sq(a - 0.17 * s) + sq(f - 0.07 * l)) / 6.0) + 0.4 * exp(-(sq(r) + sq(f + 0.42 * l)) / 5.0);
     float load = exp(-(sq(r + 8.5) + sq(f - 0.27 * l)) / 60.0);
-    alpha = saturate(0.26 * nose + 0.30 * gear * (0.5 + vnoise(vec2(r * 3.0, f * 0.08))) + 2.4 * drip * smoothstep(0.12, 0.5, spots) + 0.35 * load * vnoise(vec2(r, f) * 0.9));
+    alpha = saturate(0.26 * nose + 0.30 * gear * (0.5 + vnoise(vec2(r * 3.0, f * 0.08))) + 1.7 * drip * oil + 0.35 * load * vnoise(vec2(r, f) * 0.9));
     alpha *= 0.62 * (1.0 - smoothstep(2.0, 7.0, foot));
     if (alpha < 0.01) discard;
     albedo = vec3(0.035, 0.032, 0.030);

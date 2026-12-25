@@ -17,10 +17,18 @@ export interface Sight {
 const RHO = 1
 /** How much steeper the camera looks at the widest point, radians. */
 const DIVE = 0.55
+/** The camera pulls back upwards at least at this angle, radians. */
+const RISE = 0.15
+
+/**
+ * The line along which a camera pulls back from what it looks at. It leads up even when the view does: whoever looks at
+ * the moon and sets out for Beale Street would otherwise be drawn down between the houses.
+ */
+const boom = (pitch: number): number => Math.min(pitch, -RISE)
 
 /** The point a view is about. */
 export function subject(s: Readonly<Sight>): Vec {
-  const d = towards(s.pose.yaw, s.pose.pitch)
+  const d = towards(s.pose.yaw, boom(s.pose.pitch))
   return [s.pose.east + d[0] * s.reach, s.pose.north + d[1] * s.reach, s.pose.up + d[2] * s.reach]
 }
 
@@ -73,19 +81,20 @@ export class Arc {
     // Keeps to the way round it chose, even when the end swings past the opposite bearing.
     this.turn += wrap(q.yaw - p.yaw - this.turn)
     const yaw = p.yaw + this.turn * s
-    const level = p.pitch + (q.pitch - p.pitch) * s
+    const [first, last] = [boom(p.pitch), boom(q.pitch)]
+    const level = first + (last - first) * s
     // Nothing at either end, close to 1 where the camera has pulled back far.
     const back = 1 - Math.min(1, (a ** (1 - s) * Math.max(1, to.reach) ** s) / reach)
-    const pitch = Math.max(-1.5, level - DIVE * back * Math.max(0, Math.cos(level)))
+    const slant = Math.max(Math.min(level, -1.5), level - DIVE * back * Math.max(0, Math.cos(level)))
     const goal = subject(to)
     const share = this.share(s)
-    const d = towards(yaw, pitch)
+    const d = towards(yaw, slant)
     return {
       east: this.start[0] + (goal[0] - this.start[0]) * share - d[0] * reach,
       north: this.start[1] + (goal[1] - this.start[1]) * share - d[1] * reach,
       up: this.start[2] + (goal[2] - this.start[2]) * share - d[2] * reach + this.raise * hump(s),
       yaw,
-      pitch,
+      pitch: slant + (p.pitch - first) * (1 - s) + (q.pitch - last) * s,
       fov: p.fov + (q.fov - p.fov) * s,
     }
   }

@@ -115,7 +115,7 @@ export class TreeDrawing {
   /** The same memory as numbers: x and z of tree i are at 4 i and 4 i + 1. */
   readonly place: Float32Array
   readonly uniforms: Record<string, IUniform>
-  /** Pictures of trees, all three back to front: every distant one, leafy crowns close by, bare ones close by. */
+  /** Pictures of trees: the distant ones and those close by, back to front; `solid` is the depth of leafy crowns close by. */
   readonly far: List
   readonly solid: List
   readonly soft: List
@@ -235,10 +235,12 @@ export class TreeDrawing {
       this.scene.add(mesh)
       return mesh
     }
-    // Crowns melt into what is behind them: after the sky and the stars, before the lamps. Those with leaves also leave
-    // their depth, which hides the lamps and the bare trees behind them.
+    // Crowns melt into what is behind them: after the sky and the stars, before the lamps. Those with leaves first leave
+    // the depth of their closed parts, which hides what is behind them and saves the work of shading it.
     make(this.far, one, picture, farFrag, true, {}, 540)
-    ;(make(this.solid, one, picture, farFrag, true, { LEAFY: 1 }, 545).material as ShaderMaterial).depthWrite = true
+    const core = make(this.solid, one, picture, farFrag, true, { CORE: 1 }, 545).material as ShaderMaterial
+    core.depthWrite = true
+    core.colorWrite = false
     make(this.soft, one, picture, farFrag, true, {}, 550)
     make(this.mirror, one, picture, farFrag, false, { MIRROR: 1 }, 120).layers.set(LAYER_REFLECT)
     this.shade.forEach((list, i) => {
@@ -253,7 +255,10 @@ export class TreeDrawing {
         g.instanceCount = this.cascadeOf(wide) === i ? list.count : 0
       }
     })
-    make(this.thick, many, wood, woodFrag, false, {}, 40)
+    // After the ground and the shade on it, which would else darken the foot of the trunk as well.
+    const solid = make(this.thick, many, wood, woodFrag, true, {}, 335).material as ShaderMaterial
+    solid.blending = NoBlending
+    solid.depthWrite = true
     make(this.fine, many, wood, woodFrag, true, { THIN: 1 }, 552)
     ;(make(this.leafy, many, card, cardFrag, false, {}, 110).material as ShaderMaterial).alphaToCoverage = true
     make(this.twiggy, many, card, cardFrag, true, { SOFT: 1 }, 553)

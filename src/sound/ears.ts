@@ -3,21 +3,28 @@ import { clamp, curve, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
 import { localHour, localParts } from '../core/time'
 import type { ChannelId } from '../city/types'
+import type { Traffic } from '../world/Traffic'
 import type { Followable, World } from '../world/World'
-import { placeOf } from './listener'
+import { Commuters } from './commuters'
+import { Drivers } from './drivers'
+import { placeOf, type Here } from './listener'
 import { AIRPORT, M_BRIDGE, OLD_BRIDGES, toSegment } from './places'
 import type { Flight, Moment } from './score'
 import type { Bar } from './tempo'
 import { Track } from './track'
 
-export type Kind = 'tow' | 'riverboat' | 'launch' | 'dredge' | 'train' | 'trolley' | 'tram' | 'jet' | 'propeller' | 'helicopter' | 'truck' | 'car'
+export type Kind = 'tow' | 'riverboat' | 'launch' | 'dredge' | 'train' | 'trolley' | 'tram' | 'jet' | 'propeller' | 'helicopter' | 'truck' | 'motorcycle' | 'car' | 'carriage'
 
 /** What a moving thing sounds like, judged from its channel, its name and its length. */
 export function kindOf(f: Followable): Kind | null {
   if (f.gaze) return null // in the sky, far above all sound
   const words = `${f.title} ${f.detail}`
-  if (/trolley|streetcar/i.test(f.title)) return 'trolley'
+  // Cars that are kept in the barn stand there with everything switched off.
+  if (f.id.startsWith('trolley-barn')) return null
+  if (f.id.startsWith('trolley-') || /trolley|streetcar/i.test(f.title)) return 'trolley'
   if (/\btram\b/i.test(f.title)) return 'tram'
+  if (/\bcarriage\b|\bhorse/i.test(f.title)) return 'carriage'
+  if (/pedicab|bicycle/i.test(f.title)) return null
   switch (f.channel) {
     case 'river':
       if (/\bdredge\b(?! (at rest|waiting))/i.test(f.detail)) return 'dredge'
@@ -31,6 +38,8 @@ export function kindOf(f: Followable): Kind | null {
       if (/helicopter/i.test(words)) return 'helicopter'
       return /turboprop|propeller|light aircraft|cessna|piper|king air|\bATR\b/i.test(f.title) ? 'propeller' : 'jet'
     case 'road':
+      if (/motorcycle/i.test(f.title)) return 'motorcycle'
+      if (/pickup/i.test(f.title)) return 'car'
       return /truck|semi|tractor|trailer|bus|rig\b/i.test(f.title) || f.length > 8.5 ? 'truck' : 'car'
     default:
       return null
@@ -46,6 +55,9 @@ const CEILING = 3100
 /** Traffic farther from the airport than this belongs to other fields, metres. */
 const FAR = 48000
 const DAY = 86400000
+/** Metres from which a single car is lost in the hum of all the others, along the street and from above. */
+const STREET = 170
+const ABOVE = 90
 
 /** Stand-ins by local hour for a channel nobody has registered. */
 const USUAL: Partial<Record<ChannelId, readonly (readonly [number, number])[]>> = {
@@ -86,8 +98,15 @@ function rolls(f: Followable, ms: number): boolean {
 export class Ears {
   /** Boats and trains by name, with what is known of their way. */
   private tracks = new Map<string, Track>()
+  private readonly drivers: Drivers
+  private readonly commuters: Commuters
 
-  constructor(readonly world: World) {}
+  constructor(readonly world: World) {
+    // Asked for each time, because the streets arrive long after the rest. The brackets reach past `private`: nobody else on the page needs the simulation itself.
+    const traffic = (): Traffic | undefined => world.get<Traffic>('traffic')
+    this.drivers = new Drivers(() => traffic()?.['core'] ?? null)
+    this.commuters = new Commuters(() => traffic()?.['wide'] ?? null)
+  }
 
   activity(id: ChannelId, ms: number): number {
     const c = this.world.ctx.city.channels.get(id)
@@ -116,6 +135,13 @@ export class Ears {
     })
     this.tracks = known
     return out
+  }
+
+  /** Everything that moves and could be heard by somebody who stands here: also whoever drives past in the street. */
+  around(h: Here): Followable[] {
+    const all = this.travellers(h.ms)
+    if (h.up > ABOVE || all.some((f) => f.channel === 'road')) return all
+    return [...this.drivers.near(h.ms, h.x, h.z, STREET), ...this.commuters.near(h.ms, h.x, h.z, STREET), ...all]
   }
 
   /**

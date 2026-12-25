@@ -41,6 +41,13 @@ interface Finger extends Point {
   kind: Kind
   orbit: boolean
   dragging: boolean
+  /** It came down where a tap has just been: lifted again it makes a double tap, and sliding it zooms. */
+  again: boolean
+  sliding: boolean
+  /** It has done something else already and is no tap any more. */
+  used: boolean
+  /** The camera has heard of its drag. */
+  told: boolean
 }
 
 const MOVES: Readonly<Record<string, readonly ['right' | 'ahead' | 'rise' | 'turn', 1 | -1]>> = {
@@ -73,6 +80,9 @@ const EASE = 45
 /** Natural logarithm of distance per pixel of wheel travel: a notch of a common mouse comes a fifth closer. */
 const WHEEL = 0.0021
 const PINCH = 0.011
+/** The same per pixel that one finger slides after a double tap, and for a tap of two fingers: twice as far away. */
+const SLIDE = 0.008
+const BACK = 0.69
 
 /** Places where letters and arrows already mean something. */
 const TYPING =
@@ -123,6 +133,8 @@ export class Hands {
   onHover: (at: Point | null, kind: Kind) => void = () => {}
   private fingers = new Map<number, Finger>()
   private pair: Pair | null = null
+  /** A drag so quick that it was over before the next frame. */
+  private flung: Finger | null = null
   private pairing = { spread: new Threshold(0.05), twist: new Threshold(0.07), lift: new Threshold(8) }
   private gesture = 1
   private fresh = false
@@ -178,20 +190,25 @@ export class Hands {
     this.now += dt
     this.measure()
     const fade = 1 - Math.exp(-EASE * dt)
+    const all = [...this.fingers.values()]
+    if (!all.length && this.flung) all.push(this.flung)
+    this.flung = null
     const before = new Map<Finger, Point>()
-    for (const f of this.fingers.values()) {
+    for (const f of all) {
       before.set(f, { x: f.sx, y: f.sy })
       f.sx += (f.x - f.sx) * fade
       f.sy += (f.y - f.sy) * fade
     }
-    const all = [...this.fingers.values()]
     const out: Wishes = { acted: this.acted, drag: null, pinch: null, wheel: null, double: this.double, hold: 0, keys: this.held() }
+    const f = all[0]
     if (all.length >= 2) out.pinch = this.pinch(all[0]!, all[1]!)
-    else {
-      const f = all[0]
-      if (f?.dragging) out.drag = { from: before.get(f)!, to: { x: f.sx, y: f.sy }, fresh: this.fresh, orbit: f.orbit, touch: f.kind === 'touch' }
-      else if (f && f.kind !== 'mouse') out.hold = this.now - f.since
-    }
+    else if (f?.dragging) {
+      out.drag = { from: before.get(f)!, to: { x: f.sx, y: f.sy }, fresh: this.fresh, orbit: f.orbit, touch: f.kind === 'touch' }
+      f.told = true
+    } else if (f?.sliding) {
+      this.wheelAt = { x: f.x0, y: f.y0 }
+      this.wheel -= (f.sy - before.get(f)!.y) * SLIDE
+    } else if (f && f.kind !== 'mouse') out.hold = this.now - f.since
     if (this.wheel) out.wheel = { at: { ...this.wheelAt }, amount: this.wheel }
     out.acted ||= out.keys.any
     this.fresh = false
@@ -213,6 +230,7 @@ export class Hands {
     this.shift = false
     this.fingers.clear()
     this.pair = null
+    this.flung = null
   }
 
   private measure(): void {
@@ -229,6 +247,7 @@ export class Hands {
     const kind = e.pointerType as Kind
     if (this.fingers.size >= 2 || (kind === 'mouse' && this.fingers.size)) return
     const p = this.at(e)
+    const last = this.lastTap
     this.fingers.set(e.pointerId, {
       ...p,
       sx: p.x,
@@ -240,7 +259,12 @@ export class Hands {
       kind,
       orbit: e.button > 0 || e.ctrlKey || e.shiftKey || e.metaKey,
       dragging: false,
+      again: !this.fingers.size && !!last && e.timeStamp - last.at < DOUBLE && Math.hypot(p.x - last.x, p.y - last.y) < SLOP[kind] * 4,
+      sliding: false,
+      used: false,
+      told: false,
     })
+    this.flung = null
     this.hover = kind === 'touch' ? null : { at: null, kind }
     try {
       this.dom.setPointerCapture?.(e.pointerId)
@@ -257,14 +281,26 @@ export class Hands {
       if (e.pointerType !== 'touch') this.hover = { at: p, kind: e.pointerType as Kind }
       return
     }
+    if (f.kind === 'mouse' && e.buttons === 0) {
+      // Let go where the page could not see it.
+      this.up(e, false)
+      return
+    }
     f.x = p.x
     f.y = p.y
-    if (this.fingers.size === 1 && !f.dragging && Math.hypot(p.x - f.x0, p.y - f.y0) > SLOP[f.kind]) this.grab(f)
+    if (this.fingers.size > 1 || f.dragging || f.sliding || Math.hypot(p.x - f.x0, p.y - f.y0) <= SLOP[f.kind]) return
+    if (f.again && f.kind !== 'mouse' && !f.used) {
+      f.sliding = f.used = this.acted = true
+      f.sx = f.x
+      f.sy = f.y
+      this.lastTap = null
+    } else this.grab(f)
   }
 
   /** From here on the finger holds the picture. It starts where it is now, not where it went down. */
   private grab(f: Finger): void {
     f.dragging = true
+    f.used = true
     f.sx = f.x
     f.sy = f.y
     this.fresh = true
@@ -276,7 +312,7 @@ export class Hands {
     this.pair = null
     for (const t of Object.values(this.pairing)) t.reset()
     for (const f of this.fingers.values()) {
-      f.dragging = true
+      f.dragging = f.sliding = f.again = false
       f.sx = f.x
       f.sy = f.y
     }
@@ -289,15 +325,13 @@ export class Hands {
     this.fingers.delete(e.pointerId)
     const rest = this.fingers.values().next().value
     if (rest) {
-      // One of two fingers left; the other carries on by itself.
-      this.pair = null
-      this.grab(rest)
+      this.part(f, rest, clean ? e.timeStamp : Infinity)
       return
     }
-    if (!clean || f.dragging || e.timeStamp - f.down > TAP || f.orbit) return
+    if (f.dragging && !f.told && clean) this.flung = f
+    if (!clean || f.used || e.timeStamp - f.down > TAP || f.orbit) return
     const at = { x: f.x, y: f.y }
-    const last = this.lastTap
-    if (last && f.down - last.at < DOUBLE && Math.hypot(at.x - last.x, at.y - last.y) < SLOP[f.kind] * 4) {
+    if (f.again) {
       this.lastTap = null
       this.double = at
       this.acted = true
@@ -305,6 +339,21 @@ export class Hands {
     }
     this.lastTap = { ...at, at: e.timeStamp }
     this.onTap(at, f.kind)
+  }
+
+  /** One of two fingers has left. The two seldom leave at once: the other one takes hold again when it moves on. */
+  private part(gone: Finger, rest: Finger, when: number): void {
+    const still = (f: Finger) => !f.used && when - f.down < TAP && Math.hypot(f.x - f.x0, f.y - f.y0) < SLOP[f.kind]
+    if (still(gone) && still(rest)) {
+      // A tap of both: away from what lies between them.
+      this.wheelAt = { x: (gone.x + rest.x) / 2, y: (gone.y + rest.y) / 2 }
+      this.turnWheel(BACK)
+    }
+    this.pair = null
+    rest.used = true
+    rest.x0 = rest.x
+    rest.y0 = rest.y
+    rest.since = this.now
   }
 
   private pinch(a: Finger, b: Finger): Wishes['pinch'] {
@@ -336,8 +385,9 @@ export class Hands {
     this.measure()
     this.wheelAt = this.at(e)
     const unit = e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? 400 : 1
-    // A trackpad pinch arrives as a wheel with Ctrl, in much smaller steps.
-    this.turnWheel(e.deltaY * unit * (e.ctrlKey ? PINCH : WHEEL))
+    // A trackpad pinch arrives as a wheel with Ctrl, in much smaller steps than those of a wheel while Ctrl is down.
+    const pinched = e.ctrlKey && !(e.deltaMode || (Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY)))
+    this.turnWheel(e.deltaY * unit * (pinched ? PINCH : WHEEL))
   }
 
   private turnWheel(amount: number): void {

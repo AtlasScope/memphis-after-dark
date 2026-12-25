@@ -100,7 +100,7 @@ export class Rounds {
         if (lit) this.headlights(p, entry.long ?? 5.6)
       }
     })
-    for (const c of this.copies.values()) c.end()
+    for (const c of this.copies.values()) c.show()
     this.lights.end()
   }
 

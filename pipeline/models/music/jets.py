@@ -172,17 +172,17 @@ def stairs_up(S, F, u, v0, v1, y, top, w=1.5):
 
 def lisa_marie(S):
     b, d = S.main, S.fine
-    F = S.frame(3146.3, -10878.7, 180.4)  # u runs from the nose to the tail
+    F = S.frame(3148.5, -10878.35, 180.0)  # u runs from the nose to the tail
     y = Z_ = S.ground(F(20, 0)) + 0.1
     S.on(y)
     axis = 3.55
     H = Hull(F, y + axis, [(0, -0.62, 0.03, 0.03), (0.25, -0.6, 0.34, 0.33), (0.8, -0.53, 0.66, 0.64), (1.7, -0.4, 1.02, 0.97), (2.8, -0.22, 1.36, 1.28), (4.0, -0.07, 1.62, 1.48), (5.6, 0.0, 1.76, 1.6), (7.5, 0, 1.78, 1.63),
-                           (25.5, 0, 1.78, 1.63), (29.0, 0.16, 1.6, 1.48), (32.5, 0.5, 1.2, 1.12), (35.6, 0.86, 0.8, 0.72), (38.2, 1.14, 0.42, 0.36), (39.4, 1.25, 0.14, 0.12)])
-    x = np.concatenate([[0, 0.12, 0.3, 0.6, 0.9, 1.15, 1.4, 1.7, 2.0, 2.3, 2.6, 3.0, 3.4, 3.9, 4.5, 5.6, 7.0], np.linspace(10, 25.5, 6), np.linspace(27.2, 39.4, 9)])
+                           (25.5, 0, 1.78, 1.63), (28.6, 0.16, 1.6, 1.48), (31.7, 0.5, 1.2, 1.12), (34.5, 0.86, 0.8, 0.72), (36.8, 1.14, 0.42, 0.36), (37.85, 1.25, 0.14, 0.12)])
+    x = np.concatenate([[0, 0.12, 0.3, 0.6, 0.9, 1.15, 1.4, 1.7, 2.0, 2.3, 2.6, 3.0, 3.4, 3.9, 4.5, 5.6, 7.0], np.linspace(10, 25.5, 6), np.linspace(27.0, 37.85, 9)])
     # Edges of the blue band: over the windows, below them, and how it spreads over the nose.
-    hi = np.interp(x, [0, 1.0, 2.4, 3.4, 4.6, 8, 26, 33, 39.4], [-0.35, 0.25, 0.62, 0.78, 0.86, 0.86, 0.86, 1.12, 1.33])
-    lo = np.interp(x, [0, 0.9, 1.4, 2.0, 2.6, 3.4, 4.4, 8, 26, 33, 39.4], [-3, -2.2, -1.4, -0.72, -0.25, 0.08, 0.22, 0.28, 0.28, 0.72, 1.18])
-    line = np.interp(x, [0, 1, 26, 39.4], [0.03, 0.07, 0.07, 0.03])
+    hi = np.interp(x, [0, 1.0, 2.4, 3.4, 4.6, 8, 26, 32.2, 37.85], [-0.35, 0.25, 0.62, 0.78, 0.86, 0.86, 0.86, 1.12, 1.33])
+    lo = np.interp(x, [0, 0.9, 1.4, 2.0, 2.6, 3.4, 4.4, 8, 26, 32.2, 37.85], [-3, -2.2, -1.4, -0.72, -0.25, 0.08, 0.22, 0.28, 0.28, 0.72, 1.18])
+    line = np.interp(x, [0, 1, 26, 37.85], [0.03, 0.07, 0.07, 0.03])
     for side in (1, -1):
         A = [np.full(len(x), -np.pi / 2), H.angle(x, lo - line), H.angle(x, lo), H.angle(x, hi), H.angle(x, hi + line), np.full(len(x), np.pi / 2)]
         for i, (n, look) in enumerate(((6, SKIN), (1, RED_), (2, BLUE), (1, RED_), (5, SKIN))):
@@ -194,13 +194,13 @@ def lisa_marie(S):
             if 15.4 < q < 16.2:
                 continue
             H.patch(d, row[0], q + (0.1 if side > 0 else -0.1), side, 0.014, 1.0, color=(150, 156, 160) if k % 3 else (70, 76, 84), mat=GLASS)
-        for q, w, h0, h1 in ((5.9, 0.92, -0.92, 1.02), (27.2, 0.85, -0.7, 1.1)):
+        for q, w, h0, h1 in ((5.1, 0.92, -0.92, 1.02), (29.6, 0.85, -0.45, 1.25)):
             g = shapely.box(-w / 2, h0, w / 2, h1).buffer(-0.12).buffer(0.12, quad_segs=3)
             H.patch(d, g.difference(g.buffer(-0.035)), q, side, 0.016, 0.3, color=(96, 98, 102), mat=PAINT)
-        name, w = letters("Lisa Marie", 0.47, "damion", curve=3)
-        H.patch(d, shapely.affinity.translate(name, -w / 2, -0.78), 3.85, side, 0.014, 0.3, color=(32, 74, 118), mat=PAINT)
+        name, w = letters("Lisa Marie", 0.42, "damion", curve=3)
+        H.patch(d, shapely.affinity.translate(name, -w / 2, -0.78), 3.35, side, 0.014, 0.3, color=(32, 74, 118), mat=PAINT)
         number, w = letters("N880EP", 0.3, "barlow-condensed", 700, 0.03, curve=2)
-        H.patch(d, shapely.affinity.translate(number, -w / 2, 0.22), 33.2, side, 0.014, 0.4, color=(40, 44, 60), mat=PAINT)
+        H.patch(d, shapely.affinity.translate(number, -w / 2, 0.22), 32.6, side, 0.014, 0.4, color=(40, 44, 60), mat=PAINT)
         s = 1 if side > 0 else -1
         for q in ([(-0.95, 0.80), (-0.42, 0.70), (-0.42, 1.24), (-0.70, 1.22)], [(-0.36, 0.69), (0.16, 0.64), (0.22, 1.02), (-0.36, 1.24)], [(0.22, 0.63), (0.62, 0.52), (0.62, 0.76), (0.28, 1.0)]):
             g = shapely.Polygon([(-s * a, h) for a, h in q])
@@ -209,15 +209,15 @@ def lisa_marie(S):
     for a0, a1 in ((52, 87), (93, 128)):
         P = H.points(np.array([[1.95, 1.95], [2.75, 2.9]]), np.radians([[a0, a1], [a0 + 2 if a0 < 90 else a0, a1 if a0 < 90 else a1 - 2]]), 0.03)[0]
         facing(b, [P[0, 0], P[0, 1], P[1, 1], P[1, 0]], np.array([1.0, 1.0, 0]), color=(24, 28, 32), mat=GLASS)
-    wing = lambda s: [(0.9, 13.0, 9.8, 2.25, 1.0), (6.0, 16.9, 6.0, 2.75, 0.62), (17.6, 25.7, 3.1, 3.85, 0.26), (18.2, 26.5, 2.3, 3.9, 0.1)]
-    tail = [(0.3, 32.4, 4.4, 4.75, 0.36), (6.0, 38.0, 2.2, 5.15, 0.14)]
+    wing = lambda s: [(0.9, 10.8, 11.1, 2.42, 1.0), (8.4, 16.7, 5.2, 3.2, 0.5), (17.6, 24.0, 3.1, 3.75, 0.26), (18.2, 24.8, 2.3, 3.8, 0.1)]
+    tail = [(0.3, 32.3, 4.9, 4.55, 0.36), (6.6, 36.9, 2.1, 4.85, 0.14)]
     for s in (-1, 1):
         plane_wing(b, F, y, wing(s), s)
         plane_wing(b, F, y, tail, s)
-        for v, nose in ((6.75, 12.9), (12.4, 17.5)):
-            h = np.interp(v, [6.0, 17.6], [2.75, 3.85])
+        for v, nose in ((6.85, 12.2), (12.6, 16.4)):
+            h = np.interp(v, [6.0, 17.6], [2.85, 3.75])
             nacelle(b, F, y, nose, s * v, h - 1.05, 4.5, 0.62)
-            edge_ = np.interp(v, [6.0, 17.6], [16.9, 25.7])
+            edge_ = np.interp(v, [0.9, 8.4, 17.6], [10.8, 16.7, 24.0])
             fin(b, F, y, [(h - 0.5, nose + 1.0, 4.0, 0.2), (h + 0.05, edge_ + 0.15, 3.2, 0.2)], v=s * v)
         wheels(b, F, y - 0.05, 20.4, s * 2.9, 0.5, 0.36, (-0.6, 0.6))
         b.beam(up(F(20.4, s * 2.9), y + 0.5), up(F(20.2, s * 2.7), y + 2.6), 0.26, 0.26, up=(1, 0, 0), **GREY)
@@ -227,21 +227,21 @@ def lisa_marie(S):
     b.beam(up(F(4.3, 0), y + 0.4), up(F(4.0, 0), y + 2.0), 0.2, 0.2, up=(1, 0, 0), **GREY)
     d.beam(up(F(4.3, 0), y + 0.9), up(F(5.6, 0), y + 2.0), 0.09, 0.09, up=(1, 0, 0), **GREY)
     prism(b, [F(u, v) for u, v in ((3.5, -0.8), (5.2, -0.8), (5.2, 0.8), (3.5, 0.8))], y - 0.2, y + 0.06, color=(150, 142, 126), mat=CONCRETE)
-    fin(b, F, y, [(axis + 0.9, 29.2, 1.0, 0.1), (axis + 1.7, 31.6, 7.4, 0.42), (axis + 7.6, 37.0, 3.5, 0.2)])
-    tail_art(S, F, y, 36.6, axis + 4.1, 0.19)
+    fin(b, F, y, [(axis + 0.9, 28.4, 1.2, 0.1), (axis + 1.75, 30.8, 5.8, 0.42), (axis + 7.75, 35.3, 2.25, 0.2)])
+    tail_art(S, F, y, 34.9, axis + 4.0, 0.19, 0.86)
     # Two covered stairs on the north side.
-    for u in (4.3, 28.8):
+    for u in (5.05, 29.6):
         stairs_up(S, F, u, -8.6, -1.75, y, 2.5)
-    ring = [F(-0.3, 0), F(1, 1), F(13, 1.8), F(26, 18.3), F(29, 18.3), F(23, 2), F(33, 1.5), F(38, 6), F(40.2, 6), F(39.6, 0), F(40.2, -6), F(38, -6), F(33, -1.5), F(23, -2), F(29, -18.3), F(26, -18.3), F(13, -1.8), F(1, -1)]
-    S.place("lisa-marie", "Lisa Marie", "Convair 880 of 1958, bought by Elvis Presley in April 1975 and named after his daughter. Beside the boulevard since February 1984.", ring, y, y + 11.2)
+    ring = [F(-0.3, 0), F(1, 1), F(11.5, 1.8), F(24.3, 18.3), F(27.2, 18.3), F(22, 2), F(32.5, 1.5), F(36.9, 6.6), F(39.1, 6.6), F(38, 0), F(39.1, -6.6), F(36.9, -6.6), F(32.5, -1.5), F(22, -2), F(27.2, -18.3), F(24.3, -18.3), F(11.5, -1.8), F(1, -1)]
+    S.place("lisa-marie", "Lisa Marie", "Convair 880 of 1958, bought by Elvis Presley in April 1975 and named after his daughter. Beside the boulevard since February 1984.", ring, y, y + 11.4)
 
 
 def hound_dog(S):
     b, d = S.main, S.fine
-    F = S.frame(3131.0, -10854.7, 184.0)
+    F = S.frame(3133.1, -10855.2, 181.0)
     y = S.ground(F(9, 0)) + 0.1
     S.on(y)
-    axis = 2.25
+    axis = 1.76
     H = Hull(F, y + axis, [(0, -0.42, 0.02, 0.02), (0.3, -0.4, 0.2, 0.2), (1.0, -0.32, 0.42, 0.42), (2.1, -0.16, 0.7, 0.7), (3.1, 0.02, 0.98, 0.92), (4.4, 0.06, 1.1, 1.06), (6.0, 0, 1.08, 1.08), (11.5, 0, 1.08, 1.08),
                            (14.0, 0.14, 0.86, 0.84), (16.2, 0.4, 0.5, 0.46), (17.9, 0.6, 0.16, 0.14)])
     x = np.array([0, 0.12, 0.3, 0.6, 1.0, 1.3, 1.6, 2.1, 2.6, 3.1, 3.6, 4.1, 4.6, 5.6, 8.0, 10.0, 11.5, 13, 14.5, 16.2, 17.9])
@@ -263,64 +263,73 @@ def hound_dog(S):
     P = H.points(np.array([[2.35, 2.35], [2.95, 2.95]]), np.radians([[50, 130], [56, 124]]), 0.025)[0]
     facing(b, [P[0, 0], P[0, 1], P[1, 1], P[1, 0]], np.array([1.0, 1.0, 0]), color=(24, 28, 32), mat=GLASS)
     for s in (-1, 1):
-        plane_wing(b, F, y, [(0.6, 7.4, 4.0, 1.45, 0.42), (7.9, 11.4, 1.5, 1.75, 0.14), (8.2, 11.8, 1.0, 1.76, 0.05)], s)
-        P = lambda q, h=0.0, s=s: up(F(q, s * 4.7), y + 1.62 + h)  # slipper tanks
+        plane_wing(b, F, y, [(0.6, 7.4, 4.0, 0.98, 0.42), (7.9, 11.4, 1.5, 1.2, 0.14), (8.2, 11.8, 1.0, 1.21, 0.05)], s)
+        P = lambda q, h=0.0, s=s: up(F(q, s * 4.4), y + 1.08 + h)  # slipper tanks
         b.tube([P(6.6), P(7.3), P(8.6), P(11.2), P(13.0), P(13.9)], [0.04, 0.34, 0.46, 0.44, 0.22, 0.04], sides=12, **SKIN)
         b.tube([P(10.9, -0.01), P(12.3, -0.01), P(13.4, -0.01)], [0.45, 0.33, 0.14], sides=12, caps=False, **BLUE)
         for v in (1.5, 2.3):
-            nacelle(b, F, y, 11.6, s * v, axis + 0.18, 2.6, 0.38, (30, 30, 32), False)
-        plane_wing(b, F, y, [(0.15, 14.9, 2.2, 3.75, 0.2), (3.7, 16.9, 1.1, 3.85, 0.08)], s)
+            nacelle(b, F, y, 11.6, s * v, axis + 0.1, 2.6, 0.38, (30, 30, 32), False)
+        plane_wing(b, F, y, [(0.15, 14.9, 2.2, 3.4, 0.2), (3.85, 16.9, 1.1, 3.48, 0.08)], s)
         wheels(b, F, y - 0.05, 9.4, s * 1.75, 0.34, 0.2, pair=0.18)
-        b.beam(up(F(9.4, s * 1.75), y + 0.3), up(F(9.2, s * 1.6), y + 1.4), 0.12, 0.12, up=(1, 0, 0), **GREY)
+        b.beam(up(F(9.4, s * 1.75), y + 0.3), up(F(9.2, s * 1.6), y + 1.0), 0.12, 0.12, up=(1, 0, 0), **GREY)
         number, w = letters("N777EP", 0.36, "archivo-black", None, 0.03, 2)
         a, c = F(14.0, s * 2.7), F(11.7, s * 2.7)
         g = Face(b, d, *((a, c) if s > 0 else (c, a)), y, S.close)
-        g.sheet(shapely.affinity.translate(shapely.affinity.scale(number, 0.86, 0.86, origin=(0, 0)), 0.45, axis + 0.04), 0.0, fine=True, color=(26, 34, 62), mat=PAINT)
+        g.sheet(shapely.affinity.translate(shapely.affinity.scale(number, 0.86, 0.86, origin=(0, 0)), 0.45, axis - 0.04), 0.0, fine=True, color=(26, 34, 62), mat=PAINT)
     wheels(b, F, y - 0.05, 3.9, 0.0, 0.27, 0.16, pair=0.16)
-    b.beam(up(F(3.9, 0), y + 0.3), up(F(3.8, 0), y + 1.4), 0.12, 0.12, up=(1, 0, 0), **GREY)
-    fin(b, F, y, [(axis + 0.5, 12.6, 0.8, 0.08), (axis + 0.95, 13.8, 4.2, 0.26), (axis + 3.75, 15.6, 2.5, 0.16)])
-    tail_art(S, F, y, 16.0, axis + 2.1, 0.16, 0.62)
+    b.beam(up(F(3.9, 0), y + 0.3), up(F(3.8, 0), y + 1.0), 0.12, 0.12, up=(1, 0, 0), **GREY)
+    fin(b, F, y, [(axis + 0.5, 12.6, 0.8, 0.08), (axis + 0.95, 13.8, 4.2, 0.26), (axis + 4.2, 15.7, 2.4, 0.16)])
+    tail_art(S, F, y, 16.2, axis + 2.35, 0.16, 0.62)
     # Blue canvas over the cabin door and the covered way to the east.
-    G = S.frame(3122.8, -10854.4, 1.0)
     cloth = dict(color=CANVAS, mat=MATTE)
-    ring = [G(0, 3.2), G(9.0, 3.2), G(10.6, -0.4), G(10.2, -2.6), G(0, -2.0)]
-    vault(b, S.frame(3122.8, -10853.8, 1.0), 0.0, 10.0, 2.8, y + 3.9, y + 3.9, 1.1, 8, (True, True), 0.55, **cloth)
-    vault(b, S.frame(3132.0, -10854.6, -30.5), 0.0, 12.6, 1.3, y + 3.0, y + 2.6, 0.9, 8, (True, True), 0.45, **cloth)
-    for q in (ring[0], ring[1], ring[4], ring[3], (G(5, 3.2)), (G(5.4, -2.4))):
-        b.beam(up(q, y - 0.3), up(q, y + 3.8), 0.09, 0.09, up=(1, 0, 0), **IRON)
-    R = S.frame(3132.0, -10854.6, -30.5)
-    for u in (1.0, 6.2, 12.2):
-        for v in (-1.2, 1.2):
-            b.beam(up(R(u, v), y - 0.3), up(R(u, v), y + 2.6), 0.07, 0.07, up=(1, 0, 0), **IRON)
-    prism(b, [F(u, v) for u, v in ((3.6, 1.15), (5.7, 1.15), (5.7, 2.6), (3.6, 2.6))], y - 0.2, y + 1.3, **TAN)
+    G = S.frame(3126.4, -10854.1, 0.0)
+    vault(b, G, 0.0, 7.4, 2.65, y + 3.55, y + 3.55, 1.1, 8, (True, True), 0.55, **cloth)
+    R = S.frame(3132.9, -10853.1, -34.7)
+    vault(b, R, 0.0, 12.4, 1.45, y + 3.55, y + 2.65, 0.95, 8, (True, True), 0.45, **cloth)
+    for F_, line, top in ((G, [(u, v) for u in (0.2, 3.7, 7.1) for v in (-2.5, 2.5) if u or v > 0], 3.6), (R, [(u, v) for u in (4.2, 8.2, 12.2) for v in (-1.35, 1.35)], 3.0)):
+        for q in line:
+            if not (F_ is G and q[1] < 0 and q[0] < 3):  # the wing stands there
+                b.beam(up(F_(*q), y - 0.3), up(F_(*q), y + top), 0.08, 0.08, up=(1, 0, 0), **IRON)
+    # Board walls beside the steps to the cabin and round the machines behind the tail.
+    prism(b, [F(u, v) for u, v in ((-1.2, -2.0), (4.2, -2.0), (4.2, -1.85), (-1.2, -1.85))], y - 0.2, y + 2.0, **TAN)
+    ring = S.local([(3115.2, -10862.3), (3119.2, -10862.3), (3119.2, -10859.7), (3115.2, -10859.7)])
+    for f in S.faces(ring, y):
+        f.wall(0, f.L, -0.3, 1.95, 0.0, **(TAN | dict(mat=WOOD)))
+        f.blocks([(0, f.L, 1.85, 1.98)], 0.03, -0.12, **TAN)
     S.place("hound-dog-ii", "Hound Dog II", "Lockheed JetStar, bought by Elvis Presley in September 1975 while the larger aircraft was being fitted out.", [F(-0.2, 0), F(3, 1.1), F(7, 1.2), F(11, 8.4), F(13, 8.4), F(12, 1.3), F(18, 3.7), F(18, -3.7), F(12, -1.3), F(13, -8.4), F(11, -8.4), F(7, -1.2), F(3, -1.1)], y, y + 6.1)
 
 
 def ground(S):
-    """Asphalt under the aircraft, white picket fence, the flat pavilion behind and the new shelter for the shuttle."""
+    """Asphalt under the aircraft, white picket fences, the flat pavilion behind and the new shelter for the shuttle.
+
+    Fences and paving as in the picture of 2025, aircraft and pavilion after the lidar of 2017."""
     b, d = S.main, S.fine
     at = lambda q: GROUND.many(np.asarray(q) + S.origin)
-    apron = shapely.Polygon(S.local([(3108.2, -10862.0), (3109.0, -10895.4), (3151.0, -10895.6), (3151.0, -10845.0), (3140.0, -10850.0), (3114.2, -10843.4), (3107.8, -10851.2)]))
-    carpet(b, apron, S.origin, 0.16, 6.0, height=at, skirt=0.4, color=(74, 71, 68), mat=CONCRETE, grain=0.3)
     paint = dict(color=(206, 204, 196), mat=PAINT)
-    for line in ([(3111.0, -10865.2), (3150.0, -10865.4)], [(3111.0, -10892.4), (3150.0, -10892.5)], [(3110.8, -10866.0), (3110.8, -10892.0)]):
+    apron = [(3111.2, -10863.9), (3156.2, -10865.4), (3159.0, -10868.6), (3160.4, -10874.6), (3158.9, -10879.6), (3154.4, -10885.6), (3149.7, -10888.7), (3153.9, -10895.7), (3112.5, -10895.7), (3111.2, -10884.0)]
+    for ring, color in ((apron, (74, 71, 68)), ([(3117.4, -10841.7), (3143.2, -10856.6), (3143.2, -10863.9), (3111.2, -10863.9), (3110.4, -10850.4)], (118, 107, 92)), ([(3105.6, -10866.0), (3111.2, -10866.0), (3111.2, -10884.0), (3112.0, -10890.0), (3105.6, -10890.0)], (112, 107, 99))):
+        carpet(b, shapely.Polygon(S.local(ring)).buffer(0), S.origin, 0.16, 6.0, height=at, skirt=0.4, color=color, mat=CONCRETE, grain=0.3)
+    for line in ([(3113.4, -10864.6), (3152.6, -10864.8)], [(3113.4, -10891.8), (3149.4, -10891.9)], [(3113.3, -10865.4), (3113.3, -10891.4)]):
         ribbon(d, S.local(line), 0.12, at, 0.19, **paint)
-    pickets = [(3151.0, -10845.0), (3140.6, -10849.8), (3114.0, -10842.6), (3107.2, -10850.8), (3107.6, -10875.0), (3108.6, -10895.9), (3112.4, -10896.0), (3114.4, -10912.4)]
     white = WHITE | dict(color=(214, 214, 208))
-    rail(d, S.local(pickets), at, 1.8, 0.16, 0.026, 2.4, 0.07, (0.12, 0.9), **white)
-    line = S.local([(3150.8, -10846.0), (3150.8, -10895.4)])
-    rail(d, line, at, 1.8, 0.16, 0.026, 2.4, 0.07, (0.12, 0.9), **white)
-    ring = S.local([(3114.3, -10836.2), (3137.4, -10851.9), (3145.9, -10840.0), (3149.2, -10834.6), (3137.1, -10825.3), (3134.0, -10831.6), (3122.1, -10826.0)])
+    for line in ([(3118.4, -10836.6), (3117.4, -10841.9), (3110.2, -10850.4), (3110.1, -10877.0), (3111.4, -10884.0), (3112.5, -10895.8), (3113.7, -10895.8), (3117.0, -10911.6)], [(3117.4, -10841.9), (3120.0, -10842.4), (3125.0, -10845.6), (3133.0, -10850.6), (3141.2, -10855.0), (3147.4, -10858.8)],
+                 [(3148.6, -10843.3), (3151.0, -10852.0), (3157.0, -10865.4), (3165.9, -10873.0), (3165.9, -10920.6), (3155.0, -10923.6), (3148.0, -10911.6), (3119.6, -10917.6)]):
+        rail(d, S.local(line), at, 1.6, 0.16, 0.026, 2.4, 0.07, (0.12, 0.9), **white)
+    ring = S.local([(3118.5, -10835.9), (3141.3, -10851.3), (3153.2, -10833.2), (3141.0, -10824.8), (3137.5, -10831.3), (3135.7, -10831.6), (3125.6, -10825.0)])
     y = float(np.mean(at(ring)))
-    for f in S.faces(ring, y):
-        f.wall(0, f.L, -1.0, 5.6, 0.0, **TAN)
-        f.run([(0, 0), (0.12, 0.05), (0.12, 0.4), (0, 0.42)], 5.2, **(TAN | dict(color=(136, 124, 106))))
-        if f.L > 14:
-            f.pane(f.L * 0.35, f.L * 0.62, 0.1, 2.6, 0.03, (5, 1), bar=0.06, frame=(60, 56, 50), glass=(28, 30, 32), shop=True, use=SHOP, level=0.03, cool=0.2)
-    deck(b, ring, y + 5.45, y + 5.75, 0.25, dict(color=(206, 204, 198)), TAN)
+    for i, f in enumerate(S.faces(ring, y)):
+        f.wall(0, f.L, -1.0, 4.9, 0.0, **TAN)
+        f.run([(0, 0), (0.12, 0.05), (0.12, 0.4), (0, 0.42)], 4.5, **(TAN | dict(color=(136, 124, 106))))
+        if i == 0:  # a porch toward the aircraft
+            f.pane(7.0, 17.5, 0.1, 2.6, 0.03, (5, 1), bar=0.06, frame=(60, 56, 50), glass=(28, 30, 32), shop=True, use=SHOP, level=0.03, cool=0.2)
+            roof = [f.plan(s, o) for s, o in ((5.2, 0.0), (19.4, 0.0), (19.4, 2.85), (5.2, 2.85))]
+            prism(b, ccw(roof), y + 3.35, y + 3.7, bottom=True, **(TAN | dict(color=(136, 124, 106))))
+            for s in np.linspace(5.5, 19.1, 6):
+                b.beam(up(f.plan(s, 2.6), y - 0.6), up(f.plan(s, 2.6), y + 3.4), 0.14, 0.14, up=(1, 0, 0), **TAN)
+    deck(b, ring, y + 4.75, y + 5.05, 0.25, dict(color=(206, 204, 198)), TAN)
     S.clear(ring)
     # The shelter by the entrance is newer than the survey, so its height is estimated.
-    ring = S.local([(3099.6, -10915.0), (3113.4, -10912.7), (3117.1, -10925.6), (3102.1, -10928.8)])
+    ring = S.local([(3102.4, -10914.4), (3116.7, -10911.9), (3120.3, -10924.9), (3105.3, -10928.1)])
     y = float(np.mean(at(ring)))
     prism(b, ring, y + 3.6, y + 3.95, bottom=True, **(white | dict(mat=PAINT)))
     for p in grow(ring, -0.7):
@@ -332,7 +341,7 @@ def ground(S):
             b.beam(up(p, y - 0.4), up(p, y + 3.6), 0.26, 0.26, up=(1, 0, 0), color=(150, 146, 138), mat=STONE)
     c = np.mean(ring, 0)
     lamp(d, c, y + 3.55, 0.14, 1.2, (255, 226, 190))
-    vault(b, S.frame(3114.8, -10915.4, 13.5), 0.0, 8.0, 1.9, y + 2.7, y + 2.7, 1.0, 8, (True, True), 0.3, color=CANVAS, mat=MATTE)
+    vault(b, S.frame(3117.2, -10914.7, 13.5), 0.0, 7.4, 1.7, y + 2.7, y + 2.7, 1.0, 8, (True, True), 0.3, color=CANVAS, mat=MATTE)
 
 
 def build(S):

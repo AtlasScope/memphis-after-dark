@@ -114,6 +114,7 @@ void main() {
     vUv = vec4(corner, 1.0, 1.0 + floor(h.w * 40.0) * 0.1);
   } else {
     tall *= smoothstep(0.0, 0.35, edge);
+    if (card == 31) tall *= smoothstep(0.5 + 0.9 * tall, 1.2 + 1.3 * tall, d); // brush parts before whoever walks through it
     vec3 away = normalize(vec3(-view.x, 0.0, -view.z) + 1e-4);
     // Seen from above a tuft leans away, so that it never shows its edge.
     vec3 axis = normalize(vec3((h.xy - 0.5) * 0.35, 1.0).xzy + away * smoothstep(0.35, 0.95, view.y) * 0.9);

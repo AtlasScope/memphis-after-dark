@@ -1,6 +1,6 @@
 """Clark Tower, the mark on the horizon east of the city: white ribs that run into round-headed arches under a flared cap.
 
-Outline, roofs, garage and flagpole from the lidar of 2017, ten and sixteen bays and the shape of the crown from photographs.
+Outline, roofs, garage and flagpole from the points of the lidar of 2017, ten and sixteen bays and the shape of the crown from photographs.
 """
 from .kit import *  # noqa: F403
 
@@ -47,7 +47,7 @@ def ribs(f, n, h0, h1, rib, depth, **look):
 
 def tower(S, F):
     b, d = S.on(BASE)
-    U, V = 27.75, 17.6
+    U, V = 26.85, 16.78
     ring = [F(-U, -V), F(U, -V), F(U, V), F(-U, V)]
     RIB, DEEP = 0.5, 0.65
     LOBBY, LOW, FOOT, SPRING, APEX, TOP, CAP = 4.4, 5.8, 102.8, 104.2, 107.0, 110.3, 111.9
@@ -64,11 +64,11 @@ def tower(S, F):
     run(b, ring, [(2.05, TOP), (2.12, TOP + 0.05), (2.12, CAP - 0.25), (2.22, CAP - 0.2), (2.22, CAP), (1.7, CAP), (1.7, CAP - 0.75)], BASE, True, **WHITE)
     # Raised storey, plant room and the long mast with its flag.
     y = lambda h: BASE + h
-    inner = [F(-23.4, -13.4), F(23.4, -13.4), F(23.4, 13.4), F(-23.4, 13.4)]
+    inner = [F(-24.85, -14.8), F(24.85, -14.8), F(24.85, 14.8), F(-24.85, 14.8)]
     lid(b, grow(ring, 1.72), y(CAP - 0.75), [inner], color=(84, 66, 52), mat=MATTE)
     deck(b, inner, y(114.5), y(114.8), 0.4, dict(color=(176, 178, 182), mat=MATTE), dict(color=(176, 176, 172)))
     walls(b, inner, y(CAP - 0.8), y(114.8), color=(168, 168, 164), mat=CLADDING)
-    house = [F(-16.5, -5.2), F(18.2, -5.2), F(18.2, 4.4), F(-16.5, 4.4)]
+    house = [F(-17.1, -4.75), F(17.2, -4.75), F(17.2, 4.6), F(-17.1, 4.6)]
     walls(b, house, y(114.5), y(121.9), color=(186, 186, 182), mat=CLADDING)
     deck(b, house, y(121.6), y(121.9), 0.3, dict(color=(170, 172, 176), mat=MATTE), dict(color=(176, 176, 172)))
     for f in S.faces(house, y(0)):
@@ -84,12 +84,12 @@ def tower(S, F):
         k = np.radians(a)
         d.lathe([(0.0, 0.0), (0.5, 0.06), (0.9, 0.26), (0.9, 0.3), (0.0, 0.04)], center=(c[0] + 0.2 * np.cos(k), y(116.3), -c[1] - 0.2 * np.sin(k)), sides=10, color=(206, 206, 202), mat=PAINT)
     # Entrance canopy on the west side.
-    w = [F(-42.0, -5.8), F(-27.6, -5.8), F(-27.6, 1.6), F(-42.0, 1.6)]
+    w = [F(-43.0, -5.1), F(-26.7, -5.1), F(-26.7, 2.3), F(-43.0, 2.3)]
     prism(b, w, y(2.85), y(3.75), True, True, **WHITE)
-    for u in (-41.0, -34.8):
-        for v in (-4.9, 0.7):
+    for u in (-42.0, -35.8):
+        for v in (-4.2, 1.4):
             b.box(up(F(u, v), y(1.4)), (0.36, 3.2, 0.36), yaw=F.heading, **WHITE)
-    carpet(b, [F(-44, -24), F(38, -24), F(38, 20), F(-44, 20)], S.origin, 0.16, 12, [ring], skirt=0.4, color=(150, 146, 136), mat=CONCRETE)
+    carpet(b, [F(-45, -23.3), F(37, -23.3), F(37, 20.7), F(-45, 20.7)], S.origin, 0.16, 12, [ring], skirt=0.4, color=(150, 146, 136), mat=CONCRETE)
     S.place("clark-tower", "Clark Tower", "Office tower of 34 storeys by Robert Lee Hall, finished in 1971 and opened a year later. The lights of its crown, dark for years, have been back since December 2021. Up for sale since July 2026.",
             [F(-U - 2, -V - 2), F(U + 2, -V - 2), F(U + 2, V + 2), F(-U - 2, V + 2)], BASE, y(121.9))
 
@@ -97,7 +97,7 @@ def tower(S, F):
 def garage(S, F):
     """Parking decks in the tower's own dress, in brown, with a round ramp at the north-east corner."""
     b, d = S.on(BASE)
-    X0, X1, Y0, Y1 = -33.0, 34.7, 22.0, 135.5
+    X0, X1, Y0, Y1 = -31.75, 34.55, 22.75, 134.85
     CAP, OUT, RIB = 29.0, 1.5, 0.42
     y = lambda h: BASE + h
     ring = [F(X0, Y0), F(X1, Y0), F(X1, Y1), F(X0, Y1)]
@@ -155,6 +155,5 @@ def garage(S, F):
 
 
 def build(S):
-    F = S.frame(15335.2, -3627.2, -1.15)
-    tower(S, F)
-    garage(S, F)
+    tower(S, S.frame(15336.2, -3627.9, -1.2))
+    garage(S, S.frame(15335.2, -3627.2, -1.15))

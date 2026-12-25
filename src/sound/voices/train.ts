@@ -134,7 +134,7 @@ export class Train extends Mover {
     const level = fall(HORN, d) - d / 800 - 6 * h.canyon - 3.5 * (1 - ahead)
     this.loud = Math.max(this.loud, level)
     return {
-      level: heard(level) * 0.85 * share,
+      level: heard(level) * 0.72 * share,
       pan: p.pan * 0.85,
       cutoff: airCutoff(d) * 1.5,
       wet: farWet(d) * 1.4,

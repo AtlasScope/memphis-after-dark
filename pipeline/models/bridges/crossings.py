@@ -5,6 +5,7 @@ import numpy as np
 
 from . import lines as L
 from .lines import smooth
+from .mud import BEAM
 
 
 def thin(p, tol=0.03):
@@ -197,7 +198,7 @@ def build(path):
         {"id": "big-river-crossing", "bridge": "harahan", "width": 3.1, "points": rows(trail)},
         {"id": "mud-island-walkway", "bridge": "mud_island", "width": 5.6, "points": rows(mud[:, 0], 0.02)},
     ]
-    trams = [{"id": f"tram-{i + 1}", "bridge": "mud_island", "points": rows(mud[:, 0] + t * o - [0, 1.2, 0], 0.02)} for i, o in enumerate((1.6, -1.6))]
+    trams = [{"id": f"tram-{i + 1}", "bridge": "mud_island", "points": rows(mud[:, 0] + t * o - [0, 1.2, 0], 0.02)} for i, o in enumerate((BEAM, -BEAM))]
     out = {
         "note": "Lines on the river bridges in metres east, north and above the zero of the Memphis gauge, in the direction of travel. Tracks run from Memphis to Arkansas at the top of the rails. Made by pipeline/models/bridges.py.",
         "lanes": lanes, "tracks": tracks, "paths": paths, "trams": trams, "spans": spans(),

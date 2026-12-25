@@ -7,7 +7,7 @@ fins and beam ends were measured on two photographs whose cameras were solved ag
 from kit import *
 
 WHITE = MARBLE
-PANEL = (222, 223, 217)
+PANEL = (229, 229, 223)
 INK = (20, 21, 24)
 SILL = 8.85  # top of the first white floor beam
 STOREY = 4.07
@@ -73,7 +73,7 @@ def elevation(m, f, a, c, bays, kind, part, tall=()):
             rails(m, P(s0 + 0.4), P(s1 - 0.4), [y], z - y, -FACE, back=PANE, ends=False, color=PANEL, mat=MATTE)
         if kind != "front":
             fins = (pitch / 3, 2 * pitch / 3) if kind == "main" else (1.77, pitch - 1.77)
-            ribs(m, a, c, [s0 + x for x in fins], 6.66, top + 0.32, 0.26, -0.12, back=PANE, foot=True, color=WHITE, mat=MATTE)
+            ribs(m, a, c, [s0 + x for x in fins], 6.66, top + 0.32, 0.26, -0.12, back=PANE, foot=True, free=(top - 0.1, top + 0.32), color=WHITE, mat=MATTE)
             # Thin marble mullions halve the windows; the lowest floor on Main Street has metal ones instead.
             halves = (pitch / 6, pitch / 2, 5 * pitch / 6) if kind == "main" else (pitch / 2,)
             ribs(m, a, c, [s0 + x for x in halves], SILL + STOREY if kind == "main" else SILL, HEAD + STOREY * (rows - 1), 0.2, -0.66, back=PANE, top=False, color=WHITE, mat=MATTE)
@@ -83,10 +83,10 @@ def elevation(m, f, a, c, bays, kind, part, tall=()):
         for y, z in spans:
             for j in range(1, 5):
                 s = s0 + pitch * j / 5
-                ribs(f, a, c, [s], y + 0.02, z - 0.02, 0.018, -FACE + 0.004, top=False, color=(150, 150, 146), mat=MATTE)
+                ribs(f, a, c, [s], y + 0.02, z - 0.02, 0.018, -FACE + 0.004, back=FACE + 0.01, top=False, color=(150, 150, 146), mat=MATTE)
     for k, s in enumerate(piers[1:-1], 1):
-        high = k in tall or k - 1 in tall
-        ribs(m, a, c, [s], 7.2, 31.0 if high else 26.65, 0.88, 0.0, back=PANE, color=WHITE, mat=MATTE)
+        high = 31.0 if k in tall or k - 1 in tall else 26.65
+        ribs(m, a, c, [s], 7.2, high, 0.88, 0.0, back=PANE, free=(24.9, high), color=WHITE, mat=MATTE)
     ends = [(s, (1,) if k == 0 else (-1,) if k == bays else (-1, 1)) for k, s in enumerate(piers)]
     for r in range(5):
         y = HEAD + STOREY * r
@@ -121,6 +121,8 @@ def build(m, f):
         for y in (-1, 1):
             u, v = x * (U - 0.475), y * (V - 0.475)
             blk(m, u - 0.475, u + 0.475, v - 0.475, v + 0.475, 7.2, 26.65, color=WHITE, mat=MATTE)
+            u1, v1 = x * (U - PANE), y * (V - PANE)  # where the glass of the two sides meets
+            blk(m, u1 - 0.06, u1 + 0.06, v1 - 0.06, v1 + 0.06, 7.2, LOW - 0.1, color=INK, mat=PAINT)
             # The corner is a cluster: a slot on either face.
             for dx, dy in ((x, 0), (0, y)):
                 blk(f, u + dx * 0.47 - (0.06 if dy else 0.012), u + dx * 0.47 + (0.06 if dy else 0.012), v + dy * 0.47 - (0.06 if dx else 0.012), v + dy * 0.47 + (0.06 if dx else 0.012), 8.9, 26.0, color=(60, 60, 60), mat=MATTE)
@@ -187,14 +189,15 @@ def roofs(m, f, part):
         q = ccw(c)
         for a, e in zip(q, np.roll(q, -1, 0)):
             wall(m, e, a, 6.8, 8.9, color=PANEL, mat=MATTE, ao=0.3)
-            wall(m, e, a, 8.9, 8.9 + STOREY * 5 + 0.75, part=part["court"], rows=5, color=PANEL, mat=MATTE, ao=lambda p: np.clip((p[:, 1] - 8.9) / 21, 0.25, 1))
+            wall(m, e, a, 8.9, 8.9 + STOREY * 5, part=part["court"], rows=5, color=PANEL, mat=MATTE, ao=lambda p: np.clip((p[:, 1] - 8.9) / 21, 0.25, 1))
+            wall(m, e, a, 8.9 + STOREY * 5, 30.35, color=PANEL, mat=MATTE)
         # The floor lies lower along the two short sides.
         v0, v1 = c[0][1], c[2][1]
-        wall(m, (8.5, v0 + 2.0), (-8.4, v0 + 2.0), 6.8, 8.95, color=PANEL, mat=MATTE, ao=0.3)
-        wall(m, (-8.4, v1 - 2.2), (8.5, v1 - 2.2), 6.8, 8.95, color=PANEL, mat=MATTE, ao=0.3)
+        wall(m, (-8.4, v0 + 2.0), (8.5, v0 + 2.0), 6.8, 8.95, color=PANEL, mat=MATTE, ao=0.3)
+        wall(m, (8.5, v1 - 2.2), (-8.4, v1 - 2.2), 6.8, 8.95, color=PANEL, mat=MATTE, ao=0.3)
         lid(m, rect(-8.4, v0 + 2.0, 8.5, v1 - 2.2), 8.95, color=(120, 120, 116), ao=0.35)
-        for q in (rect(-8.4, v0, 8.5, v0 + 2.0), rect(-8.4, v1 - 2.2, 8.5, v1)):
-            lid(m, q, 6.8, color=(96, 96, 94), ao=0.25)
+        for low in (rect(-8.4, v0, 8.5, v0 + 2.0), rect(-8.4, v1 - 2.2, 8.5, v1)):
+            lid(m, low, 6.8, color=(96, 96, 94), ao=0.25)
         for i in range(4):
             j = (i + 1) % 4
             g = grow(q, 0.3)
@@ -282,13 +285,13 @@ def terrace(m, f):
     street = lambda v: -1.9 - 0.026 * (v + 40)
     for v0, v1 in ((-44.0, 12.6), (20.6, 46.0)):
         wall(m, (u, v1), (u, v0), -4.6, -0.05, color=stone, mat=CONCRETE)
-        rails(m, (u, v1), (u, v0), [-0.05], 0.28, 0.22, back=0.6, color=stone, mat=MATTE)
-        rails(m, (u, v1), (u, v0), [0.92], 0.2, 0.1, back=0.5, color=dark, mat=MATTE)
+        rails(m, (u, v1), (u, v0), [-0.05], 0.28, 0.22, back=0.6, free=True, color=stone, mat=MATTE)
+        rails(m, (u, v1), (u, v0), [0.92], 0.2, 0.1, back=0.5, free=True, color=dark, mat=MATTE)
         n = int((v1 - v0) / 0.62)
         for k in range(n + 1):
             v = v0 + (v1 - v0) * k / n
             heavy = k % 9 == 0
-            blk(m if heavy else f, u + 0.02, u + 0.46, v - (0.55 if heavy else 0.15), v + (0.55 if heavy else 0.15), 0.23, 0.92, skip="tb", color=(70, 70, 70) if heavy else stone, mat=MATTE)
+            blk(m if heavy else f, u + 0.02, u + 0.46, v - (0.55 if heavy else 0.15), v + (0.55 if heavy else 0.15), 0.23, 0.92, skip="b" if heavy else "tb", color=(70, 70, 70) if heavy else stone, mat=MATTE)
     lid(m, rect(u + 0.1, -44.0, -21.0, 46.0), 0.03, color=(168, 158, 146), mat=CONCRETE)
     # Steps down to the street opposite the north bays, with sandstone cheeks and pipe rails.
     for v in (12.6, 20.6):
@@ -302,7 +305,7 @@ def terrace(m, f):
     v = 1.2
     for kind, one, two in panels:
         quilt(f, u + 1.3, v - 3.5, v, 0.03, 3.1, kind, one, two)
-        blk(m, u + 1.27, u + 1.33, v - 3.5, v, 0.03, 3.1, skip="w", color=one, mat=PAINT)
+        blk(m, u + 1.24, u + 1.36, v - 3.5, v, 0.03, 3.1, color=one, mat=PAINT)
         v -= 3.95
     # Glass-fibre bowls on the pavement below.
     for v in (26.0, 9.0, -8.0, -25.0, -41.0):

@@ -364,10 +364,10 @@ def pipes_and_buses(s):
         path = np.asarray(O[f"c2_mains_{k}"]["path"], float)
         for d in (-1.5, 1.5):
             q = plan.offset(path, d)
-            m.tube([up(a, g(a) + 1.5) for a in q], 0.5, sides=10, color=C["pipe_white"], mat=PAINT)
+            pipe(m, [up(a, g(a) + 1.5) for a in q], 0.5, sides=12, bend=1.5, steps=4, color=C["pipe_white"])
             pts, dirs = plan.along(q, 6.0, 1.5, 1.5)
             for a, t in zip(pts, dirs):
-                near.tube([up(a - t * 0.22, g(a) + 1.5), up(a + t * 0.22, g(a) + 1.5)], 0.52, sides=10, caps=False, color=(26, 27, 29), mat=PAINT)
+                near.tube([up(a - t * 0.22, g(a) + 1.5), up(a + t * 0.22, g(a) + 1.5)], 0.52, sides=12, caps=False, color=(26, 27, 29), mat=PAINT)
                 near.box(up(a, g(a) + 0.5), (0.35, 1.0, 1.0) if abs(t[0]) > 0.5 else (1.0, 1.0, 0.35), color=(150, 154, 154), mat=PAINT, skip=("-y",))
     for a, c in (((2417.6, -16123.2), (2399.0, -16123.2)), ((2417.6, -16530.0), (2389.0, -16530.0))):
         for d in (-1.5, 1.5):

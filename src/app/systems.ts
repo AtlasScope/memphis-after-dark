@@ -16,7 +16,10 @@ import { River } from '../world/River'
 import { Riverside } from '../world/Riverside'
 import { Roads } from '../world/Roads'
 import { StreetLights } from '../world/StreetLights'
+import { Traffic } from '../world/Traffic'
+import { Trains } from '../world/Trains'
 import { Trees } from '../world/Trees'
+import { Trolleys } from '../world/Trolleys'
 import { Vessels } from '../world/Vessels'
 import { Weather } from '../world/Weather'
 import type { System } from '../world/World'
@@ -38,6 +41,10 @@ export const SYSTEMS: readonly (() => System)[] = [
   () => new Weather(),
   // After the weather, whose wind carries the steam.
   () => new Plumes(),
+  // After the boats, whose searchlights share their two beams with the engines.
+  () => new Trains(),
+  () => new Trolleys(),
+  () => new Traffic(),
   // Before the aircraft: the list of what can be followed is short, and theirs is long.
   () => new Heavens(),
   () => new Air(),

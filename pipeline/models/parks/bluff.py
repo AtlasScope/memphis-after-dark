@@ -6,11 +6,12 @@ street it starts at and the grade a wheelchair can take. The footbridge and the 
 from .figures import bronze
 from .kit import *
 from .play import handrail, spline, stand, wood_fence
+import tom_lee  # noqa: E402
 
 CORTEN, CORTEN_DARK = (92, 62, 48), (58, 42, 36)
 PICKET = (40, 38, 36)
-RAILWOOD = (176, 134, 96)
-LIMESTONE, CAP = (176, 164, 140), (126, 120, 110)
+RAILWOOD = (150, 112, 80)
+LIMESTONE, CAP = (152, 142, 122), (118, 112, 103)
 FENCE = (34, 34, 34)
 
 
@@ -50,9 +51,9 @@ def picket_rail(b, f, site, line, ys, out, h=1.12, lean=0.22):
 
 
 # Middle of the walk from the street to the loop, and the outline and opening of the loop, metres east and north
-WALK = [(-608.6, -1460.6), (-613.6, -1456.4), (-619.8, -1453.3), (-627.6, -1452.0), (-635.6, -1451.4), (-642.6, -1449.6), (-649.2, -1445.9), (-654.6, -1441.8)]
+WALK = [(-612.0, -1457.7), (-615.6, -1455.3), (-619.8, -1453.3), (-627.6, -1452.0), (-635.6, -1451.4), (-642.6, -1449.6), (-649.2, -1445.9), (-654.6, -1441.8)]
 LOOP = [(-655.3, -1444.3), (-662.7, -1448.1), (-670.4, -1448.1), (-676.1, -1445.4), (-677.2, -1439.7), (-676.1, -1434.7), (-670.9, -1432.0), (-663.4, -1431.0), (-658.4, -1432.7), (-654.3, -1436.5)]
-START, END = 77.32, 75.7  # NAVD88 heights of the deck
+START, END = 77.66, 75.7  # NAVD88 heights of the deck: a hand above the path it leaves, level round the loop
 
 
 def flyway(b, f, site):
@@ -111,24 +112,28 @@ def flyway(b, f, site):
         for i in range(2, len(line) - 4, 4):
             x, yy, z = site.p(*(a[i] + (line[i] - a[i]) * 0.02), y[i] + 0.10)
             b.box((x, yy, z), (0.10, 0.05, 0.10), color=(255, 206, 150), mat=LAMP, light=1.6, prog=WITH_LAMPS)
-    # Beds of quarry stone and drift logs in the clearing below
+    # A threshold of concrete lets the walk down to the path along the street
+    a, c = np.array([(-609.9, -1459.1)]), np.array(line[0])
+    d = (c - a[0]) / np.linalg.norm(c - a[0])
+    n = np.array([d[1], -d[0]]) * (half + 0.1)
+    low = ground(a[0]) + 0.05
+    quad(b, [site.p(*(a[0] - n), low), site.p(*(a[0] + n), low), site.p(*(c + n), y[0]), site.p(*(c - n), y[0])], color=tone, mat=CONCRETE)
+    for s_ in (-1, 1):
+        q = [a[0] + n * s_, c + n * s_]
+        toward(b, [site.p(*q[0], low - 0.6), site.p(*q[1], y[0] - 0.8), site.p(*q[1], y[0]), site.p(*q[0], low)], (n[0] * s_, 0, -n[1] * s_), color=tone, mat=CONCRETE)
+    # Bed of pale broken stone and drift logs in the clearing below
     rng = np.random.default_rng(612)
-    for k in range(150):
-        c = [(-632.0, -1444.0), (-641.0, -1441.5), (-648.0, -1455.0)][k % 3]
-        p = np.array(c) + rng.normal(0, 1, 2) * (4.6, 2.6)
-        d = rng.uniform(0.35, 0.8)
-        boulder(b, site.on(*p, d * 0.12), (d * 1.3, d * 0.8, d), 7000 + k, facets=0)
-    for k in range(9):
-        p = np.array([-638.0, -1443.0]) + rng.normal(0, 1, 2) * (9.0, 4.5)
-        a = rng.uniform(0, np.pi)
-        d = np.array([np.cos(a), np.sin(a)]) * rng.uniform(1.6, 3.4)
-        b.tube([site.on(*(p - d), 0.20), site.on(*(p + d), 0.24)], [0.24, 0.17], sides=7, color=(104, 90, 76), mat=WOOD)
+    bed = shapely.Polygon(tom_lee.FLYWAY_BED)
+    rubble(f, site, bed, 7.0, 612, low=0.10, high=0.26, colors=[(168, 166, 160), (150, 148, 144), (178, 175, 168)])
+    for e, n, turn, length in ((-637.0, -1439.0, 20, 5.2), (-629.4, -1440.6, 74, 4.4), (-645.6, -1439.6, 118, 6.0), (-623.0, -1444.0, 150, 3.4), (-641.8, -1436.4, 95, 4.6), (-649.6, -1450.6, 48, 5.6), (-633.4, -1436.8, 8, 3.8)):
+        d = np.array([np.sin(np.radians(turn)), np.cos(np.radians(turn))]) * length / 2
+        b.tube([site.on(e - d[0], n - d[1], 0.16), site.on(e, n, 0.17), site.on(e + d[0], n + d[1], 0.13)], [0.25, 0.21, 0.13], sides=7, color=(78, 66, 56), mat=WOOD)
 
 
 def acorn(b, x, y, z, k=1.0, color=(38, 36, 34)):
     """Globe in the shape of an acorn on a short neck, as along the bluff."""
     b.lathe([(0.07 * k, 0.0), (0.05 * k, 0.12 * k), (0.12 * k, 0.17 * k)], center=(x, y, z), sides=8, color=color, mat=PAINT)
-    b.lathe([(0.11 * k, 0.17 * k), (0.21 * k, 0.36 * k), (0.19 * k, 0.58 * k), (0.07 * k, 0.78 * k), (0.0, 0.84 * k)], center=(x, y, z), sides=10, color=(255, 204, 128), mat=LAMP, light=3.2, prog=WITH_LAMPS)
+    b.lathe([(0.11 * k, 0.17 * k), (0.21 * k, 0.36 * k), (0.19 * k, 0.58 * k), (0.07 * k, 0.78 * k), (0.0, 0.84 * k)], center=(x, y, z), sides=10, color=(255, 192, 104), mat=LAMP, light=3.0, prog=WITH_LAMPS)
 
 
 def footbridge(b, f, site):

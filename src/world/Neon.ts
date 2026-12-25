@@ -4,7 +4,8 @@
  * tubes themselves; here it only gets current, by the clock of each house and the state of the grid.
  *
  * Near: every bend of glass. From about 40 m: the same with fewer corners. From 150 m a small picture of each sign takes
- * over, and from 600 m one point of light, so that the street stays one bright line however far away it is seen.
+ * over, and from 600 m one point of light, so that the street stays one bright line however far away it is seen. The same
+ * small pictures are what wet asphalt and the shop windows mirror.
  */
 import {
   AdditiveBlending,
@@ -34,7 +35,7 @@ import {
 } from 'three'
 import { clamp, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
-import { crowd, open, signed } from '../city/beale'
+import { crowd, indoors, signed } from '../city/beale'
 import type { City } from '../city/City'
 import { G, SKY, SURFACE, belongs, globals } from '../render/globals'
 import { dazzle } from '../render/Lighting'
@@ -46,13 +47,14 @@ import sheetVert from '../render/shaders/neon.sheet.vert.glsl?raw'
 import sheetFrag from '../render/shaders/neon.sheet.frag.glsl?raw'
 import { gunzip, loadLookup } from './loader'
 import { BYTES_A_VERTEX, decodeNeon, type NeonFile, type NeonSign } from './neon.decode'
+import { Panes } from './neon.panes'
 import type { Context, Frame, System } from './World'
 
 type Rgba = readonly [number, number, number, number]
 /** The rooms behind the glass: walls and light on the tables (klx), colour of the lamps and how many guests, coloured light at the back and ceiling height. */
 const ROOMS: Record<string, readonly [Rgba, Rgba, Rgba]> = {
   bar: [
-    [0.3, 0.17, 0.1, 0.045],
+    [0.3, 0.17, 0.1, 0.034],
     [1.5, 0.9, 0.42, 0.55],
     [0.05, 0.02, 0.004, 3.5],
   ],
@@ -67,12 +69,12 @@ const ROOMS: Record<string, readonly [Rgba, Rgba, Rgba]> = {
     [0.1, 0.02, 0.13, 4.5],
   ],
   shop: [
-    [0.5, 0.43, 0.33, 0.25],
+    [0.5, 0.43, 0.33, 0.15],
     [1.18, 0.98, 0.68, 0.22],
     [0.03, 0.02, 0.01, 3.4],
   ],
   diner: [
-    [0.52, 0.38, 0.28, 0.12],
+    [0.42, 0.28, 0.19, 0.07],
     [1.25, 0.96, 0.6, 0.5],
     [0.04, 0.01, 0.004, 3.3],
   ],
@@ -82,12 +84,12 @@ const ROOMS: Record<string, readonly [Rgba, Rgba, Rgba]> = {
     [0, 0, 0, 3.5],
   ],
   kitchen: [
-    [0.6, 0.6, 0.56, 0.3],
+    [0.6, 0.6, 0.56, 0.17],
     [1, 1, 0.96, 0.25],
     [0, 0, 0, 3],
   ],
   candy: [
-    [0.55, 0.35, 0.42, 0.3],
+    [0.55, 0.35, 0.42, 0.16],
     [1.12, 0.96, 0.86, 0.25],
     [0.05, 0.015, 0.05, 3.3],
   ],
@@ -97,7 +99,7 @@ const ROOMS: Record<string, readonly [Rgba, Rgba, Rgba]> = {
     [0.01, 0.03, 0.12, 3.6],
   ],
   museum: [
-    [0.42, 0.38, 0.33, 0.08],
+    [0.42, 0.38, 0.33, 0.05],
     [1.2, 0.97, 0.7, 0.12],
     [0.01, 0.008, 0.004, 3.6],
   ],
@@ -117,7 +119,7 @@ const ROADWAY = [
   [938, 18.4, 629],
 ] as const
 /** On Beale a camera is set for the signs and not for the dark city: it does not open wider than this many times per kcd/m2. */
-const STREET_EXPOSURE = 95
+const STREET_EXPOSURE = 45
 
 /** 1 for a camera on the street, 0 for one that sees it as a bright line in the city. */
 function onTheStreet(x: number, y: number, z: number): number {
@@ -140,6 +142,8 @@ export class Neon implements System {
   private sheets?: Mesh<BufferGeometry, ShaderMaterial>
   private wet?: Mesh<BufferGeometry, ShaderMaterial>
   private points?: LightField
+  private panes?: Panes
+  private eye = new Vector3(Infinity)
   private count = { pieces: 0, coarse: 0 }
   private reach = new Vector4(...REACH)
   private calm: IUniform<number> = { value: 0 }
@@ -220,20 +224,18 @@ export class Neon implements System {
 
     const flat = new BufferGeometry()
     const floats = new InterleavedBuffer(new Float32Array(vertices), BYTES_A_VERTEX / 4)
-    const bytes = new Int8Array(vertices)
-    const normals = new Int8Array(head.vertices * 4)
+    const bytes = new Uint8Array(vertices)
     const kinds = new Uint8Array(head.vertices * 4)
-    for (let i = 0; i < head.vertices; i++)
-      for (let k = 0; k < 4; k++) {
-        normals[i * 4 + k] = bytes[i * BYTES_A_VERTEX + 48 + k]!
-        kinds[i * 4 + k] = bytes[i * BYTES_A_VERTEX + 52 + k]!
-      }
+    for (let i = 0; i < head.vertices; i++) for (let k = 0; k < 4; k++) kinds[i * 4 + k] = bytes[i * BYTES_A_VERTEX + 52 + k]!
+    const panes = new Panes(data)
+    this.panes = panes
     flat.setAttribute('position', new InterleavedBufferAttribute(floats, 3, 0))
     flat.setAttribute('aUv', new InterleavedBufferAttribute(floats, 2, 3))
     flat.setAttribute('aTint', new InterleavedBufferAttribute(floats, 3, 5))
     flat.setAttribute('aExtra', new InterleavedBufferAttribute(floats, 4, 8))
-    flat.setAttribute('aNormal', new BufferAttribute(normals, 4, true))
+    flat.setAttribute('aNormal', new BufferAttribute(panes.normal, 4, true))
     flat.setAttribute('aKind', new BufferAttribute(kinds, 4))
+    flat.setAttribute('aPane', new BufferAttribute(panes.pane, 1))
     flat.setIndex(new BufferAttribute(index, 1))
     const looks = head.looks.map((name) => ROOMS[name] ?? ROOMS.dark!)
     const column = (k: 0 | 1 | 2) => ({ value: looks.map((l) => new Vector4(...l[k])) })
@@ -249,6 +251,7 @@ export class Neon implements System {
           ...shared,
           uOrigin: { value: new Vector3(...head.origin) },
           tGlow: { value: glow },
+          ...(mirror ? {} : { tSeen: { value: panes.seen }, tPictures: { value: panes.pictures } }),
           uCrowd: this.guests,
           uWallOf: column(0),
           uLampOf: column(1),
@@ -287,8 +290,7 @@ export class Neon implements System {
       case 'always':
         return s.lift
       case 'room':
-        // When the last guest has left, a lamp stays on somewhere at the back.
-        return open(s.place, ms) ? 1 : luck > 0.35 ? 0.05 : 0
+        return indoors(s.place, ms, luck)
       case 'night':
         return G.uLampOn.value > 0.15 + 0.7 * luck ? s.lift : 0
       case 'dusk':
@@ -299,8 +301,8 @@ export class Neon implements System {
   }
 
   update(frame: Frame): void {
-    const { state, tubes, sheets, wet, points } = this
-    if (!state || !tubes || !sheets || !wet || !points) return
+    const { state, tubes, sheets, wet, points, panes, eye } = this
+    if (!state || !tubes || !sheets || !wet || !points || !panes) return
     const cam = frame.camera.position
     const levers = this.city?.levers
     const people = crowd(frame.ms, levers)
@@ -324,22 +326,29 @@ export class Neon implements System {
       })
       this.lit = clamp(on / all)
       state.needsUpdate = true
+      eye.setScalar(Infinity)
     }
     // The eye adapts to the street as one walks into it, and with it the brightness at which glass burns out.
     const power = 1 - (levers?.outage ?? 0)
     dazzle.street = onTheStreet(cam.x, cam.y, cam.z) * frame.light.lamps * power * (0.5 + 0.5 * this.lit) * Math.max(0, Math.log2(G.uExposure.value / STREET_EXPOSURE))
-    this.glass.set(GLASS[0], GLASS[1] * 2 ** (0.58 * dazzle.street), GLASS[2] * 2 ** (0.55 * dazzle.street), GLASS[3])
+    this.glass.set(GLASS[0], GLASS[1] * 2 ** (0.77 * dazzle.street), GLASS[2] * 2 ** (0.88 * dazzle.street), GLASS[3])
+    const a = state.image.data as Float32Array
+    if (!(cam.distanceToSquared(eye) < 1e-4)) {
+      eye.copy(cam)
+      panes.update(cam.x, cam.y, cam.z, (row) => a[row * 8 + 4]!)
+    }
     let near = Infinity
     points.begin()
-    const a = state.image.data as Float32Array
     this.signs.forEach((s, i) => {
       if (!s.radius) return
       const d = Math.max(Math.hypot(cam.x - s.at[0], cam.y - s.at[1], cam.z - s.at[2]) - s.radius, 0)
       near = Math.min(near, d)
-      const on = a[i * 8 + 4]! * smoothstep(REACH[3] * 0.6, REACH[3], d)
+      // An upright picture has little to show to somebody above it, but glass shines upwards as well.
+      const above = clamp((cam.y - s.at[1]) / (d + s.radius)) * smoothstep(70, 200, d)
+      const on = a[i * 8 + 4]! * Math.max(smoothstep(REACH[3] * 0.6, REACH[3], d), 0.7 * above)
       if (on <= 0) return
       const lumens = 0.2126 * s.flux[0] + 0.7152 * s.flux[1] + 0.0722 * s.flux[2]
-      points.add({ x: s.at[0], y: s.at[1], z: s.at[2], size: Math.min(s.radius * 0.5, 1.5), color: [s.flux[0] / lumens, s.flux[1] / lumens, s.flux[2] / lumens], candela: (on * lumens) / 12.57, power: WITH_POWER })
+      points.add({ x: s.at[0], y: s.at[1], z: s.at[2], size: Math.min(s.radius * 0.5, 1.5, 1.6 * d * G.uPixel.value), color: [s.flux[0] / lumens, s.flux[1] / lumens, s.flux[2] / lumens], candela: (on * lumens) / 12.57, power: WITH_POWER })
     })
     points.end()
     tubes.visible = near < REACH[2]

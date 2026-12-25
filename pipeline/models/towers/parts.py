@@ -7,11 +7,12 @@ import numpy as np
 import shapely
 
 from arch import Frame, ccw, grow
-from mesh_format import LAMP, MATTE, PAINT, WITH_LAMPS, glow
+from mesh_format import LAMP, MATTE, MIRROR, PAINT, WITH_LAMPS, glow, linear
 
 from .survey import DATUM, SITES
 
 UP = np.array([0.0, 1.0, 0.0])
+LUMA = np.array([0.2126, 0.7152, 0.0722])
 RED = (255, 40, 30)  # obstruction lamps
 # Lamps to be drawn as points of light at any distance, too small for a mesh: (kind, candela) -> [east, up, north].
 POINTS = {}
@@ -120,7 +121,22 @@ class Face:
     def wall(self, b, s0, s1, z0, z1, d=0.0, part=0, cols=None, rows=None, **kw):
         """Flat stretch of wall, with a window pattern if one is given."""
         p, q = self.plan(s0, d), self.plan(s1, d)
-        return b.wall((p[0], -p[1]), (q[0], -q[1]), self.site.y(z0), self.site.y(z1), part=part, cols=cols, rows=rows, **kw)
+        n = len(b.uv)
+        b.wall((p[0], -p[1]), (q[0], -q[1]), self.site.y(z0), self.site.y(z1), part=part, cols=cols, rows=rows, **kw)
+        if part and len(b.uv) > n:
+            # Column and row decide which windows are lit. Every stretch gets columns of its own and the rows of its height,
+            # or windows built one by one would all light up together. Mirror glass reads the height of its texture itself.
+            bay, storey = b.presets[part - 1][:2]
+            room = max(1, int((1900 - b.uv[-1][:, 0].max()) / bay))
+            b.uv[-1] = b.uv[-1] + (bay * (7 * n % room), 0.0 if kw.get("mat") == MIRROR else storey * max(0, round(z0 / storey)))
+        return b
+
+    def grid(self, b, s0, s1, z0, z1, d=0.0, nx=4, nz=4, **kw):
+        """Plain wall in small pieces, so that light on it can fall off."""
+        x, y = np.linspace(s0, s1, nx + 1), np.linspace(z0, z1, nz + 1)
+        for a, c in zip(x, x[1:]):
+            for lo, hi in zip(y, y[1:]):
+                self.wall(b, a, c, lo, hi, d, **kw)
 
     def _quads(self, b, corners, nrm, uv, color, n, **kw):
         k = np.arange(n) * 4
@@ -292,6 +308,27 @@ def wash(b, first, out, light):
         hit = (n[:, 0] * out[0] - n[:, 2] * out[1] > 0.9) & (p[:, 3] == 0) & (g[:, 0] == 0)
         if hit.any():
             g[hit, 0] = [glow(v) for v in light(p[hit, :3])]
+
+
+def shine(b, first, lamps):
+    """Light of a few floodlights on every plain part added since piece `first`. It falls with the square of the distance and
+    the slant of the surface, shadows are left out. lamps: [(place, candela)]; levels are those of pale stone, see reflect()."""
+    for p, n, c, g in zip(b.p[first:], b.n[first:], b.c[first:], b.g[first:]):
+        lux = sum(cd * np.clip(((at - p[:, :3]) * n).sum(1), 0, None) / np.maximum(((at - p[:, :3]) ** 2).sum(1), 0.25) ** 1.5 for at, cd in ((np.asarray(a, float), cd) for a, cd in lamps))
+        old = np.where(g[:, 0] > 0, 10 ** ((g[:, 0] - 1) / 254 * 6 - 5), 0.0)
+        new = old + 0.0002 * lux  # kcd/m2: a white wall returns a fifth of its lux in candela
+        hit = (p[:, 3] == 0) & (c[:, 3] != LAMP) & (g[:, 1] == WITH_LAMPS) & (new > 2e-5)
+        g[hit, 0] = np.clip(np.round((np.log10(new[hit]) + 5) / 6 * 254) + 1, 1, 255)
+
+
+def reflect(b, white=(222, 216, 200)):
+    """Floodlight is given as pale stone returns it. Darker parts in the same light return less, by their own colour."""
+    full = linear(np.array(white, float)) @ LUMA
+    for c, g in zip(b.c, b.g):
+        hit = (g[:, 0] > 0) & (g[:, 1] == WITH_LAMPS) & (c[:, 3] != LAMP)
+        if hit.any():
+            share = np.maximum(linear(c[hit, :3]) @ LUMA / full, 0.01)
+            g[hit, 0] = np.clip(np.round(g[hit, 0] + np.log10(share) / 6 * 254), 1, 255)
 
 
 def dish(b, foot, c, r, turn, sides=12, post=(120, 122, 122), **kw):

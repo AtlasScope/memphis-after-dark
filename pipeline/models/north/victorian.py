@@ -517,7 +517,7 @@ def mallory(S):
         for s in where:
             for h in (1.5, 5.4):
                 pane(b, face, s, y(h), 1.0, 2.1, win(1.0, 2.1))
-    S.place("vv-mallory", "Mallory-Neely House", "Built about 1852 and enlarged to 25 rooms in the 1880s. Most of the furniture is still the family’s own.", F.rect(-10.4, -11.0, 10.4, 20.6), g, y(25.5))
+    S.place("vv-mallory", "Mallory-Neely House", "Built about 1852 and enlarged to 25 rooms by the cotton merchant James Neely, who bought it in 1883. Most of the furniture is still the family’s own.", F.rect(-10.4, -11.0, 10.4, 20.6), g, y(25.5))
 
 
 def massey(S):

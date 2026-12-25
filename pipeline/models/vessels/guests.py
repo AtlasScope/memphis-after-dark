@@ -42,8 +42,8 @@ def queen(name, lod):
             _, _, size = frame_on(a, c)
             if size > 2:
                 n = int(size / (1.35 if lod == 0 else 2.7))
-                for i in range(n):  # a gallery of tall windows
-                    window(b, a, c, size * (i + 0.5) / n, y + 0.62, size / n * 0.66, 1.42, 0.12, frame=(150, 30, 34), frame_part=TRIM)
+                for i in range(n):  # a gallery of tall windows, the light behind them turned down for the evening: 100 lux on pale walls
+                    window(b, a, c, size * (i + 0.5) / n, y + 0.62, size / n * 0.66, 1.42, 0.022, frame=(150, 30, 34), frame_part=TRIM)
         deck = ring_of(over, -11.4, front + (2.6 if k < 2 else 1.2) if k < 2 else 9.8, 1.6)
         slab(b, deck, top, lip=0.3)
         rail(b, [(over - 0.08, -11.2), (over - 0.08, deck[1][1]), (over - 1.6, deck[2][1] - 0.1), (-over + 1.6, deck[2][1] - 0.1), (-over + 0.08, deck[1][1]), (-over + 0.08, -11.2)], top, h=1.0, gap=0.9)
@@ -57,7 +57,7 @@ def queen(name, lod):
                             b.flat([at(s * (over - 0.14), n, top - 0.3), at(s * (over - 0.14), n + d * 0.62, top - 0.3), at(s * (over - 0.14), n, top - 0.86)], [(0, 1, 2), (2, 1, 0)], color=RED, mat=PAINT, part=TRIM)
         for s in (-1, 1):
             for n in np.arange(-9.5, 9, 3.7):
-                lamp(b, s * (over - 0.4), n, top - 0.32, 0.35, 1, 0.2, 0.16)
+                lamp(b, s * (over - 0.4), n, top - 0.32, 0.16, 1, 0.2, 0.16)
         y = top
     # Rows of bulbs along the eaves, as on every excursion boat after dark.
     if lod == 0:
@@ -145,7 +145,7 @@ def viking(name, lod):
             for i in range(n):
                 if lod == 2:
                     break
-                window(b, a, c, size * (i + 0.5) / n, y + 0.12, size / n * 0.84, 2.15, 0.055, rim=0.05 if lod == 0 else 0)
+                window(b, a, c, size * (i + 0.5) / n, y + 0.12, size / n * 0.84, 2.15, 0.03, rim=0.05 if lod == 0 else 0)
                 if abs(d[1]) > 0.9 and k in (1, 2, 3):
                     s = 1 if a[0] > 0 else -1
                     m = a[1] + d[1] * size * i / n

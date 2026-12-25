@@ -26,9 +26,9 @@ import {
   type PerspectiveCamera,
   type Ray,
 } from 'three'
-import { fromLocal, localHour, localParts, localWeekday } from '../core/time'
+import { fromLocal, localParts, localWeekday } from '../core/time'
 import { clamp, smoothstep } from '../core/math'
-import { BRIDGES, clearanceOf, lengthOf, placeOn, trams, type BridgeId } from '../city/crossings'
+import { BRIDGES, clearanceOf, deckAt, lengthOf, placeOn, trams, type BridgeId, type Place } from '../city/crossings'
 import { archAt, describeLights, HARAHAN_LEDS, lightAt, programmeAt, SPAN, type Programme } from '../city/bridgeLights'
 import { G, globals, LENS, SURFACE, type U } from '../render/globals'
 import { ALWAYS, LightField, TINT, WITH_LAMPS, WITH_POWER, type LightSpec } from '../render/Lights'
@@ -56,7 +56,8 @@ const CRACK = new Vector3(-130, 37.11, -912.35)
 const CRACK_SEEN = fromLocal(2019, 5, 1)
 const CLOSED = fromLocal(2021, 5, 11, 12)
 /** Stages of the repair: the platform under the girder, two plates to hold it, rods to unload it, the plates that stayed. */
-const STAGES: Record<string, readonly [from: number, until: number, needsClosure: boolean]> = {
+type Stage = readonly [from: number, until: number, needsClosure: boolean]
+const STAGES: Record<string, Stage> = {
   platform: [fromLocal(2021, 5, 19), fromLocal(2021, 7, 31, 18), true],
   splice: [fromLocal(2021, 5, 25), fromLocal(2021, 6, 24), true],
   rods: [fromLocal(2021, 6, 20), fromLocal(2021, 7, 7), true],
@@ -112,7 +113,15 @@ export class Bridges implements System {
     uArches: { value: new Vector4() },
     uOldAxis: { value: new Vector4() },
   }
-  private lit = ''
+  /** What the two lit bridges do now, and what the tables were last filled with. */
+  private plan = [programmeAt('m', 0), programmeAt('harahan', 0)] as const
+  private drawn = [programmeAt('m', 0), programmeAt('harahan', 0)] as const
+  private lit = false
+  /** Zones of steel that stood for a few weeks in 2021 only. */
+  private stages: { zone: number; stage: Stage }[] = []
+  private pose: Pose = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }
+  /** The ground as the engine knows it while this system is loaded: with the decks. */
+  private paved: ((east: number, north: number) => number) | null = null
   private floodDay = 0
   private ms = 0
 
@@ -142,6 +151,10 @@ export class Bridges implements System {
     const steel = new BridgeSteel(file, ctx.quality, u, (zone) => !STAGES[zone])
     this.steel = steel
     scene.add(...steel.meshes)
+    head.zones.forEach(([name], zone) => {
+      const stage = STAGES[name]
+      if (stage) this.stages.push({ zone, stage })
+    })
 
     const shared = { ...globals(...SURFACE, 'uBendCenter', 'uLampOn', 'tDetail', 'tGround', 'uGroundRect'), uRoadLens: LENS.road, uRailLens: LENS.rail, ...u }
     const material = (car: boolean) =>
@@ -184,6 +197,18 @@ export class Bridges implements System {
     scene.add(this.sprites.mesh, this.lamps.mesh)
   }
 
+  /** For a camera close above a bridge the deck is the ground, so that a wet road mirrors what stands on the bridge. */
+  private pave(): void {
+    const { engine } = this.ctx
+    const { ground } = engine
+    if (!ground || ground === this.paved) return
+    const eye = engine.camera.position
+    this.paved = engine.ground = (e, n) => {
+      const here = G.uWet.value > 0 ? deckAt(eye.x, -eye.z, eye.y) : null
+      return here !== null && eye.y - here < 17 ? (deckAt(e, n, eye.y + 1) ?? here) : ground(e, n)
+    }
+  }
+
   /** Lamps that never change: roadway, walkway, navigation and aviation lights. */
   private place(all: BridgeFile['head']['lights']): void {
     const f = this.lamps
@@ -206,6 +231,7 @@ export class Bridges implements System {
     this.ms = f.ms
     const { steel } = this
     if (!steel) return
+    this.pave()
     const { levers } = this.ctx.city
     // With the clock racing the figures of a show would only flash: the plain colour takes over
     this.shine(this.calm ? Math.floor(f.ms / 60000) * 60000 : f.ms, 1 - smoothstep(4, 30, Math.abs(f.rate)))
@@ -222,21 +248,16 @@ export class Bridges implements System {
     // The crack: a hairline on film from 2019, torn wide open when it was found, gone with the repair
     const torn = f.ms >= CLOSED && !levers.i40
     this.uniforms.uCrack.value.w = f.ms < CRACK_SEEN || f.ms >= REPAIRED ? 0 : torn ? 1 : 0.35
-    steel.file.head.zones.forEach(([zone], i) => {
-      const s = STAGES[zone]
-      if (!s) return
-      if (f.ms >= s[0] && f.ms < s[1] && (!s[2] || torn)) steel.hidden.delete(i)
-      else steel.hidden.add(i)
-    })
+    for (const { zone, stage } of this.stages) steel.show(zone, f.ms >= stage[0] && f.ms < stage[1] && (!stage[2] || torn))
 
     if (this.cars) {
       const a = this.cars.array
       for (let i = 0; i < 2; i++) {
-        const p = tramPose(i, f.ms)
+        const p = tramPose(i, f.ms, this.pose)
         a[i * 4] = p.x
         a[i * 4 + 1] = p.y
         a[i * 4 + 2] = p.z
-        a[i * 4 + 3] = p.heading
+        a[i * 4 + 3] = p.heading + i * Math.PI // the arms of a car reach around the outer side of its beam
       }
       this.cars.needsUpdate = true
     }
@@ -256,38 +277,38 @@ export class Bridges implements System {
   /** Fills the tables the shaders read the light shows from, and the points of light at the joints. */
   private shine(ms: number, moving = 1): void {
     const { event } = this.ctx.city.levers
-    const m = programmeAt('m', ms, event)
-    const h = programmeAt('harahan', ms, event)
+    const [m, h] = this.plan
+    const [hadM, hadH] = this.drawn
+    programmeAt('m', ms, event, m)
+    programmeAt('harahan', ms, event, h)
     // A show turns into the plain colour over its last three seconds
-    for (const p of [m, h]) p.left = Math.min(p.left, 3 * moving)
-    const still = (p: Programme) => (p.kind === 'show' ? ms : `${p.kind}${p.level}${p.theme.wash.join()}`)
-    const key = `${still(m)}|${still(h)}`
-    if (key === this.lit) return
-    this.lit = key
-    const o: [number, number, number] = [0, 0, 0]
-    // Square roots keep the dark end smooth in eight bits
-    const put = (a: Uint8Array, i: number, k: number) => {
-      for (let c = 0; c < 3; c++) a[i + c] = Math.round(255 * Math.sqrt(o[c]! * k))
-      a[i + 3] = 255
-    }
+    m.left = Math.min(m.left, 3 * moving)
+    h.left = Math.min(h.left, 3 * moving)
+    if (this.lit && alike(m, hadM) && alike(h, hadH)) return
+    this.lit = true
+    Object.assign(hadM, m)
+    Object.assign(hadH, h)
     const bulbs = m.kind === 'bulbs'
     for (let i = 0; i < WIDE; i++) {
       const x = (i + 0.5) / WIDE
-      lightAt(m, x, archAt(x, true), o)
+      lightAt(m, x, archAt(x, true), tint)
       put(this.show, i * 4, bulbs ? 0.06 : 1)
-      lightAt(m, x, archAt(x, false), o)
+      lightAt(m, x, archAt(x, false), tint)
       put(this.show, (WIDE + i) * 4, bulbs ? 0 : 1)
       // The Harahan is counted from Memphis
-      lightAt(h, 1 - x, 0.045, o)
+      lightAt(h, 1 - x, 0.045, tint)
       put(this.show, (2 * WIDE + i) * 4, 1)
-      lightAt(h.kind === 'show' ? { ...h, t: h.t + 9 } : h, 1 - x, 0, o)
+    }
+    h.t += 9 // the strip along the walkway runs nine seconds ahead
+    for (let i = 0; i < WIDE; i++) {
+      lightAt(h, 1 - (i + 0.5) / WIDE, 0, tint)
       put(this.show, (3 * WIDE + i) * 4, 1)
     }
     for (let j = 0; j < TALL; j++) {
       for (let i = 0; i < HANGERS; i++) {
         // Between the shows the hangers stay dark
-        if (m.kind === 'show') lightAt(m, i / (HANGERS - 1), ((j + 0.5) / TALL) * (48 / SPAN), o)
-        else o[0] = o[1] = o[2] = 0
+        if (m.kind === 'show') lightAt(m, i / (HANGERS - 1), ((j + 0.5) / TALL) * (48 / SPAN), tint)
+        else tint.fill(0)
         put(this.hang, (j * HANGERS + i) * 4, 1)
       }
     }
@@ -296,12 +317,12 @@ export class Bridges implements System {
 
     const f = this.sprites
     f.begin()
-    const color: [number, number, number] = [0, 0, 0]
-    const lamp: LightSpec = { x: 0, y: 0, z: 0, size: bulbs ? 0.12 : 0.2, color, candela: bulbs ? 700 : 260, power: WITH_POWER }
+    lamp.size = bulbs ? 0.12 : 0.2
+    lamp.candela = bulbs ? 700 : 260
     if (m.kind !== 'dark')
       for (const p of this.floods) {
         if (bulbs && !p.top) continue
-        lightAt(m, p.u, archAt(p.u, p.top), color)
+        lightAt(m, p.u, archAt(p.u, p.top), tint)
         lamp.x = p.x
         lamp.y = p.y
         lamp.z = p.z
@@ -398,6 +419,17 @@ export class Bridges implements System {
   }
 }
 
+/** Colour of the point being worked on, and the lamp that takes it. */
+const tint: [number, number, number] = [0, 0, 0]
+const lamp: LightSpec = { x: 0, y: 0, z: 0, size: 0.2, color: tint, candela: 260, power: WITH_POWER }
+/** Square roots keep the dark end smooth in eight bits. */
+function put(a: Uint8Array, i: number, k: number): void {
+  for (let c = 0; c < 3; c++) a[i + c] = Math.round(255 * Math.sqrt(tint[c]! * k))
+  a[i + 3] = 255
+}
+/** Whether two moments look the same: only a show moves. */
+const alike = (a: Programme, b: Programme): boolean => a.kind === b.kind && a.level === b.level && a.theme === b.theme && (a.kind !== 'show' || (a.t === b.t && a.left === b.left))
+
 /** Eight-bit table read with smooth steps between its cells. */
 function table(data: Uint8Array, width: number, height: number): DataTexture {
   const t = new DataTexture(data as Uint8Array<ArrayBuffer>, width, height, RGBAFormat, UnsignedByteType)
@@ -432,6 +464,9 @@ function lines(all: number[][][]): DataTexture {
   return floats(a, wide, all.length)
 }
 
+/** Light that falls on a sign after dark, as a share of what headlights throw on one over the road. */
+const litSign = (name: string) => (/^board_\d/.test(name) ? 0.006 : /^(harahan|love)/.test(name) ? 0.02 : /^(crossing|state)/.test(name) ? 0.2 : 1)
+
 function signs(file: BridgeFile, uniforms: Record<string, U<unknown>>, high: boolean): Mesh {
   const { atlas, signs: list } = file.head
   const t = new DataTexture(file.atlas as Uint8Array<ArrayBuffer>, atlas!.width, atlas!.height, RGBAFormat, UnsignedByteType)
@@ -445,12 +480,14 @@ function signs(file: BridgeFile, uniforms: Record<string, U<unknown>>, high: boo
   const p = new Float32Array(known.length * 12)
   const n = new Float32Array(known.length * 12)
   const uv = new Float32Array(known.length * 8)
+  const lit = new Float32Array(known.length * 4)
   const index: number[] = []
   const a = new Vector3()
   const b = new Vector3()
   known.forEach(([name, corner, along, up], i) => {
     const [x, y, w, h] = atlas!.at[name]!
     a.fromArray(along).cross(b.fromArray(up)).normalize()
+    lit.fill(litSign(name), i * 4, i * 4 + 4)
     const [cu, cv] = [
       [0, 1, 1, 0],
       [0, 0, 1, 1],
@@ -466,6 +503,7 @@ function signs(file: BridgeFile, uniforms: Record<string, U<unknown>>, high: boo
   g.setAttribute('position', new BufferAttribute(p, 3))
   g.setAttribute('normal', new BufferAttribute(n, 3))
   g.setAttribute('uv', new BufferAttribute(uv, 2))
+  g.setAttribute('aLit', new BufferAttribute(lit, 1))
   g.setIndex(index)
   const m = new Mesh(g, new ShaderMaterial({ glslVersion: GLSL3, vertexShader: signVert, fragmentShader: signFrag, uniforms: { ...uniforms, tAtlas: { value: t } }, defines: high ? { HIGH_SHADOWS: 1 } : {}, side: DoubleSide }))
   m.renderOrder = 26
@@ -491,16 +529,30 @@ function strike(ray: Ray, s: BridgeSolid): number {
   return best
 }
 
+/** Service changes on the hour only, and local time is slow to work out. */
+const service = { hour: NaN, runs: false }
 /** Whether the tram was in service: from April to October, daily but Monday, 10 am to 5 pm. The hours are typical ones. */
 export function tramRuns(ms: number): boolean {
   if (ms < TRAM_OPENS || ms >= TRAM_CLOSES) return false
-  const { month } = localParts(ms)
-  const hour = localHour(ms)
-  return month > 3 && month < 11 && hour >= 10 && hour < 17 && localWeekday(ms) !== 1
+  const now = Math.floor(ms / 3600000)
+  if (now !== service.hour) {
+    const { month, hour } = localParts(now * 3600000)
+    service.hour = now
+    service.runs = month > 3 && month < 11 && hour >= 10 && hour < 17 && localWeekday(ms) !== 1
+  }
+  return service.runs
 }
 
-/** The cars balance each other on one cable: while one crosses to the island the other comes back. */
-export function tramPose(car: number, ms: number): { x: number; y: number; z: number; heading: number; speed: number } {
+interface Pose {
+  x: number
+  y: number
+  z: number
+  heading: number
+  speed: number
+}
+const onBeam: Place = { east: 0, north: 0, up: 0, heading: 0, slope: 0 }
+/** The cars balance each other on one cable: while one crosses to the island the other comes back. Fills `out` when given one. */
+export function tramPose(car: number, ms: number, out: Pose = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }): Pose {
   const line = trams()[car]!
   const ends = 9 // a car stops short of the end of its beam
   const way = lengthOf(line) - 2 * ends
@@ -527,6 +579,11 @@ export function tramPose(car: number, ms: number): { x: number; y: number; z: nu
     k = 1 - k
     speed = -speed
   }
-  const p = placeOn(line, ends + k * way)
-  return { x: p.east, y: p.up, z: -p.north, heading: p.heading, speed: Math.abs(speed) }
+  const p = placeOn(line, ends + k * way, onBeam)
+  out.x = p.east
+  out.y = p.up
+  out.z = -p.north
+  out.heading = p.heading
+  out.speed = Math.abs(speed)
+  return out
 }

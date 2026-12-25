@@ -9,9 +9,9 @@ import shapely
 
 from brickwork import *
 
-RED = (142, 88, 72)
+RED = (132, 88, 76)
 TRIM = (206, 198, 184)
-SLATE = (112, 114, 118)
+SLATE = (142, 131, 114)
 B = dict(color=RED, mat=BRICK)
 T = dict(color=TRIM, mat=MATTE)
 ROOF = dict(color=SLATE, mat=MATTE)
@@ -46,6 +46,7 @@ def front(m, f):
     for s in (2.95, n - 2.95):
         low += [round_top(s - 0.47, 0.72, 1.35, 4.15, 6), round_top(s + 0.47, 0.72, 1.35, 4.15, 6), shapely.Point(s, 5.15).buffer(0.66, 4)]
     church_wall(m, f, a, c, shape, upper + low, depth=0.3, seed=3, **B)
+    behind(m, a, c, shape, 0.42, 7.5, **B)
     # The portal is cut deeper than the windows: put it in as a dark recess framed by two brick rings.
     at, right = on_wall(a, c, 0.0, 0.0)
     wood = dict(color=(92, 62, 46), mat=WOOD)
@@ -84,8 +85,9 @@ def front(m, f):
     blk(m, MID - 3.1, MID + 3.1, FRONT - 0.9, FRONT, -0.5, 0.75, color=(176, 172, 162), mat=CONCRETE)
     # Behind the gable the hall is a short wing with its own roof.
     for q in (((F0, -14.6), (F0, FRONT)), ((F1, FRONT), (F1, -18.6))):
-        wall(m, *q, FOOT_, 8.3, **B)
+        wall(m, *q, FOOT_, 7.8, **B)
     gable(m, [(F1, FRONT + 0.4), (F1, -14.3), (F0, -14.3), (F0, FRONT + 0.4)], 7.75, 9.6, over=0.12, thick=0.2, **ROOF)
+    sheet(m, blob([(0, FOOT_), (2.8, FOOT_), (2.8, 7.8), (0, 10.4)]), up((-2.1, -14.3), 0.0), (-1, 0, 0), (0, 1, 0), **B)
 
 
 def sanctuary(m, f):
@@ -108,6 +110,9 @@ def sanctuary(m, f):
         ribs(m, a, c, [bay * i for i in range(1, k)], 6.9, eave - 0.55, 0.6, 0.14, **B)
         rails(m, a, c, [4.45], 0.18, 0.08, **DARK)
         corbels(f, a, c, eave - 0.55, step=0.55, **DARK)
+    for a, c, y in (((u1, 10.4), (u1, v1), 7.5), ((u0, v1), (u0, 10.4), 7.5), ((u1, v0), (u1, -12.8), FOOT_)):
+        wall(m, a, c, y, eave, **B)
+    wall(m, (18.4, v0), (u1, v0), FOOT_, 7.0, **B)
     # Gable walls: the south one rises over the front hall behind a stepped corbel table.
     for a, c, flip in (((u0, v0), (u1, v0), 1), ((u1, v1), (u0, v1), -1)):
         n = u1 - u0
@@ -163,7 +168,7 @@ def tower(m, f):
         hoods(f, a, c, [round_top(h + d, 1.0, 16.05, 19.15, 6) for d in (-1.16, 0, 1.16)], 0.16, out=0.07, low=18.66, **T)
         arcade(m, a, c, 19.95, 20.85, step=0.56, rise=0.52, out=0.14, color=(188, 170, 152), mat=MATTE)
         rails(m, a, c, [19.62], 0.16, 0.12, **T)
-        rails(m, a, c, [20.85], 0.34, 0.22, back=0.5, **T)
+        rails(m, a, c, [20.85], 0.34, 0.22, back=0.5, free=True, **T)
         buttress(m, a, c, [0.42, n - 0.42], 0.8, [(4.4, 0.95), (8.75, 0.55)], FOOT_, TRIM, slope=1.6, **B)
     lid(m, ring, 15.95, color=(120, 100, 90), ao=0.5)
     lid(m, ring, 20.3, color=SLATE)
@@ -203,14 +208,15 @@ def wings(m, f):
     m.lathe([(0.36, 0), (0.36, 0.5), (0.5, 0.55), (0.5, 0.7), (0.0, 0.72)], center=up((4.25, 14.45), 20.6), sides=10, color=(150, 148, 142), mat=PAINT)
     # A flat roof fills the valley between the hall and the church.
     blk(m, 3.4, 16.0, 12.3, 15.6, 9.0, 13.95, skip="b", **B)
-    lid(m, rect(3.3, 12.2, 16.1, 15.7), 14.0, color=MEMBRANE)
+    blk(m, 3.3, 16.1, 12.2, 15.7, 13.8, 14.0, skip="", color=MEMBRANE)
     # Link to the chapel, a porch at the back, and the carport on brick posts.
-    slab(m, rect(-16.0, 20.5, -11.9, 23.7), 4.1, 4.4, color=TRIM, mat=CONCRETE)
+    slab(m, rect(-16.0, 20.5, -11.9, 23.7), 4.1, 4.4, bottom=True, color=TRIM, mat=CONCRETE)
     for u in (-15.7, -12.2):
         blk(m, u - 0.2, u + 0.2, 23.1, 23.5, 0.0, 4.1, skip="tb", **B)
     wall(m, (-9.9, 7.6), (-2.2, 7.6), FOOT_, 5.4, **B)
     lid(m, rect(-9.9, 7.6, -2.2, v0), 5.4, color=MEMBRANE)
     gable(m, [(12.9, 20.7), (12.9, 29.2), (4.1, 29.2), (4.1, 20.7)], 4.75, 0.95, over=0.35, thick=0.22, wall=(RED, BRICK), **ROOF)
+    soffit(m, rect(4.1, 20.7, 12.9, 29.2), 4.76, color=(150, 140, 130))
     for u, v in ((4.4, 24.8), (12.6, 24.8), (4.4, 28.9), (12.6, 28.9)):
         blk(m, u - 0.3, u + 0.3, v - 0.3, v + 0.3, -1.0, 4.8, **B)
 
@@ -225,13 +231,16 @@ def chapel(m, f):
         a, c = side(ring, i)
         wall(m, a, c, -1.6, 0.4, **light)
         wall(m, a, c, 0.4, 9.6, part=0 if i in (0, 2) else plain, cols=7, rows=2, margin=0.0 if i in (0, 2) else 0.3, **light)
+        wall(m, a, c, 9.6, 9.75, **light)
     roof(m, ring, 9.2, 0.55, 0.35, color=MEMBRANE, wall_color=light["color"], mat=BRICK, coping=TRIM)
     a, c = (-20.6, v0 - 0.35), (-11.2, v0 - 0.35)
     n = 9.4
     high = [round_top(s, 1.0, 5.2, 7.5) for s in (1.75, n - 1.75)]
     low = [round_top(s, 0.95, 1.2, 2.55) for s in (1.75, n - 1.75)]
     blank = round_top(n / 2, 2.25, 0.4, 8.9, 10)
-    church_wall(m, f, a, c, blob([(0, -1.6), (n, -1.6), (n, 10.1), (n / 2, 11.75), (0, 10.1)]), high + low, depth=0.25, seed=31, level=0.003, **light)
+    shape = blob([(0, -1.6), (n, -1.6), (n, 10.1), (n / 2, 11.75), (0, 10.1)])
+    church_wall(m, f, a, c, shape, high + low, depth=0.25, seed=31, level=0.003, **light)
+    behind(m, a, c, shape, 0.34, 9.0, **light)
     at, right = on_wall(a, c, 0.0, 0.0)
     sheet(m, blank.buffer(0.22, join_style="mitre").difference(blank).intersection(shapely.box(0, 0.4, n, 20)), at, right, (0, 1, 0), front=0.10, back=0.0, **light)
     hoods(f, a, c, high + low, 0.22, out=0.07, **light)

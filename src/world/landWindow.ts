@@ -55,6 +55,12 @@ export class LandWindow {
     if (changed) this.texture.needsUpdate = true
   }
 
+  /** Share of the land around a place inside the window that lies under crowns, as wood() last found it. */
+  woodAt(x: number, z: number): number {
+    const j = Math.floor(z / this.cell) & (SIDE - 1)
+    return this.data[(j * SIDE + (Math.floor(x / this.cell) & (SIDE - 1))) * 2 + 1]!
+  }
+
   /** Works out where woods are from `count` trees in the table of Trees.ts: x and z in `place`, crown radius in `records`. */
   wood(x: number, z: number, list: Uint32Array, count: number, place: Float32Array, records: Uint32Array): void {
     const { cell, crowns, sums, data } = this

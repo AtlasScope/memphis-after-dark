@@ -31,6 +31,8 @@ export interface Course {
   segTo: Float32Array
   /** Length of each route. */
   routeLength: Float32Array
+  /** 1 for routes that come from outside, plus 2 for those that lead there. */
+  ends: Uint8Array
 }
 
 /**
@@ -195,6 +197,29 @@ function swing(a: Path, b: Path): { path: Path; leave: number; enter: number } {
   return { path: remeasure(out), leave: la - cutA, enter }
 }
 
+/** A turn from the end of one line into the beginning of another, for those that the network does not know. */
+export function bend(a: Path, b: Path): Path {
+  const from = placeOnPath(a, lengthOfPath(a))
+  const [x0, y0, z0, h0] = [from.east, from.north, from.up, from.heading]
+  const h1 = placeOnPath(b, 0.5).heading
+  const reach = Math.hypot(b[0]! - x0, b[1]! - y0) * (0.36 + 0.1 * Math.abs(Math.sin((h1 - h0) / 2)))
+  const x1 = x0 + Math.sin(h0) * reach
+  const y1 = y0 + Math.cos(h0) * reach
+  const x2 = b[0]! - Math.sin(h1) * reach
+  const y2 = b[1]! - Math.cos(h1) * reach
+  const n = 14
+  const out = new Float32Array((n + 1) * 4)
+  for (let i = 0; i <= n; i++) {
+    const u = i / n
+    const v = 1 - u
+    const [p, q, r, t] = [v * v * v, 3 * v * v * u, 3 * v * u * u, u * u * u]
+    out[i * 4] = p * x0 + q * x1 + r * x2 + t * b[0]!
+    out[i * 4 + 1] = p * y0 + q * y1 + r * y2 + t * b[1]!
+    out[i * 4 + 2] = z0 + (b[2]! - z0) * u * u * (3 - 2 * u)
+  }
+  return remeasure(out)
+}
+
 /** Largest speed a line allows through its bends. */
 function bendSpeed(p: Path): number {
   let least = Infinity
@@ -300,6 +325,11 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
     }
     limit[i] = Math.min(limit[i]!, bendSpeed(paths[i]!))
   })
+  /** Junction at which a lane ends. */
+  const node = (lane: number): number => {
+    const s = net.lane.street[lane]!
+    return net.lane.back[lane] ? net.street.from[s]! : net.street.to[s]!
+  }
   links.forEach((link, k) => {
     const i = nl + k
     const own = link < net.link.count
@@ -313,8 +343,15 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
       paths[i] = net.linkPath(link)
       turn[i] = net.link.turn[link]!
       leave[k] = lengthOfPath(A)
-      const s = net.lane.street[a]!
-      junction[k] = net.lane.back[a] ? net.street.from[s]! : net.street.to[s]!
+      junction[k] = node(a)
+    } else if (a < N && b < N) {
+      // Only a bus turns here
+      paths[i] = bend(A, B)
+      const by = placeOnPath(B, 0.5).heading - placeOnPath(A, lengthOfPath(A)).heading
+      const side = Math.sin(by)
+      turn[i] = Math.cos(by) > 0.8 ? TURN.through : side > 0 ? TURN.right : TURN.left
+      leave[k] = lengthOfPath(A)
+      junction[k] = node(a)
     } else {
       const w = swing(A, B)
       paths[i] = w.path
@@ -463,6 +500,7 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
     segAt,
     segTo,
     routeLength,
+    ends: Uint8Array.from(ends),
     rules,
     routes: {
       count: R,

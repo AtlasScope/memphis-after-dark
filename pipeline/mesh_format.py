@@ -21,7 +21,7 @@ from common import OUT, RAW, gz
 FONTS = Path(os.environ.get("MAD_FONTS", RAW.parent / "fonts" / "x"))
 
 # Material ids, see solid.frag.glsl
-MATTE, PAINT, METAL, GLASS, LAMP, CARPAINT, RUBBER, WINDOW, PLANTING, BRICK, STONE, CONCRETE, CORRUGATED, LATTICE, MIRROR, CLADDING, WOOD, POOL, SCREEN, TURF, SIGN, STALLS = range(22)
+MATTE, PAINT, METAL, GLASS, LAMP, CARPAINT, RUBBER, WINDOW, PLANTING, BRICK, STONE, CONCRETE, CORRUGATED, LATTICE, MIRROR, CLADDING, WOOD, POOL, SCREEN, TURF, SIGN, STALLS, LIGHTBOX = range(23)
 
 # What switches a glowing surface on
 WITH_LAMPS, ALWAYS, WITH_POWER, SHOW, TAIL, BRAKE, HEAD, TURN_LEFT, TURN_RIGHT = range(9)
@@ -426,7 +426,7 @@ def save_area(name, meshes, places=(), near=900.0, reach=None, season=None, lamp
     Fine meshes hold what is lost beyond `near` metres (railings, brackets, lettering edges): they load late and dissolve
     with distance. places: [{"id", "name", "detail", "basis", "ring": [(east, north)...], "base", "top"}] can be pointed at.
     reach: the area loads only once the camera is this close to it (metres), for places far from downtown.
-    season: first and last day it is there, month * 100 + day in Memphis time; such an area holds only fine meshes.
+    season: first and last day it is there, month * 100 + day in Memphis time, the last one perhaps in the next year; such an area holds only fine meshes.
     lamps: [{"tint": a name in TINT of src/render/Lights.ts, "candela", "at": [[east, up, north]...]}], lamps that burn with the
     street lights and are seen as points from any distance: a mesh of that size is left out beyond a few hundred metres.
     """

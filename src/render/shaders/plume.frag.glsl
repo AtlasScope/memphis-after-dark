@@ -81,7 +81,8 @@ void main() {
   vec3 sun = uKeyColor * uExposure * uCloudShadow * cloudShadeAt(vAt.xz);
   vec3 high = skyIrradiance(vec3(0.0, 1.0, 0.0)) / PI, low = skyIrradiance(vec3(0.0, -1.0, 0.0)) / PI;
   float grid = powerAt(vAt.xz);
-  vec3 lamps = 0.45 * (vLook.x * uLampOn * vec3(1.0, 0.96, 0.9) + lampLight(lightAround(vAt.xz))) * uExposure * grid / PI;
+  // The lamps of streets and yards shine down: what reaches the steam is what the ground sends back up
+  vec3 lamps = (0.45 * vLook.x * uLampOn * vec3(1.0, 0.96, 0.9) + 0.11 * lampLight(lightAround(vAt.xz))) * uExposure * grid / PI;
   vec3 flash = uStroke.w * uExposure * vec3(0.78, 0.87, 1.0) * 0.12;
   vec2 wind = plumeWind(), across = vec2(-wind.y, wind.x);
   bool single = vGrid.x * vGrid.y < 1.5;

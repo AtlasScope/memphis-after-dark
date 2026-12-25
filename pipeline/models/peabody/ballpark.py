@@ -7,8 +7,8 @@ from kit import *
 
 FIELD = -2.6
 GREEN, DARK, ROOFING = (38, 62, 52), (30, 40, 38), (58, 84, 84)
-SEAT = (26, 52, 42)
-WALL = (134, 74, 58)
+SEAT, SHADE = (28, 56, 45), (9, 17, 14)
+WALL = (126, 70, 56)
 CAP = (176, 168, 150)
 TREAD = (142, 138, 130)
 RED = (170, 26, 32)
@@ -216,6 +216,88 @@ def outfield(S):
         f.block(0, 16, 0.8, 2.2 - k * 0.2, 0.9 + k * 1.1, k * 1.1 - 0.2, skip="b", color=WALL, mat=BRICK)
 
 
+def facing_field(rows):
+    """Of every seat: its middle, the way out (away from the field) and the way right for somebody down on the field."""
+    m, t = rows[:, :2], rows[:, 2:4]
+    o = np.stack([t[:, 1], -t[:, 0]], 1)
+    o *= np.sign(np.sum(o * (m - (-10.0, 12.0)), 1))[:, None]
+    return m, o, np.stack([o[:, 1], -o[:, 0]], 1)
+
+
+def folded_seats(b, rows):
+    """Every seat of the park by itself, folded up. rows: middle (u, v), unit vector along the row, height of the floor."""
+    rng = np.random.default_rng(2000)
+    m, o, r = facing_field(rows)
+    r, y = r * 0.228, rows[:, 4]
+    at = lambda q, h: np.stack([q[:, 0], h, -q[:, 1]], 1)
+    foot, head, back = m + o * 0.0, m + o * 0.13, m + o * 0.24
+    front = np.stack([at(foot - r, y + 0.4), at(foot + r, y + 0.4), at(head + r, y + 0.86), at(head - r, y + 0.86)], 1)
+    top = np.stack([at(head - r, y + 0.86), at(head + r, y + 0.86), at(back + r, y + 0.86), at(back - r, y + 0.86)], 1)
+    n = np.stack([-o[:, 0], np.full(len(o), 0.28), o[:, 1]], 1)
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    color = np.clip(np.array(SEAT) * rng.normal(1.08, 0.07, (len(m), 1)), 0, 255)  # sun and spare parts leave no two alike
+    k = len(m) * 2
+    tri = (np.arange(k)[:, None, None] * 4 + np.array([(0, 1, 2), (0, 2, 3)])).reshape(-1, 3)
+    b.add(np.concatenate([front, top]).reshape(-1, 3), np.repeat(np.concatenate([n, np.tile([0, 1.0, 0], (len(m), 1))]), 4, 0), tri, color=np.repeat(np.concatenate([color, color]), 4, 0), mat=PAINT)
+
+
+SHIRTS = [(150, 30, 36), (150, 30, 36), (166, 44, 44), (198, 194, 186), (206, 202, 196), (112, 114, 118), (38, 46, 78), (30, 31, 34), (118, 146, 176), (66, 88, 66), (176, 156, 106), (84, 66, 90)]
+TROUSERS = [(56, 68, 92), (44, 52, 72), (138, 122, 98), (34, 34, 38), (96, 96, 98)]
+SKIN = [(212, 172, 142), (190, 142, 110), (152, 104, 76), (112, 74, 54), (84, 56, 42), (68, 46, 36)]
+HAIR = [(26, 22, 20), (26, 22, 20), (34, 28, 25), (52, 38, 28), (100, 74, 50), (128, 124, 120), (140, 28, 34), (140, 28, 34), (30, 36, 60)]
+
+
+def sitting(tall, side, forward):
+    """Somebody on a folding seat: corners as (right, up, out from the front of the seat), normals, triangles, and what is worn
+    at every corner: 0 shirt, 1 trousers, 2 skin, 3 hair. side and forward: how far the head leans, metres."""
+    p, n, t, wear = [], [], [], []
+
+    def tube(rings, sides, worn, cap=None, turn=0.0):
+        """rings: (right, up, out, half width, half depth) from below."""
+        a = np.arange(sides) * 2 * np.pi / sides + turn
+        first = sum(map(len, p))
+        for k, (x, y, z, w, d) in enumerate(rings):
+            p.append(np.stack([x + np.sin(a) * w, np.full(sides, y), z - np.cos(a) * d], 1))
+            n.append(np.stack([np.sin(a) / w, np.full(sides, 0.0), -np.cos(a) / d], 1))
+            wear.append([worn(k, -np.cos(q)) for q in a])
+        for k in range(len(rings) - 1):
+            for i in range(sides):
+                q = [first + k * sides + i, first + k * sides + (i + 1) % sides, first + (k + 1) * sides + (i + 1) % sides, first + (k + 1) * sides + i]
+                t.extend([(q[0], q[1], q[2]), (q[0], q[2], q[3])])
+        if cap:
+            p.append(np.array([cap])), n.append(np.array([(0, 1.0, 0)])), wear.append([worn(len(rings), 0)])
+            top = first + len(rings) * sides
+            t.extend([(top - sides + i, top - sides + (i + 1) % sides, top) for i in range(sides)])
+
+    x, z = side, forward
+    tube([(0, 0.44, 0.02, 0.17, 0.12), (x * 0.4, 0.78 * tall, 0.04 + z * 0.4, 0.19, 0.12), (x * 0.7, 0.97 * tall, 0.05 + z * 0.7, 0.2, 0.09), (x * 0.8, 1.05 * tall, 0.05 + z * 0.8, 0.06, 0.055)], 6, lambda k, f: 0)
+    tube([(x, 1.06 * tall, 0.02 + z, 0.05, 0.055), (x, 1.15 * tall, 0.03 + z, 0.078, 0.096), (x, 1.25 * tall, 0.04 + z, 0.076, 0.092)], 6, lambda k, f: 3 if k == 2 or k == 3 or (k == 1 and f > 0.4) else 2, (x, 1.31 * tall, 0.05 + z), np.pi / 6)
+    for e in (-0.1, 0.1):
+        tube([(e * 1.4, 0.05, -0.44, 0.05, 0.08), (e * 1.5, 0.5, -0.42, 0.075, 0.085), (e, 0.53, 0.0, 0.1, 0.1)], 4, lambda k, f: 1, None, np.pi / 4)
+    n = np.concatenate(n)
+    return np.concatenate(p), n / np.linalg.norm(n, axis=1)[:, None], np.array(t), np.concatenate(wear)
+
+
+def crowd(S, rows):
+    """People in the seats, there only while the floodlights burn: close together behind the plate, thinning out towards the
+    outfield, in twos and threes. About as many as come on an ordinary evening; who sits where is invented."""
+    b = MeshBuilder("ballpark-crowd")
+    rng = np.random.default_rng(1901)
+    m, o, r = facing_field(rows)
+    party = np.repeat(rng.random(len(rows) // 3 + 1), 3)[:len(rows)]  # neighbours come or stay away together
+    share = np.interp(np.linalg.norm(m - HOME, axis=1), [25, 45, 95], [0.5, 0.36, 0.14])
+    here = np.flatnonzero((0.75 * party + 0.25 * rng.random(len(rows))) < share)
+    pose = rng.integers(0, 10, len(here))
+    for k in range(10):
+        p, n, t, wear = sitting(1 + 0.05 * rng.normal(), 0.05 * rng.normal(), 0.06 * rng.normal())
+        for i in here[pose == k]:
+            colors = np.array([SHIRTS[rng.integers(len(SHIRTS))], TROUSERS[rng.integers(len(TROUSERS))], SKIN[rng.integers(len(SKIN))], HAIR[rng.integers(len(HAIR))]])
+            at = np.outer(p[:, 0], r[i]) + np.outer(p[:, 2], o[i]) + m[i]
+            to = np.outer(n[:, 0], r[i]) + np.outer(n[:, 2], o[i])
+            b.add(np.stack([at[:, 0], rows[i, 4] + p[:, 1], -at[:, 1]], 1), np.stack([to[:, 0], n[:, 1], -to[:, 1]], 1), t, color=colors[wear], ao=0.85)
+    S.guests.append((b, 420, "ballpark"))
+
+
 def stands(S):
     """Seats, the club deck with its suites, the roofs and the steel that carries them."""
     b, d = S.b, S.d
@@ -230,10 +312,18 @@ def stands(S):
     tier(b, 3, END, [(31, 2.3), (31, 5.0)], color=(74, 44, 36), mat=BRICK, ao=0.35)
     tier(d, 3, END, [(24, 4.85), (23.4, 4.85)], color=(255, 226, 180), mat=LAMP, light=0.5, prog=WITH_LAMPS)
 
+    places = []
+
     def seats(s0, s1, out, y):
-        """One row: folded seats and their backs, 50 cm apart."""
-        tier(b, s0, s1, [(out + 0.42, y + 0.4), (out + 0.56, y + 0.86)], step=2.2, rib=0.5, color=SEAT, mat=CORRUGATED, ao=0.85)
+        """One row of folded seats. From afar a strip that is dark at its foot, so that row stands out from row."""
+        tier(b, s0, s1, [(out + 0.42, y + 0.36), (out + 0.56, y + 0.86)], step=2.2, rib=0.5, color=np.array([SHADE, SEAT, SEAT, SHADE]), mat=CORRUGATED, ao=0.85)
         tier(d, s0, s1, [(out + 0.58, y + 0.86), (out + 0.47, y + 0.34)], step=2.2, rib=0.5, color=(20, 40, 33), mat=CORRUGATED, ao=0.7)
+        q = np.array([bowl(s, out + 0.36) for s in np.linspace(s0, s1, 12)])
+        run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
+        n = max(1, int(run[-1] / 0.52))
+        m = (np.arange(n) + 0.5) * run[-1] / n
+        p, e = (np.stack([np.interp(m + o, run, q[:, i]) for i in (0, 1)], 1) for o in (0.0, 0.05))
+        places.append(np.c_[p, (e - p) / np.linalg.norm(e - p, axis=1)[:, None], np.full(n, y)])
 
     for a, c in zip(AISLES, AISLES[1:]):
         inner = 0 if not (43.2 <= a < 53.8 or S2 + 9 < a < S2 + 20) else 2  # rows lost to the dugouts
@@ -242,6 +332,13 @@ def stands(S):
         for k in range(4):
             if a > 1.5 and c < 174:
                 seats(a + 0.62, c - 0.62, back + 0.55 + 0.95 * k, 5.35 + 0.42 * k)
+    places = np.concatenate(places)
+    folded_seats(d, places)
+    crowd(S, places)
+    for a in AISLES[1:-1]:  # hand rails up the middle of the aisles
+        for k in (1, 6, 11):
+            p = [(*bowl(a, 0.25 + tread * i), first + rise * i) for i in (k, k + 4)]
+            d.tube([up(p[0], p[0][2]), up(p[0], p[0][2] + 0.9), up(p[1], p[1][2] + 0.9), up(p[1], p[1][2])], 0.03, sides=5, color=(26, 30, 30), mat=PAINT)
     # Club deck: front with its lit boards, four rows, floor to the outer wall
     deck = back + 0.1
     end = S2 + 82.6
@@ -396,11 +493,11 @@ def outside(S):
 
 def light_towers(S):
     """Three gates of black steel over the stands, four slim poles behind the outfield. Their lamps burn on game nights
-    only and are drawn by the city's own floodlights, which use the same places."""
+    only; the glare around them and the light on the grass come from the city's own floodlights in the same places."""
     b, d = S.b, S.d
     middle = np.array([8.0, 12.0])
     steel = {"color": (30, 35, 36), "mat": PAINT}
-    glass = {"color": (226, 228, 230), "mat": GLASS}
+    glass = {"color": (226, 228, 230), "mat": LAMP, "light": 0.3, "prog": SHOW}
     for (u, v), top, foot in (((-88.7, 24.0), 45.0, 11.0), ((-37.0, -63.1), 45.0, 12.0), ((31.6, -61.3), 45.4, 16.5)):
         look = middle - (u, v)
         look /= np.linalg.norm(look)
@@ -453,7 +550,10 @@ def light_towers(S):
             y = top - 0.4 - k * 0.95
             b.beam(up(p - side * 3.4 + look * 0.3, y), up(p + side * 3.4 + look * 0.3, y), 0.1, 0.14, color=(120, 126, 130), mat=METAL)
             for s in np.linspace(-3.1, 3.1, 7):
-                d.box(up(p + side * s + look * 0.62, y + 0.1), (0.56, 0.52, 0.44), yaw=yaw, color=(150, 154, 156), mat=METAL)
+                c = p + side * s + look * 0.62
+                d.box(up(c, y + 0.1), (0.56, 0.52, 0.44), yaw=yaw, color=(150, 154, 156), mat=METAL)
+                e, g = side * 0.23, look * 0.24
+                d.flat([up(c + e + g, y - 0.1), up(c - e + g, y - 0.1), up(c - e + g, y + 0.3), up(c + e + g, y + 0.3)], [(0, 1, 2, 3), (3, 2, 1, 0)], **glass)
         d.box(up(p - look * 0.5, top - 3.2), (1.6, 0.08, 1.2), yaw=yaw, color=(120, 126, 130), mat=METAL)
 
 
@@ -627,5 +727,6 @@ def ballpark():
     gate(S)
     around = [tuple(bowl(s, 37)) for s in stations(3, S2 + 40, 6)]
     S.place([*around, (45, -73), (92, -71.3), (96, -25), (92, 30), (76, 32), (64, 60), (46, 82), (-41, 80), (-66, 80)], 21)
-    S.clear([(-148, -77), (-119, -77), (-119, -50), (-148, -50)])
+    for corner in [(-148, -77, -119, -50), (-96.5, -77.5, -43, -27), (-88.5, 61.5, -77, 72), (-110, -38, -104, -32), (-104.5, -9.5, -94, -0.5)]:
+        S.clear(corner)  # mapped by themselves: pieces of the west front, the round shade roof and a tent
     return S

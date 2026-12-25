@@ -122,7 +122,7 @@ def bow(S):
     ring = lambda q: [tuple(p) for p in arc(c, q, 150.9, 182.75, 16)]
     slab = [*ring(r - 0.1), (-24.8, -4.0), (-24.8, 29.2)]
     solid(b, slab, y - lo, y - 0.12, top_kw=dict(color=(196, 194, 188), mat=MATTE), **steel)
-    lid(b, slab, y - lo, down=True, color=(150, 152, 150), light=0.004)
+    lid(b, slab, y - lo, down=True, color=(150, 152, 150), light=0.0012)
     rim = [*ring(r + 2.0), *ring(r + 1.1)[::-1]]
     solid(b, rim, y - lo, y, top_kw=dict(color=(150, 160, 168)), **steel)
     lid(b, rim, y - lo, down=True, **steel)
@@ -337,7 +337,7 @@ def autozone_garage():
               east: [((low, 2.0), (low, -13.9), 5.0, 0, "gkgkbk"), ((low, 23.5), (low, 18.3), 5.0, 0, "gw"), ((low, 11.95), (low, 9.45), 5.0, 0, "r"), ((36.6, -22.5), (36.6, 23.3), 5.0, 0, "kwkkggkkkkkwwkwkgm")]}
     lots, masts = [], [(-24, -4.6), (-9.5, -4.6), (4.5, -4.6)]
     for y, tray in ((west, W), (east, E)):
-        deck = Stalls(S, y, masts, 20.5 - y, 35.0, color=grey["color"])
+        deck = Stalls(S, y, masts, 20.5 - y, 18.0, color=grey["color"])
         for a, c, deep, lean, who in parked[y]:
             deck.row(a, c, len(who), deep, lean)
             t = np.subtract(c, a) / np.linalg.norm(np.subtract(c, a))

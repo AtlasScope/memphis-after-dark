@@ -7,6 +7,14 @@ in vec4 vP;
 out vec4 outColor;
 
 float inside(vec2 p) { vec2 a = abs(p - 0.5); return step(max(a.x, a.y), 0.5); }
+/**
+ * Leaves that nearly close a crown close it: it hides what stands behind it, so the least gap would let the bright sky shine.
+ * Only pines stay as airy as they are. As the inside of a crown close by the picture is read so coarsely that nothing but
+ * the thick middle is left of it: the rim belongs to the sprays.
+ */
+float closed(float leaves) { return mix(min(leaves * (vLod.w > 15.5 ? 1.0 : 1.2), 1.0), smoothstep(0.62, 0.88, leaves), vMix.w); }
+float coarser() { return 3.0 * vMix.w; }
+float clear(vec2 p) { vec2 a = 0.5 - abs(p - 0.5); return mix(1.0, smoothstep(0.05, 0.14, min(a.x, a.y)), vMix.w); }
 #ifdef SHADOW
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main() {
@@ -16,6 +24,20 @@ void main() {
   float a = (1.0 - (1.0 - c.r) * (1.0 - c.g * vMix.z)) * vMix.y;
   if (a < 0.08 + 0.84 * hash12(floor(p * vR0.zw * vec2(textureSize(tFar, 0)) * exp2(-floor(vLod.x))) + vMix.w * 91.0)) discard;
   outColor = vec4(1.0);
+}
+#elif defined(CORE)
+// Only the depth, and only where nothing shows through: a rim that hid the twigs behind it would shine.
+uniform sampler2D tFarLeaf;
+void main() {
+  vec2 u0 = vR0.xy + vP.xy * vR0.zw, u1 = vR1.xy + vP.zw * vR1.zw;
+  float w1 = vMix.x * inside(vP.zw), w0 = (1.0 - vMix.x) * inside(vP.xy);
+  vec2 c = textureLod(tFar, u0, vLod.x + coarser()).rg * w0 * clear(vP.xy) + textureLod(tFar, u1, vLod.y + coarser()).rg * w1 * clear(vP.zw);
+  if (vMix.z < 0.995) {
+    float when = mix(textureLod(tFarLeaf, u0, vLod.x - 1.0).a, textureLod(tFarLeaf, u1, vLod.y - 1.0).a, w1 / max(w0 + w1, 1e-3));
+    c.g *= smoothstep(when - 0.3, when + 0.3, vMix.z * 1.6 - 0.3);
+  }
+  if ((1.0 - (1.0 - c.r * (1.0 - vMix.w)) * (1.0 - closed(c.g))) * vMix.y < 0.995) discard;
+  outColor = vec4(0.0);
 }
 #else
 #include <mad_sky>
@@ -43,21 +65,20 @@ void main() {
   int how = int(vLod.w + 0.5);
   vec2 u0 = vR0.xy + vP.xy * vR0.zw, u1 = vR1.xy + vP.zw * vR1.zw;
   float w1 = vMix.x * inside(vP.zw), w0 = (1.0 - vMix.x) * inside(vP.xy);
-  vec2 c = textureLod(tFar, u0, vLod.x).rg * w0;
+  vec2 c = textureLod(tFar, u0, vLod.x + coarser()).rg * w0 * clear(vP.xy);
   vec4 bare = aim(textureLod(tFarBare, u0, vLod.x - 1.0), (how & 1) != 0, (how & 4) != 0);
   vec4 leaf = aim(textureLod(tFarLeaf, u0, vLod.x - 1.0), (how & 1) != 0, (how & 4) != 0);
   if (vMix.x > 0.0) {
-    c += textureLod(tFar, u1, vLod.y).rg * w1;
+    c += textureLod(tFar, u1, vLod.y + coarser()).rg * w1 * clear(vP.zw);
     float k = w1 / max(w0 + w1, 1e-3);
     bare = mix(bare, aim(textureLod(tFarBare, u1, vLod.y - 1.0), (how & 2) != 0, (how & 8) != 0), k);
     leaf = mix(leaf, aim(textureLod(tFarLeaf, u1, vLod.y - 1.0), (how & 2) != 0, (how & 8) != 0), k);
   }
-  float L = c.g * (vMix.z >= 0.995 ? 1.0 : smoothstep(leaf.a - 0.3, leaf.a + 0.3, vMix.z * 1.6 - 0.3)), mist = bare.a * vLod.z;
+  float L = closed(c.g * (vMix.z >= 0.995 ? 1.0 : smoothstep(leaf.a - 0.3, leaf.a + 0.3, vMix.z * 1.6 - 0.3))), mist = bare.a * vLod.z * (1.0 - vMix.w);
+  c.r *= 1.0 - vMix.w;
   float a = (1.0 - (1.0 - max(c.r, mist)) * (1.0 - L)) * vMix.y;
 #if defined(MIRROR)
   if (a < 0.15 + 0.7 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
-#elif defined(LEAFY)
-  if (a < 0.08) discard; // so thin a rim must not hide what is behind it
 #else
   if (a < 0.004) discard;
 #endif
@@ -85,9 +106,9 @@ void main() {
     float through = pow(saturate(-vL.z), 3.0) * 0.55 * open;
     sky = mix(vSide.rgb, vSky.rgb, saturate(up * 0.5 + 0.5)) * mix(0.32, 1.0, open);
     vec3 e = vSun.rgb * (direct + HANDED * (0.4 + 0.6 * open)) + sky + lampsOn(vCity, h, up) * mix(0.5, 1.0, open);
-    vec3 green = base * e + base * mix(GLOW, vec3(1.0), flower) * vSun.rgb * through;
+    vec3 green = base * e + base * mix(GLOW * sheer(vLeaf), vec3(1.0), flower) * vSun.rgb * through;
     lit = mix(lit * mix(1.0, 0.45, L), green, saturate((L + mist) / max(a / max(vMix.y, 1e-3), 1e-3)));
   }
-  outColor = vec4(lens(lit * vThrough.rgb + vAdd.rgb), a);
+  outColor = vec4(lens(lit * mix(1.0, 0.45, vMix.w) * vThrough.rgb + vAdd.rgb), a);
 }
 #endif

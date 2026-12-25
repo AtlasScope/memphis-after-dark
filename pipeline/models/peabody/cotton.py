@@ -353,7 +353,7 @@ def cotton_row():
         for i, f in enumerate(S.faces(r)):
             f.plane(FOOT, 11.8, win=SASH | dict(bay=3.0, storey=3.3125, w=1.4, h=1.9, seed=0.9 + 0.01 * i), rows=4, **brown)
         roof(b, r, 11.2, 0.6, 0.3, (200, 197, 190), (106, 70, 56), BRICK, coping=(176, 166, 148))
-        S.clear(r, 0.4)
+    S.clear(rect(8.6, 29.8, 17.9, 86.4), 0.4)  # both halves at once: the map holds them as one house
     for y in (3.3, 6.6, 9.9):
         d.box(up((13.2, 56.1), y), (6.0, 0.15, 6.2), color=(70, 72, 74), mat=METAL)
     # AutoZone's old offices: Formanek and Johnson behind one alley, Perkins-Golden with its gravel roof

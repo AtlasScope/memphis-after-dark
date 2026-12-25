@@ -5,6 +5,7 @@ Places are read from the aerial picture of June 2025, shapes from photographs by
 from .figures import bronze
 from .kit import *
 from .play import bench, boulders, handrail, spline, stand, wood_fence
+import tom_lee  # noqa: E402
 
 BASALT, BASALT_TOP = (58, 57, 58), (40, 40, 42)
 GRANITE = (52, 50, 50)
@@ -148,7 +149,7 @@ def stool(rng, chair=False):
     return b
 
 
-def listening(b, site):
+def listening(b, f, site):
     rng = np.random.default_rng(1130)
     c = np.array([-391.4, -1130.0])
     spots = []
@@ -159,22 +160,14 @@ def listening(b, site):
             spots.append(p)
     for k, p in enumerate(spots):
         stand(b, stool(rng, chair=k == 7), site, p[0], p[1], rng.uniform(0, 360))
-    # Pale quarry stone heaped along its outer side
-    for k in range(120):
-        a = np.radians(rng.uniform(150, 300))
-        r = 8.75 + rng.uniform(0, 1) ** 0.8 * 3.6
-        p = c + r * np.array([np.sin(a), np.cos(a)])
-        s = rng.uniform(0.32, 0.62)
-        boulder(b, site.on(*p, s * 0.18), (s * 1.3, s * 0.8, s), 4000 + k, facets=0)
-
-
-def stone_ring(b, site, line, seed, rows=2, step=0.42, size=0.42, color=RIPRAP):
-    """Quarry stones laid as a border round the planting islands."""
-    rng = np.random.default_rng(seed)
-    for r in range(rows):
-        for k, (e, n, _) in enumerate(along(line, step, offset=(r - (rows - 1) / 2) * size * 0.95)):
-            s = size * rng.uniform(0.7, 1.25)
-            boulder(b, site.on(e + rng.uniform(-0.08, 0.08), n + rng.uniform(-0.08, 0.08), s * 0.20), (s * 1.25, s * 0.85, s), seed * 1000 + r * 400 + k, facets=0, color=color)
+    # Broken stone heaped along its outer side, a few large ones among the small
+    heap = shapely.Polygon(tom_lee.HEAP)
+    rubble(f, site, heap, 9.0, 40, low=0.14, high=0.42)
+    for k in range(26):
+        while not heap.contains(shapely.Point(p := rng.uniform(heap.bounds[:2], heap.bounds[2:]))):
+            pass
+        s = rng.uniform(0.40, 0.72)
+        boulder(b, site.on(*p, s * 0.16), (s * 1.3, s * 0.72, s), 4000 + k, facets=0)
 
 
 def timber_bench(b, site, e, n, turn, length=3.2, lift=0.03):
@@ -235,23 +228,10 @@ def overlook(b, f, site):
     boulders(b, site, -421.8, -1179.0, -422.4, -1184.0, 2, 4, 73)
 
 
-def terrace_walls(b, site):
-    """Low stone borders of the planting islands round the memorial."""
-    line = lambda *p: curve_(p)
-    for k, (p, rows) in enumerate((
-            (line((-435.9, -1085.0), (-425.9, -1083.8), (-414.1, -1083.6), (-406.8, -1085.0), (-405.5, -1087.3), (-408.6, -1090.0), (-415.9, -1092.3), (-421.4, -1092.9)), 2),
-            (line((-430.5, -1105.0), (-424.0, -1105.6), (-418.6, -1105.9)), 2),
-            (line((-413.3, -1045.0), (-410.8, -1040.6), (-407.5, -1036.7), (-407.6, -1041.6), (-409.2, -1046.7)), 2),
-            (line((-405.8, -1043.3), (-405.8, -1046.3)), 1),
-            (line((-409.2, -1058.0), (-405.2, -1063.6), (-400.8, -1067.5)), 2))):
-        stone_ring(b, site, p, 80 + k, rows=rows)
-
-
-def curve_(p, n=2):
-    p = np.asarray(p, float)
-    for _ in range(n):
-        p = np.concatenate([p[:1], np.stack([p[:-1] * 0.75 + p[1:] * 0.25, p[:-1] * 0.25 + p[1:] * 0.75], 1).reshape(-1, 2), p[-1:]])
-    return p
+def borders(f, site):
+    """Bands of small broken stone round the planting islands."""
+    for k, (line, width) in enumerate(tom_lee.BORDERS):
+        rubble(f, site, shapely.LineString(spline(line, 24)).buffer(width / 2, cap_style="flat"), 13.0, 80 + k)
 
 
 def build(site):
@@ -267,8 +247,8 @@ def build(site):
         a = 2 * np.pi * k / 32
         disc.lathe([(0.13, 0.0), (0.13, 0.012), (0.0, 0.012)], center=(np.cos(a) * 4.32, 0, np.sin(a) * 4.32), sides=10, color=(150, 122, 74), mat=METAL)
     stand(f, disc, site, -426.6, -1075.6, 0, 0.045)
-    listening(b, site)
-    terrace_walls(b, site)
+    listening(b, f, site)
+    borders(f, site)
     overlook(b, f, site)
     for e, n, t in ((-431.2, -1086.8, 100), (-427.2, -1086.4, 94), (-418.0, -1086.2, 90), (-411.8, -1086.6, 84), (-436.8, -1096.6, 118), (-444.0, -1101.0, 122)):
         timber_bench(b, site, e, n, t)

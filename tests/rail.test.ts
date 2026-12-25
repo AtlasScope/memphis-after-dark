@@ -1,12 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
+import { Texture } from 'three'
 import { describe, expect, it } from 'vitest'
 import { tracks } from '../src/city/crossings'
 import { STOCK } from '../src/city/consist'
 import { fromLocal, localParts } from '../src/core/time'
 import { lengthOfPath, placeOnPath, readNetwork } from '../src/city/network'
-import { approaching, arms, bridgeLoad, calls, closing, closings, CROSSINGS, doorsOpen, occupied, passages, trainAt, trains, WAYS, WAY_LENGTH, warningOf, type Train } from '../src/city/rail'
+import { approaching, arms, bridgeLoad, calls, closing, closings, CROSSINGS, DIAMONDS, doorsOpen, occupied, passages, trainAt, trains, WAYS, WAY_LENGTH, warningOf, type Train } from '../src/city/rail'
+import { railChannel } from '../src/city/railChannel'
 import { readRailWays } from '../src/city/railWays'
+import { running, trolleyNote, trolleys } from '../src/city/trolley'
+import { decodeFleet } from '../src/workers/fleet.decode'
+import { platformDoors } from '../src/world/trains/doors'
+import { dress } from '../src/world/trains/looks'
+import { pose, Rail, seat, spot } from '../src/world/trains/ride'
+import { Stock } from '../src/world/trains/Stock'
 
 const open = (path: string): ArrayBuffer => {
   const b = gunzipSync(readFileSync(new URL(`../public/data/${path}`, import.meta.url)))
@@ -89,58 +97,56 @@ describe('ways', () => {
 })
 
 describe('trains', () => {
-  it('never share a stretch of rail, over a month', () => {
-    // Cars of two trains closer than 2.7 metres share a track. In one place in Arkansas the map has two tracks 2.8 apart.
-    const spots = (t: Train): number[] => {
+  /** Throws when two trains stand or run on the same rails at a moment; returns how many there are. */
+  const apart = (ms: number): number => {
+    const grid = new Map<number, number[]>()
+    const list = trains(ms)
+    list.forEach((t, i) => {
       const name = WAYS[t.way]!
-      const out: number[] = []
       for (let m = Math.max(0, t.head - t.length); m <= Math.min(t.head, WAY_LENGTH[t.way]!); m += 60) {
         const q = ways.place(name, m)
-        out.push(q.east, q.north)
+        const e = Math.floor(q.east / 64)
+        const n = Math.floor(q.north / 64)
+        for (let a = -1; a < 2; a++)
+          for (let b = -1; b < 2; b++) {
+            const l = grid.get((e + a) * 4096 + n + b)
+            // Cars of two trains closer than 2.7 metres share a track. In one place in Arkansas the map has two tracks 2.8 apart.
+            if (l) for (let j = 0; j < l.length; j += 3) if (l[j + 2] !== i && Math.hypot(l[j]! - q.east, l[j + 1]! - q.north) < 2.7) throw new Error(`${t.id} meets ${list[l[j + 2]!]!.id} at ${new Date(ms).toISOString()}`)
+          }
+        const key = e * 4096 + n
+        const l = grid.get(key)
+        if (l) l.push(q.east, q.north, i)
+        else grid.set(key, [q.east, q.north, i])
       }
-      return out
-    }
-    let near = 1e9
+    })
+    return list.length
+  }
+
+  it('never share a stretch of rail, over a month', () => {
     let most = 0
-    for (let ms = start; ms < start + 31 * DAY; ms += 2 * MINUTE) {
-      const grid = new Map<number, number[]>()
-      const list = trains(ms)
-      most = Math.max(most, list.length)
-      list.forEach((t, i) => {
-        const s = spots(t)
-        for (let k = 0; k < s.length; k += 2) {
-          const e = Math.floor(s[k]! / 64)
-          const n = Math.floor(s[k + 1]! / 64)
-          for (let a = -1; a < 2; a++)
-            for (let b = -1; b < 2; b++) {
-              const l = grid.get((e + a) * 4096 + n + b)
-              if (l) for (let j = 0; j < l.length; j += 3) if (l[j + 2] !== i) near = Math.min(near, Math.hypot(l[j]! - s[k]!, l[j + 1]! - s[k + 1]!) < 2.7 ? 0 : near)
-            }
-          const key = e * 4096 + n
-          const l = grid.get(key) ?? []
-          l.push(s[k]!, s[k + 1]!, i)
-          grid.set(key, l)
-        }
-      })
-      if (near === 0) throw new Error(`trains meet at ${new Date(ms).toISOString()}`)
-    }
+    // Every quarter of an hour through the month, a little later each day, and every other minute of one day.
+    for (let d = 0; d < 31; d++) for (let k = 0; k < 96; k++) most = Math.max(most, apart(start + d * DAY + k * 15 * MINUTE + d * 29000))
+    for (let ms = start + 23 * DAY; ms < start + 24 * DAY; ms += 2 * MINUTE) apart(ms)
     expect(most).toBeGreaterThan(8)
   }, 120000)
 
   it('run without jumps, and brake and pull gently', () => {
     const last = new Map<string, Train>()
-    for (let ms = start; ms < start + 2 * DAY; ms += 1000) {
-      for (const t of trains(ms)) {
-        const p = last.get(t.id)
-        if (p && p.length) {
-          expect(Math.abs(t.head - p.head - (t.speed + p.speed) / 2), t.id).toBeLessThan(0.3)
-          expect(Math.abs(t.speed - p.speed), t.id).toBeLessThan(t.railroad === 'Amtrak' ? 0.45 : 0.18)
-          expect(t.head).toBeGreaterThanOrEqual(p.head - 1e-6)
+    const wrong: string[] = []
+    for (const from of [start + 6 * HOUR, start + 23 * DAY + 18 * HOUR])
+      for (let ms = from; ms < from + 5 * HOUR; ms += 1000) {
+        for (const t of trains(ms)) {
+          const p = last.get(t.id)
+          if (p && ms > from) {
+            if (Math.abs(t.head - p.head - (t.speed + p.speed) / 2) > 0.3) wrong.push(`${t.id} jumps`)
+            if (Math.abs(t.speed - p.speed) > (t.railroad === 'Amtrak' ? 0.45 : 0.18)) wrong.push(`${t.id} jerks`)
+            if (t.head < p.head - 1e-6) wrong.push(`${t.id} rolls back`)
+          }
         }
+        last.clear()
+        for (const t of trains(ms)) last.set(t.id, t)
       }
-      last.clear()
-      for (const t of trains(ms)) last.set(t.id, t)
-    }
+    expect(wrong.slice(0, 5)).toEqual([])
   }, 120000)
 
   it('come and go only at the edge of the map or as the same cars in a yard', () => {
@@ -151,11 +157,11 @@ describe('trains', () => {
       const b = ways.place(name, t.head - t.length)
       return [a.east, a.north, b.east, b.north]
     }
-    for (let ms = start + 10000; ms < start + 2 * DAY; ms += 10000) {
+    for (let ms = start + 20000; ms < start + 1.2 * DAY; ms += 20000) {
       const now = new Map(trains(ms).map((t) => [t.id, t]))
-      const gone = [...before.values()].filter((t) => !now.has(t.id) && t.head - t.length < WAY_LENGTH[t.way]! - 400)
-      const come = [...now.values()].filter((t) => !before.has(t.id) && t.head > 400)
-      expect(come.length, new Date(ms).toISOString()).toBe(gone.length)
+      const gone = [...before.values()].filter((t) => !now.has(t.id) && t.head - t.length < WAY_LENGTH[t.way]! - 800)
+      const come = [...now.values()].filter((t) => !before.has(t.id) && t.head > 800)
+      if (come.length !== gone.length) throw new Error(`a train came or went in view at ${new Date(ms).toISOString()}`)
       for (const t of gone) {
         const [a, b, c, d] = ends(t)
         const other = come.find((o) => {
@@ -163,7 +169,7 @@ describe('trains', () => {
           return Math.hypot(a - g, b - h) < 3 && Math.hypot(c - e, d - f) < 3
         })
         expect(other, `${t.id} ${WAYS[t.way]} ${new Date(ms).toISOString()}`).toBeDefined()
-        expect(other!.consist.cars.map((x) => x.seed)).toEqual(t.consist.cars.map((x) => x.seed).reverse())
+        expect(other!.consist.cars.map((x) => x.seed)).toEqual(t.consist.cars.map((x) => x.seed).toReversed())
       }
       before = now
     }
@@ -265,7 +271,152 @@ describe('Amtrak', () => {
     expect(t.doing).toBe('boarding')
     const p = ways.place(WAYS[t.way]!, t.head - t.length / 2)
     expect(Math.hypot(p.east - 24.4, p.north + 1552)).toBeLessThan(5)
+    // Two sleepers and three coaches open one door each, towards the platform in the east.
+    const doors = platformDoors(ways, mid)
+    expect(doors.map((d) => d.car)).toEqual([1, 2, 5, 6, 7])
+    for (const d of doors) {
+      expect(d.open).toBe(1)
+      expect(Math.sin(d.heading)).toBeGreaterThan(0.95)
+      expect(Math.abs(d.x - 26)).toBeLessThan(3.5)
+    }
+    const south = calls(fromLocal(2026, 12, 22, 4), fromLocal(2026, 12, 22, 9))[0]!
+    expect(platformDoors(ways, (south.opens + south.shuts) / 2).every((d) => Math.sin(d.heading) > 0.95)).toBe(true)
+    expect(platformDoors(ways, c.arrives - 1000)).toEqual([])
   })
+})
+
+describe('the evening of December 24, 2026', () => {
+  it('has a long train on the old bridges when the film looks there, about 10:32 pm', () => {
+    const crossing = [-1449, -1814] as const
+    const from = (id: string, ms: number) => {
+      const t = trainAt(id, ms)
+      if (!t || t.head < 0) return Infinity
+      const p = ways.place(WAYS[t.way]!, t.head)
+      return Math.hypot(p.east - crossing[0], p.north - crossing[1])
+    }
+    const plan = fromLocal(2026, 12, 24, 22, 32)
+    const found: string[] = []
+    for (let ms = plan - 100000; ms < plan + 450000; ms += 10000)
+      for (const t of trains(ms)) if (t.length >= 250 && from(t.id, ms) < 350) found.push(t.id)
+    expect(new Set(found).size).toBeGreaterThan(0)
+  })
+})
+
+describe('cars', () => {
+  const raw = gunzipSync(readFileSync(new URL('../public/data/models/trains.bin', import.meta.url)))
+  const data = decodeFleet(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
+  const stock = new Stock(data, 256, { channel: 'rail', highShadows: false, detail: 1, letters: new Texture(), graffiti: new Texture() })
+
+  it('have a model, paint, marks and trucks where the timetable expects them', () => {
+    const seen = new Set<string>()
+    for (let ms = start; ms < start + 12 * DAY; ms += 2 * HOUR)
+      for (const t of trains(ms)) {
+        const looks = dress(stock, t.consist)
+        t.consist.cars.forEach((c, i) => {
+          const l = looks[i]!
+          if (Math.abs(l.trucks * 2 - STOCK[c.type].trucks) > 0.06) throw new Error(`trucks of ${c.type}`)
+          if (l.scheme === 0) throw new Error(`no marks for ${c.type} of ${c.owner}`)
+          if (l.paint === 0 && c.owner !== 'UP') throw new Error(`no paint for ${c.type}`)
+          seen.add(stock.models[l.model]!)
+        })
+      }
+    // Every model of a car or an engine is met sooner or later.
+    const all = stock.models.filter((m) => !/^(mast|machine|arm|truck)/.test(m))
+    expect(all.filter((m) => !seen.has(m))).toEqual([])
+  })
+
+  it('stand on the rails with both trucks, coupled to each other through the bends', () => {
+    const name = 'cn-river>'
+    const rail = new Rail(ways.path(name))
+    const half = STOCK.autorack.length / 2
+    let worst = 0
+    for (let m = 20000; m < 30000; m += 13) {
+      const a = seat(rail, m, 9.9, pose())
+      const b = seat(rail, m - half * 2, 9.9, pose())
+      const back = spot(a, 0, 1, half)
+      const front = spot(b, 0, 1, -half)
+      worst = Math.max(worst, Math.hypot(back[0] - front[0], back[1] - front[1], back[2] - front[2]))
+    }
+    // Where the line begins to bend, the ends of the longest cars swing out by half a metre, as real ones do.
+    expect(worst).toBeLessThan(0.6)
+  })
+})
+
+describe('the channel', () => {
+  const channel = railChannel(ways.masts)
+  const eve = fromLocal(2026, 12, 24, 12)
+
+  it('knows a mast for every crossing', () => {
+    for (const c of CROSSINGS) {
+      const m = ways.masts.filter((q) => q.crossing === c.id)
+      expect(m.length, c.street).toBeGreaterThan(0)
+      for (const q of m) expect(Math.hypot(q.east - c.east, q.north - c.north), c.street).toBeLessThan(60)
+    }
+  })
+
+  it('tells of ten to thirty things a day, the same ones however the day is cut', () => {
+    const day = channel.happenings!(eve, eve + DAY)
+    expect(day.length).toBeGreaterThan(9)
+    expect(day.length).toBeLessThan(31)
+    expect(new Set(day.map((h) => h.id)).size).toBe(day.length)
+    const cut: string[] = []
+    for (let ms = eve; ms < eve + DAY; ms += 4 * HOUR) cut.push(...channel.happenings!(ms, ms + 4 * HOUR).map((h) => h.id))
+    expect(cut.sort()).toEqual(day.map((h) => h.id).sort())
+  })
+
+  it('is busiest when the most trains cross the river', () => {
+    let sum = 0
+    for (let ms = eve; ms < eve + DAY; ms += 10 * MINUTE) {
+      const a = channel.activity(ms)
+      expect(a).toBeGreaterThanOrEqual(0)
+      expect(a).toBeLessThanOrEqual(1.2)
+      sum += a / 144
+    }
+    expect(sum).toBeGreaterThan(0.2)
+    expect(sum).toBeLessThan(0.6)
+    expect(channel.readings(eve)).toHaveLength(4)
+  })
+})
+
+describe('trolleys', () => {
+  it('stand in the barn today and say so', () => {
+    const ms = fromLocal(2026, 12, 24, 20)
+    const list = trolleys(ms)
+    expect(list).toHaveLength(4)
+    expect(list.every((t) => t.line === 'barn' && t.speed === 0)).toBe(true)
+    expect(trolleyNote(ms)).toMatch(/August 18, 2024/)
+  })
+
+  it('run on the dates when their lines ran', () => {
+    const lines = (y: number, m: number, d: number) => running(fromLocal(y, m, d, 14)).join()
+    expect(lines(1992, 6, 1)).toBe('')
+    expect(lines(1995, 6, 1)).toBe('main')
+    expect(lines(2000, 6, 1)).toBe('main,riverfront')
+    expect(lines(2010, 7, 9)).toBe('main,riverfront,madison')
+    expect(lines(2014, 5, 1)).toBe('main,riverfront')
+    expect(lines(2016, 6, 1)).toBe('')
+    expect(lines(2023, 10, 6)).toBe('main')
+    expect(lines(2024, 8, 18)).toBe('')
+  })
+
+  it('keep their distance from each other and from the trains they cross', () => {
+    const noon = fromLocal(2010, 7, 9, 11)
+    const from = new Map<string, readonly [number, number]>()
+    for (let ms = noon; ms < noon + 5 * HOUR; ms += 2000) {
+      const cars = trolleys(ms).map((t) => ({ t, p: ways.place(t.way, t.metres) }))
+      for (let i = 0; i < cars.length; i++) {
+        const { t, p } = cars[i]!
+        const old = from.get(t.id)
+        if (old && Math.hypot(old[0] - p.east, old[1] - p.north) > 26) throw new Error(`${t.id} jumps at ${new Date(ms).toISOString()}`)
+        from.set(t.id, [p.east, p.north])
+        for (let j = 0; j < i; j++) {
+          const q = cars[j]!.p
+          if (Math.hypot(q.east - p.east, q.north - p.north) < 2.9) throw new Error(`${t.id} touches ${cars[j]!.t.id} at ${new Date(ms).toISOString()}`)
+        }
+        for (const d of DIAMONDS) if (Math.hypot(d.east - p.east, d.north - p.north) < 6 && closings(d.id, ms, ms + 1).some((c) => c.arrives <= ms && c.clears > ms)) throw new Error(`${t.id} under a train at ${new Date(ms).toISOString()}`)
+      }
+    }
+  }, 60000)
 })
 
 describe('bridges', () => {

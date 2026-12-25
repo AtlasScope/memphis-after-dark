@@ -271,6 +271,8 @@ def terrace(b, fine):
     b.box((-20.9, 4.15, -3.0), (4.6, 0.24, 40.0), **pale)
     glass = b.glazing(2.5, 3.6, 2.4, 3.4, mull=(1.2, 0), mirror=0.2, blinds=0.1, level=0.016, cool=0.1, use=SCHOOL, frame=(46, 46, 48), glass=(26, 30, 32), shop=True)
     face(b, (-19.0, 22.6), (-19.0, -13.0), 0.0, 3.9, part=glass, rows=1, color=(120, 120, 118), mat=PAINT)
+    for v, p, q in ((-13.0, -19.0, -15.0), (22.6, -15.0, -19.0)):
+        face(b, (p, v), (q, v), -0.5, 4.03, color=(120, 120, 118), mat=PAINT)
     for v in np.arange(-16.4, 23, 4.9):
         b.lathe([(0.09, 0.0), (0.09, 4.04)], (-22.9, 0, -v), sides=8, **pale)
     # Stair in a quarter turn beside the south court.
@@ -333,7 +335,11 @@ def footbridge(b, fine):
     s0, s1, n, half = 1.6, 59.4, 20, 1.55
     deck = lambda s: 82.24 + 0.0035 * s - GROUND
     quad(b, [at(-1.0, half - 0.1, deck(0)), at(length + 0.6, half - 0.1, deck(length)), at(length + 0.6, -half + 0.1, deck(length)), at(-1.0, -half + 0.1, deck(0))], uv=[(0, 0), (length, 0), (length, 3), (0, 3)], color=(164, 160, 150), mat=CONCRETE)
-    quad(b, [at(s0, -half, deck(0) - 0.3), at(s1, -half, deck(length) - 0.3), at(s1, half, deck(length) - 0.3), at(s0, half, deck(0) - 0.3)], color=(86, 98, 90), mat=PAINT, ao=0.6)
+    quad(b, [at(-1.0, -half, deck(0) - 0.3), at(length + 0.6, -half, deck(length) - 0.3), at(length + 0.6, half, deck(length) - 0.3), at(-1.0, half, deck(0) - 0.3)], color=(86, 98, 90), mat=PAINT, ao=0.6)
+    for x0, x1 in ((-1.0, s0), (s1, length + 0.6)):  # the slab shows its sides where the trusses end
+        for d in (-half + 0.1, half - 0.1):
+            q = [at(x0, d, deck(x0) - 0.3), at(x1, d, deck(x1) - 0.3), at(x1, d, deck(x1)), at(x0, d, deck(x0))]
+            quad(b, q if d > 0 else q[::-1], color=(150, 146, 138), mat=CONCRETE)
     ss = np.linspace(s0, s1, n + 1)
     for d in (-half, half):
         for y, w_, h in ((-0.12, 0.22, 0.36), (3.1, 0.2, 0.24)):

@@ -231,7 +231,9 @@ export class Fleet {
     this.sphere[k * 4] = p.x + e * c - z * q
     this.sphere[k * 4 + 1] = p.y + this.spans[s + 3]! * scale
     this.sphere[k * 4 + 2] = p.z + e * q + z * c
-    this.sphere[k * 4 + 3] = this.spans[s + 5]! * scale
+    // Pitch and roll turn that middle about the origin: a flag that hangs down is no longer where the cloth was modelled.
+    const swing = (Math.abs(p.pitch ?? 0) + Math.abs(p.roll ?? 0)) * Math.hypot(this.spans[s + 2]!, this.spans[s + 3]!, this.spans[s + 4]!)
+    this.sphere[k * 4 + 3] = (this.spans[s + 5]! + swing) * scale
   }
 
   end(): void {

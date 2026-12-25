@@ -7,19 +7,40 @@ function spread(out: readonly Float32Array[], x: Float32Array, at: number, gain:
   addLoop(out[1]!, x, at, gain * Math.sin(a))
 }
 
-/** Field and tree crickets: bright little pulses in groups, every insect at its own steady rate. */
+/**
+ * Field crickets in the grass: bright little pulses in groups, every insect at its own steady rate. And in the bushes the
+ * narrow-winged tree cricket, the one on record around Memphis: a soft trill that stops for a breath every few seconds.
+ */
 export function crickets(rate: number): Clip {
   const n = loopSize(11, rate)
   const out = [new Float32Array(n), new Float32Array(n)]
   const r = rng(301)
-  for (let k = 0; k < 15; k++) {
-    const tree = k % 3 === 0
-    const f = tree ? between(r, 2850, 3150) : between(r, 4300, 4900)
+  for (let k = 0; k < 5; k++) {
+    const w = (TAU * between(r, 2520, 2900)) / rate
+    // Seventy strokes of the wing a second, and nothing between two of them.
+    const beat = between(r, 66, 73) / rate
+    const gain = 0.3 * (0.12 + 0.88 * Math.pow(r(), 2.2))
+    const pan = between(r, -1, 1)
+    const from = r() * n
+    let at = 0
+    while (at < n) {
+      const breath = between(r, 0.12, 0.4) * rate
+      const x = new Float32Array(Math.max(1, Math.round(Math.min(n - at, between(r, 1.6, 5) * rate) - breath)))
+      for (let i = 0; i < x.length; i++) {
+        const u = ((i * beat) % 1) / 0.62
+        if (u < 1) x[i] = Math.sin(w * i) * Math.sin(Math.PI * u)
+      }
+      spread(out, edges(x, rate, 0.1, 0.02), from + at, gain, pan)
+      at += x.length + breath
+    }
+  }
+  for (let k = 0; k < 10; k++) {
+    const f = between(r, 4300, 4900)
     const near = Math.pow(r(), 2.2)
-    const chirps = Math.round((tree ? between(r, 1.9, 2.5) : between(r, 2.2, 3.3)) * (n / rate))
-    const pulses = tree ? 7 : 3 + Math.floor(r() * 2)
-    const gap = (tree ? 0.021 : 0.033) * rate
-    const length = Math.round((tree ? 0.013 : 0.018) * rate)
+    const chirps = Math.round(between(r, 2.2, 3.3) * (n / rate))
+    const pulses = 3 + Math.floor(r() * 2)
+    const gap = 0.033 * rate
+    const length = Math.round(0.018 * rate)
     const pan = between(r, -1, 1)
     const from = r() * n
     for (let c = 0; c < chirps; c++) {
@@ -126,6 +147,66 @@ export function combs(rate: number): Clip {
         for (let i = 0; i < tooth.length; i++) tooth[i] = Math.sin(w * i) * Math.exp(-i / (0.0042 * rate)) * (1 - Math.exp(-i / (0.0008 * rate))) * (0.3 + 0.7 * u)
         spread(out, tooth, at + q * gap, 0.08 + 0.92 * near, pan)
       }
+    }
+  }
+  return levelled(rate, out)
+}
+
+/** Fowler's toads on the wet sand, the voice met most often on a warm night around Memphis: a nasal bleat of about two seconds. */
+export function toads(rate: number): Clip {
+  const n = loopSize(11, rate)
+  const out = [new Float32Array(n), new Float32Array(n)]
+  const r = rng(371)
+  const singers = 7
+  for (let k = 0; k < singers; k++) {
+    const near = Math.pow(r(), 1.7)
+    const f = between(r, 1850, 2150)
+    const beat = between(r, 118, 152)
+    const pan = between(r, -1, 1)
+    const calls = k % 3 ? 1 : 2
+    for (let c = 0; c < calls; c++) {
+      const length = between(r, 1.3, 2.5)
+      const x = new Float32Array(Math.round(length * rate))
+      let phase = 0
+      let pulse = 0
+      for (let i = 0; i < x.length; i++) {
+        const t = i / rate
+        // The pitch climbs into the note and sags again before the breath is gone.
+        const bend = 0.93 + 0.07 * Math.min(1, t / 0.25) - 0.035 * (t / length)
+        phase += (TAU * f * bend) / rate
+        pulse += (beat * bend) / rate
+        const q = pulse % 1
+        x[i] = (Math.sin(phase) + 0.2 * Math.sin(2 * phase + 0.6)) * Math.exp(-3.4 * q) * (1 - Math.exp(-20 * q)) * Math.min(1, t / 0.14) * Math.min(1, (length - t) / 0.1)
+      }
+      spread(out, x, ((k + 0.8 * r()) / singers + c * between(r, 0.42, 0.58)) * n, 0.1 + 0.9 * near, pan)
+    }
+  }
+  return levelled(rate, out)
+}
+
+/** Cricket frogs at the edge of a pond: two pebbles clicked together, slowly, then faster and faster, then a rest. */
+export function pebbles(rate: number): Clip {
+  const n = loopSize(11, rate)
+  const out = [new Float32Array(n), new Float32Array(n)]
+  const r = rng(381)
+  const singers = 14
+  for (let k = 0; k < singers; k++) {
+    const near = Math.pow(r(), 1.9)
+    const w = (TAU * between(r, 3560, 3820)) / rate
+    const pan = between(r, -1, 1)
+    const clicks = 16 + Math.floor(r() * 14)
+    let at = ((k + r()) / singers) * n
+    for (let c = 0; c < clicks; c++) {
+      const u = c / clicks
+      // Toward the end every click is two or three in one.
+      const grains = 1 + Math.round(2.4 * u)
+      const x = new Float32Array(Math.round((grains * 0.011 + 0.018) * rate))
+      for (let g = 0; g < grains; g++) {
+        const s = Math.round(g * 0.011 * rate)
+        for (let i = 0; s + i < x.length; i++) x[s + i]! += (Math.sin(w * i) + 0.3 * Math.sin(0.62 * w * i)) * Math.exp(-i / (0.0032 * rate)) * (1 - Math.exp(-i / (0.0005 * rate)))
+      }
+      spread(out, edges(x, rate, 0.0002, 0.004), at, (0.08 + 0.92 * near) * (0.55 + 0.45 * Math.sin(Math.PI * Math.sqrt(u))), pan)
+      at += (0.46 - 0.25 * u) * between(r, 0.94, 1.06) * rate
     }
   }
   return levelled(rate, out)

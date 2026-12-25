@@ -36,11 +36,17 @@ BOARD, WALL, GROUND, ROOM, PANEL, PICTURE = range(6)
 GAS = {
     "red": (255, 60, 14), "ruby": (255, 24, 24), "orange": (255, 104, 18), "salmon": (255, 92, 52), "gold": (255, 176, 40), "yellow": (255, 214, 60), "cream": (255, 226, 160),
     "white": (236, 240, 255), "ice": (190, 224, 255), "blue": (44, 84, 255), "sky": (80, 170, 255), "aqua": (60, 240, 232), "green": (36, 255, 92), "lime": (160, 255, 40),
-    "pink": (255, 70, 140), "rose": (255, 120, 170), "violet": (140, 60, 255), "lilac": (190, 140, 255), "bulb": (255, 190, 104), "led": (235, 242, 255),
+    "pink": (255, 70, 140), "rose": (255, 120, 170), "violet": (140, 60, 255), "lilac": (190, 140, 255), "bulb": (255, 197, 120), "led": (235, 242, 255),
     "magenta": (255, 30, 170), "peri": (104, 112, 255), "pool": (86, 196, 255), "amber": (255, 136, 32), "mint": (84, 255, 126), "clear": (255, 250, 236),
 }
 NAMES = list(GAS)
 FLUX = 170.0  # lumens per metre of tube, for a colour whose strongest channel is 1
+# How much of the calculated light a wall shows. Photographs of 2010 and 2016 have dark walls beside the signs: old gas,
+# dusty glass and dimmed blue tubes give less than new ones.
+WALLS = np.array([0.5, 0.45, 0.32])
+# The pavement tells another story: below the band box it is as violet in 2016 as the street lamps make it amber. That takes
+# what makers print for new glass, 200 to 1000 lumens a metre by colour, and here the figure for the street itself.
+PAVING = 3.5
 REST = 0.4  # share of a sign's light that falls farther away than the patches drawn here reach: left to the light map
 
 
@@ -67,6 +73,7 @@ class Sign:
         Sign.all.append(self)
         self.tubes, self.faces, self.lamps = [], [], []
         self.floor = None  # height of the pavement below
+        self.wall = 1.0  # how strongly the wall beside it is lit, where a photograph shows it
 
     def tube(self, pts, color, r=0.0075, prog=STEADY, phase=0, face=None):
         """pts: scene points. A single point is a bulb."""
@@ -380,8 +387,9 @@ def hangers(fr, s, y0, w, h, gap=0.25, arms=(0.12, 0.92), guys=True, color=(58, 
 
 
 # Light on boards, walls and pavement ---------------------------------------------------
-def pieces(sign, step=0.12, face=None, hidden=True):
-    """The tubes of a sign as short pieces: middle, vector, colour flux, program, phase, face."""
+def pieces(sign, step=0.12, face=None, hidden=True, gain=1.0):
+    """The tubes of a sign as short pieces: middle, vector, colour flux, program, phase, face. Without `hidden` only the
+    glass itself, not its lamps and light boxes. gain: how much stronger tubes and boxes are taken than FLUX says."""
     out = [(p, np.zeros(3), flux, STEADY, 0, fc) for p, flux, fc in sign.lamps if hidden and (face is None or fc is face)]
     for p, color, r, prog, phase, fc in sign.tubes:
         if face is not None and fc is not face:
@@ -395,8 +403,8 @@ def pieces(sign, step=0.12, face=None, hidden=True):
         for a, v, l in zip(p[:-1], d, L):
             n = max(1, int(np.ceil(l / step)))
             for k in range(n):
-                out.append((a + v * (k + 0.5) / n, v / n, c * FLUX * l / n * (r / 0.0075), prog, phase, fc))
-    for fc in sign.faces:
+                out.append((a + v * (k + 0.5) / n, v / n, c * gain * FLUX * l / n * (r / 0.0075), prog, phase, fc))
+    for fc in sign.faces if hidden else ():
         if face is not None and fc is not face:
             continue
         for shape, color, kcd, d, prog, phase in fc.lights:
@@ -408,7 +416,7 @@ def pieces(sign, step=0.12, face=None, hidden=True):
                 for j in range(ny):
                     x, y = x0 + (i + 0.5) * (x1 - x0) / nx, y0 + (j + 0.5) * (y1 - y0) / ny
                     if shape.contains(shapely.Point(x, y)):
-                        out.append((fc.at(x, y, 0.06), np.zeros(3), c * kcd * 1000 * np.pi * (x1 - x0) * (y1 - y0) * fc.k[0] * fc.k[1] / nx / ny * 1.3, prog, phase, fc))
+                        out.append((fc.at(x, y, 0.06), np.zeros(3), c * gain * kcd * 1000 * np.pi * (x1 - x0) * (y1 - y0) * fc.k[0] * fc.k[1] / nx / ny * 1.3, prog, phase, fc))
     return out
 
 
@@ -510,20 +518,30 @@ def encode_patch(E):
     return np.clip(E / max(top, 1e-9), 0, 1) ** (1 / 2.2), top
 
 
+def cover(g, nx, ny, x0, y0, res):
+    """A polygon as a picture of how much of each square it covers."""
+    hole = Image.new("L", (nx * 2, ny * 2), 0)
+    h = ImageDraw.Draw(hole)
+    px = lambda r: [((x - x0) / res * 2 - 0.5, (y - y0) / res * 2 - 0.5) for x, y in r.coords]
+    h.polygon(px(g.exterior), fill=255)
+    for q in g.interiors:
+        h.polygon(px(q), fill=0)
+    return hole.resize((nx, ny), Image.BOX)
+
+
 def board_albedo(face, nx, ny, x0, y0, res):
     im = Image.new("RGB", (nx, ny), (0, 0, 0))
     for shape, color in face.painted:
         for g in getattr(shape, "geoms", [shape]):
-            if g.is_empty or g.geom_type != "Polygon":
-                continue
-            hole = Image.new("L", (nx * 2, ny * 2), 0)
-            h = ImageDraw.Draw(hole)
-            px = lambda r: [((x - x0) / res * 2 - 0.5, (y - y0) / res * 2 - 0.5) for x, y in r.coords]
-            h.polygon(px(g.exterior), fill=255)
-            for q in g.interiors:
-                h.polygon(px(q), fill=0)
-            im.paste(tuple(int(c) for c in color), (0, 0, nx, ny), hole.resize((nx, ny), Image.BOX))
+            if not g.is_empty and g.geom_type == "Polygon":
+                im.paste(tuple(int(c) for c in color), (0, 0, nx, ny), cover(g, nx, ny, x0, y0, res))
     return linear(np.asarray(im, float))
+
+
+def boxed(color, kcd):
+    """What a light box gives off, kcd/m2."""
+    c = linear(color) if not isinstance(color, str) else gas(color)
+    return c / max(float(c @ [0.2126, 0.7152, 0.0722]), 1e-3) * kcd
 
 
 def bake_board(face, atlas, sheets, res=0.025):
@@ -576,29 +594,37 @@ def bake_picture(face, atlas, sheets, res=0.08):
     Drawn in place of the tubes in the distance, mirrored on wet asphalt and seen in the windows across the street.
     """
     src = pieces(face.sign, 0.04, face, hidden=False)
-    if not src:
+    panels = [(g, boxed(color, kcd), circuit(face, prog, phase)) for shape, color, kcd, _, prog, phase in face.lights for g in getattr(shape, "geoms", [shape])]
+    if not src and not panels:
         return
-    P = np.array([q[0] for q in src]) - face.corner
+    P = np.array([q[0] for q in src]).reshape(-1, 3) - face.corner
     lx, ly = P @ face.right / face.k[0], P @ face.up / face.k[1]
+    ends = np.array([g.bounds for g, _, _ in panels]).reshape(-1, 2)
+    ax, ay = np.concatenate([lx, ends[:, 0]]), np.concatenate([ly, ends[:, 1]])
     pad = 0.24
-    x0, y0, x1, y1 = lx.min() - pad, ly.min() - pad, lx.max() + pad, ly.max() + pad
+    x0, y0, x1, y1 = ax.min() - pad, ay.min() - pad, ax.max() + pad, ay.max() + pad
     nx, ny = int(np.ceil((x1 - x0) / res)) + 1, int(np.ceil((y1 - y0) / res)) + 1
     groups = {}
     for k, q in enumerate(src):
         groups.setdefault(circuit(face, q[3], q[4]), []).append(k)
+    for _, _, own in panels:
+        groups.setdefault(own, [])
     from scipy.ndimage import gaussian_filter
 
     for (prog, phase), ks in groups.items():
         img = np.zeros((ny, nx, 3))
-        ks = np.array(ks)
+        ks = np.array(ks, int)
         mean = np.array([{CHASE: 0.4, SPELL: 0.6 if (prog, phase) == (STEADY, 0) else 1.0, CLIMB: 0.6, TWINKLE: 0.7}.get(src[k][3], 1.0) for k in ks])
         fx, fy = (lx[ks] - x0) / res, (ly[ks] - y0) / res
         i, j = np.floor(fx).astype(int), np.floor(fy).astype(int)
         # A glowing cylinder sends 1 / pi^2 of its flux straight ahead.
-        F = np.array([src[k][2] for k in ks]) * mean[:, None] / np.pi ** 2 / (res * res * face.k[0] * face.k[1]) / 1000
+        F = np.array([src[k][2] for k in ks]).reshape(-1, 3) * mean[:, None] / np.pi ** 2 / (res * res * face.k[0] * face.k[1]) / 1000
         for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1)):
             w = np.abs(1 - di - (fx - i)) * np.abs(1 - dj - (fy - j))
             np.add.at(img, (np.clip(j + dj, 0, ny - 1), np.clip(i + di, 0, nx - 1)), F * w[:, None])
+        for g, light, own in panels:
+            if own == (prog, phase) and g.geom_type == "Polygon":
+                img += (np.asarray(cover(g, nx, ny, x0, y0, res), float) / 255)[..., None] * light
         img = np.stack([gaussian_filter(img[..., c], 0.85) for c in range(3)], -1)
         img[[0, -1]] = 0
         img[:, [0, -1]] = 0
@@ -646,8 +672,8 @@ def bake_wall(sign, atlas, sheets, res=0.22, reach=5.5):
         pts = w0 + gx.reshape(-1, 1) * fr.right + gy.reshape(-1, 1) * np.array([0, 1.0, 0]) + fr.face * 0.02
         E = light_at(pts, np.tile(fr.face, (len(pts), 1)), src).reshape(ny, nx, 3)
         fade = np.minimum(1, np.minimum.reduce([np.where(s0 > 0, (gx - s0) / 1.2, 1), np.where(s1 < fr.length, (s1 - gx) / 1.2, 1), np.where(v1 < y1, (v1 - gy) / 1.2, 1), np.where(v0 > y0, (gy - v0) / 1.2, 1)]))
-        E *= np.clip(fade, 0, 1)[..., None]
-        if E.max() < 4:
+        E *= np.clip(fade, 0, 1)[..., None] * WALLS * sign.wall
+        if E.max() < 3:
             continue
         img, top = encode_patch(E / 1000)
         at = atlas.put(img)
@@ -672,13 +698,32 @@ def bake_wall(sign, atlas, sheets, res=0.22, reach=5.5):
             sheets.add(pos, uv, t, WALL, sign.index, STEADY, 0, a * top, ex, fr.face)
 
 
-def bake_floor(sign, atlas, sheets, floor, reach=5.5, res=0.3, cell=2.0):
+def behind(mid, e, n):
+    """Whether a house stands between a lamp and points of the ground."""
+    if not HOUSES:
+        rings = [s["ring"] for key, s in kit.SITE.items() if s.get("roof") and key not in OPEN]
+        HOUSES.append(shapely.union_all([shapely.Polygon(r).buffer(-0.45) for r in rings]))
+        shapely.prepare(HOUSES[0])
+    if HOUSES[0].contains(shapely.Point(mid[0], -mid[2])):  # a lamp under the eaves
+        return np.zeros(np.shape(e), bool)
+    p = np.stack([np.ravel(e), np.ravel(n)], 1)
+    a = np.broadcast_to([mid[0], -mid[2]], p.shape)
+    return shapely.intersects(HOUSES[0], shapely.linestrings(np.stack([a, p], 1))).reshape(np.shape(e))
+
+
+HOUSES = []
+OPEN = ("marquee", "lansky_terrace", "alfreds_patio", "tin_roof_yard")  # roofs and decks that one can walk under
+
+
+def bake_floor(sign, atlas, sheets, floor, reach=7.0, res=0.35, cell=2.2):
     """The same on the pavement and the street. floor(e, n) gives the height of the paving."""
-    src = pieces(sign, 0.4)
+    src = pieces(sign, 0.4, gain=PAVING)
     if not src:
         return None
     P = np.array([s[0] for s in src])
     mid = P.mean(0)
+    if sign.floor is not None and sign.floor - float(floor(np.array([mid[0]]), np.array([-mid[2]]))[0]) > 1.5:
+        return mid  # it hangs over a deck
     x0, x1 = P[:, 0].min() - reach, P[:, 0].max() + reach
     z0, z1 = P[:, 2].min() - reach, P[:, 2].max() + reach
     nx, nz = int((x1 - x0) / res) + 1, int((z1 - z0) / res) + 1
@@ -687,7 +732,7 @@ def bake_floor(sign, atlas, sheets, floor, reach=5.5, res=0.3, cell=2.0):
     pts = np.stack([gx, y, gz], -1).reshape(-1, 3)
     E = light_at(pts, np.tile([0.0, 1.0, 0.0], (len(pts), 1)), src).reshape(nz, nx, 3)
     r = np.sqrt(np.maximum(np.abs(gx - (x0 + x1) / 2) / ((x1 - x0) / 2), 0) ** 4 + np.maximum(np.abs(gz - (z0 + z1) / 2) / ((z1 - z0) / 2), 0) ** 4)
-    E *= np.clip((1 - r) / 0.35, 0, 1)[..., None]
+    E *= (np.clip((1 - r) / 0.35, 0, 1) * ~behind(mid, gx, -gz))[..., None]
     if E.max() < 3:
         return mid
     img, top = encode_patch(E / 1000)
@@ -719,8 +764,8 @@ def rooms(sheets, index):
 
 # What a shop window of each kind gives off on average, kcd/m2: the rooms of src/world/Neon.ts, seen from the pavement
 SPILL = {
-    "bar": (0.0020, 0.0011, 0.0005), "club": (0.0013, 0.0007, 0.0009), "stage": (0.0014, 0.0006, 0.0012), "shop": (0.0061, 0.0046, 0.0029), "diner": (0.0040, 0.0026, 0.0014),
-    "kitchen": (0.0051, 0.0049, 0.0044), "candy": (0.0068, 0.0046, 0.0044), "blue": (0.0003, 0.0006, 0.0013), "museum": (0.0027, 0.0020, 0.0013),
+    "bar": (0.0015, 0.0008, 0.0004), "club": (0.0013, 0.0007, 0.0009), "stage": (0.0014, 0.0006, 0.0012), "shop": (0.0037, 0.0028, 0.0017), "diner": (0.0021, 0.0012, 0.0006),
+    "kitchen": (0.0029, 0.0028, 0.0025), "candy": (0.0036, 0.0025, 0.0023), "blue": (0.0003, 0.0006, 0.0013), "museum": (0.0017, 0.0013, 0.0008),
 }
 
 
@@ -877,12 +922,11 @@ def publish(floor, extra_lamps=()):
                 bake_board(f, atlas, sheets)
                 bake_picture(f, atlas, sheets)
             for shape, color, kcd, d, prog, phase in f.lights:
-                c = linear(color) if not isinstance(color, str) else gas(color)
                 for g in getattr(shape, "geoms", [shape]):
-                    add_shape(sheets, f, g, lambda x, y: (x, y), PANEL, prog, phase, c / max(float(c @ [0.2126, 0.7152, 0.0722]), 1e-3) * kcd, d)
+                    add_shape(sheets, f, g, lambda x, y: (x, y), PANEL, prog, phase, boxed(color, kcd), d)
         bake_wall(s, atlas, sheets)
         bake_floor(s, atlas, sheets, floor)
-        src = pieces(s, 0.5)
+        src = pieces(s, 0.5, gain=PAVING)
         if src:
             F = np.array([q[2] for q in src])
             P = np.array([q[0] for q in src])

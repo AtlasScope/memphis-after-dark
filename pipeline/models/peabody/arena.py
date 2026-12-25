@@ -188,7 +188,7 @@ def pavilion(S):
         q = round(w * 32) / 32
         for k, (y0, y1) in enumerate(tiers):
             h = round((y1 - y0) * 32) / 32
-            win = pane | dict(bay=q, storey=h, w=q - 0.5, h=h - 0.1, mull=((q - 0.5) / 3, 0.62), level=(0.034, 0.02, 0.012)[k], seed=seed + 0.1 * k)
+            win = pane | dict(bay=q, storey=h, w=q - 0.5, h=h - 0.1, mull=((q - 0.5) / 3, 0.62), level=(0.026, 0.006, 0.0025)[k], seed=seed + 0.1 * k)
             if k == 0:  # white doors under the canopy
                 doors = (1, 5) if bays == 7 else (1, 3)
                 for a, c in ((0, doors[0]), (doors[1], bays)):
@@ -222,7 +222,7 @@ def pavilion(S):
     mids = [(k + 0.5) / 7 for k in range(7)]
     st = sorted({0.0, 1.0, *mids, *[k / 7 for k in range(1, 7)]})
     L = np.linalg.norm(B - A)
-    lit = lambda p: np.where(np.min(np.abs(((p[:, [0, 2]] * [1, -1] - A) @ t / L)[:, None] - mids), 1) < 0.02, 0.05, 0.014) * np.where((p[:, [0, 2]] * [1, -1] - A) @ OUT > -0.5, 1.0, 0.8)
+    lit = lambda p: np.where(np.min(np.abs(((p[:, [0, 2]] * [1, -1] - A) @ t / L)[:, None] - mids), 1) < 0.02, 0.016, 0.0045) * np.where((p[:, [0, 2]] * [1, -1] - A) @ OUT > -0.5, 1.0, 0.8)
     for s0, s1 in zip(st, st[1:]):
         p, q = A + (B - A) * s0, A + (B - A) * s1
         v = [up(q, 16.55), up(p, 16.55), up(p - OUT * 2.4, 16.2), up(q - OUT * 2.4, 16.2)]
@@ -237,7 +237,7 @@ def pavilion(S):
         f.block(s0, s1, y, y + 0.32, 3.7, 0.6, b=b, **iron)
         f.plane(y - 0.005, y, s0, s1, 3.7, **iron)
         v = [f.at(s0 + 0.3, y - 0.02, 0.8), f.at(s1 - 0.3, y - 0.02, 0.8), f.at(s1 - 0.3, y - 0.02, 3.5), f.at(s0 + 0.3, y - 0.02, 3.5)]
-        b.flat(v, [(0, 1, 2, 3)], color=(150, 140, 122), light=0.02)
+        b.flat(v, [(0, 1, 2, 3)], color=(150, 140, 122), light=0.008)
         for s in np.arange(s0 + 1, s1, 2.05):
             for o in (1.4, 3.2):
                 d.box(f.at(s, y - 0.06, o), (0.2, 0.1, 0.2), yaw=f.yaw, color=WARM, mat=LAMP, light=5.0, skip=("+y",))
@@ -414,7 +414,7 @@ def box_office(S):
         p = c + n * (r - 0.66)
         b.box(up(p, 1.55), (0.06, 1.1, 0.8), yaw=yaw, color=(30, 32, 34), mat=GLASS)
         d.box(up(p, 0.92), (0.5, 0.08, 1.1), yaw=yaw, color=(170, 172, 172), mat=METAL)
-        d.box(up(p + n * 0.04, 2.35), (0.05, 0.28, 0.7), yaw=yaw, color=(255, 60, 40), mat=LAMP, light=0.5, prog=WITH_POWER)
+        d.box(up(p + n * 0.04, 2.35), (0.05, 0.28, 0.7), yaw=yaw, color=(255, 60, 40), mat=LIGHTBOX, light=0.5, prog=WITH_POWER)
     bent_text(d, "191 BEALE STREET   MEMPHIS TENNESSEE   FEDEXFORUM BOX OFFICE   TICKETS AND WILL CALL", c, r + 0.05, 178, 3.2, 0.34, "barlow-condensed", spacing=0.12, depth=0.01, color=(255, 60, 24), mat=LAMP, light=0.9, prog=WITH_POWER, curve=2)
     bent_text(b, "BOX OFFICE", c, r + 0.05, 178, 5.05, 0.85, "bebas-neue", spacing=0.3, gap=0.9, depth=0.14, color=(40, 120, 255), mat=SIGN, light=0.8, prog=WITH_POWER, side=(60, 66, 78), curve=3)
 
@@ -465,15 +465,16 @@ def plaza(S):
         if kind == "soil":  # ornamental grass, cut back in spring
             g = Polygon(r).buffer(-0.5)
             x0, y0, x1, y1 = g.bounds
-            for _ in range(int(g.area * 0.7)):
+            for _ in range(int(g.area * 1.3)):
                 p = np.array([rng.uniform(x0, x1), rng.uniform(y0, y1)])
                 if g.contains(shapely.Point(p)):
-                    h, w = rng.uniform(0.6, 1.1), rng.uniform(0.35, 0.6)
+                    h, w = rng.uniform(0.6, 1.1), rng.uniform(0.3, 0.55)
                     y = float(S.ground([p])[0]) + 0.1
-                    a = rng.uniform(0, np.pi)
-                    for e in (a, a + np.pi / 2):
-                        o = np.array([np.cos(e), np.sin(e)]) * w
-                        d.flat([up(p - o * 0.4, y), up(p + o * 0.4, y), up(p + o, y + h), up(p - o, y + h)], [(0, 1, 2, 3), (3, 2, 1, 0)], color=(142, 116, 78), mat=PLANTING)
+                    for a in rng.uniform(0, 2 * np.pi, 16):
+                        o, side = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)]) * 0.035
+                        r, k = np.sqrt(rng.random()), rng.uniform(0.7, 1.15)
+                        foot, bend, tip = p + o * 0.1 * r, p + o * w * 0.45 * r, p + o * w * r
+                        d.flat([up(foot - side, y), up(foot + side, y), up(bend + side, y + h * 0.7), up(tip, y + h * (1.05 - 0.35 * r)), up(bend - side, y + h * 0.7)], [(0, 1, 2, 4), (2, 3, 4), (4, 2, 1, 0), (4, 3, 2)], color=(136 * k, 112 * k, 76 * k), mat=PLANTING)
     # Brick walls with rounded ends, steps and handrails between them
     along = np.array([-0.3814, -0.9244])
     for row, start, n, gap, tread, length in ((0, np.array([-105.9, 67.6]), 5, 8.15, 0.42, 5.2), (1, np.array([-74.6, 64.3]), 5, 8.3, 0.36, 3.7)):
@@ -507,25 +508,43 @@ def plaza(S):
                 p0, p1 = m2 + OUT * (half + 0.5), m2 - OUT * (half + 0.4)
                 h0, h1 = S.ground([p0, p1]) + 0.95
                 d.tube([up(p0, h0 - 0.9), up(p0, h0), up(p1, h1), up(p1, h1 - 0.9)], 0.035, sides=5, color=(170, 172, 172), mat=METAL)
-    # Lanterns with yellow and blue glass, one beside every wall
-    posts = [(np.array([-109.4, 69.2]) + along * 8.15 * k, k) for k in range(4)] + [(np.array([-71.2, 63.4]) + along * 8.3 * k, k + 1) for k in range(5)] + [(np.array([-99.0, 66.0]) + along * 8.15 * k, k + 1) for k in range(4)]
+    # Lanterns with yellow and blue glass at both ends of every wall; places and height from the lidar
+    posts = [(np.array(p) + along * step * k, k + j) for p, step, n, j in (((-106.4, 69.8), 8.15, 4, 0), ((-99.9, 67.2), 8.15, 4, 1), ((-76.4, 65.8), 8.3, 5, 0), ((-71.2, 63.4), 8.3, 5, 1)) for k in range(n)]
     for p, k in posts:
         y = float(S.ground([p])[0])
         glass = (255, 196, 40) if k % 2 == 0 else (30, 170, 235)
-        b.tube([up(p, y - 0.2), up(p, y + 6.0)], [0.1, 0.07], sides=6, color=(172, 174, 174), mat=PAINT)
-        b.lathe([(0.12, 0), (0.24, 0.12), (0.24, 0.75), (0.14, 0.85)], center=up(p, y + 5.95), sides=8, color=glass, mat=LAMP, light=2.4)
-        b.lathe([(0.24, 0), (0.62, 0.02), (0.6, 0.06), (0.1, 0.16), (0.0, 0.17)], center=up(p, y + 6.55), sides=10, color=glass, mat=LAMP, light=0.8)
-        d.box(up(p + OUT * 0.35, y + 5.1), (0.4, 0.55, 0.4), yaw=0.4, color=(30, 31, 33), mat=PAINT)
+        b.tube([up(p, y - 0.2), up(p, y + 4.4)], [0.09, 0.07], sides=6, color=(172, 174, 174), mat=PAINT)
+        b.lathe([(0.12, 0), (0.22, 0.1), (0.22, 0.6), (0.14, 0.68)], center=up(p, y + 4.36), sides=8, color=glass, mat=LIGHTBOX, light=2.4)
+        b.lathe([(0.22, 0), (0.6, 0.02), (0.58, 0.06), (0.1, 0.15), (0.0, 0.16)], center=up(p, y + 4.9), sides=10, color=glass, mat=LIGHTBOX, light=0.3)
+        d.box(up(p + OUT * 0.33, y + 3.7), (0.36, 0.5, 0.36), yaw=0.4, color=(30, 31, 33), mat=PAINT)
         o = along * 0.12
-        d.flat([up(p + o, y + 3.2), up(p + o * 7, y + 3.2), up(p + o * 7, y + 5.0), up(p + o, y + 5.0)], [(0, 1, 2, 3), (3, 2, 1, 0)], color=(58, 78, 120))
-    # Round bollards along the kerbs
+        d.flat([up(p + o, y + 2.3), up(p + o * 7, y + 2.3), up(p + o * 7, y + 4.0), up(p + o, y + 4.0)], [(0, 1, 2, 3), (3, 2, 1, 0)], color=(58, 78, 120))
+    # Seven flags along Beale Street: poles from the lidar, cloths as far as a photograph of 2014 shows them
+    ink, white, sea = (26, 30, 44), (206, 208, 206), (34, 52, 96)
+    state = lambda s, t: sea if s > 0.93 or np.hypot(1.5 * (s - 0.48), t - 0.5) < 0.3 else white if s > 0.86 else (150, 26, 40)
+    county = lambda s, t: (206, 160, 50) if np.hypot(1.5 * (s - 0.5), t - 0.42) < 0.2 else sea if np.hypot(1.5 * (s - 0.5), t - 0.6) < 0.27 else white
+    club = lambda s, t: ink if abs(1.5 * (s - 0.5)) + abs(t - 0.5) < 0.34 else white
+    masts = [np.array([-102.8 + 3.2 * k, 74.1]) for k in range(7)]
+    for p, cloth in zip(masts, (None, club, lambda s, t: sea, club, state, lambda s, t: (24, 62, 52), county)):
+        y = float(S.ground([p])[0])
+        mast(d, p, y - 0.2, y + 8.2, 0.065, color=(188, 190, 190))
+        d.lathe([(0.0, 0), (0.09, 0.05), (0.09, 0.12), (0.0, 0.18)], center=up(p, y + 8.18), sides=7, color=(28, 28, 30), mat=METAL)
+        flag(d, p, y + 7.9, 1.8, 1.15, heading=0.9, paint=cloth)
+    # Round bollards along the kerbs: big basketballs towards the boulevard, as seen in 2022, slim posts towards Beale Street
     line = shapely.LineString([(-132.9, 29.4), (-120.5, 66.6), (-118.4, 72.6), (-114.0, 74.2), (-108.0, 74.4), (-58.0, 75.0)])
     for s in np.arange(0, line.length, 2.3):
         p = np.array(line.interpolate(s).coords[0])
         y = float(S.ground([p])[0])
         if s < 57:
-            d.lathe([(0.0, 0), (0.3, 0.06), (0.42, 0.36), (0.3, 0.66), (0.0, 0.76)], center=up(p, y), sides=9, color=(74, 74, 76), mat=CONCRETE)
-        else:
+            r, c = 0.42, up(p, y + 0.38)
+            a = np.linspace(-1.2, np.pi / 2, 7)
+            d.lathe([(r * np.cos(e), r * np.sin(e)) for e in a], center=c, sides=12, color=(152, 76, 38), mat=PAINT)
+            spin = rng.uniform(0, np.pi)
+            for t, w in ((spin, 0.0), (spin + np.pi / 2, 0.0), (0.0, None)):  # its seams
+                e = np.linspace(0, 2 * np.pi, 17)
+                ring_ = [(c[0] + (r + 0.002) * np.cos(q) * np.cos(t), c[1] + (r + 0.002) * np.sin(q), c[2] + (r + 0.002) * np.cos(q) * np.sin(t)) if w is not None else (c[0] + (r + 0.002) * np.cos(q), c[1], c[2] + (r + 0.002) * np.sin(q)) for q in e]
+                d.tube(ring_, 0.011, sides=3, color=(26, 22, 20), mat=PAINT, caps=False)
+        elif min(np.linalg.norm(p - q) for q in masts) > 0.7:
             d.lathe([(0.11, 0), (0.11, 0.9), (0.0, 0.98)], center=up(p, y), sides=7, color=(34, 35, 37), mat=PAINT)
     for p in ((-88.0, 61.0), (-91.4, 53.0), (-94.8, 45.0), (-85.4, 55.8), (-88.6, 47.2)):  # picnic tables
         y = float(S.ground([p])[0]) + 0.06
@@ -533,7 +552,12 @@ def plaza(S):
         for o in (-0.7, 0.7):
             q = np.asarray(p) + np.array([np.sin(0.4), np.cos(0.4)]) * o
             d.box(up(q, y + 0.44), (1.8, 0.05, 0.28), yaw=0.4, color=(40, 42, 44), mat=PAINT)
-        d.box(up(p, y + 0.36), (0.1, 0.72, 1.3), yaw=0.4, color=(40, 42, 44), mat=PAINT, skip=("+y", "-y"))
+        along_, across = np.array([np.cos(0.4), -np.sin(0.4)]), np.array([np.sin(0.4), np.cos(0.4)])
+        for o in (-0.62, 0.62):  # splayed legs and the bar that carries the benches
+            m = np.asarray(p) + along_ * o
+            d.beam(up(m - across * 0.8, y + 0.4), up(m + across * 0.8, y + 0.4), 0.05, 0.07, color=(40, 42, 44), mat=PAINT)
+            for s in (-1, 1):
+                d.beam(up(m + across * s * 0.62, y), up(m + across * s * 0.2, y + 0.72), 0.05, 0.07, color=(40, 42, 44), mat=PAINT)
 
 
 def smooth(points, step=3.0):
@@ -791,7 +815,7 @@ def rock_n_soul():
         g = S.face((c[0] - 1.9, c[1]), (c[0] + 1.9, c[1])) if e > 0 else S.face((c[0] + 1.9, c[1]), (c[0] - 1.9, c[1]))
         g.disc(1.9, 12.2, 1.85, 0.14, color=(24, 22, 26), mat=PAINT)
         for r, col, kcd in ((1.78, (255, 70, 36), 1.8), (1.52, (255, 190, 60), 1.4)):
-            d.tube([g.at(1.9 + r * np.cos(a), 12.2 + r * np.sin(a), 0.2) for a in np.linspace(0, 2 * np.pi, 29)], 0.035, sides=5, color=col, mat=LAMP, light=kcd, prog=WITH_POWER)
+            d.tube([g.at(1.9 + r * np.cos(a), 12.2 + r * np.sin(a), 0.2) for a in np.linspace(0, 2 * np.pi, 29)], 0.035, sides=5, color=col, mat=LIGHTBOX, light=kcd, prog=WITH_POWER)
         g.text(1.9, 12.45, "ROCK 'N'", 0.52, 0.16, d, font="righteous", depth=0.05, color=(255, 236, 200), mat=LAMP, light=0.9, prog=WITH_POWER)
         g.text(1.9, 11.6, "SOUL", 0.72, 0.16, d, font="righteous", depth=0.05, color=(90, 200, 255), mat=LAMP, light=0.9, prog=WITH_POWER)
         g.text(1.9, 11.05, "MUSEUM", 0.28, 0.16, d, font="righteous", depth=0.04, color=(255, 236, 200), mat=LAMP, light=0.7, prog=WITH_POWER)

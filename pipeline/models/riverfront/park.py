@@ -70,8 +70,9 @@ def kiosk(b, fine):
     for i in range(len(out)):
         j = (i + 1) % len(out)
         quad(b, [up(out[i], y + 2.5), up(out[j], y + 2.5), up(top[j], y + 3.75), up(top[i], y + 3.75)], uv=[(0, 0), (3, 0), (3, 1.9), (0, 1.9)], color=(112, 128, 142), mat=CORRUGATED)
-        quad(b, [up(out[j], y + 2.42), up(out[i], y + 2.42), up(top[i], y + 2.6), up(top[j], y + 2.6)], color=(150, 146, 138), mat=PAINT, ao=0.5)
         quad(b, [up(out[i], y + 2.42), up(out[j], y + 2.42), up(out[j], y + 2.5), up(out[i], y + 2.5)], color=(96, 106, 118), mat=PAINT)
+    under(b, skirt, y + 2.42, color=(150, 146, 138), mat=PAINT, ao=0.5)
+    floor(b, whole.union(Polygon(top).buffer(0)), y + 3.6, color=(112, 128, 142), mat=PAINT, ao=0.7)  # closes the cleft between the lobes
     for ring, h in ((west, 3.95), (east, 4.45)):
         flat_roof(b, ring, y + h - 0.3, parapet=0.3, thick=0.25, color=(224, 224, 218), wall=(150, 116, 92), wall_mat=METAL, coping=(168, 124, 96))
         walls(b, ring, y + 3.4, y + h, color=(150, 116, 92), mat=METAL)
@@ -147,7 +148,7 @@ def flags(b, fine):
         t = (c - a) / np.linalg.norm(c - a)
         o = np.array([-t[1], t[0]]) * -0.2  # outside lies to the right of the walk from north to south
         b.wall((p[0] + o[0], -(p[1] + o[1])), (q[0] + o[0], -(q[1] + o[1])), Y(69.2), y + 0.62, color=(148, 124, 100), mat=CONCRETE)
-        b.wall((q[0] - o[0], -(q[1] - o[1])), (p[0] - o[0], -(p[1] - o[1])), y - 0.3, y + 0.62, color=(148, 124, 100), mat=CONCRETE)
+        b.wall((q[0] - o[0], -(q[1] - o[1])), (p[0] - o[0], -(p[1] - o[1])), Y(69.2), y + 0.62, color=(148, 124, 100), mat=CONCRETE)
         b.beam(up(a, y + 0.66), up(c, y + 0.66), 0.5, 0.1, color=(172, 150, 122), mat=CONCRETE)
     stairs(b, (67.2, -91.0), (69.4, -82.6), Y(70.9), y, 2.0, color=(128, 104, 84), mat=CONCRETE)
     for s in (-1.2, 1.2):
@@ -190,13 +191,13 @@ def landing(b, fine):
     link = [(216.6, 591.8), (221.6, 594.4), (229.0, 582.0), (233.8, 571.6), (222.4, 566.0), (214.4, 580.6)]
     walls(b, link, g - 1.5, Y(80.0), part=glass, margin=1.0, **wall)
     flat_roof(b, link, Y(79.6), parapet=0.4, color=(134, 134, 126), wall=(168, 146, 118), wall_mat=CONCRETE, coping=PALE)
-    for low, hi in (([(233.6, 600.4), (220.6, 621.8)], [(222.4, 594.6), (206.2, 626.2)]), ([(238.2, 590.6), (231.4, 575.4)], [(225.4, 588.4), (228.8, 574.4)])):
+    for low, hi in (([(233.6, 600.4), (220.6, 621.8)], [(222.4, 594.6), (206.2, 626.2)]), ([(231.4, 575.4), (238.2, 590.6)], [(228.8, 574.4), (225.4, 588.4)])):
         a, c = [np.array(p) for p in low]
         d, e = [np.array(p) for p in hi]
         y0, y1 = Y(80.3), Y(84.6)
         quad(b, [up(a, y0), up(c, y0), up(e, y1), up(d, y1)], uv=[(0, 0), (22, 0), (22, 12), (0, 12)], color=(134, 134, 134), mat=CORRUGATED)
         b.wall((a[0], -a[1]), (c[0], -c[1]), g - 3.5, y0, part=wide, margin=0.6, **wall)
-        b.wall((e[0], -e[1]), (d[0], -d[1]), Y(79.0), y1, **wall)
+        b.wall((e[0], -e[1]), (d[0], -d[1]), g - 3, y1, **wall)
         for p, q, yp, yq in ((c, e, y0, y1), (d, a, y1, y0)):
             quad(b, [up(p, g - 3), up(q, g - 3), up(q, yq), up(p, yp)], uv=[(0, 0), (9, 0), (9, 9), (0, 9)], **wall)
         for p, q, yp, yq in ((a, c, y0, y0), (c, e, y0, y1), (e, d, y1, y1), (d, a, y1, y0)):

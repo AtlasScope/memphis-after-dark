@@ -1,7 +1,7 @@
 #include <mad_sky>
 in vec3 vWorld;
 in vec3 vRay;
-flat in vec2 vPower;
+flat in vec3 vPower;
 flat in vec3 vDir;
 uniform float uClipY;
 uniform float uDamp;   // scattering near the water, 1/m
@@ -18,7 +18,8 @@ void main() {
   float damp = 0.72 + 0.56 * fbm(vWorld.xz * 0.045 + vec2(uTime * 0.06, 0.0) + vWorld.y * 0.11);
   float chord = 1.7725 * sigma / max(vRay.z, sigma / 60.0 + 0.02);
   float lum = vPower.x / (r * r + 9.0) * uDamp * damp * phase * chord * exp(-vRay.y * vRay.y);
-  lum *= exp(-r * uDamp * 2.0);
+  // It loses itself toward its end, in the glare of the thing it lights.
+  lum *= exp(-r * uDamp * 2.0) * (1.0 - smoothstep(0.78, 1.0, r / vPower.z));
   lum *= exp(-distance(vWorld, uCam) * (uHaze.x + uHaze.z)) * mix(1.0, uBelong, uLens.w);
   outColor = vec4(vec3(0.86, 0.95, 1.10) * lum * uExposure, 0.0);
 }

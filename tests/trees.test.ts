@@ -135,6 +135,7 @@ describe('the ground around the viewer', () => {
       const many = table(Array.from({ length: 400 }, (_, i) => [x - 50 + (i % 20) * 9, z - 90 + Math.floor(i / 20) * 9] as [number, number]))
       w.wood(x, z, many.list, 400, many.place, many.records)
       expect(at(w, x, z)[1]).toBeGreaterThan(0.95)
+      expect(w.woodAt(x, z)).toBe(at(w, x, z)[1])
       expect(at(w, x - 60, z)[1]).toBeLessThan(0.55)
       expect(at(w, x, z)[0]).toBeCloseTo(Math.floor(x / 2) * 0.02 - Math.floor(z / 2) * 0.04, 4)
     }
@@ -237,6 +238,35 @@ describe('leaves through the year', () => {
     expect(bloom(3, 28, 'small')).toBeGreaterThan(0.5)
     expect(bloom(7, 15, 'small')).toBeLessThan(-0.4)
     expect(bloom(12, 24, 'small')).toBe(0)
+  })
+})
+
+describe('trees drawn as pictures', () => {
+  it('stand back to front, and those with leaves leave their depth from front to back', () => {
+    const n = 60
+    const records = new Uint32Array(n * 4)
+    const place = new Float32Array(records.buffer)
+    for (let i = 0; i < n; i++) {
+      place[i * 4] = (i * 37) % 101
+      records[i * 4 + 3] = i % 3 === 0 ? 1 : 0
+    }
+    const lists = { far: new List(n, 1), solid: new List(n, 1), soft: new List(n, 1) }
+    const box = new Box3(new Vector3(0, 0, -1), new Vector3(101, 20, 1))
+    const tile = { first: 0, count: n, tall: n, box, middle: new Vector3(50, 10, 0), d: 30, n, held: 0, split: 0, side: -1, all: false, season: -1, from: new Vector3() }
+    const identity = Uint32Array.from({ length: n }, (_, i) => i)
+    const trees = new Trees() as unknown as { arrange(t: object, eye: Vector3, may: boolean): boolean; fillMain(): void }
+    Object.assign(trees, { limits: { soft: 1000 }, drawing: { records, place, ...lists }, order: identity.slice(), cores: identity.slice(), keys: new Float64Array(n), seen: [tile], solid: Uint8Array.of(0, 1) })
+    const eye = new Vector3(-30, 2, 0)
+    expect(trees.arrange(tile, eye, true)).toBe(true)
+    trees.fillMain()
+    const where = (l: List) => Array.from(l.data.subarray(0, l.count), (id) => place[id * 4]!)
+    expect(lists.soft.count).toBe(n)
+    expect(where(lists.soft)).toEqual(where(lists.soft).sort((a, b) => b - a))
+    expect(lists.solid.count).toBe(20)
+    expect(where(lists.solid)).toEqual(where(lists.solid).sort((a, b) => a - b))
+    for (let i = 0; i < 20; i++) expect(records[lists.solid.data[i]! * 4 + 3]).toBe(1)
+    // Nothing has moved, so nothing is sorted again.
+    expect(trees.arrange(tile, eye, true)).toBe(false)
   })
 })
 

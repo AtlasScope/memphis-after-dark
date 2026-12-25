@@ -1,4 +1,5 @@
-/** Railways: wheels, joints, bridges, horns and bells. */
+/** Railways: wheels, joints, bridges, horns and bells. And a horse, for its shoes. */
+import { smoothstep } from '../../core/math'
 import { Biquad, Saturator, TAU, add, between, breathe, db, edges, gauss, levelled, loopSize, noiseLoop, rng, spectrum, struck, wander, addLoop, type Clip } from './core'
 
 /** Loaded cars on steel rail at walking-to-running pace. Meant to be sped up and slowed down with the train. */
@@ -297,6 +298,9 @@ function scaleTo(x: Float32Array, peak: number): void {
   for (let i = 0; i < x.length; i++) x[i]! *= peak / p
 }
 
+/** Seconds between two strokes on the gong of a streetcar, as src/city/trolley.ts strikes it. */
+const STROKES = 0.6
+
 /** The foot gong of a streetcar, struck twice. */
 export function gong(rate: number, seed: number): Clip {
   const r = rng(seed)
@@ -314,8 +318,24 @@ export function gong(rate: number, seed: number): Clip {
     const p = r() * TAU
     for (let i = 0; i < one.length; i++) one[i]! += Math.sin(w * i + p) * g * Math.exp(-i / (fall * rate)) * Math.min(1, i / (0.0008 * rate))
   }
-  const x = new Float32Array(Math.round(2.4 * rate))
+  const x = new Float32Array(Math.round((1.9 + STROKES) * rate))
   add(x, one, 0, 1)
-  add(x, one, between(r, 0.24, 0.3) * rate, db(-1.5))
+  add(x, one, STROKES * rate, db(-1.5))
   return struck(rate, [edges(x, rate, 0.0005, 0.3)])
+}
+
+/** An iron shoe on the street: the knock, the hollow hoof behind it, some weight, and the toe that scrapes along. Fore feet sound higher than hind feet. */
+export function hoof(rate: number, seed: number): Clip {
+  const r = rng(seed * 13 + 421)
+  const x = new Float32Array(Math.round(0.2 * rate))
+  const hollow = TAU * (seed % 2 ? 690 : 880) * between(r, 0.96, 1.04)
+  const knock = Biquad.band(rate, 2600, 0.8)
+  const scrape = Biquad.band(rate, 1900, 0.9)
+  for (let i = 0; i < x.length; i++) {
+    const t = i / rate
+    const body = Math.sin(hollow * t) * Math.exp(-t / 0.014) + 0.5 * Math.sin(1.83 * hollow * t + 1) * Math.exp(-t / 0.008) + 0.14 * Math.sin(TAU * 3350 * t) * Math.exp(-t / 0.012) + 0.4 * Math.sin(TAU * 128 * t) * Math.exp(-t / 0.02)
+    x[i] = body * (1 - Math.exp(-t / 0.0004)) + 0.9 * knock.step(gauss(r) * Math.exp(-t / 0.0022)) + 0.1 * scrape.step(gauss(r)) * smoothstep(0.03, 0.05, t) * (1 - smoothstep(0.06, 0.12, t))
+  }
+  // The curve takes the needle off the knock: ears hear the clop, a limiter only sees the needle.
+  return struck(rate, [edges(Biquad.high(rate, 70).run(new Saturator(0.9).run(x)), rate, 0.0002, 0.03)])
 }

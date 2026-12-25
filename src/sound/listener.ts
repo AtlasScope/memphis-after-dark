@@ -1,5 +1,6 @@
 /** Where the listener stands and what the evening is like there. */
 import { crowd } from '../city/beale'
+import { temperatureC } from '../city/power'
 import { clamp, damp, smoothstep } from '../core/math'
 import { dayOfYear, localHour, localParts } from '../core/time'
 import type { Ground } from '../world/ground'
@@ -39,6 +40,8 @@ export interface Here {
   green: number
   /** Sun above the horizon, degrees. */
   sun: number
+  /** Degrees of the air, as the city's own power model has them. */
+  celsius: number
   /** Metres a second. */
   wind: number
   rain: number
@@ -103,6 +106,7 @@ export class Listener {
       under: 0,
       green: 0,
       sun: 0,
+      celsius: 10,
       wind: 3,
       rain: 0,
       snow: 0,
@@ -180,6 +184,7 @@ export class Listener {
     // Only what is needed: a channel may have to count a whole day to say how busy it is.
     h.busy.road = this.ears.activity('road', h.ms)
     h.busy.beale = crowd(h.ms, this.world.ctx.city.levers)
+    h.celsius = temperatureC(h.ms, this.world.ctx.city.levers)
     h.shore = this.shore.ready ? this.shore.edge(h.east, h.north, h.water) : roughEdge(h.east, h.north)
     const over = h.shore.distance < 0
     // High up the exact height of the ground makes no difference, and finding it costs time.

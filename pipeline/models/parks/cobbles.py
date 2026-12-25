@@ -6,15 +6,14 @@ from the lidar of 2017, the overlook's outline from the picture of June 2025, ta
 from .bluff import offset
 from .kit import *
 from .play import stand
+import quay  # noqa: E402
 import quay_walls  # noqa: E402
 
-WALL = (182, 172, 152)
-RAIL = (52, 66, 60)
+WALL, LIP, COPING, STRIP = (150, 141, 125), (164, 156, 141), (158, 150, 135), (150, 143, 130)  # old concrete, streaked by the rain
+ASHLAR, ASHLAR_LOW, ASHLAR_CAP = (128, 128, 125), (146, 145, 141), (168, 165, 158)  # grey stone of the overlook of 2025
+RAIL = (44, 62, 54)
 IRON = (62, 46, 38)
-BOARD = (150, 112, 78)
-RAMP = [(363.3, -15.0), (359.4, -24.1), (354.5, -33.9), (350.6, -42.2), (346.4, -49.0)]
-# The walk of the landing, at the foot of the walls
-WALK = [(215.2, -346.3), (215.9, -334.7), (255.5, -257.4), (257.1, -254.2)], [(270.0, -227.0), (315.0, -130.3), (333.2, -91.2), (342.3, -71.7)]
+BOARD = (134, 100, 72)
 LEVEL = 73.05  # NAVD88, floor of the overlook
 RIM = (335.9, -113.3), 9.6  # centre and radius of its outer edge
 # Stairs down the wall: top, foot, scene height of the top. Two at the overlook, two arms of one stair further south.
@@ -27,19 +26,15 @@ FLIGHTS = [
 ]
 
 
-def street_wall(b, f, site, line, levels=None, lift=0.14, face=2.5, rail=True):
+def street_wall(b, f, site, line, levels, lift=0.14, face=2.5):
     """Concrete wall below the street with its coping and iron rail.
 
     levels: street and foot heights along the line. It stands a metre before the true face, because the terrain needs that
     much to come down; a strip of walk behind the coping covers the start of its slope."""
     p = shapely.get_coordinates(shapely.segmentize(shapely.LineString(line), 3.6))
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
-    if levels:
-        top, foot = [v - NAVD for v in levels(s)]
-        foot = foot - 0.6
-    else:
-        top = ground(offset(p, -1.5))
-        foot = np.minimum(ground(offset(p, face + 0.3)), ground(offset(p, face + 1.2))) - 0.7
+    top, foot = [v - NAVD for v in levels(s)]
+    foot = foot - 0.6
     edge, back, walk = offset(p, face), offset(p, 0.6), offset(p, -1.3)
     lip = offset(p, face + 0.10)
     high = top + lift
@@ -48,12 +43,11 @@ def street_wall(b, f, site, line, levels=None, lift=0.14, face=2.5, rail=True):
         j = i + 1
         tone = np.array(WALL) * (0.97 + 0.05 * ((i * 7) % 3))
         quad(b, [P(edge, i, foot[i]), P(edge, j, foot[j]), P(edge, j, high[j] - 0.16), P(edge, i, high[i] - 0.16)], uv=[(s[i], foot[i]), (s[j], foot[j]), (s[j], top[j]), (s[i], top[i])], color=tone, mat=CONCRETE, ao=(0.95, 0.95, 0.55, 0.55))
-        quad(b, [P(lip, i, high[i] - 0.16), P(lip, j, high[j] - 0.16), P(lip, j, high[j]), P(lip, i, high[i])], color=(196, 188, 170), mat=CONCRETE)
-        quad(b, [P(lip, i, high[i]), P(lip, j, high[j]), P(back, j, high[j]), P(back, i, high[i])], uv=[(s[i], 0), (s[j], 0), (s[j], 2.0), (s[i], 2.0)], color=(192, 184, 168), mat=CONCRETE)
-        quad(b, [P(back, i, high[i]), P(back, j, high[j]), P(back, j, top[j]), P(back, i, top[i])], color=(180, 172, 156), mat=CONCRETE)
-        quad(b, [P(back, i, top[i] + 0.03), P(back, j, top[j] + 0.03), P(walk, j, top[j] + 0.03), P(walk, i, top[i] + 0.03)], uv=[(s[i], 2.0), (s[j], 2.0), (s[j], 3.9), (s[i], 3.9)], color=(176, 168, 152), mat=CONCRETE)
-    if rail:
-        iron(b, f, site, offset(p, face - 0.12), high)
+        quad(b, [P(lip, i, high[i] - 0.16), P(lip, j, high[j] - 0.16), P(lip, j, high[j]), P(lip, i, high[i])], color=LIP, mat=CONCRETE)
+        quad(b, [P(lip, i, high[i]), P(lip, j, high[j]), P(back, j, high[j]), P(back, i, high[i])], uv=[(s[i], 0), (s[j], 0), (s[j], 2.0), (s[i], 2.0)], color=COPING, mat=CONCRETE)
+        quad(b, [P(back, i, high[i]), P(back, j, high[j]), P(back, j, top[j]), P(back, i, top[i])], color=COPING, mat=CONCRETE)
+        quad(b, [P(back, i, top[i] + 0.03), P(back, j, top[j] + 0.03), P(walk, j, top[j] + 0.03), P(walk, i, top[i] + 0.03)], uv=[(s[i], 2.0), (s[j], 2.0), (s[j], 3.9), (s[i], 3.9)], color=STRIP, mat=CONCRETE)
+    iron(b, f, site, offset(p, face - 0.12), high)
 
 
 def iron(b, f, site, line, ys, h=1.07):
@@ -70,8 +64,28 @@ def iron(b, f, site, line, ys, h=1.07):
         f.beam(a, a + [0, h, 0], 0.06, 0.06, up=(1, 0, 0), **kw)
 
 
-def flight(b, f, site, top, foot, width, y1, y0=None, rest=0.0):
-    """Stairs down the wall with a rail on either side. rest: length of a landing half way."""
+def facing(b, site, a, c, poly, way, color, scale=1.0, mat=STONE, **kw):
+    """Part of an upright wall that runs from a to c. poly: outline in metres along it and scene height."""
+    a, c = np.asarray(a, float), np.asarray(c, float)
+    d = (c - a) / np.linalg.norm(c - a)
+    for g in shapely.get_parts(shapely.constrained_delaunay_triangles(poly)) if len(poly.exterior.coords) > 5 else [poly]:
+        q = shapely.get_coordinates(g.exterior)[:-1]
+        toward(b, [site.p(*(a + d * s), y) for s, y in q], way, uv=[(s * scale + 2, y * scale) for s, y in q], color=color, mat=mat, **kw)
+
+
+def masonry(b, site, a, c, foot, top, way, split=1.15):
+    """Grey stone in courses: large sawn blocks at the foot, small rough ones above. top: height at a and at c."""
+    L = float(np.linalg.norm(np.subtract(c, a)))
+    whole = shapely.Polygon([(0, foot - 0.7), (L, foot - 0.7), (L, top[1]), (0, top[0])])
+    low = shapely.intersection(whole, shapely.box(-1, foot - 1, L + 1, foot + split))
+    for part, color, scale in ((low, ASHLAR_LOW, 1.25), (shapely.difference(whole, low), ASHLAR, 2.0)):
+        for g in shapely.get_parts(part):
+            if g.geom_type == "Polygon" and g.area > 0.01:
+                facing(b, site, a, c, g, way, color, scale)
+
+
+def flight(b, f, site, top, foot, width, y1, y0=None, rest=0.0, stone=False):
+    """Stairs down the wall with a rail on either side. rest: length of a landing half way; stone: between walls of grey ashlar."""
     top, foot = np.array(top, float), np.array(foot, float)
     y0 = ground(foot) - 0.02 if y0 is None else y0
     d = (foot - top) / np.linalg.norm(foot - top)
@@ -80,18 +94,72 @@ def flight(b, f, site, top, foot, width, y1, y0=None, rest=0.0):
     legs = [(top, mid - d * rest / 2, y1, ym), (mid + d * rest / 2, foot, ym, y0)] if rest else [(top, foot, y1, y0)]
     r = lambda p: site.ring([p])[0]
     for a, c, h1, h0 in legs:
-        stairs(b, r(c), r(a), h0 - site.y, h1 - site.y, width, color=(186, 180, 166), mat=CONCRETE)
+        stairs(b, r(c), r(a), h0 - site.y, h1 - site.y, width, color=STRIP, mat=CONCRETE)
     if rest:
         ring = [mid - d * rest / 2 - s * width / 2, mid + d * rest / 2 - s * width / 2, mid + d * rest / 2 + s * width / 2, mid - d * rest / 2 + s * width / 2]
-        slab(b, site.ring(ring), y0 - 0.5 - site.y, ym - site.y, color=(186, 180, 166), mat=CONCRETE)
-    # Solid under the steps
+        slab(b, site.ring(ring), y0 - 0.5 - site.y, ym - site.y, color=STRIP, mat=CONCRETE)
+    runs = [leg for k, leg in enumerate(legs) for leg in ([leg, (mid - d * rest / 2, mid + d * rest / 2, ym, ym)] if rest and k == 0 else [leg])]
     for e in (-1, 1):
-        for a, c, h1, h0 in legs:
-            o = s * e * (width / 2 + 0.09)
-            iron(b, f, site, [a + o, c + o], [h1 + 0.05, h0 + 0.05], 0.95)
-            v = [site.p(*(a + o), y0 - 0.6), site.p(*(c + o), y0 - 0.6), site.p(*(c + o), h0 + 0.12), site.p(*(a + o), h1 + 0.12)]
-            m = np.cross(np.subtract(v[1], v[0]), np.subtract(v[2], v[0]))
-            quad(b, v if np.dot(m, [s[0] * e, 0, -s[1] * e]) > 0 else v[::-1], both=True, color=WALL, mat=CONCRETE)
+        way = np.array([s[0] * e, 0, -s[1] * e])
+        for a, c, h1, h0 in runs:
+            o, i = s * e * (width / 2 + 0.24), s * e * width / 2
+            iron(b, f, site, [a + (o + i) / 2, c + (o + i) / 2], [h1 + 0.14, h0 + 0.14], 0.95)
+            if stone:
+                masonry(b, site, a + o, c + o, y0, (h1 + 0.14, h0 + 0.14), way)
+            else:
+                L = float(np.linalg.norm(c - a))
+                facing(b, site, a + o, c + o, shapely.Polygon([(0, y0 - 0.6), (L, y0 - 0.6), (L, h0 + 0.14), (0, h1 + 0.14)]), way, WALL, mat=CONCRETE)
+            toward(b, [site.p(*(a + i), h1 - 0.2), site.p(*(c + i), h0 - 0.2), site.p(*(c + i), h0 + 0.14), site.p(*(a + i), h1 + 0.14)], -way, color=ASHLAR if stone else WALL, mat=STONE if stone else CONCRETE)
+            toward(b, [site.p(*(a + i), h1 + 0.14), site.p(*(c + i), h0 + 0.14), site.p(*(c + o), h0 + 0.14), site.p(*(a + o), h1 + 0.14)], (0, 1, 0), color=ASHLAR_CAP if stone else COPING, mat=STONE if stone else CONCRETE)
+        p, q = foot + s * e * width / 2, foot + s * e * (width / 2 + 0.24)
+        toward(b, [site.p(*p, y0 - 0.6), site.p(*q, y0 - 0.6), site.p(*q, y0 + 0.14), site.p(*p, y0 + 0.14)], (d[0], 0, -d[1]), color=ASHLAR_LOW if stone else WALL, mat=STONE if stone else CONCRETE)
+
+
+def pipe_rail(b, f, site, line, ys):
+    """Two green pipes on posts, as they run along the ramps."""
+    q = [np.array(site.p(*p, y)) for p, y in zip(line, ys)]
+    for h, r in ((0.96, 0.030), (0.52, 0.024)):
+        (b if h > 0.9 else f).tube([p + (0, h, 0) for p in q], r, sides=6, caps=False, color=RAIL, mat=PAINT)
+    way = shapely.LineString(line)
+    n = max(2, int(round(way.length / 2.3)))
+    at_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.asarray(line), axis=0), axis=1))]
+    for t in np.linspace(0.1, way.length - 0.1, n):
+        p = way.interpolate(t)
+        a = np.array(site.p(p.x, p.y, np.interp(t, at_, ys)))
+        f.beam(a - (0, 0.1, 0), a + (0, 0.96, 0), 0.05, 0.05, up=(1, 0, 0), color=RAIL, mat=PAINT)
+
+
+def ramps(b, f, site):
+    """Broad steps opposite Monroe Avenue and the ramps to both sides of them, each with a kerb and a rail towards the river."""
+    for edge, side in ((quay.NORTH_EDGE, 1), (quay.SOUTH_EDGE, -1)):
+        p = shapely.get_coordinates(shapely.segmentize(shapely.LineString(edge), 2.4))
+        inner = offset(p, 0.9 * side)  # a step into the ramp
+        y = np.maximum(ground(inner), ground(p)) + 0.05
+        a, c = offset(p, 0.04 * side), offset(p, -0.26 * side)
+        out = offset(p, -1.0 * side) - p
+        for i in range(len(p) - 1):
+            j = i + 1
+            way = np.array([out[i][0], 0, -out[i][1]])
+            low = [ground(c[k]) - 0.5 for k in (i, j)]
+            toward(b, [site.p(*c[i], low[0]), site.p(*c[j], low[1]), site.p(*c[j], y[j] + 0.20), site.p(*c[i], y[i] + 0.20)], way, uv=[(i * 2.4, 0), (j * 2.4, 0), (j * 2.4, 1), (i * 2.4, 1)], color=WALL, mat=CONCRETE)
+            toward(b, [site.p(*a[i], y[i] - 0.2), site.p(*a[j], y[j] - 0.2), site.p(*a[j], y[j] + 0.20), site.p(*a[i], y[i] + 0.20)], -way, color=LIP, mat=CONCRETE)
+            toward(b, [site.p(*a[i], y[i] + 0.20), site.p(*a[j], y[j] + 0.20), site.p(*c[j], y[j] + 0.20), site.p(*c[i], y[i] + 0.20)], (0, 1, 0), color=COPING, mat=CONCRETE)
+        pipe_rail(b, f, site, (a + c) / 2, y + 0.20)
+    top, foot, width = quay.STEPS
+    top, foot = np.array(top), np.array(foot)
+    d = (foot - top) / np.linalg.norm(foot - top)
+    s = np.array([d[1], -d[0]])
+    y1, y0 = ground(top - d * 1.2) + 0.05, ground(foot + d * 0.4) + 0.03
+    r = lambda p: site.ring([p])[0]
+    stairs(b, r(foot), r(top), y0 - site.y, y1 - site.y, width, color=STRIP, mat=CONCRETE)
+    for e in (-1, 1):
+        way = np.array([s[0] * e, 0, -s[1] * e])
+        i, o = s * e * width / 2, s * e * (width / 2 + 0.32)
+        for u, w in ((o, way), (i, -way)):
+            toward(b, [site.p(*(top + u), y1 - 1.6), site.p(*(foot + u), y0 - 0.9), site.p(*(foot + u), y0 + 0.24), site.p(*(top + u), y1 + 0.24)], w, color=WALL, mat=CONCRETE)
+        toward(b, [site.p(*(top + i), y1 + 0.24), site.p(*(foot + i), y0 + 0.24), site.p(*(foot + o), y0 + 0.24), site.p(*(top + o), y1 + 0.24)], (0, 1, 0), color=COPING, mat=CONCRETE)
+        toward(b, [site.p(*(foot + i), y0 - 0.6), site.p(*(foot + o), y0 - 0.6), site.p(*(foot + o), y0 + 0.24), site.p(*(foot + i), y0 + 0.24)], (d[0], 0, -d[1]), color=WALL, mat=CONCRETE)
+        pipe_rail(b, f, site, [top + (i + o) / 2, foot + (i + o) / 2], [y1 + 0.24, y0 + 0.24])
 
 
 def panel(b, site, e, n, y, turn):
@@ -120,7 +188,15 @@ def overlook(b, f, site):
     arc = lambda r, a0=258.0, a1=346.0, n=22: [(e0 + r * np.sin(np.radians(a)), n0 + r * np.cos(np.radians(a))) for a in np.linspace(a0, a1, n)]
     a0, a1 = 240.0, 346.0
     ring = arc(R, a0, a1) + [(338.2, -105.4), (331.8, -120.6)]
-    slab(b, site.ring(ring), y - 4.4 - site.y, y - site.y, color=(190, 182, 164), mat=CONCRETE)
+    b.prism(shapely.Polygon(site.ring(ring)).buffer(-0.02), y - 0.3 - site.y, y - site.y, color=(150, 146, 138), mat=CONCRETE)
+    foot = float(np.median(ground(arc(R + 1.2, a0 + 10, a1 - 10))))
+    for p, q in zip(arc(R, a0, a1), arc(R, a0, a1)[1:]):
+        m = np.add(p, q) / 2 - (e0, n0)
+        masonry(b, site, p, q, foot, (y, y), (m[0], 0, -m[1]))
+    # Steel door of the store under the terrace
+    p = np.array([e0 + R * np.sin(np.radians(253)), n0 + R * np.cos(np.radians(253))])
+    x, h, z = site.p(*p, foot)
+    b.box((x, h + 1.05, z), (0.12, 2.15, 1.0), yaw=np.radians(253 - 90), color=(84, 88, 90), mat=PAINT)
     # Bands in the floor that run out from the middle, as the joints of the terrace do
     for a in np.arange(250, 345, 11.875):
         d = np.array([np.sin(np.radians(a)), np.cos(np.radians(a))])
@@ -131,9 +207,9 @@ def overlook(b, f, site):
     out, inn = arc(R, a0, a1), arc(R - 0.34, a0, a1)
     for i in range(len(out) - 1):
         o0, o1, i0, i1 = out[i], out[i + 1], inn[i], inn[i + 1]
-        quad(b, [site.p(*o0, y), site.p(*o1, y), site.p(*o1, y + 0.42), site.p(*o0, y + 0.42)][::-1], color=(196, 188, 170), mat=CONCRETE)
-        quad(b, [site.p(*i0, y), site.p(*i1, y), site.p(*i1, y + 0.42), site.p(*i0, y + 0.42)], color=(196, 188, 170), mat=CONCRETE)
-        quad(b, [site.p(*o0, y + 0.42), site.p(*o1, y + 0.42), site.p(*i1, y + 0.42), site.p(*i0, y + 0.42)][::-1], color=(204, 196, 180), mat=CONCRETE)
+        quad(b, [site.p(*o0, y), site.p(*o1, y), site.p(*o1, y + 0.42), site.p(*o0, y + 0.42)][::-1], color=ASHLAR, mat=STONE, uv=[(3 + i, 5), (3 + i, 5.8), (2 + i, 5.8), (2 + i, 5)])
+        quad(b, [site.p(*i0, y), site.p(*i1, y), site.p(*i1, y + 0.42), site.p(*i0, y + 0.42)], color=ASHLAR, mat=STONE)
+        quad(b, [site.p(*o0, y + 0.42), site.p(*o1, y + 0.42), site.p(*i1, y + 0.42), site.p(*i0, y + 0.42)][::-1], color=ASHLAR_CAP, mat=STONE)
     iron(b, f, site, arc(R - 0.17, a0, a1, 14), np.full(14, y + 0.42), 0.68)
     # Curved bench with a planted bed behind it, boards across
     seat = arc(5.6, 262, 338, 15)
@@ -193,9 +269,12 @@ def rings(f, site, count=112):
 
 
 def path_lights(b, site):
-    """Low lamps along the walk above the stones."""
-    for line in WALK:
-        for e, n, head in along(line, 11.0, offset=-1.7):
+    """Low lamps along the walk above the stones. The design of the restoration shows them; their number is a guess."""
+    for name in ("quay walk north", "quay walk"):
+        line = next(s["line"] for s in shape.plan() if s["name"] == name)
+        for e, n, head in along(line, 13.0, offset=-1.55):
+            if np.hypot(e - RIM[0][0], n - RIM[0][1]) < RIM[1] + 0.8:
+                continue
             m = MeshBuilder("low lamp")
             m.box((0, 0.45, 0), (0.13, 0.9, 0.13), color=(48, 52, 52), mat=PAINT)
             m.box((0, 0.84, 0), (0.15, 0.10, 0.15), skip=("+y", "-y"), color=(255, 208, 150), mat=LAMP, light=2.4, prog=WITH_LAMPS)
@@ -207,15 +286,16 @@ def build(site):
     b, f = MeshBuilder("cobbles"), MeshBuilder("cobbles-fine")
     for k, (line, _) in enumerate(quay_walls.WALLS):
         street_wall(b, f, site, line, functools.partial(quay_walls.levels, k))
-    street_wall(b, f, site, RAMP, lift=0.32, face=2.1, rail=False)
+    ramps(b, f, site)
     overlook(b, f, site)
     for top, foot, y in FLIGHTS:
-        flight(b, f, site, top, foot, 2.5, y, rest=1.6 if y > 16.5 else 0.0)
+        new = y > 16.5  # the pair at the overlook
+        flight(b, f, site, top, foot, 2.5, y, rest=1.6 if new else 0.0, stone=new)
     # Landing between the two arms of the southern stair
     d, w = np.array([-0.471, -0.882]), np.array([-0.882, 0.471])
     m = np.array(STAIR)
     h = STAIR_TOP - NAVD
-    slab(b, site.ring([m - d * 1.45 - w * 3.3, m + d * 1.45 - w * 3.3, m + d * 1.45 + w * 1.35, m - d * 1.45 + w * 1.35]), h - 4.6 - site.y, h - site.y, color=(186, 180, 166), mat=CONCRETE)
+    slab(b, site.ring([m - d * 1.45 - w * 3.3, m + d * 1.45 - w * 3.3, m + d * 1.45 + w * 1.35, m - d * 1.45 + w * 1.35]), h - 4.6 - site.y, h - site.y, color=STRIP, mat=CONCRETE)
     iron(b, f, site, [m - d * 1.4 + w * 1.3, m + d * 1.4 + w * 1.3], [h, h])
     rings(f, site)
     path_lights(b, site)

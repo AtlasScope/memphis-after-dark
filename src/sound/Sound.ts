@@ -1,11 +1,11 @@
 /**
  * The city's sound: the place around the camera and the band that plays the city. Off until the visitor asks for it.
- * This class deals with the browser; everything that sounds lives in `Studio`.
+ * This class deals with the browser; everything that sounds lives in `Studio`, which is fetched when it is wanted.
  */
 import type { ChannelId } from '../city/types'
 import { clamp } from '../core/math'
 import type { Context, Frame, World } from '../world/World'
-import { Studio } from './Studio'
+import type { Studio } from './Studio'
 import type { SoundEngine } from './types'
 import { Watch } from './watch'
 
@@ -123,24 +123,30 @@ export class Sound implements SoundEngine {
   private open(): AudioContext {
     const light = this.ctx.quality?.tier === 'low' || matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 8) < 4
     const audio = listenIn(light)
-    let studio: Studio
-    try {
-      studio = new Studio(audio, this.world, light)
-    } catch (e) {
+    this.audio = audio
+    this.ready = this.furnish(audio, light).catch((e: unknown) => {
       // Half an engine must not be found by the next attempt.
+      this.audio = this.studio = null
       void audio.close()
       throw e
-    }
-    studio.setBalance(this.balance)
-    this.audio = audio
-    this.studio = studio
-    this.ready = studio.load()
-    document.addEventListener('visibilitychange', () => {
-      if (!this.on) return
-      if (document.hidden) this.sleep()
-      else this.rise()
     })
+    document.addEventListener('visibilitychange', this.hideOrShow)
     return audio
+  }
+
+  private async furnish(audio: AudioContext, light: boolean): Promise<void> {
+    const { Studio } = await import('./Studio')
+    const studio = new Studio(audio, this.world, light)
+    studio.setBalance(this.balance)
+    this.studio = studio
+    await studio.load()
+  }
+
+  /** Nobody wants a city humming in a tab that is not looked at. */
+  private readonly hideOrShow = (): void => {
+    if (!this.on) return
+    if (document.hidden) this.sleep()
+    else this.rise()
   }
 
   /** Comes back after a rest that the visitor did not ask for. */

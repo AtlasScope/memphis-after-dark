@@ -37,7 +37,7 @@ STEP = 15  # seconds between the points of the dense path
 # stage, in feet, on which the page plays the day for dates of other years: nothing may lie dry then.
 DAYS = {
     "2024-12-24": {"opening": "SALLY ARCHER", "lowest": 8.5, "note": "Christmas Eve"},
-    "2026-09-26": {"opening": "LCPL PHILLIP C GEORGE", "lowest": -1, "note": "a Saturday with the excursion boats out"},
+    "2026-09-26": {"lowest": -1, "note": "a Saturday with the excursion boats out"},
     "2023-10-17": {"lowest": -12, "note": "the lowest water ever recorded at Memphis"},
     "2019-03-04": {"lowest": 38, "note": "high water"},
     "2021-05-12": {"closed": True, "lowest": 9, "note": "the river closed under the cracked I-40 bridge"},

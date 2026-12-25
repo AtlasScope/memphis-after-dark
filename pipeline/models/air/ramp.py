@@ -192,6 +192,16 @@ def sock():
     return b
 
 
+def radar():
+    """The antenna on the control tower that watches the ground: a bar of 5.6 metres that turns on its drum."""
+    b = Craft("radar@0")
+    b.lathe([(0.26, 0.0), (0.26, 0.35), (0.12, 0.45), (0.12, 0.62)], sides=8, color=(150, 150, 148), mat=PAINT)
+    b.box((0, 0.98, 0.06), (5.6, 0.74, 0.16), color=(214, 214, 210), mat=PAINT)
+    b.box((0, 0.98, 0.3), (4.6, 0.12, 0.34), color=(150, 150, 148), mat=PAINT)
+    b.box((0, 0.72, -0.42), (0.18, 0.12, 0.9), color=(150, 150, 148), mat=PAINT)
+    return b
+
+
 def loader():
     """A main deck loader: the wide platform rides up and down, the bridge stays at the height of the door."""
     b = Craft("loader@0")
@@ -298,7 +308,7 @@ def van():
     return b
 
 
-ALL = {"tug": tug, "tractor": tractor, "dolly": dolly, "full": full, "can": can, "loader": loader, "tanker": tanker, "stairs": stairs, "cart": cart, "van": van, "belt": belt, "bags": bags, "sock": sock}
+ALL = {"tug": tug, "tractor": tractor, "dolly": dolly, "full": full, "can": can, "loader": loader, "tanker": tanker, "stairs": stairs, "cart": cart, "van": van, "belt": belt, "bags": bags, "sock": sock, "radar": radar}
 
 CAN = ((0, 1.7, 0), (2.4, 2.2, 3.1), (206, 209, 213))
 DECK = ((0, 0.4, 0), (2.44, 0.3, 3.3), GREY)

@@ -120,7 +120,7 @@ function readBars(raw: ArrayBuffer, at: number, head: BridgeHead): Pick<BridgeFi
       table[t + 5] = float(y + ey)
       table[t + 6] = float(z + ez)
       table[t + 7] = (nx[i]! & 0xffff) | (nz[i]! << 16)
-      table[t + 8] = (shape[i]! & 0x7f) | (paint[i]! << 8) | ((cls[i]! >> 3 || 31) << 16) | (channel << 21) | (seed[i]! << 24)
+      table[t + 8] = (shape[i]! & 0x7f) | (paint[i]! << 8) | ((cls[i]! >> 3) << 16) | (channel << 21) | (seed[i]! << 24)
       table[t + 9] = p0[i]! | (p1[i]! << 8) | (p2[i]! << 16) | (period[i]! << 24)
       table[t + 10] = u0[i]! | (u1[i]! << 16)
       table[t + 11] = v0[i]! | (v1[i]! << 8) | (l0[i]! << 16) | (l1[i]! << 24)
@@ -157,7 +157,7 @@ function readSolid(raw: ArrayBuffer, base: number, head: BridgeHead, name: strin
   const lamp = take(u8, 1)
   const high = take(u8, 1)
   const lit = take(u8, 1)
-  const open = head.at[name + '_v']![1] < 23 * nv ? new Uint8Array(nv).fill(255) : take(u8, 1)
+  const open = take(u8, 1)
 
   const position = new Float32Array(nv * 3)
   const normal = new Int8Array(nv * 4)

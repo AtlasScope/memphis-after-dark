@@ -42,7 +42,7 @@ def frame(m, r, y0, y1, levels=3, w=0.28):
 def gallery(m, a, c, y0, y1, w, h, legs=(), foot=LID, **kw):
     """A covered conveyor from a, underside at y0, to c, underside at y1, on pairs of legs."""
     a, c = np.asarray(a, float), np.asarray(c, float)
-    m.beam((a[0], y0 + h / 2, -a[1]), (c[0], y1 + h / 2, -c[1]), w, h, **(WHITE | kw))
+    m.beam((a[0], y0 + h / 2, -a[1]), (c[0], y1 + h / 2, -c[1]), w, h, caps=True, **(WHITE | kw))
     _, o, _ = axes(a, c)
     for s in legs:
         p, y = a + (c - a) * s, y0 + (y1 - y0) * s
@@ -65,8 +65,9 @@ def hall(m, f):
         wall(m, a, c, -3.0, 9.6 + k, color=(186, 184, 176), mat=CONCRETE)
         ribs(m, a, c, grid(1.0, 63.5, 9), -3.0, 9.2, 0.6, 1.1, color=(176, 174, 166), mat=CONCRETE)
     lid(m, rect(W, -8.4, E_, 8.4), LID, color=(156, 138, 120), mat=METAL)
-    shape = Polygon([(-33.5, -3.0), (33.5, -3.0)] + SAG + [(-v, h) for v, h in SAG[::-1]])
-    for a, c in (((E_, 0.0), (E_, 1.0)), ((W, 0.0), (W, -1.0))):
+    north = [(v, h - (0.25 if h < LID else 0)) for v, h in SAG]
+    for a, c, right, left in (((E_, 0.0), (E_, 1.0), north, SAG), ((W, 0.0), (W, -1.0), SAG, north)):
+        shape = Polygon([(-33.5, -3.0), (33.5, -3.0)] + right + [(-v, h) for v, h in left[::-1]])
         sheet(m, shape, *on_wall(a, c, 0.0, 0.0), (0, 1, 0), **SHEET)
     for s in (-1, 1):
         railing(f, [(W, s * 8.2, LID), (E_, s * 8.2, LID)], h=1.1, post=3.2, kind="bars", step=9.0, color=(150, 140, 120))
@@ -120,6 +121,7 @@ def lorries(m, f):
     clad(m, rect(49.7, -4.8, 53.0, 0.9), 16.4, 24.0, lid_=STEEL)
     frame(m, rect(48.2, -3.0, 52.0, -0.5), 24.0, 28.4, levels=1)
     lid(m, rect(48.2, -3.0, 52.0, -0.5), 28.4, **STEEL)
+    soffit(m, rect(48.2, -3.0, 52.0, -0.5), 28.3, **STEEL)
     clad(m, rect(52.0, -7.1, 59.9, 2.0), -3.0, 4.0, lid_=dict(color=(196, 200, 204), mat=METAL))
     clad(m, rect(62.4, -3.1, 67.1, 2.0), 5.2, 12.5, lid_=STEEL, under=True)
     for u in (62.6, 66.9):

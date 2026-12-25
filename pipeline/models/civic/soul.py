@@ -26,7 +26,7 @@ def build(m, f):
         style = WHITE if i in (0, 2, 3) else BARE
         wall(m, p, q, -0.5, top, **style)
     lid(m, grow(ring, -0.3), 8.74, color=(62, 64, 68), mat=MATTE, ao=0.94)
-    course(m, ring + ring[:1], [(0.04, top), (0.04, top + 0.1), (-0.34, top + 0.1), (-0.34, 8.74)], color=(176, 176, 172), mat=METAL)
+    course(m, ring + ring[:1], [(0.0, top), (0.04, top), (0.04, top + 0.1), (-0.34, top + 0.1), (-0.34, 8.74)], color=(176, 176, 172), mat=METAL)
     # The name fills the wall above the windows, lit by pairs of small floodlights.
     paint = dict(cap=1.7, font="caprasimo", weight=400, align="left", depth=0.0, curve=3, color=(38, 39, 42), mat=MATTE)
     f.text("SOUL & SPIRITS", *on_wall(a, c, 2.3, 6.66, 0.012), (0, 1, 0), spacing=0.29, **paint)

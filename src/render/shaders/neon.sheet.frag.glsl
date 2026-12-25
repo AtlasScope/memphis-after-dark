@@ -10,6 +10,10 @@ uniform vec4 uGlass;
 uniform vec4 uWallOf[10];  // colour of a room's walls, light level in klx
 uniform vec4 uLampOf[10];  // colour of its lamps, how many people
 uniform vec4 uGlowOf[10];  // coloured light at the back, height of the ceiling
+#ifndef MIRROR
+uniform highp sampler2D tPictures;
+flat in vec4 vSeen, vShine;
+#endif
 out vec4 outColor;
 
 vec3 patchAt(vec2 uv, float lod) { vec3 c = textureLod(tGlow, uv, lod).rgb; return c * c * (0.8 + 0.2 * c); }
@@ -130,6 +134,30 @@ vec3 room(vec3 w, vec3 dir, vec3 n, float px) {
   return L;
 }
 
+#ifndef MIRROR
+/** What a window shows of the signs outside: each is a plane with a small picture on it, met by the mirrored ray. */
+vec3 mirrored(vec3 w, vec3 dir, vec3 n) {
+  vec3 right = vec3(n.z, 0.0, -n.x);
+  float s = dot(w, right);
+  // No pane hangs quite straight, and none is quite flat.
+  vec2 lean = (hash22(vec2(vTint.z, 5.0)) - 0.5) * 0.011 + 0.0016 * vec2(sin(s * 2.3 + w.y * 1.1 + vTint.z), sin(w.y * 2.9 + s * 0.7 + vTint.z * 2.0));
+  vec3 r = reflect(dir, normalize(n + right * lean.x + vec3(0.0, lean.y, 0.0))), sum = vec3(0.0);
+  for (int k = 0; k < 4; k++) {
+    if (vShine[k] <= 0.0) continue;
+    int i = int(vSeen[k] + 0.5);
+    vec4 o = texelFetch(tPictures, ivec2(0, i), 0), a = texelFetch(tPictures, ivec2(1, i), 0), b = texelFetch(tPictures, ivec2(2, i), 0);
+    vec3 face = cross(a.xyz, b.xyz);
+    float t = dot(o.xyz - w, face) / min(dot(r, face), -1e-4);
+    vec3 p = w + r * t - o.xyz;
+    vec2 q = vec2(dot(p, a.xyz) / dot(a.xyz, a.xyz), dot(p, b.xyz) / dot(b.xyz, b.xyz));
+    if (t < 0.0 || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) continue;
+    vec4 box = texelFetch(tPictures, ivec2(3, i), 0);
+    sum += patchAt(mix(box.xy, box.zw, q), clamp(log2(uPixel * (distance(uCam, w) + t) / 0.08), 0.0, 1.5)) * a.w * vShine[k];
+  }
+  return sum;
+}
+#endif
+
 void main() {
   if (vW.y < uClipY) discard;
   vec3 to = uCam - vW;
@@ -137,7 +165,7 @@ void main() {
   int kind = int(vKind + 0.5);
   float lod = log2(max(px / 0.025, 1.0));
   vec3 L = vec3(0.0);
-  float cap = uGlass.y, hue = 0.55;
+  float cap = uGlass.y, hue = 0.3, least = 0.6;
 #ifdef MIRROR
   // Rough asphalt draws every reflection out towards the eye.
   vec2 a = vExtra.xy, b = vExtra.zw, span = b - a;
@@ -155,9 +183,9 @@ void main() {
     sum += g;
   }
   L *= vTint / sum * mix(0.32, 0.75, puddle);
-  hue = 0.75;
+  hue = 0.6;
 #else
-  if (kind == 0) L = patchAt(vUv, min(lod, 2.0)) * vTint;
+  if (kind == 0) { L = patchAt(vUv, min(lod, 2.0)) * vTint * 0.6; cap *= 2.0; hue = 0.15; } // old paint, dusty and faded
   else if (kind == 1) {
     L = patchAt(vUv, 0.0) * vTint;
     float near = 1.0 - smoothstep(20.0, 70.0, d);
@@ -167,21 +195,30 @@ void main() {
       vec2 f = fract(br);
       L *= 1.0 + near * (0.3 * (hash12(floor(br)) - 0.5) + 0.25 * max(smoothstep(0.94, 0.98, f.x), smoothstep(0.86, 0.94, f.y)) - 0.05);
     }
-    hue = 0.8;
+    hue = 0.7;
+    least = 0.35;
   } else if (kind == 2) {
     vec3 ground = mix(vec3(0.125, 0.1, 0.085), vec3(0.7), uSnow * 0.8) * mix(1.0, 0.6, uWet);
     L = patchAt(vUv, 0.0) * vTint * ground / PI * (0.82 + 0.36 * vnoise(vW.xz * 3.1));
-    hue = 0.8;
+    hue = 0.7;
+    least = 0.35;
   } else if (kind == 3) {
     vec3 dir = -to / d, n = normalize(vN);
-    float c = max(dot(-dir, n), 0.0);
-    L = room(vW, dir, n, uPixel) * mix(0.86 * (1.0 - pow(1.0 - c, 5.0)), 1.0, vExtra.x);
-    cap = 5.0;
-  } else if (kind == 4) L = vTint;
-  else { L = patchAt(vUv, 0.0) * vTint; hue = 0.7; }
+    // Both faces of the glass mirror; what they send back is missing from the room behind.
+    float c = saturate(dot(-dir, n)), once = 0.04 + 0.96 * pow(1.0 - c, 5.0), back = 2.0 * once / (1.0 + once);
+    if (vOn > 0.0) L = room(vW, dir, n, uPixel) * vOn * mix(0.93 * (1.0 - back), 1.0, vExtra.x);
+    L += mirrored(vW, dir, n) * back * 2.2;
+    cap *= 2.5;
+    hue = 0.55;
+  } else if (kind == 4) { L = vTint; cap *= 2.5; hue = 0.55; }
+  else { // from afar nobody's eye is set for the signs: they burn out, and the lens spreads what is left of their colour
+    L = patchAt(vUv, 0.0) * vTint;
+    cap *= mix(4.0, 30.0, smoothstep(160.0, 420.0, d));
+    hue = 0.45;
+  }
 #endif
-  L *= vOn;
+  if (kind != 3) L *= vOn; // a window has it already: the unlit ones mirror too
   float air = layerDepth(uCam.y, vW.y, uHaze.y, d) * uHaze.x + layerDepth(uCam.y - uFog.x, vW.y - uFog.x, uHaze.w, d) * uHaze.z;
-  vec3 e = seen(L * uExposure, cap, hue) * exp(-(vec3(7.87e-6, 14.59e-6, 30.25e-6) * d + air));
+  vec3 e = seen(L * uExposure, cap, hue, least) * exp(-(vec3(7.87e-6, 14.59e-6, 30.25e-6) * d + air));
   outColor = vec4(e * mix(1.0, mix(0.03, 1.6, uBelong), uLens.a), 0.0);
 }

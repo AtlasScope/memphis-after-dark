@@ -17,7 +17,7 @@ import mesh_format
 # name, metres within which the fine work shows, what lights its SHOW parts, "module: buildings"
 GROUPS = [
     ("peabody-union", 650, None, "hotel: hotel; lodging: holiday_inn; cotton: barboro_flats van_vleet; offices: tower; mall: mall"),
-    ("peabody-river", 650, None, "autozone: autozone_hq autozone_garage; offices: waterford; mainstreet: pembroke gayoso_main majestic; cotton: cotton_exchange cotton_row gayoso_house"),
+    ("peabody-river", 650, None, "autozone: autozone_hq autozone_garage; offices: waterford; mainstreet: pembroke gayoso_main majestic; corner: fifty station; cotton: cotton_exchange cotton_row gayoso_house"),
     ("peabody-ballpark", 700, "ballpark", "ballpark: ballpark; lodging: canopy_hilton doubletree garden_inn; garage: place_garage"),
     ("peabody-forum", 700, "arena", "arena: fedexforum forum_garage rock_n_soul; logistics: fedex_logistics; lodging: westin hampton; memorial: mlk_reflection_park"),
     ("peabody-south", 500, None, "memorial: st_patrick clayborn_temple i_am_a_man_plaza"),
@@ -48,7 +48,7 @@ def gather(name, parts):
 
 
 def build(only=()):
-    meshes, places, plans, stalls, marks = [], [], [], [], {}
+    meshes, places, plans, stalls, fences, marks = [], [], [], [], [], {}
     for name, near, show, parts in GROUPS:
         if only and name not in only:
             continue
@@ -62,21 +62,23 @@ def build(only=()):
             places += s.places
             plans += s.plans
             stalls += s.stalls
-            for own, within, hours in s.guests:
+            fences += s.fences
+            for own, within, when in s.guests:
                 m = MeshBuilder(own.name).merge(own, (s.frame.c[0] - centre[0], s.y0, centre[1] - s.frame.c[1]), s.frame.heading)
                 meshes.append({"mesh": m, "at": at, "fine": True, "near": within})
-                marks[m.name] = {"hours": hours}
-    return meshes, places, plans, stalls, marks
+                marks[m.name] = {"show": when, "during": True} if isinstance(when, str) else {"hours": when}
+    return meshes, places, plans, stalls, fences, marks
 
 
-def publish(meshes, places, plans, stalls, marks):
+def publish(meshes, places, plans, stalls, fences, marks):
     """stalls: parking on open decks for those who drive the cars, in the form of the rows of pipeline/roads/network.py.
-    marks: what src/world/Landmarks.ts has to know about a mesh beyond save_area()."""
+    fences, marks: what src/world/Landmarks.ts has to know beyond save_area(), of the area and of its meshes."""
     save_area("peabody", meshes, places)
     path = mesh_format.OUT / "models" / "peabody.area.json"
     info = json.loads(path.read_text())
     for m in info["meshes"]:
         m |= marks.get(m["name"], {})
+    info["fences"] = fences
     path.write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
     save_replaced("peabody", plans)
     (HERE / "stalls.json").write_text("[\n" + ",\n".join(json.dumps(r) for r in stalls) + "\n]\n")

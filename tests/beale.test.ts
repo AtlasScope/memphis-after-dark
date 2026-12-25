@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { crowd, HOUSES, open, signed } from '../src/city/beale'
+import { crowd, HOUSES, indoors, open, signed } from '../src/city/beale'
 import { fromLocal } from '../src/core/time'
 import { decodeNeon } from '../src/world/neon.decode'
+import { Panes } from '../src/world/neon.panes'
 
 const at = (month: number, day: number, hour: number, minute = 0, year = 2026) => fromLocal(year, month, day, hour, minute)
 const openAt = (ms: number) => Object.keys(HOUSES).filter((id) => open(id, ms) && HOUSES[id as keyof typeof HOUSES].trade !== 'always')
@@ -46,7 +47,28 @@ describe('Beale Street hours', () => {
     expect(signed('bb-kings', at(12, 24, 23, 30))).toBe(false)
   })
 
-  it('does not know places it was never told about', () => expect(open('nowhere', at(12, 12, 20))).toBe(false))
+  it('lets the signs of closed shops burn until the street goes home', () => {
+    expect(open('memphis-music', at(12, 26, 23))).toBe(false)
+    expect(signed('memphis-music', at(12, 26, 23))).toBe(true)
+    expect(signed('memphis-music', at(12, 27, 2, 30))).toBe(true)
+    expect(signed('memphis-music', at(12, 27, 3, 30))).toBe(false)
+    expect(signed('memphis-music', at(12, 29, 0, 30))).toBe(false)
+  })
+
+  it('dims the rooms when the guests have left, but not to nothing', () => {
+    expect(indoors('memphis-music', at(12, 26, 19))).toBe(1)
+    const shop = indoors('memphis-music', at(12, 26, 23))
+    const bar = indoors('bb-kings', at(12, 27, 4))
+    expect(shop).toBeGreaterThan(bar)
+    expect(bar).toBeGreaterThan(0)
+    expect(indoors('club-152', at(12, 26, 23))).toBe(0)
+  })
+
+  it('does not know places it was never told about', () => {
+    expect(open('nowhere', at(12, 12, 20))).toBe(false)
+    expect(signed('nowhere', at(12, 12, 20))).toBe(false)
+    expect(indoors('nowhere', at(12, 12, 20))).toBe(0)
+  })
 })
 
 describe('Beale Street crowd', () => {
@@ -106,5 +128,48 @@ describe('The signs of Beale Street', () => {
     expect(worst).toBeLessThan(0.6)
     const f = new Float32Array(vertices)
     for (let i = 0; i < head.vertices; i++) if (!(Math.abs(f[i * 14]!) < 350 && Math.abs(f[i * 14 + 1]!) < 30 && Math.abs(f[i * 14 + 2]!) < 130)) throw new Error(`vertex ${i} lies outside the street`)
+  })
+
+  it('shows in a window only what a mirror in its place would show', () => {
+    const panes = new Panes({ head, vertices })
+    const eye = [676, 20.5, 588] as const
+    panes.update(...eye, () => 1)
+    const seen = panes.seen.image.data as Float32Array
+    const rows = panes.pictures.image.data as Float32Array
+    const f = new Float32Array(vertices)
+    const n = new Int8Array(vertices)
+    let found = 0
+    for (let v = 0; v < head.vertices; v++) {
+      if (n[v * 56 + 52] !== 3 || (v > 0 && n[v * 56 - 4] === 3 && panes.pane[v] === panes.pane[v - 1])) continue
+      const at = (i: number) => [0, 1, 2].map((k) => f[(v + i) * 14 + k]! + head.origin[k]!) as [number, number, number]
+      const [a, b, c] = [at(0), at(1), at(3)]
+      const normal = [0, 1, 2].map((k) => panes.normal[v * 4 + k]! / 32767)
+      expect(Math.hypot(...normal)).toBeCloseTo(1, 3)
+      expect(normal.reduce((s, x, k) => s + (x * n[v * 56 + 48 + k]!) / 127, 0)).toBeGreaterThan(0.98)
+      const side = (p: readonly number[]) => p.reduce((s, x, k) => s + (x - a[k]!) * normal[k]!, 0)
+      for (let k = 0; k < 4; k++) {
+        const i = seen[panes.pane[v]! * 4 + k]!
+        if (i < 0) continue
+        found++
+        const row = (t: number, j: number) => rows[i * 16 + t * 4 + j]!
+        const middle = [0, 1, 2].map((j) => row(0, j) + (row(1, j) + row(2, j)) / 2)
+        const radius = Math.hypot(...[0, 1, 2].map((j) => row(1, j) + row(2, j))) / 2
+        // The picture behind the glass, and the point where the line from the eye to it goes through.
+        const behind = middle.map((x, j) => x - 2 * side(middle) * normal[j]!)
+        const t = side(eye) / (side(eye) - side(behind))
+        const hit = eye.map((x, j) => x + (behind[j]! - x) * t)
+        const along = hit.reduce((s, x, j) => s + (x - a[j]!) * (b[j]! - a[j]!), 0) / Math.hypot(...b.map((x, j) => x - a[j]!))
+        const slack = radius * t + 0.1
+        expect(side(middle)).toBeGreaterThan(0)
+        expect(along).toBeGreaterThan(-slack)
+        expect(along).toBeLessThan(Math.hypot(...b.map((x, j) => x - a[j]!)) + slack)
+        expect(hit[1]).toBeGreaterThan(a[1] - slack)
+        expect(hit[1]).toBeLessThan(c[1] + slack)
+      }
+    }
+    expect(found).toBeGreaterThan(40)
+    // Nothing is mirrored where no sign burns
+    panes.update(...eye, () => 0)
+    expect(Math.max(...seen)).toBe(-1)
   })
 })

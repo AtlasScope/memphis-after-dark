@@ -5,7 +5,7 @@ from .bluff import offset
 from .kit import *
 from .play import bench, handrail, stand, wood_fence
 
-HONEY = [(172, 136, 92), (158, 112, 72), (142, 92, 62), (184, 156, 114)]
+HONEY = [(146, 122, 92), (134, 108, 80), (118, 92, 72), (156, 138, 108), (124, 112, 96)]  # layered sandstone, honey to brown grey
 
 
 @functools.cache
@@ -50,7 +50,7 @@ def cutbank(b, f, site):
                     top = min(here + 0.16 - 0.27 * row, ground((e, n)) + 0.42)
                     size = (rng.uniform(1.2, 1.75), 0.34, rng.uniform(0.44, 0.6))
                     x, y, z = site.p(e, n, top - 0.17)
-                    block(b if row == 0 else f, (x, y, z), size, head - 90 + rng.uniform(-3, 3), seed=int(e * 31 + n * 7) % 99991, color=HONEY[rng.integers(4)], rough=0.022)
+                    block(b if row == 0 else f, (x, y, z), size, head - 90 + rng.uniform(-3, 3), seed=int(e * 31 + n * 7) % 99991, color=HONEY[rng.integers(5)], rough=0.022)
         for e, n, head in along(line, 5.2, offset=-s * (half + 0.28)):
             stand(b, lamp, site, e, n, head + (90 if s > 0 else -90))
     foot = lines()["cutbank one"][:8]

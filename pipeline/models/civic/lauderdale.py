@@ -75,6 +75,7 @@ def block(m, f, low):
     slim = m.glazing(3.05, 3.15, 0.9, 1.5, lift=0.15, recess=0.14, mull=(0, 0.75), bar=0.05, frame=TRIM, use=FLATS, blinds=0.6, seed=0.17)
     height = lambda v: 12.6 if v < 20 else low
     r = ccw(ring)
+    inner = grow(r, -0.3)
     for i in range(len(r)):
         a, c = side(ring, i)
         n = axes(a, c)[2]
@@ -82,12 +83,13 @@ def block(m, f, low):
         top = min(height(a[1]), height(c[1])) if min(a[1], c[1]) > 20 else 12.6
         y0 = top - 0.55 - 3 * 3.15
         wall(m, a, c, FOOT - 1.6, y0, **B)
+        wall(m, inner[(i + 1) % len(r)], inner[i], top - 0.45, top, ao=0.8, **B)
+        rails(m, a, c, [top], 0.14, 0.08, back=0.3, color=TRIM, mat=PAINT)
         if n < 2.0:
             wall(m, a, c, y0, top, **B)
             continue
         wall(m, a, c, y0, top - 0.55, part=cell if n > 7 else slim, cols=max(1, int(n // 3.05)), rows=3, margin=0.2, **B)
         wall(m, a, c, top - 0.55, top, **B)
-        rails(m, a, c, [top], 0.14, 0.08, back=0.3, color=TRIM, mat=PAINT)
     south, north = whole.intersection(box(-50, -50, 50, 20)), whole.intersection(box(-50, 20, 50, 50))
     lid(m, south, 12.2, color=MEMBRANE)
     lid(m, north, low - 0.4, color=MEMBRANE)

@@ -48,7 +48,7 @@ def body(b, fine):
         b.prism(Polygon(r), Y(z) - 1.86, Y(z) - 1.85, top=False, bottom=True, color=DARK, mat=CONCRETE, ao=0.45)
         floor(b, Polygon(r), Y(z), color=BRICK_RED, mat=BRICK, ao=1.0 if z > 88 else 0.5)
         inside(b, np.array(BODY) * (0.985, 0.97), Y(z), Y(z) + 1.0, color=CONC, mat=CONCRETE, ao=0.85)
-        sweep(b, r, [(-0.36, 0.0), (-0.36, 0.1), (0.04, 0.1), (0.04, 0.0)], Y(z) + 1.0, color=PALE, mat=CONCRETE)
+        sweep(b, r, [(0.0, 0.0), (0.04, 0.0), (0.04, 0.1), (-0.36, 0.1), (-0.36, 0.0)], Y(z) + 1.0, color=PALE, mat=CONCRETE)
     # Dark core behind the open gallery, columns at its edge
     core = [(-17, -6.4), (3.4, -6.4), (3.4, 6.4), (-17, 6.4)]
     walls(b, E.ring(*core), Y(DECKS[0]), Y(DECKS[1]) - 1.8, color=(120, 104, 84), mat=CONCRETE, ao=0.5)
@@ -131,13 +131,19 @@ def walkway(b, fine, soil):
         ya, yc = Y(z[k]), Y(z[k + 1])
         long = np.linalg.norm(c - a)
         quad(b, [up(a - s * w, ya), up(c - s * w, yc), up(c + s * w, yc), up(a + s * w, ya)], uv=[(0, 0), (long, 0), (long, 5.5), (0, 5.5)], color=(158, 126, 110), mat=BRICK)
-        quad(b, [up(a + s * w, ya - 1.1), up(c + s * w, yc - 1.1), up(c - s * w, yc - 1.1), up(a - s * w, ya - 1.1)], uv=[(0, 0), (long, 0), (long, 5.5), (0, 5.5)], color=(140, 122, 98), mat=CONCRETE, ao=0.5)
+        full = s * (w + 0.18)
+        quad(b, [up(a + full, ya - 1.25), up(c + full, yc - 1.25), up(c - full, yc - 1.25), up(a - full, ya - 1.25)], uv=[(0, 0), (long, 0), (long, 5.5), (0, 5.5)], color=(140, 122, 98), mat=CONCRETE, ao=0.5)
         for j in (-1, 1):
             o, i = s * j * (w + 0.18), s * j * (w - 0.12)
             p, q, yp, yq = (a, c, ya, yc) if j < 0 else (c, a, yc, ya)
             quad(b, [up(p + o, yp - 1.25), up(q + o, yq - 1.25), up(q + o, yq + 1.05), up(p + o, yp + 1.05)], uv=[(0, 0), (long, 0), (long, 2.3), (0, 2.3)], **conc)
             quad(b, [up(q + i, yq), up(p + i, yp), up(p + i, yp + 1.05), up(q + i, yq + 1.05)], uv=[(0, 0), (long, 0), (long, 1), (0, 1)], ao=0.8, **conc)
             quad(b, [up(p + o, yp + 1.05), up(q + o, yq + 1.05), up(q + i, yq + 1.05), up(p + i, yp + 1.05)], color=PALE, mat=CONCRETE)
+    face = lambda x0, x1, lo, hi: b.wall((c[0] + s[0] * x0, -c[1] - s[1] * x0), (c[0] + s[0] * x1, -c[1] - s[1] * x1), yc + lo, yc + hi, **conc)
+    full = w + 0.18
+    face(-full, full, -1.25, 0.0)  # the end on the plaza
+    face(-full, 0.12 - w, 0.0, 1.05)
+    face(w - 0.12, full, 0.0, 1.05)
     # Pier in the middle of the street's far side and the abutment on the plaza
     for e, n, y in ((686.8, 489.8, 82.6),):
         g = float(soil(e, n))
@@ -146,7 +152,7 @@ def walkway(b, fine, soil):
         t = (k + 0.5) / 6
         p = line[0] + (line[2] - line[0]) * t
         y = Y(z[0] + (z[2] - z[0]) * t)
-        fine.box(up(p, y - 1.16), (0.5, 0.1, 0.5), color=(255, 226, 180), mat=LAMP, light=0.9, prog=WITH_LAMPS)
+        fine.box(up(p, y - 1.31), (0.5, 0.1, 0.5), color=(255, 226, 180), mat=LAMP, light=0.9, prog=WITH_LAMPS)
 
 
 # The garage: outline, spine and heights of its two lanes at the south end, both sides of the step, the north end.
@@ -182,24 +188,30 @@ def garage(b, fine, soil):
     top = lambda p: float(max(west(*p), Y(79.4)) if side.contains(shapely.Point(p)) else max(east(*p), Y(79.4)))
     for p, q in zip(r, np.roll(r, -1, 0)):
         n = max(1, int(np.linalg.norm(q - p) / 24))
-        for k in range(n):
-            g, h = p + (q - p) * k / n, p + (q - p) * (k + 1) / n
+        at = list(np.linspace(0, 1, n + 1))
+        r0, r1 = float(run(*p)), float(run(*q))
+        cut = step - 4.15 if side.contains(shapely.Point((p + q) / 2)) else step + 4.45
+        if (r0 - cut) * (r1 - cut) < 0:  # the parapet steps where the lanes do
+            at += [(cut - r0) / (r1 - r0) + e / abs(r1 - r0) for e in (-0.06, 0.06)]
+        at.sort()
+        for k0, k1 in zip(at, at[1:]):
+            g, h = p + (q - p) * k0, p + (q - p) * k1
             westward = side.contains(shapely.Point((g + h) / 2)) and np.linalg.norm(q - p) > 60
             o = np.array([(q - p)[1], -(q - p)[0]]) / np.linalg.norm(q - p)
             yg, yh = top(g), top(h)
             base = min(float(soil(*g)), float(soil(*h))) - 1.0
             floor_ = min(yg, yh) - 0.7
-            if westward:
+            if westward and np.linalg.norm(h - g) > 2:
                 b.wall((g[0], -g[1]), (h[0], -h[1]), floor_ - 6.0, floor_, part=ribs, color=CONC, mat=CONCRETE)
                 base = floor_
             quad(b, [up(g, base), up(h, base), up(h, yh + 1.0), up(g, yg + 1.0)], uv=[(0, 0), (24, 0), (24, 3), (0, 3)], **conc)
-            quad(b, [up(h - o * 0.25, yh - 0.2), up(g - o * 0.25, yg - 0.2), up(g - o * 0.25, yg + 1.0), up(h - o * 0.25, yh + 1.0)], ao=0.8, **conc)
+            quad(b, [up(h - o * 0.25, yh - 2.6), up(g - o * 0.25, yg - 2.6), up(g - o * 0.25, yg + 1.0), up(h - o * 0.25, yh + 1.0)], ao=0.8, **conc)
             quad(b, [up(g, yg + 1.0), up(h, yh + 1.0), up(h - o * 0.25, yh + 1.0), up(g - o * 0.25, yg + 1.0)], color=PALE, mat=CONCRETE)
     # spine and the two steps
     for p, q in zip(SPINE, SPINE[1:]):
         hi = max(float(west(*np.add(p, q) / 2)), float(east(*np.add(p, q) / 2)))
         b.box(up(np.add(p, q) / 2, hi - 0.4), (float(np.linalg.norm(np.subtract(q, p))), 2.4, 0.3), yaw=float(np.arctan2(-(q[1] - p[1]), q[0] - p[0])), **conc)
-    for cut, p in ((step - 4.15, (636.9, 551.6)), (step + 4.45, (676.4, 554.4))):
+    for cut, p in ((step - 4.15, (639.4, 554.1)), (step + 4.45, (676.5, 551.4))):
         m = a + t * cut
         d = np.subtract(p, m)
         b.box(up(np.add(p, m) / 2, Y(80.4)), (float(np.linalg.norm(d)), 3.7, 0.3), yaw=float(np.arctan2(-d[1], d[0])), **conc)

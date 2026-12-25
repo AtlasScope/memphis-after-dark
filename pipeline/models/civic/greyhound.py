@@ -74,6 +74,8 @@ def wing(m, f, v0, v1, north):
     p, q = side(ring, 0 if north else 2)
     wall(m, p, q, 5.0, 11.35, **BRICKS)
     wall(m, *side(ring, 3), 5.5, 11.35, **BRICKS)
+    corner = ((44.6, v0), (46.0, v0)) if north else ((46.0, v1), (44.6, v1))  # beside the garage doors
+    wall(m, *corner, FOOT, 5.0, **BRICKS)
     small = m.glazing(1.9, 2.71, 1.1, 2.5, lift=0.0, recess=0.14, mull=(0.28, 0.5), bar=0.04, frame=(170, 172, 166), use=OFFICE, level=0.0)
     mid = (axes(p, q)[2] - 2.2) if north else 2.2
     P = lambda s: tuple(np.asarray(p, float) + axes(p, q)[0] * s + axes(p, q)[1] * 0.03)
@@ -95,6 +97,8 @@ def front(m, f):
     ribs(f, a, c, [4.9 + 0.8 * k for k in range(8)], 13.4, 13.9, 0.5, 0.03, foot=True, **PIER)
     squares(f, a, c, [0.45, 1.05, n - 1.05, n - 0.45], ys=(11.9, 12.7))
     wall(m, (41.15, 7.1), (41.15, -8.3), 10.2, 13.65, ao=0.8, **BRICKS)
+    for p, q in (((41.5, 7.1), (41.15, 7.1)), ((41.15, -8.3), (41.5, -8.3))):
+        wall(m, p, q, 11.3, 13.65, **BRICKS)
     m.flat([up((41.5, -8.3), 13.65), up((41.5, 7.1), 13.65), up((41.15, 7.1), 13.65), up((41.15, -8.3), 13.65)], [(0, 1, 2, 3)], color=COPING, mat=METAL)
     lid(m, rect(27.2, -8.3, 41.2, 7.1), 10.3, color=MEMBRANE, mat=MATTE, ao=0.92)
     wall(m, (27.2, 7.1), (27.2, -8.3), 5.5, 10.3, **BRICKS)
@@ -122,6 +126,8 @@ def hall(m, f):
         wall(m, a, c, 4.5, 6.85, **BRICKS)
         rails(f, a, c, [6.6], 0.25, 0.06, color=COPING, mat=METAL)
     wall(m, (20.6, -8.0), (20.6, 7.0), 5.0, 6.85, **BRICKS)
+    wall(m, (20.6, 18.9), (20.6, 19.1), FOOT, 6.85, **BRICKS)  # hall and wings are not quite in line
+    wall(m, (20.6, -19.0), (20.6, -19.3), FOOT, 5.5, **BRICKS)
     roof(m, ring, 6.1, parapet=0.75, color=MEMBRANE, wall_color=YELLOW, mat=BRICK, coping=COPING)
     lid(m, rect(20.3, -8.3, 27.4, 7.1), 6.15, color=MEMBRANE, mat=MATTE, ao=0.8)
     base, top = [(-32.0, -8.0), (15.0, -8.0), (15.0, 18.0), (-32.0, 18.0)], [(-25.0, -3.2), (9.0, -3.2), (9.0, 11.4), (-25.0, 11.4)]
@@ -129,12 +135,17 @@ def hall(m, f):
         j = (i + 1) % 4
         m.flat([up(base[i], 6.1), up(base[j], 6.1), up(top[j], 8.55), up(top[i], 8.55)], [(0, 1, 2, 3)], color=MEMBRANE, mat=MATTE)
     lid(m, top, 8.55, color=MEMBRANE, mat=MATTE)
-    for v0, v1, h0, h1 in ((-1.9, -0.4, 8.6, 9.6), (-0.4, 1.1, 9.6, 8.6)):
-        m.flat([up((-24.6, v0), h0), up((8.6, v0), h0), up((8.6, v1), h1), up((-24.6, v1), h1)], [(0, 1, 2, 3)], color=(120, 126, 132), mat=GLASS, light=0.0)
+    skylight(m, -24.6, 8.6, -0.4, 1.5, 8.6, 9.6, (120, 126, 132))
     ribs(f, (-24.6, -1.9), (8.6, -1.9), grid(0.4, 32.8, 14), 8.5, 9.05, 0.08, 0.02, color=(130, 130, 126), mat=METAL)
     for u0, v0 in ((-43.0, 5.2), (-43.0, -5.8), (-40.4, 13.6)):
         blk(m, u0, u0 + 5.6, v0, v0 + 1.4, 6.0, 6.9, color=(120, 84, 78), mat=METAL)
     equipment_on(m, [(38.0, 12.4, 1.8, 1.4, 1.0), (30.0, -14.0, 2.2, 1.5, 1.1), (36.0, -1.2, 2.4, 1.6, 1.1)], 10.3)
+
+
+def skylight(m, u0, u1, v, half, y0, y1, color):
+    """A ridge of glass along u, closed at both ends."""
+    P = [up(p, y) for p, y in (((u0, v - half), y0), ((u1, v - half), y0), ((u1, v + half), y0), ((u0, v + half), y0), ((u0, v), y1), ((u1, v), y1))]
+    m.flat(P, [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4)], color=color, mat=GLASS)
 
 
 def barn(m, f):
@@ -164,10 +175,10 @@ def barn(m, f):
     peak = Polygon([(0, FOOT), (v1 - v0, FOOT), (v1 - v0, 10.1), (9.5, 10.1), (5.5, 12.2), (1.6, 10.1), (0, 10.1)])
     q, right = on_wall(a, c, 0, 0)
     sheet(m, peak, q, right, (0, 1, 0), 0.0, -0.3, color=(204, 180, 146), mat=MATTE)
+    behind(m, a, c, peak, 0.3, 9.2, color=(190, 166, 134), mat=MATTE)
     roof(m, ring, 9.25, parapet=0.85, color=(118, 116, 120), wall_color=brown["color"], mat=BRICK, coping=COPING)
     # A long skylight on the ridge, and two broad ventilators near the corner at Front Street.
-    for y0, y1, h0, h1 in ((-59.7, -58.5, 9.4, 10.45), (-58.5, -57.3, 10.45, 9.4)):
-        m.flat([up((-38.6, y0), h0), up((-12.0, y0), h0), up((-12.0, y1), h1), up((-38.6, y1), h1)], [(0, 1, 2, 3)], color=(74, 84, 96), mat=GLASS)
+    skylight(m, -38.6, -12.0, -58.5, 1.2, 9.2, 10.45, (74, 84, 96))
     for u in (-46.2, -43.2):
         m.lathe([(0.55, 9.2), (0.55, 11.2), (1.35, 11.45), (1.2, 11.75), (0.0, 12.05)], center=(u, 0, 41.2), sides=14, color=(96, 94, 92), mat=METAL)
 

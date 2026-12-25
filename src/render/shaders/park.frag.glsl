@@ -149,10 +149,11 @@ void main() {
     cavity = 1.0 - 0.4 * gap * fine;
     layer = 9; relief = 2.2; speck = 0.8;
   } else if (kind == 10) {
-    // River stones the size of a fist, white, grey and tan
-    vec4 c = cells(en * 8.5);
-    float edge = smoothstep(0.02, 0.22, c.x), fine = 1.0 - smoothstep(0.02, 0.10, foot);
+    // River stones the size of a fist, white, grey and tan; the styled kind is broken limestone, larger, darker and sharp edged
+    vec4 c = cells(en * (styled ? 4.4 : 8.5));
+    float edge = smoothstep(0.02, styled ? 0.10 : 0.22, c.x), fine = 1.0 - smoothstep(0.02, styled ? 0.18 : 0.10, foot);
     vec3 stone = mix(vec3(0.30, 0.28, 0.25), vec3(0.58, 0.565, 0.54), c.y) * mix(vec3(1.0), vec3(1.08, 0.94, 0.78), step(0.7, fract(c.y * 7.0)));
+    if (styled) stone *= 0.58;
     albedo = mix(tone * 0.82 * (1.0 + 0.2 * mottle), stone * mix(0.32, 1.0, edge), fine);
     N = normalize(N - vec3(c.z, 0.0, c.w) * 1.1 * fine);
     cavity = mix(1.0, 0.45 + 0.55 * edge, fine);

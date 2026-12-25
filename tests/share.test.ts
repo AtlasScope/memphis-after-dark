@@ -89,6 +89,8 @@ function visit(aspect = 16 / 9): { session: Session; clock: Clock; city: City; r
     update: () => {},
     travel: async () => true,
     follow: () => {},
+    beside: null,
+    sit: () => {},
     stand: () => {},
     startFlight: () => {},
     release: () => {},

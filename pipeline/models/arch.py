@@ -370,15 +370,16 @@ def mast(b, p, y0, y1, r=0.12, color=(180, 180, 178), light=None, **kw):
     return b
 
 
-def flag(b, p, y, w=2.4, h=1.5, heading=0.6, stripes=((178, 34, 52), (240, 240, 240)), canton=(60, 59, 110)):
-    """A flag hanging in a light breeze, drawn as a rippled sheet."""
+def flag(b, p, y, w=2.4, h=1.5, heading=0.6, stripes=((178, 34, 52), (240, 240, 240)), canton=(60, 59, 110), paint=None):
+    """A flag hanging in a light breeze, drawn as a rippled sheet. paint(s, t): colour at a share of its length from the pole
+    and of its height from the top, for other patterns than stripes with a canton."""
     c, s = np.cos(heading), np.sin(heading)
     nx, ny = 9, 7
     g = lambda i, j: (p[0] + c * w * i / nx, y - h * j / ny - 0.10 * w * (i / nx) ** 1.5, -(p[1] + s * w * i / nx + 0.10 * np.sin(i * 1.3) * i / nx))
     for i in range(nx):
         for j in range(ny):
             q = [g(i, j + 1), g(i + 1, j + 1), g(i + 1, j), g(i, j)]
-            col = canton if canton and i < nx * 0.42 and j < ny * 0.55 else stripes[j % len(stripes)]
+            col = paint((i + 0.5) / nx, (j + 0.5) / ny) if paint else canton if canton and i < nx * 0.42 and j < ny * 0.55 else stripes[j % len(stripes)]
             b.flat(q, [(0, 1, 2, 3), (3, 2, 1, 0)], color=col)
     return b
 

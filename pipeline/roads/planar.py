@@ -141,6 +141,11 @@ def butt(edges, use, pieces, near=3.6):
         e = edges[i]
         e["butt"] = {}
         ends.setdefault(e["a"], []).append((i, 0)), ends.setdefault(e["b"], []).append((i, 1))
+    # Crumbs of a street, a few metres between two cuts of the map, belong to it as well.
+    linked = lambda v, i, x: len(v) == 2 and edges[i]["next"][x] is not None and tuple(edges[i]["next"][x]) in v
+    for i in use:
+        if i not in pieces and (S := float(arc(edges[i]["p"])[-1])) < 6 and all(linked(ends[edges[i][k]], i, x) for x, k in ((0, "a"), (1, "b"))):
+            pieces[i] = (0.0, S)
     for v in ends.values():
         if len(v) > 2 or any(i not in pieces for i, _ in v):
             continue
@@ -223,7 +228,7 @@ def split(edges, use, u, inset=0.4, bays=()):
     own = np.repeat(np.arange(len(ids)), np.diff(begin))
     pt = shapely.points(np.vstack(side))
     _, d = tree.query_nearest(pt, return_distance=True, all_matches=False)
-    good = d < 0.05
+    good = d < 0.15  # hollow corners of the rim are a little rounded
     if len(bays):
         good[shapely.STRtree(shapely.buffer(np.array(list(bays), dtype=object), 0.3)).query(pt, predicate="intersects")[0]] = True
     others = shapely.STRtree(np.array([use[i] for i in ids], dtype=object))

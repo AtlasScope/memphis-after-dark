@@ -1,5 +1,6 @@
 // Concrete, stone, roadway, plates and roofs of the bridges, with the marks that sixty high waters leave on a pier.
 #define MIRROR_FLOOR 0.0 // nothing shines where no sky gets in
+#define WET_GROUND
 flat in float vBelong;
 #define BELONG vBelong
 #include <mad_surface>
@@ -136,7 +137,15 @@ void main() {
     // Pours: a line every sixteen feet, the marks of the forms in between. Rain has washed broad pale and dark tongues
     // down the walls, and here and there a thread of lime runs out of a crack.
     float pour = 1.0 - smoothstep(0.03, 0.2, foot);
-    if (upright > 0.5) {
+    if (vUv.z > 2.0 && upright > 0.3) {
+      // Mud Island: deep joints ten feet apart, soot running down from the bearings, lime from the shoulders
+      float t = vUv.w - y, tongue = vnoise(vec2(round_ * 2.3, y * 0.13 + 3.0)) * 0.65 + vnoise(vec2(round_ * 6.1, y * 0.21)) * 0.35;
+      s.albedo *= 1.0 - 0.62 * stripes(y - 17.19, vUv.z, 0.05, f.y) - 0.10 * stripes(y - 17.19 + 0.10, vUv.z, 0.2, f.y);
+      if (vUv.w > 20.0) {
+        float soot = (1.0 - smoothstep(0.5, 9.0, t + 5.0 * (tongue - 0.5))) * (0.35 + 0.65 * smoothstep(0.35, 0.65, tongue)) * (vUv.w > 30.0 ? 1.0 : 0.45);
+        s.albedo = mix(s.albedo, s.albedo * vec3(0.33, 0.31, 0.30), soot);
+      } else s.albedo = mix(s.albedo, vec3(0.50, 0.48, 0.45), (1.0 - smoothstep(0.2, 2.6, t + 3.2 * (0.62 - tongue))) * smoothstep(0.42, 0.62, tongue) * 0.7);
+    } else if (upright > 0.5) {
       s.albedo *= 1.0 - upright * pour * (0.16 * stripes(y + 0.4, 4.88, 0.03, f.y) + 0.05 * stripes(y + 0.4, 1.22, 0.02, f.y) + 0.04 * stripes(round_, 1.22, 0.02, f.x));
       float run = vnoise(vec2(round_ * 0.9, y * 0.06 + 7.0)), thin = vnoise(vec2(round_ * 3.7, y * 0.11));
       s.albedo *= 1.0 - upright * (0.13 * smoothstep(0.5, 0.9, run) + 0.07 * smoothstep(0.5, 0.95, thin) - 0.05);

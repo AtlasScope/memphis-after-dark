@@ -299,7 +299,7 @@ def handy_park(bl):
             h = np.array([q[0] + s * ax[0] * 0.55, g0 + 5.28, -(q[1] + s * ax[1] * 0.55)])
             b.lathe([(0.0, 0.32), (0.09, 0.28), (0.2, 0.06), (0.2, 0.0), (0.16, 0.0)], center=h, sides=10, color=BLACK, mat=PAINT)
             glow.tube([h + [bl.origin[0], 0.02, -bl.origin[1]]], "bulb", 0.11)
-            glow.lamp(h + [bl.origin[0], -0.05, -bl.origin[1]], 2600, "bulb", face=np.array([0.0, -1.0, 0.0]))
+            glow.lamp(h + [bl.origin[0], -0.05, -bl.origin[1]], 1900, "bulb", face=np.array([0.0, -1.0, 0.0]))
     # Iron fence towards Rufus Thomas Boulevard and the terrace behind Club Handy
     fence(f, bl, [(799.5, -533.5), (811.5, -534.6), (814.4, -538.6), (814.5, -556.0), (813.3, -578.5)], [17.6, 17.4, 17.35, 17.45, 17.3], h=1.9, step=0.15)
     fence(f, bl, [(779.0, -533.5), (768.4, -536.5), (763.0, -537.8), (765.3, -549.0), (760.8, -549.9), (760.6, -561.0)], [18.0, 18.0, 17.95, 17.95, 17.85, 17.7], h=1.9, step=0.15)
@@ -597,42 +597,37 @@ def new_daisy_marquee(fr):
     return g
 
 
-def flag_mural(fr, s0, y0, w, h):
-    """The flag painted over the upper half of the wall, waves drawn in light and dark."""
-    f = fr.f
-    n = 13
-    red, white, blue = (142, 40, 46), (208, 204, 194), (44, 56, 98)
-    wave = lambda x: 0.16 * np.sin(x / w * 7.2 + 0.6)
-    xs = np.linspace(0, w, 19)
-    for k in range(n):
-        a, c = y0 + h * k / n, y0 + h * (k + 1) / n
-        for x, z in zip(xs, xs[1:]):
-            m = (x + z) / 2
-            shade = 1.0 + 0.16 * np.cos(m / w * 7.2 + 0.6)
-            color = tuple(int(min(255, v * shade)) for v in (red if k % 2 == 0 else white))
-            fr.sheet(f, shapely.Polygon([(s0 + x, a + wave(x)), (s0 + z, a + wave(z)), (s0 + z, c + wave(z)), (s0 + x, c + wave(x))]), 0.012, color=color, mat=PAINT)
-    u, v0 = w * 0.42, y0 + h * 6 / n
-    for x, z in zip(xs, xs[1:]):
-        if z > u + 0.3:
-            break
-        shade = 1.0 + 0.16 * np.cos((x + z) / 2 / w * 7.2 + 0.6)
-        fr.sheet(f, shapely.Polygon([(s0 + x, v0 + wave(x)), (s0 + z, v0 + wave(z)), (s0 + z, y0 + h + wave(z)), (s0 + x, y0 + h + wave(x))]), 0.018, color=tuple(int(v * shade) for v in blue), mat=PAINT)
-        u1 = z
-    star = lambda cx, cy, r: shapely.Polygon([(cx + (r if k % 2 == 0 else r * 0.4) * np.cos(np.pi / 2 + k * np.pi / 5), cy + (r if k % 2 == 0 else r * 0.4) * np.sin(np.pi / 2 + k * np.pi / 5)) for k in range(10)])
-    top = y0 + h - v0
-    for j in range(5):
-        for i in range(6):
-            x = u1 * (i + 0.6) / 6.2
-            fr.sheet(f, star(s0 + x, v0 + top * (j + 0.55) / 5.1 + wave(x), 0.13), 0.022, color=white, mat=PAINT)
+def flag_mural(fr, s1, y0, top):
+    """A flag as long as the wall, in folds that run down to the right. The drawing is ours; the subject and its size are not."""
+    colors = {"red": (164, 48, 34), "white": (206, 203, 194), "blue": (34, 76, 148)}
+    fold, lean, steps = 2.3, 0.6, 8  # metres from crest to crest, slant of the folds, shades in each
+    edges = y0 + np.array([-1.0, 1.0, 2.0, 3.1, 4.25, 5.4, 8.0])
+    wall = shapely.Polygon([(0.12, y0), (s1, y0), (s1, top[1]), (0.12, top[0])])
+    canton = 3.5  # folds from the street
+
+    def corner(j, i):
+        up = edges[j] + 0.5 * abs(np.sin(np.pi * i / steps)) - 0.3
+        return fold * i / steps - lean * (up - y0), up
+
+    for i in range(-2, int((s1 + lean * 8) / fold * steps) + 2):
+        shade = 1.14 - 0.62 * ((i % steps) / steps) ** 1.3
+        for j in range(len(edges) - 1):
+            cell = shapely.Polygon([corner(j, i), corner(j, i + 1), corner(j + 1, i + 1), corner(j + 1, i)]).buffer(0).intersection(wall)
+            name = "blue" if j > 1 and i < canton * steps else "white" if j % 2 else "red"
+            fr.sheet(fr.f, cell, 0.012, color=tuple(int(min(c * shade, 235)) for c in colors[name]), mat=PAINT)
+    turn = np.pi / 2 - 0.12 + np.arange(10) * np.pi / 5
+    star = 0.52 * np.where(np.arange(10) % 2, 0.42, 1.0)[:, None] * np.stack([np.cos(turn), np.sin(turn)], 1)
+    for up, places in ((2.75, (1.1, 2.1, 3.02)), (4.05, (1.55, 2.5, 3.2)), (5.35, (1.95, 2.85))):
+        for k in places:
+            fr.sheet(fr.f, shapely.Polygon(star + (fold * k - lean * up, y0 + up)).intersection(wall), 0.018, color=(206, 208, 206), mat=PAINT)
 
 
 def police(bl):
-    """The precinct on Beale: red brick, a tiled pent roof, a flag over the whole east wall."""
+    """The precinct on Beale: red brick, a tiled pent roof, a flag over the whole east wall, a low annex before it."""
     S = SITE["police"]
-    wall, cream, navy, pale = (138, 74, 58), (180, 170, 150), (32, 40, 70), (196, 186, 164)
+    wall, cream, navy, pale = (138, 74, 58), (180, 170, 150), (32, 40, 70), (176, 166, 146)
     top_ = 11.2
-    mass(bl, "police", S["roof"], top_, wall, coping=cream, skip={6, 8}, back=(146, 88, 72))
-    rooftop(bl, "police", S["roof"], 99, 1.6)
+    mass(bl, "police", S["roof"], top_, wall, coping=(92, 62, 50), back=(146, 88, 72))
     b, f = bl.m, bl.f
     fr = Front.of(bl, "police")
     L = fr.length
@@ -647,23 +642,54 @@ def police(bl):
     for x in np.arange(0.0, L, 0.3):
         fr.beam(b if int(x / 0.3) % 2 else f, (x + 0.15, 9.92, 0.78), (x + 0.15, 10.68, 0.02), 0.3, 0.07, color=(132, 56, 42), mat=STONE)
     fr.box(b, 0, L, 9.78, 9.9, 0, 0.75, color=(60, 48, 42), mat=WOOD, skip=())
+    fr.box(b, L - 0.45, L, 10.2, 12.2, -0.55, 0.0, color=wall, mat=BRICK, skip=())
     awning(fr, 0.4, L - 0.4, 3.45, out=1.2, drop=0.75, colors=(navy,), stripe=2.0, valance=0.3, scallop=False)
     fr.part(0, L, 1.2).text(f, L / 2, 2.48, "ENTERTAINMENT DISTRICT UNIT", 0.17, "archivo-black", out=0.006, depth=0.004, color=(232, 230, 222), mat=PAINT)
-    # East wall, its pale annex and the painted flag
-    a, c = np.array([924.65, -618.95]), np.array([926.8, -599.9])
+    # East wall: plaster below, the painted flag above
+    a, c = S["roofs"][0]["ring"][7:9]
     east = Front(bl, a, c, y)
     E = east.length
-    back = Front.of(bl, "police", 8)
-    back.wall(-SUNK, top_, [], color=wall, mat=BRICK)
-    east.box(b, 1.95, E, -1.0, 4.9, -0.2, 2.35, color=pale, mat=MATTE, skip=())
-    east.box(b, 1.9, E + 0.05, 4.9, 5.0, -0.2, 2.42, color=cream, mat=STONE, skip=())
-    annex = east.part(1.95, E, 2.35)
-    for x in (2.2, 6.0, 9.0, 13.6):
-        annex.box(f, x - 0.5, x + 0.5, 0.0, 2.15, 0, 0.03, color=(96, 88, 78), mat=PAINT)
-    top = Front(bl, a + (c - a) / E * 0.0, c, y)
-    top.box(b, 0, 2.0, -1.0, 5.0, -0.6, 0.0, color=wall, mat=BRICK, skip=())
-    top.box(b, 0, E, 4.95, top_ - 0.05, -0.6, 0.0, color=wall, mat=BRICK, skip=())
-    flag_mural(top, 0.6, 5.5, E - 1.2, 4.7)
+    ends = [float(decks("police")[0][1](q)) + 0.5 for q in (a, c)]
+    east.sheet(b, rect(0, -1.0, E, 4.75), 0.03, color=pale, mat=MATTE)
+    east.box(b, 0, 0.03, -1.0, 4.75, 0, 0.03, color=pale, mat=MATTE)
+    LIT.append((east.part(0, E, 0.03), [], pale, False, 0.0, 4.75))
+    flag_mural(east, E - 0.1, 4.75, ends)
+    # Annex with the blue doors towards the garden
+    ring = [(924.8, -616.9), (927.38, -617.39), (928.55, -608.6), (925.95, -608.25)]
+    mass(bl, "police", 3.75, 4.0, pale, mat=MATTE, ring=ring, skip=(), coping=(84, 56, 44), roof_color=(150, 148, 142))
+    for i, g in enumerate((Front(bl, ring[0], ring[1], y), Front(bl, ring[1], ring[2], y))):
+        g.moulding(b, [(0, 0), (0.1, 0.05), (0.22, 0.2), (0.22, 0.32), (0, 0.36)], 3.66, color=(84, 56, 44), mat=WOOD)
+        if i == 0:
+            g.box(b, 0.35, 1.5, 0.0, 2.75, -0.02, 0.015, color=(60, 60, 58), mat=PAINT)
+            g.sheet(f, rect(0.5, 0.55, 1.35, 2.5), 0.02, color=(24, 28, 30), mat=GLASS)
+            lantern(g, 0.95, 3.0, 0.0)
+            continue
+        for s0, s1 in ((1.7, 4.3), (5.3, 7.9)):
+            g.box(b, s0 - 0.1, s1 + 0.1, 0.0, 3.2, -0.02, 0.03, color=(58, 60, 66), mat=PAINT)
+            g.sheet(f, rect(s0, 2.5, s1, 3.1), 0.036, color=(62, 80, 150), mat=PAINT)
+            for k in range(2):
+                m = s0 + (s1 - s0) / 2 * k
+                g.sheet(f, rect(m + 0.04, 0.05, m + (s1 - s0) / 2 - 0.04, 2.42), 0.036, color=(50, 66, 136), mat=PAINT)
+                g.sheet(f, rect(m + 0.3, 1.2, m + (s1 - s0) / 2 - 0.3, 2.2), 0.04, color=(28, 34, 40), mat=GLASS)
+    # North of it a wing whose roof climbs to the height of the house
+    p = bl.rel([(925.95, -608.25), (927.48, -608.36), (928.51, -600.68), (926.95, -600.9)])
+    hs = np.array([4.6, 4.6, 8.95, 8.95])
+    for i in range(4):
+        j = (i + 1) % 4
+        b.flat([arch.up(p[i], y - SUNK), arch.up(p[j], y - SUNK), arch.up(p[j], y + hs[j]), arch.up(p[i], y + hs[i])], [(0, 1, 2, 3)], color=pale, mat=MATTE)
+    b.flat([arch.up(q, y + h) for q, h in zip(p, hs)], [(0, 1, 2, 3)], color=(70, 66, 64), mat=METAL)
+    b.beam(arch.up(p[1], y + 4.62), arch.up(p[2], y + 8.97), 0.2, 0.16, color=(66, 48, 42), mat=METAL)
+    # Two big coolers on red frames stand above the flag, smaller ones behind; places and heights from the survey.
+    for (e, n), (w, d), low, high in (((922.75, -614.8), (2.0, 1.9), 10.9, 12.3), ((921.6, -610.8), (2.0, 1.9), 10.8, 12.25), ((920.6, -597.2), (2.2, 1.6), 9.3, 10.95), ((923.5, -600.3), (2.4, 1.5), 9.5, 11.15)):
+        q = np.array([e, n]) - bl.origin
+        b.box((q[0], y + (low + high) / 2, -q[1]), (w, high - low, d), yaw=fr.yaw, color=(150, 160, 166), mat=PAINT)
+        f.box((q[0], y + high + 0.03, -q[1]), (w * 0.7, 0.06, d * 0.7), yaw=fr.yaw, color=(60, 62, 62), mat=PAINT)
+        base = roof_at("police", e, n)
+        for u in (-0.42, 0.42):
+            for v in (-0.42, 0.42):
+                k = q + fr.t * w * u + fr.o * d * v
+                b.beam(arch.up(k, y + base), arch.up(k, y + low), 0.12, 0.12, color=(120, 50, 38), mat=PAINT)
+        b.box((q[0], y + low - 0.08, -q[1]), (w + 0.5, 0.14, d + 0.4), yaw=fr.yaw, color=(120, 50, 38), mat=PAINT)
     speaker(fr, 0.5, 4.6)
     se.police(fr)
     for x in (0.55, L - 0.55):

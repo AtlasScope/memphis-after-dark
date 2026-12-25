@@ -214,7 +214,7 @@ def offices305(S):
     front(b, [*q, q[0]], y(8.0), y(9.2), **tan)
     roof(b, q, y(8.6), parapet=0.6, wall=tan["color"], color=(150, 126, 114))
     equipment(f, q, y(8.6), seed=305, density=0.8)
-    S.place("sj-305", "305 Building", "Long two-storey office block on the north edge of the campus.", q, g, y(9))
+    S.place("sj-305", "305 Building", "Long two-story office block on the north edge of the campus.", q, g, y(9))
 
 
 def event_hall(S):

@@ -5,9 +5,9 @@ heights were estimated from people in the architects' photographs.
 """
 from .kit import *
 
-RUST, RUST_DARK = (122, 62, 40), (84, 44, 32)
+RUST, RUST_DARK = (88, 52, 41), (66, 41, 34)
 COPING = (62, 64, 66)
-WARM = (214, 142, 84)
+WARM, INSIDE = (170, 114, 72), (156, 104, 68)
 
 
 def curve(line, n=2):
@@ -84,8 +84,8 @@ def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
             if out == 1 and a < slot[1] and c > slot[0]:
                 continue
             v = [site.p(*p, y0 - 0.2), site.p(*q, y0 - 0.2), site.p(*q, y0 + H(line, c) - 0.1), site.p(*p, y0 + H(line, a) - 0.1)]
-            lit = c < room + 0.8
-            quad(b, v, both=True, uv=[(0, 0), (0, c - a), (3.6, c - a), (3.6, 0)], color=(150, 96, 60) if lit else (40, 33, 27), mat=WOOD, light=0.012 if lit else 0.0)
+            warm = c < room + 0.8
+            quad(b, v, both=True, uv=[(0, 0), (0, c - a), (3.6, c - a), (3.6, 0)], color=INSIDE if warm else (40, 33, 27), mat=WOOD, light=lit(INSIDE, 0.9) if warm else 0.0)
         # Steel coping
         t = np.linspace(0, line.length, 22)
         P = [at(line, x) for x in t]
@@ -117,10 +117,10 @@ def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
             if wa == 0 and wb == 1:
                 under = [np.array(x) - [0, 0.45, 0] for x in v][::-1]
                 warm = c < 0.42
-                quad(b, under, uv=[(0, 0), (0, 5), (c * 24 - a * 24, 5), (c * 24 - a * 24, 0)], color=WARM if warm else (70, 50, 36), mat=WOOD, light=0.030 if warm else 0.0)
+                quad(b, under, uv=[(0, 0), (0, 5), (c * 24 - a * 24, 5), (c * 24 - a * 24, 0)], color=WARM if warm else (70, 50, 36), mat=WOOD, light=lit(WARM, 1.5) if warm else 0.0)
     ring = [both(c0, w0), both(c1, w0), both(c1, w1), both(c0, w1)]
     for (p, ta), (q, tb) in zip(zip(ring, (c0, c1, c1, c0)), zip(ring[1:] + ring[:1], (c1, c1, c0, c0))):
-        quad(b, [site.p(*p, y0), site.p(*q, y0), site.p(*q, y0 + high(tb) + 0.05), site.p(*p, y0 + high(ta) + 0.05)], both=True, color=(150, 74, 44), mat=PAINT, ao=lambda v: np.clip(0.35 + (v[:, 1] + site.y - y0) * 0.16, 0, 1))
+        quad(b, [site.p(*p, y0), site.p(*q, y0), site.p(*q, y0 + high(tb) + 0.05), site.p(*p, y0 + high(ta) + 0.05)], both=True, color=(98, 58, 44), mat=PAINT, ao=lambda v: np.clip(0.35 + (v[:, 1] + site.y - y0) * 0.16, 0, 1))
     # Way in through the front
     for s in slot:
         p, d = at(F, s)
@@ -136,15 +136,15 @@ def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
         top, bot = y0 + high(0) - 0.30, y0 + high(0) - 0.95
         quad(b, [site.p(*p, bot), site.p(*q, bot), site.p(*q, top), site.p(*p, top)], both=True, color=RUST, mat=PAINT)
         quad(b, [site.p(*p, top), site.p(*q, top), site.p(*s, top), site.p(*r, top)], both=True, color=RUST, mat=PAINT)
-        quad(b, [site.p(*p, bot), site.p(*r, bot), site.p(*s, bot), site.p(*q, bot)], both=True, color=(140, 66, 38), mat=PAINT, light=0.018)
+        quad(b, [site.p(*p, bot), site.p(*r, bot), site.p(*s, bot), site.p(*q, bot)], both=True, color=RUST, mat=PAINT, light=lit(RUST, 0.8))
     tr = room / F.length
     p, q = both(tr, 0.02), both(tr, 0.98)
     span = float(np.linalg.norm(q - p))
     h = high(tr) - 0.8
-    quad(b, [site.p(*p, y0), site.p(*q, y0), site.p(*q, y0 + h), site.p(*p, y0 + h)], both=True, uv=[(0, 0), (span, 0), (span, h), (0, h)], color=(196, 122, 72), mat=WOOD, light=lambda v: 0.022 + 0.030 * np.exp(-((v[:, 1] + site.y - y0 - 2.6) / 1.2) ** 2))
+    quad(b, [site.p(*p, y0), site.p(*q, y0), site.p(*q, y0 + h), site.p(*p, y0 + h)], both=True, uv=[(0, 0), (span, 0), (span, h), (0, h)], color=INSIDE, mat=WOOD, light=lambda v: lit(INSIDE, 1) * (0.8 + 1.1 * np.exp(-((v[:, 1] + site.y - y0 - 2.6) / 1.2) ** 2)))
     p, q = both(0.02, 0.03), both(0.02, 0.97)
     r, s = both(tr, 0.03), both(tr, 0.97)
-    quad(b, [site.p(*p, y0 + 0.07), site.p(*q, y0 + 0.07), site.p(*s, y0 + 0.07), site.p(*r, y0 + 0.07)][::-1], both=True, color=(170, 160, 146), mat=CONCRETE, light=0.012)
+    quad(b, [site.p(*p, y0 + 0.07), site.p(*q, y0 + 0.07), site.p(*s, y0 + 0.07), site.p(*r, y0 + 0.07)][::-1], both=True, color=(170, 160, 146), mat=CONCRETE, light=lit((170, 160, 146), 0.7))
     # Counter of brushed steel, and the doors
     m = both(tr * 0.72, 0.62)
     w = (q - p) / np.linalg.norm(q - p)
@@ -237,7 +237,7 @@ def long_table(length, stools=True, color=(186, 48, 44)):
         for k, z in enumerate(np.arange(-length / 2 + 0.45, length / 2 - 0.2, 0.78)):
             for s in (-1, 1):
                 x, dz = s * (0.78 + 0.07 * ((k * 5 + s) % 3)), 0.06 * ((k * 7) % 3)
-                b.lathe([(0.0, 0.62), (0.17, 0.62), (0.17, 0.59)], center=(x, 0, z + dz), sides=8, color=color, mat=PAINT)
+                b.lathe([(0.17, 0.59), (0.17, 0.62), (0.0, 0.62)], center=(x, 0, z + dz), sides=8, color=color, mat=PAINT)
                 for a in (0.6, 2.2, 3.7, 5.3):
                     b.beam((x + 0.11 * np.cos(a), 0.60, z + dz + 0.11 * np.sin(a)), (x + 0.21 * np.cos(a), 0.0, z + dz + 0.21 * np.sin(a)), 0.022, 0.022, up=(0, 0, 1), color=color, mat=PAINT)
     return b
@@ -247,7 +247,7 @@ def cafe_set(color=(40, 92, 92)):
     """Round steel table with four chairs."""
     b = MeshBuilder("cafe")
     kw = dict(color=color, mat=PAINT)
-    b.lathe([(0.0, 0.74), (0.46, 0.74), (0.46, 0.71)], sides=14, **kw)
+    b.lathe([(0.46, 0.71), (0.46, 0.74), (0.0, 0.74)], sides=14, **kw)
     b.tube([(0, 0, 0), (0, 0.72, 0)], 0.035, sides=6, **kw)
     b.lathe([(0.26, 0.0), (0.24, 0.03), (0.0, 0.05)], sides=10, **kw)
     for k in range(4):

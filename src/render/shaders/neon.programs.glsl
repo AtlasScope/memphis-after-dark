@@ -35,9 +35,18 @@ float circuit(float prog, float phase, float seed) {
 const mat3 PURE = mat3(1.115, -0.371, -0.166, -1.027, 0.553, -0.255, -0.087, -0.182, 0.421);
 vec3 pure(vec3 c) { return c + 0.35 * (PURE * c); }
 
-/** How a camera set for the street sees something much brighter: it burns out, colours sooner than white. */
-vec3 seen(vec3 e, float cap, float hue) {
+/**
+ * A colour that is `much` times too strong for film: the strongest layer is full, the others go on filling up. That is why
+ * neon has a yellow heart, blue argon a pale one and green a minty one.
+ */
+vec3 film(vec3 c, float much) {
+  vec3 f = 1.0 - exp(-c * much);
+  return f / max(f.r, max(f.g, f.b));
+}
+
+/** How a camera set for the street sees something much brighter: it burns out, colours (`least` of the cap) sooner than white. */
+vec3 seen(vec3 e, float cap, float hue, float least) {
   float m = max(e.r, max(e.g, e.b)) + 1e-6;
-  cap *= mix(1.0, 0.26, saturate((1.0 - min(e.r, min(e.g, e.b)) / m) * 1.25));
+  cap *= mix(1.0, least, saturate((1.0 - min(e.r, min(e.g, e.b)) / m) * 1.25));
   return pure(mix(cap * (1.0 - exp(-e / cap)), e / m * cap * (1.0 - exp(-m / cap)), hue));
 }

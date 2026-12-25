@@ -141,7 +141,7 @@ void main() {
       inner = back ? 1.0 : 0.0;
     } else if (r.shape == IBEAM) {
       float t = clamp(0.03 * r.d, 0.014, 0.045);
-      if (q == 0) n = r.n * sn;
+      if (q == 0) { n = r.n * sn; h = hd - t; }
       else if (q < 3) {
         float up = q == 1 ? 1.0 : -1.0;
         // The camera sees the upper or the lower face of each flange
@@ -150,9 +150,11 @@ void main() {
         n = r.b * face; across = r.n; h = hw; pat = q == 1 ? r.pat.y : r.pat.z;
         inner = up * face > 0.0 ? 0.0 : 0.5;
       } else if (q < 5) {
-        float up = q == 3 ? 1.0 : -1.0;
+        // The rim of a flange, a few centimetres high: never less than a pixel, paler instead
+        float up = q == 3 ? 1.0 : -1.0, far = length(uCam - p), wide = max(t, far * uPixel / max(abs(cn) / length(view), 0.3));
         o = r.n * sn * hw + r.b * up * (hd - 0.5 * t);
-        n = r.n * sn; h = 0.5 * t; pat = PLAIN;
+        n = r.n * sn; h = 0.5 * wide; pat = PLAIN;
+        fFace.w *= t / wide;
       } else drawn = false;
     } else if (r.shape == BARS) {
       if (q == 0 || q == 5) {

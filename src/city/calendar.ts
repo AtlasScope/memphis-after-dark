@@ -82,7 +82,7 @@ export const OCCASIONS: readonly Occasion[] = [
     what: {
       label: 'Fireworks over AutoZone Park',
       place: 'autozone-park',
-      view: { from: [1420, -520, 60], to: [1000, -235, 78], fov: 52 },
+      view: { from: [1190, -440, 46], to: [1040, -250, 78], fov: 58 },
       text: 'On Saturdays at eight while the ballpark is lit up for the holidays, until January 3.',
     },
     at: every(20, 0, [2026, 11, 21], [2027, 1, 3], SATURDAY),
@@ -94,12 +94,17 @@ export const OCCASIONS: readonly Occasion[] = [
     source: { name: 'NBA schedule', url: 'https://www.nba.com/grizzlies/schedule' },
   },
   {
-    what: { label: 'A record drops at Beale and Second', place: 'beale-street', text: 'A giant record comes down at midnight, in place of the disco ball of earlier years.' },
+    what: {
+      label: 'A record drops at Beale and Second',
+      place: 'beale-street',
+      view: { from: [690, -592, 30], to: [599, -561, 29], fov: 54 },
+      text: 'A giant record comes down at midnight, in place of the disco ball of earlier years.',
+    },
     at: once(fromLocal(2027, 1, 1)),
     source: { name: 'Downtown Memphis', url: 'https://downtownmemphis.com/events/new-years-eve-on-beale-street' },
   },
   {
-    what: { label: 'The Liberty Bowl kicks off', text: 'LSU plays Iowa State. It is the 68th time this game is held.' },
+    what: { label: 'The Liberty Bowl kicks off', place: 'liberty-stadium', text: 'LSU plays Iowa State. It is the 68th time this game is held.' },
     at: once(fromLocal(2027, 1, 2, 18, 30)),
     source: { name: 'LSU Athletics', url: 'https://lsusports.net/news/2026/12/06/lsu-to-face-iowa-state-in-2027-liberty-bowl' },
   },
@@ -107,6 +112,9 @@ export const OCCASIONS: readonly Occasion[] = [
 
 /** The timetable of 2026; the hours of earlier years were different. */
 const TIMETABLE = fromLocal(2026, 1, 1)
+
+/** Along the platform from its south end, with the M bridge far behind; the front of the station is on the other side. */
+const PLATFORM: ViewSpec = { from: [4, -1562, 43], to: [36, -1430, 36], fov: 50 }
 
 /** The City of New Orleans as it comes in, not as it is printed: it can be late, and in the winter of 2027 there is work on the line. */
 const trains = (from: number, to: number): Moment[] =>
@@ -118,6 +126,7 @@ const trains = (from: number, to: number): Moment[] =>
       label: c.number === '58' ? 'The night train to Chicago comes in' : 'The morning train to New Orleans comes in',
       basis: 'simulated',
       place: 'central-station',
+      view: PLATFORM,
       text: `Amtrak's City of New Orleans, once a day each way. It stays until ${formatTime(c.leaves)}.`,
     }))
 

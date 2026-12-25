@@ -210,6 +210,15 @@ def is_shop(tags):
     return bool(tags.get("shop") or tags.get("amenity") in ("restaurant", "cafe", "bar", "pub", "fast_food", "bank", "pharmacy", "nightclub", "ice_cream", "cinema", "theatre", "fuel"))
 
 
+def steep(f):
+    """A roof steeper than sheet metal halls have: rafters and shingles."""
+    if f["path"] == "blocks":
+        b = max(f["blocks"], key=lambda q: (q[2] - q[0]) * (q[3] - q[1]))
+        return b[4] < 6 and b[7] > 0.36
+    p = max(f["parts"], key=lambda q: q["area"], default=None)
+    return p is not None and np.hypot(p["b"], p["c"]) > 0.36
+
+
 def classify(rec, tags, f, area, h, year, e, n, old_town, width):
     """
     What the building is, from the strongest evidence down. h is the height of the main walls above the entrance,
@@ -287,7 +296,7 @@ def classify(rec, tags, f, area, h, year, e, n, old_town, width):
         return house(area, h, year, e, n, width, f, occ), "house"
     if area > 2600:
         return "bigbox" if h < 14 else "office_mid", "retail" if h < 14 else "office"
-    if not level and area > 400:
+    if not level and area > 400 and not steep(f):
         return "metalshed", "warehouse"
     if h > 8.5:
         return ("factory", "warehouse") if year < 1950 else ("office_mid", "office")

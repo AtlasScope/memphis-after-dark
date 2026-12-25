@@ -25,6 +25,7 @@ from numba import njit
 from scipy.spatial import cKDTree
 
 from common import GAUGE_ZERO, LOCAL_CRS, OUT, RAW, gz, to_local
+from lamp_places import Kerbs, parapet, settle
 from roads.source import Raster, load as load_osm
 
 # Height of the light source and reach of the arm in metres. `spread` shapes the pool on the ground in units of the
@@ -36,7 +37,7 @@ from roads.source import Raster, load as load_osm
 KINDS = [
     dict(name="cobra", h=8.3, arm=2.0, spread=[2.1, 1.35, 0.85, 0.25, 2.6], klm=[5.8, 5.4], size=0.17, own="city", map=0),
     dict(name="arterial", h=10.6, arm=2.6, spread=[1.9, 1.4, 0.8, 0.3, 2.6], klm=[15, 14.5], size=0.2, own="city", map=0),
-    dict(name="highway", h=13.5, arm=3.4, spread=[1.8, 1.5, 0.8, 0.35, 2.6], klm=[24, 21], size=0.24, own="city", map=0),
+    dict(name="highway", h=12.4, arm=3.4, spread=[1.8, 1.5, 0.8, 0.35, 2.6], klm=[24, 21], size=0.24, own="city", map=0),
     dict(name="highmast", h=33, arm=0.9, spread=[2.0, 2.0, 2.0, 0, 2.4], klm=[520, 340], size=0.9, own="city", map=0),
     dict(name="posttop", h=4.2, arm=0, spread=[2.2, 2.2, 2.2, 0, 2.2], klm=[3.0, 2.6], size=0.18, own="city", map=0),
     dict(name="acorn", h=4.0, arm=0, spread=[2.3, 2.3, 2.3, 0, 2.2], klm=[3.6, 3.2], size=0.19, own="city", map=0),
@@ -56,7 +57,9 @@ KINDS = [
     dict(name="yard", h=8.3, arm=2.0, spread=[2.1, 1.5, 1.0, 0.25, 2.4], klm=[5.5, 5.0], size=0.17, own="private", map=1),
     dict(name="town", h=9, arm=0, spread=[2.0, 2.0, 2.0, 0, 2.4], klm=[45, 45], size=0.2, own="private", map=0),
     # Blue flashes of 150 candela that give the street no light worth mentioning
-    dict(name="skycop", h=6.0, arm=0.45, spread=[2.0, 2.0, 2.0, 0, 2.4], klm=[0.001, 0.001], size=0.06, own="police", map=1),
+    dict(name="skycop", h=6.0, arm=0.45, spread=[2.0, 2.0, 2.0, 0, 2.4], klm=[0.001, 0.001], size=0.11, own="police", map=1),
+    # Riverside Drive north of Beale Street: two lamps on one tall post, stored as two lamps back to back
+    dict(name="twin", h=8.3, arm=1.45, spread=[2.0, 1.6, 1.2, 0.1, 2.4], klm=[8.5, 7.0], size=0.21, own="city", map=0),
 ]
 # down, strongest, level, up; old lamp then new lamp
 SHAPES = {
@@ -66,7 +69,7 @@ SHAPES = {
     "panel": [[0.02, 0.7, 1.2, 0.8], [0.02, 0.8, 1.4, 0.9]],
     "flash": [[20, 110, 150, 120], [20, 110, 150, 120]],
 }
-SHAPE_OF = dict(posttop="globe", acorn="globe", globe="globe", lantern="globe", teardrop="globe", works="globe", mast="flood", tower="flood", stadium="flood", highmast="flood", billboard="panel", skycop="flash")
+SHAPE_OF = dict(posttop="globe", acorn="globe", globe="globe", lantern="globe", teardrop="globe", twin="globe", works="globe", mast="flood", tower="flood", stadium="flood", highmast="flood", billboard="panel", skycop="flash")
 for k in KINDS:
     k["cd"] = SHAPES[SHAPE_OF.get(k["name"], "cutoff")]
 K = {k["name"]: i for i, k in enumerate(KINDS)}
@@ -76,7 +79,7 @@ AREA = (-20480.0, -20480.0, 25600.0, 20480.0)  # where the 4 m ground reaches
 CORE = (-3500.0, -4500.0, 3000.0, 3500.0)
 DOWNTOWN = (150.0, -1350.0, 1150.0, 1000.0)
 CITY_LAMPS = 77330  # high pressure sodium lamps to be replaced, MLGW, August 2022
-STRETCH = 0.89  # widens the measured spacing until the number of street lamps in Memphis is CITY_LAMPS
+STRETCH = 0.86  # narrows the measured spacing until the number of street lamps in Memphis is CITY_LAMPS or a little more
 
 # Beside the interstates some lamps still burned amber on the evening of 24 December 2026, three years after the city had
 # changed its own: seen in the pictures of the state's traffic cameras, which show white ones elsewhere. Ends of the
@@ -104,18 +107,19 @@ def near_lines(e, n, lines, width=300):
 
 
 STREETS = {
-    # class: width kerb to kerb, metres between lamps along the street (both sides together), sides, kind
-    "motorway": (15, 70, 1, "highway"),
-    "motorway_link": (8, 62, 1, "highway"),
-    "trunk": (19, 44, 2, "arterial"),
-    "trunk_link": (8, 58, 1, "arterial"),
-    "primary": (18, 42, 2, "arterial"),
-    "primary_link": (8, 58, 1, "arterial"),
-    "secondary": (15.5, 47, 2, "arterial"),
+    # class: width kerb to kerb, metres between lamps along the street (both sides together), sides, kind. The metres are
+    # those between the lamps that OpenStreetMap has: 16,182 of them beside 1,000 streets.
+    "motorway": (15, 74, 1, "highway"),
+    "motorway_link": (8, 57, 1, "highway"),
+    "trunk": (19, 58, 2, "arterial"),
+    "trunk_link": (8, 55, 1, "arterial"),
+    "primary": (18, 55, 2, "arterial"),
+    "primary_link": (8, 55, 1, "arterial"),
+    "secondary": (15.5, 60, 2, "arterial"),
     "secondary_link": (8, 56, 1, "arterial"),
-    "tertiary": (11.5, 58, 1, "cobra"),
+    "tertiary": (11.5, 64, 1, "cobra"),
     "tertiary_link": (8, 58, 1, "cobra"),
-    "unclassified": (8.5, 66, 1, "cobra"),
+    "unclassified": (8.5, 62, 1, "cobra"),
     "residential": (8.5, 64, 1, "cobra"),
     "living_street": (7, 40, 1, "posttop"),
     "pedestrian": (11, 26, 2, "pendant"),
@@ -435,6 +439,8 @@ def lay_streets(streets, mapped, poles, homes, stretch, special):
         coarse = house.query_ball_point(p[::10], 75.0, return_length=True)
         built = np.repeat(coarse, 10)[: len(p)]
         rule, district = special(r, mid), inside(mid[0], mid[1], DOWNTOWN)
+        if rule and not rule[0]:
+            continue
         if rule:
             gap, sides, kind = rule
         elif district:  # the business district is lit twice as well as the streets around it
@@ -524,8 +530,8 @@ def special(r, mid):
         return 17, 2, "pendant"
     if name in ("Peabody Place", "Gayoso Avenue", "South Court Avenue", "Court Avenue") and 300 < e < 960:
         return 20, 2, "pendant"
-    if name == "Riverside Drive" and n > -1650:
-        return 24, 2, "acorn"
+    if name == "Riverside Drive" and -1700 < n < 760:
+        return 0, 0, ""  # riverside() has these one by one
     if name.startswith("South Front") and -240 < n < 60:
         return 21, 2, "acorn"
     if 330 < e < 1050 and 1560 < n < 3700:  # Harbor Town
@@ -533,6 +539,39 @@ def special(r, mid):
     if -330 < e < -40 and -1600 < n < -1120:  # South Bluffs
         return 32, 1, "posttop"
     return None
+
+
+# North of Beale Street the lidar of 2017 saw the posts on the river side: 9.3 m high and 29.6 m apart, this one among them.
+# In a photograph of January 2015 the other side has the same ones, all with one lamp over the street and one behind the post.
+TWIN = dict(seen=(163.5, -419.0), gap=29.6)
+
+
+def riverside(lamps, streets):
+    """The posts of Riverside Drive. South of Beale Street each was read off the picture of June 2025, taken while the street
+    was rebuilt: 42.5 m apart on both sides, one teardrop lamp on a curved arm."""
+    f = RAW / "traffic/riverside_drive_layout.json"
+    count = [0, 0]
+    if f.exists():
+        d = json.loads(f.read_text())
+        middle = shapely.LineString(d["lines_xy"]["double_yellow_centre"])
+        rows = np.array([(*p["xy"], 1 if p["seen"] else 2) for side in ("park_side", "bluff_side") for p in d["lamps"][side]], float)
+        lamps.add(rows[:, 0], rows[:, 1], "teardrop", azimuth(rows[:, 0], rows[:, 1], middle), source=rows[:, 2])
+        count[0] = len(rows)
+    for r in streets.runs:
+        if r["name"] != "Riverside Drive" or r["oneway"] or not -500 < r["g"].centroid.y < 760:
+            continue
+        g, gap = r["g"], TWIN["gap"]
+        at = shapely.line_locate_point(g, shapely.Point(TWIN["seen"]))
+        s = np.arange(at % gap, g.length, gap)
+        p = shapely.get_coordinates(shapely.line_interpolate_point(g, s))
+        u = shapely.get_coordinates(shapely.line_interpolate_point(g, np.minimum(s + 2, g.length))) - shapely.get_coordinates(shapely.line_interpolate_point(g, np.maximum(s - 2, 0)))
+        u /= np.hypot(*u.T)[:, None]
+        for side in (-1, 1):
+            q = p + np.c_[-u[:, 1], u[:, 0]] * side * (r["w"] / 2 + 0.8)
+            back = np.arctan2(q[:, 1] - p[:, 1], q[:, 0] - p[:, 0])
+            lamps.add(np.r_[q[:, 0], q[:, 0]], np.r_[q[:, 1], q[:, 1]], "twin", np.r_[back + np.pi, back], source=1 if q[0, 0] < p[0, 0] else 2)
+            count[1] += len(q)
+    stamp(f"Riverside Drive: {count[0]} posts with one lamp, {count[1]} with two")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -562,7 +601,9 @@ def grid_in(poly, area_each, inset=2.0):
     return p[shapely.contains_xy(poly.buffer(-inset), p[:, 0], p[:, 1])], ang
 
 
-def car_parks(lamps, osm, footprints):
+def car_parks(lamps, osm, footprints, poles):
+    """Lamps on car parks: where the lidar saw a pole of the right height downtown, there; elsewhere in rows, as they are laid
+    out, though not to the centimetre and not every one in place."""
     lots = [a["g"] for a in osm["areas"] if a["tags"].get("amenity") == "parking" and a["tags"].get("parking") in ("surface", None)]
     aisle = [r["g"] for r in osm["roads"] if r["tags"].get("service") == "parking_aisle"]
     u = shapely.union_all(np.array(lots + list(shapely.buffer(np.array(aisle, dtype=object), 8.5, cap_style="flat", join_style="mitre")), dtype=object))
@@ -570,7 +611,9 @@ def car_parks(lamps, osm, footprints):
     parts = parts[shapely.area(parts) > 500]
     tree = shapely.STRtree(footprints)
     have = cKDTree(lamps.xy())
-    total = 0
+    poles = poles[have.query(poles, distance_upper_bound=6)[0] > 5]
+    standing = shapely.STRtree(shapely.points(poles))
+    total = found = 0
     for g in parts:
         c = g.centroid
         if not inside(c.x, c.y):
@@ -585,10 +628,19 @@ def car_parks(lamps, osm, footprints):
             p, ang = grid_in(q, 1500 if q.area > 2200 else 1100)
             # Owners differ: some lots are bright, some dim, and one small one in twelve has no working lamp.
             luck, mood = float(hashed(c.x, c.y)), float(hashed(c.y, c.x))
+            own = poles[standing.query(q, predicate="contains")]
+            if len(own):
+                lamps.add(own[:, 0], own[:, 1], "shoebox", ang, source=1, scale=0.55 + 0.95 * mood)
+                found += len(own)
             if len(p) and (luck > 1 / 12 or g.area > 4000):
                 p = p[have.query(p, distance_upper_bound=22)[0] > 21]
-                lamps.add(p[:, 0], p[:, 1], "shoebox", ang, source=2, scale=0.55 + 0.95 * mood)
-    stamp(f"car parks: {total / 1e6:.1f} km2")
+                if len(own) and len(p):
+                    p = p[cKDTree(own).query(p)[0] > 24]
+                a, b = hashed(p[:, 0], p[:, 1]), hashed(p[:, 1], p[:, 0])
+                p = p + (np.stack([a, b], 1) - 0.5) * 3.2
+                k = hashed(p[:, 0], p[:, 1], np.full(len(p), 7)) > (0.07 if len(p) > 3 else 0)
+                lamps.add(p[k, 0], p[k, 1], "shoebox", ang, source=2, scale=(0.55 + 0.95 * mood) * (0.86 + 0.28 * a[k]))
+    stamp(f"car parks: {total / 1e6:.1f} km2, {found} lamps stand where the lidar saw a pole")
     return parts
 
 
@@ -620,7 +672,7 @@ def buildings(where="true"):
     db = duckdb.connect()
     db.execute("LOAD spatial")
     rows = db.execute(f"""select ST_AsWKB(b.geometry), j.e, j.n, j.area_m2, coalesce(j.occ_cls, ''), coalesce(j.class, ''), coalesce(j.nsi_bg_med_year, 0),
-        coalesce(j.tagged_height_m, if(j.nga_h_mean > 2, j.nga_h_mean, null), j.ml_height_m, j.num_floors * 3.4, j.nsi_story * 3.2 + 1, 4.5)
+        coalesce(j.tagged_height_m, if(j.nga_h_mean > 2, j.nga_h_mean, null), j.ml_height_m, j.num_floors * 3.4, j.nsi_story * 3.2 + 1, 4.5), coalesce(j.source, '')
         from '{RAW}/structures/buildings_r1_joined.parquet' j join '{RAW}/overture/building.parquet' b using (id)
         where coalesce(j.presence, '') not like '%gone%' and {where}""").fetchall()
     t = pyproj.Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True)
@@ -628,7 +680,7 @@ def buildings(where="true"):
     use, kind = np.array([r[4] for r in rows]), np.array([r[5] for r in rows])
     home = (use == "Residential") | np.isin(kind, ["house", "residential", "detached", "apartments", "garage", "garages", "shed", "terrace", "dormitory"])
     e, n, area, year, h = (np.array([r[k] for r in rows], np.float64) for k in (1, 2, 3, 6, 7))
-    return dict(g=g, e=e, n=n, area=area, home=home, use=use, kind=kind, year=year, h=h)
+    return dict(g=g, e=e, n=n, area=area, home=home, use=use, kind=kind, year=year, h=h, mapped=np.array([r[8] == "OpenStreetMap" for r in rows]))
 
 
 def homes(b):
@@ -881,13 +933,21 @@ def modelled(lamps, footprints):
     if f.exists():
         e, n = np.array(json.loads(f.read_text())["lanterns"], float)[:, :2].T
         lamps.add(e, n, "lantern", source=1, flags=8)
+    from building_sources import replaced
     from lamp_scan import glowing
 
     a, names = glowing()
     ground, around = Raster("ground/r0_1m.tif"), Raster("ground/r1_4m.tif")
     g = ground(a[:, 0], a[:, 1])
     g = np.where(np.isfinite(g), g, around(a[:, 0], a[:, 1])) - GAUGE_ZERO
-    a = a[(a[:, 2] - g > 2) & (a[:, 2] - g < 7.5)]
+    h = a[:, 2] - g
+    # Walls modelled by hand keep the light of our wall lamps but not their boxes. Where they have lamps of their own, ours go.
+    wall = cKDTree(a[(a[:, 3] > 0.4) & (h > 2) & (h < 10), :2])
+    lamps.drop(lambda e, n, kind, source, flags: (kind == K["wallpack"]) & (source == 2) & (wall.query(np.c_[e, n])[0] < 8))
+    hand = shapely.buffer(shapely.union_all(replaced()), 1.0)
+    for p in lamps.parts:
+        p[7][(p[2] == K["wallpack"]) & (p[4] == 2) & shapely.contains_xy(hand, p[0], p[1])] |= 8
+    a = a[(h > 2) & (h < 7.5)]
     # Not the ones inside, nor those that came with the lists above.
     pts = shapely.points(a[:, 0], a[:, 1])
     tree = shapely.STRtree(shapely.buffer(footprints, -1.0))
@@ -895,7 +955,8 @@ def modelled(lamps, footprints):
     known = [np.c_[p[0], p[1]][(p[7] & 8) > 0] for p in lamps.parts]
     a = a[cKDTree(np.concatenate(known)).query(a[:, :2])[0] > 2.5]
     small = [K[k] for k in ("cobra", "posttop", "acorn", "pendant", "path", "globe")]
-    post, before = cKDTree(a[:, :2]), len(lamps.xy())
+    # A street lamp gives way to a post in a model, not to the little lamp beside a door.
+    post, before = cKDTree(a[a[:, 3] > 0.4, :2]), len(lamps.xy())
     lamps.drop(lambda e, n, kind, source, flags: (flags == 0) & np.isin(kind, small) & (post.query(np.c_[e, n])[0] < np.where(source == 2, 7, 4)))
     gone = before - len(lamps.xy())
     kind = KINDS[K["globe"]]
@@ -928,8 +989,12 @@ def paths(lamps, osm):
             continue
         kind = "path" if any(b.contains(c) for b in parks) else "globe" if zone.contains(c) else "acorn" if t.get("lit") == "yes" else None
         if kind:
-            s, p, nrm = frame(r["g"], 27 if kind == "path" else 32)
-            p = p + nrm * 1.9
+            s, p, nrm = frame(r["g"], 30 if kind == "path" else 32)
+            # Neither the same steps everywhere nor all of them burning
+            k = hashed(p[:, 0], p[:, 1]) > (0.18 if kind == "path" else 0.08)
+            shift = np.clip(s + (hashed(p[:, 1], p[:, 0]) - 0.5) * 12, 0, r["g"].length)
+            p = (shapely.get_coordinates(shapely.line_interpolate_point(r["g"], shift)) + nrm * 1.9)[k]
+            nrm = nrm[k]
             out.append((p, kind, np.arctan2(-nrm[:, 1], -nrm[:, 0])))
     kept = []
     for p, kind, az in out:
@@ -1030,6 +1095,118 @@ def beyond(lamps):
     stamp(f"beyond the area: {len(xy)} points with {scale.sum() * klm / 1000:.0f} Mlm")
 
 
+class Night:
+    """The light of the lamps as the satellite would see it, against what it did see (radiance())."""
+
+    WEST, SOUTH, CELL, SHAPE = -23000.0, -23000.0, 100.0, (460, 500)
+
+    def __init__(self):
+        self.seen, e, n = radiance("night/gapfilled", -90.30, 34.95, -89.65, 35.35)
+        self.e, self.n = e, n
+        # Rows and columns of the satellite's pixels are straight lines in our plane, to a few metres.
+        self.row, self.col = np.polyfit(n[:, 0], np.arange(len(n)), 1), np.polyfit(e[0], np.arange(e.shape[1]), 1)
+        self.on = (np.abs(e) < 20000) & (np.abs(n) < 20000) & np.isfinite(self.seen)
+        # A nanowatt is scattered light of the city. An eighth of the rest comes from windows, signs and cars.
+        self.aim = np.clip(self.seen - 1.0, 0, None) * 0.88
+        self.full = self.seen > 37  # the scale ends here, the light may not
+
+    def model(self, e, n, klm):
+        """nW/cm2/sr at the pixels of the satellite, whose sensor blurs to 750 m."""
+        from scipy.ndimage import gaussian_filter, map_coordinates
+
+        i, j = ((n - self.SOUTH) / self.CELL).astype(int), ((e - self.WEST) / self.CELL).astype(int)
+        k = (i >= 0) & (j >= 0) & (i < self.SHAPE[0]) & (j < self.SHAPE[1])
+        g = np.zeros(self.SHAPE)
+        np.add.at(g, (i[k], j[k]), klm[k])
+        g = gaussian_filter(g * 1000 / self.CELL**2 * SEEN_PER_LUX, 750 / 2.355 / self.CELL)
+        return map_coordinates(g, [(self.n - self.SOUTH) / self.CELL - 0.5, (self.e - self.WEST) / self.CELL - 0.5], order=1)
+
+    def at(self, field, e, n):
+        from scipy.ndimage import map_coordinates
+
+        return map_coordinates(field, [np.polyval(self.row, n), np.polyval(self.col, e)], order=1, mode="nearest")
+
+    def report(self, mine, what):
+        k = self.on & (self.seen > 3) & ~self.full
+        r = (mine[k] + 0.3) / (self.seen[k] + 0.3)
+        stamp(f"satellite, {what}: {mine[k].sum() / self.seen[k].sum():.2f} of the light, half the pixels {np.percentile(r, 25):.2f} to {np.percentile(r, 75):.2f}, within a factor of two {np.mean((r > 0.5) & (r < 2)):.0%}, correlation of logarithms {np.corrcoef(np.log(mine[k] + 0.3), np.log(self.seen[k]))[0, 1]:.2f}")
+
+
+def by_satellite(lamps, city, b):
+    """Lamps nobody has counted burn as bright as the satellite sees them. The street lamps of Memphis and Bartlett stay as they
+    are: their number and kind are known. Of the others,
+      car parks, walls and yards get between a quarter and two and a half times the usual light,
+      lamps beside the interstates burn or do not, whole circuits at a time,
+      roads in the country lose the lamps that the rule gave them where the night is dark,
+    and where there is light without a lamp to explain it, yard lamps go up beside the larger buildings."""
+    night = Night()
+    t = lamps.table()
+    kind = np.array([k["name"] for k in KINDS])[t["kind"]]
+    e, n, src = t["e"], t["n"], t["source"]
+    klm = np.array([k["klm"][1] for k in KINDS])[t["kind"]] * t["scale"] * ~np.isin(kind, ("tower", "stadium"))
+    known = np.zeros(len(e), bool)
+    for g in city.values():
+        known |= shapely.contains_xy(g, e, n)
+    low, high = np.ones(len(e)), np.ones(len(e))
+    street = np.isin(kind, ("cobra", "arterial"))
+    for who, a, z in ((np.isin(kind, ("shoebox", "wallpack")), 0.25, 2.5), (kind == "yard", 0.4, 2.0), (kind == "works", 0.3, 2.2), (kind == "canopy", 0.6, 1.6),
+                      ((kind == "mast") & (src == 2), 0.04, 1.4), ((kind == "mast") & (src == 1), 0.6, 1.3), (np.isin(kind, ("highway", "highmast")), 0.0, 1.0), (street & (src == 2) & ~known, 0.0, 1.0)):
+        low[who], high[who] = a, z
+    f = np.ones(len(e))
+    for turn in range(14):
+        mine = night.model(e, n, klm * f)
+        if turn == 0:
+            night.report(mine, "before")
+        ratio = (night.aim + 0.4) / (mine + 0.4)
+        ratio = np.clip(np.where(night.full, np.maximum(ratio, 1), ratio), 0.2, 5)
+        f = np.clip(f * np.exp(0.7 * np.clip(night.at(np.log(ratio), e, n), -1.6, 1.6)), low, high)
+    state = np.isin(kind, ("highway", "highmast"))
+    circuit = hashed(np.round(e / 420) * 420, np.round(n / 420) * 420, np.full(len(e), 41))
+    dark = state & (f < 0.8) & (circuit > f * 1.1) & ((t["flags"] & 1) == 0)
+    bare = street & (src == 2) & ~known & (f < 0.35)
+    f = np.where(state, np.where(dark, 0, 1), np.where(street, np.maximum(f, 0.6), f))
+    t["scale"] = (t["scale"] * f).astype(np.float32)
+    lamps.parts = [tuple(t[k][~bare] for k in ("e", "n", "kind", "az", "source", "base", "scale", "flags"))]
+    mine = night.model(e[~bare], n[~bare], (klm * f)[~bare])
+    night.report(mine, "after")
+    stamp(f"{int(bare.sum())} lamps by rule taken out along dark roads; {int(dark.sum())} of {int(state.sum())} beside the interstates do not burn; car parks at {np.median(f[kind == 'shoebox']):.2f} of the usual light, a tenth below {np.percentile(f[kind == 'shoebox'], 10):.2f} and above {np.percentile(f[kind == 'shoebox'], 90):.2f}")
+
+    # Light without a lamp
+    lack = np.where(night.on & (night.aim > 5) & (night.aim > 1.7 * mine), night.aim - mine, 0)
+    cells = np.argwhere(lack > 0)
+    stamp(f"{len(cells)} pixels see much more light than there are lamps")
+    big = ~b["home"] & (b["area"] > 250)
+    spot, tree = np.c_[b["e"], b["n"]][big], shapely.STRtree(b["g"][big])
+    size = np.array([abs(night.e[0, 1] - night.e[0, 0]), abs(night.n[1, 0] - night.n[0, 0])])
+    near = cKDTree(spot / size)
+    have = cKDTree(np.c_[e, n][~bare & np.isin(kind, ("shoebox", "mast", "yard", "works"))])
+    unit, made, blind = KINDS[K["shoebox"]]["klm"][1], [], 0
+    order = cells[np.argsort(-lack[lack > 0])]
+    for i, j in order:
+        want = lack[i, j] / SEEN_PER_LUX * size[0] * size[1] / 1000 * 0.75  # its neighbours share in what is added
+        at = near.query_ball_point(np.array([night.e[i, j], night.n[i, j]]) / size, 0.5, p=np.inf)
+        if not at:
+            blind += 1
+            continue
+        # Round the largest buildings first, twelve metres from the wall
+        ring = [r.exterior for k in sorted(at, key=lambda k: -tree.geometries[k].area)[:12] for r in shapely.get_parts(tree.geometries[k].buffer(12)) if r.geom_type == "Polygon"]
+        gap = max(sum(r.length for r in ring) * unit / want, 38)
+        p = np.concatenate([shapely.get_coordinates(shapely.line_interpolate_point(r, np.arange(gap / 2, r.length, gap))) for r in ring])
+        p = p[have.query(p)[0] > 24]
+        if len(p):
+            made.append(np.c_[p, np.full(len(p), np.clip(want / unit / len(p), 0.3, 2.2))])
+    if made:
+        made = np.concatenate(made)
+        keep = np.ones(len(made), bool)
+        for a, c in sorted(cKDTree(made[:, :2]).query_pairs(26)):
+            keep[c] &= not keep[a]
+        made = made[keep]
+        lamps.add(made[:, 0], made[:, 1], "shoebox", 2 * np.pi * hashed(made[:, 0], made[:, 1]), source=2, scale=made[:, 2])
+        t = lamps.table()
+        night.report(night.model(t["e"], t["n"], np.array([k["klm"][1] for k in KINDS])[t["kind"]] * t["scale"] * ~np.isin(t["kind"], (K["tower"], K["stadium"]))), "with more yards")
+    stamp(f"{len(made)} yard lamps where only the satellite shows light; {blind} bright pixels have no larger building")
+
+
 def bridge_lamps(lamps):
     """Lamp posts of the Interstate 40 bridge, from lidar and photographs. They stand on the deck."""
     f = RAW.parent / "research/bridges.json"
@@ -1043,9 +1220,8 @@ def bridge_lamps(lamps):
     stamp(f"bridge lamps: {len(b)}")
 
 
-def base_heights(lamps, streets):
+def base_heights(t, streets, kerbs):
     """Ground under every post, or the deck of the bridge that carries it."""
-    t = lamps.table()
     e, n, z = t["e"], t["n"], t["base"].astype(np.float64)
     near, far, around = Raster("ground/r0_1m.tif"), Raster("ground/r1_4m.tif"), Raster("ground/r2_30m.tif")
     need = np.flatnonzero(~np.isfinite(z))
@@ -1061,7 +1237,7 @@ def base_heights(lamps, streets):
     tree = shapely.STRtree([r["g"] for r in bridges])
     on = np.flatnonzero(np.isin(t["kind"], [K["cobra"], K["arterial"], K["highway"]]) & (t["flags"] == 0))
     i, d = tree.query_nearest(shapely.points(e[on], n[on]), max_distance=15, return_distance=True, all_matches=False)
-    lifted = 0
+    lifted = []
     for a, k, dist in zip(on[i[0]], i[1], d):
         r = bridges[k]
         if dist > r["w"] / 2 + 3:
@@ -1073,11 +1249,17 @@ def base_heights(lamps, streets):
         h = far(c[:, 0], c[:, 1]) - GAUGE_ZERO
         deck = h[0] + (h[1] - h[0]) * s / r["g"].length
         if deck > z[a] + 1.5:
-            z[a], lifted = deck, lifted + 1
+            z[a] = deck
+            lifted.append(a)
+    # Where the bridge itself is known, they stand on its parapet.
+    place, top = parapet(e[lifted], n[lifted], kerbs)
+    ok = np.isfinite(top) & (np.abs(top - z[lifted]) < 6)
+    lifted = np.array(lifted, int)
+    e[lifted[ok]], n[lifted[ok]], z[lifted[ok]] = place[ok, 0], place[ok, 1], top[ok]
     # The posts of other models are a little taller than ours; the light belongs into their glass.
     z += np.where((t["flags"] & 8) > 0, np.where(t["kind"] == K["lantern"], 0.89, 0.43), 0)
     t["base"] = np.where(np.isfinite(z), z, 0).astype(np.float32)
-    stamp(f"heights: {lifted} lamps stand on bridges, {int((~np.isfinite(z)).sum())} without ground")
+    stamp(f"heights: {len(lifted)} lamps stand on bridges, {int(ok.sum())} of them on a parapet that is drawn; {int((~np.isfinite(z)).sum())} without ground")
     return t
 
 
@@ -1110,6 +1292,31 @@ def camera_boxes(t, streets, city, count=700):
     return {k: np.r_[v, more[k]] for k, v in t.items()}
 
 
+ON_STREET = ("cobra", "arterial", "highway", "acorn", "pendant", "teardrop", "twin", "posttop")
+
+
+def outlines(b):
+    """Buildings where the app draws them: building_sources.py moves the mapped ones to where the lidar sees them."""
+    move = np.array(json.loads((RAW / "imagery/footprint_shift_r0.json").read_text())["default"][:2])
+    k = b["area"] > 25
+    return np.array([shapely.transform(g, lambda p: p + (move if mapped else (0.1, 0.03))) for g, mapped in zip(b["g"][k], b["mapped"][k])], dtype=object)
+
+
+def tracks(osm):
+    """Middle lines of the railway and the trolley."""
+    return np.array([r["g"] for r in osm["rail"] if r["tags"].get("railway") in ("rail", "tram", "narrow_gauge", "light_rail") and r["tags"].get("tunnel") != "yes" and r["tags"].get("bridge", "no") == "no"], dtype=object)
+
+
+def water():
+    """Rivers, lakes and ponds; basins, which are often dry, and swimming pools do not count."""
+    import duckdb
+
+    rows = duckdb.sql(f"select geometry from '{RAW}/overture/water.parquet' where class not in ('swimming_pool', 'fountain', 'basin', 'wastewater')").fetchall()
+    to_xy = pyproj.Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True).transform
+    g = shapely.transform(shapely.from_wkb(np.array([bytes(r[0]) for r in rows], dtype=object)), lambda p: np.stack(to_xy(p[:, 0], p[:, 1]), 1))
+    return shapely.buffer(g[np.isin(shapely.get_type_id(g), (3, 6))], -1.0)
+
+
 def memphis():
     import duckdb
 
@@ -1121,7 +1328,7 @@ def memphis():
 def pack(t):
     """lamps.bin, gzip: "LMP1", cells u32, lamps u32; per cell x i16, y i16, count u32; then one plane after another for
     all lamps in cell order: east low, east high, north low, north high (1/40 m in the cell), base low, base high (cm above
-    -40, difference to the lamp before), kind, azimuth (256 per turn), light (1/64 of the kind's), flags (1 stands on a bridge that has its own posts
+    -40, difference to the lamp before), kind, azimuth (256 per turn), light (1/64 of the kind's, 0 for one that is dark for good), flags (1 stands on a bridge that has its own posts
     and lights, 2 on a wooden pole, 4 still sodium in December 2026, 8 post belongs to a model, 16 measured, 32 placed by
     rule)."""
     e, n = t["e"], t["n"]
@@ -1139,7 +1346,7 @@ def pack(t):
     z = np.clip(np.round((t["base"][order] + 40) * 100), 0, 65535).astype(np.int64)
     dz = (np.diff(np.r_[0, z]) & 0xFFFF).astype(np.uint16)
     az = (np.round(t["az"][order] / (2 * np.pi) * 256).astype(np.int64) & 255).astype(np.uint8)
-    lum = np.clip(np.round(t["scale"][order] * 64), 1, 255).astype(np.uint8)
+    lum = np.clip(np.round(t["scale"][order] * 64), t["scale"][order] > 0, 255).astype(np.uint8)
     head = np.array([len(start), len(e)], "<u4").tobytes()
     cells = np.zeros(len(start), np.dtype([("x", "<i2"), ("y", "<i2"), ("n", "<u4")]))
     cells["x"], cells["y"], cells["n"] = cx[start], cy[start], count
@@ -1165,13 +1372,14 @@ def main():
     mapped, _ = mapped_lamps(lamps, osm, streets, lots)
     bridge_lamps(lamps)
     power = np.array([r["g"].coords[0] for r in osm["points"] if r["tags"].get("power") == "pole"])
-    poles = [np.c_[power, np.full(len(power), 0.6)]]
+    poles, slim = [np.c_[power, np.full(len(power), 0.6)]], np.zeros((0, 2))
     f = RAW / "lidar/points/r0_poles.npy"
     if f.exists():
         q = np.load(f)
         h = q[:, 2]
         worth = np.where((h > 6.5) & (h < 15), 0.9, np.where((h > 3.2) & (h <= 6.5), 0.65, 0.1)) * np.where(q[:, 9] > 0, 0.25, 1.0)
         poles.append(np.c_[q[:, :2], worth])
+        slim = q[(q[:, 9] == 0) & (h > 6) & (h < 15), :2].astype(np.float64)
         stamp(f"{len(q)} poles from lidar")
     poles = np.concatenate(poles)
     houses = homes(b)
@@ -1179,11 +1387,12 @@ def main():
     city = memphis()
     laid = lay_streets(streets, mapped, poles, houses[houses[:, 2] > 40, :2], o.stretch, special)
     lamps.add(laid["e"], laid["n"], laid["kind"], laid["az"], source=np.where(laid["seen"] > 0.5, 1, 2))
+    riverside(lamps, streets)
     xy = lamps.xy()
     public = {k: int(shapely.contains_xy(g, xy[:, 0], xy[:, 1]).sum()) for k, g in city.items()}
     stamp(f"street lamps: {len(xy)}, of these {public} (counted by the utility: Memphis {CITY_LAMPS}, Bartlett 8433)")
     foot = b["g"][b["area"] > 60]
-    car_parks(lamps, osm, foot)
+    car_parks(lamps, osm, foot, slim)
     filling_stations(lamps, osm)
     yards(lamps, osm, foot)
     industry(lamps, osm, b["g"][b["area"] > 400])
@@ -1193,10 +1402,15 @@ def main():
     modelled(lamps, foot)
     paths(lamps, osm)
     event_lights(lamps, osm, streets)
+    by_satellite(lamps, city, b)
     beyond(lamps)
+    kerbs = Kerbs()
+    t = lamps.table()
+    t, said = settle(t, np.array([k["name"] for k in KINDS])[t["kind"]], ON_STREET, kerbs, outlines(b), tracks(osm), water())
+    stamp(f"{len(kerbs)} pieces of driven ground; posts: {said}")
     del osm, foot, lots
     b = {k: b[k] for k in ("e", "n", "year")}
-    t = base_heights(lamps, streets)
+    t = base_heights(t, streets, kerbs)
     on_wood(t, power, b)
     t = camera_boxes(t, streets, city)
     amber = np.isin(t["kind"], (K["highway"], K["highmast"])) & near_lines(t["e"], t["n"], AMBER)

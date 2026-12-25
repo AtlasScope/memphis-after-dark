@@ -8,7 +8,7 @@ in vec4 aTo;        // unit direction, reach in metres
 in float aSpread;   // tangent of the half angle
 out vec3 vWorld;
 out vec3 vRay;      // metres along the beam, across it in half widths, sine of the angle to the line of sight
-flat out vec2 vPower;
+flat out vec3 vPower;  // thousands of candela, spread, reach
 flat out vec3 vDir;
 void main() {
   // Points crowd toward the lamp, where the strip is narrow.
@@ -24,7 +24,7 @@ void main() {
   vec3 w = axis + side * position.y * max(wide * 2.2, least);
   vWorld = w;
   vRay = vec3(r, position.y * max(2.2, least / wide), sine);
-  vPower = vec2(aFrom.w, aSpread);
+  vPower = vec3(aFrom.w, aSpread, aTo.w);
   vDir = aTo.xyz;
   gl_Position = toClip(w);
 }

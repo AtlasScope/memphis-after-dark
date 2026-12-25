@@ -539,51 +539,82 @@ def jet_bridge(b, fine, head, door, y0):
 RUBBERISH = 6
 
 
+def facets(b, profile, c, y, sides=16, soft=False, light=0.0, **kw):
+    """A tower of flat sides, corners between the compass points: `profile` holds (radius at the corners, height) from bottom to top.
+
+    soft: shaded evenly along the profile, never across a corner. light may also be a function of positions and side.
+    """
+    pr = np.asarray(profile, float)
+    if not soft and len(pr) > 2:
+        for k in range(len(pr) - 1):
+            facets(b, pr[k: k + 2], c, y, sides, light=light, **kw)
+        return
+    d = np.diff(pr, axis=0)
+    d /= np.linalg.norm(d, axis=1)[:, None]
+    d = np.r_[d[:1], d[:-1] + d[1:], d[-1:]]
+    d /= np.linalg.norm(d, axis=1)[:, None]
+    n = len(pr)
+    far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pr, axis=0), axis=1))]
+    for j in range(sides):
+        a0, a1 = np.pi * (2 * j - 1) / sides, np.pi * (2 * j + 1) / sides
+        out = np.array([np.cos((a0 + a1) / 2), np.sin((a0 + a1) / 2)])
+        pos = np.array([up(c + r * np.array([np.cos(a), np.sin(a)]), y + z) for a in (a0, a1) for r, z in pr])
+        nrm = np.tile(np.stack([out[0] * d[:, 1], -d[:, 0], -out[1] * d[:, 1]], 1), (2, 1))
+        half = pr[:, 0] * np.sin(np.pi / sides)
+        uv = np.r_[np.stack([-half, far], 1), np.stack([half, far], 1)]
+        tri = [q for k in range(n - 1) for q in ((k, n + k, n + k + 1), (k, n + k + 1, k + 1))]
+        b.add(pos, nrm, tri, uv=uv, light=light(pos, j) if callable(light) else light, **kw)
+
+
 def control_tower(b, fine, t, base):
-    """The tower of 2011: a pale shaft that opens like a flower under a dark collar, the cab on top."""
+    """The tower of 2011: sixteen flat sides that open like a flower under a collar of the same pale concrete, the cab on top.
+
+    Height and radii are measured by lidar; the curve of the flower, the collar and what stands on the roof are read
+    from photographs taken from the north-west and from the airfield.
+    """
     c = np.array(t["centre"]) - TERMINAL
     y = t["ground"] - GAUGE_ZERO
-    pale = (214, 208, 196)
+    pale, band = (210, 199, 181), (202, 190, 172)
+    uneven = np.array([1.04, 0.93, 1.08, 0.97, 0.9, 1.06, 1.0, 0.94, 1.1, 0.98, 0.92, 1.05, 0.96, 1.07, 0.91, 1.02])
 
-    def flood(v):
-        """Lamps on the lawn all around: bright at the foot, brightest on the underside of the flower that faces them."""
-        a = np.arctan2(-v[:, 2] - c[1], v[:, 0] - c[0])
-        return np.interp(v[:, 1] - y, [0, 5, 12, 24, 40, 56, 68, 77, 83], [0.0019, 0.0021, 0.00155, 0.00115, 0.00095, 0.00105, 0.0014, 0.0023, 0.0029]) * (0.84 + 0.16 * np.cos(3 * a + 0.6))
+    def flood(v, j):
+        """Lamps under the collar wash down over the flower, others on the lawn reach the shaft; no two sides get the same."""
+        return np.interp(v[:, 1] - y, [0, 4, 12, 24, 40, 56, 67, 72, 76, 80, 82, 83], [0.0012, 0.0014, 0.0011, 0.0009, 0.0008, 0.0008, 0.0009, 0.00115, 0.0016, 0.0023, 0.0031, 0.004]) * uneven[j]
 
-    flare = [(6.5 + 6.8 * s**2.1, 68 + 15 * s) for s in np.linspace(0, 1, 9)]
-    b.lathe([*((6.5, z) for z in (0, 5, 12, 24, 40, 56, 68)), *flare[1:]], center=up(c, y), sides=40, color=pale, mat=CONCRETE, light=flood, prog=WITH_LAMPS)
-    glass = b.glazing(bay=1.9, storey=2.0, w=1.75, h=1.8, recess=0.3, mull=(0, 0), frame=(50, 42, 38), glass=(18, 20, 22), mirror=0.3, blinds=0.0, level=0.006, cool=0.5, use=OFFICE, shop=True)
-    brown = (74, 54, 44)
-    b.lathe([(13.3, 83), (13.5, 83.4), (13.5, 85.2)], center=up(c, y), sides=40, color=brown, mat=METAL)
-    ring = [c + 13.1 * np.array([np.cos(a), np.sin(a)]) for a in np.linspace(0, 2 * np.pi, 33)[:-1]]
-    walls(b, ring, y + 85.2, y + 87.2, part=glass, color=brown, mat=METAL)
-    b.lathe([(13.1, 87.2), (13.6, 87.2), (13.6, 89.6), (13.3, 90.0), (6.8, 93.0)], center=up(c, y), sides=40, color=brown, mat=METAL)
-    b.lathe([(13.35, 90.02), (6.9, 93.02)], center=up(c, y), sides=40, color=(196, 190, 180), mat=METAL)
-    # The cab: panes that lean outwards so that nothing mirrors in them.
-    cab = b.glazing(bay=2.4, storey=4.0, w=2.32, h=3.8, recess=0.05, mull=(0, 0), frame=(40, 40, 42), glass=(16, 20, 22), mirror=0.25, blinds=0.0, level=0.0035, cool=0.4, use=OFFICE, shop=True)
-    n = 16
-    for i in range(n):
-        a0, a1 = 2 * np.pi * i / n, 2 * np.pi * (i + 1) / n
-        lo = [c + 6.3 * np.array([np.cos(a), np.sin(a)]) for a in (a0, a1)]
-        hi = [c + 7.3 * np.array([np.cos(a), np.sin(a)]) for a in (a0, a1)]
-        v = [up(lo[0], y + 93), up(lo[1], y + 93), up(hi[1], y + 97), up(hi[0], y + 97)]
-        nn = np.cross(np.subtract(v[1], v[0]), np.subtract(v[3], v[0]))
-        nn /= np.linalg.norm(nn)
-        b.add(v, np.tile(nn, (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(0, 0), (2.4, 0), (2.4, 4), (0, 4)], part=cab, color=(50, 50, 52), mat=METAL)
-    b.lathe([(7.4, 97), (7.5, 97.1), (7.5, 97.6), (0, 97.9)], center=up(c, y), sides=n, color=(120, 118, 114), mat=PAINT)
-    b.lathe([(2.4, 97.6), (2.4, 99.2), (4.4, 99.2), (4.4, 99.8), (0, 99.9)], center=up(c, y), sides=20, color=(96, 98, 100), mat=PAINT)
-    for k in range(9):
-        a = 2 * np.pi * k / 9
-        p = c + 4.1 * np.array([np.cos(a), np.sin(a)])
-        fine.tube([up(p, y + 99.8), up(p, y + 100.9)], 0.04, sides=5, color=(180, 180, 178), mat=PAINT)
-    for x, h in ((1.6, 102.4), (-1.8, 101.6), (0.2, 102.0)):
-        fine.tube([up(c + (x, 0.6 * x), y + 99.8), up(c + (x, 0.6 * x), y + h)], [0.07, 0.03], sides=6, color=(200, 200, 198), mat=PAINT)
-    # Joints of the precast rings, and the column of small windows of the stair.
-    for z in np.arange(4.2, 68, 4.2):
-        fine.lathe([(6.53, z), (6.53, z + 0.08)], center=up(c, y), sides=40, color=(150, 146, 138), mat=CONCRETE, light=lambda v: 0.7 * flood(v), prog=WITH_LAMPS)
-    for z in np.arange(5.0, 66, 2.1):
-        a = np.radians(200)
-        fine.box(up(c + 6.5 * np.array([np.cos(a), np.sin(a)]), y + z), (0.5, 1.0, 0.7), yaw=-a, color=(40, 40, 42), mat=GLASS, light=0.004, prog=WITH_POWER)
+    flower = [(6.52, 67), (6.66, 69), (7.0, 71), (7.65, 73), (8.6, 75), (9.8, 77), (11.15, 79), (12.35, 81), (13.3, 83)]
+    facets(b, [*((6.5, z) for z in (0, 4, 12, 24, 40, 56)), *flower], c, y, soft=True, color=pale, mat=CONCRETE, light=flood, prog=WITH_LAMPS)
+    # The collar: two bands with a ribbon of dark glass set back between them. The rooms beside the stairs are lit.
+    facets(b, [(13.35, 83), (13.55, 83.15), (13.55, 85.3), (12.9, 85.3)], c, y, color=band, mat=CONCRETE)
+    facets(b, [(12.9, 85.3), (12.95, 87.5)], c, y, color=(26, 28, 32), mat=GLASS, light=lambda v, j: np.full(len(v), 0.004 if j in (3, 4) else 0.00012), prog=WITH_POWER)
+    facets(b, [(12.95, 87.5), (13.55, 87.5), (13.45, 89.9), (6.5, 92.9), (5.6, 93.0), (5.5, 93.35)], c, y, color=band, mat=CONCRETE)
+    # The cab: panes that lean outwards so that nothing mirrors in them, blue in the evening.
+    facets(b, [(5.5, 93.35), (6.5, 96.5)], c, y, color=(92, 108, 138), mat=GLASS, light=0.00035, prog=WITH_POWER)
+    facets(b, [(6.5, 96.5), (6.95, 96.6), (7.0, 97.8), (0.01, 97.9)], c, y, color=(150, 134, 116), mat=PAINT)
+    facets(b, [(4.45, 97.85), (4.45, 100.3), (0.01, 100.35)], c, y, color=(74, 66, 60), mat=METAL)
+    corner = lambda r, a, z: up(c + r * np.array([np.cos(a), np.sin(a)]), y + z)
+    corners = [np.pi * (2 * j + 1) / 16 for j in range(16)]
+    for a in corners:
+        fine.tube([corner(5.52, a, 93.35), corner(6.52, a, 96.5)], 0.07, sides=4, color=(40, 38, 38), mat=METAL)
+    # Railings around both roofs, whips at the edge of the lower one.
+    for r, z in ((6.75, 97.8), (4.3, 100.3)):
+        for a in corners:
+            fine.tube([corner(r, a, z), corner(r, a, z + 1.1)], 0.03, sides=4, color=(172, 168, 160), mat=PAINT)
+        for h in (0.55, 1.1):
+            fine.tube([corner(r, a, z + h) for a in (*corners, corners[0])], 0.025, sides=4, color=(172, 168, 160), mat=PAINT)
+    for k, h in enumerate((102.1, 101.4, 102.4, 101.0, 102.2, 101.6)):
+        a = corners[(3 * k + 1) % 16]
+        fine.tube([corner(6.1, a, 97.8), corner(6.1, a, h)], [0.05, 0.02], sides=5, color=(206, 204, 198), mat=PAINT)
+    # The drum under the ground radar; the page turns the antenna itself.
+    b.lathe([(0.42, 100.3), (0.42, 100.95), (0.3, 101.05), (0.01, 101.1)], center=up(c, y), sides=10, color=(120, 118, 114), mat=PAINT)
+    # Joints between the lifts of concrete, and the column of windows of the stairs. The sun in two photographs
+    # puts it on the side that looks north-north-east.
+    for z in np.arange(3.0, 66.1, 3.0):
+        facets(fine, [(6.55, z), (6.55, z + 0.07)], c, y, color=(150, 141, 128), mat=CONCRETE, light=lambda v, j: 0.62 * flood(v, j), prog=WITH_LAMPS)
+    a = np.pi * 6 / 16
+    wide = np.array([-np.sin(a), np.cos(a)]) * 0.42
+    for z in np.arange(2.2, 57, 3.02):
+        p = c + (6.5 * np.cos(np.pi / 16) + 0.03) * np.array([np.cos(a), np.sin(a)])
+        quad(fine, p - wide, p + wide, y + z, y + z + 1.75, color=(34, 34, 38), mat=GLASS)
     r = [np.array(p) for p in np.reshape(base["rings"][0], (-1, 2)) / 10 - TERMINAL]
     low = b.glazing(bay=3.6, storey=4.0, w=2.6, h=1.5, recess=0.2, mull=(1.3, 0), blinds=0.5, use=OFFICE)
     level(b, r, y, y + 5.2, low, (196, 188, 174), mat=CONCRETE)

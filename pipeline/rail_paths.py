@@ -84,7 +84,7 @@ class Tracks:
         self.out = {}
         for t, at, f, to, e, on in zip(*(c["switch." + k] for k in ("track", "at", "forward", "to", "enter", "onward"))):
             self.out.setdefault((int(t), int(f)), []).append((float(at), int(to), float(e), int(on)))
-        self.gates = [dict(at=(x, y), flags=int(f)) for x, y, f in zip(c["gate.x"], c["gate.y"], c["gate.flags"])]
+        self.gates = [dict(at=(x, y, h), flags=int(f), heading=float(a), reach=float(r)) for x, y, h, f, a, r in zip(*(c["gate." + k] for k in ("x", "y", "h", "flags", "heading", "reach")))]
         k = 0
         for g, n in zip(self.gates, c["gate.tracks"].astype(int)):
             g["guards"] = [(int(c["guard.track"][i]), float(c["guard.at"][i])) for i in range(k, k + n)]
@@ -416,7 +416,8 @@ class Ways:
     def place(self, name, m):
         return np.stack([np.interp(m, self.metres[name], self.path[name][:, k]) for k in range(3)], -1)
 
-    def write(self, path, **info):
+    def write(self, path, gear, **info):
+        """gear: the masts beside the streets as (east, north, up, heading, reach, flags, number of the crossing or -1)."""
         t = Table(b"MNT1", note="Ways of trains and trolleys as chains of pieces (number * 2, plus 1 when run backwards). Written by pipeline/rail_paths.py, read by src/city/railWays.ts.", ways=list(self.chain), **info)
         t.add("piece.points", [len(p) for p in self.points])
         p = np.vstack(self.points)
@@ -424,6 +425,8 @@ class Ways:
             t.add("rail." + n, p[:, k], 0.01)
         t.add("way.pieces", [len(c) for c in self.chain.values()])
         t.add("way.list", np.concatenate(list(self.chain.values())))
+        for k, (n, step) in enumerate((("x", 0.02), ("y", 0.02), ("h", 0.01), ("heading", 0.001), ("reach", 0.05), ("flags", 1), ("crossing", 1))):
+            t.add("gear." + n, [g[k] + (n == "crossing") for g in gear], step)
         return t.write(path)
 
 
@@ -435,7 +438,10 @@ SAID = {"AW WILLIS AVE": "A. W. Willis Avenue", "PARKWAY DR S": "South Parkway E
 def said(street):
     if street in SAID:
         return SAID[street]
-    return " ".join(WORDS.get(w.upper(), w if not w.isupper() else w.capitalize()) for w in street.split())
+    words = [WORDS.get(w.upper(), w if not w.isupper() else w.capitalize()) for w in street.split()]
+    # "St Elmo" and "Dr Martin Luther King" begin with what is a street and a drive anywhere else.
+    first = {"Street": "St.", "Drive": "Dr."}.get(words[0], words[0])
+    return " ".join([first, *words[1:]])
 
 
 def streets(tracks, ways):
@@ -473,7 +479,7 @@ def streets(tracks, ways):
         middle = spots.mean(0)
         d, j = tree.query(middle[:2])
         c = known[j] if d < 45 else {}
-        out.append(dict(at=[round(float(v), 1) for v in middle], street=said((c.get("street") or "").strip()), quiet=c.get("whistle_ban") == "24 hr", gates=any(x["flags"] & 1 for x in g), lamps=any(x["flags"] & 2 for x in g), met=met))
+        out.append(dict(masts=g, at=[round(float(v), 1) for v in middle], street=said((c.get("street") or "").strip()), quiet=c.get("whistle_ban") == "24 hr", gates=any(x["flags"] & 1 for x in g), lamps=any(x["flags"] & 2 for x in g), met=met))
     return sorted(out, key=lambda c: (-c["at"][1], c["at"][0]))
 
 
@@ -593,7 +599,6 @@ def publish_all(T, W):
     """Writes the ways, and the timetable with everything it needs to know of them."""
     import rail_times
 
-    W.write(OUT / "rail" / "ways.bin")
     publish_trams(W)
     S = streets(T, W)
     print(len(S), "level crossings,", sum(c["quiet"] for c in S), "without horn")
@@ -604,7 +609,10 @@ def publish_all(T, W):
         ends = {n: [W.at(n, np.array(p), 6) for p in (line[0], line[-1])] for n in W.path}
         places[name] = {n: [round(min(v), 1), round(max(v), 1)] for n, v in ends.items() if None not in v}
     maker, passenger, clashes = rail_times.best(T, W, stops)
-    rail_times.publish(ROOT / "src" / "city" / "railway.json", W, S, maker.slots, maker.profiles, passenger, clashes, places, diamonds(W))
+    kept = rail_times.publish(ROOT / "src" / "city" / "railway.json", W, S, maker.slots, maker.profiles, passenger, clashes, places, diamonds(W))
+    # Streets over sidings that no train uses keep their masts, with the arms up.
+    of = {id(g): k for k, c in enumerate(kept) for g in c["masts"]}
+    W.write(OUT / "rail" / "ways.bin", [(*g["at"], g["heading"], g["reach"], g["flags"], of.get(id(g), -1)) for g in T.gates])
 
 
 if __name__ == "__main__":

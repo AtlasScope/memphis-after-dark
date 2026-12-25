@@ -221,7 +221,8 @@ export class Festive {
     const fire = show(ms, p)
     if (!fire && !newYear && this.live.count === 0) return
     this.live.begin()
-    if (newYear) this.party(ms)
+    // With reduced motion the lamps stand still and the record is up before midnight and down after it.
+    if (newYear) this.party(calm ? Math.floor(ms / 60000) * 60000 : ms)
     if (fire && !calm) burst(this.live, fire, (ms - fire.from) / 1000)
     this.live.end()
   }

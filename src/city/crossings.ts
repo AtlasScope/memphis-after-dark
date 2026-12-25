@@ -142,6 +142,59 @@ export function placeOn(line: Line, metres: number, out: Place = { east: 0, nort
   return out
 }
 
+/** A line with the room beside it that still is deck, metres, and the box around both. */
+interface Strip {
+  points: readonly Spot[]
+  half: number
+  /** From the line down to the floor. */
+  drop: number
+  west: number
+  south: number
+  east: number
+  north: number
+}
+
+let strips: Strip[] | null = null
+const strip = (line: Line, half: number, drop = 0): Strip => {
+  const e = line.points.map((p) => p[0])
+  const n = line.points.map((p) => p[1])
+  return { points: line.points, half, drop, west: Math.min(...e) - half, south: Math.min(...n) - half, east: Math.max(...e) + half, north: Math.max(...n) + half }
+}
+
+/**
+ * Height of the bridge deck at a place, or null beside the bridges. Where several lie above each other it is the
+ * highest that is not above `from`: whoever stands on a road or below a bridge passes the height of the eyes.
+ */
+export function deckAt(east: number, north: number, from = Infinity): number | null {
+  // Shoulders reach about three metres beyond the outer lanes, the floor of an open railroad deck a step beyond the ties
+  strips ??= [...file.lanes.map((l) => strip(l, l.width / 2 + 3)), ...file.tracks.map((t) => strip(t, 1.9, 0.17)), ...file.paths.map((p) => strip(p, p.width / 2 + 0.05))]
+  let best = -Infinity
+  for (const s of strips) {
+    if (east < s.west || east > s.east || north < s.south || north > s.north) continue
+    let near = s.half
+    let height = -Infinity
+    for (let i = 1; i < s.points.length; i++) {
+      const a = s.points[i - 1]!
+      const b = s.points[i]!
+      const x = b[0] - a[0]
+      const y = b[1] - a[1]
+      const long = x * x + y * y
+      if (long === 0) continue
+      const k = ((east - a[0]) * x + (north - a[1]) * y) / long
+      // A deck ends where its line does, it is not round there
+      if ((k < 0 && i === 1) || (k > 1 && i === s.points.length - 1)) continue
+      const t = Math.min(1, Math.max(0, k))
+      const off = Math.hypot(east - a[0] - x * t, north - a[1] - y * t)
+      if (off <= near) {
+        near = off
+        height = a[2] + (b[2] - a[2]) * t - s.drop
+      }
+    }
+    if (height <= from && height > best) best = height
+  }
+  return best > -Infinity ? best : null
+}
+
 export interface Clearance {
   span: Span
   /** Metres between the river and the lowest steel now. */

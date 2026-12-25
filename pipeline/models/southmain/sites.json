@@ -24,9 +24,9 @@
   "ground": 77.1
  },
  "central_station": {
-  "e": 78.9,
+  "e": 77.66,
   "n": -1439.6,
-  "turn": 89.12,
+  "turn": 88.6,
   "ground": 78.5
  },
  "station_platform": {
@@ -50,7 +50,7 @@
  "market": {
   "e": -15.0,
   "n": -1455.0,
-  "turn": 0.0,
+  "turn": -0.66,
   "ground": 79.7
  },
  "artspace": {
@@ -188,7 +188,7 @@
  "brewery_garage": {
   "e": -182.0,
   "n": -1223.0,
-  "turn": -1.0,
+  "turn": -1.5,
   "ground": 83.0
  },
  "lofts_south_bluffs": {
@@ -260,7 +260,7 @@
  "super8": {
   "e": -1203.0,
   "n": -2321.0,
-  "turn": -2.6,
+  "turn": -1.5,
   "ground": 86.6
  },
  "ncrm_admin": {

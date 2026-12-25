@@ -6,10 +6,10 @@ import { Casting } from './casting'
 import { Film, FILM_SECONDS, filmPose, SETTLED } from './film'
 import type { Wishes } from './Hands'
 import { CLEAR, type Land } from './land'
-import { Drive, Spring, swing, Tow } from './motion'
-import { aimAt, lineOf, lineTo, RAD, towards, wrap, type Vec } from './space'
+import { brake, Drive, Spring, swing, Tow } from './motion'
+import { aimAt, HIGHEST, lineOf, lineTo, RAD, towards, wrap, type Vec } from './space'
 import type { CameraPose, Conducting, RigMode } from './types'
-import { TILT, TURN, type Slopes } from './Grip'
+import { STOP, TILT, TURN, type Slopes } from './Grip'
 
 const HOUR = 3600000
 /** Share of its head start the clock gives back to the film each second. */
@@ -144,6 +144,8 @@ export class Take implements Course {
 
 /** Per second: how quickly the camera changes its seat beside or behind the thing it rides with. */
 const SEAT = 4
+/** Scene seconds per real second that no clock here runs at: beyond them it has been set to another time. */
+const LEAP = 8000
 
 /** Behind and above something that moves, looking at it; or close by its shoulder, looking where it goes. */
 export class Ride implements Course {
@@ -153,7 +155,7 @@ export class Ride implements Course {
   private round = 0
   private tilt = -17 * RAD
   /** By the shoulder, and how far the camera has got there: then it looks at a point ahead of the thing. */
-  private beside = false
+  beside = false
   private lead = new Tow()
   /** Where a double click sends the camera; any hand on the picture calls it off. */
   private seat: { round: Tow; tilt: Tow; to: readonly [round: number, tilt: number] } | null = null
@@ -163,6 +165,8 @@ export class Ride implements Course {
   private farTo: number
   private low = new Spring()
   private started = false
+  /** Time and heading of the thing at the last frame. */
+  private last = { ms: 0, heading: 0 }
   private recent = { spin: 0, tip: 0 }
 
   constructor(
@@ -189,6 +193,10 @@ export class Ride implements Course {
     const { heading, from, aid } = this
     const at: Vec = [q.x, -q.z, q.y + Math.min(14, 1.2 + 0.03 * this.target.length)]
     const first = !this.started
+    // When the clock is set to another time the thing is elsewhere, and the camera with it: the same picture there.
+    const leapt = !first && dt > 0 && Math.abs(ms - this.last.ms) > LEAP * 1000 * dt
+    if (leapt) heading.set(heading.value + wrap(q.heading - this.last.heading), heading.speed)
+    this.last = { ms, heading: q.heading }
     if (first) {
       this.started = true
       heading.set(q.heading)
@@ -206,9 +214,10 @@ export class Ride implements Course {
     const d = towards(yaw, this.tilt)
     const east = at[0] - d[0] * reach
     const north = at[1] - d[1] * reach
-    // Over a bank or a bluff the camera rises early and keeps the thing in the picture.
-    const floor = aid.land.at(east, north) + CLEAR + 1 - at[2]
-    if (first) this.low.set(floor)
+    // Over a bank or a bluff the camera rises early and keeps the thing in the picture: while it moves away, for where it will be.
+    const goal = Math.exp(this.farTo)
+    const floor = Math.max(aid.land.at(east, north), aid.land.at(at[0] - d[0] * goal, at[1] - d[1] * goal)) + CLEAR + 1 - at[2]
+    if (first || leapt) this.low.set(floor)
     const low = this.low.step(floor, 4, dt)
     const high = -d[2] * reach - low
     const up = low + (high + Math.sqrt(high * high + 4)) / 2
@@ -245,7 +254,7 @@ export class Ride implements Course {
     } else {
       this.recent.spin = this.recent.tip = 0
       this.round += this.spin.step(w.keys.turn * 1.1, 6, dt)
-      this.tilt += this.tip.step(0, 6, dt)
+      this.tilt = brake(this.tilt, this.tilt + this.tip.step(0, 6, dt), -1.45, 0.5, STOP, dt)
     }
     this.tilt = clamp(this.tilt, -1.45, 0.5)
     const { length } = this.target
@@ -258,7 +267,7 @@ export class Ride implements Course {
   }
 
   /** Down to the shoulder of the thing, or back up behind it, on whichever side the camera is. */
-  private sit(beside: boolean): void {
+  sit(beside: boolean): void {
     const { length } = this.target
     this.rise()
     this.beside = beside
@@ -287,6 +296,9 @@ export class Ride implements Course {
     this.seat = null
   }
 }
+
+/** Per second: how quickly the eyes follow the ground under the feet. */
+const FOOT = 7
 
 /** On foot, eyes 1.65 m above the ground. */
 export class Walk implements Course {
@@ -338,7 +350,9 @@ export class Walk implements Course {
       this.look(dt, w)
       this.go(dt, w)
     }
-    pose.up = this.foot.step(aid.land.at(pose.east, pose.north), 7, dt) + 1.65
+    // The step falls behind a slope by 2 / 7 of a second: so it looks that far ahead.
+    const [e, n] = across(pose.yaw, (this.ahead.speed * 2) / FOOT, (this.right.speed * 2) / FOOT)
+    pose.up = this.foot.step(aid.land.at(pose.east + e, pose.north + n), FOOT, dt) + 1.65
     return { pose: { ...pose }, reach: 28 }
   }
 
@@ -358,14 +372,14 @@ export class Walk implements Course {
     const pitch = pose.pitch
     if (hand) {
       if (hand.fresh || !this.seen) this.seen = lineOf(pose, ...this.aid.slopes(hand.from, pose.fov))
-      aimAt(pose, this.seen, ...this.aid.slopes(hand.to, pose.fov), -1.2, 1.3)
+      aimAt(pose, this.seen, ...this.aid.slopes(hand.to, pose.fov), -1.2, HIGHEST)
       const keep = Math.exp(-dt / 0.05)
       this.spin.set(this.spin.speed * keep + (wrap(pose.yaw - yaw) / dt) * (1 - keep))
       this.tip.set(this.tip.speed * keep + ((pose.pitch - pitch) / dt) * (1 - keep))
     } else {
       this.seen = null
       pose.yaw += this.spin.step(0, 7, dt)
-      pose.pitch = clamp(pose.pitch + this.tip.step(0, 7, dt), -1.2, 1.3)
+      pose.pitch = brake(pose.pitch, pose.pitch + this.tip.step(0, 7, dt), -1.2, HIGHEST, STOP, dt)
     }
     pose.yaw += this.turn.step(w.keys.turn * 1.1 * clamp(pose.fov / 46, 0.3, 1), 6, dt)
     const closer = (w.wheel?.amount ?? 0) + (w.double ? -0.8 : 0) - (w.pinch ? Math.log(w.pinch.spread) : 0)

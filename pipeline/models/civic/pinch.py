@@ -81,6 +81,7 @@ def shippers(m, f):
     # The south half reaches further back than the north half.
     for ring, skip in ((rect(-46.7, 2.75, -25.1, 9.2), (1, 0)), (rect(-42.9, 9.2, -25.1, 13.75), (1, 2))):
         shell(m, ring, FOOT, (5.15, 5.4), (5.3, 6.1), brick["color"], skip=skip, cover=(196, 194, 188), thick=0.25)
+    wall(m, (-46.7, 2.75), (-41.2, 2.75), FOOT, 5.5, **brick)
     a, c = (-25.1, 2.75), (-25.1, 13.75)
     front = m.glazing(3.6, 3.6, 2.7, 2.8, lift=-0.2, recess=0.16, mull=(1.35, 2.1), frame=(56, 50, 46), use=SHOP, shop=False, level=0.012)
     wall(m, a, c, FOOT, 0.3, **brick)
@@ -112,7 +113,7 @@ def bottlers(m, f):
     wall(m, a, c, 8.9, 11.1, **white)
     lintels(f, a, c, at, 1.4, 5.95, 8.45)
     rails(m, a, c, [5.05, 9.05, 10.6], 0.2, 0.12, color=(226, 222, 212), mat=STONE)
-    ribs(m, a, c, [n / 2], 10.8, 11.75, 4.4, 0.06, back=0.3, **white)
+    ribs(m, a, c, [n / 2], 10.8, 11.75, 4.4, 0.06, back=0.3, free=(11.0, 11.75), **white)
     ribs(f, a, c, at, 9.75, 10.0, 0.62, 0.03, color=(70, 60, 54), mat=PAINT, foot=True)
     equipment_on(m, [(-31.6, 17.6, 3.0, 1.7, 1.2)], 9.2)
 
@@ -309,9 +310,9 @@ def jackson(m, f):
     red = dict(color=(162, 92, 80), mat=BRICK)
     house = rect(35.3, -64.2, 49.5, -43.8)
     shell(m, house, FOOT - 1, (6.1, 5.3), (6.7, 6.2), red["color"], skip=(1,), coping=(180, 130, 118))
-    m.flat([up((35.6, -56.0), 6.0), up((41.5, -56.0), 5.7), up((41.5, -58.8), 7.4), up((35.6, -58.8), 7.6)], [(0, 1, 2, 3)], color=(120, 118, 120), mat=MATTE)
-    m.flat([up((41.5, -61.6), 5.7), up((35.6, -61.6), 6.0), up((35.6, -58.8), 7.6), up((41.5, -58.8), 7.4)], [(0, 1, 2, 3)], color=(120, 118, 120), mat=MATTE)
-    m.flat([up((41.5, -61.6), 5.7), up((41.5, -58.8), 7.4), up((41.5, -56.0), 5.7)], [(0, 1, 2)], **red)
+    m.flat([up((41.5, -56.0), 5.7), up((35.6, -56.0), 6.0), up((35.6, -58.8), 7.6), up((41.5, -58.8), 7.4)], [(0, 1, 2, 3)], color=(120, 118, 120), mat=MATTE)
+    m.flat([up((35.6, -61.6), 6.0), up((41.5, -61.6), 5.7), up((41.5, -58.8), 7.4), up((35.6, -58.8), 7.6)], [(0, 1, 2, 3)], color=(120, 118, 120), mat=MATTE)
+    m.flat([up((41.5, -61.6), 5.7), up((41.5, -56.0), 5.7), up((41.5, -58.8), 7.4)], [(0, 1, 2)], **red)
     a, c = side(house, 1)
     n = axes(a, c)[2]
     w = sash(m, 3.2, 3.2, 1.5, 1.9, frame=(228, 224, 216), use=OFFICE, level=0.01)
@@ -369,6 +370,7 @@ def substation(m, f):
     slot = m.glazing(2.1, 5.2, 1.05, 4.3, lift=0.05, recess=0.3, mull=(0.52, 0.72), bar=0.045, frame=(96, 98, 92), use=WAREHOUSE, blinds=0.0, level=0.005)
     shell(m, main, FOOT, 8.1, 9.15, tan["color"], skip=(0, 1, 2, 3), cover=(186, 184, 178), coping=stone["color"], thick=0.5)
     shell(m, corner, FOOT, 8.15, 9.45, tan["color"], skip=(0,), cover=(186, 184, 178), coping=stone["color"], thick=0.5)
+    wall(m, (-116.8, -51.3), (-107.0, -51.3), 9.0, 9.45, **tan)
     lines = [((-116.8, -63.8), (-81.4, -63.8), [3.6, 9.4, 15.2, 21.0, 26.8, 32.0], 2), ((-81.4, -63.8), (-81.4, -51.3), [3.4, 9.1], 2), ((-81.4, -51.3), (-107.0, -51.3), [4.0, 10.0, 16.0, 22.0], 2), ((-116.8, -51.3), (-116.8, -63.8), [3.2, 9.3], 2)]
     for a, c, groups, k in lines:
         wall(m, a, c, FOOT, G + 0.9, **tan)

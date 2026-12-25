@@ -24,16 +24,16 @@ def baluster(b):
     turned(b, (0.0, 0.0), [(0.075, 0.0), (0.075, 0.05), (0.045, 0.09), (0.085, 0.24), (0.04, 0.42), (0.075, 0.5), (0.075, 0.56)], 6, **CARVED)
 
 
-def balustrade(f, stamp, h, s0, s1, posts, out=0.0, tall=1.05):
-    """Stone rail on balusters between pedestals; posts: middles of the pedestals along the side."""
-    f.blocks([(s0, s1, h, h + 0.2)], out, out - 0.36, faces="ft", **CARVED)
-    f.blocks([(s0, s1, h + tall - 0.2, h + tall)], out + 0.05, out - 0.4, faces="ftb", **CARVED)
-    f.blocks([(p - 0.32, p + 0.32, h, h + tall - 0.02) for p in posts], out + 0.04, out - 0.42, faces="flr", **CARVED)
+def balustrade(f, stamp, h, s0, s1, posts, out=0.0, tall=1.05, look=CARVED, wide=0.32):
+    """Stone rail on balusters between pedestals; posts: middles of the pedestals along the side, wide: half their width."""
+    f.blocks([(s0, s1, h, h + 0.2)], out, out - 0.36, faces="ft", **look)
+    f.blocks([(s0, s1, h + tall - 0.2, h + tall)], out + 0.05, out - 0.4, faces="ftb", **look)
+    f.blocks([(p - wide, p + wide, h, h + tall - 0.02) for p in posts], out + 0.04, out - 0.42, faces="flr", **look)
     p = sorted(posts)
     for a, c in zip(p, p[1:]):
-        n = max(1, int(round((c - a - 0.64) / 0.27)))
-        s = a + 0.32 + (np.arange(n) + 0.5) * (c - a - 0.64) / n
-        stamp.press(f.d, f, s, h + 0.2, out - 0.18, scale=(tall - 0.4) / 0.56)
+        n = max(1, int(round((c - a - 2 * wide) / 0.27)))
+        s = a + wide + (np.arange(n) + 0.5) * (c - a - 2 * wide) / n
+        stamp.press(f.d, f, s, h + 0.2, out - 0.18, scale=(tall - 0.4) / 0.56, color=look["color"])
 
 
 def order(f, dentils=True):

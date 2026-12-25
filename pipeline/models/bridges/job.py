@@ -38,8 +38,11 @@ def main(args):
     decks = shapely.union_all([shapely.Polygon(d["polygon"]).buffer(0.3) for d in plan["decks"] if d["on"] == "structure"])
     shapely.prepare(decks)
     rec = first.steel.merged()
-    for i, key in enumerate(("p0", "p1")):
-        rec["lamp"][:, i] = lamp_light(rec[key], lamps, decks)
+    for i, share in enumerate((0.15, 0.85)):  # the very ends lie hidden in other members
+        rec["lamp"][:, i] = lamp_light(rec["p0"] + (rec["p1"] - rec["p0"]) * share, lamps, decks)
+    # Bars without lights carry the direction of the lamps in the place of the show, on the Mud Island bridge only
+    elsewhere = np.array([z[4] != "mud" for z in first.steel.zones])[rec["zone"]]
+    rec["show"][elsewhere & (rec["group"] == DARK)] = 0
     meshes = {k: s.solid.merged() for k, s in sites.items()}
     rec["open"], sky = shade(rec, list(meshes.values()), first.paints)
     sky = dict(zip(meshes, sky))

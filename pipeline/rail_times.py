@@ -259,12 +259,13 @@ TURNS = [
 ]
 # Trains a day on each line, from the crossing inventory.
 WANTED = {"marion": 23.4, "brinkley": 7.6, "bnsf": 25.0, "cn-east": 15.7, "cn-river": 4.4, "ns": 2.0, "csx": 1.6}
-# Where trains wait: way, a place shortly before what they wait for. Written as a train engineer would see it.
+# Where trains wait: way, a place shortly before what they wait for. Written as a train engineer would see it, and chosen so
+# that no street in the east of the city lies under a train that stands.
 WAITS = {
     "marion-ns>": [(-75, -1990)], "marion-csx>": [(-75, -1990)], "marion-sargent%d>": [(-75, -1990)], "brinkley-ns>": [(-75, -1990)], "brinkley-sargent%d>": [(-75, -1990)],
     "marion-cn>": [(-300, -1990), (-3650, 50)], "brinkley-cn>": [(-300, -1990)],
-    "marion-ns<": [(9500, -3300), (3150, -2330), (-3700, 80)], "brinkley-ns<": [(9500, -3300), (3150, -2330)],
-    "marion-csx<": [(10800, 3310), (3300, -2400), (-3700, 80)], "marion-cn<": [(200, -3350), (-3700, 80)], "brinkley-cn<": [(200, -3350)],
+    "marion-ns<": [(16080, -4332), (3150, -2330), (-3700, 80)], "brinkley-ns<": [(16080, -4332), (3150, -2330)],
+    "marion-csx<": [(13058, 4164), (3300, -2400), (-3700, 80)], "marion-cn<": [(200, -3350), (-3700, 80)], "brinkley-cn<": [(200, -3350)],
     "marion-sargent%d<": [(3300, -2400), (-3700, 80)], "brinkley-sargent%d<": [(3300, -2400)],
     "bnsf>": [(-6420, 2840), (15000, -13400)], "bnsf<": [(15000, -13500), (2750, -2300)], "bnsf-ramp%d>": [(-6420, 2840)], "bnsf-ramp%d<": [(2750, -2300)],
     "cn-east>": [(8200, 13650), (400, -7760)], "cn-east<": [(-3250, -8640)], "cn-river>": [(7800, 13250)], "cn-river<": [(200, -3350), (1330, 3000)],
@@ -555,10 +556,11 @@ def publish(path, ways, streets, slots, profiles, passenger, clashes, stations, 
     names = [n for n in ways.path if not n.startswith(("main", "madison", "riverfront", "barn"))]
     used = [n for n in names if any(s["way"] == n for s in slots) or n.startswith("amtrak")]
     index = {n: i for i, n in enumerate(used)}
+    streets = [c for c in streets if any(n in index for n, _ in c["met"])]
     out = dict(
         note="Written by pipeline/rail_paths.py. Ways: name, metres. Runs: metres of the head and speed, evenly accelerated in between. Slots: a day in Central Standard Time.",
         ways=[[n, round(float(ways.metres[n][-1]), 1)] for n in used],
-        crossings=[[*c["at"], c["street"], (1 if c["quiet"] else 0) + (2 if c["gates"] else 0) + (4 if c["lamps"] else 0), [x for n, m in c["met"] if n in index for x in (index[n], m)]] for c in streets if any(n in index for n, _ in c["met"])],
+        crossings=[[*c["at"], c["street"], (1 if c["quiet"] else 0) + (2 if c["gates"] else 0) + (4 if c["lamps"] else 0), [x for n, m in c["met"] if n in index for x in (index[n], m)]] for c in streets],
         diamonds=[[*(round(float(v), 1) for v in d["at"]), [x for n, m in d["met"] if n in index for x in (index[n], m)]] for d in diamonds],
         places=stations,
         runs=[[x for k in r for x in k] for r in profiles],
@@ -567,3 +569,4 @@ def publish(path, ways, streets, slots, profiles, passenger, clashes, stations, 
     )
     path.write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False).replace("],[", "],\n[") + "\n")
     print(f"{path.name}: {path.stat().st_size / 1e3:.1f} kB, {len(slots)} slots on {len(used)} ways, {len(out['crossings'])} crossings", flush=True)
+    return streets

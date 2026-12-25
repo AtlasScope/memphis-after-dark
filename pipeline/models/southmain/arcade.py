@@ -72,7 +72,7 @@ def diner_window(f, s0, s1, lights):
     s = a
     for w in lights:
         t = s + (b - a) * w
-        glass(f, s, t, y0, y1, -0.1, 1, 1, SILVER["color"], NIGHT, bar=0.05, use=SHOP, shop=True, level=0.12, blinds=0.05)
+        glass(f, s, t, y0, y1, -0.1, 1, 1, SILVER["color"], NIGHT, bar=0.05, use=SHOP, shop=True, level=0.036, blinds=0.05)
         s = t
 
 
@@ -80,13 +80,13 @@ def shop_window(f, s0, s1, words=None):
     """One of the neighbours: dark red wooden front with a row of upper lights, a red board with a green line under it."""
     red = WINE["color"]
     w = s1 - s0
-    shopfront(f, s0, s1, 3.55, [("g", 1.3), ("d", 1.0), ("g", 2.4)], depth=0.25, transom=0.95, lights=max(3, int(w / 0.8)), riser=0.45, frame=red, stall=WINE, use=SHOP, blinds=0.1, level=0.06)
+    shopfront(f, s0, s1, 3.55, [("g", 1.3), ("d", 1.0), ("g", 2.4)], depth=0.25, transom=0.95, lights=max(3, int(w / 0.8)), riser=0.45, frame=red, stall=WINE, use=SHOP, blinds=0.1, level=0.018)
     f.blocks([(s0 + 0.15, s1 - 0.15, 4.08, 4.78)], 0.3, 0.05, faces="flrtb", **BOARD)
     frame_of_brick(f.sub(0, f.L, 0.3), s0 + 0.15, s1 - 0.15, 4.08, 4.78, 0.04, 0.015, **WHITE_)
     f.blocks([(s0 + 0.15, s1 - 0.15, 3.86, 4.06)], 0.34, 0.1, faces="flrtb", color=(196, 200, 192), mat=CORRUGATED)
     tubes(f, [(s0 + 0.2, 3.96), (s1 - 0.2, 3.96)], GREEN_, 2.2, 0.013, out=0.38)
     if words:
-        f.text(words, (s0 + s1) / 2, 4.29, 0.28, 0.31, "josefin-sans", weight=700, wide=w * 0.8, fine=True, color=WHITE_["color"], mat=PAINT, depth=0.02, curve=2, light=0.03, prog=WITH_LAMPS)
+        f.text(words, (s0 + s1) / 2, 4.29, 0.28, 0.31, "josefin-sans", weight=700, wide=w * 0.8, fine=True, color=WHITE_["color"], mat=PAINT, depth=0.02, curve=2, light=0.003, prog=WITH_LAMPS)
 
 
 @front("arcaderow", "station")
@@ -132,7 +132,7 @@ def arcaderow(p):
         tiled(cut, a, b, 1.05, 3.9, step=2.0, rows=(1.58, 2.06, 2.54, 3.02, 3.46))
     y = cut.highest(0.9, L - 0.9) + 0.03
     cut.hollow(0.85, L - 0.85, -1.0, 3.9, 1.0, sides="lrt", **GLOSS)
-    shop = dict(use=SHOP, shop=True, level=0.12, blinds=0.0)
+    shop = dict(use=SHOP, shop=True, level=0.036, blinds=0.0)
     cut.blocks([(0.85, L - 0.85, -1.6, y)], 0.02, -1.0, faces="ft", color=(120, 112, 104), mat=STONE)
     glass(cut, 0.85, 1.4, y + 0.1, 3.0, -0.95, 1, 1, SILVER["color"], **shop)
     glass(cut, L - 1.4, L - 0.85, y + 0.1, 3.0, -0.95, 1, 1, SILVER["color"], **shop)

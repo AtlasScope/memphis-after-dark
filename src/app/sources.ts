@@ -44,6 +44,13 @@ export const SOURCES: readonly SourceGroup[] = [
         licence: 'CC BY 4.0',
         url: 'https://gis-fema.hub.arcgis.com/pages/usa-structures',
       },
+      { name: 'U.S. Census Bureau', gives: 'When the houses of each neighborhood were built', licence: 'Public domain', url: 'https://data.census.gov/' },
+      {
+        name: 'National Register of Historic Places, National Park Service',
+        gives: 'Years, floors and walls of listed buildings',
+        licence: 'Facts only',
+        url: 'https://www.nps.gov/subjects/nationalregister/',
+      },
       {
         name: 'ESA WorldCover project 2020',
         gives: 'Where forest, field and marsh begin. Contains modified Copernicus Sentinel data (2020) processed by the ESA WorldCover consortium',
@@ -80,6 +87,7 @@ export const SOURCES: readonly SourceGroup[] = [
         licence: 'Free, full and open access',
         url: 'https://dataspace.copernicus.eu/',
       },
+      { name: 'Federal Aviation Administration', gives: 'Runways, approach lights and the lights on tall towers', licence: 'Public domain', url: 'https://www.faa.gov/' },
       { name: 'OurAirports', gives: 'Names of airports', licence: 'Public domain', url: 'https://ourairports.com/data/' },
       {
         name: 'Airport weather reports, Iowa Environmental Mesonet',

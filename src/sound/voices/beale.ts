@@ -1,16 +1,18 @@
-/** Beale Street: people, and the band through the doors of the clubs that are open. */
+/** Beale Street: people, the band through the doors of the clubs that are open, and on some Wednesdays motorcycles. */
 import { smoothstep } from '../../core/math'
 import { Dial } from '../graph'
 import { bearing, type Here } from '../listener'
 import { airCutoff, fall, heard } from '../loudness'
 import { BEALE, toSegment } from '../places'
-import { STREET, playing, type Stage } from '../stages'
+import { STREET, bikeNight, playing, type Stage } from '../stages'
 import { db } from '../synth/core'
 import type { Booth } from './booth'
 import { Loop } from './loop'
 
 /** What the band leaves the desk at compared with the common level of the loops, dB. */
-const LOUDER = -6
+const LOUDER = -7.5
+/** The door across the street is half hidden behind the first. */
+const SECOND = 0.65
 /** Seconds between looks at who is playing. */
 const LOOK = 2
 
@@ -31,14 +33,17 @@ export function rejoice(seconds: number): number {
 export class Beale {
   private readonly crowd: Loop
   private readonly cheer: Loop
+  private readonly bikes: Loop
   private readonly doors: Door[] = []
   private stages: Stage[] = []
+  private riders = 0
   private looked = -1e9
 
   constructor(private readonly booth: Booth) {
     const { field, band } = booth.graph
     this.crowd = new Loop(booth, () => booth.bakery.get('loop', { name: 'crowd' }), field.rhythm, { twin: true, glide: 0.4 })
     this.cheer = new Loop(booth, () => booth.bakery.get('loop', { name: 'cheer' }), field.rhythm, { glide: 0.06 })
+    this.bikes = new Loop(booth, () => booth.bakery.get('loop', { name: 'bikes' }), field.rhythm, { twin: true, glide: 0.4 })
     // The clubs play what the city plays: walk down the street and the band is behind the next door.
     const stage = booth.gain(1)
     for (const [id, share] of [
@@ -93,7 +98,10 @@ export class Beale {
     if (h.now - this.looked >= LOOK) {
       this.looked = h.now
       this.stages = playing(h.ms, h.rain < 0.15 && h.snow < 0.1)
+      this.riders = bikeNight(h.ms) * (1 - smoothstep(0.1, 0.5, h.rain))
     }
+    const engines = 73 - 13 * Math.log10(Math.max(d, 14) / 14) - d / 320
+    this.bikes.set({ level: heard(engines) * Math.sqrt(this.riders) * still, cutoff: airCutoff(d) * 1.2, pan: street.pan * smoothstep(20, 120, d) * 0.8, wet: 0.2 + 0.25 * smoothstep(20, 200, d) }, h.now)
     // With the band already up in the mix its bass must not come round a second time through the wall.
     const own = 1 - 0.4 * Math.min(1, this.booth.graph.bandLevel.gain.value)
     // Without power the amplifiers are silent.
@@ -107,7 +115,7 @@ export class Beale {
     this.doors.forEach((door, i) => {
       const p = near[i]
       if (!p) return door.level.to(0, h.now)
-      door.level.to(heard(p.level - 4 * i - 6 * smoothstep(40, 200, high)) * db(LOUDER) * own * power * Math.max(0.3, still), h.now)
+      door.level.to(heard(p.level - 6 * smoothstep(40, 200, high)) * (i ? SECOND : 1) * db(LOUDER) * own * power * Math.max(0.3, still), h.now)
       // Right at the door the cymbals come through too, and before a stage in the open air nothing is in their way.
       door.tone.to(Math.min(p.outdoors ? 7000 : 420 + 60000 / (p.distance + 18), airCutoff(p.distance)), h.now)
       door.pan.to(p.pan, h.now)

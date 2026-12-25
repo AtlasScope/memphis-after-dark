@@ -62,8 +62,11 @@ export interface LightState {
   lamps: number
 }
 
-/** Light thrown into the air above downtown on a clear, slightly humid night, kcd/m2. */
-const GLOW = 4.2e-4
+/**
+ * Light thrown into the air above downtown on a clear, slightly humid night, kcd/m2. It makes the sky ten degrees above the
+ * horizon about 0.05 cd/m2 bright, as over cities of this size.
+ */
+const GLOW = 1.4e-4
 
 /** Stops by which the aperture closes further, at a place lit much brighter than a street. Each is set by the system that owns the place. */
 export const dazzle = { stops: 0, street: 0 }
@@ -71,9 +74,12 @@ export const dazzle = { stops: 0, street: 0 }
 /** The same for streets at night: above zero in bright ones, below where there are few lamps. Set by StreetLights. */
 export const pupil = { stops: 0 }
 
+/** Stops by which it opens under a closed roof of leaves by day. Set by Trees. */
+export const roof = { stops: 0 }
+
 /** How far the aperture closes when the camera looks towards a low sun, or stands in the floodlight of a ramp. */
 export function iris(camera: Camera): number {
-  const open = Math.pow(2, -Math.max(dazzle.stops, dazzle.street, pupil.stops) - Math.min(pupil.stops, 0))
+  const open = Math.pow(2, roof.stops - Math.max(dazzle.stops, dazzle.street, pupil.stops) - Math.min(pupil.stops, 0))
   const sun = G.uSunDir.value
   const height = (Math.asin(clamp(sun.y, -1, 1)) * 180) / Math.PI
   const low = smoothstep(-3, 2, height) * (1 - smoothstep(20, 40, height))

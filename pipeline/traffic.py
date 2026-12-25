@@ -4,6 +4,7 @@
     python traffic.py flows     public/data/traffic/flows.bin: vehicles a day on every street
     python traffic.py routes    public/data/traffic/routes.bin: trips through downtown and over the bridges
     python traffic.py buses     public/data/traffic/buses.bin: the timetable of MATA
+    python traffic.py lots      public/data/traffic/lots.bin: stalls of the car parks outside downtown
     python traffic.py vehicles  public/data/models/vehicles.bin
 
 flows, routes and buses name streets and lanes by their numbers, so they have to be built again after every change of
@@ -47,13 +48,19 @@ def buses():
     traffic_buses.main(DATA / "buses.bin")
 
 
+def lots():
+    import traffic_lots
+
+    traffic_lots.main(DATA / "lots.bin")
+
+
 def vehicles():
     from models.vehicles import pack
 
     pack.build()
 
 
-PARTS = dict(tables=tables, flows=flows, routes=routes, buses=buses, vehicles=vehicles)
+PARTS = dict(tables=tables, flows=flows, routes=routes, buses=buses, lots=lots, vehicles=vehicles)
 
 if __name__ == "__main__":
     for part in sys.argv[1:] or PARTS:

@@ -21,7 +21,8 @@ from southmain.site import NAVD  # noqa: E402
 CELL = 0.5
 SINCE = {"hyatt_centric": "2021", "caption_hyatt": "2022", "landing_residences": "2021", "landing_south": "2021", "mobility_center": "2023", "wiseacre": "2020", "brewery_phase_2": "2019",
          "wash_house": "north end 2018", "the_oliver": "2025", "lofts_266": "south bar 2019", "powerhouse_cinema": "halls 2019", "artspace": "bar 2018", "legacy": "wing 2025", "legacy_terrace": "2025",
-         "central_station": "canopies 2019", "dominick_bar": "2018", "m451": "2018", "orpheum_sign": "a sign", "lorraine_sign": "a sign", "man_wall": "a wall"}
+         "central_station": "canopies 2019", "dominick_bar": "2018", "m451": "2018", "orpheum_sign": "a sign", "lorraine_sign": "a sign", "man_wall": "a wall", "museum_lofts": "2020",
+         "station_platform": "roof 2019", "house-fd34183b": "newer", "house-ee2e2de7": "newer", "house-91a79079": "newer"}
 
 
 def corners(p):

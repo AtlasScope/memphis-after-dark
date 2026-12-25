@@ -15,7 +15,7 @@ TRIM = dict(color=(164, 170, 168), mat=PAINT)
 ROOF = dict(color=(64, 65, 66), mat=PAINT)
 IRON = dict(color=(26, 26, 28), mat=PAINT)
 WALL = dict(color=(168, 162, 144), mat=CONCRETE)
-GLOW = dict(color=(226, 200, 152), mat=PAINT, light=0.12, prog=WITH_LAMPS)  # white panes by day, amber behind them at night
+GLOW = dict(color=(226, 190, 128), mat=PAINT, light=0.035, prog=WITH_LAMPS)  # white panes by day, amber behind them at night
 poly = shapely.Polygon
 
 

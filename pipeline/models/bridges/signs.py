@@ -23,8 +23,9 @@ class Panel:
         a, t, r = self.w * inset, int(self.w * thick), self.w * 0.045
         self.draw.rounded_rectangle([a, a, self.w - a, self.h - a], r, outline=colour, width=t)
 
-    def text(self, words, x, y, size, colour=WHITE, face="gothic", spread=0.0, stretch=1.0):
-        """Words centred on a place; `size` is the height of a capital letter as a share of the sign."""
+    def text(self, words, x, y, size, colour=WHITE, face="gothic", spread=0.0, stretch=1.0, side=0):
+        """Words centred on a place, or beginning there (side -1), or ending there (1); `size` is the height of a capital
+        letter as a share of the sign."""
         font = ImageFont.truetype(str(RAW / "fonts" / FONTS[face]), int(self.h * size / 0.7))
         gaps = [font.getlength(c) + spread * font.size for c in words]
         w, h = int(sum(gaps)) + 8, int(font.size * 1.6)
@@ -35,7 +36,7 @@ class Panel:
             at += g
         if stretch != 1:
             mask = mask.resize((int(w * stretch), h), Image.LANCZOS)
-        self.image.paste(Image.new("RGB", mask.size, colour), (int(self.w * x - mask.width / 2), int(self.h * y - h * 0.75 + font.size * 0.35)), mask)
+        self.image.paste(Image.new("RGB", mask.size, colour), (int(self.w * x - mask.width * (1 + side) / 2), int(self.h * y - h * 0.75 + font.size * 0.35)), mask)
 
     def box(self, x0, y0, x1, y1, colour):
         self.draw.rectangle([self.w * x0, self.h * y0, self.w * x1, self.h * y1], fill=colour)
@@ -279,7 +280,88 @@ def board_river():
     return p.done()
 
 
+def diamond(p, x, y, size, colour):
+    """A square standing on its corner; size: from corner to corner, as a share of the width."""
+    h = size / 2
+    p.shape([(x, y - h * p.w / p.h), (x + h, y), (x, y + h * p.w / p.h), (x - h, y)], colour)
+
+
+BAND, GREY = (36, 158, 222), (150, 156, 160)
+
+
+def state_line():
+    """The marker on Big River Crossing where Tennessee ends: a blue band over the railing with four diamonds on it."""
+    p = Panel(128, 407, (0, 0, 0))
+    p.box(0.346, 0, 0.654, 1, BAND)
+    y, k = 0.36, p.w / p.h
+    diamond(p, 0.5, y, 0.97, GREY)
+    for dx, dy, colour in ((0, -1, (26, 30, 90)), (-1, 0, BAND), (1, 0, BAND), (0, 1, (26, 30, 90))):
+        diamond(p, 0.5 + dx * 0.225, y + dy * 0.225 * k, 0.41, colour)
+    diamond(p, 0.5, y - 0.105, 0.09, WHITE)
+    diamond(p, 0.5, y - 0.105, 0.06, (26, 30, 90))
+    p.text("BIG RIVER", 0.5, y - 0.068, 0.0125, WHITE, "heavy")
+    p.text("CROSSING", 0.5, y - 0.048, 0.0085, BAND, "gothic", 0.1)
+    p.text("<AR", 0.275, y, 0.022, WHITE, "heavy")
+    p.text("TN>", 0.725, y, 0.022, WHITE, "heavy")
+    p.text("STATE", 0.5, y + 0.053, 0.0145, WHITE, "heavy", 0.04)
+    p.text("LINE", 0.5, y + 0.080, 0.026, BAND, "heavy", 0.03)
+    return p.done()
+
+
+def love_locks():
+    """A plea beside it. Below the blue words the real one has small print that no photograph shows sharply."""
+    p = Panel(150, 150, (0, 0, 0))
+    diamond(p, 0.5, 0.5, 1.0, GREY)
+    diamond(p, 0.5, 0.5, 0.92, (26, 30, 90))
+    p.text("BIG RIVER", 0.5, 0.275, 0.045, WHITE, "heavy")
+    p.text("CROSSING", 0.5, 0.33, 0.03, BAND, "gothic", 0.1)
+    for i, words in enumerate(("YOUR LOVE MAY BE", "ETERNAL BUT YOUR", "LOCK WON'T BE.")):
+        p.text(words, 0.5, 0.435 + 0.066 * i, 0.041, BAND, "heavy")
+    for i, half in enumerate((0.21, 0.17, 0.12)):
+        p.box(0.5 - half, 0.645 + 0.04 * i, 0.5 + half, 0.655 + 0.04 * i, (120, 126, 158))
+    return p.done()
+
+
+def harahan_plaque():
+    """The bronze plate on the eastern portal, as cast in 1916."""
+    p = Panel(320, 420, (108, 108, 90))
+    grain = np.random.default_rng(1916).random((13, 10))
+    patina = np.asarray(Image.fromarray((grain * 255).astype(np.uint8)).resize((p.w, p.h), Image.BICUBIC), float)[..., None] / 255
+    p.image.paste(Image.fromarray((np.array([92, 96, 80]) * (1 - patina) + np.array([140, 136, 122]) * patina).astype(np.uint8)))
+    rim, ink = (186, 188, 148), (188, 194, 168)
+    p.draw.rounded_rectangle([p.w * 0.045, p.h * 0.035, p.w * 0.955, p.h * 0.965], p.w * 0.05, outline=rim, width=int(p.w * 0.013))
+    p.border(rim, 0.006, 0.010)
+    p.text("HARAHAN BRIDGE", 0.5, 0.115, 0.038, ink, "gothic", 0.12)
+    p.text("ARKANSAS & MEMPHIS RAILWAY BRIDGE & TERMINAL COMPANY", 0.5, 0.178, 0.0215, ink, "gothic", stretch=0.655)
+    for i, (name, office) in enumerate((("A. C. RIDGWAY", "PRESIDENT"), ("F. H. BRITTON", "VICE-PRESIDENT"), ("G. H. CROSBY", "SECRETARY & TREASURER"), ("J. W. CANADA", "GENERAL COUNSEL"))):
+        p.text(name, 0.095, 0.240 + 0.049 * i, 0.0215, ink, "gothic", 0.0, 0.9, side=-1)
+        p.text(office, 0.905, 0.240 + 0.049 * i, 0.0215, ink, "gothic", 0.0, 0.88, side=1)
+    p.text("DIRECTORS", 0.5, 0.455, 0.026, ink, "gothic", 0.06)
+    for i, (a, b) in enumerate((("A. C. RIDGWAY", "C. D. PURDON"), ("ALEX ROBERTSON", "J. G. DREW"), ("F. H. BRITTON", "C. A. MORSE"))):
+        p.text(a, 0.115, 0.518 + 0.049 * i, 0.0215, ink, "gothic", 0.03, side=-1)
+        p.text(b, 0.885, 0.518 + 0.049 * i, 0.0215, ink, "gothic", 0.03, side=1)
+    for words, y, size in (("CONSULTING ENGINEER IN CHARGE", 0.685, 0.0205), ("RALPH MODJESKI", 0.735, 0.025), ("RESIDENT ENGINEER", 0.797, 0.0205), ("M. B. CASE", 0.845, 0.025), ("1916", 0.905, 0.034)):
+        p.text(words, 0.5, y, size, ink, "gothic", 0.06)
+    return p.done()
+
+
+def arkansas_blue():
+    """Over the road of the Memphis & Arkansas Bridge, read from a photograph of 2023."""
+    p = Panel(364, 260, (20, 102, 168))
+    p.box(0, 0.285, 1, 0.72, WHITE)
+    p.border(WHITE, 0.008, 0.007)
+    p.text("WELCOME TO", 0.5, 0.155, 0.0725, WHITE, "serif", 0.02, stretch=0.82)
+    p.text("Arkansas", 0.5, 0.465, 0.215, BLACK, "script")
+    p.shape([(0.315, 0.455), (0.335, 0.40), (0.372, 0.395), (0.355, 0.46)], (20, 150, 95))
+    p.text("THE NATURAL STATE", 0.5, 0.662, 0.054, (20, 140, 90), "serif", 0.03)
+    p.text("BUCKLE UP FOR SAFETY", 0.5, 0.855, 0.066, WHITE, "serif", -0.01)
+    return p.done()
+
+
 PANELS = {
+    "state_line": state_line,
+    "love_locks": love_locks,
+    "harahan_plaque": harahan_plaque,
     "crossing_name": crossing_name,
     "crossing_rules": crossing_rules,
     "board_evening": board_evening,
@@ -297,23 +379,31 @@ PANELS = {
     "south_front": south_front,
     "north_front": north_front,
     "exit1": exit1,
-    "arkansas_blue": lambda: lines(300, 186, BLUE, (("Welcome", 0.24, 0.17), ("to", 0.49, 0.13), ("Arkansas", 0.75, 0.20))).done(),
+    "arkansas_blue": arkansas_blue,
 }
 WIDE = 1024
 GAP = 4
 
 
 def atlas(names):
-    """Packs the signs in rows. Returns the header entry and the picture as RGBA bytes, first row on top; pure black
-    stands for the empty place beside an exit tab."""
+    """Packs the signs, the largest first, each as high up as it fits. Returns the header entry and the picture as RGBA
+    bytes, first row on top; pure black stands for the empty place beside an exit tab."""
     done = {n: PANELS[n]() if n in PANELS else board(n[6:]) for n in dict.fromkeys(names)}
-    at, x, y, row = {}, GAP, GAP, 0
-    for name, im in sorted(done.items(), key=lambda kv: -kv[1].height):
-        if x + im.width + GAP > WIDE:
-            x, y, row = GAP, y + row + GAP, 0
+    at, free = {}, [(GAP, GAP, WIDE, 1 << 14)]  # empty rectangles that may overlap: left, top, right, bottom
+    for name, im in sorted(done.items(), key=lambda kv: -kv[1].height * kv[1].width):
+        w, h = im.width + GAP, im.height + GAP
+        x, y = min(((a, b) for a, b, c, d in free if c - a >= w and d - b >= h), key=lambda q: (q[1] + h, q[0]))
         at[name] = [x, y, im.width, im.height]
-        x, row = x + im.width + GAP, max(row, im.height)
-    height = int(np.ceil((y + row + GAP) / 128) * 128)
+        rest = []
+        for a, b, c, d in free:
+            if a >= x + w or c <= x or b >= y + h or d <= y:
+                rest.append((a, b, c, d))
+            else:
+                rest += [r for r in ((a, b, x, d), (x + w, b, c, d), (a, b, c, y), (a, y + h, c, d)) if r[2] - r[0] > 40 and r[3] - r[1] > 40]
+        inside = lambda r, s: r[0] >= s[0] and r[1] >= s[1] and r[2] <= s[2] and r[3] <= s[3]
+        rest = list(dict.fromkeys(rest))
+        free = [r for r in rest if not any(s != r and inside(r, s) for s in rest)]
+    height = int(np.ceil(max(y + h + GAP for _, y, _, h in at.values()) / 128) * 128)
     sheet = Image.new("RGB", (WIDE, height), (90, 92, 94))
     for name, im in done.items():
         sheet.paste(im, tuple(at[name][:2]))

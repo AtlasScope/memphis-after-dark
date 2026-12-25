@@ -71,6 +71,19 @@ class Paint:
         hit = v > base + 24
         return float(hit[:, np.abs(o) < 1.0].mean()), float(hit[:, (np.abs(o) > 1.0) & (np.abs(o) < 2.0)].mean())
 
+    def straight(self, q):
+        """The map often bends a crosswalk where it meets the middle of the street. Painters pull a string from kerb to kerb."""
+        p = shapely.get_coordinates(shapely.line_interpolate_point(q, np.linspace(0, q.length, max(5, int(q.length / 0.5)))))
+        c = p.mean(0)
+        u = np.linalg.svd(p - c)[2][0]
+        u = u if (p[-1] - p[0]) @ u > 0 else -u
+        off = np.abs((p - c) @ np.array([u[1], -u[0]])).max()
+        if not 0.05 < off < 1.6:
+            return q
+        a, b = c + u * ((p[0] - c) @ u - 3), c + u * ((p[-1] - c) @ u + 3)
+        x = [g for g in shapely.get_parts(shapely.intersection(shapely.LineString([a, b]), self.U)) if g.geom_type == "LineString" and abs(g.length - q.length) < 4 and shapely.dwithin(g, shapely.Point(c), 0.5)]
+        return shapely.LineString([x[0].coords[0], x[0].coords[-1]]) if x else q
+
     def crosswalks(self):
         self.walks = []
         mapped = []
@@ -79,6 +92,7 @@ class Paint:
             for q in shapely.get_parts(shapely.line_merge(part) if part.geom_type.startswith("Multi") else part):
                 if q.geom_type != "LineString" or not 3.5 < q.length < 48:
                     continue
+                q = self.straight(q)
                 m = t.get("crossing:markings")
                 inner, rim = self.look(q)
                 style = {"zebra": ZEBRA, "ladder": LADDER, "lines": LINES, "ladder:skewed": LADDER, "zebra:double": ZEBRA, "dashes": LINES, "dots": LINES}.get(m)
@@ -262,47 +276,79 @@ class Paint:
                         ty = 8
                     self.add(ty, q + m * at(e["tracks"][x], s)[:, None], width[ty])
 
-    def bar_at(self, e, end, kind):
-        """Arc length of the stop bar at one end of a street, or None where there is no room."""
-        S = arc(e["p"])[-1]
-        line = shapely.LineString(e["p"])
-        a, b = self.c.pieces.get(e["id"], (None, None))
-        if a is None:
+    def bar_at(self, i, end):
+        """Where the stop bar of an approach lies: (street, its end, metres from there), or None where there is no room.
+
+        The map often cuts a street a few steps before the junction. The bar then belongs on the piece before."""
+        c = self.c
+        chain, o, j, x = [], 0.0, i, end
+        while len(chain) < 4 and o < 40:
+            e = c.E[j]
+            S = float(arc(e["p"])[-1])
+            chain.append((j, x, o, S))
+            o += S
+            k, node = e["next"][1 - x], e["b" if x == 0 else "a"]
+            if not k or k[0] not in c.E or any(CLASSES[c.E[q]["cls"]][1] > 1 for q, y in c.nodes.get(node, []) if (q, y) not in ((j, 1 - x), tuple(k))):
+                break
+            j, x = k
+        rim = lambda q, x, S: c.pieces[q][0] if x == 0 else S - c.pieces[q][1]
+        first = next(((q, x, o, S) for q, x, o, S in chain if q in c.pieces), None)
+        if first is None:
             return None
-        reach = (a + 5) if end == 0 else (S - b + 5)
+        patch = first[2] + rim(first[0], first[1], first[3])  # as far as the area of the junction reaches
         near = []
-        if self.walk_tree is not None:
-            for j in self.walk_tree.query(line, predicate="intersects"):
-                x = shapely.intersection(line, self.walks[j][0])
-                if x.is_empty:
-                    continue
-                s = shapely.line_locate_point(line, shapely.centroid(x))
-                d = s if end == 0 else S - s
-                if d < reach + 9:
-                    near.append((d, self.walks[j][1]))
+        for q, x, o, S in chain if self.walk_tree is not None else ():
+            line = shapely.LineString(c.E[q]["p"])
+            for w in self.walk_tree.query(line, predicate="intersects"):
+                g = shapely.intersection(line, self.walks[w][0])
+                if not g.is_empty:
+                    s = shapely.line_locate_point(line, shapely.centroid(g))
+                    d = o + (s if x == 0 else S - s)
+                    if d < patch + 14:
+                        near.append((d, self.walks[w][1]))
         if near:
-            d, style = max(near)
+            d, style = max(near, key=lambda v: v[0])
             d += 1.52 + 1.22 + 0.3 if style else 2.4
         else:
-            d = (a if end == 0 else S - b) + 0.9
-        d = max(d, (a if end == 0 else S - b) + 0.2)
-        return None if d > S - 1.5 else d
+            d = patch + 0.9
+        d = max(d, patch + 0.2)
+        for q, x, o, S in chain:
+            if q in c.pieces and d - o <= S - 1.5:
+                return q, x, max(d - o, rim(q, x, S) + 0.2)
+        return None
+
+    def gaps(self, i):
+        """Stretches of a street without lane lines: crosswalks, and what lies between a stop bar and the junction."""
+        e = self.c.E[i]
+        S, line = float(arc(e["p"])[-1]), shapely.LineString(e["p"])
+        if i in self.stubs:
+            return [(0.0, S)]
+        out = [(s + 0.3, S) if end else (0.0, s - 0.3) for end in (0, 1) if (i, end) in self.stops for s in self.stops[(i, end)][:1]]
+        for w in self.walk_tree.query(line, predicate="intersects") if self.walk_tree is not None else ():
+            g, style = self.walks[w]
+            x = shapely.intersection(line, g)
+            if style and x.geom_type == "Point":
+                s = float(shapely.line_locate_point(line, x))
+                out.append((s - 1.9, s + 1.9))
+        return out
 
     def approaches(self):
         """Stop bars and turn arrows where traffic waits, and how far lane lines run solid there."""
         c = self.c
         self.solid = {}
         self.stops = {}
-        for (i, end), k in self.control.ends.items():
-            if i not in c.pieces:
+        self.stubs = set()  # pieces between a stop bar and its junction
+        for at_, k in self.control.ends.items():
+            place = self.bar_at(*at_) if k in ("signal", "stop", "yield") and at_[0] in c.E else None
+            if place is None:
                 continue
+            i, end, d = place
             e = c.E[i]
             S = arc(e["p"])[-1]
-            d = self.bar_at(e, end, k) if k in ("signal", "stop", "yield") else None
-            if d is None:
-                continue
             s = d if end == 0 else S - d
-            self.stops[(i, end)] = (s, k)
+            self.stops[(i, end)] = (s, k, at_)
+            if at_[0] != i:
+                self.stubs.add(at_[0])
             ways = 1 if end == 1 else -1
             lanes = e["lanes"]
             mine = [x for x, l in enumerate(lanes) if l["kind"] == "drive" and l["dir"] in (ways, 0)]

@@ -13,6 +13,8 @@ def group(name, site, parts, near):
         for into, part in ((main, b), (fine, f)):
             if part is not None and part.count:
                 into.merge(part)
+    weather(main)
+    weather(fine)
     out = [dict(mesh=main, at=site.at)]
     return out + ([dict(mesh=fine, at=site.at, fine=True, near=near, shadow=True)] if fine.count else [])
 

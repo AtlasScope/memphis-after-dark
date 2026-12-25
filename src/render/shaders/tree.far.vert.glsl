@@ -5,9 +5,9 @@ uniform vec2 uSheet;      // size of the sheet of pictures
 uniform float uTexel;     // metres a pixel in the light's view
 out vec4 vP;              // place in the first and the second picture
 flat out vec4 vR0, vR1;   // where those pictures are in the sheet
-flat out vec4 vMix;       // share of the second, coverage, leaves left, seed
-flat out vec4 vLod;       // mip level of both pictures; mistletoe; which are mirrored (1, 2) or taken from above (4, 8)
-#ifndef SHADOW
+flat out vec4 vMix;       // share of the second, coverage, leaves left; for shadows a seed, else 1 where it is but the inside of a crown
+flat out vec4 vLod;       // mip level of both pictures; mistletoe; which are mirrored (1, 2) or taken from above (4, 8); a pine (16)
+#if !defined(SHADOW) && !defined(CORE)
 out vec4 vThrough;        // air; height above the ground in w
 out vec4 vAdd;            // light added by the air; height of the point in w
 out vec4 vSky;            // from above; the picture's upward tilt in w
@@ -55,9 +55,14 @@ void main() {
   // Thinning: each tree fades at its own distance, its neighbours fill the gap.
   float share = min(1.0, uThin * t.thin / dist), keep = 1.16 * pow(share, 1.3);
   float cover = 1.0 - smoothstep(keep * 0.86, keep, t.rank);
+  vec4 leaf = foliage(t);
+  float inner = 0.0;
 #if !defined(SHADOW) && !defined(MIRROR)
+  // Close by the branches and sprays take over. Behind them the picture stays on as the dark inside of the crown, or the sky
+  // would shine through each gap between two sprays. Not for whoever stands below, and not in a pine, which is airy.
   float near = uNear[t.model];
-  cover *= smoothstep(near * 0.84, near * 0.92, real);
+  inner = 1.0 - smoothstep(near * 0.84, near * 0.92, real);
+  if (inner > 0.0) cover *= mix(1.0, (t.model == PINE ? 0.0 : 1.0) * smoothstep(0.25, 0.8, leaf.a) * smoothstep(1.2, 2.0, distance(eye.xz, t.foot.xz) / t.R), inner);
 #endif
   if (cover < 0.004) return;
   t.scale.x *= pow(share, -0.5);
@@ -121,30 +126,36 @@ void main() {
   vR0 = r0;
   vR1 = r1;
   vec2 lod = log2(max(abs(vec2(r0.w / h0.y, r1.w / h1.y)) * 0.5 * uSheet.y * px, 1e-3));
-  vLod = vec4(clamp(lod - 0.35, 0.0, 5.0), t.mist, (f0 < 0.0 ? 1.0 : 0.0) + (f1 < 0.0 ? 2.0 : 0.0) + (row == 2 ? 4.0 : 0.0) + (row1 == 2 ? 8.0 : 0.0));
+  vLod = vec4(clamp(lod - 0.35, 0.0, 5.0), t.mist, (f0 < 0.0 ? 1.0 : 0.0) + (f1 < 0.0 ? 2.0 : 0.0) + (row == 2 ? 4.0 : 0.0) + (row1 == 2 ? 8.0 : 0.0) + (t.model == PINE ? 16.0 : 0.0));
 
-  vec4 leaf = foliage(t), bloom = blossom(t);
-  vMix = vec4(mixed, cover, max(leaf.a, bloom.a * 0.8), fract(t.yaw * 7.31 + t.late));
+  vec4 bloom = blossom(t);
+#ifdef SHADOW
+  inner = fract(t.yaw * 7.31 + t.late);
+#endif
+  vMix = vec4(mixed, cover, max(leaf.a, bloom.a * 0.8), inner);
   float high = corner.y * c;
   vec3 w = t.foot + right * corner.x + up * corner.y;
   w.xz += sway(t.foot.xz, max(high, 0.0), t.H, t.late + t.yaw);
   // Bring the picture forward to the middle of the crown, along the line of sight so that it stays in place.
   float ahead = t.H * 0.5 * s + R * 0.35;
-#ifdef SHADOW
+#if defined(SHADOW)
   gl_Position = toClip(w + dir * ahead);
+#elif defined(CORE)
+  ahead = mix(ahead, t.H * 0.42 * s - R * 0.12, inner);
+  gl_Position = toClip(mix(w, eye, clamp((ahead - max(0.4, d * 0.001)) / d, -0.3, 0.5))); // a little behind the picture itself
 #else
+  ahead = mix(ahead, t.H * 0.42 * s - R * 0.12, inner);
   if (t.foot.y + t.H < uClipY) return;
-  gl_Position = toClip(mix(w, eye, clamp(ahead / d, 0.0, 0.5)));
+  gl_Position = toClip(mix(w, eye, clamp(ahead / d, -0.3, 0.5)));
   vec3 seen = t.foot + right * corner.x * 0.8 + vec3(0.0, clamp(high, 0.12 * t.H, 0.92 * t.H), 0.0);
   vec3 T, A;
   airTo(seen, T, A);
   vThrough = vec4(T, high);
   vAdd = vec4(A, w.y);
-  vec4 city = cityLight(t.foot.xz + right.xz * corner.x * 0.8);
+  vec4 city = cityLight(t.foot.xz + right.xz * corner.x * 0.8, max(high, 0.0), t.H);
   vCity = city.xyz;
-  float open = mix(city.w, 1.0, saturate(high / 60.0 + 0.1));
-  vSky = vec4(skyIrradiance(vec3(0.0, 1.0, 0.0)) * open / PI, up.y);
-  vSide = vec4(skyIrradiance(normalize(vec3(dir.x, 0.12, dir.z))) * open / PI, dir.y);
+  vSky = vec4(skyIrradiance(vec3(0.0, 1.0, 0.0)) * city.w / PI, up.y);
+  vSide = vec4(skyIrradiance(normalize(vec3(dir.x, 0.12, dir.z))) * city.w / PI, dir.y);
   // For a piece of forest the light is looked up above all its neighbours, or one of them would hold it in the dark as a whole.
   vec3 key = t.model < PATCHES ? keyOn(t, seen) : keyLight(seen, (t.H * 1.05 - max(high, 0.0)) / max(uKeyDir.y, 0.12));
   // What shows of a crown lies on the near side of its middle.

@@ -591,3 +591,182 @@ def cross_gables(uv, z, w, blocks, cell, q=0.0, most=2):
             break
         out.append(best[1])
     return np.array(out)
+
+
+
+@njit(cache=True)
+def _weld(B, n, group, r, kind, was):
+    """
+    One roof of the given kind over rectangle r in place of the blocks in `group`: (mean miss, 90th percentile, hips, eave, slope),
+    judged only where the group is seen under the open sky.
+    """
+    nu, nv = max(int((r[2] - r[0]) / 0.6), 3), max(int((r[3] - r[1]) / 0.6), 3)
+    u, v, z = np.empty(nu * nv), np.empty(nu * nv), np.empty(nu * nv)
+    m = 0
+    for i in range(nu):
+        for j in range(nv):
+            x, y = r[0] + (i + 0.5) / nu * (r[2] - r[0]), r[1] + (j + 0.5) / nv * (r[3] - r[1])
+            own = rest = -1e3
+            for k in range(n):
+                b = B[k]
+                if b[0] <= x <= b[2] and b[1] <= y <= b[3]:
+                    h = b[6] + b[7] * inset(int(b[4]), int(b[5]), x, y, b[:4])
+                    if group[k]:
+                        own = max(own, h)
+                    else:
+                        rest = max(rest, h)
+            if own > -999 and own > rest + 0.02:
+                u[m], v[m], z[m] = x, y, own
+                m += 1
+    best = (9.0, 9.0, 0, 0.0, 0.0)
+    if m < 4:
+        return best
+    d = np.empty(m)
+    miss = np.empty(m)
+    for hips in range(4 if kind <= GABLE_V else 1):
+        for i in range(m):
+            d[i] = inset(kind, hips, u[i], v[i], r)
+        dm, zm = d.mean(), z[:m].mean()
+        var = ((d - dm) ** 2).mean()
+        slope = min(max(((d - dm) * (z[:m] - zm)).mean() / var, 0.06), 1.6) if kind != FLAT and var > 1e-6 else 0.0
+        eave = zm - slope * dm
+        for i in range(m):
+            miss[i] = abs(z[i] - eave - slope * d[i])
+        e = miss.mean()
+        if e + (0.02 if hips != was else 0.0) < best[0]:
+            best = (e, np.percentile(miss, 90), hips, eave, slope)
+    return best
+
+
+@njit(cache=True)
+def _beside(s, m, c):
+    """Which side of m strip s lies on along axis c: -1, 1 or 0."""
+    a = 1 - c
+    size = s[a + 2] - s[a]
+    if m[c + 2] - m[c] < s[c + 2] - s[c] or min(s[a + 2], m[a + 2]) - max(s[a], m[a]) < 0.7 * size:
+        return 0
+    far = abs(s[c] - m[c + 2]) < 0.45 or m[c] < s[c] < m[c + 2] < s[c + 2]
+    near = abs(s[c + 2] - m[c]) < 0.45 or s[c] < m[c] < s[c + 2] < m[c + 2]
+    return 0 if far == near else 1 if far else -1
+
+
+@njit(cache=True)
+def _tidy(B, n, front):
+    porch = False
+    group = np.zeros(len(B), np.bool_)
+    side = np.zeros((2, len(B)), np.int64)
+    while n > 1:
+        found, bj = 1.0, -1
+        gone = np.zeros(len(B), np.bool_)
+        put = np.zeros(8)
+        for j in range(n):
+            m = B[j]
+            side[:] = 0
+            for c in range(2):
+                a = 1 - c
+                for k in range(n):
+                    s = B[k]
+                    w, l = s[c + 2] - s[c], s[a + 2] - s[a]
+                    if k == j or w > 2.7 or l < 1.3 * w:
+                        continue
+                    t = _beside(s, m, c)
+                    if t == 0:
+                        continue
+                    spare = m[a + 2] - m[a] - (min(s[a + 2], m[a + 2]) - max(s[a], m[a]))  # where the outline does not follow
+                    if spare <= max(1.6, (0.4 if w < 1.35 else 0.22) * (m[a + 2] - m[a])):
+                        side[c, k] = t
+            # Strips alone, in pairs and all together: with one of two aisles gone a gable would be lopsided.
+            for first in range(-1, n):
+                for second in range(max(first, 0), n if first >= 0 else 1):
+                    group[:] = False
+                    group[j] = True
+                    r = m[:4].copy()
+                    wide, many = 0.0, 0
+                    for k in range(n):
+                        if first >= 0 and k != first and k != second:
+                            continue
+                        for c in range(2):
+                            t = side[c, k]
+                            if t == 0:
+                                continue
+                            s = B[k]
+                            group[k] = True
+                            many += 1
+                            wide = max(wide, s[c + 2] - s[c])
+                            if t > 0:
+                                r[c + 2] = max(r[c + 2], s[c + 2])
+                            else:
+                                r[c] = min(r[c], s[c])
+                    if many < (2 if first < 0 or first != second else 1):
+                        continue
+                    e, high, hips, eave, slope = _weld(B, n, group, r, int(m[4]), int(m[5]))
+                    x, y = (0.34, 0.9) if wide < 1.35 else (0.2, 0.5) if first >= 0 else (0.25, 0.6)
+                    if e < x and high < y and e / x - 0.1 * many < found:
+                        found, bj = e / x - 0.1 * many, j
+                        gone[:] = group
+                        gone[j] = False
+                        put[:4] = r
+                        put[4], put[5], put[6], put[7] = m[4], hips, eave, slope
+        if bj < 0:
+            break
+        for k in range(n):
+            c = front & 1
+            if gone[k] and front >= 0 and B[k][c + 2] - B[k][c] > 1.35 and B[k][3 - c] - B[k][1 - c] > 0.35 * (put[3 - c] - put[1 - c]):
+                porch |= _beside(B[k], B[bj], c) == (1 if front < 2 else -1)
+        B[bj] = put
+        k = 0
+        for q in range(n):
+            if not gone[q]:
+                B[k] = B[q].copy()
+                k += 1
+        n = k
+    # A lean-to that goes on below a gable takes its slope and starts at its eaves.
+    for k in range(n):
+        s = B[k]
+        if not (SHED_U0 <= s[4] <= SHED_V1):
+            continue
+        c = 0 if s[4] <= SHED_U1 else 1
+        w = s[c + 2] - s[c]
+        for j in range(n):
+            m = B[j]
+            if j == k or m[4] != (GABLE_V if c == 0 else GABLE_U) or w > 0.6 * (m[c + 2] - m[c]):
+                continue
+            t = _beside(s, m, c)
+            if t == 0 or (t < 0) != (s[4] in (SHED_U0, SHED_V0)) or abs((s[c] - m[c + 2]) if t > 0 else (s[c + 2] - m[c])) > 0.45:
+                continue
+            if abs(s[6] + s[7] * w / 2 - (m[6] - m[7] * w / 2)) < 0.4:
+                s[6], s[7] = m[6] - m[7] * w, m[7]
+                break
+    # What lies wholly under other roofs is never seen.
+    k = n - 1
+    while k >= 0 and n > 1:
+        s = B[k]
+        hidden = True
+        for i in range(25):
+            x, y = s[0] + (i % 5 + 0.5) / 5 * (s[2] - s[0]), s[1] + (i // 5 + 0.5) / 5 * (s[3] - s[1])
+            z = s[6] + s[7] * inset(int(s[4]), int(s[5]), x, y, s[:4]) - 0.01
+            over = False
+            for j in range(n):
+                b = B[j]
+                if j != k and b[0] <= x <= b[2] and b[1] <= y <= b[3] and b[6] + b[7] * inset(int(b[4]), int(b[5]), x, y, b[:4]) > z:
+                    over = True
+                    break
+            if not over:
+                hidden = False
+                break
+        if hidden:
+            B[k : n - 1] = B[k + 1 : n].copy()
+            n -= 1
+        k -= 1
+    return n, porch
+
+
+def tidy(blocks, front=-1):
+    """
+    Outlines have small steps, and every step made a strip with a roof of its own. Strips that continue the roof beside them
+    become part of that roof: one gable instead of a gable with two lean-tos. Also tells whether one of them was as deep as a
+    porch and lay on the front side: then the porch is under the main roof.
+    """
+    B = np.array(blocks, float)
+    n, porch = _tidy(B, len(B), front)
+    return B[:n], bool(porch)

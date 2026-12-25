@@ -63,7 +63,7 @@ export const KINDS: Record<string, Kind> = {
     bark: [0.17, 0.135, 0.11], twig: 0.95, gloss: 0.004, green: [0.066, 0.108, 0.035], fresh: [0.13, 0.19, 0.05],
     turn: [[0.29, 0.13, 0.04], [0.22, 0.085, 0.034]], out: [82, 102], turning: [300, 318], fall: [312, 334], lag: [6, 8],
   },
-  pine: evergreen([0.155, 0.096, 0.07], 0.8, 0.012, [0.04, 0.062, 0.024], [0.046, 0.06, 0.024]),
+  pine: evergreen([0.155, 0.096, 0.07], 0.8, 0.012, [0.026, 0.045, 0.017], [0.029, 0.04, 0.016]),
   magnolia: evergreen([0.165, 0.158, 0.146], 0.7, 0.05, [0.03, 0.05, 0.017]),
   // Crepe myrtle, redbud, dogwood.
   small: {
@@ -84,7 +84,7 @@ export const KINDS: Record<string, Kind> = {
   // Privet keeps part of its leaves all winter and is the green under the bare woods.
   shrub: {
     bark: [0.15, 0.128, 0.104], twig: 1.05, gloss: 0.01, green: [0.052, 0.088, 0.03], fresh: [0.12, 0.17, 0.05],
-    turn: [[0.16, 0.14, 0.045], [0.08, 0.09, 0.035]], out: [72, 92], turning: [318, 338], fall: [326, 350], lag: [6, 8], stay: [-0.2, 0.75], dry: [0.056, 0.076, 0.032],
+    turn: [[0.16, 0.14, 0.045], [0.08, 0.09, 0.035]], out: [72, 92], turning: [318, 338], fall: [326, 350], lag: [6, 8], stay: [-0.2, 0.75], dry: [0.046, 0.058, 0.03],
   },
 }
 KINDS['grove'] = { ...KINDS['bottom']!, bark: [0.17, 0.157, 0.138], twig: 0.95, stay: [0, 0.05], dry: [0.07, 0.075, 0.035] }

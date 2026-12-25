@@ -117,6 +117,9 @@ def waterford():
 
 
 # The Tower at Peabody Place --------------------------------------------------------------------------------------------
+PLINTH = {"color": (96, 88, 82), "mat": STONE}  # darker stone at the foot, seen on one corner in the night photograph
+
+
 def arcade(S, ring, open_side, skin):
     """The covered walk before the Tower, twelve metres high: pairs of tall openings at the pavement, pairs of small square
     windows over them, a parapet that steps up at every pier. open_side: the direction of the street."""
@@ -129,7 +132,8 @@ def arcade(S, ring, open_side, skin):
         n = max(1, round(f.n / 5.9))
         w = f.n / n
         at = [(k + 0.5) * w + e * w * 0.215 for k in range(n) for e in ((-1, 1) if long else (0,))]
-        f.cut([box(s - 0.95, FOOT, s + 0.95, 6.9) for s in at], FOOT - 1, 7.7, depth=0.65, **skin)
+        f.cut([box(s - 0.95, FOOT, s + 0.95, 6.9) for s in at], FOOT - 1, 7.7, depth=0.65, **skin | {"mat": STONE})
+        f.cut([box(s - 0.92, FOOT, s + 0.92, 6.9) for s in at], FOOT - 1, 0.95, out=0.06, depth=0.72, **PLINTH)
         f.cut([box(s - 0.8, 8.6, s + 0.8, 10.2) for s in at], 7.7, 12.15, depth=0.3, behind=dict(win=pane, color=(60, 64, 68)), **skin)
         for s in at:
             f.block(s - 0.95, s + 0.95, 8.36, 8.6, 0.1, b=d, skip="b", **skin)
@@ -137,9 +141,13 @@ def arcade(S, ring, open_side, skin):
         for k in range(n + 1):
             m = min(max(k * w, 0.5), f.n - 0.5)
             f.block(m - 0.5, m + 0.5, FOOT - 1, 12.9, 0.24, -0.35, "b", **skin)
+            f.block(m - 0.58, m + 0.58, FOOT - 1, 1.0, 0.32, -0.43, "b", **PLINTH)
+            f.block(m - 0.56, m + 0.56, 6.9, 7.12, 0.31, -0.4, "", d, **skin)
+        for s in at if long else ():
+            d.box(f.at(s, 7.24, -1.2), (0.34, 0.1, 0.34), yaw=f.yaw, color=(255, 214, 160), mat=LAMP, light=1.2, skip=("+y",))
             f.block(m - 0.6, m + 0.6, 12.9, 13.1, 0.34, -0.45, b=d, **skin)
     roof(b, ring, 11.75, 0.35, color=(196, 192, 182), wall=skin["color"], mat=CONCRETE)
-    lid(b, grow(ccw(ring), -0.6), 7.3, down=True, color=(206, 190, 160), light=0.03, prog=WITH_LAMPS)
+    lid(b, grow(ccw(ring), -0.6), 7.3, down=True, color=(206, 190, 160), light=0.006, prog=WITH_LAMPS)
 
 
 def tower():
@@ -172,6 +180,10 @@ def tower():
         n = 6 if half else 4
         f.grid(-0.2, first - 0.4, n, 1, 1.9, 1.4, 0.9, sill=0.15, foot=FOOT - 1, win=dict(mull=(1.7, 3.3), bar=0.12, frame=(50, 54, 58), glass=(26, 30, 34), use=SHOP, shop=True, level=0.018, seed=0.5 + 0.1 * i), **trim)
         f.plane(FOOT - 1, -0.2, out=-0.5, **trim)
+        for k in range(n + 1):
+            s0, s1 = max(k * f.n / n - 0.97, -0.03), min(k * f.n / n + 0.97, f.n + 0.03)
+            f.block(s0, s1, FOOT - 1, 0.95, 0.07, -0.95, "b", **PLINTH)
+            f.block(s0, s1, 10.0, 10.3, 0.12, -0.5, "", **trim)
         f.block(0, f.n, first - 0.4, first, 0.32, -0.9, "b", **trim)
         for g in (S.face(f.p(0, -3.0), f.p(0)), S.face(f.p(f.n), f.p(f.n, -3.0))):
             g.plane(FOOT - 1, high + 0.3, **skin)
@@ -199,6 +211,7 @@ def tower():
             two = [f.n / 2 - 0.98, f.n / 2 + 0.98]
             f.cut([box(s - 0.73, 0.1, s + 0.73, 6.6) for s in two], FOOT - 1, 7.7, depth=0.4, behind=dict(win=door, color=(50, 54, 58)), **trim)
             f.cut([box(s - 0.69, 8.7, s + 0.69, 10.15) for s in two], 7.7, 12.2, depth=0.3, behind=dict(win=pane2, color=(60, 64, 68)), **trim)
+            f.cut([box(s - 0.7, 0.13, s + 0.7, 6.6) for s in two], FOOT - 1, 0.95, out=0.05, depth=0.45, **PLINTH)
             f.rails([7.3, 11.6], 0.36, 0.16, **trim)
         lid(b, arc(c, 2.6 / np.cos(np.pi / 8), 22.5, 337.5, 7), 59.1, color=(214, 210, 200))
         inner, outer = arc(c, 2.6 / np.cos(np.pi / 8), 22.5, 382.5, 8), arc(c, 4.45 / np.cos(np.pi / 8), 22.5, 382.5, 8)

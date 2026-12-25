@@ -349,7 +349,8 @@
 }
 
 /* Places. */
-.places h3 {
+.places h3,
+.rides h3 {
   margin: 1.35rem 0 0.2rem;
   color: var(--brass);
   font-size: 0.92rem;
@@ -402,8 +403,9 @@
   color: var(--paper-2);
 }
 
-.rides {
-  margin-top: 0.7rem;
+.rides .rest {
+  margin: 0.45rem 0 0 0.9rem;
+  font-size: 0.88rem;
 }
 
 .ride {
@@ -414,6 +416,10 @@
   width: 100%;
   padding: 0.62rem 0 0.66rem 0.9rem;
   border-top: 1px solid var(--hair);
+}
+
+.rides li:first-child .ride {
+  border-top: 0;
 }
 
 .ride::before {

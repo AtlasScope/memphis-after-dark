@@ -8,6 +8,7 @@ import { belongs, globals, ORTHO, SURFACE } from '../render/globals'
 import { LightField } from '../render/Lights'
 import { heightOn, type AirfieldData } from '../workers/airfield.decode'
 import { addSlopeLights, ARMS, fillField, inUse, type FieldState } from './air/field'
+import type { Floods } from './air/lamps'
 import type { NightInfo } from './air/nights'
 import type { Context, Frame } from './World'
 import vert from '../render/shaders/airfield.vert.glsl?raw'
@@ -18,6 +19,10 @@ import gates from '../render/shaders/gates.glsl?raw'
 const POOR = new Set(['rain', 'storm', 'fog', 'snow'])
 
 const D = new Vector3()
+/** Metres to the furthest mast that still counts, and the four least distances found so far. */
+const LIT = 95
+const DARK = -204
+const LEAST = new Float64Array(4)
 
 export class Airport {
   private lights: LightField
@@ -53,6 +58,32 @@ export class Airport {
       fillField(this.lights, this.data, this.state)
     }
     addSlopeLights(lamps, this.data, this.state, f.camera.position)
+  }
+
+  /**
+   * The four masts closest to an aircraft, whose lamps are mirrored in its paint and throw its shadows: how far east and
+   * south of it each of them stands. Places that stay empty are far away; false if there is none.
+   */
+  masts(east: number, north: number, out: Floods): boolean {
+    const m = this.data.masts
+    out.fill(DARK)
+    LEAST.fill(LIT * LIT)
+    for (let i = 0; i < m.length; i += 3) {
+      const e = m[i]! - east
+      const s = north - m[i + 1]!
+      const d = e * e + s * s
+      if (d >= LEAST[3]!) continue
+      let k = 3
+      for (; k > 0 && LEAST[k - 1]! > d; k--) {
+        LEAST[k] = LEAST[k - 1]!
+        out[k * 2] = out[k * 2 - 2]!
+        out[k * 2 + 1] = out[k * 2 - 1]!
+      }
+      LEAST[k] = d
+      out[k * 2] = e
+      out[k * 2 + 1] = s
+    }
+    return LEAST[0]! < LIT * LIT
   }
 
   /** How much of the view a floodlit ramp fills, 0..1: the light there is five times that of a street. */

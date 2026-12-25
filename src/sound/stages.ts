@@ -1,7 +1,8 @@
-/** Where a band plays tonight: in the clubs of Beale Street, in the park between them, and in the bandshell of Overton Park. */
+/** Where a band plays tonight: in the clubs of Beale Street, in the park between them, and in the bandshell of Overton Park. And when the motorcycles come. */
 import { HOUSES, open } from '../city/beale'
 import { showLight } from '../city/gameNights'
-import { localHour } from '../core/time'
+import { smoothstep } from '../core/math'
+import { localHour, localParts } from '../core/time'
 import type { Point } from './places'
 
 export interface Stage {
@@ -38,4 +39,16 @@ export function playing(ms: number, dry: boolean): Stage[] {
   if (dry && open('handy-park-bar', ms)) out.push(PARK)
   if (dry && showLight('shell', ms, 1, 0)[3] > 0.5) out.push(SHELL)
   return out
+}
+
+/**
+ * 0..1: motorcycles on Beale Street. In 2026 they come on the fourth Wednesday of the month from April to September, from six
+ * to ten (https://bealestreet.com/bike-night-on-beale); in the years before it was every Wednesday of these months.
+ */
+export function bikeNight(ms: number): number {
+  const p = localParts(ms)
+  if (p.month < 4 || p.month > 9 || new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() !== 3) return 0
+  if (p.year >= 2026 && (p.day < 22 || p.day > 28)) return 0
+  const hour = p.hour + p.minute / 60
+  return smoothstep(17.6, 19, hour) * (1 - smoothstep(21.6, 22.7, hour))
 }

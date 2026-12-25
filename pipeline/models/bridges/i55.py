@@ -55,13 +55,18 @@ class Frame:
         return self.low + T3 * x[..., None] + self.rise * ((y - self.low[1]) / self.rise[1])[..., None]
 
 
-def arch(site, f, crown, depth, run, drop, plate_size):
-    """An arched strut with its curved knees and the gusset over its crown. crown: height of its middle line there."""
+def arch(site, f, crown, depth, run, drop, arms, wide=0.4):
+    """An arched strut with its curved knees and the gusset that holds the feet of the arms above. crown: height of its
+    middle line there; wide: its flanges, along the bridge; arms: foot (x, y) and head (x, y) of the right one and its depth."""
     s, q = site.steel, site.solid
     x = np.linspace(-1, 1, 9)
     x = np.sign(x) * np.abs(x) ** 0.85 * 8.45
     p = f.at(x, crown - bow(x))
-    s.bars(p[:-1], p[1:], f.n, 0.4, depth, shape=IBEAM, pat=(RIVETED, PLAIN, PLAIN), paint=P, cls=BRACE)
+    way = unit(np.diff(p, axis=0))
+    # Each piece reaches a little into the next, or the upper flange would gape at every bend
+    half = np.arccos(np.clip(np.sum(way[:-1] * way[1:], 1), -1, 1)) / 2
+    more = np.r_[0, depth / 2 * np.tan(half) + 0.004, 0][:, None]
+    s.bars(p[:-1] - way * more[:-1], p[1:] + way * more[1:], f.n, wide, depth, shape=IBEAM, pat=(RIVETED, PLAIN, PLAIN), paint=P, cls=BRACE)
     t = np.linspace(0, np.pi / 2, 7)
     edge = lambda x: crown - bow(x) - depth / 2 + 0.03
     for side in (1, -1):
@@ -71,15 +76,26 @@ def arch(site, f, crown, depth, run, drop, plate_size):
             ring_ = np.concatenate([[corner], curve]) + f.n * e * 0.012
             q.raw(ring_, f.n * e, [[0, 0, 9, 9]] * 8, outward_fan(ring_, f.n * e), PLATE, P)
         for i in range(6):
-            a, b, w = curve[i], curve[i + 1], f.n * 0.19
+            a, b, w = curve[i], curve[i + 1], f.n * (wide / 2 - 0.01)
             out = np.cross(b - a, w)
             for e in (1, -1):
                 k = np.array([a - w, b - w, b + w, a + w])
                 q.raw(k, out * e, [[0, 0, 9, 9]] * 4, outward_fan(k, out * e), PLATE, P)
-    w, h = plate_size
-    c = f.at(0.0, crown + depth / 2 + h * 0.32)
+    foot, head, deep = arms
+    up = lambda y: (y - foot[1]) / f.rise[1]  # metres in the plane of the frame above the feet of the arms
+    way = unit(np.array([head[0] - foot[0], up(head[1])]))
+    feet = lambda reach, half: [LineString([(e * foot[0], 0), (e * (foot[0] + way[0] * reach), way[1] * reach)]).buffer(half, cap_style="flat") for e in (1, -1)]
+    filled = lambda parts, r: shapely.union_all(parts).buffer(r, quad_segs=5).buffer(-r, quad_segs=5)
+    if wide < 0.5:  # it stands on the flange, between the angles of the arms
+        floor = up(crown + depth / 2)
+        shape = filled(feet(1.25, deep / 2 + 0.02) + [box(-0.86, floor, 0.86, floor + 0.05), box(-0.3, floor, 0.3, 0.2)], 0.42).intersection(box(-2, floor, 2, 3))
+        framework(q, f.at(0.0, foot[1]), T3, f.rise, shape, f.n, P, half=0.014, smooth=0.015, rivets=0.95)
+        return
+    # In front of both flanges, as deep as the arch and up between the arms
+    low = up(crown - depth / 2)
+    shape = filled(feet(0.95, deep / 2) + [box(-0.70, low, 0.70, 0.1)], 0.3).intersection(box(-3, low, 3, 3))
     for e in (1, -1):
-        plate(q, c + f.n * e * 0.13, T3, f.rise, (w, h), PLATE, P, f.n * e, cut=0.3)
+        framework(q, f.at(0.0, foot[1]) + f.n * e * (wide / 2 + 0.012), T3, f.rise, shape, f.n, P, half=0.012, smooth=0.015, rivets=0.95)
 
 
 def portal(site, f, crown, road):
@@ -103,7 +119,8 @@ def portal(site, f, crown, road):
 
 def sway(site):
     """Everything that ties the two trusses together over the traffic. Heights and places from lidar, looks from photographs:
-    laced struts, boxes with oval holes at the piers and joints, slender laced laterals, and the arched struts."""
+    laced struts, boxes with oval holes at the piers and joints, slender laced laterals, and the arched struts. Widths along
+    the bridge come from how far the lidar points spread, less the blur they show on the slender frames (0.2 m)."""
     s, q = site.steel, site.solid
     k = L.i55()
     ku, _ = L.to_uv(k[:, 0])
@@ -125,16 +142,16 @@ def sway(site):
     tower, beside, at_end = near(u, piers), near(u, piers, 12.5) & ~near(u, piers, 9.0), near(u, tops, 1.0)
     laced = ~(at_joint | tower | beside | at_end)
     lift = lambda rows, dy: rows + np.tile(UP * dy, 2)
-    s.bars(*np.split(lift(m[laced], -0.05), 2, 1), A3, 0.62, 0.86, **light)
-    s.bars(*np.split(lift(m[at_joint], 0.02), 2, 1), A3, 0.62, 0.72, **boxed)
-    s.bars(*np.split(lift(m[beside], 0.08), 2, 1), A3, 0.62, 0.86, **boxed)
-    s.bars(*np.split(lift(m[tower], -0.19), 2, 1), A3, 0.66, 0.82, shape=BOX, pat=(RIVETED,) * 3, paint=P, cls=BRACE)
+    s.bars(*np.split(lift(m[laced], -0.05), 2, 1), A3, 0.9, 0.86, **light)
+    s.bars(*np.split(lift(m[at_joint], 0.02), 2, 1), A3, 0.95, 0.72, **boxed)
+    s.bars(*np.split(lift(m[beside], 0.08), 2, 1), A3, 0.95, 0.86, **boxed)
+    s.bars(*np.split(lift(m[tower], -0.19), 2, 1), A3, 1.05, 0.82, shape=BOX, pat=(RIVETED,) * 3, paint=P, cls=BRACE)
     s.bars(*np.split(m[at_end], 2, 1), A3, 0.3, 0.4, paint=P, cls=BRACE)
     old.horizontal(q, lift(m[laced], -0.06), [[-0.9, 0], [-0.4, 0.7], [0.4, 0.7], [0.9, 0]], 0.36, 0.0, P)
     for a in m[laced]:  # where the laterals of the next panel meet the strut
         c = (a[:3] + a[3:]) / 2 - UP * 0.05
         for e in (1, -1):
-            plate(q, c + A3 * e * 0.31, T3, UP, (1.35, 0.84), PLATE, P, A3 * e, thick=0.012, cut=0.02)
+            plate(q, c + A3 * e * 0.45, T3, UP, (1.35, 0.84), PLATE, P, A3 * e, thick=0.012, cut=0.02)
     m = lift(survey("top_laterals"), 0.28)
     s.bars(*np.split(m, 2, 1), UP, 0.3, 0.46, shape=OPEN, pat=(ZIGZAG, RIVETED, RIVETED), period=0.42, paint=P, cls=BRACE)
 
@@ -144,9 +161,10 @@ def sway(site):
     for u0 in upright:
         y1 = m[near(m[:, 0], [u0], 0.6), 2].max()
         f, crown = Frame((u0, road(u0)), (u0, y1)), road(u0) + 6.94
-        arch(site, f, crown, 0.42, 1.85, 0.84, (1.75, 0.85))
+        foot, head = (0.18, crown + 0.36), (8.3, y1 - 0.55)
+        arch(site, f, crown, 0.42, 1.85, 0.84, (foot, head, 0.36))
         for e in (1, -1):
-            s.bars([f.at(e * 0.45, crown + 0.6)], [f.at(e * 8.3, y1 - 0.55)], f.n, 0.3, 0.36, **arm)
+            s.bars([f.at(e * foot[0], foot[1])], [f.at(e * head[0], head[1])], f.n, 0.3, 0.36, **arm)
     # Frames on the diagonals beside piers and joints
     leaning = []
     for c in piers:
@@ -160,27 +178,31 @@ def sway(site):
         f = Frame(a, b)
         base = road(a[0] + (b[0] - a[0]) * 0.5)
         crown = base + 7.18
-        arch(site, f, crown, 0.7, 2.1, 1.25, (1.5, 1.25))
         # Above it a V up to the strut on top; beside the towers there is one more strut and one more V
         stages = [crown + 0.35, base + 14.75, b[1]] if near(b[0], piers, 12.0) else [crown + 0.35, b[1]]
         for i, (y0, y1) in enumerate(zip(stages[:-1], stages[1:])):
+            foot, head = (0.4, y0 + 0.3), (8.3, y1 - 0.5)
+            if not i:
+                arch(site, f, crown, 0.7, 2.1, 1.25, (foot, head, 0.78), 0.72)
             for e in (1, -1):
-                s.bars([f.at(e * 0.4, y0 + 0.3)], [f.at(e * 8.3, y1 - 0.5)], f.n, 0.36, 0.78, **deep)
+                s.bars([f.at(e * foot[0], foot[1])], [f.at(e * head[0], head[1])], f.n, 0.7, 0.78, **deep)
             if i:
-                s.bars([f.at(-8.5, y0)], [f.at(8.5, y0)], f.n, 0.42, 0.85, **boxed)
+                s.bars([f.at(-8.5, y0)], [f.at(8.5, y0)], f.n, 0.82, 0.85, **boxed)
     # The towers over the piers: three storeys
     for c in piers:
         base = road(c)
         y = [base + 7.05, base + 13.6, base + 20.4, m[near(m[:, 0], [c], 0.5), 2].max()]
         f = Frame((c, base), (c, y[-1]))
-        arch(site, f, y[0], 0.7, 1.6, 1.0, (1.5, 1.0))
         for i in range(3):
+            foot, head = (0.4, y[i] + 0.55), (8.3, y[i + 1] - 0.55)
+            if not i:
+                arch(site, f, y[0], 0.7, 1.6, 1.0, (foot, head, 0.5), 0.95)
             for e in (1, -1):
-                s.bars([f.at(e * 0.45, y[i] + 0.55)], [f.at(e * 8.3, y[i + 1] - 0.55)], f.n, 0.36, 0.5, **deep)
+                s.bars([f.at(e * foot[0], foot[1])], [f.at(e * head[0], head[1])], f.n, 0.8, 0.5, **deep)
             if i:
-                s.bars([f.at(-8.5, y[i])], [f.at(8.5, y[i])], f.n, 0.42, 0.85, **boxed)
-                plate(q, f.at(0.0, y[i] + 0.4) + f.n * 0.2, T3, UP, (1.8, 1.1), PLATE, P, f.n)
-                plate(q, f.at(0.0, y[i] + 0.4) - f.n * 0.2, T3, UP, (1.8, 1.1), PLATE, P, -f.n)
+                s.bars([f.at(-8.5, y[i])], [f.at(8.5, y[i])], f.n, 0.95, 0.85, **boxed)
+                ways = [(f.at(e * head[0], head[1]) - f.at(e * foot[0], foot[1]), 0.25, 9.0) for e in (1, -1)]
+                gusset(q, f.at(0.0, y[i] + 0.3), T3, f.rise, [*ways, (T3, 0.3, 9.0), (-T3, 0.3, 9.0)], P, reach=1.15, hollow=0.3, planes=(0.487, -0.487))
     # Portals; the thin bars inside the plates stand for them from afar
     for d in portals:
         a, b = ((d[0], d[2]), (d[3], d[5])) if d[2] < d[5] else ((d[3], d[5]), (d[0], d[2]))
@@ -232,17 +254,14 @@ def arkansas(site):
             groups_.append(g)
     inner = lambda name, mid: (name == "approach_girders") & (np.abs(L.to_uv(mid)[1] - MIDDLE) < 5.0)
     groups(site, {**I, "members": groups_}, table, {"t": T3, "x": A3, "h": UP}, under=inner)
-    seen = set()
-    for g in I["members"]:
-        if g["name"] in ("top_chord", "bottom_chord"):
-            for m in np.array(g["members"], float):
-                for p in (m[:3], m[3:]):
-                    key = tuple(np.round(p, 0))
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    for side in (1, -1):
-                        plate(q, p + T3 * side * 0.38, A3, UP, (2.3, 1.9), PLATE, P, T3 * side, cut=0.36)
+    # Gussets where diagonals meet the chords. They stand between the plates of the chord and the faces of the diagonals, so
+    # nothing shows beyond the outer edge of a chord
+    main = [g for g in I["members"] if g["name"] in ("top_chord", "bottom_chord", "end_posts", "diagonals", "verticals", "pier_posts")]
+    m = np.concatenate([np.array(g["members"], float) for g in main])
+    deep = np.concatenate([np.full(len(g["members"]), I["sections"][g["section"]]["d"]) for g in main])
+    leans = np.concatenate([np.array(g["members"], float) for g in main if g["name"] in ("diagonals", "end_posts", "pier_posts")])
+    for p, stubs in meeting(joints(leans[:, :3], leans[:, 3:]), m[:, :3], m[:, 3:], deep):
+        gusset(q, p, A3, UP, stubs, P, reach=1.45, hollow=0.35, planes=(0.352, -0.352))
     # Deck: 52 feet of road between curbs, sidewalks nobody walks on, a tall median barrier
     whole = L.i55()
     u, _ = L.to_uv(whole[:, 0])

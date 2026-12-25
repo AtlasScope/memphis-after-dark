@@ -44,7 +44,7 @@ def cabinet(b, x0, x1, z0, z1, h=2.8, doors=(-1, 1), vents=None, count=6, fine=T
         r = 0.3 if fine else 0.34
         for k in range(count):
             z = z0 + (z1 - z0) * (k + 0.5) / count
-            turn = np.linspace(0, 2 * np.pi, 7 if fine else 5)[:-1][::-1] + 0.5
+            turn = np.linspace(0, 2 * np.pi, 12 if fine else 5)[:-1][::-1] + 0.5
             b.flat([(vents + r * 0.8 * np.cos(t), h + 0.012, z + r * np.sin(t)) for t in turn], [tuple(range(len(turn)))], color=(40, 42, 44), mat=PAINT)
     if not fine:
         return

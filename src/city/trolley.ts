@@ -146,7 +146,7 @@ function lay(parts: readonly Part[], dwell: number): Leg[] {
   return parts.map(({ way, from, to, end, rest, turned = false, against = false }) => {
     const stops = way === 'barn' ? [] : file.stops[way]!.filter(([, m]) => m > from + 25 && m < to - 25)
     const last = against ? to - from : to
-    const course = new Course(ride([against ? 0 : from, ...stops.map((s) => s[1]), last], against ? (m) => TOP[way]!(to - m) : TOP[way]!), new Array<number>(stops.length).fill(dwell))
+    const course = new Course(ride([against ? 0 : from, ...stops.map((s) => s[1]), last], against ? (m) => TOP[way]!(to - m) : TOP[way]!), stops.map(() => dwell))
     const leg: Leg = { way, against, turned, course, begin, rest, stops: [...stops, [end, against ? from : to]] }
     begin += course.lasts + rest
     return leg
@@ -316,6 +316,8 @@ export interface Trolley {
   metres: number
   /** The car's second end points along the way. */
   turned: boolean
+  /** Its second end leads: that one has the headlight on, the other its red lamps. */
+  second: boolean
   /** Metres a second along the way; below zero on the way out of the barn. */
   speed: number
   doing: 'running' | 'boarding' | 'resting' | 'stored'
@@ -362,7 +364,7 @@ function follow(legs: readonly Leg[], x: number): Omit<Trolley, 'id' | 'line' | 
   const to = course.s[course.s.length - 1]!
   // A ring goes on where it began; a car that comes out of the barn counts from the shed.
   const metres = against ? stops.at(-1)![1] + to - at.metres : at.metres % WAY[way]!
-  const base = { way, metres, turned, speed: against ? -at.speed : at.speed }
+  const base = { way, metres, turned, second: turned !== against, speed: against ? -at.speed : at.speed }
   if (s >= course.lasts) {
     const left = course.lasts + rest - s
     return { ...base, stop: stops.at(-1)![0], doing: 'resting', doors: way === 'barn' ? 0 : doorsAt(s - course.lasts, left), gong: rest > 0 && gongAt(left) }
@@ -423,7 +425,7 @@ export function trolleys(ms: number): readonly Trolley[] {
   for (const car of erasOn(today.date).length || erasOn(today.date - 1).length ? [] : cars) {
     at -= LENGTH[car.type] / 2
     if (at - LENGTH[car.type] / 2 < file.shed[0]) break
-    out.push({ id: `trolley-barn-${car.number}`, line: 'barn', car, way: 'barn', metres: at, turned: false, speed: 0, doing: 'stored', doors: 0, stop: 'Car barn', gong: false })
+    out.push({ id: `trolley-barn-${car.number}`, line: 'barn', car, way: 'barn', metres: at, turned: false, second: false, speed: 0, doing: 'stored', doors: 0, stop: 'Car barn', gong: false })
     at -= LENGTH[car.type] / 2 + 1.2
   }
   seen = { ms, list: out }
@@ -454,6 +456,22 @@ export function trolleyNote(ms: number): string {
   const lines = erasOn(date).map((e) => LINE_NAMES[e.line])
   if (!lines.length) return 'All trolleys stood still from June 11, 2014 to April 30, 2018, after two cars had caught fire.'
   return `${lines.join(', ')}: hours and intervals of that time; the exact minutes are made up.`
+}
+
+const BUILT: Record<TrolleyType, string> = {
+  w2: 'a Melbourne tram of type W2 from the 1920s',
+  gomaco: 'a double-truck Birney car, built new in Iowa in the old style',
+  birney: 'a small car on a single truck',
+}
+
+/** What one car is and does, for a caption. */
+export function tellTrolley(t: Trolley, ms: number): string {
+  const { car } = t
+  const built = car.type === 'birney' && car.number !== '1979' ? 'a single-truck tram from Porto in Portugal' : BUILT[car.type]
+  const what = `Number ${car.number}, ${built}, ${LIVERIES[car.livery]}.`
+  if (t.line === 'barn') return `${what} ${trolleyNote(ms)}`
+  const does = t.doing === 'running' ? `Next stop ${t.stop}, at ${Math.max(1, Math.round(Math.abs(t.speed) * 2.237))} mph` : t.doing === 'boarding' ? `Boarding at ${t.stop}` : `Resting at ${t.stop}`
+  return `${what} ${LINE_NAMES[t.line]}. ${does}.`
 }
 
 export function trolleyReading(ms: number): Reading {

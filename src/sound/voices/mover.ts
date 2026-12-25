@@ -41,7 +41,9 @@ export function trace(what: Followable, h: Here, back = 0): Heard | null {
   if (Math.abs(h.rate) <= 4 && p.speed > 1) {
     const q = placeOf(what, ms + 250)
     if (q) {
-      const away = (Math.hypot(q.x - h.x, q.y - h.y, q.z - h.z) - d) * 4
+      // Nothing comes nearer faster than it moves: a place corrected by a metre must not be heard as a jump in pitch.
+      const most = 1.1 * Math.max(p.speed, q.speed) + 1
+      const away = clamp((Math.hypot(q.x - h.x, q.y - h.y, q.z - h.z) - d) * 4, -most, most)
       climb = (q.y - p.y) * 4
       push = (q.speed - p.speed) * 4
       doppler = clamp(1 / (1 + away / SPEED_OF_SOUND), 0.6, 1.7)

@@ -11,7 +11,7 @@ from mesh_format import BRICK, CONCRETE, FLATS, GLASS, PAINT, STONE
 
 from .parts import Site, deck, tip, urn
 
-BROWN, SPANDREL, TERRA, BASE, WHITE = (132, 112, 101), (119, 101, 91), (232, 226, 210), (224, 216, 198), (236, 238, 236)
+BROWN, SPANDREL, TERRA, BASE, WHITE = (146, 123, 109), (131, 111, 98), (232, 226, 210), (224, 216, 198), (236, 238, 236)
 COPPER, DARK, STUCCO = (128, 184, 164), (52, 92, 84), (232, 230, 222)
 S, ROW0 = 3.45, 62.75
 ROW = lambda k: ROW0 - k * S     # middle of the k-th row of windows from the top
@@ -36,7 +36,11 @@ def windows(b):
     return g
 
 
-def street(b, fine, w, g, cols, k0, k1, z0, z1):
+# 1 where a dressed front goes round the corner, 0 where it ends beside the plain west side.
+ENDS = {"E": (1, 1), "N": (1, 0), "S": (0, 1)}
+
+
+def street(b, fine, w, g, cols, k0, k1, z0, z1, ends):
     """Brick piers with windows between them; white dots and a cartouche on every spandrel."""
     brick = dict(color=BROWN, mat=BRICK)
     a = np.array([c - q / 2 for c, q, _, _ in cols])
@@ -44,7 +48,7 @@ def street(b, fine, w, g, cols, k0, k1, z0, z1):
     w.wall(b, 0, w.length, z0, z1, d=-0.02, **brick)
     left, right = np.r_[0, e + 0.12], np.r_[a - 0.12, w.length]
     w.boxes(b, [(p, q, z0, z1, 0, 0.3) for p, q in zip(left[1:-1], right[1:-1])], skip="TB", **brick)
-    w.boxes(b, [(-0.3, right[0], z0, z1, 0, 0.3), (left[-1], w.length + 0.3, z0, z1, 0, 0.3)], skip="TB", **brick)
+    w.boxes(b, [(-0.3 * ends[0], right[0], z0, z1, 0, 0.3), (left[-1], w.length + 0.3 * ends[1], z0, z1, 0, 0.3)], skip="TB", **brick)
     rows = k1 - k0 + 1
     for c, q, n, terra in cols:
         s0, s1 = c - q / 2 - 0.12, c + q / 2 + 0.12
@@ -73,25 +77,27 @@ def street(b, fine, w, g, cols, k0, k1, z0, z1):
     return left, right
 
 
-def balcony(b, fine, w, heads, seed):
+def balcony(b, fine, w, heads, seed, ends):
     """White balcony on scrolled brackets; part of its balustrade has gone and shows the wood behind."""
     white = dict(color=TERRA, mat=CONCRETE)
-    w.moulds(b, -0.95, w.length + 0.95, 53.55, [(0, 0), (0.35, 0.0), (0.45, 0.25), (0.85, 0.32), (0.95, 0.42), (0.95, 0.72), (0, 0.78)], **white)
+    over = lambda q: (-q * ends[0], w.length + q * ends[1])
+    w.moulds(b, *over(0.95), 53.55, [(0, 0), (0.35, 0.0), (0.45, 0.25), (0.85, 0.32), (0.95, 0.42), (0.95, 0.72), (0, 0.78)], **white)
     scroll = [(0.0, 0.0), (0.22, 0.05), (0.3, 0.5), (0.24, 0.8), (0.5, 1.25), (0.74, 1.4), (0.74, 1.62), (0.0, 1.62)]
     heads = np.asarray(heads)
     w.moulds(b, heads - 0.26, heads + 0.26, 51.95, scroll, **white)
     for c in heads:
         tip(b, w, c, 51.95, 0.2, 0.0, 0.26, -0.5, lean=0.3, **white)
     rng = np.random.default_rng(seed)
-    w.boxes(b, [(-0.9, w.length + 0.9, 55.05, 55.2, 0.72, 0.92)], skip="", color=(214, 200, 172), mat=PAINT)
-    n = int((w.length + 1.6) / 0.34)
-    s = -0.8 + (np.arange(n) + 0.5) * (w.length + 1.6) / n
+    w.boxes(b, [(*over(0.9), 55.05, 55.2, 0.72, 0.92)], skip="", color=(214, 200, 172), mat=PAINT)
+    s0, s1 = over(0.8)
+    n = int((s1 - s0) / 0.34)
+    s = s0 + (np.arange(n) + 0.5) * (s1 - s0) / n
     here = rng.random(n) > 0.3
     w.boxes(fine, [(x - 0.08, x + 0.08, 54.3, 55.06, 0.76, 0.9) for x in s[here]], skip="TB", color=(236, 230, 214), mat=CONCRETE)
     w.boxes(fine, [(x - 0.03, x + 0.03, 54.3, 55.06, 0.8, 0.86) for x in s[~here]], skip="TB", color=(196, 160, 108), mat=PAINT)
     w.boxes(b, [(c - 0.24, c + 0.24, 54.3, 55.3, 0.62, 0.96) for c in heads], **white)
     # Moulding above the storey behind the balcony.
-    w.moulds(b, -0.75, w.length + 0.75, 57.1, [(0.3, 0), (0.42, 0.0), (0.42, 0.35), (0.62, 0.45), (0.75, 0.62), (0.75, 0.85), (0.3, 1.0)], **white)
+    w.moulds(b, *over(0.75), 57.1, [(0.3, 0), (0.42, 0.0), (0.42, 0.35), (0.62, 0.45), (0.75, 0.62), (0.75, 0.85), (0.3, 1.0)], **white)
 
 
 def eaves(b, fine, w, heads):
@@ -184,16 +190,16 @@ def shaft(b, fine, s, g):
     brick = dict(color=BROWN, mat=BRICK)
     for side in "ENS":
         w, cols = f[side], LONG if side == "E" else SHORT
-        left, right = street(b, fine, w, g, cols, 3, 12, 20.0, 54.0)
+        left, right = street(b, fine, w, g, cols, 3, 12, 20.0, 54.0, ENDS[side])
         heads = np.clip((left + right) / 2, 0.45, w.length - 0.45)
-        street(b, fine, w, g, cols, 2, 2, 54.3, 57.4)
+        street(b, fine, w, g, cols, 2, 2, 54.3, 57.4, ENDS[side])
         if side == "E":
             top_middle(b, fine, w, g)
             for part in (cols[:3], cols[6:]):
                 _storeys(b, fine, w, g, part, 0, 1)
         else:
             _storeys(b, fine, w, g, cols, 0, 1)
-        balcony(b, fine, w, heads, seed=len(cols) + ord(side))
+        balcony(b, fine, w, heads, seed=len(cols) + ord(side), ends=ENDS[side])
         eaves(b, fine, w, heads)
         w.wall(b, -0.0, w.length, 65.9, 67.4, d=0.0, **brick)
         w.boxes(b, [(0, w.length, 67.35, 67.55, -0.4, 0.12)], skip="", color=COPPER, mat=PAINT)
@@ -317,8 +323,12 @@ def base(b, fine, s, g):
         arched = [c for c, _, n, t in cols if n == 3 and not t]
         plain = [c for c, _, n, t in cols if n == 2]
         d = 0.42
-        p, q = w.plan(-d, d), w.plan(w.length + d, d)
-        A = lambda c: c + d  # cut_wall counts from the corner of this layer
+        over = lambda x, e=ENDS[side], w=w: (-x * e[0], w.length + x * e[1])
+        p, q = (w.plan(x, d) for x in over(d))
+        A = lambda c, e=ENDS[side]: c + d * e[0]  # cut_wall counts from the corner of this layer
+        for at, end, hide in zip((0, w.length), ENDS[side], ("FTBR", "FTBL")):
+            if not end:
+                w.boxes(b, [(at, at, -1.6, 13.5, 0, d)], skip=hide, **stone)
         doors = [m for m in x if side == "E" and abs(m - 22.9) < 1 or side != "E" and abs(m - 11.7) < 1]
         holes = [shapely.box(A(c) - 1.5, s.y(-1.5 if c in doors else 0.25), A(c) + 1.5, s.y(4.5)) for c in x]
         cut_wall(b, p, q, s.y(-1.6), s.y(5.2), holes, depth=0.45, behind=shop, **stone)
@@ -330,7 +340,7 @@ def base(b, fine, s, g):
         for c in x:
             w.boxes(b, [(c - 1.5, c + 1.5, 3.35, 4.5, 0, 0.12)], color=(84, 72, 62), mat=PAINT)
             w.boxes(fine, [(c - 1.3, c + 1.3, 3.5, 4.3, 0.12, 0.15)], color=(100, 86, 74), mat=PAINT)
-        w.boxes(b, [(-d - 0.08, w.length + d + 0.08, 4.95, 5.25, d, d + 0.12)], skip="", **stone)
+        w.boxes(b, [(*over(d + 0.08), 4.95, 5.25, d, d + 0.12)], skip="", **stone)
         for c in arched + plain:
             h = 1.55 if c in arched else 1.2
             w.boxes(b, [(c - h, c + h, 5.7, 6.0, d, d + 0.28)], skip="", **stone)
@@ -344,12 +354,13 @@ def base(b, fine, s, g):
         for c in plain:  # cartouche over the plain windows
             w.plate(fine, shapely.box(-0.85, -0.65, 0.85, 0.65).difference(shapely.box(-0.55, -0.4, 0.55, 0.4)), d, d + 0.1, at=((c, 11.6),), **stone)
         # Main cornice with dentils.
-        w.moulds(b, -d - 0.75, w.length + d + 0.75, 13.3, [(d, 0), (d + 0.12, 0.05), (d + 0.12, 0.35), (d + 0.28, 0.42), (d + 0.28, 0.8), (d + 0.62, 0.92), (d + 0.75, 1.15), (d + 0.75, 1.32), (0.3, 1.45)], **stone)
-        n = int((w.length + 2 * d) / 0.42)
-        t = -d + (np.arange(n) + 0.5) * (w.length + 2 * d) / n
+        w.moulds(b, *over(d + 0.75), 13.3, [(d, 0), (d + 0.12, 0.05), (d + 0.12, 0.35), (d + 0.28, 0.42), (d + 0.28, 0.8), (d + 0.62, 0.92), (d + 0.75, 1.15), (d + 0.75, 1.32), (0.3, 1.45)], **stone)
+        s0, s1 = over(d)
+        n = int((s1 - s0) / 0.42)
+        t = s0 + (np.arange(n) + 0.5) * (s1 - s0) / n
         w.boxes(fine, [(q - 0.11, q + 0.11, 13.75, 14.05, d + 0.12, d + 0.46) for q in t], skip="T", **stone)
         # Ornamented storey.
-        w.boxes(b, [(-0.36, w.length + 0.36, 14.6, 20.0, -0.1, 0.36)], skip="TB", color=TERRA, mat=CONCRETE)
+        w.boxes(b, [(*over(0.36), 14.6, 20.0, -0.1, 0.36)], skip="TB", color=TERRA, mat=CONCRETE)
         for c, q, n, _ in cols:
             w.boxes(b, [(c - q / 2 - 0.2, c + q / 2 + 0.2, 15.55, 18.35, 0.36, 0.44)], color=TERRA, mat=CONCRETE)
             w.wall(b, c - q / 2, c + q / 2, 15.8, 18.1, d=0.45, part=g[("fit", q)], cols=1, rows=1, color=WHITE, mat=PAINT)
@@ -359,8 +370,8 @@ def base(b, fine, s, g):
         strip = shapely.box(-0.26, 15.5, 0.26, 18.3)
         w.plate(fine, strip.difference(shapely.box(-0.18, 15.6, 0.18, 18.2)), 0.36, 0.44, at=[(q, 0) for q in gaps], color=(238, 232, 218), mat=CONCRETE)
         w.plate(fine, shapely.union_all([shapely.Point(0, 15.85 + 0.36 * i).buffer(0.14, quad_segs=2) for i in range(7)]), 0.36, 0.46, at=[(q, 0) for q in gaps], color=(238, 232, 218), mat=CONCRETE)
-        w.moulds(b, -0.6, w.length + 0.6, 19.65, [(0.36, 0), (0.6, 0.12), (0.6, 0.35), (0.3, 0.45)], color=TERRA, mat=CONCRETE)
-        w.boxes(b, [(-0.45, w.length + 0.45, 18.6, 18.72, 0.3, 0.45)], skip="", color=TERRA, mat=CONCRETE)
+        w.moulds(b, *over(0.6), 19.65, [(0.36, 0), (0.6, 0.12), (0.6, 0.35), (0.3, 0.45)], color=TERRA, mat=CONCRETE)
+        w.boxes(b, [(*over(0.45), 18.6, 18.72, 0.3, 0.45)], skip="", color=TERRA, mat=CONCRETE)
         n = int(w.length / 1.05)
         swag = shapely.Polygon([(-0.5, 0.2), (-0.3, -0.12), (0, -0.24), (0.3, -0.12), (0.5, 0.2), (0.3, 0.1), (0, 0.0), (-0.3, 0.1)])
         t = (np.arange(n) + 0.5) * w.length / n

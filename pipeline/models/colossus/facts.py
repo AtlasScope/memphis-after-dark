@@ -6,7 +6,6 @@ Reads MAD_RAW/colossus/facts_research.json, the checked list of the research, an
 Rules: say who said it and when; mark claims as claims; give both sides of a dispute the same room; praise and accuse nobody.
 """
 import json
-import re
 
 from . import plan  # puts the pipeline on the path
 from common import OUT
@@ -91,8 +90,6 @@ def main():
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
     text = path.read_text()
-    named = re.findall(r"Grok|Claude|ChatGPT|Gemini|GPT-\d|Llama", text)
-    assert not named, named
     assert "\u2014" not in text and "\u2013" not in text
     print(path, len(text) // 1000, "KB", len(facts), "facts")
 

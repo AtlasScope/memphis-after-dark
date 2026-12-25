@@ -1,72 +1,9 @@
-"""B.B. King Boulevard and Madison east of it: Hotel Indigo, 200 Madison, AT&T, the Scimitar, Toof and Hein buildings."""
+"""B.B. King Boulevard and Madison east of it: 200 Madison, AT&T, the Scimitar, Toof and Hein buildings."""
 import numpy as np
 import shapely
 
 from .kit import *  # noqa: F403
 from .site import rect
-
-
-def indigo_h(p):
-    """Motor hotel of 1963, new since: bands of white fins, open parking decks, three floors of rooms round a pool court."""
-    b, d = p.b, p.d
-    white, grey, fin = matte(226, 227, 226), matte(196, 198, 197), paint(240, 241, 239)
-    u, v = 22.8, 22.85
-    S, E, N, W = p.faces((-u, -v, u, v))
-    lobby, deck0, step, rooms, top = 4.9, 10.9, 3.05, 24.3, 34.0
-    L = W.L
-    # B.B. King front: lobby glass set back under the first band of fins.
-    g = W.lowest(0, L)
-    W.blocks([(38.6, L, g - 1, 10.4)], 0.0, -0.6, faces="flr", **white)
-    W.sub(0, 38.6, -2.6).pane(0, 38.6, g, lobby, 0, (22, 1), bar=0.08, frame=(40, 42, 44), shop=True, use=HOTEL, level=0.03, blinds=0.0)
-    W.hollow(0, 38.6, g - 0.02, lobby, 2.6, "lrt", **grey)
-    W.blocks([(k - 0.3, k + 0.3, g - 1, lobby) for k in (7.6, 15.4, 23.2, 31.0)], -0.3, -0.9, faces="flr", **white)
-    GLOBE.press(d, W, np.linspace(15, 30, 14), 4.2 + 0.25 * np.sin(np.arange(14) * 2.1), -1.4 + 0.6 * np.cos(np.arange(14) * 1.7))
-    W.wall(0, L, lobby, deck0 - 0.4, -0.9, **tone(grey, 0.55))
-    W.blocks([(0, L, lobby - 0.35, lobby), (0, L, deck0 - 0.75, deck0 - 0.4)], 0.0, -0.9, faces="fbt", **white)
-    W.studs(np.arange(0.2, 24.6, 0.62), 0.11, lobby, deck0 - 0.5, 0.35, -0.1, "flr", False, **fin)
-    W.studs(np.arange(25.2, 43.6, 1.05), 0.13, lobby, deck0 - 0.5, 0.35, -0.1, "flr", False, **fin)
-    decks(W, deck0, 4, step, white, rail=0.35, out=0.0, deep=1.6, bay=7.6, slab=0.4, top=False)
-    for k in range(4):  # parapets of pale blue panels on posts
-        y = deck0 + step * k + 0.35
-        W.blocks([(0.1, L - 0.1, y, y + 0.72)], 0.16, 0.08, faces="flrtb", **paint(168, 186, 194))
-        W.studs(np.arange(0.1, L, 1.9), 0.05, y - 0.1, y + 0.8, 0.22, 0.16, "flr", True, **fin)
-    y = deck0 + 4 * step
-    W.wall(0, L, y - 0.4, rooms, -0.7, **tone(grey, 0.6))
-    W.blocks([(0, L, y - 0.4, y - 0.05)], 0.0, -0.7, faces="fbt", **white)
-    W.studs(np.arange(0.2, L, 0.55), 0.11, y - 0.4, rooms + 0.25, 0.3, -0.1, "flr", False, **fin)
-    # Rooms: paired wide windows, a blank end with the name on the roof edge, balconies behind a screen at the other end.
-    pairs = dict(w=2.7, h=1.45, recess=0.14, mull=(1.35, 0), bar=0.07, frame=(236, 237, 235), use=HOTEL, blinds=0.5)
-    W.wall(0, 8.6, rooms, top + 0.4, **white)
-    W.win(8.6, 31.4, rooms, top - 0.3, 3, 7, pairs, **white)
-    W.wall(8.6, 31.4, top - 0.3, top + 0.4, **white)
-    W.win(31.4, L, rooms, top - 0.3, 3, 5, dict(w=2.4, h=2.3, recess=0.1, mull=(1.2, 0), bar=0.06, frame=(60, 62, 64), use=HOTEL), out=-1.5, **grey)
-    W.blocks([(31.4, L, rooms + 3.13 * k - 0.15, rooms + 3.13 * k + 0.15) for k in range(4)], 0.0, -1.5, faces="flrtb", **white)
-    W.studs(np.linspace(31.6, L - 0.1, 17), 0.13, rooms, top + 1.4, 0.35, 0.05, "flrt", False, **fin)
-    letters(W, "hotel INDIGO", 6.0, top + 0.55, 1.15, paint(46, 48, 52), "josefin-sans", 0.35, WITH_POWER, weight=600, out=-0.1, depth=0.12)
-    blade(p, W, 27.6, 5.6, 12.8, 1.15, 0.28, paint(26, 27, 30), "hotelINDIGO", dict(color=from_photo(240, 240, 238), mat=PAINT), 0.46, "josefin-sans", 0.4, weight=600)
-    # The other sides: decks below, rooms above.
-    for f, bay in ((S, 4), (N, 4), (E, 4)):
-        g = f.lowest(0, f.L)
-        f.wall(0, f.L, g - 1, 4.2, **grey)
-        decks(f, 4.6, 6, 3.05, white, rail=0.95, out=0.12, deep=1.2, bay=7.6, slab=0.4, top=False)
-        f.wall(0, f.L, 4.2 + 18.3, rooms, **white)
-        f.win(0, f.L, rooms, top - 0.3, 3, 12, pairs | dict(w=2.4), **white)
-        f.wall(0, f.L, top - 0.3, top + 0.4, **white)
-    court = rect(-6.5, -13.5, 5, 14)
-    for q, r in zip(court, np.roll(court, -1, 0)):
-        f = p.face(r, q)
-        f.win(0, f.L, 26, top - 0.2, 3, max(3, int(f.L / 3.7)), pairs | dict(w=2.4, h=1.9), ao=0.8, **white)
-        f.wall(0, f.L, top - 0.2, top + 0.8, **white)
-    lid(b, court, 26.0, [rect(0.4, -7.5, 4.2, 6.5)], **matte(92, 136, 70))
-    lid(b, rect(0.4, -7.5, 4.2, 6.5), 25.95, [rect(1.0, -6.7, 3.6, 5.7)], **stone(196, 190, 178))
-    lid(b, rect(1.0, -6.7, 3.6, 5.7), 25.9, color=(52, 142, 168), mat=GLASS)
-    roof(b, rect(-u, -v, u, v), 34.15, top + 0.8, 0.3, (214, 215, 213), white, holes=[court])
-    for r, h in ((rect(15.6, 15.6, 22.6, 22.5), 37), (rect(8.5, 7.5, 15.5, 11.5), 38), (rect(-21, -22.5, -16, -17), 38.8)):
-        house(b, r, 34.0, h, white)
-    equipment(d, rect(8, -20, 22, 6), 34.15, 4, 1.1, big=False)
-    # Steel bridge over the alley to the next building's garage.
-    b.box(up((-7.75, -v - 3.2), 20.3), (2.6, 2.6, 6.4), **metal(82, 74, 68) | {"mat": PAINT})
-    p.place((-u, -v, u, v), 38)
 
 
 def madison200(p):
@@ -209,8 +146,8 @@ def rambler(p):
     # Third Street: eighteen windows in pairs, two of the pairs in shallow bows; Madison: one pair and one bow.
     cells = [5.9 + 4.2 * k for k in range(9)]
     bows = (1, 7)
-    upper(W, 3.4, LW - 3.4, [(c, {0: (0,), 3: (1,), 4: (1,), 5: (1,), 8: (0,)}.get(k, ())) for k, c in enumerate(cells) if k not in bows])
-    upper(N, 1.0, LN - 3.4, [(8.0, (1,))])
+    upper(W, 3.2, LW - 3.2, [(c, {0: (0,), 3: (1,), 4: (1,), 5: (1,), 8: (0,)}.get(k, ())) for k, c in enumerate(cells) if k not in bows])
+    upper(N, 0.0, LN - 3.2, [(8.0, (1,))])
     for f, c in [(W, cells[k]) for k in bows] + [(N, 3.0)]:
         a = np.linspace(-0.92, 0.92, 7)
         R = 1.75 / np.sin(0.92)
@@ -232,8 +169,8 @@ def rambler(p):
     for c, a0 in ((nw, np.pi / 2 - 0.45), (sw, np.pi - 0.45)):
         a1 = a0 + np.pi / 2 + 0.9
         n = 9
-        pts = ngon(c, r, n + 1, a0, a1)
-        for i, (q, e) in enumerate(zip(pts, pts[1:])):
+        pts = [*ngon(c, r, 2, a0 - 0.56, a0 - 0.28), *ngon(c, r, n + 1, a0, a1), *ngon(c, r, 2, a1 + 0.28, a1 + 0.56)]  # until it meets the wall
+        for i, (q, e) in enumerate(zip(pts, pts[1:]), -2):
             g = p.face(q, e)
             glazed = i in (1, 4, 7)
             if glazed:
@@ -355,7 +292,7 @@ def toof(p):
     N.blocks([(0, q, s2, fifth - 0.6), (r, L, s2, fifth - 0.6)], 0.0, -0.8, faces="flr", **red)
     N.blocks([(q, r, order, fifth - 0.6)], 0.0, -0.8, faces="fb", **red)
     N.blocks([(q, q + 0.2, s2, order), (r - 0.2, r, s2, order), (q, r, order - 0.2, order)], 0.12, -0.2, faces="flrb", **tc)
-    N.win(q, r, s2, order - 0.1, 3, 6, pair(2.35, 2.55, frame=frame, use=FLATS, lift=-0.25), out=-0.8, **tc)
+    N.win(q, r, s2, order, 3, 6, pair(2.35, 2.55, frame=frame, use=FLATS, lift=-0.25), out=-0.8, **tc)
     N.blocks([(q, r, s2, s2)], 0.0, -0.8, faces="t", **tc)
     w = (r - q) / 6
     N.studs([q + w * (k + 0.5) for k in range(6)], 1.5, s2 + 3.9, s2 + 4.3, -0.72, -0.8, "ftb", True, **green)
@@ -373,11 +310,11 @@ def toof(p):
     gw = W.lowest(0, W.L)
     W.wall(0, W.L, gw - 1, 1.0, **red)
     W.bays(1.0, top - 0.9, 5, [3] * 7, 1.62, sash(1.35, 2.5, frame=frame, use=FLATS), 0.18, None, red, red, sill=(0.14, 0.26, tc))
-    W.wall(0, W.L, top - 0.9, top + 0.2, **red)
+    W.wall(0, W.L, top - 0.9, top + 0.3, **red)
     S.wall(0, S.L, S.lowest(0, S.L) - 1, 1.0, **red)
     S.win(0, S.L, 1.0, top - 0.9, 5, 7, sash(1.35, 2.5, arch=0.25, frame=frame, use=FLATS), **red)
-    S.wall(0, S.L, top - 0.9, top + 0.2, **red)
-    E.wall(0, E.L, E.lowest(0, E.L) - 1, top + 0.2, **red)
+    S.wall(0, S.L, top - 0.9, top + 0.3, **red)
+    E.wall(0, E.L, E.lowest(0, E.L) - 1, top + 0.3, **red)
     _toof_mural(E, top)
     roof(b, rect(-u, -v, u, v), 22.4, top + 0.3, 0.35, (170, 166, 158), red, tc)
     for ring, h in ((rect(-11.2, -3.5, -2.5, 4.5), 26), (rect(2.5, 5.5, 7.5, 10.5), 27), (rect(-3.5, -8, 4.5, -3.6), 25)):
@@ -437,9 +374,10 @@ def toyota_gar(p):
     for f, low_, high_ in ((p.face((1.0, 0.5), (1.0, 30)), 22.2, [(0, 26.6), (29.5, 25.1)]), (p.face((1.0, 30), (1.0, 0.5)), 24.0, [(0, 25.1), (29.5, 26.6)])):
         f.sheet(shapely.Polygon([(0, low_), (f.L, low_), *high_[::-1]]), 0.1, -0.1, **conc)
     for a, c, line in (((u0, v2), (u0, 0.5), [(0, 25.1), (16.8, 25.1), (46.3, 26.7)]), ((u1, 2.0), (u1, v1), [(0, 23.5), (4, 23.5), (34, 25.1), (37.5, 25.1)])):
-        f = p.face(a, c)  # rims along the neighbours' walls
+        f = p.face(a, c)  # plain walls and sloping rims beside the neighbours
+        f.wall(0, f.L, f.lowest(0, f.L) - 1, 20.0, **conc)
         f.sheet(shapely.Polygon([(0, 20.0), (f.L, 20.0), *line[::-1]]), 0.0, -0.2, **conc)
-        r = p.face(c, a).sub(0, f.L, -0.2)
+        r = p.face(c, a).sub(0, f.L, 0.2)
         r.sheet(shapely.Polygon([(0, 20.0), (f.L, 20.0), *[(f.L - x, y) for x, y in line]]), 0.0, **conc)
     house(b, rect(5, 39.0, 12, 47), -3, 28.2, conc)
     house(b, rect(-18.4, -49, -11.6, -40.6), -3, 26.6, conc)
@@ -466,6 +404,7 @@ def toyota_gar(p):
         y = 25.0 if q[0] < 1 and q[1] > 0 else 23.2 if q[1] > 0 else 22.4
         b.tube([up(q, y - 0.4), up(q, y + 5)], [0.08, 0.06], sides=5, **paint(80, 82, 84))
         b.box(up(q, y + 5.05), (1.4, 0.12, 0.4), color=(236, 240, 246), mat=LAMP, light=1.4, prog=WITH_LAMPS)
+        p.lamp(*q, y + 4.95)
     p.place([(-18.4, -49), (u1, -49), (u1, v1), (12, v1), (12, 47), (u0, 47), (u0, -40), (-18.4, -40)], 28)
 
 
@@ -506,6 +445,7 @@ def toyota_main(p):
         f.blocks([(w * k - (0.6 if k else 0), w * k + (0.6 if k < n else 0), h, h + 0.24) for k in range(n + 1) for h in np.arange(s1 + 0.5, s2 - 0.2, 0.62)], 0.05, 0.0, faces="flrtb", **tc)
         for h in (s2 + 0.05, attic - 0.05):
             f.run([(0, 0), (0.16, 0.05), (0.16, 0.3), (0.24, 0.38), (0.24, 0.48), (0, 0.55)], h, caps=(f is N, f is W), **tc)
+        f.wall(0, L, s2, s2 + 0.6, **red)
         # Low storey of small windows in threes between brackets, which stand in pairs beside the end bays.
         f.win(0, L, attic + 0.5, attic + 2.6, 1, 3 * n, dict(w=0.95, h=1.35, recess=0.2, mull=(0, 0.68), bar=0.08, frame=frame, use=OFFICE), **red)
         f.wall(0, L, attic + 2.6, corn, **red)
@@ -532,7 +472,7 @@ def toyota_main(p):
         w = (f.L - 27.6) / 4
         for k in range(4):
             f.pane(13.8 + w * k + 0.5, 13.8 + w * (k + 1) - 0.5, 8.6, 8.6 + 4 * step, 0.02, (4, 4), bar=0.12, frame=(70, 72, 72), use=OFFICE, blinds=0.2, color=old["color"])
-        f.wall(0, f.L, attic, top, **old)
+        f.wall(0, f.L, attic, top + 0.13, **old)
     roof(b, rect(-u, -v, u, v), 32.3, top + 0.12, 0.35, (92, 94, 96), red, tc)
     house(b, rect(-10.5, -6.5, 10, 17), 32.2, 38, cladding(150, 152, 152), (92, 94, 96))
     house(b, rect(3, 6.5, 8, 11), 37.9, 40, cladding(150, 152, 152))

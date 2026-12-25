@@ -288,7 +288,7 @@ def corner(S):
     edge = Face(F, "w", -10.0)
     b.box(edge.at(-0.1, y(4.35), 0.1), (0.16, 0.95, 4.2), yaw=F.heading, color=BOTTLE, mat=PAINT)
     f.text("Tug’s", edge.at(-0.1, y(4.08), 0.2), right=west.right, cap=0.6, font="oswald", weight=700, spacing=0.05, depth=0.05, color=(250, 240, 214), mat=LAMP, light=0.12, prog=WITH_POWER)
-    S.place("mi-tugs", "51 Harbor Town Square", "Flats over Tug’s Casual Grill, whose covered tables look towards the Greenbelt and the river.", ring, g, y(15.2))
+    S.place("mi-tugs", "51 Harbor Town Square", "Apartments over Tug’s Casual Grill, whose covered tables look toward the Greenbelt and the river.", ring, g, y(15.2))
 
 
 def centre(S):
@@ -490,6 +490,7 @@ def round_house(S):
     deck = [*bow(14.4, 201, 232, 6), *bow(10.6, 232, 201, 5), back[-1]]
     lid(b, deck, y(4.62), color=(176, 168, 156))
     up_ = [*bow(10.6, 201, 232, 5), *bow(14.4, 232, 277, 8)]
+    front(b, [back[-1], up_[0]], y(4.6), y(7.6), **grey)
     front(b, up_[:6], y(4.6), y(7.6), part=tall, rows=1, **grey)
     front(b, up_[5:], y(4.6), y(5.6), **grey)
     front(b, up_[5:], y(5.6), y(7.6), part=ribbon, rows=1, **WHITE)
@@ -517,8 +518,8 @@ def round_house(S):
 def build(S):
     inn(S)
     corner(S)
-    shops_row(S, "mi-square-north", "Harbor Town Square, north side", "Flats over shops and an Italian restaurant, the middle of a neighborhood laid out like a small town.", (505.2, 1797.6), -8.5, 6.9, ((-37.8, -6.2), (0.2, 38.4)), "s", ((-24.8, "Spa & Wellness", "josefin-sans", (244, 238, 220), 0.42), (34.8, "COCOZZA", "bebas-neue", (250, 232, 200), 0.62)), False)
-    shops_row(S, "mi-square-south", "Harbor Town Square, south side", "Flats with dormers over a pharmacy and small shops.", (498.3, 1761.0), -6.8, 8.3, ((-37.6, -6.4), (0.4, 38.2)), "n", ((-30.8, "The Ivory Closet", "playfair-display", (244, 238, 220), 0.42), (34.0, "PHARMACY", "josefin-sans", (220, 244, 228), 0.5)), True)
+    shops_row(S, "mi-square-north", "Harbor Town Square, north side", "Apartments over shops and an Italian restaurant, the middle of a neighborhood laid out like a small town.", (505.2, 1797.6), -8.5, 6.9, ((-37.8, -6.2), (0.2, 38.4)), "s", ((-24.8, "Spa & Wellness", "josefin-sans", (244, 238, 220), 0.42), (34.8, "COCOZZA", "bebas-neue", (250, 232, 200), 0.62)), False)
+    shops_row(S, "mi-square-south", "Harbor Town Square, south side", "Apartments with dormers over a pharmacy and small shops.", (498.3, 1761.0), -6.8, 8.3, ((-37.6, -6.4), (0.4, 38.2)), "n", ((-30.8, "The Ivory Closet", "playfair-display", (244, 238, 220), 0.42), (34.0, "PHARMACY", "josefin-sans", (220, 244, 228), 0.5)), True)
     centre(S)
     school(S)
     pavilion(S)

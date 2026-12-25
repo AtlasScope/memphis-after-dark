@@ -12,8 +12,14 @@ import { Slots } from './slots'
 
 type Year = readonly (readonly [day: number, level: number])[]
 
-/** How many are calling through the year, 0..1. Chorus frogs begin on the first mild nights of January. */
-const CALENDAR: Record<'crickets' | 'katydids' | 'treefrogs' | 'peepers' | 'combs' | 'cicadas', Year> = {
+type Singer = 'crickets' | 'katydids' | 'treefrogs' | 'toads' | 'pebbles' | 'peepers' | 'combs' | 'cicadas'
+
+/**
+ * How many are calling through the year, 0..1. Chorus frogs begin on the first mild nights of January. Who is here and who
+ * is common follows the finds on gbif.org between 34.8 and 35.45 degrees north and 89.5 and 90.5 west: Fowler's toads and
+ * cricket frogs come first by far, and peepers are few.
+ */
+const CALENDAR: Record<Singer, Year> = {
   combs: [
     [4, 0],
     [24, 0.35],
@@ -23,10 +29,24 @@ const CALENDAR: Record<'crickets' | 'katydids' | 'treefrogs' | 'peepers' | 'comb
   ],
   peepers: [
     [36, 0],
-    [55, 0.7],
-    [75, 1],
-    [105, 0.5],
+    [55, 0.3],
+    [75, 0.45],
+    [105, 0.2],
     [122, 0],
+  ],
+  toads: [
+    [90, 0],
+    [118, 0.8],
+    [150, 1],
+    [190, 0.55],
+    [228, 0],
+  ],
+  pebbles: [
+    [92, 0],
+    [122, 0.8],
+    [160, 1],
+    [200, 0.75],
+    [238, 0],
   ],
   cicadas: [
     [178, 0],
@@ -58,8 +78,10 @@ const CALENDAR: Record<'crickets' | 'katydids' | 'treefrogs' | 'peepers' | 'comb
   ],
 }
 /** dB(A) among them when all are calling. */
-const CHORUS = { crickets: 52, katydids: 60, treefrogs: 55, peepers: 58, combs: 55, cicadas: 61 } as const
-const FROGS: readonly string[] = ['treefrogs', 'peepers', 'combs']
+const CHORUS: Record<Singer, number> = { crickets: 52, katydids: 60, treefrogs: 55, toads: 57, pebbles: 54, peepers: 58, combs: 55, cicadas: 61 }
+const FROGS: readonly Singer[] = ['treefrogs', 'toads', 'pebbles', 'peepers', 'combs']
+/** Degrees Celsius at which the first one dares, and from which all of them sing. A cold night is silent, whatever the calendar says. */
+const WARM: Record<Singer, readonly [number, number]> = { crickets: [9, 17], katydids: [13, 20], treefrogs: [15, 21], toads: [13, 19], pebbles: [12, 18], peepers: [5, 11], combs: [3, 8], cicadas: [22, 28] }
 
 /** Overton Park, and the radius of its old forest. */
 const FOREST: Point = [6376, 189]
@@ -131,8 +153,17 @@ const SINGERS: readonly { name: Bird; year: Year }[] = [
   },
 ]
 
+/** 0..1: how many of a kind are singing, from the time of year, the height of the sun and the warmth of the air. */
+export function singing(k: Singer, h: Pick<Here, 'day' | 'hour' | 'sun' | 'celsius'>): number {
+  const night = 1 - smoothstep(-7, -1, h.sun)
+  // Cicadas need the heat: they start in the morning sun and stop at dusk, when the katydids take over.
+  const high = smoothstep(14, 40, h.sun)
+  const time = k === 'cicadas' ? high + (h.hour > 14 ? smoothstep(-3, 2, h.sun) * (1 - high) : 0) : night
+  return curve(CALENDAR[k], h.day) * time * smoothstep(...WARM[k], h.celsius)
+}
+
 export class Wildlife {
-  private readonly choirs: Record<keyof typeof CHORUS, Loop>
+  private readonly choirs: Record<Singer, Loop>
   private readonly calls = new Slots(1300)
   private readonly nights = new Slots(9000, 0.4)
   private readonly flyway = new Slots(140000, 9)
@@ -142,8 +173,17 @@ export class Wildlife {
 
   constructor(private readonly booth: Booth) {
     const strip = booth.graph.field.nature
-    const choir = (name: keyof typeof CHORUS): Loop => new Loop(booth, () => booth.bakery.get('loop', { name }), strip, { twin: true, glide: 1.2 })
-    this.choirs = { crickets: choir('crickets'), katydids: choir('katydids'), treefrogs: choir('treefrogs'), peepers: choir('peepers'), combs: choir('combs'), cicadas: choir('cicadas') }
+    const choir = (name: Singer): Loop => new Loop(booth, () => booth.bakery.get('loop', { name }), strip, { twin: true, glide: 1.2 })
+    this.choirs = {
+      crickets: choir('crickets'),
+      katydids: choir('katydids'),
+      treefrogs: choir('treefrogs'),
+      toads: choir('toads'),
+      pebbles: choir('pebbles'),
+      peepers: choir('peepers'),
+      combs: choir('combs'),
+      cicadas: choir('cicadas'),
+    }
   }
 
   update(h: Here, still: number): void {
@@ -152,12 +192,13 @@ export class Wildlife {
     const land = smoothstep(4, 110, h.shore.distance)
     const calm = 1 - smoothstep(6, 12, h.wind)
     const near = land * h.green * calm * still
-    for (const k of Object.keys(CHORUS) as (keyof typeof CHORUS)[]) {
-      const wet = FROGS.includes(k) ? marsh(h.east) : 1 - 0.85 * h.rain
-      // Cicadas need the heat: they start in the morning sun and stop at dusk, when the katydids take over.
-      const hour = k === 'cicadas' ? smoothstep(14, 40, h.sun) + (h.hour > 14 ? smoothstep(-3, 2, h.sun) * (1 - smoothstep(14, 40, h.sun)) : 0) : dark
-      const many = curve(CALENDAR[k], h.day) * hour * near * wet
-      this.choirs[k].set({ level: many > 0.02 ? heard(CHORUS[k] - 11 * Math.log10(1 + h.up / 16)) * Math.sqrt(many) : 0, cutoff: 9000 / (1 + h.up / 240), wet: 0.12 }, h.now)
+    for (const k of Object.keys(CHORUS) as Singer[]) {
+      const frog = FROGS.includes(k)
+      const wet = frog ? marsh(h.east) : 1 - 0.85 * h.rain
+      const many = singing(k, h) * near * wet
+      // Whoever has no warmth of his own sings slower and lower when it is cool; an insect more so than a frog.
+      const rate = frog ? clamp(1 + 0.012 * (h.celsius - 21), 0.88, 1.08) : clamp(1 + 0.026 * (h.celsius - 25), 0.72, 1.12)
+      this.choirs[k].set({ level: many > 0.02 ? heard(CHORUS[k] - 11 * Math.log10(1 + h.up / 16)) * Math.sqrt(many) : 0, cutoff: 9000 / (1 + h.up / 240), wet: 0.12, rate }, h.now)
     }
 
     // Singing begins in the dark, about forty minutes before the sun, and thins out once it is up.

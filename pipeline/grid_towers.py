@@ -1,81 +1,14 @@
 """Which kind of tower stands where, how tall it is and exactly in which place, from the points of grid_lidar.py.
 
-Two things give a tower away. A few metres from it the wires still hang where its arms hold them: seen along the line each
-one is a tight spot. And its own steel fills the outline of its kind. So every kind is tried, moved sideways and up in
-steps of 25 cm, and the place where most holds fall on spots and most of the outline on steel wins. The lower part of a
-tower is left out, because its length varies.
+grid_match.py says how well every kind explains the points of one support. Where a survey left few points that is not
+enough, so its line has a say: supports near each other on one line are mostly of one family, straight pieces hang their
+wires, and bends pull them. How often each kind stands in which place is counted from the supports whose points are plain.
+Where no survey reaches, the neighbours on the line decide alone.
 """
 import numpy as np
-from scipy.fft import irfft2, rfft2
-from scipy.ndimage import gaussian_filter1d, maximum_filter, uniform_filter
+from scipy.ndimage import gaussian_filter1d
 
-STEP = 0.25
-ACROSS, UP = 136, 440  # cells: 17 m to either side, 110 m up
-SHIFTS = np.arange(-26, 27)
-NX, NY = 288, 540  # room for a pattern to reach over the edge
-
-
-class Outline:
-    """The head of a kind of support as cells to look at: holds of wires and points along its main bars."""
-
-    def __init__(self, kind, flip=1, pull=False):
-        self.name, self.flip, self.pull = kind.name, flip, pull
-        # Where a line ends or bends the strings lie in the line, so the wires leave at the height of the arms
-        h = [(flip * x, kind.height - y + (0.3 if pull else n)) for x, y, _, n, what in kind.holds if what == 0]
-        self.holds = np.array(h) / STEP
-        pts = []
-        for x0, y0, _, _, x1, y1, _, _, _, level, _ in kind.bars:
-            if level not in (0, 1) or max(y0, y1) < kind.waist:
-                continue
-            n = max(2, int(np.hypot(x1 - x0, y1 - y0) / 0.4))
-            t = np.linspace(0, 1, n)
-            pts.append(np.stack([flip * (x0 + (x1 - x0) * t), kind.height - (y0 + (y1 - y0) * t)], 1))
-        pts = np.concatenate(pts)
-        steel = np.unique(np.round(pts[pts[:, 1] <= min(kind.height - kind.waist, 20.0)] / STEP).astype(int), axis=0)
-        self.depth = int(steel[:, 1].max())
-        # Patterns ready for multiplication: how well holds and steel are met, and what share of the steel is explained
-        self.f_holds = rfft2(stamp_of(np.round(self.holds).astype(int)) / len(self.holds))
-        self.f_steel = rfft2(stamp_of(steel) / len(steel))
-        i, j = np.meshgrid((-1, 0, 1), (-1, 0, 1))
-        wide = np.unique((steel[:, None] + np.stack([i.ravel(), j.ravel()], 1)[None]).reshape(-1, 2), axis=0)
-        self.f_told = rfft2(stamp_of(wide))
-
-
-def stamp_of(pts):
-    """A pattern of cells (sideways, below the top) as an image to convolve with."""
-    k = np.zeros((NX, NY), np.float32)
-    k[-pts[:, 0] % NX, pts[:, 1] % NY] = 1
-    return k
-
-
-def outlines(kinds):
-    out = {}
-    for k in kinds:
-        sides = (1, -1) if k.name.startswith("single") else (1,)
-        out[k.name] = [Outline(k, side, pull) for side in sides for pull in (False, True)]
-    return out
-
-
-def cells(x, h):
-    i, j = np.floor(x / STEP).astype(int) + ACROSS // 2, np.floor(h / STEP).astype(int)
-    ok = (i >= 0) & (i < ACROSS) & (j >= 0) & (j < UP)
-    return i, j, ok
-
-
-def spots(p, a0, slopes):
-    """How many metres of wire run through each cell across the line, 0..1."""
-    al = p[:, 0] - a0
-    h = p[:, 2] + np.where(al > 0, slopes[1], slopes[0]) * np.abs(al)  # wires fall away from the tower
-    i, j, ok = cells(p[:, 1], h)
-    ok &= np.abs(al) > 2.5
-    seen = np.unique(np.stack([i[ok], j[ok], np.floor(al[ok]).astype(int)], 1), axis=0)
-    n = np.zeros((ACROSS, UP), np.float32)
-    np.add.at(n, (seen[:, 0], seen[:, 1]), 1)
-    # A wire is thin: cells whose surroundings are full of points are trees or roofs
-    around = uniform_filter((n > 0).astype(np.float32), 9, mode="constant") * 81
-    q = np.pad(n, 1)
-    s = n + 0.6 * (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) + 0.3 * (q[:-2, :-2] + q[2:, 2:] + q[:-2, 2:] + q[2:, :-2])
-    return maximum_filter(np.clip(s / 6.0, 0, 1) * np.clip(1.6 - around / 30.0, 0, 1), 3)
+from grid_match import PULLED, STEP
 
 
 def steel_at(p):
@@ -89,74 +22,23 @@ def steel_at(p):
     return float(x[i]) if h[i] > 1.9 * np.median(h[h > 0]) else 0.0
 
 
-def fit(p, shapes, slopes, allowed, heights=None):
-    """How well each kind explains the points of one support, best first: list of dict(score, kind, height, side, along,
-    flip, pull, strung). Height in metres above the ground, side and along in metres from the mapped position, strung says
-    for every phase whether a wire was seen there."""
-    a0 = steel_at(p)
-    wires = spots(p, a0, slopes)
-    i, j, ok = cells(p[:, 1], p[:, 2])
-    ok &= np.abs(p[:, 0] - a0) < 1.7
-    own = np.zeros((ACROSS, UP), np.float32)
-    own[i[ok], j[ok]] = 1
-    if own.sum() < 6 and wires.sum() < 4:
-        return []
-    seen = np.flatnonzero(own.any(0) | (wires.max(0) > 0.2))
-    lo, hi = (40, UP - 2) if heights is None else (int(heights[0] / STEP), min(int(heights[1] / STEP) + 1, UP - 2))
-    tops = np.arange(lo, min(hi, seen.max() + 50))
-    if not len(tops):
-        return []
-    size = (NX, NY)
-    f_wires, f_wide, f_own = rfft2(wires, size), rfft2(maximum_filter(own, 3), size), rfft2(own, size)
-    ink = np.concatenate([[0], np.cumsum(own.sum(0))])
-    # Nothing of a tower is higher than its top. Leaves can be, but not in a tidy line
-    near = own[ACROSS // 2 - 44 : ACROSS // 2 + 44].sum(0)
-    over = np.concatenate([np.cumsum(near[::-1])[::-1], [0]])[np.minimum(tops + 5, UP)]
-    over = np.clip(over / 14.0, 0, 1)
-    at = np.ix_((SHIFTS + ACROSS // 2) % NX, tops)
-    out = []
-    for name in allowed:
-        best = None
-        for s in shapes[name]:
-            w = irfft2(f_wires * s.f_holds, size)[at]
-            b = irfft2(f_wide * s.f_steel, size)[at]
-            n = ink[np.minimum(tops + 2, UP)] - ink[np.maximum(tops - s.depth - 1, 0)]
-            e = irfft2(f_own * s.f_told, size)[at] / np.maximum(n, 8)
-            total = w + 1.2 * b + 0.9 * e - 0.7 * over[None] - 0.0025 * np.abs(SHIFTS)[:, None] - 0.06 * s.pull
-            x, y = np.unravel_index(np.argmax(total), total.shape)
-            if best is None or total[x, y] > best["score"]:
-                hx, hy = np.round(s.holds).astype(int).T
-                strung = wires[np.clip(hx + SHIFTS[x] + ACROSS // 2, 0, ACROSS - 1), np.clip(tops[y] - hy, 0, UP - 1)]
-                best = dict(score=float(total[x, y]), kind=name, height=float(tops[y] * STEP), side=float(SHIFTS[x] * STEP), along=a0, flip=s.flip, pull=s.pull, strung=strung.round(2).tolist(), told=float(e[x, y]))
-        out.append(best)
-    return sorted(out, key=lambda b: -b["score"])
+# Kinds that replace each other within one line, and the height of each where nothing was seen
+FAMILY = dict(double="lattice", strain="lattice", angle="lattice", anglewide="lattice", waist="waist", umbrella="umbrella", umbrellathree="umbrella", hframe115="frame", hframe161="frame", hframeopen="frame", three115="frame", three161="frame", hframe230="large", single="pole", singlestrut="pole", singleend="pole", post="post", tripost="slim", tee="tee", davit="davit", delta="delta", deltaend="delta", corner="delta")
+TYPICAL = dict(double=37.0, strain=38.0, angle=39.0, anglewide=40.0, waist=26.0, umbrella=25.0, umbrellathree=25.0, hframe115=18.0, hframe161=16.5, hframeopen=16.5, three115=17.5, three161=17.5, hframe230=28.5, single=30.0, singlestrut=30.0, singleend=30.0, post=29.0, tripost=22.5, tee=20.0, davit=30.5, delta=37.0, deltaend=36.0, corner=40.0)
+# Above these heights the bodies differ
+TALL = dict(double=("doubletall", 57.0), strain=("doubletall", 57.0), angle=("doubletall", 57.0), anglewide=("doubletall", 57.0), delta=("deltatall", 58.0), deltaend=("deltatall", 58.0), corner=("deltatall", 58.0))
+LATTICE = {"lattice", "waist", "umbrella", "delta"}
+
+NORMAL = 8.0  # evidence from which a support speaks for itself
 
 
-# ---- one kind for each support, with the whole line in view -------------------------------------------------------
-
-FAMILY = dict(double="lattice", strain="lattice", davit="davit", single="single", hframe115="frame", hframe161="frame", three115="frame", three161="frame", delta="delta", deltaend="delta", flat="flat")
-TALL = dict(double=("doubletall", 57.0), strain=("doubletall", 57.0), delta=("deltatall", 58.0), deltaend=("deltatall", 58.0))
-TYPICAL = dict(double=37.0, strain=38.0, single=30.0, davit=33.0, hframe115=18.0, hframe161=18.5, three115=17.0, three161=19.0, delta=37.0, deltaend=37.0, flat=24.0)
-
-
-def candidates(kv, mapped):
-    """Kinds that make sense for a voltage. Lattice towers are mapped as towers, never as poles."""
+def candidates(kv):
+    """Kinds that make sense for a voltage; every one of them was found around Memphis at that voltage."""
     if kv >= 400:
-        return ["delta", "deltaend"]
+        return ["delta", "deltaend", "corner"]
     if kv >= 130 or kv == 0:
-        k = ["double", "strain", "davit", "single", "hframe161", "three161"]
-    else:
-        k = ["hframe115", "three115", "double", "strain", "single", "davit", "flat"]
-    return [n for n in k if n not in ("double", "strain", "flat")] if mapped == "pole" else k
-
-
-def usual(kv, mapped):
-    """What to draw where no survey reaches."""
-    if kv >= 400:
-        return "deltaend"
-    if mapped == "pole":
-        return "single" if kv >= 130 else "hframe115"
-    return "double" if kv >= 130 or kv == 0 else "hframe115"
+        return ["double", "strain", "angle", "anglewide", "waist", "umbrella", "single", "singlestrut", "singleend", "post", "tripost", "tee", "davit", "hframe161", "hframeopen", "three161"] + (["hframe230"] if kv >= 200 else [])
+    return ["hframe115", "hframe161", "hframeopen", "three115", "umbrella", "umbrellathree", "waist", "double", "strain", "angle", "single", "singlestrut", "singleend", "post", "tripost", "davit"]
 
 
 def body(p):
@@ -172,16 +54,6 @@ def body(p):
     return best
 
 
-def stands(s, fits):
-    """Whether what was found between two mapped towers is a tower: it has a body and looks like one of the kinds, and it is
-    not the next tower itself, mapped a little beside its place. Checked against photographs for a dozen of them."""
-    p = s["lidar"][0][2] / 20.0
-    if len(p) < 100 or min(s["way"], 1 - s["way"]) * s["length"] < 80:
-        return False
-    b, score = body(p), max((f["score"] for f in fits), default=0)
-    return (b >= 0.4 and score >= 1.55) or (b >= 0.85 and score >= 1.3)
-
-
 def tops(seen):
     """Height of the highest points close to the middle of every support, where there are enough of them."""
     out = {}
@@ -193,110 +65,147 @@ def tops(seen):
     return out
 
 
-def thin(seen):
-    """Supports that only the survey of Mississippi reached, which has few points on steel and wires."""
-    best = {k: max(s["lidar"], key=lambda t: len(t[2]))[0] for k, s in seen.items() if s["lidar"]}
-    return {k for k, survey in best.items() if survey == "ms18"}
-
-
 def least(kv):
     """No support of these voltages is lower."""
-    return 26 if kv >= 400 else 14 if kv >= 130 else 12.5
+    return 26 if kv >= 400 else 13
 
 
-def sure(b, kv, top, few):
-    """Whether a shape explains the points of a support well enough. With few points a bush can look like a low support, and
-    the beam of a tall one can be missing, so there the shape has to be a likely one and fit well or agree with the top."""
-    if not few:
-        return b["score"] > 0.95
-    return b["height"] >= least(kv) and (b["score"] > 1.2 or (b["score"] > 0.9 and abs(b["height"] - top) < 3.5))
+class Lines:
+    """What the neighbours on the same lines say about each support."""
+
+    def __init__(self, supports):
+        self.ks = list(supports)
+        self.at = {k: i for i, k in enumerate(self.ks)}
+        way = {}
+        for k, s in supports.items():
+            for w in s["line"]:
+                way.setdefault(w, []).append(self.at[k])
+        xy = np.array([(s["e"], s["n"]) for s in supports.values()])
+        rows = [[] for _ in self.ks]
+        for w, i in way.items():
+            i = np.array(i)
+            for a in i:
+                b = i[i != a]
+                rows[a].append((b, np.exp(-np.hypot(*(xy[b] - xy[a]).T) / 1500) + 0.04))
+        self.rows = [(np.concatenate([r[0] for r in q]), np.concatenate([r[1] for r in q])) if q else (np.zeros(0, int), np.zeros(0)) for q in rows]
+
+    def sum(self, votes):
+        """Votes of the neighbours, near ones more: one row for each support."""
+        return np.stack([votes[i].T @ w if len(i) else np.zeros(votes.shape[1]) for i, w in self.rows])
 
 
-def decide(supports, fits, kv, turn, tops, few=frozenset()):
-    """Kind, height and offset for every support: its own points first, but the line it belongs to has a say, because a
-    line hardly ever changes its kind. few: supports with few points. Returns key -> dict(kind, height, side, along, flip,
-    pull, strung, seen)."""
-    votes, tall = {}, {}
-    for k, s in supports.items():
+def decide(supports, fits, kv, turn, ends, tops):
+    """Kind, height and offset for every support. fits: key -> results of grid_match.match; turn: degrees by which the line
+    bends there; ends: whether it ends. Returns key -> dict(kind, height, side, along, flip, pull, strung, seen)."""
+    names = list(FAMILY)
+    fam = sorted(set(FAMILY.values()))
+    of = np.array([fam.index(FAMILY[n]) for n in names])
+    lines = Lines(supports)
+    n = len(lines.ks)
+    gain, may = np.zeros((n, len(names))), np.zeros((n, len(names)), bool)
+    best = np.zeros(n)
+    bend, volt = np.zeros(n, int), np.zeros(n, int)
+    for i, (k, s) in enumerate(supports.items()):
+        for q in candidates(kv[k]):
+            j = names.index(q)
+            may[i, j] = True
+            # People who map lines tell towers from poles, though not always rightly
+            lattice = FAMILY[q] in LATTICE
+            gain[i, j] = -2.0 if s["kind"] == "pole" and lattice else -1.5 if s["kind"] == "tower" and not lattice and FAMILY[q] != "frame" else 0.0
         for b in fits.get(k, []):
-            for w in s["line"]:
-                v = votes.setdefault(w, {})
-                f = FAMILY[b["kind"]]
-                v[f] = v.get(f, 0) + max(b["score"] - 1.0, 0) ** 1.5
+            if b["kind"] in names:
+                gain[i, names.index(b["kind"])] += b["gain"]
+                best[i] = max(best[i], b["gain"])
+        bend[i] = 2 if ends[k] or turn[k] > 12 else 1 if turn[k] > 2.5 else 0
+        volt[i] = 2 if kv[k] >= 400 else 1 if kv[k] >= 130 or kv[k] == 0 else 0
+    gain[~may] = -1e9
+    weight = np.clip(best / 25.0, 0, 1)[:, None]
+
+    def shares(g):
+        e = np.exp(g - g.max(1, keepdims=True))
+        return e / e.sum(1, keepdims=True)
+
+    post = shares(gain)
+    for _ in range(6):
+        votes = post * weight
+        # How often a family is used at a voltage, and each kind of it where a line runs straight, bends and turns
+        families = np.zeros((3, len(fam)))
+        within = np.zeros((3, 3, len(names)))
+        for v in range(3):
+            families[v] = [votes[volt == v][:, of == f].sum() for f in range(len(fam))]
+            for b in range(3):
+                q = votes[(volt == v) & (bend == b)].sum(0) + 0.02
+                within[v, b] = q / np.array([q[of == f].sum() for f in range(len(fam))])[of]
+        families = (families + 0.3) / (families + 0.3).sum(1, keepdims=True)
+        near = lines.sum(votes)
+        near_f = np.stack([near[:, of == f].sum(1) for f in range(len(fam))], 1)
+        p_f = (near_f + 0.4 * families[volt]) / (near_f.sum(1, keepdims=True) + 0.4)
+        # Kinds of one family that a line prefers, as far as they fit the place
+        own = within[volt, bend] * (near + 0.3 * near_f[:, of] * within[volt, bend] + 0.05)
+        own /= np.stack([own[:, of == f].sum(1) for f in range(len(fam))], 1)[:, of]
+        p = np.log(np.maximum(p_f[:, of], 0.004)) + np.log(np.maximum(own, 0.01))
+        post = shares(np.where(may, gain + 1.6 * p, -1e9))
+
+    pick = np.array([names[j] for j in post.argmax(1)])
+    # Heights and sides that the neighbours of the same family have
+    high, side = np.zeros(n), np.zeros(n)
+    sure = np.zeros(n, bool)
     out = {}
-    for k, s in supports.items():
-        v = {}
-        for w in s["line"]:
-            for f, x in votes.get(w, {}).items():
-                v[f] = v.get(f, 0) + x
-        m = max(v.values(), default=0)
-        b = max(fits.get(k, []), key=lambda b: b["score"] + (0.5 * v.get(FAMILY[b["kind"]], 0) / m if m else 0), default=None)
-        if b and sure(b, kv[k], tops.get(k, 0), k in few):
-            out[k] = b | dict(seen=True)
-            for w in s["line"]:
-                tall.setdefault((w, FAMILY[b["kind"]]), []).append(b["height"])
-    for k, s in supports.items():
+    for i, k in enumerate(lines.ks):
+        b = next((b for b in fits.get(k, []) if b["kind"] == pick[i]), None)
+        if b and b["gain"] > NORMAL and b["height"] >= least(kv[k]):
+            out[k] = {q: b[q] for q in ("kind", "height", "side", "along", "flip", "pull", "strung")} | dict(seen=True, gain=b["gain"])
+            sure[i], high[i], side[i] = True, b["height"], b["flip"]
+    for i, k in enumerate(lines.ks):
         if k in out:
             continue
-        v = {}
-        for w in s["line"]:
-            for f, x in votes.get(w, {}).items():
-                v[f] = v.get(f, 0) + x
-        kind = usual(kv[k], s["kind"])
-        if v:
-            f = max(v, key=v.get)
-            kind = next((n for n in candidates(kv[k], s["kind"]) if FAMILY[n] == f), kind)
-        # The points did not look like any kind, but the highest of them still tell the height
-        b = max((b for b in fits.get(k, []) if FAMILY[b["kind"]] == FAMILY[kind]), key=lambda b: b["score"], default=None)
-        if b and k in tops and (k not in few or (b["score"] > 0.8 and b["height"] >= least(kv[k]))) and (abs(b["height"] - tops[k]) < 2.5 or (FAMILY[kind] in ("lattice", "delta") and 24 < tops[k] < b["height"])):
-            out[k] = b | dict(height=min(b["height"], tops[k] + 1.0), seen=True)
-            continue
-        if tops.get(k, 0) > 55 and kv[k] >= 130:
-            kind = "strain" if kv[k] < 400 else "deltaend"
-            out[k] = dict(kind=kind, height=tops[k] + 0.5, side=0.0, along=0.0, flip=1, pull=True, strung=[], seen=True, score=0.0)
-            continue
-        h = [x for w in s["line"] for x in tall.get((w, FAMILY[kind]), [])]
-        out[k] = dict(kind=kind, height=float(np.median(h)) if len(h) > 2 else TYPICAL[kind], side=0.0, along=0.0, flip=1, pull=False, strung=[], seen=False, score=0.0)
+        j, w = lines.rows[i]
+        ok = sure[j] & np.array([FAMILY[pick[q]] == FAMILY[pick[i]] for q in j], bool) if len(j) else np.zeros(0, bool)
+        h, flip = TYPICAL[pick[i]], 1
+        if ok.sum() > 1:
+            j, w = j[ok], w[ok]
+            order = np.argsort(high[j])
+            h = float(high[j][order][np.searchsorted(np.cumsum(w[order]), w.sum() / 2)])
+            flip = 1 if (side[j] * w).sum() >= 0 else -1
+        # The points did not show a kind, but the highest of them can still tell the height
+        seen = k in tops and max(0.72 * h, least(kv[k])) < tops[k] < 1.3 * h
+        out[k] = dict(kind=str(pick[i]), height=tops[k] + 0.3 if seen else h, side=0.0, along=0.0, flip=flip, pull=False, strung=[], seen=seen, gain=0.0)
     for k, b in out.items():
-        # Where a line turns, its towers are made to take the pull
-        if turn[k] > 20:
-            b["pull"] = True
-            b["kind"] = "strain" if b["kind"] == "double" and not b["seen"] else b["kind"]
-        if b["kind"] in ("three115", "three161"):
-            b["pull"] = True
-        if b["kind"] in ("hframe115", "hframe161") and b["pull"]:
-            b["kind"] = "three115" if b["kind"] == "hframe115" else "three161"
+        b["pull"] = b["kind"] in PULLED
         if b["kind"] in TALL and b["height"] > TALL[b["kind"]][1]:
             b["kind"] = TALL[b["kind"]][0]
     return out
 
 
 def main():
-    """Fits every support whose points are there and keeps the results in MAD_RAW/power/fits.pkl; can be run again."""
+    """Tries all kinds on every support that has points and keeps the results in MAD_RAW/power/matches.pkl. Can be stopped
+    and run again: only supports that are not in the file are done."""
     import pickle
     import time
 
     from common import RAW
+    from grid_match import match, rooms
     from grid_osm import read, volts
     from models.grid import structures as S
 
     lines, _, _ = read()
     way = {l["id"]: l for l in lines}
-    f = RAW / "power" / "fits.pkl"
+    f = RAW / "power" / "matches.pkl"
     done = pickle.loads(f.read_bytes()) if f.exists() else {}
     kinds, start, n = S.towers(), time.time(), 0
-    shapes = outlines([kinds[k] for k in FAMILY])
+    shapes = rooms([kinds[k] for k in FAMILY])
     seen = {}
     for name in ("towers.pkl", "towers_more.pkl"):
         if (RAW / "power" / name).exists():
             seen |= pickle.loads((RAW / "power" / name).read_bytes())
     for k, s in seen.items():
         # What was found between mapped towers may be another one after the next search
-        if (done.get(k) and k[0] != "more") or s["kind"] == "portal":
+        if (k in done and k[0] != "more") or s["kind"] == "portal":
             continue
-        p = max(s["lidar"], key=lambda t: len(t[2]))[2] / 20.0 if s["lidar"] else []
+        p = max(s["lidar"], key=lambda t: len(t[2]))[2] / 20.0 if s["lidar"] else np.zeros((0, 3))
+        p = p[p[:, 2] < 115]
         kv = max(volts(way[w]["tags"]) for w in s["line"])
-        done[k] = fit(p, shapes, (0.07, 0.07), candidates(kv, s["kind"])) if len(p) >= 20 else []
+        done[k] = match(p, steel_at(p), shapes, candidates(kv)) if len(p) >= 20 else []
         n += 1
         if n % 200 == 0:
             f.write_bytes(pickle.dumps(done))

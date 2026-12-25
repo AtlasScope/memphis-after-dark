@@ -10,12 +10,12 @@ import shapely
 
 from classic import *
 from figures import place as figure
-from figures import place_both
+from figures import place_both, throne
 
-STONE_C = (208, 208, 199)
-WORN = (178, 178, 170)  # the base courses have weathered darker
-FIGURE = (202, 201, 194)
-BRICK_C = (206, 184, 146)
+STONE_C = (200, 200, 192)
+WORN = (172, 172, 164)  # the base courses have weathered darker
+FIGURE, CHAIR = (212, 210, 203), (190, 190, 184)  # the figures washed pale by rain, their chairs greyer
+BRICK_C = (202, 184, 152)
 SLATE = (118, 121, 124)
 ROOF = (184, 190, 194)
 CREAM = (214, 208, 188)
@@ -29,6 +29,8 @@ PORCH = 5.85  # half the width of a gabled porch
 FLOOR, ORDER, HEAD, EAVE = 3.60, 4.68, 13.61, 15.95
 PARAPET, ROOF_Y = 17.90, 16.90
 BAY = 3.546
+BELT = [(0.12, 0), (0.24, 0.05), (0.24, 0.28), (0.05, 0.42)]
+LEDGE = [(0.12, -0.4), (0.26, -0.34), (0.26, -0.12), (0.0, 0.0)]
 
 
 def windows(m):
@@ -105,9 +107,9 @@ def porch(low, stairs):
     for s in (-1, 1):
         dentils(f, *(((-w, 1.6), (-w, 0)) if s < 0 else ((w, 0), (w, 1.6))), HEAD + 1.42, d=0.22, **P)
         wreath(f, (2.44 * s, HEAD + 1.04, 0.02), (1, 0, 0), 0.37, **P)
-    lid(m, rect(-w - 0.70, -0.70, w + 0.70, 1.7), EAVE, **P)
+    lid(m, rect(-w, 0.0, w, 1.7), EAVE, **P)
     x, y1 = w + 0.72, EAVE + 2.55
-    rake = lambda drop, inset=0.0: [(-x + inset, EAVE), (x - inset, EAVE), (x - inset, EAVE + 0.10), (0, y1 - drop), (-x + inset, EAVE + 0.10)]
+    rake = lambda drop, inset=0.0: [(-x + inset, EAVE - 0.1), (x - inset, EAVE - 0.1), (x - inset, EAVE + 0.10), (0, y1 - drop), (-x + inset, EAVE + 0.10)]
     outer, middle, inner = blob(rake(0)), blob([(-x + 1.0, EAVE - 0.1), (x - 1.0, EAVE - 0.1), (0, y1 - 0.34)]), blob([(-x + 1.75, EAVE - 0.1), (x - 1.75, EAVE - 0.1), (0, y1 - 0.62)])
     o, r, t = (0, 0, 0), (1, 0, 0), (0, 1, 0)
     sheet(m, outer.difference(middle), o, r, t, front=0.70, back=0.0, **P)
@@ -116,8 +118,8 @@ def porch(low, stairs):
     figure(f, "pediment", (0, -0.05, EAVE + 0.02), (0, -1), 1.17, 5000, color=FIGURE)
     slope = np.degrees(np.arctan2(2.45, x))
     for s in (-1, 1):  # the short roof behind the gable
-        v = [(s * (x + 0.05), EAVE + 0.10, 0.74), (0, y1 + 0.02, 0.74), (0, y1 + 0.02, -1.75), (s * (x + 0.05), EAVE + 0.10, -1.75)]
-        m.flat(v, [(0, 1, 2, 3)] if s > 0 else [(3, 2, 1, 0)], color=SLATE, mat=MATTE)
+        v = [(s * x, EAVE + 0.10, 0.70), (0, y1, 0.70), (0, y1, -1.75), (s * x, EAVE + 0.10, -1.75)]
+        m.flat(v, [(3, 2, 1, 0)] if s > 0 else [(0, 1, 2, 3)], color=SLATE, mat=MATTE)
         a, c = (s * x, EAVE + 0.10, 0.70), (s * 0.45, y1 - 0.15, 0.70)
         antefixes(f, *((a, c) if s < 0 else (c, a)), 0.44, 0.34, 0.42, **P)
         a, c = (s * (w + 0.72), EAVE, 0.70), (s * (w + 0.72), EAVE, -1.7)
@@ -186,23 +188,10 @@ SEAT, TALL = 4.15, 1.72  # height of the figures' feet, and how much larger than
 
 
 def seated(m, f, name, at, facing):
-    """A figure on its throne: the chair is plain stone, drawn here."""
-    d = np.asarray(facing, float)
-    s = np.array([d[1] * -1, d[0]]) * -1  # to the figure's left
-    c = np.asarray(at, float)
-    place_both(m, f, name, (*c, SEAT), facing, TALL, 900, 9000, color=FIGURE)
-    yaw = float(np.arctan2(d[0], -d[1]))
-
-    def part(x, z, y0, y1, w, deep):
-        p = c + s * x * TALL + d * z * TALL
-        m.box(up(p, SEAT + (y0 + y1) / 2 * TALL), (w * TALL, (y1 - y0) * TALL, deep * TALL), yaw=yaw, skip=("-y",), color=FIGURE)
-
-    part(0, -0.08, 0.0, 0.44, 0.70, 0.56)
-    part(0, -0.37, 0.0, 1.00, 0.80, 0.14)
-    for k in (-1, 1):
-        part(0.36 * k, -0.08, 0.0, 0.64, 0.11, 0.58)
-        part(0.36 * k, -0.07, 0.64, 0.70, 0.15, 0.62)
-    part(0, -0.37, 1.00, 1.06, 0.88, 0.18)
+    """A figure on its throne."""
+    at = (*np.asarray(at, float), SEAT)
+    place_both(m, f, name, at, facing, TALL, 1000, 9000, color=FIGURE)
+    throne(m, f, at, facing, TALL, CHAIR)
 
 
 def long_wall(m, f, a, c, low, bays, g, cellar=True):
@@ -214,6 +203,8 @@ def long_wall(m, f, a, c, low, bays, g, cellar=True):
     wall(m, a, c, -0.4, 2.0, 0.12, part=g["slim2"], cols=bays, rows=1, margin=margin, **W)
     wall(m, a, c, 2.0, ORDER - 1.18, 0.05, part=g["cellar"], cols=bays, rows=1, margin=margin, **W)
     wall(m, a, c, ORDER - 1.18, ORDER, 0.12, **W)
+    course(m, [a, c], BELT, 2.0, **W)
+    course(m, [a, c], LEDGE, ORDER, **W)
     wall(m, a, c, FLOOR + 1.08, SPLIT, part=g["slim"], cols=bays, rows=1, margin=margin, **S)
     wall(m, a, c, SPLIT, HEAD, part=g["slim2"], cols=bays, rows=1, margin=margin, **S)
     at = [margin + step * k for k in range(bays + 1)]
@@ -254,7 +245,7 @@ def colonnade_south(m, f, g):
     ribs(m, a2, c2, [u + x for u in col], FLOOR, HEAD, 0.95, 0.22, top=False, **kw)
     course(f, [a2, c2], [(0, 0), (0.06, 0.02), (0.06, 0.40), (0.14, 0.46), (0, 0.5)], 13.08, **kw)
     for s in (-1, 1):
-        wall(m, *(((-x, SOUTH), (-x, back)) if s < 0 else ((x, back), (x, SOUTH)))[::-1], FLOOR, HEAD, **kw)
+        wall(m, *(((-x, SOUTH), (-x, back)) if s < 0 else ((x, back), (x, SOUTH))), FLOOR, HEAD, **kw)
     soffit(m, rect(-x, SOUTH + 0.05, x, back), HEAD + 0.02, color=(184, 183, 174), ao=0.40)
     for u in col:
         f.box(up((u, SOUTH + 1.9), HEAD - 0.10), (0.5, 0.26, 2.7), skip=("+y",), color=STONE_C, ao=0.45)
@@ -295,18 +286,20 @@ def north_front(m, f, g):
     for u in cols:
         ionic(m, f, (u, v + 0.10), ORDER, HEAD, 0.55, sides=20, sees=(-1,), **P)
         blk(m, u - 0.72, u + 0.72, v, v + 0.90, low, ORDER, **W)
-        blk(m, u - 0.62, u + 0.62, v - 0.2, v + 0.62, HEAD, EAVE - 0.55, skip="bn", **P)
+        blk(m, u - 0.62, u + 0.62, v - 0.2, v + 0.62, HEAD, EAVE - 0.55, skip="st", **P)
     beam_and_cornice(m, line)
     dentils(f, a, c, HEAD + 1.42, d=0.22, **P)
-    lid(m, rect(-w - 0.7, NORTH, w + 0.7, v + 0.7), EAVE, **P)
+    lid(m, rect(-w, NORTH, w, v), EAVE, **P)
     # Attic: a wall on three sides that hides the cooling units.
     ring = rect(-9.4, 34.0, 9.0, 37.5)
     for i in (1, 2, 3):
-        wall(m, *side(ring, i), ROOF_Y - 0.2, 19.6, **S)
+        wall(m, *side(ring, i), EAVE - 0.1, 19.6, **S)
     inner = rect(-8.7, 34.0, 8.3, 36.8)
     for i in (1, 2, 3):
         p, q = side(inner, i)
-        wall(m, q, p, ROOF_Y - 0.2, 19.6, **S)
+        wall(m, q, p, ROOF_Y - 0.2, 19.79, **S)
+    for u0, u1 in ((-9.4, -8.7), (8.3, 9.0)):
+        wall(m, (u0, 34.0), (u1, 34.0), ROOF_Y - 0.2, 19.79, **S)
     crown = [(9.0, 34.0), (9.0, 37.5), (-9.4, 37.5), (-9.4, 34.0)]
     course(m, crown, [(0, 0), (0.12, 0.02), (0.12, 0.20), (0.0, 0.24)], 19.55, **P)
     lid(m, shapely.Polygon(rect(-9.4, 34.0, 9.0, 37.5)).difference(shapely.Polygon(rect(-8.7, 33.0, 8.3, 36.8))), 19.79, **P)
@@ -323,8 +316,8 @@ def corner(m, f, line, low=-2.1):
     """Plain stretch of wall between two porches, round one corner of the building."""
     skirt(m, line, low + FOOT, ORDER, 0.12, **W)
     skirt(m, line, ORDER, HEAD, **S)
-    course(m, line, [(0.12, 0), (0.24, 0.05), (0.24, 0.28), (0.10, 0.42)], 2.0, **W)
-    course(m, line, [(0.12, -0.4), (0.26, -0.34), (0.26, -0.12), (0.0, 0.0)], ORDER, **W)
+    course(m, line, BELT, 2.0, **W)
+    course(m, line, LEDGE, ORDER, **W)
     beam_and_cornice(m, line)
     for a, c in zip(line, line[1:]):
         dentils(f, a, c, HEAD + 1.42, d=0.22, **P)
@@ -342,10 +335,10 @@ def court(m, f, g):
         wall(m, p, q, y0, 0.2, color=BRICK_C, mat=BRICK, ao=0.62)
         wall(m, p, q, 0.2, 14.3, part=g["yard"] if n > 3 else 0, cols=cols, rows=3, margin=max(0, (n - cols * 3.3) / 2) if n > 3 else 0, color=BRICK_C, mat=BRICK, ao=0.78)
         wall(m, p, q, 14.3, ROOF_Y + 0.35, color=BRICK_C, mat=BRICK)
-        wall(m, q, p, ROOF_Y - 0.1, ROOF_Y + 0.35, color=(214, 214, 208), out=0.0)
+        wall(m, q, p, ROOF_Y - 0.1, ROOF_Y + 0.47, color=(214, 214, 208))
         for y in (4.6, 9.3, 14.3):
             rails(f, p, q, [y], 0.22, 0.08, color=(222, 212, 186), mat=STONE, ao=0.8)
-        rails(m, p, q, [ROOF_Y + 0.35], 0.12, 0.30, back=0.05, color=(222, 220, 212))
+        rails(m, p, q, [ROOF_Y + 0.35], 0.12, 0.30, color=(222, 220, 212))
     low = hole.difference(garden)
     lid(m, low, 2.2, color=(168, 166, 160))
     ring = np.asarray(shapely.geometry.polygon.orient(garden).exterior.coords)[:-1]
@@ -363,17 +356,14 @@ def roofs(m, f, hole):
     ring = [(-w, SOUTH), (w, SOUTH), (w, NORTH), (-w, NORTH)]
     outer = shapely.Polygon(ring).buffer(-0.62, join_style="mitre")
     lid(m, outer.difference(hole), ROOF_Y, color=ROOF)
+    skirt(m, [(0, SOUTH), *ring[1:], ring[0], (0, SOUTH)], EAVE - 0.1, PARAPET, 0.14, **S)
     for i in range(4):
         a, c = side(ring, i)
-        wall(m, a, c, EAVE - 0.1, PARAPET, 0.14, **S)
         t, o, n = axes(a, c)
         p, q = np.asarray(a) - o * 0.62 + t * 0.62, np.asarray(c) - o * 0.62 - t * 0.62
         wall(m, q, p, ROOF_Y, PARAPET, color=(198, 198, 190), ao=0.85)
     cap(m, grow(ring, 0.20), PARAPET, 0.90, **P)
     sweep(f, ring, [(0.14, -0.30), (0.22, -0.26), (0.22, 0.0), (0.0, 0.02)], PARAPET, **P)
-    # The cornice slopes up to the foot of the parapet, on all sides between the porches.
-    for u0, v0, u1, v1 in ((-w - 0.75, SOUTH - 0.75, w + 0.75, SOUTH), (w, SOUTH - 0.75, w + 0.75, NORTH + 0.75), (-w - 0.75, NORTH, w + 0.75, NORTH + 0.75), (-w - 0.75, SOUTH - 0.75, -w, NORTH + 0.75)):
-        lid(m, rect(u0, v0, u1, v1), EAVE - 0.01, **P)
     # What stands on the roof.
     blk(m, -9.0, 8.0, -26.0, -22.5, ROOF_Y, 17.95, color=(206, 208, 206))
     lid(m, rect(-8.6, -25.7, 7.6, -22.8), 17.97, color=(122, 136, 142), mat=GLASS)
@@ -423,10 +413,14 @@ def build(m, f):
     e, n0, n1, s0 = HALF, 30.5 - PORCH, 30.5 + PORCH, -28.2 + PORCH
     long_wall(m, f, (-e, n0), (-e, s0), -2.1, 13, g)
     long_wall(m, f, (e, s0), (e, n0), -2.1, 13, g)
-    for a, c in (((e, NORTH), (9.25, NORTH)), ((-9.25, NORTH), (-e, NORTH))):
+    for s, a, c in ((1, (e, NORTH), (9.25, NORTH)), (-1, (-9.25, NORTH), (-e, NORTH))):
         long_wall(m, f, a, c, -2.6, 8, g)
-        beam_and_cornice(m, [a, c])
+        beam_and_cornice(m, [(e, n1), a, c] if s > 0 else [a, c, (-e, n1)])
         dentils(f, a, c, HEAD + 1.42, d=0.22, **P)
+        # A hand's breadth of wall is left between the corner and the porch beside it.
+        turn = [(e, n1), (e, NORTH), (e - 0.05, NORTH)] if s > 0 else [(0.05 - e, NORTH), (-e, NORTH), (-e, n1)]
+        skirt(m, turn, -2.6 + FOOT, ORDER, 0.12, **W)
+        skirt(m, turn[:2] if s > 0 else turn[1:], ORDER, HEAD, **S)
     for a, c in (((-e, n0), (-e, s0)), ((e, s0), (e, n0))):
         beam_and_cornice(m, [a, c])
         dentils(f, a, c, HEAD + 1.42, d=0.22, **P)

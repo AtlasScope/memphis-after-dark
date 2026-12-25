@@ -22,6 +22,7 @@ from scipy import ndimage as nd
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import hall  # noqa: E402
+import quay  # noqa: E402
 from shape import plan  # noqa: E402
 
 # The parks, drawn round what was rebuilt: Tom Lee Park with the slope of Cutbank Bluff, Beale Street Landing, River Garden, Fourth Bluff Park
@@ -34,12 +35,12 @@ PARKS = {
 SHIFT = (0.82, -0.10)  # of the picture against the survey, see trace.py
 CELL = 0.3
 LAWN, ROUGH, ASPHALT, CONCRETE, GRAVEL, PAVERS, LITTER = 1, 2, 9, 10, 11, 12, 3
-CODE = dict(asphalt=ASPHALT, court=ASPHALT, fines=GRAVEL, pebbles=GRAVEL, chips=LITTER, setts=PAVERS, brown=PAVERS, rollin=PAVERS, mat=PAVERS, tan=PAVERS, slate=PAVERS, flags=PAVERS)
+CODE = dict(asphalt=ASPHALT, court=ASPHALT, fines=GRAVEL, pebbles=GRAVEL, broken=GRAVEL, chips=LITTER, setts=PAVERS, brown=PAVERS, rollin=PAVERS, mat=PAVERS, tan=PAVERS, slate=PAVERS, flags=PAVERS)
 
 
 def paving():
     """Every drawn surface with its material, and the floors at Beale Street Landing."""
-    out = [(shapely.union_all([shapely.Polygon(p[0], p[1:]) for p in s["rings"]]).buffer(0), s["material"]) for s in plan()]
+    out = [(shapely.union_all([shapely.Polygon(p[0], p[1:]) for p in s["rings"]]).buffer(0), s["material"]) for s in plan() if s["material"] != "land"]
     return out + [(shapely.Polygon(hall.terrace()).buffer(0), "pale"), *[(shapely.Polygon(c).buffer(0), "pale") for c in hall.cuts()]]
 
 
@@ -89,6 +90,7 @@ def trace():
             narrow = 2 * p.area / p.length < 9 and p.intersection(shore).area > 25
             found["bed" if narrow else "lawn"].append(p)
         found["bed"] += rings(nd.binary_opening(free & ~lawn & (green > 0.0), iterations=2), t, 14)
+    found["lawn"] += [shapely.Polygon(p) for p in quay.GRASS.values()]
     pack = lambda p: [[[round(x, 1), round(y, 1)] for x, y in r.coords[:-1]] for r in (p.exterior, *p.interiors)]
     found["clear"] = shapely.get_parts(clear.simplify(0.25))
     (HERE / "planting.json").write_text(json.dumps({k: [pack(p) for p in v] for k, v in found.items()}, separators=(",", ":")) + "\n")

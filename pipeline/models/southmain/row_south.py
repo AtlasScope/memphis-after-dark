@@ -87,7 +87,7 @@ def m495(p):
     L = f.L
     green = paint(44, 76, 66)
     ground(f, [(1.3, L - 1.3, 3.7, [("g", 1.6), ("e", 1.7), ("g", 1.6)], dict(frame=(44, 76, 66), stall=green, lights=6))], 4.4, wall)
-    f.text("BIRDIE'S", L / 2, 3.86, 0.4, 0.14, "lobster", fine=True, color=(216, 200, 160), mat=PAINT, depth=0.03, light=0.05, prog=WITH_LAMPS)
+    f.text("BIRDIE'S", L / 2, 3.86, 0.4, 0.14, "lobster", fine=True, color=(216, 200, 160), mat=PAINT, depth=0.03, light=0.005, prog=WITH_LAMPS)
     f.blocks([(1.2, L - 1.2, 3.75, 4.35)], 0.1, faces="flrtb", **green)
     # White architrave round all three floors, the window of each floor between light panels.
     f.blocks([(0.8, 1.15, -1.5, 11.6), (L - 1.15, L - 0.8, -1.5, 11.6), (0.8, L - 0.8, 11.6, 12.0)], 0.12, faces="flrtb", **white)
@@ -113,7 +113,7 @@ def ritual(p):
     dark = paint(40, 44, 46)
     ground(f, [(0.6, L - 0.6, 3.4, [("g", 1.6), ("e", 1.6), ("g", 1.6)], dict(frame=(40, 44, 46), stall=dark, lights=6))], 4.3, wall)
     f.awning(0.4, L - 0.4, 3.35, 1.5, 0.7, (52, 56, 54), 0.24)
-    fascia(f, 0.6, L - 0.6, 3.5, 4.15, dark, "RITUAL", paint(222, 214, 196), 0.36, "josefin-sans", glow=0.06)
+    fascia(f, 0.6, L - 0.6, 3.5, 4.15, dark, "RITUAL", paint(222, 214, 196), 0.36, "josefin-sans", glow=0.006)
     holes = [(0.9, L - 0.9, 5.2, 7.5)]
     opened(f, holes, 4.3, 8.4, 0.22, **wall)
     hung(f, holes, -0.22, (198, 192, 178), 4, 2, blinds=0.3)
@@ -133,7 +133,7 @@ def m509(p):
     L = f.L
     red = paint(120, 42, 36)
     ground(f, [(0.6, L - 0.6, 3.4, [("g", 2), ("d", 1.0), ("g", 1.3)], dict(frame=(120, 42, 36), stall=red, lights=7))], 4.3, wall)
-    fascia(f, 0.6, L - 0.6, 3.5, 4.15, red, "MIDTOWN BIKE COMPANY", paint(226, 218, 200), 0.32, "bebas-neue", glow=0.05)
+    fascia(f, 0.6, L - 0.6, 3.5, 4.15, red, "MIDTOWN BIKE COMPANY", paint(226, 218, 200), 0.32, "bebas-neue", glow=0.005)
     holes = [(0.9, L - 0.9, 5.2, 7.4)]
     opened(f, holes, 4.3, 8.4, 0.22, **wall)
     hung(f, holes, -0.22, (198, 192, 178), 5, 2, blinds=0.35)
@@ -154,7 +154,7 @@ def m511(p):
     L = f.L
     plum = paint(88, 30, 40)
     ground(f, [(0.5, L - 0.5, 3.4, [("g", 1.6), ("e", 1.6), ("g", 1.6)], dict(frame=(206, 198, 184), stall=plum, lights=6))], 4.2, wall)
-    fascia(f, 0.5, L - 0.5, 3.5, 4.1, plum, "RED VELVET VINTAGE", paint(230, 214, 186), 0.3, "limelight", glow=0.05)
+    fascia(f, 0.5, L - 0.5, 3.5, 4.1, plum, "RED VELVET VINTAGE", paint(230, 214, 186), 0.3, "limelight", glow=0.005)
     holes = [(0.8, L - 0.8, 5.1, 7.2)]
     opened(f, holes, 4.2, 8.2, 0.22, **wall)
     hung(f, holes, -0.22, (206, 200, 186), 4, 2, blinds=0.3)
@@ -191,7 +191,7 @@ def m517(p):
     f = p.face((0, 0), (7.93, 0))
     L = f.L
     ground(f, [(0.6, L - 0.6, 3.5, [("G", 1.7), ("G", 1.7), ("D", 1.8), ("G", 1.5)], dict(frame=(36, 38, 40), lights=7, transom=0.9))], 4.6, wall)
-    fascia(f, 0.6, L - 0.6, 3.65, 4.4, paint(28, 30, 32), "TREK BICYCLE", paint(222, 218, 210), 0.4, "libre-franklin", weight=700, glow=0.12)
+    fascia(f, 0.6, L - 0.6, 3.65, 4.4, paint(28, 30, 32), "TREK BICYCLE", paint(222, 218, 210), 0.4, "libre-franklin", weight=700, glow=0.012)
     belt(f, 4.6, 0.14, 0.1, trim)
     parapet(f, stepped(L, 6.05, [(0, 0.25), (0.8, 0), (L / 2 - 1.5, 0.45), (L / 2 + 1.5, 0), (L - 0.8, 0.25)]), 4.6, wall, cap=trim)
     frame_of_brick(f, 1.3, L - 1.3, 5.0, 5.7, 0.09, 0.04, **trim)
@@ -409,7 +409,7 @@ def m510(p):
     f = p.face((0, 0), (7.82, 0))
     L = f.L
     ground(f, [(0.6, L - 0.6, 3.5, [("g", 1.7), ("e", 1.7), ("g", 1.7)], dict(frame=(40, 42, 44), stall=white, lights=7))], 4.5, white)
-    fascia(f, 0.9, L - 0.9, 3.65, 4.3, paint(40, 42, 44), "VIBE & DIME", paint(224, 210, 180), 0.36, "righteous", glow=0.08)
+    fascia(f, 0.9, L - 0.9, 3.65, 4.3, paint(40, 42, 44), "VIBE & DIME", paint(224, 210, 180), 0.36, "righteous", glow=0.008)
     holes = spots(3, 1.35, 0, L, 5.6, 7.8, ends=0.9)
     storey(f, 4.5, 8.8, holes, white, frame=(48, 50, 50), sill=trim, head=None)
     for y in (4.75, 8.35, 8.6):
@@ -461,7 +461,7 @@ def wevl(p):
     L = f.L
     frame = (212, 206, 194)
     ground(f, [(0.5, L - 0.5, 3.4, [("g", 1.7), ("e", 1.7), ("g", 1.7)], dict(frame=frame, stall=paint(*frame), lights=7))], 4.3, wall)
-    fascia(f, 0.5, L - 0.5, 3.5, 4.2, paint(212, 206, 194), "WEVL 89.9 FM", paint(166, 40, 38), 0.4, "alfa-slab-one", glow=0.08)
+    fascia(f, 0.5, L - 0.5, 3.5, 4.2, paint(212, 206, 194), "WEVL 89.9 FM", paint(166, 40, 38), 0.4, "alfa-slab-one", glow=0.008)
     holes = [(L / 2 - 1.55, L / 2 + 1.55, 5.3, 7.6)]
     storey(f, 4.3, 8.5, holes, wall, frame=frame, cols=3, sill=None)
     a, b, c, d = holes[0]  # white surround with ears
@@ -483,7 +483,7 @@ def m520(p):
     L = f.L
     black = paint(32, 32, 34)
     ground(f, [(0.7, L - 0.7, 3.4, [("g", 1.7), ("e", 1.6), ("g", 1.7)], dict(frame=(32, 32, 34), stall=black, lights=6))], 4.4, wall)
-    fascia(f, 0.7, L - 0.7, 3.5, 4.2, black, "SOUTH MAIN SUSHI", paint(214, 60, 44), 0.34, "righteous", glow=0.1)
+    fascia(f, 0.7, L - 0.7, 3.5, 4.2, black, "SOUTH MAIN SUSHI", paint(214, 60, 44), 0.34, "righteous", glow=0.01)
     belt(f, 4.4, 0.2, 0.12, white)
     k = np.arange(20)
     f.blocks([(0 if s == 0 else L - (0.55 if i % 2 == 0 else 0.34), (0.55 if i % 2 == 0 else 0.34) if s == 0 else L, 4.6 + i * 0.42, 4.6 + i * 0.42 + 0.36) for i in k for s in (0, 1)], 0.07, faces="flrtb", **white)
@@ -528,7 +528,7 @@ def m524(p):
     dark = dict(frame=(44, 44, 46), stall=paint(44, 44, 46), lights=6, transom=0.9)
     ground(f, [(0.6, 5.3, 3.5, [("g", 1.7), ("e", 1.7), ("g", 1.4)], dark), (5.85, 10.55, 3.5, [("g", 1.6), ("D", 1.7), ("g", 1.6)], dark), (11.1, L - 0.6, 3.5, [("g", 1.4), ("e", 1.7), ("g", 1.7)], dark)], 4.1, wall)
     f.blocks([(0, L, 3.7, 4.6)], 0.12, faces="flrtb", **white)
-    f.text("MEMPHIS ESCAPE ROOMS", L / 2, 3.95, 0.42, 0.13, "bebas-neue", fine=True, color=(130, 34, 34), mat=PAINT, depth=0.03, light=0.05, prog=WITH_LAMPS)
+    f.text("MEMPHIS ESCAPE ROOMS", L / 2, 3.95, 0.42, 0.13, "bebas-neue", fine=True, color=(130, 34, 34), mat=PAINT, depth=0.03, light=0.005, prog=WITH_LAMPS)
     parapet(f, stepped(L, 5.45, [(0, 0.2), (0.6, 0), (5.4, 0.2), (5.8, 0), (10.6, 0.2), (11.0, 0), (L - 0.6, 0.2)]), 4.1, wall, cap=white)
     p.place((0, 0, L, 17.2), 5.8)
 
@@ -561,7 +561,7 @@ def scoops(p):
     pink = paint(196, 128, 126)
     ground(f, [(0.5, L - 0.5, 3.2, [("g", 1.6), ("e", 1.5), ("g", 1.6)], dict(frame=(210, 204, 192), stall=pink, lights=5))], 4.0, wall)
     f.awning(0.4, L - 0.4, 3.2, 1.1, 0.5, (196, 128, 126), 0.2)
-    fascia(f, 0.8, L - 0.8, 3.45, 4.0, paint(214, 208, 196), "SCOOPS PARLOR", paint(150, 60, 66), 0.3, "righteous", glow=0.06)
+    fascia(f, 0.8, L - 0.8, 3.45, 4.0, paint(214, 208, 196), "SCOOPS PARLOR", paint(150, 60, 66), 0.3, "righteous", glow=0.006)
     parapet(f, stepped(L, 5.25, [(0, 0), (L / 2 - 1.1, 0.35), (L / 2 + 1.1, 0)]), 4.0, wall, cap=trim)
     p.place((0, 0, 6.0, 18.5), 5.8)
 
@@ -586,7 +586,7 @@ def double_js(p):
     f = p.face((0, 0), (8.06, 0))
     L = f.L
     ground(f, [(0.6, L - 0.6, 3.6, [("G", 1.5), ("D", 1.8), ("G", 1.5), ("G", 1.5)], dict(frame=(38, 38, 40), transom=0.9, lights=6))], 4.4, wall)
-    fascia(f, 1.0, L - 1.0, 3.75, 4.5, trim, "DOUBLE J SMOKEHOUSE", paint(214, 60, 40), 0.36, "bowlby-one", glow=0.25)
+    fascia(f, 1.0, L - 1.0, 3.75, 4.5, trim, "DOUBLE J SMOKEHOUSE", paint(214, 60, 40), 0.36, "bowlby-one", glow=0.025)
     holes = spots(3, 1.4, 0, L, 5.1, 6.5, ends=0.9)
     storey(f, 4.4, 7.0, holes, wall, frame=(38, 38, 40), sill=trim, use=SHOP)
     parapet(f, level(L, 7.35), 7.0, wall, cap=trim)
@@ -600,7 +600,7 @@ def vault(p):
     f = p.face((0, 0), (6.75, 0))
     L = f.L
     ground(f, [(0.6, L - 0.6, 3.4, [("G", 1.6), ("D", 1.7), ("G", 1.6)], dict(frame=(38, 38, 40), transom=0.8, lights=5))], 4.3, wall)
-    fascia(f, 1.0, L - 1.0, 3.6, 4.2, trim, "THE VAULT", paint(222, 196, 120), 0.36, "limelight", glow=0.2)
+    fascia(f, 1.0, L - 1.0, 3.6, 4.2, trim, "THE VAULT", paint(222, 196, 120), 0.36, "limelight", glow=0.02)
     parapet(f, stepped(L, 5.9, [(0, 0), (0.9, 0.3), (L - 0.9, 0)]), 4.3, wall, cap=trim)
     p.place((0, 0, L, 12.6), 6.4)
 
@@ -732,7 +732,7 @@ def five_spot(p):
     L = f.L
     red = paint(132, 38, 32)
     ground(f, [(0.5, L - 0.5, 3.2, [("g", 1.7), ("d", 1.0), ("g", 1.7)], dict(frame=(132, 38, 32), stall=red, lights=5))], 4.1, wall)
-    fascia(f, 0.5, L - 0.5, 3.35, 4.0, red, "THE FIVE SPOT", paint(226, 210, 170), 0.34, "bowlby-one", glow=0.1)
+    fascia(f, 0.5, L - 0.5, 3.35, 4.0, red, "THE FIVE SPOT", paint(226, 210, 170), 0.34, "bowlby-one", glow=0.01)
     storey(f, 4.1, 8.4, spots(2, 1.0, 0, L, 5.1, 7.0, ends=1.0), wall, sill=trim, head=trim)
     f.studs(f.row(0.4), 0.18, 8.4, 8.65, 0.1, **wall)
     f.wall(0, L, 8.4, 8.75, **wall)
@@ -829,14 +829,30 @@ def m612(p):
 @front("m618", "station")
 def monster_market(p):
     wall, trim = brick(158, 108, 84), stone(196, 188, 172)
-    body(p, wall, back=rear(), skip=("front", "right"))
-    f = p.face((0, 0), (17.48, 0))
+    # One storey along the street with a roof garden on it, the upper floor set back round a light court.
+    E = 17.48
+    low = [(0, 0), (E, 0), (E, 14.6), (11.5, 14.6), (11.5, 10.6), (4.7, 10.6), (4.7, 12.4), (0, 12.4)]
+    high = [(4.7, 10.6), (11.5, 10.6), (11.5, 14.6), (E, 14.6), (E, 31.0), (16.6, 31.0), (16.6, 36.5), (11.5, 36.5), (11.5, 38.0), (4.7, 38.0)]
+    behind = [(4.7, 38.0), (11.5, 38.0), (11.5, 36.5), (16.6, 36.5), (16.6, 31.0), (E, 31.0), (E, 45.64), (0, 45.64), (0, 41.4), (4.7, 41.4)]
+    body(p, wall, back=rear(), skip=("front", "right"), pieces=[(low, 3.8, 0.5), (high, 8.1, 0.16), ((0, 12.4, 4.7, 22.3), 8.15, 0.2), ((0, 25.7, 4.7, 41.4), 7.9, 0.16), ((0, 22.3, 0.35, 25.7), 8.1, 0.3), (behind, 3.78, 0.2)], things=False)
+    house(p.b, rect(5.0, 33.5, 11.4, 38.0), 7.9, 9.2, paint(150, 150, 146), (160, 158, 152), 0.08)
+    p.b.box(up((5.0, 14.4), 9.1), (0.5, 2.2, 8.0), skip=("-y",), **wall)
+    unit(p, 13.8, 18.2, 2.2, 2.2, 8.1, 8.7)
+    garden = [p.face((4.7, 10.6), (11.5, 10.6)), p.face((11.5, 14.6), (E, 14.6)), p.face((0, 12.4), (4.7, 12.4)), p.face((11.5, 10.6), (11.5, 14.6))]
+    for k, g in enumerate(garden):
+        glass(g, g.L * 0.18, g.L * 0.82, 3.9, 6.5, 0.02, (4, 4, 2, 2)[k], 1, (44, 48, 48), use=FLATS, blinds=0.3)
+    lid(p.b, rect(5.4, 2.2, 15.6, 10.2), 3.86, **wood(120, 96, 70))
+    for r in ((0.6, 0.9, 3.8, 11.8), (5.0, 0.9, E - 0.6, 1.7), (15.9, 2.4, E - 0.5, 13.6)):
+        p.b.box(up(((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), 4.02), (r[2] - r[0], 0.44, r[3] - r[1]), skip=("-y",), color=(74, 92, 48), mat=PLANTING)
+    f = p.face((0, 0), (E, 0))
     L = f.L
     w = L / 3
     green = paint(74, 118, 66)
     ground(f, [(k * w + 0.55, (k + 1) * w - 0.55, 3.1, b, dict(frame=(54, 58, 56), stall=wall, transom=0.5)) for k, b in enumerate(([("g", 1.6), ("g", 1.6), ("g", 1.6)], [("g", 1.5), ("D", 1.7), ("g", 1.5)], [("g", 1.6), ("e", 1.6), ("g", 1.6)]))], 3.7, wall)
-    fascia(f, w + 0.3, 2 * w - 0.3, 3.2, 4.0, green, "MEMPHIS MONSTER MARKET", paint(226, 220, 196), 0.34, "chango", glow=0.1)
+    fascia(f, w + 0.3, 2 * w - 0.3, 3.2, 4.0, green, "MEMPHIS MONSTER MARKET", paint(226, 220, 196), 0.34, "chango", glow=0.01)
     parapet(f, level(L, 4.6), 3.7, wall, cap=trim)
     f.blocks([(s - 0.3, s + 0.3, -1.5, 5.2) for s in (0.3, w, 2 * w, L - 0.3)], 0.14, -0.32, faces="flrbt", **wall)
-    flanks(p, wall, [((L, 0), (17.5, 38.0))], (1.6, 5.2), 8, 1.5, 1.6, top=8.2)
+    flanks(p, wall, [((E, 0), (E, 14.6))], (1.6,), 4, 1.5, 1.6, top=4.3)
+    flanks(p, wall, [((E, 14.6), (E, 31.0))], (1.6, 5.2), 4, 1.5, 1.6, top=8.26)
+    flanks(p, wall, [((E, 31.0), (E, 45.64))], (1.6,), 3, 1.5, 1.6, top=3.98)
     p.place((0, 0, L, 45.6), 8.4)

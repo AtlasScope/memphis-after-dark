@@ -29,6 +29,16 @@ void main() {
   ivec2 at = ivec2((id & 63) * 4, id >> 6);
   vec4 place = texelFetch(batchingTexture, at, 0), pose = texelFetch(batchingTexture, at + ivec2(1, 0), 0);
   vec3 p = (aPos.xyz - 32768.0) / 400.0;
+  int part = int(aPos.w + 0.5);
+  float slant = 0.0;
+  if ((part & 16) != 0) {
+    // A flag. The less wind there is, the lower it hangs (pitch); waves run along it to the free end (spin).
+    float fly = -p.z, a = fly * 4.4 + p.y * 1.4 - pose.w, b = fly * 8.1 - p.y * 2.2 - pose.w * 1.7 + 1.0, size = 0.085 * min(fly, 1.1);
+    p.x += size * (sin(a) + 0.38 * sin(b));
+    slant = size * (4.4 * cos(a) + 3.1 * cos(b));
+    p.yz = vec2(p.y - fly * sin(pose.x), -fly * cos(pose.x));
+    pose = vec4(0.0, 0.0, pose.z, 0.0);
+  }
   float cs = cos(pose.w), ss = sin(pose.w);
   p.yz = vec2(p.y * cs - p.z * ss, p.y * ss + p.z * cs);
   p *= pose.z;
@@ -48,12 +58,13 @@ void main() {
   n.x += n.x >= 0.0 ? -t : t;
   n.z += n.z >= 0.0 ? -t : t;
   n = normalize(n);
+  n = normalize(n + vec3(0.0, 0.0, n.x * slant));
   n.yz = vec2(n.y * cs - n.z * ss, n.y * ss + n.z * cs);
   vModelN = n;
   n.xy = vec2(n.x * cr + n.y * sr, -n.x * sr + n.y * cr);
   n.yz = vec2(n.y * cp - n.z * sp, n.y * sp + n.z * cp);
   n.xz = vec2(n.x * cy - n.z * sy, n.x * sy + n.z * cy);
-  int part = int(aPos.w + 0.5), slot = part & 15, row = int(look.x + 0.5);
+  int slot = part & 15, row = int(look.x + 0.5);
   vBoard = aCol.rgb * 255.0;
   vColor = slot > 0 ? texelFetch(tPaint, ivec2(slot, row), 0).rgb : aCol.rgb;
   vLetter = texelFetch(tPaint, ivec2(15, row), 0).rgb;

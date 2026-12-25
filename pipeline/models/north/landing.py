@@ -93,15 +93,15 @@ def build(S):
     # Asphalt of the car and coach park, laid again in 2026.
     lot = here([(284, 3840.5), (317, 3840.5), (318.5, 3851), (318.3, 3868), (315.6, 3888), (313, 3910), (311, 3936), (309, 3966), (308, 3990), (304.6, 4001), (301.4, 4010), (299.6, 4030), (300.6, 4044.5), (306, 4046), (313, 4041), (318, 4047), (311, 4062), (306, 4076), (287, 4079), (279, 4058), (277, 4034), (278.4, 4010), (279.6, 3960), (280, 3905), (282.4, 3880), (283, 3862)])
     floor = Drawn(7, box=(230, 3750, 330, 4100))
-    carpet(S.main, lot, floor, S.origin, lift=0.10, rim=(74, 74, 78), color=(74, 74, 78), mat=CONCRETE)
+    carpet(S.main, lot, floor, S.origin, lift=0.20, rim=(74, 74, 78), color=(74, 74, 78), mat=CONCRETE)
     pad = here([(273, 3841), (317, 3841), (313, 3831.5), (307, 3824), (299, 3821.5), (290, 3822.5), (276, 3829)])
-    carpet(S.main, pad, floor, S.origin, lift=0.14, rim=SLAB["color"], **SLAB)
+    carpet(S.main, pad, floor, S.origin, lift=0.24, rim=SLAB["color"], **SLAB)
     top = floor.patch(230, 3750, 330, 4100)
     paved = shapely.union_all([shapely.Polygon(lot), shapely.Polygon(pad)])
     ramp(S, ground, (286, 3836.5), (243, 3771), 6.0, 67.75, 56.2, 4.0, 5, paved)
     ramp(S, ground, (283, 4076), (231, 3989), 5.5, 68.0, 56.2, 34.0, 6, paved)
     paint = {"color": (232, 232, 226), "mat": PAINT}
-    at = lambda e, n: up(S.local([(e, n)])[0], float(top([(e, n)])[0]) + 0.13)
+    at = lambda e, n: up(S.local([(e, n)])[0], float(top([(e, n)])[0]) + 0.23)
     S.on(level(67.7))
     for n in np.arange(3850, 3990, 2.75):  # stalls along both sides
         west = float(np.interp(n, [3840, 3862, 3880, 3905, 3992], [285.2, 284.0, 283.3, 281.0, 280.4]))

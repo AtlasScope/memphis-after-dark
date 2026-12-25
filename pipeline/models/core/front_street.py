@@ -65,7 +65,7 @@ def falls(p):
 def mad60(p):
     """60 Madison: parking behind coloured panels, four office floors in ribbons, and a blank tower with big letters."""
     b, d = p.b, p.d
-    conc, dark = concrete(182, 176, 168), concrete(96, 94, 92)
+    conc, dark = concrete(182, 176, 168), concrete(114, 114, 115)
     u, v = 22.85, 22.7
     top = 37.0
     main = [(-u, -v), (15, -v), (15, 0), (u, 0), (u, v), (-u, v)]
@@ -77,13 +77,20 @@ def mad60(p):
     # River front.
     g = W.lowest(0, W.L)
     W.wall(0, split, g - 1, base, **dark)
-    W.win(1.0, split - 0.6, base, panels, 5, 40, dict(w=0.36, h=2.75, recess=0.05, bar=0.02, frame=(120, 116, 110), glass=(52, 108, 88), mirror=0.15, use=PARKING, level=0.0, blinds=0.0), **paint(158, 112, 110))
-    W.wall(0, 1.0, base, panels, **conc)
-    W.wall(split - 0.6, split, base, panels, **conc)
-    W.blocks([(1.0, split - 0.6, base + 3.04 * k - 0.07, base + 3.04 * k + 0.07) for k in range(6)], 0.08, 0.0, faces="ftb", **conc)
+    # Five floors of corrugated panels: eleven green bands on dusty pink, a line of concrete at every floor.
+    each = (split - 0.7) / 11
+    left = 0.7 + each * np.arange(11)
+    W.wall(0.7, split, base, panels, **paint(152, 126, 134))
+    W.studs(left + each / 2, 1.02, base, panels, 0.02, 0.0, "f", False, **paint(62, 122, 113))
+    W.studs([a + each * q for a in left for q in (0.04, 0.14, 0.24, 0.76, 0.86, 0.96)], 0.05, base, panels, 0.03, 0.0, "flr", **paint(134, 106, 114))
+    W.studs([a + each * q for a in left for q in (0.4, 0.5, 0.6)], 0.05, base, panels, 0.045, 0.02, "flr", **paint(46, 98, 92))
+    W.wall(0, 0.7, base, panels, **conc)
+    W.blocks([(0.7, split, base + 3.04 * k - 0.11, base + 3.04 * k + 0.11) for k in range(6)], 0.1, 0.0, faces="ftb", **conc)
     n = 12
-    ribbon = dict(w=split / n, h=1.5, recess=0.35, mull=(split / n / 2, 0), bar=0.04, frame=(66, 78, 74), glass=(28, 44, 40), mirror=0.35, use=OFFICE, blinds=0.35)
-    W.win(0, split, panels, office, 4, n, ribbon, **conc)
+    ribbon = dict(w=split / n, h=1.5, recess=0.35, mull=(split / n / 2, 0), bar=0.07, frame=(186, 182, 174), glass=(24, 34, 32), mirror=0.3, use=OFFICE, blinds=0.2)
+    W.win(0.9, split, panels, office, 4, n, ribbon | dict(w=(split - 0.9) / n, mull=((split - 0.9) / n / 2, 0)), **conc)
+    W.wall(0, 0.9, panels, office, **conc)
+    W.blocks([(11.3, 11.9, 2.1, 4.4)], 0.12, 0.0, **paint(196, 40, 44))
     W.wall(0, split, office, top + 0.8, **conc)
     for s in (6.0, 16.0):
         W.pane(s, s + 7.0, g + 0.2, base - 0.9, 0.03, (4, 1), bar=0.06, frame=(60, 60, 60), shop=True, level=0.014, color=dark["color"])
@@ -94,9 +101,9 @@ def mad60(p):
     t = T[3]
     white = paint(240, 240, 236)
     for k, ch in enumerate("metro"):
-        letters(t, ch, t.L * 0.42, 38.0 - 3.05 * k, 2.75, white, "montserrat", 0.32, WITH_LAMPS, weight=500, out=0.16, depth=0.12)
+        letters(t, ch, t.L * 0.36, 38.0 - 3.05 * k, 2.75, white, "montserrat", 0.32, WITH_LAMPS, weight=500, out=0.3, depth=0.3)
     for ch, h in (("6", 36.9), ("7", 32.1)):
-        letters(t, ch, t.L * 0.70, h, 3.9, white, "montserrat", 0.32, WITH_LAMPS, weight=400, out=0.16, depth=0.12)
+        letters(t, ch, t.L * 0.68, h, 3.9, white, "montserrat", 0.32, WITH_LAMPS, weight=500, out=0.3, depth=0.3)
     t.win(t.L - 2.2, t.L - 1.0, 6.0, 42.0, 10, 1, dict(w=0.7, h=0.8, recess=0.25, frame=(90, 90, 88), use=OFFICE, level=0.004), out=0.02, **concrete(186, 178, 166))
     roof(b, rect(*tower), 43.4, 44.0, 0.3, (150, 148, 142), conc)
     # Madison side: open decks, offices above them; the east wall is blank coursed concrete with a step in it.
@@ -219,6 +226,7 @@ def metro67(p):
     lid(b, well, 8.0, **matte(140, 138, 132))
     r = rect(-u, -v, u, 0)
     lid(b, r, f3 - 0.1, [well], **matte(150, 148, 142))
+    lid(b, rect(-11, 0, -2, 5), f3 - 0.1, **matte(150, 148, 142))
     for a, c in (((u, -v), (-u, -v)), ((u, 0), (u, -v)), ((-u, -v), (-u, 0))):
         f = p.face(a, c).sub(0, float(np.hypot(*np.subtract(c, a))), 0.35)
         f.wall(0, f.L, f3 - 0.1, low, ao=0.8, **cream)

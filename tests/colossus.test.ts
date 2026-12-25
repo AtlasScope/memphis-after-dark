@@ -1,11 +1,18 @@
 import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { Scene, Vector3, type Mesh } from 'three'
 import { describe, expect, it } from 'vitest'
 import { companyAt, fogBetween, parked, standing, steamAt, STOOD, temporaryTurbines, turbinesAtWork } from '../src/city/colossus'
 import { colossus1, colossus2 } from '../src/city/power'
 import { fromLocal } from '../src/core/time'
+import { LAYER_SHADOW } from '../src/render/Shadows'
+import type { Context } from '../src/world/World'
+import type { Copies } from '../src/world/colossus/Copies'
+import { Fleet } from '../src/world/colossus/Fleet'
 import type { Manifest } from '../src/world/colossus/manifest'
 import { ageAt, radiusAt, rise } from '../src/world/colossus/plumeShape'
 import { along, Way, type Pose } from '../src/world/colossus/ways'
+import { decodeMeshes } from '../src/workers/meshes.decode'
 
 const read = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../public/data/colossus/${name}`, import.meta.url), 'utf8')) as T
 const sites = read<Manifest>('sites.json')
@@ -70,6 +77,62 @@ describe('what stands when at Colossus', () => {
   it('fills the car parks by day', () => {
     expect(parked(day(2026, 9, 15, 12))).toBeGreaterThan(0.85)
     expect(parked(day(2026, 9, 15, 2))).toBeLessThan(0.3)
+  })
+})
+
+describe('the machines', () => {
+  const file = gunzipSync(readFileSync(new URL('../public/data/models/colossus.units.bin', import.meta.url)))
+  const models = new Map(decodeMeshes(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer).map((m) => [m.name, m]))
+
+  it('throw shadows whenever they are drawn as one mesh', () => {
+    const scene = new Scene()
+    const site = sites.sites.find((s) => s.name === 'one')!
+    const fleet = new Fleet(site, sites.groups, sites.units, { quality: { highShadows: true }, engine: { scene } } as unknown as Context)
+    fleet.build(models, true)
+    fleet.build(models, false)
+    const drawn = () => {
+      const names: string[] = []
+      scene.traverseVisible((o) => {
+        if ((o as Mesh).isMesh) names.push(`${o.name}${o.layers.isEnabled(LAYER_SHADOW) ? ' shadow' : ''}`)
+      })
+      return names
+    }
+    expect(drawn()).toEqual([])
+    fleet.show(100, 1, true)
+    expect(drawn()).toEqual(['colossus.one.fleet', 'colossus.one.fleet shadow'])
+    fleet.show(5000, 1, true)
+    expect(drawn()).toEqual(['colossus.one.blocks', 'colossus.one.blocks shadow'])
+  })
+
+  it('are all there from afar, also right after the camera stood among them and when the date changes', () => {
+    const site = sites.sites.find((s) => s.name === 'two')!
+    const fleet = new Fleet(site, sites.groups, sites.units, { quality: { highShadows: true }, engine: { scene: new Scene() } } as unknown as Context)
+    const { bytes } = fleet as unknown as { bytes: Uint8Array }
+    const drawn = () => fleet.members.filter((_, i) => bytes[i * 4]! > 0).length
+    let full = 0
+    const copies = new Map(Object.keys(sites.units).map((u) => [u, { add: () => full++ }])) as unknown as Map<string, Copies>
+    const look = (edge: number, ms: number, dated = false) => {
+      const m = fleet.members[0]!
+      if (fleet.due(edge, dated)) fleet.choose(new Vector3(m.x + edge, m.y + 5, m.z), 1, fleet.phases.map((p) => standing(p, ms)), 1, copies, null, 1)
+    }
+    const today = day(2026, 12, 24)
+    look(5000, today, true)
+    const all = drawn()
+    expect(all).toBeGreaterThan(1500)
+    look(0, today)
+    expect(full).toBeGreaterThan(20)
+    expect(drawn()).toBe(all - full)
+    look(5000, today)
+    expect(drawn()).toBe(all)
+    look(5000, day(2025, 6, 1), true)
+    expect(drawn()).toBeLessThan(all / 2)
+  })
+
+  it('stay within the budget from three kilometres', () => {
+    const size = (name: string) => (models.get(name)?.index.length ?? 0) / 3
+    const far = (site: string) => sites.groups.filter((g) => g.site === site).reduce((n, g) => n + (g.at.length / 4) * (size(`${g.unit}.block`) || size(`${g.unit}.far`)), 0)
+    expect(far('two') + far('south')).toBeLessThan(52000)
+    expect(far('one')).toBeLessThan(16000)
   })
 })
 

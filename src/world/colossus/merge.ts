@@ -1,6 +1,7 @@
 /** Joins plain models of all machines of a site into one mesh, so that the distance costs one draw call. */
-import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Sphere, Vector3, type Camera } from 'three'
 import type { MeshData } from '../../workers/meshes.decode'
+import { View } from './view'
 
 export interface Placed {
   model: MeshData
@@ -13,6 +14,18 @@ export interface Placed {
   /** Linear paint colour for the parts that take one. */
   paint?: readonly [number, number, number]
 }
+
+/** Machines that follow each other in the list, as a piece of the index of the joined mesh, with the box around them. */
+export interface Stretch {
+  from: number
+  to: number
+  lo: Vector3
+  hi: Vector3
+}
+
+const STRETCHES = 48
+/** Metres that a machine may reach from its place in any direction. */
+const REACH = 20
 
 /** Materials that take the paint of the machine: see pipeline/models/colossus/kit.py. */
 const PAINTED = new Set([5, 43, 45, 46])
@@ -47,8 +60,27 @@ function turned(d: MeshData, heading: number): Int8Array {
   return out
 }
 
+const view = new View()
+
+/**
+ * Lets `g` draw only what `camera` can see: from the first stretch in sight to the last, so that it stays one call. Called before
+ * every drawing, because the picture and each shadow map look at another part of the site.
+ */
+export function narrow(g: BufferGeometry, stretches: readonly Stretch[], camera: Camera): void {
+  view.from(camera)
+  let from = Infinity
+  let to = 0
+  for (const s of stretches) {
+    const { lo, hi } = s
+    if (!view.box((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2, (hi.x - lo.x) / 2, (hi.y - lo.y) / 2, (hi.z - lo.z) / 2)) continue
+    from = Math.min(from, s.from)
+    to = s.to
+  }
+  g.setDrawRange(to ? from : 0, to ? to - from : 0)
+}
+
 /** One geometry for `list`; vertex attribute aUnit holds the place in the list, aPos.w the height above the foot. */
-export function merge(list: readonly Placed[]): BufferGeometry {
+export function merge(list: readonly Placed[]): { geometry: BufferGeometry; stretches: Stretch[] } {
   let nv = 0
   let ni = 0
   for (const p of list) {
@@ -63,7 +95,7 @@ export function merge(list: readonly Placed[]): BufferGeometry {
   const unit = new Uint16Array(nv)
   const index = new Uint32Array(ni)
   const known = new Map<string, Int8Array>()
-  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
+  const stretches: Stretch[] = []
   let v = 0
   let w = 0
   list.forEach((p, k) => {
@@ -92,13 +124,17 @@ export function merge(list: readonly Placed[]): BufferGeometry {
       const mat = col[o + 3]
       if (p.paint && PAINTED.has(mat!)) for (let j = 0; j < 3; j++) col[o + j] = toSrgb(p.paint[j]!) * (col[o + j]! / 255)
     }
-    for (const [j, a] of [p.x, p.y, p.z].entries()) {
-      box[j] = Math.min(box[j]!, a - 20)
-      box[j + 3] = Math.max(box[j + 3]!, a + 20)
-    }
     for (let i = 0; i < d.index.length; i++) index[w + i] = d.index[i]! + v
+    let last = stretches.at(-1)
+    if (!last || last.to - last.from >= ni / STRETCHES) {
+      last = { from: w, to: w, lo: new Vector3(Infinity, Infinity, Infinity), hi: new Vector3(-Infinity, -Infinity, -Infinity) }
+      stretches.push(last)
+    }
+    last.lo.min(new Vector3(p.x - REACH, p.y - REACH, p.z - REACH))
+    last.hi.max(new Vector3(p.x + REACH, p.y + REACH, p.z + REACH))
     v += n
     w += d.index.length
+    last.to = w
   })
   const g = new BufferGeometry()
   const a = new BufferAttribute(pos, 4)
@@ -110,8 +146,12 @@ export function merge(list: readonly Placed[]): BufferGeometry {
   g.setAttribute('aUv', new BufferAttribute(uv, 2))
   g.setAttribute('aUnit', new BufferAttribute(unit, 1))
   g.setIndex(new BufferAttribute(index, 1))
-  const lo = new Vector3(box[0], box[1], box[2])
-  const hi = new Vector3(box[3], box[4], box[5])
+  const lo = new Vector3(Infinity, Infinity, Infinity)
+  const hi = new Vector3(-Infinity, -Infinity, -Infinity)
+  for (const t of stretches) {
+    lo.min(t.lo)
+    hi.max(t.hi)
+  }
   g.boundingSphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2 + 30)
-  return g
+  return { geometry: g, stretches }
 }

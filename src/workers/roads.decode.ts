@@ -478,7 +478,9 @@ const face = (o0: number, h0: number, o1: number, h1: number, kind: number, t0: 
 const S = SURFACE
 
 /** Gutter pan, then a kerb 6 inches high and wide. */
-const KERB = [face(-0.42, 0.008, 0, -0.012, S.gutter, -0.42, 0), face(0, -0.012, 0.025, 0, S.kerb, 0, 0.15, 0, 1), face(0.025, 0, 0.17, 0.006, S.kerb, 0.15, 0.3, 1, 1)]
+const KERB = [face(-0.42, 0.004, 0, -0.002, S.gutter, -0.42, 0), face(0, -0.012, 0.025, 0, S.kerb, 0, 0.15, 0, 1), face(0.025, 0, 0.17, 0.006, S.kerb, 0.15, 0.3, 1, 1)]
+/** Round a narrow island between two lanes there is no room for a gutter. */
+const SLIM = KERB.slice(1)
 const WALK = [face(0.17, 0.156, 1.25, 0.19, S.verge, 0, 0.5), face(1.25, 0.19, 2.6, 0.22, S.sidewalk, 0, 1.35), face(2.6, 0.2, 3.9, -0.35, S.apron, 0, 1)]
 const LAWN = [face(0.17, 0.156, 2.2, -0.3, S.apron, 0, 1)]
 const SHOULDER = [face(0, 0, 1.3, -0.4, S.apron, 0, 1)]
@@ -960,7 +962,7 @@ function kerbs(t: StreetTile, pen: Pen, inside: Inside): void {
     for (let k = 0; k < n; k++) rise[k] = t.col['kerb.rise']![first + k]! * (flags & 8 ? 0.04 : 0.01)
     pen.tint(0, 0, 0, 0)
     // Outside downtown the ground is only known every four metres, and the bank begins further back.
-    sweep(pen, l, flags & 8 ? abutment(t.step > 0.02 ? 9 : 2.6) : KERB, rise)
+    sweep(pen, l, flags & 8 ? abutment(t.step > 0.02 ? 9 : 2.6) : flags & 16 ? SLIM : KERB, rise)
   }
 }
 

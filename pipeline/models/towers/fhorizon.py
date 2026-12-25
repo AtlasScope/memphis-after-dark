@@ -27,14 +27,15 @@ def margin(w, n):
 
 
 def shaft(b, fine, s):
-    pane = b.glazing(bay=BAY, storey=S, w=1.40, h=2.40, recess=0.06, bar=0.035, frame=WHITE, glass=PANE, blinds=0.08, use=OFFICE, seed=0.17)
+    # One cell runs from one wide upright to the next: from the river the thin ones must not lighten the dark bands of glass.
+    pane = b.glazing(bay=4 * BAY, storey=S, w=4 * BAY - 0.16, h=2.5, recess=0.06, bar=0.07, mull=(BAY, 0), frame=WHITE, glass=PANE, blinds=0.04, use=OFFICE, seed=0.17)
     white = dict(color=WHITE, mat=PAINT)
     lo, hi = ROW(ROWS - 1) - S / 2, ROW(0) + S / 2
     for side, w in s.faces(U0, V0, U1, V1).items():
         n = COUNT[side]
         m = margin(w, n)
         x = m + np.arange(n + 1) * BAY
-        w.wall(b, m, w.length - m, lo, hi, part=pane, cols=n, rows=ROWS, **white)
+        w.wall(b, m, w.length - m, lo, hi, part=pane, cols=n // 4, rows=ROWS, **white)
         for a, c in ((0, m), (w.length - m, w.length)):
             w.wall(b, a, c, 6.4, 94.8, **white)
         w.wall(b, m, w.length - m, 6.4, lo, **white)
@@ -112,13 +113,13 @@ def base(b, fine, s):
     back = 3.4
     white = dict(color=WHITE, mat=PAINT)
     for side, w in s.faces(U0, V0, U1, V1).items():
-        if side == "S":
-            continue
-        n = COUNT[side]
-        m = margin(w, n)
         i = s.faces(U0 + back, V0 + back, U1 - back, V1 - back)[side]
         i.wall(b, 0, i.length, -3.5, 0.9, color=(136, 134, 130), mat=STONE)
         i.wall(b, 0, i.length, 0.9, 6.4, part=lobby, rows=1, color=(200, 204, 204), mat=PAINT)
+        if side == "S":  # the annex stands before it
+            continue
+        n = COUNT[side]
+        m = margin(w, n)
         foot = {"N": 0.6, "E": -1.2, "W": -0.8}[side]
         w.boxes(b, [(0, w.length, -3.5, foot, -back, -0.4)], skip="B", color=(152, 150, 146), mat=STONE)
         x = np.clip(m + np.arange(0, n + 1, 4) * BAY, 0.47, w.length - 0.47)
@@ -168,6 +169,7 @@ def annex(b, fine, s):
     for u, v in ((18.8, -27.5), (18.6, -33.5), (18.7, -42.0), (18.9, -51.0), (-10.5, -34.0)):
         s.box(fine, u - 0.9, v - 0.7, u + 0.9, v + 0.7, 14.3, 15.3, color=(150, 156, 156), mat=PAINT)
     # Two storeys of glass over the alley.
+    s.face((-28.6, -46.8), (-28.6, -50.2)).wall(b, 0, 3.4, 5.2, 14.0, **white)
     for a, c in (((-28.6, -50.2), (u0, -50.2)), ((u0, -46.8), (-28.6, -46.8))):
         w = s.face(a, c)
         w.wall(b, 0, w.length, 5.5, 13.4, part=upper, cols=6, rows=2, **white)

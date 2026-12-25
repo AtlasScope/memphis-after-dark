@@ -28,6 +28,8 @@ import { Wakes, type WakeSource } from './Wakes'
 import type { Context, Followable, Frame, Pick, System } from './World'
 
 const RAD = Math.PI / 180
+/** Farther away, metres, a flag is only a pixel or two. */
+const FLAGS = 1500
 /** East, north and reach of the bridges, which carry their own navigation lights. */
 const BRIDGES = [
   [-150, 897, 420],
@@ -54,7 +56,7 @@ export class Vessels implements System {
   private extras!: Extras
   private flow!: Flow
   private dredge: Dredge | null = null
-  private asked = new Set<string>()
+  private asked = new Map<string, { wait: number; again: number }>()
   private leaving: { day: string; closed: boolean } | null = null
   private shown: { day: string; closed: boolean } | null = null
   private swap = 1
@@ -90,14 +92,21 @@ export class Vessels implements System {
     return this.river?.levelAt(east, north) ?? G.uWaterLevel.value
   }
 
-  /** Fetches a recorded day once. */
+  /**
+   * Fetches a recorded day. The loader gives up after a second without a connection, so a day that has not come is asked for again,
+   * each time after a longer wait: a slow download must be able to finish.
+   */
   private need(day: string): boolean {
     if (this.traffic.days.has(day)) return true
-    if (!this.asked.has(day)) {
-      this.asked.add(day)
+    const asked = this.asked.get(day)
+    const now = performance.now()
+    if (!asked || now > asked.again) {
+      const wait = asked ? asked.wait * 3 : 15000
+      this.asked.set(day, { wait, again: now + wait })
       const entry = this.traffic.index.days.find((d) => d.day === day)!
       this.ctx.loader.add(`river/${entry.file}`, 1, async (r) => {
-        this.traffic.put(JSON.parse(new TextDecoder().decode(await gunzip(r))) as DayFile)
+        const file = JSON.parse(new TextDecoder().decode(await gunzip(r))) as DayFile
+        if (!this.traffic.days.has(day)) this.traffic.put(file)
       })
     }
     return false
@@ -156,7 +165,7 @@ export class Vessels implements System {
     this.fleet.end()
     this.lamps.end()
     this.lamps.mesh.visible = lit > 0
-    this.flow.update(f.ms, this.afloat, this.stage, (this.river?.speedAt(now) ?? 5) * 0.3048, this.ctx.engine.renderer)
+    this.flow.update(f.ms, f.rate, this.afloat, this.stage, (this.river?.speedAt(now) ?? 5) * 0.3048, this.ctx.engine.renderer)
   }
 
   private sail(choice: Choice, share: number, eye: Vector3, lit: number, seconds: number): void {
@@ -171,6 +180,7 @@ export class Vessels implements System {
       if (fade <= 0) continue
       const speed = Math.hypot(boat.at.ve - boat.at.ce, boat.at.vn - boat.at.cn)
       this.yard.boat(hull, spot, fade, lit, seconds, speed, away < 1500)
+      if (away < FLAGS) this.yard.flag(hull.model, spot, boat.raw.scale, hull.seed, boat.at.ve, boat.at.vn, seconds, fade, lit)
       this.yard.tow(hull, spot, fade * boat.load, lit, away < 420)
       if (lit > 0 && away < 16000) {
         const info = this.fleet.about(hull.model)
@@ -244,6 +254,7 @@ export class Vessels implements System {
   /** What stays in its place: rafts, docks, berthed boats, buoys. */
   private still(eye: Vector3, lit: number, seconds: number): void {
     const { index } = this.traffic
+    const near = (s: Spot) => Math.hypot(s.x - eye.x, s.z - eye.z) < FLAGS
     index.fleets.forEach(([, e, n], k) => {
       const level = this.levelAt(e, n)
       const s = this.yard.raft(k, level, lit, Math.sin(seconds / 47 + k * 1.7) + 0.6 * Math.sin(seconds / 19 + k))
@@ -264,9 +275,13 @@ export class Vessels implements System {
       const paint = this.fleet.paint(k === 1 ? 'belle' : 'queen')
       this.yard.fixed('queen', spot.x, y, spot.z, h, { roll: sway, paint, name: this.names.cell(name.toUpperCase()), seed: hash01(k, 501), lit, fade })
       this.yard.wheel(spot, 1, this.fleet.about(model).marks.wheel!, 0.3 + k, fade)
+      if (near(spot)) this.yard.flag(model, spot, 1, 11 + k, 0, 0, seconds, fade, lit)
       if (lit > 0) floods(this.lamps, spot, 1, this.fleet.about(model), lit * 0.8 * fade)
     })
-    if (!out.has('kankakee')) this.dock('tender', 838, 1575, 50 * RAD, 1, 3, lit, eye)
+    if (!out.has('kankakee')) {
+      const spot = this.dock('tender', 838, 1575, 50 * RAD, 1, 3, lit, eye)
+      if (near(spot)) this.yard.flag(this.fleet.model('tender'), spot, 1, 5, 0, 0, seconds, 1, lit)
+    }
     // Lights on the bank mark the crossings; the ones on the bridges belong to the bridges.
     if (lit > 0)
       index.lights.forEach(([e, n, color, , period], k) => {
@@ -298,11 +313,11 @@ export class Vessels implements System {
     })
   }
 
-  private dock(model: string, e: number, n: number, h: number, scale: number, k: number, lit: number, eye: Vector3): void {
-    const y = this.levelAt(e, n)
-    this.yard.fixed(model, e, y, -n, h, { scale, seed: hash01(k, 301), lit })
-    if (lit > 0 && Math.hypot(e - eye.x, -n - eye.z) < 6000)
-      floods(this.lamps, { x: e, y, z: -n, h, sin: Math.sin(h), cos: Math.cos(h) }, scale, this.fleet.about(this.fleet.model(model)), lit)
+  private dock(model: string, e: number, n: number, h: number, scale: number, k: number, lit: number, eye: Vector3): Spot {
+    const spot: Spot = { x: e, y: this.levelAt(e, n), z: -n, h, sin: Math.sin(h), cos: Math.cos(h) }
+    this.yard.fixed(model, e, spot.y, -n, h, { scale, seed: hash01(k, 301), lit })
+    if (lit > 0 && Math.hypot(e - eye.x, -n - eye.z) < 6000) floods(this.lamps, spot, scale, this.fleet.about(this.fleet.model(model)), lit)
+    return spot
   }
 
   beforePass(_camera: PerspectiveCamera, pass: 'main' | 'reflection'): void {

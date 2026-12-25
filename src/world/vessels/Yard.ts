@@ -1,5 +1,6 @@
 /** Puts boats, tows and moored rafts together from the parts the fleet can draw. */
 import { hash01 } from '../../core/random'
+import { G } from '../../render/globals'
 import { seedOf, type BargeKind, type Boat, type Fix, type RawVessel, type RiverIndex } from '../../sim/river'
 import { buildTow, DEPTH, PITCH, type Barge, type Cargo, type Tow } from '../../sim/tow'
 import type { FleetHead } from '../../workers/fleet.decode'
@@ -151,6 +152,36 @@ export class Yard {
     p.fade = fade
     this.fleet.add(p)
     p.spin = 0
+  }
+
+  /** The national flag, spread by the wind that is felt on board of a boat going east and north at this speed. */
+  flag(model: number, s: Spot, scale: number, seed: number, ve: number, vn: number, seconds: number, fade: number, lit: number): void {
+    const mark = this.fleet.about(model).marks.flag
+    if (!mark) return
+    const right = mark[0]! * scale
+    const ahead = mark[1]! * scale
+    const east = G.uWind.value.x - ve
+    const south = G.uWind.value.y + vn
+    const phase = seed % 97
+    const up = mark[2]! * scale
+    this.fleet.add({
+      model: this.m['flag']!,
+      x: s.x + s.sin * ahead + s.cos * right,
+      y: s.y + up,
+      z: s.z - s.cos * ahead + s.sin * right,
+      heading: Math.atan2(east, -south) + 0.13 * Math.sin(seconds * 0.83 + phase) + 0.07 * Math.sin(seconds * 2.1 + phase * 1.7),
+      pitch: Math.min(0.95, Math.atan(9 / (east * east + south * south + 0.1))),
+      roll: 0,
+      scale: mark[3]! * scale,
+      // Ten rounds of the slower wave are seventeen of the faster one.
+      spin: (seconds * 11 + phase) % (Math.PI * 20),
+      paint: 0,
+      name: -1,
+      seed: 0.5,
+      water: -up,
+      fade,
+      lit,
+    })
   }
 
   /** All barges of a tow. `near` adds the wires at the crossings. */

@@ -29,18 +29,17 @@ NAVD = 56.092  # NAVD88 height of the scene's zero
 BOUNDS = (-1500, -2640, 640, 720)
 
 # Colours, sRGB, evened out from photographs taken in soft light; the renderer supplies light and shade.
-GLULAM = (176, 122, 72)
-CEDAR = (140, 104, 74)
-SILVER_WOOD = (132, 116, 100)
-DECK = (146, 122, 98)
+GLULAM = (134, 91, 55)
+CEDAR = (122, 92, 68)
+SILVER_WOOD = (124, 110, 96)
+DECK = (130, 109, 88)
 LOG = (126, 108, 90)
 STEEL = (44, 50, 58)
 BRONZE = (72, 58, 42)
 GALVANISED = (168, 174, 178)
-PALE = (186, 182, 172)
-SANDSTONE = (166, 133, 97)
+SANDSTONE = (146, 121, 92)
 OXBLOOD = (104, 34, 38)
-RIPRAP = (172, 168, 160)
+RIPRAP = [(150, 147, 140), (128, 125, 118), (142, 134, 120), (112, 108, 102), (162, 158, 149)]  # quarried limestone, no two alike
 
 
 @functools.cache
@@ -111,37 +110,113 @@ def quad(b, p, uv=None, both=False, **kw):
         b.add(p, np.tile(-n / m, (len(p), 1)), [t[::-1] for t in tri], uv=uv, **kw)
 
 
+def toward(b, p, way, uv=None, **kw):
+    """A four-sided face that looks in the direction `way`, whichever way round its corners are given."""
+    p = [np.asarray(q, float) for q in p]
+    if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), way) < 0:
+        p, uv = p[::-1], None if uv is None else list(uv)[::-1]
+        if np.ndim(kw.get("ao")):
+            kw["ao"] = list(kw["ao"])[::-1]
+    quad(b, p, uv=uv, **kw)
+
+
 def plank(b, a, c, w, t, up_=(0, 1, 0), **kw):
     """A board from a to c, w wide and t thick, its grain along it."""
     return b.beam(a, c, w, t, up=up_, caps=True, **kw)
 
 
-def boulder(b, center, size, seed, color=RIPRAP, facets=1, **kw):
-    """A quarried stone: a box with its corners knocked off at random. size: (length, height, width)."""
-    rng = np.random.default_rng(seed)
-    t = np.array([(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float)
-    pts = []
-    for c in t:
-        for k in range(3 if facets else 1):
-            q = c * rng.uniform(0.82, 1.0, 3)
-            if facets:
-                q[k] *= rng.uniform(0.62, 0.9)
-            pts.append(q)
+def lit(color, level):
+    """What to pass as `light` so that a floodlit surface of this colour looks well exposed at night (level 1), or fainter.
+
+    The renderer keeps the luminance and takes only the hue from the colour, so a deep red needs a third of what white needs.
+    370 is the exposure the camera settles at downtown after dark."""
+    c = (np.asarray(color, float) / 255) ** 2.2
+    return level * float(c @ (0.2126, 0.7152, 0.0722)) / (370 * c.max())
+
+
+def weather(b):
+    """Brings all concrete of a mesh down to what stands outdoors: colours read from photographs come out too bright, because
+    cameras lift the ground beside a bright river. Fresh concrete reflects 35 percent at most, old concrete 20 to 25."""
+    def worn(c):
+        c = np.array(c, float)
+        k = c[:, 3] == CONCRETE
+        c[k, :3] *= np.interp(c[k, :3].max(1), [0, 90, 140, 180, 215, 255], [1, 1, 0.94, 0.84, 0.77, 0.72])[:, None]
+        return c
+
+    b.c = [worn(c) for c in b.c]
+    return b
+
+
+def boulder(b, center, size, seed, color=None, facets=1, tilt=0.35, **kw):
+    """A broken stone: the hull of a dozen points on a squarish lump, turned at random. size: (length, height, width);
+    facets=0 makes a simple one of about ten faces for heaps."""
     from scipy.spatial import ConvexHull
 
-    p = np.array(pts) * np.asarray(size) / 2
-    a = rng.uniform(0, 2 * np.pi)
-    p = np.stack([p[:, 0] * np.cos(a) - p[:, 2] * np.sin(a), p[:, 1], p[:, 0] * np.sin(a) + p[:, 2] * np.cos(a)], 1)
+    rng = np.random.default_rng(seed)
+    n = 15 if facets else 9
+    q = rng.normal(size=(n * 3, 3))
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    # Keep points that lie well apart, then push them out towards a box, which is how layered limestone breaks
+    keep = [0]
+    while len(keep) < n:
+        far = np.min(1 - q @ q[keep].T, axis=1)
+        keep.append(int(far.argmax()))
+    q = q[keep]
+    q = q / np.abs(q).max(1, keepdims=True) ** 0.62 * rng.uniform(0.84, 1.0, (n, 1))
+    p = q * np.asarray(size, float) / 2 * 1.06
+    a, t, r = rng.uniform(0, 2 * np.pi), rng.normal(0, tilt / 2), rng.normal(0, tilt / 2)
+    ca, sa, ct, st, cr, sr = np.cos(a), np.sin(a), np.cos(t), np.sin(t), np.cos(r), np.sin(r)
+    p = p @ np.array([[1, 0, 0], [0, ct, st], [0, -st, ct]]) @ np.array([[cr, sr, 0], [-sr, cr, 0], [0, 0, 1]]) @ np.array([[ca, 0, sa], [0, 1, 0], [-sa, 0, ca]])
     h = ConvexHull(p)
-    tint = 1 + rng.uniform(-0.12, 0.1)
-    col = tuple(np.clip(np.array(color) * tint, 0, 255))
+    base = np.array(RIPRAP[rng.integers(len(RIPRAP))] if color is None else color, float)
+    base = base * (1 + rng.uniform(-0.14, 0.10)) * (1, 1 + rng.uniform(-0.02, 0.01), 1 + rng.uniform(-0.06, 0.03))
     for s, eq in zip(h.simplices, h.equations):
-        q = p[s]
-        n = eq[:3]
-        if np.dot(np.cross(q[1] - q[0], q[2] - q[0]), n) < 0:
-            q = q[::-1]
-        b.add(q + np.asarray(center, float), np.tile(n, (3, 1)), [(0, 1, 2)], color=col, mat=STONE, uv=np.abs(q[:, [0, 1]] + q[:, [2, 2]] * 0.5) + 3, **kw)
+        v = p[s]
+        nn = eq[:3]
+        if nn[1] < -0.75:
+            continue
+        if np.dot(np.cross(v[1] - v[0], v[2] - v[0]), nn) < 0:
+            v = v[::-1]
+        # Upward faces are bleached, sides keep some dirt
+        shade = 0.90 + 0.12 * max(nn[1], 0) + rng.uniform(-0.05, 0.05)
+        b.add(v + np.asarray(center, float), np.tile(nn, (3, 1)), [(0, 1, 2)], color=np.clip(base * shade, 0, 255), mat=STONE, uv=np.abs(v[:, [0, 1]] + v[:, [2, 2]] * 0.5) + 3, ao=0.72 + 0.28 * max(nn[1], 0), **kw)
     return b
+
+
+def rubble(b, site, area, per, seed, low=0.13, high=0.34, colors=RIPRAP, lift=0.0):
+    """Small broken stones strewn over a polygon, `per` square metre: each a slanted cap of ten triangles without an underside."""
+    rng = np.random.default_rng(seed)
+    x0, y0, x1, y1 = area.bounds
+    n = rng.poisson((x1 - x0) * (y1 - y0) * per)
+    p = rng.uniform((x0, y0), (x1, y1), (n, 2))
+    p = p[shapely.contains_xy(area, p[:, 0], p[:, 1])]
+    n = len(p)
+    if not n:
+        return b
+    size = low + (high - low) * rng.random(n) ** 1.7
+    a = (np.arange(4) + rng.uniform(-0.3, 0.3, (n, 4))) * np.pi / 2 + rng.uniform(0, np.pi, (n, 1))
+    r = size[:, None] * rng.uniform(0.42, 0.66, (n, 4))
+    way, squash = rng.uniform(0, np.pi, n), rng.uniform(0.55, 0.95, n)
+    x, z = np.cos(a) * r, np.sin(a) * r
+    side = np.stack([np.cos(way), np.sin(way)], 1)
+    along_ = x * side[:, :1] + z * side[:, 1:]
+    x, z = x - along_ * side[:, :1] * (1 - squash[:, None]), z - along_ * side[:, 1:] * (1 - squash[:, None])
+    high_ = (size * rng.uniform(0.34, 0.62, n))[:, None] * rng.uniform(0.72, 1.22, (n, 4))
+    o = np.stack([p[:, 0] - site.e, ground(p) + lift - site.y, site.n - p[:, 1]], 1)[:, None]
+    foot = np.stack([x, np.full_like(x, -0.05), z], 2) + o
+    top = np.stack([x * 0.64, high_, z * 0.64], 2) + rng.uniform(-0.12, 0.12, (n, 1, 3)) * size[:, None, None] * (1, 0, 1) + o
+    tone = np.array(colors, float)[rng.integers(len(colors), size=n)] * rng.uniform(0.84, 1.10, (n, 1))
+    nxt = [1, 2, 3, 0]
+    faces = np.stack([foot[:, nxt], foot, top, top[:, nxt]], 2).reshape(-1, 4, 3)  # four sides of every stone
+    faces = np.concatenate([faces, top[:, ::-1]])
+    tone = np.concatenate([np.repeat(tone, 4, 0) * 0.92, tone * 1.03])
+    nr = np.cross(faces[:, 2] - faces[:, 0], faces[:, 3] - faces[:, 1])
+    nr /= np.maximum(np.linalg.norm(nr, axis=1, keepdims=True), 1e-9)
+    m = len(faces)
+    q = faces.reshape(-1, 3)
+    k = np.arange(m)[:, None] * 4
+    low_ = np.r_[np.tile([0.5, 0.5, 0.95, 0.95], 4 * n), np.ones(4 * n)]
+    return b.add(q, np.repeat(nr, 4, 0), np.concatenate([k + (0, 1, 2), k + (0, 2, 3)]), color=np.repeat(np.clip(tone, 0, 255), 4, 0), mat=STONE, uv=np.abs(q[:, [0, 2]]) % 40 + 3, ao=low_)
 
 
 def block(b, center, size, turn=0.0, seed=0, color=SANDSTONE, mat=STONE, rough=0.03, **kw):
@@ -264,6 +339,28 @@ def cloth(b, g, flip=False, uv=None, **kw):
         nr = -nr
     b.add(v, nr, tri, uv=uv, **kw)
     return b
+
+
+def sprigs(b, p, way, size, colors, seed, spread=0.6):
+    """Foliage close up: one pointed leaf spray at every point p (n, 3), leaning out along `way` (n, 3) and to all sides."""
+    rng = np.random.default_rng(seed)
+    p, way = np.asarray(p, float), np.asarray(way, float)
+    n = len(p)
+    one = lambda v: v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+    d = one(way + rng.normal(0, spread, (n, 3)))
+    side = one(np.cross(d, rng.normal(size=(n, 3))))
+    L = (size * rng.uniform(0.6, 1.35, n))[:, None]
+    face = np.cross(d, side)
+    back = (face * (way + (0, 0.7, 0))).sum(1) < 0  # the visible side looks out or up
+    side[back] *= -1
+    face[back] *= -1
+    w = L * rng.uniform(0.20, 0.34, (n, 1))
+    tip = p + d * L * 0.72 - (0, 1, 0) * L * rng.uniform(0.02, 0.22, (n, 1))
+    v = np.stack([p - d * L * 0.28, p + d * L * 0.16 + side * w, tip, p + d * L * 0.10 - side * w], 1)
+    nr = one(way * 0.7 + face * 0.6 + (0, 0.25, 0))
+    tone = np.array(colors, float)[rng.integers(len(colors), size=n)] * rng.uniform(0.72, 1.28, (n, 1))
+    k = np.arange(n)[:, None] * 4
+    return b.add(v.reshape(-1, 3), np.repeat(nr, 4, 0), np.concatenate([k + (0, 1, 2), k + (0, 2, 3)]), color=np.repeat(np.clip(tone, 0, 255), 4, 0), mat=PLANTING, ao=np.tile([0.45, 0.8, 1.0, 0.8], n))
 
 
 def sift(b, f, below):

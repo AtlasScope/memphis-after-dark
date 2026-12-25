@@ -132,6 +132,12 @@ class Face:
         return Face(self.b, self.d, self.plan(s0, out), self.plan(s1, out), self._low)
 
     # Walls ---------------------------------------------------------------------------------------------------------
+    def rubble(self, h0, h1, holes=(), s0=0.0, s1=None, out=0.0, seed=1, course=0.2, wide=(0.35, 0.9), high=0.1, thin=0.12, fine=True, **look):
+        """The single stones of a rock-faced wall, standing out of it. holes: openings and dressed stone to keep clear."""
+        found = lay_stones(s0, self.L if s1 is None else s1, h0, h1, holes, seed, course, wide, high, thin)
+        rough_stones(self.d if fine else self.b, lambda s, h, o: (self.at(s, h, out + o), self.right, self.away), found, seed, **look)
+        return self
+
     def wall(self, s0, s1, h0, h1, out=0.0, fine=False, **kw):
         """Plain wall; its courses run on from one piece to the next."""
         self.blocks([(s0, s1, h0, h1)], out, faces="f", fine=fine, **kw)
@@ -383,6 +389,130 @@ class Stamp:
 
 
 # Ornaments for Stamp -------------------------------------------------------------------------------------------------
+def lay_stones(s0, s1, h0, h1, holes=(), seed=1, course=0.2, wide=(0.35, 0.9), high=0.1, thin=0.12):
+    """Places (left, right, foot, head) for the stones of a coursed wall.
+
+    high: share that reaches through two courses, thin: share of courses split into two flat stones; both break the
+    evenness that gives a drawn wall away.
+    """
+    rng = np.random.default_rng(seed)
+    rows = max(1, int(round((h1 - h0) / course)))
+    step, found, over = (h1 - h0) / rows, [], []
+    for r in range(rows):
+        free, x = [], s0
+        for a, c in sorted(over):
+            free.append((x, a))
+            x = c
+        free.append((x, s1))
+        over = []
+        for x, end in free:
+            while end - x > 0.04:
+                w = wide[0] + (wide[1] - wide[0]) * rng.random()
+                w = end - x if end - x - w < 0.6 * wide[0] else w
+                two = r + 1 < rows and w < 0.75 * wide[1] and rng.random() < high
+                y = h0 + r * step
+                if two:
+                    over.append((x, x + w))
+                    found.append((x, x + w, y, y + 2 * step))
+                elif rng.random() < thin:
+                    found += [(x, x + w, y, y + step / 2), (x, x + w, y + step / 2, y + step)]
+                else:
+                    found.append((x, x + w, y, y + step))
+                x += w
+    q = np.array(found)
+    if len(holes):
+        gone = shapely.union_all(list(holes))
+        shapely.prepare(gone)
+        hit = shapely.intersects(gone, shapely.box(q[:, 0], q[:, 2], q[:, 1], q[:, 3]))
+        cut = []
+        for x0, x1, y0, y1 in q[hit]:  # what an opening leaves of a stone is again a square one
+            left = max(shapely.get_parts(shapely.box(x0, y0, x1, y1).difference(gone)), key=lambda g: g.area, default=None)
+            if left is None or left.is_empty:
+                continue
+            x0, y0, x1, y1 = left.bounds
+            if left.area < 0.96 * (x1 - x0) * (y1 - y0):
+                a, e, c, f = shapely.box(x0, y0, x1, y1).difference(left).bounds
+                x0, x1, y0, y1 = max(((x0, a, y0, y1), (c, x1, y0, y1), (x0, x1, y0, e), (x0, x1, f, y1)), key=lambda o: (o[1] - o[0]) * (o[3] - o[2]))
+            if x1 - x0 > 0.09 and y1 - y0 > 0.06:
+                cut.append((x0, x1, y0, y1))
+        q = np.concatenate([q[~hit], np.array(cut).reshape(-1, 4)])
+    return q
+
+
+def rough_stones(draw, place, stones, seed=1, lift=(0.015, 0.025, 0.045), inset=(0.012, 0.034), joint=0.007, tints=(0.84, 0.93, 1.0, 1.06, 1.13), color=(200, 200, 200), **kw):
+    """Rock-faced stones: each rises over bevels and leans its own way, so that low sun picks out one after the other.
+
+    place(s, h, out) gives points of the wall with its directions to the right and away from it.
+    """
+    n = len(stones)
+    if not n:
+        return
+    rng, kinds = np.random.default_rng(seed + 1000), 12  # few kinds, because repeated numbers pack well
+    x0, x1, y0, y1 = (np.asarray(stones, float) + [joint, -joint, joint, -joint]).T
+    k = rng.integers(kinds, size=n)
+    c = np.minimum(rng.uniform(*inset, (kinds, 4))[k], 0.3 * np.stack([x1 - x0, x1 - x0, y1 - y0, y1 - y0], 1))
+    lean = rng.uniform(-0.17, 0.17, (kinds, 2))[k]
+    s = np.stack([x0, x1, x1, x0, x0 + c[:, 0], x1 - c[:, 1], x1 - c[:, 1], x0 + c[:, 0]], 1)
+    h = np.stack([y0, y0, y1, y1, y0 + c[:, 2], y0 + c[:, 2], y1 - c[:, 3], y1 - c[:, 3]], 1)
+    o = np.concatenate([np.full((n, 4), -0.02), np.repeat(np.asarray(lift, float)[rng.integers(len(lift), size=n)][:, None], 4, 1)], 1)
+    pos, right, away = place(s, h, o)
+    spread = np.repeat([0.8, 0.2], 4)
+    nn = right * (np.tile([-1, 1, 1, -1], 2) * spread + lean[:, :1])[..., None] + away
+    nn[..., 1] += np.tile([-1, -1, 1, 1], 2) * spread + lean[:, 1:]
+    tone_ = np.asarray(tints, float)[rng.integers(len(tints), size=n)][:, None]
+    rgb = np.clip(np.asarray(color, float) * tone_ ** np.array([1.0, 1.08, 1.3]), 0, 255)  # dark stones are the browner ones
+    # Every stone keeps inside one block of the shared stone pattern: no joints on it, but its own weathering.
+    cell = rng.integers(0, 60, (n, 2))
+    uv = np.stack([cell[:, :1] * 1.2 + 0.6 * (cell[:, 1:] % 2) + 0.08 + np.minimum(s - x0[:, None], 1.0), cell[:, 1:] * 0.6 + 0.08 + np.minimum(h - y0[:, None], 0.45)], -1)
+    quad = np.array([(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+    tri = (np.arange(n)[:, None, None] * 8 + np.concatenate([quad[:, [0, 1, 2]], quad[:, [0, 2, 3]]])[None]).reshape(-1, 3)
+    draw.add(pos.reshape(-1, 3), (nn / np.linalg.norm(nn, axis=-1, keepdims=True)).reshape(-1, 3), tri, color=np.repeat(rgb, 8, 0), uv=uv.reshape(-1, 2), **kw)
+
+
+def rock_face(b, d, look, seed=1, course=0.24, wide=(0.4, 1.0), high=0.15, thin=0.2, least=0.32, **kw):
+    """Rock-faced stones in `d` over every upright plain wall of one look in `b`; openings and dressed parts stay free."""
+    pos, nrm, col = np.concatenate(b.p), np.concatenate(b.n), np.concatenate(b.c)
+    tri = np.concatenate(b.i)
+    tri = tri[(np.abs(nrm[tri][..., 1]) < 0.03).all(1)]
+    q, n = pos[tri][..., :3], nrm[tri].mean(1)
+    n = n / np.linalg.norm(n, axis=1, keepdims=True)
+    ours = ((np.abs(col[tri][..., :3] - np.asarray(look["color"])) < 1).all(2) & (col[tri][..., 3] == look["mat"]) & (pos[tri][..., 3] == 0)).all(1)
+    way = np.round(np.degrees(np.arctan2(n[:, 2], n[:, 0]))).astype(int) % 360
+    depth = (q * n[:, None]).sum(2).mean(1)
+    for a in np.unique(way[ours]):
+        same = way == a
+        away = n[same & ours].mean(0) * [1, 0, 1]
+        away /= np.linalg.norm(away)
+        right = np.array([away[2], 0.0, -away[0]])
+        plan = shapely.polygons(np.stack([q[same] @ right, q[same][..., 1]], -1))
+        far, mine = depth[same], ours[same]
+        level = np.round(far / 0.02).astype(int)
+        for k in np.unique(level[mine]):
+            on = mine & (level == k)
+            wall = shapely.union_all(shapely.buffer(plan[on], 0.004, join_style="mitre"))
+            before = (far > far[on].mean() + 0.004) & (far < far[on].mean() + 0.075)
+            if before.any():
+                wall = wall.difference(shapely.union_all(plan[before]).buffer(0.01))
+            for part in getattr(wall, "geoms", [wall]):
+                if part.buffer(-least / 2).area < 0.25 * part.area or part.area < 0.3:
+                    continue
+                x0, y0, x1, y1 = part.bounds
+                y0 = np.floor(y0 / course) * course
+                holes = [shapely.box(x0 - 1, y0 - 1, x1 + 1, y1 + 1).difference(part)]
+                found = lay_stones(x0, x1, y0, np.ceil(y1 / course) * course, holes, seed, course, wide, high, thin)
+                o, seed = far[on].mean(), seed + 1
+                rough_stones(d, lambda s, h, z, o=o: (s[..., None] * right + h[..., None] * [0, 1, 0] + (o + z)[..., None] * away, right, away), found, seed, **(look | kw))
+
+
+def round_wall(c, r):
+    """Place for rough_stones() on a round wall: s runs along the curve, against the clock from due east."""
+    def place(s, h, o):
+        x, z = np.cos(s / r), np.sin(s / r)
+        away = np.stack([x, 0 * x, -z], -1)
+        return np.stack([c[0] + (r + o) * x, h, -c[1] - (r + o) * z], -1), np.stack([-z, 0 * z, -x], -1), away
+    return place
+
+
 def turned(b, profile, x=0.0, z=0.0, sides=10, a0=0.0, a1=np.pi, flutes=0.0, color=(200, 200, 196), **kw):
     """Something round standing upright; by default only the half in front of a wall. flutes: darkness of every other facet."""
     a = np.linspace(a1, a0, sides + 1)

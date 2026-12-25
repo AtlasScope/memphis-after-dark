@@ -140,14 +140,28 @@ export function open(place: string, ms: number): boolean {
   return within(place, ms, (span) => span)
 }
 
+/** When the street goes home, in hours after midnight. */
+const homeward = (d: Day): number => (d.md === 1224 || d.md === 1225 ? 23 : d.md === 1231 ? 28 : d.weekday > 4 ? 27 : 24)
+
 /**
  * Whether the sign of a house has current, daylight aside. Signs hang on clocks of their own: they burn until the house
- * shuts, and on evenings when it shuts early or stays closed at least until eleven, because the street is an address.
+ * shuts, and where it shuts early or stays closed until the street goes home, because the street is an address.
  */
 export function signed(place: string, ms: number): boolean {
   const h = (HOUSES as Record<string, House>)[place]
   if (!h || h.week === NEVER) return false
-  return within(place, ms, (span) => (span ? [Math.min(span[0], 16), Math.max(span[1], 23)] : [16, 23]))
+  return within(place, ms, (span, d) => (span ? [Math.min(span[0], 16), Math.max(span[1], homeward(d))] : [16, homeward(d)]))
+}
+
+/**
+ * How much light is on in the rooms of a house, 0 to 1. When the last guest has left a lamp stays on at the back; shops
+ * leave their windows lit as long as their sign burns. `luck` (0 to 1) makes one house differ from the next.
+ */
+export function indoors(place: string, ms: number, luck = 0.5): number {
+  const h = (HOUSES as Record<string, House>)[place]
+  if (!h || h.week === NEVER) return 0
+  if (open(place, ms)) return 1
+  return h.trade === 'shop' && signed(place, ms) ? 0.34 + 0.12 * luck : 0.05 + 0.12 * luck
 }
 
 const WEEKDAY: readonly number[] = [0.4, 0.24, 0.26, 0.32, 0.42, 0.84, 1]

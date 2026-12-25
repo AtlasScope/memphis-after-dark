@@ -164,6 +164,12 @@ def cab(m, z0, z1, y, top, nose_z, nose_top, half=1.55, rake=0.42):
     m.lid(across(ring, z1), 1, part=BODY | SKIN, mat=PAINT)
     # Face above the nose, leaning back.
     brow = top - 0.40
+    # What shows of the front wall beside the nose, and the cheeks that close the gap to the leaning face.
+    m.lid(across([(half, y), (half, nose_top + 0.3), (-half, nose_top + 0.3), (-half, y)], z0), -1, part=NOSE | SKIN, mat=PAINT)
+    meet = nose_top + (brow - nose_top) * 0.07 / (rake * 0.35)
+    for s in (-1, 1):
+        v = [(s * (half - 0.02), nose_top, z0 - 0.07), (s * (half - 0.02), nose_top, z0), (s * (half - 0.02), meet, z0)]
+        m.flat(v[::-1] if s > 0 else v, [(0, 1, 2)], part=NOSE | SKIN, mat=PAINT)
     face = [(-half + 0.02, nose_top, z0 - 0.02), (half - 0.02, nose_top, z0 - 0.02), (half - 0.02, brow, z0 + rake * 0.35), (-half + 0.02, brow, z0 + rake * 0.35)]
     m.flat(np.array(face)[[1, 0, 3, 2]] - (0, 0, 0.05), [(0, 1, 2, 3)], part=NOSE | SKIN, mat=PAINT)
     m.flat([(half - 0.02, brow, z0 + rake * 0.35 - 0.05), (-half + 0.02, brow, z0 + rake * 0.35 - 0.05), (-half + 0.55, top, z0 + rake * 0.35), (half - 0.55, top, z0 + rake * 0.35)], [(0, 1, 2, 3)], part=ROOF | SKIN, mat=PAINT)
@@ -252,7 +258,7 @@ def road_engine(name, lod, kind):
         # Cabinets behind the cab, wide on the engineer's side, then the hood of the engine and the radiator.
         m.skin([across(sec(1.30, 4.36, 0.30), cab1), across(sec(1.30, 4.36, 0.30), cab1 + 2.5)], part=BODY | SKIN, mat=PAINT, caps=(False, True), cols={k: dict(part=ROOF | SKIN) for k in (1, 2, 3, 4, 5)})
         a, b, c = cab1 + 2.5, 4.55, end - 0.35
-        m.skin([across(sec(half, hood_top), a), across(sec(half, hood_top), b)], part=BODY | SKIN, mat=PAINT, cols={k: dict(part=ROOF | SKIN) for k in (1, 2, 3, 4, 5)})
+        m.skin([across(sec(half, hood_top), a), across(sec(half, hood_top), b)], part=BODY | SKIN, mat=PAINT, caps=(True, False), cap=dict(part=ROOF | SKIN), cols={k: dict(part=ROOF | SKIN) for k in (1, 2, 3, 4, 5)})
         rad = [(half + 0.02, y), (half + 0.02, 3.02), (1.52, 3.72), (1.52, 4.62), (1.40, 4.72)]
         ring = rad + [(-p, q) for p, q in rad[::-1]]
         m.skin([across(ring, b), across(ring, c)], part=BODY | SKIN, mat=PAINT, caps=(True, True), cols={k: dict(part=ROOF | SKIN) for k in (3, 4, 5)})
@@ -299,7 +305,7 @@ def road_engine(name, lod, kind):
         # Air intake boxes, blower ducts and the sand filler that break the long side.
         for s in (-1, 1):
             m.box((s * (half + 0.16), y + 0.30, 0.6), (0.30, 0.60, 1.3), part=BODY | SKIN, mat=PAINT)
-            m.box((s * (half + 0.10), 3.55, -1.9 if ge else 0.2), (0.22, 0.60, 1.1), part=BODY | SKIN, mat=GRILLE)
+            m.box((s * (half + 0.10), 3.42 if ge else 3.36, -2.9 if ge else -2.7), (0.22, 0.60, 1.1), part=BODY | SKIN, mat=GRILLE)
     board(m, (-0.62, light_y + 0.62, rear + 0.05), 0.55, 0.22, 1)
     board(m, (0.62, light_y + 0.62, rear + 0.05), 0.55, 0.22, 1)
     headlights(m, rear + 0.02, light_y)
@@ -414,7 +420,7 @@ def charger(name, lod):
         v = [(s * half, 2.72, f + 3.15), (s * half, 2.72, f + 3.95), (s * half, 3.62, f + 3.95), (s * half, 3.62, f + 3.35)]
         window(m, v[::-1] if s > 0 else v)
         # The two tall windows of the engine room, lit from inside at night.
-        for p, q in ((0.35, 1.45), (1.60, 3.70)):
+        for p, q in ((1.90, 2.85), (3.00, 5.20)):
             v = np.array([(s * (half + 0.012), 2.08, p), (s * (half + 0.012), 2.08, q), (s * (half + 0.012), 3.62, q), (s * (half + 0.012), 3.62, p)])
             m.flat(v[::-1] if s > 0 else v, [(0, 1, 2, 3)], color=(150, 190, 235), mat=PANE, light=0.10, prog=0)
         lamp(m, (s * 0.56, 2.02, f - 0.02), 0.085, -1)
@@ -422,7 +428,7 @@ def charger(name, lod):
         m.lamps += [["head", s * 0.66, 2.02, f - 0.08, -1], ["ditch", s * 0.66, 1.36, f - 0.08, -1]]
         lamp(m, (s * 0.66, 1.36, f - 0.02), 0.085, -1)
         # Air intakes low on the flank, doors, and the marker lamps at the rear.
-        for p, q in ((-3.6, -1.7), (5.2, 8.6)):
+        for p, q in ((-2.1, -0.4), (5.9, 8.7)):
             m.box((s * (half + 0.005), 3.45, (p + q) / 2), (0.05, 0.95, q - p), skip=("-x" if s > 0 else "+x",), color=(30, 34, 44), mat=GRILLE)
         if lod == 0:
             for p in (f + 4.35, end - 1.1):

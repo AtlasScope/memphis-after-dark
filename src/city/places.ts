@@ -321,6 +321,16 @@ export const PLACES: readonly Place[] = [
     source: { name: 'Mid-South Coliseum (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Mid-South_Coliseum' },
   },
   {
+    id: 'liberty-stadium',
+    name: 'Liberty Stadium',
+    kind: 'farther',
+    line: 'The Liberty Bowl began in Philadelphia in 1959, spent one year indoors in Atlantic City and has been played here since 1965.',
+    view: { from: [7270, -2420, 112], to: [7520, -2650, 38], fov: 46 },
+    stand: [7392, -2560],
+    modelled: true,
+    source: { name: 'Liberty Bowl (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Liberty_Bowl' },
+  },
+  {
     id: 'pink-palace',
     name: 'The Pink Palace',
     kind: 'farther',

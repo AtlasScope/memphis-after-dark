@@ -93,6 +93,7 @@ class Wide(Core):
 
     def plan(self):
         E = self.E
+        sections.steady(E)
         sections.meet(E)
         points = [p for p in self.osm["points"] if p["tags"].get("highway") in ("turning_circle", "turning_loop")]
         discs = [shapely.buffer(p["g"], metres(p["tags"].get("diameter")) or 9.5, quad_segs=5) for p in points]
@@ -240,6 +241,8 @@ class Wide(Core):
             r = CLASSES[self.E[ids[b]]["cls"]][1]
             if r > best.get(a, (-1,))[0]:
                 best[a] = (r, ids[b])
+        x, y = (self.box[0] + self.box[2]) / 2, (self.box[1] + self.box[3]) / 2
+        loose = 0.15 if INNER[0] < x < INNER[2] and INNER[1] < y < INNER[3] else 0.35
         for k, g in enumerate(whole):
             r, i = best.get(k, (0, None))
             col = np.mean(self.tone_at[i], 0) if i in self.tone_at else self.usual
@@ -257,7 +260,7 @@ class Wide(Core):
                 p, fixed = np.roll(p, -s, 0), np.roll(fixed, -s)
                 p, fixed = np.vstack([p, p[:1]]), np.r_[fixed, True]
                 at_ = np.flatnonzero(fixed)
-                keep = np.concatenate([a + thin(p[a:b + 1], np.array([0.15, 0.15]))[:-1] for a, b in zip(at_, at_[1:])])
+                keep = np.concatenate([a + thin(p[a:b + 1], np.array([loose, loose]))[:-1] for a, b in zip(at_, at_[1:])])
                 if len(keep) >= 3:
                     rings.append(p[keep])
             if not rings:

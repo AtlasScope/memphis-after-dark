@@ -11,7 +11,7 @@ import rasterio
 from rasterio.windows import from_bounds
 
 from common import RAW
-from mesh_format import MeshBuilder, save_area, save_replaced
+from mesh_format import LAMP, LIGHTBOX, MATTE, METAL, PAINT, MeshBuilder, save_area, save_replaced
 
 from core.kit import Face, Frame, ccw, grow
 from southmain.kit import rect
@@ -47,15 +47,32 @@ class Terrain:
         return float((q[0, 0] * (1 - g) + q[0, 1] * g) * (1 - f) + (q[1, 0] * (1 - g) + q[1, 1] * g) * f)
 
 
+class Builder(MeshBuilder):
+    """A mesh builder whose signs keep their colour by night.
+
+    The night picture is exposed for the street: in the plain lamp material everything above about 0.01 kcd/m2 turns white.
+    A lamp should do that. A neon tube, a lit letter or an illuminated board must not, so they go into the light-box
+    material, which burns out at a fixed level and keeps the hue.
+    """
+
+    def add(self, pos, nrm, tri, color=(200, 200, 200), mat=MATTE, light=0.0, **kw):
+        if not callable(light) and np.any(light) and (mat in (PAINT, METAL) or mat == LAMP and np.ndim(color) == 1 and np.ptp(color) > 110):
+            mat = LIGHTBOX
+        return super().add(pos, nrm, tri, color=color, mat=mat, light=light, **kw)
+
+    def text(self, *a, mat=PAINT, light=0.0, **kw):
+        return super().text(*a, mat=LIGHTBOX if light and mat in (PAINT, METAL, LAMP) else mat, light=light, **kw)
+
+
 class Plot:
     """One building, or a few that belong together, in its own axes."""
 
     def __init__(self, id, group, terrain, e, n, turn=0.0, ground=0.0):
         self.id, self.group, self.terrain, self.ground = id, group, terrain, ground
-        self.b, self.d = MeshBuilder(id), MeshBuilder(id + "-fine")
+        self.b, self.d = Builder(id), Builder(id + "-fine")
         self.b.ground = self.d.ground = 0.0
         self.frame = Frame(e, n, turn)
-        self.places, self.plans = [], []
+        self.places, self.plans, self.lamps = [], [], []
 
     def low(self, u, v):
         """Height of the ground at a point of the plan, above this plot's own zero."""
@@ -87,6 +104,12 @@ class Plot:
         name, detail = WORDS[id]
         self.places.append({"id": f"sm-{id}", "name": name, "detail": detail, "basis": basis, "ring": [self.frame(*q) for q in r], "base": base + g, "top": top + g})
         self.clear(r)
+
+    def lamp(self, tint, candela, *at):
+        """Lamps that are seen as points from any distance, at (u, height, -v) of this plot. tint: a name in TINT of src/render/Lights.ts."""
+        for u, h, w in at:
+            e, n = self.frame(u, -w)
+            self.lamps.append(((tint, candela), [round(float(e), 2), round(float(h) + self.ground - NAVD, 2), round(float(n), 2)]))
 
     def clear(self, ring, more=0.6):
         """Takes the city's generic stand-in off this plan."""
@@ -124,5 +147,9 @@ def gather(plots):
 
 
 def publish(plots):
-    save_area("southmain", gather(plots), [q for p in plots for q in p.places], near=FINE_FROM)
+    lamps = {}
+    for p in plots:
+        for kind, at in p.lamps:
+            lamps.setdefault(kind, []).append(at)
+    save_area("southmain", gather(plots), [q for p in plots for q in p.places], near=FINE_FROM, lamps=[{"tint": t, "candela": c, "at": at} for (t, c), at in lamps.items()])
     save_replaced("southmain", [q for p in plots for q in p.plans])

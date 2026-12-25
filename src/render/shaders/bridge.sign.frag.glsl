@@ -7,6 +7,7 @@ uniform float uLampOn;
 in vec3 vWorld;
 in vec3 vNormal;
 in vec2 vUv;
+flat in float vLit;
 out vec4 outColor;
 void main() {
   vec4 sheet = texture(tAtlas, vUv);
@@ -23,6 +24,6 @@ void main() {
   s.translucency = 0.0;
   s.height = 12.0;
   // Lit by the headlights that pass below and by the lamps over the road
-  s.emissive = face ? s.albedo / PI * vec3(1.0, 0.94, 0.84) * 0.055 * uLampOn : vec3(0.0);
+  s.emissive = face ? s.albedo / PI * vec3(1.0, 0.94, 0.84) * 0.055 * uLampOn * vLit : vec3(0.0);
   outColor = vec4(shadeSurface(s, vWorld), 1.0);
 }

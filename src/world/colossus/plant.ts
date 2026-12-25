@@ -40,6 +40,8 @@ export function plantMaterials(ctx: Context, quant: readonly [number, number, nu
   }
   return {
     main: new ShaderMaterial({ glslVersion: GLSL3, vertexShader: vert, fragmentShader: frag, defines: main, uniforms }),
-    cast: new ShaderMaterial({ glslVersion: GLSL3, vertexShader: castVert, fragmentShader: CAST_FRAG, defines, uniforms: place, side: DoubleSide }),
+    // Pushed away from the light by its slope: the wide filter of high quality would otherwise find the roofs in their own shadow
+    // and draw rings on them.
+    cast: new ShaderMaterial({ glslVersion: GLSL3, vertexShader: castVert, fragmentShader: CAST_FRAG, defines, uniforms: place, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 1 }),
   }
 }

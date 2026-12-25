@@ -9,10 +9,10 @@ import shapely
 from classic import turned
 from kit import *
 
-BROWN = (134, 117, 102)
-TAN = (164, 140, 113)
+BROWN = (148, 131, 114)
+TAN = (172, 149, 121)
 STRIPE = (204, 190, 164)
-STEEL = (170, 176, 185)
+STEEL = (192, 202, 210)
 B = dict(color=BROWN, mat=BRICK)
 T = dict(color=TAN, mat=BRICK)
 G = dict(color=STEEL, mat=CLADDING)
@@ -189,9 +189,9 @@ def jail():
     # Exercise yards on the roof, covered with netting on steel beams.
     r = np.asarray(shapely.geometry.polygon.orient(chamfer).exterior.coords)
     for p, q in zip(r[1:], r):
-        wall(m, p, q, 17.7, 25.2, ao=0.6, **B)
+        wall(m, p, q, 17.7, 24.76, ao=0.6, **B)
     lid(m, chamfer, 17.8, color=(150, 146, 140), mat=CONCRETE, ao=0.55)
-    lid(m, chamfer, 24.7, color=(92, 98, 104), mat=LATTICE)
+    lid(m, chamfer, 24.74, color=(92, 98, 104), mat=LATTICE)
     for k in range(7):
         u = -38.5 + 7.6 * k
         m.box((u, 24.75, -25.9), (0.45, 0.5, 21.0), color=(110, 112, 114), mat=PAINT)
@@ -256,7 +256,7 @@ def jail():
     shield = [(65.3, 40.6), (66.0, 41.6), (66.4, 43.2), (66.1, 44.9), (65.0, 46.3), (62.9, 47.2), (59.5, 47.8), (55.0, 48.0), (50.0, 47.6), (46.2, 46.7)]
     for a, c in zip(shield, shield[1:]):
         wall(m, a, c, 1.7, 6.7, **white)
-        wall(m, c, a, 1.7, 6.7, -0.2, ao=0.6, **white)
+        wall(m, c, a, 1.7, 6.7, 0.2, ao=0.6, **white)
     under = [(65.2, 40.6)] + shield + [(46.2, 46.0), (65.2, 46.0)]
     lid(m, under, 6.55, **white)
     soffit(m, under, 1.9, color=(190, 194, 196), ao=0.6)
@@ -273,6 +273,9 @@ def jail():
         inner = g.buffer(-0.4, join_style="mitre")
         lid(m, inner, h - 0.4, color=(152, 128, 112))
         lid(m, g.difference(inner), h, color=(206, 200, 190))
+        r = np.asarray(shapely.geometry.polygon.orient(inner).exterior.coords)
+        for p, q in zip(r[1:], r):
+            wall(m, p, q, h - 0.4, h, color=(190, 184, 174), ao=0.8)
     for u in (264.6, 268.2, 271.8):
         blk(m, u - 1.5 - AT[0], u + 1.5 - AT[0], -12.4 - AT[1], -8.8 - AT[1], 3.4, 7.4, color=(170, 174, 176), mat=PAINT)
     for k in range(4):

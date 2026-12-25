@@ -10,7 +10,7 @@ from .kit import *  # noqa: F403
 Z = lambda h: 88.0 + h - NAVD  # measured heights are kept in metres above 88 m NAVD88
 STONE_ = dict(color=(188, 184, 172), mat=MATTE)
 IRON = dict(color=(26, 26, 28), mat=PAINT)
-RED = dict(color=(112, 34, 30), mat=CORRUGATED)
+RED = dict(color=(104, 44, 39), mat=CORRUGATED)
 WHITE = dict(color=(212, 209, 200), mat=PAINT)
 BOARDS = dict(color=(128, 124, 124), mat=WOOD)
 BRICKS = dict(color=(116, 66, 52), mat=BRICK)

@@ -6,7 +6,7 @@ Zero is 69.3 m above sea level, the ground lies one to two and a half metres abo
 """
 from town import *
 
-RED, PALE, TAN = (118, 66, 56), (182, 150, 118), (190, 152, 108)
+RED, PALE, TAN = (144, 94, 81), (190, 162, 132), (187, 155, 119)
 RUST, STEEL = (126, 58, 48), (108, 128, 158)
 BRICKS = dict(color=RED, mat=BRICK)
 EAST, WEST, DOORS = -7.1, -20.9, -16.9
@@ -48,7 +48,8 @@ def house(m, f):
     stucco = dict(color=TAN, mat=MATTE)
     wall(m, a, c, 6.7, 7.2, **stucco)
     cells(m, a, c, 7.2, 9.5, marks, **stucco)
-    wall(m, a, c, 9.5, 12.2, **stucco)
+    for v0, v1, top in ((-37.1, 0.0, 12.2), (0.0, 19.0, 11.8), (19.0, NORTH, 12.4)):
+        wall(m, (EAST, v0), (EAST, v1), 9.5, top, **stucco)
     rails(m, a, c, [6.62], 0.12, 0.1, color=(92, 60, 52), mat=METAL)
     ribs(f, a, c, [-27.4 + 37.1 + 27.9 * k for k in range(3)], 6.6, 10.1, 0.14, 0.14, color=(48, 46, 46), mat=METAL)
     ribs(f, a, c, [-27.4 + 37.1 + 27.9 * k for k in range(3)], 1.6, 6.6, 0.14, 0.14, color=(214, 214, 210), mat=METAL)
@@ -63,8 +64,10 @@ def house(m, f):
     wall(m, a, c, FOOT, 1.6, **BRICKS)
     wall(m, a, c, 1.6, 5.7, part=doors, cols=6, rows=1, **BRICKS)
     striped(m, f, a, c, 5.7, 11.8, [(6.6, 9.9, [((i + 0.5) * 19 / 3 + d, 2.56, tall) for i in range(3) for d in (-1.28, 1.28)])])
-    striped(m, f, (WEST, 0.0), (DOORS, 0.0), FOOT, 12.2)
-    striped(m, f, (DOORS, 19.0), (WEST, 19.0), FOOT, 12.4)
+    striped(m, f, (DOORS, 0.0), (WEST, 0.0), FOOT, 12.2)
+    striped(m, f, (WEST, 19.0), (DOORS, 19.0), FOOT, 12.4)
+    wall(m, (EAST, 0.0), (DOORS, 0.0), 10.9, 12.2, **BRICKS)
+    wall(m, (DOORS, 19.0), (EAST, 19.0), 10.9, 12.4, **BRICKS)
     striped(m, f, (EAST, NORTH), (WEST, NORTH), FOOT, 12.4, [(6.6, 9.9, [(5.4, 2.56, tall), (8.4, 2.56, tall)])])
     f.text("WILLIAM HUDSON TRANSIT CENTER", *on_wall(a, c, 9.5, 10.5, 0.06), (0, 1, 0), 0.62, font="barlow", weight=600, depth=0.05, curve=2, color=(214, 214, 210), mat=METAL)
     blk(m, -18.9, DOORS, 9.2, 14.8, 4.75, 5.1, color=(212, 210, 204), mat=METAL, skip="")
@@ -85,12 +88,12 @@ def bays(m, f):
     for (u0, h0), (u1, h1) in zip(line, line[1:]):
         m.flat([up((u0, v0), h0), up((u1, v0), h1), up((u1, v1), h1), up((u0, v1), h0)], [(0, 1, 2, 3)], color=STEEL, mat=METAL)
         m.flat([up((u0, v0), h0 - 0.16), up((u1, v0), h1 - 0.16), up((u1, v1), h1 - 0.16), up((u0, v1), h0 - 0.16)], [(3, 2, 1, 0)], color=(96, 84, 78), mat=CORRUGATED, ao=0.75)
-        for v, flip in ((v0, False), (v1, True)):
+        for v in (v0, v1):
             q = [up((u0, v), h0 - 0.4), up((u1, v), h1 - 0.4), up((u1, v), h1), up((u0, v), h0)]
-            m.flat(q, [(3, 2, 1, 0) if flip else (0, 1, 2, 3)], color=RUST, mat=METAL)
-    for u, h, flip in ((-6.2, 10.3, True), (20.7, 8.4, False)):
+            m.flat(q, [(0, 1, 2, 3), (3, 2, 1, 0)], color=RUST, mat=METAL)
+    for u, h in ((-6.2, 10.3), (20.7, 8.4)):
         q = [up((u, v0), h - 0.4), up((u, v1), h - 0.4), up((u, v1), h), up((u, v0), h)]
-        m.flat(q, [(3, 2, 1, 0) if flip else (0, 1, 2, 3)], color=RUST, mat=METAL)
+        m.flat(q, [(0, 1, 2, 3), (3, 2, 1, 0)], color=RUST, mat=METAL)
     height = lambda u: float(np.interp(u, [p[0] for p in line], [p[1] for p in line])) - 0.3
     rust = dict(color=RUST, mat=METAL)
     rows = grid(v0 + 0.9, v1 - 0.9, 6)
@@ -122,7 +125,7 @@ def bays(m, f):
     # Lamps below the trusses, long signs with the bays' letters, and the low roof along the waiting people.
     for v in grid(v0 + 3.4, v1 - 3.4, 8):
         for u in (1.4, 9.4):
-            f.lathe([(0.0, 7.2), (0.2, 7.1), (0.26, 6.85), (0.0, 6.8)], center=up((u, v), 0.0), sides=8, color=(255, 226, 180), mat=LAMP, light=3.2, prog=WITH_LAMPS)
+            f.lathe([(0.0, 6.8), (0.26, 6.85), (0.2, 7.1), (0.0, 7.2)], center=up((u, v), 0.0), sides=8, color=(255, 226, 180), mat=LAMP, light=3.2, prog=WITH_LAMPS)
             f.beam((u, 7.18, -v), (u, 7.75, -v), 0.03, 0.03, caps=False, color=(60, 58, 56), mat=PAINT)
     # The lamps' pools of light on the ground cannot come from the lamps themselves, so the underside glows a little.
     blk(m, EAST, -3.9, v0, v1, 6.75, 7.05, color=RUST, mat=METAL, skip="")
@@ -145,8 +148,12 @@ def platform(m, f):
         for (u0, h0), (u1, h1) in zip(line, line[1:]):
             m.flat([up((u0, lo), h0), up((u1, lo), h1), up((u1, hi), h1), up((u0, hi), h0)], [(0, 1, 2, 3)], **teal)
             m.flat([up((u0, lo), h0 - 0.1), up((u1, lo), h1 - 0.1), up((u1, hi), h1 - 0.1), up((u0, hi), h0 - 0.1)], [(3, 2, 1, 0)], ao=0.7, **white)
-        for v in (lo, hi):
-            sheet(m, Polygon(line + [(u, h - 0.3) for u, h in line[::-1]]).buffer(0), (0, 0, -v), (1, 0, 0), (0, 1, 0), front=0.03, back=-0.03, **white)
+        end = Polygon(line + [(u, h - 0.3) for u, h in line[::-1]]).buffer(0)
+        for v, s in ((lo, 1), (hi, -1), (lo + 0.06, -1), (hi - 0.06, 1)):  # a face to either side
+            sheet(m, shapely.affinity.scale(end, s, 1, origin=(0, 0)), (0, 0, -v), (s, 0, 0), (0, 1, 0), front=0.0, back=None if v in (lo, hi) else -0.06, **white)
+        (u0, h0), (u1, h1) = line[0], line[-1]
+        wall(m, (u0, hi), (u0, lo), h0 - 0.1, h0, **white)
+        wall(m, (u1, lo), (u1, hi), h1 - 0.1, h1, **white)
 
     shell_(nave, v0, a)
     shell_([(u, h + 1.75) for u, h in nave], a, b)
@@ -158,10 +165,12 @@ def platform(m, f):
     for lo, hi, top, n in ((v0, a, 7.25, 3), (a, b, 9.0, 3), (b, v1, 7.25, 3)):
         for p, q in (((-30.2, lo), (-30.2, hi)), ((-36.1, hi), (-36.1, lo))):
             wall(m, p, q, 5.95, top, part=pane, cols=n, rows=1, **white)
+            wall(m, q, p, 5.95, top, 0.03, part=pane, cols=n, rows=1, **white)
     for v, flip in ((a, False), (b, True)):
         for p, q in (((-36.1, v), (-30.2, v)),):
             p, q = (q, p) if flip else (p, q)
             wall(m, p, q, 7.8, 9.1, part=pane, cols=2, rows=1, **white)
+            wall(m, q, p, 7.8, 9.1, 0.03, part=pane, cols=2, rows=1, **white)
     for v in (1.4, 8.0, 14.7, 21.6):
         for u in (-35.9, -30.4):
             m.beam((u, 0.8, -v), (u, 7.2, -v), 0.18, 0.18, **white)

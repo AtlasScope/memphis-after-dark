@@ -176,12 +176,13 @@ void main() {
     cavity = 1.0 - 0.45 * j;
     rough = 0.88;
     if (close > 0.0) {
-      vec4 d = detailLayer(9, en, ex, ey);
+      // The face of a kerb stands upright: seen in plan its grain would run down it in streaks.
+      vec4 d = vKind == 2 ? detailLayer(9, en, ex, ey) : detailLayer(9, vUv, ux, uy);
       albedo *= mix(1.0, 2.0 * d.b, close * 0.7);
       N = normalize(N + vec3(-(d.r - 0.5), 0.0, d.g - 0.5) * 1.2 * close);
       // Gum and drips
       float gum = smoothstep(0.86, 0.9, vnoise(en * 9.0)) * step(0.55, vnoise(en * 0.6));
-      albedo *= 1.0 - 0.28 * gum * close;
+      if (vKind == 2) albedo *= 1.0 - 0.28 * gum * close;
     }
   } else if (vKind == 3 || vKind == 4) {
     vec2 q = turn(-vTone.a * PI * 255.0 / 254.0) * en;

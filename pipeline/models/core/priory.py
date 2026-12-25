@@ -275,6 +275,9 @@ def _side(p, f, at):
     f.sheet(shapely.Polygon([(at(wide), 13.6), (at(L), 13.6), (at(L), crown(L)), (at(wide), crown(wide))]).buffer(0), 0.0, -0.3, **BACK)
     for lo, hi, o in ((1.72, 1.6, 0.07), (0.8, 0.66, 0.1), (0.2, 0.0, 0.12)):
         f.sheet(band(lo, hi), o, 0.0 if lo > 0.3 else -0.34, **TRIM)
+    a, c = sorted((at(wide), at(L)))
+    rim = {at(wide): crown(wide), at(L): crown(L)}
+    quads(f.b, [[f.at(c, 14.8, -0.34), f.at(a, 14.8, -0.34), f.at(a, rim[a], -0.34), f.at(c, rim[c], -0.34)]], **BACK)
     for x in axes:
         f.blocks([(at(x) - 0.26, at(x) + 0.26, crown(x) - 1.42, crown(x) - 0.98)], 0.01, faces="f", fine=True, **SHADE)
     for x in (6.6, 11.25):  # chimneys on the side walls
@@ -293,7 +296,7 @@ def priory(p):
     _loggia(p, S, [(first + step * (k + 0.5), step) for k in range(6)], [(first - 0.52, 1.04), (first + 6 * step + 0.52, 1.04)], 0.0, S.L)
     _side(p, E, lambda x: x)
     _side(p, W, lambda x: W.L - x)
-    N.wall(0, N.L, -1.5, 15.3, **BACK)
+    N.wall(0, N.L, -1.5, 15.3, **BACK).blocks([(0, N.L, 15.2, 15.32)], 0.05, -0.18, faces="ftbi", **TRIM)
     r0 = grow(ccw(ring), -0.3)
     x0, y0, x1, y1 = np.min(r0, 0)[0], np.min(r0, 0)[1], np.max(r0, 0)[0], np.max(r0, 0)[1]
     quads(b, [[up((x0, y0), 16.5), up((x1, y0), 16.5), up((x1, y1), 15.1), up((x0, y1), 15.1)]], **FLAT)
@@ -326,7 +329,7 @@ def priory(p):
     house(b, rect(6.9, 2.9, 8.9, 6.2), 14.0, 16.4, BACK, FLAT["color"], 0.2)
     u0, u1, v0, v1 = -6.3, 22.0, 12.0, 33.0
     S2, E2, N2, W2 = p.faces((u0, v0, u1, v1))
-    for f, n, top, head in ((E2, 6, 10.6, 11.5), (W2, 6, 6.8, 7.2)):
+    for f, n, top, head in ((E2, 6, 10.6, 11.56), (W2, 6, 6.8, 7.2)):
         f.wall(0, f.L, f.lowest(0, f.L) - 1, 0.6, **BACK)
         f.win(0, f.L, 0.6, top, 3 if f is E2 else 2, n, win2, **BACK)
         f.wall(0, f.L, top, head, **BACK)
@@ -336,7 +339,7 @@ def priory(p):
         q, r = sorted((s(1.9), s(u1)))
         f.wall(q, r, foot, 0.6, **BACK)
         f.win(q, r, 0.6, 10.6, 3, 6, win2, **BACK)
-        f.wall(q, r, 10.6, 11.5, **BACK)
+        f.wall(q, r, 10.6, 11.56, **BACK)
         f.sheet(shapely.Polygon([(s(u0), foot), (s(1.9), foot), (s(1.9), 13.2), (s(u0), 7.2)]).buffer(0), 0.0, **BACK)
         f.sheet(shapely.Polygon([(s(1.9), 11.5), (s(4.3), 11.5), (s(1.9), 13.2)]).buffer(0), 0.0, **BACK)
     quads(b, [[up((u0 - 0.2, v1 + 0.1), 7.1), up((u0 - 0.2, v0 - 0.1), 7.1), up((1.9, v0 - 0.1), 13.2), up((1.9, v1 + 0.1), 13.2)], [up((1.9, v1), 13.2), up((1.9, v0), 13.2), up((4.4, v0), 11.2), up((4.4, v1), 11.2)]], **SLATE)

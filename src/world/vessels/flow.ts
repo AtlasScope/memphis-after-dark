@@ -7,16 +7,20 @@ import { fix, type Traffic } from '../../sim/river'
 import type { Afloat } from './Yard'
 
 const COLOR = '#6FB7C9'
+/** Seconds that a trail reaches back, between its points, and that it is laid ahead of the boat at least. */
 const TRAIL = 2400
-const STEP = 80
+const STEP = 20
+const AHEAD = 80
 
 export class Flow {
-  private current = new PathField({ channel: 'river', color: COLOR, width: 1.3, span: 620, speed: 1, steady: 0.2 })
-  private trails = new PathField({ channel: 'river', color: COLOR, width: 3, timed: true, span: TRAIL })
+  private current = new PathField({ channel: 'river', color: COLOR, width: 1.3, span: 620, speed: 1, steady: 0.2, even: true })
+  /** Bright behind the boat and gone at the far end, so that a trail shows which way she runs. */
+  private trails = new PathField({ channel: 'river', color: COLOR, width: 3, timed: true, span: TRAIL / 2.7, steady: 0, even: true })
   private size = new Vector2()
   private drawnStage = NaN
   private drawnAt = NaN
   private drawnFor = ''
+  private ahead = AHEAD
 
   constructor(
     private traffic: Traffic,
@@ -62,7 +66,8 @@ export class Flow {
     this.current.set(paths)
   }
 
-  update(ms: number, afloat: readonly Afloat[], stage: number, speed: number, renderer: WebGLRenderer): void {
+  /** `rate`: scene seconds in a second. */
+  update(ms: number, rate: number, afloat: readonly Afloat[], stage: number, speed: number, renderer: WebGLRenderer): void {
     if (LENS.river.value <= 0) {
       this.current.mesh.visible = this.trails.mesh.visible = false
       return
@@ -77,15 +82,16 @@ export class Flow {
       .map((a) => a.boat.id)
       .sort()
       .join()
-    const age = (ms - this.drawnAt) / 1000
-    if (!(age >= 0 && age < STEP) || key !== this.drawnFor) {
+    if (!(Math.abs(ms - this.drawnAt) / 1000 < this.ahead) || key !== this.drawnFor) {
       this.drawnAt = ms
       this.drawnFor = key
+      // Only what is behind the boat is drawn. In fast time more is laid out ahead, so that a trail lasts about a second.
+      this.ahead = clamp(Math.abs(rate), AHEAD, 900)
       const at = fix()
       this.trails.set(
         moving.map(({ boat, hull }) => {
           const points: number[] = []
-          for (let ago = TRAIL; ago >= -STEP; ago -= STEP) {
+          for (let ago = TRAIL; ago > -this.ahead - STEP; ago -= STEP) {
             this.traffic.place(boat, ago, stage, at, hull.seed)
             points.push(at.e, this.levelAt(at.e, at.n) + 3, at.n, -ago)
           }

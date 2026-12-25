@@ -1,11 +1,11 @@
 /**
- * Every car downtown, second by second, for a window of five minutes.
+ * Every car downtown, second by second.
  *
  * The page must show the same moment again whenever somebody turns the clock back, so nothing may depend on what was shown
- * before. A window is therefore always computed from the same beginning, some minutes before it: everybody who set off
- * earlier, by a timetable that is a function of the time alone, stands where a usual trip would have brought him. By the
- * time the window begins the queues at the lights are what they would be, and neighbouring windows agree on nearly
- * everything they share.
+ * before. Time is therefore cut into blocks of half an hour, and each block is always computed from the same beginning:
+ * everybody who set off earlier, by a timetable that is a function of the time alone, stands where a usual trip would have
+ * brought him, and some minutes of practice form the queues at the lights. Within a block the windows of five minutes
+ * continue each other exactly. Where two blocks meet, one takes over from the other car by car (traffic.seam.ts).
  *
  * Drivers follow Stefan Krauss (Microscopic modeling of traffic flow, 1998): as fast as allowed, but never faster than the
  * speed from which they could still stop behind whoever is in front if that one braked. Junctions follow the usual rules:
@@ -16,10 +16,13 @@ import { hash32 } from '../core/random'
 import { KIND, make } from '../world/traffic/fleet'
 import { SEG, TRAIT, type Streets } from './traffic.streets'
 
-/** Seconds a window lasts, how much is computed before it, and how much beyond its end, for a smooth change to the next. */
+/** Seconds a window lasts, seconds of practice before a block, and how many windows make a block. */
 export const WINDOW = 300
 export const WARM = 240
-export const OVERLAP = 8
+export const BLOCK = 6
+/** Every window has one sample before its beginning and three from its end on, so that curves can be drawn through them. */
+export const BEFORE = 1
+export const SAMPLES = BEFORE + WINDOW + 3
 /** Trips that set off earlier than this before the beginning have arrived. */
 export const EARLIER = 1500
 
@@ -63,17 +66,22 @@ export interface CoreWindow {
   route: Int32Array
   model: Uint8Array
   trailer: Uint8Array
-  /** First second of the trip within the window, counted from `from`. */
+  /** Second of the first sample of each trip, counted from `from`. */
   begin: Int16Array
   /** Samples of trip k: first[k] to first[k + 1], one a second. */
   first: Int32Array
   /** Metres driven along the route, front bumper. */
   metres: Float32Array
-  /** Bit 0: the trip starts within the window, bit 1: it ends there, bit 2: a bus. */
+  /** See `TRIP`. */
   flags: Uint8Array
+  /** Buses that have left lately: trip, and the moment of it as the last and as this block know it, three numbers each. */
+  gone: Float64Array
   /** Milliseconds the computation took. */
   took: number
 }
+
+/** The trip begins or ends within the window; it is a bus; it only takes over from, or hands over to, another block. */
+export const TRIP = { begins: 1, ends: 2, bus: 4, fadesIn: 8, fadesOut: 16 } as const
 
 /** Trips with a timetable: buses. */
 export interface Scripted {
@@ -83,7 +91,14 @@ export interface Scripted {
   starts: number
   /** Metres along the route and the time before which it does not leave, in pairs, with the seconds it stands at least. */
   stops: readonly { at: number; leaves: number; stands: number }[]
+  /** Metres along the route and seconds after the start at which the timetable expects it there, in pairs. */
+  plan: ArrayLike<number>
+  /** An earlier part of the same trip that has to be over, and how many seconds before this one. */
+  after: { id: number; seconds: number } | null
 }
+
+/** Seconds for which a bus that has left downtown is remembered: until then it has made up for its delay. */
+export const REMEMBER = 1500
 
 interface Departure {
   at: number
@@ -102,7 +117,7 @@ const PEAK = 0.15
 const PEAK_BRIDGE = 0.3
 
 /** Everybody who sets off between two moments, in order. */
-export function departures(streets: Streets, d: Demand, from: number, to: number): Departure[] {
+export function departures(streets: Streets, d: Demand, from: number, to: number, scripted: readonly Scripted[] = [], scriptedFrom = from): Departure[] {
   const { routes } = streets
   const out: Departure[] = []
   const at = (list: ArrayLike<number>, t: number): number => {
@@ -156,6 +171,7 @@ export function departures(streets: Streets, d: Demand, from: number, to: number
       }
     }
   }
+  for (const s of scripted) if (s.starts >= scriptedFrom && s.starts < to) out.push({ at: s.starts, route: s.route, id: s.id, kind: KIND.bus, dice: 0.5, script: s })
   out.sort((a, b) => a.at - b.at || a.id - b.id)
   return out
 }
@@ -173,11 +189,26 @@ const FED_UP = 45
 /** Vehicles that can mesh at one ramp. */
 const Z = 16
 
-export interface Options {
-  warm?: number
-  window?: number
-  /** Filled with the reason why each trip waits at the end of the last step, for tests. */
-  why?: Map<number, string>
+/** Everything outside the streets themselves that decides what happens. */
+export interface Surroundings {
+  demand: Demand
+  obstacles: Obstacles
+  scripted: readonly Scripted[]
+}
+
+/** State of the streets at one moment. */
+export interface Snapshot {
+  at: number
+  step: number
+  count: number
+  queue: number
+  vehicles: readonly ArrayLike<number>[]
+  scripts: (Scripted | null)[]
+  streets: readonly ArrayLike<number>[]
+  /** Those who mesh at ramps: ramp, vehicle, link and seconds, four numbers each, for the two last steps. */
+  ramps: readonly number[][]
+  /** Buses that have left, and when. */
+  gone: ReadonlyMap<number, number>
 }
 
 /** The lights of every link for each second of its cycle, and how long red still lasts. */
@@ -225,17 +256,22 @@ function lamps(net: Network, streets: Streets): Lamps {
   return l
 }
 
-/** Computes the window that begins at `from` (seconds since 1970, a whole number). */
-export function simulate(net: Network, streets: Streets, demand: Demand, obstacles: Obstacles, from: number, scripted: readonly Scripted[] = [], o: Options = {}): CoreWindow {
-  const clock = performance.now()
-  const warm = o.warm ?? WARM
-  const span = (o.window ?? WINDOW) + OVERLAP
-  const begin = from - warm
-  const steps = warm + span
-  const list = departures(streets, demand, begin - EARLIER, from + span)
-  for (const s of scripted) if (s.starts >= begin - 3 * EARLIER && s.starts < from + span) list.push({ at: s.starts, route: s.route, id: s.id, kind: KIND.bus, dice: 0.5, script: s })
-  if (scripted.length) list.sort((a, b) => a.at - b.at || a.id - b.id)
-  const n = list.length
+/** Computes windows one after the other. Keeps its memory and its compiled code from window to window. */
+export interface Core {
+  /** Fills the streets as they are at a moment, after some practice. */
+  fill(at: number, world: Surroundings, warm?: number): void
+  /** Goes on from there and writes down where everybody is. Afterwards the state is that of the next window's first sample. */
+  run(world: Surroundings, samples?: number, next?: number): CoreWindow
+  save(): Snapshot
+  load(s: Snapshot): void
+  /** Why each vehicle stands, for tests. */
+  why(world: Surroundings): Map<number, string>
+}
+
+/** More trips than ever are on the way within one window. */
+const MOST = 24576
+
+export function createCore(net: Network, streets: Streets): Core {
   const { rules, routes } = streets
   const { blocks: lanes, length: pieceLength, limit, first: segFirst, segs, traits, to, foes, foe, mine, theirs, zip, zips, gate, gateAt, signal, wait } = rules
   const pieces = pieceLength.length
@@ -243,58 +279,76 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
   const { base, clock: clockOf, cycles, state: lit, red } = lamps(net, streets)
 
   // Vehicles
-  const seg = new Int32Array(n)
-  const last = new Int32Array(n)
-  const piece = new Int32Array(n)
-  const pos = new Float32Array(n) // on the piece
-  const d = new Float64Array(n) // along the route
-  const v = new Float32Array(n)
-  const next = new Float32Array(n)
-  const len = new Float32Array(n)
-  const pull = new Float32Array(n)
-  const pace = new Float32Array(n)
-  const room = new Float32Array(n)
-  const halted = new Uint16Array(n)
-  const refused = new Uint16Array(n) // seconds at a junction although no light was red
-  const wake = new Int32Array(n) // nothing changes for him before this step
-  const ahead = new Int32Array(n).fill(-1)
-  const behind = new Int32Array(n).fill(-1)
-  const state = new Uint8Array(n) // 0 not yet, 1 on the road, 2 gone
-  const model = new Uint8Array(n)
-  const trailer = new Uint8Array(n)
-  const stop = new Int16Array(n) // next stop of a bus
-  const bus = new Uint8Array(n)
-  const stood = new Uint16Array(n)
+  const seg = new Int32Array(MOST)
+  const last = new Int32Array(MOST)
+  const piece = new Int32Array(MOST)
+  const pos = new Float32Array(MOST) // on the piece
+  const d = new Float64Array(MOST) // along the route
+  const v = new Float32Array(MOST)
+  const next = new Float32Array(MOST)
+  const len = new Float32Array(MOST)
+  const pull = new Float32Array(MOST)
+  const pace = new Float32Array(MOST)
+  const room = new Float32Array(MOST)
+  const halted = new Uint16Array(MOST)
+  const refused = new Uint16Array(MOST) // seconds at a junction although no light was red
+  const wake = new Int32Array(MOST) // nothing changes for him before this step
+  const ahead = new Int32Array(MOST)
+  const behind = new Int32Array(MOST)
+  const state = new Uint8Array(MOST) // 0 not yet, 1 on the road, 2 gone
+  const model = new Uint8Array(MOST)
+  const trailer = new Uint8Array(MOST)
+  const routeOf = new Int32Array(MOST)
+  const identity = new Uint32Array(MOST)
+  const starts = new Float64Array(MOST)
+  const bus = new Uint8Array(MOST)
+  const stop = new Int16Array(MOST) // next stop of a bus
+  const stood = new Uint16Array(MOST)
+  let scripts: (Scripted | null)[] = []
+  let gone = new Map<number, number>()
 
   // Streets: who is last on each piece, who left it last and where he was then on his way
-  const back = new Int32Array(pieces).fill(-1)
-  const left = new Int32Array(pieces).fill(-1)
+  const back = new Int32Array(pieces)
+  const left = new Int32Array(pieces)
   const leftAt = new Float64Array(pieces)
-  // Room promised to those who are on their way through a junction, by the lane they go to
+  // Room promised to those who are on their way through a junction, by the block they go to
   const booked = new Float32Array(lanes)
   // Links: how soon somebody comes, written in one step and read in the next; since when somebody waits at a stop sign
   const eta = [new Float32Array(links), new Float32Array(links)] as const
-  const etaAt = [new Int32Array(links).fill(-9), new Int32Array(links).fill(-9)] as const
+  const etaAt = [new Int32Array(links), new Int32Array(links)] as const
   const waits = new Int32Array(links)
-  const waitsAt = new Int32Array(links).fill(-9)
+  const waitsAt = new Int32Array(links)
   // Ramps: who comes, how far away, how soon
   const zipCount = [new Uint8Array(zips), new Uint8Array(zips)] as const
   const zipWho = [new Int32Array(zips * Z), new Int32Array(zips * Z)] as const
   const zipEta = [new Float32Array(zips * Z), new Float32Array(zips * Z)] as const
   const zipLink = [new Int32Array(zips * Z), new Int32Array(zips * Z)] as const
-
-  const tau = TAU * obstacles.headway
-  const bt = BRAKE * tau
-  const soft = SOFT * tau
   const phase = new Int32Array(cycles.length)
-  let now = begin
+  const trait = new Uint8Array(links)
 
-  // Without power every junction is an all-way stop
-  let trait = traits
-  if (obstacles.dark) {
-    trait = Uint8Array.from(traits)
-    for (let k = 0; k < links; k++) if (trait[k]! & TRAIT.signal && obstacles.dark.has(signal[k]!)) trait[k] = (trait[k]! & ~TRAIT.signal) | TRAIT.stop
-  }
+  // Who is on the road, who waits for a place on it
+  const active = new Int32Array(MOST)
+  let count = 0
+  const waiting = new Int32Array(MOST)
+  let queue = 0
+
+  // Samples as they come: who, and how far
+  let cap = 1 << 20
+  let who = new Uint16Array(cap)
+  let far = new Float32Array(cap)
+  let samples = 0
+
+  // The window at hand
+  let now = 0
+  let tau = TAU
+  let bt = BRAKE * TAU
+  let soft = SOFT * TAU
+  let gates: Obstacles['gates'] = new Map()
+  let reasons: Map<number, string> | null = null
+  /** Vehicles below this number are known, the first of them that has not set off yet. */
+  let known = 0
+  let upTo = 0
+  let step = 0
 
   /** 0 red, 1 has to stop first, 2 gives way, 3 goes; plus 8 while the light is yellow. */
   const rankOf = (k: number): number => {
@@ -309,7 +363,7 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
   }
 
   /** Whether the way through the junction is free for vehicle i on link k. */
-  const clear = (i: number, k: number, mineRank: number, distance: number, step: number): boolean => {
+  const clear = (i: number, k: number, mineRank: number, distance: number): boolean => {
     const patience = refused[i]!
     const speed = v[i]!
     const was = (step + 1) & 1
@@ -372,7 +426,7 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
 
   /** Speed at which one can still stop before the rails, if a train is near. */
   const rails = (at: number, here: number, speed: number): number => {
-    const until = obstacles.gates.get(at)
+    const until = gates.get(at)
     if (!until || here < (speed * speed) / 6.4 - 1) return FAR
     for (let q = 0; q < until.length; q += 2) if (now >= until[q]! && now < until[q + 1]!) return -soft + Math.sqrt(soft * soft + 2 * SOFT * Math.max(here, 0))
     return FAR
@@ -404,10 +458,6 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
     if (p >= lanes) booked[to[p - lanes]!]! -= len[i]! + 2.5
   }
 
-  const active: number[] = []
-  const waiting: number[] = []
-  let upTo = 0
-
   /** Lets vehicle i in where he belongs if nobody is in the way. */
   const enter = (i: number, speed: number, least: number): boolean => {
     const p = segs[seg[i]! * SIZE]! | 0
@@ -432,70 +482,23 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
     v[i] = Math.min(speed, Math.max(0, -bt + Math.sqrt(bt * bt + there * there + 2 * BRAKE * gap)))
     state[i] = 1
     enqueue(i, p)
-    active.push(i)
+    active[count++] = i
     return true
   }
 
-  for (let i = 0; i < n; i++) {
-    const p = list[i]!
-    const m = make(p.kind, p.dice)
-    if (p.script) bus[i] = 1
-    model[i] = m.model
-    trailer[i] = m.trailer
-    len[i] = m.length
-    pull[i] = m.pull
-    pace[i] = m.pace * obstacles.speed
-    room[i] = 2 + 1.4 * ((p.id & 255) / 255)
-    last[i] = segFirst[p.route + 1]! - 1
-    let g = segFirst[p.route]!
-    pos[i] = segs[g * SIZE + FROM]!
-    if (p.at < begin) {
-      // Has been on the way for a while: as far as a usual trip gets in that time
-      let t = begin - p.at
-      upTo = i + 1
-      for (; g <= last[i]!; g++) {
-        const q = segs[g * SIZE]! | 0
-        const need = (segs[g * SIZE + TO]! - segs[g * SIZE + FROM]!) / (limit[q]! * Math.min(pace[i]!, 1.1)) + (g < last[i]! && segs[(g + 1) * SIZE]! >= lanes ? wait[segs[(g + 1) * SIZE]! - lanes]! : 0)
-        if (t < need) {
-          pos[i] = segs[g * SIZE + FROM]! + ((segs[g * SIZE + TO]! - segs[g * SIZE + FROM]!) * t) / need
-          break
-        }
-        t -= need
-      }
-      if (g > last[i]!) {
-        state[i] = 2
-        continue
-      }
-      // Buses have served the stops behind them
-      const script = p.script
-      if (script) while (stop[i]! < script.stops.length && script.stops[stop[i]!]!.at < segs[g * SIZE + AT]! + pos[i]! - segs[g * SIZE + FROM]!) stop[i] = stop[i]! + 1
-    }
-    seg[i] = g
-    d[i] = segs[g * SIZE + AT]! + pos[i]! - segs[g * SIZE + FROM]!
-    if (p.at < begin && !enter(i, limit[segs[g * SIZE]!]! * 0.85, 1)) waiting.push(i)
-  }
-
-  // Samples as they come: who, and how far
-  let cap = 1 << 18
-  let who = new Int32Array(cap)
-  let far = new Float32Array(cap)
-  let samples = 0
-  /** Number of samples before each second of the window. */
-  const rounds: number[] = []
-
   /** What everybody does next, from what all see now. */
-  const decide = (step: number): void => {
+  const decide = (): void => {
     const is = step & 1
     const was = is ^ 1
     const etas = eta[is]
     const stamps = etaAt[is]
-    const count = zipCount[is]
+    const counts = zipCount[is]
     const comers = zipWho[is]
     const soon = zipEta[is]
     const ways = zipLink[is]
-    const lastStep = step === steps - 1 ? o.why : undefined
-    count.fill(0)
-    for (let a = 0, all = active.length; a < all; a++) {
+    const lastStep = reasons
+    counts.fill(0)
+    for (let a = 0; a < count; a++) {
       const i = active[a]!
       const speed = v[i]!
       const lead = ahead[i]!
@@ -552,8 +555,8 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
         want = Math.min(want, rails(gate[p0]!, gateAt[p0]! - x, speed))
         coast = false
       }
-      const final = last[i]!
-      while (rem < look && g < final) {
+      const end = last[i]!
+      while (rem < look && g < end) {
         g++
         j += SIZE
         const p = segs[j]! | 0
@@ -569,18 +572,18 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
             let go = true
             if (r === 0) {
               // Right on red after a stop, where nothing comes
-              go = (t & TRAIT.right) > 0 && halted[i]! > 1 && line < 2.5 && clear(i, k, 1, Math.max(line, 0), step)
+              go = (t & TRAIT.right) > 0 && halted[i]! > 1 && line < 2.5 && clear(i, k, 1, Math.max(line, 0))
               if (!go && speed === 0 && line < 2.5 && !(t & TRAIT.right)) wake[i] = step + red[base[k]! + phase[clockOf[k]!]!]!
-            } else if (r === 11) go = line < (speed * speed) / 6 + speed * 0.4 || ((t & TRAIT.left) > 0 && line < 1.5 && clear(i, k, 2, 0, step))
+            } else if (r === 11) go = line < (speed * speed) / 6 + speed * 0.4 || ((t & TRAIT.left) > 0 && line < 1.5 && clear(i, k, 2, 0))
             else if (r === 1) {
               if (line < 2.5 && speed < 0.5) {
                 if (fits(i, g)) {
                   if (waitsAt[k]! < step - 1) waits[k] = step
                   waitsAt[k] = step
-                  go = halted[i]! > 0 && clear(i, k, 1, Math.max(line, 0), step)
+                  go = halted[i]! > 0 && clear(i, k, 1, Math.max(line, 0))
                 } else go = false
               } else go = false
-            } else if (t & TRAIT.foes && line < speed * (r === 3 ? 2.5 : 4) + 8) go = clear(i, k, r, Math.max(line, 0), step)
+            } else if (t & TRAIT.foes && line < speed * (r === 3 ? 2.5 : 4) + 8) go = clear(i, k, r, Math.max(line, 0))
             if (go && r !== 1 && t & 15 && line < speed * 2 + 5) go = fits(i, g)
             if (!go) {
               if (lastStep) reason = `line ${k} rank ${r}${fits(i, g) ? '' : ` full behind ${blocker(i, g)}`}`
@@ -609,12 +612,12 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
                 const after = their + (len[w]! + room[i]!) / Math.max(v[w]!, 1.5) + 0.7
                 if (my < after) want = Math.min(want, Math.max((rem + size) / after, speed - 2.4, 1))
               }
-              const c = count[z]!
+              const c = counts[z]!
               if (c < Z) {
                 comers[o + c] = i
                 soon[o + c] = my
                 ways[o + c] = k
-                count[z] = c + 1
+                counts[z] = c + 1
               }
             }
           }
@@ -651,8 +654,8 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
         }
       }
       // Bus stops
-      if (bus[i] && stop[i]! < list[i]!.script!.stops.length) {
-        const h = list[i]!.script!.stops[stop[i]!]!
+      if (bus[i] && stop[i]! < scripts[i]!.stops.length) {
+        const h = scripts[i]!.stops[stop[i]!]!
         const at = h.at - d[i]!
         if (at < look) {
           if (at < 1.5 && speed < 0.6) {
@@ -679,9 +682,9 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
   }
 
   /** Everybody moves at once. */
-  const move = (keep: boolean): void => {
+  const move = (): void => {
     let kept = 0
-    for (let a = 0, all = active.length; a < all; a++) {
+    for (let a = 0; a < count; a++) {
       const i = active[a]!
       const speed = next[i]!
       v[i] = speed
@@ -702,23 +705,20 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
           enqueue(i, segs[g * SIZE]! | 0)
         }
       }
-      if (keep) {
-        if (samples === cap) grow()
-        who[samples] = i
-        far[samples++] = d[i]!
-      }
-      if (g === last[i] && pos[i]! >= segs[g * SIZE + TO]! - 0.8 && (speed < 0.5 || routes.ends[list[i]!.route]! & 2)) {
+      if (g === last[i] && pos[i]! >= segs[g * SIZE + TO]! - 0.8 && (speed < 0.5 || routes.ends[routeOf[i]!]! & 2)) {
         dequeue(i)
         state[i] = 2
+        // The moment at which its front passed the end of the route
+        if (bus[i]) gone.set(identity[i]!, now + 1 + (segs[g * SIZE + TO]! - pos[i]!) / Math.max(speed, 1))
         continue
       }
       active[kept++] = i
     }
-    active.length = kept
+    count = kept
   }
   const grow = (): void => {
     cap *= 2
-    const w = new Int32Array(cap)
+    const w = new Uint16Array(cap)
     w.set(who)
     who = w
     const f = new Float32Array(cap)
@@ -726,66 +726,282 @@ export function simulate(net: Network, streets: Streets, demand: Demand, obstacl
     far = f
   }
 
-  for (let step = 0; step < steps; step++) {
-    now = begin + step
+  /** One second. */
+  const tick = (): void => {
     for (let c = 0; c < cycles.length; c++) phase[c] = now % cycles[c]!
-    while (upTo < n && list[upTo]!.at < now + 1) waiting.push(upTo++)
-    for (let w = 0; w < waiting.length; w++) {
+    while (upTo < known && starts[upTo]! < now + 1) waiting[queue++] = upTo++
+    let kept = 0
+    for (let w = 0; w < queue; w++) {
       const i = waiting[w]!
+      const before = scripts[i]?.after
+      if (before && !(now >= (gone.get(before.id) ?? FAR * 4) + before.seconds)) {
+        waiting[kept++] = i
+        continue
+      }
       // Those who come from outside arrive at speed, the others pull out of a parking place
-      const gateway = (routes.ends[list[i]!.route]! & 1) > 0 || seg[i]! > segFirst[list[i]!.route]!
-      if (enter(i, gateway ? limit[segs[seg[i]! * SIZE]!]! * pace[i]! : 0, gateway ? 6 : 1)) waiting.splice(w--, 1)
+      const rolling = (routes.ends[routeOf[i]!]! & 1) > 0 || seg[i]! > segFirst[routeOf[i]!]!
+      if (!enter(i, rolling ? limit[segs[seg[i]! * SIZE]! | 0]! * pace[i]! : 0, rolling ? 6 : 1)) waiting[kept++] = i
     }
-    decide(step)
-    if (step >= warm - 1) rounds.push(samples)
-    move(step >= warm - 1)
+    queue = kept
+    decide()
+    move()
+    now++
+    step++
   }
 
-  // Samples in the order of the trips
-  const per = new Int32Array(n)
-  for (let s = 0; s < samples; s++) per[who[s]!]!++
-  const number = new Int32Array(n).fill(-1)
-  let count = 0
-  for (let i = 0; i < n; i++) if (per[i]! > 1) number[i] = count++
-  const out: CoreWindow = {
-    from,
-    count,
-    id: new Uint32Array(count),
-    route: new Int32Array(count),
-    model: new Uint8Array(count),
-    trailer: new Uint8Array(count),
-    begin: new Int16Array(count),
-    first: new Int32Array(count + 1),
-    metres: new Float32Array(samples),
-    flags: new Uint8Array(count),
-    took: 0,
+  /** Prepares for the seconds from now on: the weather, the lights, the rails, and everybody who sets off until then. */
+  const prepare = (world: Surroundings, seconds: number): void => {
+    const { demand, obstacles, scripted } = world
+    tau = TAU * obstacles.headway
+    bt = BRAKE * tau
+    soft = SOFT * tau
+    gates = obstacles.gates
+    trait.set(traits)
+    // Without power every junction is an all-way stop
+    if (obstacles.dark) for (let k = 0; k < links; k++) if (trait[k]! & TRAIT.signal && obstacles.dark.has(signal[k]!)) trait[k] = (trait[k]! & ~TRAIT.signal) | TRAIT.stop
+    add(departures(streets, demand, now, now + seconds, scripted), obstacles)
   }
-  for (let i = 0; i < n; i++) {
-    const k = number[i]!
-    if (k < 0) continue
-    out.first[k + 1] = per[i]!
-    out.id[k] = list[i]!.id
-    out.route[k] = list[i]!.route
-    out.model[k] = model[i]!
-    out.trailer[k] = trailer[i]!
-    out.flags[k] = (state[i] === 2 ? 2 : 0) | (list[i]!.script ? 4 : 0)
-  }
-  for (let k = 0; k < count; k++) out.first[k + 1]! += out.first[k]!
-  const filled = new Int32Array(count)
-  for (let q = 0; q < rounds.length; q++) {
-    const end = q + 1 < rounds.length ? rounds[q + 1]! : samples
-    for (let j = rounds[q]!; j < end; j++) {
-      const k = number[who[j]!]!
-      if (k < 0) continue
-      const c = filled[k]!
-      if (c === 0) {
-        out.begin[k] = q
-        if (q > 0) out.flags[k]! |= 1
+
+  /** Adds trips, wherever they are at this moment. */
+  const add = (list: readonly Departure[], obstacles: Obstacles): void => {
+    for (const p of list) {
+      if (known === MOST - 1) break
+      const i = known
+      const m = make(p.kind, p.dice)
+      const pacing = m.pace * obstacles.speed
+      const end = segFirst[p.route + 1]! - 1
+      let g = segFirst[p.route]!
+      let x = segs[g * SIZE + FROM]!
+      if (p.at < now && p.script) {
+        // The timetable says where a bus is
+        const { plan } = p.script
+        let q = 0
+        while (q + 3 < plan.length && plan[q + 3]! < now - p.at) q += 2
+        if (q + 3 >= plan.length) {
+          gone.set(p.id, p.at + plan[plan.length - 1]!)
+          continue
+        }
+        const f = (now - p.at - plan[q + 1]!) / Math.max(plan[q + 3]! - plan[q + 1]!, 1)
+        const metres = plan[q]! + (plan[q + 2]! - plan[q]!) * Math.max(0, f)
+        while (g < end && segs[(g + 1) * SIZE + AT]! <= metres) g++
+        x = segs[g * SIZE + FROM]! + metres - segs[g * SIZE + AT]!
+      } else if (p.at < now) {
+        // Has been on the way for a while: as far as a usual trip gets in that time
+        let t = now - p.at
+        for (; g <= end; g++) {
+          const j = g * SIZE
+          const size = segs[j + TO]! - segs[j + FROM]!
+          const after = g < end ? segs[j + SIZE]! | 0 : 0
+          const need = size / (limit[segs[j]! | 0]! * Math.min(pacing, 1.1)) + (after >= lanes ? wait[after - lanes]! : 0)
+          if (t < need) {
+            x = segs[j + FROM]! + (size * t) / need
+            break
+          }
+          t -= need
+        }
+        if (g > end) continue
       }
-      out.metres[out.first[k]! + c] = far[j]!
-      filled[k] = c + 1
+      known++
+      starts[i] = p.at
+      identity[i] = p.id
+      routeOf[i] = p.route
+      model[i] = m.model
+      trailer[i] = m.trailer
+      len[i] = m.length
+      pull[i] = m.pull
+      pace[i] = pacing
+      room[i] = 2 + 1.4 * ((p.id & 255) / 255)
+      seg[i] = g
+      last[i] = end
+      pos[i] = x
+      d[i] = segs[g * SIZE + AT]! + x - segs[g * SIZE + FROM]!
+      v[i] = halted[i] = refused[i] = wake[i] = state[i] = stop[i] = stood[i] = 0
+      ahead[i] = behind[i] = -1
+      bus[i] = p.script ? 1 : 0
+      scripts[i] = p.script
+      // Buses have served the stops behind them
+      if (p.script) while (stop[i]! < p.script.stops.length && p.script.stops[stop[i]!]!.at < d[i]!) stop[i] = stop[i]! + 1
+      if (p.at < now) {
+        upTo = known
+        if (!enter(i, limit[segs[g * SIZE]! | 0]! * 0.85, 1)) waiting[queue++] = i
+      }
     }
   }
-  out.took = performance.now() - clock
-  return out
+
+  const vehicles = [seg, last, piece, pos, d, v, len, pull, pace, room, halted, refused, wake, ahead, behind, state, model, trailer, routeOf, identity, starts, bus, stop, stood]
+  const street = [back, left, leftAt, booked, eta[0], eta[1], etaAt[0], etaAt[1], waits, waitsAt]
+
+  /** Forgets those who have arrived, so that the list does not grow from window to window. */
+  const tidy = (): void => {
+    const number = new Int32Array(known + 1).fill(-1)
+    let n = 0
+    for (let i = 0; i < known; i++) if (state[i] !== 2) number[i] = n++
+    const renumber = (a: Int32Array, upto: number): void => {
+      for (let i = 0; i < upto; i++) if (a[i]! >= 0) a[i] = number[a[i]!]!
+    }
+    renumber(ahead, known)
+    renumber(behind, known)
+    renumber(back, pieces)
+    renumber(left, pieces)
+    renumber(active, count)
+    renumber(waiting, queue)
+    // Whoever has arrived becomes somebody who never sets off
+    for (const z of zipWho) for (let i = 0; i < z.length; i++) z[i] = z[i]! < known && number[z[i]!]! >= 0 ? number[z[i]!]! : MOST - 1
+    for (let i = 0; i < known; i++) {
+      const to = number[i]!
+      if (to < 0 || to === i) continue
+      for (const a of vehicles) a[to] = a[i]!
+      scripts[to] = scripts[i]!
+    }
+    known = upTo = n
+    scripts.length = n
+    for (const [id, at] of gone) if (at < now - REMEMBER) gone.delete(id)
+  }
+
+  /** Samples in the order of the trips. */
+  const collect = (from: number, rounds: readonly number[], clock: number): CoreWindow => {
+    const n = known
+    const per = new Int32Array(n)
+    for (let s = 0; s < samples; s++) per[who[s]!]!++
+    const number = new Int32Array(n).fill(-1)
+    let trips = 0
+    for (let i = 0; i < n; i++) if (per[i]! > 1) number[i] = trips++
+    const out: CoreWindow = {
+      from,
+      count: trips,
+      id: new Uint32Array(trips),
+      route: new Int32Array(trips),
+      model: new Uint8Array(trips),
+      trailer: new Uint8Array(trips),
+      begin: new Int16Array(trips),
+      first: new Int32Array(trips + 1),
+      metres: new Float32Array(samples),
+      flags: new Uint8Array(trips),
+      gone: Float64Array.from([...gone].flatMap(([id, at]) => [id, at, at])),
+      took: 0,
+    }
+    for (let i = 0; i < n; i++) {
+      const k = number[i]!
+      if (k < 0) continue
+      out.first[k + 1] = per[i]!
+      out.id[k] = identity[i]!
+      out.route[k] = routeOf[i]!
+      out.model[k] = model[i]!
+      out.trailer[k] = trailer[i]!
+      out.flags[k] = (state[i] === 2 ? TRIP.ends : 0) | (bus[i] ? TRIP.bus : 0)
+    }
+    for (let k = 0; k < trips; k++) out.first[k + 1]! += out.first[k]!
+    const filled = new Int32Array(trips)
+    for (let q = 0; q < rounds.length; q++) {
+      const end = q + 1 < rounds.length ? rounds[q + 1]! : samples
+      for (let j = rounds[q]!; j < end; j++) {
+        const k = number[who[j]!]!
+        if (k < 0) continue
+        const c = filled[k]!
+        if (c === 0) {
+          out.begin[k] = q
+          if (q > 0) out.flags[k]! |= TRIP.begins
+        }
+        out.metres[out.first[k]! + c] = far[j]!
+        filled[k] = c + 1
+      }
+    }
+    out.took = performance.now() - clock
+    return out
+  }
+
+  const save = (): Snapshot => ({
+    at: now,
+    step,
+    count,
+    queue,
+    vehicles: [...vehicles.map((a) => a.slice(0, known)), active.slice(0, count), waiting.slice(0, queue)],
+    scripts: scripts.slice(0, known),
+    gone: new Map(gone),
+    streets: street.map((a) => a.slice()),
+    ramps: zipCount.map((c, s) => {
+      const out: number[] = []
+      for (let z = 0; z < zips; z++) for (let q = z * Z; q < z * Z + c[z]!; q++) out.push(z, zipWho[s as 0]![q]!, zipLink[s as 0]![q]!, zipEta[s as 0]![q]!)
+      return out
+    }),
+  })
+
+  return {
+    fill(at, world, warm = WARM) {
+      now = at - warm
+      step = 0
+      count = queue = known = upTo = 0
+      scripts = []
+      gone = new Map()
+      back.fill(-1)
+      left.fill(-1)
+      booked.fill(0)
+      waitsAt.fill(-9)
+      for (const s of [0, 1] as const) {
+        etaAt[s].fill(-9)
+        zipCount[s].fill(0)
+      }
+      add(departures(streets, world.demand, now - EARLIER, now, world.scripted, now - 3600), world.obstacles)
+      prepare(world, warm)
+      while (now < at) tick()
+    },
+    run(world, amount = SAMPLES, next = WINDOW) {
+      const clock = performance.now()
+      tidy()
+      const from = now
+      prepare(world, next)
+      samples = 0
+      let after: Snapshot | null = null
+      /** Number of samples before each second of the window. */
+      const rounds: number[] = []
+      for (let q = 0; q < amount; q++) {
+        if (q === next) {
+          after = save()
+          prepare(world, amount - next)
+        }
+        rounds.push(samples)
+        if (samples + count > cap) grow()
+        for (let a = 0; a < count; a++) {
+          who[samples] = active[a]!
+          far[samples++] = d[active[a]!]!
+        }
+        if (q < amount - 1 || !after) tick()
+      }
+      const out = collect(from, rounds, clock)
+      if (after) this.load(after)
+      out.took = performance.now() - clock
+      return out
+    },
+    save,
+    load(s) {
+      now = s.at
+      step = s.step
+      count = s.count
+      queue = s.queue
+      known = upTo = s.scripts.length
+      scripts = s.scripts.slice()
+      gone = new Map(s.gone)
+      s.vehicles.forEach((a, i) => (vehicles[i] ?? (i === vehicles.length ? active : waiting)).set(a))
+      s.streets.forEach((a, i) => street[i]!.set(a))
+      s.ramps.forEach((list, i) => {
+        const c = zipCount[i as 0]!
+        c.fill(0)
+        for (let j = 0; j < list.length; j += 4) {
+          const z = list[j]!
+          const q = z * Z + c[z]!++
+          zipWho[i as 0]![q] = list[j + 1]!
+          zipLink[i as 0]![q] = list[j + 2]!
+          zipEta[i as 0]![q] = list[j + 3]!
+        }
+      })
+    },
+    why(world) {
+      reasons = new Map()
+      prepare(world, 1)
+      tick()
+      const found = reasons
+      reasons = null
+      return found
+    },
+  }
 }

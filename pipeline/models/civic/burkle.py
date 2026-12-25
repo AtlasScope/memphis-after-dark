@@ -49,7 +49,9 @@ def build(m, f):
     r = rect(8.2, -6.4, 10.8, 7.1)
     for i in (0, 1, 2):
         wall(m, *side(r, i), -0.6, 3.9, **BOARD)
-    m.flat([up((8.2, -6.6), 4.55), up((11.1, -6.6), 3.85), up((11.1, 7.3), 3.85), up((8.2, 7.3), 4.55)], [(0, 1, 2, 3)], **GREEN)
+    slope(m, [(8.2, -6.6, 4.62), (11.1, -6.6, 3.92), (11.1, 7.3, 3.92), (8.2, 7.3, 4.62)], 0.1, **GREEN)
+    for p, q, r_ in (((8.2, -6.4), (10.8, -6.4), (8.2, -6.4)), ((10.8, 7.1), (8.2, 7.1), (8.2, 7.1))):
+        m.flat([up(p, 3.9), up(q, 3.9), up(r_, 4.6)], [(0, 1, 2)], **BOARD)
     # Porch: floor, steps, four square columns in pairs, a low hipped roof.
     blk(m, -11.1, -8.6, -2.4, 3.4, 0.4, FLOOR, color=(206, 204, 196), mat=WOOD)
     stairs(m, (-12.5, 0.5), (-11.1, 0.5), 1.1, FLOOR, 2.3, color=(150, 122, 100), mat=WOOD)
@@ -58,6 +60,7 @@ def build(m, f):
         for y, w in ((FLOOR, 0.17), (4.68, 0.18)):
             blk(f, -10.88 - w, -10.88 + w, v - w, v + w, y, y + 0.16, skip="", **TRIM)
     blk(m, -11.15, -8.6, -2.45, 3.45, 4.85, 5.25, skip="", **TRIM)
+    soffit(m, rect(-11.4, -2.7, -8.6, 3.7), 5.24, **TRIM)
     hip(m, rect(-11.4, -2.7, -8.0, 3.7), 5.25, 0.75, 0.0, **GREEN)
     for v in (-0.7, 1.7):
         railing(f, [(-12.5, v, 1.1), (-11.1, v, FLOOR)], h=0.9, post=1.4, kind="bars", color=(34, 34, 36))

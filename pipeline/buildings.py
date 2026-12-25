@@ -38,7 +38,7 @@ from building_sources import R0, Ground, buildings, database, osm_tags, replaced
 from common import OUT, RAW, ROOT_MIN, fresh_dir, gz, linear_to_srgb, srgb_to_linear, tile_bounds, tile_size, write_index
 
 NEAR, FAR = 6, 4
-VERSION = 4  # raise it when a change below should reach blocks that are already built
+VERSION = 7  # raise it when a change below should reach blocks that are already built
 PIECES = RAW / "cache/building_tiles"
 S = {}
 
@@ -259,6 +259,19 @@ def beside(f, q, reach=1.1):
     return top
 
 
+FLUES = {L.K[k] for k in ("loft", "mainstreet", "factory")}
+SHEDS = {L.K[k] for k in ("metalshed", "tiltup", "bigbox", "parking", "canopy", "tank")}
+
+
+def pitch_at(f, q):
+    """How steep the drawn roof is where a thing stands on it."""
+    if f["path"] != "parts":
+        return 0.0
+    at = shapely.Point(q["u"], q["v"])
+    near = min(f["parts"], key=lambda p: p["poly"].distance(at))
+    return float(np.hypot(near["b"], near["c"]))
+
+
 def units_of(f, base, kind, home, peak):
     """What stands on the roof, heights above the base. peak: the highest roof, above the base."""
     out = []
@@ -280,6 +293,9 @@ def units_of(f, base, kind, home, peak):
                 continue
         if h > 3 and q.get("rough", 0) > 0.9 and peak < 22 and kind != L.K["church"]:
             continue  # the crown of a tree that hangs over the roof
+        pitch = pitch_at(f, q)
+        if pitch > 0.15 and small > 0.65 and h < 2.5:
+            continue  # a dormer or a small gable which the drawn planes pass over: no machine stands on a pitched roof
         if q["round"]:
             k = F.DRUM
         elif home:
@@ -303,7 +319,7 @@ def units_of(f, base, kind, home, peak):
             k, h = F.MAST, min(q["peak"], 14)
         elif h > 2.3 and small > 1.6:
             k = F.PENTHOUSE
-        elif kind in (L.K["loft"], L.K["mainstreet"], L.K["factory"]) and big < 1.0 and h > 0.9:
+        elif big < 1.0 and h > 0.9 and (kind in FLUES or pitch > 0.25 and kind not in SHEDS):
             k = F.CHIMNEY
         z = q["base"] - base - 0.05
         while k == F.PENTHOUSE and h > 25:
@@ -421,6 +437,9 @@ def _tile(job):
         fall = np.linalg.lstsq(A, z, rcond=None)[0] if len(z) >= 4 and np.ptp(z) > 0.15 else np.array([z.mean(), 0, 0])
         first = S["first"][i]
         front = side_of(first, ang) if first.any() else 3
+        if f["path"] == "blocks":
+            body, under = br.tidy(f["blocks"], front)
+            f = dict(f, blocks=body, under=under)
         second = S["second"][i]
         corner = 0
         if second.any():
@@ -523,6 +542,8 @@ def _tile(job):
             blocks, has = blocks_of(f, base, front, floor0, kind in ("harbor", "villa"))
             if has:
                 porch = 2
+            elif home and f["under"] and kind not in ("shed", "trailer", "new_flats"):
+                porch = 1
             elif past and past["porch"]:
                 porch = 1 if past["porch"] in OPEN_PORCH else 0
             elif r[7] < PORCHES.get(kind, 0):

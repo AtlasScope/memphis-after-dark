@@ -7,22 +7,29 @@ from mesh_format import CORRUGATED
 from southmain.kit import *  # noqa: F403
 from southmain.site import landmark
 
-RED, DARKRED, GRANITE = brick(146, 76, 56), brick(118, 68, 54), stone(112, 114, 116)
-SAND, SASH, RUST = stone(192, 172, 144), (214, 206, 188), paint(92, 52, 36)
+RED, DARKRED, GRANITE = brick(156, 84, 62), brick(122, 70, 56), stone(132, 135, 140)
+SAND, SASH, RUST = stone(192, 172, 144), (226, 222, 208), paint(92, 52, 36)
 GREEN = paint(62, 88, 78)
 
 
 def frames(f, holes, out, wide=0.09):
-    """Cream sash frames right behind the brick, with a fan light where the arch is round."""
+    """White sash frames right behind the brick. The wide ones have a transom, three lights above it and two or three below."""
     for c, w, a, b, r in holes:
         q = arch_shape(c, w, a, b, r, 8) if r else box(c - w / 2, a, c + w / 2, b)
         spring = b - (r or 0)
-        bars = [box(c - 0.05, a, c + 0.05, b), box(c - w / 2, spring - 0.06, c + w / 2, spring + 0.05)]
-        if w <= 1.5 and not r:
-            bars = [box(c - w / 2, (a + b) / 2 - 0.04, c + w / 2, (a + b) / 2 + 0.04)]
+        if w > 1.5:
+            round_, y = r > 1, a + (b - a) * (0.5 if r > 1 else 0.667)
+            bars = [box(c - w / 2, y - 0.07, c + w / 2, y + 0.07)]
+            bars += [box(c + d * w / 4 - 0.06, a if round_ else y, c + d * w / 4 + 0.06, b) for d in (-1, 1)]
+            bars += [] if round_ else [box(c - 0.065, a, c + 0.065, y)]
+            cols, rows = 4, 4 if round_ else 6
+        else:
+            bars = [box(c - 0.05, a, c + 0.05, b), box(c - w / 2, spring - 0.06, c + w / 2, spring + 0.05)]
+            if not r:
+                bars = [box(c - w / 2, (a + b) / 2 - 0.04, c + w / 2, (a + b) / 2 + 0.04)]
+            cols, rows = max(1, int(round(w / 0.45))), 2 * max(1, int(round((b - a) / 1.2)))
         f.sheet(shapely.union_all([q.difference(q.buffer(-wide)), *bars]).intersection(q), out, out - 0.06, fine=True, color=SASH, mat=PAINT)
-        cols, rows = max(1, int(round(w / 0.42))), max(2, int(round((b - a) / 0.5)))
-        glass(f, c - w / 2, c + w / 2, a, b, out - 0.05, cols, rows, SASH, NIGHT, bar=0.03, use=FLATS, blinds=0.2)
+        glass(f, c - w / 2, c + w / 2, a, b, out - 0.05, cols, rows, SASH, NIGHT, bar=0.026, use=FLATS, blinds=0.2)
 
 
 def corbels(f, s0, s1, h, wall, step=0.62, tall=0.7, out=0.0):
@@ -33,26 +40,74 @@ def corbels(f, s0, s1, h, wall, step=0.62, tall=0.7, out=0.0):
     f.blocks([(s0, s1, h, h + 0.24)], out + 0.26, out - 0.3, faces="flrtb", **wall)
 
 
+def pillows(f, corners, out, look, seed=1, inset=0.16, lift=(0.03, 0.085)):
+    """Rock-faced stones: every four-cornered block bulges out of its joints a few centimetres, each in its own way and tone. corners: (n, 4, 2) in (s, h)."""
+    rng = np.random.default_rng(seed)
+    q = np.asarray(corners, float).reshape(-1, 4, 2)
+    n = len(q)
+    k = rng.uniform(0.6, 1.4, (n, 4, 1)) * inset
+    r = q + (q.mean(1)[:, None] - q) * k
+    z = rng.uniform(*lift, (n, 4)) * rng.uniform(0.7, 1.2, (n, 1))
+    a, b = f.at(q[..., 0], q[..., 1], np.full((n, 4), out)), f.at(r[..., 0], r[..., 1], out + z)
+    c = np.asarray(look["color"], float) * rng.uniform(0.86, 1.13, (n, 1))
+    j = [1, 2, 3, 0]
+    edge = np.stack([a, a[:, j], b[:, j], b], 2).reshape(-1, 4, 3)
+    quads(f.d, np.concatenate([edge, b]), color=np.repeat(np.concatenate([np.repeat(c, 4, 0) * 0.93, c]), 4, 0), mat=look["mat"])
+
+
+def ashlar(f, field, out, look, course=0.42, seed=1):
+    """Courses of rough blocks wherever they fit whole into a field of the wall."""
+    rng = np.random.default_rng(seed)
+    s0, h0, s1, h1 = field.bounds
+    room = field.buffer(0.012)
+    shapely.prepare(room)
+    got = []
+    for y in h1 - course * np.arange(1, int((h1 - max(h0, -1.7)) / course + 1.001)):
+        s = s0 - rng.uniform(0.0, 0.8)
+        while s < s1 - 0.15:
+            w = rng.uniform(0.62, 1.2)
+            a, b = max(s, s0) + 0.012, min(s + w, s1) - 0.012
+            for a, b in ((a, b), (a, (a + b) / 2), ((a + b) / 2, b)):  # half a stone beside an arch
+                if b - a > 0.22 and shapely.contains_properly(room, box(a, y + 0.012, b, y + course - 0.012)):
+                    got.append([(a, y + 0.012), (b, y + 0.012), (b, y + course - 0.012), (a, y + course - 0.012)])
+                    if b - a > 0.45 * w:
+                        break
+            s += w
+    if got:
+        pillows(f, got, out, look, seed)
+
+
+def voussoirs(f, c, spring, r0, r1, n, out, look, seed=1):
+    """The rough stones of a round arch."""
+    a = np.pi * np.arange(n + 1) / n
+    e = 0.012
+    P = lambda r, x: np.stack([c + np.cos(x) * r, spring + np.sin(x) * r], -1)
+    pillows(f, np.stack([P(r0 + e, a[:-1] + e / r0), P(r1 - e, a[:-1] + e / r1), P(r1 - e, a[1:] - e / r1), P(r0 + e, a[1:] - e / r0)], 1), out, look, seed)
+
+
 def giant(f, c, foot, spring, r, h1, s0, s1, doors):
     """Half-round window or carriage door four and a half metres wide in rough granite voussoirs."""
     q = arch_shape(c, 2 * r, foot, spring + r, r, 14)
     ring = arch_shape(c, 2 * r + 1.9, -2.5, spring + r + 0.95, r + 0.95, 14)
     outer = box(s0, -2.5, s1, spring).union(ring)
     f.sheet(outer.difference(q), 0.12, -0.02, **GRANITE)
-    n = 15
-    joints = [spoke(c, spring, r, r + 0.95, np.pi * k / n) for k in range(1, n)]
-    f.sheet(shapely.union_all(joints).buffer(0.018), 0.128, fine=True, **tone(GRANITE, 0.6))
+    voussoirs(f, c, spring, r, r + 0.95, 15, 0.12, GRANITE, int(c * 10))
+    ashlar(f, box(s0, -2.5, s1, spring).difference(q), 0.12, GRANITE, seed=int(c * 10))
     p_ = shapely.Point(c, spring).buffer(r, 24)
     bars = [box(c - r, spring - 0.09, c + r, spring + 0.09), box(c - r, foot, c + r, foot + (0.95 if doors else 0.14))]
-    bars += [box(c + x - 0.06, foot, c + x + 0.06, spring) for x in (-r * 0.5, 0.0, r * 0.5)]
-    bars += [spoke(c, spring, r * 0.47, r, np.pi * k / 6).buffer(0.055) for k in range(1, 6)]
-    bars += [p_.difference(p_.buffer(-0.13)), shapely.Point(c, spring).buffer(r * 0.5, 14).difference(shapely.Point(c, spring).buffer(r * 0.5 - 0.1, 14))]
+    # Four lights below the spring, five wedges round a half-round fan above it.
+    bars += [box(c + x - e, foot, c + x + e, spring) for x, e in ((-r * 0.45, 0.09), (0.0, 0.055), (r * 0.45, 0.09))]
+    bars += [spoke(c, spring, r * 0.45, r, np.pi * k / 5).buffer(0.075) for k in range(1, 5)]
+    half = box(c - r, spring, c + r, spring + r)
+    bars += [box(c - r, foot, c - r + 0.13, spring), box(c + r - 0.13, foot, c + r, spring), p_.difference(p_.buffer(-0.13)).intersection(half), shapely.Point(c, spring).buffer(r * 0.49, 14).difference(shapely.Point(c, spring).buffer(r * 0.41, 14)).intersection(half)]
     f.sheet(shapely.union_all(bars).intersection(q), -0.3, -0.38, fine=True, color=SASH, mat=PAINT)
-    thin = [spoke(c, spring, 0.1, r * 0.45, np.pi * k / 8).buffer(0.02) for k in range(1, 8)]
-    thin += [spoke(c, spring, r * 0.5, r, np.pi * (k + 0.5) / 6).buffer(0.02) for k in range(6)] + [shapely.Point(c, spring).buffer(r * 0.76, 14).difference(shapely.Point(c, spring).buffer(r * 0.76 - 0.04, 14))]
-    f.sheet(shapely.union_all(thin).intersection(q).intersection(box(c - r, spring, c + r, spring + r)), -0.32, fine=True, color=SASH, mat=PAINT)
-    glass(f, c - r, c + r, foot, spring, -0.4, 8, 3, SASH, NIGHT, bar=0.035, use=SHOP, level=0.05, blinds=0.0)
-    glass(f, c - r, c + r, spring, spring + r, -0.4, 1, 1, SASH, NIGHT, bar=0.0, use=SHOP, level=0.05, blinds=0.0)
+    thin = [spoke(c, spring, 0.1, r * 0.43, np.pi * k / 5).buffer(0.02) for k in range(1, 5)]
+    thin += [spoke(c, spring, r * 0.5, r, np.pi * (k + 0.5) / 5).buffer(0.02) for k in range(5)] + [shapely.Point(c, spring).buffer(r * 0.74, 14).difference(shapely.Point(c, spring).buffer(r * 0.74 - 0.04, 14))]
+    f.sheet(shapely.union_all(thin).intersection(q).intersection(half), -0.32, fine=True, color=SASH, mat=PAINT)
+    if doors:  # sunken fields of the panels under the panes
+        f.blocks([(c + a + 0.12, c + b - 0.12, foot + 0.14, foot + 0.78) for a, b in ((-r, -r * 0.45), (-r * 0.45, 0), (0, r * 0.45), (r * 0.45, r))], -0.292, -0.3, faces="f", fine=True, **tone(dict(color=SASH, mat=PAINT), 0.88))
+    glass(f, c - r, c + r, foot + (0.95 if doors else 0.1), spring, -0.4, 8, 2, SASH, NIGHT, bar=0.03, use=SHOP, level=0.015, blinds=0.0)
+    glass(f, c - r, c + r, spring, spring + r, -0.4, 1, 1, SASH, NIGHT, bar=0.0, use=SHOP, level=0.015, blinds=0.0)
     return q
 
 
@@ -72,9 +127,9 @@ def brewhouse(f, L, pairs, ground):
     w = 2.2
     centers = [c for q in pairs for c in q]
     giants = [((a + b) / 2, i) for i, (a, b) in enumerate(pairs)]
-    lows = [arch_shape(c, 4.6, 0.6 if i == 0 else -1.0, 4.5, 2.3, 14) for c, i in giants] if ground else []
-    f.cut([g.buffer(0.3) for g in lows], -2.5, 6.0, 0.02, 0, L, 0.0, **RED)
     if ground:
+        lows = [arch_shape(c, 4.6, 0.6 if i == 0 else -1.0, 4.5, 2.3, 14) for c, i in giants]
+        f.cut([g.buffer(0.3) for g in lows], -2.5, 6.0, 0.02, 0, L, 0.0, **RED)
         edges = [0.0, *[(a[1] + b[0]) / 2 for a, b in zip(pairs, pairs[1:])], L]
         for (c, i), s0, s1 in zip(giants, edges, edges[1:]):
             giant(f, c, 0.6 if i == 0 else -0.95, 2.2, 2.3, 6.0, s0, s1, i > 0)
@@ -124,6 +179,34 @@ def gallery(f, L, left, middle, right, mid):
     f.blocks([(0, a, 21.7, 21.85), (b, L, 21.7, 21.85), (a - 0.2, a + 0.6, 24.3, 24.45), (b - 0.6, b + 0.2, 24.3, 24.45), (a + 0.6, b - 0.6, 23.9, 24.05)], 0.22, -0.4, faces="flrtb", **SAND)
 
 
+def lane(f):
+    """Foot of the south side: a low course of granite, three deep brick arches in two steps with a door or a small round-headed window."""
+    L, centers = f.L, (4.2, 8.3, 12.4)
+    big = [arch_shape(c, 3.0, -2.5, 4.75, 1.5, 12) for c in centers]
+    f.cut(big, -2.5, 6.0, 0.24, 0, L, 0.0, **RED)
+    base = box(0, -2.5, L, 0.35).difference(shapely.union_all(big))
+    f.sheet(base, 0.1, 0.0, **GRANITE)
+    ashlar(f, base, 0.1, GRANITE, seed=7)
+    g, h = f.sub(0, L, -0.24), f.sub(0, L, -0.48)
+    for c, kind in zip(centers, "dDw"):
+        f.hood(arch_shape(c, 3.0, -2.5, 4.75, 1.5, 12), 0.26, 0.1, above=3.25, **RED)
+        f.hood(arch_shape(c, 3.52, -2.5, 5.01, 1.76, 12), 0.1, 0.16, above=3.25, fine=True, **RED)
+        f.blocks([(c + d * 1.76 - 0.3, c + d * 1.76 + 0.3, 3.05, 3.25) for d in (-1, 1)], 0.16, faces="flrtb", **tone(RED, 0.85))
+        g.cut([arch_shape(c, 2.1, -2.5, 4.3, 1.05, 10)], -2.5, 4.8, 0.24, c - 1.52, c + 1.52, 0.0, **RED)
+        if kind == "w":
+            q = (c, 1.25, 2.3, 4.0, 0.62)
+            h.cut([arch_shape(*q, 8)], -2.5, 4.35, 0.2, c - 1.07, c + 1.07, 0.0, **RED)
+            frames(h, [q], -0.15)
+            h.blocks([(c - 0.8, c + 0.8, 2.14, 2.3)], 0.12, faces="flrtb", **SAND)
+        else:
+            y = f.low(c) + 0.05
+            q = (c, 2.1, 2.55, 4.3, 1.05)
+            frames(h, [q], -0.05)
+            h.blocks([(c - 1.05, c + 1.05, 2.4, 2.58)], 0.05, -0.05, faces="ftb", color=SASH, mat=PAINT)
+            h.wall(c - 1.05, c + 1.05, y - 1.5, y + 0.05, 0.0, **SAND)
+            door(h, c - 1.05, c + 1.05, y + 0.05, 2.4, -0.05, leaves=2, solid=paint(62, 58, 52) if kind == "d" else None, frame=SASH, use=FLATS)
+
+
 @landmark("tennessee_brewery", "bluffs")
 def tennessee_brewery(p):
     """u from the river to Tennessee Street, v north. Four parts in the street: brewhouse, tower, link, north range."""
@@ -133,20 +216,14 @@ def tennessee_brewery(p):
     brewhouse(A, a, [(3.3, 6.75), (11.0, 14.1)], True)
     gallery(A, a, (2.45, 4.0), (7.45, 8.9, 10.35), (12.9, 14.3), (6.3, 11.6))
     south = p.face((8.2, -25.8), (23.4, -25.8))
-    south.wall(0, south.L, -2.5, 6.0, 0.0, **RED)
-    south.blocks([(0, south.L, -2.5, 2.2)], 0.12, faces="flrt", **GRANITE)
-    doors = [(3.4, 2.0, -1.0, 3.6, 1.0), (7.4, 1.6, 1.6, 4.3, 0.8), (11.4, 1.6, 1.6, 4.3, 0.8)]
-    for q in doors:
-        s = arch_shape(q[0], q[1], q[2], q[3], q[4], 8)
-        south.sheet(s, 0.13, 0.0, color=(34, 36, 38), mat=GLASS)
-        south.hood(s, 0.3, 0.18, above=q[3] - q[4], **RED)
+    lane(south)
     brewhouse(south, south.L, [(2.2, 5.2), (9.6, 12.7)], False)
     gallery(south, south.L, (1.7, 3.2), (6.2, 7.6, 9.0), (11.8, 13.3), (5.0, 10.2))
     for s, x in ((a - 0.12, f), (0.25, A)):
         x.d.tube([x.at(s, -0.9, 0.36), x.at(s, 20.6, 0.36)], 0.075, sides=6, caps=False, **GREEN)
     roofs(p)
     tower(p, f, a, t)
-    link(f, t, k)
+    link(p, f, t, k)
     north(p, f, k, f.L)
     # The parts of the front stand in different planes: the narrow returns between them.
     for s, near_, far_ in ((a, 0.0, 0.2), (t, 0.2, -0.45), (k, -0.45, 0.0)):
@@ -186,8 +263,9 @@ def tower(p, f, a, t):
     ring = arch_shape(m, 6.0, -2.5, 5.3, 3.0, 14)
     portal = box(m - 3.6, -2.5, m + 3.6, 5.5)
     F.sheet(portal.difference(way), 0.35, 0.0, **GRANITE)
-    F.sheet(shapely.union_all([spoke(m, 2.3, 2.1, 3.0, np.pi * j / 13) for j in range(1, 13)]).buffer(0.02), 0.36, fine=True, **tone(GRANITE, 0.6))
-    F.sheet(ring.difference(arch_shape(m, 5.92, -2.5, 5.26, 2.96, 14)).intersection(box(0, 2.3, L, 6)), 0.36, fine=True, **tone(GRANITE, 0.6))
+    voussoirs(F, m, 2.3, 2.1, 3.0, 13, 0.35, GRANITE, 5)
+    ashlar(F, portal.difference(ring.intersection(box(0, 2.3, L, 6))).difference(way), 0.35, GRANITE, seed=6)
+    F.blocks([(m - 3.62, m - 2.08, 2.18, 2.34), (m + 2.08, m + 3.62, 2.18, 2.34)], 0.5, 0.0, faces="flrtb", **tone(GRANITE, 0.95))
     F.blocks([(m - 0.28, m + 0.28, 4.35, 5.5)], 0.46, 0.0, faces="flrtb", **tone(GRANITE, 1.12))
     F.run([(0.36, 0.0), (0.46, 0.06), (0.5, 0.3), (0.66, 0.4), (0.66, 0.56), (0.0, 0.66)], 5.5, m - 3.7, m + 3.7, **SAND)
     F.blocks([(m - 3.7, m - 2.9, 4.6, 5.5), (m + 2.9, m + 3.7, 4.6, 5.5)], 0.42, 0.0, faces="flrb", **SAND)
@@ -204,19 +282,18 @@ def tower(p, f, a, t):
         F.hood(arch_shape(m + d, 1.05, 9.7, 10.9, 0.5, 8), 0.3, 0.09, above=10.4, **RED)
     F.blocks([(0, L, 12.2, 12.45)], 0.14, faces="flrtb", **SAND)
     G = F.sub(0, L, -0.22)
-    G.wall(1.05, L - 1.05, 28.9, 30.0, 0.0, **RED)
+    G.wall(1.05, L - 1.05, 28.9, 30.9, 0.0, **RED)
     tall = [(m + d, 0.95, 13.0, 15.7, 0) for d in x] + [(m + d, 0.95, 17.7, 19.5, 0.47) for d in x] + [(m + d, 0.95, 21.4, 23.5, 0) for d in x] + [(m + d, 1.1, 25.3, 28.3, 0.55) for d in x]
     G.cut([box(c - w / 2, y0, c + w / 2, y1) if not r else arch_shape(c, w, y0, y1, r, 6) for c, w, y0, y1, r in tall], 12.4, 28.9, 0.2, 1.05, L - 1.05, 0.0, **RED)
     frames(G, tall, -0.16)
     for i, (s0, s1) in enumerate(((0.0, 1.05), (L - 1.05, L))):
-        F.blocks([(s0, s1, 12.4, 30.0)], 0.0, -0.22, faces="fr" if i == 0 else "fl", **RED)
+        F.blocks([(s0, s1, 12.4, 30.9)], 0.0, -0.22, faces="fr" if i == 0 else "fl", **RED)
     G.blocks([(m + d - 0.62, m + d + 0.62, y - 0.18, y) for d in x for y in (13.0, 17.7, 21.4, 25.3)], 0.1, faces="flrtb", **SAND)
     G.blocks([(1.05, m - 2.55, 27.55, 27.8), (m - 1.4, m - 0.55, 27.55, 27.8), (m + 0.55, m + 1.4, 27.55, 27.8), (m + 2.55, L - 1.05, 27.55, 27.8)], 0.08, faces="ftb", **SAND)
     for d in x:
         G.hood(arch_shape(m + d, 0.95, 17.7, 19.5, 0.47, 6), 0.22, 0.07, above=19.0, **RED)
         G.hood(arch_shape(m + d, 1.1, 25.3, 28.3, 0.55, 6), 0.26, 0.08, above=27.75, **RED)
     # The other three sides rise clear of their neighbours; battlements and corner turrets all round.
-    top = 31.4
     q = (8.4, -9.4, 23.6, -0.6)
     faces = p.faces(q)
     for i, g in enumerate(faces):
@@ -224,22 +301,22 @@ def tower(p, f, a, t):
             low = (20.0, 0, 20.5, 17.0)[i]
             c = [g.L / 2 - 1.3, g.L / 2 + 1.3]
             h = [(s, 1.1, 25.3, 28.3, 0.55) for s in c]
-            g.cut([arch_shape(s, w, y0, y1, r, 6) for s, w, y0, y1, r in h], low, 30.0, 0.22, 0, g.L, 0.0, **RED)
+            g.cut([arch_shape(s, w, y0, y1, r, 6) for s, w, y0, y1, r in h], low, 30.9, 0.22, 0, g.L, 0.0, **RED)
             frames(g, h, -0.18)
-        corbels(g, 0.0, g.L, 29.9, RED, 0.62, 0.8)
-        g.wall(0, g.L, 30.0, 30.6, 0.1, **RED)
-        merlons(g, 0.9, g.L - 0.9, 30.6, 0.95, 0.6, 1.1, 0.12, -0.3, RED, SAND)
-        g.blocks([(0.9, g.L - 0.9, 29.9, 30.62)], 0.12, -0.3, faces="ftb", **RED)
-    lid(p.b, rect(*q), 31.0 - 0.9, color=(150, 146, 138), mat=MATTE)
+        corbels(g, 0.0, g.L, 30.8, RED, 0.62, 0.8)
+        g.wall(0, g.L, 30.9, 31.5, 0.1, **RED)
+        merlons(g, 0.9, g.L - 0.9, 31.5, 0.95, 0.6, 1.1, 0.12, -0.3, RED, SAND)
+        g.blocks([(0.9, g.L - 0.9, 30.8, 31.52)], 0.12, -0.3, faces="ftb", **RED)
+    lid(p.b, rect(*q), 31.3, color=(168, 164, 154), mat=MATTE)
     for u in (8.6, 23.4):
         for v in (-9.2, -0.8):
-            prism(p.b, (u, v), 0.95, 28.6, 33.0, 8, **RED)
-            cone(p.b, (u, v), [(0.25, 26.9), (0.95, 28.6)], 8, **RED)
+            prism(p.b, (u, v), 0.95, 29.5, 33.9, 8, **RED)
+            cone(p.b, (u, v), [(0.25, 27.8), (0.95, 29.5)], 8, **RED)
             for j in range(8):
                 e = (j + 0.5) * np.pi / 4
-                p.b.box(up((u + np.cos(e) * 0.82, v + np.sin(e) * 0.82), 33.4), (0.36, 0.8, 0.36), yaw=e, skip=("-y",), **RED)
-            prism(p.d, (u, v), 1.03, 32.5, 32.7, 8, **SAND)
-    p.d.tube([up((23.2, -4.9), 31.0), up((23.2, -4.9), 38.5)], 0.05, sides=6, color=(190, 192, 192), mat=METAL)
+                p.b.box(up((u + np.cos(e) * 0.82, v + np.sin(e) * 0.82), 34.3), (0.36, 0.8, 0.36), yaw=e, skip=("-y",), **RED)
+            prism(p.d, (u, v), 1.03, 33.4, 33.6, 8, **SAND)
+    p.d.tube([up((23.2, -4.9), 31.9), up((23.2, -4.9), 39.4)], 0.05, sides=6, color=(190, 192, 192), mat=METAL)
     # The passage runs right through to the court; an iron gate halfway, lamps on its walls.
     v0, v1 = -5.0 - 2.1, -5.0 + 2.1
     for c0, c1 in (((8.4, v1), (23.6, v1)), ((23.6, v0), (8.4, v0))):
@@ -254,12 +331,24 @@ def tower(p, f, a, t):
     b.cut([arch_shape(b.L / 2, 4.2, -2.5, 4.4, 2.1, 12)], -2.5, 17.0, 0.4, 0, b.L, 0.0, **RED)
 
 
-def link(f, a, b):
+def link(p, f, a, b):
     """Narrow bay between tower and north range."""
+    v0, v1, white = -0.6, 7.3, dict(color=(206, 206, 200), mat=MATTE)
+    quads(p.b, np.array([[up((8.6, v0), 22.3), up((23.4, v0), 21.7), up((23.4, v1), 21.7), up((8.6, v1), 22.3)]]), **white)
+    g = p.face((8.4, v1), (8.4, v0))
+    g.wall(0, g.L, -2.5, 1.0, 0.0, **DARKRED)
+    g.win(0, g.L, 1.0, 21.0, 5, 2, dict(w=1.25, h=2.5, arch=0.9, recess=0.22, mull=(0.62, 0.62), bar=0.05, frame=SASH, use=FLATS, blinds=0.3), **DARKRED)
+    g.wall(0, g.L, 21.0, 23.4, 0.0, **DARKRED)
+    p.face((8.7, v0), (8.7, v1)).wall(0, v1 - v0, 22.2, 23.4, 0.0, **DARKRED)
+    lid(p.b, rect(8.4, v0, 8.7, v1), 23.4, **SAND)
+    p.face((23.2, v1), (23.2, v0)).wall(0, v1 - v0, 21.6, 22.55, 0.0, **DARKRED)
+    for u, v in ((13.0, 2.2), (16.5, 2.2), (13.0, 5.0), (16.5, 5.0), (20.0, 3.6)):
+        unit(p, u, v, 1.0, 0.9, 22.0, 23.1)
     F = f.sub(a, b, -0.45)
     L = F.L
     c = (1.95, 5.6)
     F.blocks([(0, L, -2.5, 2.2)], 0.1, faces="ft", **GRANITE)
+    ashlar(F, box(0, -2.5, L, 2.2).difference(shapely.union_all([box(s - 0.84, -0.8, s + 0.84, 2.3) for s in c])), 0.1, GRANITE, seed=8)
     low = [(s, 1.45, 1.75, 3.9, 0.72) for s in c]
     F.cut([arch_shape(s, w, y0, y1, r, 8) for s, w, y0, y1, r in low], 2.2, 7.3, 0.25, 0, L, 0.0, **RED)
     frames(F, low, -0.2)
@@ -294,13 +383,14 @@ def north(p, f, a, b):
     F = f.sub(a, b)
     L = F.L
     m = L / 2
-    F.blocks([(0, L, -2.5, 2.0)], 0.1, faces="flrt", **GRANITE)
     two = (4.35, L - 4.35)
-    holes = [(s, 1.55, -0.6, 3.3, 0.7) for s in two] + [(s, 1.4, 5.1, 8.0, 0.3) for s in two] + [(s, 1.4, 10.7, 13.2, 0.7) for s in two]
-    F.cut([arch_shape(s, w, max(y0, 2.0), y1, r, 6) for s, w, y0, y1, r in holes], 2.0, 14.2, 0.24, 0, L, 0.0, **RED)
-    frames(F, [(s, w, max(y0, 2.0), y1, r) for s, w, y0, y1, r in holes], -0.2)
+    base = box(0, -2.5, L, -0.1).union(box(two[1] - 1.3, -2.5, two[1] + 1.3, 1.7))
+    F.sheet(base, 0.1, 0.0, **GRANITE)
+    ashlar(F, base, 0.1, GRANITE, course=0.4, seed=9)
+    holes = [(two[0], 1.55, 0.0, 3.3, 0.7), (two[1], 1.4, 1.75, 3.3, 0.7)] + [(s, 1.4, 5.1, 8.0, 0.3) for s in two] + [(s, 1.4, 10.7, 13.2, 0.7) for s in two]
+    F.cut([arch_shape(s, w, y0, y1, r, 6) for s, w, y0, y1, r in holes], -2.5, 14.2, 0.24, 0, L, 0.0, **RED)
+    frames(F, holes, -0.2)
     for s in two:
-        glass(F, s - 0.77, s + 0.77, -0.6, 2.0, 0.11, 2, 3, SASH, NIGHT, use=FLATS, blinds=0.2)
         for y, w in ((3.3, 1.55), (13.2, 1.4)):
             F.hood(arch_shape(s, w, y - 2, y, 0.7, 8), 0.3, 0.08, above=y - 0.7, **RED)
     F.blocks([(0, L, 4.2, 4.35), (0, L, 14.2, 14.5), (0, L, 18.85, 19.0)], 0.1, faces="flrtb", **SAND)
@@ -331,7 +421,7 @@ def behind(p):
     """The long north range, the blocks south of the court, the court with its rusted trusses."""
     wall = DARKRED
     win = dict(w=1.25, h=2.5, arch=0.9, recess=0.22, mull=(0.62, 0.62), bar=0.05, frame=SASH, use=FLATS, blinds=0.3)
-    for ring, top, rows, cover in (((-20.5, 8.6, 8.3, 23.5), 21.5, 5, (206, 206, 200)), ((-9.0, -24.4, 3.9, -8.0), 17.8, 4, (206, 206, 200)), ((3.9, -23.0, 8.3, -9.0), 12.8, 3, (160, 158, 150)), ((-23.4, 8.0, -20.5, 22.4), 17.8, 4, (170, 168, 160))):
+    for ring, top, rows, cover in (((-20.5, 8.6, 8.3, 23.5), 21.5, 5, (206, 206, 200)), ((-9.0, -24.4, 3.9, -8.0), 17.8, 4, (206, 206, 200)), ((3.9, -22.8, 8.3, -15.2), 12.8, 3, (160, 158, 150)), ((5.4, -24.0, 8.3, -17.4), 16.8, 4, (206, 206, 200)), ((-23.4, 8.0, -20.5, 22.4), 17.8, 4, (170, 168, 160))):
         for f in p.faces(ring):
             n = max(1, int(f.L / 3.1))
             f.wall(0, f.L, -4.0, 0.4, 0.0, **wall)
@@ -343,10 +433,29 @@ def behind(p):
     for u in np.arange(-17, 6, 3.4):
         for v in (15.5, 18.5):
             p.d.box(up((u, v), 22.0), (1.9, 0.9, 0.9), skip=("-y",), color=(108, 106, 102), mat=METAL)
-    gable(p.b, -23.0, -24.2, -9.0, -8.2, 8.6, 13.6, "u", over=0.3, wall=wall, color=(86, 70, 78), mat=METAL)
+    # Old boiler house by the river: a raised nave between two lean-to aisles, dark standing seams.
+    seam = dict(color=(86, 70, 78), mat=METAL)
+    gable(p.b, -23.0, -18.7, -9.0, -13.3, 12.6, 13.7, "u", over=0.3, wall=wall, **seam)
+    for v0, v1, h0, h1 in ((-24.3, -18.7, 9.1, 10.2), (-13.3, -8.2, 10.2, 9.2)):
+        quads(p.b, np.array([[up((-23.2, v0), h0), up((-8.9, v0), h0), up((-8.9, v1), h1), up((-23.2, v1), h1)]]), **seam)
+    for f in p.faces((-23.0, -18.7, -9.0, -13.3)):
+        f.wall(0, f.L, 9.0, 10.2, 0.0, **wall)
+        f.win(0, f.L, 10.2, 12.6, 1, max(1, int(f.L / 2.7)), dict(w=1.5, h=1.3, recess=0.12, mull=(0.5, 0.65), bar=0.05, frame=SASH, use=FLATS, blinds=0.3), **wall)
     for f in p.faces((-23.0, -24.2, -9.0, -8.2)):
         f.wall(0, f.L, -4.0, 0.4, 0.0, **wall)
-        f.win(0, f.L, 0.4, 8.6, 2, max(1, int(f.L / 3.4)), win | dict(w=1.7, h=2.9), **wall)
+        f.win(0, f.L, 0.4, 9.1, 2, max(1, int(f.L / 3.4)), win | dict(w=1.7, h=2.9), **wall)
+    for a, c, h0, h1 in (((-22.98, -8.2), (-22.98, -13.3), 9.2, 10.2), ((-22.98, -18.7), (-22.98, -24.2), 10.2, 9.1), ((-9.02, -13.3), (-9.02, -8.2), 10.2, 9.2), ((-9.02, -24.2), (-9.02, -18.7), 9.1, 10.2)):
+        g = p.face(a, c)
+        g.sheet(poly([(0, 9.0), (g.L, 9.0), (g.L, h1), (0, h0)]), 0.0, **wall)
+    # Galleries of steel along the court side of the north range, roofed over the top floor.
+    f = p.face((-20.4, 5.8), (8.3, 5.8))
+    lid(p.b, rect(-20.4, 5.8, 8.3, 8.6), 18.25, color=(176, 176, 170), mat=METAL)
+    for k in range(4):
+        y = 4.6 + 4.2 * k
+        f.blocks([(0, f.L, y - 0.24, y)], 0.0, -2.8, faces="ftb", **IRON)
+        railing(p.d, [(*f.plan(s, -0.08), y) for s in (0, f.L)], 1.05, 2.4, "bars", (40, 42, 44), step=0.26)
+    f.blocks([(0, f.L, 18.0, 18.27)], 0.1, -2.8, faces="fb", **IRON)
+    f.blocks([(s - 0.09, s + 0.09, 0.2, 18.0) for s in np.linspace(0.1, f.L - 0.1, 9)], 0.0, -0.18, faces="flr", **IRON)
     # Court: high arcaded wall towards the river, four trusses that lost their roof, warm light from below.
     f = p.face((-23.2, 8.4), (-23.2, -8.0))
     c = [f.L / 2 - 4.6, f.L / 2, f.L / 2 + 4.6]
@@ -374,7 +483,7 @@ def behind(p):
             p.d.beam(up((x - 3.2, v0), y0), up((x + 3.2, v1), y1), 0.03, 0.03, **RUST)
             p.d.beam(up((x + 3.2, v0), y0), up((x - 3.2, v1), y1), 0.03, 0.03, **RUST)
     for u in (-17.0, -10.5, -4.0, 2.5):
-        for v, o in ((-7.75, 1), (8.3, -1)):
+        for v in (-7.75, 8.3):
             p.d.box(up((u, v), 2.4), (0.16, 0.4, 0.16), color=(255, 214, 160), mat=LAMP, light=2.4, prog=WITH_LAMPS)
     for u in np.arange(-20, 6, 5.2):
         p.b.box(up((u, 0.2), 0.55), (2.4, 0.6, 2.4), skip=("-y",), **DARKRED)
@@ -507,7 +616,7 @@ def bottle_shop(p):
     west.wall(0, west.L, y0 + 3 * st, top + 0.4, 0.0, **metal_)
     west.wall(0, 0.5, y0, y0 + 3 * st, 0.0, **metal_)
     west.wall(west.L - 0.5, west.L, y0, y0 + 3 * st, 0.0, **metal_)
-    doors = [(0.8 + w * k, 0.8 + w * (k + 1) - 0.6, 3.1, [("G", 1), ("D", 0.9), ("G", 1)], dict(depth=0.3, transom=0.6, frame=dark["color"], use=SHOP, level=0.13, blinds=0.0)) for k in range(4)]
+    doors = [(0.8 + w * k, 0.8 + w * (k + 1) - 0.6, 3.1, [("G", 1), ("D", 0.9), ("G", 1)], dict(depth=0.3, transom=0.6, frame=dark["color"], use=SHOP, level=0.039, blinds=0.0)) for k in range(4)]
     ground(west, doors, y0, block_, s1=west.L - 7.0)
     # Open corner with the way into the garage.
     for f, s0, s1 in ((west, west.L - 7.0, west.L), (south, 0.0, 7.5)):
@@ -518,7 +627,7 @@ def bottle_shop(p):
         f.text("P  PARKING  >", c, 3.48, 0.34, 0.07, "barlow", weight=600, color=(238, 238, 234), mat=PAINT, light=0.1, prog=WITH_POWER, depth=0.02, curve=3)
         g = f.sub(s0, s1, -3.95)
         g.wall(0, g.L, -1.5, 3.3, 0.0, light=0.008, prog=WITH_LAMPS, **block_)
-        glass(g, 1.2, 3.6, -0.6, 2.6, 0.05, 2, 1, dark["color"], use=SHOP, level=0.13)
+        glass(g, 1.2, 3.6, -0.6, 2.6, 0.05, 2, 1, dark["color"], use=SHOP, level=0.039)
     disc = shapely.Point(0, 0).buffer(0.7, 16)
     f = Face(p.b, p.d, west.plan(west.L - 6.4, 0.2), west.plan(west.L - 6.4, 2.2))
     for g in (f, Face(p.b, p.d, west.plan(west.L - 6.34, 2.2), west.plan(west.L - 6.34, 0.2))):
@@ -542,39 +651,81 @@ def bottle_shop(p):
 
 @landmark("brewery_garage", "bluffs")
 def brewery_garage(p):
-    """Parking decks behind the shops."""
-    ring = p.outline()
-    lo, hi = np.min(ring, 0), np.max(ring, 0)
-    conc = dict(color=(158, 154, 146), mat=CONCRETE)
-    top, st = 10.4, 3.3
-    q = rect(*lo, *hi)
-    slats = [(150, 104, 70), (128, 88, 60), (170, 126, 88), (112, 78, 56)]
-    for i, f in enumerate(p.faces(q)):
-        f.wall(0, f.L, -3.0, 0.3, 0.0, **conc)
-        f.win(0, f.L, 0.3, 0.3 + 3 * st, 3, int(f.L / 7.5), dict(w=7.0, h=2.2, lift=0.1, recess=0.35, deck=True, use=PARKING), **conc)
-        f.wall(0, f.L, 0.3 + 3 * st, top + 0.7, 0.0, **conc)
-        if i in (0, 1, 2):
-            f.blocks([(s, s + 0.14, 3.2, top + 0.9) for s in np.arange(0.2, f.L, 3.6)], 0.42, 0.28, faces="flr", **paint(70, 72, 74))
-            f.win(0, f.L, 3.3, top + 0.9, 18, int(f.L / 3.6), dict(w=3.5, h=0.13, recess=0.03, frame=slats[1], glass=(16, 16, 17), use=PARKING, deck=True), out=0.4, color=slats[1], mat=WOOD)
-            rows = np.arange(3.3, top + 0.9, 0.21)
-            rng = np.random.default_rng(31 + i)
-            for c in range(4):
-                bars = []
-                for j, y in enumerate(rows):
-                    if j % 4 != c:
-                        continue
-                    s = 0.0
-                    while s < f.L:
-                        m = rng.uniform(3.0, 9.0)
-                        if rng.random() < 0.82:
-                            bars.append((s, min(f.L, s + m), y, y + 0.09))
-                        s += m
-                f.blocks(bars, 0.5, 0.44, faces="ft", fine=True, color=slats[c], mat=WOOD)
-    lid(p.b, q, top, color=(166, 162, 152), mat=CONCRETE)
-    for u in np.arange(lo[0] + 8, hi[0] - 4, 14):
-        mast(p.d, up((u, (lo[1] + hi[1]) / 2), top), top, top + 5.0, 0.06, (90, 92, 94), None)
-        p.d.box(up((u, (lo[1] + hi[1]) / 2), top + 5.0), (1.4, 0.1, 0.3), color=(232, 236, 240), mat=LAMP, light=1.6, prog=WITH_LAMPS)
-    p.place(q, top + 0.8, basis="measured")
+    """Parking decks behind the shops, their top deck in two ramps: up along the north half, down along the south half."""
+    conc, deck = dict(color=(158, 154, 146), mat=CONCRETE), dict(color=(166, 162, 152), mat=CONCRETE)
+    u0, u1, vs, vm, vn = -33.3, 35.0, -19.5, -1.3, 17.9
+    west = -18.0
+    tones = [(150, 104, 70), (128, 88, 60), (170, 126, 88), (112, 78, 56)]
+    up_ = lambda u: float(np.interp(u, (west, u1 - 5), (11.55, 13.25)))
+    down = lambda u: float(np.interp(u, (west, u1 - 8), (11.5, 9.95)))
+    P = lambda u, v, h: up((u, v), h)
+    corners = [(west, vs), (u1, vs), (u1, vn), (west, vn)]
+    s, e, n, _ = [p.face(a, c) for a, c in zip(corners, corners[1:] + corners[:1])]
+    # Long sides in pieces of one bay, each with its own height, so that decks and slats follow the ramps.
+    for f, at in ((s, down), (n, up_)):
+        k = int(round(f.L / 7.2))
+        for j in range(k):
+            a, b = f.L * j / k, f.L * (j + 1) / k
+            u = f.plan((a + b) / 2)[0]
+            t = at(u)
+            f.wall(a, b, -3.0, t - 10.2, 0.0, **conc)
+            f.win(a, b, t - 10.2, t, 3, 1, dict(w=6.6, h=2.2, lift=-0.1, recess=0.35, deck=True, use=PARKING), **conc)
+            f.wall(a, b, t, t + 1.0, 0.0, **conc)
+    e.wall(0, e.L, -3.0, 0.3, 0.0, **conc)
+    e.win(0, e.L, 0.3, 9.9, 3, 5, dict(w=6.6, h=2.2, lift=0.1, recess=0.35, deck=True, use=PARKING), **conc)
+    e.wall(0, vm - vs, 9.9, down(u1) + 1.0, 0.0, **conc)
+    e.wall(vm - vs, e.L, 9.9, up_(u1) + 1.0, 0.0, **conc)
+    # Ribbons of brown slats in front of the decks towards street and court.
+    rng = np.random.default_rng(31)
+    for f, at in ((s, down), (e, lambda u: 10.6)):
+        top = min(at(f.plan(0.0)[0]), at(f.plan(f.L)[0])) + 0.9
+        f.blocks([(a, a + 0.14, 3.2, top) for a in np.arange(0.2, f.L, 3.6)], 0.42, 0.28, faces="flr", **paint(70, 72, 74))
+        f.win(0, f.L, 3.3, top, 18, int(f.L / 3.6), dict(w=3.5, h=0.13, recess=0.03, frame=tones[1], glass=(16, 16, 17), use=PARKING, deck=True), out=0.4, color=tones[1], mat=WOOD)
+        for c in range(4):
+            bars = []
+            for j, y in enumerate(np.arange(3.3, top, 0.21)):
+                x = 0.0
+                while j % 4 == c and x < f.L:
+                    m = rng.uniform(3.0, 9.0)
+                    if rng.random() < 0.82:
+                        bars.append((x, min(f.L, x + m), y, y + 0.09))
+                    x += m
+            f.blocks(bars, 0.5, 0.44, faces="ft", fine=True, color=tones[c], mat=WOOD)
+    # Decks: level in the west, then the two ramps with a wall between them.
+    cuts = np.linspace(west, u1, 8)
+    quads(p.b, np.array([[P(a, v0, h(a)), P(b, v0, h(b)), P(b, v1, h(b)), P(a, v1, h(a))] for a, b in zip(cuts, cuts[1:]) for v0, v1, h in ((vs, vm, down), (vm, vn, up_))]), **deck)
+    quads(p.b, np.array([[P(a, vm, down(a)), P(b, vm, down(b)), P(b, vm, up_(b) + 0.9), P(a, vm, up_(a) + 0.9)] for a, b in zip(cuts, cuts[1:])]), **conc)
+    quads(p.b, np.array([[P(b, vm + 0.2, up_(b)), P(a, vm + 0.2, up_(a)), P(a, vm + 0.2, up_(a) + 0.9), P(b, vm + 0.2, up_(b) + 0.9)] for a, b in zip(cuts, cuts[1:])]), **conc)
+    quads(p.b, np.array([[P(a, vm, up_(a) + 0.9), P(b, vm, up_(b) + 0.9), P(b, vm + 0.2, up_(b) + 0.9), P(a, vm + 0.2, up_(a) + 0.9)] for a, b in zip(cuts, cuts[1:])]), **conc)
+    for v0, v1, h, look in ((vs, vs + 0.22, down, conc), (vn - 0.22, vn, up_, conc)):
+        rim = [[P(a, v0, h(a) + 1.0), P(b, v0, h(b) + 1.0), P(b, v1, h(b) + 1.0), P(a, v1, h(a) + 1.0)] for a, b in zip(cuts, cuts[1:])]
+        q = v1 if v0 == vs else v0
+        inner = [[P(b, q, h(b)), P(a, q, h(a)), P(a, q, h(a) + 1.0), P(b, q, h(b) + 1.0)] if v0 == vs else [P(a, q, h(a)), P(b, q, h(b)), P(b, q, h(b) + 1.0), P(a, q, h(a) + 1.0)] for a, b in zip(cuts, cuts[1:])]
+        quads(p.b, np.array(rim + inner), **look)
+    g = p.face((u1 - 0.22, vn), (u1 - 0.22, vs))
+    g.wall(0, vn - vm, up_(u1), up_(u1) + 1.0, 0.0, **conc)
+    g.wall(vn - vm, g.L, down(u1), down(u1) + 1.0, 0.0, **conc)
+    # West end: level, against the back of the flats; two stair houses.
+    for i, f in enumerate(p.faces(rect(u0, vs, west, vn))):
+        if i == 1:
+            continue
+        f.wall(0, f.L, -3.0, 0.9, 0.0, **conc)
+        f.win(0, f.L, 0.9, 11.1, 3, max(2, int(f.L / 7.2)), dict(w=6.6, h=2.2, lift=0.1, recess=0.35, deck=True, use=PARKING), **conc)
+        f.wall(0, f.L, 11.1, 12.5, 0.0, **conc)
+        g = p.face(f.plan(f.L, -0.22), f.plan(0, -0.22))
+        g.wall(0, g.L, 11.5, 12.5, 0.0, **conc)
+        quads(p.b, [[f.at(0, 12.5, 0), f.at(f.L, 12.5, 0), f.at(f.L, 12.5, -0.22), f.at(0, 12.5, -0.22)]], **conc)
+    lid(p.b, rect(u0, vs, west, vn), 11.55, **deck)
+    house(p.b, rect(u0, vs + 0.1, -27.3, -11.2), 11.5, 16.7, brick(118, 72, 58), (150, 148, 142), 0.2)
+    house(p.b, rect(32.1, 9.8, u1 - 0.1, vn - 0.1), 12.8, 16.9, brick(118, 72, 58), (150, 148, 142), 0.2)
+    for u, v in ((-10.0, vm + 0.1), (4.0, vm + 0.1), (19.0, vm + 0.1)):
+        t = up_(u) + 0.8
+        mast(p.d, P(u, v, t), t, t + 4.6, 0.06, (90, 92, 94), None)
+        p.lamp("led", 700, P(u, v, t + 4.4))
+        for d in (-0.9, 0.9):
+            p.d.box(P(u, v + d, t + 4.55), (0.5, 0.08, 0.9), color=(90, 92, 94), mat=METAL)
+            p.d.box(P(u, v + d, t + 4.5), (0.4, 0.03, 0.8), color=(232, 236, 240), mat=LAMP, light=1.6, prog=WITH_LAMPS)
+    p.place((u0, vs, u1, vn), 13.3, basis="measured")
 
 
 @landmark("lofts_south_bluffs", "bluffs")

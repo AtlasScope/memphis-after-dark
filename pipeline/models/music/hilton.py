@@ -9,11 +9,11 @@ Z = lambda navd: navd - NAVD
 LAKE, YARD = Z(91.45), Z(92.6)
 ROOF = Z(102.7)
 CREAM = dict(color=(174, 163, 138), mat=CONCRETE)
-BUFF = dict(color=(164, 140, 112), mat=BRICK)
+BUFF = dict(color=(152, 134, 113), mat=BRICK)
 WHITE = dict(color=(206, 202, 194), mat=MATTE)
 FRAME = dict(color=(20, 24, 26), mat=PAINT)
 MIRRORED = dict(frame=(22, 26, 28), glass=(112, 140, 150), mirror=0.86, blinds=0.0, use=HOTEL, level=0.0095, cool=0.1)
-C = (17480.0, -4389.5)
+C = (17479.24, -4391.28)  # a circle through the points along its roof edge
 SHORE = [(17455.4, -4398.0), (17456.7, -4415.1), (17458.2, -4443.7), (17475.4, -4442.2), (17488.0, -4433.8), (17502.0, -4422.8), (17512.1, -4406.9), (17515.4, -4398.1), (17515.8, -4387.1), (17512.8, -4377.3), (17509.1, -4372.0),
          (17504.1, -4364.9), (17500.9, -4359.2), (17496.5, -4354.5), (17493.7, -4351.7), (17489.8, -4349.9), (17477.9, -4348.6), (17475.7, -4349.7), (17474.5, -4352.0), (17473.5, -4356.8), (17473.4, -4362.3), (17471.5, -4370.5), (17462.0, -4376.0), (17456.0, -4385.0)]
 # The fan: angle in degrees from which a sector starts, and its height above 92 m; and the grey roofs round the big hall.
@@ -22,7 +22,7 @@ FAN = [(2, 18.0), (18, 16.35), (32, 14.7), (47, 13.1), (63, 11.5), (79, 9.8)]
 
 def cylinder(S, F):
     b, d = S.on(LAKE)
-    N, R, TOP, FLOORS = 60, 15.7, Z(164.9), 27
+    N, R, TOP, FLOORS = 60, 15.57, Z(164.5), 27
     foot = LAKE + 0.9
     storey = (TOP - foot) / FLOORS
     w = 2 * R * np.sin(np.pi / N)
@@ -30,24 +30,24 @@ def cylinder(S, F):
     part = b.glazing(bay=w, storey=storey, w=w - 0.02, h=storey - 0.02, recess=0.02, bar=0.05, **MIRRORED)
     for i, (p, q) in enumerate(zip(ring, np.roll(ring, -1, 0))):
         middle = (i + 1) * 360 / N
-        if 176 < middle < 205:
+        if 171 < middle < 201:
             continue  # where the lift tower stands close by
         b.wall((p[0], -p[1]), (q[0], -q[1]), foot, TOP, part=part, cols=1, rows=FLOORS, **FRAME)
         b.uv[-1] = b.uv[-1] + np.multiply((i, 0), b.presets[part - 1][:2])
-    dark = [k for k in range(N) if 176 < (k + 1) * 360 / N < 205]
+    dark = [k for k in range(N) if 171 < (k + 1) * 360 / N < 201]
     walls(b, ring, foot, TOP, skip=[k for k in range(N) if k not in dark], color=(26, 28, 30), mat=PAINT)
     turned(b, F(0, 0), [(R - 0.5, LAKE - 1.5), (R - 0.5, foot), (R + 0.02, foot)], 40, color=(70, 68, 64), mat=CONCRETE)
     turned(b, F(0, 0), [(R + 0.03, TOP - 0.12), (R + 0.03, TOP + 0.12), (R - 0.5, TOP + 0.12)], N, soft=False, color=(60, 62, 62), mat=METAL)
     turned(b, F(0, 0), [(R - 0.5, Z(162.0)), (R - 0.5, TOP + 0.12)], 40, inside=True, color=(188, 186, 180))
     lid(b, arc(F(0, 0), R - 0.5, 0, 360, 40)[:-1], Z(162.0), **WHITE)
     # Plant room, turned out of line, with its open grid and what stands on it.
-    G = S.frame(C[0] - 0.4, C[1] + 0.2, 24)
-    room = G.rect(-9.6, -9.6, 9.6, 9.6)
+    G = S.frame(17478.85, -4391.45, 26.3)
+    room = G.rect(-8.6, -7.75, 8.6, 7.75)
     walls(b, room, Z(162.0), Z(166.0), color=(128, 122, 112), mat=CORRUGATED)
     lid(b, room, Z(165.6), color=(72, 70, 66), mat=MATTE)
-    for k in np.linspace(-9.6, 9.6, 9):
-        b.beam(G.at(-9.6, k, Z(165.9)), G.at(9.6, k, Z(165.9)), 0.25, 0.3, color=(110, 106, 98), mat=METAL)
-    for u, v, w_, l, h in ((-4, 2, 3.2, 5.0, 1.8), (3, -3, 4.2, 3.0, 2.2), (4.5, 4.5, 2.4, 2.4, 1.6), (-2, -6, 2.8, 2.0, 1.4)):
+    for k in np.linspace(-7.75, 7.75, 8):
+        b.beam(G.at(-8.6, k, Z(165.85)), G.at(8.6, k, Z(165.85)), 0.25, 0.3, color=(110, 106, 98), mat=METAL)
+    for u, v, w_, l, h in ((-2.6, 0.9, 1.3, 2.6, 3.8), (-2.0, -2.1, 2.8, 1.8, 2.6), (-5.2, -4.1, 1.3, 1.2, 1.9), (-3.7, -5.7, 1.0, 1.4, 1.7), (3.4, 3.6, 3.2, 2.2, 0.8)):
         prism(b, G.rect(u - w_ / 2, v - l / 2, u + w_ / 2, v + l / 2), Z(165.6), Z(165.6 + h), color=(150, 150, 146), mat=METAL)
     for u, v, h in ((-6, 6, 4.4), (-4.6, 6.6, 4.2), (6.5, -6, 3.0)):
         d.tube([G.at(u, v, Z(165.6)), G.at(u, v, Z(165.6 + h))], 0.12, sides=6, color=(200, 200, 196), mat=PAINT)
@@ -56,7 +56,7 @@ def cylinder(S, F):
 def shaft(S, F):
     """The lift tower: mirror glass on its narrow faces, a column of small windows on the west, a heavy block on top."""
     b, d = S.on(LAKE)
-    X0, X1, Y0, Y1 = -25.1, -17.7, -7.2, 3.7
+    X0, X1, Y0, Y1 = -24.04, -16.59, -6.37, 2.53
     ring = F.rect(X0, Y0, X1, Y1)
     foot, neck, top = LAKE + 0.4, Z(159.6), Z(166.0)
     rows = 25
@@ -77,17 +77,17 @@ def shaft(S, F):
     head = grow(ring, 0.35)
     walls(b, head, neck, top, **CREAM)
     under(b, head, neck, **CREAM)
-    deck(b, head, top - 0.5, top, 0.3, dict(color=(190, 186, 176), mat=MATTE), CREAM)
+    deck(b, head, top - 0.15, top, 0.3, dict(color=(190, 186, 176), mat=MATTE), CREAM)
     for f in S.faces(head, 0.0)[0::2]:
         f.text("Hilton", f.L / 2, neck + 2.1, 3.2, 0.12, "bevan", wide=f.L * 0.93, color=(74, 78, 84), mat=PAINT, light=0.09, prog=WITH_LAMPS, depth=0.18, side=(48, 50, 54), curve=2)
     # Dark slot between tower and cylinder with the landings' windows.
-    slot = F.rect(X1 - 0.02, -5.8, -13.8, 2.4)
+    slot = F.rect(X1 - 0.02, -5.0, -14.2, 1.2)
     walls(b, slot, foot, Z(164.4), skip=[1, 3], color=(26, 28, 30), mat=PAINT)
     for f in S.faces(slot, 0.0)[0::2]:
         f.win(0.25, f.L - 0.25, foot + 1.0, Z(164.0), 27, 2, dict(w=0.9, h=1.5, lift=0.6, recess=0.0, bar=0.0, frame=(30, 30, 32), glass=(40, 46, 50), mirror=0.25, blinds=0.75, use=HOTEL, level=0.012), out=0.02, color=(26, 28, 30), mat=PAINT)
-    lid(b, F.rect(X1 - 0.4, -6.2, -13.0, 4.6), Z(165.0), **WHITE)
-    walls(b, F.rect(X1 - 0.4, -6.2, -13.0, 4.6), Z(164.4), Z(165.0), color=(60, 62, 62), mat=METAL)
-    under(b, F.rect(X1 - 0.4, -6.2, -13.0, 4.6), Z(164.4), color=(60, 60, 60))
+    lid(b, F.rect(X1 - 0.4, -5.6, -13.4, 1.8), Z(165.0), **WHITE)
+    walls(b, F.rect(X1 - 0.4, -5.6, -13.4, 1.8), Z(164.4), Z(165.0), color=(60, 62, 62), mat=METAL)
+    under(b, F.rect(X1 - 0.4, -5.6, -13.4, 1.8), Z(164.4), color=(60, 60, 60))
 
 
 def hall(S):
@@ -182,4 +182,4 @@ def build(S):
     hall(S)
     water(S, F)
     S.place("hilton-memphis", "Hilton Memphis", "Mirror glass cylinder of 27 floors by Francis Mah, opened in September 1975 as the Hyatt Regency. It stands in its own small lake beside the interstate.",
-            [F(-25.5, -15), F(-8, -15.7), F(8, -15.7), F(16, 0), F(8, 15.7), F(-8, 15.7), F(-25.5, 5)], LAKE, Z(166.0))
+            [F(-24.6, -7), F(-14, -8), F(-8, -13.8), F(0, -16), F(8, -13.8), F(13.8, -8), F(16, 0), F(13.8, 8), F(8, 13.8), F(0, 16), F(-8, 13.8), F(-14, 8), F(-24.6, 3.2)], LAKE, Z(166.0))

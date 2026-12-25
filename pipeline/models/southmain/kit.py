@@ -13,13 +13,16 @@ from core.kit import (  # noqa: F401
     SHOP, STONE, UP, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, Face, Frame, MeshBuilder, Stamp, arch_shape, arches, blade, brick, ccw, cladding, column, concrete,
     cone, crest, decks, equipment, flag, flatten, gable, grow, hip, house, ladder, lantern, letters, lettering, lid, look_of, mast, matte, merlons, metal, ngon, offset,
     painted, paint, prism, quads, railing, roof, rosette, run, slopes, stairs, stone, sweep, tent, tone, turned, up, urn, walls, wood)
-from mesh_format import ALWAYS, MIRROR, POOL, SCREEN, SHOW  # noqa: F401
+from mesh_format import ALWAYS, LIGHTBOX, MIRROR, POOL, SCREEN, SHOW  # noqa: F401
 
 box = shapely.box
 poly = shapely.Polygon
 BLACK, WHITE, IRON = paint(34, 35, 36), paint(214, 211, 203), paint(40, 42, 44)
 RED, BROWN, BUFF, PALE = brick(134, 74, 58), brick(112, 72, 58), brick(182, 154, 116), stone(204, 197, 182)
 NIGHT = (24, 27, 29)  # unlit shop glass
+# Kitchens, bars and halls that are still open when the shops beside them leave one lamp on: the ids of their plots.
+LATE = frozenset("""orpheum amelia arcaderow m299 m303 m327 m345 m363 m396 m410 m495 m531 m314 m520 m522 m618 g78 g106 slider_inn vance115 wiseacre bbq
+    central_station arrive caption_hyatt powerhouse_cinema old_dominick""".split())
 
 
 def rect(u0, v0, u1, v1):
@@ -66,6 +69,8 @@ def glass(f, s0, s1, h0, h1, out=0.0, cols=1, rows=1, frame=(46, 47, 48), tint=N
     of them and the pattern is stretched to fit, which moves the width of a bar by a tenth at most."""
     w, h = near((s1 - s0) / cols), near((h1 - h0) / rows)
     frame = tuple(int(round(c / 20) * 20) for c in frame)
+    if win.get("shop"):
+        win = {"level": 0.014 if f.b.name in LATE else 0.0036} | win
     f.win(s0, s1, h0, h1, rows, cols, dict(bay=w, storey=h, w=w, h=h, recess=0.0, bar=bar, frame=frame, glass=tint, use=SHOP, blinds=0.1) | win, out=out, fine=fine, color=frame, mat=PAINT, ao=ao)
     return f
 
@@ -369,6 +374,7 @@ def shopfront(f, s0, s1, h1, bays, depth=0.3, transom=0.8, lights=0, riser=0.5, 
         elif kind == "e":
             deep, half = 1.35, min(0.52, (b - a) / 2 - 0.15)
             m = (a + b) / 2
+            y = f.low(m) + 0.02 if h0 is None else h0  # doors stand on the pavement; only the glass beside them keeps clear of its highest point
             for p, q, r, o in ((a, m - half, -depth, -depth - deep), (m + half, b, -depth - deep, -depth)):
                 e = Face(f.b, f.d, f.plan(p, r), f.plan(q, o), f._low)
                 e.wall(0, e.L, g[0] - 0.6, y + riser, **stall)
@@ -379,10 +385,11 @@ def shopfront(f, s0, s1, h1, bays, depth=0.3, transom=0.8, lights=0, riser=0.5, 
                 glass(back, m - half, m + half, y + 2.3, t, 0.0, 1, 1, frame, tint, **win)
             quads(f.b, [[f.at(a, y + 0.03, -depth), f.at(b, y + 0.03, -depth), f.at(m + half, y + 0.03, -depth - deep), f.at(m - half, y + 0.03, -depth - deep)]], color=(128, 122, 112), mat=STONE, ao=0.7)
             quads(f.b, [[f.at(m - half, t, -depth - deep), f.at(m + half, t, -depth - deep), f.at(b, t, -depth), f.at(a, t, -depth)]], color=(150, 146, 138), ao=0.45)
-            f.blocks([(a, b, g[0] - 0.6, y + 0.03)], -depth, -depth - 0.3, faces="f", color=(120, 116, 108), mat=STONE)
+            f.blocks([(a, b, g[0] - 0.6, y + 0.03)], -depth, -depth - 0.3, faces="f", color=(96, 92, 85), mat=STONE)
         elif kind in "dD":
+            y = f.low((a + b) / 2) + 0.02 if h0 is None else h0
             tall = min(y + 2.35, t)
-            f.blocks([(a, b, g[0] - 0.6, y + 0.03)], 0.02, -depth, faces="ft", color=(122, 118, 110), mat=STONE)
+            f.blocks([(a, b, g[0] - 0.6, y + 0.03)], 0.0, -depth, faces="ft", color=(96, 92, 85), mat=STONE)
             door(f, a, b, y + 0.03, tall, -depth, frame, tint, 2 if kind == "D" else 1, **win)
             if t - tall > 0.12:
                 glass(f, a, b, tall, t, -depth, 1, 1, frame, tint, **win)
@@ -451,7 +458,7 @@ def tubes(f, pts, color, kcd=3.0, r=0.022, out=0.1, fine=True, prog=WITH_POWER, 
     return f
 
 
-def bulbs(f, pts, r=0.045, color=(255, 214, 140), kcd=6.0, out=0.06, fine=True, prog=WITH_POWER):
+def bulbs(f, pts, r=0.045, color=(255, 214, 140), kcd=3.0, out=0.06, fine=True, prog=WITH_POWER):
     """Sign bulbs at [(s, h)...], drawn as small pyramids: round enough at their size."""
     b = f.d if fine else f.b
     p = np.asarray(pts, float).reshape(-1, 2)
@@ -463,7 +470,7 @@ def bulbs(f, pts, r=0.045, color=(255, 214, 140), kcd=6.0, out=0.06, fine=True, 
     return f
 
 
-def pips(b, pts, r=0.06, color=(255, 214, 140), kcd=6.0, prog=WITH_POWER, drop=0.07):
+def pips(b, pts, r=0.06, color=(255, 214, 140), kcd=3.0, prog=WITH_POWER, drop=0.07):
     """Bulbs under a ceiling at scene points (n, 3), as small pyramids with the tip down."""
     m = np.asarray(pts, float).reshape(-1, 3)
     n = len(m)
@@ -509,12 +516,19 @@ def canopy(f, s0, s1, h, out, t=0.22, look=IRON, under=(150, 146, 138), rods=0, 
 
 
 # On roofs --------------------------------------------------------------------------------------------------------------
-def tank(p, u, v, foot, top, d, look, legs=0.42, bands=5, pipe=True):
-    """Water tank on a steel frame: `foot` is the roof it stands on, `top` the tip of its conical lid."""
+def tank(p, u, v, foot, top, d, look, legs=0.42, bands=5, pipe=True, pitch=0.42, walk=0.0):
+    """Water tank on a steel frame: `foot` is the roof it stands on, `top` the tip of its conical lid, `walk` the width of a gangway round its foot."""
     H, r = top - foot, d / 2
-    y0, y1 = foot + H * legs, top - r * 0.42
+    y0, y1 = foot + H * legs, top - r * pitch
     cone(p.b, (u, v), [(r, y0), (r, y1)], 24, **look)
-    cone(p.b, (u, v), [(r * 1.05, y1), (0.12, top - 0.1), (0.0, top)], 24, **tone(look, 0.8))
+    cone(p.b, (u, v), [(r * 1.05, y1), (0.12, top - 0.1 * min(1.0, pitch / 0.42)), (0.0, top)], 24, **tone(look, 0.8))
+    if walk:
+        R = r + walk
+        cone(p.b, (u, v), [(r, y0 - 0.12), (R, y0 - 0.12), (R, y0), (r, y0)], 24, color=(84, 78, 72), mat=PAINT)
+        for h in (0.55, 1.05):
+            cone(p.d, (u, v), [(R - 0.02, y0 + h), (R + 0.02, y0 + h), (R + 0.02, y0 + h + 0.04), (R - 0.02, y0 + h + 0.04), (R - 0.02, y0 + h)], 24, color=(84, 78, 72), mat=PAINT)
+        for t in np.arange(16) * np.pi / 8:
+            p.d.beam(up((u + R * np.cos(t), v + R * np.sin(t)), y0), up((u + R * np.cos(t), v + R * np.sin(t)), y0 + 1.08), 0.05, 0.05, color=(84, 78, 72), mat=PAINT)
     cone(p.b, (u, v), [(0.0, y0), (r, y0)], 24, **(tone(look, 0.5) | {"ao": 0.4}))
     for k in range(bands):
         y = y0 + (y1 - y0) * (k + 0.4) / bands
@@ -543,6 +557,20 @@ def unit(p, u, v, w, d, y, top, look=None):
         for k in range(n):
             cone(p.d, (u + w * ((k + 0.5) / n - 0.5) * 0.8, v), [(0.45, top), (0.45, top + 0.16), (0.36, top + 0.16), (0.0, top + 0.1)], 10, color=(58, 60, 62), mat=PAINT)
     return p
+
+
+def coolers(p, u0, v0, u1, v1, y, top, cols, rows, look=None):
+    """A field of dry coolers on a steel frame, one fan to a cell."""
+    look = look or paint(168, 170, 168)
+    p.b.box(up(((u0 + u1) / 2, (v0 + v1) / 2), (y + 0.7 + top) / 2), (u1 - u0, top - y - 0.7, v1 - v0), skip=("-y",), **look)
+    for u in np.linspace(u0 + 0.2, u1 - 0.2, max(2, cols // 2 + 1)):
+        for v in (v0 + 0.2, v1 - 0.2):
+            p.b.beam(up((u, v), y), up((u, v), y + 0.75), 0.12, 0.12, up=(1, 0, 0), color=(92, 92, 90), mat=PAINT)
+    for i in range(cols):
+        for j in range(rows):
+            at = (u0 + (i + 0.5) * (u1 - u0) / cols, v0 + (j + 0.5) * (v1 - v0) / rows)
+            r = 0.42 * min((u1 - u0) / cols, (v1 - v0) / rows)
+            cone(p.d, at, [(r, top), (r, top + 0.18), (r * 0.9, top + 0.18), (r * 0.9, top + 0.05), (0.0, top + 0.05)], 10, color=(52, 54, 56), mat=PAINT)
 
 
 def block(p, ring, top, wall, floors=(), win=None, bay=3.4, base=None, short=1.8, foot=-1.5, lip=0.4, cover=(150, 152, 152), coping=None, skip=(), corner=0.0, ledge=None):

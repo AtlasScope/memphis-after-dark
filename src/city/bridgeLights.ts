@@ -64,16 +64,22 @@ function easter(year: number): number {
   return Date.UTC(year, Math.floor(f / 31) - 1, (f % 31) + 1)
 }
 
+interface Day {
+  year: number
+  month: number
+  day: number
+  weekday: number
+  number: number
+  noon: number
+}
 /** The day an evening belongs to: the hours after midnight still count to the day before. */
-function evening(ms: number): { year: number; month: number; day: number; weekday: number; number: number; noon: number } {
+function dayOf(ms: number): Day {
   const p = localParts(ms - DAY / 2)
   const noon = fromLocal(p.year, p.month, p.day, 12)
   return { year: p.year, month: p.month, day: p.day, weekday: localWeekday(noon), number: Math.round(Date.UTC(p.year, p.month - 1, p.day) / DAY), noon }
 }
 
-/** The colours of a night. */
-export function themeOf(ms: number, event: Levers['event'] = 'none'): Theme {
-  const d = evening(ms)
+function choose(d: Day, event: Levers['event']): Theme {
   const pick = (name: string, colors: readonly Rgb[], basis: Basis, wash = colors[d.number % colors.length]!): Theme => ({ name, colors, wash, basis })
   if (event === 'newyear') return pick('New Year', [GOLD, WHITE, AZURE], 'simulated', GOLD)
   if (event === 'grizzlies') return pick('Grizzlies night', [AZURE, GOLD, BLUE], 'simulated', AZURE)
@@ -110,27 +116,44 @@ export interface Night {
   shows: number[]
 }
 
-const nights = new Map<string, Night>()
-/** When the lights of the evening around `ms` burn. */
-export function nightOf(ms: number, event: Levers['event'] = 'none'): Night {
-  const d = evening(ms)
-  const key = `${d.number}${event}`
-  let n = nights.get(key)
-  if (!n) {
-    const from = sunCrossing(d.noon, -0.83) + 2 * MINUTE
-    const at = (hour: number, minute = 0) => fromLocal(d.year, d.month, d.day, hour, minute)
-    const shows: number[] = []
-    const step = d.noon >= HALF_HOURS ? 30 : 60
-    for (let t = at(16); t <= at(22, 30); t += step * MINUTE) if (t >= from) shows.push(t)
-    if (step === 60) shows.push(at(22, 30))
-    // Invented for the lever: one more at the stroke of midnight
-    if (event === 'newyear') shows.push(at(23, 59) + MINUTE)
-    n = { from, until: shows[shows.length - 1]! + SHOW + MINUTE / 2, shows }
-    if (nights.size > 40) nights.clear()
-    nights.set(key, n)
-  }
-  return n
+function hours(d: Day, event: Levers['event']): Night {
+  const from = sunCrossing(d.noon, -0.83) + 2 * MINUTE
+  const at = (hour: number, minute = 0) => fromLocal(d.year, d.month, d.day, hour, minute)
+  const shows: number[] = []
+  const step = d.noon >= HALF_HOURS ? 30 : 60
+  for (let t = at(16); t <= at(22, 30); t += step * MINUTE) if (t >= from) shows.push(t)
+  if (step === 60) shows.push(at(22, 30))
+  // Invented for the lever: one more at the stroke of midnight
+  if (event === 'newyear') shows.push(at(23, 59) + MINUTE)
+  return { from, until: shows[shows.length - 1]! + SHOW + MINUTE / 2, shows }
 }
+
+/** All that holds from one noon to the next. */
+interface Evening {
+  from: number
+  until: number
+  event: Levers['event']
+  night: Night
+  theme: Theme
+  /** When bulbs that burn all night go out. */
+  dawn: number
+}
+/** The last evenings asked for: local time is slow to work out, and every frame asks. */
+const evenings: Evening[] = []
+function eveningOf(ms: number, event: Levers['event']): Evening {
+  for (const e of evenings) if (ms >= e.from && ms < e.until && e.event === event) return e
+  const d = dayOf(ms)
+  const noon = (day: number) => fromLocal(d.year, d.month, day) + DAY / 2
+  const night = hours(d, event)
+  const e: Evening = { from: noon(d.day), until: noon(d.day + 1), event, night, theme: choose(d, event), dawn: sunCrossing(night.from + 0.6 * DAY, -3, true) }
+  if (evenings.unshift(e) > 12) evenings.pop()
+  return e
+}
+
+/** When the lights of the evening around `ms` burn. */
+export const nightOf = (ms: number, event: Levers['event'] = 'none'): Night => eveningOf(ms, event).night
+/** The colours of a night. */
+export const themeOf = (ms: number, event: Levers['event'] = 'none'): Theme => eveningOf(ms, event).theme
 
 export interface Programme {
   /** Dark, the sodium bulbs of 1986 to 2018, one still colour, or a show. */
@@ -151,15 +174,21 @@ export interface Programme {
  */
 export const dimmers: Partial<Record<'m' | 'harahan', (ms: number) => number>> = {}
 
-export function programmeAt(bridge: 'm' | 'harahan', ms: number, event: Levers['event'] = 'none'): Programme {
-  const night = nightOf(ms, event)
-  const theme = themeOf(ms, event)
-  const out: Programme = { kind: 'dark', level: 0, theme, t: 0, left: 0, seed: 0 }
+/** What a bridge does at a moment. Fills and returns `out` when given one. */
+export function programmeAt(
+  bridge: 'm' | 'harahan',
+  ms: number,
+  event: Levers['event'] = 'none',
+  out: Programme = { kind: 'dark', level: 0, theme: themeOf(ms, event), t: 0, left: 0, seed: 0 },
+): Programme {
+  const { night, theme, dawn } = eveningOf(ms, event)
+  out.kind = 'dark'
+  out.theme = theme
+  out.level = out.t = out.left = out.seed = 0
   const led = ms >= (bridge === 'm' ? M_LEDS : HARAHAN_LEDS)
   if (!led) {
     if (bridge === 'harahan' || ms < M_BULBS || (ms > FLOOD_DARK[0] && ms < FLOOD_DARK[1])) return out
     // The bulbs burned from dusk; how long into the night is not recorded
-    const dawn = sunCrossing(night.from + 0.6 * DAY, -3, true)
     out.level = smoothstep(night.from, night.from + 6 * MINUTE, ms) * (1 - smoothstep(dawn - MINUTE, dawn, ms))
     if (out.level > 0) out.kind = 'bulbs'
     return out

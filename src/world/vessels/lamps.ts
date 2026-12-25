@@ -94,7 +94,7 @@ export function floods(field: LightField, s: Spot, scale: number, info: ModelInf
   }
 }
 
-/** Moored fleets more than two barges wide show two steady white lights on the river side. */
+/** Moored fleets more than two barges wide show steady white lights at the corners toward the river; tugs pass these on both sides, so all four carry one. */
 export function moored(field: LightField, x: number, y: number, z: number, h: number, long: number, wide: number): void {
   const [sin, cos] = [Math.sin(h), Math.cos(h)]
   for (const [a, r] of [

@@ -17,6 +17,7 @@ export interface Snapshot {
 
 interface Mad {
   ready(): boolean
+  world: { followables(ms: number): object[] }
   clock: { ms: number; rate: number; playing: boolean }
   city: { solo: string | null; muted: Set<string>; levers: Record<string, unknown> }
   session: { scenario: { id: string } }
@@ -53,6 +54,23 @@ export class Visit {
   /** Takes the graphics card away, as sleep or a crashed driver does. */
   lose(): Promise<void> {
     return this.page.evaluate(() => (window as unknown as { mad: Mad }).mad.engine.renderer.forceContextLoss())
+  }
+
+  /** Rafts to ride with: the river alone has no boats. */
+  async launchRafts(count: number): Promise<void> {
+    await this.page.evaluate((n) => {
+      const raft = (_: unknown, i: number) => ({
+        id: `raft-${i + 1}`,
+        channel: 'river',
+        title: `Raft ${i + 1}`,
+        detail: 'Drifting down the river',
+        basis: 'simulated',
+        length: 12,
+        pose: (ms: number) => ({ x: -300 - i * 40, y: 3, z: 600 + ((ms / 1000) % 600), heading: Math.PI, speed: 2 }),
+      })
+      const { world } = (window as unknown as { mad: Mad }).mad
+      world.followables = () => Array.from({ length: n }, raft)
+    }, count)
   }
 
   close(): Promise<void> {

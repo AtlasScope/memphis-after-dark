@@ -27,6 +27,8 @@ interface Head {
   beacon: [number, number]
   /** Points in all ways of the container trains. */
   ways: number
+  masts: number
+  residents: [model: string, paint: string, east: number, north: number, heading: number, scale: number][]
 }
 
 export interface HeightGrid {
@@ -54,6 +56,10 @@ export interface AirfieldData {
   stands: Head['stands']
   /** The way of the container trains past each stand: where its points begin, and how far along it the stand is. */
   loops: { from: Uint32Array; middle: Float32Array; east: Float32Array; north: Float32Array }
+  /** East, north and height of the floodlight masts on the ramps. */
+  masts: Float32Array
+  /** Aircraft that stood here when the region was photographed: middle of the main gear, degrees, size against the model. */
+  residents: Head['residents']
 }
 
 /** Height of the pavement at a place, or null beyond the airport. */
@@ -226,6 +232,10 @@ export function decodeAirfield(buffer: ArrayBuffer): AirfieldData {
     east: Float32Array.from(running(read, head.ways), (v) => west + v / 5),
     north: Float32Array.from(running(read, head.ways), (v) => south + v / 5),
   }
+  const masts = new Float32Array(head.masts * 3)
+  running(read, head.masts).forEach((v, i) => (masts[i * 3] = west + v / 5))
+  running(read, head.masts).forEach((v, i) => (masts[i * 3 + 1] = south + v / 5))
+  read.column(head.masts).forEach((v, i) => (masts[i * 3 + 2] = v))
   return {
     ground,
     position: pos.data.slice(0, pos.n),
@@ -239,9 +249,11 @@ export function decodeAirfield(buffer: ArrayBuffer): AirfieldData {
     beacon: head.beacon,
     stands: head.stands,
     loops,
+    masts,
+    residents: head.residents,
   }
 }
 
 export function airfieldBuffers(d: AirfieldData): Transferable[] {
-  return [d.ground.z, d.position, d.way, d.index, d.lights, d.loops.from, d.loops.middle, d.loops.east, d.loops.north].map((a) => a.buffer) as Transferable[]
+  return [d.ground.z, d.position, d.way, d.index, d.lights, d.loops.from, d.loops.middle, d.loops.east, d.loops.north, d.masts].map((a) => a.buffer) as Transferable[]
 }

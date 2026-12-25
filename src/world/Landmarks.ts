@@ -12,6 +12,7 @@ import { localParts } from '../core/time'
 import type { U } from '../render/globals'
 import { LightField, TINT, WITH_LAMPS } from '../render/Lights'
 import { floodlights } from './Festive'
+import { Fences } from './colossus/Fences'
 import { solidMesh } from './Solid'
 import type { MeshData } from '../workers/meshes.decode'
 import type { Context, Frame, Pick, System } from './World'
@@ -41,6 +42,8 @@ interface MeshEntry {
   show?: ShowName
   /** First hour of the day it is there and the hour it leaves, in Memphis: [17, 11] stays overnight. For fine meshes only. */
   hours?: [number, number]
+  /** Only there while its `show` is on: people in the stands. For fine meshes only. */
+  during?: boolean
 }
 
 interface AreaFile {
@@ -52,6 +55,8 @@ interface AreaFile {
   lamps?: { tint: keyof typeof TINT; candela: number; at: [number, number, number][] }[]
   /** First and last day it is there, month * 100 + day in Memphis: pictures of light at the holidays. For fine meshes only. */
   season?: [number, number]
+  /** Chain link round building sites: metres high, corners along the ground as east, up, north. */
+  fences?: { height: number; at: [number, number, number][] }[]
 }
 
 interface Fine {
@@ -61,6 +66,7 @@ interface Fine {
   near: number
   fade: U<number>
   hours?: [number, number]
+  during?: U<Vector4>
 }
 
 /** Whether an hour of the day lies between two others; the first may be the later one. */
@@ -90,7 +96,8 @@ class Area {
 
   update(eye: Vector3, detail: number, day: number, hour: number): void {
     const s = this.file.season
-    if (s && (day < s[0] || day > s[1])) {
+    // A last day before the first one lies in the next year.
+    if (s && (s[0] <= s[1] ? day < s[0] || day > s[1] : day < s[0] && day > s[1])) {
       for (const f of this.fine) f.mesh.visible = false
       return
     }
@@ -102,7 +109,7 @@ class Area {
       const far = f.near * detail
       const t = (far - Math.max(0, eye.distanceTo(f.center) - f.radius)) / (far * 0.18)
       f.fade.value = Math.min(1, Math.max(0, t))
-      f.mesh.visible = t > 0 && (!f.hours || within(hour, f.hours))
+      f.mesh.visible = t > 0 && (!f.hours || within(hour, f.hours)) && (!f.during || f.during.value.w > 0.5)
     }
   }
 
@@ -121,7 +128,7 @@ class Area {
         engine.scene.add(mesh)
         if (!fade) continue
         const [x, y, z, radius] = d.sphere
-        this.fine.push({ mesh, fade, radius, near: e.near!, hours: e.hours, center: new Vector3(x, y, z).add(mesh.position) })
+        this.fine.push({ mesh, fade, radius, near: e.near!, hours: e.hours, during: e.during && e.show ? this.shows.get(e.show) : undefined, center: new Vector3(x, y, z).add(mesh.position) })
       }
     })
   }
@@ -153,6 +160,11 @@ export class Landmarks implements System {
     for (const l of lamps) for (const [x, y, north] of l.at) points.add({ x, y, z: -north, size: 0.15, color: TINT[l.tint], candela: l.candela, power: WITH_LAMPS })
     points.end()
     ctx.engine.scene.add(points.mesh)
+    const fences = files.flatMap((f) => f.fences ?? [])
+    if (!fences.length) return
+    // The veil of wire that Colossus uses, in its units of 5 cm on plan and 1 cm in height.
+    const link = new Fences({ sites: [{ name: 'one', origin: [0, 0] }], fences: fences.map((f) => ({ site: 'one', phase: '', height: f.height, at: f.at.flatMap(([e, up, n]) => [e * 20, up * 100, n * 20]) })) }, ctx)
+    link.mesh.name = 'landmarks.fences'
   }
 
   update(frame: Frame): void {

@@ -9,7 +9,7 @@ import shapely
 from classic import *
 from town import equipment_on
 
-LIME = (196, 197, 188)
+LIME = (199, 202, 194)
 AGED = (170, 171, 163)
 L = dict(color=LIME, mat=STONE)
 P = dict(color=LIME, mat=MATTE)
@@ -25,10 +25,10 @@ def courses(f, a, c, y0, y1, step=0.60, d=0.07, **kw):
     return rails(f, a, c, [y0 + h * k + 0.05 for k in range(n)], h - 0.10, d, **(L | kw))
 
 
-def crown(m, f, line, y=HEAD, blocks=True):
+def crown(m, f, line, y=HEAD, blocks=True, ends=(False, False)):
     """Beam, frieze and a cornice on small brackets, 3 m high altogether."""
-    course(m, line, [(0.0, 0.0), (0.06, 0.0), (0.06, 0.30), (0.12, 0.32), (0.12, 0.62), (0.22, 0.70), (0.04, 0.72), (0.04, 1.70), (0.16, 1.78), (0.22, 2.05)], y, **P)
-    course(m, line, [(0.22, 2.05), (0.86, 2.18), (0.86, 2.48), (0.98, 2.70), (1.0, 2.88), (0.0, 3.0)], y, **A)
+    course(m, line, [(0.0, 0.0), (0.06, 0.0), (0.06, 0.30), (0.12, 0.32), (0.12, 0.62), (0.22, 0.70), (0.04, 0.72), (0.04, 1.70), (0.16, 1.78), (0.22, 2.05)], y, ends, **P)
+    course(m, line, [(0.22, 2.05), (0.86, 2.18), (0.86, 2.48), (0.98, 2.70), (1.0, 2.88), (0.0, 3.0)], y, ends, **A)
     if blocks:
         for a, c in zip(line, line[1:]):
             n = axes(a, c)[2]
@@ -98,9 +98,9 @@ def police(m, f):
         blk(m, mid + s * 5.2 - 0.35, mid + s * 5.2 + 0.35, vp - 8.8, vp - 3.4, -1.0, 0.95, **A)
         f.lathe([(0.34, 0), (0.30, 0.15), (0.16, 0.35), (0.14, 1.3), (0.24, 1.45), (0.0, 1.55)], center=up((mid + s * 4.3, vp - 2.9), 1.55), sides=10, color=(48, 50, 48), mat=PAINT)
     front = [(p0, v), (p0, vp), (p1, vp), (p1, v)]
-    crown(m, f, west)
+    crown(m, f, west, ends=(True, False))
     crown(m, f, front)
-    crown(m, f, east)
+    crown(m, f, east, ends=(False, True))
     for line in ([(x0, v), (p0, v)], front, [(p1, v), (x1, v)]):
         for a, c in zip(line, line[1:]):
             t, o, k = axes(a, c)
@@ -125,7 +125,7 @@ def police(m, f):
         scroll(f, (mid + s * 0.62, EAVE + 2.5, -vp - 0.08), (s, 0, 0), 0.26, hand=-s, out=0.12, **P)
     main = Polygon([(-23.2, 3.6), (w0, 3.6), (w0, 1.8), (14.3, 1.8), (14.3, 7.6), (21.7, 7.6), (21.7, 38.75), (-23.2, 38.75)])
     low = shapely.union_all([shapely.box(x0, v, x1, back_e), shapely.box(x0, back_e - 0.1, w0 + 1, back_w), shapely.box(w0, back_e - 0.1, w1, 7.6)]).difference(main)
-    parapet(m, low, 13.4, 14.95)
+    parapet(m, low, 13.4, 14.95, 12.6)
     # Second Street: three columns in the corner block, then a wing with pilasters, set back.
     a, c = (x1, v), (x1, back_e)
     t, o, n = axes(a, c)
@@ -134,9 +134,9 @@ def police(m, f):
         wall(m, at(s0), at(s1), FLOOR, HEAD, **L)
         courses(f, at(s0), at(s1), FLOOR + 0.35, HEAD)
     recess(m, f, at(3.4), at(n - 3.4), FLOOR, 3, pair_)
-    wall(m, (x1, back_e), (w1, back_e), foot, HEAD, **L)
+    wall(m, (x1, back_e), (w1, back_e), foot, 13.4, **L)
     wing = ((w1, back_e), (w1, 7.6))
-    skirt(m, wing, foot, FLOOR - 1.2, 0.14, **A)
+    course(m, wing, [(0.14, foot), (0.14, FLOOR - 1.25), (0.0, FLOOR - 1.2)], **A)
     wall(m, *wing, FLOOR - 1.2, HEAD - 0.6, part=pair_, cols=8, rows=2, margin=0.8, **L)
     ribs(m, *wing, [0.8 + 3.4 * k for k in range(9)], FLOOR - 1.2, HEAD - 0.6, 0.95, 0.22, top=False, **L)
     crown(m, f, list(wing), HEAD - 0.6)
@@ -159,7 +159,6 @@ def police(m, f):
             wall(m, a, c, 0.6, 18.2, part=one if k > 1 else 0, cols=max(k, 1), rows=4, margin=0.6, **L)
             continue
         low_f = FLOOR - 1.2
-        skirt(m, [a, c], -5.5, low_f, 0.14, **A)
         if kind == "east":  # pavilions with columns at both ends
             for s0 in (0.0, n - 11.4):
                 for q in (s0, s0 + 8.6):
@@ -174,9 +173,15 @@ def police(m, f):
             for q in (0.0, n - 1.3):
                 courses(f, at(q), at(q + 1.3), low_f, HEAD)
         lid(m, [at(0, 0.0), at(n, 0.0), at(n, -0.3), at(0, -0.3)], EAVE, **A)
-        wall(m, at(0, -0.12), at(n, -0.12), EAVE - 0.1, 18.2, part=attic, cols=int(n // 2.5), rows=1, margin=0.9, **L)
-    crown(m, f, [(21.7, 7.6), (21.7, 38.75), (-23.2, 38.75)])
-    sweep(m, r, [(0, 0), (0.12, 0.05), (0.12, 0.5), (0.55, 0.62), (0.62, 0.95), (0.0, 1.05)], 17.6, **A)
+        first, last = (0, 0.12) if kind == "east" else (0.12, 0)
+        wall(m, at(first, -0.12), at(n - last, -0.12), EAVE - 0.1, 18.2, part=attic, cols=int(n // 2.5), rows=1, margin=0.9, **L)
+    outside = [(21.7, 7.6), (21.7, 38.75), (-23.2, 38.75)]
+    course(m, outside, [(0.14, -5.5), (0.14, FLOOR - 1.25), (0.0, FLOOR - 1.2)], **A)
+    crown(m, f, outside, ends=(True, True))
+    # The attic stands back a little from the plain sides, whose edges show there.
+    wall(m, (21.7, 7.6), (21.58, 7.6), EAVE, 18.2, **L)
+    wall(m, (-23.2, 38.63), (-23.2, 38.75), EAVE, 18.2, **L)
+    sweep(m, r, [(-0.14, 0), (0, 0), (0.12, 0.05), (0.12, 0.5), (0.55, 0.62), (0.62, 0.95), (0.0, 1.05)], 17.6, **A)
     parapet(m, main, 20.1, 20.6, 18.2)
     # Metal screen on the roof.
     screen = shapely.Polygon([(-7.5, 21.2), (-2.3, 21.2), (-2.3, 7.7), (12.3, 7.7), (12.3, 29.0), (-7.5, 29.0)])
@@ -197,7 +202,7 @@ def parapet(m, plan, y, top, start=None):
     r = np.asarray(shapely.geometry.polygon.orient(inner).exterior.coords)
     for p, q in zip(r[1:], r):
         wall(m, p, q, y, top, color=LIME, ao=0.8)
-    lid(m, plan.buffer(0.08, join_style="mitre").difference(inner), top, **A)
+    lid(m, plan.difference(inner), top, **A)
 
 
 def engine_house(m, f):
@@ -268,6 +273,9 @@ def engine_house(m, f):
         wall(m, p, q, 10.1, 10.9, color=(178, 152, 122), mat=BRICK)
     lid(m, rect(x0, v0, x1, v1), lambda u, v: 9.6 + (v1 - v) * 0.029, color=(152, 150, 146))
     cap(m, rect(x0, v0, x1, v1), 10.9, 0.35, **P)
+    for i in (1, 2, 3):
+        p, q = side(grow(rect(x0, v0, x1, v1), -0.35), i)
+        wall(m, q, p, 9.5, 10.9, color=(178, 152, 122), mat=BRICK, ao=0.8)
     blk(m, -16.8, -14.3, -27.6, -17.8, 9.8, 12.25, color=(196, 196, 190), mat=WOOD)
 
 
@@ -336,6 +344,9 @@ def crump(m, f):
         course(m, [a, c], [(0, 0), (0.1, 0.04), (0.1, 0.3), (0.5, 0.45), (0.55, 0.7), (0, 0.8)], 7.4, **trim)
     lid(m, low, 8.15, color=TAR)
     cap(m, hall, 8.6, 0.3, **trim)
+    r = grow(hall, -0.3)
+    for p, q in zip(r, np.roll(r, -1, 0)):
+        wall(m, q, p, 8.1, 8.6, color=pale["color"], ao=0.8)
     equipment_on(m, [(-73.0, -42.0, 1.4, 1.4, 0.7), (-66.0, -45.5, 1.2, 1.6, 0.6), (-58.0, -41.0, 1.6, 1.2, 0.7), (-51.6, -40.3, 1.6, 2.0, 1.6)], 8.15)
 
 

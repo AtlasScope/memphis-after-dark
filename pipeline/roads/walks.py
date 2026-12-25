@@ -131,7 +131,10 @@ def outside_parks(ways):
             out.append(w)
             continue
         for g in shapely.get_parts(shapely.difference(w["g"], done)):
-            if g.length > 4 and shapely.intersection(g, near).length < 0.6 * g.length:
+            # a short way between two paved places that whoever drew the paving left out is not there
+            if g.length <= 4 or g.length < 30 and all(near.intersects(shapely.Point(g.coords[k])) for k in (0, -1)):
+                continue
+            if shapely.intersection(g, near).length < 0.6 * g.length:
                 out.append(dict(w, g=g))
     return out
 

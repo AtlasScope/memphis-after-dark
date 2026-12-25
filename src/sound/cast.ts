@@ -6,6 +6,7 @@ import { fall } from './loudness'
 import { Track } from './track'
 import { Helicopter, Jet, Propeller } from './voices/aircraft'
 import type { Booth } from './voices/booth'
+import { Carriage } from './voices/hooves'
 import type { Mover } from './voices/mover'
 import { Boat, astern } from './voices/tow'
 import { Train } from './voices/train'
@@ -31,8 +32,10 @@ const PARTS: Record<Kind, Part> = {
   jet: { loud: 100, most: [3, 2], make: (f, b) => new Jet(f, b) },
   propeller: { loud: 87, most: [2, 1], make: (f, b) => new Propeller(f, b) },
   helicopter: { loud: 88, most: [1, 1], make: (f, b) => new Helicopter(f, b) },
-  truck: { loud: 68, most: [2, 1], make: (f, b) => new Wheels(f, b, true) },
-  car: { loud: 59, most: [3, 2], make: (f, b) => new Wheels(f, b, false) },
+  truck: { loud: 66, most: [2, 1], make: (f, b) => new Wheels(f, b, 'truck') },
+  motorcycle: { loud: 70, most: [1, 1], make: (f, b) => new Wheels(f, b, 'motorcycle') },
+  car: { loud: 59, most: [3, 2], make: (f, b) => new Wheels(f, b, 'car') },
+  carriage: { loud: 49, most: [1, 1], make: (f, b) => new Carriage(f, b) },
 }
 /** Voices at once, on a computer and on a phone. */
 const ALL = [9, 5] as const
@@ -94,7 +97,7 @@ export class Cast {
     const size = this.booth.light ? 1 : 0
     const found: { f: Followable; kind: Kind; level: number }[] = []
     if (h.motion > 0.02)
-      for (const f of this.ears.travellers(h.ms).slice(0, CROWD)) {
+      for (const f of this.ears.around(h).slice(0, CROWD)) {
         const kind = kindOf(f)
         if (!kind) continue
         const p = f.pose(h.ms)
@@ -102,7 +105,9 @@ export class Cast {
         // A tow is as near as its engines at the stern, a long train as its nearest car, which is somewhere behind the engine.
         const back = kind === 'tow' ? astern(f.length) : 0
         const d = Math.hypot(p.x - Math.sin(p.heading) * back - h.x, p.y - h.y, p.z + Math.cos(p.heading) * back - h.z) - (kind === 'train' ? f.length * 0.5 : 0)
-        const level = fall(PARTS[kind].loud, d) - Math.max(0, d) / 900 + (this.playing.has(f.id) ? LOYAL : 0)
+        // Of a car one hears the tyres above all, and they whisper when it creeps.
+        const pace = kind === 'car' ? 26 * Math.log10(Math.max(p.speed, 1) / 14) : 0
+        const level = fall(PARTS[kind].loud + pace, d) - Math.max(0, d) / 900 + (this.playing.has(f.id) ? LOYAL : 0)
         if (level > FAINT) found.push({ f, kind, level })
       }
     found.sort((a, b) => b.level - a.level)

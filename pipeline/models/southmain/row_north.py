@@ -95,11 +95,11 @@ def pearls(p):
     for k in range(7):
         post(f, min(max(k * bay, 0.16), L - 0.16), 0.24, f.lowest(0, L) - 0.4, 3.42, 0.1, trim)
     f.blocks([(0, L, 3.42, 4.0)], 0.12, 0.0, faces="flrtb", **trim)
-    f.text("PEARL'S OYSTER HOUSE", L / 2, 3.53, 0.34, 0.13, "limelight", fine=True, color=(232, 224, 200), mat=PAINT, depth=0.03, light=0.03, prog=WITH_LAMPS)
+    f.text("PEARL'S OYSTER HOUSE", L / 2, 3.53, 0.34, 0.13, "limelight", fine=True, color=(232, 224, 200), mat=PAINT, depth=0.03, light=0.003, prog=WITH_LAMPS)
     f.wall(0, L, 4.0, 5.2, 0.0, **wall)
     pent(f, 4.35, 0.75, 0.85, paint(92, 84, 76), soffit=(110, 100, 84))
     parapet(f, level(L, 5.55), 5.0, wall, cap=tone(PALE, 0.9))
-    hanging(f, 0.5, 4.5, 6.6, 1.5, paint(24, 48, 58), ["Pearl's", "OYSTER", "HOUSE"], dict(color=(238, 230, 204), mat=PAINT), cap=0.32, font="limelight", glow=0.08, fine=False, rim=paint(214, 178, 92))
+    hanging(f, 0.5, 4.5, 6.6, 1.5, paint(24, 48, 58), ["Pearl's", "OYSTER", "HOUSE"], dict(color=(238, 230, 204), mat=PAINT), cap=0.32, font="limelight", glow=0.008, fine=False, rim=paint(214, 178, 92))
     gooseneck(f, [L * k / 6 for k in (1, 3, 5)], 4.05)
     # Long side on Pontotoc: a painted wall with high windows.
     s = p.face((L, 0), (13.2, 27.5))
@@ -116,7 +116,7 @@ def rumba(p):
     f = p.face((1.55, 0), (16.76, 0))
     L = f.L
     ground(f, [(0.5, 7.2, 3.2, [("g", 1.6), ("e", 1.7), ("g", 1.6)], dict(frame=(40, 38, 40), stall=dark)), (7.9, L - 0.5, 3.2, [("g", 1.6), ("d", 0.9), ("w", 0.5), ("g", 1.6)], dict(frame=(40, 38, 40), stall=dark))], 4.4, wall)
-    fascia(f, 0.5, 7.2, 3.3, 4.05, dark, "CLUB RUMBA", paint(226, 80, 60), 0.4, "righteous", glow=0.12)
+    fascia(f, 0.5, 7.2, 3.3, 4.05, dark, "CLUB RUMBA", paint(226, 80, 60), 0.4, "righteous", glow=0.012)
     belt(f, 4.4, 0.16, 0.1, tone(wall, 1.1))
     parapet(f, stepped(L, 5.35, [(0, 0.12), (0.5, 0), (L / 2 - 0.3, 0.12), (L / 2 + 0.3, 0), (L - 0.5, 0.12)]), 4.4, wall, cap=tone(wall, 1.12))
     for k in range(6):
@@ -165,7 +165,7 @@ def liquor(p):
     black = dict(frame=(48, 46, 44), stall=tone(wall, 0.8))
     ground(f, [(1.0, 6.6, 3.0, [("g", 1.5), ("d", 1.0), ("g", 1.5)], black), (9.0, 12.4, 3.0, [("g", 1), ("g", 1)], black), (15.2, L - 1.0, 3.0, [("g", 1.4), ("g", 1.4), ("D", 1.6), ("g", 1.4), ("g", 1.4)], black)], 3.3, wall)
     f.wall(0, L, 3.3, 5.5, **wall)
-    fascia(f, 15.2, L - 1.0, 3.35, 4.25, band, "MAIN STREET LIQUOR", paint(240, 220, 170), 0.46, "bevan", glow=0.1)
+    fascia(f, 15.2, L - 1.0, 3.35, 4.25, band, "MAIN STREET LIQUOR", paint(240, 220, 170), 0.46, "bevan", glow=0.01)
     fascia(f, 1.0, 6.6, 3.35, 4.05, paint(60, 62, 60), "323 SOUTH MAIN", paint(214, 208, 190), 0.3, "oswald")
     belt(f, 5.5, 0.16, 0.1, PALE)
     parapet(f, level(L, 6.45), 5.5, wall, cap=PALE)
@@ -181,7 +181,7 @@ def green_beetle(p):
     L = f.L
     black = dict(frame=(28, 40, 34), stall=green, lights=6)
     ground(f, [(0.55, 6.3, 3.3, [("g", 1.8), ("e", 1.5), ("g", 1.8)], black), (7.1, L - 0.55, 3.3, [("g", 1.7), ("g", 1.2), ("d", 0.9), ("g", 1.5)], black)], 4.3, wall)
-    fascia(f, 0.55, 6.3, 3.4, 4.15, green, "THE GREEN BEETLE", paint(232, 226, 200), 0.36, "limelight", glow=0.05)
+    fascia(f, 0.55, 6.3, 3.4, 4.15, green, "THE GREEN BEETLE", paint(232, 226, 200), 0.36, "limelight", glow=0.005)
     fascia(f, 7.1, L - 0.55, 3.4, 4.15, green)
     belt(f, 4.3, 0.2, 0.14, white)
     C = [1.35, 3.1, 4.85, L - 4.85, L - 3.1, L - 1.35]
@@ -198,7 +198,7 @@ def green_beetle(p):
     for i in (-1, 1):
         for k in (-0.6, 0, 0.6):
             tubes(f, [(x + i * 0.27, y + k * 0.16), (x + i * 0.42, y + k * 0.34)], (90, 255, 120), 2.5, 0.011, -0.24)
-    hanging(f, 0.35, 4.6, 6.0, 1.0, green, ["THE", "GREEN", "BEETLE"], dict(color=(232, 226, 200), mat=PAINT), cap=0.24, font="limelight", glow=0.06, fine=False, rim=paint(214, 190, 120))
+    hanging(f, 0.35, 4.6, 6.0, 1.0, green, ["THE", "GREEN", "BEETLE"], dict(color=(232, 226, 200), mat=PAINT), cap=0.24, font="limelight", glow=0.006, fine=False, rim=paint(214, 190, 120))
     # Vance Avenue side.
     s = p.face((0.05, 27.05), (0, 0))
     holes = spots(6, 1.05, 0, s.L - 1, 5.3, 7.4) + spots(4, 1.6, 2, s.L - 8, 1.5, 3.1)
@@ -273,7 +273,7 @@ def south_of_beale(p):
     L = f.L
     black = dict(frame=(34, 34, 35), stall=paint(40, 40, 41), lights=7)
     ground(f, [(0.6, 7.0, 3.5, [("g", 1.8), ("g", 1.4), ("e", 1.7), ("g", 1.6)], black), (8.4, L - 0.6, 3.5, [("g", 1.6), ("d", 1.0), ("g", 1.6), ("g", 1.4)], black), (7.25, 8.15, 2.6, [("d", 1)], dict(frame=(70, 40, 34), transom=0.3))], 4.4, wall)
-    fascia(f, 0.6, 7.0, 3.6, 4.25, paint(34, 34, 35), "SOUTH OF BEALE", paint(226, 92, 44), 0.38, "oswald", glow=0.14)
+    fascia(f, 0.6, 7.0, 3.6, 4.25, paint(34, 34, 35), "SOUTH OF BEALE", paint(226, 92, 44), 0.38, "oswald", glow=0.014)
     fascia(f, 8.4, L - 0.6, 3.6, 4.25, paint(34, 34, 35))
     belt(f, 4.4, 0.18, 0.12, trim)
     for h0, sill_at, top in ((4.4, 5.1, 7.6), (7.6, 8.3, 10.7)):
@@ -282,7 +282,7 @@ def south_of_beale(p):
     parapet(f, stepped(L, 11.85, [(0, 0.2), (0.8, 0), (L / 2 - 2, 0.35), (L / 2 + 2, 0), (L - 0.8, 0.2)]), 11.06, wall, cap=trim)
     frame_of_brick(f, L / 2 - 1.6, L / 2 + 1.6, 11.3, 11.95, 0.1, 0.05, **trim)
     f.awning(8.5, L - 0.7, 3.5, 1.1, 0.7, (44, 44, 46), 0.2, fine=True)
-    hanging(f, 7.7, 5.0, 6.7, 0.95, paint(30, 30, 31), ["S", "O", "B"], dict(color=(226, 92, 44), mat=PAINT), cap=0.4, font="anton", glow=0.12)
+    hanging(f, 7.7, 5.0, 6.7, 0.95, paint(30, 30, 31), ["S", "O", "B"], dict(color=(226, 92, 44), mat=PAINT), cap=0.4, font="anton", glow=0.012)
     p.place((0, 0, L, 31.7), 12.3)
 
 
@@ -293,7 +293,6 @@ def ambassador(p):
     f = p.face((0, 0), (11.95, 0))
     L = f.L
     bay = (L - 0.5) / 6
-    g = f.highest(0, L)
     shops = [(0.45 + k * 2 * bay, 0.05 + (k * 2 + 2) * bay, 3.3, [("d", 1.0), ("g", 1.4), ("w", 0.3)] if k == 1 else [("g", 1), ("g", 1)], dict(frame=(50, 48, 46), stall=trim)) for k in range(3)]
     ground(f, shops, 3.9, trim)
     f.blocks([(k * 2 * bay + 0.03, k * 2 * bay + 0.42, -1.5, 3.55) for k in range(4)], 0.14, faces="flrt", **trim)
@@ -334,7 +333,7 @@ def m361(p):
 def good_fortune(p):
     """One Art Deco front over two lots, drawn with the southern one of the two."""
     wall = brick(150, 110, 88)
-    glazed, green, bronze = paint(188, 178, 150), paint(78, 104, 88), paint(58, 54, 48)
+    glazed, green = paint(188, 178, 150), paint(78, 104, 88)
     W = 14.71 + 7.27
     body(p, wall, back=rear())
     f = p.face((0, 0), (W, 0))
@@ -353,7 +352,7 @@ def good_fortune(p):
     for w, o, y in ((1.1, 0.1, 5.75), (0.7, 0.24, 6.2), (0.34, 0.36, 6.65)):
         f.blocks([(max(0, k * bay - w / 2), min(L, k * bay + w / 2), -1.5, y) for k in range(4)], o, -0.25 if y > 5 else 0, faces="flrt", **joints)
     f.blocks([(max(0, k * bay - 0.13), min(L, k * bay + 0.13), 4.2, 6.5) for k in range(4)], 0.4, 0.36, faces="flrt", fine=True, **green)
-    f.text("GOOD FORTUNE CO.", L * 5 / 6, 4.14, 0.3, 0.06, "righteous", fine=True, color=(150, 40, 34), mat=PAINT, depth=0.05, light=0.1, prog=WITH_LAMPS)
+    f.text("GOOD FORTUNE CO.", L * 5 / 6, 4.14, 0.3, 0.06, "righteous", fine=True, color=(150, 40, 34), mat=PAINT, depth=0.05, light=0.01, prog=WITH_LAMPS)
     neon(f, "RAMEN", L * 5 / 6 + 1.3, 2.0, 0.24, (255, 90, 70), 2.5, "josefin-sans", out=-0.2, tube=0.017, curve=3)
     p.place((0, 0, L, 21.4), 6.7)
 
@@ -387,7 +386,7 @@ def cupcake(p):
     L = f.L
     ground(f, [(0.5, 2.9, 3.0, [("g", 1)], dict(frame=(210, 204, 194), stall=pale)), (3.15, 4.15, 3.0, [("d", 1)], dict(frame=(210, 204, 194))), (4.4, L - 0.4, 3.0, [("g", 1)], dict(frame=(210, 204, 194), stall=pale))], 3.4, pale)
     f.wall(0, L, 3.4, 5.6, **pale)
-    fascia(f, 0.5, L - 0.5, 3.35, 4.1, pink, "Cupcake Cutie", paint(244, 236, 226), 0.42, "pacifico", glow=0.05)
+    fascia(f, 0.5, L - 0.5, 3.35, 4.1, pink, "Cupcake Cutie", paint(244, 236, 226), 0.42, "pacifico", glow=0.005)
     f.awning(0.4, 3.0, 3.1, 0.9, 0.55, (188, 92, 118), 0.18, fine=True)
     f.awning(4.3, L - 0.3, 3.1, 0.9, 0.55, (188, 92, 118), 0.18, fine=True)
     belt(f, 5.6, 0.14, 0.1, tone(pale, 0.92))
@@ -456,7 +455,7 @@ def pontotoc_lounge(p):
     f = p.face((0, 0), (7.07, 0))
     L = f.L
     ground(f, [(0.45, L - 0.45, 3.3, [("g", 1.7), ("D", 1.7), ("g", 1.7)], dict(frame=(120, 96, 58), stall=tiles, reveal=tiles, lights=6))], 4.2, tone(tiles, 1.2))
-    f.text("PONTOTOC", L / 2, 3.5, 0.42, 0.02, "limelight", fine=True, color=(226, 196, 120), mat=PAINT, depth=0.05, light=0.14, prog=WITH_LAMPS)
+    f.text("PONTOTOC", L / 2, 3.5, 0.42, 0.02, "limelight", fine=True, color=(226, 196, 120), mat=PAINT, depth=0.05, light=0.014, prog=WITH_LAMPS)
     storey(f, 4.2, 8.2, [(0.65, 1.65, 5.2, 7.2), (L - 1.65, L - 0.65, 5.2, 7.2)], wall, head=white, sill=white, key=0.22, frame=(206, 200, 186))
     # Bay window of pressed metal in the middle.
     c, w, deep = L / 2, 2.5, 0.75

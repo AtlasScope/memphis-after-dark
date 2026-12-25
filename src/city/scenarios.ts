@@ -238,7 +238,8 @@ export const SCENARIOS: readonly Scenario[] = [
     rate: 1,
     levers: {},
     spans: [{ from: fromLocal(2026, 12, 31, 16), until: fromLocal(2027, 1, 1, 3), levers: { event: 'newyear' } }],
-    view: { from: [470, -552, 42], to: [700, -598, 24], fov: 52 },
+    // Down Beale Street from the east: the stage and the record face this way.
+    view: { from: [690, -592, 30], to: [599, -561, 29], fov: 54 },
     moments: () => [{ ms: fromLocal(2027, 1, 1), label: 'The record drops', basis: 'simulated' }],
     sources: [{ name: 'Downtown Memphis', url: 'https://downtownmemphis.com/events/new-years-eve-on-beale-street' }],
   },

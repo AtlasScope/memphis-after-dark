@@ -53,11 +53,12 @@ def parapet(b, line, soil, h=1.05, w=0.3, foot=1.6, **kw):
 
 
 def bench(fine, g, h, yg, yh, out, color, width=0.34):
-    """One length of seat on its step: the top, the front edge and the riser below, seen from the stage side."""
+    """One length of seat on its step: the top and both edges."""
     o = out * width / 2
     top = [up(g + o, yg + 0.45), up(h + o, yh + 0.45), up(h - o, yh + 0.45), up(g - o, yg + 0.45)]
     quad(fine, top, color=color, mat=PAINT)
     quad(fine, [up(g + o, yg + 0.33), up(h + o, yh + 0.33), up(h + o, yh + 0.45), up(g + o, yg + 0.45)], color=color, mat=PAINT)
+    quad(fine, [up(h - o, yh + 0.33), up(g - o, yg + 0.33), up(g - o, yg + 0.45), up(h - o, yh + 0.45)], color=color, mat=PAINT, ao=0.8)
     return o
 
 
@@ -83,7 +84,9 @@ def seats(fine, soil):
                 for j in range(m):  # single seats show as a broken line
                     u, w = (j + 0.12) / m if m > 1 else 0, (j + 0.88) / m if m > 1 else 1
                     bench(fine, g + (h - g) * u, g + (h - g) * w, yg + (yh - yg) * u, yg + (yh - yg) * w, out, color, 0.42 if m > 1 else 0.34)
-                quad(fine, [up(g, yg - 0.25), up(h, yh - 0.25), up(h, yh + 0.34), up(g, yg + 0.34)], color=(142, 122, 98), mat=CONCRETE, ao=0.7)
+                step = [up(g, yg - 0.25), up(h, yh - 0.25), up(h, yh + 0.34), up(g, yg + 0.34)]
+                quad(fine, step, color=(142, 122, 98), mat=CONCRETE, ao=0.7)
+                quad(fine, [step[k] for k in (1, 0, 3, 2)], color=(142, 122, 98), mat=CONCRETE, ao=0.6)
 
 
 def truss(b, a, c, depth, n, w=0.18, up_=(0, 1, 0)):

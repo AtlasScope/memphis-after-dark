@@ -21,7 +21,7 @@ for p in (HERE.parents[1], HERE.parent):
 import common  # noqa: E402
 from arch import Frame, arch_shape, ccw, flag, gable, grow, hip, mast, railing, stairs, up  # noqa: E402,F401
 from mesh_format import (BRICK, CARPAINT, CHURCH, CIVIC, CLADDING, CONCRETE, CORRUGATED, FLATS, GLASS, HOTEL, HOUSE, LAMP, LATTICE, MATTE, METAL, MIRROR, OFFICE,  # noqa: E402,F401
-                         PAINT, PARKING, PLANTING, POOL, RUBBER, SCHOOL, SCREEN, SHOP, SHOW, STONE, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, MeshBuilder, lettering)
+                         PAINT, PARKING, PLANTING, POOL, RUBBER, SCHOOL, SCREEN, SHOP, SHOW, STONE, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, MeshBuilder, lettering, linear)
 
 UP = np.array([0.0, 1.0, 0.0])
 NAVD = 56.092
@@ -372,6 +372,14 @@ class Face:
         (self.pick(fine)).text(s, self.at(x, h, out), right=self.right, up=UP, cap=cap, font=font, **kw)
         return self
 
+    def lit(self, s0, s1, h0, h1, lamps, cd, out=0.0, step=0.5, fine=False, **look):
+        """Piece of wall in the light of small lamps beside it; lamps: scene points, cd: candela of each."""
+        s, h = np.meshgrid(*(np.linspace(a, c, max(2, int(np.ceil((c - a) / step)) + 1)) for a, c in ((s0, s1), (h0, h1))))
+        P = self.at(s, h, out)
+        light = shine(P, self.away, lamps, cd, look["color"])
+        skin(self.pick(fine), P, np.broadcast_to(self.away, P.shape), uv=np.stack([s - s0, h - h0], -1), light=light.ravel(), prog=WITH_LAMPS, **look)
+        return self
+
     def awning(self, s0, s1, h, out=1.3, drop=0.8, color=(40, 74, 60), valance=0.2, slat=0.0, fine=False, scallop=0.0):
         """Sloping canvas or striped metal over an opening. slat: width of its stripes; scallop: depth of its cut hem."""
         b = self.pick(fine)
@@ -688,6 +696,14 @@ def column(b, H, r, style="ionic", sides=14, look=None, taper=0.86):
     return b
 
 
+def shine(P, N, lamps, cd, color):
+    """What small lamps throw on a surface near them, for `light` (kcd/m2): candela, distance, angle and the surface's colour."""
+    d = np.asarray(lamps, float).reshape(-1, 3) - np.asarray(P, float)[..., None, :]
+    r2 = np.maximum(np.sum(d * d, -1), 0.05)
+    cos = np.maximum(np.sum(d * np.asarray(N, float)[..., None, :], -1) / np.sqrt(r2), 0.0)
+    return np.sum(cd * cos / r2, -1) * float(np.mean(linear(color))) / np.pi / 1000
+
+
 def lamp(b, p, y, r=0.16, kcd=3.0, color=(255, 226, 184), prog=WITH_LAMPS, sides=8):
     """Opal globe."""
     return ball(b, p, y, r, sides, 5, color=color, mat=LAMP, light=kcd, prog=prog)
@@ -800,6 +816,36 @@ def hedge(b, line, y, h=0.9, w=0.8, color=(40, 58, 34), step=1.2):
     for i, turn in ((0, True), (-1, False)):
         q = [k[i] for k in rows]
         quads(b, [[q[0], q[1], q[4], q[5]] if not turn else [q[5], q[4], q[1], q[0]], [q[1], q[2], q[3], q[4]] if not turn else [q[4], q[3], q[2], q[1]]], **look)
+    return b
+
+
+def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64):
+    """Round bush: an uneven dark core and leaves that stand out from it, each with its own tilt and tone."""
+    g = np.random.default_rng(seed)
+    n, m = 9, 5
+    a, e = np.meshgrid(np.arange(n + 1) * 2 * np.pi / n, np.linspace(-0.5, np.pi / 2, m))
+    lump = 1 + 0.13 * np.sin(a * 3 + seed) * np.cos(e) + 0.1 * np.sin(a * 5 + e * 4 + seed * 2.7) * np.cos(e)
+    out = np.stack([np.cos(a) * np.cos(e), np.sin(e), -np.sin(a) * np.cos(e)], -1)
+    c, size = np.array([p[0], y + h * 0.36, -p[1]]), np.array([r, h * 0.64, r])
+    P = c + out * size * lump[..., None] * 0.9
+    k = np.arange(n * m).reshape(m, n)[:-1] + np.arange(m - 1)[:, None]  # one spare column closes the seam
+    k = k.reshape(-1, 1)
+    tri = np.concatenate([k + [0, 1, n + 2], k + [0, n + 2, n + 1]])
+    shade = 0.45 + 0.4 * (np.sin(e) * 0.5 + 0.5)
+    b.add(P.reshape(-1, 3), out.reshape(-1, 3), tri, color=np.asarray(color, float) * 0.72, mat=PLANTING, ao=shade.reshape(-1))
+    i = np.arange(leaves)
+    z = 1 - (i + 0.5) / leaves * 1.3
+    w = i * 2.39996 + g.uniform(-0.2, 0.2, leaves)
+    o = np.stack([np.cos(w) * np.sqrt(1 - z * z), z, -np.sin(w) * np.sqrt(1 - z * z)], 1)
+    q = c + o * size * g.uniform(0.86, 1.08, leaves)[:, None]
+    f = o + g.normal(0, 0.45, (leaves, 3))
+    f /= np.linalg.norm(f, axis=1)[:, None]
+    s = np.cross(f, g.normal(0, 1, (leaves, 3)))
+    s /= np.linalg.norm(s, axis=1)[:, None]
+    l = g.uniform(0.2, 0.34, leaves)[:, None] * min(r, 0.5)
+    side = np.cross(f, s)
+    leaf = np.stack([q - s * l * 0.6, q + side * l * 0.45, q + s * l, q - side * l * 0.45], 1)
+    facing(b, leaf, f, color=np.clip(np.asarray(color, float) * g.uniform(0.75, 1.5, (leaves, 1)) * g.uniform(0.94, 1.06, (leaves, 3)), 0, 255), mat=PLANTING)
     return b
 
 

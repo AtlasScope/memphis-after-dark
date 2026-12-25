@@ -28,11 +28,12 @@ FITS = {
 }
 # Stands read from the June 2025 aerial photograph: position of the aircraft and the point where it leaves the taxi line.
 OTHER_STANDS = {
-    "S1": ((7147, -10026), (7164, -9972)), "S2": ((7181, -10032), (7172, -9973)), "S3": ((7118, -10030), (7164, -9972)), "S4": ((7210, -10030), (7172, -9973)),
-    "S5": ((7090, -10026), (7164, -9972)), "S6": ((7264, -10004), (7172, -9973)), "S7": ((7236, -10014), (7172, -9973)), "S8": ((7064, -10020), (7164, -9972)),
-    "A1": ((8349, -9994), (8311, -9959)), "A2": ((8371, -9982), (8311, -9959)), "A3": ((8400, -9915), (8406, -9956)), "A4": ((8374, -9915), (8406, -9956)),
-    "A5": ((8432, -9912), (8406, -9956)), "A6": ((8345, -10030), (8311, -9959)), "A7": ((8330, -9915), (8311, -9959)), "A8": ((8352, -9912), (8311, -9959)),
-    "U1": ((8276, -10458), (8200, -10540)), "U2": ((8330, -10478), (8200, -10540)), "U3": ((8330, -10548), (8200, -10540)), "U4": ((8325, -10600), (8200, -10540)),
+    "S1": ((7138, -10025), (7138, -9975)), "S2": ((7166, -10029), (7164, -9972)), "S3": ((7111, -10023), (7111, -9979)), "S4": ((7194, -10029), (7194, -9977)),
+    "S5": ((7084, -10026), (7084, -9984)), "S6": ((7250, -10028), (7250, -9988.6)), "S7": ((7222, -10028), (7222, -9986.4)), "S8": ((7057, -10026), (7057, -9984)),
+    "A1": ((8374, -9980), (8374, -9932)), "A2": ((8399, -9980), (8399, -9932)), "A3": ((8374, -9899), (8374, -9932)), "A4": ((8399, -9899), (8399, -9932)),
+    "A5": ((8424, -9899), (8424, -9932)), "A6": ((8343, -10030), (8311, -9959)), "A7": ((8326, -9900), (8326, -9947)), "A8": ((8350, -9899), (8350, -9936)),
+    # The south cargo ramp: two rows, nose out, on the painted lines.
+    "U1": ((8274.3, -10456), (8287.7, -10519)), "U2": ((8338.5, -10461), (8347.6, -10503.6)), "U3": ((8305, -10584), (8288.8, -10518.9)), "U4": ((8376.3, -10568.7), (8360.4, -10500.7)),
     # The Guard's jets stand on painted lines across their ramp and leave straight ahead, over the third point.
     "G1": ((8440, -13104.2), (8501, -13103), (8375, -13105)), "G2": ((8440, -13018.8), (8500, -13018), (8374, -13020)), "G3": ((8440, -13185.3), (8503, -13184), (8377, -13187)),
     **{name: (spot, lane, AHEAD[name]) if name in AHEAD else (spot, lane) for name, (_, spot, lane) in MORE_STANDS.items()},
@@ -114,6 +115,27 @@ def bend(p, a, q, b, pull=1.1, n=81):
     u = np.linspace(0, 1, n)[:, None]
     reach = pull * hypot(*(q - p))
     return (2 * u**3 - 3 * u**2 + 1) * p + (3 * u**2 - 2 * u**3) * q + reach * ((u**3 - 2 * u**2 + u) * a + (u**3 - u**2) * b)
+
+
+def onward(p, begins, course, wheelbase=0.0, reach=38):
+    """The line `p` as somebody takes it who stands at `begins` and looks along `course`.
+
+    Straight ahead until the main gear stands where the nose wheel was, then over to the painted line.
+    """
+    fore = np.array([sin(course), cos(course)])
+    tip = begins + fore * wheelbase
+    away = np.hypot(*(p - tip).T)
+    there = (away > reach) & ((p - tip) @ fore > 0)
+    j = int(np.argmax(there if there.any() else away > reach))
+    j = min(max(j, 1), len(p) - 2)
+    d = p[j + 1] - p[j - 1]
+    return np.r_[[begins], bend(tip, fore, p[j], d / hypot(*d)), p[j + 1:]]
+
+
+def turned(heading, start, over=8):
+    """Lets the headings of a part begin where the part before it ended; what is left of the difference melts away."""
+    miss = start - heading[0]
+    return heading + atan2(sin(miss), cos(miss)) * np.clip(1 - np.arange(len(heading)) / over, 0, 1)
 
 
 def settled(xy, heading, goal, course, wheelbase):
@@ -212,6 +234,7 @@ def arrival(ways, spots, f, stand, frame):
         return None
     h = ways.heading(f["rw"])
     x0, y0 = frame["at"]
+    short = min(38, 10 + 1.6 * base)
     first = np.array([(x0 + sin(h) * a + cos(h) * f["stop_across"], y0 + cos(h) * a - sin(h) * f["stop_across"]) for a in np.arange(along, max(d - 120, along + 1), STEP)])
     parts = []
     for i, (p, way) in enumerate(legs):
@@ -249,7 +272,8 @@ def arrival(ways, spots, f, stand, frame):
         else:
             # Tail first onto a stand that is left forwards, once a tug has taken hold.
             parts[-1].dwell = 60
-            xy, hd = pushed(p, 0, 5 if base > 7 else 2)
+            xy, hd = pushed(onward(p, parts[-1].xy[-1], parts[-1].heading[-1] + pi, 0.0, short), 0, 5 if base > 7 else 2)
+            hd = turned(hd, parts[-1].heading[-1])
             at, hg = np.array(spots[stand][0]), spots[stand][1]
             at = at - np.array([sin(hg), cos(hg)]) * (nose - long / 2)
             xy, hd = settled(joined(xy, parts[-1].xy[-1]), hd - pi, at, hg - pi, base)
@@ -268,11 +292,14 @@ def departure(ways, spots, f, stand, frame):
     x0, y0 = frame["at"]
     at, hd0 = spots[stand]
     c = nose - long / 2
+    # Small aircraft turn onto the line sooner than large ones.
+    short = min(38, 10 + 1.6 * base)
     parts = []
     for i, (p, way) in enumerate(legs):
         p = np.array(p)
         if way < 0:
             line, hd = pushed(p, int(round(c / STEP)), 5 if base > 7 else 2)
+            hd = turned(hd, hd0)
             line = line + (np.array(at) - np.array([sin(hd0), cos(hd0)]) * c - line[0]) * np.linspace(1, 0, len(line))[:, None]
             parts.append(Part(line, hd, eased(limits(line, hd, 1.35, 0.25, 0.07), 0.2, 0.2, 0.12, 0.2), dwell=135, backwards=True))
         else:
@@ -284,22 +311,19 @@ def departure(ways, spots, f, stand, frame):
             p = np.r_[p[: k + 1], [(x0 + sin(h) * a, y0 + cos(h) * a) for a in np.arange(along[k] + STEP, begin + base + 30, STEP)]]
             if i:
                 start_h, begins = parts[-1].heading[-1], parts[-1].xy[-1]
-                p = joined(p, begins)
+                p = onward(p, begins, start_h, base, short)
             else:
                 start_h = hd0
-                fore = np.array([sin(hd0), cos(hd0)])
-                begins = np.array(at) - fore * c
-                # Straight ahead until the main gear stands where the nose wheel was, then over to the painted line.
-                tip = begins + fore * base
-                j = int(np.argmax(np.hypot(*(p - tip).T) * ((p - tip) @ fore > 0) > 38))
-                p = np.r_[[begins], bend(tip, fore, p[j], (p[j + 1] - p[j - 1]) / hypot(*(p[j + 1] - p[j - 1]))), p[j + 1:]]
+                begins = np.array(at) - np.array([sin(hd0), cos(hd0)]) * c
+                p = onward(p, begins, start_h, base)
             line = rounded(resample(p)[0])
             xy, hd = followed(line, base, start_h)
             skip = int(round(base / STEP))
             xy, hd = xy[skip:], hd[skip:]
             goal = np.array([x0 + sin(h) * begin, y0 + cos(h) * begin])
             e = int(np.argmin(np.hypot(*(xy - goal).T)[len(xy) // 2:])) + len(xy) // 2
-            xy, hd = joined(xy[: e + 1], begins, goal), hd[: e + 1]
+            xy, hd = joined(xy[: e + 1], begins, goal), turned(hd[: e + 1], start_h)
+            xy, hd = settled(xy, hd, goal, h, base)
             cap = eased(np.minimum(limits(xy, hd, 11.8), 99), 0.4, 0.3)
             # Where the way crosses the edge of the runway it waits for the runway to be free.
             across = np.abs((xy[:, 0] - x0) * cos(h) - (xy[:, 1] - y0) * sin(h))

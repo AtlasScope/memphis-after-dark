@@ -158,7 +158,7 @@ interface Slot {
   after: number
   days: number
   /** The slot that takes it out again. */
-  then: number
+  onward: number
   /** Minutes off its winter time at which Amtrak needs the line, for each of its two trains. */
   clash: { 58: ReadonlySet<number>; 59: ReadonlySet<number> }
 }
@@ -175,7 +175,7 @@ const SLOTS: readonly Slot[] = file.slots.map(([way, start, run, waits, share, l
   play,
   after,
   days,
-  then: file.slots.findIndex((s) => s[7] === k),
+  onward: file.slots.findIndex((s) => s[7] === k),
   clash: { 58: clashOf('58', k), 59: clashOf('59', k) },
 }))
 const PLAY = Math.max(...SLOTS.map((s) => s.play))
@@ -192,8 +192,8 @@ function used(s: Slot, day: number): boolean {
   if (s.after >= 0) return used(SLOTS[s.after]!, day - s.days)
   if (hash01(s.k, day, 1) >= s.share) return false
   if (blocked(s, day)) return false
-  const then = SLOTS[s.then]
-  return !then || !blocked(then, day + then.days)
+  const onward = SLOTS[s.onward]
+  return !onward || !blocked(onward, day + onward.days)
 }
 
 /** The trolley ring crossed the riverfront rails on the level: while it ran, freight kept to the hours after midnight. */
@@ -231,7 +231,7 @@ function trainOf(s: Slot, day: number): Made {
     const seed = home.k * 40009 + date
     const railroad = railroadOf(WAYS[home.way]!)
     const kind = home.kinds[Math.floor(hash01(seed, 31) * home.kinds.length)]!
-    const c = consist(railroad, kind, home.longest, seed, home.then >= 0)
+    const c = consist(railroad, kind, home.longest, seed, home.onward >= 0)
     m = { consist: s === home ? c : turned(c), id: `rail-${FIRST + s.k}-${day}` }
     made.set(key, m)
   }
@@ -246,8 +246,8 @@ function life(s: Slot, day: number): [from: number, to: number] {
     const h = SLOTS[s.after]!
     from = (begins(h, day - s.days) + h.course.lasts * 1000 + from) / 2
   }
-  if (s.then >= 0) {
-    const n = SLOTS[s.then]!
+  if (s.onward >= 0) {
+    const n = SLOTS[s.onward]!
     to = (to + begins(n, day + n.days)) / 2
   }
   return [from, to]
@@ -381,7 +381,7 @@ function trainNow(r: Running, ms: number): Train {
 let seen: { ms: number; list: readonly Train[] } | null = null
 /**
  * Every train in the region at a moment. The levers change nothing here: freight runs through rain, storms and power
- * cuts, and the rails of the riverfront lie above the highest flood on record.
+ * cuts, and the rails along the riverfront (at least 16.1 m) lie above the highest flood on record (48.7 feet, 14.8 m).
  */
 export function trains(ms: number, _levers?: Readonly<Levers>): readonly Train[] {
   if (seen?.ms === ms) return seen.list
@@ -527,6 +527,16 @@ export function arms(crossing: number, ms: number): number {
   return down * down * (3 - 2 * down)
 }
 
+/** The streets that one train closes from a moment on, in the order in which it comes to them. */
+export function closedBy(train: string, from: number, to: number): { crossing: Crossing; closing: Closing }[] {
+  const out: { crossing: Crossing; closing: Closing }[] = []
+  for (const c of CROSSINGS) for (const x of closings(c.id, from, to)) if (x.train === train && x.from >= from) out.push({ crossing: c, closing: x })
+  return out.sort((a, b) => a.closing.arrives - b.closing.arrives)
+}
+
+/** Trains that use a way on an average day: how much a stretch of rail matters. */
+export const DAILY: readonly number[] = WAYS.map((name, way) => (name.startsWith('amtrak') ? 1 : SLOTS.reduce((n, s) => (s.way === way ? n + s.share : n), 0)))
+
 // Horns ---------------------------------------------------------------------------------------------------------------
 
 export interface Approach {
@@ -547,6 +557,9 @@ const BLASTS = [
 ] as const
 /** Whether the horn sounds so many seconds before the street. */
 export const blows = (seconds: number): boolean => BLASTS.some(([a, b]) => seconds <= a && seconds > b)
+
+/** Whether this train is blowing for a street at this moment. */
+export const blowing = (t: Train): boolean => t.speed > 1 && ON_WAY[t.way]!.some(({ crossing, at }) => crossing < CROSSINGS.length && !CROSSINGS[crossing]!.quiet && blows((at - t.head) / t.speed))
 
 /**
  * The next train to come to a street (its number, or a place near it), within so many seconds. Engineers blow for every

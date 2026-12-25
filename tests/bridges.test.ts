@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { fromLocal, localParts } from '../src/core/time'
 import { archAt, describeLights, dimmers, HARAHAN_LEDS, lightAt, M_LEDS, nextShow, nightOf, programmeAt, themeOf } from '../src/city/bridgeLights'
-import { clearanceOf, clearances, lanes, lengthOf, paths, placeOn, spans, tracks, trams } from '../src/city/crossings'
+import { clearanceOf, clearances, deckAt, lanes, lengthOf, paths, placeOn, spans, tracks, trams } from '../src/city/crossings'
 import { decodeBridges, TABLE_WIDTH } from '../src/workers/bridges.decode'
 
 const at = (y: number, m: number, d: number, h: number, min = 0, s = 0) => fromLocal(y, m, d, h, min, s)
@@ -152,6 +152,21 @@ describe('lines over the bridges', () => {
     expect(Math.hypot(p.east - q.east, p.north - q.north)).toBeGreaterThan(3.8)
     expect(Math.hypot(p.east - q.east, p.north - q.north)).toBeLessThan(4.9)
     expect(placeOn(a!, 1500).east).toBeLessThan(placeOn(a!, 0).east)
+  })
+
+  it('tell the height of the deck to whoever stands on it', () => {
+    for (const l of [...lanes(), ...tracks(), ...paths()]) {
+      for (let m = 5; m < lengthOf(l) - 5; m += 40) {
+        const p = placeOn(l, m)
+        const h = deckAt(p.east, p.north, p.up + 1.7)
+        expect(h, `${l.id} at ${m}`).not.toBeNull()
+        expect(Math.abs(h! - p.up), `${l.id} at ${m}`).toBeLessThan(0.45)
+      }
+    }
+    // Between the lanes, below the bridge, and beside it
+    expect(deckAt(0, 897.9, 45)).toBeGreaterThan(38)
+    expect(deckAt(0, 897.9, 12)).toBeNull()
+    expect(deckAt(0, 870)).toBeNull()
   })
 
   it('leave less room for boats when the river rises', () => {

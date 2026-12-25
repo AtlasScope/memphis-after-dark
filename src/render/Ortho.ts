@@ -181,7 +181,9 @@ export class Ortho {
     const allowed = d * pixelAngle * this.bias * (seen ? 1 : 5)
     const exists = this.index.has(level, x, y)
     if (exists) this.wanted.push({ level, x, y, score: level <= this.index.minLevel + 1 ? level : level + (seen ? 0 : 6) + d / 20000 })
-    if (texel <= allowed || level >= this.index.maxLevel) return
+    // The first two levels never leave (see claim), so they always count as wanted. Uncounted they would take layers from tiles
+    // the view needs, and those would be fetched and thrown away again in every frame.
+    if ((texel <= allowed && level > this.index.minLevel) || level >= this.index.maxLevel) return
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) this.visitChild(level + 1, x * 2 + i, y * 2 + j, pixelAngle)
   }
 

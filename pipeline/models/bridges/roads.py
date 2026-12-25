@@ -188,9 +188,9 @@ def rect(cx, cz, y, a, b, ax=(1, 0), chamfer=0.0):
     return np.array([[cx + ax[0] * u + ay[0] * v, y, cz + ax[1] * u + ay[1] * v] for u, v in q])
 
 
-def block(solid, cx, cz, y0, y1, a, b, paint, ax=(1, 0), chamfer=0.0, a1=None, b1=None, bottom=True, mat=CONCRETE, course=0.0):
+def block(solid, cx, cz, y0, y1, a, b, paint, ax=(1, 0), chamfer=0.0, a1=None, b1=None, bottom=True, mat=CONCRETE, course=0.0, top=0.0):
     lower = rect(cx, cz, y0, a, b, ax, chamfer)
-    solid.prism(lower, rect(cx, cz, y1, a1 or a, b1 or b, ax, chamfer), mat, paint, bottom=bottom, more=[[course, 0.0]] * len(lower))
+    solid.prism(lower, rect(cx, cz, y1, a1 or a, b1 or b, ax, chamfer), mat, paint, bottom=bottom, more=[[course, top]] * len(lower))
 
 
 def lamp_post(steel, solid, foot, head, paint="lamp_post", lamps=None, candela=2600.0, lamp_paint="lamp_head", cls=MINOR, arm_rise=0.9):

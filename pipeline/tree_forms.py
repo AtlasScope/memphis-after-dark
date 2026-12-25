@@ -67,12 +67,12 @@ FORMS: list[Form] = [
     # Bald cypress of the bayous: a tapering spire, feathery in summer, bare in winter.
     Form('cypress', 24, 4.6, 0.12, (1, 0.98, 0.9, 0.78, 0.64, 0.48, 0.3, 0.05), years=22, lam=0.56, angle=(76, 8), light=0.25,
          lift=(1.2, 0.02, 0.02), shed=0.08, trunk=0.42, spray='cypress', size=0.62, tips=2400, seeds=(7,), alpha=2.5),
-    # Loblolly pine: a straight mast with a loose rounded top.
-    Form('pine', 26, 5.0, 0.44, (0.5, 0.85, 1, 0.96, 0.85, 0.66, 0.42, 0.1), years=24, lam=0.545, angle=(68, 12), light=0.4,
-         lift=(1.2, 0.12, 0.08), shed=0.15, trunk=0.28, spray='pine', size=0.72, tips=1900, fill=0.7, evergreen=True, seeds=(3,), alpha=4.2, step=0.42),
+    # Loblolly pine: a straight mast below billows of dark tufts, broader in a park than in a stand.
+    Form('pine', 24, 6.2, 0.38, (0.5, 0.82, 1, 1, 0.94, 0.8, 0.58, 0.2), years=24, lam=0.5, angle=(68, 12), light=0.4,
+         lift=(0.9, 0.16, 0.10), shed=0.15, trunk=0.28, spray='pine', size=0.74, tips=2600, fill=1.0, evergreen=True, seeds=(3,), alpha=3.0, step=0.33),
     # Southern magnolia: a dark dense cone that keeps its skirts to the ground.
     Form('magnolia', 15, 5.6, 0.05, (0.92, 1, 0.98, 0.9, 0.77, 0.6, 0.38, 0.08), years=17, lam=0.53, angle=(62, 9), light=0.35,
-         lift=(0.9, 0.12, 0.05), shed=0.05, trunk=0.3, spray='magnolia', size=0.62, tips=2600, evergreen=True, seeds=(5,), alpha=2.4),
+         lift=(0.9, 0.12, 0.05), shed=0.05, trunk=0.3, spray='magnolia', size=0.62, tips=2600, fill=0.6, evergreen=True, seeds=(5,), alpha=2.4),
     # Crepe myrtle, redbud, dogwood: several slim stems and a low umbrella.
     Form('small', 6.2, 3.1, 0.2, (0.45, 0.75, 0.95, 1, 0.95, 0.8, 0.5, 0.15), years=15, lam=0.47, angle=(34, 9), light=0.4,
          lift=(0.35, 0.2, 0.05), shed=0.07, stems=4, lean=0.32, step=0.2, trunk=0.06, spray='fine', size=0.5, tips=900, seeds=(9,), ring=0.12, alpha=2.4),
@@ -586,29 +586,29 @@ def spray(kind: str, k: int) -> Spray:
         main = shoot((0, 0, 0), (0, 1, 0), 0.8, 0.010, 0, 0.1)
         ends = [main]
         s = 1
-        for i in range(4):
-            p, d = at(main, 0.3 + 0.15 * i)
-            ends.append(shoot(p, side(d, np.radians(50), s, rng.normal(0, 0.5)), rng.uniform(0.28, 0.46), 0.0065, 1, 0.1, 3))
+        for i in range(7):
+            p, d = at(main, 0.16 + 0.11 * i)
+            ends.append(shoot(p, side(d, np.radians(rng.uniform(38, 62)), s, rng.normal(0, 0.5)), rng.uniform(0.26, 0.48), 0.006, 1, 0.1, 3))
             s = -s
         for q in ends:
-            for j in range(46):
-                p, d = at(q, 1 - 0.62 * rng.random() ** 1.3)
-                put(p, _any_side(d, rng, np.radians(rng.uniform(18, 70))), 0.24 * rng.uniform(0.8, 1.15), 0.012, rng.uniform(-3, 3))
+            for j in range(52):
+                p, d = at(q, 1 - 0.7 * rng.random() ** 1.3)
+                put(p, _any_side(d, rng, np.radians(rng.uniform(16, 74))), 0.19 * rng.uniform(0.7, 1.2), 0.0072, rng.uniform(-3, 3))
     elif kind == 'magnolia':
         main = shoot((0, 0, 0), (0, 1, 0), 0.7, 0.012, 0, 0.08)
         ends = [(main[-1], main[-1] - main[-2])]
         s = 1
-        for i in range(5):
-            p, d = at(main, 0.2 + 0.15 * i)
-            q = shoot(p, side(d, np.radians(50), s, rng.normal(0, 0.5)), rng.uniform(0.18, 0.34), 0.008, 1, 0.08, 3)
+        for i in range(9):
+            p, d = at(main, 0.05 + 0.1 * i)
+            q = shoot(p, side(d, np.radians(rng.uniform(44, 66)), s, rng.normal(0, 0.5)), rng.uniform(0.2, 0.46), 0.007, 1, 0.08, 3)
             ends.append((q[-1], q[-1] - q[-2]))
             s = -s
         for p, d in ends:
             d = d / np.linalg.norm(d)
-            for j in range(13):
+            for j in range(9):
                 a = _any_side(d, rng, np.radians(rng.uniform(25, 95)))
-                g = rng.uniform(0.75, 1.1)
-                put(p - d * rng.uniform(0, 0.12), a, 0.30 * g, 0.13 * g, rng.uniform(-1.2, 1.2))
+                g = rng.uniform(0.7, 1.1)
+                put(p - d * rng.uniform(0, 0.1), a, 0.215 * g, 0.092 * g, rng.uniform(-1.2, 1.2))
     elif kind == 'cedar':
         main = shoot((0, 0, 0), (0, 1, 0), 0.9, 0.008, 0, 0.07)
         s = 1

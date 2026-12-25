@@ -6,11 +6,11 @@ Same axes as pyramid.py. Heights and plan are lidar; doors, furniture, lamp post
 import numpy as np
 from shapely.geometry import Point, Polygon, box
 
-from . import lodge, northside
+from . import forecourt, lodge, northside, yard
 from .kit import *
 from .pyramid import FACES, FOOT, FRAME, out_at, spot
 
-WALL = (214, 184, 157)
+WALL = (180, 156, 134)
 DECKING = (178, 164, 142)
 POST = (150, 96, 74)  # peeled logs in the shade of the ledge
 SIDING = (112, 98, 84)
@@ -43,7 +43,7 @@ def frames(b, fine):
                 wash(b, start, 0.0, lambda pos: 0.14 * np.exp(-(68.5 - np.maximum(abs(pos[:, 0]), abs(pos[:, 2]))) / 5.0))
             put([(39.0, lean(z1), z1), (end(z1), lean(z1), z1), (end(FRAME), lean(FRAME), FRAME), (39.0, lean(FRAME), FRAME)], **kw)
             start = len(b.uv)
-            put([(39.0, lean(FRAME), FRAME), (end(FRAME), lean(FRAME), FRAME), (62.0, 64.4, FRAME), (39.0, 64.4, FRAME)], color=(222, 198, 176), mat=MATTE)
+            put([(39.0, lean(FRAME), FRAME), (end(FRAME), lean(FRAME), FRAME), (62.0, 64.4, FRAME), (39.0, 64.4, FRAME)], color=(188, 167, 149), mat=MATTE)
             if (face, k) in (("south", -1), ("west", 1), ("south", 1)):  # lamps for the steel stand on it
                 wash(b, start, 0.1, lambda pos: np.where(np.maximum(abs(pos[:, 0]), abs(pos[:, 2])) > 64.5, 0.2, 0.26))
             start = len(b.uv)
@@ -51,13 +51,13 @@ def frames(b, fine):
             if (face, k) == ("south", 1):
                 wash(b, start, 0.05, 0.15)
             # the recess
-            put([(lo, deep, z0), (hi, deep, z0), (hi, deep, z1), (lo, deep, z1)], color=(170, 140, 116), mat=MATTE, ao=0.45)
-            put([(lo, deep, z1), (hi, deep, z1), (hi, lean(z1), z1), (lo, lean(z1), z1)], color=(150, 126, 106), mat=MATTE, ao=0.4)
+            put([(lo, deep, z0), (hi, deep, z0), (hi, deep, z1), (lo, deep, z1)], color=(150, 124, 102), mat=MATTE, ao=0.45)
+            put([(lo, deep, z1), (hi, deep, z1), (hi, lean(z1), z1), (lo, lean(z1), z1)], color=(132, 110, 92), mat=MATTE, ao=0.4)
             put([(lo, deep, z0), (lo, deep, z1), (lo, lean(z1), z1), (lo, lean(z0), z0)], color=WALL, mat=MATTE, ao=0.6)
             put([(hi, lean(z0), z0), (hi, lean(z1), z1), (hi, deep, z1), (hi, deep, z0)], color=WALL, mat=MATTE, ao=0.6)
             p, q = spot(face, k * (lo + 2.0), deep + 0.06, 0), spot(face, k * (hi - 4.0), deep + 0.06, 0)
             p, q = (p, q) if k > 0 else (q, p)
-            b.wall((p[0], p[2]), (q[0], q[2]), z0, z0 + 2.75, part=room, color=(170, 140, 116), mat=MATTE, ao=0.6)
+            b.wall((p[0], p[2]), (q[0], q[2]), z0, z0 + 2.75, part=room, color=(150, 124, 102), mat=MATTE, ao=0.6)
             if (face, k) not in (("south", -1), ("west", 1)):  # terrace railing and vent; the fourth corner is the restaurant
                 rail = [spot(face, k * s, 71.2, z0) for s in np.linspace(lo - 1.0, hi + 2.0, 12)]
                 railing(fine, [(p[0], -p[2], p[1]) for p in rail], h=1.05, post=1.8, kind="bars", color=(52, 50, 48), step=0.16)
@@ -74,13 +74,21 @@ def blocks(b, fine):
     top, deck, base = 11.5, 10.45, -2.6
     out = lambda z: 78.7 + (top - z) / BATTER
     reach = {"south": ((-1, 42.5), (1, 42.0)), "north": ((-1, 41.2), (1, 42.5)), "east": ((-1, 63.0), (1, 60.0)), "west": ((-1, 42.6), (1, 43.0))}
+    inner = {"south": 68.4, "north": 68.2, "east": 73.0, "west": 72.7}  # their return walls start at the wall under the ledge
     for face, ends in reach.items():
         for k, s in ends:
             def put(q, **c):
                 p = scene(face, [(k * a, o, z) for a, o, z in q])
                 quad(b, p if k > 0 else p[::-1], **c)
             put([(s, out(base), base), (out(base), out(base), base), (out(top), out(top), top), (s, out(top), top)], uv=[(0, 0), (46, 0), (46, 18), (0, 18)], **kw)
-            put([(s, 73.0, base), (s, out(base), base), (s, out(top), top), (s, 73.0, top)], **kw)
+            put([(s, inner[face], base), (s, out(base), base), (s, out(deck), deck), (s, inner[face], deck)], **kw)
+            # its parapet: beside the drop to the exit stairs, only the end of it where the terrace goes on
+            near = out(top) - 0.55 if face == "east" else 73.4
+            put([(s, near, deck), (s, out(deck), deck), (s, out(top), top), (s, near, top)], **kw)
+            if face != "east":
+                put([(s, near, top), (s, out(top) - 0.55, top), (s + 0.4, out(top) - 0.55, top), (s + 0.4, near, top)], color=(224, 204, 184), mat=MATTE)
+                put([(s + 0.4, out(top) - 0.55, deck), (s + 0.4, near, deck), (s + 0.4, near, top), (s + 0.4, out(top) - 0.55, top)], ao=0.7, **kw)
+                put([(s + 0.4, near, deck), (s, near, deck), (s, near, top), (s + 0.4, near, top)], **kw)
             put([(s, out(top), top), (out(top), out(top), top), (out(top) - 0.55, out(top) - 0.55, top), (s, out(top) - 0.55, top)], color=(224, 204, 184), mat=MATTE)
             put([(out(top) - 0.55, out(top) - 0.55, deck), (s, out(top) - 0.55, deck), (s, out(top) - 0.55, top), (out(top) - 0.55, out(top) - 0.55, top)], ao=0.7, **kw)
             # joints in the stucco follow the slope
@@ -91,7 +99,7 @@ def blocks(b, fine):
     plan = Polygon([(-out(top), -out(top)), (out(top), -out(top)), (out(top), out(top)), (-out(top), out(top))])
     cut = shapely.unary_union([box(-42.5, -90, 42.0, -73.7), box(-42.5, 73.7, 41.2, 90), box(-90, -43, -75.5, 42.6), box(74.4, -42, 90, 42), box(78.6, -63.0, 90, 60.0)])  # ends just behind the ledge
     hole = box(-62, -62, 62, 62)
-    b.prism(plan.difference(cut).difference(hole), deck - 0.5, deck, color=DECKING, mat=CONCRETE)
+    b.prism(plan.difference(cut).difference(shapely.unary_union([hole, *yard.wells_plan()])), deck - 0.5, deck, color=DECKING, mat=CONCRETE)
     white = shapely.unary_union([box(-41, -73.4, 41, -69.8), box(-41, 69.8, 40, 73.4)])
     b.prism(white, deck, deck + 0.06, color=(214, 212, 206), mat=MATTE)
 
@@ -99,7 +107,7 @@ def blocks(b, fine):
 def ledges(b, fine):
     """Between the corners the ledge oversails a shaded wall; the kerb at the foot of the steel closes it on top."""
     door = b.glazing(bay=8.0, storey=7.0, w=4.2, h=4.6, lift=-1.15, recess=0.6, frame=(90, 82, 72), glass=(44, 42, 40), mirror=0.0, blinds=0.0, level=0.004, cool=0.6, use=WAREHOUSE)
-    side = {"south": (-42.5, 42.0, 73.9, 68.5, -1.1), "north": (-41.2, 42.5, 73.9, northside.BACK - 0.2, -1.4), "east": (-42.0, 42.0, 74.6, 72.2, 0.6), "west": (-42.6, 43.0, 75.7, 72.8, -1.8)}
+    side = {"south": (-42.5, 42.0, 73.9, 68.5, -1.1), "north": (-41.2, 42.5, 73.9, northside.BACK - 0.2, -1.4), "east": (-42.0, 42.0, 74.6, 72.2, yard.LEVEL), "west": (-42.6, 43.0, 75.7, 72.8, -1.8)}
     gaps = {"south": (39.75, 42.0), "north": (23.55, 25.8)}  # its raised edge opens where the exit stairs start
     for face, (s0, s1, o, inner, ground) in side.items():
         g, low = ground - 1.5, northside.SOFFIT if face in ("north", "south") else 8.8
@@ -125,10 +133,12 @@ def ledges(b, fine):
             for x in np.arange(s0 + 2, s1, 8.05):
                 c = spot(face, x, (o + inner) / 2, 0)
                 b.box((c[0], (g + 8.8) / 2, c[2]), (o - inner, 8.8 - g, 0.7), color=WALL, mat=MATTE, skip=("-y", "+y"))
-        # stucco kerb that takes the foot of the steel
+        # a sloping kerb, then the gutter that catches what runs off the steel
         a, c, back = -39.2, 39.2, out_at(FOOT) - 0.05
-        quad(b, scene(face, [(a, 69.7, 10.45), (c, 69.7, 10.45), (c, 69.4, 11.4), (a, 69.4, 11.4)]), color=WALL, mat=MATTE)
-        quad(b, scene(face, [(a, 69.4, 11.4), (c, 69.4, 11.4), (c, back, FOOT + 0.12), (a, back, FOOT + 0.12)]), color=(228, 208, 188), mat=MATTE)
+        rows = [(70.05, 10.45), (69.35, 11.4), (69.0, 11.4), (68.75, 9.75), (back, 9.75), (back, FOOT + 0.12)]
+        tones = [(WALL, 1.0), ((193, 176, 159), 1.0), (WALL, 0.55), ((128, 112, 98), 0.35), ((70, 72, 74), 0.4)]
+        for (o0, h0), (o1, h1), (tone, open_) in zip(rows, rows[1:], tones):
+            quad(b, scene(face, [(a, o0, h0), (c, o0, h0), (c, o1, h1), (a, o1, h1)]), color=tone, mat=MATTE, ao=open_)
 
 
 def recess(b, fine, back, low, ground, shade):
@@ -140,7 +150,7 @@ def recess(b, fine, back, low, ground, shade):
         u0, u1 = sorted((s * 17.0, s * end))
         logs(b, box(u0, 0.0, u1, low), (0, 0, 73.9), (1, 0, 0), color=SIDING)
         logs(b, box(0, ground - 1.5, 73.9 - back, low), (s * end, 0, 73.9 if s > 0 else back), (0, 0, -s), color=SIDING, ao=0.5)
-        b.tube([(s * end, ground - 1.0, 73.8), (s * end, low, 73.8)], 0.27, sides=8, caps=False, color=POST, mat=WOOD, ao=0.85)
+        log(b, [(s * end, ground - 1.0, 73.8), (s * end, low, 73.8)], 0.27, sides=8, caps=False, color=POST, ao=0.85)
         u0, u1 = sorted((s * end, s * corner))
         b.wall((u0, back), (u1, back), ground - 1.5, low, **plaster)
         b.box((s * 35.0, (low + ground - 1.5) / 2, back + 0.3), (0.64, low - ground + 1.5, 0.75), skip=("-y", "+y"), **plaster)
@@ -182,17 +192,17 @@ def goosenecks(fine):
             sheet(fine, Point(0, 0).buffer(0.16, quad_segs=1).union(box(-0.24, -0.05, 0.24, 0.06)), at(0.42, 8.2), r * k, (0, 1, 0), 0.01, **paint)
         c = at(0.78, 0)
         fine.lathe([(0.32, 7.36), (0.3, 7.5), (0.14, 7.72), (0.09, 7.92), (0.0, 7.96)], c, sides=9, color=(36, 116, 100), mat=PAINT)
-        fine.lathe([(0.0, 7.2), (0.2, 7.25), (0.3, 7.37)], c, sides=9, color=(255, 226, 184), mat=LAMP, light=5.0, prog=WITH_LAMPS)
+        fine.lathe([(0.0, 7.2), (0.2, 7.25), (0.3, 7.37)], c, sides=9, color=(255, 226, 184), mat=LAMP, light=1.5, prog=WITH_LAMPS)
+        # The street light map reads what a lamp gives from its glowing surface; most of it burns up inside the closed bell,
+        # so that the lens itself stays small to the eye.
+        fine.lathe([(0.0, 7.4), (0.26, 7.42), (0.0, 7.44)], c, sides=6, color=(255, 226, 184), mat=LAMP, light=3.0, prog=WITH_LAMPS)
 
 
 def yards(b, fine):
-    """Loading side to the west and east, the cooling plant."""
+    """Loading side to the west and the cooling plant."""
     for v in (33.5, 24.0, 14.5, -2.0, -18.0, -32.5):  # dock walls below the river side
         b.box((-81.0, 0.0, -v), (9.0, 4.6, 0.45), color=(176, 158, 136), mat=CONCRETE)
     b.box((-88.5, 0.2, -3.0), (0.4, 3.4, 78.0), color=(176, 158, 136), mat=CONCRETE)
-    for k, v in enumerate((39.0, 26.5, 8.0, -4.5, -15.0, -24.0)):  # containers and compactors along the tracks
-        b.box((79.0, 2.5, -v), (7.6, 2.9, 2.6), yaw=0.03 * (k % 3 - 1), color=((224, 224, 220), (206, 208, 208), (218, 214, 206))[k % 3], mat=CORRUGATED)
-    b.prism(box(78.6, -62.5, 84.2, -43.0), -1, 6.4, color=WALL, mat=MATTE)
     # cooling plant in the shrubs south-east of the building, set up after 2017: three fans over tall louvres
     c, yaw = np.array([71.5, -99.4]), np.radians(47.0)
     r, f = np.array([np.cos(yaw), np.sin(yaw)]), np.array([-np.sin(yaw), np.cos(yaw)])
@@ -292,7 +302,9 @@ def terrace(b, fine):
     fine.beam(up((-54.4, -73.9), 10.4), up((-54.4, -73.9), 14.5), 0.09, 0.09, color=(48, 46, 44), mat=PAINT)
     # the barrel, its iron ring, the conifers, and pools of blue light on the floor
     b.lathe([(0.62, 10.45), (0.62, 11.7), (0.0, 11.7)], up((-57.0, -69.0), 0), sides=8, color=(120, 92, 74), mat=BRICK)
+    start = len(b.uv)
     b.lathe([(0.55, 11.7), (0.7, 12.2), (0.72, 12.6), (0.56, 13.2), (0.0, 13.2)], up((-57.0, -69.0), 0), sides=10, color=(104, 76, 54), mat=WOOD)
+    upright(b, start)
     ring = [up((-57.0 + 1.15 * np.cos(a), -69.0 + 1.15 * np.sin(a)), 14.4) for a in np.linspace(0, 2 * np.pi, 13)]
     for x, y in zip(ring, ring[1:]):
         fine.beam(x, y, 0.05, 0.16, color=(44, 42, 40), mat=PAINT)
@@ -340,7 +352,7 @@ def terrace(b, fine):
         d = (q - p) / np.linalg.norm(q - p)
         for g in word(ch, "archivo-black", 400, 0, float(np.linalg.norm(q - p)), 0, 1.6 if first else 1.3):
             g, right, red = shapely.affinity.skew(g, xs=11, origin=(0, 0)), np.array([d[0], 0, -d[1]]), dict(color=(206, 44, 36), mat=PAINT)
-            sheet(b, g, (p[0], -0.75, -p[1]), right, (0, 1, 0), 0.25, 0.0, color=(255, 44, 30), mat=SIGN, side=red, light=0.05, prog=WITH_POWER)
+            sheet(b, g, (p[0], -0.75, -p[1]), right, (0, 1, 0), 0.25, 0.0, color=(255, 44, 30), mat=SIGN, side=red, light=0.0024, prog=WITH_POWER)
             sheet(b, shapely.affinity.scale(g, -1, 1, origin=(0, 0)), (p[0], -0.75, -p[1]), -right, (0, 1, 0), 0.0, **red)
     for i in range(10):
         p, q = curve(i / 10), curve((i + 1) / 10)
@@ -354,7 +366,9 @@ def build():
     blocks(b, fine)
     ledges(b, fine)
     yards(b, fine)
+    yard.draw(b, fine)
     lodge.draw(b, fine)
+    forecourt.draw(b, fine)
     terrace(b, fine)
     lounge(b, fine)
     goosenecks(fine)

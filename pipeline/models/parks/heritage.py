@@ -9,8 +9,8 @@ from .kit import *
 from .play import stand
 
 WHITE = (206, 204, 196)
-BRICK_RED = (142, 84, 62)
-ROOF_GREEN, ROOF_GREY = (74, 104, 82), (150, 152, 150)
+BRICK_RED = (118, 72, 56)
+SAGE, TEAL, PALE_GREEN = (110, 132, 116), (80, 106, 117), (126, 136, 130)  # roofs of the smithy, the foundry and the house
 IRON_GREEN = (30, 78, 72)
 SHINGLE = (106, 92, 78)
 LAWN = 86.3
@@ -50,11 +50,11 @@ def house(b, f, site):
     band(b, r, y + 7.95, 0.42, 0.10, color=WHITE, mat=PAINT)
     band(b, r, y + 8.30, 0.16, 0.42, color=WHITE, mat=PAINT)
     body = site.ring([(-1329.6, -2376.4), (-1315.2, -2376.4), (-1315.2, -2358.2), (-1329.6, -2358.2)])
-    hip(b, body, y + 8.42, 1.9, over=0.45, color=ROOF_GREEN, mat=CORRUGATED)
+    hip(b, body, y + 8.42, 1.9, over=0.45, color=PALE_GREEN, mat=CORRUGATED)
     x0, x1 = -1332.1, -1323.5
     s, n = -2370.1, -2360.3
-    front = site.ring([(x0, n), (x1, n), (x1, s), (x0, s)])
-    gable(b, front, y + 8.42, 2.1, over=0.42, thick=0.16, wall=WHITE, color=ROOF_GREEN, mat=CORRUGATED)
+    front = site.ring([(x0, s), (x1, s), (x1, n), (x0, n)])
+    gable(b, front, y + 8.42, 2.1, over=0.42, thick=0.16, wall=WHITE, color=PALE_GREEN, mat=CORRUGATED)
     # Fan light, pilasters, door and steps on the west front
     cx = site.ring([(x0 - 0.03, (s + n) / 2)])[0]
     t = np.linspace(0, np.pi, 11)
@@ -93,7 +93,7 @@ def house(b, f, site):
 
 
 def workshops(b, f, site):
-    """Smithy with its green roof and ridge vent, and the long grey-roofed foundry beside it."""
+    """Smithy with its sage green roof and ridge vent, and the long foundry beside it under blue-green metal."""
     y = LAWN - NAVD - site.y
     b.ground = y
     win = b.glazing(bay=3.2, storey=3.2, w=1.15, h=1.25, lift=0.35, recess=0.12, mull=(1, 1), frame=(70, 78, 74), use=WAREHOUSE, level=0.0, blinds=0.1)
@@ -101,11 +101,11 @@ def workshops(b, f, site):
     r = site.ring(SMITHY)
     walls(b, r, y - 1.0, y + 2.95, part=win, margin=0.4, **kw)
     e = [(-1373.2, -2352.2), (-1363.1, -2352.2), (-1363.1, -2339.1), (-1373.2, -2339.1)]
-    gable(b, site.ring(e), y + 2.95, 1.55, over=0.6, thick=0.12, wall=(BRICK_RED, BRICK), color=ROOF_GREEN, mat=CORRUGATED)
+    gable(b, site.ring(e), y + 2.95, 1.55, over=0.6, thick=0.12, wall=(BRICK_RED, BRICK), color=SAGE, mat=CORRUGATED)
     c = site.ring([(-1368.2, -2345.7)])[0]
     b.box((c[0], y + 4.85, -c[1]), (3.6, 0.55, 1.3), color=(42, 58, 48), mat=CORRUGATED)
     for s in (-1, 1):
-        b.beam((c[0] - 2.0, y + 5.25, -c[1] + s * 0.42), (c[0] + 2.0, y + 5.25, -c[1] + s * 0.42), 1.0, 0.06, up=(0, 1, s * -0.45), caps=True, color=ROOF_GREEN, mat=CORRUGATED)
+        b.beam((c[0] - 2.0, y + 5.25, -c[1] + s * 0.42), (c[0] + 2.0, y + 5.25, -c[1] + s * 0.42), 1.0, 0.06, up=(0, 1, s * -0.45), caps=True, color=SAGE, mat=CORRUGATED)
     # Doors towards the path
     d = site.ring([(-1373.24, -2345.7)])[0]
     b.box((d[0], y + 1.25, -d[1]), (0.10, 2.5, 2.6), color=(74, 78, 74), mat=PAINT)
@@ -114,10 +114,10 @@ def workshops(b, f, site):
     slab(b, site.ring(LINK), y, y + 3.55, color=np.array(BRICK_RED) * 0.9, mat=BRICK)
     r = site.ring(FOUNDRY)
     walls(b, r, y - 1.0, y + 3.5, part=win, margin=0.6, **kw)
-    gable(b, site.ring([(-1360.5, -2353.4), (-1340.2, -2353.4), (-1340.2, -2340.0), (-1360.5, -2340.0)]), y + 3.5, 1.35, over=0.5, thick=0.12, wall=(BRICK_RED, BRICK), color=ROOF_GREY, mat=CORRUGATED)
+    gable(b, site.ring([(-1360.5, -2353.4), (-1340.2, -2353.4), (-1340.2, -2340.0), (-1360.5, -2340.0)]), y + 3.5, 1.35, over=0.5, thick=0.12, wall=(BRICK_RED, BRICK), color=TEAL, mat=CORRUGATED)
     r = site.ring(FOUNDRY_EAST)
     walls(b, r, y - 1.0, y + 3.2, part=win, margin=0.5, **kw)
-    slab(b, grow(r, 0.3), y + 3.2, y + 3.36, bottom=True, color=ROOF_GREY, mat=CORRUGATED)
+    slab(b, grow(r, 0.3), y + 3.2, y + 3.36, bottom=True, color=TEAL, mat=CORRUGATED)
     for e, n, h in ((-1357.6, -2345.2, 3.4), (-1352.0, -2346.0, 1.5), (-1346.0, -2347.6, 1.3), (-1342.0, -2343.0, 1.6), (-1366.0, -2343.0, 1.2)):
         p = site.ring([(e, n)])[0]
         b.tube([(p[0], y + 3.8, -p[1]), (p[0], y + 4.8 + h, -p[1])], 0.13, sides=8, color=(116, 112, 106), mat=METAL)
@@ -132,7 +132,7 @@ def old_houses(b, site):
         r = site.ring(ring)
         walls(b, r, y - 1.2, y + eave, part=win, margin=0.6, color=(112, 66, 54) if k else (124, 74, 58), mat=BRICK)
         band(b, r, y + eave - 0.25, 0.25, 0.3, color=(196, 190, 178), mat=PAINT)
-        hip(b, rect(r), y + eave, rise, over=0.5, color=(104, 102, 100), mat=MATTE)
+        hip(b, rect(r), y + eave, rise, over=0.5, color=(98, 100, 104), mat=MATTE)
 
 
 def gazebo(b, f, site):
@@ -182,7 +182,7 @@ def shed(b, site):
     r = site.ring(SHED)
     f_ = lambda s, t: np.array(r[0]) * (1 - s) * (1 - t) + np.array(r[1]) * s * (1 - t) + np.array(r[2]) * s * t + np.array(r[3]) * (1 - s) * t
     steel = dict(color=(132, 140, 146), mat=PAINT)
-    gable(b, [f_(0, 0), f_(0, 1), f_(1, 1), f_(1, 0)], y + 4.3, 1.1, over=0.4, thick=0.1, color=(158, 176, 190), mat=CORRUGATED)
+    gable(b, [f_(0, 1), f_(0, 0), f_(1, 0), f_(1, 1)], y + 4.3, 1.1, over=0.4, thick=0.1, color=(116, 134, 146), mat=CORRUGATED)
     for t in np.linspace(0.02, 0.98, 6):
         for s in (0.02, 0.98):
             p = f_(s, t)
@@ -192,7 +192,7 @@ def shed(b, site):
         b.beam((c[0], y + 4.3, -c[1]), (m[0], y + 5.3, -m[1]), 0.16, 0.26, **steel)
 
 
-def grounds(b, site):
+def grounds(b, f, site):
     """Garden: pond with a brick rim, the split iron sphere, and the paved court of the Chickasaw park."""
     rows = json.loads((Path(shape.__file__).parent / "plan.json").read_text())
     loop = next(r for r in rows if r["name"] == "museum loop")["rings"][0]
@@ -214,8 +214,9 @@ def grounds(b, site):
         if not north.buffer(-0.3).contains(shapely.Point(q)):
             continue
         r, h = rng.uniform(0.35, 0.7), rng.uniform(0.35, 0.8)
-        x, u, z = site.p(*q, y + 0.18)
-        b.lathe([(r * 0.7, 0.0), (r, h * 0.45), (r * 0.7, h * 0.85), (0.0, h)], center=(x, u, z), sides=7, color=np.array((66, 86, 48)) * rng.uniform(0.75, 1.2), mat=PLANTING)
+        way = rng.normal(size=(int(150 * r * r) + 14, 3))
+        way = np.abs(way / np.linalg.norm(way, axis=1, keepdims=True)) * np.where(rng.random((len(way), 3)) < 0.5, -1, 1) * (1, 0, 1) + np.abs(way) * (0, 0.6, 0)
+        sprigs(f, np.array(site.p(*q, y + 0.2)) + way * (r, h, r), way + (0, 0.2, 0), 0.24, [(58, 72, 42), (74, 82, 50), (96, 80, 56)], 1900 + k)
     m = MeshBuilder("sphere")
     n, k = 18, 11
     for half in (-1, 1):
@@ -249,5 +250,5 @@ def build(site):
     old_houses(b, site)
     gazebo(b, f, site)
     shed(b, site)
-    grounds(b, site)
+    grounds(b, f, site)
     return b, f

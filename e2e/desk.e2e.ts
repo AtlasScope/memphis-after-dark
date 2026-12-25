@@ -144,6 +144,26 @@ test('a link opens the same moment, view and mix', async ({ browser }) => {
   await page.keyboard.press('0')
 })
 
+test('whatever moves can be ridden with, from behind and from beside it', async () => {
+  const { page } = v
+  await v.launchRafts(8)
+  await page.keyboard.press('p')
+  const list = page.getByRole('dialog', { name: 'Places' })
+  await list.getByRole('tab', { name: 'Follow' }).click()
+  await expect(list.getByRole('button', { name: /^Raft/u })).toHaveCount(5)
+  await list.getByRole('button', { name: '3 more, River' }).press('Enter')
+  await expect(list.getByRole('button', { name: /^Raft 6/u })).toBeFocused()
+  await list.getByRole('button', { name: /^Raft 1/u }).click()
+  const caption = page.getByRole('region', { name: 'Caption' })
+  await expect(caption.getByText('4 miles an hour')).toBeVisible()
+  await caption.getByRole('button', { name: 'Sit beside it' }).click()
+  await caption.getByRole('button', { name: 'Go behind it' }).click()
+  await caption.getByRole('button', { name: 'Stop following' }).click()
+  await expect(caption).toBeHidden()
+  await v.launchRafts(0)
+  await page.keyboard.press('Escape')
+})
+
 test('the file on Colossus opens from the list of places and moves the date', async () => {
   const { page } = v
   await page.keyboard.press('p')

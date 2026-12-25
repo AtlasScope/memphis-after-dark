@@ -235,20 +235,24 @@ class Solid:
 
 
 def lamp_light(points, lamps, decks, normal=None):
-    """Illuminance in lux from lamps, which shine downwards: x, y, z, candela and the height of the deck they stand on.
-    What lies below that height gets light only past the edges of the decks (a ground plan, east and north)."""
+    """Illuminance in lux from lamps: x, y, z, candela and the height of the deck they stand on. Most are street lamps,
+    which shine downwards; a sixth value marks a globe, which shines all round. What lies below the deck gets light only
+    past the edges of the decks (a ground plan, east and north)."""
     p = np.asarray(points, float)
     e = np.zeros(len(p))
-    for x, y, z, cd, floor in lamps:
+    for x, y, z, cd, floor, *globe in lamps:
         d = np.array([x, y, z]) - p
         r2 = np.sum(d * d, 1)
-        near = (r2 < 75 ** 2) & (d[:, 1] > 0.3)
+        near = r2 < 25 ** 2 if globe else (r2 < 75 ** 2) & (d[:, 1] > 0.3)
         if not near.any():
             continue
         r = np.sqrt(r2[near])
         c = d[near, 1] / r  # cosine from straight down
         beam = np.clip((c - 0.26) / 0.3, 0, 1) * (1 + 0.9 * (1 - c))  # full cut-off, throwing along the road
         lit = c if normal is None else np.clip(np.sum(d[near] / r[:, None] * normal[near], 1), 0, 1) * 0.75 + 0.18
+        if globe:
+            beam = np.ones(len(r))
+            lit = beam * 0.8 if normal is None else np.clip(np.sum(d[near] / r[:, None] * normal[near], 1), 0, 1)
         q = p[near]
         low = np.nonzero(q[:, 1] < floor - 0.05)[0]
         if len(low):

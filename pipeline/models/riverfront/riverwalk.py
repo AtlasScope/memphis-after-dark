@@ -274,9 +274,13 @@ def footbridge(b, at, long, turn, height):
             quad(b, [f.at(u[1], w, t[1]), f.at(u[0], w, t[0]), f.at(u[0], w, t[0] + 0.34), f.at(u[1], w, t[1] + 0.34)], **(kw | dict(ao=0.8)))
             quad(b, [f.at(u[0], v, t[0] + 0.34), f.at(u[1], v, t[1] + 0.34), f.at(u[1], w, t[1] + 0.34), f.at(u[0], w, t[0] + 0.34)], color=(206, 182, 152), mat=CONCRETE)
         quad(b, [f.at(x[k], -0.93, top[k]), f.at(x[k + 1], -0.93, top[k + 1]), f.at(x[k + 1], 0.93, top[k + 1]), f.at(x[k], 0.93, top[k])], color=(176, 150, 122), mat=CONCRETE)
-    for s in (-1, 1):
-        a, c = f.at(s * long / 2, -1.15 * s, 0), f.at(s * long / 2, 1.15 * s, 0)
-        b.wall((a[0], a[2]), (c[0], c[2]), y0 - 0.4, y0 + 0.42, **kw)
+        low = [y0 + max(-0.4, 0.75 * (1 - (2 * s / long) ** 2) - 0.42) if abs(s) < long * 0.36 else y0 - 0.4 for s in (x[k], x[k + 1])]
+        quad(b, [f.at(x[k], -1.15, low[0]), f.at(x[k], 1.15, low[0]), f.at(x[k + 1], 1.15, low[1]), f.at(x[k + 1], -1.15, low[1])], color=(150, 128, 104), mat=CONCRETE, ao=0.5)
+    for s in (-1, 1):  # the ends: a sill below the path, the thickness of the sides next to it
+        for v0, v1, h0, h1 in ((-1.15, 1.15, -0.4, 0.08), (-1.15, -0.93, 0.08, 0.42), (0.93, 1.15, 0.08, 0.42)):
+            a, c = f.at(s * long / 2, v0 * s, 0), f.at(s * long / 2, v1 * s, 0)
+            a, c = (a, c) if v0 * v1 < 0 or s > 0 else (c, a)
+            b.wall((a[0], a[2]), (c[0], c[2]), y0 + h0, y0 + h1, **kw)
 
 
 def globes(b, fine, height, hard):
@@ -286,7 +290,7 @@ def globes(b, fine, height, hard):
         if not hard.buffer(0.3).contains(shapely.Point(p)):
             continue
         y = float(height(*p))
-        lamp_post(b, p, y, h=3.5, globe=0.23, kcd=1.2, color=(30, 31, 32))
+        lamp_post(b, p, y, h=3.5, globe=0.23, kcd=0.45, color=(30, 31, 32))
         if i % 2 == 0:
             m = np.array(p) + (1.1, -0.5)
             if hard.contains(shapely.Point(m)):

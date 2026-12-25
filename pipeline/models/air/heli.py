@@ -49,12 +49,14 @@ def build(lod):
         rim = np.stack([np.full(n, x), 1.95 + (r + 0.05) * np.cos(a), 10.0 - MAST + (r + 0.05) * np.sin(a)], 1)
         tri = [q for i in range(n - 1) for q in ((i, i + 1, n + i + 1), (i, n + i + 1, n + i))]
         b.add(np.r_[ring, rim], np.r_[out, out], tri if np.cross(ring[1] - ring[0], rim[1] - ring[0])[0] > 0 else [q[::-1] for q in tri], color=(120, 124, 130), mat=METAL)
-        face = [(n, i, i + 1) for i in range(n - 1)]
-        flat = np.r_[ring + [0.002, 0, 0], [[x + 0.002, 1.95, 10.0 - MAST]]]
+        # The renderer draws the blades from the angle, so every slice of the disc has a middle of its own.
+        hub = np.tile([x + 0.002, 1.95, 10.0 - MAST], (n - 1, 1))
+        flat = np.r_[ring + [0.002, 0, 0], hub]
+        face = [(n + i, i, i + 1) for i in range(n - 1)]
         if np.cross(flat[0] - flat[n], flat[1] - flat[n])[0] < 0:
             face = [q[::-1] for q in face]
-        polar = np.r_[np.stack([np.full(n, 32.0), a / (2 * np.pi) * 32], 1), [[0.0, 0.0]]]
-        b.add(flat, np.r_[out, [[1.0, 0, 0]]], face, color=(26, 27, 30), mat=p.FAN, uv=polar)
+        polar = np.r_[np.stack([np.full(n, 32.0), a / (2 * np.pi) * 32], 1), np.stack([np.zeros(n - 1), (a[1:] + a[:-1]) / (4 * np.pi) * 32], 1)]
+        b.add(flat, np.tile([1.0, 0, 0], (len(flat), 1)), face, color=(26, 27, 30), mat=p.FAN, uv=polar)
         # Little wings on the boom.
         w = Wing([(0.1, 8.0, 8.55, 1.95, 0.12, 0), (1.32, 8.05, 8.5, 1.97, 0.1, 0)], MAST, camber=-0.01)
         for up in (True, False):

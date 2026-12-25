@@ -152,6 +152,8 @@ export class Plumes implements System {
   private calm = { value: 0 }
   private beat = { value: 0 }
   private minute = NaN
+  /** Whether anything in reach needs the noise, which is worked out only then. */
+  private asked = false
   private known = false
   private version = -1
   private wind = -1
@@ -180,7 +182,7 @@ export class Plumes implements System {
   }
 
   settled(): boolean {
-    return this.noise.ready || !this.live.length
+    return this.noise.ready || !this.asked
   }
 
   private build(): void {
@@ -353,6 +355,7 @@ export class Plumes implements System {
     }
     if (n && !this.noise.ready) this.noise.step(frame.still ? this.noise.size : 3)
     if (n && this.noise.ready && this.texture.version === 0) this.texture.needsUpdate = true
+    this.asked = n > 0 || seen.length > 0
     send(strips.g, strips.rows, n)
     strips.mesh.visible = n > 0 && this.noise.ready
   }

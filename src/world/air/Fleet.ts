@@ -34,8 +34,9 @@ import vert from '../../render/shaders/aircraft.vert.glsl?raw'
 import frag from '../../render/shaders/aircraft.frag.glsl?raw'
 import gates from '../../render/shaders/gates.glsl?raw'
 import { ARMS } from './field'
+import type { Floods } from './lamps'
 
-const TEXELS = 6
+const TEXELS = 7
 const PER_ROW = 32
 const JOINT_WIDTH = 3 + 16 * 3
 
@@ -67,6 +68,8 @@ export interface Posed {
   logo?: number
   ground?: number
   fade?: number
+  /** Floodlight masts around it, see Airport.masts. */
+  masts?: Floods
 }
 
 export class Fleet {
@@ -196,6 +199,9 @@ export class Fleet {
     d[o++] = p.model
     d[o++] = p.ground ?? p.y
     d[o] = p.fade ?? 1
+    o += 3
+    // Two distances in steps of ten centimetres fit into one number exactly.
+    for (let i = 0; i < 4; i++) d[o + i] = p.masts ? Math.round((p.masts[i * 2]! + 204.8) * 10) * 4096 + Math.round((p.masts[i * 2 + 1]! + 204.8) * 10) : 0
     this.kind[k] = p.model
     const s = p.model * 4
     const c = Math.cos(p.heading)

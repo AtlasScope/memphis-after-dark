@@ -249,6 +249,8 @@ export interface Boat {
   load: number
   /** Metres it was moved from where it was recorded. */
   moved: number
+  /** Fixes everything about her that nobody recorded. */
+  seed: number
 }
 
 const hashText = (s: string): number => {
@@ -261,6 +263,9 @@ export const seedOf = (raw: RawVessel, k: number): number => (raw.name ? hashTex
 export class Traffic {
   readonly channel: Channel
   readonly days = new Map<string, Day>()
+  /** Blue hours by local date: finding one takes a search for the sun, and the channel asks for thousands of moments. */
+  private blue = new Map<string, number>()
+  private asked: ((ms: number) => number) | null = null
 
   /** `speed` is the mean speed of the river at a stage; only its ratio between two stages matters here. */
   constructor(
@@ -300,7 +305,14 @@ export class Traffic {
     const open = days.filter((d) => !d.closed)
     const own = open.find((d) => s >= d.from && s < d.from + d.span)
     if (own) return { entry: own, t: s - own.from, exact: true, loop: false }
-    const blue = (shift: number) => opening(fromLocal(p.year, p.month, p.day + shift, 12))
+    if (opening !== this.asked || this.blue.size > 400) this.blue.clear()
+    this.asked = opening
+    const blue = (shift: number): number => {
+      const key = `${p.year} ${p.month} ${p.day + shift}`
+      let at = this.blue.get(key)
+      if (at === undefined) this.blue.set(key, (at = opening(fromLocal(p.year, p.month, p.day + shift, 12))))
+      return at
+    }
     let a = blue(0)
     let b
     if (ms < a) [a, b] = [blue(-1), a]
@@ -341,8 +353,8 @@ export class Traffic {
         }
         if (fade <= 0) continue
         const load = Math.min(from === null ? 1 : saturate((t - from) / FADE), until === null ? 1 : saturate((until - t) / FADE))
-        const boat: Boat = { id: `${day.entry.day}-${day.whole[k]}`, raw, day, track, t, pace, at: fix(), fade, load, moved: 0 }
-        boat.moved = this.place(boat, 0, stage, boat.at, seedOf(raw, day.whole[k]!))
+        const boat: Boat = { id: `${day.entry.day}-${day.whole[k]}`, raw, day, track, t, pace, at: fix(), fade, load, moved: 0, seed: seedOf(raw, day.whole[k]!) }
+        boat.moved = this.place(boat, 0, stage, boat.at)
         out.push(boat)
       }
     })
@@ -364,7 +376,7 @@ export class Traffic {
   }
 
   /** Where a boat was some seconds ago (or will be, for negative ones). Returns how far that is from the recorded place. */
-  place(boat: Boat, ago: number, stage: number, out: Fix, seed = seedOf(boat.raw, 0)): number {
+  place(boat: Boat, ago: number, stage: number, out: Fix, seed = boat.seed): number {
     const { track, raw, day } = boat
     track.at(boat.t - ago * boat.pace, out)
     out.ve *= boat.pace

@@ -86,6 +86,10 @@ export interface LiveRig extends CameraRig {
   conduct(clock: Conducted): () => void
   /** The visitor has set the clock: a running film goes on, but leaves the time alone. */
   freeClock(): void
+  /** Whether the camera sits beside the thing it rides with or comes after it; null when it rides with nothing. */
+  readonly beside: boolean | null
+  /** Changes the seat, as a double click does. */
+  sit(beside: boolean): void
   /** Lands on foot, facing a point if one is given, otherwise along the street. */
   stand(east: number, north: number, facing?: readonly [east: number, north: number]): void
   /** A click or tap that was not a drag. */

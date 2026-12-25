@@ -7,7 +7,9 @@ from common import GAUGE_ZERO, RAW
 
 class Ground:
     def __init__(self):
-        self.files = [rasterio.open(RAW / "ground" / n) for n in ("r0_1m.tif", "r1_4m.tif", "r2_30m.tif")]
+        # The finest first, as in terrain.py; both Colossus sites have one of their own
+        names = ("r0_1m.tif", "site_one_1m.tif", "site_two_1m.tif", "r1_4m.tif", "r2_30m.tif")
+        self.files = [rasterio.open(RAW / "ground" / n) for n in names if (RAW / "ground" / n).exists()]
 
     def __call__(self, e, n):
         e, n = np.asarray(e, float), np.asarray(n, float)

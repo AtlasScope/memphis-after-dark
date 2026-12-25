@@ -33,7 +33,7 @@ export interface StageNote {
 }
 
 /** What the desk needs of the camera: who has the clock, and which way to look when standing. */
-export type DeskRig = CameraRig & Pick<LiveRig, 'freeClock' | 'conducting' | 'stand'>
+export type DeskRig = CameraRig & Pick<LiveRig, 'freeClock' | 'conducting' | 'stand' | 'beside' | 'sit'>
 
 export const TONIGHT = SCENARIOS[0]!
 

@@ -1,6 +1,6 @@
 /** Orders sounds from the worker and keeps them as audio buffers until they have not been used for a while. */
 import type { BakeReply, BakeRequest } from './bake.worker'
-import { cook, type Dish, type Orders } from './recipes'
+import type { Dish, Orders } from './recipes'
 
 interface Entry {
   buffer: AudioBuffer | null
@@ -13,7 +13,7 @@ const FINEST = 48000
 
 export class Bakery {
   private readonly shelf = new Map<string, Entry>()
-  private readonly orders = new Map<number, { key: string; run: () => void }>()
+  private readonly orders = new Map<number, { key: string; run: () => Promise<void> }>()
   private readonly waiting = new Map<string, ((b: AudioBuffer | null) => void)[]>()
   private worker: Worker | null = null
   private next = 1
@@ -75,7 +75,9 @@ export class Bakery {
     const id = this.next++
     // The browser insists that the echo of a room comes at the pace of its own clock.
     const rate = name === 'room' ? this.ctx.sampleRate : Math.min(FINEST, this.ctx.sampleRate)
-    const run = (): void => {
+    // The worker brings its own copy of the recipes; the page fetches one only if it has to cook by itself.
+    const run = async (): Promise<void> => {
+      const { cook } = await import('./recipes')
       const clip = cook(name, order, rate)
       this.receive({ id, rate: clip.rate, channels: clip.channels })
     }
@@ -83,7 +85,7 @@ export class Bakery {
     if (this.worker) {
       const request: BakeRequest = { id, name, order, rate, priority }
       this.worker.postMessage(request)
-    } else setTimeout(run, 0)
+    } else setTimeout(() => void run(), 0)
   }
 
   /** Browsers that refuse the worker get the same sounds, made in the gaps of the main thread. */
@@ -92,7 +94,7 @@ export class Bakery {
     this.worker.terminate()
     this.worker = null
     let wait = 0
-    for (const o of this.orders.values()) setTimeout(o.run, (wait += 30))
+    for (const o of this.orders.values()) setTimeout(() => void o.run(), (wait += 30))
   }
 
   private receive(reply: BakeReply): void {

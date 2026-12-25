@@ -6,8 +6,25 @@ import { readColumns, placeOnPath, type Path } from './network'
 import type { Place } from './crossings'
 import { gunzip } from '../world/loader'
 
+/** What stands beside a street that crosses rails: a crossbuck, most of them with lamps and an arm. */
+export interface Mast {
+  /** Foot of the mast, right of the road, as the traffic sees it that has to wait there. */
+  east: number
+  north: number
+  up: number
+  /** Direction of that traffic. */
+  heading: number
+  /** Metres its arm has to reach. */
+  reach: number
+  arms: boolean
+  lamps: boolean
+  /** Number in CROSSINGS of src/city/rail.ts, or -1 where only sidings cross that no train uses here. */
+  crossing: number
+}
+
 export class RailWays {
   readonly names: readonly string[]
+  readonly masts: readonly Mast[]
   private readonly first: Int32Array
   private readonly chains: Int32Array
   private readonly paths = new Map<string, Path>()
@@ -16,6 +33,37 @@ export class RailWays {
     this.names = c.info.ways as string[]
     this.first = starts(c.get('piece.points'))
     this.chains = starts(c.get('way.pieces'))
+    const g = (k: string): ArrayLike<number> => c.get('gear.' + k)
+    this.masts = Array.from(g('x'), (east, i) => ({
+      east,
+      north: g('y')[i]!,
+      up: g('h')[i]!,
+      heading: g('heading')[i]!,
+      reach: g('reach')[i]!,
+      arms: (g('flags')[i]! & 1) > 0,
+      lamps: (g('flags')[i]! & 2) > 0,
+      crossing: g('crossing')[i]! - 1,
+    }))
+  }
+
+  /**
+   * Every stretch of rail that one of these ways uses, each only once and laid in the direction of travel: its points, the
+   * metres along the first way that uses it at which it begins, and all ways that run over it.
+   */
+  stretches(names: readonly string[]): { points: Path; from: number; ways: string[] }[] {
+    const list = this.c.get('way.list')
+    const out = new Map<number, { points: Path; from: number; ways: string[] }>()
+    for (const name of names) {
+      const way = this.names.indexOf(name)
+      let from = 0
+      for (let i = this.chains[way]!; i < this.chains[way + 1]!; i++) {
+        let s = out.get(list[i]!)
+        if (s) s.ways.push(name)
+        else out.set(list[i]!, (s = { points: this.join([list[i]!]), from, ways: [name] }))
+        from += s.points[s.points.length - 1]!
+      }
+    }
+    return [...out.values()]
   }
 
   /** Points of a way with the metres along it: east, north, up, metres. The same array comes back every time. */
@@ -35,13 +83,17 @@ export class RailWays {
 
   private lay(way: number): Path {
     if (way < 0) throw new Error('no such way')
+    return this.join(this.c.get('way.list').subarray(this.chains[way]!, this.chains[way + 1]!))
+  }
+
+  /** One line from pieces, given as twice their number, plus one when they are run backwards. */
+  private join(list: ArrayLike<number>): Path {
     const x = this.c.get('rail.x')
     const y = this.c.get('rail.y')
     const h = this.c.get('rail.h')
-    const list = this.c.get('way.list')
     const out: number[] = []
     let s = 0
-    for (let i = this.chains[way]!; i < this.chains[way + 1]!; i++) {
+    for (let i = 0; i < list.length; i++) {
       const piece = list[i]! >> 1
       const back = list[i]! & 1
       const a = this.first[piece]!

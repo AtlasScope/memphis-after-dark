@@ -151,7 +151,7 @@ def roofs(S):
             mid = np.mean(r, 0) @ n
             up_ = height(n * (k + 1e-3)) < height(n * (k + pitch / 2 - 1e-3))
             y = lambda p: low + (high - low) * ((p @ n - k) if up_ else (k + pitch / 2 - p @ n)) / (pitch / 2)
-            b.flat([up(p, y(p)) for p in r], [tuple(range(len(r)))], color=(44, 74, 104), mat=GLASS, light=0.004, prog=WITH_POWER)
+            b.flat([up(p, y(p)) for p in r], [tuple(range(len(r)))], color=(66, 76, 82), mat=GLASS, light=0.0012, prog=WITH_POWER)
             # White ribs: rafters every 1.25 m, and one along each ridge and valley
             inside = g.buffer(-0.02)
             for a in np.arange(np.floor((r @ t).min() / 1.25) * 1.25, (r @ t).max(), 1.25):
@@ -241,7 +241,7 @@ def drum(S):
         for y0, y1, o, back, m in ((11.9, 12.55, 0.12, -0.25, b), (13.5, 14.2, 0.16, 0.0, b), (17.9, 18.05, 0.06, 0.0, d)):
             f.block(0, f.n, y0, y1, o, back, "lr", b=m, **pale)
         f.moulding([(0, 0), (0.3, 0.15), (0.5, 0.4), (0.5, 0.65), (0, 0.72)], 19.95, ends=False, **pale)
-    crown = dict(bay=1.4375, storey=5.65625, w=1.41, h=5.6, mull=(0, 0), bar=0.03, frame=(120, 150, 170), glass=(66, 104, 132), mirror=0.75, blinds=0.0, recess=0.02, level=0.012, seed=0.8, use=OFFICE)
+    crown = dict(bay=1.4375, storey=5.65625, w=1.41, h=5.6, mull=(0, 0), bar=0.03, frame=(120, 150, 170), glass=(50, 66, 78), mirror=0.75, blinds=0.0, recess=0.02, level=0.006, seed=0.8, use=OFFICE)
     glass = smooth(R - 1.2)
     for i, (p, q) in enumerate(zip(glass, glass[1:])):
         g = S.face(p, q)

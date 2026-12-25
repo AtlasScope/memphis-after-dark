@@ -43,7 +43,7 @@ WIDE = 4096
 STANDS = [
     ('grove', (('bottom', 0), ('upright', 0), ('oak', 1), ('bottom', 1)), 9, 30, 5, 0.5, (0.72, 1.0)),
     ('wood', (('bottom', 0), ('bottom', 1), ('upright', 0)), 46, 84, 6, 0.12, (0.7, 1.0)),
-    ('pines', (('pine', 0), ('pine', 0), ('pine', 0), ('upright', 0)), 10, 27, 7, 0.6, (0.7, 1.0)),
+    ('pines', (('pine', 0), ('pine', 0), ('pine', 0), ('upright', 0)), 10, 27, 7, 0.15, (0.75, 1.05)),
 ]
 
 

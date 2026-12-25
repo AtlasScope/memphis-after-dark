@@ -1,6 +1,7 @@
 """Between park and street, and up the bluff: bike share stations, stop platforms, cabinets, and the stairs at Huling and Butler.
 
-Places and sizes from the aerial picture of June 2025. The stations are those of Explore Bike Share (OpenStreetMap names them);
+Places and sizes from the aerial picture of June 2025; the black planters of the new street came a month later and are placed after
+a photograph taken from the bluff. The stations are those of Explore Bike Share (OpenStreetMap names them);
 how many bicycles stand there on an evening is made up, and so are their colours.
 """
 from .cobbles import iron
@@ -94,6 +95,11 @@ def platform(b, site, ring, ramp):
     quad(b, v if n[1] > 0 else v[::-1], color=(196, 188, 172), mat=CONCRETE)
 
 
+# Black planters on the hatching to both sides of the broad crossing below Huling: east, north, bearing of the long side
+PLANTERS = [(-159.8, -856.7, 30), (-158.0, -856.8, 30), (-158.9, -855.2, 30), (-157.1, -855.3, 30), (-158.0, -853.7, 30), (-156.2, -853.8, 30),
+            (-170.1, -874.0, 32), (-169.2, -875.6, 32), (-171.0, -875.5, 32), (-170.1, -877.0, 32), (-172.0, -876.9, 32), (-171.1, -878.5, 33)]
+
+
 def pad(b, f, site, ring, boxes):
     y = float(np.quantile([ground(p) for p in ring], 0.7)) + 0.10
     b.prism(shapely.Polygon(ccw(site.ring(ring))), y - 1.6 - site.y, y - site.y, color=(190, 184, 170), mat=CONCRETE)
@@ -154,4 +160,10 @@ def build(site, near):
             climb(b, f, site, nodes, width)
     if near(SLABS[0][:2]):
         loose_steps(b, site)
+    for e, n, head in PLANTERS:
+        if near((e, n)):
+            box = MeshBuilder("planter")
+            box.box((0, 0.27, 0), (0.75, 0.74, 1.2), skip=("-y",), color=(26, 27, 29), mat=PAINT)
+            box.flat([(-0.30, 0.642, 0.52), (0.30, 0.642, 0.52), (0.30, 0.642, -0.52), (-0.30, 0.642, -0.52)], [(0, 1, 2, 3)], color=(46, 40, 34), mat=MATTE)
+            place(b, box, e, n, float(ground((e, n))), head, site)
     return b, f

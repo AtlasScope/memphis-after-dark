@@ -8,7 +8,7 @@ from southmain.site import landmark
 
 LIME, CAST = stone(178, 166, 142), stone(150, 146, 136)
 STEEL = (52, 56, 60)
-SHOPS = dict(use=SHOP, level=0.07, blinds=0.12)
+SHOPS = dict(use=SHOP, level=0.021, blinds=0.12)
 
 
 def pattern(w=1.35, h=2.1, arch=0.16, frame=STEEL, **kw):
@@ -167,7 +167,6 @@ def f415(p):
             f.win(0, f.L, top + 0.1, 19.0, 1, n, dict(w=min(2.1, f.L / n - 0.4), h=2.4, recess=0.03, mull=(1.05, 0), bar=0.07, frame=STEEL, use=FLATS, blinds=0.35), **clad)
         roof(p.b, q, 19.05, 19.35, 0.25, (196, 192, 186), clad)
     house(p.b, rect(-44.6, 37.3, -41.2, 42.6), top, 17.1, clad, (196, 192, 186), 0.1)
-    tank(p, -58.0, 50.0, top, top + 7.4, 3.6, paint(150, 152, 152), legs=0.45)
     halls(p, pale)
     p.place(whole, 19.4, basis="measured")
 
@@ -232,7 +231,7 @@ def halls(p, pale):
 def f345(p):
     """Annex Lofts: two old halls side by side under one roof line, big square windows."""
     wall, wall2 = brick(140, 88, 66), brick(118, 66, 52)
-    for (u0, u1, h), look, bay in (((0.0, 22.9, 9.3), wall, 4.5), ((22.9, 45.6, 10.4), wall2, 4.5)):
+    for (u0, u1, h), look in (((0.0, 22.9, 9.3), wall), ((22.9, 45.6, 10.4), wall2)):
         f, right, back, left = p.faces((u0, 0, u1, 51.7))
         n = 5
         w = f.L / n
@@ -293,7 +292,6 @@ def f352(p):
     L = f.L
     holes = [(1.6, 4.6), (5.6, 8.6), (9.6, 12.6), (13.6, 16.4), (18.6, 21.0), (21.8, 24.2), (26.2, 29.8), (31.6, 34.2)]
     ground(f, [(a, b, 3.5, [("g", 1), ("g", 1)] if k != 4 else [("g", 0.6), ("D", 1), ("g", 0.6)], dict(depth=0.3, transom=0.8, lights=4, frame=STEEL, stall=wall, **SHOPS)) for k, (a, b) in enumerate(holes)], 4.3, wall)
-    top = lambda s: 11.2 if s < 17.5 or 25.0 < s < 31.0 else 8.0
     up_ = [(a + 0.3, b - 0.3, 5.0, 7.0) for a, b in holes]
     opened(f, up_, 4.3, 8.0, 0.2, **wall)
     hung(f, up_, frame=STEEL, cols=2)
@@ -349,7 +347,7 @@ def museum_lofts(p):
     """Four storeys of 2020 round a light court: cars in a brick podium, three floors of flats in pale bays between recesses
     with balconies. Plan, court, roof and the rhythm of the side on Mulberry Street are read off the aerial of 2025."""
     base, pale, dark = brick(112, 74, 62), paint(176, 176, 170), paint(72, 76, 80)
-    u0, v0, u1, v1 = ring = (-26.8, -22.3, 26.7, 22.5)
+    ring = (-26.8, -22.3, 26.7, 22.5)
     y0, st, top = 3.0, 3.1, 12.35
     sash = dict(w=1.85, h=1.8, recess=0.13, mull=(0.92, 0.9), bar=0.06, frame=(48, 52, 56), use=FLATS, blinds=0.45, lift=0.1)
     doors = dict(w=2.5, h=2.35, recess=0.05, mull=(1.25, 0), bar=0.07, frame=(48, 52, 56), use=FLATS, blinds=0.35, lift=-0.25)
@@ -375,7 +373,7 @@ def museum_lofts(p):
     flats(huling, [0, 4.6, 8.4, 16.2, 20.0, 23.4, 30.1, 33.5, 37.3, 45.1, 48.9, huling.L])
     flats(north, [0, 4.6, 8.4, 16.2, 20.0, 33.5, 37.3, 45.1, 48.9, north.L])
     # The podium: entrance and fitness room behind glass on Huling Avenue, open grilles to the cars on the lower side.
-    glazed = dict(depth=0.35, transom=0.7, lights=5, frame=(48, 52, 56), stall=base, use=OFFICE, level=0.1, blinds=0.1)
+    glazed = dict(depth=0.35, transom=0.7, lights=5, frame=(48, 52, 56), stall=base, use=OFFICE, level=0.03, blinds=0.1)
     ground(huling, [(24.0, 29.6, 2.6, [("G", 1), ("D", 1), ("G", 1)], glazed)] + [(a, a + 4.6, 2.5, [("g", 1), ("g", 1), ("g", 1)], glazed) for a in (31.2, 37.0, 42.8)], y0, base)
     canopy(huling, 23.6, 30.0, 2.62, 1.6, 0.2, dark, lamps=2)
     for f, n in ((martin, 7), (north, 8)):
@@ -424,7 +422,7 @@ def vance115(p):
     south, east, f, west = p.faces(main)
     h, n = 4.75, 3
     w = f.L / n
-    shop = dict(depth=0.3, transom=0.6, lights=4, frame=(30, 30, 32), stall=wall, use=SHOP, level=0.1, blinds=0.1)
+    shop = dict(depth=0.3, transom=0.6, lights=4, frame=(30, 30, 32), stall=wall, use=SHOP, level=0.03, blinds=0.1)
     ground(f, [(w * k + 0.4, w * (k + 1) - 0.4, 2.75, [("g", 1), ("g", 1)] if k != 1 else [("w", 0.5), ("D", 1), ("w", 0.5)], shop) for k in range(n)], 3.3, wall)
     parapet(f, stepped(f.L, h, [(0.0, 0.0), (f.L * 0.3, 0.45), (f.L * 0.7, 0.0)]), 3.3, wall, 0.3, CAST)
     f.awning(0.3, f.L - 0.3, 3.3, 1.3, 0.55, (30, 30, 33))
@@ -464,13 +462,13 @@ def slider_inn(p):
     ring = [(-6.8, -8.3), (12.6, -8.3), (12.6, 4.5), (-10.3, 4.5), (-10.3, -4.6)]
     talbot, east, back, west, corner = p.faces(ring)
     y, h = 4.5, 4.95
-    kinds = dict(depth=0.25, transom=0.6, lights=5, frame=(44, 46, 48), stall=wall, use=SHOP, level=0.14, blinds=0.0)
+    kinds = dict(depth=0.25, transom=0.6, lights=5, frame=(44, 46, 48), stall=wall, use=SHOP, level=0.042, blinds=0.0)
     for g, n, entry in ((talbot, 5, 2), (east, 3, 0), (back, 5, 3)):
         w = g.L / n
         ground(g, [(w * k + 0.45, w * (k + 1) - 0.45, 3.0, [("G", 1), ("G", 1), ("G", 1)] if k != entry else [("g", 0.6), ("D", 1), ("g", 0.6)], kinds) for k in range(n)], 3.6, wall)
     for g in (talbot, east):
         parapet(g, stepped(g.L, h, [(0.0, 0.0), (g.L * 0.3, 0.4), (g.L * 0.7, 0.0)]), 3.6, wall, 0.3, CAST)
-        g.text("SLIDER INN", g.L / 2, 3.98, 0.62, 0.03, "alfa-slab-one", color=(222, 214, 196), mat=PAINT, light=0.05, prog=WITH_LAMPS, depth=0.05, curve=3)
+        g.text("SLIDER INN", g.L / 2, 3.98, 0.62, 0.03, "alfa-slab-one", color=(222, 214, 196), mat=PAINT, light=0.005, prog=WITH_LAMPS, depth=0.05, curve=3)
     back.wall(0, back.L, 3.6, h, 0.0, **wall)
     west.wall(0, west.L, -2.0, h, 0.0, **wall)
     ground(corner, [(1.6, corner.L - 1.6, 2.7, [("D", 1)], kinds)], h, wall)
@@ -479,7 +477,7 @@ def slider_inn(p):
     for high, low_ in ((-4.4, 1.0), (7.5, 1.4)):
         a, b = ((high, 1.6), (high, -4.7)) if high < low_ else ((high, -4.7), (high, 1.6))
         g = p.face(a, b)
-        g.win(0, g.L, y, 6.05, 1, 4, dict(w=1.35, h=1.1, recess=0.04, mull=(0.45, 0.55), bar=0.04, frame=(60, 62, 62), use=SHOP, level=0.06, blinds=0.0), **white)
+        g.win(0, g.L, y, 6.05, 1, 4, dict(w=1.35, h=1.1, recess=0.04, mull=(0.45, 0.55), bar=0.04, frame=(60, 62, 62), use=SHOP, level=0.018, blinds=0.0), **white)
         at = lambda u, v, z: (u, z, -v)
         q = [at(high, -4.7, 6.05), at(low_, -4.7, 4.6), at(low_, 1.6, 4.6), at(high, 1.6, 6.05)]
         quads(p.b, [q if high < low_ else q[::-1]], **white)

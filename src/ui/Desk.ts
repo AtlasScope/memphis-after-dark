@@ -4,7 +4,7 @@ import { CHANNELS, type Basis, type ChannelId, type Happening, type Reading } fr
 import { PARTS } from '../sound/types'
 import { fill, h, setAttr, setText } from './dom'
 import type { Panel } from './Dock'
-import { BASIS, fromNow, house, splitValue, timeText } from './format'
+import { BASIS, fromNow, grounds, house, splitValue, timeText } from './format'
 import type { Host } from './host'
 import { Slider } from './Slider'
 
@@ -18,7 +18,7 @@ const SCALE: readonly (readonly [value: number, text: string])[] = [
   [0, '\u221e'],
 ]
 /** Starlight, for what belongs to no channel. */
-const SKY = '#b9c6dc'
+export const SKY = '#b9c6dc'
 
 const decibels = (v: number): string => {
   if (v < 0.004) return 'Silent'
@@ -318,13 +318,7 @@ export class Desk implements Panel {
           'dl',
           {},
           ...list.map((r) =>
-            h(
-              'div',
-              {},
-              h('dt', {}, r.label),
-              h('dd', {}, h('span', { class: 'value' }, house(r.value)), sign(r.basis)),
-              h('dd', { class: 'why' }, r.note ? `${BASIS[r.basis].word}. ${house(r.note)}` : `${BASIS[r.basis].word}.`),
-            ),
+            h('div', {}, h('dt', {}, r.label), h('dd', {}, h('span', { class: 'value' }, house(r.value)), sign(r.basis)), h('dd', { class: 'why' }, grounds(r.basis, r.note))),
           ),
           heading.part ? h('div', {}, h('dt', {}, 'Instrument'), h('dd', {}, heading.part.instrument), h('dd', { class: 'why' }, heading.part.plays)) : null,
         ),

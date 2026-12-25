@@ -20,6 +20,7 @@ import { Fleet } from './colossus/Fleet'
 import { Rounds } from './colossus/Rounds'
 import type { Manifest, SiteEntry, SiteName, TextEntry, ZoneEntry } from './colossus/manifest'
 import { plantMaterials } from './colossus/plant'
+import { View } from './colossus/view'
 import { hitPrism } from './Landmarks'
 import { loadBundle } from './Solid'
 import type { Context, Frame, Pick, System } from './World'
@@ -133,6 +134,7 @@ export class Colossus implements System {
   private manifest?: Manifest
   private sites: Site[] = []
   private copies = new Map<string, Copies>()
+  private view = new View()
   private rotors: Rotors | null = null
   private lamps?: LightField
   private fences?: Fences
@@ -175,7 +177,9 @@ export class Colossus implements System {
       this.minute = minute
       this.date(frame.ms, this.ctx.city)
     }
-    if (later || eye.distanceToSquared(this.at) > STEP * STEP) this.choose(eye, detail)
+    if (later || eye.distanceToSquared(this.at) > STEP * STEP) this.choose(eye, detail, later)
+    this.view.from(frame.camera)
+    for (const c of this.copies.values()) c.show(this.view)
     this.rounds?.update(frame.ms, eye, detail, G.uLampOn.value)
   }
 
@@ -194,12 +198,11 @@ export class Colossus implements System {
     return parked(this.ms, site === 'one' ? undefined : 0.72)
   }
 
-  private choose(eye: Vector3, detail: number): void {
+  private choose(eye: Vector3, detail: number, dated: boolean): void {
     this.at.copy(eye)
     for (const c of this.copies.values()) c.begin()
     this.rotors?.begin()
-    for (const s of this.sites) if (s.edge < 2500) s.fleet.choose(eye, detail, s.grown, this.busy(s.entry.name), this.copies, this.rotors, this.share)
-    for (const c of this.copies.values()) c.end()
+    for (const s of this.sites) if (s.fleet.due(s.edge, dated)) s.fleet.choose(eye, detail, s.grown, this.busy(s.entry.name), this.copies, this.rotors, this.share)
     this.rotors?.end()
   }
 

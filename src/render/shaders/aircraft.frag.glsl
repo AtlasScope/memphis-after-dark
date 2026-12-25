@@ -8,7 +8,7 @@ in vec3 vWorld, vNormal, vModel;
 in vec2 vUv, vShine;
 flat in vec3 vColor;
 flat in ivec4 vKind;
-flat in vec4 vLook, vState, vTurn;
+flat in vec4 vLook, vState, vTurn, vMastE, vMastS;
 out vec4 outColor;
 
 const float REACH = 7.0;
@@ -32,6 +32,31 @@ float hair(float d, float half_, float grain) {
 }
 float every(float x, float step_) { return (fract(x / step_ + 0.5) - 0.5) * step_; }
 float roundBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+
+/**
+ * The lamps of the masts around a stand, mirrored in paint and metal: seen from the ramp they draw bright lines along a body.
+ * `lit`: light on this surface against that on the ground beneath it, and how much of all light there comes from these masts.
+ */
+vec3 mastGlint(vec3 w, vec3 n, float rough, vec3 f0, out vec2 lit) {
+  vec3 v = normalize(uCam - w), sum = vec3(0.0);
+  vec2 all = vec2(0.0);
+  // The cluster of lamps on a mast is a metre and a half wide, which blurs its image a little.
+  float a = rough * rough + 0.018, a2 = a * a;
+  for (int i = 0; i < 4; i++) {
+    vec3 l = vec3(vMastE[i], vState.w + 25.2, vMastS[i]) - w;
+    float d2 = dot(l, l), near = 1.0 - smoothstep(55.0, 92.0, length(l.xz));
+    l /= sqrt(d2);
+    float nl = dot(n, l), share = near * max(l.y, 0.0) / d2;
+    all += share * vec2(max(nl, 0.0) / max(l.y, 0.2), 1.0);
+    if (near <= 0.0 || nl <= 0.0) continue;
+    vec3 h = normalize(l + v);
+    float nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.1), q = nh * nh * (a2 - 1.0) + 1.0;
+    float shine = a2 / (PI * q * q) * 0.25 / (vh * vh);
+    sum += (f0 + (1.0 - f0) * pow(1.0 - vh, 5.0)) * shine * nl * near * 42.0 / d2;
+  }
+  lit = vec2(all.x / max(all.y, 1e-7), all.y / (all.y + 1e-4));
+  return sum;
+}
 
 /** Colours on the fin: x runs from the leading edge to the trailing edge, y from foot to top. */
 vec3 finColor(vec3 base, int pattern, vec2 f) {
@@ -111,6 +136,8 @@ void main() {
       paint = mix(paint, slotColor(13), smoothstep(-e, e, h + 0.42) - smoothstep(-e, e, h + 0.24));
       paint = mix(paint, slotColor(14), smoothstep(-e, e, h + 0.19) - smoothstep(-e, e, h + 0.13));
     }
+    // The bulge over the wing root shares the line along which the belly changes colour.
+    if (mat == 20 && slot == 3 && body && flags.b > 0.5) paint = mix(paint, slotColor(1), smoothstep(-px.y, px.y, skinUp - (flags.b - 128.0) / 40.0));
     if (slot == 2 && !body && mat == 20) {
       vec4 a = texelFetch(tJoints, ivec2(1, model), 0), b = texelFetch(tJoints, ivec2(2, model), 0);
       float y = (vModel.y - a.x) / (a.w - a.x), lead = mix(a.y, b.x, y), trail = mix(a.z, b.y, y);
@@ -174,16 +201,16 @@ void main() {
     s.albedo *= 0.93 + 0.12 * fbm(vUv * vec2(0.5, 1.6) + seed * 17.0);
   } else if (mat == 23) {
     // Fan: twisted blades, a dark gap between them and the painted swirl on the spinner.
-    float r = vUv.x, a = vUv.y - vState.z / (2.0 * PI);
-    float blades = 30.0, e = fract(a * blades + 0.55 * r * r);
-    float blur = saturate(vState.y * 1.2 + fwidth(a * blades) * 0.7 / max(r, 0.05) * 0.5);
+    float r = vUv.x / 32.0, turn_ = vUv.y / 32.0, a = turn_ - vState.z / (2.0 * PI);
+    float blades = 24.0, e = fract(a * blades + 1.1 * r * r);
+    float spun = saturate(vState.y * 1.2), blur = max(spun, smoothstep(0.25, 0.6, fwidth(turn_) * blades));
     float blade = mix(smoothstep(0.0, 0.25, e) * (0.35 + 0.65 * e), 0.42, blur);
     s.albedo = mix(vec3(0.02), vec3(0.20, 0.21, 0.23), blade);
     s.metal = 0.7; s.rough = 0.34;
     if (r < 0.29) {
       s.albedo = vec3(0.035); s.metal = 0.2;
       float curl = abs(fract(a + r * 2.4) - 0.5);
-      s.albedo = mix(s.albedo, vec3(0.75), (1.0 - blur * 0.8) * (1.0 - smoothstep(0.03, 0.06, curl)) * step(0.05, r));
+      s.albedo = mix(s.albedo, vec3(0.75), (1.0 - spun * 0.8) * (1.0 - smoothstep(0.03, 0.06, curl)) * step(0.05, r));
     }
     s.ao *= 0.55;
   } else if (mat == 25) {
@@ -210,7 +237,8 @@ void main() {
     s.rough = 0.9;
   } else if (mat == 3) {
     s.albedo = vec3(0.010, 0.012, 0.014); s.rough = 0.05;
-    s.emissive += vec3(1.0, 0.8, 0.55) * vShine.x * 0.25 * vLook.z;
+    // Pilots keep the light low: the panes only shimmer.
+    s.emissive += vec3(1.0, 0.8, 0.55) * vShine.x * 0.05 * vLook.z;
   } else if (mat == 4) {
     s.rough = 0.1;
     float on = vKind.z == 1 ? step(0.5, fract(uTime + seed)) : uLampOn;
@@ -231,6 +259,18 @@ void main() {
   if (uLampOn > 0.0 && mat != 26) {
     vec4 flood = gateLight(w, vState.w);
     s.emissive += s.albedo * (1.0 - 0.8 * s.metal) * s.ao / PI * flood.w * (0.3 + 0.7 * max(dot(s.normal, flood.xyz), 0.0)) * uLampOn * powerAt(w.xz) * vec3(1.0, 0.97, 0.90);
+  }
+  if (uLampOn > 0.0 && mat != 26 && mat != 4) {
+    vec3 f0 = mix(vec3(mat == 3 ? 0.05 : 0.04), s.albedo, s.metal);
+    vec2 lit;
+    s.emissive += mastGlint(w, s.normal, s.rough, f0, lit) * s.ao * uLampOn * powerAt(w.xz) * vec3(1.0, 0.98, 0.93);
+    // The light map knows how bright the ramp is but not where the light comes from. Close by it is dealt out again from the
+    // true directions, which gives a fuselage its volume: a bright side, a softer crown and a belly in the dark.
+    float known = lit.y * (1.0 - smoothstep(900.0, 1080.0, dist));
+    if (known > 0.0) {
+      s.emissive += s.albedo * (1.0 - s.metal) / PI * lightMapAt(w.xz).r * uLampLevel * uLampColor * powerAt(w.xz) * s.ao * lit.x * known * (1.0 - smoothstep(16.0, 24.0, w.y - vState.w));
+      s.height = mix(s.height, 14.0, known);
+    }
   }
   if (uWet > 0.0 && mat != 3) { float flat_ = smoothstep(0.1, 0.8, s.normal.y); s.rough = mix(s.rough, 0.10, uWet * flat_); s.albedo *= mix(1.0, 0.86, uWet * flat_); }
   if (uSnow > 0.0 && vState.y < 0.5) s.albedo = mix(s.albedo, vec3(0.78, 0.80, 0.84), uSnow * smoothstep(0.6, 0.9, s.normal.y) * 0.8);

@@ -4,9 +4,10 @@
  * flashers that run towards the runway twice a second.
  */
 import type { Vector3 } from 'three'
-import { smoothstep } from '../../core/math'
+import { clamp, smoothstep } from '../../core/math'
 import { TINT, WITH_LAMPS, type LightField, type LightSpec } from '../../render/Lights'
 import type { AirfieldData } from '../../workers/airfield.decode'
+import type { Floods } from './lamps'
 import type { NightInfo } from './nights'
 
 const BLUE = [0.02, 0.5, 8.5] as const
@@ -20,7 +21,10 @@ export const ARMS = [
   [7149, 11390, 7192, 11407],
   [7192, 11407, 7352, 11575],
 ] as const
-const ROOF = 45.4
+export const ROOF = 45.4
+/** Metres from the middle line of the concourse to its roof edge, and between the floodlights on it. */
+const EDGE = 14
+const APART = 38
 
 interface End {
   name: string
@@ -134,15 +138,37 @@ export function fillField(out: LightField, d: AirfieldData, s: FieldState): void
   out.end()
 }
 
+/** The four of those floodlights that light a gate most: how far east and south of it they hang. False away from the gates. */
+export function gateFloods(east: number, north: number, out: Floods): boolean {
+  out.fill(-204)
+  let found = 0
+  for (const [x0, z0, x1, z1] of [ARMS[0], ARMS[2]]) {
+    const long = Math.hypot(x1 - x0, z1 - z0)
+    const [ux, uz] = [(x1 - x0) / long, (z1 - z0) / long]
+    const [px, pz] = [east - x0, -north - z0]
+    const s = px * ux + pz * uz
+    const off = pz * ux - px * uz
+    if (Math.hypot(s - clamp(s, 0, long), off) > 100) continue
+    const side = off > 0 ? EDGE : -EDGE
+    const first = clamp(Math.floor(s / APART), 0, Math.floor(long / APART) - 1)
+    for (let k = first; k < first + 2 && found < 4 && k * APART < long; k++) {
+      out[found * 2] = ux * k * APART - uz * side - px
+      out[found * 2 + 1] = uz * k * APART + ux * side - pz
+      found++
+    }
+  }
+  return found > 0
+}
+
 /** Floodlights on the roof edge beside the gates, one pair every 38 metres as in gates.glsl. */
 function gateLamps(out: LightField): void {
   for (const [x0, z0, x1, z1] of [ARMS[0], ARMS[2]]) {
     const long = Math.hypot(x1 - x0, z1 - z0)
     const [ux, uz] = [(x1 - x0) / long, (z1 - z0) / long]
-    for (let s = 0; s < long; s += 38)
+    for (let s = 0; s < long; s += APART)
       for (const side of [-1, 1]) {
         const [nx, nz] = [-uz * side, ux * side]
-        Object.assign(spec, { x: x0 + ux * s + nx * 14, y: ROOF, z: z0 + uz * s + nz * 14, candela: 2600, color: TINT.led, dir: [nx * 0.87, -0.49, nz * 0.87], cone: 0.35, spill: 0.12, size: 0.3, period: 0, phase: 0, duty: 0.5, power: WITH_LAMPS })
+        Object.assign(spec, { x: x0 + ux * s + nx * EDGE, y: ROOF, z: z0 + uz * s + nz * EDGE, candela: 2600, color: TINT.led, dir: [nx * 0.87, -0.49, nz * 0.87], cone: 0.35, spill: 0.12, size: 0.3, period: 0, phase: 0, duty: 0.5, power: WITH_LAMPS })
         out.add(spec)
       }
   }

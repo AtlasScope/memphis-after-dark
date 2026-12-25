@@ -3,19 +3,25 @@ import { clamp } from '../../core/math'
 import { hash01 } from '../../core/random'
 import type { Followable } from '../../world/World'
 import type { Here } from '../listener'
-import { airCutoff, fall, heard } from '../loudness'
+import { SPEED_OF_SOUND, airCutoff, fall, heard } from '../loudness'
 import type { Booth } from './booth'
 import { Loop } from './loop'
 import { Mover, farWet, trace } from './mover'
 import { Slots } from './slots'
 import { numberOf } from './tow'
 
+/** Seconds before a car moves off at which the gong is struck for the first time, see src/city/trolley.ts. */
+const WARNING = 1.4
+/** Whether a car is moving, or will be in a moment. */
+export const leaving = (car: Followable, ms: number, rate: number): boolean => (car.pose(ms + WARNING * 1000 * rate)?.speed ?? 0) > 0
+
 export class Trolley extends Mover {
   private readonly motor: Loop
   private readonly pump: Loop
   private readonly own: number
   private readonly corners = new Slots(26000)
-  private moving = false
+  /** The gong has been struck, or the car is under way. */
+  private off = true
 
   constructor(what: Followable, booth: Booth) {
     super(what, booth)
@@ -38,12 +44,12 @@ export class Trolley extends Mover {
     this.motor.set({ level: heard(this.loud) * clamp(speed / 0.8) * share, pan, cutoff, rate: (0.42 + 0.075 * speed) * (p?.doppler ?? 1), wet: farWet(d) + 0.12 * h.canyon }, h.now)
     this.pump.set({ level: heard(fall(49, d) - d / 300) * (1 - clamp(speed / 0.8)) * share, pan, cutoff, wet: farWet(d) }, h.now)
     // Two strokes on the gong before the car moves off, and at some of the corners.
-    const now = speed > 0.5
+    const off = leaving(this.what, h.ms, h.rate)
     if (p && h.events && share > 0.5) {
-      if (now && !this.moving) this.gong(h, h.now + 0.05, d, pan)
-      if (now) this.corners.due({ ...h, ms: h.ms + this.own * 53 }, (slot, at) => hash01(slot, this.own, 21) < 0.45 && this.gong(h, at, d, pan))
+      if (off && !this.off) this.gong(h, h.now + d / SPEED_OF_SOUND, d, pan)
+      if (speed > 3) this.corners.due({ ...h, ms: h.ms + this.own * 53 }, (slot, at) => hash01(slot, this.own, 21) < 0.45 && this.gong(h, at, d, pan))
     }
-    this.moving = now
+    this.off = off
   }
 
   private strike(): AudioBuffer | null {

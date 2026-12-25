@@ -44,6 +44,7 @@ def comfort(p):
             cuts = [(3.0, 11.8), (12.3, 22.6), (23.1, 33.2), (33.7, 41.6)] if i == 3 else [(2.2, 11.4), (12.0, 21.4), (22.0, 31.4), (32.0, 41.6)]
             _slots(f, 2.1, L, cuts, base, rows, storey, 0.8, 1.72, 0.5, white)
             f.wall(0, 2.1, g - 1, band, -0.9, **tone(white, 0.9))
+            f.blocks([(2.1, 2.1, g - 1, band)], 0.0, -0.9, faces="l", **white).blocks([(0, 0.65, g - 1, band)], 0.0, -0.9, faces="fr", **white)
         else:
             decks(f, base + 0.35, rows, storey, white, 1.05, 0.0, L, 0.08, 0.7, 9.0)
         # Street level: plain wall between piers, one wide way in for cars.
@@ -106,7 +107,7 @@ def comfort(p):
                     f.sheet(shapely.affinity.translate(g_, m, 35.4), 0.1, 0.0, color=look, mat=PAINT, light=0.5, prog=WITH_POWER)
                 letters(f, "Comfort", m, 32.35, 1.12, paint(66, 72, 96), "bitter", 1.4, weight=800, out=0.14, depth=0.1)
                 letters(f, "INN", m, 31.0, 0.7, paint(66, 72, 96), "bitter", 1.4, weight=800, spacing=0.1, out=0.14, depth=0.1)
-        f.blocks([(0, L, hi, hi + 0.28)], 0.14, -0.3, faces="ftb", **coping)
+        f.blocks([(0, L, hi, hi + 0.28)], 0.14, -0.3, faces="ftb", **coping).blocks([(0, L, hi - 0.25, hi + 0.28)], 0.0, -0.3, faces="i", **coping)
     lid(b, grow(oct_, -0.3), hi - 0.25, **matte(170, 166, 158))
     a, z = rect(-7.4, -5.6, 9.2, 8.0), rect(-4.8, -2.8, 6.3, 4.9)
     n = np.roll(np.arange(4), -1)
@@ -238,7 +239,7 @@ def front_garage(p):
     bays = [(first + w * k + 0.35, first + w * (k + 1) - 0.35) for k in range(n)]
     holes = [shapely.box(q, 4.72, r, 6.0) for q, r in bays] + [shapely.box(q, 1.95, r, 3.05) for q, r in bays[:8]]
     W.cut(holes, W.lowest(0, L) - 1.2, top, 0.4, reveal=white, **white)
-    W.win(first, first + w * n, 1.6, 6.3, 2, n, dict(w=w - 0.1, h=1.9, recess=0.4, bar=0.002, frame=(110, 110, 108), deck=True, use=PARKING), out=-0.55, color=(110, 110, 108), mat=CONCRETE)
+    W.win(first, first + w * n, 1.6, 6.3, 2, n, dict(w=w - 0.1, h=1.9, recess=0.4, bar=0.002, frame=(110, 110, 108), deck=True, use=PARKING), out=-0.28, color=(110, 110, 108), mat=CONCRETE)
     W.blocks([(q, r, 4.36, 4.72) for q, r in bays] + [(q, r, 1.6, 1.95) for q, r in bays[:8]], 0.05, 0.0, faces="flrtb", **teal)
     W.blocks([(0, L, top - 0.16, top + 0.06)], 0.12, -0.3, faces="ftb", **white)
     W.studs(W.row(0.74), 0.4, 6.75, 7.2, 0.04, 0.0, **tone(white, 0.95))
@@ -284,6 +285,7 @@ def front_garage(p):
             d.beam(y0, y1, 0.12, 0.12, up=(1, 0, 0), **metal(150, 152, 154))
             d.box(up((u_, v), h + 6.45), (1.5, 0.12, 0.34), color=(150, 152, 154), mat=METAL)
             d.box(up((u_, v), h + 6.36), (1.3, 0.05, 0.26), color=(255, 240, 214), mat=LAMP, light=5.0, prog=WITH_LAMPS)
+            p.lamp(u_, v, h + 6.3)
     p.place((u0, v0, u1, v1), 10)
 
 

@@ -26,17 +26,17 @@ import shape  # noqa: E402
 # Numbers and usual colours (sRGB) of the materials; keep the numbers in step with park.frag.glsl
 CONCRETE, ASPHALT, FINES, CHIPS, RUBBER, TURF, PAINT, PAVERS, BOARDS, FLAGS, PEBBLES, SHOULDER = range(12)
 LOOK = dict(
-    pale=(CONCRETE, (168, 163, 152)), rose=(CONCRETE, (154, 139, 127)), curb=(CONCRETE, (162, 158, 149)), asphalt=(ASPHALT, (86, 84, 83)), court=(ASPHALT, (78, 78, 82)),
-    fines=(FINES, (158, 149, 134)), chips=(CHIPS, (102, 78, 58)), sage=(RUBBER, (118, 132, 129)), blue=(RUBBER, (62, 102, 114)), turf=(TURF, (58, 92, 44)),
-    green=(RUBBER, (58, 104, 62)), sky=(RUBBER, (48, 92, 138)), sand=(RUBBER, (170, 146, 112)), mat=(PAVERS, (160, 153, 140)), setts=(PAVERS, (152, 137, 122)), brown=(PAVERS, (126, 106, 92)), rollin=(PAVERS, (92, 94, 118)), boards=(BOARDS, (134, 116, 96)), flags=(FLAGS, (170, 138, 100)), sandy=(CONCRETE, (176, 158, 134)), tan=(PAVERS, (150, 130, 112)), slate=(PAVERS, (98, 100, 106)), pebbles=(PEBBLES, (176, 172, 164)),
+    pale=(CONCRETE, (143, 139, 129)), rose=(CONCRETE, (134, 121, 110)), curb=(CONCRETE, (142, 138, 130)), worn=(CONCRETE, (126, 119, 108)), old=(CONCRETE, (134, 128, 117)), asphalt=(ASPHALT, (86, 84, 83)), court=(ASPHALT, (78, 78, 82)),
+    fines=(FINES, (139, 131, 117)), chips=(CHIPS, (102, 78, 58)), sage=(RUBBER, (118, 132, 129)), blue=(RUBBER, (62, 102, 114)), turf=(TURF, (58, 92, 44)),
+    green=(RUBBER, (58, 104, 62)), sky=(RUBBER, (48, 92, 138)), sand=(RUBBER, (170, 146, 112)), mat=(PAVERS, (138, 132, 121)), setts=(PAVERS, (134, 121, 107)), brown=(PAVERS, (126, 106, 92)), rollin=(PAVERS, (92, 94, 118)), boards=(BOARDS, (122, 106, 88)), flags=(FLAGS, (142, 119, 90)), sandy=(CONCRETE, (150, 134, 113)), tan=(PAVERS, (134, 118, 102)), slate=(PAVERS, (94, 97, 98)), pebbles=(PEBBLES, (150, 146, 138)), broken=(PEBBLES, (124, 121, 113)),
 )
-STYLE = dict(sage=1, rollin=1, curb=1)  # a second look of the same material
+STYLE = dict(sage=1, rollin=1, curb=1, broken=1)  # a second look of the same material
 LAID = (CONCRETE, PAVERS, BOARDS)  # materials whose pattern follows the path
 # What lies on top where two shapes meet, strongest first
-ORDER = "paint turf curb mat green sky sand blue sage sandy chips boards flags slate tan rollin setts brown pale rose court asphalt pebbles fines".split()
+ORDER = "paint turf curb mat green sky sand blue sage sandy chips boards flags slate tan rollin setts brown pale worn old rose court asphalt pebbles broken fines".split()
 LIFT = 0.045
 # Stretches of the shore, each one draw call: name and the northing where it starts
-STRETCHES = [("garden", 60.0), ("landing", -590.0), ("gateway", -772.0), ("court", -1012.0), ("batture", -1300.0), ("south", -1600.0), ("martyrs", -2100.0), ("museum", -9999.0)]
+STRETCHES = [("garden", 60.0), ("quay", -360.0), ("landing", -590.0), ("gateway", -772.0), ("court", -1012.0), ("batture", -1300.0), ("south", -1600.0), ("martyrs", -2100.0), ("museum", -9999.0)]
 
 
 class Ground:

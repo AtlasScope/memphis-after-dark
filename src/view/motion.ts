@@ -74,6 +74,12 @@ export class Drive {
   }
 }
 
+/** A step towards `to` that covers at most a share of what is left up to a limit: nothing runs into it at full speed. */
+export function brake(from: number, to: number, low: number, high: number, rate: number, dt: number): number {
+  const share = 1 - Math.exp(-rate * dt)
+  return to > from ? Math.min(to, from + Math.max(0, high - from) * share) : Math.max(to, from - Math.max(0, from - low) * share)
+}
+
 /** Slow in, slow out, with no jump in speed or acceleration at either end. */
 export function swing(t: number): number {
   const x = t < 0 ? 0 : t > 1 ? 1 : t

@@ -57,7 +57,7 @@ def main(b, fine):
         p, q = f.ring((half + 1.2, half + 1.2), (-half - 1.2, half + 1.2))
         r, s = f.ring((-wall, wall), (wall, wall))
         slope(b, p, q, r, s, Y(76.3), eave - 1.95, **roofing)
-        quad(b, [up(q, Y(76.25)), up(p, Y(76.25)), up(s, Y(76.9)), up(r, Y(76.9))], color=(196, 198, 190), mat=PAINT, ao=0.5)
+        quad(b, [up(q, Y(76.12)), up(p, Y(76.12)), up(s, Y(76.9)), up(r, Y(76.9))], color=(196, 198, 190), mat=PAINT, ao=0.5)
         b.wall((p[0], -p[1]), (q[0], -q[1]), Y(76.12), Y(76.33), **trim)
         for u in np.arange(-wall - 0.6, wall + 0.7, (2 * wall + 1.2) / 8):
             e, n = f.ring((u, half + 0.9))[0]
@@ -79,6 +79,7 @@ def main(b, fine):
             n = np.cross(np.subtract(one[1], one[0]), np.subtract(one[2], one[0]))
             one = one if n[1] > 0 else one[::-1]
             quad(b, [*one], uv=[(0, 0), (2, 0), (1, 2)], **roofing)
+            quad(b, [np.subtract(q, (0, 0.05, 0)) for q in one[::-1]], color=(120, 128, 116), mat=PAINT, ao=0.6)
     return small
 
 
@@ -103,6 +104,7 @@ def tower(b, fine):
             n = np.cross(np.subtract(p[1], p[0]), np.subtract(p[2], p[0]))
             p = p if n[1] > 0 else p[::-1]
             quad(b, p, uv=[(0, 0), (3, 0), (3, 3)], **roofing)
+            quad(b, [np.subtract(q, (0, 0.05, 0)) for q in p[::-1]], color=(120, 128, 116), mat=PAINT, ao=0.6)
         for s in (-1, 1):
             fine.beam(f.at(s * o, o, y0), f.at(0, o, y1), 0.14, 0.26, **trim)
     b.tube([W.at(0, 0, ridge - 0.5), W.at(0, 0, Y(107.4))], [0.09, 0.04], sides=6, color=(208, 208, 204), mat=METAL)
@@ -134,10 +136,11 @@ def wings(b, fine):
         b.wall((p[0], -p[1]), (q[0], -q[1]), Y(78.18), Y(78.42), **trim)
     b.tube([up(c, Y(81.8)), up(c, Y(83.4))], [0.12, 0.03], sides=6, **trim)
     # low brick wall round the entrance court
-    arc = [(485.9 + 10.6 * np.cos(a), 459.4 + 10.6 * np.sin(a)) for a in np.radians(np.arange(-95, 60, 15))]
+    arc = [np.array((485.9 + 10.6 * np.cos(a), 459.4 + 10.6 * np.sin(a))) for a in np.radians(np.arange(-95, 60, 15))]
     for p, q in zip(arc, arc[1:]):
-        b.beam(up(p, Y(74.05)), up(q, Y(74.05)), 0.4, 0.9, **brick)
-        b.beam(up(p, Y(74.54)), up(q, Y(74.54)), 0.5, 0.1, color=(206, 200, 188), mat=CONCRETE)
+        p, q = p + (p - q) * 0.03, q + (q - p) * 0.03  # overlaps its neighbours, or the bend would gape
+        b.beam(up(p, Y(74.05)), up(q, Y(74.05)), 0.4, 0.9, caps=True, **brick)
+        b.beam(up(p, Y(74.54)), up(q, Y(74.54)), 0.5, 0.1, caps=True, color=(206, 200, 188), mat=CONCRETE)
 
 
 def build(soil=None):

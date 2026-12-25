@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from mesh_format import OUT, save_area, save_replaced  # noqa: E402
-from music.kit import Sheet  # noqa: E402
+from music.kit import Packed, Sheet  # noqa: E402
 
 CLOSE = 45.0  # metres within which wires, grilles and handwriting are drawn
 
@@ -24,14 +24,21 @@ AREAS = {
     "music.complex": (4200.0, 240.0, [("graceland-complex", 2930, -10990, ["complex"])]),
     "music.guesthouse": (4200.0, 240.0, [("guest-house", 3360, -10600, ["guesthouse"])]),
     "music.crosstown": (None, 300.0, [("crosstown", 4130, 780, ["crosstown"])]),
-    "music.overton": (4200.0, 240.0, [("overton-park", 5985, 20, ["shell", "brooks", "rusthall"])]),
+    "music.overton": (4200.0, 240.0, [("overton-park", 5985, 20, ["shell", "brooks", "rusthall"]), ("overton-golf", 6245, -140, ["golf"]), ("overton-lake", 6130, 310, ["park.lake", "park.veterans"])]),
     "music.zoo": (4200.0, 240.0, [("zoo-gate", 5984, 545, ["zoo"])]),
     "music.stadium": (None, 260.0, [("stadium", 7524, -2648, ["stadium"])]),
     "music.fairgrounds": (4200.0, 240.0, [("coliseum", 7258, -2955, ["coliseum"]), ("childrens-museum", 7585, -2210, ["cmom"])]),
     "music.trestle": (4200.0, 240.0, [("trestle", 6305, -2262, ["trestle"])]),
     "music.clark": (None, 300.0, [("clark-tower", 15335, -3600, ["clark"])]),
     "music.hilton": (None, 300.0, [("hilton", 17450, -4400, ["hilton"])]),
+    "music.elmwood": (4200.0, 240.0, [("elmwood", 2785, -2295, ["elmwood", "stones.north"]), ("elmwood-south", 2760, -2700, ["stones.south"])]),
+    "music.pinkpalace": (4200.0, 240.0, [("pink-palace", 9145, -2165, ["pinkpalace", "pinkpalace.museum"])]),
+    "music.royal": (3600.0, 240.0, [("royal-studios", 1511, -3765, ["royal"])]),
+    "music.central": (4200.0, 240.0, [("central-high", 3650, -1228, ["schools.central"])]),
+    "music.campus": (4200.0, 240.0, [("campus", 11120, -2890, ["schools.normal"])]),
 }
+# Two small sheets that share one main mesh: a draw call less in every pass, while the fine work of each still comes and goes by itself.
+SHARED = {"overton-lake": "overton-golf"}
 # What lights the parts marked SHOW of a sheet: src/city/gameNights.ts knows when.
 SHOWS = {"overton-park": "shell", "stadium": "stadium", "clark-tower": "crown"}
 
@@ -67,10 +74,14 @@ def build(only=()):
     for area, (reach, near, sheets) in AREAS.items():
         if only and area not in only:
             continue
-        meshes, places = [], []
+        meshes, places, drawn = [], [], {}
         for row in sheets:
-            S = draw(*row)
+            S = drawn[row[0]] = draw(*row)
             at = (row[1], 0.0, row[2])
+            if row[0] in SHARED:
+                host = drawn[SHARED[row[0]]]
+                host.main.merge(S.main, offset=(S.origin[0] - host.origin[0], 0.0, host.origin[1] - S.origin[1]))
+                S.main = Packed(row[0])
             # No water near by: nothing here needs to be drawn once more for the river's mirror image.
             meshes += [{"mesh": S.main, "at": at, "reflect": False}, {"mesh": S.fine, "at": at, "fine": True, "near": near}, {"mesh": S.close, "at": at, "fine": True, "near": CLOSE}]
             places += S.places

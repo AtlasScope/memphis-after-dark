@@ -10,11 +10,11 @@ import { Arc, type Sight } from './arc'
 import { Ride, sightOf, Take, Trip, Walk, type Aid, type Course } from './courses'
 import { FILM_SECONDS, lensFor, type Film } from './film'
 import { Gaze } from './Gaze'
-import { Grip } from './Grip'
+import { Grip, STOP } from './Grip'
 import { Hands, type Kind, type Point, type Wishes } from './Hands'
 import { CLEAR, Land, rayOf } from './land'
-import { Spring, swing } from './motion'
-import { AXES, each, lineOf, NONE, poseOf, RAD, slopes, towards, wrap, type Rates } from './space'
+import { brake, Spring, swing } from './motion'
+import { AXES, each, HIGHEST, lineOf, LOWEST, NONE, poseOf, RAD, slopes, towards, wrap, type Rates } from './space'
 import type { CameraPose, Conducted, Conducting, LiveRig, RigMode, Touchpoint, TravelOptions } from './types'
 import { Veil } from './Veil'
 
@@ -25,6 +25,10 @@ const EDGE = 38000
 const LONGEST = 0.25
 /** Real seconds the clock takes to fall back to real time when the visitor leaves the film. */
 const EBB = 1.2
+/** Per second: how quickly the last of a way down to the ground is covered at most. */
+const SOFT = 6
+/** The fastest a view turns when it changes hands, radians a second. */
+const WHIRL = 4
 const WIDE = 16 / 9
 
 const IDLE: Wishes = { acted: false, drag: null, pinch: null, wheel: null, double: null, hold: 0, keys: { right: 0, ahead: 0, rise: 0, turn: 0, fast: false, any: false } }
@@ -35,6 +39,8 @@ const HELP: LiveRig['help'] = [
   ['Scroll  Pinch', 'Move closer or away'],
   ['Double click', 'Go towards a point, or sit beside what you follow'],
   ['Two fingers', 'Pinch, twist and tilt at once'],
+  ['Double tap, slide', 'Move closer or away with one finger'],
+  ['Two-finger tap', 'Move away'],
   ['W  A  S  D', 'Move, as the arrow keys do'],
   ['Q  E', 'Turn left, turn right'],
   ['R  F', 'Rise, sink'],
@@ -79,6 +85,9 @@ export class Rig implements LiveRig {
   /** Height the camera would have without ground in the way, and what the ground adds to it. */
   private rest = this.pose.up
   private lift = new Spring()
+  /** The ground under the last view as it was then, and how much of a sudden rise of it the camera has yet to make up. */
+  private stood = 0
+  private sunk = new Spring()
   /** No frame has been shown yet: the first view needs no journey. */
   private fresh = true
   /** The clock falling back to real time after the film. */
@@ -118,9 +127,8 @@ export class Rig implements LiveRig {
     this.leave()
     this.course = this.pending = this.cut = this.arc = null
     this.following = null
-    Object.assign(this.pose, poseOf(pose))
-    this.speed = { ...NONE }
-    this.fold()
+    Object.assign(this.pose, poseOf(pose), { pitch: clamp(pose.pitch, LOWEST, HIGHEST) })
+    this.settle()
     this.grip.take(this.pose)
     this.veil.clear()
     this.show()
@@ -138,6 +146,14 @@ export class Rig implements LiveRig {
     }
     if (this.following?.id === target.id) return
     this.begin(new (target.gaze ? Gaze : Ride)(target, this.aid, { ...this.pose }), { cut: this.calm }, target)
+  }
+
+  get beside(): boolean | null {
+    return this.course instanceof Ride ? this.course.beside : null
+  }
+
+  sit(beside: boolean): void {
+    if (this.course instanceof Ride) this.course.sit(beside)
   }
 
   stand(east: number, north: number, facing?: readonly [east: number, north: number]): void {
@@ -314,9 +330,8 @@ export class Rig implements LiveRig {
       return
     }
     Object.assign(this.pose, s.pose)
-    this.speed = { ...NONE }
     for (const k of AXES) this.offset[k].set(0)
-    this.fold()
+    this.settle()
   }
 
   private arrive(): void {
@@ -337,12 +352,20 @@ export class Rig implements LiveRig {
     if (this.cut === 'closing') this.roam(dt, IDLE)
     else if (this.course) this.drive(dt, ms, w)
     else this.roam(dt, w)
-    this.clear(dt)
-    const { pose } = this
-    this.speed = each((k) => (k === 'yaw' ? wrap(pose.yaw - before.yaw) : pose[k] - before[k]) / dt)
-    // The thing we ride with has leapt because the clock did. That is no speed to carry on with.
-    if (Math.hypot(this.speed.east, this.speed.north, this.speed.up) > 2500 + 5 * Math.max(0, pose.up)) this.speed = { ...NONE }
+    this.clear(dt, before)
+    this.measure(dt, before)
     this.fade(dt, ms)
+  }
+
+  /** The speed of the picture, as much of it as another hand could take over. */
+  private measure(dt: number, before: Readonly<CameraPose>): void {
+    const { pose } = this
+    const v = each((k) => (k === 'yaw' ? wrap(pose.yaw - before.yaw) : pose[k] - before[k]) / dt)
+    const pace = Math.hypot(v.east, v.north, v.up)
+    // Riding with a clock at sixty times ends in a glide and not in the next county; a leap of the clock is no speed at all.
+    const most = 150 + 20 * Math.max(0, pose.up - this.stood)
+    const share = pace > 5 * most ? 0 : Math.min(1, most / Math.max(1, pace))
+    this.speed = each((k) => (k === 'yaw' || k === 'pitch' ? clamp(v[k], -WHIRL, WHIRL) * Math.sign(share) : v[k] * (k === 'fov' ? Math.sign(share) : share)))
   }
 
   /** Follows the course, first along the way there. */
@@ -367,6 +390,8 @@ export class Rig implements LiveRig {
     const next = this.arc ? this.arc.at(x, end) : end.pose
     const rate = Math.max(2.2, 9 / this.seconds)
     for (const k of AXES) next[k] += this.offset[k].step(0, rate, dt)
+    next.pitch = brake(this.pose.pitch, next.pitch, LOWEST, HIGHEST, STOP, dt)
+    next.fov = clamp(next.fov, 5, 90)
     Object.assign(this.pose, next)
     this.rest = next.up
     if (this.arc && x >= 1) {
@@ -410,28 +435,47 @@ export class Rig implements LiveRig {
   }
 
   /** Keeps the eye above ground and water, rising early and settling late, as if the ground pushed on a soft spring. */
-  private clear(dt: number): void {
-    const { pose, speed, lift, land } = this
+  private clear(dt: number, before: Readonly<CameraPose>): void {
+    const { pose, speed, lift, land, sunk } = this
     // The film's path has been checked, and tiles that are still coarse may stand higher than the ground they stand for.
     const filmed = this.course instanceof Take && !this.arc && !this.cut
     const level = (e: number, n: number) => (filmed ? land.water(e, n) : land.at(e, n)) + CLEAR
-    const least = level(pose.east, pose.north)
+    const here = level(pose.east, pose.north)
+    // Finer ground has just arrived and stands higher: the camera is lifted up to it, not thrown.
+    const grown = land.at(before.east, before.north) - this.stood
+    if (grown > 0.01) sunk.value = Math.min(sunk.value + grown, CLEAR - 0.4)
+    this.stood = land.at(pose.east, pose.north)
+    const least = here - Math.max(0, sunk.step(0, 5, dt))
     let floor = least
     const pace = Math.hypot(speed.east, speed.north)
-    if (pace > 0.5) for (const t of [0.25, 0.5, 0.9]) floor = Math.max(floor, level(pose.east + speed.east * t, pose.north + speed.north * t) + clamp(0.04 * (pace - 8), 0, 4))
+    // Only what is near matters, however fast it comes: with the clock at sixty times a tow covers miles a minute.
+    const share = Math.min(1, (60 + 3 * Math.max(0, pose.up - here)) / (0.9 * Math.max(1, pace)))
+    // On foot one looks after one's own steps.
+    if (pace > 0.5 && !(this.course instanceof Walk && !this.arc))
+      for (const t of [0.25, 0.5, 0.9]) floor = Math.max(floor, level(pose.east + speed.east * t * share, pose.north + speed.north * t * share) + clamp(0.04 * (pace - 8), 0, 4))
     const want = Math.max(0, floor - this.rest)
     lift.step(want, want > lift.value ? 6 : 2.2, dt)
     if (!want && lift.value < 1e-3) lift.set(0)
     pose.up = this.rest + Math.max(0, lift.value)
-    if (pose.up >= least) return
-    pose.up = least
-    lift.set(least - this.rest, Math.max(0, lift.speed))
+    // On its way down the camera is set on the ground, not dropped there.
+    const lowest = before.up > least ? brake(before.up, -Infinity, least, before.up, SOFT, dt) : least
+    if (pose.up >= lowest) return
+    pose.up = lowest
+    lift.set(lowest - this.rest, Math.max(0, lift.speed))
   }
 
   /** The height the ground added becomes the camera's own. */
   private fold(): void {
     this.rest = this.pose.up
     this.lift.set(0)
+  }
+
+  /** At rest in a new place, with no motion or ground to remember from the last one. */
+  private settle(): void {
+    this.speed = { ...NONE }
+    this.stood = Infinity
+    this.sunk.set(0)
+    this.fold()
   }
 
   private fade(dt: number, ms: number): void {

@@ -11,6 +11,8 @@ import type { Craft } from './traffic'
 const TAU = Math.PI * 2
 /** Turns a second of a wind-milling fan; far too slow for the real thing, but that is all an eye makes out. */
 const FAN = 1.7
+/** Freighters and airliners light their fins; nobody else here does. */
+const LOGO = new Set(['b763', 'b752', 'b77l', 'a306', 'md11', 'b744', 'b738', 'a320', 'b712', 'e75l', 'crj9'])
 
 const rows = new WeakMap<Flight, number>()
 
@@ -43,7 +45,7 @@ export function posed(fleet: Fleet, c: Craft, t: number, seconds: number, fade: 
   out.paint = row
   out.seed = hash01(f.index, 13)
   out.cabin = c.nav || c.logo ? 1 : 0.12
-  out.logo = c.logo && cls !== 'ga' && cls !== 'heli' ? 1 : 0
+  out.logo = c.logo && LOGO.has(f.type.model) ? 1 : 0
   out.fade = fade
   return out
 }

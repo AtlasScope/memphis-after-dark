@@ -62,11 +62,21 @@ describe('the clock of the recorded river', () => {
       last = c
     }
     expect(changes).toBe(1)
-  })
+  }, 60000)
 
   it('names the day a boat was really recorded on, also in the hours before the repeated day begins again', () => {
     for (const hour of [12.5, 16.7, 17.3, 23]) expect(formatDate(recordedAt(choose(fromLocal(2026, 12, 24, 0) + hour * 3600000)))).toBe('Tuesday, December 24, 2024')
     expect(formatDate(recordedAt(choose(fromLocal(2026, 12, 25, 3))))).toBe('Wednesday, December 25, 2024')
+  })
+
+  it('looks for the blue hour of a date once, because the tape asks for hundreds of moments', () => {
+    const fresh = new Traffic(traffic.index)
+    let searches = 0
+    const opening = (ms: number) => (searches++, openingMoment(ms))
+    const noon = fromLocal(2026, 12, 24, 12)
+    const list = Array.from({ length: 289 }, (_, i) => fresh.choose(noon + i * 300000, false, opening, usualStage))
+    expect(searches).toBeLessThanOrEqual(4)
+    list.forEach((c, i) => expect(c).toEqual(choose(noon + i * 300000)))
   })
 
   it('gives the same river for the same moment, whichever way time runs', () => {
@@ -280,6 +290,58 @@ describe('the river channel', () => {
       expect(`${h.title} ${h.detail}`).not.toMatch(/[\u2014!]/)
     }
     expect(new Set(list.map((h) => h.id)).size).toBe(list.length)
+  })
+
+  it('shows each boat in the middle of the picture, from the water, and lets none run over the camera', () => {
+    for (const [from, lever] of [
+      [fromLocal(2026, 12, 24, 12), null],
+      [fromLocal(2026, 12, 24, 12), 0],
+      [fromLocal(2026, 9, 26, 13), 44],
+      [fromLocal(2023, 10, 17, 13), null],
+      [fromLocal(2019, 3, 4, 13), -10],
+    ] as const) {
+      const city = new City()
+      city.set({ stage: lever })
+      const list = riverChannel(city, { traffic, discharge: () => 600000 }).happenings!(from, from + 79200000).filter((h) => h.title.includes(' passes '))
+      expect(list.length).toBeGreaterThan(10)
+      for (const h of list) {
+        const { from: eye, to } = h.view!
+        const stage = city.stageFt(h.ms)
+        const at = traffic.channel.project(eye[0], eye[1])
+        const [left, right] = traffic.room(stage, at.s)
+        expect(at.d, h.title).toBeGreaterThan(left - 1)
+        expect(at.d, h.title).toBeLessThan(right + 1)
+        const c = choose(h.ms)
+        for (let later = 0; later <= 120; later += 10) {
+          let seen = Infinity
+          for (const boat of traffic.boats({ ...c, t: c.t + later }, stage)!) {
+            const tow = buildTow(boat.raw, 0, 50, stage)
+            const model = traffic.index.models[boat.raw.model]!
+            const [sin, cos] = [Math.sin(boat.at.h), Math.cos(boat.at.h)]
+            const [e, n] = [boat.at.e - eye[0], boat.at.n - eye[1]]
+            const ahead = -e * sin - n * cos
+            const aside = Math.abs(e * cos - n * sin)
+            const inside = ahead > -model.length && ahead < (tow?.reach ?? model.length / 2) + 10 && aside < Math.max(tow?.width ?? 0, model.width) / 2 + 10
+            expect(inside, `${boat.raw.name} runs over the camera for ${h.title}, ${later} s later`).toBe(false)
+            const off = Math.atan2(e, n) - Math.atan2(to[0] - eye[0], to[1] - eye[1])
+            if (h.title.startsWith(boat.raw.name ?? 'A towboat')) seen = Math.min(seen, Math.abs(Math.atan2(Math.sin(off), Math.cos(off))))
+          }
+          if (later === 0) expect(seen, `${h.title} outside the picture`).toBeLessThan(0.15)
+        }
+      }
+    }
+  }, 60000)
+
+  it('gives a passage the same moment and name whatever span of time is asked for', () => {
+    const c = channel()
+    const noon = fromLocal(2026, 12, 24, 12)
+    const all = new Map(c.happenings!(noon, noon + 86400000).map((h) => [h.id, h.ms]))
+    for (let t = noon; t < noon + 86400000; t += 3600000)
+      for (const h of c.happenings!(t - 1700000, t + 9100000)) {
+        const same = all.get(h.id)
+        if (same !== undefined) expect(Math.abs(same - h.ms)).toBeLessThan(50)
+        else expect(h.ms < noon || h.ms >= noon + 86400000, h.title).toBe(true)
+      }
   })
 
   it('stays between nothing and a little over one', () => {

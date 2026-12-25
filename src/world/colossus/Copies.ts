@@ -5,6 +5,7 @@ import { belongs, globals, SURFACE, type U } from '../../render/globals'
 import type { MeshData } from '../../workers/meshes.decode'
 import type { Context } from '../World'
 import { plantMaterials } from './plant'
+import type { View } from './view'
 import vert from '../../render/shaders/rotor.vert.glsl?raw'
 import frag from '../../render/shaders/rotor.frag.glsl?raw'
 
@@ -49,6 +50,7 @@ class Batch {
     to[i + 3] = d
   }
 
+  /** Sends what was put to the graphics card. */
   end(): void {
     this.geometry.instanceCount = this.n
     this.mesh.visible = this.n > 0
@@ -73,10 +75,21 @@ export interface Machine {
   seed: number
 }
 
+/** Numbers kept of each machine: place and heading; step, swing and scale; paint and seed. */
+const KEPT = 11
+
 /** One model of machine, vehicle or lamp post near the camera. The plain fleet throws the shadows. */
 export class Copies extends Batch {
   /** Draws them into the shadow maps, for those that no fleet stands in for. */
   readonly cast: ShaderMaterial
+  /** All that were added; the instances are those of them that are in sight. */
+  private all: Float32Array
+  private total = 0
+  private shown: Int32Array
+  /** Whether machines were added since they were last shown. */
+  private fresh = false
+  /** Metres from the foot of the machine to its furthest point. */
+  private reach: number
 
   constructor(d: MeshData, capacity: number, ctx: Context) {
     const g = new InstancedBufferGeometry()
@@ -93,15 +106,56 @@ export class Copies extends Batch {
     this.cast = cast
     this.mesh.name = `colossus.${d.name}`
     this.mesh.renderOrder = 25
+    this.all = new Float32Array(capacity * KEPT)
+    this.shown = new Int32Array(capacity)
+    this.reach = Math.hypot(d.sphere[0], d.sphere[1], d.sphere[2]) + d.sphere[3]
+  }
+
+  override begin(): void {
+    this.total = 0
+    this.fresh = true
   }
 
   /** `step` and `swing`: see src/render/chunks/plant_place.glsl. */
   add(m: Machine, step = 0, swing = 0): void {
-    if (this.n >= this.capacity) return
-    this.put(0, m.x, m.y, m.z, m.heading)
-    this.put(1, step % (2 * Math.PI), swing, m.scale, 0)
-    this.put(2, m.paint[0], m.paint[1], m.paint[2], m.seed)
-    this.n++
+    if (this.total >= this.capacity) return
+    const { all } = this
+    const i = this.total++ * KEPT
+    all[i] = m.x
+    all[i + 1] = m.y
+    all[i + 2] = m.z
+    all[i + 3] = m.heading
+    all[i + 4] = step % (2 * Math.PI)
+    all[i + 5] = swing
+    all[i + 6] = m.scale
+    all[i + 7] = m.paint[0]
+    all[i + 8] = m.paint[1]
+    all[i + 9] = m.paint[2]
+    all[i + 10] = m.seed
+  }
+
+  /** Draws those of the machines added that `view` can see, or all. Called in every frame, so it writes only what has changed. */
+  show(view?: View): void {
+    const { all, shown } = this
+    let n = 0
+    let same = !this.fresh
+    for (let k = 0; k < this.total; k++) {
+      const i = k * KEPT
+      if (view && !view.ball(all[i]!, all[i + 1]!, all[i + 2]!, this.reach * all[i + 6]!)) continue
+      if (shown[n] !== k) same = false
+      shown[n++] = k
+    }
+    if (same && n === this.n) return
+    this.fresh = false
+    this.n = 0
+    for (let j = 0; j < n; j++) {
+      const i = shown[j]! * KEPT
+      this.put(0, all[i]!, all[i + 1]!, all[i + 2]!, all[i + 3]!)
+      this.put(1, all[i + 4]!, all[i + 5]!, all[i + 6]!, 0)
+      this.put(2, all[i + 7]!, all[i + 8]!, all[i + 9]!, all[i + 10]!)
+      this.n++
+    }
+    this.end()
   }
 }
 

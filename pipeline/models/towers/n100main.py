@@ -1,11 +1,12 @@
 """100 North Main, 1965: white piers that run unbroken from base to sky, a glazed disc on the roof, and no light at all.
 
 Storeys and courses were read off the west wall in a photograph of 23 February 2026, bays counted on the south wall.
+The base follows three photographs of 25 July 2023 and lidar returns from the tops of its piers.
 """
 import numpy as np
 
 from arch import equipment
-from mesh_format import CONCRETE, CORRUGATED, GLASS, MATTE, METAL, OFFICE, PAINT, PARKING, SHOP, STONE
+from mesh_format import CONCRETE, CORRUGATED, GLASS, MATTE, METAL, OFFICE, PAINT, SHOP, STONE
 
 from .parts import Site, bays, beacon, deck, middles, parapet
 
@@ -103,7 +104,7 @@ def roof(b, fine, s):
         p = s.at(u - 3.6, v + q, 135.0)
         fine.tube([p, (p[0], p[1] + 1.3, p[2])], 0.05, sides=5, color=(90, 92, 94), mat=PAINT)
     s.box(b, 19.4, 0.4, 33.2, 10.0, 116.9, 123.6, color=(190, 186, 176), mat=CONCRETE)
-    s.box(b, 19.1, 0.1, 33.5, 10.3, 123.5, 123.9, color=(212, 209, 200))
+    s.box(b, 19.1, 0.1, 33.5, 10.3, 123.5, 123.9, skip=(), color=(212, 209, 200))
     s.box(b, -10.0, -4.0, -4.2, 10.0, 116.9, 119.0, color=(170, 167, 158), mat=CONCRETE)
     equipment(fine, s.rect(22, -9, 38, -1), s.y(116.9), seed=5, density=2.2, big=False)
     # Red lamps at the corners of the roof, the only light on the building; the screens above stay black (dusk photograph of 2022).
@@ -111,12 +112,13 @@ def roof(b, fine, s):
         beacon(b, s, *p, 118.0)
 
 
-def slotted(b, fine, w, piers, first, last, clad=0.0):
+def slotted(b, fine, w, piers, first, last, clad=0.0, inset=(0.0, 0.0)):
     """The white base: rough panels between thin smooth fins, open slots in the strips between them, black granite piers in front.
 
     Panels every 0.81 m and slots 2 m high every 2.85 m, measured in a photograph from Second Street and Adams Avenue,
     25 July 2023. `piers` are the middles of the piers, from lidar returns on their tops; `first` and `last` the ends of the
-    white wall. Up to `clad` metres from the left end the ground floor is closed with panels, beyond it is glass.
+    white wall. Up to `clad` metres from the left end the ground floor is closed with panels, beyond it is glass, which
+    stops short of the ends by `inset` where it meets the glass of the next street.
     """
     half, side, gap, fin = 0.3, 0.17, 0.25, 0.07
     white = dict(color=FIN, mat=CONCRETE)
@@ -142,9 +144,10 @@ def slotted(b, fine, w, piers, first, last, clad=0.0):
     w.boxes(fine, [(x - 0.055, x + 0.055, max(z - 2.0, FOOT), min(z, EDGE - 0.12), 0.15, 0.153) for x in strips for z in tops], skip="BLRT", color=(22, 21, 21))
     w.boxes(fine, [(first, last, z - 0.01, z + 0.01, 0.15, 0.234) for z in (15.15, 12.37, 9.55)], skip="BLRT", color=(150, 147, 138))
     glass = b.glazing(bay=1.3, storey=FOOT + 0.2, w=1.24, h=FOOT + 0.2, recess=0.04, mull=(0, 5.29), bar=0.05, frame=GOLD, glass=(26, 28, 30), blinds=0.0, level=0.0, use=SHOP, seed=0.7)
-    w.wall(b, clad, w.length, -2.2, -0.2, d=-0.9, color=(70, 68, 66), mat=STONE)
-    w.wall(b, clad, w.length, -0.2, FOOT, d=-0.9, part=glass, rows=1, color=(96, 84, 58))
-    w.boxes(fine, [(clad, w.length, z, z + 0.05, -0.9, -0.84) for z in (1.35, 2.75)], color=GOLD, mat=METAL)
+    a0, a1 = clad + inset[0], w.length - inset[1]
+    w.wall(b, a0, a1, -2.2, -0.2, d=-0.9, color=(70, 68, 66), mat=STONE)
+    w.wall(b, a0, a1, -0.2, FOOT, d=-0.9, part=glass, rows=1, color=(96, 84, 58))
+    w.boxes(fine, [(a0, a1, z, z + 0.05, -0.9, -0.84) for z in (1.35, 2.75)], color=GOLD, mat=METAL)
     w.boxes(b, [(max(clad, first), last, FOOT - 0.02, FOOT, -0.9, 0.26)], skip="FLRT", color=(120, 118, 112), ao=0.4)
     if clad:  # where the garage lies behind, two rows of panels with a gap that was painted navy by 2023
         w.wall(b, 0, clad, -2.2, FOOT, color=(58, 56, 54))
@@ -185,7 +188,7 @@ def garage(b, fine, s):
     w.boxes(b, [(at(-15.3), at(12.2), 6.2, 10.2, 0.0, 0.35)], skip="", color=(212, 212, 209), mat=CORRUGATED)
     w.boxes(b, [(at(-9.8), at(-3.5), DECKS[3], DECKS[2] - 0.3, -0.6, -0.1)], color=(216, 216, 213), mat=PAINT)
     # Ground floor: rough panels, a navy wall under an open strip, bent pipes that once held an awning.
-    w.boxes(b, [(0, at(-2.0), -1.5, 5.9, -1.6, -1.4), (at(16.4), end, 3.85, 5.5, -0.6, -0.5)], **rough)
+    w.boxes(b, [(0.15, at(-2.0), -1.5, 5.9, -1.6, -1.4), (at(16.4), end, 3.85, 5.5, -0.6, -0.5)], **rough)
     w.boxes(b, [(at(16.4), end, -1.5, 3.85, -0.6, -0.45)], **white)
     w.boxes(b, [(at(-2.0), at(16.4), -1.5, 5.0, -1.2, -0.9)], color=(27, 34, 84), mat=PAINT)
     for q in np.arange(-1.2, 12.5, 1.55):
@@ -221,10 +224,12 @@ def garage(b, fine, s):
 def base(b, fine, s):
     s.start(b, fine)
     # Both northern corners are white. Piers: every 6.12 m on Adams Avenue, 5.67 m on Second Street, 5.8 m on Main Street.
-    slotted(b, fine, s.face((50.4, 22.0), (-46.5, 22.0)), 2.4 + 6.12 * np.arange(16), -0.26, 97.16)
-    slotted(b, fine, s.face((50.4, -20.2), (50.4, 22.0)), 39.64 - 5.67 * np.arange(8), 0.0, 42.46, clad=28.3)
+    slotted(b, fine, s.face((50.4, 22.0), (-46.5, 22.0)), 2.4 + 6.12 * np.arange(16), -0.26, 97.16, inset=(0.9, 0.9))
+    slotted(b, fine, s.face((50.4, -20.2), (50.4, 22.0)), 39.64 - 5.67 * np.arange(8), 0.0, 42.46, clad=28.3, inset=(0.0, 0.9))
     main = s.face((-46.5, 22.0), (-46.5, -22.6))
-    slotted(b, fine, main, 2.4 + 5.8 * np.arange(8), -0.26, 44.6)
+    slotted(b, fine, main, 2.4 + 5.8 * np.arange(8), -0.26, 44.6, inset=(0.9, 0.0))
+    for p, q in (((-46.35, -22.6), (-46.35, -16.6)), ((50.25, -13.2), (50.25, -20.2))):  # inner sides, seen across the open decks
+        s.face(p, q).wall(b, 0, abs(q[1] - p[1]), -2.2, EDGE, color=(126, 118, 105), mat=CONCRETE, ao=0.5)
     garage(b, fine, s)
     deck(b, s, [(-46.5, -22.6), (26.0, -22.6), (26.0, -20.2), (50.4, -20.2), (50.4, 22.0), (-46.5, 22.0)], 18.15, color=(150, 147, 139))
     s.box(b, -35.0, 2.0, -17.0, 9.0, 18.1, 19.5, color=(176, 173, 165), mat=CONCRETE)

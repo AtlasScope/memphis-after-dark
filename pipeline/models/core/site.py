@@ -66,7 +66,7 @@ class Plot:
         self.b.ground = self.d.ground = 0.0
         self.frame = Frame(self.row["e"], self.row["n"], self.row["turn"])
         self.terrain = terrain
-        self.places, self.plans = [], []
+        self.places, self.plans, self.lamps = [], [], {}
 
     def low(self, u, v):
         """Height of the pavement at a point of the plan, above this building's own ground."""
@@ -88,6 +88,11 @@ class Plot:
         world = [self.frame(*q) for q in r]
         self.places.append({"id": id or self.id, "name": name or self.row["name"], "detail": detail or self.row["detail"], "basis": basis, "ring": world, "base": base + g, "top": top + g})
         self.clear(r)
+
+    def lamp(self, u, v, h, candela=900.0, tint="led"):
+        """A lamp on private ground that is seen as a point of light from any distance; its post is modelled apart."""
+        e, n = self.frame(u, v)
+        self.lamps.setdefault((tint, candela), []).append([round(float(e), 2), round(self.row["ground"] - NAVD + h, 2), round(float(n), 2)])
 
     def clear(self, ring, more=0.6):
         """Takes the city's generic stand-in off this plan."""
@@ -118,7 +123,10 @@ def gather(plots):
 
 
 def publish(plots):
-    meshes = gather(plots)
-    save_area("core", meshes, [q for p in plots for q in p.places], near=FINE_FROM)
+    meshes, lamps = gather(plots), {}
+    for p in plots:
+        for kind, at in p.lamps.items():
+            lamps.setdefault(kind, []).extend(at)
+    save_area("core", meshes, [q for p in plots for q in p.places], near=FINE_FROM, lamps=[{"tint": t, "candela": c, "at": at} for (t, c), at in lamps.items()])
     save_replaced("core", [q for p in plots for q in p.plans])
     return meshes

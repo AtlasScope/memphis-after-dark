@@ -1,6 +1,7 @@
 """Writes the fitted trips of traffic_routes.py for src/workers/traffic.core.ts."""
 import numpy as np
 
+import traffic_buses
 import traffic_routes
 from traffic_net import CLASSES, write_columns
 
@@ -32,6 +33,13 @@ def routes(path):
     trips, x, _ = traffic_routes.best(G)
     order = np.argsort([t[0] for t in trips], kind="stable")  # neighbours in the file share their beginnings
     trips, x = [trips[i] for i in order], x[order]
+    # Ways of the buses come last; nobody else takes them, so they weigh nothing
+    cars = len(trips)
+    buses = traffic_buses.lines(G)
+    trips += [np.array(t) for t, *_ in buses]
+    # Turns that our network does not have, but the timetable does
+    own = traffic_buses.curves(G)
+    x = np.r_[x, np.zeros(len(trips) - cars)]
     cut = shut(G)
     fast = np.isin(G.cls, [CLASSES.index("motorway"), CLASSES.index("motorway_link")])
     steps, first, count, toward, kind, bridge, closed, su, comb, come, go, ends = ([] for _ in range(12))
@@ -39,7 +47,7 @@ def routes(path):
         t = np.array(t)
         for a, b in zip(t[:-1], t[1:]):
             out = np.flatnonzero(G.b[G.first[a] : G.first[a + 1]] == b)
-            steps.append(out[0])
+            steps.append(out[0] if len(out) else G.first[a + 1] - G.first[a] + [q for p, q in own if p == a].index(b))
         first.append(t[0])
         count.append(len(t) - 1)
         L = G.length[t]
@@ -62,18 +70,19 @@ def routes(path):
         come.append(near(t[-1], ARENA, 430) if not gate1 else 0)
         go.append(near(t[0], ARENA, 430) if not gate0 else 0)
         ends.append(int(gate0) + 2 * int(gate1))
+    ends[cars:] = [e for *_, e in buses]
     share = lambda v: np.clip(np.round(np.array(v) * np.sqrt(x) / max(np.max(np.array(v) * np.sqrt(x)), 1e-9) * 255), 0, 255)
     parts = np.array([(i, a, b) for i, a, b, _ in G.parts], float)
     n = N.lanes
-    joins = np.array([(a if k == 0 else n + a, c if m == 0 else n + c) for k, a, m, c in G.joins])
+    joins = np.array([(a if k == 0 else n + a, c if m == 0 else n + c) for k, a, m, c in G.joins] + own)
     order = np.argsort(joins[:, 0], kind="stable")
     joins = joins[order]
-    write_columns(path, dict(network=N.fingerprint(), core=traffic_routes.CORE, lanes=n), [
+    write_columns(path, dict(network=N.fingerprint(), core=traffic_routes.CORE, lanes=n, buses=cars), [
         ("piece.lane", parts[:, 0], 1), ("piece.from", parts[:, 1], 0.1), ("piece.to", parts[:, 2], 0.1),
         ("join.a", joins[:, 0], 1), ("join.b", joins[:, 1], 1),
         ("route.first", first, 1), ("route.steps", count, 1), ("route.weight", x, 0.1), ("route.toward", toward, 1), ("route.kind", kind, 1),
         ("route.bridge", bridge, 1), ("route.closed", closed, 1), ("route.su", np.clip(np.array(su) * 500, 0, 255), 1), ("route.comb", np.clip(np.array(comb) * 500, 0, 255), 1),
         ("route.come", share(come), 1), ("route.go", share(go), 1), ("route.ends", ends, 1), ("step", steps, 1),
     ])
-    print(len(trips), "routes,", len(steps), "steps; over the bridges", np.bincount(bridge, x).round())
+    print(cars, "routes of cars,", len(trips) - cars, "of buses,", len(steps), "steps; over the bridges", np.bincount(bridge, x).round())
     print("riverside", x[np.array(closed) & 1 > 0].sum().round(), "beale", x[np.array(closed) & 2 > 0].sum().round(), "arena", (np.array(come) > 0.05).sum(), (np.array(go) > 0.05).sum())

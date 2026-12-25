@@ -191,31 +191,102 @@ export function addDiscs(veils: Veils, c: Craft, a: Axes, info: CraftInfo, spin:
   if (info.rotor) place(info.rotor[0]!, info.rotor[1]!, info.rotor[2]!, (x, y, z) => veils.disc(x, y, z, a.ux, a.uy, a.uz, info.rotor![3]! * k, spin))
 }
 
-/** The soft shade under an aircraft on the ground: body, wings, tail and engines each keep some of the sky away. */
-export function addShades(shades: Shades, c: Craft, info: CraftInfo, floor: number, strength: number): void {
-  const s = shapeOf(c.flight.type.model)
-  const k = c.flight.type.scale
-  const high = c.z - floor
-  if (s.disc || high > 6) return
-  const near = strength * (1 - smoothstep(0, 6, high))
+/** An aircraft that stands on the ground, as far as its shade is concerned. */
+export interface Stood {
+  model: string
+  scale: number
+  /** East, north and height of the main wheels. */
+  x: number
+  y: number
+  z: number
+  heading: number
+}
+
+/** Up to four floodlights around it: how far east and south of it they stand. */
+export type Floods = Float64Array<ArrayBuffer>
+/** Height of the lamps on the masts of the ramps. */
+export const MAST = 25.2
+
+/**
+ * The shade under an aircraft on the ground. Body, wings, gear and engines each keep some of the sky away; at night every
+ * floodlight throws a shadow of its own, so that several of them cross under a freighter. `high`: how high the floodlights hang.
+ */
+export function addShades(shades: Shades, c: Stood, info: CraftInfo, ground: (east: number, north: number) => number, strength: number, floods: Floods, high: number, lit: number): void {
+  const s = shapeOf(c.model)
+  const k = c.scale
+  const above = c.z - ground(c.x, c.y)
+  if (s.disc || above > 6) return
+  const near = strength * (1 - smoothstep(0, 6, above))
   const sh = Math.sin(c.heading)
   const ch = Math.cos(c.heading)
-  const put = (right: number, aft: number, turn: number, halfWide: number, halfLong: number, soft: number, dark: number) =>
-    shades.add(c.x + (ch * right - sh * aft) * k, floor, -(c.y - (sh * right + ch * aft) * k), c.heading + turn, halfWide * k, halfLong * k, soft * k, dark * near)
+  // An apron falls by a metre in a hundred, which is more than a foot under a long wing.
+  const r = s.halfSpan * 0.6 * k
+  const east = (ground(c.x + r, c.y) - ground(c.x - r, c.y)) / (2 * r)
+  const south = (ground(c.x, c.y - r) - ground(c.x, c.y + r)) / (2 * r)
+  const put = (x: number, z: number, turn: number, halfWide: number, halfLong: number, soft: number, dark: number, taper = 0) => {
+    const [e, n, along] = [c.x + x, c.y - z, c.heading + turn]
+    let y = ground(e, n)
+    let [toEast, toSouth] = [east, south]
+    if (halfLong > 5) {
+      // The slabs are laid in folds, so a long shade follows the ground beneath its own two ends.
+      const [dx, dn] = [Math.sin(along), Math.cos(along)]
+      const l = halfLong * 0.75
+      const [a, b] = [ground(e + dx * l, n + dn * l), ground(e - dx * l, n - dn * l)]
+      const miss = (a - b) / (2 * l) - (east * dx - south * dn)
+      toEast += miss * dx
+      toSouth -= miss * dn
+      y = Math.max(y, (a + b) / 2)
+    }
+    shades.add(e, y, -n, along, halfWide, halfLong, soft, dark * near, toEast, toSouth, taper)
+  }
+  const under = (right: number, aft: number, turn: number, halfWide: number, halfLong: number, soft: number, dark: number, taper = 0) =>
+    put((ch * right - sh * aft) * k, (sh * right + ch * aft) * k, turn, halfWide * k, halfLong * k, soft * k, dark, taper)
   const [axis, radius] = s.body
-  const under = Math.max(axis - radius, 0.4)
-  put(0, s.length * 0.5 - s.gear, 0, radius * 0.62, s.length * 0.41, radius * 0.5 + under * 0.45, 0.62)
+  const gap = Math.max(axis - radius, 0.4)
+  const middle = s.length * 0.5 - s.gear
+  under(0, middle, 0, radius * 0.85, s.length * 0.42, radius * 0.5 + gap * 0.45, 0.72)
   // Wing from its root to the tip, swept back by what the shape says.
   const root = s.gear * 0.86
   const tip = s.tip[0]
   const out = s.halfSpan - radius
   const sweep = Math.atan2(tip - root, out)
   const chord = s.halfSpan * 0.17
+  const aft = root + (tip - root) * 0.42 - s.gear
   for (const way of [-1, 1]) {
-    put(way * (radius + out * 0.42), root + (tip - root) * 0.42 - s.gear, way * (Math.PI / 2 + sweep), chord, out * 0.44, 1.6 + under * 0.5, 0.34)
+    under(way * (radius + out * 0.42), aft, way * (Math.PI / 2 + sweep), chord, out * 0.46, 1.6 + gap * 0.5, 0.36, 0.45)
     // Main gear.
-    put(way * s.halfSpan * 0.19, 0, 0, s.halfSpan * 0.03, s.halfSpan * 0.055, 0.35, 0.85)
+    under(way * s.halfSpan * 0.19, 0, 0, s.halfSpan * 0.03, s.halfSpan * 0.055, 0.35, 0.85)
   }
   const engine = info.span * 0.33
-  if (s.halfSpan > 11 && !['b712', 'crj9', 'c680'].includes(c.flight.type.model)) for (const way of [-1, 1]) put(way * engine, s.gear * 0.7 - s.gear, 0, radius * 0.4, radius * 0.95, radius * 0.4, 0.55)
+  if (s.halfSpan > 11 && !['b712', 'crj9', 'c680'].includes(c.model)) for (const way of [-1, 1]) under(way * engine, s.gear * 0.7 - s.gear, 0, radius * 0.4, radius * 0.95, radius * 0.4, 0.55)
+  if (!high || lit < 0.05) return
+
+  // Some light always comes from further away.
+  let sum = high > 20 ? 2.5e-4 : 8e-5
+  for (let i = 0; i < 4; i++) sum += from(floods, i, high)
+  const wing = Math.min(axis, s.tip[1]) * 0.9
+  const plane = s.fin > axis + radius * 3 && ['b712', 'crj9', 'at72', 'c680', 'c17', 'b350'].includes(c.model) ? s.fin * 0.97 : axis + radius * 0.5
+  for (let i = 0; i < 4; i++) {
+    const share = (from(floods, i, high) / sum) * lit
+    if (share < 0.12) continue
+    const mx = floods[i * 2]!
+    const mz = floods[i * 2 + 1]!
+    // Seen from the lamp a flat thing is thrown on the ground in its own shape, only larger and further away.
+    const thrown = (right: number, back: number, up: number, turn: number, halfWide: number, halfLong: number, dark: number, taper = 0) => {
+      const f = high / (high - Math.min(up * k, high * 0.7))
+      const x = (ch * right - sh * back) * k
+      const z = (sh * right + ch * back) * k
+      put(mx + (x - mx) * f, mz + (z - mz) * f, turn, halfWide * k * f, halfLong * k * f, 0.3 + 1.9 * (f - 1), dark * share, taper)
+    }
+    const across = ((ch * mx + sh * mz) / Math.max(high - axis * k, 3)) ** 2
+    thrown(0, middle, axis, 0, radius * Math.sqrt(1 + across), s.length * 0.46, 0.92)
+    for (const way of [-1, 1]) thrown(way * (radius + out * 0.45), root + (tip - root) * 0.45 - s.gear, wing, way * (Math.PI / 2 + sweep), chord * 0.72, out * 0.54, 0.88, 0.5)
+    if (share > 0.2) thrown(0, s.length * 0.93 - s.gear, plane, Math.PI / 2, s.halfSpan * 0.085, s.halfSpan * 0.38, 0.8)
+  }
+}
+
+/** Light on the ground at the aircraft from one lamp, for comparison with the others. */
+function from(floods: Floods, i: number, high: number): number {
+  const d2 = floods[i * 2]! ** 2 + floods[i * 2 + 1]! ** 2
+  return high / (d2 + high * high) ** 1.5
 }

@@ -119,6 +119,7 @@ export class Shades extends Strips {
       [
         ['aPlace', 4],
         ['aForm', 4],
+        ['aTilt', 3],
       ],
       new ShaderMaterial({
         glslVersion: GLSL3,
@@ -142,10 +143,12 @@ export class Shades extends Strips {
     this.mesh.renderOrder = 61
   }
 
-  add(x: number, y: number, z: number, heading: number, halfWidth: number, halfLength: number, soft: number, strength: number): void {
+  /** `east` and `south`: rise of the ground in those directions; `taper`: 0.5 makes the rear end three times as wide as the front. */
+  add(x: number, y: number, z: number, heading: number, halfWidth: number, halfLength: number, soft: number, strength: number, east = 0, south = 0, taper = 0): void {
     if (this.n >= this.capacity || strength < 0.01) return
     const i = this.n++
     this.columns[0]!.setXYZW(i, x, y, z, heading)
     this.columns[1]!.setXYZW(i, halfWidth, halfLength, soft, strength)
+    this.columns[2]!.setXYZ(i, east, south, taper)
   }
 }

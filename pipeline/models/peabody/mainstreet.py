@@ -294,11 +294,11 @@ def gayoso_main():
     """The hotel's front on Main Street: dark red brick striped with cream above and below, a canted bay at either end."""
     S = Site("gayoso_main")
     b, d = S.b, S.d
-    brick, cream = {"color": (116, 46, 38), "mat": BRICK}, {"color": (214, 196, 158), "mat": STONE}
+    brick, cream = {"color": (112, 53, 43), "mat": BRICK}, {"color": (214, 196, 158), "mat": STONE}
     ring = [(17.8, -53.3), (50.2, -53.3), (51.6, -52.2), (51.6, -49.8), (50.2, -48.7), (50.2, -38.2), (51.6, -37.1), (51.6, -34.6), (50.2, -33.5), (37.2, -33.5), (37.2, -36.5), (17.8, -36.5)]
     rows = [(4.25, 6.4), (8.3, 10.4), (11.7, 13.8), (15.1, 17.2), (18.9, 21.0)]
     sash = dict(bay=1.125, storey=2.15625, w=1.09, h=2.1, mull=(0, 1.05), bar=0.07, frame=(40, 34, 32), glass=(44, 50, 54), blinds=0.45, recess=0.04, use=FLATS)
-    warm = flood(17.5, 25.0, 0.0045, 0.35)
+    warm = flood(17.5, 25.0, 0.009, 0.45)
     for i, (p, q) in enumerate(zip(ring, ring[1:] + ring[:1])):
         f = S.face(p, q)
         rich = i in range(1, 8)
@@ -444,7 +444,7 @@ def majestic():
     lid(b, under, 2.38, down=True, color=(200, 180, 160), light=0.05, prog=WITH_LAMPS)
     for i, ch in enumerate("MAJESTIC"):
         t = 0.03 + 0.94 * i / 7
-        d.text(ch, f.at(c - 3.6 + 7.2 * t, 3.3, 0.3 + 6.0 * t * (1 - t)), right=f.right, cap=0.42, font="josefin-sans", weight=700, depth=0.05, color=(70, 104, 255), mat=LAMP, light=2.6, prog=WITH_LAMPS)
+        d.text(ch, f.at(c - 3.6 + 7.2 * t, 3.3, 0.3 + 6.0 * t * (1 - t)), right=f.right, cap=0.42, font="josefin-sans", weight=700, depth=0.05, color=(70, 104, 255), mat=LIGHTBOX, light=2.6, prog=WITH_LAMPS)
     f.text(c, 2.62, "GRILLE", 0.26, 1.96, font="josefin-sans", weight=600, spacing=0.12, depth=0.03, color=(190, 194, 204), mat=PAINT)
     for s in (c - 1.0, c + 1.0):  # topiary by the door
         for y, q in ((0.35, 0.34), (1.15, 0.26)):

@@ -3,9 +3,12 @@ import { City } from '../src/city/City'
 import { colossus1 } from '../src/city/power'
 import { fillMissing } from '../src/city/provisional'
 import { CROSSINGS, blows, closings } from '../src/city/rail'
+import { trolleyAt, trolleys } from '../src/city/trolley'
 import { fromLocal } from '../src/core/time'
 import { Conductor, type Cue } from '../src/sound/conductor'
 import { nextCrossing, ringing } from '../src/sound/crossings'
+import { Commuters, type Strips } from '../src/sound/commuters'
+import { Drivers, type Minutes, type Roads } from '../src/sound/drivers'
 import { Ears, kindOf } from '../src/sound/ears'
 import { chordAt, keyOf, moodOf, tones } from '../src/sound/harmony'
 import { LICKS } from '../src/sound/licks'
@@ -16,24 +19,31 @@ import { cook } from '../src/sound/recipes'
 import { BEALE, toSegment } from '../src/sound/places'
 import { comeIn, compose, joinIn, type Moment, type Music } from '../src/sound/score'
 import { Shore, roughEdge } from '../src/sound/shore'
-import { playing } from '../src/sound/stages'
+import { bikeNight, playing } from '../src/sound/stages'
 import { LOOP_LUFS, loudness, midiHz, momentary, peakOf, type Clip } from '../src/sound/synth/core'
 import { barAfter, barAt, bpmAt, type Bar } from '../src/sound/tempo'
 import { trace } from '../src/sound/voices/mover'
 import { wakeAt } from '../src/sound/voices/river'
 import { engineRoom } from '../src/sound/voices/tow'
+import { leaving } from '../src/sound/voices/trolley'
 import { rejoice } from '../src/sound/voices/beale'
 import { cheering, gatherings } from '../src/sound/voices/evenings'
 import { splash } from '../src/sound/voices/fountains'
 import { quacking, sinceTest, sirensAround, spin, strokes } from '../src/sound/voices/hours'
 import { fromHere } from '../src/sound/voices/weather'
+import { singing } from '../src/sound/voices/wildlife'
 import { din } from '../src/sound/voices/works'
 import { callFor, callTimes } from '../src/sound/synth/iron'
 import { answerOf } from '../src/sound/synth/rooms'
 import { Track } from '../src/sound/track'
 import { Watch } from '../src/sound/watch'
 import { Sound } from '../src/sound/Sound'
+import { WINDOW } from '../src/workers/traffic.core'
 import { bursts } from '../src/world/Festive'
+import type { Course } from '../src/workers/traffic.streets'
+import { CELL, CELLS } from '../src/workers/traffic.wide'
+import { MODEL } from '../src/world/traffic/fleet'
+import { NODE } from '../src/world/traffic/glide'
 import type { Followable, World } from '../src/world/World'
 
 // Whole choruses and minutes of sound are made here; a busy machine needs time for them.
@@ -378,13 +388,149 @@ describe('listening to the city', () => {
   const thing = (f: Partial<Followable>): Followable => ({ id: 'x', channel: 'runway', title: '', detail: '', basis: 'simulated', length: 50, ...f, pose: reusing(f.pose ?? (() => null)) })
   const bar: Bar = barAt(evening)
 
+  test('finds whoever drives past, and stays with them from one stretch of the simulation to the next', () => {
+    // One straight road to the east, three kilometres long, with a point every ten metres.
+    const n = 301
+    const course = {
+      lanes: 1,
+      first: Int32Array.of(0, n),
+      step: Float32Array.of(10),
+      length: Float32Array.of(3000),
+      points: Float32Array.from({ length: n * 3 }, (_, i) => (i % 3 ? 0 : (i / 3) * 10)),
+      turn: Uint8Array.of(0),
+      street: Int32Array.of(0),
+      segFirst: Int32Array.of(0, 1),
+      segPiece: Int32Array.of(0),
+      segFrom: Float32Array.of(0),
+      segAt: Float32Array.of(0),
+      segTo: Float32Array.of(3000),
+      routeLength: Float32Array.of(3000),
+    } as Course
+    const index = Math.floor(evening / 1000 / WINDOW)
+    const seam = (index + 1) * WINDOW
+    type Trip = { id: number; model: number; trailer?: number; at: (seconds: number) => number }
+    const stretch = (i: number, trips: Trip[]): Minutes => {
+      const long = WINDOW + 4
+      const from = i * WINDOW - 1
+      return {
+        from,
+        count: trips.length,
+        id: Uint32Array.from(trips, (t) => t.id),
+        route: new Int32Array(trips.length),
+        model: Uint8Array.from(trips, (t) => t.model),
+        trailer: Uint8Array.from(trips, (t) => t.trailer ?? 0),
+        begin: new Int16Array(trips.length),
+        first: Int32Array.from({ length: trips.length + 1 }, (_, k) => k * long),
+        metres: Float32Array.from({ length: trips.length * long }, (_, k) => trips[Math.floor(k / long)]!.at(from + (k % long))),
+      }
+    }
+    const car: Trip = { id: 7, model: MODEL.sedan, at: (s) => 1500 + 12 * (s - seam) }
+    const rig: Trip = { id: 8, model: MODEL.tractor, trailer: MODEL.dryvan, at: () => 1540 }
+    const others: Trip[] = [
+      { id: 9, model: MODEL.suv, at: () => 1530 },
+      { id: 10, model: MODEL.sedan, at: (s) => 2600 + 5 * (s - seam) },
+    ]
+    const sheets = new Map([
+      [index, stretch(index, [...others, car, rig])],
+      [index + 1, stretch(index + 1, [rig, car])],
+    ])
+    const roads: Roads = { track: { course }, window: (i) => sheets.get(i) }
+    const drivers = new Drivers(() => roads)
+    // Neither the car that waits without a sound nor the one a kilometre on.
+    const near = drivers.near(seam * 1000 - 2000, 1500, 20, 170)
+    expect(near.map((f) => [f.title, Math.round(f.length)])).toEqual([
+      ['Car', 5],
+      ['Truck', 22],
+    ])
+    const [passing, standing] = near
+    let last = passing!.pose(seam * 1000 - 2050)!
+    for (let ms = -2000; ms < 2000; ms += 50) {
+      const p = { ...passing!.pose(seam * 1000 + ms)! }
+      expect(p.x - last.x).toBeCloseTo(0.6, 1)
+      expect([p.speed, p.heading]).toEqual([expect.closeTo(12, 1), expect.closeTo(Math.PI / 2, 3)])
+      last = p
+    }
+    expect(standing!.pose(seam * 1000 + 500)!.speed).toBe(0)
+    // Whoever is far away is left alone for a while, but not until after he has passed.
+    let seen = 0
+    for (let ms = -100000; ms < 100000; ms += 450) if (drivers.near(seam * 1000 + ms, 1500, 20, 170).some((f) => f.id === passing!.id)) seen += 0.45
+    expect(seen).toBeCloseTo((2 * Math.sqrt(170 ** 2 - 20 ** 2)) / 12, 0)
+    // The same minutes simulated again without the car, and minutes that nobody has simulated yet.
+    sheets.set(index + 1, stretch(index + 1, [rig]))
+    expect(passing!.pose(seam * 1000 + 500)).toBe(null)
+    expect(passing!.pose(seam * 1000 + 2 * WINDOW * 1000)).toBe(null)
+    expect(new Drivers(() => null).near(evening, 0, 0, 170)).toEqual([])
+  })
+
+  test('finds them on the main streets of the wide city too, and does not hear those who have turned off', () => {
+    // Three kilometres to the east again. After two of them only three in ten go on.
+    const long = 3000
+    const step = 20
+    const n = long / step + 1
+    const many = Math.ceil(long / CELL)
+    const corner = (CELLS / 2) * CELLS + CELLS / 2
+    const s = {
+      first: Int32Array.of(0, n),
+      step: Float32Array.of(step),
+      points: Float32Array.from({ length: n * 4 }, (_, i) => [(i >> 2) * step, 20, 0, (i >> 2) * step < 2000 ? 1 : 0.3][i % 4]!),
+      cellFirst: Int32Array.from({ length: CELLS * CELLS + 1 }, (_, k) => Math.min(many, Math.max(0, k - corner))),
+      cellStrand: new Uint16Array(many),
+      cellFrom: Float32Array.from({ length: many }, (_, i) => i * CELL),
+      cellTo: Float32Array.from({ length: many }, (_, i) => Math.min(long, (i + 1) * CELL)),
+    }
+    const index = Math.floor(evening / 1000 / WINDOW)
+    const seam = (index + 1) * WINDOW
+    type Way = readonly (readonly [seconds: number, metres: number, rests?: boolean])[]
+    const stretch = (i: number, all: { number: number; model: number; trailer: number; share: number; way: Way }[]): ReturnType<Strips['window']> => {
+      const nodes = all.flatMap((v) => v.way.map(([t, m, rests]) => ((Math.round((t + seam - i * WINDOW + NODE.before) * NODE.ticks) | (Math.round(m * NODE.metre) << 13) | (Number(rests ?? false) << 30)) >>> 0)))
+      const at = all.map((_, k) => all.slice(0, k).reduce((sum, v) => sum + v.way.length, 0))
+      return {
+        first: Int32Array.of(0, all.length),
+        rows: Uint32Array.from(all.flatMap((v, k) => [((v.way.length - 1) << 16) | (v.model << 21) | (v.trailer << 26), at[k]!, Math.round(v.share * 65536), v.number])),
+        nodes: Uint32Array.from(nodes),
+        starts: Uint16Array.from(all, (_, k) => nodes[at[k]!]! & 8191),
+        ends: Uint16Array.from(all, (_, k) => Math.max(...all.slice(0, k + 1).map((v, j) => nodes[at[j]! + v.way.length - 1]! & 8191))),
+      }
+    }
+    // Seconds are counted from the seam between two stretches.
+    const rig = { number: 40, model: MODEL.tractor, trailer: MODEL.dryvan, share: 0.5, way: [[-130, 0], [70, long]] as Way }
+    const car = { number: 41, model: MODEL.suv, trailer: 0, share: 0.1, way: [[-100, 0], [100, long]] as Way }
+    const waits = { number: 42, model: MODEL.sedan, trailer: 0, share: 0.1, way: [[-90, 0], [-20, 1550, true], [30, 1550, true], [120, long]] as Way }
+    const sheets = new Map([
+      [index, stretch(index, [rig, car, waits])],
+      [index + 1, stretch(index + 1, [rig, waits, car])],
+    ])
+    const commuters = new Commuters(() => ({ s, window: (i) => sheets.get(i) }))
+    const names = (seconds: number, x: number): string[] => commuters.near((seam + seconds) * 1000, x, 30, 170).map((f) => `${f.title} ${f.id.split('-').pop()}`)
+    expect(names(-1, 1600)).toEqual(['Car 41'])
+    expect(names(1, 1900)).toEqual(['Truck 40'])
+    expect(names(10, 2100)).toEqual([])
+    expect(names(10, 1650)).toEqual(['Car 41'])
+    const [passing] = commuters.near((seam - 2) * 1000, 1600, 30, 170)
+    let last = passing!.pose(seam * 1000 - 2050)!
+    for (let ms = -2000; ms < 2000; ms += 50) {
+      const p = passing!.pose(seam * 1000 + ms)!
+      expect(p.x - last.x).toBeCloseTo(0.75, 3)
+      expect([p.speed, p.heading, p.y]).toEqual([expect.closeTo(15, 3), expect.closeTo(Math.PI / 2, 3), expect.closeTo(20.7, 2)])
+      last = p
+    }
+    // Whoever has turned off can still be followed, so that it goes away and does not stop in mid-street.
+    const [heavy] = commuters.near((seam + 1) * 1000, 1900, 30, 170)
+    expect(heavy!.pose((seam + 10) * 1000)!.x).toBeCloseTo(2098.5, 0)
+    expect(passing!.pose((seam + 2 * WINDOW) * 1000)).toBe(null)
+    expect(new Commuters(() => null).near(evening, 0, 0, 170)).toEqual([])
+  })
+
   test('knows a tow from a trolley', () => {
     expect(kindOf(thing({ channel: 'river', title: 'Towboat with 15 barges' }))).toBe('tow')
     expect(kindOf(thing({ channel: 'river', title: 'Excursion riverboat' }))).toBe('riverboat')
     expect(kindOf(thing({ channel: 'rail', title: 'Main Street trolley', length: 14 }))).toBe('trolley')
     expect(kindOf(thing({ channel: 'rail', title: 'Freight train', length: 1900 }))).toBe('train')
     expect(kindOf(thing({ channel: 'rhythm', title: 'Mud Island tram', length: 12 }))).toBe('tram')
-    expect(kindOf(thing({ channel: 'road', title: 'Truck' }))).toBe('truck')
+    expect(kindOf(thing({ id: 'trolley-main-0-18000', channel: 'rail', title: 'Main Street Line', length: 14 }))).toBe('trolley')
+    expect(kindOf(thing({ id: 'trolley-barn-455', channel: 'rail', title: 'Trolley 455', length: 14 }))).toBe(null)
+    const street = (title: string, length: number) => kindOf(thing({ channel: 'road', title, length }))
+    expect([street('Truck', 10), street('City bus', 12), street('Pickup truck', 5.9), street('Motorcycle', 2.3), street('Horse-drawn carriage', 6.4), street('Pedicab', 2.8)]).toEqual(['truck', 'truck', 'car', 'motorcycle', 'carriage', null])
     expect(kindOf(thing({ channel: 'power' }))).toBe(null)
   })
 
@@ -563,6 +709,34 @@ describe('a memory of the way', () => {
     expect(Track.of(jet)).toBe(jet)
   })
 
+  test('strikes the gong of a trolley when the city does, before the car moves off', () => {
+    const from = fromLocal(2019, 7, 12, 12)
+    const { id } = trolleys(from).find((t) => t.line === 'main')!
+    const car = Track.of({
+      ...boat,
+      id,
+      channel: 'rail',
+      length: 14,
+      pose: (ms) => {
+        const t = trolleyAt(id, ms)
+        return t && { x: t.metres, y: 0, z: 0, heading: 0, speed: Math.abs(t.speed) }
+      },
+    })
+    const struck: number[] = []
+    const heard: number[] = []
+    let off = true
+    for (let ms = from; ms < from + 2400000; ms += 125) {
+      const now = leaving(car, ms, 1)
+      if (now && !off) heard.push(ms)
+      off = now
+      // Two strokes make one signal.
+      if (trolleyAt(id, ms)!.gong && ms - (struck.at(-1) ?? 0) > 3000) struck.push(ms)
+    }
+    expect(struck.length).toBeGreaterThan(4)
+    expect(heard.length).toBe(struck.length)
+    struck.forEach((ms, i) => expect(Math.abs(heard[i]! - ms)).toBeLessThan(400))
+  })
+
   test('is kept from one look at the city to the next', () => {
     const w = { ctx: { city: new City() }, get: () => undefined, followables: () => [{ ...boat }] } as unknown as World
     const ears = new Ears(w)
@@ -717,6 +891,9 @@ describe('evenings unlike the others', () => {
     // A concert on the lawn in June.
     expect(at(6, 12, 20, 30).some((g) => g.at[0] > 5900 && g.at[0] < 6000)).toBe(true)
     expect(at(1, 2, 19, 0)[0]!.at).toEqual([7530, -2649])
+    // The bowl kicks off at half past six: before that people take their seats, and at four nobody is there yet.
+    expect(at(1, 2, 17, 30)[0]!.lively).toBeLessThan(0.1)
+    expect(at(1, 2, 16, 0)).toEqual([])
   })
 
   test('thunder comes from where the bolt stands, however far from downtown one listens', () => {
@@ -744,6 +921,29 @@ describe('evenings unlike the others', () => {
     expect(names(7, 17, 20)).not.toContain('Overton Park Shell')
     // They stand along the street, a few steps from its middle.
     for (const s of playing(fromLocal(2026, 12, 11, 22), false)) expect(toSegment(s.at[0], s.at[1], BEALE).distance).toBeLessThan(40)
+  })
+
+  test('animals sing in their season, in the dark, and only when it is warm enough', () => {
+    const choir = ['crickets', 'katydids', 'treefrogs', 'toads', 'pebbles', 'peepers', 'combs', 'cicadas'] as const
+    const who = (day: number, celsius: number, sun = -30, hour = 22): string[] => choir.filter((k) => singing(k, { day, celsius, sun, hour }) > 0.3)
+    expect(who(359, 6)).toEqual([])
+    expect(who(24, 9)).toEqual(['combs'])
+    expect(who(24, 1)).toEqual([])
+    expect(who(145, 21)).toEqual(['crickets', 'treefrogs', 'toads', 'pebbles'])
+    expect(who(145, 9)).toEqual([])
+    expect(who(220, 26)).toEqual(['crickets', 'katydids', 'treefrogs', 'pebbles'])
+    // A hot afternoon belongs to the cicadas.
+    expect(who(220, 33, 55, 14)).toEqual(['cicadas'])
+    expect(who(290, 6)).toEqual([])
+  })
+
+  test('motorcycles come on the evenings that are announced', () => {
+    const at = (year: number, month: number, day: number, hour: number): number => bikeNight(fromLocal(year, month, day, hour))
+    expect(at(2026, 6, 24, 20)).toBe(1)
+    expect(at(2026, 9, 23, 20)).toBe(1)
+    // Not in the week before, not at noon, not in winter; but in earlier years every Wednesday.
+    for (const v of [at(2026, 6, 17, 20), at(2026, 6, 25, 20), at(2026, 6, 24, 12), at(2026, 6, 24, 23), at(2026, 12, 23, 20)]) expect(v).toBe(0)
+    expect(at(2019, 6, 19, 20)).toBe(1)
   })
 
   test('a crowd rises at once and sits down slowly', () => {
@@ -876,7 +1076,7 @@ describe('levels', () => {
 describe('the workshop', () => {
   const finite = (c: Clip): boolean => c.channels.every((x) => x.every(Number.isFinite))
 
-  test.each(['wash', 'rain', 'wind', 'mains', 'tyres', 'streetcar', 'turbines', 'fans', 'cheer', 'siren', 'katydids', 'combs', 'cicadas', 'crossing', 'fountain'] as const)('makes a loop of %s that closes without a seam and is as loud as the others', (name) => {
+  test.each(['wash', 'rain', 'wind', 'mains', 'tyres', 'streetcar', 'turbines', 'fans', 'cheer', 'siren', 'crickets', 'katydids', 'combs', 'toads', 'pebbles', 'cicadas', 'crossing', 'fountain', 'motorcycle', 'bikes'] as const)('makes a loop of %s that closes without a seam and is as loud as the others', (name) => {
     const c = cook('loop', { name }, 48000)
     expect(finite(c)).toBe(true)
     expect(Math.abs(loudness(c.channels, c.rate) - LOOP_LUFS)).toBeLessThan(0.6)
@@ -891,7 +1091,7 @@ describe('the workshop', () => {
   test('makes the same sound twice, and no sound that would upset a loudspeaker', () => {
     const a = cook('engine', { name: 'tow' }, 48000)
     expect(cook('engine', { name: 'tow' }, 48000).channels[0]).toEqual(a.channels[0])
-    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), cook('geese', { seed: 0 }, 48000), cook('horn', { seed: 0, brisk: false }, 48000), cook('horn', { seed: 1, brisk: true }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
+    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('hoof', { seed: 1 }, 48000), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), cook('geese', { seed: 0 }, 48000), cook('horn', { seed: 0, brisk: false }, 48000), cook('horn', { seed: 1, brisk: true }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
       expect(finite(c)).toBe(true)
       let sum = 0
       for (const v of c.channels[0]!) sum += v

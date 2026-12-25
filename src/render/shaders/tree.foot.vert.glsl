@@ -17,8 +17,8 @@ void main() {
   vec2 g = (vec2(q) * 0.5 - 1.0) * R, xz = t.foot.xz + g;
   float y = groundAt(xz);
   vec4 leaf = foliage(t);
-  // By lamplight most of the light comes from below the crown.
-  float day = mix(1.0, 0.3, saturate(uLampLevel));
+  // By lamplight most of the light comes from below the crown; and the light map knows the shade of the older trees.
+  float day = mix(1.0, 0.3, saturate(uLampLevel * 33.0)) * smoothstep(0.2, 0.75, lightMapAt(t.foot.xz).b);
   // Paving is swept; leaves stay on grass and bare soil.
   vec2 en = vec2(t.foot.x, -t.foot.z);
   float soil = mix(0.22, 1.0, smoothstep(0.18, 0.45, orthoGrad(en, vec2(1.2, 0.0), vec2(0.0, 1.2)).a));

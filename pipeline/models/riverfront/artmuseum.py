@@ -82,8 +82,14 @@ def mouth_(b, u0, run):
         wall_(b, a, c, box(0, f, np.hypot(a[0] - c[0], a[1] - c[1]), ceiling), light=0.001, prog=WITH_POWER)
         b.box((-28.4, (f + ceiling) / 2, s * 3.8), (0.75, ceiling - f, 0.75), color=(150, 140, 126), mat=CONCRETE, light=0.0008, prog=WITH_POWER)
     stairs(b, (-25.0, 0), (-17.6, 0), f, 0.0, 12.2, color=(158, 122, 88), mat=WOOD, light=0.0008, prog=WITH_POWER)
+    # the terrace passes over the head of the funnel: its lining goes on to the glass of the court, above the steps
+    over = Polygon([(-27.0, -6.4), (-27.0, 6.4), (-23.1, 6.6), (-23.1, -6.6)])
+    under(b, over, ceiling - 0.01, color=(150, 112, 76), mat=WOOD, **lit)
+    b.wall((-23.1, 6.6), (-23.1, -6.6), ceiling - 0.01, 0.02, color=(120, 84, 52), mat=PAINT, ao=0.7)
     b.wall((-27.0, -6.4), (-25.0, -6.1), f, ceiling, **pale)
     b.wall((-25.0, 6.1), (-27.0, 6.4), f, ceiling, **pale)
+    for a, c in (((-25.0, -6.1), (-17.4, -6.1)), ((-17.4, 6.1), (-25.0, 6.1))):  # beside the steps, up to the court's deck
+        b.wall(a, c, f, 0.0, color=(168, 132, 96), mat=WOOD, light=0.0006, prog=WITH_POWER)
     # strip window of the river room under the terrace
     for z0, z1, level_ in ((-15.2, -10.86, 0.016), (-10.86, 15.2, 0.0)):  # only its north end is lit after hours
         slot = b.glazing(bay=1.4, storey=0.65, w=1.32, h=0.6, recess=0.05, frame=BRONZE, glass=(28, 30, 32), mirror=0.05, blinds=0.0, level=level_, cool=0.2, use=CIVIC, shop=level_ > 0)
@@ -119,7 +125,7 @@ def box_(b):
     entrance(b, glass)
     steps(b)
     # coping of white metal
-    sweep(b, rect(-U, -V, U, V), [(-0.5, -0.12), (-0.5, 0.06), (0.05, 0.06), (0.05, -0.05), (0.0, -0.05)], TOP, color=COPING, mat=PAINT)
+    sweep(b, rect(-U, -V, U, V), [(0.0, -0.05), (0.05, -0.05), (0.05, 0.06), (-0.5, 0.06), (-0.5, -0.12)], TOP, color=COPING, mat=PAINT)
     inner = grow(rect(-U, -V, U, V), -0.45)
     for p, q in zip(inner, np.roll(inner, -1, 0)):
         b.wall((q[0], -q[1]), (p[0], -p[1]), GARDEN - 0.02, TOP, color=(190, 186, 178), mat=MATTE, ao=0.8)

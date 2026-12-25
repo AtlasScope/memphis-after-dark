@@ -30,7 +30,7 @@ def low_fi(p):
     f = p.face((0.35, 0), (7.47, 0))
     L = f.L
     ground(f, [(0.5, L - 0.5, 3.2, [("g", 1.6), ("d", 1.0), ("g", 1.4), ("g", 1.4)], dict(frame=(60, 44, 36), stall=paint(66, 48, 40), lights=7))], 4.2, wall)
-    fascia(f, 0.5, L - 0.5, 3.35, 4.05, cream, "LOW FI COFFEE", paint(170, 74, 40), 0.36, "righteous", glow=0.05)
+    fascia(f, 0.5, L - 0.5, 3.35, 4.05, cream, "LOW FI COFFEE", paint(170, 74, 40), 0.36, "righteous", glow=0.005)
     belt(f, 4.2, 0.14, 0.1, trim)
     parapet(f, stepped(L, 5.3, [(0, 0.3), (0.8, 0), (L / 2 - 1.2, 0.45), (L / 2 + 1.2, 0), (L - 0.8, 0.3)]), 4.34, wall, cap=trim)
     f.blocks([(s - 0.13, s + 0.13, 4.45, 5.2) for s in (0.4, L / 2 - 1.2, L / 2 + 1.2, L - 0.4)], 0.18, faces="flrtb", **trim)
@@ -133,16 +133,21 @@ def m413(p):
     wall, trim = brick(142, 80, 62), stone(196, 188, 168)
     W, D = 14.76, 46.0
     body(p, wall, back=rear(), pieces=[((0, 0, W, 24.0), 13.52, 0.35), ((0, 24.0, W, D), 13.92, 0.3)], things=False)
-    # A raised lantern roof lights the middle of the building.
-    house(p.b, [(3.4, 3.7), (10.4, 3.7), (10.4, 20.3), (3.4, 20.3)], 13.5, 16.9, paint(120, 126, 130), (150, 150, 146))
-    for a, b in (((10.4, 3.7), (10.4, 20.3)), ((3.4, 20.3), (3.4, 3.7)), ((3.4, 3.7), (10.4, 3.7))):
-        g = p.face(a, b)
-        glass(g, 0.3, g.L - 0.3, 14.4, 16.5, 0.02, max(2, int(g.L / 1.7)), 1, (92, 96, 98), use=OFFICE)
-    house(p.b, [(5.0, 27.1), (9.9, 27.1), (9.9, 32.5), (5.0, 32.5)], 13.9, 17.1, wall, (150, 150, 146))
+    # Plant room and lift head near the street, a long duct over the middle, a flat for the plant at the back.
+    grey, tin = (150, 150, 146), paint(150, 154, 156)
+    house(p.b, [(4.4, 2.6), (10.7, 2.6), (10.7, 6.6), (4.4, 6.6)], 13.4, 14.9, tin, grey, 0.1)
+    house(p.b, [(4.4, 6.5), (11.3, 6.5), (11.3, 9.5), (4.4, 9.5)], 13.4, 18.1, wall, grey, 0.15)
+    for a, b in (((6.6, 9.5), (8.3, 18.0)), ((6.6, 18.0), (9.3, 24.4))):
+        p.b.box(up(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), 14.4), (b[0] - a[0], 1.1, b[1] - a[1]), skip=("-y",), **tin)
+    for r in ((0.3, 22.7, 5.2, 26.2), (10.8, 22.7, W - 0.3, 26.2)):
+        house(p.b, rect(*r), 13.4, 14.6, wall, grey, 0.08)
+    house(p.b, rect(6.4, 27.3, 10.6, 32.5), 13.7, 17.0, wall, grey, 0.1)
+    house(p.b, rect(6.5, 25.6, 10.2, 27.4), 13.4, 16.1, wall, grey, 0.06)
+    house(p.b, rect(11.6, 34.0, W - 0.3, 39.6), 13.7, 16.2, wall, grey, 0.1)
     f = p.face((0, 0), (W, 0))
     ground(f, [(0.7, 6.0, 3.9, [("g", 1.6), ("e", 1.7), ("g", 1.6)], dict(frame=(44, 46, 46), stall=wall, transom=0.9)), (6.8, W - 0.7, 4.1, [("G", 1.3), ("G", 1.3), ("D", 1.8), ("G", 1.3), ("G", 1.3)], dict(frame=(44, 46, 46), depth=1.6, transom=0.9))], 4.8, wall)
     canopy(f, 6.6, W - 0.5, 4.2, 1.5, 0.22, rods=4, lamps=4)
-    f.text("SOUTH MAIN MARKET", (6.7 + W) / 2, 4.44, 0.42, 1.42, "bebas-neue", fine=True, color=(224, 218, 204), mat=PAINT, depth=0.04, light=0.08, prog=WITH_LAMPS)
+    f.text("SOUTH MAIN MARKET", (6.7 + W) / 2, 4.44, 0.42, 1.42, "bebas-neue", fine=True, color=(224, 218, 204), mat=PAINT, depth=0.04, light=0.008, prog=WITH_LAMPS)
     holes = [(a, b, y, y + 2.6) for a, b in ((0.9, 6.9), (7.86, W - 0.9)) for y in (5.7, 9.6)]
     opened(f, holes, 4.8, 12.9, 0.25, **wall)
     hung(f, holes, -0.25, (92, 96, 94), 5, 3, use=OFFICE, blinds=0.2, bar=0.045)
@@ -158,10 +163,12 @@ def m417(p):
     wall, trim = brick(188, 180, 162), stone(176, 168, 150)
     side = brick(150, 100, 80)
     W, D = 15.54, 52.1
-    body(p, side, back=rear(), pieces=[((0, 0, W, 27.4), 13.03, 0.35), ((0, 27.4, W, D), 13.79, 0.5)], things=False)
-    tank(p, 1.2, 39.7, 13.9, 19.8, 6.8, TANK_PALE)
-    house(p.b, [(4.2, 36.2), (10.9, 36.2), (10.9, 46.3), (4.2, 46.3)], 13.8, 16.6, side, (150, 148, 142))
-    unit(p, 8.0, 30.0, 6.5, 2.2, 13.8, 15.2)
+    body(p, side, back=rear(), pieces=[((0, 0, W, 27.4), 13.1, 0.35), ((0, 27.4, W, 40.0), 13.42, 0.45), ((0, 40.0, W, D), 13.72, 0.45)], things=False)
+    tank(p, 1.2, 39.8, 13.5, 19.95, 6.5, TANK_PALE, legs=0.3, pitch=0.04)
+    house(p.b, rect(0.3, 33.6, 2.6, 36.4), 13.4, 16.0, side, (150, 148, 142), 0.08)
+    house(p.b, rect(11.6, 35.0, 14.9, 41.2), 13.4, 15.9, side, (150, 148, 142), 0.1)
+    house(p.b, rect(3.0, 43.7, 11.4, 47.3), 13.7, 14.6, paint(150, 152, 150), (150, 148, 142), 0.06)
+    coolers(p, 2.9, 27.7, 12.8, 31.3, 13.4, 15.0, 6, 2)
     f = p.face((0, 0), (W, 0))
     ground(f, [(0.9, 5.2, 3.7, [("g", 1.5), ("e", 1.6)], dict(frame=(64, 70, 72), stall=trim)), (5.6, W - 5.6, 3.7, [("G", 1), ("D", 1.6), ("G", 1)], dict(frame=(64, 70, 72))), (W - 5.2, W - 0.9, 3.7, [("g", 1.5), ("g", 1.5)], dict(frame=(64, 70, 72), stall=trim))], 4.7, wall)
     belt(f, 4.5, 0.2, 0.1, trim)
@@ -180,13 +187,14 @@ def m417(p):
 def blues_hall_of_fame(p):
     wall, trim, navy = brick(150, 98, 76), stone(200, 192, 172), paint(28, 38, 66)
     A, B, D = -1.85, 13.9, 52.2
-    body(p, wall, back=rear(), pieces=[((A, 0, B, 25.5), 12.77, 0.4), ((A, 25.5, B, D), 13.42, 0.3)], things=False, skip=("front", "left"))
-    tank(p, 11.8, 28.3, 13.4, 24.2, 6.8, TANK_RUST, legs=0.5)
-    house(p.b, [(2.2, 27.2), (7.4, 27.2), (7.4, 36.0), (2.2, 36.0)], 13.4, 16.4, wall, (180, 176, 168))
+    body(p, wall, back=rear(), pieces=[((A, 0, B, 25.5), 12.82, 0.4), ((A, 25.5, B, 39.0), 13.18, 0.35), ((A, 39.0, B, D), 13.5, 0.35)], things=False, skip=("front", "left"))
+    tank(p, 12.0, 28.3, 13.1, 24.7, 5.2, TANK_RUST, legs=0.53, walk=0.75)
+    house(p.b, rect(10.5, 31.9, 13.5, 35.5), 13.1, 16.2, wall, (180, 176, 168), 0.08)
+    house(p.b, rect(2.8, 41.0, 7.3, 47.4), 13.4, 13.85, paint(150, 152, 150), (180, 176, 168), 0.04)
     f = p.face((A, 0), (B, 0))
     L = f.L
     ground(f, [(0.8, 6.6, 3.7, [("G", 1.6), ("G", 2.4), ("G", 1.6)], dict(frame=(28, 38, 66), stall=navy, transom=0.5, reveal=navy)), (7.0, 9.6, 3.7, [("D", 1.8)], dict(frame=(28, 38, 66), reveal=navy, depth=1.2)), (10.0, L - 0.8, 3.7, [("G", 1.6), ("G", 1.6), ("G", 1.6)], dict(frame=(28, 38, 66), stall=navy, transom=0.5, reveal=navy))], 4.6, navy)
-    f.text("BLUES HALL OF FAME MUSEUM", L / 2, 3.92, 0.4, 0.02, "league-gothic", fine=True, color=(226, 222, 208), mat=PAINT, depth=0.05, light=0.12, prog=WITH_LAMPS, spacing=0.05)
+    f.text("BLUES HALL OF FAME MUSEUM", L / 2, 3.92, 0.4, 0.02, "league-gothic", fine=True, color=(226, 222, 208), mat=PAINT, depth=0.05, light=0.012, prog=WITH_LAMPS, spacing=0.05)
     f.awning(0.7, L - 0.7, 3.75, 1.7, 0.45, (28, 38, 66), 0.25)
     # The star in the window.
     a = np.arange(10) * np.pi / 5 + np.pi / 2
@@ -216,7 +224,7 @@ def blues_hall_of_fame(p):
     d.tube([at(3.6, 0.48, -0.02), at(3.6, 0.8, -0.03), at(3.6, 1.08, 0.02)], [0.17, 0.18, 0.13], sides=9, **bronze)
     d.lathe([(0.05, 0), (0.1, 0.06), (0.105, 0.15), (0.07, 0.24), (0.0, 0.27)], center=at(3.6, 1.12, 0.05), sides=9, **bronze)
     d.lathe([(0.17, 0), (0.17, 0.02), (0.1, 0.03), (0.1, 0.12), (0.0, 0.13)], center=at(3.6, 1.33, 0.05), sides=10, **bronze)
-    for g, r in ((shapely.Point(0, 0).buffer(0.19, quad_segs=4), 0.1), (shapely.Point(0.23, 0.05).buffer(0.14, quad_segs=4), 0.1)):
+    for g in (shapely.Point(0, 0).buffer(0.19, quad_segs=4), shapely.Point(0.23, 0.05).buffer(0.14, quad_segs=4)):
         b.sheet(shapely.affinity.translate(g, 3.42, y + 0.72), 0.3, 0.2, fine=True, **metal(110, 74, 42))
     d.beam(at(3.6, 0.78, 0.27), at(4.25, 0.98, 0.27), 0.05, 0.05, **bronze)
     d.tube([at(3.42, 1.0, 0.0), at(3.3, 0.78, 0.12), at(3.44, 0.7, 0.32)], [0.06, 0.05, 0.04], sides=6, **bronze)
@@ -418,7 +426,7 @@ def hmg(p):
     f = p.face((0, 0), (6.52, 0))
     L = f.L
     ground(f, [(0.45, L - 0.45, 3.7, [("g", 1.7), ("e", 1.7), ("g", 1.5)], dict(frame=(38, 42, 46), stall=paint(38, 42, 46), transom=0.95, lights=7))], 4.7, wall)
-    fascia(f, 0.45, L - 0.45, 3.85, 4.55, paint(38, 42, 46), "HMG", paint(222, 214, 196), 0.4, "josefin-sans", glow=0.06)
+    fascia(f, 0.45, L - 0.45, 3.85, 4.55, paint(38, 42, 46), "HMG", paint(222, 214, 196), 0.4, "josefin-sans", glow=0.006)
     storey(f, 4.7, 8.6, spots(3, 1.05, 0, L, 5.7, 7.9), wall, sill=trim, head=trim, key=0.24)
     # Pressed metal cornice with an arch and round vents.
     f.wall(0, L, 8.6, 9.7, **wall)
@@ -453,7 +461,7 @@ def gattas(p):
     f.blocks([(a, b, -1.5, 4.0), (L - b, L - a, -1.5, 4.0)], 0.14, faces="flrt", **white)
     f.blocks([(end, L - end, 3.95, 4.6)], 0.1, faces="flrtb", **white)
     f.text("THE RAMBLER", L - 3.6, 4.08, 0.38, 0.11, "bebas-neue", fine=True, color=(46, 48, 50), mat=PAINT, depth=0.03)
-    f.text("SIMMONS BANK", 3.7, 4.08, 0.38, 0.11, "libre-franklin", weight=700, fine=True, color=(110, 40, 44), mat=PAINT, depth=0.03, light=0.05, prog=WITH_LAMPS)
+    f.text("SIMMONS BANK", 3.7, 4.08, 0.38, 0.11, "libre-franklin", weight=700, fine=True, color=(110, 40, 44), mat=PAINT, depth=0.03, light=0.005, prog=WITH_LAMPS)
     holes = spots(6, 1.25, 0, L, 5.9, 8.2, ends=1.75)
     storey(f, 4.8, 9.0, holes, wall, sill=None)
     surrounds(f, holes, white, 0.22, 0.07, teeth=0.17, key=0.3, head=0.34)
@@ -514,7 +522,7 @@ def grecian_gourmet(p):
     W = 14.24
     blue, cream = paint(48, 92, 138), paint(212, 204, 186)
     f, wall, trim = fixture_front(p, W, 5, [(0.4, 6.9, 3.4, [("e", 1.6), ("|", 0.14), ("g", 1.7), ("|", 0.14), ("g", 1.7)], dict(frame=(212, 206, 194), stall=blue, lights=8)), (7.3, W - 0.4, 3.4, [("g", 1.7), ("|", 0.14), ("e", 1.6), ("|", 0.14), ("g", 1.7)], dict(frame=(44, 46, 48), stall=paint(44, 46, 48), lights=8))])
-    fascia(f, 0.4, 6.9, 3.5, 4.2, blue, "GRECIAN GOURMET", cream, 0.36, "cinzel", glow=0.06)
+    fascia(f, 0.4, 6.9, 3.5, 4.2, blue, "GRECIAN GOURMET", cream, 0.36, "cinzel", glow=0.006)
     fascia(f, 7.3, W - 0.4, 3.5, 4.2, paint(214, 210, 200), "CONTEMPORARY ART", paint(40, 42, 44), 0.28, "josefin-sans")
     s = p.face((-0.1, 24.5), (0, 0))
     side_windows(s, 0, s.L, (1.4, 5.4), 7, 1.0, 1.9, wall, foot=-2.5, top=9.3, sill=trim, head=trim)

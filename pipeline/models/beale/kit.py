@@ -7,6 +7,7 @@ glass stands behind the brick. What nobody sees from the next corner goes to the
 import json
 from pathlib import Path
 
+import mapbox_earcut as earcut
 import numpy as np
 import shapely
 from shapely import affinity
@@ -204,7 +205,6 @@ class Front:
 
     def sheet(self, b, shape, out=0.0, both=False, thick=0.0, edge=None, **kw):
         """A flat shape in (s, y) that stands `out` metres before the wall; thick gives it an edge down to out - thick."""
-        import mapbox_earcut as earcut
 
         for g in getattr(shape, "geoms", [shape]):
             if g.is_empty or g.geom_type != "Polygon" or g.area < 1e-6:
@@ -271,35 +271,64 @@ class Front:
 
 
 # Masses ---------------------------------------------------------------------------
-def mass(block, key, roof, top, wall, mat=BRICK, skip=None, back=None, roof_color=(196, 196, 192), sides=None, coping=(150, 146, 138), thick=0.3, front_top=None, ring=None, parapet_side=None):
-    """Side and back walls, roof deck and parapets; the street wall itself is drawn by the portrait of the house."""
-    s = SITE.get(key)
-    r = np.asarray(ring if ring is not None else s["ring"], float)
+def decks(key):
+    """The flat roofs of a house as the survey found them: outline, and height over the pavement at any point. They fall to the back."""
+    s = SITE[key]
+    p = np.asarray(s["ring"], float)
+    a, c = p[s["front"]], p[(s["front"] + 1) % len(p)]
+    n = np.array([a[1] - c[1], c[0] - a[0]]) / np.hypot(*(c - a))
+    n = -n if (p.mean(0) - a) @ n < 0 else n
+    out = []
+    for r in s.get("roofs") or [{"heights": [s["roof"], s["roof"]]}]:
+        ring = np.asarray(r.get("ring", s["ring"]), float)
+        t = (ring - a) @ n
+        out.append((ring, lambda q, t=t, h=r["heights"]: h[0] + (h[1] - h[0]) * np.clip(((np.asarray(q, float) - a) @ n - t.min()) / np.ptp(t), 0, 1)))
+    return out
+
+
+def roof_at(key, e, n):
+    """Height of the roof over the pavement at a place, for whatever stands on it."""
+    p = shapely.Point(e, n)
+    height = min(decks(key), key=lambda d: shapely.Polygon(d[0]).distance(p))[1]
+    return float(height((e, n)))
+
+
+def mass(block, key, roof, top, wall, mat=BRICK, skip=None, back=None, roof_color=(196, 196, 192), sides=None, coping=(150, 146, 138), thick=0.3, ring=None):
+    """Side and back walls, roof and parapets; the street wall itself is drawn by the portrait of the house."""
+    s = SITE[key]
     y = s["pavement"]
     skip = {s["front"]} if skip is None else set(skip)
     block.ground(y)
     b = block.m
-    p = arch.ccw(block.rel(r))
-    top_side = parapet_side if parapet_side is not None else top
-    inner = arch.grow(p, -thick)
-    b.prism(shapely.Polygon(inner), y + roof - 0.02, y + roof, color=roof_color, mat=MATTE, ao=0.85)
-    n = len(p)
-    for i in range(n):
-        q0, q1, i0, i1 = p[i], p[(i + 1) % n], inner[i], inner[(i + 1) % n]
-        t = top if i in skip else top_side
-        if i not in skip:
-            b.wall((q0[0], -q0[1]), (q1[0], -q1[1]), y - SUNK, y + t, color=(back or wall) if sides is None else sides, mat=mat)
-        b.wall((i1[0], -i1[1]), (i0[0], -i0[1]), y + roof, y + t, color=(back or wall), mat=mat, ao=0.8)
-        b.flat([arch.up(q0, y + t), arch.up(q1, y + t), arch.up(i1, y + t), arch.up(i0, y + t)], [(0, 1, 2, 3)], color=coping, mat=STONE)
+    whole = np.asarray(ring if ring is not None else s["ring"], float)
+    drawn = shapely.MultiLineString([whole[[i, (i + 1) % len(whole)]] for i in skip]) if skip else None
+    # A house with measured roofs has one body for each of them.
+    measured = ring is None and "roofs" in s
+    for r, height in decks(key) if measured else [(whole, lambda q: np.full(len(q), roof))]:
+        r = arch.ccw(r)
+        p, h = block.rel(r), height(r)
+        inner = arch.grow(p, -thick)
+        hi = height(inner + block.origin[:2]) if measured else h
+        n = len(p)
+        rise = min(max(top - max(h[0], hi.max()), 0.12), 0.6) if measured else top - roof
+        flat = np.stack([inner[:, 0], y + hi, -inner[:, 1]], 1)
+        b.add(flat, np.tile([0.0, 1.0, 0.0], (n, 1)), earcut.triangulate_float64(inner, np.array([n], np.uint32)).reshape(-1, 3), roof_color, MATTE, ao=0.85)
+        for i in range(n):
+            j = (i + 1) % n
+            street = drawn is not None and drawn.distance(shapely.Point((r[i] + r[j]) / 2)) < 0.05
+            t0, t1 = (top, top) if street else (h[i] + rise, h[j] + rise)
+            if not street:
+                b.flat([arch.up(p[i], y - SUNK), arch.up(p[j], y - SUNK), arch.up(p[j], y + t1), arch.up(p[i], y + t0)], [(0, 1, 2, 3)], color=(back or wall) if sides is None else sides, mat=mat)
+            b.flat([arch.up(inner[j], y + hi[j]), arch.up(inner[i], y + hi[i]), arch.up(inner[i], y + t0), arch.up(inner[j], y + t1)], [(0, 1, 2, 3)], color=(back or wall), mat=mat, ao=0.8)
+            b.flat([arch.up(p[i], y + t0), arch.up(p[j], y + t1), arch.up(inner[j], y + t1), arch.up(inner[i], y + t0)], [(0, 1, 2, 3)], color=coping, mat=STONE)
     return block
 
 
 def rooftop(block, key, roof, seed, density=1.6, extra=()):
     """Small machines on a club's roof: condensers, kitchen fans, vents."""
     s = SITE[key]
-    y = s["pavement"] + roof
     rng = np.random.default_rng(seed)
-    free = shapely.Polygon(block.rel(s["ring"])).buffer(-1.6)
+    free = shapely.unary_union([shapely.Polygon(block.rel(r)).buffer(-1.6) for r, _ in decks(key)])
     if free.is_empty:
         return
     x0, y0, x1, y1 = free.bounds
@@ -312,6 +341,7 @@ def rooftop(block, key, roof, seed, density=1.6, extra=()):
         else:
             continue
         done.append(p)
+        y = s["pavement"] + (roof_at(key, *(p + block.origin)) if "roofs" in s else roof)
         kind = rng.integers(4)
         c = [(168, 170, 168), (190, 188, 180), (140, 144, 146), (176, 172, 160)][rng.integers(4)]
         b = block.m if kind < 2 else block.f

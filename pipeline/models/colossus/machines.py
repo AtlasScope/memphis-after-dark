@@ -130,8 +130,9 @@ def line(e0, n0, e1, n1, count, heading, kinds, fill=0.9, jitter=0.25):
     return dict(p=np.column_stack([np.linspace(e0, e1, count), np.linspace(n0, n1, count)]), heading=heading, kinds=kinds, fill=fill, jitter=jitter)
 
 
-STAFF = {"suv": 0.52, "sedan": 0.27, "pickup": 0.17, "angular": 0.04}
-CREW = {"pickup": 0.74, "suv": 0.17, "sedan": 0.09}
+STAFF = {"crossover": 0.36, "suv": 0.16, "sedan": 0.27, "pickup": 0.17, "angular": 0.04}
+CREW = {"pickup": 0.60, "worktruck": 0.09, "van": 0.07, "suv": 0.08, "crossover": 0.09, "sedan": 0.07}
+FRONT = {"crossover": 0.28, "suv": 0.14, "sedan": 0.2, "pickup": 0.31, "angular": 0.07}  # along the northern front of the second hall
 
 
 def bays():
@@ -157,8 +158,8 @@ def lots():
     (e0, n0), n1 = r.min(0), r[:, 1].max()
     yield "south", "pp_temp", "pp_parking", [line(e0 + 6, n, e0 + 38, n, 13, h, CREW, fill=0.96) for n, h in zip(np.linspace(n0 + 4, n1 - 4, 10), (0, 180) * 5)]
     yield "two", "c2_works", "c2_lots", [r for r in park if r["p"][0, 0] > 0] + [
-        line(2166, -16958.6, 2392, -16958.6, 66, 0, {"suv": 0.42, "sedan": 0.2, "pickup": 0.3, "angular": 0.08}, fill=0.95),
-        line(2396, -16958.6, 2556, -16958.6, 46, 0, {"suv": 0.42, "sedan": 0.2, "pickup": 0.34, "angular": 0.04}, fill=0.5),
+        line(2166, -16958.6, 2392, -16958.6, 66, 0, FRONT, fill=0.95),
+        line(2396, -16958.6, 2556, -16958.6, 46, 0, FRONT, fill=0.5),
         line(2132, -16962, 2158, -16962, 9, 0, STAFF),
         line(2036, -16032, 2114, -16032, 28, 0, CREW), line(2036, -16041, 2114, -16041, 28, 180, CREW),
         line(1706, -16395, 1706, -16421, 9, 90, CREW), line(1603, -16220, 1603, -16290, 7, 4, CREW, fill=1.0),
@@ -203,7 +204,10 @@ def vehicles():
                 kind = kinds[int(np.searchsorted(share / share[-1], rng.random()))]
                 q = p + rng.normal(0, r["jitter"], 2)
                 h = r["heading"] + rng.normal(0, 1.5) + (180 if rng.random() < 0.24 else 0)
-                cars.append((kind, q[0], q[1], h, pick_paint(rng, PAINTS), rng.random()))
+                paint = pick_paint(rng, PAINTS)
+                if kind in ("van", "worktruck") and len(cars) % 4:
+                    paint = 0  # firms buy white
+                cars.append((kind, q[0], q[1], h, paint, rng.random()))
         for kind in sorted({c[0] for c in cars}):
             c = [k for k in cars if k[0] == kind]
             e, n = np.array([k[1] for k in c]), np.array([k[2] for k in c])

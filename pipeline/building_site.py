@@ -83,10 +83,20 @@ def height_at(fit, e, n):
     return top
 
 
+def blunt(p):
+    """The ring without repeated corners and without spikes, places where it runs back along the way it came."""
+    while len(p) >= 3:
+        a, b = p - np.roll(p, 1, 0), np.roll(p, -1, 0) - p
+        spike = (a[:, 0] * b[:, 1] == a[:, 1] * b[:, 0]) & ((a * b).sum(1) <= 0)
+        if not spike.any():
+            break
+        # One at a time: with the tip gone, the corners beside it may turn out to be the next.
+        p = np.delete(p, np.argmax(spike), 0)
+    return p
+
+
 def ring_points(ring, ccw):
-    p = np.round(np.asarray(ring.coords)[:-1] / 0.05).astype(np.int64)
-    keep = np.any(p != np.roll(p, 1, 0), 1)
-    p = p[keep]
+    p = blunt(np.round(np.asarray(ring.coords)[:-1] / 0.05).astype(np.int64))
     if len(p) < 3:
         return None
     a = np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1])
@@ -126,7 +136,10 @@ def node(parts, tidy=0.12):
                 h = np.nonzero(on[i])[0]
                 if len(h):
                     ring.extend(pts[h[np.argsort(t[i, h])]])
-            done.append(np.array(ring))
+            # A corner taken from next door may lie on both sides of a sliver, which closes it.
+            ring = blunt(np.array(ring))
+            if len(ring) >= 3:
+                done.append(ring)
         out[k] = done
     return out
 

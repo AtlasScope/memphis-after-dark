@@ -334,6 +334,57 @@ def join(edges):
 TAPERS = {"motorway": 25.0, "motorway_link": 15.0, "trunk": 18.0, "trunk_link": 12.0, "primary": 7.0, "secondary": 6.0, "tertiary": 4.0}
 
 
+def steady(E, long=60.0, most=1.4):
+    """A short stretch that was measured much narrower or broader than the same street before and behind it, with no kerb
+    to prove it (a painted edge line, a shadow, parked cars), takes the width of its neighbours."""
+    size = {i: float(arc(e["p"])[-1]) for i, e in E.items()}
+    usual = lambda i, s: float(np.median(at(E[i][s], np.linspace(0.15, 0.85, 9) * size[i])))
+    other = {"L": "R", "R": "L"}
+    found = []
+
+    def beyond(i, x):
+        """The next stretch worth the name in one direction: its number, its near end, whether it runs the other way, and what lies between."""
+        way, flip = [], False
+        while len(way) < 6:
+            k = E[i]["next"][x]
+            if not k or k[0] not in E:
+                return None
+            flip ^= k[1] == x
+            i, x = k[0], 1 - k[1]
+            if size[i] >= 9:
+                return i, k[1], flip, way
+            way.append((i, flip))
+
+    for i, e in E.items():
+        if CLASSES[e["cls"]][1] < 2 or e["cls"] in SHOULDER or not 9 <= size[i] < long or e.get("flush") or "rebuilt" in e["tags"]:
+            continue
+        ab = beyond(i, 0), beyond(i, 1)
+        if None in ab or ab[0][0] == ab[1][0] or any(E[k]["cls"] != e["cls"] or len(E[k]["lanes"]) != len(e["lanes"]) or size[k] + 1 < min(size[i], 25) for k, *_ in ab):
+            continue
+        for s in "LR":
+            step = e["step"][s == "R"]
+            if step is not None and step > 0.05:
+                continue
+            a, b = (usual(k, other[s] if f else s) for k, _, f, _ in ab)
+            v = usual(i, s)
+            if abs(a - b) < 2.0 and min(abs(v - a), abs(v - b)) > most and (v < min(a, b) or v > max(a, b)):
+                found.append((i, s, v, a, b))
+    for i, s, v, a, b in found:
+        E[i][s] = np.array([[0.0, a], [size[i], b]])
+        for x, w in ((0, a), (1, b)):
+            k, y, f, way = beyond(i, x)
+            for j, g in way:
+                E[j][other[s] if g else s] = np.array([[0.0, w], [size[j], w]])
+            z = other[s] if f else s
+            t = E[k][z]
+            keep = t[:, 0] > 11.5 if y == 0 else t[:, 0] < size[k] - 11.5  # there it had been bent towards the mistake
+            if keep.any():
+                E[k][z] = np.vstack([[0.0, t[keep][0, 1]], t[keep]]) if y == 0 else np.vstack([t[keep], [size[k], t[keep][-1, 1]]])
+            else:
+                E[k][z] = np.array([[0.0, w], [size[k], w]])
+    return found
+
+
 def gentle(w, rate):
     """A width along a street that grows by no more than a metre in `rate` metres."""
     s, v = w[:, 0], w[:, 1]

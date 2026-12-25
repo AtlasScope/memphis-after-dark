@@ -33,8 +33,9 @@ export type CarType = keyof typeof STOCK
 
 export interface Car {
   type: CarType
-  /** Metres from the front of the train to the front of this car. */
+  /** Metres from the front of the train to the front of this car, and half its length. */
   at: number
+  half: number
   /** Facing the other way: engines at the end of a train. */
   back: boolean
   /** 0 empty, 1 full; for wells the number of boxes on top of each other over two. */
@@ -95,7 +96,7 @@ export function consist(railroad: Railroad, kind: Kind, longest: number, seed: n
   let engines = 0
   const add = (type: CarType, load: number, back = false, owner = railroad) => {
     const s = STOCK[type]
-    cars.push({ type, at, back, load, seed: Math.floor(hash01(seed, cars.length, 77) * 1e9), owner })
+    cars.push({ type, at, half: s.length / 2, back, load, seed: Math.floor(hash01(seed, cars.length, 77) * 1e9), owner })
     at += s.length
     tonnes += s.empty + (s.loaded - s.empty) * load
     if (isEngine(type)) engines++
@@ -129,11 +130,12 @@ export function consist(railroad: Railroad, kind: Kind, longest: number, seed: n
   const room = longest - rear * STOCK.sd70.length - at
   if (kind === 'mixed' || kind === 'steel') {
     let left = count
-    for (let block = 0; left > 0 && at < room; block++) {
+    for (let block = 0; left > 0; block++) {
+      if (at >= room) break
       const type = kind === 'steel' && r(10, block) < 0.7 ? (r(11, block) < 0.7 ? 'coil' : 'gondola') : pick(MIXED, r(12, block))
       const n = Math.min(left, 1 + Math.floor(-Math.log(1 - 0.98 * r(13, block)) * RUNS[kind]))
       const load = r(14, block) < 0.55 ? 1 : 0
-      for (let i = 0; i < n && at + STOCK[type].length < longest - rear * STOCK.sd70.length; i++) add(type, load)
+      for (let i = 0; i < n; i++) if (at + STOCK[type].length < longest - rear * STOCK.sd70.length) add(type, load)
       left -= n
     }
   } else {
@@ -156,5 +158,5 @@ export function consist(railroad: Railroad, kind: Kind, longest: number, seed: n
 
 /** The same train seen from its other end. */
 export function turned(c: Consist): Consist {
-  return { ...c, cars: c.cars.map((v) => ({ ...v, at: c.length - v.at - STOCK[v.type].length, back: !v.back })).reverse() }
+  return { ...c, cars: c.cars.map((v) => ({ ...v, at: c.length - v.at - STOCK[v.type].length, back: !v.back })).toReversed() }
 }

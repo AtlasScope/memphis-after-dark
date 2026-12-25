@@ -94,7 +94,9 @@ export class BridgeSteel {
   private frustum = new Frustum()
   private view = new Matrix4()
   private sphere = new Sphere()
-  private last = { main: '', reflection: '' }
+  /** Camera, lens and zones of the last choice for each pass: 16 numbers of its matrix, field of view, aspect, pixel, turn. */
+  private last = { main: new Float64Array(20), reflection: new Float64Array(20) }
+  private turn = 1
   private first: number[] = []
 
   constructor(
@@ -164,12 +166,26 @@ export class BridgeSteel {
     return [this.solid.count, this.thin.count, this.mirror.count]
   }
 
+  /** Puts a zone on stage or takes it away. */
+  show(zone: number, on: boolean): void {
+    if (on !== this.hidden.has(zone)) return
+    if (on) this.hidden.delete(zone)
+    else this.hidden.add(zone)
+    this.turn++
+  }
+
   /** Chooses and sorts the bars for a camera; does nothing while it stands still. */
   choose(camera: PerspectiveCamera, pass: 'main' | 'reflection', pixel: number): void {
     const e = camera.matrixWorld.elements
-    const key = `${e.join()},${camera.fov},${camera.aspect},${pixel},${[...this.hidden].join()}`
-    if (key === this.last[pass]) return
-    this.last[pass] = key
+    const last = this.last[pass]
+    let same = last[16] === camera.fov && last[17] === camera.aspect && last[18] === pixel && last[19] === this.turn
+    for (let i = 0; same && i < 16; i++) same = last[i] === e[i]
+    if (same) return
+    last.set(e)
+    last[16] = camera.fov
+    last[17] = camera.aspect
+    last[18] = pixel
+    last[19] = this.turn
     this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth)
     const mirror = pass === 'reflection'
     const { place, girth, kind, head } = this.file
@@ -181,11 +197,12 @@ export class BridgeSteel {
     const classes = mirror ? 2 : 6
     const starts = this.starts.fill(0)
     let n = 0
-    head.blocks.forEach((b, k) => {
-      if (this.hidden.has(b[15]!)) return
+    for (let k = 0; k < head.blocks.length; k++) {
+      const b = head.blocks[k]!
+      if (this.hidden.has(b[15]!)) continue
       this.sphere.center.set(b[3]!, b[4]!, b[5]!)
       this.sphere.radius = b[6]!
-      if (!this.frustum.intersectsSphere(this.sphere)) return
+      if (!this.frustum.intersectsSphere(this.sphere)) continue
       const near = Math.hypot(b[3]! - x, b[4]! - y, b[5]! - z) - b[6]!
       let i = this.first[k]!
       for (let c = 0; c < classes; c++) {
@@ -214,7 +231,7 @@ export class BridgeSteel {
           starts[q + 1]!++
         }
       }
-    })
+    }
     let solids = 0
     for (let q = 0; q < STEPS * 2; q++) {
       starts[q + 1]! += starts[q]!

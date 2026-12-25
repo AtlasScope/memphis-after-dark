@@ -117,6 +117,10 @@ void main() {
     vec2 c = vec2(vUv.y / 2.8 + 0.37 * floor(vUv.x / 0.15), vUv.x / 0.15);
     s.rough = 0.8;
     s.albedo *= 1.0 + fine * (0.34 * (hash12(floor(c)) - 0.5) - 0.5 * smoothstep(0.43, 0.49, abs(fract(c.y) - 0.5))) + 0.2 * (fbm(vec2(vUv.x * 20.0, vUv.y * 1.2)) - 0.5);
+  } else if (mat == 42) {
+    // The flag: thin cloth with the light behind it.
+    s.rough = 0.9; s.translucency = 0.8;
+    s.albedo *= 0.94 + 0.12 * fine * vnoise(vUv * 160.0);
   } else if (mat == 41) {
     // Driftwood: bleached on top, dark as far as the water reaches, split along the grain.
     float fibre = mix(0.47, fbm(vec2(vUv.x * 24.0, vUv.y * 1.5)), mid);

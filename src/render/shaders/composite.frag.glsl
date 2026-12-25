@@ -66,6 +66,7 @@ void main() {
     vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w)));
     c = clamp(c + (c * 4.0 - n - s - e - w) * uSharpen, lo, hi);
   }
+  c = mix(vec3(0.0), min(c, vec3(4096.0)), greaterThanEqual(c, vec3(0.0)));
   c = mix(c, texture(tBloom, vUv).rgb, uBloom);
   vec2 q = vUv - 0.5;
   c *= 1.0 - uVignette * smoothstep(0.2, 0.95, dot(q, q) * 2.2);

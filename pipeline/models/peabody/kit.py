@@ -24,6 +24,7 @@ from mesh_format import CONCRETE, GLASS, LAMP, MATTE, METAL, PAINT, STONE, WITH_
 ZERO = 56.092  # NAVD88 height of the scene's zero, the river gauge
 SITES = {r["id"]: r for r in json.loads((HERE / "sites.json").read_text())}
 FOOT = -1.5  # walls start this far below the ground so that no gap shows on a slope
+CHANNELLED = ROCKFACED = 1024.0  # what uv.y or uv.x is raised by to mark channelled or rock-faced stone, see solid.frag.glsl
 
 # Colours, sRGB: what the material reflects. The renderer supplies light and shade.
 LIMESTONE = (186, 179, 163)
@@ -69,7 +70,8 @@ class Site:
         self.frame = Frame(self.row["e"], self.row["n"], self.row["turn"])
         self.places, self.plans = [], []
         self.stalls = []  # rows of parking on open decks
-        self.guests = []  # small meshes that come and go: (builder, metres within which they show, (first hour, last hour))
+        self.fences = []  # chain link: metres high, corners along the ground in the scene
+        self.guests = []  # meshes that come and go: (builder, metres within which they show, (first hour, last hour) or a programme of light)
 
     def face(self, a, c):
         return Face(self, a, c)
@@ -168,6 +170,7 @@ class Face:
         self.t = (self.c - self.a) / self.n
         self.o = np.array([self.t[1], -self.t[0]])
         self.right = (float(self.t[0]), 0.0, -float(self.t[1]))
+        self.joints = 0.0  # CHANNELLED gives plain stone walls deep level grooves
         self.yaw = float(np.arctan2(-self.t[1], self.t[0]))
         self.normal = np.array([self.o[0], 0.0, -self.o[1]])
 
@@ -197,7 +200,8 @@ class Face:
         s1 = self.n if s1 is None else s1
         if s1 - s0 < 1e-3 or y1 - y0 < 1e-3:
             return self
-        part, uv = 0, [(s0, y0 - FOOT), (s1, y0 - FOOT), (s1, y1 - FOOT), (s0, y1 - FOOT)]
+        part, h0, h1 = 0, y0 - FOOT + self.joints, y1 - FOOT + self.joints
+        uv = [(s0, h0), (s1, h0), (s1, h1), (s0, h1)]
         if win:
             part = b.glazing(**win)
             bay, storey = b.presets[part - 1][:2]
@@ -228,7 +232,7 @@ class Face:
             rings = [np.asarray(r.coords)[:-1] for r in [g.exterior, *g.interiors]]
             f = np.concatenate(rings)
             k = earcut.triangulate_float64(f, np.cumsum([len(r) for r in rings]).astype(np.uint32)).reshape(-1, 3)
-            b.add(self.lay(f, out), np.tile(self.normal, (len(f), 1)), turned(f, k), uv=f - [0, FOOT], **kw)
+            b.add(self.lay(f, out), np.tile(self.normal, (len(f), 1)), turned(f, k), uv=f - [0, FOOT - self.joints], **kw)
             if back is None:
                 continue
             edge = {k: v for k, v in kw.items() if k in ("mat", "ao", "color")} | (side or {})
@@ -377,7 +381,7 @@ class Face:
         return self
 
     def text(self, s, y, words, cap, out=0.05, b=None, **kw):
-        (b or self.d).text(words, self.at(s, y, out), right=self.right, cap=cap, **kw)
+        (b or self.d).text(words, self.at(s, y, out), right=self.right, cap=cap, **lit(kw))
         return self
 
     def awning(self, s0, s1, y, out=1.3, drop=1.1, barrel=True, color=(96, 28, 40), stripes=None, valance=0.2, steps=5, b=None):
@@ -405,12 +409,25 @@ class Face:
         return self
 
 
+def lit(kw):
+    """Letters that glow get the material that keeps their colour by night."""
+    return kw | {"mat": LIGHTBOX} if kw.get("light") and kw.get("mat", PAINT) in (PAINT, METAL, LAMP) else kw
+
+
+def rockfaced(b, color):
+    """Turns everything built so far of stone in this colour into broken ashlar with uneven courses."""
+    for c, uv in zip(b.c, b.uv):
+        if c[0, 3] == STONE and np.allclose(c[:, :3], color):
+            uv[:, 0] += ROCKFACED
+
+
 def letters(b, words, at, right, cap, font, weight=None, spacing=0.0, align="center", depth=0.25, color=(200, 60, 48), side=BLACK,
             light=0.0, prog=WITH_LAMPS, mat=PAINT, tube=None, curve=4, back=False):
     """Letters of a big sign as boxes. tube: neon inside the letter's edge, {"inset", "width", "color", "light"}.
     back: also draws the dark back that shows from behind."""
     import mapbox_earcut as earcut
 
+    mat = lit(dict(light=light, mat=mat))["mat"]
     shapes, width = lettering(words, font, weight, cap, spacing, curve)
     at, right, rise = np.asarray(at, float), np.asarray(right, float) / np.linalg.norm(right), np.array([0, 1.0, 0])
     out = np.cross(right, rise)
@@ -439,7 +456,7 @@ def letters(b, words, at, right, cap, font, weight=None, spacing=0.0, align="cen
             list(sheet(g, 0.0, True, color=side or BLACK, mat=PAINT))
         if tube:
             line = g.buffer(-tube["inset"], join_style="mitre").boundary.buffer(tube["width"] / 2, quad_segs=1, join_style="mitre", mitre_limit=2)
-            list(sheet(line, depth + 0.05, color=tube["color"], light=tube["light"], prog=prog, mat=LAMP))
+            list(sheet(line, depth + 0.05, color=tube["color"], light=tube["light"], prog=prog, mat=LIGHTBOX))
     return width
 
 
@@ -451,7 +468,7 @@ def bent_text(b, words, c, r, middle, y, cap, font, spacing=0.0, gap=0.35, **kw)
     for k, w in zip(words, wide):
         a = np.radians(middle) + (x + w / 2 - total / 2) / r
         if k != " ":
-            b.text(k, up((c[0] + r * np.cos(a), c[1] + r * np.sin(a)), y), right=(-np.sin(a), 0, -np.cos(a)), cap=cap, font=font, **kw)
+            b.text(k, up((c[0] + r * np.cos(a), c[1] + r * np.sin(a)), y), right=(-np.sin(a), 0, -np.cos(a)), cap=cap, font=font, **lit(kw))
         x += w + spacing * cap
     return b
 
@@ -495,7 +512,7 @@ class Stalls:
     """The painted top deck of a car park. The rows are cut out of the deck, so that nothing lies on top of anything else;
     the lines themselves are drawn by the material. S.stalls keeps the rows for those who park cars there."""
 
-    def __init__(self, S, y, lamps=(), high=8.0, lux=45.0, **skin):
+    def __init__(self, S, y, lamps=(), high=8.0, lux=21.0, **skin):
         """y: a height or a function of (u, v). lamps: plan points of masts this high, with so much light right under them.
         skin: colour of the deck."""
         self.S, self.lamps, self.taken = S, np.asarray(lamps, float).reshape(-1, 2), []

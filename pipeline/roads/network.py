@@ -154,7 +154,12 @@ def trims(E, nodes, control, ends, stops):
     for e in E.values():
         e["line"] = shapely.LineString(e["p"])
         e["half"] = (float(at(e["L"], e["length"] / 2)) + float(at(e["R"], e["length"] / 2))) / 2
-    out = {}
+    out, moved = {}, {}
+    by = {e["key"]: i for i, e in E.items()}
+    for (key, end), (s, _, (last, x)) in stops.items():
+        if (key, end) != (last, x) and key in by and last in by:
+            control.move((by[last], x), (by[key], end))
+            moved[(by[key], end)] = s if end == 0 else E[by[key]]["length"] - s
     for n, arms in nodes.items():
         real = [(i, k) for i, k in arms if i in E and drivable(E[i])]
         for i, k in real:
@@ -180,6 +185,8 @@ def trims(E, nodes, control, ends, stops):
             d = [clearance(e, k, E[j], e["half"] * 0.55 if fast else 1.6) for j, m in others if rank(E[j]) >= min(2, rank(e))]
             d = [x for x in d if x is not None]
             z = max(d) if d else min(S, 60.0)
+            if not fast:  # two aisles that run side by side for a while still part at their joint
+                z = min(z, 26.0 if rank(e) < 5 else 40.0)
             s = z + (0.0 if fast else 1.0)
             if (e["key"], k) in ends and not fast:
                 a = ends[(e["key"], k)]
@@ -188,7 +195,14 @@ def trims(E, nodes, control, ends, stops):
             if (e["key"], k) in stops:
                 a = stops[(e["key"], k)][0]
                 s = a if k == 0 else S - a
+            elif s > S - 1.5 and S < 20 and control.ends.get((i, k)) in ("signal", "stop"):
+                back = e["next"][1 - k]
+                if back and back[0] in E and E[back[0]]["length"] > 12 and not any(rank(E[j]) >= 2 for j, m in nodes[e["b" if k == 0 else "a"]] if j in E and (j, m) not in ((i, 1 - k), tuple(back))):
+                    control.move((i, k), tuple(back))
+                    moved[tuple(back)] = max(s - S, 0.5)
             out[(i, k)] = (float(s), float(z))
+    for k, s in moved.items():
+        out[k] = (float(s), out.get(k, (0.0, 0.0))[1])
     # short streets keep at least a little of themselves
     for i, e in E.items():
         a, b = out.get((i, 0), (0.0, 0.0)), out.get((i, 1), (0.0, 0.0))
@@ -335,6 +349,8 @@ def links(E, nodes, L):
                     there = out[arm]
                     if t in (THROUGH, ON):
                         ok = [l for l in here if not l["turn"] or not tagged or l["turn"] & set(SIDES[THROUGH])] or here
+                        if t == ON or len(here) <= len(there) and all(rank(E[j]) < 2 for j, m in arms if (j, m) not in ((i, k), arm)):
+                            ok = here  # arrows speak of the next real junction, not of a joint in the map or of an alley
                         across(E, ok, there, t)
                         continue
                     ok = [l for l in here if l["turn"] & set(SIDES[t])] if tagged else []
@@ -404,11 +420,12 @@ def signals(E, control, L):
     lit = {}
     for (i, end), k in control.ends.items():
         if k == "signal" and i in E:
-            n = E[i]["a"] if end == 0 else E[i]["b"]
-            lit.setdefault(control.group[n], []).append((i, end))
+            lit.setdefault(control.group[control.junction(i, end)], []).append((i, end))
     out, group = [], {}
+    place = {n: q for e in E.values() for n, q in ((e["a"], e["p"][0]), (e["b"], e["p"][-1]))}
+    own = lambda l: "left" in l["turn"] and "through" not in l["turn"] if l["turn"] else (l["edge"], l["end"]) in control.meets and l["links"] and all(t == LEFT for _, t in l["links"])
     for g, arms in sorted(lit.items()):
-        P = np.array([E[i]["p"][0 if end == 0 else -1] for i, end in arms])
+        P = np.array([place[control.junction(i, end)] for i, end in arms])
         turn = np.array([np.degrees(np.arctan2(*(-graph.leaving(E[i], end, 25.0))[::-1])) for i, end in arms])
         order = sorted(range(len(arms)), key=lambda x: -rank(E[arms[x][0]]))
         axes = []  # headings of the streets that share a phase
@@ -430,7 +447,7 @@ def signals(E, control, L):
         phases = []
         for y in range(len(axes)):
             mine = [arms[x] for x in which if which[x] == y]
-            pocket = [(i, end) for i, end in mine if any(l["end"] == end and l["kind"] == DRIVE and l["turn"] and "left" in l["turn"] and "through" not in l["turn"] for l in L_by(L, i))]
+            pocket = [(i, end) for i, end in mine if any(l["end"] == end and l["kind"] == DRIVE and own(l) for l in L_by(L, i))]
             r = max(rank(E[i]) for i, _ in mine)
             if pocket and r >= 6 and len(axes) > 1:
                 phases.append((2 * y + 1, 9 if down else 12, 3.0, 1.0))
@@ -598,7 +615,11 @@ def build(parts):
     trim = trims(E, nodes, control, ends, stops)
     L = LANES = lanes_of(E, trim, control)
     links(E, nodes, L)
-    print(len(L), "lanes", flush=True)
+    lane = {l["id"]: l for l in L}
+    for l in L:  # whoever waits on the piece before the last one already knows that the lane only turns left
+        if (l["edge"], l["end"]) in control.meets:
+            l["links"] = [(j, LEFT if lane[j]["links"] and all(x == LEFT for _, x in lane[j]["links"]) else t) for j, t in l["links"]]
+    print(len(L), "lanes,", len(control.meets), "stop lines before a stub", flush=True)
     lamps, group = signals(E, control, L)
     print(len(lamps), "signals", flush=True)
     R, top = tracks(parts)
@@ -607,7 +628,7 @@ def build(parts):
     write(E, nodes, control, L, lamps, group, R, top, gates, points)
     parking(parts)
     overhead(parts)
-    walks(parts, E, lamps, group)
+    walks(parts, E, lamps, {**group, **{old: group[k] for old, k in control.stubs.items() if k in group}})
     return E, L
 
 

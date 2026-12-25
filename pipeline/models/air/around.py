@@ -36,6 +36,10 @@ def ground(points):
     return out
 
 
+# The control tower carries four steady lamps on its upper railing, as photographs show, not one that flashes.
+CONTROL_TOWER = (7153.9, -10578.2, 101.3)
+
+
 def masts(j):
     """[east, north, height of the ground, height above it, code, what it is]; heights in the scene."""
     rows = []
@@ -43,6 +47,9 @@ def masts(j):
         tall = top - z
         inside = DOWNTOWN[0] < e < DOWNTOWN[2] and DOWNTOWN[1] < n < DOWNTOWN[3]
         if kind == "BRIDGE" or inside or code in "NF" or code in "UL" and tall < 46:
+            continue
+        if math.hypot(e - CONTROL_TOWER[0], n - CONTROL_TOWER[1]) < 30:
+            rows += [[round(CONTROL_TOWER[0] + 4.3 * math.cos(a), 1), round(CONTROL_TOWER[1] + 4.3 * math.sin(a), 1), z, CONTROL_TOWER[2], "R", "navaid"] for a in (0.6, 2.17, 3.74, 5.31)]
             continue
         what = "mast" if kind in ("TOWER", "MET") and tall > 24 else "navaid" if kind == "NAVAID" else "top"
         rows.append([e, n, z, round(tall, 1), "R" if code in "UL" else code, what])

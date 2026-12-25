@@ -46,7 +46,7 @@ def holiday_inn():
     for s in (0.35, f.n * 0.36, f.n * 0.64, f.n - 0.35):
         f.block(s - 0.35, s + 0.35, base - 1, eaves, 0.22, 0.0, "tb", **cream)
     green = (20, 122, 66)
-    f.block(1.7, 5.2, 32.8, 36.2, 0.16, 0.0, b=b, color=green, mat=PAINT, light=0.12, prog=WITH_POWER)
+    f.block(1.7, 5.2, 32.8, 36.2, 0.16, 0.0, b=b, color=green, mat=LIGHTBOX, light=0.12, prog=WITH_POWER)
     f.text(3.45, 33.6, "H", 1.85, 0.17, b=b, font="kaushan-script", depth=0.04, color=(240, 244, 238), mat=PAINT, light=0.5, prog=WITH_POWER)
     f.text(3.75, 31.5, "Holiday", 0.72, 0.06, b=b, font="kaushan-script", depth=0.1, color=green, mat=PAINT, light=0.16, prog=WITH_POWER)
     f.text(3.75, 30.2, "Inn", 0.72, 0.06, b=b, font="kaushan-script", depth=0.1, color=green, mat=PAINT, light=0.16, prog=WITH_POWER)
@@ -384,7 +384,7 @@ def garden_inn():
             g.text(m + 0.9, 24.0, "Garden Inn", 0.78, o + 0.04, b=b, font="lora", weight=700, depth=0.1, color=(240, 240, 236), light=0.4, **sign)
         c = m - 3.5 if g is f else m
         petals = shapely.union_all([shapely.affinity.rotate(shapely.affinity.scale(shapely.Point(c, 25.1 + 0.62).buffer(1.0, quad_segs=5), 0.42, 0.62), a, origin=(c, 25.1)) for a in (45, 135, 225, 315)])
-        g.poly(petals, o + 0.14, o, b=b, color=(216, 54, 78), light=0.3, **sign)
+        g.poly(petals, o + 0.14, o, b=b, color=(216, 54, 78), **lit(sign | {"light": 0.3}))
     # Restaurant under a hung canopy at the corner
     for g, s0, s1, o in ((f, n - 11.4, n + 1.8, 1.3), (w, -0.6, 8.0, 0.0)):
         shopfront(g, max(s0, 0), min(s1, g.n), 0.3, 3.7, 2.8, out=o - 0.1, color=(70, 52, 40), seed=0.55, level=0.05)
@@ -513,11 +513,12 @@ def hampton():
             h.block(0, h.n, y + 0.98, y + 1.06, 0.05, -0.05, "lr", b=d, **pale)
             if j % 2:
                 globe(d, h.at(h.n / 2, y + 2.1, -0.9), 0.09, 2.0)
-    wash = flood(first, 20.4, 0.05, 0.25)
+    wash = lambda p: 0.0055 * np.clip(1.15 - (p[:, 1] - first) / 9.0, 0.06, 1) ** 2  # lamps at the foot, spent by the third balcony
     for a in posts:
         lo, hi = (arc(c, R + 0.12, a + e * width / 2, a + e * width / 2 + 1, 1)[0] for e in (-1, 1))
         g = S.face(lo, hi)
-        g.block(0, g.n, first, 18.1, 0.0, -0.5, "tb", light=wash, **pale)
+        for y0, y1 in ((first, first + 3.0), (first + 3.0, first + 6.5), (first + 6.5, 18.1)):
+            g.block(0, g.n, y0, y1, 0.0, -0.5, "tb", light=wash, **pale)
         for s in (0.2, g.n / 2, g.n - 0.2):  # three slim posts carry the roof
             b.box(g.at(s, 19.45, -0.25), (0.2, 1.9, 0.2), yaw=g.yaw, skip=("+y", "-y"), **pale)
     for p, r in ((e_top, tuple(j0)), (tuple(j1), n_top)):
@@ -529,7 +530,7 @@ def hampton():
         half = [c + r * (np.cos(k) * side + np.sin(k) * axis) for k in np.linspace(0, np.pi, 25)]
         return [c + r * side - 10.2 * axis, *half, c - r * side - 9.0 * axis]
 
-    wall = flood(21.0, 25.0, 0.022, 0.4)
+    wall = flood(21.0, 25.0, 0.0009, 0.8)  # only what its red letters shed on it
     prof = [(R + 0.1, 21.1), (R + 0.1, 23.6), (R + 0.35, 24.1), (R + 1.2, 24.6), (R + 1.2, 24.85)]
     for (r0, y0), (r1, y1) in zip(prof, prof[1:]):
         lo, hi = shoe(r0), shoe(r1)
@@ -636,8 +637,8 @@ def westin():
     # The tan slab is a screen of panels round a sunk roof
     slab_ = [(14.4, -20.2), (23.1, -20.2), (25.9, 18.0), (13.0, 18.0)]
     for i, g in enumerate(S.faces(slab_)):
-        g.plane(7.6, 36.0, light=flood(7.6, 24.0, 0.018, 0.12) if i == 0 else 0.0, **tan)
-        g.block(-0.06, g.n + 0.06, FOOT, 7.6, 0.06, 0.0, "lrb", light=flood(0.0, 9.0, 0.05, 0.1) if i == 0 else 0.0, **buff)
+        g.plane(7.6, 36.0, light=flood(7.6, 24.0, 0.010, 0.12) if i == 0 else 0.0, **tan)
+        g.block(-0.06, g.n + 0.06, FOOT, 7.6, 0.06, 0.0, "lrb", light=flood(0.0, 9.0, 0.018, 0.2) if i == 0 else 0.0, **buff)
         g.rails(np.arange(10.4, 35, 2.86), 0.05, 0.02, b=d, color=(140, 112, 74), mat=CONCRETE)
         for s in (spread(0, g.n, 2, ends=False)[:1] if i in (0, 2) else spread(0, g.n, 9)[1:-1]):
             s = g.n / 2 if i in (0, 2) else s
@@ -673,7 +674,7 @@ def westin():
             g.block(0, g.n, y - 0.1, y + 0.2, 0.14, 0.0, **white)
     blade = [(22.8, -18.4), (23.0, -20.6), (36.0, -21.1), (37.2, -8.4), (24.1, -7.8)]
     solid(b, blade, 33.42, 33.86, bottom=True, top_kw={"color": (196, 196, 194)}, **white)
-    lid(b, grow(ccw(blade), -0.3), 33.41, down=True, light=0.01, prog=WITH_POWER, **white)
+    lid(b, grow(ccw(blade), -0.3), 33.41, down=True, light=0.004, prog=WITH_POWER, **white)
     # Its stone foot with the restaurant, a dark canopy with a green tube along the edge
     foot = [(23.1, -20.6), (31.2, -20.4), (32.0, -8.0)]
     for i, g in enumerate((S.face(foot[0], foot[1]), S.face(foot[1], foot[2]))):
@@ -682,7 +683,7 @@ def westin():
             g.block(s - 0.5, s + 0.5, 4.2, 5.0, 0.03, 0.0, b=d, color=(30, 34, 36), mat=GLASS)
         out = 1.9 if i else 1.5
         g.block(0 if i == 0 else -1.5, g.n, 3.2, 3.62, out, 0.0, "", color=(58, 54, 48), mat=PAINT)
-        g.block(0 if i == 0 else -1.5, g.n, 3.24, 3.33, out + 0.05, out, "b", b=b, color=(60, 255, 120), mat=LAMP, light=2.2)
+        g.block(0 if i == 0 else -1.5, g.n, 3.24, 3.33, out + 0.05, out, "b", b=b, color=(60, 255, 120), mat=LIGHTBOX, light=2.2)
         lid(d, [g.p(0.1, 0.1), g.p(g.n - 0.1, 0.1), g.p(g.n - 0.1, out - 0.1), g.p(0.1, out - 0.1)], 3.19, down=True, color=(200, 255, 214), light=0.05, prog=WITH_LAMPS, ao=1.0)
     # B.B. King side: brick over a stone storey that comes forward under a terrace
     e = S.face((32.0, -8.0), (33.9, 15.8))
@@ -696,7 +697,7 @@ def westin():
     w.moulding([(0, 0), (0.18, 0.05), (0.18, 0.3), (0, 0.35)], 5.4, **buff)
     for s in mids:
         w.awning(s - 2.1, s + 2.1, 3.9, 1.3, 0.8, False, (24, 58, 44))
-        w.block(s - 2.1, s + 2.1, 2.86, 2.93, 1.34, 1.3, b=d, color=(60, 255, 120), mat=LAMP, light=1.6)
+        w.block(s - 2.1, s + 2.1, 2.86, 2.93, 1.34, 1.3, b=d, color=(60, 255, 120), mat=LIGHTBOX, light=1.6)
     for a, c in (((32.0, -7.6), (34.6, -7.6)), ((36.4, 15.4), (33.8, 15.4))):
         S.face(a, c).plane(FOOT, 5.75, **buff)
     lid(b, [(32.0, -7.6), (34.6, -7.6), (36.4, 15.4), (33.8, 15.4)], 5.65, color=(150, 142, 130))

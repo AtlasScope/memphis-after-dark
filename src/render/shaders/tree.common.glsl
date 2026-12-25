@@ -4,6 +4,7 @@
 #include <mad_vertex>
 #define MODELS 20
 #define PATCHES 17  // from this model on a record stands for a piece of forest
+#define PINE 10
 uniform highp usampler2D tTree;
 uniform highp sampler2D tModel;   // first texel: height, radius; then two texels for each picture
 uniform vec2 uWind;
@@ -123,9 +124,14 @@ vec3 keyLight(vec3 p, float clear) {
 vec3 keyOn(Tree t, vec3 p) {
   return keyLight(p, max(t.R * 0.5 + 1.5 - dot(p - t.foot - vec3(0.0, t.H * 0.5, 0.0), uKeyDir), 0.35));
 }
-/** Street lamps, light from the streets around, warm frontage; and in w how open the sky is. */
-vec4 cityLight(vec2 xz) {
+/**
+ * Street lamps, light from the streets around, warm frontage; and in w how much of the sky reaches a point `h` above the
+ * foot of a tree `H` high. The map knows the ground, which the tree itself keeps in the shade. For its crown it counts how
+ * open the country around is, and the higher it stands the less.
+ */
+vec4 cityLight(vec2 xz, float h, float H) {
   vec3 lm = lightMapAt(xz);
-  float on = powerAt(xz) * uExposure / PI;
-  return vec4(lm.r * uLampLevel * on, uLampLevel > 0.0 ? lampsAround(xz) * uLampLevel * 0.34 * on : 0.0, lm.g * uWarmLevel * on, lm.b);
+  vec4 around = lightAround(xz);
+  float on = powerAt(xz) * uExposure / PI, lamps = around.r * 3.3333 + around.g * 8.3333 + around.b * lightSodium * 3.3333;
+  return vec4(lm.r * uLampLevel * on, lamps * uLampLevel * 0.34 * on, lm.g * uWarmLevel * on, skyViewAt(mix(lm.b, max(lm.b, around.a), smoothstep(0.1, 0.45, h / H)), h));
 }

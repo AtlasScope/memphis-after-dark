@@ -118,6 +118,20 @@ describe('supply equals demand', () => {
       expect(s.taken.reduce((x, y) => x + y, 0)).toBeCloseTo(s.city + s.neighbours, 6)
     }
   })
+
+  it('lets power change its voltage only inside a station, never where two lines share a tower', () => {
+    const { nodes, a, b } = file.net
+    const changes = file.branches.filter((q, i) => q.line >= 0 && a[i]! > 0 && b[i]! > 0 && nodes[a[i]!]!.kv !== nodes[b[i]!]!.kv)
+    // One line south of the city has two voltages on the map, one for each half
+    expect(changes.length).toBeLessThanOrEqual(1)
+  })
+
+  it('sends no more through a line than it can take on a hot afternoon, give or take the guessed values', () => {
+    const { mw } = flow.at(HOT)
+    const most = mw.reduce((top, v, i) => Math.max(top, Math.abs(v) / file.net.mw[i]!), 0)
+    expect(most).toBeGreaterThan(0.5)
+    expect(most).toBeLessThan(1.05)
+  })
 })
 
 describe('published figures', () => {

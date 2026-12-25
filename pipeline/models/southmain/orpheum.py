@@ -6,9 +6,9 @@ at a slant of thirteen degrees, so the front is a face of its own from A to B.
 from southmain.kit import *  # noqa: F403
 from southmain.site import landmark
 
-TAN = brick(176, 150, 116)
-CREAM = stone(222, 212, 190)
-GLAZED = {**paint(224, 215, 196), "mat": STONE}
+TAN = brick(160, 139, 110)
+CREAM = stone(206, 197, 178)
+GLAZED = {**paint(210, 202, 184), "mat": STONE}
 RED, GOLD, BULB = paint(176, 32, 38), paint(226, 178, 72), (255, 206, 120)
 ORANGE = (255, 90, 42)
 
@@ -80,6 +80,21 @@ def wing(p, f, s0, s1, windows, shops):
     return g
 
 
+def bill(m, s0, s1, h0, h1, lines):
+    """A board of diodes: the folds of a blue curtain, and lines of words [(text, s, h, cap, wide)...]. Bright enough to be read at noon."""
+    n = max(6, int(round((s1 - s0) / 0.24)))
+    s = np.linspace(s0, s1, n + 1)
+    fold = 0.5 + 0.5 * np.sin(np.arange(n) * 1.9) * np.cos(np.arange(n) * 0.37)
+    c = np.array([(34, 30, 128)]) + fold[:, None] * np.array([(52, 44, 96)])
+    foot = c * (0.72, 0.6, 0.8)
+    mid = h0 + (h1 - h0) * 0.4
+    P = lambda a, b: np.stack([m.at(s[:-1], np.full(n, a), 0.04), m.at(s[1:], np.full(n, a), 0.04), m.at(s[1:], np.full(n, b), 0.04), m.at(s[:-1], np.full(n, b), 0.04)], 1)
+    for a, b, lo, hi in ((h0, mid, foot, c), (mid, h1, c, c * (0.86, 0.8, 0.94))):
+        quads(m.b, P(a, b), color=np.stack([lo, lo, hi, hi], 1).reshape(-1, 3), mat=LIGHTBOX, light=0.5, prog=WITH_POWER)
+    for words, x, h, cap, wide in lines:
+        m.text(words, x, h, cap, 0.045, "barlow-condensed", weight=600, wide=wide, color=(250, 244, 226), light=5.0, prog=WITH_POWER, depth=0.0, curve=2)
+
+
 def marquee(p, f, s0, s1):
     """Red box with a rim of bulbs and pictures in diodes on three sides, a fan of feathers on top, a coffered soffit."""
     out, lo, hi = 4.35, 3.95, 6.55
@@ -93,18 +108,20 @@ def marquee(p, f, s0, s1):
         m.run([(0, 0), (0.08, 0.03), (0.08, 0.12), (0, 0.15)], hi - 0.1, caps=False, **RED)
         r0, r1 = (0.55, L - 0.55) if k == 0 else (0.45, L - 0.45)
         m.blocks([(r0, r1, lo + 0.62, hi - 0.42)], 0.03, faces="f", **BLACK)
-        m.wall(r0 + 0.1, r1 - 0.1, lo + 0.72, hi - 0.52, 0.04, color=(120, 110, 210), mat=SCREEN, light=0.32, prog=WITH_POWER)
+        x0, x1, y0, y1 = r0 + 0.1, r1 - 0.1, lo + 0.72, hi - 0.52
+        bill(m, x0, x1, y0, y1, [("LIVE ON STAGE", x0 + (x1 - x0) * 0.33, y0 + 0.31, 0.74, 6.0), ("ORPHEUM THEATRE", x0 + (x1 - x0) * 0.79, y0 + 0.78, 0.3, 3.6), ("203 SOUTH MAIN", x0 + (x1 - x0) * 0.79, y0 + 0.28, 0.3, 3.6)] if k == 0
+             else [("LIVE ON", (x0 + x1) / 2, y0 + 0.76, 0.36, 2.6), ("STAGE", (x0 + x1) / 2, y0 + 0.24, 0.36, 2.6)])
         frame_of_brick(m, r0 - 0.2, r1 + 0.2, lo + 0.42, hi - 0.22, 0.17, 0.05, fine=False, **GOLD)
         S, H = np.arange(r0 - 0.1, r1 + 0.12, 0.21), np.arange(lo + 0.6, hi - 0.35, 0.21)
         pts = [(s, h) for h in (lo + 0.5, hi - 0.3) for s in S] + [(s, h) for s in (r0 - 0.115, r1 + 0.115) for h in H]
-        bulbs(m, pts, 0.042, BULB, 7.0, out=0.06)
+        bulbs(m, pts, 0.042, BULB, 3.0, out=0.06)
         rear_ = Face(p.b, p.d, m.plan(L, -0.4), m.plan(0, -0.4))
         rear_.wall(0, L, 5.1, hi, **paint(90, 40, 40))
     m = faces[0]
     ring = [a, e, g, c]
     lid(p.b, ring, 5.12, color=(120, 116, 110))
     # Soffit: cream coffers with a bulb in each.
-    quads(p.b, [[up(a, lo + 0.04), up(c, lo + 0.04), up(g, lo + 0.04), up(e, lo + 0.04)]], color=(224, 216, 198), mat=PAINT, ao=0.75, light=0.02, prog=WITH_POWER)
+    quads(p.b, [[up(a, lo + 0.04), up(c, lo + 0.04), up(g, lo + 0.04), up(e, lo + 0.04)]], color=(224, 216, 198), mat=PAINT, ao=0.75, light=0.005, prog=WITH_POWER)
     for s in np.arange(s0 + 0.5, s1, 1.02):
         p.d.beam(up(f.plan(s, 0.05), lo), up(f.plan(s, out - 0.05), lo), 0.08, 0.1, color=(206, 196, 176), mat=PAINT)
     for o in np.arange(0.35, out, 0.96):
@@ -115,19 +132,19 @@ def marquee(p, f, s0, s1):
     x = np.linspace(-1, 1, 41)
     top = y + 0.28 + 1.05 * np.exp(-(np.abs(x) / 0.62) ** 2.6) + 0.42 * np.exp(-(x / 0.2) ** 2) + 0.16 * np.exp(-((np.abs(x) - 0.86) / 0.09) ** 2)
     outline = poly([(c - 5.0, y), (c + 5.0, y), *zip(c + 5.0 * x[::-1], top[::-1])])
-    m.sheet(outline, 0.02, -0.12, **RED)
+    m.sheet(outline, 0.02, -0.12, light=0.0004, prog=WITH_POWER, **RED)
     Face(p.b, p.d, m.plan(L, -0.12), m.plan(0, -0.12)).sheet(poly([(L - s, h) for s, h in outline.exterior.coords[:-1]]), 0.0, **paint(110, 34, 36))
     inner = outline.buffer(-0.1)
     feathers = [fan(c, y - 0.35, 0.9, 1.85, 0.30 * np.pi, 0.70 * np.pi, 9)] + [fan(c + i * 1.55, y - 1.2, 1.2, 2.45, *(((0.12, 0.5) if i > 0 else (0.5, 0.88)) * np.array(np.pi)), 9) for i in (-1, 1)] + [fan(c + i * 3.9, y - 0.5, 0.4, 0.98, 0.12 * np.pi, 0.88 * np.pi, 7) for i in (-1, 1)]
     shield = shapely.affinity.scale(shapely.Point(c, y + 0.52).buffer(1.0, quad_segs=8), 1.55, 0.46)
     gold = shapely.union_all(feathers).intersection(inner).difference(shield.buffer(0.09))
-    m.sheet(gold, 0.05, **GOLD)
+    m.sheet(gold, 0.05, light=0.0012, prog=WITH_POWER, **GOLD)
     m.sheet(shield, 0.1, 0.0, **paint(150, 24, 32))
     m.sheet(shield.difference(shield.buffer(-0.06)), 0.13, fine=True, **GOLD)
-    m.text("Orpheum", c, y + 0.36, 0.44, 0.115, "yellowtail", fine=True, curve=3, color=(240, 194, 74), mat=PAINT, depth=0.05, light=0.25, prog=WITH_POWER)
+    m.text("Orpheum", c, y + 0.36, 0.44, 0.115, "yellowtail", fine=True, curve=3, color=(240, 194, 74), mat=PAINT, depth=0.05, light=0.01, prog=WITH_POWER)
     neon(m, "Orpheum", c, y + 0.36, 0.44, (255, 206, 96), 3.0, "yellowtail", out=0.18, tube=0.02)
     e_ = outline.buffer(-0.07).exterior
-    bulbs(m, [e_.interpolate(d).coords[0] for d in np.arange(0.1, e_.length, 0.24) if e_.interpolate(d).y > y + 0.12], 0.036, BULB, 6.0, out=0.03)
+    bulbs(m, [e_.interpolate(d).coords[0] for d in np.arange(0.1, e_.length, 0.24) if e_.interpolate(d).y > y + 0.12], 0.036, BULB, 3.0, out=0.03)
     for k in (1, 2):  # small peaks over both ends
         n = faces[k]
         t = poly([(0.5, hi), (n.L - 0.5, hi), (n.L - 0.8, hi + 0.35), (n.L / 2 + 0.5, hi + 0.75), (n.L / 2, hi + 1.15), (n.L / 2 - 0.5, hi + 0.75), (0.8, hi + 0.35)])
@@ -156,9 +173,9 @@ def corner_sign(p, at, turn):
     for i in (-1, 1):  # both sides of the box
         a, c = at - i * d * w / 2 + i * -n * thick / 2, at + i * d * w / 2 + i * -n * thick / 2
         f = Face(p.b, p.d, a, c)
-        f.sheet(shapely.affinity.translate(outline, w / 2, 0), 0.0, -thick / 2, side=BLACK, **paint(226, 67, 30))
-        f.sheet(shapely.affinity.translate(inner, w / 2, 0), 0.015, **red)
-        bulbs(f, [(x + w / 2, y) for x, y in ring], 0.05, BULB, 8.0, out=0.0)
+        f.sheet(shapely.affinity.translate(outline, w / 2, 0), 0.0, -thick / 2, side=BLACK, light=0.0008, prog=WITH_POWER, **paint(226, 67, 30))
+        f.sheet(shapely.affinity.translate(inner, w / 2, 0), 0.015, light=0.0004, prog=WITH_POWER, **red)
+        bulbs(f, [(x + w / 2, y) for x, y in ring], 0.05, BULB, 3.0, out=0.0)
         for k, ch in enumerate(words):
             h = y1 - 2.3 - step * (k + 1) + 0.24
             f.text(ch, w / 2, h, step - 0.42, 0.02, "alfa-slab-one", color=(232, 222, 200), mat=PAINT, depth=0.07, side=(150, 60, 40), light=0.12, prog=WITH_POWER, curve=2)
@@ -208,7 +225,7 @@ def orpheum(p):
     # The middle: three arches under a frieze and a parapet of balusters.
     g = f.sub(c0, c1, 0.35)
     W = g.L
-    for a, c, turn in ((g.plan(0, -0.35), g.plan(0), 0), (g.plan(W), g.plan(W, -0.35), 1)):
+    for a, c in ((g.plan(0, -0.35), g.plan(0)), (g.plan(W), g.plan(W, -0.35))):
         p.face(a, c).wall(0, 0.35, -1.5, 9.98, **TAN)
     C = [W / 2 + k * 3.72 for k in (-1, 0, 1)]
     r = 1.12
@@ -271,10 +288,10 @@ def orpheum(p):
     glass(booth, m - bw, m + bw, y + 1.05, y + 2.35, 0.0, 3, 1, (62, 58, 52), use=SHOP, shop=True)
     booth.blocks([(m - bw - 0.08, m + bw + 0.08, y + 2.35, y + 2.6)], 0.08, -0.85, faces="flrtb", **paint(150, 120, 60))
     quads(p.b, [[g.at(1.35, y + 0.02, 0.0), g.at(W - 1.35, y + 0.02, 0.0), g.at(W - 1.35, y + 0.02, -1.6), g.at(1.35, y + 0.02, -1.6)]], color=(120, 92, 80), mat=STONE, ao=0.6)
-    quads(p.b, [[g.at(1.35, 3.98, -1.6), g.at(W - 1.35, 3.98, -1.6), g.at(W - 1.35, 3.98, 0.0), g.at(1.35, 3.98, 0.0)]], color=(216, 206, 184), ao=0.6, light=0.03, prog=WITH_POWER)
+    quads(p.b, [[g.at(1.35, 3.98, -1.6), g.at(W - 1.35, 3.98, -1.6), g.at(W - 1.35, 3.98, 0.0), g.at(1.35, 3.98, 0.0)]], color=(216, 206, 184), ao=0.6, light=0.005, prog=WITH_POWER)
     board = g.sub(0, W, 0.05)  # amber letter board under the soffit
     board.blocks([(1.2, W - 1.2, 3.05, 3.95)], 0.12, 0.0, faces="flrtb", **RED)
-    board.wall(1.32, W - 1.32, 3.17, 3.83, 0.13, color=(236, 186, 96), mat=PAINT, light=0.3, prog=WITH_POWER)
+    board.wall(1.32, W - 1.32, 3.17, 3.83, 0.13, color=(236, 186, 96), mat=PAINT, light=0.02, prog=WITH_POWER)
     for h in (3.24, 3.73):
         board.blocks([(1.32, W - 1.32, h, h + 0.03)], 0.145, 0.13, faces="ftb", fine=True, **BLACK)
     board.text("ENTERTAINING SINCE 1928", W / 2, 3.35, 0.3, 0.135, "archivo-black", fine=True, color=(24, 22, 20), mat=PAINT, depth=0.01, wide=6.4)
@@ -282,7 +299,7 @@ def orpheum(p):
         q = g.sub(0, W, 0.02)
         q.blocks([(s - 0.5, s + 0.5, y + 0.6, y + 2.7)], 0.1, faces="flrtb", **BLACK)
         q.sheet(shapely.affinity.scale(shapely.Point(s, y + 2.7).buffer(0.42, quad_segs=5).intersection(box(s - 1, y + 2.7, s + 1, y + 4)), 1, 0.8, origin=(s, y + 2.7)), 0.1, 0.0, fine=True, **BLACK)
-        q.wall(s - 0.4, s + 0.4, y + 0.7, y + 2.6, 0.11, fine=True, color=(54, 50, 60), mat=PAINT, light=0.04, prog=WITH_POWER)
+        q.wall(s - 0.4, s + 0.4, y + 0.7, y + 2.6, 0.11, fine=True, color=(54, 50, 60), mat=PAINT, light=0.0008, prog=WITH_POWER)
         q.text("ORPHEUM", s, y + 1.85, 0.13, 0.115, "limelight", fine=True, color=(226, 206, 150), mat=PAINT, depth=0.004, wide=0.66)
         q.text("MEMPHIS", s, y + 1.62, 0.09, 0.115, "limelight", fine=True, color=(226, 206, 150), mat=PAINT, depth=0.004, wide=0.6)
     marquee(p, f, c0 + 0.1, c1 - 0.1)
@@ -373,7 +390,7 @@ def orpheum(p):
     for u, v, w_, d_, y, t in ((-38, 6, 4.0, 2.4, 9.5, 11.2), (-37, -8, 3.0, 2.2, 9.5, 11.0), (-20, 13.5, 2.6, 2.0, 22.2, 23.9), (-21, -9, 3.0, 2.2, 22.2, 23.8), (30.0, 16.5, 2.4, 1.8, 9.1, 10.5), (29.0, -10.5, 2.6, 2.0, 9.05, 10.6)):
         unit(p, u, v, w_, d_, y, t)
 
-    at, d = corner_sign(p, (49.75, 20.3), 0.0)
+    corner_sign(p, (49.75, 20.3), 0.0)
     for v, y0, y1 in ((17.4, 10.0, 14.6), (20.0, 10.0, 16.4)):  # struts from the roof
         p.b.beam(up((41.5, v), y0 - 0.2), up((49.0, 20.3), y1), 0.24, 0.24, **IRON)
     # Floodlight on the front: fittings stand on the marquee and shine up.
@@ -398,7 +415,7 @@ def halloran(p):
     main, side = sweep_of((0.6, 0.6), (28.2, 6.2), 2.1, 7), sweep_of((37.0, 16.8), (36.2, 39.0), 1.7, 6)
     corner = [(28.2, 6.2), (30.2, 10.6), (33.4, 13.4), (37.0, 16.8)]
     ring = [*main, *corner[1:-1], *side, (29.4, 65.6), (1.0, 66.4)]
-    glass_ = dict(bay=1.5, storey=1.72, w=1.46, h=1.68, recess=0.0, bar=0.04, frame=(196, 206, 204), glass=(38, 92, 92), mirror=0.75, blinds=0.0, use=CIVIC, level=0.55)
+    glass_ = dict(bay=1.5, storey=1.72, w=1.46, h=1.68, recess=0.0, bar=0.04, frame=(196, 206, 204), glass=(38, 92, 92), mirror=0.75, blinds=0.0, use=CIVIC, level=0.012)
     bands = (0.35, 3.75, 5.3, 6.0, 8.9)
     for line in (main, side):
         for a, c in zip(line, line[1:]):
@@ -410,7 +427,7 @@ def halloran(p):
     # Entrance bay: clear glass two floors high behind a small canopy.
     for a, c in zip(corner, corner[1:]):
         f = p.face(a, c)
-        clear = glass_ | dict(mirror=0.25, glass=(40, 60, 60), level=0.8)
+        clear = glass_ | dict(mirror=0.25, glass=(40, 60, 60), level=0.02)
         f.win(0, f.L, 3.3, 9.6, 3, max(2, int(f.L / 1.6)), clear, color=(206, 208, 206), mat=PAINT)
         f.wall(0, f.L, 9.6, top, **white)
         y = f.low(f.L / 2)
@@ -418,11 +435,10 @@ def halloran(p):
         f.win(0, f.L, y + 0.05, 3.3, 1, max(2, int(f.L / 1.6)), clear | dict(shop=True), color=(206, 208, 206), mat=PAINT)
     f = p.face(corner[1], corner[2])
     canopy(f, -1.2, f.L + 1.2, 3.35, 2.2, 0.32, look=white, under=(214, 214, 210), lamps=6)
-    f.text("HALLORAN CENTRE", f.L / 2, 3.86, 0.4, 2.12, "josefin-sans", weight=600, fine=True, color=(66, 70, 72), mat=METAL, depth=0.06, wide=5.6, light=0.06, prog=WITH_LAMPS)
+    f.text("HALLORAN CENTRE", f.L / 2, 3.86, 0.4, 2.12, "josefin-sans", weight=600, fine=True, color=(66, 70, 72), mat=METAL, depth=0.06, wide=5.6, light=0.006, prog=WITH_LAMPS)
     f.text("FOR PERFORMING ARTS & EDUCATION", f.L / 2, 3.43, 0.15, 2.22, "josefin-sans", fine=True, color=(66, 70, 72), mat=METAL, depth=0.02, wide=5.6)
     f.text("225", f.L / 2, 2.62, 0.26, 0.05, "josefin-sans", fine=True, color=(220, 220, 216), mat=PAINT, depth=0.02)
     # The other sides are precast panels with narrow windows.
-    n = len(side) + len(main) + 1
     r = np.array(ring)
     for a, c in ((side[-1], ring[-2]), (ring[-2], ring[-1]), (ring[-1], main[0])):
         f = p.face(a, c)

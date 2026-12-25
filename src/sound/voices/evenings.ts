@@ -44,7 +44,9 @@ export function gatherings(ms: number, event: City['levers']['event']): Gatherin
   const out: Gathering[] = []
   // The lights burn before the first pitch and after the last; people come later and leave sooner.
   if (ballpark > 0.5 && (p.hour > 18 || p.minute > 35)) out.push({ at: [1003, -232], up: 20, level: 66, lively: 0.16, indoors: false })
-  if (stadium > 0.5 && p.hour < 22) out.push({ at: [7530, -2649], up: 40, level: 74, lively: 0.3, indoors: false })
+  // The bowl in January is lit three hours before it kicks off at half past six; until then people only find their seats.
+  const waiting = p.month === 1 && p.hour * 60 + p.minute < 1110
+  if (stadium > 0.5 && p.hour < 22 && !(waiting && p.hour < 17)) out.push({ at: [7530, -2649], up: 40, level: waiting ? 68 : 74, lively: waiting ? 0.05 : 0.3, indoors: false })
   // Past midnight it is still the evening before.
   const late = p.hour < 5
   const start = tipOff(late ? localParts(ms - 6 * 3600000) : p, event)

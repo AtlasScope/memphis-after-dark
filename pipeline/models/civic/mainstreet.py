@@ -31,30 +31,31 @@ def county(m, f):
         P = lambda s, d=0.0: np.asarray(a, float) + t * s - o * d
         # Half a window at either corner, whole ones between: the pattern is moved by half a bay.
         wall(m, P(pitch / 2, deep), P(length - pitch / 2, deep), foot, head, part=part["long" if long else "short"], cols=n - 1, rows=rows, **stone)
-        for s in (deep, length - pitch / 2):
-            wall(m, P(s, deep), P(s + pitch / 2 - (0 if s > deep else deep), deep), foot, head, part=part["long" if long else "short"], cols=1, rows=rows, **stone)
+        turn = 0.42 if long else 0.72  # the glass of the next side
+        for s0, s1 in ((turn, pitch / 2), (length - pitch / 2, length - turn)):
+            wall(m, P(s0, deep), P(s1, deep), foot, head, part=part["long" if long else "short"], cols=1, rows=rows, **stone)
         # Sills and heads stand forward between the fins and make the squares.
         for r in range(rows + 1):
             y = foot + storey * r
             lo, hi = (y - 0.62 if r else y - 0.3), (y + 0.56 if r < rows else y + 0.3)
             rails(m, P(0.0), P(length), [lo], hi - lo, -0.3 if long else -0.24, back=deep, ends=False, **stone)
-        wall(m, P(0, deep), P(length, deep), head, 45.0, color=(30, 31, 33), mat=METAL)
+        wall(m, P(turn, deep), P(length - turn, deep), head, 45.0, color=(30, 31, 33), mat=METAL)
         for y in np.arange(head + 0.9, 44.95, 0.34):
             rails(f, P(0), P(length), [y], 0.06, -deep + 0.12, back=deep, ends=False, color=(66, 68, 70), mat=METAL)
         wall(m, a, c, 45.0, 48.65, **stone)
         soffit(m, [tuple(P(0)), tuple(P(length)), tuple(P(length, deep)), tuple(P(0, deep))], 45.0, color=CAST)
         at = [pitch * (k + 0.5) for k in range(n)]
-        ribs(m, a, c, at, DECK - 1.5, 45.0, 0.4, 0.0, back=deep, top=False, **stone)
+        ribs(m, a, c, at, DECK - 1.5, 45.0, 0.4, 0.0, back=deep, top=False, free=(DECK - 1.5, foot - 0.3), **stone)
         # Two thin ridges carry every fin on up the blank attic.
         ribs(m, a, c, [s + d for s in at for d in (-0.13, 0.13)], 45.0, 46.7, 0.13, 0.1, **stone)
-        ribs(m, a, c, [0.22, length - 0.22], DECK - 1.5, 45.0, 0.44, -0.02, back=deep, top=False, **stone)
+        ribs(m, a, c, [0.22, length - 0.22], DECK - 1.5, 45.0, 0.44, -0.02, back=deep, top=False, free=(DECK - 1.5, 45.0), **stone)
         ribs(f, a, c, at, DECK, 45.0, 0.05, 0.012, color=(150, 148, 142), mat=CONCRETE, top=False)
     core = rect(11.6, -33.9, 27.4, 28.4)
     soffit(m, grow(COUNTY, -0.4), foot - 0.3, [core], color=(188, 186, 180))
     lobby = m.glazing(bay=2.8, storey=5.1, w=2.66, h=4.6, lift=-0.1, recess=0.08, mull=(1.4, 2.3), bar=0.045, frame=(70, 70, 70), glass=(26, 34, 36), blinds=0.1, use=CIVIC, shop=True, level=0.02, cool=0.0, seed=0.35)
     walls(m, core, FOOT, DECK, color=CAST, mat=CONCRETE)
     walls(m, core, DECK, foot - 0.3, part=lobby, color=CAST, mat=CONCRETE, ao=0.7)
-    pit = rect(9.7, -27.0, 19.1, -13.2)
+    pit = rect(9.76, -27.0, 19.1, -13.2)
     roof(m, COUNTY, 48.2, 0.45, 0.35, color=(226, 224, 217), wall_color=CAST, mat=CONCRETE, holes=[pit])
     r = ccw(pit)
     for p, q in zip(r, np.roll(r, -1, 0)):
@@ -83,6 +84,7 @@ def police(m, f):
     bay = 2.93
     two = m.glazing(bay=bay, w=2.46, mull=(1.23, 0), seed=0.43, **common)
     one = m.glazing(bay=bay / 2, w=1.2, seed=0.45, **common)
+    last = m.glazing(bay=0.82, w=0.6, seed=0.49, **common)
     behind = 0.5 + 0.42  # glass lies this far behind the belts
     for i in range(4):
         a, c = side(POLICE, i)
@@ -92,32 +94,33 @@ def police(m, f):
         for s0, s1, count in ((0.0, near, 1), (near + 1.05, n - near - 1.05, 5), (n - near, n, 1)):
             pad = (s1 - s0 - (count + 1) * bay) / 2
             q = s0 + pad
+            first, final = s0 == 0.0, s1 == n  # at a corner the glass of two sides meets behind a square post
             for rows, mid in groups:
                 hi, lo = mid + storey / 2, mid - storey * (rows - 0.5)
-                wall(m, P(q, behind), P(q + bay / 2, behind), lo, hi, part=one, cols=1, rows=rows, **stone)
+                wall(m, P(behind if first else q, behind), P(q + bay / 2, behind), lo, hi, part=last if first else one, cols=1, rows=rows, **stone)
                 wall(m, P(q + bay / 2, behind), P(q + bay / 2 + bay * count, behind), lo, hi, part=two, cols=count, rows=rows, **stone)
-                wall(m, P(q + bay / 2 + bay * count, behind), P(q + bay * (count + 1), behind), lo, hi, part=one, cols=1, rows=rows, **stone)
+                wall(m, P(q + bay / 2 + bay * count, behind), P(n - behind if final else q + bay * (count + 1), behind), lo, hi, part=last if final else one, cols=1, rows=rows, **stone)
                 # Spandrels between the floors of a group; the row right under a belt runs through without fins.
                 for r in range(1, rows):
                     y = mid - storey * (r - 0.5)
-                    rails(m, P(s0), P(s1), [y - 0.55], 1.1, -0.62, back=behind, ends=False, **stone)
-                first = 0 if rows == 3 else 1
+                    rails(m, P(0.62 if first else s0), P(n - 0.62 if final else s1), [y - 0.55], 1.1, -0.62, back=behind, ends=False, **stone)
+                cut = 0 if rows == 3 else 1
                 fins = [q + bay * (k + 0.5) for k in range(count + 1)]
-                ribs(m, a, c, fins, mid - storey * (rows - 1) - 1.14, mid + 1.14 - storey * first + (1.2 if first == 0 else 0.0), 0.42, -0.5, back=behind, top=bool(first), **stone)
-            for edge in (s0 + pad / 2, s1 - pad / 2):
-                ribs(m, a, c, [edge], base, 51.0, pad + 0.02, -0.5, back=behind, top=False, **stone)
+                ribs(m, a, c, fins, mid - storey * (rows - 1) - 1.14, mid + 1.14 - storey * cut + (0.0 if cut else 1.2), 0.42, -0.5, back=behind, top=bool(cut), **stone)
+            edges = ([] if first else [s0 + pad / 2]) + ([] if final else [s1 - pad / 2])
+            ribs(m, a, c, edges, base, 51.0, pad + 0.02, -0.5, back=behind, top=False, **stone)
         # Belts, the shadow band below the cap and the cap.
         belts = [(groups[k][1] - storey * (groups[k][0] - 1) - 1.14, groups[k + 1][1] + 1.14) for k in range(2)] + [(groups[2][1] - storey * 3 - 1.14, base)]
         for hi, lo in belts:
             rails(m, a, c, [lo], hi - lo, 0.0, back=behind, **stone)
-        rails(m, a, c, [top + 1.14], 1.1, -0.62, back=behind, ends=False, **stone)
+        rails(m, P(0.62), P(n - 0.62), [top + 1.14], 1.1, -0.62, back=behind, ends=False, **stone)
         wall(m, P(behind, behind), P(n - behind, behind), top + 2.2, 53.0, color=(26, 28, 34), mat=METAL)
         wall(m, a, c, 53.0, 57.95, **stone)
         for y in np.arange(top + 2.5, 52.9, 0.42):
             rails(f, P(0.6), P(n - 0.6), [y], 0.07, -0.78, back=behind, ends=False, color=(58, 62, 70), mat=METAL)
-        ribs(m, a, c, [near + 0.525, n - near - 0.525], DECK - 1.6, 56.6, 1.05, 1.62, back=behind, **stone)
+        ribs(m, a, c, [near + 0.525, n - near - 0.525], DECK - 1.6, 56.6, 1.05, 1.62, back=behind, free=(DECK - 1.6, base), **stone)
         ribs(f, a, c, [near + 0.525, n - near - 0.525], base, 56.6, 0.06, 1.635, back=0, color=(150, 146, 138), mat=CONCRETE, top=False)
-    soffit(m, grow(POLICE, -0.05), 53.0, [grow(POLICE, -behind)], color=PALE)
+    soffit(m, POLICE, 53.0, [grow(POLICE, -behind)], color=PALE)
     # The tall open base: a glazed hall set well back, corner columns.
     core = grow(POLICE, -3.4)
     soffit(m, POLICE, base, [core], color=(176, 172, 164))
@@ -128,8 +131,10 @@ def police(m, f):
         for v in (-9.0, 23.0):
             du, dv = (0.5 if u < -20 else -1.6), (0.5 if v < 0 else -1.6)
             blk(m, u + du, u + du + 1.1, v + dv, v + dv + 1.1, FOOT, base, skip="tb", **stone)
+            du, dv = (0.5 if u < -20 else -0.94), (0.5 if v < 0 else -0.94)
+            blk(m, u + du, u + du + 0.44, v + dv, v + dv + 0.44, base, 51.0, **stone)
     # A pit at the north edge holds the cooling tower with its one great fan.
-    pit = rect(-28.0, 15.7, -15.3, 22.3)
+    pit = rect(-28.0, 15.7, -15.3, 22.0)
     roof(m, POLICE, 56.25, 1.7, 0.4, color=(224, 222, 216), wall_color=PALE, mat=CONCRETE, holes=[pit])
     r = ccw(pit)
     for x, y in zip(r, np.roll(r, -1, 0)):

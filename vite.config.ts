@@ -1,12 +1,17 @@
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, renameSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync, readFile, readFileSync, renameSync, stat } from 'node:fs'
+import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
+
+const TYPES: Record<string, string> = { '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp' }
 
 /**
  * The city's data files keep their names from build to build, so the folder they are published in carries a fingerprint
  * of what is inside. Browsers may then keep every file for good, and a new version never mixes with an old one.
+ *
+ * In development the folder is read from the disk each time: the pipeline writes new files into it while the server runs,
+ * and Vite only knows those that were there when it started.
  */
 function fingerprintData(folder = 'public/data'): Plugin {
   let out = 'dist'
@@ -27,6 +32,23 @@ function fingerprintData(folder = 'public/data'): Plugin {
     },
     closeBundle() {
       if (name !== 'data') renameSync(join(out, 'data'), join(out, name))
+    },
+    configureServer(server) {
+      const root = resolve(folder)
+      server.middlewares.use('/data', (req, res) => {
+        const path = join(root, decodeURIComponent((req.url ?? '').split('?')[0] ?? ''))
+        const missing = () => void res.writeHead(404).end()
+        if (!path.startsWith(root + sep)) return missing()
+        stat(path, (none, info) => {
+          if (none || !info.isFile()) return missing()
+          const tag = `W/"${info.size}-${info.mtimeMs}"`
+          if (req.headers['if-none-match'] === tag) return void res.writeHead(304).end()
+          readFile(path, (error, bytes) => {
+            if (error) return missing()
+            res.writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream', 'Content-Length': bytes.length, ETag: tag, 'Cache-Control': 'no-cache' }).end(bytes)
+          })
+        })
+      })
     },
   }
 }

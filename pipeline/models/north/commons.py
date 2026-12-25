@@ -1,19 +1,21 @@
 """Harbor Town's common ground: the three brick crossings over the ponds, and the gazebo beside the River Hall.
 
-The crossings are built onto the decks of the street model, whose line and heights plans.json repeats; the real ones,
-measured in the lidar of 2017 and the aerial picture of June 2025, are kept beside them ("measured"): they are three to
-six metres wider and lie two to three metres to one side. Pillars and railing follow a photograph of one of them.
+The crossings are built onto the decks of the street model, read from its published data (plans.json repeats them for a
+build without it), and their ends meet its pavements. The real ones, measured in the lidar of 2017 and the aerial picture of June 2025, are kept there as
+"measured": they are three to six metres wider and lie two to three metres to one side. Pillars and railing follow a photograph of one of them.
 """
 import numpy as np
 import shapely
 
 from kit import *  # noqa: F403
+from streets import deck, joint
 
 LIMESTONE = {"color": (204, 196, 182), "mat": STONE}
 WALK = {"color": (214, 206, 192), "mat": CONCRETE}
 KERB = {"color": (190, 184, 172), "mat": CONCRETE}
-PAVING = {"color": (168, 104, 88), "mat": BRICK}
+PAVING = {"color": (160, 106, 92), "mat": BRICK}
 PATIO = {"color": (206, 184, 158), "mat": CONCRETE}
+IRON = {"color": (38, 42, 42), "mat": PAINT}
 # The terrace beside the gazebo, its ways to the car park and its hedges, read from the aerial picture. It stands still on
 # the ground there; the gazebo's roof leans two metres to the west in it, so that one was placed by the lidar.
 TERRACE = [(409.6, 1817.6), (413.2, 1818.2), (415.7, 1816.1), (417.5, 1812.9), (419.6, 1808.6), (421.8, 1804.3), (423.4, 1800.4), (422.6, 1798.9), (421.1, 1799.1), (417.9, 1796.2), (416.4, 1797.1), (415.0, 1800.0), (413.6, 1803.2), (411.8, 1805.7), (408.2, 1805.6), (407.7, 1807.1), (409.6, 1808.6), (409.3, 1810.4), (408.0, 1813.2), (408.2, 1816.1)]
@@ -51,25 +53,55 @@ def pillar(b, f, F, u, v, y, size=0.48, tall=1.2):
         plate(f, g, face.at(u if side in "sn" else v, y + foot + 0.09, 0.016), face.right, color=(96, 94, 88), mat=PAINT)
 
 
+def cover(level, over):
+    """Height of the paving across one end of a deck, by metres inwards: up over the kerb that the streets draw there, and down again."""
+    if not len(over):
+        return np.array([0.0]), lambda s: -1e3
+    u = np.arange(-0.45, over[:, 0].max() + 0.4, 0.3)
+    top = [over[np.abs(over[:, 0] - k) < 0.31, 1].max(initial=-1e3) + 0.03 for k in u]
+    u, top = np.array([(k, t) for k, t in zip(u, top) if t > 0]).T
+    x, y = np.r_[-1.0, u, u[-1] + 1.5], np.r_[level + 0.01, top, top[-1] - 0.2]
+    return x, lambda s: float(np.interp(s, x, y, left=-1e3, right=-1e3))
+
+
 def crossing(S, c):
     """One crossing on the deck of the street model: brick, walks behind a kerb, a low wall with pillars and railing."""
-    a, z = np.array(c["from"]), np.array(c["to"])
+    a, z, half, height = deck(c["from"], c["to"]) or (np.array(c["from"]), np.array(c["to"]), c["half"], c["height"])
     long_ = float(np.hypot(*(z - a)))
-    F = S.frame(*a, float(np.degrees(np.arctan2(*(z - a)[::-1]))))
-    s_, h_ = np.array(c["height"]).T
-    h = lambda s: float(np.interp(s, s_, h_))
-    b, f = S.on(min(h_))
-    cuts = np.unique(np.concatenate([s_[s_ < long_], [long_]]))
-    kerb, (inner, outer) = c["kerb"], c["wall"]
-    top = RISE + 0.24
-    rows = [(0, 0.05, kerb, 0.05, PAVING), (kerb, -0.1, kerb, RISE, KERB), (kerb, RISE, inner, RISE, WALK), (inner, RISE, inner, top, KERB), (inner, top, outer, top, KERB), (outer, top, outer, -1.05, KERB), (outer, -1.05, outer - 2.2, -1.05, dict(KERB, color=(92, 90, 84)))]
+    d = (z - a) / long_
+    F = S.frame(*a, float(np.degrees(np.arctan2(d[1], d[0]))))
+    s_, h_ = np.array(height).T
+    # Decks and pavements are published one after the other and may differ in height for a while. The pavement is right.
+    ends = [joint(a, d, half), joint(z, -d, half)]
+    lean = [k - e if k is not None and abs(k - e) < 0.8 else 0.0 for (k, _), e in zip(ends, (h_[0], h_[-1]))]
+    h = lambda s: float(np.interp(s, s_, h_) + np.interp(s, (0, long_), lean))
+    (x0, up0), (x1, up1) = (cover(k, over) for k, over in ends)
+    b, f = S.on(min(h(s) for s in s_))
+    kerb, inner, outer = half - 1.6, half - 0.22, half + 0.46  # the wall hides the barrier that the streets draw outside the deck
+    wall = RISE + 0.24
+
+    def at(s):
+        """Heights of the edges in one cross section."""
+        base, top = h(s) if -0.01 < s < long_ + 0.01 else -1e3, max(up0(s), up1(long_ - s))
+        road, walk = max(base + 0.05, top), max(base + RISE, top)
+        return {"road": road, "foot": road - 0.15, "walk": walk, "skirt": walk - 0.4, "wall": base + wall, "slab": base - 1.05}
+
+    cuts = np.unique(np.round(np.concatenate([s_[s_ < long_], [long_], x0, long_ - x1]), 2))
+    paved = [(0, "road", kerb, "road", PAVING), (kerb, "walk", inner, "walk", WALK)]
+    whole = [*paved, (kerb, "foot", kerb, "walk", KERB), (inner, "walk", inner, "wall", KERB), (inner, "wall", outer, "wall", KERB), (outer, "wall", outer, "slab", KERB), (outer, "slab", outer - 2.2, "slab", dict(KERB, color=(92, 90, 84)))]
+    for s0, s1 in zip(cuts, cuts[1:]):
+        if s1 - s0 < 0.02:
+            continue
+        on = s0 > -0.01 and s1 < long_ + 0.01
+        y0, y1 = at(s0), at(s1)
+        for side in (-1, 1):
+            for o0, k0, o1, k1, look in whole if on else [*paved, (inner, "walk", inner, "skirt", KERB)]:
+                q = [F.at(s0, side * o0, y0[k0]), F.at(s1, side * o0, y1[k0]), F.at(s1, side * o1, y1[k1]), F.at(s0, side * o1, y0[k1])]
+                b.flat(q if side > 0 else q[::-1], [(0, 1, 2, 3)], **(look if on or look is not PAVING else WALK))  # a concrete band leads in
     for side in (-1, 1):
-        for s0, s1 in zip(cuts, cuts[1:]):
-            for o0, y0, o1, y1, look in rows:
-                q = [F.at(s0, side * o0, h(s0) + y0), F.at(s1, side * o0, h(s1) + y0), F.at(s1, side * o1, h(s1) + y1), F.at(s0, side * o1, h(s0) + y1)]
-                b.flat(q if side > 0 else q[::-1], [(0, 1, 2, 3)], **look)
         for s, order in ((0.0, 1), (long_, -1)):  # end faces
-            q = [F.at(s, side * o, h(s) + y) for o, y in ((kerb, -0.4), (kerb, RISE), (inner, RISE), (inner, top), (outer, top), (outer, -1.05), (inner, -1.05))]
+            y = at(s)
+            q = [F.at(s, side * o, k) for o, k in ((kerb, y["foot"] - 0.3), (kerb, y["walk"]), (inner, y["walk"]), (inner, y["wall"]), (outer, y["wall"]), (outer, y["slab"]), (inner, y["slab"]))]
             b.flat(q[:: order * side], [(0, 1, 2, 3, 4, 5, 6)], **KERB)
         o, rail = side * (outer - 0.28), side * (inner + 0.12)
         n = max(1, round(long_ / c["pillars"]))
@@ -85,7 +117,8 @@ def crossing(S, c):
                 b.beam(p + (0, y, 0), q + (0, y, 0), t, t, caps=False, **IRON)
             bars(f, p, q, 0.36, 0.93)
     ring = [F(0, -outer), F(long_, -outer), F(long_, outer), F(0, outer)]
-    S.places.append({"id": c["id"], "name": c["name"], "detail": c["detail"], "basis": "reconstructed", "ring": [(e + S.origin[0], n + S.origin[1]) for e, n in ccw(ring)], "base": min(h_), "top": max(h_) + 1.6})
+    tall = [h(s) for s in s_]
+    S.places.append({"id": c["id"], "name": c["name"], "detail": c["detail"], "basis": "reconstructed", "ring": [(e + S.origin[0], n + S.origin[1]) for e, n in ccw(ring)], "base": min(tall), "top": max(tall) + 1.6})
 
 
 def bars(f, p, q, h0, h1, step=0.115):
@@ -109,7 +142,7 @@ def gazebo(S):
         long_ = length(line)
         for s in np.arange(0.2, long_, 1.35 * r):
             p, _ = along(line, s)
-            bush(S.fine, S.local([p])[0], float(top([p])[0]) - 0.08, r * rng.uniform(0.9, 1.12), rng, sides=7, tone=(60, 78, 44), tall=1.6)
+            bush(S.fine, S.local([p])[0], float(top([p])[0]) - 0.08, r * rng.uniform(0.9, 1.12), rng, sides=7, tone=(58, 73, 44), tall=1.6)
     b, f = S.on(g)
     F = S.frame(412.2, 1814.4, 0.0)
     y = lambda k: g + k
@@ -146,7 +179,7 @@ def gazebo(S):
                 f.beam(a + (0, y(h), 0), z + (0, y(h), 0), 0.05, 0.05, caps=False, **post_)
             bars(f, a + (0, g, 0), z + (0, g, 0), 0.36, 1.0)
     f.box(F.at(0, 0, y(2.9)), (0.3, 0.12, 0.3), color=(255, 218, 164), mat=LAMP, light=1.2, prog=WITH_LAMPS)
-    S.places.append({"id": "mi-gazebo", "name": "Gazebo", "detail": "Six-sided shelter with picnic tables, beside the River Hall of Harbor Town.", "basis": "reconstructed", "ring": [(x + S.origin[0], n + S.origin[1]) for x, n in ccw(p)], "base": g, "top": g + 5.7})
+    S.place("mi-gazebo", "Gazebo", "Six-sided shelter with picnic tables, beside the River Hall of Harbor Town.", p, g, g + 5.7)
     for e, n, turn in ((411.2, 1809.9, 60), (415.4, 1812.4, -30), (416.6, 1809.0, 35), (412.8, 1807.0, -25), (419.0, 1804.5, 15), (415.0, 1802.2, 80), (421.0, 1800.3, 50), (417.0, 1798.1, -10)):
         picnic(f, S.frame(e, n, turn), float(top([(e, n)])[0]) + 0.05)
 

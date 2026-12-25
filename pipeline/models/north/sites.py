@@ -48,21 +48,29 @@ def cabin(b, f, p, y, heading, stories=1, color=(232, 232, 226)):
     front(b, [*r, r[0]], y - 0.4, y + 0.5, color=(120, 120, 116))
 
 
-def heap(b, p, y, r, h, color=CLAY, seed=1):
-    """Pile of dug soil."""
+def heap(b, p, y, r, h, color=CLAY, seed=1, sides=11, rows=4):
+    """Pile of dug soil: a blunt cone with an uneven foot, gullies down its flanks and a soft skin."""
     rng = np.random.default_rng(seed)
-    n = 12
-    rings = []
-    for k, (s, z) in enumerate(((1.0, 0.0), (0.72, 0.45), (0.4, 0.82), (0.12, 1.0))):
-        a = np.linspace(0, 2 * np.pi, n, endpoint=False)
-        q = r * s * (1 + 0.16 * rng.uniform(-1, 1, n))
-        rings.append(np.stack([p[0] + q * np.cos(a) * 1.25, np.full(n, y - 0.15 + h * z) + (0.08 * h * rng.uniform(-1, 1, n) if 0 < k < 3 else 0), -(p[1] + q * np.sin(a))], 1))
-    v = np.concatenate(rings)
-    for k in range(3):
-        for i in range(n):
-            j = (i + 1) % n
-            b.flat(v, [(k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i)], color=color)
-    b.flat(v, [tuple(3 * n + i for i in range(n))], color=color)
+    a = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    s = np.linspace(1, 0, rows + 1)[:-1, None]
+    k = np.arange(1, 5)[:, None]
+    wave = np.sum(np.sin(k * a + rng.uniform(0, 2 * np.pi, (4, 1))) * rng.uniform(0.4, 1.0, (4, 1)) / k**0.7, 0)
+    q = r * s * (1 + 0.13 * wave + rng.normal(0, 0.035, (rows, sides)))
+    z = h * (1 - np.sqrt((s**2 + 0.05) / 1.05)) / 0.782 * (1 + 0.1 * wave) + 0.05 * h * rng.normal(size=(rows, sides)) * (s < 1)
+    v = np.stack([p[0] + 1.2 * q * np.cos(a), y - 0.15 + z, -(p[1] + q * np.sin(a))], -1).reshape(-1, 3)
+    v = np.vstack([v, up(p, y - 0.15 + h)])
+    i, j = np.meshgrid(np.arange(rows - 1), np.arange(sides), indexing="ij")
+    at = lambda i, j: (i * sides + j % sides).ravel()
+    last, top = (rows - 1) * sides, rows * sides
+    tri = np.concatenate([
+        np.stack([at(i, j), at(i, j + 1), at(i + 1, j + 1)], 1), np.stack([at(i, j), at(i + 1, j + 1), at(i + 1, j)], 1),
+        [(last + n, last + (n + 1) % sides, top) for n in range(sides)]])
+    face = np.cross(v[tri[:, 1]] - v[tri[:, 0]], v[tri[:, 2]] - v[tri[:, 0]])
+    nrm = np.zeros_like(v)
+    for c in range(3):
+        np.add.at(nrm, tri[:, c], face)
+    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
+    b.add(v, nrm, tri, color=np.clip(np.asarray(color) * rng.uniform(0.88, 1.1, (len(v), 1)), 0, 255), mat=MATTE)
 
 
 def tower_site(S, T):
@@ -73,9 +81,9 @@ def tower_site(S, T):
     S.on(g)
     site = S.local([(1866, 1094), (1884, 1062), (1935, 1046), (1966, 1037), (1988, 1080), (2003, 1140), (1990, 1161), (1938, 1168), (1880, 1166), (1862, 1122)])
     clay = Drawn.under(site, S.origin)
-    carpet(b, site, clay, S.origin, color=CLAY)
+    carpet(b, site, clay, S.origin, lift=0.1, color=CLAY)
     dug = [A(*p) for p in ((-42, -30), (30, -30), (30, 26), (-6, 26), (-6, 36), (-42, 36))]
-    carpet(b, dug, clay, S.origin, lift=0.11, color=(146, 104, 70))
+    carpet(b, dug, clay, S.origin, lift=0.16, color=(146, 104, 70))
     floor = float(np.max(T([np.add(A(*p), S.origin) for p in ((-37, -25), (25, -25), (25, 21), (-37, 21), (-6, 0))]))) - 0.5
     # A low bank of dug clay follows the edge of the excavation; the ground of the scene cannot be opened here.
     r = np.asarray(dug + dug[:1])
@@ -83,7 +91,7 @@ def tower_site(S, T):
         d = r[k + 1] - r[k]
         for i in range(int(np.hypot(*d) / 9.0)):
             p = r[k] + d * (i + 0.5) / int(np.hypot(*d) / 9.0)
-            heap(b, p, float(T([p + S.origin])[0]) + 0.1, 4.6, 0.9 + 0.5 * ((i * 7 + k * 3) % 4) / 3, color=(160, 114, 76), seed=100 + 17 * k + i)
+            heap(f, p, float(T([p + S.origin])[0]) + 0.1, 4.6, 0.9 + 0.5 * ((i * 7 + k * 3) % 4) / 3, color=(160, 114, 76), seed=100 + 17 * k + i)
     # Foundation mat with the darker field where the steel already lies, and stubs of columns.
     mat_ = A.rect(-37, -25, 25, 21)
     b.prism(shapely.Polygon(ccw(mat_)), floor, floor + 1.4, color=RAW, mat=CONCRETE)
@@ -122,7 +130,7 @@ def tower_site(S, T):
         cabin(b, f, p, float(T([np.add(p, S.origin)])[0]) + 0.14, np.radians(-12), stories=2 if k < 3 else 1)
     for e, n, r, h, s in ((1958, 1060, 8, 3.0, 4), (1972, 1078, 6, 2.2, 5), (1884, 1152, 5, 1.8, 6)):
         p = o(e, n)
-        heap(b, p, float(T([(e, n)])[0]) + 0.1, r, h, seed=s)
+        heap(b, p, float(T([(e, n)])[0]) + 0.1, r, h, seed=s, sides=22, rows=7)
     for e, n, a in ((1950, 1068, 0.8), (1890, 1144, 2.4), (1946, 1150, 4.0)):
         digger(f, o(e, n), float(T([(e, n)])[0]) + 0.16, a)
     for e, n, a in ((1874, 1112, 1.9), (1902, 1158, 3.4), (1964, 1152, 4.4), (1968, 1072, 5.6), (1908, 1062, 0.2)):
@@ -138,7 +146,7 @@ def tower_site(S, T):
             v = [up(p, y0), up(q, y1), up(q, y1 + 1.9), up(p, y0 + 1.9)]
             b.flat(v, [(0, 1, 2, 3), (3, 2, 1, 0)], color=(28, 74, 62) if n % 9 else (168, 34, 40), mat=PAINT)
             n += 1
-    S.place("sj-arc2", "Advanced Research Center II, building site", "A 16-storey laboratory, 85 metres tall, is due to open here in 2029. On 20 December 2026 satellites still saw only foundations.", site, g, g + 55)
+    S.place("sj-arc2", "Advanced Research Center II, building site", "A 16-story laboratory, about 280 feet tall, is due to open here in 2029. On December 20, 2026 satellites still saw only foundations.", site, g, g + 55)
 
 
 def garage4(S, T):
@@ -166,12 +174,15 @@ def garage4(S, T):
 
 
 def plant_yard(S, T):
-    """Open yard beside the data center: four blue chiller modules on a concrete pad, two dark water tanks, generators."""
+    """Open yard beside the data center: four blue chiller modules on a concrete pad, two dark tanks, generators.
+
+    The survey of 2017 has the western tank; the other one looks the same in the picture of 2025.
+    """
     b, f = S.main, S.fine
     A = S.frame(2095.5, 904.6, -50.2)
     g = float(np.median(T([(2070, 885), (2085, 890), (2095, 905), (2110, 900)])))
     S.on(g)
-    pad = S.local([(2056, 898), (2089, 924), (2101, 921), (2115, 906), (2089, 884), (2077, 872), (2062, 873)])
+    pad = S.local([(2053.2, 894.6), (2057.2, 899.5), (2064.5, 905.0), (2086.6, 923.6), (2102.4, 918.0), (2112.8, 903.8), (2106.4, 898.6), (2098.2, 890.8), (2088.8, 881.9), (2081.5, 877.2), (2068.8, 871.8)])
     carpet(b, pad, Drawn(), S.origin, rim=(196, 192, 182), color=(196, 192, 182), mat=MATTE)
     blue = (84, 112, 146)
     for k in range(4):
@@ -183,19 +194,25 @@ def plant_yard(S, T):
             f.lathe([(0.85, 0.0), (0.85, 0.35), (0.7, 0.35), (0.65, 0.05), (0.0, 0.05)], center=A.at(-7.0 + 3.5 * i, v, g + 3.9), sides=12, color=(60, 66, 72), mat=PAINT)
         b.tube([A.at(-9.0, v, g + 1.2), A.at(-11.0, v, g + 1.2)], 0.25, sides=8, color=(190, 192, 190), mat=PAINT)
     b.tube([A.at(-11.0, -10.0, g + 1.2), A.at(-11.0, 10.0, g + 1.2)], 0.3, sides=8, color=(190, 192, 190), mat=PAINT)
-    for e, n in ((2103.5, 925.4), (2114.0, 922.4)):
-        c = up(S.local([(e, n)])[0], g)
-        b.lathe([(5.9, -0.6), (5.9, 7.6), (5.7, 7.7), (0.0, 8.5)], center=c, sides=36, smooth=True, color=(58, 70, 80), mat=PAINT)
-        for h in (2.4, 5.0, 7.55):
-            f.lathe([(5.9, h), (5.98, h), (5.98, h + 0.12), (5.9, h + 0.12)], center=c, sides=36, color=(78, 90, 98), mat=PAINT)
-        f.lathe([(0.0, 8.45), (0.5, 8.45), (0.5, 8.8), (0.0, 8.8)], center=c, sides=10, color=(120, 126, 128), mat=PAINT)
+    for e, n in ((2103.65, 925.45), (2114.35, 922.3)):
+        c = up(S.local([(e, n)])[0], level(71.23))
+        b.lathe([(5.25, -0.6), (5.25, 0.15), (4.7, 0.15)], center=c, sides=36, color=(188, 184, 176), mat=CONCRETE)
+        b.lathe([(4.72, 0.0), (4.72, 9.75), (4.6, 9.86), (0.0, 10.2)], center=c, sides=36, smooth=True, color=(58, 70, 80), mat=PAINT)
+        for h in (2.4, 4.85, 7.3, 9.68):
+            f.lathe([(4.72, h), (4.8, h), (4.8, h + 0.12), (4.72, h + 0.12)], center=c, sides=36, color=(78, 90, 98), mat=PAINT)
+        f.lathe([(0.0, 10.15), (0.45, 10.15), (0.45, 10.5), (0.0, 10.5)], center=c, sides=10, color=(200, 204, 204), mat=PAINT)
+        rail = [np.array((c[0] + 4.95 * np.cos(a), c[1], c[2] - 4.95 * np.sin(a))) for a in (-1.94, -1.85)]
+        for p in rail:  # a ladder on the side of the yard
+            f.beam(p + (0, 0.2, 0), p + (0, 10.7, 0), 0.05, 0.05, caps=False, color=(150, 154, 156), mat=METAL)
+        for h in np.arange(0.5, 10.5, 0.33):
+            f.beam(rail[0] + (0, h, 0), rail[1] + (0, h, 0), 0.03, 0.03, caps=False, color=(150, 154, 156), mat=METAL)
     B = S.frame(2112, 948, -16)
     for v, n in ((5.2, 13.0), (-0.6, 13.0), (-9.6, 16.0)):
         r = B.rect(-n / 2 - 1, v - 1.7, n / 2 - 1, v + 1.7)
         front(b, [*ccw(r), ccw(r)[0]], g - 0.2, g + 3.6, color=(98, 108, 108), mat=CORRUGATED)
         lid(b, r, g + 3.6, color=(92, 104, 104), mat=PAINT)
         f.box(B.at(n / 2 - 3.4, v, g + 4.0), (3.0, 0.8, 2.6), yaw=B.heading, color=(70, 78, 80), mat=PAINT)
-    S.place("sj-yard", "St. Jude plant yard", "Chillers, generators and two water tanks beside the data center, set up after 2017.", pad, g, g + 9)
+    S.place("sj-yard", "St. Jude plant yard", "Chillers, generators and two round tanks beside the data center. Only one of the tanks stood here in 2017.", pad, g, g + 10.2)
 
 
 def chicken(S, T):
@@ -206,7 +223,7 @@ def chicken(S, T):
     lot = S.local([(1968, 1212), (1966, 1290), (1974, 1296), (2012, 1287), (2026, 1276), (2030, 1250), (2026, 1218), (2020, 1211)])
     walk = [F(*p) for p in ((-16.6, -9.6), (16.0, -9.6), (16.0, 5.6), (-16.6, 5.6))]
     floor = Drawn.under(lot, S.origin)
-    carpet(b, lot, floor, S.origin, holes=[walk], color=(112, 111, 109), mat=MATTE)
+    carpet(b, lot, floor, S.origin, lift=0.09, holes=[walk], color=(112, 111, 109), mat=MATTE)
     carpet(b, walk, floor, S.origin, lift=0.17, rim=(190, 186, 176), color=(190, 186, 176), mat=MATTE)
     for u0, v0, u1, v1 in ((-26.5, -49.0, 26.5, -46.4), (-27.5, -39.0, -25.0, -14.0), (-20.0, -29.5, 14.0, -26.6), (25.5, -38.0, 28.5, 12.0), (-24.0, 15.5, 22.0, 18.0), (-26.0, -8.0, -21.5, 10.0)):
         bed = [F(*p) for p in rounded([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], dict.fromkeys(range(4), 1.1))]
@@ -245,7 +262,7 @@ def chicken(S, T):
         f.beam(a, c, 0.1, 0.012, color=(226, 224, 214))
     for u, v in ((-20, -34), (24, -34), (24, 10), (-22, 14)):
         lights(f, F(u, v), g, h=7.2)
-    S.place("chicken-uptown", "Chick-fil-A Uptown", "Restaurant with two drive-through lanes, opened on 25 September 2025.", q, g, g + 7)
+    S.place("chicken-uptown", "Chick-fil-A Uptown", "Restaurant with two drive-through lanes, opened on September 25, 2025.", q, g, g + 7)
 
 
 def build(S):

@@ -311,7 +311,7 @@ def garden(p, f, coat, rnd):
 def modern(p, r):
     """The white house of three flat-roofed boxes, newer than the survey."""
     u0, v0, u1, v1 = r["parts"][0]["at"]
-    white, dark = stucco(212, 211, 206), paint(46, 48, 52)
+    white = stucco(212, 211, 206)
     boxes_ = [((u0 + 2.5, v0 + 0.3, u1 - 6, v1 - 0.3), 9.6, 3), ((u1 - 6, v0 + 0.3, u1 - 0.4, v1 - 0.3), 6.4, 2), ((u0 + 0.3, v0 + 0.9, u0 + 2.5, v1 - 0.9), 3.4, 1)]
     for q, h, n in boxes_:
         for i, f in enumerate(p.faces(q)):

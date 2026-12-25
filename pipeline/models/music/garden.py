@@ -288,8 +288,8 @@ def racquetball(S):
     b, d = S.main, S.fine
     S.on(Z + 2.4)
     dry = dict(color=(178, 170, 152), mat=MATTE)
-    R = S.frame(3418.6, -11041.0, -1.0)
-    ring = R.rect(0, 0, 20.2, 9.6)
+    R = S.frame(3421.8, -11041.2, -0.5)
+    ring = R.rect(0, 0, 20.8, 9.8)
     base = Z + 2.6
     top = 7.3
     for i, f in enumerate(S.faces(ring, base)):
@@ -299,19 +299,18 @@ def racquetball(S):
             f.pane(1.2, 3.2, 0.05, 2.35, 0.03, (2, 1), bar=0.08, frame=(60, 48, 40), glass=(26, 28, 30), shop=True, use=CIVIC, level=0.015, cool=0.0)
             for s in (6.0, 8.6, 15.5):
                 f.pane(s, s + 1.2, 3.7, 5.0, 0.03, (2, 1), **SASH)
-            f.awning(12.8, 17.6, 2.7, 1.5, 0.5, (140, 40, 36), 0.25)
+            f.awning(9.0, 13.6, 2.7, 1.5, 0.5, (140, 40, 36), 0.25)
         if i == 2:
             for s in (4.0, 9.0):
                 f.pane(s, s + 1.2, 3.7, 5.0, 0.03, (2, 1), **SASH)
     deck(b, ring, base + 6.45, base + top, 0.3, dict(color=(190, 184, 174)), dry, dict(color=(130, 116, 96), mat=PAINT))
-    for u, v, w, h, t in ((7.0, 6.6, 1.6, 1.1, 1.0), (12.2, 5.6, 2.0, 1.5, 1.2), (8.6, 2.6, 1.8, 1.0, 0.8)):
+    for u, v, w, h, t in ((6.0, 6.4, 1.5, 1.6, 1.0), (10.9, 4.6, 3.0, 2.7, 0.9), (6.0, 2.2, 2.5, 3.1, 0.8)):
         prism(b, R.rect(u, v, u + w, v + h), base + 6.45, base + 6.45 + t, color=(150, 150, 146), mat=PAINT)
-    prism(b, R.rect(20.2, 0.9, 23.6, 8.7), base - 4.0, base + 2.6, **dry)
     # Covered way from the walk to its door.
-    W = S.frame(3402.4, -11039.7, 0.6)
+    W = S.frame(3403.6, -11039.9, 0.4)
     y = Z + 6.0
-    prism(b, W.rect(0, 0, 15.6, 1.9), y - 0.22, y, bottom=True, **(WHITE | dict(color=(204, 202, 196))))
-    for u in np.linspace(0.3, 15.3, 6):
+    prism(b, W.rect(0, 0, 15.4, 1.9), y - 0.22, y, bottom=True, **(WHITE | dict(color=(204, 202, 196))))
+    for u in np.linspace(0.3, 15.1, 6):
         for v in (0.12, 1.78):
             post(b, W(u, v), Z + 2.6, y - 0.2, 0.05, 6, **WHITE)
     S.place("graceland-racquetball", "Racquetball building", "Elvis Presley had this court with a lounge and dressing rooms built in 1975. Later it showed the awards given to him.", ring, Z - 1.0, base + top)

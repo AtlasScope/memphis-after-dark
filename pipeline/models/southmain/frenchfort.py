@@ -164,6 +164,7 @@ def stucco_(r, g, b):
 def pole(p, u, v, y, tall):
     """Twin lamp over a parking deck."""
     p.d.beam((u, y, -v), (u, y + tall, -v), 0.12, 0.12, up=(1, 0, 0), **BLACKRAIL)
+    p.lamp("ledWarm", 700, (u, y + tall - 0.1, -v))
     for s in (-1, 1):
         p.d.box((u + s * 0.7, y + tall, -v), (0.9, 0.12, 0.35), 0.0, **BLACKRAIL)
         p.d.box((u + s * 0.8, y + tall - 0.08, -v), (0.6, 0.04, 0.26), 0.0, color=(255, 236, 206), mat=LAMP, light=7.0, prog=WITH_LAMPS)
@@ -360,21 +361,21 @@ def front_steps(p):
 
 
 def annex(p):
-    """Laundry with a red metal roof and the free-standing chimney of the boiler house."""
+    """Hall with a low hipped roof of red metal, a lower storey all round it, and the free-standing chimney of the boiler house."""
     red, wall = dict(color=(104, 52, 44), mat=CORRUGATED), brick(150, 118, 104)
-    lo, hi = (26.0, 2.2, 31.2, 22.4), (31.2, 1.4, 38.6, 22.6)
-    for q, h, st in ((hi, 8.0, 2), (lo, 4.3, 1)):
-        for i, f in enumerate(p.faces(q)):
-            if q is lo and i == 1:
-                continue
-            f.wall(0, f.L, -1.8, 0.5, **wall)
-            f.win(0, f.L, 0.5, h, st, max(1, int(round(f.L / 3.6))), SIXSIX | dict(h=1.7), **wall)
-    hip(p.b, rect(*hi), 8.0, 1.8, 0.4, **red)
-    p.b.flat([up((25.5, 1.8), 4.2), up((31.2, 1.8), 5.4), up((31.2, 22.8), 5.4), up((25.5, 22.8), 4.2)], [(0, 1, 2, 3)], **red)
+    lo, hi = (25.3, -2.0, 37.2, 23.1), (28.0, 0.6, 35.3, 21.9)
+    for f in p.faces(lo):
+        f.wall(0, f.L, -1.8, 0.5, **wall)
+        f.win(0, f.L, 0.5, 4.7, 1, max(1, int(round(f.L / 3.6))), SIXSIX | dict(h=2.0), **wall)
+        f.wall(0, f.L, 4.7, 5.15, **wall)
+    roof(p.b, rect(*lo), 4.95, 5.15, 0.3, (96, 84, 80), wall)
+    for f in p.faces(hi):
+        f.win(0, f.L, 5.0, 9.0, 1, max(1, int(round(f.L / 3.6))), SIXSIX | dict(h=1.7), **wall)
+    hip(p.b, rect(*hi), 9.0, 1.15, 0.35, **red)
     u, v = p.local(-1224.5, -2359.0)
     y = p.low(u, v)
     cone(p.b, (u, v), [(1.15, y - 1.5), (1.05, y + 6.0), (0.85, y + 29.0), (1.0, y + 29.2), (1.0, y + 30.0), (0.7, y + 30.0)], 8, **brick(104, 66, 54))
-    p.clear(rect(26.0, 1.4, 38.6, 22.6))
+    p.clear(rect(*lo))
 
 
 # The Church of the River -----------------------------------------------------------------------------------------------
@@ -450,26 +451,33 @@ def church_on_river(p):
 
 
 # The Metal Museum's houses ---------------------------------------------------------------------------------------------
+def c_v(f, s):
+    return f.plan(s)[1]
+
+
 @landmark("metal_museum_bluff", "south")
 def metal_museum_bluff(p):
     """Houses of the old hospital grounds under tall trees. The museum left them for Overton Park in autumn 2026."""
     white, green = boards_(206, 204, 194), dict(color=(74, 116, 98), mat=CORRUGATED)
     # Axes: u east, v north, zero at the main house.
-    f, right, back, left = p.faces((-7.6, -9.0, 7.6, 9.0))
-    for q in (f, right, back, left):
+    u0, v0, u1, v1, eaves = -6.6, -9.6, 7.0, 9.6, 7.8
+    for q in p.faces((u0, v0, u1, v1)):
         q.wall(0, q.L, -1.5, 0.6, **brick(120, 82, 68))
-        q.win(0, q.L, 0.6, 7.2, 2, max(3, int(round(q.L / 3.1))), SIXSIX | dict(storey=3.3, h=1.8), **white)
-    hip(p.b, rect(-7.6, -9.0, 7.6, 9.0), 7.2, 2.3, 0.7, **green)
-    # Front to the garden on the west: pilasters, pediment, fan light.
-    left.blocks([(s - 0.25, s + 0.25, 0.4, 7.0) for s in (4.6, 7.2, 10.8, 13.4)], 0.22, faces="flr", **paint(212, 210, 202))
-    left.blocks([(4.2, 13.8, 6.7, 7.2)], 0.5, faces="flrtb", **paint(212, 210, 202))
-    left.b.flat([left.at(4.0, 7.2, 0.45), left.at(14.0, 7.2, 0.45), left.at(9.0, 9.3, 0.45)], [(0, 1, 2)], **paint(212, 210, 202))
-    quads(p.b, [[left.at(3.9, 7.15, 0.6), left.at(9.0, 9.45, 0.6), left.at(9.0, 9.45, -4.5), left.at(3.9, 7.15, 0.0)], [left.at(9.0, 9.45, 0.6), left.at(14.1, 7.15, 0.6), left.at(14.1, 7.15, 0.0), left.at(9.0, 9.45, -4.5)]], **green)
-    left.sheet(shapely.affinity.scale(shapely.Point(9.0, 7.7).buffer(1.0, 8), 1.0, 0.75).intersection(box(7.5, 7.7, 10.5, 9.0)), 0.5, 0.46, color=NIGHT, mat=GLASS)
-    door(left, 8.3, 9.7, 0.6, 3.0, 0.06, (212, 210, 202))
-    gall = p.faces((-6.4, -12.6, 6.4, -9.0))[0]
-    gall.blocks([(s - 0.12, s + 0.12, -0.6, 6.4) for s in np.linspace(0.15, gall.L - 0.15, 5)], 0.0, -0.24, faces="flr", **paint(212, 210, 202))
-    gall.blocks([(0, gall.L, 3.2, 3.5), (0, gall.L, 6.3, 6.7)], 0.05, -3.6, faces="flrtb", **paint(212, 210, 202))
+        q.win(0, q.L, 0.6, eaves, 2, max(3, int(round(q.L / 3.1))), SIXSIX | dict(storey=3.6, h=1.9), **white)
+    hip(p.b, rect(u0, v0, u1, v1), eaves, 2.85, 0.5, **green)
+    # Portico of two storeys on the west, its gable running back into the roof.
+    pale = paint(212, 210, 202)
+    left = p.face((-9.0, 7.0), (-9.0, -3.2))
+    L, c = left.L, left.L / 2
+    left.blocks([(s - 0.19, s + 0.19, 0.45, 7.3) for s in (0.3, L / 3, 2 * L / 3, L - 0.3)], 0.0, -0.38, faces="flrb", **pale)
+    left.blocks([(0.0, L, 7.3, 7.95)], 0.06, -2.4, faces="flrb", **pale)
+    left.blocks([(0.0, L, 3.75, 4.0)], -0.1, -2.4, faces="flrtb", **pale)
+    left.blocks([(-0.2, L + 0.2, -1.0, 0.45)], 0.25, -2.4, faces="flrt", color=(150, 146, 138), mat=STONE)
+    left.b.flat([left.at(0.0, 7.95, 0.0), left.at(L, 7.95, 0.0), left.at(c, 9.75, 0.0)], [(0, 1, 2)], **pale)
+    left.sheet(shapely.affinity.scale(shapely.Point(c, 8.35).buffer(0.8, 8), 1.0, 0.75).intersection(box(c - 1.2, 8.35, c + 1.2, 9.2)), 0.02, color=NIGHT, mat=GLASS)
+    quads(p.b, [[left.at(-0.4, 7.85, 0.4), left.at(c, 9.9, 0.4), left.at(c, 9.9, -6.6), left.at(-0.4, 7.85, -2.6)][::-1], [left.at(c, 9.9, 0.4), left.at(L + 0.4, 7.85, 0.4), left.at(L + 0.4, 7.85, -2.6), left.at(c, 9.9, -6.6)][::-1]], **green)
+    door(p.face((u0, v1), (u0, v0)), v1 - c_v(left, c) - 0.7, v1 - c_v(left, c) + 0.7, 0.6, 3.0, 0.06, (212, 210, 202))
+    railing(p.d, [(*left.plan(0.4, -0.2), 4.0), (*left.plan(L - 0.4, -0.2), 4.0)], 0.95, 1.6, "bars", (212, 210, 202), PAINT, step=0.2)
     # Smithy and workshops: low red brick with green and grey metal roofs.
     e, n = p.local(-1355.0, -2346.0)
     red = brick(150, 82, 60)
@@ -517,7 +525,7 @@ def metal_museum_bluff(p):
     p.b.flat([up((q[0] - 0.4, q[1] - 0.4), low + 3.4), up((q[2] + 0.4, q[1] - 0.4), low + 4.4), up((q[2] + 0.4, q[3] + 0.4), low + 4.4), up((q[0] - 0.4, q[3] + 0.4), low + 3.4)], [(0, 1, 2, 3)], color=(150, 160, 166), mat=CORRUGATED)
     p.clear(rect(*q))
     p.clear(rect(e - 12.5, n - 7.5, e + 22.5, n + 6.0))
-    p.place((-8.4, -12.8, 8.4, 9.6), 9.4)
+    p.place((-9.0, -9.6, 7.0, 9.6), 10.6, basis="measured")
 
 
 def boards_(r, g, b):
@@ -527,21 +535,64 @@ def boards_(r, g, b):
 # The motel -------------------------------------------------------------------------------------------------------------
 @landmark("super8", "south")
 def super8(p):
-    """White slab of motel rooms with open galleries and a green metal roof."""
-    white, green = paint(202, 202, 196), dict(color=(76, 124, 106), mat=CORRUGATED)
-    L, D, n = 33.0, 15.6, 5
-    st = 15.4 / n
-    s, e, nn, w = p.faces((-L / 2, -D / 2, L / 2, D / 2))
-    room = dict(bay=4.1, storey=st, w=3.0, h=2.2, lift=-0.1, recess=0.06, mull=(1.5, 0), bar=0.07, frame=(120, 122, 122), use=HOTEL, blinds=0.7)
-    for f in (s, nn):
-        f.win(0, f.L, 0, 15.4, n, 8, room, out=-1.7, **white)
-        f.blocks([(0, f.L, st * k - 0.25, st * k) for k in range(1, n + 1)], 0.0, -1.7, faces="ftb", **white)
-        f.blocks([(a - 0.15, a + 0.15, -1.0, 15.4) for a in np.linspace(0.15, f.L - 0.15, 9)], 0.02, -0.3, faces="flr", **white)
-        f.blocks([(0, f.L, st * k + 0.95, st * k + 1.02) for k in range(1, n)] + [(0, f.L, st * k + 0.12, st * k + 0.18) for k in range(1, n)], 0.0, -0.06, faces="ftb", fine=True, **BLACKRAIL)
-        f.blocks([(a, a + 0.03, st * k + 0.18, st * k + 0.95) for k in range(1, n) for a in np.arange(0.4, f.L - 0.3, 0.3)], -0.02, faces="f", fine=True, **BLACKRAIL)
-        f.blocks([(a - 0.1, a + 0.1, st * k + 2.1, st * k + 2.3) for k in range(n) for a in np.arange(2.0, f.L, 4.1)], -1.6, -1.7, faces="f", fine=True, color=(255, 226, 180), mat=LAMP, light=2.0, prog=WITH_LAMPS)
-    for f in (e, w):
-        f.wall(0, f.L, -1.5, 15.4, **white)
-    hip(p.b, rect(-L / 2, -D / 2, L / 2, D / 2), 15.5, 4.0, 0.6, **green)
-    house(p.b, rect(-4.0, -4.0, 4.0, 5.0), 15.4, 19.7, white, (150, 152, 150), 0.3)
-    p.place((-L / 2, -D / 2, L / 2, D / 2), 19.6)
+    """Motel on five open galleries, a stair across its west end, green metal roof, a cream tower over the lifts."""
+    white, wall = paint(196, 196, 194), paint(126, 132, 152)
+    green, sheet = dict(color=(84, 108, 104), mat=CORRUGATED), dict(color=(140, 150, 148), mat=CORRUGATED)
+    u0, u1, v0, v1, st, n = -27.2, 25.9, -9.6, 9.1, 2.85, 5
+    in0, in1, back, eave = -25.0, 24.2, 1.75, 14.2
+    room = dict(w=1.55, h=1.25, lift=0.2, recess=0.05, mull=(0.78, 0), bar=0.06, frame=(176, 178, 180), use=HOTEL, blinds=0.7)
+    for q0, q1, south in (((in0, v0), (in1, v0), True), ((in1, v1), (in0, v1), False)):
+        f = p.face(q0, q1)
+        L = f.L
+        k0 = -1 if south else 0
+        f.win(0, L, 0, n * st - 0.25, n, 14, room, out=-back, **wall)
+        f.wall(0, L, n * st - 0.25, eave, -back, **wall)
+        f.wall(0, L, -6.5 if south else -1.5, 0, -back, **wall)
+        w = L / 14
+        doors = [(w * (i + 0.5) + (0.85 if i % 2 else -1.8), st * k) for k in range(k0, n) for i in range(14) if k >= 0 or 4 < i < 11]
+        f.blocks([(s, s + 0.95, y + 0.03, y + 2.1) for s, y in doors], 0.03 - back, faces="f", fine=True, **paint(74, 82, 100))
+        # Slabs with a deep white edge, two thin rails above them, a lamp by every second door.
+        f.blocks([(0, L, st * k - 0.42, st * k + 0.02) for k in range(0 if south else 1, n)], 0.0, -back, faces="ft", **white)
+        f.blocks([(0, L, st * k - 0.42, st * k - 0.4) for k in range(0 if south else 1, n)], 0.0, -back, faces="b", light=0.012, prog=WITH_LAMPS, **white)
+        f.blocks([(0, L, st * k + h, st * k + h + 0.045) for k in range(0 if south else 1, n) for h in (0.55, 1.02)], -0.03, -0.08, faces="ftb", fine=True, **white)
+        f.blocks([(s - 0.02, s + 0.02, st * k, st * k + 1.02) for k in range(0 if south else 1, n) for s in np.arange(w / 2, L, w)], -0.03, faces="f", fine=True, **white)
+        f.blocks([(s - 0.12, s + 0.12, y + 2.2, y + 2.36) for s, y in doors[::2]], 0.1 - back, 0.02 - back, faces="fb", fine=True, color=(255, 226, 180), mat=LAMP, light=2.2, prog=WITH_LAMPS)
+        for u in (-15.0, -0.3, 15.2):
+            s = u - in0 if south else in1 - u
+            f.blocks([(s - 0.5, s + 0.5, -6.5 if south else -1.5, eave)], 0.12, -0.5, faces="flr", **white)
+        f.blocks([(0, L, eave - 0.32, eave + 0.02)], 0.3, -back, faces="flrb", color=(168, 160, 146), mat=PAINT)
+    # Ends: the rooms stop short, white posts carry the roof, one long flight a storey runs across the west end.
+    for a, c in (((in0, v1 - back), (in0, v0 + back)), ((in1, v0 + back), (in1, v1 - back))):
+        f = p.face(a, c)
+        f.wall(0, f.L, -6.5, eave, 0.0, **wall)
+    for u in (u0 + 0.35, u1 - 0.35):
+        for v in (v0 + 0.35, v1 - 0.35):
+            y = min(p.low(u, v), 0) - 0.5
+            p.b.box(up((u, v), (y + eave) / 2), (0.7, eave - y, 0.7), skip=("-y", "+y"), **white)
+    for k in range(-1, n):
+        for u in (u0 + 0.2, in0 - 0.25):
+            p.b.beam(up((u, v1 - 1.4), st * (k + 1)), up((u, v0 + 1.4), st * k), 0.16, 0.42, **white)
+            p.d.beam(up((u, v1 - 1.4), st * (k + 1) + 0.95), up((u, v0 + 1.4), st * k + 0.95), 0.05, 0.05, **white)
+        for t in np.linspace(0.02, 0.98, 17):
+            p.d.box(up(((u0 + in0) / 2, v1 - 1.4 + (v0 - v1 + 2.8) * t), st * (k + 1 - t) + 0.1), (in0 - u0 - 0.5, 0.05, 0.34), color=(120, 120, 122), mat=CONCRETE)
+        for v in (v0 + 0.7, v1 - 0.7):
+            p.b.box(up(((u0 + in0) / 2, v), st * (k + 1) - 0.1), (in0 - u0, 0.24, 1.4), **white)
+    f = p.face((in1, v0), (in1, v1))
+    f.blocks([(0, f.L, st * k - 0.42, st * k + 0.02) for k in range(1, n)], u1 - in1, 0.0, faces="flrtb", **white)
+    # Roof of ribbed metal, patched with pale sheets on the south slope, and flat strips over the ends.
+    gable(p.b, -25.2, v0, 24.0, v1, eave, 17.0, "u", lip=0.35, over=0.1, wall=paint(150, 150, 148), thick=0.18, **green)
+    quads(p.b, np.array([[up((-22.0, v0 + 0.1), 14.34), up((-3.4, v0 + 0.1), 14.34), up((-3.4, -0.7), 16.93), up((-22.0, -0.7), 16.93)]]), **sheet)
+    for a, c in ((u0, -25.2), (24.0, u1)):
+        house(p.b, rect(a, v0, c, v1), eave - 0.4, 14.5, paint(150, 146, 136), green["color"], 0.02)
+    cream = paint(200, 192, 170)
+    q = rect(-3.3, -8.2, 9.0, 3.8)
+    walls(p.b, q, 14.4, 18.9, **cream)
+    hip(p.b, q, 18.9, 1.8, 0.35, color=(84, 96, 104), mat=METAL)
+    p.d.box(up((3.6, -4.4), 20.0), (1.9, 0.6, 0.9), skip=("-y",), color=(176, 178, 178), mat=METAL)
+    p.d.box(up((-1.0, 0.2), 19.8), (0.3, 1.2, 0.3), skip=("-y",), color=(176, 178, 178), mat=METAL)
+    # White walls round the pool terrace; pool and lawn are in the ground picture.
+    for pts, y in ((((-10.6, v0 + 1.8), (-10.6, -21.5), (13.85, -29.55)), -0.95), (((14.0, -29.7), (14.0, v0 + 1.8)), 0.9)):
+        g = shapely.LineString(pts).buffer(0.15, cap_style="flat", join_style="mitre")
+        walls(p.b, g, -7.0, y, **white)
+        lid(p.b, g, y, **white)
+    p.place((u0, v0, u1, v1), 20.7, basis="measured")

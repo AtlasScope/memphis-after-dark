@@ -15,6 +15,11 @@ out vec3 vTint, vW, vN;
 flat out vec4 vExtra;
 flat out float vKind;
 out float vOn;
+#ifndef MIRROR
+in float aPane; // number of a shop window
+uniform highp sampler2D tSeen, tPictures; // see src/world/neon.panes.ts
+flat out vec4 vSeen, vShine; // the signs this window mirrors, and how brightly each of them burns
+#endif
 const float BIAS[6] = float[6](0.07, 0.11, 0.4, 0.0, 0.0, 0.12);
 void main() {
   int row = int(aKind.y + 0.5), kind = int(aKind.x + 0.5);
@@ -29,8 +34,8 @@ void main() {
   vExtra = aExtra;
   vKind = aKind.x;
   vN = aNormal;
-  if (vOn <= 0.0) return;
 #ifdef MIRROR
+  if (vOn <= 0.0) return;
   // Mirrored about the street and laid onto it: the same place on the screen, at the depth of the asphalt.
   float floor_ = state.y + 0.02;
   if (kind != 5 || uCam.y < floor_ + 0.2) return;
@@ -47,13 +52,31 @@ void main() {
   vec3 q = p + (uCam - p) * 0.02;
   gl_Position = toClip(q);
 #else
+  vec4 shine = vec4(0.0), seen_ = vec4(-1.0);
+  float ds = max(distance(uCam, at.xyz) - at.w, 0.0);
   if (kind == 5) {
-    float ds = max(distance(uCam, at.xyz) - at.w, 0.0);
     vOn *= smoothstep(uReach.y, uReach.z, ds) * (1.0 - smoothstep(uReach.w * 0.6, uReach.w, ds));
     if (dot(aNormal, to) <= 0.0) return;
-  } else if (kind == 2) vOn *= 1.0 - smoothstep(700.0, 1100.0, d);
-  if (vOn <= 0.0) return;
+  } else if (kind == 4) vOn *= 1.0 - smoothstep(uReach.y, uReach.z, ds); // the pictures hold the light boxes too
+  else if (kind == 2) vOn *= 1.0 - smoothstep(700.0, 1100.0, d);
+  else if (kind == 3) {
+    int pane = int(aPane + 0.5);
+    seen_ = texelFetch(tSeen, ivec2(pane, 0), 0);
+    for (int k = 0; k < 4; k++) {
+      if (seen_[k] < 0.0) continue;
+      int i = int(seen_[k] + 0.5), sign_ = int(texelFetch(tPictures, ivec2(0, i), 0).w + 0.5);
+      float run = texelFetch(tPictures, ivec2(2, i), 0).w;
+      vec4 s = texelFetch(tSigns, ivec2(1, sign_), 0);
+      shine[k] = s.x * powerAt(texelFetch(tSigns, ivec2(0, sign_), 0).xz) * circuit(floor(run / 256.0), mod(run, 256.0), s.w);
+    }
+    shine *= 1.0 - smoothstep(50.0, 75.0, d);
+    vTint.z = aPane;
+  }
+  vSeen = seen_;
+  vShine = shine;
+  if (vOn + shine.x + shine.y + shine.z + shine.w <= 0.0) return;
   vW = w;
-  gl_Position = toClip(w + to / d * min(BIAS[kind] + 0.0006 * d, 0.3 * d));
+  // A light box stays behind the letters that stand a centimetre before it.
+  gl_Position = toClip(w + to / d * min(kind == 4 ? min(0.0006 * d, 0.008) : BIAS[kind] + 0.0006 * d, 0.3 * d));
 #endif
 }

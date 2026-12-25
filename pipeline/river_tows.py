@@ -47,9 +47,14 @@ SIZES = {
 }
 
 
+# AIS names end after twenty letters. The first is known from the accident report NTSB MIR-26-14, of the other only what is certain is kept.
+CUT = {"LCPL PHILLIP C GEORG": "LCPL PHILLIP C GEORGE", "CAPT GEORGE B. CUMMI": "CAPT GEORGE B."}
+
+
 def name_case(name):
     """AIS names come in capitals."""
     name = re.sub(r"^(M/?V|CG)\s+", "", name.strip(), flags=re.I)
+    name = CUT.get(name, name)
     small = lambda w: w if re.fullmatch(r"(II|III|IV|SCF|[A-Z]{1,3}\d+|[A-Z]\.?|LCPL|USCG|ACBL|JB)", w) else w.title()  # noqa: E731
     out = " ".join(small(w) for w in name.split())
     return re.sub(r"\bMc([a-z])", lambda m: "Mc" + m[1].upper(), out)

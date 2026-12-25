@@ -187,7 +187,7 @@ def south_front(b, fine):
         t = earcut.triangulate_float64(ring_, np.array([len(ring_)], np.uint32)).reshape(-1, 3)
         t = t if _ccw(ring_, t[0]) else t[:, ::-1]
         b.add([up(p, fall(p)) for p in ring_], np.tile([0, 1, 0], (len(ring_), 1)), t, color=ROOF_WHITE, mat=MATTE)
-    lower = [(w + 0.5, f + 0.5), (e - 0.3, f + 0.5), (e - 0.3, back), (w + 2.9, back), (w + 2.9, r)]
+    lower = [(w, f), (e, f), (e, back), (w + 2.9, back), (w + 2.9, r)]
     p = np.array(lower)
     ring_ = p[::-1]
     t = earcut.triangulate_float64(ring_, np.array([len(ring_)], np.uint32)).reshape(-1, 3)

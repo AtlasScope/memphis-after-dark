@@ -9,6 +9,8 @@ import functools
 
 import numpy as np
 
+from kit import MATTE
+
 
 def soft(a, b, k):
     """Union of two distances that blends over about k metres."""
@@ -60,61 +62,81 @@ def ramp(a, b, x):
 
 
 def head(p, at, turn, hair="short", beard=False, crown=None):
-    """A head about 0.23 m high whose neck ends at `at`."""
+    """A head about 0.23 m high whose neck ends at `at`, with the calm regular face of academic sculpture."""
     q = (p - np.asarray(at, float)) @ turn
-    d = ball(q, (0, 0.125, 0.0), (0.076, 0.102, 0.092))
-    d = soft(d, ball(q, (0, 0.062, 0.03), (0.052, 0.052, 0.056)), 0.03)
-    d = soft(d, limb(q, (0, 0.128, 0.088), (0, 0.092, 0.110), 0.009, 0.013), 0.012)  # nose
-    d = soft(d, limb(q, (-0.04, 0.142, 0.078), (0.04, 0.142, 0.078), 0.011, 0.011), 0.014)  # brow
-    for s in (-1, 1):
-        d = -soft(-d, ball(q, (0.032 * s, 0.122, 0.094), (0.017, 0.010, 0.012)), 0.012)  # eye sockets
-    d = soft(d, limb(q, (-0.02, 0.064, 0.086), (0.02, 0.064, 0.086), 0.009, 0.009), 0.01)
-    d = -soft(-d, limb(q, (-0.018, 0.071, 0.098), (0.018, 0.071, 0.098), 0.004, 0.004), 0.006)
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
+    m = np.stack([np.abs(x), y, z], -1)  # both halves are alike
+    d = ball(q, (0, 0.135, -0.006), (0.073, 0.097, 0.094))
+    d = soft(d, ball(q, (0, 0.080, 0.029), (0.054, 0.062, 0.058)), 0.035)
+    d = soft(d, ball(m, (0.039, 0.103, 0.055), (0.022, 0.018, 0.020)), 0.020)  # cheeks
+    d = soft(d, ball(q, (0, 0.041, 0.074), (0.020, 0.016, 0.015)), 0.018)  # chin
+    d = soft(d, limb(m, (0.010, 0.146, 0.085), (0.044, 0.144, 0.067), 0.008, 0.007), 0.012)  # brows
+    d = -soft(-d, ball(m, (0.031, 0.126, 0.097), (0.020, 0.011, 0.017)), 0.010)
+    d = soft(d, ball(m, (0.030, 0.1255, 0.0730), (0.0150, 0.0105, 0.0125)), 0.003)  # eyes under their lids
+    d = soft(d, limb(q, (0, 0.146, 0.085), (0, 0.100, 0.109), 0.0065, 0.0105), 0.010)
+    d = soft(d, ball(m, (0.0095, 0.0970, 0.0985), (0.0085, 0.0075, 0.010)), 0.006)  # nose
+    d = soft(d, limb(m, (0, 0.0775, 0.0925), (0.020, 0.0745, 0.082), 0.0058, 0.0035), 0.006)
+    d = soft(d, limb(m, (0, 0.0650, 0.0910), (0.017, 0.0680, 0.082), 0.0068, 0.0035), 0.006)  # lips
+    d = -soft(-d, limb(m, (0, 0.0714, 0.1015), (0.021, 0.0712, 0.0895), 0.0024, 0.0018), 0.003)
     if hair == "short":
-        curl = 0.007 * np.sin(q[..., 0] * 90) * np.sin(q[..., 1] * 80 + 1) * np.sin(q[..., 2] * 85)
-        cap = ball(q, (0, 0.142, -0.016), (0.086, 0.098, 0.098)) + curl
-        d = soft(d, np.maximum(cap, q[..., 2] * 0.8 - 0.045 - np.maximum(0, q[..., 1] - 0.18) * 1.2), 0.012)
+        d = soft(d, ball(m, (0.075, 0.118, -0.006), (0.010, 0.029, 0.017)), 0.006)  # ears
+        curl = 0.0065 * np.sin(x * 130 + 2 * np.sin(y * 45)) * np.sin(y * 120 + 2 * np.sin(z * 50)) - 0.004 * np.sin(z * 125 + x * 60)
+        cap = ball(q, (0, 0.143, -0.014), (0.084, 0.099, 0.100)) + curl
+        d = soft(d, np.maximum(cap, z * 0.8 - 0.048 - np.maximum(0, y - 0.18) * 1.2 + np.maximum(0, 0.125 - y) * 1.6), 0.006)
     elif hair == "long":
-        wave = 0.005 * np.sin(q[..., 1] * 95 + np.abs(q[..., 0]) * 60)
-        cap = ball(q, (0, 0.14, -0.012), (0.090, 0.098, 0.104)) + wave
-        cap = soft(cap, ball(q, (0, 0.075, -0.075), (0.066, 0.075, 0.056)) + wave, 0.03)  # knot at the nape
-        d = soft(d, np.maximum(cap, q[..., 2] * 0.75 - 0.040 - np.maximum(0, q[..., 1] - 0.175) * 1.1), 0.012)
+        # Waves run back from a parting, over the ears to a knot at the nape.
+        across = 0.8 * y - 0.6 * z
+        wave = 0.0065 * pleats(across * 118 + 0.9 * np.sin((0.6 * y + 0.8 * z) * 70) + 1.5 * np.abs(x) * 30)
+        cap = ball(q, (0, 0.140, -0.012), (0.090, 0.100, 0.104)) - wave
+        cap = soft(cap, ball(q, (0, 0.092, -0.100), (0.046, 0.046, 0.042)) - 0.004 * np.sin(x * 120 + y * 90), 0.018)
+        d = soft(d, np.maximum(cap, z * 0.75 - 0.043 - np.maximum(0, y - 0.172) * 1.1), 0.006)
     elif hair == "bald":
-        ring = ball(q, (0, 0.10, -0.028), (0.086, 0.052, 0.080)) + 0.006 * np.sin(q[..., 1] * 120 + q[..., 0] * 70)
-        d = soft(d, np.maximum(ring, q[..., 2] - 0.022), 0.012)
+        ring = ball(q, (0, 0.105, -0.026), (0.086, 0.052, 0.080)) - 0.006 * pleats(y * 75 + x * 45)
+        d = soft(d, np.maximum(ring, z - 0.022), 0.010)
     if beard:
-        b = ball(q, (0, 0.028, 0.052), (0.052, 0.068, 0.044)) + 0.006 * np.sin(q[..., 0] * 150 + q[..., 1] * 40)
-        d = soft(d, b, 0.018)
+        lock = 0.006 * pleats(x * 95 + 1.2 * np.sin(y * 70))
+        d = soft(d, np.maximum(ball(q, (0, 0.022, 0.056), (0.052, 0.082, 0.046)) - lock, y - 0.075 - np.abs(x) * 0.9), 0.012)
+        d = soft(d, limb(m, (0.004, 0.084, 0.098), (0.034, 0.066, 0.080), 0.0085, 0.005), 0.006)
     if crown == "helmet":
-        d = soft(d, np.maximum(ball(q, (0, 0.15, -0.01), (0.094, 0.110, 0.112)), 0.135 - q[..., 1]), 0.006)
+        d = soft(d, np.maximum(ball(q, (0, 0.15, -0.01), (0.094, 0.110, 0.112)), 0.135 - y), 0.006)
         d = soft(d, brick(q, (0, 0.255, -0.02), (0.012, 0.045, 0.10), 0.01), 0.012)
     elif crown == "mural":  # the little walled crown of a city's goddess
-        band = np.abs(np.hypot(q[..., 0], q[..., 2] + 0.012) - 0.086) - 0.013
-        tooth = 0.013 * np.sign(np.sin(np.arctan2(q[..., 0], q[..., 2]) * 5))
-        d = soft(d, np.maximum(band, np.abs(q[..., 1] - 0.225) - 0.036 - tooth), 0.006)
+        band = np.abs(np.hypot(x, z + 0.012) - 0.088) - 0.011
+        tooth = 0.010 * np.sign(np.sin(np.arctan2(x, z) * 6))
+        d = soft(d, np.maximum(band, np.abs(y - 0.222) - 0.030 - tooth), 0.005)
     elif crown == "wreath":
-        band = np.hypot(np.hypot(q[..., 0] / 0.95, q[..., 2] + 0.012) - 0.090, q[..., 1] - 0.188 - 0.2 * q[..., 2]) - 0.015 - 0.006 * np.sin(np.arctan2(q[..., 0], q[..., 2]) * 16)
-        d = soft(d, band, 0.006)
+        turn_ = np.arctan2(x, z)
+        band = np.hypot((np.hypot(x / 0.95, z + 0.012) - 0.093) * 1.5, y - 0.186 - 0.25 * z) - 0.015
+        d = soft(d, band - 0.007 * pleats(turn_ * 11 + (y - 0.186 - 0.25 * z) * 70), 0.004)
     return d
 
 
-def hand(p, wrist, tip, r=0.034):
-    """A resting hand: a flat mitten with a thumb is all that shows from below."""
+def hand(p, wrist, tip, up_=(0, 1, 0), r=0.034):
+    """A hand at rest: a flat palm, four fingers side by side and a thumb. up_: the way the back of the hand faces."""
     w, t = np.asarray(wrist, float), np.asarray(tip, float)
-    d = limb(p, w, w * 0.45 + t * 0.55, r * 0.95, r * 1.05, (1, 0.72, 1))
-    side = np.cross(t - w, (0, 1, 0))
-    side = side / max(np.linalg.norm(side), 1e-6)
-    for k in (-0.021, -0.007, 0.007, 0.021):
-        d = soft(d, limb(p, w * 0.45 + t * 0.55 + side * k, t + side * k * 1.05, 0.0105, 0.0085), 0.010)
-    return d
+    along = (t - w) / max(np.linalg.norm(t - w), 1e-6)
+    back = np.asarray(up_, float) - along * np.dot(up_, along)
+    back = back / max(np.linalg.norm(back), 1e-6)
+    side = np.cross(along, back)
+    n = np.linalg.norm(t - w)
+    d = ball(p, w + (t - w) * 0.30, (n * 0.36, r * 1.12, r * 0.60), np.stack([along, side, back], 1))
+    for k, reach in ((-1.5, 0.90), (-0.5, 1.0), (0.5, 0.98), (1.5, 0.82)):
+        root = w + (t - w) * 0.50 + side * k * r * 0.50
+        end = w + (t - w) * reach + side * k * r * 0.62
+        bend = (root + end) / 2 + back * 0.012
+        f = soft(limb(p, root, bend, 0.0125, 0.0115), limb(p, bend, end, 0.0115, 0.0090), 0.004)
+        d = soft(d, f, 0.005)
+    inner = -1.0 if side[0] * w[0] > 0 else 1.0  # the thumb lies towards the body's middle
+    thumb = limb(p, w + (t - w) * 0.16 + side * inner * r * 0.75, w + (t - w) * 0.62 + side * inner * r * 1.45, 0.014, 0.010)
+    return soft(d, thumb, 0.012)
 
 
 def arms(p, pose, sleeve=0.0):
     """Both arms from shoulder over elbow to wrist and finger tips; sleeve thickens the upper arm with cloth."""
     d = np.full(p.shape[:-1], 9.0)
-    for sh, el, wr, tip in pose:
-        a = soft(limb(p, sh, el, 0.064 + sleeve, 0.050 + sleeve), limb(p, el, wr, 0.050, 0.031), 0.025)
-        d = np.minimum(d, soft(a, hand(p, wr, tip), 0.02))
+    for sh, el, wr, tip, *back in pose:
+        a = soft(limb(p, sh, el, 0.064 + sleeve, 0.050 + sleeve), limb(p, el, wr, 0.050, 0.030), 0.025)
+        d = np.minimum(d, soft(a, hand(p, wr, tip, *back), 0.012))
     return d
 
 
@@ -123,56 +145,62 @@ def pleats(t):
     return np.abs(np.sin(t)) - 0.64
 
 
-def seated(p, knees=((-0.15, 0.50, 0.43), (0.15, 0.50, 0.43)), feet=((-0.13, 0.0, 0.42), (0.13, 0.0, 0.42)), arm=(), bare=False, lean=0.0, turn=(0, 0, 0), sleeve=0.012, mantle=0.0, sash=1.0, toga=False, seed=0.0, **face):
-    """A seated figure in a long robe. knees and feet: right, then left. mantle: a cloak over the shoulders falling back."""
+def seated(p, knees=((-0.15, 0.50, 0.43), (0.15, 0.50, 0.43)), feet=((-0.13, 0.0, 0.42), (0.13, 0.0, 0.42)), arm=(), bare=False, lean=0.0, turn=(0, 0, 0), sleeve=0.012, mantle=0.0, sash=1.0, toga=False, book=None, staff=None, seed=0.0, **face):
+    """A seated figure in a long robe. knees and feet: right, then left. mantle: a cloak slipped from the shoulders, lying on
+    the arms of the chair and hanging over their sides. book: middle of a tablet on the lap. staff: its foot and its head."""
     x, y, z = p[..., 0], p[..., 1], p[..., 2]
+    both = np.stack([np.abs(x), y, z], -1)
     neck = np.array([0.0, 1.04, -0.02 + lean])
     chest = soft(limb(p, (0, 0.60, -0.04), (0, 0.80, -0.03 + lean * 0.5), 0.162, 0.148, (1, 1, 0.80)), limb(p, (0, 0.80, -0.03 + lean * 0.5), (0, 0.94, -0.03 + lean), 0.150, 0.165, (1.08, 1, 0.76)), 0.05)
     chest = soft(chest, limb(p, (-0.17, 0.98, -0.03 + lean), (0.17, 0.98, -0.03 + lean), 0.076, 0.076), 0.06)
     if bare:
-        for s in (-1, 1):
-            chest = soft(chest, brick(p, (0.076 * s, 0.915, 0.084 + lean), (0.074, 0.046, 0.022), 0.020, spin(18 * s, -10, 6 * s)), 0.022)
-            for k in range(3):
-                chest = soft(chest, ball(p, (0.034 * s, 0.80 - 0.062 * k, 0.094 + lean * 0.5), (0.030, 0.027, 0.020)), 0.016)
-            chest = soft(chest, limb(p, (0.11 * s, 0.99, 0.0 + lean), (0.03 * s, 1.03, 0.0 + lean), 0.036, 0.03), 0.03)
+        chest = soft(chest, brick(both, (0.078, 0.912, 0.066 + lean), (0.080, 0.050, 0.030), 0.029, spin(16, -14, 0)), 0.024)
+        chest = soft(chest, limb(both, (0.185, 0.985, -0.03 + lean), (0.225, 0.90, -0.02 + lean), 0.080, 0.062), 0.03)
+        for k in range(3):
+            chest = soft(chest, ball(both, (0.034, 0.795 - 0.058 * k, 0.078 + lean * 0.5), (0.034, 0.028, 0.022)), 0.014)
+        chest = soft(chest, limb(both, (0.11, 0.99, 0.0 + lean), (0.03, 1.03, 0.0 + lean), 0.036, 0.03), 0.03)
+        chest = -soft(-chest, limb(p, (0, 0.95, 0.118 + lean), (0, 0.66, 0.112 + lean * 0.5), 0.008, 0.006), 0.018)
     elif not face.get("beard"):
-        for s in (-1, 1):
-            chest = soft(chest, ball(p, (0.072 * s, 0.875, 0.082 + lean), (0.060, 0.056, 0.052)), 0.03)
+        chest = soft(chest, ball(both, (0.072, 0.880, 0.078 + lean), (0.062, 0.058, 0.050)), 0.03)
     body = soft(chest, limb(p, (0, 1.0, -0.03 + lean), neck + [0, 0.05, 0.012], 0.062, 0.052), 0.05)
     body = soft(body, ball(p, (0, 0.56, -0.05), (0.21, 0.12, 0.17)), 0.06)
     drift = 0.35 * np.sin(y * 11 + seed) + 0.25 * np.sin(x * 17 + 2 * seed)
     if toga:  # broad folds from the left shoulder round the right hip
-        body = body - 0.014 * pleats((y * 0.80 - x * 0.75) * 48 + drift * 2) * ramp(0.52, 0.64, y) * (1 - ramp(0.99, 1.05, y))
+        body = body - 0.015 * pleats((y * 0.80 - x * 0.75) * 44 + drift * 2) * ramp(0.52, 0.64, y) * (1 - ramp(0.99, 1.05, y))
     elif not bare:
-        # Tunic: fine upright pleats gathered under the breast by a girdle.
-        body = body - 0.011 * pleats(x * 74 + drift * 2) * ramp(0.50, 0.62, y) * (1 - ramp(0.99, 1.05, y))
-        body = soft(body, np.hypot(np.hypot(x / 1.12, (z + 0.03 - lean * 0.4) / 0.80) - 0.154, (y - 0.765) / 0.9) - 0.017, 0.012)
-    body = soft(body, arms(p, arm, 0.0 if bare else sleeve), 0.03)
+        # Tunic: fine upright pleats gathered under the breast by a girdle, fanning out over it.
+        fan = x * (62 - 90 * ramp(0.80, 1.0, y) * np.abs(x))
+        body = body - 0.011 * pleats(fan + drift * 1.4) * ramp(0.50, 0.62, y) * (1 - ramp(0.97, 1.03, y))
+        body = soft(body, np.hypot(np.hypot(x / 1.12, (z + 0.03 - lean * 0.4) / 0.80) - 0.154, (y - 0.765) / 0.9) - 0.016, 0.010)
+    body = soft(body, arms(p, arm, 0.0 if bare else sleeve), 0.02)
 
-    # The robe over the legs: thighs, shins and the cloth stretched between them.
+    # The robe over the legs: thighs, shins, the cloth stretched between them and the stone left standing behind.
     k0, k1 = (np.asarray(k, float) for k in knees)
     f0, f1 = (np.asarray(k, float) for k in feet)
     legs = np.full(p.shape[:-1], 9.0)
     for s, k, foot in ((-1, k0, f0), (1, k1, f1)):
         legs = soft(legs, limb(p, (0.10 * s, 0.555, 0.0), k, 0.108, 0.082), 0.05)
         legs = soft(legs, limb(p, k, foot + [0, 0.10, 0.0], 0.080, 0.066), 0.05)
-    mid = (k0 + k1) / 2
+    mid, low_ = (k0 + k1) / 2, (f0 + f1) / 2
     legs = soft(legs, limb(p, (0, 0.53, 0.05), mid - [0, 0.055, 0.03], 0.09, 0.055, (1.2, 1, 1)), 0.09)
     for t in (0.12, 0.5, 0.88):
         a, b = k0 * (1 - t) + k1 * t, f0 * (1 - t) + f1 * t
         legs = soft(legs, limb(p, a - [0, 0.06, 0.04], b + [0, 0.04, 0.005], 0.050, 0.092), 0.07)
-    for s, k, foot in ((-1, k0, f0), (1, k1, f1)):  # the hem spreads over the floor beside and behind the feet
-        legs = soft(legs, limb(p, (0.20 * s, 0.50, 0.12), foot + [0.09 * s, 0.03, -0.12], 0.060, 0.085), 0.07)
-        legs = soft(legs, limb(p, k + [0.03 * s, -0.08, -0.03], foot + [0.07 * s, 0.03, -0.02], 0.055, 0.085), 0.06)
+    stone = brick(p, (low_[0], 0.21, 0.20), (0.20, 0.26, 0.15), 0.06)
+    legs = soft(legs, stone, 0.08)
+    for s, k, foot in ((-1, k0, f0), (1, k1, f1)):  # the hem spreads over the floor beside the feet
+        legs = soft(legs, limb(p, k + [0.03 * s, -0.08, -0.05], foot + [0.07 * s, 0.03, -0.05], 0.055, 0.080), 0.06)
     legs = np.maximum(legs, 0.004 - y)
 
-    # Folds: falling from either knee to the hem, swags between the knees, diagonals over the thighs.
+    # Folds: falling from either knee to the hem and round the sides, swags between the knees, diagonals over the thighs.
     low = np.clip((mid[1] - y) / mid[1], 0, 1)
-    centre = (k0[0] + k1[0]) / 2 * (1 - low) + (f0[0] + f1[0]) / 2 * low
+    centre = mid[0] * (1 - low) + low_[0] * low
     half = (k1[0] - k0[0]) / 2 * (1 - low) + (f1[0] - f0[0]) / 2 * low + 0.10
     across = (x - centre) / half  # -1 to 1 from the right to the left edge of the robe
-    fall = pleats(across * 7.2 * (1 + 0.25 * low) + 0.9 * np.sin(low * 3.0 + seed) * across + drift + seed)
-    fold = 0.030 * fall * ramp(0.12, 0.75, low) * ramp(0.10, 0.22, z)
+    front = np.where(x < centre, k0[2] * (1 - low) + f0[2] * low, k1[2] * (1 - low) + f1[2] * low)
+    beside = np.sign(across) * ramp(0.55, 0.95, np.abs(across)) * np.maximum(0, front - z) / half
+    fall = pleats((across * (1 + 0.25 * low) + beside) * 7.2 + 0.9 * np.sin(low * 3.0 + seed) * across + drift + seed)
+    fold = 0.028 * fall * ramp(0.12, 0.70, low) * ramp(0.0, 0.10, z)
     knee = np.minimum(np.hypot(x - k0[0], y - k0[1]), np.hypot(x - k1[0], y - k1[1]))
     fold *= ramp(0.05, 0.17, knee)
     sag = (x - mid[0]) ** 2 * 4.0
@@ -189,19 +217,28 @@ def seated(p, knees=((-0.15, 0.50, 0.43), (0.15, 0.50, 0.43)), feet=((-0.13, 0.0
         for k in (-0.026, -0.009, 0.008, 0.024):
             toe = soft(toe, ball(p, foot + [k, 0.030, 0.086 - 0.3 * abs(k - 0.01)] + out, (0.0095, 0.012, 0.016)), 0.006)
         legs = np.minimum(legs, toe)
-    d = soft(legs, body, 0.05)
+    d = soft(legs, body, 0.04)
     if sash:  # the bunched edge of the mantle across the lap
         roll = limb(p, (-0.21, 0.63, -0.03), (0.02, 0.655, 0.12), 0.040, 0.046)
         roll = soft(roll, limb(p, (0.02, 0.655, 0.12), (0.235, 0.60, 0.02), 0.046, 0.052), 0.04)
-        d = soft(d, roll - 0.012 * pleats((x * 0.35 + y + z * 0.6) * 62 + seed), 0.03)
-    if mantle:  # over the shoulders and down on to the arms of the chair
+        d = soft(d, roll - 0.012 * pleats((x * 0.35 + y + z * 0.6) * 56 + seed), 0.025)
+    if mantle:
         for s in (-1, 1):
-            m = limb(p, (0.12 * s, 1.04, -0.08 + lean), (0.25 * s, 0.92, -0.13), 0.052, 0.082)
-            m = soft(m, limb(p, (0.25 * s, 0.92, -0.13), (0.34 * s, 0.70, -0.13), 0.085, 0.092), 0.06)
-            m = soft(m, limb(p, (0.34 * s, 0.70, -0.13), (0.40 * s, 0.68 - 0.60 * mantle, 0.0), 0.085, 0.045, (0.8, 1, 1.25)), 0.06)
-            m = m - 0.022 * pleats(np.arctan2(x * s - 0.06, 1.12 - y) * 15 + drift + seed + s) * ramp(1.04, 0.92, y)
-            d = soft(d, m, 0.035)
-    return soft(d, head(p, neck + [0, 0.035, 0.012], spin(*turn), **face), 0.02)
+            m = limb(p, (0.13 * s, 1.035, -0.10 + lean), (0.26 * s, 0.93, -0.17), 0.046, 0.066)
+            m = soft(m, limb(p, (0.26 * s, 0.93, -0.17), (0.33 * s, 0.75, -0.17), 0.070, 0.074), 0.05)
+            m = soft(m, limb(p, (0.33 * s, 0.75, -0.17), (0.43 * s, 0.725, -0.15), 0.066, 0.040), 0.05)
+            m = m - 0.017 * pleats((y * 0.55 + z * 0.9 + x * s * 0.5) * 46 + drift + seed + s)
+            end = 0.70 - 0.42 * mantle
+            hang = brick(p, (0.452 * s, (0.74 + end) / 2, -0.14), (0.020, (0.74 - end) / 2 + 0.03, 0.125), 0.018)
+            hang = np.maximum(hang - 0.012 * pleats(z * 44 + seed + 0.6 * np.sin(y * 9)), end + 0.025 * np.sin(z * 34 + seed) - y)
+            d = soft(d, soft(m, hang, 0.035), 0.030)
+    if book is not None:
+        d = np.minimum(d, brick(p, book, (0.125, 0.016, 0.090), 0.006, spin(12, -8, 4)))
+    if staff is not None:
+        foot, top = (np.asarray(q, float) for q in staff)
+        d = np.minimum(d, limb(p, foot, top, 0.019, 0.016))
+        d = soft(d, ball(p, top + [0, 0.03, 0], 0.036), 0.01)
+    return soft(d, head(p, neck + [0, 0.035, 0.012], spin(*turn), **face), 0.012)
 
 
 def standing(p, arm=(), turn=(0, 0, 0), step=0.05, mantle=1.0, seed=0.0, **face):
@@ -314,40 +351,95 @@ def normals(shape, v, e=0.006):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
 
+GRID = {
+    # Bounds of the block, the height of the neck above which faces are cut finer, and the steps of both parts.
+    seated: ((-0.54, -0.01, -0.36), (0.54, 1.46, 0.80), 1.075, 0.0095, 0.0055),
+    standing: ((-0.48, -0.01, -0.34), (0.48, 1.90, 0.42), 1.52, 0.015, 0.0075),
+    pediment: ((-4.1, -0.04, -0.05), (4.1, 1.62, 0.32), None, 0.015, None),
+    helmeted: ((-0.17, -0.08, -0.17), (0.17, 0.36, 0.17), None, 0.007, None),
+}
+
+
 @functools.lru_cache(maxsize=None)
 def rough(name):
-    """One of the figures below as cut out of the block: its distance function and a dense surface."""
+    """One of the figures below as cut out of the block: its distance function and one or two dense surfaces."""
     kind, args = FIGURES[name]
     shape = lambda p: kind(p, **args)
-    lo, hi, step = {seated: ((-0.52, -0.01, -0.36), (0.52, 1.44, 0.80), 0.012), standing: ((-0.48, -0.01, -0.34), (0.48, 1.90, 0.42), 0.017), pediment: ((-4.1, -0.04, -0.05), (4.1, 1.62, 0.32), 0.015), helmeted: ((-0.17, -0.08, -0.17), (0.17, 0.36, 0.17), 0.009)}[kind]
-    return shape, *surface(shape, np.array(lo), hi, step)
+    lo, hi, neck, step, fine = GRID[kind]
+    lo, hi = np.array(lo, float), np.array(hi, float)
+    if neck is None:
+        return shape, [surface(shape, lo, hi, step)]
+    # The two parts overlap by a centimetre, so that no slit can open at the neck.
+    return shape, [surface(shape, lo, np.array([hi[0], neck + 0.01, hi[2]]), step), surface(shape, np.array([-0.34, neck, -0.34]), np.array([0.34, hi[1], 0.24]), fine)]
+
+
+def openness(shape, v, n, reach=(0.02, 0.05, 0.11)):
+    """How freely the sky reaches a point, 0 in the depth of a fold and 1 on a ridge."""
+    return np.clip(np.mean([shape(v + n * e) / e for e in reach], 0), 0, 1)
 
 
 @functools.lru_cache(maxsize=None)
 def carved(name, count):
-    """The same figure with about `count` triangles, as vertices, normals and triangles."""
-    shape, v, t = rough(name)
-    v, t = thinned(v, t, count)
-    n = normals(shape, v)
-    # Marching cubes and the thinning may leave the triangles facing inwards: the normals decide.
-    f = np.einsum("ij,ij->i", np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), n[t].sum(1))
-    return v, n, np.where((f < 0)[:, None], t[:, ::-1], t)
+    """The same figure with about `count` triangles: vertices, normals, triangles and the openness of every vertex."""
+    shape, parts = rough(name)
+    out, base = [[], [], [], []], 0
+    for (v, t), share in zip(parts, (0.70, 0.30) if len(parts) == 2 else (1.0,)):
+        v, t = thinned(v, t, int(count * share))
+        n = normals(shape, v)
+        # Marching cubes and the thinning may leave the triangles facing inwards: the normals decide.
+        f = np.einsum("ij,ij->i", np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), n[t].sum(1))
+        for q, r in zip(out, (v, n, np.where((f < 0)[:, None], t[:, ::-1], t) + base, openness(shape, v, n))):
+            q.append(r)
+        base += len(v)
+    return tuple(np.concatenate(q) for q in out)
 
 
-def place(b, name, at, facing, scale, count=4000, shrink=0.0, **kw):
+def place(b, name, at, facing, scale, count=4000, shrink=0.0, color=(206, 205, 198), soot=(0.62, 0.63, 0.65), **kw):
     """Sets a figure into a mesh. at: (u, v, height) of its feet; facing: plan direction (du, dv) it looks along.
 
     shrink: how far the surface is drawn inwards, so that a plain version can stand unseen inside a finer one.
+    soot: what is left of the colour in the depth of the folds, where a century of rain has not washed the stone.
     """
-    v, n, t = carved(name, count)
+    v, n, t, free = carved(name, count)
     v = v - n * shrink
     z = np.array([facing[0], -facing[1]], float)
     z /= np.linalg.norm(z)
     x = np.array([z[1], -z[0]])
     turn = lambda q: np.stack([q[:, 0] * x[0] + q[:, 2] * z[0], q[:, 1], q[:, 0] * x[1] + q[:, 2] * z[1]], 1)
+    washed = np.round(np.clip(free * 1.25 - 0.10 + 0.12 * n[:, 1], 0, 1) * 10)[:, None] / 10  # a few shades only: they pack well
+    tint = np.asarray(color, float) * (np.asarray(soot) * (1 - washed) + washed)
     # Deep folds and the underside of arms see less of the sky.
-    b.add(turn(v) * scale + [at[0], at[2], -at[1]], turn(n), t, ao=np.clip(0.72 + 0.28 * n[:, 1], 0.5, 1.0), uv=v[:, :2] * scale, **kw)
+    b.add(turn(v) * scale + [at[0], at[2], -at[1]], turn(n), t, ao=np.clip((0.72 + 0.28 * n[:, 1]) * (0.35 + 0.65 * free), 0.25, 1.0), uv=v[:, :2] * scale, color=tint, **kw)
     return b
+
+
+def throne(b, f, at, facing, scale, color, mat=MATTE):
+    """The chair the seated figures share, after the photographs: panelled sides, arms ending in volutes, a back that rolls
+    over at the top. b takes its masses, f the panels and the eyes of the volutes."""
+    d = np.asarray(facing, float)
+    left = np.array([-d[1], d[0]])
+    yaw = float(np.arctan2(d[0], d[1]))
+    P = lambda x, y, z: (at[0] + (left[0] * x + d[0] * z) * scale, at[2] + y * scale, -(at[1] + (left[1] * x + d[1] * z) * scale))
+
+    def part(x, z, y0, y1, w, deep, to=b):
+        to.box(P(x, (y0 + y1) / 2, z), (w * scale, (y1 - y0) * scale, deep * scale), yaw=yaw, skip=("-y",), color=color, mat=mat)
+
+    def roll(x0, x1, y, z, r, sides=14, to=b):
+        to.tube([P(x0, y, z), P(x1, y, z)], [r * scale] * 2, sides=sides, color=color, mat=mat)
+
+    part(0, -0.09, 0.0, 0.05, 0.86, 0.64)
+    part(0, -0.08, 0.05, 0.45, 0.62, 0.56)
+    part(0, -0.36, 0.05, 1.00, 0.78, 0.13)
+    roll(-0.43, 0.43, 1.005, -0.375, 0.075)
+    for k in (-1, 1):
+        part(0.36 * k, -0.08, 0.05, 0.61, 0.10, 0.56)
+        part(0.36 * k, -0.06, 0.61, 0.69, 0.14, 0.54)
+        roll(0.29 * k, 0.43 * k, 0.645, 0.215, 0.062)
+        roll(0.43 * k, 0.445 * k, 1.005, -0.375, 0.034, 10, f)
+        roll(0.43 * k, 0.442 * k, 0.645, 0.215, 0.026, 10, f)
+        part(0.36 * k, 0.215, 0.05, 0.12, 0.13, 0.09, f)
+        for z, y0, y1, deep in ((-0.33, 0.05, 0.61, 0.06), (0.17, 0.05, 0.61, 0.06), (-0.08, 0.05, 0.12, 0.44), (-0.08, 0.54, 0.61, 0.44)):
+            part(0.415 * k, z, y0, y1, 0.014, deep, f)
 
 
 def place_both(m, f, name, at, facing, scale, far, close, **kw):
@@ -359,26 +451,26 @@ def place_both(m, f, name, at, facing, scale, far, close, **kw):
 R, L = -1, 1
 FIGURES = {
     # Adams Avenue, west stair, left: a bare-chested man, a scroll in the hand on his knee.
-    "authority": (seated, dict(bare=True, turn=(38, 2, 0), hair="short", knees=((-0.16, 0.50, 0.45), (0.19, 0.49, 0.43)), feet=((-0.13, 0, 0.44), (0.24, 0, 0.33)), sash=1.0, mantle=0.0, seed=0.4,
-                               arm=(((-0.205, 0.98, -0.03), (-0.29, 0.74, 0.02), (-0.18, 0.62, 0.24), (-0.10, 0.60, 0.36)), ((0.205, 0.98, -0.03), (0.32, 0.76, 0.08), (0.27, 0.60, 0.32), (0.24, 0.575, 0.44))))),
+    "authority": (seated, dict(bare=True, turn=(38, 2, 0), hair="short", knees=((-0.16, 0.50, 0.45), (0.19, 0.49, 0.43)), feet=((-0.13, 0, 0.44), (0.24, 0, 0.33)), sash=1.0, mantle=0.35, book=(-0.07, 0.625, 0.27), seed=0.4,
+                               arm=(((-0.205, 0.98, -0.03), (-0.29, 0.74, 0.02), (-0.19, 0.665, 0.22), (-0.09, 0.655, 0.32)), ((0.205, 0.98, -0.03), (0.32, 0.76, 0.08), (0.27, 0.60, 0.32), (0.24, 0.575, 0.44))))),
     # Adams Avenue, west stair, right: a woman looking down the street, one hand at her breast.
     "liberty": (seated, dict(turn=(52, 0, 0), hair="long", crown="wreath", knees=((-0.12, 0.50, 0.44), (0.17, 0.49, 0.46)), feet=((-0.13, 0, 0.36), (0.20, 0, 0.46)), mantle=0.6, seed=1.3,
-                             arm=(((-0.20, 0.98, -0.03), (-0.27, 0.74, 0.05), (-0.09, 0.80, 0.17), (0.0, 0.85, 0.17)), ((0.20, 0.98, -0.03), (0.30, 0.75, 0.10), (0.22, 0.60, 0.36), (0.19, 0.57, 0.47))))),
+                             arm=(((-0.20, 0.98, -0.03), (-0.27, 0.74, 0.05), (-0.12, 0.80, 0.185), (0.0, 0.86, 0.165), (0.1, 0.1, 1.0)), ((0.20, 0.98, -0.03), (0.30, 0.75, 0.10), (0.22, 0.60, 0.36), (0.19, 0.57, 0.47))))),
     # Adams Avenue, east stair, left: a crowned woman enthroned, her arms on the rests.
     "justice": (seated, dict(turn=(0, 3, 0), hair="long", crown="mural", knees=((-0.13, 0.51, 0.45), (0.15, 0.50, 0.43)), feet=((-0.05, 0, 0.45), (0.16, 0, 0.37)), mantle=1.0, seed=2.2,
                              arm=(((-0.205, 0.98, -0.03), (-0.31, 0.74, 0.0), (-0.31, 0.70, 0.24), (-0.30, 0.685, 0.35)), ((0.205, 0.98, -0.03), (0.31, 0.74, 0.02), (0.31, 0.69, 0.25), (0.30, 0.665, 0.36))))),
     # Adams Avenue, east stair, right: a bearded lawgiver, one hand on the tablet in his lap, the other holding a staff.
-    "wisdom": (seated, dict(turn=(22, 5, 0), hair="bald", beard=True, toga=True, knees=((-0.15, 0.50, 0.43), (0.15, 0.51, 0.47)), feet=((-0.15, 0, 0.37), (0.12, 0, 0.48)), mantle=0.3, sleeve=0.026, seed=3.1,
-                            arm=(((-0.205, 0.98, -0.03), (-0.30, 0.74, 0.02), (-0.12, 0.65, 0.22), (-0.02, 0.645, 0.27)), ((0.205, 0.98, -0.03), (0.34, 0.80, 0.06), (0.38, 0.92, 0.22), (0.38, 0.99, 0.24))))),
+    "wisdom": (seated, dict(turn=(22, 5, 0), hair="bald", beard=True, toga=True, book=(-0.02, 0.60, 0.25), staff=((0.40, 0.0, 0.34), (0.385, 1.22, 0.235)), knees=((-0.15, 0.50, 0.43), (0.15, 0.51, 0.47)), feet=((-0.15, 0, 0.37), (0.12, 0, 0.48)), mantle=0.3, sleeve=0.026, seed=3.1,
+                            arm=(((-0.205, 0.98, -0.03), (-0.30, 0.74, 0.02), (-0.12, 0.65, 0.22), (-0.02, 0.645, 0.27)), ((0.205, 0.98, -0.03), (0.34, 0.78, 0.04), (0.385, 0.90, 0.20), (0.36, 0.95, 0.29), (1.0, 0.2, -0.3))))),
     # Second Street, right and left: two women, one leaning forward with her chin on her hand.
     "peace": (seated, dict(turn=(-4, 6, 0), lean=0.03, hair="long", knees=((-0.12, 0.50, 0.45), (0.13, 0.50, 0.42)), feet=((-0.12, 0, 0.44), (0.15, 0, 0.30)), mantle=0.8, seed=4.4,
                            arm=(((-0.20, 0.98, 0.0), (-0.27, 0.74, 0.08), (-0.10, 0.70, 0.25), (-0.01, 0.70, 0.29)), ((0.20, 0.98, 0.0), (0.29, 0.75, 0.05), (0.26, 0.66, 0.28), (0.22, 0.64, 0.39))))),
     "prosperity": (seated, dict(turn=(8, 8, 0), lean=0.06, hair="long", crown="wreath", knees=((-0.13, 0.52, 0.43), (0.13, 0.49, 0.45)), feet=((-0.10, 0, 0.36), (0.13, 0, 0.44)), mantle=0.6, seed=5.0,
-                                arm=(((-0.20, 0.98, 0.02), (-0.18, 0.72, 0.24), (-0.07, 0.94, 0.20), (-0.03, 1.00, 0.17)), ((0.20, 0.98, 0.02), (0.29, 0.74, 0.08), (0.12, 0.66, 0.26), (0.02, 0.66, 0.30))))),
+                                arm=(((-0.20, 0.98, 0.02), (-0.18, 0.72, 0.24), (-0.08, 0.95, 0.215), (-0.02, 1.06, 0.175), (-0.3, 0.0, 1.0)), ((0.20, 0.98, 0.02), (0.29, 0.74, 0.08), (0.12, 0.66, 0.26), (0.02, 0.66, 0.30))))),
     # The six virtues over the north front, 3.5 m tall and seen from far below.
-    "virtue-a": (standing, dict(hair="long", seed=0.3, arm=(((-0.19, 1.42, 0), (-0.26, 1.16, 0.04), (-0.10, 1.12, 0.18), (0.0, 1.13, 0.19)), ((0.19, 1.42, 0), (0.25, 1.15, 0.0), (0.24, 0.92, 0.10), (0.23, 0.82, 0.12))))),
-    "virtue-b": (standing, dict(hair="short", beard=True, seed=1.7, turn=(-14, 2, 0), arm=(((-0.19, 1.42, 0), (-0.25, 1.15, 0.0), (-0.24, 0.92, 0.08), (-0.23, 0.82, 0.10)), ((0.19, 1.42, 0), (0.28, 1.17, 0.05), (0.14, 1.20, 0.19), (0.04, 1.23, 0.19))))),
-    "virtue-c": (standing, dict(hair="long", crown="wreath", seed=2.9, turn=(12, 3, 0), step=0.07, arm=(((-0.19, 1.42, 0), (-0.27, 1.16, 0.06), (-0.16, 1.24, 0.20), (-0.09, 1.30, 0.20)), ((0.19, 1.42, 0), (0.28, 1.16, 0.03), (0.12, 1.08, 0.18), (0.02, 1.07, 0.19))))),
+    "virtue-a": (standing, dict(hair="long", seed=0.3, arm=(((-0.19, 1.42, 0), (-0.26, 1.16, 0.04), (-0.10, 1.12, 0.18), (0.0, 1.15, 0.19), (0.1, 0.1, 1.0)), ((0.19, 1.42, 0), (0.25, 1.15, 0.0), (0.24, 0.92, 0.10), (0.23, 0.82, 0.12))))),
+    "virtue-b": (standing, dict(hair="short", beard=True, seed=1.7, turn=(-14, 2, 0), arm=(((-0.19, 1.42, 0), (-0.25, 1.15, 0.0), (-0.24, 0.92, 0.08), (-0.23, 0.82, 0.10)), ((0.19, 1.42, 0), (0.28, 1.17, 0.05), (0.14, 1.20, 0.19), (0.04, 1.25, 0.18), (0.0, 0.1, 1.0))))),
+    "virtue-c": (standing, dict(hair="long", crown="wreath", seed=2.9, turn=(12, 3, 0), step=0.07, arm=(((-0.19, 1.42, 0), (-0.27, 1.16, 0.06), (-0.16, 1.24, 0.20), (-0.07, 1.33, 0.18), (0.0, 0.1, 1.0)), ((0.19, 1.42, 0), (0.28, 1.16, 0.03), (0.12, 1.08, 0.18), (0.0, 1.08, 0.19), (0.0, 0.2, 1.0))))),
     "pediment": (pediment, {}),
     "helmet": (helmeted, {}),
 }

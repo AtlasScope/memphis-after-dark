@@ -4,7 +4,8 @@ import type { Followable } from '../world/World'
 import type { Sight } from './arc'
 import type { Aid, Course } from './courses'
 import type { Wishes } from './Hands'
-import { Drive, Spring, swing } from './motion'
+import { STOP } from './Grip'
+import { brake, Drive, Spring, swing } from './motion'
 import { HIGHEST, RAD, wrap } from './space'
 import type { CameraPose } from './types'
 
@@ -68,7 +69,7 @@ export class Gaze implements Course {
     this.since += dt
     const x = swing(this.since / this.seconds)
     const mix = (a: number, b: number) => a + (b - a) * x
-    const pitch = clamp(clamp(rise, -0.1, HIGHEST) + this.over.value, -1.2, HIGHEST)
+    const pitch = clamp(rise, -0.1, HIGHEST) + this.over.value
     return { pose: { ...from, yaw: mix(from.yaw, yaw.value + this.aside.value), pitch: mix(from.pitch, pitch), fov: mix(from.fov, fov) }, reach: 250 }
   }
 
@@ -76,6 +77,10 @@ export class Gaze implements Course {
   private look(dt: number, w: Wishes, fov: number, rise: number): void {
     const { aside, over, spin, tip } = this
     const hand = w.drag ?? w.pinch
+    // How far one may look below and above it before the neck hurts.
+    const level = clamp(rise, -0.1, HIGHEST)
+    const low = -1.2 - level
+    const high = HIGHEST - level
     if (hand) {
       this.back = false
       const [x0, y0] = this.aid.slopes(hand.from, fov)
@@ -92,10 +97,10 @@ export class Gaze implements Course {
       over.step(0, 3, dt)
     } else {
       aside.set(aside.value + spin.step(w.keys.turn * 0.9, 6, dt))
-      over.set(over.value + tip.step(0, 6, dt))
+      over.set(brake(over.value, over.value + tip.step(0, 6, dt), low, high, STOP, dt))
     }
     aside.value = wrap(aside.value)
-    over.value = clamp(over.value, -1.6, 1.4)
+    over.value = clamp(over.value, low, high)
     if (w.double) {
       this.back = true
       this.zoomTo = this.zoomTo < -0.4 ? 0 : -0.9

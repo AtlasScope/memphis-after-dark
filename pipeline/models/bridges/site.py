@@ -60,10 +60,11 @@ def plate(solid, center, axis, up, size, mat, paint, normal_out, thick=0.03, cut
         solid.quad(back[i], back[j], front[j], front[i], mat, paint, uv=[[9, 9], [9, 9], [9, 9], [9, 9]])
 
 
-def framework(solid, origin, across, down, shape, n, paint, half=0.18, smooth=0.02, holes=False):
+def framework(solid, origin, across, down, shape, n, paint, half=0.18, smooth=0.02, holes=False, rivets=None):
     """Plate work of any outline, openings included: two faces and the edge between them. shape: a shapely area in
     metres across and down from `origin`; half: half its thickness along n; smooth: how far a curve may stray from its
-    line; holes: a row of ovals along every straight edge, as in the covers of a box girder."""
+    line; holes: a row of ovals along every straight edge, as in the covers of a box girder; rivets: how far from the
+    origin they reach."""
     import shapely
 
     o, x, y, n = (np.asarray(v, float) for v in (origin, across, down, n))
@@ -72,7 +73,7 @@ def framework(solid, origin, across, down, shape, n, paint, half=0.18, smooth=0.
         poly = shapely.geometry.polygon.orient(poly.simplify(smooth))
         tri = np.array([np.array(t.exterior.coords)[:3] for t in shapely.constrained_delaunay_triangles(poly).geoms])
         flat = tri.reshape(-1, 2)
-        uv = np.hstack([flat, np.full((len(flat), 2), 9.0)])
+        uv = np.hstack([flat, np.full((len(flat), 2), rivets or 9.0)])
         for side in (1, -1):
             p = place(flat, side).reshape(-1, 3, 3)
             turn = np.sum(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]) * n * side, 1) < 0
@@ -91,6 +92,51 @@ def framework(solid, origin, across, down, shape, n, paint, half=0.18, smooth=0.
                 if np.dot(np.cross(c[1] - c[0], c[3] - c[0]), out) < 0:
                     c, uv = c[::-1], uv[::-1]
                 solid.quad(*c, PLATE, paint, uv=uv)
+
+
+def gusset(solid, at, x, y, stubs, paint, reach=1.2, hollow=0.3, half=0.012, planes=(0.0,), area=None, smooth=0.03):
+    """A gusset as it was cut: a short piece of every member that meets in a point, the corners between them filled by
+    arcs. x, y: directions in its plane; stubs: (way it goes, half its depth, its length); hollow: radius of the arcs;
+    planes: where it stands along the normal, 0 between the members; area: a shapely area that limits it."""
+    import shapely
+
+    at, x, y = (np.asarray(v, float) for v in (at, x, y))
+    parts = []
+    for way, deep, long in stubs:
+        d = np.array([np.dot(way, x), np.dot(way, y)])
+        if np.hypot(*d) > 0.5 * np.linalg.norm(way):
+            parts.append(shapely.LineString([(0, 0), unit(d) * min(reach, long)]).buffer(deep, cap_style="flat"))
+    if len(parts) < 2:
+        return
+    shape = shapely.union_all(parts).buffer(hollow, quad_segs=4).buffer(-hollow, quad_segs=4)
+    shape = shape if area is None else shape.intersection(area)
+    n = np.cross(x, y)
+    for e in planes:
+        framework(solid, at + n * e, x, y, shape, n, paint, half=half, smooth=smooth, rivets=reach)
+
+
+def meeting(points, a, b, deep, near=0.6):
+    """Which members meet in each point: (way it goes, half its depth, its length) per member that ends or passes there."""
+    way = b - a
+    long = np.linalg.norm(way, axis=1)
+    for p in points:
+        t = np.clip(np.sum((p - a) * way, 1) / long**2, 0, 1)
+        gap = np.linalg.norm(a + way * t[:, None] - p, axis=1)
+        out = []
+        for i in np.nonzero(gap < near)[0]:
+            for e, left in ((1, (1 - t[i]) * long[i]), (-1, t[i] * long[i])):
+                if left > near:
+                    out.append((way[i] * e, deep[i] / 2, left))
+        yield p, out
+
+
+def joints(a, b, near=0.6):
+    """Every place where a member ends, once."""
+    found = []
+    for p in np.concatenate([a, b]):
+        if not found or np.min(np.linalg.norm(np.array(found) - p, axis=1)) > near:
+            found.append(p)
+    return np.array(found)
 
 
 def outline_plate(solid, ring, n, mat, paint, half=(1.0, 1.0), center=None):

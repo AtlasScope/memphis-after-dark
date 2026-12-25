@@ -194,6 +194,9 @@ void main() {
   }
   else { s.albedo *= 1.0 - 0.16 * near * smoothstep(0.4, 0.8, grime); }
 
+  // Fresh white paint and roofing give back four fifths of the light, after a year in the open two thirds.
+  s.albedo *= 1.0 - 0.2 * smoothstep(0.4, 0.85, luma(s.albedo));
+
   // The yards are bare loess and gravel: brown dust on everything that stands in them, most of it low down.
   float low = exp(-max(vHeight, 0.0) * 1.7);
   float dust = dirt * (0.42 * low * smoothstep(0.15, 0.75, grime + 0.35 * low) + 0.10 * saturate(s.normal.y) * grime);

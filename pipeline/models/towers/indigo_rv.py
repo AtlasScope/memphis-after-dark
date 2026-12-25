@@ -10,13 +10,14 @@ from mesh_format import BRICK, CONCRETE, CORRUGATED, FLATS, LAMP, MATTE, METAL, 
 
 from .parts import Site, deck, parapet
 
-TAUPE, STRIPE, NAVY, GREY, CORE = (186, 174, 154), (142, 150, 158), (50, 76, 124), (150, 156, 158), (200, 184, 156)
+TAUPE, STRIPE, NAVY, GREY, CORE = (193, 186, 172), (150, 156, 161), (50, 76, 124), (156, 162, 164), (222, 206, 182)
 SPANDREL, PIER, RIBS, INFILL = (184, 176, 160), (168, 163, 151), (146, 138, 122), (96, 88, 80)
 EDGE = (166, 168, 166)                    # the balconies seen from the front
 S, SLAB0 = 2.70, 69.7
 SLAB = lambda k: SLAB0 - k * S     # top of the k-th balcony floor from above, 19 of them
-W0, W1, E0, E1 = -12.3, -13.6, 7.2, 8.5   # wall and balcony front, river side and Main Street side
+W0, W1, E0, E1 = -11.6, -13.7, 6.65, 8.85   # wall and balcony front, river side and Main Street side, from facade returns
 VS, VN = -22.3, 26.1                      # end walls beside the cores
+LOWER, FOOT = 15.9, 10.9                  # north of this line the parking roof lies five metres lower
 TS, TN = -23.3, 27.0                      # the two storeys on top stand out all round
 TOP, SOFFIT, ROOF = 78.45, 71.6, 16.0
 DECK = 77.9
@@ -31,8 +32,8 @@ def windows(b):
     kw = dict(frame=(214, 212, 202), glass=(46, 52, 58), blinds=0.55, use=FLATS, bar=0.045)
     dark = dict(frame=(70, 72, 76), glass=(40, 45, 50), blinds=0.45, use=FLATS, bar=0.05)
     return {
-        "strip": b.glazing(bay=1.0, storey=S, w=0.86, h=1.95, lift=0.2, recess=0.1, mull=(0, 0.62), seed=0.31, **kw),
-        "slide": b.glazing(bay=1.22, storey=S, w=1.16, h=2.2, lift=-0.1, recess=0.05, seed=0.33, **dark),
+        "strip": b.glazing(bay=1.0, storey=S, w=0.86, h=1.95, lift=0.2, recess=0.1, mull=(0, 0.62), seed=0.31, level=0.006, **kw),
+        "slide": b.glazing(bay=1.22, storey=S, w=1.16, h=2.2, lift=-0.1, recess=0.05, seed=0.33, level=0.006, **dark),
         "top": b.glazing(bay=0.93, storey=1.75, w=0.9, h=1.72, recess=0.06, seed=0.35, **kw),
         "deck": b.glazing(bay=5.65, storey=2.7, w=5.6, h=2.66, recess=0.35, frame=(120, 114, 102), glass=(8, 8, 8), bar=0.02, deck=True, level=0.012, use=PARKING, seed=0.37),
         "grille": b.glazing(bay=5.65, storey=1.5, w=5.6, h=1.46, recess=0.5, frame=(92, 58, 42), glass=(8, 8, 8), bar=0.03, deck=True, level=0.008, use=PARKING, seed=0.39),
@@ -65,7 +66,9 @@ def front(b, fine, s, g, west):
         w.boxes(b, [(a, c, SLAB(k) - 0.36, SLAB(k), 0, 0.04) for k in range(19)], skip="LR", **line)
         if x1 - x0 > 3:
             w.boxes(fine, [((x0 + x1) / 2 - 0.015, (x0 + x1) / 2 + 0.015, SLAB(k), SLAB(k) + S - 0.36, 0, 0.012) for k in range(-1, 18)], skip="TB", color=(150, 140, 122))
-    back = -1.3
+    low = sorted((at(VN), at(LOWER)))
+    w.wall(b, *low, FOOT, ROOF, **stone)   # the north end stands on the lower roof
+    back = -0.16
     for a, c in spans:
         m = (a + c) / 2
         w.wall(b, a, c, SLAB(18), SLAB(18) + 19 * S, d=back, part=g["slide"], cols=8, rows=19, color=(150, 140, 124), mat=PAINT, ao=0.62)
@@ -73,9 +76,9 @@ def front(b, fine, s, g, west):
         w.boxes(b, [(x, x + 0.04, SLAB(18), SOFFIT, back, -0.01) for x in (a - 0.04, c)], skip="FTB", color=TAUPE, mat=PAINT, ao=0.7)  # cheeks
         z = [SLAB(k) for k in range(19)]
         w.boxes(b, [(a, c, q - 0.36, q, back, deep) for q in z], skip="B", color=EDGE, mat=PAINT)
-        w.boxes(b, [(a, c, q - 0.37, q - 0.36, back, deep - 0.02) for q in z], skip="FTLR", color=(112, 104, 94), mat=PAINT, ao=0.55)
+        w.boxes(b, [(a, c, q - 0.37, q - 0.36, back, deep) for q in z], skip="FTLR", color=(112, 104, 94), mat=PAINT, ao=0.55)
         for x in (a, c - 0.14):  # solid end parapets
-            w.boxes(b, [(x, x + 0.14, q - 0.37, q + 1.06, 0.0, deep + 0.03) for q in z], skip="", color=(182, 166, 144), mat=PAINT)
+            w.boxes(b, [(x, x + 0.14, q - 0.37, q + 1.06, 0.0, deep + 0.03) for q in z], skip="", color=(190, 176, 156), mat=PAINT)
         w.boxes(b, [(m - 0.09, m + 0.09, q, q + S - 0.36, back, deep - 0.12) for q in z], skip="TB", color=(150, 138, 122), mat=PAINT, ao=0.8)
         dark = dict(color=(46, 54, 76), mat=PAINT)
         w.boxes(b, [(a + 0.14, c - 0.14, q + 1.0, q + 1.06, deep - 0.08, deep - 0.02) for q in z], skip="LR", **dark)
@@ -112,16 +115,17 @@ def ends(b, fine, s, g):
     stone, line = dict(color=TAUPE, mat=CONCRETE), dict(color=STRIPE, mat=PAINT)
     z0 = HEAD - 20 * S
     for v, (c0, c1) in ((VS, (-25.0, -20.3)), (VN, (22.8, 29.0))):
+        foot = ROOF - 0.1 if v == VS else FOOT
         for x0, x1 in ((W0, -8.4), (2.7, E0)):
             w = s.face((x0, v), (x1, v)) if v == VS else s.face((x1, v), (x0, v))
             core = (x0 == 2.7) if v == VS else (x1 == -8.4)   # the core is on the left
             L = w.length
             w.wall(b, *((0.0, 1.0) if core else (L - 1.0, L)), z0, HEAD, part=g["strip"], cols=1, rows=20, **stone)
             w.wall(b, *((1.0, L) if core else (0.0, L - 1.0)), z0, HEAD, **stone)
-            w.wall(b, 0, w.length, ROOF - 0.1, z0, **stone)
+            w.wall(b, 0, w.length, foot, z0, **stone)
             w.boxes(b, [(0, w.length, SLAB(k) - 0.36, SLAB(k), 0, 0.04) for k in range(19)], skip="LR", **line)
         top = 84.5 if v == VS else 84.6
-        s.box(b, -8.4, c0, 2.7, c1, ROOF - 0.1, top, color=CORE, mat=PAINT)
+        s.box(b, -8.4, c0, 2.7, c1, foot, top, color=CORE, mat=PAINT)
         for w in s.faces(-8.4, c0, 2.7, c1).values():
             w.boxes(b, [(0, w.length, SLAB(k) - 0.2, SLAB(k) - 0.15, 0, 0.012) for k in range(-5, 19)], skip="LRTB", color=(150, 136, 112))
             w.boxes(b, [(-0.02, w.length + 0.02, top - 0.12, top + 0.05, -0.3, 0.03)], skip="B", color=(120, 100, 82), mat=PAINT)
@@ -190,13 +194,14 @@ def podium(b, fine, s, g):
     garage(b, fine, s, g, north, 7, "bobobob")
     blank(b, fine, s, g, east)
     w = s.face((W0, VN), (W0, VS))  # dark shutters in the storey between the garage roof and the first balconies
-    w.boxes(b, [(VN - v0, VN - v1, 17.1, 19.9, 0, 0.05) for v0, v1 in ((15.0, 12.05), (6.2, 3.2), (1.3, -1.4), (-7.8, -10.5), (-12.2, -14.8))], color=(84, 84, 86), mat=PAINT)
+    w.boxes(b, [(VN - v0, VN - v1, 17.1, 19.9, 0, 0.05) for v0, v1 in ((15.0, 12.05), (6.2, 3.2), (1.3, -1.4), (-7.8, -10.5), (-12.2, -14.8))], color=(136, 132, 124), mat=PAINT)
     plain = dict(color=INFILL, mat=BRICK)
     for p, q, z in (((33.0, 32.7), (7.0, 32.7), 16.0), ((7.0, 32.7), (7.0, 40.0), 11.2), ((7.0, 40.0), (-12.3, 40.0), 11.2), ((-12.3, 40.0), (-12.3, 15.9), 11.2)):
         w = s.face(p, q)
         w.wall(b, 0, w.length, -1.5, z, **plain)
-        w.boxes(b, [(0, w.length, z - 1.1, z + 0.02, -0.3, 0.06)], skip="B", color=RIBS, mat=CONCRETE)
+        w.boxes(b, [(0, w.length, z - 1.1, z + 0.02, -0.3, 0.06)], skip="B", back=True, color=RIBS, mat=CONCRETE)
     s.face((7.0, 15.9), (-12.3, 15.9)).wall(b, 0, 19.3, 11.0, 16.0, **plain)
+    s.face((7.0, 32.7), (7.0, 15.9)).wall(b, 0, 16.8, 11.0, 15.76, **plain)
     for u0, u1 in ((-1.4, 1.4), (3.0, 4.9)):  # plant on the lower roof
         s.box(b, u0, 35.0, u1, 37.4, 11.0, 14.7, color=(166, 166, 162), mat=CORRUGATED)
 
@@ -216,20 +221,20 @@ def garage(b, fine, s, g, w, n, kinds):
         w.wall(b, a, e, *DECKS[0], d=0.0, part=g["deck"], cols=1, rows=1, color=(120, 114, 102), mat=PAINT)
         w.wall(b, a, e, *DECKS[1], d=0.0, part=g["deck"], cols=1, rows=1, color=(120, 114, 102), mat=PAINT)
         w.wall(b, a, e, *DECKS[2], d=0.0, part=g["grille"], cols=1, rows=1, color=(60, 48, 40), mat=PAINT)
-        w.boxes(b, [(a, e, 8.9, 11.5, 0, 0.1), (a, e, 3.9, 6.35, 0, 0.1), (a, e, -1.5, 1.6, 0, 0.1)], skip="LRB", color=SPANDREL, mat=PAINT)
+        w.boxes(b, [(a, e, 8.9, 11.5, 0, 0.1), (a, e, 3.9, 6.35, 0, 0.1), (a, e, -1.5, 1.6, 0, 0.1)], skip="LR", color=SPANDREL, mat=PAINT)
         w.boxes(fine, [(q - 0.025, q + 0.025, *DECKS[2], 0.02, 0.07) for q in np.arange(a + 0.1, e, 0.2)], skip="TB", color=(96, 60, 42), mat=METAL)
     for k in range(n + 1):
         m = k * bay
         pier(b, fine, w, max(m - wide, -0.3), min(m + wide, L + 0.3))
-        if n == 13 and k > 1:  # concrete stubs left over from a canopy
+        if n == 13 and 1 < k < n:  # concrete stubs left over from a canopy
             w.boxes(b, [(m - 1.1, m + 2.9, 2.9, 4.0, 0.1, 1.25), (m + 2.9, m + 3.2, 2.95, 3.95, 0.1, 1.0)], skip="", color=(170, 164, 148), mat=CONCRETE)
 
 
 def eaves(b, fine, w):
     """Ribbed concrete band under the roof of the garage."""
     L = w.length
-    w.boxes(b, [(-0.3, L + 0.3, 14.5, 16.1, -0.4, 0.3)], skip="B", color=RIBS, mat=CONCRETE)
-    w.boxes(b, [(-0.33, L + 0.33, 16.1, 16.2, -0.4, 0.34)], skip="B", color=(226, 224, 216), mat=PAINT)
+    w.boxes(b, [(-0.3, L + 0.3, 14.5, 16.1, -0.4, 0.3)], skip="", back=True, color=RIBS, mat=CONCRETE)
+    w.boxes(b, [(-0.33, L + 0.33, 16.1, 16.2, -0.4, 0.34)], skip="", back=True, color=(226, 224, 216), mat=PAINT)
     w.boxes(fine, [(q - 0.05, q + 0.05, 14.55, 16.08, 0.3, 0.35) for q in np.arange(0.2, L, 0.42)], skip="TB", color=PIER, mat=CONCRETE)
 
 
@@ -260,6 +265,7 @@ def front_street(b, fine, s, g, w):
             w.boxes(b, [(a, e, -1.5, 1.6, 0, 0.1)], skip="LRB", **face)
     a, e = 0.65, 27.1
     w.wall(b, a, e, -1.5, 4.7, d=-0.6, color=(136, 134, 128), mat=PAINT)
+    w.boxes(b, [(a - 0.3, a, -1.5, 4.7, -0.6, 0.0), (e, e + 0.3, -1.5, 4.7, -0.6, 0.0)], skip="FTB", color=(136, 134, 128), mat=PAINT)
     w.wall(b, a + 2.2, a + 11.5, -0.2, 3.6, d=-0.55, part=g["shop"], cols=6, rows=1, color=(120, 124, 122), mat=PAINT)
     w.boxes(b, [(12.9, 16.4, -0.5, 3.7, -0.6, -0.5)], color=(32, 34, 38), mat=PAINT)
     w.boxes(b, [(-0.1, 18.4, 4.1, 4.7, 0.0, 1.9), (18.4, 28.4, 3.6, 4.0, 0.0, 1.9)], skip="", color=(214, 210, 200), mat=PAINT)
@@ -276,14 +282,14 @@ def blank(b, fine, s, g, w):
     bay = L / n
     w.wall(b, 0, L, 4.2, 14.6, d=0.05, color=SPANDREL, mat=PAINT)
     eaves(b, fine, w)
-    w.boxes(b, [(max(k * bay - 0.45, -0.3), min(k * bay + 0.45, L + 0.3), -1.5, 14.5, 0, 0.32) for k in range(n + 1)], skip="TB", color=PIER, mat=CONCRETE)
+    w.boxes(b, [(max(k * bay - 0.45, -0.3), min(k * bay + 0.45, L + 0.3), -1.5, 14.5, 0, 0.32) for k in range(n + 1)], skip="TB", back=True, color=PIER, mat=CONCRETE)
     w.boxes(b, [(0, L, 3.4, 4.2, 0.0, 0.2)], skip="LR", color=RIBS, mat=CONCRETE)
     for k in range(n):
         a, c = k * bay + 0.45, (k + 1) * bay - 0.45
         w.wall(b, a, c, -0.3, 3.4, d=0.0, part=g["shop"], cols=5, rows=1, color=(80, 78, 74), mat=PAINT)
         w.wall(b, a, c, -1.5, -0.3, d=0.0, color=INFILL, mat=BRICK)
     w.boxes(b, [(L - 25.0, L - 0.4, 3.45, 3.75, 0.2, 3.4)], skip="", color=(190, 186, 174), mat=CONCRETE)
-    w.boxes(b, [(L - 24.6 + q, L - 24.3 + q, -1.5, 3.45, 2.9, 3.2) for q in (0, 8.0, 16.0, 23.6)], skip="TB", color=(170, 166, 154), mat=CONCRETE)
+    w.boxes(b, [(L - 24.6 + q, L - 24.3 + q, -1.5, 3.45, 2.9, 3.2) for q in (0, 8.0, 16.0, 23.6)], skip="TB", back=True, color=(170, 166, 154), mat=CONCRETE)
 
 
 def build(b, fine, origin):

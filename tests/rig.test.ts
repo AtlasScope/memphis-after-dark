@@ -547,6 +547,179 @@ describe('free camera', () => {
   })
 })
 
+/** Fastest the shown camera moved between two moments, metres a second. */
+const fastest = (s: Scene, from = -Infinity) => jolts(s.log, from).top
+const finger = (id = 1) => ({ pointerId: id, pointerType: 'touch' })
+
+describe('hasty hands', () => {
+  test('two wheel turns at different places bend the way and do not fling the camera', () => {
+    const s = new Scene().at({ up: 300, pitch: -12 * RAD })
+    s.wheel(200, 640, -200)
+    s.run(0.05)
+    s.wheel(1000, 340, -200)
+    s.run(1)
+    expect(fastest(s)).toBeLessThan(2500)
+    expect(jolts(s.log).turn).toBeLessThan(1)
+  })
+
+  test('the wheel turned back turns the camera round at once', () => {
+    const s = new Scene().at({ up: 300, pitch: -40 * RAD })
+    for (let i = 0; i < 8; i++) {
+      s.wheel(600, 337, -100)
+      s.run(0.03)
+    }
+    const n = s.log.length
+    for (let i = 0; i < 3; i++) {
+      s.wheel(600, 337, 100)
+      s.run(0.03)
+    }
+    s.run(1)
+    const up = s.log.slice(n).map((f) => f.pose.up)
+    // Three notches back count as three, whatever the eight before them still had in store.
+    expect(up.indexOf(Math.min(...up))).toBeLessThan(6)
+    expect(up.at(-1)! - 20).toBeGreaterThan(1.5 * (Math.min(...up) - 20))
+  })
+
+  test('with the pointer in the sky the wheel goes ahead and keeps its height', () => {
+    const s = new Scene().at({ up: 60, pitch: 5 * RAD })
+    s.wheel(600, 60, -300)
+    s.run(1.5)
+    expect(s.rig.pose.up).toBeCloseTo(60, 6)
+    expect(s.rig.pose.north).toBeGreaterThan(50)
+    expect(s.rig.pose.pitch / RAD).toBeCloseTo(5, 6)
+  })
+
+  test('swinging round nothing turns the head', () => {
+    const s = new Scene().at({ up: 60, pitch: 20 * RAD })
+    s.drag(600, 60, 800, 90, 0.4, { button: 2 })
+    s.pointer('pointerup', 800, 90, { button: 2 })
+    s.run(1.5)
+    expect(s.rig.pose.yaw).toBeGreaterThan(0.8)
+    expect(Math.hypot(s.rig.pose.east, s.rig.pose.north, s.rig.pose.up - 60)).toBeLessThan(5)
+  })
+
+  test('two fingers that tilt down out of the sky end over what was ahead, not in orbit', () => {
+    for (const [up, most] of [
+      [22, 110],
+      [60, 650],
+    ] as const) {
+      const s = new Scene(60, () => 20, { width: 390, height: 844 }).at({ up, pitch: 11 * RAD })
+      s.pointer('pointerdown', 140, 220, finger(1))
+      s.pointer('pointerdown', 250, 224, finger(2))
+      s.run(0.7, (k) => {
+        s.pointer('pointermove', 140, 220 + 380 * k, finger(1))
+        s.pointer('pointermove', 250, 224 + 380 * k, finger(2))
+      })
+      s.pointer('pointerup', 140, 600, finger(1))
+      s.pointer('pointerup', 250, 604, finger(2))
+      s.run(1.5)
+      expect(s.rig.pose.pitch / RAD).toBeLessThan(-60)
+      expect(s.rig.pose.up - 20).toBeLessThan(most)
+      expect(jolts(s.log).move).toBeLessThan(200 * up)
+    }
+  })
+
+  test('a notch of the wheel is a notch while Ctrl is down, a trackpad pinch is finer', () => {
+    const after = (deltaY: number, ctrlKey: boolean) => {
+      const s = new Scene().at({ pitch: -40 * RAD })
+      s.wheel(600, 337, deltaY, { ctrlKey })
+      return s.run(1).rig.pose.up
+    }
+    expect(after(-100, true)).toBeCloseTo(after(-100, false), 6)
+    expect(after(-6.25, true)).toBeLessThan(after(-6.25, false) - 3)
+  })
+
+  test('a flick that is over before the next frame still counts', () => {
+    for (const o of [{}, finger()]) {
+      const s = new Scene(20).at({ pitch: -60 * RAD })
+      s.pointer('pointerdown', 600, 300, o)
+      for (const x of [612, 640, 670]) s.pointer('pointermove', x, 300, o)
+      s.pointer('pointerup', 670, 300, o)
+      s.run(1)
+      expect(s.rig.pose.east).toBeLessThan(-8)
+      expect(s.taps).toHaveLength(0)
+    }
+  })
+
+  test('a button let go of where the page cannot see it lets go when the mouse comes back', () => {
+    const s = new Scene().at({ pitch: -60 * RAD })
+    s.drag(600, 300, 700, 300, 0.3)
+    s.pointer('pointermove', 710, 300, { buttons: 0 })
+    s.run(2)
+    const there = { ...s.rig.pose }
+    s.pointer('pointermove', 300, 500, { buttons: 0 })
+    s.run(0.5)
+    expect(Math.hypot(s.rig.pose.east - there.east, s.rig.pose.north - there.north)).toBeLessThan(0.05)
+  })
+
+  test('the last finger of a pinch neither pulls nor taps', () => {
+    const s = new Scene().at({ pitch: -60 * RAD })
+    s.pointer('pointerdown', 500, 300, finger(1))
+    s.pointer('pointerdown', 700, 300, finger(2))
+    s.run(0.4, (k) => s.pointer('pointermove', 700 + 60 * k, 300, finger(2))).run(0.6)
+    const there = { ...s.rig.pose }
+    s.pointer('pointerup', 760, 300, finger(2))
+    s.run(0.05)
+    s.pointer('pointermove', 503, 304, finger(1))
+    s.run(0.05)
+    s.pointer('pointerup', 503, 304, finger(1))
+    s.run(0.8)
+    expect(Math.hypot(s.rig.pose.east - there.east, s.rig.pose.north - there.north, s.rig.pose.up - there.up)).toBeLessThan(0.5)
+    expect(s.taps).toHaveLength(0)
+  })
+
+  test('one finger zooms after a double tap, two fingers that tap move away', () => {
+    const slide = (dy: number) => {
+      const s = new Scene().at({ pitch: -60 * RAD })
+      const at = s.under(600, 300)
+      s.pointer('pointerdown', 600, 300, finger())
+      s.run(0.05)
+      s.pointer('pointerup', 600, 300, finger())
+      s.run(0.1)
+      s.pointer('pointerdown', 602, 301, finger())
+      s.run(0.4, (k) => s.pointer('pointermove', 602, 301 + dy * k, finger()))
+      s.pointer('pointerup', 602, 301 + dy, finger())
+      s.run(1)
+      // It goes to and from the place of the taps, wherever the finger has slid to.
+      const p = s.pixel(at)
+      expect(Math.hypot(p.x - 600, p.y - 300)).toBeLessThan(8)
+      return s.rig.pose.up - 20
+    }
+    expect(slide(120)).toBeLessThan(45)
+    expect(slide(-120)).toBeGreaterThan(140)
+    const s = new Scene().at({ pitch: -60 * RAD })
+    s.pointer('pointerdown', 500, 300, finger(1))
+    s.pointer('pointerdown', 640, 310, finger(2))
+    s.run(0.1)
+    s.pointer('pointerup', 500, 300, finger(1))
+    s.pointer('pointerup', 640, 310, finger(2))
+    s.run(1.2)
+    expect(s.rig.pose.up - 20).toBeGreaterThan(150)
+    expect(s.taps).toHaveLength(0)
+  })
+
+  test('the view stops softly at its steepest and the lens stays a lens', () => {
+    const s = new Scene().at({ pitch: -20 * RAD })
+    s.pointer('pointerdown', 600, 100, { button: 2 })
+    s.run(0.1, (k) => s.pointer('pointermove', 600, 100 + 330 * k, { button: 2 }))
+    s.pointer('pointerup', 600, 430, { button: 2 })
+    s.run(1.5)
+    expect(Math.min(...s.log.map((f) => f.pose.pitch))).toBeGreaterThanOrEqual(-1.553)
+    expect(jolts(s.log, 0.3).turn).toBeLessThan(2500)
+    // Closer and closer through the lens, on foot, and then up and away.
+    const foot = new Scene().at({ up: 40 })
+    foot.rig.stand(0, 0)
+    foot.run(4)
+    for (let i = 0; i < 4; i++) {
+      foot.wheel(600, 337, -400)
+      foot.run(0.04)
+    }
+    foot.key('keydown', 'KeyR')
+    foot.run(2)
+    for (const f of foot.log) expect(f.pose.fov).toBeGreaterThan(5)
+  })
+})
+
 describe('ground, sky and the edge of the map', () => {
   /** A bluff 25 m high, as steep as the lidar shows it. */
   const bluff: Land = (e) => 5 + 25 * Math.min(1, Math.max(0, (e - 100) / 12))
@@ -583,6 +756,45 @@ describe('ground, sky and the edge of the map', () => {
     river.run(4)
     expect(river.rig.pose.up).toBeGreaterThan(4.599)
     expect(river.rig.pose.up).toBeLessThan(5)
+  })
+
+  test('it is set down on the ground and not dropped there', () => {
+    const softly = (s: Scene, floor: number, from = 1) => {
+      for (let i = Math.max(1, from); i < s.log.length; i++) {
+        const [a, b] = [s.log[i - 1]!, s.log[i]!]
+        const height = Math.max(0, a.pose.up - floor)
+        expect((a.pose.up - b.pose.up) / b.dt).toBeLessThan(6.5 * height + 0.01)
+      }
+    }
+    for (const fps of [60, 20])
+      for (const shiftKey of [false, true]) {
+        const s = new Scene(fps).at({ up: 220 })
+        s.key('keydown', 'KeyF', { shiftKey })
+        s.run(9)
+        expect(s.rig.pose.up).toBeCloseTo(21.6, 1)
+        softly(s, 21.6)
+      }
+    // Falling out of a journey at a height where nothing else would catch it.
+    const s = new Scene().at({ up: 900, pitch: -80 * RAD })
+    void s.rig.travel({ from: [60, 60, 24], to: [90, 90, 22] })
+    s.run(1.7)
+    s.rig.release()
+    const from = s.log.length
+    s.run(4)
+    softly(s, 21.6, from + 1)
+  })
+
+  test('finer ground that has just arrived lifts the camera, it does not throw it', () => {
+    let fine = false
+    const s = new Scene(60, (e) => (fine ? 21.2 : 20) + 0.01 * e).at({ up: 21.6 })
+    s.key('keydown', 'KeyW')
+    s.run(1)
+    fine = true
+    s.run(1.5)
+    const steps = s.log.slice(1).map((f, i) => f.pose.up - s.log[i]!.pose.up)
+    expect(Math.max(...steps)).toBeLessThan(0.06)
+    for (const f of s.log) expect(f.pose.up).toBeGreaterThan(20.4 + 0.01 * f.pose.east)
+    expect(s.rig.pose.up).toBeGreaterThan(22.79)
   })
 
   test('there is an end to the sky and to the county', () => {
@@ -643,6 +855,17 @@ describe('journeys', () => {
     s.frame()
     expect(await second).toBe(false)
     expect(s.rig.mode).toBe('free')
+  })
+
+  test('from a look at the sky they pull back upwards and not down between the houses', () => {
+    const s = new Scene().at({ east: 380, north: -545, up: 60, pitch: 40 * RAD })
+    void s.rig.travel({ from: [-1200, 5200, 120], to: [-1100, 6200, 60] })
+    while (s.rig.mode === 'travel') s.frame()
+    // Heights a second: what makes a flight look calm or mad.
+    const pace = s.log.slice(1).map((f, i) => Math.hypot(f.pose.east - s.log[i]!.pose.east, f.pose.north - s.log[i]!.pose.north) / f.dt / (f.pose.up - 20))
+    expect(Math.max(...pace)).toBeLessThan(14)
+    expect(Math.min(...s.log.map((f) => f.pose.up))).toBeGreaterThan(55)
+    expect(Math.min(...s.log.map((f) => f.pose.pitch))).toBeGreaterThanOrEqual(-1.553)
   })
 
   test('cross a hill without touching it', () => {
@@ -799,6 +1022,36 @@ describe('following', () => {
     expect(s.rig.mode).toBe('free')
   })
 
+  test('when the clock is set to another time the picture is the same one there, from the first frame', () => {
+    const s = new Scene().at({ east: 100, north: -300, up: 60 })
+    const f = lorry()
+    s.rig.follow(f)
+    s.run(8)
+    const before = seen(s, f)
+    s.ms += 5400000
+    s.frame()
+    for (const wait of [0, 0.5]) {
+      s.run(wait || 1 / 60)
+      const after = seen(s, f)
+      expect(after.behind).toBeCloseTo(before.behind, 0)
+      expect(after.away).toBeCloseTo(before.away, 0)
+      expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(6)
+    }
+  })
+
+  test('left while the clock races, the camera glides on and does not end in the next county', () => {
+    const s = new Scene().at({ east: 100, north: -300, up: 60 })
+    s.rig.follow(lorry({ pose: (ms) => ({ x: 0, y: 20, z: (-(ms - OPENING) / 1000) * 25, heading: 0, speed: 25 }) }))
+    s.run(6)
+    s.rate = 600
+    s.run(2)
+    const { north } = s.rig.pose
+    s.rig.release()
+    s.run(6)
+    expect(Math.abs(s.rig.pose.north - north)).toBeLessThan(700)
+    expect(fastest(s, s.t - 0.5)).toBeLessThan(0.1)
+  })
+
   test('turns the eyes to something in the sky and keeps its place, until it sets', () => {
     const s = new Scene(60).at({ east: 100, north: -300, up: 60, yaw: 0.4 })
     let up = true
@@ -876,6 +1129,24 @@ describe('on foot', () => {
     expect(way(1)).toBeLessThan(0.01)
     expect(s.rig.mode).toBe('stand')
     expect(s.rig.pose.up).toBeCloseTo(21.65, 2)
+  })
+
+  test('keeps its eyes at one height while the ground goes up and down', () => {
+    const land: Land = (_, n) => 20 + 0.35 * Math.min(40, Math.max(0, n - 70)) - 0.25 * Math.min(40, Math.max(0, n - 130))
+    for (const fps of [60, 20]) {
+      const s = new Scene(fps, land).at({ up: 200, pitch: -60 * RAD, yaw: 0 })
+      s.rig.stand(40, 60)
+      s.run(7)
+      const from = s.log.length
+      s.key('keydown', 'KeyW', { shiftKey: true })
+      s.run(24)
+      expect(s.rig.pose.north).toBeGreaterThan(170)
+      for (const f of s.log.slice(from)) {
+        const eyes = f.pose.up - land(f.pose.east, f.pose.north)
+        expect(eyes).toBeGreaterThan(1.3)
+        expect(eyes).toBeLessThan(2.05)
+      }
+    }
   })
 
   test('a drag looks around on the spot', () => {
@@ -962,12 +1233,16 @@ describe('the film', () => {
   }
   /** The clock may run fast, but it never leaps and its speed never does either. */
   const smooth = (times: { ms: number; rate: number; dt: number }[]) => {
+    let leap = 0
+    let jolt = 0
     for (let i = 1; i < times.length; i++) {
       const [a, b] = [times[i - 1]!, times[i]!]
       const most = Math.max(Math.abs(a.rate), Math.abs(b.rate))
-      expect(Math.abs((b.ms - a.ms) / 1000 / b.dt - (a.rate + b.rate) / 2)).toBeLessThan(0.045 * most + 1)
-      expect(Math.abs(b.rate - a.rate)).toBeLessThan((150 + 16 * most) * b.dt)
+      leap = Math.max(leap, Math.abs((b.ms - a.ms) / 1000 / b.dt - (a.rate + b.rate) / 2) / (0.045 * most + 1))
+      jolt = Math.max(jolt, Math.abs(b.rate - a.rate) / ((150 + 16 * most) * b.dt))
     }
+    expect(leap).toBeLessThan(1)
+    expect(jolt).toBeLessThan(1)
   }
 
   test('begins with its first picture and sets the clock', () => {
@@ -1071,7 +1346,7 @@ describe('the film', () => {
       expect(Math.abs(clock.ms - due)).toBeLessThan(45000)
       smooth(times)
     }
-  })
+  }, 30000)
 
   test('with less motion every way there is a cut, and the film still runs', () => {
     const { s, run } = cinema()

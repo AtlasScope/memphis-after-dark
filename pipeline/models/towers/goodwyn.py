@@ -192,6 +192,7 @@ def base(b, fine, w, g, at, north):
         step = (c - a) / n
         w.boxes(fine, [(a + (k + 0.5) * step - 0.055, a + (k + 0.5) * step + 0.055, 1.05, 8.2, d + 0.195, d + 0.203) for k in range(n)], color=(168, 161, 146), mat=STONE)
     w.boxes(b, [(*o(d + 0.06), -1.8, 0.32, d, d + 0.06)] if not north else [], color=FOOT, mat=STONE)
+    w.boxes(b, [(lo, hi, -1.8, 8.9, -0.02, d)], skip="FTB", **white)   # the dressed front is closed at its ends
     # Entablature.
     w.boxes(b, [(*o(d), 8.85, 10.3, 0.0, d + 0.14)], skip="TB", **white)
     n = int(L / 0.26)

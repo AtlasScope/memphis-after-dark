@@ -46,6 +46,14 @@ def tower(b):
             face(b, p, q, 57.6, top, **wall)
         else:
             face(b, p, q, base, top, **wall)
+    # Where the tower reaches beyond the deck it stands on a plain ground floor, set back a little.
+    beyond = Polygon(TOWER).difference(Polygon(DECK).buffer(0))
+    for g in getattr(beyond, "geoms", [beyond]):
+        if g.area > 0.05:
+            under(b, g, base, color=(150, 132, 106), mat=CONCRETE, ao=0.6)
+    stand = Polygon(TOWER).buffer(-0.7, join_style="mitre").difference(Polygon(DECK).buffer(-1.5, join_style="mitre"))
+    stand = max(getattr(stand, "geoms", [stand]), key=lambda g: g.area)
+    walls(b, np.asarray(stand.exterior.coords)[:-1], -1.0, base, color=(172, 152, 122), mat=CONCRETE, ao=0.75)
     # Roof of the western part, then the screen wall that stands higher round the rest.
     low = Polygon(TOWER).buffer(-0.4, join_style="mitre").difference(Polygon(RAISED))
     floor(b, low, ROOF, color=ROOF_BROWN, mat=MATTE, ao=0.85)
@@ -162,9 +170,9 @@ def plaza(b, fine):
     fine.lathe([(3.7, 1.3), (3.2, 1.9), (1.6, 2.3), (0.0, 2.4)], (-27.0, 0, 24.4), sides=16, color=(80, 86, 54), mat=PLANTING)
     for line in ([(-44, -34), (-36, -39), (-27.5, -45.5)], [(-33, -8.5), (-22, -17.5), (-18.4, -24.0)]):
         for p, q in zip(line, line[1:]):
-            b.beam(up(p, 0.9), up(q, 0.9), 0.4, 1.3, **wall)
+            b.beam(up(p, 0.9), up(q, 0.9), 0.4, 1.3, caps=True, **wall)
     for u, v in ((-39.6, -31.0), (-33.0, -37.6), (-24.6, -14.0), (-31.6, -17.0)):
-        lamp_post(b, (u, v), 0.6, h=3.6, globe=0.24, kcd=1.5, color=(44, 62, 56))
+        lamp_post(b, (u, v), 0.6, h=3.6, globe=0.24, kcd=0.6, color=(44, 62, 56))
 
 
 def build():

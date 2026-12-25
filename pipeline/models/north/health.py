@@ -106,6 +106,9 @@ def build(S):
     clad(b, front_, WEST, 8.84, 0.0, L2, y, rng, loose=0.3, **CLAY_SKIN)
     front_.wall(b, WEST, 8.84, y(-1.7), y(0.0), **CLAY_SKIN)
     clad(b, front_, 8.84, 27.5, HEAD1, L2, y, rng, **CLAY_SKIN)
+    Face(F, "s", 0.06).wall(b, 27.4, 30.6, y(HEAD1), y(L2), **CLAY_SKIN)  # runs on behind the slanting band
+    shelf(b, F, 8.84, 0.0, 65.34, 0.85, y(0.0), color=(178, 174, 166), mat=CONCRETE)
+    Face(F, "e", 8.84).wall(b, 0.0, 0.85, y(0.0), y(HEAD1), **CLAY_SKIN)
     shelf(b, F, 8.84, 0.0, 30.6, 1.4, y(L2), **CLAY_SKIN)
     shelf(b, F, 8.84, 0.0, 31.5, 1.0, y(HEAD1), down=True, color=(120, 104, 94), mat=PAINT)
     sheet(b, front_, [(8.84, 0.0), (47.1, 0.0), (38.8, HEAD1 + 0.05), (8.84, HEAD1 + 0.05)], y, -0.8, low)
@@ -170,6 +173,8 @@ def build(S):
     for face, s0, s1 in ((Face(F, "s", 44.9), 30.8, 52.0), (Face(F, "w", 51.9), NORTH, 45.0), (Face(F, "e", 30.9), NORTH, 45.0)):
         face.wall(b, s0, s1, y(2.4), y(3.0), **CLAY_SKIN)
     shelf(b, F, 30.8, NORTH, 52.0, 45.0, y(2.4), color=(150, 156, 158), mat=PAINT)
+    for p, q in (((30.85, NORTH), (30.85, 45.0)), ((30.8, 44.95), (52.0, 44.95)), ((51.95, 45.0), (51.95, NORTH))):
+        b.beam(F.at(*p, y(3.02)), F.at(*q, y(3.02)), 0.2, 0.06, caps=True, **CLAY_SKIN)
 
     posts = [(4.0, 0.9, L2, HEAD2), (66.4, 3.8, L3, HEAD3), (66.4, 12.75, L3, HEAD3), (57.0, 3.8, L3, HEAD3), (66.8, 3.8, 0.0, HEAD1), (66.8, 12.75, 0.0, HEAD1), (66.5, 30.7, L2, HEAD2)]
     posts += [(u, 40.6, L2, HEAD2) for u in (3.7, 14.0, 24.4, 34.8, 45.2, 55.8, 66.5)] + [(3.7, v, L2, HEAD2) for v in (11.0, 20.8, 30.6)]

@@ -69,9 +69,14 @@ export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: numb
     const mw = mwOf(line)
     return mw >= 1 ? ` About ${count(mw)} MW run through the line at this moment.` : ''
   }
-  const titleOf = (line: number): string => {
-    const kv = file.lines[line]?.kv ?? 0
-    return kv ? `${count(kv * 1000)}-volt line` : 'High voltage line'
+  const voltage = (kv: number): string => (kv ? `${count(kv * 1000)}-volt line` : 'High voltage line')
+  const titleOf = (line: number): string => voltage(file.lines[line]?.kv ?? 0)
+  /** Some towers carry two lines of different voltage; the map gives the higher one, the network knows both. */
+  const titleOfBranch = (i: number): string => {
+    const { nodes, a, b } = file.net
+    const own = Math.max(nodes[a[i]!]!.kv, nodes[b[i]!]!.kv)
+    const mapped = file.lines[file.branches[i]!.line]?.kv ?? 0
+    return voltage(own && own < mapped - 30 ? own : mapped)
   }
 
   // Towers and poles of the high voltage lines: upright strips
@@ -165,7 +170,7 @@ export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: numb
         const mw = Math.abs(state.mw[i]!)
         const name = lineName(l.name)
         best = {
-          title: titleOf(b.line),
+          title: titleOfBranch(i),
           detail: `${name ? `${name}. ` : ''}About ${count(mw)} MW, ${count((100 * mw) / file.net.mw[i]!)} percent of what it can carry. Utilities do not publish the flows; this one follows from demand, supply and the length of the lines.`,
           basis: 'simulated',
           channel: 'power',

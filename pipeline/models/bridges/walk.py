@@ -18,11 +18,16 @@ SOUTH_FENCE = [(8, 54.3), (15, 53.9), (20, 53.4), (23, 52.3), (26, 51.3), (29, 5
 NORTH_FENCE = [(34, 52.0), (35, 51.5), (38, 50.65), (41, 49.85), (44, 49.35), (48, 49.05)]
 NORTH_RAIL = [(-40, 74.4), (-31, 71.1), (-22, 67.8), (-16, 65.7), (-10, 63.4), (-4, 61.6), (0, 60.6), (8, 59.8), (14, 59.4), (20, 58.4), (23, 57.4), (26, 56.2), (29, 54.9), (32, 53.3), (33.6, 52.5)]
 LEAN = 41.0  # from here to the end of the trusses the fence leans over the path
+# Bays where the floor reaches out to the railing of the old wagon road: metres along the bridge, from the points of two
+# lidar surveys. The border of Tennessee and Arkansas (OpenStreetMap) crosses the third one.
+BAYS = ((172.5, 181.4), (271.6, 280.6), (345.7, 348.65), (534.9, 538.2))
+REACH = 1.07
+STATE_LINE = 347.9
 
 
-def ribbon(q, k, mat, paint, stretch=1.0, lift=0.0, under=None):
+def ribbon(q, k, mat, paint, stretch=1.0, lift=0.0, under=None, start=0.0):
     """A surface along a loft, with the numbers across it that planks and pavement are drawn from."""
-    s = L.along(k) * stretch
+    s = L.along(k) * stretch + start
     r, l = k[:, 1], k[:, 2]
     w = np.linalg.norm((r - l) * [1, 0, 1], axis=1)
     uv = np.stack([np.stack([-w / 2, s, w, 0 * s], 1), np.stack([w / 2, s, 0 * s, w], 1)], 1)
@@ -39,6 +44,13 @@ def fence(site, p, height, foot=0.06, period=1.22, cls=BRACE, rail=False, lit=Fa
     site.steel.bars(p[:-1] + UP * m, p[1:] + UP * m, n, 0.04, height, shape=SCREEN, pat=(GRATING,) * 3, period=period, paint="galvanised", cls=cls, group=FENCE if lit else DARK, show=L.h_show(p[:-1], p[1:]))
     if rail:
         site.steel.bars(p[:-1] + UP * (foot + height), p[1:] + UP * (foot + height), UP, 0.05, 0.13, paint="galvanised", cls=MINOR)
+
+
+def between(k, a, b, step):
+    """The part of a loft from a to b metres along the bridges."""
+    u, _ = L.to_uv(k[:, 0])
+    at = np.linspace(a, b, max(2, int(np.ceil((b - a) / step)) + 1))
+    return np.stack([np.interp(at, u, x) for x in k.reshape(len(k), -1).T], 1).reshape(-1, 3, 3)
 
 
 def divided(p, rest):
@@ -128,6 +140,47 @@ def bluff(site, pale):
         site.steel.bars([post], [post + UP * 2.95], f, 0.14, 0.14, paint="frame", cls=MINOR)
 
 
+def strip(site, p):
+    """The line of light on the outside of the railing."""
+    p = np.asarray(p, float) + UP * 0.6
+    g = L.h_show(p, p)[:, 0]
+    show = np.stack([g[:-1], 0 * g[1:], g[1:], 0 * g[1:]], 1)
+    site.steel.bars(p[:-1], p[1:], L.right_of(L.directions(p))[:-1], 0.05, 0.07, shape=ROUND, pat=(LEDS,) * 3, period=0.3, paint="galvanised", cls=MAIN, group=STRIP, show=show)
+
+
+def river_side(site, k, ends):
+    """Railing and line of light toward the river: grating between flat posts four feet apart, a broad flat rail on top.
+    Both lead round the bays. ends: where straight stretches and bays begin, in turn."""
+    for i, (a, b) in enumerate(zip(ends[:-1], ends[1:])):
+        z = between(k, a, b, 6.1)
+        e, o = z[:, 1], unit((z[:, 1] - z[:, 2]) * [1, 0, 1])
+        if i % 2 == 0:
+            under = np.clip((L.to_uv(e)[0] - 700) / 31, 0, 1)[:, None]  # 1 below the canopy
+            fence(site, e + o * (0.11 * under - 0.05), 1.08, rail=True, lit=True)
+            z = between(k, a + 0.12 * (i > 0), b - 0.12 * (b < ends[-1]), 12.0)
+            strip(site, z[:, 1] + unit((z[:, 1] - z[:, 2]) * [1, 0, 1]) * 0.2)
+            continue
+        f = unit(e[-1] - e[0])
+
+        def around(near, far, beside):
+            """The three sides of a line round the bay, so far outside its floor."""
+            q = [e[0] + o[0] * near - f * beside, e[0] + o[0] * (REACH + far) - f * beside, e[-1] + o[-1] * (REACH + far) + f * beside, e[-1] + o[-1] * near + f * beside]
+            return [np.array(x) for x in zip(q[:-1], q[1:])]
+
+        for x in around(-0.05, -0.05, 0.0):
+            fence(site, x, 1.08, rail=True, lit=True)
+            site.steel.bars(x - UP * 0.08, x + UP * 1.12, f, 0.12, 0.12, paint="galvanised", cls=MINOR)
+        for x in around(0.0, 0.0, 0.0):
+            site.steel.bars(x[:1] - UP * 0.1, x[1:] - UP * 0.1, np.cross(unit(x[1] - x[0]), UP), 0.05, 0.2, paint="galvanised", cls=BRACE)
+        for x in around(0.2, 0.08, 0.12):
+            strip(site, x)
+        if a < STATE_LINE < b:
+            c = between(k, STATE_LINE, STATE_LINE + 0.1, 1.0)[0, 1] + o[0] * (REACH - 0.085)
+            site.signs.append(["state_line", (c + A3 * 0.17 + UP * 0.05).tolist(), (A3 * -0.34).tolist(), [0, 1.08, 0]])
+            c = e[-1] + o[-1] * REACH * 0.45 - A3 * 0.035 + UP * 0.64
+            site.signs.append(["love_locks", (c - T3 * 0.14).tolist(), (T3 * 0.28).tolist(), [0, 0.28, 0]])
+
+
 def deck_(site):
     """Punched aluminium planks on the brackets of the old wagon road, between a railing and a fence of bar grating that
     leans over the path where trains pass at the same height."""
@@ -137,18 +190,20 @@ def deck_(site):
     c, r, l = fine[:, 0], fine[:, 1], fine[:, 2]  # right is upstream, away from the trains
     out = unit((r - l) * [1, 0, 1])
     u, _ = L.to_uv(c)
-    half = len(fine) // 2
-    for z in (slice(0, half + 1), slice(half, None)):
-        ribbon(q, fine[z], PLANKS, "aluminium", under="aluminium")
+    ends, y = [u[0], *(x for bay in BAYS for x in bay), 900.0, u[-1]], 0.0
+    for i, (a, b) in enumerate(zip(ends[:-1], ends[1:])):
+        z = between(k, a, b, 6.1)
+        if i in (1, 3, 5, 7):
+            z[:, 1] += out[0] * REACH
+        ribbon(q, z, PLANKS, "aluminium", under="aluminium", start=y % 2.4384)  # the seams go on at the same pace
+        y += L.along(z)[-1]
     for o in (-1.2, -0.4, 0.4, 1.2):
         p = c + out * o - UP * 0.18
         s.bars(p[:-1], p[1:], out[:-1], 0.13, 0.2, shape=IBEAM, paint="galvanised", cls=MINOR)
     for e, sign in ((r, 1), (l, -1)):
         p = e + out * sign * 0.02 - UP * 0.1
         s.bars(p[:-1], p[1:], out[:-1], 0.05, 0.2, paint="galvanised", cls=BRACE)
-    under = np.clip((u - 700) / 31, 0, 1)[:, None]  # 1 below the canopy
-    # Railing toward the river: grating between flat posts four feet apart, a broad flat rail on top
-    fence(site, r + out * (0.11 * under - 0.05), 1.08, rail=True, lit=True)
+    river_side(site, k, [u[0], *(x for bay in BAYS for x in bay), u[-1]])
     # Fence toward the tracks
     p = l - out * 0.06
     fence(site, p, 2.42)
@@ -160,12 +215,6 @@ def deck_(site):
     # The end of the boardwalk
     e = fine[-1]
     fence(site, np.array([e[2] - out[-1] * 0.0, e[1]]) + A3 * 0.05, 1.08, rail=True)
-    # The strip of light runs along the outside of the railing
-    line = L.resample(k, 12.0)
-    o = unit((line[:, 1] - line[:, 2]) * [1, 0, 1])
-    e = line[:, 1] + o * 0.2 + UP * 0.6
-    g = L.h_show(e, e)
-    s.bars(e[:-1], e[1:], o[:-1], 0.05, 0.07, shape=ROUND, pat=(LEDS, LEDS, LEDS), period=0.3, paint="galvanised", cls=MAIN, group=STRIP, show=np.stack([g[:-1, 0], 0 * g[:-1, 0], g[1:, 0], 0 * g[1:, 0]], 1))
     # Luminaires on arms that reach from the truss over the fence at the panel points
     for u0 in HU:
         if not 49 < u0 < 700:

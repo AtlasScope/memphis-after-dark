@@ -24,8 +24,8 @@ def moxy(p):
             E.shop(q + w * k + 0.3, q + w * (k + 1) - 0.3, first - 0.5, 0.35, 0.35, 0.6, 3, None, (40, 42, 45), dark, white, use=HOTEL, level=0.016)
         E.blocks([(q, r, first - 0.5, first)], 0.0, -0.4, faces="fb", **white)
         E.run([(0, 0), (0.1, 0), (0.1, 0.22), (0, 0.26)], first - 0.05, q, r, **matte(212, 210, 204))
-    E.hollow(*gap, E.lowest(*gap) - 1, top, 1.4, "lrt", **white)
-    E.sub(*gap, -1.4).pane(0, 6, first, top - 0.4, 0, (4, 4), bar=0.08, frame=(44, 46, 50), use=HOTEL, level=0.02, blinds=0.2)
+    E.hollow(*gap, E.lowest(*gap) - 1, 16.5, 1.4, "lrt", **white).wall(*gap, 16.5, top, **white)
+    E.sub(*gap, -1.4).pane(0, 6, first, top, 0, (4, 4), bar=0.08, frame=(44, 46, 50), use=HOTEL, level=0.02, blinds=0.2)
     E.sub(*gap, -1.4).pane(0, 6, E.lowest(*gap), first, 0, (4, 1), bar=0.08, frame=(44, 46, 50), use=HOTEL, level=0.03, shop=True, blinds=0.0)
     for f, n in ((W, 16), (S, 4), (N, 4)):
         f.wall(0, f.L, f.lowest(0, f.L) - 1, first - 1.0, **matte(206, 204, 198))
@@ -52,8 +52,11 @@ def moxy(p):
         d.tube(line, 0.07, sides=5, **steel)
         for v in (-1.9, 3.9):
             d.beam(up((u, v), p.low(u, v) - 0.3), up((u, v), 3.6), 0.12, 0.12, up=(1, 0, 0), **steel)
-    for k in range(8):
-        quads(b, [[up((13.9, 1.0 - 2.9 * np.cos(a[k])), 3.62 + 2.1 * np.sin(a[k])), up((13.9, 1.0 - 2.9 * np.cos(a[k + 1])), 3.62 + 2.1 * np.sin(a[k + 1])), up((10.1, 1.0 - 2.9 * np.cos(a[k + 1])), 3.62 + 2.1 * np.sin(a[k + 1])), up((10.1, 1.0 - 2.9 * np.cos(a[k])), 3.62 + 2.1 * np.sin(a[k]))]], **paint(74, 78, 84))
+    for k, e in zip(a, a[1:]):  # canvas over it, seen from above and from below
+        (v0_, y0), (v1_, y1) = [(1.0 - 2.9 * np.cos(t), 3.62 + 2.1 * np.sin(t)) for t in (k, e)]
+        sheet_ = [up((13.9, v0_), y0), up((13.9, v1_), y1), up((10.1, v1_), y1), up((10.1, v0_), y0)]
+        quads(b, [sheet_], **paint(74, 78, 84))
+        quads(b, [sheet_[::-1]], ao=0.6, **paint(74, 78, 84))
     for v in np.arange(-20, -7.9, 4.0):
         for u in (10.4, 13.6):
             d.beam(up((u, v), p.low(u, v) - 0.3), up((u, v), 3.0), 0.1, 0.1, up=(1, 0, 0), **steel)
@@ -189,6 +192,7 @@ def courtyard(p):
             m = (q + r) / 2
             head = arch_shape(m, 6.0, top - 1.0, top + 2.4, 1.5, 12)
             E.sheet(head, 0.35, -0.5, **white)
+            flatten(b, head, lambda x: E.at(x[:, 0], x[:, 1], -0.5), -E.away, True, **white)
             E.sheet(shapely.Point(m, top + 0.7).buffer(0.75, quad_segs=6), 0.42, 0.3, **paint(70, 110, 84))
             letters(E, "COURTYARD", m, top - 0.75, 0.42, paint(60, 104, 74), "montserrat", 0.16, weight=700, out=0.37, depth=0.05)
             continue
@@ -197,7 +201,7 @@ def courtyard(p):
         E.wall(q, r, top - 0.9, top + crown, out=out, **white)
         if out:
             E.blocks([(q, r, first, top - 0.9)], out, 0.0, faces="lr", **look)
-            E.blocks([(q, r, top - 0.9, top + crown)], out, -0.3, faces="lrt", **white)
+            E.blocks([(q, r, top - 0.9, top + crown)], out, -0.3, faces="lrti", **white)
             E.blocks([(q, r, first, first)], out, 0.0, faces="b", **look)
             E.run([(0, 0), (0.22, 0.1), (0.22, 0.4), (0, 0.45)], top + crown - 0.3, q, r, out=out, **white)
     n = 7
@@ -218,9 +222,9 @@ def courtyard(p):
             f.wall(0, f.L, first, top - 0.9, **cream)
         f.wall(0, f.L, top - 0.9, top + 1.0, **white)
     for q in (8.5, 24.0):
-        N.blocks([(q, q + 4.0, first, top + 1.6)], 0.4, 0.0, faces="lrtb", **red)
+        N.blocks([(q, q + 4.0, first, top + 1.6)], 0.4, 0.0, faces="lrtbi", **red)
         N.win(q, q + 4.0, first, top + 1.6, 7, 1, win, out=0.4, **red)
-    sweep(b, ring, [(0, 0), (0.25, 0.12), (0.25, 0.42), (0, 0.5)], top + 0.6, **white)
+    sweep(b, ring, [(0, 0), (0.25, 0.12), (0.25, 0.42), (0, 0.5)], top + 0.5, **white)
     roof(b, ring, top - 0.3, top + 1.0, 0.3, (222, 222, 218), white)
     for a, c, h in (((13.4, 18.8), (2.8, 18.8), 3.1), ((21, 11.6), (21, 2.0), 3.1)):  # the taller stretches near the corner drum
         f = p.face(a, c) if a[0] == 13.4 else p.face(c, a)
@@ -241,7 +245,7 @@ def courtyard(p):
     for r, h in ((rect(-5, -22, 8, -4), 10.2), (rect(-13, -19, -5, -4), 5.4), (rect(8, -19, 21, -13), 10.6)):
         for f in p.faces(r):
             f.wall(0, f.L, f.lowest(0, f.L) - 1.2, 1.2, **stone_)
-            f.win(0, f.L, 1.2, h, max(1, int(h / 4.4)), max(2, int(f.L / 3.6)), win | dict(h=2.0), **cream)
+            f.win(0, f.L, 1.2, h - 0.2, max(1, int(h / 4.4)), max(2, int(f.L / 3.6)), win | dict(h=2.0), **cream).wall(0, f.L, h - 0.2, h + 0.1, **white)
         roof(b, r, h - 0.6, h + 0.1, 0.25, (214, 214, 210), white)
     lid(b, rect(-11.6, -16.5, -8.6, -11.5), 4.86, color=(96, 168, 178), mat=GLASS)
     lid(b, rect(-12.4, -17.4, -7.6, -10.6), 4.84, [rect(-11.6, -16.5, -8.6, -11.5)], **matte(206, 190, 168))
@@ -468,6 +472,8 @@ def welcomewagon(p):
             f.wall(0, 1.2, 5.0, attic, **tc)
         f.win(q, f.L, 5.0, attic, 3, cols, sash(1.2, 2.3, arch=0.2, frame=(196, 190, 178), use=OFFICE), **rear)
         f.wall(0, f.L, attic, 21.2 if f is S else 20.7, **rear)
+        if f is S:
+            f.blocks([(0, f.L, 20.7, 21.2)], 0.0, -0.3, faces="lrti", **rear)
     roof(b, rect(-u + 0.4, -v, u, v - 0.4), 20.45, 20.75, 0.3, (164, 160, 152), rear, tc)
     house(b, rect(-11.5, -5.5, -6, -1.5), 20.4, 23.75, rear)
     house(b, rect(17.2, -5.5, 22.6, -3.4), 20.4, 23.0, rear)
@@ -500,7 +506,9 @@ def leader(p):
             f.blocks([(w * k + x - (0.13 if k or x else 0.0), w * k + x + 0.13, under - 0.9, top + 0.95) for k in range(n)], 0.75, -0.55, faces="flrtb", **pre)
         f.blocks([(f.L - 0.13, f.L, under - 0.9, top + 0.95)], 0.75, -0.55, faces="flrtb", **pre)
         f.blocks([(0, f.L, top - 0.5, top)], 0.1, -0.35, faces="fbt", **pre)
-        f.sub(0, f.L, -2.6).pane(0, f.L, open_, top - 0.5, 0, (n * 2, 1), bar=0.08, frame=bronze, use=OFFICE, level=0.004, blinds=0.2)
+        f.sub(0, f.L, -2.6).pane(0 if f is N else 2.6, f.L - (0 if f is S else 2.6), open_, top - 0.5, 0, (n * 2, 1), bar=0.08, frame=bronze, use=OFFICE, level=0.004, blinds=0.2)
+        f.blocks([(w * k + x - (0.13 if k or x else 0.0), w * k + x + 0.13, top - 0.5, top + 0.95) for k in range(n) for x in (0.0, slot)] + [(f.L - 0.13, f.L, top - 0.5, top + 0.95)], 0.75, -0.55, faces="i", **pre)
+        f.blocks([(0, f.L, top - 0.5, top - 0.5)], -0.35, -2.7, faces="b", **soffit)
     E.wall(0, E.L, under, top, **pre)
     slab = rect(u0, v0, u1, v1)
     flatten(b, shapely.Polygon(slab), lambda q: np.stack([q[:, 0], np.full(len(q), under), -q[:, 1]], 1), -UP, True, ao=0.45, **soffit)
@@ -517,16 +525,15 @@ def leader(p):
     f.text("158", f.L * 0.5, 2.85, 0.32, 0.05, "montserrat", weight=600, color=from_photo(210, 200, 180), mat=PAINT)
     wall_ = p.face((u0 - 0.2, 14), (u0 - 0.2, -14))
     g = wall_.lowest(0, wall_.L)
-    wall_.blocks([(0, wall_.L, g - 1, 1.5)], 0.0, -0.3, faces="flrt", **pre)
+    wall_.blocks([(0, wall_.L, g - 1, 1.5)], 0.0, -0.3, faces="flrti", **pre)
     roof(b, slab, top - 0.5, top, 0.3, (150, 128, 112), pre)
     house(b, rect(-8.5, -11, 13, 9), top - 0.6, 26.9, concrete(204, 202, 196), (196, 196, 190))
     house(b, rect(-6.5, 15, 1.5, 18), top - 0.6, 26, matte(204, 204, 200))
-    for i, f in enumerate(p.faces((7.5, -11, 13, 21))):
-        if i != 3:
-            f.wall(0, f.L, f.lowest(0, f.L) - 1, 7.6, **pre)
+    for f in p.faces((7.5, -11, 13, 21)):
+        f.wall(0, f.L, f.lowest(0, f.L) - 1, 7.7, **pre)
     for f in (p.face((13, -11), (13, 9)), p.face((7.5, -11), (13, -11)), p.face((13, 9), (7.5, 9))):
         f.wall(0, f.L, 7.6, top - 0.5, **concrete(204, 202, 196))
-    roof(b, rect(7.5, 9, 12.4, 21), 7.2, 7.7, 0.25, (150, 148, 142), pre)
+    roof(b, rect(7.5, 9, 13, 21), 7.2, 7.7, 0.25, (150, 148, 142), pre)
     equipment(d, rect(-10, -22, 6.5, -12), top - 0.5, 8, 0.9, big=False)
     p.place((u0, v0, 13, v1), 27)
 
@@ -644,7 +651,9 @@ def aloft(p):
     # Low lobby wing with a painted terrace on its roof.
     low = [(14.5, -27.2), (31.8, -27.2), (31.8, 0.2), (17.2, 0.2), (17.2, 11), (14.3, 11), (14.3, -17)]
     F = p.faces(low)
-    for i, f in enumerate(F[:5]):
+    for i, f in enumerate(F):
+        if i == 5:  # against the tower
+            continue
         g = f.lowest(0, f.L)
         f.wall(0, f.L, g - 1, g + 0.4, **paint(70, 74, 78))
         f.pane(0.3, f.L - 0.3, g + 0.4, 3.7, 0.0, (max(2, int(f.L / 1.8)), 1), bar=0.07, frame=(70, 74, 78), use=HOTEL, shop=True, level=0.03, blinds=0.0) if i in (1, 2) else f.wall(0, f.L, g + 0.4, 3.7, **white)

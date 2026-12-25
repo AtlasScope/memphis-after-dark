@@ -107,15 +107,15 @@ def painted_wall(bl):
     glass = affinity.translate(affinity.rotate(shapely.Polygon(bottle).buffer(0.05), -24, origin=(0, 1)), m + 0.1, 7.45)
     w.sheet(f, glass, 0.014, color=(206, 216, 200), mat=BRICK)
     w.sheet(f, glass.buffer(-0.07).intersection(rect(x0, y0, x1, 9.2)), 0.018, color=(96, 44, 30), mat=BRICK)
-    # Lamps on the deck wash the wall in party colours; each stands for its beam, so its light sits along the way up
+    # Lamps on the deck wash the wall in warm light; each stands for its beam, so its light sits along the way up
     g = Sign("alfreds_wash", "alfreds", "dusk")
     up_, wall = np.array([0.0, 1.0, 0.0]), -w.face
-    for s, gas in ((2.6, "amber"), (7.4, "magenta"), (11.7, "pink"), (16.0, "amber"), (20.3, "magenta"), (24.0, "pink")):
-        for h, lm in ((5.2, 420), (7.0, 720), (9.0, 560), (11.0, 320)):
+    for s, gas in ((2.6, "bulb"), (7.4, "amber"), (11.7, "bulb"), (16.0, "amber"), (20.3, "bulb"), (24.0, "amber")):
+        for h, lm in ((5.2, 190), (7.0, 300), (9.0, 230), (11.0, 130)):
             g.lamp(w.world(s, h, 1.25), lm, gas, wall + up_ * 0.25)
         c = w.at(s, 4.25, 0.9)
         f.box(c, (0.34, 0.16, 0.26), yaw=w.yaw, color=(30, 30, 32), mat=PAINT)
-        f.box(c + [0, 0.085, 0], (0.28, 0.012, 0.2), yaw=w.yaw, color=(255, 150, 160), mat=LAMP, light=1.6, prog=WITH_LAMPS)
+        f.box(c + [0, 0.085, 0], (0.28, 0.012, 0.2), yaw=w.yaw, color=(255, 206, 140), mat=LAMP, light=1.6, prog=WITH_LAMPS)
     g.floor = S["pavement"] + 4.0
 
 
@@ -171,9 +171,9 @@ def alfreds_patio(bl):
     for q in globes:
         c = np.array([q[0], y + deck + 0.1, -q[1]])
         f.lathe([(0.07, 0.0), (0.045, 0.1), (0.04, 1.5), (0.09, 1.56), (0.09, 1.66)], center=c, sides=8, color=black, mat=PAINT)
-        f.lathe([(0.08, 1.66), (0.16, 1.76), (0.18, 1.9), (0.13, 2.06), (0.05, 2.14)], center=c, sides=10, color=(226, 206, 255), mat=LAMP, light=0.9, prog=WITH_LAMPS)
+        f.lathe([(0.08, 1.66), (0.16, 1.76), (0.18, 1.9), (0.13, 2.06), (0.05, 2.14)], center=c, sides=10, color=(255, 236, 206), mat=LAMP, light=0.9, prog=WITH_LAMPS)
         f.lathe([(0.06, 2.13), (0.03, 2.2), (0.0, 2.28)], center=c, sides=6, color=black, mat=PAINT)
-        party.lamp(c + [bl.origin[0], 1.9, -bl.origin[1]], 700, "violet")
+        party.lamp(c + [bl.origin[0], 1.9, -bl.origin[1]], 700, "bulb")
     party.floor = y + deck
     strings = Sign("alfreds_strings", "alfreds", "dusk")
     house = Front.of(bl, "alfreds", 3)
@@ -426,7 +426,7 @@ def tin_roof(bl):
     S = SITE["tin_roof"]
     wall, red, stone = (110, 74, 62), (84, 34, 34), (150, 140, 126)
     top = 9.9
-    mass(bl, "tin_roof", S["roof"], top, wall, coping=(120, 100, 90), back=(132, 92, 76), skip={0, 9, 8})
+    mass(bl, "tin_roof", S["roof"], top, wall, coping=(120, 100, 90), back=(132, 92, 76), skip={0, 9})
     rooftop(bl, "tin_roof", S["roof"], 76, 1.6)
     fr, side = Front.of(bl, "tin_roof"), Front.of(bl, "tin_roof", 9)
     b, f, L = bl.m, bl.f, fr.length
@@ -451,8 +451,8 @@ def tin_roof(bl):
         for x in np.linspace(s0 + 0.5, s1 - 0.5, 5):
             f.lathe([(0.17, 0), (0.03, 0.03), (0.03, 0.68), (0.17, 0.7), (0.17, 0.76), (0, 0.76)], center=fr.at(x, 0, 0.42), sides=8, color=(150, 152, 154), mat=METAL)
     side.wall(-SUNK, top, [], 0.2, color=wall, mat=BRICK)
-    short = Front.of(bl, "tin_roof", 8)
-    short.wall(-SUNK, top, [], 0.2, color=wall, mat=BRICK)
+    # Beside it the low part steps back from the street.
+    LIT_wall(Front.of(bl, "tin_roof", 8), [], (132, 92, 76), 0.0, 5.3, True)
     for x in (2.6, L - 2.6):
         speaker(fr, x, 4.3)
     se.tin_roof(fr)
@@ -678,10 +678,9 @@ def LIT_wall(fr, holes, color, y0, y1, brick=False):
 
 def withers(bl):
     """Low brown brick front with a steel pergola on the roof: the museum on the west, Eel Etc. on the east."""
-    S = SITE["withers"]
     wall, stone, bronze = (120, 92, 78), (176, 172, 162), (48, 38, 32)
-    mass(bl, "withers", S["roof"] - 0.15, 5.35, wall, coping=stone)
-    rooftop(bl, "withers", S["roof"] - 0.15, 79, 1.2)
+    mass(bl, "withers", 5.15, 5.35, wall, coping=stone)
+    rooftop(bl, "withers", 5.15, 79, 1.2)
     fr = Front.of(bl, "withers")
     b, f, L = bl.m, bl.f, fr.length
     kinds = [("D", 2.0), ("W", 4.0), ("D", 2.2), ("W", 3.6), ("D", 2.0), ("W", 1.8)]

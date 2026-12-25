@@ -171,10 +171,14 @@ def closing(bl, rows, posts):
     for c, d, n in posts:
         d = np.asarray(d, float) / np.hypot(*d)
         s = np.array([d[1], -d[0]])
-        for k in range(n):
-            p = np.asarray(c, float) + s * 2.3 * (k - (n - 1) / 2)
-            q = p - bl.origin
-            bl.f.lathe([(0.2, -0.1), (0.2, 0.09), (0.15, 0.17), (0.11, 0.24), (0.105, 0.8), (0.135, 0.85), (0.135, 0.9), (0.1, 0.95), (0.06, 1.03), (0, 1.05)], center=(q[0], float(bl.floor(*p)), -q[1]), sides=10, color=(28, 29, 31), mat=PAINT)
+        bollards(bl, [np.asarray(c, float) + s * 2.3 * (k - (n - 1) / 2) for k in range(n)])
+
+
+def bollards(bl, points):
+    """Black iron posts, waist high, on a wider foot."""
+    for p in points:
+        q = np.asarray(p, float) - bl.origin
+        bl.f.lathe([(0.2, -0.1), (0.2, 0.09), (0.15, 0.17), (0.11, 0.24), (0.105, 0.8), (0.135, 0.85), (0.135, 0.9), (0.1, 0.95), (0.06, 1.03), (0, 1.05)], center=(q[0], float(bl.floor(*p)), -q[1]), sides=10, color=(28, 29, 31), mat=PAINT)
 
 
 def build(bl):
@@ -190,6 +194,7 @@ def build(bl):
         ("figures", lambda: figures(bl, [(778.4, -616.8, -0.11, 0.99), (827.4, -610.6, 0.11, -0.99), (891.2, -616.9, 0.11, -0.99), (873.6, -628.0, -0.11, 0.99), (918.0, -621.4, 0.11, -0.99)])),
         ("cameras", lambda: cameras(bl, [(764.0, -601.4), (841.9, -624.1), (935.3, -635.5)])),
         ("closing", lambda: closing(bl, [((752.6, -607.4), (0.994, -0.107), False)], [((755.3, -607.7), (0.994, -0.107), 5)])),
+        ("bollards", lambda: bollards(bl, [(940.1, -633.2), (939.2, -632.8), (938.3, -632.5), (939.5, -626.0), (940.3, -625.9), (941.1, -625.9)])),
     ]
     for name, make in jobs:
         t = [sum(len(i) for i in b.i) for b in (bl.m, bl.f)]

@@ -12,7 +12,7 @@ import type { MeshData } from '../../workers/meshes.decode'
 import type { Context } from '../World'
 import type { Copies, Machine, Rotors } from './Copies'
 import type { GroupEntry, SiteEntry, TextEntry, UnitEntry } from './manifest'
-import { merge, type Placed } from './merge'
+import { merge, narrow, type Placed } from './merge'
 import { plantMaterials } from './plant'
 
 interface Member extends Machine {
@@ -31,6 +31,8 @@ interface Member extends Machine {
 const PLAIN: readonly [number, number, number] = [0.5, 0.5, 0.5]
 /** Metres from the edge of the site within which the plain models replace the boxes. */
 const PLAIN_REACH = 1300
+/** Metres from the edge of the site beyond which no machine is drawn in full. */
+const FULL_REACH = 2500
 
 export class Fleet {
   readonly members: Member[] = []
@@ -40,6 +42,8 @@ export class Fleet {
   private shown: DataTexture
   private bytes: Uint8Array
   private count: Map<string, number> = new Map()
+  /** Whether the camera was within FULL_REACH when the machines were last chosen. */
+  private close = false
 
   constructor(
     readonly site: SiteEntry,
@@ -74,6 +78,8 @@ export class Fleet {
         })
       }
     }
+    // From north to south, so that whoever stands in the middle needs only a piece of the list: see `narrow`
+    this.members.sort((a, b) => a.z - b.z)
     const rows = Math.max(1, Math.ceil(this.members.length / 64))
     this.bytes = new Uint8Array(64 * rows * 4)
     this.shown = new DataTexture(this.bytes, 64, rows, RGBAFormat, UnsignedByteType)
@@ -94,11 +100,13 @@ export class Fleet {
       return { model, x: m.x, y: m.y, z: m.z, heading: m.heading, scale: m.scale, paint: m.paint }
     })
     const { main, cast } = plantMaterials(this.ctx, [0, 0, 0, 1], { shown: this.shown })
-    const mesh = new Mesh(merge(list), main)
+    const { geometry, stretches } = merge(list)
+    const mesh = new Mesh(geometry, main)
     mesh.name = `colossus.${this.site.name}.${near ? 'fleet' : 'blocks'}`
     mesh.renderOrder = 24
-    mesh.visible = false
-    castShadow(mesh, cast, false)
+    const shadow = castShadow(mesh, cast, false)
+    mesh.onBeforeRender = shadow.onBeforeRender = (_renderer, _scene, camera) => narrow(geometry, stretches, camera)
+    mesh.visible = false // only now, or the shadow would be a copy of something hidden and stay so
     this.ctx.engine.scene.add(mesh)
     if (near) this.near = mesh
     else this.far = mesh
@@ -109,6 +117,16 @@ export class Fleet {
     const plain = edge < PLAIN_REACH * Math.max(0.6, detail)
     if (this.near) this.near.visible = visible && plain
     if (this.far) this.far.visible = visible && !plain
+  }
+
+  /**
+   * Whether `choose` has to be called. From afar all machines are plain, which has to be said only once after a jump from their
+   * midst, and again for every new date.
+   */
+  due(edge: number, dated: boolean): boolean {
+    const before = this.close
+    this.close = edge < FULL_REACH
+    return this.close || before || dated
   }
 
   /**

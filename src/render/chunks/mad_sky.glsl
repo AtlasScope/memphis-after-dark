@@ -44,7 +44,7 @@ vec3 cityGlowAt(vec2 worldXZ) {
   vec2 uv = (vec2(worldXZ.x, -worldXZ.y) - uGlowRect.xy) * uGlowRect.zw;
   vec2 e = abs(uv - 0.5);
   float g = texture(tCityGlow, uv).r;
-  return vec3(1.0, 0.80, 0.58) * g * g * uFog.y * (1.0 - 0.94 * uOutage) * (1.0 - smoothstep(0.40, 0.5, max(e.x, e.y)));
+  return vec3(0.96, 0.78, 0.66) * g * g * uFog.y * (1.0 - 0.94 * uOutage) * (1.0 - smoothstep(0.40, 0.5, max(e.x, e.y)));
 }
 /** Share of the sun or moon that the clouds let through to a place. */
 float cloudShadeAt(vec2 worldXZ) {

@@ -81,11 +81,29 @@ MORE_STANDS = {
 }
 # Caravans roll out forwards and turn in their own length, towards these points of the next lane.
 AHEAD = {"F2-1": (7006.4, -8626.6), "F2-2": (7018.0, -8647.0), "F2-3": (7036.0, -8591.1), "F2-4": (7046.8, -8613.1)}
-# Behind these two the apron ends, so they are pushed back into place from the lane ahead.
-NOSE_OUT = {"F2-1", "F2-2"}
+# Behind these the apron ends, so they are pushed back into place from the lane ahead.
+NOSE_OUT = {"F2-1", "F2-2", "A1", "A2"}
 # Lanes to them that the map leaves out.
 MORE_LANES = [
     [(7047.6, -11683.5), (7072.0, -11619.0), (7097.0, -11587.0), (7122.0, -11553.0), (7139.8, -11525.0)],
     [(7073.0, -8647.0), (7050.0, -8654.0), (7034.0, -8655.0), (7018.0, -8647.0), (7006.4, -8626.6), (6995.3, -8604.4), (6986.5, -8588.0)],
     [(7050.0, -8654.0), (7046.8, -8613.1), (7036.0, -8591.1), (7027.0, -8573.0)],
+    # Between the two rows of private jets; the map leads its lane through the hangar.
+    [(8311.0, -9959.0), (8335.0, -9941.0), (8360.0, -9932.5), (8446.0, -9932.0)],
+]
+# Lines to the four stands of the south cargo ramp that the map lacks, read from the same picture.
+MORE_LINES = [
+    [(8276.0, -10522.1), (8285.6, -10516.6), (8293.0, -10506.4), (8295.8, -10492.9), (8291.1, -10479.4), (8283.4, -10470.8), (8277.5, -10463.4), (8273.2, -10447.7), (8270.1, -10433.8)],
+    [(8338.8, -10505.8), (8348.4, -10498.5), (8353.2, -10485.5), (8352.6, -10469.8), (8347.1, -10459.1), (8339.1, -10451.4), (8335.1, -10442.2), (8333.2, -10435.1)],
+    [(8276.0, -10522.1), (8286.2, -10523.0), (8295.4, -10528.9), (8301.8, -10538.2), (8305.0, -10551.1), (8303.7, -10565.8), (8304.1, -10578.8), (8307.4, -10593.5), (8310.3, -10605.5)],
+    [(8338.8, -10505.8), (8348.9, -10504.4), (8360.0, -10508.2), (8370.2, -10516.9), (8375.3, -10528.0), (8374.8, -10541.8), (8373.3, -10554.8), (8375.3, -10567.7), (8379.0, -10580.6), (8382.5, -10593.9)],
+]
+
+# Aircraft that stood on ramps the recorded traffic hardly uses when the region was photographed on 10 June 2025: model,
+# paint, middle of the main gear, heading, size against the model. Those on the stands above are left out.
+RESIDENTS = [
+    ("b738", "plain", 8480.5, -12230.0, 0, 0.92), ("b738", "plain", 7208.0, -9949.0, 254, 1.0), ("c17", "airforce", 8463.5, -13267.5, 90, 1.0),
+    ("b350", "private1", 7426.5, -10062.5, 270, 1.0), ("b350", "private3", 7427.5, -10078.0, 270, 1.0), ("b350", "private2", 7422.0, -10093.5, 270, 1.0),
+    ("b350", "private4", 7423.0, -10108.0, 270, 0.92), ("b350", "private5", 7422.7, -10156.5, 270, 0.95),
+    ("pa28", "private2", 8357.0, -9996.0, 270, 1.15), ("c172", "private1", 7020.5, -10050.5, 90, 1.1),
 ]

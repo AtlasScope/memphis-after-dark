@@ -279,7 +279,7 @@ def lobby(p):
     for a, c, window, doors in (((-7.3, -12.9), (-2.6, -9.6), (0.12, 5.62), (0.4, 5.2)), ((-2.6, -9.6), (0.0, -8.95), (0.0, 1.55), None), ((-8.4, -20.42), (-7.3, -12.9), (3.4, 7.5), None)):
         f = p.face(a, c)
         opened(f, [(*window, 5.05, 8.25), *([(*doors, -2, 4.25)] if doors else [])], -1.5, TOP, 0.35, reveal=paint(52, 50, 48), **TANWALL)
-        glass(f, *window, 5.05, 8.25, -0.3, max(1, int(round((window[1] - window[0]) / 1.35))), 1, (44, 44, 46), (20, 25, 30), use=CIVIC, blinds=0.0, level=0.05, bar=0.07)
+        glass(f, *window, 5.05, 8.25, -0.3, max(1, int(round((window[1] - window[0]) / 1.35))), 1, (44, 44, 46), (20, 25, 30), use=CIVIC, blinds=0.0, level=0.015, bar=0.07)
         f.blocks([(0, f.L, TOP - 0.22, TOP)], 0.05, -0.2, faces="flrtb", **DARKCAP)
         if doors:
             g = f.sub(*doors, -0.02)
@@ -288,9 +288,9 @@ def lobby(p):
             quads(p.b, [[g.at(0, y, 0.02), g.at(g.L, y, 0.02), g.at(g.L, y, -2), g.at(0, y, -2)]], color=(120, 112, 104), mat=STONE, ao=0.6)
             back = g.sub(0, g.L, -2.0)
             back.wall(0, g.L, y - 0.5, 4.25, -0.06, color=(34, 36, 38), mat=PAINT)
-            glass(back, 0, g.L, y + 2.35, 4.25, 0.0, 4, 1, (40, 40, 42), (24, 28, 32), use=CIVIC, level=0.06, bar=0.06)
+            glass(back, 0, g.L, y + 2.35, 4.25, 0.0, 4, 1, (40, 40, 42), (24, 28, 32), use=CIVIC, level=0.018, bar=0.06)
             for k in range(2):
-                door(back, k * g.L / 2 + 0.2, (k + 1) * g.L / 2 - 0.2, y, y + 2.35, 0.0, (40, 40, 42), (24, 28, 32), 2, use=CIVIC, level=0.06)
+                door(back, k * g.L / 2 + 0.2, (k + 1) * g.L / 2 - 0.2, y, y + 2.35, 0.0, (40, 40, 42), (24, 28, 32), 2, use=CIVIC, level=0.018)
             quads(p.d, [[g.at(s - 0.1, 4.24, -0.9), g.at(s + 0.1, 4.24, -0.9), g.at(s + 0.1, 4.24, -1.1), g.at(s - 0.1, 4.24, -1.1)] for s in (1.0, 2.4, 3.8)], color=(255, 226, 186), mat=LAMP, light=1.2, prog=WITH_LAMPS)
     # Drum cut by a plane that rises at 25 degrees to the east; standing seams and a round skylight on it.
     ring = ccw([p.local(e, n) for e, n in ((224.5, -1133.5), (219.5, -1135.0), (221.5, -1140.5), (221.5, -1143.5), (222.5, -1144.0), (228.5, -1142.5), (230.3, -1141.0), (231.0, -1139.0), (231.0, -1136.0), (230.2, -1134.6), (228.5, -1133.5))])
@@ -356,7 +356,7 @@ def museum(p):
     aqua = paint(96, 186, 176)
     end.blocks([(2.2, 9.2, 5.75, 6.75)], 0.16, faces="flrtb", **paint(20, 28, 48))
     end.blocks([(2.2, 9.2, 6.66, 6.75), (2.2, 9.2, 5.75, 5.84), *[(a, a + 0.62, h, h + 0.05) for a in (2.24, 8.54) for h in (6.0, 6.2, 6.4)]], 0.2, 0.16, faces="flrtb", **aqua)
-    end.text("LORRAINE MOTEL", 5.7, 6.0, 0.5, 0.17, "jost", weight=700, color=(210, 208, 200), mat=PAINT, depth=0.05, curve=3, light=0.03, prog=WITH_LAMPS)
+    end.text("LORRAINE MOTEL", 5.7, 6.0, 0.5, 0.17, "jost", weight=700, color=(210, 208, 200), mat=PAINT, depth=0.05, curve=3, light=0.003, prog=WITH_LAMPS)
     neon(end, "LORRAINE MOTEL", 5.7, 6.0, 0.5, (255, 246, 232), 1.6, "jost", out=0.24, tube=0.018, curve=2, prog=WITH_LAMPS)
     for u, v, w, d, t in ((14, 20, 4.2, 2.2, 1.9), (24, 24, 2.6, 2.0, 1.4), (30, 19, 2.2, 1.8, 1.3), (20, 11, 2.0, 1.6, 1.2), (36, 25, 3.4, 2.2, 1.7), (2, 14, 2.4, 1.8, 1.3), (-3, 24, 3.0, 2.2, 1.6), (8, 27, 1.8, 1.6, 1.1)):
         unit(p, u, v, w, d, TOP - 0.35, TOP - 0.35 + t)
@@ -436,9 +436,9 @@ def blade_face(g):
         g.sheet(shapely.union_all([shapely.LineString([(c + i * (0.40 + k * 0.105), y + 1.05), (c + i * (0.40 + k * 0.062), y + 3.3)]).buffer(0.012) for k in range(1, 3)]), 0.03, fine=True, **white)
     for k, ch in enumerate("LORRAINE"):
         h = y + 4.62 - k * 0.487
-        g.text(ch, c, h, 0.31, 0.04, "cinzel", weight=900, color=(212, 210, 204), mat=PAINT, depth=0.0, curve=2, light=0.03, prog=WITH_LAMPS)
+        g.text(ch, c, h, 0.31, 0.04, "cinzel", weight=900, color=(212, 210, 204), mat=PAINT, depth=0.0, curve=2, light=0.003, prog=WITH_LAMPS)
         g.text(ch, c, h, 0.31, 0.06, "cinzel", weight=900, fine=True, line=0.022, color=(255, 84, 52), mat=LAMP, light=1.6, prog=WITH_LAMPS, depth=0.0, curve=2)
-    g.text("HOTEL", c, y + 0.28, 0.6, 0.04, "cinzel", weight=900, wide=3.2, color=(212, 210, 204), mat=PAINT, depth=0.0, curve=2, light=0.03, prog=WITH_LAMPS)
+    g.text("HOTEL", c, y + 0.28, 0.6, 0.04, "cinzel", weight=900, wide=3.2, color=(212, 210, 204), mat=PAINT, depth=0.0, curve=2, light=0.003, prog=WITH_LAMPS)
     g.text("HOTEL", c, y + 0.28, 0.6, 0.08, "cinzel", weight=900, wide=3.2, fine=True, line=0.026, color=(255, 246, 236), mat=LAMP, light=1.6, prog=WITH_LAMPS, depth=0.0, curve=3)
     line = everything.buffer(0.12, join_style="round", quad_segs=2).exterior
     q = np.array(line.simplify(0.03).coords)
@@ -460,11 +460,11 @@ def coffee(g, mirrored):
         g.sheet(put(box(x, y + 0.66, x + 0.12, y + h)), 0.0, -0.11, **look)
     m = put(shapely.Point(0.92, 0)).x
     for words, h, cap in (("COFFEE", 1.16, 0.28), ("SHOP", 0.76, 0.28)):
-        g.text(words, m, y + h, cap, 0.03, "jost", weight=700, color=(210, 208, 200), mat=PAINT, depth=0.0, curve=2, wide=1.5, light=0.03, prog=WITH_LAMPS)
+        g.text(words, m, y + h, cap, 0.03, "jost", weight=700, color=(210, 208, 200), mat=PAINT, depth=0.0, curve=2, wide=1.5, light=0.003, prog=WITH_LAMPS)
         neon(g, words, m, y + h, cap, (255, 246, 236), 1.6, "jost", out=0.1, tube=0.013, wide=1.5, curve=2, prog=WITH_LAMPS)
     m = put(shapely.Point(1.0, 0)).x
     for words, h in (("CHICKEN STEAK", 0.37), ("SEA FOOD", 0.1)):
-        g.text(words, m, y + h, 0.17, 0.03, "jost", weight=700, fine=True, color=(212, 208, 200), mat=PAINT, depth=0.02, curve=2, wide=1.85, light=0.03, prog=WITH_LAMPS)
+        g.text(words, m, y + h, 0.17, 0.03, "jost", weight=700, fine=True, color=(212, 208, 200), mat=PAINT, depth=0.02, curve=2, wide=1.85, light=0.003, prog=WITH_LAMPS)
 
 
 @landmark("lorraine", "lorraine")
@@ -511,18 +511,18 @@ def sign(p):
         o.sheet(put(arrow), 0.17, -0.02, side=tone(paint(176, 30, 34), 0.7), **paint(182, 32, 36))
         o.sheet(put(arrow.buffer(-0.13).exterior.buffer(0.012, quad_segs=1)), 0.2, fine=True, color=(255, 236, 226), mat=LAMP, light=1.2, prog=WITH_LAMPS)
         o.sheet(put(oval), 0.24, -0.02, side=BLACK, **BLACK)
-        o.sheet(put(oval.buffer(-0.035)), 0.25, color=(222, 186, 30), mat=PAINT, light=0.06, prog=WITH_LAMPS)
+        o.sheet(put(oval.buffer(-0.035)), 0.25, color=(222, 186, 30), mat=PAINT, light=0.006, prog=WITH_LAMPS)
         o.text("Lorraine", 0.0, y0 + 6.62, 0.42, 0.26, "lobster", wide=2.3, fine=True, color=(22, 22, 22), mat=PAINT, depth=0.0, curve=4)
         whole = shapely.union_all(discs)
         o.sheet(put(whole.buffer(0.03, 3).simplify(0.006)), 0.24, -0.02, side=BLACK, **BLACK)
-        o.sheet(put(whole.difference(lens)), 0.25, color=(206, 205, 198), mat=PAINT, light=0.08, prog=WITH_LAMPS)
-        o.sheet(put(lens), 0.255, color=(70, 164, 146), mat=PAINT, light=0.05, prog=WITH_LAMPS)
+        o.sheet(put(whole.difference(lens)), 0.25, color=(206, 205, 198), mat=PAINT, light=0.008, prog=WITH_LAMPS)
+        o.sheet(put(lens), 0.255, color=(70, 164, 146), mat=PAINT, light=0.005, prog=WITH_LAMPS)
         for d in discs:
             o.sheet(put(d.buffer(0.03).exterior.buffer(0.012, quad_segs=1)), 0.262, fine=True, **BLACK)
         for k, ch in enumerate("MOTEL"):
             o.text(ch, (k - 2) * 0.785, y0 + 5.62 - 0.235, 0.47, 0.262, "roboto-slab", weight=800, color=(188, 34, 38), mat=PAINT, depth=0.0, curve=3)
         o.sheet(put(board), 0.2, -0.02, side=BLACK, **BLACK)
-        o.sheet(put(board.buffer(-0.06, join_style="mitre")), 0.21, color=(204, 202, 190), mat=PAINT, light=0.09, prog=WITH_LAMPS)
+        o.sheet(put(board.buffer(-0.06, join_style="mitre")), 0.21, color=(204, 202, 190), mat=PAINT, light=0.009, prog=WITH_LAMPS)
         o.blocks([(-1.18, 1.18, y0 + 4.0 + k * 0.125, y0 + 4.008 + k * 0.125) for k in range(8)], 0.215, faces="f", fine=True, color=(90, 90, 86), mat=PAINT)
         for words, h in (("I HAVE", 4.70), ("A", 4.48), ("DREAM", 4.24), ("MLK", 4.0)):
             o.text(words, 0.0, y0 + h, 0.165, 0.22, "archivo-black", spacing=0.03, color=(26, 26, 26), mat=PAINT, depth=0.0, curve=2)

@@ -130,6 +130,8 @@ vec4 streetMirror(vec3 world, vec3 V, vec3 N, float rough) {
 /** Full lighting for one opaque surface. Returns exposed radiance with atmosphere applied. */
 vec3 shadeSurface(Surface s, vec3 world) {
   if (world.y < uClipY) discard;
+  // At the edge of a sliver of a triangle the values of its corners are carried on far beyond them
+  s.ao = saturate(s.ao);
   vec3 V = normalize(uCam - world);
   vec3 N = s.normal;
   float nv = max(dot(N, V), 1e-3);
@@ -151,7 +153,7 @@ vec3 shadeSurface(Surface s, vec3 world) {
       vec3 H = normalize(V + uKeyDir);
       float a = max(s.rough * s.rough, 0.002);
       float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0);
-      vec3 F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+      vec3 F = f0 + (1.0 - f0) * pow(max(1.0 - vh, 0.0), 5.0); // rounding can lift vh above 1
       L += E * nl * F * D_GGX(nh, a) * V_Smith(nv, nl, a);
     }
   }
@@ -192,7 +194,7 @@ vec3 shadeSurface(Surface s, vec3 world) {
 #endif
   L += around * envBRDF(f0, s.rough, nv) * horizon;
   L += s.emissive * uExposure;
-  return applyAtmosphere(L, world);
+  return applyAtmosphere(clamp(L, 0.0, 6e4), world);
 }
 #endif
 #endif

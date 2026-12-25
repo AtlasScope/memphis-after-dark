@@ -120,7 +120,10 @@ def west_front(b, fine):
         b.box((-78.3, y, -(38.6 - (0.2 if y < 10 else 101.0))), (0.16, h, 0.10), **led)
     # Below hangs the dark undercroft over the tracks, on columns.
     face(b, (-73.5, 38.6), (-73.5, -57), -8.5, -2.5, color=(92, 88, 84), mat=CONCRETE, ao=0.45, light=0.0008, prog=WITH_POWER)
-    under(b, shapely.box(-78.2, -57.0, -73.5, 38.6), -2.5, color=(118, 114, 108), mat=CONCRETE, ao=0.4)
+    under(b, Polygon([(-78.2, -62.5), (-72.0, -62.5), (-72.0, -57.0), (-73.5, -57.0), (-73.5, 38.6), (-78.2, 38.6)]), -2.5, color=(118, 114, 108), mat=CONCRETE, ao=0.4)
+    face(b, (-73.5, -57), (-72, -57), -8.5, -2.5, color=(92, 88, 84), mat=CONCRETE, ao=0.45)
+    face(b, (-78.2, 38.3), (-73.5, 38.3), -8.5, -2.5, color=(92, 88, 84), mat=CONCRETE, ao=0.45)
+    clad(b, (-78.2, -62.5), (-72, -62.5), -2.5, SOFFIT, w=2.4, ao=0.7, **kw)
     for s in np.arange(4, 101, 8.25):
         b.lathe([(0.55, -8.5), (0.55, -2.5)], (-77.2, 0, -(38.6 - s)), sides=12, color=(150, 146, 138), mat=CONCRETE)
         fine.box((-75.4, -2.62, -(38.6 - s - 4)), (0.5, 0.12, 0.5), color=(255, 214, 160), mat=LAMP, light=1.6)
@@ -194,8 +197,8 @@ def passage(b, fine):
     t0, t1 = TUNNEL
     glow_ = dict(light=0.0022, prog=WITH_POWER)
     v0, v1 = -71.0, 47.9
-    face(b, (t0, v0), (t0, v1), -1.5, SOFFIT, color=(148, 132, 114), mat=CONCRETE, ao=0.35, **glow_)
-    face(b, (t1, v1), (t1, v0), -1.5, SOFFIT, color=(148, 132, 114), mat=CONCRETE, ao=0.35, **glow_)
+    face(b, (t0, v0), (t0, v1), -6.0, SOFFIT, color=(148, 132, 114), mat=CONCRETE, ao=0.35, **glow_)
+    face(b, (t1, v1), (t1, v0), -6.0, SOFFIT, color=(148, 132, 114), mat=CONCRETE, ao=0.35, **glow_)
     under(b, shapely.box(t0, -62.5, t1, v1), SOFFIT, color=(112, 104, 96), mat=CONCRETE, ao=0.3, light=0.0012, prog=WITH_POWER)
     for v in np.arange(-58, 47, 9.0):
         b.box(((t0 + t1) / 2, SOFFIT - 0.22, -v), (t1 - t0, 0.44, 0.7), color=(120, 110, 100), mat=CONCRETE, ao=0.35, skip=("+y",))
@@ -220,7 +223,9 @@ def glass_wing(b, fine):
     sweep(b, WING, [(0.0, 0.0), (0.08, 0.0), (0.08, 0.25), (0.0, 0.25)], SOFFIT, color=(190, 198, 196), mat=PAINT)
     # the grey rest of the old concourse towards the Cannon Center
     clad(b, (-19.4, -73.2), (-2.7, -73.2), 14.0, STRIP, w=2.0, color=(196, 196, 192))
-    clad(b, (-19.4, -71.0), (-19.4, -73.2), 0.0, STRIP, w=2.0, color=(196, 196, 192))
+    clad(b, (-19.4, -71.0), (-19.4, -73.2), -1.5, STRIP, w=2.0, color=(196, 196, 192))
+    clad(b, (TUNNEL[1], -71.0), (-19.4, -71.0), -1.5, SOFFIT, w=2.0, color=(150, 134, 116), ao=0.7)
+    clad(b, (50.0, -71.2), (69.8, -71.2), -0.5, STRIP, w=1.2, color=(190, 190, 186))
     # white braces, six pairs, seen through the glass
     n = 6
     for k in range(n):
@@ -250,6 +255,7 @@ def main_street(b, fine):
     shop = b.glazing(1.55, 5.2, 1.5, 5.0, mull=(0, 2.7), bar=0.05, frame=(96, 98, 100), glass=(26, 32, 36), mirror=0.25, blinds=0.0, recess=0.06, level=0.02, cool=0.4, use=CIVIC, shop=True)
     face(b, (68.8, -59), (68.8, 47.9), -0.5, 6.0, part=shop, rows=1, color=(110, 112, 114), mat=PAINT)
     face(b, (72.6, 47.0), (68.8, 47.0), -0.5, 6.0, color=(150, 150, 146), mat=CONCRETE)
+    face(b, (68.8, 46.7), (72.6, 46.7), -0.5, 6.0, color=(150, 150, 146), mat=CONCRETE, ao=0.6)
     under(b, shapely.box(68.8, -59, 72.6, 47.9), 6.0, color=(170, 168, 162), mat=PAINT, ao=0.5, light=0.002, prog=WITH_POWER)
     for v in np.arange(-52.5, 46, 9.1):
         b.lathe([(0.62, -0.5), (0.62, 6.0)], (71.7, 0, -v), sides=16, color=(172, 172, 170), mat=PAINT, ao=0.8)
@@ -259,11 +265,10 @@ def main_street(b, fine):
         fine.box((73.8, 6.83, -v), (0.26, 0.03, 0.5), color=(255, 232, 196), mat=LAMP, light=0.9, prog=WITH_POWER)
 
     s, n, out = -70.4, -59.0, 77.4
-    box_ = b.glazing(1.63, 13.2, 1.58, 13.1, mull=(0, 2.2), mirror=0.55, blinds=0.0, level=0.014, cool=0.7, use=CIVIC, frame=(196, 210, 208), glass=(34, 60, 66), bar=0.05, recess=0.05)
-    kw = dict(part=box_, color=(190, 200, 198), mat=PAINT)
-    face(b, (out, s), (out, n), 5.9, STRIP, rows=1, cols=7, **kw)
-    face(b, (72.6, s), (out, s), 5.9, STRIP, rows=1, **kw)
-    face(b, (out, n), (72.6, n), 5.9, STRIP, rows=1, **kw)
+    for p, q in (((out, s), (out, n)), ((72.6, s), (out, s)), ((out, n), (72.6, n))):  # one hall behind each side, so one window with many bars
+        w = abs(q[0] - p[0]) + abs(q[1] - p[1])
+        side = b.glazing(w, 13.2, w - 0.05, 13.1, mull=(1.63, 2.2), mirror=0.55, blinds=0.0, level=0.006, cool=0.7, use=SHOP, shop=True, seed=0.02, frame=(196, 210, 208), glass=(34, 60, 66), bar=0.05, recess=0.05)
+        face(b, p, q, 5.9, STRIP, rows=1, cols=1, part=side, color=(190, 200, 198), mat=PAINT)
     clad(b, (69.8, s), (72.6, s), 0, STRIP, w=1.2, color=(190, 190, 186))
     floor(b, shapely.box(61.0, s - 0.8, out, n), STRIP, color=(214, 216, 214), mat=PAINT)
     under(b, shapely.box(68.8, s, out, n), 5.9, color=(206, 206, 202), mat=PAINT, ao=0.6, light=0.004, prog=WITH_POWER)
@@ -283,6 +288,8 @@ def main_street(b, fine):
     grey = dict(color=(176, 178, 178), mat=PAINT)
     lobby = b.glazing(1.4, 5.9, 1.36, 5.7, mull=(0, 2.6), bar=0.05, frame=(110, 114, 116), glass=(30, 38, 42), mirror=0.2, blinds=0.0, recess=0.05, level=0.03, cool=0.3, use=CIVIC, shop=True)
     face(b, (74.6, s), (74.6, n), -0.5, 5.9, part=lobby, rows=1, color=(150, 152, 152), mat=PAINT)
+    face(b, (72.6, s), (74.6, s), -0.5, 5.9, color=(150, 152, 152), mat=PAINT)
+    face(b, (74.6, n), (68.8, n), -0.5, 5.9, color=(150, 152, 152), mat=PAINT)
     mid = (s + n) / 2 + 0.4
     for v in (mid - 3.05, mid + 3.05):
         b.box((76.6, 2.4, -v), (4.4, 5.8, 1.1), **grey)
@@ -305,6 +312,8 @@ def yard(b):
         clad(b, p + o, q + o, -0.5, 4.2, w=2.4, h=4.4, color=(212, 212, 208))
         clad(b, q - o, p - o, -0.5, 4.2, w=2.4, h=4.4, color=(204, 204, 200))
         quad(b, [up(p + o, 4.2), up(q + o, 4.2), up(q - o, 4.2), up(p - o, 4.2)], **kw)
+        face(b, q + o, q - o, -0.5, 4.2, **kw)
+        face(b, p - o, p + o, -0.5, 4.2, **kw)
     for u in np.arange(36.5, 68, 5.2):
         b.box((u, 2.75, -48.0), (3.3, 3.3, 0.24), color=(202, 200, 192), mat=PAINT)
         b.box((u, 0.7, -48.3), (3.6, 1.0, 0.7), color=(50, 50, 50), mat=RUBBER)

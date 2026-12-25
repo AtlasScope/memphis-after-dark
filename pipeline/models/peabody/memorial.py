@@ -7,8 +7,8 @@ The sculptures of both parks are protected works; what stands here in their plac
 """
 from kit import *
 
-ROCK = {"color": (164, 146, 114), "mat": STONE}
-SMOOTH = {"color": (178, 164, 136), "mat": STONE}
+ROCK = {"color": (154, 138, 110), "mat": STONE}
+SMOOTH = {"color": (168, 154, 128), "mat": STONE}
 SOOTY = {"color": (84, 58, 48), "mat": BRICK}
 CHAR = (26, 24, 23)
 TAN = {"color": (120, 94, 72), "mat": BRICK}
@@ -214,22 +214,17 @@ def rubble(b, d, rng, c, ru, rv, h, n, colors, y=0.0, size=(0.25, 0.75), mat=STO
         d.box(up(p, y + h * max(0, 1 - t) ** 1.1 + z[1] * 0.25), tuple(z), yaw=rng.uniform(0, np.pi), color=tuple(np.array(colors[rng.integers(len(colors))]) * rng.uniform(0.75, 1.05)), mat=mat, skip=("-y",))
 
 
-def chainlink(S, path, h=2.0, step=3.0, y=None, sheet=None):
-    """Temporary fence panels on concrete blocks. sheet: colour of cloth or board on it."""
+def chainlink(S, path, h=2.0):
+    """Temporary fence on concrete blocks. Its wire is a veil that src/world/colossus/Fences.ts draws, with a post every 3.05 m."""
     d = S.d
     line = shapely.LineString(path)
-    n = max(1, round(line.length / step))
-    q = np.array([line.interpolate(k / n, normalized=True).coords[0] for k in range(n + 1)])
+    q = np.array([line.interpolate(s).coords[0] for s in [*np.arange(0, line.length - 0.5, 3.05), line.length]])
     g = S.ground(q)
-    for i in range(n + 1):
-        d.tube([up(q[i], g[i]), up(q[i], g[i] + h)], 0.03, sides=5, color=(150, 152, 152), mat=PAINT)
+    for i, p in enumerate(q):
+        d.tube([up(p, g[i]), up(p, g[i] + h)], 0.03, sides=5, color=(150, 152, 152), mat=PAINT)
         if i % 2 == 0:
-            d.box(up(q[i], g[i] + 0.2), (0.9, 0.4, 0.35), yaw=0.2, color=(150, 146, 138), mat=CONCRETE, skip=("-y",))
-    for i in range(n):
-        p0, p1 = up(q[i], g[i] + 0.08), up(q[i + 1], g[i + 1] + 0.08)
-        v = [p0, p1, (p1[0], p1[1] + h - 0.1, p1[2]), (p0[0], p0[1] + h - 0.1, p0[2])]
-        d.flat(v, [(0, 1, 2, 3), (3, 2, 1, 0)], color=sheet or (150, 152, 152), mat=MATTE if sheet else LATTICE)
-        d.tube([v[3], v[2]], 0.022, sides=4, color=(150, 152, 152), mat=PAINT)
+            d.box(up(p, g[i] + 0.2), (0.9, 0.4, 0.35), yaw=0.2, color=(150, 146, 138), mat=CONCRETE, skip=("-y",))
+    S.fences.append({"height": h, "at": [[round(float(e), 2), round(S.y0 + float(y), 2), round(float(n), 2)] for (e, n), y in zip((S.frame(*p) for p in q), g)]})
 
 
 def tracery(S, a, c, middle, w, y0, spring, top, thick, color):
@@ -380,7 +375,7 @@ def clayborn_temple():
     sheet = {"color": (112, 124, 134), "mat": MATTE}
     b.flat([up((12.6, -12.2), 6.7), up((22.0, -12.2), 6.7), up((22.0, mid), 9.6), up((12.6, mid), 9.6)], [(0, 1, 2, 3)], **sheet)
     b.flat([up((22.0, -3.9), 6.7), up((12.6, -3.9), 6.7), up((12.6, mid), 9.6), up((22.0, mid), 9.6)], [(0, 1, 2, 3)], **sheet)
-    red = {"color": (142, 70, 62), "mat": WOOD}
+    red = {"color": (116, 62, 56), "mat": WOOD}
     b.flat([up((22.0, -12.2), 6.7), up((27.6, -12.2), 6.7), up((24.0, mid), 9.6), up((22.0, mid), 9.6)], [(0, 1, 2, 3)], **red)
     b.flat([up((27.6, -12.2), 6.7), up((27.6, -3.9), 6.7), up((24.0, mid), 9.6)], [(0, 1, 2)], **red)
     b.flat([up((27.6, -3.9), 6.7), up((22.0, -3.9), 6.7), up((22.0, mid), 9.6), up((24.0, mid), 9.6)], [(0, 1, 2, 3)], **red)
@@ -423,7 +418,7 @@ def clayborn_temple():
     rubble(b, d, rng, (11.0, -14.0), 2.8, 1.4, 0.8, 24, stones, y=-0.7)
     # Fences, a site box and a camera mast
     chainlink(S, [(-31.0, 13.5), (-32.4, -8.0), (-30.4, -17.4), (-22.0, -19.6), (-13, -20.4)])
-    chainlink(S, [(-13, -20.4), (26.5, -21.0), (29.4, -12), (29.6, 12.5), (10, 15.5), (-6, 16.0)], sheet=None)
+    chainlink(S, [(-13, -20.4), (26.5, -21.0), (29.4, -12), (29.6, 12.5), (10, 15.5), (-6, 16.0)])
     path = shapely.LineString([(-12.6, -20.7), (26.2, -21.3)])
     for s in np.arange(0.0, path.length - 2.4, 2.44):  # painted boards in front of it
         p, q = (np.array(path.interpolate(x).coords[0]) for x in (s, s + 2.4))
@@ -438,6 +433,7 @@ def clayborn_temple():
     b.box(up(m, g + 1.1), (2.9, 1.5, 1.6), yaw=0.2, color=(216, 220, 222), mat=PAINT, skip=("-y",))
     b.beam(up(m + (-1.3, -0.5), g + 2.0), up(m + (1.2, -0.9), g + 3.0), 1.3, 0.06, color=(38, 48, 70), mat=GLASS)
     b.tube([up(m + (-1.2, 0.4), g + 1.0), up(m + (-1.2, 0.4), g + 8.6)], [0.09, 0.05], sides=6, color=(64, 132, 138), mat=PAINT)
+    rockfaced(b, ROCK["color"])
     d.box(up(m + (-1.2, 0.4), g + 8.6), (0.4, 0.3, 0.4), color=(230, 232, 232), mat=PAINT)
     d.box(up(m + (-1.2, 0.2), g + 8.2), (0.3, 0.12, 0.3), color=(232, 240, 255), mat=LAMP, light=6.0, prog=WITH_POWER)
     S.place([(-28.4, -15.8), (-20.2, -15.8), (-19.2, -14.4), (27.4, -12), (27.4, -4), (9, 9.4), (-6, 14.2), (-19.2, 14.2), (-28.4, 12)], 31)

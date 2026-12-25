@@ -13,7 +13,8 @@ from .landing import GALV, RED, RED_DARK
 
 # Middle, heading of its long axis (degrees clockwise from north) and size of the dock of 2014, from the aerial picture
 DOCK = dict(east=46.7, north=-415.7, heading=48.7, length=124.4, width=8.4, deck=1.3)
-RED_LIGHT = 0.011  # floodlit red after dark, as photographed in 2014 and 2016
+SHELTERS = -6.0, 2.5
+RED_LIGHT = lit(RED, 1.1)  # floodlit red after dark, as photographed in 2014 and 2016
 
 
 def fender(b, x, z, side):
@@ -62,7 +63,7 @@ def dock():
         for k in range(n):
             z0, z1 = -h + L * k / n, -h + L * (k + 1) / n
             v = [(x, -1.4, z1), (x, -1.4, z0), (x, 1.12, z0), (x, 1.12, z1)]
-            quad(b, v if s > 0 else v[::-1], light=lambda p: 0.004 * np.clip(p[:, 1], 0, 1), color=np.array(RED) * (0.94 + 0.10 * (k % 2)), mat=PAINT, ao=0.9)
+            quad(b, v if s > 0 else v[::-1], light=lambda p: lit(RED, 0.6) * np.clip(p[:, 1], 0, 1), color=np.array(RED) * (0.94 + 0.10 * (k % 2)), mat=PAINT, ao=0.9)
             b.box((x + s * 0.05, 0.1, z0), (0.10, 2.0, 0.14), skip=("-y", "+y"), **hull)
         b.box((x, 1.2, 0), (0.34, 0.24, L), **hull)
     for z, s in ((h, 1), (-h, -1)):
@@ -76,12 +77,16 @@ def dock():
             a, c = z0 + (z1 - z0) * k / n, z0 + (z1 - z0) * (k + 1) / n
             tint = np.array((132, 128, 122)) * (0.94 + 0.05 * (k * 7 % 3))
             quad(b, [(x0, top, c), (x1, top, c), (x1, top, a), (x0, top, a)], uv=[(0, c + h), (x1 - x0, c + h), (x1 - x0, a + h), (0, a + h)], color=tint, mat=WOOD)
-    quad(b, [(-w, top - 0.03, h), (w, top - 0.03, h), (w, top - 0.03, -h), (-w, top - 0.03, -h)], color=(112, 52, 52), mat=PAINT, light=0.0025)
+    # Painted deck: red light lies in pools below the awnings and at the foot of the lamps, the rest is dark
+    zs = np.linspace(h, -h, 64)
+    pool = lambda p: lit((112, 52, 52), 1) * (0.12 + sum(0.9 * np.exp(-((p[:, 2] - z) / 3.4) ** 2) for z in SHELTERS) + sum(0.28 * np.exp(-((p[:, 2] - z) / 2.2) ** 2) for z in np.arange(9) * 14.0 - h + 12))
+    for z0, z1 in zip(zs, zs[1:]):
+        quad(b, [(-w, top - 0.03, z0), (w, top - 0.03, z0), (w, top - 0.03, z1), (-w, top - 0.03, z1)], color=(112, 52, 52), mat=PAINT, light=pool)
     for k in range(int(L / 4.0) - 1):
         fender(b, -w, -h + 4.0 + k * 4.0, -1)
     for z in (-33.0, 37.0):
         winch(b, z)
-    for z in (-6.0, 2.5):
+    for z in SHELTERS:
         shelter(b, z)
     # Black rails, open where boats come alongside
     rail = dict(color=(26, 26, 30), mat=PAINT)

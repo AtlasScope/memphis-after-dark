@@ -1,15 +1,13 @@
 /** Where to go, what to ride along with, and what has been found on the way. */
 import { PLACES, PLACE_KINDS, type Place, type PlaceKind } from '../city/places'
 import { AREAS, hintFor, type Area, type Discovery } from '../city/discoveries'
-import type { Followable } from '../world/World'
 import { fold } from './controls'
 import { fill, h, setText } from './dom'
 import { tabs, type Panel } from './Dock'
 import type { Finds } from './Finds'
 import type { Host } from './host'
 import { icon } from './icons'
-import { sign } from './Desk'
-import { curly, figure, house, mph } from './format'
+import { Rides } from './Rides'
 
 const KINDS = Object.keys(PLACE_KINDS) as PlaceKind[]
 
@@ -20,16 +18,12 @@ export class Places implements Panel {
   onPlace: (p: Place) => void = () => {}
   onStand: (p: Place) => void = () => {}
   onRead: () => void = () => {}
-  onFollow: (f: Followable) => void = () => {}
-  private rides = h('ul', { class: 'rides' })
-  private ridesNote = h('p', { class: 'quiet' })
+  readonly rides: Rides
   private found = h('div', { class: 'finds' })
   private foundNote = h('p', { class: 'quiet' })
   private foundFor = ''
   /** Parts of the city that are open in the list; at first the one the camera is over. */
   private areas: Set<Area> | null = null
-  private ridesFor = ''
-  private speeds: { f: Followable; node: HTMLElement }[] = []
   private view: { root: HTMLElement; show: (id: string) => void }
   private half = 'places'
   private modelled: { place: Place; item: HTMLElement }[] = []
@@ -38,13 +32,14 @@ export class Places implements Panel {
     private host: Host,
     private finds: Finds,
   ) {
+    this.rides = new Rides(host)
     const places = h('div', { class: 'places' })
     for (const kind of KINDS) places.append(h('h3', {}, PLACE_KINDS[kind]), h('ul', {}, ...PLACES.filter((p) => p.kind === kind).map((p) => this.place(p))))
     this.view = tabs(
       'Places, follow and found',
       [
         { id: 'places', name: 'Places', pane: places },
-        { id: 'follow', name: 'Follow', pane: h('div', {}, this.ridesNote, this.rides) },
+        { id: 'follow', name: 'Follow', pane: this.rides.root },
         { id: 'found', name: 'Found', pane: h('div', {}, this.foundNote, this.found) },
       ],
       (id) => {
@@ -83,49 +78,13 @@ export class Places implements Panel {
 
   enter(): void {
     for (const { place, item } of this.modelled) item.hidden = !this.host.modelled(place.view.to[0], place.view.to[1])
-    this.ridesFor = ''
+    this.rides.enter()
     this.refresh()
   }
 
   refresh(): void {
-    if (this.half === 'follow') this.ride()
+    if (this.half === 'follow') this.rides.refresh()
     if (this.half === 'found') this.collect()
-  }
-
-  private ride(): void {
-    const { session } = this.host
-    const list = session.followables().slice(0, 40)
-    const key = list.map((f) => f.id).join('|') + (session.rig.following?.id ?? '')
-    setText(this.ridesNote, list.length ? 'Ride along with anything that moves. Drag to look around while you do.' : 'Nothing to ride with at this hour. Try another time of day.')
-    if (key !== this.ridesFor) {
-      this.ridesFor = key
-      this.speeds = []
-      fill(
-        this.rides,
-        ...list.map((f) => {
-          const speed = h('span', { class: 'speed' })
-          this.speeds.push({ f, node: speed })
-          const channel = session.city.channels.get(f.channel)
-          const on = session.rig.following?.id === f.id
-          return h(
-            'li',
-            { style: `--c:${channel?.color ?? '#c4bdae'}` },
-            h(
-              'button',
-              { class: 'ride', 'aria-pressed': String(on), onclick: () => this.onFollow(f) },
-              h('b', {}, curly(f.title), sign(f.basis)),
-              h('span', {}, house(f.detail)),
-              speed,
-            ),
-          )
-        }),
-      )
-    }
-    for (const { f, node } of this.speeds) {
-      const p = f.pose(session.clock.ms)
-      const v = p ? Math.round(mph(Math.abs(p.speed))) : 0
-      setText(node, v ? `${figure(v)} mph` : '')
-    }
   }
 
   private collect(): void {

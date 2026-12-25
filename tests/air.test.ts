@@ -8,13 +8,16 @@ import { decodeAirfield, heightOn, type AirfieldData } from '../src/workers/airf
 import { decodeCraft, type CraftData } from '../src/workers/craft.decode'
 import { decodeApron, type Apron } from '../src/world/air/apron'
 import { fillAround, type Around } from '../src/world/air/around'
-import { addSlopeLights, endsOf, inUse } from '../src/world/air/field'
+import { addSlopeLights, endsOf, gateFloods, inUse } from '../src/world/air/field'
+import { addShades, MAST, type Floods } from '../src/world/air/lamps'
 import { lanes } from '../src/world/air/lanes'
 import { LANDS, decodeNight, type Night } from '../src/world/air/night'
 import { archiveSeconds, flowFor, infoFor, movementsPerHour, sceneTime, type NightIndex } from '../src/world/air/nights'
 import { advance, doorOf, planOf } from '../src/world/air/ramp'
+import { shapeOf } from '../src/world/air/shapes'
 import { describe as tell, followable } from '../src/world/air/tell'
 import { runwayLines, Traffic, type Craft } from '../src/world/air/traffic'
+import type { Shades } from '../src/world/air/Veils'
 import { fromLocal } from '../src/core/time'
 
 const data = (path: string) => {
@@ -99,6 +102,8 @@ describe('the recorded traffic', () => {
     for (const v of apron.visits.slice(0, 60)) {
       if (!v.arrival || !v.in.length) continue
       const own = { flight: v.arrival } as Craft
+      // A light aircraft swings round on the spot, a freighter needs its time.
+      const swing = shapeOf(v.arrival.type.model).length < 20 ? 0.16 : 0.1
       let last: { x: number; y: number; z: number; heading: number } | null = null
       for (let t = v.arrival.event - 40; t < v.parked + 20; t += 0.5) {
         const c = traffic.one(v.arrival, t, own)
@@ -106,7 +111,7 @@ describe('the recorded traffic', () => {
         if (last) {
           expect(Math.hypot(c!.x - last.x, c!.y - last.y)).toBeLessThan(48)
           expect(Math.abs(c!.z - last.z)).toBeLessThan(4)
-          expect(Math.abs(Math.atan2(Math.sin(c!.heading - last.heading), Math.cos(c!.heading - last.heading)))).toBeLessThan(0.1)
+          expect(Math.abs(Math.atan2(Math.sin(c!.heading - last.heading), Math.cos(c!.heading - last.heading)))).toBeLessThan(swing)
         }
         last = { x: c!.x, y: c!.y, z: c!.z, heading: c!.heading }
       }
@@ -208,6 +213,51 @@ describe('the files of the airport', () => {
     expect(h!).toBeGreaterThan(20)
     expect(h!).toBeLessThan(50)
     expect(field.loops.from.length).toBe(field.stands.length + 1)
+  })
+
+  it('leaves room around the aircraft that only stand there', () => {
+    expect(field.masts.length).toBe(297 * 3)
+    for (const [model, , e, n, , scale] of field.residents) {
+      expect(heightOn(field.ground, e, n)).toBeGreaterThan(15)
+      for (const v of apron.visits) {
+        const beside = shapeOf((v.arrival ?? v.departure)!.type.model).halfSpan
+        expect(Math.hypot(v.rest[0] - e, v.rest[1] - n), `${model} beside ${v.stand.name}`).toBeGreaterThan(shapeOf(model).halfSpan * scale + beside)
+      }
+    }
+  })
+
+  it('throws shadows away from the floodlights, flat on the sloping ground', () => {
+    const list: number[][] = []
+    const shades = { add: (...a: number[]) => list.push(a) } as unknown as Shades
+    const ground = (e: number, n: number) => 30 + 0.01 * (e - 8000) - 0.004 * (n + 9000)
+    const info = craft.head.models.b763!
+    const stood = { model: 'b763', scale: 1, x: 8000, y: -9000, z: 30, heading: 0.4 }
+    const floods: Floods = new Float64Array(8).fill(-204)
+    floods[0] = 34
+    floods[1] = 5
+    addShades(shades, stood, info, ground, 1, floods, 0, 0)
+    const still = list.length
+    addShades(shades, stood, info, ground, 1, floods, MAST, 1)
+    const thrown = list.slice(still * 2)
+    expect(thrown.length).toBeGreaterThanOrEqual(3)
+    const middle = (l: number[][]) => l.reduce((a, p) => a + p[0]!, 0) / l.length
+    expect(middle(thrown)).toBeLessThan(middle(list.slice(0, still)) - 3)
+    for (const [x, y, z, , , , , , east, south] of list) {
+      expect(y).toBeCloseTo(ground(x!, -z!), 3)
+      expect(east).toBeCloseTo(0.01, 4)
+      expect(south).toBeCloseTo(0.004, 4)
+    }
+  })
+
+  it('knows the lamps on the concourse beside a gate, and that the hub has none', () => {
+    const out: Floods = new Float64Array(8)
+    const gates = apron.stands.filter((s) => s.name.startsWith('B-'))
+    expect(gates.length).toBe(23)
+    for (const s of gates) {
+      expect(gateFloods(s.x, s.y, out), s.name).toBe(true)
+      expect(Math.min(...[0, 2, 4, 6].map((k) => Math.hypot(out[k]!, out[k + 1]!))), s.name).toBeLessThan(90)
+    }
+    expect(gateFloods(8000, -9000, out)).toBe(false)
   })
 
   it('shows two white and two red lamps on the right way down', () => {

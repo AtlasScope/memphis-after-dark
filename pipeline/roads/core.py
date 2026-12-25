@@ -20,7 +20,7 @@ LEVEL = 7  # 640 m tiles
 STEP = 0.0125
 ASPHALT, CONCRETE, WALK, BRICK, PAVERS, COBBLE, GRAVEL, VERGE, APRON, KERB, GUTTER, STRUCTURE, STEEL, BALLAST, RAIL, DIRT, PLANKS, STAMPED, TRACKWAY = range(19)
 KERB_L, KERB_R, DECK, MINOR, WALK_L, WALK_R, MAJOR = (1 << i for i in range(7))
-MEDIAN, ABUTMENT = 4, 8  # kerb.flags: a concrete wall between two carriageways, or one that holds the bank beside an underpass
+MEDIAN, ABUTMENT, SLIM = 4, 8, 16  # kerb.flags: a concrete wall between two carriageways, one that holds the bank beside an underpass, a kerb without a gutter
 CELL = 160.0  # the layers of paving are worked out in squares of this size
 NOTHING = shapely.Polygon()
 SURFACES = {
@@ -279,6 +279,7 @@ class Core:
     def plan(self):
         """Layers in order of precedence: pavement, walks, verges, lots and drives, paths, islands."""
         E, box = self.E, self.box
+        sections.steady(E)
         sections.meet(E)
         points = [p for p in self.osm["points"] if p["tags"].get("highway") in ("turning_circle", "turning_loop")]
         discs = [shapely.buffer(p["g"], metres(p["tags"].get("diameter")) or 9.5, quad_segs=10) for p in points if shapely.box(*box).contains(p["g"])]
@@ -540,7 +541,7 @@ class Core:
     def streets(self, tile):
         """Plain street pieces, cut into tiles, as thinned stations."""
         pic = tone.Picture(self.PICTURE)
-        jobs = []
+        jobs, whole = [], []  # pieces to write, and the longer stretches that share a colour and a tile
         for i, (a, b) in self.pieces.items():
             e = self.E[i]
             cuts = np.arange(0, b, self.LONG)  # counted from the beginning of the street, the same in every block
@@ -552,16 +553,20 @@ class Core:
                     z = z if end == 0 else arc(e["p"])[-1] - z
                     if a + 4 < z < b - 4:
                         cuts = np.sort(np.r_[cuts[np.abs(cuts - z) > 4], z])
+            bare = self.paint.gaps(i)
             for c, d in zip(cuts, cuts[1:]):
                 if self.mine(point(e, (c + d) / 2)[0]):
-                    jobs.append((i, c, d))
+                    ends = sorted({x for g in bare for x in g if c + 0.5 < x < d - 0.5})
+                    ends = [c, *[x for k, x in enumerate(ends) if not k or x - ends[k - 1] > 0.3], d]
+                    whole.append((i, c, d))
+                    jobs += [(i, u, v, len(whole) - 1, any(x < (u + v) / 2 < y for x, y in bare)) for u, v in zip(ends, ends[1:])]
         self.tone_at = {}
         self.usual = np.array([0.15, 0.148, 0.142])
         if not jobs:
             return
         # colour: samples across the lanes of every piece
         pts, grp = [], []
-        for j, (i, a, b) in enumerate(jobs):
+        for j, (i, a, b) in enumerate(whole):
             e = self.E[i]
             S, nn = arc(e["p"]), normals(e["p"])
             t = np.linspace(a, b, max(4, int((b - a) / 4)))
@@ -572,13 +577,13 @@ class Core:
                 pts.append(q + m * o[:, None])
                 grp.append(np.full(len(t), j))
         rgb, nd = pic.albedo(np.concatenate(pts))
-        col, green = tone.typical(rgb, nd, np.concatenate(grp), len(jobs))
+        col, green = tone.typical(rgb, nd, np.concatenate(grp), len(whole))
         usual = np.nanmedian(col, 0)
         lum = col @ np.array([0.2126, 0.7152, 0.0722])
         hidden = ~np.isfinite(lum) | (green > 0.02) | (lum < 0.45 * usual.mean())
         col[hidden] = usual
         self.usual = usual
-        for j, (i, a, b) in enumerate(jobs):
+        for i, a, b, j, blank in jobs:
             e = self.E[i]
             if e.get("tone") is not None:
                 col[j] = e["tone"]  # newer than the picture
@@ -596,7 +601,7 @@ class Core:
             dl, dr = np.clip(hl - h, -1.2, 1.2), np.clip(hr - h, -1.2, 1.2)
             h, dl, dr = self.calm(t, h, dl, dr)
             k = thin(np.column_stack([q, h, L, R, dl, dr, t]), self.TOL)
-            T = tile(point(e, (a + b) / 2)[0])
+            T = tile(point(e, sum(whole[j][1:]) / 2)[0])
             lanes = e["lanes"]
             drive = [x for x, l in enumerate(lanes) if l["kind"] in ("drive", "both")]
             bnd = e["fit"]["b"]
@@ -604,7 +609,7 @@ class Core:
             first, wide, count = bnd[drive[0]], (bnd[drive[-1] + 1] - bnd[drive[0]]) / (2 if two else len(drive)), 2 if two else len(drive)
             if mall(e):  # the pattern of the trackway needs metres across: 8 is the middle
                 first, wide, count = -8.0, 1.0, 0
-            line = self.paint.lines(e, a, b)
+            line = [] if blank else self.paint.lines(e, a, b)
             T.add(piece_n=len(k), piece_surface=self.made(e, col[j]), piece_flags=self.flags(e, a, b), piece_r=c[0], piece_g=c[1], piece_b=c[2],
                   piece_lane0=round(first * 100) + 32768, piece_laneWidth=min(255, round(wide / 0.02)), piece_laneCount=count, piece_lines=len(line),
                   piece_from=np.arctan2(m[0, 1], m[0, 0]) % (2 * np.pi) / (2 * np.pi) * 65535, piece_to=np.arctan2(m[-1, 1], m[-1, 0]) % (2 * np.pi) / (2 * np.pi) * 65535,
@@ -669,6 +674,10 @@ class Core:
                 kind = self.materials(whole, kind, what, near, ids)
             if what == "isle":
                 kind[(green < 0.03) & (shapely.area(whole) < 400)] = WALK
+                young = [a["g"] for a in self.osm["areas"] if a["id"] >= changes.NEW and a["g"].area < 40]
+                if young:  # planted after the picture was taken: mulch between low shrubs
+                    fresh = shapely.intersects(whole, shapely.buffer(shapely.union_all(young), -0.3))
+                    kind[fresh], col[fresh] = DIRT, (0.074, 0.058, 0.036)
             cells, w = grid_cut(whole, size, self.box)
             ang = self.bearing(cells, near, ids)
             order = np.lexsort((shapely.bounds(cells)[:, 0], w))
@@ -762,12 +771,13 @@ class Core:
             h = np.interp(s, x, wrap(f["h"]))
             rise = np.interp(s, x, wrap(f["rise"]))
             up = np.interp(s, x, wrap(f["raised"].astype(float))) > 0.5
+            slim = shapely.geometry.polygon.signed_area(shapely.LinearRing(c)) < 0 and shapely.buffer(shapely.Polygon(c), -1.6).is_empty
             for i, j in spans(up[1:] & up[:-1] & self.within((q[1:] + q[:-1]) / 2)):
                 part = np.arange(i, j + 1)
                 k = part[thin(np.column_stack([q[part], h[part], rise[part]]), np.array([0.02, 0.02, 0.02, 0.012]))]
                 for m in lengths(k, s, 40):  # each in its own tile
                     T = tile(middle(q[m]))
-                    T.add(kerb_n=len(m), kerb_flags=1, kerb_rise=np.clip(rise[m], 0, 0.5) * 100)
+                    T.add(kerb_n=len(m), kerb_flags=1 | SLIM * bool(slim), kerb_rise=np.clip(rise[m], 0, 0.5) * 100)
                     T.xy("kerb", q[m], h[m])
         # Skirts around all paving. The cells it was cut in are no edges of it.
         lines = [[], []]
@@ -875,9 +885,9 @@ class Core:
             w = [np.maximum(at(e[s], t) - 0.4, 0.5) for s in "LR"]
             h = f(q)
             out["roads"][e["key"]] = np.column_stack([t, h, (h - f(q - m * w[0][:, None])) / w[0], (f(q + m * w[1][:, None]) - h) / w[1]]).astype(np.float32)
-        for (i, end), (s, k) in self.paint.stops.items():
+        for (i, end), (s, k, (j, x)) in self.paint.stops.items():
             if self.mine(point(E[i], s)[0]):
-                out["stops"][(E[i]["key"], end)] = (float(s), k)
+                out["stops"][(E[i]["key"], end)] = (float(s), k, (E[j]["key"], x))
         out["inlaid"] = self.inlaid
         out["wire"], out["bars"] = self.wire.held, self.wire.bars
         level = lambda p: self.outside(np.atleast_2d(p))

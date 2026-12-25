@@ -106,9 +106,10 @@ def wings(b, fine):
         open_, joined = edge_at(ring, *court), edge_at(ring, *hidden)
         terrace(b, ring, z2, skip=joined, soffit=False)
         for i, (p, q) in enumerate(zip(r, np.roll(r, -1, 0))):
-            if i in joined:
-                continue
             a, c = (p[0], -p[1]), (q[0], -q[1])
+            if i in joined:  # mostly inside the tower, but open to a glance from below the bridge
+                b.wall(a, c, 68 - NAVD, z2, **conc)
+                continue
             if i not in open_:
                 b.wall(a, c, 68 - NAVD, z2 - DROP, **conc)
                 continue
@@ -135,7 +136,7 @@ def wings(b, fine):
     for (e, n), size in (((192, 484), (5.2, 1.4, 4.0)), ((187.5, 466.6), (5.0, 1.4, 5.0))):
         b.box((e, 80.9 - NAVD + 1.5, -n), (size[0], 3.0, size[2]), yaw=np.radians(17.4), color=CONC, mat=CONCRETE)
     for e, n in ((166, 514), (171, 506), (180, 497), (160, 462), (150, 456), (172, 458)):
-        lamp_post(fine, (e, n), 80.9 - NAVD, h=3.0, globe=0.22, kcd=1.2, color=(30, 31, 32))
+        lamp_post(fine, (e, n), 80.9 - NAVD, h=3.0, globe=0.22, kcd=0.45, color=(30, 31, 32))
     for e, n, turn in ((112, 462.4, 0.36), (119, 459.6, 0.36), (125, 457.3, 0.36), (178, 509, 1.1), (165, 519, -0.3)):
         fine.box((e, 81.2 - NAVD, -n), (2.6, 0.62, 0.9), yaw=turn, color=(196, 158, 92), mat=WOOD)
 
@@ -212,6 +213,7 @@ def build():
     # sun roof beside the north pavilion
     p = [(100.6, 548.6), (116.4, 543.8), (117.2, 540.6), (101.2, 545.4)]
     hip(b, p, 75.4 - NAVD, 0.9, over=0.3, color=(38, 128, 118), mat=CORRUGATED)
+    under(b, Polygon(p).buffer(0.3, join_style="mitre"), 75.4 - NAVD, color=(70, 104, 98), mat=PAINT, ao=0.7)
     for q in p:
         b.beam(up(q, 71 - NAVD), up(q, 75.4 - NAVD), 0.14, 0.14, up=(1, 0, 0), color=(200, 198, 190), mat=PAINT)
     return b, fine

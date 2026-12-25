@@ -20,6 +20,8 @@ export class Caption {
   private until = Infinity
   private since = -Infinity
   private pace = h('span')
+  /** Behind it or beside it: a double click does the same, but nobody would guess. */
+  private seat = h('button', { class: 'link', onclick: () => this.change() })
   /** Text to return to once a passing note is over. */
   private under: (() => void) | null = null
 
@@ -82,9 +84,16 @@ export class Caption {
       Infinity,
       h('h2', {}, curly(f.title), sign(f.basis)),
       h('p', {}, house(f.detail)),
-      h('p', { class: 'caption-foot' }, this.pace, h('button', { class: 'link', onclick: () => this.host.session.rig.follow(null) }, 'Stop following')),
+      h('p', { class: 'caption-foot' }, this.pace, h('span', {}, this.seat, h('button', { class: 'link', onclick: () => this.host.session.rig.follow(null) }, 'Stop following'))),
     )
     this.root.style.setProperty('--c', this.host.session.city.channels.get(f.channel)?.color ?? '#c4bdae')
+    this.refresh()
+  }
+
+  private change(): void {
+    const { rig } = this.host.session
+    rig.sit(!rig.beside)
+    this.refresh()
   }
 
   /** `count` reads "3 of 12 found" and leads to the list. */
@@ -140,6 +149,9 @@ export class Caption {
       const p = f.pose(this.host.session.clock.ms)
       const v = p ? Math.round(mph(Math.abs(p.speed))) : 0
       setText(this.pace, !p ? 'Out of sight for now' : v ? `${figure(v)} miles an hour` : 'Not moving')
+      const { beside } = this.host.session.rig
+      this.seat.hidden = beside === null
+      setText(this.seat, beside ? 'Go behind it' : 'Sit beside it')
     }
   }
 }

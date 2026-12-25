@@ -180,7 +180,8 @@ const lensOf = (fov: number) => 0.4245 / Math.tan((fov * Math.PI) / 360)
 G.tLight.value = blankLightMap()
 
 const SODIUM = new Vector3(1.34, 0.74, 0.2)
-const LED = new Vector3(1.06, 0.88, 0.62)
+/** Lamps of 3000 K as a camera set to about 4000 K sees them, before the white balance of the night in Lighting.ts. */
+const LED = new Vector3(1.25, 0.84, 0.46)
 
 export class StreetLights implements System {
   readonly name = 'streetlights'

@@ -10,10 +10,10 @@ from .churches import STAINED
 from .kit import *  # noqa: F403
 from .site import rect
 
-ROUGH, CUT, CAST = stone(203, 190, 165), stone(212, 199, 172), matte(186, 173, 149)
-CREAM, SHINGLE, ROOF = paint(222, 210, 190), paint(214, 203, 184), matte(142, 139, 133)
+ROUGH, CUT, CAST = stone(164, 152, 128), stone(180, 168, 144), matte(168, 156, 134)
+CREAM, SHINGLE, ROOF = paint(204, 192, 168), paint(196, 186, 166), matte(132, 129, 124)
 OAK, IRON, PLATE = wood(116, 80, 54), paint(36, 37, 39), metal(178, 168, 140)
-LEAD, HOLLOW = dict(color=(30, 32, 34), mat=GLASS), matte(56, 54, 50)
+LEAD, CAME = dict(color=(30, 32, 34), mat=GLASS), matte(98, 98, 94)
 W0, E0, MID = -0.65, 12.65, 6.0  # the side walls and the ridge
 S0, N0 = -19.4, 1.55  # the gable walls
 RIDGE, FALL = 16.38, 0.945  # height of the ridge, metres the roof falls per metre
@@ -38,12 +38,31 @@ def _pier(b, f, c, foot, steps):
         h = top
 
 
-def _window(f, c, w, h0, h1, rise, rails, hood=None, glass=STAINED, deep=0.2):
-    """Pointed window of two lights in a painted frame; hood: width and foot of the ring of rough stones over it."""
+def _leads(f, shape, out, across, up_, wide=0.012, **look):
+    """Lead lines over a pane: a lattice of diamonds `across` wide and `up_` high, or without `up_` small upright panes."""
+    a, h0, c, h1 = shape.bounds
+    if up_ is None:
+        lines = [((x, h0), (x, h1)) for x in np.linspace(a, c, int(round((c - a) / across)) + 1)[1:-1]] + [((a, y), (c, y)) for y in np.arange(h0 + across, h1, across * 1.25)]
+    else:
+        lines = [((x, h0), (x + (h1 - h0) * across / up_, h1)) for x in np.arange(a - (h1 - h0) * across / up_, c, across)]
+        lines += [((a + c - x0, y0), (a + c - x1, y1)) for (x0, y0), (x1, y1) in lines]
+    for q in lines:
+        for part in shapely.get_parts(shapely.LineString(q).intersection(shape)):
+            if part.length > 0.05:
+                (s0, y0), (s1, y1) = part.coords[0], part.coords[-1]
+                n = np.array([y0 - y1, s1 - s0]) / part.length * wide / 2
+                quads(f.d, [[f.at(s0 - n[0], y0 - n[1], out), f.at(s1 - n[0], y1 - n[1], out), f.at(s1 + n[0], y1 + n[1], out), f.at(s0 + n[0], y0 + n[1], out)]], **look)
+
+
+def _window(f, c, w, h0, h1, rise, rails, hood=None, glass=STAINED, deep=0.2, lights=2):
+    """Pointed window in a painted frame, of two lights with diamond panes or of one with small square ones.
+
+    hood: width and foot of the ring of rough stones over it."""
     g = gothic(c, w, h0, h1, rise)
     pane = g.buffer(-0.08)
     f.sheet(pane, -deep + 0.012, **glass)
-    bars = [shapely.box(c - 0.032, h0, c + 0.032, h1)] + [shapely.box(c - w, y - t, c + w, y + t) for y, t in rails]
+    _leads(f, pane, -deep + 0.02, *((0.17, 0.27) if lights == 2 else (0.1, None)), **CAME)
+    bars = [shapely.box(c - 0.032, h0, c + 0.032, h1)] * (lights - 1) + [shapely.box(c - w, y - t, c + w, y + t) for y, t in rails]
     f.sheet(shapely.union_all([g.difference(pane), shapely.union_all(bars).intersection(g)]), -deep + 0.07, **CREAM)
     if hood:
         f.hood(g, hood[0], 0.03, above=hood[1], **CUT)
@@ -83,7 +102,7 @@ def _nave(p):
         a, c = (-1.0, L + 0.55) if f.t[1] > 0 else (-0.55, L + 1.0)
         f.blocks([(a, c, 9.28, 9.56)], 0.62, 0.5, faces="flrb", **CREAM)
         f.blocks([(a, c, 9.34, 9.34)], 0.5, 0.0, faces="b", **CREAM)
-        f.blocks([(a, c, 9.54, 9.84)], 0.76, 0.6, faces="flrtb", **paint(62, 54, 47))
+        f.blocks([(a, c, 9.56, 9.79)], 0.74, 0.6, faces="flrtb", **paint(62, 54, 47))
         x = end + 0.75 * (1 if end < 1 else -1)
         d.tube([f.at(x, 9.3, 0.55), f.at(x, 8.9, 0.14), f.at(x, -0.2, 0.14)], 0.055, sides=5, caps=False, **CREAM)
     lo = top - 0.62 * FALL
@@ -95,7 +114,7 @@ def _nave(p):
             P = lambda q, v_, drop: up((q[0], v_), q[1] - drop)
             turn = -1 if (e > 0) == north else 1
             quads(b, [[P(foot, v, 0.36), P(ridge, v, 0.36), P(ridge, v, 0.0), P(foot, v, 0.0)][::-turn]], **CREAM)
-            quads(b, [[P(foot, v, 0.36), P(ridge, v, 0.36), P(ridge, wall, 0.36), P(foot, wall, 0.36)][::turn]], ao=0.6, **CREAM)
+            quads(b, [[P(foot, v, 0.36), P(ridge, v, 0.36), P(ridge, wall, 0.36), P(foot, wall, 0.36)][::turn]], **CREAM)
     for f in (p.face((W0, S0), (E0, S0)), p.face((E0, N0), (W0, N0))):
         n = 15
         for e in (-1, 1):
@@ -116,7 +135,7 @@ def _south(p):
         holes.append(_window(S, c, 1.26, 5.09, 9.18, 1.22, ((6.58, 0.022), (7.95, 0.055)), (0.47, 7.95)))
         S.blocks([(c - 0.95, c + 0.95, 4.87, 5.09)], 0.05, 0.0, **CUT)
         for x in (3.41, 4.59):
-            holes.append(_window(S, m + e * x, 0.86, 0.81, 3.37, 0.78, ((1.72, 0.03), (2.57, 0.05)), (0.24, 2.57), LEAD))
+            holes.append(_window(S, m + e * x, 0.86, 0.81, 3.37, 0.78, ((1.72, 0.03), (2.57, 0.05)), (0.24, 2.57), LEAD, lights=1))
     top = RIDGE - FALL * (E0 - MID)
     S.sheet(shapely.Polygon([(0, g), (L, g), (L, top), (MID - W0, RIDGE - 0.05), (0, top)]).difference(shapely.union_all(holes)), 0.0, -0.2, **ROUGH)
     S.blocks([(0, L, 0.5, 0.74), (0, L, *STRING)], 0.1, 0.0, faces="ftb", **CUT)
@@ -207,6 +226,13 @@ def _spire(p):
     cross(b, up((TU, TV), 27.44), 1.56, metal(186, 158, 108), 0.56, 0.17)
 
 
+def _light(f, shape, out=0.0):
+    """A leaded light of the door's tracery: the pane, its lattice and a raised rim of oak."""
+    f.sheet(shape, out + 0.012, **(LEAD | dict(light=0.004, prog=WITH_LAMPS)))
+    _leads(f, shape, out + 0.018, 0.09, 0.15, 0.008, **matte(132, 132, 126))
+    f.sheet(shape.buffer(0.03, quad_segs=2).difference(shape), out + 0.03, out, fine=True, **tone(OAK, 0.8))
+
+
 def _portal(p):
     """The porch of cast stone: three rolls round a pointed arch, oak doors, a panelled parapet, gabled buttresses with lanterns."""
     b, d = p.b, p.d
@@ -253,13 +279,20 @@ def _portal(p):
         F.blocks([(c + e * 0.32 - 0.025, c + e * 0.32 + 0.025, 1.22, 1.78), (c + e * 0.32 - 0.14, c + e * 0.32 + 0.14, 1.52, 1.565)], 0.006, faces="f", fine=True, **tone(OAK, 0.5))
         F.blocks([(c + e * 0.07 - 0.045, c + e * 0.07 + 0.045, 0.62, 1.1)], 0.012, 0.0, faces="flrtb", fine=True, **PLATE)
         d.tube([F.at(c + e * 0.07, 0.76, 0.02), F.at(c + e * 0.07, 0.78, 0.07), F.at(c + e * 0.07, 0.94, 0.07), F.at(c + e * 0.07, 0.96, 0.02)], 0.012, sides=5, **PLATE)
-        lobes = [shapely.Point(c + e * x, y).buffer(r, quad_segs=5) for x, y, r in ((0.24, 2.52, 0.13), (0.52, 2.52, 0.13), (0.37, 2.72, 0.14), (0.35, 2.92, 0.09))]
-        light = shapely.union_all([*lobes, shapely.box(*sorted((c + e * 0.24, c + e * 0.52)), 2.46, 2.46).envelope.buffer(0.001), shapely.Polygon([(c + e * 0.24, 2.42), (c + e * 0.52, 2.42), (c + e * 0.42, 2.8), (c + e * 0.3, 2.8)]).buffer(0)])
-        F.sheet(light, 0.02, fine=True, **(LEAD | dict(light=0.004, prog=WITH_LAMPS)))
-        F.sheet(light.buffer(0.035).difference(light), 0.035, 0.0, fine=True, **tone(OAK, 1.05))
-    rose = shapely.union_all([shapely.Point(c + 0.09 * np.cos(a), 3.12 + 0.09 * np.sin(a)).buffer(0.09, quad_segs=4) for a in np.arange(4) * np.pi / 2])
-    F.sheet(rose, 0.02, fine=True, **(LEAD | dict(light=0.004, prog=WITH_LAMPS)))
-    F.sheet(shapely.Point(c, 3.12).buffer(0.24, quad_segs=6).difference(rose), 0.035, 0.0, fine=True, **tone(OAK, 1.05))
+        at = c + e * 0.42
+        lobes = [shapely.Point(at + x, y).buffer(r, quad_segs=4) for x, y, r in ((-0.19, 2.5, 0.095), (0.19, 2.5, 0.095), (-0.12, 2.79, 0.085), (0.12, 2.79, 0.085), (0, 2.98, 0.062))]
+        body = shapely.Polygon([(at - 0.18, 2.47), (at + 0.18, 2.47), (at + 0.05, 2.98), (at, 3.08), (at - 0.05, 2.98)])
+        _light(F, shapely.union_all([*lobes, body]))
+        fork = [(c, 2.32), (c + e * 0.02, 2.58), (c + e * 0.12, 2.86), (c + e * 0.36, 3.2)]
+        F.sheet(shapely.LineString(fork).buffer(0.032, cap_style="flat").intersection(G[3]), 0.07, 0.0, **tone(OAK, 1.05))
+    eye = shapely.Point(c, 3.14)
+    F.sheet(eye.buffer(0.245, quad_segs=6), 0.05, 0.0, **tone(OAK, 0.95))
+    _light(F, shapely.union_all([shapely.Point(c + x, 3.14 + y).buffer(0.08, quad_segs=4) for x, y in ((0.08, 0), (-0.08, 0), (0, 0.08), (0, -0.08))]), 0.05)
+    F.sheet(eye.buffer(0.245, quad_segs=6).difference(eye.buffer(0.205, quad_segs=6)), 0.085, 0.05, **tone(OAK, 1.1))
+    # Lines cut into the corners of the spandrels, stepped at the corner and curled at both ends.
+    mark = np.array([(1.78, 4.13), (1.84, 4.17), (1.84, 4.25), (1.76, 4.29), (1.24, 4.29), (1.2, 4.21), (1.12, 4.21), (1.08, 4.13), (1.0, 4.09), (1.0, 3.62), (1.04, 3.54), (1.12, 3.54), (1.16, 3.6)])
+    for line in (mark, mark * (-1, 1) + (L - 0.07, 0)):
+        f.sheet(shapely.LineString(line).buffer(0.012, join_style="mitre", cap_style="flat"), 0.004, fine=True, **tone(CAST, 0.7))
     # Panelled parapet; its middle stands a step higher.
     bars = [0.87, 1.5, 2.08, 2.7, 3.3, 3.94]
     f.blocks([(0.87, 3.94, 4.44, 4.52)], 0.07, 0.0, **CAST)
@@ -294,14 +327,28 @@ def _portal(p):
         if q is f:
             LANTERN.press(d, f, [s], 2.48, 0.5)
             f.blocks([(s - 0.09, s + 0.09, 1.16, 1.4)], 0.56, 0.5, fine=True, **IRON)
-    # Landing and steps down to the pavement, with iron rails.
-    g = p.low(TU, v0 - 2.6)
-    n = max(2, int(np.ceil((sill - g) / 0.155)))
-    f.blocks([(0.95, L - 0.95, g - 1, sill)], 1.1, -0.72, faces="flrt", **stone(196, 190, 176))
-    f.blocks([(0.95, L - 0.95, g - 1, sill - (sill - g) / n * (k + 1)) for k in range(n - 1)], [1.1 + 0.32 * (k + 1) for k in range(n - 1)], 0.0, faces="flrt", **stone(196, 190, 176))
-    for s in (1.02, c, L - 1.02):
-        a, e = f.plan(s, 1.0), f.plan(s, 1.1 + 0.32 * n)
-        railing(d, [(*a, sill), (*e, g)], 0.92, 1.2, "rails", (34, 34, 36))
+    # Landing, five steps and low walls beside them with iron rails, as the survey shows them.
+    foot, slab, wall_ = p.low(TU, v0 - 2.9) + 0.02, stone(196, 190, 176), paint(196, 184, 160)
+    n, tread = 5, 0.32
+    f.blocks([(0.52, 4.5, foot - 1, sill)], 1.0, -0.72, faces="frt", **slab)
+    f.blocks([(0.52, 4.5, foot - 1, sill - (sill - foot) / n * (k + 1)) for k in range(n - 1)], [1.0 + tread * (k + 1) for k in range(n - 1)], 0.0, faces="ft", **slab)
+    a, z = 1.45, 1.0 + tread * n + 0.1  # the walls run level to here and then down with the steps
+    high, low = 0.4, foot + 0.4
+    for s in (0.22, 4.8):
+        for k, e in enumerate((-0.28, 0.28)):
+            quads(b, [[f.at(s + e, foot - 1, x0), f.at(s + e, foot - 1, x1), f.at(s + e, y1, x1), f.at(s + e, y0, x0)][::-1 if k else 1] for x0, y0, x1, y1 in ((-0.1, high, a, high), (a, high, z, low))], **wall_)
+        quads(b, [[f.at(s - 0.28, foot - 1, z), f.at(s + 0.28, foot - 1, z), f.at(s + 0.28, low, z), f.at(s - 0.28, low, z)]], **wall_)
+        run_ = [f.at(s, high + 0.03, -0.1), f.at(s, high + 0.03, a), f.at(s, low + 0.03, z + 0.05)]
+        for q, r in zip(run_, run_[1:]):
+            b.beam(q, r, 0.66, 0.09, caps=True, **tone(CAST, 1.05))
+    # One rail down the middle, curled over at both ends.
+    s, x0, x1 = 2.48, 0.85, 1.05 + tread * n
+    rail = lambda x: 0.62 - (sill - foot) * max((x - 0.95) / (tread * n), 0)
+    grip = [(x0, rail(x0) - 0.3), (x0 - 0.05, rail(x0) - 0.08), (x0 + 0.06, rail(x0)), (x1 - 0.06, rail(x1)), (x1 + 0.05, rail(x1) - 0.08), (x1, rail(x1) - 0.3)]
+    d.tube([f.at(s, h, x) for x, h in grip], 0.022, sides=6, **IRON)
+    d.tube([f.at(s, h - 0.58, x) for x, h in ((x0 + 0.1, rail(x0)), (x1 - 0.06, rail(x1)))], 0.014, sides=5, **IRON)
+    for x in np.linspace(x0 + 0.1, x1 - 0.06, 14):
+        d.beam(f.at(s, rail(x) - 0.72, x), f.at(s, rail(x), x), 0.016, 0.016, up=(1, 0, 0), **IRON)
 
 
 def _school(p):
@@ -356,6 +403,7 @@ def trinity(p):
     _tower(p)
     _portal(p)
     _school(p)
+    rock_face(p.b, p.d, ROUGH, seed=3, course=0.25, wide=(0.4, 1.1), thin=0.15, lift=(0.012, 0.024, 0.04), tints=(0.89, 0.95, 1.0, 1.05, 1.11))
     # Its stones are small: courses of 0.3 m instead of the 0.6 m of the other buildings.
     for look in (ROUGH,):
         for c, uv in zip(p.b.c, p.b.uv):

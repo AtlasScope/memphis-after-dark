@@ -85,4 +85,25 @@ def arm(long):
     return build
 
 
-SIGNALS = {"mast": mast, "machine": machine, **{f"arm{n}": arm(n) for n in ARMS}}
+def tail(name, lod):
+    """The box on the last coupler that watches the brake pipe and flashes in the dark; it took the place of the caboose.
+
+    The face of the coupler is at z = 0, the box looks back along the track.
+    """
+    m = Stock(name, lod)
+    m.box((0.0, 1.27, 0.10), (0.31, 0.40, 0.18), color=(214, 146, 18), mat=PAINT)
+    if lod:
+        return m
+    m.box((0.0, 0.98, 0.05), (0.20, 0.26, 0.13), color=(44, 42, 40), mat=IRON)
+    for k in range(4):
+        m.box((0.0, 1.13 + 0.065 * k, 0.193), (0.25, 0.062, 0.006), skip=("-z",), color=(206, 40, 24) if k % 2 else (224, 224, 220), mat=PAINT)
+    m.cylinder((0.0, 1.47, 0.10), (0.0, 1.50, 0.10), 0.075, 12, True, color=(40, 40, 40), mat=RUBBER)
+    m.lathe([(0.062, 1.50), (0.060, 1.55), (0.040, 1.585), (0.0, 1.595)], (0.0, 0, 0.10), 12, color=(150, 14, 10), mat=PAINT)
+    m.rod([(-0.12, 1.47, 0.06), (-0.12, 1.56, 0.06), (0.12, 1.56, 0.06), (0.12, 1.47, 0.06)], 0.012, slot=0, color=(40, 40, 40), mat=METAL)
+    m.rod([(0.13, 1.47, 0.14), (0.13, 1.86, 0.14)], 0.006, slot=0, color=(24, 24, 24), mat=RUBBER)
+    # The hose to the brake pipe.
+    m.rod([(0.15, 1.18, 0.10), (0.28, 1.08, 0.10), (0.36, 0.84, 0.03), (0.40, 0.70, -0.10)], 0.022, slot=0, color=(24, 24, 24), mat=RUBBER)
+    return m
+
+
+SIGNALS = {"mast": mast, "machine": machine, "tail": tail, **{f"arm{n}": arm(n) for n in ARMS}}

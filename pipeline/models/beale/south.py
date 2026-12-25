@@ -11,7 +11,7 @@ import signs_east as se
 import signs_west as sw
 from kit import *
 from kit import BLACK, LIT, SITE
-from mesh_format import BRICK, CONCRETE, CORRUGATED, FLATS, LAMP, LATTICE, MATTE, METAL, PAINT, STONE, WAREHOUSE, WITH_LAMPS, WOOD
+from mesh_format import BRICK, CONCRETE, CORRUGATED, FLATS, GLASS, LAMP, LATTICE, MATTE, METAL, PAINT, STONE, WAREHOUSE, WITH_LAMPS, WOOD
 from neon import Sign
 
 
@@ -133,7 +133,7 @@ def memphis_music(bl):
     b, f, L = bl.m, bl.f, fr.length
     q = [fr.plan(0, -2.1), fr.plan(L, -2.1), fr.plan(L, 0), fr.plan(0, 0)]
     for i, (p0, p1) in enumerate(((q[2], q[1]), (q[1], q[0]), (q[0], q[3]))):
-        b.wall((p0[0], -p0[1]), (p1[0], -p1[1]), y + S["roof"], y + tall, color=wall if i != 1 else grey, mat=BRICK)
+        b.wall((p0[0], -p0[1]), (p1[0], -p1[1]), y + S["roof"] - 0.4, y + tall, color=wall if i != 1 else grey, mat=BRICK)
     b.flat([arch.up(p, y + tall) for p in (fr.plan(0, 0), fr.plan(0, -2.1), fr.plan(L, -2.1), fr.plan(L, 0))][::-1], [(0, 1, 2, 3)], color=(150, 148, 140), mat=STONE)
     xs = (1.5, L / 2, L - 1.5)
     kw = {"frame": (108, 104, 98), "sill": 0.1, "hood": "seg", "rise": 0.2, "trim": (170, 166, 156), "mat": PAINT}
@@ -635,10 +635,38 @@ def silky(bl):
     green_wall(bl, Front.of(bl, "silky", (S["front"] - 1) % len(S["ring"])), top)
     se.silky_front(fr)
     bl.place("silky", "Silky O'Sullivan's, 183 Beale", "Irish bar with a goat yard behind the Gallina front. Gold letters in the panes spell its name.", top=top)
-    # Low annex along the boulevard
-    A = SITE["silky_side"]
-    ring = [r for r in A["ring"]]
-    mass(bl, "silky_side", 3.4, 4.1, (150, 112, 96), skip=(), ring=ring, coping=(150, 140, 126))
+    annex(bl)
+
+
+def annex(bl):
+    """The lean-to along the boulevard: green boards, a red tiled roof, yellow boards that promise oysters."""
+    y = SITE["silky_side"]["pavement"]
+    b, f = bl.m, bl.f
+    green, tile = (40, 88, 70), (158, 78, 66)
+    nw, sw, se_, ne = (729.52, -614.29), (709.5, -645.07), (719.82, -647.83), (731.13, -615.40)
+    street, south, north = Front(bl, se_, ne, y), Front(bl, sw, se_, y), Front(bl, ne, nw, y)
+    low, high = 2.85, (3.35, 4.15)  # eaves; along the bar's wall in the north and in the south
+    street.sheet(b, rect(0, -SUNK, street.length, low), 0.0, color=green, mat=WOOD)
+    south.sheet(b, shapely.Polygon([(0, -SUNK), (south.length, -SUNK), (south.length, low), (0, high[1])]), 0.0, color=green, mat=WOOD)
+    north.sheet(b, shapely.Polygon([(0, -SUNK), (north.length, -SUNK), (north.length, high[0]), (0, low)]), 0.0, color=green, mat=WOOD)
+    q = [street.at(-0.25, low - 0.03, 0.4), street.at(street.length + 0.2, low - 0.03, 0.4), arch.up(np.array(nw) - bl.origin, y + high[0]), arch.up(np.array(sw) - bl.origin, y + high[1])]
+    q = np.array(q)
+    b.flat(q + [0, 0.05, 0], [(0, 1, 2, 3)], color=tile, mat=CORRUGATED)
+    b.flat(q, [(3, 2, 1, 0)], color=(80, 62, 52), mat=WOOD, ao=0.6)
+    street.box(f, -0.25, street.length + 0.2, low - 0.12, low + 0.03, 0.38, 0.42, color=green, mat=PAINT, skip=())
+    for s in np.arange(1.2, street.length, 2.4):  # posts and battens
+        street.box(f, s - 0.05, s + 0.05, 0, low - 0.05, 0, 0.05, color=(32, 72, 58), mat=PAINT)
+    for s in (4.2, 9.6, street.length - 2.6):
+        street.box(f, s - 0.85, s + 0.85, 0.75, 2.35, 0.05, 0.09, color=(226, 206, 60), mat=PAINT)
+        for words, h, cap, font, ink in (("Silky", 1.82, 0.36, "bevan", (28, 92, 62)), ("O'Sullivans", 1.4, 0.16, "libre-franklin", (30, 34, 32)), ("OYSTERS", 0.98, 0.21, "libre-franklin", (30, 34, 32))):
+            street.text(f, s, h, words, cap, font, out=0.092, depth=0.004, color=ink, mat=PAINT)
+    # Cooling machine on a steel frame beside the corner window
+    c = north.plan(0.75, 1.0)
+    f.box((c[0], y + 2.35, -c[1]), (1.1, 0.7, 0.75), yaw=north.yaw, color=(66, 92, 82), mat=PAINT)
+    for u in (0.25, 1.25):
+        for o in (0.65, 1.35):
+            north.box(f, u - 0.03, u + 0.03, 0, 2.0, o - 0.03, o + 0.03, color=(44, 70, 60), mat=METAL, skip=())
+    bl.place("silky_side", "Silky O'Sullivan's annex", "Kitchen and store of the bar on B.B. King Boulevard.", top=4.2)
 
 
 def green_wall(bl, side, top):
@@ -646,7 +674,16 @@ def green_wall(bl, side, top):
     f, M = bl.f, side.length
     ink = {"color": (216, 190, 62), "mat": PAINT}
     s0 = max(0.0, M - 16.5)
-    side.wall(-1.5, top + 0.02, [], s0=s0, s1=M, out=0.03, color=(40, 92, 72), mat=PAINT)
+    green = (44, 86, 72)
+    side.wall(-1.5, top + 0.02, [], s0=s0, s1=M, out=0.03, color=green, mat=PAINT)
+    # Window beside the corner, in the colours of the front
+    w0, w1, gold, maroon = M - 2.2, M - 0.62, (206, 172, 62), (104, 36, 40)
+    side.box(f, w0 - 0.08, w1 + 0.08, 0.1, 3.72, 0.03, 0.06, color=gold, mat=PAINT)
+    side.box(f, w0, w1, 0.16, 0.98, 0.06, 0.075, color=gold, mat=PAINT)
+    side.sheet(bl.m, rect(w0, 1.02, w1, 3.66), 0.064, color=(40, 44, 46), mat=GLASS)
+    Rooms.add(side, w0, w1, 1.02, 3.66, 0.066, "silky-osullivans", "bar")
+    for u0, u1, h0, h1 in ((w0, w1, 0.98, 1.06), (w0, w1, 2.68, 2.8), (w0, w0 + 0.06, 1.0, 3.7), (w1 - 0.06, w1, 1.0, 3.7), ((w0 + w1) / 2 - 0.03, (w0 + w1) / 2 + 0.03, 1.0, 2.7)):
+        side.box(f, u0, u1, h0, h1, 0.06, 0.11, color=maroon if h0 > 2 else gold, mat=PAINT)
     x = M - 1.25
     arrow = shapely.Polygon([(x - 0.3, 8.35), (x - 0.05, 8.75), (x + 0.2, 8.35), (x + 0.26, 5.15), (x + 0.52, 5.3), (x + 0.3, 4.75), (x + 0.1, 3.95), (x - 0.62, 4.65), (x - 0.85, 5.05), (x - 0.34, 4.98)])
     side.sheet(f, arrow, 0.042, **ink)
@@ -656,8 +693,13 @@ def green_wall(bl, side, top):
     fit = min(1.0, (M - 4.6 - s0) / n)
     for g in name:
         side.sheet(f, affinity.translate(affinity.scale(g, fit, 1, origin=(0, 0)), (s0 + M - 4.0) / 2, 7.25), 0.036, **ink)
+    glow = Sign("silky_wall", "silky-osullivans", "dusk")
     for k in range(5):
-        gooseneck(side, M - 1.6 - 3.1 * k, 9.0 if k % 2 == 0 else 6.55, out=0.8)
+        s, h = M - 1.6 - 3.1 * k, 9.0 if k % 2 == 0 else 6.55
+        gooseneck(side, s, h, out=0.8)
+        glow.lamp(side.world(s, h - 0.15, 0.8), 520, "bulb", -0.5 * side.face - np.array([0, 1.0, 0]))
+    glow.floor = side.y
+    LIT.append((side.part(s0, M, 0.03), [rect(w0 - s0, 0.1, w1 - s0, 3.7)], green, False, 3.0, top))
 
 
 def silky_shed(bl):

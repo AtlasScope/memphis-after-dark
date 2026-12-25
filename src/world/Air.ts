@@ -6,9 +6,11 @@
 import { Vector2, Vector3, type Mesh, type PerspectiveCamera, type Ray } from 'three'
 import { decodeApron } from './air/apron'
 import { fillAround, type Around, type AroundState } from './air/around'
+import { gateFloods, ROOF } from './air/field'
 import { Fleet, type Posed } from './air/Fleet'
-import { addDiscs, addLamps, addShades, axes, setAxes } from './air/lamps'
+import { addDiscs, addLamps, addShades, axes, MAST, setAxes, type Floods, type Stood } from './air/lamps'
 import { Lanes } from './air/lanes'
+import { ROWS } from './air/liveries'
 import { mastMesh } from './air/Masts'
 import { DAY, decodeNight, type Flight } from './air/night'
 import { archiveSeconds, infoFor, type NightIndex, type NightInfo } from './air/nights'
@@ -39,8 +41,14 @@ const CLOSE = 7000
 /** How far from the camera the work around parked aircraft is shown, and how many copies the fleet can hold. */
 const REACH = { low: 550, medium: 900, high: 1400, ultra: 2200 } as const
 const COPIES = { low: 768, medium: 1280, high: 2048, ultra: 3072 } as const
+/** How far away the shadows of single floodlights are drawn. */
+const CAST = { low: 200, medium: 350, high: 480, ultra: 700 } as const
 /** Top of the airport's own turning beacon: east, height, north. */
 const BEACON = [7246.8, 58, -12064.7] as const
+/** The ground radar on the roof of the control tower. */
+const RADAR = [7153.9, 131.3, 10578.2] as const
+/** What the aircraft are called that only stand there. */
+const STAYED: Record<string, string> = { b738: 'White airliner', c17: 'C-17 of the Air National Guard', b350: 'Private aircraft', pa28: 'Light aircraft', c172: 'Light aircraft' }
 
 export class Air implements System {
   readonly name = 'air'
@@ -61,13 +69,15 @@ export class Air implements System {
   private field = false
   private grounded = ''
   private pose: Posed = { model: 0, x: 0, y: 0, z: 0, heading: 0 }
+  private stood: Stood = { model: '', scale: 1, x: 0, y: 0, z: 0, heading: 0 }
+  private floods: Floods = new Float64Array(8)
   private lanes = new Lanes()
   private around: Around | null = null
   private fixed = new LightField(1700, false, true, 'runway')
   private masts: Mesh | null = null
   private lit = ''
   private veils = new Veils(160)
-  private shades = new Shades(1600)
+  private shades = new Shades(2400)
   private ramp: Ramp | null = null
   private size = new Vector2()
   /** False from the arrival of a file until a frame has been laid out with it. */
@@ -217,22 +227,31 @@ export class Air implements System {
       addLamps(lamps, c, a, cam, { fade, steady, veils: far < 5000 ? veils : null, dark })
       if (!fleet) continue
       const p = posed(fleet, c, t, seconds, fade, this.pose)
+      p.ground = p.masts = undefined
       if (far > 2600) {
         fleet.add(p)
         continue
       }
       const info = fleet.infos[p.model]!
-      const surface = this.traffic.surface
-      if (surface && c.phase !== 'air' && far < 1100) {
-        p.ground = surface(c.x, c.y)
-        addShades(shades, c, info, p.ground, (0.75 + 0.25 * dark) * fade * (1 - smoothstep(800, 1100, far)))
-      } else p.ground = undefined
+      if (c.phase !== 'air' && far < 1100) {
+        const s = this.stood
+        s.model = c.flight.type.model
+        s.scale = c.flight.type.scale
+        s.x = c.x
+        s.y = c.y
+        s.z = c.z
+        s.heading = c.heading
+        this.settle(p, s, far, fade, f)
+      }
       fleet.add(p)
       if ((p.blur ?? 0) > 0.6 && fade > 0.5 && (info.props || info.rotor)) addDiscs(veils, c, a, info, p.spin ?? 0)
     }
     if (this.airport && this.shown) this.airport.update(f, this.shown, t, lamps)
     if (this.ramp && on && this.airport?.shown) this.ramp.add({ t, cam, reach: REACH[this.ctx.quality.tier] * (f.still ? 1.3 : 1), lamps, shades, dark: f.light.lamps, steady })
-    if (this.airport?.shown && fleet) this.socks(cam)
+    if (this.airport?.shown && fleet) {
+      this.turning(cam, seconds)
+      if (on) this.residents(f)
+    }
     lamps.end()
     fleet?.end()
     veils.end()
@@ -243,9 +262,49 @@ export class Air implements System {
     this.calm = this.traffic.night !== null
   }
 
-  /** Wind cones turn with the wind the visitor has set, and droop when it dies down. */
-  private socks(cam: Vector3): void {
+  /** What stands on the pavement gets its shade, and the lamps around it to mirror. */
+  private settle(p: Posed, s: Stood, far: number, fade: number, f: Frame): void {
+    const { airport } = this
+    if (!airport) return
+    p.ground = airport.surface(s.x, s.y)
+    const lit = f.light.lamps * f.light.night * (1 - this.ctx.city.levers.outage)
+    let high = 0
+    if (lit > 0.02) {
+      if (gateFloods(s.x, s.y, this.floods)) high = ROOF - p.ground
+      else if (airport.masts(s.x, s.y, this.floods)) {
+        p.masts = this.floods
+        high = MAST
+      }
+    }
+    // The shadows of single lamps are told apart only from close by.
+    const reach = CAST[this.ctx.quality.tier]
+    const cast = lit * (1 - smoothstep(reach * 0.7, reach, far))
+    addShades(this.shades, s, this.fleet!.infos[p.model]!, airport.surface, (0.75 + 0.25 * f.light.night) * fade * (1 - smoothstep(800, 1100, far)), this.floods, high, cast)
+  }
+
+  /** Aircraft that stood on the quiet ramps when the region was photographed. */
+  private residents(f: Frame): void {
+    const airport = this.airport!
+    const fleet = this.fleet!
+    const cam = f.camera.position
+    const p = this.pose
+    airport.data.residents.forEach(([model, paint, x, y, degrees, scale], i) => {
+      const far = Math.hypot(x - cam.x, y + cam.z)
+      if (far > 3000) return
+      const z = airport.surface(x, y)
+      const heading = (degrees * Math.PI) / 180
+      Object.assign(p, { model: fleet.model(model), x, y: z, z: -y, heading, pitch: 0, roll: 0, scale, flex: 0, gear: 1, flaps: 0, spoilers: 0, reverse: 0, door: 0, spin: i * 1.3, blur: 0, paint: ROWS.indexOf(paint), seed: i * 0.13, cabin: 0, logo: 0, ground: z, fade: 1, masts: undefined })
+      if (far < 1100) this.settle(p, Object.assign(this.stood, { model, scale, x, y, z, heading }), far, 1, f)
+      fleet.add(p)
+    })
+  }
+
+  /** Wind cones turn with the wind the visitor has set, and droop when it dies down; the ground radar on the tower turns once a second. */
+  private turning(cam: Vector3, seconds: number): void {
     const { windFrom, windSpeed } = this.ctx.city.levers
+    const radar = this.fleet!.model('radar')
+    const [x, y, z] = RADAR
+    if (radar >= 0 && Math.hypot(x - cam.x, z - cam.z) < 1500) this.fleet!.add({ model: radar, x, y, z, heading: (seconds % 1) * Math.PI * 2 })
     const model = this.fleet!.model('sock')
     if (model < 0) return
     for (const [e, n] of this.airport!.data.cones) {
@@ -278,6 +337,16 @@ export class Air implements System {
       const told = describe(c, this.shown!)
       best = { ...told, channel: 'runway', at: new Vector3(c.x, c.z + 4, -c.y), distance: d, follow: this.follow(c.flight) }
     }
+    if (this.airport?.shown)
+      for (const [model, , x, y] of this.airport.data.residents) {
+        const z = this.airport.surface(x, y) + 3
+        const d = p.set(x, z, -y).sub(ray.origin).length()
+        const angle = p.angleTo(ray.direction)
+        const reach = Math.max(pixel * 14, 12 / d)
+        if (d > 3000 || angle > reach || angle / reach > least) continue
+        least = angle / reach
+        best = { title: STAYED[model] ?? 'Parked aircraft', detail: 'It stood here when the region was photographed on June 10, 2025.', basis: 'reconstructed', channel: 'runway', at: new Vector3(x, z, -y), distance: d }
+      }
     return best
   }
 

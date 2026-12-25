@@ -25,9 +25,10 @@ void main() {
   float core = 1.0 - t * t;
   // The gas shines from its whole depth: brightest where one looks through the middle, all colour at the edge.
   float shape = mix(1.0, 0.16 + 0.84 * core * core, near);
-  float burnt = 1.0 - exp(-light * shape * cover / uGlass.y);
-  float hot = mix(0.14, smoothstep(0.25, 0.9, core), near) * smoothstep(1.0, 12.0, light);
-  vec3 shine = mix(vGas.rgb * uGlass.y, mix(vGas.rgb, vec3(1.0, 0.97, 0.93), 0.72) * uGlass.z, hot);
+  // A line thinner than a pixel still burns it out, but less so the less of it is covered: letters stay letters.
+  float burnt = (1.0 - exp(-light * shape / uGlass.y)) * sqrt(cover);
+  float hot = mix(0.35, smoothstep(0.2, 0.9, core), near) * smoothstep(1.0, 12.0, light);
+  vec3 shine = mix(film(vGas.rgb, 2.5) * uGlass.y, (film(vGas.rgb, 14.0) * 0.85 + 0.15) * uGlass.z, hot);
   vec3 glass = vDay * mix(0.17, 0.1 + 0.12 * core, near) * cover;
   float a = max(cover, burnt);
   outColor = vec4(glass * (1.0 - burnt) + pure(shine) * burnt + pure(vGas.rgb) * glare * (1.0 - a), a);

@@ -20,15 +20,17 @@ VP = 0.9  # south wall of the pavilion
 EDGES = (-8.25, -17.5, V0)  # outer edges of the three terraces, from the raw returns of the 2017 survey
 STEPS = ((VP, PARAPET, 75.95), (EDGES[0], 76.8, 68.3), (EDGES[1], 69.2, 60.7))  # wall at v, its top, the roof before it
 BEVEL = ((U0, 0.7), (-0.8, V0))
+START = 1.7  # where the ribbons begin, beyond the slot
 
 
 def windows(b):
     kw = dict(frame=(70, 66, 64), glass=PANE, mirror=0.12, blinds=0.04, level=0.0, use=OFFICE)
     return {
-        "punched": b.glazing(bay=3.1, storey=STOREY, w=2.2, h=1.85, recess=0.32, mull=(0, 0), bar=0.05, seed=0.21, **kw),
+        "punched": b.glazing(bay=3.1, storey=STOREY, w=2.08, h=1.8, recess=0.32, mull=(0, 0), bar=0.05, seed=0.21, **kw),
         "tall": b.glazing(bay=6.35, storey=7.9, w=5.3, h=5.7, recess=0.35, mull=(2.65, 2.85), bar=0.09, seed=0.27, **kw),
         "ribbon": b.glazing(bay=1.55, storey=STOREY, w=1.52, h=2.0, recess=0.02, mull=(0, 0), bar=0.03, seed=0.29, **kw),
         "slot": b.glazing(bay=3.13, storey=7.9, w=1.5, h=5.7, recess=0.35, mull=(0, 2.85), bar=0.06, seed=0.28, **kw),
+        "lobby": b.glazing(bay=1.53, storey=4.6, w=1.46, h=4.45, recess=0.03, mull=(0, 1.2), bar=0.05, seed=0.31, **kw),
         "strip": b.glazing(bay=1.5, storey=1.75, w=1.46, h=1.71, recess=0.02, bar=0.035, seed=0.33, **(kw | dict(frame=(96, 102, 108), mirror=0.45))),
         "base": b.glazing(bay=6.2, storey=4.4, w=5.2, h=3.0, recess=0.5, mull=(1.3, 0), bar=0.05, seed=0.35, **kw),
         "door": b.glazing(bay=3.1, storey=4.6, w=2.6, h=3.8, lift=-0.2, recess=0.6, mull=(1.3, 1.9), bar=0.05, seed=0.36, **kw),
@@ -40,7 +42,7 @@ def field(b, fine, w, part, s0, s1, n, k0, k1):
     z0, z1 = ROW(k1) - STOREY / 2, ROW(k0) + STOREY / 2
     w.wall(b, s0, s1, z0, z1, part=part, cols=n, rows=k1 - k0 + 1, color=GRANITE, mat=CONCRETE)
     s, z = grid(middles(np.linspace(s0, s1, n + 1)), [ROW(k) - 0.925 for k in range(k0, k1 + 1)])
-    w.moulds(fine, s - 1.15, s + 1.15, z, [(0, -0.14), (0.09, -0.14), (0.09, -0.02), (-0.28, 0.03)], ends=False, color=PALE)
+    w.moulds(fine, s - 1.05, s + 1.05, z, [(0, -0.24), (0.04, -0.24), (0.04, -0.03), (-0.3, 0.03)], ends=False, color=PALE)
 
 
 def plain(b, w, s0, s1, z0, z1, **kw):
@@ -60,7 +62,7 @@ def pavilion_top(b, fine, w, part, s0, s1, n):
 def shaft(b, fine, s, g):
     foot = ROW(16) - STOREY / 2
     w = s.face((U0, V1), (U0, VP))  # the river front of the pavilion
-    m = 0.55
+    m = (w.length - 6 * 3.086) / 2
     for a, c in ((0, m), (w.length - m, w.length)):
         plain(b, w, a, c, foot, ROW(0) + STOREY / 2)
     field(b, fine, w, g["punched"], m, w.length - m, 6, 0, 16)
@@ -106,28 +108,39 @@ def bevel(b, fine, s, g):
     """The slanting river face: granite and glass in level ribbons, with a dark slot where it leaves the pavilion."""
     w = s.face(*BEVEL)
     cut = [w.length * (0.7 - v) / (0.7 - V0) for v in EDGES]
-    tops = ((1.4, cut[0], 0, 76.8), (cut[0], cut[1], 2, 69.2), (cut[1], w.length, 4, 61.5))
+    tops = ((START, cut[0], 0, 76.8), (cut[0], cut[1], 2, 69.2), (cut[1], w.length, 4, 61.5))
     foot = ROW(16) - STOREY / 2
     for s0, s1, k0, top in tops:
         rows = 17 - k0
         n = max(1, round((s1 - s0) / 1.55))
         w.wall(b, s0, s1, foot, ROW(k0) + STOREY / 2, d=-0.35, part=g["ribbon"], cols=n, rows=rows, color=DARK)
+        # Each band is a granite body between a pale bevelled sill and a pale strip that lies back a little.
         z = np.array([ROW(k) - STOREY + 1.0 for k in range(k0, 16)] + [foot - 1.2])
-        w.boxes(b, [(s0, s1, a, a + (1.835 if i < len(z) - 1 else 2.2), -0.35, 0) for i, a in enumerate(z)], skip="LR", color=GRANITE, mat=CONCRETE)
-        w.moulds(b, np.full(len(z), s0), np.full(len(z), s1), z + 1.835, [(0.0, -0.42), (0.02, -0.40), (-0.33, 0.0)], ends=False, color=PALE)
+        sill = z + np.where(z > foot, 1.5, 1.865)
+        w.boxes(b, [(s0, s1, a + 0.42, c, -0.35, 0) for a, c in zip(z, sill)], skip="LRT", color=GRANITE, mat=CONCRETE)
+        w.boxes(b, [(s0, s1, a, a + 0.42, -0.35, -0.09) for a in z], skip="LRT", color=PALE, mat=CONCRETE)
+        w.moulds(b, np.full(len(z), s0), np.full(len(z), s1), sill, [(0.0, 0.0), (-0.34, 0.335)], ends=False, color=PALE, mat=CONCRETE)
         # The top band leans back into the terrace.
         w.moulds(b, s0, s1, ROW(k0) + 1.0, [(-0.35, 0), (0, 0), (0, top - ROW(k0) - 2.1), (-0.85, top - ROW(k0) - 1.0), (-1.6, top - ROW(k0) - 1.0)], color=GRANITE, mat=CONCRETE)
         w.moulds(b, s0 + 0.4, s1 - 0.4, ROW(k0) + 1.0, [(0.02, top - ROW(k0) - 2.05), (-0.78, top - ROW(k0) - 1.02)], ends=False, color=PALE)
         below = foot if s1 == w.length else dict((t[1], t[3]) for t in ((None, cut[0], None, 69.2), (None, cut[1], None, 61.5)))[s1]
         w.boxes(b, [(s1 - 0.7, s1, below - 0.1, top - 0.4, -0.4, 0.04)], skip="B", color=GRANITE, mat=CONCRETE)
-    w.wall(b, -0.6, 1.4, 0, 76.8, d=-1.1, color=(34, 36, 40), mat=GLASS)
-    w.boxes(b, [(0.55, 1.4, ROW(k) - STOREY + 1.0, ROW(k) - STOREY + 2.835, -1.1, -0.1) for k in range(16)], skip="R", color=GRANITE, mat=CONCRETE)
-    w.boxes(b, [(1.38, 1.42, 0, 76.8, -1.1, -0.3)], skip="FRTB", color=DARK)
+    # The slot: dark glass, the ends of the pavilion's bands standing into it, a slim post along the ribbons.
+    hi = foot - 1.2
+    w.wall(b, -0.15, START, hi, 76.8, d=-1.1, color=(34, 36, 40), mat=GLASS)
+    w.boxes(b, [(-0.17, -0.15, -1.5, 76.8, -4.2, -0.14)], skip="LTB", color=GRANITE, mat=CONCRETE)
+    stub = [ROW(k) - STOREY + 1.0 for k in range(16)] + [hi]
+    w.boxes(b, [(-0.15, 0.72, a, a + 1.835, -1.1, -0.2) for a in stub], skip="L", color=PALE, mat=CONCRETE)
+    w.boxes(b, [(-0.1, 1.3, a + 0.52, a + 1.4, -1.1, -0.1) for a in stub], skip="L", color=(150, 127, 115), mat=CONCRETE)
+    w.boxes(b, [(START, START + 0.06, hi, 76.7, -1.1, -0.33)], skip="B", color=DARK, mat=CONCRETE)
+    w.boxes(b, [(START, START + 0.28, a, a + 1.835, -1.1, 0.012) for a in stub], skip="", color=PALE, mat=CONCRETE)
     w.text(b, "RAYMOND JAMES", 12.65, ROW(3) + 1.0 + 0.32, 1.1, d=0.02, font="playfair-display", weight=700, spacing=0.05, depth=0.12, color=(244, 244, 242), side=(180, 180, 180), mat=PAINT)
     # The bevel stands on wide braces over the forecourt.
-    hi, lo = foot - 1.2, 1.2
-    w.wall(b, 1.4, w.length, -1.5, hi, d=-4.2, color=(48, 50, 54), mat=GLASS)
-    w.boxes(b, [(1.4, w.length, hi - 0.05, hi, -4.2, 0)], skip="FLRT", color=DARK, ao=0.4)
+    lo = 1.2
+    w.wall(b, -0.15, w.length, -1.5, 0.5, d=-4.2, color=DARK, mat=STONE)
+    w.wall(b, -0.15, w.length, 0.5, hi, d=-4.2, part=g["lobby"], cols=24, rows=2, color=DARK, mat=CONCRETE)
+    w.boxes(b, [(w.length, w.length + 0.02, -1.5, hi, -4.2, 0.0)], skip="FRTB", color=GRANITE, mat=CONCRETE)
+    w.boxes(b, [(-0.15, w.length, hi - 0.05, hi, -4.2, -0.02)], skip="FLRT", color=DARK, ao=0.4)
     zigzag = [(2.2, lo), (11.0, hi), (19.8, lo), (28.4, hi), (35.6, lo)]
     for p, q in zip(zigzag, zigzag[1:]):
         b.beam(w.pts(*p, -0.5), w.pts(*q, -0.5), 0.9, 1.0, up=tuple(w.out), color=GRANITE, mat=CONCRETE)
@@ -260,7 +273,8 @@ def base(b, fine, s, g):
         w.boxes(b, [(0, w.length, 4.9, 5.25, 0, 0.18), (0, w.length, foot - 0.2, foot + 0.1, 0, 0.14)], color=PALE, mat=CONCRETE)
     # The bridge over Court Avenue's alley to the Riverview garage, and a low covered walk on the east side.
     br = dict(color=(150, 126, 110), mat=CONCRETE)
-    e, w = s.face((20.0, V1), (20.0, 40.4)), s.face((15.2, 40.4), (15.2, V1))
+    e, w, n = s.face((20.0, V1), (20.0, 40.4)), s.face((15.2, 40.4), (15.2, V1)), s.face((20.0, 40.4), (15.2, 40.4))
+    n.wall(b, 0, n.length, 5.6, 10.2, **br)
     for q in (e, w):
         q.wall(b, 0, q.length, 5.6, 6.7, **br)
         q.wall(b, 0, q.length, 6.7, 9.3, part=g["ribbon"], cols=13, rows=1, color=DARK)

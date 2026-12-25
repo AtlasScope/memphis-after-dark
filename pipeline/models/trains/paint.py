@@ -28,14 +28,14 @@ YELLOW, GREY = (230, 166, 36), (126, 130, 132)
 
 LIVERIES = {
     # Engines. The names are read by src/world/trains/looks.ts.
-    "UP": engine(YELLOW, GREY, YELLOW, GREY, YELLOW, (186, 32, 30), truck=(112, 110, 106), second=(186, 32, 30)),
+    "UP": engine(YELLOW, GREY, YELLOW, GREY, YELLOW, (186, 32, 30), truck=(112, 110, 106), second=(186, 32, 30), third=GREY),
     "BNSF": engine(ORANGE, BLACK, ORANGE, BLACK, BLACK, BLACK, rail=(230, 176, 50), second=(232, 178, 48), third=BLACK),
     "CN": engine(BLACK, BLACK, (200, 40, 26), BLACK, BLACK, WHITE, second=(200, 40, 26), third=(214, 170, 60), rail=WHITE),
     "NS": engine((24, 24, 26), (24, 24, 26), (24, 24, 26), (24, 24, 26), (24, 24, 26), WHITE, rail=WHITE, second=WHITE),
     "CSX": engine((24, 46, 92), (24, 46, 92), (232, 178, 40), (30, 34, 44), (24, 46, 92), (232, 178, 40), rail=(232, 178, 40), second=(232, 178, 40)),
     "Amtrak": engine((26, 36, 72), (30, 36, 52), (26, 36, 72), (44, 46, 50), (26, 36, 72), WHITE, truck=(60, 60, 62), second=(226, 88, 30), third=WHITE),
     # Passenger cars: bare stainless steel.
-    "coach": {BODY: (178, 180, 182), ROOF: (150, 152, 154), FRAME: (92, 94, 96), TRUCK: (78, 76, 74), RAIL: (170, 170, 168), NOSE: (170, 172, 174), DOOR: (184, 186, 188), LOAD: (28, 60, 112), LOAD2: (178, 34, 40), POST: (170, 172, 174), INNER: (196, 188, 172), SEAT: (52, 74, 112), CEILING: (232, 226, 212), STRIPE: (28, 60, 112), LETTER: (28, 60, 112)},
+    "coach": {BODY: (178, 180, 182), ROOF: (150, 152, 154), FRAME: (92, 94, 96), TRUCK: (78, 76, 74), RAIL: (170, 170, 168), NOSE: (170, 172, 174), DOOR: (150, 152, 154), LOAD: (28, 60, 112), LOAD2: (178, 34, 40), POST: (170, 172, 174), INNER: (196, 188, 172), SEAT: (52, 74, 112), CEILING: (232, 226, 212), STRIPE: (28, 60, 112), LETTER: (28, 60, 112)},
     # Well cars
     "well-yellow": car((206, 156, 44), BLACK),
     "well-brown": car((112, 58, 42)),

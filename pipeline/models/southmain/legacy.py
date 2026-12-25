@@ -16,7 +16,8 @@ SLATE = paint(40, 45, 53)
 STEEL = dict(color=(158, 162, 164), mat=METAL)
 PAVING, SETTS = concrete(158, 148, 132), dict(color=(122, 122, 122), mat=STONE)
 GRASS, VINE = dict(color=(86, 92, 52), mat=TURF), dict(color=(48, 60, 36), mat=PLANTING)
-MULCH, STRAW, BLADE = np.array((66.0, 56, 42)), np.array((140.0, 124, 84)), np.array((122.0, 114, 72))  # colours of the grass beds
+MULCH = np.array((58.0, 48, 37))
+BUNCH = [np.array(c, float) for c in ((150, 132, 88), (142, 104, 66), (168, 154, 112), (124, 114, 70), (156, 122, 80))]  # bunches in winter: straw, copper, pale, olive, tawny
 SASHES = (208, 206, 198)
 
 
@@ -39,7 +40,7 @@ def young_and_morrow(p):
     f = p.face((7.2, 0), (19.79, 0))
     L = f.L
     white = dict(color=SASHES, mat=PAINT)
-    shop = dict(frame=SASHES, stall=white, transom=0.55, reveal=white, depth=0.35, level=0.09, blinds=0.0)
+    shop = dict(frame=SASHES, stall=white, transom=0.55, reveal=white, depth=0.35, level=0.027, blinds=0.0)
     ground(f, [(0.72, 4.95, 2.95, [("d", 1.1), ("g", 3.1)], shop), (5.7, 6.89, 2.5, [("d", 1)], dict(frame=SASHES, transom=0.0, depth=0.3, reveal=white)), (7.78, 11.7, 2.95, [("g", 2.35), ("d", 1.0), ("g", 0.5)], shop)], 3.95, RED)
     # Panelled door, its fanlight and the ring of brick over it.
     f.wall(5.74, 6.85, 0.08, 2.46, -0.24, **white)
@@ -217,7 +218,7 @@ def wing(p):
     """One storey under the terrace, open to the street: dark fascia, columns, glass behind; grasses along its edge."""
     u0, u1, v0, v1 = -1.4, 24.4, 31.0, 55.6
     low, head, back = -4.2, TERRACE - 1.55, 0.75
-    room = dict(bay=3.0, storey=3.1, w=2.92, h=3.0, recess=0.04, bar=0.07, frame=(62, 66, 72), use=CIVIC, level=0.05, blinds=0.0, cool=0.2)
+    room = dict(bay=3.0, storey=3.1, w=2.92, h=3.0, recess=0.04, bar=0.07, frame=(62, 66, 72), use=CIVIC, level=0.015, blinds=0.0, cool=0.2)
     east, south, north = p.face((u1, v1), (u0, v1)), p.face((u1, v0 - 9.0), (u1, v1)), p.face((u0, v1), (u0, v0))
     # The Mulberry side: glass between slab columns. The old hill still rises behind it, so the set-back is shallow.
     L, floor = east.L, -3.42
@@ -232,7 +233,7 @@ def wing(p):
         f.blocks([(s - 0.03, s + 0.03, head + 0.16, TERRACE) for s in np.arange(a + 3.4, b - 0.5, 3.4)], 0.155, 0.13, faces="flr", fine=True, **STEEL)
     m = L - 6.6
     for words, h, cap in (("THE LEGACY", TERRACE - 0.75, 0.6), ("NATIONAL CIVIL RIGHTS MUSEUM", TERRACE - 1.08, 0.2)):
-        east.text(words, m, h, cap, 0.2, "league-gothic" if cap > 0.3 else "libre-franklin", **({} if cap > 0.3 else {"weight": 700}), fine=cap < 0.3, curve=3, depth=0.07, spacing=0.03, color=(196, 200, 204), mat=METAL, light=0.05, prog=WITH_LAMPS)
+        east.text(words, m, h, cap, 0.2, "league-gothic" if cap > 0.3 else "libre-franklin", **({} if cap > 0.3 else {"weight": 700}), fine=cap < 0.3, curve=3, depth=0.07, spacing=0.03, color=(196, 200, 204), mat=METAL, light=0.005, prog=WITH_LAMPS)
     # Towards the park a band of glass above the ramp.
     S = np.linspace(9.0, south.L, 9)
     for a, b in zip(S, S[1:]):
@@ -292,30 +293,35 @@ def triangles(shape):
     return out
 
 
-def tuft(seed, blades=46):
-    """One bunch of grass, a metre tall: thin blades that rise together and arch outwards. Returns vertices, normals, colours, triangles.
+def tuft(seed, sheaf=21, arch=22):
+    """One bunch of grass, a metre tall: a dense upright sheaf, and thin blades that arch out of it. Returns vertices, normals, colours, triangles.
 
-    Half of the blades show one side, half the other, so that from anywhere the bunch is full without drawing both.
+    The sheaf shows its outer side; of the arching blades half show one side and half the other, so that from anywhere
+    the bunch is full without drawing both.
     """
     rng = np.random.default_rng(seed)
-    a, long, reach = rng.uniform(0, 2 * np.pi, blades), rng.uniform(0.62, 1.12, blades), rng.uniform(0.1, 0.62, blades) ** 1.2
+    hue, n = BUNCH[seed % len(BUNCH)], sheaf + arch
+    mix = lambda a, b: np.concatenate([rng.uniform(*a, sheaf), rng.uniform(*b, arch)])[:, None]
+    a = np.concatenate([(np.arange(sheaf) + rng.uniform(-0.3, 0.3, sheaf)) * 2 * np.pi / sheaf, rng.uniform(0, 2 * np.pi, arch)])
+    long, reach = mix((0.55, 1.02), (0.8, 1.15)), mix((0.08, 0.42), (0.26, 0.72))
+    wide = mix((0.022, 0.034), (0.009, 0.013))
     d = np.stack([np.cos(a), 0 * a, np.sin(a)], 1)
-    t = np.stack([-d[:, 2], 0 * a, d[:, 0]], 1) * np.where(np.arange(blades) % 2, 1, -1)[:, None]
-    up_ = np.array([0.0, 1, 0])
-    foot = d * rng.uniform(0.02, 0.16, blades)[:, None]
-    mid = foot + d * (reach * 0.36)[:, None] + up_ * (long * 0.62)[:, None]
-    tip = foot + d * reach[:, None] + up_ * (long * (1.0 - 0.45 * reach))[:, None]
-    v = np.stack([foot - t * 0.006, foot + t * 0.006, mid + t * 0.0055, mid - t * 0.0055, tip], 1)
-    n = d * 0.55 + up_ * 0.8
-    shade = rng.uniform(0.78, 1.2, blades)[:, None]
-    c = np.stack([MULCH * 1.1 * shade] * 2 + [BLADE * shade] * 2 + [STRAW * 1.25 * shade], 1)
-    k = np.arange(blades)[:, None] * 5
+    flip = np.where((np.arange(n) >= sheaf) & (np.arange(n) % 2 == 1), 1, -1)[:, None]
+    t, up_ = np.stack([-d[:, 2], 0 * a, d[:, 0]], 1) * flip * wide, np.array([0.0, 1, 0])
+    foot = d * mix((0.07, 0.17), (0.03, 0.15))
+    mid = foot + d * reach * 0.36 + up_ * long * 0.58
+    tip = foot + d * reach + up_ * long * (1.0 - 0.42 * reach)
+    v = np.stack([foot - t, foot + t, mid + t * 0.85, mid - t * 0.85, tip], 1)
+    m = d * 0.6 + up_ * 0.75
+    shade = rng.uniform(0.7, 1.18, n)[:, None]
+    c = np.stack([hue * 0.42 * shade] * 2 + [hue * 0.9 * shade] * 2 + [hue * 1.2 * shade], 1)
+    k = np.arange(n)[:, None] * 5
     tri = np.concatenate([k + (0, 1, 2), k + (0, 2, 3), k + (3, 2, 4)])
-    return v.reshape(-1, 3), np.repeat(n / np.linalg.norm(n, axis=1)[:, None], 5, 0), c.reshape(-1, 3).clip(0, 255), tri
+    return v.reshape(-1, 3), np.repeat(m / np.linalg.norm(m, axis=1)[:, None], 5, 0), c.reshape(-1, 3).clip(0, 255), tri
 
 
 def meadow(p, g, y, tall):
-    """A bed of ornamental grasses in winter: straw-coloured bunches, each on its own small mound of dark mulch.
+    """A bed of ornamental grasses in winter: bunches in a few tones, each on its own small mound.
 
     y: height of the soil, a number or a function of the (n, 2) positions.
     """
@@ -328,7 +334,7 @@ def meadow(p, g, y, tall):
     c, low = inside(grid + rng.uniform(-0.17, 0.17, grid.shape), 0.2), inside(grid + 0.37, 0.15)
     rim = np.asarray(shapely.segmentize(g.exterior, 0.7).coords)[:-1]
     q = np.concatenate([rim, low, c])
-    h = np.concatenate([np.full(len(rim), 0.02), np.full(len(low), 0.05), rng.uniform(0.26, 0.42, len(c)) * tall])
+    h = np.concatenate([np.full(len(rim), 0.02), np.full(len(low), 0.05), rng.uniform(0.12, 0.22, len(c)) * tall])
     tri = Delaunay(q).simplices
     tri = tri[shapely.contains_xy(g.buffer(0.01), *q[tri].mean(1).T)]
     a, b = q[tri[:, 1]] - q[tri[:, 0]], q[tri[:, 2]] - q[tri[:, 0]]
@@ -341,17 +347,18 @@ def meadow(p, g, y, tall):
         np.add.at(n, tri[:, k], side)
     n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
     t = (h > 0.1)[:, None]
-    p.b.add(pos, n, tri, color=np.where(t, STRAW * 0.92, MULCH), mat=PLANTING, ao=np.where(t[:, 0], 1.0, 0.45))
+    p.b.add(pos, n, tri, color=np.where(t, BUNCH[0] * 0.62, MULCH), mat=PLANTING, ao=np.where(t[:, 0], 0.9, 0.45))
     kinds = [tuft(k) for k in range(5)]
     at = np.stack([c[:, 0], level(c), -c[:, 1]], 1)
     for i, (v, m, col, f) in enumerate(kinds):
         for o in at[i::len(kinds)]:
-            p.d.add(v * tall + o, m, f, color=col, mat=PLANTING)
+            p.d.add(v * tall * (1.0, 1.12, 0.94, 0.88, 1.04)[i] + o, m, f, color=col, mat=PLANTING)
 
 
 def lamp(p, u, v, y, tall=3.7):
     """Acorn lamp on a fluted black post."""
     black = paint(26, 27, 28)
+    p.lamp("ledWarm", 160, (u, y + tall - 0.2, -v))
     p.d.lathe([(0.2, 0), (0.2, 0.12), (0.12, 0.5), (0.06, 0.62), (0.05, tall - 0.55), (0.1, tall - 0.5)], (u, y, -v), 8, **black)
     p.d.lathe([(0.1, tall - 0.5), (0.2, tall - 0.28), (0.17, tall - 0.02), (0.1, tall + 0.08)], (u, y, -v), 8, color=(255, 214, 160), mat=LAMP, light=3.4, prog=WITH_LAMPS)
     p.d.lathe([(0.14, tall + 0.06), (0.08, tall + 0.16), (0.02, tall + 0.3), (0, tall + 0.34)], (u, y, -v), 8, **black)
@@ -427,7 +434,7 @@ def offices(p):
     f.wall(a, b, 4.6, top, -1.0, **wall)
     p.face(f.plan(a, 0), f.plan(a, -3.0)).wall(0, 3.0, -1.5, top, **wall)
     p.face(f.plan(b, -3.0), f.plan(b, 0)).wall(0, 3.0, -1.5, 5.3, **wall)
-    lit = dict(frame=(172, 174, 172), tint=(120, 116, 104), use=OFFICE, level=0.07, blinds=0.0)
+    lit = dict(frame=(172, 174, 172), tint=(120, 116, 104), use=OFFICE, level=0.021, blinds=0.0)
     glass(f, a, b - 1.25, 0.12, 3.1, -2.2, 2, 1, bar=0.08, **lit)
     glass(f, a, b, 3.1, 4.5, -2.2, 3, 1, bar=0.08, **lit)
     glass(f, b - 1.25, b, 0.12, 3.1, -2.2, 1, 1, bar=0.12, **lit)

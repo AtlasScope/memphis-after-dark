@@ -142,17 +142,19 @@ def solve(pic, s):
 def main():
     import garden
     import landing
+    import quay
     import tom_lee
 
     out = []
     pictures = {}
-    for s in tom_lee.SHAPES + landing.SHAPES + garden.SHAPES:
-        # One window of the picture per park: they lie along three kilometres of river
-        first = s.get("line", s.get("ring"))[0]
-        key = 0 if first[1] > 100 else 1 if first[1] > -1600 else 2 if first[1] > -2100 else 3
+    every = tom_lee.SHAPES + landing.SHAPES + quay.SHAPES + garden.SHAPES
+    # One window of the picture per park: they lie along three kilometres of river
+    park = lambda q: 0 if q[0] > 188 else 1 if q[1] > -1600 else 2 if q[1] > -2100 else 3
+    for s in every:
+        key = park(s.get("line", s.get("ring"))[0])
         if key not in pictures:
             pictures.clear()
-            same = [q[:2] for t in tom_lee.SHAPES + landing.SHAPES + garden.SHAPES for q in t.get("line", t.get("ring")) if (0 if q[1] > 100 else 1 if q[1] > -1600 else 2 if q[1] > -2100 else 3) == key]
+            same = [q[:2] for t in every for q in t.get("line", t.get("ring")) if park(q) == key]
             pictures[key] = Picture((*(np.min(same, 0) - 8), *(np.max(same, 0) + 8)))
         pic = pictures[key]
         g, mid, width = solve(pic, s)

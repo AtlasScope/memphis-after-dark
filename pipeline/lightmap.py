@@ -508,13 +508,31 @@ def encode(planes, path, quality):
     return path.stat().st_size
 
 
+def outside(p, roof, sigma):
+    """Smooths a plane without mixing in what lies under roofs."""
+    way = (~roof).astype(np.float64)
+    w = ndimage.gaussian_filter(way, sigma)
+    return np.where(roof, p, ndimage.gaussian_filter(p * way, sigma) / np.maximum(w, 1e-6))
+
+
+def sky_outside(G, B, T, res, m, step, px, dirs, far):
+    """Sky view of a square of texels, each the mean of four places in it that are not inside a wall. One place alone would leave
+    a row of dark specks along every wall that runs across the grid."""
+    fine = _sky(G, B, T, res, m, step / 2, px * 2, px * 2, dirs, far)
+    c = np.minimum((((np.arange(px * 2) + 0.5) * step / 2 + m) / res).astype(int), G.shape[0] - 1)
+    way = (B[np.ix_(c, c)] <= G[np.ix_(c, c)] + 2).astype(np.float64)
+    fold = lambda a: a.reshape(px, 2, px, 2).sum((1, 3))
+    n = fold(way)
+    return np.stack([np.where(n > 0, fold(p * way) / np.maximum(n, 1), fold(p) / 4) for p in fine])
+
+
 def near_tile(sf, shops, x, y):
-    """One level 6 tile at 2.5 m."""
+    """One level 6 tile at 2.5 m. It is worked out 80 m wider than it is, so that nothing changes where two tiles meet."""
     x0, y0, x1, y1 = tile_bounds(6, x, y)
-    m, res, step, px = 260.0, 1.0, 2.5, 512
+    m, res, step, pad = 240.0, 1.0, 2.5, 32
+    x0, y0, x1, y1, px = x0 - pad * step, y0 - pad * step, x1 + pad * step, y1 + pad * step, 512 + 2 * pad
     G, B, T, known = sf.window(x0 - m, y0 - m, x1 + m, y1 + m, res)
-    sky = _sky(G, B, T, res, m, step, px, px, 20, 250.0)
-    sky = np.stack([ndimage.gaussian_filter(p, 0.7) for p in sky])
+    sky = sky_outside(G, B, T, res, m, step, px, 12, 250.0)
     c = ((np.arange(px) + 0.5) * step + m) / res
     ij = np.minimum(c.astype(int), G.shape[0] - 1)
     # Lamps shine through below a bridge. Of its deck only the ragged edge would throw shadows.
@@ -522,6 +540,7 @@ def near_tile(sf, shops, x, y):
     edge &= np.abs(B - ndimage.maximum_filter(np.where(sf.deck, G, -1000), 5)) < 2.5
     B = np.where(edge, -1000, B)
     roof = B[np.ix_(ij, ij)] > G[np.ix_(ij, ij)] + 2
+    sky = np.stack([outside(p, roof, 0.7) for p in sky])
     out = np.zeros((3, px, px), np.float64)
     rows, pools = lamp_rows(x0, y0, x1, y1, step)
     _splat(out, roof, G.astype(np.float64), B.astype(np.float64), T.astype(np.float64), sf.deck, res, x0, y1, step, rows, pools, True)
@@ -538,13 +557,15 @@ def near_tile(sf, shops, x, y):
         around = ndimage.gaussian_filter(p, 7) / np.maximum(ndimage.gaussian_filter((~roof).astype(np.float64), 7), 0.15)
         p += np.where(roof, 0, 0.55 * around * (1 - sky[0]))
     planes = fill_inside([out[0], out[1], warm, sky[0], sky[1]], roof)
-    return planes, known[int(m) : -int(m), int(m) : -int(m)].mean()
+    k = int(m + pad * step)
+    return planes[:, pad:-pad, pad:-pad], known[k:-k, k:-k].mean()
 
 
 def city_tile(sf, shops, x, y):
     """One level 4 tile at 10 m, from 2 m lidar. Leaves its sky view at 40 m behind for the far map."""
     x0, y0, x1, y1 = tile_bounds(4, x, y)
-    m, res, step, px = 256.0, 2.0, 5.0, 1024
+    m, res, step, pad = 240.0, 2.0, 5.0, 16
+    x0, y0, x1, y1, px = x0 - pad * step, y0 - pad * step, x1 + pad * step, y1 + pad * step, 1024 + 2 * pad
     G, B, T, known = sf.window(x0 - m, y0 - m, x1 + m, y1 + m, res)
     sky = _sky(G, B, T, res, m, step, px, px, 16, 250.0)
     ij = np.minimum((((np.arange(px) + 0.5) * step + m) / res).astype(int), G.shape[0] - 1)
@@ -556,6 +577,8 @@ def city_tile(sf, shops, x, y):
     _warm(warm, np.zeros((px // 2, px // 2), bool), x0, y1, 10.0, shops[near].astype(np.float64))
     # A touch softer than it could be: single crowns cost twice the bytes and are drawn as trees anyway.
     planes = [ndimage.gaussian_filter(half(planes[0]), 0.5), ndimage.gaussian_filter(half(planes[1]), 1.0)]
+    cut = np.s_[pad // 2 : -(pad // 2), pad // 2 : -(pad // 2)]
+    warm, planes = warm[cut], [p[cut] for p in planes]
     SHADE.mkdir(exist_ok=True)
     np.save(SHADE / f"{x}_{y}.npy", np.stack([p.reshape(128, 4, 128, 4).mean((1, 3)) for p in planes]).astype(np.float32))
     return [warm] + planes, known.mean()

@@ -9,7 +9,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from common import OUT, RAW, to_local
-from grid_osm import EXTENT, circuits, key, volts
+from grid_osm import EXTENT, circuits, key
 
 # Reactance in ohms a kilometre for one circuit, usual values for the conductors in use at these voltages
 OHMS = {500: 0.33, 230: 0.42, 161: 0.48, 115: 0.48}
@@ -21,6 +21,12 @@ SHELBY = (-90.31, 34.994, -89.63, 35.41)  # MLGW serves this county, near enough
 
 def level(kv):
     return 500 if kv >= 400 else 230 if kv >= 200 else 161 if kv >= 130 or kv == 0 else 115
+
+
+def lines_on(tags):
+    """Every voltage on the towers of a way with its circuits, highest first: some carry two lines of different voltage."""
+    kv = sorted({level(float(x) / 1000) for x in (tags.get("voltage") or "").split(";") if x.strip().isdigit()}, reverse=True) or [level(0)]
+    return [(v, max(1, circuits(tags) // len(kv))) for v in kv]
 
 
 def buildings():
@@ -64,6 +70,22 @@ def build(way, sup, yards, say):
         c = np.array(l["g"].coords)[:, :2]
         for q in (c[0], c[-1]):
             ends[key(q)] = ends.get(key(q), 0) + 1
+    # How many ways out every voltage has where lines meet outside a station
+    meet = {}
+    for l in way.values():
+        c = np.array(l["g"].coords)[:, :2]
+        for i, q in enumerate(c):
+            if key(q) in ends:
+                for v, _ in lines_on(l["tags"]):
+                    m = meet.setdefault(key(q), {})
+                    m[v] = m.get(v, 0) + (1 if i in (0, len(c) - 1) else 2)
+
+    def tap(q, kv):
+        """Lines of different voltage on one tower do not touch. But where one voltage ends and another begins, the map
+        disagrees with itself about a single line."""
+        alone = [v for v, n in meet[key(q)].items() if n == 1]
+        return ("tap", key(q), max(alone) if kv in alone and len(alone) == 2 else kv)
+
     nodes, branches = [], []
 
     def node(name, **kw):
@@ -72,8 +94,7 @@ def build(way, sup, yards, say):
             nodes.append(kw)
         return at[name]
 
-    for w, l in enumerate(way.values()):
-        kv = level(volts(l["tags"]))
+    for l, kv, n in [(l, *v) for l in way.values() for v in lines_on(l["tags"])]:
         c = np.array(l["g"].coords)[:, :2]
         cuts = [0] + [i for i in range(1, len(c) - 1) if key(c[i]) in ends] + [len(c) - 1]
         for i, j in zip(cuts, cuts[1:]):
@@ -86,11 +107,10 @@ def build(way, sup, yards, say):
                 elif np.abs(q).max() > EXTENT:
                     pair.append(node("rest", e=0.0, n=0.0, kv=0, yard=-1))
                 else:
-                    pair.append(node(("tap", key(q)), e=float(q[0]), n=float(q[1]), kv=kv, yard=-1))
+                    pair.append(node(tap(q, kv), e=float(q[0]), n=float(q[1]), kv=kv, yard=-1))
             if pair[0] == pair[1]:
                 continue
             km = float(np.hypot(*np.diff(c[i : j + 1], axis=0).T).sum()) / 1000
-            n = circuits(l["tags"])
             x = OHMS[kv] * km / n / (kv * kv / BASE)
             if "rest" in at and at["rest"] in pair:
                 # What lies beyond the edge of the map is one strong network some sixty kilometres on
@@ -101,7 +121,9 @@ def build(way, sup, yards, say):
                 first, last = l["chain"].index(chain[0]), l["chain"].index(chain[-1])
                 chain = l["chain"][first : last + 1] if last - first + 1 >= len(chain) else chain
             chain = [sup[k] for k in chain]
-            branches.append(dict(a=pair[0], b=pair[1], x=x, mw=CARRY[kv] * n, line=l["id"], path=chain, kv=kv))
+            # A tie of a few hundred metres between two yards has to take all that a plant makes: thicker wires, assumed
+            tie = 1.5 if km < 1 and all(nodes[k]["yard"] >= 0 for k in pair) else 1
+            branches.append(dict(a=pair[0], b=pair[1], x=x, mw=round(CARRY[kv] * n * tie), line=l["id"], path=chain, kv=kv))
     # Stations with two voltages have transformers between them
     levels = {}
     for i, v in enumerate(nodes):

@@ -34,12 +34,14 @@ void main() {
   w.y += uLift;
   vWorld = w;
   gl_Position = toClip(w);
-  if (vKind >= 32 && vKind != 72) { // ties lie on their own bed
-    // Paint wins over the stone it lies on, also where two triangles bend differently: its depth is that of a point on the
-    // same line of sight a centimetre above the street, and at a distance less than a pixel.
+  // Paint wins over the stone it lies on, also where two triangles bend differently: its depth is that of a point on the
+  // same line of sight a centimetre above the street, and at a distance less than a pixel. So does the gutter over the
+  // edge of the asphalt, though not over the paint. Ties lie on their own bed.
+  float wins = vKind == 10 ? 0.6 : vKind >= 32 && vKind != 72 ? 1.0 : 0.0;
+  if (wins > 0.0) {
     vec3 view = w - uCam;
     float d = max(length(view), 0.01);
-    float rise = 0.012 + 0.0006 * d;
+    float rise = wins * (0.012 + 0.0006 * d);
     vec4 q = toClip(w - view / d * min(rise / max(-view.y / d, 0.01), 0.4 * d));
     gl_Position.z = q.z * clamp(gl_Position.w / q.w, 0.5, 2.0);
   }

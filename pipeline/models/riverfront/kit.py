@@ -128,6 +128,17 @@ def rect(u0, v0, u1, v1):
     return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
 
 
+def flat_roof(b, ring, y, parapet=0.9, thick=0.35, color=(118, 116, 112), wall=(170, 166, 158), wall_mat=MATTE, coping=(196, 192, 184), out=0.06):
+    """Roof deck, parapet and coping as in the shared kit, whose coping turns its faces inwards and shows a gap from above."""
+    r = ccw(ring)
+    inner = grow(r, -thick)
+    b.prism(Polygon(inner), y - 0.01, y, color=color, mat=MATTE, ao=0.85)
+    walls(b, r, y, y + parapet, color=wall, mat=wall_mat)
+    for p, q in zip(inner, np.roll(inner, -1, 0)):
+        face(b, q, p, y, y + parapet, color=wall, mat=wall_mat, ao=0.8)
+    return sweep(b, r, [(0.0, 0.0), (out, 0.0), (out, 0.12), (-thick - out, 0.12), (-thick - out, 0.0)], y + parapet, color=coping, mat=wall_mat)
+
+
 def washed(hue, *strength):
     """uv of a painted part in the light of coloured lamps: hue 0 green to 1 blue, strength 1 is dazzling, 0.3 a glow."""
     return [(1536 + 256 * hue, 1024 * k) for k in strength]
@@ -146,6 +157,29 @@ def logs(b, shape, at, right, front=0.0, base=-3.0, **kw):
     """Log siding with pale joints on an upright wall: a pattern of the MIRROR material, its courses counted from height `base`."""
     left = as_shape(shape).bounds[0]
     return sheet(b, as_shape(shape), at, right, (0, 1, 0), front, uv=lambda q: np.stack([q[:, 0] - left + 1802, q[:, 1] - base], 1), mat=MIRROR, **kw)
+
+
+def log(b, pts, radius, sides=9, cut=(186, 150, 128), caps=True, **kw):
+    """A straight peeled log: grain and drying checks run along it, a pattern of the MIRROR material. Its cut ends are paler."""
+    pts = np.asarray(pts, float)
+    r = np.broadcast_to(np.asarray(radius, float), len(pts))
+    t = (pts[-1] - pts[0]) / np.linalg.norm(pts[-1] - pts[0])
+    s = np.cross((0, 1.0, 0) if abs(t[1]) < 0.9 else (0, 0, -1.0), t)
+    s /= np.linalg.norm(s)
+    a, n = np.linspace(0, 2 * np.pi, sides + 1), sides + 1
+    o = np.outer(np.cos(a), s) + np.outer(np.sin(a), np.cross(t, s))
+    ring = [p + o * k for p, k in zip(pts, r)]
+    along = np.linalg.norm(pts - pts[0], axis=1) + 37.0 * (len(b.uv) % 23)  # no two logs alike
+    tri = [q for k in range(len(pts) - 1) for j in range(sides) for q in ((k * n + j, k * n + j + 1, k * n + n + j + 1), (k * n + j, k * n + n + j + 1, k * n + n + j))]
+    b.add(np.concatenate(ring), np.tile(o, (len(pts), 1)), tri, uv=np.stack([np.tile(1900 + a * r.max(), len(pts)), np.repeat(along, n)], 1), **{**kw, "mat": MIRROR})
+    for end, way in ((0, -1), (-1, 1)) if caps else ():
+        b.add(np.concatenate([ring[end][:-1], pts[end][None]]), np.tile(t * way, (n, 1)), [(j, (j + 1) % sides, sides)[::way] for j in range(sides)], **{**kw, "color": cut, "mat": MATTE})
+
+
+def upright(b, start):
+    """Lets the boards of everything drawn since `start` (a count of pieces, len(b.uv)) run the other way."""
+    for k in range(start, len(b.uv)):
+        b.uv[k] = b.uv[k][:, ::-1]
 
 
 def load(name):

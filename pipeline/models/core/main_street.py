@@ -165,7 +165,8 @@ def porter(p):
         for f in (p.face(r[3], r[0]), p.face(r[2], r[3])):
             if ring is low and f.o @ N.o > 0.9:
                 continue
-            f.blocks([(0, f.L, y, y + 0.16), (0, f.L, y + 0.8, y + 0.95)], 0.12, -0.1, faces="ftb", **tan)
+            f.blocks([(0, f.L, y, y + 0.16), (0, f.L, y + 0.8, y + 0.95)], 0.12, -0.24, faces="ftb", **tan)
+            f.blocks([(0, f.L, y - 0.85, y + 0.95)], -0.05, -0.24, faces="lri", **red)
             crest(f, y + 0.16, "baluster", 0.0, tall=0.64, step=0.26, wide=0.12, look=tan, deep=0.16)
             f.sub(0, f.L, -0.2).wall(0, f.L, y, y + 0.9, **red)
             at = f.row(4.0, size=0.6, ends=True)
@@ -282,7 +283,7 @@ def springhill(p):
         g.sheet(band, 0.35, 0.0, **trim)
         quads(b, [[g.at(s0, rise(s0, 0.45), 0.35), g.at(s1, rise(s1, 0.45), 0.35), g.at(s1, rise(s1, 0.45), -out - 3), g.at(s0, rise(s0, 0.45), -out - 3)] for s0, s1 in zip(x, x[1:])], **matte(112, 116, 122))
         r = p.face(g.plan(L, -out - 3), g.plan(0, -out - 3))  # the back of the gable, seen across the roof
-        r.sheet(head, 0.0, **white)
+        r.sheet(shapely.Polygon([(0, top - 0.4), (L, top - 0.4), *[(s, rise(s, 0.45)) for s in x[::-1]]]), 0.0, **white)
         g.sheet(shapely.box(L / 2 - 4.9, top + 0.5, L / 2 + 4.9, top + 2.4), 0.12, 0.0, **paint(40, 58, 104))
         letters(g, "SPRINGHILL SUITES", L / 2, top + 1.52, 0.52, paint(240, 240, 238), "montserrat", 0.12, weight=700, spacing=0.06, out=0.13, depth=0.05)
         letters(g, "MARRIOTT", L / 2, top + 0.8, 0.34, paint(240, 240, 238), "montserrat", 0.12, weight=600, spacing=0.12, out=0.13, depth=0.05)
@@ -523,14 +524,14 @@ def cbank(p):
         f.blocks([(s - 1.05, s + 1.05, g - 1, g + 0.5) for s in S_], 0.25, -1.3, faces="flrt", **base)
         DORIC.press(b, f, S_, g + 0.5, -0.55, (order - g - 0.5) / 11.0)
         m = (c0 + c1) / 2
-        f.blocks([(c0, m - 1.35, g - 1, 5.1), (m + 1.35, c1, g - 1, 5.1), (c0, c0 + 1.9, 5.1, 11.0), (S_[1] - 0.7, S_[1] + 0.9, 5.1, 11.0), (S_[2] - 0.9, S_[2] + 0.7, 5.1, 11.0), (c1 - 1.9, c1, 5.1, 11.0), (c0, c1, 11.0, order), (m - 1.35, m + 1.35, 5.1, 6.0)], deep, -1.8, faces="flrtb", **lime)
+        f.blocks([(c0, m - 1.35, g - 1, 5.1), (m + 1.35, c1, g - 1, 5.1), (c0, c0 + 1.9, 5.1, 11.0), (S_[1] - 0.7, S_[1] + 0.9, 5.1, 11.0), (S_[2] - 0.9, S_[2] + 0.7, 5.1, 11.0), (c1 - 1.9, c1, 5.1, 11.0), (c0, c1, 11.0, order), (S_[1] + 0.9, S_[2] - 0.9, 5.1, 6.0)], deep, -1.8, faces="flrtb", **lime)
         for q, r in ((c0 + 1.9, S_[1] - 0.7), (S_[2] + 0.7, c1 - 1.9), (S_[1] + 0.9, S_[2] - 0.9)):
             f.pane(q, r, 6.0 if r - q > 3 else 5.1, 11.0, -1.7, (4 if r - q > 3 else 2, 5), bar=0.07, frame=bronze, use=CIVIC, level=0.006, blinds=0.0)
         dg = f.low(m)
         f.pane(m - 1.35, m + 1.35, dg, 5.1, -1.75, (2, 4), bar=0.12, frame=(96, 74, 48), glass=(52, 42, 32), use=CIVIC, level=0.01, blinds=0.0)
         f.blocks([(m - 1.95, m - 1.35, dg, 5.4), (m + 1.35, m + 1.95, dg, 5.4), (m - 2.15, m + 2.15, 5.4, 5.95), (m - 2.35, m + 2.35, 5.95, 6.15)], [-1.1, -1.1, -1.05, -0.85], deep, **lime)
         LAMPS.press(d, f, [m - 2.6, m + 2.6], 3.4, deep, 1.3)
-        f.blocks([(c0, c1, order, order)], 0.0, deep, faces="b", **lime)
+        f.blocks([(c0, c1, order, order)], 0.0, deep, faces="b", **lime).blocks([(q, r, order, order) for q, r in spans], 0.0, -0.3, faces="b", **lime)
         # Entablature: triglyphs over plain wall, a dark strip where the bank's name was.
         f.wall(0, L, order, frieze + 0.6, **lime)
         TRIGLYPH.press(d, f, [s for s in f.row(1.6) if s < c0 - 0.3 or s > c1 + 0.3], order + 1.05, 0.0)
@@ -541,7 +542,7 @@ def cbank(p):
     # Party sides: plain stone and brick.
     for f in (S, W):
         g = f.lowest(0, f.L)
-        f.wall(0, f.L, g - 1, ledge + 0.1, **tone(lime, 0.93))
+        f.wall(0, f.L, g - 1, ledge + 0.1, **tone(lime, 0.93)).wall(0, f.L - (2.0 if f is S else 0), 21.0, 21.06, **tone(lime, 0.93))
     # Two attics, each set back from the one below, with small windows in twos and threes and a green copper crest.
     a1, a2 = rect(u0, v0, u1 - 0.55, v1 - 0.55), rect(u0, v0, u1 - 2.0, v1 - 2.0)
     lid(b, rect(u0, v0, u1, v1), ledge + 0.1, **tone(lime, 0.9))
@@ -601,6 +602,7 @@ def comm_gar(p):
             c = (-u + 2 * u * k, v_)
             b.tube([up(c, top - 1.2), up(c, top + 4.2)], [0.08, 0.06], sides=6, color=(70, 72, 74), mat=PAINT)
             b.box(up(c, top + 4.3), (1.5, 0.12, 0.4), color=(236, 240, 246), mat=LAMP, light=1.6, prog=WITH_LAMPS)
+            p.lamp(*c, top + 4.2)
     for f, c, w in ((S, 30, 7.0), (E, 12, 7.0)):  # drive-in openings
         g = f.low(c)
         f.pane(c - w / 2, c + w / 2, g, g + 2.7, 0.36, (1, 1), bar=0.2, frame=(196, 160, 60), deck=True, use=PARKING, color=pre["color"])

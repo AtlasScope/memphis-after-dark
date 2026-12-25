@@ -19,6 +19,7 @@ import {
   feet,
   figure,
   fromNow,
+  grounds,
   house,
   longDate,
   momentText,
@@ -82,6 +83,9 @@ test('levels, figures and speeds', () => {
 })
 
 test('a strip sets the figure and its unit apart', () => {
+  expect(grounds('observed', 'Read at 8 am.')).toBe('Observed. Read at 8 am.')
+  expect(grounds('simulated', 'Simulated from the federal inventory.')).toBe('Simulated from the federal inventory.')
+  expect(grounds('live')).toBe('Live.')
   expect(splitValue('4,310 vehicles an hour')).toEqual({ figure: '4,310', unit: 'vehicles an hour' })
   expect(splitValue('\u22129.4 ft, falling')).toEqual({ figure: '\u22129.4', unit: 'ft, falling' })
   expect(splitValue('70 % dark')).toEqual({ figure: '70%', unit: 'dark' })

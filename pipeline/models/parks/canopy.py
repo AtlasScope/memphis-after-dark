@@ -29,16 +29,16 @@ def low(i, j):
 
 
 def glow(p):
-    """Warm light of the small lamps on the timber around them."""
+    """Warm light of the small lamps on the timber around them: a pool at every lamp, dusk in between, as photographed."""
     out = np.zeros(len(p))
     for r, c in LIT:
         x, z = middle(r, c)
         d2 = (p[:, 0] - x) ** 2 + (p[:, 2] - z) ** 2 + (p[:, 1] - 9.0) ** 2
-        out += 0.045 / (d2 + 2.2)
+        out += 0.011 / (d2 + 1.6)
     for r, c in OPEN:
         x, z = middle(r, c)
         d2 = (p[:, 0] - x) ** 2 + (p[:, 2] - z) ** 2 + (p[:, 1] - 8.2) ** 2
-        out += 0.08 / (d2 + 5.0)
+        out += 0.018 / (d2 + 4.0)
     return out
 
 
@@ -63,16 +63,16 @@ def coffer(b, r, c):
             L = np.linalg.norm(q[0] - q[1])
             uv = [(0, 0), (L, 0), (L, 0.13), (0, 0.13)]
             tint = rng.uniform(0.84, 1.12)
-            quad(b, q, uv=uv, color=np.array((134, 112, 90)) * tint, mat=WOOD)
+            quad(b, q, uv=uv, color=np.array((122, 106, 90)) * tint, mat=WOOD)
             under = [q[3], q[2], q[1], q[0]]
             under = [p - [0, 0.04, 0] for p in under]
-            quad(b, under, uv=uv, color=np.array((150, 88, 56)) * tint, mat=WOOD, ao=0.62, light=glow)
+            quad(b, under, uv=uv, color=np.array((116, 61, 41)) * tint, mat=WOOD, ao=0.62, light=glow)
             lip = [q[3], q[2]]
             drop = np.array([0, 0.05, 0])
             v = [lip[0] - drop, lip[1] - drop, lip[1], lip[0]]
             m = np.cross(np.subtract(v[1], v[0]), np.subtract(v[2], v[0]))
             out = (at(side) - top) * [1, 0, 1]
-            quad(b, v if np.dot(m, out) > 0 else v[::-1], color=np.array((120, 98, 78)) * tint, mat=WOOD)
+            quad(b, v if np.dot(m, out) > 0 else v[::-1], color=np.array((108, 82, 62)) * tint, mat=WOOD)
     # Dark steel rafters under the other diagonal carry the boards
     for s in (b1, b2):
         p, q = at(s) - [0, 0.12, 0], top - [0, 0.12, 0]
@@ -245,7 +245,7 @@ def build():
         sec = [(x - 1.35, 0.0), (x - 0.35, 0.86), (x, 0.86), (x, 0.44), (x + 0.72, 0.44), (x + 0.72, 0.0)]
         for (xa, ya), (xb, yb) in zip(sec, sec[1:]):
             L = z1 - z0
-            quad(b, [(xa, ya, z1), (xb, yb, z1), (xb, yb, z0), (xa, ya, z0)][::-1], uv=[(0, 0), (0, np.hypot(xb - xa, yb - ya)), (L, np.hypot(xb - xa, yb - ya)), (L, 0)], color=DECK, mat=WOOD)
+            quad(b, [(xa, ya, z1), (xb, yb, z1), (xb, yb, z0), (xa, ya, z0)], uv=[(L, 0), (L, np.hypot(xb - xa, yb - ya)), (0, np.hypot(xb - xa, yb - ya)), (0, 0)], color=DECK, mat=WOOD)
         for z, order in ((z0, -1), (z1, 1)):
             v = [(x_, y_, z) for x_, y_ in sec]
             b.flat(v, [tuple(range(len(v)))[::-order]], color=(128, 96, 70), mat=WOOD)

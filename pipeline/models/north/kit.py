@@ -494,12 +494,12 @@ class Drawn:
 def carpet(b, ring, ground, origin, lift=0.05, step=3.0, holes=(), rim=None, **kw):
     """Paving, lawn or bare soil laid over the ground: the plan cut into squares whose corners follow the terrain.
 
-    ring and holes: plan coordinates of the sheet. ground: Drawn or Plain. rim: colour of an upright edge that closes the gap
-    below, where people can stand beside it. The aerial photograph under it is from June 2025.
+    ring and holes: plan coordinates of the sheet; ring may be a shape, too. ground: Drawn or Plain. rim: colour of an upright
+    edge that closes the gap below, where people can stand beside it. The aerial photograph under it is from June 2025.
     """
     import mapbox_earcut as earcut
 
-    g = shapely.Polygon(ccw(ring)).buffer(0)
+    g = ring if hasattr(ring, "geom_type") else shapely.Polygon(ccw(ring)).buffer(0)
     for h in holes:
         g = g.difference(shapely.Polygon(ccw(h)).buffer(0))
     x0, y0, x1, y1 = g.bounds
@@ -585,8 +585,14 @@ def fans(b, frame, u0, v0, u1, v1, y, rows, cols, r=1.6, color=(188, 190, 188), 
     return b
 
 
-def sprays(b, at, out, tone, size, rng):
-    """Leaves as loose triangles that show their face to whoever looks at the plant. at, out: places and the way out of it."""
+LEAFY = 1950.0  # added to both uv of PLANTING, it makes solid.frag.glsl draw small leaves; uv in metres
+
+
+def sprays(b, at, out, tone, size, rng, uv=None):
+    """Leaves as loose triangles that show their face to whoever looks at the plant. at, out: places and the way out of it.
+
+    uv: places on the skin of a bush, for sprays that carry its small leaves.
+    """
     n = len(at)
     face = out + rng.normal(0, 0.5, (n, 3))
     face /= np.linalg.norm(face, axis=1, keepdims=True)
@@ -602,26 +608,31 @@ def sprays(b, at, out, tone, size, rng):
         v = v[:, ::-1]
     light = 0.8 * out + 0.45 * face
     light /= np.linalg.norm(light, axis=1, keepdims=True)
+    if uv is not None:
+        uv = (uv[:, None] + np.array([(-0.5, -0.27), (-0.5, 0.27), (0.65, 0.0)]) * ln[:, None]).reshape(-1, 2)
     # Four shades are enough, and they pack better than a new colour for every leaf.
-    shade = np.array([0.78, 0.94, 1.1, 1.28])[rng.integers(0, 4, n)][:, None]
-    b.add(v.reshape(-1, 3), np.repeat(light, 3, 0), np.arange(3 * n).reshape(-1, 3), color=np.repeat(np.clip(np.asarray(tone, float) * shade, 0, 255), 3, 0), mat=PLANTING)
+    shade = np.array([0.7, 0.84, 0.98, 1.14])[rng.integers(0, 4, n)][:, None]
+    b.add(v.reshape(-1, 3), np.repeat(light, 3, 0), np.arange(3 * n).reshape(-1, 3), color=np.repeat(np.clip(np.asarray(tone, float) * shade, 0, 255), 3, 0), mat=PLANTING, uv=uv)
 
 
-def bush(b, p, y, r, rng, sides=9, tone=None, leaves=55, tall=1.22, taper=0.0):
+def bush(b, p, y, r, rng, sides=11, tone=None, leaves=55, tall=1.22, taper=0.0):
     """Clipped evergreen: a dark lumpy body and so many sprays of leaves to the square metre, which break its outline.
 
     tall: height over radius; taper: how much narrower it gets towards the top (0 to 1).
     """
-    tone = tone or (52 + int(rng.integers(0, 4)) * 6, 72 + int(rng.integers(0, 4)) * 6, 38 + int(rng.integers(0, 3)) * 4)
-    phi = np.linspace(-0.35, np.pi / 2, 5)[:, None]
+    if tone is None:
+        k, olive = (int(rng.integers(0, 3)) for _ in range(2))
+        tone = (54 + 6 * k + 5 * olive, 68 + 6 * k, 43 + 4 * k)
+    rows = 6
+    phi = np.linspace(-0.35, np.pi / 2, rows)[:, None]
     th = np.linspace(0, 2 * np.pi, sides, endpoint=False)[None] + rng.random()
-    lump = 1 + rng.normal(0, 0.09, (5, sides)).clip(-0.15, 0.15)
+    lump = 1 + rng.normal(0, 0.08, (rows, sides)).clip(-0.15, 0.15)
     lump[-1] = lump[-1, 0]
     h = r * tall
     n = np.stack([np.cos(phi) * np.cos(th), np.broadcast_to(np.sin(phi), lump.shape), np.cos(phi) * np.sin(th)], -1)
     slim = 1 - taper * np.clip(np.sin(phi) + 0.35, 0, 1.35) / 1.35
     q = n * np.stack([r * slim, np.full_like(slim, h * 0.7), r * slim], -1) * lump[..., None] + np.array(up(p, y + h * 0.3))
-    i, j = np.meshgrid(np.arange(4), np.arange(sides), indexing="ij")
+    i, j = np.meshgrid(np.arange(rows - 1), np.arange(sides), indexing="ij")
     k = lambda i, j: (i * sides + j % sides).ravel()
     tri = np.concatenate([np.stack([k(i, j), k(i + 1, j), k(i + 1, j + 1)], 1), np.stack([k(i, j), k(i + 1, j + 1), k(i, j + 1)], 1)])
     v, m = q.reshape(-1, 3), n.reshape(-1, 3)
@@ -630,14 +641,18 @@ def bush(b, p, y, r, rng, sides=9, tone=None, leaves=55, tall=1.22, taper=0.0):
     tri, area, f = tri[area > 1e-6], area[area > 1e-6], f[area > 1e-6]
     turn = np.sum(f * m[tri[:, 0]], 1) < 0
     tri[turn] = tri[turn][:, ::-1]
-    dark = np.array([0.5, 0.62, 0.74])[rng.integers(0, 3, len(v))][:, None]
-    b.add(v, m, tri, color=np.asarray(tone, float) * dark, mat=PLANTING)
+    dark = np.array([0.62, 0.74, 0.88])[rng.integers(0, 3, len(v))][:, None]
+    # The leaves are laid out from the top outwards, by the way down the side, so that there is no seam.
+    down = np.hypot(np.diff(r * slim * np.cos(phi), axis=0), np.diff(0.7 * h * np.sin(phi), axis=0))
+    rho = np.concatenate([np.cumsum(down[::-1], axis=0)[::-1], [[0.0]]])
+    skin = LEAFY + np.stack([rho * np.cos(th), rho * np.sin(th)], -1).reshape(-1, 2)
+    b.add(v, m, tri, color=np.asarray(tone, float) * dark, mat=PLANTING, uv=skin)
     pick = rng.choice(len(tri), int(area.sum() * leaves), p=area / area.sum())
     s, t = rng.random((2, len(pick), 1))
     s, t = np.where(s + t > 1, 1 - s, s), np.where(s + t > 1, 1 - t, t)
     a, c, d = (v[tri[pick, x]] for x in range(3))
-    out = m[tri[pick, 0]] * (1 - s - t) + m[tri[pick, 1]] * s + m[tri[pick, 2]] * t
-    sprays(b, a + (c - a) * s + (d - a) * t, out / np.linalg.norm(out, axis=1, keepdims=True), tone, (0.6 + 0.28 * r) / np.sqrt(leaves), rng)
+    out, skin = (k[tri[pick, 0]] * (1 - s - t) + k[tri[pick, 1]] * s + k[tri[pick, 2]] * t for k in (m, skin))
+    sprays(b, a + (c - a) * s + (d - a) * t, out / np.linalg.norm(out, axis=1, keepdims=True), tone, (0.6 + 0.28 * r) / np.sqrt(leaves), rng, skin)
 
 
 def seat(f, F, u, v, y, turn, color):

@@ -4,8 +4,10 @@
  */
 import { Box3, Frustum, Matrix4, Sphere, Vector3 } from 'three'
 import type { PerspectiveCamera } from 'three'
+import { lerp, smoothstep } from '../core/math'
 import { dayOfYear } from '../core/time'
 import { G } from '../render/globals'
+import { roof } from '../render/Lighting'
 import { RADII } from '../render/Shadows'
 import type { Tier } from '../render/quality'
 import { CROWDED, type Skeletons, type TreeTiles } from '../workers/trees.decode'
@@ -47,6 +49,10 @@ const LIMITS: Record<Tier, Limits> = {
   ultra: { thin: 4500, thinShade: 2200, soft: 1600, near: 150, trees: 1600, blocks: 6400, hair: 0.04, instances: 280000, mirror: 80000, shade: 80000, feet: 3000, reach: 250 },
 }
 
+/** Stops by which the aperture opens in a closed wood in full leaf, where a thirtieth of the daylight arrives, and metres ahead at which it is metered. */
+const OPEN = 2.6
+const AHEAD = [0, 8, 20, 36]
+
 interface Index {
   count: number
   files: { name: string; at: number; count: number; priority: number }[]
@@ -64,7 +70,7 @@ interface Tile {
   /** Distance of the last look, and how many of its trees are wanted. */
   d: number
   n: number
-  /** What `order` holds at present: how many, how many of those are opaque, from which side and in which season. */
+  /** What `order` holds at present: how many, how many of those have leaves (in `cores`), from which side and in which season. */
   held: number
   split: number
   side: number
@@ -93,6 +99,7 @@ export class Trees implements System {
   private shading: Tile[] = []
   private identity!: Uint32Array
   private order!: Uint32Array
+  private cores!: Uint32Array
   private keys = new Float64Array(1 << 16)
   private frustum = new Frustum()
   private pv = new Matrix4()
@@ -110,6 +117,7 @@ export class Trees implements System {
   private signature = [0, 0]
   private heightAt: HeightAt | undefined
   private stood = new Float64Array(4)
+  private look = new Vector3()
   private cascades = RADII.map(() => new Float64Array(8))
   private seenFrom = new Float64Array(12)
   private now = new Float64Array(12)
@@ -123,6 +131,7 @@ export class Trees implements System {
     this.index = index as Index
     this.identity = Uint32Array.from({ length: this.index.count }, (_, i) => i)
     this.order = this.identity.slice()
+    this.cores = this.identity.slice()
     const d = new TreeDrawing(engine.renderer, engine.scene, forms as Forms, this.index.count, this.limits, quality.highShadows)
     this.drawing = d
     this.undergrowth = new Undergrowth(engine.scene, quality.tier, d.uniforms, d.land, quality.highShadows)
@@ -205,6 +214,7 @@ export class Trees implements System {
     const above = this.heightAt && d.pictures ? y - this.heightAt(x, -z) : 1e9
     this.undergrowth.show(above)
     const { reach } = this.limits
+    this.adapt(f, above)
     if (!this.heightAt || above > reach) {
       feet.count = 0
       this.stood.fill(0)
@@ -231,6 +241,21 @@ export class Trees implements System {
     }
     feet.commit()
     land.wood(x, z, feet.data, feet.count, place, d.records)
+  }
+
+  /** Under a closed roof of leaves the aperture opens by day, as a photographer's would and as it does in dark streets at night. */
+  private adapt(f: Frame, above: number): void {
+    const leaves = 1 - G.uSeason.value.y
+    let stops = 0
+    if (above < 18 && leaves > 0) {
+      const { x, z } = f.camera.position
+      const look = f.camera.getWorldDirection(this.look)
+      const flat = Math.hypot(look.x, look.z) || 1
+      let share = 0
+      for (const d of AHEAD) share += this.drawing.land.woodAt(x + (look.x / flat) * d, z + (look.z / flat) * d) / AHEAD.length
+      stops = OPEN * leaves * smoothstep(0.62, 0.9, share) * (1 - smoothstep(10, 18, above)) * smoothstep(-5, 3, f.light.sun.altitude)
+    }
+    roof.stops = f.still ? stops : lerp(stops, roof.stops, Math.exp(-f.dt * 1.4))
   }
 
   private leaves(ms: number): void {
@@ -326,16 +351,16 @@ export class Trees implements System {
         append(far, this.order, t.first, t.held)
         continue
       }
-      append(solid, this.order, t.first, t.split)
-      append(soft, this.order, t.first + t.split, t.held - t.split)
+      append(soft, this.order, t.first, t.held)
     }
+    for (let k = this.seen.length - 1; k >= 0; k--) append(solid, this.cores, this.seen[k]!.first, this.seen[k]!.split)
     far.commit()
     solid.commit()
     soft.commit()
   }
 
   /**
-   * Puts the wanted trees of a tile in drawing order, back to front: crowns with leaves first, then the bare ones.
+   * Puts the wanted trees of a tile in drawing order, back to front, and those with leaves once more the other way round.
    * Returns true if anything moved. Without leave to sort, the trees of a tile that is new stand in the order of the
    * file until its turn comes: a turn of the head must not cost a hitch.
    */
@@ -349,26 +374,21 @@ export class Trees implements System {
     if (same && (!close || eye.distanceToSquared(t.from) < Math.max(1, (t.d * 0.05) ** 2))) return false
     if (!may && t.held === t.n && t.season === this.season && t.all === all) return false
     const { records, place } = this.drawing
-    const { order, keys, solid } = this
+    const { order, cores, keys, solid } = this
     const l = Math.hypot(dx, dz) || 1
-    let leafy = 0
-    for (let i = 0; i < t.n; i++) {
-      const j = (t.first + i) * 4
-      const first = !all && solid[records[j + 3]! & 31]
-      if (first) leafy++
-      if (!may) {
-        order[first ? t.first + leafy - 1 : t.first + t.n - 1 - (i - leafy)] = t.first + i
-        continue
-      }
-      const x = place[j]! - eye.x
-      const z = place[j + 1]! - eye.z
-      const far = close ? Math.hypot(x, z) : (x * dx + z * dz) / l
-      keys[i] = (first ? 2 ** 40 : 0) + Math.round(Math.max(0, far + 200) * 16) * 65536 + i
-    }
     if (may) {
+      for (let i = 0; i < t.n; i++) {
+        const j = (t.first + i) * 4
+        const x = place[j]! - eye.x
+        const z = place[j + 1]! - eye.z
+        const far = close ? Math.hypot(x, z) : (x * dx + z * dz) / l
+        keys[i] = Math.round(Math.max(0, far + 200) * 16) * 65536 + i
+      }
       const sorted = keys.subarray(0, t.n).sort()
       for (let k = t.n - 1, a = t.first; k >= 0; k--) order[a++] = t.first + (sorted[k]! % 65536)
-    }
+    } else for (let i = t.first; i < t.first + t.n; i++) order[i] = i
+    let leafy = 0
+    if (!all) for (let k = t.first + t.n - 1; k >= t.first; k--) if (solid[records[order[k]! * 4 + 3]! & 31]) cores[t.first + leafy++] = order[k]!
     t.held = t.n
     t.split = leafy
     t.all = all

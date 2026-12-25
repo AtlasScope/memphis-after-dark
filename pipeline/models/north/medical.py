@@ -139,7 +139,7 @@ def le_bonheur(S):
     equipment(f, F.rect(-9, -35, 7, -24), y(63.2), seed=82, density=0.8)
     hospital_base(S, F, y, glass, pale, metal)
     west_wing(S, F, y, glass, pale, metal)
-    S.place("mb-lebonheur", "Le Bonheur Children’s Hospital", "Twelve storeys, opened in 2010, with a new wing on the west side since 2024. The stitched heart recalls the sewing circle that founded the hospital.", F.rect(-83.0, -41.0, 59.0, 43.0), g, y(74.6))
+    S.place("mb-lebonheur", "Le Bonheur Children’s Hospital", "Twelve stories, opened in 2010, with a new wing on the west side since 2024. The stitched heart recalls the sewing circle that founded the hospital.", F.rect(-83.0, -41.0, 59.0, 43.0), g, y(74.6))
 
 
 def helipad(b, f, F, u, v, y):
@@ -605,7 +605,7 @@ def jefferson(S):
     lid(b, pent, y(40.8), color=(214, 213, 208))
     equipment(f, q, y(34.9), seed=51, density=0.6, keep=[pent], big=False)
     b.prism(shapely.Polygon(ccw(F.rect(-6.0, 8.0, 6.0, 14.0))), y(3.2), y(3.7), bottom=True, color=(220, 218, 212), mat=CONCRETE)
-    S.place("mb-jefferson", "Jefferson Square Apartments", "Thirteen floors of flats behind white concrete fins.", q, g, y(41))
+    S.place("mb-jefferson", "Jefferson Square Apartments", "Thirteen floors of apartments behind white concrete fins.", q, g, y(41))
 
 
 def blair(S):
@@ -647,7 +647,7 @@ def blair(S):
         for s in (s0, (s0 + s1) / 2, s1):
             north.pier(b, s - 0.1, s + 0.1, y(0), y(27.2), 2.6, 0.0, **white)
     for k in range(1, 11):
-        south.ledge(b, -u, u, y(0.4 + 2.95 * k), y(0.62 + 2.95 * k), 0.8, **white)
+        south.ledge(b, -u, u, y(0.4 + 2.95 * k), y(0.62 + 2.95 * k), 0.8, rear=k == 10, **white)  # the last one edges the terrace
     for k in range(19):
         s = -u + 4.567 * k
         south.pier(b, max(s - 0.12, -u), min(s + 0.12, u), y(0), y(29.8), 0.8, **white)
@@ -658,7 +658,7 @@ def blair(S):
     front(b, [*core, core[0]], y(32.8), y(37.0), color=(200, 196, 190), mat=CONCRETE)
     lid(b, core, y(37.0), color=(214, 212, 206))
     equipment(f, F.rect(-38, -7, -22, 7), y(32.8), seed=52, density=0.8, big=False)
-    S.place("mb-blair", "Blair Tower", "Eleven floors of flats, with a swimming pool on a terrace at the top.", low, g, y(37))
+    S.place("mb-blair", "Blair Tower", "Eleven floors of apartments, with a swimming pool on a terrace at the top.", low, g, y(37))
 
 
 def slab(S, id, name, detail, center, turn, size, ground, h, floors, wall, glass, frame, bay, ratio, use, top=0.0, mat=CONCRETE, seed=0.4, ends=False):
@@ -694,6 +694,6 @@ def build(S):
     blair(S)
     # Position, axis, length and depth, ground, height, storeys from the 2017 survey; colours from the June 2025 photograph.
     slab(S, "mb-borda", "Paul Borda Tower", "Thirteen floors of apartments, standing alone between downtown and the medical center.", (1699.0, -236.4), 71.5, (59.0, 19.0), 75.9, 35.8, 13, (190, 174, 158), (52, 58, 64), (214, 214, 210), 3.0, (0.72, 0.55), FLATS, top=3.0, seed=0.72)
-    slab(S, "mb-edison", "The Edison Apartments", "Nine floors of flats along Jefferson Avenue, beside a one-storey parking deck.", (1618.3, -114.6), -18.4, (74.0, 17.0), 74.8, 23.9, 9, (178, 184, 190), (46, 54, 62), (216, 218, 218), 3.4, (0.6, 0.5), FLATS, seed=0.74)
-    slab(S, "mb-adams750", "750 Adams Avenue", "Eleven floors of flats across the street from Jefferson Square.", (2206.4, -84.6), -18.6, (44.0, 17.0), 83.0, 30.2, 11, (196, 206, 212), (50, 62, 72), (222, 224, 224), 3.2, (0.62, 0.5), FLATS, top=2.4, seed=0.76)
+    slab(S, "mb-edison", "The Edison Apartments", "Nine floors of apartments along Jefferson Avenue, beside a one-story parking deck.", (1618.3, -114.6), -18.4, (74.0, 17.0), 74.8, 23.9, 9, (178, 184, 190), (46, 54, 62), (216, 218, 218), 3.4, (0.6, 0.5), FLATS, seed=0.74)
+    slab(S, "mb-adams750", "750 Adams Avenue", "Eleven floors of apartments across the street from Jefferson Square.", (2206.4, -84.6), -18.6, (44.0, 17.0), 83.0, 30.2, 11, (196, 206, 212), (50, 62, 72), (222, 224, 224), 3.2, (0.62, 0.5), FLATS, top=2.4, seed=0.76)
     slab(S, "mb-jefferson600", "600 Jefferson Avenue", "Offices behind pale concrete bands and dark ribbon windows.", (1761.8, -17.4), -18.4, (60.0, 26.5), 75.3, 17.5, 4, (202, 202, 199), (34, 38, 42), (90, 92, 94), 5.0, (0.98, 0.42), OFFICE, top=4.4, seed=0.78, ends=True)

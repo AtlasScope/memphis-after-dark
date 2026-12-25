@@ -59,7 +59,7 @@ def frame(m, f, a, c, floors, at, lights, style, use=FLATS, ground=None, cornice
 def top(m, line, y, style, closed=True):
     """The concrete cornice along the head of a building."""
     line = [tuple(p) for p in line]
-    course(m, line + line[:1] if closed else line, CORNICE, y, **style)
+    course(m, line + line[:1] if closed else line, CORNICE, y, ends=(not closed, not closed), **style)
 
 
 def stair_tower(m, f, a, c, y0, y1, storeys, depth, style, split=(0.27, 0.66), hut=None):
@@ -80,6 +80,7 @@ def stair_tower(m, f, a, c, y0, y1, storeys, depth, style, split=(0.27, 0.66), h
         wall(m, p, q, FOOT_, y1, **RED)
     wall(m, P(s0, -depth), P(s1, -depth), FOOT_, y1, **(RED | {"color": (112, 66, 54)}))
     rails(m, P(0), P(n), [y1], 0.9, 0.05, back=depth, **RED)
+    wall(m, P(n, -depth), P(0, -depth), y1 - 0.3, y1 + 0.9, **RED)  # seen from the roof
     top(m, [P(0, -depth), P(0), P(n), P(n, -depth)], y1 + 0.9, style, closed=False)
     lid(m, ccw([P(0), P(n), P(n, -depth), P(0, -depth)]), y1 + 0.9, color=PEBBLES, mat=MATTE)
     # Flights: every storey turns once.
@@ -252,13 +253,16 @@ def warehouse(m, f):
         p, q = side(ring, i)
         wall(m, p, q, FOOT_, 3.3 if i else 3.9, **(paint if i == 0 else RED))
         wall(m, p, q, 3.3 if i else 3.9, 6.0, **RED)
-        rails(m, p, q, [6.0], 0.12, 0.05, back=0.34, color=(120, 116, 110), mat=CONCRETE)
+        rails(m, p, q, [6.0], 0.12, 0.05, back=0.34, free=True, color=(120, 116, 110), mat=CONCRETE)
+        behind(m, p, q, Polygon([(0, 5.4), (axes(p, q)[2], 5.4), (axes(p, q)[2], 6.0), (0, 6.0)]), 0.34, **RED)
     lid(m, ring, lambda u, v: 5.55 + 0.35 * (1 - abs(v % 60 - 30) / 30), color=MEMBRANE, mat=MATTE, ao=0.94)
     for v0, v1 in ((-35.0, 28.4), (40.4, 63.2)):
         q = [up((x1, v0), 5.6), up((x1, v1), 5.6), up((94.0, v1), 5.0), up((94.0, v0), 5.0)]
         m.flat(q, [(3, 2, 1, 0)], color=(214, 214, 210), mat=CORRUGATED)
         for a_, c_ in (((94.0, v0), (94.0, v1)), ((x1, v0), (94.0, v0)), ((94.0, v1), (x1, v1))):
             wall(m, a_, c_, FOOT_ + 1.0, 5.0, color=(206, 204, 196), mat=CORRUGATED)
+        for p in (((x1, v0), (94.0, v0), (x1, v0)), ((94.0, v1), (x1, v1), (x1, v1))):
+            m.flat([up(p[0], 5.0), up(p[1], 5.0), up(p[2], 5.6)], [(0, 1, 2)], color=(206, 204, 196), mat=CORRUGATED)
     ochre = paint | {"mat": CONCRETE}
     dock(m, f, x0, 40.4, -25.6, 2.0, 4.9, edge=ochre)
     dock(m, f, x0, 40.4, 55.4, 68.4, 5.0, edge=ochre)

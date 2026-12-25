@@ -184,9 +184,11 @@ def forecourt(S, T=None):
     T = T or Terrain()
     looks = {"pave": ((196, 188, 174), MATTE), "drive": ((150, 146, 138), MATTE), "lawn": ((104, 112, 62), PLANTING), "bed": ((92, 78, 58), MATTE), "walk": ((206, 200, 188), MATTE)}
     floor = Drawn.under(np.concatenate([ring for _, _, ring in PLANS["forecourt"]]), (0, 0))
-    for kind, lift, ring in PLANS["forecourt"]:
+    plans = [shapely.Polygon(S.local(ring)).buffer(0) for _, _, ring in PLANS["forecourt"]]
+    for i, (kind, lift, _) in enumerate(PLANS["forecourt"]):
         color, mat = looks[kind]
-        carpet(b, S.local(ring), floor, S.origin, lift=lift - 0.07, color=color, mat=mat)
+        # Later ones lie in the earlier ones, not on them: two skins a few centimetres apart would pierce each other.
+        carpet(b, plans[i].difference(shapely.union_all(plans[i + 1:])), floor, S.origin, lift=lift - 0.02, color=color, mat=mat)
     rng = np.random.default_rng(5)
     # Low planting along the oval: clipped balls, set out like the older gardens of the campus.
     for e, n, r in PLANS["shrubs"]:

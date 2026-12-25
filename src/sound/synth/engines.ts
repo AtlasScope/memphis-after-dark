@@ -1,5 +1,5 @@
 /** Engines, built up from their explosions. */
-import { Biquad, TAU, addLoop, between, breathe, gauss, levelled, noiseLoop, rng, spectrum, wander, type Clip } from './core'
+import { Biquad, TAU, addLoop, between, breathe, gauss, levelled, loopSize, noiseLoop, rng, spectrum, wander, type Clip, type Rng } from './core'
 
 export interface Engine {
   /** Full firing cycles a second: rpm / 60 for a two-stroke, rpm / 120 for a four-stroke. */
@@ -17,7 +17,7 @@ export interface Engine {
   bright: number
 }
 
-export type EngineName = 'tow' | 'emd' | 'ge' | 'truck' | 'excursion' | 'generator'
+export type EngineName = 'tow' | 'emd' | 'ge' | 'truck' | 'car' | 'excursion' | 'generator'
 
 const ENGINES: Record<EngineName, Engine> = {
   // Two-stroke V16 at 900 rpm behind a ton of steel deckhouse: a drone with a slow roll in it.
@@ -81,6 +81,21 @@ const ENGINES: Record<EngineName, Engine> = {
     clatter: 0.4,
     turbo: 3100,
     bright: 3600,
+  },
+  // Six small cylinders at 2,000 rpm under a lined hood, with a silencer behind them. Heard when it pulls away, hardly ever else.
+  car: {
+    cycle: 16.7,
+    cylinders: 6,
+    uneven: 0.22,
+    stack: [
+      [96, 1.5, 1],
+      [190, 1.5, 0.75],
+      [370, 1.2, 0.4],
+      [760, 1, 0.16],
+    ],
+    clatter: 0.1,
+    turbo: 0,
+    bright: 1300,
   },
   excursion: {
     cycle: 10,
@@ -213,4 +228,102 @@ export function compressor(rate: number): Clip {
   }
   Biquad.low(rate, 1200).runLoop(x)
   return levelled(rate, [x])
+}
+
+/** Where in its cycle the second cylinder of a forty-five degree V-twin fires. Two beats close together and a gap: that is the limp. */
+const LIMP = 315 / 720
+/** Short open pipes. */
+const PIPES = [
+  [84, 2, 1],
+  [168, 1.9, 0.95],
+  [330, 1.5, 1],
+  [760, 1.1, 1],
+  [1700, 0.8, 0.8],
+] as const
+
+/** One big motorcycle for `n` samples. `rpm` and `force` are asked for by the second; a `closed` one ends on a whole cycle, so that it can go round. */
+function vtwin(rate: number, r: Rng, n: number, closed: boolean, rpm: (t: number) => number, force: (t: number) => number): Float32Array {
+  const beats: [at: number, gain: number][] = []
+  let t = 0
+  while (t < n / rate) {
+    const cycle = (120 / rpm(t)) * (1 + 0.022 * gauss(r))
+    beats.push([t, 1 + 0.1 * gauss(r)], [t + cycle * LIMP, 0.8 + 0.1 * gauss(r)])
+    t += cycle
+  }
+  const fit = closed ? n / rate / t : 1
+  const width = 0.0009 * rate
+  const push = new Float32Array(Math.ceil(width * 9))
+  for (let i = 0; i < push.length; i++) push[i] = (i / width) * Math.exp(1 - i / width)
+  const rush = new Float32Array(Math.ceil(0.016 * rate))
+  const bang = new Float32Array(n)
+  const gas = new Float32Array(n)
+  for (const [at, gain] of beats) {
+    const g = gain * force(at)
+    if (g <= 0) continue
+    addLoop(bang, push, at * fit * rate, g)
+    for (let i = 0; i < rush.length; i++) rush[i] = gauss(r) * Math.exp(-i / (0.0035 * rate))
+    addLoop(gas, rush, at * fit * rate, g)
+  }
+  const x = Biquad.band(rate, 1100, 0.6).runLoop(gas)
+  for (let i = 0; i < n; i++) x[i]! *= 0.5
+  for (const [f, q, g] of PIPES) {
+    const y = Biquad.band(rate, f, q).runLoop(bang.slice())
+    for (let i = 0; i < n; i++) x[i]! += y[i]! * g
+  }
+  // Every bang starts with a needle that nobody hears and every limiter sees: round it off.
+  let power = 0
+  for (const v of x) power += v * v
+  const ease = 1 / (4.5 * Math.sqrt(power / n))
+  for (let i = 0; i < n; i++) x[i] = Math.tanh(x[i]! * ease)
+  Biquad.high(rate, 34).runLoop(x)
+  return Biquad.low(rate, 3800, 0.6).runLoop(x)
+}
+
+/** A motorcycle under way. */
+export function motorcycle(rate: number): Clip {
+  return levelled(rate, [vtwin(rate, rng(401), Math.round(6 * rate), true, () => 2200, () => 1)], -23, 0.95)
+}
+
+/** A flick of the wrist: up at once, down by itself. */
+const flick = (t: number): number => (t < 0 ? 0 : Math.min(1, t / 0.12) * Math.exp(-Math.max(0, t - 0.12) / 0.35))
+
+/** Beale Street on the evening it belongs to motorcycles: some idle at the kerb, one is revved for the neighbours, and every few seconds one rolls by. */
+export function bikes(rate: number): Clip {
+  const n = loopSize(14, rate)
+  const long = n / rate
+  const out = [new Float32Array(n), new Float32Array(n)]
+  const r = rng(411)
+  for (const [gain, pan, ...revs] of [
+    [0.55, -0.7],
+    [0.65, 0.35, 0.31, 0.345],
+    [0.34, 0.85],
+    [0.42, -0.25, 0.8],
+  ] as const) {
+    const idle = between(r, 860, 1010)
+    const phase = r() * TAU
+    const wrist = (t: number): number => revs.reduce((v: number, at) => v + flick(t - at * long), 0)
+    const x = vtwin(rate, r, n, true, (t) => idle * (1 + 0.02 * Math.sin((TAU * 5 * t) / long + phase)) + 1900 * wrist(t), (t) => 0.6 + 0.9 * wrist(t))
+    const a = ((pan + 1) * Math.PI) / 4
+    addLoop(out[0]!, x, 0, gain * Math.cos(a))
+    addLoop(out[1]!, x, 0, gain * Math.sin(a))
+  }
+  for (let k = 0; k < 3; k++) {
+    const seconds = between(r, 5.5, 7.5)
+    const m = Math.round(seconds * rate)
+    const shift = 0.42 * seconds
+    // First gear up to the clutch, then second from lower down.
+    const rpm = (t: number): number => (t < shift ? 1250 + (1200 * t) / shift : 1600 + (800 * (t - shift)) / (seconds - shift))
+    const x = vtwin(rate, r, m, false, rpm, (t) => Math.sin(Math.PI * Math.min(1, t / seconds)) ** 2 * (Math.abs(t - shift) < 0.11 ? 0.25 : 1))
+    const abreast = between(r, 0.42, 0.56) * seconds
+    const side = k % 2 ? -1 : 1
+    const from = Math.round(((k + 0.5 * r()) / 3) * n)
+    for (let i = 0; i < m; i++) {
+      const t = i / rate - abreast
+      const a = ((side * Math.tanh(t / 0.9) * 0.85 + 1) * Math.PI) / 4
+      const v = x[i]! / Math.hypot(1, t / 1.1)
+      out[0]![(from + i) % n]! += v * Math.cos(a)
+      out[1]![(from + i) % n]! += v * Math.sin(a)
+    }
+  }
+  return levelled(rate, out)
 }

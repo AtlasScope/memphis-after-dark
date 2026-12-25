@@ -99,7 +99,7 @@ const LOCAL: readonly (readonly [from: RegExp, to: string | ((...parts: string[]
   [/\b(to|up|down|back|after|north|south|east|west)wards\b/gu, '$1ward'],
   [/\b(north|south)-(east|west)/gu, '$1$2'],
   [/\btravell(?=ing|ed|er)/gu, 'travel'],
-  [/\bthe lift\b/gu, 'the elevator'],
+  [/\b([Tt])he lift\b/gu, '$1he elevator'],
   [/(?<=\w )round (?=an? |the |them\b|lawns\b)/gu, 'around '],
   [/\baerials\b/gu, 'antennas'],
   [/\b([Mm])odelled\b/gu, '$1odeled'],
@@ -150,8 +150,15 @@ export function shiftSpeed(rate: number, by: 1 | -1): Speed {
 export const BASIS: Record<Basis, { word: string; meaning: string }> = {
   observed: { word: 'Observed', meaning: 'A dated record: a gauge reading, a count, a published figure.' },
   live: { word: 'Live', meaning: 'Read from a public service a moment ago.' },
-  reconstructed: { word: 'Reconstructed', meaning: 'A past event rebuilt from sources.' },
+  reconstructed: { word: 'Reconstructed', meaning: 'Put together from published facts: a timetable, a report, dated photographs.' },
   simulated: { word: 'Simulated', meaning: 'Computed here from typical patterns. Not a measurement.' },
+}
+
+/** What stands behind a number: the word for it and the note, unless the note begins with that word itself. */
+export function grounds(basis: Basis, note = ''): string {
+  const { word } = BASIS[basis]
+  if (note.toLowerCase().startsWith(word.toLowerCase())) return house(note)
+  return note ? `${word}. ${house(note)}` : `${word}.`
 }
 
 /** Splits "4,310 vehicles an hour" into its figure and the words after it, so a strip can set them in two sizes. */

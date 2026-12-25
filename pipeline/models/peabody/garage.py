@@ -113,7 +113,7 @@ def decks(S, ring):
     wells = [(33.0, 0.0, 70.0, 18.5), (33.0, -30.7, 70.0, -18.9)]
     foot = lambda u, v=0.0: 11.25 + (13.22 - 11.25) * (u - 33) / 37  # the ramps climb towards the east
     masts = [(u, v) for v in (18.7, -18.8) for u in (-64.0, -41.5, -20.5, 3.0, 24.5, 46.5, 69.0)]
-    top, pit = (Stalls(S, y, masts, 7.4, 40.0, color=(134, 129, 118)) for y in (level, foot))
+    top, pit = (Stalls(S, y, masts, 7.4, 19.0, color=(134, 129, 118)) for y in (level, foot))
     for v in (18.7, -0.1, -18.8):
         top.row((-70, v), (30, v), 38, 5.2, both=True)
     top.row((30, 36.4), (-70, 36.4), 38, 5.2).row((-70, -36.5), (30, -36.5), 38, 5.2)

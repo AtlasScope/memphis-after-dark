@@ -29,7 +29,7 @@ from grid_ground import Ground
 from grid_lidar import supports
 from grid_net import build as build_net
 from grid_osm import EXTENT, SHIFT, circuits, high_voltage, key, read, volts
-from grid_towers import decide, stands, thin, tops
+from grid_towers import decide, stands, tops
 from grid_yards import BEAM, build as build_yards
 from models.grid import structures as S
 
@@ -192,7 +192,7 @@ def high(ground, kinds, yards):
     lines, points, areas = read()
     way = {l["id"]: l for l in high_voltage(lines)}
     sup = supports(lines, points)
-    seen, fits = (pickle.loads((RAW / "power" / f).read_bytes()) for f in ("towers.pkl", "fits.pkl"))
+    seen, fits = (pickle.loads((RAW / "power" / f).read_bytes()) for f in ("towers.pkl", "matches.pkl"))
     between = extra(sup, seen, fits, ground)
     hooks(way, sup, yards)
     near = {}
@@ -212,7 +212,7 @@ def high(ground, kinds, yards):
         # Angle by which the straightest way through this support bends
         turn[k] = 0.0 if ends[k] else min(np.degrees(np.arccos(np.clip(-np.dot(a, b), -1, 1))) for i, a in enumerate(u) for b in u[i + 1 :])
     towers = {k: s for k, s in sup.items() if s["kind"] != "portal"}
-    chosen = decide(towers, fits, kv, turn, tops(seen), thin(seen))
+    chosen = decide(towers, fits, kv, turn, ends, tops(seen))
     out = []
     for k, s in sup.items():
         lidar = max(seen.get(k, {}).get("lidar", []), key=lambda t: len(t[2]), default=None)

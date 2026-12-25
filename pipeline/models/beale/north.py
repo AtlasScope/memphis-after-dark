@@ -167,9 +167,9 @@ def cafe(bl):
     # Kitchen fans, seen from half the street
     for dx, r, h in ((3.0, 0.62, 1.9), (5.4, 0.52, 1.6)):
         q = sec.plan(L - dx, -3.2 - dx * 0.4)
-        b.lathe([(r * 0.7, 0), (r * 0.7, h * 0.45), (r * 1.15, h * 0.55), (r * 1.15, h * 0.75), (r * 0.5, h * 0.8), (r * 0.8, h), (0, h)], center=(q[0], y + S["roof"], -q[1]), sides=12, color=(176, 180, 182), mat=METAL)
+        b.lathe([(r * 0.7, 0), (r * 0.7, h * 0.45), (r * 1.15, h * 0.55), (r * 1.15, h * 0.75), (r * 0.5, h * 0.8), (r * 0.8, h), (0, h)], center=(q[0], y + roof_at("cafe", *(q + bl.origin)), -q[1]), sides=12, color=(176, 180, 182), mat=METAL)
     q = sec.plan(L - 11, -4)
-    b.box((q[0], y + S["roof"] + 0.8, -q[1]), (3.4, 1.3, 2.0), yaw=sec.yaw, color=(170, 174, 176), mat=METAL)
+    b.box((q[0], y + roof_at("cafe", *(q + bl.origin)) + 0.8, -q[1]), (3.4, 1.3, 2.0), yaw=sec.yaw, color=(170, 174, 176), mat=METAL)
     sw.blues_city(fr, "bcc_beale")
     g = sw.blues_city(sec, "bcc_second")
     sw.corner_cafe(sec)
@@ -432,7 +432,7 @@ def tap_room(bl):
 
 
 def strange_cargo(bl):
-    """Only the street wall stands; behind it lies an open yard."""
+    """An old front with nothing but a gallery behind its upper windows; the shop itself is one storey high."""
     S = SITE["strange_cargo"]
     wall, cream, black = S["wall"], S["trim"], (34, 34, 38)
     y = S["pavement"]
@@ -442,14 +442,19 @@ def strange_cargo(bl):
     b, f = bl.m, bl.f
     xs = 1.6 + (L - 3.2) / 3 * np.arange(4)
     holes = [arched(x, 1.7, 4.85, 7.95, 0.85) for x in xs]
-    fr.shops(S["top"], holes, [(0.4, L - 0.4)], 3.7, wall, depth=0.55)
+    fr.weather(S["top"], [*holes, rect(0.4, -2, L - 0.4, 3.7)], wall)
+    fr.shops(4.2, [], [(0.4, L - 0.4)], 3.7, wall, depth=0.55, worn=0)
+    fr.wall(4.2, S["top"], holes, 0.55, color=wall, mat=BRICK, reveal={"color": cream, "mat": STONE})
     back = Front(bl, fr.c - fr.o * 0.55 + bl.origin, fr.a - fr.o * 0.55 + bl.origin, y)
     back.wall(3.7, S["top"], [rect(L - h.bounds[2], h.bounds[1], L - h.bounds[0], h.bounds[3] - 0.1) for h in holes], 0.0, color=(150, 96, 78), mat=BRICK)
     fr.box(b, 0, L, S["top"], S["top"] + 0.06, -0.55, 0.0, color=(150, 146, 138), mat=STONE, skip=())
     for x in xs:
-        balcony(fr, x - 1.0, x + 1.0, 4.85, out=0.55, h=0.95)
-        fr.sheet(b, rect(x - 0.85, 4.85, x + 0.85, 6.9), -0.5, both=True, color=(60, 70, 72), mat=PAINT)
-        fr.box(f, x - 0.03, x + 0.03, 4.85, 6.9, -0.5, -0.45, color=cream, mat=PAINT)
+        fr.box(b, x - 0.95, x + 0.95, 4.71, 4.85, -0.02, 0.08, color=cream, mat=STONE, skip=())
+        rail = {"color": (188, 164, 128), "mat": PAINT}
+        for h in (4.98, 5.78):
+            fr.beam(f, (x - 0.85, h, -0.44), (x + 0.85, h, -0.44), 0.035, 0.035, **rail)
+        for s in np.linspace(x - 0.78, x + 0.78, 13):
+            fr.beam(f, (s, 4.98, -0.44), (s, 5.78, -0.44), 0.018, 0.018, **rail)
     for x in np.linspace(0, L - 0.5, 5):
         fr.box(b, x, x + 0.5, 3.7, 8.3, 0, 0.1, color=wall, mat=BRICK)
         fr.box(f, x + 0.08, x + 0.42, 7.2, 8.1, 0.1, 0.13, color=cream, mat=STONE)
@@ -460,12 +465,21 @@ def strange_cargo(bl):
         fr.sheet(f, sw.disc(0.9 + (L - 1.8) * k / 8, 3.97, 0.13, 10), 0.175, color=(190, 150, 80), mat=PAINT)
     fr.text(f, L * 0.3, 3.86, "STRANGE CARGO", 0.24, "anton", out=0.165, depth=0.01, color=(226, 224, 214), mat=PAINT)
     fr.text(f, L * 0.74, 3.86, "GIFTS & TEES", 0.24, "anton", out=0.165, depth=0.01, color=(226, 224, 214), mat=PAINT)
-    # Side walls of the yard behind
+    # The gallery: floor and metal roof, open to the north; then the low shop
     ring = arch.ccw(bl.rel(S["ring"]))
-    arch.slab(b, arch.grow(ring, 0.0), y + 3.6, y + 3.7, color=(160, 156, 148))
+    arch.slab(b, ring, y + 4.4, y + 4.5, bottom=True, color=(160, 156, 148), mat=CONCRETE)
+    arch.slab(b, ring, y + 9.05, y + 9.15, bottom=True, color=(150, 160, 168), mat=METAL)
+    for s in np.linspace(0.15, L - 0.15, 4):
+        fr.box(b, s - 0.09, s + 0.09, 4.5, 9.05, -2.85, -2.67, color=(120, 112, 100), mat=WOOD, skip=())
+    low = [(697.53, -577.5), (707.44, -580.5), (710.01, -573.03), (699.94, -569.98)]
+    mass(bl, "strange_cargo", 4.5, 4.75, wall, ring=low, skip={0})
+    q = np.array([703.0, -577.0]) - bl.origin
+    b.box((q[0], y + 5.1, -q[1]), (2.2, 1.1, 1.6), yaw=fr.yaw, color=(168, 170, 168), mat=PAINT)
     sw.strange_cargo(fr)
     se.window_neon(fr, "cargo_open", "strange-cargo", 2.0, 1.9, [("outline", "OPEN", 0, 0.0, 0.22, "archivo-black", "red"), ("oval", 0, 0.11, 0.55, 0.27, "blue")], -0.21)
-    bl.place("strange_cargo", "Strange Cargo, 172 Beale", "Only the front wall of the old building is left; a yard opens behind its upper windows.", top=S["top"])
+    whole = [(706.45, -583.35), low[1], low[2], low[3], low[0], (696.7, -580.06)]
+    bl.plans.append(low)
+    bl.place("strange_cargo", "Strange Cargo, 172 Beale", "Gift shop of one storey: behind the old upper windows lies nothing but a gallery three metres deep.", ring=whole, top=S["top"])
 
 
 def blues_hall(bl):

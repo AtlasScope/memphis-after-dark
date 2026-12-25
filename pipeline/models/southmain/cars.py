@@ -102,7 +102,7 @@ def finned(b, tail, nose, y):
             c.bar((-0.10, i * 0.82, h), (0.02, i * 0.82, h), 0.09, 0.09, color=(150, 24, 24), mat=PAINT)
     glasshouse(c, k, dict(rear=1.42, side=1.78, front=3.32, nose=3.78, roof=(2.0, 2.2, 3.0, 3.16)), white, pillar=0.13)
     c.wheels((1.12 * k, 4.18 * k), 0.985)
-    for a, d in ((-0.03, -1), (L + 0.03, 1)):
+    for a in (-0.03, L + 0.03):
         c.bar((a, -0.96, 0.47), (a, 0.96, 0.47), 0.09, 0.15, **CHROME)
     c.plates([[(L + 0.004, 0.7, 0.55), (L + 0.004, -0.7, 0.55), (L + 0.004, -0.7, 0.72), (L + 0.004, 0.7, 0.72)][::-1]], **CHROME)
     for i in (1, -1):

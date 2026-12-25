@@ -86,7 +86,7 @@ void main() {
   vec3 through = exp(-(vec3(7.87e-6, 14.59e-6, 30.25e-6) * d + airM)) * uExposure;
   through *= mix(1.0, mix(0.03, 1.6, uBelong), uLens.a);
   vL = L * through;
-  if (more.x > 3.5) vL *= min(1.0, 14.0 / max(vL.b, 1e-3)); // the eye still sees blue where a camera burns out
+  if (more.x > 3.5) vL *= min(1.0, 7.0 / max(vL.b, 1e-3)); // the eye still sees blue where a camera burns out
 
   // Single scattering around a point source falls off with the distance from it; lamps shed light on the air below them.
   float fogHere = uHaze.z * exp(-max(w.y - uFog.x, 0.0) / uHaze.w);

@@ -71,7 +71,7 @@ def calvary(p):
     big = gothic(E.L / 2, 3.9, 4.2, 11.9, 3.3)
     flatten(b, prof.difference(big), lambda q: E.at(q[:, 0], q[:, 1], 0.0), E.away, **red)
     ring = np.asarray(big.exterior.coords)
-    quads(b, [[E.at(*q0, 0.0), E.at(*q0, -0.4), E.at(*q1, -0.4), E.at(*q1, 0.0)] for q0, q1 in zip(ring, ring[1:])], ao=0.75, **chalk)
+    quads(b, [[E.at(*q1, 0.0), E.at(*q1, -0.4), E.at(*q0, -0.4), E.at(*q0, 0.0)] for q0, q1 in zip(ring, ring[1:])], ao=0.75, **chalk)
     stained(E, E.L / 2, 3.9, 4.2, 11.9, -0.38, 3, 3.3, 0.012)
     E.sheet(tracery(E.L / 2, 3.9, 4.2, 11.9, 3, 3.3, 0.2, steps=8), -0.2, -0.38, **chalk)
     E.hood(big, 0.42, 0.1, above=4.2, **chalk)
@@ -83,6 +83,7 @@ def calvary(p):
     for (v_, h_), (w_, g_) in zip(a, a[1:]):
         quads(b, [[up((u1 - 0.1, v_), h_), up((c1 + 0.4, v_), h_), up((c1 + 0.4, w_), g_), up((u1 - 0.1, w_), g_)]], **steel)
         quads(b, [[up((c1 + 0.4, v_), h_ - 0.2), up((c1 + 0.4, w_), g_ - 0.2), up((c1 + 0.4, w_), g_), up((c1 + 0.4, v_), h_)]], **tone(steel, 0.6))
+        quads(b, [[up((c1 - 0.1, v_), h_ - 0.2), up((c1 - 0.1, w_), g_ - 0.2), up((c1 + 0.4, w_), g_ - 0.2), up((c1 + 0.4, v_), h_ - 0.2)]], ao=0.6, **tone(steel, 0.6))
         for x in np.arange(u1 + 0.4, c1 + 0.4, 0.62):
             d.beam(up((x, v_), h_ + 0.03), up((x, w_), g_ + 0.03), 0.035, 0.05, up=(0, 1, 0), **tone(steel, 1.06))
     for f in (p.face((u1, a[0][0]), (c1, a[0][0])), p.face((c1, a[-1][0]), (u1, a[-1][0]))):
@@ -114,8 +115,8 @@ def calvary(p):
         f.hood(disc, 0.2, 0.15, **white)
         f.run([(0, 0), (0.12, 0.05), (0.12, 0.25), (0.4, 0.42), (0.4, 0.62), (0, 0.7)], corn - 0.45, caps=False, **white)
         f.blocks([(1.1, f.L - 1.1, corn + 0.2, para)], 0.05, -0.35, faces="fb", **old)
-        f.blocks([(m - 0.55, m + 0.55, para, 28.9), (1.35, 2.15, para, 28.3), (f.L - 2.15, f.L - 1.35, para, 28.3)], 0.05, -0.35, faces="flr", **old)
-        f.blocks([(m - 0.62, m + 0.62, 28.9, 29.04), (1.28, 2.22, 28.3, 28.44), (f.L - 2.22, f.L - 1.28, 28.3, 28.44), (2.22, m - 0.62, para, para + 0.12), (m + 0.62, f.L - 2.22, para, para + 0.12)], 0.12, -0.42, faces="flrtb", **white)
+        f.blocks([(m - 0.55, m + 0.55, para, 28.9), (1.35, 2.15, para, 28.3), (f.L - 2.15, f.L - 1.35, para, 28.3)], 0.05, -0.35, faces="flri", **old)
+        f.blocks([(m - 0.62, m + 0.62, 28.9, 29.04), (1.28, 2.22, 28.3, 28.44), (f.L - 2.22, f.L - 1.28, 28.3, 28.44), (2.22, m - 0.62, para, para + 0.12), (m + 0.62, f.L - 2.22, para, para + 0.12)], 0.12, -0.42, faces="flrtbi", **white)
         back = p.face(f.plan(f.L - 1, -0.35), f.plan(1, -0.35))
         back.wall(0, back.L, 26.8, para, **old)
     lid(b, rect(*t), 26.85, **matte(120, 116, 110))
@@ -126,7 +127,7 @@ def calvary(p):
             prism(b, c, 0.98, h - 0.1, h + 0.14, cap=True, **white)
         prism(b, c, 0.98, 28.4, 28.64, cap=True, **white)
         for f in p.faces(ngon(c, 0.84, 8, np.pi / 8)):
-            f.blocks([(f.L * 0.16, f.L * 0.84, 28.64, 29.4)], 0.0, -0.22, faces="flrt", **old)
+            f.blocks([(f.L * 0.16, f.L * 0.84, 28.64, 29.4)], 0.0, -0.22, faces="flrti", **old)
     for i, f in enumerate(F):  # square buttresses below them, every step under a small white gable
         for s0 in (-0.28, f.L - 0.92):
             s1 = s0 + 1.2
@@ -228,10 +229,13 @@ def _parish_house(p, old, white):
         f.wall(0, f.L, g - 1, 1.2, **old)
         f.win(0, f.L, 1.2, 11.8, 3, cols, win, **old)
         f.wall(0, f.L, 11.8, h, **old)
-        f.blocks([(0, f.L, h - 0.02, h + 0.18)], 0.08, -0.4, faces="fbt", **white)
+        f.blocks([(0, f.L, h - 0.02, h + 0.18)], 0.08, -0.4, faces="fbti", **white)
+        f.blocks([(0, f.L, 12.7, h)], 0.0, -0.4, faces="lri", ao=0.8, **old)
     flat, h1, vm = 12.8, 15.5, (v0 + v1) / 2 - 1.0
+    lid(b, rect(u0 + 4.0, v1 - 3.4, um, v1), flat, **matte(148, 144, 138))
+    eave = p.face((um, v1 - 3.4), (u0 + 4.0, v1 - 3.4))
+    eave.wall(0, eave.L, flat - 0.1, 13.25, **old)
     lid(b, rect(um, v0 + 0.4, u1, v1), flat, **matte(148, 144, 138))
-    p.face((u1, v0 + 0.4), (um, v0 + 0.4)).wall(0, u1 - um, flat, 14.2, ao=0.8, **old)
     a, c = (-2.4, v0 + 0.5), (u1 - 0.3, v1 - 0.4)
     r0, r1 = (1.6, vm), (u1 - 4.4, vm)
     for q in ([(*a, 0), (c[0], a[1], 0), (*r1, 1), (*r0, 1)], [(*c, 0), (a[0], c[1], 0), (*r0, 1), (*r1, 1)]):
@@ -325,8 +329,8 @@ def magevney(p):
         for i in range(n):
             s, t = F.L * i / n, F.L * (i + 1) / n
             h = max(F.low(s, 0.0), F.low(t, 0.0))
-            F.blocks([(s, t, h + 0.18, h + 0.56)], 0.03, -0.03, faces="fbt", **trim)
-            F.blocks([(s, t, h + 0.56, h + 0.62)], 0.07, -0.07, faces="fbt", **trim)
+            F.blocks([(s, t, h + 0.18, h + 0.56)], 0.03, -0.03, faces="fbti", **trim)
+            F.blocks([(s, t, h + 0.56, h + 0.62)], 0.07, -0.07, faces="fbti", **trim)
         for i in range(n + 1):
             s = F.L * i / n
             e_ = 0.19 if (i == n) == (q < um - 1) and i in (0, n) else 0.09

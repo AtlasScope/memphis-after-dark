@@ -13,6 +13,7 @@ RED = (128, 74, 64)
 ROOF, EDGE = 42.5, 43.3
 IN_E, OUT_E, IN_W, OUT_W = 5.4, 6.8, -9.2, -10.35
 MIDDLE = (-6.6, 4.6)  # the strip with the common rooms and its white cheeks
+STRIP, BACK = (-5.1, 3.3), 6.35  # its brick part, a little behind the cheeks
 EAST = [(-28.3, -25.0), (-21.5, -18.1), (-13.6, -10.3), MIDDLE, (8.0, 11.6), (14.9, 18.5), (23.1, 26.2)]
 WEST = [(-26.3, -22.8), (-18.7, -15.4), (-11.8, -8.8), (4.3, 7.0), (10.8, 13.8), (18.4, 21.2), (24.9, 28.6)]
 LIFT = (-8.0, 0.6)
@@ -36,6 +37,12 @@ def outline():
 
 
 RING = outline()
+
+
+def raised(m, a, c, o, **kw):
+    """The bays that stand out carry their parapet higher."""
+    a, c = np.asarray(a, float), np.asarray(c, float)
+    m.prism(Polygon([a, c, c - o * 0.35, a - o * 0.35]), EDGE, EDGE + 0.6, **kw)
 
 
 def build(m, f):
@@ -65,11 +72,13 @@ def build(m, f):
                 rails(f, a, c, [FIRST + STOREY * k - 0.12 for k in range(1, FLOORS + 1)], 0.24, 0.05, ends=False, **kw)
         else:
             wall(m, a, c, FIRST, top, **kw)
-        wall(m, a, c, top, EDGE + (0.6 if proud else 0.0), **kw)
+        wall(m, a, c, top, EDGE, **kw)
         if proud:
-            inside = [np.asarray(a) - o * 0.35, np.asarray(c) - o * 0.35]
-            wall(m, inside[1], inside[0], ROOF, EDGE + 0.6, **kw)
-    roof(m, RING, ROOF, EDGE - ROOF, 0.3, color=MEMBRANE, wall_color=WHITE)
+            raised(m, a, c, o, **kw)
+    # In the middle of the east front the roof's edge steps back with the brick strip.
+    k = next(i for i, p in enumerate(RING) if p == (OUT_E, MIDDLE[0])) + 1
+    s0, s1 = STRIP
+    roof(m, RING[:k] + [(OUT_E, s0), (BACK, s0), (BACK, s1), (OUT_E, s1)] + RING[k:], ROOF, EDGE - ROOF, 0.3, color=MEMBRANE, wall_color=WHITE)
     # Lift and water-tank house, with two rows of ventilators.
     pent = rect(OUT_W + 0.02, LIFT[0], 2.75, LIFT[1])
     for i in range(4):
@@ -79,7 +88,7 @@ def build(m, f):
         for k in range(5):
             f.lathe([(0.3, 0), (0.3, 0.7), (0.48, 0.75), (0.48, 0.95), (0, 1.05)], center=up((u, -6.4 + 1.2 * k), 48.3), sides=8, color=(150, 152, 150), mat=METAL)
     # The drive-in porch: a dark hipped roof on brick piers.
-    slab(m, rect(6.8, -4.9, 16.2, 2.8), 4.1, 4.5, color=WHITE, mat=PAINT)
+    slab(m, rect(6.8, -5.2, 16.5, 3.1), 4.1, 4.5, bottom=True, color=WHITE, mat=PAINT)
     lo, hi = rect(6.8, -5.2, 16.5, 3.1), rect(9.2, -1.4, 13.2, -0.7)
     v = [up(p, 4.5) for p in ccw(lo)] + [up(p, 5.5) for p in ccw(hi)]
     m.flat(v, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], color=(112, 96, 104), mat=MATTE)
@@ -92,15 +101,15 @@ def build(m, f):
 def middle(m, f, top):
     white, brick = dict(color=WHITE, mat=PAINT), dict(color=PINK, mat=BRICK)
     lo, hi, u = MIDDLE[0], MIDDLE[1], OUT_E
-    s0, s1 = lo + 1.5, hi - 1.3
+    (s0, s1), back = STRIP, BACK
     for a, c in ((lo, s0), (s1, hi)):
-        wall(m, (u, a), (u, c), FOOT, EDGE + 0.6, **white)
+        wall(m, (u, a), (u, c), FOOT, EDGE, **white)
+        raised(m, (u, a), (u, c), np.array([1.0, 0.0]), **white)
     wall(m, (u, s0), (u, s1), FOOT, 3.0, color=RED, mat=BRICK)
-    back = u - 0.45
-    wall(m, (back, s0), (back, s1), 3.0, EDGE + 0.1, **brick)
+    wall(m, (back, s0), (back, s1), 3.0, EDGE, **brick)
     for v, d in ((s0, 1), (s1, -1)):
         a, c = ((u, v), (back, v)) if d > 0 else ((back, v), (u, v))
-        wall(m, a, c, 3.0, EDGE + 0.6, ao=0.8, **white)
+        wall(m, a, c, 3.0, EDGE, ao=0.8, **white)
     lounge = m.glazing(4.9, 4.4, 4.3, 3.6, recess=0.4, mull=(1.44, 1.8), bar=0.07, frame=(214, 208, 200), use=FLATS, level=0.009, blinds=0.1)
     for y in (16.8, 22.6, 28.4, 34.2):
         blk(m, back, u + 0.12, -4.3, 0.9, y - 0.3, y + 4.7, skip="we", **white)

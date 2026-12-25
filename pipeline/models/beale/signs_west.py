@@ -102,6 +102,7 @@ def handles(F, xs, y, d, gas="red", deep=0.5):
 
 def blues_city(fr, key):
     g = Sign(key, "blues-city-cafe")
+    g.wall = 1.8  # and here it glows
     w, h, low, top = 1.9, 4.3, 0.6, 2.55
     c = w / 2
     s, gap, faces = hung(g, fr, key, w, h, thick=0.32, board=rect(0, low, w, top), color=(30, 42, 40), edge=(30, 34, 34))
@@ -471,6 +472,7 @@ def drum(fr, key="rumboogie_drum"):
 def bb_king(fr, key):
     """The tall one at the corner: crown, two letters, a bent banner, and the outline of a guitar round its lower half."""
     g = Sign(key, "bb-kings")
+    g.wall = 0.35  # the brick beside it stays dark in every photograph
     W, h = 2.6, 6.0
     c = W / 2
     pylon = rect(c - 0.5, 1.9, c + 0.5, 5.2)

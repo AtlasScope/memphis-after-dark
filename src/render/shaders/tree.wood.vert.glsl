@@ -8,8 +8,13 @@ out vec3 vWorld;
 out vec3 vSideways, vToward;
 out vec4 vStem;       // across -1..1, along in metres, radius, height
 out float vOpen;
+out float vFoot;      // height above the lowest line of the trunk, as the eye sees it; 9 further up
 flat out vec4 vBase;  // colour of the bark; fade
-flat out float vTurn; // where the bark pattern starts
+flat out vec3 vTurn;  // where the bark pattern starts; radius of the trunk above its flare; depth of the furrows
+/** Radius of the trunk of each model at breast height, and how rough its bark is: magnolias and crepe myrtles are smooth. */
+const vec2 BARK[PATCHES] = vec2[PATCHES](
+  vec2(0.42, 1.0), vec2(0.42, 1.0), vec2(0.34, 0.9), vec2(0.34, 0.9), vec2(0.32, 1.0), vec2(0.32, 1.0), vec2(0.42, 0.9), vec2(0.42, 0.9), vec2(0.13, 1.0),
+  vec2(0.42, 0.8), vec2(0.28, 1.0), vec2(0.30, 0.25), vec2(0.06, 0.15), vec2(0.17, 0.7), vec2(0.13, 0.7), vec2(0.045, 0.4), vec2(0.022, 0.2));
 #endif
 
 void main() {
@@ -31,11 +36,15 @@ void main() {
   vec3 w = blown(t, t.foot + m * (p * scale), flexAt(t, p));
   // A trunk ends where its near side meets the ground as that is drawn. The depth of the ground gives way to what stands
   // on it, so a foot that is too low would show.
-  float sunk = 0.0;
-  if (p.y < 0.01) {
-    w.xz += normalize(uCam - w).xz * r;
-    float g = groundAt(w.xz);
-    if (abs(g - w.y) < 1.2) { sunk = g - w.y; w.y = g; }
+  float sunk = 0.0, above = 9.0;
+  if (w.y < t.foot.y + 1.5) {
+    vec3 down = uCam - w;
+    float flat_ = max(length(down.xz), 0.2);
+    vec2 front = w.xz + down.xz / flat_ * r;
+    float g = groundAt(front);
+    if (abs(g - t.foot.y) > 1.2) g = t.foot.y;
+    if (p.y < 0.01) { sunk = g - w.y; w = vec3(front.x, g, front.y); above = 0.0; }
+    else above = w.y - g + r * max(down.y, 0.0) / flat_;
   }
   vec3 to = uCam - w;
   float d = length(to), px = max(d * uPixel, 1e-5);
@@ -62,12 +71,12 @@ void main() {
   vec3 T, A;
   airTo(w, T, A);
   vec3 base = bark * mix(vec3(1.0), uBark[t.model].a * TWIG, saturate(1.0 - (r - 0.006) / 0.05) * 0.8);
-  vec4 city = cityLight(w.xz);
+  vec4 city = cityLight(w.xz, h, t.H);
   vec3 sky = (skyIrradiance(vec3(0.0, 1.0, 0.0)) + skyIrradiance(normalize(vec3(to.x, 0.1, to.z)))) * 0.5 / PI;
   vec3 e = to - along * dot(to, along), s = uKeyDir - along * dot(uKeyDir, along);
   float sine = length(s);
   float phase = twigPhase(dot(e, s) / max(length(e) * sine, 1e-3)) * sine * 1.12;
-  vec3 lit = base * (keyOn(t, w) * phase * inside.x + sky * 0.85 * inside.y * mix(city.w, 1.0, saturate(h / 60.0)) + lampsOn(city.xyz, h, 0.0)) * shade;
+  vec3 lit = base * (keyOn(t, w) * phase * inside.x + sky * 0.85 * inside.y * city.w + lampsOn(city.xyz, h, 0.0)) * shade;
   lit = mix(lit, sky * SNOW, uSnow * 0.35);
   vCol = vec4(lens(lit * T + A), fade);
 #else
@@ -76,8 +85,9 @@ void main() {
   vToward = to;
   vStem = vec4(side, float(q.w) * 0.002 + sunk, r, h);
   vOpen = shade * inside.y;
+  vFoot = above;
   vBase = vec4(bark * mix(1.0, inside.x, 0.7 - 0.7 * leaves), fade); // leaves throw their shade into the shadow maps
-  vTurn = atan(dot(to, m * vec3(0.0, 0.0, 1.0)), dot(to, m * vec3(1.0, 0.0, 0.0)));
+  vTurn = vec3(atan(dot(to, m * vec3(0.0, 0.0, 1.0)), dot(to, m * vec3(1.0, 0.0, 0.0))), BARK[min(t.model, PATCHES - 1)] * vec2(fat, 1.0));
   w += across * side * r;
 #endif
   gl_Position = toClip(w);

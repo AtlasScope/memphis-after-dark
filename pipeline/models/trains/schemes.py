@@ -35,11 +35,11 @@ def freight(z, y, cap, stencil, back, y2, *more):
 
 
 ROAD = {
-    "UP": [word("UNION PACIFIC", 2.2, 3.32, 0.62), number(-6.1, 2.42, 0.42), number(-10.02, 2.35, 0.26, faces=FRONT)],
-    "BNSF": [word("BNSF", 2.6, 3.28, 0.86), number(-6.1, 2.42, 0.40), number(10.4, 2.3, 0.24, faces=REAR)],
-    "CN": [word("CN", 2.4, 3.05, 1.55), number(-6.1, 2.42, 0.42, color=(236, 236, 230))],
-    "NS": [word("NORFOLK SOUTHERN", 2.0, 3.35, 0.52), number(-6.1, 2.42, 0.36)],
-    "CSX": [word("CSX", 2.4, 3.18, 1.15), number(-6.1, 2.42, 0.42)],
+    "UP": [word("UNION PACIFIC", 1.7, 3.02, 0.58), number(-7.3, 2.52, 0.40), number(-10.02, 2.35, 0.26, faces=FRONT)],
+    "BNSF": [word("BNSF", 2.2, 3.10, 0.86), number(-7.3, 2.62, 0.36), number(10.4, 2.3, 0.24, faces=REAR)],
+    "CN": [word("CN", 2.0, 2.95, 1.45), number(-7.3, 2.45, 0.40, color=(236, 236, 230))],
+    "NS": [word("NORFOLK SOUTHERN", 1.8, 3.05, 0.50), number(-7.3, 2.48, 0.36)],
+    "CSX": [word("CSX", 2.0, 3.0, 1.10), number(-7.3, 2.48, 0.40)],
 }
 SCHEMES = {
     "none": [],
@@ -49,15 +49,15 @@ SCHEMES = {
     "gp38:UP": [word("UNION PACIFIC", 1.4, 2.7, 0.50), number(-4.9, 2.25, 0.34)],
     "gp38:NS": [word("NORFOLK SOUTHERN", 1.6, 2.75, 0.40), number(-4.9, 2.25, 0.34)],
     "gp38:CSX": [word("CSX", 1.8, 2.7, 0.90), number(-4.9, 2.25, 0.34)],
-    "charger": [word("AMTRAK", -4.35, 2.30, 0.30), number(9.3, 3.72, 0.40, 3)],
+    "charger": [word("AMTRAK", -5.15, 2.05, 0.30), number(9.65, 3.55, 0.42, 3)],
     "coach": [word("Amtrak", -10.6, 2.62, 0.34), number(10.9, 2.62, 0.17, 5)],
-    "hopper": freight(-6.6, 3.62, 0.30, 2.80, 6.9, 3.4, painting(1.4, 2.42, 9.2, 2.1, 0.42), painting(-5.4, 3.0, 4.6, 1.3, 0.16)),
-    "hopper2": freight(-6.4, 3.45, 0.32, 2.62, 6.6, 3.3, painting(0.8, 2.35, 8.6, 1.9, 0.36)),
+    "hopper": freight(-6.6, 3.62, 0.30, 2.56, 6.9, 3.4, painting(1.4, 2.42, 9.2, 2.1, 0.42), painting(-5.4, 3.0, 4.6, 1.3, 0.16)),
+    "hopper2": freight(-6.4, 3.45, 0.32, 2.34, 6.6, 3.3, painting(0.8, 2.35, 8.6, 1.9, 0.36)),
     "tank": [name(1, -5.9, 2.95, 0.28), number(-5.9, 2.55, 0.28, 6), word("stencil1", -3.2, 2.62, 0.075), word("stencil2", 5.4, 2.6, 0.07), painting(1.8, 2.2, 5.6, 1.35, 0.14)],
     "gondola": [name(1, -6.2, 2.12, 0.28), number(-6.2, 1.70, 0.28, 6), word("stencil1", -3.9, 1.7, 0.07), painting(1.7, 1.78, 6.6, 1.35, 0.42)],
-    "coal": [name(1, -5.6, 3.02, 0.28), number(-5.6, 2.60, 0.28, 6), word("stencil1", -5.6, 2.1, 0.07), painting(1.4, 2.2, 7.6, 1.8, 0.10)],
-    "boxcar": freight(-5.6, 3.35, 0.34, 2.45, 5.9, 3.2, painting(-4.6, 2.05, 5.8, 1.75, 0.45), painting(4.8, 2.05, 5.6, 1.75, 0.5)),
-    "hicube": freight(-6.9, 3.85, 0.36, 2.95, 7.2, 3.6, painting(-6.0, 2.2, 5.8, 1.9, 0.45), painting(6.0, 2.2, 6.0, 1.9, 0.5)),
+    "coal": [name(1, -5.6, 3.02, 0.28), number(-5.6, 2.60, 0.28, 6), word("stencil1", -5.6, 2.0, 0.07), painting(1.4, 2.2, 7.6, 1.8, 0.10)],
+    "boxcar": freight(-5.6, 3.35, 0.34, 2.26, 5.9, 3.2, painting(-4.6, 2.05, 5.8, 1.75, 0.45), painting(4.8, 2.05, 5.6, 1.75, 0.5)),
+    "hicube": freight(-6.9, 3.85, 0.36, 2.74, 7.2, 3.6, painting(-6.0, 2.2, 5.8, 1.9, 0.45), painting(6.0, 2.2, 6.0, 1.9, 0.5)),
     "autorack": [name(1, -12.95, 4.55, 0.24, room=1.3), number(-12.95, 4.15, 0.20, 6), painting(-4.2, 2.45, 9.6, 2.5, 0.24), painting(6.2, 2.45, 9.6, 2.5, 0.26)],
     "lumber": [name(1, 0.0, 4.36, 0.2), number(-10.9, 0.95, 0.12, 6)],
     "coil": [name(1, -5.6, 1.18, 0.24), number(5.2, 1.18, 0.24, 6), painting(2.6, 2.1, 4.6, 1.2, 0.2)],
@@ -68,9 +68,9 @@ SCHEMES = {
     "top53": [name(2, 0.0, 5.05, 0.92, room=9.0), number(-6.9, 5.86, 0.17, 6)],
     "top40": [name(2, 0.0, 4.80, 0.92, room=8.0), number(-5.05, 5.72, 0.15, 6)],
     # Trolleys
-    "w2": [word("MAIN STREET TROLLEY", 4.9, 1.18, 0.21), word("MEMPHIS, TENNESSEE", 4.9, 1.47, 0.085), number(1.55, 1.10, 0.23, 3, face="roman"), number(-0.42, 1.06, 0.20, 3, FRONT | REAR, "roman"), word("MATA", 0.42, 1.06, 0.12, FRONT | REAR)],
-    "gomaco": [number(-4.9, 1.42, 0.19, 3, face="roman", wide=1.35), number(5.4, 1.42, 0.19, 3, face="roman", wide=1.35), number(0.0, 1.52, 0.22, 3, FRONT | REAR, "roman", wide=1.5)],
-    "birney": [word("MAIN STREET TROLLEY", 0.0, 1.30, 0.17), word("MEMPHIS, TENNESSEE", 0.0, 2.635, 0.105), number(-2.9, 2.635, 0.13, 4, face="roman"), number(2.9, 2.635, 0.13, 4, face="roman"), word("MATA", 0.40, 0.98, 0.12, FRONT | REAR)],
+    "w2": [word("MAIN STREET TROLLEY", 3.84, 1.16, 0.185), word("MEMPHIS, TENNESSEE", 3.84, 1.45, 0.080), number(0.92, 1.12, 0.23, 3, face="roman"), number(0.06, 0.82, 0.155, 3, FRONT, "roman"), number(-0.06, 0.82, 0.155, 3, REAR, "roman"), word("MATA", -0.50, 0.82, 0.095, FRONT), word("MATA", 0.50, 0.82, 0.095, REAR)],
+    "gomaco": [number(-4.85, 1.42, 0.17, 3, face="roman", wide=1.35), number(4.85, 1.42, 0.17, 3, face="roman", wide=1.35), number(-0.27, 1.42, 0.18, 3, FRONT, "roman", wide=1.5), number(0.27, 1.42, 0.18, 3, REAR, "roman", wide=1.5)],
+    "birney": [word("MAIN STREET TROLLEY", 0.0, 1.30, 0.17), word("MEMPHIS, TENNESSEE", 0.0, 2.635, 0.105), number(-2.3, 2.635, 0.13, 4, face="roman"), number(2.3, 2.635, 0.13, 4, face="roman"), word("MATA", -0.38, 0.84, 0.085, FRONT), word("MATA", 0.38, 0.84, 0.085, REAR)],
 }
 for low in (53, 40):
     SCHEMES[f"well_{low}"] = SCHEMES["well"] + SCHEMES[f"box{low}"]

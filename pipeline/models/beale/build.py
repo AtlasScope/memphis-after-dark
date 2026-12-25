@@ -44,6 +44,14 @@ def age(b):
             c[k, :3] = np.clip((v * 0.88 + m * 0.12) * 0.86, 0, 255)
 
 
+def above_lamps(b):
+    """Street lamps hang seven metres high and shine down, so nothing of theirs falls on a roof. The shader only knows how
+    high a part stands over its ground: the ground under everything that lies above the lamps is put lower."""
+    for p, n, g in zip(b.p, b.n, b.g):
+        up = (g[:, 3] > 0) & (n[:, 1] > 0.6) & (p[:, 1] - (g[:, 3] / 2 - 32.5) > 7.4)
+        g[up, 3] = np.maximum(g[up, 3] - 28, 1)
+
+
 def build(only=()):
     floor = paving()
     blocks = []
@@ -56,8 +64,9 @@ def build(only=()):
             print(m)
             importlib.import_module(m).build(b)
         if b.m.count:
-            age(b.m)
-            age(b.f)
+            for part in (b.m, b.f):
+                age(part)
+                above_lamps(part)
             reach = max(float(np.abs(p[:, [0, 2]]).max()) for g in (b.m, b.f) for p in g.p)
             assert reach < 330, f"{name}: something stands {reach:.0f} m from its block"
             blocks.append(b)

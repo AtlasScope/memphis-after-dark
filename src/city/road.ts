@@ -133,6 +133,9 @@ export function roadClock(ms: number): { day: RoadDay; hour: number } {
   const index = Math.floor(w / DAY)
   return { day: roadDay(index), hour: (w - index * DAY) / HOUR }
 }
+/** Seconds by which local time is behind universal time. */
+export const roadZone = (ms: number): number => -offsetAt(ms) / 1000
+
 /** The moment a local day reaches an hour; hours may lie outside 0 to 24. */
 export function roadMoment(index: number, hour: number): number {
   const w = index * DAY + hour * HOUR
@@ -583,10 +586,10 @@ export function school(ms: number): number {
 // ---- parked cars ------------------------------------------------------------------------------------------------
 
 /** What the people do who park there. */
-export type ParkingUse = 'office' | 'home' | 'visit' | 'medical' | 'shop' | 'hotel' | 'arena' | 'hub'
+export type ParkingUse = 'office' | 'home' | 'visit' | 'medical' | 'shop' | 'hotel' | 'arena' | 'hub' | 'church' | 'school' | 'works'
 type Row = readonly number[]
 /** Percent of the busiest hour, from midnight in steps of two hours: weekdays, then weekends. After Shared Parking, Urban Land Institute, 2020. */
-const PARKED: Record<Exclude<ParkingUse, 'arena' | 'hub'>, readonly [Row, Row]> = {
+const PARKED: Record<Exclude<ParkingUse, 'arena' | 'hub' | 'church' | 'school' | 'works'>, readonly [Row, Row]> = {
   office: [
     [2, 2, 2, 4, 52, 100, 88, 94, 84, 28, 7, 3, 2],
     [1, 1, 1, 2, 10, 15, 15, 12, 8, 4, 2, 1, 1],
@@ -638,6 +641,19 @@ export function parked(use: ParkingUse, ms: number, l: Readonly<Levers> = L0): n
       return Math.max(night, early)
     }
     return clamp(0.08 + 0.9 * Math.max(at(hour, day), at(hour + 24, roadDay(day.index - 1))))
+  }
+  if (use === 'church') {
+    // Two services on Sunday, Bible study on Wednesday evening, midnight mass
+    const sunday = day.weekday === 0 ? Math.max(ease((hour - 8) / 1) * (1 - ease((hour - 9.4) / 0.6)) * 0.7, ease((hour - 9.9) / 1.1) * (1 - ease((hour - 12.1) / 0.9))) : 0
+    const evening = (day.weekday === 3 ? 0.35 : 0) + (day.month === 12 && day.date === 24 ? 0.9 : 0)
+    return clamp(0.04 + 0.9 * Math.max(sunday, evening * ease((hour - 17.4) / 0.9) * (1 - ease((hour - 19.6) / 1.1))))
+  }
+  if (use === 'school') return clamp(0.03 + (day.school ? 0.8 * ease((hour - 6.3) / 1.6) * (1 - ease((hour - 14.9) / 2.2)) : 0))
+  if (use === 'works') {
+    // Three shifts, the first the largest; half of it on Saturday
+    const early = day.weekday === 0 || day.holiday ? 0.12 : day.weekday === 6 ? 0.45 : 1
+    const first = ease((hour - 5.2) / 1.7) * (1 - ease((hour - 14.4) / 2))
+    return clamp((0.1 + 0.26 * (1 - first) + 0.68 * first) * Math.max(early, 0.35))
   }
   // A day runs from four to four, so that Saturday's guests are still Saturday's at two in the morning.
   const d = hour < 4 ? roadDay(day.index - 1) : day

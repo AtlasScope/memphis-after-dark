@@ -16,7 +16,7 @@ from rasterio.windows import from_bounds
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely import affinity, ops
 
-from air_places import MORE_STANDS, painted
+from air_places import MORE_LINES, MORE_STANDS, RESIDENTS, painted
 from air_traffic import Columns, packed
 from common import GAUGE_ZERO, OUT, RAW
 from mesh_format import lettering
@@ -268,6 +268,7 @@ def layout(j):
         chevrons(paint, p.difference(taxi), *ends[near])
 
     lines = [shapely.LineString([painted(q) for q in flat(l["p"])]) for l in j["lines"] if len(l["p"]) >= 4]
+    lines += [shapely.LineString(l) for l in MORE_LINES]
     on = [l for l in lines]
     for l in on:
         smooth = shapely.LineString(rounded(np.asarray(l.simplify(0.06).coords))).simplify(0.03).difference(runs.buffer(-14))
@@ -377,10 +378,15 @@ def build():
     pts5 = np.concatenate([q5(l["p"]) for l in found if l])
     c.add(np.diff(pts5[:, 0], prepend=0))
     c.add(np.diff(pts5[:, 1], prepend=0))
+    # The page mirrors the floodlights in the paint of parked aircraft.
+    masts = np.array([m[:3] for m in j["ramp_masts"]["items"]], float)
+    c.add(np.diff(np.round((masts[:, 0] - box[0]) * 5).astype(int), prepend=0))
+    c.add(np.diff(np.round((masts[:, 1] - box[1]) * 5).astype(int), prepend=0))
+    c.add(np.round(masts[:, 2]).astype(int))
     head = dict(box=[float(v) for v in box], cell=CELL, grid=[z.shape[1], z.shape[0]], surfaces=surfaces, lines=len(paint.lines), points=len(pts), shapes=[len(cols), len(v), len(t)], lights=groups,
                 runways=[[[e["name"] for e in r["ends"]], [round(float(q), 2) for e in r["ends"] for q in (e["e"], e["n"])]] for r in j["runways"]], hub=HUB,
                 stands=[[round(e, 1), round(n, 1), round(hdg, 1), LONG.get(size, 50), SPAN.get(size, 45)] for _, _, e, n, hdg, size in j["stands"]["items"]], cones=j["wind_cones"],
-                beacon=j["rotating_beacon"]["pos"], ways=len(pts5))
+                beacon=j["rotating_beacon"]["pos"], ways=len(pts5), masts=len(masts), residents=RESIDENTS)
     data = packed(head, c)
     (OUT / "air" / "airfield.bin").write_bytes(data)
     print(f"airfield.bin: {len(data)} bytes, grid {z.shape}, {surfaces}, {len(paint.lines)} lines with {len(pts)} points, {len(cols)} shapes with {len(t)} triangles, {len(stops)} holding positions, {sum(n for _, n in groups)} lights")

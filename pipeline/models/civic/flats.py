@@ -42,7 +42,10 @@ def harborside(m, f):
         wall(m, a, c, F1 + 9.15, F1 + 12.0, part=top, cols=k, rows=1, **TOP)
         wall(m, a, c, F1 + 12.0, H, **TOP)
         # Brick frames round the pale fields; the shadow line under the light top floor.
-        ribs(m, a, c, [i * w for i in range(k + 1) if "B" in (order[(i - 1) % len(order)], order[i % len(order)])], G - 0.5, F1 + 9.15, deep, 0.22, **BRICK_)
+        for i in range(k + 1):
+            if "B" in (order[(i - 1) % len(order)], order[i % len(order)]):
+                span = G - 0.5, F1 + 9.15
+                ribs(m, a, c, [i * w], *span, deep, 0.22, free=span if i in (0, k) else None, **BRICK_)
         rails(m, a, c, [F1 + 9.1], 0.24, 0.26, **BRICK_)
         rails(f, a, c, [H - 0.24], 0.24, 0.16, color=(168, 170, 170), mat=METAL)
 
@@ -158,7 +161,7 @@ def uptown_flats(m, f):
             wall(m, a, c, g - 3.0, g + 0.75, **base)
             wall(m, a, c, g + 0.75, g + 9.9, part=pair_, cols=k, rows=3, **siding)
             wall(m, a, c, g + 9.9, h + 0.2, **trim)
-            rails(f, a, c, [h - 0.1], 0.35, 0.22, **trim)
+            rails(f, a, c, [h - 0.1], 0.35, 0.22, free=True, **trim)
             rails(f, a, c, [g + 3.75, g + 6.8], 0.22, 0.05, **trim)
             if n > 20:
                 w = n / k
@@ -170,6 +173,7 @@ def uptown_flats(m, f):
                         kw = dict(part=pair_, cols=2, rows=3) if cols else {}
                         wall(m, p0, p1, g + 0.75, g + 9.9, **kw, color=(172, 116, 98) if j % 12 == 2 else (200, 198, 188), mat=BRICK if j % 12 == 2 else WOOD)
                         wall(m, p0, p1, g + 9.9, h + 0.7, **trim)
+                    wall(m, q[3], q[0], h - 0.35, h + 0.7, **trim)
                     lid(m, ccw(q), h + 0.7, color=(214, 212, 204), mat=MATTE)
         lid(m, r, h - 0.35, color=MEMBRANE, mat=MATTE, ao=0.92)
         for p, q in zip(np.asarray(r), np.roll(np.asarray(r), -1, 0)):

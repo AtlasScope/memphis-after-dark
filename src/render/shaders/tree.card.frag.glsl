@@ -35,13 +35,13 @@ void main() {
     float nl = dot(n, vL.xyz);
     // In summer flowers stand in plumes at the end of a spray; before the leaves they line the bare twigs.
     float along = 1.0 - fract(vUv.y * 4.0), flower = max(vThrough.w, vFlower.a * smoothstep(0.50, 0.64, along + (x.w - 0.5) * 0.3));
-    vec3 base = mix(mix(vLeaf.rgb * mix(0.62, 1.30, x.z), vFlower.rgb * mix(0.75, 1.1, x.z), flower), SNOW, uSnow * 0.5 * saturate(n.y));
+    vec3 base = mix(mix(vLeaf.rgb * mix(0.62, 1.30, x.z) * mix(0.78, 1.22, x.w), vFlower.rgb * mix(0.75, 1.1, x.z), flower), SNOW, uSnow * 0.5 * saturate(n.y));
     // Leaves shade each other: a crown in the sun is darker than a lawn, although a single leaf is not.
     float direct = mix(max(nl, 0.0), saturate(nl * 0.5 + 0.5) * 0.75, 0.4) * mix(0.50, 1.20, x.z);
     // Each leaf hangs its own way. The texture shows that until leaves are finer than a pixel; then the grain takes over.
     float own = mix(1.0, 0.45 + 1.1 * grain.y, smoothstep(1.0, 3.0, grain.z));
     vec3 e = vSun * direct * own + vE * mix(0.55, 1.1, x.z) * mix(1.0, own, 0.4);
-    vec3 green = base * e + base * mix(GLOW, vec3(1.0), flower) * vSun * pow(saturate(-vL.z), 2.0) * 0.5 * own;
+    vec3 green = base * e + base * mix(GLOW * sheer(vLeaf.rgb), vec3(1.0), flower) * vSun * pow(saturate(-vL.z), 2.0) * 0.5 * own;
     vec3 hv = normalize(vL.xyz + vec3(0.0, 0.0, 1.0));
     green += vSun * vN.w * pow(max(dot(n, hv), 0.0), 26.0) * 0.9;
     lit = mix(lit, green, saturate(L / share));

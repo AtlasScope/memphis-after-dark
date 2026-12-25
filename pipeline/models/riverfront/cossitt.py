@@ -60,13 +60,14 @@ def hall(b, fine):
     patterned(b, (EDGE - 0.5, NORTH), (5.2, NORTH), BASE, TOP - 0.5)
     patterned(b, (-2.8, SOUTH), (EDGE - 0.5, SOUTH), BASE, TOP - 0.5)
     patterned(b, (5.2, NORTH), (5.2, 9.6), 0.0, TOP - 0.5)
+    patterned(b, (5.2, 9.6), (0.0, 9.6), 0.0, TOP - 0.5)
     patterned(b, (-2.8, -10.9), (-2.8, SOUTH), 0.0, TOP - 0.5)
     for v in (NORTH, SOUTH):
         b.box((EDGE - 0.24, (BASE + TOP) / 2 - 0.2, -v + (0.05 if v > 0 else -0.05)), (0.5, TOP - BASE - 0.5, 0.18), **paint)
     # Ground floor, from the south: stone, glass, stone, the doors, glass.
     w = 23.4
     stone = dict(color=(120, 82, 66), mat=STONE)
-    cuts = [(SOUTH, -18.5, 0), (-18.5, -14.6, 1), (-14.6, -9.7, 0), (-9.7, -7.0, 1), (-7.0, -3.2, 2), (-3.2, NORTH - 2.2, 1)]
+    cuts = [(SOUTH + 0.4, -18.5, 0), (-18.5, -14.6, 1), (-14.6, -9.7, 0), (-9.7, -7.0, 1), (-7.0, -3.2, 2), (-3.2, NORTH - 2.2, 1)]
     for a, c, kind in cuts:
         if kind == 1:
             face(b, (w, a), (w, c), -0.1, BASE, part=foot, rows=1, color=(70, 72, 74), mat=PAINT)
@@ -94,12 +95,12 @@ def hall(b, fine):
     b.box((21.4, BASE + 0.05, -NORTH - 0.9), (5.4, 0.14, 1.6), color=(150, 146, 138), mat=CONCRETE)
     b.box((21.4, BASE + 0.62, -NORTH - 1.7), (5.4, 1.35, 0.1), **dark)
     b.box((24.1, BASE + 0.62, -NORTH - 0.9), (0.1, 1.35, 1.6), **dark)
-    for v, turn in ((NORTH + 1.75, -1), (NORTH + 1.65, 1)):
+    for v, turn in ((NORTH + 1.75, 1), (NORTH + 1.65, -1)):
         p, q = (18.7, v), (14.9, v)
         quad(b, [up(p, BASE - 0.05), up(q, 2.5), up(q, 2.75), up(p, BASE + 1.3)][::turn], **dark)
     quad(b, [up((14.9, NORTH), 2.5), up((14.9, NORTH + 1.7), 2.5), up((18.7, NORTH + 1.7), BASE + 0.1), up((18.7, NORTH), BASE + 0.1)][::-1], color=(150, 146, 138), mat=CONCRETE)
     # Wall of the lane, two and a half metres above the terrace.
-    face(b, (6.0, NORTH + 2.2), (27.0, NORTH + 2.2), -1.0, 2.5, color=(168, 162, 150), mat=CONCRETE, ao=0.7)
+    b.box((16.5, 0.75, -NORTH - 2.35), (21.0, 3.5, 0.3), color=(168, 162, 150), mat=CONCRETE, ao=0.8)
     railing(fine, [(27.0, NORTH + 2.3, 2.5), (6.0, NORTH + 2.3, 2.5)], h=1.0, post=2.2, kind="bars", color=(64, 66, 66))
 
 

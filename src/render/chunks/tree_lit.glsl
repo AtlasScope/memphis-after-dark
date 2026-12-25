@@ -8,6 +8,8 @@ const vec3 TWIG = vec3(0.76, 0.60, 0.50);             // young wood is darker an
 const vec3 SNOW = vec3(0.74, 0.76, 0.80);
 const vec3 MISTLETOE = vec3(0.058, 0.077, 0.021);          // olive, paler than any holly
 const vec3 GLOW = vec3(1.12, 1.25, 0.42);             // what passes through a leaf, against what it reflects
+/** Thin leaves let the sun through, the thick ones of evergreens hardly. */
+float sheer(vec3 leaf) { return mix(0.15, 1.0, smoothstep(0.06, 0.105, leaf.g)); }
 const vec3 HANDED = 0.09 * vec3(1.0, 1.12, 0.6);      // sunlight that leaves pass on to each other, on the shady side
 vec3 lampsOn(vec3 city, float h, float up) {
   float facing = mix(0.58, 1.0, saturate(up)) * mix(1.0, 0.35, saturate(-up));
@@ -32,7 +34,7 @@ vec3 grains(vec2 at, float seed) {
  */
 float layered(float a, vec3 grain) {
   float t = mix(0.5, 0.06 + 0.92 * grain.x, smoothstep(-0.5, 0.8, grain.z));
-  return clamp((min(a, 0.97) - t) * 4.0 + 0.5, 0.0, 1.0);
+  return clamp((min(a, 0.97) - t) * 2.5 + 0.5, 0.0, 1.0);
 }
 #endif
 /** A round twig thinner than a pixel, averaged over the side that shows; c is the cosine between eye and light. */

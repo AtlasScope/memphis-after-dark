@@ -4,7 +4,11 @@ uniform float uFirst;
 in vec2 vUv;
 out vec4 outColor;
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-vec3 s(float x, float y) { return min(texture(tSrc, vUv + vec2(x, y) * uTexel).rgb, vec3(600.0)); }
+/** A pixel without a valid number counts as black here: otherwise it would spread over half the picture. */
+vec3 s(float x, float y) {
+  vec3 c = texture(tSrc, vUv + vec2(x, y) * uTexel).rgb;
+  return mix(vec3(0.0), min(c, vec3(600.0)), greaterThanEqual(c, vec3(0.0)));
+}
 void main() {
   // 13-tap downsample (Jimenez). The first level is weighted by inverse luminance to tame fireflies.
   vec3 a = s(-2., 2.), b = s(0., 2.), c = s(2., 2.), d = s(-2., 0.), e = s(0., 0.), f = s(2., 0.);

@@ -6,7 +6,7 @@ the pavement past the roof. Bays were counted on the aerial (11 by 5, six lights
 """
 from kit import *
 
-FIN = (206, 206, 200)
+FIN = (214, 215, 212)
 SPANDREL = (142, 134, 126)
 PIER = (96, 90, 84)
 SHADE = (112, 106, 100)
@@ -35,9 +35,9 @@ def side_of(m, f, a, c, bays, pitch, part, fine=True):
     for r in range(ROWS + 1):
         lo = FOOT_OF_FINS + 0.3 if r == 0 else SILL + STOREY * (r - 1) + OPEN + 0.12
         hi = PARAPET if r == ROWS else SILL + STOREY * r - 0.1
-        rails(m, a, c, [lo], hi - lo, 0.16, ends=False, **grey)
+        rails(m, a, c, [lo], hi - lo, 0.16, **grey)
         rails(f, a, c, [hi - 0.03], 0.09, 0.22, ends=False, color=(60, 57, 54), mat=METAL)
-    ribs(m, a, c, piers, FOOT, PARAPET + 0.55, 0.74, 0.86, back=0.1, color=PIER, mat=CONCRETE)
+    ribs(m, a, c, piers, FOOT, PARAPET + 0.55, 0.74, 0.86, back=0.1, free=(FOOT, FOOT_OF_FINS + 0.3), color=PIER, mat=CONCRETE)
     step = pitch / 6
     at = [p + step * j for p in piers[:-1] for j in range(1, 6)] + [first / 2, n - first / 2]
     ribs(m, a, c, at, FOOT_OF_FINS, PARAPET + 0.28, 0.17, 0.52, foot=True, color=FIN, mat=CONCRETE)
@@ -56,6 +56,8 @@ def side_of(m, f, a, c, bays, pitch, part, fine=True):
             for i, sign in ((-1, -1), (1, 1)):
                 q0, q1 = P(s + 0.21 * i, 0.1), P(s + 0.21 * i, 0.64)
                 wall(f, *((q1, q0) if sign > 0 else (q0, q1)), lo + 0.2, hi - 0.2, color=FIN, mat=CONCRETE)
+                q0, q1 = P(s + 0.125 * i, 0.54), P(s + 0.125 * i, 0.64)
+                wall(f, *((q0, q1) if sign > 0 else (q1, q0)), lo + 0.26, hi - 0.26, color=FIN, mat=CONCRETE, ao=0.75)
 
 
 def build(m, f):

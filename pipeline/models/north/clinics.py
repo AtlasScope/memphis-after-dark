@@ -160,7 +160,7 @@ def office_tower(S, F, ground):
     t = {"font": "bitter", "weight": 700, "depth": 0.18, "side": (120, 24, 30), "color": (214, 38, 44), "mat": LAMP, "light": 0.10, "prog": WITH_LAMPS}
     west = (-F.v[0], 0, F.v[1])
     b.text("St. Jude Children’s Research Hospital", F.at(box[0], 4.0, y(72.0)), right=west, cap=1.55, **t)
-    S.place("sj-office-tower", "Clinical Office Building, St. Jude", "Fifteen storeys of offices for the people who run the clinics, built together with the outpatient tower beside it.", F.rect(*pod), ground, y(78))
+    S.place("sj-office-tower", "Clinical Office Building, St. Jude", "Fifteen stories of offices for the people who run the clinics, built together with the outpatient tower beside it.", F.rect(*pod), ground, y(78))
 
 
 def slab_edge(b, ring, y0, y1, color=(206, 200, 192)):
@@ -204,7 +204,7 @@ def clinic_tower(S, F, ground):
     right = (F.u[0] * k - F.v[0] * k, 0, -(F.u[1] * k - F.v[1] * k))
     at = F.at(box[0] + 0.35 + 6.0 * (1 - k) - 0.35, box[1] + 0.35 + 6.0 * (1 - k) - 0.35, y(64.0))
     plate(b, c, at, right, depth=0.45, side=(120, 24, 30), color=(214, 38, 44), mat=LAMP, light=0.10, prog=WITH_LAMPS)
-    S.place("sj-clinic-tower", "Chili’s Clinical Center, outpatient tower", "Fifteen storeys of clinics, 80 metres tall. The first patients are expected in February 2027.", F.rect(box[0], box[1], pod[2], box[3]), ground, y(80.8))
+    S.place("sj-clinic-tower", "Chili’s Clinical Center, outpatient tower", "Fifteen stories of clinics, about 265 feet tall. The first patients are expected in February 2027.", F.rect(box[0], box[1], pod[2], box[3]), ground, y(80.8))
 
 
 def portal(b, a, c, ground, h, bays, out, stone):

@@ -9,8 +9,8 @@ import { hash01 } from '../core/random'
 import type { Followable } from '../world/World'
 import { placeOf, type Place } from './listener'
 
-/** Milliseconds in which a thing keeps to a straight line, nearly. Aircraft are not listed: they are quick to ask and their pitch must not step. */
-const STEP: Partial<Record<ChannelId, number>> = { river: 4000, rail: 1000, road: 400 }
+/** Milliseconds in which a thing keeps to a straight line, nearly. Aircraft and cars are not listed: they are quick to ask and their pitch must not step. */
+const STEP: Partial<Record<ChannelId, number>> = { river: 4000, rail: 1000 }
 const MEMORY = 400
 
 export class Track implements Followable {
@@ -40,7 +40,8 @@ export class Track implements Followable {
 
   /** The same thing with a memory, if it needs one. */
   static of(f: Followable): Followable {
-    const step = STEP[f.channel]
+    // A trolley stops and starts all the time, and its gong has to come before it moves.
+    const step = f.channel === 'rail' && f.length < 30 ? 250 : STEP[f.channel]
     return step && !(f instanceof Track) ? new Track(f, step) : f
   }
 

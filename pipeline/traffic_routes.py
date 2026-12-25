@@ -6,6 +6,8 @@ ways are drawn between the edges of the area, its small streets and its car park
 counts (iterative proportional fitting). The trips are therefore reconstructed, the totals on the streets are measured.
 """
 import functools
+import hashlib
+import pickle
 
 import numpy as np
 from scipy.sparse import csr_matrix, vstack
@@ -13,6 +15,7 @@ from scipy.sparse.csgraph import dijkstra
 
 import traffic_bridges
 import traffic_flows
+from common import RAW
 from traffic_net import BACK, CLASSES, LEFT, MPH, ON, RIGHT, SIGNAL, STOP, YIELD, net
 
 # The part of the city where every car is simulated from start to end, metres east and north
@@ -21,6 +24,7 @@ MIDDLE = np.array([350.0, -300.0])  # Main Street and Union Avenue, more or less
 LONGEST = 600.0  # seconds a trip may take without traffic
 PLACES = dict(service=1.0, parking_aisle=2.2, driveway=0.8, alley=0.35, residential=0.30, unclassified=0.5, tertiary=0.12, secondary=0.06)
 RNG = np.random.default_rng(38103)
+WORK = RAW / "work" / "traffic_routes.pkl"
 
 
 class Graph:
@@ -240,7 +244,12 @@ def report(G, trips, x, A):
 
 
 def best(G):
-    """Draws, fits, drops what hardly anybody drives and fits again."""
+    """Draws, fits, drops what hardly anybody drives and fits again. Takes a quarter of an hour, so the answer is kept."""
+    key = (G.N.fingerprint(), hashlib.sha256(np.round(G.per, 2).tobytes()).hexdigest()[:12], CORE)
+    if WORK.exists():
+        old = pickle.loads(WORK.read_bytes())
+        if old[0] == key:
+            return old[1]
     trips = draw(G)
     x, A = fit(G, trips)
     report(G, trips, x, A)
@@ -249,6 +258,8 @@ def best(G):
         trips = [trips[i] for i in keep]
         x, A = fit(G, trips)
         report(G, trips, x, A)
+    WORK.parent.mkdir(exist_ok=True)
+    WORK.write_bytes(pickle.dumps((key, (trips, x, A))))
     return trips, x, A
 
 

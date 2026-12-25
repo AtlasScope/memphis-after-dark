@@ -91,7 +91,7 @@ def hopper(name, lod):
         low = [(0.55, 0.46, c - 0.40), (0.55, 0.46, c + 0.40), (-0.55, 0.46, c + 0.40), (-0.55, 0.46, c - 0.40)]
         if lod == 2 and k:
             continue
-        m.flat(top + low, [(1, 0, 4, 5), (2, 1, 5, 6), (3, 2, 6, 7), (0, 3, 7, 4)], part=BODY, mat=PAINT, ao=0.6)
+        m.flat(top + low, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], part=BODY, mat=PAINT, ao=0.6)
         if lod == 0:
             m.box((0, 0.42, c), (1.25, 0.12, 0.95), part=FRAME, mat=IRON)
             m.rod([(-0.9, 0.42, c), (0.9, 0.42, c)], 0.03, slot=FRAME, mat=IRON)
@@ -136,7 +136,7 @@ def smooth_hopper(name, lod):
         c, w = 2.65 * k, 1.2
         hi = [(1.25, 1.02, c - w), (1.25, 1.02, c + w), (-1.25, 1.02, c + w), (-1.25, 1.02, c - w)]
         lo = [(0.5, 0.46, c - 0.35), (0.5, 0.46, c + 0.35), (-0.5, 0.46, c + 0.35), (-0.5, 0.46, c - 0.35)]
-        m.flat(hi + lo, [(1, 0, 4, 5), (2, 1, 5, 6), (3, 2, 6, 7), (0, 3, 7, 4)], part=BODY, mat=PAINT, ao=0.6)
+        m.flat(hi + lo, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], part=BODY, mat=PAINT, ao=0.6)
         if lod == 0:
             m.box((0, 0.42, c), (1.15, 0.12, 0.85), part=FRAME, mat=IRON)
     if lod == 0:
@@ -169,9 +169,13 @@ def tank_car(name, lod):
         m.box((0, c + r + 0.02, 0), (2.05, 0.05, 2.3), color=(112, 110, 104), mat=TREAD)
     if lod == 0:
         for s in (-1, 1):
-            for a in (-1.15, 1.15):
-                m.rod([(s * 1.0, c + r, a), (s * 1.0, c + r + 0.95, a), (s * 1.0, c + r + 0.95, 0.35 * np.sign(a))], 0.018)
-            m.rod([(1.0 * s, c + r + 0.5, 1.15), (-1.0 * s, c + r + 0.5, 1.15 * 1)], 0.014)
+            # Railing around the platform, open where the ladder comes up.
+            y0 = c + r + 0.04
+            for a in (-1, 1):
+                for high, thick in ((0.95, 0.02), (0.50, 0.015)):
+                    m.rod([(s * 1.0, y0 + high, a * 0.36), (s * 1.0, y0 + high, a * 1.13), (0.0, y0 + high, a * 1.13)], thick)
+                for z0 in (0.36, 1.13):
+                    m.rod([(s * 1.0, y0, a * z0), (s * 1.0, y0 + 0.95, a * z0)], 0.02)
             # Ladder bowed around the barrel, handrail along the side.
             pts = [(s * (r + 0.13) * np.cos(t), c + (r + 0.13) * np.sin(t)) for t in np.linspace(-0.42, 1.10, 7)]
             for zz in (-0.24, 0.24):
@@ -192,8 +196,6 @@ def tank_car(name, lod):
         m.cylinder((0, c - r + 0.05, 0), (0, 0.62, 0), 0.20, 12, True, part=FRAME, mat=PAINT)
         m.cylinder((0, 0.62, 0), (0, 0.44, 0), 0.10, 10, True, color=(120, 104, 60), mat=METAL)
         m.handbrake(-0.5, 1.75, 8.36, 1)
-        for a in (-3.4, 3.4):
-            m.lathe([(r + 0.012, -0.03), (r + 0.012, 0.03)], (0, 0, 0), 3) if False else None
     under(m, 18.2, 6.65, 8.55, 1.3)
     return m
 

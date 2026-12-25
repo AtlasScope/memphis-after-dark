@@ -19,8 +19,8 @@ def commonwealth(p):
     w = 1.42
     win = dict(w=w, h=2.16, mull=(w / 3, 1.08), bar=0.04, recess=0.26, frame=frame, use=FLATS, blinds=0.4, lift=0.1)
     # Windows on Madison: a close pair at either end, the rest singly between broad piers.
-    singles = np.linspace(4.55, S.L - 4.55, 14)
-    madison = [1.55, 3.05, *singles, S.L - 3.05, S.L - 1.55]
+    singles = np.linspace(4.62, S.L - 4.62, 14)
+    madison = [1.36, 2.99, *singles, S.L - 2.99, S.L - 1.36]
     fourth = list(np.linspace(2.35, E.L - 2.35, 6))
     for f, C in ((S, madison), (E, fourth)):
         L = f.L
@@ -82,7 +82,7 @@ def commonwealth(p):
     # The small ninth floor with its white quoins.
     nine = rect(-18, -2.2, 17.5, v1 - 0.1)
     for f, cols in zip(p.faces(nine), (10, 3, 10, 3)):
-        f.win(0, f.L, 32.0, 36.4, 1, cols, pair(1.9, 1.8, frame=(222, 218, 208), use=FLATS, blinds=0.5, lift=0.1), **brown)
+        f.win(0, f.L, 32.0, 36.5, 1, cols, pair(1.9, 1.8, frame=(222, 218, 208), use=FLATS, blinds=0.5, lift=0.1), **brown)
         f.blocks([(x, y, k, k + 0.42) for k in np.arange(32.1, 36, 0.84) for x, y in ((0, 0.5), (f.L - 0.5, f.L))], 0.05, 0.0, faces="ft", fine=True, **glaze)
     roof(b, nine, 36.0, 36.5, 0.25, (186, 184, 178), brown, glaze)
     house(b, rect(1.4, 1.0, 5.6, 5.2), 36.0, 41.8, brown, (150, 146, 140), 0.3, coping=glaze)
@@ -159,6 +159,7 @@ def ymca(p):
     LION.press(b, N, P, arch0 - 0.62, 0.0)
     ROSE.press(d, N, [q0 + w * k for k in range(1, 5)], a1 - 0.62, 0.3)
     N.blocks([(q0, q1, y1, y1 + 0.75)], 0.34, 0.0, faces="flrb", **terra)
+    N.blocks([(q0, q1, y1 + 0.75, y1 + 1.5)], 0.33, 0.0, faces="flr", **terra).wall(q0, q1, y1 + 2.3, top, **terra)
     ROSE.press(d, N, N.row(0.95, q0 + 0.4, q1 - 0.4), y1 + 0.38, 0.34, 0.8)
     crest(N, y1 + 0.75, "dentil", 0.42, tall=0.24, step=0.28, wide=0.14, s0=q0, s1=q1, look=terra)
     BRACKET.press(b, N, N.row(0.92, q0 + 0.1, q1 - 0.1), y1 + 0.95, 0.34)
@@ -328,7 +329,7 @@ def omp_gar(p):
     quads(b, [[up((x[0], v0), ns[0]), up((x[1], v0), ns[1]), up((x[1], 0), ns[1]), up((x[0], 0), ns[0])], [up((x[1], v0), 16.0), up((u1, v0), 16.0), up((u1, v1), 16.0), up((x[1], v1), 16.0)],
               [up((x[0], 0), nn[0]), up((x[1], 0), nn[1]), up((x[1], v1), nn[1]), up((x[0], v1), nn[0])]], **deck)
     quads(b, [[up((x[1], 0), 13.0), up((x[0], 0), 14.0), up((x[0], 0), 14.0 + r), up((x[1], 0), 16.0 + r)], [up((x[0], 0), 13.9), up((x[1], 0), 15.9), up((x[1], 0), 16.0 + r), up((x[0], 0), 14.0 + r)],
-              [up((x[1], v1), 13.0), up((x[1], 0), 13.0), up((x[1], 0), 16.0 + r), up((x[1], v1), 16.0 + r)]], **cast)
+              [up((x[1], v1), 13.0), up((x[1], 0), 13.0), up((x[1], 0), 16.0 + r), up((x[1], v1), 16.0 + r)], [up((x[1], 0), 15.9), up((x[1], v1), 15.9), up((x[1], v1), 16.0 + r), up((x[1], 0), 16.0 + r)]], **cast)
     for a, c, h0, h1 in (((u0, v0), (u2, v0), 14.0, 16.0), ((u2, v0), (u1, v0), 16.0, 16.0), ((u1, v0), (u1, v1), 16.0, 16.0), ((u1, v1), (u2, v1), 16.0, 16.0), ((u2, v1), (u0, v1), 13.0, 14.0), ((u0, v1), (u0, v0), 14.0, 14.0)):
         f = p.face(a, c)
         L = f.L
@@ -351,6 +352,7 @@ def omp_gar(p):
     # Footbridge to the tower.
     for f in (p.face((-39.5, -9.0), (u0, -9.0)), p.face((u0, -5.2), (-39.5, -5.2))):
         f.win(0, f.L, 7.6, 10.7, 1, 4, dict(w=f.L / 4 - 0.12, h=1.9, recess=0.04, bar=0.05, frame=(150, 146, 138), use=OFFICE, level=0.1, blinds=0.0, lift=0.2), **cast)
+    p.face((-39.5, -5.2), (-39.5, -9.0)).wall(0, 3.8, 7.6, 10.7, **cast)
     lid(b, rect(-39.5, -9.0, u0, -5.2), 10.7, **deck)
     flatten(b, shapely.Polygon(rect(-39.5, -9.0, u0, -5.2)), lambda q: np.stack([q[:, 0], np.full(len(q), 7.6), -q[:, 1]], 1), -UP, True, **(cast | {"ao": 0.5}))
     for u_ in (-20, -4, 11):
@@ -359,6 +361,7 @@ def omp_gar(p):
             d.beam(up((u_, v), h), up((u_, v), h + 5.5), 0.12, 0.12, up=(1, 0, 0), **metal(150, 152, 154))
             d.box(up((u_, v), h + 5.55), (1.4, 0.12, 0.34), color=(150, 152, 154), mat=METAL)
             d.box(up((u_, v), h + 5.46), (1.2, 0.05, 0.26), color=(255, 240, 214), mat=LAMP, light=5.0, prog=WITH_LAMPS)
+            p.lamp(u_, v, h + 5.4)
     p.place((u0, v0, u1, v1), 19)
 
 
@@ -370,7 +373,7 @@ EARTH = dict(color=from_photo(186, 168, 144), mat=STONE)
 
 def _ribbon(b, line, wide, z0, z1, **look):
     """A flat band along a line on the wall, z0 to z1 in front of it."""
-    g = shapely.LineString(line).buffer(wide / 2, cap_style="flat", join_style="mitre", quad_segs=2).simplify(0.008)
+    g = shapely.geometry.polygon.orient(shapely.LineString(line).buffer(wide / 2, cap_style="flat", join_style="mitre", quad_segs=2).simplify(0.008))
     flatten(b, g, lambda q: np.stack([q[:, 0], q[:, 1], np.full(len(q), z1)], 1), np.array([0, 0, 1.0]), **look)
     for r in [g.exterior, *g.interiors]:
         q = np.asarray(r.coords)

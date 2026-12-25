@@ -3,10 +3,10 @@ import { chopper, leaves, propeller, roar, thunder, whine, wind } from './synth/
 import { mortar, shell } from './synth/bangs'
 import { bass } from './synth/bass'
 import type { Clip } from './synth/core'
-import { bird, cicadas, combs, crickets, geese, katydids, peepers, treefrogs, type Bird } from './synth/creatures'
-import { compressor, engine, streetcar, type EngineName } from './synth/engines'
+import { bird, cicadas, combs, crickets, geese, katydids, pebbles, peepers, toads, treefrogs, type Bird } from './synth/creatures'
+import { bikes, compressor, engine, motorcycle, streetcar, type EngineName } from './synth/engines'
 import { guitar, type GuitarNote, type GuitarTone } from './synth/guitar'
-import { clack, crossingBell, crossingCall, fogSignal, gong, rolling, squeal, steel } from './synth/iron'
+import { clack, crossingBell, crossingCall, fogSignal, gong, hoof, rolling, squeal, steel } from './synth/iron'
 import { brushSwirl, brushTap, hat, hatFoot, kick, rim, shaker } from './synth/kit'
 import { room, type Room } from './synth/rooms'
 import { bell, siren } from './synth/signals'
@@ -37,6 +37,7 @@ export interface Orders {
   clack: { seed: number }
   joint: { seed: number }
   gong: { seed: number }
+  hoof: { seed: number }
   bell: { seed: number }
   horn: { seed: number; brisk: boolean }
   fog: { seed: number }
@@ -63,6 +64,8 @@ const LOOPS = {
   turboprop: [(rate: number) => propeller(rate, true), 16000],
   streetcar: [streetcar, 16000],
   compressor: [compressor, 12000],
+  motorcycle: [motorcycle, 16000],
+  bikes: [bikes, 16000],
   rolling: [rolling, 24000],
   steel: [steel, 16000],
   squeal: [squeal, 16000],
@@ -82,6 +85,8 @@ const LOOPS = {
   treefrogs: [treefrogs, 16000],
   peepers: [peepers, 16000],
   combs: [combs, 16000],
+  toads: [toads, 16000],
+  pebbles: [pebbles, 16000],
   cicadas: [cicadas, 24000],
 } as const
 export type LoopName = keyof typeof LOOPS
@@ -115,6 +120,7 @@ const RECIPES: Recipes = {
   clack: (o) => clack(16000, o.seed),
   joint: (o) => joint(12000, o.seed),
   gong: (o) => gong(24000, o.seed),
+  hoof: (o) => hoof(16000, o.seed),
   bell: () => bell(16000),
   horn: (o) => crossingCall(24000, o.seed, o.brisk),
   fog: () => fogSignal(12000),

@@ -31,7 +31,7 @@ void main() {
   // Fewer cards further away, each a little larger; the last ones shrink to nothing instead of vanishing.
   float share = float(aBlock.w) / total;
   float last = ball ? 1.0 : saturate((float(aBlock.w) - float(place)) / (0.14 * float(aBlock.w)) + step(0.999, share));
-  float len = float((q.y >> 16u) & 255u) / 100.0 * mix(1.0, sqrt(t.scale.x * t.scale.y), 0.55) * (ball ? 1.0 : min(pow(share, -0.46), 2.3) * last) * (needles ? 1.25 : 1.0);
+  float len = float((q.y >> 16u) & 255u) / 100.0 * mix(1.0, sqrt(t.scale.x * t.scale.y), 0.55) * (ball ? 1.0 : min(pow(share, -0.46), 2.3) * last);
   vec4 leaf = foliage(t), bloom = blossom(t);
   float flex = flexAt(t, p);
   vec3 w = blown(t, t.foot + m * (p * scale), flex);
@@ -56,15 +56,15 @@ void main() {
   vec3 nrm = normalize(outward * 0.7 + round * 0.6 + to * 0.25), face = cross(side, axis);
   vec2 inside = ball ? vec2(1.0) : inCrown(w - t.foot, t.H, t.R, leaf.a);
   float dim = mix(inside.y, 0.30 + 0.70 * open, leaf.a), h = max(w.y - t.foot.y, 0.0);
-  vec4 city = cityLight(w.xz);
-  vE = skyIrradiance(nrm) / PI * dim * mix(city.w, 1.0, saturate(h / 60.0)) + lampsOn(city.xyz, h, nrm.y) * mix(0.55, 1.0, dim);
+  vec4 city = cityLight(w.xz, h, t.H);
+  vE = skyIrradiance(nrm) / PI * dim * city.w + lampsOn(city.xyz, h, nrm.y) * mix(0.55, 1.0, dim);
   vSun = keyOn(t, w);
   vE += vSun * HANDED * (0.4 + 0.6 * open) * leaf.a;
   vSun *= inside.x * mix(1.0, smoothstep(0.05, 0.45, open), leaf.a * 0.6);
   vL = vec4(dot(uKeyDir, side), dot(uKeyDir, axis), dot(uKeyDir, face), left);
   vN = vec4(dot(nrm, side), dot(nrm, axis), dot(nrm, face), ball ? 0.0 : uGloss[t.model]);
   vFlower = vec4(bloom.rgb, ball ? 0.0 : smoothstep(0.0, 0.1, bloom.a * smoothstep(0.1, 0.5, open) * 1.1 - hue));
-  vLeaf = vec4(ball ? MISTLETOE : leaf.rgb * mix(0.87, 1.13, hue), ball ? 1.25 : needles ? 2.4 : 0.85);
+  vLeaf = vec4(ball ? MISTLETOE : leaf.rgb * mix(0.87, 1.13, hue), ball ? 1.25 : needles ? 1.3 : 0.85);
   vTwigs = vec4(barkOf(t) * uBark[t.model].a * TWIG, fract(hue * 7.31 + float(place) * 0.618));
   gl_Position = toClip(w);
 }

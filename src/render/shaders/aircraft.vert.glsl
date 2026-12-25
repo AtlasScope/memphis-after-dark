@@ -4,8 +4,9 @@
 uniform int _gl_DrawID;
 #endif
 precision highp usampler2D;
-// Six texels for each copy: place and heading; pitch, roll, scale, bend of the wings; gear, flaps, spoilers, reversers;
-// cargo door, angle of what turns, paint, seed; cabin, logo lamps, how blurred the propellers are, model; ground, fade.
+// Seven texels for each copy: place and heading; pitch, roll, scale, bend of the wings; gear, flaps, spoilers, reversers;
+// cargo door, angle of what turns, paint, seed; cabin, logo lamps, how blurred the propellers are, model; ground, fade;
+// four floodlight masts around it, each packed into one number.
 uniform highp sampler2D batchingTexture;
 uniform highp usampler2D batchingIdTexture;
 // One row for each model: sizes, fin, then three texels for each moving part (kind and driver, pivot, axis).
@@ -24,6 +25,7 @@ flat out ivec4 vKind;  // material, painted part, word, moving part
 flat out vec4 vLook;   // paint, seed, cabin, logo lamps
 flat out vec4 vState;  // cargo door, blur, angle, ground height
 flat out vec4 vTurn;   // cosine and sine of the heading, model, fade
+flat out vec4 vMastE, vMastS; // east and south of the four masts
 #endif
 
 vec3 about(vec3 p, vec3 axis, float a) {
@@ -33,7 +35,7 @@ vec3 about(vec3 p, vec3 axis, float a) {
 
 void main() {
   int id = int(texelFetch(batchingIdTexture, ivec2(gl_DrawID & 63, gl_DrawID >> 6), 0).r);
-  ivec2 at = ivec2((id & 31) * 6, id >> 5);
+  ivec2 at = ivec2((id & 31) * 7, id >> 5);
   vec4 place = texelFetch(batchingTexture, at, 0), pose = texelFetch(batchingTexture, at + ivec2(1, 0), 0);
   vec4 state = texelFetch(batchingTexture, at + ivec2(2, 0), 0), more = texelFetch(batchingTexture, at + ivec2(3, 0), 0);
   vec4 lit = texelFetch(batchingTexture, at + ivec2(4, 0), 0), last = texelFetch(batchingTexture, at + ivec2(5, 0), 0);
@@ -91,6 +93,9 @@ void main() {
   vLook = vec4(more.z, more.w, lit.x, lit.y);
   vState = vec4(more.x, lit.z, more.y, last.x);
   vTurn = vec4(cy, sy, lit.w, last.y);
+  vec4 masts = texelFetch(batchingTexture, at + ivec2(6, 0), 0), high = floor(masts / 4096.0);
+  vMastE = place.x + high / 10.0 - 204.8;
+  vMastS = place.z + (masts - high * 4096.0) / 10.0 - 204.8;
   gl_Position = toClip(w);
 #endif
 }

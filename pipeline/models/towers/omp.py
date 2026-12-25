@@ -8,7 +8,7 @@ import numpy as np
 
 from mesh_format import CONCRETE, GLASS, LAMP, MATTE, METAL, MIRROR, OFFICE, PAINT, STONE
 
-from .parts import Site, beacon, deck
+from .parts import Site, beacon, deck, parapet
 
 FRAME, PANE, SPANDREL, COPING = (44, 58, 104), (86, 100, 110), (152, 174, 190), (196, 204, 212)
 CREAM, ROOF, PLANT, GRANITE = (232, 222, 200), (58, 62, 70), (66, 78, 96), (74, 72, 74)
@@ -30,6 +30,9 @@ def windows(b):
     return {
         "skin": b.glazing(bay=1.6, storey=3.3, w=1.57, h=h, lift=(3.3 - h) / 2, seed=0.51, **kw),
         "top": b.glazing(bay=1.6, storey=3.3, w=1.57, h=3.3 * 3.2 / 6.4, lift=-0.4 * 3.3 / 6.4, seed=0.53, **kw),
+        # The narrow columns at the corners stay dark: they show the same rooms as their neighbours.
+        "edge": b.glazing(bay=1.6, storey=3.3, w=1.57, h=h, lift=(3.3 - h) / 2, seed=0.51, level=0.0, **kw),
+        "edge top": b.glazing(bay=1.6, storey=3.3, w=1.57, h=3.3 * 3.2 / 6.4, lift=-0.4 * 3.3 / 6.4, seed=0.53, level=0.0, **kw),
         "lobby": b.glazing(bay=1.6, storey=3.3, w=1.56, h=3.2, mull=(0, 1.66), seed=0.55, **(kw | dict(blinds=0.0, mirror=0.55, level=0.05, glass=(70, 82, 92)))),
         "low": b.glazing(bay=1.5, storey=3.0, w=1.46, h=2.9, recess=0.12, mull=(0, 2.2), frame=(60, 64, 74), glass=(40, 48, 56), bar=0.03, mirror=0.3, use=OFFICE, level=0.04, seed=0.57),
     }
@@ -50,12 +53,12 @@ def skin(b, fine, w, g, z0, ends=True):
     L = w.length
     n = max(1, int((L - 0.5) // 1.525)) if ends else max(1, round(L / 1.525))
     edge = (L - n * 1.525) / 2 if ends else 0.0
-    spans = [(edge, L - edge, n)] + ([(0, edge, 1), (L - edge, L, 1)] if ends else [])
+    spans = [(edge, L - edge, n, "skin", "top")] + ([(0, edge, 1, "edge", "edge top"), (L - edge, L, 1, "edge", "edge top")] if ends else [])
     rows = round((FIRST - z0) / S)
-    for a, c, m in spans:
-        sheets(b, w, a, c, FIRST, TOP, g["top"], m, 1)
+    for a, c, m, below, above in spans:
+        sheets(b, w, a, c, FIRST, TOP, g[above], m, 1)
         if rows:
-            sheets(b, w, a, c, z0, FIRST, g["skin"], m, rows)
+            sheets(b, w, a, c, z0, FIRST, g[below], m, rows)
     ribs(fine, w, np.linspace(edge, L - edge, n + 1), z0, TOP, rows)
     w.boxes(b, [(-0.03, L + 0.03, TOP - 0.06, TOP + 0.05, -0.3, 0.05)], skip="B", color=COPING, mat=METAL)
 
@@ -136,6 +139,7 @@ def lobby(b, fine, w, g, entrance=False):
 
 def roof(b, fine, s, outline):
     b.prism(s.polygon(*outline), s.y(61.35), s.y(61.4), color=ROOF, mat=MATTE)
+    parapet(b, s, outline, 61.4, TOP - 0.02 - 61.4, thick=0.29, color=(96, 104, 116), mat=PAINT)
     # Plant room along the slant, with a well for the cooling towers behind a screen on its other side.
     room = [(6.6, -15.0), (15.7, -6.6), (-4.9, 15.7), (-14.9, 6.9)]
     s.prism(b, room, 61.3, 66.0, top=False, color=PLANT, mat=PAINT)
@@ -151,7 +155,7 @@ def roof(b, fine, s, outline):
         w.boxes(fine, [(a - 0.02, a + 0.02, 61.4, 65.85, 0, 0.03) for a in x], skip="TB", color=(52, 62, 80), mat=PAINT)
     for p, q in zip(room, room[1:] + room[:1]):
         w = s.face(p, q)
-        w.boxes(b, [(-0.05, w.length + 0.05, 65.95, 66.1, -0.2, 0.06)], skip="B", color=(120, 130, 146), mat=PAINT)
+        w.boxes(b, [(-0.05, w.length + 0.05, 65.84, 66.1, -0.2, 0.06)], skip="B", back=True, color=(120, 130, 146), mat=PAINT)
     turn = np.degrees(np.arctan2(-22.3, 20.6))
     cell = lambda u, v, lu, lv, z0, z1, **kw: b.box(tuple(s.at(u, v, (z0 + z1) / 2)), (lu, z1 - z0, lv), yaw=s.heading + turn, skip=("-y",), **kw)
     cell(4.6, 9.7, 8.6, 5.2, 61.4, 67.2, color=(160, 178, 190), mat=PAINT)        # cooling towers
@@ -189,6 +193,7 @@ def pavilion(b, fine, s, g):
             w.wall(b, a + 0.3, c - 0.3, 0.3, 4.2, d=-0.25, part=g["low"], cols=2, rows=1, color=(60, 64, 74), mat=PAINT)
         w.boxes(b, [(a - 0.3, a + 0.3, 0.3, 4.2, -0.3, 0.0) for a in x], skip="TB", **stone)
         w.boxes(b, [(0, L, 6.3, 6.42, -0.3, 0.05)], skip="B", color=(226, 224, 216), mat=PAINT)
+        w.boxes(b, [(0, L, 5.95, 6.42, -0.3, 0.0)], skip="FTB", back=True, color=(206, 200, 186), mat=PAINT)
     s.box(b, 14.9, 6.5, 17.3, 22.2, 6.0, 6.45, color=(232, 232, 228), mat=PAINT)
     for u, v, lu, lv, h in ((12.6, 19.2, 2.6, 1.8, 1.3), (12.4, 15.4, 2.2, 2.2, 1.0), (9.0, 19.6, 1.6, 1.4, 0.8)):
         s.box(b, u - lu / 2, v - lv / 2, u + lu / 2, v + lv / 2, 6.0, 6.0 + h, color=(150, 154, 156), mat=PAINT)

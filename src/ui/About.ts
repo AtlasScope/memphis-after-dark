@@ -24,7 +24,7 @@ const KEYS: readonly (readonly [keys: string, does: string])[] = [
   ['P', 'Places'],
   ['T', 'Date and time'],
   ['O', 'Opening film on or off'],
-  ['H', 'Hide or show the desk'],
+  ['H', 'Hide or show the controls'],
   ['M', 'Sound'],
   ['C', 'Copy link'],
   ['?', 'This sheet'],

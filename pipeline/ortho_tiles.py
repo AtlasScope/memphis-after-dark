@@ -26,8 +26,9 @@ SOURCES = [
     ("colossus/site_albedo_030.tif", "albedo", 5, 9),
     ("imagery/r0_ground_albedo.tif", "albedo", 8, 9),  # up close the trees are models, so the picture shows the ground below them
     ("imagery/r0_albedo.tif", "albedo", 1, 9),
-    ("imagery/r1_albedo.tif", "albedo", 1, 7),
-    ("imagery/r2_albedo.tif", "albedo", 1, 9),  # beyond level 4 only where a tile reaches past the edge of the finer pictures
+    ("imagery/r1_albedo.tif", "albedo", 1, 9),
+    ("imagery/south_albedo.tif", "albedo", 1, 9),  # Southaven, beyond the edge of r1: seen from both sides of Colossus 2
+    ("imagery/r2_albedo.tif", "albedo", 1, 9),  # seen beyond level 4 only where a tile reaches past the edge of the finer pictures
     ("imagery/r2.tif", "naip", 1, 4),
 ]
 FADE = 24  # pixels over which a picture gives way to the coarser one at its edge
@@ -37,9 +38,9 @@ DOWNTOWN = (-320, -1920, 2240, 2240)
 AREAS = {
     9: [DOWNTOWN],
     8: [R0, (-9900, -10500, -7700, -8300), (900, -18900, 3200, -15700)],  # the core and both Colossus campuses
-    7: [(-4500, -5800, 4500, 4500), (3400, -13600, 9700, -7300), (-10900, -11500, -6800, -7400), (-200, -19400, 4200, -14700)],  # with the airport
-    6: [(-12200, -18400, 14000, 9000)],
-    5: [(-16500, -18400, 25800, 11000)],
+    7: [(-4500, -5800, 4500, 4500), (3400, -13600, 9700, -7300), (-10900, -11500, -6800, -7400), (-1200, -20800, 5600, -14700)],  # with the airport
+    6: [(-12200, -18400, 14000, 9000), (-3000, -23300, 7300, -18400)],
+    5: [(-16500, -18400, 25800, 11000), (-3000, -23300, 7300, -18400)],
     4: [(-25600, -25600, 30700, 25600)],
     3: [(-41000, -41000, 41000, 41000)],
     2: [(-41000, -41000, 41000, 41000)],

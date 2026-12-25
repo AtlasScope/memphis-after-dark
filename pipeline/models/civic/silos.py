@@ -18,7 +18,7 @@ def drum(b, u, v, r, y0, y1, sides, cone=0.0, **kw):
 
 def belt(m, a, c, y=1.3):
     """A covered conveyor on short legs across the roof."""
-    m.beam((a[0], TOP + y, -a[1]), (c[0], TOP + y, -c[1]), 0.8, 0.8, color=(190, 190, 184), mat=METAL)
+    m.beam((a[0], TOP + y, -a[1]), (c[0], TOP + y, -c[1]), 0.8, 0.8, caps=True, color=(190, 190, 184), mat=METAL)
     a, c = np.asarray(a, float), np.asarray(c, float)
     for k in (0.04, 0.5, 0.96):
         p = a + (c - a) * k
@@ -44,10 +44,10 @@ def build(m, f):
     blk(m, -11.6, 10.8, -20.2, -14.6, 0.0, 2.7, color=(170, 166, 156), mat=CONCRETE)
     r = rect(-2.7, 14.2, 3.9, 47.6)
     for i in range(4):
-        wall(m, *side(r, i), FOOT, 5.2, **SHEET)
-    gable(m, r, 5.2, 0.8, over=0.25, thick=0.1, wall=None, color=MEMBRANE, mat=METAL)
+        wall(m, *side(r, i), FOOT, 4.75, **SHEET)
+    gable(m, r[1:] + r[:1], 4.75, 1.3, over=0.25, thick=0.1, wall=(SHEET["color"], CORRUGATED), color=MEMBRANE, mat=METAL)
     # On the roof: the house of the lift, a round bin on legs with its pipe, conveyors.
-    blk(m, -6.0, -2.0, -14.7, -11.0, TOP, 44.7, **SHEET)
+    blk(m, -6.0, -2.0, -14.7, -11.0, TOP, 44.7, skip="", **SHEET)  # it hangs over the gap between two silos
     blk(m, -5.0, -3.8, -14.74, -14.7, TOP + 0.1, 41.2, **DARK)
     u, v = 3.2, -7.1
     drum(m, u, v, 1.9, 44.2, 49.8, 18, cone=0.4, **TAN)
@@ -56,7 +56,7 @@ def build(m, f):
         for dv in (-1.4, 1.4):
             m.beam((u + du, TOP, -v - dv), (u + du, 44.8, -v - dv), 0.2, 0.2, **DARK)
         m.beam((u + du, TOP + 0.3, -v + 1.4), (u + du, 43.6, -v - 1.4), 0.1, 0.1, **DARK)
-    blk(m, 2.2, 4.8, -5.2, -3.0, 45.4, 47.9, **SHEET)
+    blk(m, 2.2, 4.8, -5.2, -3.0, 45.4, 47.9, skip="", **SHEET)
     m.tube([(u + 1.6, 48.9, -v), (u + 3.6, 49.0, -v + 0.9), (u + 4.9, 48.7, -v + 1.6), (u + 5.5, 47.6, -v + 1.9), (u + 5.6, 45.0, -v + 2.0), (u + 5.6, TOP, -v + 2.0)], [0.4] * 6, sides=8, color=(196, 198, 196), mat=METAL)
     for a, c in (((6.6, 3.2), (-7.4, -9.6)), ((-1.2, 2.8), (-7.9, -4.8)), ((-7.6, 3.6), (-7.6, -10.4)), ((-8.2, -10.6), (2.2, -10.6))):
         belt(m, a, c)
