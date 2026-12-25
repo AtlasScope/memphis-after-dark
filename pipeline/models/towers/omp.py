@@ -35,18 +35,27 @@ def windows(b):
     }
 
 
+def sheets(b, w, s0, s1, z0, z1, part, cols, rows):
+    """A wall of mirror panes. Its texture lies 311 sheets up, in pieces of at most nine: lower down the material draws the
+    coloured lamps of the Pyramid, for which it was made first."""
+    n = (rows + 8) // 9
+    cut = [round(rows * i / n) for i in range(n + 1)]
+    for i, (p, q) in enumerate(zip(cut, cut[1:])):
+        w.wall(b, s0, s1, z0 + (z1 - z0) * p / rows, z0 + (z1 - z0) * q / rows, part=part, cols=cols, rows=q - p, color=SPANDREL, mat=MIRROR)
+        b.uv[-1] = b.uv[-1] + (102.4 * i, 1026.3)
+
+
 def skin(b, fine, w, g, z0, ends=True):
     """Mirror panes and spandrels from the parapet down to z0, with a narrow column at both ends."""
     L = w.length
     n = max(1, int((L - 0.5) // 1.525)) if ends else max(1, round(L / 1.525))
     edge = (L - n * 1.525) / 2 if ends else 0.0
     spans = [(edge, L - edge, n)] + ([(0, edge, 1), (L - edge, L, 1)] if ends else [])
-    kw = dict(color=SPANDREL, mat=MIRROR)
     rows = round((FIRST - z0) / S)
     for a, c, m in spans:
-        w.wall(b, a, c, FIRST, TOP, part=g["top"], cols=m, rows=1, **kw)
+        sheets(b, w, a, c, FIRST, TOP, g["top"], m, 1)
         if rows:
-            w.wall(b, a, c, z0, FIRST, part=g["skin"], cols=m, rows=rows, **kw)
+            sheets(b, w, a, c, z0, FIRST, g["skin"], m, rows)
     ribs(fine, w, np.linspace(edge, L - edge, n + 1), z0, TOP, rows)
     w.boxes(b, [(-0.03, L + 0.03, TOP - 0.06, TOP + 0.05, -0.3, 0.05)], skip="B", color=COPING, mat=METAL)
 
@@ -88,12 +97,10 @@ def diagonal(b, fine, s, g, p, q):
 def strip(b, fine, w, g, a, c, z0, z1):
     """Part of a slanting side between a and c."""
     n = max(1, round((c - a) / 1.525))
-    kw = dict(color=SPANDREL, mat=MIRROR)
     top = min(z1, FIRST)
-    rows = round((top - z0) / S)
-    w.wall(b, a, c, z0, top, part=g["skin"], cols=n, rows=rows, **kw)
+    sheets(b, w, a, c, z0, top, g["skin"], n, round((top - z0) / S))
     if z1 > FIRST:
-        w.wall(b, a, c, FIRST, TOP, part=g["top"], cols=n, rows=1, **kw)
+        sheets(b, w, a, c, FIRST, TOP, g["top"], n, 1)
         w.boxes(b, [(a, c, TOP - 0.06, TOP + 0.05, -0.3, 0.05)], skip="B", color=COPING, mat=METAL)
     x = np.linspace(a, c, n + 1)
     ribs(fine, w, x, z0, z1, 0)
@@ -105,7 +112,7 @@ def lobby(b, fine, w, g, entrance=False):
     """Ground floor under the mirror: taller panes over a dark stone kerb."""
     L = w.length
     n = max(1, round(L / 1.525))
-    w.wall(b, 0, L, 0.35, LOBBY, part=g["lobby"], cols=n, rows=1, color=SPANDREL, mat=MIRROR)
+    sheets(b, w, 0, L, 0.35, LOBBY, g["lobby"], n, 1)
     w.boxes(b, [(-0.05, L + 0.05, -1.5, 0.35, -0.2, 0.08)], skip="B", color=GRANITE, mat=STONE)
     x = np.linspace(0, L, n + 1)
     w.boxes(fine, [(q - 0.035, q + 0.035, 0.35, LOBBY, 0, 0.05) for q in x], skip="TB", color=FRAME, mat=PAINT)
@@ -163,7 +170,7 @@ def roof(b, fine, s, outline):
         fine.tube([tuple(a), tuple((a + c) / 2 + [0, 0.45, 0]), tuple(c)], 0.03, sides=5, color=(190, 194, 200), mat=PAINT)
         fine.box(tuple(c - [0, 0.12, 0]), (0.2, 0.26, 0.2), color=(206, 210, 214), mat=PAINT)
     for u, v in ((-21.3, 17.8), (21.6, -17.4)):
-        beacon(b, s.at(u, v, 0), s.y(62.1))
+        beacon(b, s, u, v, 62.1)
 
 
 def pavilion(b, fine, s, g):

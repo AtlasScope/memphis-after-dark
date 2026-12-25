@@ -9,7 +9,7 @@ import shapely
 from arch import cut_wall, flag
 from mesh_format import CONCRETE, CORRUGATED, MATTE, METAL, OFFICE, PAINT, PLANTING, STONE
 
-from .parts import Site, beacon, parapet
+from .parts import Site, beacon, dish, parapet
 
 FACE, SILL, SOFFIT, STAIN = (200, 195, 186), (216, 212, 204), (168, 163, 154), (176, 170, 160)
 PANE = (18, 21, 25)
@@ -73,8 +73,8 @@ def disc(b, w):
     stem = shapely.Polygon([(-1.0, 0.92), (0.72, 0.92), (0.72, -2.05), (1.15, -2.05), (1.15, -2.85), (-1.05, -2.85), (-1.05, -2.05), (-0.55, -2.05), (-0.55, 0.2), (-1.0, 0.2)])
     letter = shapely.union_all([dot, stem])
     disk = shapely.Point(0, 0).buffer(r, quad_segs=14)
-    w.plate(b, disk.difference(letter), 0.0, 0.42, at=((s, z),), color=(204, 40, 34), side=(150, 28, 26), mat=PAINT, light=0.10)
-    w.plate(b, letter, 0.0, 0.42, at=((s, z),), color=(246, 244, 240), mat=PAINT, light=0.22)
+    w.plate(b, disk.difference(letter), 0.0, 0.42, at=((s, z),), color=(204, 40, 34), side=(150, 28, 26), mat=PAINT, light=0.005)
+    w.plate(b, letter, 0.0, 0.42, at=((s, z),), color=(246, 244, 240), mat=PAINT, light=0.02)
     w.text(b, "bank", 20.35, 115.75, 3.85, d=0.05, font="roboto-slab", weight=700, align="left", spacing=-0.05, depth=0.3, side=(44, 42, 42), color=(66, 63, 62), mat=PAINT)
 
 
@@ -116,28 +116,14 @@ def roof(b, fine, s):
         p = s.at(u, v, 0)
         mesh = b if i % 3 == 0 else fine
         mesh.tube([(p[0], s.y(123.3), p[2]), (p[0], s.y(top), p[2])], [0.09, 0.035], sides=5, color=(214, 216, 216) if i % 2 else (128, 116, 104), mat=PAINT)
-    bowl = [(0.0, 0.0), (0.45, 0.06), (0.85, 0.22), (1.1, 0.42)]
     for u, v, z, r in ((-3.9, -5.4, 124.6, 1.0), (1.2, -0.9, 124.4, 0.8), (3.6, -1.0, 124.8, 0.9), (5.9, -9.8, 125.0, 1.3), (-1.8, -13.6, 124.4, 0.8)):
-        c, a = np.array(s.at(u, v, z)), rng.uniform(0, 2 * np.pi)
-        k = np.linspace(0, 2 * np.pi, 13)
-        ax = np.array([np.cos(a) * 0.9, 0.42, np.sin(a) * 0.9])
-        ax /= np.linalg.norm(ax)
-        e1 = np.cross(ax, (0, 1, 0))
-        e1 /= np.linalg.norm(e1)
-        e2 = np.cross(e1, ax)
-        rings = [[c + ax * h * r + (e1 * np.cos(t) + e2 * np.sin(t)) * q * r for t in k[:-1]] for q, h in bowl]
-        for r0, r1 in zip(rings, rings[1:]):
-            for i in range(12):
-                j = (i + 1) % 12
-                fine.flat([r0[i], r0[j], r1[j], r1[i]], [(0, 1, 2, 3), (3, 2, 1, 0)], **white)
-        fine.tube([s.at(u, v, 123.3), tuple(c)], 0.07, sides=5, color=(120, 122, 122), mat=PAINT)
+        dish(fine, s.at(u, v, 123.3), s.at(u, v, z), r, rng.uniform(0, 2 * np.pi))
     # Striped posts with red lamps at the corners.
     for u, v in ((U0 + 0.6, V0 + 0.6), (U1 - 0.6, V0 + 0.6), (U1 - 0.6, V1 - 0.6), (U0 + 0.6, V1 - 0.6)):
         p = s.at(u, v, 0)
         for i in range(4):
             fine.lathe([(0.2, 0.0), (0.2, 0.3)], center=(p[0], s.y(TOP + 0.3 * i), p[2]), sides=8, color=(190, 44, 40) if i % 2 == 0 else (236, 236, 232), mat=PAINT)
-        beacon(b, p, s.y(TOP + 1.2))
-    beacon(b, s.at(5.6, -12.0, 0), s.y(131.4), r=0.18)
+        beacon(b, s, u, v, TOP + 1.2)
 
 
 def base(b, fine, s, g):
@@ -168,8 +154,8 @@ def base(b, fine, s, g):
                 w.boxes(b, [(m - 1.9, m + 1.9, 3.7, 5.0, -0.85, -0.6)], skip="B", color=(74, 72, 70), mat=METAL)
             m = sum(WIDE[3]) / 2
             w.text(fine, "ONE COMMERCE SQUARE", m, 4.2, 0.26, d=-0.59, font="montserrat", weight=600, depth=0.02, color=(214, 210, 202))
-            w.plate(b, shapely.Point(0, 0).buffer(0.55, quad_segs=6), 0, 0.12, at=((1.6, 4.45),), color=(204, 40, 34), mat=PAINT, light=0.10)
-            w.text(fine, "i", 1.6, 4.17, 0.55, d=0.12, font="roboto-slab", weight=900, depth=0.01, color=(246, 244, 240), light=0.2)
+            w.plate(b, shapely.Point(0, 0).buffer(0.55, quad_segs=6), 0, 0.12, at=((1.6, 4.45),), color=(204, 40, 34), mat=PAINT, light=0.005)
+            w.text(fine, "i", 1.6, 4.17, 0.55, d=0.12, font="roboto-slab", weight=900, depth=0.01, color=(246, 244, 240), light=0.02)
             w.text(b, "independent bank", 2.5, 4.2, 0.62, d=0.02, font="roboto-slab", weight=700, align="left", depth=0.1, color=(58, 56, 56), mat=PAINT)
 
 

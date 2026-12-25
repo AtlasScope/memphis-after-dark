@@ -4,6 +4,7 @@ Who built what and the division of the fronts follow the National Register surve
 colours of the west side of the street are careful guesses, for no aerial picture shows those walls.
 """
 from southmain.kit import *  # noqa: F403
+from southmain.paintings import arrows, faded, pixels
 from southmain.row import body, front, rear, side_windows
 
 TILE = paint(118, 62, 44)
@@ -168,7 +169,7 @@ def liquor(p):
     fascia(f, 1.0, 6.6, 3.35, 4.05, paint(60, 62, 60), "323 SOUTH MAIN", paint(214, 208, 190), 0.3, "oswald")
     belt(f, 5.5, 0.16, 0.1, PALE)
     parapet(f, level(L, 6.45), 5.5, wall, cap=PALE)
-    neon(f, "OPEN", 17.2, 2.1, 0.26, (255, 60, 40), 2.5, "oswald", out=-0.2)
+    neon(f, "OPEN", 17.2, 2.1, 0.26, (255, 60, 40), 2.5, "josefin-sans", out=-0.2, tube=0.018, curve=3)
     p.place((0, 0, L, 45), 6.6)
 
 
@@ -212,7 +213,7 @@ def green_beetle(p):
 
 @front("m335")
 def m335(p):
-    wall, trim = brick(176, 164, 144), stone(196, 190, 176)
+    wall, trim = brick(64, 64, 66), stone(206, 202, 192)  # painted: dark grey with white bands, seen in the picture of its side wall
     body(p, wall, back=rear(), skip=("front", "right"))
     f = p.face((0, 0), (7.63, 0))
     L = f.L
@@ -222,11 +223,18 @@ def m335(p):
     f.sheet(shapely.union_all([box(s - 0.3, 7.6, s + 0.3, 7.78) for s in (1.4, 3.0, 4.6, 6.2)]), 0.015, fine=True, color=(40, 40, 40))
     belt(f, 8.0, 0.14, 0.1, trim)
     parapet(f, level(L, 8.85), 8.0, wall, cap=trim)
+    # Vance Avenue side: white arrows on dark grey round a panel of squares, our own picture in the place of the mural there.
     s = p.face((L, 0), (7.5, 21.8))
-    holes = spots(5, 0.95, 1, s.L - 1, 5.2, 7.1) + spots(3, 1.2, 6, s.L - 1, 1.4, 3.0)
+    holes = spots(5, 0.95, 1, s.L - 1, 5.6, 7.3) + [(20.0, 21.0, 1.3, 3.0)]
     opened(s, holes, -2.0, 8.75, 0.16, **wall)
     hung(s, holes, -0.16)
     sills(s, holes, trim)
+    for h, tall in ((3.95, 0.12), (4.35, 0.1), (5.05, 0.12), (8.0, 0.14)):
+        belt(s, h, tall, 0.05, trim)
+    s.studs(s.row(0.4), 0.2, 4.1, 4.3, 0.05, fine=True, **trim)
+    y = s.highest(0, 19.4) + 0.12
+    arrows(s, 0.25, 19.4, y, 3.92, y + 1.35, gap=(7.6, 11.6), **paint(212, 210, 204))
+    pixels(s, 7.6, 11.6, y, 3.92, 11, 10, [(58, 54, 52), (92, 86, 82), (128, 121, 116), (166, 160, 154), (206, 202, 196)])
     p.place((0, 0, L, 21.8), 9.0)
 
 
@@ -346,7 +354,7 @@ def good_fortune(p):
         f.blocks([(max(0, k * bay - w / 2), min(L, k * bay + w / 2), -1.5, y) for k in range(4)], o, -0.25 if y > 5 else 0, faces="flrt", **joints)
     f.blocks([(max(0, k * bay - 0.13), min(L, k * bay + 0.13), 4.2, 6.5) for k in range(4)], 0.4, 0.36, faces="flrt", fine=True, **green)
     f.text("GOOD FORTUNE CO.", L * 5 / 6, 4.14, 0.3, 0.06, "righteous", fine=True, color=(150, 40, 34), mat=PAINT, depth=0.05, light=0.1, prog=WITH_LAMPS)
-    neon(f, "RAMEN", L * 5 / 6 + 1.3, 2.0, 0.24, (255, 90, 70), 2.5, "righteous", out=-0.2)
+    neon(f, "RAMEN", L * 5 / 6 + 1.3, 2.0, 0.24, (255, 90, 70), 2.5, "josefin-sans", out=-0.2, tube=0.017, curve=3)
     p.place((0, 0, L, 21.4), 6.7)
 
 
@@ -384,8 +392,17 @@ def cupcake(p):
     f.awning(4.3, L - 0.3, 3.1, 0.9, 0.55, (188, 92, 118), 0.18, fine=True)
     belt(f, 5.6, 0.14, 0.1, tone(pale, 0.92))
     parapet(f, level(L, 6.55), 5.6, pale, cap=tone(pale, 0.9))
+    # Pontotoc Avenue side: a worn wall painting, our own picture in the place of the one that pupils made here in 1983.
     s = p.face((-0.1, 25.7), (0, 0))
-    side_windows(s, 0, s.L, (1.6,), 6, 1.3, 1.6, wall, foot=-2.0, top=6.29)
+    holes = [(1.2, 2.5, 1.6, 3.2), (3.4, 4.7, 1.6, 3.2), (11.2, 13.4, 2.3, 3.6), (21.4, 22.7, 1.6, 3.2)]
+    opened(s, holes, -2.0, 6.29, 0.16, **wall)
+    hung(s, holes[:2] + holes[3:], -0.16)
+    sills(s, holes, pale)
+    s.wall(11.2, 13.4, 2.3, 3.6, -0.1, **paint(104, 112, 108))
+    y = s.highest(5.5, 20.0) + 0.1
+    faded(s, 5.6, 19.8, y, 5.55, clear=box(11.15, 2.2, 13.45, 3.65))
+    s.sheet(box(0, 5.6, s.L, 6.29), 0.02, **paint(122, 140, 122))
+    s.blocks([(c - 0.3, c + 0.3, 0.3, 5.6) for c in (0.5, 5.2, 20.2, s.L - 0.5)], 0.12, faces="flrt", **brick(176, 166, 148))
     p.place((0, 0, L, 25.7), 6.7)
 
 

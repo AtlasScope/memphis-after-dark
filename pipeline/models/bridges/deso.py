@@ -16,23 +16,27 @@ HANG = 48.0  # height of the light screen that the hangers make, from the tie up
 
 
 def paints(p):
-    p.add("m_steel", [165, 171, 170], rough=0.62, rust=0.2, chalk=0.75)
-    p.add("m_plate", [146, 156, 148], rough=0.6, rust=0.2, chalk=0.6)
-    p.add("m_fresh", [108, 134, 122], rough=0.5, rust=0.12, chalk=0.25)
-    p.add("m_girder", [139, 148, 140], rough=0.55, rust=0.16, chalk=0.45)
+    # against a white trailer in a photograph of February 2023: pale where the paint has chalked, greener where rain runs
+    p.add("m_steel", [151, 161, 156], rough=0.62, rust=0.2, chalk=0.8)
+    p.add("m_plate", [122, 146, 132], rough=0.6, rust=0.2, chalk=0.55)
+    p.add("m_fresh", [92, 117, 106], rough=0.5, rust=0.12, chalk=0.25)
+    p.add("m_girder", [128, 140, 132], rough=0.55, rust=0.16, chalk=0.5)
     p.add("m_rope", [118, 124, 124], rough=0.5, metal=0.5, rust=0.2)
-    p.add("galvanised", [152, 156, 156], rough=0.48, metal=0.6, rust=0.12)
+    p.add("galvanised", [136, 140, 140], rough=0.5, metal=0.5, rust=0.12)
+    p.add("handrail", [84, 92, 88], rough=0.6, rust=0.2)
     p.add("lamp_post", [146, 150, 150], rough=0.45, metal=0.6, rust=0.1)
     p.add("lamp_head", [120, 122, 120], rough=0.5, rust=0.0)
     p.add("gantry", [104, 92, 78], rough=0.75, metal=0.2, rust=0.6)
-    p.add("deck_concrete", [150, 143, 130], rough=0.9)
-    p.add("barrier", [158, 152, 140], rough=0.9)
+    p.add("deck_concrete", [142, 135, 122], rough=0.9)
+    p.add("barrier", [146, 138, 124], rough=0.9)
+    p.add("median", [126, 118, 104], rough=0.92)
     p.add("deck_under", [118, 113, 103], rough=0.95)
-    p.add("tan_concrete", [176, 159, 132], rough=0.92)
-    p.add("cap_concrete", [176, 170, 157], rough=0.9)
+    p.add("tan_concrete", [158, 138, 111], rough=0.92)  # columns and ribs of 1973, brown with age
+    p.add("wall_concrete", [157, 147, 130], rough=0.92)  # the walls between them, greyer and newer
+    p.add("cap_concrete", [160, 153, 139], rough=0.9)
     p.add("blue_grey", [150, 162, 170], rough=0.85)
-    p.add("girder_concrete", [158, 147, 126], rough=0.92)
-    p.add("bearing", [100, 132, 116], rough=0.5)
+    p.add("girder_concrete", [150, 139, 119], rough=0.92)
+    p.add("bearing", [94, 128, 111], rough=0.55, chalk=0.2)
     p.add("drain", [196, 198, 194], rough=0.6)
     p.add("sign_yellow", [226, 178, 30], rough=0.5, rust=0.0, chalk=0.2)
 
@@ -89,10 +93,13 @@ def arches(site):
         b = np.stack([x + 11.43, y(x + 11.43) - 0.53 - abs(o) * 0.011, np.full(48, MID + o)], 1)
         s.bars(a, b, T, 0.2, 0.53, shape=IBEAM, paint="m_girder", cls=MINOR, under=True)
     gussets(site)
-    # A cable on stanchions along both top chords, for the people who paint and inspect it
+    # A cable on thin posts along both top chords, for the people who paint and inspect it
     top = np.array(next(g for g in M["members"] if g["name"] == "top_chord")["members"], float)
-    lift = 0.432 + 0.5
-    s.bars(top[:, :3] + UP * lift, top[:, 3:] + UP * lift, T, 0.03, 1.0, shape=SCREEN, pat=(POSTS,) * 3, period=2.857, paint="m_steel", cls=FINE, group=ARCH, show=show(top[:, :3], top[:, 3:]))
+    a, b = top[:, :3] + UP * 1.33, top[:, 3:] + UP * 1.33
+    s.bars(a, b, UP, 0.022, 0.022, shape=ROUND, paint="handrail", cls=FINE)
+    for t in (0.0, 0.25, 0.5, 0.75):
+        p = a + (b - a) * t
+        s.bars(p - UP * 0.92, p + UP * 0.03, X, 0.05, 0.05, paint="handrail", cls=FINE)
     # Light fixtures of the shows, one box per flood
     f = M["lights"]["mighty_lights"]
     for key, size in (("top_chord_floods", 0.42), ("lower_chord_floods", 0.42), ("interior_floods", 0.3)):
@@ -110,28 +117,35 @@ def arches(site):
 
 
 def gussets(site):
-    """Plates on both faces of every node, cut as photographs show them: along the top chord as deep as the chord and
-    tapering below it to where the web members enter, along the lower chord eight-sided and turned with the chord."""
+    """Plates on both faces of every node, cut as photographs show them. On the top chord they are as deep as the chord
+    and taper below it to where the web members enter. On the lower chord they are the hull of three things: the sides
+    of the chord, the seat of the web members above it and the lug below that holds the hanger."""
+    from shapely import MultiPoint
+
     q = site.solid
     nodes = {k: np.array(sorted({(round(p[0], 2), p[1]) for m in next(g for g in M["members"] if g["name"] == k)["members"] for p in (m[:3], m[3:])})) for k in ("top_chord", "lower_chord")}
     depth = M["sections"][next(g for g in M["members"] if g["name"] == "top_chord")["section"]]["d"] / 2
     for px, py, pz, w, hgt in M["gussets"]["plates"]:
-        kind, off = min(((k, abs(np.interp(px, v[:, 0], v[:, 1]) - py)) for k, v in nodes.items()), key=lambda x: x[1])
-        line = nodes[kind]
-        before, after = np.interp([px - 6, px + 6], line[:, 0], line[:, 1])
-        along = unit(np.array([12.0, after - before, 0.0])) if off < 0.3 else X
-        at = np.array([[px, py, pz]])
-        q.show = round(1 + 254 * float(show(at, at)[0, 1])) if py > 37.5 else 0
+        kind, line = min(nodes.items(), key=lambda x: abs(np.interp(px, x[1][:, 0], x[1][:, 1]) - py))
+        before, at_, after = np.interp([px - 6, px, px + 6], line[:, 0], line[:, 1])
+        along = unit(np.array([12.0, after - before, 0.0]))
+        up = np.cross(T, along)
+        here = np.array([[px, py, pz]])
+        q.show = round(1 + 254 * float(show(here, here)[0, 1])) if py > 37.5 else 0
         for side in (1, -1):
-            c = np.array([px, py, pz + side * 0.34])
+            c = np.array([px, at_, pz + side * 0.34])
             if min(abs(px - x) for x in PIERS) < 0.2 and py < 38:
-                bearing_plates(q, c, w, hgt, side)
-            elif kind == "top_chord" and off < 0.3:
-                up = np.cross(T, along)
-                ring_ = [c + along * u * w / 2 + up * v for u, v in ((-1, -depth), (-1, depth - 0.01), (1, depth - 0.01), (1, -depth), (0.52, -depth - 1.35), (-0.52, -depth - 1.35))]
-                edge_plate(q, ring_, T * side, "m_steel", (w / 2, 1.3))
+                bearing_plates(q, np.array([px, py, pz + side * 0.34]), w, hgt, side)
+            elif kind == "top_chord":
+                half = w / 2 + 0.05
+                ring_ = [c + along * u + up * v for u, v in ((-half, -depth), (-half, depth - 0.01), (half, depth - 0.01), (half, -depth), (0.74, -depth - 1.3), (-0.74, -depth - 1.3))]
+                edge_plate(q, ring_, T * side, "m_steel", (half, 1.15))
             else:
-                plate(q, c, along, np.cross(T, along), (w, hgt * 0.9), PLATE, "m_steel", T * side)
+                k = (w / 2 + 0.2) / 1.6
+                pts = [along * u * 1.6 * k + up * v * depth for u in (1, -1) for v in (1, -1)]
+                pts += [X * u * 0.5 - UP * (1.72 if abs(px - PIERS[1]) > 1 else 1.2) for u in (1, -1)] + [X * u * 0.95 * k + UP * 1.35 * k for u in (1, -1)]
+                hull = np.array(MultiPoint([(p[0], p[1]) for p in pts]).convex_hull.exterior.coords)[:-1]
+                edge_plate(q, [c + X * x + UP * y for x, y in hull], T * side, "m_steel", (1.6 * k, 1.5))
     q.show = 0
 
 
@@ -147,14 +161,14 @@ def edge_plate(solid, ring_, n, paint, half, thick=0.03):
 
 
 def bearing_plates(q, c, w, hgt, side):
-    """Where a truss stands on its bearing. In the middle of the bridge both arches come down on one node: five plates
-    behind one another, cut like a bell. At the ends it is a box, greener than the rest."""
+    """Where a truss stands on its bearing. In the middle of the bridge both arches come down on one node: green plates
+    behind one another, each a little smaller than the one behind it, cut like a bell. At the ends it is a box."""
     if abs(c[0] - PIERS[1]) < 0.2:
-        for off in (0.0, 0.42, 0.84):
+        for i, off in enumerate((0.0, 0.2, 0.4, 0.6, 0.8)):
             e = c + T * side * off
-            half, top = 2.95 - 0.25 * (off > 0.5), 1.75
-            ring_ = [e + X * u * half + UP * v for u, v in ((-1.0, -1.25), (-1.0, 0.35), (-0.78, 1.15), (-0.55, top), (0.55, top), (0.78, 1.15), (1.0, 0.35), (1.0, -1.25))]
-            edge_plate(q, ring_, T * side, "m_plate" if off else "m_girder", (half, 1.5))
+            half, top = 2.95 - 0.26 * i, 1.9 - 0.24 * i
+            ring_ = [e + X * u * half + UP * v for u, v in ((-1.0, -1.35), (-0.96, 0.1), (-0.84, top * 0.55), (-0.6, top * 0.9), (-0.34, top), (0.34, top), (0.6, top * 0.9), (0.84, top * 0.55), (0.96, 0.1), (1.0, -1.35))]
+            edge_plate(q, ring_, T * side, "m_plate", (9.0, 9.0), thick=0.035)
     else:
         inward = 1.0 if c[0] < PIERS[1] else -1.0
         plate(q, c + X * inward * 0.35 + UP * 0.1, X, UP, (w * 0.86, hgt * 0.8), PLATE, "m_plate", T * side, cut=0.06)
@@ -179,7 +193,7 @@ def piers(site):
                 if "drum" in name:
                     cap_rail(site, x, z, y1, part["r1"] - 0.15)
             else:
-                block(q, x, z, y0, y1, part["size_x"] / 2, part["size_z"] / 2, "cap_concrete" if "cap" in name else "tan_concrete")
+                block(q, x, z, y0, y1, part["size_x"] / 2, part["size_z"] / 2, "cap_concrete" if "cap" in name else "tan_concrete" if "rib" in name else "wall_concrete")
 
 
 def west_approach(site, D):
@@ -252,14 +266,14 @@ def decks(site, D):
         deck(q, e[i:j + 1], look, surface=ROAD, parapet=(0, 0), sides=(False, False), slab=1.2, s0=L.along(e)[i])
     barrier(q, e[:, 0])
     main = lay.add(PLAIN_THREE + WEST_THREE, RIVER)
-    # Over the river wide dots warn that the right lane will leave at Exit 1
-    exit_only = lay.add(EAST + [(C, 8.67, 0.2, DOTTED, *ALL), (C, 12.35, 0.12, WHITE, *ALL)] + WEST_THREE, RIVER)
+    # Over the river wide dots warn that the right lane will leave at Exit 1; they join 26 m before the last pier
+    exit_only = lay.add(EAST + [(C, 8.67, 0.2, DOTTED, -1e4, 517), (C, 8.67, 0.2, WHITE, 521, 1e4), (C, 12.35, 0.12, WHITE, *ALL)] + WEST_THREE, RIVER)
     g = at("i40_girders", 5.1)
     deck(q, g, main, parapet=(0.81, 0.81))
-    barrier(q, g[:, 0])
+    barrier(q, g[:, 0], "median")
     a = at("i40_arches", 5.715)
     deck(q, a, exit_only, parapet=(0.63, 0.63), slab=0.25)
-    barrier(q, a[:, 0], height=0.76)
+    barrier(q, a[:, 0], "median", height=0.76)
     # pipe rail on the parapets of the arches, posts at the quarter points of each panel
     for side in (1, 2):
         out = (a[:, side] - a[:, 0]) * [1, 0, 1]
@@ -337,7 +351,7 @@ def tennessee(site, D):
         runs(site, k, layout, open_r, open_l, ramp=n not in ("i40_trunk", "i40_main_a", "i40_main_b", "i40_main_c"))
         if n in ("i40_trunk", "i40_main_a", "i40_main_b", "i40_main_c"):
             line = c if n != "i40_main_c" else c[c[:, 0] < 1207]
-            barrier(q, line)
+            barrier(q, line, "median")
             for part, depth in deep(L.resample(k, 12.0)):
                 girders(s, part, main_girders, depth, 0.25, "m_girder", flange=0.6, cls=MAIN)
             drains(s, k, out, open_r, open_l)
@@ -501,12 +515,12 @@ def signs(site, D):
             p = np.array([x - n[0] * 0.12, y0, a + (b - a) * t])
             site.steel.bars([p], [p + UP * (y1 - y0)], X, 0.12, 0.1, shape=IBEAM, paint="galvanised", cls=FINE)
     # Clearance boards on the pier to the right of a pilot in the east arch: Pier C going up, Pier B coming down. The
-    # directions they face come from two photographs, the heights from the survey.
-    for x, z, r0, r1, azimuth in ((PIERS[2], SOUTH, 2.75, 2.35, 200), (PIERS[1], NORTH_Z, 3.05, 2.5, 20)):
+    # directions they face and their width come from photographs, the heights from the survey.
+    for x, z, r0, r1, azimuth in ((PIERS[2], SOUTH, 2.75, 2.35, 171), (PIERS[1], NORTH_Z, 3.05, 2.5, 20)):
         n = np.array([np.sin(np.radians(azimuth)), 0, -np.cos(np.radians(azimuth))])
         right = np.cross(UP, n)
         for text in M["clearance_boards"]:
-            y, w, h = text["Y"], text["w"], text["h"]
+            y, w, h = text["Y"], 2.1, text["h"]
             r = np.interp(y, [-11.09, 29.96], [r0, r1])
             o = np.array([x, y - h / 2, z]) + n * (r + 0.3) - right * w / 2
             site.signs.append([f"board_{text['text']}", o.tolist(), (right * w).tolist(), [0, h, 0]])
@@ -531,8 +545,8 @@ def marks(site):
     li = M["lights"]
     for p in li["obstruction"]["positions"]:
         site.light("beacon", p)
-    for p in li["navigation"]["red"]:
-        site.light("red", p, 0, -1 if p[2] < MID else 1)
+    for x, _, z in li["navigation"]["red"]:  # on the railing of each drum, as a photograph from the harbour shows
+        site.light("red", [x, 35.3, z], 0, -1 if z < MID else 1)
     for p in li["navigation"]["green"]:
         site.light("green", p, 0, -1 if p[2] < MID else 1)
 

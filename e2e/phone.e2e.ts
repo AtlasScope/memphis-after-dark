@@ -70,7 +70,7 @@ test('the tape follows a finger and comes back to the same minute', async () => 
   await expect.poll(head).toBeCloseTo(x + 150, 0)
   await finger(page, [await head(), y], [x, y])
   await expect.poll(async () => Math.abs((await v.state()).ms - start)).toBeLessThan(300000)
-  await page.getByRole('button', { name: 'Play' }).tap()
+  await page.getByRole('button', { name: 'Play', exact: true }).tap()
 })
 
 test('a place takes the sheet away and leaves its caption', async () => {

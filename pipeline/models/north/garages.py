@@ -1,6 +1,5 @@
 """Garages, offices and service buildings of the campus: plain precast and brick, but they fill its plan."""
 import numpy as np
-import shapely
 
 from kit import *  # noqa: F403
 
@@ -9,7 +8,7 @@ PINK = {"color": ROSE, "mat": CONCRETE}
 DECK = (196, 190, 178)
 
 
-def lights(b, p, y, h=6.0, heads=((1, 0), (-1, 0)), turn=0.0):
+def lights(b, p, y, h=6.0, heads=((1, 0), (-1, 0)), turn=0.0, on=True):
     """Pole on an open deck with flat heads that shine down."""
     b.tube([up(p, y), up(p, y + h)], [0.09, 0.06], sides=6, color=(120, 122, 122), mat=PAINT)
     c, s = np.cos(turn), np.sin(turn)
@@ -17,7 +16,7 @@ def lights(b, p, y, h=6.0, heads=((1, 0), (-1, 0)), turn=0.0):
         q = (p[0] + 0.7 * (dx * c - dy * s), p[1] + 0.7 * (dx * s + dy * c))
         b.beam(up(p, y + h - 0.05), up(q, y + h - 0.05), 0.06, 0.06, color=(120, 122, 122), mat=PAINT)
         b.box(up(q, y + h), (0.6, 0.12, 0.6), yaw=-turn, color=(90, 92, 94), mat=PAINT)
-        b.box(up(q, y + h - 0.08), (0.44, 0.05, 0.44), yaw=-turn, color=(255, 246, 226), mat=LAMP, light=3.5, prog=WITH_LAMPS)
+        b.box(up(q, y + h - 0.08), (0.44, 0.05, 0.44), yaw=-turn, color=(255, 246, 226), mat=LAMP, light=3.5 if on else 0.0, prog=WITH_LAMPS)
 
 
 def stalls(f, F, a, c, y0, y1, step=2.6, depth=5.4):
@@ -36,13 +35,15 @@ def stalls(f, F, a, c, y0, y1, step=2.6, depth=5.4):
         f.flat(q if n0[1] > 0 else q[::-1], [(0, 1, 2, 3)], color=(228, 226, 216), mat=PAINT)
 
 
-def garage(S, F, ring, g, height, levels, ramps=(), towers=(), solid=(), rows=(), color=ROSE, seed=0.4, first=3.6):
-    """Precast parking deck. height: of the top deck. ramps: (u0, v0, u1, v1, height at u0, at u1). towers: (box, height)."""
+def garage(S, F, ring, g, height, levels, ramps=(), towers=(), solid=(), rows=(), poles=(), color=ROSE, seed=0.4, first=3.6, glow=0.015):
+    """Precast parking deck. height: of the top deck. ramps: (u0, v0, u1, v1, height at u0, at u1). towers: (box, height).
+    poles: lamps on the top deck as (u, v, how far their foot is from its level). glow: of the lamps under the slabs, kcd/m2."""
     b, f = S.on(g)
     y = lambda k: g + k
     look = {"color": color, "mat": CONCRETE}
+    shine = {"light": pools([F(u, v) for u, v, _ in poles], 7.0, 0.0011), "prog": WITH_LAMPS} if poles else {}
     storey = (height - first) / (levels - 1)
-    open_ = b.glazing(bay=8.6, storey=storey, w=7.7, h=storey - 1.35, lift=0.55, recess=0.9, bar=0.0, frame=(150, 146, 138), glass=(24, 25, 27), use=PARKING, deck=True, seed=seed, level=0.02, cool=0.35)
+    open_ = b.glazing(bay=8.6, storey=storey, w=7.7, h=storey - 1.35, lift=0.55, recess=0.9, bar=0.0, frame=(150, 146, 138), glass=(24, 25, 27), use=PARKING, deck=True, seed=seed, level=glow, cool=0.35)
     q = [F(*p) for p in ccw(ring)]
     n = len(q)
     for i in range(n):
@@ -65,20 +66,27 @@ def garage(S, F, ring, g, height, levels, ramps=(), towers=(), solid=(), rows=()
             post(b, m - t * 0.42, m + t * 0.42, y(0), y(height + 1.1), 0.30, **look)
     holes = [[F(u0, v0), F(u1, v0), F(u1, v1), F(u0, v1)] for u0, v0, u1, v1, _, _ in ramps]
     inner = grow(q, -0.3)
-    lid(b, inner, y(height), holes, color=DECK, ao=0.95)
+    if poles:
+        carpet(b, inner, Plain(y(height)), S.origin, lift=0.0, step=6.0, holes=holes, color=DECK, ao=0.95, **shine)
+    else:
+        lid(b, inner, y(height), holes, color=DECK, ao=0.95)
     for p, r in zip(inner, np.roll(inner, -1, 0)):
         b.wall((r[0], -r[1]), (p[0], -p[1]), y(height), y(height + 1.1), color=color, mat=CONCRETE, ao=0.8)
     for i in range(n):
         j = (i + 1) % n
         b.flat([up(q[i], y(height + 1.1)), up(q[j], y(height + 1.1)), up(inner[j], y(height + 1.1)), up(inner[i], y(height + 1.1))], [(0, 1, 2, 3)], **look)
     for u0, v0, u1, v1, h0, h1 in ramps:
-        b.flat([F.at(u0, v0, y(h0)), F.at(u1, v0, y(h1)), F.at(u1, v1, y(h1)), F.at(u0, v1, y(h0))], [(0, 1, 2, 3)], color=(188, 182, 170), ao=0.85)
-        for v, s in ((v0, 1), (v1, -1)):
-            lo, hi = min(h0, h1), height + 0.85
+        n, m = (max(1, round(abs(u1 - u0) / 7)), 3) if poles else (1, 1)
+        P = [[F.at(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * j / m, y(h0 + (h1 - h0) * i / n)) for j in range(m + 1)] for i in range(n + 1)]
+        for i in range(n):
+            for j in range(m):
+                b.flat([P[i][j], P[i + 1][j], P[i + 1][j + 1], P[i][j + 1]], [(0, 1, 2, 3)], color=(188, 182, 170), ao=0.85, **shine)
+        for v in (v0, v1):
+            hi = height + 0.85
             r = [F.at(u0, v, y(h0)), F.at(u1, v, y(h1)), F.at(u1, v, y(max(hi, h1 + 0.8))), F.at(u0, v, y(max(hi, h0 + 0.8)))]
             b.flat(r, [(0, 1, 2, 3), (3, 2, 1, 0)], **look, ao=0.8)
             b.beam(F.at(u0, v, y(max(hi, h0 + 0.8))), F.at(u1, v, y(max(hi, h1 + 0.8))), 0.25, 0.12, **look)
-        for u, h, s in ((u0, h0, 1), (u1, h1, -1)):
+        for u, h in ((u0, h0), (u1, h1)):
             if abs(h - height) > 1.0:
                 r = [F.at(u, v0, y(min(h, height))), F.at(u, v1, y(min(h, height))), F.at(u, v1, y(max(h, height) + 0.85)), F.at(u, v0, y(max(h, height) + 0.85))]
                 b.flat(r, [(0, 1, 2, 3), (3, 2, 1, 0)], **look, ao=0.8)
@@ -100,6 +108,9 @@ def garage(S, F, ring, g, height, levels, ramps=(), towers=(), solid=(), rows=()
                     front(b, [m - t * 2, m + t * 2], y(1.0), y(h - 1.6), part=slit, cols=1, rows=max(1, int((h - 2.6) / storey)), **look)
     for r in rows:
         stalls(f, F, *r[:2], y(r[2]), y(r[3]))
+    for u, v, off in poles:
+        lights(f, F(u, v), y(height + off), h=7.0)
+        S.lamp("led", 250, F.at(u, v, y(height + off) + 6.8))
     return b
 
 
@@ -108,10 +119,8 @@ def garage2(S):
     g = level(69.3)
     ring = [(-54, -28.5), (51, -28.5), (51, 29.5), (-54, 29.5)]
     garage(S, F, ring, g, 23.0, 7, ramps=((-37.5, -9, 35.5, 9.5, 19.4, 23.0), (-37.5, 9.7, 35.5, 28.0, 23.0, 20.0)), towers=(((-54, -28.5, -46, -20.5), 28.0), ((41.5, -28.5, 51, -20.5), 27.6), ((-54.5, 24.5, -43, 30.0), 24.6), ((39, 25.5, 51.5, 30.0), 24.6)),
-           rows=(((-42, -28.0), (40, -28.0), 23.0, 23.0), ((35, -9.2), (-37, -9.2), 23.0, 23.0), ((-37, -8.8), (35, -8.8), 19.4, 23.0), ((35, 9.3), (-37, 9.3), 23.0, 19.4), ((-37, 9.9), (35, 9.9), 23.0, 20.0), ((35, 27.8), (-37, 27.8), 20.0, 23.0), ((-53.6, 22), (-53.6, -18), 23.0, 23.0), ((50.6, -18), (50.6, 22), 23.0, 23.0)), seed=0.42)
-    for u in (-29, 27):
-        for v in (-18, 0, 19):
-            lights(S.fine, F(u, v), g + 21.5 + (1.5 if v < -9 else 0), h=7.0)
+           rows=(((-42, -28.0), (40, -28.0), 23.0, 23.0), ((35, -9.2), (-37, -9.2), 23.0, 23.0), ((-37, -8.8), (35, -8.8), 19.4, 23.0), ((35, 9.3), (-37, 9.3), 23.0, 19.4), ((-37, 9.9), (35, 9.9), 23.0, 20.0), ((35, 27.8), (-37, 27.8), 20.0, 23.0), ((-53.6, 22), (-53.6, -18), 23.0, 23.0), ((50.6, -18), (50.6, 22), 23.0, 23.0)),
+           poles=[(u, v, 0.0 if v < -9 else -1.5) for u in (-29, 27) for v in (-18, 0, 19)], seed=0.42)
     S.place("sj-garage-2", "St. Jude Parking Garage 2", "Seven decks for staff and visitors, right behind the two new towers.", [F(*p) for p in ring], g, g + 28)
 
 
@@ -120,10 +129,8 @@ def garage3(S):
     g = level(71.0)
     ring = [(-52, -24), (-38, -28.5), (54, -27.5), (54, 10), (50, 18.5), (37, 28.5), (33, 30), (-47, 29.5), (-52, 26.5)]
     garage(S, F, ring, g, 25.3, 8, ramps=((-35.5, -8.8, 37.5, 9.3, 22.2, 25.8), (-35.5, -27.6, 37.5, -9.0, 25.3, 22.2)), towers=(([(-52, -24), (-40, -28), (-40, -20), (-46, -16), (-52, -16)], 30.6), ((43.5, -27.5, 54, -19), 30.0), ([(37.5, 26.5), (47.0, 19.0), (49.0, 20.0), (39.0, 28.5)], 28.4), ((-4, 28.5, 3.5, 31.0), 28.0)),
-           rows=(((-35, -27.4), (37, -27.4), 25.3, 22.2), ((37, -9.2), (-35, -9.2), 22.2, 25.3), ((-35, -8.6), (37, -8.6), 22.2, 25.8), ((37, 9.1), (-35, 9.1), 25.8, 22.2), ((-35, 9.6), (37, 9.6), 25.3, 25.3), ((33, 29.4), (-46, 29.4), 25.3, 25.3), ((-51.6, 25), (-51.6, -14), 25.3, 25.3), ((53.6, -17), (53.6, 9), 25.3, 25.3)), seed=0.47)
-    for u in (-28, 28):
-        for v in (-18, 0, 19):
-            lights(S.fine, F(u, v), g + 23.6 + (1.7 if v > 9 else 0), h=7.0)
+           rows=(((-35, -27.4), (37, -27.4), 25.3, 22.2), ((37, -9.2), (-35, -9.2), 22.2, 25.3), ((-35, -8.6), (37, -8.6), 22.2, 25.8), ((37, 9.1), (-35, 9.1), 25.8, 22.2), ((-35, 9.6), (37, 9.6), 25.3, 25.3), ((33, 29.4), (-46, 29.4), 25.3, 25.3), ((-51.6, 25), (-51.6, -14), 25.3, 25.3), ((53.6, -17), (53.6, 9), 25.3, 25.3)),
+           poles=[(u, v, 0.0 if v > 9 else -1.7) for u in (-28, 28) for v in (-18, 0, 19)], seed=0.47)
     S.place("sj-garage-3", "St. Jude Parking Garage 3", "Eight decks on the north-east corner of the campus. The second research center is going up right behind it.", [F(*p) for p in ring], g, g + 30.5)
 
 
@@ -132,10 +139,8 @@ def garage1(S):
     g = level(70.4)
     ring = [(-44, -13), (-38, -13), (-38, -18.5), (41, -18.2), (41, -12), (46, -11), (46, 19.3), (-44, 19.3)]
     garage(S, F, ring, g, 22.2, 7, ramps=((-36, 0.3, -9, 18.6, 21.6, 20.0), (-9, 0.3, 37, 18.6, 23.6, 21.6), (-36, -17.8, 10, -0.3, 21.6, 23.6), (10, -17.8, 37, -0.3, 20.0, 21.9)), towers=(((-44, 9.5, -36, 19.3), 26.5), ((38, 15.5, 46, 19.3), 25.2)),
-           rows=(((-36, -17.6), (10, -17.6), 21.6, 23.6), ((10, -17.6), (37, -17.6), 20.0, 21.9), ((-9, -0.5), (-36, -0.5), 22.7, 21.6), ((37, -0.5), (10, -0.5), 21.9, 20.0), ((-36, 0.5), (-9, 0.5), 21.6, 20.0), ((37, 18.4), (-9, 18.4), 21.6, 23.6), ((-9, 18.4), (-36, 18.4), 20.0, 21.6), ((-43.6, 8), (-43.6, -12), 22.2, 22.2)), seed=0.52)
-    for u in (-22, 24):
-        for v in (-9, 9):
-            lights(S.fine, F(u, v), g + 21.4, h=7.0)
+           rows=(((-36, -17.6), (10, -17.6), 21.6, 23.6), ((10, -17.6), (37, -17.6), 20.0, 21.9), ((-9, -0.5), (-36, -0.5), 22.7, 21.6), ((37, -0.5), (10, -0.5), 21.9, 20.0), ((-36, 0.5), (-9, 0.5), 21.6, 20.0), ((37, 18.4), (-9, 18.4), 21.6, 23.6), ((-9, 18.4), (-36, 18.4), 20.0, 21.6), ((-43.6, 8), (-43.6, -12), 22.2, 22.2)),
+           poles=[(u, v, -0.8) for u in (-22, 24) for v in (-9, 9)], seed=0.52)
     b = S.main
     for box, h in (((-27, -25.5, -10, -18.5), 4.4), ((-8, -31, 16, -19.0), 3.8), ((-2, 19.3, 15, 28.0), 5.4)):
         r = F.rect(*box)

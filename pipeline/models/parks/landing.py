@@ -222,9 +222,15 @@ def tower(b, f, site):
     railing(f, edge, h=1.07, post=1.8, kind="cables", color=GALV)
 
 
+# Middle of the trough bridge with its floor, metres east, north and NAVD88, and the ramp of the drum behind it: middle,
+# inner and outer radius, turns, fall per turn, height of its start. Floors from the lidar of 2017.
+TROUGH = [(23.7, -497.5, 71.5), (22.6, -489.0, 71.0), (21.0, -478.0, 70.8), (18.6, -466.0, 70.72), (17.5, -461.6, 70.5)]
+DRUM = (11.0, -462.3, 4.05, 8.75, 5.5, 2.4, 70.47)
+
+
 def drum(b, f, site):
     """Red steel drum: a ramp winds down round a closed core, so that people can board at any height of the river."""
-    e0, n0, r_in, r_out, turn, fall = 11.0, -462.3, 4.05, 8.75, 5.5, 2.4
+    e0, n0, r_in, r_out, turn, fall, start = DRUM
     per = 30
     red_light = lambda y: 0.010
     P = lambda a, r, y: site.p(e0 + r * np.cos(a), n0 + r * np.sin(a), y - NAVD)
@@ -233,7 +239,7 @@ def drum(b, f, site):
     top = [P(a, r_in, 71.7) for a in ang[:-1]] + [P(0, 0, 71.72)]
     b.add(top, np.tile([0, 1.0, 0], (33, 1)), [(k, (k + 1) % 32, 32) for k in range(32)], color=(122, 52, 54), mat=PAINT)
     a = np.linspace(0, 2 * np.pi * turn, int(per * turn) + 1)
-    y = 70.75 - fall * a / (2 * np.pi)
+    y = start - fall * a / (2 * np.pi)
     n = len(a)
     rows = lambda *pairs: np.array([[P(a[i], r, y[i] + h) for r, h in pairs] for i in range(n)])
     glow = np.repeat(np.full(n, 0.0045), 2)
@@ -249,8 +255,7 @@ def drum(b, f, site):
     ring_wall(r_out - 0.10, 0.0, 1.08, -1, RED, ao=0.6)
     cloth(b, rows((r_out - 0.11, 1.08), (r_out + 0.01, 1.08)), color=(126, 46, 48), mat=PAINT)
     # Trough bridge from the terrace; it opens into the drum where the ramp begins
-    line = np.array([(23.7, -497.5), (22.6, -489.0), (21.0, -478.0), (18.6, -466.0), (17.5, -461.6)])
-    ys = [71.55, 71.3, 71.1, 71.0, 70.8]
+    line, ys = np.array(TROUGH)[:, :2], [p[2] for p in TROUGH]
     w = 1.75
     for (p, h0), (q, h1) in zip(zip(line, ys), zip(line[1:], ys[1:])):
         t = (q - p) / np.linalg.norm(q - p)

@@ -55,6 +55,8 @@ KINDS = [
     dict(name="works", h=14, arm=0, spread=[2.0, 2.0, 2.0, 0, 2.2], klm=[5.0, 5.5], size=0.16, own="private", map=0),
     dict(name="yard", h=8.3, arm=2.0, spread=[2.1, 1.5, 1.0, 0.25, 2.4], klm=[5.5, 5.0], size=0.17, own="private", map=1),
     dict(name="town", h=9, arm=0, spread=[2.0, 2.0, 2.0, 0, 2.4], klm=[45, 45], size=0.2, own="private", map=0),
+    # Blue flashes of 150 candela that give the street no light worth mentioning
+    dict(name="skycop", h=6.0, arm=0.45, spread=[2.0, 2.0, 2.0, 0, 2.4], klm=[0.001, 0.001], size=0.06, own="police", map=1),
 ]
 # down, strongest, level, up; old lamp then new lamp
 SHAPES = {
@@ -62,8 +64,9 @@ SHAPES = {
     "globe": [[0.10, 0.15, 0.15, 0.11], [0.12, 0.17, 0.15, 0.07]],
     "flood": [[0.22, 0.45, 0.08, 0.004], [0.22, 0.45, 0.05, 0.002]],
     "panel": [[0.02, 0.7, 1.2, 0.8], [0.02, 0.8, 1.4, 0.9]],
+    "flash": [[20, 110, 150, 120], [20, 110, 150, 120]],
 }
-SHAPE_OF = dict(posttop="globe", acorn="globe", globe="globe", lantern="globe", teardrop="globe", works="globe", mast="flood", tower="flood", stadium="flood", highmast="flood", billboard="panel")
+SHAPE_OF = dict(posttop="globe", acorn="globe", globe="globe", lantern="globe", teardrop="globe", works="globe", mast="flood", tower="flood", stadium="flood", highmast="flood", billboard="panel", skycop="flash")
 for k in KINDS:
     k["cd"] = SHAPES[SHAPE_OF.get(k["name"], "cutoff")]
 K = {k["name"]: i for i, k in enumerate(KINDS)}
@@ -141,6 +144,10 @@ class Lamps:
     def table(self):
         c = [np.concatenate(p) for p in zip(*self.parts)]
         return dict(e=c[0], n=c[1], kind=c[2], az=c[3], source=c[4], base=c[5], scale=c[6], flags=c[7])
+
+    def drop(self, gone):
+        """Takes out the lamps for which gone(e, n, kind, source, flags) is true."""
+        self.parts = [tuple(c[keep] for c in p) for p in self.parts for keep in [~gone(p[0], p[1], p[2], p[4], p[7])]]
 
     def xy(self):
         if not self.parts:
@@ -427,10 +434,10 @@ def lay_streets(streets, mapped, poles, homes, stretch, special):
         mid = p[len(p) // 2]
         coarse = house.query_ball_point(p[::10], 75.0, return_length=True)
         built = np.repeat(coarse, 10)[: len(p)]
-        rule = special(r, mid)
+        rule, district = special(r, mid), inside(mid[0], mid[1], DOWNTOWN)
         if rule:
             gap, sides, kind = rule
-        elif inside(mid[0], mid[1], DOWNTOWN):  # the business district is lit twice as well as the streets around it
+        elif district:  # the business district is lit twice as well as the streets around it
             gap, sides, kind = (31, 2, "arterial") if cl in ("primary", "secondary", "trunk", "tertiary") else (29, 1, "cobra")
         elif inside(mid[0], mid[1], CORE) and mid[0] > -300:
             main = cl in ("primary", "secondary", "trunk", "tertiary")
@@ -460,7 +467,7 @@ def lay_streets(streets, mapped, poles, homes, stretch, special):
             if poles[q, 2] > gain[side, k]:
                 gain[side, k], where[side, k] = poles[q, 2], abs(o)
         reward += gain
-        empty = built < 2
+        empty = (built < 2) & (not district)
         reward[:, empty] = -99 if cl in ("residential", "unclassified", "living_street", "tertiary") else reward[:, empty] - 0.4
         if only:
             plan = [(1, gap)]
@@ -664,6 +671,7 @@ def mapped_lamps(lamps, osm, streets, lots):
     lot[shapely.STRtree(lots).query(shapely.points(xy), predicate="within")[0]] = True
     kind = np.full(len(xy), K["cobra"])
     big = np.isin(cl, ["trunk", "primary", "secondary", "trunk_link", "primary_link", "secondary_link"])
+    big |= (cl == "tertiary") & inside(xy[:, 0], xy[:, 1], DOWNTOWN)
     kind[big & (d < 32)] = K["arterial"]
     kind[np.char.startswith(cl.astype(str), "motorway") & (d < 40)] = K["highway"]
     kind[(d > 30) | lot] = K["shoebox"]
@@ -830,7 +838,33 @@ def event_lights(lamps, osm, streets):
     stamp(f"floodlights: {len(BALLPARK)} towers at the ballpark, {len(STADIUM)} banks at the stadium; {len(p)} billboards")
 
 
-def modelled(lamps):
+def listed(lamps):
+    """Sites whose builders draw every lamp themselves, its glare included, and leave a list: the machine halls of xAI and the
+    two gas plants. Whatever the rules had put there goes; from the lists comes only the light on the ground."""
+    rows = []
+    f = RAW / "colossus/lamps.json"
+    if f.exists():
+        # Which of our kinds spreads its light most alike, and the share of the lumens that reaches the ground.
+        like = dict(pole_twin=("shoebox", 0.85), floodlight_tower=("shoebox", 0.5), wallpack=("wallpack", 0.6), door=("wallpack", 0.6), walkway=("path", 0.5), small_white=("path", 0.5))
+        for a in json.loads(f.read_text()):
+            if a["kind"] in like:
+                kind, share = like[a["kind"]]
+                rows.append((a["e"], a["n"], K[kind], np.radians(90 - a["heading"]), a["lumens"] / 1000 * share / KINDS[K[kind]]["klm"][1]))
+    f = RAW / "power/plant_lamps.json"
+    if f.exists():
+        rows += [(e, n, K["works"], 0.0, 1.0) for e, n, _ in json.loads(f.read_text())]
+    if not rows:
+        return
+    a = np.array(rows, float)
+    site = cKDTree(a[:, :2])
+    before = len(lamps.xy())
+    yard = [K[k] for k in ("shoebox", "wallpack", "works", "yard", "mast", "path")]
+    lamps.drop(lambda e, n, kind, source, flags: (source == 2) & np.isin(kind, yard) & (site.query(np.c_[e, n])[0] < 60))
+    stamp(f"{len(a)} lamps from the lists of others take the place of {before - len(lamps.xy())}")
+    lamps.add(a[:, 0], a[:, 1], a[:, 2], a[:, 3], source=1, scale=a[:, 4], flags=1)
+
+
+def modelled(lamps, footprints):
     """Posts that models of buildings and parks bring along: from here comes only their light. Whoever built those models
     placed the posts after pictures."""
     here = Path(__file__).parent / "models"
@@ -847,6 +881,26 @@ def modelled(lamps):
     if f.exists():
         e, n = np.array(json.loads(f.read_text())["lanterns"], float)[:, :2].T
         lamps.add(e, n, "lantern", source=1, flags=8)
+    from lamp_scan import glowing
+
+    a, names = glowing()
+    ground, around = Raster("ground/r0_1m.tif"), Raster("ground/r1_4m.tif")
+    g = ground(a[:, 0], a[:, 1])
+    g = np.where(np.isfinite(g), g, around(a[:, 0], a[:, 1])) - GAUGE_ZERO
+    a = a[(a[:, 2] - g > 2) & (a[:, 2] - g < 7.5)]
+    # Not the ones inside, nor those that came with the lists above.
+    pts = shapely.points(a[:, 0], a[:, 1])
+    tree = shapely.STRtree(shapely.buffer(footprints, -1.0))
+    a = np.delete(a, np.unique(tree.query(pts, predicate="intersects")[0]), 0)
+    known = [np.c_[p[0], p[1]][(p[7] & 8) > 0] for p in lamps.parts]
+    a = a[cKDTree(np.concatenate(known)).query(a[:, :2])[0] > 2.5]
+    small = [K[k] for k in ("cobra", "posttop", "acorn", "pendant", "path", "globe")]
+    post, before = cKDTree(a[:, :2]), len(lamps.xy())
+    lamps.drop(lambda e, n, kind, source, flags: (flags == 0) & np.isin(kind, small) & (post.query(np.c_[e, n])[0] < np.where(source == 2, 7, 4)))
+    gone = before - len(lamps.xy())
+    kind = KINDS[K["globe"]]
+    lamps.add(a[:, 0], a[:, 1], "globe", source=1, base=a[:, 2] - kind["h"] - 0.43, scale=np.clip(a[:, 3] * 0.25 / kind["klm"][1], 0.1, 2.2), flags=8)
+    stamp(f"{len(a)} lamps found in models, in the place of {gone}: " + ", ".join(f"{names[int(k)]} {c}" for k, c in zip(*np.unique(a[:, 4], return_counts=True))))
 
 
 def paths(lamps, osm):
@@ -1027,6 +1081,35 @@ def base_heights(lamps, streets):
     return t
 
 
+def camera_boxes(t, streets, city, count=700):
+    """The white camera boxes of the police with their blue flashes, hung on street lamps all over Memphis. The city has
+    about 2,100 cameras, one to three in a box. Where they hang is not published: this picks crossings of larger streets,
+    evenly across the city. Beale Street has its own in pipeline/models/beale."""
+    j, i = streets.tree.query(shapely.points(streets.corners), predicate="dwithin", distance=1.0)
+    meet = collections.defaultdict(set)
+    for corner, run in zip(j, i):
+        r = streets.runs[run]
+        if r["cl"] in ("trunk", "primary", "secondary", "tertiary"):
+            meet[corner].add(r["name"])
+    at = streets.corners[sorted(c for c, names in meet.items() if len(names) > 1)]
+    at = at[shapely.contains_xy(city["Memphis"], at[:, 0], at[:, 1]) & inside(at[:, 0], at[:, 1]) & ~near_lines(at[:, 0], at[:, 1], [(600, -555, 935, -636)], 90)]
+    at = at[np.random.default_rng(72).permutation(len(at))]
+    posts = np.flatnonzero(np.isin(t["kind"], (K["cobra"], K["arterial"])) & (t["flags"] & 9 == 0))
+    far, near = cKDTree(np.c_[t["e"][posts], t["n"][posts]]).query(at)
+    kept, spots = [], np.zeros((0, 2))
+    for c in np.flatnonzero(far < 40):
+        if len(kept) < count and (not len(spots) or np.hypot(*(spots - at[c]).T).min() > 260):
+            kept.append(c)
+            spots = np.r_[spots, at[c : c + 1]]
+    pole = posts[near[kept]]
+    more = {k: v[pole].copy() for k, v in t.items()}
+    more["az"] = np.arctan2(spots[:, 1] - more["n"], spots[:, 0] - more["e"]).astype(np.float32)
+    for k, v in (("kind", K["skycop"]), ("scale", 1), ("flags", 0), ("source", 2)):
+        more[k][:] = v
+    stamp(f"{len(pole)} camera boxes at {len(at)} crossings")
+    return {k: np.r_[v, more[k]] for k, v in t.items()}
+
+
 def memphis():
     import duckdb
 
@@ -1106,7 +1189,8 @@ def main():
     industry(lamps, osm, b["g"][b["area"] > 400])
     stamp(f"{wall_lights(lamps, b)} buildings with wall lights")
     stamp(f"{homesteads(lamps, houses)} yard lights at houses without a street lamp")
-    modelled(lamps)
+    listed(lamps)
+    modelled(lamps, foot)
     paths(lamps, osm)
     event_lights(lamps, osm, streets)
     beyond(lamps)
@@ -1114,6 +1198,7 @@ def main():
     b = {k: b[k] for k in ("e", "n", "year")}
     t = base_heights(lamps, streets)
     on_wood(t, power, b)
+    t = camera_boxes(t, streets, city)
     amber = np.isin(t["kind"], (K["highway"], K["highmast"])) & near_lines(t["e"], t["n"], AMBER)
     t["flags"] = t["flags"] | np.where(amber, 4, 0).astype(t["flags"].dtype)
     stamp(f"{int(amber.sum())} lamps beside the interstates are still sodium")

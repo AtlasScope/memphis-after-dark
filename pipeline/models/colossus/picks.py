@@ -78,6 +78,7 @@ UNITS = {
 TRAILERS = ("Temporary gas turbine", "The company agreed in July 2026 to remove all temporary units by mid-July 2027. The NAACP alleges they needed air permits; the company says mobile units do not.", "observed", "turb_order")
 GROUPS = {
     ("pp_trailers", None): TRAILERS,
+    ("c2_crew", None): ("Change of shifts", "About thirty people in high-visibility vests stand round a light tower here in a company photograph taken near sunset in September 2026.", "reconstructed", None),
     ("c1_chillers_2025", None): ("Chiller on a trailer", "Rented chillers stood here in 2025 and were gone by February 2026 (satellite images). Their number is estimated.", "reconstructed", None),
     ("c1_sub2", "transformer_large"): ("Transformer", "One of five in the substation of 2025. Red bus ducts lead from here into the south hall (satellite images).", "observed", "see_red_ducts"),
     ("c2_substation", "transformer_large"): ("Transformer", "One of twelve in place on October 28, 2026. TVA connected the campus to its grid at 500,000 volts a month later.", "observed", "power_500kv"),

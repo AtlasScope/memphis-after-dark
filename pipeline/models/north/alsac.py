@@ -86,7 +86,7 @@ def colonnade(S, line, g, y):
 
 def roof_garden(S, F, y):
     """Terrace of red, white and grey slabs, a plant house, and "We love St. Jude" in letters six metres high."""
-    b, f = S.main, S.fine
+    b = S.main
     a = 23.6
     G = S.frame(*np.add(F(30.0, 1.0), S.origin), -6.9 + a)
     top = y(29.6)

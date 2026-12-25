@@ -175,8 +175,8 @@ def exit1():
 
 
 def board(feet):
-    p = Panel(114, 90, WHITE)
-    p.text(feet, 0.5, 0.5, 0.72, BLACK, "heavy", stretch=0.95)
+    p = Panel(126, 90, WHITE)
+    p.text(feet, 0.5, 0.5, 0.62, BLACK, "heavy", stretch=1.0)
     return p.done()
 
 

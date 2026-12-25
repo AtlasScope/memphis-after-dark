@@ -151,3 +151,15 @@
     grid-template-columns: 7.6rem 1fr;
   }
 }
+
+@media (pointer: coarse) {
+  /* The name of a source is one line of type: the room above and below belongs to it. */
+  .credits a {
+    position: relative;
+  }
+  .credits a::before {
+    content: '';
+    position: absolute;
+    inset: -0.95rem -0.25rem;
+  }
+}

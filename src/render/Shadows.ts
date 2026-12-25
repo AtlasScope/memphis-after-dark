@@ -53,6 +53,8 @@ export class Shadows {
   constructor(
     private size: number,
     private reversed: boolean,
+    /** Small devices: no shadows by moonlight, which street lamps outshine anyway, and drawn less often. */
+    private thrifty = false,
   ) {
     this.targets = RADII.map(() => {
       const t = new WebGLRenderTarget(size, size, { minFilter: NearestFilter, magFilter: NearestFilter })
@@ -84,7 +86,9 @@ export class Shadows {
       }
     }
     const dir = G.uKeyDir.value
-    const strong = G.uKeyColor.value.y * G.uCloudShadow.value * G.uExposure.value > 0.004 && dir.y > 0
+    // The sun gives a thousand times the light of the moon; anything above a thousandth of a kilolux is the sun.
+    const enough = !this.thrifty || G.uKeyColor.value.y > 0.001
+    const strong = enough && G.uKeyColor.value.y * G.uCloudShadow.value * G.uExposure.value > 0.004 && dir.y > 0
     G.uShadowOn.value = strong ? 1 : 0
     if (!strong) return
     const texel = G.uShadowTexel.value
@@ -96,7 +100,7 @@ export class Shadows {
       const sun = `${dir.x.toFixed(4)},${dir.y.toFixed(4)},${dir.z.toFixed(4)}`
       const place = `${this.center.x.toFixed(0)},${this.center.z.toFixed(0)},${r.toFixed(0)}`
       const age = ++this.age[i]!
-      const wanted = place !== this.places[i] || age >= (sun === this.suns[i] ? LONGEST : SHORTEST)[i]!
+      const wanted = place !== this.places[i] || age >= (sun === this.suns[i] ? LONGEST : SHORTEST)[i]! * (this.thrifty ? 1.5 : 1)
       if (!force && !wanted) return
       this.suns[i] = sun
       this.places[i] = place

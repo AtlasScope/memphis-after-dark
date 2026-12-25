@@ -24,8 +24,9 @@ STEEL = (198, 199, 205)
 TRIM = (236, 237, 238)
 BRONZE = (178, 160, 146)
 BRONZE_SIDE = (74, 61, 52)
-PANE = (30, 50, 72)
-TEAL = (38, 128, 140)
+PANE = (9, 33, 50)  # clear glass over a dark loft
+TEAL = (20, 84, 100)  # painted walls some way behind it
+PURLIN = (40, 58, 70)
 
 
 def out_at(z):
@@ -130,15 +131,24 @@ def ridges(b, fine):
 DECK = dict(half=13.1, floor=76.85, reach=20.7, radius=24.5, head=79.3, wide=10.7)
 
 
+# Hue, then the light on the edge and on the underside at -11, -5, 0, 5 and 11 metres from the middle, see washed(). Read
+# from a photograph of August 2024.
+NIGHT = dict(south=(0.0, (0.30, 0.235, 0.19, 0.155, 0.145), (0.24, 0.23, 0.17, 0.145, 0.13)), west=(0.96, (0.24, 0.28, 0.34, 0.41, 0.42), (0.22, 0.26, 0.31, 0.38, 0.40)))
+
+
 def deck_edge(s, d=0.0):
     r = DECK["radius"]
     return DECK["reach"] - r + np.sqrt(np.maximum((r + d) ** 2 - np.square(s), 0))
 
 
 def cap(b, fine):
-    """Glass above 76 m: white bars every 1.26 m up the slope, level bars every 1.95 m and one broad white bar."""
-    pane = dict(bay=SHEET, storey=1.95, w=SHEET - 0.085, h=1.90, recess=0.12, frame=TRIM, glass=PANE, mirror=0.5, blinds=0.0, use=SHOP, shop=True, bar=0.05)
-    low, high, bright = (b.glazing(level=k, cool=c, **pane) for k, c in ((0.0009, 0.5), (0.0004, 0.6), (0.016, 0.8)))
+    """Glass above 76 m: thin white bars every 1.26 m up the slope, dark steel every 1.95 m behind it, one broad white bar.
+
+    Two teal-walled floors around the lift head show through by day.
+    """
+    pane = dict(bay=SHEET, storey=1.95, w=SHEET - 0.09, h=1.95, recess=0.1, frame=PURLIN, mirror=0.0, blinds=0.0, use=SHOP, shop=True, bar=0.045)
+    low, high, bright, teal = (b.glazing(level=k, cool=c, glass=g, **pane) for k, c, g in ((0.00012, 1.0, PANE), (0.00006, 1.0, PANE), (0.016, 0.8, PANE), (0.00006, 1.0, TEAL)))
+    floors = shapely.unary_union([Polygon([(x0, y0), (x1, y0), (x1 - 0.7, y1), (x0 + 0.7, y1)]) for x0, x1, y0, y1 in ((-5.0, 5.0, 104.3, 107.3), (-4.2, 4.2, 108.2, 109.6), (-1.9, 1.9, 109.9, 111.4))])
     for face in FACES:
         p = Slope(face)
         tip = 0.5 * sum(limits(face, APEX - CUT / 2 * SLOPE))
@@ -148,9 +158,9 @@ def cap(b, fine):
         hole = Polygon([(-DECK["half"], t0 - 0.1), (DECK["half"], t0 - 0.1), (DECK["wide"], DECK["head"] / SIN), (-DECK["wide"], DECK["head"] / SIN)]) if face in ("south", "west") else Polygon()
         first = tip - round((tip - a) / SHEET + 1) * SHEET  # a bar runs into the tip
         lit = box(-16.4, t0 - 1, -DECK["wide"], 79.6 / SIN) if face == "south" else Polygon()  # the one room beside the deck with its lights on
-        for part, y0, y1, only in ((low, t0, t1, None), (high, t1, t2, None), (bright, t0, t1, lit)):
+        for part, y0, y1, only in ((low, t0, t1, None), (high, t1, t2, None), (bright, t0, t1, lit), (teal, t1, t2, floors)):
             g = whole.intersection(box(a - 1, y0, c + 1, y1)).difference(hole)
-            g = g.difference(lit) if only is None else g.intersection(only)
+            g = g.difference(lit.union(floors)) if only is None else g.intersection(only)
             start = len(b.uv)
             p.sheet(b, g, color=TRIM, mat=PAINT, part=part)
             for k in range(start, len(b.uv)):  # bars and bays share one count across the pieces
@@ -174,16 +184,8 @@ def cap(b, fine):
                 if g.length > 0.4:
                     (x0, y0), (x1, y1) = g.coords[0], g.coords[-1]
                     p.bar(fine, x0, y0, x1, y1, 0.075, 0.17, color=TRIM, mat=PAINT)
-        behind(b, p, face)
         if face == "south":  # a single green lamp hangs inside, high on the right
             p.sheet(b, box(5.1, 108.9, 5.8, 109.3), 0.06, color=(140, 255, 96), mat=LAMP, light=0.02, prog=WITH_POWER)
-
-
-def behind(b, p, face):
-    """What shows through the glass by day: two teal-walled floors around the lift head, darker steel above them."""
-    for x0, x1, y0, y1, k in ((-5.0, 5.0, 104.3, 107.3, 0.0002), (-4.2, 4.2, 108.2, 109.6, 0.00016), (-1.9, 1.9, 109.9, 111.4, 0.0002)):
-        shape = Polygon([(x0, y0), (x1, y0), (x1 - 0.7, y1), (x0 + 0.7, y1)])
-        p.sheet(b, shape, 0.03, color=TEAL if face != "east" else (30, 92, 108), mat=PAINT, light=k, prog=WITH_POWER)
 
 
 def decks(b, fine):
@@ -198,17 +200,23 @@ def decks(b, fine):
         o[0] = o[-1] = back
         for i in range(len(s) - 1):
             j, inner = i + 1, 14.75
-            quad(b, [P(s[i], o[i], y), P(s[j], o[j], y), P(s[j], inner, y), P(s[i], inner, y)], color=(176, 178, 176), mat=CONCRETE, uv=[(0, 0), (1, 0), (1, 4), (0, 4)])
-        # coloured lamps under the floor: green to the south, blue to the west, brightest at the corner between them
-        hue, side = (0.0, 1) if face == "south" else (1.0, -1)
-        along = lambda pos: side * (pos[:, 0] * FACES[face][0][0] - pos[:, 2] * FACES[face][0][1])
+            edge = [np.clip(o[k], inner, inner + 1.4) for k in (i, j)]  # a plate along the wall, then panes of dotted glass
+            quad(b, [P(s[i], edge[0], y), P(s[j], edge[1], y), P(s[j], inner, y), P(s[i], inner, y)], color=(186, 188, 186), mat=PAINT)
+            quad(b, [P(s[i], o[i], y), P(s[j], o[j], y), P(s[j], edge[1], y), P(s[i], edge[0], y)], color=(152, 172, 164), mat=PAINT, ao=0.9)
+        for a in np.arange(-11.34, 11.5, 1.26):  # steel between the panes
+            e = float(deck_edge(a)) - 0.1
+            if e > inner + 1.5:
+                quad(fine, [P(a - 0.07, e, y + 0.012), P(a + 0.07, e, y + 0.012), P(a + 0.07, inner + 1.4, y + 0.012), P(a - 0.07, inner + 1.4, y + 0.012)], color=(190, 192, 192), mat=METAL)
+        # Coloured lamps under the floor: green to the south, blue to the west, brightest towards the corner between them.
+        hue, *glow = NIGHT[face]
+        lamplight = lambda row, k=1.0: lambda pos: k * np.interp(pos[:, 0] * FACES[face][0][0] - pos[:, 2] * FACES[face][0][1], (-11, -5, 0, 5, 11), glow[row])
         start = len(b.uv)
         for i in range(len(s) - 1):
             j = i + 1
             quad(b, [P(s[j], o[j], y - 0.42), P(s[i], o[i], y - 0.42), P(s[i], back, y - 0.42), P(s[j], back, y - 0.42)], color=(104, 106, 106), mat=PAINT, ao=0.5)
             quad(b, [P(s[i], o[i] + 0.12, y - 0.62), P(s[j], o[j] + 0.12, y - 0.62), P(s[j], o[j] + 0.12, y + 0.12), P(s[i], o[i] + 0.12, y + 0.12)], color=TRIM, mat=PAINT)
             quad(b, [P(s[i], o[i] + 0.12, y + 0.12), P(s[j], o[j] + 0.12, y + 0.12), P(s[j], o[j] - 0.1, y + 0.12), P(s[i], o[i] - 0.1, y + 0.12)], color=TRIM, mat=PAINT)
-        wash(b, start, hue, lambda pos: 0.27 - 0.008 * along(pos))
+        wash(b, start, hue, lamplight(0))
         # the underside sweeps back to the steel in a crescent; thin brackets stand proud of it
         low = y - 0.55 - 1.75 * np.clip(1 - np.square(s / DECK["half"]), 0, 1)
         start = len(b.uv)
@@ -223,7 +231,7 @@ def decks(b, fine):
             quad(b, tri + t, color=(206, 208, 208), mat=PAINT, ao=0.8)
             quad(b, (tri - t)[::-1], color=(206, 208, 208), mat=PAINT, ao=0.8)
             quad(b, [tri[1] - t, tri[2] - t, tri[2] + t, tri[1] + t], color=(190, 192, 192), mat=PAINT, ao=0.7)
-        wash(b, start, hue, lambda pos: 0.2 - 0.005 * along(pos))
+        wash(b, start, hue, lamplight(1))
         for a in np.linspace(-8.1, 8.1, 8):  # warm lamps let into the underside, between the brackets
             e, z = float(deck_edge(a)), float(np.interp(a, s, low))
             f = lambda k: ((1 - k) * e + k * (out_at(z) + 0.05), (1 - k) * (y - 0.6) + k * z - 0.03)
@@ -238,18 +246,32 @@ def decks(b, fine):
             quad(b, q if k > 0 else q[::-1], color=PANE, mat=GLASS)
             b.beam(P(k * DECK["half"], out_at(y) + 0.1, y), P(k * w, out_at(h) + 0.1, h), 0.3, 0.3, color=TRIM, mat=PAINT)
         b.beam(P(-w - 0.3, out_at(h) + 0.12, h), P(w + 0.3, out_at(h) + 0.12, h), 0.42, 0.42, color=TRIM, mat=PAINT)
-        # railing with cables, posts cut like leaping fish
+        for k in (-1, 1):  # two rafters carry the slope down through the opening, each with a pair of lamps in a white housing
+            b.beam(P(k * 8.05, out_at(y) - 0.12, y), P(k * 8.05, out_at(h) - 0.12, h), 0.5, 0.26, color=(204, 212, 220), mat=PAINT)
+            o0, z0 = out_at(78.55) + 0.3, 78.55
+            fine.box(P(k * 8.05, o0, z0), (0.56, 0.46, 0.4), yaw=0.0 if face == "south" else np.pi / 2, color=TRIM, mat=PAINT)
+            for x in (-0.13, 0.13):
+                fine.tube([P(k * 8.05 + x, o0 + 0.15, z0 + 0.05), P(k * 8.05 + x, o0 + 0.24, z0 + 0.05)], 0.095, sides=8, color=(30, 32, 34), mat=PAINT)
+        # A pipe on close-set bars; on every post stands a steel bass, its nose outwards, with the cables through it.
         start = len(fine.uv)
-        rail = [P(a, float(deck_edge(a)) - 0.02, y + 0.12) for a in np.linspace(-12.2, 12.2, 33)]
-        for p0, p1 in zip(rail, rail[1:]):
-            for q in (1.08, 0.9, 0.72, 0.54, 0.36, 0.18):
-                fine.beam(np.add(p0, (0, q, 0)), np.add(p1, (0, q, 0)), 0.05 if q > 1 else 0.012, 0.05 if q > 1 else 0.012, color=(196, 200, 202), mat=METAL)
+        grey = dict(color=(132, 138, 138), mat=PAINT)
+        edge = lambda a, h, d=0.0: P(a, float(deck_edge(a)) - 0.02 + d, y + 0.12 + h)
+        line = np.linspace(-12.2, 12.2, 21)
+        for a, c in zip(line, line[1:]):
+            fine.tube([edge(a, 1.05), edge(c, 1.05)], 0.045, sides=6, caps=False, **grey)
+            fine.beam(edge(a, 0.08), edge(c, 0.08), 0.04, 0.03, **grey)
+            for k in range(1, 10):
+                m = a + (c - a) * k / 10
+                fine.beam(edge(m, 0.08), edge(m, 1.03), 0.02, 0.02, up=(1, 0, 0), **grey)
+            for h, d in ((1.19, 0.02), (1.35, 0.04), (1.52, 0.17)):
+                fine.beam(edge(a, h, d), edge(c, h, d), 0.014, 0.014, color=(196, 200, 202), mat=METAL)
         r = np.array([FACES[face][1][0], 0, -FACES[face][1][1]], float)
-        for q in rail[::2]:
-            fish = Polygon([(-0.07, 0), (0.07, 0), (0.05, 0.35), (0.17, 0.62), (0.13, 0.95), (0.0, 1.22), (-0.09, 1.0), (-0.10, 0.65), (-0.03, 0.35)])
-            sheet(fine, fish, q, r, (0, 1, 0), 0.02, -0.02, color=(150, 156, 158), mat=METAL)
-            sheet(fine, fish, q, -r, (0, 1, 0), 0.02, color=(150, 156, 158), mat=METAL)
-        wash(fine, start, hue, 0.24)
+        bass = Polygon([(-0.05, 0.0), (0.06, 0.0), (0.10, 0.13), (0.07, 0.23), (0.09, 0.32), (0.15, 0.38), (0.24, 0.42), (0.19, 0.45), (0.24, 0.50), (0.14, 0.52), (0.07, 0.49), (0.05, 0.53), (-0.01, 0.43), (-0.08, 0.35), (-0.09, 0.22), (-0.13, 0.16), (-0.08, 0.13)])
+        for a in line:
+            fine.tube([edge(a, 0.0), edge(a, 1.08)], 0.045, sides=6, caps=False, **grey)
+            sheet(fine, bass, edge(a, 1.07), r, (0, 1, 0), 0.012, -0.012, **grey)
+            sheet(fine, shapely.affinity.scale(bass, -1, 1, origin=(0, 0)), edge(a, 1.07), -r, (0, 1, 0), 0.012, **grey)
+        wash(fine, start, hue, lamplight(0, 0.6))
 
 
 def signs(b, fine):
@@ -264,7 +286,7 @@ def signs(b, fine):
     join = lambda rows: shapely.unary_union([poly(r) for r in rows])
     face = dict(color=BRONZE, mat=PAINT)
     dark = dict(color=BRONZE_SIDE, mat=PAINT)
-    lit = dict(color=BRONZE_SIDE, mat=MIRROR, uv=washed(0.06, 0.62, 0.62, 0.34, 0.34))  # brighter at the back
+    lit = dict(color=BRONZE_SIDE, mat=MIRROR, uv=washed(0.06, 0.43, 0.43, 0.24, 0.24))  # brighter at the back
 
     def solid(shape, back, front, side=lit):
         p.sheet(b, shape, front, back, side=side, **face)
@@ -272,26 +294,16 @@ def signs(b, fine):
     u, t, ra, rb, w = d["ring"]
     a = np.linspace(0, 2 * np.pi, 97)[:-1]
     oval = lambda k: np.stack([u + (ra + k) * np.cos(a), t + (rb + k) * np.sin(a)], 1)
-    fish = join(d["fish"])
+    fish = join(d["fish"]).simplify(0.03)
     ring = Polygon(oval(0), [oval(-w)])
-    letters = [join(k) for k in d["letters"]]
+    letters = [join(k).simplify(0.03) for k in d["letters"]]
     solid(ring.difference(fish.buffer(-0.3)), 0.22, 0.72)
     solid(fish, 0.30, 1.05)
     p.sheet(b, shapely.unary_union([join(g) for g in d["grooves"]]), 1.065, color=(52, 42, 36), mat=MIRROR, uv=washed(0.1, 0.3)[0])
     for g in letters:
         solid(g, 0.22, 0.85)
-    # The steel within the ring once more, a hand's breadth out, cut along lines of equal distance from what glows.
-    source = shapely.unary_union([*letters, fish.buffer(-0.2)]).simplify(0.06)
-    inside, last = Polygon(oval(-w / 2)), Polygon()
-    level = lambda m: np.interp(m, (0, 0.25, 0.7, 1.6, 3.2), (0.95, 0.62, 0.24, 0.06, 0.03))
-    own = lambda q: np.stack([(q[:, 0] + 80) / SHEET * 1.6, (q[:, 1] * SIN - 14.14) / JOINT * 3.3 + 9.9 + 1056], 1)
-    for m in (0.0, 0.25, 0.7, 1.6, None):
-        whole = inside if m is None else source.buffer(m, quad_segs=2).simplify(0.05).intersection(inside)
-        for g in (h for h in getattr(whole.difference(last), "geoms", [whole.difference(last)]) if h.area > 0.002):
-            close = lambda pos: 1 - level(shapely.distance(source, shapely.points((pos - p.zero) @ p.right, (pos - p.zero) @ p.up)))
-            p.sheet(b, g, 0.07, color=STEEL, mat=MIRROR, uv=own, ao=close)
-        last = whole
-    solid(join(d["duck"]), 0.2, 0.62, dark)
+    glow(b, p, Polygon(oval(-w / 2)), fish.buffer(-0.2), shapely.unary_union(letters))
+    solid(join(d["duck"]).simplify(0.03), 0.2, 0.62, dark)
     lines = [("D", "cinzel", 800, -11.55, -9.05, 39.83, 42.85), ("UCKS", "cinzel", 800, -8.76, 0.38, 39.76, 42.36), ("U", "cinzel", 800, 1.12, 4.22, 39.72, 42.84),
              ("NLIMITED", "cinzel", 800, 4.26, 20.56, 39.78, 42.34), ("WATERFOWLING", "josefin-sans", 700, -19.56, -1.82, 36.66, 38.62),
              ("HERITAGE", "josefin-sans", 700, -0.4, 10.3, 36.66, 38.58), ("CENTER", "josefin-sans", 700, 11.4, 20.0, 36.66, 38.58)]
@@ -300,8 +312,30 @@ def signs(b, fine):
             solid(g, 0.16, 0.45, dark)
 
 
+def glow(b, p, ring, fish, letters):
+    """The steel around fish and letters once more, a hand's breadth out, as a net of half metre meshes.
+
+    Its ao channel says how bright the diodes behind the bronze make it: by the photograph a third fades to e times less in
+    half a metre, and within the ring something is left everywhere.
+    """
+    step, region = 0.55, ring.union(fish.buffer(2.4))
+    x0, y0, x1, y1 = region.bounds
+    xs, ys = np.arange(x0 - 0.2, x1 + step, step), np.arange(y0 - 0.2, y1 + step, step)
+    X, Y = np.meshgrid(xs, ys)
+    keep = shapely.distance(region, shapely.points(X + step / 2, Y + step / 2))[:-1, :-1] < 0.3
+    i = np.arange(X.size).reshape(X.shape)
+    quads = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1)[keep]
+    used, tri = np.unique(np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]), return_inverse=True)
+    q = np.stack([X.ravel()[used], Y.ravel()[used]], 1)
+    at = shapely.points(q)
+    light = 0.03 * shapely.contains(ring, at) + 0.3 * np.exp(-shapely.distance(shapely.union(fish, letters), at) / 0.5)
+    uv = np.stack([(q[:, 0] + 80) / SHEET * 1.6, (q[:, 1] * SIN - 14.14) / JOINT * 3.3 + 9.9 + 1056], 1)
+    pos = p.zero + np.outer(q[:, 0], p.right) + np.outer(q[:, 1], p.up) + p.out * 0.07
+    b.add(pos, np.tile(p.out, (len(q), 1)), tri.reshape(-1, 3), color=STEEL, mat=MIRROR, uv=uv, ao=1 - np.minimum(light / 0.5, 0.95))
+
+
 def battens(fine):
-    """The raised joints themselves, seen from close by."""
+    """The raised joints themselves, seen from close by. The mirror material takes them for its own and lights them so."""
     for face in FACES:
         p = Slope(face)
         for k in range(17):
@@ -309,7 +343,10 @@ def battens(fine):
             l, r = limits(face, z)
             if z < FRAME:
                 l, r = -39.3, 39.3
-            p.sheet(fine, box(l, z / SIN - 0.075, r, z / SIN + 0.075), 0.05, 0.0, color=(212, 214, 216), mat=METAL)
+            on = lambda x: ((x + 80) / SHEET * 1.6, k * 3.3 + 9.9)
+            low, high = z / SIN - 0.075, z / SIN + 0.075
+            for t0, d0, t1, d1 in ((low, 0.05, high, 0.05), (low, 0.0, low, 0.05), (high, 0.05, high, 0.0)):  # face, lower and upper edge
+                quad(fine, [p.at(l, t0, d0), p.at(r, t0, d0), p.at(r, t1, d1), p.at(l, t1, d1)], uv=[on(l), on(r), on(r), on(l)], color=STEEL, mat=MIRROR)
 
 
 def lamps(fine):

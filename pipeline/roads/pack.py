@@ -22,6 +22,7 @@ mark.n mark.kind mark.width mark.param mark.x mark.y mark.h
 pier.x pier.y pier.h pier.top pier.size pier.angle
 track.n track.kind track.x track.y track.h track.tilt
 pole.x pole.y pole.h pole.kind pole.angle pole.tall
+piece.phase
 """.split()
 BYTES = {"piece.surface", "piece.flags", "piece.r", "piece.g", "piece.b", "piece.laneWidth", "piece.laneCount", "piece.lines", "station.dl", "station.dr", "line.kind",
          "poly.rings", "poly.surface", "poly.r", "poly.g", "poly.b", "poly.angle", "poly.flags", "kerb.flags", "kerb.rise", "apron.drop", "mark.kind", "mark.width", "mark.param", "pier.size", "pier.angle", "track.kind", "track.tilt", "pole.kind", "pole.angle", "pole.tall"}
@@ -76,11 +77,13 @@ class Tile:
 
 
 def thin(v, tol):
-    """Indices kept by Douglas-Peucker over many quantities at once; v is (n, k), tol one tolerance per column."""
+    """Indices kept by Douglas-Peucker over many quantities at once; v is (n, k), tol one tolerance per column.
+    The first two columns are the place in metres: between two kept points everything changes evenly along the way."""
     n = len(v)
     if n < 3:
         return np.arange(n)
     w = v / tol
+    s = np.r_[0, np.cumsum(np.maximum(np.hypot(*np.diff(v[:, :2], axis=0).T), 1e-9))]
     keep = np.zeros(n, bool)
     keep[[0, -1]] = True
     todo = [(0, n - 1)]
@@ -88,7 +91,7 @@ def thin(v, tol):
         a, b = todo.pop()
         if b - a < 2:
             continue
-        t = np.linspace(0, 1, b - a + 1)[1:-1, None] if v.shape[1] < 3 else ((np.arange(a + 1, b) - a) / (b - a))[:, None]
+        t = ((s[a + 1:b] - s[a]) / (s[b] - s[a]))[:, None]
         d = np.abs(w[a + 1:b] - (w[a] * (1 - t) + w[b] * t)).max(1)
         k = int(d.argmax())
         if d[k] > 1:

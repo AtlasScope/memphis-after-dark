@@ -124,6 +124,7 @@ const TRAILERS = 51
 /** How much of a group stands, 0 to 1. Groups that are not listed have always been there. */
 export function standing(group: string, ms: number): number {
   if (group === 'pp_trailers') return (temporaryTurbines(ms, TRAILERS) / TRAILERS) * standing('pp_temp', ms)
+  if (group === 'c2_crew') return changing(ms) * (standing('c2_works', ms) < 1 ? 0 : 1)
   const d = DAYS.get(group)
   if (!d) return 1
   if (ms <= d.from || ms >= d.gone) return 0
@@ -218,6 +219,13 @@ export function airAt(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): { 
 }
 
 // ---- people ---------------------------------------------------------------------------------------------------------
+
+/** Share of a crew that has come to the change of shifts: they gather in the half light, morning and evening. */
+export function changing(ms: number): number {
+  const h = localHour(ms)
+  const near = (from: number, to: number) => clamp(Math.min((h - from) / 0.35, (to - h) / 0.35))
+  return Math.max(near(5.6, 6.9), near(18.3, 20.1))
+}
 
 /** Share of the marked places that are taken, by hour: shifts change around six in the morning and seven in the evening (seen on photographs). */
 export function parked(ms: number, night = 0.2): number {

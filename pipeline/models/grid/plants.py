@@ -1,7 +1,8 @@
-"""The two gas plants of the Tennessee Valley Authority beside the city: Allen, on the lake south of downtown, and Southaven.
+"""The two gas plants of the Tennessee Valley Authority beside the city, Allen, on the lake south of downtown, and
+Southaven, and the solar fields: one beside the plant in Allen, one at the Agricenter.
 
-Plans and heights are measured: aerial photographs of June and August 2025, lidar of 2017. Allen was still being built
-when the lidar was flown, so the steam turbine hall and the stacks of its boilers take their height from how far they
+Plans and heights are measured: aerial photographs of June and August 2025, lidar of 2017 and 2018. Allen was still being
+built when the lidar was flown, so the steam turbine hall and the stacks of its boilers take their height from how far they
 lean in the photograph. Pipes, ladders, railings and the small machines stand where the photographs show machines, but
 their shapes are typical and not surveyed.
 """
@@ -12,13 +13,14 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-for p in (HERE.parent, HERE.parent.parent):
+for p in (HERE, HERE.parent, HERE.parent.parent):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
 from arch import Frame, gable, slab, up, walls  # noqa: E402
 from common import RAW  # noqa: E402
-from mesh_format import ALWAYS, CONCRETE, CORRUGATED, LAMP, MATTE, METAL, PAINT, WITH_LAMPS, MeshBuilder, save_area, save_replaced  # noqa: E402
+import yard  # noqa: E402
+from mesh_format import CONCRETE, CORRUGATED, LAMP, MATTE, METAL, PAINT, WITH_LAMPS, MeshBuilder, save_area, save_replaced  # noqa: E402
 
 CREAM, TAN, ROOF = (214, 208, 192), (206, 188, 158), (226, 222, 210)
 CASING, STEEL, GALV, DARK = (186, 184, 174), (124, 132, 138), (164, 168, 168), (54, 57, 60)
@@ -450,9 +452,7 @@ def gas_train(s, v, allen=True, tall=None):
     s.transformer(-34, v + 26.5, 7, 5)
     s.transformer(-34, v + 9.0, 7, 5)
     s.box(-42, v + 16.4, -28, v + 16.9, 0, 7.5, color=(176, 170, 160), mat=CONCRETE)
-    for q in (v + 1, v + 15):
-        s.bar((-40, q + 10, 0), (-40, q + 10, 17.4), 0.5, color=GALV)
-    s.bar((-40, v + 11, 16.4), (-40, v + 25, 16.4), 0.6, color=GALV)
+    yard.gantry(s, *yard.over_plant(v), yard.OVER, r=0.27, peak=4.7)
 
 
 def allen(ground):
@@ -513,12 +513,99 @@ def southaven(ground):
     s.tank(32, -113, 7.6, 13.4, dome=1.6, color=(222, 214, 196))
     s.tank(48.4, -113, 7.6, 13.4, dome=1.6, color=(222, 214, 196))
     s.tank(18, -85.6, 2.0, 5.6, dome=0.5, color=(214, 206, 188), sides=20)
-    s.box(-76, -16, -70, -4, 0.3, 4.0, color=(206, 196, 172), mat=CORRUGATED)
+    s.box(-75.2, -16.5, -70, -6, 0.3, 4.0, color=(206, 196, 172), mat=CORRUGATED)
     s.box(-110, -24, -102, -17.6, 0.3, 3.8, color=(214, 214, 206), mat=CORRUGATED)
-    for u, v in ((-50, 60), (-50, 10), (-50, -45), (70, 60), (70, 0), (70, -60), (-30, -80), (40, -76), (-120, 34), (-90, -44)):
+    for u, v in ((-50, 60), (-50, 10), (-50, -45), (70, 60), (70, 0), (70, -60), (-30, -80), (40, -76), (-128, 34), (-100.4, -25), (-100.4, 1.5), (-62, 24), (-134, -44)):
         s.bar((u, v, 0), (u, v, 9), 0.16, color=GALV)
         s.lamp(u, v, 9)
+    s.given = yard.build(s)
     return s.finish()
+
+
+# Rows of solar modules beside the plant in Allen: west and east end, read from the photograph. Two modules deep, they have
+# room for the 3,116 that the authority counts
+ALLEN_ROWS = (
+    (-8056.8, -8528.1, -7862.8, -8520.6), (-8057.5, -8535.0, -7863.6, -8527.4), (-8057.9, -8541.6, -7864.3, -8533.9), (-8058.7, -8548.2, -7903.9, -8542.1),
+    (-8059.1, -8554.8, -7904.5, -8548.7), (-8059.9, -8561.4, -7904.9, -8555.3), (-8060.4, -8567.9, -7905.4, -8561.9), (-8061.2, -8574.5, -7925.8, -8569.4),
+    (-8051.9, -8580.8, -7936.6, -8576.5), (-8059.1, -8587.5, -7942.9, -8583.2), (-8060.8, -8594.1, -8041.6, -8593.6),
+)
+LEAN, AXIS = 20.0, 1.55  # degrees and metres, usual values
+POST = (118, 122, 122)
+# Fence of the solar farm at the Agricenter, read from the photograph
+FENCE = ((22509, -1375), (22511, -1316), (22527, -1309), (22649, -1318), (22652, -1323), (22645, -1359), (22634, -1385), (22619, -1431), (22595, -1477), (22578, -1515), (22459, -1508), (22464, -1446), (22498, -1446), (22500, -1414), (22505, -1401), (22509, -1379))
+
+
+def along(row, ground, step):
+    """Cuts a row into pieces of about `step` metres that follow the ground: list of (e0, n0, e1, n1, y0, y1)."""
+    e0, n0, e1, n1 = row
+    k = max(1, round(np.hypot(e1 - e0, n1 - n0) / step))
+    e, n = np.linspace(e0, e1, k + 1), np.linspace(n0, n1, k + 1)
+    y = ground(e, n)
+    # Where the ground rises between two ends, both are lifted by as much
+    mid = ground((e[1:] + e[:-1]) / 2, (n[1:] + n[:-1]) / 2) - (y[1:] + y[:-1]) / 2
+    up = np.maximum(np.r_[mid, 0], np.r_[0, mid]).clip(0)
+    y = y + up
+    return [(e[q], n[q], e[q + 1], n[q + 1], y[q], y[q + 1]) for q in range(k)]
+
+
+def allen_field(p, ground):
+    """Fixed rows that lean south: posts for the plant's fine mesh, and the rows themselves for the page."""
+    out = []
+    lean = np.radians(LEAN)
+    for row in ALLEN_ROWS:
+        for e0, n0, e1, n1, y0, y1 in along(row, ground, 31.4):
+            d = np.array([e1 - e0, n1 - n0])
+            length = np.hypot(*d)
+            d /= length
+            south, half = np.array([d[1], -d[0]]), 0.99
+            for side in (-1, 1):
+                o, h = south * side * half * np.cos(lean), AXIS - side * half * np.sin(lean)
+                out.append([e0 + o[0], n0 + o[1], e1 + o[0], n1 + o[1], y0 + h, y1 + h, 1.19, LEAN])
+            for t in np.linspace(1.5, length - 1.5, max(2, round(length / 5))):
+                q, y = np.array([e0, n0]) + d * t, y0 + (y1 - y0) * t / length - p.level
+                for side in (-0.75, 0.75):
+                    x, z = q[0] + south[0] * side - p.east, -(q[1] + south[1] * side - p.north)
+                    p.d.beam((x, y - 0.9, z), (x, y + AXIS - side * np.tan(lean) - 0.1, z), 0.12, 0.12, up=(1, 0, 0.01), color=POST, mat=PAINT)
+    return out
+
+
+def agricenter(ground):
+    """The solar farm on Walnut Grove Road: rows from OpenStreetMap without those that the photograph of 2025 no longer
+    shows. They run north and turn with the sun; heights are usual ones."""
+    from grid_osm import read
+
+    lines, points, areas = read()
+    rows = {}
+    for a in areas:
+        c = a["g"].centroid
+        if a["tags"].get("generator:source") != "solar" or not (22440 < c.x < 22680 and -1530 < c.y < -1300) or (c.x < 22580 and c.y > -1380):
+            continue
+        ring = np.array(a["g"].minimum_rotated_rectangle.exterior.coords)[:3, :2]
+        side = max(np.diff(ring, axis=0), key=lambda d: np.hypot(*d))
+        side = side if side[1] > 0 else -side
+        # The photograph has them a little further west than the map
+        rows[round(c.x), round(c.y)] = (c.x - 0.8 - side[0] / 2, c.y - side[1] / 2, c.x - 0.8 + side[0] / 2, c.y + side[1] / 2)
+    s = Plant("grid.agricenter", 22550, -1420, 0, float(np.median(ground([r[0] for r in rows.values()], [r[1] for r in rows.values()]))))
+    put = lambda b, e, n, y0, y1, w: b.beam((e - s.east, y0 - s.level, s.north - n), (e - s.east, y1 - s.level, s.north - n), w, w, up=(1, 0, 0.01), color=POST, mat=PAINT)
+    out = []
+    for row in rows.values():
+        for e0, n0, e1, n1, y0, y1 in along(row, ground, 40):
+            y0, y1 = y0 + 1.4, y1 + 1.4
+            out.append([e0, n0, e1, n1, y0, y1, 1.0, None])
+            for t in np.linspace(0.02, 0.98, 5):
+                y = y0 + (y1 - y0) * t
+                put(s.d, e0 + (e1 - e0) * t, n0 + (n1 - n0) * t, y - 2.0, y - 0.05, 0.13)
+    for (e0, n0), (e1, n1) in zip(FENCE, FENCE[1:]):
+        k = max(1, round(np.hypot(e1 - e0, n1 - n0) / 3))
+        e, n = np.linspace(e0, e1, k + 1), np.linspace(n0, n1, k + 1)
+        y = ground(e, n)
+        for i in range(k):
+            put(s.d, e[i], n[i], y[i] - 0.4, y[i] + 2.1, 0.07)
+            for h in (0.15, 2.05):
+                s.d.beam((e[i] - s.east, y[i] + h - s.level, s.north - n[i]), (e[i + 1] - s.east, y[i + 1] + h - s.level, s.north - n[i + 1]), 0.04, 0.04, color=POST, mat=PAINT)
+    # The cabinet at the gate; the house of the inverters is on the map and drawn with the city
+    s.box(22501 - s.east, -1385 - s.north, 22505.5 - s.east, -1380.5 - s.north, 0.0, 2.2, color=(176, 182, 180), mat=PAINT)
+    return s, out
 
 
 def rect(p, u0, v0, u1, v1):
@@ -554,18 +641,27 @@ def build():
     g = Ground()
     level = lambda e, n: float(np.median(g(e + np.linspace(-60, 60, 9), n + np.linspace(-40, 40, 9))))
     a, s = allen(level(-7800, -8650)), southaven(level(1935, -16770))
+    panels = allen_field(a, g)
+    farm, more = agricenter(g)
+    farm_s = "Built in April 2012 with 4,160 panels made by Sharp in Memphis, one megawatt in all. The rows turn with the sun, east in the morning and west in the evening. The photograph of 2025 shows about four fifths of them."
+    field_s = "3,116 panels, just under one megawatt, running since August 2017. The gas plant beside them can make a thousand times as much."
     what_a = "Gas plant of the Tennessee Valley Authority, running since April 2018 in place of the coal plant next door. Two gas turbines and one steam turbine, about 1,100 MW at most."
     what_s = "Gas plant of the Tennessee Valley Authority in Mississippi. Three gas turbines, each with a boiler and a steam turbine of its own, about 900 MW at most."
     rows = {
         a.name: [(-64, -26, 46, 40, 34, "Allen Combined Cycle Plant", what_a), (-64, -82.5, 4.4, -51.5, 28, "Allen Combined Cycle Plant, steam turbine hall", what_a), (84, -68, 118, 78, 17, "Allen Combined Cycle Plant, cooling tower", "Sixteen fans cool the water that turns the steam back into water.")],
+        farm.name: [(-93, -96, 100, 104, 3, "Solar farm at the Agricenter", farm_s)],
         s.name: [(-34, -70, 52, 93, 33, "Southaven Combined Cycle Plant", what_s), (90, -84, 110, 94, 14, "Southaven Combined Cycle Plant, cooling tower", "Twelve fans in one row.")],
     }
-    for p in (a, s):
+    near = {a.name: 700, s.name: 700, farm.name: 450}
+    field = dict(id=f"{a.name}-sun", name="Solar field of the Allen plant", detail=field_s, basis="observed", ring=[(-8063, -8597), (-7940, -8589), (-7860, -8536), (-7860, -8517), (-8059, -8524)], base=a.level, top=a.level + 3)
+    for p in (a, s, farm):
         at = (p.east, p.level, p.north)
-        save_area(p.name, [{"mesh": p.b, "at": at}, {"mesh": p.d, "at": at, "fine": True, "near": 700}], places(p, rows[p.name]), reach=16000)
-    # From far away a plant at night is a heap of lights; grid.py hands them to the class that draws lights as points
+        more_places = [field] if p is a else []
+        save_area(p.name, [{"mesh": p.b, "at": at}, {"mesh": p.d, "at": at, "fine": True, "near": near[p.name]}], places(p, rows[p.name]) + more_places, reach=3000 if p is farm else 16000)
+    # From far away a plant at night is a heap of lights; grid.py hands them to the class that draws lights as points. It
+    # also has to know where the lines end on the steel of the yard
     lamps = [[round(float(v), 1) for v in (p.east + x, p.north - z, p.level + y)] for p in (a, s) for x, y, z in p.lamps]
-    (RAW / "power" / "plant_lamps.json").write_text(json.dumps(lamps))
+    (RAW / "power" / "plants.json").write_text(json.dumps(dict(lamps=lamps, panels=[[None if v is None else round(float(v), 2) for v in r] for r in panels + more], **s.given)))
     save_replaced("grid", standing(a, -74, -93, 182, 125) + standing(s, -62, -122, 112, 98))
     return a, s
 

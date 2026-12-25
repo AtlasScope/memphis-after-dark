@@ -1,4 +1,8 @@
 """What lies along the pavement: raised kerbs, ramps, sidewalks, grass strips, medians and paths."""
+import functools
+import json
+from pathlib import Path
+
 import numpy as np
 import shapely
 
@@ -107,6 +111,31 @@ def first_hit(tree, geo, p, n, far, near=0.0):
     return out
 
 
+@functools.lru_cache(maxsize=1)
+def parks():
+    """The paving of the river parks, drawn by pipeline/ground_detail in finer detail than the map knows."""
+    f = Path(__file__).resolve().parents[1] / "ground_detail/plan.json"
+    if not f.exists():
+        return shapely.Polygon()
+    g = [shapely.make_valid(shapely.Polygon(r[0], r[1:])) for s in json.loads(f.read_text()) for r in s["rings"]]
+    return shapely.union_all(shapely.buffer(g, 0.02))
+
+
+def outside_parks(ways):
+    """Paths of the map without the stretches that are paved already, and without their doubles a step beside them."""
+    done, out = parks(), []
+    near = shapely.buffer(done, 2.8)
+    shapely.prepare(near)
+    for w in ways:
+        if not near.intersects(w["g"]):
+            out.append(w)
+            continue
+        for g in shapely.get_parts(shapely.difference(w["g"], done)):
+            if g.length > 4 and shapely.intersection(g, near).length < 0.6 * g.length:
+                out.append(dict(w, g=g))
+    return out
+
+
 class Side:
     """Everything needed to decide, point by point, what a kerb looks like and what follows behind it."""
 
@@ -121,8 +150,8 @@ class Side:
                 continue
             k = t.get("footway") or t.get("cycleway") or t.get("path")
             (cross if k == "crossing" else walk if k == "sidewalk" else wide).append(w)
-        self.walk, self.cross, self.paths = walk, cross, wide
-        self.walk_g = np.array([w["g"] for w in walk], dtype=object)
+        self.walk, self.cross, self.paths = outside_parks(walk), cross, outside_parks(wide)
+        self.walk_g = np.array([w["g"] for w in self.walk], dtype=object)
         self.walk_t = shapely.STRtree(self.walk_g)
         self.cross_g = np.array([w["g"] for w in cross], dtype=object)
         self.cross_t = shapely.STRtree(self.cross_g)

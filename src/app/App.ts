@@ -1,5 +1,6 @@
 /** Starts the city, keeps the picture moving and connects it with the desk. */
 import { Vector3 } from 'three'
+import { eventOn } from '../city/calendar'
 import { City } from '../city/City'
 import { Clock } from '../city/clock'
 import { openingMoment } from '../city/evening'
@@ -23,8 +24,8 @@ import { Loader } from '../world/loader'
 import { loadNightSky } from '../world/stars'
 import type { Landmarks } from '../world/Landmarks'
 import type { River } from '../world/River'
-import type { Weather } from '../world/Weather'
-import { World } from '../world/World'
+import type { Neon } from '../world/Neon'
+import { World, type System } from '../world/World'
 import { WorkerPool } from '../workers/pool'
 import type { ViewSpec } from '../city/types'
 import { Bench, benchTime, benchView } from './bench'
@@ -66,6 +67,8 @@ export class App {
   ready = false
   ui: UI | null = null
   private readonly hold: boolean
+  /** The calendar has set the event of the moment being held. */
+  private eve = false
   private readonly tier: Tier
   private readonly chosen: boolean
   private readonly governor: Governor
@@ -95,6 +98,8 @@ export class App {
     // A copy: the governor and the photo button change limits while the city runs.
     const quality = { ...QUALITY[this.tier] }
     this.engine = new Engine(canvas, quality)
+    // Before the camera rig exists: it takes a change of shape for a turned phone and widens the lens.
+    this.resize()
     this.world = new World({ engine: this.engine, loader: new Loader(DATA), pool: new WorkerPool(), quality, city: this.city })
     for (const s of buildSystems(params.get('only')?.split(','))) this.world.add(s)
     this.stage = new Stage(this.engine, this.world, this.city)
@@ -134,8 +139,12 @@ export class App {
   private soothe(): void {
     document.documentElement.classList.toggle('calm', this.calm)
     this.rig.calm = this.calm
-    const weather = this.world.get<Weather>('weather')
-    if (weather) weather.calm = this.calm
+    for (const name of ['weather', 'streetlights', 'bridges']) {
+      const s = this.world.get<System & { calm: boolean }>(name)
+      if (s) s.calm = this.calm
+    }
+    const neon = this.world.get<Neon>('neon')
+    if (neon) neon.still = { matches: this.calm }
   }
 
   async run(): Promise<void> {
@@ -422,8 +431,13 @@ export class App {
   }
 
   time(iso: string): void {
-    if (this.hold) this.clock.ms = Date.parse(iso)
-    else this.session.goTo(Date.parse(iso))
+    const ms = Date.parse(iso)
+    if (!this.hold) return this.session.goTo(ms)
+    this.clock.ms = ms
+    // Without running frames nobody asks what the calendar puts on the desk; levers set for a still stay as they are.
+    const event = eventOn(ms)
+    if (event !== 'none' || this.eve) this.city.set({ event })
+    this.eve = event !== 'none'
   }
 
   /** Loads everything the current view needs, then draws one finished frame. */

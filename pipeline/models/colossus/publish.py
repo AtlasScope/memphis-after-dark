@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import blocks, halls, lamps, machines, picks, plan, site as sites_, units, vehicles
+from . import blocks, halls, lamps, machines, picks, plan, routes, site as sites_, trucks, units, vehicles
 from .heights import ground_at
 from common import OUT
 from mesh_format import MeshBuilder, save_bundle, save_replaced
@@ -56,6 +56,7 @@ def build_site(name):
         if zone:
             c, r = s.middle(zone)
             zones.append({"name": b.name, "near": NEAR[zone], "at": [round(float(c[0]), 1), round(float(c[1]), 1), round(float(-c[2]), 1)], "radius": round(r, 1)})
+    routes.remember(name, main + fine, s.origin)
     save_bundle(OUT / "models" / f"colossus.{name}.bin", main)
     save_bundle(OUT / "models" / f"colossus.{name}.fine.bin", fine)
     return {"name": name, "origin": [float(v) for v in s.origin], "main": main[0].name, "zones": zones, "walls": walls}
@@ -63,7 +64,7 @@ def build_site(name):
 
 def models():
     """Every repeated model as (name, function, reach of the fine version)."""
-    for table in (units.MODELS, vehicles.MODELS, blocks.LAMPS):
+    for table in (units.MODELS, vehicles.MODELS, trucks.MODELS, blocks.LAMPS):
         for name, (make, near) in table.items():
             yield name, make, near
 
@@ -98,7 +99,8 @@ def packed(at, origin):
 
 def groups(origins):
     out, texts = [], []
-    for g in machines.machines() + machines.vehicles() + machines.poles():
+    all_ = machines.machines() + machines.vehicles() + machines.people() + machines.poles()
+    for g in all_:
         e = {"site": g["site"], "phase": g["phase"], "unit": g["unit"], "at": packed(g["at"], origins[g["site"]])}
         if "order" in g:
             e["order"] = [int(round(v * 1000)) for v in g["order"]]
@@ -115,17 +117,22 @@ def groups(origins):
                 texts.append(t)
             e["text"] = texts.index(t)
         out.append(e)
-    return out, texts
+    return out, texts, all_
 
 
 FENCES = [("one", "always", "c1_fence"), ("one", "always", "c1_fence_north"), ("one", "gw_site", "gw_fence"), ("two", "c2_works", "c2_fence_south"), ("south", "pp_temp", "pp_fence")]
+
+
+def fence_paths(name):
+    o = plan.objects()[name]
+    return o.get("paths") or [o["path"]]
 
 
 def fences(origins):
     out = []
     for site, phase, name in FENCES:
         o = plan.objects()[name]
-        for path in (o.get("paths") or [o["path"]]):
+        for path in fence_paths(name):
             pts = densify(path, 9.0)
             y = plan.y(ground_at(pts[:, 0], pts[:, 1]))
             q = np.stack([(pts[:, 0] - origins[site][0]) * 20, y * 100, (pts[:, 1] - origins[site][1]) * 20], 1)
@@ -160,13 +167,13 @@ def main(what):
     walls = [w for i in info for w in i.pop("walls")]
     lamps.write(walls)
     origins = {i["name"]: i["origin"] for i in info}
-    list_, texts = groups(origins)
+    list_, texts, all_ = groups(origins)
     place_texts, places = picks.places()
     owner = {s: n for n, names in NAMES.items() for s in names}
     for p in places:
         p["site"] = owner[p["site"]]
         p["text"] += len(texts)
-    out = {"sites": info, "units": json.loads((scratch / "units.json").read_text()), "groups": list_, "fences": fences(origins), "lamps": lamps.published(origins, walls), "texts": texts + place_texts, "places": places}
+    out = {"sites": info, "units": json.loads((scratch / "units.json").read_text()), "groups": list_, "fences": fences(origins), "routes": routes.rounds(all_, {n: [p for s, _, f in FENCES if s == n for p in fence_paths(f)] for n in SITES}), "lamps": lamps.published(origins, walls), "texts": texts + place_texts, "places": places}
     path = OUT / "colossus" / "sites.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False))
@@ -174,7 +181,9 @@ def main(what):
 
     print(path, len(path.read_bytes()) // 1000, "KB,", len(gzip.compress(path.read_bytes())) // 1000, "KB compressed")
     if str(OUT).startswith(str(Path(__file__).resolve().parents[3])):
-        save_replaced("colossus", [r for n in REPLACED for r in picks.outlines(plan.objects()[n])])
+        turn = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+        tanks = [np.column_stack([e + 14.4 * np.cos(turn), n + 14.4 * np.sin(turn)]) for e, n in machines.ALLEN_TANKS]
+        save_replaced("colossus", [r for n in REPLACED for r in picks.outlines(plan.objects()[n])] + tanks)
 
 
 if __name__ == "__main__":

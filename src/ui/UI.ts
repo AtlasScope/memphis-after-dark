@@ -1,5 +1,6 @@
 /** Puts the desk on the page and keeps it in step with the visit. */
-import type { Place } from '../city/places'
+import type { Moment } from '../city/calendar'
+import { PLACES, type Place } from '../city/places'
 import { CHANNELS, type ChannelId } from '../city/types'
 import { nextMark } from '../app/moments'
 import { recall, remember } from '../app/prefs'
@@ -45,6 +46,7 @@ export class UI {
   private desk: Desk
   private scenarios: Scenarios
   private places: Places
+  private time: Time
   private share: Share
   private dossier: Dossier
   private more: More
@@ -69,6 +71,7 @@ export class UI {
     this.desk = new Desk(host)
     this.scenarios = new Scenarios(host)
     this.places = new Places(host, this.finds)
+    this.time = new Time(host)
     this.share = new Share(host)
     this.dossier = new Dossier(host)
     this.more = new More(host, {
@@ -82,7 +85,7 @@ export class UI {
         this.showAbout()
       },
     })
-    this.dock = new Dock([this.desk, this.scenarios, this.places, new Time(host), this.share, this.more, this.dossier])
+    this.dock = new Dock([this.desk, this.scenarios, this.places, this.time, this.share, this.more, this.dossier])
     this.transport = new Transport(host, { open: (id, from) => this.dock.toggle(id, from), film: () => this.film(), sound: () => void this.sound(), about: () => this.showAbout() })
     this.root.append(this.hovering.root, this.label.root, this.slate.root, this.caption.root, this.transport.root, this.dock.root, this.note, this.say.root, this.about.root)
     this.slate.root.append(this.wait)
@@ -108,6 +111,7 @@ export class UI {
     }
     this.about.onClose = () => this.idle.hold('about', false)
     this.places.onPlace = (p) => this.goTo(p)
+    this.time.onMoment = this.scenarios.onMoment = (m) => this.attend(m)
     this.places.onStand = (p) => this.standAt(p)
     this.places.onFollow = (f) => this.follow(f)
     this.places.onRead = this.caption.onRead = this.label.onRead = () => this.dock.show('dossier')
@@ -223,12 +227,20 @@ export class UI {
     }, 5200)
   }
 
-  goTo(p: Place): void {
+  goTo(p: Place, event?: Moment): void {
     this.host.session.rig.follow(null)
-    this.caption.place(p)
+    this.caption.place(p, event)
     this.dock.makeRoom()
     this.label.close()
-    void this.host.session.travel(p.view).then((arrived) => arrived && this.say.say(`${p.name}. ${p.line}`))
+    const words = event?.text ? `${event.label}. ${event.text}` : `${p.name}. ${p.line}`
+    void this.host.session.travel(event?.view ?? p.view).then((arrived) => arrived && this.say.say(words))
+  }
+
+  /** The tape only turns the clock; the list of the evening also goes where it happens. */
+  private attend(m: Moment): void {
+    this.host.session.goTo(m.ms)
+    const p = PLACES.find((x) => x.id === m.place)
+    if (p) this.goTo(p, m)
   }
 
   follow(f: Followable): void {

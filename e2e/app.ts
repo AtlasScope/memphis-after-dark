@@ -21,6 +21,7 @@ interface Mad {
   city: { solo: string | null; muted: Set<string>; levers: Record<string, unknown> }
   session: { scenario: { id: string } }
   rig: { pose: Record<string, number>; mode: string }
+  engine: { renderer: { forceContextLoss(): void } }
   app: { ui: { idle: { hold(reason: string, on: boolean): void } } }
 }
 
@@ -39,9 +40,19 @@ export class Visit {
     const context = await browser.newContext({ ...options, reducedMotion: 'reduce' })
     const v = new Visit(await context.newPage())
     await v.page.goto(`./${PARAMS}${hash}`)
-    await v.page.waitForFunction(() => (window as unknown as { mad?: Mad }).mad?.ready() && !document.querySelector('#ui.loading'), null, { timeout: 60_000 })
-    await v.stay(true)
+    await v.arrive()
     return v
+  }
+
+  /** Waits until the city can be used. */
+  async arrive(): Promise<void> {
+    await this.page.waitForFunction(() => (window as unknown as { mad?: Mad }).mad?.ready() && !document.querySelector('#ui.loading'), null, { timeout: 60_000 })
+    await this.stay(true)
+  }
+
+  /** Takes the graphics card away, as sleep or a crashed driver does. */
+  lose(): Promise<void> {
+    return this.page.evaluate(() => (window as unknown as { mad: Mad }).mad.engine.renderer.forceContextLoss())
   }
 
   close(): Promise<void> {

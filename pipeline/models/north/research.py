@@ -23,8 +23,8 @@ def bands(b, line, y0, floors, pat, storey=STOREY, sill=1.05, head=3.45, out=0.2
     return b
 
 
-def ribbon(b, use=HOSPITAL, storey=STOREY, seed=0.4, glass=(30, 88, 76), frame=(22, 58, 62), mirror=0.42, bay=1.5, cool=0.9):
-    return b.glazing(bay=bay, storey=storey, w=bay, h=storey, recess=0.0, mull=(0, 0), bar=0.05, frame=frame, glass=glass, mirror=mirror, blinds=0.62, use=use, seed=seed, cool=cool)
+def ribbon(b, use=HOSPITAL, storey=STOREY, seed=0.4, glass=(30, 88, 76), frame=(22, 58, 62), mirror=0.42, bay=3.0, cool=0.9):
+    return b.glazing(bay=bay, storey=storey, w=bay, h=storey, recess=0.0, mull=(bay / 2, 0), bar=0.05, frame=frame, glass=glass, mirror=mirror, blinds=0.62, use=use, seed=seed, cool=cool)
 
 
 def build(S):

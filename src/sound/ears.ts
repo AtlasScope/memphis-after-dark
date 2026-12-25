@@ -10,13 +10,14 @@ import type { Flight, Moment } from './score'
 import type { Bar } from './tempo'
 import { Track } from './track'
 
-export type Kind = 'tow' | 'riverboat' | 'launch' | 'dredge' | 'train' | 'trolley' | 'jet' | 'propeller' | 'helicopter' | 'truck' | 'car'
+export type Kind = 'tow' | 'riverboat' | 'launch' | 'dredge' | 'train' | 'trolley' | 'tram' | 'jet' | 'propeller' | 'helicopter' | 'truck' | 'car'
 
 /** What a moving thing sounds like, judged from its channel, its name and its length. */
 export function kindOf(f: Followable): Kind | null {
   if (f.gaze) return null // in the sky, far above all sound
   const words = `${f.title} ${f.detail}`
   if (/trolley|streetcar/i.test(f.title)) return 'trolley'
+  if (/\btram\b/i.test(f.title)) return 'tram'
   switch (f.channel) {
     case 'river':
       if (/\bdredge\b(?! (at rest|waiting))/i.test(f.detail)) return 'dredge'

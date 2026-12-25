@@ -28,7 +28,7 @@ const handlers: Record<string, Handler> = {
     const result = decodeMeshes(data)
     return {
       result,
-      transfer: result.flatMap((m) => [m.position.buffer, m.normal.buffer, m.color.buffer, m.glow.buffer, m.uv.buffer, m.index.buffer, m.glazing.buffer]) as Transferable[],
+      transfer: result.flatMap((m) => [m.position.buffer, m.normal.buffer, m.color.buffer, m.glow.buffer, m.uv.buffer, m.index.buffer, m.glazing.buffer, m.steps!.buffer]) as Transferable[],
     }
   },
   fleet: (data) => {

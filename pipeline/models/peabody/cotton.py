@@ -24,24 +24,24 @@ def frieze(f, y, s0, s1, out, h, step, b, **kw):
 
 # Cotton Exchange -----------------------------------------------------------------------------------------------------------
 def cotton_exchange():
-    """Twelve floors of 1925: speckled stone below, buff piers with steel sash above. Storeys of 3.55 m from a photograph
-    whose verticals were fitted, 3.1 m bays counted on all sides."""
+    """Twelve floors of 1925: speckled stone below, buff piers with steel sash above. Ten storeys of 3.2 m fit between the
+    base, measured on a photograph of the entrance, and the parapet of the lidar; 3.2 m bays counted on all sides."""
     S = Site("cotton_exchange")
     b, d = S.b, S.d
-    U0, V0, U1, V1, TOP, EAVE, Y1 = -15.7, -11.5, 15.7, 10.6, 47.2, 44.5, 9.0
+    U0, V0, U1, V1, TOP, EAVE, Y1, ROW = -15.5, -12.0, 16.3, 10.5, 43.15, 41.1, 9.0, 3.21
     steel = dict(mull=(0.7, 0.62), bar=0.07, frame=TEAL, glass=(40, 48, 54), blinds=0.5, use=OFFICE, cool=0.25, level=0.016)
     S_, E, N, W = S.faces((U0, V0, U1, V1))
 
     def shaft(f, cols, seed, s0=0.0, s1=None, y0=Y1):
         s1 = f.n if s1 is None else s1
-        rows = round((EAVE - y0) / 3.55)
+        rows = round((EAVE - y0) / ROW)
         f.grid(y0, EAVE, cols, rows, 1.02, 1.05, 0.42, s0, s1, lead=0.14, sill=0.0, win=steel | dict(seed=seed), **BUFF)
         w = (s1 - s0) / cols
         for r in range(1, rows):
             for c in range(cols):  # carved panel under every window
                 m = s0 + (c + 0.5) * w
-                f.block(m - 0.95, m + 0.95, y0 + 3.55 * r - 0.92, y0 + 3.55 * r - 0.1, 0.05, 0.0, "lrtb", b=b, **CREAM)
-        f.block(s0, s1, EAVE - 3.98, EAVE - 3.55, 0.26, 0.0, "", b=b, **CREAM)
+                f.block(m - 0.95, m + 0.95, y0 + ROW * r - 0.92, y0 + ROW * r - 0.1, 0.05, 0.0, "lrtb", b=b, **CREAM)
+        f.block(s0, s1, EAVE - ROW - 0.43, EAVE - ROW, 0.26, 0.0, "", b=b, **CREAM)
         # Parapet: a tall pale band with a scalloped edge
         f.block(s0, s1, EAVE - 0.45, EAVE - 0.05, 0.3, 0.0, "", b=b, **CREAM)
         f.plane(EAVE - 0.05, TOP - 0.65, s0, s1, 0.14, **CREAM)
@@ -50,21 +50,22 @@ def cotton_exchange():
             f.poly(arched(m, w - 0.5, TOP - 0.7, TOP + 0.05, 0.5, 6), out=0.14, back=-0.2, b=b, **CREAM)
         f.ribs([s0 + k * w for k in range(cols + 1)], EAVE - 0.05, TOP - 0.25, 0.5, 0.24, -0.2, "b", **CREAM)
 
+    W0, W1 = 13.0, 17.4  # the light well in the south wall
     shaft(N, 10, 0.21)
     shaft(W, 7, 0.34)
-    shaft(E, 7, 0.47, y0=Y1 + 3.55)
-    E.plane(FOOT, Y1 + 3.55, **BUFF)
-    S_.plane(FOOT, Y1, 0, 12.0, **BUFF)
-    S_.plane(FOOT, Y1, 19.4, S_.n, **BUFF)
-    shaft(S_, 4, 0.58, 0.0, 12.2)
-    shaft(S_, 4, 0.62, 19.2, S_.n)
+    shaft(E, 7, 0.47, y0=Y1 + ROW)
+    E.plane(FOOT, Y1 + ROW, **BUFF)
+    S_.plane(FOOT, Y1, 0, W0, **BUFF)
+    S_.plane(FOOT, Y1, W1, S_.n, **BUFF)
+    shaft(S_, 4, 0.58, 0.0, W0 + 0.2)
+    shaft(S_, 4, 0.62, W1 - 0.2, S_.n)
     # Light well in the south wall, roofed at the fourth floor
-    well = [(U0 + 12.0, V0), (U0 + 12.0, -7.2), (U0 + 19.4, -7.2), (U0 + 19.4, V0)]
+    well = [(U0 + W0, V0), (U0 + W0, -7.8), (U0 + W1, -7.8), (U0 + W1, V0)]
     for a, c in zip(well, well[1:]):
-        S.face(a, c).plane(FOOT, TOP - 0.4, cols=2, rows=13, win=steel | dict(bay=3.0, storey=3.75, w=1.7, h=2.2, seed=0.7), **BUFF)
-    low = S.face((U0 + 12.0, V0 + 0.6), (U0 + 19.4, V0 + 0.6))
-    low.plane(FOOT, 21.4, cols=2, rows=6, win=steel | dict(bay=3.6875, storey=3.8125, w=1.7, h=2.2, seed=0.75), **BUFF)
-    lid(b, [well[0], well[1], well[2], well[3]], 20.6, color=TAR)
+        S.face(a, c).plane(FOOT, TOP - 0.4, cols=1 if abs(a[0] - c[0]) < 0.1 else 2, rows=13, win=steel | dict(bay=2.1875, storey=3.21875, w=1.7, h=2.2, seed=0.7), **BUFF)
+    low = S.face((U0 + W0, V0 + 0.6), (U0 + W1, V0 + 0.6))
+    low.plane(FOOT, 22.6, cols=1, rows=7, win=steel | dict(bay=4.40625, storey=3.4375, w=1.7, h=2.2, seed=0.75), **BUFF)
+    lid(b, [well[0], well[1], well[2], well[3]], 22.0, color=TAR)
     # Stone base with arches
     for f, cols, blind in ((N, 10, (6,)), (W, 7, ())):
         w = f.n / cols
@@ -127,16 +128,19 @@ def cotton_exchange():
     # Roofs: a low ring, the raised attic, the machine house
     ring = rect(U0, V0, U1, V1)
     shape = Polygon(ring).difference(Polygon(well))
-    lid(b, shape.buffer(-0.3), 43.2, color=(196, 192, 184))
-    upright(b, grow(ring, -0.35), 43.2, TOP - 0.5, inward=True, color=(150, 128, 98), mat=BRICK, ao=0.8)
-    attic = rect(-13.2, -8.2, 13.4, 8.4)
+    lid(b, shape.buffer(-0.3), 42.25, color=(196, 192, 184))
+    upright(b, grow(ring, -0.35), 42.25, TOP - 0.1, inward=True, color=(150, 128, 98), mat=BRICK, ao=0.8)
+    attic = rect(-12.6, -8.4, 13.0, 8.5)
     for f in S.faces(attic):
-        f.plane(43.2, 46.6, win=steel | dict(bay=3.3125, storey=3.375, w=1.8, h=1.5, seed=0.83), rows=1, **BUFF)
-    roof(b, attic, 46.0, 0.6, 0.3, (186, 182, 174), (150, 128, 98), BRICK, coping=(190, 182, 164))
-    for r, y in ((rect(-4.0, -7.0, 4.4, 6.0), 50.2), (rect(-3.6, -2.5, -1.2, 1.5), 53.8), (rect(2.6, -1.5, 4.2, 2.0), 52.3)):
-        solid(b, r, 46.0, y, top_kw=dict(color=(150, 146, 138), mat=MATTE), **BUFF)
-    equipment(d, attic, 46.0, 41, 0.25, keep=[rect(-5, -8, 5, 7)])
-    S.place(ring, 47)
+        f.plane(42.2, 46.75, cols=round(f.n / 2.12), win=steel | dict(bay=2.125, storey=4.53125, w=1.15, h=1.7, mull=(0.575, 0.85), seed=0.83), rows=1, **BUFF)
+    roof(b, attic, 46.35, 0.4, 0.3, (186, 182, 174), (150, 128, 98), BRICK, coping=(190, 182, 164))
+    solid(b, rect(-3.5, -7.7, 3.7, 4.9), 46.3, 50.2, top_kw=dict(color=(150, 146, 138), mat=MATTE), **BUFF)
+    screen = rect(-4.1, -4.6, 4.2, 2.4)  # a wall round the plant on top of it
+    upright(b, screen, 46.3, 53.9, **BUFF)
+    upright(b, grow(screen, -0.3), 50.2, 53.9, inward=True, **BUFF)
+    sweep(b, screen, [(-0.3, 0), (-0.3, 0.1), (0.05, 0.1), (0.05, 0)], 53.9, **CREAM)
+    equipment(d, attic, 46.35, 41, 0.35, keep=[rect(-5, -8, 5, 7)])
+    S.place(ring, 46.7)
     return S
 
 

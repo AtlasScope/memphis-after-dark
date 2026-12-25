@@ -3,6 +3,7 @@ import { smoothstep } from '../../core/math'
 import { hash01 } from '../../core/random'
 import { localParts } from '../../core/time'
 import type { City } from '../../city/City'
+import { showLight, tipOff } from '../../city/gameNights'
 import { bursts, floodlights } from '../../world/Festive'
 import type { StreetLights } from '../../world/StreetLights'
 import type { World } from '../../world/World'
@@ -33,7 +34,10 @@ export interface Gathering {
   indoors: boolean
 }
 
-/** Who has come together at this hour: under the floodlights of the ballpark or the stadium, or in and around the arena. */
+/** Hours from the tip-off to the final buzzer. */
+const GAME = 2.4
+
+/** Who has come together at this hour: under the floodlights of the ballpark or the stadium, in and around the arena, or on the lawn before the bandshell. */
 export function gatherings(ms: number, event: City['levers']['event']): Gathering[] {
   const p = localParts(ms)
   const { ballpark, stadium } = floodlights(p)
@@ -41,13 +45,17 @@ export function gatherings(ms: number, event: City['levers']['event']): Gatherin
   // The lights burn before the first pitch and after the last; people come later and leave sooner.
   if (ballpark > 0.5 && (p.hour > 18 || p.minute > 35)) out.push({ at: [1003, -232], up: 20, level: 66, lively: 0.16, indoors: false })
   if (stadium > 0.5 && p.hour < 22) out.push({ at: [7530, -2649], up: 40, level: 74, lively: 0.3, indoors: false })
-  if (event === 'grizzlies') {
-    const h = p.hour + p.minute / 60
-    if (h >= 19 && h < 21.4) out.push({ at: [841, -751], up: 28, level: 58, lively: 0.35, indoors: true })
+  // Past midnight it is still the evening before.
+  const late = p.hour < 5
+  const start = tipOff(late ? localParts(ms - 6 * 3600000) : p, event)
+  if (start !== null) {
+    const t = p.hour + p.minute / 60 + (late ? 24 : 0) - start
+    if (t >= 0 && t < GAME) out.push({ at: [841, -751], up: 28, level: 58, lively: 0.35, indoors: true })
     // A full arena empties onto the pavement at once.
-    const leaving = smoothstep(21.35, 21.7, h) * (1 - smoothstep(22.1, 23, h))
+    const leaving = smoothstep(GAME - 0.05, GAME + 0.3, t) * (1 - smoothstep(GAME + 0.7, GAME + 1.6, t))
     if (leaving > 0.02) out.push({ at: [800, -690], up: 24, level: 50 + 15 * Math.sqrt(leaving), lively: 0.03, indoors: false })
   }
+  if (showLight('shell', ms, 1, 0)[3] > 0.5) out.push({ at: [5965, 25], up: 27, level: 58, lively: 0.12, indoors: false })
   return out
 }
 

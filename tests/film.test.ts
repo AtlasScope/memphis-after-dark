@@ -8,7 +8,7 @@ import { usualStage } from '../src/city/stage'
 import { fromLocal, localHour } from '../src/core/time'
 import { Traffic, type Boat, type RiverIndex } from '../src/sim/river'
 import { Casting } from '../src/view/casting'
-import { BRIDGES, Film, FILM_SECONDS, filmPose, lensFor, RAIL_CROSSING } from '../src/view/film'
+import { BRIDGES, Film, FILM_SECONDS, filmPose, lensFor, RAIL_CROSSING, SETTLED } from '../src/view/film'
 import { decodeBridges } from '../src/workers/bridges.decode'
 import { decodeMeshes } from '../src/workers/meshes.decode'
 import { World, type Context, type Followable, type System } from '../src/world/World'
@@ -326,11 +326,17 @@ describe.skipIf(!existsSync(new URL('index.json', RIVER)))('the boats', () => {
     const vessels = { name: 'vessels', traffic, stage: 0 }
     world.add(vessels as System)
     let moved = 0
-    for (const month of [1, 6, 9])
+    // Two minutes late in September a tow comes by just then.
+    for (const [month, late] of [
+      [1, 0],
+      [6, 0],
+      [9, 0],
+      [9, 120],
+    ] as const)
       for (const stage of [-10, 0, 12, 40]) {
         vessels.stage = stage
         const film = new Film(fromLocal(2026, month, 20))
-        const planned = film.bridges
+        const planned = (film.bridges += late * 1000)
         const casting = new Casting(world, film)
         for (let i = 0; i < 200 && !film.cast; i++) casting.look()
         if (film.bridges !== planned) moved++
@@ -340,9 +346,8 @@ describe.skipIf(!existsSync(new URL('index.json', RIVER)))('the boats', () => {
           for (const boat of traffic.boats(traffic.choose(film.timeAt(t / FILM_SECONDS), false, openingMoment, usualStage), stage)!)
             least = Math.min(least, box(boat, e!, n!, u! - stage * FT).away)
         }
-        expect(least, `month ${month}, stage ${stage}`).toBeGreaterThan(25)
+        expect(least, `month ${month}, ${late} s late, stage ${stage}`).toBeGreaterThan(25)
       }
-    // Now and then somebody is in the way.
     expect(moved).toBeGreaterThan(0)
     expect(moved).toBeLessThan(6)
   }, 30000)
@@ -396,7 +401,8 @@ describe('the night', () => {
       expect(least).toBeGreaterThan(99)
       // Beale Street well after dark.
       expect(film.timeAt(112 / FILM_SECONDS) - film.timeAt(0)).toBeGreaterThanOrEqual(HOUR)
-      expect(localHour(film.timeAt(112 / FILM_SECONDS))).toBeGreaterThan(21.7)
+      expect(localHour(film.timeAt(112 / FILM_SECONDS))).toBeGreaterThan(22.4)
+      expect(localHour(film.timeAt(112 / FILM_SECONDS))).toBeLessThan(22.6)
       expect(localHour(film.timeAt(207 / FILM_SECONDS))).toBeGreaterThan(4)
       expect(localHour(film.timeAt(207 / FILM_SECONDS))).toBeLessThan(7.5)
     }
@@ -406,8 +412,8 @@ describe('the night', () => {
     for (const [y, m, d] of DATES.filter(([year]) => year > 2019)) {
       const film = new Film(fromLocal(y, m, d))
       const lights = (bridge: 'm' | 'harahan', t: number) => programmeAt(bridge, film.timeAt(t / FILM_SECONDS)).kind
-      for (let t = 142; t <= 150; t++) expect(lights('m', t), `${m}/${d}, ${t} s`).toBe('show')
-      for (let t = 170; t <= 184; t++) expect(lights('harahan', t), `${m}/${d}, ${t} s`).toBe('show')
+      for (let t = 130; t <= 150; t++) expect(lights('m', t), `${m}/${d}, ${t} s`).toBe('show')
+      for (let t = 153; t <= 184; t++) expect(lights('harahan', t), `${m}/${d}, ${t} s`).toBe('show')
       expect(lights('harahan', 190)).toBe('dark')
       expect(lights('m', 0)).not.toBe('dark')
     }
@@ -438,16 +444,14 @@ describe('the night', () => {
     const film = new Film(fromLocal(2026, 12, 24))
     for (const [from, to] of [
       [0, 27],
-      [102, 129],
-      [144, 149],
-      [173, 181],
+      [98, 181],
       [206, 209],
     ] as const)
       for (let t = from; t <= to; t++) expect(film.rateAt(t / FILM_SECONDS), `${t} s`).toBeLessThan(2.2)
   })
 
   test('waits for a train on the old bridges when one is due', () => {
-    const due = fromLocal(2026, 12, 24, 22, 37)
+    let due = fromLocal(2026, 12, 24, 22, 37)
     /** Over the river from the Tennessee side at 11 m/s, in the middle at `due`. */
     const crossing = (o: Partial<Followable>): Followable => ({
       id: 'freight',
@@ -473,10 +477,18 @@ describe('the night', () => {
     }
     const planned = new Film(fromLocal(2026, 12, 24))
     const film = seek([crossing({ id: 'tram', length: 30 }), crossing({})])
-    expect(Math.abs(film.bridges - due)).toBeLessThan(45000)
+    // Its engines have just come past the middle of the river.
+    expect(film.bridges).toBeGreaterThan(due)
+    expect(film.bridges).toBeLessThan(due + 35000)
     // What has been shown by then stays as it was, and time still runs forward everywhere.
-    for (let t = 0; t <= 146; t += 2) expect(film.timeAt(t / FILM_SECONDS)).toBe(planned.timeAt(t / FILM_SECONDS))
-    for (let t = 146; t < FILM_SECONDS; t++) expect(film.timeAt((t + 1) / FILM_SECONDS)).toBeGreaterThan(film.timeAt(t / FILM_SECONDS))
+    for (let t = 0; t <= SETTLED + 2; t += 2) expect(Math.abs(film.timeAt(t / FILM_SECONDS) - planned.timeAt(t / FILM_SECONDS))).toBeLessThan(1)
+    for (let t = 0; t < FILM_SECONDS; t++) expect(film.timeAt((t + 1) / FILM_SECONDS)).toBeGreaterThan(film.timeAt(t / FILM_SECONDS))
+    // Everything from Beale Street on comes later with it, at its own pace, and the lights still play.
+    for (let t = 98; t <= 181; t++) expect(film.rateAt(t / FILM_SECONDS)).toBeLessThan(2.2)
+    due = fromLocal(2026, 12, 24, 22, 39, 20)
+    const late = seek([crossing({})])
+    expect(late.bridges - film.bridges).toBeGreaterThan(100000)
+    for (const t of [130, 150, 184]) expect(programmeAt('m', late.timeAt(t / FILM_SECONDS)).kind, `${t} s`).toBe('show')
     const none = [[], [crossing({ id: 'tram', length: 30 })], [crossing({ channel: 'river' })], [crossing({ pose: () => null })]]
     for (const things of none) expect(seek(things).bridges).toBe(planned.bridges)
     // Trouble with the trains does not stop the film.

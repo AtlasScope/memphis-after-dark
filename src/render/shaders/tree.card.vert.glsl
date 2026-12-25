@@ -5,8 +5,9 @@ out vec4 vUv;          // place in the card, coverage, height
 flat out vec4 vL;      // direction of the light in the card's axes; leaves kept
 out vec4 vThrough, vAdd; // air; w: flowers sit all along the twigs; height
 out vec3 vE, vSun;
-flat out vec4 vN;      // outward direction in the card's axes; gloss
-flat out vec3 vLeaf, vTwigs;
+out vec4 vN;           // outward direction in the card's axes; gloss
+flat out vec4 vLeaf;   // colour; how much a pixel full of them covers
+flat out vec4 vTwigs;  // colour of the wood; a number for each spray
 flat out vec4 vFlower; // colour; whether this spray ends in flowers
 
 void main() {
@@ -20,7 +21,7 @@ void main() {
   uint i = aBlock.y + k;
   uvec4 q = texelFetch(tSpray, ivec2(i & 2047u, i >> 11u), 0);
   uint kind = q.y >> 24u;
-  bool ball = kind == 28u; // mistletoe, only where it grows
+  bool ball = kind == 28u, needles = kind >= 16u && kind < 20u; // mistletoe, only where it grows; pine
   if (ball && t.mist < 0.5) return;
   mat3 m = stand(t);
   vec3 scale = t.scale.xyx, p = placeOf(q.x, q.y);
@@ -30,7 +31,7 @@ void main() {
   // Fewer cards further away, each a little larger; the last ones shrink to nothing instead of vanishing.
   float share = float(aBlock.w) / total;
   float last = ball ? 1.0 : saturate((float(aBlock.w) - float(place)) / (0.14 * float(aBlock.w)) + step(0.999, share));
-  float len = float((q.y >> 16u) & 255u) / 100.0 * mix(1.0, sqrt(t.scale.x * t.scale.y), 0.55) * (ball ? 1.0 : min(pow(share, -0.46), 2.3) * last);
+  float len = float((q.y >> 16u) & 255u) / 100.0 * mix(1.0, sqrt(t.scale.x * t.scale.y), 0.55) * (ball ? 1.0 : min(pow(share, -0.46), 2.3) * last) * (needles ? 1.25 : 1.0);
   vec4 leaf = foliage(t), bloom = blossom(t);
   float flex = flexAt(t, p);
   vec3 w = blown(t, t.foot + m * (p * scale), flex);
@@ -50,15 +51,20 @@ void main() {
   airTo(w, T, A);
   vThrough = vec4(T, ball || bloom.a <= 0.0 ? 0.0 : 1.0 - smoothstep(0.02, 0.25, leaf.a));
   vAdd = vec4(A, w.y);
-  vec3 nrm = normalize(outward + to * 0.25), face = cross(side, axis);
-  float dim = mix(1.0, 0.30 + 0.70 * open, leaf.a), h = max(w.y - t.foot.y, 0.0);
+  // The light turns across a spray as it does across the crown, or each card would show as one big leaf.
+  vec3 round = normalize((w - t.foot - vec3(0.0, t.H * 0.6, 0.0)) / vec3(t.R, t.H * 0.45, t.R));
+  vec3 nrm = normalize(outward * 0.7 + round * 0.6 + to * 0.25), face = cross(side, axis);
+  vec2 inside = ball ? vec2(1.0) : inCrown(w - t.foot, t.H, t.R, leaf.a);
+  float dim = mix(inside.y, 0.30 + 0.70 * open, leaf.a), h = max(w.y - t.foot.y, 0.0);
   vec4 city = cityLight(w.xz);
   vE = skyIrradiance(nrm) / PI * dim * mix(city.w, 1.0, saturate(h / 60.0)) + lampsOn(city.xyz, h, nrm.y) * mix(0.55, 1.0, dim);
-  vSun = keyLight(w, 0.45) * mix(1.0, smoothstep(0.05, 0.45, open), leaf.a * 0.6);
+  vSun = keyOn(t, w);
+  vE += vSun * HANDED * (0.4 + 0.6 * open) * leaf.a;
+  vSun *= inside.x * mix(1.0, smoothstep(0.05, 0.45, open), leaf.a * 0.6);
   vL = vec4(dot(uKeyDir, side), dot(uKeyDir, axis), dot(uKeyDir, face), left);
   vN = vec4(dot(nrm, side), dot(nrm, axis), dot(nrm, face), ball ? 0.0 : uGloss[t.model]);
   vFlower = vec4(bloom.rgb, ball ? 0.0 : smoothstep(0.0, 0.1, bloom.a * smoothstep(0.1, 0.5, open) * 1.1 - hue));
-  vLeaf = ball ? MISTLETOE : leaf.rgb * mix(0.75, 1.25, hue);
-  vTwigs = barkOf(t) * uBark[t.model].a * TWIG;
+  vLeaf = vec4(ball ? MISTLETOE : leaf.rgb * mix(0.87, 1.13, hue), ball ? 1.25 : needles ? 2.4 : 0.85);
+  vTwigs = vec4(barkOf(t) * uBark[t.model].a * TWIG, fract(hue * 7.31 + float(place) * 0.618));
   gl_Position = toClip(w);
 }

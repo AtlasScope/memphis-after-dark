@@ -18,12 +18,19 @@ export interface RawVessel {
   scale: number
   draft: number
   tow?: { rows: number; abreast: number; barge: BargeKind; basis: 'sent' | 'rule' }
+  /** The farthest that the recorded path was moved to keep her outline off banks and piers, metres. */
+  moved: number
   /** Time s, east and north in quarter metres, velocity cm/s, heading in tenths of a degree, current cm/s; each as differences. */
   knots: number[][]
   /** Seconds at which it passes the M bridge and the three southern bridges. */
   gates: [number | null, number | null]
   /** 1 upstream, -1 downstream, 0 neither. */
   way: number
+  /**
+   * A boat that left her barges in a fleet and went on without them is in the list in parts, one behind the other: when this
+   * part takes over from the one before it and when the next one does, seconds. She rests there.
+   */
+  joins?: [from: number | null, until: number | null]
 }
 
 export interface DayEntry {
@@ -81,8 +88,9 @@ export interface Fix {
 export const fix = (): Fix => ({ e: 0, n: 0, ve: 0, vn: 0, h: 0, ce: 0, cn: 0 })
 
 const RAD = Math.PI / 180
-/** Seconds over which a boat that enters or leaves the recording appears or goes. */
+/** Seconds over which a boat that enters or leaves the recording appears or goes, and barges that she takes or leaves. */
 const FADE = 25
+const NONE: [null, null] = [null, null]
 
 /** Share of low, normal and high water at a stage; they pass into each other over a few feet. */
 export function waterShares(stage: number): Record<Water, number> {
@@ -207,6 +215,8 @@ export interface Day {
   entry: DayEntry
   vessels: RawVessel[]
   tracks: Track[]
+  /** For each vessel the first part of the same boat's record: herself, unless she took or left barges on the way. */
+  whole: number[]
 }
 
 /** Which recording plays, and where its clock stands. */
@@ -235,6 +245,8 @@ export interface Boat {
   pace: number
   at: Fix
   fade: number
+  /** How much of her barges shows: they come and go where she takes or leaves them. */
+  load: number
   /** Metres it was moved from where it was recorded. */
   moved: number
 }
@@ -260,7 +272,11 @@ export class Traffic {
 
   put(file: DayFile): void {
     const entry = this.index.days.find((d) => d.day === file.day)
-    if (entry) this.days.set(file.day, { entry, vessels: file.vessels, tracks: file.vessels.map((v) => new Track(v, entry.span)) })
+    if (!entry) return
+    const { vessels } = file
+    const whole: number[] = []
+    vessels.forEach((v, k) => whole.push(typeof v.joins?.[0] === 'number' ? whole[k - 1]! : k))
+    this.days.set(file.day, { entry, vessels, whole, tracks: vessels.map((v) => new Track(v, entry.span)) })
   }
 
   /**
@@ -296,36 +312,55 @@ export class Traffic {
     return { entry, t: (entry.opening?.at ?? 0) + share * entry.span, exact: false, loop: true }
   }
 
-  /** Everything that is under way or lying in the recording at this moment, or only vessel `only` of the day. Null until the day has arrived. */
+  /**
+   * Everything that is under way or lying in the recording at this moment, or only the boat that `only` is a part of. Null
+   * until the day has arrived.
+   */
   boats(choice: Choice, stage: number, only = -1): Boat[] | null {
     const day = this.days.get(choice.entry.day)
     if (!day) return null
+    const { span, closed } = day.entry
+    const moored = closed || Math.abs(stage - day.entry.stage) < 1.5
     const out: Boat[] = []
     day.vessels.forEach((raw, k) => {
-      if (only >= 0 && k !== only) return
+      if (only >= 0 && day.whole[k] !== day.whole[only]) return
       const track = day.tracks[k]!
-      const seed = seedOf(raw, k)
-      const pace = this.pace(raw, day.entry.stage, stage)
-      const hub = raw.gates[0] ?? raw.gates[1] ?? (track.first + track.last) / 2
+      const [from, until] = raw.joins ?? NONE
       for (const turn of choice.loop ? [0, -1] : [0]) {
-        const clock = choice.t + turn * day.entry.span
-        const t = hub + (clock - hub) * pace
-        if (t < track.first || t > track.last) continue
-        // Vessels that lie still are there all day; the others dissolve where their recording begins and ends.
+        const [t, pace] = this.clock(raw, track, choice.t + turn * span, day.entry.stage, stage)
+        const [begin, end] = [from ?? track.first, until ?? track.last]
+        if (t < begin || t > end || t === until) continue
+        // Vessels that lie still are there all day; the others dissolve where their recording begins and ends. Two parts of one
+        // record meet in the same place, unless another stage has moved them.
         let fade = 1
         if (!track.stays) {
-          const starts = !choice.loop && track.first <= 0 && track.first > -60
-          const ends = !choice.loop && track.last >= day.entry.span - 1 && track.last < day.entry.span + 60
-          if (!starts) fade = Math.min(fade, saturate((t - track.first) / FADE))
-          if (!ends) fade = Math.min(fade, saturate((track.last - t) / FADE))
+          const starts = from !== null ? moored : !choice.loop && track.first <= 0 && track.first > -60
+          const ends = until !== null ? moored : !choice.loop && track.last >= span - 1 && track.last < span + 60
+          if (!starts) fade = Math.min(fade, saturate((t - begin) / FADE))
+          if (!ends) fade = Math.min(fade, saturate((end - t) / FADE))
         }
         if (fade <= 0) continue
-        const boat: Boat = { id: `${day.entry.day}-${k}`, raw, day, track, t, pace, at: fix(), fade, moved: 0 }
-        boat.moved = this.place(boat, 0, stage, boat.at, seed)
+        const load = Math.min(from === null ? 1 : saturate((t - from) / FADE), until === null ? 1 : saturate((until - t) / FADE))
+        const boat: Boat = { id: `${day.entry.day}-${day.whole[k]}`, raw, day, track, t, pace, at: fix(), fade, load, moved: 0 }
+        boat.moved = this.place(boat, 0, stage, boat.at, seedOf(raw, day.whole[k]!))
         out.push(boat)
       }
     })
     return out
+  }
+
+  /**
+   * The time on a boat's own track, and how fast it runs. At another stage she is faster or slower than she was, but passes the
+   * bridge when she did, and is back in step with the other parts of her record where they meet.
+   */
+  private clock(raw: RawVessel, track: Track, scene: number, known: number, stage: number): [t: number, pace: number] {
+    if (!raw.way || Math.abs(stage - known) < 1.5) return [scene, 1]
+    const more = usualPace(raw.way, stage) / usualPace(raw.way, known) - 1
+    const hub = raw.gates[0] ?? raw.gates[1] ?? (track.first + track.last) / 2
+    const d = scene - hub
+    const end = raw.joins?.[d < 0 ? 0 : 1] ?? null
+    const x = end === null ? 0 : Math.min(1, d / (end - hub))
+    return [scene + d * more * (1 - x), 1 + more * (end === null ? 1 : 1 - 2 * x)]
   }
 
   /** Where a boat was some seconds ago (or will be, for negative ones). Returns how far that is from the recorded place. */
@@ -461,9 +496,5 @@ export class Traffic {
     const i = Math.floor(k)
     const read = (side: number[][]) => lerp(lerp(side[j]![i]!, side[j]![i + 1]!, k - i), lerp(side[j + 1]![i]!, side[j + 1]![i + 1]!, k - i), v)
     return [read(left), read(right)]
-  }
-
-  private pace(raw: RawVessel, known: number, stage: number): number {
-    return raw.way && Math.abs(stage - known) >= 1.5 ? usualPace(raw.way, stage) / usualPace(raw.way, known) : 1
   }
 }

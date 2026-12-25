@@ -127,7 +127,6 @@ def control_house(b, fine):
     ring = ccw(HOUSE)
     flat_roof(b, ring, hi, parapet=0.35, color=(120, 116, 108), wall=CONC, wall_mat=CONCRETE, coping=PALE)
     f = Frame(94.65, 326.85, 73.61)  # middle of the back wall, u along it to the north
-    out = np.array([-1.0, 0.0])
     at = lambda u, y, d=0.0: f.at(u, d, y)
     right, upward = np.subtract(f.at(-1, 0, 0), f.at(0, 0, 0)), (0, 1, 0)
     glass = b.glazing(1.7, 1.4, 1.66, 1.36, recess=0.25, bar=0.05, frame=(80, 74, 66), glass=(60, 78, 92), mirror=0.5, blinds=0.0, level=0.008, use=CIVIC)

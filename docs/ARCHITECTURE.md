@@ -40,6 +40,36 @@ export class Trolleys implements System {
 
 Layers: 0 main view, `LAYER_SHADOW` (use `castShadow(mesh, depthMaterial)`), `LAYER_REFLECT` for things
 the river should mirror (enable it on anything near the water or tall enough to be seen in it).
+Shadows come in three cascades. The widest reaches 9 km with texels 9 m across and sees only `LAYER_SHADOW_FAR`;
+`castShadow(mesh, depth, false)` keeps small things out of it. A shadow twin needs a bounding sphere, or it is drawn into every map.
+
+A system that throws is reported once and skipped; the rest of the city carries on.
+
+### What keeps the cost down
+
+* `orderParts` (src/workers/meshes.decode.ts) sorts the triangles of every hand-built model by the size of the part they belong to,
+  while it is unpacked. `solidMesh` then draws only parts larger than a pixel of the pass at hand: picture, mirror or shadow map.
+  Parts below four metres hold 60 % of all triangles and 5 % of the surface.
+* The mirror pass rests while no water is in view (`Engine.seesWater`), and small devices draw it every other frame.
+* The shadow maps are drawn again when something asks for it: the near one often, the widest about once a second.
+* The governor (src/app) lowers the resolution first, then distances, then offers a lighter setting.
+
+### Sky and weather
+
+`Sky` draws the clouds into a dome, a few tiles per frame, and fades from one finished dome to the next. `cloudmap.frag.glsl` draws a
+repeating map of where clouds are and how tall each one grows; `mad_cloudshape.glsl` turns it into density, for the dome and for the
+shadows on the ground alike. `cover` is the share of the sky that is covered. `Weather` (src/world/Weather.ts) holds the kinds of
+weather and moves the clouds with the wind as a function of the time since noon, so that the same moment has the same sky.
+`cumulus(ms)` lets fair-weather clouds grow and fade with the sun, `haziness(ms)` follows the season.
+
+### Wet streets
+
+Rain at night is mostly reflections. When it rains and the camera is within about 15 m of the ground, and not over the river,
+`Engine.wetStreet` lends the mirror pass of the river to the street: the scene is drawn once more, mirrored about the ground some
+steps ahead of the camera (`Engine.ground` tells the height there). Ground shaders opt in with `#define WET_GROUND` before their
+includes; `shadeSurface` then mixes that picture into the reflections of smooth, level surfaces, stretched along the line of sight
+as far as the roughness asks for (`streetMirror` in `mad_surface.glsl`), and fades it out where the ground leaves the height of the
+mirror. `uStreet` holds strength, height and sharpness. Things that draw their own reflection should step back by `uStreet.x`.
 
 ### Depth and draw order
 
@@ -60,7 +90,7 @@ Shader chunks are plain `#include <name>`:
 | `mad_surface` | `struct Surface` and `shadeSurface(s, world)`: sun, moon, shadows, sky light, reflections, street light map, air. Returns the final exposed colour |
 | `mad_lightmap` | `lightMapAt(xz)`: street light on the ground, usable in vertex shaders |
 | `mad_facade` | `glaze(...)`: windows with depth, rooms and lights, used by buildings and models |
-| `mad_ortho` | `orthoAt(vec2(east, north))`: aerial colour of any place, vegetation in alpha |
+| `mad_ortho` | `orthoAt(vec2(east, north))`: aerial colour of any place, vegetation in alpha; `winterGrass` and `underTrees` turn the June picture into the season at hand |
 | `mad_sky` | `applyAtmosphere(color, world)` for things that do not use `shadeSurface` |
 
 `Surface.emissive` is physical radiance in kcd/m2; `shadeSurface` applies exposure. Do not tone map, do

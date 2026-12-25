@@ -4,9 +4,10 @@
 
 Substations are real (OpenStreetMap via Overture). The feeder areas around them are invented: utilities do not publish
 them. Around every substation a handful of feeders fan out along the street grid, and each has its place in the order in
-which power returns after a storm: the underground network of downtown never fails, feeders with hospitals and the airport
-come first (assumed, as is usual practice), then the others in random order. Inside every feeder some side streets hang
-on their own fuse. Those come back last, so dark pockets stay behind when the district around them is lit again.
+which power returns after a storm. Hospitals come first, as Memphis Light, Gas and Water publishes it; that the airport is
+served with them and that the underground network of downtown never fails is assumed. The others follow in random order.
+Inside every feeder some side streets hang on their own fuse. Those come back last, as published too, so dark pockets
+stay behind when the district around them is lit again.
 
 Output: public/data/light/feeders.png, 40 m per pixel, grey = place in that order. Districts whose value lies below the
 share without power are dark. Values are spread so that this share is right for the street lamps of the region.

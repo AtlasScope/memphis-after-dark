@@ -568,7 +568,30 @@ def forum_garage():
     outer = smooth([(-30, -57), (-15, -54.4), (0, -50), (13, -44.4), (26, -36.5), (39, -26.6), (50.5, -16.5), (62, -5.5), (71, 4.4), (75, 13), (75.2, 22), (72, 29), (66.5, 33.2), (58, 34.6)], 5.0)
     deck = Polygon([(-72, 4.5), (-46, 4.5), (-46, -38), (-36, -38), (-36, -50), (-30, -50), *outer[:1], *outer[:6], *inner[2:], (57, 34), (39, 34), (39, 47), (22, 55), (-72, 55)]).buffer(0)
     ramp_w = box(-46.1, -28, -36, 4.6)
-    lid(b, deck.difference(ramp_w), 13.9, **floor)
+    # Rows of stalls as the aerial of June 2025 shows them, 2.59 m each, and the painted islands at their ends
+    masts = [(u, v) for u in (-54, -35, -16.5, 1.5, 20) for v in (39.5, 16.5)] + [(u, -2) for u in (-16.5, 1.5, 20)] + [(-16.5, -20), (1.5, -20), (38.5, 8.0)]
+    roofs = Stalls(S, 13.9, masts, color=floor["color"])
+    for u, lo, n in ((-53.1, 15.4, 10), (-34.4, 15.4, 10), (-15.9, -28.65, 27), (2.4, -20.88, 24), (20.9, -5.34, 18), (39.2, 8.7, 6)):
+        roofs.row((u, lo), (u, lo + 2.59 * n), n, 5.6, both=True, use="arena")
+    for a, c, n, deep in (((20.9, -10.52), (20.9, -5.34), 2, 5.6), ((56.3, 14.3), (56.3, 29.84), 6, 4.6), ((-71.3, 45.4), (-71.3, 9.14), 14, 5.0),
+                          ((-33.4, 4.0), (-33.4, -27.08), 12, 4.6), ((-64.95, 4.8), (-36.46, 4.8), 11, 4.3), ((7.4, 54.1), (-46.99, 54.1), 21, 5.2)):
+        roofs.row(a, c, n, deep, use="arena")
+    edge = shapely.LineString(inner).offset_curve(0.45)
+    fan = [np.array(edge.interpolate(s).coords[0]) for s in np.arange(7.0, 84.0, 2.64 * 3)]
+    for p, q in zip(fan, fan[1:]):  # in threes round the curve
+        t = (q - p) / np.linalg.norm(q - p) * 0.35
+        roofs.row(p + t, q - t, 3, 4.9, use="arena")
+    roofs.line([(-21.4, -28.9), (-20.2, -31.2), (-16, -32), (-11.6, -31.2), (-10.3, -28.9)]).line([(-3.1, -21), (-2.6, -25.4), (0, -25.7), (2.6, -24.1), (8, -21)])
+    roofs.line([(26.4, -5.5), (26.1, -6.9), (19, -13.3), (16.4, -13.2), (15.3, -11)]).line([(33.6, 8.6), (33.8, 5.6), (35.6, 4), (38.4, 4), (40.9, 6.4), (44.8, 8.6)])
+    roofs.line([(33.6, 24.4), (33.6, 25.5), (44.8, 25.5), (44.8, 24.4)]).line([(-36.3, 9), (-32.6, 8.6), (-29.6, 6.8), (-28.8, 4.2)]).line([(-71.2, 48), (-66.3, 48), (-66.3, 45.6)])
+    for k in range(4):
+        roofs.line([(-70.9 + 1.3 * k, 47.9), (-69.9 + 1.3 * min(k, 2.7), 45.6)])
+    roofs.deck(deck, holes=[ramp_w])
+    # The cut in the deck where the west ramp comes up: a wall on the deck's side, the dark of the floor below at its foot
+    f = S.face((-36, 4.6), (-36, -28))
+    f.poly(Polygon([(0, 10.2), (f.n, 13.6), (f.n, 13.9), (0, 13.9)]), **band)
+    f.block(0, 24.5, 13.9, 14.95, 0.0, -0.22, "", b=b, **band)
+    S.face((-46.1, 4.6), (-36, 4.6)).plane(9.8, 13.9, color=(16, 16, 17)).block(0, 10.1, 13.9, 14.95, 0.0, -0.22, "", b=b, **band)
     # Ramps: the straight one on the west side, the long one round the outside
     ways = [[(-41, 4.4, 10.6), (-41, -28, 13.9)], None]
     line = smooth([(-24, -51, 13.9), (-5, -46, 12.7), (10, -40, 11.2), (25, -32, 10.0), (40, -20.8, 8.3), (55, -6.6, 7.1), (65.5, 6.5, 5.9), (69.3, 17.5, 4.9), (66, 27.4, 4.1), (57, 29.4, 3.7)], 4.0)
@@ -657,21 +680,8 @@ def forum_garage():
             f.plane(FOOT, 0.5, **brick)
             f.plane(16.2, y, **band)
         roof(b, ring, y, 0.35, 0.2, (206, 204, 198), (190, 182, 166), CONCRETE)
-    # Stall lines and light masts on the roof
-    paint = {"color": (206, 206, 198)}
-    keep = deck.difference(ramp_w).buffer(-1.0)
-    for u in (-53.5, -35.0, -16.5, 1.7, 20.0, 38.0):
-        for v in np.arange(-34, 47, 2.75):
-            for s in (-1, 1):
-                q = rect(min(u, u + 5.4 * s), v - 0.05, max(u, u + 5.4 * s), v + 0.05)
-                if keep.contains(Polygon(q)) and (v > 12 or u > -30) and not (u == 38.0 and v > 26):
-                    d.flat([up(p, 13.93) for p in q], [(0, 1, 2, 3)], **paint)
-        spine = shapely.LineString([(u, -34), (u, 44)]).intersection(keep.buffer(-2) if u > -30 else keep.intersection(box(-80, 12, 80, 60)))
-        if spine.length > 4:
-            x = spine.bounds
-            d.flat([up(p, 13.93) for p in rect(u - 0.05, x[1], u + 0.05, x[3])], [(0, 1, 2, 3)], **paint)
-    for u, v in [(u, v) for u in (-54, -35, -16.5, 1.5, 20) for v in (39.5, 16.5)] + [(u, -2) for u in (-16.5, 1.5, 20)] + [(-16.5, -20), (1.5, -20), (38.5, 8.0)]:
-        deck_lamp(S, (u, v), 13.9)
+    for p in masts:
+        deck_lamp(S, p, 13.9)
     # Stair and lift tower at the plaza: grey blocks with lit landings, and a wall of glass
     A = Site("fedexforum").frame
     t = [S.to(*A(u, v)) for u, v in ((-111.5, -2.2), (-97.5, -13.8), (-93.1, -8.4), (-107.1, 3.1))]
@@ -704,8 +714,8 @@ def rock_n_soul():
     brick, trim = {"color": (138, 74, 58), "mat": BRICK}, {"color": (200, 190, 170), "mat": STONE}
     pane = dict(mull=(0, 0.95), bar=0.05, frame=(196, 190, 176), glass=(44, 52, 58), mirror=0.15, blinds=0.35, use=OFFICE)
     shop = dict(mull=(1.0, 0.9), bar=0.06, frame=(186, 184, 176), glass=(34, 38, 40), use=SHOP, shop=True, level=0.03, blinds=0)
-    top, right = 18.4, 19.2
-    rows = [(14.9 - 0.9, 1.8), (10.75 - 0.9, 1.8), (6.8 - 0.9, 1.8)]
+    top, right = 19.2, 20.0
+    rows = [(14.6, 1.8), (10.3, 1.8), (6.2, 1.8)]
     NW, NE = (-11.5, 28.6), (3.1, 30.9)
 
     def windows(f, at, w, y1, lo=4.7, s0=0.0, s1=None):
@@ -716,7 +726,7 @@ def rock_n_soul():
 
     def belts(f, y1):
         f.rails([4.4], 0.42, 0.12, b=b, color=(104, 58, 48), mat=PAINT)
-        f.moulding([(0, 0), (0.08, 0.03), (0.08, 0.26), (0, 0.3)], 17.0, **trim)
+        f.moulding([(0, 0), (0.08, 0.03), (0.08, 0.26), (0, 0.3)], 17.8, **trim)
         f.moulding([(0, 0), (0.1, 0.02), (0.1, 0.2), (0, 0.24)], y1 - 0.24, **trim)
 
     def ground(f, s0, s1, cols):
@@ -736,7 +746,7 @@ def rock_n_soul():
     f = S.face((10.5, 32.0), (3.1, 32.0))
     f.cut([box(s - 0.88, y, s + 0.88, y + 1.9) for s in (1.95, 5.45) for y, _ in rows[:2]] + [box(0.7, FOOT, 6.7, 7.9)], FOOT, right, depth=0.25, behind=dict(win=pane | dict(bay=0.875, storey=1.9, w=0.84, h=1.86, mull=(0, 0.95), blinds=0.3, seed=0.36), color=(196, 190, 176)), **brick)
     f.plane(FOOT, 7.9, 0.7, 6.7, -0.24, win=shop | dict(bay=1.5, storey=4.703125, w=1.44, h=4.6, mull=(0, 1.1), seed=0.55, level=0.05), cols=4, rows=2, color=(150, 146, 136))
-    f.moulding([(0, 0), (0.08, 0.03), (0.08, 0.26), (0, 0.3)], 17.0, **trim)
+    f.moulding([(0, 0), (0.08, 0.03), (0.08, 0.26), (0, 0.3)], 17.8, **trim)
     f.moulding([(0, 0), (0.1, 0.02), (0.1, 0.2), (0, 0.24)], right - 0.24, **trim)
     f.block(0.2, 7.2, 5.2, 5.5, 1.7, -0.1, b=b, color=(46, 44, 44), mat=PAINT)
     letters(b, "MEMPHIS GRIZZLIES", f.at(3.7, 5.55, 1.55), f.right, 0.5, "bebas-neue", spacing=0.06, depth=0.08, color=(206, 214, 226), light=0.12, mat=SIGN)
@@ -750,7 +760,7 @@ def rock_n_soul():
     w = f.n / m
     windows(f, [w * (k + 0.5) for k in range(m)], 1.75, top)
     belts(f, top)
-    f.ribs([w * k for k in range(m + 1)], FOOT, 17.0, 0.7, 0.16, 0.0, "tb", **brick)
+    f.ribs([w * k for k in range(m + 1)], FOOT, 17.8, 0.7, 0.16, 0.0, "tb", **brick)
     ground(f, 0.5, f.n - 0.5, 12)
     # Yard end, and the walls that look over the garage roof
     f = S.face((-11.5, -31.2), (8.0, -31.2))
@@ -762,18 +772,19 @@ def rock_n_soul():
     windows(f, [8.6, 12.2, 15.8], 1.75, right, lo=FOOT)
     f.moulding([(0, 0), (0.1, 0.02), (0.1, 0.2), (0, 0.24)], right - 0.24, **trim)
     plan = [(-11.5, -31.2), (8, -31.2), (8, 13), (10.5, 13), (10.5, 32), (3.1, 32), NE, NW]
-    lid(b, plan, 17.7, color=(226, 224, 220))
-    upright(b, grow(plan, -0.3), 17.7, top, inward=True, **brick)
+    lid(b, plan, 18.6, color=(226, 224, 220))
+    upright(b, grow(plan, -0.3), 18.6, top, inward=True, **brick)
     sweep(b, ccw(plan), [(-0.3, 0), (-0.3, 0.1), (0.06, 0.1), (0.06, 0)], top, **trim)
-    solid(b, rect(1.6, -30.9, 7.7, -23.4), 17.5, 21.0, **brick, top_kw={"color": (226, 224, 220), "mat": MATTE})
-    equipment(d, rect(-9, -20, 5, 20), 17.7, seed=4, density=0.03)
+    solid(b, rect(1.9, -30.9, 7.7, -23.4), 18.4, 21.9, **brick, top_kw={"color": (226, 224, 220), "mat": MATTE})
+    equipment(d, rect(-9, -20, 5, 20), 18.6, seed=4, density=0.03)
     # Video board on the roof
     f = S.face((4.0, 31.2), (-8.6, 29.2))
-    f.block(0, f.n, 19.2, 24.2, 0.0, -0.9, b=b, color=(30, 32, 36), mat=PAINT)
-    b.flat([f.at(0.25, 19.45, 0.02), f.at(f.n - 0.25, 19.45, 0.02), f.at(f.n - 0.25, 23.95, 0.02), f.at(0.25, 23.95, 0.02)], [(0, 1, 2, 3)], color=(255, 255, 255), mat=SCREEN, light=0.35, prog=WITH_POWER)
+    f.block(0, f.n, 19.7, 24.4, 0.0, -1.3, b=b, color=(30, 32, 36), mat=PAINT)
+    b.flat([f.at(0.25, 19.9, 0.02), f.at(f.n - 0.25, 19.9, 0.02), f.at(f.n - 0.25, 24.2, 0.02), f.at(0.25, 24.2, 0.02)], [(0, 1, 2, 3)], color=(255, 255, 255), mat=SCREEN, light=0.35, prog=WITH_POWER)
     for s in np.linspace(0.8, f.n - 0.8, 5):
-        d.beam(f.at(s, 17.7, -0.5), f.at(s, 19.3, -0.5), 0.14, 0.14, color=(70, 72, 76), mat=PAINT)
-        d.beam(f.at(s, 17.9, -3.2), f.at(s, 22.6, -0.9), 0.1, 0.1, color=(70, 72, 76), mat=PAINT)
+        b.beam(f.at(s, 18.6, -0.6), f.at(s, 19.8, -0.6), 0.14, 0.14, color=(70, 72, 76), mat=PAINT)
+        d.beam(f.at(s, 18.7, -3.4), f.at(s, 23.2, -1.3), 0.12, 0.12, color=(70, 72, 76), mat=PAINT)
+        d.beam(f.at(s, 18.7, -3.4), f.at(s, 18.7, -0.6), 0.12, 0.12, color=(70, 72, 76), mat=PAINT)
     # Round neon sign on the corner: a black record with a guitar-red rim
     c = np.array([-12.9, 26.6])
     for e in (1, -1):

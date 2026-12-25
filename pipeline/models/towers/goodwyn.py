@@ -1,23 +1,23 @@
 """Goodwyn building, 1909: red brick between white terra cotta at the foot and under a heavy cornice, 127 Madison Avenue.
 
-Rows and bays are measured in a street photograph of 2023 fitted to the window grid (error under 2 pixels), plan and roof
-from lidar. The south side and the lower balconies of the west side are assumed.
+Rows and bays are measured in a street photograph of 2023 fitted to the window grid (error under 2 pixels), the west side in
+a drone photograph of 2026, plan and roof from lidar. The south side and the lowest balconies are assumed.
 """
 import numpy as np
 import shapely
 
-from arch import arch_shape, awning, cut_wall, equipment, railing
-from mesh_format import BRICK, CONCRETE, FLATS, GLASS, METAL, PAINT, STONE
+from arch import arch_shape, awning, cut_wall, equipment, hip, railing, stairs
+from mesh_format import BRICK, CONCRETE, FLATS, PAINT, STONE
 
-from .parts import Site, deck, tip
+from .parts import Site, deck, parapet, tip
 
 BROWN, DEEP, WHITE, BASE, FOOT = (146, 107, 90), (126, 91, 77), (222, 220, 211), (216, 210, 195), (176, 168, 154)
-S, ROW0 = 3.325, 54.75
+S, ROW0 = 3.325, 54.9
 ROW = lambda k: ROW0 - k * S   # 13 rows of windows in the brick, middle heights from the top
-U0, V0, U1, V1 = -11.3, -8.0, 12.4, 7.6
-EAST = [3.3, 7.8, 12.3]
-NORTH = [2.65, 7.25, 11.85, 16.45, 21.05]
-W, H, OFF = 1.1, 1.9, 0.79
+U0, V0, U1, V1 = -10.9, -8.0, 11.95, 7.35
+EAST = [3.25, 7.68, 12.1]
+NORTH = [2.56, 6.99, 11.42, 15.85, 20.28]
+W, H, OFF = 1.04, 1.9, 0.775
 LOW, HIGH = 13.9, 57.0         # brick shaft
 
 
@@ -29,9 +29,12 @@ def windows(b):
         "one": b.glazing(bay=2.2, storey=S, w=W, h=H, mull=(0, H / 2), seed=0.13, **kw),
         "fit": b.glazing(bay=W, storey=1.5, w=W - 0.02, h=1.48, mull=(0, 0.74), seed=0.15, **{**kw, "recess": 0.14}),
         "tall": b.glazing(bay=W, storey=1.8, w=W - 0.02, h=1.78, mull=(0, 0.89), seed=0.16, **{**kw, "recess": 0.14}),
+        "back": b.glazing(bay=1.4, storey=S, w=1.07, h=2.05, mull=(0, 1.02), seed=0.23, **{**kw, "blinds": 0.35}),
+        "glazed": b.glazing(bay=1.9, storey=6.6, w=1.84, h=6.5, mull=(0.95, 2.2), blinds=0.1, seed=0.29, use=FLATS, **dark),
+        "terrace": b.glazing(bay=0.81, storey=2.6, w=0.66, h=2.6, blinds=0.3, seed=0.27, use=FLATS, **{**dark, "frame": (226, 226, 220), "bar": 0.03}),
         "mezz": b.glazing(bay=2.1, storey=1.95, w=2.08, h=1.92, mull=(0, 0), seed=0.17, **{**kw, "recess": 0.05, "blinds": 0.3}),
         "hall": b.glazing(bay=2.66, storey=6.2, w=2.6, h=6.1, mull=(1.3, 2.3), blinds=0.0, seed=0.19, use=FLATS, level=0.03, **dark),
-        "door": b.glazing(bay=2.4, storey=S, w=2.1, h=2.4, mull=(0.7, 0), seed=0.21, blinds=0.5, use=FLATS, **dark),
+        "door": b.glazing(bay=2.02, storey=S, w=1.86, h=2.5, mull=(0.93, 0), seed=0.21, blinds=0.25, use=FLATS, **{**dark, "frame": (222, 222, 216), "bar": 0.07}),
     }
 
 
@@ -73,11 +76,10 @@ def crown(b, fine, w, g, at, single, middle):
     """Terra cotta storey with paired consoles, the great cornice, a brick attic and a parapet with a cartouche."""
     white, brick = dict(color=WHITE, mat=CONCRETE), dict(color=BROWN, mat=BRICK)
     L, o = w.length, w.over
-    w.moulds(b, *o(0.3), 57.0, [(0.0, 0), (0.42, 0.0), (0.42, 0.3), (0.6, 0.45), (0.6, 0.62), (0.1, 0.7)], **white)
-    w.wall(b, 0, L, 57.4, 60.4, d=0.12, **white)
-    w.boxes(b, [(o(0.12)[0], 0.0, 57.4, 60.4, 0, 0.12), (L, o(0.12)[1], 57.4, 60.4, 0, 0.12)], skip="TB", **white)
+    w.wall(b, 0.4, L - 0.4, 57.4, 60.4, d=0.12, **white)
+    w.boxes(b, [(o(0.12)[0], 0.4, 57.4, 60.4, 0, 0.12), (L - 0.4, o(0.12)[1], 57.4, 60.4, 0, 0.12)], skip="TB", **brick)  # the corners stay brick
     scroll = [(0.12, 0.0), (0.4, 0.05), (0.46, 0.25), (0.36, 0.5), (0.4, 1.3), (0.62, 1.9), (1.02, 2.2), (1.12, 2.45), (1.12, 2.7), (0.12, 2.7)]
-    piers = [0.55, *[(p + q) / 2 for p, q in zip(at, at[1:])], L - 0.55]
+    piers = [0.88, *[(p + q) / 2 for p, q in zip(at, at[1:])], L - 0.88]
     for c in piers:
         for i in (-0.36, 0.36):
             w.moulds(b, c + i - 0.2, c + i + 0.2, 57.75, scroll, **white)
@@ -92,31 +94,44 @@ def crown(b, fine, w, g, at, single, middle):
             w.boxes(b, [(x - 0.17, x + 0.17, 57.75, 59.95, 0.12, 0.26)], skip="", **white)
             leaf = shapely.Polygon([(-0.12, 0.0), (0.0, -0.13), (0.12, 0.0), (0.0, 0.13)])
             w.plate(fine, leaf, 0.26, 0.32, at=[(x, z) for z in np.arange(57.95, 59.9, 0.24)], color=(204, 201, 190), mat=CONCRETE)
-    # Cornice: coffered soffit, blocks, gutter.
-    out = 1.36
-    w.moulds(b, *o(0.12), 60.0, [(0.12, 0), (0.26, 0.05), (0.26, 0.2), (0.4, 0.3), (0.4, 0.42), (0.12, 0.42)], **white)
-    w.moulds(b, *o(out), 60.42, [(0.12, 0.05), (1.16, 0.05), (1.16, 0.0), (1.22, 0.0), (1.22, 0.24), (1.36, 0.42), (1.36, 0.62), (0.0, 0.72)], **white)
     n = int(round(L / 0.76))
     x = (np.arange(n) + 0.5) * L / n
-    w.boxes(b, [(q - 0.15, q + 0.15, 60.22, 60.48, 0.38, 1.08) for q in x], skip="", **white)
+    w.boxes(b, [(q - 0.15, q + 0.15, 60.22, 60.48, 0.38, 0.86) for q in x], skip="", **white)
     # Attic.
-    w.wall(b, 0, L, 61.0, 63.85, d=0.0, **brick)
+    w.wall(b, 0, L, 61.0, 64.2, d=0.0, **brick)
     for i, c in enumerate(at):
         for q in ([c] if i in single else [c - OFF, c + OFF]):
-            w.wall(b, q - W / 2, q + W / 2, 62.45, 63.65, d=0.02, part=g["fit"], cols=1, rows=1, color=(236, 236, 230), mat=PAINT)
-            w.boxes(b, [(q - 0.62, q + 0.62, 62.32, 62.45, 0, 0.1)], **white)
-    w.moulds(b, 0, L, 63.82, [(0, 0), (0.12, 0.02), (0.12, 0.26), (0, 0.32)], **white)
-    w.wall(b, 0, L, 64.1, 64.5, d=0.0, **brick)
-    w.moulds(b, 0, L, 64.46, [(0, 0), (0.1, 0.03), (0.1, 0.34), (0.3, 0.6), (0.42, 0.66), (0.42, 0.86), (0, 1.0)], **white)
-    w.boxes(b, [(0, L, 65.4, 66.72, -0.4, -0.06)], skip="B", **brick)
-    w.boxes(b, [(0, 0.95, 66.72, 66.88, -0.46, 0.0), (L - 0.95, L, 66.72, 66.88, -0.46, 0.0)], skip="", **white)
-    w.boxes(b, [(0.95, L - 0.95, 66.72, 67.02, -0.4, -0.06)], skip="TB", **brick)
-    w.boxes(b, [(0.95, L - 0.95, 67.02, 67.2, -0.46, 0.0)], skip="", **white)
+            w.wall(b, q - W / 2, q + W / 2, 61.95, 63.75, d=0.02, part=g["tall"], cols=1, rows=1, color=(236, 236, 230), mat=PAINT)
+            w.boxes(b, [(q - 0.62, q + 0.62, 61.82, 61.95, 0, 0.1)], **white)
+    for a, z in ((0.0, 66.62), (0.5, 66.83), (1.45, 67.12)):  # brick parapet, its coping steps up twice from each corner
+        ends = [(a, min(a + 0.95, 1.45)), (L - min(a + 0.95, 1.45), L - a)] if a == 0.5 else [(0, 0.5), (L - 0.5, L)] if not a else [(a, L - a)]
+        w.boxes(b, [(x0, x1, 65.3, z, -0.4, -0.06) for x0, x1 in ends], skip="B", back=True, **brick)
+        w.boxes(b, [(x0, x1, z, z + 0.2, -0.46, 0.0) for x0, x1 in ends], skip="", back=True, **white)
     if middle is not None:
-        shield = shapely.union_all([shapely.Point(0, 66.6).buffer(0.62, quad_segs=5), shapely.box(-0.6, 66.3, 0.6, 67.6)])
-        leaves = shapely.union_all([shield.buffer(0.18, quad_segs=2), *[shapely.Point(i * 0.72, z).buffer(r, quad_segs=3) for i in (-1, 1) for z, r in ((67.55, 0.34), (66.9, 0.26), (66.2, 0.3), (65.75, 0.22))], shapely.box(-0.85, 67.6, 0.85, 67.95), shapely.box(-0.5, 67.95, 0.5, 68.2), shapely.Polygon([(-0.4, 66.0), (0.4, 66.0), (0.0, 65.3)])])
-        w.plate(b, leaves, -0.3, 0.22, at=((middle, 0),), **white)
-        w.plate(fine, shapely.Point(0, 66.75).buffer(0.5, quad_segs=5), 0.22, 0.36, at=((middle, 0),), **white)
+        half = [(0.0, 65.28), (0.16, 65.5), (0.34, 65.42), (0.42, 65.68), (0.66, 65.78), (0.8, 66.1), (0.74, 66.5), (0.86, 66.85), (0.8, 67.15), (0.9, 67.35), (0.82, 67.6), (0.62, 67.66), (0.62, 67.86), (0.4, 67.86), (0.4, 68.0)]
+        frame = shapely.Polygon(half + [(-x, z) for x, z in half[::-1]])
+        oval = shapely.Polygon([(0.5 * np.cos(q), 66.6 + 0.66 * np.sin(q)) for q in np.linspace(0, 2 * np.pi, 18, endpoint=False)])
+        w.plate(b, frame, -0.3, 0.14, at=((middle, 0),), **white)
+        w.boxes(b, [(middle - 0.7, middle + 0.7, 65.8, 67.8, -0.5, -0.3)], back=True, **white)
+        w.plate(fine, oval, 0.14, 0.24, at=((middle, 0),), **white)
+        w.plate(fine, oval.buffer(0.12, quad_segs=2).difference(oval), 0.14, 0.34, at=((middle, 0),), **white)
+        w.boxes(fine, [(middle - 0.58, middle + 0.58, 67.38, 67.56, 0.14, 0.3)], skip="", **white)
+        for i in (-1, 1):  # scrolls at the shoulders
+            w.plate(fine, shapely.Point(i * 0.68, 67.32).buffer(0.17, quad_segs=3), 0.14, 0.3, at=((middle, 0),), **white)
+            w.plate(fine, shapely.Point(i * 0.62, 65.98).buffer(0.14, quad_segs=3), 0.14, 0.27, at=((middle, 0),), **white)
+
+
+def belts(b, s):
+    """Everything that runs level round the street corner, from the shopfronts to the coping under the parapet."""
+    path = [(U1, V0), (U1, V1), (U0, V1)]
+    white, orn = dict(color=WHITE, mat=CONCRETE), dict(color=(222, 218, 206), mat=CONCRETE)
+    s.mould(b, path, 8.82, [(0.44, 0), (0.54, 0.04), (0.54, 0.16), (0.44, 0.2)], **orn)
+    s.mould(b, path, 9.52, [(0.44, 0), (0.62, 0.04), (0.62, 0.16), (0.86, 0.3), (0.95, 0.52), (0.95, 0.68), (0.0, 0.8)], **orn)
+    s.mould(b, path, 13.3, [(0.32, 0), (0.4, 0.06), (0.4, 0.2), (0.56, 0.32), (0.56, 0.46), (0.3, 0.62)], **orn)
+    s.mould(b, path, 57.0, [(0.0, 0), (0.42, 0.0), (0.42, 0.3), (0.6, 0.45), (0.6, 0.62), (0.1, 0.7)], **white)
+    s.mould(b, path, 60.0, [(0.12, 0), (0.26, 0.05), (0.26, 0.2), (0.4, 0.3), (0.4, 0.42), (0.12, 0.42)], **white)
+    s.mould(b, path, 60.42, [(0.12, 0.05), (0.92, 0.05), (0.92, 0.0), (0.98, 0.0), (0.98, 0.24), (1.1, 0.42), (1.1, 0.62), (0.0, 0.72)], **white)
+    s.mould(b, path, 64.15, [(0, 0), (0.13, 0.02), (0.13, 0.4), (0.07, 0.46), (0.12, 0.6), (0.3, 0.8), (0.44, 0.84), (0.44, 1.1), (0, 1.2)], **white)
 
 
 def garland(b, fine, w, g, at, single):
@@ -140,13 +155,12 @@ def garland(b, fine, w, g, at, single):
     drop = shapely.union_all([shapely.Point(0, 12.35).buffer(0.32, quad_segs=3), shapely.Polygon([(-0.3, 12.5), (0.3, 12.5), (0.36, 11.7), (0.0, 11.25), (-0.36, 11.7)]), shapely.box(-0.1, 10.75, 0.1, 11.4), shapely.Point(0, 10.9).buffer(0.2, quad_segs=2)])
     w.plate(b, drop, 0.32, 0.46, at=[(c, 0) for c in piers], **orn)
     w.plate(fine, shapely.Polygon([(-0.17, 12.3), (0.17, 12.3), (0.2, 11.85), (0.0, 11.55), (-0.2, 11.85)]), 0.46, 0.54, at=[(c, 0) for c in piers], **orn)
-    w.moulds(b, *o(0.32), 13.3, [(0.32, 0), (0.4, 0.06), (0.4, 0.2), (0.56, 0.32), (0.56, 0.46), (0.3, 0.62)], **orn)
 
 
 def base(b, fine, w, g, at, north):
     """Round arches between fluted pilasters, low windows above them, a dentil cornice."""
     white, orn = dict(color=BASE, mat=STONE), dict(color=(222, 218, 206), mat=CONCRETE)
-    L, d, r, o = w.length, 0.3, 1.33, w.over
+    L, d, r, o = w.length, 0.3, 1.3, w.over
     lo, hi = o(d)
     p, q = w.plan(lo, d), w.plan(hi, d)
     low = -0.75 if north else 0.35
@@ -161,13 +175,13 @@ def base(b, fine, w, g, at, north):
         # Keystone: a mask over the arch.
         w.plate(b, shapely.Polygon([(-0.2, 5.4), (0.2, 5.4), (0.32, 6.15), (-0.32, 6.15)]), d, d + 0.22, at=((c, 0),), **orn)
         w.plate(fine, shapely.union_all([shapely.Point(0, 5.92).buffer(0.24, quad_segs=3), shapely.Point(0, 5.62).buffer(0.17, quad_segs=2)]), d + 0.22, d + 0.36, at=((c, 0),), **orn)
-        ring = shapely.Point(0, 5.43 - r).buffer(r + 0.16, quad_segs=8).difference(shapely.Point(0, 5.43 - r).buffer(r + 0.02, quad_segs=8)).intersection(shapely.box(-3, 5.43 - r, 3, 9))
+        ring = shapely.Point(0, 5.43 - r).buffer(r + 0.14, quad_segs=8).difference(shapely.Point(0, 5.43 - r).buffer(r + 0.02, quad_segs=8)).intersection(shapely.box(-3, 5.43 - r, 3, 9))
         w.plate(b, ring, d, d + 0.05, at=((c, 0),), **orn)
         if not north:
             w.boxes(b, [(c - r, c + r, 0.35, 0.9, d - 0.55, d - 0.35)], color=(50, 48, 46), mat=PAINT)
     # Pilasters with flutes; at the corner a flat strip stays free.
     mids = [(x + y) / 2 for x, y in zip(at, at[1:])]
-    wide = [(c - 0.79, c + 0.79) for c in mids]
+    wide = [(c - 0.75, c + 0.75) for c in mids]
     ends = [(at[0] - r - 1.42, at[0] - r - 0.16), (at[-1] + r + 0.16, at[-1] + r + 1.42)]
     ends = [(max(lo + 0.1, a), c) if a < L / 2 else (a, min(hi - 0.1, c)) for a, c in ends]
     for a, c in wide + ends:
@@ -180,8 +194,6 @@ def base(b, fine, w, g, at, north):
     w.boxes(b, [(*o(d + 0.06), -1.8, 0.32, d, d + 0.06)] if not north else [], color=FOOT, mat=STONE)
     # Entablature.
     w.boxes(b, [(*o(d), 8.85, 10.3, 0.0, d + 0.14)], skip="TB", **white)
-    w.moulds(b, *o(d + 0.14), 8.82, [(d + 0.14, 0), (d + 0.24, 0.04), (d + 0.24, 0.16), (d + 0.14, 0.2)], **orn)
-    w.moulds(b, *o(0.95), 9.52, [(d + 0.14, 0), (0.62, 0.04), (0.62, 0.16), (0.86, 0.3), (0.95, 0.52), (0.95, 0.68), (0.0, 0.8)], **orn)
     n = int(L / 0.26)
     x = (np.arange(n) + 0.5) * L / n
     w.boxes(fine, [(k - 0.075, k + 0.075, 9.3, 9.54, d + 0.14, d + 0.28) for k in x], skip="", **orn)
@@ -206,48 +218,67 @@ def entrances(b, fine, s, f, g):
 
 
 def rear(b, fine, s, f, g):
-    """Party walls: brick with single windows, steel balconies on the west."""
-    brick, white, steel = dict(color=(150, 109, 91), mat=BRICK), dict(color=WHITE, mat=CONCRETE), dict(color=(44, 46, 48), mat=METAL)
-    lo, hi = ROW(12) - S / 2, ROW(0) + S / 2
-    w = f["W"]                       # left end is the north corner
-    at = lambda v: V1 - v
-    m = at(-3.0)
-    door = at(4.6)
-    for a, c, part, n in ((0.0, door - 1.2, None, 1), (door - 1.2, door + 1.2, "door", 1), (door + 1.2, m - 1.1, None, 1), (m - 1.1, m + 1.1, "one", 1), (m + 1.1, w.length, None, 1)):
+    """The west side with its new balconies, seen over the roof of the Exchange garage, and the plain south wall."""
+    brick, white = dict(color=(150, 109, 91), mat=BRICK), dict(color=WHITE, mat=CONCRETE)
+    w, rise = f["W"], 0.4            # left end is the north corner; its windows sit a little higher than those of the fronts
+    lo, hi = ROW(12) - S / 2 + rise, ROW(0) + S / 2 + rise
+    door, one = (1.88, 5.92), (10.18, 11.58)
+    for a, c, part, n in ((0.0, door[0], None, 1), (*door, "door", 2), (door[1], one[0], None, 1), (*one, "back", 1), (one[1], w.length, None, 1)):
         w.wall(b, a, c, -1.5, lo, **brick)
         w.wall(b, a, c, lo, hi, **brick, **(dict(part=g[part], cols=n, rows=13) if part else {}))
-        w.wall(b, a, c, hi, 67.0, **brick)
-    for z in (57.0, 60.7, 64.5):
-        w.boxes(b, [(0.0, w.length, z, z + 0.6, 0, 0.16)], skip="", **white)
-    for z in (58.8, 62.9):
-        w.wall(b, m - W / 2, m + W / 2, z - 0.75, z + 0.75, d=0.02, part=g["fit"], cols=1, rows=1, color=WHITE, mat=PAINT)
-        w.wall(b, door - 1.05, door + 1.05, z - 1.3, z + 1.0, d=0.02, color=(40, 42, 46), mat=GLASS)
-    levels = [ROW(k) - S / 2 + 0.15 for k in range(13)] + [57.4, 61.5]
+        w.wall(b, a, c, hi, 65.8, **brick)
+    w.boxes(b, [(0.0, w.length, 64.25, 64.8, 0, 0.14), (0.0, w.length, 65.25, 65.8, 0, 0.18), (7.05, w.length, 60.5, 61.05, 0, 0.14), (7.05, w.length, 56.95, 57.85, 0, 0.14)], skip="", **white)
+    mid = sum(one) / 2
+    for z in (59.1, 62.96):
+        w.wall(b, mid - W / 2, mid + W / 2, z - 0.9, z + 0.9, d=0.02, part=g["tall"], cols=1, rows=1, color=WHITE, mat=PAINT)
+    w.wall(b, *door, 57.0, 59.6, d=0.02, part=g["door"], cols=2, rows=1, color=WHITE, mat=PAINT)
+    w.wall(b, *door, 60.95, 63.55, d=0.02, part=g["terrace"], cols=5, rows=1, color=WHITE, mat=PAINT)
+    a, c = 0.6, 7.05
+    levels = [ROW(k) + rise - 1.68 for k in range(13)] + [57.0, 60.95]
+    w.boxes(b, [(a, c, z - 0.28, z, 0, 1.8) for z in levels], skip="", color=(196, 194, 186), mat=PAINT)
     for z in levels:
-        w.boxes(b, [(at(7.5), at(1.6), z - 0.16, z, 0, 1.95)], skip="", **steel)
-        ends = [(at(7.45), 0.05), (at(7.45), 1.9), (at(1.65), 1.9), (at(1.65), 0.05)]
-        railing(fine, [(*w.plan(x, d), s.y(z)) for x, d in ends], h=1.05, kind="bars", color=(40, 42, 44), post=1.4, step=0.16)
-        for x in (at(7.3), at(1.8)):
-            fine.beam(w.pts(x, z - 0.1, 1.8), w.pts(x, z - 1.3, 0.05), 0.08, 0.08, **steel)
-    w = f["S"]                       # assumed: single windows, sparse
+        ends = [(a + 0.05, 0.05), (a + 0.05, 1.74), (c - 0.05, 1.74), (c - 0.05, 0.05)]
+        railing(fine, [(*w.plan(x, d), s.y(z)) for x, d in ends], h=1.05, kind="bars", color=(52, 52, 54), post=2.2, step=0.17)
+    w = f["S"]                       # assumed: single windows, sparse; an open stair climbs to the roof behind its top
+    lo, hi = ROW(12) - S / 2, ROW(0) + S / 2
     for a, c, part in ((0.0, 5.0, None), (5.0, 7.2, "one"), (7.2, 14.4, None), (14.4, 16.6, "one"), (16.6, w.length, None)):
         w.wall(b, a, c, -1.5, lo, **brick)
         w.wall(b, a, c, lo, hi, **brick, **(dict(part=g[part], cols=1, rows=13) if part else {}))
-        w.wall(b, a, c, hi, 67.0, **brick)
-    w.boxes(b, [(0, w.length, z, z + 0.5, 0, 0.12) for z in (57.0, 60.7, 64.5)], skip="", **white)
+        w.wall(b, a, c, hi, 65.8, **brick)
+    w.boxes(b, [(0, w.length, z, z + 0.5, 0, 0.12) for z in (57.0, 60.5, 65.25)], skip="", **white)
 
 
-def roof(b, fine, s):
-    brick, white = dict(color=(150, 109, 91), mat=BRICK), dict(color=WHITE, mat=CONCRETE)
-    deck(b, s, [(U0, V0), (U1, V0), (U1, V1), (U0, V1)], 65.8, color=(168, 166, 160))
-    s.box(b, -11.15, -7.6, -1.1, 1.7, 65.8, 72.45, **brick)
-    s.box(b, -11.25, -7.7, -1.0, 1.8, 72.45, 72.75, skip=(), **white)
-    s.box(b, -10.6, -5.0, -7.8, -2.2, 72.75, 74.0, color=(150, 150, 146), mat=PAINT)
-    for z in (68.6, 71.0):  # dark steel frame beside the penthouse
-        s.box(b, -11.1, 1.9, -7.2, 6.6, z, z + 0.2, skip=(), color=(46, 48, 50), mat=METAL)
-    for u, v in ((-11.0, 2.0), (-7.4, 2.0), (-11.0, 6.4), (-7.4, 6.4)):
-        s.box(b, u - 0.1, v - 0.1, u + 0.1, v + 0.1, 65.8, 71.0, color=(46, 48, 50), mat=METAL)
-    equipment(fine, s.rect(0.5, -6.5, 10.5, 5.5), s.y(65.8), seed=127, density=2.2, big=False)
+def roof(b, fine, s, g):
+    """Flat roof, the brick penthouse flush with the west wall and glazed to the north, and the open escape stair beside it."""
+    brick, white, grey = dict(color=(158, 112, 92), mat=BRICK), dict(color=WHITE, mat=CONCRETE), dict(color=(150, 148, 142), mat=CONCRETE)
+    z0, z1, foot = 65.8, 72.4, 61.0
+    x0, x1, y1 = -5.4, -0.3, -6.0     # the stair well, open to the sky along the south wall
+    plan = s.polygon((U0, V0), (U1 - 0.3, V0), (U1 - 0.3, V1 - 0.3), (U0, V1 - 0.3)).difference(s.polygon((x0, V0 + 0.2), (x1, V0 + 0.2), (x1, y1), (x0, y1)))
+    s.prism(b, plan, z0 - 0.05, z0, color=(168, 166, 160), mat=CONCRETE)
+    s.prism(b, s.polygon((x0, V0), (x1, V0), (x1, y1), (x0, y1)), foot - 0.05, foot, ao=0.6, **grey)
+    for a, c in (((x0, y1), (x1, y1)), ((x1, y1), (x1, V0)), ((x0, V0), (x0, y1)), ((x1, V0 + 0.2), (x0, V0 + 0.2))):
+        w = s.face(a, c)
+        w.wall(b, 0, w.length, foot, z0, ao=0.75, **brick)
+    s.box(b, x0, V0 + 0.2, x0 + 0.9, y1, 63.05, 63.2, skip=(), **grey)
+    stairs(fine, s.f(x0 + 0.9, -7.2), s.f(x1, -7.2), s.y(63.2), s.y(z0), 1.1, **grey)
+    stairs(fine, s.f(x1 - 0.8, -6.45), s.f(x0 + 0.9, -6.45), s.y(foot), s.y(63.2), 0.85, **grey)
+    house = [(U0, V0), (x0, V0), (x0, y1), (-1.5, y1), (-1.5, 0.9), (U0, 0.9)]
+    deck(b, s, house, z1, color=(196, 194, 186))
+    parapet(b, s, house, z1, 0.65, thick=0.3, **brick)
+    for a, c in zip(house, house[1:] + house[:1]):
+        w = s.face(a, c)
+        w.wall(b, 0, w.length, z0, z1 + 0.65, **brick)
+    s.face((-1.5, 0.9), (U0, 0.9)).wall(b, 0.1, 9.3, z0, z1, d=0.03, part=g["glazed"], cols=5, rows=1, color=(42, 42, 44), mat=PAINT)
+    for u, v, r, h in ((-8.6, -1.2, 0.45, 1.5), (-6.4, -2.4, 0.45, 1.5), (-3.4, -0.9, 0.35, 1.2), (-4.4, -3.6, 0.5, 1.3)):  # white vents
+        fine.lathe([(r, 0), (r, h - 0.3), (r + 0.12, h - 0.25), (0.0, h)], center=s.at(u, v, z1), sides=10, color=(222, 222, 216), mat=PAINT)
+    s.box(b, 7.0, -2.8, 10.6, 1.8, z0, z0 + 1.0, color=(186, 184, 176), mat=PAINT)
+    # Cream shade over the terrace, in the photograph of 2026.
+    cream = dict(color=(222, 208, 176), mat=PAINT)
+    s.box(b, -8.0, 2.6, -2.2, 5.9, 67.45, 67.8, skip=("+y",), **cream)
+    hip(b, s.rect(-8.0, 2.6, -2.2, 5.9), s.y(67.8), 0.55, over=0.0, **cream)
+    for u, v in ((-7.8, 2.8), (-2.4, 2.8), (-7.8, 5.7), (-2.4, 5.7)):
+        s.box(fine, u - 0.05, v - 0.05, u + 0.05, v + 0.05, z0, 67.5, color=(212, 204, 186), mat=PAINT)
+    equipment(fine, s.rect(0.5, -6.0, 6.2, 5.5), s.y(z0), seed=127, density=1.2, big=False)
 
 
 def build(b, fine, origin):
@@ -255,16 +286,17 @@ def build(b, fine, origin):
     s.start(b, fine)
     g = windows(b)
     f = s.faces(U0, V0, U1, V1)
-    for side, at, single, mid, ends in (("E", EAST, (), 7.8, (0, 1)), ("N", NORTH, (0, 4), 11.85, (1, 0))):
+    for side, at, single, mid, ends in (("E", EAST, (), EAST[1], (0, 1)), ("N", NORTH, (0, 4), NORTH[2], (1, 0))):
         # Layers in front of the wall meet at the street corner and stop flush with the party walls.
         f[side].over = lambda d, w=f[side], ends=ends: (-d * ends[0], w.length + d * ends[1])
         shaft(b, fine, f[side], g, at, single)
         crown(b, fine, f[side], g, at, single, mid)
         garland(b, fine, f[side], g, at, single)
         base(b, fine, f[side], g, at, side == "N")
+    belts(b, s)
     entrances(b, fine, s, f, g)
     rear(b, fine, s, f, g)
-    roof(b, fine, s)
+    roof(b, fine, s, g)
     ring = [(U0, V0), (U1, V0), (U1, V1), (U0, V1)]
     detail = "1909, George Mahan, 18 stories, built for the Central Bank and Trust Company. Now condominiums, 127 Madison Avenue."
-    return [s.place("Goodwyn building", detail, ring, 67.5)], [s.world.ring(*ring)]
+    return [s.place("Goodwyn building", detail, ring, 73.0)], [s.world.ring(*ring)]

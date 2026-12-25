@@ -23,7 +23,7 @@ function turn(s: Spot, right: number, ahead: number, up = 0): [number, number, n
  * Inland Rule 24: a towboat pushing ahead carries side lights and two yellow lights astern, and no white masthead light. The
  * head of the tow has its own side lights and a yellow flasher that shows forward only, 50 to 70 times a minute.
  */
-export function running(field: LightField, hull: Hull, s: Spot, info: ModelInfo, fade: number): void {
+export function running(field: LightField, hull: Hull, s: Spot, info: ModelInfo, fade: number, load: number): void {
   const { marks } = info
   const k = hull.raw.scale
   const pair = (right: number, ahead: number, up: number, candela: number) => {
@@ -53,7 +53,7 @@ export function running(field: LightField, hull: Hull, s: Spot, info: ModelInfo,
   }
   const { tow } = hull
   if (tow) {
-    pair(tow.width / 2 - 0.7, tow.reach - 2.0, 3.4, 40)
+    pair(tow.width / 2 - 0.7, tow.reach - 2.0, 3.4, 40 * load)
     const [x, y, z] = out(s, 0, tow.reach - 1.4, 3.6)
     field.add({
       x,
@@ -61,7 +61,7 @@ export function running(field: LightField, hull: Hull, s: Spot, info: ModelInfo,
       z,
       size: 0.12,
       color: YELLOW,
-      candela: 130 * fade,
+      candela: 130 * fade * load,
       dir: turn(s, 0, 1),
       cone: cosd(100),
       spill: 0,

@@ -6,7 +6,7 @@ from mesh_format import GLASS, LAMP, METAL, PAINT, RUBBER, MeshBuilder
 # Moving parts, see src/render/shaders/fleet.vert.glsl. The left half of an aircraft is mirrored when it is loaded.
 STILL, NOSE_GEAR, MAIN_GEAR, CENTRE_GEAR, FLAP_IN, FLAP_OUT, SPOILER, SLEEVE, CARGO_DOOR, SPIN, BLUR, TAIL_SPIN, SLEEVE_TAIL, DOORS = range(14)
 # Materials beyond pipeline/mesh_format.py, see fleet.frag.glsl
-SKIN, CABIN, WINGSKIN, FAN, WORD, BURNT, HOLD, DOOR, BLADE, SCREENED = range(20, 30)
+SKIN, CABIN, WINGSKIN, FAN, WORD, BURNT, HOLD, DOOR, BLADE, SCREENED, BRIGHT = range(20, 31)
 
 DARK = (34, 36, 40)
 STRUT = (176, 180, 184)
@@ -85,10 +85,11 @@ def wheel(b, x, y, z, r, w, sides=20, rim=0.56):
     if sides > 10:
         for way in (-1, 1):
             hub = [(0.0, way * h * 0.55), (0.2 * r, way * h * 0.55), (0.24 * r, way * h * 0.2), (0.5 * r, way * h * 0.32), (rim * r, way * h * 0.72)]
-            spin(b, hub, (x, y, z), 10, axis="x", crease=20, color=(168, 170, 172), mat=PAINT)
+            # Profiles run from the front to the back of the outside, so the hub on the far side is given from its rim.
+            spin(b, hub[::-way], (x, y, z), 10, axis="x", crease=20, color=(168, 170, 172), mat=PAINT)
     else:
         for way in (-1, 1):
-            spin(b, [(0.0, way * h * 0.5), (rim * r, way * h * 0.8)], (x, y, z), sides, axis="x", color=(150, 152, 154), mat=PAINT)
+            spin(b, [(0.0, way * h * 0.5), (rim * r, way * h * 0.8)][::-way], (x, y, z), sides, axis="x", color=(150, 152, 154), mat=PAINT)
 
 
 def pipe(b, a, c, r, sides=10, **kw):
@@ -217,8 +218,10 @@ def pylon(b, x, spine, width=0.42, color=(238, 240, 242), part=0):
         if e[0] * way < 0:
             tri = [t[::-1] for t in tri]
         b.add(p, np.repeat(N, 2, 0), tri, color=color, mat=SKIN, part=part, uv=p[:, [2, 1]] - p[:, [2, 1]].min(0))
-    top = np.stack([np.stack([np.full(n, x) - w, s[:, 2], s[:, 0]], 1), np.stack([np.full(n, x) + w, s[:, 2], s[:, 0]], 1)], 1).reshape(-1, 3)
-    b.add(top, np.tile([0, 1.0, 0], (2 * n, 1)), [t for i in range(n - 1) for t in ((2 * i, 2 * i + 3, 2 * i + 1), (2 * i, 2 * i + 2, 2 * i + 3))], color=color, mat=SKIN, part=part, uv=top[:, [2, 0]] - top[:, [2, 0]].min(0))
+    for row, up in ((2, 1.0), (1, -1.0)):
+        lid = np.stack([np.stack([np.full(n, x) - w, s[:, row], s[:, 0]], 1), np.stack([np.full(n, x) + w, s[:, row], s[:, 0]], 1)], 1).reshape(-1, 3)
+        tri = [t for i in range(n - 1) for t in ((2 * i, 2 * i + 3, 2 * i + 1), (2 * i, 2 * i + 2, 2 * i + 3))]
+        b.add(lid, np.tile([0, up, 0], (2 * n, 1)), tri if up > 0 else [t[::-1] for t in tri], color=color, mat=SKIN, part=part, uv=lid[:, [2, 0]] - lid[:, [2, 0]].min(0))
 
 
 def propeller(b, at, radius, blades=6, chord=0.3, spinner=0.28, color=(30, 32, 35), tip=(230, 230, 228), hub=(214, 216, 218), piece=SPIN):

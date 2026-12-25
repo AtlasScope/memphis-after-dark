@@ -5,6 +5,7 @@
 import type { Net, NetNode } from '../city/gridFlow'
 import type { Bars, Kind, Supports } from '../render/Wires'
 import { hash01 } from '../core/random'
+import type { SolarRow } from './gridSolar'
 
 export interface GridLine {
   name: string
@@ -34,9 +35,11 @@ export interface GridFile {
   wires: Uint32Array
   /** Rows of a, middle, b, hold a, hold middle, hold b, kind, line. */
   loops: Uint32Array
-  /** The new lines round Colossus 2: name, and their supports in order. */
   /** Lamps on the steel of the two gas plants: east, north, up. */
   lamps: [number, number, number][]
+  /** Rows of solar modules beside the plant in Allen and at the Agricenter. */
+  panels: SolarRow[]
+  /** The new lines round Colossus 2: name, and their supports in order. */
   campus: [string, number[]][]
   /** Spans along the streets: supports at both ends, number of phase wires, and a share of luck that a run has as a whole. */
   spans: { count: number; a: Uint32Array; b: Uint32Array; wires: Uint8Array; luck: Float32Array }
@@ -55,6 +58,7 @@ interface Head {
   kinds: Kind[]
   towers: number
   lamps?: [number, number, number][]
+  panels?: SolarRow[]
   campus: [string, number[]][]
   yards: GridFile['yards']
   ways: GridLine[]
@@ -203,6 +207,7 @@ export function decodeGrid(raw: ArrayBuffer): GridFile {
     loops: rows(['loop_a', 'loop_m', 'loop_b', 'loop_ha', 'loop_hm', 'loop_hb', 'loop_kind', 'loop_way']),
     campus: head.campus,
     lamps: head.lamps ?? [],
+    panels: head.panels ?? [],
     spans,
     bare,
     units,

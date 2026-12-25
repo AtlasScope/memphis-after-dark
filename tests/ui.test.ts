@@ -5,9 +5,10 @@ import { Governor } from '../src/app/governor'
 import { marksFor, nextMark } from '../src/app/moments'
 import { guessTier, type DeviceHints } from '../src/app/tier'
 import { openingMoment, sunCrossing } from '../src/city/evening'
+import { occasions, OCCASIONS, type Moment } from '../src/city/calendar'
 import { AREAS, DISCOVERIES, discoveryNear, hintFor, isOpen, nextOpen, type Window } from '../src/city/discoveries'
 import { fromOutline, PLACE_KINDS, PLACES } from '../src/city/places'
-import { SCENARIOS } from '../src/city/scenarios'
+import { leversAt, SCENARIOS } from '../src/city/scenarios'
 import { fromLocal } from '../src/core/time'
 import { noonOf, reached, STANDING, valueAt, type ColossusFile } from '../src/ui/colossusFile'
 import {
@@ -50,6 +51,12 @@ test('times and dates read the way they are said in Memphis', () => {
   expect(house('On 8 May 1925 he rowed out. Opened on 1 May, 98 metres to the tip.')).toBe('On May 8, 1925 he rowed out. Opened on May 1, 320 feet to the tip.')
   expect(house('A 16-storey block of flats, once a theatre: the Orpheum Theatre.')).toBe('A 16-story block of apartments, once a theater: the Orpheum Theatre.')
   expect(house("Elvis Presley's house, 21 storeys")).toBe('Elvis Presley\u2019s house, 21 stories')
+  expect(house("Memphis Rock 'n' Soul Museum, built in the '20s")).toBe('Memphis Rock \u2019n\u2019 Soul Museum, built in the \u201920s')
+  expect(house('They ride the lift down to a walk round the dome, on the north-east corner.')).toBe(
+    'They ride the elevator down to a walk around the dome, on the northeast corner.',
+  )
+  expect(house('The round corner looks over Beale, extended eastwards.')).toBe('The round corner looks over Beale, extended eastward.')
+  expect(house('Railway station of 1914, modelled on another, rebuilt for 226.5 million dollars.')).toBe('Train station of 1914, modeled on another, rebuilt for $226.5 million.')
 })
 
 test('levels, figures and speeds', () => {
@@ -118,8 +125,8 @@ test('a thrown tape runs out, a slow one stays put, and the edge winds on', () =
 
 test('marks lie in order inside the evening and can be stepped through', () => {
   const day = tapeDay(fromLocal(2026, 12, 24, 19))
-  const marks = marksFor(day.from, day.to)
-  expect(marks.length).toBeGreaterThan(4)
+  const marks = marksFor(day.from, day.to, [], occasions(day.from, day.to))
+  expect(marks.length).toBeGreaterThan(6)
   for (const [i, m] of marks.entries()) {
     expect(m.ms).toBeGreaterThanOrEqual(day.from)
     expect(m.ms).toBeLessThan(day.to)
@@ -129,7 +136,7 @@ test('marks lie in order inside the evening and can be stepped through', () => {
   expect(marks.some((m) => m.label === 'Sunset' && Math.abs(m.ms - sunset) < 120000)).toBe(true)
   const list = (ms: number) => {
     const d = tapeDay(ms)
-    return marksFor(d.from, d.to)
+    return marksFor(d.from, d.to, [], occasions(d.from, d.to))
   }
   const next = nextMark(marks[1]!.ms, 1, list)!
   expect(next.ms).toBe(marks[2]!.ms)
@@ -143,6 +150,43 @@ test('what a system adds to the evening takes its place among the marks', () => 
   const marks = marksFor(day.from, day.to, [], [outside, bank])
   expect(marks.filter((m) => m.label === bank.label)).toEqual([{ ...bank, kind: 'city' }])
   expect(marks.map((m) => m.ms)).toEqual(marks.map((m) => m.ms).toSorted((a, b) => a - b))
+  // What an open scenario tells itself is not told twice.
+  const own = { ...bank, ms: bank.ms + 20000, label: 'Told by the scenario' }
+  expect(marksFor(day.from, day.to, [own], [bank]).filter((m) => m.kind !== 'sky')).toEqual([{ ...own, kind: 'event' }])
+})
+
+test('the calendar knows what is on, and when it is not', () => {
+  const evening = (...day: [number, number, number]) => {
+    const { from, to } = tapeDay(fromLocal(...day, 19))
+    return occasions(from, to)
+  }
+  const at = (list: readonly Moment[], word: string) => list.find((m) => m.label.includes(word))?.ms
+  // Fireworks on Saturdays only, and only while the ballpark is decked out.
+  expect(at(evening(2026, 12, 26), 'Fireworks')).toBe(fromLocal(2026, 12, 26, 20))
+  for (const day of [24, 25, 27, 31] as const) expect(at(evening(2026, 12, day), 'Fireworks')).toBeUndefined()
+  expect(at(evening(2027, 1, 9), 'Fireworks')).toBeUndefined()
+  expect(at(evening(2026, 12, 29), 'Tip-off')).toBe(fromLocal(2026, 12, 29, 19))
+  expect(at(evening(2026, 12, 12), 'Tip-off')).toBe(fromLocal(2026, 12, 12, 16))
+  expect(at(evening(2026, 12, 24), 'Tip-off')).toBeUndefined()
+  expect(at(evening(2026, 12, 31), 'record')).toBe(fromLocal(2027, 1, 1))
+  // The morning train of December 24 was fifty minutes late, and the list says so.
+  expect(at(evening(2026, 12, 23), 'New Orleans')).toBe(fromLocal(2026, 12, 24, 7, 30, 30))
+  expect(at(evening(2026, 12, 24), 'New Orleans')).toBe(fromLocal(2026, 12, 25, 6, 41, 30))
+  expect(evening(1937, 2, 10)).toEqual([])
+})
+
+test('the last night of the year fills Beale Street without a lever', () => {
+  const tonight = SCENARIOS[0]!
+  const event = (...t: [number, number, number, number]) => leversAt(tonight, fromLocal(...t)).event
+  expect([event(2026, 12, 31, 15), event(2026, 12, 31, 16), event(2027, 1, 1, 2), event(2027, 1, 1, 3)]).toEqual(['none', 'newyear', 'newyear', 'none'])
+  expect([event(2026, 12, 30, 23), event(1990, 12, 31, 23)]).toEqual(['none', 'none'])
+  // A scenario that has its own event keeps it.
+  expect(
+    leversAt(
+      SCENARIOS.find((s) => s.id === 'grizzlies'),
+      fromLocal(2026, 12, 31, 23),
+    ).event,
+  ).toBe('grizzlies')
 })
 
 test('the picture gives way quickly and recovers with patience', () => {
@@ -190,7 +234,15 @@ test('a tier is guessed from what the browser tells', () => {
   expect(guessTier({ ...d, renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))' })).toBe('low')
   expect(guessTier({ ...d, renderer: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2)' })).toBe('high')
   expect(guessTier({ ...d, renderer: 'ANGLE (Intel, Intel(R) UHD Graphics 620)' })).toBe('low')
-  expect(guessTier({ ...d, renderer: 'Apple GPU', touch: true, shortSide: 390, cores: 6, memory: 0 })).toBe('medium')
+  // Safari answers "four" for the six cores of an iPhone.
+  expect(guessTier({ ...d, renderer: 'Apple GPU', touch: true, shortSide: 390, cores: 4, memory: 0 })).toBe('medium')
+  expect(guessTier({ ...d, renderer: 'Apple GPU', memory: 0 })).toBe('high')
+  expect(guessTier({ ...d, renderer: 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)' })).toBe('medium')
+  expect(guessTier({ ...d, renderer: 'ANGLE (AMD, AMD Radeon(TM) 780M Graphics (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)' })).toBe('medium')
+  expect(guessTier({ ...d, renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)' })).toBe('high')
+  expect(guessTier({ ...d, renderer: 'Intel(R) HD Graphics 400, or similar' })).toBe('medium')
+  expect(guessTier({ ...d, renderer: 'Intel(R) HD Graphics 400, or similar', cores: 4 })).toBe('low')
+  expect(guessTier({ ...d, renderer: 'Adreno (TM) 740', touch: true, shortSide: 384 })).toBe('medium')
   expect(guessTier({ ...d, renderer: 'Mali-G52', touch: true, shortSide: 360, memory: 4 })).toBe('low')
 })
 
@@ -227,6 +279,11 @@ test('scenarios, places and discoveries are complete and carry their sources', (
     // Whoever is told that something waits must also be told until when.
     if (d.time) expect(d.when).toBeTruthy()
     texts.push(d.title, d.text, hintFor(d))
+  }
+  for (const { what, source } of OCCASIONS) {
+    expect(source.url).toMatch(/^https:\/\//u)
+    if (what.place) expect(PLACES.map((p) => p.id)).toContain(what.place)
+    texts.push(what.label, what.text ?? '')
   }
   for (const list of [SCENARIOS, PLACES, DISCOVERIES]) expect(new Set(list.map((x) => x.id)).size).toBe(list.length)
   // House style: calm sentences, American spelling, no dashes standing in for a full stop.

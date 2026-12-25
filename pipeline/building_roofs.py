@@ -264,7 +264,18 @@ def gather(z, cls, ground, e0, n1, res, px, py, ce, cn, ca, sa):
 
 
 @njit(cache=True)
-def choose(u, v, z, w, r, cell, quick):
+def highest(kind, hips, u, v, r, q):
+    """As `inset`, for the highest spot of a cell that reaches q to each side: coarse cells hold their highest return."""
+    a = inset(kind, hips, u, v, r)
+    if q > 0:
+        for du in (-q, q):
+            for dv in (-q, q):
+                a = max(a, inset(kind, hips, u + du, v + dv, r))
+    return a
+
+
+@njit(cache=True)
+def choose(u, v, z, w, r, cell, q, quick):
     """Best roof for one rectangle: (cost, kind, hips, eave, slope, cells)."""
     take = np.empty(len(z), np.int64)
     n = 0
@@ -284,7 +295,6 @@ def choose(u, v, z, w, r, cell, quick):
     lu, lv = r[2] - r[0], r[3] - r[1]
     best = (9.0, FLAT, 0, 0.0, 0.0, n)
     d = np.zeros(m)
-    q = 0.3 * cell if cell > 1 else 0.0
     for f in range(5 if quick else 13):
         kind, hips = FORMS[f, 0], FORMS[f, 1]
         x = 0.0
@@ -299,13 +309,7 @@ def choose(u, v, z, w, r, cell, quick):
         elif kind != FLAT:
             x = 0.03
         for i in range(m):
-            a = inset(kind, hips, uu[i], vv[i], r)
-            if q > 0:
-                # A coarse cell holds its highest return.
-                for du in (-q, q):
-                    for dv in (-q, q):
-                        a = max(a, inset(kind, hips, uu[i] + du, vv[i] + dv, r))
-            d[i] = max(a, 0.0)
+            d[i] = max(highest(kind, hips, uu[i], vv[i], r, q), 0.0)
         e, s, c = solve(d, zz, ww, m, kind == FLAT, 0.06, 1.35)
         if kind != FLAT and s < 0.075:
             c += 0.05
@@ -316,12 +320,12 @@ def choose(u, v, z, w, r, cell, quick):
 
 
 @njit(cache=True)
-def cut(u, v, z, w, r, cell, least, cost0, cost1):
+def cut(u, v, z, w, r, cell, q, least, cost0, cost1):
     """
     Best straight cut through a rectangle whose halves carry different roofs. Returns (gain, axis, place);
     the gain is in cubic metres of misfit, less a price for the extra piece.
     """
-    whole = choose(u, v, z, w, r, cell, True)
+    whole = choose(u, v, z, w, r, cell, q, True)
     area = (r[2] - r[0]) * (r[3] - r[1])
     best = (0.0, 0, 0.0)
     if whole[5] < 12 or area * (whole[0] - (0.12 if cell > 1 else 0.05)) < cost0 + cost1 * area:
@@ -337,8 +341,8 @@ def cut(u, v, z, w, r, cell, least, cost0, cost1):
             b[:] = r
             a[axis + 2] = x
             b[axis] = x
-            ca = choose(u, v, z, w, a, cell, True)
-            cb = choose(u, v, z, w, b, cell, True)
+            ca = choose(u, v, z, w, a, cell, q, True)
+            cb = choose(u, v, z, w, b, cell, q, True)
             if ca[5] >= 4 and cb[5] >= 4:
                 sa = (x - lo) / span
                 gain = area * (whole[0] - ca[0] * sa - cb[0] * (1 - sa)) - cost0 - cost1 * area
@@ -349,8 +353,8 @@ def cut(u, v, z, w, r, cell, least, cost0, cost1):
 
 
 @njit(cache=True)
-def union(u, v, blocks, floor):
-    """Highest roof over each point. blocks: rows of (u0, v0, u1, v1, kind, hips, eave, slope)."""
+def union(u, v, blocks, floor, q=0.0):
+    """Highest roof over each point, or cell of half width q. blocks: rows of (u0, v0, u1, v1, kind, hips, eave, slope)."""
     n = len(u)
     z = np.full(n, floor)
     own = np.full(n, -1)
@@ -358,7 +362,7 @@ def union(u, v, blocks, floor):
         for k in range(len(blocks)):
             b = blocks[k]
             if b[0] <= u[i] <= b[2] and b[1] <= v[i] <= b[3]:
-                t = b[6] + b[7] * inset(int(b[4]), int(b[5]), u[i], v[i], b[:4])
+                t = b[6] + b[7] * highest(int(b[4]), int(b[5]), u[i], v[i], b[:4], q)
                 if t > z[i]:
                     z[i] = t
                     own[i] = k
@@ -373,15 +377,15 @@ def ridge_height(b):
     return b[6] + b[7] * min(across / 2, along / 2 if b[5] == 3 else along if b[5] else 1e9)
 
 
-def error(u, v, z, w, blocks):
-    zz, own = union(u, v, blocks, -1e3)
+def error(u, v, z, w, blocks, q=0.0):
+    zz, own = union(u, v, blocks, -1e3, q)
     on = own >= 0
     return float((np.minimum(np.abs(z[on] - zz[on]), 0.9) * w[on]).sum() / max(w[on].sum(), 1e-6)) if on.any() else 9.0
 
 
-def fit(uv, z, w, rects, cell, most=8, detail=1.0):
+def fit(uv, z, w, rects, cell, q=0.0, most=8, detail=1.0):
     """
-    Fits all rectangles of a house. uv, z, w: measured cells with weights; z in metres.
+    Fits all rectangles of a house. uv, z, w: measured cells with weights; z in metres. q: see `highest`.
     Returns rows (u0, v0, u1, v1, kind, hips, eave, slope), biggest first, and the mean clipped error.
     """
     u, v = uv[:, 0].copy(), uv[:, 1].copy()
@@ -396,7 +400,7 @@ def fit(uv, z, w, rects, cell, most=8, detail=1.0):
         r = todo.pop(0)
         area = (r[2] - r[0]) * (r[3] - r[1])
         if area > (45 if coarse else 22) and len(pieces) + len(todo) + 1 < most:
-            gain, axis, x = cut(u, v, z, w, r, cell, least, cost0, cost1)
+            gain, axis, x = cut(u, v, z, w, r, cell, q, least, cost0, cost1)
             if gain > 0:
                 a, b = r.copy(), r.copy()
                 a[axis + 2] = b[axis] = x
@@ -406,7 +410,7 @@ def fit(uv, z, w, rects, cell, most=8, detail=1.0):
     pieces.sort(key=lambda r: -(r[2] - r[0]) * (r[3] - r[1]))
     blocks, seen = [], []
     for r in pieces:
-        c, kind, hips, e, s, n = choose(u, v, z, w, r, cell, False)
+        c, kind, hips, e, s, n = choose(u, v, z, w, r, cell, q, False)
         blocks.append(np.r_[r, kind, hips, e, s])
         seen.append(n)
     if max(seen) < 5:
@@ -420,13 +424,13 @@ def fit(uv, z, w, rects, cell, most=8, detail=1.0):
     for b in blocks:
         if b is not body and SHED_U0 <= b[4] <= SHED_V1 and not _leans(b, blocks):
             # A lean-to needs something to lean on: a roof that rises into the open air is a misread one.
-            c, kind, hips, e, s, n = choose(u, v, z, w, b[:4].copy(), cell, True)
+            c, kind, hips, e, s, n = choose(u, v, z, w, b[:4].copy(), cell, q, True)
             b[4:] = [kind, hips, e, s]
     _level(blocks)
     blocks = [np.array(b) for b in blocks]
-    _run_on(u, v, z, w, blocks)
+    _run_on(u, v, z, w, blocks, q)
     out = np.array(blocks)
-    return out, error(u, v, z, w, out)
+    return out, error(u, v, z, w, out, q)
 
 
 def _leans(b, blocks):
@@ -470,7 +474,7 @@ def _level(blocks):
                 break
 
 
-def _run_on(u, v, z, w, blocks):
+def _run_on(u, v, z, w, blocks, q):
     """Extends each ridge into the roof it runs against, if the result is closer to what was measured."""
     for i, b in enumerate(blocks):
         if b[4] > 1:
@@ -514,19 +518,19 @@ def _run_on(u, v, z, w, blocks):
             if near.sum() < 4:
                 e0 = e1 = 0.0
             else:
-                e0, e1 = error(u[near], v[near], z[near], w[near], before), error(u[near], v[near], z[near], w[near], after)
+                e0, e1 = error(u[near], v[near], z[near], w[near], before, q), error(u[near], v[near], z[near], w[near], after, q)
             if e1 <= e0 + (0.05 if tidy else -0.03):
                 blocks[i] = b = t
 
 
-def cross_gables(uv, z, w, blocks, cell, most=2):
+def cross_gables(uv, z, w, blocks, cell, q=0.0, most=2):
     """Adds gables and dormers that the outline does not show but the surface does."""
     out = [b for b in blocks]
     u, v = uv[:, 0], uv[:, 1]
     tries = 0
     while tries < most:
         tries += 1
-        zz, own = union(u, v, np.array(out), -1e3)
+        zz, own = union(u, v, np.array(out), -1e3, q)
         up = z - zz
         best = None
         for body in out[:3]:
@@ -570,7 +574,7 @@ def cross_gables(uv, z, w, blocks, cell, most=2):
                     kind = GABLE_V if axis == 1 else GABLE_U
                     pick = None
                     for hips in (0, HIP_B if side > 0 else HIP_A):
-                        d = np.array([max(inset(kind, hips, p, q, r), 0.0) for p, q in zip(u[c], v[c])])
+                        d = np.array([max(highest(kind, hips, x, y, r, q), 0.0) for x, y in zip(u[c], v[c])])
                         e, s, cost = solve(d, z[c], w[c], len(d), False, 0.15, 1.35)
                         if pick is None or cost + (0.004 if hips else 0) < pick[0]:
                             pick = (cost, hips, e, s)
@@ -579,7 +583,7 @@ def cross_gables(uv, z, w, blocks, cell, most=2):
                     new = np.r_[r, kind, pick[1], pick[2], pick[3]]
                     if ridge_height(new) > ridge_height(body) + 0.6:
                         continue
-                    z1, _ = union(u[c], v[c], np.array([*out, new]), -1e3)
+                    z1, _ = union(u[c], v[c], np.array([*out, new]), -1e3, q)
                     gain = ((np.minimum(np.abs(up[c]), 0.9) - np.minimum(np.abs(z[c] - z1), 0.9)) * w[c]).sum() * cell * cell
                     if best is None or gain > best[0]:
                         best = (gain, new)

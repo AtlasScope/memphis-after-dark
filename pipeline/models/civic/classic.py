@@ -5,7 +5,7 @@ import shapely
 from kit import *
 
 BED = [(0.0, 0.0), (0.05, 0.0), (0.05, 0.22), (0.10, 0.24), (0.10, 0.48), (0.17, 0.58), (0.17, 0.69), (0.02, 0.69), (0.02, 1.38), (0.12, 1.42), (0.12, 1.58)]
-CROWN = [(0.24, 1.60), (0.60, 1.66), (0.60, 1.88), (0.70, 2.02), (0.72, 2.24), (0.0, 2.34)]
+CROWN = [(0.12, 1.58), (0.24, 1.60), (0.60, 1.66), (0.60, 1.88), (0.70, 2.02), (0.72, 2.24), (0.0, 2.34)]
 
 
 def turned(b, part, u, v, turn, y=0.0):
@@ -66,7 +66,7 @@ def scroll(b, at, right, r, hand, out=0.03, steps=12, **kw):
     return b
 
 
-def ionic(m, f, p, y0, y1, r, along=(1, 0), sides=16, sees=(1, -1), base=True, **kw):
+def ionic(m, f, p, y0, y1, r, along=(1, 0), sides=24, sees=(1, -1), base=True, **kw):
     """Ionic column, its base at y0 and the top of its abacus at y1, r the radius at the foot.
 
     along: the way the beam above it runs. sees: which faces show their scrolls, 1 right of `along`, -1 left of it.

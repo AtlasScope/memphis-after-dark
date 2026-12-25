@@ -70,7 +70,11 @@ export function figure(n: number, digits = 0): string {
 export const feet = (n: number, digits = 1): string => `${figure(n, digits)} ft`
 
 /** Straight quotes and apostrophes from data files, set as a printer would. */
-export const curly = (text: string): string => text.replace(/"([^"]*)"/gu, '\u201c$1\u201d').replace(/(\w)'/gu, '$1\u2019')
+export const curly = (text: string): string =>
+  text
+    .replace(/"([^"]*)"/gu, '\u201c$1\u201d')
+    .replace(/(\w)'/gu, '$1\u2019')
+    .replace(/(^|\s)'(?=n\u2019|\d0s)/gu, '$1\u2019')
 
 /** Heights in the models' texts are in metres; the desk speaks feet. */
 const inFeet = (metres: number): string => {
@@ -92,8 +96,16 @@ const LOCAL: readonly (readonly [from: RegExp, to: string | ((...parts: string[]
   [/\bcentre\b/gu, 'center'],
   [/\btheatre\b/gu, 'theater'],
   [/\borganisation/gu, 'organization'],
-  [/\btowards\b/gu, 'toward'],
+  [/\b(to|up|down|back|after|north|south|east|west)wards\b/gu, '$1ward'],
+  [/\b(north|south)-(east|west)/gu, '$1$2'],
+  [/\btravell(?=ing|ed|er)/gu, 'travel'],
+  [/\bthe lift\b/gu, 'the elevator'],
+  [/(?<=\w )round (?=an? |the |them\b|lawns\b)/gu, 'around '],
   [/\baerials\b/gu, 'antennas'],
+  [/\b([Mm])odelled\b/gu, '$1odeled'],
+  [/\bat the pavement\b/gu, 'at the sidewalk'],
+  [/\b([Rr])ailway station\b/gu, (_, r) => `${r === 'R' ? 'T' : 't'}rain station`],
+  [/\b(\d[\d.,]*) (million|billion) dollars\b/gu, (_, n, unit) => `$${n} ${unit}`],
 ]
 
 /** What the systems of the city say, set the way the desk sets it: "6:41 am", "1,600 feet", "May 8, 1925". */

@@ -13,7 +13,7 @@ def flanks(p, wall, sides, floors, n, w=1.0, h=1.9, top=9.0, **kw):
 
 
 # West side -----------------------------------------------------------------------------------------------------------
-@front("m481", "station")
+@front("m481", "lorraine")
 def m481(p):
     wall, trim = brick(146, 88, 66), stone(198, 190, 172)
     body(p, wall, back=rear(), pieces=[((0, 0, 14.0, 22.0), 8.36, 0.4), ((0.2, 22.0, 14.0, 45.9), 8.83, 0.2)])
@@ -33,7 +33,7 @@ def m481(p):
     p.place((0, 0, L, 45.9), 9.4)
 
 
-@front("m487", "station")
+@front("m487", "lorraine")
 def m487(p):
     wall, trim = brick(188, 160, 108), stone(206, 198, 180)
     body(p, brick(158, 116, 88), back=rear(), skip=("front", "left"))
@@ -53,7 +53,7 @@ def m487(p):
     p.place((0, 0, L, 46), 10.3)
 
 
-@front("m493", "station")
+@front("m493", "lorraine")
 def m493(p):
     """The first of the two warehouses; its big ground floor door once took furniture vans."""
     wall, white = brick(150, 88, 66), paint(206, 200, 186)
@@ -79,7 +79,7 @@ def m493(p):
     p.place((0, 0, L, 44), 14.0)
 
 
-@front("m495", "station")
+@front("m495", "lorraine")
 def m495(p):
     wall, white = brick(126, 72, 56), paint(208, 202, 188)
     body(p, wall, back=rear(), skip=("front", "left"))
@@ -104,7 +104,7 @@ def m495(p):
     p.place((0, 0, L, 45), 13.7)
 
 
-@front("m505", "station")
+@front("m505", "lorraine")
 def ritual(p):
     wall, trim = brick(140, 78, 60), stone(204, 196, 178)
     body(p, brick(150, 100, 80), back=rear(), skip=("front", "left", "right"))
@@ -236,7 +236,7 @@ def earnestine_and_hazels(p):
     L = f.L
     ground(f, [(0.5, L - 0.5, 3.3, [("g", 2.1), ("d", 1.05), ("g", 2.0)], dict(frame=(74, 34, 32), stall=dark, transom=0.7, lights=6))], 4.2, wall)
     f.blocks([(0.35, L - 0.35, 3.35, 4.1)], 0.1, faces="flrtb", **dark)
-    f.text("EARNESTINE & HAZEL'S", L / 2, 3.55, 0.34, 0.11, "playfair-display", fine=True, wide=5.6, color=(222, 206, 168), mat=PAINT, depth=0.02)
+    f.text("EARNESTINE & HAZEL'S", L / 2, 3.55, 0.34, 0.11, "playfair-display", fine=True, wide=5.6, color=(222, 206, 168), mat=PAINT, depth=0.02, curve=2)
     f.awning(0.3, L - 0.3, 3.3, 1.1, 0.5, (70, 32, 30), 0.2)
     # Two windows with a pair of sashes each.
     holes = [(1.0, 2.9, 5.2, 7.2), (L - 2.9, L - 1.0, 5.2, 7.2)]
@@ -249,10 +249,10 @@ def earnestine_and_hazels(p):
     a, b = 0.6, 2.6
     f.wall(a, b, 1.15, 2.4, -0.28, fine=True, **paint(36, 16, 16))
     red, yellow = (255, 74, 26), (232, 240, 74)
-    neon(f, "Earnestine", (a + b) / 2, 1.88, 0.36, red, 3.2, out=-0.24, wide=1.8)
-    neon(f, "&", (a + b) / 2 - 0.68, 1.36, 0.34, yellow, 2.6, out=-0.24)
-    neon(f, "Hazel's", (a + b) / 2 + 0.12, 1.36, 0.34, red, 3.2, out=-0.24, wide=1.2)
-    neon(f, "BEER", L - 1.4, 1.5, 0.3, (70, 130, 255), 2.0, font="oswald", out=-0.24, wide=0.9)
+    neon(f, "Earnestine", (a + b) / 2, 1.88, 0.36, red, 3.2, out=-0.24, wide=1.8, tube=0.022, curve=3)
+    neon(f, "&", (a + b) / 2 - 0.68, 1.36, 0.34, yellow, 2.6, out=-0.24, tube=0.022, curve=3)
+    neon(f, "Hazel's", (a + b) / 2 + 0.12, 1.36, 0.34, red, 3.2, out=-0.24, wide=1.2, tube=0.022, curve=3)
+    neon(f, "BEER", L - 1.4, 1.5, 0.3, (70, 130, 255), 2.0, font="josefin-sans", out=-0.24, wide=0.9, tube=0.018, curve=3)
     # Long side on G.E. Patterson, and the side to the yard with the old staircase up to the jukebox rooms.
     s = p.face((0, 31.4), (0, 0))
     holes = [(c - 0.5, c + 0.5, 5.2, 7.1) for c in np.linspace(2.2, s.L - 2.0, 8)] + [(c - 0.5, c + 0.5, 1.6, 3.3) for c in (3, 8, 13, 24.5)]
@@ -263,7 +263,7 @@ def earnestine_and_hazels(p):
     y = s.low(18.5)
     door(s, 17.8, 18.9, y + 0.05, y + 2.2, 0.03, (74, 34, 32), solid=dark)
     s.awning(28.2, s.L - 0.2, 3.3, 1.0, 0.5, (70, 32, 30), 0.2)
-    s.text("EARNESTINE & HAZEL'S", 25.5, 4.0, 0.62, 0.02, "playfair-display", fine=True, wide=8.5, color=(214, 198, 160), mat=PAINT, depth=0.004)
+    s.text("EARNESTINE & HAZEL'S", 25.5, 4.0, 0.62, 0.02, "playfair-display", fine=True, wide=8.5, color=(214, 198, 160), mat=PAINT, depth=0.004, curve=2)
     r = p.face((L, 0), (L, 31.4))
     side_windows(r, 0, r.L, (1.6, 5.2), 6, 1.0, 1.8, wall, foot=-2.5, top=8.55)
     ladder(r, 9.0, 3.4, 3.4, 8.2, 3.9, IRON)
@@ -271,7 +271,7 @@ def earnestine_and_hazels(p):
 
 
 # East side -------------------------------------------------------------------------------------------------------------
-@front("m492", "station")
+@front("m492", "lorraine")
 def m492(p):
     wall, trim = brick(196, 188, 172), stone(214, 206, 192)
     body(p, brick(168, 150, 132), back=rear(), skip=("front", "left"))
@@ -287,7 +287,7 @@ def m492(p):
     p.place((0, 0, L, 30.6), 5.8)
 
 
-@front("m496", "station")
+@front("m496", "lorraine")
 def m496(p):
     wall, pale = brick(130, 74, 58), stone(206, 198, 180)
     body(p, wall, back=rear(), skip=("front", "left", "right"))
@@ -307,7 +307,7 @@ def m496(p):
     p.place((0, 0, L, 30.6), 9.7)
 
 
-@front("m498", "station")
+@front("m498", "lorraine")
 def m498(p):
     wall, white, black = brick(104, 66, 56), stone(212, 206, 192), paint(30, 32, 36)
     body(p, brick(126, 88, 72), back=rear())
@@ -320,7 +320,7 @@ def m498(p):
     p.place((-0.6, 0, 7.2, 31), 4.4)
 
 
-@front("m500", "station")
+@front("m500", "lorraine")
 def m500(p):
     wall, white = brick(140, 84, 64), stone(210, 204, 190)
     body(p, brick(140, 92, 74), back=rear())
@@ -335,7 +335,7 @@ def m500(p):
     p.place((0, 0, L, 46), 5.6)
 
 
-@front("m502", "station")
+@front("m502", "lorraine")
 def m502(p):
     wall, white = brick(118, 96, 84), stone(208, 202, 188)
     body(p, wall, back=rear(), skip=("front", "left"))
@@ -357,7 +357,7 @@ def m502(p):
     p.place((0, 0, L, 27.7), 10.2)
 
 
-@front("m506", "station")
+@front("m506", "lorraine")
 def m506(p):
     wall, white = brick(132, 76, 60), stone(212, 206, 192)
     body(p, wall, back=rear())

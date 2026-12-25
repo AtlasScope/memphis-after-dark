@@ -1,17 +1,23 @@
 """Publishes the power network around Memphis as the page draws it: public/data/grid/grid.bin.
 
     python pipeline/grid_lidar.py towers     once, half an hour; downloads are kept
+    python pipeline/grid_lidar.py gaps       once, ten minutes: towers that are not on the map
     python pipeline/grid_lidar.py yards      once
     python pipeline/grid_towers.py           once: which kind of tower stands where
-    python pipeline/grid.py                  a minute
+    python pipeline/models/grid/units.py     the transformers of the substations
+    python pipeline/models/grid/plants.py    both gas plants beside the city, and where their lamps are
+    python pipeline/grid.py                  three minutes; "grid.py renew" only takes over lamps and solar rows
 
 High voltage lines, towers and yards: positions from OpenStreetMap (ODbL), kinds, heights and exact places from the lidar
-surveys of 2017 (Shelby County) and 2023 (Arkansas), typical ones where no survey reaches (Mississippi). Street poles and
-their lines: OpenStreetMap; their heights and what hangs on them are typical. See docs in src/world/Grid.ts for the format.
+surveys of 2017 (Shelby County), 2018 (Mississippi, with few points) and 2023 (Arkansas), typical ones where those show
+too little. Street poles and their lines: OpenStreetMap; their heights and what hangs on them are typical. See docs in
+src/world/Grid.ts for the format.
 """
+import gzip
 import json
 import pickle
 import struct
+import sys
 import time
 
 import numpy as np
@@ -23,7 +29,7 @@ from grid_ground import Ground
 from grid_lidar import supports
 from grid_net import build as build_net
 from grid_osm import EXTENT, SHIFT, circuits, high_voltage, key, read, volts
-from grid_towers import decide, stands, tops
+from grid_towers import decide, stands, thin, tops
 from grid_yards import BEAM, build as build_yards
 from models.grid import structures as S
 
@@ -111,6 +117,52 @@ def gantries(out, yards, kinds):
     say(found, "gantries as surveyed")
 
 
+def plants():
+    """What models/grid/plants.py hands on: lamps of the plants, rows of solar modules, and where lines end on steel that is
+    part of a model."""
+    f = RAW / "power" / "plants.json"
+    return json.loads(f.read_text()) if f.exists() else dict(lamps=[], ends=[], links=[], units=[], yard=None)
+
+
+def on_model(sup, yards, units, given, kinds, ground):
+    """The yard of the plant in Southaven is modelled piece by piece: its lines end there, and nothing is drawn twice."""
+    for e0, n0, e, n, up in given["ends"]:
+        s = min(sup, key=lambda s: np.hypot(s["e"] - e0, s["n"] - n0))
+        assert s["kind"].startswith("portal") and np.hypot(s["e"] - e0, s["n"] - n0) < 15, "the map has changed"
+        k = kinds["gantrylow500" if s["kind"] == "portal500" else "gantrylow161"]
+        y = float(ground([e], [n])[0])
+        s |= dict(e=e, n=n, y=y, kind=k.name, height=up + 0.5 - y, seen=True, d=np.array([1.0 if s["d"][0] > 0 else -1.0, 0.0]))
+    for q in units if given["units"] else ():
+        near = min(given["units"], key=lambda p: np.hypot(p[0] - q[0], p[1] - q[1]))
+        if np.hypot(near[0] - q[0], near[1] - q[1]) < 5:
+            q[:2] = near
+    if given["yard"]:
+        y = min(yards, key=lambda y: np.hypot(y["e"] - given["yard"][0], y["n"] - given["yard"][1]))
+        y["bars"] = [b for b in y["bars"] if b[3] > 1]  # the fence
+
+
+def links(sup, spans, given, kinds, ground):
+    """Wires from the transformers of a plant over to its yard, a short span for each turbine."""
+    if not given["links"]:
+        return spans
+    first = next(i for i, s in enumerate(sup) if s["kind"] == "gantrylow161")
+    way = next(int(r[5]) for r in spans if first in r[:2])
+    k, more = kinds["gantrydrop161"], []
+    phases = [i for i, h in enumerate(k.holds) if h[4] == S.PHASE]
+    for row in given["links"]:
+        ends = []
+        for e, n, up, de, dn in (row[:5], row[5:]):
+            y = float(ground([e], [n])[0])
+            ends.append(len(sup))
+            sup.append(dict(e=e, n=n, y=y, d=np.array([-dn, de]), kind=k.name, height=up + 0.5 - y, pull=True, seen=True, kv=161, key=("link", len(sup)), strung=[], mapped="portal", line=[]))
+        a, b = ends
+        u = np.array([sup[b]["e"] - sup[a]["e"], sup[b]["n"] - sup[a]["n"]])
+        # From left to right at both ends, so that no two cross
+        order = [sorted(phases, key=lambda h: np.dot(hold(sup, kinds, i, h)[:2], (u[1], -u[0]))) for i in ends]
+        more += [(a, b, x, z, 0, way) for x, z in zip(*order)]
+    return np.concatenate([spans, more])
+
+
 def extra(sup, seen, fits, ground):
     """Puts the map right where the survey knows better. Corners of a line that nobody called a tower and that lie in a
     river are none: only wires were seen there, high over the water. Towers that were found between two mapped ones are
@@ -160,7 +212,7 @@ def high(ground, kinds, yards):
         # Angle by which the straightest way through this support bends
         turn[k] = 0.0 if ends[k] else min(np.degrees(np.arccos(np.clip(-np.dot(a, b), -1, 1))) for i, a in enumerate(u) for b in u[i + 1 :])
     towers = {k: s for k, s in sup.items() if s["kind"] != "portal"}
-    chosen = decide(towers, fits, kv, turn, tops(seen))
+    chosen = decide(towers, fits, kv, turn, tops(seen), thin(seen))
     out = []
     for k, s in sup.items():
         lidar = max(seen.get(k, {}).get("lidar", []), key=lambda t: len(t[2]), default=None)
@@ -515,8 +567,11 @@ def main():
     yards, units = build_yards(ground)
     say(len(yards), "yards,", sum(y["seen"] for y in yards), "surveyed,", len(units), "transformers")
     sup, way = high(ground, kinds, yards)
+    given = plants()
+    on_model(sup, yards, units, given, kinds, ground)
     spans, loops, ways = string_up(sup, way, kinds)
     lift(spans, sup, kinds, ground)
+    spans = links(sup, spans, given, kinds, ground)
     new, chains = campus(ground)
     everyone = sup + new
     poles = street(ground, np.array([(s["e"], s["n"]) for s in everyone]))
@@ -565,9 +620,7 @@ def main():
     net = dict(nodes=[[round(v["e"]), round(v["n"]), v["kv"], v["yard"], round(v["weight"], 5), int(v["ours"]), v["dark"]] for v in nodes], x=[float(f"{b['x']:.4g}") for b in branches], mw=[b["mw"] for b in branches])
     table = [dict(name=l["tags"].get("name") or l["tags"].get("ref") or "", kv=volts(l["tags"]), circuits=circuits(l["tags"]), id=l["id"]) for l in ways]
     extra = dict(net=net, kinds=info, towers=len(sup), campus=[[n, [len(sup) + k for k in ks]] for n, ks in chains], yards=[dict(name=y["name"], owner=y.get("owner", ""), kv=y.get("kv", 0), seen=y.get("seen", True), r=round(float(np.sqrt(y["outline"].area / np.pi)))) for y in yards], ways=table)
-    # Lamps of the two gas plants, written by models/grid/plants.py
-    f = RAW / "power" / "plant_lamps.json"
-    extra["lamps"] = json.loads(f.read_text()) if f.exists() else []
+    extra |= dict(lamps=given["lamps"], panels=given.get("panels", []))
     raw = pack.bytes(extra)
     f = OUT / "grid" / "grid.bin"
     f.write_bytes(gz(raw))
@@ -578,5 +631,16 @@ def main():
         print(f"   {name:14s}{len(gz(raw[head + at : head + at + w])) / 1024:7.1f} KB")
 
 
+def renew():
+    """Puts lamps and solar rows from plants.py into the file that is there, when nothing else has changed."""
+    f = OUT / "grid" / "grid.bin"
+    raw = gzip.decompress(f.read_bytes())
+    size = struct.unpack("<I", raw[4:8])[0]
+    head = json.loads(raw[8 : 8 + size]) | {k: plants()[k] for k in ("lamps", "panels")}
+    head = json.dumps(head, separators=(",", ":")).encode()
+    head += b" " * (-len(head) % 4)
+    f.write_bytes(gz(raw[:4] + struct.pack("<I", len(head)) + head + raw[8 + size :]))
+
+
 if __name__ == "__main__":
-    main()
+    renew() if "renew" in sys.argv else main()

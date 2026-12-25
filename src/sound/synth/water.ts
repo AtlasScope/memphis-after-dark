@@ -127,6 +127,31 @@ export function rainOnWater(rate: number): Clip {
   return levelled(rate, out)
 }
 
+/** A fountain with a bowl or two: the water runs over the rim into the next one down and never falls far. */
+export function fountain(rate: number): Clip {
+  const n = loopSize(9, rate)
+  const r = rng(45)
+  const out = noiseLoop(n, rate, 46, spectrum([
+    [120, -24],
+    [400, -10],
+    [1100, -3],
+    [2800, 0],
+    [5000, -3],
+    [8000, -9],
+    [12000, -20],
+  ]))
+  out.forEach((c, i) => breathe(c, wander(n, rate, 47 + i, 0.4, 5), 1.6))
+  let e = 0
+  for (const v of out[0]) e += v * v
+  const level = Math.sqrt(e / n)
+  for (let k = 0; k < (n / rate) * 170; k++) {
+    // Mostly small ones. The big ones ring longest and would turn the splashing into gurgling.
+    const radius = 0.0009 * Math.pow(9, Math.pow(r(), 1.7))
+    panned(out, bubble(rate, r, radius, between(r, 0.03, 0.16)), r() * n, level * betweenLog(r, 0.35, 3.2) * Math.pow(0.0018 / radius, 0.7), between(r, -0.6, 0.6))
+  }
+  return levelled(rate, out)
+}
+
 /** Water thrown back by two big propellers, each blade a push. */
 export function screws(rate: number): Clip {
   const n = loopSize(11, rate)

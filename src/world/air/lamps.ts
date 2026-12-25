@@ -3,7 +3,7 @@ import type { Vector3 } from 'three'
 import { smoothstep } from '../../core/math'
 import { hash01 } from '../../core/random'
 import { TINT, type LightField, type LightSpec } from '../../render/Lights'
-import { shapeOf, type Shape } from './shapes'
+import { bendOf, shapeOf, type Shape } from './shapes'
 import type { Craft } from './traffic'
 import type { CraftInfo } from '../../workers/craft.decode'
 import type { Shades, Veils } from './Veils'
@@ -125,7 +125,7 @@ export function addLamps(field: LightField, c: Craft, a: Axes, cam: Vector3, o: 
     o.steady ? put(field, color, candela * share, size) : put(field, color, candela, size, period, duty, phase)
 
   if (c.nav) {
-    const tipUp = s.tip[1] - (c.lift < 1 ? (1 - c.lift) * s.halfSpan * 0.035 : 0)
+    const tipUp = s.tip[1] - (1 - c.lift) * s.halfSpan * bendOf(c.flight.type.model, c.flight.type.cls)
     for (const way of [-1, 1] as const) {
       look(a, s, way * s.halfSpan, s.tip[0], tipUp, cam)
       const off = Math.atan2(L.right * way, L.ahead) / DEG

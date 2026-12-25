@@ -4,12 +4,16 @@ uniform float uBelong;
 uniform vec3 uTone;
 uniform vec4 uFlow; // timed 0 or 1; pulse spacing m or trail length s; speed m/s; steady share
 uniform float uNow;
+uniform float uEven; // 1: neighbours share the light where they overlap
 in float vAlong;
 in float vSide;
 flat in vec2 vStyle;
+in vec3 vEnds;
 out vec4 outColor;
 void main() {
   float core = exp(-vSide * vSide * 5.0) * (1.0 - smoothstep(0.75, 1.0, abs(vSide)));
+  vec2 ends = clamp(vEnds.xy / vEnds.z, 0.0, 1.0);
+  core *= mix(1.0, ends.x - ends.y, uEven);
   float on;
   if (uFlow.x > 0.5) {
     // Long exposure: the path glows where something has just been.

@@ -1,4 +1,5 @@
 // Concrete, stone, roadway, plates and roofs of the bridges, with the marks that sixty high waters leave on a pier.
+#define MIRROR_FLOOR 0.0 // nothing shines where no sky gets in
 flat in float vBelong;
 #define BELONG vBelong
 #include <mad_surface>
@@ -12,7 +13,7 @@ uniform float uFlood;            // height of the highest water of the last mont
 in vec3 vWorld;
 in vec3 vNormal;
 in vec4 vUv;
-in vec3 vLight;
+in vec4 vLight;
 flat in ivec2 fMat;
 out vec4 outColor;
 const int CONCRETE = 0, STONE = 1, ROADWAY = 2, ASPHALT = 3, PLATE = 4, PLANKS = 5, ROOF = 6, PAINTED = 7, JOINT = 8, CANVAS = 9, GLASS = 10, BARRIER = 11;
@@ -41,7 +42,7 @@ vec4 paintAt(int deck, vec4 uv, vec2 f) {
       else if (kind == 8) { // ties, for whoever is too far away to see the real ones
         float age = hash11(floor(uv.y / 0.495) + 0.5);
         c *= stripes(uv.y - 0.133, 0.495, 0.229, f.y);
-        ink = mix(vec3(0.058, 0.046, 0.037), vec3(0.155, 0.132, 0.110), mix(age * age, 0.33, smoothstep(0.1, 0.4, f.y)));
+        ink = mix(vec3(0.030, 0.025, 0.021), vec3(0.075, 0.064, 0.054), mix(age * age, 0.33, smoothstep(0.1, 0.4, f.y)));
       } else if (kind == 9) ink = vec3(0.20, 0.17, 0.145); // a rail and the rust beside it
     } else {
       // Strips closed to traffic: slanting bars, or chevrons whose points look back (5) or ahead (6)
@@ -81,7 +82,7 @@ void main() {
   float round_ = vUv.x; // metres along a wall, level; round a column too
   float big = vnoise(vec2(round_ * 0.23, w.y * 0.17) + 3.0), mid = vnoise(vec2(round_, w.y) * 0.9 + N.xz * 7.0), close = 1.0 - smoothstep(0.012, 0.06, foot);
   Surface s;
-  s.albedo = paint.rgb; s.normal = N; s.rough = paint.a; s.metal = wear.x; s.emissive = vec3(0.0); s.ao = 1.0; s.translucency = 0.0; s.height = vLight.y;
+  s.albedo = paint.rgb; s.normal = N; s.rough = paint.a; s.metal = wear.x; s.emissive = vec3(0.0); s.ao = vLight.w * (1.0 - 0.5 * under); s.translucency = 0.0; s.height = vLight.y;
   float wet = uWet, snowy = lie;
 
   if (lanes) {
@@ -118,6 +119,7 @@ void main() {
       float groove = 1.0 - smoothstep(0.004, 0.012, f.y);
       if (groove > 0.0) { float a = sin(y * 2.0 * PI / 0.025); s.albedo *= 1.0 - 0.10 * groove * smoothstep(0.2, 1.0, a); }
     }
+    if (stones) s.albedo *= mix(0.42, 1.0, smoothstep(0.7, 1.7, abs(t) + 0.3 * mottle)); // oil and brake dust under the trains
     if (close > 0.0) {
       vec4 d = detailLayer(stones ? 10 : slab ? 9 : 8, en, ex, ey);
       s.albedo *= mix(1.0, 2.0 * d.b, close * (stones ? 1.0 : 0.85));
@@ -144,7 +146,7 @@ void main() {
       float thread = band(round_ - (lime.x + 0.5) * 0.7 - wander, 0.022, f.x) * step(at.y, 0.10) * smoothstep(0.05, 0.4, drop_) * step(drop_, 0.42 + 0.5 * at.z);
       s.albedo = mix(s.albedo, vec3(0.62, 0.60, 0.56), upright * thread * 0.7);
     }
-    s.albedo *= 1.0 - 0.28 * under - 0.10 * lie * mid;
+    s.albedo *= 1.0 - 0.28 * under - 0.10 * lie * mid - 0.34 * lie * stripes(vUv.x + 0.01, 2.44, 0.022, f.x);
     if (mat == BARRIER) {
       // Precast pieces of twenty feet, slits for the rain low on their faces, notches under the foot. The way over the
       // section is 1.869 m long, so its height above the foot can be told on both faces.
@@ -167,37 +169,46 @@ void main() {
     float seen = 1.0 - smoothstep(0.06, 0.45, foot);
     float joint = max(1.0 - band((fy - 0.5) * course, 0.5 * course - 0.012, f.y), 1.0 - band((fx - 0.5) * block, 0.5 * block - 0.012, f.x));
     if (upright > 0.5) {
-      s.albedo *= 1.0 + seen * (0.30 * (id - 0.5)) - 0.42 * joint * seen;
+      s.albedo *= 1.0 + seen * (0.26 * (id - 0.5)) - 0.36 * joint * seen;
       s.albedo = mix(s.albedo, s.albedo * vec3(1.06, 0.98, 0.86), seen * step(0.7, id));
       float rough = 1.0 - smoothstep(0.02, 0.12, foot);
       if (rough > 0.0) {
-        // The face of a block bulges between its drafted margins
-        vec2 g = vec2(fx - 0.5, fy - 0.5), e = smoothstep(0.30, 0.48, abs(g)) * sign(g);
-        vec2 o = vec2(vnoise(vec2(vUv.x, y) * 7.0 + id * 40.0) - 0.5, vnoise(vec2(vUv.x, y) * 7.0 + 19.0 + id * 40.0) - 0.5);
+        // The face of a block bulges between its drafted margins, broken in broad and in small flakes
+        vec2 g = vec2(fx - 0.5, fy - 0.5), e = smoothstep(0.32, 0.5, abs(g)) * sign(g), q = vec2(vUv.x, y) * 3.3 + id * 40.0;
+        float small = 0.55 * (1.0 - smoothstep(0.015, 0.045, foot));
+        vec2 o = vec2(vnoise(q) - 0.5 + small * (vnoise(q * 4.1) - 0.5), vnoise(q + 19.0) - 0.5 + small * (vnoise(q * 4.1 + 19.0) - 0.5));
         vec3 T = normalize(vec3(N.z, 0.0, -N.x) + 1e-5);
-        s.normal = normalize(N + rough * (T * (e.x * 0.5 + o.x * 0.9) + vec3(0.0, 1.0, 0.0) * (e.y * 0.5 + o.y * 0.9)));
-        s.albedo *= 1.0 + rough * 0.25 * (o.x + o.y);
+        s.normal = normalize(N + rough * (T * (e.x * 0.35 + o.x * 0.55) + vec3(0.0, 1.0, 0.0) * (e.y * 0.35 + o.y * 0.55)));
+        s.albedo *= 1.0 + rough * 0.2 * (o.x + o.y);
       }
       float run = vnoise(vec2(round_ * 1.7, y * 0.07 + 5.0)), broad = vnoise(vec2(round_ * 0.5 + 31.0, y * 0.05));
       s.albedo *= 1.0 - 0.24 * smoothstep(0.5, 0.85, run);
       // Rust from the steel above; the river has painted the lower courses with the same colour
-      float iron = max(vUv.w * (0.62 + 0.55 * broad), wear.y * 0.8 * falling(9.0, 15.5, y + 3.0 * mid) * (0.5 + 0.7 * broad));
+      float iron = max(vUv.w * (0.78 + 0.42 * broad), wear.y * 0.8 * falling(9.0, 15.5, y + 3.0 * mid) * (0.5 + 0.7 * broad));
       iron = clamp(iron, 0.0, 1.0) * mix(0.9, 0.62 + 0.45 * hash12(vec2(col + 5.0, row)), seen);
-      s.albedo = mix(s.albedo, vec3(0.290, 0.128, 0.050) * (0.72 + 0.56 * mid) * (1.0 - 0.35 * joint * seen), 0.9 * iron);
+      vec3 stain = mix(vec3(0.130, 0.074, 0.042), vec3(0.062, 0.031, 0.019), smoothstep(0.35, 0.85, iron));
+      s.albedo = mix(s.albedo, stain * (0.72 + 0.56 * mid) * (1.0 - 0.35 * joint * seen), 0.9 * iron);
       float soot = clamp(-vUv.w * (0.7 + 0.7 * broad) * smoothstep(5.0, 21.0, y + 7.0 * (run - 0.5)), 0.0, 1.0);
+      // More than a century of smoke has blackened the tops of the two railway bridges, and lime runs from their copings
+      bool old = w.z > 900.0 && vUv.w >= 0.0;
+      soot = max(soot, old ? smoothstep(24.0, 30.2, y + 2.4 * (run - 0.5)) * (0.12 + 0.38 * vUv.w) : 0.0);
       s.albedo *= mix(vec3(1.0), vec3(0.17, 0.16, 0.155), soot);
+      if (old) s.albedo = mix(s.albedo, vec3(0.42, 0.39, 0.35), 0.55 * smoothstep(0.80, 0.95, vnoise(vec2(round_ * 2.6, y * 0.05 + 9.0))) * smoothstep(23.0, 29.4, y));
     } else s.albedo *= 0.86;
     s.rough = 0.95;
   } else if (mat == PLATE) {
     // Gusset: rows of bolts or rivets over the whole plate, more rust at its edges
     vec2 p = vUv.xy, half_ = vUv.zw;
-    bool face = vUv.z < 8.0;
+    bool face = vUv.z < 8.0 && vUv.z > 0.0;
+    // Dust and droppings lie grey on top of dark steel
+    s.albedo = mix(s.albedo, vec3(0.155, 0.135, 0.128), lie * wear.z * (1.0 - smoothstep(0.08, 0.25, paint.g)) * (0.9 + 0.9 * mid));
     float blotch = vnoise(p * 1.3 + w.xy * 0.31) * 0.6 + vnoise(p * 4.0 + w.yz * 0.7) * 0.4;
-    s.albedo = mix(s.albedo, s.albedo * 1.2 + 0.04, wear.z * smoothstep(0.4, 0.75, blotch) * 0.8);
+    s.albedo = mix(s.albedo, chalked(s.albedo), wear.z * smoothstep(0.4, 0.75, blotch) * 0.8);
+    s.albedo *= 1.0 + wear.z * 0.2 * (hash12(floor(w.xz * 0.21) + floor(w.y * 0.13)) - 0.5);
     s.albedo = mix(s.albedo, s.albedo * vec3(0.7, 0.77, 0.73), wear.z * falling(0.25, 0.6, blotch) * 0.45);
     float need = 1.06 - 0.62 * wear.y - (face ? 0.1 * smoothstep(0.7, 1.0, max(abs(p.x) / half_.x, abs(p.y) / half_.y)) : 0.1);
     float rust = smoothstep(need, need + 0.3, blotch * 0.85 + 0.3 * mid) * step(0.01, wear.y);
-    s.albedo = mix(s.albedo, mix(vec3(0.075, 0.032, 0.022), mix(vec3(0.115, 0.045, 0.022), vec3(0.27, 0.115, 0.05), mid), smoothstep(0.05, 0.3, paint.g) * 0.8 + 0.2 * mid), rust * 0.85);
+    s.albedo = mix(s.albedo, oxide(paint.rgb, mid), rust * 0.85);
     s.rough = mix(s.rough, 0.92, rust);
     if (face && foot < 0.03) {
       float g = 0.095, seen = 1.0 - smoothstep(0.008, 0.02, foot);
@@ -209,6 +220,14 @@ void main() {
         if (d < 1.0) { vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N) + 1e-5); s.normal = normalize(N + seen * 0.8 * (T * q.x + cross(N, T) * q.y) / 0.018); }
         else if (d < 1.6) s.albedo *= 1.0 - seen * 0.5 * (1.6 - d);
       }
+    }
+    if (half_.x < 0.0) {
+      // The side of a box cut from plates: a row of ovals, dark inside, as long as the straight part between two corners
+      float len = -half_.x, pitch = len / max(floor(len / 0.95), 1.0), x = p.x + 0.5 * len;
+      vec2 o = oval(half_.y, pitch), q = vec2(x - pitch * (floor(x / pitch) + 0.5), p.y);
+      float e = length(vec2(max(abs(q.x) - (o.x - o.y), 0.0), q.y)) - o.y;
+      s.albedo *= 1.0 - 0.94 * clamp(0.5 - e / max(foot, 1e-3), 0.0, 1.0);
+      s.ao *= 1.0 - 0.7 * falling(-0.02, 0.02, e);
     }
   } else if (mat == PLANKS) {
     // Extruded aluminium with slanting slots punched through a twelfth of it, a seam across every eight feet
@@ -234,7 +253,7 @@ void main() {
     s.albedo = mix(s.albedo, vec3(0.2, 0.10, 0.05), drip * wear.y * 0.6);
   } else if (mat == PAINTED) {
     float blotch = vnoise(vUv.xy * vec2(0.5, 1.3) + w.xz * 0.05);
-    s.albedo = mix(s.albedo, s.albedo * 1.2 + 0.03, wear.z * smoothstep(0.45, 0.8, blotch) * 0.7);
+    s.albedo = mix(s.albedo, chalked(s.albedo), wear.z * smoothstep(0.45, 0.8, blotch) * 0.7);
     s.albedo *= 1.0 - 0.2 * under - 0.10 * upright * smoothstep(0.55, 0.9, vnoise(vec2(round_ * 3.0, w.y * 0.3))) * step(0.01, wear.y);
   } else if (mat == JOINT) {
     // Steel plates worn dark; their fingers mesh in the middle
@@ -278,7 +297,7 @@ void main() {
   if (vLight.z > 0.5) {
     float v = (vLight.z - 1.0) / 126.0;
     float u = vBelong >= 0.0 && w.z < 0.0 ? (w.x - uArches.x) * uArches.y : (dot(w.xz - uArches.zw, uOldAxis.xy) + uOldAxis.z) * uOldAxis.w;
-    E += (w.z < 0.0 ? mix(flood(1, u), flood(0, u), v) * inward(N, w.z) : flood(2, u) * (1.0 - 0.4 * v)) * (mat == PLATE ? 1.0 : 0.3);
+    E += (w.z < 0.0 ? mix(flood(1, u), flood(0, u), v) * inward(N, w.z) : flood(2, u) * climb(v)) * (mat == PLATE ? 1.0 : 0.3);
   }
   if (mat == PLANKS && w.z > 900.0) {
     // The strip of light on the railing shines through it: a line of light d away gives 2 I / d, here at a slant

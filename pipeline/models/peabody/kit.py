@@ -68,6 +68,8 @@ class Site:
         self.y0 = self.row["ground"] - ZERO
         self.frame = Frame(self.row["e"], self.row["n"], self.row["turn"])
         self.places, self.plans = [], []
+        self.stalls = []  # rows of parking on open decks
+        self.guests = []  # small meshes that come and go: (builder, metres within which they show, (first hour, last hour))
 
     def face(self, a, c):
         return Face(self, a, c)
@@ -487,6 +489,70 @@ def lid(b, shape, y, holes=(), down=False, **kw):
         n = [0, -1.0, 0] if down else [0, 1.0, 0]
         b.add(np.stack([f[:, 0], h, -f[:, 1]], 1), np.tile(n, (len(f), 1)), t[:, ::-1] if down else t, uv=f - f.min(0), **({"ao": 0.5} if down else {}) | kw)
     return b
+
+
+class Stalls:
+    """The painted top deck of a car park. The rows are cut out of the deck, so that nothing lies on top of anything else;
+    the lines themselves are drawn by the material. S.stalls keeps the rows for those who park cars there."""
+
+    def __init__(self, S, y, lamps=(), high=8.0, lux=45.0, **skin):
+        """y: a height or a function of (u, v). lamps: plan points of masts this high, with so much light right under them.
+        skin: colour of the deck."""
+        self.S, self.lamps, self.taken = S, np.asarray(lamps, float).reshape(-1, 2), []
+        self.y = y if callable(y) else lambda u, v: float(y)
+        self.skin = skin | (dict(light=self.pool, prog=WITH_LAMPS) if len(self.lamps) else {})
+        self.high, self.lux, self.shine = high, lux, 0.28 / np.pi / 1000  # what grey concrete makes of a lux, in kcd/m2
+
+    def pool(self, pos):
+        """Lamplight on the deck."""
+        d2 = ((np.asarray(pos)[:, None, [0, 2]] - self.lamps * [1, -1]) ** 2).sum(2) / self.high**2
+        return (self.lux * (1 + d2) ** -1.5).sum(1) * self.shine
+
+    def row(self, a, c, n, deep=5.4, lean=0.0, both=False, use=None):
+        """n stalls between a and c, where the noses of the cars are, deep metres long to the left of that line; both: a second
+        row on the right. lean: how far the lines drift along the row on their way out. use: whose cars they are, a ParkingUse
+        of src/city/road.ts; rows with a use are published for the traffic."""
+        a, c = np.asarray(a, float), np.asarray(c, float)
+        t = (c - a) / np.linalg.norm(c - a)
+        out, pitch, edge = np.array([-t[1], t[0]]) * deep + t * lean, np.linalg.norm(c - a) / n, 0.14
+        parts = max(1, round(n / 2)) if len(self.lamps) else 1
+        s = np.linspace(-edge, n * pitch + edge, parts + 1)
+        for o, head, foot in ((out, 5.2, 10.4), (-out, 5.2, 0.0)) if both else ((out, 20.0, 25.2),):
+            plan = np.concatenate([a + np.outer(s, t), a + np.outer(s, t) + o])
+            uv = np.stack([np.tile(s / pitch * 2.6 + 2.6, 2), np.repeat([head, foot], parts + 1)], 1)
+            m = parts + 1
+            f = [q for k in range(parts) for q in ((k, k + 1, k + 1 + m), (k, k + 1 + m, k + m))]
+            f = f if foot > head else [q[::-1] for q in f]
+            self.S.b.add(np.array([up(p, self.y(*p)) for p in plan]), np.tile([0, 1.0, 0], (2 * m, 1)), f, uv=uv, mat=STALLS, **self.skin)
+            self.taken.append(Polygon([plan[0], plan[parts], plan[-1], plan[m]]).buffer(0))
+            if use:
+                e = [p + o / 2 for p in (a, c)]
+                at = lambda p, *h: [round(float(x), 2) for x in (*self.S.frame(*p), *h)]
+                self.S.stalls.append(dict(a=at(e[0], self.S.y0 + self.y(*e[0])), b=at(e[1], self.S.y0 + self.y(*e[1])), c=at(a + o), stalls=n, use=use))
+        return self
+
+    def line(self, pts, closed=False):
+        """One painted line, for islands and arrows: a strip of deck with a line in its middle."""
+        p = [np.asarray(q, float) for q in pts]
+        for a, c in zip(p, p[1:] + (p[:1] if closed else [])):
+            t = (c - a) / np.linalg.norm(c - a)
+            n = np.array([-t[1], t[0]]) * 0.3
+            v = [up(q, self.y(*q) + 0.02) for q in (a - n, c - n, c + n, a + n)]
+            self.S.d.add(np.array(v), np.tile([0, 1.0, 0], (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(2.3, 50), (2.3, 50), (2.9, 50), (2.9, 50)], mat=STALLS, **self.skin)
+        return self
+
+    def deck(self, shape, holes=(), mat=CONCRETE, cell=5.0):
+        """The rest of the deck round the rows; under lamps in squares, so that their light can fall off."""
+        area = lambda q: q if hasattr(q, "geom_type") else Polygon(ccw(q))
+        whole = area(shape).difference(shapely.union_all([area(h) for h in holes]))
+        g = whole.difference(shapely.union_all(self.taken))
+        lid(self.S.b, whole, lambda u, v: self.y(u, v) - 0.12, mat=mat, **self.skin)  # behind the hairlines between the pieces
+        x0, y0, x1, y1 = g.bounds
+        nx, ny = (int(np.ceil((x1 - x0) / cell)), int(np.ceil((y1 - y0) / cell))) if len(self.lamps) else (1, 1)
+        for x in np.linspace(x0, x1, nx + 1)[:-1]:
+            for y in np.linspace(y0, y1, ny + 1)[:-1]:
+                lid(self.S.b, g.intersection(box(x, y, x + (x1 - x0) / nx, y + (y1 - y0) / ny)), self.y, mat=mat, **self.skin)
+        return self
 
 
 def sector(b, c, profile, angles, smooth=True, **kw):

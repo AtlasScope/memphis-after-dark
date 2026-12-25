@@ -5,6 +5,7 @@ own ground. A Face is one side of it, drawn as an elevation: s metres from its l
 `out` metres in front of the wall line. Whole quads are built from arrays, because a row of forty brackets is one thought.
 """
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,7 @@ for p in (HERE.parents[1], HERE.parent):
 
 from arch import Frame, arch_shape, hip, awning, ccw, cut_wall, equipment, flag, grow, mast, railing, slopes, spire, stairs, sweep, up, walls  # noqa: E402,F401
 from mesh_format import (BRICK, CHURCH, CIVIC, CLADDING, CONCRETE, CORRUGATED, FLATS, GLASS, HOTEL, HOUSE, LAMP, LATTICE, MATTE, METAL, OFFICE, PAINT, PARKING,  # noqa: E402,F401
-                         PLANTING, SHOP, STONE, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, MeshBuilder, lettering)
+                         PLANTING, SHOP, SIGN, STONE, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, MeshBuilder, lettering)
 
 UP = np.array([0.0, 1.0, 0.0])
 DARK = (30, 31, 33)
@@ -164,7 +165,8 @@ class Face:
     def blocks(self, rects, out, back=0.0, faces="flrtb", fine=False, soft=0.55, **kw):
         """Bodies standing on the wall: rects [(s0, s1, h0, h1)...], from `back` to `out` metres in front of it.
 
-        faces: f front, l left, r right, t top, b underside. soft: how open to the sky the underside is.
+        faces: f front, l left, r right, t top, b underside, i the inner side at the back. soft: how open to the sky the
+        underside is.
         """
         r = np.asarray(rects, float).reshape(-1, 4)
         if not len(r):
@@ -180,10 +182,11 @@ class Face:
             "r": (P((s1, h0, o), (s1, h0, k), (s1, h1, k), (s1, h1, o)), U((k * 0, h0 + base), (o - k, h0 + base), (o - k, h1 + base), (k * 0, h1 + base)), 0.9),
             "t": (P((s0, h1, o), (s1, h1, o), (s1, h1, k), (s0, h1, k)), U((s0, k * 0), (s1, k * 0), (s1, o - k), (s0, o - k)), 1.0),
             "b": (P((s0, h0, k), (s1, h0, k), (s1, h0, o), (s0, h0, o)), U((s0, k * 0), (s1, k * 0), (s1, o - k), (s0, o - k)), soft),
+            "i": (P((s1, h0, k), (s0, h0, k), (s0, h1, k), (s1, h1, k)), U((s0, h0 + base), (s1, h0 + base), (s1, h1 + base), (s0, h1 + base)), 0.85),
         }
         shift = -np.floor(min(s0.min(), 0) / 1.2) * 1.2
         p = np.concatenate([want[f][0] for f in faces])
-        uv = np.concatenate([want[f][1] + [shift if f in "ftb" else 0, 0] for f in faces])
+        uv = np.concatenate([want[f][1] + [shift if f in "ftbi" else 0, 0] for f in faces])
         ao = np.concatenate([np.full(len(s0), want[f][2]) for f in faces]) * kw.pop("ao", 1.0)
         quads(self.d if fine else self.b, p, uv, ao=ao, **kw)
         return self
@@ -264,8 +267,8 @@ class Face:
         return self.sheet(g, out, back, fine=fine, **kw)
 
     def shop(self, s0, s1, h1, depth=0.35, bulk=0.45, transom=0.8, lights=2, door=None, frame=(46, 47, 48), stall=None, reveal=None, h0=None, level=None,
-             top=None, tint=(24, 27, 29), use=SHOP, blinds=0.12):
-        """Shopfront: glass over a stall riser, a transom, and a door at `door` = (s, width). top: look of a solid transom."""
+             top=None, tint=(24, 27, 29), use=SHOP, blinds=0.12, number=None):
+        """Shopfront: glass over a stall riser, a transom, and a door at `door` = (s, width) with the house number over it. top: look of a solid transom."""
         g = self.highest(s0, s1) if h0 is None else h0
         stall, reveal = stall or dict(color=(60, 60, 60), mat=STONE), reveal or dict(color=(90, 88, 84), mat=STONE)
         self.hollow(s0, s1, g - 0.02, h1, depth, sides="lrt", **reveal)
@@ -273,18 +276,22 @@ class Face:
         cuts = [(s0, s1)] if door is None else [(s0, door[0] - door[1] / 2), (door[0] + door[1] / 2, s1)]
         t = h1 - transom
         for p, q in cuts:
-            if q - p > 0.3:
-                self.blocks([(p, q, g - 1.5, g + bulk)], -depth + 0.06, -depth, faces="ft", **stall)
+            if 0.005 < q - p <= 0.3:  # no room for glass beside the door
+                self.blocks([(p, q, g - 1.5, t)], -depth + 0.06, -depth, faces="flr", color=frame, mat=PAINT)
+            elif q - p > 0.3:
+                self.blocks([(p, q, g - 1.5, g + bulk)], -depth + 0.06, -depth, faces="flrt", **stall)
                 self.pane(p, q, g + bulk, t, -depth, (max(1, int(round(lights * (q - p) / (s1 - s0)))), 1), bar=0.045, **look)
         if door:
             p, q = door[0] - door[1] / 2, door[0] + door[1] / 2
-            tall = min(g + 2.35, t)
+            tall = g + 2.35 if t - g > 2.5 else t
             self.pane(p, q, g + 0.02, tall, -depth, (2 if door[1] > 1.4 else 1, 1), bar=0.075, **look)
             if t - tall > 0.15:
                 self.pane(p, q, tall, t, -depth, (1, 1), bar=0.05, **look)
-            self.blocks([(p, q, g - 1.5, g + 0.02)], 0.0, -depth, faces="ft", color=(120, 118, 114), mat=STONE)
+            self.blocks([(p, q, g - 1.5, g + 0.02)], 0.0, -depth, faces="flrt", color=(120, 118, 114), mat=STONE)
             mid = [door[0] - 0.09, door[0] + 0.05] if door[1] > 1.4 else [q - 0.22]
             self.blocks([(m, m + 0.04, g + 0.85, g + 1.35) for m in mid], -depth + 0.07, -depth + 0.02, faces="flr", fine=True, color=(190, 186, 176), mat=METAL)
+            if number:
+                self.number(number, door[0], tall + 0.12 if t - tall > 0.42 else t + 0.14, -depth + 0.01)
         if transom > 0.05:
             if top:
                 self.blocks([(s0, s1, t, h1)], -depth + 0.05, -depth, faces="fb", **top)
@@ -294,10 +301,24 @@ class Face:
         return self
 
     # Mouldings, columns, signs -------------------------------------------------------------------------------------
-    def run(self, profile, h, s0=0.0, s1=None, out=0.0, caps=True, fine=False, **kw):
-        """A level moulding along this side."""
+    def run(self, profile, h, s0=0.0, s1=None, out=0.0, caps=True, fine=False, mitre=1.0, **kw):
+        """A level moulding along this side. caps: whether its ends are cut square, both or (left, right).
+
+        An end without a cap is mitred to meet the moulding of the next side; mitre: 1 for a right angle, 0.41 for half of one.
+        """
         s1 = self.L if s1 is None else s1
-        run(self.d if fine else self.b, [self.plan(s0, out), self.plan(s1, out)], profile, h, caps, **kw)
+        left, right = caps if isinstance(caps, tuple) else (caps, caps)
+        pr = np.asarray(profile, float) + [out, 0]
+        s = lambda o: (s0 - (0 if left else mitre) * o, s1 + (0 if right else mitre) * o)
+        b = self.d if fine else self.b
+        p = [[self.at(s(o0)[0], h + y0, o0), self.at(s(o0)[1], h + y0, o0), self.at(s(o1)[1], h + y1, o1), self.at(s(o1)[0], h + y1, o1)] for (o0, y0), (o1, y1) in zip(pr, pr[1:])]
+        shade = np.array([0.55 if o1 > o0 + 1e-6 and abs(y1 - y0) < 0.6 * (o1 - o0) else 1.0 for (o0, y0), (o1, y1) in zip(pr, pr[1:])])
+        quads(b, p, **({"ao": shade} | kw))
+        back = min(0.0, pr[:, 0].min())
+        g = shapely.Polygon([*pr, (back, pr[-1, 1]), (back, pr[0, 1])]).buffer(0)
+        for k, square in enumerate((left, right)):
+            n = self.right * (-1 if k == 0 else 1) - self.away * (0.0 if square else mitre)
+            flatten(b, g, lambda q: self.at(s(q[:, 0])[k], h + q[:, 1], q[:, 0]), n / np.linalg.norm(n), k == 1, **kw)
         return self
 
     def row(self, step, s0=0.0, s1=None, size=0.2, ends=False):
@@ -316,6 +337,10 @@ class Face:
             cap *= min(1.0, wide / lettering(s, font, kw.get("weight"), cap, kw.get("spacing", 0.0), 1)[1])
         (self.d if fine else self.b).text(s, self.at(x, h, out), right=self.right, up=UP, cap=cap, font=font, **kw)
         return self
+
+    def number(self, n, s, h, out, cap=0.19, color=(232, 220, 186)):
+        """House number in leaf on the glass over a door."""
+        return self.text(n, s, h, cap, out, "montserrat", True, weight=600, depth=0.006, color=color, mat=PAINT)
 
     def awning(self, s0, s1, h, out=1.4, drop=0.8, color=(60, 80, 70), valance=0.25, fine=False):
         awning(self.d if fine else self.b, self.plan(s0, 0.02), self.plan(s1, 0.02), h, out, drop, color, valance)
@@ -530,6 +555,13 @@ def prism(b, c, r, y0, y1, sides=8, top=None, turn=None, cap=False, **look):
     return b
 
 
+def spindle(b, c, profile, sides=8, **look):
+    """Flat-sided turned piece, such as the spirelet on a pier: one ring of facets per step of the profile [(radius, height)...]."""
+    for (r0, y0), (r1, y1) in zip(profile, profile[1:]):
+        prism(b, c, r0, y0, y1, sides, top=r1, **look)
+    return b
+
+
 def tent(b, ring, y, top, lip=0.0, **look):
     """Roof whose faces all rise to one point."""
     r = ccw(ring) if not lip else grow(ccw(ring), lip)
@@ -609,8 +641,47 @@ def screen(p, face, shape, thick=0.35, **look):
 
 
 # Looks: colour and material in one word --------------------------------------------------------------------------------
+LUMA = np.array([0.2126, 0.7152, 0.0722])
+
+
+def _print(c):
+    """What the daylight print in src/render/shaders/composite.frag.glsl makes of linear colours."""
+    def curve(x):
+        t = np.clip(x / 0.22, 0, 1)
+        toe, tail = 1 - t * t * (3 - 2 * t), 1 - 0.46829 * np.exp(-2.24221 * (x - 0.51714))
+        return np.where(x >= 0.51714, tail, 0.22 * (x / 0.22) ** 1.35 * toe + (0.22 + 1.05 * (x - 0.22)) * (1 - toe))
+
+    c = np.maximum(c, 1e-6)
+    light = c @ LUMA
+    o = 0.65 * curve(c) + 0.35 * np.minimum(c / light * curve(light), 1.0)
+    grey = o @ LUMA
+    return np.clip(grey + 1.18 * (o - grey), 0, 1)
+
+
+@lru_cache(None)
+def from_photo(r, g, b):
+    """The paint a wall needs to look on screen as it does in a photograph.
+
+    A colour read from a photograph has been through a camera, which adds contrast to every channel and some saturation.
+    Our picture is printed the same way, so the colour would get all that twice. Its chroma is taken back by what the print
+    will add in ordinary daylight, and what shines almost white in the sun becomes the light grey that it is.
+    """
+    a = np.array([r, g, b], float) / 255
+    a = np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
+    light, day = a @ LUMA, np.array([1.32, 1.25, 1.15])
+    shown = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - 0.055)
+    spread = lambda c: (c.max() - c.min()) / max(c.max(), 1e-6)
+    goal, lo, hi = spread(shown(a)), 0.0, 1.0
+    if spread(shown(_print(a * day))) > goal:
+        for _ in range(24):
+            k = (lo + hi) / 2
+            lo, hi = (lo, k) if spread(shown(_print((light + k * (a - light)) * day))) > goal else (k, hi)
+    t = float(np.clip((light - 0.3) / 0.5, 0, 1))
+    return tuple(float(v) for v in 255 * shown((light + hi * (a - light)) * (1 - 0.18 * t * t * (3 - 2 * t))))
+
+
 def look_of(mat):
-    return lambda r, g, b, **kw: dict(color=(r, g, b), mat=mat) | kw
+    return lambda r, g, b, **kw: dict(color=from_photo(r, g, b), mat=mat) | kw
 
 
 stone, brick, paint, matte, metal, concrete, cladding, wood = (look_of(m) for m in (STONE, BRICK, PAINT, MATTE, METAL, CONCRETE, CLADDING, WOOD))
@@ -741,8 +812,13 @@ def decks(face, h0, floors, storey, wall, rail=1.1, s0=0.0, s1=None, out=0.12, d
     gap = storey - rail - slab
     face.win(s0, s1, h0 - slab, h0 - slab + storey * floors, floors, n,
              dict(w=(s1 - s0) / n - posts, h=gap, lift=(rail + slab) / 2 - 0.0, recess=deep, bar=0.002, frame=wall["color"], deck=True, use=PARKING) | ({} if level is None else {"level": level}), **wall)
-    y = [h0 + storey * k for k in range(floors + (1 if top else 0))]
+    y = [h0 + storey * k for k in range(floors)]
     face.blocks([(s0, s1, k - slab, k + rail) for k in y], out, 0.0, faces="flrtb", **wall)
+    roof_ = h0 + storey * floors
+    if top:
+        face.blocks([(s0, s1, roof_ - slab, roof_ + rail)], out, 0.0, faces="flrtbi", **wall)
+    else:
+        face.wall(s0, s1, roof_ - slab, roof_, **wall)
     return face
 
 

@@ -10,6 +10,7 @@ import { showLight, type ShowName } from '../city/gameNights'
 import type { Basis } from '../city/types'
 import { localParts } from '../core/time'
 import type { U } from '../render/globals'
+import { LightField, TINT, WITH_LAMPS } from '../render/Lights'
 import { floodlights } from './Festive'
 import { solidMesh } from './Solid'
 import type { MeshData } from '../workers/meshes.decode'
@@ -38,6 +39,8 @@ interface MeshEntry {
   doubleSided?: boolean
   /** What lights its SHOW parts, see src/city/gameNights.ts. */
   show?: ShowName
+  /** First hour of the day it is there and the hour it leaves, in Memphis: [17, 11] stays overnight. For fine meshes only. */
+  hours?: [number, number]
 }
 
 interface AreaFile {
@@ -45,6 +48,8 @@ interface AreaFile {
   places: Landmark[]
   /** Metres from the area within which it loads at all. */
   reach?: number
+  /** Lamps too small for a mesh but seen from afar, red ones on roofs above all. They burn with the street lights. Places are east, up, north. */
+  lamps?: { tint: keyof typeof TINT; candela: number; at: [number, number, number][] }[]
   /** First and last day it is there, month * 100 + day in Memphis: pictures of light at the holidays. For fine meshes only. */
   season?: [number, number]
 }
@@ -55,7 +60,11 @@ interface Fine {
   radius: number
   near: number
   fade: U<number>
+  hours?: [number, number]
 }
+
+/** Whether an hour of the day lies between two others; the first may be the later one. */
+const within = (h: number, [a, b]: [number, number]) => (a < b ? h >= a && h < b : h >= a || h < b)
 
 class Area {
   readonly center = new Vector3()
@@ -79,7 +88,7 @@ class Area {
     this.asked[0] = file.meshes.every((m) => m.near !== undefined)
   }
 
-  update(eye: Vector3, detail: number, day: number): void {
+  update(eye: Vector3, detail: number, day: number, hour: number): void {
     const s = this.file.season
     if (s && (day < s[0] || day > s[1])) {
       for (const f of this.fine) f.mesh.visible = false
@@ -93,7 +102,7 @@ class Area {
       const far = f.near * detail
       const t = (far - Math.max(0, eye.distanceTo(f.center) - f.radius)) / (far * 0.18)
       f.fade.value = Math.min(1, Math.max(0, t))
-      f.mesh.visible = t > 0
+      f.mesh.visible = t > 0 && (!f.hours || within(hour, f.hours))
     }
   }
 
@@ -112,7 +121,7 @@ class Area {
         engine.scene.add(mesh)
         if (!fade) continue
         const [x, y, z, radius] = d.sphere
-        this.fine.push({ mesh, fade, radius, near: e.near!, center: new Vector3(x, y, z).add(mesh.position) })
+        this.fine.push({ mesh, fade, radius, near: e.near!, hours: e.hours, center: new Vector3(x, y, z).add(mesh.position) })
       }
     })
   }
@@ -126,6 +135,7 @@ export class Landmarks implements System {
   private detail = 1
   private hour = NaN
   private day = 0
+  private clock = 0
 
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
@@ -134,6 +144,15 @@ export class Landmarks implements System {
     const names = (await (await fetch(base + 'areas.json')).json()) as string[]
     const files = await Promise.all(names.map(async (n) => (await (await fetch(`${base}${n}.area.json`)).json()) as AreaFile))
     this.areas = files.map((f, i) => new Area(names[i]!, f, ctx, this.shows))
+    const lamps = files.flatMap((f) => f.lamps ?? [])
+    const points = new LightField(
+      lamps.reduce((n, l) => n + l.at.length, 0),
+      false,
+    )
+    points.begin()
+    for (const l of lamps) for (const [x, y, north] of l.at) points.add({ x, y, z: -north, size: 0.15, color: TINT[l.tint], candela: l.candela, power: WITH_LAMPS })
+    points.end()
+    ctx.engine.scene.add(points.mesh)
   }
 
   update(frame: Frame): void {
@@ -142,12 +161,13 @@ export class Landmarks implements System {
       const p = localParts(frame.ms)
       this.hour = hour
       this.day = p.month * 100 + p.day
+      this.clock = p.hour
     }
     if (this.shows.size) {
-      const { ballpark } = floodlights(localParts(frame.ms))
-      for (const [name, u] of this.shows) u.value.set(...showLight(name, frame.ms, frame.light.lamps, ballpark, this.ctx.city.levers.event))
+      const { ballpark, stadium } = floodlights(localParts(frame.ms))
+      for (const [name, u] of this.shows) u.value.set(...showLight(name, frame.ms, frame.light.lamps, name === 'stadium' ? stadium : ballpark, this.ctx.city.levers.event))
     }
-    for (const a of this.areas) a.update(frame.camera.position, this.detail, this.day)
+    for (const a of this.areas) a.update(frame.camera.position, this.detail, this.day, this.clock)
   }
 
   /** Every landmark that can be pointed at. */

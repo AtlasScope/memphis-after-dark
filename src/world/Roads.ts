@@ -6,7 +6,7 @@
  * bodies. A dither hands over from the first to the second at the distance up to which all detailed
  * tiles have arrived.
  */
-import { Box3, BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, FrontSide, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, RedFormat, ShaderMaterial, SrcAlphaFactor, Texture, UnsignedByteType, Vector3, Vector4, ZeroFactor } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, FrontSide, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, RedFormat, ShaderMaterial, Sphere, SrcAlphaFactor, Texture, UnsignedByteType, Vector3, Vector4, ZeroFactor } from 'three'
 import { belongs, globals, ORTHO, SURFACE } from '../render/globals'
 import { castShadow } from '../render/Shadows'
 import { damp } from '../core/math'
@@ -39,6 +39,8 @@ interface Tile {
   y: number
   box: Box3
   mesh: Mesh | null
+  /** The paint of a detailed tile. Crosswalks and stalls may reach over the neighbour's paving, so they wait until all of it is drawn. */
+  paint: Mesh | null
   /** All triangles, sorted by square, and where each square begins; the mesh holds those that are drawn. */
   index: Uint32Array
   cells: Uint32Array
@@ -46,6 +48,11 @@ interface Tile {
   drawn: number
   ready: boolean
   used: number
+}
+
+function show(mesh: Mesh, visible: boolean): void {
+  if (visible) mesh.layers.enable(0)
+  else mesh.layers.disable(0)
 }
 
 export class Roads implements System {
@@ -166,7 +173,7 @@ export class Roads implements System {
       },
       defines: this.ctx.quality.highShadows ? { HIGH_SHADOWS: 1 } : {},
       side: FrontSide,
-      // Blending inside the opaque pass: paint covers the asphalt drawn just before it by the same call.
+      // Blending inside the opaque pass: paint covers the asphalt drawn just before it.
       blending: CustomBlending,
       blendSrc: SrcAlphaFactor,
       blendDst: OneMinusSrcAlphaFactor,
@@ -188,7 +195,7 @@ export class Roads implements System {
     const box = new Box3()
     box.min.set(e - 20, 0, -(n + s) - 20)
     box.max.set(e + s + 20, 90, -n + 20)
-    const tile: Tile = { key: tileKey(level, x, y) + (set === 'deck' ? DECKS : 0), set, level, x, y, box, mesh: null, index: NOTHING, cells: NOTHING, drawn: 0, ready: false, used: this.tick }
+    const tile: Tile = { key: tileKey(level, x, y) + (set === 'deck' ? DECKS : 0), set, level, x, y, box, mesh: null, paint: null, index: NOTHING, cells: NOTHING, drawn: 0, ready: false, used: this.tick }
     this.tiles.set(tile.key, tile)
     this.busy++
     const { loader, pool, engine } = this.ctx
@@ -203,14 +210,28 @@ export class Roads implements System {
       if (!m.index.length) return
       box.min.set(m.east + m.min[0] - 1, m.base + m.min[1] - 1, -(m.north + m.max[2]) - 1)
       box.max.set(m.east + m.max[0] + 1, m.base + m.max[1] + 1, -(m.north + m.min[2]) + 1)
-      tile.mesh = this.build(m, set)
+      tile.mesh = this.build(m, set, box)
       tile.index = m.index
       tile.cells = m.cells
       engine.scene.add(tile.mesh)
+      if (near) {
+        const g = new BufferGeometry()
+        for (const [name, a] of Object.entries(tile.mesh.geometry.attributes)) g.setAttribute(name, a)
+        g.setIndex(tile.mesh.geometry.index)
+        g.setDrawRange(0, 0)
+        tile.paint = new Mesh(g, this.materials.near)
+        tile.paint.matrixAutoUpdate = false
+        tile.paint.matrix.copy(tile.mesh.matrix)
+        tile.paint.matrixWorldNeedsUpdate = true
+        tile.paint.frustumCulled = false
+        tile.paint.renderOrder = 81
+        tile.paint.layers.disable(0)
+        engine.scene.add(tile.paint)
+      }
     })
   }
 
-  private build(m: StreetMesh, set: Set): Mesh {
+  private build(m: StreetMesh, set: Set, box: Box3): Mesh {
     const g = new BufferGeometry()
     const corner = new BufferAttribute(m.position, 4)
     g.setAttribute('position', corner)
@@ -238,9 +259,14 @@ export class Roads implements System {
       body.setAttribute('position', corner)
       body.setAttribute('aCorner', corner)
       body.setIndex(new BufferAttribute(m.index.slice(0, m.paint), 1)) // paint casts no shadow
-      const twin = castShadow(mesh, this.depth)
+      // The ball around it, in the packed numbers of the mesh; the shader turns north to south, the ball is there already.
+      const ball = box.getBoundingSphere(new Sphere())
+      ball.center.set((ball.center.x - m.east) / m.step, (ball.center.y - m.base) / m.stepH, (ball.center.z - m.north) / m.step)
+      ball.radius /= Math.max(m.step, m.stepH)
+      body.boundingSphere = ball
+      const twin = castShadow(mesh, this.depth, false)
       twin.geometry = body
-      twin.frustumCulled = false
+      twin.frustumCulled = true
       twin.renderOrder = 0
     }
     return mesh
@@ -270,13 +296,16 @@ export class Roads implements System {
       const index = g.index!
       const out = index.array as Uint16Array | Uint32Array
       let k = 0
+      let bare = 0
       for (let c = 0; c < 2 * many; c++) {
+        if (c === many) bare = k
         if (!(want & (1 << (c % many)))) continue
         const part = t.index.subarray(t.cells[c]!, t.cells[c + 1]!)
         out.set(part, k)
         k += part.length
       }
-      g.setDrawRange(0, k)
+      g.setDrawRange(0, t.paint ? bare : k)
+      t.paint?.geometry.setDrawRange(bare, k - bare)
       index.clearUpdateRanges()
       index.addUpdateRange(0, k)
       index.needsUpdate = true
@@ -287,6 +316,8 @@ export class Roads implements System {
   private drop(t: Tile): void {
     t.mesh?.removeFromParent()
     t.mesh?.geometry.dispose()
+    t.paint?.removeFromParent()
+    t.paint?.geometry.dispose()
     for (const c of t.mesh?.children ?? []) (c as Mesh).geometry.dispose()
     this.tiles.delete(t.key)
   }
@@ -345,14 +376,13 @@ export class Roads implements System {
         t.box.distanceToPoint(p) < (t.set === 'near' ? this.fade.y : t.set === 'deck' ? this.high : this.fade.w) &&
         this.frustum.intersectsBox(t.box) &&
         (t.set === 'deck' || this.select(t, p, t.set === 'near' ? 0 : this.fade.x, t.set === 'near' ? this.fade.y : this.fade.w))
-      if (visible) t.mesh.layers.enable(0)
-      else t.mesh.layers.disable(0)
+      show(t.mesh, visible)
+      if (t.paint) show(t.paint, visible)
     }
     if (this.line) {
       const d = this.lineBox.distanceToPoint(p)
       this.line.geometry.instanceCount = this.spans[d < ARMS ? 1 : 0]
-      if (d < WIRES && this.frustum.intersectsBox(this.lineBox)) this.line.layers.enable(0)
-      else this.line.layers.disable(0)
+      show(this.line, d < WIRES && this.frustum.intersectsBox(this.lineBox))
     }
   }
 }

@@ -6,7 +6,7 @@ from . import plan
 from . import yardstuff as yard
 from .halls import barrel_tent, door, flat_hall, gabled, on_wall, roof_unit, shade, wallpack
 from .heights import ground_at
-from .kit import C, FABRIC, GALV, LOUVRE, PANEL, RIBBED, STEEL, TILTUP, deck, ladder, stairs
+from .kit import C, FABRIC, GALV, LOUVRE, MEMBRANE, PANEL, RIBBED, STEEL, TILTUP, deck, ladder, stairs
 from .site import Site
 from .steel import aframe, bus_run, cooler_frame, crane, mast, pipe_rack, switch
 from .two import EAST, NORTH, SOUTH, WEST
@@ -33,9 +33,12 @@ def spam(s):
     top = hall("spam_main", 9.7, white)
     low = hall("spam_south", 9.4, (232, 230, 224))
     high = hall("spam_highbay", 12.6, C["roof_white"])
-    # Row of vents along the western edge and refrigeration pipes on low stands, as the preview shows them
-    for k in range(13):
-        near.box(up((1730.5, -17131 - 13.6 * k), top + 0.5), (2.4, 1.0, 2.6), color=(120, 118, 112), mat=PAINT, skip=("-y",))
+    # The eastern half is older and greyer; between north and south runs a low joint (picture of August 2025)
+    deck(m, shapely.box(1819.0, -17304.6, 1913.4, -17107.1), top + 0.05, color=(205, 206, 204), mat=MEMBRANE)
+    m.box(up((1813.2, -17216.4), top + 0.1), (200.6, 0.3, 0.5), color=(214, 212, 204), mat=PAINT, skip=("-y",))
+    # Row of vents along the western edge and refrigeration pipes on low stands
+    for n in (17122.0, 17137.7, 17153.4, 17168.8, 17184.5, 17200.2, 17215.0, 17231.0, 17246.7, 17262.4, 17275.8, 17289.6):
+        near.box(up((1732.0, -n), top + 0.5), (2.4, 1.0, 2.2), color=(120, 118, 112), mat=PAINT, skip=("-y",))
     for a, c, y in (((1692, -17311), (1908, -17311), low), ((1692.5, -17311), (1692.5, -17377), low), ((1692.5, -17377), (1692.5, -17411), high), ((1692.5, -17411), (1794, -17411), high), ((1811, -17311), (1811, -17352), low), ((1811, -17352), (1894, -17352), low), ((1894, -17352), (1894, -17387), low)):
         d = np.subtract(c, a)
         n = np.array([-d[1], d[0]]) / np.linalg.norm(d)

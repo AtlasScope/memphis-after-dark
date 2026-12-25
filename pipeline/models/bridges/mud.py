@@ -83,7 +83,7 @@ def build(site):
         s.bars([g + UP * 0.1], [g + UP * 0.4], b, 0.03, 0.03, shape=ROUND, paint="mud_dark", cls=CLOSE)
         s.bars([g - UP * 0.15], [g + UP * 0.15], b, 0.3, 0.3, shape=ROUND, paint="globe", cls=FINE, group=DARK)
         site.light("globe", g)
-        site.lamps.append([*g.tolist(), 260.0])
+        site.lamps.append([*g.tolist(), 260.0, a[1]])
     # Haul cables and sheaves between the beams
     a, n = frames(line, np.linspace(0, total, int(total / 8.4) + 1))
     for o in (-0.55, 0.55):

@@ -1,5 +1,7 @@
 precision highp float;
 #include <mad_sky>
+#define LAYERED
+#include <tree_lit>
 uniform sampler2D tCard, tCardAux;
 uniform float uClipY;
 in vec4 vUv;
@@ -20,11 +22,13 @@ void main() {
     tone = mix(0.8, 1.2, fract(k * 0.618)) * mix(1.25, 1.0, smoothstep(0.02, 0.10, abs(p.y)));
   } else {
     vec2 c = texture(tCard, vUv.xy).rg;
-    a = 1.0 - (1.0 - c.r) * (1.0 - c.g);
+    vec4 x = texture(tCardAux, vUv.xy);
+    float leaves = c.g * smoothstep(x.w - 0.12, x.w + 0.12, vUv.z * 1.24 - 0.12);
+    a = 1.0 - (1.0 - c.r) * (1.0 - leaves);
+    tone = mix(1.0, mix(0.55, 1.3, x.z) * mix(0.75, 1.25, x.w), leaves / max(a, 1e-3));
     a = clamp(a * 1.35, 0.0, 1.0);
-    tone = mix(1.0, mix(0.7, 1.35, texture(tCardAux, vUv.xy).z), c.g);
   }
-  a += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.2 * step(0.02, a) * step(a, 0.98);
-  if (a < 0.12) discard;
+  a = layered(a, grains(vUv.w > 0.5 ? vUv.xy * 24.0 : vUv.xy * vec2(textureSize(tCard, 0)), fract(dot(vColour, vec3(311.0, 173.0, 97.0)))));
+  if (a < 0.1) discard;
   outColor = vec4(lens(vColour * tone * (vSun * vL.w + vE)), a);
 }

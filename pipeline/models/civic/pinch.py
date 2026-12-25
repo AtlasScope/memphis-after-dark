@@ -77,20 +77,22 @@ def printers(m, f):
 
 def shippers(m, f):
     """355: a low shed behind a walled yard, from where a barbecue house sends its ribs out."""
-    ring = rect(-46.6, 2.75, -26.0, 13.75)
-    shell(m, ring, FOOT, (5.0, 5.7), (5.6, 6.35), (158, 142, 126), skip=(1, 0, 2), cover=(196, 194, 188))
-    a, c = side(ring, 1)
+    brick = dict(color=(158, 142, 126), mat=BRICK)
+    # The south half reaches further back than the north half.
+    for ring, skip in ((rect(-46.7, 2.75, -25.1, 9.2), (1, 0)), (rect(-42.9, 9.2, -25.1, 13.75), (1, 2))):
+        shell(m, ring, FOOT, (5.15, 5.4), (5.3, 6.1), brick["color"], skip=skip, cover=(196, 194, 188), thick=0.25)
+    a, c = (-25.1, 2.75), (-25.1, 13.75)
     front = m.glazing(3.6, 3.6, 2.7, 2.8, lift=-0.2, recess=0.16, mull=(1.35, 2.1), frame=(56, 50, 46), use=SHOP, shop=False, level=0.012)
-    wall(m, a, c, FOOT, 0.3, color=(158, 142, 126), mat=BRICK)
-    wall(m, a, c, 0.3, 3.9, part=front, cols=3, rows=1, color=(158, 142, 126), mat=BRICK)
-    wall(m, a, c, 3.9, 6.35, color=(158, 142, 126), mat=BRICK)
-    for u0, u1, v0, v1 in ((-26.0, -23.3, 2.75, 2.95), (-26.0, -23.3, 13.55, 13.75)):
-        blk(m, u0, u1, v0, v1, FOOT, 2.3, color=(150, 134, 118), mat=BRICK)
-    railing(f, [(-23.4, 2.9, 0.3), (-23.4, 7.2, 0.3)], h=1.7, post=2.1, kind="bars", step=0.2)
-    railing(f, [(-23.4, 9.0, 0.3), (-23.4, 13.6, 0.3)], h=1.7, post=2.1, kind="bars", step=0.2)
+    wall(m, a, c, FOOT, 0.3, **brick)
+    wall(m, a, c, 0.3, 3.9, part=front, cols=3, rows=1, **brick)
+    wall(m, a, c, 3.9, 6.1, **brick)
+    for v0, v1 in ((2.75, 2.95), (13.55, 13.75)):
+        blk(m, -25.1, -22.4, v0, v1, FOOT, 2.3, color=(150, 134, 118), mat=BRICK)
+    railing(f, [(-22.5, 2.9, 0.3), (-22.5, 7.2, 0.3)], h=1.7, post=2.1, kind="bars", step=0.2)
+    railing(f, [(-22.5, 9.0, 0.3), (-22.5, 13.6, 0.3)], h=1.7, post=2.1, kind="bars", step=0.2)
     for v in (4.0, 5.6, 11.4, 12.7):
-        f.lathe([(0.3, 0.2), (0.62, 0.7), (0.5, 1.3), (0.0, 1.6)], center=up((-24.6, v), 0.1), sides=6, color=(62, 82, 48), mat=PLANTING)
-    equipment_on(m, [(-37, 9.4, 2.4, 1.5, 1.1), (-41.5, 5.6, 1.2, 1.2, 0.8)], 5.2)
+        f.lathe([(0.3, 0.2), (0.62, 0.7), (0.5, 1.3), (0.0, 1.6)], center=up((-23.7, v), 0.1), sides=6, color=(62, 82, 48), mat=PLANTING)
+    equipment_on(m, [(-31.5, 10.8, 2.4, 1.6, 0.9), (-30.6, 6.9, 1.4, 1.4, 0.8), (-36.6, 12.6, 3.4, 0.9, 0.5)], 5.35)
 
 
 def bottlers(m, f):
@@ -210,8 +212,6 @@ def coffee_house(m, f):
     blk(m, 12.3, 15.2, 14.6, 19.8, 13.6, 17.0, color=(208, 204, 196), mat=PAINT)
     for u, v, w, d, h in ((7.6, 17, 2.4, 1.6, 1.0), (9.8, 19.4, 1.4, 1.4, 0.9), (20, 17, 2.2, 1.5, 1.0)):
         blk(m, u - w / 2, u + w / 2, v - d / 2, v + d / 2, 13.2, 14.1 - (u - 4) * 0.07 + h, color=(176, 178, 176), mat=METAL)
-    north = side(ring, 2)
-    small = sash(m, 4.4, 4.2, 0.95, 2.0, frame=(210, 204, 192), use=SHOP, **VACANT)
     back = rect(39.3, 13.0, 48.8, 21.6)
     brick = dict(color=(148, 84, 70), mat=BRICK)
     shell(m, back, FOOT - 2, 7.85, 8.6, brick["color"], skip=(1,), coping=(196, 190, 180))
@@ -229,7 +229,6 @@ def coffee_house(m, f):
     for u in (6.0, 12.0, 18.0, 24.0):
         festoon(f, [(u, 21.9, 5.0), (u + 3.0, 26.25, 4.7)], sag=0.35)
     festoon(f, [(3.4, -8.7, 4.9), (1.2, -2.0, 5.2), (3.4, 5.8, 4.9), (1.2, 9.6, 5.2), (3.4, 13.25, 4.9), (1.2, 17.6, 5.2), (3.4, 21.9, 4.9), (1.2, 26.4, 5.0)], sag=0.3)
-    del north, small
 
 
 def pub(m, f):
@@ -392,7 +391,7 @@ def build(m, f):
     return dict(
         places={
             "pinch-343": (rect(-66.6, -24.3, -20.8, -8.3), 11.9), "pinch-349": (rect(-41.2, -8.3, -20.8, 2.75), 11.0),
-            "pinch-355": (rect(-46.6, 2.75, -23.3, 13.75), 6.4), "pinch-357": (rect(-45.2, 13.75, -21.0, 22.2), 11.7),
+            "pinch-355": ([(-46.7, 2.75), (-22.4, 2.75), (-22.4, 13.75), (-42.9, 13.75), (-42.9, 9.2), (-46.7, 9.2)], 6.1), "pinch-357": (rect(-45.2, 13.75, -21.0, 22.2), 11.7),
             "westys": (rect(4.0, -24.2, 28.6, -16.75), 6.2), "pinch-348": (rect(4.0, -16.75, 22.0, -8.75), 12.0),
             "pinch": (rect(4.0, 13.25, 30.6, 21.9), 17.0), "pinch-356": (rect(4.0, 5.8, 43.3, 13.25), 10.6),
             "pinch-362": (rect(4.0, 26.25, 36.4, 37.7), 6.0), "pinch-112": (rect(38.5, -22.8, 49.7, -2.5), 10.4),

@@ -1,0 +1,340 @@
+"""Memphis & Arkansas Bridge (1949): silver trusses with oval holes in their plates, arched struts over the road, I-55."""
+import numpy as np
+import shapely
+from shapely.geometry import LineString, Polygon, box
+
+from . import lines as L
+from . import old
+from .kit import *
+from .roads import *
+from .site import *
+
+A3, T3 = np.array(L.AXIS, float), np.array(L.SIDE, float)
+I = L.S["memphis_arkansas"]
+P = "silver"
+MIDDLE = -82.8  # between the trusses
+INSIDE = 8.25  # from there to the inner face of a truss
+# Posts of the four expansion joints. Beside them, as beside the piers, two frames stand on the diagonals; lidar shows
+# their arched struts at u 156 and 167, 287 and 297, 475 and 486, 664 and 675. No laterals run between the posts.
+JOINTS = (161.05, 292.46, 480.84, 670.14)
+RISE = 0.8  # an arched strut is so much higher in the middle than at the trusses
+
+
+def flat(m):
+    """Members as u0, v0 from the middle, y0, u1, v1, y1."""
+    (a, b), (c, d) = L.to_uv(m[:, :3]), L.to_uv(m[:, 3:])
+    return np.stack([a, b - MIDDLE, m[:, 1], c, d - MIDDLE, m[:, 4]], 1)
+
+
+def survey(name, section=None):
+    return np.concatenate([np.array(g["members"], float) for g in I["members"] if g["name"] == name and section in (None, g["section"])])
+
+
+def near(u, places, reach=1.5):
+    return np.abs(np.asarray(u, float)[..., None] - np.asarray(places, float)).min(-1) < reach
+
+
+def bow(x):
+    """How far an arched strut lies below its crown."""
+    return RISE * np.abs(np.asarray(x, float) / 8.6) ** 1.9
+
+
+class Frame:
+    """A cross frame in a plane that holds the direction across the bridge: upright, or on a pair of diagonals."""
+
+    def __init__(self, low, high):
+        """low, high: (u, y) of two points of the plane in the middle of the bridge."""
+        self.low = L.uv(low[0], MIDDLE, low[1])
+        self.rise = unit(L.uv(high[0], MIDDLE, high[1]) - self.low)
+        self.n = unit(np.cross(self.rise, T3))
+        self.top = float(np.dot(L.uv(high[0], MIDDLE, high[1]) - self.low, self.rise))
+
+    def at(self, x, y):
+        """Points from metres across and scene height."""
+        x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
+        return self.low + T3 * x[..., None] + self.rise * ((y - self.low[1]) / self.rise[1])[..., None]
+
+
+def arch(site, f, crown, depth, run, drop, plate_size):
+    """An arched strut with its curved knees and the gusset over its crown. crown: height of its middle line there."""
+    s, q = site.steel, site.solid
+    x = np.linspace(-1, 1, 9)
+    x = np.sign(x) * np.abs(x) ** 0.85 * 8.45
+    p = f.at(x, crown - bow(x))
+    s.bars(p[:-1], p[1:], f.n, 0.4, depth, shape=IBEAM, pat=(RIVETED, PLAIN, PLAIN), paint=P, cls=BRACE)
+    t = np.linspace(0, np.pi / 2, 7)
+    edge = lambda x: crown - bow(x) - depth / 2 + 0.03
+    for side in (1, -1):
+        x = INSIDE - run * (1 - np.cos(t))
+        curve, corner = f.at(side * x, edge(x) - drop * (1 - np.sin(t))), f.at(side * INSIDE, edge(INSIDE) + 0.08)
+        for e in (1, -1):
+            ring_ = np.concatenate([[corner], curve]) + f.n * e * 0.012
+            q.raw(ring_, f.n * e, [[0, 0, 9, 9]] * 8, outward_fan(ring_, f.n * e), PLATE, P)
+        for i in range(6):
+            a, b, w = curve[i], curve[i + 1], f.n * 0.19
+            out = np.cross(b - a, w)
+            for e in (1, -1):
+                k = np.array([a - w, b - w, b + w, a + w])
+                q.raw(k, out * e, [[0, 0, 9, 9]] * 4, outward_fan(k, out * e), PLATE, P)
+    w, h = plate_size
+    c = f.at(0.0, crown + depth / 2 + h * 0.32)
+    for e in (1, -1):
+        plate(q, c + f.n * e * 0.13, T3, f.rise, (w, h), PLATE, P, f.n * e, cut=0.3)
+
+
+def portal(site, f, crown, road):
+    """The frame at the end of a truss: a box a metre wide cut from thick plates. Between the strut on top and the arch
+    four arms make a W; every opening has round corners, and the sides of the arms have oval holes."""
+    y = lambda h: (h - f.low[1]) / f.rise[1]
+    top, a = f.top, y(crown)
+    x = np.linspace(-8.6, 8.6, 25)
+    edge = lambda x: a - bow(x) / f.rise[1]
+    parts = [box(-8.6, top - 0.26, 8.6, top + 0.40), LineString(np.stack([x, edge(x)], 1)).buffer(0.22, cap_style="flat")]
+    t = np.linspace(0, np.pi / 2, 13)
+    knee = INSIDE - 2.3 * (1 - np.cos(t))
+    knee = np.stack([knee, edge(knee) - 0.2 - 2.0 * (1 - np.sin(t))], 1)
+    for e in (1, -1):
+        foot, (x0, x1) = (e * 4.2, a + 0.1), sorted((e * INSIDE, e * 8.6))
+        parts += [LineString([(e * 8.3, top - 0.1), foot]).buffer(0.27), LineString([(0, top - 0.1), foot]).buffer(0.27)]
+        parts += [Polygon([(e * 8.6, edge(INSIDE)), (e * 5.95, edge(5.95)), *((e * u, v) for u, v in knee[::-1]), (e * 8.6, knee[0, 1])]), box(x0, y(road + 2), x1, top)]
+    shape = shapely.union_all(parts).buffer(0.32).buffer(-0.32).intersection(box(-INSIDE - 0.02, 0, INSIDE + 0.02, top + 0.4))
+    framework(site.solid, f.low, T3, f.rise, shape, f.n, P, half=0.36, smooth=0.008, holes=True)
+
+
+def sway(site):
+    """Everything that ties the two trusses together over the traffic. Heights and places from lidar, looks from photographs:
+    laced struts, boxes with oval holes at the piers and joints, slender laced laterals, and the arched struts."""
+    s, q = site.steel, site.solid
+    k = L.i55()
+    ku, _ = L.to_uv(k[:, 0])
+    road = lambda u: float(np.interp(u, ku, k[:, 0, 1]))
+    ends = [flat(m[None])[0] for m in survey("end_posts")]
+    portals = sorted({round(float(m[3] if m[5] > m[2] else m[0]), 0): m for m in ends}.values(), key=lambda m: m[0])
+    piers = np.array([106.3, 347.25, 536.5, 725.8])
+    tops = np.array([m[3] if m[5] > m[2] else m[0] for m in portals])
+    diagonals = flat(survey("diagonals"))
+    light = dict(shape=OPEN, pat=(LATTICE, RIVETED, RIVETED), paint=P, cls=BRACE)
+    boxed = dict(shape=OPEN, pat=(OVALS, OVALS, OVALS), period=1.05, paint=P, cls=BRACE)
+    arm = dict(shape=OPEN, pat=(SLOT, RIVETED, RIVETED), paint=P, cls=BRACE)
+    deep = dict(shape=IBEAM, pat=(RIVETED, PLAIN, PLAIN), paint=P, cls=BRACE)
+
+    # Struts between the top chords
+    m = survey("top_struts")
+    u = flat(m)[:, 0]
+    at_joint = near(u, JOINTS) | near(u, [JOINTS[0] + 10.96, *(j - 11.0 for j in JOINTS[1:])])
+    tower, beside, at_end = near(u, piers), near(u, piers, 12.5) & ~near(u, piers, 9.0), near(u, tops, 1.0)
+    laced = ~(at_joint | tower | beside | at_end)
+    lift = lambda rows, dy: rows + np.tile(UP * dy, 2)
+    s.bars(*np.split(lift(m[laced], -0.05), 2, 1), A3, 0.62, 0.86, **light)
+    s.bars(*np.split(lift(m[at_joint], 0.02), 2, 1), A3, 0.62, 0.72, **boxed)
+    s.bars(*np.split(lift(m[beside], 0.08), 2, 1), A3, 0.62, 0.86, **boxed)
+    s.bars(*np.split(lift(m[tower], -0.19), 2, 1), A3, 0.66, 0.82, shape=BOX, pat=(RIVETED,) * 3, paint=P, cls=BRACE)
+    s.bars(*np.split(m[at_end], 2, 1), A3, 0.3, 0.4, paint=P, cls=BRACE)
+    old.horizontal(q, lift(m[laced], -0.06), [[-0.9, 0], [-0.4, 0.7], [0.4, 0.7], [0.9, 0]], 0.36, 0.0, P)
+    for a in m[laced]:  # where the laterals of the next panel meet the strut
+        c = (a[:3] + a[3:]) / 2 - UP * 0.05
+        for e in (1, -1):
+            plate(q, c + A3 * e * 0.31, T3, UP, (1.35, 0.84), PLATE, P, A3 * e, thick=0.012, cut=0.02)
+    m = lift(survey("top_laterals"), 0.28)
+    s.bars(*np.split(m, 2, 1), UP, 0.3, 0.46, shape=OPEN, pat=(ZIGZAG, RIVETED, RIVETED), period=0.42, paint=P, cls=BRACE)
+
+    # Upright frames at every other post
+    m = flat(survey("sway_frames"))
+    upright = np.unique(np.round(m[(np.abs(m[:, 0] - m[:, 3]) < 0.5) & ~near(m[:, 0], piers), 0], 1))
+    for u0 in upright:
+        y1 = m[near(m[:, 0], [u0], 0.6), 2].max()
+        f, crown = Frame((u0, road(u0)), (u0, y1)), road(u0) + 6.94
+        arch(site, f, crown, 0.42, 1.85, 0.84, (1.75, 0.85))
+        for e in (1, -1):
+            s.bars([f.at(e * 0.45, crown + 0.6)], [f.at(e * 8.3, y1 - 0.55)], f.n, 0.3, 0.36, **arm)
+    # Frames on the diagonals beside piers and joints
+    leaning = []
+    for c in piers:
+        leaning += [((c, None), (c + e * 10.95, None)) for e in (-1, 1)]
+    leaning += [((JOINTS[0] - 10.96, None), (JOINTS[0], None)), ((JOINTS[0], None), (JOINTS[0] + 10.96, None))]
+    for j in JOINTS[1:]:
+        leaning += [((j, None), (j - 11.0, None)), ((j + 11.0, None), (j, None))]
+    for (lo, _), (hi, _) in leaning:
+        d = next(d for d in diagonals if d[1] > 0 and any(abs(a - lo) < 1.2 and abs(b - hi) < 1.2 and y < z for a, y, b, z in ((d[0], d[2], d[3], d[5]), (d[3], d[5], d[0], d[2]))))
+        a, b = ((d[0], d[2]), (d[3], d[5])) if d[2] < d[5] else ((d[3], d[5]), (d[0], d[2]))
+        f = Frame(a, b)
+        base = road(a[0] + (b[0] - a[0]) * 0.5)
+        crown = base + 7.18
+        arch(site, f, crown, 0.7, 2.1, 1.25, (1.5, 1.25))
+        # Above it a V up to the strut on top; beside the towers there is one more strut and one more V
+        stages = [crown + 0.35, base + 14.75, b[1]] if near(b[0], piers, 12.0) else [crown + 0.35, b[1]]
+        for i, (y0, y1) in enumerate(zip(stages[:-1], stages[1:])):
+            for e in (1, -1):
+                s.bars([f.at(e * 0.4, y0 + 0.3)], [f.at(e * 8.3, y1 - 0.5)], f.n, 0.36, 0.78, **deep)
+            if i:
+                s.bars([f.at(-8.5, y0)], [f.at(8.5, y0)], f.n, 0.42, 0.85, **boxed)
+    # The towers over the piers: three storeys
+    for c in piers:
+        base = road(c)
+        y = [base + 7.05, base + 13.6, base + 20.4, m[near(m[:, 0], [c], 0.5), 2].max()]
+        f = Frame((c, base), (c, y[-1]))
+        arch(site, f, y[0], 0.7, 1.6, 1.0, (1.5, 1.0))
+        for i in range(3):
+            for e in (1, -1):
+                s.bars([f.at(e * 0.45, y[i] + 0.55)], [f.at(e * 8.3, y[i + 1] - 0.55)], f.n, 0.36, 0.5, **deep)
+            if i:
+                s.bars([f.at(-8.5, y[i])], [f.at(8.5, y[i])], f.n, 0.42, 0.85, **boxed)
+                plate(q, f.at(0.0, y[i] + 0.4) + f.n * 0.2, T3, UP, (1.8, 1.1), PLATE, P, f.n)
+                plate(q, f.at(0.0, y[i] + 0.4) - f.n * 0.2, T3, UP, (1.8, 1.1), PLATE, P, -f.n)
+    # Portals; the thin bars inside the plates stand for them from afar
+    for d in portals:
+        a, b = ((d[0], d[2]), (d[3], d[5])) if d[2] < d[5] else ((d[3], d[5]), (d[0], d[2]))
+        f = Frame(a, b)
+        crown = road((a[0] + b[0]) / 2) + 7.32
+        portal(site, f, crown, road(a[0]))
+        x = np.linspace(-8.4, 8.4, 5)
+        p = f.at(x, crown - bow(x))
+        s.bars(p[:-1], p[1:], f.n, 0.3, 0.3, paint=P, cls=BRACE)
+        for e in (1, -1):
+            for x0 in (0.0, 8.3):
+                s.bars([f.at(e * x0, b[1] - 0.1)], [f.at(e * 4.2, crown + 0.1)], f.n, 0.3, 0.36, paint=P, cls=BRACE)
+        if a[0] < 0:  # a camera of the highway department over the first arch
+            n = f.n if np.dot(f.n, A3) < 0 else -f.n
+            c = f.at(-0.6, crown + 0.1) + n * 0.44
+            x = np.linspace(-8.2, -0.6, 7)
+            p = f.at(x, crown + 0.24 - bow(x)) + n * 0.42
+            s.bars(p[:-1], p[1:], UP, 0.05, 0.05, shape=ROUND, paint="galvanised", cls=CLOSE)
+            s.bars([c + UP * 0.2], [c - UP * 0.75], n, 0.05, 0.05, shape=ROUND, paint="galvanised", cls=CLOSE)
+            s.bars([c - UP * 0.72], [c - UP * 1.0], n, 0.24, 0.24, shape=ROUND, paint="mast_white", cls=CLOSE)
+            s.bars([c - UP * 1.0], [c - UP * 1.12], n, 0.17, 0.17, shape=ROUND, paint="signal_black", cls=CLOSE)
+    return upright, leaning, piers
+
+
+def arkansas(site):
+    s, q, lay = site.steel, site.solid, site.layouts
+    upright, leaning, piers = sway(site)
+    # Covers of chords and diagonals are cut out in long ovals, a hole for every face width or so. The posts that carry
+    # the frames are plain.
+    plain = dict(shape=OPEN, pat=(RIVETED,) * 3, paint=P, cls=MAIN)
+    chord = dict(shape=OPEN, pat=(RIVETED, OVALS, OVALS), paint=P, cls=MAIN, period=0.7)
+    holes = dict(chord, period=0.92)
+    table = {
+        "top_chord": chord, "bottom_chord": chord, "end_posts": dict(plain, pat=(RIVETED, RIVETED, OVALS), period=0.95), "diagonals": holes, "verticals": holes, "posts": plain,
+        "pier_posts": dict(plain, shape=BOX), "floorbeams": dict(shape=IBEAM, pat=(WEB, PLAIN, PLAIN), paint=P, cls=BRACE, period=1.4),
+        "deck_truss_spans": dict(plain, shape=BOX), "approach_girders": dict(shape=IBEAM, pat=(WEB, PLAIN, PLAIN), paint=P, cls=MAIN, period=1.8),
+    }
+    ends = flat(survey("end_posts"))
+    bearing = [*upright, *JOINTS, JOINTS[0] + 10.96, *(j - 11.0 for j in JOINTS[1:]), *np.where(ends[:, 5] > ends[:, 2], ends[:, 3], ends[:, 0])]
+    groups_ = []
+    for g in I["members"]:
+        if g["name"] in ("top_struts", "arched_struts", "sway_frames", "frame_struts", "pier_struts", "top_laterals"):
+            continue
+        if g["name"] == "verticals":
+            m = np.array(g["members"], float)
+            k = near(flat(m)[:, 0], bearing)
+            groups_ += [{**g, "members": m[~k]}, {**g, "name": "posts", "members": m[k]}]
+        else:
+            groups_.append(g)
+    inner = lambda name, mid: (name == "approach_girders") & (np.abs(L.to_uv(mid)[1] - MIDDLE) < 5.0)
+    groups(site, {**I, "members": groups_}, table, {"t": T3, "x": A3, "h": UP}, under=inner)
+    seen = set()
+    for g in I["members"]:
+        if g["name"] in ("top_chord", "bottom_chord"):
+            for m in np.array(g["members"], float):
+                for p in (m[:3], m[3:]):
+                    key = tuple(np.round(p, 0))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    for side in (1, -1):
+                        plate(q, p + T3 * side * 0.38, A3, UP, (2.3, 1.9), PLATE, P, T3 * side, cut=0.36)
+    # Deck: 52 feet of road between curbs, sidewalks nobody walks on, a tall median barrier
+    whole = L.i55()
+    u, _ = L.to_uv(whole[:, 0])
+    ground = L.resample(whole[u < -3.9], 4.0)
+    k = L.resample(whole[u > -4.1], 5.6)
+    mark = lambda r, o, kind: (r, o, 0.12, kind, *ALL)
+    line = lay.add([mark(C, 0.55, YELLOW), mark(C, 3.75, DASHED), mark(R, 0.35, WHITE), mark(C, -0.55, YELLOW), mark(C, -3.75, DASHED), mark(LEFT, 0.35, WHITE)], OLD, (C, 0.55, 3.35, 2))
+    wide = lay.add([mark(C, 0.55, YELLOW), mark(C, 3.75, DASHED), mark(C, 7.35, WHITE), mark(C, -0.55, YELLOW), mark(C, -3.75, DASHED), mark(C, -7.65, WHITE)], OLD, (C, 0.55, 3.35, 2))
+    deck(q, ground, wide, surface=ASPHALT, slab=0.3)
+    c, r, l = k[:, 0], k[:, 1], k[:, 2]
+    deck(q, k, line, surface=ASPHALT, sides=(False, False), slab=0.3)
+    # the centre line of this loft lies midway between the trusses; the barrier stands on it
+    barrier(q, np.concatenate([ground[:-1, 0], c]), height=1.3, width=0.85, mat=CONCRETE)
+    rt = L.right_of(L.directions(c))
+    wr = float(np.linalg.norm((r - c)[0, [0, 2]]))
+    wl = float(np.linalg.norm((c - l)[0, [0, 2]]))
+    right = [[wr, 0.0], [wr, 0.8], [wr + 0.3, 0.8], [wr + 0.3, 0.2], [wr + 2.55, 0.2], [wr + 2.55, 0.32], [wr + 2.8, 0.32], [wr + 2.8, -0.4], [wr + 0.2, -0.4]]
+    left = [[-a - (wl - wr), b] for a, b in right[::-1]]
+    drop = r[:, 1] - c[:, 1]
+    # The curbs are washed by traffic; what lies behind them has not been swept for decades
+    dirt = ["deck_concrete", "deck_concrete", "sidewalk_old", "sidewalk_old", "sidewalk_old", "sidewalk_old", "deck_edge", "deck_edge"]
+    for prof, colours in ((right, dirt), (left, dirt[::-1])):
+        pr = np.broadcast_to(np.array(prof, float), (len(c), len(prof), 2)).copy()
+        pr[..., 1] += drop[:, None]
+        q.sweep(c, rt, pr, CONCRETE, colours)
+    q.sweep(c, rt, [[wr + 0.2, -0.45], [-wl - 0.2, -0.45]], CONCRETE, "slab_under")
+    for side, w in ((1, wr + 2.68), (-1, wl + 2.68)):
+        p = c + rt * side * w + UP * (drop[:, None] + 0.32)
+        s.bars(p[:-1] + UP * 0.44, p[1:] + UP * 0.44, rt[:-1], 0.04, 0.8, shape=SCREEN, pat=(PICKETS,) * 3, period=0.14, paint=P, cls=BRACE)
+        s.bars(p[:-1] + UP * 0.88, p[1:] + UP * 0.88, UP, 0.09, 0.09, shape=ROUND, paint=P, cls=MINOR)
+        t = L.resample(np.stack([p, rt], 1), 2.2)
+        s.bars(t[:, 0], t[:, 0] + UP * 0.88, t[:, 1], 0.09, 0.09, paint=P, cls=FINE)
+        p = c + rt * side * ((wr if side > 0 else wl) + 0.15) + UP * (drop[:, None] + 0.8)
+        s.bars(p[:-1] + UP * 0.14, p[1:] + UP * 0.14, rt[:-1], 0.08, 0.28, shape=SCREEN, pat=(POSTS,) * 3, period=2.2, paint=P, cls=MINOR)
+    # Stringers under the slab
+    fb = survey("floorbeams")
+    o = (fb[:, :3] + fb[:, 3:]) / 2
+    u, _ = L.to_uv(o)
+    ix = np.argsort(u)
+    u, yy = u[ix], o[ix, 1]
+    for v in (-90.4, -88.2, -86.0, -83.9, -81.7, -79.5, -77.4, -75.2):
+        far = np.diff(u) < 14
+        s.bars(*old.seg(u[:-1][far], v, yy[:-1][far] + 0.42, u[1:][far], v, yy[1:][far] + 0.42), T3, 0.25, 0.6, shape=IBEAM, paint=P, cls=MINOR, under=True)
+    # East abutment: a wall below the end of the trusses and two curved wings with parapets that end in square posts
+    e = I["east_abutment"]
+    w = L.uv(e["face_u"] - 1.0, -82.8, 0)
+    block(q, w[0], w[2], 29.5, c[0, 1] - 0.45, 1.0, 10.9, "cap_concrete", ax=(A3[0], A3[2]))
+    for wing in e["wing_edges"]:
+        p = np.array(wing, float)
+        z = L.resample(np.stack([p, p], 1), 1.2)[:, 0]
+        n = L.right_of(L.directions(z))
+        low = min(sample_ground(site.ground, x[0], x[2]) for x in z) - 1.5 - p[0, 1]
+        q.sweep(z, n, [[-0.18, low], [-0.18, e["parapet_height_m"]], [0.18, e["parapet_height_m"]], [0.18, low]], CONCRETE, "cap_concrete", caps=True)
+        x = z[0] if np.linalg.norm(z[0] - w * [1, 0, 1]) > np.linalg.norm(z[-1] - w * [1, 0, 1]) else z[-1]
+        block(q, x[0], x[2], x[1] + low, x[1] + e["parapet_height_m"] + 0.18, 0.32, 0.32, "cap_concrete", ax=(A3[0], A3[2]), chamfer=0.04)
+    for i, p in enumerate(I["piers"]):
+        old.stone_pier(site, p, "i55")
+        u = float(L.to_uv(np.array([[p["X"], 0, p["Z"]]]))[0][0])
+        low = (35.42, 35.47, 34.95, 34.34, 33.26, 31.56, 29.89)[i] - 0.45
+        for v in (-91.42, -74.18):
+            # Two trusses end on each of the last piers, side by side
+            for e in ((0.0,) if i < 4 else (-0.78, 0.78)):
+                old.shoe(site, u + e, v, p["sections"][-1]["y1"], low, (2.1, 1.7) if i < 4 else (1.35, 1.6), (1.2, 1.1) if i < 4 else (0.8, 1.0), ribs=4, paint="silver_shoe")
+    for b in I["approach"]["bents"]:
+        bent_parts(site, b, "cap_concrete", -A3)
+        cyl = [p for p in b["parts"] if p["type"] == "cylinder"]
+        if len(cyl) == 2:  # cap beam across the columns
+            a, z = (np.array([p["X"], 0, p["Z"]]) for p in cyl)
+            m, f = (a + z) / 2, unit(z - a)
+            block(q, m[0], m[2], cyl[0]["y1"] - 0.2, cyl[0]["y1"] + 1.0, np.linalg.norm(z - a) / 2 + 1.7, 0.8, "cap_concrete", ax=(f[0], f[2]))
+    # Lamps on the Arkansas approach only; spacing estimated
+    uu, _ = L.to_uv(c)
+    for i, x in enumerate(np.arange(1235, 1560, 42)):
+        j = int(np.argmin(np.abs(uu - x)))
+        side = 1 if i % 2 else -1
+        w = wr if side > 0 else wl
+        foot = c[j] + rt[j] * side * (w + 0.35) + UP * 0.5
+        head = c[j] + rt[j] * side * (w - 2.4) + UP * 10.2
+        lamp_post(s, q, foot, head, lamps=site.lamps, candela=3800.0, cls=BRACE)
+        site.light("road", head - UP * 0.1)
+    # The sign of the state hangs from an arch a hundred metres past the state line, over the lane to Arkansas. The camera
+    # of a photograph of 2023 taken from the road puts it there, and the lidar surveys show its upper edge.
+    y = float(np.interp(446.8, uu, c[:, 1]))
+    site.signs.append(["arkansas_blue", L.uv(446.72, -81.2, y + 5.12).tolist(), (T3 * 5.15).tolist(), [0, 3.68, 0]])
+    for x in (-80.4, -78.6, -76.8):
+        s.bars([L.uv(446.85, x, y + 5.2)], [L.uv(446.85, x, y + 8.7)], A3, 0.06, 0.09, paint="galvanised", cls=CLOSE)
+    for sign in ("red", "green"):
+        for x in I["lights"]["navigation"][sign]:
+            site.light(sign, x, 0, 1)
+
+
+def build(site):
+    site.steel.zone(L.uv(0, MIDDLE, 0), A3, T3, "arkansas", ROAD_CHANNEL)
+    site.solid.channel = ROAD_CHANNEL
+    arkansas(site)

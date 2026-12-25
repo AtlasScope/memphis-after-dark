@@ -237,7 +237,7 @@ export class Air implements System {
     fleet?.end()
     veils.end()
     shades.end()
-    dazzle.stops = this.airport?.shown ? 1.5 * f.light.lamps * (1 - city.levers.outage) * this.airport.glare(f.camera) : 0
+    dazzle.stops = this.airport?.shown ? 2.1 * f.light.lamps * (1 - city.levers.outage) * this.airport.glare(f.camera) : 0
     this.ctx.engine.renderer.getDrawingBufferSize(this.size)
     this.lanes.update(this.traffic.night, t, on && G.uLens.value.w > 0.001, this.size)
     this.calm = this.traffic.night !== null

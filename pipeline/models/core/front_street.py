@@ -38,6 +38,7 @@ def falls(p):
         for q, r in piers:  # rusticated bands
             f.blocks([(q, r, pale0 + 0.35 + 0.62 * k, pale0 + 0.75 + 0.62 * k) for k in range(10)], 0.09, 0.0, faces="ftb", fine=True, **pale)
         SEAL.press(d, f, [(q + r) / 2 for q, r in piers if r - q > 0.8], base - 0.95, 0.0, 0.9)
+        f.wall(0, f.L, cor, cor + 0.3, **brown)
         f.win(0, f.L, cor + 0.3, top - 0.7, 1, 4 * n, sash(1.1, 1.5, frame=(92, 84, 76), use=FLATS, level=0.0), **brown)
         f.wall(0, f.L, top - 0.7, top, **brown)
     big = [(0, 0), (0.15, 0), (0.15, 0.4), (0.4, 0.65), (0.4, 1.0), (1.5, 1.1), (1.5, 1.4), (1.75, 1.7), (1.75, 1.85), (0, 1.95)]
@@ -101,7 +102,7 @@ def mad60(p):
     # Madison side: open decks, offices above them; the east wall is blank coursed concrete with a step in it.
     q = 7.6
     g = S.lowest(q, S.L)
-    S.wall(q, S.L, g - 1, 1.6, **dark)
+    S.wall(q, S.L, g - 1, 1.85, **dark)
     decks(S, 2.2, 6, 3.04, conc, 1.05, q, S.L, 0.2, 1.0, 7.5, top=False)
     S.win(q, S.L, panels, office, 4, 10, ribbon | dict(w=(S.L - q) / 10, mull=((S.L - q) / 20, 0)), **conc)
     S.wall(q, S.L, office, top + 0.8, **conc)
@@ -153,7 +154,7 @@ def metro67(p):
         for q in np.arange(0.6, 8.0, 0.6):  # deep joints between the courses
             f.blocks([(a, a2, q, q + 0.07) for a, a2 in zip([0] + [x + 1.55 for x in c], [x - 1.55 for x in c] + [L])], 0.006, 0.0, faces="f", fine=True, **tone(lime, 0.55))
         f.win(0, L, 8.1, 10.7, 1, 18, dict(w=1.35, h=1.55, mull=(0, 0.78), recess=0.22, bar=0.05, frame=(214, 212, 204), use=FLATS, lift=0.0), **lime)
-        f.run([(0, 0), (0.1, 0), (0.1, 0.12), (0, 0.16)], 8.0, caps=False, **lime)
+        f.run([(0, 0), (0.1, 0), (0.1, 0.12), (0, 0.16)], 8.0, caps=(f is N, f is W), **lime)
         # Two or three groups of three storeys; the south half of the river front stops after the second.
         zones = [(f1, f2, 3, L), (f2, f3 if f is N else 29.6, 3 if f is N else 2, L)]
         for h0, h1, rows, reach in zones:
@@ -170,7 +171,7 @@ def metro67(p):
         n = 18 if f is N else 9
         f.blocks([((k + 0.5) * end / n - 0.75, (k + 0.5) * end / n + 0.75, 40.75, 41.7) for k in range(n)], 0.05, 0.0, faces="flrtb", fine=True, **tone(lime, 1.04))
         for h, e in ((f2, L), (f3, end)):
-            f.run([(0, 0), (0.16, 0.05), (0.16, 0.25), (0.3, 0.32), (0.3, 0.42), (0, 0.5)], h - 0.25, 0, e, caps=False, **soot)
+            f.run([(0, 0), (0.16, 0.05), (0.16, 0.25), (0.3, 0.32), (0.3, 0.42), (0, 0.5)], h - 0.25, 0, e, caps=(f is N, f is W), **soot)
         # Quoins on the corners.
         for s in [0.0, L - 1.3 if f is N else end - 1.3]:
             f.blocks([(s + (0.35 if k % 2 and s > 0 else 0), s + 1.3 - (0.35 if k % 2 and s == 0 else 0), h, h + 0.52) for k, h in enumerate(np.arange(f1 + 0.4, 39.8, 0.62))], 0.07, 0.0, faces="flrtb", fine=True, **lime)
@@ -196,7 +197,11 @@ def metro67(p):
     small = sash(0.85, 1.45, frame=(214, 210, 200), use=FLATS)
     E.win(v, turn, 8, top - 2, 9, 2, small, **cream)
     E.win(0, v, 8, f3, 7, 2, small, **cream)
-    E.wall(v, turn, top - 2, top + 0.5, **cream)
+    high = top + 0.75
+    E.wall(v, turn, top - 2, high, **cream)
+    E.wall(turn, E.L, 42.2, high, **lime)
+    N.wall(0, N.L, 42.2, high, **lime)
+    W.wall(0, v, 42.2, high, **lime)
     E.wall(0, v, f3, low, **cream)
     S = p.face((-u, -v), (u, -v))
     S.wall(0, S.L, S.lowest(0, S.L) - 1, 6, **cream)
@@ -206,7 +211,7 @@ def metro67(p):
     R = p.faces(tall)
     for i, cols in ((0, 4), (1, 1), (2, 3), (3, 1), (4, 9)):
         R[i].win(0, R[i].L, f3 - 0.3, 41.2, 2, cols, sash(1.05, 1.7, frame=(214, 210, 200), use=FLATS), **cream)
-        R[i].wall(0, R[i].L, 41.2, top + 0.5, **cream)
+        R[i].wall(0, R[i].L, 41.2, high, **cream)
     well = rect(-5.5, -16, 6.5, -1.5)
     for q, r in zip(well, np.roll(well, -1, 0)):
         f = p.face(r, q)
@@ -215,11 +220,14 @@ def metro67(p):
     r = rect(-u, -v, u, 0)
     lid(b, r, f3 - 0.1, [well], **matte(150, 148, 142))
     for a, c in (((u, -v), (-u, -v)), ((u, 0), (u, -v)), ((-u, -v), (-u, 0))):
-        f = p.face(np.array(a) + 0, np.array(c) + 0).sub(0, np.hypot(*(np.subtract(c, a))), -0.35)
+        f = p.face(a, c).sub(0, float(np.hypot(*np.subtract(c, a))), 0.35)
         f.wall(0, f.L, f3 - 0.1, low, ao=0.8, **cream)
+    for q, r in zip(well, np.roll(well, -1, 0)):  # the light court has a parapet too
+        f = p.face(q, r).sub(0, float(np.hypot(*np.subtract(r, q))), 0.25)
+        f.blocks([(-0.25, f.L + 0.25, f3 - 0.1, low)], 0.0, -0.25, faces="ft", **cream)
     for f in (S, E.sub(0, v), W.sub(v, W.L)):
         f.blocks([(0, f.L, low, low)], 0.0, -0.35, faces="t", **lime)
-    roof(b, tall, 43.5, top + 0.75, 0.4, (152, 150, 144), cream, lime)
+    roof(b, tall, 43.5, high, 0.4, (152, 150, 144), cream, lime)
     walls(b, rect(-18.0, 5.5, -5.0, 16.2), 43.4, 45.0, part=0, **cream)
     green = paint(86, 124, 108)
     hip(b, rect(-18.0, 5.5, -5.0, 16.2), 45.0, 2.9, 0.5, **green)
@@ -234,7 +242,7 @@ def metro67(p):
     house(b, rect(-15, -17.2, -8.2, -13.6), f3 - 0.2, 36.9, cream, coping=lime)
     equipment(d, rect(-22, 16, 22, 23), 43.5, 14, 0.7, big=False)
     # Small blade sign at the corner of the alley, and posters in the first arches.
-    blade(p, N, 0.9, 3.4, 6.6, 0.95, 0.2, paint(186, 84, 38), "metro67", dict(color=(244, 238, 226), mat=PAINT), 0.42, "montserrat", 0.14, weight=600)
+    blade(p, N, 0.9, 3.4, 6.6, 0.95, 0.2, paint(186, 84, 38), "metro67", dict(color=from_photo(244, 238, 226), mat=PAINT), 0.42, "montserrat", 0.14, weight=600)
     p.place([(-u, -v), (u, -v), (u, v), (-u, v)], 53)
 
 
@@ -266,6 +274,7 @@ def madhotel(p):
             N.pane(q, r, h, h + 2.75, -0.8, (2, 1), bar=0.12, frame=(142, 88, 46), glass=(40, 30, 22), use=HOTEL, level=0.02, blinds=0.0)
             N.pane(q, r, h + 2.75, 4.0, -0.8, (2, 1), bar=0.07, frame=(142, 88, 46), use=HOTEL, level=0.02, blinds=0.0)
             N.blocks([(q, r, h - 0.6, h + 0.02)], 0.35, -0.8, faces="flrt", **stone(150, 146, 140))
+            N.number("79", (q + r) / 2, h + 2.95, -0.78)
         else:
             N.blocks([(q, r, h - 1, h + 0.55)], -0.5, -0.8, faces="ft", **stone(70, 72, 72))
             N.pane(q, r, h + 0.55, 4.0, -0.78, (2, 2), bar=0.06, frame=dark, use=HOTEL, level=0.016, blinds=0.1, shop=True)
@@ -274,6 +283,12 @@ def madhotel(p):
         if not door:
             N.awning(q - 0.05, r + 0.05, 3.95, 1.15, 0.75, (34, 34, 36), 0.18)
     LANTERN.press(d, N, [q for q in x[1:-1]], 3.35, 0.0, 1.15)
+    # Center Lane: the stone of the base goes round the corner, with barred windows and nothing to look at.
+    W.wall(0, W.L, W.lowest(0, W.L) - 1, b0, **white)
+    W.blocks([(0, W.L, h, h + 0.07) for h in np.arange(0.55, b0 - 0.5, 0.55)], 0.008, 0.0, faces="f", fine=True, **tone(white, 0.5))
+    for s in (3.9, 7.8, 15.2, 19.0):
+        W.pane(s - 0.85, s + 0.85, 3.3, 5.6, 0.02, (4, 1), bar=0.05, frame=dark, use=HOTEL, level=0.004, blinds=0.8)
+        W.blocks([(s - 1.0, s + 1.0, 3.08, 3.3)], 0.1, 0.0, faces="flrtb", **tone(white, 0.94))
     side = [(u, v - 2.6), (u, v), (-u, v), (-u, -v)]
     # The wide canopy with the name in tall narrow letters and bulbs under its edge.
     m = N.L / 2
@@ -337,7 +352,7 @@ def madhotel(p):
         f.wall(0, f.L, eave + 0.6, deck + 0.9, **white)
     # Roof terrace: boards, a glass rail, the white bar at the river side, lamps on strings, a coloured edge of light.
     inner = roof(b, rect(-u, -v, u, v), deck, deck + 0.9, 0.35, (150, 118, 88), white) and rect(-u + 0.4, -v + 0.4, u - 0.4, v - 0.4)
-    plaster, felt = dict(color=(196, 178, 152), mat=MATTE), (170, 166, 158)
+    plaster, felt = dict(color=from_photo(196, 178, 152), mat=MATTE), (170, 166, 158)
     for r, y0, y1 in (((-1.3, -7.2, 11.4, 5.4), deck, 64.3), ((-1.3, 5.4, 2.7, 9.6), deck, 65.0), ((2.9, -4.4, 11.4, 1.8), 64.0, 69.0), ((7.6, 1.8, 11.4, 3.2), 64.0, 66.4)):
         house(b, rect(*r), y0 - 0.1, y1, plaster, felt, 0.3)
     house(b, rect(3.1, 5.6, 6.9, 9.6), deck, 62.6, paint(206, 206, 200), (196, 196, 192), 0.1, part=louvre(b, (206, 206, 200), 1.8, 1.6))
@@ -359,7 +374,7 @@ def madhotel(p):
     edge = [(-u + 0.2, v - 0.2), (-u + 0.2, -v + 0.2)], [(u - 0.2, v - 0.2), (-u + 0.2, v - 0.2)]
     for (a, c), hue in zip(edge, ((236, 60, 190), (70, 230, 120))):  # as photographed in January 2015
         f = p.face(a, c)
-        f.blocks([(0.3, f.L - 0.3, deck + 0.9, deck + 0.98)], 0.06, 0.0, faces="ftb", color=hue, mat=LAMP, light=1.1, prog=WITH_POWER)
+        f.blocks([(0.3, f.L - 0.3, deck + 0.9, deck + 0.98)], 0.06, 0.0, faces="ftb", color=hue, mat=SIGN, light=1.1, prog=WITH_POWER)
     for k, s in enumerate(np.linspace(-9, 9, 5)):  # strings of small bulbs from the bar's roof to the parapet
         a, c = np.array([-8.1 if s < 4 else -1.3, s * 0.86, deck + (2.95 if s < 4 else 3.4)]), np.array([-u + 0.4, s, deck + 2.5])
         t = np.linspace(0, 1, 12)
@@ -399,7 +414,7 @@ def brinkley(p):
         f.blocks([(0, L, 5.15, 5.24), (0, L, 6.3, 6.42)], 0.03, 0.0, faces="ftb", fine=True, **metal(150, 128, 92))
         for k in range(n):
             q, r = w * k + (q0 if k == 0 else 0.4), w * (k + 1) - (q0 if k == n - 1 else 0.4)
-            f.shop(q, r, 5.0, 0.5, 0.45, 1.1, 1 if corner else 3, ((q + r) / 2, 1.9) if corner or k == 2 else None, (168, 150, 112), slate, slate, use=SHOP, level=0.016)
+            f.shop(q, r, 5.0, 0.5, 0.45, 1.1, 1 if corner else 3, ((q + r) / 2, 1.9) if corner or k == 2 else None, (168, 150, 112), slate, slate, use=SHOP, level=0.016, number="80" if k == 2 else None)
             if not corner and k not in (0, 5, 2):
                 for a in np.linspace(q, r, 3)[:-1]:
                     e = a + (r - q) / 2
@@ -407,7 +422,7 @@ def brinkley(p):
                     for j, (s0, s1) in enumerate(zip(s, s[1:])):  # striped canvas
                         f.awning(s0, s1, 3.9, 1.2, 0.8, (30, 30, 32) if j % 2 == 0 else (226, 218, 196), 0.2, fine=True)
         f.blocks([(0, L, base, plinth)], 0.12, -0.3, faces="ft", **tc)
-        f.run([(0, 0), (0.1, 0.03), (0.1, 0.2), (0, 0.26)], plinth - 0.2, out=0.0, caps=False, **tc)
+        f.run([(0, 0), (0.1, 0.03), (0.1, 0.2), (0, 0.26)], plinth - 0.2, caps=False, mitre=0.414, **tc)
         module, deep = 2.05, 0.42
         kw = dict(ends=(L - 1.75) / 2) if corner else {}
         module = 1.75 if corner else module
@@ -433,12 +448,12 @@ def brinkley(p):
         if corner or i in (1, 3):
             SCONCE.press(d, f, [L / 2 - 1.55, L / 2 + 1.55] if corner else [], 10.3, 0.0)
     line = [(-u, v), (-u, -v + cut), (-u + cut, -v), (u - cut, -v), (u, -v + cut), (u, v - cut), (u - cut, v), (-u, v)][1:]
-    run(b, line, [(0, 0), (0.2, 0.0), (0.2, 0.3), (0.35, 0.34), (0.35, 0.75), (0.9, 1.05), (1.25, 1.1), (1.25, 1.75), (1.35, 1.95), (1.35, 2.3), (1.1, 2.5), (0.6, 2.5)], eave, **copper)
+    run(b, line, [(0, 0), (0.2, 0.0), (0.2, 0.3), (0.35, 0.34), (0.35, 0.75), (0.9, 1.05), (1.25, 1.1), (1.25, 1.75), (1.35, 1.95), (1.35, 2.3), (1.1, 2.5), (0, 2.5)], eave, **copper)
     # Flags on slanting poles beside the corner towards Main Street.
     c = F[1]
     for s in (c.L / 2 - 1.55, c.L / 2 + 1.55):
         a, e = c.at(s, 10.6, 0.3), c.at(s, 12.7, 2.1)
-        d.tube([a, e], [0.045, 0.03], sides=6, color=(210, 206, 196), mat=PAINT)
+        d.tube([a, e], [0.045, 0.03], sides=6, color=from_photo(210, 206, 196), mat=PAINT)
         flag(d, (e[0], -e[2]), e[1] - 0.05, 1.5, 1.0, float(np.arctan2(-1, -0.6)))
     # West side: beige brick with small windows, a parapet all round, plant on the river side.
     P = F[5]
@@ -449,11 +464,11 @@ def brinkley(p):
         f.wall(0, f.L, eave, top + 0.4, **tile)
     P.wall(0, P.L, 40.4, top + 0.4, **beige)
     roof(b, ring, 40.9, top + 0.4, 0.4, (184, 182, 174), tile)
-    house(b, rect(-15, -14, 15, 16), 40.8, 45, dict(color=(214, 210, 200), mat=MATTE), (188, 186, 178))
+    house(b, rect(-15, -14, 15, 16), 40.8, 45, dict(color=from_photo(214, 210, 200), mat=MATTE), (188, 186, 178))
     house(b, rect(-u + 0.2, 14, -15, v - 0.2), 40.8, 48, beige)
     house(b, rect(-u + 0.2, -3, -15.2, 9), 40.8, 50, beige)
     house(b, rect(-u + 0.6, -13, -15.2, -8), 40.8, 51.5, beige)
-    house(b, rect(4, -6, 8, 5), 44.9, 47.6, dict(color=(206, 202, 192), mat=MATTE))
+    house(b, rect(4, -6, 8, 5), 44.9, 47.6, dict(color=from_photo(206, 202, 192), mat=MATTE))
     equipment(d, rect(-14, -13, 14, 15), 45, 31, 1.0, keep=[rect(4, -6, 8, 5)], big=True)
     p.place(ring, 51)
 
@@ -476,7 +491,7 @@ def shrine(p):
         f.blocks([(0, f.L, base - 1.3, base)], 0.0, -0.5, faces="fb", **tc)
         for k in range(n):
             q, r = w * k + 0.4, w * (k + 1) - 0.4
-            f.shop(q, r, 4.4, 0.45, 0.5, 0.7, 3, ((q + r) / 2, 1.9) if (f is S and k == 4) or (f is W and k == 1) else None, (56, 56, 54), stone(74, 72, 68), tc, use=SHOP if f is W else FLATS, level=0.014)
+            f.shop(q, r, 4.4, 0.45, 0.5, 0.7, 3, ((q + r) / 2, 1.9) if (f is S and k == 4) or (f is W and k == 1) else None, (56, 56, 54), stone(74, 72, 68), tc, use=SHOP if f is W else FLATS, level=0.014, number="66" if f is S else None)
             f.blocks([(q, r, 4.4, 5.0)], -0.2, -0.5, faces="ftb", **tc)
             f.pane(q, r, 5.0, base - 1.3, -0.5, (3, 1), bar=0.06, frame=(56, 56, 54), use=FLATS)
         SHAFTS.press(b, f, [w * k for k in range(1, n)], max(g, 0) + 0.1, 0.0, (base - 1.4 - max(g, 0)) / 6.6)
@@ -534,7 +549,7 @@ def brinkley_gar(p):
         f.sheet(shapely.Polygon([(0, 18.0), (f.L, 18.0), *up_[::-1]]), 0.1, -0.1, **conc)
     rim = [(F[2], [(0, 21.45), (3.75, 21.45), (30.75, 20.0), (F[2].L, 20.0)]), (F[1], [(0, 21.9), (F[1].L, 21.45)]), (F[0], [(0, 20.0), (F[0].L, 20.0)]), (F[3], [(0, 20.0), (F[3].L, 20.0)])]
     for f, line in rim:
-        f.sheet(shapely.Polygon([(0, 18.0), (f.L, 18.0), *line[::-1]]), 0.2, 0.0, **conc)
+        screen(p, f.sub(0, f.L, 0.2), shapely.Polygon([(0, 18.0), (f.L, 18.0), *line[::-1]]), 0.2, **conc)
     house(b, rect(10, -14.9, u + 0.1, -2.5), 17.9, 21, conc)
     house(b, rect(17.8, -14.95, u + 0.2, -10), 0, 25, conc)
     W = F[3]
@@ -571,8 +586,8 @@ def union88(p):
         f.blocks([(solid[i], solid[i + 1], g - 1, 4.3) for i in range(0, len(solid), 2)], 0.0, -0.4, faces="flr", **lime)
         f.blocks([(0, L, 4.3, base - 0.3)], 0.0, -0.4, faces="fb", **lime)
         for i, (q, r) in enumerate(cells):
-            f.shop(q, r, 4.3, 0.35, 0.45, 0.9, 3 if r - q > 4 else 2, ((q + r) / 2, 1.9) if i == 2 else None, (30, 30, 32), stone(60, 58, 58), lime, use=SHOP, level=0.02, blinds=0.5)
-        f.run([(0, 0), (0.12, 0.03), (0.12, 0.2), (0.3, 0.32), (0.3, 0.46), (0, 0.55)], base - 0.4, caps=False, **lime)
+            f.shop(q, r, 4.3, 0.35, 0.45, 0.9, 3 if r - q > 4 else 2, ((q + r) / 2, 1.9) if i == 2 else None, (30, 30, 32), stone(60, 58, 58), lime, use=SHOP, level=0.02, blinds=0.5, number="88" if f is S else None)
+        f.run([(0, 0), (0.12, 0.03), (0.12, 0.2), (0.3, 0.32), (0.3, 0.46), (0, 0.55)], base - 0.4, caps=(f is S, f is E), **lime)
         f.blocks([(q, r, base, base + step + 0.35) for q, r in piers], 0.04, 0.0, faces="flrt", **lime)
         lows, highs = [x for x in slim if x < strips[1][0] or x > strips[1][1]], [x for x in slim if strips[1][0] < x < strips[1][1]]
         f.studs(lows, 0.56 * k, base, base + step + 0.1, 0.04, -0.34, "flrt", False, **lime)
@@ -631,13 +646,15 @@ def union88(p):
     old = tone(red, 0.9)
     for ring, h, open_, rows in (((-35.2, -11.0, -24.8, 11.1), 11.9, (0, 1, 3), 2), ((-24.8, -1.4, -u, 11.1), 7.6, (0,), 1), ((-14.8, -7.2, -9.8, -1.4), 7.6, (0, 3), 1), ((-24.8, -11.0, -14.8, -1.4), 3.2, (0, 1), 0)):
         for i, f in enumerate(p.faces(ring)):
-            if i in open_:
-                g = f.lowest(0, f.L)
+            g = f.lowest(0, f.L)
+            if i not in open_:  # built against its neighbour
+                f.wall(0, f.L, g - 1, h, **old)
+            else:
                 f.wall(0, f.L, g - 1, 3.0 if rows else h, **old)
                 if rows:
                     f.win(0, f.L, 3.0, h - 0.7, rows, max(2, int(f.L / 3.0)), sash(1.2, 2.0, frame=(74, 70, 66), use=OFFICE, blinds=0.6, level=0.006), **old)
                     f.wall(0, f.L, h - 0.7, h, **old)
-                    f.run([(0, 0), (0.12, 0.05), (0.12, 0.25), (0, 0.3)], h - 0.35, caps=False, **tone(red, 1.15))
+                    f.run([(0, 0), (0.12, 0.05), (0.12, 0.25), (0, 0.3)], h - 0.35, **tone(red, 1.15))
         roof(b, rect(*ring), h - 0.45, h, 0.3, (164, 160, 152), old)
     equipment(d, rect(-34.5, -10, -25.5, 10), 11.4, 19, 1.0, big=False)
     p.place([(-35.2, -11.4), (u, -v), (u, v), (-35.2, 11.2)], 60)

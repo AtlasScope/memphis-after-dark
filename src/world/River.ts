@@ -5,6 +5,7 @@ import { loadStages } from '../city/stage'
 import { lerp } from '../core/math'
 import { gunzip, loadLookup } from './loader'
 import { stack } from '../render/layers'
+import type { Ground } from './ground'
 import type { Context, Frame, System } from './World'
 
 const FOOT = 0.3048
@@ -54,6 +55,7 @@ export class River implements System {
     u.uHarbour.value.set(...data.harbour)
     u.uFlowInfo.value.z = 1
     water.tilt((e, n) => this.fallAt(e, n))
+    ctx.engine.wet = (e, n) => (ctx.world?.get<Ground>('ground')?.terrain.heightAt(e, n) ?? 0) < G.uWaterLevel.value + G.uFall.value + 0.3
     ctx.loader.add('water/lakes.bin', 5, async (r) => {
       const b = await gunzip(r)
       const [, nv, ni] = new Uint32Array(b, 0, 3) as unknown as [number, number, number]

@@ -186,10 +186,10 @@ def raster(name):
 class Raster:
     """Bilinear samples of a big raster, read in blocks as they are needed. Several bands come back as the last axis."""
 
-    def __init__(self, name, band=1, keep=24, block=512):
+    def __init__(self, name, band=1, keep=24, block=512, fix=None):
         import rasterio
 
-        self.d = rasterio.open(raster(name))
+        self.d, self.fix = rasterio.open(raster(name)), fix
         self.many = not isinstance(band, int)
         self.band, self.keep, self.n = list(band) if self.many else [band], keep, block
         self.x0, self.y1, self.r = self.d.bounds.left, self.d.bounds.top, self.d.res[0]
@@ -209,6 +209,8 @@ class Raster:
         if not self.bytes:
             a = a.astype(np.float32)
             a[a < -9000] = np.nan
+            if self.fix:
+                self.fix(a[0], self.x0 + j * n * self.r, self.y1 - i * n * self.r, self.r)
         if a.shape[1:] != (n + 1, n + 1):
             b = np.full((len(a), n + 1, n + 1), 0 if self.bytes else np.nan, a.dtype)
             b[:, :h, :w] = a

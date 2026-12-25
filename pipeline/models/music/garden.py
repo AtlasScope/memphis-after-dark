@@ -314,7 +314,7 @@ def racquetball(S):
     for u in np.linspace(0.3, 15.3, 6):
         for v in (0.12, 1.78):
             post(b, W(u, v), Z + 2.6, y - 0.2, 0.05, 6, **WHITE)
-    S.place("graceland-racquetball", "Racquetball building", "Elvis Presley had this court with a lounge built in 1975. He played the piano here on the morning of 16 August 1977.", ring, Z - 1.0, base + top)
+    S.place("graceland-racquetball", "Racquetball building", "Elvis Presley had this court with a lounge and dressing rooms built in 1975. Later it showed the awards given to him.", ring, Z - 1.0, base + top)
 
 
 def yard(S):

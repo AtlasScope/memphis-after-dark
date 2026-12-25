@@ -16,10 +16,10 @@ export interface LampKind {
   klm: [number, number]
   /** Radius of the glowing part, metres. */
   size: number
-  /** Who looks after it. Floodlights of the ballpark and the stadium burn on some evenings only. */
-  own: 'city' | 'private' | 'event' | 'stadium'
-  /** Channel of the light map: 0 street lamps, 1 white lamps of car parks and yards, 2 warm light. */
-  map: 0 | 1 | 2
+  /** Who looks after it. Floodlights of the ballpark and the stadium burn on some evenings only; the police's lamps flash. */
+  own: 'city' | 'private' | 'event' | 'stadium' | 'police'
+  /** Channel of the light map: 0 street lamps, 1 white lamps of car parks and yards. */
+  map: 0 | 1
   /** Candela per ground lumen straight down, at 65 degrees, level and upwards, for the old and the new lamp. */
   cd: [number[], number[]]
 }
@@ -30,6 +30,8 @@ export interface LightInfo {
   full: [number, number, number]
   /** Where the pool of a lamp ends, as the q of the formula in `poolOf`. */
   cut: number
+  /** Stretches of interstate whose lamps are still sodium: east and north of both ends. */
+  amber: [number, number, number, number][]
   kinds: LampKind[]
   /** Published tiles, level 6 at 2.5 m and level 4 at 10 m. */
   near: [number, number][]
@@ -50,7 +52,7 @@ export interface Lamps {
   az: Uint8Array
   /** Light as a share of the kind's, 64 = 1. */
   lum: Uint8Array
-  /** Bit 0: stands on a bridge that has its own posts. Bits 4 and 5: 0 mapped, 1 measured, 2 placed by rule. */
+  /** 1: post and light belong to a bridge, 2: on a wooden pole, 4: still sodium today, 8: post belongs to a model. 16 measured, 32 placed by rule. */
   flags: Uint8Array
   /** 0..1 per lamp: below the share given for a date the lamp is out of order. */
   luck: Float32Array
@@ -88,6 +90,58 @@ export function decodeLamps(raw: ArrayBuffer): Lamps {
   return { count, cells, e, n, y, kind: plane(6), az: plane(7), lum: plane(8), flags: plane(9), luck }
 }
 
+/** How long a kind stays when lamps are thinned out in the distance, relative to its number. */
+export const WEIGHT: Record<string, number> = { tower: 40, stadium: 40, skycop: 12, highmast: 10, billboard: 3, mast: 8, town: 5, highway: 1.7, arterial: 1.4, shoebox: 1.3, canopy: 1, cobra: 0.85, teardrop: 0.7, pendant: 0.5, acorn: 0.4, posttop: 0.4, yard: 0.7, works: 0.4, wallpack: 0.3, globe: 0.25, lantern: 0.25, path: 0.2 }
+
+/** The lamps as their sprites need them, in each cell sorted by their place in the order of thinning. */
+export interface Arranged {
+  /** The light source: east, up, south. */
+  heads: Float32Array
+  /** Kind (128 more when still sodium), direction, light and place in the order of thinning (23 steps per doubling from 1/256). */
+  bytes: Uint8Array
+  place: Float32Array
+  /** As in `Lamps`; 1 for lamps the city does not look after. */
+  luck: Float32Array
+  /** Lowest and highest corner of each cell. */
+  boxes: Float32Array
+}
+
+export function arrangeLamps(lamps: Lamps, kinds: LampKind[]): Arranged {
+  const { count, cells } = lamps
+  const out: Arranged = { heads: new Float32Array(count * 3), bytes: new Uint8Array(count * 4), place: new Float32Array(count), luck: new Float32Array(count), boxes: new Float32Array(cells.length * 6) }
+  const weight = kinds.map((k) => WEIGHT[k.name] ?? 1)
+  cells.forEach((c, cell) => {
+    // Place and number in one key, so that plain numbers can be sorted.
+    const keys = new Float64Array(c.count)
+    for (let i = 0; i < c.count; i++) {
+      const place = Math.min(Math.max(hash01(c.start + i, 5) / weight[lamps.kind[c.start + i]!]!, 1 / 256), 7.9)
+      keys[i] = Math.round(place * 1048576) * 65536 + i
+    }
+    keys.sort()
+    const low = [Infinity, Infinity, Infinity]
+    const high = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i < c.count; i++) {
+      const j = c.start + (keys[i]! % 65536)
+      const at = c.start + i
+      const place = Math.floor(keys[i]! / 65536) / 1048576
+      const k = kinds[lamps.kind[j]!]!
+      const turn = (lamps.az[j]! / 128) * Math.PI
+      const p = [lamps.e[j]! + Math.cos(turn) * k.arm, lamps.y[j]! + k.h, -(lamps.n[j]! + Math.sin(turn) * k.arm)]
+      for (let q = 0; q < 3; q++) {
+        out.heads[at * 3 + q] = p[q]!
+        low[q] = Math.min(low[q]!, p[q]!)
+        high[q] = Math.max(high[q]!, p[q]!)
+      }
+      out.place[at] = place
+      // Lamps of bridges are drawn with their bridge; only the light on the deck comes from here.
+      out.bytes.set([lamps.kind[j]! + (lamps.flags[j]! & 4 ? 128 : 0), lamps.az[j]!, lamps.flags[j]! & 1 ? 0 : lamps.lum[j]!, Math.round(23 * (Math.log2(place) + 8))], at * 4)
+      out.luck[at] = k.own === 'city' ? lamps.luck[j]! : 1
+    }
+    out.boxes.set([...low, ...high], cell * 6)
+  })
+  return out
+}
+
 /** Share of the city's own lamps that had been changed to LED. Milestones as MLGW reported them. */
 const CHANGED: [number, number][] = [
   [Date.UTC(2023, 0, 25), 0],
@@ -115,6 +169,11 @@ export function ledSharePrivate(ms: number): number {
 /** Share of city lamps that do not burn. The council heard of 5,600 dark ones in October 2026. */
 export function deadShare(ms: number): number {
   return ms > Date.UTC(2025, 5, 1) ? 0.07 : 0.02
+}
+
+/** Share of the camera boxes of the police that hang already. Memphis put them up from 2010 and counted 2,100 cameras in 2021. */
+export function cameraShare(ms: number): number {
+  return Math.min(Math.max((1970 + ms / 31556952000 - 2010) / 11, 0), 1)
 }
 
 export interface Pool {
@@ -148,7 +207,10 @@ export function luxAt(kind: LampKind, cut: number, klm: number, u: number, v: nu
   return q < cut ? ((klm * 1000) / (kind.h * kind.h)) * o.k0 * (Math.pow(1 + q, -o.p) - o.edge) : 0
 }
 
-/** Grey picture with planes stacked from top to bottom, north at the top of each. */
+/** Rows between two planes of a picture, so that WebP does not mix them where they meet. */
+export const GUARD = 16
+
+/** Grey picture with square planes stacked from top to bottom, north at the top of each. */
 export interface Planes {
   px: number
   data: Uint8Array
@@ -172,7 +234,8 @@ export interface TileRequest {
 
 export const TILE_METRES = [320, 1280, 5120] as const
 
-const LINEAR = new Float32Array(256)
+/** Share of full scale by code of a texel. */
+export const LINEAR = new Float32Array(256)
 for (let i = 0; i < 256; i++) LINEAR[i] = i <= 10 ? i / 255 / 12.92 : Math.pow((i / 255 + 0.055) / 1.055, 2.4)
 const STEPS = 8192
 const CODED = new Uint8Array(STEPS + 1)
@@ -183,8 +246,11 @@ for (let i = 0; i <= STEPS; i++) {
 
 const KERNEL = 512
 
+/** `lit`: every lamp that burns at the moment. `baked`: the state the published tiles show. `games`: floodlights only. */
+type Which = 'lit' | 'baked' | 'games'
+
 /** Adds the lamps around a tile to `out` (four numbers per texel, south row first, shares of full scale). */
-function splat(out: Float32Array, r: TileRequest, info: LightInfo, lamps: Lamps, gamesOnly = false): void {
+function splat(out: Float32Array, r: TileRequest, info: LightInfo, lamps: Lamps, which: Which = 'lit'): void {
   const size = TILE_METRES[r.level]
   const step = size / r.px
   const e0 = r.x * size
@@ -200,7 +266,8 @@ function splat(out: Float32Array, r: TileRequest, info: LightInfo, lamps: Lamps,
     if ((c.x + 1) * CELL < e0 - far || c.x * CELL > e0 + size + far || (c.y + 1) * CELL < n0 - far || c.y * CELL > n0 + size + far) continue
     for (let i = c.start; i < c.start + c.count; i++) {
       const k = info.kinds[lamps.kind[i]!]!
-      if (k.own === 'event' || k.own === 'stadium' ? !(r.game & (k.own === 'event' ? 1 : 2)) : gamesOnly || (k.own === 'city' && lamps.luck[i]! < r.dead)) continue
+      const game = k.own === 'event' ? 1 : k.own === 'stadium' ? 2 : 0
+      if (game ? which === 'baked' || !(r.game & game) : which === 'games' || (which === 'lit' && k.own === 'city' && lamps.luck[i]! < r.dead)) continue
       const o = pools[lamps.kind[i]!]!
       const angle = (lamps.az[i]! / 128) * Math.PI
       const cos = Math.cos(angle)
@@ -208,8 +275,11 @@ function splat(out: Float32Array, r: TileRequest, info: LightInfo, lamps: Lamps,
       const e = lamps.e[i]! + cos * k.arm - e0
       const n = lamps.n[i]! + sin * k.arm - n0
       if (e < -o.reach || n < -o.reach || e > size + o.reach || n > size + o.reach) continue
-      const led = k.own === 'city' ? r.led : 1
-      const gain = (((k.klm[0] + (k.klm[1] - k.klm[0]) * led) * 1000 * lamps.lum[i]!) / 64 / (k.h * k.h) / info.full[k.map]) * o.k0
+      // Lamps that stayed sodium join the warm channel once the others have changed.
+      const amber = (lamps.flags[i]! & 4) > 0
+      const channel = amber && (which === 'baked' || r.led > 0.5) ? 2 : k.map
+      const led = amber ? 0 : k.own === 'city' && which !== 'baked' ? r.led : 1
+      const gain = (((k.klm[0] + (k.klm[1] - k.klm[0]) * led) * 1000 * lamps.lum[i]!) / 64 / (k.h * k.h) / info.full[channel]) * o.k0
       const x0 = Math.max(Math.ceil((e - o.reach) / step - 0.5), 0)
       const x1 = Math.min(Math.floor((e + o.reach) / step - 0.5), r.px - 1)
       const y0 = Math.max(Math.ceil((n - o.reach) / step - 0.5), 0)
@@ -225,7 +295,7 @@ function splat(out: Float32Array, r: TileRequest, info: LightInfo, lamps: Lamps,
           const q = (u * u + w * w) * scale
           if (q >= KERNEL) continue
           const j = q | 0
-          out[(y * r.px + x) * 4 + k.map] += gain * (o.table[j]! + (o.table[j + 1]! - o.table[j]!) * (q - j))
+          out[(y * r.px + x) * 4 + channel] += gain * (o.table[j]! + (o.table[j + 1]! - o.table[j]!) * (q - j))
         }
       }
     }
@@ -235,7 +305,7 @@ function splat(out: Float32Array, r: TileRequest, info: LightInfo, lamps: Lamps,
 /** Reads a square of one plane into a channel: averaged when the source is finer, blended when it is coarser. */
 function take(out: Float32Array, channel: number, px: number, src: Planes, plane: number, west: number, south: number, span: number, light: boolean, gain = 1): void {
   const { px: w, data } = src
-  const top = plane * w * w
+  const top = plane * (w + GUARD) * w
   const read = (x: number, y: number) => {
     const c = data[top + (w - 1 - Math.min(Math.max(y, 0), w - 1)) * w + Math.min(Math.max(x, 0), w - 1)]!
     return light ? LINEAR[c]! : c / 255
@@ -292,7 +362,19 @@ export function composeTile(r: TileRequest, info: LightInfo, src: TileSources): 
     const south = part(r.y, 4)[1] * 128
     for (let k = 0; k < 3; k++) take(out, k, px, src.near, k, west, south, 128, true)
     sky(src.near, 3, west, south, 128)
-    if (r.game && src.lamps) splat(out, r, info, src.lamps, true)
+    if (src.lamps) {
+      // The picture shows every lamp in good order. What burns now is worked out as a share of that.
+      const [lit, baked] = [new Float32Array(out.length), new Float32Array(out.length)]
+      splat(lit, { ...r, game: 0 }, info, src.lamps)
+      splat(baked, r, info, src.lamps, 'baked')
+      for (let i = 0; i < out.length; i += 4) {
+        out[i] = baked[i]! > 1e-4 ? (out[i]! * lit[i]!) / baked[i]! : out[i]! + lit[i]!
+        // The warm channel also holds shopfronts, which do not depend on the lamps.
+        const lamp = Math.min(out[i + 2]!, baked[i + 2]!)
+        out[i + 2] = out[i + 2]! - lamp + (baked[i + 2]! > 1e-4 ? (lamp * lit[i + 2]!) / baked[i + 2]! : lit[i + 2]!)
+      }
+    }
+    if (r.game && src.lamps) splat(out, r, info, src.lamps, 'games')
   } else {
     if (src.lamps && r.level < 2) splat(out, r, info, src.lamps)
     if (src.city && r.level < 2) {
@@ -302,7 +384,14 @@ export function composeTile(r: TileRequest, info: LightInfo, src: TileSources): 
       const south = part(r.y, by)[1] * span
       take(out, 2, px, src.city, 0, west, south, span, true)
       sky(src.city, 1, west, south, span)
-    } else for (let i = 3; i < out.length; i += 4) out[i] = 1
+    } else {
+      // Woods and fields without a picture of their own keep the shade they have from afar, 40 m to the texel.
+      const span = TILE_METRES[r.level] / 40
+      const west = r.x * span + 512
+      const south = r.y * span + 512
+      if (src.far && west >= 0 && south >= 0 && west < 1024 && south < 1024) sky(src.far, 3, west, south, span)
+      else for (let i = 3; i < out.length; i += 4) out[i] = 1
+    }
   }
   const copies: Uint8Array[] = []
   let a = out

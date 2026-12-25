@@ -9,10 +9,10 @@ from shapely import affinity
 import arch
 import signs_east as se
 from kit import *
-from kit import BLACK, GLASS_DARK, IRON, SITE, WHITE
-from mesh_format import BRICK, CONCRETE, CORRUGATED, GLASS, LAMP, LATTICE, MATTE, METAL, MIRROR, PAINT, STONE, WAREHOUSE, WITH_LAMPS, WOOD
-from neon import FLICKER, STEADY, Sign, circle, smoothed
-from south import disc_, lantern, table
+from kit import BLACK, IRON, SITE
+from mesh_format import BRICK, CONCRETE, GLASS, LAMP, LATTICE, MATTE, METAL, PAINT, RUBBER, STONE, WAREHOUSE, WITH_LAMPS, WOOD
+from neon import Sign, flat_sign, smoothed
+from south import disc_, table
 
 CREAM, TEAL = (206, 200, 182), (40, 98, 92)
 
@@ -20,7 +20,8 @@ CREAM, TEAL = (206, 200, 182), (40, 98, 92)
 def alfreds(bl):
     """Two old houses joined: cream brick with four windows a floor on the east, grey-brown with three on the west."""
     S = SITE["alfreds"]
-    mass(bl, "alfreds", S["roof"], 13.6, CREAM, coping=(176, 170, 154), back=(150, 120, 104))
+    mass(bl, "alfreds", S["roof"], 13.6, CREAM, coping=(176, 170, 154), back=(150, 120, 104), skip={S["front"], 3})
+    painted_wall(bl)
     rooftop(bl, "alfreds", S["roof"], 71)
     fr = Front.of(bl, "alfreds")
     b, f, L = bl.m, bl.f, fr.length
@@ -64,70 +65,201 @@ def alfreds(bl):
     for x in (doors[1][0] + 0.42, doors[1][0] + 3.0):  # menu cases beside the door
         fr.box(f, x - 0.33, x + 0.33, 0.9, 2.45, -0.2, -0.08, color=(26, 26, 30), mat=PAINT)
         fr.box(f, x - 0.25, x + 0.25, 1.0, 2.35, -0.08, -0.07, color=(214, 206, 190), mat=PAINT)
-    fr.box(f, doors[1][0] + 2.3, doors[1][0] + 3.5, 0, 1.1, 0.35, 1.0, color=(150, 34, 38), mat=PAINT)
     fr.text(f, doors[1][0] + 1.75, 2.52, "197", 0.2, "bevan", out=-0.18, depth=0.02, color=(236, 220, 180), mat=PAINT)
     speaker(fr, m + 0.35, 3.9)
     for x in (4.0, m - 0.1, L - 0.8):  # floodlights over the parapet
         fr.rod(f, [(x, 13.9, -0.15), (x, 14.3, 1.1)], 0.02, color=BLACK, mat=PAINT)
         f.box(fr.at(x, 14.25, 1.15), (0.55, 0.1, 0.4), yaw=fr.yaw, color=(56, 58, 58), mat=PAINT)
-    se.alfreds(fr, m + 0.75)
+    se.alfreds(fr)
     se.window_neon(fr, "alfreds_beer", club, 1.6, 1.55, [("box", -0.34, -0.05, 0.34, 0.75, "red"), ("script", "Cold", 0, 0.42, 0.2, "yellowtail", "white"), ("script", "Beer", 0, 0.1, 0.22, "yellowtail", "blue")], -0.25)
     se.window_neon(fr, "alfreds_live", club, m + 5.1, 1.6, [("script", "Live Music", 0, 0.42, 0.18, "yellowtail", "red"), ("script", "Tonight", 0, 0.1, 0.2, "yellowtail", "sky"), ("oval", 0, 0.32, 0.62, 0.42, "gold")], -0.23)
-    bl.place("alfreds", "Alfred's on Beale", "Restaurant and dance floor at 197 Beale since 1986, in two joined brick houses of the 19th century.", top=13.6)
+    bl.place("alfreds", "Alfred's on Beale", "Restaurant and dance floor at 197 Beale behind two joined brick fronts of the 19th century; the house behind the fronts is newer.", top=13.6)
+
+
+def painted_wall(bl):
+    """The long side of Alfred's over its terrace: arched windows, an old painted advertisement, coloured floodlights."""
+    S = SITE["alfreds"]
+    w = Front.of(bl, "alfreds", 3)
+    b, f = bl.m, bl.f
+    white, pale = (222, 218, 206), (198, 190, 170)
+    kw = {"rise": 0.26, "frame": (214, 210, 200), "sill": 0.07, "trim": white, "hood": "seg"}
+    xs = [5.95 + 2.88 * k for k in range(7)]
+    up = row(w, xs, 5.3, 1.05, 2.2, **kw) + row(w, xs, 9.0, 1.05, 2.2, **kw)
+    w.weather(13.6, up, CREAM, 0.6)
+    w.wall(-SUNK, 13.6, up, 0.2, color=CREAM, mat=BRICK)
+    for x in (*xs, 3.0):
+        w.sheet(f, rect(x - 0.42, 11.86, x + 0.42, 12.12), 0.012, color=(74, 70, 62), mat=LATTICE)
+    w.band(12.45, 0.08, 0.05, color=pale, mat=STONE)
+    w.dentils(12.62, 0.13, 0.09, 0.11, 0.24, color=pale, mat=BRICK)
+    w.moulding(b, [(0, 0), (0.12, 0.02), (0.14, 0.12), (0.3, 0.2), (0.3, 0.32), (0, 0.36)], 12.78, color=pale, mat=STONE)
+    # The painted sign of a drinks company, in plain letters: its field and its words, not its artwork
+    x0, x1, y0, y1 = 0.75, 4.55, 5.35, 12.3
+    orange, chalk = (208, 88, 44), (232, 222, 206)
+    w.sheet(f, rect(x0, y0, x1, y1), 0.006, color=chalk, mat=BRICK)
+    w.sheet(f, rect(x0 + 0.08, y0 + 0.08, x1 - 0.08, y1 - 0.08), 0.010, color=orange, mat=BRICK)
+    m = (x0 + x1) / 2
+    for words, y, cap, wide in (("Have a", 11.25, 0.5, 2.3), ("Coke", 10.15, 0.78, 2.7), ("DRINK", 6.72, 0.2, 0.75)):
+        t, n = text_shape(words, "alfa-slab-one", cap)
+        w.sheet(f, shapely.union_all([affinity.translate(affinity.scale(g, wide / n, 1.0, origin=(0, 0)), m, y) for g in t]), 0.014, color=chalk, mat=BRICK)
+    t, n = text_shape("Coca-Cola", "yellowtail", 0.62)
+    w.sheet(f, shapely.union_all([affinity.translate(affinity.scale(g, 3.1 / n, 1.0, origin=(0, 0)), m, 5.82) for g in t]), 0.014, color=chalk, mat=BRICK)
+    bottle = [(-0.24, 0.0), (0.24, 0.0), (0.27, 0.35), (0.22, 0.8), (0.27, 1.25), (0.13, 1.75), (0.1, 2.1), (-0.1, 2.1), (-0.13, 1.75), (-0.27, 1.25), (-0.22, 0.8), (-0.27, 0.35)]
+    glass = affinity.translate(affinity.rotate(shapely.Polygon(bottle).buffer(0.05), -24, origin=(0, 1)), m + 0.1, 7.45)
+    w.sheet(f, glass, 0.014, color=(206, 216, 200), mat=BRICK)
+    w.sheet(f, glass.buffer(-0.07).intersection(rect(x0, y0, x1, 9.2)), 0.018, color=(96, 44, 30), mat=BRICK)
+    # Lamps on the deck wash the wall in party colours; each stands for its beam, so its light sits along the way up
+    g = Sign("alfreds_wash", "alfreds", "dusk")
+    up_, wall = np.array([0.0, 1.0, 0.0]), -w.face
+    for s, gas in ((2.6, "amber"), (7.4, "magenta"), (11.7, "pink"), (16.0, "amber"), (20.3, "magenta"), (24.0, "pink")):
+        for h, lm in ((5.2, 420), (7.0, 720), (9.0, 560), (11.0, 320)):
+            g.lamp(w.world(s, h, 1.25), lm, gas, wall + up_ * 0.25)
+        c = w.at(s, 4.25, 0.9)
+        f.box(c, (0.34, 0.16, 0.26), yaw=w.yaw, color=(30, 30, 32), mat=PAINT)
+        f.box(c + [0, 0.085, 0], (0.28, 0.012, 0.2), yaw=w.yaw, color=(255, 150, 160), mat=LAMP, light=1.6, prog=WITH_LAMPS)
+    g.floor = S["pavement"] + 4.0
 
 
 def alfreds_patio(bl):
-    """A walled yard with a deck on top, next to the traffic lights of B.B. King Boulevard."""
+    """A yard behind stuccoed arches with a deck on top, next to the traffic lights of B.B. King Boulevard."""
     S = SITE["alfreds_patio"]
-    y = S["pavement"]
+    y, deck = S["pavement"], 4.05
     bl.ground(y)
-    fr = Front.of(bl, "alfreds_patio")
-    b, f, L = bl.m, bl.f, fr.length
-    stucco, red = (150, 146, 134), (140, 40, 40)
-    ring = np.array(S["ring"])
-    p = arch.ccw(bl.rel(ring))
-    # Deck on posts behind the front wall
-    b.prism(shapely.Polygon(arch.grow(p, -0.1)), y + 3.25, y + 3.45, color=(120, 96, 72), mat=WOOD, bottom=True)
-    n = max(3, int(L / 2.3))
-    w = L / n
-    holes = [arched(w * (k + 0.5), w - 0.75, 0.0 if k == 1 else 0.95, 2.75, 0.62, 12) for k in range(n)]
-    fr.wall(-SUNK, 4.35, holes, 0.32, color=stucco, mat=MATTE)
-    fr.band(2.95, 0.14, 0.05, color=red, mat=PAINT)
-    fr.box(b, 0, L, 4.35, 4.45, -0.32, 0.06, color=red, mat=PAINT, skip=())
-    for k, h in enumerate(holes):
-        x0, y0, x1, y1 = h.bounds
-        arch.railing(f, [(*fr.plan(x0, -0.16), y + y0), (*fr.plan(x1, -0.16), y + y0)], h=1.5 if k == 1 else 1.2, color=BLACK, step=0.12)
-        Rooms.add(fr, x0, x1, y0, 2.2, -1.9, "alfreds", "bar", open_=1.0)
-        fr.sheet(b, rect(x0 - 0.3, 0.0, x1 + 0.3, 2.9), -2.0, color=(30, 26, 24), mat=MATTE)
-    awning(fr, w * 2.05, L - 0.2, 3.1, out=1.0, drop=0.55, colors=((38, 92, 66),), stripe=2.0, valance=0.28, scallop=False)
-    fr.part(0, L, 1.0).text(f, w * 1.0 + L / 2 - 0.1, 2.32, "DRINKS ON THE GO", 0.15, "archivo-black", out=0.006, depth=0.004, color=(232, 230, 220), mat=PAINT)
-    # Sides, rail round the deck, posts for the strings and three sails
-    for k in range(len(p)):
-        if k == S["front"]:
-            continue
-        q0, q1 = p[k], p[(k + 1) % len(p)]
-        b.wall((q0[0], -q0[1]), (q1[0], -q1[1]), y - SUNK, y + 3.45, color=(134, 74, 60), mat=BRICK)
-    rail = [(*q, y + 3.45) for q in arch.grow(p, -0.2)]
-    arch.railing(f, rail + rail[:1], h=1.1, color=BLACK, step=0.13)
-    c = ring.mean(0)
-    tall = [ring[k] + (c - ring[k]) * 0.1 for k in range(4)]
-    for q in tall:
-        e, n_ = bl.rel([q])[0]
-        b.tube([(e, y + 3.4, -n_), (e, y + 6.6, -n_)], 0.05, sides=6, color=(60, 62, 64), mat=METAL)
-    for i, (h0, h1, h2) in enumerate(((6.5, 5.9, 6.1), (6.0, 6.5, 5.9))):
-        q = [bl.rel([tall[j]])[0] for j in ((0, 1, 2) if i == 0 else (0, 2, 3))]
-        v = [(a[0], y + h, -a[1]) for a, h in zip(q, (h0, h1, h2))]
-        b.flat(v, [(0, 1, 2), (2, 1, 0)], color=(224, 222, 214))
-    g = Sign("alfreds_strings", "alfreds")
-    for i, j in ((0, 2), (1, 3), (0, 1), (2, 3), (0, 3)):
-        q0, q1 = tall[i], tall[j]
-        d = float(np.hypot(*(q1 - q0)))
-        for t in np.linspace(0.04, 0.96, max(4, int(d / 0.75))):
-            q = q0 + (q1 - q0) * t
-            g.tube([(q[0], y + 6.3 - 0.85 * 4 * t * (1 - t) * 0.6, -q[1])], "bulb", 0.03)
-    g.floor = y + 3.45
-    se.window_neon(fr, "alfreds_patio", "alfreds", w * 0.55 + 0.4, 3.45, [("outline", "PATIO BAR", 0, 0.1, 0.42, "archivo-black", "ice")], 0.08)
-    bl.place("alfreds_patio", "Alfred's patio", "Walled yard with a deck and an outdoor bar at the corner of B.B. King Boulevard.", top=4.6)
+    b, f = bl.m, bl.f
+    stucco, red, black = (142, 136, 122), (146, 44, 44), (28, 28, 30)
+    p = arch.ccw(bl.rel(S["ring"]))
+    b.prism(shapely.Polygon(arch.grow(p, -0.1)), y + deck - 0.22, y + deck, color=(112, 92, 72), mat=WOOD, bottom=True)
+    beale, side, back = (Front.of(bl, "alfreds_patio", k) for k in (2, 3, 0))
+    arches = {
+        id(beale): [(0.35, 3.45, "gate"), (4.0, beale.length - 0.75, "bar")],
+        id(side): [(0.75 + 4.82 * k, 4.95 + 4.82 * k, "gate" if k == 3 else "bar") for k in range(5)],
+        id(back): [],
+    }
+    for fr in (beale, side, back):
+        L = fr.length
+        holes = [arched((s0 + s1) / 2, s1 - s0, 0.0 if kind == "gate" else 1.0, 2.95, 0.6, 14) for s0, s1, kind in arches[id(fr)]]
+        fr.wall(-SUNK, deck + 0.1, holes, 0.32, color=stucco, mat=MATTE)
+        fr.box(b, 0, L, deck + 0.02, deck + 0.16, -0.32, 0.07, color=red, mat=PAINT, skip=())
+        solid = rect(0, 0, L, 3.6).difference(shapely.union_all(holes)) if holes else rect(0, 0, L, 3.6)
+        trim = [h.buffer(0.13, join_style="mitre").intersection(rect(0, 2.35, L, 4)) for h in holes] + [rect(0, 2.28, L, 2.41), rect(0, 0.94, L, 1.07)]
+        fr.sheet(f, shapely.union_all(trim).intersection(solid), 0.035, thick=0.035, color=red, mat=PAINT)
+        for (s0, s1, kind), h in zip(arches[id(fr)], holes):
+            if kind == "gate":
+                arch.railing(f, [(*fr.plan(s0, -0.16), y), (*fr.plan(s1, -0.16), y)], h=1.6, color=BLACK, step=0.12)
+            else:
+                fr.box(b, s0, s1, 0.96, 1.02, -0.4, 0.1, color=(96, 70, 50), mat=WOOD)
+            Rooms.add(fr, s0, s1, 0.0 if kind == "gate" else 1.02, 2.95, -0.34, "alfreds", "bar", open_=1.0)
+            fr.sheet(b, rect(s0 - 0.2, 0.0, s1 + 0.2, 3.1), -0.42, color=(22, 20, 18), mat=MATTE)
+    # Front on Beale: the awning of the street counter, a cash machine, neon in the gate, blue letters on the rail
+    B = beale.length
+    awning(beale, 3.8, B - 0.1, 3.45, out=1.05, drop=0.6, colors=((26, 84, 68),), stripe=2.0, valance=0.32, scallop=False)
+    beale.part(0, B, 1.05).text(f, (3.8 + B) / 2, 2.62, "Drinks On The Go", 0.17, "libre-franklin", weight=700, out=0.006, depth=0.004, color=(236, 234, 226), mat=PAINT)
+    beale.box(b, B - 0.62, B - 0.08, 0.35, 1.75, 0, 0.24, color=(150, 156, 160), mat=PAINT)
+    beale.box(f, B - 0.52, B - 0.18, 1.2, 1.5, 0.24, 0.245, color=(120, 170, 230), mat=LAMP, light=0.12, prog=WITH_LAMPS)
+    se.window_neon(beale, "alfreds_cover", "alfreds", 1.9, 1.9, [("outline", "NO", 0, 0.24, 0.2, "league-gothic", "green"), ("outline", "COVER", 0, -0.06, 0.24, "league-gothic", "red")], -0.05)
+    g = Sign("alfreds_patio", "alfreds")
+    F = flat_sign(g, beale, 0.3, deck - 0.32, 3.35, 0.66, out=0.15, thick=0.05, color=(74, 104, 128), edge=(196, 200, 204))
+    F.paint(shapely.box(0, 0, 3.35, 0.66).difference(shapely.box(0.03, 0.03, 3.32, 0.63)), (206, 210, 212), 0.004, fine=True)
+    t = F.text("PATIO BAR", 1.675, 0.14, 0.38, "jost", (96, 150, 190), width=2.95)
+    F.outline(t, "sky", inset=0.012)
+    # The deck: rail, globe lamps, poles with strings of bulbs, a sail, two tents and a thatched bar
+    top = Front(bl, S["ring"][3], S["ring"][0], y + deck)
+    T = top.length
+    inner = [np.asarray(q) for q in (beale.plan(0.05, -0.16), beale.plan(B - 0.16, -0.16), side.plan(T - 0.1, -0.16), back.plan(back.length - 0.1, -0.16))]
+    arch.railing(f, [(*q, y + deck + 0.12) for q in inner], h=1.0, color=black, step=0.13)
+    party = Sign("alfreds_globes", "alfreds", "dusk")
+    globes = [beale.plan(0.35, -0.2), beale.plan(B - 0.2, -0.2), *[side.plan(s, -0.2) for s in (6.2, 12.4, 18.6, T - 0.3)]]
+    for q in globes:
+        c = np.array([q[0], y + deck + 0.1, -q[1]])
+        f.lathe([(0.07, 0.0), (0.045, 0.1), (0.04, 1.5), (0.09, 1.56), (0.09, 1.66)], center=c, sides=8, color=black, mat=PAINT)
+        f.lathe([(0.08, 1.66), (0.16, 1.76), (0.18, 1.9), (0.13, 2.06), (0.05, 2.14)], center=c, sides=10, color=(226, 206, 255), mat=LAMP, light=0.9, prog=WITH_LAMPS)
+        f.lathe([(0.06, 2.13), (0.03, 2.2), (0.0, 2.28)], center=c, sides=6, color=black, mat=PAINT)
+        party.lamp(c + [bl.origin[0], 1.9, -bl.origin[1]], 700, "violet")
+    party.floor = y + deck
+    strings = Sign("alfreds_strings", "alfreds", "dusk")
+    house = Front.of(bl, "alfreds", 3)
+    poles = [1.2, 7.6, 14.0, 20.4]
+    hooks = [2.0, 8.2, 14.8, 21.2]
+    for k, s in enumerate(poles):
+        q = top.at(s, 0.1, -0.35)
+        b.tube([q, q + [0, 3.3, 0]], 0.04, sides=6, color=black, mat=PAINT)
+        ends = [house.at(hooks[k], 7.7, 0.05)] + ([house.at(hooks[k + 1], 7.7, 0.05), top.at(poles[k + 1], 3.35, -0.35)] if k + 1 < len(poles) else [])
+        for e in ends:
+            a = q + [0, 3.25, 0]
+            d = float(np.linalg.norm(e - a))
+            u = np.linspace(0, 1, 9)[:, None]
+            line = a + (e - a) * u - np.array([0, 0.045 * d, 0]) * 4 * u * (1 - u)
+            f.tube(line, 0.006, sides=3, caps=False, color=black, mat=RUBBER)
+            for v in along_(line, 0.62):
+                strings.tube([v + [bl.origin[0], -0.06, -bl.origin[1]]], "bulb", 0.028)
+    strings.floor = y + deck
+    cloth = (226, 225, 220)
+    v = [top.at(0.3, 2.9, -0.5), top.at(6.2, 2.3, -0.6), house.at(3.4, 7.3, 0.1)]
+    b.flat(v, [(0, 1, 2), (2, 1, 0)], color=cloth)
+    for s, out, w in ((9.4, -2.15, 3.3), (17.2, -1.95, 3.1)):
+        tent(b, f, top, s, out, w, cloth)
+    tiki(bl, top, house, 11.2)
+    for s, o in ((1.6, -1.3), (3.6, -2.6), (4.9, -1.2), (6.9, -3.2), (9.0, -1.4), (10.4, -2.6), (13.6, -1.2), (16.4, -1.3), (18.2, -2.4), (21.0, -1.3), (22.9, -2.2)):
+        table(f, top, s, o, (44, 44, 46))
+    bl.place("alfreds_patio", "Alfred's patio", "Yard behind stuccoed arches with a deck and an outdoor bar at the corner of B.B. King Boulevard.", top=4.6)
+
+
+def along_(line, step):
+    """Evenly spaced points on a line in space."""
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+    n = max(2, int(d[-1] / step))
+    s = (np.arange(n) + 0.5) / n * d[-1]
+    return np.stack([np.interp(s, d, line[:, k]) for k in range(3)], 1)
+
+
+def tent(b, f, fr, s, out, w, cloth):
+    """White pyramid tent on four legs."""
+    q = [(s - w / 2, out + w / 2), (s + w / 2, out + w / 2), (s + w / 2, out - w / 2), (s - w / 2, out - w / 2)]
+    peak = fr.at(s, 3.75, out)
+    for k in range(4):
+        (s0, o0), (s1, o1) = q[k], q[(k + 1) % 4]
+        a, c = fr.at(s0, 2.35, o0), fr.at(s1, 2.35, o1)
+        m = (a + c) / 2
+        in_ = m + (peak - m) * 0.45 - np.array([0, 0.28, 0])  # the cloth sags between the ridges
+        for t in ([a, c, in_], [a, in_, peak], [c, peak, in_]):
+            n = np.cross(t[1] - t[0], t[2] - t[0])
+            t = t if n[1] > 0 else t[::-1]
+            b.flat(t, [(0, 1, 2)], color=cloth)
+            b.flat(t[::-1], [(0, 1, 2)], color=tuple(int(v * 0.8) for v in cloth), ao=0.6)
+        drop = np.array([0, 0.3, 0])
+        b.flat([a - drop, c - drop, c, a], [(0, 1, 2, 3), (3, 2, 1, 0)], color=cloth)
+        fr.rod(f, [(s0, 0.0, o0), (s0, 2.35, o0)], 0.03, color=(214, 214, 210), mat=PAINT)
+
+
+def tiki(bl, fr, house, s):
+    """Straw-roofed bar against the wall, with two small neons."""
+    b, f = bl.m, bl.f
+    bar = Front(bl, house.plan(s - 2.1, 1.7) + bl.origin, house.plan(s + 2.1, 1.7) + bl.origin, fr.y)
+    L, straw, bamboo = bar.length, (138, 116, 80), (150, 118, 72)
+    bar.box(b, 0, L, 0, 1.02, -0.25, 0, color=bamboo, mat=WOOD, skip=())
+    bar.box(b, -0.1, L + 0.1, 1.02, 1.08, -0.45, 0.2, color=(92, 60, 38), mat=WOOD, skip=())
+    for x in np.arange(0.06, L, 0.12):
+        bar.rod(f, [(x, 0.02, 0.02), (x, 1.0, 0.02)], 0.035, sides=5, color=bamboo, mat=WOOD)
+    for x in (0.0, L):
+        bar.rod(b, [(x, 0, 0), (x, 2.45, 0)], 0.055, sides=6, color=(112, 84, 54), mat=WOOD)
+    e = 0.55
+    low = [bar.at(-e, 2.2, e), bar.at(L + e, 2.2, e), bar.at(L + e, 2.2, -1.65), bar.at(-e, 2.2, -1.65)]
+    ridge = [bar.at(0.9, 3.25, -0.6), bar.at(L - 0.9, 3.25, -0.6)]
+    for t in ([low[0], low[1], ridge[1], ridge[0]], [low[1], low[2], ridge[1]], [low[2], low[3], ridge[0], ridge[1]], [low[3], low[0], ridge[0]]):
+        n = np.cross(t[1] - t[0], t[2] - t[0])
+        t = t if n[1] > 0 else t[::-1]
+        b.flat(t, [tuple(range(len(t)))], color=straw, mat=WOOD)
+        b.flat(t[::-1], [tuple(range(len(t)))], color=(74, 60, 42), ao=0.5)
+    rng = np.random.default_rng(5)
+    for x in np.arange(-e, L + e, 0.09):  # ragged edge
+        d = rng.uniform(0.12, 0.34)
+        bar.sheet(f, shapely.Polygon([(x, 2.24), (x + 0.1, 2.24), (x + 0.07, 2.2 - d), (x + 0.03, 2.2 - d * 0.9)]), e + 0.01, both=True, color=tuple(int(v * rng.uniform(0.7, 1.1)) for v in straw))
+    palm = [("line", [(0.0, -0.3), (0.05, 0.0), (0.02, 0.26)], "amber")]
+    for a in (200, 160, 110, 65, 20, -20):
+        r = np.radians(a)
+        tip = (0.02 + 0.3 * np.cos(r), 0.26 + 0.22 * np.sin(r))
+        palm.append(("line", smoothed([(0.02, 0.26), (0.02 + 0.2 * np.cos(r), 0.32 + 0.2 * np.sin(r)), tip], 2).tolist(), "green"))
+    se.window_neon(bar, "alfreds_palm", "alfreds", L * 0.62, 1.62, palm, -0.5, "dusk")
+    se.window_neon(bar, "alfreds_open", "alfreds", L * 0.28, 1.6, [("box", -0.24, -0.2, 0.24, 0.24, "pink"), ("outline", "BAR", 0, -0.08, 0.2, "league-gothic", "violet")], -0.5, "dusk")
 
 
 def n203(bl):
@@ -135,7 +267,7 @@ def n203(bl):
     wall = (152, 78, 60)
     mass(bl, "n203", S["roof"], 12.65, wall, coping=(120, 70, 58), skip={0, 4}, back=(150, 96, 80))
     rooftop(bl, "n203", S["roof"], 73, 0.8)
-    b, f = bl.m, bl.f
+    b = bl.m
     fr = Front.of(bl, "n203")
     side = Front.of(bl, "n203", 4)
     for g in (fr, side):
@@ -150,7 +282,7 @@ def n203(bl):
         g.box(b, 0, L, 12.5, 12.72, 0, 0.08, color=(128, 72, 58), mat=METAL)
         shopfront(g, 0.4, L - 0.4, 3.0, [("O", 1.0)], "dyers", "bar", (60, 56, 52), panel=(96, 98, 94), glass=(1.05, 2.8), transom=False, recess=0.1)
         # Black awning over the first floor
-        awning(g, 0.05, L - 0.05, 7.95, out=1.7, drop=0.95, colors=((34, 34, 38),), stripe=2.0, valance=0.36, scallop=False)
+        awning(g, 0.05, L - 0.05, 7.95, out=1.35, drop=0.85, colors=((34, 34, 38),), stripe=2.0, valance=0.36, scallop=False)
     bl.place("n203", "203 Beale", "Narrow stuccoed front with window slits, between Alfred's and Dyer's.", top=12.65)
 
 
@@ -201,7 +333,7 @@ def dyers(bl):
     se.dyers(fr)
     x = xs[0] + 0.1
     se.window_neon(fr, "dyers_round", "dyers", x + 0.2, 1.75, [("oval", 0, 0, 0.42, 0.42, "white"), ("oval", 0, 0, 0.37, 0.37, "red"), ("script", "Dyer's", 0, -0.09, 0.24, "yellowtail", "white"), ("script", "BURGERS", 0, -0.27, 0.08, "league-gothic", "red")], -0.24)
-    bl.place("dyers", "Dyer's Burgers", "Fries its burgers in grease that is strained and kept since 1912; at 205 Beale since the 1990s.", top=12.5)
+    bl.place("dyers", "Dyer's Burgers", "Fries its burgers in grease that, the house says, has been strained and kept since Doc Dyer opened a cafe on North Cleveland Street in 1912.", top=12.5)
 
 
 CREST = shapely.union_all([rect(-0.72, 0.0, 0.72, 0.11), rect(-0.66, 0.11, 0.66, 0.19), shapely.Polygon([(-0.5, 0.19), (0.5, 0.19), (0.36, 0.3), (0.2, 0.34), (0.1, 0.52), (-0.1, 0.52), (-0.2, 0.34), (-0.36, 0.3)])])
@@ -284,45 +416,48 @@ def wet_willies(bl):
             g.rod(f, [(x, 12.6, -0.15), (x, 12.95, 1.0)], 0.02, color=BLACK, mat=PAINT)
             f.box(g.at(x, 12.9, 1.05), (0.55, 0.1, 0.4), yaw=g.yaw, color=(56, 58, 58), mat=PAINT)
     speaker(fr, 0.5, 5.2, 0.5, 0.95)
-    se.wet_willies(east, E - 0.35)
+    se.wet_willies(east)
     for x, key in ((3.0, "ww_a"), (L - 1.4, "ww_b")):
         se.window_neon(fr, key, club, x, 1.75, [("outline", "WET", 0, 0.3, 0.26, "limelight", "red"), ("outline", "WILLIE'S", 0, 0.0, 0.24, "limelight", "red")], -0.22)
-    bl.place("wet_willies", "Wet Willie's", "Frozen-drink bar at the corner of Rufus Thomas Boulevard, over one of the best kept cast-iron fronts of the street.", top=12.6)
+    bl.place("wet_willies", "Wet Willie's", "Frozen-drink bar at the corner of Rufus Thomas Boulevard, behind one of the best kept cast-iron fronts of the street.", top=12.6)
 
 
 def tin_roof(bl):
     S = SITE["tin_roof"]
     wall, red, stone = (110, 74, 62), (84, 34, 34), (150, 140, 126)
-    mass(bl, "tin_roof", S["roof"], 8.9, wall, coping=(120, 100, 90), back=(132, 92, 76), skip={0, 9, 8})
+    top = 9.9
+    mass(bl, "tin_roof", S["roof"], top, wall, coping=(120, 100, 90), back=(132, 92, 76), skip={0, 9, 8})
     rooftop(bl, "tin_roof", S["roof"], 76, 1.6)
     fr, side = Front.of(bl, "tin_roof"), Front.of(bl, "tin_roof", 9)
     b, f, L = bl.m, bl.f, fr.length
     xs = 1.5 + (L - 3.0) / 4 * np.arange(5)
     up = row(fr, xs, 4.75, 1.95, 2.35, pair=2, frame=red, sill=0.08, trim=stone, hood="flat")
     spans = [(0.45, L / 3 - 0.2), (L / 3 + 0.2, L * 2 / 3 - 0.2), (L * 2 / 3 + 0.2, L - 0.45)]
-    fr.shops(8.9, up, spans, 3.45, wall)
+    fr.shops(top, up, spans, 3.45, wall)
     club, dark = "tin-roof", (58, 30, 30)
     shopfront(fr, *spans[0], 3.45, [("O", 1.0), ("O", 1.0)], club, "stage", dark, glass=(1.05, 2.75), transom=True, recess=0.25)
     shopfront(fr, *spans[1], 3.45, [("W", 0.9), ("DD", 1.8), ("W", 0.9)], club, "bar", dark, glass=(0.7, 2.75), transom=True, recess=0.25)
     shopfront(fr, *spans[2], 3.45, [("O", 1.0), ("O", 1.0)], club, "bar", dark, glass=(1.05, 2.75), transom=True, recess=0.25)
     fr.band(4.05, 0.18, 0.09, color=stone, mat=STONE)
-    for k in range(3):
-        fr.band(8.0 + 0.24 * k, 0.12, 0.05 + 0.05 * k, color=wall, mat=BRICK)
-    fr.dentils(7.8, 0.16, 0.08, 0.12, 0.36, color=wall, mat=BRICK)
+    # A deep cornice runs round the corner
+    for g in (fr, Front.of(bl, "tin_roof", 1), Front.of(bl, "tin_roof", 2)):
+        g.moulding(b, [(0, 0), (0.1, 0.04), (0.14, 0.24), (0.34, 0.34), (0.62, 0.42), (0.7, 0.5), (0.7, 0.72), (0, 0.8)], 8.95, color=(96, 54, 50), mat=PAINT)
+        g.dentils(8.98, 0.22, 0.22, 0.12, 0.36, color=(96, 54, 50), mat=PAINT)
+        g.band(8.2, 0.12, 0.05, color=wall, mat=BRICK)
     for s in (0.22, L / 3, L * 2 / 3, L - 0.22):
         fr.box(b, s - 0.22, s + 0.22, -1.0, 7.9, 0, 0.07, color=wall, mat=BRICK)
     # Counters with stools under the open windows
     for s0, s1 in (spans[0], spans[2]):
         for x in np.linspace(s0 + 0.5, s1 - 0.5, 5):
             f.lathe([(0.17, 0), (0.03, 0.03), (0.03, 0.68), (0.17, 0.7), (0.17, 0.76), (0, 0.76)], center=fr.at(x, 0, 0.42), sides=8, color=(150, 152, 154), mat=METAL)
-    side.wall(-SUNK, 8.9, [], 0.2, color=wall, mat=BRICK)
+    side.wall(-SUNK, top, [], 0.2, color=wall, mat=BRICK)
     short = Front.of(bl, "tin_roof", 8)
-    short.wall(-SUNK, 8.9, [], 0.2, color=wall, mat=BRICK)
+    short.wall(-SUNK, top, [], 0.2, color=wall, mat=BRICK)
     for x in (2.6, L - 2.6):
         speaker(fr, x, 4.3)
     se.tin_roof(fr)
     se.window_neon(fr, "tin_open", club, L * 0.5 - 1.75, 1.6, [("outline", "OPEN", 0, 0.0, 0.2, "archivo-black", "red"), ("oval", 0, 0.1, 0.5, 0.25, "blue")], -0.29)
-    bl.place("tin_roof", "Tin Roof", "Live-music bar of a chain from Nashville, at 315 Beale since 2015.", top=8.9)
+    bl.place("tin_roof", "Tin Roof", "Live-music bar of a chain from Nashville at 315 Beale, with a guitar neck for a sign.", top=9.9)
 
 
 def tin_roof_yard(bl):
@@ -353,6 +488,7 @@ def tin_roof_yard(bl):
             mid = np.array([(root[0] * 0.45 + tip[0] * 0.55), (root[1] * 0.45 + tip[1] * 0.55)])
             leaf = shapely.Polygon([root, tuple(mid + d), tip, tuple(mid - d)]).buffer(0)
             fr.sheet(f, leaf.intersection(niche), -0.235, color=((232, 196, 96), (226, 226, 230), (120, 180, 214))[k % 3], mat=PAINT)
+    fr.text(f, m, 0.62, "MEMPHIS", 0.44, "anton", out=-0.235, depth=0.01, color=(214, 212, 204), mat=PAINT)
     # The tent
     p = arch.grow(arch.ccw(bl.rel(S["ring"])), -0.9)
     c = p.mean(0)
@@ -403,7 +539,7 @@ def peoples(bl):
     se.peoples(fr)
     se.window_neon(fr, "peoples_pool", club, 1.9, 1.6, [("outline", "POOL", 0, 0.16, 0.26, "archivo-black", "aqua"), ("line", [(-0.5, 0.05), (0.5, 0.05)], "red")], -0.22)
     se.window_neon(fr, "peoples_beer", club, L - 1.5, 1.6, [("script", "Beer", 0, 0.1, 0.32, "yellowtail", "gold"), ("oval", 0, 0.22, 0.5, 0.36, "red")], -0.22)
-    bl.place("peoples", "People's on Beale", "Pool tables and a stage in a brick house of about 1910 at 323 Beale, named after a billiard hall that stood here before.", top=top)
+    bl.place("peoples", "People's on Beale", "Pool tables and a stage at 323 Beale, named after an older billiard hall of the street. The house went up when the street was rebuilt in the 1980s.", top=top)
 
 
 def old_daisy(bl):
@@ -495,7 +631,7 @@ def old_daisy(bl):
     b.flat([fr.at(m - r, 2.45, back), fr.at(m + r, 2.45, back), fr.at(m + r, 2.45, -0.4), fr.at(m - r, 2.45, -0.4)], [(0, 1, 2, 3)], color=(214, 200, 168), ao=0.8)
     b.flat([fr.at(m - r, 0.02, 0.0), fr.at(m + r, 0.02, 0.0), fr.at(m + r, 0.06, back), fr.at(m - r, 0.06, back)], [(0, 1, 2, 3)], color=(150, 144, 132), mat=CONCRETE)
     for d in (-1, 1):
-        p0, p1 = fr.plan(m + d * r, -0.1), fr.plan(m + d * 1.15, back)
+        p0, p1 = fr.plan(m + d * r, -0.1) + bl.origin, fr.plan(m + d * 1.15, back) + bl.origin
         w = Front(bl, p0 if d < 0 else p1, p1 if d < 0 else p0, y)
         W = w.length
         dx = W * (0.62 if d < 0 else 0.38)
@@ -514,7 +650,7 @@ def old_daisy(bl):
     h = hexa(0.63)
     for k in range(6):
         u, v = h[k], h[(k + 1) % 6]
-        w = Front(bl, u, v, y) if shapely.LinearRing(h).is_ccw else Front(bl, v, u, y)
+        w = Front(bl, *((u, v) if shapely.LinearRing(h).is_ccw else (v, u)) + np.array([bl.origin] * 2), y)
         w.box(f, 0.09, w.length - 0.09, 0.16, 0.86, 0, 0.012, color=(222, 212, 186), mat=PAINT)
         w.box(f, -0.03, 0.03, 1.0, 2.0, -0.05, 0.02, color=(170, 130, 70), mat=METAL)
     fr.text(f, m, 2.12, "329", 0.2, "cinzel", out=-1.35 + 0.72, depth=0.02, color=(226, 200, 130), mat=PAINT)
@@ -531,7 +667,7 @@ def old_daisy(bl):
         g_.tube([fr.world(*q, 0.09)], "bulb", 0.05)
         f.lathe([(0.1, 0.0), (0.07, 0.03), (0.0, 0.03)], center=fr.at(q[0], q[1], 0.02), sides=8, color=(196, 160, 96), mat=METAL)
     g_.lamp(fr.world(m, 4.0, -0.9), 700, "bulb")
-    bl.place("old_daisy", "Historic Daisy Theatre", "Built in 1917 as a film and vaudeville house for Black Memphians; the half dome over the entrance is a rare survivor of the nickelodeon years.", top=8.9)
+    bl.place("old_daisy", "Historic Daisy Theatre", "Film and vaudeville house for Black Memphians, built in about 1917, with a half dome over its entrance. Closed since a fire in June 2025; its repair was approved in July 2026.", top=8.9)
 
 
 def LIT_wall(fr, holes, color, y0, y1, brick=False):
@@ -597,7 +733,7 @@ def withers(bl):
     a, c = spans[1][1:]
     se.window_neon(fr, "eel_window", "eel-etc", (a + c) / 2, 1.55, [("script", "eel", -0.1, 0.45, 0.42, "sacramento", "ice"), ("script", "etc", 0.1, 0.0, 0.42, "sacramento", "ice")], -0.33)
     se.withers(fr)
-    bl.place("withers", "Withers Collection Museum", "Studio house of the photographer Ernest C. Withers, who recorded the civil rights years; his archive has been shown here since 2011.", top=5.35)
+    bl.place("withers", "Withers Collection Museum", "Last studio of the photographer Ernest C. Withers, who recorded the civil rights years; his archive has been shown here since 2011.", top=5.35)
     bl.place("eel", "Eel Etc. Fashions", "Eel-skin leather and clothes at 333 Beale, a family shop since 1983.", ring=[fr.plan(0, 0.2), fr.plan(7.2, 0.2), fr.plan(7.2, -8), fr.plan(0, -8)], top=5.3)
 
 
@@ -644,7 +780,7 @@ def low_row(bl):
             fr.box(b, L / 2 - 1.4, L / 2 + 1.4, top, top + 0.45, -0.3, 0.05, color=wall, mat=BRICK, skip=())
             fr.box(b, L / 2 - 1.5, L / 2 + 1.5, top + 0.45, top + 0.55, -0.34, 0.1, color=stone, mat=STONE, skip=())
         awning(fr, 0.3, L - 0.3, 3.75, out=1.2, drop=0.85, colors=(green,), stripe=2.0, valance=0.26, scallop=False)
-        bl.place(key, "341 Beale" if key == "n341" else "345 Beale", "Brick shop of the early 20th century; a brewery's tap room was the last tenant.", top=top)
+        bl.place(key, "341 Beale" if key == "n341" else "345 Beale", "Brick shop from the rebuilding of the street in the 1980s; a brewery's tap room was the last tenant.", top=top)
     bl.place("n335", "335 Beale", "A paved yard under a dark pergola between two shops.", top=4.3)
 
 
@@ -719,7 +855,7 @@ def gillis(bl):
     for g, x in ((fr, 1.2), (cut, C / 2), (fourth, 5.0)):
         g.rod(f, [(x, top, -0.1), (x, top + 0.4, 0.6)], 0.022, color=BLACK, mat=PAINT)
         f.box(g.at(x, top + 0.45, 0.65), (0.6, 0.4, 0.08), yaw=g.yaw, color=(60, 62, 62), mat=PAINT)
-    bl.place("gillis", "Gillis Brothers corner", "One tall storey at 349 Beale with a leaded-glass half dome over the corner door; the hardware shop of the Gillis brothers was its first tenant.", top=top)
+    bl.place("gillis", "Gillis Brothers corner", "One tall storey at 349 Beale with a leaded-glass half dome over the corner door, named after the Gillis brothers, who from 1900 ran a grocery and a hotel for Black guests on the street.", top=top)
 
 
 def build(bl):

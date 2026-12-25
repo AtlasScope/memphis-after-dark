@@ -23,7 +23,30 @@ vec4 orthoGrad(vec2 en, vec2 dx, vec2 dy) {
   float level = mod(e.g, 16.0), under = floor(e.g / 16.0);
   vec4 a = orthoLayer(en, e.r, level, dx, dy);
   if (e.a < 254.5) a = mix(orthoLayer(en, e.b, under, dx, dy), a, e.a / 255.0);
+  // The picture was taken through miles of air, which turned its greens towards teal.
+  a.b = mix(a.b, min(a.b, a.g * 0.5), smoothstep(0.35, 0.75, a.a));
   return a;
+}
+/**
+ * Ground under trees. Crowns in the June picture are far darker than lawns. Under bare trees that ground is brown with fallen
+ * leaves, which far away the branches hide, and in summer whoever stands below them sees thin grass and litter, not the tops
+ * of the crowns. `o` is the picture, `bare` how far the trees have lost their leaves; a = how surely a crown stood there.
+ */
+vec4 underTrees(vec3 albedo, vec4 o, float bare, float dist) {
+  float l = dot(o.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float crown = smoothstep(0.12, 0.5, o.a) * (1.0 - smoothstep(0.045, 0.080, l));
+  // Close by it is the ground itself, far away the whole bare wood: twigs, shade and leaves together, as Sentinel-2 saw it on
+  // 30 December 2025.
+  vec3 litter = mix(vec3(0.130, 0.088, 0.053), vec3(0.056, 0.042, 0.033), smoothstep(250.0, 1400.0, dist)) * mix(0.72, 1.1, clamp(l / 0.06, 0.0, 1.0));
+  return vec4(mix(albedo, litter, crown * max(bare * 0.95, 0.55 - 0.55 * smoothstep(50.0, 200.0, dist))), crown);
+}
+/**
+ * Lawns in winter. Bermuda grass goes tan after the first frost; fescue and weeds stay green. `lawn` is a noise around 0.47 that
+ * says which grows where. The satellite finds every shade between the two, half of the grass lying past the middle.
+ */
+vec3 winterGrass(vec3 albedo, float veg, float lawn, float dormant) {
+  float l = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
+  return mix(albedo, vec3(1.42, 1.12, 0.72) * mix(l, 0.105, 0.55), dormant * veg * 0.9 * smoothstep(0.34, 0.60, lawn));
 }
 #ifndef MAD_NO_SHADE // vertex shaders have no derivatives
 vec4 orthoAt(vec2 en) { return orthoGrad(en, dFdx(en), dFdy(en)); }

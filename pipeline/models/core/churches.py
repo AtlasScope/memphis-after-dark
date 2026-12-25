@@ -1,20 +1,20 @@
-"""Calvary, Trinity Lutheran, and the Magevney cottage on Adams Avenue."""
+"""Calvary Episcopal Church and the Magevney cottage on Adams Avenue."""
 import numpy as np
 import shapely
 
 from .kit import *  # noqa: F403
 from .site import rect
 
-STAINED = dict(color=(46, 52, 78), mat=GLASS, light=0.018, prog=WITH_LAMPS)  # lit from inside on the evening before Christmas
+STAINED = dict(color=(66, 51, 43), mat=GLASS, light=0.006, prog=WITH_LAMPS)  # warm lamps behind dark glass on the evening before Christmas
 PLAIN = dict(color=(40, 43, 48), mat=GLASS)
 
 
-def stained(f, c, w, h0, h1, out, lights=3, rise=None, kcd=0.03):
+def stained(f, c, w, h0, h1, out, lights=3, rise=None, kcd=0.01):
     """Coloured panes of a large window, faintly lit from the nave: bands of blue, red and gold between the bars."""
     g = gothic(c, w, h0, h1, rise)
-    hue = [(58, 74, 132), (128, 52, 58), (176, 132, 64), (64, 104, 92), (92, 66, 120)]
+    hue = [(50, 66, 116), (122, 46, 44), (150, 108, 48), (58, 92, 78), (120, 70, 40)]
     n = max(3, int((h1 - h0) / 1.15))
-    f.sheet(g, out, color=(40, 46, 74), mat=GLASS, light=kcd * 0.7, prog=WITH_LAMPS)
+    f.sheet(g, out, color=(62, 50, 46), mat=GLASS, light=kcd * 0.7, prog=WITH_LAMPS)
     step, side = (h1 - h0) / n, w / lights
     for i in range(n):
         for k in range(lights):
@@ -72,7 +72,7 @@ def calvary(p):
     flatten(b, prof.difference(big), lambda q: E.at(q[:, 0], q[:, 1], 0.0), E.away, **red)
     ring = np.asarray(big.exterior.coords)
     quads(b, [[E.at(*q0, 0.0), E.at(*q0, -0.4), E.at(*q1, -0.4), E.at(*q1, 0.0)] for q0, q1 in zip(ring, ring[1:])], ao=0.75, **chalk)
-    stained(E, E.L / 2, 3.9, 4.2, 11.9, -0.38, 3, 3.3, 0.04)
+    stained(E, E.L / 2, 3.9, 4.2, 11.9, -0.38, 3, 3.3, 0.012)
     E.sheet(tracery(E.L / 2, 3.9, 4.2, 11.9, 3, 3.3, 0.2, steps=8), -0.2, -0.38, **chalk)
     E.hood(big, 0.42, 0.1, above=4.2, **chalk)
     E.blocks([(E.L / 2 - 2.45, E.L / 2 + 2.45, 3.95, 4.2)], 0.2, 0.0, **chalk)
@@ -341,120 +341,3 @@ def magevney(p):
             pts = [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])]
             quads(d, [[up(k, p.low(*k) + 0.05) for k in pts]], **brick(140, 96, 84))
     p.place([(u0, v0), (u1, v0), (u1, v1), (e1, v1), (e1, w1), (e0, w1)], 7)
-
-
-def trinity(p):
-    """Trinity Lutheran: rough pale ashlar, stepped buttresses, a grey shingled roof and a shingled spire with a gilded cross."""
-    b, d = p.b, p.d
-    rough, trim = stone(166, 158, 145), stone(214, 206, 190)
-    shingle, spire_ = matte(118, 122, 128), matte(188, 182, 170)
-    stucco = matte(204, 196, 178)
-    u0, u1, v0, v1, cu = -1.0, 12.5, -19.6, 3.0, 5.75
-    eave, ridge = 9.9, 16.1
-    # Long sides: five bays, a pointed window over a pair of small square ones, buttresses with corbelled heads.
-    for f in (p.face((u1, v0), (u1, v1)), p.face((u0, v1), (u0, v0))):
-        g = f.lowest(0, f.L)
-        f.wall(0, f.L, g - 1, eave, **rough)
-        n = 5
-        w = f.L / n
-        f.blocks([(0, f.L, 0.7, 0.95), (0, f.L, 4.75, 5.05)], 0.12, 0.0, faces="ftb", **trim)
-        for k in range(n):
-            c = w * (k + 0.5)
-            lancet(f, c, 1.15, 5.6, 8.7, trim, STAINED, 2, hood=(0.13, 0.07), bar=0.07, rails=(6.5, 7.5), steps=5)
-            for e in (-0.62, 0.62):
-                f.pane(c + e - 0.42, c + e + 0.42, 1.7, 3.5, 0.012, (2, 1), bar=0.06, frame=(120, 116, 106), use=CHURCH, color=rough["color"])
-                f.blocks([(c + e - 0.42, c + e + 0.42, 3.5, 4.35)], 0.03, 0.0, faces="flrtb", **stucco)
-        for k in range(n + 1):
-            x = min(max(w * k, 0.45), f.L - 0.45)
-            for h0, h1, o in ((g - 1, 4.9, 0.62), (4.9, 8.0, 0.4)):
-                f.blocks([(x - 0.45, x + 0.45, h0, h1)], o, 0.0, faces="flr", **rough)
-                quads(b, [[f.at(x - 0.48, h1, o + 0.04), f.at(x + 0.48, h1, o + 0.04), f.at(x + 0.48, h1 + 0.45, o - 0.18), f.at(x - 0.48, h1 + 0.45, o - 0.18)]], **trim)
-            for i in range(3):
-                f.blocks([(x - 0.45 - 0.3 * (i + 1), x + 0.45 + 0.3 * (i + 1), 8.6 + 0.35 * i, 8.95 + 0.35 * i)], 0.4, 0.0, faces="flrb", **rough)
-        f.blocks([(0, f.L, 9.6, eave)], 0.4, 0.0, faces="fb", **rough)
-        f.blocks([(0, f.L, eave - 0.05, eave + 0.2)], 0.65, 0.0, faces="fb", **paint(214, 208, 194))
-    gable(b, u0, v0, u1, v1, eave, ridge, "v", lip=0.75, over=0.35, thick=0.25, wall=rough, **shingle)
-    # South front: a tall window either side of the tower, pairs of lancets below.
-    S = p.face((u0, v0), (u1, v0))
-    S.wall(0, S.L, S.lowest(0, S.L) - 1, eave, **rough)
-    for c in (2.15, S.L - 2.15):
-        lancet(S, c, 1.35, 5.7, 9.6, trim, STAINED, 2, hood=(0.17, 0.1), bar=0.08, rails=(7.2, 8.6))
-        for e in (-0.45, 0.45):
-            lancet(S, c + e, 0.6, 1.8, 4.2, trim, PLAIN, 1, hood=(0.09, 0.07), steps=4)
-    S.blocks([(0, S.L, 4.75, 5.05)], 0.12, 0.0, faces="ftb", **trim)
-    # Tower with stepped corner buttresses, louvred belfry under small gables, eight-sided spire.
-    a = 2.55
-    t = (cu - a, -21.0, cu + a, -21.0 + 2 * a)
-    belfry, cap = 14.2, 18.9
-    F = p.faces(t)
-    m = a
-    for i, f in enumerate(F):
-        g = f.lowest(0, f.L)
-        f.wall(0, f.L, g - 1 if i != 2 else 9, belfry, **rough)
-        f.wall(0, f.L, belfry, cap, **rough)
-        f.blocks([(0, f.L, belfry - 0.15, belfry + 0.15)], 0.14, 0.0, faces="ftb", **trim)
-        lancet(f, m, 1.35, 15.0, 18.2, trim, matte(74, 72, 70), 1, hood=(0.2, 0.14))
-        for y in np.arange(15.15, 17.3, 0.26):
-            f.blocks([(m - 0.62, m + 0.62, y, y + 0.07)], 0.08, 0.0, faces="ftb", fine=True, **matte(150, 146, 136))
-        for e in (-1, 1):  # steep gable over the belfry window
-            b.beam(f.at(m + e * 1.35, 18.0, 0.12), f.at(m, 20.1, 0.12), 0.42, 0.22, up=(0, 1, 0), **trim)
-        f.sheet(shapely.Polygon([(m - 1.25, 18.0), (m + 1.25, 18.0), (m, 20.0)]).difference(gothic(m, 1.35, 15.0, 18.2)), 0.05, **rough)
-        if i in (0, 1, 3):
-            lancet(f, m, 0.8, 9.6, 12.6, trim, PLAIN, 1, hood=(0.12, 0.08))
-        for x0, x1 in ((-0.35, 0.65), (f.L - 0.65, f.L + 0.35)):
-            for h0, h1, o in ((g - 1, 5.0, 0.95), (5.0, 9.6, 0.68), (9.6, 13.8, 0.42)):
-                f.blocks([(x0, x1, h0, h1)], o, 0.0, faces="flr", **rough)
-                quads(b, [[f.at(x0 - 0.03, h1, o + 0.04), f.at(x1 + 0.03, h1, o + 0.04), f.at(x1 + 0.03, h1 + 0.5, o - 0.2), f.at(x0 - 0.03, h1 + 0.5, o - 0.2)]], **trim)
-    for q in ((t[0], t[1]), (t[2], t[1]), (t[2], t[3]), (t[0], t[3])):
-        c = (q[0] + 0.15 * np.sign(cu - q[0]), q[1] + 0.15 * np.sign(-18.4 - q[1]))
-        for f in p.faces((c[0] - 0.48, c[1] - 0.48, c[0] + 0.48, c[1] + 0.48)):
-            f.wall(0, f.L, 13.6, 18.1, **rough)
-            f.blocks([(-0.06, f.L + 0.06, 18.0, 18.2)], 0.06, 0.0, faces="ftb", **trim)
-            f.sheet(shapely.Polygon([(-0.05, 18.2), (f.L + 0.05, 18.2), (f.L / 2, 18.95)]), 0.05, **trim)
-        tent(b, rect(c[0] - 0.52, c[1] - 0.52, c[0] + 0.52, c[1] + 0.52), 18.2, 19.5, **trim)
-    c = (cu, -21.0 + a)
-    prism(b, c, 2.95, cap - 0.6, 20.0, top=2.32, **spire_)
-    prism(b, c, 2.32, 20.0, 27.3, top=0.2, **spire_)
-    for h in np.arange(19.2, 27.0, 0.42):  # courses of shingles
-        r = 0.2 + (27.3 - h) / 7.3 * 2.1
-        d.tube([up((c[0] + r * np.cos(k), c[1] + r * np.sin(k)), h) for k in np.pi / 8 + np.linspace(0, 2 * np.pi, 9)], 0.03, sides=3, caps=False, **tone(spire_, 0.8))
-    for k in range(4):
-        x, y = np.cos(k * np.pi / 2), np.sin(k * np.pi / 2)
-        r = 0.2 + (27.3 - 23.0) / 7.3 * 2.1
-        q = np.array([c[0] + x * (r - 0.15), c[1] + y * (r - 0.15)])
-        n = np.array([-y, x]) * 0.32
-        f = p.face(q - n + np.array([x, y]) * 0.3, q + n + np.array([x, y]) * 0.3)
-        f.blocks([(0, f.L, 22.6, 23.7)], 0.0, -0.7, faces="flr", **trim)
-        f.sheet(shapely.box(0.12, 22.7, f.L - 0.12, 23.6), 0.02, **matte(74, 72, 70))
-        for e in (-1, 1):
-            b.beam(f.at(f.L / 2 + e * 0.45, 23.6, -0.2), f.at(f.L / 2, 24.3, -0.2), 0.62, 0.08, up=(0, 1, 0), **trim)
-        f.sheet(shapely.Polygon([(0, 23.7), (f.L, 23.7), (f.L / 2, 24.25)]), 0.01, **trim)
-    cone(b, c, [(0.2, 27.2), (0.34, 27.35), (0.26, 27.55), (0.1, 27.7)], 8, **trim)
-    cross(b, up(c, 27.6), 1.7, metal(206, 168, 84), 0.6, 0.15)
-    # Door on Washington Avenue.
-    f = F[0]
-    g = f.low(m, 1.5)
-    f.sheet(gothic(m, 2.4, g + 0.5, 4.7, 1.6), 0.1, 0.0, **trim)
-    f.sheet(gothic(m, 1.8, g + 0.5, 4.2, 1.3), 0.12, **paint(120, 36, 32))
-    f.blocks([(m - 0.02, m + 0.02, g + 0.5, 4.1)], 0.14, 0.12, **paint(70, 22, 20))
-    f.hood(gothic(m, 2.4, g + 0.5, 4.7, 1.6), 0.2, 0.3, above=2.4, **trim)
-    f.blocks([(m - 1.7, m + 1.7, g - 1, g + 0.5 - 0.125 * k) for k in range(4)], [0.9 + 0.32 * k for k in range(4)], 0.0, faces="flrt", **stone(188, 182, 170))
-    # North end and the flat stucco school wing.
-    end = (0.0, v1, 11.4, 5.3)
-    for f in p.faces(end):
-        f.wall(0, f.L, -1.5, 10.2, **stucco)
-    roof(b, rect(*end), 9.9, 10.3, 0.25, (214, 212, 206), stucco)
-    p.face((u1, v1), (u0, v1)).wall(0, u1 - u0, 7, eave, **rough)
-    wing = [(-12.2, -5.0), (u0 - 0.05, -5.0), (u0 - 0.05, 5.3), (3.0, 5.3), (3.0, 21.2), (-12.2, 21.2)]
-    for i, f in enumerate(p.faces(wing)):
-        g = f.lowest(0, f.L)
-        f.wall(0, f.L, g - 1, 0.8, **stucco)
-        cols = max(1, int(f.L / 3.1))
-        f.win(0, f.L, 0.8, 7.8, 2, cols, sash(1.3, 1.9, frame=(140, 134, 122), use=OFFICE, blinds=0.5), **stucco)
-        f.wall(0, f.L, 7.8, 8.8, **stucco)
-    roof(b, wing, 8.3, 8.8, 0.25, (220, 219, 214), stucco)
-    equipment(d, rect(-11, 6, 1.5, 20), 8.3, 4, 1.0, big=False)
-    p.place([(u0, v0), (t[0], v0), (t[0], t[1]), (t[2], t[1]), (t[2], v0), (u1, v0), (u1, 5.3), (3.0, 5.3), (3.0, 21.2), (-12.2, 21.2), (-12.2, -5.0), (u0, -5.0)], 29)
-
-
-# Ornaments -----------------------------------------------------------------------------------------------------------

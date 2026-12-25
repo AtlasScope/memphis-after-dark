@@ -1,5 +1,6 @@
 // Asphalt, concrete, brick and paint, worn as they are in Memphis. Close up the material is made here;
 // far away it hands over to the aerial picture underneath, whose colours it was tuned to.
+#define WET_GROUND
 #include <mad_surface>
 #include <mad_ortho>
 #include <mad_detail>
@@ -130,12 +131,13 @@ void main() {
       vec3 r = hash32(k + 11.0);
       if (r.x < 0.2) {
         vec2 h = vec2(mix(0.6, 5.5, r.y * r.y), mix(0.45, 1.5, r.z)), m = (k + 0.5) * c + (hash22(k) - 0.5) * (c - 2.0 * h) * 0.9;
-        vec2 d = abs(q - m) - h;
+        vec2 d = abs(q - m) - h + 0.10 * (vnoise(en * 2.3) - 0.5);
         float e = max(d.x, d.y), f = max(foot, 0.01);
-        float in_ = 1.0 - smoothstep(-f, f, e), seal = bar(e, 0.04, f);
-        float shade = r.z > 0.35 ? -0.22 - 0.12 * r.y : 0.16;
-        albedo *= 1.0 + mid * (in_ * shade - seal * 0.35);
-        rough -= 0.25 * seal * mid;
+        // The tar along the cut is a hand wide and broken; from a few storeys up only the patch itself is left.
+        float in_ = 1.0 - smoothstep(-f - 0.03, f + 0.03, e), seal = bar(e, 0.03, f) * close * step(0.3, vnoise(en * 1.7 + 5.0));
+        float shade = (r.z > 0.35 ? -0.13 - 0.10 * r.y : 0.09) * (0.75 + 0.5 * vnoise(en * 0.8 + 9.0));
+        albedo *= 1.0 + mid * (in_ * shade - seal * 0.3);
+        rough -= 0.25 * seal;
       }
     }
     if (close > 0.0) {
@@ -186,10 +188,13 @@ void main() {
     vec2 size = vKind == 3 ? vec2(0.203, 0.102) : vec2(0.305, 0.152);
     vec4 b = bond(q, size, vKind == 3 ? 0.008 : 0.005, vec2(foot));
     float fine = 1.0 - smoothstep(0.02, 0.12, foot);
-    vec3 own = vKind == 3 ? mix(vec3(0.175, 0.078, 0.052), vec3(0.24, 0.125, 0.085), b.x) : mix(vec3(0.20, 0.155, 0.13), vec3(0.27, 0.215, 0.18), b.x);
+    // The brick of the mall is weathered: salmon red and grey tan side by side.
+    vec3 own = vKind == 4 ? mix(vec3(0.20, 0.155, 0.13), vec3(0.27, 0.215, 0.18), b.x)
+      : step(0.45, hash12(b.zw + 11.0)) > 0.5 ? mix(vec3(0.165, 0.092, 0.074), vec3(0.245, 0.150, 0.122), b.x)
+      : mix(vec3(0.170, 0.135, 0.105), vec3(0.235, 0.190, 0.150), b.x);
     own *= mix(1.0, 0.82, step(0.86, hash12(b.zw + 5.0)));
-    vec3 mean = vKind == 3 ? vec3(0.205, 0.10, 0.068) : vec3(0.232, 0.183, 0.153);
-    float l = clamp(luma(tone) / luma(mean), 0.65, 1.5);
+    vec3 mean = vKind == 3 ? vec3(0.200, 0.137, 0.109) : vec3(0.232, 0.183, 0.153);
+    float l = clamp(luma(tone) / luma(mean), 0.75, 1.12);
     albedo = mix(mean, own, fine) * mix(1.0, l, 0.55) * (1.0 + 0.12 * big + 0.10 * mottle);
     albedo *= 1.0 - 0.45 * b.y * fine;
     cavity = 1.0 - 0.4 * b.y * fine;
@@ -214,8 +219,8 @@ void main() {
     albedo = o.rgb;
     float veg = o.a;
     float lawn = fbm(en * 0.011) * 0.65 + fbm(en * 0.045 + 9.0) * 0.35;
-    float dormant = uSeason.x * veg * smoothstep(0.30, 0.52, lawn);
-    albedo = mix(albedo, vec3(1.42, 1.12, 0.66) * mix(luma(albedo), 0.105, 0.55), dormant * 0.85);
+    albedo = winterGrass(albedo, veg, lawn, uSeason.x);
+    albedo = underTrees(albedo, o, uSeason.y, dist).rgb;
     albedo = mix(albedo, albedo * vec3(0.86, 1.10, 0.80), uSeason.w * veg);
     float near = 1.0 - smoothstep(110.0, 260.0, dist);
     if (near > 0.0) {

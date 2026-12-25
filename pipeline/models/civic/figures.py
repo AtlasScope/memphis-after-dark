@@ -315,12 +315,18 @@ def normals(shape, v, e=0.006):
 
 
 @functools.lru_cache(maxsize=None)
-def carved(name, count):
-    """One of the figures below as vertices, normals and triangles."""
+def rough(name):
+    """One of the figures below as cut out of the block: its distance function and a dense surface."""
     kind, args = FIGURES[name]
     shape = lambda p: kind(p, **args)
     lo, hi, step = {seated: ((-0.52, -0.01, -0.36), (0.52, 1.44, 0.80), 0.012), standing: ((-0.48, -0.01, -0.34), (0.48, 1.90, 0.42), 0.017), pediment: ((-4.1, -0.04, -0.05), (4.1, 1.62, 0.32), 0.015), helmeted: ((-0.17, -0.08, -0.17), (0.17, 0.36, 0.17), 0.009)}[kind]
-    v, t = surface(shape, np.array(lo), hi, step)
+    return shape, *surface(shape, np.array(lo), hi, step)
+
+
+@functools.lru_cache(maxsize=None)
+def carved(name, count):
+    """The same figure with about `count` triangles, as vertices, normals and triangles."""
+    shape, v, t = rough(name)
     v, t = thinned(v, t, count)
     n = normals(shape, v)
     # Marching cubes and the thinning may leave the triangles facing inwards: the normals decide.
@@ -328,9 +334,13 @@ def carved(name, count):
     return v, n, np.where((f < 0)[:, None], t[:, ::-1], t)
 
 
-def place(b, name, at, facing, scale, count=4000, **kw):
-    """Sets a figure into a mesh. at: (u, v, height) of its feet; facing: plan direction (du, dv) it looks along."""
+def place(b, name, at, facing, scale, count=4000, shrink=0.0, **kw):
+    """Sets a figure into a mesh. at: (u, v, height) of its feet; facing: plan direction (du, dv) it looks along.
+
+    shrink: how far the surface is drawn inwards, so that a plain version can stand unseen inside a finer one.
+    """
     v, n, t = carved(name, count)
+    v = v - n * shrink
     z = np.array([facing[0], -facing[1]], float)
     z /= np.linalg.norm(z)
     x = np.array([z[1], -z[0]])
@@ -338,6 +348,12 @@ def place(b, name, at, facing, scale, count=4000, **kw):
     # Deep folds and the underside of arms see less of the sky.
     b.add(turn(v) * scale + [at[0], at[2], -at[1]], turn(n), t, ao=np.clip(0.72 + 0.28 * n[:, 1], 0.5, 1.0), uv=v[:, :2] * scale, **kw)
     return b
+
+
+def place_both(m, f, name, at, facing, scale, far, close, **kw):
+    """A plain figure for the view from afar and, around it, a finely cut one for those who come near."""
+    place(m, name, at, facing, scale, far, shrink=0.012, **kw)
+    return place(f, name, at, facing, scale, close, **kw)
 
 
 R, L = -1, 1

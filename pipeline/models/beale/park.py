@@ -10,9 +10,9 @@ import arch
 import signs_east as se
 import statues
 from kit import *
-from kit import BLACK, IRON, LIT, SITE, WHITE
+from kit import BLACK, LIT, SITE
 from mesh_format import BRICK, CONCRETE, CORRUGATED, GLASS, LAMP, LATTICE, MATTE, METAL, PAINT, STONE, TURF, WAREHOUSE, WITH_LAMPS, WOOD
-from neon import BLINK, CHASE, STEADY, Face, Sign, blade
+from neon import CHASE, STEADY, Face, Sign
 from south import disc_, lantern
 
 PALE, SLATE = (178, 172, 158), (92, 88, 96)
@@ -43,29 +43,34 @@ def kiosk_west(bl):
     corner.shops(4.4, [], [(0.4, C - 0.4)], 3.0, wall)
     shopfront(corner, 0.4, C - 0.4, 3.0, [("W", 1.0), ("DD", 1.7)], gifts, "shop", (46, 38, 36), glass=(0.6, 2.4), deep=0.5)
     corner.box(b, 0.3, C - 0.2, 3.05, 4.0, 0, 0.1, color=red, mat=PAINT)
-    top = 4.95
-    d0, d1, g1 = 4.55, 5.65, 6.25
-    fr.wall(-SUNK, 4.4, [rect(0.45, -1.6, 3.45, 3.0), rect(3.9, -1.6, g1, 3.0)], 0.2, color=wall, mat=BRICK)
-    fr.weather(4.4, [rect(0.45, -1.6, 3.45, 3.0), rect(3.9, -1.6, g1, 3.0)], wall, 0.8)
-    fr.box(b, 4.3, 7.95, 3.15, top, -0.3, 0.06, color=wall, mat=BRICK, skip=())
-    fr.box(b, 4.25, 8.0, top, top + 0.07, -0.34, 0.1, color=(206, 204, 196), mat=PAINT, skip=())
-    for x, h in ((0.0, 4.45), (3.45, 4.45), (7.95, 4.7), (L - 0.45, 4.45)):
-        fr.box(b, x, x + 0.45, -1.0, h, 0, 0.1, color=wall, mat=BRICK)
-        fr.box(f, x - 0.03, x + 0.48, h, h + 0.07, -0.02, 0.13, color=(206, 204, 196), mat=PAINT)
-    fr.box(b, 0.45, 3.45, 3.05, 4.0, 0, 0.07, color=red, mat=PAINT)
-    shopfront(fr, 0.45, 3.45, 3.0, [("W", 1.0), ("W", 1.0)], gifts, "shop", (46, 38, 36), glass=(0.6, 2.4))
-    shopfront(fr, 3.9, g1, 3.0, [("W", d0 - 3.9 + 0.35), ("F", d1 - d0), ("W", g1 - d1)], cookies, "candy", (206, 206, 202), glass=(0.3, 2.35), door_color=(210, 210, 208), transom=True)
+    # Along Beale: the gift shop, a brick fin that carries its sign, the cookie shop, a taller block of brick
+    f0, f1, d0, d1, g1, e0 = 4.45, 4.87, 6.1, 7.0, 7.45, 8.4
+    gaps = [rect(0.45, -1.6, f0, 3.0), rect(f1, -1.6, g1, 3.0)]
+    fr.wall(-SUNK, 4.05, gaps, 0.2, color=wall, mat=BRICK)
+    fr.weather(4.05, gaps, wall, 0.8)
+    trim = (206, 204, 196)
+    for x0, x1, h, d in ((0.0, 0.45, 4.45, 0.1), (f0, f1, 5.0, 0.3), (e0, L, 4.8, 0.14)):
+        fr.box(b, x0, x1, -1.0, h, -0.3, d, color=wall, mat=BRICK, skip=())
+        fr.box(f, x0 - 0.03, x1 + 0.03, h, h + 0.07, -0.33, d + 0.03, color=trim, mat=PAINT, skip=())
+    fr.box(b, d0 - 0.1, e0, 3.05, 4.58, -0.3, 0.05, color=wall, mat=BRICK, skip=())
+    fr.box(f, d0 - 0.13, e0, 4.58, 4.65, -0.33, 0.08, color=trim, mat=PAINT, skip=())
+    fr.box(b, 0.45, f0, 3.05, 4.0, 0, 0.07, color=red, mat=PAINT)
+    fr.box(b, f1, d0 - 0.1, 3.05, 4.0, -0.18, -0.1, color=(128, 66, 44), mat=PAINT)
+    shopfront(fr, 0.45, f0, 3.0, [("W", 1.0), ("W", 1.0), ("W", 1.0)], gifts, "shop", (46, 38, 36), glass=(0.6, 2.4))
+    shopfront(fr, f1, g1, 3.0, [("W", d0 - f1), ("F", d1 - d0), ("W", g1 - d1)], cookies, "candy", (206, 206, 202), glass=(0.3, 2.35), door_color=(210, 210, 208), transom=True)
+    fr.text(f, (d0 + d1) / 2, 2.12, "200C", 0.1, "archivo-black", out=-0.15, depth=0.004, color=(226, 226, 226), mat=PAINT)
     # Flat pale canopy with blue light under it
-    fr.box(b, 3.55, 7.6, 2.72, 2.9, 0.0, 1.25, color=(188, 180, 160), mat=PAINT, skip=())
-    fr.box(f, 3.65, 7.5, 2.7, 2.72, 0.1, 1.15, color=(120, 160, 255), mat=LAMP, light=0.32, prog=WITH_LAMPS, skip=("+y",))
-    for x in (3.9, 7.25):
+    k0, k1 = d0 - 0.75, e0 - 0.05
+    fr.box(b, k0, k1, 2.72, 2.9, 0.0, 1.25, color=(188, 180, 160), mat=PAINT, skip=())
+    fr.box(f, k0 + 0.1, k1 - 0.1, 2.7, 2.72, 0.1, 1.15, color=(120, 160, 255), mat=LAMP, light=0.32, prog=WITH_LAMPS, skip=("+y",))
+    for x in (k0 + 0.35, k1 - 0.35):
         fr.rod(f, [(x, 2.9, 1.1), (x, 3.75, 0.06)], 0.018, color=(206, 200, 184), mat=PAINT)
-    se.insomnia(fr, 5.95)
+    se.insomnia(fr)
     blue = Sign("insomnia_blue", cookies)
     blue.floor = fr.y
-    for x in np.linspace(3.9, 7.3, 6):
+    for x in np.linspace(k0 + 0.3, k1 - 0.3, 5):
         blue.lamp(fr.world(x, 2.66, 0.6), 420, "blue", face=np.array([0.0, -1.0, 0.0]))
-    se.home_of_the_blues(corner, C - 0.55, 2.55)
+    se.gift_shop(fr)
     # Towards the plaza: plum brick, orange metal above, counters under corrugated roofs
     P = plaza.length
     holes = [rect(1.1, 1.0, 4.0, 2.7), rect(4.9, 1.0, 7.8, 2.7), rect(9.6, 0, 10.7, 2.3)]
@@ -112,7 +117,7 @@ def kiosk_east(bl):
     b, f = bl.m, bl.f
     fr, corner, east = (Front.of(bl, "kiosk_east", k) for k in range(3))
     west = Front.of(bl, "kiosk_east", 9)
-    L, C, E = fr.length, corner.length, east.length
+    L, C = fr.length, corner.length
     club = "club-handy"
     spans = [(0.9, 3.1), (3.7, L - 0.15)]
     fr.shops(4.3, [], spans, 2.95, wall)
@@ -134,8 +139,7 @@ def kiosk_east(bl):
     awning(fr, 0.8, 3.2, 3.0, out=1.3, drop=0.65, colors=(green, (22, 26, 26)), stripe=0.3, valance=0.24)
     awning(fr, 3.7, 7.9, 3.55, out=1.6, drop=0.95, colors=(green, (22, 26, 26)), stripe=0.3, valance=0.24, base=0.12)
     awning(east, 0.8, 5.2, 3.5, out=1.4, drop=0.9, colors=(green, (22, 26, 26)), stripe=0.3, valance=0.24, base=0.12)
-    se.handy_club(fr, 2.05)
-    W = west.length
+    se.handy_club(fr)
     west.wall(-SUNK, 4.3, [rect(2.0, -0.2, 3.1, 2.4), rect(4.6, 1.0, 7.4, 2.6)], 0.22, color=wall, mat=BRICK)
     west.sheet(b, rect(2.0, -0.2, 3.1, 2.4), -0.2, color=(60, 62, 64), mat=PAINT)
     west.sheet(b, rect(4.6, 1.0, 7.4, 2.6), -0.18, color=(170, 172, 170), mat=CORRUGATED)
@@ -197,12 +201,12 @@ def stage(bl):
     # Back wall in brick with red panels, wings to both sides
     brick = (146, 74, 56)
     corners = [inner(0.955, 0.42), inner(0.955, 0.06), inner(0.045, 0.06), inner(0.045, 0.42)]
-    for a, c, out in ((corners[0], corners[1], 1), (corners[1], corners[2], 1), (corners[2], corners[3], 1)):
-        fr = Front(bl, a, c, y)
+    for a, c in zip(corners, corners[1:]):
+        fr = Front(bl, a + bl.origin, c + bl.origin, y)
         h = 4.2 if a is not corners[1] else 4.3
         fr.box(b, 0, fr.length, -1.0, h, -0.35, 0, color=brick, mat=BRICK, skip=())
         fr.box(b, -0.05, fr.length + 0.05, h, h + 0.1, -0.4, 0.05, color=(170, 160, 146), mat=STONE, skip=())
-    fr = Front(bl, corners[2], corners[1], floor_)
+    fr = Front(bl, corners[2] + bl.origin, corners[1] + bl.origin, floor_)
     B = fr.length
     for x in (1.6, B - 1.6):
         fr.box(b, x - 1.0, x + 1.0, 1.7, 2.9, 0.35, 0.42, color=(168, 40, 42), mat=PAINT)
@@ -231,7 +235,6 @@ def handy_park(bl):
     P = shapely.Polygon
     flat = lambda e, n: float(ground(e, n))
     # The hollow before the old stage, still in the survey of 2017, has been filled since
-    steps_n = lambda e: -570.4 - (e - 776.5) * 0.13  # north edge of the steps
     lawn = P([(776.0, -551.4), (800.4, -553.6), (800.8, -560.5), (796.9, -571.0), (795.3, -570.6), (794.6, -572.0), (789.6, -571.4), (789.4, -569.1), (783.2, -568.4), (783.2, -570.4), (777.8, -570.0), (777.2, -568.3), (775.7, -567.6), (774.2, -559.5)])
     edge = lawn.exterior
 
@@ -309,7 +312,7 @@ def handy_park(bl):
         f.box((q[0], flat(e, n) + 0.42, -q[1]), (1.8, 0.06, 0.45), yaw=np.radians(a), color=(40, 42, 44), mat=METAL)
         for s in (-0.7, 0.7):
             f.box((q[0] + s * np.cos(np.radians(a)), flat(e, n) + 0.2, -(q[1] + s * np.sin(np.radians(a)))), (0.06, 0.42, 0.42), yaw=np.radians(a), color=(40, 42, 44), mat=METAL)
-    bl.place("handy_park", "Handy Park", "Laid out in 1931 on the site of the old market and named for W. C. Handy; rebuilt with a lawn and a dark paved square in the 2010s.", ring=np.array([(777.4, -575.5), (793.7, -577.2), (790.8, -602.7), (774.5, -601.2)]), top=0.6)
+    bl.place("handy_park", "Handy Park", "Dedicated to W. C. Handy in 1931 on the site of the old market house; its lawn and dark paved square were laid out anew after 2017.", ring=np.array([(777.4, -575.5), (793.7, -577.2), (790.8, -602.7), (774.5, -601.2)]), top=0.6)
 
 
 def french(fr, x, y0, w, h, shutters=(40, 66, 68), hood=False):
@@ -396,8 +399,8 @@ def docks(bl):
     for x in (d0 - 0.8, d1 + 0.6, L * 0.24 + 6.8, L - 0.8):
         glow.lamp(fr.world(x, 2.88, 0.17), 420, "bulb")
     glow.lamp(fr.world(m, 3.3, -0.7), 700, "ruby", face=np.array([0.0, -1.0, 0.0]))
-    se.docks(fr, L * 0.335 + 0.6)
-    bl.place("docks", "Docks Off 5th", "Seafood restaurant and lounge at 310 Beale, in a house of 1998 that was given the balconies of New Orleans.", top=10.4)
+    se.docks(fr)
+    bl.place("docks", "Docks Off 5th", "Seafood restaurant and lounge, opened in 2025 in the former Jerry Lee Lewis cafe at 310 Beale; its balconies follow those of New Orleans.", top=10.4)
     # East house
     S = SITE["docks_east"]
     mass(bl, "docks_east", S["roof"], 9.4, pink, mat=MATTE, coping=(196, 188, 170), skip={2}, back=(186, 120, 104))
@@ -493,7 +496,7 @@ def coyote(bl):
 def new_daisy(bl):
     """The New Daisy of 1942: a stepped, fluted cement front without windows over a long marquee."""
     S = SITE["new_daisy"]
-    grey, light, blue = (146, 141, 128), (168, 162, 148), (120, 166, 206)
+    grey, light = (146, 141, 128), (168, 162, 148)
     y = S["pavement"]
     mass(bl, "new_daisy", S["roof"], 9.5, (150, 112, 92), coping=(140, 134, 122), skip={4, 5}, sides=(150, 112, 92))
     rooftop(bl, "new_daisy", S["roof"], 98, 1.6)
@@ -531,11 +534,8 @@ def new_daisy(bl):
         x0, _, x1, y1 = h.bounds
         door(back, x0, x1, y1, -0.06, color=(170, 172, 172), glass=0.5, leaves=2, place="new-daisy", look="dark")
     for x in (3.2, L - 3.2):
-        u, v = fr.plan(x, 0.0), fr.plan(x, -2.6)
-        if x < 5:
-            u, v = v, u
-        side = Front(bl, v, u, y) if x < 5 else Front(bl, v, u, y)
-        side = Front(bl, *((fr.plan(x, -2.6), fr.plan(x, 0.0)) if x > 5 else (fr.plan(x, 0.0), fr.plan(x, -2.6))), y)
+        u, v = fr.plan(x, 0.0) + bl.origin, fr.plan(x, -2.6) + bl.origin
+        side = Front(bl, v, u, y) if x > 5 else Front(bl, u, v, y)
         side.sheet(b, rect(0, -0.4, side.length, 3.1), 0.0, both=True, color=(150, 144, 130), mat=CONCRETE)
         side.box(f, 0.7, 1.9, 0.8, 2.3, 0, 0.06, color=(60, 62, 66), mat=METAL)
         side.box(f, 0.78, 1.82, 0.88, 2.22, 0.06, 0.066, color=(196, 188, 170), mat=PAINT)
@@ -544,7 +544,7 @@ def new_daisy(bl):
         fr.box(f, x - 0.62, x + 0.62, 0.9, 2.7, 0, 0.07, color=(150, 152, 152), mat=METAL)
         fr.box(f, x - 0.54, x + 0.54, 0.98, 2.62, 0.07, 0.076, color=(44, 46, 60), mat=PAINT)
     new_daisy_marquee(fr)
-    bl.place("new_daisy", "New Daisy Theatre", "Cinema of 1942 across from the older Daisy; a concert hall later on, dark in December 2026 while its next use is open.", top=10.5)
+    bl.place("new_daisy", "New Daisy Theatre", "Cinema of the early 1940s across from the older Daisy, a concert hall since the 1980s; no evening is announced for December 2026.", top=10.5)
 
 
 def new_daisy_marquee(fr):
@@ -563,7 +563,7 @@ def new_daisy_marquee(fr):
     b.prism(shapely.Polygon(P), fr.y + y1, fr.y + y1 + 0.16, color=(120, 122, 124), mat=PAINT)
     lines = {0: ("LIVE ON BEALE", "NEW DAISY THEATRE"), 1: ("THE NEW DAISY", "SINCE 1942"), 2: ("NEW DAISY THEATRE", "330 BEALE ST")}
     for k in range(3):
-        w = Front(fr.block, P[k], P[k + 1], fr.y)
+        w = Front(fr.block, P[k] + fr.block.origin, P[k + 1] + fr.block.origin, fr.y)
         W = w.length
         F = Face(g, w, w.world(0.0, y0, 0.0), w.right, w.face, W, y1 - y0)
         board = rect(0.12, 0.3, W - 0.12, y1 - y0 - 0.1)
@@ -630,43 +630,45 @@ def police(bl):
     """The precinct on Beale: red brick, a tiled pent roof, a flag over the whole east wall."""
     S = SITE["police"]
     wall, cream, navy, pale = (138, 74, 58), (180, 170, 150), (32, 40, 70), (196, 186, 164)
-    mass(bl, "police", S["roof"], 10.2, wall, coping=cream, skip={6, 8}, back=(146, 88, 72))
+    top_ = 11.2
+    mass(bl, "police", S["roof"], top_, wall, coping=cream, skip={6, 8}, back=(146, 88, 72))
     rooftop(bl, "police", S["roof"], 99, 1.6)
     b, f = bl.m, bl.f
     fr = Front.of(bl, "police")
     L = fr.length
     y = S["pavement"]
     up = row(fr, [1.4, L / 2, L - 1.4], 5.0, 1.15, 2.4, frame=(40, 44, 50), sill=0.1, trim=cream, hood="flat", use=WAREHOUSE, level=0.05, blinds=0.6)
-    fr.shops(10.2, up, [(0.6, L - 0.6)], 3.0, wall, worn=0.6)
+    fr.shops(top_, up, [(0.6, L - 0.6)], 3.0, wall, worn=0.6)
     shopfront(fr, 0.6, L - 0.6, 3.0, [("W", 1.7), ("F", 1.2), ("W", 1.7), ("W", 1.5)], "police", "kitchen", (40, 44, 52), glass=(0.7, 2.4))
     fr.band(4.35, 0.16, 0.07, color=cream, mat=STONE)
     for k in range(3):
-        fr.band(8.2 + 0.22 * k, 0.11, 0.05 + 0.05 * k, color=wall, mat=BRICK)
+        fr.band(9.1 + 0.22 * k, 0.11, 0.05 + 0.05 * k, color=wall, mat=BRICK)
     # Pent roof of red tiles over the cornice
     for x in np.arange(0.0, L, 0.3):
-        fr.beam(b if int(x / 0.3) % 2 else f, (x + 0.15, 9.0, 0.75), (x + 0.15, 9.75, 0.02), 0.3, 0.07, color=(132, 56, 42), mat=STONE)
-    fr.box(b, 0, L, 8.86, 8.98, 0, 0.72, color=(60, 48, 42), mat=WOOD, skip=())
+        fr.beam(b if int(x / 0.3) % 2 else f, (x + 0.15, 9.92, 0.78), (x + 0.15, 10.68, 0.02), 0.3, 0.07, color=(132, 56, 42), mat=STONE)
+    fr.box(b, 0, L, 9.78, 9.9, 0, 0.75, color=(60, 48, 42), mat=WOOD, skip=())
     awning(fr, 0.4, L - 0.4, 3.45, out=1.2, drop=0.75, colors=(navy,), stripe=2.0, valance=0.3, scallop=False)
     fr.part(0, L, 1.2).text(f, L / 2, 2.48, "ENTERTAINMENT DISTRICT UNIT", 0.17, "archivo-black", out=0.006, depth=0.004, color=(232, 230, 222), mat=PAINT)
     # East wall, its pale annex and the painted flag
-    a, c = np.array([924.75, -617.45]), np.array([926.8, -599.9])
+    a, c = np.array([924.65, -618.95]), np.array([926.8, -599.9])
     east = Front(bl, a, c, y)
     E = east.length
     back = Front.of(bl, "police", 8)
-    back.wall(-SUNK, 10.2, [], color=wall, mat=BRICK)
-    east.box(b, 0.6, E, -1.0, 4.9, -0.2, 2.35, color=pale, mat=MATTE, skip=())
-    east.box(b, 0.55, E + 0.05, 4.9, 5.0, -0.2, 2.42, color=cream, mat=STONE, skip=())
-    annex = east.part(0.6, E, 2.35)
+    back.wall(-SUNK, top_, [], color=wall, mat=BRICK)
+    east.box(b, 1.95, E, -1.0, 4.9, -0.2, 2.35, color=pale, mat=MATTE, skip=())
+    east.box(b, 1.9, E + 0.05, 4.9, 5.0, -0.2, 2.42, color=cream, mat=STONE, skip=())
+    annex = east.part(1.95, E, 2.35)
     for x in (2.2, 6.0, 9.0, 13.6):
         annex.box(f, x - 0.5, x + 0.5, 0.0, 2.15, 0, 0.03, color=(96, 88, 78), mat=PAINT)
     top = Front(bl, a + (c - a) / E * 0.0, c, y)
-    top.box(b, 0, E, 4.95, 10.1, -0.6, 0.0, color=wall, mat=BRICK, skip=())
-    flag_mural(top, 0.5, 5.35, E - 1.0, 4.2)
+    top.box(b, 0, 2.0, -1.0, 5.0, -0.6, 0.0, color=wall, mat=BRICK, skip=())
+    top.box(b, 0, E, 4.95, top_ - 0.05, -0.6, 0.0, color=wall, mat=BRICK, skip=())
+    flag_mural(top, 0.6, 5.5, E - 1.2, 4.7)
     speaker(fr, 0.5, 4.6)
-    se.police(fr, L - 0.15)
+    se.police(fr)
     for x in (0.55, L - 0.55):
         lantern(fr, x, 2.2, 0.0)
-    bl.place("police", "Police, Entertainment District Unit", "Police station for the Beale Street district at 340 Beale, a flag painted over its whole east wall.", top=10.2)
+    bl.place("police", "Police, Entertainment District Unit", "Police station for the Beale Street district at 340 Beale, a flag painted over its whole east wall.", top=11.2)
     # Link and shed
     S = SITE["police_link"]
     mass(bl, "police_link", S["roof"], 4.9, wall, coping=cream)
@@ -730,11 +732,9 @@ def handy_house(bl):
     # Roof with white boards along its edges
     over = 0.3
     A = Front(bl, sw + o, se_ + o, y)
-    fwd = -np.array([A.face[0], -A.face[2]]) if False else (nw - sw) / np.hypot(*(nw - sw))
-    del fwd
     depth = float(np.hypot(*(nw - sw)))
     h0 = eave - over * (ridge - eave) / m
-    for s0, s1 in ((-over, m), (L + over, m)):
+    for s0 in (-over, L + over):
         q = [A.at(s0, h0, -porch + 0.25), A.at(s0, h0, -depth - 0.2), A.at(m, ridge, -depth - 0.2), A.at(m, ridge, -porch + 0.25)]
         q = q[::-1] if s0 > 0 else q
         b.flat(q[::-1], [(0, 1, 2, 3)], color=roof, mat=STONE)
@@ -794,7 +794,7 @@ def handy_house(bl):
     glow.floor = y
     glow.lamp(A.world(m, py - 0.15, -0.9), 500, "bulb")
     glow.tube([A.world(m, py - 0.2, -0.9)], "bulb", 0.05)
-    bl.place("handy_house", "W. C. Handy House", "Two-room house in which the composer lived with his family in the 1910s; brought here from Jennette Place in 1985 and open as a museum.", top=5.2)
+    bl.place("handy_house", "W. C. Handy House", "Two-room house in which the composer lived with his family in the 1910s; brought here from Jennette Place in the mid-1980s and open as a museum.", top=5.2)
 
 
 def _glazing(fr, x, y0, w, h, white):

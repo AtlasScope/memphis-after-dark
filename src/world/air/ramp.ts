@@ -9,7 +9,7 @@ import { hash01 } from '../../core/random'
 import { TINT, type LightField, type LightSpec } from '../../render/Lights'
 import type { AirfieldData } from '../../workers/airfield.decode'
 import type { CraftInfo } from '../../workers/craft.decode'
-import { along, onWay, type Apron, type GroundPose, type Stand, type Visit } from './apron'
+import { along, onWay, type Apron, type GroundPose, type Stand, type Visit, type Way } from './apron'
 import type { Fleet, Posed } from './Fleet'
 import type { Shades } from './Veils'
 
@@ -32,6 +32,23 @@ const BRIDGE = 4.7
 const PLATFORM_TOP = 0.56
 const BRIDGE_TOP = 0.8
 const DECK = 0.53
+/** Metres from the main wheels to the nose wheel, where a tug takes hold; the same numbers as in pipeline/air_ground.py. */
+const BASE: Record<string, number> = { b763: 22.8, b752: 18.3, b77l: 25.9, a306: 18.6, md11: 24.6, b738: 15.6, a320: 12.6, b712: 17.6, e75l: 11.4, crj9: 17.3, at72: 10.8, c408: 6.2, c208: 3.5 }
+/** From the middle of a feeder to its nose. */
+const NOSE: Record<string, number> = { at72: 13.6, c408: 8.4, c208: 6.3 }
+
+/** What pushes an aircraft: its middle ahead of the nose wheel, where it waits (aside, behind the nose), how wide it turns, where its lamps are. */
+interface Tow {
+  name: string
+  lead: number
+  aside: number
+  behind: number
+  reach: readonly [number, number]
+  lamps: readonly [number, number]
+}
+const TUG: Tow = { name: 'tug', lead: 4.9, aside: 9.2, behind: 9, reach: [9, 7], lamps: [3.9, 2.5] }
+const TRACTOR: Tow = { name: 'tractor', lead: 2.9, aside: 4.4, behind: 1, reach: [5, 4], lamps: [1.5, 2.2] }
+
 /** Half width, half length and softness of the shade under each vehicle. */
 const UNDER: Record<string, readonly [number, number, number]> = {
   tug: [1.3, 3.6, 0.5], tractor: [0.7, 1.4, 0.35], dolly: [1.25, 1.7, 0.3], full: [1.25, 1.7, 0.3], loader: [1.7, 4.7, 0.7], stairs: [1.1, 3.6, 0.6],
@@ -61,7 +78,8 @@ export function planOf(v: Visit): Plan {
   const known = plans.get(v)
   if (known) return known
   const f = (v.arrival ?? v.departure)!
-  const cans = CANS[f.type.model] ?? 0
+  // No trains run to the ramp of the maintenance hangars; aircraft are towed over when their turn comes.
+  const cans = v.stand.name.startsWith('M') ? 0 : (CANS[f.type.model] ?? 0)
   const works: Work[] = []
   const near: [number, number][] = []
   if (cans && f.op) {
@@ -223,9 +241,9 @@ export class Ramp {
       if (far > reach + (p.loop ? Math.min(p.loop.total * 0.5, 900) : 0)) continue
       this.fade = 1 - smoothstep(reach * 0.88, reach, far)
       const v = p.visits.find((q) => t < q.leaves + 240) ?? p.visits[p.visits.length - 1] ?? null
-      if (p.stand.size === 'ATR' || p.stand.size === '408' || p.stand.size === 'C208') this.feeder(p, v)
+      if (p.stand.size === 'ATR' || p.stand.size === '408' || p.stand.size === 'C208') this.feeder(p, v, t)
       else if (p.stand.size) this.freight(p, v, t)
-      else if (p.stand.name.startsWith('B')) this.gate(p, v, t)
+      else if (/^[BR]/.test(p.stand.name)) this.gate(p, v, t)
     }
   }
 
@@ -320,18 +338,21 @@ export class Ramp {
     const nose = p.long / 2
     const present = v !== null && t > v.parked - 1 && t < v.leaves
 
-    // The loader waits outside the wing's shadow and comes to the door.
-    let platform = 0
-    let bridge = 0
-    if (plan && close > 0.999) {
-      bridge = Math.max(0, high - BRIDGE_TOP)
-      platform = this.shift(p, plan, t, ahead, high, right)
-    } else if (close > 0) bridge = Math.max(0, high - BRIDGE_TOP) * smoothstep(0.6, 1, close)
-    const o = this.put('loader', right - 0.12 - BRIDGE - 14 * (1 - close), lerp(usual[1], ahead, smoothstep(0, 0.4, close)), Math.PI / 2)
-    o.flaps = platform / 5
-    o.spoilers = bridge / 5
-    this.show(o)
-    if (close > 0) this.lights(o, 4.6, 4.1, false)
+    const works = !p.stand.name.startsWith('M')
+    if (works) {
+      // The loader waits outside the wing's shadow and comes to the door.
+      let platform = 0
+      let bridge = 0
+      if (plan && close > 0.999) {
+        bridge = Math.max(0, high - BRIDGE_TOP)
+        platform = this.shift(p, plan, t, ahead, high, right)
+      } else if (close > 0) bridge = Math.max(0, high - BRIDGE_TOP) * smoothstep(0.6, 1, close)
+      const o = this.put('loader', right - 0.12 - BRIDGE - 14 * (1 - close), lerp(usual[1], ahead, smoothstep(0, 0.4, close)), Math.PI / 2)
+      o.flaps = platform / 5
+      o.spoilers = bridge / 5
+      this.show(o)
+      if (close > 0) this.lights(o, 4.6, 4.1, false)
+    }
 
     // Stairs at the front door while the aircraft is there.
     const door = info?.door
@@ -343,13 +364,13 @@ export class Ramp {
       this.show(q)
     }
     this.show(this.put('cart', 6.4, nose - 3.5, 0))
-    if (p.seed > 0.35) {
+    if (works && p.seed > 0.35) {
       // Containers that wait for their turn.
       const row = 2 + Math.floor(p.seed * 4)
       for (let k = 0; k < row; k++) this.show(this.put(hash01(k, Math.floor(p.seed * 1e6)) < 0.7 ? 'full' : 'dolly', 16.5, nose - 20 + k * PITCH, 0))
     }
     if (p.seed < 0.55 && info) this.tanker(p, v!, t, nose, gear, info)
-    if (v?.departure) this.tug(v, t, nose, gear, info, present)
+    if (v?.departure) this.tug(v, t, nose, gear, present)
   }
 
   /** At every second stand a tanker waits beside the nose, fills the right wing and backs out again. */
@@ -365,52 +386,63 @@ export class Ramp {
     if (k > 0) this.lights(o, 4.4, 3.1, k < 1)
   }
 
-  /** The tug waits beside the nose, pushes the aircraft out and comes back. */
-  private tug(v: Visit, t: number, nose: number, gear: number, info: CraftInfo | null, present: boolean): void {
-    // The nose wheel is about a quarter of the length behind the nose.
-    const wheel = info?.door ? gear - info.door[2]! - 1.5 : nose - 6
-    const rest: [number, number, number] = [9.2, nose - 9, 0]
-    const hooked: [number, number, number] = [0, wheel + 4.9, Math.PI]
-    if (t < v.leaves) {
-      const k = present ? smoothstep(v.leaves - 400, v.leaves - 350, t) : 0
-      this.arc(rest, hooked, k, 9, 7)
-    } else {
-      const push = v.out[0]
-      if (!push?.back) return
-      const end = push.t[push.t.length - 1]!
+  /** The tug waits beside the nose, pushes the aircraft out and comes back. Stands that are left forwards it pushes them into. */
+  private tug(v: Visit, t: number, nose: number, gear: number, present: boolean, tow = TUG): void {
+    const type = (v.arrival ?? v.departure)!.type
+    const wheel = gear + (BASE[type.model] ?? 14) * type.scale
+    const rest: [number, number, number] = [tow.aside, nose - tow.behind, 0]
+    const hooked: [number, number, number] = [0, wheel + tow.lead, Math.PI]
+    const home = { e: pose.e, n: pose.n, h: pose.h }
+    const beside = { e: home.e + Math.cos(home.h) * rest[0] + Math.sin(home.h) * rest[1], n: home.n - Math.sin(home.h) * rest[0] + Math.cos(home.h) * rest[1] }
+    const at = (push: Way, more: number) => {
       onWay(push, along(push, t), G)
-      const s = Math.sin(G.heading)
-      const c = Math.cos(G.heading)
-      const lead = wheel - gear + 4.9
-      const home = { e: pose.e, n: pose.n, h: pose.h }
-      const back = smoothstep(end + 18, end + 30, t) * 9
-      const o = this.drop('tug', G.x + s * (lead + back), G.y + c * (lead + back), G.heading + Math.PI)
-      const k = clamp((t - end - 32) / 38)
-      if (k > 0) {
-        // Round the nose of the aircraft and home.
-        const hs = Math.sin(home.h)
-        const hc = Math.cos(home.h)
-        const x1 = home.e + hc * rest[0] + hs * rest[1]
-        const y1 = home.n - hs * rest[0] + hc * rest[1]
-        curve(o.x, -o.z, o.heading, x1, y1, home.h, 16, 22, k * k * (3 - 2 * k), pose)
-        const q = this.drop('tug', pose.e, pose.n, pose.h)
-        pose.e = home.e
-        pose.n = home.n
-        pose.h = home.h
-        this.show(q)
-        this.lights(q, 3.9, 2.5, k < 1)
-        return
-      }
-      this.show(o)
-      this.lights(o, 3.9, 2.5, true)
+      const lead = wheel - gear + tow.lead + more
+      return this.drop(tow.name, G.x + Math.sin(G.heading) * lead, G.y + Math.cos(G.heading) * lead, G.heading + Math.PI)
     }
+    const drive = (e0: number, n0: number, h0: number, e1: number, n1: number, h1: number, k: number) => {
+      curve(e0, n0, h0, e1, n1, h1, tow.reach[0] * 1.7, tow.reach[1] * 3, k * k * (3 - 2 * k), pose)
+      const o = this.drop(tow.name, pose.e, pose.n, pose.h)
+      Object.assign(pose, home)
+      return o
+    }
+    const into = v.in[v.in.length - 1]
+    if (into?.back && t < v.parked + 60) {
+      // It waits where the aircraft will stop, a few metres ahead of its nose.
+      let i = 0
+      while (i < into.at.length - 2 && into.at[i + 1]! < 1) i++
+      const from = into.t[i]!
+      const k = clamp((t - from + 330) / 40)
+      const wait = 9 * (1 - smoothstep(from - 40, from - 12, t))
+      const o = at(into, wait)
+      if (k <= 0) this.arc(tow, rest, hooked, 0)
+      else if (t > v.parked + 10) this.arc(tow, rest, hooked, 1 - smoothstep(v.parked + 10, v.parked + 52, t))
+      else {
+        const q = k < 1 ? drive(beside.e, beside.n, home.h, o.x, -o.z, o.heading, k) : o
+        this.show(q)
+        this.lights(q, tow.lamps[0], tow.lamps[1], true)
+      }
+      return
+    }
+    if (t < v.leaves) {
+      this.arc(tow, rest, hooked, present && v.out[0]?.back ? smoothstep(v.leaves - 400, v.leaves - 350, t) : 0)
+      return
+    }
+    const push = v.out[0]
+    if (!push?.back) return
+    const end = push.t[push.t.length - 1]!
+    const o = at(push, smoothstep(end + 18, end + 30, t) * 9)
+    // Round the nose of the aircraft and home.
+    const k = clamp((t - end - 32) / 38)
+    const q = k > 0 ? drive(o.x, -o.z, o.heading, beside.e, beside.n, home.h, k) : o
+    this.show(q)
+    this.lights(q, tow.lamps[0], tow.lamps[1], k < 1)
   }
 
-  private arc(a: readonly [number, number, number], b: readonly [number, number, number], k: number, la: number, lb: number): void {
-    curve(a[0], a[1], a[2], b[0], b[1], b[2], la, lb, k, G2)
-    const o = this.put('tug', G2.e, G2.n, G2.h)
+  private arc(tow: Tow, a: readonly [number, number, number], b: readonly [number, number, number], k: number): void {
+    curve(a[0], a[1], a[2], b[0], b[1], b[2], tow.reach[0], tow.reach[1], k, G2)
+    const o = this.put(tow.name, G2.e, G2.n, G2.h)
     this.show(o)
-    if (k > 0) this.lights(o, 3.9, 2.5, k < 1)
+    if (k > 0) this.lights(o, tow.lamps[0], tow.lamps[1], k < 1)
   }
 
   /** The trains of one stand and the container that is on its way between aircraft and dolly. Returns the height of the platform. */
@@ -477,13 +509,16 @@ export class Ramp {
     }
   }
 
-  private feeder(p: Place, v: Visit | null): void {
-    const at = v ? v.rest : null
-    pose.e = at ? at[0] : p.stand.x
-    pose.n = at ? at[1] : p.stand.y
+  private feeder(p: Place, v: Visit | null, t: number): void {
+    pose.e = p.stand.x
+    pose.n = p.stand.y
     pose.h = p.stand.heading
-    this.show(this.put('van', -7.5, -3, Math.PI))
-    if (p.seed > 0.4) this.show(this.put('cart', 5.5, 8, 0))
+    const model = v ? (v.arrival ?? v.departure)!.type.model : 'at72'
+    const nose = NOSE[model] ?? 13
+    const gear = v ? (v.rest[0] - p.stand.x) * Math.sin(pose.h) + (v.rest[1] - p.stand.y) * Math.cos(pose.h) : 0
+    this.show(this.put('van', nose < 7 ? -4.6 : -7.5, gear - 3, Math.PI))
+    if (p.seed > 0.4) this.show(this.put('cart', nose < 7 ? 3.4 : 5.5, nose - 5, 0))
+    if (v?.departure || v?.in[1]) this.tug(v, t, nose, gear, t > v.parked && t < v.leaves, nose < 9 ? TRACTOR : TUG)
   }
 
   /** Passenger gates: a belt at the hold, a train of bag carts, a power cart and the tug. */
@@ -506,7 +541,7 @@ export class Ramp {
     for (let j = 0; j < 3; j++) this.show(this.put('bags', wide + 9.4, at - 3 - j * 3.95, 0))
     this.show(this.put('tractor', wide + 9.4, at + 1.1, 0))
     this.show(this.put('cart', 4.6, 15.5, 0))
-    if (v?.departure) this.tug(v, t, 18, gear, info, t > v.parked && t < v.leaves)
+    if (v?.departure) this.tug(v, t, 18, gear, t > v.parked && t < v.leaves)
   }
 }
 

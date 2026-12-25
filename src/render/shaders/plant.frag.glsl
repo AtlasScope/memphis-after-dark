@@ -160,12 +160,37 @@ void main() {
     s.albedo = mix(s.albedo, vec3(0.62, 0.42, 0.05), label);
   }
   else if (mat == 43) { s.albedo = vInst.rgb * dot(s.albedo, vec3(0.3333)); s.rough = 0.5; s.albedo *= 1.0 - 0.2 * near * smoothstep(0.45, 0.8, grime); }
-  else if (mat == 44) {
-    // Fan seen from afar: cowl as a pale ring round a dark throat, four units across.
-    float r = length(vUv - 2.0), f = max(max(px.x, px.y), 1e-3) * 0.7;
+  else if (mat == 45) {
+    // Long side of a chiller on its trailer, by height above the ground: twelve pale V panels under a pale deck, dark coils
+    // in the gaps between them, below that an open frame with posts, below that the trailer.
+    float y = vUv.y, x = vUv.x - 0.5, wide = 1.02 * saturate((y - 2.42) / 1.28);
+    float panel = band(y, 2.42, 3.7, px.y) * band(x, 0.0, 13.0, px.x) * share(x, 1.0833, 0.5417 - 0.5 * wide, 0.5417 + 0.5 * wide, px.x);
+    float rail = band(y, 3.7, 4.1, px.y) + band(y, 2.3, 2.42, px.y) + band(y, 1.4, 1.6, px.y);
+    float post = band(y, 1.6, 2.3, px.y) * lines(x, 2.1667, 0.09, px.x);
+    float shell = band(y, 1.62, 2.2, px.y) * 0.3;
+    float pale = min(1.0, panel + rail + post);
+    s.albedo = mix(vec3(0.012 + 0.12 * shell), vInst.rgb * (1.0 - 0.14 * panel), pale);
+    s.ao *= mix(0.6, 1.0, pale);
+    s.rough = 0.5;
+  }
+  else if (mat == 44 || mat == 46) {
+    // Fan seen from afar: cowl as a pale ring round a dark throat, four units across. 46: a deck of them in the paint of the machine.
+    if (mat == 46) s.albedo = vInst.rgb * 1.25;
+    float r = length(mod(vUv, 4.0) - 2.0), f = max(max(px.x, px.y), 1e-3) * 0.7;
     float inside = 1.0 - smoothstep(1.62 - f, 1.62 + f, r), ring = 1.0 - smoothstep(1.8 - f, 1.8 + f, r);
     s.albedo = mix(mix(s.albedo * 0.62, s.albedo, ring), s.albedo * vec3(0.16, 0.17, 0.18), inside * 0.82);
     s.rough = 0.8;
+  }
+  else if (mat == 47) {
+    // Coated sheets with standing seams, lapped every 12 m. Every 18.3 m a raised cap covers a joint: from above a thin grey
+    // line, against a low sun a bright one.
+    float y = vUv.y - 8.2, side = y - 18.32 * floor(y / 18.32 + 0.5), keep = saturate(1.5 - 1.5 * px.y);
+    float cap = lines(y, 18.32, 0.62, px.y), seam = lines(vUv.y, 0.61, 0.035, px.y), lap = lines(vUv.x, 12.2, 0.06, px.x);
+    float old = fbm(vUv * vec2(0.05, 0.012) + 7.0), sheet = hash12(floor(vUv / vec2(12.2, 0.61)));
+    s.normal = normalize(s.normal + cross(s.normal, across(w, s.normal)) * 0.75 * cap * keep * sign(side));
+    s.albedo *= (0.975 + 0.05 * sheet) * (0.88 + 0.22 * old) * (1.0 - 0.22 * max(seam, lap)) * (1.0 - 0.3 * cap);
+    s.metal = 0.35 * cap;
+    s.rough = mix(0.62, 0.34, cap); dirt = 0.0;
   }
   else { s.albedo *= 1.0 - 0.16 * near * smoothstep(0.4, 0.8, grime); }
 

@@ -137,6 +137,8 @@ def arm(seed, reach):
 
 
 def publish():
+    from . import decks
+
     meshes = [dock(), arm(1, 2.3), arm(2, 1.8)]
     save_bundle(OUT / "models" / "parks.moving.bin", meshes)
     y = lambda navd: round(navd - NAVD, 2)
@@ -154,6 +156,7 @@ def publish():
             {"mesh": "arm1", "at": [170.0, y(80.9), -400.0], "heading": 1.7, "period": 23},
             {"mesh": "arm2", "at": [169.3, y(78.4), -400.9], "heading": 0.2, "period": 9},
         ],
+        "decks": decks.table(),
     }
     (OUT / "models" / "parks.moving.json").write_text(json.dumps(table, separators=(",", ":")) + "\n")
 

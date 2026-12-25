@@ -193,9 +193,29 @@ def tops(seen):
     return out
 
 
-def decide(supports, fits, kv, turn, tops):
+def thin(seen):
+    """Supports that only the survey of Mississippi reached, which has few points on steel and wires."""
+    best = {k: max(s["lidar"], key=lambda t: len(t[2]))[0] for k, s in seen.items() if s["lidar"]}
+    return {k for k, survey in best.items() if survey == "ms18"}
+
+
+def least(kv):
+    """No support of these voltages is lower."""
+    return 26 if kv >= 400 else 14 if kv >= 130 else 12.5
+
+
+def sure(b, kv, top, few):
+    """Whether a shape explains the points of a support well enough. With few points a bush can look like a low support, and
+    the beam of a tall one can be missing, so there the shape has to be a likely one and fit well or agree with the top."""
+    if not few:
+        return b["score"] > 0.95
+    return b["height"] >= least(kv) and (b["score"] > 1.2 or (b["score"] > 0.9 and abs(b["height"] - top) < 3.5))
+
+
+def decide(supports, fits, kv, turn, tops, few=frozenset()):
     """Kind, height and offset for every support: its own points first, but the line it belongs to has a say, because a
-    line hardly ever changes its kind. Returns key -> dict(kind, height, side, along, flip, pull, strung, seen)."""
+    line hardly ever changes its kind. few: supports with few points. Returns key -> dict(kind, height, side, along, flip,
+    pull, strung, seen)."""
     votes, tall = {}, {}
     for k, s in supports.items():
         for b in fits.get(k, []):
@@ -211,7 +231,7 @@ def decide(supports, fits, kv, turn, tops):
                 v[f] = v.get(f, 0) + x
         m = max(v.values(), default=0)
         b = max(fits.get(k, []), key=lambda b: b["score"] + (0.5 * v.get(FAMILY[b["kind"]], 0) / m if m else 0), default=None)
-        if b and b["score"] > 0.95:
+        if b and sure(b, kv[k], tops.get(k, 0), k in few):
             out[k] = b | dict(seen=True)
             for w in s["line"]:
                 tall.setdefault((w, FAMILY[b["kind"]]), []).append(b["height"])
@@ -228,7 +248,7 @@ def decide(supports, fits, kv, turn, tops):
             kind = next((n for n in candidates(kv[k], s["kind"]) if FAMILY[n] == f), kind)
         # The points did not look like any kind, but the highest of them still tell the height
         b = max((b for b in fits.get(k, []) if FAMILY[b["kind"]] == FAMILY[kind]), key=lambda b: b["score"], default=None)
-        if b and k in tops and (abs(b["height"] - tops[k]) < 2.5 or (FAMILY[kind] in ("lattice", "delta") and 24 < tops[k] < b["height"])):
+        if b and k in tops and (k not in few or (b["score"] > 0.8 and b["height"] >= least(kv[k]))) and (abs(b["height"] - tops[k]) < 2.5 or (FAMILY[kind] in ("lattice", "delta") and 24 < tops[k] < b["height"])):
             out[k] = b | dict(height=min(b["height"], tops[k] + 1.0), seen=True)
             continue
         if tops.get(k, 0) > 55 and kv[k] >= 130:
@@ -272,7 +292,7 @@ def main():
             seen |= pickle.loads((RAW / "power" / name).read_bytes())
     for k, s in seen.items():
         # What was found between mapped towers may be another one after the next search
-        if (k in done and k[0] != "more") or s["kind"] == "portal":
+        if (done.get(k) and k[0] != "more") or s["kind"] == "portal":
             continue
         p = max(s["lidar"], key=lambda t: len(t[2]))[2] / 20.0 if s["lidar"] else []
         kv = max(volts(way[w]["tags"]) for w in s["line"])

@@ -1,7 +1,7 @@
 // Decks, piers, plates and roofs. The tram cars use it too, placed by `iCar`.
 #include <mad_common>
 #include <mad_vertex>
-in vec4 aNormal; // octahedral normal, place between lower and upper chord (x 127, 0 outside the shows)
+in vec4 aNormal; // octahedral normal, place between lower and upper chord (x 127, 0 outside the shows), open sky
 in vec4 aLook;   // material and channel, paint or lane layout, lamp light, height above ground in quarter metres
 in vec4 aUv;
 #ifdef CAR
@@ -11,7 +11,7 @@ uniform float uSmall; // metres up to which gusset plates are drawn
 out vec3 vWorld;
 out vec3 vNormal;
 out vec4 vUv;
-out vec3 vLight;      // klx from the lamps, height above ground, height in the light show
+out vec4 vLight;      // klx from the lamps, height above ground, height in the light show, open sky
 flat out ivec2 fMat;  // material, paint
 flat out float vBelong;
 void main() {
@@ -30,7 +30,7 @@ void main() {
   fMat = ivec2(m & 15, int(aLook.y + 0.5));
   vBelong = belongsTo(m >> 4);
   float l = aLook.z / 255.0;
-  vLight = vec3(l * l * 0.06, aLook.w * 0.25, aNormal.z * 127.0);
+  vLight = vec4(l * l * 0.06, aLook.w * 0.25, aNormal.z * 127.0, aNormal.w);
   vUv = aUv / 32.0;
   vWorld = p;
   vNormal = n;

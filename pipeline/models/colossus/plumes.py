@@ -3,9 +3,11 @@
     python -m colossus.plumes        (from pipeline/models, after colossus.publish)
 
 Writes public/data/colossus/plumes.json. Places and heights of the towers: at Colossus 1 from the models, at the two TVA
-power stations as models/grid/plants.py builds them, at the steel mill from the lidar survey of 2017, at the refinery from the aerial picture of June 2025, in
-which one of its stacks can be seen steaming; heights there are estimated. Speeds and temperatures of the air are typical
-values for each kind of machine, those of the permanent turbines come from their permit.
+power stations as models/grid/plants.py builds them, at the refinery and the steel mill from the aerial picture of June 2025
+(fans) and the lidar survey of 2017 (heights). The survey has returns from the steam of three cooling towers and of the
+refinery stack, which also steams in the picture. The second tower of the mill is younger than the survey and gets the height
+of the machine house beside it. Speeds and temperatures of the air are typical values for each kind of machine, those of the
+permanent turbines come from their permit.
 """
 import json
 
@@ -25,12 +27,12 @@ NEIGHBORS = [
     ("tva-southaven-stack-2", 1982.6, -16772.1, 131.8, 2.7, (1, 1), (1, 1), 0, 18, "southaven", 90, 85, 10),
     ("tva-southaven-stack-3", 1982.6, -16826.6, 131.8, 2.7, (1, 1), (1, 1), 0, 18, "southaven", 90, 85, 10),
     ("steel-mill-tower", -9452, -10726, 75.2, 4.2, (2, 1), (12.3, 1), 90, 8, "always", 30, None, 30),
-    ("steel-mill-tower-2", -9269.6, -10505, 74.0, 2.9, (1, 1), (1, 1), 0, 8, "always", 29, None, 30),
-    ("steel-mill-tower-3", -9255.5, -10406.6, 74.0, 2.9, (1, 1), (1, 1), 0, 8, "always", 29, None, 30),
-    ("refinery-tower-1", -2218, -6527, 84.0, 4.3, (2, 1), (12, 1), 0, 8, "always", 32, None, 40),
-    ("refinery-tower-2", -2100, -6528, 82.0, 3.2, (2, 2), (10.8, 7.6), 90, 8, "always", 32, None, 40),
-    ("refinery-tower-3", -2347.6, -6663, 84.0, 4.3, (2, 1), (13.2, 1), 0, 8, "always", 32, None, 40),
-    ("refinery-tower-4", -2343, -6410, 88.0, 3.9, (2, 1), (14.8, 1), 0, 8, "always", 31, None, 40),
+    ("steel-mill-tower-2", -9269.6, -10505, 76.5, 2.9, (1, 1), (1, 1), 0, 8, "always", 29, None, 30),
+    ("steel-mill-tower-3", -9255.5, -10406.6, 78.0, 2.9, (1, 1), (1, 1), 0, 8, "always", 29, None, 30),
+    ("refinery-tower-1", -2219.5, -6526.5, 82.0, 4.3, (2, 1), (12, 1), 0, 8, "always", 32, None, 40),
+    ("refinery-tower-2", -2102.5, -6527.5, 86.5, 3.2, (2, 2), (10.8, 7.6), 90, 8, "always", 32, None, 40),
+    ("refinery-tower-3", -2349, -6662, 82.0, 4.3, (2, 1), (13.2, 1), 0, 8, "always", 32, None, 40),
+    ("refinery-tower-4", -2345.5, -6411.5, 88.0, 3.9, (2, 1), (14.8, 1), 0, 8, "always", 31, None, 40),
     ("refinery-stack", -2184, -6406, 122.0, 1.5, (1, 1), (1, 1), 0, 17, "always", 58, None, 40),
 ]
 

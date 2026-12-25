@@ -1,7 +1,9 @@
-"""From detected trees to what the browser loads: a kind for each, a place clear of walls and kerbs, and tiles sorted
-for streaming. As far as the lidar reaches every tree is one of its own; beyond, patches of canopy stand for a wood.
+"""From detected trees to what the browser loads: today's size and a kind for each, a place clear of walls and kerbs, and
+tiles sorted for streaming. As far as the lidar reaches, and round the named places beyond it, every tree is one of its
+own; further out, patches of canopy stand for a wood.
 
-Position, height, crown width and whether a tree keeps its leaves in winter are measured. The kind is a judgement from
+Position and height come from the lidar, crown width from the picture of June 2025 (tree_canopy.py), and whether a tree
+keeps its leaves in winter from both. What a crown has grown in height since 2017 is a rule, and the kind is a judgement from
 those measurements and the place: streets and yards of Memphis are willow oak and water oak, elm, sweetgum, tulip poplar,
 crepe myrtle and Bradford pear; the river bottoms cottonwood, sycamore, silver maple, willow and bald cypress.
 """
@@ -27,6 +29,7 @@ COUNT = {n: NAMES.count(n) for n in FIRST}
 SHAPE = {f.name: (f.height, f.radius) for f in tf.FORMS} | {"grove": (29, 15), "wood": (29, 42), "pines": (26, 13.5)}
 BLOCK = 2000
 MAGIC = 0x54524545
+UNDER = 20  # added to the number of the first ten models where undergrowth stands beside the tree
 
 
 def noise(e, n, k):
@@ -150,7 +153,7 @@ def habitat(site, t):
     shore = site.shore(e, n)
     place[low & (shore < 28)] = "shore"
     place[low & site.within(e, n, "land", ("wetland",))] = "swamp"
-    return place, shore
+    return place, shore, wild
 
 
 def gather(which):
@@ -183,10 +186,14 @@ def place_all(t):
             moved = np.hypot(e - a["e"], n - a["n"])
             ok = (moved <= np.maximum(1.4, a["radius"] * 0.85)) & ~site.blocked(e, n)
             a["e"], a["n"] = e, n
-            place, shore = habitat(site, a)
+            place, shore, wild = habitat(site, a)
             # Mapped water includes the flooded woods along the river; open water is what the survey saw as water.
             ok &= shore > np.where(a["core"] > 0, -3, -1.5)
-            a["place"], a["shore"] = place, shore
+            a["place"], a["shore"], a["wild"] = place, shore, wild
+            # Under the big trees of a wood grows a thicket, which the browser adds: one sapling or bush a tree.
+            a["under"] = wild & (a["height"] > 8) & (a["cover"] > 0.45) & (shore > 7)
+            k = np.flatnonzero(a["under"])
+            a["under"][k] = site.room(e[k], n[k], 5.0)
             out.append(pick(a, ok))
     return join(out)
 
@@ -199,6 +206,12 @@ def heights(t):
     return g - GAUGE_ZERO
 
 
+def level(t):
+    """Whether the ground about a tree is even enough for undergrowth to stand on the height of its foot."""
+    z = [sample(RAW / "ground/r1_4m.tif", t["e"] + x, t["n"] + y) for x, y in ((0, 0), (4, 0), (-4, 0), (0, 4), (0, -4))]
+    return np.nanmax(np.abs(np.stack(z[1:]) - z[0]), 0) < 0.7
+
+
 def todays(t):
     """The lidar's trees as the picture of June 2025 shows them: as wide as they are now and a little taller for it, without
     those that are gone, and with those it never saw. Heights are a rule: the lidar of the east bank is from 2017."""
@@ -207,9 +220,11 @@ def todays(t):
     now = np.where(young, np.clip(wide, r, 1.2 * r + 0.6), np.clip(wide, 0.85 * r, 1.35 * r + 2.6))
     up = np.minimum(np.where(west | young, 0.3, 1.3) * np.maximum(now - r - 0.4, 0), 3.6) * np.exp(-h / 28)
     gone = ~young & (r > 2) & (own < 0.12)
+    # Shade on a lawn passes for a small crown, but never for a certain one.
+    new = new[(new[:, 4] > 195) & (new[:, 3] > 2.5) & wanted(new[:, 0], new[:, 1])]
     print(f"crowns {np.median(r[~young]):.2f} m wide in the lidar, {np.median(now[~young & ~gone]):.2f} m now; {gone.sum()} gone, {len(new)} new; median growth {np.median(up[~young]):.2f} m")
     t = pick(t | {"radius": now, "height": h + up}, ~gone)
-    e, n, h, r = new.T
+    e, n, h, r = new[:, :4].T
     z = np.load(WORK / "cover_12m.npz")
     cell = lambda a: a[np.clip(((z["top"] - n) / z["cell"]).astype(int), 0, a.shape[0] - 1), np.clip(((e - z["left"]) / z["cell"]).astype(int), 0, a.shape[1] - 1)]
     one = np.ones(len(e))
@@ -222,17 +237,22 @@ def todays(t):
 def wider():
     """Canopy beyond the single trees, from the map learned from the June picture: patches of forest and wooded yards."""
     z = np.load(WORK / "cover_12m.npz")
-    left, top, cell, k = float(z["left"]), float(z["top"]), float(z["cell"]), 7
-    H, W = (a // k * k for a in z["cover"].shape)
+    left, top, cell, k, q = float(z["left"]), float(z["top"]), float(z["cell"]), 8, 6
+    H, W = z["cover"].shape
+    H, W = H // q * q, (W - k) // k * k
     y, x = np.mgrid[0:H, 0:W]
+    # Every other row stands in the gaps of the one before, like oranges in a box: that closes a wood with the least overlap.
+    x = x + (y // q % 2) * (k // 2)
     e, n = left + (x + 0.5) * cell, top - (y + 0.5) * cell
-    c = np.where(wanted(e, n, -20), 0, np.clip(z["cover"][:H, :W], 0, 1))
-    box = lambda a: a.reshape(H // k, k, W // k, k)
+    c = np.where(wanted(e, n, -20), 0, np.clip(z["cover"][y, x], 0, 1))
+    box = lambda a: a.reshape(H // q, q, W // k, k)
     share, total = box(c).mean((1, 3)), np.maximum(box(c).sum((1, 3)), 1e-6)
     ok = share > 0.11
-    # The trees of a cell as one patch about their own middle.
+    # The trees of a cell as one patch about their own middle, and never quite in line with the next.
     mid = lambda a: (box(c * a).sum((1, 3)) / total)[ok]
-    t = {"e": mid(e), "n": mid(n), "height": mid(z["height"][:H, :W]) * 1.18, "radius": k * cell / 2 * np.minimum(np.sqrt(share[ok] / 0.88), 1.08)}
+    t = {"e": mid(e), "n": mid(n), "height": mid(z["height"][y, x]) * 1.18}
+    t["radius"] = np.sqrt(share[ok] * k * q * cell**2 / (0.82 * np.pi)) * (1 + 0.16 * noise(t["e"], t["n"], 6))
+    t |= {a: t[a] + 11 * (noise(t["e"], t["n"], i) - 0.5) for a, i in (("e", 4), ("n", 5))}
     t["ever"] = np.clip((winter_green(t["e"], t["n"]) - 0.36) / 0.22, 0, 1)
     t["height"] = np.clip(t["height"] * (0.8 + 0.35 * noise(t["e"], t["n"], 8)), 5, 38)
     t["kind"] = np.where(t["ever"] > 0.5, "pines", "wood").astype(object)
@@ -240,17 +260,19 @@ def wider():
     return t
 
 
-def write_tiles(path, t, model, level):
-    """One file of tiles; see decodeTrees in src/workers/trees.decode.ts."""
+def write_tiles(path, t, model, level, coarse=(1, 1, 1, 1)):
+    """One file of tiles; see decodeTrees in src/workers/trees.decode.ts. Trees seen from afar are rounded to a multiple
+    (`coarse`: place, foot, height, radius) of the steps of the format, which packs better."""
     s = tile_size(level)
+    whole = lambda v, step, k: np.round(v / (step * k)).astype(np.int64) * k
     tx, ty = np.floor((t["e"] - ROOT_MIN) / s).astype(np.int64), np.floor((t["n"] - ROOT_MIN) / s).astype(np.int64)
-    qe, qn = np.round((t["e"] - ROOT_MIN - tx * s) * 8).astype(np.int64), np.round((t["n"] - ROOT_MIN - ty * s) * 8).astype(np.int64)
+    qe, qn = whole(t["e"] - ROOT_MIN - tx * s, 0.125, coarse[0]), whole(t["n"] - ROOT_MIN - ty * s, 0.125, coarse[0])
     m = np.zeros(len(qe), np.int64)
     for b in range(14):
         m |= ((qe >> b) & 1) << (2 * b) | ((qn >> b) & 1) << (2 * b + 1)
     o = np.lexsort((m, tx, ty))
     tx, ty, qe, qn = tx[o], ty[o], qe[o], qn[o]
-    g = np.round(t["foot"][o] / 0.05).astype(np.int64)
+    g = whole(t["foot"][o], 0.05, coarse[1])
     first = np.r_[True, (tx[1:] != tx[:-1]) | (ty[1:] != ty[:-1])]
     at = np.flatnonzero(first)
     count = np.diff(np.r_[at, len(o)])
@@ -259,18 +281,20 @@ def write_tiles(path, t, model, level):
     planes = []
     for v in (zig(step(qe)), zig(step(qn)), zig(step(g))):
         planes += [(v & 255).astype(np.uint8), (v >> 8).astype(np.uint8)]
-    planes += [np.clip(np.round(t["height"][o] / 0.2), 5, 255).astype(np.uint8), np.clip(np.round(t["radius"][o] / 0.2), 3, 255).astype(np.uint8), model[o].astype(np.uint8)]
+    planes += [np.clip(whole(t["height"][o], 0.2, coarse[2]), 5, 255).astype(np.uint8), np.clip(whole(t["radius"][o], 0.2, coarse[3]), 3, 255).astype(np.uint8), model[o].astype(np.uint8)]
     head = np.array([MAGIC, len(at), len(o), 0], np.int32)
     dirs = np.column_stack([np.full(len(at), level), tx[at], ty[at], count]).astype(np.int32)
     data = gz(head.tobytes() + dirs.tobytes() + np.stack(planes).tobytes())
     path.write_bytes(data)
-    return len(o), len(data)
+    return len(o) + int(((model & 31) >= UNDER).sum()), len(data)
 
 
 def models(t):
     """Model number, brightness and mistletoe in one byte."""
     v = noise(t["e"], t["n"], 21)
     m = np.array([FIRST[k] + int(COUNT[k] * x) for k, x in zip(t["kind"], v)])
+    if "under" in t:
+        m = np.where(t["under"].astype(bool) & (m < FIRST["pine"]), m + UNDER, m)
     b = t["bright"]
     tint = np.digitize(b, np.nanquantile(b, (0.2, 0.5, 0.8))) if len(b) > 20 else np.ones(len(b), int)
     host = np.isin(t["kind"], ("oak", "vase", "upright", "bottom")) & (t["height"] > 13)
@@ -290,10 +314,14 @@ def publish(out=None):
     single["ever"] = evergreen(single, winter_green(single["e"], single["n"]))
     single = place_all(single)
     single["kind"] = kinds(single, single["place"], single["ever"])
+    # Crepe myrtles and Bradford pears are planted; what is as small as they are in a wood is a young tree.
+    k, wild = single["kind"], single["wild"].astype(bool)
+    single["kind"] = np.where(wild & (k == "small"), "young", np.where(wild & (k == "pear"), "upright", k))
     beyond = wider()
     beyond["ground"] = np.full(len(beyond["e"]), np.nan)
     for a in (single, beyond):
         a["foot"] = heights(a)
+    single["under"] &= level(single)
     small = (single["height"] < np.where(single["young"] > 0, 1.4, 2.6)) | ~np.isfinite(single["foot"])
     single = pick(single, ~small)
     names, n = np.unique(single["kind"].astype(str), return_counts=True)
@@ -309,8 +337,11 @@ def save(single, beyond, out):
     out.mkdir(parents=True, exist_ok=True)
     middle = (single["e"] > -2400) & (single["e"] < 2900) & (single["n"] > -3300) & (single["n"] < 3400)
     files, at = [], 0
-    for name, a, level, priority in (("core.bin", pick(single, middle), 8, 1.3), ("city.bin", pick(single, ~middle), 8, 2.2), ("wide.bin", beyond, 6, 2.6)):
-        n, size = write_tiles(out / name, a, models(a), level)
+    city = pick(single, ~middle)
+    fine = np.where(np.hypot(city["e"], city["n"]) < 5000, 2, 4)
+    parts = (("core.bin", pick(single, middle), 8, 1.3, (1, 1, 1, 1)), ("city.bin", city, 8, 2.2, (fine, 2, 2, 1)), ("wide.bin", beyond, 6, 2.6, (16, 5, 5, 5)))
+    for name, a, level, priority, coarse in parts:
+        n, size = write_tiles(out / name, a, models(a), level, coarse)
         files.append({"name": name, "at": at, "count": n, "priority": priority})
         at += n
         print(name, n, "trees", size // 1024, "kB")

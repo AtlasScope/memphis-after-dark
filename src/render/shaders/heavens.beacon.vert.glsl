@@ -11,10 +11,11 @@ void main() {
   vec3 air = vec3(0.11, 0.16, 0.27) + uHaze.x * 2500.0;
   vec3 light = aLight.rgb * pow(vec3(10.0), -0.4 * air / (d.y + 0.08));
   float mag = -2.5 * log(max(light.g, 1e-14) / 2.54e-9) / log(10.0);
-  float size = uEye.z * max(1.25 + clamp(0.5 - 0.15 * mag, 0.0, 1.2), aTail.w);
+  // Bright ones dazzle: the eye takes them for bigger than they are.
+  float size = uEye.z * max(1.25 + clamp(0.5 - 0.15 * mag, 0.0, 1.2) + 0.5 * (1.0 - smoothstep(-4.5, -1.0, mag)), aTail.w);
   if (!streak(d, aTail.xyz, size, aLight.w, 6.0)) { nowhere(); return; }
   float shiver = 1.0 + aHead.w * (1.0 - smoothstep(0.0, 0.55, d.y)) * sin(uTime * (5.0 + 3.0 * hash11(float(gl_InstanceID) * 31.0)));
-  float cloud = cloudLayer(d).a;
-  vSeen = shine(light, size) * shiver * cloud;
-  vMade = aMade * mix(0.35, 1.0, cloud);
+  float clear = through(d);
+  vSeen = shine(light, size) * shiver * clear;
+  vMade = aMade * clear * added();
 }

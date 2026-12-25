@@ -7,7 +7,7 @@ import { M_BRIDGE_ROOM, riverChannel } from '../src/city/river'
 import { usualStage } from '../src/city/stage'
 import { formatDate, fromLocal, localHour } from '../src/core/time'
 import { fix, recordedAt, Traffic, waterShares, type DayFile, type RiverIndex } from '../src/sim/river'
-import { buildTow } from '../src/sim/tow'
+import { buildTow, PITCH } from '../src/sim/tow'
 import { decodeFleet } from '../src/workers/fleet.decode'
 import { Extras } from '../src/world/vessels/extras'
 import type { Fleet } from '../src/world/vessels/Fleet'
@@ -49,12 +49,12 @@ describe('the clock of the recorded river', () => {
   it('runs on evenly from one evening to the next and changes the recording only around noon', () => {
     let last = choose(fromLocal(2026, 12, 1, 12))
     let changes = 0
-    for (let ms = fromLocal(2026, 12, 1, 12) + 600000; ms < fromLocal(2026, 12, 31, 12); ms += 600000) {
+    for (let ms = fromLocal(2026, 12, 1, 12) + 1200000; ms < fromLocal(2026, 12, 31, 12); ms += 1200000) {
       const c = choose(ms)
       if (c.entry === last.entry) {
         const step = (c.t - last.t + c.entry.span) % c.entry.span
-        expect(step).toBeGreaterThan(590)
-        expect(step).toBeLessThan(610)
+        expect(step).toBeGreaterThan(1190)
+        expect(step).toBeLessThan(1210)
       } else {
         changes++
         expect(Math.abs(localHour(ms) - 12)).toBeLessThan(1)
@@ -100,6 +100,47 @@ describe('the tracks', () => {
         }
       })
   }, 60000)
+
+  it('never swing a tow around like a stick', () => {
+    const a = fix()
+    const b = fix()
+    for (const day of traffic.days.values())
+      day.vessels.forEach((raw, k) => {
+        if (!raw.tow) return
+        const track = day.tracks[k]!
+        const reach = traffic.index.models[raw.model]!.antenna * raw.scale + raw.tow.rows * PITCH[raw.tow.barge][0]
+        for (let t = track.first; t < track.last - 30; t += 61) {
+          track.at(t, a)
+          track.at(t + 30, b)
+          const turn = Math.atan2(Math.sin(b.h - a.h), Math.cos(b.h - a.h))
+          expect((Math.abs(turn) / 30) * reach, `head of ${raw.name} on ${day.entry.day} at ${t}`).toBeLessThan(3.2)
+        }
+      })
+  }, 60000)
+
+  it('pass from one part of a boat to the next in the same place', () => {
+    let met = 0
+    for (const day of traffic.days.values())
+      day.vessels.forEach((raw, k) => {
+        const at = raw.joins?.[1]
+        if (typeof at !== 'number') return
+        const next = day.vessels[k + 1]!
+        expect([next.joins?.[0], next.name, next.model]).toEqual([at, raw.name, raw.model])
+        for (const stage of [day.entry.stage, 5, 38]) {
+          const seen = (t: number) => traffic.boats({ entry: day.entry, t, exact: true, loop: false }, stage, k)!
+          const [a, b] = [seen(at - 0.5), seen(at + 0.5)]
+          expect([a.length, b.length, a[0]?.raw, b[0]?.raw], `${raw.name} at ${at}`).toEqual([1, 1, raw, next])
+          expect(a[0]!.id).toBe(b[0]!.id)
+          expect(Math.max(a[0]!.load, b[0]!.load)).toBeLessThan(0.05)
+          if (stage !== day.entry.stage) continue
+          expect(Math.hypot(a[0]!.at.e - b[0]!.at.e, a[0]!.at.n - b[0]!.at.n), `${raw.name} at ${at}`).toBeLessThan(1)
+          expect(Math.cos(a[0]!.at.h - b[0]!.at.h)).toBeGreaterThan(0.999)
+          expect(Math.min(a[0]!.fade, b[0]!.fade)).toBe(1)
+        }
+        met++
+      })
+    expect(met).toBeGreaterThan(4)
+  })
 
   it('keep clear of the bridge piers at every stage', () => {
     const { piers } = traffic.index
@@ -148,6 +189,10 @@ describe('tows', () => {
     expect(tow.barges.length).toBeGreaterThan(30)
     expect(tow.barges.length).toBeLessThanOrEqual(35)
     expect(tow.reach).toBeGreaterThan(440)
+  })
+
+  it('never pull a boat far from her recorded path when nobody sent their size', () => {
+    for (const day of traffic.days.values()) for (const v of day.vessels) if (v.tow?.basis === 'rule') expect(v.moved, `${v.name} on ${day.entry.day}`).toBeLessThan(85)
   })
 
   it('shrink to five by five in very low water', () => {

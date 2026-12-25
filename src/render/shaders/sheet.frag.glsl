@@ -23,6 +23,6 @@ void main() {
   s *= 1.0 - smoothstep(0.3, 1.0, abs(vAt.y) / (vRadius * 1.9));
   vec3 at = uCam + vAt;
   vec3 lm = lightMapAt(at.xz);
-  vec3 E = skyIrradiance(vec3(0.0, 1.0, 0.0)) + (lm.r * uLampLevel * uLampColor * 2.0 + lm.g * uWarmLevel) * uExposure * powerAt(at.xz);
+  vec3 E = skyIrradiance(vec3(0.0, 1.0, 0.0)) + 0.16 * (lm.r * uLampLevel * uLampColor * 2.0 + lm.g * uWarmLevel) * uExposure * powerAt(at.xz);
   outColor = vec4(E / PI * 1.25, min(s, 1.0) * 0.42);
 }

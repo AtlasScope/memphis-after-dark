@@ -114,8 +114,8 @@ export class BridgeSteel {
     const make = (thin: boolean) =>
       new ShaderMaterial({
         glslVersion: GLSL3,
-        vertexShader: `${bars}\n${belong}\n${showLight}\n${steelVert}`,
-        fragmentShader: `${bars}\n${tools}\n${showLight}\n${steelFrag}`,
+        vertexShader: `${tools}\n${bars}\n${belong}\n${showLight}\n${steelVert}`,
+        fragmentShader: `${tools}\n${bars}\n${showLight}\n${steelFrag}`,
         uniforms: { ...globals(...SURFACE, 'uBendCenter', 'uLampOn', 'uPixel'), uRoadLens: LENS.road, uRailLens: LENS.rail, ...shared },
         defines: { ...(thin ? { THIN: 1 } : {}), ...(quality.highShadows ? { HIGH_SHADOWS: 1 } : {}) },
         side: DoubleSide,
@@ -143,7 +143,7 @@ export class BridgeSteel {
     const cast = new List(
       n,
       1,
-      new ShaderMaterial({ glslVersion: GLSL3, vertexShader: `${bars}\n${castVert}`, fragmentShader: castFrag, uniforms: { tBars: shared.tBars, uMapSize: { value: quality.shadowSize } }, side: DoubleSide }),
+      new ShaderMaterial({ glslVersion: GLSL3, vertexShader: `${tools}\n${bars}\n${castVert}`, fragmentShader: castFrag, uniforms: { tBars: shared.tBars, uMapSize: { value: quality.shadowSize } }, side: DoubleSide }),
       false,
     )
     cast.mesh.layers.set(LAYER_SHADOW)

@@ -6,9 +6,9 @@ import arch
 import signs_east as se
 import signs_west as sw
 from kit import *
-from kit import BLACK, GLASS_DARK, IRON, SITE, STEEL, WHITE
-from mesh_format import BRICK, CONCRETE, CORRUGATED, GLASS, LAMP, MATTE, METAL, PAINT, STONE, WAREHOUSE, WITH_LAMPS, WOOD
-from neon import CHASE, FLICKER, STEADY, SWAP, Sign
+from kit import BLACK, IRON, SITE, WHITE
+from mesh_format import BRICK, CONCRETE, CORRUGATED, MATTE, METAL, PAINT, STONE, WAREHOUSE, WOOD
+from neon import STEADY, Sign
 
 STUCCO = MATTE
 
@@ -53,7 +53,7 @@ def lansky(bl):
     shopfront(side, 0.6, 9.4, 3.25, [("C", 0.3), ("W", 2.0), ("W", 2.0), ("C", 0.3), ("W", 2.0), ("W", 2.0), ("C", 0.3)], "music-hall-of-fame", "museum", trim, glass=(0.7, 2.75), transom=False, column="square", fascia=(3.25, 0.42, 0.12, trim))
     for y, h, o in ((4.28, 0.14, 0.07), (8.0, 0.16, 0.08), (9.1, 0.22, 0.12), (9.85, 0.25, 0.18)):
         side.band(y, h, o, color=wall, mat=BRICK)
-    bl.place("lansky", "Lansky building, 126 Beale", "Clothier Bernard Lansky dressed Elvis Presley here. The Memphis Music Hall of Fame stays on in the building; a restaurant left it in 2024.", top=S["top"])
+    bl.place("lansky", "Lansky building, 126 Beale", "Clothier Bernard Lansky dressed Elvis Presley here. The Memphis Music Hall of Fame has its rooms in the building, which the Rock 'n' Soul Museum bought in 2024; the restaurant below closed in 2023.", top=S["top"])
 
 
 def terrace(bl):
@@ -172,12 +172,12 @@ def cafe(bl):
     b.box((q[0], y + S["roof"] + 0.8, -q[1]), (3.4, 1.3, 2.0), yaw=sec.yaw, color=(170, 174, 176), mat=METAL)
     sw.blues_city(fr, "bcc_beale")
     g = sw.blues_city(sec, "bcc_second")
-    sw.corner_cafe(sec, L - 3.2, 4.75)
+    sw.corner_cafe(sec)
     glass = -0.2
     se.window_neon(fr, "bcc_window", "blues-city-cafe", 4.2, 1.35, [("script", "World Famous", 0, 0.32, 0.17, "yellowtail", "red"), ("script", "Steaks", 0, 0.02, 0.22, "yellowtail", "red")], glass)
     se.window_neon(sec, "bcc_window2", "blues-city-cafe", L - 4.4, 1.35, [("script", "Best Meal", 0, 0.32, 0.18, "yellowtail", "green"), ("script", "on Beale", 0, 0.02, 0.18, "yellowtail", "green")], glass)
     se.window_neon(sec, "bcc_late", "blues-city-cafe", L - 7.8, 1.4, [("script", "OPEN LATE", 0, 0.1, 0.2, "league-gothic", "ruby"), ("oval", 0, 0.2, 0.55, 0.24, "blue")], glass, "dusk")
-    bl.place("cafe", "Blues City Cafe", "Kitchen, bar and stage at Second Street, known for its three forks of glass tube; it opened in 1991.", top=top)
+    bl.place("cafe", "Blues City Cafe", "Kitchen, bar and stage at Second Street, known for the forks of glass tube on its signs. Opened in 1991, under this name since 1993.", top=top)
     return g
 
 
@@ -301,7 +301,6 @@ def club152(bl):
     b.flat(roof[::-1], [(0, 1, 2, 3)], color=(86, 92, 98), mat=CORRUGATED)
     b.flat(roof, [(0, 1, 2, 3)], color=(40, 42, 44), ao=0.5)
     fr.box(f, 0.4, L - 0.4, 2.84, 2.93, 1.1, 1.16, color=dark, mat=PAINT)
-    sw.club152(fr)
     sw.heart(fr)
     bl.place("club152", "Former Club 152", "Three storeys of pale brick, the tallest front of this block. The dance club on its three floors has closed.", top=S["top"])
 
@@ -402,10 +401,12 @@ def absinthe(bl):
     fr.band(4.55, 0.16, 0.06, color=(150, 140, 124), mat=STONE)
     shopfront(fr, 0.35, L - 0.35, 3.7, [("C", 0.2), ("W", 2.0), ("D", 1.7), ("C", 0.2), ("F", 1.1), ("C", 0.2)], "absinthe-room", "bar", trim, glass=(0.75, 2.75), accent=(120, 150, 90), fascia=(3.7, 0.5, 0.14, trim))
     fr.text(bl.f, L / 2, 3.82, "ABSINTHE ROOM", 0.26, "limelight", out=0.145, depth=0.01, color=(196, 214, 140), mat=PAINT)
-    sw.absinthe(fr)
-    # The door that stands in a flood of green
+    # The door that stands in a flood of green, with the number of the stairs over it
     g = Sign("absinthe_door", "absinthe-room")
     x = L - 1.05
+    sw.absinthe(fr, x - 0.95)
+    fr.text(bl.f, x, 2.86, "162", 0.24, "alfa-slab-one", out=-0.16, depth=0.01, color=(224, 220, 206), mat=PAINT)
+    fr.text(bl.f, x, 2.66, "UPSTAIRS", 0.11, "archivo-black", out=-0.16, depth=0.006, color=(224, 220, 206), mat=PAINT)
     for s in (x - 0.62, x + 0.62):
         g.tube([fr.world(s, 0.3, -0.05), fr.world(s, 2.5, -0.05)], "green", 0.0075)
     g.tube([fr.world(x - 0.62, 2.55, -0.05), fr.world(x + 0.62, 2.55, -0.05)], "green", 0.0075)
@@ -474,7 +475,7 @@ def blues_hall(bl):
     rooftop(bl, "blues_hall", S["roof"], 31)
     fr = Front.of(bl, "blues_hall")
     L = fr.length
-    b, f = bl.m, bl.f
+    b = bl.m
     up = row(fr, 1.3 + (L - 2.6) / 6 * np.arange(7), 5.3, 1.15, 2.7, frame=green, sill=0.12, hood="flat", trim=(190, 178, 156), lights=(1, 1))
     fr.shops(S["top"], up, [(0.4, L - 0.4)], 4.3, wall)
     fr.moulding(b, [(0, 0), (0.1, 0.04), (0.16, 0.24), (0.42, 0.42), (0.52, 0.6), (0.52, 0.74), (0, 0.82)], 9.35, color=(186, 146, 92), mat=PAINT)
@@ -502,7 +503,6 @@ def rum_boogie(bl):
     mass(bl, "rum_boogie", S["roof"], S["top"], wall, skip={1, 2, 3, 4}, coping=stone)
     rooftop(bl, "rum_boogie", S["roof"], 41)
     b, f = bl.m, bl.f
-    top = S["top"] - 0.9
     fr, cut, e1, e2 = (Front.of(bl, "rum_boogie", k) for k in (1, 2, 3, 4))
     kw = {"frame": green, "sill": 0.1, "trim": stone, "depth": 0.16, "blinds": 0.6}
     wins = {fr: [sash(fr, 2.0, 4.65, 2.4, 2.0, pair=2, **kw), sash(fr, 5.4, 4.65, 2.4, 2.0, pair=2, seed=0.4, **kw)], cut: [sash(cut, cut.length / 2, 4.65, 1.1, 2.0, **kw)],
@@ -533,7 +533,7 @@ def rum_boogie(bl):
     cut.text(f, cut.length / 2, 2.98, "182", 0.2, "alfa-slab-one", out=1.52, depth=0.008, color=WHITE, mat=PAINT)
     speaker(cut, 0.4, 4.15)
     sw.rum_boogie(fr)
-    sw.drum(e1, 5.55, 4.6)
+    sw.drum(e1)
     # Round neon in the side window
     se.window_neon(e1, "rum_window", "rum-boogie-cafe", 2.7, 1.75, [("outline", "RUM", 0, 0.24, 0.24, "anton", "red"), ("outline", "BOOGIE", 0, -0.09, 0.24, "anton", "red"), ("outline", "CAFE", 0, -0.42, 0.24, "anton", "red"), ("oval", 0, 0.04, 0.68, 0.68, "blue"),
         *[("line", [(0.74 * np.cos(a), 0.04 + 0.74 * np.sin(a)), (0.86 * np.cos(a), 0.04 + 0.86 * np.sin(a))], "blue") for a in np.linspace(0, 2 * np.pi, 25)[:-1]]], -0.2)

@@ -178,7 +178,7 @@ test('a fault in one system leaves the desk working and is reported once', () =>
   const fault = () => {
     throw new Error('broken')
   }
-  city.channels.set('rail', { id: 'rail', name: 'Rail', color: '#d9a066', activity: fault, readings: fault, happenings: fault })
+  city.channels.set('rail', { id: 'rail', name: 'Rail', color: '#d9a066', unit: 'trains', activity: fault, readings: fault, happenings: fault })
   const heard = vi.spyOn(console, 'error').mockImplementation(() => {})
   for (let i = 0; i < 3; i++) {
     expect(session.readings('rail')).toEqual([])

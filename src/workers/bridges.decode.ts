@@ -27,7 +27,8 @@ export interface BridgeSolid {
   name: string
   /** World metres. */
   position: Float32Array
-  /** Octahedral normal, then the place in the light shows: 0 outside them, else 1 at the lower to 127 at the upper chord; one spare. */
+  /** Octahedral normal, then the place in the light shows: 0 outside them, else 1 at the lower to 127 at the upper chord; how
+   *  much of the sky gets there, 0 to 127. */
   normal: Int8Array
   /** Material and channel (upper half), paint or lane layout, lamp light, height above the ground in quarter metres. */
   look: Uint8Array
@@ -119,7 +120,7 @@ function readBars(raw: ArrayBuffer, at: number, head: BridgeHead): Pick<BridgeFi
       table[t + 5] = float(y + ey)
       table[t + 6] = float(z + ez)
       table[t + 7] = (nx[i]! & 0xffff) | (nz[i]! << 16)
-      table[t + 8] = (shape[i]! & 0x7f) | (paint[i]! << 8) | (cls[i]! << 16) | (channel << 20) | (seed[i]! << 24)
+      table[t + 8] = (shape[i]! & 0x7f) | (paint[i]! << 8) | ((cls[i]! >> 3 || 31) << 16) | (channel << 21) | (seed[i]! << 24)
       table[t + 9] = p0[i]! | (p1[i]! << 8) | (p2[i]! << 16) | (period[i]! << 24)
       table[t + 10] = u0[i]! | (u1[i]! << 16)
       table[t + 11] = v0[i]! | (v1[i]! << 8) | (l0[i]! << 16) | (l1[i]! << 24)
@@ -129,7 +130,7 @@ function readBars(raw: ArrayBuffer, at: number, head: BridgeHead): Pick<BridgeFi
       place[i * 4 + 3] = Math.hypot(ex, ey, ez) / 2
       girth[i * 2] = w[i]! / 1000
       girth[i * 2 + 1] = d[i]! / 1000
-      kind[i] = cls[i]! | ((shape[i]! & 7) << 4)
+      kind[i] = (cls[i]! & 7) | ((shape[i]! & 7) << 4)
     }
   }
   return { table, rows, place, girth, kind }
@@ -156,6 +157,7 @@ function readSolid(raw: ArrayBuffer, base: number, head: BridgeHead, name: strin
   const lamp = take(u8, 1)
   const high = take(u8, 1)
   const lit = take(u8, 1)
+  const open = head.at[name + '_v']![1] < 23 * nv ? new Uint8Array(nv).fill(255) : take(u8, 1)
 
   const position = new Float32Array(nv * 3)
   const normal = new Int8Array(nv * 4)
@@ -183,6 +185,7 @@ function readSolid(raw: ArrayBuffer, base: number, head: BridgeHead, name: strin
       normal[v * 4] = ox[v]!
       normal[v * 4 + 1] = oz[v]!
       normal[v * 4 + 2] = Math.min(127, Math.ceil(lit[v]! / 2))
+      normal[v * 4 + 3] = open[v]! >> 1
       look[v * 4] = material[v]!
       look[v * 4 + 1] = paint[v]!
       look[v * 4 + 2] = lamp[v]!

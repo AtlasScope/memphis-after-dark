@@ -6,6 +6,7 @@
  * heavens.swarm.vert.glsl is the same formula. Units here are kilometres and radians, days for time; the frame has x
  * towards the spring equinox and z along the axis of the Earth.
  */
+import { clamp } from '../core/math'
 import { horizontalToVector, siderealTime, sunPosition } from './astronomy'
 import data from './orbits.json'
 import { ORIGIN } from './projection'
@@ -43,8 +44,12 @@ export function radiusOf(rate: number, tilt: number): number {
   return a * (1 + 0.25 * J2 * (EARTH / a) ** 2 * (7 * Math.cos(tilt) ** 2 - 1))
 }
 
-/** How fast the plane turns, radians a day. */
-export const nodeRateOf = (rate: number, tilt: number): number => -1.5 * J2 * (EARTH / mean(rate)) ** 2 * rate * TAU * Math.cos(tilt)
+/** How fast the plane turns, radians a day. The small second part is SGP4's too: without it a week costs five kilometres. */
+export function nodeRateOf(rate: number, tilt: number): number {
+  const k = 0.5 * J2 * (EARTH / mean(rate)) ** 2
+  const c = Math.cos(tilt)
+  return -3 * k * rate * TAU * c * (1 - k * (0.298 + 6.138 * c * c))
+}
 
 /** Position for an angle `u` travelled from the node `q`: the ellipse, and the wobbles that the bulge adds. */
 export function locate(u: number, q: number, tilt: number, a: number, ex: number, ey: number, out: Vec): Vec {
@@ -174,18 +179,19 @@ export const isLit = (p: Readonly<Vec>, sun: Readonly<Vec>): boolean => clearanc
 // --- Brightness ------------------------------------------------------------------------------------------------------
 
 /** What is up there, in the order of pipeline/space.py, and a satellite of a fresh launch. */
-export const MODELS = ['V1.0', 'VisorSat', 'V1.5', 'V2 Mini', 'V2 Mini that reaches phones', 'V3', 'string'] as const
+export const MODELS = ['V1.0', 'VisorSat', 'V1.5', 'V2 Mini', 'V2 Mini for phones', 'V3', 'string'] as const
 export const STRING = 6
 
 /**
  * Magnitude at 1,000 km against the angle between the sun and the observer at the satellite, degrees: a + b x + c x2 + d x3.
- * Mallama and others: V1.0 and VisorSat from arXiv 2111.09735 (2021), V2 Mini and the model that reaches phones from
- * arXiv 2502.03651 (2025). V1.5 has the curve of the V2 Mini at its own mean of 6.34 (arXiv 2507.00107). V3 is unmeasured:
- * the first ones are still low, so they get the mean of satellites on their way up, 4.58 (arXiv 2405.12007).
+ * Mallama and others: V1.0 and VisorSat from arXiv 2111.09735 (2021), the latter 0.6 brighter as they are by 2026 (arXiv
+ * 2604.13145), V2 Mini and the model that reaches phones from arXiv 2502.03651 (2025). V1.5 has the curve of the V2 Mini at
+ * its own mean of 6.34 (arXiv 2507.00107). V3 is unmeasured: the first ones are still low, so they get the mean of
+ * satellites on their way up, 4.58 (arXiv 2405.12007).
  */
 export const CURVES: readonly (readonly [a: number, b: number, c: number, d: number])[] = [
   [3.646, 0.05293, -2.857e-4, 0],
-  [2.058, 0.11519, -5.907e-4, 0],
+  [1.458, 0.11519, -5.907e-4, 0],
   [4.942, -0.00879, 8.483e-4, -5.784e-6],
   [5.822, -0.00879, 8.483e-4, -5.784e-6],
   [3.365, 0.06376, -1.716e-4, -1.139e-6],
@@ -194,6 +200,16 @@ export const CURVES: readonly (readonly [a: number, b: number, c: number, d: num
   // was measured on a later type (arXiv 2405.12007).
   [2.9, 0, 0, 0],
 ]
+/** The angles at which anyone has measured them. Beyond, the curves would run off to wonders low in the glow of the sunset. */
+export const MEASURED: readonly (readonly [from: number, to: number])[] = [
+  [40, 130],
+  [40, 130],
+  [10, 155],
+  [10, 155],
+  [20, 155],
+  [10, 155],
+  [0, 180],
+]
 
 /** Angle at the satellite between the sun and Memphis, radians. */
 export const phaseOf = (look: Look, v: Vantage): number => Math.acos(Math.max(-1, Math.min(1, -dot(look.dir, v.sunHere))))
@@ -201,7 +217,7 @@ export const phaseOf = (look: Look, v: Vantage): number => Math.acos(Math.max(-1
 /** Magnitude of a satellite in full sun, above the air. */
 export function magnitudeOf(model: number, look: Look, v: Vantage): number {
   const [a, b, c, d] = CURVES[model]!
-  const x = phaseOf(look, v) / RAD
+  const x = clamp(phaseOf(look, v) / RAD, ...MEASURED[model]!)
   return a + x * (b + x * (c + x * d)) + 5 * Math.log10(look.range / 1000)
 }
 
@@ -221,26 +237,31 @@ export function stationBasis(ms: number): 'known' | 'typical' | null {
   return ms >= PATH.first && ms <= PATH.last ? 'known' : 'typical'
 }
 
-/** Position of the space station. Outside the fifteen days of the ephemeris only its kind of motion is right, not its place. */
+/**
+ * Position of the space station. How the air slows it is known for the fifteen days of the ephemeris; before and after, it
+ * goes on at the pace it has at their ends. There only its kind of motion is right, not its place.
+ */
 export function stationAt(ms: number, out: Vec = [0, 0, 0]): Vec {
   const s = PATH
   const t = (ms - s.epoch) / DAY
-  const known = ms >= s.first && ms <= s.last
-  const change = known ? s.change : 0
-  const u = s.angle + TAU * (((s.rate * t) % 1) + 0.5 * change * t * t + (known ? (s.bend * t * t * t) / 6 : 0))
-  const a = radiusOf(s.rate + change * t, s.tilt)
+  const h = (clamp(ms, s.first, s.last) - s.epoch) / DAY
+  const gained = h * (s.change + 0.5 * s.bend * h)
+  const u = s.angle + TAU * (((s.rate * t) % 1) + h * h * (0.5 * s.change + (s.bend * h) / 6) + gained * (t - h))
+  const a = radiusOf(s.rate + gained, s.tilt)
   const p = s.perigee + s.turning * t
   const pear = ((PEAR * EARTH) / a) * Math.sin(s.tilt)
-  return locate(u, s.node + (nodeRateOf(s.rate, s.tilt) + (known ? s.slip : 0)) * t, s.tilt, a, s.e * Math.cos(p), s.e * Math.sin(p) + pear, out)
+  return locate(u, s.node + (nodeRateOf(s.rate, s.tilt) + s.slip) * t, s.tilt, a, s.e * Math.cos(p), s.e * Math.sin(p) + pear, out)
 }
 
-/** Magnitude of the station in full sun: a ball that is -1.8 at 1,000 km when half of it is lit, and was smaller once. */
+/**
+ * Magnitude of the station in full sun, above the air. It is -1.8 at 1,000 km when half of it is lit and changes in step with
+ * the angle: the rule behind the published predictions, which it meets to a tenth. It was smaller once.
+ */
 export function stationMagnitude(look: Look, v: Vantage, ms: number): number {
-  const phase = phaseOf(look, v)
-  const lit = Math.sin(phase) + (Math.PI - phase) * Math.cos(phase)
+  const lit = 2 * (1 - phaseOf(look, v) / Math.PI)
   const year = 1970 + ms / (365.2425 * DAY)
   const smaller = year < 2001 ? 2 : year < 2006.7 ? 1.3 : year < 2009.2 ? 0.7 : 0
-  return -1.8 + smaller + 5 * Math.log10(look.range / 1000) - 2.5 * Math.log10(Math.max(1e-3, lit))
+  return -1.8 + smaller + 5 * Math.log10(look.range / 1000) - 2.5 * Math.log10(Math.max(0.02, lit))
 }
 
 export interface Pass {
@@ -255,7 +276,7 @@ export interface Pass {
   setAt: number
   /** The part of it in sunlight with the height and bearing where that begins, or null when all lies in the Earth's shadow. */
   lit: { from: number; until: number; height: number; at: number } | null
-  /** Its best magnitude in that part, through the air. */
+  /** Its best magnitude in that part, above the air as almanacs give it. */
   magnitude: number
   /** Height of the sun over Memphis at the highest point, degrees. */
   sun: number
@@ -335,7 +356,7 @@ function describe(rise: number, set: number): Pass {
     const l = lookAt(p, v.turn)
     if (lit) lit.until = ms
     else lit = { from: ms, until: ms, height: l.altitude, at: l.azimuth }
-    magnitude = Math.min(magnitude, stationMagnitude(l, v, ms) + dimming(l.altitude))
+    magnitude = Math.min(magnitude, stationMagnitude(l, v, ms))
   }
   const at = (ms: number) => lookAt(stationAt(ms), turnAt(ms))
   const peak = at(top)

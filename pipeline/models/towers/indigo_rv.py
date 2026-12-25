@@ -6,8 +6,7 @@ projection was solved from lidar points. The east side is the west side turned r
 import numpy as np
 import shapely
 
-from arch import equipment
-from mesh_format import BRICK, CONCRETE, CORRUGATED, FLATS, MATTE, METAL, OFFICE, PAINT, PARKING
+from mesh_format import BRICK, CONCRETE, CORRUGATED, FLATS, LAMP, MATTE, METAL, OFFICE, PAINT, PARKING
 
 from .parts import Site, deck, parapet
 
@@ -81,8 +80,31 @@ def front(b, fine, s, g, west):
         dark = dict(color=(46, 54, 76), mat=PAINT)
         w.boxes(b, [(a + 0.14, c - 0.14, q + 1.0, q + 1.06, deep - 0.08, deep - 0.02) for q in z], skip="LR", **dark)
         w.boxes(fine, [(a + 0.14, c - 0.14, q + 0.1, q + 0.15, deep - 0.07, deep - 0.03) for q in z], skip="LR", **dark)
+        lamps(b, w, m, z, back, deep, seed=len(spans) * 10 + spans.index((a, c)) + 5 * west, share=0.4 if not west else 0.25 if a == spans[0][0] else 0.85)
         x = np.arange(a + 0.3, c - 0.2, 0.18)
         w.boxes(fine, [(p - 0.012, p + 0.012, q + 0.12, q + 1.02, deep - 0.065, deep - 0.035) for q in z for p in x], skip="TB", **dark)
+
+
+def lamps(b, w, m, z, back, deep, seed, share):
+    """A small lamp beside the partition of a pair of balconies, and what it lights. In the dusk photograph of March 2022 the
+    middle and the southern stack on the river side are lit on nearly every floor, the top storeys not; the rest is assumed."""
+    rng = np.random.default_rng(seed)
+    warm = dict(color=(255, 234, 204))
+    along = lambda p: np.abs((p[:, 0] - w.a[0]) * w.t[0] - (p[:, 2] + w.a[1]) * w.t[1] - m)
+    out = lambda p: (p[:, 0] - w.a[0]) * w.o[0] - (p[:, 2] + w.a[1]) * w.o[1] - back
+    for side, faces in ((-1, "FRTB"), (1, "FLTB")):
+        q = np.array([v for v in z if rng.random() < share and v < SLAB(1)])
+        if not len(q):
+            continue
+        x, up = m + side * 0.31, q + S - 0.38
+        one = np.ones_like(q)
+        w.boxes(b, np.stack([one * (x - 0.08), one * (x + 0.08), q + 1.85, q + 2.1, one * back, one * (back + 0.12)], 1), mat=LAMP, light=1.2, **warm)
+        for v in q:
+            w.site.lamp(w.pts(x, v + 1.98, back + 0.14), "halogen", 48)
+        near = sorted((m + side * 0.09, m + side * 0.1))
+        w.boxes(b, np.stack([one * near[0], one * near[1], q + 0.05, up - 0.02, one * back, one * (deep - 0.14)], 1), skip=faces, mat=PAINT, light=lambda p: 0.011 / (1 + 2.5 * out(p) ** 2), **warm)
+        far = sorted((m + side * 0.12, m + side * 2.8))
+        w.boxes(b, np.stack([one * far[0], one * far[1], up, up + 0.005, one * back, one * (deep - 0.1)], 1), skip="FTLR", mat=PAINT, light=lambda p: 0.005 / (1 + 1.4 * along(p) ** 2), **warm)
 
 
 def ends(b, fine, s, g):

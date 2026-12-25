@@ -5,9 +5,10 @@ within a group is the order in which its members appear.
 """
 import numpy as np
 
-from . import lamps, plan, yards
+from . import lamps, plan, shift, yards
 from .heights import ground_at
 from .two import BAYS_E, BAYS_W
+from .trucks import VESTS
 from .vehicles import PAINTS
 
 O = plan.objects()
@@ -161,7 +162,8 @@ def lots():
         line(2132, -16962, 2158, -16962, 9, 0, STAFF),
         line(2036, -16032, 2114, -16032, 28, 0, CREW), line(2036, -16041, 2114, -16041, 28, 180, CREW),
         line(1706, -16395, 1706, -16421, 9, 90, CREW), line(1603, -16220, 1603, -16290, 7, 4, CREW, fill=1.0),
-        line(2018, -16070, 2018, -16560, 48, 0, CREW, fill=0.62), line(2150, -16616, 2392, -16616, 22, 90, CREW, fill=0.6)]
+        line(2018, -16070, 2018, -16128, 6, 0, CREW, fill=0.7), line(2018, -16264, 2018, -16306, 5, 0, CREW, fill=0.6), line(2018, -16424, 2018, -16560, 14, 0, CREW, fill=0.62), line(2150, -16616, 2392, -16616, 22, 90, CREW, fill=0.6)] + [
+        line(e, n, e, n, 1, h, kinds, fill=1.0, jitter=0.1) for kinds, spots in (({"pickup": 1.0}, shift.PICKUPS), (STAFF, shift.CARS)) for e, n, h in spots]
     yield "south", "spam_works", "spam_lots", [
         line(1576, -17309, 1638, -17309, 22, 0, CREW), line(1576, -17330, 1638, -17330, 22, 180, CREW), line(1562, -17120, 1562, -17300, 26, 0, CREW, fill=0.7),
         line(1690, -17135, 1684, -17180, 9, 80, CREW, fill=0.8), line(1958, -17040, 1998, -17040, 0, 0, CREW), line(2017, -17030, 2017, -17090, 17, 90, CREW), line(2008, -17118, 2050, -17118, 11, 5, CREW, fill=0.6),
@@ -176,8 +178,7 @@ def lots():
 
 
 YARD = {  # machines at work: (site, phase): [(kind, e, n, heading)]
-    ("two", "c2_works"): [("telehandler", 2078, -16240, 80), ("telehandler", 2104, -16428, 200), ("telehandler", 2061, -16198, 95), ("telehandler", 2131, -16205, 10), ("telehandler", 2250, -16640, 120), ("telehandler", 1768, -16505, 60), ("excavator", 2065, -16214, 100), ("excavator", 2210, -16660, 330), ("excavator", 2047, -16490, 60), ("excavator", 1725, -16560, 200),
-                          ("boom_lift", 2128, -16258, 300), ("boom_lift", 2120, -16410, 180), ("boom_lift", 2300, -16634, 90), ("boom_lift", 2046, -16110, 270), ("boom_lift", 1912, -16452, 200)],
+    ("two", "c2_works"): shift.MACHINES + [("telehandler", 2250, -16640, 120), ("telehandler", 1768, -16505, 60), ("excavator", 2210, -16660, 330), ("excavator", 1725, -16560, 200), ("boom_lift", 2128, -16258, 300), ("boom_lift", 2120, -16410, 180), ("boom_lift", 2300, -16634, 90), ("boom_lift", 1912, -16452, 200)],
     ("one", "c1_crates"): [("telehandler", -8575, -9478, 100), ("telehandler", -8648, -9420, 180), ("boom_lift", -8655, -9606, 260), ("telehandler", -8890, -9060, 40)],
     ("south", "spam_works"): [("telehandler", 1672, -17112, 70), ("telehandler", 1748, -17088, 90), ("telehandler", 1865, -17086, 270), ("excavator", 1622, -17060, 90), ("excavator", 1634, -17072, 200), ("excavator", 1578, -17128, 180), ("boom_lift", 1832, -17082, 0), ("boom_lift", 1896, -17082, 0), ("telehandler", 2676, -17300, 130), ("telehandler", 2650, -17230, 180), ("telehandler", 2690, -17060, 40)],
     ("south", "gr_works"): [("excavator", 1385, -18270, 160), ("excavator", 1412, -18345, 60), ("excavator", 1492, -17965, 180), ("telehandler", 1355, -17920, 90), ("telehandler", 1352, -18170, 0), ("telehandler", 1470, -18075, 20), ("telehandler", 1244, -17960, 200), ("boom_lift", 1462, -18195, 60), ("boom_lift", 1520, -18030, 180), ("boom_lift", 1350, -18010, 0), ("excavator", 1330, -18300, 0), ("excavator", 1490, -17900, 100)],
@@ -212,6 +213,28 @@ def vehicles():
             c = [i for i in items if i[0] == kind]
             e, n = np.array([i[1] for i in c], float), np.array([i[2] for i in c], float)
             out.append(group(site, phase, kind, np.column_stack([e, feet(e, n), n, [i[3] for i in c]]), ids=[("yard", len(c))]))
+    return out
+
+
+def people():
+    """The crew round the light tower, some people where the photograph shows them, and one or two beside most machines at work."""
+    rng = np.random.default_rng(77)
+    names = [p for p, _ in VESTS]
+
+    def of(site, phase, at, name, **more):
+        p = np.asarray(at, float)
+        return group(site, phase, "worker", np.column_stack([p[:, 0], feet(p[:, 0], p[:, 1]), p[:, 1], p[:, 2]]), ids=[(name, len(p))], tint=[pick_paint(rng, VESTS) for _ in p], paints=names, **more)
+
+    out = [of("two", "c2_crew", shift.crew(), "crew")]
+    for (site, phase), items in YARD.items():
+        at = [(e, n, rng.uniform(0, 360)) for e, n in shift.ALONE] if site == "two" else []
+        for _, e, n, _ in items:
+            for _ in range(int(rng.choice([0, 1, 1, 2]))):
+                a, d = rng.uniform(0, 2 * np.pi), rng.uniform(4.2, 7.5)
+                q = (e + d * np.cos(a), n + d * np.sin(a))
+                at.append((*q, np.degrees(np.arctan2(e - q[0], n - q[1])) + rng.normal(0, 25)))
+        if at:
+            out.append(of(site, phase, at, "people", rank=list(rng.random(len(at)) * 0.9)))
     return out
 
 

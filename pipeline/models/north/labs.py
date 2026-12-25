@@ -14,7 +14,6 @@ def groups(b, a, c, y0, floors, cells, pat, storey, sill, head, out, last, **kw)
     a, c = np.asarray(a, float), np.asarray(c, float)
     top = y0 + floors * storey
     front(b, [a, c], y0, top, part=pat, rows=floors, color=(66, 78, 80), mat=PAINT)
-    t = (c - a) / np.linalg.norm(c - a)
     for k in range(floors + 1):
         lo = y0 if k == 0 else y0 + (k - 1) * storey + head
         hi = top + last if k == floors else y0 + k * storey + sill
@@ -106,8 +105,8 @@ def care_center(S):
     g = level(70.4)
     b, f = S.on(g)
     y = lambda k: g + k
-    teal = b.glazing(bay=1.7, storey=4.9, w=1.7, h=4.9, recess=0.0, mull=(0, 1.35), bar=0.06, frame=(20, 60, 74), glass=(14, 66, 78), mirror=0.62, blinds=0.25, use=HOSPITAL, seed=0.58)
-    flat = b.glazing(bay=1.7, storey=4.9, w=1.7, h=2.5, recess=0.15, mull=(0, 0), bar=0.07, frame=(180, 184, 182), glass=(20, 66, 78), mirror=0.55, blinds=0.35, use=HOSPITAL, seed=0.68)
+    teal = b.glazing(bay=3.4, storey=4.9, w=3.4, h=4.9, recess=0.0, mull=(1.7, 1.35), bar=0.06, frame=(20, 60, 74), glass=(14, 66, 78), mirror=0.62, blinds=0.25, use=HOSPITAL, seed=0.58)
+    flat = b.glazing(bay=3.4, storey=4.9, w=3.4, h=2.5, recess=0.15, mull=(1.7, 0), bar=0.07, frame=(180, 184, 182), glass=(20, 66, 78), mirror=0.55, blinds=0.35, use=HOSPITAL, seed=0.68)
     ring = ccw([L(*p) for p in ((-74.5, 5.5), (-40.0, -20.0), (-2.0, 34.0), (-34.0, 59.5))])
     i = min(range(4), key=lambda k: np.hypot(*np.subtract(ring[k], L(-74.5, 5.5))))
     p = [ring[(i + k) % 4] for k in range(4)]  # west corner, south corner, east corner, north corner

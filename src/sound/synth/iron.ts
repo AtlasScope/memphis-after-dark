@@ -187,21 +187,89 @@ function blow(rate: number, bells: readonly number[], blasts: readonly (readonly
 /** Five chimes of a common American locomotive horn, B major with an added sixth. */
 const FIVE_CHIME = [311, 370, 415, 490, 622] as const
 
-/** Long, long, short, long: the call for a road crossing. No two engineers blow it quite alike. */
-export function crossingCall(rate: number, seed: number): Clip {
+/**
+ * Long, long, short, long: the call for a street crossing, in seconds before the engine is there. The rule wants it to
+ * begin fifteen to twenty seconds ahead and the last blast to be held until the engine is on the street. The first row is
+ * the pattern that `blows` in src/city/rail.ts goes by; the second is for streets that follow close on one another.
+ */
+const CALLS = {
+  full: [
+    [18, 14],
+    [12.6, 8.6],
+    [7.2, 6],
+    [4.8, -0.6],
+  ],
+  brisk: [
+    [10.2, 8],
+    [7.4, 5.2],
+    [4.6, 3.9],
+    [3.3, -0.6],
+  ],
+} as const
+/** Seconds the last blast goes on once the engine is on the street. */
+const OVER = 0.6
+/** Seconds by which it may be later still. */
+const HELD = 1.2
+
+/** The blasts of a call, in seconds from its beginning. No two engineers blow it quite alike. */
+export function callTimes(seed: number, brisk: boolean): { blasts: [at: number, length: number][]; end: number } {
   const r = rng(seed * 5 + 1)
-  const lengths = [between(r, 2.6, 3.5), between(r, 2.4, 3.3), between(r, 0.65, 1.1), between(r, 3.6, 5)]
-  const blasts: [number, number][] = []
-  let t = 0.05
-  for (const l of lengths) {
-    blasts.push([t, l])
-    t += l + between(r, 0.75, 1.15)
+  const pattern = CALLS[brisk ? 'brisk' : 'full']
+  const start = pattern[0][0] + 0.2
+  const blasts = pattern.map(([a, b], i): [number, number] => {
+    const at = start - a + between(r, -0.12, 0.12)
+    return [at, start - b + (i < 3 ? between(r, -0.12, 0.12) : 0) - at]
+  })
+  return { blasts, end: start + OVER }
+}
+
+/**
+ * Which call to blow when the engine will be on the street in `left` seconds, how long to wait before it, and from which
+ * blast on. Where there is no time even for the short one, as much of its end as fits.
+ */
+export function callFor(seed: number, left: number): { brisk: boolean; wait: number; from: number; end: number } | null {
+  const time = left + OVER
+  for (const brisk of [false, true]) {
+    const { end } = callTimes(seed, brisk)
+    if (end < time + HELD) return { brisk, wait: Math.max(0, time - end), from: 0, end }
   }
-  const x = blow(rate, FIVE_CHIME, blasts, seed + 180, 1500)
+  const { blasts, end } = callTimes(seed, true)
+  const first = blasts.find(([at]) => end - at < time + HELD)
+  return first ? { brisk: true, wait: Math.max(0, time - (end - first[0])), from: first[0], end } : null
+}
+
+export function crossingCall(rate: number, seed: number, brisk: boolean): Clip {
+  const x = blow(rate, FIVE_CHIME, callTimes(seed, brisk).blasts, seed + 180, 1500)
   scaleTo(x, 0.5)
   new Saturator(1.4, 0.08).run(x)
   Biquad.high(rate, 180).run(x)
   return struck(rate, [edges(x, rate, 0.002, 0.3)])
+}
+
+/** The bell on the mast beside a crossing, struck a little more than three times a second for as long as the street is shut. */
+export function crossingBell(rate: number): Clip {
+  const n = loopSize(4, rate)
+  const x = new Float32Array(n)
+  const strokes = 13
+  const r = rng(177)
+  const one = new Float32Array(Math.round(1.1 * rate))
+  for (const [f, g, fall] of [
+    [702, 0.4, 0.22],
+    [1346, 0.9, 0.17],
+    [1361, 0.4, 0.15],
+    [1922, 0.7, 0.12],
+    [2790, 0.6, 0.075],
+    [3680, 0.45, 0.045],
+    [4900, 0.3, 0.025],
+  ] as const) {
+    const w = (TAU * f) / rate
+    const p = r() * TAU
+    for (let i = 0; i < one.length; i++) one[i]! += Math.sin(w * i + p) * g * Math.exp(-i / (fall * rate)) * Math.min(1, i / (0.0009 * rate))
+  }
+  edges(one, rate, 0.0005, 0.2)
+  // The clapper of an old bell never falls twice in quite the same way.
+  for (let k = 0; k < strokes; k++) addLoop(x, one, ((k + between(r, -0.035, 0.035)) * n) / strokes, between(r, 0.8, 1))
+  return levelled(rate, [x])
 }
 
 /** One prolonged blast and two short ones: a tow under way in fog. */

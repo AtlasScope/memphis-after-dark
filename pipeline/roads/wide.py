@@ -10,11 +10,11 @@ from scipy.ndimage import gaussian_filter1d
 
 from common import GAUGE_ZERO, tile_bounds
 
-from . import changes, decks, graph, planar, rail, sections, source, tone
+from . import changes, decks, earthworks, graph, planar, rail, sections, source, tone
 from .control import Control
 from .core import APRON, ASPHALT, BALLAST, CONCRETE, DECK, KERB_L, KERB_R, MAJOR, MINOR, WALK_L, WALK_R, Core, Void, grid_cut, lots, middle
 from .graph import CLASSES, metres
-from .heights import CityHeights, Lift, stations, surveyed
+from .heights import CityHeights, Lift, stations, surveyed, unveil
 from .pack import Tile, thin
 from .paint import PAD, Paint, point
 from .sections import OLD, arc, at, normals
@@ -41,7 +41,8 @@ def wanted(w):
     c = shapely.centroid(w["g"])
     if not (INNER[0] < c.x < INNER[2] and INNER[1] < c.y < INNER[3]):
         return False
-    return h in ("residential", "unclassified", "living_street", "pedestrian", "busway") or h == "service" and t.get("service") in (None, "alley", "bus") and w["g"].length > 45
+    # drives and aisles stay with the picture, which shows them as well from above
+    return h in ("residential", "unclassified", "living_street", "pedestrian", "busway") or h == "service" and (t.get("service") in ("alley", "bus") or "name" in t) and w["g"].length > 45
 
 
 class Quiet(Paint):
@@ -55,9 +56,10 @@ class Quiet(Paint):
 
 
 class Wide(Core):
-    SPACE = 6.0
-    TOL = np.array([0.09, 0.09, 0.06, 0.15, 0.15, 0.10, 0.10, 1e9])
+    SPACE = 7.0
+    TOL = np.array([0.14, 0.14, 0.09, 0.25, 0.25, 0.14, 0.14, 1e9])
     LONG = 150.0
+    BEHIND = (7.5, 10.0)
     PICTURE = False
 
     def __init__(self, block, widths, own, dens):
@@ -79,16 +81,19 @@ class Wide(Core):
         sections.join(edges)
         self.edges = edges
         self.E = {e["id"]: e for e in edges if e["level"] is not None}
+        graph.phases(edges)
         self.nodes = {k: [x for x in v if x[0] in self.E] for k, v in self.nodes.items()}
         self.nodes = {k: v for k, v in self.nodes.items() if v}
         self.dens = dens
         self.rails = rail.city()
         stations(self.E, self.nodes, surveyed(), survey(), self.rails)
+        unveil(self.E)
         self.H = CityHeights(Lift(self.E))
         self.control = Control(self.osm, self.E, self.nodes)
 
     def plan(self):
         E = self.E
+        sections.meet(E)
         points = [p for p in self.osm["points"] if p["tags"].get("highway") in ("turning_circle", "turning_loop")]
         discs = [shapely.buffer(p["g"], metres(p["tags"].get("diameter")) or 9.5, quad_segs=5) for p in points]
         self.u, self.use = planar.pavement(E, self.nodes, discs)
@@ -133,7 +138,7 @@ class Wide(Core):
         for x in v:
             s = np.interp(t, u, gaussian_filter1d(np.interp(u, t, x), 7.0 / step, mode="nearest"))
             out.append(x + (s - x) * f)
-        return out
+        return [out[0], *(np.round(x / 0.05) * 0.05 for x in out[1:])]
 
     def flags(self, e, a, b):
         r = CLASSES[e["cls"]][1]
@@ -180,10 +185,12 @@ class Wide(Core):
 
         if len(self.u):
             self.paint = Quiet(self)
+            self.paint.merges()
             self.streets(tile)
             self.junction_areas(tile)
             self.car_parks(tile)
             self.barriers(tile)
+            self.walls(tile)
             self.tracks(tile)
             self.marks(tile)
         return T
@@ -194,9 +201,12 @@ class Wide(Core):
         for kind, p, h, i, _, _ in self.rails.segments(streets, self.own, 150):
             n = normals(p)
             side = np.zeros(len(p))
+            tram = rail.kind(self.rails.edges[i]["tags"]) == rail.TRAM
+            if kind == rail.STREET and not tram and np.median(h - self.H.pavement(p)) > 2:
+                kind = rail.BRIDGE  # the survey saw the street below
             if kind == rail.STREET:
                 h, side = self.H.pavement(p), (self.H.pavement(p + n * 1.5) - self.H.pavement(p - n * 1.5)) / 3
-                if rail.kind(self.rails.edges[i]["tags"]) != rail.TRAM:
+                if not tram:
                     kind = 5
             k = thin(np.column_stack([p, h, side]), np.array([0.05, 0.05, 0.04, 0.05]))
             T = tile((p[0] + p[-1]) / 2)
@@ -247,7 +257,7 @@ class Wide(Core):
                 p, fixed = np.roll(p, -s, 0), np.roll(fixed, -s)
                 p, fixed = np.vstack([p, p[:1]]), np.r_[fixed, True]
                 at_ = np.flatnonzero(fixed)
-                keep = np.concatenate([a + thin(p[a:b + 1], np.array([0.09, 0.09]))[:-1] for a, b in zip(at_, at_[1:])])
+                keep = np.concatenate([a + thin(p[a:b + 1], np.array([0.15, 0.15]))[:-1] for a, b in zip(at_, at_[1:])])
                 if len(keep) >= 3:
                     rings.append(p[keep])
             if not rings:
@@ -260,12 +270,12 @@ class Wide(Core):
 
     def car_parks(self, tile):
         flat, _ = lots(self.osm, self.box)
-        flat = [g for g in flat if g.area > 500 and self.mine(shapely.centroid(g).coords[0])]
+        flat = [g for g in flat if g.area > 1200 and self.mine(shapely.centroid(g).coords[0])]
         if not flat:
             return
         U = shapely.union_all(self.u)
         shapely.prepare(U)
-        g = shapely.simplify(shapely.difference(np.array([shapely.make_valid(x) for x in flat], dtype=object), U), 0.4)
+        g = shapely.simplify(shapely.difference(np.array([shapely.make_valid(x) for x in flat], dtype=object), U), 0.5)
         cells, w = grid_cut(planar.clean(g, 60), CUT, self.box)
         if not len(cells):
             return
@@ -298,7 +308,7 @@ def survey():
         if wide:
             z, c = wide[0](p[:, 0], p[:, 1], nearest=True), wide[1](p[:, 0], p[:, 1], nearest=True)
             h = np.where(np.isfinite(h), h, np.where(c == 17, z, np.nan))
-        return h - GAUGE_ZERO
+        return earthworks.raised(p, h - GAUGE_ZERO)
 
     return f
 
@@ -350,11 +360,14 @@ def raised(w):
     for i, (a, b) in D.pieces.items():
         e = E[i]
         n = max(1, int(np.ceil((b - a) / 150)))
-        for c, d in zip(np.linspace(a, b, n + 1), np.linspace(a, b, n + 1)[1:]):
+        cuts = np.linspace(a, b, n + 1)
+        for z in planar.breaks(e, a, b):
+            cuts = np.sort(np.r_[cuts[(np.abs(cuts - z) > 6) | (cuts == a) | (cuts == b)], z])
+        for c, d in zip(cuts, cuts[1:]):
             S, nn = arc(e["p"]), normals(e["p"])
             t = np.unique(np.r_[np.arange(c, d, 3.0), d, [x for x in np.r_[S, e["L"][:, 0], e["R"][:, 0]] if c < x < d]])
             q = np.stack([np.interp(t, S, e["p"][:, 0]), np.interp(t, S, e["p"][:, 1])], 1)
-            m = np.stack([np.interp(t, S, nn[:, 0]), np.interp(t, S, nn[:, 1])], 1)
+            m = planar.square(e, np.stack([np.interp(t, S, nn[:, 0]), np.interp(t, S, nn[:, 1])], 1), c, d)
             L, R = at(e["L"], t), at(e["R"], t)
             h = np.interp(t, e["dh"][:, 0], e["dh"][:, 1])
             k = thin(np.column_stack([q, h, L, R]), np.array([0.05, 0.05, 0.03, 0.08, 0.08]))
@@ -371,12 +384,18 @@ def raised(w):
             sl = e["slope"] * 100
             T_.add(piece_n=len(k), piece_surface=CONCRETE, piece_flags=DECK | MAJOR, piece_r=v[0], piece_g=v[1], piece_b=v[2], piece_lane0=round(bnd[drive[0]] * 100) + 32768,
                    piece_laneWidth=min(255, round((bnd[drive[-1] + 1] - bnd[drive[0]]) / len(drive) / 0.02)), piece_laneCount=len(drive), piece_lines=len(line),
-                   piece_from=np.arctan2(m[0, 1], m[0, 0]) % (2 * np.pi) / (2 * np.pi) * 65535, piece_to=np.arctan2(m[-1, 1], m[-1, 0]) % (2 * np.pi) / (2 * np.pi) * 65535)
+                   piece_from=np.arctan2(m[0, 1], m[0, 0]) % (2 * np.pi) / (2 * np.pi) * 65535, piece_to=np.arctan2(m[-1, 1], m[-1, 0]) % (2 * np.pi) / (2 * np.pi) * 65535, piece_phase=planar.phase(e, c))
             T_.xy("station", q[k], h[k])
             T_.add(station_left=L[k] * 100, station_right=R[k] * 100, station_dl=np.clip(-L[k] * sl + 128, 0, 255), station_dr=np.clip(R[k] * sl + 128, 0, 255))
             for ty, x in line:
                 x = np.round(x * 100) + 32768
                 T_.add(line_kind=ty, line_a=x[0], line_m=x[1], line_b=x[2])
+    for ty, q in planar.loose({i: E[i] for i in up}, D.pieces):
+        h = D.height(q)
+        k = thin(np.column_stack([q, h]), np.array([0.05, 0.05, 0.03]))
+        T_ = tile(middle(q[k]))
+        T_.add(mark_n=len(k), mark_kind=ty, mark_width=3, mark_param=0)
+        T_.xy("mark", q[k], h[k])
     cells, _ = grid_cut(D.polys, 24.0, w.box) if len(D.polys) else ([], None)
     c = tone.code(grey)
     for g in cells:

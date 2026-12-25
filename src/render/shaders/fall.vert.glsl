@@ -22,7 +22,9 @@ void main() {
   vP = vec2(position.x, position.y * 2.0 - 1.0);
   float thin = uSnowing > 0.5 ? min(1.0, 0.011 / w) : min(1.0, 0.0022 / w);
   vec3 lm = lightMapAt(p.xz);
-  vec3 E = skyIrradiance(vec3(0.0, 1.0, 0.0)) + (lm.r * uLampLevel * uLampColor * 2.0 + lm.g * uWarmLevel) * uExposure * powerAt(p.xz);
-  float a = (uSnowing > 0.5 ? 0.85 : 0.34) * thin * smoothstep(0.6, 2.5, d) * (1.0 - smoothstep(BOX * 0.32, BOX * 0.5, d));
-  vC = vec4(E / PI * (uSnowing > 0.5 ? 0.9 : 1.1), a);
+  vec3 sky = skyIrradiance(vec3(0.0, 1.0, 0.0)), lamps = (lm.r * uLampLevel * uLampColor * 2.0 + lm.g * uWarmLevel) * uExposure * powerAt(p.xz);
+  float a = (uSnowing > 0.5 ? 0.85 : 0.30) * thin * smoothstep(0.6, 2.5, d) * (1.0 - smoothstep(BOX * 0.32, BOX * 0.5, d));
+  // A flake is white. A drop shows its surroundings upside down: the sky, and of a lamp no more than a spark as it falls past.
+  float spark = 0.05 + 0.5 * pow(fract(aSeed.w * 91.7), 9.0);
+  vC = uSnowing > 0.5 ? vec4((sky + lamps) / PI * 0.9, a) : vec4((sky * 0.9 + lamps * spark) / PI, a);
 }

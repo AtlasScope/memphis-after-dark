@@ -170,7 +170,7 @@ def uptown_flats(m, f):
                         kw = dict(part=pair_, cols=2, rows=3) if cols else {}
                         wall(m, p0, p1, g + 0.75, g + 9.9, **kw, color=(172, 116, 98) if j % 12 == 2 else (200, 198, 188), mat=BRICK if j % 12 == 2 else WOOD)
                         wall(m, p0, p1, g + 9.9, h + 0.7, **trim)
-                    lid(m, [tuple(x) for x in (q[1], q[2], q[3], q[0])][::-1] if False else [tuple(x) for x in ccw(q)], h + 0.7, color=(214, 212, 204), mat=MATTE)
+                    lid(m, ccw(q), h + 0.7, color=(214, 212, 204), mat=MATTE)
         lid(m, r, h - 0.35, color=MEMBRANE, mat=MATTE, ao=0.92)
         for p, q in zip(np.asarray(r), np.roll(np.asarray(r), -1, 0)):
             o = np.asarray(axes(p, q)[1]) * 0.25

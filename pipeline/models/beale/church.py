@@ -1,4 +1,4 @@
-"""East end of the street: First Baptist Church, Ida B. Wells Plaza and the red house called The Palace."""
+"""East end of the street: First Baptist Church and Ida B. Wells Plaza."""
 import numpy as np
 import shapely
 from shapely import affinity
@@ -6,10 +6,9 @@ from shapely import affinity
 import arch
 import statues
 from kit import *
-from kit import BLACK, LIT, SITE
-from mesh_format import BRICK, CONCRETE, GLASS, LAMP, MATTE, METAL, PAINT, PLANTING, STONE, WAREHOUSE, WITH_LAMPS, WOOD
+from kit import BLACK, LIT
+from mesh_format import BRICK, CONCRETE, GLASS, MATTE, METAL, PAINT, PLANTING, STONE, WITH_LAMPS, WOOD
 from neon import Sign
-from south import disc_, lantern
 
 WHITE_WASH, SHADE, OLIVE = (198, 193, 180), (186, 181, 168), (120, 116, 84)
 STAINED = ((62, 74, 120), (120, 52, 58), (150, 118, 60), (58, 98, 92))
@@ -79,6 +78,8 @@ def church(bl):
     rear.sheet(b, shapely.Polygon([(0, -SUNK), (W, -SUNK), (W, eave), (m, ridge + 0.1), (0, eave)]).difference(shapely.union_all(holes)), 0.0, both=True, thick=0.35, **kw)
     for h in holes:
         rear.sheet(b, h, -0.2, color=(44, 46, 60), mat=GLASS)
+    front = Front(bl, P(W, 0), P(0, 0), y)
+    front.sheet(b, shapely.Polygon([(0, -SUNK), (W, -SUNK), (W, eave), (m, ridge + 0.1), (0, eave)]), 0.0, both=True, thick=0.35, **kw)
     # Front bay between the towers with its gable wall
     out = 5.35
     c0, c1 = 5.1, 14.4
@@ -215,45 +216,6 @@ def hooded(fr, h, trim, w=0.2):
     fr.box(fr.m, x0 - 0.15, x1 + 0.15, y0 - 0.16, y0, 0, 0.14, **trim)
 
 
-def palace(bl):
-    """The last brick front of the block east of Fourth Street, painted red, with white windows and ivy."""
-    S = SITE["palace"]
-    red, white, black = (164, 70, 64), (212, 210, 202), (32, 32, 34)
-    b, f = bl.m, bl.f
-    mass(bl, "palace", 9.1, 9.55, red, coping=(180, 176, 166), back=red, roof_color=(206, 206, 202))
-    rooftop(bl, "palace", 9.1, 131, 1.4)
-    fr = Front.of(bl, "palace")
-    L = fr.length
-    xs = [1.75, L / 2, L - 1.75]
-    up = [sash(fr, x, 5.1, 2.0, 2.25, pair=2, lights=(1, 1), frame=white, sill=0.1, trim=white, hood="flat", level=0.006) for x in xs]
-    spans = [(0.6, 3.1), (L / 2 - 1.5, L / 2 + 1.5), (L - 3.1, L - 0.6)]
-    fr.shops(9.55, up, spans, 3.05, red, worn=0.3)
-    kw = {"glass": (0.75, 2.5), "door_color": (60, 40, 36)}
-    shopfront(fr, *spans[0], 3.05, [("W", 1.0), ("W", 1.0)], "street", "dark", white, **kw)
-    shopfront(fr, *spans[1], 3.05, [("W", 0.7), ("DD", 1.6), ("W", 0.7)], "street", "dark", white, **kw)
-    shopfront(fr, *spans[2], 3.05, [("W", 1.0), ("W", 1.0)], "street", "dark", white, **kw)
-    fr.box(b, L / 2 - 2.1, L / 2 + 2.1, 3.2, 3.75, 0, 0.12, color=black, mat=PAINT)
-    # Dark cornice on paired brackets
-    dark = {"color": (46, 40, 38), "mat": PAINT}
-    fr.band(7.95, 0.12, 0.08, **dark)
-    fr.moulding(b, [(0, 0), (0.1, 0.0), (0.12, 0.1), (0.55, 0.2), (0.6, 0.36), (0, 0.42)], 8.75, -0.05, L + 0.05, **dark)
-    for x in np.linspace(0.3, L - 0.3, 14):
-        fr.moulding(f, [(0.0, 0), (0.12, 0.08), (0.18, 0.4), (0.44, 0.62), (0.44, 0.72), (0, 0.74)], 8.05, x - 0.07, x + 0.07, **dark)
-    # Ivy over the west wall
-    west = Front.of(bl, "palace", 2)
-    rng = np.random.default_rng(8)
-    for _ in range(150):
-        x = rng.uniform(2.0, 9.5) if rng.random() < 0.7 else rng.uniform(0.8, 13.0)
-        h = 9.4 * rng.random() ** 0.8
-        r = rng.uniform(0.35, 0.85)
-        blob = shapely.Polygon([(x + r * rng.uniform(0.7, 1.15) * np.cos(t), max(-0.2, h + r * rng.uniform(0.7, 1.2) * np.sin(t))) for t in np.linspace(0, 2 * np.pi, 9)[:-1]]).buffer(0)
-        g = blob.intersection(rect(0.1, -0.2, west.length - 0.1, 9.5))
-        west.sheet(f, g, rng.uniform(0.05, 0.16), color=tuple(int(c * rng.uniform(0.75, 1.15)) for c in (72, 84, 44)), mat=PLANTING)
-    for x in (3.0, 7.5, 12.0, 17.0):
-        west.box(f, x - 0.1, x + 0.1, 3.6, 3.85, 0, 0.16, color=black, mat=PAINT)
-    bl.place("palace", "Red brick house, east of Fourth Street", "The one old front left on its side of the block; the clubs and theaters that stood around it were cleared in the 1970s.", top=9.5)
-
-
 def wells_plaza(bl):
     """Paving with red squares, a planted bed with the bronze, four small roofs and the memorial wall. Opened on 16 July 2026."""
     b, f = bl.m, bl.f
@@ -368,7 +330,7 @@ def wells_plaza(bl):
 
 
 def build(bl):
-    for make in (church, palace, wells_plaza):
+    for make in (church, wells_plaza):
         t = [sum(len(i) for i in b.i) for b in (bl.m, bl.f)]
         make(bl)
         u = [sum(len(i) for i in b.i) for b in (bl.m, bl.f)]

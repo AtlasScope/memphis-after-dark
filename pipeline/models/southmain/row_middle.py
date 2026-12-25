@@ -259,7 +259,7 @@ def m431(p):
     p.place((0, 0, W, D), 15.2)
 
 
-@front("m451", "station")
+@front("m451", "lorraine")
 def triangle(p):
     """Flats on the wedge that is left where the old town grid meets the later one."""
     wall, pale, dark = matte(196, 188, 172), matte(214, 208, 194), paint(56, 60, 62)
@@ -523,28 +523,36 @@ def grecian_gourmet(p):
 
 @front("m414", "lorraine")
 def art_village(p):
-    body(p, brick(156, 92, 70), back=rear())
-    f, wall, trim = fixture_front(p, 7.25, 2, [(0.4, 6.85, 3.4, [("g", 1.7), ("|", 0.14), ("e", 1.6), ("|", 0.14), ("g", 1.7)], dict(frame=(120, 40, 36), stall=paint(120, 40, 36), lights=7))])
-    fascia(f, 0.4, 6.85, 3.5, 4.2, paint(120, 40, 36), "ART VILLAGE GALLERY", paint(226, 214, 186), 0.32, "josefin-sans", weight=700, glow=0.05)
+    """Seen in a photograph from the south: broad, narrow and broad window over a red shopfront with yellow doors."""
+    wall, trim = brick(150, 88, 68), stone(200, 192, 174)
+    red, yellow = paint(172, 44, 26), (206, 160, 34)
+    body(p, wall, back=rear())
+    f = p.face((0, 0), (7.25, 0))
+    L = f.L
+    ground(f, [(0.75, L - 0.75, 3.55, [("g", 1.75), ("D", 1.6), ("g", 1.75)], dict(frame=yellow, stall=red, transom=1.45, depth=0.35, sill=red))], 4.45, wall)
+    f.blocks([(a, b, -0.1, 3.6) for a, b in ((0.5, 0.78), (2.42, 2.62), (4.63, 4.83), (L - 0.78, L - 0.5))] + [(0.78, L - 0.78, 2.02, 2.2)], 0.06, -0.3, faces="flrtb", **red)
+    f.blocks([(0.5, L - 0.5, 3.55, 4.2)], 0.12, faces="flrtb", **red)
+    pips(f.d, np.array([f.at(s, 3.88, 0.16) for s in np.linspace(0.95, L - 0.95, 7)]), 0.045, (255, 196, 92), 2.0)
+    belt(f, 4.45, 0.13, 0.1, trim)
+    wide = [(s - 0.86, s + 0.86, 5.4, 7.35) for s in (1.55, L - 1.55)]
+    slim = [(L / 2 - 0.45, L / 2 + 0.45, 5.4, 7.35)]
+    storey(f, 4.58, 8.6, wide + slim, wall, cols=1, rows=2, sill=None)
+    f.blocks([((a + b) / 2 - 0.06, (a + b) / 2 + 0.06, c, d) for a, b, c, d in wide], -0.1, -0.2, faces="flr", **paint(206, 204, 196))
+    f.blocks([(a - 0.12, b + 0.12, d, d + 0.34) for a, b, c, d in wide + slim], 0.03, faces="flrtb", **trim)
+    f.sheet(shapely.MultiPolygon([box((a + b) / 2 - 0.13, 7.98, (a + b) / 2 + 0.13, 8.26) for a, b, *_ in wide + slim]), 0.015, **BLACK)
+    f.wall(0, L, 8.6, 9.35, **wall)
+    f.studs(f.row(0.3), 0.15, 8.86, 9.04, 0.08, **wall)
+    belt(f, 9.04, 0.12, 0.1, wall)
+    f.studs(f.row(0.3), 0.15, 9.22, 9.4, 0.14, **wall)
+    parapet(f, level(L, 9.85), 9.35, wall, cap=tone(wall, 0.8))
     p.place((0, 0, 7.25, 24.5), 10.0)
 
 
 @front("m416", "lorraine")
 def m416(p):
-    wall, trim = brick(150, 84, 64), stone(202, 194, 176)
-    body(p, wall, back=rear())
-    f = p.face((0, 0), (7.5, 0))
-    L = f.L
-    ground(f, [(0.5, L - 0.5, 3.4, [("d", 1.0), ("g", 1.7), ("g", 1.7), ("g", 1.7)], dict(frame=(54, 62, 60), stall=paint(54, 62, 60), lights=8))], 4.4, wall)
-    f.blocks([(0.4, L - 0.4, 3.5, 4.2)], 0.1, faces="flrtb", **paint(54, 62, 60))
-    holes = spots(3, 1.15, 0, L, 5.5, 7.6)
-    storey(f, 4.4, 8.6, holes, wall, sill=trim)
-    for a, b, c, d in holes:
-        frame_of_brick(f, a - 0.24, b + 0.24, c - 0.02, d + 0.26, 0.24, 0.07, fine=False, **tone(wall, 1.12))
-    cornice(f, 8.75, 0.5, 0.45, trim, dentils=0.22)
-    f.wall(0, L, 8.6, 9.2, **wall)
-    parapet(f, level(L, 10.05), 9.2, wall, cap=trim)
-    p.place((0, 0, L, 30.8), 10.2)
+    """The house behind the left half of 418; its front is drawn with the one next door, see legacy.py."""
+    body(p, brick(130, 72, 56), back=rear())
+    p.place((0, 0, 7.5, 30.8), 10.2)
 
 
 @front("h115", "lorraine")

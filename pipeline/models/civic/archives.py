@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 
 from brickwork import *
+from town import equipment_on
 
 LIME = (214, 207, 190)
 SHINGLE = (150, 84, 78)
@@ -103,23 +104,26 @@ def archives(m, f):
     mid = (C0 + C1) / 2
     for v, s in ((S0, 1), (N0, -1)):  # the triangle over each front has a moulded edge and a round window
         for d in (-1, 1):
-            m.beam(up((mid + d * 7.9, v - 0.3 * s), EAVE + 0.02), up((mid, v - 0.3 * s), RIDGE - 0.10), 0.62, 0.30, **P)
+            m.beam(up((mid + d * 7.95, v - 0.3 * s), EAVE - 0.17), up((mid, v - 0.3 * s), RIDGE - 0.21), 0.62, 0.36, **P)
         disc(m, up((mid, v), EAVE + 1.35), (s, 0, 0), 0.62, 0.07, sides=16, color=(60, 62, 62), mat=GLASS)
         disc(m, up((mid, v), EAVE + 1.35), (s, 0, 0), 0.84, 0.12, sides=16, r0=0.62, **P)
-    # The way in on Washington Avenue.
+    # The way in on Washington Avenue: a door at the head of a stoop, between two arched windows.
     a, c = front
     at, right = on_wall(a, c, 0.0, 0.0)
-    for s in (3.05, 7.45, 11.85):
-        door = arch_shape(s, 2.0, 0.35, 3.95, steps=10)
-        sheet(m, door.buffer(0.34, join_style="mitre").intersection(shapely.box(0, 0.35, 20, 9)).difference(door), at, right, (0, 1, 0), front=0.16, back=0.0, **P)
+    for s, w, y0, y1 in ((7.45, 2.5, 1.42, 4.35), (2.95, 1.7, 2.2, 4.2), (11.95, 1.7, 2.2, 4.2)):
+        door = arch_shape(s, w, y0, y1, steps=10)
+        sheet(m, door.buffer(0.34, join_style="mitre").intersection(shapely.box(0, y0 - (0.0 if w > 2 else 0.2), 20, 9)).difference(door), at, right, (0, 1, 0), front=0.16, back=0.0, **P)
         sheet(m, door, at, right, (0, 1, 0), front=0.03, color=(46, 40, 36), mat=GLASS)
-        for x in (s - 0.5, s, s + 0.5):
-            f.box((at[0] + x, 1.8, at[2] + 0.06), (0.07, 2.9, 0.05), color=(120, 100, 66), mat=METAL)
-        f.box((at[0] + s, 2.95, at[2] + 0.06), (2.0, 0.09, 0.05), color=(120, 100, 66), mat=METAL)
-    for k in range(3):
-        blk(m, C0 + 1.0 - 0.35 * (2 - k), C1 - 1.0 + 0.35 * (2 - k), S0 - 2.6 + 0.4 * k, S0, -1.0, 0.03 + 0.16 * k, **BASE)
-    for u in (C0 + 0.9, C1 - 0.9):
-        lamp_post(f, (u, S0 - 1.6), 0.0, h=2.9, globe=0.21, kcd=4.0, color=(38, 40, 40))
+        bars = [s + w * k / 4 for k in ((-1, 0, 1) if w > 2 else (0,))]
+        for x in bars:
+            f.box((at[0] + x, (y0 + y1) / 2 - 0.1, at[2] + 0.06), (0.07, y1 - y0 - 0.3, 0.05), color=(120, 100, 66), mat=METAL)
+        f.box((at[0] + s, y1 - w / 2, at[2] + 0.06), (w, 0.10, 0.05), color=(120, 100, 66), mat=METAL)
+    blk(m, 1.5, 9.7, S0 - 2.1, S0, -1.0, 1.42, **BASE)
+    stairs(m, (5.6, S0 - 4.5), (5.6, S0 - 2.1), 0.2, 1.42, 8.2, **BASE)
+    for u in (0.55, 9.65):
+        blk(m, u, u + 1.0, S0 - 3.7, S0, -1.0, 1.72, **BASE)
+        lamp_post(f, (u + 0.5, S0 - 3.2), 1.72, h=2.3, globe=0.21, kcd=4.0, color=(38, 40, 40))
+    mast(f, (4.4, S0 - 5.8), -0.5, 10.3, 0.09)
     # Scrolls where the upper floors step back, at both ends of the building.
     for u, d in ((U1 - 0.78, 1), (U0 + 0.78, -1)):
         see = np.array([d, 0, 0])
@@ -127,12 +131,12 @@ def archives(m, f):
         volute(m, f, (u, W1), (0, 1), see)
     # Low additions in the yard.
     tan = dict(color=(150, 112, 92), mat=BRICK)
-    ring = rect(1.0, N0, 12.2, -5.3)
+    ring = rect(-1.4, N0, 12.3, -6.4)
     for i in (1, 2, 3):
         wall(m, *side(ring, i), -1.5, 4.9, part=m.glazing(3.6, 4.4, 1.5, 1.8, recess=0.2, mull=(0.75, 0.9), **kw) if i == 2 else 0, **tan)
-    gable(m, [(12.2, N0), (12.2, -5.3), (1.0, -5.3), (1.0, N0)], 4.9, 1.6, over=0.3, thick=0.15, wall=(tan["color"], BRICK), color=(120, 74, 60), mat=MATTE)
-    for u0, u1 in ((-25.6, -16.8), (26.8, 37.4)):
-        blk(m, u0, u1, -9.6, -3.9, -1.0, 4.0 if u0 < 0 else 3.4, color=(128, 62, 58), mat=PAINT)
+    gable(m, [(-1.4, N0), (12.3, N0), (12.3, -6.4), (-1.4, -6.4)], 4.75, 0.6, over=0.2, thick=0.15, wall=(tan["color"], BRICK), color=(120, 74, 60), mat=MATTE)
+    for u0, u1, v0, v1, y in ((-24.8, -16.9, -9.0, -6.1, 4.05), (28.0, 35.9, -8.9, -6.0, 3.5)):
+        blk(m, u0, u1, v0, v1, -1.0, y, color=(128, 62, 58), mat=PAINT)
 
 
 def office(m, f):
@@ -159,10 +163,10 @@ def office(m, f):
     for i in range(4):
         wall(m, *side(pent, i), 19.7, 22.7, color=(212, 206, 194), mat=CORRUGATED)
     roof(m, pent, 22.4, 0.3, 0.3, color=MEMBRANE, wall_color=(212, 206, 194))
-    blk(m, 14.0, 18.6, 11.5, 17.0, 22.4, 24.2, color=(150, 158, 160), mat=PAINT)
-    equipment(f, rect(-28, 6.5, -6, 20.5), 19.7, seed=61, density=0.5, big=False)
+    for u, v in ((-22.0, 13.0), (-14.0, 9.4), (-9.6, 16.8)):
+        f.lathe([(0.25, 0), (0.25, 0.5), (0.4, 0.55), (0.4, 0.75), (0, 0.85)], center=up((u, v), 19.7), sides=8, color=(170, 172, 170), mat=METAL)
     # Halls behind it with a colonnade of thin fins, and the yard with the cooling towers.
-    ring = rect(-29.0, 21.2, 25.0, 43.7)
+    ring = rect(-26.3, 21.2, 25.1, 43.6)
     for i in (1, 2, 3):
         a, c = side(ring, i)
         n = axes(a, c)[2]
@@ -173,21 +177,22 @@ def office(m, f):
     cap(m, ring, 6.4, 0.3, **frame)
     for p, q in zip(np.roll(grow(ring, -0.3), -1, 0), grow(ring, -0.3)):
         wall(m, p, q, 5.95, 6.4, **frame)
-    equipment(f, ring, 5.95, seed=62, density=0.7, big=False)
-    yard = rect(32.4, 8.0, 41.9, 25.8)
+    equipment_on(f, [(-14.6, 29.0, 1.2, 1.2, 0.7), (-9.0, 27.2, 1.4, 1.4, 0.8), (-3.6, 32.0, 1.2, 1.2, 0.6), (-1.6, 26.6, 1.0, 1.0, 0.7), (12.4, 28.6, 1.2, 1.2, 0.7)], 5.95)
+    yard = rect(32.5, 9.1, 42.0, 24.9)
     walls(m, yard, -1.5, 7.3, **frame)
     cap(m, yard, 7.3, 0.35, **frame)
     inner = grow(yard, -0.35)
     for p, q in zip(np.roll(inner, -1, 0), inner):
         wall(m, p, q, 0.2, 7.3, ao=0.6, **frame)
     lid(m, inner, 0.6, color=(96, 96, 94), ao=0.4)
-    for v in (12.6, 17.6, 22.3):
-        blk(m, 34.0, 40.4, v - 2.0, v + 2.0, 0.6, 6.0, color=(150, 158, 160), mat=CORRUGATED)
-        m.lathe([(1.45, 0.0), (1.45, 0.7), (1.2, 0.7), (1.1, 0.25), (0.0, 0.25)], center=up((37.2, v), 6.0), sides=16, color=(112, 118, 120), mat=PAINT)
+    blk(m, 35.3, 39.1, 15.4, 24.9, 0.4, 6.7, color=(150, 158, 160), mat=CORRUGATED)
+    for v in (17.7, 22.4):
+        m.lathe([(1.5, 0.0), (1.5, 0.7), (1.25, 0.7), (1.15, 0.25), (0.0, 0.25)], center=up((37.2, v), 6.7), sides=16, color=(112, 118, 120), mat=PAINT)
+    blk(m, 34.4, 36.2, 11.0, 13.0, 0.4, 2.0, color=(170, 174, 170), mat=PAINT)
 
 
 def build(m, f):
     archives(m, f)
     office(m, f)
-    hall = [(U0, V0), (C0, V0), (C0, S0), (C1, S0), (C1, V0), (U1, V0), (U1, V1), (12.9, V1), (12.9, -5.3), (1, -5.3), (1, -11.2), (-2, -11.2), (-2, V1), (U0, V1)]
-    return dict(places={"archives": (hall, 25.2), "countyoffice": ([(-29, 5.8), (27.8, 5.8), (27.8, 21.2), (25, 21.2), (25, 43.7), (-29, 43.7)], 22.7)}, extra=[rect(32.4, 8, 41.9, 25.8), rect(-25.6, -9.6, -16.8, -3.9), rect(26.8, -9.6, 37.4, -3.9)])
+    hall = [(U0, V0), (C0, V0), (C0, S0), (C1, S0), (C1, V0), (U1, V0), (U1, V1), (12.9, V1), (12.9, -6.4), (-2, -6.4), (-2, V1), (U0, V1)]
+    return dict(places={"archives": (hall, 25.2), "countyoffice": ([(-29, 5.8), (27.8, 5.8), (27.8, 21.2), (25.1, 21.2), (25.1, 43.6), (-26.3, 43.6), (-26.3, 21.2), (-29, 21.2)], 22.7)}, extra=[rect(32.4, 8, 41.9, 25.8), rect(-25.6, -9.6, -16.8, -3.9), rect(26.8, -9.6, 37.4, -3.9)])

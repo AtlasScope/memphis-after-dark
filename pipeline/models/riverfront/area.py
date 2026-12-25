@@ -1,6 +1,6 @@
 """Puts the riverfront buildings into shared meshes and publishes them with their places and the plans they replace."""
 from .kit import *
-from . import amphitheatre, artmuseum, cannon, convention, cossitt, cottonrow, gate, lawschool, lodge, park, pyramid, riverline, riverwalk, terminal, welcome
+from . import amphitheatre, artmuseum, cannon, convention, cossitt, cottonrow, foot, gate, lawschool, park, pyramid, riverline, riverwalk, terminal, welcome
 from .skin import Ground, soil
 
 PYRAMID = Frame(737.685, 1218.016, -18.2046)
@@ -27,7 +27,7 @@ def place_of(key, name, detail, ring, base, top, basis="measured"):
 
 
 def group_pyramid():
-    meshes = group("pyramid", 737.685, PLAZA, 1218.016, [(*pyramid.build(), PYRAMID, PLAZA), (*lodge.build(), PYRAMID, PLAZA)], 420.0)
+    meshes = group("pyramid", 737.685, PLAZA, 1218.016, [(*pyramid.build(), PYRAMID, PLAZA), (*foot.build(), PYRAMID, PLAZA)], 420.0)
     places = [place_of(
         "pyramid", "The Pyramid",
         "Stainless steel arena of 1991 by Rosser Fabrap, 98 metres to the tip; since 2015 a Bass Pro Shops store with a hotel, a swamp and an observation deck.",

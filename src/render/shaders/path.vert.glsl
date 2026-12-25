@@ -8,6 +8,7 @@ uniform vec2 uView; // drawing size in pixels
 out float vAlong;
 out float vSide;
 flat out vec2 vStyle;
+out vec3 vEnds; // how far past the first and the last point, 0..1 over the overlap; times w, to be straight on the screen
 void main() {
   vec4 a = viewMatrix * vec4(bend(aStart.xyz), 1.0);
   vec4 b = viewMatrix * vec4(bend(aEnd.xyz), 1.0);
@@ -26,6 +27,8 @@ void main() {
   vec2 off = vec2(-d.y, d.x) * position.y * w + d * position.x * w * 0.5;
   c.xy += off / uView * c.w;
   gl_Position = c;
+  float len = length(pb - pa), x = end ? len + 0.5 * w : -0.5 * w;
+  vEnds = vec3(vec2(x, x - len) / w + 0.5, 1.0) * c.w;
   vAlong = mix(aStart.w, aEnd.w, end ? tb : ta);
   vSide = position.y;
   vStyle = aStyle;

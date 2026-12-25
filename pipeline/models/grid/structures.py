@@ -378,6 +378,14 @@ def towers():
     # Where a yard was surveyed its own beams are drawn, and these only say where on them the wires hang
     for name, like in (("gantry161", k[-2]), ("gantry500", k[-1])):
         k.append(Structure(name, like.height, like.waist, bars=[], holds=like.holds))
+    # Beams in the yard of the plant in Southaven, which are part of its model (yard.py)
+    for name, phase, string, rod, above in (("gantrylow500", 10.6, 4.0, 5.9, 8.6), ("gantrylow161", 5.9, 2.0, 7.8, 4.3), ("gantrydrop161", 4.9, 1.8, 0, 0)):
+        s = Structure(name, 20.0, 18.0)
+        for x in (-phase, 0.0, phase):
+            s.hold(x, 19.5, string)
+        for x in (-rod, rod) if rod else ():
+            s.hold(x, 19.5 + above, 0.0, SHIELD)
+        k.append(s)
     return {s.name: s for s in k}
 
 

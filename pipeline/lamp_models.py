@@ -157,6 +157,14 @@ def build():
     b.lathe([(0.12, 0), (0.12, 0.1), (0.05, 0.16), (0.045, h - 0.2), (0.09, h - 0.17)], sides=8, color=BLACK, mat=PAINT)
     t = np.linspace(-1.35, np.pi / 2, 8)
     b.lathe([(0.2 * np.cos(v), h + 0.2 * np.sin(v)) for v in t], sides=10, color=(246, 243, 234), mat=LAMP, light=0.9)
+    # White camera box of the police, hung on the post of a street lamp, with two blue lamps on top
+    b, h, a = model("skycop")
+    b.box((0, h - 0.33, -a), (0.3, 0.42, 0.5), color=(206, 208, 208), mat=PAINT)
+    for y in (h - 0.2, h - 0.45):
+        b.beam((0, y, -0.04), (0, y, -a + 0.2), 0.05, 0.05, color=(120, 124, 124), mat=METAL)
+    b.lathe([(0.0, -0.15), (0.075, -0.11), (0.1, 0.0), (0.1, 0.06)], center=(0, h - 0.6, -a), sides=8, color=(30, 32, 36), mat=GLASS)
+    for z in (-a - 0.13, -a + 0.13):
+        b.lathe([(0.055, 0), (0.05, 0.09), (0.0, 0.11)], center=(0, h - 0.12, z), sides=6, color=(60, 90, 190), mat=GLASS)
     # Things that stand on certain evenings only. The tree that Main Street lights in November: height assumed.
     b = MeshBuilder("holiday_tree")
     out.append(b)

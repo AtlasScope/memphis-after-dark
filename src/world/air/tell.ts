@@ -26,11 +26,26 @@ function trip(f: Flight): string {
   return `${name}, passing by.`
 }
 
+const RAMP: Record<string, string> = {
+  R: 'On a stand away from the gates.',
+  M: 'On the ramp of the maintenance hangars.',
+  U: 'On the south cargo ramp.',
+  G: "On the Air National Guard's ramp.",
+  A: 'On the ramp for private aircraft.',
+  S: 'On the ramp for private aircraft.',
+}
+
+/** Where it is parked, in words that fit the kind of place. Only the hub's stands are told by their number. */
+function place(name = ''): string {
+  if (name.startsWith('B')) return `At gate B${Number(name.slice(2))}.`
+  return name.includes('-') ? `On stand ${name}.` : (RAMP[name[0] ?? ''] ?? 'Parked.')
+}
+
 function doing(c: Craft): string {
   const f = c.flight
   switch (c.phase) {
     case 'stand':
-      return f.medical !== null ? 'On its pad.' : `On stand ${c.visit?.stand.name ?? ''}`.trim() + '.'
+      return f.medical !== null ? 'On its pad.' : place(c.visit?.stand.name)
     case 'push':
       return 'Pushed back from its stand.'
     case 'taxi':

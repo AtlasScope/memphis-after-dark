@@ -22,7 +22,7 @@ def filling(f, c, kind):
     win = dict(use=HOTEL, level=0.05, blinds=0.35)
     f.blocks([(a, b, 9.42, SPRING), (a, b, 3.62, 5.3)], o + 0.08, o, faces="fb", **NAVY)
     sides = [(a + 0.08, a + 0.78), (a + 0.9, b - 0.9), (b - 0.78, b - 0.08)]
-    f.blocks([(a, a + 0.08, 5.3, 9.42), (b - 0.08, b, 5.3, 9.42), (a + 0.78, a + 0.9, 5.3, 9.42), (b - 0.9, b - 0.78, 5.3, 9.42), (a, b, 8.42, 8.54), (a, b, 5.3, 5.42)], o + 0.1, o, faces="flrt", **NAVY)
+    f.blocks([(a, a + 0.08, 5.3, 9.42), (b - 0.08, b, 5.3, 9.42), (a + 0.78, a + 0.9, 5.3, 9.42), (b - 0.9, b - 0.78, 5.3, 9.42), (a, b, 8.42, 8.54), (a, b, 5.3, 5.42)], o + 0.1, o, faces="flrt", fine=True, **NAVY)
     for s0, s1 in sides:
         glass(f, s0, s1, 5.42, 8.42, o, 1, 1, NAVY["color"], NIGHT, **win)
         glass(f, s0, s1, 8.54, 9.42, o, 2 if s1 - s0 > 1 else 1, 1, NAVY["color"], NIGHT, bar=0.05, **win)
@@ -79,7 +79,7 @@ def base_front(f, bays, piers, attic, kinds, name=None):
         n0, n1 = name
         m = (n0 + n1) / 2
         f.blocks([(n0, n1, 11.3, 11.42), (n0, n1, 12.92, 13.02), (n0, n0 + 0.1, 11.42, 12.92), (n1 - 0.1, n1, 11.42, 12.92)], -0.12, -0.2, faces="flrtb", fine=True, **LIME)
-        f.text("CENTRAL STATION", m, 11.75, 0.88, -0.13, "sorts-mill-goudy", spacing=0.12, wide=12.7, depth=0.06, side=tone(LIME, 0.62)["color"], color=tone(LIME, 0.78)["color"], mat=STONE, light=0.004, prog=WITH_LAMPS)
+        f.text("CENTRAL STATION", m, 11.75, 0.88, -0.13, "sorts-mill-goudy", spacing=0.12, wide=12.7, fine=True, curve=2, depth=0.06, side=tone(LIME, 0.62)["color"], color=tone(LIME, 0.78)["color"], mat=STONE, light=0.004, prog=WITH_LAMPS)
         for i in (-1, 1):
             c = shapely.Point(m + i * 7.35, 12.18)
             f.sheet(c.buffer(0.62, 6).difference(c.buffer(0.48, 6)), -0.1, -0.2, fine=True, **LIME)
@@ -137,12 +137,10 @@ def central_station(p):
     c = first[3]
     main.blocks([(c - 1.75, c + 1.75, 4.1, 6.2)], 0.75, 0.55, faces="flrtb", **BLACK)
     for k, w in enumerate(("CENTRAL", "STATION", "HOTEL")):
-        main.text(w, c, 5.62 - k * 0.62, 0.42, 0.76, "josefin-sans", weight=700, spacing=0.1, color=(236, 226, 204), mat=LAMP, light=0.35, prog=WITH_POWER, depth=0.03, curve=3)
+        main.text(w, c, 5.62 - k * 0.62, 0.42, 0.76, "josefin-sans", weight=700, spacing=0.1, color=(236, 226, 204), mat=LAMP, light=0.35, prog=WITH_POWER, depth=0.0, curve=2)
     canopy(main, c - 2.1, c + 2.1, 3.45, 1.6, 0.25, STEEL, lamps=2)
     for f, s in ((main, 77.3), (north, 0.8)):
         hanging(f, s, 5.1, 6.4, 1.5, paint(24, 56, 122), ["CENTRAL", "STATION", "HOTEL"], dict(color=(255, 238, 232), mat=LAMP), out=0.45, thick=0.3, cap=0.25, font="josefin-sans", glow=1.6, rim=dict(color=(255, 70, 60), mat=LAMP, light=2.2, prog=WITH_POWER), prog=WITH_POWER)
-    f = main.sub(0, 78.1, 0)
-    f.studs([1.75 / 2 + 76.35], 0.12, 0.2, 0.2, 0.0)
     # Tower with its crown on the two street sides, plain brick towards the tracks.
     a, b, w0, w1 = 27.6, 77.65, 0.45, 17.2
     east, side = p.face((a, w0), (b, w0)), p.face((b, w0), (b, w1))
@@ -182,8 +180,6 @@ def central_station(p):
     gable(p.b, 30.6, 20.0, 55.9, 35.3, 14.8, 16.1, along="u", lip=0.4, over=0.4, wall=red, color=(74, 116, 112), mat=METAL)
     walls(p.b, rect(19.2, 18.4, 30.6, 31.4), 9.9, 11.3, **red)
     hip(p.b, rect(18.9, 18.1, 30.9, 31.7), 11.3, 1.4, 0.0, color=(74, 116, 112), mat=METAL)
-    for g in p.faces(curve_)[:0]:
-        g.wall(0, g.L, 0, 1)
     forecourt(p)
     p.place([(-0.1, -0.1), (78.2, -0.1), (78.2, 44.8), (52.4, 45.2), (20.5, 39.4), (5.6, 33.0), (0.5, 29.5), (0.2, 0.0)], CREST, basis="measured")
 
@@ -192,8 +188,7 @@ def forecourt(p):
     """South side, five metres above Main Street at the level of the tracks: glass doors under a long flat canopy, two folded roofs."""
     red, dark = brick(140, 78, 60), paint(46, 44, 44)
     f = p.face((0.45, 29.0), (0.45, 3.8))
-    y = f.highest(0.5, f.L - 0.5) + 0.03
-    y = float(np.clip(y, 4.6, 5.6))
+    y = 5.55  # of the paving in yard.py
     holes = [(0.9 + k * 4.05, 4.1 + k * 4.05, y - 2, y + 3.0) for k in range(6)]
     opened(f, holes, 0.0, 10.35, 0.35, **red)
     small = [(1.2 + k * 4.05, 3.8 + k * 4.05, y + 3.75, y + 4.55) for k in (0, 1, 3, 4, 5)]
@@ -219,7 +214,7 @@ def forecourt(p):
     # Two folded steel roofs one behind the other; blue and violet light from below on their ribs.
     fold = [(26.4, 3.5), (18.2, 5.6), (15.9, 4.7), (13.9, 5.3)]
     for u0, u1 in ((-9.6, -2.6), (-18.2, -10.4)):
-        g = float(np.clip(p.low((u0 + u1) / 2, 18.0), 4.4, 5.6))
+        g = 5.5
         for (v0, h0), (v1, h1) in zip(fold, fold[1:]):
             q = [up((u0, v0), g + h0), up((u0, v1), g + h1), up((u1, v1), g + h1), up((u1, v0), g + h0)]
             n = np.cross(q[1] - np.array(q[0]), q[3] - np.array(q[0]))

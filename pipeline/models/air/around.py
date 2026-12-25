@@ -138,10 +138,10 @@ def deck(b, p):
     ident = p["id"]
     roof = p["kind"] == "roof"
     base, border, cross, letter = {
-        "05TN": (GREY, RED, WHITE, RED), "TN25": (RED, WHITE, WHITE, None), "2TN0": (GREY, WHITE, WHITE, None),
+        "05TN": (GREY, RED, WHITE, RED), "TN25": (RED, WHITE, WHITE, None), "2TN0": ((166, 152, 141), (190, 181, 171), WHITE, None),
         "28TN": (WHITE, None, RED, None), "SFH*": (WHITE, RED, None, RED),
     }[ident]
-    slab(box, -1.1 if roof else -0.4, 0.0, base, CONCRETE if base == GREY else PAINT)
+    slab(box, -1.1 if roof else -0.4, 0.0, base, PAINT if base in (RED, WHITE) else CONCRETE)
     if border:
         slab(box.buffer(-0.35, join_style="mitre") - box.buffer(-0.75 if ident == "05TN" else -0.95, join_style="mitre"), 0.0, 0.03, border)
     size = {"05TN": 14.0, "TN25": 10.0, "2TN0": 9.0, "28TN": 7.0}.get(ident, 0)
@@ -179,16 +179,16 @@ def wing_base(p, slab):
     slab(here(shapely.box(3153.0, -929.0, 3196.6, -895.6)), -0.3, 0.0, (186, 172, 148), CONCRETE)
     for e, n in ((3164.0, -899.5), (3193.4, -900.0), (3163.8, -917.0), (3192.6, -918.0)):
         slab(here(shapely.Point(e, n).buffer(0.6, quad_segs=3)), 0.0, 0.03, WHITE)
-    slab(here(shapely.box(3170.3, -916.4, 3186.2, -906.0)), 0.0, 0.03, WHITE)
-    for text, cap, e, n, color in (("HOSPITAL", 1.75, 3175.7, -908.9, (112, 112, 116)), ("WING", 3.9, 3174.6, -914.6, (128, 34, 40))):
+    slab(here(shapely.box(3170.1, -917.0, 3186.1, -906.2)), 0.0, 0.03, WHITE)
+    # The emblem, a red wing of three feathers, fills the left half; the name stands to its right.
+    for k in range(3):
+        x, y = 3171.7 + 0.95 * k, -908.3 - 1.75 * k
+        feather = shapely.Polygon([(x, y), (x + 2.9, y - 0.75), (3177.3 - 0.1 * k, y - 2.6 + 0.2 * k), (x + 2.6, y - 2.0), (x + 0.9, y - 1.05)])
+        slab(here(feather), 0.03, 0.06, (158, 36, 34))
+    for text, cap, e, n, color in (("HOSPITAL", 1.02, 3178.4, -910.6, (112, 112, 116)), ("WING", 1.98, 3178.4, -913.4, (128, 34, 40))):
         shapes, _ = lettering(text, "barlow", 700, cap, 0.05, 3)
         for g in shapes:
             slab(here(shapely.affinity.translate(g, e, n)), 0.03, 0.06, color)
-    # Three feathers of the wing in the emblem.
-    for k in range(3):
-        y = -907.6 - 1.7 * k
-        feather = shapely.Polygon([(3171.0 + 0.5 * k, y), (3174.9 - 0.1 * k, y - 1.5), (3174.4, y - 2.5), (3172.2 + 0.4 * k, y - 1.3)])
-        slab(here(feather), 0.03, 0.06, (158, 36, 34))
 
 
 def build():

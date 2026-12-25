@@ -35,10 +35,12 @@ void main() {
   vWorld = w;
   gl_Position = toClip(w);
   if (vKind >= 32 && vKind != 72) { // ties lie on their own bed
-    // Paint wins over the stone it lies on, also where two triangles bend differently.
+    // Paint wins over the stone it lies on, also where two triangles bend differently: its depth is that of a point on the
+    // same line of sight a centimetre above the street, and at a distance less than a pixel.
     vec3 view = w - uCam;
-    float d = length(view);
-    vec4 q = toClip(w - view / max(d, 0.01) * min(0.03 + 0.0012 * d, 0.4 * d));
+    float d = max(length(view), 0.01);
+    float rise = 0.012 + 0.0006 * d;
+    vec4 q = toClip(w - view / d * min(rise / max(-view.y / d, 0.01), 0.4 * d));
     gl_Position.z = q.z * clamp(gl_Position.w / q.w, 0.5, 2.0);
   }
 }

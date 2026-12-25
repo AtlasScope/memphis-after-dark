@@ -95,6 +95,11 @@ export const G = {
   uShadowTexel: u(new Vector4(0, 0, 0, 0)),
   uShadowOn: u(0),
 
+  // The street in the rain: whatever stands above it, drawn upside down
+  tReflect: u<Texture>(BLACK),
+  uReflectMat: u(new Matrix4()),
+  uStreet: u(new Vector4(0, 0, 0.002, 6)), // strength 0..1, height of the mirror, angle of one of its pixels, its mip levels
+
   /** Lightning: direction towards the flash and the light it throws on the city, klx. */
   uStroke: u(new Vector4(0, 1, 0, 0)),
 
@@ -159,6 +164,9 @@ export const SURFACE: GlobalName[] = [
   'uShadowTexel',
   'uShadowOn',
   'uStroke',
+  'tReflect',
+  'uReflectMat',
+  'uStreet',
   'uClipY',
   'uPixel',
 ]

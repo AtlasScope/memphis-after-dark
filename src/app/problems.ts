@@ -10,7 +10,7 @@ export interface Problem {
 
 export const NO_WEBGL: Problem = {
   title: 'This browser cannot draw the city',
-  text: 'Memphis After Dark needs WebGL 2. It is part of every current browser, but it may be switched off: look for "hardware acceleration" or "graphics acceleration" in the settings, turn it on and open this page again.',
+  text: 'Memphis After Dark needs WebGL 2. It is part of every current browser, but it may be switched off: look for \u201chardware acceleration\u201d or \u201cgraphics acceleration\u201d in the settings, turn it on and open this page again.',
   action: { label: 'Try again', run: () => location.reload() },
 }
 

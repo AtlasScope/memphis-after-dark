@@ -7,7 +7,7 @@ from arch import ccw, up
 from mesh_format import CORRUGATED, MATTE, PAINT, RUBBER
 
 # Materials that only src/render/shaders/plant.frag.glsl knows; all of them read uv in metres.
-MEMBRANE, PANEL, TILTUP, RIBBED, SOLAR, GALV, COIL, LOUVRE, FABRIC, WORN, CABINET, TINTED, FANTOP = range(32, 45)
+MEMBRANE, PANEL, TILTUP, RIBBED, SOLAR, GALV, COIL, LOUVRE, FABRIC, WORN, CABINET, TINTED, FANTOP, CHILLER, FANDECK, SEAMED = range(32, 48)
 
 C = {k: tuple(v) for k, v in ((n, plan.colour(n)) for n in plan.materials())}
 BLACK, DARK, STEEL, RUST = (22, 23, 25), (52, 55, 58), (150, 156, 158), (122, 96, 78)
@@ -164,6 +164,16 @@ def container(b, c, size, yaw, y, color, doors=True, mat=RIBBED):
     """Shipping container or box of that build: ribbed sides, flat roof."""
     L, W, H = size
     b.box((c[0], y + H / 2 + 0.1, -c[1]), (W, H, L), yaw=yaw, skip=("-y",), color=color, mat=mat, ao=lambda p: np.clip(0.55 + 0.45 * (p[:, 1] - y) / 1.2, 0, 1))
+    return b
+
+
+def chiller_shell(b, L, W, y0, y1):
+    """Sides, ends and fan deck of an air-cooled chiller as five plain faces; the shader draws the V panels and the fans."""
+    x, z = W / 2, L / 2
+    for s in (-1, 1):
+        b.add([(s * x, y0, s * z), (s * x, y0, -s * z), (s * x, y1, -s * z), (s * x, y1, s * z)], [(s, 0, 0)] * 4, [(0, 1, 2), (0, 2, 3)], uv=[(0, y0), (L, y0), (L, y1), (0, y1)], color=(255, 255, 255), mat=CHILLER)
+        b.flat([(-s * x, y0, s * z), (s * x, y0, s * z), (s * x, y1, s * z), (-s * x, y1, s * z)], [(0, 1, 2, 3)], color=(255, 255, 255), mat=TINTED, ao=0.9)
+    b.add([(-x, y1, z), (x, y1, z), (x, y1, -z), (-x, y1, -z)], [(0, 1, 0)] * 4, [(0, 1, 2), (0, 2, 3)], uv=[(0, 0), (8, 0), (8, 51.7), (0, 51.7)], color=(255, 255, 255), mat=FANDECK)
     return b
 
 

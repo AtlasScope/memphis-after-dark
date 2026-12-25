@@ -1,8 +1,9 @@
 """Rebuilds the Peabody, ballpark and arena district: python pipeline/models/peabody/build.py [group ...]
 
 Needs MAD_RAW for the ground (ground/r0_1m.tif) and the open typefaces of the signs. Everything measured is in sites.json and
-in the modules beside this file. Writes public/data/models/peabody.* and models/replaced/peabody.json; with group names it
-only builds those and publishes nothing, to see whether they still work and what they cost.
+in the modules beside this file; the parked cars borrow their bodies from models/vehicles. Writes public/data/models/peabody.*,
+models/replaced/peabody.json and stalls.json, the parking on the roof of the arena's garage; with group names it only builds
+those and publishes nothing, to see whether they still work and what they cost.
 """
 import importlib
 import json
@@ -15,12 +16,11 @@ import mesh_format
 
 # name, metres within which the fine work shows, what lights its SHOW parts, "module: buildings"
 GROUPS = [
-    ("peabody-union", 650, None, "hotel: hotel; lodging: holiday_inn; cotton: barboro_flats van_vleet; offices: tower mall"),
-    ("peabody-river", 650, None, "offices: autozone_hq autozone_garage waterford pembroke; cotton: cotton_exchange cotton_row gayoso_house"),
-    ("peabody-ballpark", 700, "ballpark", "ballpark: ballpark; lodging: canopy_hilton doubletree garden_inn; offices: place_garage"),
-    ("peabody-forum", 700, "arena", "arena: fedexforum forum_garage rock_n_soul; logistics: fedex_logistics; lodging: westin hampton"),
+    ("peabody-union", 650, None, "hotel: hotel; lodging: holiday_inn; cotton: barboro_flats van_vleet; offices: tower; mall: mall"),
+    ("peabody-river", 650, None, "autozone: autozone_hq autozone_garage; offices: waterford; mainstreet: pembroke gayoso_main majestic; cotton: cotton_exchange cotton_row gayoso_house"),
+    ("peabody-ballpark", 700, "ballpark", "ballpark: ballpark; lodging: canopy_hilton doubletree garden_inn; garage: place_garage"),
+    ("peabody-forum", 700, "arena", "arena: fedexforum forum_garage rock_n_soul; logistics: fedex_logistics; lodging: westin hampton; memorial: mlk_reflection_park"),
     ("peabody-south", 500, None, "memorial: st_patrick clayborn_temple i_am_a_man_plaza"),
-    ("peabody-park", 350, None, "memorial: mlk_reflection_park"),
 ]
 
 
@@ -48,7 +48,7 @@ def gather(name, parts):
 
 
 def build(only=()):
-    meshes, places, plans, shows = [], [], [], {}
+    meshes, places, plans, stalls, marks = [], [], [], [], {}
     for name, near, show, parts in GROUPS:
         if only and name not in only:
             continue
@@ -56,24 +56,30 @@ def build(only=()):
         at = (centre[0], 0.0, centre[1])
         meshes.append({"mesh": main, "at": at})
         meshes.append({"mesh": fine, "at": at, "fine": True, "near": near})
-        if show:
-            shows |= {main.name: show, fine.name: show}
+        if show:  # which programme lights the parts marked SHOW: src/city/gameNights.ts knows when
+            marks |= {main.name: {"show": show}, fine.name: {"show": show}}
         for s in sites:
             places += s.places
             plans += s.plans
-    return meshes, places, plans, shows
+            stalls += s.stalls
+            for own, within, hours in s.guests:
+                m = MeshBuilder(own.name).merge(own, (s.frame.c[0] - centre[0], s.y0, centre[1] - s.frame.c[1]), s.frame.heading)
+                meshes.append({"mesh": m, "at": at, "fine": True, "near": within})
+                marks[m.name] = {"hours": hours}
+    return meshes, places, plans, stalls, marks
 
 
-def publish(meshes, places, plans, shows):
+def publish(meshes, places, plans, stalls, marks):
+    """stalls: parking on open decks for those who drive the cars, in the form of the rows of pipeline/roads/network.py.
+    marks: what src/world/Landmarks.ts has to know about a mesh beyond save_area()."""
     save_area("peabody", meshes, places)
-    # Which programme lights the parts marked SHOW: src/city/gameNights.ts knows when.
     path = mesh_format.OUT / "models" / "peabody.area.json"
     info = json.loads(path.read_text())
     for m in info["meshes"]:
-        if m["name"] in shows:
-            m["show"] = shows[m["name"]]
+        m |= marks.get(m["name"], {})
     path.write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
     save_replaced("peabody", plans)
+    (HERE / "stalls.json").write_text("[\n" + ",\n".join(json.dumps(r) for r in stalls) + "\n]\n")
     missing = set(SITES) - {p["id"] for p in places}
     if missing:
         print("no place for", ", ".join(sorted(missing)))

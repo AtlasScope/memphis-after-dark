@@ -1,4 +1,4 @@
-"""B.B. King Boulevard and Madison east of it: Hotel Indigo, Dermon, 200 Madison, AT&T, the Scimitar, Toof and Hein buildings."""
+"""B.B. King Boulevard and Madison east of it: Hotel Indigo, 200 Madison, AT&T, the Scimitar, Toof and Hein buildings."""
 import numpy as np
 import shapely
 
@@ -43,7 +43,7 @@ def indigo_h(p):
     W.blocks([(31.4, L, rooms + 3.13 * k - 0.15, rooms + 3.13 * k + 0.15) for k in range(4)], 0.0, -1.5, faces="flrtb", **white)
     W.studs(np.linspace(31.6, L - 0.1, 17), 0.13, rooms, top + 1.4, 0.35, 0.05, "flrt", False, **fin)
     letters(W, "hotel INDIGO", 6.0, top + 0.55, 1.15, paint(46, 48, 52), "josefin-sans", 0.35, WITH_POWER, weight=600, out=-0.1, depth=0.12)
-    blade(p, W, 27.6, 5.6, 12.8, 1.15, 0.28, paint(26, 27, 30), "hotelINDIGO", dict(color=(240, 240, 238), mat=PAINT), 0.46, "josefin-sans", 0.4, weight=600)
+    blade(p, W, 27.6, 5.6, 12.8, 1.15, 0.28, paint(26, 27, 30), "hotelINDIGO", dict(color=from_photo(240, 240, 238), mat=PAINT), 0.46, "josefin-sans", 0.4, weight=600)
     # The other sides: decks below, rooms above.
     for f, bay in ((S, 4), (N, 4), (E, 4)):
         g = f.lowest(0, f.L)
@@ -67,95 +67,6 @@ def indigo_h(p):
     # Steel bridge over the alley to the next building's garage.
     b.box(up((-7.75, -v - 3.2), 20.3), (2.6, 2.6, 6.4), **metal(82, 74, 68) | {"mat": PAINT})
     p.place((-u, -v, u, v), 38)
-
-
-def dermon(p):
-    """Dermon Building, 1925: nearly black brick, and round the top a band of green, yellow and white terracotta."""
-    b, d = p.b, p.d
-    dark, gold, green = brick(98, 82, 78), stone(206, 170, 82), stone(150, 160, 104)
-    pale, glaze = stone(208, 200, 180), stone(226, 230, 214)
-    u, v = 9.0, 22.75
-    S, E, N, W = p.faces((-u, -v, u, v))
-    base, step = 4.9, 3.42
-    crown, eave = base + 8 * step, 36.2
-    win = pair(1.75, 1.95, frame=(222, 214, 192), use=OFFICE, level=0.0, blinds=0.25, glass=(40, 48, 54))
-    for f, n in ((W, 15), (S, 5), (N, 5), (E, 15)):
-        L, w = f.L, f.L / n
-        g = f.lowest(0, L)
-        street = f is W or f is S
-        c = [w * (k + 0.5) for k in range(n)]
-        if street:
-            f.blocks([(w * k - (0.42 if k else 0), w * k + (0.42 if k < n else 0), g - 1, base - 1.1) for k in range(n + 1)], 0.0, -0.5, faces="flr", **dark)
-            f.blocks([(0, L, base - 1.1, base)], 0.0, -0.5, faces="fb", **dark)
-            for k in range(n):
-                door = (c[k], 1.8) if (f is W and k == 7) or (f is S and k == 2) else None
-                f.shop(w * k + 0.42, w * (k + 1) - 0.42, base - 1.1, 0.45, 0.5, 0.8, 2, door, (58, 54, 50), dark, dark, use=SHOP, level=0.0)
-            # Yellow belt over the shops, strips of round flowers between the windows of the second floor.
-            f.run([(0, 0), (0.12, 0.03), (0.12, 0.22), (0.2, 0.3), (0.2, 0.4), (0, 0.45)], base - 0.25, caps=False, **gold)
-            crest(f, base - 0.52, "dentil", 0.05, 0.24, 0.26, 0.13, look=gold)
-            FLOWERS.press(d, f, [w * k for k in range(1, n)], base + 0.35, 0.02)
-        else:
-            f.wall(0, L, g - 1, base, **dark)
-        f.win(0, L, base, crown, 8, n, win, **dark)
-        f.blocks([(x - 0.95, x + 0.95, base + step * r + 0.5, base + step * r + 0.62) for x in c for r in range(8)], 0.06, 0.0, faces="ftb", fine=True, **pale)
-        tall = [(w * 6, w * 9)] if n == 15 else []
-        lows = [(0, w * 6), (w * 9, L)] if tall else [(0, L)]
-        if not street:
-            f.win(0, L, crown, crown + step, 1, n, win, **dark)
-            f.wall(0, L, crown + step, eave, **dark)
-        for zone, foot, cap in ([(lows, crown, eave)] + ([(tall, crown + step, 39.7)] if tall else [])) if street else []:
-            for q, r in zone:
-                m = int(round((r - q) / w))
-                x = [q + w * (k + 0.5) for k in range(m)]
-                f.win(q, r, foot, foot + 2.7, 1, m, win | dict(lift=0.1), **dark)
-                f.wall(q, r, foot + 2.7, cap, **dark)
-                # Arched heads with four-leaved tracery, tall panels with masks between, white caps above the edge.
-                FAN.press(b, f, x, foot + 2.52, 0.03)
-                PANEL.press(b, f, [q + w * k for k in range(m + 1) if 0.4 < q + w * k < L - 0.4], foot + 0.3, 0.02, (cap - foot) / 5.35)
-                f.studs([e + s * 0.62 for e in x for s in (-1, 1)], 0.42, cap - 1.0, cap + 0.55, 0.12, -0.25, "flrt", False, **gold)
-                f.studs([e + s * 0.62 for e in x for s in (-1, 1)], 0.5, cap + 0.55, cap + 0.8, 0.18, -0.3, "flrtb", False, **glaze)
-                f.blocks([(q, r, cap - 0.12, cap + 0.12)], 0.09, -0.35, faces="flrtb", **gold)
-                f.win(q, r, cap - 0.42, cap - 0.14, 1, m * 8, dict(w=w / 16, h=0.24, recess=0.0, bar=0.002, frame=(30, 30, 30), level=0.0, blinds=0.0, deck=True), out=0.03, **gold)
-        if tall and street:
-            q, r = tall[0]
-            f.win(q, r, crown, crown + step, 1, 3, win, **dark)
-        if tall:
-            q, r = tall[0]
-            if not street:
-                f.win(q, r, eave, 39.7, 1, 3, win, **dark)
-    mid = rect(-u, -v + 2 * v / 15 * 6, u, -v + 2 * v / 15 * 9)
-    for i, f in enumerate(p.faces(mid)):
-        if i in (0, 2):
-            f.wall(0, f.L, 35, 39.7, **dark)
-    lid(b, rect(-u, -v, u, v), 35.5, **matte(120, 116, 110))
-    roof(b, mid, 39.1, 39.75, 0.3, (120, 116, 110), dark, gold)
-    for ring in (rect(-u, -v, u, mid[0][1]), rect(-u, mid[2][1], u, v)):
-        roof(b, ring, 35.5, eave + 0.05, 0.3, (120, 116, 110), dark, gold)
-    # Entrances: dark panels in a twisted moulding with the name, and a hanging canopy on Court.
-    m = W.L / 2
-    W.blocks([(m - 2.4, m + 2.4, base - 1.35, base + 0.3)], 0.1, 0.0, **paint(52, 58, 48))
-    W.hood(shapely.box(m - 1.35, 0.0, m + 1.35, base - 1.35), 0.22, 0.12, **green)
-    W.text("DERMON BUILDING", m, base - 0.75, 0.3, 0.11, "cinzel", weight=700, depth=0.02, color=(206, 178, 96))
-    W.text("46", m, base - 1.2, 0.26, 0.11, "cinzel", weight=700, depth=0.02, color=(206, 178, 96))
-    m = S.L / 2
-    S.blocks([(m - 2.3, m + 2.3, 3.0, 3.35)], 1.9, 0.0, **paint(26, 26, 28))
-    for s in (m - 1.9, m + 1.9):
-        d.beam(S.at(s, 3.35, 1.7), S.at(s, 4.9, 0.0), 0.04, 0.04, **paint(40, 40, 42))
-    S.sheet(shapely.Point(m + 2.95, 2.1).buffer(0.34, quad_segs=5), 0.02, color=(30, 32, 34), mat=GLASS)
-    # Lattice mast with its guys, on the raised middle.
-    k = (0.0, 1.5)
-    for a in range(3):
-        q = (k[0] + 0.28 * np.cos(a * 2.094), k[1] + 0.28 * np.sin(a * 2.094))
-        b.tube([up(q, 39.1), up(q, 62)], 0.035, sides=3, caps=False, **paint(166, 90, 80))
-        n = (k[0] + 0.28 * np.cos((a + 1) * 2.094), k[1] + 0.28 * np.sin((a + 1) * 2.094))
-        for h in np.arange(39.5, 61.5, 1.0):
-            d.beam(up(q, h), up(n, h + 0.5), 0.02, 0.02, **paint(180, 178, 172))
-            d.beam(up(n, h + 0.5), up(q, h + 1.0), 0.02, 0.02, **paint(180, 178, 172))
-    for q in ((-8, -20), (8, -20), (0, 21)):
-        for h in (50, 60):
-            d.beam(up(k, h), up(q, 35.6), 0.018, 0.018, **paint(120, 120, 118))
-    house(b, rect(2, 7, 6.5, 11), 35.4, 38.2, dark)
-    p.place((-u, -v, u, v), 40)
 
 
 def madison200(p):
@@ -238,7 +149,7 @@ def att9(p):
         f.blocks([(w * k - (0.42 if k else 0), w * k + (0.42 if k < n else 0), 1.0, top + (1.0 if front else 0.7)) for k in range(n + 1)], 0.28 if front else 0.12, -0.3, faces="flrt", **(pale if front else buff))
         if front:
             f.win(0, f.L, 1.6, 4.6, 1, n, dict(w=2.6, h=2.4, recess=0.25, mull=(0.87, 0), frame=(90, 86, 78), use=OFFICE, level=0.008), out=0.01, **pale)
-            f.run([(0, 0), (0.2, 0.08), (0.2, 0.34), (0, 0.4)], base - 0.3, caps=False, **pale)
+            f.run([(0, 0), (0.2, 0.08), (0.2, 0.34), (0, 0.4)], base - 0.3, caps=(f is N, f is W), **pale)
             STRIPE.press(d, f, [w * (k + 0.5) for k in range(n)], top - 2.9, 0.02)
     roof(b, rect(-u, -v, u, v), 40.2, top + 0.6, 0.35, (160, 154, 142), buff, pale)
     for r, h in ((rect(-15.4, -21, -6.4, 0.4), 43.3), (rect(0, 12.4, 3.6, 19), 46.6), (rect(3.6, 13.5, 5.2, 18), 44.2), (rect(15, 6.6, 21.2, 13.4), 46.3), (rect(-2.6, -17.6, 1.8, -11.6), 43.6), (rect(-2.6, -8.4, 1.4, -5.0), 43.4), (rect(-2.6, -1.8, 1.6, 9.0), 43.4)):
@@ -387,6 +298,7 @@ def rambler(p):
     W.sheet(arch, 0.02, color=(24, 26, 28), mat=GLASS)
     W.pane(ent - 0.8, ent + 0.8, gg + 0.02, 2.9, 0.05, (2, 1), bar=0.1, frame=black, use=HOTEL, shop=True, level=0.03, blinds=0.0)
     W.hood(arch, 0.42, 0.22, above=gg - 0.5, **marble)
+    W.number("179", ent, 3.25, 0.06, 0.24)
     W.blocks([(ent - 1.95, ent - 1.45, gg - 0.5, 4.7), (ent + 1.45, ent + 1.95, gg - 0.5, 4.7)], 0.3, 0.0, **marble)
     W.blocks([(ent - 2.15, ent + 2.15, 4.7, 5.3), (ent - 1.6, ent + 1.6, 5.3, 5.5)], [0.4, 0.3], 0.0, **marble)
     CRESTING.press(d, W, [ent], top + 0.1, 0.0, 1.6)
@@ -399,7 +311,7 @@ def rambler(p):
         f = Face(b, d, np.add(m, t), np.add(n_, t))
         f.sheet(shapely.Point(0.85, 8.0).buffer(0.95, quad_segs=7), 0.0, **paint(28, 29, 32))
         f.sheet(shapely.Point(0.85, 8.0).buffer(0.78, quad_segs=7).difference(shapely.Point(0.85, 8.0).buffer(0.7, quad_segs=7)), 0.015, fine=True, **paint(232, 232, 226))
-        f.text("HN", 0.85, 7.72, 0.56, 0.02, "montserrat", weight=600, depth=0.015, color=(240, 240, 234), mat=PAINT, light=0.2, prog=WITH_POWER)
+        f.text("HN", 0.85, 7.72, 0.56, 0.02, "montserrat", weight=600, depth=0.015, color=from_photo(240, 240, 234), mat=PAINT, light=0.2, prog=WITH_POWER)
     b.beam(W.at(8.1, 8.0, 0), W.at(8.1, 8.0, 0.5), 0.08, 0.08, **paint(28, 29, 32))
     # Pale brick at the back, two fire escapes, a white roof.
     back = brick(196, 184, 160)
@@ -437,7 +349,7 @@ def toof(p):
     N.run([(0, 0), (0.18, 0.04), (0.18, 0.26), (0, 0.3)], s2 - 0.25, out=0.05, **tc)
     N.shop(1.1, 7.6, 4.4, 0.5, 0.6, 1.0, 4, None, frame, stone(96, 92, 86), tc, use=SHOP, level=0.016)
     N.shop(15.3, 21.8, 4.4, 0.5, 0.6, 1.0, 4, None, frame, stone(96, 92, 86), tc, use=SHOP, level=0.016)
-    N.shop(8.6, 14.3, 4.4, 1.6, 0.4, 1.0, 3, (11.45, 2.0), frame, stone(96, 92, 86), tc, use=FLATS, level=0.024)
+    N.shop(8.6, 14.3, 4.4, 1.6, 0.4, 1.0, 3, (11.45, 2.0), frame, stone(96, 92, 86), tc, use=FLATS, level=0.024, number="195")
     # Brick frame with a terracotta roll round five papyrus columns and six window pairs.
     q, r = 2.2, L - 2.2
     N.blocks([(0, q, s2, fifth - 0.6), (r, L, s2, fifth - 0.6)], 0.0, -0.8, faces="flr", **red)
@@ -545,8 +457,8 @@ def toyota_gar(p):
         g_.wall(0, 1.4, 4.2, 9.4, **paint(212, 112, 52))
         for k, ch in enumerate("PARK"):
             y = 8.75 - 1.25 * k
-            g_.sheet(shapely.Point(0.7, y).buffer(0.55, quad_segs=5), 0.015, color=(40, 78, 156), mat=PAINT, light=0.06, prog=WITH_POWER)
-            g_.text(ch, 0.7, y - 0.29, 0.58, 0.03, "montserrat", weight=700, depth=0.012, color=(244, 244, 240), mat=PAINT, light=0.3, prog=WITH_POWER)
+            g_.sheet(shapely.Point(0.7, y).buffer(0.55, quad_segs=5), 0.015, color=from_photo(40, 78, 156), mat=PAINT, light=0.06, prog=WITH_POWER)
+            g_.text(ch, 0.7, y - 0.29, 0.58, 0.03, "montserrat", weight=700, depth=0.012, color=from_photo(244, 244, 240), mat=PAINT, light=0.3, prog=WITH_POWER)
     Face(b, d, np.subtract(c, f.t * 0.14), np.add(c, f.t * 0.14)).wall(0, 0.28, 4.2, 9.4, **paint(212, 112, 52))
     for y in (5.0, 8.6):
         b.beam(f.at(17.5, y, 0), f.at(17.5, y, 0.5), 0.08, 0.08, **paint(60, 62, 64))
@@ -575,8 +487,8 @@ def toyota_main(p):
         f.blocks([(w * k - (0.45 if k else 0), w * k + (0.45 if k < n else 0), g - 1, s1 - 0.8) for k in range(n + 1)], 0.0, -0.45, faces="flr", **base)
         f.blocks([(0, L, s1 - 0.8, s1)], 0.0, -0.45, faces="fb", **base)
         for k in range(n):
-            f.shop(w * k + 0.45, w * (k + 1) - 0.45, s1 - 0.8, 0.4, 0.5, 0.9, 4, ((k + 0.5) * w, 2.0) if k == (3 if f is W else 4) else None, (120, 112, 94), base, base, use=SHOP, level=0.018)
-        f.run([(0, 0), (0.14, 0.03), (0.14, 0.26), (0.26, 0.4), (0.26, 0.5), (0, 0.56)], s1 - 0.3, caps=False, **base)
+            f.shop(w * k + 0.45, w * (k + 1) - 0.45, s1 - 0.8, 0.4, 0.5, 0.9, 4, ((k + 0.5) * w, 2.0) if k == (3 if f is W else 4) else None, (120, 112, 94), base, base, use=SHOP, level=0.018, number="175" if f is W else None)
+        f.run([(0, 0), (0.14, 0.03), (0.14, 0.26), (0.26, 0.4), (0.26, 0.5), (0, 0.56)], s1 - 0.3, caps=(f is N, f is W), **base)
         ends = [(0, w), (L - w, L)]
         mids = [(w * k, w * (k + 1)) for k in range(1, n - 1)]
         one = sash(1.25, 2.2, frame=frame, use=OFFICE, blinds=0.35)
@@ -593,7 +505,7 @@ def toyota_main(p):
                 f.studs(np.linspace(q + 0.8, r - 0.8, 9), 0.17, h1 - 0.42, h1 - 0.06, 0.0, -0.18, "flrb", True, **tone(red, 1.05))
         f.blocks([(w * k - (0.6 if k else 0), w * k + (0.6 if k < n else 0), h, h + 0.24) for k in range(n + 1) for h in np.arange(s1 + 0.5, s2 - 0.2, 0.62)], 0.05, 0.0, faces="flrtb", **tc)
         for h in (s2 + 0.05, attic - 0.05):
-            f.run([(0, 0), (0.16, 0.05), (0.16, 0.3), (0.24, 0.38), (0.24, 0.48), (0, 0.55)], h, caps=False, **tc)
+            f.run([(0, 0), (0.16, 0.05), (0.16, 0.3), (0.24, 0.38), (0.24, 0.48), (0, 0.55)], h, caps=(f is N, f is W), **tc)
         # Low storey of small windows in threes between brackets, which stand in pairs beside the end bays.
         f.win(0, L, attic + 0.5, attic + 2.6, 1, 3 * n, dict(w=0.95, h=1.35, recess=0.2, mull=(0, 0.68), bar=0.08, frame=frame, use=OFFICE), **red)
         f.wall(0, L, attic + 2.6, corn, **red)
@@ -631,40 +543,6 @@ def toyota_main(p):
 
 
 # Ornaments -----------------------------------------------------------------------------------------------------------
-def _flowers(b):
-    """Five round flowers one over the other in a strip with a round head, 2.3 m high."""
-    f = Face(b, b, (0, 0), (1, 0))
-    f.sheet(arch_shape(0, 0.5, 0, 2.45, 0.25, 5), 0.05, 0.0, **stone(158, 166, 110))
-    a = np.linspace(0, 2 * np.pi, 9)[:-1]
-    for k in range(5):
-        y = 0.27 + 0.46 * k
-        b.flat([(0.19 * np.cos(t), y + 0.19 * np.sin(t), 0.09) for t in a], [tuple(range(8))], **stone(214, 182, 96))
-        b.flat([(0.07 * np.cos(t), y + 0.07 * np.sin(t), 0.12) for t in a[::2]], [(0, 1, 2, 3)], **stone(150, 74, 60))
-
-
-def _fan(b):
-    """Yellow arch over a window with a quatrefoil in it, 1.9 m wide."""
-    gold, white = stone(212, 176, 84), stone(232, 226, 200)
-    f = Face(b, b, (0, 0), (1, 0))
-    half = shapely.Point(0, 0).buffer(0.98, quad_segs=6).intersection(shapely.box(-1, 0, 1, 1))
-    f.sheet(half, 0.03, 0.0, **gold)
-    leaf = shapely.union_all([shapely.Point(x, 0.42 + y).buffer(0.17, quad_segs=3) for x, y in ((-0.17, 0), (0.17, 0), (0, 0.17), (0, -0.17))])
-    f.sheet(leaf, 0.05, **stone(150, 80, 62))
-    f.sheet(shapely.Point(0, 0.42).buffer(0.08, quad_segs=2), 0.07, **white)
-    rim = shapely.Point(0, 0).buffer(1.08, quad_segs=6).difference(shapely.Point(0, 0).buffer(0.94, quad_segs=6)).intersection(shapely.box(-2, 0, 2, 2))
-    f.sheet(rim, 0.1, 0.0, **white)
-
-
-def _mask(b):
-    """Tall panel between two arches: green shaft, a bearded face, two yellow uprights above."""
-    gold, green = stone(210, 172, 82), stone(150, 162, 112)
-    b.box((0, 1.25, 0.05), (0.34, 2.5, 0.1), skip=("-z",), **green)
-    b.flat([(-0.16, 2.5, 0.1), (0, 2.32, 0.16), (0.16, 2.5, 0.1), (0.17, 2.86, 0.14), (0, 2.98, 0.12), (-0.17, 2.86, 0.14)], [(0, 1, 2, 3, 4, 5)], **stone(226, 210, 164))
-    for x in (-0.12, 0.12):
-        b.box((x, 3.75, 0.06), (0.16, 1.4, 0.12), skip=("-z",), **gold)
-    b.box((0, 4.55, 0.07), (0.46, 0.16, 0.14), skip=("-z",), **gold)
-
-
 def _ironwork(b):
     """Iron balconet on a carved shelf under a pair of windows, 3 m wide."""
     c, k = stone(198, 192, 178), paint(28, 28, 30)
@@ -736,8 +614,8 @@ def _stripe(b):
         b.box((x, 1.2, 0.05), (0.14, 2.4, 0.1), skip=("-z",), **brick(208, 197, 176))
 
 
-FLOWERS, FAN, PANEL, IRONWORK, BASKET, FESTOON, CRESTING, DIAMOND, PETAL, BRACKET, STRIPE = (
-    Stamp(f) for f in (_flowers, _fan, _mask, _ironwork, _basket, _festoon, _cresting, _diamond, _petal, _bracket, _stripe))
+IRONWORK, BASKET, FESTOON, CRESTING, DIAMOND, PETAL, BRACKET, STRIPE = (
+    Stamp(f) for f in (_ironwork, _basket, _festoon, _cresting, _diamond, _petal, _bracket, _stripe))
 LOTUS = Stamp(column, 11.5, 0.42, "egyptian", 0.18, 12, True, True, stone(212, 198, 168))
 GLOBE = Stamp(lambda b: b.lathe([(0.0, -0.17), (0.12, -0.12), (0.17, 0.0), (0.12, 0.12), (0.0, 0.17)], sides=8, color=(255, 226, 180), mat=LAMP, light=0.9, prog=WITH_POWER))
 BULBS = Stamp(lambda b: b.lathe([(0.0, -0.05), (0.045, 0.0), (0.0, 0.05)], sides=4, color=(255, 224, 170), mat=LAMP, light=1.4, prog=WITH_POWER))

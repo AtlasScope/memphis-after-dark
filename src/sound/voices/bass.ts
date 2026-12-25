@@ -8,7 +8,7 @@ export class Bass {
 
   constructor(private readonly booth: Booth) {
     const strip = booth.graph.band.river
-    this.out = booth.gain(0.56, strip.dry)
+    this.out = booth.gain(0.66, strip.dry)
     this.out.connect(booth.gain(0.06, strip.wet))
   }
 

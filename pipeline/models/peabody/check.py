@@ -19,7 +19,7 @@ from common import RAW
 
 RES = 0.5
 SINCE = {"canopy_hilton": "opened 2020", "hilton_garden_inn": "opened 2019", "clayborn_temple": "burnt 2025", "i_am_a_man_plaza": "opened 2018",
-         "mlk_reflection_park": "opened 2018", "fedex_logistics": "rebuilt 2020"}
+         "mlk_reflection_park": "opened 2018", "fedex_logistics": "rebuilt by 2022"}
 
 
 def from_above(t, box):

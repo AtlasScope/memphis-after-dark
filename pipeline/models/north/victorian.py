@@ -334,7 +334,7 @@ def lee(S):
     drawn_in(b, top, [(-0.15, y(14.2)), (0.25, y(15.4)), (0.5, y(16.6)), (0.68, y(18.1))], cap={"color": (120, 122, 122), "mat": MATTE}, color=(188, 184, 176), mat=MATTE)
     sweep(b, grow(top, -0.68), [(0.0, -0.35), (0.12, -0.3), (0.3, 0.0), (0.42, 0.15), (0.42, 0.35), (-0.1, 0.5)], y=y(18.1), **grey)
     lid(b, grow(top, -0.3), y(18.58), color=(120, 122, 122))
-    for k, face in faces.items():
+    for face in faces.values():
         dormers(b, f, face, 0.0, y(14.75), 0.95, 2.0, -0.05, 0.75, win(0.95, 2.0, 1.0), grey)
         for s in (-1.35, 1.35):
             f.box(face.at(s, y(15.05), 0.1), (0.4, 0.9, 0.4), yaw=F.heading, **grey)
@@ -396,7 +396,7 @@ def mallory(S):
     pale = {"color": (178, 142, 112), "mat": MATTE}
     slate = {"color": (76, 86, 94), "mat": MATTE}
     win = windows(b, (66, 48, 42), glass=(36, 44, 48), seed=0.63)
-    sash, tall, pair = win(1.15, 2.7), win(1.1, 2.9, 1.0), win(0.95, 2.2, 1.0)
+    sash, tall = win(1.15, 2.7), win(1.1, 2.9, 1.0)
     block(b, F, -8.4, -9.2, -2.7, 8.4, g - 1.5, y(12.2), "swn", **rose)
     block(b, F, 1.9, -8.6, 8.4, 8.4, g - 1.5, y(12.2), "sen", **rose)
     block(b, F, -8.4, -9.2, 8.4, 8.4, g - 1.5, y(12.2), "n", **rose)
@@ -407,7 +407,7 @@ def mallory(S):
     gable(b, [F(*p) for p in ((-2.9, -9.3), (-2.9, -1.0), (-8.5, -1.0), (-8.5, -9.3))], y(12.3), 3.0, over=0.75, thick=0.3, wall=((190, 134, 112), MATTE), **tan)
     gable(b, [F(*p) for p in ((-8.5, 1.5), (-1.0, 1.5), (-1.0, 7.0), (-8.5, 7.0))], y(12.3), 3.0, over=0.75, thick=0.3, wall=((190, 134, 112), MATTE), **tan)
     south, west, right = Face(F, "s", -9.2, rose), Face(F, "w", -8.4, rose), Face(F, "s", -8.6, rose)
-    for x, line, base in ((-5.6, -9.95, 12.3),):
+    for x, line in ((-5.6, -9.95),):
         plate(b, shapely.box(-0.55, 0, 0.55, 0.3).union(shapely.box(-0.15, -0.35, 0.15, 0.65)), F.at(x, line + 0.7, y(13.3)), south.right, depth=0.08, color=(74, 48, 38), side=(74, 48, 38))
     for s in (-6.35, -4.85):
         pane(b, south, s, y(9.6), 1.0, 2.3, win(1.0, 2.3, 1.0))
@@ -521,31 +521,103 @@ def mallory(S):
 
 
 def massey(S):
-    """The oldest and smallest house of the row: one white-columned storey under the magnolias."""
+    """The oldest house of the row: one clapboard storey behind a white portico, under a roof of pale metal."""
+    from adams import IRON, balustrade, dentils, urn
+
     F = S.frame(1986.0, 12.0, STREET)
     g = level(81.3)
     b, f = S.on(g)
     y = lambda k: g + k
-    board_ = {"color": (170, 160, 140), "mat": CLADDING}
+    c, floor = 2.3, 0.95  # middle of the door and of the portico; height of the porch
+    wood = {"color": (170, 160, 140), "mat": CLADDING}
     white = {"color": (234, 232, 224), "mat": PAINT}
-    metal = {"color": (110, 116, 122), "mat": CORRUGATED}
-    win = windows(b, (236, 234, 226), seed=0.74)(1.25, 2.6)
-    block(b, F, -8.0, -5.5, 8.0, 6.5, y(0.6), y(4.6), **board_)
-    block(b, F, -8.0, -5.5, 8.0, 6.5, g - 1.0, y(0.6), color=(150, 82, 62), mat=BRICK)
-    gable(b, F.rect(-8.0, -5.5, 8.0, 6.5), y(4.6), 2.4, over=0.45, thick=0.22, wall=((170, 160, 140), CLADDING), **metal)
-    south = Face(F, "s", -5.5, board_)
-    for s in (-6.4, -3.4, 3.4, 6.4):
-        pane(b, south, s, y(1.0), 1.25, 2.6, win)
-        hood(b, south, s, y(1.0), 1.3, 2.62, "flat", band=0.14, out=0.06, **white)
-    plate(b, shapely.box(-1.3, 0, 1.3, 2.3).union(shapely.affinity.scale(shapely.Point(0, 2.3).buffer(1.3, quad_segs=5), 1, 0.6)), south.at(0, y(0.95)), south.right, depth=0.05, **white)
-    plate(b, shapely.box(-0.45, 0.1, 0.45, 2.1), south.at(0, y(0.95)), south.right, depth=0.09, color=(40, 42, 44), mat=PAINT)
-    b.box(F.at(0, -7.0, y(0.45)), (10.6, 0.95, 3.0), yaw=F.heading, color=(38, 72, 64), mat=PAINT)
-    for u in (-5.0, -3.0, -1.0, 1.4, 2.0, 4.9):
-        column(b, F(u, -8.2), y(0.93), y(4.0), r=0.17, style="doric", sides=10, **white)
-    b.box(F.at(0, -7.0, y(4.28)), (10.8, 0.55, 3.1), yaw=F.heading, **white)
-    gable(b, [F(*p) for p in ((4.0, -8.5), (4.0, -4.0), (-4.0, -4.0), (-4.0, -8.5))], y(4.55), 1.7, over=0.3, thick=0.22, wall=((206, 200, 184), PAINT), color=(228, 226, 218), mat=PAINT)
-    steps(b, F, 0, -8.5, 2.4, 0.9, g, 5, {"color": (190, 184, 174), "mat": CONCRETE}, cheeks=False)
-    S.place("vv-massey", "Massey House", "A cottage of the 1840s, the oldest house on this stretch of Adams Avenue. Memphis City Beautiful keeps its office here.", F.rect(-8, -8.5, 8, 6.5), g, y(7))
+    metal = {"color": (178, 182, 184), "mat": CORRUGATED}
+    green = {"color": (38, 72, 64), "mat": PAINT}
+    brick = {"color": (150, 82, 62), "mat": BRICK}
+    glass = {"color": (34, 38, 40), "mat": GLASS}
+    win = windows(b, (236, 234, 226), glass=(44, 50, 46), blinds=0.95, seed=0.74)
+    sash = win(1.15, 2.6)
+    # House, its white frieze and the low roof; behind it a flat-roofed wing of our own time.
+    house = F.rect(-4.4, -5.2, 11.2, 4.6)
+    block(b, F, -4.4, -5.2, 11.2, 4.6, y(0.6), y(4.1), **wood)
+    block(b, F, -4.4, -5.2, 11.2, 4.6, g - 1.2, y(0.6), **brick)
+    sweep(b, house, [(0.0, -0.7), (0.05, -0.7), (0.05, -0.14), (0.3, 0.0), (0.3, 0.1), (-0.2, 0.1)], y=y(4.7), **white)
+    gable(b, house, y(4.7), 1.5, over=0.36, thick=0.05, wall=(wood["color"], CLADDING), **white)
+    gable(b, house, y(4.76), 1.5, over=0.4, thick=0.08, **metal)
+    block(b, F, 0.7, 4.6, 10.3, 11.6, g - 1.2, y(4.3), "enw", **wood)
+    roof(b, F.rect(0.7, 4.6, 10.3, 11.6), y(3.9), parapet=0.4, wall=wood["color"], mat=CLADDING, color=(226, 226, 222))
+    south = Face(F, "s", -5.2, wood)
+    for s in (c - 5.6, c - 3.3, c + 3.3, c + 5.6, c + 7.6):
+        pane(b, south, s, y(1.25), 1.15, 2.6, sash)
+        plate(b, shapely.box(-0.74, -0.1, 0.74, 2.78).difference(shapely.box(-0.575, 0, 0.575, 2.6)), south.at(s, y(1.25)), south.right, depth=0.06, side=white["color"], **white)
+        south.ledge(b, s - 0.8, s + 0.8, y(1.1), y(1.18), 0.12, **white)
+    for face, where in ((Face(F, "w", -4.4, wood), (-3.0, 0.2, 3.0)), (Face(F, "e", 11.2, wood), (-3.0, 0.2, 3.0)), (Face(F, "n", 11.6, wood), (3.0, 5.6, 8.2)), (Face(F, "e", 10.3, wood), (7.0, 9.6))):
+        for s in where:
+            pane(b, face, s, y(1.45), 1.0, 2.1, win(1.0, 2.1))
+            plate(b, shapely.box(-0.64, -0.1, 0.64, 2.26).difference(shapely.box(-0.5, 0, 0.5, 2.1)), face.at(s, y(1.45)), face.right, depth=0.05, side=white["color"], **white)
+    # Porch across the middle, the portico one bay further out: a dark green floor on brick piers.
+    V0, V1 = -7.9, -9.15
+    plan = [(c - 5.0, -5.2), (c - 5.0, V0), (c - 3.1, V0), (c - 3.1, V1), (c + 3.1, V1), (c + 3.1, V0), (c + 5.0, V0), (c + 5.0, -5.2)]
+    line = [F(*p) for p in plan]
+    ledge(b, line, y(floor - 0.36), y(floor), 0.0, 0.3, **green)
+    lid(b, line, y(floor), color=(70, 84, 84), mat=PAINT)
+    front(b, [F(*p) for p in ((c - 4.7, -5.2), (c - 4.7, V0 + 0.3), (c - 2.8, V0 + 0.3), (c - 2.8, V1 + 0.3), (c + 2.8, V1 + 0.3), (c + 2.8, V0 + 0.3), (c + 4.7, V0 + 0.3), (c + 4.7, -5.2))], g - 1.0, y(floor - 0.3), color=(40, 38, 36), ao=0.4)
+    for p in ((c - 4.8, V0 + 0.2), (c - 2.8, V1 + 0.25), (c - 1.2, V1 + 0.25), (c + 1.2, V1 + 0.25), (c + 2.8, V1 + 0.25), (c + 4.8, V0 + 0.2)):
+        b.box(F.at(*p, y(-0.2)), (0.46, 1.7, 0.46), yaw=F.heading, **brick)
+    for p in ((c - 4.8, V0 + 0.2), (c - 2.8, V0 + 0.2), (c + 2.8, V0 + 0.2), (c + 4.8, V0 + 0.2), (c - 2.8, V1 + 0.25), (c - 1.2, V1 + 0.25), (c + 1.2, V1 + 0.25), (c + 2.8, V1 + 0.25)):
+        column(b, F(*p), y(floor), y(4.07), r=0.15, style="doric", sides=14, **white)
+    for s in (c - 4.8, c + 4.8):
+        south.pier(b, s - 0.14, s + 0.14, y(floor), y(4.07), 0.08, **white)
+    # Entablature with small blocks, flat roofs over the side bays behind balustrades, the pediment in the middle.
+    ledge(b, line, y(4.07), y(4.42), 0.0, 0.34, rear=True, **white)
+    ledge(b, line, y(4.42), y(4.62), 0.05, 0.0, **white)
+    ledge(b, line, y(4.62), y(4.8), 0.3, 0.0, **white)
+    lid(b, line, y(4.8), color=(206, 206, 200), mat=PAINT)
+    b.flat([up(F(*p), y(4.09)) for p in ((c - 5.0, -5.2), (c + 5.0, -5.2), (c + 5.0, V0), (c - 5.0, V0))], [(0, 1, 2, 3), (3, 2, 1, 0)], color=(214, 212, 202), mat=PAINT, ao=0.5)
+    b.flat([up(F(*p), y(4.09)) for p in ((c - 3.1, V0), (c + 3.1, V0), (c + 3.1, V1), (c - 3.1, V1))], [(0, 1, 2, 3), (3, 2, 1, 0)], color=(214, 212, 202), mat=PAINT, ao=0.5)
+    deep = Face(F, "s", V1)
+    for face, s0, s1 in ((deep, c - 3.1, c + 3.1), (Face(F, "s", V0), c - 5.0, c - 3.1), (Face(F, "s", V0), c + 3.1, c + 5.0), (Face(F, "w", c - 3.1), V1, V0), (Face(F, "e", c + 3.1), V1, V0), (Face(F, "w", c - 5.0), V0, -5.2), (Face(F, "e", c + 5.0), V0, -5.2)):
+        dentils(f, face, s0, s1, y(4.5), 0.1, 0.13, w=0.08, step=0.16, **white)
+    ends = [F(*p) for p in ((c + 3.1, V1), (c + 3.1, -0.3), (c - 3.1, -0.3), (c - 3.1, V1))]
+    gable(b, ends, y(4.8), 1.5, over=0.3, thick=0.1, wall=((214, 208, 190), PAINT), **white)
+    gable(b, ends, y(4.9), 1.5, over=0.34, thick=0.08, **metal)
+    for k in range(1, 19):
+        for a in (-1, 1):
+            s = 0.16 * k
+            f.box(deep.at(c + a * s, y(4.8 + 1.5 - s * 1.5 / 3.1 - 0.09), 0.1), (0.08, 0.1, 0.2), yaw=F.heading, **white)
+    for a in (-1, 1):
+        p, q, r = F(c + a * 3.35, V0 + 0.12), F(c + a * 4.88, V0 + 0.12), F(c + a * 4.88, -5.35)
+        balustrade(b, f, p, q, y(4.8), 0.75, step=0.17, balls=True, **white)
+        balustrade(b, f, q, r, y(4.8), 0.75, step=0.17, posts=(False, True), balls=True, **white)
+    # Door between side lights under a flat fan of glass.
+    half = lambda r, k, h: shapely.affinity.scale(shapely.Point(0, 0).buffer(1, quad_segs=10), r, k).intersection(shapely.box(-3, 0, 3, 3))
+    at = lambda h, out=0.0: south.at(c, y(floor + h), out)
+    plate(b, shapely.box(-1.36, 0, 1.36, 2.33).union(shapely.affinity.translate(half(1.36, 0.64, 0), 0, 2.33)), at(0), south.right, depth=0.08, side=white["color"], **white)
+    plate(b, shapely.affinity.translate(half(1.08, 0.42, 0), 0, 2.42), at(0), south.right, depth=0.1, **glass)
+    for s0, s1, h0, h1 in ((-1.1, -0.72, 0.72, 2.2), (0.72, 1.1, 0.72, 2.2), (-0.36, 0.36, 0.8, 2.1)):
+        plate(b, shapely.box(s0, h0, s1, h1), at(0), south.right, depth=0.1, **glass)
+    for s in (-0.91, 0.91):
+        f.beam(south.at(c + s - 0.19, y(floor + 1.45), 0.11), south.at(c + s + 0.19, y(floor + 1.45), 0.11), 0.05, 0.03, **white)
+        plate(f, shapely.box(-0.17, 0.14, 0.17, 0.56).difference(shapely.box(-0.13, 0.18, 0.13, 0.52)), south.at(c + s, y(floor)), south.right, depth=0.1, side=white["color"], **white)
+    for s in (-1.24, -0.58, 0.58, 1.24):
+        south.pier(b, c + s - 0.09, c + s + 0.09, y(floor), y(floor + 2.3), 0.13, **white)
+    south.ledge(b, c - 1.46, c + 1.46, y(floor + 2.27), y(floor + 2.39), 0.18, **white)
+    for t in np.radians([20, 45, 68, 90, 112, 135, 160]):
+        f.beam(at(2.42, 0.11), south.at(c + 1.06 * np.cos(t), y(floor + 2.42 + 0.41 * np.sin(t)), 0.11), 0.02, 0.03, **white)
+    f.box(at(1.0, 0.13) + np.array(south.right) * 0.45, (0.05, 0.22, 0.05), yaw=F.heading, **IRON)
+    # Bronze board, urns with ferns, five concrete steps between sloping cheeks.
+    plate(f, shapely.box(-0.36, -0.28, 0.36, 0.28), south.at(c + 2.05, y(floor + 1.55)), south.right, depth=0.05, side=(66, 48, 34), color=(84, 62, 44), mat=METAL)
+    for k, words in enumerate(("HOME OF THE", "MEMPHIS CITY BEAUTIFUL", "COMMISSION")):
+        f.text(words, south.at(c + 2.05, y(floor + 1.66 - 0.115 * k), 0.052), right=south.right, cap=0.045, font="sorts-mill-goudy", weight=400, depth=0.006, color=(196, 168, 110), mat=PAINT)
+    for s in (c - 4.0, c + 4.0):
+        urn(f, F(s, V0 + 0.55), y(floor), 0.24, 0.72, plant=(74, 104, 52), color=(212, 212, 208), mat=STONE)
+    stone = {"color": (190, 184, 174), "mat": CONCRETE}
+    steps(b, F, c, V1, 2.0, floor + 0.2, y(-0.2), 6, stone, cheeks=False, run=0.32)
+    for a in (-1, 1):
+        u = c + a * 1.2
+        q = [F.at(u + o, v, h) for o in (-0.18, 0.18) for v, h in ((V1, y(-0.7)), (V1 - 2.1, y(-0.7)), (V1 - 2.1, y(-0.02)), (V1 - 0.25, y(floor + 0.06)), (V1, y(floor + 0.06)))]
+        b.flat(q, [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5), (6, 7, 2, 1), (7, 8, 3, 2), (8, 9, 4, 3)], **stone)
+    S.place("vv-massey", "Massey House", "A cottage of the 1840s, the oldest house on this stretch of Adams Avenue. Memphis City Beautiful keeps its office here.", [F(*p) for p in ((-4.4, -5.2), (c - 5.0, -5.2), (c - 5.0, V0), (c - 3.1, V0), (c - 3.1, V1), (c + 3.1, V1), (c + 3.1, V0), (c + 5.0, V0), (c + 5.0, -5.2), (11.2, -5.2), (11.2, 11.6), (-4.4, 11.6))], g, y(6.5))
 
 
 def build(S):

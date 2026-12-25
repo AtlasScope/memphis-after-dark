@@ -152,6 +152,8 @@ def inn(S):
     b, f = S.on(g)
     y = lambda k: g + k
     wall = {"color": PAINTED, "mat": BRICK}
+    panel = {"color": (230, 216, 192), "mat": MATTE}  # plaster between brick piers of nearly the same colour
+    sage = {"color": (112, 142, 104), "mat": PAINT}
     trim = {"color": (232, 226, 210), "mat": STONE}
     ring = [F(*p) for p in ((-4.6, -11.4), (10.2, -11.4), (10.2, 10.2), (-4.8, 10.2), (-7.6, 7.4), (-7.6, -8.2))]
     low = b.glazing(bay=3.0, storey=4.0, w=1.9, h=2.7, lift=-0.1, recess=0.22, mull=(0.63, 1.9), bar=0.07, frame=BOTTLE, glass=(48, 56, 54), mirror=0.12, blinds=0.1, use=HOTEL, shop=True, level=0.03, cool=0.1, seed=0.51)
@@ -164,7 +166,12 @@ def inn(S):
         front(b, e, g - 1.5, y(0.4), **trim)
         front(b, e, y(0.4), y(4.4), part=low, rows=1, cols=cols, **wall)
         front(b, e, y(4.4), y(4.8), **trim)
-        front(b, e, y(4.8), y(15.0), part=room, rows=3, cols=cols, **wall)
+        front(b, e, y(4.8), y(15.0), part=room, rows=3, cols=cols, **panel)
+        for k in range(cols + 1):
+            p, t = along(e, ln * k / cols)
+            w = 0.36
+            c0, c1 = max(0.0, ln * k / cols - w), min(ln, ln * k / cols + w)
+            post(b, along(e, c0)[0], along(e, c1)[0], y(4.8), y(15.0), 0.09, **wall)
         ledge(b, e, y(4.4), y(4.8), 0.12, **trim)
         front(b, e, y(15.0), y(15.9), **wall)
     sweep(b, ring, [(0.0, -0.9), (0.18, -0.75), (0.45, -0.35), (0.5, 0.0), (-0.35, 0.0), (-0.35, -0.9)], y=y(15.9), **trim)
@@ -179,13 +186,16 @@ def inn(S):
         else:
             roof(b, q, y(h - 0.6), parapet=0.6, wall=PAINTED, color=(206, 204, 198), mat=BRICK)
     # Shutters and iron balconies.
-    for side, line, centres in (("w", -7.6, (-6.6, -3.6, -0.6, 2.4, 5.4)), ("s", -11.4, (-3.0, 0.0, 3.0, 6.0, 8.8))):
+    for side, line, s0, step in (("w", -7.6, -8.2, 3.12), ("s", -11.4, -4.6, 2.96)):
         face = Face(F, side, line)
-        for k, s in enumerate(centres):
+        for k in range(5):
+            s = s0 + step * (k + 0.5)
             for h in (4.8, 8.2, 11.6):
                 if (k + int(h)) % 2:
-                    for ds in (-1.0, 1.0):
-                        f.box(face.at(s + ds, y(h + 1.75), 0.04), (0.55 if side == "s" else 0.08, 2.15, 0.08 if side == "s" else 0.55), yaw=F.heading, color=BOTTLE, mat=PAINT)
+                    for ds in (-0.9, 0.9):
+                        f.box(face.at(s + ds, y(h + 1.75), 0.04), (0.42 if side == "s" else 0.08, 2.15, 0.08 if side == "s" else 0.42), yaw=F.heading, **sage)
+                        for j in range(9):  # louvres
+                            f.box(face.at(s + ds, y(h + 0.88 + 0.217 * j), 0.09), (0.34 if side == "s" else 0.03, 0.13, 0.03 if side == "s" else 0.34), yaw=F.heading, color=(98, 126, 92), mat=PAINT)
                 else:
                     b.box(face.at(s, y(h + 0.35), 0.5), (2.5 if side == "s" else 1.0, 0.12, 1.0 if side == "s" else 2.5), yaw=F.heading, **IRON)
                     pts = [face.plan(s - 1.25, 0.0), face.plan(s - 1.25, 0.95), face.plan(s + 1.25, 0.95), face.plan(s + 1.25, 0.0)]
@@ -196,10 +206,10 @@ def inn(S):
     b.box(s_.at(3.4, y(4.75), 1.25), (8.4, 1.2, 2.5), yaw=F.heading, color=(58, 86, 82), mat=PAINT)
     board_ = Face(F, "s", -13.92)
     right = s_.right
-    plate(b, shapely.box(-2.5, -0.46, 2.5, 0.46), board_.at(3.4, y(4.75)), right, depth=0.04, color=(242, 240, 232), mat=LAMP, light=0.05, prog=WITH_POWER)
+    plate(b, shapely.box(-2.5, -0.46, 2.5, 0.46), board_.at(3.4, y(4.75)), right, depth=0.04, color=(242, 240, 232), mat=LAMP, light=0.012, prog=WITH_POWER)
     f.text("River Inn", board_.at(3.4, y(4.47), 0.05), right=right, cap=0.56, font="cinzel", weight=700, spacing=0.02, depth=0.03, color=(26, 30, 32), mat=PAINT)
     for s in (3.4 - 3.35, 3.4 + 3.35):
-        plate(b, shapely.box(-0.55, -0.46, 0.55, 0.46), board_.at(s, y(4.75)), right, depth=0.04, color=(242, 240, 232), mat=LAMP, light=0.05, prog=WITH_POWER)
+        plate(b, shapely.box(-0.55, -0.46, 0.55, 0.46), board_.at(s, y(4.75)), right, depth=0.04, color=(242, 240, 232), mat=LAMP, light=0.012, prog=WITH_POWER)
         ring_ = shapely.Point(0, 0).buffer(0.38, quad_segs=5)
         plate(f, ring_, board_.at(s, y(4.75), 0.05), right, depth=0.02, color=(24, 112, 74), mat=PAINT)
         f.text("RI", board_.at(s, y(4.6), 0.075), right=right, cap=0.3, font="cinzel", weight=700, depth=0.02, color=(240, 240, 232), mat=PAINT)
@@ -211,13 +221,30 @@ def inn(S):
     s_.pier(b, 4.4, 7.2, y(0.05), y(3.8), 0.1, color=(160, 92, 44), mat=WOOD)
     Face(F, "s", -11.52).wall(b, 4.6, 7.0, y(0.05), y(2.95), part=doors, rows=1, cols=2, color=(160, 92, 44), mat=WOOD)
     f.text("50", s_.at(7.9, y(2.55), 0.02), right=right, cap=0.2, font="cinzel", weight=700, depth=0.03, color=(190, 150, 70), mat=METAL)
+    # Beside the doors: clipped conifers in pots, café tables, a gas lantern and the small sign of the lobby.
+    rng = np.random.default_rng(50)
+    for u, v in ((3.5, -13.3), (7.9, -13.6)):
+        f.lathe([(0.27, 0.0), (0.37, 0.5), (0.41, 0.5), (0.41, 0.58), (0.34, 0.58), (0.33, 0.52), (0.0, 0.52)], center=F.at(u, v, y(0.02)), sides=14, color=(148, 130, 118), mat=STONE)
+        bush(f, F(u, v), y(0.5), 0.36, rng, tall=3.3, taper=0.75, leaves=60)
+    for u in (-1.3, 1.5):
+        table(f, F, u, -12.5, y(0.02))
+        for d in (-1, 1):
+            seat(f, F, u + 0.72 * d, -12.5, y(0.02), -d * np.pi / 2, IRON["color"])
+    a = s_.at(-3.7, y(2.5), 0.32)
+    f.lathe([(0.0, -0.1), (0.1, 0.0), (0.16, 0.42), (0.18, 0.44), (0.06, 0.62), (0.0, 0.7)], center=a, sides=6, **IRON)
+    f.lathe([(0.06, 0.06), (0.09, 0.36)], center=a, sides=6, color=(255, 206, 140), mat=LAMP, light=1.0, prog=WITH_LAMPS)
+    f.beam(s_.at(-3.7, y(3.1), 0.0), s_.at(-3.7, y(3.1), 0.34), 0.04, 0.04, **IRON)
+    f.box(s_.at(8.6, y(3.25), 0.55), (0.06, 0.42, 0.8), yaw=F.heading, color=(236, 234, 226), mat=PAINT)
+    f.beam(s_.at(8.6, y(3.52), 0.0), s_.at(8.6, y(3.52), 1.0), 0.04, 0.04, **IRON)
+    for d in (-1, 1):
+        f.text("LOBBY", Face(F, "e" if d > 0 else "w", 8.6 + 0.035 * d).at(-11.95, y(3.17)), right=Face(F, "e" if d > 0 else "w", 0).right, cap=0.17, font="cinzel", weight=700, depth=0.01, color=(26, 30, 32), mat=PAINT)
     # Roof terrace: planters, coloured umbrellas, strings of lamps.
     railing(f, [(*p, y(15.9)) for p in (F(-7.4, -8.0), F(-7.4, 7.2), F(-4.7, 9.9))], h=0.7, color=IRON["color"], step=0.2)
     lid(b, deck, y(15.12), color=(168, 142, 112), mat=WOOD)
-    b.prism(shapely.Polygon(ccw(F.rect(-7.0, -10.4, 1.5, -2.4))), y(17.9), y(18.1), bottom=True, color=(240, 238, 232), mat=PAINT)
-    for u in (-6.6, 1.2):
-        for v in (-8.0, -2.8):
-            b.box(F.at(u, v, y(16.5)), (0.16, 2.9, 0.16), yaw=F.heading, **WHITE)
+    # The white roof over the bar follows the cut corner of the building.
+    b.prism(shapely.Polygon(ccw([F(*p) for p in ((-7.3, -8.1), (-4.5, -11.1), (1.7, -11.1), (1.7, -2.2), (-7.3, -2.2))])), y(17.9), y(18.1), bottom=True, color=(240, 238, 232), mat=PAINT)
+    for u, v in ((-6.9, -7.9), (-4.4, -10.6), (1.3, -10.6), (1.3, -2.6), (-6.9, -2.6)):
+        b.box(F.at(u, v, y(16.5)), (0.16, 2.9, 0.16), yaw=F.heading, **WHITE)
     for k, (u, v) in enumerate(((-5.2, 0.4), (-2.0, 1.6), (-5.0, 4.0), (-1.8, 5.2), (-4.4, 7.4))):
         f.tube([F.at(u, v, y(15.1)), F.at(u, v, y(17.5))], 0.03, sides=5, color=(120, 100, 80), mat=WOOD)
         f.lathe([(1.35, 0.0), (0.0, 0.55)], center=F.at(u, v, y(17.0)), sides=8, color=((196, 60, 54), (232, 186, 66), (44, 120, 116))[k % 3])
@@ -309,57 +336,6 @@ def centre(S):
     S.place("mi-town-centre", "Harbor Town Centre", "Two brick cubes of shops and offices joined by a glass stair, opened in 1999.", F.rect(-19.4, -10.6, 19.6, 8.8), g, y(12.6))
 
 
-def canopy(b, f, outer, inner, y, h, rise, n):
-    """Pale green metal roof on white posts, from the shop wall down to its outer edge. Both lines run the same way."""
-    b.flat([up(outer[0], y + h), up(outer[1], y + h), up(inner[1], y + h + rise), up(inner[0], y + h + rise)], [(0, 1, 2, 3), (2, 1, 0, 3)], color=(156, 196, 188), mat=CORRUGATED)
-    b.beam(up(outer[0], y + h - 0.16), up(outer[1], y + h - 0.16), 0.2, 0.34, caps=True, **WHITE)
-    for k in range(n + 1):
-        p, q = (np.asarray(e[0]) + np.subtract(e[1], e[0]) * k / n for e in (outer, inner))
-        b.box(up(p + (q - p) * 0.06, y + h / 2 - 0.3), (0.32, h + 0.3, 0.32), **WHITE)
-        if k < n:
-            m = np.subtract(outer[1], outer[0]) / n / 2 + (q - p) * 0.5
-            f.box(up(p + m, y + h + rise * 0.5 - 0.12), (0.3, 0.06, 0.3), color=(255, 230, 188), mat=LAMP, light=1.4, prog=WITH_POWER)
-
-
-def market(S):
-    """The grocery: one tall storey, white roof, green metal canopies on its two street corners."""
-    F = S.frame(566.6, 1792.2, -10.0)
-    g = level(73.2)
-    b, f = S.on(g)
-    y = lambda k: g + k
-    # The published outline includes the canopy on the corner; the wall behind it was read from the June 2025 photograph.
-    ring = S.local([(547.0, 1781.2), (561.7, 1778.6), (577.1, 1775.5), (583.1, 1780.0), (583.6, 1786.6), (584.0, 1804.7), (578.0, 1804.7), (578.0, 1807.0), (561.2, 1805.8), (554.4, 1801.7), (547.7, 1803.0), (543.7, 1781.8)])
-    q = ccw(ring)
-    brick, trim = {"color": (176, 106, 78), "mat": BRICK}, {"color": TRIM, "mat": STONE}
-    shop = b.glazing(bay=4.6, storey=3.7, w=3.6, h=2.8, lift=-0.15, recess=0.2, mull=(1.2, 2.1), bar=0.07, frame=(230, 228, 220), glass=(48, 58, 58), mirror=0.12, blinds=0.0, use=SHOP, shop=True, level=0.04, cool=0.35, seed=0.71)
-    n = len(q)
-    middle = np.mean(q, 0)
-    for i in range(n):
-        e = [q[i], q[(i + 1) % n]]
-        d = np.subtract(e[1], e[0])
-        o = out_of(d / np.hypot(*d))
-        glazed = np.hypot(*d) > 5 and (o[0] > 0.5 or o[1] < -0.5) and np.mean(e, 0)[0] > middle[0] - 14
-        front(b, e, g - 1.5, y(0.3), **trim)
-        front(b, e, y(0.3), y(4.0), part=shop if glazed else 0, rows=1, **brick)
-        front(b, e, y(4.0), y(5.7), **brick)
-        ledge(b, e, y(4.0), y(4.3), 0.1, **trim)
-    roof(b, q, y(4.9), parapet=0.8, wall=brick["color"], mat=BRICK, color=(234, 233, 229), cap=TRIM)
-    equipment(f, q, y(4.9), seed=73, density=0.6, big=False)
-    canopy(b, f, S.local([(579.3, 1772.3), (586.1, 1777.4)]), S.local([(577.1, 1775.4), (583.2, 1780.0)]), g, 3.2, 0.9, 2)
-    canopy(b, f, S.local([(579.6, 1811.2), (560.4, 1809.7)]), S.local([(578.6, 1807.0), (561.2, 1805.9)]), g, 3.2, 0.9, 5)
-    canopy(b, f, S.local([(583.5, 1807.2), (579.6, 1811.2)]), S.local([(582.6, 1804.8), (578.6, 1807.0)]), g, 3.2, 0.9, 1)
-    # Brick piers under a thin beam along the east pavement.
-    a, c = (np.asarray(p) for p in S.local([(584.6, 1782.4), (585.1, 1803.4)]))
-    b.beam(up(a, y(3.35)), up(c, y(3.35)), 0.5, 0.35, caps=True, color=(156, 196, 188), mat=PAINT)
-    for k in range(10):
-        b.box(up(a + (c - a) * k / 9, y(1.5)), (0.5, 3.4, 0.5), yaw=F.heading, **brick)
-    a, c = (np.asarray(p) for p in S.local([(577.1, 1775.5), (583.1, 1780.0)]))
-    t = (c - a) / np.hypot(*(c - a))
-    m = (a + c) / 2 + np.asarray(out_of(t)) * 0.16
-    f.text("CORDELIA’S", up(m, y(4.75)), right=(t[0], 0, -t[1]), cap=0.62, font="josefin-sans", weight=700, spacing=0.06, depth=0.08, color=(232, 244, 236), mat=LAMP, light=0.08, prog=WITH_POWER)
-    S.place("mi-market", "Cordelia’s Market", "The grocery of Harbor Town since 1998, named after Cordelia Turley, the mother of the man who developed the island.", ring, g, y(5.7))
-
-
 def school(S):
     """Maria Montessori School: cream wings under red metal roofs around a playground."""
     F = S.frame(636.8, 1813.7, -10.0)
@@ -385,7 +361,7 @@ def school(S):
 
 
 def pavilion(S):
-    """River Hall and the bandstand on the green in front of the inn."""
+    """River Hall on the green in front of the inn."""
     g = level(72.7)
     b, f = S.on(g)
     y = lambda k: g + k
@@ -402,17 +378,6 @@ def pavilion(S):
         for u in (-3.1, 2.5):
             v = v0 + 0.3 if v0 < 0 else v1 - 0.3
             b.box(F.at(u, v, y(1.4)), (0.3, 3.2, 0.3), yaw=F.heading, **WHITE)
-    p = S.local([(412.4, 1814.3)])[0]
-    hexa = [(p[0] + 2.35 * np.cos(a), p[1] + 2.35 * np.sin(a)) for a in np.arange(6) * np.pi / 3 + 0.2]
-    b.prism(shapely.Polygon(grow(hexa, 0.25)), g - 0.5, y(0.45), color=(196, 188, 172), mat=CONCRETE)
-    green = {"color": (44, 104, 94), "mat": PAINT}
-    for q in hexa:
-        b.box(up(q, y(1.75)), (0.16, 2.7, 0.16), **green)
-    b.lathe([(2.75, 0.0), (2.75, 0.18), (1.2, 1.15), (0.55, 1.6)], center=up(p, y(3.05)), sides=6, color=(50, 112, 100), mat=CORRUGATED)
-    b.lathe([(0.45, 0.0), (0.45, 0.55), (0.75, 0.6), (0.0, 1.25)], center=up(p, y(4.6)), sides=6, **green)
-    f.tube([up(p, y(5.8)), up(p, y(6.6))], [0.04, 0.01], sides=5, **green)
-    railing(f, [(*q, y(0.45)) for q in hexa[1:]], h=0.95, color=green["color"], step=0.14)
-    f.box(up(p, y(2.95)), (0.3, 0.12, 0.3), color=(255, 218, 164), mat=LAMP, light=1.2, prog=WITH_LAMPS)
     S.place("mi-river-hall", "River Hall", "A room for weddings and meetings on the green between the square and Island Drive.", F.rect(-7.5, -9.4, 7.0, 9.4), g, y(6.4))
 
 
@@ -520,7 +485,7 @@ def round_house(S):
     front(b, low, g - 1.0, y(0.7), color=(150, 146, 138), mat=STONE)
     front(b, low, y(0.7), y(4.1), part=tall, rows=1, **WHITE)
     front(b, [low[-1], *back, low[0]], g - 1.0, y(7.95), **grey)
-    front(b, [low[0], back[-1]], y(4.6), y(7.6), **grey)  # inside of the terrace's end wall
+    front(b, [low[0], back[-1]], y(4.6), y(7.95), **grey)  # inside of the terrace's end wall
     ledge(b, bow(14.4, 201, 277), y(4.1), y(4.6), 0.9, 0.2, **WHITE)
     deck = [*bow(14.4, 201, 232, 6), *bow(10.6, 232, 201, 5), back[-1]]
     lid(b, deck, y(4.62), color=(176, 168, 156))
@@ -555,7 +520,6 @@ def build(S):
     shops_row(S, "mi-square-north", "Harbor Town Square, north side", "Flats over shops and an Italian restaurant, the middle of a neighborhood laid out like a small town.", (505.2, 1797.6), -8.5, 6.9, ((-37.8, -6.2), (0.2, 38.4)), "s", ((-24.8, "Spa & Wellness", "josefin-sans", (244, 238, 220), 0.42), (34.8, "COCOZZA", "bebas-neue", (250, 232, 200), 0.62)), False)
     shops_row(S, "mi-square-south", "Harbor Town Square, south side", "Flats with dormers over a pharmacy and small shops.", (498.3, 1761.0), -6.8, 8.3, ((-37.6, -6.4), (0.4, 38.2)), "n", ((-30.8, "The Ivory Closet", "playfair-display", (244, 238, 220), 0.42), (34.0, "PHARMACY", "josefin-sans", (220, 244, 228), 0.5)), True)
     centre(S)
-    market(S)
     school(S)
     pavilion(S)
     domed_house(S)

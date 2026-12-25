@@ -9,7 +9,8 @@ from town import *
 RED, PALE, TAN = (118, 66, 56), (182, 150, 118), (190, 152, 108)
 RUST, STEEL = (126, 58, 48), (108, 128, 158)
 BRICKS = dict(color=RED, mat=BRICK)
-EAST, WEST = -7.5, -19.8
+EAST, WEST, DOORS = -7.1, -20.9, -16.9
+NORTH = 47.6
 BANDS = [3.05, 4.5, 6.9, 7.5, 10.55, 11.6]
 
 
@@ -30,7 +31,7 @@ def house(m, f):
     small = m.glazing(1.55, 2.3, 0.85, 1.56, lift=-0.05, recess=0.12, mull=(0, 0), frame=(120, 118, 114), use=OFFICE, blinds=0.35)
     tall = m.glazing(2.56, 3.3, 1.1, 2.7, lift=0.05, recess=0.14, mull=(0.36, 1.35), frame=(156, 154, 150), use=OFFICE, blinds=0.2)
     glass = m.glazing(4.85, 3.7, 4.7, 3.4, lift=0.0, recess=0.2, mull=(0.94, 1.15), frame=(164, 164, 162), use=SHOP, shop=True, cool=0.6, level=0.02, blinds=0.1)
-    tower = [(WEST, -37.1), (WEST, -42.0), (-14.4, -46.8), (EAST, -46.8), (EAST, -37.1)]
+    tower = [(WEST, -37.1), (WEST, -41.8), (-14.6, -47.3), (EAST, -47.3), (EAST, -37.1)]
     # The end towards A. W. Willis Avenue, with one corner cut off.
     p = tower
     striped(m, f, p[2], p[3], FOOT, 13.1, [(1.7, 5.4, [(axes(p[2], p[3])[2] / 2 - 0.35, 4.85, glass)]), (6.6, 9.9, [(axes(p[2], p[3])[2] / 2 + d, 2.56, tall) for d in (-1.55, 1.0)])])
@@ -41,7 +42,7 @@ def house(m, f):
     roof(m, tower, 10.95, parapet=2.15, color=MEMBRANE, wall_color=RED, mat=BRICK, coping=(150, 78, 68))
 
     # East side: brick below, stucco above, three windows in every bay of 9.3 m.
-    a, c = (EAST, -37.1), (EAST, 47.0)
+    a, c = (EAST, -37.1), (EAST, NORTH)
     striped(m, f, a, c, FOOT, 6.7)
     marks = [(-31.6 + 9.3 * k + d + 37.1, 1.55, small) for k in range(9) for d in (-1.57, 0, 1.57)]
     stucco = dict(color=TAN, mat=MATTE)
@@ -54,25 +55,25 @@ def house(m, f):
 
     # Main Street: two long wings and between them, set back, the doors behind the trolley platform.
     three = lambda n, y0, y1, part, k: (y0, y1, [((i + 0.5) * n / k + d, 2.56, part) for i in range(k) for d in (-1.28, 1.28)])
-    for v0, v1, top, k in ((-37.1, 0.0, 12.2, 4), (19.0, 47.0, 12.4, 3)):
+    for v0, v1, top, k in ((-37.1, 0.0, 12.2, 4), (19.0, NORTH, 12.4, 3)):
         a, c = (WEST, v1), (WEST, v0)
         striped(m, f, a, c, FOOT, top, [three(v1 - v0, 2.6, 5.9, tall, k), three(v1 - v0, 6.6, 9.9, tall, k)])
-    a, c = (-16.0, 19.0), (-16.0, 0.0)
+    a, c = (DOORS, 19.0), (DOORS, 0.0)
     doors = m.glazing(3.17, 4.1, 2.85, 3.9, lift=0.0, recess=0.1, mull=(1.42, 1.3), frame=(164, 164, 162), use=SHOP, shop=True, cool=0.6, level=0.02, blinds=0.0)
     wall(m, a, c, FOOT, 1.6, **BRICKS)
     wall(m, a, c, 1.6, 5.7, part=doors, cols=6, rows=1, **BRICKS)
     striped(m, f, a, c, 5.7, 11.8, [(6.6, 9.9, [((i + 0.5) * 19 / 3 + d, 2.56, tall) for i in range(3) for d in (-1.28, 1.28)])])
-    striped(m, f, (WEST, 0.0), (-16.0, 0.0), FOOT, 12.2)
-    striped(m, f, (-16.0, 19.0), (WEST, 19.0), FOOT, 12.4)
-    striped(m, f, (EAST, 47.0), (WEST, 47.0), FOOT, 12.4, [(6.6, 9.9, [(4.6, 2.56, tall), (7.6, 2.56, tall)])])
+    striped(m, f, (WEST, 0.0), (DOORS, 0.0), FOOT, 12.2)
+    striped(m, f, (DOORS, 19.0), (WEST, 19.0), FOOT, 12.4)
+    striped(m, f, (EAST, NORTH), (WEST, NORTH), FOOT, 12.4, [(6.6, 9.9, [(5.4, 2.56, tall), (8.4, 2.56, tall)])])
     f.text("WILLIAM HUDSON TRANSIT CENTER", *on_wall(a, c, 9.5, 10.5, 0.06), (0, 1, 0), 0.62, font="barlow", weight=600, depth=0.05, curve=2, color=(214, 214, 210), mat=METAL)
-    blk(m, -19.6, -16.0, 0.4, 18.6, 5.75, 6.05, color=(212, 210, 204), mat=METAL, skip="")
-    ribs(m, (-19.2, 18.6), (-19.2, 0.4), [0.6, 6.3, 12.0, 17.6], 1.0, 5.8, 0.22, 0.22, color=(212, 210, 204), mat=METAL)
+    blk(m, -18.9, DOORS, 9.2, 14.8, 4.75, 5.1, color=(212, 210, 204), mat=METAL, skip="")
+    ribs(m, (-18.6, 14.8), (-18.6, 9.2), [0.3, 5.3], 1.0, 4.8, 0.22, 0.22, color=(212, 210, 204), mat=METAL)
 
     kw = dict(color=MEMBRANE, wall_color=RED, mat=BRICK, coping=(150, 78, 68))
     roof(m, rect(WEST, -37.1, EAST, 0.0), 10.95, parapet=1.25, **kw)
-    roof(m, rect(-16.0, 0.0, EAST, 19.0), 10.95, parapet=0.85, **kw)
-    roof(m, rect(WEST, 19.0, EAST, 47.0), 10.95, parapet=1.45, **kw)
+    roof(m, rect(DOORS, 0.0, EAST, 19.0), 10.95, parapet=0.85, **kw)
+    roof(m, rect(WEST, 19.0, EAST, NORTH), 10.95, parapet=1.45, **kw)
     equipment_on(m, [(-12.4, 39.5, 1.6, 1.6, 1.1), (-13, 31.4, 1.5, 1.5, 0.9), (-13.4, 23.2, 2.3, 2.3, 1.3), (-9.6, 22.6, 1.6, 1.6, 1.0), (-9.6, 8.0, 1.5, 1.5, 0.9), (-13.4, -14.6, 2.6, 1.6, 1.1), (-10.2, -14.6, 1.6, 1.6, 1.1),
                      (-10.4, -17.4, 1.4, 1.4, 0.9), (-9.2, -33.8, 1.8, 1.8, 1.2), (-12.4, -31.2, 1.4, 1.4, 0.9), (-11.4, -41.4, 1.8, 1.4, 1.0)], 10.95)
 
@@ -135,29 +136,45 @@ def bays(m, f):
 
 
 def platform(m, f):
-    """The trolley's shelter in Main Street: a teal vault with a raised middle, on white posts."""
+    """The trolley's shelter in Main Street: a teal vault with low wings on both sides and a raised middle, on white posts."""
     teal, white = dict(color=(62, 118, 124), mat=METAL), dict(color=(204, 208, 204), mat=PAINT)
-    prof = [(-40.0, 6.5), (-39.0, 7.15), (-37.4, 7.6), (-34.8, 7.75), (-32.2, 7.6), (-30.6, 7.15), (-29.6, 6.5)]
-    for v0, v1, more in ((0.3, 7.6, 0.0), (7.6, 15.4, 1.75), (15.4, 21.2, 0.0)):
-        hs = [(u, h + more * np.clip(1 - abs(u + 34.8) / 5.2, 0, 1) ** 0.4) for u, h in prof]
-        for (u0, h0), (u1, h1) in zip(hs, hs[1:]):
-            m.flat([up((u0, v0), h0), up((u1, v0), h1), up((u1, v1), h1), up((u0, v1), h0)], [(0, 1, 2, 3)], **teal)
-            m.flat([up((u0, v0), h0 - 0.1), up((u1, v0), h1 - 0.1), up((u1, v1), h1 - 0.1), up((u0, v1), h0 - 0.1)], [(3, 2, 1, 0)], ao=0.7, **white)
-        for v, flip in ((v0, False), (v1, True)):
-            q = Polygon([(u, h) for u, h in hs] + [(u, h) for u, h in prof[::-1]] if more else [(u, h) for u, h in hs] + [(u, h - 0.45) for u, h in prof[::-1]])
-            q = q.buffer(0)
-            if not q.is_empty:
-                sheet(m, q, (0, 0, -v), (1, 0, 0), (0, 1, 0), front=0.02, back=-0.04, **white)
-    for v in (1.2, 7.6, 15.4, 20.4):
-        for u in (-38.4, -31.2):
-            m.beam((u, 0.8, -v), (u, 7.1, -v), 0.18, 0.18, **white)
-        f.beam((-38.4, 6.5, -v), (-31.2, 6.5, -v), 0.12, 0.16, **white)
-    blk(f, -36.4, -33.2, 3.2, 3.6, 1.0, 1.5, color=(90, 84, 78), mat=WOOD)
-    blk(f, -36.4, -33.2, 17.4, 17.8, 1.0, 1.5, color=(90, 84, 78), mat=WOOD)
+    nave = [(-36.1, 7.3), (-35.2, 7.62), (-34.1, 7.8), (-33.1, 7.84), (-32.1, 7.78), (-31.1, 7.6), (-30.2, 7.25)]
+    v0, v1, a, b = 1.0, 22.0, 8.0, 14.7
+
+    def shell_(line, lo, hi):
+        for (u0, h0), (u1, h1) in zip(line, line[1:]):
+            m.flat([up((u0, lo), h0), up((u1, lo), h1), up((u1, hi), h1), up((u0, hi), h0)], [(0, 1, 2, 3)], **teal)
+            m.flat([up((u0, lo), h0 - 0.1), up((u1, lo), h1 - 0.1), up((u1, hi), h1 - 0.1), up((u0, hi), h0 - 0.1)], [(3, 2, 1, 0)], ao=0.7, **white)
+        for v in (lo, hi):
+            sheet(m, Polygon(line + [(u, h - 0.3) for u, h in line[::-1]]).buffer(0), (0, 0, -v), (1, 0, 0), (0, 1, 0), front=0.03, back=-0.03, **white)
+
+    shell_(nave, v0, a)
+    shell_([(u, h + 1.75) for u, h in nave], a, b)
+    shell_(nave, b, v1)
+    shell_([(-38.3, 5.25), (-36.1, 6.0)], v0, v1)
+    shell_([(-30.2, 6.0), (-28.5, 5.3)], v0, v1)
+    # Glass between the levels of the roof.
+    pane = m.glazing(2.33, 1.3, 2.2, 1.16, recess=0.03, frame=(190, 196, 194), glass=(110, 134, 138), mirror=0.2, use=SHOP, level=0.002)
+    for lo, hi, top, n in ((v0, a, 7.25, 3), (a, b, 9.0, 3), (b, v1, 7.25, 3)):
+        for p, q in (((-30.2, lo), (-30.2, hi)), ((-36.1, hi), (-36.1, lo))):
+            wall(m, p, q, 5.95, top, part=pane, cols=n, rows=1, **white)
+    for v, flip in ((a, False), (b, True)):
+        for p, q in (((-36.1, v), (-30.2, v)),):
+            p, q = (q, p) if flip else (p, q)
+            wall(m, p, q, 7.8, 9.1, part=pane, cols=2, rows=1, **white)
+    for v in (1.4, 8.0, 14.7, 21.6):
+        for u in (-35.9, -30.4):
+            m.beam((u, 0.8, -v), (u, 7.2, -v), 0.18, 0.18, **white)
+        f.beam((-38.0, 5.2, -v), (-35.9, 5.85, -v), 0.1, 0.16, **white)
+        f.beam((-28.8, 5.2, -v), (-30.4, 5.85, -v), 0.1, 0.16, **white)
+        f.beam((-35.9, 6.0, -v), (-30.4, 6.0, -v), 0.12, 0.16, **white)
+    for v in (4.7, 18.2):
+        blk(f, -34.8, -31.6, v - 0.2, v + 0.2, 1.0, 1.5, color=(90, 84, 78), mat=WOOD)
+    m.box((-33.15, 5.88, -(v0 + v1) / 2), (0.5, 0.05, v1 - v0 - 3), color=(255, 238, 210), mat=LAMP, light=0.4, prog=WITH_LAMPS)
 
 
 def build(m, f):
     house(m, f)
     bays(m, f)
     platform(m, f)
-    return dict(places={"mata": ([(WEST, -42.0), (-14.4, -46.8), (EAST, -46.8), (EAST, -21.2), (20.7, -21.2), (20.7, 29.2), (EAST, 29.2), (EAST, 47.0), (WEST, 47.0)], 13.1), "mata-stop": (rect(-40.0, 0.3, -29.6, 21.2), 9.5)})
+    return dict(places={"mata": ([(WEST, -41.8), (-14.6, -47.3), (EAST, -47.3), (EAST, -21.2), (20.7, -21.2), (20.7, 29.2), (EAST, 29.2), (EAST, NORTH), (WEST, NORTH)], 13.1), "mata-stop": (rect(-38.3, 1.0, -28.5, 22.0), 9.6)})

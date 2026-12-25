@@ -10,7 +10,7 @@ uniform vec4 uQuant; // origin xyz, metres per step
 uniform float uGround;
 #ifdef INSTANCED
 in vec4 iPlace; // position, heading (radians clockwise from north)
-in vec4 iPose;  // pitch, roll, scale, state bits
+in vec4 iPose;  // step, swing, scale, unused
 #endif
 #ifdef PHASES
 uniform float uStand[PHASES];
@@ -32,6 +32,15 @@ vec3 placed(out vec3 n, out float up, out float gone) {
   n = normalize(n);
   gone = 0.0;
 #ifdef INSTANCED
+  // People: programs 101 to 104 are the left and the right leg, then the arms. iPose.x is how far the step has come, iPose.y how
+  // far it swings.
+  int limb = int(aGlow.y + 0.5) - 100;
+  if (limb > 0 && iPose.y > 0.0) {
+    float root = limb < 3 ? 0.92 : 1.42, a = iPose.y * sin(iPose.x) * (limb == 1 || limb == 4 ? 1.0 : -0.8);
+    float c = cos(a), s = sin(a), y = p.y - root;
+    p.yz = vec2(root + y * c - p.z * s, y * s + p.z * c);
+    n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c);
+  }
   p = turned(p * iPose.z, iPlace.w);
   n = turned(n, iPlace.w);
   up = p.y;

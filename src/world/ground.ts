@@ -18,9 +18,11 @@ export class Ground implements System {
     this.terrain = new Terrain(loader, pool, quality.highShadows)
     this.terrain.tolerance = 1.7 / quality.detail
     engine.scene.add(this.terrain.group)
+    engine.ground = (e, n) => this.terrain.heightAt(e, n)
     const json = await (await fetch(loader.base + 'ortho/index.json')).json()
-    const layers = { low: 56, medium: 80, high: 128, ultra: 160 }[quality.tier]
-    this.ortho = new Ortho(engine.renderer, loader, new TileIndex(json), layers, quality.tier === 'low')
+    // 1.4 MB of graphics memory each.
+    const layers = { low: 48, medium: 80, high: 128, ultra: 160 }[quality.tier]
+    this.ortho = new Ortho(engine.renderer, loader, new TileIndex(json), layers, quality.tier === 'low' ? 4 : 8)
     this.ortho.bias = quality.tier === 'low' ? 1.9 : quality.tier === 'medium' ? 1.5 : 1.2
     buildDetail(engine.renderer, quality.tier === 'low' ? 256 : 512)
     await Promise.all([this.terrain.load(), quality.tier === 'low' ? null : this.materials(loader.base + 'ground/')])

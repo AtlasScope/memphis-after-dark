@@ -9,7 +9,7 @@ import shapely.ops
 
 from . import control as ctl
 from .graph import CLASSES, leaving
-from .planar import CBD
+from .planar import CBD, FAST, loose
 from .sections import arc, at, normals
 from .source import Raster
 
@@ -364,8 +364,17 @@ class Paint:
                 z = self.solid.get((e["id"], end))
                 if z and (S - m if end else m) < z:
                     k = 1
+            side = {y: z for (y, _), z in zip(e["lines"], "LR")}.get(x) if e["cls"] in FAST else None  # the first two are the outer ones
+            if side and any(p < m < q for p, q in e.get("mouth", {}).get(side, ())):
+                k = 8  # only dotted where a ramp joins or leaves
             out.append((k, at(e["tracks"][x], np.array([a, m, b]))))
         return out
+
+    def merges(self):
+        """The outer lines of ramps run on beside the road that they have joined."""
+        for k, q in loose(self.c.E, self.c.pieces):
+            if self.c.mine((q.min(0) + q.max(0)) / 2):
+                self.add(k, list(q), 0.15)
 
     def stalls(self):
         """Rows of stalls as the picture shows them, and single stalls drawn in the map."""

@@ -18,6 +18,7 @@ import datetime as dt
 import json
 import re
 import struct
+import zoneinfo
 
 import numpy as np
 
@@ -48,6 +49,13 @@ def sidereal(jd):
 def day(text):
     p = text.split()
     return dt.date(int(p[0]), MONTHS.index(p[1]) + 1, int(p[2].rstrip("?"))) if len(p) > 2 and p[1] in MONTHS else None
+
+
+def local_day(text):
+    """The day in Memphis of a time such as 2021 Apr 29 0344:30: many rockets rise at midnight, and people there say the day before."""
+    hour = text.split()[3]
+    at = dt.datetime.combine(day(text), dt.time(int(hour[:2]), int(hour[2:4])), UTC)
+    return str(at.astimezone(zoneinfo.ZoneInfo("America/Chicago")).date())
 
 
 def table(name):
@@ -142,11 +150,11 @@ def snapshot(cat):
         print("  %d days away: off from SGP4 by km, in the middle %.2f, one in a hundred over %.1f, worst %.0f; %d of them over 10" % (days, np.median(km), np.percentile(km, 99), km.max(), (km > 10).sum()))
 
     launches = []
-    missions = {r["Launch_Tag"]: r["Mission"].replace("Starlink ", "") for r in table("launch.tsv")}
+    flights = {r["Launch_Tag"]: r for r in table("launch.tsv")}
     for r in rows:
         tag = r["OBJECT_ID"][:8]
         if not launches or launches[-1][0] != tag:
-            launches.append([tag, str(known[int(r["NORAD_CAT_ID"])]["launched"]), missions[tag], 0])
+            launches.append([tag, local_day(flights[tag]["Launch_Date"]), flights[tag]["Mission"].replace("Starlink ", ""), 0])
         launches[-1][3] += 1
     kind = np.array([known[int(r["NORAD_CAT_ID"])]["kind"] for r in rows])
     head = json.dumps(dict(epoch=int(EPOCH.timestamp() * 1000), days=DAYS, count=len(rows), launches=launches), separators=(",", ":")).encode()
@@ -224,7 +232,8 @@ def site(lat, lon, km, jd):
 
 
 def older_string():
-    """The 60 satellites launched on 29 April 2021, from one list of their passes over New Jersey on the morning of 6 May.
+    """The 60 satellites launched late on 28 April 2021 (03:44 on the 29th in universal time), from one list of their passes
+    over New Jersey on the morning of 6 May.
 
     Jay Respler, SeeSat-L, 6 May 2021, https://www.satobs.org/seesat/May-2021/0028.html: time (UT 8 h), azimuth,
     elevation, height and distance in miles. Rounding to a degree leaves about 5 km, less than a second of flight.
@@ -264,7 +273,7 @@ def older_string():
     lag = np.round((first - angle) / (TAU * n / DAY), 1)
     node0 = float(np.mean((node - rate * t) % TAU))
     print("older string: %d satellites, height %.0f km, %.1f rounds a day, node %.2f degrees, %d seconds long" % (len(seen), a - RE, n, np.degrees(node0), lag.max()))
-    return dict(launch="2021-036", launched="2021-04-29", epoch=int(epoch.timestamp() * 1000), node=round(node0, 5), tilt=round(float(incl), 5), angle=round(float(first % TAU), 5), rate=round(float(n), 5), ey=round(float(ey), 6), lags=sorted(lag.tolist()), spread=0)
+    return dict(launch="2021-036", launched="2021-04-28", epoch=int(epoch.timestamp() * 1000), node=round(node0, 5), tilt=round(float(incl), 5), angle=round(float(first % TAU), 5), rate=round(float(n), 5), ey=round(float(ey), 6), lags=sorted(lag.tolist()), spread=0)
 
 
 def newer_string():

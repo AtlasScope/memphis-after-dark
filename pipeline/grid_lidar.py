@@ -6,7 +6,8 @@
     python pipeline/grid_lidar.py sag        how tight the wires hang, for the constants in src/render/Wires.ts (ten minutes)
 
 Surfaces made from the points leave thin steel and wires out, so this reads the points themselves, from the USGS public
-lidar bucket: Shelby County 2017 and eastern Arkansas 2023, both public domain. Results are kept in MAD_RAW/power.
+lidar bucket: Shelby County 2017, eastern Arkansas 2023 and the west of Mississippi 2018, all public domain. Results are
+kept in MAD_RAW/power.
 """
 import argparse
 import io
@@ -25,7 +26,11 @@ from grid_osm import EXTENT, SHIFT, high_voltage, key, read, stations
 HOME = RAW / "power"
 CACHE = HOME / "ept"
 BUCKET = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
-SETS = {"tn17": ("USGS_LPC_TN_ShelbyCo_2017_LAS_2019", 8), "ar23": ("AR_Eastern_5_D23", 9)}  # name, depth from which points are dense
+SETS = {  # name, depth from which points are dense
+    "tn17": ("USGS_LPC_TN_ShelbyCo_2017_LAS_2019", 8),
+    "ar23": ("AR_Eastern_5_D23", 9),
+    "ms18": ("MS_MississippiDelta_A2_2018", 10),
+}
 WINDOW = 13.0
 
 
@@ -197,11 +202,12 @@ def gaps():
             seen.add(pair)
             A, B = np.array([sup[a]["e"], sup[a]["n"]]), np.array([sup[b]["e"], sup[b]["n"]])
             u = (B - A) / length
-            best = np.zeros((0, 3))
+            best, survey = np.zeros((0, 3)), ""
             for s in sets:
                 parts = [s.around(*(A + u * x), WINDOW) for x in np.arange(WINDOW, length, 2 * WINDOW - 4)]
                 p = np.unique(np.concatenate(parts), axis=0)
-                best = p if len(p) > len(best) else best
+                if len(p) > len(best):
+                    best, survey = p, s.key
                 s.kept.clear()
             if len(best) < 200:
                 print(f"{length:.0f} m at {A.round()}: no points", flush=True)
@@ -215,7 +221,7 @@ def gaps():
                 e, n = A + u * x
                 s = dict(e=e, n=n, d=u, kind="tower", told=False, line=[l["id"]], between=(a, b), way=x / length, length=length)
                 near = best[np.abs(along - x) < 2 * WINDOW]
-                s["lidar"] = [("tn17" if e > -9000 else "ar23", *upright(near, s))]
+                s["lidar"] = [(survey, *upright(near, s))]
                 found.setdefault(pair, []).append(s)
     out = {("more", i): s for i, s in enumerate(s for q in found.values() for s in q)}
     (HOME / "towers_more.pkl").write_bytes(pickle.dumps(out))
@@ -226,7 +232,8 @@ def towers():
     lines, points, _ = read()
     want, f = supports(lines, points), HOME / "towers.pkl"
     done = pickle.loads(f.read_bytes()) if f.exists() else {}
-    sets, todo = [Points(k) for k in SETS], [k for k in want if k not in done]
+    # Those that no survey reached so far are asked for again, because a survey may have been added
+    sets, todo = [Points(k) for k in SETS], [k for k in want if k not in done or not done[k]["lidar"]]
     pool, start = ThreadPoolExecutor(8), time.time()
 
     def ahead(k):
@@ -396,7 +403,7 @@ def yards():
     sets, ground, cover = [Points(k) for k in SETS], Ground(), Cover()
     start = time.time()
     for a in stations(areas):
-        if a["id"] in done or max(map(abs, a["g"].bounds)) > EXTENT:
+        if done.get(a["id"]) or max(map(abs, a["g"].bounds)) > EXTENT:
             continue
         x0, y0, x1, y1 = a["g"].bounds
         e, n, r = (x0 + x1) / 2, (y0 + y1) / 2, max(x1 - x0, y1 - y0) / 2 + 12

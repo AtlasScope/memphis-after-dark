@@ -6,6 +6,7 @@ import { BufferAttribute, BufferGeometry, FrontSide, GLSL3, Mesh, ShaderMaterial
 import { G, globals, ORTHO, SURFACE } from '../render/globals'
 import type { MeshData } from '../workers/meshes.decode'
 import type { River } from './River'
+import { type Deck, Decks } from './decks'
 import { loadBundle, SolidInstances, solidMesh } from './Solid'
 import type { Context, Frame, System } from './World'
 import vert from '../render/shaders/park.vert.glsl?raw'
@@ -27,6 +28,7 @@ interface MovingFile {
   /** `y` counts from the water, `at` and `heading` are fixed. */
   floating: { mesh: string; at: [number, number]; heading: number }[]
   hung: Hung[]
+  decks: Deck[]
 }
 
 /** The parks reach from Union Avenue to the old bridges; their middle, metres east and north. */
@@ -42,6 +44,7 @@ export class Riverside implements System {
   private ground: { mesh: Mesh; center: Vector3; radius: number }[] = []
   private floating: { mesh: Mesh; east: number; north: number }[] = []
   private hung: { set: SolidInstances; list: Hung[] }[] = []
+  private decks: Decks | null = null
 
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
@@ -51,6 +54,14 @@ export class Riverside implements System {
 
   settled(): boolean {
     return this.waiting === 0
+  }
+
+  /**
+   * The highest floor at a place that is not above `most`, or -Infinity where there is none: the lawn roof of Beale Street
+   * Landing, its ramp and dock, the Flyway, bridges and stairs. For feet, `most` is a step above where they stand.
+   */
+  deckAt(east: number, north: number, most: number): number {
+    return this.decks?.at(east, north, most, () => this.ctx.world?.get<River>('river')?.levelAt(east, north) ?? G.uWaterLevel.value) ?? -Infinity
   }
 
   private async fetchGround(): Promise<void> {
@@ -96,6 +107,7 @@ export class Riverside implements System {
     this.waiting++
     const file = (await (await fetch(this.ctx.loader.base + 'models/parks.moving.json')).json()) as MovingFile
     const data = await loadBundle(this.ctx, 'models/parks.moving.bin', 2)
+    this.decks = new Decks(file.decks)
     for (const f of file.floating) {
       const d = data.get(f.mesh)
       if (!d) continue

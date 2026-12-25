@@ -18,7 +18,7 @@ from build import GROUPS, draw  # noqa: E402
 from measure import RES, raster  # noqa: E402
 
 NEW = set("""sj-office-tower sj-clinic-tower sj-dominos sj-inspiration4 sj-arc2 sj-garage-4 sj-yard sj-gmp sj-tamer-west
-chicken-uptown mi-landing""".split())
+chicken-uptown mb-health mi-landing""".split())
 
 
 def from_above(b, at, box):

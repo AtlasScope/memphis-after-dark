@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { crowd, HOUSES, open, signed } from '../src/city/beale'
 import { fromLocal } from '../src/core/time'
+import { decodeNeon } from '../src/world/neon.decode'
 
 const at = (month: number, day: number, hour: number, minute = 0, year = 2026) => fromLocal(year, month, day, hour, minute)
 const openAt = (ms: number) => Object.keys(HOUSES).filter((id) => open(id, ms) && HOUSES[id as keyof typeof HOUSES].trade !== 'always')
@@ -76,25 +77,8 @@ describe('Beale Street crowd', () => {
 })
 
 describe('The signs of Beale Street', () => {
-  const data = gunzipSync(readFileSync('public/data/models/beale.neon.bin'))
-  const size = data.readUInt32LE(0)
-  const head = JSON.parse(data.subarray(4, 4 + size).toString()) as {
-    signs: { id: string; place: string; mode: string; radius: number }[]
-    gas: number[][]
-    pieces: number
-    coarse: number
-    vertices: number
-    indices: number
-    pictures: number
-  }
-
-  it('fills the file exactly', () => {
-    expect((4 + size) % 4).toBe(0)
-    expect(data.length).toBe(4 + size + head.pieces * 20 + head.vertices * 56 + head.indices * 4)
-    expect(head.coarse).toBeLessThan(head.pieces)
-    expect(head.indices % 3).toBe(0)
-    expect(head.pictures % 3).toBe(0)
-  })
+  const plain = gunzipSync(readFileSync('public/data/models/beale.neon.bin'))
+  const { head, from, to, kind, vertices, index } = decodeNeon(plain.buffer.slice(plain.byteOffset, plain.byteOffset + plain.byteLength) as ArrayBuffer)
 
   it('hangs every switch that follows opening hours on a house that has them', () => {
     const lost = head.signs.filter((s) => (s.mode === 'open' || s.mode === 'room') && !(s.place in HOUSES)).map((s) => `${s.id}: ${s.place}`)
@@ -102,14 +86,25 @@ describe('The signs of Beale Street', () => {
     expect(head.signs.length).toBeLessThan(256)
   })
 
-  it('refers only to signs, gases and vertices that exist', () => {
-    const kinds = 4 + size + head.pieces * 16
+  it('refers only to signs, gases, programs and vertices that exist', () => {
+    expect(head.coarse).toBeLessThan(head.pieces)
+    expect(head.pictures % 3).toBe(0)
+    const wrong = []
+    for (let i = 0; i < head.pieces; i++) if (kind[i * 4]! >= head.signs.length || kind[i * 4 + 1]! >= head.gas.length || kind[i * 4 + 2]! > 9) wrong.push(i)
+    expect(wrong).toEqual([])
+    expect(index.reduce((a, b) => Math.max(a, b), 0)).toBe(head.vertices - 1)
+    expect(vertices.byteLength).toBe(head.vertices * 56)
+  })
+
+  it('keeps the glass of a sign within its reach, and the street within the street', () => {
+    let worst = 0
     for (let i = 0; i < head.pieces; i++) {
-      if (data[kinds + i * 4]! >= head.signs.length || data[kinds + i * 4 + 1]! >= head.gas.length || data[kinds + i * 4 + 2]! > 9) throw new Error(`piece ${i}`)
+      const s = head.signs[kind[i * 4]!]!
+      worst = Math.max(worst, Math.hypot(from[i * 4]!, from[i * 4 + 1]!, from[i * 4 + 2]!) / 1000 - s.radius, Math.hypot(to[i * 4]!, to[i * 4 + 1]!, to[i * 4 + 2]!) / 1000 - s.radius)
+      if (to[i * 4 + 3]! < 300) throw new Error(`piece ${i} is ${to[i * 4 + 3]! / 100} mm thick`)
     }
-    const index = kinds + head.pieces * 4 + head.vertices * 56
-    let top = 0
-    for (let i = 0; i < head.indices; i++) top = Math.max(top, data.readUInt32LE(index + i * 4))
-    expect(top).toBe(head.vertices - 1)
+    expect(worst).toBeLessThan(0.6)
+    const f = new Float32Array(vertices)
+    for (let i = 0; i < head.vertices; i++) if (!(Math.abs(f[i * 14]!) < 350 && Math.abs(f[i * 14 + 1]!) < 30 && Math.abs(f[i * 14 + 2]!) < 130)) throw new Error(`vertex ${i} lies outside the street`)
   })
 })

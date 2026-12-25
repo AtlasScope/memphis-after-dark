@@ -10,7 +10,7 @@ import numpy as np
 from mesh_format import CORRUGATED, GLASS, METAL, PAINT, RUBBER
 
 from parts import (CAP, DECK, DOOR, GLASSY, GREY, HOUSE, HULL, PLATE, RAIL, SOOT, STACK, STRIPE, TRIM, WALKED, WHITE, Vessel, at, bitts, board, boxes, bulwark, dome,
-                   door, edges, frame_on, kevel, ladder, lamp, lifering, on_wall, plating, post, quad, rail, ring_of, slab, solid, stair, tire, vent, winch, window)
+                   door, edges, frame_on, kevel, ladder, lamp, lifering, on_wall, plating, post, quad, rail, ring_of, slab, solid, staff, stair, tire, vent, winch, window)
 
 BLACK = (24, 25, 27)
 
@@ -377,8 +377,14 @@ def towboat(name, lod):
             tires = np.arange(-L + 5, L - 8, 6.8 if H > 5 else 3.2)
             for n in tires:
                 tire(b, side * (H + 0.02), n, 0.45, 0.46, (side, 0))
+    # The flag flies behind the house, clear of the stacks.
+    if small:
+        flag = staff(b, 0.0, back - 1.7, s["deck"] + s["pitch"], 3.5, 0.62)
+    else:
+        big = n_levels > 2
+        flag = staff(b, 0.0, s["levels"][1][0] + (0.8 if big else 0.4), s["deck"] + 2 * s["pitch"], 5.2 if big else 4.2, 1.0 if big else 0.8)
     # Lights every towboat shows: they are listed for the page, which switches and colours them.
-    b.marks = {"side": (H - 0.4 if not small else half + 0.5, (back + front) / 2, y + 0.4), "stern": (0.0, back - 0.8, y + 1.2), "search": [(half * 0.62, front + 0.2, y + 2.95), (-half * 0.62, front + 0.2, y + 2.95)], "wash": -L}
+    b.marks = {"side": (H - 0.4 if not small else half + 0.5, (back + front) / 2, y + 0.4), "stern": (0.0, back - 0.8, y + 1.2), "search": [(half * 0.62, front + 0.2, y + 2.95), (-half * 0.62, front + 0.2, y + 2.95)], "wash": -L, "flag": flag}
     return b
 
 

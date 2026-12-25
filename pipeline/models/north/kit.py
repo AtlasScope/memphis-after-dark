@@ -41,7 +41,7 @@ class Sheet:
     def __init__(self, name, east, north):
         self.origin = (east, north)
         self.main, self.fine = MeshBuilder(name), MeshBuilder(name + "-fine")
-        self.places, self.plans = [], []
+        self.places, self.plans, self.lamps = [], [], {}
 
     def frame(self, east, north, turn):
         return Frame(east, north, turn, self.origin)
@@ -63,6 +63,10 @@ class Sheet:
         self.plans.append(world)
         for r in also:
             self.clear(r)
+
+    def lamp(self, tint, candela, p):
+        """A lamp seen as a point of light from miles away. p: its place in this sheet as (x, y, z); tint: see src/render/Lights.ts."""
+        self.lamps.setdefault((tint, candela), []).append([round(float(p[0]) + self.origin[0], 2), round(float(p[1]), 2), round(self.origin[1] - float(p[2]), 2)])
 
     def clear(self, ring):
         self.plans.append([(e + self.origin[0], n + self.origin[1]) for e, n in ccw(ring)])
@@ -207,11 +211,11 @@ def lid(b, ring, y, holes=(), **kw):
     g = shapely.Polygon(ccw(ring)).buffer(0)
     for h in holes:
         g = g.difference(shapely.Polygon(ccw(h)).buffer(0))
-    for g in getattr(g, "geoms", [g]):
-        if g.is_empty or g.area < 1e-3:
+    for part in getattr(g, "geoms", [g]):
+        if part.is_empty or part.area < 1e-3:
             continue
-        g = shapely.geometry.polygon.orient(g)
-        rings = [np.asarray(r.coords)[:-1] for r in [g.exterior, *g.interiors]]
+        part = shapely.geometry.polygon.orient(part)
+        rings = [np.asarray(r.coords)[:-1] for r in [part.exterior, *part.interiors]]
         flat = np.concatenate(rings)
         t = earcut.triangulate_float64(flat, np.cumsum([len(r) for r in rings]).astype(np.uint32)).reshape(-1, 3)
         a, c, d = flat[t[:, 0]], flat[t[:, 1]], flat[t[:, 2]]
@@ -453,10 +457,45 @@ class Terrain:
         return self.patch(*p.min(0), *p.max(0))(p)
 
 
-def carpet(b, ring, ground, origin, lift=0.12, step=5.0, holes=(), **kw):
+class Drawn:
+    """The ground as the browser draws it: a net of triangles that is true only to a hand's width.
+
+    Floors that follow the survey itself would sink into it here and there. levels: the terrain levels a floor is seen with;
+    the finest one downtown is 8 and shown within some 230 m, level 7 within 490 m and the finest beyond downtown.
+    box: read this much at once (east, north, east, north) for all floors that lie in it.
+    """
+
+    def __init__(self, *levels, box=None):
+        self.levels = levels or (7, 8)
+        self.box = self.read = None
+        if box:
+            self.read = self.patch(*box)
+            self.box = box
+
+    @classmethod
+    def under(cls, ring, origin):
+        """The ground under a ring in the plan coordinates of a sheet, read once for all floors inside it."""
+        p = np.asarray(ring, float) + np.asarray(origin)
+        return cls(box=(*(p.min(0) - 1), *(p.max(0) + 1)))
+
+    def patch(self, e0, n0, e1, n1):
+        if self.box and e0 >= self.box[0] and n0 >= self.box[1] and e1 <= self.box[2] and n1 <= self.box[3]:
+            return self.read
+        from scipy.ndimage import gaussian_filter, grey_dilation
+
+        from models.riverfront.skin import drawn, reader
+
+        e, n, top = drawn((e0 - 4, n0 - 4, e1 + 4, n1 + 4), self.levels, step=1.0)
+        even = gaussian_filter(grey_dilation(top, size=(3, 3)), 1.0)
+        read = reader(e, n, np.maximum(even, top))
+        return lambda points: read(*np.atleast_2d(np.asarray(points, float)).T)
+
+
+def carpet(b, ring, ground, origin, lift=0.05, step=3.0, holes=(), rim=None, **kw):
     """Paving, lawn or bare soil laid over the ground: the plan cut into squares whose corners follow the terrain.
 
-    ring and holes: plan coordinates of the sheet. ground: a Terrain. The aerial photograph under it is from June 2025.
+    ring and holes: plan coordinates of the sheet. ground: Drawn or Plain. rim: colour of an upright edge that closes the gap
+    below, where people can stand beside it. The aerial photograph under it is from June 2025.
     """
     import mapbox_earcut as earcut
 
@@ -465,6 +504,16 @@ def carpet(b, ring, ground, origin, lift=0.12, step=5.0, holes=(), **kw):
         g = g.difference(shapely.Polygon(ccw(h)).buffer(0))
     x0, y0, x1, y1 = g.bounds
     height = ground.patch(x0 + origin[0], y0 + origin[1], x1 + origin[0], y1 + origin[1])
+    before = b.ground
+    if rim:
+        for part in getattr(g, "geoms", [g]):
+            part = shapely.geometry.polygon.orient(part)
+            for r in (part.exterior, *part.interiors):
+                p = np.asarray(shapely.segmentize(r, step).coords)
+                y = height(p + np.asarray(origin)) + lift
+                for i in range(len(p) - 1):
+                    b.ground = float(y[i]) - lift
+                    b.flat([up(p[i], y[i] - lift - 0.3), up(p[i + 1], y[i + 1] - lift - 0.3), up(p[i + 1], y[i + 1]), up(p[i], y[i])], [(0, 1, 2, 3)], color=rim, mat=CONCRETE)
     shapely.prepare(g)
     for i in range(int(np.floor(x0 / step)), int(np.ceil(x1 / step))):
         for j in range(int(np.floor(y0 / step)), int(np.ceil(y1 / step))):
@@ -483,15 +532,43 @@ def carpet(b, ring, ground, origin, lift=0.12, step=5.0, holes=(), **kw):
                 a, d, e = f[t[:, 0]], f[t[:, 1]], f[t[:, 2]]
                 cw = (d[:, 0] - a[:, 0]) * (e[:, 1] - a[:, 1]) - (d[:, 1] - a[:, 1]) * (e[:, 0] - a[:, 0]) < 0
                 t = np.where(cw[:, None], t[:, ::-1], t)
+                b.ground = float(y.mean()) - lift
                 b.add(np.stack([f[:, 0], y, -f[:, 1]], 1), np.tile([0, 1.0, 0], (len(f), 1)), t, uv=f, **kw)
+    b.ground = before
     return b
+
+
+class Plain:
+    """Level floor that carpet() can follow like the ground: decks and terraces."""
+
+    def __init__(self, y):
+        self.y = float(y)
+
+    def patch(self, *box):
+        return lambda points: np.full(len(np.atleast_2d(points)), self.y)
+
+
+# Light ---------------------------------------------------------------------------------------------------------------
+def wash(top, peak, fade=0.3):
+    """Light on a wall from lamps in the ceiling above it, for light=. peak: kcd/m2 at the top; fade: what is left four metres lower."""
+    return lambda p: peak * np.clip(1 - (1 - fade) * (top - p[:, 1]) / 4.0, fade * 0.6, 1.0)
+
+
+def pools(at, h, peak):
+    """Light of pole lamps on the paving under them, for light=. at: plan points; h: height of the lamps; peak: kcd/m2 under one.
+
+    The light map of the city lies on the ground, so decks up in the air have to bring their own.
+    """
+    q = np.asarray(at, float).reshape(-1, 2)
+    reach = (1.4 * h) ** 2
+    return lambda p: peak * ((1 + ((p[:, None, 0] - q[None, :, 0]) ** 2 + (p[:, None, 2] + q[None, :, 1]) ** 2) / reach) ** -2.0).sum(1)
 
 
 # Things --------------------------------------------------------------------------------------------------------------
 def fans(b, frame, u0, v0, u1, v1, y, rows, cols, r=1.6, color=(188, 190, 188), h=3.2):
     """Cooling towers: a steel box with big fans turning up on top."""
     c = frame.rect(u0, v0, u1, v1)
-    for i, (p, q) in enumerate(zip(ccw(c), np.roll(ccw(c), -1, 0))):
+    for p, q in zip(ccw(c), np.roll(ccw(c), -1, 0)):
         b.wall((p[0], -p[1]), (q[0], -q[1]), y, y + h, color=color, mat=PAINT)
     lid(b, c, y + h, color=color)
     for i in range(cols):
@@ -506,6 +583,78 @@ def fans(b, frame, u0, v0, u1, v1, y, rows, cols, r=1.6, color=(188, 190, 188), 
                 d = np.array([np.cos(a), 0, np.sin(a)])
                 b.beam(np.array(m) + (0, 0.45, 0), np.array(m) + d * rr * 0.9 + (0, 0.45, 0), rr * 0.34, 0.05, color=(150, 152, 150), mat=PAINT)
     return b
+
+
+def sprays(b, at, out, tone, size, rng):
+    """Leaves as loose triangles that show their face to whoever looks at the plant. at, out: places and the way out of it."""
+    n = len(at)
+    face = out + rng.normal(0, 0.5, (n, 3))
+    face /= np.linalg.norm(face, axis=1, keepdims=True)
+    back = np.sum(face * out, 1) < 0.15
+    face[back] = out[back]
+    along = np.cross(face, rng.normal(size=(n, 3)))
+    along /= np.linalg.norm(along, axis=1, keepdims=True)
+    side = np.cross(face, along)
+    ln = size * rng.uniform(0.7, 1.3, (n, 1))
+    o = at + out * ln * 0.25
+    v = np.stack([o - along * ln * 0.5 - side * ln * 0.27, o - along * ln * 0.5 + side * ln * 0.27, o + along * ln * 0.65], 1)
+    if np.mean(np.sum(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]) * face, 1)) < 0:
+        v = v[:, ::-1]
+    light = 0.8 * out + 0.45 * face
+    light /= np.linalg.norm(light, axis=1, keepdims=True)
+    # Four shades are enough, and they pack better than a new colour for every leaf.
+    shade = np.array([0.78, 0.94, 1.1, 1.28])[rng.integers(0, 4, n)][:, None]
+    b.add(v.reshape(-1, 3), np.repeat(light, 3, 0), np.arange(3 * n).reshape(-1, 3), color=np.repeat(np.clip(np.asarray(tone, float) * shade, 0, 255), 3, 0), mat=PLANTING)
+
+
+def bush(b, p, y, r, rng, sides=9, tone=None, leaves=55, tall=1.22, taper=0.0):
+    """Clipped evergreen: a dark lumpy body and so many sprays of leaves to the square metre, which break its outline.
+
+    tall: height over radius; taper: how much narrower it gets towards the top (0 to 1).
+    """
+    tone = tone or (52 + int(rng.integers(0, 4)) * 6, 72 + int(rng.integers(0, 4)) * 6, 38 + int(rng.integers(0, 3)) * 4)
+    phi = np.linspace(-0.35, np.pi / 2, 5)[:, None]
+    th = np.linspace(0, 2 * np.pi, sides, endpoint=False)[None] + rng.random()
+    lump = 1 + rng.normal(0, 0.09, (5, sides)).clip(-0.15, 0.15)
+    lump[-1] = lump[-1, 0]
+    h = r * tall
+    n = np.stack([np.cos(phi) * np.cos(th), np.broadcast_to(np.sin(phi), lump.shape), np.cos(phi) * np.sin(th)], -1)
+    slim = 1 - taper * np.clip(np.sin(phi) + 0.35, 0, 1.35) / 1.35
+    q = n * np.stack([r * slim, np.full_like(slim, h * 0.7), r * slim], -1) * lump[..., None] + np.array(up(p, y + h * 0.3))
+    i, j = np.meshgrid(np.arange(4), np.arange(sides), indexing="ij")
+    k = lambda i, j: (i * sides + j % sides).ravel()
+    tri = np.concatenate([np.stack([k(i, j), k(i + 1, j), k(i + 1, j + 1)], 1), np.stack([k(i, j), k(i + 1, j + 1), k(i, j + 1)], 1)])
+    v, m = q.reshape(-1, 3), n.reshape(-1, 3)
+    f = np.cross(v[tri[:, 1]] - v[tri[:, 0]], v[tri[:, 2]] - v[tri[:, 0]])
+    area = np.linalg.norm(f, axis=1) / 2
+    tri, area, f = tri[area > 1e-6], area[area > 1e-6], f[area > 1e-6]
+    turn = np.sum(f * m[tri[:, 0]], 1) < 0
+    tri[turn] = tri[turn][:, ::-1]
+    dark = np.array([0.5, 0.62, 0.74])[rng.integers(0, 3, len(v))][:, None]
+    b.add(v, m, tri, color=np.asarray(tone, float) * dark, mat=PLANTING)
+    pick = rng.choice(len(tri), int(area.sum() * leaves), p=area / area.sum())
+    s, t = rng.random((2, len(pick), 1))
+    s, t = np.where(s + t > 1, 1 - s, s), np.where(s + t > 1, 1 - t, t)
+    a, c, d = (v[tri[pick, x]] for x in range(3))
+    out = m[tri[pick, 0]] * (1 - s - t) + m[tri[pick, 1]] * s + m[tri[pick, 2]] * t
+    sprays(b, a + (c - a) * s + (d - a) * t, out / np.linalg.norm(out, axis=1, keepdims=True), tone, (0.6 + 0.28 * r) / np.sqrt(leaves), rng)
+
+
+def seat(f, F, u, v, y, turn, color):
+    """Metal garden chair with a round back."""
+    c, s = np.cos(turn), np.sin(turn)
+    at = lambda x, z, h: np.array(F.at(u + x * c - z * s, v + x * s + z * c, y + h))
+    look = {"color": color, "mat": PAINT}
+    f.flat([at(-0.23, -0.22, 0.44), at(0.23, -0.22, 0.44), at(0.23, 0.22, 0.42), at(-0.23, 0.22, 0.42)], [(0, 1, 2, 3), (3, 2, 1, 0)], **look)
+    f.flat([at(-0.23, 0.22, 0.46), at(0.23, 0.22, 0.46), at(0.25, 0.29, 0.74), at(0.12, 0.31, 0.88), at(-0.12, 0.31, 0.88), at(-0.25, 0.29, 0.74)], [(0, 1, 2, 3, 4, 5), (5, 4, 3, 2, 1, 0)], **look)
+    for x in (-0.25, 0.25):
+        for a, d in ((at(x, -0.24, 0.64), at(x, -0.2, 0.0)), (at(x, 0.27, 0.66), at(x, 0.32, 0.0)), (at(x, -0.24, 0.64), at(x, 0.27, 0.66))):
+            f.beam(a, d, 0.03, 0.03, up=(1, 0, 0), caps=False, **look)
+
+
+def table(f, F, u, v, y, r=0.36):
+    """Round table on one leg."""
+    f.lathe([(0.22, 0.0), (0.03, 0.05), (0.03, 0.7), (r, 0.71), (r, 0.74), (0.0, 0.74)], center=F.at(u, v, y), sides=12, color=(40, 42, 44), mat=PAINT)
 
 
 def lantern(b, p, y, h=5.2, banner=None, heading=0.0, kcd=1.6):
@@ -532,11 +681,12 @@ def lantern(b, p, y, h=5.2, banner=None, heading=0.0, kcd=1.6):
     return b
 
 
-def crane(b, fine, p, y, mast_h, jib, heading, raise_deg=62.0, color=(226, 164, 44), night=True):
+def crane(S, p, y, mast_h, jib, heading, raise_deg=62.0, color=(226, 164, 44), night=True):
     """Luffing tower crane as on the St. Jude sites: lattice mast, slewing deck with counterweight, raised jib, stays.
 
     heading: degrees clockwise from north the jib points to. The mast ends mast_h above y.
     """
+    b, fine = S.main, S.fine
     a = np.radians(heading)
     d, s = np.array([np.sin(a), 0, -np.cos(a)]), np.array([np.cos(a), 0, np.sin(a)])
     o = np.array([p[0], y, -p[1]], float)
@@ -586,9 +736,11 @@ def crane(b, fine, p, y, mast_h, jib, heading, raise_deg=62.0, color=(226, 164, 
     if night:
         for q, c, k in ((tip + (0, 0.5, 0), (255, 40, 28), 5.0), (head + (0, 0.4, 0), (255, 40, 28), 5.0)):
             b.lathe([(0.0, -0.22), (0.2, -0.1), (0.2, 0.12), (0.0, 0.24)], center=q, sides=6, color=c, mat=LAMP, light=k, prog=WITH_LAMPS)
+            S.lamp("red", 32, q)
         for k in np.arange(0.12, 0.9, 0.16):
             q = foot + j * jib * k + ju * 0.95
             b.box(q, (0.16, 0.16, 0.5), yaw=a, color=(255, 240, 215), mat=LAMP, light=3.0, prog=WITH_LAMPS)
+            S.lamp("led", 60, q)
     return b
 
 

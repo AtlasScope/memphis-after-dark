@@ -17,7 +17,7 @@ export const TRACK = { main: 0, yard: 1, street: 2, bridge: 3, tram: 4, crossing
 export const FLAG = { kerbLeft: 1, kerbRight: 2, deck: 4, minor: 8, walkLeft: 16, walkRight: 32, major: 64 } as const
 
 const COLUMNS =
-  'piece.n piece.surface piece.flags piece.r piece.g piece.b piece.lane0 piece.laneWidth piece.laneCount piece.lines piece.from piece.to station.x station.y station.h station.left station.right station.dl station.dr line.kind line.a line.m line.b poly.rings poly.surface poly.r poly.g poly.b poly.angle poly.flags ring.n vertex.x vertex.y vertex.h kerb.n kerb.flags kerb.x kerb.y kerb.h kerb.rise apron.n apron.x apron.y apron.h apron.drop mark.n mark.kind mark.width mark.param mark.x mark.y mark.h pier.x pier.y pier.h pier.top pier.size pier.angle track.n track.kind track.x track.y track.h track.tilt pole.x pole.y pole.h pole.kind pole.angle pole.tall'.split(
+  'piece.n piece.surface piece.flags piece.r piece.g piece.b piece.lane0 piece.laneWidth piece.laneCount piece.lines piece.from piece.to station.x station.y station.h station.left station.right station.dl station.dr line.kind line.a line.m line.b poly.rings poly.surface poly.r poly.g poly.b poly.angle poly.flags ring.n vertex.x vertex.y vertex.h kerb.n kerb.flags kerb.x kerb.y kerb.h kerb.rise apron.n apron.x apron.y apron.h apron.drop mark.n mark.kind mark.width mark.param mark.x mark.y mark.h pier.x pier.y pier.h pier.top pier.size pier.angle track.n track.kind track.x track.y track.h track.tilt pole.x pole.y pole.h pole.kind pole.angle pole.tall piece.phase'.split(
     ' ',
   )
 
@@ -109,6 +109,14 @@ const CUT = 48
 /** Deck slab and girders, metres (pipeline/roads/decks.py). */
 const DEPTH = 1.45
 
+/** How far paint lies above the asphalt, so that both keep their order at a distance. */
+const COAT = 0.012
+/** Cells of the grid that finds the paving below a mark, metres. */
+const DRAPE = 4
+/** Surfaces that carry paint. */
+const PAVED = new Uint8Array(PAINT)
+for (const k of [SURFACE.asphalt, SURFACE.concrete, SURFACE.brick, SURFACE.pavers, SURFACE.cobble, SURFACE.stamped, SURFACE.trackway]) PAVED[k] = 1
+
 /** Collects corners and triangles in growing arrays. */
 class Pen {
   n = 0
@@ -196,6 +204,98 @@ class Pen {
   quad(a: number, b: number, c: number, d: number): void {
     this.tri(a, b, c)
     this.tri(a, c, d)
+  }
+
+  /**
+   * Lays the painted corners from `first` on to the triangles below them, `end` being the end of the surfaces. A crosswalk
+   * from kerb to kerb would else dive into the crown of the street, and a broad bar across a hill would hang on one side.
+   */
+  drape(first: number, end: number): void {
+    const { position: p, index, n } = this
+    const plan = this.exact ? 1 : this.step
+    const rise = this.exact ? 1 : MESH_H
+    const cell = DRAPE / plan
+    let x0 = Infinity
+    let y0 = Infinity
+    let x1 = -Infinity
+    let y1 = -Infinity
+    for (let i = first * 4; i < n * 4; i += 4) {
+      if (p[i]! < x0) x0 = p[i]!
+      if (p[i]! > x1) x1 = p[i]!
+      if (p[i + 2]! < y0) y0 = p[i + 2]!
+      if (p[i + 2]! > y1) y1 = p[i + 2]!
+    }
+    if (x0 > x1) return
+    const wide = Math.floor((x1 - x0) / cell) + 1
+    const tall = Math.floor((y1 - y0) / cell) + 1
+    const head = new Int32Array(wide * tall).fill(-1)
+    const next = new Int32Array(n - first)
+    const best = new Float32Array(n - first).fill(-1e9)
+    for (let i = first; i < n; i++) {
+      const c = Math.floor((p[i * 4]! - x0) / cell) + wide * Math.floor((p[i * 4 + 2]! - y0) / cell)
+      next[i - first] = head[c]!
+      head[c] = i
+    }
+    const reach = 0.8 / rise
+    for (let k = 0; k < end; k += 3) {
+      const a = index[k]! * 4
+      const kind = p[a + 3]!
+      const walk = kind === SURFACE.sidewalk
+      if (!walk && !PAVED[kind]) continue
+      const b = index[k + 1]! * 4
+      const c = index[k + 2]! * 4
+      const ax = p[a]!
+      const ay = p[a + 2]!
+      const bx = p[b]! - ax
+      const by = p[b + 2]! - ay
+      const cx = p[c]! - ax
+      const cy = p[c + 2]! - ay
+      const area = bx * cy - by * cx
+      if (Math.abs(area) < 1e-6) continue
+      const j0 = Math.max(0, Math.floor((ay + Math.min(0, by, cy) - y0) / cell))
+      const j1 = Math.min(tall - 1, Math.floor((ay + Math.max(0, by, cy) - y0) / cell))
+      for (let j = j0; j <= j1; j++) {
+        // How far the triangle reaches within this row of cells: long thin ones would else visit half the tile
+        const low = y0 + j * cell - ay
+        const high = low + cell
+        let from = Infinity
+        let to = -Infinity
+        for (let e = 0; e < 3; e++) {
+          const ux = e === 0 ? 0 : e === 1 ? bx : cx
+          const uy = e === 0 ? 0 : e === 1 ? by : cy
+          const vx = e === 0 ? bx : e === 1 ? cx : 0
+          const vy = e === 0 ? by : e === 1 ? cy : 0
+          const f0 = vy === uy ? 0 : Math.max(0, Math.min(1, ((vy > uy ? low : high) - uy) / (vy - uy)))
+          const f1 = vy === uy ? 1 : Math.max(0, Math.min(1, ((vy > uy ? high : low) - uy) / (vy - uy)))
+          if (Math.max(uy, vy) < low || Math.min(uy, vy) > high) continue
+          const xa = ux + (vx - ux) * f0
+          const xb = ux + (vx - ux) * f1
+          from = Math.min(from, xa, xb)
+          to = Math.max(to, xa, xb)
+        }
+        const i0 = Math.max(0, Math.floor((ax + from - x0) / cell))
+        const i1 = Math.min(wide - 1, Math.floor((ax + to - x0) / cell))
+        for (let i = i0; i <= i1; i++) {
+          for (let q = head[i + j * wide]!; q >= 0; q = next[q - first]!) {
+            const o = q * 4
+            if (walk && p[o + 3] !== PAINT + MARK.pad) continue // only the plates for the blind lie on walks
+            const px = p[o]! - ax
+            const py = p[o + 2]! - ay
+            const s = (px * cy - py * cx) / area
+            const t = (py * bx - px * by) / area
+            if (s < -0.003 || t < -0.003 || s + t > 1.003) continue
+            const z = p[a + 1]! + s * (p[b + 1]! - p[a + 1]!) + t * (p[c + 1]! - p[a + 1]!)
+            if (z > best[q - first]! && Math.abs(z - p[o + 1]!) < reach) best[q - first] = z
+          }
+        }
+      }
+    }
+    for (let q = first; q < n; q++) {
+      const kind = p[q * 4 + 3]! - PAINT
+      if (best[q - first]! < 0 || kind === MARK.ties) continue
+      const z = best[q - first]! + (kind < MARK.stop ? COAT : COAT + 0.004) / rise
+      p[q * 4 + 1] = this.exact ? z : Math.min(65535, Math.round(z))
+    }
   }
 
   private grow(): void {
@@ -348,6 +448,30 @@ function read(l: Line, t: StreetTile, name: string, first: number, n: number): v
   l.measure(n > 2 && x[first] === x[first + n - 1] && y[first] === y[first + n - 1])
 }
 
+/** Adds points where they stand more than `most` metres apart, so that paint can follow the paving. `also` keeps a value per point. */
+function dense(l: Line, most: number, also?: number[]): void {
+  const n = l.n
+  let more = 0
+  for (let i = 1; i < n; i++) more += Math.max(0, Math.ceil((l.s[i]! - l.s[i - 1]!) / most) - 1)
+  if (!more) return
+  const x = l.x.slice(0, n)
+  const y = l.y.slice(0, n)
+  const h = l.h.slice(0, n)
+  const s = l.s.slice(0, n)
+  const v = also ? also.slice(0, n) : []
+  l.clear()
+  for (let i = 0; i < n; i++) {
+    const parts = i ? Math.max(1, Math.ceil((s[i]! - s[i - 1]!) / most)) : 1
+    for (let k = 1; k <= parts; k++) {
+      const f = k / parts
+      const mix = (a: ArrayLike<number>): number => (i ? a[i - 1]! * (1 - f) + a[i]! * f : a[0]!)
+      if (also) also[l.n] = mix(v)
+      l.add(mix(x), mix(y), mix(h))
+    }
+  }
+  l.measure(n > 2 && x[0] === x[n - 1] && y[0] === y[n - 1])
+}
+
 /** One face of a cross section: offset and height at both ends, kind, what the shader gets across, share of the kerb's rise at both ends. */
 type Face = readonly [o0: number, h0: number, o1: number, h1: number, kind: number, t0: number, t1: number, r0: number, r1: number]
 const face = (o0: number, h0: number, o1: number, h1: number, kind: number, t0: number, t1: number, r0 = 0, r1 = 0): Face => [o0, h0, o1, h1, kind, t0, t1, r0, r1]
@@ -375,6 +499,8 @@ const MEDIAN = [
   face(0.08, 0.81, 0.17, 0.33, S.structure, 1.04, 1.52),
   face(0.17, 0.33, 0.31, -0.06, S.structure, 1.52, 1.92),
 ]
+/** Abutment beside a street that passes below a railway: the street lies on the left, the bank on the right. */
+const abutment = (behind: number): Face[] => [face(0, 0, 0, 0, S.structure, 0, 1, 0, 1), face(0, 0, 0.45, 0, S.structure, 1, 1.45, 1, 1), face(0.45, 0, behind, -0.12, S.apron, 0, 1, 1, 1)]
 const rail = (c: number): Face[] => [face(c - 0.036, 0, c - 0.036, 0.165, S.rail, 0, 0.16), face(c - 0.036, 0.165, c + 0.036, 0.165, S.rail, 0.16, 0.23), face(c + 0.036, 0.165, c + 0.036, 0, S.rail, 0.23, 0.39)]
 const RAILS = [...rail(-0.7535), ...rail(0.7535)]
 const bed = (w: number, d: number): Face[] => [face(-w, -0.02, w, -0.02, S.ballast, -w, w), face(-w - d * 1.7, -d, -w, -0.02, S.ballast, -w, -w), face(w, -0.02, w + d * 1.7, -d, S.ballast, w, w)]
@@ -473,7 +599,7 @@ export function meshStreets(t: StreetTile, options: MeshOptions): StreetMesh {
   const far = set === 'far'
   const deck = set === 'deck'
   const bare = set === 'near' && step > 0.02
-  const lift = far ? 0.03 : 0.012
+  const lift = far ? 0.03 : COAT
   const margin = part ? (65535 * PART_STEP - part[2]) / 2 : 0
   const e0 = part ? part[0] - t.east : 0
   const n0 = part ? part[1] - t.north : 0
@@ -520,7 +646,10 @@ export function meshStreets(t: StreetTile, options: MeshOptions): StreetMesh {
       dl[k] = (c['station.dl']![a + k]! - 128) * 0.01
       dr[k] = (c['station.dr']![a + k]! - 128) * 0.01
     }
-    // The ends meet a junction area that was cut with the direction of the unthinned street.
+    // Dashes and slabs run on from the street before.
+    const phase = (c['piece.phase']?.[i] ?? 0) * 0.01
+    for (let k = 0; k < n; k++) road.s[k]! += phase
+    // The ends meet a junction area, or the next street, along a cross section given by its direction.
     const from = (c['piece.from']![i]! / 65536) * Math.PI * 2
     const to = (c['piece.to']![i]! / 65536) * Math.PI * 2
     road.nx[0] = Math.cos(from)
@@ -738,6 +867,7 @@ export function meshStreets(t: StreetTile, options: MeshOptions): StreetMesh {
   tracks(t, pen, set, inside, false, lift)
 
   const paint = pen.k
+  const painted = pen.n
   // Lane lines
   const work = new Line()
   const at: number[] = []
@@ -745,11 +875,12 @@ export function meshStreets(t: StreetTile, options: MeshOptions): StreetMesh {
     if (lines[i + 1] === lines[i] || !use(i)) continue
     open(i)
     const n = road.n
-    const length = road.s[n - 1]!
+    const s0 = road.s[0]!
+    const length = road.s[n - 1]! - s0
     const taper = Math.min(28, length * 0.4)
     // Extra stations where the taper ends, so that a line turns there and not at the next survey point.
     at.length = 0
-    for (let k = 0; k < n; k++) at.push(road.s[k]!)
+    for (let k = 0; k < n; k++) at.push(road.s[k]! - s0)
     for (const q of [taper, length - taper]) if (length > 6 && !at.some((z) => Math.abs(z - q) < 0.5)) at.push(q)
     at.sort((a, b) => a - b)
     for (let l = lines[i]!; l < lines[i + 1]!; l++) {
@@ -761,8 +892,8 @@ export function meshStreets(t: StreetTile, options: MeshOptions): StreetMesh {
       work.clear()
       for (let k = 0; k < at.length; k++) {
         const s = at[k]!
-        while (j < n - 2 && road.s[j + 1]! < s) j++
-        const f = Math.min(1, Math.max(0, (s - road.s[j]!) / Math.max(road.s[j + 1]! - road.s[j]!, 1e-6)))
+        while (j < n - 2 && road.s[j + 1]! - s0 < s) j++
+        const f = Math.min(1, Math.max(0, (s + s0 - road.s[j]!) / Math.max(road.s[j + 1]! - road.s[j]!, 1e-6)))
         const mix = (q: ArrayLike<number>): number => q[j]! * (1 - f) + q[j + 1]! * f
         const o = s < taper ? a + ((m - a) * s) / taper : s > length - taper ? b + ((m - b) * (length - s)) / taper : m
         const nx = mix(road.nx)
@@ -770,13 +901,14 @@ export function meshStreets(t: StreetTile, options: MeshOptions): StreetMesh {
         work.add(mix(road.x) + nx * o, mix(road.y) + ny * o, mix(road.h) + (o < 0 ? (mix(dl) * -o) / Math.max(mix(left), 0.5) : (mix(dr) * o) / Math.max(mix(right), 0.5)))
         work.nx[k] = nx
         work.ny[k] = ny
-        work.s[k] = s
+        work.s[k] = s + s0
       }
       strip(pen, work, HALF[kind] ?? 0.06, kind, 0, lift)
     }
   }
   tracks(t, pen, set, inside, true, lift)
   marks(t, pen, far, inside, lift)
+  if (!far) pen.drape(painted, paint)
   const mesh = pen.done(t, paint)
   if (options.square) sortSquares(mesh, options.square)
   return mesh
@@ -825,9 +957,10 @@ function kerbs(t: StreetTile, pen: Pen, inside: Inside): void {
       sweep(pen, l, flags & 2 ? BARRIER : MEDIAN)
       continue
     }
-    for (let k = 0; k < n; k++) rise[k] = t.col['kerb.rise']![first + k]! * 0.01
+    for (let k = 0; k < n; k++) rise[k] = t.col['kerb.rise']![first + k]! * (flags & 8 ? 0.04 : 0.01)
     pen.tint(0, 0, 0, 0)
-    sweep(pen, l, KERB, rise)
+    // Outside downtown the ground is only known every four metres, and the bank begins further back.
+    sweep(pen, l, flags & 8 ? abutment(t.step > 0.02 ? 9 : 2.6) : KERB, rise)
   }
 }
 
@@ -976,6 +1109,7 @@ function tracks(t: StreetTile, pen: Pen, set: MeshOptions['set'], inside: Inside
       if (set === 'far') strip(pen, l, 0.84, MARK.rails, 0, lift)
       else if (street) {
         for (let k = 0; k < n; k++) tilt[k] = (t.col['track.tilt']![first + k]! - 128) * 0.005
+        dense(l, 6, tilt)
         strip(pen, l, 1.35, MARK.inlaid, kind === TRACK.crossing ? 1 : 0, lift, tilt)
       }
       else strip(pen, l, 1.36, MARK.ties, 0, 0.004)
@@ -1007,6 +1141,7 @@ function marks(t: StreetTile, pen: Pen, far: boolean, inside: Inside, lift: numb
       continue
     }
     read(l, t, 'mark', first, n)
+    if (!far) dense(l, 3)
     strip(pen, l, t.col['mark.width']![i]! * 0.025, kind, t.col['mark.param']![i]!, lift + 0.004)
   }
 }

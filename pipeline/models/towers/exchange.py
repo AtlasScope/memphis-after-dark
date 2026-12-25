@@ -11,7 +11,7 @@ from mesh_format import BRICK, CONCRETE, FLATS, GLASS, PAINT, STONE
 
 from .parts import Site, deck, tip, urn
 
-BROWN, SPANDREL, TERRA, BASE, WHITE = (122, 104, 94), (110, 94, 85), (232, 226, 210), (224, 216, 198), (236, 238, 236)
+BROWN, SPANDREL, TERRA, BASE, WHITE = (132, 112, 101), (119, 101, 91), (232, 226, 210), (224, 216, 198), (236, 238, 236)
 COPPER, DARK, STUCCO = (128, 184, 164), (52, 92, 84), (232, 230, 222)
 S, ROW0 = 3.45, 62.75
 ROW = lambda k: ROW0 - k * S     # middle of the k-th row of windows from the top
@@ -370,7 +370,7 @@ def base(b, fine, s, g):
     # Flat canopy over the door on Madison Avenue.
     w = f["S"]
     s.box(b, -3.0, -27.3, 1.6, V0, 2.55, 2.95, skip=(), color=(58, 60, 60), mat=PAINT)
-    s.box(b, -2.7, -27.0, 1.3, V0 - 0.5, 2.53, 2.56, skip=("+y",), color=(255, 226, 184), mat=PAINT, light=0.05)
+    s.box(b, -2.7, -27.0, 1.3, V0 - 0.5, 2.53, 2.56, skip=("+y",), color=(255, 226, 184), mat=PAINT, light=0.02)
     for u in (-2.8, 1.4):
         b.beam(s.at(u, -26.9, 2.95), s.at(u, V0 - 0.4, 5.6), 0.05, 0.05, color=(58, 60, 60), mat=PAINT)
 
@@ -395,7 +395,7 @@ def portal(b, fine, w, stone):
     w.text(fine, "EXCHANGE BUILDING", 22.9, 3.08, 0.2, d=d + 0.125, font="cinzel", weight=700, depth=0.02, color=(92, 84, 72))
     w.boxes(b, [(22.0, 23.8, 3.6, 4.6, d + 0.12, d + 0.14)], color=(40, 42, 44), mat=GLASS)
     w.boxes(b, [(21.4, 24.4, 2.35, 2.75, d, d + 1.3)], skip="", color=(38, 40, 42), mat=PAINT)
-    w.boxes(b, [(21.6, 24.2, 2.33, 2.36, d + 0.1, d + 1.2)], skip="TFLR", color=(255, 226, 184), light=0.06)
+    w.boxes(b, [(21.6, 24.2, 2.33, 2.36, d + 0.1, d + 1.2)], skip="TFLR", color=(255, 226, 184), light=0.02)
 
 
 def build(b, fine, origin):

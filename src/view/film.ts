@@ -54,20 +54,20 @@ const EYE: readonly (readonly [at: number, east: number, north: number, up: numb
   [110.5, 603, -563, 45, 0],
   [115.5, 680, -586, 44.5, 0],
   [120.5, 757, -606, 44, 0],
-  [124.5, 848, -614, 56, 0],
+  [124.5, 888, -629, 58, 0],
   // Up and round the arena, with the ballpark, then the towers and the lit arches behind it.
-  [128.5, 906, -665, 79, 0],
-  [132.5, 918, -767, 92, 0],
-  [136.5, 856, -868, 100, 0],
-  [140, 749, -936, 103, 0],
+  [128.5, 973, -727, 79, 0],
+  [132.5, 981, -837, 93, 0],
+  [136.5, 917, -930, 99, 0],
+  [140, 799, -986, 101, 0],
   // West over South Main, down the length of Tom Lee Park and out across the river.
-  [143.5, 597, -978, 103, 0],
-  [147, 412, -980, 100, 0],
-  [151, 140, -975, 92, 0],
-  [155, -125, -1055, 82, 0],
-  [159, -385, -1160, 70, 0],
-  [163, -645, -1256, 57, 0.2],
-  [167, -900, -1314, 43, 0.6],
+  [143.5, 643, -1002, 102, 0],
+  [147, 424, -998, 99, 0],
+  [151, 135, -988, 92, 0],
+  [155, -125, -1050, 82, 0],
+  [159, -385, -1150, 71, 0],
+  [163, -652, -1241, 57, 0.2],
+  [167, -900, -1307, 43, 0.6],
   [171, -1092, -1338, 31, 1],
   // On the water upstream of the three old bridges, almost at rest.
   [175, -1219, -1346, 21, 1],
@@ -123,9 +123,9 @@ const AIM: readonly (readonly [at: number, bearing: number, tilt: number])[] = [
   // Down on the lamps of the park, and along its bank up to the old bridges.
   [151, -50, -11],
   [155, -76, -14],
-  [159, -105, -11],
-  [163, -125, -5],
-  [167, -138, -1],
+  [159, -105, -10.5],
+  [163, -125, -3.5],
+  [167, -138, -0.5],
   [172, -156, 1.6],
   [177, -168, 2.2],
   [182, -176, 2.4],
@@ -188,8 +188,10 @@ const TALL: readonly (readonly [at: number, right: number, up: number])[] = [
   [100, 0, -2],
   [120, 0, -2],
   [130, -2, 3],
-  [140, -2, 3],
-  [146, -9, 2],
+  [139, -1, 3],
+  // The arches for as long as they can be kept.
+  [144, 4, 2],
+  [148, 7, 1],
   [153, 0, 0],
   [164, 0, -3],
   [184, 0, -3],
@@ -210,15 +212,8 @@ const PACE: readonly (readonly [at: number, rate: number])[] = [
   [42, 100],
   [77, 100],
   [87, 3000],
+  // From Beale Street to the old bridges in one breath: people, traffic, trains and boats move as they do.
   [98, 1],
-  [131, 1],
-  [135.5, 100],
-  [138.5, 100],
-  [143, 1],
-  [150, 1],
-  [156, 100],
-  [165, 100],
-  [171, 1],
   [183, 1],
   // Most of the night goes by over the old bridges, so that the camera turns east into first light.
   [187.5, 3000],
@@ -233,10 +228,11 @@ const PACE: readonly (readonly [at: number, rate: number])[] = [
 
 /** Moments in the film the clock is tied to; each lies in a stretch of real time. */
 const OPENING = 0
-export const BEALE = 112
-const ARCHES = 146
 export const BRIDGES = 178
 const DAWN = 207.5
+
+/** Until here the clock keeps real time, whatever comes later: the minute of the stretch by night can still be changed. */
+export const SETTLED = 26
 
 const eye = new Track(EYE, FILM_SECONDS, 6)
 // The view turns once round to the left in the course of the film.
@@ -312,10 +308,9 @@ export class Film {
     const next = opening + 24 * HOUR
     this.stops = [
       { at: OPENING, ms: opening },
-      { at: BEALE, ms: Math.max(opening + HOUR, fromLocal(d.year, d.month, d.day, 21, 45)) },
-      // Both bridges play light shows on the hour and the half hour. The last begins at half past ten; then they go dark.
-      { at: ARCHES, ms: fromLocal(d.year, d.month, d.day, 22, 1) },
-      { at: BRIDGES, ms: fromLocal(d.year, d.month, d.day, 22, 32) },
+      // All bridges play light shows together, on the hour and the half hour. The one at half past ten is the last. It
+      // begins just before the arches come into the picture, and when it is over they go dark.
+      { at: BRIDGES, ms: fromLocal(d.year, d.month, d.day, 22, 30) + 52000 },
       { at: DAWN, ms: sunCrossing(next, -5.5, true) },
       { at: FILM_SECONDS, ms: openingMoment(next) },
     ]
@@ -327,7 +322,7 @@ export class Film {
     return this.stops.find((s) => s.at === BRIDGES)!.ms
   }
 
-  /** Moves that shot to another moment of the night. Nothing before the arches, at 146 s, changes. */
+  /** Moves that shot to another moment of the night, and with it everything from Beale Street on. */
   set bridges(ms: number) {
     this.stops.find((s) => s.at === BRIDGES)!.ms = ms
     this.tie()

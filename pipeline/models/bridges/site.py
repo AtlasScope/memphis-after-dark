@@ -13,7 +13,7 @@ class Site:
         self.steel = first.steel if first else Steel(self.paints)
         self.solid = Solid(self.paints)
         self.layouts = first.layouts if first else Layouts()
-        self.lamps = []  # x, y, z, candela: they light what stands around them
+        self.lamps = []  # x, y, z, candela, height of the deck below: they light what stands around them
         self.lights = []  # kind, x, y, z and two numbers of its own, for Bridges.ts
         self.signs = []  # text, corner, along, up
         self.ground = first.ground if first else None
@@ -60,15 +60,16 @@ def plate(solid, center, axis, up, size, mat, paint, normal_out, thick=0.03, cut
         solid.quad(back[i], back[j], front[j], front[i], mat, paint, uv=[[9, 9], [9, 9], [9, 9], [9, 9]])
 
 
-def framework(solid, origin, across, down, shape, n, paint, half=0.18):
+def framework(solid, origin, across, down, shape, n, paint, half=0.18, smooth=0.02, holes=False):
     """Plate work of any outline, openings included: two faces and the edge between them. shape: a shapely area in
-    metres across and down from `origin`; half: half its thickness along n."""
+    metres across and down from `origin`; half: half its thickness along n; smooth: how far a curve may stray from its
+    line; holes: a row of ovals along every straight edge, as in the covers of a box girder."""
     import shapely
 
     o, x, y, n = (np.asarray(v, float) for v in (origin, across, down, n))
     place = lambda p, side: o + p[:, :1] * x + p[:, 1:] * y + n * side * half
     for poly in getattr(shape, "geoms", [shape]):
-        poly = shapely.geometry.polygon.orient(poly.simplify(0.02))
+        poly = shapely.geometry.polygon.orient(poly.simplify(smooth))
         tri = np.array([np.array(t.exterior.coords)[:3] for t in shapely.constrained_delaunay_triangles(poly).geoms])
         flat = tri.reshape(-1, 2)
         uv = np.hstack([flat, np.full((len(flat), 2), 9.0)])
@@ -85,10 +86,11 @@ def framework(solid, origin, across, down, shape, n, paint, half=0.18):
                 d = b - a
                 out = x * d[1] - y * d[0]
                 front, back = place(q, 1), place(q, -1)
-                c = [back[0], back[1], front[1], front[0]]
+                c, long = [back[0], back[1], front[1], front[0]], np.linalg.norm(d)
+                uv = [[e * long / 2, v * half, -long, half] if holes and long > 1.5 else [9, 9, 9, 9] for e, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                 if np.dot(np.cross(c[1] - c[0], c[3] - c[0]), out) < 0:
-                    c = c[::-1]
-                solid.quad(*c, PLATE, paint, uv=[[9, 9, 9, 9]] * 4)
+                    c, uv = c[::-1], uv[::-1]
+                solid.quad(*c, PLATE, paint, uv=uv)
 
 
 def outline_plate(solid, ring, n, mat, paint, half=(1.0, 1.0), center=None):

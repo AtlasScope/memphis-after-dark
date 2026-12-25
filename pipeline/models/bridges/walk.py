@@ -31,12 +31,12 @@ def ribbon(q, k, mat, paint, stretch=1.0, lift=0.0, under=None):
         q.grid(np.stack([r, l], 1) + UP * (lift - 0.05), uv[:, ::-1], PAINTED, under)
 
 
-def fence(site, p, height, foot=0.06, period=1.22, cls=BRACE, rail=False):
-    """Bar grating between flat posts along points (n, 3) on the ground."""
+def fence(site, p, height, foot=0.06, period=1.22, cls=BRACE, rail=False, lit=False):
+    """Bar grating between flat posts along points (n, 3) on the ground. lit: the strip of light runs along it."""
     p = np.asarray(p, float)
     n = L.right_of(L.directions(p))[:-1]
     m = foot + height / 2
-    site.steel.bars(p[:-1] + UP * m, p[1:] + UP * m, n, 0.04, height, shape=SCREEN, pat=(GRATING,) * 3, period=period, paint="galvanised", cls=cls)
+    site.steel.bars(p[:-1] + UP * m, p[1:] + UP * m, n, 0.04, height, shape=SCREEN, pat=(GRATING,) * 3, period=period, paint="galvanised", cls=cls, group=FENCE if lit else DARK, show=L.h_show(p[:-1], p[1:]))
     if rail:
         site.steel.bars(p[:-1] + UP * (foot + height), p[1:] + UP * (foot + height), UP, 0.05, 0.13, paint="galvanised", cls=MINOR)
 
@@ -148,7 +148,7 @@ def deck_(site):
         s.bars(p[:-1], p[1:], out[:-1], 0.05, 0.2, paint="galvanised", cls=BRACE)
     under = np.clip((u - 700) / 31, 0, 1)[:, None]  # 1 below the canopy
     # Railing toward the river: grating between flat posts four feet apart, a broad flat rail on top
-    fence(site, r + out * (0.11 * under - 0.05), 1.08, rail=True)
+    fence(site, r + out * (0.11 * under - 0.05), 1.08, rail=True, lit=True)
     # Fence toward the tracks
     p = l - out * 0.06
     fence(site, p, 2.42)
@@ -174,7 +174,7 @@ def deck_(site):
         s.bars([w - T3 * 1.5], [w - T3 * 0.1], A3, 0.09, 0.09, paint="lamp_head", cls=FINE)
         s.bars([w - T3 * 0.1], [w + T3 * 0.6], A3, 0.3, 0.09, paint="lamp_head", cls=FINE)
         site.light("path", w + T3 * 0.25 - UP * 0.08)
-        site.lamps.append([*(w + T3 * 0.25 - UP * 0.08), 420.0])
+        site.lamps.append([*(w + T3 * 0.25 - UP * 0.08), 150.0, 34.0])
 
 
 def canopy(site):
@@ -187,7 +187,7 @@ def canopy(site):
     top = lambda a: L.uv(a, np.interp(a, cu, cv), np.interp(a, cu, ridge[:, 1]))
     pc = top(at)
     rt = L.right_of(L.directions(pc))
-    prof = np.array([(-1.95, -0.66), (-1.6, -0.42), (-1.3, -0.2), (-1.0, 0), (1.0, 0), (1.3, -0.2), (1.6, -0.42), (1.95, -0.66)])
+    prof = np.array(L.WALK["canopy"]["profile_across_m"], float)
     q.sweep(pc, rt, prof, ROOF, "canopy")
     q.sweep(pc, rt, prof - [0, 0.03], ROOF, "canopy", flip=True)
     f = np.linspace(at[0], at[-1], int((at[-1] - at[0]) / 2.44) + 1)
@@ -208,15 +208,7 @@ def canopy(site):
     for i in range(2, len(f), 5):
         g = fc[i] - UP * 0.25
         site.light("path", g)
-        site.lamps.append([*g, 380.0])
-    # The lattice railings of the wagon road still stand on both sides
-    e = np.arange(745.0, 1497, 24.384)
-    y = np.interp(e, ku, k[:, 0, 1])
-    v = np.interp(e, cu, cv)
-    for o in (-2.3, 2.85):
-        a = L.uv(e, v + o, y + 0.78)
-        s.bars(a[:-1], a[1:], T3, 0.05, 1.05, shape=SCREEN, pat=(DIAMONDS,) * 3, period=0.42, paint="harahan_floor", cls=BRACE)
-        s.bars(a[:-1] + UP * 0.54, a[1:] + UP * 0.54, UP, 0.09, 0.09, shape=ROUND, paint="harahan_floor", cls=MINOR)
+        site.lamps.append([*g, 200.0, fc[i, 1] + floor[i]])
 
 
 def slab(site, z, paint):
@@ -372,7 +364,7 @@ def landing(site, pale):
         s.bars([c + UP * 4.6 - t * 0.05], [c + UP * 4.6 + t * 0.85], UP, 0.07, 0.24, paint="lamp_white", cls=MINOR)
         g = c + UP * 4.54 + t * 0.6
         site.light("path", g)
-        site.lamps.append([*g, 900.0])
+        site.lamps.append([*g, 900.0, y])
     racks(site, gate, ahead, right, y0)
     billboard(site)
 

@@ -3,22 +3,19 @@
  * and names the source of every claim it makes.
  */
 import { fromLocal, localParts } from '../core/time'
+import { eventOn, type Moment } from './calendar'
 import { openingMoment, sunCrossing } from './evening'
 import { DEFAULT_LEVERS, type Levers } from './levers'
 import type { Source } from './places'
-import type { Basis, ViewSpec } from './types'
+import type { ViewSpec } from './types'
+
+export type { Moment } from './calendar'
 
 /**
  * simulation: computed from typical patterns. reconstruction: a dated event rebuilt from sources.
  * observation: a dated record shown as it was measured.
  */
 export type ScenarioKind = 'simulation' | 'reconstruction' | 'observation'
-
-export interface Moment {
-  ms: number
-  label: string
-  basis: Basis
-}
 
 /** Levers that hold from one moment to another. */
 export interface Span {
@@ -91,7 +88,7 @@ export const SCENARIOS: readonly Scenario[] = [
       { from: fromLocal(2021, 5, 11, 14), until: fromLocal(2021, 8, 2, 6), levers: { i40: false } },
       { from: fromLocal(2021, 5, 11, 16, 17), until: fromLocal(2021, 5, 14, 10, 2), levers: { riverClosed: true } },
     ],
-    view: { from: [-760, 180, 150], to: [-120, 900, 40], fov: 48 },
+    view: { from: [-480, 380, 70], to: [-100, 920, 40], fov: 46 },
     moments: () => [
       { ms: fromLocal(2021, 5, 11, 14), label: 'The I-40 bridge closes that afternoon', basis: 'reconstructed' },
       { ms: fromLocal(2021, 5, 11, 16, 17), label: 'The last tow passes under the bridge', basis: 'observed' },
@@ -116,7 +113,7 @@ export const SCENARIOS: readonly Scenario[] = [
     rate: 1,
     levers: {},
     spans: [{ from: fromLocal(2011, 5, 9), until: fromLocal(2011, 5, 12), levers: { stage: 48.03 } }],
-    view: { from: [-420, -300, 88], to: [130, -620, 14], fov: 50 },
+    view: { from: [-300, -900, 60], to: [330, -330, 14], fov: 50 },
     moments: () => [{ ms: fromLocal(2011, 5, 10, 19, 12), label: 'The crest, 48.03 feet', basis: 'observed' }],
     sources: [
       NWS,
@@ -135,7 +132,7 @@ export const SCENARIOS: readonly Scenario[] = [
     rate: 1,
     levers: {},
     spans: [{ from: fromLocal(2023, 10, 17), until: fromLocal(2023, 10, 18), levers: { stage: -12.04 } }],
-    view: { from: [-250, -260, 60], to: [-560, 480, 0], fov: 50 },
+    view: { from: [-60, -420, 40], to: [330, -40, 2], fov: 50 },
     moments: () => [{ ms: fromLocal(2023, 10, 17, 17, 50), label: 'The record low, \u221212.04 feet', basis: 'observed' }],
     sources: [
       NWS,
@@ -192,8 +189,8 @@ export const SCENARIOS: readonly Scenario[] = [
     at: () => fromLocal(2026, 12, 29, 21, 24),
     rate: 10,
     levers: { event: 'grizzlies' },
-    view: { from: [560, -540, 78], to: [820, -730, 18], fov: 50 },
-    moments: () => [{ ms: fromLocal(2026, 12, 29, 19), label: 'Tip-off', basis: 'reconstructed' }],
+    view: { from: [735, -545, 62], to: [850, -745, 22], fov: 48 },
+    moments: () => [{ ms: fromLocal(2026, 12, 29, 19), label: 'Tip-off', basis: 'reconstructed', place: 'fedexforum' }],
     sources: [
       { name: 'NBA schedule', url: 'https://www.nba.com/grizzlies/game/0022600466-spurs-vs-grizzlies-memphis-tn-12-29-2026' },
       { name: 'FedExForum (Wikipedia)', url: 'https://en.wikipedia.org/wiki/FedExForum' },
@@ -217,7 +214,7 @@ export const SCENARIOS: readonly Scenario[] = [
       { from: fromLocal(2003, 7, 22, 6, 45), until: fromLocal(2003, 7, 22, 7, 15), levers: { outage: 0.4 } },
       ...repairs(),
     ],
-    view: { from: [-980, -80, 34], to: [900, 60, 70], fov: 56 },
+    view: { from: [-330, 380, 24], to: [150, -600, 190], fov: 62 },
     moments: () => [
       { ms: fromLocal(2003, 7, 22, 6, 45), label: 'The wind reaches downtown', basis: 'observed' },
       { ms: fromLocal(2003, 7, 22, 7, 15), label: 'The storm leaves the eastern suburbs', basis: 'observed' },
@@ -251,7 +248,7 @@ export const scenarioById = (id: string | null | undefined): Scenario | undefine
 
 /** All levers as a scenario sets them at a moment. */
 export function leversAt(s: Scenario | null | undefined, ms: number): Levers {
-  const out: Levers = { ...DEFAULT_LEVERS, ...s?.levers }
+  const out: Levers = { ...DEFAULT_LEVERS, event: eventOn(ms), ...s?.levers }
   for (const span of s?.spans ?? []) if (ms >= span.from && ms < span.until) Object.assign(out, span.levers)
   return out
 }

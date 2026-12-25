@@ -48,15 +48,15 @@ def _ground():
     # Kept beside the raw data until the drawings change: moving the ground takes a while
     import hashlib
 
-    key = hashlib.sha1(b"".join((Path(shape.__file__).parent / f).read_bytes() for f in ("shape.py", "hall.py", "plan.json")) + repr(BOUNDS).encode()).hexdigest()[:12]
+    key = hashlib.sha1(b"".join((Path(shape.__file__).parent / f).read_bytes() for f in ("shape.py", "hall.py", "quay_walls.py", "plan.json")) + repr((BOUNDS, (RAW / "ground" / "r0_1m.tif").stat().st_mtime)).encode()).hexdigest()[:12]
     kept = RAW / "ground" / f"parks_{key}.npy"
     if kept.exists():
         return np.load(kept)
     w, s, e, n = BOUNDS
     with rasterio.open(RAW / "ground" / "r0_1m.tif") as d:
         win = rasterio.windows.from_bounds(w, s, e, n, d.transform)
-        a = d.read(1, window=win)
-    a = (shape.reshape(a, w + 0.5 + np.arange(a.shape[1]), n - 0.5 - np.arange(a.shape[0])) - NAVD).astype(np.float32)
+        a, done = d.read(1, window=win), shape.settled(d)
+    a = ((a if done else shape.reshape(a, w + 0.5 + np.arange(a.shape[1]), n - 0.5 - np.arange(a.shape[0]))) - NAVD).astype(np.float32)
     for old in kept.parent.glob("parks_*.npy"):
         old.unlink()
     np.save(kept, a)
@@ -264,3 +264,44 @@ def cloth(b, g, flip=False, uv=None, **kw):
         nr = -nr
     b.add(v, nr, tri, uv=uv, **kw)
     return b
+
+
+def sift(b, f, below):
+    """Moves every separate piece smaller than `below` metres from the main builder to the fine one. Returns both."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    if not below or not b.count:
+        return b, f
+    pos = np.concatenate(b.p)[:, :3]
+    tri = np.concatenate(b.i)
+    _, w = np.unique(np.round(pos, 3), axis=0, return_inverse=True)
+    w = w.ravel()
+    q = w[tri]
+    n = w.max() + 1
+    _, piece = connected_components(coo_matrix((np.ones(len(q) * 2), (np.r_[q[:, 0], q[:, 1]], np.r_[q[:, 1], q[:, 2]])), shape=(n, n)), directed=False)
+    piece = piece[w]
+    lo, hi = np.full((piece.max() + 1, 3), np.inf), np.full((piece.max() + 1, 3), -np.inf)
+    np.minimum.at(lo, piece, pos)
+    np.maximum.at(hi, piece, pos)
+    small = (np.linalg.norm(hi - lo, axis=1) < below)[piece]
+    big, little = MeshBuilder(b.name), MeshBuilder(b.name)
+    big.presets = little.presets = b.presets
+    start = 0
+    for chunk in zip(b.p, b.n, b.c, b.g, b.uv, b.i):
+        *rows, i = chunk
+        here = small[start : start + len(rows[0])]
+        for into, take in ((big, ~here), (little, here)):
+            if not take.any():
+                continue
+            number = np.cumsum(take) - 1
+            for name, a in zip(("p", "n", "c", "g", "uv"), rows):
+                getattr(into, name).append(a[take])
+            t = i - start
+            into.i.append(number[t[take[t[:, 0]]]] + into.count)
+            into.count += int(take.sum())
+        start += len(here)
+    out = MeshBuilder(f.name if f is not None else b.name + "-fine")
+    if f is not None and f.count:
+        out.merge(f)
+    return big, out.merge(little)

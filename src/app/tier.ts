@@ -20,14 +20,23 @@ export const isTier = (s: string | null | undefined): s is Tier => TIERS.include
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/iu
 const STRONG = /\brtx\b|\brx [5-9]\d{3}|radeon pro|apple m\d|\bgtx 1[06]\d0|quadro|arc a\d/iu
 const WEAK_DESKTOP = /\bhd graphics\b|uhd graphics 6[0-2]\d|intel.*(gma|hd) |mali-[t4]|adreno \(tm\) [2-5]\d\d|powervr|videocore/iu
+/** Graphics built into the processor draw the city well, but not at the setting meant for a card of its own. */
+const SHARED = /intel|radeon(\(tm\))?( \d{3}m)? graphics|vega \d+|adreno|mali/iu
+/** The words with which every iPhone, iPad and Safari answers. */
+const APPLE = /^apple gpu$/iu
 const WEAK_PHONE = /mali-(t|g5[0-2]|4)|adreno \(tm\) ([2-5]\d\d|6[01]\d)\b|powervr (sgx|ge|gx6)/iu
 
 export function guessTier(d: DeviceHints): Tier {
   if (SOFTWARE.test(d.renderer)) return 'low'
   const phone = d.touch && d.shortSide < 600
+  // WebKit says four cores for anything below eight, so the number tells nothing about an iPhone.
+  if (phone && APPLE.test(d.renderer)) return 'medium'
   if (phone) return WEAK_PHONE.test(d.renderer) || (d.memory > 0 && d.memory <= 3) || d.cores <= 4 ? 'low' : 'medium'
-  if (WEAK_DESKTOP.test(d.renderer) || d.cores <= 2) return 'low'
+  // Firefox names one old chip for everything a maker has built since: "Intel(R) HD Graphics 400, or similar".
+  const vague = / or similar$/iu.test(d.renderer)
+  if (d.cores <= 2 || (WEAK_DESKTOP.test(d.renderer) && !(vague && d.cores >= 8))) return 'low'
   if (STRONG.test(d.renderer)) return 'high'
+  if (SHARED.test(d.renderer)) return 'medium'
   if (d.touch) return d.cores >= 8 ? 'high' : 'medium'
   return d.cores >= 8 && (d.memory === 0 || d.memory >= 8) ? 'high' : 'medium'
 }

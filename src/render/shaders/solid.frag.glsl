@@ -53,6 +53,7 @@ void main() {
   s.normal = normalize(gl_FrontFacing ? vNormal : -vNormal);
   s.rough = 0.88; s.metal = 0.0; s.ao = 1.0; s.translucency = 0.0; s.height = vHeight; s.emissive = vec3(0.0);
   float near = 1.0 - smoothstep(30.0, 140.0, dist);
+  float paint = 0.0; // white lines on a deck
   vec2 px = fwidth(vUv) + 1e-4;
   float grime = fbm(w.xz * 0.7 + w.y * 0.45);
 
@@ -96,11 +97,23 @@ void main() {
     s.rough = 0.6;
     s.albedo *= mix(0.72, 1.0, 1.0 - smoothstep(40.0, 120.0, dist));
   }
+  else if (mat == 14 && vUv.x > 1800.0) {
+    // Log siding at the Pyramid's foot: courses a third of a metre tall with a pale joint between them, every log weathered
+    // its own way. uv in metres; the joint is an exact average over the pixel, so that the lines fade without flicker.
+    const float tall = 0.336, wide = 0.115;
+    float row = vUv.y / tall, foot = max(px.y / tall, 1e-3), id = floor(row), keep = saturate(1.5 - 2.5 * foot);
+    vec2 e = row + foot * vec2(0.5, -0.5), k = floor(e + 0.5), q = 2.0 * wide * k + clamp(e - k, -wide, wide);
+    float joint = saturate((q.x - q.y) / foot), x = vUv.x / 4.6 + 0.37 * id;
+    float tone = 0.5 + 0.55 * hash12(vec2(floor(x), id)) + 0.45 * vnoise(vec2(vUv.x * 0.8, vUv.y * 19.0));
+    s.normal = normalize(s.normal + vec3(0.0, 1.3 * (row - id - 0.5) * keep * (1.0 - joint), 0.0));
+    s.albedo = mix(s.albedo * mix(1.0, tone, keep), vec3(0.70, 0.60, 0.50), joint);
+    s.rough = 0.85;
+  }
   else if (mat == 14 && vUv.x > 1536.0) {
     // Painted parts of the Pyramid in the light of coloured lamps: uv carries the hue, green to blue, and how strong.
     float k = vUv.y / 1024.0;
     s.rough = 0.6;
-    if (uLampOn > 0.0) s.emissive = mix(vec3(0.003, 1.0, 0.34), vec3(0.0, 0.14, 1.0), (vUv.x - 1536.0) / 256.0) * k * k * 0.016 * on(vKind.z);
+    if (uLampOn > 0.0) s.emissive = mix(vec3(0.003, 1.0, 0.24), vec3(0.0, 0.14, 1.0), (vUv.x - 1536.0) / 256.0) * k * k * 0.016 * on(vKind.z);
   }
   else if (mat == 14) {
     // Polished steel sheets 1.6 wide and 3.3 tall in uv, each a hair out of true, hung in strips. The level joints are
@@ -143,10 +156,11 @@ void main() {
     if (behind) s.ao = 1.0 / max(vShine.y, 0.05);
     if (uLampOn > 0.0) {
       // Lamps at the foot throw narrow coloured beams up the south and west faces; the oval and the decks light the sheets
-      // behind and below them. Places, widths and fall-off are read from a photograph of August 2024 squared up on the south
-      // face. The west face is taken as its mirror image, and the pace at which green and blue change places is a guess.
-      const vec2 LAMPS[10] = vec2[10](vec2(-59.0, 15.9), vec2(-45.0, 15.9), vec2(-34.8, 12.0), vec2(-23.6, 12.0), vec2(-13.7, 12.0),
-        vec2(10.7, 12.0), vec2(17.8, 12.0), vec2(28.6, 12.0), vec2(41.8, 12.0), vec2(51.6, 15.5));
+      // behind and below them. Places, widths, strengths and fall-off are read from a photograph of August 2024 squared up
+      // on the south face; 1 is what reads as a clear light at night. The west face is taken as its mirror image, and the
+      // pace at which green and blue change places is a guess.
+      const vec3 LAMPS[10] = vec3[10](vec3(-59.0, 15.9, 8.0), vec3(-45.0, 15.9, 1.6), vec3(-34.8, 12.0, 7.0), vec3(-23.6, 12.0, 8.0),
+        vec3(-13.7, 12.0, 6.5), vec3(10.7, 12.0, 4.0), vec3(17.8, 12.0, 4.0), vec3(28.6, 12.0, 3.0), vec3(41.8, 12.0, 5.0), vec3(51.6, 15.5, 8.0));
       vec2 lit = vec2(0.0); // green, blue
       float x = mod(lay.x, 1024.0) * 0.789375 - 80.0, z = (lay.y - 9.9) * 1.10606 + 14.14;
       bool south = flatN.z > 0.6;
@@ -155,34 +169,33 @@ void main() {
         float slant = saturate(dot(V, flatN));
         x = south ? x : -x;
         float ridge = max(x + (98.236 - z) * 0.78119, 0.0), beam = 0.0;
-        float blue = smoothstep(0.25, -0.25, sin(x * 0.034 + uTime * 0.04));
+        float blue = 1.0 - smoothstep(-0.25, 0.25, sin(x * 0.034 + uTime * 0.04));
         for (int i = 0; i < 10; i++) {
-          float h = z - LAMPS[i].y, d = (x - LAMPS[i].x) / (0.55 + 0.042 * h);
-          if (h > 0.0) beam += exp(-0.5 * d * d - 0.286 * h) * smoothstep(0.0, 0.7, h);
+          float h = max(z - LAMPS[i].y, 0.0), d = (x - LAMPS[i].x) / (0.3 + 0.13 * h / (1.0 + 0.08 * h));
+          beam += LAMPS[i].z * exp(-0.5 * d * d - 0.46 * h / (1.0 + 0.03 * h)) * smoothstep(0.0, 0.7, h);
         }
-        // Brushed steel seen along its surface throws the light of the whole row forward.
-        beam = 3.5 * beam + 0.5 * pow(1.0 - slant, 8.0) * exp((14.0 - z) / 45.0);
-        lit += beam * vec2(1.0 - blue, blue);
-        lit += vec2(0.7, 0.3) * (0.1 * exp(-ridge / (1.6 + 0.1 * (z - 11.0)) + (20.0 - z) / 12.0) + 0.03 * exp(-ridge / 14.0));
-        lit += vec2(0.15, 0.2) * exp(-16.0 * ridge * ridge) * smoothstep(20.0, 34.0, z);
-        float deck = 0.17 * exp((min(z, 75.5) - 75.5) / 2.4) * smoothstep(13.5, 8.0, abs(x));
-        lit += south ? vec2(deck, 0.0) : vec2(0.0, 1.4 * deck);
-        if (south) {
+        // Brushed steel seen almost edge on throws the light of the whole row forward, up to the top.
+        beam = beam * (1.0 + 1.5 * lip) + 0.9 * pow(1.0 - slant, 12.0) * exp((14.0 - z) / 150.0);
+        lit += beam * vec2(0.3 * (1.0 - blue), blue); // green looks as bright at a third of the power, and stays green
+        lit += vec2(0.9, 0.3) * (0.06 * exp(-ridge / 3.0 + (24.0 - z) / 12.0) + 0.035 * exp(-ridge / 25.0));
+        lit += vec2(0.3, 0.5) * exp(-16.0 * ridge * ridge) * smoothstep(18.0, 26.0, z);
+        float deck = 0.13 * exp((min(z, 75.5) - 75.5) / 2.6) * (1.0 - smoothstep(6.0, 13.0, abs(x + 1.5)));
+        lit += south ? vec2(deck, 0.0) : vec2(0.0, 3.0 * deck);
+        if (south && z > 42.0 && z < 68.0) {
           // The rope of light at the back of the ring, mirrored in the steel and drawn out towards whoever looks.
           vec2 drawn = vec2(dot(V, T), dot(V, B)) / max(slant, 0.12), o = vec2(x - 0.28, z * 1.26896 - 69.99), r = vec2(15.8, 11.35);
-          float halo = 0.0, weight = 0.62;
-          for (int i = 0; i < 4; i++) {
-            vec2 p = (o - drawn * (0.2 + 0.4 * float(i))) / r;
-            float m = length(p), d = (m - 1.0) * m / max(length(p / r), 1e-3);
-            halo += weight * exp(-3.0 * d * d);
-            weight *= 0.42;
+          float weight = 0.13;
+          for (int i = 0; i < 3; i++) {
+            vec2 p = (o - drawn * (0.1 + 0.45 * float(i))) / r;
+            float m = length(p), d = abs(m - 1.0) * m / max(length(p / r), 1e-3);
+            lit.x += weight * exp(-max(d - 0.35, 0.0) / 0.6);
+            weight *= 0.55;
           }
-          if (behind) halo += 1.0 - vShine.y;
-          lit += halo * vec2(1.0, 0.1);
+          if (behind) lit.x += 0.5 * (1.0 - vShine.y);
         }
       }
-      vec3 glow = (lit.x * vec3(0.003, 1.0, 0.34) + lit.y * vec3(0.0, 0.1, 1.0)) * (1.0 + 14.0 * lip) + lip * vec3(0.01, 0.016, 0.025);
-      s.emissive += glow * 0.0045 * on(vKind.z);
+      vec3 glow = lit.x * vec3(0.003, 1.0, 0.2) + lit.y * vec3(0.0, 0.12, 1.0);
+      s.emissive += (glow * (1.0 + 0.8 * lip) + lip * vec3(0.03, 0.05, 0.05)) * 0.0027 * on(vKind.z);
     }
   }
   else if (mat == 15) {
@@ -216,6 +229,17 @@ void main() {
   }
   // Letters with diodes behind a pale perforated face: grey by day, by night they shine in the vertex colour.
   else if (mat == 20) { s.albedo = vec3(0.52, 0.55, 0.53); s.rough = 0.5; }
+  else if (mat == 21) {
+    // Deck of a car park with worn white lines: one every 2.6 of uv.x and one along uv.y = 5.2, where two rows meet head to
+    // head. Exact averages over the pixel, so that the lines melt into the deck without flicker.
+    const float wide = 0.06;
+    float foot = max(px.x / 2.6, 1e-3);
+    vec2 e = vUv.x / 2.6 + foot * vec2(0.5, -0.5), k = floor(e + 0.5), q = 2.0 * wide / 2.6 * k + clamp(e - k, -wide / 2.6, wide / 2.6);
+    vec2 r = clamp(vUv.y - 5.2 + px.y * vec2(0.5, -0.5), -wide, wide);
+    paint = saturate(max((q.x - q.y) / foot, (r.x - r.y) / px.y)) * (0.55 + 0.45 * smoothstep(0.25, 0.6, vnoise(w.xz * 2.3)));
+    s.albedo *= 0.88 + 0.24 * fbm(w.xz * 0.3);
+    s.albedo = mix(s.albedo, vec3(0.6), paint);
+  }
   else s.albedo *= 1.0 - 0.16 * near * smoothstep(0.4, 0.8, grime);
 
   s.ao *= vShine.y;
@@ -252,7 +276,7 @@ void main() {
       vec2 dots = 1.0 - smoothstep(0.2, 0.5, abs(fract(vUv / 0.05) - 0.5));
       c *= mix(1.0, dots.x * dots.y * 2.2, saturate(1.0 - max(px.x, px.y) / 0.02));
     }
-    s.emissive += c * L * on(vKind.z);
+    s.emissive += c * L * (1.0 + 1.5 * paint) * on(vKind.z);
     if (mat == 4) s.albedo = srgbToLinear(vColor) * 0.6;
   }
   outColor = vec4(shadeSurface(s, w), 1.0);

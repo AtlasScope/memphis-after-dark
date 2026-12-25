@@ -8,7 +8,7 @@ import { dayOfYear } from '../core/time'
 import { G } from '../render/globals'
 import { RADII } from '../render/Shadows'
 import type { Tier } from '../render/quality'
-import { CROWDED, crowdOf, type Skeletons, type TreeTiles } from '../workers/trees.decode'
+import { CROWDED, type Skeletons, type TreeTiles } from '../workers/trees.decode'
 import { foliageOf, KINDS } from './foliage'
 import { ROOT_MIN, ROOT_SIZE, tileSize } from './quadtree'
 import { BLOCK, TreeDrawing, type Forms, type List } from './treeDrawing'
@@ -23,7 +23,7 @@ interface Limits {
   thinShade: number
   /** Beyond this no crown leaves its depth, so that a thin rim of one never cuts into the next. Not on `low`: a call less. */
   soft: number
-  /** Trees closer than this, but no more than so many, are drawn branch by branch. */
+  /** Trees closer than this, but no more than so many, are drawn branch by branch. With a finer grid or a longer lens it is more. */
   near: number
   trees: number
   /** Blocks of 64 strips for all close-up parts together. */
@@ -41,10 +41,10 @@ interface Limits {
 // Two triangles an instance and 128 a block: with grass at most 0.23 million on `low`, 1.2 million on `high`.
 // On `high` the close-up circle ends where a picture is no longer stretched: 9 cm a pixel, seen from 110 m.
 const LIMITS: Record<Tier, Limits> = {
-  low: { thin: 900, thinShade: 420, soft: 1e9, near: 60, trees: 90, blocks: 460, hair: 0.1, instances: 32000, mirror: 10000, shade: 8000, feet: 260, reach: 90 },
-  medium: { thin: 1700, thinShade: 800, soft: 800, near: 90, trees: 300, blocks: 1700, hair: 0.07, instances: 80000, mirror: 24000, shade: 20000, feet: 900, reach: 160 },
-  high: { thin: 3000, thinShade: 1500, soft: 1200, near: 120, trees: 700, blocks: 4000, hair: 0.05, instances: 160000, mirror: 50000, shade: 45000, feet: 1800, reach: 240 },
-  ultra: { thin: 4500, thinShade: 2200, soft: 1600, near: 150, trees: 1100, blocks: 6400, hair: 0.04, instances: 280000, mirror: 80000, shade: 80000, feet: 3000, reach: 250 },
+  low: { thin: 900, thinShade: 420, soft: 1e9, near: 60, trees: 110, blocks: 460, hair: 0.1, instances: 32000, mirror: 10000, shade: 8000, feet: 260, reach: 90 },
+  medium: { thin: 1700, thinShade: 800, soft: 800, near: 90, trees: 420, blocks: 1700, hair: 0.07, instances: 80000, mirror: 24000, shade: 20000, feet: 900, reach: 160 },
+  high: { thin: 3000, thinShade: 1500, soft: 1200, near: 120, trees: 1000, blocks: 4000, hair: 0.05, instances: 160000, mirror: 50000, shade: 45000, feet: 1800, reach: 240 },
+  ultra: { thin: 4500, thinShade: 2200, soft: 1600, near: 150, trees: 1600, blocks: 6400, hair: 0.04, instances: 280000, mirror: 80000, shade: 80000, feet: 3000, reach: 250 },
 }
 
 interface Index {
@@ -55,6 +55,8 @@ interface Index {
 interface Tile {
   first: number
   count: number
+  /** Without the undergrowth, which comes last. */
+  tall: number
   /** Share of the usual distance where this tile thins out. */
   thin: number
   box: Box3
@@ -73,6 +75,10 @@ interface Tile {
 
 /** Trees that keep more than this share of their leaves are drawn as solid crowns. */
 const LEAFY = 0.5
+/** Their pictures serve from this share of the distance on: bare twigs have to stay crisp for longer than leaves. */
+const LEAFY_NEAR = 0.6
+/** Width of a pixel a metre away for which the limits are meant: 1080 rows over 50 degrees. */
+const PIXEL = 0.00086
 const SIDES = 16
 
 export class Trees implements System {
@@ -155,8 +161,8 @@ export class Trees implements System {
     const { records, table } = this.drawing
     records.set(t.records, at * 4)
     table.needsUpdate = true
-    for (let k = 0; k < t.tiles.length; k += 5) {
-      const [level, x, y, first, count] = t.tiles.subarray(k, k + 5) as unknown as [number, number, number, number, number]
+    for (let k = 0; k < t.tiles.length; k += 6) {
+      const [level, x, y, first, count, tall] = t.tiles.subarray(k, k + 6) as unknown as [number, number, number, number, number, number]
       const s = tileSize(level)
       let low = 1e9
       let high = -1e9
@@ -169,7 +175,8 @@ export class Trees implements System {
       const e = ROOT_MIN + x * s
       const n = ROOT_MIN + y * s
       const box = new Box3(new Vector3(e - 12, low - 2, -(n + s) - 12), new Vector3(e + s + 12, high + 4, -n + 12))
-      this.tiles.push({ first: at + first, count, thin: CROWDED ** crowdOf(count, s), box, middle: box.getCenter(new Vector3()), d: 0, n: 0, held: 0, split: 0, side: -1, all: false, season: -1, from: new Vector3() })
+      const crowd = (t.records[first * 4 + 3]! >>> 6) & 3
+      this.tiles.push({ first: at + first, count, tall, thin: CROWDED ** crowd, box, middle: box.getCenter(new Vector3()), d: 0, n: 0, held: 0, split: 0, side: -1, all: false, season: -1, from: new Vector3() })
     }
     this.signature.fill(0)
   }
@@ -216,7 +223,7 @@ export class Trees implements System {
     feet.count = 0
     for (const t of this.tiles) {
       if (t.box.distanceToPoint(f.camera.position) > reach) continue
-      for (let i = t.first; i < t.first + t.count && feet.count < feet.capacity; i++) {
+      for (let i = t.first; i < t.first + t.tall && feet.count < feet.capacity; i++) {
         const dx = place[i * 4]! - x
         const dz = place[i * 4 + 1]! - z
         if (dx * dx + dz * dz < reach * reach) feet.data[feet.count++] = i
@@ -239,10 +246,10 @@ export class Trees implements System {
     })
   }
 
-  /** How many trees of a tile are wanted at a distance: the most important come first and stand in for the rest. */
+  /** How many trees of a tile are wanted at a distance: the most important come first and stand in for the rest, but for the undergrowth. */
   private wanted(t: Tile, d: number, thin: number): number {
     const keep = 1.16 * Math.min(1, (thin * t.thin) / d) ** 1.3
-    return keep >= 1 ? t.count : Math.min(t.count, Math.ceil((keep + 1 / 256) * t.count) + 1)
+    return keep >= 1 ? t.count : Math.min(t.tall, Math.ceil((keep + 1 / 256) * t.tall) + 1)
   }
 
   /** The distance where thinning has to begin so that the trees of these tiles find room in a list; sets their `n`. */
@@ -375,13 +382,13 @@ export class Trees implements System {
   private chooseNear(f: Frame): void {
     const d = this.drawing
     const { skeletons, records, place, parts } = d
-    const u = d.uniforms['uNear']!
-    if (!skeletons || !d.pictures) {
-      u.value = 0
-      return
-    }
+    const u = d.uniforms['uNear']!.value as Float32Array
+    if (!skeletons || !d.pictures) return
     const { keys, limits, now } = this
     const { position: eye, quaternion: turn, projectionMatrix: lens } = f.camera
+    const zoom = Math.min(2, Math.max(1, PIXEL / f.pixel))
+    const within = limits.near * zoom
+    const most = Math.round(limits.trees * zoom * zoom)
     eye.toArray(now, 0)
     turn.toArray(now, 3)
     now[7] = lens.elements[0]!
@@ -393,7 +400,7 @@ export class Trees implements System {
     let n = 0
     for (let k = 0; k < this.tiles.length; k++) {
       const t = this.tiles[k]!
-      if (t.box.distanceToPoint(eye) > limits.near) continue
+      if (t.box.distanceToPoint(eye) > within) continue
       for (let i = t.first; i < t.first + t.count; i++) {
         const j = i * 4
         const z = records[j + 2]!
@@ -401,22 +408,22 @@ export class Trees implements System {
         const dy = (z & 65535) * 0.005 - 60 + ((z >>> 16) & 255) * 0.1 - eye.y
         const dz = place[j + 1]! - eye.z
         const q = dx * dx + dy * dy + dz * dz
-        if (q < limits.near * limits.near && n < keys.length) keys[n++] = Math.round(q * 64) * 1048576 + i
+        if (q < within * within && n < keys.length) keys[n++] = Math.round(q * 64) * 1048576 + i
       }
     }
     const list = keys.subarray(0, n).sort()
     // In a dense wood the circle shrinks until it holds no more trees than allowed.
-    const room = n > limits.trees ? Math.sqrt(Math.floor(list[limits.trees]! / 1048576) / 64) : limits.near
-    n = Math.min(n, limits.trees)
+    const room = n > most ? Math.sqrt(Math.floor(list[most]! / 1048576) / 64) : within
+    n = Math.min(n, most)
     this.pv.multiplyMatrices(lens, f.camera.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.pv, f.camera.coordinateSystem, f.camera.reversedDepth)
     let ease = f.still ? 1 : Math.min(1, f.dt * 3)
     for (let attempt = 0; attempt < 24; attempt++) {
-      const reach = Math.min(room, limits.near * this.circle)
+      const reach = Math.min(room, within * this.circle)
       // Never past the last tree of the list: the ones behind it have no branches, and need their pictures.
       this.near = Math.abs(this.near - reach) < 0.2 ? reach : Math.min(room, this.near + (reach - this.near) * ease)
       ease = 0
-      u.value = this.near
+      for (let i = 0; i < u.length; i++) u[i] = this.reach(i)
       let blocks = 0
       for (const l of parts) l.count = 0
       // Farthest first: the thin parts are blended.
@@ -425,8 +432,9 @@ export class Trees implements System {
       const full = blocks / limits.blocks
       // Too much: first coarser, then in a smaller circle, one step a frame unless parts are missing.
       if (full > 0.95) {
-        if (this.closeUp < 2) this.closeUp *= 1.12
-        else this.circle *= 0.93
+        const step = Math.min(1.5, Math.max(1.12, Math.sqrt(full)))
+        if (this.closeUp < 2) this.closeUp = Math.min(2.2, this.closeUp * step)
+        else this.circle *= step ** -0.6
         if (f.still || full > 1.5) {
           ease = 1
           continue
@@ -440,12 +448,17 @@ export class Trees implements System {
     for (const l of parts) l.commit()
   }
 
+  /** Trees of one model closer than this are drawn branch by branch. */
+  private reach(model: number): number {
+    return this.near * (this.solid[model] ? LEAFY_NEAR : 1)
+  }
+
   private buildNear(id: number, dist: number, pixel: number, s: Skeletons): void {
-    if (dist > this.near) return
     const d = this.drawing
     const j = id * 4
     const z = d.records[j + 2]!
     const model = d.records[j + 3]! & 31
+    if (dist > this.reach(model)) return
     const height = ((z >>> 16) & 255) * 0.2
     const radius = (z >>> 24) * 0.2
     const wood = s.parts[model * 4]!
@@ -466,7 +479,7 @@ export class Trees implements System {
     // Leaves hide most of the wood, and need the more sprays.
     const leafy = this.solid[model]!
     push(d.fine, id, wood, from, thicker(s.thin, wood, pieces, (this.limits.hair * (leafy ? 4 : 1) * this.closeUp * pixel * Math.max(close, dist * 0.7)) / fat))
-    const share = Math.min(1, ((leafy ? 28 : 13) / (this.closeUp * Math.max(1, dist - radius * 0.7))) ** 0.95)
+    const share = Math.min(1, ((leafy ? 40 : 13) / (this.closeUp * Math.max(1, dist - radius * 0.7))) ** 0.95)
     push(leafy ? d.leafy : d.twiggy, id, spray, 0, Math.max(Math.min(sprays, 60), Math.ceil(sprays * share)))
   }
 

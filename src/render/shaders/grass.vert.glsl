@@ -11,7 +11,7 @@ uniform vec4 uSeason;          // dormant grass, bare trees, autumn, fresh green
 uniform vec2 uWind;
 uniform float uFall;
 uniform ivec4 uRings;          // side of the three square grids, in plants; w: 1 leaves out the fallen leaves
-out vec4 vUv;                  // place in the card, coverage, what it is: 0 plant, 1 leaf on the ground
+out vec4 vUv;                  // place in the card, leaves left, what it is: 0 plant, 1 leaf on the ground
 out vec4 vThrough, vAdd;
 out vec3 vE, vSun;
 flat out vec4 vL;
@@ -60,15 +60,20 @@ void main() {
   int card = 29;
   float tall = 0.0, wide = 0.0, chance = 1.0;
   vec3 base = o.rgb;
-  float dormant = uSeason.x * veg * smoothstep(0.30, 0.52, lawnNoise);
   bool leaf = false;
+  float bare = max(uSeason.x, uSeason.y);
   float fallen = max(uSeason.y * 0.9, uSeason.z * 0.55) * (code == 3 ? 1.0 : 0.16 * smoothstep(0.45, 0.75, patchy) * smoothstep(0.14, 0.34, veg));
   if (uRings.w == 0 && ring < 2 && h.w < fallen) {
     leaf = true;
   } else if (code == 3 || wild > 0.5) {
     if (veg < 0.3) return;
     if (bank > h.z * 1.1) { card = 31; tall = mix(0.5, 1.7, h.w * clump); wide = 0.55; chance = 0.55 * smoothstep(0.35, 0.6, clump); }
-    else if (code == 3) { card = 31; tall = mix(0.25, 1.1, h.w * h.w); wide = 0.7; chance = 0.10 * smoothstep(0.45, 0.65, clump); }
+    else if (code == 3) { // herbs, and here and there brush as high as a man and higher
+      card = 31;
+      tall = mix(0.25, 1.1, h.w * h.w) + 1.7 * smoothstep(0.84, 1.0, h.w);
+      wide = 0.7;
+      chance = 0.13 * smoothstep(0.42, 0.65, clump);
+    }
     else {
       card = 30;
       tall = mix(0.18, 0.85, clump * clump + 0.25 * h.w) * mix(0.7, 1.25, h.y) * (guess ? 0.55 : 1.0);
@@ -86,13 +91,12 @@ void main() {
   if (!leaf && h.x * 0.999 > chance) return;
   if (edge < 0.02) return;
 
-  vec3 straw = vec3(1.42, 1.12, 0.66) * mix(luma(base), 0.105, 0.55);
-  base = mix(base, straw, dormant * 0.85);
+  base = winterGrass(base, veg, lawnNoise, uSeason.x);
   base = mix(base, base * vec3(0.86, 1.10, 0.80), uSeason.w * veg);
   base *= mix(0.95, 1.45, h.z);
   if (card == 29) base = mix(base * 0.85, vec3(0.050, 0.082, 0.026), uSeason.x * 0.75); // green all winter
   if (card == 30) base = mix(base, vec3(0.27, 0.195, 0.108), uSeason.x * 0.6); // broomsedge
-  if (card == 31) base = mix(vec3(0.075, 0.11, 0.04), vec3(0.17, 0.115, 0.07), max(uSeason.x, uSeason.y));
+  if (card == 31) base = mix(vec3(0.062, 0.095, 0.034), mix(vec3(0.13, 0.098, 0.066), vec3(0.19, 0.145, 0.10), h.y), bare);
 
   vec2 corner = vec2((gl_VertexID & 1) == 0 ? 0.0 : 1.0, (gl_VertexID & 2) == 0 ? 0.0 : 1.0);
   vec3 w = vec3(xz.x, y, xz.y), view = uCam - w;
@@ -119,13 +123,14 @@ void main() {
     vec3 across = normalize(cross(axis, view) + vec3(h.w - 0.5, 0.0, h.z - 0.5) * 0.7);
     w += across * (corner.x - 0.5) * tall * wide + axis * (corner.y - 0.05) * tall * 1.16 - vec3(0.0, 0.01, 0.0);
     nrm = normalize(vec3(0.0, 1.0, 0.0) + view * 0.35);
-    vUv = vec4((float(card & 7) + mix(0.012, 0.988, h.z > 0.5 ? corner.x : 1.0 - corner.x)) / 8.0, (float(card >> 3) + mix(0.988, 0.012, corner.y)) / 4.0, 1.0, 0.0);
+    vUv = vec4((float(card & 7) + mix(0.012, 0.988, h.z > 0.5 ? corner.x : 1.0 - corner.x)) / 8.0, (float(card >> 3) + mix(0.988, 0.012, corner.y)) / 4.0, card == 31 ? mix(1.0, 0.05 + 0.4 * h.w * h.w, bare) : 1.0, 0.0);
   }
   base *= mix(1.0, 0.62, uWet * 0.6);
   vColour = mix(base, vec3(0.75, 0.77, 0.80), uSnow * 0.8);
   vec3 lm = lightMapAt(xz);
   float on = powerAt(xz) * uExposure / PI, root = leaf ? 1.0 : mix(ring == 0 ? 0.62 : 0.8, 1.0, corner.y);
-  vE = skyIrradiance(nrm) / PI * lm.b * root + (lm.r * uLampLevel * uLampColor + lm.g * uWarmLevel * vec3(1.0, 0.78, 0.52)) * on * mix(0.7, 1.0, root);
+  vec3 through = mix(vec3(1.0), vec3(0.95, 1.0, 0.62), woods * (1.0 - uSeason.y)); // daylight below a roof of leaves
+  vE = skyIrradiance(nrm) / PI * lm.b * root * through + (lm.r * uLampLevel * uLampColor + lm.g * uWarmLevel * vec3(1.0, 0.78, 0.52)) * on * mix(0.7, 1.0, root);
   vSun = uKeyColor.g > 0.0 ? uKeyColor * uCloudShadow * keyShadow(w + uKeyDir * 0.06, vec3(0.0, 1.0, 0.0)) * uExposure / PI * root : vec3(0.0);
   vL = vec4(uKeyDir, leaf ? max(dot(nrm, uKeyDir), 0.0) : mix(0.62, 1.0, max(uKeyDir.y, 0.0)) * 0.72 + 0.5 * pow(max(dot(-view, uKeyDir), 0.0), 3.0));
   // Over sixty metres the air hardly matters; the lens over one channel does.

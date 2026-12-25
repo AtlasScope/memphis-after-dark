@@ -1,17 +1,18 @@
-/** Beale Street: people, and the band through the doors of the clubs. */
+/** Beale Street: people, and the band through the doors of the clubs that are open. */
 import { smoothstep } from '../../core/math'
 import { Dial } from '../graph'
 import { bearing, type Here } from '../listener'
 import { airCutoff, fall, heard } from '../loudness'
-import { BEALE, CLUBS, toSegment } from '../places'
+import { BEALE, toSegment } from '../places'
+import { STREET, playing, type Stage } from '../stages'
 import { db } from '../synth/core'
 import type { Booth } from './booth'
 import { Loop } from './loop'
 
-/** Height of the street above the gauge zero, metres. */
-const STREET = 21
 /** What the band leaves the desk at compared with the common level of the loops, dB. */
 const LOUDER = -6
+/** Seconds between looks at who is playing. */
+const LOOK = 2
 
 interface Door {
   level: Dial
@@ -31,6 +32,8 @@ export class Beale {
   private readonly crowd: Loop
   private readonly cheer: Loop
   private readonly doors: Door[] = []
+  private stages: Stage[] = []
+  private looked = -1e9
 
   constructor(private readonly booth: Booth) {
     const { field, band } = booth.graph
@@ -71,8 +74,7 @@ export class Beale {
   }
 
   update(h: Here, still: number): void {
-    const busy = h.busy.rhythm
-    const open = smoothstep(0.1, 0.42, busy)
+    const busy = h.busy.beale
     const { distance, along } = toSegment(h.east, h.north, BEALE)
     const [a, b] = BEALE
     const high = h.y - STREET
@@ -80,23 +82,34 @@ export class Beale {
     const street = bearing(h, a[0] + (b[0] - a[0]) * along, STREET, -(a[1] + (b[1] - a[1]) * along))
     // Standing in the crowd it is on every side; from a distance it is one murmur.
     const people = 71 + 8 * Math.log10(0.02 + busy) - 13 * Math.log10(Math.max(d, 14) / 14) - d / 260
-    this.crowd.set({ level: busy > 0.03 ? heard(people) * still : 0, cutoff: Math.min(9000, airCutoff(d) * 1.2), pan: street.pan * smoothstep(20, 120, d) * 0.8, wet: 0.2 + 0.25 * smoothstep(20, 200, d) }, h.now)
+    this.crowd.set({ level: heard(people) * smoothstep(0.015, 0.07, busy) * still, cutoff: Math.min(9000, airCutoff(d) * 1.2), pan: street.pan * smoothstep(20, 120, d) * 0.8, wet: 0.2 + 0.25 * smoothstep(20, 200, d) }, h.now)
 
     // At midnight a street full of people who have counted down together lets go.
     const party = 85 - 13 * Math.log10(Math.max(d, 14) / 14) - d / 500
     // Made in good time, so that it is there on the second. Nobody can count down while the clock races.
     if (h.newYear > -90 && h.newYear < 60) this.booth.bakery.get('loop', { name: 'cheer' })
-    this.cheer.set({ level: h.newYear < 0 && !h.events ? 0 : heard(party) * rejoice(h.newYear) * still, cutoff: airCutoff(d), pan: street.pan * smoothstep(20, 160, d) * 0.7, wet: 0.25 + 0.25 * smoothstep(20, 300, d) }, h.now)
+    this.cheer.set({ level: h.newYear < 0 && !h.events ? 0 : 0.85 * heard(party) * rejoice(h.newYear) * still, cutoff: airCutoff(d), pan: street.pan * smoothstep(20, 160, d) * 0.7, wet: 0.25 + 0.25 * smoothstep(20, 300, d) }, h.now)
 
+    if (h.now - this.looked >= LOOK) {
+      this.looked = h.now
+      this.stages = playing(h.ms, h.rain < 0.15 && h.snow < 0.1)
+    }
     // With the band already up in the mix its bass must not come round a second time through the wall.
     const own = 1 - 0.4 * Math.min(1, this.booth.graph.bandLevel.gain.value)
-    const nearest = CLUBS.map((c) => bearing(h, c.at[0], STREET + 2, -c.at[1])).sort((p, q) => p.distance - q.distance)
+    // Without power the amplifiers are silent.
+    const power = 1 - smoothstep(0.1, 0.4, h.outage)
+    const near = this.stages
+      .map(({ at, up, loud, outdoors }) => {
+        const p = bearing(h, at[0], up, -at[1])
+        return { pan: p.pan, distance: p.distance, level: fall(loud, p.distance) - p.distance / 200, outdoors }
+      })
+      .sort((p, q) => q.level - p.level)
     this.doors.forEach((door, i) => {
-      const p = nearest[i]!
-      const level = fall(71, p.distance) - p.distance / 200 - 4 * i - 6 * smoothstep(40, 200, high)
-      door.level.to(open > 0 ? heard(level) * db(LOUDER) * own * open * Math.max(0.3, still) : 0, h.now)
-      // Right at the door the cymbals come through too.
-      door.tone.to(Math.min(420 + 60000 / (p.distance + 18), airCutoff(p.distance)), h.now)
+      const p = near[i]
+      if (!p) return door.level.to(0, h.now)
+      door.level.to(heard(p.level - 4 * i - 6 * smoothstep(40, 200, high)) * db(LOUDER) * own * power * Math.max(0.3, still), h.now)
+      // Right at the door the cymbals come through too, and before a stage in the open air nothing is in their way.
+      door.tone.to(Math.min(p.outdoors ? 7000 : 420 + 60000 / (p.distance + 18), airCutoff(p.distance)), h.now)
       door.pan.to(p.pan, h.now)
       door.wet.to(0.25 + 0.5 * smoothstep(15, 220, p.distance), h.now)
     })

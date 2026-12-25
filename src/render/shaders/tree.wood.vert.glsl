@@ -29,8 +29,14 @@ void main() {
   float r = float(q.y >> 16u) / 40000.0 * fat;
   vec3 along = normalize(m * (octDecode(q.z & 255u, (q.z >> 8u) & 255u) * scale));
   vec3 w = blown(t, t.foot + m * (p * scale), flexAt(t, p));
-  // The trunk goes on into the soil: ground on a slope, or drawn coarser further off, must not leave it hanging.
-  if (p.y < 0.01) w.y -= 0.5;
+  // A trunk ends where its near side meets the ground as that is drawn. The depth of the ground gives way to what stands
+  // on it, so a foot that is too low would show.
+  float sunk = 0.0;
+  if (p.y < 0.01) {
+    w.xz += normalize(uCam - w).xz * r;
+    float g = groundAt(w.xz);
+    if (abs(g - w.y) < 1.2) { sunk = g - w.y; w.y = g; }
+  }
   vec3 to = uCam - w;
   float d = length(to), px = max(d * uPixel, 1e-5);
   to /= d;
@@ -46,7 +52,8 @@ void main() {
   across = l > 0.02 ? across / l : normalize(cross(along, vec3(0.31, 0.2, 0.93)));
   float side = (gl_VertexID & 2) == 0 ? -1.0 : 1.0;
   float open = float(q.z >> 24u) / 255.0;
-  float shade = mix(1.0, 0.25 + 0.75 * open, foliage(t).a), h = max(w.y - t.foot.y, 0.0);
+  float leaves = foliage(t).a, shade = mix(1.0, 0.25 + 0.75 * open, leaves), h = max(w.y - t.foot.y, 0.0);
+  vec2 inside = inCrown(w - t.foot, t.H, t.R, leaves);
   vec3 bark = barkOf(t);
 #ifdef THIN
   float rp = r / px, wide = max(rp, 0.5) + 0.6;
@@ -60,16 +67,16 @@ void main() {
   vec3 e = to - along * dot(to, along), s = uKeyDir - along * dot(uKeyDir, along);
   float sine = length(s);
   float phase = twigPhase(dot(e, s) / max(length(e) * sine, 1e-3)) * sine * 1.12;
-  vec3 lit = base * (keyLight(w, 0.35) * phase + sky * 0.85 * mix(city.w, 1.0, saturate(h / 60.0)) + lampsOn(city.xyz, h, 0.0)) * shade;
+  vec3 lit = base * (keyOn(t, w) * phase * inside.x + sky * 0.85 * inside.y * mix(city.w, 1.0, saturate(h / 60.0)) + lampsOn(city.xyz, h, 0.0)) * shade;
   lit = mix(lit, sky * SNOW, uSnow * 0.35);
   vCol = vec4(lens(lit * T + A), fade);
 #else
   vWorld = w;
   vSideways = across;
   vToward = to;
-  vStem = vec4(side, float(q.w) * 0.002, r, h);
-  vOpen = shade;
-  vBase = vec4(bark, fade);
+  vStem = vec4(side, float(q.w) * 0.002 + sunk, r, h);
+  vOpen = shade * inside.y;
+  vBase = vec4(bark * mix(1.0, inside.x, 0.7 - 0.7 * leaves), fade); // leaves throw their shade into the shadow maps
   vTurn = atan(dot(to, m * vec3(0.0, 0.0, 1.0)), dot(to, m * vec3(1.0, 0.0, 0.0)));
   w += across * side * r;
 #endif

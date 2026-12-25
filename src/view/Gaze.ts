@@ -12,6 +12,8 @@ import type { CameraPose } from './types'
 const LENS = 58
 /** How far above the middle of the picture the thing stands, as a share of the lens. */
 const RAISED = 0.28
+/** The fastest the head turns, radians a second. */
+const QUICK = 1.1
 
 export class Gaze implements Course {
   readonly mode = 'follow'
@@ -57,7 +59,10 @@ export class Gaze implements Course {
     }
     this.bearing += wrap(at.yaw - this.bearing)
     // Overhead a bearing changes in no time: there the head turns at its own pace, and the thing still stays in the picture.
-    yaw.step(this.bearing, 1.5 + 5 * Math.cos(at.pitch), dt)
+    const was = yaw.value
+    const turn = yaw.step(this.bearing, 1.5 + 5 * Math.cos(at.pitch), dt) - was
+    // With the clock at sixty times it crosses the sky in seconds: better to let it go ahead than to whip round after it.
+    if (Math.abs(turn) > QUICK * dt) yaw.set(was + Math.sign(turn) * QUICK * dt, Math.sign(turn) * QUICK)
     const rise = at.pitch - RAISED * fov * RAD
     if (w && dt > 0) this.look(dt, w, fov, rise)
     this.since += dt

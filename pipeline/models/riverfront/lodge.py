@@ -1,447 +1,284 @@
-"""Foot of the Pyramid: battered corner blocks, stucco frames with terraces, the ledge, Big Cypress Lodge and its yard.
+"""Big Cypress Lodge at the Pyramid's south foot: log gable, medallion, signs, and the porch over the drive.
 
-Same axes as pyramid.py. Heights and plan are lidar; doors, logs, signs and colours follow photographs of 2021 to 2026.
+Same axes as pyramid.py. Roof and ridge are lidar of 2017 (ridge 17.92 m, slope 0.50). Posts, beams, windows, signs and
+colours were measured in a drone photograph of February 2026 whose camera was solved on lidar corners around the lodge
+(0.1 to 0.3 m); the west side of the ground floor stands behind the porch there and mirrors the east side.
 """
 import numpy as np
 from shapely.geometry import Point, Polygon, box
 
+from .badge import badge
 from .kit import *
-from .pyramid import FACES, FOOT, FRAME, out_at, spot
 
-WALL = (214, 184, 157)
-DECKING = (178, 164, 142)
-SHADE = (46, 40, 36)
-LOG = (150, 104, 76)
-LOG_END = (178, 128, 100)
-SIDING = (132, 104, 82)
-ROOF = (58, 92, 80)
-DOOR = (26, 66, 58)
-STONE_ = (184, 172, 152)
-BATTER = 1.28
+LOG = (198, 146, 112)
+LOG_END = (214, 166, 132)
+SIDING = (124, 96, 76)
+EDGE_ = (74, 58, 48)  # weathered fascia along the slopes
+ROOF = (76, 108, 86)
+MULLION = (104, 116, 106)
+FIELDSTONE = (196, 184, 160)
+FRONT, LIP, RIDGE, K, HALF = -79.6, -81.1, 17.9, 0.5, 30.5
+POSTS = (6.1, 13.85, 19.8, 23.4)
+BASE = -2.6
 
-
-def scene(face, pts):
-    return [spot(face, *p) for p in pts]
-
-
-def frames(b, fine):
-    """A leaning stucco frame either side of every corner, with a terrace room behind each opening."""
-    room = b.glazing(bay=2.6, storey=2.75, w=1.9, h=2.35, lift=-0.1, recess=0.12, mull=(0.95, 0.6), frame=DOOR, glass=(30, 34, 36), mirror=0.1, blinds=0.3, level=0.012, cool=0.0, use=HOTEL)
-    lean = lambda z: 66.35 + (FRAME - z) / BATTER
-    lo, hi, z0, z1, deep = 42.9, 62.4, 10.45, 13.35, 63.4
-    kw = dict(color=WALL, mat=MATTE)
-    for face in FACES:
-        for k in (-1, 1):
-            def put(q, **c):
-                p = scene(face, [(k * s, o, z) for s, o, z in q])
-                quad(b, p if k > 0 else p[::-1], **c)
-            low = 9.4
-            end = lambda z: lean(z)  # two frames meet on the line of the corner
-            put([(39.0, lean(low), low), (lo, lean(low), low), (lo, lean(z1), z1), (39.0, lean(z1), z1)], **kw)
-            put([(hi, lean(low), low), (end(low), lean(low), low), (end(z1), lean(z1), z1), (hi, lean(z1), z1)], **kw)
-            put([(39.0, lean(z1), z1), (end(z1), lean(z1), z1), (end(FRAME), lean(FRAME), FRAME), (39.0, lean(FRAME), FRAME)], **kw)
-            start = len(b.uv)
-            put([(39.0, lean(FRAME), FRAME), (end(FRAME), lean(FRAME), FRAME), (62.0, 64.4, FRAME), (39.0, 64.4, FRAME)], color=(222, 198, 176), mat=MATTE)
-            if (face, k) in (("south", -1), ("west", 1), ("south", 1)):  # lamps for the steel stand on it
-                wash(b, start, 0.1, lambda pos: np.where(np.maximum(abs(pos[:, 0]), abs(pos[:, 2])) > 64.5, 0.2, 0.26))
-            put([(39.0, 64.0, 9.4), (39.0, lean(low), low), (39.0, lean(FRAME), FRAME), (39.0, 64.0, FRAME)], **kw)
-            # the recess
-            put([(lo, deep, z0), (hi, deep, z0), (hi, deep, z1), (lo, deep, z1)], color=(170, 140, 116), mat=MATTE, ao=0.45)
-            put([(lo, deep, z1), (hi, deep, z1), (hi, lean(z1), z1), (lo, lean(z1), z1)], color=(150, 126, 106), mat=MATTE, ao=0.4)
-            put([(lo, deep, z0), (lo, deep, z1), (lo, lean(z1), z1), (lo, lean(z0), z0)], color=WALL, mat=MATTE, ao=0.6)
-            put([(hi, lean(z0), z0), (hi, lean(z1), z1), (hi, deep, z1), (hi, deep, z0)], color=WALL, mat=MATTE, ao=0.6)
-            p, q = spot(face, k * (lo + 2.0), deep + 0.06, 0), spot(face, k * (hi - 4.0), deep + 0.06, 0)
-            p, q = (p, q) if k > 0 else (q, p)
-            b.wall((p[0], p[2]), (q[0], q[2]), z0, z0 + 2.75, part=room, color=(170, 140, 116), mat=MATTE, ao=0.6)
-            if (face, k) not in (("south", -1), ("west", 1)):  # terrace railing and vent; the fourth corner is the restaurant
-                rail = [spot(face, k * s, 71.2, z0) for s in np.linspace(lo - 1.0, hi + 2.0, 12)]
-                railing(fine, [(p[0], -p[2], p[1]) for p in rail], h=1.05, post=1.8, kind="bars", color=(52, 50, 48), step=0.16)
-                v = spot(face, k * 49.8, 73.6, 0)
-                b.lathe([(0.62, z0), (0.62, 13.2), (0.45, 13.25), (0.45, 13.5), (0.8, 13.5), (0.8, 13.8), (0.0, 13.85)], (v[0], 0, v[2]), sides=12, color=WALL, mat=MATTE)
-            for s in (43.0, 47.0, 51.0, 55.0, 59.0):
-                p = scene(face, [(k * (s - 0.03), lean(z1) + 0.02, z1), (k * (s + 0.03), lean(z1) + 0.02, z1), (k * (s + 0.03), lean(FRAME) + 0.02, FRAME), (k * (s - 0.03), lean(FRAME) + 0.02, FRAME)])
-                quad(fine, p if k > 0 else p[::-1], color=(150, 124, 104), mat=MATTE)
+top = lambda u: RIDGE - K * abs(u)
+under = lambda u: top(u) - 0.35
+AT = (0, 0, -FRONT)
+RIGHT = (1, 0, 0)
 
 
-def blocks(b, fine):
-    """The four corner blocks lean like the steel above them; the ledge runs between."""
-    kw = dict(color=WALL, mat=MATTE)
-    top, deck, base = 11.5, 10.45, -2.6
-    out = lambda z: 78.7 + (top - z) / BATTER
-    reach = {"south": ((-1, 42.5), (1, 42.0)), "north": ((-1, 41.2), (1, 42.5)), "east": ((-1, 63.0), (1, 60.0)), "west": ((-1, 42.6), (1, 43.0))}
-    for face, ends in reach.items():
-        for k, s in ends:
-            def put(q, **c):
-                p = scene(face, [(k * a, o, z) for a, o, z in q])
-                quad(b, p if k > 0 else p[::-1], **c)
-            put([(s, out(base), base), (out(base), out(base), base), (out(top), out(top), top), (s, out(top), top)], uv=[(0, 0), (46, 0), (46, 18), (0, 18)], **kw)
-            put([(s, 73.0, base), (s, out(base), base), (s, out(top), top), (s, 73.0, top)], **kw)
-            put([(s, out(top), top), (out(top), out(top), top), (out(top) - 0.55, out(top) - 0.55, top), (s, out(top) - 0.55, top)], color=(224, 204, 184), mat=MATTE)
-            put([(out(top) - 0.55, out(top) - 0.55, deck), (s, out(top) - 0.55, deck), (s, out(top) - 0.55, top), (out(top) - 0.55, out(top) - 0.55, top)], ao=0.7, **kw)
-            # joints in the stucco follow the slope
-            for a in np.arange(s + 4.2, 80, 4.2):
-                p = scene(face, [(k * (a - 0.035), out(0.5) + 0.02, 0.5), (k * (a + 0.035), out(0.5) + 0.02, 0.5), (k * (a + 0.035), out(top) + 0.02, top), (k * (a - 0.035), out(top) + 0.02, top)])
-                quad(fine, p if k > 0 else p[::-1], color=(152, 126, 106), mat=MATTE)
-    # terrace floor and ledge in one plate
-    plan = Polygon([(-out(top), -out(top)), (out(top), -out(top)), (out(top), out(top)), (-out(top), out(top))])
-    cut = shapely.unary_union([box(-42.5, -90, 42.0, -73.9), box(-42.5, 73.9, 41.2, 90), box(-90, -43, -75.7, 42.6), box(74.6, -42, 90, 42), box(78.6, -63.0, 90, 60.0)])
-    hole = box(-62, -62, 62, 62)
-    b.prism(plan.difference(cut).difference(hole), deck - 0.5, deck, color=DECKING, mat=CONCRETE)
-    white = shapely.unary_union([box(-41, -73.4, 41, -69.8), box(-41, 69.8, 40, 73.4)])
-    b.prism(white, deck, deck + 0.06, color=(214, 212, 206), mat=MATTE)
+def part_of(a, c, z0, z1=30.0):
+    """The front between two posts and two heights, cut off by the roof."""
+    a, c = min(a, c), max(a, c)
+    g = Polygon([(a, BASE), (c, BASE), (c, under(c)), *([(0, under(0))] if a < 0 < c else []), (a, under(a))])
+    return g.intersection(box(a, z0, c, z1))
 
 
-def ledges(b, fine):
-    """Between the corners the ledge oversails a shaded wall; the kerb at the foot of the steel closes it on top."""
-    door = b.glazing(bay=8.0, storey=7.0, w=4.2, h=4.6, lift=-1.15, recess=0.6, frame=(90, 82, 72), glass=(44, 42, 40), mirror=0.0, blinds=0.0, level=0.004, cool=0.6, use=WAREHOUSE)
-    glass = b.glazing(bay=4.0, storey=3.3, w=3.2, h=2.5, recess=0.2, mull=(1.07, 1.25), frame=(70, 52, 42), glass=(26, 26, 26), mirror=0.05, blinds=0.1, level=0.014, cool=0.0, use=HOTEL)
-    side = {"south": (-42.5, 42.0, 73.9, 70.4, -1.1), "north": (-41.2, 42.5, 73.9, 70.6, -1.4), "east": (-42.0, 42.0, 74.6, 72.2, 0.6), "west": (-42.6, 43.0, 75.7, 72.8, -1.8)}
-    for face, (s0, s1, o, inner, ground) in side.items():
-        g = ground - 1.5
-        W = lambda a, c, d, y0, y1, **kw: b.wall(*[(spot(face, x, d, 0)[0], spot(face, x, d, 0)[2]) for x in (a, c)], y0, y1, **kw)
-        # tan fascia with its white metal edge, then the recess under it
-        W(s0, s1, o, 8.8, 11.1, color=WALL, mat=MATTE)
-        W(s0, s1, o + 0.05, 11.1, 11.35, color=(236, 232, 224), mat=PAINT)
-        quad(b, scene(face, [(s0, o + 0.05, 11.35), (s1, o + 0.05, 11.35), (s1, o - 0.5, 11.35), (s0, o - 0.5, 11.35)]), color=(228, 222, 212), mat=PAINT)
-        quad(b, scene(face, [(s1, o - 0.5, 10.45), (s0, o - 0.5, 10.45), (s0, o - 0.5, 11.35), (s1, o - 0.5, 11.35)]), color=WALL, mat=MATTE, ao=0.7)
-        quad(b, scene(face, [(s0, inner, 8.8), (s1, inner, 8.8), (s1, o, 8.8), (s0, o, 8.8)]), color=(150, 130, 112), mat=MATTE, ao=0.4)
-        shade = lambda p: 0.35 + 0.4 * np.clip(1 - (p[:, 1] - ground) / 9.0, 0, 1)
-        if face in ("south", "north"):
-            for a, c in ((s0, s1),):
-                W(a, c, inner, g, ground + 0.8, color=(150, 140, 126), mat=STONE, ao=0.6)
-                W(a, c, inner, ground + 0.8, 8.8, color=SIDING, mat=WOOD, ao=shade)
-            for x in ((-36.5, -26.5), (26.0, 36.0)) if face == "south" else ((-38, -28), (-18, -8), (8, 18), (28, 38)):
-                W(x[0], x[1], inner + 0.05, ground + 0.9, ground + 7.5, part=glass, color=SIDING, mat=WOOD, ao=0.7)
-            for x in np.arange(-40, 41, 5.0):
-                if face == "south" and abs(x) < 31:
-                    continue
-                c = spot(face, x, o - 0.6, 0)
-                b.tube([(c[0], ground - 0.5, c[2]), (c[0], 8.85, c[2])], 0.27, sides=8, caps=False, color=LOG, mat=WOOD)
-        else:
-            W(s0, s1, inner, g, 8.8, part=0, color=(168, 146, 124), mat=MATTE, ao=shade)
-            W(s0 + 2, s1 - 2, inner + 0.05, ground, 7.0 + ground, part=door, color=(168, 146, 124), mat=MATTE, ao=shade)
-            for x in np.arange(s0 + 2, s1, 8.05):
-                c = spot(face, x, (o + inner) / 2, 0)
-                b.box((c[0], (g + 8.8) / 2, c[2]), (0.7 if face == "north" else o - inner, 8.8 - g, 0.7), color=WALL, mat=MATTE, skip=("-y", "+y"))
-        # stucco kerb that takes the foot of the steel
-        for a, c in ((s0 if abs(s0) < 39 else -39.2, s1 if abs(s1) < 39 else 39.2),):
-            for q, col in (([(a, 69.7, 10.45), (c, 69.7, 10.45), (c, 69.4, 11.4), (a, 69.4, 11.4)], WALL), ([(a, 69.4, 11.4), (c, 69.4, 11.4), (c, out_at(FOOT) - 0.05, FOOT + 0.12), (a, out_at(FOOT) - 0.05, FOOT + 0.12)], (228, 208, 188))):
-                quad(b, scene(face, q), color=col, mat=MATTE)
-
-
-def yards(b, fine):
-    """Loading side to the west and east, small log pavilions in the garden to the north, the cooling plant."""
-    for v in (33.5, 24.0, 14.5, -2.0, -18.0, -32.5):  # dock walls below the river side
-        b.box((-81.0, 0.0, -v), (9.0, 4.6, 0.45), color=(176, 158, 136), mat=CONCRETE)
-    b.box((-88.5, 0.2, -3.0), (0.4, 3.4, 78.0), color=(176, 158, 136), mat=CONCRETE)
-    for k, v in enumerate((39.0, 26.5, 8.0, -4.5, -15.0, -24.0)):  # containers and compactors along the tracks
-        b.box((79.0, 2.5, -v), (7.6, 2.9, 2.6), yaw=0.03 * (k % 3 - 1), color=((224, 224, 220), (206, 208, 208), (218, 214, 206))[k % 3], mat=CORRUGATED)
-    b.prism(box(78.6, -62.5, 84.2, -43.0), -1, 6.4, color=WALL, mat=MATTE)
-    for s in (-23.0, 23.2):
-        b.prism(box(s - 2.6, 73.9, s + 2.6, 79.9), -2.6, 7.6, color=(150, 126, 102), mat=WOOD)
-        gable(b, rect(s - 2.6, 73.9, s + 2.6, 79.9), 7.6, 1.2, over=0.5, wall=((150, 126, 102), WOOD), color=(112, 104, 94), mat=CORRUGATED)
-    hip(b, rect(-6.6, 73.4, 6.6, 78.6), 6.9, 1.6, over=0.6, color=ROOF, mat=CORRUGATED)
-    for x in (-5.8, -2.0, 2.0, 5.8):
-        b.tube([(x, -2.0, -78.0), (x, 7.0, -78.0)], 0.24, sides=8, caps=False, color=LOG, mat=WOOD)
-    # cooling plant in the shrubs south-east of the building, set up after 2017: three fans over tall louvres
-    c, yaw = np.array([71.5, -99.4]), np.radians(47.0)
-    r, f = np.array([np.cos(yaw), np.sin(yaw)]), np.array([-np.sin(yaw), np.cos(yaw)])
-    ring = lambda a, d: [((c + r * x + f * y)[0], -(c + r * x + f * y)[1]) for x, y in ((-a, -d), (a, -d), (a, d), (-a, d))]
-    b.block(ring(6.0, 2.9), -1.0, 3.2, color=(70, 78, 86), mat=CORRUGATED, roof=False)
-    b.block(ring(6.0, 2.95), 3.2, 8.9, color=(104, 112, 118), mat=CORRUGATED, roof_color=(156, 160, 162))
-    frame = dict(color=(214, 218, 220), mat=PAINT)
-    corners = [c + r * x + f * y for x, y in ((-6.15, -3.05), (6.15, -3.05), (6.15, 3.05), (-6.15, 3.05))]
-    for p, q in zip(corners, corners[1:] + corners[:1]):
-        for h in (3.25, 5.1, 6.9, 8.85):
-            b.beam((p[0], h, -p[1]), (q[0], h, -q[1]), 0.14, 0.3, **frame)
-        n = 6 if np.hypot(*(q - p)) > 8 else 3
-        for k in range(n + 1):
-            m = p + (q - p) * k / n
-            b.beam((m[0], 3.2, -m[1]), (m[0], 8.9, -m[1]), 0.2, 0.2, up=(1, 0, 0), **frame)
-    for x in (-4.1, 0.0, 4.1):
-        p = c + r * x
-        b.lathe([(1.8, 8.9), (1.7, 9.7), (1.56, 9.7), (1.56, 9.0), (0.0, 9.0)], (p[0], 0, -p[1]), sides=18, color=(206, 210, 212), mat=METAL)
-    rail = [c + r * x + f * y for x, y in ((-6.2, -3.1), (6.2, -3.1), (6.2, 3.1), (-6.2, 3.1), (-6.2, -3.1))]
-    railing(fine, [(p[0], p[1], 8.9) for p in rail], h=1.1, post=1.5, kind="rails", color=(210, 212, 212))
-
-
-def lodge(b, fine):
-    """Big Cypress Lodge: a wide log gable, its green roof running back into the steel, and the porch over the drive."""
-    front, ridge, k, half = -79.6, 17.9, 0.5, 30.5
+def roofs(b, fine):
+    """Two green slopes that run back into the steel, dark edges over long logs, purlins that look out below."""
     roof = dict(color=ROOF, mat=CORRUGATED)
-    top = lambda u: ridge - k * abs(u)
 
-    def slope(u0, u1, v0, v1, thick=0.3):
-        """One roof plane between two distances from the ridge, front to back."""
-        q = [(u0, top(u0), -v0), (u1, top(u1), -v0), (u1, top(u1), -v1), (u0, top(u0), -v1)]
-        q = q if u1 > u0 else q[::-1]
-        n = len(b.uv)
-        length = abs(u1 - u0) * np.hypot(1, k)
-        uv = [(0, 0), (0, length), (abs(v1 - v0), length), (abs(v1 - v0), 0)]
-        quad(b, q, uv=uv if u1 > u0 else uv[::-1], **roof)
-        quad(b, [(p[0], p[1] - thick, p[2]) for p in q[::-1]], color=(96, 70, 52), mat=WOOD, ao=0.6)
-        return n
+    def slope(s, reach, v0, v1):
+        n = reach * np.hypot(1, K)
+        q = [(0, RIDGE, -v0), (s * reach, top(reach), -v0), (s * reach, top(reach), -v1), (0, RIDGE, -v1)]
+        uv = [(0, 0), (0, n), (v1 - v0, n), (v1 - v0, 0)]
+        quad(b, q if s > 0 else q[::-1], uv=uv if s > 0 else uv[::-1], **roof)
+        quad(b, [(p[0], p[1] - 0.3, p[2]) for p in (q[::-1] if s > 0 else q)], color=(96, 70, 52), mat=WOOD, ao=0.6)
 
     for s in (-1, 1):
-        slope(0, s * half, front - 1.5, -73.6)
-        slope(0, s * 14.2, -73.6, -69.0)
-        slope(0, s * 11.4, -69.0, -64.0)
-        slope(0, s * 5.0, -64.0, -62.3)
-        # rake: a dark metal edge over a long log, log purlin ends below it
-        a, c = (0, top(0) - 0.05, -(front - 1.5)), (s * half, top(half) - 0.05, -(front - 1.5))
-        b.beam(a, c, 0.12, 0.42, color=(60, 48, 42), mat=PAINT)
-        b.tube([(0, top(0) - 0.75, -(front - 1.1)), (s * half, top(half) - 0.75, -(front - 1.1))], 0.3, sides=8, color=LOG, mat=WOOD)
-        for u in (6.6, 13.2, 19.8, 26.4):
-            b.tube([(s * u, top(u) - 0.55, -(front - 2.0)), (s * u, top(u) - 0.55, -front)], 0.36, sides=8, color=LOG_END, mat=WOOD)
-        b.beam((s * half, top(half) - 0.1, -(front - 1.5)), (s * half, top(half) - 0.1, 73.6), 0.2, 0.3, color=(40, 62, 54), mat=PAINT)
-    b.tube([(0, ridge - 0.6, -(front - 2.0)), (0, ridge - 0.6, -front)], 0.36, sides=8, color=LOG_END, mat=WOOD)
+        slope(s, HALF, LIP, -73.6)
+        slope(s, 14.2, -73.6, -69.0)
+        slope(s, 11.4, -69.0, -64.0)
+        slope(s, 5.0, -64.0, -62.3)
+        b.beam((0, RIDGE - 0.05, -LIP), (s * HALF, top(HALF) - 0.05, -LIP), 0.12, 0.42, color=EDGE_, mat=WOOD)
+        b.beam((0, RIDGE - 0.42, -LIP - 0.1), (s * HALF, top(HALF) - 0.42, -LIP - 0.1), 0.1, 0.3, color=(96, 70, 54), mat=WOOD)
+        b.tube([(0, RIDGE - 0.82, -LIP - 0.4), (s * HALF, top(HALF) - 0.82, -LIP - 0.4)], 0.27, sides=8, color=LOG, mat=WOOD)
+        for u in (6.1, 13.9, 19.8, 25.9):
+            b.tube([(s * u, top(u) - 0.8, -LIP + 0.6), (s * u, top(u) - 0.8, -FRONT)], 0.36, sides=8, color=LOG_END, mat=WOOD)
+        b.beam((s * HALF, top(HALF) - 0.1, -LIP), (s * HALF, top(HALF) - 0.1, 73.6), 0.2, 0.3, color=(40, 62, 54), mat=PAINT)
+        snow_guards(fine, s, -80.4, -74.2, 0.36 * HALF, HALF - 0.5, top)
+    b.tube([(0, RIDGE - 0.85, -LIP + 0.6), (0, RIDGE - 0.85, -FRONT)], 0.36, sides=8, color=LOG_END, mat=WOOD)
 
-    # front wall: board siding in the middle, glass between log posts to either side
-    pane = b.glazing(bay=1.55, storey=2.3, w=1.46, h=2.2, recess=0.08, frame=(44, 36, 32), glass=(24, 24, 24), mirror=0.12, blinds=0.05, level=0.018, cool=0.0, use=HOTEL)
-    y0 = -2.6
-    under = lambda u: top(u) - 0.35
-    bay = [(-29.5, -22.0, 0), (-22.0, -12.8, 1), (-12.8, -5.4, 1), (-5.4, 6.4, 2), (6.4, 14.3, 1), (14.3, 20.2, 1), (20.2, 24.6, 1), (24.6, 29.5, 0)]
-    for a, c, kind in bay:
-        g = Polygon([(a, y0), (c, y0), (c, under(c)), *([(0, under(0))] if a < 0 < c else []), (a, under(a))])
-        at = (0, 0, -front)
-        if kind == 1:
-            n = len(b.uv)
-            sheet(b, g.intersection(box(-40, 0.2, 40, 30)), at, (1, 0, 0), (0, 1, 0), color=(60, 46, 38), mat=PAINT, part=pane)
-            for i in range(n, len(b.uv)):
-                b.uv[i] = b.uv[i] * 0 + np.stack([b.p[i][:, 0] - a, b.p[i][:, 1] + 1.4], 1)
-            sheet(b, g.intersection(box(-40, y0, 40, 0.2)), at, (1, 0, 0), (0, 1, 0), color=STONE_, mat=STONE)
-        elif kind == 2:
-            sheet(b, g.intersection(box(-40, 7.6, 40, 30)), at, (1, 0, 0), (0, 1, 0), color=SIDING, mat=WOOD)
-            sheet(b, g.intersection(box(-40, y0, 40, 7.6)), at, (1, 0, 0), (0, 1, 0), color=(60, 46, 38), mat=PAINT, part=pane)
+
+def snow_guards(fine, s, v0, v1, u0, u1, height):
+    """Rows of small black cleats, staggered, that keep snow from sliding off onto people."""
+    k = np.hypot(1, K)
+    n = np.array([s * K, 1, 0]) / k
+    q, faces = [], []
+    for i, u in enumerate(np.arange(u0, u1, 0.62)):
+        for v in np.arange(v0 + 0.42 * (i % 2), v1, 0.84):
+            c = np.array([s * u, height(u), -v]) + n * 0.06
+            d, e = np.array([s, -K, 0]) / k * 0.055, np.array([0, 0, -0.09])
+            m = len(q)
+            q += [c - d + e, c + d + e, c + d - e, c - d - e]
+            faces.append((m, m + 1, m + 2, m + 3) if s < 0 else (m + 3, m + 2, m + 1, m))
+    fine.flat(q, faces, color=(26, 34, 32), mat=PAINT)
+
+
+def front(b, fine):
+    """The gable: posts and beams of peeled logs, siding in the middle and the corners, glass between."""
+    pane = dict(recess=0.08, frame=MULLION, glass=(24, 24, 24), mirror=0.12, blinds=0.04, cool=0.0, use=HOTEL)
+    high = b.glazing(bay=1.32, storey=2.03, w=1.26, h=1.97, level=0.016, **pane)
+    mid = b.glazing(bay=1.32, storey=2.3, w=1.26, h=2.22, level=0.016, **pane)
+    low = b.glazing(bay=1.24, storey=1.62, w=1.18, h=1.56, level=0.018, **pane)
+    plain = dict(color=SIDING, ao=0.92)
+
+    def glass(g, part, u, z):
+        """Glass in a part of the front; (u, z) is where its grid of bars starts."""
+        sheet(b, g, AT, RIGHT, (0, 1, 0), uv=lambda q: np.stack([q[:, 0] - u, q[:, 1] - z], 1), color=MULLION, mat=PAINT, part=part)
+
+    logs(b, part_of(-6.1, 6.1, 3.7), AT, RIGHT, **plain)
+    glass(part_of(-6.1, 6.1, -1.15, 3.7), low, -6.2, -1.15)
+    for s in (-1, 1):
+        start = lambda u, bay, n: u if s > 0 else -u - bay * n
+        glass(part_of(s * 6.1, s * 13.85, 7.6), high, start(6.47, 1.32, 6), 7.85 - 2.03)
+        glass(part_of(s * 6.1, s * 13.85, 4.6, 7.6), mid, start(6.47, 1.32, 6), 4.88)
+        glass(part_of(s * 6.1, s * 13.85, -0.7, 4.6), low, start(6.47, 1.24, 6), -0.7)
+        glass(part_of(s * 13.85, s * 19.8, 7.6), high, start(14.2, 1.32, 5), 7.85 - 2.03)
+        logs(b, part_of(s * 13.85, s * 19.8, 4.6, 7.6), AT, RIGHT, **plain)
+        glass(part_of(s * 13.85, s * 19.8, -0.7, 4.6), low, start(14.17, 1.24, 5), -0.7)
+        if s > 0:
+            logs(b, part_of(19.8, 23.4, 4.6), AT, RIGHT, **plain)
         else:
-            sheet(b, g, at, (1, 0, 0), (0, 1, 0), color=SIDING, mat=WOOD)
-    log = lambda p, q, r=0.34: b.tube([p, q], r, sides=9, color=LOG, mat=WOOD)
-    for u in (-29.4, -22.0, -12.8, -5.4, 6.4, 14.3, 20.2, 24.6, 29.4):
-        log((u, y0, 0.25 - front), (u, under(u) - 0.3, 0.25 - front))
-    for h, a, c in ((10.2, -5.4, 6.4), (7.7, -13.6, 14.9), (4.6, -22.4, 24.9)):
-        log((a, h, 0.32 - front), (c, h, 0.32 - front), 0.3)
-    side = [(-half + 0.8, -73.8), (half - 0.8, -73.8)]
-    for u, s in ((side[0][0], -1), (side[1][0], 1)):
-        p, q = ((u, -front), (u, 73.8)) if s > 0 else ((u, 73.8), (u, -front))
-        b.wall(p, q, y0, under(u), color=SIDING, mat=WOOD)
+            glass(part_of(-23.4, -19.8, 4.6), mid, -23.4 + 0.2, 4.88)
+        glass(part_of(s * 19.8, s * 23.4, -0.7, 4.6), low, start(20.1, 1.24, 3), -0.7)
+        glass(part_of(s * 23.7, s * 26.3, 0.6, 3.85), low, start(23.75, 1.24, 2), 0.6)
+        logs(b, part_of(s * 23.4, s * 29.6, BASE).difference(box(*sorted((s * 23.7, s * 26.3))[:1], 0.6, max(s * 23.7, s * 26.3), 3.85)), AT, RIGHT, **plain)
+        logs(b, Polygon([(0, BASE), (-FRONT - 73.8, BASE), (-FRONT - 73.8, under(29.6)), (0, under(29.6))]), (s * 29.6, 0, -FRONT if s > 0 else 73.8), (0, 0, -s), **plain)
+        sheet(b, box(*sorted((s * 6.1, s * 23.4))[:1], BASE, max(s * 6.1, s * 23.4), -0.7), AT, RIGHT, (0, 1, 0), color=FIELDSTONE, mat=STONE)
+        # sills catch the light under every row of windows
+        for u0, u1, z in ((6.45, 13.5, 7.83), (6.45, 13.5, 4.93), (14.2, 18.4, 7.83), (14.2, 19.45, -0.72), (20.15, 23.05, -0.72)):
+            fine.box((s * (u0 + u1) / 2, z, 0.05 - FRONT), (u1 - u0, 0.1, 0.16), color=(158, 150, 136), mat=PAINT)
 
-    # cypress medallion and the name in bronze letters
-    m = (0.5, 13.6, -front + 0.05)
-    disc = Point(0, 0).buffer(2.3, quad_segs=12)
-    sheet(b, disc, m, (1, 0, 0), (0, 1, 0), 0.25, 0.0, color=(196, 160, 116), side=(96, 70, 48), mat=PAINT)
-    sheet(b, Point(0, 0).buffer(2.0, quad_segs=12), m, (1, 0, 0), (0, 1, 0), 0.27, color=(148, 128, 100), mat=PAINT)
+    log = dict(color=LOG, mat=WOOD)
+    for s in (-1, 1):
+        for u in POSTS[:3]:
+            b.tube([(s * u, BASE, 0.22 - FRONT), (s * u, under(u) - 0.25, 0.22 - FRONT)], 0.33, sides=9, **log)
+        for u, z in ((POSTS[3], 4.7), (11.55, 4.45)):
+            b.tube([(s * u, BASE, 0.22 - FRONT), (s * u, z - 0.25, 0.22 - FRONT), (s * u, z, 0.22 - FRONT)], [0.33, 0.33, 0.2], sides=9, **log)
+    beams = [(-6.1, 6.1, 9.85)] + [(s * u0, s * u1, z) for s in (-1, 1) for u0, u1, z in ((6.1, 13.85, 7.45), (13.85, 18.9, 7.45), (6.1, 13.85, 4.55), (13.85, 19.8, 4.55), (19.8, 24.9, 4.55))]
+    for u0, u1, z in beams:  # they taper where they butt into the posts
+        u0, u1 = min(u0, u1), max(u0, u1)
+        b.tube([(u0 + 0.26, z, 0.24 - FRONT), (u0 + 0.62, z, 0.24 - FRONT), (u1 - 0.62, z, 0.24 - FRONT), (u1 - 0.26, z, 0.24 - FRONT)], [0.2, 0.31, 0.31, 0.2], sides=9, **log)
+    for s in (-1, 1):  # a log follows the porch roof down the wall
+        b.tube([(s * 6.4, 6.95, 0.2 - FRONT), (s * 10.4, 4.82, 0.2 - FRONT)], 0.24, sides=8, **log)
+
+
+# The bald cypress of the medallion, traced from the drone photograph; metres from the middle of the disc.
+TRUNK = [(-0.13, 1.0), (-0.17, 0.2), (-0.22, -0.5), (-0.25, -1.1), (-0.32, -1.5), (-0.55, -1.85), (-0.95, -2.25), (-0.72, -2.32), (-0.42, -2.02), (-0.38, -2.32), (-0.22, -2.34), (-0.15, -1.95),
+         (-0.02, -2.34), (0.12, -2.34), (0.12, -1.95), (0.42, -2.34), (0.62, -2.34), (0.36, -1.9), (0.85, -2.26), (1.15, -2.24), (0.62, -1.86), (0.4, -1.5), (0.24, -1.0), (0.17, -0.5), (0.15, 0.2), (0.12, 1.0)]
+LEAVES = [
+    [(-0.8, 1.85), (-0.4, 2.0), (0.0, 2.15), (0.3, 2.2), (0.5, 2.05), (1.0, 1.8), (1.15, 1.2), (1.25, 0.8), (1.15, 0.65), (0.5, 0.7), (0.1, 1.05), (-0.3, 1.0), (-0.95, 1.1), (-0.9, 1.3), (-0.6, 1.42), (-0.8, 1.6)],
+    [(-1.3, 0.78), (-0.8, 0.95), (-0.2, 0.92), (-0.2, 0.6), (-0.6, 0.42), (-1.0, 0.36), (-1.1, 0.55)],
+    [(-0.8, 0.18), (-0.3, 0.32), (-0.2, 0.05), (-0.2, -0.12), (-0.75, -0.14)],
+    [(-0.2, -0.24), (-0.8, -0.25), (-1.3, -0.35), (-1.75, -0.65), (-1.5, -0.8), (-1.1, -0.7), (-0.6, -0.64), (-0.2, -0.46)],
+    [(0.18, 0.65), (1.0, 0.6), (1.4, 0.66), (1.65, 0.55), (1.5, 0.4), (1.1, 0.35), (0.18, 0.4)],
+    [(0.18, 0.35), (1.2, 0.3), (1.8, 0.05), (1.93, -0.05), (1.8, -0.2), (1.1, -0.2), (0.2, -0.3)],
+    [(0.2, -0.33), (0.8, -0.3), (1.5, -0.3), (1.95, -0.42), (1.95, -0.52), (1.6, -0.62), (1.1, -0.6), (0.7, -0.5)],
+    [(0.6, -0.55), (1.1, -0.65), (1.7, -0.7), (1.9, -0.8), (1.9, -0.95), (1.7, -1.08), (1.3, -1.05), (0.95, -0.85)],
+]
+
+
+def medallion(b, fine):
+    """A cypress in bronze inside a gold ring with a row of pearls, and the name below it."""
+    c = (0, 13.75, 0.04 - FRONT)
+    disc = lambda r, n=12: Point(0, 0).buffer(r, quad_segs=n)
+    lay = lambda m, g, f, back=None, **kw: sheet(m, g, c, RIGHT, (0, 1, 0), f, back, mat=PAINT, **kw)
+    lay(b, disc(2.28).difference(disc(2.08)), 0.28, 0.0, color=(232, 212, 160), side=(150, 118, 74))
+    lay(b, disc(2.08), 0.16, color=(150, 124, 98))
     rng = np.random.default_rng(5)
-    crown = shapely.unary_union([Point(1.25 * r * np.cos(a), 0.65 + 0.8 * r * np.sin(a)).buffer(0.34, quad_segs=2) for a, r in zip(rng.uniform(0, 2 * np.pi, 26), rng.uniform(0.2, 1.0, 26))])
-    trunk = Polygon([(-0.5, -1.7), (-0.18, -1.1), (-0.13, 0.4), (0.13, 0.4), (0.18, -1.1), (0.55, -1.7), (0.1, -1.45), (0, -1.75), (-0.12, -1.45)])
-    sheet(b, shapely.unary_union([crown, trunk]), m, (1, 0, 0), (0, 1, 0), 0.31, color=(78, 58, 42), mat=PAINT)
-    for s, x0, x1, y in (("BIG CYPRESS", -3.6, 4.3, 10.95), ("LODGE", -1.7, 2.4, 10.42)):
-        for g in word(s, "roboto-slab", 800, x0, x1, y, y + 0.62 if s != "LODGE" else y + 0.4):
-            sheet(b, g, (0, 0, -front + 0.6), (1, 0, 0), (0, 1, 0), 0.08, 0.0, color=(206, 176, 128), side=(90, 66, 46), mat=PAINT)
-
-    signboards(b, fine, front)
-
-    # fieldstone chimney on the right-hand slope, with its dark iron cap
-    b.box((9.2, 14.6, 72.2), (2.7, 4.6, 2.4), color=STONE_, mat=STONE)
-    b.box((9.2, 17.0, 72.2), (3.0, 0.22, 2.7), color=(150, 140, 124), mat=STONE)
-    b.box((9.2, 17.55, 72.2), (2.3, 0.75, 2.0), color=(58, 50, 46), mat=METAL)
-    b.flat([(7.8, 17.95, 73.5), (10.6, 17.95, 73.5), (10.6, 17.95, 70.9), (7.8, 17.95, 70.9), (9.2, 18.7, 72.2)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], color=(52, 46, 44), mat=METAL)
-    # weathervane over the gable: a leaping fish on an iron rod
-    v = -(front - 1.0)
-    b.flat([(-0.6, ridge - 0.2, v + 0.6), (0.6, ridge - 0.2, v + 0.6), (0.6, ridge - 0.2, v - 0.6), (-0.6, ridge - 0.2, v - 0.6), (0, ridge + 0.9, v)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], color=ROOF, mat=PAINT)
-    fine.tube([(0, ridge + 0.8, v), (0, ridge + 4.6, v)], 0.045, sides=5, color=(40, 38, 36), mat=PAINT)
-    fish = Polygon([(-0.9, 0.05), (-0.55, 0.25), (0.0, 0.32), (0.5, 0.18), (0.8, 0.42), (0.75, 0.0), (0.85, -0.35), (0.5, -0.1), (0.0, -0.25), (-0.5, -0.18)])
-    for r in ((0.8, 0, 0.6), (-0.8, 0, -0.6)):
-        sheet(fine, fish if r[0] > 0 else shapely.affinity.scale(fish, -1, 1, origin=(0, 0)), (0, ridge + 3.4, v), r, (0, 1, 0), 0.02, color=(44, 40, 38), mat=PAINT)
-    porch(b, fine)
+    crowns, lights = [], []
+    for ring in LEAVES:
+        g = Polygon(ring).buffer(0)
+        x0, y0, x1, y1 = g.bounds
+        p = rng.uniform((x0, y0), (x1, y1), (int(g.envelope.area * 46), 2))
+        p = p[shapely.contains_xy(g, p[:, 0], p[:, 1])]
+        crowns.append(shapely.unary_union([Point(q).buffer(r, quad_segs=1) for q, r in zip(p, rng.uniform(0.07, 0.15, len(p)))]))
+        lights += [shapely.affinity.rotate(shapely.affinity.scale(Point(q + (-0.02, 0.03)).buffer(r, quad_segs=1), 1.5, 0.6), a) for q, r, a in zip(p[::2], rng.uniform(0.045, 0.075, len(p)), rng.uniform(-40, 40, len(p)))]
+    tree = shapely.unary_union([Polygon(TRUNK).buffer(0), *crowns]).simplify(0.015)
+    knees = [Polygon([(x - 0.07, -1.8), (x + 0.07, -1.8), (x + 0.045, y), (x - 0.03, y + 0.04)]) for x, y in ((-0.62, -1.35), (-0.45, -1.1), (0.55, -1.1), (0.72, -1.05), (0.84, -1.35))]
+    lay(b, shapely.unary_union([tree, *knees]).buffer(0), 0.3, 0.16, color=(92, 74, 56), side=(44, 34, 26))
+    lay(fine, shapely.unary_union(lights).intersection(tree.buffer(-0.02)).simplify(0.01), 0.315, color=(182, 162, 126))
+    lay(fine, Polygon(TRUNK).buffer(0).buffer(-0.035), 0.315, color=(176, 154, 122))
+    beads = [Point(1.96 * np.cos(a), 1.96 * np.sin(a)).buffer(0.042, quad_segs=2) for a in np.linspace(0, 2 * np.pi, 89)[:-1]]
+    lay(fine, shapely.unary_union([g for g in beads if g.disjoint(tree)]), 0.2, color=(236, 222, 186))
+    for s, x, y0, y1 in (("BIG CYPRESS", 3.78, 10.8, 11.4), ("LODGE", 1.9, 10.3, 10.7)):
+        for g in word(s, "rye", 400, -x, x, y0, y1):
+            sheet(b, g, (0, 0, 0.32 - FRONT), RIGHT, (0, 1, 0), 0.08, 0.0, color=(212, 186, 146), side=(58, 44, 34), mat=PAINT)
 
 
-def signboards(b, fine, front):
-    """White River Fish House on the left, Wahlburgers Wild on the right."""
-    z = -front + 1.2
-    c = (-15.9, 6.0, z)
-    board = Polygon([(-2.6, -0.75), (-2.25, -0.95), (2.25, -0.95), (2.6, -0.75), (2.45, 0.0), (2.6, 0.75), (2.25, 0.95), (-2.25, 0.95), (-2.6, 0.75), (-2.45, 0.0)])
-    arch = Polygon([(-1.6, 0.9), *[(1.6 * np.cos(a), 0.9 + 1.35 * np.sin(a)) for a in np.linspace(np.pi, 0, 13)], (1.6, 0.9)])
+def signboards(b, fine):
+    """White River Fly Shop to the left of the porch, Wahlburgers Wild to the right."""
+    z = 1.2 - FRONT
     lit = dict(light=0.05, prog=WITH_POWER)
-    sheet(b, arch, c, (1, 0, 0), (0, 1, 0), 0.05, -0.1, color=(222, 226, 226), side=(60, 60, 56), mat=PAINT, **lit)
-    trout = Polygon([(-1.5, 1.2), (-0.9, 1.75), (0.0, 2.0), (0.8, 1.7), (1.35, 1.05), (1.75, 0.9), (1.5, 0.75), (1.0, 0.9), (0.3, 1.45), (-0.5, 1.45), (-1.1, 1.15)])
-    sheet(b, trout, c, (1, 0, 0), (0, 1, 0), 0.12, 0.0, color=(120, 104, 74), side=(70, 60, 44), mat=PAINT)
-    sheet(b, board, c, (1, 0, 0), (0, 1, 0), 0.14, 0.0, color=(28, 62, 48), side=(24, 40, 34), mat=PAINT)
-    sheet(b, board.buffer(-0.14), c, (1, 0, 0), (0, 1, 0), 0.16, color=(234, 234, 226), mat=PAINT, **lit)
-    for s, x0, x1 in (("White", -2.15, -0.1), ("River", 0.2, 2.15)):
-        for g in word(s, "roboto-slab", 800, x0, x1, -0.42, 0.5):
-            sheet(b, g, c, (1, 0, 0), (0, 1, 0), 0.19, color=(24, 54, 44), mat=PAINT)
-    for g in word("Fish House", "yellowtail", 400, -0.9, 1.5, -1.5, -1.0):
-        sheet(fine, g, c, (1, 0, 0), (0, 1, 0), 0.12, 0.02, color=(196, 150, 86), side=(90, 66, 40), mat=PAINT)
-    c = (17.2, 5.9, z)
-    green = dict(mat=PAINT, light=0.06, prog=WITH_POWER)
-    sheet(b, box(-2.45, -1.35, 2.45, 0.95), c, (1, 0, 0), (0, 1, 0), 0.12, -0.12, color=(24, 128, 60), side=(14, 70, 36), **green)
-    sheet(b, Point(-0.2, 1.35).buffer(1.0, quad_segs=8), c, (1, 0, 0), (0, 1, 0), 0.16, -0.12, color=(48, 178, 84), side=(14, 70, 36), **green)
-    for s, x0, x1, y0, y1 in (("wahlburgers", -2.1, 2.1, -0.35, 0.42), ("wild", -0.75, 0.75, -1.1, -0.5), ("w", -0.62, 0.22, 1.05, 1.62)):
-        for g in word(s, "barlow-condensed", 700, x0, x1, y0, y1):
-            sheet(b, g, c, (1, 0, 0), (0, 1, 0), 0.2, color=(240, 244, 238), mat=PAINT, light=0.22, prog=WITH_POWER)
+    c = (-16.6, 5.68, z)
+    lay = lambda m, g, f, back=None, **kw: sheet(m, g, c, RIGHT, (0, 1, 0), f, back, **{**dict(mat=PAINT), **kw})
+    board = Polygon([(-2.68, 0.0), (-2.42, -0.74), (2.42, -0.74), (2.68, 0.0), (2.42, 0.74), (-2.42, 0.74)])
+    arch = Polygon([(1.42 * np.cos(a), 0.7 + 1.14 * np.sin(a)) for a in np.linspace(np.pi, 0, 17)])
+    lay(b, arch.buffer(0.1), 0.02, -0.12, color=(44, 40, 36), side=(36, 34, 32))
+    lay(b, arch, 0.03, color=(228, 230, 226), **lit)
+    lay(b, board, 0.1, -0.1, color=(30, 34, 32), side=(24, 28, 26))
+    lay(b, board.buffer(-0.09), 0.12, color=(236, 238, 230), **lit)
+    lay(b, box(-2.25, -0.98, 2.25, -0.8), 0.08, -0.06, color=(222, 222, 212), side=(60, 60, 54))
+    trout = Polygon([(-1.32, 1.56), (-1.05, 1.76), (-0.6, 1.87), (-0.1, 1.95), (0.3, 1.93), (0.6, 1.72), (0.8, 1.38), (0.95, 0.72), (0.38, 0.7), (0.26, 0.96), (-0.1, 1.1), (-0.32, 1.02), (-0.36, 1.16), (-0.8, 1.32), (-1.25, 1.36), (-1.05, 1.47)])
+    lay(b, trout, 0.2, 0.03, color=(126, 118, 92), side=(70, 64, 50))
+    lay(fine, trout.intersection(Polygon([(-1.3, 1.3), (-0.9, 1.45), (-0.3, 1.36), (0.2, 1.12), (0.62, 0.7), (0.2, 0.6), (-0.6, 1.0)])), 0.21, color=(206, 200, 178))
+    rng = np.random.default_rng(3)
+    spots = [Point(p).buffer(0.028, quad_segs=1) for p in rng.uniform((-1.0, 1.2), (0.9, 1.95), (90, 2)) if trout.buffer(-0.06).contains(Point(p)) and p[1] > 1.5 - 0.35 * max(p[0], 0)]
+    lay(fine, shapely.unary_union(spots), 0.212, color=(58, 54, 44))
+    for s, x0, x1 in (("White", -2.22, -0.12), ("River", 0.14, 2.22)):
+        for g in word(s, "source-serif-4", 800, x0, x1, -0.5, 0.52):
+            lay(b, g, 0.15, color=(26, 66, 48))
+    for g in word("Fly Shop", "yellowtail", 400, -1.1, 1.15, -1.66, -0.92):
+        lay(fine, g, 0.12, 0.02, color=(212, 168, 88), side=(96, 70, 40))
+    c = (17.0, 6.05, z)
+    green = dict(prog=WITH_POWER)
+    lay(b, box(-2.72, -1.14, 2.72, 1.14), 0.12, -0.12, color=(16, 122, 58), side=(12, 40, 26), light=0.05, **green)
+    rim = box(-2.62, -1.04, 2.62, 1.04)
+    lay(fine, rim.difference(rim.buffer(-0.035)), 0.13, color=(120, 226, 120), light=0.09, **green)
+    lay(b, Point(0, 1.25).buffer(0.9, quad_segs=9), 0.18, -0.12, color=(84, 214, 92), side=(14, 60, 32), light=0.09, **green)
+    lay(b, Point(0, 1.25).buffer(0.74, quad_segs=9), 0.19, color=(30, 160, 72), light=0.06, **green)
+    for s, font, weight, x0, x1, y0, y1 in (("w", "kaushan-script", 400, -0.42, 0.42, 0.9, 1.62), ("wahlburgers", "inter", 600, -2.2, 2.2, -0.36, 0.5), ("wild", "inter", 600, -0.72, 0.72, -0.98, -0.42)):
+        for g in word(s, font, weight, x0, x1, y0, y1):
+            lay(b, g, 0.21, color=(242, 246, 238), light=0.2, **green)
 
 
 def porch(b, fine):
     """The porch over the drive: a lower gable on battered fieldstone piers, OUTDOOR WORLD in white letters."""
-    v0, v1, ridge, half, k = -103.0, -80.4, 9.35, 10.1, 0.5
-    top = lambda u: ridge - k * abs(u)
+    v0, v1, ridge, half = -103.0, -80.4, 9.35, 10.1
+    top = lambda u: ridge - K * abs(u)
     for s in (-1, 1):
         q = [(0, ridge, -v0), (s * half, top(half), -v0), (s * half, top(half), -v1), (0, ridge, -v1)]
-        w = half * np.hypot(1, k)
+        w = half * np.hypot(1, K)
         uv = [(0, 0), (0, w), (v1 - v0, w), (v1 - v0, 0)]
         quad(b, q if s > 0 else q[::-1], uv=uv if s > 0 else uv[::-1], color=ROOF, mat=CORRUGATED)
         quad(b, [(p[0], p[1] - 0.3, p[2]) for p in (q[::-1] if s > 0 else q)], color=(110, 82, 60), mat=WOOD, ao=0.55)
-        b.beam((0, ridge - 0.05, -v0), (s * half, top(half) - 0.05, -v0), 0.12, 0.4, color=(60, 48, 42), mat=PAINT)
+        b.beam((0, ridge - 0.05, -v0), (s * half, top(half) - 0.05, -v0), 0.12, 0.4, color=EDGE_, mat=WOOD)
         b.tube([(0, ridge - 0.65, -v0 - 0.35), (s * half, top(half) - 0.65, -v0 - 0.35)], 0.26, sides=8, color=LOG, mat=WOOD)
         b.beam((s * half, top(half) - 0.12, -v0), (s * half, top(half) - 0.12, -v1), 0.16, 0.26, color=(40, 62, 54), mat=PAINT)
         for u in (4.6, 9.2):
             b.tube([(s * u, top(u) - 0.55, -v0 + 0.5), (s * u, top(u) - 0.55, -v1)], 0.27, sides=8, color=LOG_END, mat=WOOD)
+        snow_guards(fine, s, v0 + 0.6, v1 - 0.4, 4.2, half - 0.4, top)
+        for v in np.arange(v0 + 2.0, v1 - 1.0, 3.55):  # rafter ends below the eaves
+            b.tube([(s * (half - 2.4), top(half - 2.4) - 0.52, -v), (s * (half + 0.1), top(half + 0.1) - 0.52, -v)], 0.2, sides=7, color=LOG_END, mat=WOOD)
         for v in (-100.2, -91.6, -83.0):  # piers taper upwards, a log post stands on each
-            p, r0, r1 = (s * 8.3, -v), 1.35, 0.85
+            p, r0, r1 = (s * 8.3, -v), 1.2, 0.82
             lo = [(p[0] + r0 * a, -2.4, p[1] + r0 * c) for a, c in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
-            hi = [(p[0] + r1 * a, 2.3, p[1] + r1 * c) for a, c in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
-            b.flat(lo + hi, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], color=(204, 192, 168), mat=STONE)
-            b.tube([(p[0], 2.2, p[1]), (p[0], top(8.3) - 0.4, p[1])], 0.36, sides=9, color=LOG, mat=WOOD)
+            hi = [(p[0] + r1 * a, 2.6, p[1] + r1 * c) for a, c in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+            b.flat(lo + hi, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], color=(210, 200, 178), mat=STONE)
+            b.tube([(p[0], 2.5, p[1]), (p[0], top(8.3) - 0.4, p[1])], 0.36, sides=9, color=LOG, mat=WOOD)
     b.tube([(0, ridge - 0.5, -v0 + 0.6), (0, ridge - 0.5, -v1)], 0.3, sides=8, color=LOG_END, mat=WOOD)
-    # cross logs and the letters, set back three metres under the gable
-    z = -v0 - 3.2
-    for h, w in ((4.75, 8.6), (6.2, 5.6)):
-        b.tube([(-w, h, z), (w, h, z)], 0.3, sides=8, color=LOG, mat=WOOD)
+    # dark boards close the gable three and a half metres back; the letters stand on their lower edge
+    v, low = -99.1, 3.42
+    panel = Polygon([(-8.4, low), (8.4, low), (8.4, top(8.4) - 0.3), (0, ridge - 0.3), (-8.4, top(8.4) - 0.3)])
+    for r in (1, -1):
+        sheet(b, panel, (0, 0, -v), (r, 0, 0), (0, 1, 0), 0.08, color=(92, 64, 50), mat=WOOD, ao=0.7)
+    b.beam((-8.4, low, -v), (8.4, low, -v), 0.3, 0.26, color=(132, 94, 70), mat=WOOD)
     lit = dict(color=(240, 238, 230), mat=PAINT, light=0.16, prog=WITH_POWER)
-    for s, x0, x1 in (("Outdoor", -6.5, 0.4), ("World", 1.3, 6.4)):
-        for g in word(s, "roboto-slab", 800, x0, x1, 4.75, 6.2):
-            sheet(b, g, (0, 0.15, z + 0.42), (1, 0, 0), (0, 1, 0), 0.2, 0.0, side=(120, 118, 112), **lit)
-    oval = shapely.affinity.scale(Point(0, 0).buffer(1, quad_segs=10), 1.75, 0.95)
-    sheet(b, oval, (0, 7.25, z + 0.4), (1, 0, 0), (0, 1, 0), 0.12, -0.1, color=(214, 146, 40), side=(60, 44, 30), mat=PAINT, light=0.05, prog=WITH_POWER)
-    for s, y0, y1 in (("Bass Pro", 0.02, 0.5), ("Shops", -0.62, -0.1)):
-        for g in word(s, "rokkitt", 800, -0.75 if s != "Shops" else -0.6, 1.25 if s != "Shops" else 0.9, y0, y1):
-            sheet(fine, g, (0, 7.25, z + 0.4), (1, 0, 0), (0, 1, 0), 0.15, color=(120, 30, 26), mat=PAINT)
+    for s, x0, x1 in (("Outdoor", -5.88, 0.6), ("World", 1.37, 5.97)):
+        for g in word(s, "vollkorn", 800, x0, x1, 3.5, 5.02):
+            sheet(b, g, (0, 0, 0.08 - v), RIGHT, (0, 1, 0), 0.24, 0.0, side=(120, 118, 112), **lit)
+    badge(b, fine, (0.2, 6.35, 0.08 - v), RIGHT, 3.36)
     # lamps under the porch roof
     for v in (-96.0, -88.0):
         for u in (-4.2, 4.2):
-            b.lathe([(0.0, 0.0), (0.2, 0.06), (0.24, 0.3), (0.12, 0.5), (0.0, 0.5)], (u, top(u) - 1.6, -v), sides=8, color=(255, 214, 150), mat=LAMP, light=6.0, prog=WITH_POWER)
+            b.lathe([(0.0, 0.0), (0.2, 0.06), (0.24, 0.3), (0.12, 0.5), (0.0, 0.5)], (u, top(u) - 1.6, -v), sides=8, color=(255, 214, 150), mat=LAMP, light=2.0, prog=WITH_POWER)
             fine.tube([(u, top(u) - 1.1, -v), (u, top(u) - 0.3, -v)], 0.02, sides=4, caps=False, color=(40, 36, 34), mat=PAINT)
+    # a fishing float turns in the wind on a little green box
+    m = (0, 0, 101.8)
+    b.box((0, 9.62, m[2]), (1.05, 0.9, 1.05), color=ROOF, mat=PAINT)
+    b.flat([(-0.6, 10.07, m[2] + 0.6), (0.6, 10.07, m[2] + 0.6), (0.6, 10.07, m[2] - 0.6), (-0.6, 10.07, m[2] - 0.6), (0, 10.3, m[2])], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], color=ROOF, mat=PAINT)
+    b.lathe([(0.0, 10.25), (0.12, 10.3), (0.3, 10.55), (0.33, 10.72)], m, sides=10, color=(238, 236, 228), mat=PAINT)
+    b.lathe([(0.33, 10.72), (0.3, 10.92), (0.12, 11.12), (0.0, 11.16)], m, sides=10, color=(196, 40, 34), mat=PAINT)
+    fine.tube([(0, 11.1, m[2]), (0, 12.9, m[2]), (0, 14.0, m[2])], [0.05, 0.04, 0.02], sides=5, color=(206, 206, 200), mat=PAINT)
+    fine.lathe([(0.0, 12.68), (0.13, 12.76), (0.13, 12.88), (0.0, 12.96)], m, sides=8, color=(210, 206, 196), mat=PAINT)
 
 
-def shade(b, fine, c, wide, deep, turn=0.0, eave=12.7, rise=0.65):
-    """A grey canopy with a short ridge on four posts. c: its middle in plan, wide along the terrace, deep across it."""
-    t = np.radians(turn)
-    at = lambda u, v, y: (c[0] + u * np.cos(t) - v * np.sin(t), y, -(c[1] + u * np.sin(t) + v * np.cos(t)))
-    w, d, r = wide / 2, deep / 2, max(wide - deep, 0.6) / 2
-    q = [at(-w, -d, eave), at(w, -d, eave), at(w, d, eave), at(-w, d, eave), at(-r, 0, eave + rise), at(r, 0, eave + rise)]
-    faces = [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4)]
-    b.flat(q, faces, color=(92, 90, 88), mat=PAINT)
-    b.flat(q, [f[::-1] for f in faces], color=(80, 78, 76), mat=PAINT, ao=0.6)
-    for u, v in ((-w + 0.2, -d + 0.2), (w - 0.2, -d + 0.2), (w - 0.2, d - 0.2), (-w + 0.2, d - 0.2)):
-        fine.beam(at(u, v, 10.4), at(u, v, eave + 0.05), 0.08, 0.08, color=(52, 50, 48), mat=PAINT)
-    for u in (-w / 2, w / 2):
-        fine.box(at(u, 0, 11.2), (1.5, 0.06, 0.9), yaw=-t, color=(70, 58, 48), mat=WOOD)
-        fine.box(at(u, 0, 10.8), (0.1, 0.75, 0.1), color=(50, 46, 44), mat=PAINT)
-        for v in (-0.85, 0.85):
-            fine.box(at(u, v, 10.88), (1.4, 0.06, 0.36), yaw=-t, color=(56, 50, 46), mat=PAINT)
-            fine.box(at(u, v, 10.66), (1.2, 0.4, 0.08), yaw=-t, color=(46, 42, 40), mat=PAINT)
-        fine.lathe([(0.0, eave - 0.32), (0.06, eave - 0.28), (0.07, eave - 0.2), (0.0, eave - 0.12)], at(u, 0, 0), sides=5, color=(255, 190, 112), mat=LAMP, light=0.9, prog=WITH_POWER)
+def chimney(b, fine):
+    """Fieldstone chimney on the right-hand slope with its iron cap, and a leaping fish over the gable."""
+    b.box((9.2, 14.6, 72.2), (2.7, 4.6, 2.4), color=FIELDSTONE, mat=STONE)
+    b.box((9.2, 17.0, 72.2), (3.0, 0.22, 2.7), color=(150, 140, 124), mat=STONE)
+    b.box((9.2, 17.55, 72.2), (2.3, 0.75, 2.0), color=(58, 50, 46), mat=METAL)
+    b.flat([(7.8, 17.95, 73.5), (10.6, 17.95, 73.5), (10.6, 17.95, 70.9), (7.8, 17.95, 70.9), (9.2, 18.7, 72.2)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], color=(52, 46, 44), mat=METAL)
+    v = 1.0 - FRONT
+    b.flat([(-0.6, RIDGE - 0.2, v + 0.6), (0.6, RIDGE - 0.2, v + 0.6), (0.6, RIDGE - 0.2, v - 0.6), (-0.6, RIDGE - 0.2, v - 0.6), (0, RIDGE + 0.9, v)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], color=ROOF, mat=PAINT)
+    fine.tube([(0, RIDGE + 0.8, v), (0, RIDGE + 4.6, v)], 0.045, sides=5, color=(40, 38, 36), mat=PAINT)
+    fish = Polygon([(-0.9, 0.05), (-0.55, 0.25), (0.0, 0.32), (0.5, 0.18), (0.8, 0.42), (0.75, 0.0), (0.85, -0.35), (0.5, -0.1), (0.0, -0.25), (-0.5, -0.18)])
+    for r in ((0.8, 0, 0.6), (-0.8, 0, -0.6)):
+        sheet(fine, fish if r[0] > 0 else shapely.affinity.scale(fish, -1, 1, origin=(0, 0)), (0, RIDGE + 3.4, v), r, (0, 1, 0), 0.02, color=(44, 40, 38), mat=PAINT)
 
 
-def bulbs(fine, p, q, sag, step=1.0):
-    """A string of warm bulbs from p to q, both (u, v, height)."""
-    p, q = np.asarray(p, float), np.asarray(q, float)
-    n = max(int(np.linalg.norm(q - p) / step), 2)
-    k = np.linspace(0, 1, n + 1)
-    line = p + (q - p) * k[:, None]
-    line[:, 2] -= sag * 4 * k * (1 - k)
-    pts = [up(x[:2], x[2]) for x in line]
-    for a, c in zip(pts, pts[1:]):
-        fine.beam(a, c, 0.025, 0.025, color=(36, 34, 32), mat=PAINT)
-    for x in pts[1:-1]:
-        fine.lathe([(0.0, x[1] - 0.17), (0.055, x[1] - 0.1), (0.0, x[1] - 0.02)], (x[0], 0, x[2]), sides=5, color=(255, 196, 120), mat=LAMP, light=1.6, prog=WITH_POWER)
-
-
-def terrace(b, fine):
-    """The corner towards the river is an outdoor restaurant, three floors up: grey canopies, strings of bulbs from a tall
-    pole, a barrel under an iron ring, small conifers in tubs. Below it a red canopy marks its door, beside upright kayaks.
-
-    Placed after a drone photograph of February 2026, the light after one looking down from the deck in August 2024.
-    """
-    for c in ((-59.9, -76.1), (-52.6, -76.1), (-45.7, -76.1)):
-        shade(b, fine, c, 6.0, 4.1)
-    for c in ((-56.4, -71.5), (-49.5, -71.5)):
-        shade(b, fine, c, 4.4, 4.0)
-    shade(b, fine, (-62.4, -69.6), 6.2, 3.8, turn=42.0, eave=12.85)
-    for v in (-57.6, -49.8):
-        shade(b, fine, (-74.0, v), 5.0, 4.2, turn=90.0)
-    # the floodlight pole on the corner and the strings that hang from it to the frame and back
-    pole = (-77.7, -77.8)
-    b.tube([up(pole, 10.4), up(pole, 17.8)], [0.13, 0.09], sides=6, color=(40, 42, 42), mat=PAINT)
-    for h in (17.4, 16.5, 15.6):
-        for k in (-1, 1):
-            fine.box(up((pole[0] + 0.35 * k, pole[1] + 0.1 * k), h), (0.42, 0.34, 0.3), color=(48, 50, 50), mat=PAINT)
-    b.lathe([(0.0, 17.75), (0.2, 17.85), (0.24, 18.05), (0.0, 18.3)], up(pole, 0), sides=6, color=(255, 122, 58), mat=LAMP, light=0.7, prog=WITH_POWER)
-    for p, q, sag in (((*pole, 17.0), (-63.6, -68.5, 13.3), 0.9), ((-63.6, -68.5, 13.3), (-54.4, -73.9, 14.4), 0.35), ((-54.4, -73.9, 14.4), (-50.2, -68.5, 13.3), 0.2),
-                      ((*pole, 17.0), (-68.5, -58.0, 13.3), 0.9), ((-63.4, -68.3, 13.25), (-43.2, -68.3, 13.25), 0.0)):
-        bulbs(fine, p, q, sag)
-    fine.beam(up((-54.4, -73.9), 10.4), up((-54.4, -73.9), 14.5), 0.09, 0.09, color=(48, 46, 44), mat=PAINT)
-    # the barrel, its iron ring, the conifers, and pools of blue light on the floor
-    b.lathe([(0.62, 10.45), (0.62, 11.7), (0.0, 11.7)], up((-57.0, -69.0), 0), sides=8, color=(120, 92, 74), mat=BRICK)
-    b.lathe([(0.55, 11.7), (0.7, 12.2), (0.72, 12.6), (0.56, 13.2), (0.0, 13.2)], up((-57.0, -69.0), 0), sides=10, color=(104, 76, 54), mat=WOOD)
-    ring = [up((-57.0 + 1.15 * np.cos(a), -69.0 + 1.15 * np.sin(a)), 14.4) for a in np.linspace(0, 2 * np.pi, 13)]
-    for x, y in zip(ring, ring[1:]):
-        fine.beam(x, y, 0.05, 0.16, color=(44, 42, 40), mat=PAINT)
-    for x in ring[:-1:4]:
-        fine.beam((x[0], 10.4, x[2]), x, 0.06, 0.06, color=(44, 42, 40), mat=PAINT)
-    for c, h in (((-64.0, -76.4), 2.7), ((-56.2, -76.6), 2.3), ((-49.2, -76.6), 2.4), ((-75.6, -66.0), 3.6), ((-70.5, -76.6), 1.5)):
-        b.lathe([(0.45, 10.45), (0.52, 11.0), (0.0, 11.0)], up(c, 0), sides=8, color=(74, 64, 56), mat=WOOD)
-        b.lathe([(0.0, 10.95), (0.78, 11.2), (0.62, 11.2 + 0.4 * (h - 0.5)), (0.3, 10.9 + 0.75 * h), (0.0, 10.95 + h)], up(c, 0), sides=8, color=(52, 72, 52), mat=PLANTING)
-    for c, r in (((-60.0, -73.0), 1.9), ((-52.9, -73.4), 2.2), ((-67.2, -75.4), 1.8)):
-        a = np.linspace(0, 2 * np.pi, 13)[:-1]
-        rim = [up((c[0] + r * np.cos(k), c[1] + r * np.sin(k)), 10.475) for k in a]
-        fine.add([up(c, 10.475), *rim], [(0, 1, 0)] * 13, [(0, k + 1, (k + 1) % 12 + 1) for k in range(12)], color=DECKING, mat=MIRROR, uv=washed(1.0, 0.42, *([0.02] * 12)))
-    # the red canopy over the walk to the lift, and kayaks stood up in a cone
-    e, d = np.array([-26.8, -90.1]), np.array([-2.4, 5.8]) / np.hypot(2.4, 5.8)
-    o = np.array([-d[1], d[0]])
-    at = lambda s, a, y: up(e + d * a - o * s, y)
-    red, back = dict(color=(150, 44, 58), mat=PAINT), dict(color=(110, 34, 44), mat=PAINT, ao=0.6)
-    for a0, a1 in ((0.0, 6.4),):
-        q = [at(-1.75, a0, 1.6), at(1.75, a0, 1.6), at(1.75, a1, 1.6), at(-1.75, a1, 1.6), at(0, a0, 3.1), at(0, a1, 3.1), at(-1.75, a0, 1.25), at(1.75, a0, 1.25), at(1.75, a1, 1.25), at(-1.75, a1, 1.25)]
-        faces = [(1, 2, 5, 4), (3, 0, 4, 5), (0, 1, 4), (6, 7, 1, 0), (7, 8, 2, 1), (9, 6, 0, 3)]
-        b.flat(q, faces, **red)
-        b.flat(q, [f[::-1] for f in faces], **back)
-    for s in (-1.65, 1.65):
-        for a in (0.1, 6.2):
-            fine.beam(at(s, a, -1.3), at(s, a, 1.4), 0.07, 0.07, color=(44, 42, 40), mat=PAINT)
-    for g in word("MISSISSIPPI", "alegreya", 800, -1.0, 1.0, 1.78, 2.02) + word("TERRACE", "alegreya", 800, -0.7, 0.7, 1.45, 1.66):
-        sheet(fine, g, at(0, -0.02, 0.0), (o[0] * -1, 0, o[1]), (0, 1, 0), 0.02, color=(236, 230, 224), mat=PAINT)
-    for k, c in enumerate(((232, 164, 34), (196, 44, 34), (38, 84, 150), (226, 120, 30), (60, 66, 72), (214, 178, 44))):
-        a = k * np.pi / 3 + 0.3
-        foot, top = np.array([np.cos(a), np.sin(a)]) * 1.15 + (-20.1, -96.5), np.array([np.cos(a), np.sin(a)]) * 0.28 + (-20.1, -96.5)
-        pts = [up(foot + (top - foot) * t, -1.0 + 4.0 * t) for t in (0.0, 0.12, 0.35, 0.65, 0.88, 1.0)]
-        b.tube(pts, [0.03, 0.2, 0.36, 0.36, 0.2, 0.03], sides=6, color=c, mat=PAINT)
-    flag_at = (-25.6, -84.4)
-    b.tube([up(flag_at, -1.5), up(flag_at, 8.2)], 0.08, sides=6, color=(196, 198, 198), mat=METAL)
-    flag(b, flag_at, 8.0, w=2.4, h=1.5, heading=1.2)
-    # red letters of the boat dealer on a low kerb along the bend of the drive, read from the drive
-    curve = lambda t: np.array([-29.9 + 1.9 * t + 1.5 * np.sin(np.pi * t) * -1, -122.6 + 19.4 * t])
-    row = "TRACKER BOAT CENTER"
-    n = len(row)
-    for i, ch in enumerate(row):
-        if ch == " ":
-            continue
-        p, q = curve((i + 0.08) / n), curve((i + 0.92) / n)
-        d = (q - p) / np.linalg.norm(q - p)
-        for g in word(ch, "archivo-black", 400, 0, float(np.linalg.norm(q - p)), 0, 1.45):
-            sheet(b, g, (p[0], -0.75, -p[1]), (d[0], 0, -d[1]), (0, 1, 0), 0.25, 0.0, color=(176, 34, 30), side=(110, 26, 24), mat=PAINT, light=0.10, prog=WITH_POWER)
-    for i in range(10):
-        p, q = curve(i / 10), curve((i + 1) / 10)
-        b.beam((p[0], -0.95, -p[1]), (q[0], -0.95, -q[1]), 0.5, 0.45, color=(150, 146, 138), mat=CONCRETE)
+def draw(b, fine):
+    roofs(b, fine)
+    front(b, fine)
+    medallion(b, fine)
+    signboards(b, fine)
+    porch(b, fine)
+    chimney(b, fine)
 
 
 def build():
-    b, fine = MeshBuilder("pyramid-foot"), MeshBuilder("pyramid-foot-fine")
+    b, fine = MeshBuilder("lodge"), MeshBuilder("lodge-fine")
     b.ground = fine.ground = -1.0
-    frames(b, fine)
-    blocks(b, fine)
-    ledges(b, fine)
-    yards(b, fine)
-    lodge(b, fine)
-    terrace(b, fine)
+    draw(b, fine)
     return b, fine

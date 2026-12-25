@@ -1,4 +1,5 @@
 /** Scenarios and levers: evenings to put on, and the single switches behind them. */
+import type { Moment } from '../city/calendar'
 import type { WeatherKind, Levers } from '../city/levers'
 import type { Basis } from '../city/types'
 import { SCENARIOS, type Scenario, type ScenarioKind } from '../city/scenarios'
@@ -37,6 +38,8 @@ export class Scenarios implements Panel {
   readonly root: HTMLElement
   /** After a scenario was opened, for the sheet to make room. */
   onOpen: () => void = () => {}
+  /** To one of the moments a scenario tells of. */
+  onMoment: (m: Moment) => void = () => {}
   private cards = new Map<string, { root: HTMLElement; button: HTMLButtonElement; more: HTMLElement }>()
   private gauge: Gauge
   private weather
@@ -61,6 +64,7 @@ export class Scenarios implements Panel {
     }
     this.gauge = new Gauge(host)
     this.weather = radios('Weather', WEATHER, (v) => session.setLever('weather', v))
+    this.weather.root.classList.add('close')
     this.event = radios('Tonight\u2019s event', EVENTS, (v) => session.setLever('event', v))
     this.i40 = toggle('Hernando de Soto Bridge', 'Open', 'Closed', (on) => session.setLever('i40', on), 'I-40')
     this.i55 = toggle('Memphis-Arkansas Bridge', 'Open', 'Closed', (on) => session.setLever('i55', on), 'I-55')
@@ -129,7 +133,7 @@ export class Scenarios implements Panel {
     const more = h(
       'div',
       { class: 'scenario-more', hidden: true },
-      moments.length ? timetable(moments.map((m) => ({ when: `${dayText(m.ms)}, ${timeText(m.ms, true)}`, label: m.label, run: () => session.goTo(m.ms) }))) : null,
+      moments.length ? timetable(moments.map((m) => ({ when: `${dayText(m.ms)}, ${timeText(m.ms, true)}`, label: m.label, run: () => this.onMoment(m) }))) : null,
       s.sources.length
         ? h('p', { class: 'sources' }, 'Sources: ', ...s.sources.flatMap((q, i) => [i ? ', ' : null, h('a', { href: q.url, target: '_blank', rel: 'noopener' }, q.name)]))
         : null,

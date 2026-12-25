@@ -1,10 +1,10 @@
 """Merges lidar ground, the surveyed river bed and coarser elevation into the rasters the terrain is cut from.
 
-    python pipeline/ground.py [r0] [r1] [r2]
+    python pipeline/ground.py [r0] [r1] [r2] [sites]
 
 Input:  lidar/r0_terrain_bed_100.tif, lidar/r0_dtm_050.tif + r0_flags_050.tif, lidar/r1_dtm_2m.tif, lidar/r2_dtm_30m.tif,
-        river/bed.tif, overture/water.parquet
-Output: ground/r0_1m.tif, ground/r1_4m.tif, ground/r2_30m.tif under MAD_RAW, NAVD88 metres.
+        river/bed.tif, overture/water.parquet, colossus/site_ground_100.tif (pipeline/models/colossus/heights.py)
+Output: ground/r0_1m.tif, ground/r1_4m.tif, ground/r2_30m.tif, ground/site_{one,two}_1m.tif under MAD_RAW, NAVD88 metres.
 
 Lidar stops at the water surface. Below it the bed comes from the Corps of Engineers' soundings, so that the
 banks, bars and wing dikes appear and vanish at the right stage. Still waters without soundings are lowered a
@@ -24,6 +24,9 @@ from rasterio.windows import Window, from_bounds
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from common import GAUGE_ZERO, LOCAL_CRS, RAW
+from ground_detail.shape import reshape
+from models.riverfront.ground_plan import settle
+from roads.earthworks import renew
 
 STILL_DEPTH = 1.2
 # Banks above this height, metres NAVD88, were never part of the river bed's survey: a bed below them is a mistake.
@@ -112,9 +115,44 @@ def r0():
     wet = read("lidar/r0_flags_050.tif", b, shape, how=Resampling.nearest).astype(np.uint8) & 1 == 1
     wet &= np.abs(z - read("lidar/r0_dtm_050.tif", b, shape)) < 0.05
     z -= np.minimum(distance_transform_edt(wet).astype(np.float32) * res * 0.12, STILL_DEPTH)
+    renew(z, b[0], b[3], res, GAUGE_ZERO)  # streets below railways, and what was rebuilt since the lidar was flown
+    z = reshape(z, b[0] + np.arange(shape[1]) + 0.5, b[3] - np.arange(shape[0]) - 0.5)  # and the river parks
+    z = settle(z, b[0] + np.arange(shape[1]) + 0.5, b[3] - np.arange(shape[0]) - 0.5)  # and what the new museum dug away
     d = create("r0_1m.tif", b, shape, res)
+    d.update_tags(parks="reshaped")
     d.write(z.astype(np.float32), 1)
     finish(d, "r0_1m.tif")
+
+
+def graded(z, b, res, ease=40.0):
+    """Lays the pads and basins of the Colossus sites, built since the lidar was flown, over the ground. Their windows fade out at the edge."""
+    f = RAW / "colossus/site_ground_100.tif"
+    if not f.exists():
+        return
+    with rasterio.open(f) as d:
+        w, s, e, n = d.bounds
+    if b[0] >= e or b[2] <= w or b[1] >= n or b[3] <= s:
+        return
+    a = read("colossus/site_ground_100.tif", b, z.shape)
+    has = np.isfinite(a)
+    if has.any():
+        k = np.clip(distance_transform_edt(np.pad(has, 1))[1:-1, 1:-1] * res / ease, 0, 1)
+        z += np.where(has, (np.nan_to_num(a) - z) * k, 0).astype(z.dtype)
+
+
+# The two campuses of Colossus: west, south, east, north
+SITES = {"one": (-9340, -9980, -8330, -8540), "two": (1200, -18660, 2860, -15880)}
+
+
+def sites():
+    """The same ground at 1 m. At its edge it is the coarser ground around it."""
+    for name, b in SITES.items():
+        shape = (b[3] - b[1], b[2] - b[0])
+        z = read("ground/r1_4m.tif", b, shape, how=Resampling.bilinear)
+        graded(z, b, 1.0)
+        d = create(f"site_{name}_1m.tif", b, shape, 1.0)
+        d.write(z.astype(np.float32), 1)
+        finish(d, f"site_{name}_1m.tif")
 
 
 def r1():
@@ -168,11 +206,13 @@ def carve(name, whole, res, ground, reach, block=2048, pad=96):
                 z = np.where(edge, gaussian_filter(np.nan_to_num(z, nan=GAUGE_ZERO), 0.8), z)
             if wet_still.any():
                 z = sink(z, wet_still, np.full(shape, np.nan, np.float32), res, reach)
+            renew(z, b[0], b[3], res, GAUGE_ZERO)
+            graded(z, b, res)
             out.write(z[pad:-pad, pad:-pad].astype(np.float32), 1, window=Window(x0, y0, w, h))
     finish(out, name)
 
 
 if __name__ == "__main__":
-    want = sys.argv[1:] or ["r0", "r1", "r2"]
+    want = sys.argv[1:] or ["r0", "r1", "r2", "sites"]
     for w in want:
-        {"r0": r0, "r1": r1, "r2": r2}[w]()
+        {"r0": r0, "r1": r1, "r2": r2, "sites": sites}[w]()

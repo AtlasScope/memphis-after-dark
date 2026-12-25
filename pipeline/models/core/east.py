@@ -43,9 +43,9 @@ def commonwealth(p):
         OGEE.press(b, f, C, floor[7] - 0.86, -deep + 0.06, 1.12)
         TIP.press(d, f, [(x + y) / 2 for x, y in zip(C, C[1:]) if y - x > 2], base + 1.35, 0.0)
         # Strings below the second, third and eighth floors; the one in the middle carries the canopies.
-        f.run([(0, 0), (0.1, 0.04), (0.1, 0.16), (0.02, 0.22), (0.02, 0.7), (0.2, 0.84), (0.2, 0.98), (0, 1.08)], base - 0.98, caps=False, **glaze)
-        f.run([(0, 0), (0.12, 0.05), (0.12, 0.17), (0, 0.24)], floor[1] + 0.02, caps=False, **glaze)
-        f.run([(0, 0), (0.12, 0.05), (0.12, 0.17), (0, 0.24)], floor[6] - 0.02, caps=False, **glaze)
+        f.run([(0, 0), (0.1, 0.04), (0.1, 0.16), (0.02, 0.22), (0.02, 0.7), (0.2, 0.84), (0.2, 0.98), (0, 1.08)], base - 0.98, caps=(f is S, f is E), **glaze)
+        f.run([(0, 0), (0.12, 0.05), (0.12, 0.17), (0, 0.24)], floor[1] + 0.02, caps=(f is S, f is E), **glaze)
+        f.run([(0, 0), (0.12, 0.05), (0.12, 0.17), (0, 0.24)], floor[6] - 0.02, caps=(f is S, f is E), **glaze)
         # Parapet: slim ribs run up from every pier, cusped panels between them, a crest of small leaves.
         ribs = [x for a, c in zip(C, C[1:]) for x in ((a + c) / 2 - 0.36, (a + c) / 2, (a + c) / 2 + 0.36) if c - a > 2] + [0.4, L - 0.4]
         f.studs(ribs, 0.14, floor[7] - 0.6, top + 0.05, 0.14, 0.0, "flrt", True, **glaze)
@@ -61,7 +61,7 @@ def commonwealth(p):
         f.blocks([(0, L, 4.35, base - 0.95)], 0.0, -0.45, faces="fb", **granite)
         for i, (q, r) in enumerate(shops):
             mid = f is S and i == 4
-            f.shop(q, r, 4.35, 0.42, 0.35, 0.75, 3, ((q + r) / 2, 1.9) if mid or i % 3 == 1 else None, (28, 28, 30), granite, granite, use=SHOP, level=0.03)
+            f.shop(q, r, 4.35, 0.42, 0.35, 0.75, 3, ((q + r) / 2, 1.9) if mid or i % 3 == 1 else None, (28, 28, 30), granite, granite, use=SHOP, level=0.03, number="240" if mid else None)
     m = S.L / 2
     S.blocks([(m - 3.0, m + 3.0, 4.0, 4.4)], 1.7, 0.0, faces="flrtb", **paint(34, 34, 36))
     S.text("THE COMMONWEALTH", m, 4.1, 0.24, 1.72, "josefin-sans", weight=700, spacing=0.12, color=(236, 232, 222), light=0.35, prog=WITH_POWER, depth=0.03)
@@ -74,7 +74,7 @@ def commonwealth(p):
     board = shapely.box(q, 28.0, r, 32.5)
     painted(W, [(board, matte(206, 200, 188)), (board.buffer(-0.16, join_style="mitre"), matte(54, 50, 50))])
     for words, y in (("HICKMAN", 30.55), ("BUILDING", 28.55)):
-        W.text(words, (q + r) / 2, y, 1.34, 0.02, "archivo-black", wide=8.0, color=(214, 208, 196), mat=MATTE, depth=0.0)
+        W.text(words, (q + r) / 2, y, 1.34, 0.02, "archivo-black", wide=8.0, color=from_photo(214, 208, 196), mat=MATTE, depth=0.0)
     N.wall(0, N.L, N.lowest(0, N.L) - 1, 5.0, **red)
     N.win(0, 1.7, 5.0, top, 7, 1, dict(w=0.9, h=1.7, mull=(0, 0.85), bar=0.045, recess=0.16, frame=(222, 218, 208), use=FLATS, blinds=0.5), **red)
     N.win(1.7, N.L, 5.0, floor[7], 7, 15, sashes, **red).wall(1.7, N.L, floor[7], top, **red)
@@ -185,7 +185,7 @@ def ymca(p):
     E = F[3]
     board = shapely.box(4.2, 23.2, E.L - 0.8, 27.6)
     E.sheet(board, 0.015, **matte(62, 58, 58))
-    E.text("YMCA", 4.2 + (E.L - 5.0) / 2, 24.05, 2.7, 0.03, "archivo-black", wide=7.6, color=(216, 212, 202), mat=MATTE, depth=0.0)
+    E.text("YMCA", 4.2 + (E.L - 5.0) / 2, 24.05, 2.7, 0.03, "archivo-black", wide=7.6, color=from_photo(216, 212, 202), mat=MATTE, depth=0.0)
     ladder(E, 2.3, 2.6, 8.4, 25.2, 3.36)
     roof(b, ring, 28.0, top, 0.35, (222, 221, 216), side, terra)
     house(b, rect(-2.5, 2.4, 4.6, 12.6), 28.0, 31.0, side, (206, 204, 198), 0.3)
@@ -264,7 +264,7 @@ def thomas_bldg(p):
             if i in (0, 1):
                 f.pane(q, r, g, band, -1.2, (6, 1), bar=0.07, frame=(30, 30, 32), glass=(16, 17, 18), use=OFFICE, level=0.0, blinds=0.0, color=(30, 30, 32))
             else:
-                f.wall(q, r, g - 1, band, -0.9, color=(150, 136, 122), mat=CORRUGATED)
+                f.wall(q, r, g - 1, band, -0.9, color=from_photo(150, 136, 122), mat=CORRUGATED)
         f.blocks([(corner, L - corner, g - 1, g + 0.02)], 0.0, -1.5, faces="t", **stone(120, 116, 110))
     roof(b, rect(u0 - 0.28, v0 - 0.28, u1 + 0.28, v1 + 0.28), 27.0, top, 0.45, (72, 76, 82), cast, pale)
     tar = matte(104, 108, 112)
@@ -363,9 +363,9 @@ def omp_gar(p):
 
 
 # Ornaments -----------------------------------------------------------------------------------------------------------
-GLAZE = dict(color=(232, 228, 219), mat=STONE)
-SHADE = dict(color=(176, 170, 158), mat=STONE)
-EARTH = dict(color=(186, 168, 144), mat=STONE)
+GLAZE = dict(color=from_photo(232, 228, 219), mat=STONE)
+SHADE = dict(color=from_photo(176, 170, 158), mat=STONE)
+EARTH = dict(color=from_photo(186, 168, 144), mat=STONE)
 
 
 def _ribbon(b, line, wide, z0, z1, **look):
@@ -468,7 +468,7 @@ def _lion(b):
     b.lathe([(0.0, 0.0), (0.2, 0.08), (0.36, 0.3), (0.42, 0.62), (0.4, 0.75), (0.0, 0.78)], sides=8, center=(0, 0, 0.12), **EARTH)
     b.box((0, 0.24, 0.4), (0.24, 0.22, 0.2), **EARTH)
     for x in (-0.14, 0.14):
-        b.box((x, 0.5, 0.42), (0.1, 0.07, 0.06), color=(92, 80, 66), mat=STONE)
+        b.box((x, 0.5, 0.42), (0.1, 0.07, 0.06), color=from_photo(92, 80, 66), mat=STONE)
     b.box((0, 0.8, 0.26), (0.86, 0.12, 0.52), **EARTH)
 
 
@@ -476,7 +476,7 @@ def _plaque(b):
     """Ornament between the windows of the end bays: an oval between scrolls."""
     rosette(b, 0.24, 6, 0.06, (204, 188, 162))
     for s in (-1, 1):
-        b.flat([(s * 0.26, -0.24, 0.03), (s * 0.5, -0.1, 0.05), (s * 0.5, 0.16, 0.05), (s * 0.28, 0.26, 0.03)][::s], [(0, 1, 2, 3)], color=(198, 180, 154), mat=STONE)
+        b.flat([(s * 0.26, -0.24, 0.03), (s * 0.5, -0.1, 0.05), (s * 0.5, 0.16, 0.05), (s * 0.28, 0.26, 0.03)][::s], [(0, 1, 2, 3)], color=from_photo(198, 180, 154), mat=STONE)
 
 
 CANOPY, OGEE, SPANDREL, TIP, LEAF, SCROLL, BRACKET, LION, PLAQUE = (Stamp(f) for f in (_canopy, _ogee_hood, _spandrel, _tip, _leaf, _scroll, _bracket, _lion, _plaque))

@@ -56,9 +56,10 @@ MODELS = {
     "drift": guests.drift,
     "driftlet": guests.drift,
     "driftmat": guests.drift,
+    "flag": guests.flag,
 }
 # Models whose middle or far level would be the same mesh again.
-SAME = {"jon": (0, 0, 0), "party": (0, 0, 2), "cover_mud": (0, 0, 2), "cover_harbor": (0, 0, 2), "fingers": (0, 0, 2), "searchlight": (0, 1, 1), "wheel": (0, 1, 2), "crane": (0, 1, 2), "drift": (0, 1, 1), "driftlet": (0, 1, 1), "driftmat": (0, 1, 1)}
+SAME = {"jon": (0, 0, 0), "party": (0, 0, 2), "cover_mud": (0, 0, 2), "cover_harbor": (0, 0, 2), "fingers": (0, 0, 2), "searchlight": (0, 1, 1), "wheel": (0, 1, 2), "crane": (0, 1, 2), "drift": (0, 1, 1), "driftlet": (0, 1, 1), "driftmat": (0, 1, 1), "flag": (0, 1, 1)}
 
 
 def tidy(value):

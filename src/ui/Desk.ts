@@ -37,6 +37,8 @@ export const sign = (basis: Basis): HTMLElement => {
 interface Strip {
   root: HTMLElement
   figure: HTMLElement
+  /** What is counted, and the rest of the unit: "vehicles " and "an hour". Low screens have room for the rest only. */
+  thing: HTMLElement
   unit: HTMLElement
   mark: HTMLElement
   solo: HTMLButtonElement
@@ -153,6 +155,7 @@ export class Desk implements Panel {
   private strip(id: ChannelId): Strip {
     const { city } = this.host.session
     const figure = h('b')
+    const thing = h('i')
     const unit = h('span')
     const mark = h('span', { class: 'mark' })
     const solo = h('button', { class: 'square solo', 'aria-pressed': 'false', onclick: () => this.alone(id) }, 'S')
@@ -177,12 +180,12 @@ export class Desk implements Panel {
     const root = h(
       'div',
       { class: 'strip', role: 'group' },
-      h('button', { class: 'strip-value', tabindex: -1, 'aria-hidden': 'true', onclick: () => this.pick(id) }, figure, unit, mark),
+      h('button', { class: 'strip-value', tabindex: -1, 'aria-hidden': 'true', onclick: () => this.pick(id) }, figure, h('span', { class: 'unit' }, thing, unit), mark),
       h('div', { class: 'strip-keys' }, solo, mute),
       h('div', { class: 'strip-fader' }, fader.root, meter),
       name,
     )
-    return { root, figure, unit, mark, solo, mute, fader, meter, name, level: 0, basis: null }
+    return { root, figure, thing, unit, mark, solo, mute, fader, meter, name, level: 0, basis: null }
   }
 
   /** Only this channel, with its readings; pressed again, the full mix. */
@@ -249,7 +252,9 @@ export class Desk implements Panel {
       const first = session.readings(id)[0]
       const v = first ? splitValue(first.value) : { figure: '\u2013', unit: 'no signal' }
       setText(s.figure, v.figure)
-      setText(s.unit, v.unit)
+      const [, thing = '', unit = v.unit] = /^(\S+ )(an? \S+)$/u.exec(v.unit) ?? []
+      setText(s.thing, thing)
+      setText(s.unit, unit)
       s.figure.classList.toggle('long', v.figure.length > 5)
       const basis = first?.basis ?? null
       if (basis !== s.basis) {
@@ -281,18 +286,17 @@ export class Desk implements Panel {
     fill(this.aux.last, last, sign(first.basis))
   }
 
-  /** Name, color and closing words of what is picked. */
-  private get heading(): { name: string; color: string; note: string; closing: string } | null {
+  /** Name and color of what is picked, and what it plays or how to read it. */
+  private get heading(): { name: string; color: string; closing?: string; part?: { instrument: string; plays: string } } | null {
     const { picked } = this
     if (picked === 'sky')
       return {
         name: 'Sky',
         color: SKY,
-        note: 'above the glow',
         closing: 'Every satellite stands where its orbit puts it. Few are bright enough for the eye; made visible, they shine like the brightest stars.',
       }
     const channel = this.host.session.city.channels.get(picked)
-    return channel ? { name: channel.name, color: channel.color, note: PARTS[picked].instrument, closing: PARTS[picked].plays } : null
+    return channel ? { name: channel.name, color: channel.color, part: PARTS[picked] } : null
   }
 
   private read(): void {
@@ -309,7 +313,7 @@ export class Desk implements Panel {
       this.detail.style.setProperty('--c', heading.color)
       fill(
         this.detail,
-        h('h3', {}, heading.name, h('span', { class: 'quiet' }, heading.note)),
+        h('h3', {}, heading.name),
         h(
           'dl',
           {},
@@ -322,8 +326,9 @@ export class Desk implements Panel {
               h('dd', { class: 'why' }, r.note ? `${BASIS[r.basis].word}. ${house(r.note)}` : `${BASIS[r.basis].word}.`),
             ),
           ),
+          heading.part ? h('div', {}, h('dt', {}, 'Instrument'), h('dd', {}, heading.part.instrument), h('dd', { class: 'why' }, heading.part.plays)) : null,
         ),
-        h('p', { class: 'quiet' }, heading.closing),
+        heading.closing ? h('p', { class: 'quiet' }, heading.closing) : null,
       )
     } else {
       const values = this.detail.querySelectorAll('.value')

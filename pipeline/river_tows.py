@@ -134,20 +134,34 @@ def compose(v, way, pace, stage, roam, closed):
         craft["model"] = "line_a" if boat > 56 else "line_b" if boat > 46 else "line_c" if boat > 37 else "push_d" if boat > 25 else "tug_e"
         craft["kind"] = "towboat" if boat > 25 else "harbour"
         length = boat
-        if tow:
+        if tow and not v.get("light"):
             craft["tow"] = tow
     model = MODELS[craft["model"]]
     most = {"cruiser": 1.8, "line_a": 1.21}.get(craft["model"], 1.12)
     scale = min(most, max(0.85, length / model["length"])) if length else 1.0
     craft["scale"] = round(scale, 3)
     craft["draft"] = v["draft"] if 0.5 < v["draft"] < 6 else 0
-    reach, half = model["antenna"] * scale, model["width"] * scale / 2
-    astern = (model["length"] - model["antenna"]) * scale
-    tow = craft.get("tow")
-    craft["alone"] = (reach, astern, half)
-    if tow:
-        size = {"hopper": HOPPER, "tank": TANK, "deck": DECK}[tow["barge"]]
-        reach += tow["rows"] * (size[0] + 0.5)
-        half = max(half, tow["abreast"] * (size[1] + 0.15) / 2)
-    craft["reach"] = (reach, astern, half)
+    craft["reach"] = outline_of(craft)
     return craft
+
+
+def outline_of(craft):
+    """How far boat and barges reach ahead of the antenna, astern of it and to either side, metres."""
+    model, scale, tow = MODELS[craft["model"]], craft["scale"], craft.get("tow")
+    ahead, astern, half = model["antenna"] * scale, (model["length"] - model["antenna"]) * scale, model["width"] * scale / 2
+    if not tow:
+        return ahead, astern, half
+    size = {"hopper": HOPPER, "tank": TANK, "deck": DECK}[tow["barge"]]
+    return ahead + tow["rows"] * (size[0] + 0.5), astern, max(half, tow["abreast"] * (size[1] + 0.15) / 2)
+
+
+def smaller(craft):
+    """The next smaller tow, for barges that nobody sent; at the end the boat runs alone."""
+    tow = craft["tow"]
+    tow["basis"] = "rule"
+    if tow["rows"] > 1 and tow["rows"] >= tow["abreast"]:
+        tow["rows"] -= 1
+    elif tow["abreast"] > 1:
+        tow["abreast"] -= 1
+    else:
+        del craft["tow"]

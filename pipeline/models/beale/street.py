@@ -11,6 +11,7 @@ from kit import *
 from kit import BLACK
 from mesh_format import BRICK, CONCRETE, GLASS, METAL, PAINT, STONE
 from neon import STROBE, Sign
+from signs_west import LIST
 
 TAN = (166, 148, 122)
 
@@ -91,15 +92,17 @@ def elvis_plaza(bl):
     bl.place("elvis_plaza", "Elvis Presley Plaza", "Bronze of the singer in mid-stride, put up in 1997 in place of an older statue that had suffered from souvenir hunters; this figure is a stand-in in the same place and size.", ring=[centre + 4.2 * np.array([np.cos(t), np.sin(t)]) for t in np.linspace(0, 2 * np.pi, 13)[:-1]], top=5.0)
 
 
-def arches(bl, key, centre, along, name, detail):
-    """Lattice arch across the street; along: direction of the street from the outside into the district."""
-    c = np.asarray(centre, float)
-    d = np.asarray(along, float) / np.hypot(*along)
+def arches(bl, key, inward, name):
+    """Lattice arch across the street on its two surveyed posts; inward: direction from the outside into the district."""
+    posts = [np.array(p, float) for p in LIST[key]["posts"]]
+    d = np.asarray(inward, float) / np.hypot(*inward)
     left = np.array([-d[1], d[0]])
-    y = float(bl.floor(*c)) + 0.02
-    se.arch_sign(bl, key, c + left * 6.85, c - left * 6.85, y, True)
-    ring = [c + left * 7 + d * 0.4, c - left * 7 + d * 0.4, c - left * 7 - d * 0.4, c + left * 7 - d * 0.4]
-    bl.place(key, name, detail, ring=ring, top=8.7, base=y + 5.5)
+    a, c = sorted(posts, key=lambda p: -(p @ left))
+    y = float(bl.floor(*((a + c) / 2))) + 0.02
+    se.arch_sign(bl, key, a, c, y)
+    w = (a - c) / np.hypot(*(a - c)) * 0.2
+    ring = [a + w + d * 0.4, c - w + d * 0.4, c - w - d * 0.4, a + w - d * 0.4]
+    bl.place(key, name, "Steel arch with the street's name in lit blue letters, one of two set up at the ends of the district in 2018.", ring=ring, top=7.4, base=y + 5.0)
 
 
 def figures(bl, spots):
@@ -111,7 +114,7 @@ def figures(bl, spots):
 
 def cameras(bl, spots):
     """White boxes of the police with two blue flashes on top, on posts at the crossings."""
-    b, f = bl.m, bl.f
+    f = bl.f
     for k, (e, n) in enumerate(spots):
         e, n = post(e, n)
         y = float(bl.floor(e, n)) + 5.2
@@ -130,7 +133,7 @@ def cameras(bl, spots):
         for j, u in enumerate((0.29, 0.55)):
             f.lathe([(0.055, 0), (0.05, 0.09), (0.0, 0.11)], center=at(u, 0.255, 0), sides=8, color=(60, 90, 190), mat=GLASS)
             g.tube([at(u, 0.31, 0) + o], "blue", 0.06, STROBE, (k * 3 + j) % 16)
-            g.lamp(at(u, 0.31, 0) + o, 260, "blue")
+            g.lamp(at(u, 0.31, 0) + o, 90, "blue")
 
 
 def sawhorse(bl, c, along, board=False):
@@ -178,12 +181,12 @@ def build(bl):
     west = bl.origin[0] < 750
     jobs = [
         ("elvis_plaza", lambda: elvis_plaza(bl)),
-        ("arch_main", lambda: arches(bl, "arch_main", (491.8, -526.8), (0.952, -0.305), "Beale Street arch, Main Street", "Steel arch with the street's name in pale blue neon, set up at both ends of the district in 2016.")),
+        ("arch_main", lambda: arches(bl, "arch_main", (0.952, -0.305), "Beale Street arch, Main Street")),
         ("figures", lambda: figures(bl, [(631.0, -563.8, 0.31, -0.95), (657.6, -572.4, 0.31, -0.95), (688.1, -582.4, 0.31, -0.95), (668.9, -589.8, -0.31, 0.95), (712.9, -590.1, 0.31, -0.95)])),
         ("cameras", lambda: cameras(bl, [(602.5, -554.6), (695.5, -598.4)])),
         ("closing", lambda: closing(bl, [((607.4, -563.1), (0.952, -0.306), True), ((733.1, -603.5), (0.952, -0.306), False)], [((730.6, -602.7), (0.952, -0.306), 3)])),
     ] if west else [
-        ("arch_fourth", lambda: arches(bl, "arch_fourth", (938.7, -629.6), (-0.9937, 0.1122), "Beale Street arch, Fourth Street", "Steel arch with the street's name in pale blue neon, set up at both ends of the district in 2016.")),
+        ("arch_fourth", lambda: arches(bl, "arch_fourth", (-0.9937, 0.1122), "Beale Street arch, Fourth Street")),
         ("figures", lambda: figures(bl, [(778.4, -616.8, -0.11, 0.99), (827.4, -610.6, 0.11, -0.99), (891.2, -616.9, 0.11, -0.99), (873.6, -628.0, -0.11, 0.99), (918.0, -621.4, 0.11, -0.99)])),
         ("cameras", lambda: cameras(bl, [(764.0, -601.4), (841.9, -624.1), (935.3, -635.5)])),
         ("closing", lambda: closing(bl, [((752.6, -607.4), (0.994, -0.107), False)], [((755.3, -607.7), (0.994, -0.107), 5)])),

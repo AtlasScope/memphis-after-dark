@@ -138,39 +138,44 @@ def hall(m, f):
 
 
 def barn(m, f):
-    """The bus barn at Front Street and Sycamore Avenue: two rows of large boarded windows in brown brick."""
-    O = np.array((-47.2, -37.9))  # its middle, seen from the garage's
+    """The bus barn at Front Street and Sycamore Avenue: two rows of large boarded windows in brown brick.
+
+    Its east wall shows in the aerial of 2025 as one pale face without windows, with a small gable that the lidar has too.
+    """
+    x0, x1, v0, v1 = -52.4, 1.0, -77.6, -39.3
     brown, base = dict(color=(150, 116, 92), mat=BRICK), 0.6
-    ring = [tuple(O + p) for p in ((-26.3, -18.8), (26.3, -18.8), (26.3, 18.8), (-26.3, 18.8))]
+    ring = rect(x0, v0, x1, v1)
     board = [m.glazing(5.3, h + 0.4, 2.7, h, lift=0.0, recess=0.12, mull=(0.9, h / 4), bar=0.04, frame=(74, 70, 66), glass=(46, 44, 42), use=WAREHOUSE, blinds=0.0, level=0.0) for h in (2.3, 1.95)]
-    for i in range(4):
+    for i, k in ((0, 10), (2, 10), (3, 7)):
         a, c = side(ring, i)
-        k = 7 if i in (1, 3) else 10
+        n = axes(a, c)[2]
         wall(m, a, c, FOOT, base + 1.3, **brown)
         wall(m, a, c, base + 1.3, base + 4.0, part=board[0], cols=k, rows=1, **brown)
         wall(m, a, c, base + 4.0, base + 5.8, **brown)
         wall(m, a, c, base + 5.8, base + 8.15, part=board[1], cols=k, rows=1, **brown)
         wall(m, a, c, base + 8.15, 10.1, **brown)
-        n = axes(a, c)[2]
-        ribs(f, a, c, [(j + 0.5) * n / k for j in range(k)], base + 1.35, base + 1.5, 2.95, 0.08, foot=True, color=(176, 160, 136), mat=STONE)
-        ribs(f, a, c, [(j + 0.5) * n / k for j in range(k)], base + 5.83, base + 5.98, 2.95, 0.08, foot=True, color=(176, 160, 136), mat=STONE)
+        at = [(j + 0.5) * n / k for j in range(k)]
+        ribs(f, a, c, at, base + 1.35, base + 1.5, 2.95, 0.08, foot=True, color=(176, 160, 136), mat=STONE)
+        ribs(f, a, c, at, base + 5.83, base + 5.98, 2.95, 0.08, foot=True, color=(176, 160, 136), mat=STONE)
         rails(f, a, c, [9.85], 0.25, 0.06, color=COPING, mat=METAL)
-    a, c = side(ring, 0)
-    ribs(m, a, c, [23.7], base - 0.2, base + 3.7, 3.4, 0.06, color=(196, 194, 186), mat=CORRUGATED)
-    roof(m, ring, 9.35, parapet=0.75, color=(118, 116, 120), wall_color=brown["color"], mat=BRICK, coping=COPING)
-    e, n = O
-    for v0, v1, h0, h1 in ((-0.1, 1.2, 9.5, 10.4), (1.2, 2.5, 10.4, 9.5)):
-        m.flat([up((e - 13.0, n + v0), h0), up((e + 12.8, n + v0), h0), up((e + 12.8, n + v1), h1), up((e - 13.0, n + v1), h1)], [(0, 1, 2, 3)], color=(74, 84, 96), mat=GLASS)
-    # The frame of new timber along the east side, as it stood in June 2025.
-    x0, x1 = e + 26.3, e + 30.4
-    blk(m, x0, x1, n - 18.8, n + 18.8, 3.9, 4.25, skip="", color=(206, 170, 122), mat=WOOD)
-    ribs(m, (x1, n - 18.8), (x1, n + 18.8), grid(0.2, 37.4, 12), 0.0, 3.9, 0.16, 0.0, back=0.16, color=(206, 170, 122), mat=WOOD)
+        if i == 3:  # the way in for the buses, fourth from the north
+            ribs(m, a, c, [at[3]], base - 0.4, base + 3.7, 3.5, 0.08, color=(206, 204, 198), mat=CORRUGATED)
+    a, c = side(ring, 1)
+    peak = Polygon([(0, FOOT), (v1 - v0, FOOT), (v1 - v0, 10.1), (9.5, 10.1), (5.5, 12.2), (1.6, 10.1), (0, 10.1)])
+    q, right = on_wall(a, c, 0, 0)
+    sheet(m, peak, q, right, (0, 1, 0), 0.0, -0.3, color=(204, 180, 146), mat=MATTE)
+    roof(m, ring, 9.25, parapet=0.85, color=(118, 116, 120), wall_color=brown["color"], mat=BRICK, coping=COPING)
+    # A long skylight on the ridge, and two broad ventilators near the corner at Front Street.
+    for y0, y1, h0, h1 in ((-59.7, -58.5, 9.4, 10.45), (-58.5, -57.3, 10.45, 9.4)):
+        m.flat([up((-38.6, y0), h0), up((-12.0, y0), h0), up((-12.0, y1), h1), up((-38.6, y1), h1)], [(0, 1, 2, 3)], color=(74, 84, 96), mat=GLASS)
+    for u in (-46.2, -43.2):
+        m.lathe([(0.55, 9.2), (0.55, 11.2), (1.35, 11.45), (1.2, 11.75), (0.0, 12.05)], center=(u, 0, 41.2), sides=14, color=(96, 94, 92), mat=METAL)
 
 
 def build(m, f):
     wing(m, f, 7.1, 18.9, True)
-    wing(m, f, -20.0 + 0.7, -8.3, False)
+    wing(m, f, -19.3, -8.3, False)
     front(m, f)
     hall(m, f)
     barn(m, f)
-    return dict(places={"greyhound": ([(-46.0, -19.3), (46.0, -19.3), (46.0, 19.1), (-46.0, 19.1)], 13.7), "greyhound-barn": ([(-73.5, -56.7), (-20.9, -56.7), (-20.9, -19.1), (-73.5, -19.1)], 10.3)})
+    return dict(places={"greyhound": ([(-46.0, -19.3), (46.0, -19.3), (46.0, 19.1), (-46.0, 19.1)], 13.7), "greyhound-barn": (rect(-52.4, -77.6, 1.0, -39.3), 10.2)})

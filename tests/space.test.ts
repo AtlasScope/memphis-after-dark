@@ -4,10 +4,10 @@ import { PerspectiveCamera, Ray, Scene, Vector2, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { marksFor } from '../src/app/moments'
 import { scenarioById } from '../src/city/scenarios'
-import { CLEAR_NIGHT, describeSatellite, happenings, limitAt, planetsUp, readings, satellitesUp, skyMoments, skyNow, stationNow } from '../src/city/space'
+import { CLEAR_NIGHT, describePlanet, describeSatellite, happenings, limitAt, planetsUp, readings, satellitesUp, skyMoments, skyNow, stationNow } from '../src/city/space'
 import { fromLocal } from '../src/core/time'
-import { CHANGE_STEP, census, Fleet, FLOOR, RADIUS_STEP, RATE_STEP, SHAPE_STEP, Sheet, SLOWEST, STRINGS, stringsAt } from '../src/geo/fleet'
-import { DAY, dimming, EARTH, isLit, locate, lookAt, magnitudeOf, nodeRateOf, passes, placeOf, RAD, stationAt, STRING, sunlightOn, TAU, vantage, type Vec } from '../src/geo/orbits'
+import { BEND_STEP, CHANGE_STEP, census, Fleet, FLOOR, RADIUS_STEP, RATE_STEP, SHAPE_STEP, Sheet, SLOWEST, STRINGS, stringsAt } from '../src/geo/fleet'
+import { DAY, dimming, EARTH, isLit, locate, lookAt, magnitudeOf, MEASURED, nodeRateOf, passes, placeOf, RAD, stationAt, stationBasis, STRING, sunlightOn, TAU, vantage, type Vec } from '../src/geo/orbits'
 import { planets, starFrame } from '../src/geo/planets'
 import type { Aid } from '../src/view/courses'
 import { Gaze } from '../src/view/Gaze'
@@ -55,6 +55,31 @@ const HORIZONS: readonly (readonly [name: string, day: number, ra: number, dec: 
   ['Neptune', 2488069.5, 168.6855, 5.9062, 7.77],
 ]
 
+/**
+ * JPL Horizons again, asked on 25 December 2026 for downtown Memphis, without refraction: bearing clockwise from north, height
+ * above the horizon, magnitude, and whether it stands in the evening sky. All that was well up at ten hours of a century.
+ */
+const OVERHEAD: readonly (readonly [when: string, name: string, azimuth: number, altitude: number, magnitude: number, evening: boolean])[] = [
+  ['1950-03-14T02:30Z', 'Mars', 102.266, 18.623, -1.3, false],
+  ['1950-03-14T02:30Z', 'Saturn', 109.472, 37.587, 0.48, true],
+  ['1968-07-04T03:00Z', 'Jupiter', 274.839, 13.108, -1.8, true],
+  ['1977-08-16T10:15Z', 'Venus', 78.072, 21.254, -3.99, false],
+  ['1977-08-16T10:15Z', 'Mars', 91.39, 44.35, 0.96, false],
+  ['1986-02-09T11:30Z', 'Mars', 157.198, 31.195, 0.98, false],
+  ['1986-02-09T11:30Z', 'Saturn', 152.275, 29.927, 0.49, false],
+  ['1991-06-17T02:30Z', 'Venus', 280.069, 20.181, -4.43, true],
+  ['1991-06-17T02:30Z', 'Mars', 278.01, 21.065, 1.65, true],
+  ['1991-06-17T02:30Z', 'Jupiter', 278.406, 19.931, -1.84, true],
+  ['2003-07-23T07:00Z', 'Mars', 146.016, 34.904, -2.09, false],
+  ['2012-06-20T10:10Z', 'Venus', 71.247, 6.217, -4.4, false],
+  ['2020-12-21T23:45Z', 'Jupiter', 231.712, 14.175, -1.98, true],
+  ['2020-12-21T23:45Z', 'Saturn', 231.813, 14.212, 0.68, true],
+  ['2026-12-24T23:55Z', 'Saturn', 169.033, 55.3, 0.71, true],
+  ['2036-11-02T04:00Z', 'Jupiter', 79.493, 26.062, -2.65, false],
+  ['2050-01-10T12:00Z', 'Mercury', 119.656, 4.655, 0.04, false],
+  ['2050-01-10T12:00Z', 'Jupiter', 280.435, 21.687, -2.64, false],
+]
+
 describe('planets', () => {
   it('stand where JPL has them to half a minute of arc, and as bright to a tenth of a magnitude', () => {
     for (const [name, day, ra, dec, magnitude] of HORIZONS) {
@@ -62,6 +87,15 @@ describe('planets', () => {
       const seconds = Math.hypot((p.ra - ra) * Math.cos(dec * RAD), p.dec - dec) * 3600
       expect(seconds, `${name} on day ${day}`).toBeLessThan(30)
       expect(Math.abs(p.magnitude - magnitude), `${name} on day ${day}`).toBeLessThan(0.1)
+    }
+  })
+  it('stand over Memphis where JPL has them, to a minute of arc', () => {
+    for (const [when, name, azimuth, altitude, magnitude, evening] of OVERHEAD) {
+      const p = planetsUp(Date.parse(when)).find((q) => q.planet.name === name)!
+      const minutes = Math.hypot((p.azimuth - azimuth) * Math.cos(altitude * RAD), p.altitude - altitude) * 60
+      expect(minutes, `${name} at ${when}`).toBeLessThan(1)
+      expect(Math.abs(p.magnitude - magnitude), `${name} at ${when}`).toBeLessThan(0.1)
+      expect(p.planet.evening, `${name} at ${when}`).toBe(evening)
     }
   })
   it('can be set among the stars, which are packed for the end of 2026', () => {
@@ -94,6 +128,14 @@ const SGP4: readonly (readonly [index: number, number: number, ...places: Vec[]]
   [11100, 38457, [4298.1, -325.8, -5251.7], [-6333.9, -2435.7, 280.6], [689.5, -2276.9, -6365.5], [4371.3, 2822, 4357]],
 ]
 const CHRISTMAS_EVE = MOMENTS[0]!
+/** Five that are far from an even course, at the first two moments: raised, lowered by their engines, or about to burn up. */
+const RESTLESS: readonly (readonly [index: number, number: number, ...places: Vec[]])[] = [
+  [519, 3052, [520.6, 6410.7, -1771.5], [1848.9, -2111.9, 6052.7]],
+  [6506, 34058, [5388.2, 1773.7, 3773.8], [-561, -5119.9, -4471.1]],
+  [10595, 38096, [-3720.8, -671.7, -5719.9], [-1535.6, -1495.6, 6498.1]],
+  [11132, 40133, [-209.2, -6127.2, 2329.6], [-5431.9, 1942.1, -3129.2]],
+  [3750, 31000, [-6011.9, -649.4, -2824.1], [4012.7, 5076.3, -1630.2]],
+]
 
 describe('Starlink satellites', () => {
   it('follow SGP4 to a few kilometres within three days of the snapshot', () => {
@@ -106,6 +148,18 @@ describe('Starlink satellites', () => {
         expect(apart(fleet.placeOf(i, era), places[k]!), `${number} at ${ms}`).toBeLessThan(k < 2 ? 1 : 8)
       }
     })
+  })
+
+  it('follow it even while they are raised, lowered or falling, and one that has come down is gone', () => {
+    for (const [i, number, ...places] of RESTLESS) {
+      expect(fleet.number[i]).toBe(number)
+      places.forEach((p, k) => expect(apart(fleet.placeOf(i, fleet.era(MOMENTS[k]!)), p), `${number}`).toBeLessThan(25))
+    }
+    const all = new Uint16Array(12000)
+    const up = (ms: number) => all.subarray(0, fleet.near(ms, Math.PI, all)).includes(11132)
+    // SGP4 lets number 40133 fall into the thick air on the evening of 26 December.
+    expect(up(CHRISTMAS_EVE)).toBe(true)
+    expect(up(MOMENTS[3]!)).toBe(false)
   })
 
   it('stand as high over Memphis as the full theory has them', () => {
@@ -129,7 +183,7 @@ describe('Starlink satellites', () => {
 
   it('are drawn in that number, and none before the first launch', () => {
     const all = new Uint16Array(12000)
-    const drawn = (iso: string) => fleet.near(Date.parse(iso), 3.2, all)
+    const drawn = (iso: string) => fleet.near(Date.parse(iso), Math.PI, all)
     expect(drawn('2019-05-20T03:00Z')).toBe(0)
     expect(drawn('2019-06-10T03:00Z')).toBeGreaterThan(50)
     for (const iso of ['2021-02-01T03:00Z', '2023-07-01T03:00Z', '2025-01-01T03:00Z']) expect(Math.abs(drawn(iso) / census(Date.parse(iso)).total - 1), iso).toBeLessThan(0.02)
@@ -158,6 +212,22 @@ describe('Starlink satellites', () => {
     expect(dark).toBeGreaterThan(20)
   })
 
+  it('never get a brightness from beyond the angles at which anyone has measured them', () => {
+    const v = vantage(CHRISTMAS_EVE)
+    const toward = (degrees: number) => {
+      // A look that sees the sun behind the satellite at this angle.
+      const s = v.sunHere
+      const flat = Math.hypot(s[0], s[2])
+      const side: Vec = [-s[2] / flat, 0, s[0] / flat]
+      const [c, d] = [-Math.cos(degrees * RAD), Math.sin(degrees * RAD)]
+      return { dir: [c * s[0] + d * side[0], c * s[1], c * s[2] + d * side[2]] as Vec, altitude: 0, azimuth: 0, range: 1000 }
+    }
+    MEASURED.forEach(([from, to], model) => {
+      expect(magnitudeOf(model, toward(from - 5 > 0 ? from - 5 : 0), v)).toBeCloseTo(magnitudeOf(model, toward(from), v), 6)
+      expect(magnitudeOf(model, toward(Math.min(180, to + 5)), v)).toBeCloseTo(magnitudeOf(model, toward(to), v), 6)
+    })
+  })
+
   it('reach the graphics card with the same orbits', () => {
     const sheet = new Sheet(fleet)
     const ms = Date.UTC(2021, 4, 7, 2, 40)
@@ -166,13 +236,16 @@ describe('Starlink satellites', () => {
     // The formula of heavens.swarm.vert.glsl, from the numbers that it gets.
     const read = (i: number, t: number, turned: readonly number[] = [], lift = 0): Vec => {
       const [node, angle, rate, tilt] = sheet.orbit.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number, number]
-      const [change, ex, ey] = sheet.fine.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number]
+      const [x, y, shape] = sheet.fine.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number]
+      const change = x * Math.abs(x) * CHANGE_STEP
+      const bend = y * Math.abs(y) * BEND_STEP
+      const ex = Math.floor(shape / 256)
       const n = SLOWEST + RATE_STEP * rate
       const a = FLOOR + RADIUS_STEP * sheet.seat[i * 4 + 2]!
-      const u = (angle / 65536 + ((n * t) % 1) + 0.5 * CHANGE_STEP * change * t * t) * TAU
+      const u = (angle / 65536 + ((n * t) % 1) + t * t * (0.5 * change + (bend * t) / 6)) * TAU
       const slope = (tilt / 500) * RAD
       const q = (node / 65536) * TAU + nodeRateOf(n, slope) * t + (turned[sheet.seat[i * 4 + 3]! >> 4] ?? 0)
-      return locate(u, q, slope, a * (1 - ((2 / 3) * CHANGE_STEP * change * t) / n) + (a > EARTH + 430 ? lift : 0), SHAPE_STEP * ex, SHAPE_STEP * ey, [0, 0, 0])
+      return locate(u, q, slope, a * (1 - ((2 / 3) * t * (change + 0.5 * bend * t)) / n) + (a > EARTH + 430 ? lift : 0), SHAPE_STEP * ex, SHAPE_STEP * (shape - ex * 256 - 128), [0, 0, 0])
     }
     for (const at of [MOMENTS[3]!, Date.UTC(2023, 6, 1, 3), Date.UTC(2041, 1, 1, 3)]) {
       const now = fleet.era(at)
@@ -221,6 +294,36 @@ describe('the space station', () => {
     const dim = sunlightOn(stationAt(first.lit!.from - 18000), vantage(first.lit!.from - 18000).sun)
     expect(dim[1]).toBeLessThan(0.01)
     expect(dim[0]).toBeGreaterThan(1.5 * dim[1])
+  })
+
+  it('has the brightness and the times that Heavens-Above publishes', () => {
+    // Looked up on 25 December 2026. Its own elements put the station some seconds later on the same course.
+    const published: readonly (readonly [day: number, clock: readonly [number, number, number], magnitude: number])[] = [
+      [28, [5, 54, 55], -1.5],
+      [30, [5, 55, 4], -2.9],
+      [31, [5, 6, 59], -1.8],
+      [31, [6, 43, 15], -2.5],
+      [32, [5, 54, 55], -3.6],
+    ]
+    for (const [day, clock, magnitude] of published) {
+      const when = fromLocal(2026, 12, day, ...clock)
+      const p = found.find((q) => Math.abs(Math.max(q.top, q.lit!.from) - when) < 30000)!
+      expect(p, `December ${day}`).toBeDefined()
+      expect(Math.abs(p.magnitude - magnitude), `December ${day}`).toBeLessThan(0.2)
+    }
+  })
+
+  it('goes on at an even pace where the ephemeris begins and ends', () => {
+    const edges: number[] = []
+    for (let ms = Date.UTC(2026, 11, 10); ms < Date.UTC(2027, 0, 20); ms += 600000) if (stationBasis(ms) !== stationBasis(ms + 600000)) edges.push(ms)
+    expect(edges).toHaveLength(2)
+    for (const from of edges)
+      for (let ms = from; ms < from + 600000; ms += 2000) {
+        // Seven and a half kilometres a second, forwards or backwards, in steps of a clock that runs 120 times as fast.
+        const step = apart(stationAt(ms), stationAt(ms + 2000))
+        expect(step).toBeGreaterThan(15.2)
+        expect(step).toBeLessThan(15.45)
+      }
   })
 
   it('is brighter than Jupiter almost overhead, and only typical outside the fifteen days of the ephemeris', () => {
@@ -283,6 +386,29 @@ describe('what the interface is told', () => {
     expect(readings(fromLocal(2010, 3, 10, 20), fleet)[0]).toMatchObject({ value: '0' })
     expect(describeSatellite(fromLocal(2023, 3, 10, 20), fleet, 0, 4)).toMatchObject({ title: 'Starlink satellite', basis: 'simulated' })
     expect(describeSatellite(CHRISTMAS_EVE, fleet, 0, 4)).toMatchObject({ title: 'Starlink 1008', basis: 'observed' })
+  })
+
+  it('says nothing is to be seen when clouds hide it, and what it would be', () => {
+    const ms = fromLocal(2026, 12, 25, 5)
+    const said = (cover: number) => Object.fromEntries(readings(ms, fleet, { outage: 0, cover }).map((r) => [r.label, r]))
+    expect(said(0.3)['Visible planets']!.value).toBe('Venus, Jupiter, Mars')
+    const grey = said(0.94)
+    expect(grey['Visible planets']).toMatchObject({ value: 'none', note: expect.stringContaining('Without them: Venus, Jupiter, and Mars.') })
+    expect(grey['Bright enough for the eye']).toMatchObject({ value: '0', note: expect.stringContaining('Clouds cover the sky.') })
+    // How many there are does not depend on the weather.
+    expect(grey['Starlink satellites above Memphis']).toEqual(said(0.3)['Starlink satellites above Memphis'])
+  })
+
+  it('gives magnitudes as almanacs do, and judges by what is left of them behind the air', () => {
+    // Saturn just after dusk, half way up, and Jupiter low in the glow of the city.
+    const saturn = describePlanet(planetsUp(fromLocal(2026, 12, 24, 17, 55)).find((p) => p.planet.name === 'Saturn')!)
+    expect(saturn.detail).toContain('magnitude 0.7.')
+    const uranus = describePlanet(planetsUp(fromLocal(2026, 12, 24, 20)).find((p) => p.planet.name === 'Uranus')!)
+    expect(uranus.detail).toContain('too faint for the eye in this sky')
+    for (let hour = 0; hour < 72; hour++) {
+      const ms = fromLocal(2026, 12, 24) + hour * 3600000
+      for (const r of [...readings(ms, fleet), ...happenings(ms, ms + 3600000).map((h) => ({ value: h.title, note: h.detail }))]) expect(`${r.value} ${r.note}`).not.toMatch(/NaN|undefined|null|1 degrees|-\d|\u2014/)
+    }
   })
 
   it('has something to say before the satellites have loaded', () => {
@@ -361,10 +487,11 @@ describe('looking up', () => {
   const frame = (ms: number): Frame => ({ ms, dt: 0, rate: 1, camera, pixel: 0.0011, still: true }) as unknown as Frame
   const sky = { stars: { material: { uniforms: {} } }, uniforms: { uStarGain: { value: 1 } } }
   const others: unknown[] = []
+  const weather = { air: { cover: 0.05 } }
   beforeAll(async () => {
     const load: Promise<void>[] = []
     const loader = { add: (_: string, __: number, f: (r: Response) => Promise<void>) => load.push(f(new Response(packed))) }
-    await heavens.load({ engine: { scene: new Scene(), sky, drawingSize: new Vector2(1600, 900) }, loader, city: { others } } as unknown as Context)
+    await heavens.load({ engine: { scene: new Scene(), sky, drawingSize: new Vector2(1600, 900) }, loader, city: { others }, world: { get: () => weather } } as unknown as Context)
     await Promise.all(load)
   })
   const from = { east: -60, north: -640, up: 24, yaw: 2.6, pitch: -0.4, fov: 46 }
@@ -426,6 +553,21 @@ describe('looking up', () => {
     expect((ms - start) / 60000).toBeLessThan(11)
   })
 
+  it('turns the head at a bearable pace when the clock runs at 120 times, forwards or backwards', () => {
+    for (const rate of [10, 120, -10, -120]) {
+      const start = rate > 0 ? fromLocal(2026, 12, 29, 6, 40, 5) : fromLocal(2026, 12, 29, 6, 47)
+      const course = new Gaze(heavens.followables(start).find((x) => x.id === 'station')!, aid, from)
+      let last = from.yaw
+      for (let k = 0; ; k++) {
+        const s = course.sight(k ? 1 / 60 : 0, start + (k * rate * 1000) / 60, null)
+        if (!s) break
+        // The first look round adds to the turning of the head.
+        expect(Math.abs(s.pose.yaw - last) / RAD).toBeLessThan(2.7)
+        last = s.pose.yaw
+      }
+    }
+  })
+
   it('names what is under the pointer once it is visible or made visible', () => {
     const ms = fromLocal(2026, 12, 24, 18, 15)
     const f = heavens.followables(ms)[0]!
@@ -449,6 +591,57 @@ describe('looking up', () => {
     expect(hit.follow!.pose(later)!.speed * 2.23694).toBeCloseTo(29210, -2)
     ray.direction.set(0, -1, 0)
     expect(heavens.pick(ray, 0.0011)).toBeNull()
+  })
+
+  it('keeps everything behind closed clouds', () => {
+    const ms = fromLocal(2026, 12, 25, 5)
+    const venus = planetsUp(ms).find((p) => p.planet.name === 'Venus')!
+    const [az, alt] = [venus.azimuth * RAD, venus.altitude * RAD]
+    const ray = new Ray(new Vector3(-60, 24, 640), new Vector3(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt)))
+    heavens.showSatellites(true)
+    heavens.update(frame(ms))
+    expect(heavens.pick(ray, 0.0011)).toMatchObject({ title: 'Venus' })
+    expect(heavens.followables(ms)).not.toEqual([])
+    weather.air.cover = 0.94
+    expect(heavens.pick(ray, 0.0011)).toBeNull()
+    expect(heavens.followables(ms)).toEqual([])
+    weather.air.cover = 0.05
+    heavens.showSatellites(false)
+  })
+
+  it('draws trails behind the satellites, ahead of them while time runs backwards, and leaves them there when it stops', () => {
+    const show = () => (heavens as unknown as { swarm: { material: { uniforms: { uShow: { value: Vector3 } } } } }).swarm.material.uniforms.uShow.value
+    let ms = fromLocal(2026, 12, 24, 18, 15)
+    const run = (rate: number, seconds: number) => {
+      for (let k = 0; k < seconds * 60; k++) heavens.update({ ...frame((ms += (rate * 1000) / 60)), dt: 1 / 60, rate, still: false })
+      return show()
+    }
+    heavens.showSatellites(true)
+    expect(run(1, 3).x).toBe(1)
+    expect(show().y).toBeCloseTo(5, 1)
+    // Through the turn no trail is longer than before.
+    for (let k = 0; k < 60; k++) expect(Math.abs(run(-120, 1 / 60).y)).toBeLessThanOrEqual(5)
+    expect(run(-120, 2).y).toBeCloseTo(-5, 1)
+    expect(run(0, 2).y).toBeCloseTo(-5, 1)
+    // A jump back over some hours is no running backwards.
+    run(1, 2)
+    expect(run(-500000, 1 / 60).y).toBeGreaterThan(4.5)
+    // Every six days the snapshot begins anew, at noon in Memphis: just then nothing is made visible.
+    const seam = fleet.epoch + 3 * DAY
+    for (const [off, least, most] of [[-300000, 1, 1], [-1000, 0, 0.01], [1000, 0, 0.01], [300000, 1, 1]] as const) {
+      heavens.update(frame(seam + off))
+      expect(show().x).toBeGreaterThanOrEqual(least)
+      expect(show().x).toBeLessThanOrEqual(most)
+    }
+    heavens.showSatellites(false)
+    heavens.update(frame(ms))
+  })
+
+  it('lets go of a satellite where the snapshot begins anew', () => {
+    const seam = fleet.epoch + 3 * DAY
+    const [f] = heavens.followables(seam - 60000)
+    expect(f!.gaze!(seam - 1000, from)).not.toBeNull()
+    expect(f!.gaze!(seam + 1000, from)).toBeNull()
   })
 
   it('lets only as many stars through as the eye would see, and never dims them', () => {

@@ -169,6 +169,8 @@ export interface Entry {
   label: string
   /** A few quiet words after the label. */
   note?: string
+  /** What pressing it does, for a pointer that waits. */
+  title?: string
   run: () => void
 }
 
@@ -178,7 +180,13 @@ export function timetable(entries: readonly Entry[], ordered = true): HTMLElemen
     ordered ? 'ol' : 'ul',
     { class: 'timetable' },
     ...entries.map((e) =>
-      h('li', {}, h('span', { class: 'when' }, e.when), h('button', { class: 'link', onclick: e.run }, e.label), e.note ? h('span', { class: 'quiet' }, e.note) : null),
+      h(
+        'li',
+        {},
+        h('span', { class: 'when' }, e.when),
+        h('button', { class: 'link', title: e.title, onclick: e.run }, e.label),
+        e.note ? h('span', { class: 'quiet' }, e.note) : null,
+      ),
     ),
   )
 }

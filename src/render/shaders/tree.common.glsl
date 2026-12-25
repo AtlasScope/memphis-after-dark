@@ -3,13 +3,16 @@
 #include <mad_surface>
 #include <mad_vertex>
 #define MODELS 20
+#define PATCHES 17  // from this model on a record stands for a piece of forest
 uniform highp usampler2D tTree;
 uniform highp sampler2D tModel;   // first texel: height, radius; then two texels for each picture
 uniform vec2 uWind;
-uniform float uNear;              // trees closer than this are drawn branch by branch
+uniform float uNear[MODELS];      // trees closer than this are drawn branch by branch
 uniform vec4 uBark[MODELS];       // colour of the bark, how much paler the twigs are
 uniform vec4 uLeafA[MODELS], uLeafB[MODELS]; // colour and share of the leaves today, on the earliest and the latest tree
 uniform vec4 uBloom[MODELS];      // colour of the flowers and their share: 0..1 one half of the trees, below 0 the other half, 1..2 all
+uniform highp sampler2D tLand;     // height of the ground round the viewer: one texel for 2 m, wrapping round
+uniform highp sampler2D tLandWide; // the same with 8 m
 
 struct Tree {
   vec3 foot;
@@ -56,7 +59,30 @@ vec4 blossom(Tree t) {
   float share = b.a > 1.0 ? b.a - 1.0 : b.a > 0.0 ? b.a * half_ : -b.a * (1.0 - half_);
   return vec4(mix(b.rgb, vec3(0.72, 0.71, 0.68), b.r > 0.35 ? step(0.66, fract(t.yaw * 2.13)) : 0.0), share);
 }
+float landAt(highp sampler2D map, vec2 p) {
+  ivec2 i = ivec2(floor(p));
+  vec2 f = p - vec2(i);
+  float a = texelFetch(map, i & 63, 0).r, b = texelFetch(map, (i + ivec2(1, 0)) & 63, 0).r;
+  float c = texelFetch(map, (i + ivec2(0, 1)) & 63, 0).r, d = texelFetch(map, (i + 1) & 63, 0).r;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+/** Height of the ground as it is drawn, up to some 250 m from the viewer. */
+float groundAt(vec2 xz) {
+  vec2 off = abs(xz - uBendCenter.xz);
+  return max(off.x, off.y) < 58.0 ? landAt(tLand, xz * 0.5) : landAt(tLandWide, xz * 0.125);
+}
 vec3 barkOf(Tree t) { return uBark[t.model].rgb * mix(0.85, 1.15, fract(t.yaw * 3.7)) * (1.0 - 0.42 * uWet); }
+
+/**
+ * How much of the sun (x) and of the sky (y) gets to a point of a crown, given from its foot. The crown counts as a ball:
+ * bare twigs let a little under half of the light through from side to side, leaves a fifth.
+ */
+vec2 inCrown(vec3 at, float H, float R, float leaves) {
+  vec3 axes = vec3(R, H * 0.40, R), q = (at - vec3(0.0, H * 0.62, 0.0)) / axes, l = normalize(uKeyDir / axes);
+  float b = dot(q, l), d = b * b - dot(q, q) + 1.0, way = 0.0;
+  if (d > 0.0) { d = sqrt(d); way = max(d - b, 0.0) - max(-d - b, 0.0); }
+  return vec2(exp(-mix(0.42, 0.8, leaves) * way), mix(mix(0.60, 0.95, saturate(dot(q, q))), 1.0, leaves));
+}
 
 /** How far the wind moves a point h metres up a tree. Gusts travel across the city with the wind. */
 vec2 sway(vec2 at, float h, float H, float phase) {
@@ -92,6 +118,10 @@ void airTo(vec3 world, out vec3 through, out vec3 add) {
 vec3 keyLight(vec3 p, float clear) {
   if (uKeyColor.g <= 0.0) return vec3(0.0);
   return uKeyColor * uCloudShadow * keyShadow(p + uKeyDir * clear, uKeyDir) * uExposure / PI;
+}
+/** The same for a point of a crown, but for the shade of the crown itself, which inCrown() knows more evenly. */
+vec3 keyOn(Tree t, vec3 p) {
+  return keyLight(p, max(t.R * 0.5 + 1.5 - dot(p - t.foot - vec3(0.0, t.H * 0.5, 0.0), uKeyDir), 0.35));
 }
 /** Street lamps, light from the streets around, warm frontage; and in w how open the sky is. */
 vec4 cityLight(vec2 xz) {

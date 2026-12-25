@@ -2,8 +2,6 @@
 
     python3 pipeline/models/air/build.py fleet
 """
-import json
-from pathlib import Path
 
 import numpy as np
 
@@ -63,7 +61,11 @@ def about(s):
     """Sizes the page needs: where the wing begins and ends, how the sill of the cargo door lies, propeller discs."""
     tip = s.wing[-1]
     d = {"root": s.body[0] / 2, "span": tip[0], "tail": round(s.stab[0][1] - s.gear - 1.0, 2), "joints": joints(s), "body": [s.body[1] / 2, s.body[2]]}
-    low, high = s.fin[0], s.fin[-2]
+    # The straight part of the fin, carried down to its foot: the page draws the rudder and the airlines' patterns along it.
+    i = int(np.argmax(np.diff([f[0] for f in s.fin])))
+    a, high = s.fin[i], s.fin[i + 1]
+    k = (s.fin[0][0] - a[0]) / (high[0] - a[0])
+    low = [a[j] + (high[j] - a[j]) * k for j in range(3)]
     d["fin"] = [round(float(v), 2) for v in (low[0], low[1] - s.gear, low[2] - s.gear, high[0], high[1] - s.gear, high[2] - s.gear)]
     if s.props:
         d["props"] = [[e["x"], e["y"], round(e["z"] - s.gear, 2), e["r"]] for e in s.props]

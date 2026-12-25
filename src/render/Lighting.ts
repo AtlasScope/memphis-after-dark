@@ -65,12 +65,15 @@ export interface LightState {
 /** Light thrown into the air above downtown on a clear, slightly humid night, kcd/m2. */
 const GLOW = 4.2e-4
 
-/** Stops by which the aperture closes further, at a place lit much brighter than a street. Set by the system that owns it. */
-export const dazzle = { stops: 0 }
+/** Stops by which the aperture closes further, at a place lit much brighter than a street. Each is set by the system that owns the place. */
+export const dazzle = { stops: 0, street: 0 }
+
+/** The same for streets at night: above zero in bright ones, below where there are few lamps. Set by StreetLights. */
+export const pupil = { stops: 0 }
 
 /** How far the aperture closes when the camera looks towards a low sun, or stands in the floodlight of a ramp. */
 export function iris(camera: Camera): number {
-  const open = Math.pow(2, -dazzle.stops)
+  const open = Math.pow(2, -Math.max(dazzle.stops, dazzle.street, pupil.stops) - Math.min(pupil.stops, 0))
   const sun = G.uSunDir.value
   const height = (Math.asin(clamp(sun.y, -1, 1)) * 180) / Math.PI
   const low = smoothstep(-3, 2, height) * (1 - smoothstep(20, 40, height))
@@ -124,7 +127,8 @@ export function updateLighting(ms: number, inputs: LightInputs, post: Post): Lig
   const sky = Math.pow(10, curve(SCENE, sunAlt)) * lerp(0.35, 1, inputs.sunThroughClouds)
   const moonlight = moon.altitude > 0 ? (MOON_KLX * Math.pow(moon.illumination, 1.6) * Math.sin((moon.altitude * Math.PI) / 180) * 0.2) / Math.PI : 0
   const city = lerp(0.00006, 0.00065, inputs.power * lamps)
-  G.uExposure.value = (curve(KEY, sunAlt) / (sky + moonlight + city)) * Math.pow(2, inputs.exposureTrim)
+  // Holding back suits a grey day. By night the same clouds hang bright over the lamps.
+  G.uExposure.value = (curve(KEY, sunAlt) / (sky + moonlight + city)) * Math.pow(2, inputs.exposureTrim * lerp(1, 0.1, night))
 
   const w = post.look.uWhite.value
   const n = clamp(night)
@@ -136,7 +140,8 @@ export function updateLighting(ms: number, inputs: LightInputs, post: Post): Lig
   post.look.uLook.value.x = lerp(1.4, 1.14, n) + 0.12 * blue
   post.look.uLook.value.y = lerp(1.35, 1.2, n)
   post.look.uLook.value.w = smoothstep(3, 16, sunAlt)
-  post.look.uBloom.value = lerp(0.028, 0.085, n)
+  // Rain and fog wrap every lamp in light.
+  post.look.uBloom.value = lerp(0.028, 0.085 + 0.06 * G.uWet.value, n)
   post.look.uVignette.value = lerp(0.14, 0.3, n)
   return { sun: { altitude: sunAlt, azimuth: sun.azimuth }, moon, night, lamps }
 }

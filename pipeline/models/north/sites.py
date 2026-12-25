@@ -9,7 +9,7 @@ CLAY = (170, 124, 82)
 RAW = (204, 198, 186)
 
 
-def light_tower(b, p, y, heading=0.0, h=7.5, on=True):
+def light_tower(b, p, y, heading=0.0, h=7.1, on=True):
     """Trailer with a mast and four floodlights, the kind every night shift works under."""
     c, s = np.cos(heading), np.sin(heading)
     b.box(up(p, y + 0.9), (2.2, 1.1, 1.3), yaw=heading, color=(226, 178, 40), mat=PAINT)
@@ -72,9 +72,10 @@ def tower_site(S, T):
     g = float(np.median(T([(1880, 1100), (1920, 1120), (1950, 1090), (1900, 1080), (1960, 1140)])))
     S.on(g)
     site = S.local([(1866, 1094), (1884, 1062), (1935, 1046), (1966, 1037), (1988, 1080), (2003, 1140), (1990, 1161), (1938, 1168), (1880, 1166), (1862, 1122)])
-    carpet(b, site, T, S.origin, lift=0.14, step=6.0, color=CLAY)
+    clay = Drawn.under(site, S.origin)
+    carpet(b, site, clay, S.origin, color=CLAY)
     dug = [A(*p) for p in ((-42, -30), (30, -30), (30, 26), (-6, 26), (-6, 36), (-42, 36))]
-    carpet(b, dug, T, S.origin, lift=0.22, step=6.0, color=(146, 104, 70))
+    carpet(b, dug, clay, S.origin, lift=0.11, color=(146, 104, 70))
     floor = float(np.max(T([np.add(A(*p), S.origin) for p in ((-37, -25), (25, -25), (25, 21), (-37, 21), (-6, 0))]))) - 0.5
     # A low bank of dug clay follows the edge of the excavation; the ground of the scene cannot be opened here.
     r = np.asarray(dug + dug[:1])
@@ -113,8 +114,8 @@ def tower_site(S, T):
         for i in range(5):
             f.box(A.at(u + i * 1.3, v, g + 0.6), (1.1, 0.9, 6.0), yaw=A.heading, color=((128, 76, 54), (196, 190, 176), (176, 142, 92))[k], mat=METAL if k == 0 else WOOD)
     # Two luffing cranes stand in the pit's corners; the number is an assumption, the type is what the hospital's other sites used.
-    crane(b, f, A(-31, 27), floor, 58.0, 50.0, heading=128, raise_deg=58, color=(226, 170, 40))
-    crane(b, f, A(20, -26), floor, 46.0, 46.0, heading=292, raise_deg=66, color=(226, 170, 40))
+    crane(S, A(-31, 27), floor, 58.0, 50.0, heading=128, raise_deg=58, color=(226, 170, 40))
+    crane(S, A(20, -26), floor, 46.0, 46.0, heading=292, raise_deg=66, color=(226, 170, 40))
     o = lambda e, n: S.local([(e, n)])[0]
     for k in range(5):
         p = o(1992 - k * 1.6, 1155 - k * 7.4)
@@ -148,18 +149,19 @@ def garage4(S, T):
     ring = [(-76.5, -28.2), (76.5, -28.2), (76.5, 28.2), (-76.5, 28.2)]
     pale = (222, 214, 200)
     garage(S, F, ring, g, 23.4, 8, ramps=((-56, -9.0, 56, 9.0, 20.2, 23.4),), towers=(((-76.5, -28.2, -67, -19.5), 27.6), ((67, 19.5, 76.5, 28.2), 27.6)),
-           rows=(((-56, -9.2), (56, -9.2), 23.4, 23.4), ((-56, -8.8), (56, -8.8), 20.2, 23.4), ((56, 8.8), (-56, 8.8), 23.4, 20.2), ((-66, -27.6), (75, -27.6), 23.4, 23.4), ((66, 27.6), (-75, 27.6), 23.4, 23.4)), color=pale, seed=0.57)
+           rows=(((-56, -9.2), (56, -9.2), 23.4, 23.4), ((-56, -8.8), (56, -8.8), 20.2, 23.4), ((56, 8.8), (-56, 8.8), 23.4, 20.2), ((-66, -27.6), (75, -27.6), 23.4, 23.4), ((66, 27.6), (-75, 27.6), 23.4, 23.4)), color=pale, seed=0.57, glow=0.002)
     ring2 = [(-37, 36.5), (52, 36.5), (52, 53.5), (-37, 53.5)]
-    garage(S, F, ring2, g, 13.2, 4, color=pale, seed=0.62)
+    garage(S, F, ring2, g, 13.2, 4, color=pale, seed=0.62, glow=0.002)
     for h in (7.2, 13.2):  # bridges between the two buildings
         b.prism(shapely.Polygon(ccw(F.rect(20.0, 28.2, 26.0, 36.5))), g + h - 0.7, g + h, bottom=True, color=pale, mat=CONCRETE)
-    for u in (-50, -17, 17, 50):
+    for u in (-50, -17, 17, 50):  # dark until it opens
         for v in (-18, 18):
-            lights(f, F(u, v), g + 23.4, h=7.0)
+            lights(f, F(u, v), g + 23.4, h=7.0, on=False)
     soil = [F(*p) for p in ((-80, -29), (78, -29), (74, -58), (30, -64), (-30, -56), (-66, -44))]
-    carpet(b, soil, T, S.origin, lift=0.14, step=7.0, color=(164, 126, 86))
     walk = [F(*p) for p in ((-80, -30.5), (79.5, -30.5), (79.5, 56), (-40, 56), (-80, 31))]
-    carpet(b, walk, T, S.origin, lift=0.10, step=7.0, holes=[[F(*p) for p in grow(ring, -1.0)]], color=(178, 172, 160))
+    floor = Drawn.under([*soil, *walk], S.origin)
+    carpet(b, soil, floor, S.origin, lift=0.09, color=(164, 126, 86))
+    carpet(b, walk, floor, S.origin, holes=[[F(*p) for p in grow(ring, -1.0)]], color=(178, 172, 160))
     S.place("sj-garage-4", "St. Jude Parking Garage 4", "About 2,500 spaces on what was a warehouse lot. The bare concrete decks were poured in the summer of 2026.", [F(*p) for p in ring], g, g + 27, also=[[F(*p) for p in ring2], [F(*p) for p in ((-80, -60), (80, -60), (80, 56), (-80, 56))]])
 
 
@@ -170,7 +172,7 @@ def plant_yard(S, T):
     g = float(np.median(T([(2070, 885), (2085, 890), (2095, 905), (2110, 900)])))
     S.on(g)
     pad = S.local([(2056, 898), (2089, 924), (2101, 921), (2115, 906), (2089, 884), (2077, 872), (2062, 873)])
-    carpet(b, pad, T, S.origin, lift=0.14, step=7.0, color=(196, 192, 182), mat=MATTE)
+    carpet(b, pad, Drawn(), S.origin, rim=(196, 192, 182), color=(196, 192, 182), mat=MATTE)
     blue = (84, 112, 146)
     for k in range(4):
         v = -9.75 + 6.5 * k
@@ -203,13 +205,14 @@ def chicken(S, T):
     g = float(np.median(T([(1980, 1270), (2005, 1268), (1995, 1255), (1995, 1282)]))) + 0.15
     lot = S.local([(1968, 1212), (1966, 1290), (1974, 1296), (2012, 1287), (2026, 1276), (2030, 1250), (2026, 1218), (2020, 1211)])
     walk = [F(*p) for p in ((-16.6, -9.6), (16.0, -9.6), (16.0, 5.6), (-16.6, 5.6))]
-    carpet(b, lot, T, S.origin, lift=0.13, step=7.0, holes=[walk], color=(112, 111, 109), mat=MATTE)
-    carpet(b, walk, T, S.origin, lift=0.17, step=7.0, color=(190, 186, 176), mat=MATTE)
+    floor = Drawn.under(lot, S.origin)
+    carpet(b, lot, floor, S.origin, holes=[walk], color=(112, 111, 109), mat=MATTE)
+    carpet(b, walk, floor, S.origin, lift=0.17, rim=(190, 186, 176), color=(190, 186, 176), mat=MATTE)
     for u0, v0, u1, v1 in ((-26.5, -49.0, 26.5, -46.4), (-27.5, -39.0, -25.0, -14.0), (-20.0, -29.5, 14.0, -26.6), (25.5, -38.0, 28.5, 12.0), (-24.0, 15.5, 22.0, 18.0), (-26.0, -8.0, -21.5, 10.0)):
         bed = [F(*p) for p in rounded([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], dict.fromkeys(range(4), 1.1))]
         inside = shapely.Polygon(bed).intersection(shapely.Polygon(lot).buffer(-0.5))
         if inside.geom_type == "Polygon" and inside.area > 4:
-            carpet(b, list(inside.exterior.coords)[:-1], T, S.origin, lift=0.24, step=7.0, color=(88, 104, 56), mat=PLANTING)
+            carpet(b, list(inside.exterior.coords)[:-1], floor, S.origin, lift=0.19, rim=(186, 182, 172), color=(88, 104, 56), mat=PLANTING)
     S.on(g)
     brick, dark = {"color": (150, 112, 90), "mat": BRICK}, {"color": (66, 56, 50), "mat": CLADDING}
     ring = [F(*p) for p in ((-14.3, -6.6), (6.2, -6.6), (6.2, -7.6), (13.6, -7.6), (13.6, 5.2), (-14.3, 5.2))]
@@ -235,12 +238,13 @@ def chicken(S, T):
         for u in np.linspace(u0 + 1.2, u1 - 1.2, 4):
             for v in (v0 + 0.4, v1 - 0.4):
                 b.tube([F.at(u, v, g - 0.1), F.at(u, v, g + 3.5)], 0.10, sides=6, color=(66, 56, 50), mat=PAINT)
-            f.box(F.at(u, (v0 + v1) / 2, g + 3.47), (1.0, 0.06, 0.3), yaw=F.heading, color=(255, 246, 228), mat=LAMP, light=7.0, prog=WITH_POWER)
+            f.box(F.at(u, (v0 + v1) / 2, g + 3.47), (1.0, 0.06, 0.3), yaw=F.heading, color=(255, 246, 228), mat=LAMP, light=7.0, prog=WITH_LAMPS)
+    top = floor.patch(*floor.box)
     for k in range(17):
-        a, c = F.at(-24 + 2.75 * k, -46.0, g + 0.02), F.at(-24 + 2.75 * k, -40.6, g + 0.02)
+        a, c = (up(p, float(top([np.add(p, S.origin)])[0]) + 0.075) for p in (F(-24 + 2.75 * k, -46.0), F(-24 + 2.75 * k, -40.6)))
         f.beam(a, c, 0.1, 0.012, color=(226, 224, 214))
     for u, v in ((-20, -34), (24, -34), (24, 10), (-22, 14)):
-        lights(f, F(u, v), g, h=7.6)
+        lights(f, F(u, v), g, h=7.2)
     S.place("chicken-uptown", "Chick-fil-A Uptown", "Restaurant with two drive-through lanes, opened on 25 September 2025.", q, g, g + 7)
 
 

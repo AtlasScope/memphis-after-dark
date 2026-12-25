@@ -1,17 +1,19 @@
-"""The Peabody, 1925: a U of golden brick, open to the south, on a two-storey stone base that fills most of the block.
+"""The Peabody, 1925: a U of tan brick, open to the south, on a two-storey stone base that fills most of the block.
 
 Masses, roof steps and both roof signs come from the 2017 lidar. Bays, storeys and ornament were counted on photographs of
 the Union, Second and B.B. King fronts; the walls towards the court were never seen close and are kept plain.
 """
+from ducks import ducks
 from kit import *
 
-BRICK_ = (170, 140, 95)
-CREAM = (201, 191, 164)
+BRICK_ = (144, 113, 82)  # measured against the limestone of the base in a photograph
+CREAM = (186, 171, 144)
 BASE = (166, 162, 152)
 SILL = (196, 187, 162)
 ROW = 3.15  # storey of the bedrooms
 FIRST = 9.75  # floor of the lowest bedroom storey
-EAVES, SKY = 43.4, 46.5  # top of the brick, top of the glass band
+EAVES, SKY = 43.7, 47.4  # top of the brick, eaves above the glass band
+COURT = [(-18, -6), (-18, 19), (-12.5, 24.4), (13.8, 24.4), (18.4, 19), (18.4, -6)]  # the open side of the U
 MAROON, CANVAS = (84, 20, 34), (214, 206, 196)
 SIGN_RED, NEON = (190, 58, 48), (255, 96, 40)
 
@@ -135,8 +137,8 @@ def fronts(S):
         long_((-38, 46), (-38, -6), 0.27),
         (S.face((38, 46), (18, 46)), [(0, 20, four, "rich")], 0.41),
         (S.face((-19, 46), (-38, 46)), [(0, 19, [s * 0.95 for s in four], "rich")], 0.55),
-        (S.face((18, -6), (38, -6)), [(0, 20, four, "rich")], 0.62),
-        (S.face((-38, -6), (-19, -6)), [(0, 19, [s * 0.95 for s in four], "rich")], 0.71),
+        (S.face((18.4, -6), (38, -6)), [(0, 19.6, [s * 0.98 for s in four], "rich")], 0.62),
+        (S.face((-38, -6), (-18, -6)), [(0, 20, four, "rich")], 0.71),
         (S.face((18, 43.2), (-19, 43.2)), [(0.0, 9.2, LINK[:3], "plain"), (9.2, 18.5, LINK[3:6], "rich"), (18.5, 37.0, LINK[6:], "plain")], 0.83),
         (S.face((-19, 43.2), (-19, 46)), [(0, 2.8, [1.4], "plain")], 0.9),
         (S.face((18, 46), (18, 43.2)), [(0, 2.8, [1.4], "plain")], 0.94),
@@ -153,8 +155,7 @@ def fronts(S):
     for u, v in ((38, 46), (38, -6), (-38, 46), (-38, -6)):  # smooth corners of terracotta
         su, sv = np.sign(u), 1 if v > 0 else -1
         S.b.box((u + su * 0.12, (FIRST + EAVES) / 2 - 0.3, -(v + sv * 0.02)), (0.9, EAVES - FIRST + 0.9, 0.9), skip=("-y",), color=CREAM, mat=STONE)
-    court = [((-19, -6), (-19, 12), 5), ((-19, 12), (-9, 25), 4), ((-9, 25), (10, 25), 6), ((10, 25), (18, 15), 3), ((18, 15), (18, -6), 6)]
-    for i, (a, c, n) in enumerate(court):
+    for i, (a, c, n) in enumerate(zip(COURT, COURT[1:], (7, 2, 8, 2, 7))):
         f = S.face(a, c)
         bedroom_wall(f, spread(0, f.n, n, ends=False), "court", seed=0.17 + i * 0.13)
 
@@ -193,11 +194,11 @@ def base(S):
                 f.block(m0 + 0.8, m1, top - 0.15, top + 0.08, 0.02, -0.25, skip="b", **stone)
                 for q in np.arange(m0 + 1.0, m1 - 0.05, 0.36):
                     d.lathe([(0.06, 0), (0.1, 0.2), (0.05, 0.42), (0.07, 0.64)], center=f.at(q, top + 0.08, -0.12), sides=5, **stone)
-                urn(b, f.p(m0 + 0.4, -0.12), top + 0.95, 1.25, CREAM, 7)
+                urn(d, f.p(m0 + 0.4, -0.12), top + 0.95, 1.25, CREAM, 7)
         else:
             f.block(s0, s1, top - 0.15, top + 0.5, 0.0, -0.35, **stone)
 
-    T = 9.2
+    T = 9.4
     e = S.face((50, -44), (50, 47))  # B.B. King Boulevard; s runs north
     street(e.sub(0, 26), 12.4, [], [(4, 3.4, "plain"), (12, 3.4, "plain"), (20, 3.4, "plain")], 0.2, False)
     f = e.sub(0, 26)
@@ -244,16 +245,16 @@ def base(S):
     lid(b, rect(-50, -6, -38, 47), T, ao=0.8, **grey)
     lid(b, rect(-38, 43, 38, 47), T, ao=0.6, **grey)
     lid(b, rect(38, -18, 50, 47), T, ao=0.8, **grey)
-    lid(b, rect(-21, -46.8, 3, 25), T + 0.4, ao=0.75, **grey)
-    lid(b, rect(3, -18, 38, 25), T + 0.35, ao=0.7, **grey)
-    lid(b, rect(3, -44, 50, -18), 12.2, color=(196, 192, 184))
+    lid(b, rect(-21, -46.8, 3, 25), 10.0, ao=0.75, **grey)
+    lid(b, rect(3, -18, 38, 25), 9.6, ao=0.7, **grey)
+    lid(b, rect(3, -44, 50, -18), 12.45, color=(196, 192, 184))
     solid(b, rect(3, -46.8, 50, -44), 11, 14.5, color=(178, 170, 154), mat=STONE)
-    solid(b, rect(-15, -5, 15, 10), T, 10.7, color=(150, 146, 138), mat=MATTE)
+    solid(b, rect(-10, -5, 10, 10), T, 11.32, color=(150, 146, 138), mat=MATTE)
     for u0, v0, u1, v1, h in ((-8, 15, -3, 24, 11.4), (3, 15, 8, 24, 11.2), (-5, -13, 5, -5, 11), (-17, 11, -11, 14, 12.4), (11, 11, 17, 14, 12.2), (-46, 30, -41, 39, 11.3)):
         solid(d, rect(u0, v0, u1, v1), T, h, color=(158, 156, 150), mat=PAINT)
     equipment(d, rect(38, -16, 50, 44), T, seed=11, density=1.6)
     equipment(d, rect(-49, -4, -39, 29), T, seed=12, density=1.2, big=False)
-    equipment(d, rect(5, -42, 48, -20), 12.2, seed=13, density=0.8)
+    equipment(d, rect(5, -42, 48, -20), 12.45, seed=13, density=0.8)
 
 
 def canopy(S, f, s0, s1, y, out, words=None):
@@ -272,55 +273,54 @@ def canopy(S, f, s0, s1, y, out, words=None):
 def skyway(S):
     """The ballroom of glass on top of the east wing, and its shallow hipped roof."""
     b, d = S.b, S.d
-    ring = np.array([(38, -6), (38, 46), (18, 46), (18, 43.2), (4, 43.2), (4, 25), (10, 25), (18, 15), (18, -6)], float)
+    ring = np.array([(38, -6), (38, 46), (18, 46), (18, 43.2), (4, 43.2), (4, 24.4), *COURT[3:]], float)
     clay, tan = (150, 100, 74), (176, 146, 116)
-    glass = dict(bay=5.0, storey=2.1, w=4.4, h=2.0, mull=(1.1, 1.0), bar=0.05, frame=(48, 54, 56), glass=(26, 32, 34), blinds=0.55, recess=0.1, use=HOTEL, level=0.02)
+    glass = dict(bay=5.0, storey=2.4, w=4.4, h=2.3, mull=(1.1, 1.0), bar=0.05, frame=(48, 54, 56), glass=(26, 32, 34), blinds=0.55, recess=0.1, use=HOTEL, level=0.02)
     inner = grow(ring, -0.35)
     # Pier edges on the long front: broad, narrow, broad over each pavilion, five broad bays between.
     east = [0.4, 4.9, 7.6, 12.6, 18.0, 23.3, 28.7, 34.0, 39.4, 44.4, 47.1, 51.6]
     for i, f in enumerate(S.faces(inner)):
-        f.plane(EAVES - 0.1, EAVES + 0.35, color=tan, mat=STONE)
+        f.plane(EAVES - 0.1, EAVES + 0.45, color=tan, mat=STONE)
         cut = [s for s in east if s < f.n] if i == 0 else list(np.linspace(0.3, f.n - 0.3, max(1, round(f.n / 5.0)) + 1))
         for a, c in zip(cut, cut[1:]):
             if c - a > 0.8:
-                f.plane(EAVES + 0.35, EAVES + 2.4, a, c, win=glass | dict(bay=round(c - a, 2), w=round(c - a - 0.5, 2), mull=(round((c - a - 0.5) / max(1, round((c - a) / 1.15)), 3), 1.0), seed=0.1 * i), cols=1, rows=1, cell=(int(a), i), color=(60, 60, 58))
-        f.plane(EAVES + 0.35, EAVES + 2.4, 0, cut[0], color=clay, mat=STONE).plane(EAVES + 0.35, EAVES + 2.4, cut[-1], f.n, color=clay, mat=STONE)
-        f.ribs(cut, EAVES + 0.2, EAVES + 2.45, 0.5, 0.3, color=clay, mat=STONE)
-        f.plane(EAVES + 2.4, SKY, color=tan, mat=STONE)
-        f.rails([EAVES + 2.4], 0.22, 0.32, color=tan, mat=STONE)
+                f.plane(EAVES + 0.45, EAVES + 2.85, a, c, win=glass | dict(bay=round(c - a, 2), w=round(c - a - 0.5, 2), mull=(round((c - a - 0.5) / max(1, round((c - a) / 1.15)), 3), 1.0), seed=0.1 * i), cols=1, rows=1, cell=(int(a), i), color=(60, 60, 58))
+        f.plane(EAVES + 0.45, EAVES + 2.85, 0, cut[0], color=clay, mat=STONE).plane(EAVES + 0.45, EAVES + 2.85, cut[-1], f.n, color=clay, mat=STONE)
+        f.ribs(cut, EAVES + 0.3, EAVES + 2.9, 0.5, 0.3, color=clay, mat=STONE)
+        f.plane(EAVES + 2.85, SKY, color=tan, mat=STONE)
+        f.rails([EAVES + 2.85], 0.24, 0.32, color=tan, mat=STONE)
     metal = {"color": (92, 104, 112), "mat": PAINT}
     eaves = grow(ring, 0.55)
     lid(b, eaves, SKY - 0.12, down=True, color=tan, ao=0.5)
     sweep(b, eaves, [(0, 0), (0.05, 0.05), (0.05, 0.22), (0, 0.22)], SKY - 0.12, color=(44, 48, 52), mat=PAINT)
-    top = grow(ring, -5.2)
+    top, TOP = grow(ring, -5.2), 49.42
     for i, j in zip(range(len(eaves)), [*range(1, len(eaves)), 0]):
-        b.flat([up(eaves[i], SKY + 0.1), up(eaves[j], SKY + 0.1), up(top[j], 48.35), up(top[i], 48.35)], [(0, 1, 2, 3)], **metal)
+        b.flat([up(eaves[i], SKY + 0.1), up(eaves[j], SKY + 0.1), up(top[j], TOP), up(top[i], TOP)], [(0, 1, 2, 3)], **metal)
         f = S.face(eaves[i], eaves[j])
         n = int(f.n / 0.6)
         for k in range(1, n):  # standing seams
             q = lambda r0, r1, y: up(r0[i] + (r1[i] - r0[i]) + (r0[j] - r0[i]) * k / n, y)
             a, c = eaves[i] + (eaves[j] - eaves[i]) * k / n, top[i] + (top[j] - top[i]) * k / n
-            d.beam(up(a, SKY + 0.12), up(c, 48.37), 0.04, 0.05, **metal)
-    lid(b, top, 48.1, color=(196, 194, 188))
-    upright(b, top, 48.1, 48.35, inward=True, **metal)
+            d.beam(up(a, SKY + 0.12), up(c, TOP + 0.02), 0.04, 0.05, **metal)
+    lid(b, top, TOP, color=(196, 194, 188))
 
 
 def roofs(S):
     b, d = S.b, S.d
     trim = {"color": CREAM, "mat": STONE}
-    west = np.array([(-38, -6), (-19, -6), (-19, 12), (-9, 25), (4, 25), (4, 43.2), (-19, 43.2), (-19, 46), (-38, 46)], float)
-    lid(b, grow(west, -0.4), 42.5, color=(168, 146, 128), ao=0.9)  # paved terrace
-    upright(b, grow(west, -0.4), 42.5, EAVES, inward=True, color=BRICK_, mat=BRICK, ao=0.75)
+    west = np.array([(-38, -6), *COURT[:3], (4, 24.4), (4, 43.2), (-19, 43.2), (-19, 46), (-38, 46)], float)
+    lid(b, grow(west, -0.4), 43.0, color=(168, 146, 128), ao=0.9)  # paved terrace
+    upright(b, grow(west, -0.4), 43.0, EAVES, inward=True, color=BRICK_, mat=BRICK, ao=0.75)
     sweep(b, west, [(-0.45, -0.02), (-0.45, 0.12), (0.06, 0.12), (0.06, -0.02)], EAVES, **trim)
-    railing(d, [(-37.2, y, 42.5) for y in (-5.2, 45.2)], 1.5, 2.2, "rails", (40, 42, 44))
-    railing(d, [(-37.2, 45.2, 42.5), (-19.8, 45.2, 42.5), (-19.8, 42.4, 42.5), (3.2, 42.4, 42.5)], 1.5, 2.2, "rails", (40, 42, 44))
+    railing(d, [(-37.2, y, 43.0) for y in (-5.2, 45.2)], 1.5, 2.2, "rails", (40, 42, 44))
+    railing(d, [(-37.2, 45.2, 43.0), (-19.8, 45.2, 43.0), (-19.8, 42.4, 43.0), (3.2, 42.4, 43.0)], 1.5, 2.2, "rails", (40, 42, 44))
     for a, c in (((-38, -6), (-38, 46)), ((-38, 46), (-19, 46)), ((-19, 43.2), (4, 43.2))):
         a, c = np.asarray(a, float), np.asarray(c, float)
         n = max(2, round(np.linalg.norm(c - a) / 5.2))
         for k in range(n):
             p = a + (c - a) * (k + 0.5) / n
             for q in (-0.75, 0.75):
-                urn(b, p + (c - a) / np.linalg.norm(c - a) * q + grow(west, -0.2)[0] * 0, EAVES + 0.1, 1.15, CREAM, 7)
+                urn(d, p + (c - a) / np.linalg.norm(c - a) * q, EAVES + 0.1, 1.15, CREAM, 7)
 
     def house(r, y0, y1, arches=(), urns=(), seed=1):
         """Brick penthouse with a terracotta coping, arched windows and urns."""
@@ -335,32 +335,34 @@ def roofs(S):
         upright(b, grow(rect(*r), -0.3), y1 - 0.6, y1, inward=True, color=BRICK_, mat=BRICK)
         sweep(b, rect(*r), [(-0.35, 0), (-0.35, 0.16), (0.1, 0.16), (0.1, 0)], y1, **trim)
         for q in urns:
-            urn(b, q, y1 + 0.15, 1.35, CREAM, 8)
+            urn(d, q, y1 + 0.15, 1.35, CREAM, 8)
 
     e = (19, 1, 32, 15)
-    house(e, 47, 52.4, (1, 3), [(31.7, v) for v in (1.4, 2.6, 6.2, 9.8, 13.4, 14.6)] + [(19.3, v) for v in (1.4, 2.6, 13.4, 14.6)] + [(u, 1.3) for u in (23, 28)])
-    solid(b, rect(-32, 0, -19.2, 12), 42.5, 51.6, top=False, color=BRICK_, mat=BRICK)
-    sweep(b, rect(-32, 0, -19.2, 12), [(-0.35, 0), (-0.35, 0.16), (0.1, 0.16), (0.1, 0)], 51.6, **trim)
-    upright(b, rect(-31.7, 0.3, -19.5, 11.7), 48, 51.6, inward=True, color=(60, 56, 50))
-    lid(b, rect(-31.7, 0.3, -19.5, 11.7), 48, color=(48, 48, 48))
+    house(e, 48, 53.35, (1, 3), [(31.7, v) for v in (1.4, 2.6, 6.2, 9.8, 13.4, 14.6)] + [(19.3, v) for v in (1.4, 2.6, 13.4, 14.6)] + [(u, 1.3) for u in (23, 28)])
+    solid(b, rect(-32, 0, -19.2, 12), 43.0, 52.8, top=False, color=BRICK_, mat=BRICK)
+    sweep(b, rect(-32, 0, -19.2, 12), [(-0.35, 0), (-0.35, 0.16), (0.1, 0.16), (0.1, 0)], 52.8, **trim)
+    upright(b, rect(-31.7, 0.3, -19.5, 11.7), 48.9, 52.8, inward=True, color=(60, 56, 50))
+    lid(b, rect(-31.7, 0.3, -19.5, 11.7), 48.9, color=(48, 48, 48))
     for u in (-29.5, -25.6, -21.8):
         for v in (3.3, 8.7):
-            b.box((u, 49.8, -v), (3.0, 3.4, 4.4), color=(196, 198, 196), mat=PAINT)
-            b.lathe([(1.15, 0), (1.15, 0.5), (0.9, 0.5), (0.85, 0.1)], center=(u, 51.5, -v), sides=12, color=(172, 174, 172), mat=PAINT)
+            b.box((u, 50.6, -v), (3.0, 3.4, 4.4), color=(196, 198, 196), mat=PAINT)
+            b.lathe([(1.15, 0), (1.15, 0.5), (0.9, 0.5), (0.85, 0.1)], center=(u, 52.3, -v), sides=12, color=(172, 174, 172), mat=PAINT)
 
     # The house that carries the southern sign, and the lift lobby in front of it
-    house((-10, 30, 9, 39), 42, 50.2, (), [(u, 38.6) for u in (-9.6, -8.4, -3.4, 2.4, 7.4, 8.6)] + [(u, 30.4) for u in (-9.6, 8.6)])
+    house((-10, 30, 9, 39), 43, 50.9, (), [(u, 38.6) for u in (-9.6, -8.4, 7.4, 8.6)] + [(u, 30.4) for u in (-9.6, 8.6)])
+    house((-5, 30.4, 6, 38.4), 50.3, 52.8)
     for s, w in ((9.5, 6.0),):  # stepped crest towards Union
         f = S.face((9, 39), (-10, 39))
         f.poly(shapely.union_all([arched(s, w, 49, 52.0, 1.2, 10), box(s - w / 2 - 1.2, 49, s + w / 2 + 1.2, 50.9)]), 0.12, -0.4, b=b, **trim)
         f.poly(arched(s, 4.4, 49.6, 51.6, 0.9, 10), 0.2, 0.12, color=BRICK_, mat=BRICK)
-    house((-10, 24.8, 9, 30), 42, 45.6)
+    house((-10, 24.8, 9, 30), 43, 47.45)
     f = S.face((-10, 30), (-10, 24.8))
-    f.plane(42.5, 45.0, 0.8, 4.4, 0.03, win=dict(bay=1.8, storey=2.5, w=1.6, h=2.4, mull=(0.8, 0), frame=(40, 40, 42), use=HOTEL, level=0.02, shop=True), color=(40, 40, 42))
+    f.plane(43.0, 45.5, 0.8, 4.4, 0.03, win=dict(bay=1.8, storey=2.5, w=1.6, h=2.4, mull=(0.8, 0), frame=(40, 40, 42), use=HOTEL, level=0.02, shop=True), color=(40, 40, 42))
 
 
 def signs(S):
-    """THE / PEABODY towards Beale Street and THE PEABODY towards the ballpark: red letters edged with two lines of neon."""
+    """THE / PEABODY on both faces of the middle lattice, to Beale Street and to Union Avenue, and THE PEABODY towards the
+    ballpark: red letters edged with a line of neon."""
     b, d = S.b, S.d
     iron = (27, 27, 29)
     red = dict(color=SIGN_RED, light=0.34, tube=dict(inset=0.17, width=0.075, color=NEON, light=3.6), font="merriweather", weight=700, back=True)
@@ -372,10 +374,13 @@ def signs(S):
         b.beam((u, y0 - 3.4, -(v - 3.6)), (u, y0 + 4.2, -v), 0.16, 0.16, color=(120, 30, 34), mat=PAINT)
     letters(b, "PEABODY", (0.2, 54.0, -(v - 0.35)), (1, 0, 0), 2.75, spacing=0.3, **red)
     letters(b, "THE", (0.2, 58.75, -(v - 0.35)), (1, 0, 0), 2.6, spacing=0.4, **red)
+    # The same words on the other face of the lattice, for Union Avenue
+    letters(b, "PEABODY", (0.2, 54.0, -(v + 3.55)), (-1, 0, 0), 2.75, spacing=0.3, **red)
+    letters(b, "THE", (0.2, 58.75, -(v + 3.55)), (-1, 0, 0), 2.6, spacing=0.4, **red)
     # Eastern sign on the roof of the Skyway
     s0, s1, u = 14.4, 40.4, 30.2
-    lattice(b, (u, s0), (u, s1), 48.2, 52.6, bay=2.6, rows=2, w=0.11, depth=2.2, out=(-1, 0), color=iron)
-    letters(b, "THE PEABODY", (u + 0.3, 49.45, -(s0 + s1) / 2), (0, 0, -1), 2.5, spacing=0.17, **red)
+    lattice(b, (u, s0), (u, s1), 49.3, 53.1, bay=2.6, rows=2, w=0.11, depth=2.2, out=(-1, 0), color=iron)
+    letters(b, "THE PEABODY", (u + 0.3, 50.15, -(s0 + s1) / 2), (0, 0, -1), 2.5, spacing=0.17, **red)
     e, n = S.to(746.5, -274.8)
     mast(b, (e, n), 50, 67.6, 0.1, (190, 188, 180))
     flag(d, (e, n), 67.2, 2.7, 1.6, heading=0.9)
@@ -386,7 +391,7 @@ def duck_palace(S):
 
     That it stands on the terrace is known, the exact spot and its shape are a guess."""
     d = S.d
-    u, v, y = -14.6, 33.4, 42.5
+    u, v, y = -14.6, 33.4, 43.0
     marble, brass = {"color": (206, 202, 194), "mat": STONE}, {"color": (170, 132, 62), "mat": METAL}
     d.box((u, y + 0.2, -v), (5.6, 0.4, 4.2), skip=("-y",), **marble)
     for i in (-1, 1):
@@ -410,6 +415,9 @@ def duck_palace(S):
         d.box((u + 1.14, y + 1.15, -(v - 0.9 + k * 0.45)), (0.04, 0.24, 0.16), color=(255, 206, 140), mat=LAMP, light=0.25)
     d.box((u, y + 3.0, -v), (4.6, 0.04, 3.2), skip=("+y",), color=(255, 220, 170), mat=LAMP, light=0.5)
     S.face((u - 2.5, v - 2.27), (u + 2.5, v - 2.27)).text(2.5, y + 3.09, "ROYAL DUCK PALACE", 0.2, 0.0, font="cinzel", weight=700, spacing=0.03, depth=0.03, **brass)
+    # Three on the water, two on the rim beside their house; gone while they are in the lobby
+    S.guests.append((ducks([(u - 1.75, v - 0.95, y + 0.62, 25, True, False), (u - 0.1, v + 1.0, y + 0.62, 160, False, False), (u - 1.6, v + 0.75, y + 0.62, -70, False, False),
+                            (u + 1.02, v - 1.35, y + 0.62, 250, False, True), (u + 1.02, v + 1.3, y + 0.62, 80, False, True)]), 140, (17, 11)))
 
 
 def hotel():
@@ -421,7 +429,7 @@ def hotel():
     signs(S)
     duck_palace(S)
     S.place([(-50, 47), (-50, -6), (-21, -6), (-21, -47), (50, -47), (50, 47)], 9.6)
-    S.places[-1]["top"] = S.y0 + 43.4
-    S.place((-17.6, 31, -11.6, 36), 47, "peabody-ducks", 42.4, clear=False)
-    S.place((38, -6, 18, 46), 48.4, "peabody-skyway", 43.4, clear=False)
+    S.places[-1]["top"] = S.y0 + 43.7
+    S.place((-17.6, 31, -11.6, 36), 47.5, "peabody-ducks", 42.9, clear=False)
+    S.place((38, -6, 18, 46), 49.4, "peabody-skyway", 43.7, clear=False)
     return S

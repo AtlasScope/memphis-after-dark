@@ -186,8 +186,15 @@ def roofs(m, f, part):
     for c in courts:
         q = ccw(c)
         for a, e in zip(q, np.roll(q, -1, 0)):
+            wall(m, e, a, 6.8, 8.9, color=PANEL, mat=MATTE, ao=0.3)
             wall(m, e, a, 8.9, 8.9 + STOREY * 5 + 0.75, part=part["court"], rows=5, color=PANEL, mat=MATTE, ao=lambda p: np.clip((p[:, 1] - 8.9) / 21, 0.25, 1))
-        lid(m, c, 8.9, color=(120, 120, 116), ao=0.35)
+        # The floor lies lower along the two short sides.
+        v0, v1 = c[0][1], c[2][1]
+        wall(m, (8.5, v0 + 2.0), (-8.4, v0 + 2.0), 6.8, 8.95, color=PANEL, mat=MATTE, ao=0.3)
+        wall(m, (-8.4, v1 - 2.2), (8.5, v1 - 2.2), 6.8, 8.95, color=PANEL, mat=MATTE, ao=0.3)
+        lid(m, rect(-8.4, v0 + 2.0, 8.5, v1 - 2.2), 8.95, color=(120, 120, 116), ao=0.35)
+        for q in (rect(-8.4, v0, 8.5, v0 + 2.0), rect(-8.4, v1 - 2.2, 8.5, v1)):
+            lid(m, q, 6.8, color=(96, 96, 94), ao=0.25)
         for i in range(4):
             j = (i + 1) % 4
             g = grow(q, 0.3)

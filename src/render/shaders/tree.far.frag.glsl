@@ -3,7 +3,6 @@ uniform sampler2D tFar; // coverage of the bare tree and of the leaves
 flat in vec4 vR0, vR1;
 flat in vec4 vMix;
 flat in vec4 vLod;
-flat in vec2 vGround;
 in vec4 vP;
 out vec4 outColor;
 
@@ -11,7 +10,7 @@ float inside(vec2 p) { vec2 a = abs(p - 0.5); return step(max(a.x, a.y), 0.5); }
 #ifdef SHADOW
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main() {
-  vec2 p = vec2(vP.x, max(vP.y, vGround.x));
+  vec2 p = vP.xy;
   vec2 c = textureLod(tFar, vR0.xy + p * vR0.zw, vLod.x).rg * inside(p);
   // Thin shade is a scatter of dots fixed to the tree, which the filter turns into half light.
   float a = (1.0 - (1.0 - c.r) * (1.0 - c.g * vMix.z)) * vMix.y;
@@ -24,7 +23,8 @@ void main() {
 uniform sampler2D tFarBare, tFarLeaf;
 uniform float uClipY, uSnow;
 in vec4 vThrough, vAdd, vSky, vSide;
-in vec3 vCity, vSun;
+in vec3 vCity;
+in vec4 vSun;
 flat in vec4 vL, vWood;
 flat in vec3 vLeaf;
 flat in vec4 vBloom;
@@ -41,9 +41,8 @@ vec3 whole(vec2 n) { return vec3(n, sqrt(max(0.05, 1.0 - dot(n, n)))); }
 void main() {
   if (vAdd.w < uClipY) discard;
   int how = int(vLod.w + 0.5);
-  vec2 p0 = vec2(vP.x, max(vP.y, vGround.x)), p1 = vec2(vP.z, max(vP.w, vGround.y));
-  vec2 u0 = vR0.xy + p0 * vR0.zw, u1 = vR1.xy + p1 * vR1.zw;
-  float w1 = vMix.x * inside(p1), w0 = (1.0 - vMix.x) * inside(p0);
+  vec2 u0 = vR0.xy + vP.xy * vR0.zw, u1 = vR1.xy + vP.zw * vR1.zw;
+  float w1 = vMix.x * inside(vP.zw), w0 = (1.0 - vMix.x) * inside(vP.xy);
   vec2 c = textureLod(tFar, u0, vLod.x).rg * w0;
   vec4 bare = aim(textureLod(tFarBare, u0, vLod.x - 1.0), (how & 1) != 0, (how & 4) != 0);
   vec4 leaf = aim(textureLod(tFarLeaf, u0, vLod.x - 1.0), (how & 1) != 0, (how & 4) != 0);
@@ -71,7 +70,7 @@ void main() {
   vec3 wood = vWood.rgb * mix(vec3(1.0), vWood.a * TWIG, bare.b);
   wood = mix(wood, SNOW, uSnow * 0.55 * smoothstep(-0.2, 0.7, up + 0.4 * bare.b));
   vec3 sky = mix(vSide.rgb, vSky.rgb, saturate(up * 0.5 + 0.5));
-  vec3 lit = wood * (vSun * round * mix(1.0, 0.8, bare.b) + sky * 0.85 + lampsOn(vCity, h, up));
+  vec3 lit = wood * (vSun.rgb * vSun.a * round * mix(1.0, 0.8, bare.b) + sky * 0.7 + lampsOn(vCity, h, up));
 
   // Leaves: soft clumps with dark insides, glowing when the light comes from behind.
   if (L + mist > 0.002) {
@@ -85,8 +84,8 @@ void main() {
     float direct = mix(max(nl, 0.0), saturate(nl * 0.5 + 0.5) * 0.75, 0.45) * mix(0.30, 1.0, smoothstep(0.12, 0.62, open));
     float through = pow(saturate(-vL.z), 3.0) * 0.55 * open;
     sky = mix(vSide.rgb, vSky.rgb, saturate(up * 0.5 + 0.5)) * mix(0.32, 1.0, open);
-    vec3 e = vSun * direct + sky + lampsOn(vCity, h, up) * mix(0.5, 1.0, open);
-    vec3 green = base * e + base * mix(GLOW, vec3(1.0), flower) * vSun * through;
+    vec3 e = vSun.rgb * (direct + HANDED * (0.4 + 0.6 * open)) + sky + lampsOn(vCity, h, up) * mix(0.5, 1.0, open);
+    vec3 green = base * e + base * mix(GLOW, vec3(1.0), flower) * vSun.rgb * through;
     lit = mix(lit * mix(1.0, 0.45, L), green, saturate((L + mist) / max(a / max(vMix.y, 1e-3), 1e-3)));
   }
   outColor = vec4(lens(lit * vThrough.rgb + vAdd.rgb), a);

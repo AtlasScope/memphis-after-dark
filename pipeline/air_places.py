@@ -54,3 +54,38 @@ LOW_WING = {"P28A", "P28R", "P28B", "P32R", "PA28", "PA32", "BE33", "BE35", "BE3
 TWIN = {"PA30", "PA31", "PA34", "PA44", "BE55", "BE58", "BE76", "BE95", "DA42", "DA62", "C310", "C340", "C414", "C421", "AEST", "BE50", "BE60"}
 KING = {"BE20", "BE30", "BE9L", "BE9T", "B350", "BE10", "SW4", "E120", "MU2", "PC12", "PAY3", "C425", "C441"}
 BIG_JET = {"GLF4", "GLF5", "GLF6", "GLEX", "GL5T", "GL7T", "GA5C", "GA6C", "F900", "FA7X", "FA8X", "CL60", "CL35", "CL30", "E55P", "C68A", "C680", "C700", "H25B", "F2TH", "GALX", "G280", "LJ60"}
+
+
+def painted(p):
+    """Moves the taxi lane in the pocket between two hub halls onto its paint, as seen in the aerial picture of June 2025.
+
+    The map draws it fifteen metres too close to the tails: an aircraft pushed back onto it would cut its neighbour's wing.
+    """
+    e, n = p
+    line = -9207.7 - (e - 8040.8) * 0.0358
+    return (e, line) if 8035 < e < 8440 and 6 < line - n < 19 else (e, n)
+
+
+# Stands outside the hub's main rows, read from the same picture: largest type, middle of the aircraft, where its line leaves
+# the lane. M: the ramp of the maintenance hangars. F2: the Caravans of Feeder City. R: gates without a bridge along the
+# south-west arm of the concourse; R5 to R7 are assumed, on the bare concrete where Concourse A stood.
+MORE_STANDS = {
+    "M1": ("777", (9163.0, -9962.0), (9161.5, -10061.6)), "M2": ("777", (9254.0, -9965.0), (9253.5, -10064.6)), "M3": ("777", (9345.8, -9967.0), (9344.5, -10067.4)),
+    "M4": ("777", (9437.5, -9970.0), (9436.0, -10070.0)), "M5": ("MD11", (9375.0, -10172.0), (9377.0, -10068.5)), "M6": ("MD11", (9451.0, -10158.0), (9452.6, -10071.0)),
+    "M7": ("MD11", (9512.0, -10158.0), (9514.0, -10069.0)), "M8": ("767", (8736.0, -9977.0), (8769.0, -9914.0)), "M9": ("757", (8788.0, -10007.0), (8823.0, -9944.0)),
+    "F2-1": ("C208", (6984.3, -8623.4), (6993.7, -8602.3)), "F2-2": ("C208", (6994.6, -8645.9), (7004.0, -8624.8)), "F2-3": ("C208", (7004.9, -8582.8), (6995.3, -8604.4)),
+    "F2-4": ("C208", (7016.0, -8605.0), (7006.4, -8626.6)), "F2-5": ("C208", (7045.6, -8569.5), (7036.0, -8591.1)), "F2-6": ("C208", (7056.4, -8591.5), (7046.8, -8613.1)),
+    "R1": ("", (7086.0, -11516.0), (7122.0, -11553.0)), "R2": ("", (7059.0, -11550.0), (7097.0, -11587.0)), "R3": ("", (7035.0, -11585.0), (7072.0, -11619.0)),
+    "R4": ("", (6998.5, -11621.0), (7047.6, -11683.5)), "R5": ("", (7317.0, -11250.0), (7264.0, -11303.0)), "R6": ("", (7335.0, -11296.0), (7282.0, -11349.0)),
+    "R7": ("", (7366.0, -11326.0), (7313.0, -11379.0)),
+}
+# Caravans roll out forwards and turn in their own length, towards these points of the next lane.
+AHEAD = {"F2-1": (7006.4, -8626.6), "F2-2": (7018.0, -8647.0), "F2-3": (7036.0, -8591.1), "F2-4": (7046.8, -8613.1)}
+# Behind these two the apron ends, so they are pushed back into place from the lane ahead.
+NOSE_OUT = {"F2-1", "F2-2"}
+# Lanes to them that the map leaves out.
+MORE_LANES = [
+    [(7047.6, -11683.5), (7072.0, -11619.0), (7097.0, -11587.0), (7122.0, -11553.0), (7139.8, -11525.0)],
+    [(7073.0, -8647.0), (7050.0, -8654.0), (7034.0, -8655.0), (7018.0, -8647.0), (7006.4, -8626.6), (6995.3, -8604.4), (6986.5, -8588.0)],
+    [(7050.0, -8654.0), (7046.8, -8613.1), (7036.0, -8591.1), (7027.0, -8573.0)],
+]

@@ -8,7 +8,7 @@ of machine and are not surveyed.
 """
 import numpy as np
 
-from .kit import (BLACK, C, CABINET, COIL, DARK, GALV, LOUVRE, PANEL, RIBBED, STEEL, TINTED, cowl, ladder, pipe, quad, wheels)
+from .kit import (BLACK, C, CABINET, COIL, DARK, GALV, LOUVRE, PANEL, RIBBED, STEEL, TINTED, chiller_shell, cowl, ladder, pipe, quad, wheels)
 from common import OUT
 from mesh_format import CORRUGATED, PAINT, RUBBER, MeshBuilder, save_bundle
 
@@ -106,20 +106,20 @@ def battery_module_c2(b, fine):
 # Chillers ------------------------------------------------------------------------
 
 def chiller_trailer(b, fine):
-    """Air-cooled chiller on a flatbed: seven bays of upright V coils, two rows of seven fans."""
+    """Air-cooled chiller on a flatbed. From the side: a pale fan deck on twelve pale V panels, dark coils in the gaps
+    between them, an open frame with the compressors below."""
     frame, coil = (255, 255, 255), (50, 51, 46)
-    L, W, y0 = 14.0, 2.4, 1.4
+    L, W, y0, bays = 14.0, 2.4, 1.4, 12
+    x, z0, pitch = W / 2, -6.5, 13.0 / bays
+    y1, y2, y3 = y0 + 1.02, y0 + 2.30, y0 + 2.58  # foot of the V panels, underside and top of the fan deck
     if not fine:
-        b.box((0, 2.55, 0), (W * 0.9, 2.2, L), skip=("-y", "+y"), color=(84, 84, 76), mat=COIL, ao=0.8)
-        b.box((0, 3.86, 0), (W, 0.3, L), skip=(), color=frame, mat=TINTED)
-        b.box((0, 1.25, 0), (W, 0.34, L), color=DARK, mat=PAINT, skip=("+y",))
+        chiller_shell(b, L, W, y0, y3)
+        b.box((0, 1.25, 0), (W, 0.3, L), color=DARK, mat=PAINT, skip=("+y",))
         b.box((0, 0.45, 4.2), (W * 0.94, 0.9, 2.4), color=(30, 30, 31), skip=("+y",))
-        for x in (-0.6, 0.6):
-            b.flat([(x - 0.42, 4.03, 6.6), (x + 0.42, 4.03, 6.6), (x + 0.42, 4.03, -6.6), (x - 0.42, 4.03, -6.6)], [(0, 1, 2, 3)], color=(46, 47, 44))
         return
     # Trailer
-    for x in (-0.55, 0.55):
-        b.box((x, 1.02, 0), (0.18, 0.42, L), color=(36, 38, 40), mat=PAINT, skip=("+y",))
+    for s in (-0.55, 0.55):
+        b.box((s, 1.02, 0), (0.18, 0.42, L), color=(36, 38, 40), mat=PAINT, skip=("+y",))
     b.box((0, 1.3, 0), (W, 0.16, L), color=(60, 58, 54), mat=PAINT)
     for s in (-1, 1):
         for k in range(10):
@@ -128,39 +128,41 @@ def chiller_trailer(b, fine):
     for z in (3.6, 4.9):
         wheels(b, z)
         b.box((0, 0.5, z), (2.0, 0.14, 0.14), color=BLACK)
-    for x in (-0.7, 0.7):
-        b.box((x, 0.5, -4.2), (0.14, 1.0, 0.14), color=(70, 72, 74), mat=PAINT)
-        b.box((x, 0.03, -4.2), (0.32, 0.06, 0.32), color=(70, 72, 74), mat=PAINT)
-    # Base and fan deck
-    b.box((0, y0 + 0.12, 0), (W * 0.96, 0.24, L - 0.1), color=frame, mat=TINTED, skip=("-y",))
-    b.box((0, 3.84, 0), (W, 0.32, L), color=frame, mat=TINTED)
-    b.box((0, 2.6, 0), (W * 0.62, 2.1, L - 1.6), color=(26, 27, 26), skip=("-y", "+y"), ao=0.4)
-    bays, x = 7, W / 2
-    pitch = (L - 1.2) / bays
+    for s in (-0.7, 0.7):
+        b.box((s, 0.5, -4.2), (0.14, 1.0, 0.14), color=(70, 72, 74), mat=PAINT)
+        b.box((s, 0.03, -4.2), (0.32, 0.06, 0.32), color=(70, 72, 74), mat=PAINT)
+    # Open frame: rails, posts, the shell of the evaporator and three compressors
+    for s in (-1, 1):
+        b.box((s * (x - 0.09), y0 + 0.1, 0), (0.16, 0.2, L - 0.1), color=frame, mat=TINTED, skip=("-y",))
+        b.box((s * (x - 0.06), y1 - 0.06, 0), (0.1, 0.12, L - 0.1), color=frame, mat=TINTED)
+        for k in range(7):
+            b.box((s * (x - 0.06), y0 + 0.55, z0 + 13.0 / 6 * k), (0.09, 0.72, 0.09), color=frame, mat=TINTED, skip=("+y", "-y"))
+    b.tube([(-0.5, y0 + 0.5, -5.6), (-0.5, y0 + 0.5, 5.2)], 0.32, sides=8, color=(58, 60, 60), mat=PAINT)
+    for z in (-4.2, -0.6, 3.0):
+        b.box((0.45, y0 + 0.5, z), (0.7, 0.66, 1.7), color=(84, 88, 88), mat=PAINT, skip=("-y",))
+        b.tube([(0.45, y0 + 0.7, z + 0.9), (0.45, y0 + 0.7, z + 1.5), (0.1, y1 + 0.3, z + 1.7)], 0.09, sides=5, color=(34, 34, 35), mat=PAINT)
+    # V panels at both sides, the coils behind them running across from one side to the other
     for k in range(bays):
-        z = -L / 2 + 0.6 + pitch * (k + 0.5)
+        z, h = z0 + pitch * (k + 0.5), pitch * 0.47
         for s in (-1, 1):
-            # The two coils of a bay lean together at the foot: from the side a dark V between sage triangles.
-            for t in (-1, 1):
-                a = [(s * x * 0.97, 1.66, z + t * 0.14), (s * x * 0.97, 1.66, z + t * 0.30), (s * x * 0.97, 3.68, z + t * (pitch / 2 - 0.02)), (s * x * 0.97, 3.68, z + t * (pitch / 2 - 0.2))]
-                b.flat(a, [(0, 1, 2, 3) if (s * t) < 0 else (3, 2, 1, 0)], color=frame, mat=TINTED)
-                # coil face behind it
-                q = [(s * x * 0.95, 1.66, z + t * 0.2), (0, 1.66, z + t * 0.2), (0, 3.68, z + t * (pitch / 2 - 0.1)), (s * x * 0.95, 3.68, z + t * (pitch / 2 - 0.1))]
-                b.flat(q, [(0, 1, 2, 3), (3, 2, 1, 0)], color=coil, mat=COIL, ao=0.7)
-            b.box((s * x * 0.97, 2.7, z - pitch / 2), (0.06, 2.0, 0.09), color=frame, mat=TINTED, skip=("+y", "-y"))
-            if k % 2 == 0:
-                b.tube([(s * x * 0.55, 1.95, z - pitch * 0.42), (s * x * 0.55, 1.95, z + pitch * 0.42)], 0.2, sides=7, color=(70, 74, 76), mat=PAINT)
+            b.flat([(s * x * 0.985, y2, z + s * h), (s * x * 0.985, y1, z), (s * x * 0.985, y2, z - s * h)], [(0, 1, 2)], color=frame, mat=TINTED)
+        for t in (-1, 1):
+            q = [(-x * 0.97, y1, z + t * 0.02), (x * 0.97, y1, z + t * 0.02), (x * 0.97, y2, z + t * h), (-x * 0.97, y2, z + t * h)]
+            b.flat(q, [(0, 1, 2, 3) if t > 0 else (3, 2, 1, 0)], color=coil, mat=COIL, ao=0.75)
+    b.box((0, (y2 + y3) / 2, 0), (W, y3 - y2, L), color=frame, mat=TINTED)
+    for k in range(bays):
         for s in (-1, 1):
-            c = (s * 0.6, 4.0, z)
-            b.lathe([(0.54, 0), (0.51, 0.20), (0.45, 0.05), (0.01, 0.05)], center=c, sides=8, color=(44, 46, 44), mat=PAINT)
-    FANS["chiller_trailer"] = [(s * 0.6, 4.12, -L / 2 + 0.6 + pitch * (k + 0.5), 0.45, 9.0, 5) for k in range(bays) for s in (-1, 1)]
+            c = (s * 0.59, y3, z0 + pitch * (k + 0.5))
+            b.lathe([(0.47, 0), (0.45, 0.12), (0.41, 0.03), (0.01, 0.03)], center=c, sides=8, color=(44, 46, 44), mat=PAINT)
+    FANS["chiller_trailer"] = [(s * 0.59, y3 + 0.09, z0 + pitch * (k + 0.5), 0.40, 9.0, 5) for k in range(bays) for s in (-1, 1)]
     # Ends: control cabinet and water connections
-    b.box((0, 2.6, -L / 2 + 0.3), (W * 0.94, 2.1, 0.56), color=frame, mat=TINTED, skip=("-y", "+y"))
-    for x0 in (-0.62, 0.1):
-        quad(b, (x0 + 0.52, -L / 2 + 0.02), (x0, -L / 2 + 0.02), 1.8, 3.4, out=0.015, color=(255, 255, 255), mat=TINTED)
-    b.box((0, 2.6, L / 2 - 0.3), (W * 0.94, 2.1, 0.5), color=frame, mat=TINTED, skip=("-y", "+y"))
-    for x0 in (-0.5, 0.5):
-        b.tube([(x0, 1.9, L / 2 - 0.1), (x0, 1.9, L / 2 + 0.3)], 0.14, sides=8, color=C["pipe_black"], mat=PAINT)
+    b.box((0, (y0 + y2) / 2, -L / 2 + 0.24), (W * 0.94, y2 - y0, 0.44), color=frame, mat=TINTED, skip=("-y", "+y"))
+    for s in (-0.62, 0.1):
+        quad(b, (s + 0.52, -L / 2 + 0.02), (s, -L / 2 + 0.02), y0 + 0.4, y0 + 2.0, out=0.015, color=(255, 255, 255), mat=TINTED)
+        quad(b, (s + 0.40, -L / 2 + 0.02), (s + 0.12, -L / 2 + 0.02), y0 + 1.3, y0 + 1.6, out=0.03, color=(40, 44, 46), mat=PAINT)
+    b.box((0, (y0 + y2) / 2, L / 2 - 0.24), (W * 0.94, y2 - y0, 0.44), color=frame, mat=TINTED, skip=("-y", "+y"))
+    for s in (-0.5, 0.5):
+        b.tube([(s, y0 + 0.5, L / 2 - 0.1), (s, y0 + 0.5, L / 2 + 0.3)], 0.14, sides=8, color=C["pipe_black"], mat=PAINT)
 
 
 # Fans ----------------------------------------------------------------------------
@@ -673,7 +675,7 @@ MODELS = {
     "battery_pair": (battery_pair, 200),
     "battery_dense": (battery_dense, 200),
     "battery_module_c2": (battery_module_c2, 190),
-    "chiller_trailer": (chiller_trailer, 230),
+    "chiller_trailer": (chiller_trailer, 180),
     "fan_small_dry": (fan_small_dry, 320),
     "fan_large_dry": (fan_large_dry, 420),
     "fan_small_evap": (fan_small_evap, 340),

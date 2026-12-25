@@ -192,6 +192,7 @@ export function decodeNight(buffer: ArrayBuffer, runways: readonly string[]): Ni
     at = to
     slopes(t, night.x, night.mx, from, to)
     slopes(t, night.y, night.my, from, to)
+    steadied(t, night.x, night.y, night.mx, night.my, from, to)
     slopes(t, night.z, night.mz, from, to)
     const o = op[i]! ? head.ops[op[i]! - 1]! : ['', '']
     const f: Flight = {
@@ -238,6 +239,18 @@ export function slopes(t: Float32Array, v: Float32Array, m: Float32Array, from: 
     const h0 = t[i]! - t[i - 1]!
     const h1 = t[i + 1]! - t[i]!
     m[i] = (d(i - 1) * h1 + d(i) * h0) / (h0 + h1)
+  }
+}
+
+/** Keeps the curve from swinging back where somebody stands still or sets off: no knot is passed at over three times the slower speed beside it. */
+export function steadied(t: Float32Array, x: Float32Array, y: Float32Array, mx: Float32Array, my: Float32Array, from: number, to: number): void {
+  const pace = (i: number) => Math.hypot(x[i + 1]! - x[i]!, y[i + 1]! - y[i]!) / Math.max(t[i + 1]! - t[i]!, 1e-3)
+  for (let i = from; i < to; i++) {
+    const most = 3 * Math.min(i > from ? pace(i - 1) : Infinity, i < to - 1 ? pace(i) : Infinity)
+    const v = Math.hypot(mx[i]!, my[i]!)
+    if (v <= most) continue
+    mx[i]! *= most / v
+    my[i]! *= most / v
   }
 }
 

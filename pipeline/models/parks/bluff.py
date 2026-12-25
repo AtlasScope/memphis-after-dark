@@ -132,7 +132,7 @@ def acorn(b, x, y, z, k=1.0, color=(38, 36, 34)):
 
 
 def footbridge(b, f, site):
-    """Steel bridge of the Bluff Walk over Riverside Drive: arched deck, high mesh sides that lean out, a row of globes on each."""
+    """Steel bridge of the Bluff Walk over Riverside Drive: arched deck, high mesh sides held apart by beams overhead, a row of globes on each."""
     a, c = np.array([-637.1, -1536.9]), np.array([-602.2, -1540.5])
     L = float(np.linalg.norm(c - a))
     d = (c - a) / L
@@ -140,12 +140,12 @@ def footbridge(b, f, site):
     n = 14
     t = np.linspace(0, 1, n + 1)
     y = np.interp(t, [0, 1], [85.85, 85.65]) + 0.85 * (1 - (2 * t - 1) ** 2) - NAVD
-    w, lean, high = 1.55, 0.42, 3.0
+    w, lean, high = 1.68, 0.20, 3.05  # the lidar meets the beams overhead 3 m above the deck, 3.8 m wide
     P = lambda k, o, h: site.p(*(a + d * L * t[k] + s * o), y[k] + h)
     dark = dict(color=(52, 44, 38), mat=PAINT)
     for k in range(n):
-        quad(b, [P(k + 1, -w, 0), P(k + 1, w, 0), P(k, w, 0), P(k, -w, 0)], uv=[(L * t[k + 1], 0), (L * t[k + 1], 2 * w), (L * t[k], 2 * w), (L * t[k], 0)], color=(140, 122, 104), mat=WOOD)
-        quad(b, [P(k, -w, -0.34), P(k, w, -0.34), P(k + 1, w, -0.34), P(k + 1, -w, -0.34)], color=(40, 34, 30), mat=PAINT, ao=0.5)
+        quad(b, [P(k, -w, 0), P(k, w, 0), P(k + 1, w, 0), P(k + 1, -w, 0)], uv=[(L * t[k], 0), (L * t[k], 2 * w), (L * t[k + 1], 2 * w), (L * t[k + 1], 0)], color=(150, 142, 128), mat=CONCRETE)
+        quad(b, [P(k + 1, -w, -0.34), P(k + 1, w, -0.34), P(k, w, -0.34), P(k, -w, -0.34)], color=(40, 34, 30), mat=PAINT, ao=0.5)
         for o in (-1, 1):
             e = [P(k, o * (w + 0.05), -0.42), P(k + 1, o * (w + 0.05), -0.42), P(k + 1, o * (w + 0.05), 0.12), P(k, o * (w + 0.05), 0.12)]
             quad(b, e if o > 0 else e[::-1], both=True, **dark)
@@ -160,6 +160,7 @@ def footbridge(b, f, site):
             b.beam(P(k, o * w, -0.1), P(k, o * (w + lean), high + 0.05), 0.11, 0.11, up=(d[0], 0, -d[1]), **dark)
             if k % 4 != 2:
                 acorn(b, *P(k, o * (w + lean), high + 0.05), 0.9)
+        b.beam(P(k, -(w + lean), high), P(k, w + lean, high), 0.16 if k in (0, n) else 0.09, 0.16 if k in (0, n) else 0.11, up=(0, 1, 0), **dark)
     # Arch below, from the foot of the bank on either side of the road
     for o in (-1, 1):
         pts = []
@@ -179,7 +180,7 @@ def footbridge(b, f, site):
         m1 = m0 + d * way * far
         e0, e1 = [(site.p(*(m0 - s * 1.7), y[end]), site.p(*(m0 + s * 1.7), y[end])), (site.p(*(m1 - s * 1.7), level - NAVD), site.p(*(m1 + s * 1.7), level - NAVD))]
         v = [e0[0], e0[1], e1[1], e1[0]]
-        quad(b, v if way < 0 else v[::-1], color=(170, 162, 148), mat=CONCRETE)
+        quad(b, v if way > 0 else v[::-1], color=(150, 142, 128), mat=CONCRETE)
         for o, (p0, p1) in enumerate(zip(e0, e1)):
             q = [p0, p1, (p1[0], p1[1] - 1.6, p1[2]), (p0[0], p0[1] - 1.6, p0[2])]
             quad(b, q, both=True, color=(150, 142, 130), mat=CONCRETE)

@@ -85,7 +85,7 @@ def comfort(p):
     c, H, h = (1.0, 1.5), 13.8, 4.4
     oct_ = [(c[0] + H, c[1] - h), (c[0] + H, c[1] + h), (c[0] + h, c[1] + H), (c[0] - h, c[1] + H), (c[0] - H, c[1] + h), (c[0] - H, c[1] - h), (c[0] - h, c[1] - H), (c[0] + h, c[1] - H)]
     lo, hi = 24.4, 38.6
-    walls(b, grow(oct_, -1.3), 19.2, lo + 0.1, color=(198, 190, 180), mat=MATTE)
+    walls(b, grow(oct_, -1.3), 19.2, lo + 0.1, color=from_photo(198, 190, 180), mat=MATTE)
     flatten(b, shapely.Polygon(ccw(oct_)), lambda q: np.stack([q[:, 0], np.full(len(q), lo), -q[:, 1]], 1), -UP, True, **(white | {"ao": 0.45}))
     rooms = dict(w=2.42, h=1.66, mull=(1.21, 0), bar=0.05, recess=0.3, frame=(232, 230, 226), use=HOTEL, blinds=0.8, lift=0.12)
     orange, yellow = _swirl(1.35)
@@ -158,7 +158,7 @@ def claridge(p):
             f.blocks([(c - 0.3, c + 0.3, base - 1.0, base + 0.05)], 0.36, 0.0, faces="flrb", **tone(lime, 1.03))
         for y in np.arange(1.2, base - 0.9, 0.62):  # joints of the rustication, on the piers
             f.blocks([(q, r, y, y + 0.05) for q, r in zip([0, *[c + 2.65 for c in C]], [*[c - 2.65 for c in C], L])], 0.012, faces="f", fine=True, **tone(lime, 0.62))
-        f.run([(0, 0), (0.12, 0.04), (0.12, 0.22), (0.34, 0.36), (0.34, 0.5), (0, 0.6)], base - 0.1, **lime)
+        f.run([(0, 0), (0.12, 0.04), (0.12, 0.22), (0.34, 0.36), (0.34, 0.5), (0, 0.6)], base - 0.1, caps=(i == 1, i == 2), **lime)
         # Third floor: pairs of windows with iron balconets, a shield between the bays, the frieze and its cornice.
         f.win(0, L, base, third - 1.05, 1, bays * 2, twelve | {"lift": 0.05, "h": 1.86}, **lime)
         f.blocks([(0, L, third - 1.05, third)], 0.04, 0.0, faces="fb", **terra)
@@ -167,15 +167,15 @@ def claridge(p):
         for c in f.row(w / 2):
             f.blocks([(c - 0.7, c + 0.7, base + 0.72, base + 0.76), (c - 0.7, c + 0.7, base + 1.32, base + 1.36)], 0.3, 0.02, faces="ftb", fine=True, **paint(34, 34, 34))
             f.studs(np.linspace(c - 0.66, c + 0.66, 7), 0.035, base + 0.74, base + 1.34, 0.3, 0.26, "flr", **paint(34, 34, 34))
-        f.run([(0, 0), (0.14, 0.04), (0.14, 0.2), (0.5, 0.4), (0.5, 0.56), (0, 0.68)], third - 0.12, **terra)
+        f.run([(0, 0), (0.14, 0.04), (0.14, 0.2), (0.5, 0.4), (0.5, 0.56), (0, 0.68)], third - 0.12, caps=(i == 1, i == 2), **terra)
         # The shaft, a floor between two belts, and the terracotta storey.
         f.win(0, L, third, belt, 10, bays * 2, twelve, **wall)
         y = [third + step * (k + 0.5) + 0.1 - 0.96 - 0.14 for k in range(10)]
         for c in f.row(w / 2):
             f.blocks([(c - 0.68, c + 0.68, h, h + 0.14) for h in y], 0.09, 0.0, faces="ftb", fine=True, **lime)
-        f.run([(0, 0), (0.2, 0.08), (0.2, 0.3), (0, 0.42)], belt - 0.2, **terra)
+        f.run([(0, 0), (0.2, 0.08), (0.2, 0.3), (0, 0.42)], belt - 0.2, caps=(i == 1, i == 2), **terra)
         f.win(0, L, belt, crown, 1, bays * 2, twelve, **wall)
-        f.run([(0, 0), (0.16, 0.06), (0.16, 0.24), (0, 0.34)], crown - 0.18, **terra)
+        f.run([(0, 0), (0.16, 0.06), (0.16, 0.24), (0, 0.34)], crown - 0.18, caps=(i == 1, i == 2), **terra)
         f.win(0, L, crown, attic - 0.7, 1, bays * 2, twelve | {"h": 2.1, "lift": -0.35}, **wall)
         for c in f.row(w / 2):
             FAN.press(b, f, c, crown + 2.75, 0.02)
@@ -183,7 +183,7 @@ def claridge(p):
         f.studs([w / 2 * k for k in range(1, bays * 2)], 0.66, attic - 1.05, attic - 0.75, 0.24, 0.0, "flrb", **terra)
         f.blocks([(0, L, attic - 0.75, attic)], 0.1, 0.0, faces="fb", **terra)
         FLOWER.press(d, f, f.row(1.1), attic - 0.4, 0.1)
-        f.run([(0, 0), (0.3, 0.1), (0.3, 0.3), (0.55, 0.5), (0.55, 0.66), (0, 0.8)], attic - 0.12, **terra)
+        f.run([(0, 0), (0.3, 0.1), (0.3, 0.3), (0.55, 0.5), (0.55, 0.66), (0, 0.8)], attic - 0.12, caps=(i == 1, i == 2), **terra)
         # Brick quoins at the ends of the shaft.
         h = np.arange(third + 0.5, belt - 0.5, 0.92)
         f.blocks([(q, r, k, k + 0.46) for k in h for q, r in ((0, 0.62), (L - 0.62, L))], 0.05, 0.0, faces="ft", fine=True, **tone(wall, 1.1))
@@ -293,7 +293,7 @@ def _flower(b):
     c = (212, 190, 172)
     rosette(b, 0.24, 6, 0.05, c)
     for s in (-1, 1):
-        b.flat([(s * 0.22, 0.0, 0.02), (s * 0.4, -0.2, 0.02), (s * 0.43, 0.0, 0.05), (s * 0.36, 0.24, 0.02)][::s], [(0, 1, 2, 3)], color=(204, 180, 162), mat=STONE)
+        b.flat([(s * 0.22, 0.0, 0.02), (s * 0.4, -0.2, 0.02), (s * 0.43, 0.0, 0.05), (s * 0.36, 0.24, 0.02)][::s], [(0, 1, 2, 3)], color=from_photo(204, 180, 162), mat=STONE)
 
 
 def _shield(b):
@@ -304,7 +304,7 @@ def _shield(b):
         b.flat(f, [tuple(range(10))], color=c, mat=STONE)
         r = [(x, y, 0.0) for x, y, _ in f]
         quads(b, [[r[i], r[(i + 1) % 10], f[(i + 1) % 10], f[i]] for i in range(10)], color=c, mat=STONE)
-    b.box((0, 0.86, 0.08), (0.5, 0.2, 0.16), color=(218, 206, 190), mat=STONE)
+    b.box((0, 0.86, 0.08), (0.5, 0.2, 0.16), color=from_photo(218, 206, 190), mat=STONE)
 
 
 def _fan(b):
@@ -313,8 +313,8 @@ def _fan(b):
     for r, z, c in ((0.86, 0.1, (226, 208, 194)), (0.62, 0.06, (196, 170, 154))):
         b.flat([(0, 0, z), *[(r * np.cos(t), r * np.sin(t), z + (0.05 if r < 0.7 else 0)) for t in a]], [(0, i, i + 1) for i in range(1, 9)], color=c, mat=STONE)
     out = [(0.86 * np.cos(t), 0.86 * np.sin(t)) for t in a]
-    quads(b, [[(*q, 0.0), (*q, 0.1), (*r, 0.1), (*r, 0.0)][::-1] for q, r in zip(out, out[1:])], color=(214, 194, 178), mat=STONE)
-    b.box((0, 0.36, 0.12), (0.16, 0.5, 0.1), color=(232, 216, 204), mat=STONE)
+    quads(b, [[(*q, 0.0), (*q, 0.1), (*r, 0.1), (*r, 0.0)][::-1] for q, r in zip(out, out[1:])], color=from_photo(214, 194, 178), mat=STONE)
+    b.box((0, 0.36, 0.12), (0.16, 0.5, 0.1), color=from_photo(232, 216, 204), mat=STONE)
 
 
 FLOWER, SHIELD, FAN = Stamp(_flower), Stamp(_shield), Stamp(_fan)

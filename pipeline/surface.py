@@ -19,6 +19,7 @@ from scipy import ndimage
 
 from common import GAUGE_ZERO, OUT, RAW, to_local
 from ground import read, water_polygons
+from ground_detail.planting import onto
 
 W, S, E, N = -3500, -4500, 3000, 3500
 CELL = 2
@@ -101,6 +102,8 @@ def main():
     for t, g in zip(tags, geoms):
         if t.get("surface") in ("cobblestone", "unhewn_cobblestone"):
             paint(code, [g], COBBLE)
+
+    onto(code, GRID)  # the river parks as they were rebuilt since
 
     out = OUT / "ground"
     out.mkdir(parents=True, exist_ok=True)

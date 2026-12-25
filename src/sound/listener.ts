@@ -1,4 +1,5 @@
 /** Where the listener stands and what the evening is like there. */
+import { crowd } from '../city/beale'
 import { clamp, damp, smoothstep } from '../core/math'
 import { dayOfYear, localHour, localParts } from '../core/time'
 import type { Ground } from '../world/ground'
@@ -48,7 +49,7 @@ export interface Here {
   /** Seconds since the new year began, below zero before it, when people have come out to see it in; otherwise endless. */
   newYear: number
   /** 0..1: traffic on the streets, and people on Beale Street. */
-  busy: { road: number; rhythm: number }
+  busy: { road: number; beale: number }
   /** How fast the listener is being carried along, metres a second. */
   flight: number
   /** 0..1: how much of the sound of moving things is left. Nothing moves while time stands still, and nobody can hear it when time flies. */
@@ -109,7 +110,7 @@ export class Listener {
       lightning: 0,
       outage: 0,
       newYear: Infinity,
-      busy: { road: 0, rhythm: 0 },
+      busy: { road: 0, beale: 0 },
       flight: 0,
       motion: 1,
       events: true,
@@ -178,7 +179,7 @@ export class Listener {
     this.looked = now
     // Only what is needed: a channel may have to count a whole day to say how busy it is.
     h.busy.road = this.ears.activity('road', h.ms)
-    h.busy.rhythm = this.ears.activity('rhythm', h.ms)
+    h.busy.beale = crowd(h.ms, this.world.ctx.city.levers)
     h.shore = this.shore.ready ? this.shore.edge(h.east, h.north, h.water) : roughEdge(h.east, h.north)
     const over = h.shore.distance < 0
     // High up the exact height of the ground makes no difference, and finding it costs time.

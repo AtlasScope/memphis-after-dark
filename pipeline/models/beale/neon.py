@@ -6,14 +6,16 @@ ordinary meshes and their tubes into one list here; from that list the light on 
 the pavement below is summed up segment by segment and baked into a small atlas, so that it is the light of these very
 tubes and can blink with them.
 
-beale.neon.bin, gzip, little endian: u32 length of a JSON header, the header (padded so that what follows starts on a
-multiple of four), then for all pieces of glass, simplified ones first: from (i16 x 4: millimetres from the middle of the
-sign, centimetres along the tube), to (i16 x 4: the same, radius in hundredths of a millimetre) and kind (u8 x 4: sign,
-gas, program, phase); then the vertices of the sheets (56 bytes, see `sheet` in publish) and their indices (u32).
+beale.neon.bin, gzip, little endian: u32 length of a JSON header, the header, then for all pieces of glass, simplified
+ones first: where each starts, counted from the end of the one before (millimetres, zigzag u16 x 3), how far it runs (the
+same), centimetres along the tube (i16), radius in hundredths of a millimetre (i16) and kind (u8 x 4: sign, gas, program,
+phase); then the vertices of the sheets (56 bytes, see `sheet` in publish) and the steps between their indices (i32).
+Bytes of equal rank stand together; records hold the difference to the record before. src/world/neon.decode.ts reads it.
 """
 import hashlib
 import json
 import struct
+import zlib
 
 import numpy as np
 import shapely
@@ -35,6 +37,7 @@ GAS = {
     "red": (255, 60, 14), "ruby": (255, 24, 24), "orange": (255, 104, 18), "salmon": (255, 92, 52), "gold": (255, 176, 40), "yellow": (255, 214, 60), "cream": (255, 226, 160),
     "white": (236, 240, 255), "ice": (190, 224, 255), "blue": (44, 84, 255), "sky": (80, 170, 255), "aqua": (60, 240, 232), "green": (36, 255, 92), "lime": (160, 255, 40),
     "pink": (255, 70, 140), "rose": (255, 120, 170), "violet": (140, 60, 255), "lilac": (190, 140, 255), "bulb": (255, 190, 104), "led": (235, 242, 255),
+    "magenta": (255, 30, 170), "peri": (104, 112, 255), "pool": (86, 196, 255), "amber": (255, 136, 32), "mint": (84, 255, 126), "clear": (255, 250, 236),
 }
 NAMES = list(GAS)
 FLUX = 170.0  # lumens per metre of tube, for a colour whose strongest channel is 1
@@ -88,9 +91,12 @@ class Sign:
 
 
 class Face:
-    def __init__(self, sign, fr, corner, right, normal, w, h, wall_left=None, b=None, f=None):
-        """corner: scene point of (0, 0) on the sheet. fr: the front whose block the board is drawn into."""
-        self.sign, self.fr = sign, fr
+    def __init__(self, sign, fr, corner, right, normal, w, h, wall_left=None, b=None, f=None, k=(1.0, 1.0)):
+        """corner: scene point of (0, 0) on the sheet. fr: the front whose block the board is drawn into.
+
+        w, h: the plan the sign is drawn in; k: how much it is stretched to reach the size that was measured.
+        """
+        self.sign, self.fr, self.k = sign, fr, k
         self.corner, self.right, self.normal = (np.asarray(v, float) for v in (corner, right, normal))
         self.up = np.array([0.0, 1.0, 0.0])
         self.w, self.h, self.wall_left = w, h, wall_left
@@ -106,7 +112,7 @@ class Face:
         return u if self.wall_left in (True, None) else self.w - u
 
     def at(self, x, y, d=0.0):
-        return self.corner + self.right * x + self.up * y + self.normal * d
+        return self.corner + self.right * (x * self.k[0]) + self.up * (y * self.k[1]) + self.normal * d
 
     def local(self, x, y, d=0.0):
         return self.at(x, y, d) - self.off
@@ -318,12 +324,14 @@ def centreline(shape, cap):
 
 
 # Blades and flat signs ---------------------------------------------------------------
-def blade(sign, fr, s, y0, w, h, gap=0.25, thick=0.16, board=None, color=(30, 30, 32), edge=None, mat=PAINT):
+def blade(sign, fr, s, y0, w, h, gap=0.25, thick=0.16, board=None, color=(30, 30, 32), edge=None, mat=PAINT, size=None):
     """A board square to the wall, `gap` metres off it, readable from both directions. Returns its two faces.
 
-    board: outline in (u, y) with u counted from the wall side; a plain rectangle by default.
+    board: outline in (u, y) with u counted from the wall side; a plain rectangle by default. w, h: the plan it is drawn
+    in; size: its true width and height, if they are others.
     """
     board = board if board is not None else shapely.box(0, 0, w, h)
+    k = (1.0, 1.0) if size is None else (size[0] / w, size[1] / h)
     faces = []
     for side in (-1, 1):
         normal = np.array([fr.t[0], 0.0, -fr.t[1]]) * side
@@ -331,15 +339,15 @@ def blade(sign, fr, s, y0, w, h, gap=0.25, thick=0.16, board=None, color=(30, 30
         if side < 0:  # read by people walking towards higher s: the wall is on their left
             corner, right, left = fr.world(s - thick / 2, y0, gap), out, True
         else:
-            corner, right, left = fr.world(s + thick / 2, y0, gap + w), -out, False
-        face = Face(sign, fr, corner, right, normal, w, h, wall_left=left)
+            corner, right, left = fr.world(s + thick / 2, y0, gap + w * k[0]), -out, False
+        face = Face(sign, fr, corner, right, normal, w, h, wall_left=left, k=k)
         shape = board if left else shapely.affinity.scale(board, -1.0, 1.0, origin=(w / 2, 0))
         face.board = shape
         face.paint(shape, color, 0.0, mat=mat)
         faces.append(face)
     # Rim between the two sheets
     for g in getattr(board, "geoms", [board]):
-        r = np.asarray(shapely.geometry.polygon.orient(g).exterior.coords)[:-1]
+        r = np.asarray(shapely.geometry.polygon.orient(g).exterior.coords)[:-1] * k
         for i in range(len(r)):
             p, q = r[i], r[(i + 1) % len(r)]
             v = [fr.at(s - thick / 2, y0 + p[1], gap + p[0]), fr.at(s + thick / 2, y0 + p[1], gap + p[0]), fr.at(s + thick / 2, y0 + q[1], gap + q[0]), fr.at(s - thick / 2, y0 + q[1], gap + q[0])]
@@ -400,7 +408,7 @@ def pieces(sign, step=0.12, face=None, hidden=True):
                 for j in range(ny):
                     x, y = x0 + (i + 0.5) * (x1 - x0) / nx, y0 + (j + 0.5) * (y1 - y0) / ny
                     if shape.contains(shapely.Point(x, y)):
-                        out.append((fc.at(x, y, 0.06), np.zeros(3), c * kcd * 1000 * np.pi * (x1 - x0) * (y1 - y0) / nx / ny * 1.3, prog, phase, fc))
+                        out.append((fc.at(x, y, 0.06), np.zeros(3), c * kcd * 1000 * np.pi * (x1 - x0) * (y1 - y0) * fc.k[0] * fc.k[1] / nx / ny * 1.3, prog, phase, fc))
     return out
 
 
@@ -532,11 +540,11 @@ def bake_board(face, atlas, sheets, res=0.025):
     for s in src:
         groups.setdefault(circuit(face, s[3], s[4]), []).append(s)
     gx, gy = np.meshgrid(x0 + np.arange(nx) * res, y0 + np.arange(ny) * res)
-    pts = face.corner + gx.reshape(-1, 1) * face.right + gy.reshape(-1, 1) * face.up
+    pts = face.corner + gx.reshape(-1, 1) * face.right * face.k[0] + gy.reshape(-1, 1) * face.up * face.k[1]
     albedo = board_albedo(face, nx, ny, x0, y0, res)
     for (prog, phase), part in groups.items():
         P = np.array([s[0] for s in part])
-        lx, ly = (P - face.corner) @ face.right, (P - face.corner) @ face.up
+        lx, ly = (P - face.corner) @ face.right / face.k[0], (P - face.corner) @ face.up / face.k[1]
         reach = 0.6
         i0, i1 = max(0, int((lx.min() - reach - x0) / res)), min(nx, int((lx.max() + reach - x0) / res) + 2)
         j0, j1 = max(0, int((ly.min() - reach - y0) / res)), min(ny, int((ly.max() + reach - y0) / res) + 2)
@@ -571,7 +579,7 @@ def bake_picture(face, atlas, sheets, res=0.08):
     if not src:
         return
     P = np.array([q[0] for q in src]) - face.corner
-    lx, ly = P @ face.right, P @ face.up
+    lx, ly = P @ face.right / face.k[0], P @ face.up / face.k[1]
     pad = 0.24
     x0, y0, x1, y1 = lx.min() - pad, ly.min() - pad, lx.max() + pad, ly.max() + pad
     nx, ny = int(np.ceil((x1 - x0) / res)) + 1, int(np.ceil((y1 - y0) / res)) + 1
@@ -587,7 +595,7 @@ def bake_picture(face, atlas, sheets, res=0.08):
         fx, fy = (lx[ks] - x0) / res, (ly[ks] - y0) / res
         i, j = np.floor(fx).astype(int), np.floor(fy).astype(int)
         # A glowing cylinder sends 1 / pi^2 of its flux straight ahead.
-        F = np.array([src[k][2] for k in ks]) * mean[:, None] / np.pi ** 2 / res ** 2 / 1000
+        F = np.array([src[k][2] for k in ks]) * mean[:, None] / np.pi ** 2 / (res * res * face.k[0] * face.k[1]) / 1000
         for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1)):
             w = np.abs(1 - di - (fx - i)) * np.abs(1 - dj - (fy - j))
             np.add.at(img, (np.clip(j + dj, 0, ny - 1), np.clip(i + di, 0, nx - 1)), F * w[:, None])
@@ -664,13 +672,12 @@ def bake_wall(sign, atlas, sheets, res=0.22, reach=5.5):
             sheets.add(pos, uv, t, WALL, sign.index, STEADY, 0, a * top, ex, fr.face)
 
 
-def bake_floor(sign, atlas, sheets, floor, reach=5.5, res=0.3, cell=1.0):
+def bake_floor(sign, atlas, sheets, floor, reach=5.5, res=0.3, cell=2.0):
     """The same on the pavement and the street. floor(e, n) gives the height of the paving."""
     src = pieces(sign, 0.4)
     if not src:
         return None
     P = np.array([s[0] for s in src])
-    F = np.array([s[2] for s in src])
     mid = P.mean(0)
     x0, x1 = P[:, 0].min() - reach, P[:, 0].max() + reach
     z0, z1 = P[:, 2].min() - reach, P[:, 2].max() + reach
@@ -705,13 +712,15 @@ def rooms(sheets, index):
         pos = [a, a + r["right"], a + r["right"] + up, a + up]
         s = index(r["place"], r["look"])
         base = a[1] - r["floor"]
-        sheets.add(pos, [(0, base), (w, base), (w, base + r["h"]), (0, base + r["h"])], [(0, 1, 2), (0, 2, 3)], ROOM, s, STEADY, 0, (w, r["h"], 0), (r["open"], LOOKS.index(r["look"]), (hash((round(a[0], 2), round(a[2], 2))) % 997) / 997, base), r["face"])
+        # All the panes of one front look into the same room
+        seed = zlib.crc32(f"{r['place']} {r['look']} {r['face'][0]:.1f}".encode()) % 97 / 97
+        sheets.add(pos, [(0, base), (w, base), (w, base + r["h"]), (0, base + r["h"])], [(0, 1, 2), (0, 2, 3)], ROOM, s, STEADY, 0, (w, r["h"], 0), (r["open"], LOOKS.index(r["look"]), seed, base), r["face"])
 
 
 # What a shop window of each kind gives off on average, kcd/m2: the rooms of src/world/Neon.ts, seen from the pavement
 SPILL = {
-    "bar": (0.013, 0.0066, 0.0024), "club": (0.009, 0.0042, 0.010), "stage": (0.013, 0.0042, 0.015), "shop": (0.042, 0.034, 0.022), "diner": (0.034, 0.024, 0.013),
-    "kitchen": (0.056, 0.056, 0.052), "candy": (0.05, 0.036, 0.036), "blue": (0.005, 0.011, 0.032), "museum": (0.014, 0.011, 0.008),
+    "bar": (0.0020, 0.0011, 0.0005), "club": (0.0013, 0.0007, 0.0009), "stage": (0.0014, 0.0006, 0.0012), "shop": (0.0061, 0.0046, 0.0029), "diner": (0.0040, 0.0026, 0.0014),
+    "kitchen": (0.0051, 0.0049, 0.0044), "candy": (0.0068, 0.0046, 0.0044), "blue": (0.0003, 0.0006, 0.0013), "museum": (0.0027, 0.0020, 0.0013),
 }
 
 
@@ -762,7 +771,7 @@ def spill(atlas, sheets, index, floor, reach=5.0, res=0.3):
             continue
         img, top = encode_patch(E)
         a = atlas.put(img)
-        cx, cy = max(2, int((s1 - s0) / 1.2) + 1), max(2, int((o1 - o0) / 1.2) + 1)
+        cx, cy = max(2, int((s1 - s0) / 2.0) + 1), max(2, int((o1 - o0) / 2.0) + 1)
         vs, vo = np.meshgrid(np.linspace(s0, s1, cx), np.linspace(o0, o1, cy))
         v = at(vs, vo)
         v[..., 1] = floor(v[..., 0], -v[..., 2]) + 0.03
@@ -813,7 +822,7 @@ def simplify3(p, eps):
 def records(eps, least=0.004):
     rows = []
     for s in Sign.all:
-        for p, color, r, prog, phase, face in s.tubes:
+        for p, color, r, prog, phase, _ in s.tubes:
             c = NAMES.index(color)
             if len(p) == 1:
                 rows.append((s.index, *p[0], *p[0], r, c, prog, phase, 0.0))
@@ -827,6 +836,25 @@ def records(eps, least=0.004):
                 rows.append((s.index, *a, *b, r, c, prog, phase, length))
                 length += L
     return np.array(rows, float).reshape(-1, 12)
+
+
+def planes(a, steps=True):
+    """Bytes of equal rank side by side, as differences to the record before."""
+    b = np.ascontiguousarray(a).view(np.uint8).reshape(len(a), -1).astype(np.int16)
+    return (np.diff(b, axis=0, prepend=np.zeros((1, b.shape[1]), np.int16)) if steps else b).astype(np.uint8).T.tobytes()
+
+
+def chain(start, end, kind):
+    """The pieces of glass, each beginning where the last one of the same sign ended."""
+    a, b = start.astype(np.int32), end.astype(np.int32)
+    same = np.concatenate([[False], kind[1:, 0] == kind[:-1, 0]])[:, None]
+    last = np.where(same, np.concatenate([b[:1], b[:-1]]), 0)
+    out = b""
+    for step in ((a - last)[:, :3], (b - a)[:, :3]):
+        step = ((step + 0x8000) & 0xFFFF) - 0x8000
+        zig = (((step << 1) ^ (step >> 31)) & 0xFFFF).astype("<u2")
+        out += b"".join(planes(zig[:, k], False) for k in range(3))
+    return out + planes(start[:, 3]) + planes(end[:, 3]) + planes(kind)
 
 
 def publish(floor, extra_lamps=()):
@@ -908,8 +936,13 @@ def publish(floor, extra_lamps=()):
         "pieces": len(tubes[0]), "coarse": len(coarse), "vertices": len(sheet), "indices": int(tri.size), "pictures": int(pictures),
     }
     text = json.dumps(head, separators=(",", ":")).encode()
-    text += b" " * (-(len(text) + 4) % 4)
-    data = gz(struct.pack("<I", len(text)) + text + b"".join(q.tobytes() for q in tubes) + sheet.tobytes() + tri.astype("<u4").tobytes())
+    # Numbers no finer than anyone can see, so that their last bits do not fill the file
+    sheet["p"] = np.round(sheet["p"] * 1024) / 1024
+    fine_ = np.where(sheet["k"][:, :1] == ROOM, 256, 65536)
+    sheet["uv"] = np.round(sheet["uv"] * fine_) / fine_
+    sheet["t"], sheet["e"] = sheet["t"].astype("f2"), sheet["e"].astype("f2")
+    flat = tri.astype(np.int64).reshape(-1)
+    data = gz(struct.pack("<I", len(text)) + text + chain(*tubes) + planes(sheet) + planes(np.diff(flat, prepend=0).astype("<i4"), False))
     (OUT / "models" / "beale.neon.bin").write_bytes(data)
     metres = sum(float(np.linalg.norm(np.diff(t[0], axis=0), axis=1).sum()) for s in signs for t in s.tubes if len(t[0]) > 1)
     bulbs = sum(len(t[0]) == 1 for s in signs for t in s.tubes)

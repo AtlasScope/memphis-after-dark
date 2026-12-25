@@ -9,7 +9,7 @@ import type { Booth } from './voices/booth'
 import type { Mover } from './voices/mover'
 import { Boat, astern } from './voices/tow'
 import { Train } from './voices/train'
-import { Trolley } from './voices/trolley'
+import { Tram, Trolley } from './voices/trolley'
 import { Wheels } from './voices/wheels'
 
 interface Part {
@@ -27,6 +27,7 @@ const PARTS: Record<Kind, Part> = {
   dredge: { loud: 76, most: [1, 1], make: (f, b) => new Boat(f, b, 'dredge') },
   train: { loud: 84, most: [2, 1], make: (f, b) => new Train(f, b) },
   trolley: { loud: 64, most: [1, 1], make: (f, b) => new Trolley(f, b) },
+  tram: { loud: 55, most: [1, 1], make: (f, b) => new Tram(f, b) },
   jet: { loud: 100, most: [3, 2], make: (f, b) => new Jet(f, b) },
   propeller: { loud: 87, most: [2, 1], make: (f, b) => new Propeller(f, b) },
   helicopter: { loud: 88, most: [1, 1], make: (f, b) => new Helicopter(f, b) },

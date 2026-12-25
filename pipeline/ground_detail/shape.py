@@ -6,7 +6,10 @@ No survey of the rebuilt park is public yet, so the new heights are worked out: 
 evenly between the street and the Bluff Walk, whose heights are known, at grades a wheelchair can take (under 5 percent);
 the bridge at the Community Batture crosses a walk that needs headroom. At Beale Street Landing the survey took the lawn
 roof for ground; it is hollowed out where the hall is open, and the terrace and the two planted islands, which the survey
-dropped as buildings, are put back (hall.py).
+dropped as buildings, are put back (hall.py). Above the Cobblestone Landing the slopes that stand for walls become steps
+(quay_walls.py).
+
+pipeline/ground.py applies this to ground/r0_1m.tif and marks the file; whoever reads an unmarked file applies it himself.
 """
 import functools
 import json
@@ -22,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import hall  # noqa: E402
+import quay_walls  # noqa: E402
 
 BOX = (-560, -1290, 200, -350)
 
@@ -55,16 +59,23 @@ def smooth(a, b, x):
     return t * t * (3 - 2 * t)
 
 
+def settled(raster):
+    """Whether a raster from pipeline/ground.py has all this in it already."""
+    return raster.tags().get("parks") == "reshaped"
+
+
 def reshape(z, east, north):
     east, north = np.asarray(east), np.asarray(north)
-    if east.max() < BOX[0] or east.min() > BOX[2] or north.max() < BOX[1] or north.min() > BOX[3]:
-        return z
-    z = np.array(z)
-    E, N = np.meshgrid(east, north)
-    near = (E > BOX[0]) & (E < BOX[2]) & (N > BOX[1]) & (N < BOX[3])
-    q = np.stack([E[near], N[near]], 1)
-    z[near] = heights(q, z[near])
-    return z
+    out = None
+    for box, change in ((BOX, heights), (quay_walls.BOX, quay_walls.cut)):
+        i, j = np.flatnonzero((east > box[0]) & (east < box[2])), np.flatnonzero((north > box[1]) & (north < box[3]))
+        if not len(i) or not len(j):
+            continue
+        out = np.array(z) if out is None else out
+        here = np.ix_(j, i)
+        E, N = np.meshgrid(east[i], north[j])
+        out[here] = change(np.stack([E.ravel(), N.ravel()], 1), out[here].ravel()).reshape(E.shape)
+    return z if out is None else out
 
 
 def heights(q, z):

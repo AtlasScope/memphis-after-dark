@@ -70,7 +70,8 @@ def runs(edges):
         if not k or k[1] == end or busy.get(e["b" if end else "a"]) != 2:
             return None
         f = edges[k[0]]
-        same = f["id"] not in seen and f["cls"] == e["cls"] and f["oneway"] == e["oneway"] and f["level"] == e["level"]
+        up = [x["level"] is not None and x["level"] > 0 for x in (e, f)]
+        same = f["id"] not in seen and f["cls"] == e["cls"] and f["oneway"] == e["oneway"] and up[0] == up[1]
         return f if same else None
 
     for e in edges:
@@ -327,3 +328,58 @@ def join(edges):
                 v = (x * wa + y * wb) / (wa + wb)
                 e["tracks"][i][0 if end == 0 else 3, 1] = v
                 f["tracks"][j][0 if k[1] == 0 else 3, 1] = v * (-1 if flip else 1)
+
+
+# Metres of taper for each metre by which the pavement narrows
+TAPERS = {"motorway": 25.0, "motorway_link": 15.0, "trunk": 18.0, "trunk_link": 12.0, "primary": 7.0, "secondary": 6.0, "tertiary": 4.0}
+
+
+def gentle(w, rate):
+    """A width along a street that grows by no more than a metre in `rate` metres."""
+    s, v = w[:, 0], w[:, 1]
+    if len(w) < 2 or (np.abs(np.diff(v)) * rate <= np.diff(s) * 1.1 + 0.05).all():
+        return w
+    u = np.unique(np.r_[s, np.arange(s[0], s[-1], 1.0)])
+    x = np.interp(u, s, v)
+    for i in range(1, len(u)):
+        x[i] = min(x[i], x[i - 1] + (u[i] - u[i - 1]) / rate)
+    for i in reversed(range(len(u) - 1)):
+        x[i] = min(x[i], x[i + 1] + (u[i + 1] - u[i]) / rate)
+    bend = np.abs(np.diff(np.diff(x) / np.maximum(np.diff(u), 1e-6))) > 2e-3
+    return np.column_stack([u, x])[np.r_[True, bend, True]]
+
+
+def meet(E, least=2):
+    """Where a lane or a row of parked cars begins between two junctions, the kerb swings over from the width of the
+    narrower street, through as many streets as that takes: the map cuts some of them every few metres."""
+    ends, joints = {}, []
+    parked = lambda e, s: (e["lanes"][0] if s == "L" else e["lanes"][-1])["kind"] == "park"
+    for i, e in E.items():
+        if CLASSES[e["cls"]][1] >= least and not e.get("flush"):
+            if "rebuilt" not in e["tags"]:  # its planted islands jut out on purpose
+                for s in "LR":
+                    e[s] = gentle(e[s], 1.6 if parked(e, s) or CLASSES[e["cls"]][1] < 5 else 4.0)
+            for x, k in ((0, "a"), (1, "b")):
+                ends.setdefault((e[k], e["level"]), []).append((i, x))
+    for v in ends.values():
+        if len(v) == 2 and v[0][0] != v[1][0] and tuple(E[v[0][0]]["next"][v[0][1]] or ()) == v[1]:
+            joints.append(v)
+    span = {i: float(arc(E[i]["p"])[-1]) for v in joints for i, _ in v}
+    for _ in range(12):
+        moved = 0
+        for (i, x), (j, y) in joints:
+            for z in "LR":
+                w = z if x != y else "LR"[z == "L"]
+                a, b = (float(at(E[q][s], 0.0 if t == 0 else 1e9)) for q, s, t in ((i, z, x), (j, w, y)))
+                if abs(a - b) < 0.03:
+                    continue
+                (q, s, t), less = ((i, z, x), b) if a > b else ((j, w, y), a)
+                e, S, old = E[q], span[q], E[q][s]
+                rate = 1.8 if parked(e, s) else TAPERS.get(e["cls"], 3.0)
+                T = min(rate * abs(a - b) * 1.5, S)
+                u = np.unique(np.r_[old[:, 0], np.linspace(0, T, 7) if t == 0 else np.linspace(S - T, S, 7), 0.0, S])
+                u = u[(u >= 0) & (u <= S)]
+                e[s] = np.column_stack([u, np.minimum(at(old, u), less + (u if t == 0 else S - u) / rate)])
+                moved += 1
+        if not moved:
+            break

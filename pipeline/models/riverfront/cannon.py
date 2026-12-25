@@ -206,7 +206,6 @@ def west_wing(b, fine):
     pane = b.glazing(1.7, 2.1, 1.64, 2.0, mirror=0.35, blinds=0.1, level=0.012, use=CIVIC, **DARK)
     x, end = -20.3, -131.0
     holes = [shapely.box(s, 0.6, s + 4.2, 3.6) for s in (8.0, 20.0, 32.0, 44.0)]
-    length = -73.2 - end
     cut_wall(b, (x, -73.2), (x, end), -0.5, 10.4, holes, depth=1.6, behind=dict(part=b.glazing(1.4, 3.0, 1.35, 2.9, mirror=0.2, blinds=0.0, level=0.014, use=CIVIC, **DARK), color=(90, 92, 92), mat=PAINT), color=STONE_TAN, mat=CONCRETE)
     face(b, (x, -73.2), (x, end), 10.4, 12.6, part=pane, color=(150, 150, 146), mat=PAINT)
     stone(b, (x, end), (-8.8, end), -0.5, 10.4)

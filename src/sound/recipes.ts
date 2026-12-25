@@ -3,16 +3,16 @@ import { chopper, leaves, propeller, roar, thunder, whine, wind } from './synth/
 import { mortar, shell } from './synth/bangs'
 import { bass } from './synth/bass'
 import type { Clip } from './synth/core'
-import { bird, crickets, katydids, peepers, treefrogs, type Bird } from './synth/creatures'
+import { bird, cicadas, combs, crickets, geese, katydids, peepers, treefrogs, type Bird } from './synth/creatures'
 import { compressor, engine, streetcar, type EngineName } from './synth/engines'
 import { guitar, type GuitarNote, type GuitarTone } from './synth/guitar'
-import { clack, crossingCall, fogSignal, gong, rolling, squeal, steel } from './synth/iron'
+import { clack, crossingBell, crossingCall, fogSignal, gong, rolling, squeal, steel } from './synth/iron'
 import { brushSwirl, brushTap, hat, hatFoot, kick, rim, shaker } from './synth/kit'
 import { room, type Room } from './synth/rooms'
 import { bell, siren } from './synth/signals'
 import { cheer, crowd, highway, hum, joint, mains, spray, tyres } from './synth/town'
 import { vibes } from './synth/vibes'
-import { laps, paddle, rain, rainOnWater, screws, wash } from './synth/water'
+import { fountain, laps, paddle, rain, rainOnWater, screws, wash } from './synth/water'
 import { fans, turbines } from './synth/works'
 
 /** What each recipe needs to know. Plain data, so that it can be posted to a worker and used as a key. */
@@ -33,11 +33,12 @@ export interface Orders {
   engine: { name: EngineName }
   thunder: { seed: number; km: number }
   bird: { name: Bird; seed: number }
+  geese: { seed: number }
   clack: { seed: number }
   joint: { seed: number }
   gong: { seed: number }
   bell: { seed: number }
-  horn: { seed: number }
+  horn: { seed: number; brisk: boolean }
   fog: { seed: number }
   mortar: { seed: number }
   shell: { seed: number; crackle: boolean }
@@ -50,6 +51,7 @@ const LOOPS = {
   laps: [laps, 24000],
   rain: [rain, 32000],
   rainOnWater: [rainOnWater, 32000],
+  fountain: [fountain, 24000],
   screws: [screws, 24000],
   paddle: [paddle, 24000],
   wind: [wind, 12000],
@@ -64,6 +66,7 @@ const LOOPS = {
   rolling: [rolling, 24000],
   steel: [steel, 16000],
   squeal: [squeal, 16000],
+  crossing: [crossingBell, 16000],
   hum: [hum, 12000],
   mains: [mains, 12000],
   highway: [highway, 24000],
@@ -78,6 +81,8 @@ const LOOPS = {
   katydids: [katydids, 24000],
   treefrogs: [treefrogs, 16000],
   peepers: [peepers, 16000],
+  combs: [combs, 16000],
+  cicadas: [cicadas, 24000],
 } as const
 export type LoopName = keyof typeof LOOPS
 
@@ -106,11 +111,12 @@ const RECIPES: Recipes = {
   engine: (o) => engine(16000, o.name),
   thunder: (o) => thunder(12000, o.seed, o.km),
   bird: (o) => bird(24000, o.name, o.seed),
+  geese: (o) => geese(12000, o.seed),
   clack: (o) => clack(16000, o.seed),
   joint: (o) => joint(12000, o.seed),
   gong: (o) => gong(24000, o.seed),
   bell: () => bell(16000),
-  horn: (o) => crossingCall(24000, o.seed),
+  horn: (o) => crossingCall(24000, o.seed, o.brisk),
   fog: () => fogSignal(12000),
   mortar: (o) => mortar(12000, o.seed),
   shell: (o) => shell(o.crackle ? 24000 : 16000, o.seed, o.crackle),

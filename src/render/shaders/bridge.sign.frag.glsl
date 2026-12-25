@@ -15,7 +15,7 @@ void main() {
   float rib = fract(vWorld.y / 0.305), seen = 1.0 - smoothstep(0.05, 0.2, fwidth(vWorld.y));
   Surface s;
   // The back is bare aluminium extrusions a foot high, dull after years outdoors
-  s.albedo = face ? sheet.rgb / sheet.a * 0.86 : vec3(0.42, 0.43, 0.43) * (1.0 - 0.35 * seen * smoothstep(0.86, 0.95, rib));
+  s.albedo = face ? sheet.rgb / sheet.a * 0.86 : vec3(0.27, 0.28, 0.275) * (1.0 - 0.35 * seen * smoothstep(0.86, 0.95, rib));
   s.normal = normalize(face ? vNormal : -vNormal);
   s.rough = face ? 0.42 : 0.6;
   s.metal = 0.0;

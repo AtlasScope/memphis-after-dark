@@ -78,12 +78,19 @@ export class Boat extends Mover {
     this.port.set({ level, pan: pan - spread, rate, cutoff, wet: farWet(d) }, h.now)
     this.starboard.set({ level: level * 0.92, pan: pan + spread, rate, cutoff, wet: farWet(d) }, h.now)
     this.water.set({ level: heard(fall(s.splash - 4 + 4 * working, d) - d / 500) * working * share, pan, cutoff, wet: farWet(d) * 0.7 }, h.now)
-    if (h.fog > 0.5 && this.sort === 'tow' && p && p.speed > 0.3) this.fog.due({ ...h, ms: h.ms + this.own * 37 }, (_, at) => this.signal(h, at, d, pan))
+    if (h.fog > 0.5 && this.sort === 'tow' && p && p.speed > 0.3) {
+      this.blast()
+      this.fog.due({ ...h, ms: h.ms + this.own * 37 }, (_, at) => this.signal(h, at, d, pan))
+    }
+  }
+
+  private blast(): AudioBuffer | null {
+    return this.booth.bakery.get('fog', { seed: 0 }, 2)
   }
 
   private signal(h: Here, at: number, d: number, pan: number): void {
     const { booth } = this
-    const b = booth.bakery.get('fog', { seed: 0 }, 2)
+    const b = this.blast()
     if (!b) return
     const { river } = booth.graph.field
     const side = booth.pan(pan, river.dry)

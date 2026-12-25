@@ -16,6 +16,7 @@ from rasterio.windows import from_bounds
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely import affinity, ops
 
+from air_places import MORE_STANDS, painted
 from air_traffic import Columns, packed
 from common import GAUGE_ZERO, OUT, RAW
 from mesh_format import lettering
@@ -261,13 +262,12 @@ def layout(j):
     x0, y0, x1, y1 = every.bounds
     box = (np.floor(x0 / CELL) * CELL - CELL, np.floor(y0 / CELL) * CELL - CELL, np.ceil(x1 / CELL) * CELL + CELL, np.ceil(y1 / CELL) * CELL + CELL)
     ends = {e["name"]: (np.array([e["e"], e["n"]]), np.array([r["ends"][1 - i]["e"], r["ends"][1 - i]["n"]])) for r in j["runways"] for i, e in enumerate(r["ends"])}
-    for p, end in pads:
+    for p, _ in pads:
         # A pad is listed with the end one lands from or the end one runs off; take the nearer one.
         near = min(ends, key=lambda n: p.distance(shapely.Point(ends[n][0])))
         chevrons(paint, p.difference(taxi), *ends[near])
-        del end
 
-    lines = [shapely.LineString(flat(l["p"])) for l in j["lines"] if len(l["p"]) >= 4]
+    lines = [shapely.LineString([painted(q) for q in flat(l["p"])]) for l in j["lines"] if len(l["p"]) >= 4]
     on = [l for l in lines]
     for l in on:
         smooth = shapely.LineString(rounded(np.asarray(l.simplify(0.06).coords))).simplify(0.03).difference(runs.buffer(-14))
@@ -301,6 +301,16 @@ def build():
         for side in (-1, 1):
             c = side * (S / 2 + 2.2)
             paint.line([at(L / 2 + 5, side * 7), at(L / 2 - 12, side * 9), at(-1, c), at(-L / 2 + 8, c)], 0.16, RED, DASHED)
+    for name, (size, spot, lane) in MORE_STANDS.items():
+        # Read from the picture; the Caravans of Feeder City stand without lines.
+        if size == "C208":
+            continue
+        d = np.subtract(spot, lane)
+        at = frame(spot, np.add(spot, d))
+        stop = LONG.get(size, 36) / 2 - 4.5
+        paint.line([at(-np.hypot(*d), 0), at(stop, 0)], 0.5, BLACK)
+        paint.line([at(-np.hypot(*d), 0), at(stop, 0)], 0.24, YELLOW)
+        paint.line([at(stop, -1.4), at(stop, 1.4)], 0.3, YELLOW)
     for g in j["gates"]["items"]:
         h = np.radians(g["hdg"])
         at = frame(g["nose"], (g["nose"][0] + np.sin(h), g["nose"][1] + np.cos(h)))

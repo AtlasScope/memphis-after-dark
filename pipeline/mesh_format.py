@@ -21,7 +21,7 @@ from common import OUT, RAW, gz
 FONTS = Path(os.environ.get("MAD_FONTS", RAW.parent / "fonts" / "x"))
 
 # Material ids, see solid.frag.glsl
-MATTE, PAINT, METAL, GLASS, LAMP, CARPAINT, RUBBER, WINDOW, PLANTING, BRICK, STONE, CONCRETE, CORRUGATED, LATTICE, MIRROR, CLADDING, WOOD, POOL, SCREEN, TURF, SIGN = range(21)
+MATTE, PAINT, METAL, GLASS, LAMP, CARPAINT, RUBBER, WINDOW, PLANTING, BRICK, STONE, CONCRETE, CORRUGATED, LATTICE, MIRROR, CLADDING, WOOD, POOL, SCREEN, TURF, SIGN, STALLS = range(22)
 
 # What switches a glowing surface on
 WITH_LAMPS, ALWAYS, WITH_POWER, SHOW, TAIL, BRAKE, HEAD, TURN_LEFT, TURN_RIGHT = range(9)
@@ -419,7 +419,7 @@ def save_bundle(path, builders):
     print(f"{path.name}: {len(data) / 1000:.1f} KB")
 
 
-def save_area(name, meshes, places=(), near=900.0, reach=None, season=None):
+def save_area(name, meshes, places=(), near=900.0, reach=None, season=None, lamps=()):
     """Publishes one area of landmarks for src/world/Landmarks.ts: `<name>.bin`, `<name>.fine.bin` and `<name>.area.json`.
 
     meshes: [{"mesh": MeshBuilder, "at": (east, up, north), "fine": False, "near": metres, "shadow": True, "reflect": True}].
@@ -427,6 +427,8 @@ def save_area(name, meshes, places=(), near=900.0, reach=None, season=None):
     with distance. places: [{"id", "name", "detail", "basis", "ring": [(east, north)...], "base", "top"}] can be pointed at.
     reach: the area loads only once the camera is this close to it (metres), for places far from downtown.
     season: first and last day it is there, month * 100 + day in Memphis time; such an area holds only fine meshes.
+    lamps: [{"tint": a name in TINT of src/render/Lights.ts, "candela", "at": [[east, up, north]...]}], lamps that burn with the
+    street lights and are seen as points from any distance: a mesh of that size is left out beyond a few hundred metres.
     """
     out = OUT / "models"
     entries = []
@@ -448,7 +450,7 @@ def save_area(name, meshes, places=(), near=900.0, reach=None, season=None):
     for p in places:
         p["ring"] = [[round(float(e), 1), round(float(n), 1)] for e, n in p["ring"]]
         p["base"], p["top"] = round(float(p["base"]), 1), round(float(p["top"]), 1)
-    info = {"meshes": entries, "places": list(places)} | ({"reach": reach} if reach else {}) | ({"season": list(season)} if season else {})
+    info = {"meshes": entries, "places": list(places)} | ({"reach": reach} if reach else {}) | ({"season": list(season)} if season else {}) | ({"lamps": list(lamps)} if lamps else {})
     (out / f"{name}.area.json").write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
     (out / "areas.json").write_text(json.dumps(sorted(p.name[: -len(".area.json")] for p in out.glob("*.area.json"))))
 

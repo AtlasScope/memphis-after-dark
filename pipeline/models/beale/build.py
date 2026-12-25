@@ -21,8 +21,8 @@ from mesh_format import BRICK, save_area, save_replaced  # noqa: E402
 # name, origin (east, north), metres within which the fine work shows, modules
 BLOCKS = [
     ("beale-west", (640, -565), 300, ["north", "south", "street"]),
-    ("beale-east", (850, -605), 300, ["park", "east", "street"]),
-    ("beale-end", (1010, -640), 300, ["church"]),
+    ("beale-east", (850, -605), 300, ["park", "east", "backs", "street"]),
+    ("beale-end", (1010, -640), 300, ["church", "end"]),
 ]
 
 
@@ -58,6 +58,8 @@ def build(only=()):
         if b.m.count:
             age(b.m)
             age(b.f)
+            reach = max(float(np.abs(p[:, [0, 2]]).max()) for g in (b.m, b.f) for p in g.p)
+            assert reach < 330, f"{name}: something stands {reach:.0f} m from its block"
             blocks.append(b)
     return blocks, floor
 

@@ -293,9 +293,16 @@ button:disabled {
   }
   .link,
   .caption-foot a {
+    position: relative;
     display: inline-block;
     padding: 0.72rem 0;
     margin: -0.4rem 0;
+  }
+  .link::before,
+  .caption-foot a::before {
+    content: '';
+    position: absolute;
+    inset: -4px -5px;
   }
 }
 

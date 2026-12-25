@@ -6,7 +6,7 @@ from multiprocessing import get_context
 
 from common import OUT, fresh_dir, write_index
 
-from . import core, network, paint, source, wide
+from . import core, earthworks, network, paint, source, wide
 
 # Workers start small instead of inheriting everything that the main process has read, and give memory back at once.
 os.environ.setdefault("MALLOC_MMAP_THRESHOLD_", "262144")
@@ -88,7 +88,7 @@ def traffic():
     network.build(parts)
 
 
-STEPS = {"core": near, "wide": far, "network": traffic}
+STEPS = {"ground": earthworks.build, "core": near, "wide": far, "network": traffic}
 
 
 def main(steps):

@@ -9,14 +9,12 @@ import type { World } from '../world/World'
 import { BRIDGES, FILM_SECONDS, filmPose, RAIL_CROSSING, type Film } from './film'
 
 const SECOND = 1000
-/** The show runs for ten minutes from 10:30 pm; the shot is planned two minutes into it and lasts for twelve seconds. */
-const EARLIEST = -100 * SECOND
-const LATEST = 450 * SECOND
-/** A train is over the middle of the river for a minute, so this finds every one. */
+/** The show runs for ten minutes from 10:30 pm; the shot is planned for its first minute and has to end before it does. */
+const LATEST = 530 * SECOND
 const STEP = 10 * SECOND
-/** Metres: a freight train, not the tram, and close enough to the middle that it reaches from bank to bank. */
+/** Metres: a freight train, not the tram, that has passed the middle of the river and fills the bridge behind it. No train gets through that stretch between two looks. */
 const LONG = 250
-const NEAR = 350
+const PAST = [120, 350] as const
 /** Metres of open water to keep between the camera and any boat or barge. */
 const BERTH = 40
 /** Moments looked at per frame. All of them at once would be felt as a hitch. */
@@ -34,21 +32,20 @@ export class Casting {
     this.plan = film.bridges
   }
 
-  /** Looks a little further, earlier and later by turns. The first train found gets the part. */
+  /** Looks a little further into the show. The first train found gets the part. */
   look(): void {
-    const { film } = this
+    const { film, plan } = this
     try {
       for (let i = 0; i < LOOKS && !film.cast; i++) {
-        const n = this.turn++
-        const shift = (n % 2 ? 1 : -1) * Math.ceil(n / 2) * STEP
-        if (shift > LATEST) {
-          // No train tonight: the planned minute, or the nearest one with open water.
+        const ms = plan + this.turn++ * STEP
+        if (ms > plan + LATEST) {
+          // No train tonight: the planned moment, or the next one with open water.
           if (this.free !== undefined) film.bridges = this.free
           film.cast = true
-        } else if (shift >= EARLIEST && this.open(this.plan + shift)) {
-          this.free ??= this.plan + shift
-          if (this.crossing(this.plan + shift)) {
-            film.bridges = this.plan + shift
+        } else if (this.open(ms)) {
+          this.free ??= ms
+          if (this.crossing(ms)) {
+            film.bridges = ms
             film.cast = true
           }
         }
@@ -62,8 +59,12 @@ export class Casting {
   private crossing(ms: number): boolean {
     return this.world.followables(ms).some((f) => {
       if (f.channel !== 'rail' || f.length < LONG) return false
-      const p = f.pose(ms)
-      return !!p && Math.hypot(p.x - RAIL_CROSSING.east, p.z + RAIL_CROSSING.north) < NEAR
+      const from = (t: number) => {
+        const p = f.pose(t)
+        return p ? Math.hypot(p.x - RAIL_CROSSING.east, p.z + RAIL_CROSSING.north) : Infinity
+      }
+      const now = from(ms)
+      return now > PAST[0] && now < PAST[1] && now > from(ms - STEP)
     })
   }
 

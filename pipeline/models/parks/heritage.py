@@ -3,6 +3,8 @@
 The mounds are ground and stay as they are: a sacred place gets nothing of ours. Outlines from OpenStreetMap, moved to the
 lidar; heights from the lidar of 2017; walls, windows and colours from photographs.
 """
+import json
+
 from .kit import *
 from .play import stand
 
@@ -19,8 +21,8 @@ FOUNDRY = [(-1360.5, -2353.0), (-1340.4, -2353.6), (-1340.2, -2340.5), (-1360.4,
 FOUNDRY_EAST = [(-1340.4, -2344.8), (-1334.1, -2344.9), (-1334.0, -2340.3), (-1340.2, -2340.5)]
 LINK = [(-1363.2, -2343.3), (-1360.4, -2343.3), (-1360.4, -2339.7), (-1363.1, -2339.4)]
 OLD = [
-    ([(-1367.9, -2422.5), (-1354.8, -2422.7), (-1354.7, -2415.6), (-1352.6, -2415.6), (-1352.4, -2405.5), (-1354.2, -2405.4), (-1354.1, -2398.5), (-1367.5, -2398.3)], 7.0, 2.7),
-    ([(-1375.9, -2422.2), (-1375.6, -2410.8), (-1376.9, -2410.7), (-1376.9, -2407.8), (-1392.7, -2407.4), (-1392.7, -2410.3), (-1394.4, -2410.3), (-1394.7, -2421.8)], 5.6, 2.5),
+    ([(-1367.9, -2422.5), (-1354.8, -2422.7), (-1354.7, -2415.6), (-1352.6, -2415.6), (-1352.4, -2405.5), (-1354.2, -2405.4), (-1354.1, -2398.5), (-1367.5, -2398.3)], 6.8, 3.5),
+    ([(-1375.9, -2422.2), (-1375.6, -2410.8), (-1376.9, -2410.7), (-1376.9, -2407.8), (-1392.7, -2407.4), (-1392.7, -2410.3), (-1394.4, -2410.3), (-1394.7, -2421.8)], 6.1, 3.0),
 ]
 SHED = [(-1398.1, -2370.0), (-1412.8, -2366.5), (-1420.2, -2396.3), (-1405.4, -2399.9)]
 GAZEBO = (-1404.6, -2362.4)
@@ -109,7 +111,7 @@ def workshops(b, f, site):
     b.box((d[0], y + 1.25, -d[1]), (0.10, 2.5, 2.6), color=(74, 78, 74), mat=PAINT)
     for o in (-0.62, 0.62):
         b.box((d[0] - 0.06, y + 1.5, -d[1] + o), (0.04, 1.5, 0.9), color=(30, 34, 36), mat=GLASS)
-    slab(b, site.ring(LINK), y, y + 2.7, color=np.array(BRICK_RED) * 0.9, mat=BRICK)
+    slab(b, site.ring(LINK), y, y + 3.55, color=np.array(BRICK_RED) * 0.9, mat=BRICK)
     r = site.ring(FOUNDRY)
     walls(b, r, y - 1.0, y + 3.5, part=win, margin=0.6, **kw)
     gable(b, site.ring([(-1360.5, -2353.4), (-1340.2, -2353.4), (-1340.2, -2340.0), (-1360.5, -2340.0)]), y + 3.5, 1.35, over=0.5, thick=0.12, wall=(BRICK_RED, BRICK), color=ROOF_GREY, mat=CORRUGATED)
@@ -192,12 +194,28 @@ def shed(b, site):
 
 def grounds(b, site):
     """Garden: pond with a brick rim, the split iron sphere, and the paved court of the Chickasaw park."""
-    y = LAWN - NAVD
-    t = np.linspace(0, 2 * np.pi, 21)[:-1]
-    drop = [(-1384.0 + 2.6 * np.sin(a) * (0.55 + 0.45 * np.cos(a / 2) ** 2), -2364.6 + 3.4 * np.cos(a)) for a in t]
-    g = shapely.Polygon(drop)
-    for ring, h, color, mat in ((g.buffer(0.42).difference(g), 0.34, (128, 74, 58), BRICK), (g, 0.16, (40, 48, 44), POOL)):
-        b.prism(shapely.affinity.translate(ring, -site.e, -site.n), y - 0.3 - site.y, y + h - site.y, color=color, mat=mat)
+    rows = json.loads((Path(shape.__file__).parent / "plan.json").read_text())
+    loop = next(r for r in rows if r["name"] == "museum loop")["rings"][0]
+    bed = shapely.Polygon(loop[1]).buffer(-0.12)
+    y = float(np.median(ground(np.array(loop[1]))))
+    move = lambda g: shapely.affinity.translate(g, -site.e, -site.n)
+    rim = bed.difference(bed.buffer(-0.36))
+    b.prism(move(rim), y - 0.3 - site.y, y + 0.36 - site.y, color=(120, 70, 54), mat=BRICK)
+    # The point of the drop is a basin, the round end a planted bed
+    c = bed.centroid
+    south = shapely.intersection(bed.buffer(-0.36), shapely.box(c.x - 9, c.y - 12, c.x + 9, c.y - 1.8))
+    north = shapely.difference(bed.buffer(-0.36), south.buffer(0.3))
+    b.prism(move(south.difference(south.buffer(-0.22))), y - 0.3 - site.y, y + 0.30 - site.y, color=(132, 82, 64), mat=BRICK)
+    b.prism(move(south.buffer(-0.22)), y - 0.3 - site.y, y + 0.14 - site.y, color=(40, 48, 44), mat=POOL)
+    b.prism(move(north), y - 0.3 - site.y, y + 0.20 - site.y, color=(70, 58, 44), mat=MATTE)
+    rng = np.random.default_rng(1979)
+    for k in range(46):
+        q = np.array([rng.uniform(*north.bounds[0::2]), rng.uniform(*north.bounds[1::2])])
+        if not north.buffer(-0.3).contains(shapely.Point(q)):
+            continue
+        r, h = rng.uniform(0.35, 0.7), rng.uniform(0.35, 0.8)
+        x, u, z = site.p(*q, y + 0.18)
+        b.lathe([(r * 0.7, 0.0), (r, h * 0.45), (r * 0.7, h * 0.85), (0.0, h)], center=(x, u, z), sides=7, color=np.array((66, 86, 48)) * rng.uniform(0.75, 1.2), mat=PLANTING)
     m = MeshBuilder("sphere")
     n, k = 18, 11
     for half in (-1, 1):

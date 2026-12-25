@@ -26,7 +26,9 @@ vec3 blown(Tree t, vec3 p, float flex) {
   vec3 shiver = sin(k * 0.9 + q * vec3(0.55, 0.70, 0.62)) * flex * flex * min(0.004 * v * v, 0.14);
   return p + vec3(s.x, 0.0, s.y) + shiver;
 }
+/** The branches are complete before the picture of the tree begins to go: half of each would be a ghost. */
 float nearFade(Tree t) {
   float real = distance(uBendCenter, t.foot + vec3(0.0, t.H * 0.5, 0.0));
-  return 1.0 - smoothstep(uNear * 0.84, uNear, real);
+  float near = uNear[t.model];
+  return 1.0 - smoothstep(near * 0.92, near, real);
 }

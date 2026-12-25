@@ -252,11 +252,11 @@ def east_block(S, F):
     lid(b, [F(U0, 4), F(U1, 4), F(U1, 105.3), F(U0, 105.3)], Y + 34.45, [top], **ROOF)
     deck(b, [F(U0, 8.7), F(195.0, 8.7), F(195.0, 102.4), F(U0, 102.4)], Y + 40.3, Y + 40.9, 0.4, ROOF, TAN, TRIM)
     for (u0, v0, u1, v1, h) in ((U0, 4, 160.2, 12.4, 42.4), (152.4, 12.4, 161.2, 20.4, 46.5), (152.4, 55.0, 160.6, 63.2, 53.3), (152.4, 92.0, 161.0, 99.5, 46.4), (U0, 99.5, 160.2, 105.5, 41.2)):
-        r = F.rect(u0, v0, u1, v1)
+        r = grow(ccw(F.rect(u0, v0, u1, v1)), 0.35 if h < 45 else 0.02)
         for f in S.faces(r, Y):
-            f.wall(0, f.L, 5.0 if h < 45 or h > 50 else 34.0, h, 0.35 if h < 45 else 0.0, **TAN)
-            f.run([(0, 0), (0.07, 0.02), (0.07, 0.2), (0, 0.22)], h, 0.35 if h < 45 else 0.0, None, **TRIM)
-        lid(b, grow(ccw(r), 0.35 if h < 45 else 0.0), Y + h + 0.1, **ROOF)
+            f.wall(0, f.L, 5.0 if h < 45 or h > 50 else 34.0, h, **TAN)
+            f.run([(0, 0), (0.07, 0.02), (0.07, 0.2), (0, 0.22)], h, **TRIM)
+        lid(b, r, Y + h + 0.1, **ROOF)
     # One slim window on every landing of the southern stairs.
     f = S.face(F(U0, 4), F(160.2, 4), Y).sub(0, 7.8, 0.35)
     f.win(3.2, 4.6, 11.0, 38.0, 8, 1, sash(1.3, 1.9, OFFICE, lift=0.4, level=0.012), out=0.02, **DEEP)
@@ -273,7 +273,7 @@ def podium(S, F):
     b, d = S.main, S.fine
     U0, U1, V0, V1 = 25 * G, 202.4, 0.4, 110.6
     s = S.face(F(U0, V0), F(U1, V0), Y)
-    e0, e1 = S.face(F(U1, V0), F(U1, 47.0), Y), S.face(F(U1, 64.0), F(U1, V1), Y)
+    e0, e1 = S.face(F(U1, V0), F(U1, 47.8), Y), S.face(F(U1, 64.2), F(U1, V1), Y)
     n = S.face(F(U1, V1), F(U0, V1), Y)
     C = [11.0, 17.1, 23.2, 29.3, 35.6, 43.4]
     spots = [(s, C, [4.7] * 4 + [3.6, 4.7], 7.8, True), (e0, [e0.L * (j + 0.5) / 7 for j in range(7)], [2.0, 3.6, 3.6, 3.6, 3.6, 3.6, 1.7], 0, False), (e1, [e1.L * (j + 0.5) / 7 for j in range(7)], [1.7, 3.6, 3.6, 3.6, 3.6, 3.6, 2.0], 0, False),
@@ -422,9 +422,9 @@ def portal(S, F):
     way = shapely.box(m - 4.35, -0.6, m + 4.35, 9.9)
     f.cut(shapely.box(0, -1.5, L, 13.9), [way], 1.7, **TAN)
     f.blocks([(m - 4.35, m + 4.35, 9.9, 10.1)], 0.05, -1.7, faces="fb", **TRIM)
-    for v, a, c in ((47.8, 204.0, 207.4), (64.2, 207.4, 204.0)):
-        S.face(F(a, v), F(c, v), Y).wall(0, 3.4, -1.5, 13.9, **TAN)
-    lid(b, [F(203.5, 47.8), F(207.4, 47.8), F(207.4, 64.2), F(203.5, 64.2)], Y + 13.9, **TRIM)
+    for v, a, c in ((47.8, 200.0, 207.4), (64.2, 207.4, 200.0)):
+        S.face(F(a, v), F(c, v), Y).wall(0, 7.4, -1.5, 13.9, **TAN)
+    lid(b, [F(200.0, 47.8), F(207.4, 47.8), F(207.4, 64.2), F(200.0, 64.2)], Y + 13.9, **TRIM)
     f.run([(0, 0), (0.09, 0.0), (0.09, 0.24), (0, 0.28)], 13.7, **TRIM)
     g = f.sub(m - 4.35, m + 4.35, -1.7)
     n = g.L / 2
@@ -546,10 +546,9 @@ def garage(S, F):
             d.beam(c(u, v, y), c(u, v, y + 5.0), 0.14, 0.14, up=(1, 0, 0), **BLACK)
             d.box(c(u, v, y + 5.0), (1.5, 0.1, 0.4), yaw=P.heading, color=(255, 240, 214), mat=LAMP, light=1.6, prog=WITH_LAMPS)
     for u0, v0, u1, v1, h in ((130.4, -4.2, 146.9, 1.3, 12.9), (141.4, -59.6, 146.9, -53.6, 12.9), (6.0, -59.6, 11.6, -53.4, 13.0), (6.0, -4.0, 11.6, 1.2, 13.0)):
-        r = P.rect(u0, v0, u1, v1)
-        for f in S.faces(r, Y):
-            f.wall(0, f.L, -4.0, h, 0.5, **TAN)
-        lid(b, grow(ccw(r), 0.5), Y + h, **TRIM)
+        r = grow(ccw(P.rect(u0, v0, u1, v1)), 0.5)
+        walls(b, r, Y - 4.0, Y + h, **TAN)
+        lid(b, r, Y + h, **TRIM)
     f = S.face(P(147.4, -4.7), P(147.4, 1.8), Y)
     m = 1.6
     for k, ch in enumerate("YOURS"):

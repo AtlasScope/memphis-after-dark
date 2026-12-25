@@ -14,7 +14,7 @@ out float vLamp;         // klx from the roadway lamps
 flat out vec4 fFace;     // half the face across, length, period of the pattern, cover
 flat out vec4 fNormal;   // outward normal, seed
 flat out vec4 fAxis;     // along the bar, 1 on the inner side of a hollow section
-flat out ivec4 fKind;    // pattern, shape, paint, light group
+flat out ivec4 fKind;    // pattern, shape, paint and above it the open sky in 1/31, light group
 flat out vec3 fGlow0, fGlow1; // show light at both ends, klx
 flat out float vBelong;
 
@@ -22,8 +22,8 @@ const float OUT = 0.9; // pixels of soft edge
 
 vec3 showAt(int group, vec2 s) {
   if (group == ARCH || group == INNER) return mix(flood(1, s.x), flood(0, s.x), s.y) * (group == INNER ? 0.45 : 1.0);
-  if (group == NORTH) return flood(2, s.x) * (1.0 - 0.4 * s.y);
-  if (group == STRIP) return flood(3, s.x);
+  if (group == NORTH) return flood(2, s.x);
+  if (group == STRIP || group == FENCE) return flood(3, s.x);
   return vec3(0.0);
 }
 
@@ -47,7 +47,7 @@ void main() {
   fAxis = vec4(r.a, 0.0);
   fNormal = vec4(r.n, r.seed);
   fFace = vec4(1.0, r.len, r.period, fade);
-  fKind = ivec4(PLAIN, r.shape, r.paint, r.group);
+  fKind = ivec4(PLAIN, r.shape, r.paint | int(r.open * 31.0 + 0.5) << 8, r.group);
   vWorld = p;
 
 #ifdef THIN

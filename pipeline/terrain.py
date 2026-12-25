@@ -10,7 +10,10 @@ so flat bottomland costs a handful of triangles while the bluff and the levees k
 Only its points are published: the browser finds the same triangles again from them.
 """
 import argparse
+import hashlib
+import os
 import struct
+import zipfile
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -25,11 +28,14 @@ from common import GAUGE_ZERO, OUT, RAW, ROOT_MIN, fresh_dir, gz, tile_bounds, t
 # Largest vertical error allowed at each level, metres.
 ERROR = {1: 14, 2: 8, 3: 4.5, 4: 2.4, 5: 1.2, 6: 0.55, 7: 0.26, 8: 0.13, 9: 0.07}
 GRID = 257
+VERSION = 1  # raise it when the meshing below changes: finished tiles are kept under MAD_RAW/terrain and used again
 Z_OFFSET, Z_SCALE = -40.0, 0.02
 
 # path (from pipeline/ground.py), coverage (minE, minN, maxE, maxN), finest level built from it
 LAYERS = [
     ("ground/r0_1m.tif", (-3500, -4500, 3000, 3500), 8),
+    ("ground/site_one_1m.tif", None, 8),  # Colossus
+    ("ground/site_two_1m.tif", None, 8),
     ("ground/r1_4m.tif", (-9600, -12800, 9600, 8000), 7),
     ("ground/r1_4m.tif", (-16400, -18400, 25600, 11600), 6),
     ("ground/r2_30m.tif", None, 5),
@@ -107,6 +113,14 @@ def build(args):
     s = gaussian_filter(z, 1.0)
     dzdy, dzdx = np.gradient(s, step)  # rows run south
     error = ERROR[level]
+    key = hashlib.sha1(z.tobytes() + repr((VERSION, level, error)).encode()).hexdigest()
+    kept = RAW / "terrain" / key[:2] / f"{key}.npz"
+    if kept.exists():
+        try:
+            with np.load(kept) as f:
+                return level, x, y, f["col"].astype(int), f["row"].astype(int), f["z"], f["n"], int(f["count"])
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            pass  # written by a run that was stopped
     # Ripples smaller than the tolerance are plough lines, brush and noise: flatten them, keep everything larger.
     soft = gaussian_filter(z, 1.3)
     d = z - soft
@@ -134,7 +148,12 @@ def build(args):
     order = np.lexsort((col, row))
     step = quantum(level)
     zq = np.clip(np.round((v[order, 2] - Z_OFFSET) / (Z_SCALE * step)), 0, 65535 // step).astype(np.int32)
-    return level, x, y, col[order], row[order], zq, oct_encode(nrm[order]), len(t)
+    out = {"col": col[order].astype(np.uint16), "row": row[order].astype(np.uint16), "z": zq, "n": oct_encode(nrm[order]), "count": len(t)}
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    part = kept.with_suffix(f".{os.getpid()}.npz")
+    np.savez(part, **out)
+    part.replace(kept)
+    return level, x, y, col[order], row[order], zq, out["n"], len(t)
 
 
 def quantum(level):

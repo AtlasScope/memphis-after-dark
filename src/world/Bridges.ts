@@ -27,7 +27,7 @@ import {
   type Ray,
 } from 'three'
 import { fromLocal, localHour, localParts, localWeekday } from '../core/time'
-import { clamp } from '../core/math'
+import { clamp, smoothstep } from '../core/math'
 import { BRIDGES, clearanceOf, lengthOf, placeOn, trams, type BridgeId } from '../city/crossings'
 import { archAt, describeLights, HARAHAN_LEDS, lightAt, programmeAt, SPAN, type Programme } from '../city/bridgeLights'
 import { G, globals, LENS, SURFACE, type U } from '../render/globals'
@@ -88,6 +88,8 @@ interface Flood {
 
 export class Bridges implements System {
   readonly name = 'bridges'
+  /** Set for visitors who prefer less motion: a light show then holds still and changes once a minute. */
+  calm = false
   steel: BridgeSteel | null = null
   private ctx!: Context
   private solids: { mesh: Mesh; data: BridgeSolid }[] = []
@@ -193,7 +195,7 @@ export class Bridges implements System {
       else if (kind === 'red') f.add({ ...at, size: 0.11, color: TINT.red, candela: 22, power: ALWAYS })
       // The green lights in mid channel show to both sides of the bridge
       else if (kind === 'green') f.add({ ...at, size: 0.12, color: TINT.green, candela: 26, power: ALWAYS, ...(b ? { dir: [0, 0, b] as const, cone: -0.1, spill: 0.03 } : {}) })
-      else if (kind === 'path') f.add({ ...at, size: 0.05, color: TINT.ledWarm, candela: 55, dir: [0, -1, 0], cone: 0.35, spill: 0.12, power: WITH_LAMPS })
+      else if (kind === 'path') f.add({ ...at, size: 0.05, color: TINT.ledWarm, candela: 40, dir: [0, -1, 0], cone: 0.35, spill: 0.12, power: WITH_LAMPS })
       else if (kind === 'portal') f.add({ ...at, size: 0.1, color: TINT.led, candela: 420, dir: [0, -1, 0], cone: 0.1, spill: 0.2, power: WITH_LAMPS })
       else if (kind === 'globe') f.add({ ...at, size: 0.16, color: TINT.ledWarm, candela: 70, power: WITH_LAMPS })
     }
@@ -205,7 +207,8 @@ export class Bridges implements System {
     const { steel } = this
     if (!steel) return
     const { levers } = this.ctx.city
-    this.shine(f.ms)
+    // With the clock racing the figures of a show would only flash: the plain colour takes over
+    this.shine(this.calm ? Math.floor(f.ms / 60000) * 60000 : f.ms, 1 - smoothstep(4, 30, Math.abs(f.rate)))
 
     // The highest water since last autumn leaves its mud on the piers
     const day = Math.floor(f.ms / 86400000)
@@ -251,10 +254,12 @@ export class Bridges implements System {
   }
 
   /** Fills the tables the shaders read the light shows from, and the points of light at the joints. */
-  private shine(ms: number): void {
+  private shine(ms: number, moving = 1): void {
     const { event } = this.ctx.city.levers
     const m = programmeAt('m', ms, event)
     const h = programmeAt('harahan', ms, event)
+    // A show turns into the plain colour over its last three seconds
+    for (const p of [m, h]) p.left = Math.min(p.left, 3 * moving)
     const still = (p: Programme) => (p.kind === 'show' ? ms : `${p.kind}${p.level}${p.theme.wash.join()}`)
     const key = `${still(m)}|${still(h)}`
     if (key === this.lit) return

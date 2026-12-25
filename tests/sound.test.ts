@@ -1,9 +1,11 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { City } from '../src/city/City'
 import { colossus1 } from '../src/city/power'
 import { fillMissing } from '../src/city/provisional'
+import { CROSSINGS, blows, closings } from '../src/city/rail'
 import { fromLocal } from '../src/core/time'
 import { Conductor, type Cue } from '../src/sound/conductor'
+import { nextCrossing, ringing } from '../src/sound/crossings'
 import { Ears, kindOf } from '../src/sound/ears'
 import { chordAt, keyOf, moodOf, tones } from '../src/sound/harmony'
 import { LICKS } from '../src/sound/licks'
@@ -11,22 +13,31 @@ import { Limiter } from '../src/sound/limiter'
 import { bearing, type Here } from '../src/sound/listener'
 import { SPEED_OF_SOUND, airCutoff, heard } from '../src/sound/loudness'
 import { cook } from '../src/sound/recipes'
+import { BEALE, toSegment } from '../src/sound/places'
 import { comeIn, compose, joinIn, type Moment, type Music } from '../src/sound/score'
 import { Shore, roughEdge } from '../src/sound/shore'
+import { playing } from '../src/sound/stages'
 import { LOOP_LUFS, loudness, midiHz, momentary, peakOf, type Clip } from '../src/sound/synth/core'
 import { barAfter, barAt, bpmAt, type Bar } from '../src/sound/tempo'
 import { trace } from '../src/sound/voices/mover'
+import { wakeAt } from '../src/sound/voices/river'
 import { engineRoom } from '../src/sound/voices/tow'
 import { rejoice } from '../src/sound/voices/beale'
 import { cheering, gatherings } from '../src/sound/voices/evenings'
+import { splash } from '../src/sound/voices/fountains'
 import { quacking, sinceTest, sirensAround, spin, strokes } from '../src/sound/voices/hours'
+import { fromHere } from '../src/sound/voices/weather'
 import { din } from '../src/sound/voices/works'
+import { callFor, callTimes } from '../src/sound/synth/iron'
 import { answerOf } from '../src/sound/synth/rooms'
 import { Track } from '../src/sound/track'
 import { Watch } from '../src/sound/watch'
 import { Sound } from '../src/sound/Sound'
 import { bursts } from '../src/world/Festive'
 import type { Followable, World } from '../src/world/World'
+
+// Whole choruses and minutes of sound are made here; a busy machine needs time for them.
+vi.setConfig({ testTimeout: 30000 })
 
 const evening = fromLocal(2026, 12, 24, 18)
 const quiet: Moment = { hour: 18, stage: 10, rising: 0, tow: 0, train: 0, rails: 0.4, traffic: 0.5, flights: [], outage: 0, crowd: 0.4, newYear: false, lead: false }
@@ -153,6 +164,31 @@ describe('the score', () => {
         expect(strokes.filter((s) => s.name.endsWith('thumb') && s.at > first && s.at < last + 0.2)).toEqual([])
       }
     }
+  })
+
+  test('never rests a finger on a note that grates against the chord', () => {
+    const wrong = new Set<string>()
+    let looked = 0
+    for (const m of [{ hour: 20, crowd: 0.9 }, { hour: 20, crowd: 0.3 }, { hour: 3, crowd: 0.7 }, { hour: 3, crowd: 0.05 }, { hour: 6, crowd: 0.4 }, { hour: 6, crowd: 0.05 }, { hour: 0, crowd: 1, newYear: true }])
+      for (const x of choruses(evening, 80, m))
+        for (const n of x.phrase?.notes ?? []) {
+          const from = x.phrase!.beat + n.at / x.beat
+          const to = from + n.hold / x.beat
+          // Where the note settles once it has been pushed. The blue third is neither major nor minor, and right over both.
+          const rest = n.midi - x.key + (n.bend?.findLast(([t]) => t < n.hold * 0.7)?.[1] ?? 0)
+          if (Math.abs(rest - Math.round(rest)) > 0.3) continue
+          for (let half = 2 * Math.floor(from / 2); half < to; half += 2) {
+            if (Math.min(to, half + 2) - Math.max(from, half) < 0.95) continue
+            const c = chordAt(x.mood, x.bar.chorus, x.bar.place + Math.floor(Math.max(0, half) / 4), Math.max(0, half) % 4)
+            const over = (((Math.round(rest) - c.root) % 12) + 12) % 12
+            looked++
+            // The ninth over a minor chord and the raised ninth over the fifth are meant to rub.
+            if ((over === 2 && c.quality === 'minor') || (over === 3 && c.root === 7)) continue
+            for (const h of c.hands) if ([1, 11].includes((((Math.round(rest) - h) % 12) + 12) % 12)) wrong.add(`${x.phrase!.name}: ${over} over ${c.root} ${c.quality} in bar ${x.bar.place + 1}`)
+          }
+        }
+    expect(looked).toBeGreaterThan(500)
+    expect([...wrong]).toEqual([])
   })
 
   test('lets a latecomer in on a beat, with every note where it would have been', () => {
@@ -347,6 +383,7 @@ describe('listening to the city', () => {
     expect(kindOf(thing({ channel: 'river', title: 'Excursion riverboat' }))).toBe('riverboat')
     expect(kindOf(thing({ channel: 'rail', title: 'Main Street trolley', length: 14 }))).toBe('trolley')
     expect(kindOf(thing({ channel: 'rail', title: 'Freight train', length: 1900 }))).toBe('train')
+    expect(kindOf(thing({ channel: 'rhythm', title: 'Mud Island tram', length: 12 }))).toBe('tram')
     expect(kindOf(thing({ channel: 'road', title: 'Truck' }))).toBe('truck')
     expect(kindOf(thing({ channel: 'power' }))).toBe(null)
   })
@@ -501,6 +538,22 @@ describe('a memory of the way', () => {
     expect(engineRoom({ ...north, length: 10 }).pose(evening)!.z).toBeCloseTo(0, 6)
   })
 
+  test('brings the wake to the bank minutes after the boat', () => {
+    // North at three metres a second, three hundred metres off a bank at the origin, abreast of it at zero.
+    const at = (seconds: number, speed = 3): number => wakeAt(0, 0, { x: -300, z: -seconds * speed, heading: 0, speed })
+    expect(at(-60)).toBe(0)
+    expect(at(0)).toBe(0)
+    let best = 0
+    for (let s = 0; s < 900; s++) if (at(s) > at(best)) best = s
+    expect(best).toBeGreaterThan(270)
+    expect(best).toBeLessThan(300)
+    expect(at(best)).toBeGreaterThan(0.6)
+    expect(at(600)).toBeLessThan(0.01)
+    // Barges that drift make no waves, and the other bank is no different.
+    expect(at(best, 0.5)).toBe(0)
+    expect(wakeAt(0, 0, { x: 300, z: -best * 3, heading: 0, speed: 3 })).toBeCloseTo(at(best), 9)
+  })
+
   test('leaves coming and going to the thing itself, and aircraft alone', () => {
     const t = Track.of(boat)
     expect(t.pose(evening + 299900)).not.toBe(null)
@@ -519,6 +572,90 @@ describe('a memory of the way', () => {
   })
 })
 
+describe('streets across the tracks', () => {
+  // From Adams to Union, southwards along the river at nine metres a second. The engine is at Court Avenue at `evening`.
+  const way = [[650, 545], [584, 413], [533, 307], [458, 162], [397, -17], [361, -123], [230, -400], [100, -620]] as const
+  const lengths = way.map((p, i) => (i ? Math.hypot(p[0] - way[i - 1]![0], p[1] - way[i - 1]![1]) : 0))
+  const upTo = (i: number): number => lengths.slice(0, i + 1).reduce((a, b) => a + b, 0)
+  /** Scene time at which the engine is at a corner of the way. */
+  const arrival = (i: number): number => evening + ((upTo(i) - upTo(3)) / 9) * 1000
+  const train: Followable = {
+    id: 't', channel: 'rail', title: 'Freight train', detail: '', basis: 'simulated', length: 270,
+    pose: reusing((ms) => {
+      let s = upTo(3) + ((ms - evening) / 1000) * 9
+      let i = 1
+      while (i < way.length - 1 && s > lengths[i]!) s -= lengths[i++]!
+      const [a, b] = [way[i - 1]!, way[i]!]
+      const u = s / lengths[i]!
+      return { x: a[0] + (b[0] - a[0]) * u, y: 15, z: -(a[1] + (b[1] - a[1]) * u), heading: Math.atan2(b[0] - a[0], b[1] - a[1]), speed: 9 }
+    }),
+  }
+  // Court Avenue.
+  const court = CROSSINGS.find((c) => Math.hypot(c.east - 458, c.north - 162) < 6)!
+
+  test('are seen coming', () => {
+    const next = nextCrossing(train, evening - 12000, 25)!
+    expect(next.crossing).toBe(court)
+    expect(next.seconds).toBeCloseTo(12, 0)
+    // Too far ahead to say, or on the way to none.
+    expect(nextCrossing(train, evening - 14000, 10)).toBe(null)
+    expect(nextCrossing(train, arrival(5) + 3000, 25)).toBe(null)
+    const met = new Set<number>()
+    for (let ms = arrival(0); ms < arrival(6); ms += 1000) met.add(nextCrossing(train, ms, 20)?.crossing.id ?? -1)
+    met.delete(-1)
+    expect(met.size).toBe(5)
+  })
+
+  test('ring while the city keeps them shut', () => {
+    const all = closings(court.id, evening - 43200000, evening + 43200000)
+    expect(all.length).toBeGreaterThan(1)
+    // Beside the lamps, where no other bell is as near.
+    const heardAt = (ms: number) => ringing(court.east, court.north, ms, 50)
+    for (const c of all) {
+      expect(heardAt(c.from + 500)).toBe(court)
+      expect(heardAt(c.arrives)).toBe(court)
+    }
+    const open = all.find((c, i) => i + 1 < all.length && all[i + 1]!.from - c.until > 120000)!
+    expect(heardAt(open.until + 60000)).toBe(null)
+    expect(ringing(-3000, 9000, all[0]!.arrives, 600)).toBe(null)
+  })
+
+  test('leave out the streets in Midtown where trains keep quiet', () => {
+    const quiet = CROSSINGS.find((c) => c.quiet)!
+    const past: Followable = { ...train, pose: (ms) => ({ x: quiet.east + ((ms - evening) / 1000) * 12, y: 30, z: -quiet.north, heading: Math.PI / 2, speed: 12 }) }
+    expect(nextCrossing(past, evening - 10000, 14)).toBe(null)
+  })
+
+  test('hear the horn when the city says that it blows', () => {
+    for (const seed of [0, 1, 2]) {
+      const { blasts, end } = callTimes(seed, false)
+      const edges = blasts.flatMap(([at, length]) => [at, at + length])
+      for (let t = 0; t < end; t += 0.05) {
+        if (edges.some((e) => Math.abs(e - t) < 0.3)) continue
+        expect(blasts.some(([at, length]) => t > at && t < at + length)).toBe(blows(end - 0.6 - t))
+      }
+    }
+  })
+
+  test('get the whole call, a brisk one where the next street is close, or at least its end', () => {
+    for (const seed of [0, 1, 2]) {
+      for (const brisk of [false, true]) {
+        const [a, b, c, d] = callTimes(seed, brisk).blasts.map((x) => x[1])
+        expect(Math.min(a!, b!, d!)).toBeGreaterThan(2.2 * c!)
+      }
+      for (let left = 4; left < 40; left += 0.5) {
+        const call = callFor(seed, left)!
+        // The last blast ends when the engine is on the street or a moment later, never before.
+        expect(call.wait + call.end - call.from - left).toBeGreaterThan(0.599)
+        expect(call.wait + call.end - call.from - left).toBeLessThan(1.81)
+        if (left > 10) expect(call.from).toBe(0)
+        if (left !== 17) expect(call.brisk).toBe(left < 17)
+      }
+      expect(callFor(seed, 1)).toBe(null)
+    }
+  })
+})
+
 describe('places with a sound of their own', () => {
   test('the turbines are heard when they stand there and run', () => {
     const at = (year: number, month: number) => din(colossus1(fromLocal(year, month, 24, 20)))
@@ -527,6 +664,16 @@ describe('places with a sound of their own', () => {
     expect(din(null)).toEqual({ turbines: 0, fans: 0 })
     // Twice the machines, three decibels.
     expect(din({ turbinesRunning: 20, demand: 400 }).turbines - din({ turbinesRunning: 10, demand: 200 }).turbines).toBeCloseTo(3.01, 2)
+  })
+
+  test('a fountain is heard from the benches around it, and not in a blackout', () => {
+    const at = (east: number, north: number, outage = 0) => splash({ x: east, y: 28, z: -north, east, north, rightX: 1, rightZ: 0, aheadX: 0, aheadZ: -1, outage } as Here)
+    // Where a visitor to Court Square is put down.
+    expect(at(745, 95)!.level).toBeGreaterThan(48)
+    expect(at(745, 95)!.pan).toBeGreaterThan(0)
+    expect(at(745, 95, 1)).toBe(null)
+    expect(at(700, -50)!.level).toBeLessThan(35)
+    expect(at(700, -400)).toBe(null)
   })
 
   test('a street counts the year out and shouts the next one in', () => {
@@ -554,13 +701,49 @@ describe('evenings unlike the others', () => {
 
   test('people gather where the city turns on the lights', () => {
     const at = (month: number, day: number, hour: number, minute: number, event: 'none' | 'grizzlies' = 'none') => gatherings(fromLocal(month < 3 ? 2027 : 2026, month, day, hour, minute), event)
-    expect(at(12, 29, 20, 0)).toEqual([])
-    expect(at(12, 29, 20, 0, 'grizzlies').map((g) => g.indoors)).toEqual([true])
-    const out = at(12, 29, 21, 50, 'grizzlies')
+    // The team plays at home on the 29th and nobody does on the 30th, unless the visitor asks for a game.
+    expect(at(12, 29, 20, 0).map((g) => g.indoors)).toEqual([true])
+    expect(at(12, 30, 20, 0)).toEqual([])
+    expect(at(12, 30, 20, 0, 'grizzlies').map((g) => g.indoors)).toEqual([true])
+    const out = at(12, 29, 21, 50)
     expect(out.map((g) => g.indoors)).toEqual([false])
     expect(out[0]!.level).toBeGreaterThan(60)
-    expect(at(12, 30, 0, 30, 'grizzlies')).toEqual([])
+    expect(at(12, 30, 0, 30)).toEqual([])
+    // A late start: on 8 December the ball goes up at half past eight and the crowd leaves around eleven.
+    expect(at(12, 8, 22, 40).map((g) => g.indoors)).toEqual([true])
+    expect(at(12, 8, 23, 20).map((g) => g.indoors)).toEqual([false])
+    expect(at(12, 9, 0, 20).map((g) => g.indoors)).toEqual([false])
+    expect(at(12, 9, 1, 0)).toEqual([])
+    // A concert on the lawn in June.
+    expect(at(6, 12, 20, 30).some((g) => g.at[0] > 5900 && g.at[0] < 6000)).toBe(true)
     expect(at(1, 2, 19, 0)[0]!.at).toEqual([7530, -2649])
+  })
+
+  test('thunder comes from where the bolt stands, however far from downtown one listens', () => {
+    const facingNorth = { rightX: 1, rightZ: 0 }
+    // Five kilometres east of downtown.
+    const bolt = { azimuth: 90, distance: 5 }
+    expect(fromHere(bolt, { x: 0, z: 0, ...facingNorth })).toEqual({ km: 5, side: 1 })
+    // From the airport it is far to the north and a little to the west.
+    const far = fromHere(bolt, { x: 7000, z: 11500, ...facingNorth })
+    expect(far.km).toBeCloseTo(11.67, 1)
+    expect(far.side).toBeCloseTo(-0.17, 2)
+    // Right under it nothing divides by zero.
+    expect(fromHere(bolt, { x: 5000, z: 0, ...facingNorth }).km).toBe(0.3)
+  })
+
+  test('bands play where the doors are open, and only there', () => {
+    const names = (month: number, day: number, hour: number, dry = true): string[] => playing(fromLocal(2026, month, day, hour), dry).map((s) => s.name)
+    const friday = names(12, 11, 22)
+    for (const name of ["Alfred's on Beale", "B.B. King's Blues Club", "Silky O'Sullivan's", 'Handy Park']) expect(friday).toContain(name)
+    expect(names(12, 11, 22, false)).not.toContain('Handy Park')
+    // Most houses are shut on Christmas Day; four are not.
+    expect(names(12, 25, 21).sort()).toEqual(["Alfred's on Beale", "B.B. King's Blues Club", 'Club Handy', "Silky O'Sullivan's"])
+    for (const hour of [5, 9, 13, 17]) expect(names(12, 11, hour)).toEqual([])
+    expect(names(6, 12, 20)).toContain('Overton Park Shell')
+    expect(names(7, 17, 20)).not.toContain('Overton Park Shell')
+    // They stand along the street, a few steps from its middle.
+    for (const s of playing(fromLocal(2026, 12, 11, 22), false)) expect(toSegment(s.at[0], s.at[1], BEALE).distance).toBeLessThan(40)
   })
 
   test('a crowd rises at once and sits down slowly', () => {
@@ -690,27 +873,25 @@ describe('levels', () => {
   })
 })
 
-describe('the workshop', { timeout: 30000 }, () => {
+describe('the workshop', () => {
   const finite = (c: Clip): boolean => c.channels.every((x) => x.every(Number.isFinite))
 
-  test('makes loops that close without a seam and are equally loud', () => {
-    for (const name of ['wash', 'rain', 'wind', 'mains', 'tyres', 'streetcar', 'turbines', 'fans', 'cheer', 'siren', 'katydids'] as const) {
-      const c = cook('loop', { name }, 48000)
-      expect(finite(c)).toBe(true)
-      expect(Math.abs(loudness(c.channels, c.rate) - LOOP_LUFS)).toBeLessThan(0.6)
-      for (const x of c.channels) expect(Math.abs(x.reduce((a, b) => a + b, 0) / x.length)).toBeLessThan(1e-5)
-      for (const x of c.channels) {
-        let step = 0
-        for (let i = 1; i < x.length; i++) step = Math.max(step, Math.abs(x[i]! - x[i - 1]!))
-        expect(Math.abs(x[0]! - x[x.length - 1]!)).toBeLessThanOrEqual(step * 1.05)
-      }
+  test.each(['wash', 'rain', 'wind', 'mains', 'tyres', 'streetcar', 'turbines', 'fans', 'cheer', 'siren', 'katydids', 'combs', 'cicadas', 'crossing', 'fountain'] as const)('makes a loop of %s that closes without a seam and is as loud as the others', (name) => {
+    const c = cook('loop', { name }, 48000)
+    expect(finite(c)).toBe(true)
+    expect(Math.abs(loudness(c.channels, c.rate) - LOOP_LUFS)).toBeLessThan(0.6)
+    for (const x of c.channels) expect(Math.abs(x.reduce((a, b) => a + b, 0) / x.length)).toBeLessThan(1e-5)
+    for (const x of c.channels) {
+      let step = 0
+      for (let i = 1; i < x.length; i++) step = Math.max(step, Math.abs(x[i]! - x[i - 1]!))
+      expect(Math.abs(x[0]! - x[x.length - 1]!)).toBeLessThanOrEqual(step * 1.05)
     }
   })
 
   test('makes the same sound twice, and no sound that would upset a loudspeaker', () => {
     const a = cook('engine', { name: 'tow' }, 48000)
     expect(cook('engine', { name: 'tow' }, 48000).channels[0]).toEqual(a.channels[0])
-    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
+    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), cook('geese', { seed: 0 }, 48000), cook('horn', { seed: 0, brisk: false }, 48000), cook('horn', { seed: 1, brisk: true }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
       expect(finite(c)).toBe(true)
       let sum = 0
       for (const v of c.channels[0]!) sum += v

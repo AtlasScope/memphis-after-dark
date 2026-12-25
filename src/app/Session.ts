@@ -5,12 +5,13 @@
 import { clamp } from '../core/math'
 import { hash01 } from '../core/random'
 import { fromLocal, localParts } from '../core/time'
+import { occasions, type Moment } from '../city/calendar'
 import type { City } from '../city/City'
 import type { Clock } from '../city/clock'
 import { openingMoment } from '../city/evening'
 import { packLevers, unpackLevers, type Levers } from '../city/levers'
-import { leversAt, notedStage, SCENARIOS, scenarioById, type Moment, type Scenario } from '../city/scenarios'
-import { readings, skyMoments } from '../city/space'
+import { leversAt, notedStage, SCENARIOS, scenarioById, type Scenario } from '../city/scenarios'
+import { clouded, readings, skyMoments } from '../city/space'
 import { recordedStage } from '../city/stage'
 import { CHANNELS, type Basis, type ChannelId, type Happening, type Reading, type ViewSpec } from '../city/types'
 import { lensFor } from '../view/film'
@@ -178,7 +179,7 @@ export class Session {
       day.from,
       day.to,
       this.scenario.moments?.(this.now),
-      guard('night flights', () => this.banks(day.from, day.to), []),
+      [...guard('calendar', () => occasions(day.from, day.to), []), ...guard('night flights', () => this.banks(day.from, day.to), [])],
       guard('evening sky', () => skyMoments(day.from, day.to), []),
     )
   }
@@ -188,8 +189,8 @@ export class Session {
     const out: Moment[] = []
     if (from < FIRST_NIGHT) return out
     for (const h of this.city.channels.get('runway')?.happenings?.(from, to) ?? [])
-      if (h.id.startsWith('runway-inbound-')) out.push({ ms: h.ms, label: 'FedEx starts to land', basis: h.basis })
-      else if (h.id.startsWith('runway-outbound-')) out.push({ ms: h.ms, label: 'FedEx starts to take off', basis: h.basis })
+      if (h.id.startsWith('runway-inbound-')) out.push({ ms: h.ms, label: 'FedEx starts to land', basis: h.basis, place: 'fedex-hub' })
+      else if (h.id.startsWith('runway-outbound-')) out.push({ ms: h.ms, label: 'FedEx starts to take off', basis: h.basis, place: 'fedex-hub' })
     return out
   }
 
@@ -215,6 +216,11 @@ export class Session {
   /** Whether the satellites are lifted out of the glow of the city; null while there is no sky to ask. */
   get satellites(): boolean | null {
     return this.heavens?.satellitesShown ?? null
+  }
+
+  /** Closed clouds hide them even then. */
+  get skyClosed(): boolean {
+    return clouded({ outage: 0, cover: this.world.get<Weather>('weather')?.air?.cover ?? 0 })
   }
 
   showSatellites(on: boolean): void {

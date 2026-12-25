@@ -4,7 +4,7 @@ import { Clock } from '../src/city/clock'
 import { openingMoment } from '../src/city/evening'
 import { fromLocal } from '../src/core/time'
 import { G } from '../src/render/globals'
-import { Film, FILM_SECONDS, filmPose } from '../src/view/film'
+import { BRIDGES, Film, FILM_SECONDS, filmPose, RAIL_CROSSING } from '../src/view/film'
 import { hashToView, viewToHash } from '../src/view/link'
 import { Rig } from '../src/view/Rig'
 import type { CameraPose, Touchpoint } from '../src/view/types'
@@ -1056,6 +1056,21 @@ describe('the film', () => {
     s.rig.startFlight(0.6)
     run(10)
     expect(Math.abs(clock.ms - new Film(OPENING - 40 * 86400000).timeAt(s.rig.flight.progress))).toBeLessThan(5000)
+  })
+
+  test('shows the old bridges in the minute a train crosses them, and the clock never leaps for it', () => {
+    const due = fromLocal(2026, 12, 24, 22, 36)
+    const pose = (ms: number) => ({ x: RAIL_CROSSING.east + ((ms - due) / 1000) * 11, y: 35, z: -RAIL_CROSSING.north, heading: Math.PI / 2, speed: 11 })
+    // From the beginning, and joining the film when the way to that minute is already being made.
+    for (const from of [0, 45 / FILM_SECONDS]) {
+      const { s, clock, times, run } = cinema()
+      s.world.add({ name: 'rail', followables: () => [lorry({ id: 'freight', channel: 'rail', length: 1800, pose })] })
+      s.at({ east: 300 })
+      s.rig.startFlight(from)
+      while (s.rig.flight.progress * FILM_SECONDS < BRIDGES) run(1)
+      expect(Math.abs(clock.ms - due)).toBeLessThan(45000)
+      smooth(times)
+    }
   })
 
   test('with less motion every way there is a cut, and the film still runs', () => {

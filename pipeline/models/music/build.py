@@ -4,13 +4,14 @@ Every area is published by itself so that it loads only when somebody comes near
 measurements stand in the modules.
 """
 import importlib
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from mesh_format import save_area, save_replaced  # noqa: E402
+from mesh_format import OUT, save_area, save_replaced  # noqa: E402
 from music.kit import Sheet  # noqa: E402
 
 CLOSE = 45.0  # metres within which wires, grilles and handwriting are drawn
@@ -23,7 +24,16 @@ AREAS = {
     "music.complex": (4200.0, 240.0, [("graceland-complex", 2930, -10990, ["complex"])]),
     "music.guesthouse": (4200.0, 240.0, [("guest-house", 3360, -10600, ["guesthouse"])]),
     "music.crosstown": (None, 300.0, [("crosstown", 4130, 780, ["crosstown"])]),
+    "music.overton": (4200.0, 240.0, [("overton-park", 5985, 20, ["shell", "brooks", "rusthall"])]),
+    "music.zoo": (4200.0, 240.0, [("zoo-gate", 5984, 545, ["zoo"])]),
+    "music.stadium": (None, 260.0, [("stadium", 7524, -2648, ["stadium"])]),
+    "music.fairgrounds": (4200.0, 240.0, [("coliseum", 7258, -2955, ["coliseum"]), ("childrens-museum", 7585, -2210, ["cmom"])]),
+    "music.trestle": (4200.0, 240.0, [("trestle", 6305, -2262, ["trestle"])]),
+    "music.clark": (None, 300.0, [("clark-tower", 15335, -3600, ["clark"])]),
+    "music.hilton": (None, 300.0, [("hilton", 17450, -4400, ["hilton"])]),
 }
+# What lights the parts marked SHOW of a sheet: src/city/gameNights.ts knows when.
+SHOWS = {"overton-park": "shell", "stadium": "stadium", "clark-tower": "crown"}
 
 
 def triangles(b):
@@ -41,6 +51,17 @@ def draw(name, east, north, parts):
     return S
 
 
+def light(area):
+    """Names the programme that lights the SHOW parts of the area's meshes."""
+    path = OUT / "models" / f"{area}.area.json"
+    info = json.loads(path.read_text())
+    for m in info["meshes"]:
+        for sheet, show in SHOWS.items():
+            if m["name"].startswith(sheet):
+                m["show"] = show
+    path.write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
+
+
 def build(only=()):
     plans = []
     for area, (reach, near, sheets) in AREAS.items():
@@ -50,10 +71,12 @@ def build(only=()):
         for row in sheets:
             S = draw(*row)
             at = (row[1], 0.0, row[2])
-            meshes += [{"mesh": S.main, "at": at}, {"mesh": S.fine, "at": at, "fine": True, "near": near}, {"mesh": S.close, "at": at, "fine": True, "near": CLOSE}]
+            # No water near by: nothing here needs to be drawn once more for the river's mirror image.
+            meshes += [{"mesh": S.main, "at": at, "reflect": False}, {"mesh": S.fine, "at": at, "fine": True, "near": near}, {"mesh": S.close, "at": at, "fine": True, "near": CLOSE}]
             places += S.places
             plans += S.plans
         save_area(area, [m for m in meshes if m["mesh"].count], places, near=near, reach=reach)
+        light(area)
     if not only:
         save_replaced("music", plans)
 

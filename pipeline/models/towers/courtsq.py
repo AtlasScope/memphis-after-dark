@@ -9,15 +9,17 @@ import shapely
 
 from arch import railing, stairs
 from common import RAW
-from mesh_format import BRICK, CONCRETE, LAMP, LATTICE, MATTE, METAL, PAINT, PLANTING, POOL, STONE, WITH_LAMPS, WITH_POWER, WOOD
+from mesh_format import BRICK, CONCRETE, LAMP, LATTICE, MATTE, PAINT, POOL, STONE, WITH_LAMPS, WITH_POWER, WOOD
 
+from .greens import hedge, shrub
 from .parts import Site
 from .sculpt import Clay, bather, drinker, hebe, swan, youth
-from .survey import DATUM, SITES
+from .survey import SITES
 
 IRON, GRANITE, KERB, RUST = (52, 55, 58), (176, 168, 152), (172, 164, 148), (124, 72, 42)
-RED, SLATE, SLAB = (146, 88, 76), (104, 108, 116), (184, 176, 160)
-WHITE, GREY, ROOF, BLACK = (232, 230, 222), (134, 140, 148), (172, 52, 46), (30, 32, 34)
+RED, SLATE, SLAB = (124, 94, 84), (92, 93, 97), (184, 176, 160)   # paving after the aerial image of 2025
+PINK, HEDGE = (148, 114, 105), (70, 88, 46)
+WHITE, GREY, ROOF, BLACK = (232, 230, 222), (134, 140, 148), (158, 62, 58), (30, 32, 34)
 STAND = (9.05, 26.1)                      # middle of the bandstand's roof
 BASE = (4.35, 21.5, 13.7, 34.55)          # its platform, and where the stair cuts into it
 STAIR = (7.2, 10.5, 32.3)
@@ -87,11 +89,9 @@ def paving(b, fine, s, ground):
         floor(b, s, s.polygon(*sector(7.7, 10.2, m - 9.9, m + 9.9)), z, color=SLAB, mat=CONCRETE)
     # Terrace with tables south of the bandstand.
     patio = [(4.2, 10.6), (6.6, 9.4), (14.8, 16.6), (13.2, 18.4), (6.6, 19.2), (3.4, 18.0)]
-    c = np.mean(patio, 0)
-    h = max(ground(*(c + (np.array(p) - c) * 0.9)) for p in patio) + 0.05
-    floor(b, s, s.polygon(*patio), h, color=RED, mat=BRICK)
+    h = pad(b, s, patio, ground, color=PINK, mat=BRICK)
     for u, v, t in ((8.0, 13.4, 24), (5.9, 16.0, 70), (11.2, 16.4, 24)):
-        table(fine, s, u, v, h, t, (228, 228, 222), white=True)
+        table(fine, s, u, v, h(u, v), t, (228, 228, 222), white=True)
 
 
 def lift(s, b, poly, shift, y0, y1, **kw):
@@ -237,7 +237,7 @@ def pedestal(b, fine, s, iron):
 
 
 def fountain(b, fine, s):
-    """Two scalloped bowls on a stem, eight boys, two swans and Hebe."""
+    """Two scalloped bowls on a stem, drinking boys above, boys and swans below, and Hebe."""
     iron = dict(color=IRON, mat=PAINT)
     o = s.at(0, 0, 0)
     pedestal(b, fine, s, iron)
@@ -259,10 +259,10 @@ def fountain(b, fine, s):
     shell(b, o, [(0.13, 4.7), (0.34, 4.72), (0.55, 4.82), (0.72, 4.98), (0.86, 5.05), (0.95, 5.1), (0.95, 5.14), (0.86, 5.16), (0.7, 5.12)], 24, [0, 0.04, 0.05, 0.05, 0.05, 0.06, 0.06, 0.04, 0.02], 96, **iron)
     b.lathe([(0.78, 5.125), (0.0, 5.13)], center=o, sides=24, color=(120, 140, 142), mat=POOL)
     turn = SITES["courtsq"][2]
-    hebe().cast(b, s.at(0.05, 0, 5.22), 180 + turn, 1.0, 0.026, **iron)  # she looks towards Main Street
+    hebe().cast(b, s.at(0.05, 0, 5.22), 90 + turn, 1.0, 0.026, **iron)  # seen from Main Street she stands in profile and looks to the left
     sitting, bent, tall, bird = drinker(), bather(), youth(), swan()
-    for k in range(4):
-        a = np.radians(45 + 90 * k)
+    for k in range(2):  # the inventory counts four, the photographs of 2014 show these two
+        a = np.radians(90 + 180 * k)
         sitting.cast(fine, s.at(0.9 * np.cos(a), 0.9 * np.sin(a), 3.6), np.degrees(a) + turn, 1.0, 0.026, **iron)
     for k in range(2):
         for make, off, r in ((bent, 20, 0.52), (tall, 95, 0.47), (bird, 140, 0.44)):
@@ -286,11 +286,11 @@ def bandstand(b, fine, s, ground):
     s.prism(b, s.polygon(*body.exterior.coords[:-1]), -1.6, 0.56, top=False, **brick)
     s.prism(b, s.polygon(*cap.exterior.coords[:-1]), 0.55, FLOOR, bottom=True, color=(222, 220, 212), mat=CONCRETE)
     middle = (a + d) / 2
-    foot = ground(middle, v1 + 1.4) + 0.05
+    foot = ground(middle, v1 + 1.4) + 0.04
     foot_v = top_v + round((FLOOR - foot) / 0.165) * 0.285
     step = dict(color=(206, 204, 196), mat=CONCRETE)
     stairs(b, s.f(middle, foot_v), s.f(middle, top_v), s.y(foot), s.y(FLOOR), d - a, **step)
-    floor(b, s, s.polygon((a - 1.7, v1), (d + 4.4, v1), (d + 4.4, foot_v + 1.6), (a - 1.7, foot_v + 1.6)), foot, color=(190, 184, 170), mat=CONCRETE)
+    slab = pad(b, s, [(a - 1.7, v1), (d + 4.4, v1), (d + 4.4, foot_v + 1.6), (a - 1.7, foot_v + 1.6)], ground)
     p = lambda u, v, z=FLOOR: (*s.f(u, v), s.y(z))
     bars = dict(h=1.05, step=0.125, color=BLACK)
     i = 0.12
@@ -324,9 +324,8 @@ def bandstand(b, fine, s, ground):
     b.lathe([(0.2, -0.05), (0.16, 0.08), (0.06, 0.12), (0.1, 0.2), (0.12, 0.27), (0.07, 0.36), (0.0, 0.42)], center=crown, sides=10, color=(140, 44, 40), mat=PAINT)
     for u, w, z0, h in ((6.75, 0.45, 0.7, 1.0), (6.1, 0.55, 0.45, 1.2), (5.35, 0.7, 0.35, 1.25)):  # meters on the wall beside the stair
         s.box(b, u - w / 2, v1, u + w / 2, v1 + 0.32, foot + z0, foot + z0 + h, skip=(), color=(178, 180, 178), mat=PAINT)
-    can(fine, s, a - 0.6 + (d - a) + 1.3, foot_v + 0.9, foot)
-    for k, (u, v, lu, lv) in enumerate(((14.9, 33.8, 1.9, 6.2), (3.2, 31.0, 1.6, 5.0), (8.9, 20.2, 8.6, 1.5))):  # planting against the walls
-        bed(b, fine, s, u, v, lu, lv, 0, ground, 70 + k, 0.75)
+    can(fine, s, d + 0.7, foot_v + 0.9, slab(d + 0.7, foot_v + 0.9))
+    loose_beds(b, fine, s, ground)
     return rim
 
 
@@ -343,30 +342,55 @@ def can(fine, s, u, v, z):
 
 
 def bed(b, fine, s, u, v, lu, lv, turn, ground, seed, tall=0.72):
-    """Clipped evergreens inside a low kerb: a block with an uneven surface."""
+    """Clipped evergreens inside a low kerb."""
     a = np.radians(turn)
     loc = lambda x, y: (u + x * np.cos(a) - y * np.sin(a), v + x * np.sin(a) + y * np.cos(a))
     z = ground(u, v)
     rect = [loc(-lu / 2, -lv / 2), loc(lu / 2, -lv / 2), loc(lu / 2, lv / 2), loc(-lu / 2, lv / 2)]
-    s.prism(b, s.polygon(*rect), z - 0.3, z + 0.13, color=KERB, mat=CONCRETE)
-    rng = np.random.default_rng(seed)
-    n, m = max(4, round(lu / 0.45)), max(4, round(lv / 0.45))
-    x, y = np.linspace(-lu / 2 + 0.2, lu / 2 - 0.2, n), np.linspace(-lv / 2 + 0.2, lv / 2 - 0.2, m)
-    X, Y = np.meshgrid(x, y, indexing="ij")
-    edge = np.minimum(np.minimum(X - x[0], x[-1] - X), np.minimum(Y - y[0], y[-1] - Y))
-    H = np.where(edge < 0.05, 0.12, tall + 0.16 * rng.random(X.shape))
-    P = np.stack([X + rng.normal(0, 0.05, X.shape), Y + rng.normal(0, 0.05, X.shape)], -1)
-    p = np.array([[s.at(*loc(*P[i, j]), z + H[i, j]) for j in range(m)] for i in range(n)])
-    nrm = np.cross(np.gradient(p, axis=1), np.gradient(p, axis=0))
-    nrm[nrm[..., 1] < 0] *= -1
-    nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
-    i = np.arange(n - 1)[:, None] * m + np.arange(m - 1)[None]
-    tri = np.concatenate([np.stack([i, i + m, i + m + 1], -1).reshape(-1, 3), np.stack([i, i + m + 1, i + 1], -1).reshape(-1, 3)])
-    q = p.reshape(-1, 3)
-    f = np.cross(q[tri[:, 1]] - q[tri[:, 0]], q[tri[:, 2]] - q[tri[:, 0]])
-    tri[f[:, 1] < 0] = tri[f[:, 1] < 0][:, ::-1]
-    tone = np.clip(np.array([58, 74, 44]) * (0.85 + 0.35 * rng.random((n * m, 1))), 0, 255)
-    b.add(q, nrm.reshape(-1, 3), tri, uv=q[:, [0, 2]], color=tone, mat=PLANTING)
+    s.prism(b, s.polygon(*rect), z - 0.12, z + 0.13, color=KERB, mat=CONCRETE)
+    hedge(b, fine, lambda x, y, h: s.at(*loc(x, y), z + h), lu - 0.4, lv - 0.4, tall, HEDGE, np.random.default_rng(seed))
+
+
+def loose_beds(b, fine, s, ground):
+    """Beds of dark mulch against the bandstand with azaleas and thin young shrubs, as in the photograph from the north-east."""
+    rng = np.random.default_rng(77)
+    cu, cv = STAND
+    east = [(13.7, 21.2), (15.4, 22.4), (16.5, 25.4), (16.8, 29.4), (16.5, 32.6), (15.5, 35.0), (13.7, 34.9)]
+    west = [(4.35, 33.8), (3.3, 33.4), (2.6, 31.4), (2.6, 28.4), (3.4, 26.8), (4.35, 26.6)]
+    for ring_ in (east, west):
+        c = np.mean(ring_, 0)
+        p = [np.array(s.at(*q, ground(*q) + 0.05)) for q in ring_]
+        m = np.array(s.at(*c, ground(*c) + 0.1))
+        for q, r in zip(p, p[1:] + p[:1]):
+            b.flat([tuple(m), tuple(q), tuple(r)], [(0, 1, 2)], color=(50, 40, 34), mat=MATTE)
+        for q, r in zip(p[1:-2], p[2:-1]):  # thin steel edging
+            fine.beam(tuple(q), tuple(r), 0.02, 0.1, color=(96, 88, 80), mat=PAINT)
+    bright, thin = (92, 112, 50), (88, 104, 66)
+    for u, v, r, h, tone in ((14.6, 24.2, 0.72, 1.0, bright), (14.7, 25.7, 0.85, 1.15, bright), (14.8, 27.4, 0.9, 1.2, bright), (14.7, 29.1, 0.85, 1.15, (84, 104, 46)), (15.7, 26.5, 0.6, 0.85, bright), (15.7, 28.3, 0.62, 0.9, (84, 104, 46)),
+                             (14.5, 31.3, 0.5, 0.75, thin), (15.4, 31.8, 0.55, 0.72, thin), (14.6, 32.7, 0.52, 0.8, thin), (15.6, 33.1, 0.5, 0.7, thin), (14.7, 34.0, 0.48, 0.75, thin), (3.5, 28.0, 0.6, 0.85, thin), (3.5, 29.6, 0.7, 1.0, bright), (3.4, 31.3, 0.65, 0.95, bright), (3.7, 32.8, 0.45, 0.7, thin)):
+        shrub(b, fine, s.at(u, v, ground(u, v) + 0.05), r, h, tone, rng, density=95 if tone is thin else 85)
+
+
+def pad(b, s, corners, ground, color=SLAB, mat=CONCRETE):
+    """A slab laid with the slope of the lawn. Returns its height at a place, for whatever stands on it.
+
+    Its sides are thin: the ground is drawn as if it lay a third of a metre lower, so all of a deeper side would show."""
+    q = np.array(corners, float)
+    mid = q.mean(0)
+    spots = np.array([mid + (c - mid) * k for c in q for k in (0.3, 0.6, 0.95)])
+    g = np.array([ground(*p) for p in spots])
+    A = np.c_[spots - mid, np.ones(len(spots))]
+    fit = np.linalg.lstsq(A, g, rcond=None)[0]
+    raise_ = max(0.03, float(np.percentile(g - A @ fit, 80)) + 0.015)
+    z = lambda u, v: float(np.array([u - mid[0], v - mid[1], 1.0]) @ fit) + raise_
+    top = [s.at(*p, z(*p)) for p in q]
+    (x0, y0), (x1, y1) = q[1] - q[0], q[2] - q[1]
+    if x0 * y1 - y0 * x1 < 0:
+        top = top[::-1]
+    b.flat(top, [tuple(range(len(top)))], color=color, mat=mat)
+    for c, d in zip(top, top[1:] + top[:1]):
+        b.flat([(c[0], c[1] - 0.07, c[2]), (d[0], d[1] - 0.07, d[2]), d, c], [(0, 1, 2, 3)], color=color, mat=mat)
+    return z
 
 
 def pyramid(b, fine, s, ground):
@@ -431,26 +455,24 @@ def lamp(b, fine, s, u, v, z):
     """Fluted dark post with an acorn globe. Its light on the ground comes from the lamp list in pipeline/lights.py."""
     p = s.at(u, v, z)
     dark = dict(color=(34, 40, 38), mat=PAINT)
-    b.lathe([(0.24, -0.2), (0.24, 0.12), (0.17, 0.2), (0.15, 0.5), (0.1, 0.62), (0.075, 0.8), (0.055, 3.3), (0.11, 3.4), (0.07, 3.5), (0.12, 3.58)], center=p, sides=8, **dark)
-    b.lathe([(0.11, 3.58), (0.19, 3.74), (0.2, 3.9), (0.15, 4.08), (0.06, 4.16), (0.0, 4.2)], center=p, sides=10, color=(255, 236, 205), mat=LAMP, light=6.0, prog=WITH_LAMPS)
+    b.lathe([(0.24, -0.06), (0.24, 0.12), (0.17, 0.2), (0.15, 0.5), (0.1, 0.62), (0.075, 0.8), (0.055, 3.3), (0.11, 3.4), (0.07, 3.5), (0.12, 3.58)], center=p, sides=8, **dark)
+    b.lathe([(0.11, 3.58), (0.19, 3.74), (0.2, 3.9), (0.15, 4.08), (0.06, 4.16), (0.0, 4.2)], center=p, sides=10, color=(255, 236, 205), mat=LAMP, light=3.0, prog=WITH_LAMPS)
     fine.lathe([(0.08, 4.12), (0.05, 4.2), (0.025, 4.24), (0.03, 4.3), (0.0, 4.36)], center=p, sides=8, **dark)
 
 
 def furniture(b, fine, s, ground):
     for u, v in LAMPS:
         lamp(b, fine, s, u, v, ground(u, v))
-    last = None
+    last, z = None, ground
     for walk, r, side in BENCHES:
         u, v = beside(walk, r, side)
-        bench(fine, s, u, v, ground(u, v) + 0.03, WALKS[walk] + (0 if side > 0 else 180))
         if walk != last:  # a pad under each group and a bin at its end
             last = walk
             n = sum(q[0] == walk and abs(q[1] - r) < 4 for q in BENCHES)
-            pad = [beside(walk, r + x, side + y) for x, y in ((-2.2, -1.1), (n * 2.6 - 1.3, -1.1), (n * 2.6 - 1.3, 1.1), (-2.2, 1.1))]
-            if side < 0:
-                pad = pad[::-1]
-            floor(b, s, s.polygon(*pad), max(ground(*q) for q in pad) + 0.02, color=SLAB, mat=CONCRETE)
-            can(fine, s, *beside(walk, r - 1.7, side), ground(*beside(walk, r - 1.7, side)))
+            z = pad(b, s, [beside(walk, r + x, side + y) for x, y in ((-2.2, -1.1), (n * 2.6 - 1.3, -1.1), (n * 2.6 - 1.3, 1.1), (-2.2, 1.1))], ground)
+            spot = beside(walk, r - 1.7, side)
+            can(fine, s, *spot, z(*spot))
+        bench(fine, s, u, v, z(u, v), WALKS[walk] + (0 if side > 0 else 180))
     for u, v, t, c in ((-33.0, -12.6, 20, (168, 58, 46)), (-26.0, -8.8, -12, (168, 58, 46)), (-18.0, -29.0, 35, (196, 132, 42)), (27.0, 11.0, 15, (168, 58, 46)), (24.0, -26.0, 60, (196, 132, 42))):
         table(fine, s, u, v, ground(u, v) + 0.02, t, c)
     # Flower beds of rough blocks at the corner of Main Street and Court Avenue.
@@ -458,7 +480,11 @@ def furniture(b, fine, s, ground):
         z = ground(u, v)
         for k, (h, c) in enumerate(((0.2, 1.0), (0.4, 0.95))):
             s.prism(b, hollow(s, ring(r, 22, 5 * k, (u, v)), ring(r - 0.32, 22, 5 * k, (u, v))), z + h - 0.2 - (0.3 if k == 0 else 0), z + h, color=tuple(int(q * c) for q in (186, 176, 156)), mat=STONE)
-        s.prism(b, s.polygon(*ring(r - 0.3, 18, 0, (u, v))), z, z + 0.42, color=(96, 84, 58), mat=PLANTING)
+        s.prism(b, s.polygon(*ring(r - 0.3, 18, 0, (u, v))), z, z + 0.3, color=(58, 46, 38), mat=MATTE)
+        rng = np.random.default_rng(int(r * 10))
+        for k in range(26):  # low winter planting
+            q, d = 2.4 * k, (r - 0.6) * np.sqrt((k + 0.5) / 26)
+            shrub(b, fine, s.at(u + d * np.cos(q), v + d * np.sin(q), z + 0.26), 0.3, 0.3, ((74, 98, 48), (120, 134, 110), (92, 60, 86))[k % 7 // 3], rng, density=110, size=0.09)
 
 
 def build(b, fine, origin):
@@ -476,7 +502,7 @@ def build(b, fine, origin):
     stand = octagon(5.7)
     park = [(-50.7, -46.5), (50.5, -46.5), (50.5, 45.5), (-50.7, 45.5)]
     places = [
-        s.place("Hebe Fountain", "Cast iron, 1876: the cupbearer of the Greek gods after Canova, over two scalloped bowls, eight boys and two swans.", ring(5.4, 20), 6.6, key="hebe"),
+        s.place("Hebe Fountain", "Cast iron, 1876: the cupbearer of the Greek gods after Canova, above two scalloped bowls, boys and swans.", ring(5.4, 20), 6.6, key="hebe"),
         s.place("Court Square bandstand", "Octagonal bandstand of about 1912 on eight columns, with a red tin roof.", stand, 7.5, key="bandstand"),
         s.place("Court Square", "One of the public squares laid out with the city in 1819.", park, 0.45, base=-3.0),
     ]

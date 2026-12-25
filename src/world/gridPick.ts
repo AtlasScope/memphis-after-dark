@@ -2,7 +2,7 @@
 import { Vector3, type Ray } from 'three'
 import type { GridState } from '../city/gridFlow'
 import type { GridFile } from './grid.decode'
-import type { Column } from './gridRoutes'
+import type { Pond } from './gridRoutes'
 import type { Pick } from './World'
 
 const count = (n: number): string => Math.round(n).toLocaleString('en-US')
@@ -32,7 +32,7 @@ const KINDS: readonly [start: string, words: string][] = [
   ['gantry', 'The gantry where the line ends'],
 ]
 
-const SCALE = ' The column of light is a yard high for every megawatt.'
+const SCALE = ' The circle of light covers three acres for every megawatt.'
 
 const [p0, p1, at, q] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()]
 
@@ -49,8 +49,8 @@ function lineOf(file: GridFile): Int32Array {
   return l
 }
 
-/** `columns`: the columns of light over the stations while the lens is on, otherwise none. */
-export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: number, columns: readonly Column[] | null, campus: boolean): Pick | null {
+/** `ponds`: the circles of light round the stations while the lens is on, otherwise none. */
+export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: number, ponds: readonly Pond[] | null, campus: boolean): Pick | null {
   const s = file.supports
   const lines = lineOf(file)
   const { origin: o, direction: d } = ray
@@ -120,7 +120,7 @@ export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: numb
         : ''
     return {
       title: y?.name || 'Substation',
-      detail: `${y?.owner ? `${y.owner}. ` : ''}${y?.kv ? `The lines arrive at ${count(y.kv * 1000)} volts and leave at a few thousand.` : 'Here high voltage is brought down for the streets.'}${units}${columns && units ? SCALE : ''}`,
+      detail: `${y?.owner ? `${y.owner}. ` : ''}${y?.kv ? `The lines arrive at ${count(y.kv * 1000)} volts and leave at a few thousand.` : 'Here high voltage is brought down for the streets.'}${units}${ponds && units ? SCALE : ''}`,
       basis: 'simulated',
       channel: 'power',
       at,
@@ -140,28 +140,8 @@ export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: numb
       best = station(i, node, new Vector3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t), t)
     })
 
-  // With the lens on, the columns of light where electricity is used
-  for (const c of columns ?? []) {
-    if (c.tall < 1) continue
-    const gap = Math.sqrt(ray.distanceSqToSegment(p0.set(c.e, c.foot, -c.n), p1.set(c.e, c.foot + c.tall, -c.n), at))
-    const t = at.distanceTo(o)
-    if (gap > 7 * pixel * t + 1.5 || t >= near) continue
-    near = t
-    best =
-      c.node >= 0
-        ? station(file.net.nodes[c.node]!.yard, c.node, at.clone(), t)
-        : {
-            title: `Colossus ${-c.node}`,
-            detail: `The site draws about ${count(c.mw)} MW at this moment, from the lines and from its own turbines together.${SCALE}`,
-            basis: 'simulated',
-            channel: 'power',
-            at: at.clone(),
-            distance: t,
-          }
-  }
-
   // With the lens on, the glowing lines between the towers
-  if (columns)
+  if (ponds)
     file.branches.forEach((b, i) => {
       if (b.line < 0) return
       for (let k = 1; k < b.path.length; k++) {
@@ -194,5 +174,28 @@ export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: numb
         }
       }
     })
+
+  // What is left over: the circles of light on the ground, which show from above the roofs
+  if (!best && d.y < -0.01)
+    for (const p of ponds ?? []) {
+      const t = (p.y - o.y) / d.y
+      if (p.r < 5 || o.y - p.y < 120 || t <= 0 || t >= near) continue
+      const e = o.x + d.x * t
+      const n = -(o.z + d.z * t)
+      if (Math.hypot(e - p.e, n - p.n) > p.r) continue
+      near = t
+      const spot = new Vector3(e, p.y, -n)
+      best =
+        p.node >= 0
+          ? station(file.net.nodes[p.node]!.yard, p.node, spot, t)
+          : {
+              title: `Colossus ${-p.node}`,
+              detail: `The site draws about ${count(p.mw)} MW at this moment, from the lines and from its own turbines together. The whole city draws about ${count(state.city)} MW, spread over the circles of its substations.${SCALE}`,
+              basis: 'simulated',
+              channel: 'power',
+              at: spot,
+              distance: t,
+            }
+    }
   return best
 }

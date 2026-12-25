@@ -135,7 +135,7 @@ def wings(b, fine):
     for (e, n), size in (((192, 484), (5.2, 1.4, 4.0)), ((187.5, 466.6), (5.0, 1.4, 5.0))):
         b.box((e, 80.9 - NAVD + 1.5, -n), (size[0], 3.0, size[2]), yaw=np.radians(17.4), color=CONC, mat=CONCRETE)
     for e, n in ((166, 514), (171, 506), (180, 497), (160, 462), (150, 456), (172, 458)):
-        lamp_post(fine, (e, n), 80.9 - NAVD, h=3.0, globe=0.22, kcd=3.0, color=(30, 31, 32))
+        lamp_post(fine, (e, n), 80.9 - NAVD, h=3.0, globe=0.22, kcd=1.2, color=(30, 31, 32))
     for e, n, turn in ((112, 462.4, 0.36), (119, 459.6, 0.36), (125, 457.3, 0.36), (178, 509, 1.1), (165, 519, -0.3)):
         fine.box((e, 81.2 - NAVD, -n), (2.6, 0.62, 0.9), yaw=turn, color=(196, 158, 92), mat=WOOD)
 

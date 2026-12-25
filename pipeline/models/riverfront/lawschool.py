@@ -12,7 +12,7 @@ from .convention import letters
 from .kit import *
 
 CENTER, GROUND = (495.8, 74.9, -18.1), 82.5
-LIMESTONE, MARBLE, BRONZE = (214, 202, 180), (228, 226, 221), (92, 72, 50)
+LIMESTONE, MARBLE, BRONZE = (207, 200, 188), (228, 226, 221), (92, 72, 50)
 SLOPE, TOP = (96, 102, 108), (84, 87, 94)
 BASE, STRING, FLOOR2, FLOOR3, ORDER, WALLTOP, PARAPET = 6.3, 7.0, 7.0, 12.6, 16.4, 18.1, 19.1
 PLINTH = 0.7
@@ -28,7 +28,6 @@ RIVER = -18.4      # river face of the middle block
 MIDDLE = [(RIVER, -18.6), (0.0, -18.6), (0.0, 18.6), (RIVER, 18.6)]
 ROOF = [(-21.8, -43.7), (22.6, -43.7), (22.6, -27.0), (FRONT, -27.0), (FRONT, 27.0), (22.6, 27.0), (22.6, 43.7), (-21.8, 43.7), (-21.8, 27.0), (5.5, 27.0), (5.5, 18.6),
         (-3.0, 18.6), (-3.0, -18.6), (5.5, -18.6), (5.5, -27.0), (-21.8, -27.0)]
-PLAN = [NORTH, SOUTH, [(-19.4, -27.0), (FRONT, -27.0), (FRONT, 27.0), (-19.4, 27.0)]]
 
 
 def patterns(b):
@@ -182,7 +181,7 @@ def middle(b, fine, w):
     # Steep glass runs round three sides between the parapet and the flat roof, further back towards the courts.
     r1, r2 = (ccw(rect(RIVER + 0.8 + d, bottom + 1.9 + d, 0.8, top - 1.9 - d)) for d in (0.0, 1.5))
     floor(b, Polygon(ring_).difference(Polygon(r1)), PARAPET + 0.2, **white)
-    glass = dict(color=(74, 122, 118), mat=GLASS)
+    glass = dict(color=(56, 110, 102), mat=PAINT)  # green glass, seen as a colour from the river
     rib = dict(color=(222, 226, 222), mat=PAINT)
     low, sill, high = PARAPET + 0.2, 20.1, 22.1
     for i in range(4):

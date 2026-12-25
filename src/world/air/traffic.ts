@@ -230,6 +230,7 @@ export class Traffic {
     const touch = light ? 0.05 : 0.085
     if (u <= 0) {
       c.pitch = touch * (1 - smoothstep(1.2, 6.5, -u))
+      this.track(f, c)
       c.bank = 0
       c.climb = 0
       c.phase = 'runway'
@@ -259,6 +260,7 @@ export class Traffic {
     const rotate = light ? 0.09 : 0.16
     if (u < 9) c.pitch = lerp(rotate * smoothstep(-2.6, 1.6, u), c.pitch, smoothstep(2.5, 9, u))
     if (u <= 0) {
+      this.track(f, c)
       c.bank = 0
       c.climb = 0
       c.phase = 'runway'
@@ -269,6 +271,14 @@ export class Traffic {
     c.landing = smoothstep(3300, 3050, c.z)
     c.taxi = u < 0 ? 1 : 0
     c.logo = c.z < 3000
+  }
+
+  /** On its wheels an aircraft points along the runway; the slower it is, the less the scatter of its reports may turn it. */
+  private track(f: Flight, c: Craft): void {
+    const r = this.lines.get(f.runway)
+    if (!r) return
+    const way = Math.atan2(r.ux, r.uy)
+    c.heading = way + clamp(turn(c.heading - way), -0.12, 0.12) * smoothstep(8, 35, c.speed)
   }
 
   /** A helicopter resting on its pad with the rotor running down, then dark. */

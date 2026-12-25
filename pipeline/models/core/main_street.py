@@ -9,9 +9,9 @@ from .site import rect
 def kress(p):
     """S. H. Kress & Co., 1927: three bays of steel windows in coloured terracotta, and a copper pyramid over the middle."""
     b, d = p.b, p.d
-    cream = dict(color=(212, 196, 164), mat=STONE)
-    gold, teal = dict(color=(198, 134, 56), mat=PAINT), dict(color=(54, 104, 102), mat=PAINT)
-    brick = dict(color=(128, 74, 58), mat=BRICK)
+    cream = dict(color=from_photo(212, 196, 164), mat=STONE)
+    gold, teal = dict(color=from_photo(198, 134, 56), mat=PAINT), dict(color=from_photo(54, 104, 102), mat=PAINT)
+    brick = dict(color=from_photo(128, 74, 58), mat=BRICK)
     plan = (-23, -10, 23, 12.5)
     S, E, N, W = p.faces(plan)
     top, eave = 20.3, 18.0
@@ -41,8 +41,8 @@ def kress(p):
             y = sill + row * step
             E.blocks([(q + w * i + 0.17, q + w * (i + 1) - 0.17, y + h0, y + h1) for i in range(n) for h0, h1 in ((0.0, 0.09), (0.86, 0.98))], -0.38, -0.5, faces="ftb", **gold)
             SHIELD.press(d, E, [q + w * (i + 0.5) for i in range(n)], y + 0.12, -0.49, 0.72)
-        E.blocks([(q, r, eave - 0.35, eave)], -0.1, -0.5, faces="fb", **cream)
-        E.shop(q, r, foot, depth=0.7, bulk=0.55, transom=1.1, lights=3 if k != 1 else 4, door=((q + r) / 2, 2.3) if k == 1 else None, frame=(120, 92, 54), stall=dict(color=(58, 62, 60), mat=STONE), reveal=cream, use=HOTEL)
+        E.blocks([(q, r, eave - 0.35, eave), (q, r, eave - 0.02, eave + 0.01)], [-0.1, 0.0], [-0.5, -0.1], faces="fb", **cream)
+        E.shop(q, r, foot, depth=0.7, bulk=0.55, transom=1.1, lights=3 if k != 1 else 4, door=((q + r) / 2, 2.3) if k == 1 else None, frame=(120, 92, 54), stall=dict(color=(58, 62, 60), mat=STONE), reveal=cream, use=HOTEL, number="9")
     # Sign band and the two gilt lines that run round it.
     E.blocks([(0, E.L, foot, sill)], 0.05, -0.5, faces="fb", **cream)
     E.run([(0, 0), (0.12, 0.02), (0.2, 0.1), (0.2, 0.2), (0.06, 0.26), (0, 0.26)], foot - 0.02, out=0.05, **gold)
@@ -55,10 +55,10 @@ def kress(p):
     ROSE.press(d, E, E.row(1.5), eave - 0.22, 0.0, 0.17)
     # Parapet: panels pierced like a balustrade between the piers that run through.
     for q, r in ((0.9, mid[0] - 0.5), (mid[1] + 0.5, E.L - 0.9)):
-        E.blocks([(q, r, eave + 1.0, top)], -0.05, -0.35, faces="ft", **cream)
+        E.blocks([(q, r, eave + 0.9, top + 0.15)], -0.05, -0.4, faces="fti", **cream)
         crest(E, eave + 1.2, "arch", -0.045, tall=0.8, step=0.42, wide=0.17, s0=q + 0.15, s1=r - 0.15, look=cream)
         E.run([(0, 0), (0.12, 0.05), (0.12, 0.2), (-0.35, 0.2)], top - 0.05, q, r, out=-0.05, **cream)
-    E.blocks([(q, r, eave + 0.9, top + 0.55) for q, r in (posts[0], posts[3])], 0.06, -0.8, faces="flrt", **cream)
+    E.blocks([(q, r, eave + 0.9, top + 0.55) for q, r in (posts[0], posts[3])], 0.06, -0.8, faces="flrti", **cream)
     ANTEFIX.press(d, E, [0.55, E.L - 0.55], top + 0.55, -0.3, 1.0)
     # The low tower: an ornamented attic with the name, a cornice and the copper pyramid with its flagpole.
     t0, t1 = 23.4, 27.2
@@ -75,7 +75,7 @@ def kress(p):
     F.blocks([(1.0, F.L - 1.0, y, y + 0.1) for y in (eave + 1.35, eave + 2.9)], 0.13, 0.0, faces="flrtb", **gold)
     F.text("KRESS", F.L / 2, eave + 1.78, 0.8, 0.07, "cinzel", weight=900, spacing=0.28, depth=0.07, side=(120, 78, 30), **gold)
     sweep(b, a, [(0, 0), (0.12, 0.02), (0.3, 0.22), (0.3, 0.42), (0.0, 0.5)], t0 - 0.3, **cream)
-    copper = dict(color=(104, 146, 124), mat=PAINT)
+    copper = dict(color=from_photo(104, 146, 124), mat=PAINT)
     slopes(b, grow(a, 0.18), t0 + 0.2, t0 + 0.75, 0.55, cap=False, **copper)
     spire(b, grow(a, -0.37), t0 + 0.75, t1, **copper)
     c = np.mean(a, 0)
@@ -84,7 +84,7 @@ def kress(p):
             e = q + (r - q) * k
             top_k = 1 - 2 * abs(k - 0.5)
             m = e + (c - e) * 0.045
-            d.beam(up(m, t0 + 0.72), up(m + (c - m) * top_k * 0.98, t0 + 0.78 + (t1 - t0 - 0.75) * top_k * 0.98), 0.05, 0.07, color=(84, 124, 104), mat=PAINT)
+            d.beam(up(m, t0 + 0.72), up(m + (c - m) * top_k * 0.98, t0 + 0.78 + (t1 - t0 - 0.75) * top_k * 0.98), 0.05, 0.07, color=from_photo(84, 124, 104), mat=PAINT)
     mast(b, c, t1 - 0.1, t1 + 5.2, 0.06, (214, 212, 204))
     # Roof.
     roof(b, rect(-23, -10, 22.7, 12.5), 19.3, top - 0.6, 0.35, (142, 144, 144), brick, dict(color=(150, 146, 138), mat=STONE))
@@ -120,9 +120,9 @@ def porter(p):
                 f.blocks([(c - half, c + half, g - 1.0, 1.5)], -0.12, -0.6, faces="ft", **tone(lime, 0.9))
                 f.pane(c - half, c + half, 1.5, 5.2, -0.6, (2, 1), bar=0.07, frame=(58, 46, 40), shop=True, use=SHOP, level=0.016, blinds=0.35)
                 f.pane(c - half, c + half, 5.2, base - 1.5, -0.6, (2, 1), bar=0.07, frame=(58, 46, 40), use=FLATS, blinds=0.5)
-                f.blocks([(c - half, c + half, 5.05, 5.3)], -0.45, -0.6, faces="ftb", color=(58, 46, 40), mat=PAINT)
+                f.blocks([(c - half, c + half, 5.05, 5.3)], -0.45, -0.6, faces="ftb", color=from_photo(58, 46, 40), mat=PAINT)
                 f.awning(c - half + 0.05, c + half - 0.05, 4.3, 1.1, 0.6, (92, 40, 38), 0.2) if f is W and k == 5 else None
-        f.run([(0, 0), (0.14, 0.0), (0.14, 0.2), (0.3, 0.34), (0.34, 0.5), (0.5, 0.6), (0.5, 0.75), (0, 0.85)], base - 0.45, caps=False, **lime)
+        f.run([(0, 0), (0.14, 0.0), (0.14, 0.2), (0.3, 0.34), (0.34, 0.5), (0.5, 0.6), (0.5, 0.75), (0, 0.85)], base - 0.45, caps=(f is N, f is W), **lime)
         # Brick shaft. Storeys 5, 8, 10 and 11 end in arches, not all in the same bays.
         pier = [(0, mid[0] - 1.45), *[(mid[k] + 1.45, mid[k + 1] - 1.45) for k in range(n - 1)], (mid[-1] + 1.45, f.L)]
         f.blocks([(q, r, base, fl(11)) for q, r in pier], 0.0, -0.35, faces="flr", **red)
@@ -134,18 +134,19 @@ def porter(p):
                     if q > run_from:
                         f.win(c - 1.45, c + 1.45, fl(run_from), fl(q), q - run_from, 1, opening | dict(lift=0.1), out=-0.35, **tan)
                     if q in rows:
+                        f.blocks([(c - 1.45, c + 1.45, fl(q), fl(q + 1))], 0.0, -0.35, faces="tb", **red)
                         arches(f, [c], 2.5, fl(q) + 2.0, fl(q), fl(q + 1), fl(q) + 0.55, 0.35, red, dict(mull=(2, 3), bar=0.06, frame=(70, 52, 44), use=FLATS, color=tan["color"], blinds=0.4), (0.24, 0.1, tan), 1.2, c - 1.45, c + 1.45, 8, tan)
                     run_from = q + 1
         plain = [(k, q) for k in range(n) for q in range(3, 11) if not (q == 5 and k in arched or q == (10 if k in tall else 8))]
         f.blocks([(mid[k] - 1.45, mid[k] + 1.45, fl(q) + h0, fl(q) + h1) for k, q in plain for h0, h1 in ((0.42, 0.62), (3.0, 3.22))], -0.22, -0.35, faces="ftb", fine=True, **tone(tan, 1.12))
         PANEL.press(d, f, [mid[k] for k, q in plain], [fl(q) + 0.02 for k, q in plain], -0.34)
         CAPITAL.press(d, f, sorted({round(mid[k] + e * 1.72, 2) for k in arched for e in (-1, 1)}), fl(5) + 1.55, 0.0)
-        f.run([(0, 0), (0.16, 0.05), (0.16, 0.2), (0.4, 0.34), (0.4, 0.46), (0, 0.55)], fl(6) - 0.3, caps=False, **tone(tan, 0.95))
+        f.run([(0, 0), (0.16, 0.05), (0.16, 0.2), (0.4, 0.34), (0.4, 0.46), (0, 0.55)], fl(6) - 0.3, caps=(f is N, f is W), **tone(tan, 0.95))
         f.run([(0, 0), (0.12, 0.04), (0.12, 0.16), (0.3, 0.26), (0.3, 0.36), (0, 0.42)], fl(9) - 0.22, 0, 2 * bay if n == 6 else bay, **tone(tan, 0.95))
         # The arcade of the eleventh storey and the heavy cornice.
         small = [c + e * 0.75 for c in mid for e in (-1, 1)]
         arches(f, small, 0.95, fl(11) + 2.35, fl(11), eave, fl(11) + 0.75, 0.3, red, dict(mull=(1, 2), bar=0.06, frame=(70, 52, 44), use=FLATS, color=tan["color"]), (0.17, 0.08, tan), steps=8, reveal=tan)
-        f.run([(0, 0), (0.12, 0.02), (0.12, 0.12), (0, 0.16)], fl(11) + 0.45, caps=False, **tan)
+        f.run([(0, 0), (0.12, 0.02), (0.12, 0.12), (0, 0.16)], fl(11) + 0.45, caps=(f is N, f is W), **tan)
     crown = [(0, 0), (0.1, 0.0), (0.1, 0.3), (0.25, 0.42), (0.75, 0.62), (0.78, 0.95), (0.9, 1.1), (0.9, 1.25), (0, 1.3)]
     lead = tone(tan, 0.9)
     run(b, [(6.5, 4.0), (6.5, 12.1), (-6.5, 12.1), (-6.5, -12.1), (-5.0, -12.1)], crown, eave, **lead)
@@ -187,6 +188,7 @@ def porter(p):
     W.pane(c - 1.5, c + 1.5, 1.22, 5.6, -0.6, (2, 2), bar=0.09, frame=(64, 48, 40), use=HOTEL, level=0.012, blinds=0.0)
     W.blocks([(c - 1.95, c + 1.95, 5.0, 5.35), (c - 1.95, c + 1.95, 5.35, 5.95), (c - 2.05, c + 2.05, 5.95, 6.15), (c - 2.2, c + 2.2, 6.15, 6.35)], [0.85, 0.78, 0.92, 1.1], 0.0, **lime)
     W.text("DR. D. T. PORTER", c, 5.5, 0.26, 0.79, "cinzel", weight=700, depth=0.015, color=(96, 90, 80))
+    W.number("10", c, 4.62, -0.58, 0.22)
     COLUMN_RED.press(b, W, [c - 1.55, c + 1.55], 1.2, 0.48)
     W.blocks([(c - 2.0, c - 1.1, g - 1, 1.2), (c + 1.1, c + 2.0, g - 1, 1.2)], 0.95, 0.0, faces="flrt", **stone(150, 144, 138))
     n = max(3, int(round((1.2 - g) / 0.17)))
@@ -288,7 +290,8 @@ def springhill(p):
             a, c = (g.plan(0, -out), g.plan(0)) if k == 0 else (g.plan(L), g.plan(L, -out))
             h = p.face(a, c)
             h.win(0, h.L, first, top - 0.4, 6, 1, glass | dict(w=0.9, mull=(0, 0)), **white)
-            h.wall(0, h.L, top - 0.4, top + 0.75, **white)
+            far = p.face(g.plan(0, -out - 3), g.plan(0)) if k == 0 else p.face(g.plan(L), g.plan(L, -out - 3))
+            far.wall(0, far.L, top - 0.4, rise(0, 0.45), **white)
             h.wall(0, h.L, h.lowest(0, h.L) - 1, first, **base)
         gd = g.lowest(0, L)
         n = 4
@@ -307,7 +310,7 @@ def springhill(p):
             f.blocks([(q, r, g - 1, 1.0), (q, r, 3.4, first), *[(q + w * k - (0.5 if k else 0), q + w * k + (0.5 if k < n else 0), 1.0, 3.4) for k in range(n + 1)]], 0.0, -0.3, faces="flrtb", **base)
             for k in range(n):
                 f.pane(q + w * k + 0.5, q + w * (k + 1) - 0.5, 1.0, 3.4, -0.3, (3, 1), frame=(228, 226, 220), use=HOTEL, blinds=0.5)
-            f.run([(0, 0), (0.12, 0), (0.12, 0.28), (0, 0.32)], first - 0.1, q, r, **trim)
+            f.run([(0, 0), (0.12, 0), (0.12, 0.28), (0, 0.32)], first - 0.1, q, r, caps=False, **trim)
             f.wall(q, r, top - 0.9, top, **white)
             f.run([(0, 0), (0.1, 0.05), (0.35, 0.3), (0.35, 0.55), (-0.3, 0.6)], top - 0.1, q, r, caps=False, **trim)
     roof(b, rect(u0, v0, u1, v1), 21.05, top + 0.45, 0.3, (72, 74, 80), white)
@@ -346,7 +349,7 @@ def main10(p):
     for k, c in enumerate(mid):
         q, r = line[k] + (0.75 if k == 0 else 0.85 if k == 3 else 0.42), line[k + 1] - (0.75 if k == 5 else 0.85 if k == 2 else 0.42)
         door = (c, 2.0) if k in (2, 3) else None
-        W.sub(0, W.L, -1.0).shop(q, r, 4.3, 0.12, 0.5, 0.9, 2, door, (62, 56, 50), stone(70, 68, 66), granite, use=SHOP if k not in (2, 3) else FLATS, level=0.018)
+        W.sub(0, W.L, -1.0).shop(q, r, 4.3, 0.12, 0.5, 0.9, 2, door, (62, 56, 50), stone(70, 68, 66), granite, use=SHOP if k not in (2, 3) else FLATS, level=0.018, number="12" if k == 2 else "10")
         W.blocks([(q, r, 4.3, 4.95)], -0.85, -1.0, faces="fbt", **tone(granite, 0.93))
         W.pane(q, r, 4.95, 8.4, -1.0, (2, 2), bar=0.07, frame=dark, use=FLATS, blinds=0.5)
     W.blocks([(0, W.L, 8.4, 8.4)], 0.0, -1.0, faces="b", **granite)
@@ -440,28 +443,30 @@ def williamlen(p):
         for k in range(n):
             q, r = w * k + 0.42, w * (k + 1) - 0.42
             door = ((q + r) / 2, 1.9) if (f is S and k in (4, 10)) or (f is W and k == 1) else None
-            f.shop(q, r, 3.9, 0.4, 0.45, 0.6, 2, door, (44, 44, 46), stone(66, 62, 60), white, use=HOTEL if f is S else SHOP)
+            f.shop(q, r, 3.9, 0.4, 0.45, 0.6, 2, door, (44, 44, 46), stone(66, 62, 60), white, use=HOTEL if f is S else SHOP, number="110" if f is S and k == 4 else None)
             f.blocks([(q, r, 3.9, 4.75)], -0.12, -0.45, faces="ftb", **tone(white, 0.95))
             f.pane(q, r, 4.75, base - 1.1, -0.45, (3, 1), bar=0.06, frame=(44, 44, 46), use=HOTEL, blinds=0.4)
         f.blocks([(0, f.L, base - 1.1, base)], 0.0, -0.45, faces="fb", **white)
         ZIG.press(d, f, f.row(0.82), base - 1.0, 0.0)
-        f.run([(0, 0), (0.1, 0.02), (0.1, 0.14), (0.28, 0.24), (0.28, 0.36), (0, 0.42)], base - 0.2, caps=False, **white)
+        f.run([(0, 0), (0.1, 0.02), (0.1, 0.14), (0.28, 0.24), (0.28, 0.36), (0, 0.42)], base - 0.2, caps=(f is W, f is S), **white)
         # Brick shaft of slim piers, one window to a bay, dark patterned spandrels.
         strips, piers = f.bays(base, crown, 8, [1] * n, 1.55, win, 0.28, None, gold, tone(gold, 0.7), sill=(0.12, 0.34, white))
         inner = piers[1:-1]
         f.blocks([((q + r) / 2 - 0.28, (q + r) / 2 + 0.28, base, crown) for q, r in inner], 0.14, 0.0, faces="flrt", **gold)
         # The white crown: two storeys of windows between shafts that end in pinnacles.
         f.bays(crown, crown + 2 * step, 2, [1] * n, 1.55, win | dict(h=2.1), 0.3, None, white, tone(white, 0.88))
-        f.run([(0, 0), (0.12, 0.0), (0.2, 0.12), (0.2, 0.3), (0, 0.4)], crown - 0.2, caps=False, **white)
+        f.run([(0, 0), (0.12, 0.0), (0.2, 0.12), (0.2, 0.3), (0, 0.4)], crown - 0.2, caps=(f is W, f is S), **white)
         CROWN.press(d, f, [(q + r) / 2 for q, r in strips], crown + 2 * step - 0.75, -0.28)
         f.wall(0, f.L, crown + 2 * step, top - 0.7, **white)
-        f.blocks([((q + r) / 2 - 0.3, (q + r) / 2 + 0.3, crown + 0.2, top + 0.45) for q, r in inner], 0.22, -0.3, faces="flrt", **white)
-        f.blocks([((q + r) / 2 - 0.55, (q + r) / 2 + 0.55, top - 0.8, top) for q, r in strips], 0.0, -0.3, faces="flrt", **white)
+        f.blocks([((q + r) / 2 - 0.3, (q + r) / 2 + 0.3, crown + 0.2, top + 0.45) for q, r in inner], 0.22, -0.3, faces="flrti", **white)
+        f.blocks([((q + r) / 2 - 0.55, (q + r) / 2 + 0.55, top - 0.8, top) for q, r in strips], 0.0, -0.3, faces="flrti", **white)
         PINNACLE.press(d, f, [(q + r) / 2 for q, r in inner] + [0.35, f.L - 0.35], top + 0.45, -0.05)
-        f.blocks([(0, 0.7, crown, top + 0.45), (f.L - 0.7, f.L, crown, top + 0.45)], 0.1, -0.6, faces="flrt", **white)
+        f.blocks([(0, 0.7, crown, top + 0.45), (f.L - 0.7, f.L, crown, top + 0.45)], 0.1, -0.6, faces="flrti", **white)
     # Back and party sides: plain brick, a few columns of sashes.
     E.wall(0, E.L, E.lowest(0, E.L) - 1, 9.0, **gold)
     E.win(0, E.L, 9.0, top - 0.7, 10, 3, win | dict(w=1.0, h=1.7), **gold)
+    for f in F:
+        f.wall(0, f.L, top - 0.7, top - 0.3, **(white if f in (S, W) else gold))
     for i, cols in ((2, 4), (3, 1), (4, 1), (5, 0), (6, 3), (7, 0), (8, 0), (9, 1), (10, 4)):
         f = F[i]
         f.wall(0, f.L, f.lowest(0, f.L) - 1, 9.0, **gold)
@@ -478,8 +483,8 @@ def williamlen(p):
     c = S.L / 14 * 4.5
     g = S.low(c)
     S.blocks([(c - 2.6, c + 2.6, g + 3.15, g + 3.75)], 2.3, 0.0, **paint(38, 38, 42))
-    S.sub(c - 2.6, c + 2.6, 2.3).text("RESIDENCE INN", 2.6, g + 3.32, 0.28, 0.02, "montserrat", weight=600, depth=0.02, color=(240, 238, 230), mat=PAINT, light=0.12, prog=WITH_POWER)
-    blade(p, S, 0.9, 16.5, 31.5, 1.5, 0.35, paint(44, 40, 52), "RESIDENCE INN", dict(color=(238, 236, 232), mat=PAINT), 0.78, "montserrat", 0.16, weight=600)
+    S.sub(c - 2.6, c + 2.6, 2.3).text("RESIDENCE INN", 2.6, g + 3.32, 0.28, 0.02, "montserrat", weight=600, depth=0.02, color=from_photo(240, 238, 230), mat=PAINT, light=0.12, prog=WITH_POWER)
+    blade(p, S, 0.9, 16.5, 31.5, 1.5, 0.35, paint(44, 40, 52), "RESIDENCE INN", dict(color=from_photo(238, 236, 232), mat=PAINT), 0.78, "montserrat", 0.16, weight=600)
     p.place((-u, -v, u, v), 50)
 
 
@@ -605,8 +610,8 @@ def comm_gar(p):
 def _shield(b):
     """Shield with garlands, about 1.5 m wide and 1 m high, in the four glazes of the front."""
     s = np.array([(-0.24, 0.92), (0.0, 1.0), (0.24, 0.92), (0.27, 0.5), (0.0, 0.1), (-0.27, 0.5)])
-    b.flat([(x, y, 0.1) for x, y in s[::-1]], [(0, 1, 2, 3, 4, 5)], color=(206, 146, 62), mat=PAINT)
-    b.flat([(x * 0.7, 0.55 + (y - 0.55) * 0.72, 0.12) for x, y in s[::-1]], [(0, 1, 2, 3, 4, 5)], color=(150, 58, 44), mat=PAINT)
+    b.flat([(x, y, 0.1) for x, y in s[::-1]], [(0, 1, 2, 3, 4, 5)], color=from_photo(206, 146, 62), mat=PAINT)
+    b.flat([(x * 0.7, 0.55 + (y - 0.55) * 0.72, 0.12) for x, y in s[::-1]], [(0, 1, 2, 3, 4, 5)], color=from_photo(150, 58, 44), mat=PAINT)
     for sign in (-1, 1):
         x = np.linspace(0.3, 0.95, 5)
         y = 0.72 - 0.34 * np.sin(np.linspace(0, np.pi, 5))
@@ -618,9 +623,9 @@ def _shield(b):
 def _panel(b):
     """Terracotta spandrel of the Porter Building: a row of dentils over a strip of arabesque."""
     for x in np.linspace(-1.2, 1.2, 9):
-        b.box((x, 0.3, 0.05), (0.13, 0.14, 0.1), skip=("-z", "-y"), color=(214, 172, 132), mat=STONE)
+        b.box((x, 0.3, 0.05), (0.13, 0.14, 0.1), skip=("-z", "-y"), color=from_photo(214, 172, 132), mat=STONE)
     for x in (-0.86, -0.29, 0.29, 0.86):
-        b.flat([(x - 0.24, 0.12, 0.04), (x, 0.02, 0.04), (x + 0.24, 0.12, 0.04), (x, 0.22, 0.04)], [(0, 1, 2, 3)], color=(220, 180, 140), mat=STONE)
+        b.flat([(x - 0.24, 0.12, 0.04), (x, 0.02, 0.04), (x + 0.24, 0.12, 0.04), (x, 0.22, 0.04)], [(0, 1, 2, 3)], color=from_photo(220, 180, 140), mat=STONE)
 
 
 def _capital(b):
@@ -685,7 +690,7 @@ LEAF = Stamp(antefix, 0.42, 0.5, (212, 203, 184))
 PALM = Stamp(antefix, 0.8, 0.42, (120, 178, 154), PAINT)
 LAMPS = Stamp(lantern, 0.75)
 PANEL, CAPITAL = Stamp(_panel), Stamp(_capital)
-BALL = Stamp(lambda b: b.lathe([(0.14, 0), (0.1, 0.12), (0.22, 0.24), (0.27, 0.42), (0.2, 0.62), (0.0, 0.7)], sides=8, color=(196, 152, 112), mat=STONE))
+BALL = Stamp(lambda b: b.lathe([(0.14, 0), (0.1, 0.12), (0.22, 0.24), (0.27, 0.42), (0.2, 0.62), (0.0, 0.7)], sides=8, color=from_photo(196, 152, 112), mat=STONE))
 COLUMN_RED = Stamp(column, 3.8, 0.26, "corinthian", 0.0, 12, True, True, stone(128, 74, 66), stone(206, 200, 188))
 SHIELD = Stamp(_shield)
 ROSE = Stamp(rosette, 1.0, 6, 0.18, (204, 142, 60), (150, 58, 44), PAINT)

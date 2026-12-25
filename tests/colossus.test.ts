@@ -5,16 +5,17 @@ import { colossus1, colossus2 } from '../src/city/power'
 import { fromLocal } from '../src/core/time'
 import type { Manifest } from '../src/world/colossus/manifest'
 import { ageAt, radiusAt, rise } from '../src/world/colossus/plumeShape'
+import { along, Way, type Pose } from '../src/world/colossus/ways'
 
 const read = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../public/data/colossus/${name}`, import.meta.url), 'utf8')) as T
 const sites = read<Manifest>('sites.json')
 const day = (y: number, m: number, d: number, h = 12) => fromLocal(y, m, d, h)
 /** Phases that need no date: they have always stood, or are counted from another list. */
-const FREE = new Set(['always', 'pp_trailers'])
+const FREE = new Set(['always', 'pp_trailers', 'c2_crew'])
 
 describe('what stands when at Colossus', () => {
   it('knows the date of every phase that the published files name', () => {
-    const used = [...sites.sites.flatMap((s) => s.phases), ...sites.groups.map((g) => g.phase), ...sites.fences.map((f) => f.phase), ...sites.lamps.rows.map((r) => r[1])]
+    const used = [...sites.sites.flatMap((s) => s.phases), ...sites.groups.map((g) => g.phase), ...sites.fences.map((f) => f.phase), ...sites.routes.map((r) => r.phase), ...sites.lamps.rows.map((r) => r[1])]
     expect([...new Set(used)].filter((p) => !(p in STOOD) && !FREE.has(p))).toEqual([])
   })
 
@@ -102,8 +103,60 @@ describe('steam', () => {
     const windy = rise(bank, 29.8, 9, 9, fog[0], fog[1])
     expect(windy.end).toBeLessThan(r.end)
     // It lies over with the wind: much further along than up
-    expect(9 * ageAt(windy.lift, windy.end)).toBeGreaterThan(windy.end)
+    expect(9 * ageAt(windy, windy.end)).toBeGreaterThan(windy.end)
     expect(radiusAt(4.6, r.end)).toBeGreaterThan(4.6)
+  })
+
+  it('climbs from a chimney like the steam of the refinery that the lidar survey of 2017 recorded', () => {
+    // Upper edge of the returns above the rim of the stack, by metres downwind; the wind of that day is not known
+    const seen = [[15, 25], [35, 33], [50, 37]] as const
+    const bank = { radius: 1.5, count: [1, 1] as const, gap: [1, 1] as const, speed: 17 }
+    const r = rise(bank, 59.6, 8, 5, 0, 20)
+    for (const [along_, up] of seen) {
+      let h = 0
+      while (5 * ageAt(r, h) < along_) h += 0.1
+      expect(Math.abs(h + radiusAt(1.5, h) - up), `${along_} m downwind`).toBeLessThan(5)
+    }
+  })
+})
+
+describe('rounds inside the fences', () => {
+  const none = (): Pose => ({ x: 0, y: 0, z: 0, heading: 0, gone: 0, swing: 0 })
+  const square = [0, 0, 0, 100, 1, 0, 100, 0, 100, 0, 0, 100]
+
+  it('keeps vehicles on their way and apart from each other', () => {
+    const way = new Way(square, true)
+    expect(way.length).toBe(400)
+    const r = { speed: 5, first: 0, of: 4 }
+    for (let t = 0; t < 160; t += 7.3) {
+      const at = [0, 1, 2, 3].map((k) => along(way, r, k, 1.8e9 + t, none()))
+      for (const p of at) expect(Math.min(Math.abs(p.x), Math.abs(p.x - 100), Math.abs(p.z), Math.abs(p.z + 100))).toBeLessThan(1.3)
+      for (let i = 0; i < 4; i++) for (let j = 0; j < i; j++) expect(Math.hypot(at[i]!.x - at[j]!.x, at[i]!.z - at[j]!.z)).toBeGreaterThan(30)
+    }
+    // East, then north
+    expect(way.place(50, 3, none()).heading).toBeCloseTo(Math.PI / 2)
+    expect(way.place(150, 3, none()).heading).toBeCloseTo(0)
+  })
+
+  it('lets people walk to the end, wait and come back', () => {
+    const way = new Way([0, 0, 0, 0, 0, 65], false)
+    const r = { speed: 1.3, first: 0, of: 1 }
+    const seen = Array.from({ length: 160 }, (_, t) => along(way, r, 0, t, none()))
+    const north = seen.map((p) => -p.z)
+    expect(Math.min(...north)).toBeLessThan(1.5)
+    expect(Math.max(...north)).toBeGreaterThan(63.5)
+    for (let t = 1; t < 160; t++) expect(Math.abs(north[t]! - north[t - 1]!)).toBeLessThan(1.4)
+    expect(seen.filter((p) => p.swing === 0).length).toBeGreaterThan(40)
+  })
+
+  it('has models, sites and room for everybody on the published ways', () => {
+    for (const r of sites.routes) {
+      expect(sites.units[r.unit], r.unit).toBeTruthy()
+      expect(r.first + r.count).toBeLessThanOrEqual(r.of)
+      const way = new Way(r.at.map((v, i) => (i % 3 === 1 ? v / 100 : v / 20)), r.closed)
+      if (r.closed) expect(way.length / r.of, r.phase).toBeGreaterThan(25)
+      expect(r.at.every(Number.isInteger)).toBe(true)
+    }
   })
 })
 

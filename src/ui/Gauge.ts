@@ -1,15 +1,17 @@
 /** The river gauge: a painted staff like the ones bolted to bridge piers, with the river standing against it. */
 import { RECORD_HIGH, RECORD_LOW } from '../city/levers'
 import { RIVER_MARKS, riverEffect, type RiverMark } from '../city/scenarios'
-import { h, setText } from './dom'
+import { h, s, setText } from './dom'
 import { feet, figure } from './format'
 import type { Host } from './host'
 import { Slider } from './Slider'
 import { spread } from './controls'
 
+/** In gauge units: a pixel, or more where the page is set in larger type. */
 const HEIGHT = 320
 const SPAN = RECORD_HIGH - RECORD_LOW
 const y = (ft: number) => HEIGHT * (1 - (ft - RECORD_LOW) / SPAN)
+const units = (n: number) => `calc(${n.toFixed(1)} * var(--gauge-unit))`
 
 export class Gauge {
   readonly root: HTMLElement
@@ -34,31 +36,34 @@ export class Gauge {
       onInput: (v) => host.session.setLever('stage', v),
       reset: () => host.session.setLever('stage', undefined),
     })
-    this.slider.root.style.height = `${HEIGHT}px`
+    this.slider.root.style.height = units(HEIGHT)
     const ticks: Node[] = []
-    for (let ft = -10; ft <= 48; ft += 2)
-      ticks.push(h('i', { class: ft % 10 === 0 ? 'ten' : '', style: `top:${y(ft).toFixed(1)}px` }, ft % 10 === 0 ? h('b', {}, figure(ft)) : null))
+    for (let ft = -10; ft <= 48; ft += 2) ticks.push(h('i', { class: ft % 10 === 0 ? 'ten' : '', style: `top:${units(y(ft))}` }, ft % 10 === 0 ? h('b', {}, figure(ft)) : null))
     this.slider.root.append(
       h('div', { class: 'gauge-paint', 'aria-hidden': 'true' }, ...ticks),
       h('i', { class: 'gauge-water', 'aria-hidden': 'true' }),
       h('i', { class: 'gauge-line', 'aria-hidden': 'true' }),
     )
     const dated = RIVER_MARKS.filter((m): m is RiverMark & { date: readonly [number, number, number] } => !!m.date)
+    // The room one mark takes: a line of text, or a fingertip.
+    const room = matchMedia('(pointer: coarse)').matches ? 44 : 24
     const at = spread(
       dated.map((m) => y(m.ft)),
-      24,
-      8,
-      HEIGHT - 8,
+      room,
+      9,
+      HEIGHT - 9,
     )
+    const leads = dated.map((m, i) => `M0 ${y(m.ft).toFixed(1)}h1.5L8 ${at[i]!.toFixed(1)}h2`).join('')
     const marks = h(
       'div',
-      { class: 'gauge-marks', style: `height:${HEIGHT}px` },
+      { class: 'gauge-marks', style: `height:${units(HEIGHT)};--room:${units(room)}` },
+      s('svg', { class: 'gauge-leads', viewBox: `0 0 10 ${HEIGHT}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, s('path', { d: leads })),
       ...dated.map((m, i) =>
         h(
           'button',
           {
             class: 'gauge-mark',
-            style: `top:${at[i]!.toFixed(1)}px;--lean:${(y(m.ft) - at[i]!).toFixed(1)}px`,
+            style: `top:${units(at[i]!)}`,
             onclick: () => host.session.setLever('stage', m.ft),
           },
           h('b', {}, figure(m.ft, 2), h('span', { class: 'sr' }, ' ft, ')),

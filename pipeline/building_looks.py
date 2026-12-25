@@ -43,7 +43,13 @@ def brick(c):
     lin = srgb_to_linear(np.array(surface(c), np.float32) / 255)
     grey = float(lin @ np.array([0.2126, 0.7152, 0.0722], np.float32))
     k = min(1.0, max((2.1 * grey - grey) / max(lin[0] - grey - 2.1 * (lin[1] - grey), 1e-6), 0.0)) if lin[0] > 2.1 * lin[1] else 1.0
-    return tuple(int(v) for v in np.round(linear_to_srgb(grey + k * (lin - grey)) * 255))
+    return clay(tuple(int(v) for v in np.round(linear_to_srgb(grey + k * (lin - grey)) * 255)))
+
+
+def clay(c):
+    """Less colour alone turns red brown into pink: takes out a little blue as well."""
+    lin = srgb_to_linear(np.array(c, np.float32) / 255) * np.array([1.0, 0.985, 0.88], np.float32)
+    return tuple(int(v) for v in np.round(linear_to_srgb(lin) * 255))
 
 
 # Sampled from sunlit photographs, sRGB as seen there. Everything goes through surface() once, below the lists.
@@ -69,6 +75,8 @@ TRIM_STONE = [(206, 200, 184), (196, 188, 170), (214, 207, 190), (186, 178, 162)
 TRIM_OLD = [(172, 156, 136), (156, 138, 122), (184, 170, 150), (146, 116, 102), (196, 186, 168)]
 DOORS = [(48, 34, 28), (92, 36, 32), (34, 48, 44), (32, 40, 58), (28, 28, 30), (110, 84, 58), (70, 24, 26), (52, 66, 74), (138, 118, 90)]
 AWNING = [(30, 32, 34), (38, 58, 48), (96, 34, 34), (34, 44, 66), (150, 140, 122), (58, 56, 54), (120, 92, 60)]
+UPTOWN = [(214, 190, 128), (168, 98, 80), (126, 150, 152), (150, 166, 142), (100, 118, 140), (226, 214, 190), (198, 170, 150), (170, 162, 182), (232, 228, 218), (138, 150, 116), (188, 204, 212), (200, 142, 110)]
+BLUFFS = [(232, 224, 200), (222, 204, 160), (234, 230, 222), (214, 200, 178), (206, 184, 158), (226, 216, 196), (196, 186, 170)]
 HALF_TIMBER = [(72, 54, 42), (222, 214, 196), (92, 72, 56), (206, 196, 176)]
 EARTH_TRIM = [(120, 104, 88), (84, 76, 70), (176, 164, 146)]
 TRAILER = [(214, 210, 200), (196, 190, 176), (180, 188, 190), (206, 198, 178)]
@@ -82,6 +90,8 @@ SHED_DOORS = [(62, 78, 94), (112, 52, 44), (76, 88, 80), (120, 116, 106)]
 for _v in list(globals().values()):
     if isinstance(_v, list) and _v and isinstance(_v[0], tuple) and len(_v[0]) == 3:
         _v[:] = [surface(c) for c in _v]
+for _v in (BRICK_OLD, BRICK_MID, BRICK_RANCH, BRICK_NEW):
+    _v[:] = [clay(c) for c in _v]
 
 # Years in which most of a district was built, from its nomination (what is quoted when nothing better is known).
 PERIOD = {
@@ -284,6 +294,22 @@ def classify(rec, tags, f, area, h, year, e, n, old_town, width):
     return "strip", "office" if office else "retail"
 
 
+# Styles in the National Register nominations, and which of the types here they are.
+STYLES = {
+    "Craftsman bungalow": "bungalow", "Airplane bungalow": "bungalow", "Foursquare": "foursquare", "Tudor": "tudor", "Ranch": "ranch", "Contemporary": "ranch",
+    "Shotgun": "shotgun", "Minimal Traditional": "cottage", "Spanish": "cottage", "Queen Anne": "cottage", "Colonial Revival": "cottage", "French": "cottage",
+    "Classical Revival": "villa", "Italianate": "villa", "Prairie": "villa", "Gothic Revival": "villa",
+}  # fmt: skip
+
+
+def styled(style, h, area):
+    """The type of a house whose style is on record, or None."""
+    k = STYLES.get(style)
+    if k == "cottage" and style != "Minimal Traditional" and h > 4.9:
+        return "villa" if area > 260 else "foursquare"
+    return k
+
+
 def house(area, h, year, e, n, width, f, occ):
     """The type of a house from its age and proportions."""
     b = f["blocks"][0] if f["path"] == "blocks" else None
@@ -294,7 +320,7 @@ def house(area, h, year, e, n, width, f, occ):
     if year < 1942:
         if width < 6.4 and deep > 1.9 * width and h < 4.8:
             return "shotgun"
-        if h > 5.1 and area > 110:
+        if h > 5.1 and area > 70:
             return "villa" if area > 330 else "foursquare"
         if slope > 0.78:
             return "tudor"
@@ -302,17 +328,20 @@ def house(area, h, year, e, n, width, f, occ):
     if year < 1955:
         if slope > 0.85 and area > 120:
             return "tudor"
-        return "cottage"
+        return "foursquare" if h > 5.1 and area > 70 else "cottage"
     if year < 1981:
         return "ranch" if h < 4.9 or area > 260 else "cottage" if h < 5 else "suburb"
     return "suburb"
 
 
-def dress(kind, use, rec, year, h, area, e, n, r, taste, roof, old_town, width):
+def dress(kind, use, rec, year, h, area, e, n, r, taste, roof, old_town, width, said=None, past=None):
     """
     Wall and roof materials and colours, and storey heights. r: random numbers of this building, taste: slowly
-    varying numbers shared with the neighbours, roof: (r, g, b) seen from the air. Returns a dict.
+    varying numbers shared with the neighbours, roof: (r, g, b) seen from the air, said: the wall of a house from
+    house_style.parquet, past: its entry in the National Register nominations. Returns a dict.
     """
+    past = past or {}
+    tint = past.get("brick_colour")
     pickn = lambda opts, k, mix=0.5: pick(opts, (taste[k] * mix + r[k] * (1 - mix)) if mix < 1 else taste[k])
     d = dict(ground=0.0, floor=3.0, trim=pick(TRIM_LIGHT, r[3]), accent=pick(DOORS, r[4]))
     lr = lum(roof)
@@ -328,6 +357,8 @@ def dress(kind, use, rec, year, h, area, e, n, r, taste, roof, old_town, width):
         rm = "deck"
     else:
         rm = "membrane" if lr > 0.30 else "gravel"
+    if past.get("roof_material") == "tile" and pitched:
+        rm = "tile"
     d["roofmat"] = rm
     frame = rec["nsi_frame"]
     if kind in ("cottage", "shotgun", "bungalow", "foursquare", "villa", "tudor", "ranch", "suburb", "harbor"):
@@ -335,15 +366,24 @@ def dress(kind, use, rec, year, h, area, e, n, r, taste, roof, old_town, width):
         if frame == "M":
             share = min(1.0, share + 0.3)
         x = 0.55 * taste[0] + 0.45 * r[0]
+        if said:
+            x = dict(brick=-1, stucco=share, stone=8).get(said, 9)
         if x < share:
             pal = dict(cottage=BRICK_MID, bungalow=BRICK_OLD, foursquare=BRICK_OLD, villa=BRICK_OLD, tudor=BRICK_OLD, ranch=BRICK_RANCH, suburb=BRICK_NEW, harbor=BRICK_MID, shotgun=BRICK_OLD)[kind]
             wall, wm = pickn(pal, 1, 0.45), "brick"
-            if r[2] < (0.12 if kind in ("ranch", "cottage", "tudor", "bungalow") else 0.05):
+            if tint in ("yellow", "buff", "glazed"):
+                wall = pick(BRICK_BUFF, r[1])
+            elif tint in ("painted", "white", "gray") or tint is None and r[2] < (0.10 if kind in ("ranch", "cottage", "tudor", "bungalow") else 0.05):
                 wall, wm = pick(PAINTED, r[1]), "painted"
-        elif x < share + 0.07 and kind in ("bungalow", "foursquare", "villa", "tudor"):
-            wall, wm = pick(STUCCO, r[1]), "stucco"
+        elif said == "stone":
+            wall, wm = pick(STONE, r[1]), "rubble"
+        elif x < share + 0.07 and (said or kind in ("bungalow", "foursquare", "villa", "tudor")):
+            wall, wm = pick(BLUFFS if old_town else STUCCO, r[1]), "stucco"
         else:
-            wall, wm = pick(HARBOR if kind == "harbor" else SIDING_OLD if year < 1956 else SIDING, r[1]), "siding"
+            # Uptown was rebuilt after 2000 in strong and pastel paint, the South Bluffs in cream and white.
+            new = year > 1985 and -900 < e < 2500
+            pal = HARBOR if kind == "harbor" else UPTOWN if new and 1000 < n < 4000 else BLUFFS if new and -2300 < n < -1100 else SIDING_OLD if year < 1956 and said != "siding" else SIDING
+            wall, wm = pick(pal, r[1]), "siding"
         d.update(wall=wall, wallmat=wm)
         if kind == "tudor":
             d["trim"] = pick(HALF_TIMBER, r[3])
@@ -430,6 +470,18 @@ def dress(kind, use, rec, year, h, area, e, n, r, taste, roof, old_town, width):
         d.update(wall=pick(BRICK_MID if year > 1940 else BRICK_OLD, r[1]), wallmat="brick", floor=3.9, trim=pick(TRIM_LIGHT, r[3]))
     if "wall" not in d:
         d.update(wall=pick(BLOCK, r[1]), wallmat="block")
+    if past and kind in ("loft", "mainstreet", "office_early", "factory"):
+        made = "terracotta" if past["terra_cotta"] else past["wall"]
+        if made == "brick":
+            pal = BRICK_BUFF if tint in ("yellow", "buff", "glazed") else PAINTED if tint in ("painted", "white", "gray") else BRICK_OLD if d["wallmat"] != "brick" or tint else None
+            if pal:
+                d.update(wall=pick(pal, r[1]), wallmat="painted" if pal is PAINTED else "brick")
+        elif made in ("stucco", "stone", "terracotta"):
+            d.update(wall=pick(dict(stucco=STUCCO, stone=STONE, terracotta=TERRACOTTA)[made], r[1]), wallmat=made)
+        if past["storeys"] and past["storeys"] > 1 and h > 6:
+            # The number of floors is on record, the height is measured: rows of windows where they belong.
+            d["ground"] = float(np.clip(1.25 * h / past["storeys"], 3.6, 5.4))
+            d["floor"] = float(np.clip((h - d["ground"]) / (past["storeys"] - 1), 2.9, 5.6))
     return d
 
 
@@ -437,10 +489,17 @@ def roof_colour(rgb, kind, roofmat, r):
     """Tames what the camera saw: glare and shade out, a plain tone of the material in."""
     c = np.array(rgb, float)
     usual = dict(shingle=(112, 106, 100), membrane=(206, 206, 202), gravel=(148, 142, 134), seam=(170, 172, 170), corrugated=(172, 168, 160), tile=(150, 96, 74), deck=(160, 157, 150))[roofmat]
-    lo, hi = dict(shingle=(52, 168), membrane=(140, 236), gravel=(82, 176), seam=(70, 226), corrugated=(90, 220), tile=(80, 190), deck=(110, 200))[roofmat]
+    lo, hi = dict(shingle=(64, 168), membrane=(140, 236), gravel=(82, 176), seam=(70, 226), corrugated=(90, 220), tile=(80, 190), deck=(110, 200))[roofmat]
     if not np.isfinite(c).all() or c.sum() < 20:
         c = np.array(usual, float) * (0.86 + 0.28 * r)
-    m = c.mean()
-    c = m + (c - m) * 0.9
-    c *= np.clip(m, lo, hi) / max(m, 1)
+    m, soft = c.mean(), 0.9
+    if roofmat == "shingle":
+        # Trees lend the roofs under them their green, and shade is blue. Asphalt is neither: from grey to brown, rarely red.
+        c[2] = min(c[2], c[0] * 1.04)
+        c[1] = min(c[1], (c[0] + c[2]) / 2 * 1.01)
+        soft = 0.8
+        if m < 84:
+            m = 84 - (84 - m) * 0.6  # what lies in half shade is lighter than it looks
+    tone = c.mean()
+    c = (tone + (c - tone) * soft) * np.clip(m, lo, hi) / max(tone, 1)
     return tuple(int(v) for v in np.clip(c, 20, 240))

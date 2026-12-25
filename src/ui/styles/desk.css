@@ -47,7 +47,7 @@
   font-stretch: 74%;
 }
 
-.strip-value > span:not(.mark) {
+.strip-value .unit {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -201,6 +201,7 @@
 
 .meter {
   position: absolute;
+  pointer-events: none;
   right: 0.32rem;
   top: 0.55rem;
   bottom: 0.55rem;
@@ -515,8 +516,18 @@
     height: max(2.75rem, 44px);
   }
   .send-route .when {
-    padding: 0.7rem 0 0.7rem 0.8rem;
-    margin-block: -0.7rem;
+    min-width: 44px;
+    padding: 0.95rem 0 0.95rem 0.8rem;
+    margin-block: -0.95rem;
+    text-align: right;
+  }
+  .aux-value {
+    position: relative;
+  }
+  .aux-value::before {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
   }
 }
 
@@ -543,13 +554,24 @@
   }
 }
 
+@media (pointer: coarse) {
+  @container (max-width: 22rem) {
+    .strip-keys {
+      padding-inline: 1px;
+    }
+  }
+}
+
 /* Low windows: shorter faders and one line for the unit. */
 @media (max-height: 480px) {
+  .bank {
+    --value: 2.7rem;
+  }
   .strip {
     --fader: 5rem;
   }
   .strip-value {
-    height: 2.7rem;
+    height: var(--value);
     padding-top: 0.15rem;
   }
   .strip-value b,
@@ -558,9 +580,12 @@
     font-stretch: 74%;
     line-height: 1.35rem;
   }
-  .strip-value > span:not(.mark) {
+  .strip-value .unit {
     -webkit-line-clamp: 1;
     line-clamp: 1;
+  }
+  .strip-value .unit i {
+    display: none;
   }
   .strip-keys {
     padding-bottom: 0.2rem;
@@ -570,7 +595,7 @@
   }
   .bank-scale {
     height: 5rem;
-    margin-top: calc(2.7rem + 2.1rem);
+    margin-top: calc(var(--value) + 2.1rem);
   }
   .bank-scale span:nth-child(3) {
     display: none;
@@ -578,7 +603,14 @@
 }
 
 @media (max-height: 480px) and (pointer: coarse) {
+  .bank {
+    --value: max(2.7rem, 44px);
+  }
+  .strip {
+    --fader: 4.5rem;
+  }
   .bank-scale {
-    margin-top: calc(2.7rem + max(5.2rem, 88px) + 4px + 0.2rem);
+    height: 4.5rem;
+    margin-top: calc(var(--value) + max(5.2rem, 88px) + 4px + 0.2rem);
   }
 }

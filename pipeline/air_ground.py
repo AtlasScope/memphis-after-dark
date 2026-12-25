@@ -11,34 +11,38 @@ from math import atan, atan2, cos, exp, hypot, pi, sin, sqrt, tan
 import numpy as np
 from numba import njit
 
+from air_places import AHEAD, MORE_STANDS
+
 STEP = 4.0
 FAR = 1e9
 # Metres: nose to main gear, wheelbase, length, half span of the models.
 SHAPE = {
-    "b763": (28.4, 22.8, 55.0, 23.8), "b752": (24.0, 18.3, 47.3, 19.0), "b77l": (33.4, 25.9, 63.7, 32.4), "a306": (26.3, 18.6, 54.1, 22.4), "md11": (34.3, 24.6, 61.6, 26.0),
-    "at72": (12.6, 10.8, 27.2, 13.5), "c408": (8.0, 6.2, 16.8, 11.0), "c208": (4.9, 3.5, 12.7, 7.9), "b738": (19.6, 15.6, 39.5, 17.9), "a320": (17.7, 12.6, 37.6, 17.9),
-    "b712": (20.2, 17.6, 37.8, 14.2), "e75l": (14.6, 11.4, 31.7, 14.3), "crj9": (20.5, 17.3, 36.2, 12.4), "b744": (32.0, 25.6, 70.7, 30.0), "c17": (22.5, 18.8, 53.0, 25.9),
+    "b763": (27.31, 22.76, 54.9, 23.8), "b752": (24.18, 18.29, 47.3, 19.0), "b77l": (31.78, 25.89, 63.7, 32.4), "a306": (25.27, 18.6, 54.1, 22.4), "md11": (33.1, 24.6, 61.6, 26.0),
+    "at72": (12.6, 10.8, 27.2, 13.5), "c408": (8.0, 6.2, 16.8, 11.0), "c208": (4.9, 3.5, 12.7, 7.9), "b738": (19.69, 15.6, 39.5, 17.9), "a320": (17.71, 12.64, 37.6, 17.9),
+    "b712": (19.9, 17.6, 37.8, 14.2), "e75l": (15.53, 11.4, 31.7, 14.3), "crj9": (19.5, 17.3, 36.2, 12.4), "b744": (33.35, 25.6, 70.7, 32.2), "c17": (22.13, 18.78, 53.0, 25.9),
     "c680": (9.5, 8.4, 21.0, 10.5), "b350": (5.6, 4.6, 14.2, 8.8), "c172": (2.4, 1.7, 8.3, 5.5), "pa28": (2.6, 1.9, 7.3, 5.0), "be58": (3.4, 2.7, 9.1, 5.8), "ec30": (5.0, 4.0, 10.7, 5.3),
 }
 FITS = {
     "b752": ("757", "767", "MD11"), "b763": ("767", "MD11", "777"), "a306": ("767", "MD11", "777"), "md11": ("MD11", "777"), "b77l": ("777", "MD11"), "b744": ("777", "MD11"),
-    "at72": ("ATR", "757"), "c408": ("ATR", "757"), "c208": ("ATR", "757"),
+    "at72": ("ATR", "757"), "c408": ("C208", "ATR", "757"), "c208": ("C208", "ATR", "757"),
 }
 # Stands read from the June 2025 aerial photograph: position of the aircraft and the point where it leaves the taxi line.
 OTHER_STANDS = {
     "S1": ((7147, -10026), (7164, -9972)), "S2": ((7181, -10032), (7172, -9973)), "S3": ((7118, -10030), (7164, -9972)), "S4": ((7210, -10030), (7172, -9973)),
     "S5": ((7090, -10026), (7164, -9972)), "S6": ((7264, -10004), (7172, -9973)), "S7": ((7236, -10014), (7172, -9973)), "S8": ((7064, -10020), (7164, -9972)),
-    "A1": ((8349, -9994), (8311, -9959)), "A2": ((8374, -9990), (8406, -9956)), "A3": ((8400, -9915), (8406, -9956)), "A4": ((8374, -9915), (8406, -9956)),
-    "A5": ((8432, -9912), (8406, -9956)), "A6": ((8470, -9915), (8488, -9959)), "A7": ((8330, -9915), (8311, -9959)), "A8": ((8352, -9912), (8311, -9959)),
-    "U1": ((8276, -10458), (8200, -10540)), "U2": ((8330, -10478), (8200, -10540)), "U3": ((8330, -10548), (8200, -10540)),
-    "G1": ((8452, -13103), (8501, -13103)), "G2": ((8456, -13040), (8501, -13103)), "G3": ((8456, -13170), (8501, -13103)),
+    "A1": ((8349, -9994), (8311, -9959)), "A2": ((8371, -9982), (8311, -9959)), "A3": ((8400, -9915), (8406, -9956)), "A4": ((8374, -9915), (8406, -9956)),
+    "A5": ((8432, -9912), (8406, -9956)), "A6": ((8345, -10030), (8311, -9959)), "A7": ((8330, -9915), (8311, -9959)), "A8": ((8352, -9912), (8311, -9959)),
+    "U1": ((8276, -10458), (8200, -10540)), "U2": ((8330, -10478), (8200, -10540)), "U3": ((8330, -10548), (8200, -10540)), "U4": ((8325, -10600), (8200, -10540)),
+    # The Guard's jets stand on painted lines across their ramp and leave straight ahead, over the third point.
+    "G1": ((8440, -13104.2), (8501, -13103), (8375, -13105)), "G2": ((8440, -13018.8), (8500, -13018), (8374, -13020)), "G3": ((8440, -13185.3), (8503, -13184), (8377, -13187)),
+    **{name: (spot, lane, AHEAD[name]) if name in AHEAD else (spot, lane) for name, (_, spot, lane) in MORE_STANDS.items()},
 }
 
 
 def spot_of(stand):
     if stand[0] == "B":
         return "gate"
-    return {"S": "private", "A": "private", "U": "cargo", "G": "guard"}.get(stand[0]) if stand in OTHER_STANDS else "hub"
+    return {"S": "private", "A": "private", "U": "cargo", "G": "guard", "R": "gate"}.get(stand[0], "hub") if stand in OTHER_STANDS else "hub"
 
 
 def pool_of(f):
@@ -88,19 +92,65 @@ def followed(line, wheelbase, heading0):
     return a[:, :2], a[:, 2]
 
 
-def pushed(p, start=0):
+def joined(xy, start=None, end=None, over=30):
+    """Lets a way begin and end exactly where the parts beside it do; the metre or two of difference melts away along it."""
+    k = np.arange(len(xy))
+    if start is not None:
+        xy = xy + (np.asarray(start) - xy[0]) * np.clip(1 - k / over, 0, 1)[:, None]
+    if end is not None:
+        xy = xy + (np.asarray(end) - xy[-1]) * np.clip(1 - k[::-1] / over, 0, 1)[:, None]
+    return xy
+
+
+def pushed(p, start=0, reach=5):
     """Main gear and heading of an aircraft that a tug pushes along `p`, tail first, leaving out the first `start` points."""
-    line = rounded(resample(p)[0], 5)
+    line = rounded(resample(p)[0], reach)
     start = max(0, min(start, len(line) - 3))
     return line[start:], np.unwrap(np.arctan2(*np.gradient(line, axis=0).T) + pi)[start:]
 
 
-def limits(xy, heading, top, slow=2.2):
+def bend(p, a, q, b, pull=1.1, n=81):
+    """A smooth curve that leaves `p` in the direction `a` and reaches `q` in the direction `b`."""
+    u = np.linspace(0, 1, n)[:, None]
+    reach = pull * hypot(*(q - p))
+    return (2 * u**3 - 3 * u**2 + 1) * p + (3 * u**2 - 2 * u**3) * q + reach * ((u**3 - 2 * u**2 + u) * a + (u**3 - u**2) * b)
+
+
+def settled(xy, heading, goal, course, wheelbase):
+    """Takes the last bend the way pilots do: the nose goes wide, so that the main gear ends on the line and straight.
+
+    Where the taxi line leaves too little room behind the bend, a towed nose wheel would leave the aircraft askew.
+    """
+    miss = goal - xy[-1]
+    lean = heading[-1] - course
+    if hypot(*miss) < 0.5 and abs(atan2(sin(lean), cos(lean))) < 0.012:
+        return xy, heading
+    best = None
+    for back in range(5, min(46, len(xy) - 2), 2):
+        i = len(xy) - 1 - back
+        a, b = (np.array([sin(h), cos(h)]) for h in (heading[i], course))
+        for pull in (0.8, 1.05, 1.3, 1.6):
+            c = bend(xy[i], a, goal, b, pull)
+            d = np.diff(c, axis=0)
+            step = np.hypot(*d.T)
+            h = np.unwrap(np.arctan2(*d.T))
+            tight = float(np.abs(np.diff(h) / np.maximum((step[1:] + step[:-1]) / 2, 1e-3)).max())
+            away = float(np.sqrt(((c[::4, None] - xy[None, i:]) ** 2).sum(2).min(1)).max())
+            cost = 60 * max(0.0, tight * wheelbase - 0.75) + 6 * tight * wheelbase + away + 0.03 * back
+            if best is None or cost < best[0]:
+                best = (cost, i, c)
+    _, i, c = best
+    line, _ = resample(c)
+    h = np.unwrap(np.r_[heading[i], np.arctan2(*np.gradient(line, axis=0).T)[1:-1], course])
+    return np.r_[xy[:i], line], np.unwrap(np.r_[heading[:i], h])
+
+
+def limits(xy, heading, top, slow=2.2, swing=0.125):
     """Speed the bends allow, looking a little ahead so that braking is gentle."""
     turn = np.abs(np.gradient(np.unwrap(heading))) / STEP
     turn = np.maximum(turn, 1e-5)
     # No faster round a bend than passengers and cargo like it, and never more than seven degrees a second.
-    v = np.minimum(top, np.minimum(np.sqrt(0.6 / turn), 0.125 / turn))
+    v = np.minimum(top, np.minimum(np.sqrt(0.6 / turn), swing / turn))
     return np.maximum(v, min(slow, top))
 
 
@@ -151,8 +201,9 @@ def arrival(ways, spots, f, stand, frame):
     """The way from touchdown to a stand, starting on the runway centre line."""
     nose, base, long, _ = SHAPE[f["model"]]
     along, v = f["stop_along"], f["stop_speed"]
-    room = v * v / (2 * 0.9) + 25
-    exits = [e for e in ways.exits(f["rw"]) if e[1] > along + min(room, 190)] or ways.exits(f["rw"])[-1:]
+    # Metres needed to brake for a turn-off.
+    room = max(v * v - 441, 0) / 3 + max(min(v, 21) ** 2 - 100, 0) / 2.8 + 25
+    exits = [e for e in ways.exits(f["rw"]) if e[1] > along + room] or ways.exits(f["rw"])[-1:]
     for node, d in exits[:5]:
         legs = ways.arrive(f["rw"], stand, node)
         if legs and sum(len(p) for p, _ in legs) * STEP < 9000:
@@ -183,17 +234,27 @@ def arrival(ways, spots, f, stand, frame):
             hg = spots[stand][1] if last else hs
             goal = goal - np.array([sin(hg), cos(hg)]) * (nose - long / 2 if last else 0)
             k = int(np.argmin(np.hypot(*(xy - goal).T)[len(xy) // 2:])) + len(xy) // 2
-            xy, hd = xy[: k + 1], hd[: k + 1]
+            xy, hd = joined(xy[: k + 1], first[0] if len(first) else None), hd[: k + 1]
+            if last:
+                xy, hd = settled(xy, hd, goal, hg, base)
             cap = limits(xy, hd, 12.4)
             s = np.arange(len(xy)) * STEP
-            on_runway = s < max(0, d - along - 40)
-            cap = np.where(on_runway, np.maximum(cap, 21.0), cap)
             left = s[-1] - s
             cap = np.minimum(cap, np.where(left < 30, 1.6, np.where(left < 95, 3.4, np.where(left < 260, 6.5, 99))))
-            parts.append(Part(xy, hd, eased(cap, None, 0.3), v0=v))
+            cap = eased(cap, None, 0.3)
+            # Still on the runway it rolls at some forty knots and brakes harder for the turn-off.
+            off = min(int(max(0, d - along - 40) / STEP), len(cap) - 1)
+            cap[:off] = np.minimum(21.0, np.sqrt(cap[off] ** 2 + 2 * 1.4 * STEP * np.arange(off, 0, -1)))
+            parts.append(Part(xy, hd, cap, v0=v))
         else:
-            xy, hd = pushed(p)
-            parts.append(Part(xy, hd, limits(xy, hd, 1.3, 0.4), dwell=50, backwards=True))
+            # Tail first onto a stand that is left forwards, once a tug has taken hold.
+            parts[-1].dwell = 60
+            xy, hd = pushed(p, 0, 5 if base > 7 else 2)
+            at, hg = np.array(spots[stand][0]), spots[stand][1]
+            at = at - np.array([sin(hg), cos(hg)]) * (nose - long / 2)
+            xy, hd = settled(joined(xy, parts[-1].xy[-1]), hd - pi, at, hg - pi, base)
+            hd = hd + pi
+            parts.append(Part(xy, hd, limits(xy, hd, 1.3, 0.25, 0.07), backwards=True))
     return parts, d
 
 
@@ -211,9 +272,9 @@ def departure(ways, spots, f, stand, frame):
     for i, (p, way) in enumerate(legs):
         p = np.array(p)
         if way < 0:
-            line, hd = pushed(p, int(round(c / STEP)))
+            line, hd = pushed(p, int(round(c / STEP)), 5 if base > 7 else 2)
             line = line + (np.array(at) - np.array([sin(hd0), cos(hd0)]) * c - line[0]) * np.linspace(1, 0, len(line))[:, None]
-            parts.append(Part(line, hd, eased(limits(line, hd, 1.35, 0.4), 0.2, 0.2, 0.12, 0.2), dwell=135, backwards=True))
+            parts.append(Part(line, hd, eased(limits(line, hd, 1.35, 0.25, 0.07), 0.2, 0.2, 0.12, 0.2), dwell=135, backwards=True))
         else:
             along = np.array([(q[0] - x0) * sin(h) + (q[1] - y0) * cos(h) for q in p])
             across = np.array([(q[0] - x0) * cos(h) - (q[1] - y0) * sin(h) for q in p])
@@ -222,19 +283,23 @@ def departure(ways, spots, f, stand, frame):
             begin = max(f["roll_along"], along[k] + 45)
             p = np.r_[p[: k + 1], [(x0 + sin(h) * a, y0 + cos(h) * a) for a in np.arange(along[k] + STEP, begin + base + 30, STEP)]]
             if i:
-                start_h = parts[-1].heading[-1]
-                p = p - (p[0] - parts[-1].xy[-1]) * np.clip(1 - np.arange(len(p)) / 30, 0, 1)[:, None]
+                start_h, begins = parts[-1].heading[-1], parts[-1].xy[-1]
+                p = joined(p, begins)
             else:
-                a = p[1] - p[0]
-                start_h = atan2(a[0], a[1])
-                p = np.r_[[p[0] - np.array([sin(start_h), cos(start_h)]) * c], p]
+                start_h = hd0
+                fore = np.array([sin(hd0), cos(hd0)])
+                begins = np.array(at) - fore * c
+                # Straight ahead until the main gear stands where the nose wheel was, then over to the painted line.
+                tip = begins + fore * base
+                j = int(np.argmax(np.hypot(*(p - tip).T) * ((p - tip) @ fore > 0) > 38))
+                p = np.r_[[begins], bend(tip, fore, p[j], (p[j + 1] - p[j - 1]) / hypot(*(p[j + 1] - p[j - 1]))), p[j + 1:]]
             line = rounded(resample(p)[0])
             xy, hd = followed(line, base, start_h)
             skip = int(round(base / STEP))
             xy, hd = xy[skip:], hd[skip:]
             goal = np.array([x0 + sin(h) * begin, y0 + cos(h) * begin])
             e = int(np.argmin(np.hypot(*(xy - goal).T)[len(xy) // 2:])) + len(xy) // 2
-            xy, hd = xy[: e + 1], hd[: e + 1]
+            xy, hd = joined(xy[: e + 1], begins, goal), hd[: e + 1]
             cap = eased(np.minimum(limits(xy, hd, 11.8), 99), 0.4, 0.3)
             # Where the way crosses the edge of the runway it waits for the runway to be free.
             across = np.abs((xy[:, 0] - x0) * cos(h) - (xy[:, 1] - y0) * sin(h))
@@ -454,19 +519,24 @@ def plan_stands(visits, spots, sizes, ramps, seed):
         pools[spot_of(name)].append(name)
     order = {r: k for k, r in enumerate(rng.permutation(sorted(set(ramps.values()))))}
     taken = defaultdict(list)
-    for v in sorted(visits, key=lambda v: (v["since"], v["key"])):
+    # The widest types choose first, whenever they come: few stands take them, and a small one would block it.
+    for v in sorted(visits, key=lambda v: (-SHAPE[v["model"]][3], v["since"], v["key"])):
         fits = FITS.get(v["model"], ())
         best = None
         for name in pools[v["pool"]]:
             if any(a < v["until"] + 240 and b > v["since"] - 240 for a, b in taken[name]):
                 continue
-            size = sizes.get(name)
+            size = MORE_STANDS[name][0] if name in MORE_STANDS else sizes.get(name)
             if v["pool"] == "hub":
                 if size not in fits:
                     continue
                 cost = 3.0 * fits.index(size) + 0.35 * order.get(ramps.get(name), 0) + 2.6 * rng.random()
+                if name[0] == "M":
+                    # By the maintenance hangars: for those that stay for days, and when the hub is full.
+                    cost += -1.5 if v["until"] - v["since"] > 90000 else 5
             else:
-                cost = rng.random()
+                # A gate with a bridge first.
+                cost = rng.random() + (name[0] == "R")
             if best is None or cost < best[0]:
                 best = (cost, name)
         if best:
@@ -588,7 +658,7 @@ def choreograph(flights, ways, sizes, ramps, seed, log=print):
     placed = [v for v in visits if v.get("stand")]
     log(f"  visits {len(visits)}, with a stand {len(placed)}")
     busy = use_of_runways([f for f in flights if f["kind"] in "AD" and f["rw"]])
-    movers, info = [], {}
+    movers, info, held = [], {}, set()
     departures = defaultdict(list)
     for v in placed:
         if v["arr"]:
@@ -605,6 +675,7 @@ def choreograph(flights, ways, sizes, ramps, seed, log=print):
         if v["dep"]:
             f = v["dep"]
             got = departure(ways, spots, f, v["stand"], frames[f["rw"]])
+            held.add(f["i"])
             if got:
                 parts, hold, begin = got
                 own = {PAIR.get(f["rw"], f["rw"])}
@@ -613,11 +684,18 @@ def choreograph(flights, ways, sizes, ramps, seed, log=print):
                 movers.append(m)
                 info[m.key] = v
                 departures[own.pop()].append((f, m))
+    # Take-offs nobody taxies out for still need the runway to themselves.
+    for f in flights:
+        if f["kind"] == "D" and f["rw"] and f["i"] not in held:
+            departures[PAIR.get(f["rw"], f["rw"])].append((f, None))
     rng = np.random.default_rng(seed + 1)
     for q in departures.values():
         q.sort(key=lambda e: e[0]["roll"])
         before = -FAR
         for k, (f, m) in enumerate(q):
+            if not m:
+                before = f["roll"]
+                continue
             drive = sum(STEP / max(c, 0.5) for p in m.parts for c in p.cap[: int(p.end / STEP) + 1]) + sum(p.dwell for p in m.parts[:-1])
             last = m.parts[-1]
             line_up = sum(STEP / max(c, 0.5) for c in last.cap[int(m.hold[0] / STEP):]) + 9

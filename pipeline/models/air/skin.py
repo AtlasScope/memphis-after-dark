@@ -200,13 +200,27 @@ class Wing:
 
     def sheet(self, e0, e1, x0, x1, upper=True, rows=2, cols=8, round_nose=True):
         """Skin between two stations and two shares of the chord. Rows run along the span, columns along the chord."""
-        eta = np.linspace(e0 + 1e-6, e1 - 1e-6, rows)[:, None]
-        if x0 <= 0 and round_nose:
-            xi = x1 * (1 - np.cos(np.linspace(0, np.pi / 2, cols))) ** 1.25
+        return self.strip(e0, e1, lambda c: (x0, x1), upper, rows, cols, round_nose)
+
+    def strip(self, e0, e1, reach, upper=True, rows=2, cols=8, round_nose=True, knee=None):
+        """The same with shares of the chord that follow its length: reach(chord) gives where the skin begins and ends.
+
+        rows: how many, or the station numbers themselves. knee: where the neighbour ends, so that both have the same
+        points up to there and no crack opens between them.
+        """
+        eta = np.linspace(e0 + 1e-6, e1 - 1e-6, rows) if np.ndim(rows) == 0 else np.clip(np.asarray(rows, float), e0 + 1e-6, e1 - 1e-6)
+        chord = np.interp(eta, np.arange(len(self.st)), self.st[:, 2] - self.st[:, 1])
+        ends = np.array([reach(c) for c in chord], float)
+        x0, x1 = ends[:, :1], ends[:, 1:]
+        front = float(x0.max()) <= 0
+        if front and round_nose:
+            share = (1 - np.cos(np.linspace(0, np.pi / 2, cols))) ** 1.25
         else:
-            xi = np.linspace(x0, x1, cols)
+            share = np.linspace(0, 1, cols)
         f = lambda e, x: self.at(e, x, upper)
-        E, X = np.broadcast_arrays(eta, xi[None, :])
+        X = x0 + ((x1 if knee is None else knee) - x0) * share[None]
+        X = X if knee is None else np.hstack([X, x1])
+        E = np.repeat(eta[:, None], X.shape[1], 1)
         P = f(E, X)
         eps = 1e-4
         de = f(np.minimum(E + eps, e1 - 1e-7), X) - f(np.maximum(E - eps, e0 + 1e-7), X)
@@ -218,7 +232,7 @@ class Wing:
         want = out if upper else -out
         turned = np.sum(n[:, -1] * want) < 0
         n = -n if turned else n
-        if x0 <= 0:
+        if front:
             # The very front looks forward.
             n[:, 0] = np.array([0, 0, -1.0])
         C = np.stack([P[..., 1] if self.fin else P[..., 0], P[..., 2]], -1)

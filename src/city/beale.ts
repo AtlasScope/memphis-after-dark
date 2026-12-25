@@ -62,6 +62,8 @@ export const HOUSES = {
   'silky-osullivans': house("Silky O'Sullivan's", [723.7, -609.4], 'club', week([11.5, 26], [11.5, 28], { 0: [11, 26], 1: [16, 26], 6: [11, 28] })),
   'insomnia-cookies': house('Insomnia Cookies', [763.8, -598.9], 'food', week([11, 24], [12, 24], { 0: [12, 24], 5: [11, 24] })),
   'club-handy': house('Club Handy', [802.8, -603.5], 'club', week([13, 23], [13, 29])),
+  // Counters towards the plaza, taken to open when a band plays in the park: in winter on Fridays and Saturdays.
+  'handy-park-bar': house('Handy Park bar', [764.2, -581.2], 'bar', week(null, [18, 24]), 'assumed'),
   'handy-park-gifts': house('Handy Park gift shop', [768, -599.4], 'shop', week([10, 20], [10, 22]), 'assumed'),
   alfreds: house("Alfred's on Beale", [768.7, -617.3], 'club', week([11, 27], [11, 29])),
   dyers: house("Dyer's Burgers", [788.9, -619.8], 'food', week([11, 22], [11, 26])),
@@ -69,7 +71,7 @@ export const HOUSES = {
   'tin-roof': house('Tin Roof', [834.1, -626.9], 'club', week([16, 27], [11, 28], { 0: [11, 25], 1: null, 2: [16, 26] })),
   peoples: house("People's on Beale", [872.9, -630], 'bar', week([16, 26], [13, 27], { 0: [13, 26], 4: [13, 26] })),
   'docks-off-5th': house('Docks Off 5th', [839.5, -608.1], 'food', week([11, 22], [11, 26]), 'assumed'),
-  // The two theatres open for single evenings only.
+  // One theatre has been shut since a fire in June 2025, the other opens for single evenings only.
   'old-daisy': house('Historic Daisy Theatre', [886.7, -631.6], 'club', NEVER, 'assumed'),
   'new-daisy': house('New Daisy Theatre', [900.4, -614.5], 'club', week(null, [19, 25]), 'assumed'),
   withers: house('Withers Collection Museum', [901.4, -633.3], 'museum', week([16, 21], [16, 23], { 1: null, 2: null }), 'assumed'),

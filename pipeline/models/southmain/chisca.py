@@ -13,14 +13,14 @@ def pairs(f, y0, rows, pitch, wall, bay=5.15, s0=0.0, s1=None, corner=1.2):
     s1 = f.L if s1 is None else s1
     n = max(1, int(round((s1 - s0 - 2 * corner) / bay)))
     w = (s1 - s0 - 2 * corner) / n
-    big = [(s0 + corner + w * (k + 0.5) + o, s0 + corner + w * (k + 0.5) + o + 0.98, y0 + pitch * j + 0.85, y0 + pitch * j + 2.65) for j in range(rows) for k in range(n) for o in (-1.05, 0.07)]
+    f.win(s0 + corner, s1 - corner, y0, y0 + rows * pitch, rows, n, dict(bay=5.15, storey=pitch, w=2.1, h=1.8, lift=0.17, recess=0.2, mull=(1.05, 0.9), bar=0.09, frame=SASH, use=FLATS, blinds=0.45), **wall)
+    f.wall(s0, s0 + corner, y0, y0 + rows * pitch, 0.0, **wall)
+    f.wall(s1 - corner, s1, y0, y0 + rows * pitch, 0.0, **wall)
     small = [(s0 + corner + w * k - 0.3, s0 + corner + w * k + 0.3, y0 + pitch * j + 1.45, y0 + pitch * j + 2.45) for j in range(rows) for k in range(1, n)]
-    opened(f, big + small, y0, y0 + rows * pitch, 0.2, s0=s0, s1=s1, **wall)
-    for q in big:
-        glass(f, *q, -0.18, 1, 2, SASH, NIGHT, use=FLATS, blinds=0.45)
     for q in small:
-        glass(f, *q, -0.18, 1, 2, SASH, (90, 98, 104), use=FLATS, blinds=0.6)
-    f.blocks([(a - 0.06, b + 0.06, c - 0.13, c) for a, b, c, d in big + small], 0.07, faces="flrtb", fine=True, **CREAM)
+        glass(f, *q, 0.008, 1, 2, SASH, (90, 98, 104), use=FLATS, blinds=0.6)
+    big = [(s0 + corner + w * (k + 0.5) - 1.05, s0 + corner + w * (k + 0.5) + 1.05, y0 + pitch * j + 0.845) for j in range(rows) for k in range(n)]
+    f.blocks([(a - 0.06, b + 0.06, c - 0.13, c) for a, b, c in big] + [(a - 0.05, b + 0.05, c - 0.1, c) for a, b, c, _ in small], 0.07, faces="flrtb", fine=True, **CREAM)
 
 
 def painted_sign(f, s, y0, y1, words="HOTEL CHISCA"):
@@ -50,7 +50,7 @@ def chisca(p):
             if f is ends[0]:
                 f.wall(0, 3.0, y0, y1, 0.0, **wall)
         else:
-            pairs(f, y0 if f not in court else y0, rows, pitch, wall)
+            pairs(f, y0, rows, pitch, wall)
         f.wall(0, s1, y1, top - 0.3 if street else top - 0.6, 0.0, **wall)
         if street:
             e = f.L if f is not ends[0] else 1.9

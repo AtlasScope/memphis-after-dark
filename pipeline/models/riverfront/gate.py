@@ -76,7 +76,7 @@ def roof(b, fine):
             b.box(E.at(u, v, Y(91.7)), (0.26, 3.4, 0.26), yaw=E.heading, color=(48, 42, 38), mat=PAINT)
     for u in np.arange(-22, 4, 3.0):
         for v in (-2.0, 2.0) if u < -5 else (-8, -4, 0, 4, 8):
-            fine.lathe([(0, -0.17), (0.12, -0.12), (0.17, 0), (0.12, 0.12), (0, 0.17)], E.at(u, v, Y(93.1)), sides=8, color=(250, 232, 204), mat=LAMP, light=1.6, prog=WITH_LAMPS)
+            fine.lathe([(0, -0.17), (0.12, -0.12), (0.17, 0), (0.12, 0.12), (0, 0.17)], E.at(u, v, Y(93.1)), sides=8, color=(250, 232, 204), mat=LAMP, light=1.0, prog=WITH_LAMPS)
     railing(fine, [(*E.ring((u, v))[0], Y(90)) for u, v in ((-4.3, -10), (-10.4, -10))], h=1.5, post=1.2, kind="rails", color=(60, 54, 50))
 
 
@@ -108,7 +108,7 @@ def front(b, fine):
     b.box(np.add(band, (0, 0.0, 0)), (6.1, 0.85, 0.3), yaw=E.heading, color=(92, 40, 42), mat=PAINT)
     b.text("Mud Island River Park", E.at(-7.35, -10.18, Y(81.6)), right, upward, 0.36, "alegreya", 800, depth=0.02, color=(236, 226, 210), mat=PAINT, spacing=0.02)
     for u in (-9.6, -8.1, -6.6, -5.1):
-        b.lathe([(0, -0.24), (0.17, -0.17), (0.24, 0), (0.17, 0.17), (0, 0.24)], E.at(u, -10.55, Y(82.95)), sides=12, color=(250, 240, 220), mat=LAMP, light=2.4, prog=WITH_LAMPS)
+        b.lathe([(0, -0.24), (0.17, -0.17), (0.24, 0), (0.17, 0.17), (0, 0.24)], E.at(u, -10.55, Y(82.95)), sides=12, color=(250, 240, 220), mat=LAMP, light=1.2, prog=WITH_LAMPS)
         fine.beam(E.at(u, -10.0, Y(83.2)), E.at(u, -10.55, Y(83.2)), 0.05, 0.05, color=(50, 46, 42), mat=PAINT)
     flat = [(-12.6, -17.4), (-2.6, -17.4), (-2.6, -13.2), (-4.3, -13.2), (-4.3, -9.6), (-10.4, -9.6), (-10.4, -13.2), (-12.6, -13.2)]
     slab(b, E.ring(*flat), Y(77.4), Y(79.02), color=(150, 122, 104), mat=BRICK)

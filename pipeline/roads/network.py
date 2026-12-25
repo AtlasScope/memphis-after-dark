@@ -4,6 +4,7 @@ Lanes run between the stop line of one junction and the far side of the next. Li
 the junctions. Everything that depends on time (signals, trains) is computed in the browser from the
 numbers written here. The reader and the description of the format are in src/city/network.ts.
 """
+import functools
 import json
 import struct
 
@@ -14,10 +15,10 @@ from scipy.spatial import cKDTree
 
 from common import GAUGE_ZERO, OUT, RAW, gz
 
-from . import changes, core, decks, graph, rail, sections, source
+from . import changes, core, decks, earthworks, graph, rail, sections, source
 from .control import Control, drivable, rank
 from .graph import CLASSES, CODE
-from .heights import along as walk, cuts, stations, surveyed
+from .heights import along as walk, stations, surveyed
 from .pack import thin
 from .planar import CBD
 from .sections import arc, at, normals
@@ -90,14 +91,13 @@ def streets():
     return E, nodes, main["points"] + [p for p in near["points"] if p["id"] not in {q["id"] for q in main["points"]}]
 
 
-def heights(E, nodes, found):
+def heights(E, nodes, found, renewed=True):
     """Stations of every street, see heights.stations. Downtown the finished surface tells the height."""
     from .wide import survey
 
     by = {e["id"]: e for e in E if e["level"] is not None}
-    n = stations(by, {k: [x for x in v if x[0] in by] for k, v in nodes.items()}, surveyed(), survey(), rail.city())
+    n = stations(by, {k: [x for x in v if x[0] in by] for k, v in nodes.items()}, surveyed(renewed), survey(), rail.city())
     print(n, "places with a jump in the ground passed at an even grade", flush=True)
-    (source.WORK / "cuts.json").write_text(json.dumps(cuts(by)))
     for e in by.values():
         k = found.get(e["key"])
         if k is None or len(k) < 2 or e["level"] > 0:
@@ -621,7 +621,7 @@ def write(E, nodes, control, L, lamps, group, R, top, gates, points):
     for i in ids:
         e = E[i]
         q, _ = walk(e, e["st"][:, 0])
-        k = thin(np.column_stack([q, e["st"][:, 1], e["st"][:, 2:] * 4]), np.array([0.06, 0.06, 0.03, 0.08, 0.08]))
+        k = thin(np.column_stack([q, e["st"][:, 1], e["st"][:, 2:] * 4]), np.array([0.09, 0.09, 0.04, 0.12, 0.12]))
         pts.append(np.column_stack([q, e["st"][:, 1:]])[k])
         count.append(len(k))
     pts = np.vstack(pts)
@@ -635,11 +635,11 @@ def write(E, nodes, control, L, lamps, group, R, top, gates, points):
     T.add("street.to", [joint[E[i]["b"]] for i in ids], wide=True)
     T.add("street.left", [at(E[i]["L"], E[i]["length"] / 2) for i in ids], 0.05)
     T.add("street.right", [at(E[i]["R"], E[i]["length"] / 2) for i in ids], 0.05)
-    T.add("point.x", pts[:, 0], 0.02, True)
-    T.add("point.y", pts[:, 1], 0.02, True)
-    T.add("point.h", pts[:, 2], 0.01, True)
-    T.add("point.left", pts[:, 3] * 200 + 128)
-    T.add("point.right", pts[:, 4] * 200 + 128)
+    T.add("point.x", pts[:, 0], 0.04, True)
+    T.add("point.y", pts[:, 1], 0.04, True)
+    T.add("point.h", pts[:, 2], 0.02, True)
+    T.add("point.left", np.round(pts[:, 3] * 100) * 2 + 128)  # half the steps the file knows, which packs better
+    T.add("point.right", np.round(pts[:, 4] * 100) * 2 + 128)
     # lanes, in the order of their streets
     order = sorted(range(len(L)), key=lambda k: (num[L[k]["edge"]], k))
     new = {L[k]["id"]: n for n, k in enumerate(order)}
@@ -670,15 +670,15 @@ def write(E, nodes, control, L, lamps, group, R, top, gates, points):
         T.add(f"phase.{c}", [p[k + 1] for s in lamps for p in s["phases"]], 0.2, True)
     # tracks
     who = [R.edges[l["who"][len(l["who"]) // 2]]["tags"] for l in R.lines]
-    keep = [thin(np.column_stack([l["p"], h]), np.array([0.03, 0.03, 0.02])) for l, h in zip(R.lines, top)]
+    keep = [thin(np.column_stack([l["p"], h]), np.array([0.04, 0.04, 0.03])) for l, h in zip(R.lines, top)]
     T.add("track.points", [len(k) for k in keep], wide=True)
     T.add("track.kind", [rail.kind(t) for t in who])
     T.add("track.mph", [min(rail.speed(t), 255) for t in who])
     T.add("track.name", [names.setdefault(t.get("operator") or t.get("owner") or "", len(names)) for t in who], wide=True)
     T.add("track.line", [names.setdefault(t.get("name") or "", len(names)) for t in who], wide=True)
     P = np.vstack([np.column_stack([l["p"], h])[k] for l, h, k in zip(R.lines, top, keep)])
-    T.add("rail.x", P[:, 0], 0.01, True)
-    T.add("rail.y", P[:, 1], 0.01, True)
+    T.add("rail.x", P[:, 0], 0.02, True)
+    T.add("rail.y", P[:, 1], 0.02, True)
     T.add("rail.h", P[:, 2], 0.01, True)
     sw = switches(R)
     for k, c in enumerate(("track", "at", "forward", "to", "enter", "onward")):
@@ -689,7 +689,7 @@ def write(E, nodes, control, L, lamps, group, R, top, gates, points):
     T.add("gate.s", [g["s"] for g in gates], 0.05, True)
     T.add("gate.x", [g["at"][0] for g in gates], 0.02, True)
     T.add("gate.y", [g["at"][1] for g in gates], 0.02, True)
-    H = source.Raster("ground/r1_4m.tif", keep=60)
+    H = source.Raster("ground/r1_4m.tif", keep=60, fix=functools.partial(earthworks.renew, zero=GAUGE_ZERO))
     T.add("gate.h", H(np.array([g["at"][0] for g in gates]), np.array([g["at"][1] for g in gates])) - GAUGE_ZERO if gates else [], 0.01, True)
     T.add("gate.heading", [g["heading"] for g in gates], 0.001, True)
     T.add("gate.reach", [min(g["reach"], 12.0) for g in gates], 0.05)

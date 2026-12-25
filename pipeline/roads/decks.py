@@ -158,6 +158,8 @@ class Decks:
             at_node = {k: v for k, v in at_node.items() if v}
             u, use = planar.pavement(sub, at_node, rank=0)
             pieces, rest = planar.split(sub, use, u, inset=0.05)
+            for i, e in sub.items():
+                E[i]["mouth"], E[i]["joins"], E[i]["butt"] = e.get("mouth", {}), e.get("joins", []), e.get("butt", {})
             self.pieces.update(pieces)
             self.polys += list(rest)
             self.outline(sub, at_node, nodes, u)

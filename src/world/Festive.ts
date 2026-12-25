@@ -26,6 +26,18 @@ const GRACELAND = 8
 /** Which of the sets above a group of festive.bin belongs to. */
 const SET = [SOUTH_MAIN, LOWER_BEALE, TREE, GRACELAND, TREE]
 
+let second = NaN
+let parts: LocalParts
+/** The wall clock in Memphis. It is asked for in every frame and worked out once a second. */
+export function clock(ms: number): LocalParts {
+  const s = Math.floor(ms / 1000)
+  if (s !== second) {
+    second = s
+    parts = localParts(ms)
+  }
+  return parts
+}
+
 const within = (md: number, from: number, to: number) => (from <= to ? md >= from && md <= to : md >= from || md <= to)
 const hours = (p: LocalParts) => p.hour + p.minute / 60 + p.second / 3600
 
@@ -35,7 +47,7 @@ export function strings(p: LocalParts): number {
   const h = hours(p)
   const winter = p.month < 7 ? p.year - 1 : p.year
   let on = p.year >= 2025 ? LOWER_BEALE : 0
-  if (winter >= 2020 && within(md, 1120, 110) && h >= 16) on |= SOUTH_MAIN
+  if (winter >= 2020 && within(md, 1120, 131) && h >= 16) on |= SOUTH_MAIN
   if (winter >= 2026 && within(md, 1121, 106) && (h >= 16.8 || h < 2)) on |= TREE
   if (within(md, 1119, 108) && h >= 16.8) on |= GRACELAND
   return on
@@ -157,6 +169,7 @@ export class Festive {
   private still = new LightField(5200, false)
   private live = new LightField(1500)
   private shown = -1
+  private asked = { parts: null as LocalParts | null, newYear: false, burning: false }
   readonly meshes = [this.still.mesh, this.live.mesh]
   /** Sets that burn now. */
   private on = 0
@@ -189,16 +202,22 @@ export class Festive {
   }
 
   update(ms: number, newYear: boolean, lamps: number, calm: boolean): void {
-    const p = localParts(ms)
-    this.on = strings(p) & (lamps > 0 ? 15 : SOUTH_MAIN | TREE)
-    if (this.on !== this.shown) {
-      this.shown = this.on
-      this.still.begin()
-      for (const g of this.groups) if (g.set & this.on) for (const l of g.lights) this.still.add(l)
-      this.still.end()
+    const p = clock(ms)
+    const { asked } = this
+    if (asked.parts !== p || asked.newYear !== newYear || asked.burning !== lamps > 0) {
+      asked.parts = p
+      asked.newYear = newYear
+      asked.burning = lamps > 0
+      this.on = strings(p) & (lamps > 0 ? 15 : SOUTH_MAIN | TREE)
+      if (this.on !== this.shown) {
+        this.shown = this.on
+        this.still.begin()
+        for (const g of this.groups) if (g.set & this.on) for (const l of g.lights) this.still.add(l)
+        this.still.end()
+      }
+      const extras = (p.month === 12 || p.month === 1) && strings({ ...p, hour: 20 }) & TREE ? (newYear ? [TREE_POST, STAGE_POST] : [TREE_POST]) : newYear ? [STAGE_POST] : []
+      if (extras.length !== this.extras.length) this.extras = extras
     }
-    const extras = (p.month === 12 || p.month === 1) && strings({ ...p, hour: 20 }) & TREE ? (newYear ? [TREE_POST, STAGE_POST] : [TREE_POST]) : newYear ? [STAGE_POST] : []
-    if (extras.length !== this.extras.length) this.extras = extras
     const fire = show(ms, p)
     if (!fire && !newYear && this.live.count === 0) return
     this.live.begin()

@@ -39,8 +39,9 @@ def wheels(b, zs, x, r=0.36, w=0.24):
     for z in zs:
         for s in (-1, 1):
             b.tube([(s * (x - w), r, z), (s * x, r, z)], r, sides=9, caps=False, color=(30, 30, 32), mat=RUBBER)
-            ring = [(s * x, r + r * np.sin(t), z + r * np.cos(t)) for t in np.linspace(0, 2 * np.pi, 10)[:-1]]
-            b.flat(ring, [tuple(range(9)) if s < 0 else tuple(range(8, -1, -1))], color=(96, 98, 102), mat=PAINT)
+            for q, k, color, mat in ((0, 1.0, (24, 24, 26), RUBBER), (0.012, 0.62, (112, 114, 118), PAINT)):
+                ring = [(s * (x + q), r + k * r * np.sin(t), z + k * r * np.cos(t)) for t in np.linspace(0, 2 * np.pi, 10)[:-1]]
+                b.flat(ring, [tuple(range(9)) if s < 0 else tuple(range(8, -1, -1))], color=color, mat=mat)
 
 
 def lights(b, z0, z1, w, y):

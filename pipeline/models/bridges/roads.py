@@ -14,7 +14,7 @@ ALL = -1e4, 1e4
 RIVER = (0.172, 0.153, 0.133, 0.8)  # brown-grey slab of the river spans
 CITY = (0.262, 0.248, 0.222, 1.0)  # paler, newer concrete east of the arches
 RAMP = (0.235, 0.215, 0.183, 0.9)
-OLD = (0.168, 0.148, 0.126, 1.0)  # I-55
+OLD = (0.150, 0.133, 0.116, 1.0)  # I-55
 PLAIN_ROAD = (0.215, 0.197, 0.171, 1.0)
 # These two from the aerial photo of June 2025, relative to the deck of I-55
 BANK = (0.169, 0.146, 0.125, 1.0)  # I-40 on the embankment in Arkansas
@@ -205,4 +205,4 @@ def lamp_post(steel, solid, foot, head, paint="lamp_post", lamps=None, candela=2
     f = unit(level)
     steel.bars([head - f * 0.15], [head + f * 0.6], np.cross(f, UP), 0.32, 0.16, shape=BOX, paint=lamp_paint, cls=cls)
     if lamps is not None:
-        lamps.append([*(head + f * 0.25 - UP * 0.1).tolist(), candela])
+        lamps.append([*(head + f * 0.25 - UP * 0.1).tolist(), candela, foot[1] - 0.9])

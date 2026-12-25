@@ -344,7 +344,7 @@ export const LICKS: readonly Lick[] = [
     role: 'turn',
     moods: ANY,
     heat: 0,
-    notes: [...chord(5, 2.6, [-13, -7, -2, 2], 0.42)],
+    notes: [...chord(5 + U, 2.1, [-13, -7, -2, 2], 0.42)],
   },
   {
     name: 'dark stairs',
@@ -357,7 +357,7 @@ export const LICKS: readonly Lick[] = [
       n(1, 0.62, -2, 0.5),
       n(1 + U, 0.3, -4, 0.46),
       n(2, 1.6, -5, 0.55, { shake: 0.22 }),
-      ...chord(5, 2.2, [-13, -7, -2, 2], 0.4),
+      ...chord(5 + U, 1.9, [-13, -7, -2, 2], 0.4),
     ],
   },
 ]

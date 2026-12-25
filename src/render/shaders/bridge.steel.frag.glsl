@@ -1,5 +1,6 @@
 // Painted steel: riveted plates, lacing bars, perforated covers, railings. Every pattern is worked out from metres on
 // the face and averaged over the pixel, so that it melts into the right share of steel and sky instead of flickering.
+#define MIRROR_FLOOR 0.0 // nothing shines in the dark inside of a truss
 flat in float vBelong;
 #define BELONG vBelong
 #include <mad_surface>
@@ -100,7 +101,8 @@ Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f, float slant) {
       ledge(k, y - (h - edge), vec2(0.0), fine);
     }
   } else if (pat == OVALS) {
-    float half_ = min(0.42 * h, 0.2), reach = 0.3 * P;
+    vec2 o = oval(h, P);
+    float half_ = o.y, reach = o.x;
     vec2 q = vec2(p.x - P * (floor(p.x / P) + 0.5), p.y);
     float s = length(vec2(max(abs(q.x) - (reach - half_), 0.0), q.y)) - half_;
     float far = smoothstep(0.5 * half_, 1.6 * half_, fine);
@@ -111,13 +113,13 @@ Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f, float slant) {
   } else if (pat == BATTENS) {
     k.cover = max(1.0 - band(p.y, h - edge, f.y), stripes(p.x + 0.17 * P, P, 0.34 * P, f.x));
     rivetRow(k, p, h - 0.5 * edge, 0.15, 0.017, fine);
-  } else if (pat == SLOT) {
-    // Two plates with a hand's breadth between them, tied together every couple of metres. On the double posts of the
-    // Frisco the gap lies near the outer edge.
-    float s = 0.075, y = p.y - (h > 0.8 ? 0.49 : 0.0);
-    k.cover = max(1.0 - band(y, s, f.y), stripes(p.x + 0.25, 2.4, 0.5, f.x));
+  } else if (pat == SLOT || pat == GROOVE) {
+    // Two plates with a gap between them, a hand's breadth in a chord and a foot in the end posts of the Frisco, tied
+    // together every couple of metres
+    float s = pat == SLOT ? 0.075 : 0.175, tie = pat == SLOT ? 0.5 : 0.09;
+    k.cover = max(1.0 - band(p.y, s, f.y), stripes(p.x + 0.25, max(P, 2.4), tie, f.x));
     rivetRow(k, p, h - 0.055, 0.125, 0.018, fine);
-    rivetRow(k, vec2(p.x, y), s + 0.05, 0.125, 0.018, fine);
+    rivetRow(k, p, s + 0.05, 0.125, 0.018, fine);
   } else if (pat == WEB || pat == WELDED) {
     float x = p.x - P * round(p.x / P), rim = min(0.13, 0.25 * h);
     float up = abs(p.y) - (h - rim);
@@ -222,7 +224,8 @@ void main() {
 #endif
   N = normalize(N + A * k.tilt.x + B * k.tilt.y);
 
-  vec4 paint = texelFetch(tPaints, ivec2(fKind.z, 0), 0), wear = texelFetch(tPaints, ivec2(fKind.z, 1), 0);
+  int coat = fKind.z & 255;
+  vec4 paint = texelFetch(tPaints, ivec2(coat, 0), 0), wear = texelFetch(tPaints, ivec2(coat, 1), 0);
   float dist = length(uCam - w), seed = fNormal.w;
   float footprint = max(f.x, f.y);
   // Weathering in the axes of the bar, so that streaks run along it and no two bars look alike
@@ -235,7 +238,11 @@ void main() {
   vec3 albedo = paint.rgb;
   // Sun and rain turn the paint to chalk from above; dirt stays where water runs off slowly
   float chalk = wear.z * smoothstep(0.35, 0.75, blotch + 0.22 * lie + 0.10 * (seed - 0.5));
-  albedo = mix(albedo, albedo * 1.22 + vec3(0.045, 0.045, 0.046), chalk * 0.75);
+  albedo = mix(albedo, chalked(albedo), chalk * 0.75);
+  // Dust and droppings lie grey on top of dark steel
+  albedo = mix(albedo, vec3(0.155, 0.135, 0.128), lie * wear.z * (1.0 - smoothstep(0.08, 0.25, paint.g)) * (0.9 + 0.9 * blotch));
+  // No two members were painted, washed or bleached alike
+  albedo *= 1.0 + wear.z * 0.24 * (fract(seed * 5.77) - 0.5);
   albedo = mix(albedo, albedo * vec3(0.66, 0.74, 0.70), wear.z * falling(0.25, 0.62, blotch) * 0.5);
   float run = vnoise(vec2((fKind.y == ROUND ? p.y : dot(w.xz, normalize(vec2(N.z, -N.x) + 1e-4))) * 5.5, w.y * 0.22 + seed * 9.0));
   albedo *= 1.0 - upright * 0.22 * smoothstep(0.55, 0.85, run) - 0.16 * lie * (0.5 + blotch) - 0.10 * under;
@@ -243,22 +250,20 @@ void main() {
   float need = 1.12 - 0.62 * wear.y - 0.22 * ends - 0.35 * k.rust * wear.y - 0.10 * lie - 0.06 * under;
   float rust = smoothstep(need, need + 0.26, blotch * 0.8 + 0.35 * grain) * step(0.01, wear.y);
   rust = max(rust, upright * wear.y * smoothstep(0.72, 0.95, run + 0.25 * ends) * 0.55);
-  // On the old dark bridges rust has aged to maroon, on pale paint it runs orange
-  vec3 oxide = mix(vec3(0.075, 0.032, 0.022), mix(vec3(0.115, 0.045, 0.022), vec3(0.27, 0.115, 0.05), 0.35 + 0.65 * grain * blotch), smoothstep(0.05, 0.3, paint.g) * 0.8 + 0.2 * grain);
-  albedo = mix(albedo, oxide, rust * 0.85);
+  albedo = mix(albedo, oxide(paint.rgb, 0.35 + 0.65 * grain * blotch), rust * 0.85);
   albedo *= k.tone * (0.94 + 0.12 * grain);
   if (pat == TIMBER) {
     // Ties: tarred black when new, silver after twenty summers, split along the grain and from the ends
     float close = 1.0 - smoothstep(0.004, 0.02, footprint), age = fract(seed * 7.31);
     float fibre = vnoise(vec2(p.x * 3.0 + seed * 40.0, p.y * 70.0)), split = vnoise(vec2(p.x * 1.6 + seed * 17.0, p.y * 23.0));
-    albedo = mix(vec3(0.058, 0.046, 0.037), vec3(0.155, 0.132, 0.110), age * age) * (0.86 + 0.28 * blotch);
+    albedo = mix(vec3(0.030, 0.025, 0.021), vec3(0.075, 0.064, 0.054), age * age) * (0.86 + 0.28 * blotch);
     albedo *= mix(1.0, (0.74 + 0.52 * fibre) * (1.0 - 0.7 * smoothstep(0.68, 0.78, split + 0.14 * ends)), close);
   }
 
   Surface s;
   s.metal = wear.x * (1.0 - rust);
   s.rough = mix(paint.a, 0.92, max(rust, chalk * 0.5));
-  s.ao = k.cavity * mix(1.0, 0.45, fAxis.w) * (1.0 - 0.25 * under);
+  s.ao = float(fKind.z >> 8) / 31.0 * k.cavity * mix(1.0, 0.5, fAxis.w) * (1.0 - 0.45 * under);
   s.translucency = 0.0;
   s.height = 30.0;
 
@@ -283,7 +288,8 @@ void main() {
   if (fKind.w == ARCH || fKind.w == INNER) {
     float far = len - p.x;
     E += (fGlow0 * 7.0 / (7.0 + p.x * p.x) + fGlow1 * 7.0 / (7.0 + far * far)) * (1.0 - 0.45 * fAxis.w) * (fKind.w == ARCH ? inward(N, w.z) : 1.0);
-  } else if (fKind.w == NORTH) E += mix(fGlow0, fGlow1, p.x / len) * (0.8 + 0.4 * ends) * (1.0 - 0.3 * fAxis.w);
+  } else if (fKind.w == NORTH) E += mix(fGlow0, fGlow1, p.x / len) * climb(vShow.y) * (1.0 - 0.3 * fAxis.w);
+  else if (fKind.w == FENCE) E += mix(fGlow0, fGlow1, p.x / len) * 0.34 / (0.05 + p.y * p.y); // the strip runs just outside
   s.emissive = s.albedo / PI * E * (E == vec3(0.0) ? 0.0 : powerAt(w.xz));
   if (fKind.w == ROPE || fKind.w == STRIP) {
     // Lamps in a row: candela a metre over the width of the line, gathered into dots close by

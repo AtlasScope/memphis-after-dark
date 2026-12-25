@@ -79,6 +79,54 @@ vec3 envBRDF(vec3 f0, float rough, float nv) {
 }
 
 #ifndef MAD_NO_SHADE // vertex shaders use the functions above but cannot discard
+#ifdef WET_GROUND
+uniform sampler2D tReflect;
+uniform mat4 uReflectMat;
+uniform vec4 uStreet;                    // strength, height of the mirror, angle of one of its pixels, its mip levels
+
+/** Slope of the rings that drops draw in standing water. */
+vec2 dropRings(vec2 p) {
+  vec2 sum = vec2(0.0);
+  for (int i = 0; i < 2; i++) {
+    vec2 q = p * (i == 0 ? 3.3 : 5.1) + float(i) * 17.3, cell = floor(q);
+    float h = hash12(cell + float(i) * 31.0), t = uTime * (0.9 + 0.7 * h) + h * 57.0, life = fract(t);
+    vec2 d = q - cell - 0.35 - 0.3 * hash22(cell + floor(t) * 7.0);
+    float r = length(d), off = r - life * 0.32;
+    sum += d / max(r, 0.001) * sin(off * 70.0) * exp(-off * off * 700.0) * (1.0 - life);
+  }
+  return sum;
+}
+
+/** What a wet street shows of the things that stand on it, already exposed, and how far to trust it. Rough asphalt draws the picture out towards the eye. */
+vec4 streetMirror(vec3 world, vec3 V, vec3 N, float rough) {
+  const float AWAY = 14.0; // how far off the mirrored things usually stand, metres
+  const int LOOKS = 6;
+  float dist = length(uCam - world);
+  float calm = 1.0 - smoothstep(0.08, 0.2, rough);
+  float sigma = rough * rough * 0.75;
+  vec2 slope = -N.xz / max(N.y, 0.3);
+  if (calm > 0.0 && dist < 40.0) slope += dropRings(world.xz) * 0.05 * calm * (1.0 - smoothstep(12.0, 40.0, dist));
+  slope += (vec2(vnoise(world.xz * 21.0), vnoise(world.zx * 21.0 + 5.0)) - 0.5) * sigma * (1.0 - smoothstep(6.0, 30.0, dist));
+  vec2 toward = normalize(V.xz + 1e-5);
+  float jitter = vnoise(world.xz * 67.0) - 0.5;
+  float lod = clamp(log2(max(4.0 * sigma / float(LOOKS) * 1.3 * 2.0 * AWAY / (AWAY + dist) / uStreet.z, 1.0)), 0.0, uStreet.w);
+  vec4 sum = vec4(0.0);
+  float all = 0.0;
+  for (int i = 0; i < LOOKS; i++) {
+    float g = ((float(i) + 0.5 + jitter * 0.9) / float(LOOKS) * 2.0 - 1.0) * 2.0;
+    vec2 sl = slope - toward * g * sigma;
+    vec3 r = reflect(-V, normalize(vec3(-sl.x, 1.0, -sl.y)));
+    r = normalize(vec3(r.x, abs(r.y) + 0.002, r.z));
+    vec4 q = uReflectMat * vec4(world + r * AWAY, 1.0);
+    vec2 uv = q.xy / q.w * 0.5 + 0.5, e = abs(uv - 0.5);
+    float inside = (1.0 - smoothstep(0.44, 0.5, e.x)) * (1.0 - smoothstep(0.44, 0.5, e.y)) * step(0.0, q.w), w = exp(-0.5 * g * g);
+    if (inside > 0.0) sum += vec4(textureLod(tReflect, uv, lod).rgb, 1.0) * inside * w;
+    all += w;
+  }
+  return vec4(sum.rgb / max(sum.a, 1e-4), sum.a / all * uStreet.x * (1.0 - smoothstep(2.0, 5.0, abs(world.y - uStreet.y))));
+}
+#endif
+
 /** Full lighting for one opaque surface. Returns exposed radiance with atmosphere applied. */
 vec3 shadeSurface(Surface s, vec3 world) {
   if (world.y < uClipY) discard;
@@ -132,7 +180,17 @@ vec3 shadeSurface(Surface s, vec3 world) {
   L += diff / PI * amb;
   vec3 R = reflect(-V, N);
   float horizon = saturate(1.0 + R.y * 1.4);
-  L += envRadiance(R, s.rough) * envBRDF(f0, s.rough, nv) * mix(vis, 1.0, 0.25) * horizon;
+#ifndef MIRROR_FLOOR
+#define MIRROR_FLOOR 0.25 // share of the surroundings that reaches even a hidden surface
+#endif
+  vec3 around = envRadiance(R, s.rough) * mix(vis, 1.0, MIRROR_FLOOR);
+#ifdef WET_GROUND
+  if (uStreet.x > 0.0 && N.y > 0.85 && s.rough < 0.55) {
+    vec4 m = streetMirror(world, V, N, s.rough);
+    around = mix(around, m.rgb, m.a * (1.0 - smoothstep(0.4, 0.55, s.rough)));
+  }
+#endif
+  L += around * envBRDF(f0, s.rough, nv) * horizon;
   L += s.emissive * uExposure;
   return applyAtmosphere(L, world);
 }

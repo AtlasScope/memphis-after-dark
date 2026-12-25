@@ -23,9 +23,10 @@ KINDS = {
     "led_strip_green": dict(height=2.1, kelvin=0, lumens=2000, candela=160, size=0.3, down=0.0, cone=-2, spill=1.0, srgb=(70, 255, 150)),
 }
 
-# Portable light towers where people were seen at work in the images of autumn 2026: (site, phase, east, north, heading)
+# Portable light towers where people were seen at work in the images of autumn 2026: (site, phase, east, north, heading).
+# The first is in the photograph of the shift change, the others are placed near its like.
 TOWERS = [
-    ("two", "c2_works", 2062, -16150, 90), ("two", "c2_works", 2046, -16222, 60), ("two", "c2_works", 2052, -16452, 80), ("two", "c2_works", 1932, -16508, 0), ("two", "c2_works", 1716, -16205, 270),
+    ("two", "c2_works", 2046.5, -16184.2, 0), ("two", "c2_works", 2046, -16222, 60), ("two", "c2_works", 2052, -16452, 80), ("two", "c2_works", 1932, -16508, 0), ("two", "c2_works", 1716, -16205, 270),
     ("two", "c2_works", 2180, -16648, 200), ("south", "spam_works", 1690, -17104, 60), ("south", "spam_works", 1838, -17094, 0), ("south", "gr_works", 1372, -18086, 0), ("south", "gr_works", 1510, -18270, 250),
     ("south", "gr_works", 1370, -17914, 180), ("south", "spam_works", 2668, -17322, 230),
 ]
@@ -89,7 +90,8 @@ def published(origins, walls=()):
 
 
 def write(walls=()):
-    """MAD_RAW/colossus/lamps.json, for pipeline/lights.py: heights above the ground, light of the whole fitting."""
+    """MAD_RAW/colossus/lamps.json, from which listed() in pipeline/lights.py paints the pools of light on the ground: heights
+    above the ground, light of the whole fitting."""
     path = RAW / "colossus" / "lamps.json"
     out = [{"e": round(float(e), 1), "n": round(float(n), 1), "height": round(float(h), 1), "kind": kind, "kelvin": KINDS[kind]["kelvin"], "lumens": KINDS[kind]["lumens"], "heading": round(float(turn)), "basis": basis} for _, _, kind, e, h, n, _, turn, basis in rows(walls)]
     path.write_text(json.dumps(out, indent=0))

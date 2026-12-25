@@ -286,7 +286,7 @@ def globes(b, fine, height, hard):
         if not hard.buffer(0.3).contains(shapely.Point(p)):
             continue
         y = float(height(*p))
-        lamp_post(b, p, y, h=3.5, globe=0.23, kcd=4.0, color=(30, 31, 32))
+        lamp_post(b, p, y, h=3.5, globe=0.23, kcd=1.2, color=(30, 31, 32))
         if i % 2 == 0:
             m = np.array(p) + (1.1, -0.5)
             if hard.contains(shapely.Point(m)):

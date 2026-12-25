@@ -162,6 +162,17 @@ class Site:
             bad[i[shapely.distance(p[i], self.decks[j]) < self.deck_half[j]]] = True
         return bad
 
+    def room(self, e, n, reach):
+        """Whether nothing is built within reach, so that undergrowth may stand as far as that from the trunk. Trails may pass closer."""
+        p = shapely.points(e, n)
+        ok = np.ones(len(p), bool)
+        ok[self.t_buildings.query(p, predicate="dwithin", distance=reach)[0]] = False
+        for tree, lines, half in ((self.t_roads, self.roads, self.road_half), (self.t_decks, self.decks, self.deck_half)):
+            if len(lines):
+                i, j = tree.query(p, predicate="dwithin", distance=20.0)
+                ok[i[shapely.distance(p[i], lines[j]) - half[j] < np.where(half[j] > 1.7, reach, 0.6 * reach)]] = False
+        return ok
+
     def street(self, e, n):
         """Distance beyond the kerb of the nearest street, up to 12 m."""
         p = shapely.points(e, n)

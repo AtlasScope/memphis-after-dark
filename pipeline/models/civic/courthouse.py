@@ -10,6 +10,7 @@ import shapely
 
 from classic import *
 from figures import place as figure
+from figures import place_both
 
 STONE_C = (208, 208, 199)
 WORN = (178, 178, 170)  # the base courses have weathered darker
@@ -112,7 +113,7 @@ def porch(low, stairs):
     sheet(m, outer.difference(middle), o, r, t, front=0.70, back=0.0, **P)
     sheet(m, middle.difference(inner), o, r, t, front=0.42, back=0.0, **(P | {"ao": 0.9}))
     sheet(m, inner, o, r, t, front=0.04, color=(196, 195, 186), ao=0.78)
-    figure(f, "pediment", (0, -0.05, EAVE + 0.02), (0, -1), 1.17, 1500, color=FIGURE)
+    figure(f, "pediment", (0, -0.05, EAVE + 0.02), (0, -1), 1.17, 5000, color=FIGURE)
     slope = np.degrees(np.arctan2(2.45, x))
     for s in (-1, 1):  # the short roof behind the gable
         v = [(s * (x + 0.05), EAVE + 0.10, 0.74), (0, y1 + 0.02, 0.74), (0, y1 + 0.02, -1.75), (s * (x + 0.05), EAVE + 0.10, -1.75)]
@@ -124,7 +125,7 @@ def porch(low, stairs):
         corner = palmette(0.9, 1.0, 5)
         sheet(f, corner, (s * (x - 0.42), EAVE + 0.12, 0.62), r, t, front=0.08, back=-0.16, **P)
     sheet(f, palmette(1.25, 1.25, 7), (0, y1 - 0.12, 0.50), r, t, front=0.10, back=-0.14, **P)
-    figure(f, "helmet", (0, -0.86, y1 + 0.10), (0, -1), 1.9, 300, color=FIGURE)
+    figure(f, "helmet", (0, -0.86, y1 + 0.10), (0, -1), 1.9, 900, color=FIGURE)
     # The tall block the gable leans on.
     a = w + 0.15
     ring = rect(-a, 1.65, a, 2.35)
@@ -184,12 +185,12 @@ def approach(m, f, low):
 SEAT, TALL = 4.15, 1.72  # height of the figures' feet, and how much larger than life they are
 
 
-def seated(m, name, at, facing):
+def seated(m, f, name, at, facing):
     """A figure on its throne: the chair is plain stone, drawn here."""
     d = np.asarray(facing, float)
     s = np.array([d[1] * -1, d[0]]) * -1  # to the figure's left
     c = np.asarray(at, float)
-    figure(m, name, (*c, SEAT), facing, TALL, 2000, color=FIGURE)
+    place_both(m, f, name, (*c, SEAT), facing, TALL, 900, 9000, color=FIGURE)
     yaw = float(np.arctan2(d[0], -d[1]))
 
     def part(x, z, y0, y1, w, deep):
@@ -286,12 +287,13 @@ def north_front(m, f, g):
     wall(m, a, c, ORDER, SPLIT, part=part, cols=5, rows=1, margin=0.8, **S)
     wall(m, a, c, SPLIT, HEAD, part=part2, cols=5, rows=1, margin=0.8, **S)
     for p, q in sides:
-        wall(m, p, q, low, 2.0, 0.12, **W)
         wall(m, p, q, ORDER, HEAD, **S)
+    wall(m, (w, NORTH), (w, v + 0.12), low, 2.0, 0.12, **W)
+    wall(m, (-w, v + 0.12), (-w, NORTH), low, 2.0, 0.12, **W)
     course(m, line, [(0.12, 0), (0.24, 0.05), (0.24, 0.28), (0.10, 0.42)], 2.0, **W)
     course(m, line, [(0.12, -0.3), (0.26, -0.24), (0.26, -0.05), (0.0, 0.0)], ORDER, **W)
     for u in cols:
-        ionic(m, f, (u, v + 0.10), ORDER, HEAD, 0.55, sides=14, sees=(-1,), **P)
+        ionic(m, f, (u, v + 0.10), ORDER, HEAD, 0.55, sides=20, sees=(-1,), **P)
         blk(m, u - 0.72, u + 0.72, v, v + 0.90, low, ORDER, **W)
         blk(m, u - 0.62, u + 0.62, v - 0.2, v + 0.62, HEAD, EAVE - 0.55, skip="bn", **P)
     beam_and_cornice(m, line)
@@ -310,7 +312,7 @@ def north_front(m, f, g):
     lid(m, shapely.Polygon(rect(-9.4, 34.0, 9.0, 37.5)).difference(shapely.Polygon(rect(-8.7, 33.0, 8.3, 36.8))), 19.79, **P)
     for k, u in enumerate(cols):
         blk(m, u - 0.55, u + 0.55, 37.62, 38.72, EAVE, EAVE + 0.32, **P)
-        figure(m, "virtue-" + "abcacb"[k], (u, 38.2, EAVE + 0.32), (0, 1), 1.88, 700, color=FIGURE)
+        place_both(m, f, "virtue-" + "abcacb"[k], (u, 38.2, EAVE + 0.32), (0, 1), 1.88, 500, 4000, color=FIGURE)
     for u in (-3.6, 3.4):
         blk(m, u - 1.4, u + 1.4, 30.4, 35.4, ROOF_Y, 21.9, color=(196, 198, 196), mat=PAINT)
         for v2 in (31.8, 34.0):
@@ -417,7 +419,7 @@ def build(m, f):
         turned(m, part[0], u, v, turn)
         turned(f, part[1], u, v, turn)
     for name, u, v, d in (("authority", -PORCH_U - 4.78, -39.55, (0, -1)), ("liberty", -PORCH_U + 4.78, -39.55, (0, -1)), ("justice", PORCH_U - 4.78, -39.55, (0, -1)), ("wisdom", PORCH_U + 4.78, -39.55, (0, -1)), ("peace", -42.2, -28.2 - 4.78, (-1, 0)), ("prosperity", -42.2, -28.2 + 4.78, (-1, 0))):
-        seated(m, name, (u, v), d)
+        seated(m, f, name, (u, v), d)
     e, n0, n1, s0 = HALF, 30.5 - PORCH, 30.5 + PORCH, -28.2 + PORCH
     long_wall(m, f, (-e, n0), (-e, s0), -2.1, 13, g)
     long_wall(m, f, (e, s0), (e, n0), -2.1, 13, g)

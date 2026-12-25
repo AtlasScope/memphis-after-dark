@@ -129,6 +129,12 @@ TRACKS_ACROSS = {
     "harahan_south": [(45, 36.87), (225, 36.92), (375, 37.0), (825, 37.1)],
     "frisco": [(45, -21.87), (450, -21.8), (675, -21.73)],
 }
+# Top of the rails on the trusses of the Frisco, which follow the camber of the spans: medians of the ties in the lidar
+# surveys of 2014, 2017 and 2023, every twenty metres, and 0.175 m for plate and rail.
+RAIL_HEIGHTS = {
+    "frisco": [(40, 34.94), (60, 34.947), (100, 34.948), (160, 34.962), (180, 34.988), (200, 34.987), (220, 34.971), (260, 34.944), (300, 34.897), (320, 34.858), (360, 34.857), (400, 34.865),
+               (440, 34.872), (480, 34.88), (520, 34.905), (560, 34.935), (600, 34.983), (640, 35.004), (680, 34.998), (700, 34.965), (720, 34.927), (732, 34.93)],
+}
 
 
 def track(name):
@@ -139,7 +145,12 @@ def track(name):
     east, across = np.array(BLUFF_TRACKS[name]), np.array(TRACKS_ACROSS[name])
     k = np.clip((q - 35) / 10, 0, 1)
     v = np.interp(q, east[:, 0], east[:, 1]) * (1 - k) + np.interp(q, across[:, 0], across[:, 1]) * k
-    y = np.interp(q, east[:, 0], east[:, 2]) * (1 - k) + np.interp(q, u, p[:, 1]) * k
+    high = np.interp(q, u, p[:, 1])
+    if name in RAIL_HEIGHTS:
+        t = np.array(RAIL_HEIGHTS[name])
+        on = (q >= t[0, 0]) & (q <= t[-1, 0])
+        high[on] = np.interp(q[on], t[:, 0], t[:, 1])
+    y = np.interp(q, east[:, 0], east[:, 2]) * (1 - k) + high * k
     return loft(uv(q, v, y), 1.6, 1.6)
 
 
@@ -181,18 +192,18 @@ def bluff_path():
 
 
 def crossing():
-    """Floor of Big River Crossing on the bridge. Places across come from sections through the lidar points: 3.2 m wide on
-    the trusses; under the canopy it follows the ridge, which runs up to a metre nearer to the tracks."""
+    """Floor of Big River Crossing on the bridge. Places across come from sections through the lidar points: 3 m wide on
+    the trusses; past their end it swings a metre nearer to the tracks and follows the ridge of the canopy."""
     p = np.array(WALK["path"])
     u, _ = to_uv(p)
     ru, rv = to_uv(np.array(WALK["canopy"]["ridge_points"]))
     b = np.array(BLUFF_PATH)
-    q = np.unique(np.r_[47.0, 50.0, 55.0, np.arange(60.0, 700, 20), np.arange(700.0, 740, 5), np.arange(740.0, 1480, 20), 1480, 1495, TURN])
+    q = np.unique(np.r_[47.0, 50.0, 55.0, np.arange(60.0, 700, 20), np.arange(700.0, 740, 4), np.arange(740.0, 1480, 20), 1480, 1495, TURN])
     y = np.interp(q, np.r_[b[-1, 0], 50, 53, 56, u[u > 59]], np.r_[b[-1, 2], 35.03, 35.09, 35.15, p[u > 59, 1]])
-    k = np.clip((q - 700) / 31, 0, 1)
+    k = np.clip((q - 716) / 17, 0, 1)
     k = k * k * (3 - 2 * k)
-    v = 47.4 * (1 - k) + (np.interp(q, ru, rv) + 0.09) * k + 0.1 * np.clip((50 - q) / 3, 0, 1)
-    half = 1.7 - 0.12 * np.clip((q - 47) / 6, 0, 1) - 0.07 * k
+    v = 47.42 * (1 - k) + np.interp(q, ru, rv) * k + 0.08 * np.clip((50 - q) / 3, 0, 1)
+    half = 1.7 - 0.2 * np.clip((q - 47) / 6, 0, 1)
     return loft(uv(q, v, y), half, half)
 
 

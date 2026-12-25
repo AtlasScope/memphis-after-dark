@@ -1,14 +1,15 @@
 // A bar of steel as src/workers/bridges.decode.ts lays it out: three texels of whole numbers.
 uniform highp usampler2D tBars;
 const int BOX = 0, OPEN = 1, ROUND = 2, IBEAM = 3, BARS = 4, SCREEN = 5;
-const int PLAIN = 0, RIVETED = 1, LATTICE = 2, ZIGZAG = 3, OVALS = 4, BATTENS = 5, NONE = 6, WEB = 7, SLOT = 8, PICKETS = 9, MESH = 10, TIES = 11, GRATE = 12, RIBS = 13, LEDS = 14, EDGES = 15, DIAMONDS = 16, BOLTED = 17, POSTS = 18, WELDED = 19, BOLTS = 20, GRATING = 21, TIMBER = 22, STRIPS = 23;
+const int PLAIN = 0, RIVETED = 1, LATTICE = 2, ZIGZAG = 3, OVALS = 4, BATTENS = 5, NONE = 6, WEB = 7, SLOT = 8, PICKETS = 9, MESH = 10, TIES = 11, GRATE = 12, RIBS = 13, LEDS = 14, EDGES = 15, DIAMONDS = 16, BOLTED = 17, POSTS = 18, WELDED = 19, BOLTS = 20, GRATING = 21, TIMBER = 22, STRIPS = 23, GROOVE = 24;
 // What the light shows reach
-const int DARK = 0, ARCH = 1, NORTH = 2, INNER = 3, STRIP = 4, ROPE = 5;
+const int DARK = 0, ARCH = 1, NORTH = 2, INNER = 3, STRIP = 4, ROPE = 5, FENCE = 6;
 
 struct Bar {
   vec3 p0, p1;  // ends, world metres
   vec3 a, n, b; // unit vectors: along the bar, across its width, across its depth (never pointing down)
   float len, w, d, period, seed;
+  float open;   // how much of the sky reaches it
   int shape, group, paint, channel;
   bool below;   // a closed deck lies on it
   ivec3 pat;    // on the faces across n, on the upper side, on the lower side
@@ -39,7 +40,8 @@ Bar barOf(uint id) {
   r.below = (C.x & 8u) != 0u;
   r.group = int((C.x >> 4) & 7u);
   r.paint = int((C.x >> 8) & 255u);
-  r.channel = int((C.x >> 20) & 15u);
+  r.open = float((C.x >> 16) & 31u) / 31.0;
+  r.channel = int((C.x >> 21) & 7u);
   r.seed = float(C.x >> 24) / 251.0;
   r.pat = ivec3(int(C.y & 255u), int((C.y >> 8) & 255u), int((C.y >> 16) & 255u));
   r.period = float(C.y >> 24) * 0.02;
@@ -54,10 +56,11 @@ float meanCover(int pat, float h, float period) {
   float edge = min(0.09, 0.3 * h) / h;
   if (pat == LATTICE) return mix(0.24, 1.0, edge);
   if (pat == ZIGZAG) return mix(0.16, 1.0, edge);
-  if (pat == OVALS) return 1.0 - 0.46 * min(0.42 * h, 0.2) / h;
+  if (pat == OVALS) { vec2 o = oval(h, period); return 1.0 - (4.0 * o.x - 0.86 * o.y) * o.y / (2.0 * h * period); }
   if (pat == BATTENS) return 0.42;
   if (pat == NONE) return 0.0;
   if (pat == SLOT) return 1.0 - 0.13 / (2.0 * h);
+  if (pat == GROOVE) return 1.0 - 0.33 / (2.0 * h);
   if (pat == STRIPS) return 1.0 - 0.38 / (2.0 * h);
   if (pat == PICKETS) return 0.24;
   if (pat == MESH) return 0.22;

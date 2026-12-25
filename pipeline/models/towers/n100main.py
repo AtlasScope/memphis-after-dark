@@ -4,18 +4,20 @@ Storeys and courses were read off the west wall in a photograph of 23 February 2
 """
 import numpy as np
 
-from arch import equipment, up
+from arch import equipment
 from mesh_format import CONCRETE, CORRUGATED, GLASS, MATTE, METAL, OFFICE, PAINT, PARKING, SHOP, STONE
 
 from .parts import Site, bays, beacon, deck, middles, parapet
 
-WALL, FIN, SLAT, NICHE = (212, 210, 203), (226, 224, 217), (218, 213, 201), (150, 145, 133)
-NAVY, GRANITE, GOLD = (38, 48, 86), (38, 37, 36), (150, 120, 70)
+WALL, FIN, SLAT, NICHE = (217, 214, 205), (230, 228, 221), (210, 201, 182), (179, 170, 154)
+NAVY, GRANITE, GOLD = (38, 48, 86), (42, 37, 32), (176, 148, 86)
 TOP = 117.8
 TOWER = (-16.3, -9.75, 38.5, 16.45)
 STOREY = 3.365
 OPEN = 1.5       # width of the window columns
-PANEL, OUT = 0.30, 0.56  # how far the pier panels and their fins stand out from the glass
+PANEL, OUT, LIP = 0.30, 0.56, 0.50  # how far the pier panels, their fins and the lips between them stand out from the glass
+DECKS = (18.2, 15.45, 12.65, 9.9, 6.95)  # parking decks, from the edges in photographs and the lidar's roof
+FOOT, EDGE = 5.6, 19.3  # lower and upper edge of the ribbed wall
 
 
 def tower(b, fine, s):
@@ -44,27 +46,23 @@ def tower(b, fine, s):
             w.boxes(b, [(a, c, 16.5, TOP, 0, PANEL)], skip="BLR", color=WALL, mat=CONCRETE)
         fins = np.concatenate([e[1:] - half, e[:-1] + half])
         w.boxes(b, [(x - 0.08, x + 0.08, 16.5, TOP + 0.62, 0, OUT) for x in fins], color=FIN, mat=PAINT)
-        # Courses: two of glass with a rail, two of panels that jut out at their foot and give the wall its saw-tooth edge.
+        # Every storey has two sloping panels and two rows of glass, and under each of the four a lip as deep as the fins.
         mid = middles(e)
-        rows = [low + k * STOREY for k in range(25)]
-        a, z = [q.ravel() for q in np.meshgrid(mid - OPEN / 2, rows, indexing="ij")]
-        wedge = [(0.0, 0.0), (0.24, 0.0), (0.24, 0.07), (0.05, 0.80)]
-        rail = [(0.0, 0.0), (0.2, 0.0), (0.2, 0.09), (0.0, 0.12)]
-        for off in (0.0, 0.84):
-            w.moulds(fine, a, a + OPEN, z + off, wedge, ends=False, color=SLAT)
-        w.moulds(fine, a, a + OPEN, z + 1.66, rail, ends=False, color=FIN)
-        w.moulds(fine, a, a + OPEN, z + 2.48, rail, ends=False, color=FIN)
         a = mid - OPEN / 2
-        for z in (108.5, 109.4, 112.25, 113.15):
-            w.moulds(fine, a, a + OPEN, z, wedge, ends=False, color=SLAT)
-        w.moulds(fine, a, a + OPEN, 104.34, wedge, ends=False, color=SLAT)
-        for z in (105.22, 106.2, 110.35, 111.25, 114.1, 114.98):
-            w.moulds(fine, a, a + OPEN, z, rail, ends=False, color=FIN)
-        if side == "S":  # two columns beside the lifts are blind in the lower half
+        rows = [low + k * STOREY for k in range(25)]
+        s0, z = [q.ravel() for q in np.meshgrid(a, rows, indexing="ij")]
+        panel = [(LIP, 0.0), (LIP, 0.07), (0.08, 0.80)]
+        rail = [(LIP, 0.0), (LIP, 0.07), (0.0, 0.10)]
+        lips = [(s0, z + q, panel) for q in (0.0, 0.84)] + [(s0, z + q, rail) for q in (1.66, 2.48)]
+        lips += [(a, q, panel) for q in (104.34, 108.5, 109.4, 112.25, 113.15)] + [(a, q, rail) for q in (105.22, 106.2, 110.35, 111.25, 114.1, 114.98)]
+        if side == "S":  # two columns beside the lifts are blind in the lower half; the pier between them has vents
             for k in (7, 10):
-                w.wall(b, mid[k] - OPEN / 2, mid[k] + OPEN / 2, low, low + 13 * STOREY, d=0.03, color=SLAT, ao=0.7)
-                for off in (1.68, 2.52):
-                    w.moulds(fine, np.full(13, mid[k] - OPEN / 2), np.full(13, mid[k] + OPEN / 2), np.array(rows[:13]) + off, wedge, ends=False, color=SLAT)
+                w.wall(b, a[k], a[k] + OPEN, low, low + 13 * STOREY, d=0.03, color=SLAT, ao=0.7)
+                lips += [(np.full(13, a[k]), np.array(rows[:13]) + q, panel) for q in (1.66, 2.48)]
+            w.boxes(fine, [(e[9] + q - 0.11, e[9] + q + 0.11, h + 2.62, h + 2.84, PANEL, PANEL + 0.01) for q in (-0.47, 0.47) for h in rows], skip="BLRT", color=(30, 29, 28))
+        for q, h, shape in lips:
+            w.moulds(fine, q, q + OPEN, h, shape, ends=False, color=SLAT if shape is panel else FIN)
+            w.moulds(fine, q, q + OPEN, h, [(0.0, 0.0), (LIP, 0.0)], ends=False, color=SLAT, ao=0.45)
     ring = [(-16.6, -10.05), (38.8, -10.05), (38.8, 16.75), (-16.6, 16.75)]
     deck(b, s, ring, 116.9, color=(176, 173, 164))
     parapet(b, s, ring, 116.9, TOP - 116.9, thick=0.45, color=WALL, coping=FIN)
@@ -87,13 +85,13 @@ def roof(b, fine, s):
         fine.beam(ray(a, r - 1.3, 120.0), ray(a, r - 0.5, 123.4), 0.07, 0.1, up=(np.cos(a), 0, np.sin(a)), **white)
     fine.tube([ray(a, r - 0.78, 122.2) for a in np.linspace(0, 2 * np.pi, 49)], 0.05, sides=4, caps=False, **white)
     steel = dict(color=NAVY, mat=CORRUGATED)
-    for q, z0, z1, word, cap in ((4.8, 126.4, 129.9, "CREW", 2.1), (3.9, 130.3, 135.1, "109", 3.1)):
+    for q, z0, z1, word, cap, gap, down in ((4.8, 126.4, 129.9, "CREW", 1.85, 0.07, 0.3), (3.9, 130.3, 135.1, "109", 2.75, 0.0, 0.0)):
         ring = [(u - q, v - q), (u + q, v - q), (u + q, v + q), (u - q, v + q)]
         for side, w in s.faces(u - q, v - q, u + q, v + q).items():
             w.wall(b, 0, w.length, z0, z1, **steel)
             w.boxes(b, [(-0.1, w.length + 0.1, z1 - 0.22, z1 + 0.05, 0, 0.1)], color=(70, 78, 102), mat=PAINT)
             if side == "W":  # as photographed in February 2026; the lower word is hard to read
-                w.text(b, word, q, (z0 + z1) / 2 - cap / 2, cap, d=0.03, font="archivo-black", spacing=-0.01, depth=0.02, color=(222, 224, 226), mat=PAINT)
+                w.text(b, word, q, (z0 + z1) / 2 - cap / 2 - down, cap, d=0.03, font="archivo-black", spacing=gap, depth=0.02, color=(222, 224, 226), mat=PAINT)
             else:  # elsewhere the paint has come off in patches and shows grey steel
                 rng = np.random.default_rng(int(q * 10) + ord(side))
                 n = 12
@@ -108,88 +106,134 @@ def roof(b, fine, s):
     s.box(b, 19.1, 0.1, 33.5, 10.3, 123.5, 123.9, color=(212, 209, 200))
     s.box(b, -10.0, -4.0, -4.2, 10.0, 116.9, 119.0, color=(170, 167, 158), mat=CONCRETE)
     equipment(fine, s.rect(22, -9, 38, -1), s.y(116.9), seed=5, density=2.2, big=False)
-    # Red lamps at three corners and on the screens: the only light on the building.
-    for p in ((-16.1, 16.2), (-16.1, -9.5), (38.3, -9.5)):
-        beacon(b, s.at(*p, 0), s.y(118.0))
-    beacon(b, s.at(u - 3.7, v - 3.7, 0), s.y(135.1))
-    beacon(b, s.at(u + 3.7, v + 3.7, 0), s.y(135.1))
+    # Red lamps at the corners of the roof, the only light on the building; the screens above stay black (dusk photograph of 2022).
+    for p in ((-16.1, 16.2), (-16.1, -9.5), (38.3, -9.5), (38.3, 16.2)):
+        beacon(b, s, *p, 118.0)
 
 
-def slotted(b, fine, w, n, seed, z0=4.6, z1=18.2):
-    """The white base: tall ribbed panels with dark slots, held between black granite piers that rise above them."""
-    e = bays(n, w.length)
-    w.wall(b, 0, w.length, z0, z1, color=(196, 193, 182), mat=CONCRETE)
-    w.boxes(b, [(x - 0.45, x + 0.45, -1.5, z1 + 1.3, 0, 1.0) for x in np.clip(e, 0.45, w.length - 0.45)], color=GRANITE, mat=STONE)
-    rng = np.random.default_rng(seed)
-    ribs, slots = [], []
-    for a, c in zip(e, e[1:]):
-        x = a + 0.6
-        while x < c - 0.7:
-            wide = rng.choice([0.42, 0.62, 0.8])
-            ribs.append((x, min(x + wide, c - 0.5), z0, z1, 0, rng.choice([0.22, 0.34])))
-            x += wide + 0.13
-            for tier in range(3):
-                lo = z0 + tier * (z1 - z0) / 3
-                if rng.random() < 0.62:
-                    h = rng.uniform(1.6, 4.2)
-                    q = lo + rng.uniform(0.1, (z1 - z0) / 3 - h - 0.05)
-                    slots.append((x - 0.12, x - 0.01, q, q + h, 0, 0.03))
-    w.boxes(b, ribs, skip="", color=(206, 203, 193), mat=CONCRETE)
-    w.boxes(fine, slots, skip="BLRT", color=(34, 33, 32))
-    glass = b.glazing(bay=1.45, storey=4.4, w=1.38, h=4.2, recess=0.05, mull=(0, 1.4), bar=0.05, frame=GOLD, glass=(26, 28, 30), blinds=0.0, level=0.0, use=SHOP, seed=0.7)
-    w.wall(b, 0, w.length, -1.5, 0.2, d=-1.2, color=(70, 68, 66), mat=STONE)
-    w.wall(b, 0, w.length, 0.2, z0, d=-1.2, part=glass, rows=1, color=(90, 80, 60))
-    w.boxes(b, [(0, w.length, z0 - 0.02, z0, -1.2, 0.3)], skip="FLRT", color=(120, 118, 112), ao=0.4)
+def slotted(b, fine, w, piers, first, last, clad=0.0):
+    """The white base: rough panels between thin smooth fins, open slots in the strips between them, black granite piers in front.
+
+    Panels every 0.81 m and slots 2 m high every 2.85 m, measured in a photograph from Second Street and Adams Avenue,
+    25 July 2023. `piers` are the middles of the piers, from lidar returns on their tops; `first` and `last` the ends of the
+    white wall. Up to `clad` metres from the left end the ground floor is closed with panels, beyond it is glass.
+    """
+    half, side, gap, fin = 0.3, 0.17, 0.25, 0.07
+    white = dict(color=FIN, mat=CONCRETE)
+    w.wall(b, first, last, FOOT, EDGE, d=0.15, ao=0.75, **white)
+    w.boxes(b, [(first, last, DECKS[0] - 0.05, EDGE, -0.15, 0.15)], skip="BFLR", back=True, ao=0.8, **white)
+    w.boxes(b, [(x - half, x + half, -2.2, EDGE + 0.65, 0.16, 0.51) for x in piers], back=True, color=GRANITE, mat=STONE)
+    w.boxes(fine, [(x - half, x + half, EDGE + 0.53, EDGE + 0.65, -0.15, 0.16) for x in piers], skip="F", color=GRANITE, mat=STONE)
+    joints = np.arange(-0.2, EDGE, 1.21)
+    w.boxes(fine, [(x - half - 0.004, x + half + 0.004, z - 0.012, z + 0.012, 0.2, 0.514) for x in piers for z in joints], skip="BT", color=(66, 61, 55), mat=STONE)
+    panels, strips = [], []
+    ends = [first - side] + [q for x in sorted(piers) for q in (x - half, x + half)] + [last + side]
+    for a, c in zip(ends[::2], ends[1::2]):
+        if c - a < 1:
+            continue
+        n = max(1, round((c - a - 2 * side + gap) / 0.83))
+        pitch = (c - a - 2 * side + gap) / n
+        panels += [(a + side + k * pitch, a + side + (k + 1) * pitch - gap) for k in range(n)]
+        strips += [a + side + k * pitch - gap / 2 for k in range(1, n)]
+        strips += [q for q, corner in ((a + side / 2, a < first), (c - side / 2, c > last)) if not corner]
+    w.boxes(b, [(p + fin, q - fin, FOOT, EDGE, 0.15, 0.23) for p, q in panels], skip="", color=(207, 205, 195), mat=CONCRETE)
+    w.boxes(fine, [(p, p + fin, FOOT - 0.01, EDGE + 0.01, 0.15, 0.27) for pq in panels for p in (pq[0], pq[1] - fin)], skip="", **white)
+    tops = 17.66 + 2.85 * np.arange(1, -5, -1)
+    w.boxes(fine, [(x - 0.055, x + 0.055, max(z - 2.0, FOOT), min(z, EDGE - 0.12), 0.15, 0.153) for x in strips for z in tops], skip="BLRT", color=(22, 21, 21))
+    w.boxes(fine, [(first, last, z - 0.01, z + 0.01, 0.15, 0.234) for z in (15.15, 12.37, 9.55)], skip="BLRT", color=(150, 147, 138))
+    glass = b.glazing(bay=1.3, storey=FOOT + 0.2, w=1.24, h=FOOT + 0.2, recess=0.04, mull=(0, 5.29), bar=0.05, frame=GOLD, glass=(26, 28, 30), blinds=0.0, level=0.0, use=SHOP, seed=0.7)
+    w.wall(b, clad, w.length, -2.2, -0.2, d=-0.9, color=(70, 68, 66), mat=STONE)
+    w.wall(b, clad, w.length, -0.2, FOOT, d=-0.9, part=glass, rows=1, color=(96, 84, 58))
+    w.boxes(fine, [(clad, w.length, z, z + 0.05, -0.9, -0.84) for z in (1.35, 2.75)], color=GOLD, mat=METAL)
+    w.boxes(b, [(max(clad, first), last, FOOT - 0.02, FOOT, -0.9, 0.26)], skip="FLRT", color=(120, 118, 112), ao=0.4)
+    if clad:  # where the garage lies behind, two rows of panels with a gap that was painted navy by 2023
+        w.wall(b, 0, clad, -2.2, FOOT, color=(58, 56, 54))
+        w.boxes(b, [(0.3, clad, 3.14, 3.86, 0, 0.05)], skip="", color=(30, 38, 82), mat=PAINT)
+        for a, c in zip(ends[1::2], ends[2::2]):
+            if c <= clad + 1:
+                w.boxes(b, [(max(a, 0.3) + 0.1, c - 0.1, z0, z1, 0, 0.1) for z0, z1 in ((3.86, 5.47), (1.9, 3.14))], skip="", color=(212, 209, 200), mat=CONCRETE)
+        w.boxes(b, [(clad - 0.1, clad, -2.2, FOOT, -0.9, 0.0)], skip="FTB", color=(58, 56, 54))
+
+
+def wires(fine, w, s0, s1, decks, d):
+    """Sagging cables that keep the cars on the decks."""
+    for z in decks:
+        for k in range(6):
+            fine.beam(w.pts(s0, z + 0.16 + 0.18 * k, d), w.pts(s1, z + 0.16 + 0.18 * k, d), 0.03, 0.03, color=(176, 176, 172), mat=METAL)
 
 
 def garage(b, fine, s):
-    """The south side was never dressed: open white parking decks, sloping at the corner of Second Street."""
-    deckc = dict(color=(206, 203, 195), mat=CONCRETE)
+    """The south side was never dressed: open parking decks on white posts, with whatever was hung in front of them since.
+
+    Read off a photograph from Second Street and Jefferson Avenue, 25 July 2023, whose camera was solved to 3 pixels.
+    """
+    white, rough = dict(color=(222, 220, 214), mat=CONCRETE), dict(color=(166, 158, 142), mat=CONCRETE)
     w = s.face((-46.5, -22.6), (26.0, -22.6))
-    dark = b.glazing(bay=6.0, storey=4.2, w=5.4, h=2.3, lift=0.35, recess=0.6, bar=0.01, frame=(120, 118, 112), deck=True, level=0.0, use=PARKING, seed=0.5)
-    w.wall(b, 0, w.length, -1.5, 1.0, **deckc)
-    w.wall(b, 0, w.length, 1.0, 17.8, part=dark, cols=12, rows=4, **deckc)
-    w.boxes(b, [(x - 0.3, x + 0.3, -1.5, 18.4, 0, 0.35) for x in bays(12, w.length)], **deckc)
-    w.boxes(b, [(0, w.length, z, z + 0.75, 0, 0.18) for z in (4.9, 9.1, 13.3, 17.5)], skip="", **deckc)
-    w.boxes(b, [(0, 27.0, 7.2, 11.6, 0.2, 0.55)], skip="", color=(196, 196, 194), mat=CORRUGATED)
-    w.boxes(b, [(48.0, 64.0, 13.0, 19.6, 0.0, 0.5)], skip="", color=(214, 213, 208), mat=PAINT)
-    # The ramp block at the corner: decks that climb, wires for rails, a white roof on tall posts.
+    at = lambda u: u + 46.5
+    end = w.length
+    posts = [q for q in 25.6 - 5.92 * np.arange(13) if q > -46.3]
+    w.wall(b, 0, end, -1.5, DECKS[0], d=-6.0, color=(46, 44, 41), ao=0.5)
+    w.boxes(b, [(0, end, z - 0.28, z - 0.02, -6.0, -0.25) for z in DECKS], skip="FLR", color=(118, 109, 96), mat=CONCRETE, ao=0.5)
+    w.boxes(b, [(0, end, z - 0.3, z, -0.25, 0.0) for z in DECKS], skip="LR", **white)
+    w.boxes(b, [(at(q) - 0.17, at(q) + 0.17, -1.5, EDGE + 0.5, -0.4, 0.06) for q in posts], skip="B", **white)
+    w.boxes(b, [(at(q) - 0.2, at(q) + 0.2, -1.5, DECKS[0] - 0.3, -5.2, -4.8) for q in posts], skip="BT", color=(150, 147, 140), mat=CONCRETE, ao=0.6)
+    wires(fine, w, 0, end, DECKS, -0.12)
+    # A white box over two decks, a storey with louvers under a stained beam, a corrugated band, a blank wall.
+    w.boxes(b, [(at(13.8), at(26.1), 15.3, 18.3, -4, 0.25), (at(13.8), at(26.1), DECKS[2] - 0.05, 15.28, -4, 0.25)], skip="", color=(222, 222, 220), mat=PAINT)
+    w.boxes(b, [(at(1.8), at(20.2), DECKS[0], 19.45, -0.35, 0.2)], skip="", back=True, color=(207, 204, 196), mat=CONCRETE)
+    w.boxes(b, [(at(p), at(q), DECKS[1] + 0.1, DECKS[0] - 0.3, -1.6, -1.4) for p, q in ((5.2, 7.8), (9.5, 12.5), (14.5, 16.0), (17.0, 19.8))], color=(134, 127, 108), mat=CORRUGATED)
+    w.boxes(b, [(at(-15.3), at(12.2), 6.2, 10.2, 0.0, 0.35)], skip="", color=(212, 212, 209), mat=CORRUGATED)
+    w.boxes(b, [(at(-9.8), at(-3.5), DECKS[3], DECKS[2] - 0.3, -0.6, -0.1)], color=(216, 216, 213), mat=PAINT)
+    # Ground floor: rough panels, a navy wall under an open strip, bent pipes that once held an awning.
+    w.boxes(b, [(0, at(-2.0), -1.5, 5.9, -1.6, -1.4), (at(16.4), end, 3.85, 5.5, -0.6, -0.5)], **rough)
+    w.boxes(b, [(at(16.4), end, -1.5, 3.85, -0.6, -0.45)], **white)
+    w.boxes(b, [(at(-2.0), at(16.4), -1.5, 5.0, -1.2, -0.9)], color=(27, 34, 84), mat=PAINT)
+    for q in np.arange(-1.2, 12.5, 1.55):
+        fine.tube([w.pts(at(q), 4.6, -0.85), w.pts(at(q) + 0.15, 5.75, -0.2), w.pts(at(q) + 0.85, 5.8, -0.2)], 0.04, sides=5, color=(60, 58, 56), mat=METAL)
+    # The end wall of these decks, seen from Second Street past the ramp.
+    k = s.face((26.0, -22.6), (26.0, -20.2))
+    k.boxes(b, [(0, k.length, z - 0.3, z, -0.25, 0.0) for z in DECKS], skip="LR", **white)
+    wires(fine, k, 0, k.length, DECKS, -0.12)
+
+    # The ramp block at the corner: level edges between tall posts, the climbing ramp behind them, a rounded roof on thin legs.
     e = s.face((26.0, -20.2), (50.4, -20.2))
-    n = 4
-    x = bays(n, e.length)
-    e.wall(b, 0, e.length, -3.0, 18.0, d=-3.0, color=(46, 45, 44), ao=0.5)
-    for k in range(5):
-        z = 0.6 + k * 4.05
-        tilt = 1.5
-        for i in range(n):
-            h0, h1 = z + tilt * i / n, z + tilt * (i + 1) / n
-            p = [e.pts(x[i], h0, 0), e.pts(x[i + 1], h1, 0), e.pts(x[i + 1], h1 + 1.15, 0), e.pts(x[i], h0 + 1.15, 0)]
-            b.flat(p, [(0, 1, 2, 3)], **deckc)
-            q = [e.pts(x[i], h0 + 1.15, 0), e.pts(x[i + 1], h1 + 1.15, 0), e.pts(x[i + 1], h1 + 1.15, -3.0), e.pts(x[i], h0 + 1.15, -3.0)]
-            b.flat(q, [(0, 1, 2, 3)], color=(150, 147, 140), ao=0.5)
-            for r in range(5):
-                fine.beam(e.pts(x[i], h0 + 1.4 + r * 0.24, 0.02), e.pts(x[i + 1], h1 + 1.4 + r * 0.24, 0.02), 0.035, 0.035, color=(150, 150, 148), mat=METAL)
-    e.boxes(b, [(q - 0.28, q + 0.28, -3.0, 20.8, 0, 0.4) for q in np.clip(x, 0.28, e.length - 0.28)], **deckc)
-    b.prism(s.polygon((31.5, -21.4), (51.6, -21.4), (51.6, -1.6), (40.5, -1.6), (40.5, -9.4), (31.5, -9.4)), s.y(20.4), s.y(20.8), bottom=True, color=(222, 220, 213), mat=PAINT)
+    e.wall(b, 0, e.length, -2.2, DECKS[0], d=-7.0, color=(46, 45, 44), ao=0.5)
+    s.face((26.0, -16.7), (26.0, -13.1)).wall(b, 0, 3.6, -2.2, DECKS[0], color=(46, 45, 44), ao=0.5)
+    e.boxes(b, [(0, e.length, z - 0.6, z - 0.02, -7.0, -0.3) for z in DECKS], skip="FLR", color=(112, 104, 92), mat=CONCRETE, ao=0.5)
+    e.boxes(b, [(0, e.length, z - 0.62, z, -0.3, 0.0) for z in DECKS], skip="LR", **white)
+    x = np.arange(4) * 6.15 + 0.2
+    e.boxes(b, [(q - 0.31, q + 0.31, -2.2, 19.84, -0.35, 0.3) for q in x], **white)
+    e.boxes(fine, [(q - 0.06, q + 0.06, 19.84, 20.5, -0.1, 0.02) for q in x[1:]], color=(206, 206, 202), mat=PAINT)
+    wires(fine, e, 0, e.length, DECKS, -0.1)
+    slope = lambda s0, z0, s1, z1, h, d, **kw: b.flat([e.pts(s0, z0, d), e.pts(s1, z1, d), e.pts(s1, z1 + h, d), e.pts(s0, z0 + h, d)], [(0, 1, 2, 3)], **kw)
+    for z in DECKS[1:]:
+        slope(0.5, z - 0.2, 12.2, z + 0.75, 1.05, -1.6, **rough)
+        slope(12.8, z + 0.95, 18.2, z + 1.15, 0.85, -2.4, **rough)
+    slope(12.8, DECKS[0] + 0.55, 23.0, DECKS[0] + 0.05, 0.75, -1.6, **rough)
+    for z0, z1, h in ((3.8, 4.8, 1.65), (0.9, 2.4, 1.45)):
+        slope(0.5, z0, 12.2, z1, h, 0.0, color=(204, 200, 189), mat=CONCRETE)
+    e.boxes(b, [(12.5, e.length, 3.86, 5.45, -0.3, 0.02), (12.5, e.length, 1.6, 3.14, -0.3, 0.02), (18.6, e.length, -2.2, 1.6, -0.3, 0.0)], skip="", color=(206, 202, 191), mat=CONCRETE)
+    e.boxes(b, [(12.5, e.length, 3.14, 3.86, -0.3, 0.0)], color=(30, 38, 82), mat=PAINT)
+    arc = [(35.4 + 16.57 * np.cos(t), -5.8 + 16.57 * np.sin(t)) for t in np.radians(np.linspace(-61, 1, 13))]
+    b.prism(s.polygon((33.0, -11.4), (33.0, -20.9), (41.5, -20.9), *arc, (51.9, -2.8), (42.6, -2.8), (42.6, -5.5), (42.2, -7.6), (41.2, -9.3), (39.5, -10.5), (36.8, -11.2)), s.y(20.5), s.y(20.8), bottom=True, color=(226, 225, 220), mat=PAINT)
 
 
 def base(b, fine, s):
     s.start(b, fine)
-    slotted(b, fine, s.face((50.4, 22.0), (-46.5, 22.0)), 16, 11)
-    slotted(b, fine, s.face((50.4, -20.2), (50.4, 22.0)), 7, 12)
-    slotted(b, fine, s.face((-46.5, 22.0), (-46.5, -22.6)), 7, 13)
+    # Both northern corners are white. Piers: every 6.12 m on Adams Avenue, 5.67 m on Second Street, 5.8 m on Main Street.
+    slotted(b, fine, s.face((50.4, 22.0), (-46.5, 22.0)), 2.4 + 6.12 * np.arange(16), -0.26, 97.16)
+    slotted(b, fine, s.face((50.4, -20.2), (50.4, 22.0)), 39.64 - 5.67 * np.arange(8), 0.0, 42.46, clad=28.3)
+    main = s.face((-46.5, 22.0), (-46.5, -22.6))
+    slotted(b, fine, main, 2.4 + 5.8 * np.arange(8), -0.26, 44.6)
     garage(b, fine, s)
-    plan = [(-46.5, -22.6), (26.0, -22.6), (26.0, -20.2), (50.4, -20.2), (50.4, 22.0), (-46.5, 22.0)]
-    deck(b, s, plan, 18.15, color=(150, 147, 139))
-    parapet(b, s, plan, 18.15, 0.4, thick=0.3, color=(190, 187, 178))
-    s.box(b, -35.0, 2.0, -17.0, 10.0, 18.1, 19.5, color=(176, 173, 165), mat=CONCRETE)
-    s.box(b, 1.0, -22.4, 20.0, -13.4, 18.1, 18.75, color=(160, 157, 150), mat=CONCRETE)
-    equipment(fine, s.rect(-45, -20, -19, 0), s.y(18.15), seed=9, density=1.6)
+    deck(b, s, [(-46.5, -22.6), (26.0, -22.6), (26.0, -20.2), (50.4, -20.2), (50.4, 22.0), (-46.5, 22.0)], 18.15, color=(150, 147, 139))
+    s.box(b, -35.0, 2.0, -17.0, 9.0, 18.1, 19.5, color=(176, 173, 165), mat=CONCRETE)
+    s.box(b, 4.5, -22.3, 20.0, -14.0, 18.1, 18.55, color=(160, 157, 150), mat=CONCRETE)
+    s.box(b, -33.0, -7.6, -28.5, -3.6, 18.1, 20.7, color=(168, 166, 160), mat=PAINT)
     equipment(fine, s.rect(-45, 11, -19, 21), s.y(18.15), seed=10, density=1.6, big=False)
-    # A small canopy over the door on Adams Avenue.
-    s.box(b, 2.0, 22.0, 14.0, 25.2, 4.6, 5.0, skip=(), color=(214, 212, 205), mat=PAINT)
-    for u in (2.4, 13.6):
-        s.box(b, u - 0.15, 24.7, u + 0.15, 25.0, -1.0, 4.6, color=GRANITE)
+    # The canopy over the entrance on Main Street.
+    main.boxes(b, [(16.2, 29.4, 4.8, 5.25, 0.27, 4.4)], skip="", back=False, color=(214, 212, 205), mat=PAINT)
+    main.boxes(b, [(16.2, 29.4, 4.78, 4.8, 0.27, 4.4)], skip="FLRT", color=(150, 147, 140), ao=0.6)
 
 
 def build(b, fine, origin):
@@ -198,6 +242,6 @@ def build(b, fine, origin):
     roof(b, fine, s)
     base(b, fine, s)
     detail = "1965, Robert Lee Hall. The tallest building in Memphis, 430 feet to its roof. Empty since 2014; the Downtown Memphis Commission bought it in 2021 and its renovation has not begun."
-    places = [s.place("100 North Main", detail, [(-46.5, -22.6), (50.4, -22.6), (50.4, 22.0), (-46.5, 22.0)], 18.0, key="n100main_base"),
+    places = [s.place("100 North Main", detail, [(-46.5, -22.6), (50.4, -22.6), (50.4, 22.0), (-46.5, 22.0)], 19.3, key="n100main_base"),
               s.place("100 North Main", detail, [(-16.6, -10.1), (38.8, -10.1), (38.8, 16.8), (-16.6, 16.8)], 135.0)]
     return places, [s.world.ring((-46.5, -22.6), (50.4, -22.6), (50.4, 22.0), (-46.5, 22.0))]

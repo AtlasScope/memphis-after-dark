@@ -12,12 +12,16 @@ const GROUPS = [30.5, 43, 53.1, 70, 97.6] as const
 export const STRINGS_GROUP = GROUPS.length
 /** The slowest orbit of the packed file, turns a day, and the steps its numbers come in. */
 export const SLOWEST = 14.96
-export const RATE_STEP = 2e-5
-export const CHANGE_STEP = 2e-6
-export const SHAPE_STEP = 2e-5
+export const RATE_STEP = 2.1e-5
+/** The changes of the rate are kept as their roots: those of a falling satellite are a thousand times those of most others. */
+export const CHANGE_STEP = 5e-10
+export const BEND_STEP = 2e-10
+export const SHAPE_STEP = 3e-5
 export const TINT_STEP = 1e-3
 export const FLOOR = 6450
 export const RADIUS_STEP = 0.01
+/** Height at which a satellite has come down, km. */
+export const FALLEN = 120
 
 // --- How many were up ------------------------------------------------------------------------------------------------
 
@@ -54,15 +58,16 @@ export const liftAt = (ms: number): number => 75 * (1 - Math.max(0, Math.min(1, 
 export interface Launch {
   /** International designation, for example 2021-038. */
   tag: string
-  /** Its day in universal time, 2021-05-04. */
+  /** Its day in Memphis, 2021-05-04. */
   date: string
   mission: string
 }
 
 /** How the snapshot is read at a moment. */
 export interface Era {
-  /** Days from the epoch, always within the days the snapshot holds for. */
+  /** Days from the epoch, always within the days the snapshot holds for, and how often it was read again since. */
   days: number
+  turns: number
   /** True while these are the real satellites, false when they only stand for what was typical. */
   actual: boolean
   /** Satellites in orbit. */
@@ -96,10 +101,13 @@ export class Fleet {
   readonly tint: Float32Array
   readonly radius: Float32Array
   /** The numbers as they came, for the graphics card. */
-  readonly raw: { node: Uint16Array; angle: Uint16Array; rate: Uint16Array; change: Int16Array; tilt: Uint16Array; ex: Int8Array; ey: Int8Array }
+  readonly raw: { node: Uint16Array; angle: Uint16Array; rate: Uint16Array; change: Int16Array; bend: Int16Array; tilt: Uint16Array; ex: Int8Array; ey: Int8Array }
   private launch: Uint16Array
   private node: Float64Array
   private rate: Float64Array
+  /** How the rate changes, turns a day per day, and how that changes. */
+  private change: Float64Array
+  private bend: Float64Array
   private nodeRate: Float64Array
   private slope: Float32Array
   /** Directions of the nodes, worked out again only when the planes have turned noticeably. */
@@ -121,12 +129,13 @@ export class Fleet {
       angle: new Uint16Array(buffer, at + 2 * n, n),
       rate: new Uint16Array(buffer, at + 4 * n, n),
       change: new Int16Array(buffer, at + 6 * n, n),
-      tilt: new Uint16Array(buffer, at + 8 * n, n),
-      ex: new Int8Array(buffer, at + 12 * n, n),
-      ey: new Int8Array(buffer, at + 13 * n, n),
+      bend: new Int16Array(buffer, at + 8 * n, n),
+      tilt: new Uint16Array(buffer, at + 10 * n, n),
+      ex: new Int8Array(buffer, at + 14 * n, n),
+      ey: new Int8Array(buffer, at + 15 * n, n),
     })
-    this.number = new Uint16Array(buffer, at + 10 * n, n)
-    this.kind = new Uint8Array(buffer, at + 14 * n, n)
+    this.number = new Uint16Array(buffer, at + 12 * n, n)
+    this.kind = new Uint8Array(buffer, at + 16 * n, n)
     this.shell = new Uint8Array(n)
     this.launch = new Uint16Array(n)
     this.seat = new Float32Array(n)
@@ -136,6 +145,8 @@ export class Fleet {
     this.planes = new Float32Array(n * 2)
     this.node = new Float64Array(n)
     this.rate = new Float64Array(n)
+    this.change = Float64Array.from(raw.change, (x) => x * Math.abs(x) * CHANGE_STEP)
+    this.bend = Float64Array.from(raw.bend, (x) => x * Math.abs(x) * BEND_STEP)
     this.nodeRate = new Float64Array(n)
     const drift = GROUPS.map(() => 0)
     const queue: number[][] = GROUPS.map(() => [])
@@ -185,6 +196,7 @@ export class Fleet {
         turns,
         era: {
           days: 0,
+          turns,
           actual,
           total: actual ? this.count : up.total,
           share: up.shells.map((s, k) => (actual ? 1 : Math.min(1, s / Math.max(1, this.have[k]!)))),
@@ -213,13 +225,20 @@ export class Fleet {
 
   placeOf(i: number, era: Era, out: Vec = [0, 0, 0]): Vec {
     const { raw } = this
-    const t = era.days
-    const change = CHANGE_STEP * raw.change[i]!
-    const u = (raw.angle[i]! * TAU) / 65536 + TAU * (((this.rate[i]! * t) % 1) + 0.5 * change * t * t)
-    const q = this.node[i]! + this.nodeRate[i]! * t + era.turned[this.shell[i]!]!
-    // A satellite that sinks goes round faster; one at work was higher before 2026.
-    const a = this.radius[i]! * (1 - ((2 / 3) * change * t) / this.rate[i]!)
-    return locate(u, q, (raw.tilt[i]! / 500) * RAD, this.radius[i]! > EARTH + 430 ? a + era.lift : a, SHAPE_STEP * raw.ex[i]!, SHAPE_STEP * raw.ey[i]!, out)
+    const q = this.node[i]! + this.nodeRate[i]! * era.days + era.turned[this.shell[i]!]!
+    // One at work was higher before 2026.
+    const a = this.distance(i, era.days) + (this.radius[i]! > EARTH + 430 ? era.lift : 0)
+    return locate(this.angle(i, era.days), q, (raw.tilt[i]! / 500) * RAD, a, SHAPE_STEP * raw.ex[i]!, SHAPE_STEP * raw.ey[i]!, out)
+  }
+
+  /** Angle travelled from the node after some days, radians. */
+  private angle(i: number, t: number): number {
+    return (this.raw.angle[i]! * TAU) / 65536 + TAU * (((this.rate[i]! * t) % 1) + t * t * (0.5 * this.change[i]! + (this.bend[i]! * t) / 6))
+  }
+
+  /** Mean distance from the centre of the Earth after some days, km: a satellite that sinks goes round faster. */
+  private distance(i: number, t: number): number {
+    return this.radius[i]! * (1 - ((2 / 3) * t * (this.change[i]! + 0.5 * this.bend[i]! * t)) / this.rate[i]!)
   }
 
   /**
@@ -229,7 +248,7 @@ export class Fleet {
   near(ms: number, reach: number, out: Uint16Array): number {
     const era = this.era(ms)
     if (!era.total) return 0
-    const { planes, slope, raw, rate, shell, seat } = this
+    const { planes, slope, shell, seat } = this
     const t = era.days
     this.aim(era)
     const up = turnAt(ms)[1]
@@ -237,12 +256,12 @@ export class Fleet {
     let n = 0
     for (let i = 0; i < this.count && n < out.length; i++) {
       if (seat[i]! >= era.share[shell[i]!]!) continue
-      const u = (raw.angle[i]! * TAU) / 65536 + TAU * (((rate[i]! * t) % 1) + 0.5 * CHANGE_STEP * raw.change[i]! * t * t)
+      const u = this.angle(i, t)
       const cq = planes[i * 2]!
       const sq = planes[i * 2 + 1]!
       const along = cq * up[0] + sq * up[1]
       const across = slope[i * 2]! * (cq * up[1] - sq * up[0]) + slope[i * 2 + 1]! * up[2]
-      if (Math.cos(u) * along + Math.sin(u) * across > least) out[n++] = i
+      if (Math.cos(u) * along + Math.sin(u) * across > least && this.distance(i, t) > EARTH + FALLEN) out[n++] = i
     }
     return n
   }
@@ -263,7 +282,7 @@ export class Fleet {
 // --- The strings of 6 May 2021 ---------------------------------------------------------------------------------------
 
 export interface StringOfLights {
-  /** International designation and day of the launch. */
+  /** International designation and day of the launch in Memphis. */
   launch: string
   launched: string
   count: number
@@ -296,6 +315,9 @@ export const STRINGS: readonly StringOfLights[] = data.strings.map((s) => ({
 /** The strings that can be up at a moment. */
 export const stringsAt = (ms: number): readonly StringOfLights[] => (ms > STRINGS[0]!.from && ms < STRINGS[0]!.until ? STRINGS : [])
 
+/** Both parts of the eccentricity in one number, for the graphics card. */
+const shape = (ex: number, ey: number): number => ex * 256 + ey + 128
+
 /** Attributes for the graphics card: every satellite, then room for the strings. */
 export class Sheet {
   readonly orbit: Uint16Array
@@ -314,7 +336,7 @@ export class Sheet {
     for (let i = 0; i < n; i++) {
       this.orbit.set([raw.node[i]!, raw.angle[i]!, raw.rate[i]!, raw.tilt[i]!], i * 4)
       this.seat.set([Math.floor(fleet.seat[i]! * 65536), Math.floor(fleet.lot(i) * 65536), Math.round((fleet.radius[i]! - FLOOR) / RADIUS_STEP), fleet.shell[i]! * 16 + fleet.kind[i]!], i * 4)
-      this.fine.set([raw.change[i]!, raw.ex[i]!, raw.ey[i]!, Math.round(fleet.tint[i]! / TINT_STEP)], i * 4)
+      this.fine.set([raw.change[i]!, raw.bend[i]!, shape(raw.ex[i]!, raw.ey[i]!), Math.round(fleet.tint[i]! / TINT_STEP)], i * 4)
     }
   }
 
@@ -329,7 +351,7 @@ export class Sheet {
         const turns = (SLOWEST + rate * RATE_STEP) * days
         this.orbit.set([wrap(o.node - nodeRateOf(o.rate, o.tilt) * days, 65536), wrap(o.angle - TAU * (turns % 1), 65536), rate, Math.round((o.tilt / RAD) * 500)], at)
         this.seat.set([0, 0, Math.round((radiusOf(o.rate, o.tilt) - FLOOR) / RADIUS_STEP), STRINGS_GROUP * 16 + STRING], at)
-        this.fine.set([0, 0, Math.round(o.ey / SHAPE_STEP), 0], at)
+        this.fine.set([0, 0, shape(0, Math.round(o.ey / SHAPE_STEP)), 0], at)
       }
   }
 }

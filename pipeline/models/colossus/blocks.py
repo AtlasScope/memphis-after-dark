@@ -1,7 +1,7 @@
 """Plainest versions of the machines that stand in hundreds, for views from more than a kilometre away, and lamp posts."""
 import numpy as np
 
-from .kit import BLACK, C, COIL, DARK, FANTOP, TINTED
+from .kit import BLACK, C, DARK, FANTOP, chiller_shell
 from mesh_format import CARPAINT, LAMP, PAINT, RUBBER, WITH_LAMPS
 
 
@@ -25,8 +25,7 @@ def cooler(s, y0, y1, side):
 
 
 def chiller(b, _):
-    crate(b, (-1.2, 1.2), (0.5, 4.0), (-7, 7), (120, 120, 112), mat=COIL, top=True, ao=0.8)
-    b.flat([(-1.2, 4.0, 7), (1.2, 4.0, 7), (1.2, 4.0, -7), (-1.2, 4.0, -7)], [(0, 1, 2, 3)], color=(196, 196, 190), mat=TINTED)
+    chiller_shell(b, 14.0, 2.4, 0.4, 3.98)
 
 
 def car(length, width, height):

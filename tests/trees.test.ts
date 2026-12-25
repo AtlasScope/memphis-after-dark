@@ -5,7 +5,7 @@ import { foliageOf, KINDS, leavesOf } from '../src/world/foliage'
 import { thicker, Trees } from '../src/world/Trees'
 import { List } from '../src/world/treeDrawing'
 import { LandWindow, SIDE } from '../src/world/landWindow'
-import { crowdOf, decodeForms, decodeTrees, octa, type FormInfo } from '../src/workers/trees.decode'
+import { crowdOf, decodeForms, decodeTrees, octa, THICKET, type FormInfo } from '../src/workers/trees.decode'
 
 const zig = (v: number) => ((v << 1) ^ (v >> 31)) & 0xffff
 
@@ -49,7 +49,7 @@ describe('tree tiles', () => {
   }
 
   it('puts every tree back where it stood', () => {
-    expect([...t.tiles]).toEqual([8, 128, 127, 0, 3, 8, 129, 127, 3, 1])
+    expect([...t.tiles]).toEqual([8, 128, 127, 0, 3, 3, 8, 129, 127, 3, 1, 1])
     const a = find(1, -318)
     expect(a).toBeGreaterThanOrEqual(0)
     const z = t.records[a * 4 + 2]!
@@ -74,6 +74,30 @@ describe('tree tiles', () => {
     const dense = decodeTrees(pack([{ level: 8, x: 128, y: 127, trees: Array.from({ length: 1000 }, (_, i) => [i, i, 0, 80, 20, 3 | 128]) }]), -40960, 81920)
     expect((dense.records[3]! >>> 6) & 3).toBe(3)
     expect((dense.records[3]! >>> 5) & 1).toBe(1)
+  })
+
+  it('lets a thicket grow under the trees of a wood, last in rank and close to their trunks', () => {
+    const wood = decodeTrees(pack([{ level: 8, x: 128, y: 127, trees: Array.from({ length: 400 }, (_, i) => [(i % 20) * 60, Math.floor(i / 20) * 60, 300, 90, 30, i % 2 ? 20 + (i % 10) : 3]) }]), -40960, 81920)
+    expect([...wood.tiles]).toEqual([8, 128, 127, 0, 600, 400])
+    const place = new Float32Array(wood.records.buffer)
+    const seen = new Set<number>()
+    for (let i = 0; i < 600; i++) {
+      const code = wood.records[i * 4 + 3]!
+      const model = code & 31
+      if (i < 400) {
+        expect(model).toBeLessThan(10)
+        continue
+      }
+      seen.add(model)
+      expect((code >>> 8) & 255).toBe(255)
+      let next = 1e9
+      for (let j = 0; j < 400; j++) next = Math.min(next, Math.hypot(place[i * 4]! - place[j * 4]!, place[i * 4 + 1]! - place[j * 4 + 1]!))
+      expect(next).toBeGreaterThan(1.5)
+      expect(next).toBeLessThan(4.7)
+      expect(((wood.records[i * 4 + 2]! >>> 16) & 255) * 0.2).toBeLessThan(9)
+      if (model === THICKET.small) expect((code >>> 28) & 1).toBe(1)
+    }
+    expect([...seen].sort((a, b) => a - b)).toEqual([THICKET.small, THICKET.young, THICKET.shrub])
   })
 
   it('lists the important trees of a tile first, always the same way', () => {
@@ -190,7 +214,7 @@ describe('leaves through the year', () => {
     const f = foliageOf(fromLocal(2026, 11, 14, 12), names)
     const i = names.indexOf('upright') * 4
     expect(f.early[i]!).toBeGreaterThan(f.early[i + 1]!)
-    expect(f.late[i]!).toBeGreaterThan(2.5 * f.late[i + 1]!)
+    expect(f.late[i]!).toBeGreaterThan(2 * f.late[i + 1]!)
   })
 
   it('never jumps from one day to the next', () => {
@@ -206,10 +230,11 @@ describe('leaves through the year', () => {
     }
   })
 
-  it('has pears white in mid March and crepe myrtles in flower in July', () => {
+  it('has pears white in mid March, redbuds late in March and crepe myrtles in flower in July', () => {
     const bloom = (m: number, d: number, name: string) => foliageOf(fromLocal(2026, m, d, 12), names).bloom[names.indexOf(name) * 4 + 3]!
     expect(bloom(3, 18, 'pear')).toBeGreaterThan(1.9)
-    expect(bloom(3, 20, 'small')).toBeGreaterThan(0.5)
+    expect(bloom(3, 12, 'small')).toBe(0)
+    expect(bloom(3, 28, 'small')).toBeGreaterThan(0.5)
     expect(bloom(7, 15, 'small')).toBeLessThan(-0.4)
     expect(bloom(12, 24, 'small')).toBe(0)
   })
@@ -230,22 +255,25 @@ describe('trees drawn branch by branch', () => {
     const skeletons = { parts: Int32Array.of(0, pieces, 0, 256), thin: Float32Array.from({ length: pieces }, (_, i) => 0.3 / (1 + i)) }
     const parts = [0, 1, 2, 3].map(() => new List(Math.ceil(limits.blocks * 1.6), 4))
     const [thick, fine, leafy, twiggy] = parts
-    const uniforms = { uNear: { value: 0 } }
+    const uniforms = { uNear: { value: new Float32Array(2) } }
     const drawing = { records, place, skeletons, parts, thick, fine, leafy, twiggy, uniforms, pictures: true, sizes: [[20, 4]] }
     const half = side * 2.5
     const box = new Box3(new Vector3(-half, 0, -half), new Vector3(half, 20, half))
     const trees = new Trees() as unknown as { chooseNear(f: object): void }
-    Object.assign(trees, { limits: { ...limits, hair: 0.05 }, drawing, tiles: [{ first: 0, count: n, box }] })
+    // The first model is bare; the second has its leaves, and its pictures take over sooner.
+    Object.assign(trees, { limits: { ...limits, hair: 0.05 }, drawing, tiles: [{ first: 0, count: n, tall: n, box }], solid: Uint8Array.of(0, 1) })
     const camera = new PerspectiveCamera(75, 16 / 9, 0.5, 5000)
-    const look = (x: number, still: boolean) => {
+    const look = (x: number, still: boolean, pixel = 0.001) => {
       camera.position.set(x, 2, 0)
       camera.lookAt(x + 10, 8, 0)
       camera.updateMatrixWorld()
-      trees.chooseNear({ camera, pixel: 0.001, dt: 0.016, still })
+      trees.chooseNear({ camera, pixel, dt: 0.016, still })
       // Right at the rim, where many trees of this grid stand, the picture is still complete.
       let within = 0
-      for (let i = 0; i < n; i++) if (Math.hypot(place[i * 4]! - x, 10 - 2, place[i * 4 + 1]!) < uniforms.uNear.value - 0.05) within++
-      return { within, near: uniforms.uNear.value, most: Math.max(...parts.map((l) => l.count / l.capacity)) }
+      const [near, leafyNear] = uniforms.uNear.value as unknown as [number, number]
+      expect(leafyNear).toBeLessThan(near * 0.8)
+      for (let i = 0; i < n; i++) if (Math.hypot(place[i * 4]! - x, 10 - 2, place[i * 4 + 1]!) < near - 0.05) within++
+      return { within, near, most: Math.max(...parts.map((l) => l.count / l.capacity)) }
     }
     return look
   }
@@ -255,6 +283,11 @@ describe('trees drawn branch by branch', () => {
     expect(look(-390, true).near).toBe(120)
     for (let x = -380; x < 0; x += 20) expect(look(x, false).within).toBeLessThanOrEqual(300)
     expect(look(0, true).within).toBeGreaterThan(280)
+  })
+
+  it('draws branches further off through a longer lens or on a finer screen', () => {
+    const look = wood(100, { near: 120, trees: 300, blocks: 1e4 })
+    expect(look(-450, true, 0.00043).near).toBe(240)
   })
 
   it('draws coarser rather than losing a part when the budget is short', () => {

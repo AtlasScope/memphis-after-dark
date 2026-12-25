@@ -20,13 +20,13 @@ export const BEALE: readonly [Point, Point] = [
   [470, -520],
   [1000, -636],
 ]
-/** Club doors that music spills from, and which way each faces along the street. */
-export const CLUBS: readonly { at: Point; name: string }[] = [
-  { name: "B.B. King's", at: [603, -572] },
-  { name: "Silky O'Sullivan's", at: [714, -616] },
-  { name: 'Handy Park', at: [787, -590] },
-]
 export const AIRPORT: Point = [7000, -11500]
+/** Fountains with running water, and the height of their bowls. */
+export const FOUNTAINS: readonly { at: Point; height: number; name: string }[] = [
+  { name: 'Hebe Fountain, Court Square', at: [750, 113.7], height: 29 },
+  { name: 'South Bluffs green', at: [-388, -1532], height: 30 },
+  { name: 'Meditation Garden, Graceland', at: [3390.6, -11062.9], height: 30 },
+]
 
 export function toSegment(e: number, n: number, [a, b]: readonly [Point, Point]): { distance: number; along: number } {
   const dx = b[0] - a[0]
@@ -52,6 +52,9 @@ export function green(e: number, n: number): number {
   const suburbs = 0.75 * smoothstep(1700, 3200, Math.hypot(e - 700, n - 100)) * smoothstep(300, 900, e)
   return clamp(Math.max(west, island, parks, suburbs))
 }
+
+/** 0..1: flooded fields and sloughs, where frogs gather. That is the Arkansas side; in the city there are only ponds and ditches. */
+export const marsh = (e: number): number => 1 - 0.78 * smoothstep(-1500, -900, e)
 
 export interface Highway {
   line: readonly [Point, Point]

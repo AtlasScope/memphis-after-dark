@@ -10,9 +10,9 @@ import arch
 import signs_east as se
 import signs_west as sw
 from kit import *
-from kit import BLACK, GLASS_DARK, IRON, LIT, SITE, WHITE
+from kit import BLACK, LIT, SITE
 from mesh_format import BRICK, CONCRETE, CORRUGATED, FLATS, LAMP, LATTICE, MATTE, METAL, PAINT, STONE, WAREHOUSE, WITH_LAMPS, WOOD
-from neon import FLICKER, STEADY, SWAP, Sign
+from neon import Sign
 
 
 def lights(fr, s0, s1, n, y0, y1, frame, place, look, gap=0.12, depth=0.16, split=0.0, sill=(170, 160, 146)):
@@ -95,8 +95,8 @@ def bb_kings(bl):
         for s in xs:
             g.rod(f, [(s, top, -0.1), (s, top + 0.45, 1.3)], 0.022, color=BLACK, mat=PAINT)
             f.box(g.at(s, top + 0.4, 1.4), (0.4, 0.14, 0.26), yaw=g.yaw, color=(60, 62, 62), mat=PAINT)
-    sw.bb_king(fr, 12.9, 4.0, "bbking_beale")
-    sw.bb_king(sec, 4.7, 4.0, "bbking_second")
+    sw.bb_king(fr, "bbking_beale")
+    sw.bb_king(sec, "bbking_second")
     k = 0.9
     body = [(0, 0.75), (0.13, 0.7), (0.2, 0.58), (0.13, 0.46), (0.17, 0.36), (0.27, 0.2), (0.2, 0.02), (0, -0.05)]
     guitar = [(x * k, y * k) for x, y in body] + [(-x * k, y * k) for x, y in body[::-1]]
@@ -107,7 +107,7 @@ def bb_kings(bl):
     items += [("line", [(m * 0.14, 0.4 - 0.1 * j), (m * 0.32, 0.36 - 0.13 * j)], "red") for m in (-1, 1) for j in range(3)]
     se.window_neon(fr, "bbk_lobster", club, 15.9, 1.6, items, -0.21)
     se.window_neon(fr, "bbk_beer", club, 11.0, 1.9, [("script", "Ice Cold", 0, 0.24, 0.17, "yellowtail", "sky"), ("script", "Beer", 0, -0.02, 0.24, "yellowtail", "white"), ("oval", 0, 0.18, 0.52, 0.34, "red")], -0.21)
-    bl.place("bbking", "B.B. King's Blues Club, 143 Beale", "The first of the clubs that carry the guitarist's name opened here in 1991; the stage is on the ground floor.", top=top)
+    bl.place("bbking", "B.B. King's Blues Club, 143 Beale", "The first of the clubs that carry the guitarist's name opened here in May 1991; the stage is on the ground floor.", top=top)
 
 
 def company_store(bl):
@@ -119,7 +119,7 @@ def company_store(bl):
     copper = (150, 92, 50)
     fr.shops(5.75, [], [(0.35, L - 0.35)], 3.35, wall)
     shopfront(fr, 0.35, L - 0.35, 3.35, [("C", 0.24), ("W", 1.5), ("DD", 1.9), ("W", 1.5), ("C", 0.24)], "bb-kings", "shop", copper, glass=(0.5, 2.55), column="spiral", accent=(206, 150, 80), deep=0.9)
-    sw.store_letters(fr, 0.5, L - 0.5, 4.0)
+    sw.store_letters(fr)
     bl.place("company_store", "B.B. King's Company Store, 147 Beale", "One-storey shop of the club next door, its name painted across the brick.", top=5.8)
 
 
@@ -145,7 +145,7 @@ def memphis_music(bl):
     shopfront(fr, 0.3, L - 0.3, 3.95, [("C", 0.24), ("W", 1.7), ("W", 1.7), ("DD", 1.8), ("W", 1.7), ("C", 0.24)], "memphis-music", "shop", green, glass=(0.5, 2.55), fascia=(3.95, 0.6, 0.14, green))
     fr.text(f, L / 2, 4.12, "Records  •  Souvenirs  •  Musical Gifts", 0.24, "roboto-slab", out=0.145, depth=0.008, weight=700, color=(214, 210, 196), mat=PAINT)
     # One letter of glass tube in each pane above the windows
-    n, word = 13, "MEMPHIS MUSIC"
+    word = "MEMPHIS MUSIC"
     colors = ("sky", "red", "green", "gold", "violet", "sky", "orange", "red", "pink", "green", "gold", "red", "sky")
     items = [("outline", ch, 0.62 * (k - 6), 0.0, 0.4, "alfa-slab-one", colors[k]) for k, ch in enumerate(word) if ch != " "]
     se.window_neon(fr, "music_panes", "memphis-music", L / 2, 2.98, items, -0.14, "dusk")
@@ -357,7 +357,7 @@ def pig(bl):
         fr.sheet(f, affinity.translate(g, L / 2, 2.53), 1.362, color=(240, 206, 70), mat=PAINT)
     for k, s in enumerate((1.5, 5.2, 8.6)):
         table(f, fr, s, 2.0, (150, 40, 40))
-    sw.pig(fr, s=6.95)
+    sw.pig(fr)
     se.window_neon(fr, "pig_ribs", "the-pig", 1.9, 1.45, [("outline", "BBQ", 0, 0.4, 0.3, "archivo-black", "red"), ("outline", "RIBS", 0, 0.0, 0.3, "archivo-black", "red"), ("box", -0.5, -0.1, 0.5, 0.8, "sky")], -0.21)
     se.window_neon(fr, "pig_beer", "the-pig", xs[2], 5.2, [("script", "Cold", 0, 0.42, 0.3, "yellowtail", "ruby"), ("script", "Beer", 0, 0.0, 0.3, "yellowtail", "white")], -0.2)
     bl.place("pig", "The Pig on Beale, 167 Beale", "Barbecue under a corbel table of little brick arches; its neon pig promises pork with an attitude.", top=top)
@@ -384,7 +384,7 @@ def silky_entry(bl):
     awning(fr, L / 2 - 1.5, L / 2 + 1.5, 3.35, out=1.3, drop=0.6, colors=((226, 186, 60),), stripe=0.4, valance=0.28)
     star = [(L / 2 + (0.5 if k % 2 == 0 else 0.2) * np.sin(np.pi * k / 5), 4.2 + (0.5 if k % 2 == 0 else 0.2) * np.cos(np.pi * k / 5)) for k in range(10)]
     fr.sheet(f, shapely.Polygon(star), 0.05, thick=0.05, color=(90, 124, 100), mat=PAINT)
-    props(bl, fr, (0.9, L / 2, L - 0.9), 8.9, (4.2, 8.3), 1.0, 3.6, 5.6, (70, 104, 88))
+    props(bl, fr, (0.9, L / 2, L - 0.9), 9.55, (4.2, 8.9), 1.05, 3.6, 5.6, (70, 104, 88))
     sw.silky_board(fr)
     for s in (0.9, L - 0.9):
         lantern(fr, s, 2.6)
@@ -411,8 +411,8 @@ def props(bl, fr, xs, high, levels, gap, foot, knee, color, cross=()):
         fr.box(b, s - 0.012, s + 0.012, -1.0, h, gap - 0.12, gap + 0.12, skip=(), **kw)
         for y in levels:
             I((s, y, -0.05), (s, y, gap), 0.2)
-        I((s, knee, gap + 0.05), (s, 0.75, gap + foot), 0.24)
-        fr.box(f, s - 0.3, s + 0.3, 0.66, 0.74, gap + foot - 0.35, gap + foot + 0.3, skip=(), **kw)
+        I((s, knee, gap + 0.05), (s, 0.93, gap + foot), 0.24)
+        fr.box(f, s - 0.3, s + 0.3, 0.86, 0.94, gap + foot - 0.35, gap + foot + 0.3, skip=(), **kw)
     for y in levels:
         I((xs[0] - 0.4, y, gap), (xs[-1] + 0.4, y, gap), 0.2)
     for i, y0, y1 in cross:
@@ -422,7 +422,7 @@ def props(bl, fr, xs, high, levels, gap, foot, knee, color, cross=()):
     step = (xs[-1] - xs[0] + 1.6) / n
     for k in range(n):
         s0 = xs[0] - 0.8 + step * k
-        fr.box(b, s0 + 0.03, s0 + step - 0.03, -0.6, 0.72 + 0.03 * (k % 2), gap + foot - 0.45, gap + foot + 0.45, color=(182, 172, 152), mat=CONCRETE, skip=())
+        fr.box(b, s0 + 0.03, s0 + step - 0.03, -0.6, 0.9 + 0.03 * (k % 2), gap + foot - 0.45, gap + foot + 0.45, color=(182, 172, 152), mat=CONCRETE, skip=())
 
 
 def gallina(bl):
@@ -496,7 +496,7 @@ def gallina(bl):
             fr.f.lathe([(0.1, 0), (0.17, 0.12), (0.17, 0.2)], center=fr.at(x + d, 11.35, -0.36), sides=8, **kw)
         fr.box(b, x - 2.0, x + 2.0, 10.5, 10.62, -0.5, -0.38, skip=(), **kw)
     for h in holes:
-        x0, y0, x1, y1 = h.bounds
+        x0, y0, x1, _ = h.bounds
         if 6 < y0 < 7:
             fr.sheet(b, h.difference(h.buffer(-0.09, join_style="mitre")), -0.42, both=True, thick=0.06, **kw)
             fr.box(f, x0, x1, 7.2, 7.28, -0.48, -0.42, skip=(), **kw)
@@ -632,22 +632,32 @@ def silky(bl):
     s3 = 0.3 + 0.24 + step * 3.5 - 0.12
     se.window_neon(fr, "silky_flippin", "silky-osullivans", s3, 1.15, [("outline", w, 0, 0.96 - 0.3 * k, 0.21, "league-gothic", "red") for k, w in enumerate(("FLIPPIN", "DIPPIN", "SIPPIN", "RIBS"))], -0.21)
     se.window_neon(fr, "silky_oysters", "silky-osullivans", s3 + step, 1.2, [("outline", w, 0, 0.9 - 0.28 * k, 0.17, "league-gothic", "green") for k, w in enumerate(("OYSTERS", "ON THE", "HALFSHELL"))], -0.21)
-    # Green side wall with the arrow
-    side = Front.of(bl, "silky", (S["front"] - 1) % len(S["ring"]))
-    M = side.length
-    side.wall(-1.5, top + 0.02, [], s0=M - 9.0, s1=M, out=0.03, color=(56, 108, 66), mat=PAINT)
-    arrow = shapely.Polygon([(M - 1.6, 7.6), (M - 1.3, 7.75), (M - 1.1, 4.6), (M - 0.75, 4.75), (M - 1.35, 3.6), (M - 2.05, 4.35), (M - 1.65, 4.45)])
-    side.sheet(f, arrow, 0.045, color=(222, 200, 70), mat=PAINT)
-    side.text(f, M - 4.8, 6.6, "Silky", 1.0, "alegreya-sc", out=0.04, depth=0.006, color=(222, 200, 70), mat=PAINT)
-    side.text(f, M - 4.8, 5.3, "O'Sullivan's", 0.75, "alegreya-sc", out=0.04, depth=0.006, color=(222, 200, 70), mat=PAINT)
-    for x in (M - 6.5, M - 4.2, M - 1.9):
-        gooseneck(side, x, 8.2, out=0.8)
+    green_wall(bl, Front.of(bl, "silky", (S["front"] - 1) % len(S["ring"])), top)
     se.silky_front(fr)
     bl.place("silky", "Silky O'Sullivan's, 183 Beale", "Irish bar with a goat yard behind the Gallina front. Gold letters in the panes spell its name.", top=top)
     # Low annex along the boulevard
     A = SITE["silky_side"]
     ring = [r for r in A["ring"]]
     mass(bl, "silky_side", 3.4, 4.1, (150, 112, 96), skip=(), ring=ring, coping=(150, 140, 126))
+
+
+def green_wall(bl, side, top):
+    """The side towards the boulevard: painted green from end to end, the name in yellow and an arrow to the door."""
+    f, M = bl.f, side.length
+    ink = {"color": (216, 190, 62), "mat": PAINT}
+    s0 = max(0.0, M - 16.5)
+    side.wall(-1.5, top + 0.02, [], s0=s0, s1=M, out=0.03, color=(40, 92, 72), mat=PAINT)
+    x = M - 1.25
+    arrow = shapely.Polygon([(x - 0.3, 8.35), (x - 0.05, 8.75), (x + 0.2, 8.35), (x + 0.26, 5.15), (x + 0.52, 5.3), (x + 0.3, 4.75), (x + 0.1, 3.95), (x - 0.62, 4.65), (x - 0.85, 5.05), (x - 0.34, 4.98)])
+    side.sheet(f, arrow, 0.042, **ink)
+    for word, h, cap in (("On", 8.05, 0.62), ("Beale", 7.25, 0.52)):
+        side.text(f, x - 1.75, h, word, cap, "bevan", out=0.036, depth=0.006, **ink)
+    name, n = text_shape("SILKY O'SULLIVAN'S", "alfa-slab-one", 1.3)
+    fit = min(1.0, (M - 4.6 - s0) / n)
+    for g in name:
+        side.sheet(f, affinity.translate(affinity.scale(g, fit, 1, origin=(0, 0)), (s0 + M - 4.0) / 2, 7.25), 0.036, **ink)
+    for k in range(5):
+        gooseneck(side, M - 1.6 - 3.1 * k, 9.0 if k % 2 == 0 else 6.55, out=0.8)
 
 
 def silky_shed(bl):

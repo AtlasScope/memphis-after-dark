@@ -28,15 +28,15 @@ CONCRETE, ASPHALT, FINES, CHIPS, RUBBER, TURF, PAINT, PAVERS, BOARDS, FLAGS, PEB
 LOOK = dict(
     pale=(CONCRETE, (168, 163, 152)), rose=(CONCRETE, (154, 139, 127)), curb=(CONCRETE, (162, 158, 149)), asphalt=(ASPHALT, (86, 84, 83)), court=(ASPHALT, (78, 78, 82)),
     fines=(FINES, (158, 149, 134)), chips=(CHIPS, (102, 78, 58)), sage=(RUBBER, (118, 132, 129)), blue=(RUBBER, (62, 102, 114)), turf=(TURF, (58, 92, 44)),
-    green=(RUBBER, (58, 104, 62)), sky=(RUBBER, (48, 92, 138)), sand=(RUBBER, (170, 146, 112)), mat=(PAVERS, (160, 153, 140)), setts=(PAVERS, (152, 137, 122)), brown=(PAVERS, (126, 106, 92)), rollin=(PAVERS, (92, 94, 118)), boards=(BOARDS, (134, 116, 96)), flags=(FLAGS, (170, 138, 100)), pebbles=(PEBBLES, (176, 172, 164)),
+    green=(RUBBER, (58, 104, 62)), sky=(RUBBER, (48, 92, 138)), sand=(RUBBER, (170, 146, 112)), mat=(PAVERS, (160, 153, 140)), setts=(PAVERS, (152, 137, 122)), brown=(PAVERS, (126, 106, 92)), rollin=(PAVERS, (92, 94, 118)), boards=(BOARDS, (134, 116, 96)), flags=(FLAGS, (170, 138, 100)), sandy=(CONCRETE, (176, 158, 134)), tan=(PAVERS, (150, 130, 112)), slate=(PAVERS, (98, 100, 106)), pebbles=(PEBBLES, (176, 172, 164)),
 )
 STYLE = dict(sage=1, rollin=1, curb=1)  # a second look of the same material
 LAID = (CONCRETE, PAVERS, BOARDS)  # materials whose pattern follows the path
 # What lies on top where two shapes meet, strongest first
-ORDER = "paint turf curb mat green sky sand blue sage chips boards flags rollin setts brown pale rose court asphalt pebbles fines".split()
+ORDER = "paint turf curb mat green sky sand blue sage sandy chips boards flags slate tan rollin setts brown pale rose court asphalt pebbles fines".split()
 LIFT = 0.045
 # Stretches of the shore, each one draw call: name and the northing where it starts
-STRETCHES = [("landing", -590.0), ("gateway", -772.0), ("court", -1012.0), ("batture", -1300.0), ("south", -9999.0)]
+STRETCHES = [("garden", 60.0), ("landing", -590.0), ("gateway", -772.0), ("court", -1012.0), ("batture", -1300.0), ("south", -1600.0), ("martyrs", -2100.0), ("museum", -9999.0)]
 
 
 class Ground:
@@ -45,9 +45,9 @@ class Ground:
         with rasterio.open(RAW / "ground" / "r0_1m.tif") as d:
             win = rasterio.windows.from_bounds(w, s, e, n, d.transform).round_offsets().round_lengths()
             a = d.read(1, window=win)
-            t = d.window_transform(win)
+            t, done = d.window_transform(win), shape.settled(d)
         self.e, self.n = t.c + 0.5, t.f - 0.5
-        a = shape.reshape(a, self.e + np.arange(a.shape[1]), self.n - np.arange(a.shape[0]))
+        a = a if done else shape.reshape(a, self.e + np.arange(a.shape[1]), self.n - np.arange(a.shape[0]))
         self.a = nd.gaussian_filter(a, 0.7) - GAUGE_ZERO
 
     def at(self, p):
@@ -155,11 +155,12 @@ class Sheet:
                                             uv=(np.concatenate([out, out]) + 1) * 100, ao=np.r_[np.zeros(n), np.ones(n)])
 
 
-def court():
-    """The floor under the canopy. The real one was painted by an artist; this is a new design in the same spirit."""
+def paint_shapes():
+    """The floor under the canopy, a new design in the spirit of the artist's, and the walkers on the cycle path."""
     import court_paint
+    import marks
 
-    return court_paint.shapes()
+    return court_paint.shapes() + marks.shapes()
 
 
 def main():
@@ -170,7 +171,7 @@ def main():
     for s in plan:
         g = shapely.union_all([shapely.Polygon(part[0], part[1:]) for part in s["rings"]])
         layers.setdefault(s["material"], []).append((g, s))
-    paint = court()
+    paint = paint_shapes()
     painted = shapely.union_all([g for g, _ in paint])
     sheet = Sheet(ground)
     taken = painted

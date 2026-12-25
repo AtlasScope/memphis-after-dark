@@ -17,12 +17,12 @@ import struct
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from math import atan2, cos, hypot, sin
+from math import hypot
 
 import numpy as np
 
 import air_ground
-from air_places import BIG_JET, CITY, KIND_MODEL, KING, LOW_WING, TWIN, TYPES
+from air_places import BIG_JET, CITY, KIND_MODEL, KING, LOW_WING, MORE_STANDS, TWIN, TYPES
 from air_taxi import Taxiways
 from common import GAUGE_ZERO, OUT, RAW, gz
 
@@ -36,9 +36,10 @@ NIGHTS = [
 ]
 KINDS = "ADLadlO"
 RUNWAYS = ["18L", "36R", "18C", "36C", "18R", "36L", "09", "27"]
-OPPOSITE = {"18L": "36R", "36R": "18L", "18C": "36C", "36C": "18C", "18R": "36L", "36L": "18R", "09": "27", "27": "09"}
 # Height of the reporting antenna above the wheels, by class, metres.
 ANTENNA = {"heavy": 6.5, "narrow": 5.0, "regional": 3.6, "turboprop": 3.2, "bizjet": 3.0, "mil": 4.0, "ga": 1.8, "heli": 2.0}
+# The modelled deck of the children's hospital lies a little higher than the measured one.
+RAISED = {"8TN0": 0.5}
 FEEDERS = {"FDX", "MTN", "BVN"}
 MAGIC = 0x4144414D
 
@@ -147,8 +148,24 @@ def cleaned(f, field, ground):
     floor = ground(p[:, 1], p[:, 2])
     if not at_mem:
         p[:, 3] = np.maximum(p[:, 3], floor + 1.0)
+    if out["cls"] == "heli":
+        q = decode(f)
+        for pad, near, end in zip(f.get("pads") or (), (t - t[0], t[-1] - t), (0, -1)):
+            if pad:
+                # Landings on a pad end on the measured deck itself: nothing comes off for the antenna there, and heights
+                # reported below the roof while the aircraft is over it are errors of its altimeter.
+                deck = q[end, 3] + RAISED.get(pad, 0)
+                away = np.hypot(p[:, 1] - p[end, 1], p[:, 2] - p[end, 2])
+                p[:, 3] = np.where(away < 260, np.maximum(p[:, 3], deck + 0.16 * away * (near > 0)), p[:, 3])
+                p[end, 3] = deck
     out["p"] = p
     return out
+
+
+def on_pad(f, t):
+    """The last and first seconds over a hospital's pad, which the published curve must keep."""
+    first, last = f["p"][0, 0], f["p"][-1, 0]
+    return f["cls"] == "heli" and any(pad and near < 45 for pad, near in zip(f["pads"] or (), (t - first, last - t)))
 
 
 def hermite(p, t):
@@ -163,6 +180,10 @@ def hermite(p, t):
     if n > 2:
         h = np.diff(T)[:, None]
         m[1:-1] = (d[:-1] * h[1:] + d[1:] * h[:-1]) / (h[:-1] + h[1:])
+    # No knot is passed at over three times the slower speed beside it, or the curve would swing back before a start.
+    pace = np.hypot(d[:, 0], d[:, 1])
+    most = 3 * np.minimum(np.r_[np.inf, pace], np.r_[pace, np.inf])
+    m[:, :2] *= np.minimum(1, most / np.maximum(np.hypot(m[:, 0], m[:, 1]), 1e-6))[:, None]
     i = np.clip(np.searchsorted(T, t, side="right") - 1, 0, n - 2)
     h = (T[i + 1] - T[i])[:, None]
     s = ((t - T[i]) / h[:, 0])[:, None]
@@ -267,7 +288,8 @@ def pack_night(date, flights, meta):
 def pack_ground(date, flights, placed, movers, spots, sizes, slack=1.0):
     """Stands, then for every visit its two legs: path of the main gear with headings, and progress over time."""
     names = list(spots)
-    head = dict(date=date, basis="simulated", stands=[[n, round(spots[n][0][0], 1), round(spots[n][0][1], 1), round(spots[n][1], 4), sizes.get(n, "")] for n in names])
+    size = lambda n: MORE_STANDS[n][0] if n in MORE_STANDS else sizes.get(n, "")
+    head = dict(date=date, basis="simulated", stands=[[n, round(spots[n][0][0], 1), round(spots[n][0][1], 1), round(spots[n][1], 4), size(n)] for n in names])
     by_key = {m.key: m for m in movers}
     visits = [v for v in placed]
     c = Columns()
@@ -295,7 +317,8 @@ def pack_ground(date, flights, placed, movers, spots, sizes, slack=1.0):
             a = np.array(log, float)
             a = a[np.r_[True, np.diff(a[:, 0]) > 0]]
             a = a if len(a) > 1 else np.r_[a, a + [[1, 0]]]
-            j = air_ground.progress_knots(a[:, 0], a[:, 1], 1.6 * slack)
+            # A tug turns an aircraft slowly, which shows, so its progress is kept more exactly.
+            j = air_ground.progress_knots(a[:, 0], a[:, 1], 0.4 if part.backwards else 1.6 * slack)
             runs.append(np.c_[np.round(a[j, 0]), np.round(a[j, 1] * 2)].astype(int))
     c.add(1 if part.backwards else 0 for m, _ in legs for part in m.parts)
     c.add(len(p) for p in paths)
@@ -321,8 +344,11 @@ def fit_take_off(f, field):
         return
     p, along = f["p"], f["along"]
     t = p[:, 0]
-    k = 1 - smooth(f["roll"], f["ev"], t)
-    new = along + (begin - f["roll_along"]) * k * (t < f["ev"])
+    # Shifted less and less along the run, never so fast that the aircraft would roll backwards.
+    lifts = float(np.interp(f["ev"], t, along))
+    shift, run = begin - f["roll_along"], max(lifts - f["roll_along"], 1.0)
+    left = np.clip((lifts - along) / run, 0, 1) * (t < f["ev"])
+    new = along + shift * left ** np.clip(run / max(abs(shift), 1.0), 1, 2)
     x0, y0 = field.back(f["rw"], along, 0)
     x1, y1 = field.back(f["rw"], new, 0)
     p[:, 1] += x1 - x0
@@ -412,7 +438,7 @@ def main():
             for f in flights:
                 if f["kind"] == "D":
                     fit_take_off(f, field)
-            fixed = [{i for i, t in enumerate(f["p"][:, 0]) if f["ev"] and abs(t - f["ev"]) < 40} for f in flights]
+            fixed = [{i for i, t in enumerate(f["p"][:, 0]) if f["ev"] and abs(t - f["ev"]) < 40 or on_pad(f, t)} for f in flights]
 
             def fitted(rows, room, steps):
                 """The most exact version of the night that keeps within its share of the budget."""

@@ -12,6 +12,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).res
 
 from mesh_format import MeshBuilder, save_area, save_replaced  # noqa: E402
 from towers import fhorizon  # noqa: E402
+from towers.parts import POINTS  # noqa: E402
 from towers.survey import SITES  # noqa: E402
 
 # Meshes that are drawn at any distance -> the buildings in them.
@@ -60,7 +61,7 @@ def build(only=()):
         return
     for row in rows:
         print(f"{row['mesh'].name:22s} {triangles(row['mesh']):7d} triangles, {len(row['mesh'].presets)} window patterns")
-    save_area("towers", rows, places)
+    save_area("towers", rows, places, lamps=[{"tint": kind, "candela": candela, "at": at} for (kind, candela), at in POINTS.items()])
     save_replaced("towers", plans)
     e, n = SITES["fhorizon"][:2]
     # An area of its own: it loads and shows only while the season lasts.

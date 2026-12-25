@@ -221,7 +221,7 @@ def vault(b, fine, p, wall, low, y0, glass):
         q0, q1 = p0 + d * out, p1 + d * out
         n = np.cross(np.subtract(up(p1, y1), up(p0, y1)), np.subtract(up(q0, y2), up(p0, y1)))
         n /= np.linalg.norm(n)
-        L, H = float(np.linalg.norm(p1 - p0)), float(np.hypot(y2 - y1, out))
+        L = float(np.linalg.norm(p1 - p0))
         rows, cols = 4, max(2, int(round(L / 2.4)))
         rng = np.random.default_rng(int(L * 100))
         # Panels differ a little from one to the next, like the resin sheets they are.
@@ -364,7 +364,6 @@ def hub(j):
     rng = np.random.default_rng(1973)
     gates = through(j)
     plans = [shapely.Polygon(np.reshape(h["p"], (4, 2)) - HUB) for h in halls]
-    ground = [h for h in halls if h.get("base") is None]
     for h, plan in zip(halls, plans):
         name = h["name"]
         others = shapely.unary_union([p for g, p in zip(halls, plans) if g is not h and g.get("base") is None])
@@ -396,7 +395,6 @@ def hub(j):
             hall(b, fine, h, y0, rng, others, gates, color=GREY if h["z_roof"] > 96 else CREAM if "south" in name.lower() or "west" in name.lower() else WHITE)
     ramp_tower(b, fine, j["ramp_tower"])
     b.ground = fine.ground = None
-    del ground
     return b, fine, [np.reshape(h["p"], (4, 2)) for h in halls]
 
 
@@ -546,9 +544,14 @@ def control_tower(b, fine, t, base):
     c = np.array(t["centre"]) - TERMINAL
     y = t["ground"] - GAUGE_ZERO
     pale = (214, 208, 196)
-    flood = lambda v: np.interp(v[:, 1] - y, [0, 6, 40, 70, 83], [0.010, 0.014, 0.007, 0.0055, 0.007])
+
+    def flood(v):
+        """Lamps on the lawn all around: bright at the foot, brightest on the underside of the flower that faces them."""
+        a = np.arctan2(-v[:, 2] - c[1], v[:, 0] - c[0])
+        return np.interp(v[:, 1] - y, [0, 5, 12, 24, 40, 56, 68, 77, 83], [0.0019, 0.0021, 0.00155, 0.00115, 0.00095, 0.00105, 0.0014, 0.0023, 0.0029]) * (0.84 + 0.16 * np.cos(3 * a + 0.6))
+
     flare = [(6.5 + 6.8 * s**2.1, 68 + 15 * s) for s in np.linspace(0, 1, 9)]
-    b.lathe([(6.5, 0), (6.5, 34), (6.5, 68), *flare[1:]], center=up(c, y), sides=40, color=pale, mat=CONCRETE, light=flood, prog=WITH_LAMPS)
+    b.lathe([*((6.5, z) for z in (0, 5, 12, 24, 40, 56, 68)), *flare[1:]], center=up(c, y), sides=40, color=pale, mat=CONCRETE, light=flood, prog=WITH_LAMPS)
     glass = b.glazing(bay=1.9, storey=2.0, w=1.75, h=1.8, recess=0.3, mull=(0, 0), frame=(50, 42, 38), glass=(18, 20, 22), mirror=0.3, blinds=0.0, level=0.006, cool=0.5, use=OFFICE, shop=True)
     brown = (74, 54, 44)
     b.lathe([(13.3, 83), (13.5, 83.4), (13.5, 85.2)], center=up(c, y), sides=40, color=brown, mat=METAL)
@@ -577,7 +580,7 @@ def control_tower(b, fine, t, base):
         fine.tube([up(c + (x, 0.6 * x), y + 99.8), up(c + (x, 0.6 * x), y + h)], [0.07, 0.03], sides=6, color=(200, 200, 198), mat=PAINT)
     # Joints of the precast rings, and the column of small windows of the stair.
     for z in np.arange(4.2, 68, 4.2):
-        fine.lathe([(6.53, z), (6.53, z + 0.08)], center=up(c, y), sides=40, color=(150, 146, 138), mat=CONCRETE, light=flood, prog=WITH_LAMPS)
+        fine.lathe([(6.53, z), (6.53, z + 0.08)], center=up(c, y), sides=40, color=(150, 146, 138), mat=CONCRETE, light=lambda v: 0.7 * flood(v), prog=WITH_LAMPS)
     for z in np.arange(5.0, 66, 2.1):
         a = np.radians(200)
         fine.box(up(c + 6.5 * np.array([np.cos(a), np.sin(a)]), y + z), (0.5, 1.0, 0.7), yaw=-a, color=(40, 40, 42), mat=GLASS, light=0.004, prog=WITH_POWER)

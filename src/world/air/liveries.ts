@@ -28,11 +28,14 @@ export interface Livery {
   line?: number
 }
 
-const WHITE: RGB = [225, 226, 228]
+const WHITE: RGB = [214, 216, 220]
+// Paint is darker than the colour of the brand on paper: these are read from photographs of the aircraft in daylight.
+const PURPLE: RGB = [62, 20, 112]
+const ORANGE: RGB = [234, 82, 12]
 const SILVER: RGB = [196, 202, 208]
 
 export const LIVERIES: Record<string, Livery> = {
-  fedex: { fedex: true, body: WHITE, rear: [77, 20, 140], belly: [204, 207, 211], cowl: WHITE, tip: [77, 20, 140] },
+  fedex: { fedex: true, body: WHITE, rear: PURPLE, belly: [204, 207, 211], cowl: WHITE, tip: PURPLE },
   southwest: { title: 'southwest', pattern: PATTERN.bands, body: [48, 76, 178], rear: [48, 76, 178], belly: [40, 62, 150], cowl: [48, 76, 178], tip: [213, 43, 30], ink: WHITE, more: [[213, 43, 30], [255, 182, 18], [190, 196, 204]] },
   american: { title: 'american', pattern: PATTERN.flag, body: SILVER, rear: SILVER, belly: [178, 184, 190], cowl: SILVER, tip: SILVER, ink: [58, 76, 100], more: [[190, 30, 45], [0, 62, 126], [226, 229, 233]] },
   delta: { title: 'delta', pattern: PATTERN.widget, body: WHITE, rear: [0, 48, 100], belly: [0, 48, 100], cowl: [0, 48, 100], tip: WHITE, ink: [0, 48, 100], more: [[200, 16, 46], [150, 14, 38], [0, 48, 100]], line: -1.25 },
@@ -86,12 +89,12 @@ export function paint(words: readonly string[]): Uint8Array<ArrayBuffer> {
     put(3, l.belly)
     put(4, l.cowl)
     put(5, l.tip)
-    put(6, [77, 20, 140])
-    put(7, [255, 98, 0])
-    put(8, [250, 250, 252])
-    put(9, [255, 98, 0])
+    put(6, PURPLE)
+    put(7, ORANGE)
+    put(8, [236, 237, 240])
+    put(9, ORANGE)
     put(10, l.ink)
-    put(11, [122, 124, 130])
+    put(11, [58, 30, 98])
     l.more?.forEach((c, k) => put(13 + k, c))
   })
   return data

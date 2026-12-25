@@ -60,7 +60,8 @@ export class Ortho {
     private loader: Loader,
     private index: TileIndex,
     private layers: number,
-    private compact: boolean,
+    /** Samples along the slope of the ground; more keeps distant streets sharp. */
+    anisotropy: number,
     /** Highest ground in the area, for conservative distance tests. */
     private top = 60,
   ) {
@@ -68,7 +69,7 @@ export class Ortho {
     this.array = gl.createTexture()!
     renderer.state.activeTexture(gl.TEXTURE0)
     renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, this.array)
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, compact ? gl.RGB565 : gl.SRGB8_ALPHA8, PX, PX, layers)
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.SRGB8_ALPHA8, PX, PX, layers)
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
@@ -76,7 +77,7 @@ export class Ortho {
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
     if (aniso) {
       const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number
-      gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(compact ? 4 : 8, max))
+      gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(anisotropy, max))
     }
     this.indexTex = gl.createTexture()!
     renderer.state.bindTexture(gl.TEXTURE_2D, this.indexTex)
@@ -214,8 +215,7 @@ export class Ortho {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-    if (this.compact) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, PX, PX, 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, t.bitmap!)
-    else gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, PX, PX, 1, gl.RGBA, gl.UNSIGNED_BYTE, t.bitmap!)
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, PX, PX, 1, gl.RGBA, gl.UNSIGNED_BYTE, t.bitmap!)
     t.bitmap!.close()
     t.bitmap = null
     t.job = null

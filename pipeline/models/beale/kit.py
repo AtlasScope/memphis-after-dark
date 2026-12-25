@@ -12,12 +12,33 @@ import shapely
 from shapely import affinity
 
 import arch
-from mesh_format import BRICK, CONCRETE, FLATS, GLASS, LAMP, MATTE, METAL, PAINT, SHOP, STONE, WAREHOUSE, WITH_LAMPS, MeshBuilder, lettering
+from mesh_format import BRICK, CONCRETE, FLATS, LAMP, MATTE, METAL, PAINT, STONE, WAREHOUSE, WITH_LAMPS, MeshBuilder, lettering
 
 HERE = Path(__file__).resolve().parent
 SITES = json.loads((HERE / "sites.json").read_text())
 SITE = SITES["buildings"]
 SUNK = 1.5  # metres the walls reach below the pavement
+
+
+def pushed(ring, moves):
+    """An outline with some walls moved outwards; a corner stays where its two walls meet."""
+    r = np.asarray(ring, float)
+    t = np.roll(r, -1, 0) - r
+    t /= np.hypot(*t.T)[:, None]
+    o = np.stack([t[:, 1], -t[:, 0]], 1) * (1 if shapely.LinearRing(r).is_ccw else -1)
+    d = np.array([moves.get(str(k), 0.0) for k in range(len(r))])
+    out = r.copy()
+    for k in range(len(r)):
+        j = k - 1
+        if abs(t[j][0] * t[k][1] - t[j][1] * t[k][0]) < 0.3:
+            out[k] += o[k] * d[k] if d[k] > d[j] else o[j] * d[j]
+        else:
+            out[k] += np.linalg.solve([o[j], o[k]], [d[j], d[k]])
+    return out.round(3).tolist()
+
+
+for _key, _moves in SITES["front_lines"].items():
+    SITE[_key]["ring"] = pushed(SITE[_key]["ring"], _moves)
 
 GLASS_DARK = (30, 34, 38)
 BLACK = (28, 28, 30)
@@ -26,12 +47,38 @@ STEEL = (120, 124, 126)
 WHITE = (226, 224, 214)
 
 
+class Mesh(MeshBuilder):
+    """The shared builder, with the thousands of small faces of this street handled together instead of one by one."""
+
+    def flat(self, verts, faces, **kw):
+        if any(np.ndim(kw.get(k)) > (k == "color") for k in ("color", "light", "ao")):
+            return super().flat(verts, faces, **kw)
+        v = np.asarray(verts, float)
+        for n in sorted({len(f) for f in faces}):
+            q = v[np.array([f for f in faces if len(f) == n])]
+            nn = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+            m = np.linalg.norm(nn, axis=1)
+            q, nn = q[m > 1e-12], nn[m > 1e-12] / m[m > 1e-12][:, None]
+            if not len(q):
+                continue
+            t = np.stack([-nn[:, 2], np.zeros(len(nn)), nn[:, 0]], 1)
+            k = np.linalg.norm(t, axis=1, keepdims=True)
+            t = np.where(k < 1e-3, [1.0, 0.0, 0.0], t / np.maximum(k, 1e-9))
+            bt = np.cross(nn, t)
+            turn = np.where(bt[:, 1:2] < 0, -1.0, 1.0)
+            uv = np.stack([np.einsum("mnk,mk->mn", q, t * turn), np.einsum("mnk,mk->mn", q, bt * turn)], -1)
+            uv -= uv.min(1, keepdims=True)
+            fan = np.array([(0, i, i + 1) for i in range(1, n - 1)])
+            self.add(q.reshape(-1, 3), np.repeat(nn, n, 0), (fan[None] + np.arange(len(q))[:, None, None] * n).reshape(-1, 3), uv=uv.reshape(-1, 2), **kw)
+        return self
+
+
 class Block:
     """A main and a fine mesh for neighbours, placed relative to one origin so that positions stay precise."""
 
     def __init__(self, name, origin):
         self.origin = np.asarray(origin, float)
-        self.m, self.f = MeshBuilder(name), MeshBuilder(name + ".fine")
+        self.m, self.f = Mesh(name), Mesh(name + ".fine")
         self.places, self.plans = [], []
 
     def rel(self, ring):
@@ -257,7 +304,7 @@ def rooftop(block, key, roof, seed, density=1.6, extra=()):
         return
     x0, y0, x1, y1 = free.bounds
     done = []
-    for k in range(int(free.area / 45 * density)):
+    for _ in range(int(free.area / 45 * density)):
         for _ in range(20):
             p = np.array([rng.uniform(x0, x1), rng.uniform(y0, y1)])
             if free.contains(shapely.Point(p)) and all(np.hypot(*(p - q)) > 2.2 for q in done):
@@ -347,7 +394,7 @@ def row(fr, xs, y0, w, h, **kw):
 
 # Shopfronts -----------------------------------------------------------------------
 class Rooms:
-    """Panes behind which a lit room can be seen; filled while the shopfronts are drawn, written out by lamps.py."""
+    """Panes behind which a lit room can be seen; filled while the shopfronts are drawn, written out by neon.py."""
 
     panes = []
 

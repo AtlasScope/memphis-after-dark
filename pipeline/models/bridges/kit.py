@@ -8,18 +8,19 @@ import json
 import struct
 
 import numpy as np
+import shapely
 
 UP = np.array([0.0, 1.0, 0.0])
 
 # Shapes of a bar
 BOX, OPEN, ROUND, IBEAM, BARS, SCREEN = range(6)
 # Patterns on its faces
-(PLAIN, RIVETED, LATTICE, ZIGZAG, OVALS, BATTENS, NONE, WEB, SLOT, PICKETS, MESH, TIES, GRATE, RIBS, LEDS, EDGES, DIAMONDS, BOLTED, POSTS, WELDED, BOLTS, GRATING, TIMBER, STRIPS) = range(24)
+(PLAIN, RIVETED, LATTICE, ZIGZAG, OVALS, BATTENS, NONE, WEB, SLOT, PICKETS, MESH, TIES, GRATE, RIBS, LEDS, EDGES, DIAMONDS, BOLTED, POSTS, WELDED, BOLTS, GRATING, TIMBER, STRIPS, GROOVE) = range(25)
 # Levels of detail: how far away a bar is still drawn (metres at detail 1, set in Bridges.ts)
 MAIN, BRACE, MINOR, FINE, CLOSE, TINY = range(6)
 # What the light shows reach: trusses of the M Bridge, the north truss of the Harahan, cross bracing of the M Bridge,
 # the light strip of Big River Crossing, and the hangers of the M Bridge
-DARK, ARCH, NORTH, INNER, STRIP, ROPE = range(6)
+DARK, ARCH, NORTH, INNER, STRIP, ROPE, FENCE = range(7)
 # Channels of the city a part belongs to
 NO_CHANNEL, ROAD_CHANNEL, RAIL_CHANNEL = range(3)
 # Materials of solid parts
@@ -224,17 +225,21 @@ class Solid:
     def merged(self):
         lost = np.concatenate(self.v)[~np.isfinite(np.concatenate(self.n)).all(1)]
         assert not len(lost), f"{len(lost)} corners face nowhere, the first at {lost[0]}"
+        pos, index = np.concatenate(self.v), np.concatenate(self.i)
+        a, b, c = (pos[index.reshape(-1, 3)[:, i]] for i in range(3))
+        flat = np.linalg.norm(np.cross(b - a, c - a), axis=1) < 2e-6  # a wedge that runs out to nothing
         return {
-            "pos": np.concatenate(self.v), "nrm": np.concatenate(self.n), "mat": np.concatenate(self.m),
-            "uv": np.concatenate(self.uv), "index": np.concatenate(self.i), "size": np.concatenate(self.size),
+            "pos": pos, "nrm": np.concatenate(self.n), "mat": np.concatenate(self.m),
+            "uv": np.concatenate(self.uv), "index": index.reshape(-1, 3)[~flat].ravel(), "size": np.concatenate(self.size),
         }
 
 
-def lamp_light(points, lamps, normal=None):
-    """Illuminance in lux from roadway lamps (x, y, z, candela), which shine downwards."""
+def lamp_light(points, lamps, decks, normal=None):
+    """Illuminance in lux from lamps, which shine downwards: x, y, z, candela and the height of the deck they stand on.
+    What lies below that height gets light only past the edges of the decks (a ground plan, east and north)."""
     p = np.asarray(points, float)
     e = np.zeros(len(p))
-    for x, y, z, cd in lamps:
+    for x, y, z, cd, floor in lamps:
         d = np.array([x, y, z]) - p
         r2 = np.sum(d * d, 1)
         near = (r2 < 75 ** 2) & (d[:, 1] > 0.3)
@@ -244,6 +249,11 @@ def lamp_light(points, lamps, normal=None):
         c = d[near, 1] / r  # cosine from straight down
         beam = np.clip((c - 0.26) / 0.3, 0, 1) * (1 + 0.9 * (1 - c))  # full cut-off, throwing along the road
         lit = c if normal is None else np.clip(np.sum(d[near] / r[:, None] * normal[near], 1), 0, 1) * 0.75 + 0.18
+        q = p[near]
+        low = np.nonzero(q[:, 1] < floor - 0.05)[0]
+        if len(low):
+            t = (y - floor) / (y - q[low, 1])
+            beam[low[shapely.contains_xy(decks, x + (q[low, 0] - x) * t, -z - (q[low, 2] - z) * t)]] = 0
         e[near] += cd * beam * lit / np.maximum(r2[near], 4)
     return e
 
@@ -290,7 +300,7 @@ def pack_steel(rec, zones):
         a[:, 0], a[:, 1], a[:, 2], b[:, 0], b[:, 1], b[:, 2], oc[:, 0], oc[:, 1],
         np.round(r["w"] * 1000).astype(np.uint16), np.round(r["d"] * 1000).astype(np.uint16),
         np.round(show[:, 0] * 65535).astype(np.uint16), np.round(show[:, 2] * 65535).astype(np.uint16),
-        (r["shape"] | r["under"] << 3 | r["group"] << 4).astype(np.uint8), r["paint"].astype(np.uint8), r["cls"].astype(np.uint8), seed.astype(np.uint8),
+        (r["shape"] | r["under"] << 3 | r["group"] << 4).astype(np.uint8), r["paint"].astype(np.uint8), (r["cls"] | np.clip(np.round(r["open"] * 31), 1, 31).astype(int) << 3).astype(np.uint8), seed.astype(np.uint8),
         r["pat"][:, 0].astype(np.uint8), r["pat"][:, 1].astype(np.uint8), r["pat"][:, 2].astype(np.uint8), np.clip(np.round(r["period"] / 0.02), 1, 255).astype(np.uint8),
         np.round(show[:, 1] * 255).astype(np.uint8), np.round(show[:, 3] * 255).astype(np.uint8), lamp_code(r["lamp"][:, 0]), lamp_code(r["lamp"][:, 1]),
     ]
@@ -306,14 +316,14 @@ HIGH = 0.25  # metres per step of the height above ground
 SMALL = 2.6  # metres across: parts that are under a pixel where the far set begins
 
 
-def pack_solid(m, lamp, high, cell=260.0):
-    """Quantises per cell of ground plan so that positions keep 4 mm steps. Gusset plates and parts smaller than about
+def pack_solid(m, lamp, high, open_, cell=260.0):
+    """high: metres above ground; open_: how much of the sky reaches a corner. Quantises per cell of ground plan so that positions keep 4 mm steps. Gusset plates and parts smaller than about
     two and a half metres come last in every cell: from afar they are left out."""
     pos, idx = m["pos"], m["index"].reshape(-1, 3)
     key = np.floor(pos[idx].mean(1)[:, [0, 2]] / cell).astype(int)
     code = (key[:, 0] + 512) * 1024 + key[:, 1] + 512
     out, table = [], []
-    full = np.hstack([m["pos"], octa(m["nrm"]), m["mat"][:, :2], m["uv"], lamp[:, None].astype(float), np.clip(np.round(high / HIGH), 0, 255)[:, None], m["mat"][:, 2:]])
+    full = np.hstack([m["pos"], octa(m["nrm"]), m["mat"][:, :2], m["uv"], lamp[:, None].astype(float), np.clip(np.round(high / HIGH), 0, 255)[:, None], m["mat"][:, 2:], np.round(open_ * 15)[:, None] * 17])
     small = ((m["mat"][idx[:, 0], 0] & 15) == PLATE) | (m["size"][idx[:, 0]] < SMALL)
     for c in np.unique(code):
         here = code == c
@@ -352,7 +362,7 @@ def pack_solid(m, lamp, high, cell=260.0):
         cols.append(allv[:, k].astype("u1").tobytes())
     for k in (7, 8, 9, 10):
         cols.append(allv[:, k].astype("<i2").tobytes())
-    for k in (11, 12, 13):
+    for k in (11, 12, 13, 14):
         cols.append(allv[:, k].astype("u1").tobytes())
     ind = np.concatenate([d for _, d in out]).astype("<i4")
     return table, b"".join(cols), ind.tobytes(), len(allv), len(ind)

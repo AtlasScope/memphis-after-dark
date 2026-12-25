@@ -24,12 +24,6 @@ from arch import ccw, up  # noqa: E402
 
 NAVD = 56.092  # NAVD88 height of the scene's zero
 
-# Colours, sRGB. Measured on photographs taken in the light named in the research notes, evened out to what paint and
-# stone reflect; the renderer supplies light and shade.
-WHITE = (226, 226, 222)
-STUCCO = (205, 172, 142)
-TAN = (168, 149, 122)
-
 
 def sheet(b, shape, at, right, upward, front=0.0, back=None, side=None, uv=None, **kw):
     """A flat shape standing off a wall: `shape` in metres along right and upward, its face `front` metres out.
@@ -67,13 +61,16 @@ def sheet(b, shape, at, right, upward, front=0.0, back=None, side=None, uv=None,
     return b
 
 
-def word(s, font, weight, x0, x1, y0, y1, caps=None):
-    """A word set to fill exactly the box x0..x1, y0..y1: letters as shapes. caps: height of its first letter."""
+def word(s, font, weight, x0, x1, y0, y1):
+    """A word set to fill exactly the box x0..x1, y0..y1: letters as shapes.
+
+    Outlines lose what is finer than a hundredth of their height; nobody sees it and it is five sixths of the triangles.
+    """
     shapes, _ = lettering(s, font, weight, 1.0)
     whole = shapely.unary_union(shapes)
     a, c, d, e = whole.bounds
     move = lambda g: shapely.affinity.affine_transform(g, [(x1 - x0) / (d - a), 0, 0, (y1 - y0) / (e - c), x0 - a * (x1 - x0) / (d - a), y0 - c * (y1 - y0) / (e - c)])
-    return [move(g) for g in shapes]
+    return [move(g).simplify((y1 - y0) * 0.01) for g in shapes]
 
 
 def place(b, part, frame, y):
@@ -143,6 +140,12 @@ def wash(b, start, hue, strength):
         s = np.broadcast_to(strength(pos) if callable(strength) else strength, len(pos))
         b.c[k][:, 3] = MIRROR
         b.uv[k] = np.array(washed(hue, *s))
+
+
+def logs(b, shape, at, right, front=0.0, base=-3.0, **kw):
+    """Log siding with pale joints on an upright wall: a pattern of the MIRROR material, its courses counted from height `base`."""
+    left = as_shape(shape).bounds[0]
+    return sheet(b, as_shape(shape), at, right, (0, 1, 0), front, uv=lambda q: np.stack([q[:, 0] - left + 1802, q[:, 1] - base], 1), mat=MIRROR, **kw)
 
 
 def load(name):

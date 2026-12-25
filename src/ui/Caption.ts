@@ -1,4 +1,5 @@
 /** Lower left, above the tape: one short text about where the camera is, what it rides with, or what was just found. */
+import type { Moment } from '../city/calendar'
 import type { Discovery } from '../city/discoveries'
 import type { Place } from '../city/places'
 import type { Followable } from '../world/World'
@@ -62,13 +63,13 @@ export class Caption {
     back?.()
   }
 
-  place(p: Place): void {
+  /** Where the camera went, or what is on there. */
+  place(p: Place, event?: Moment): void {
     this.under = null
     this.put(
       'place',
       26,
-      h('h2', {}, p.name),
-      h('p', {}, p.line),
+      ...(event?.text ? [h('h2', {}, event.label), h('p', {}, house(event.text))] : [h('h2', {}, p.name), h('p', {}, p.line)]),
       p.stand ? h('button', { class: 'link', onclick: () => this.onStand(p) }, 'Stand here') : null,
       p.dossier ? h('button', { class: 'link', onclick: () => this.onRead() }, 'How it grew, and what is known') : null,
     )

@@ -1,4 +1,4 @@
-/** Summer nights and early mornings. */
+/** What sings, saws, croaks and honks through the year. */
 import { Biquad, TAU, add, addLoop, between, edges, gauss, levelled, loopSize, rng, struck, type Clip, type Rng } from './core'
 
 function spread(out: readonly Float32Array[], x: Float32Array, at: number, gain: number, pan: number): void {
@@ -100,6 +100,92 @@ export function treefrogs(rate: number): Clip {
     }
   }
   return levelled(rate, out)
+}
+
+/** Upland chorus frogs, the first voices of the year: a thumbnail drawn along the teeth of a comb, over and over. */
+export function combs(rate: number): Clip {
+  const n = loopSize(11, rate)
+  const out = [new Float32Array(n), new Float32Array(n)]
+  const r = rng(341)
+  const tooth = new Float32Array(Math.round(0.017 * rate))
+  for (let k = 0; k < 17; k++) {
+    const near = Math.pow(r(), 1.6)
+    const f = between(r, 2250, 2700)
+    const pan = between(r, -1, 1)
+    const calls = Math.round((n / rate) * between(r, 0.5, 0.75))
+    const from = r() * n
+    const gap = between(r, 0.034, 0.044) * rate
+    for (let c = 0; c < calls; c++) {
+      if (r() < 0.12) continue
+      const teeth = 15 + Math.floor(r() * 7)
+      const at = from + ((c + between(r, -0.07, 0.07)) * n) / calls
+      for (let q = 0; q < teeth; q++) {
+        // Every tooth is a little higher and a little louder than the one before.
+        const u = q / teeth
+        const w = (TAU * f * (1 + 0.28 * u)) / rate
+        for (let i = 0; i < tooth.length; i++) tooth[i] = Math.sin(w * i) * Math.exp(-i / (0.0042 * rate)) * (1 - Math.exp(-i / (0.0008 * rate))) * (0.3 + 0.7 * u)
+        spread(out, tooth, at + q * gap, 0.08 + 0.92 * near, pan)
+      }
+    }
+  }
+  return levelled(rate, out)
+}
+
+/** Dog-day cicadas on a hot afternoon. Each one swells, saws for some seconds and runs down, and there is always another. */
+export function cicadas(rate: number): Clip {
+  const n = loopSize(11, rate)
+  const out = [new Float32Array(n), new Float32Array(n)]
+  const r = rng(351)
+  const singers = 10
+  for (let k = 0; k < singers; k++) {
+    const near = Math.pow(r(), 1.8)
+    const pan = between(r, -1, 1)
+    const f = between(r, 4300, 6100)
+    const ring = Biquad.band(rate, f, 5)
+    const edge = Biquad.band(rate, f * 1.33, 7)
+    const buzz = between(r, 160, 225)
+    // Half of them turn the sound round and round, like a scissor grinder at his wheel; the others hold it.
+    const turns = k % 2 ? between(r, 1.4, 2) : 0
+    const x = new Float32Array(Math.round(between(r, 6, 9.5) * rate))
+    let phase = 0
+    for (let i = 0; i < x.length; i++) {
+      const u = i / x.length
+      const turn = turns ? 0.5 - 0.5 * Math.cos((TAU * turns * i) / rate) : 1
+      phase += (buzz * (0.92 + 0.08 * turn)) / rate
+      const beat = Math.max(0, Math.sin(TAU * phase))
+      const e = (r() - 0.5) * (0.18 + beat * beat * beat)
+      const swell = Math.min(1, u / 0.32) * Math.min(1, (1 - u) / 0.14)
+      x[i] = (ring.step(e) + 0.5 * edge.step(e)) * swell * swell * (0.16 + 0.84 * turn)
+    }
+    // One begins as another ends: left to chance the whole wood would pant.
+    spread(out, x, ((((k * 3) % singers) + 0.7 * r()) / singers) * n, 0.16 + 0.84 * near, pan)
+  }
+  return levelled(rate, out)
+}
+
+/** Snow geese going over in the dark: a long line of thin, high voices, none of them ever quiet for long. */
+export function geese(rate: number, seed: number): Clip {
+  const r = rng(seed * 7 + 361)
+  const x = new Float32Array(17 * rate)
+  const birds = Array.from({ length: 34 }, () => ({ f: between(r, 500, 780), gain: 0.25 + 0.75 * r() * r(), at: r() }))
+  for (let t = 0.2; t < 16.4; t += between(r, 0.02, 0.2)) {
+    // The line passes over from end to end, so the birds that are heard change on the way.
+    const from = birds[Math.floor(Math.min(0.999, Math.max(0, t / 17 + between(r, -0.3, 0.3))) * birds.length)]!
+    const length = between(r, 0.1, 0.19)
+    const s = Math.round(t * rate)
+    const n = Math.round(length * rate)
+    const g = from.gain * between(r, 0.6, 1) * Math.pow(Math.sin((Math.PI * t) / 17), 1.4)
+    const top = between(r, 0.18, 0.34)
+    let phase = r()
+    for (let i = 0; i < n && s + i < x.length; i++) {
+      const u = i / n
+      phase += (from.f * (0.84 + top * Math.sin(Math.PI * Math.pow(u, 0.65)))) / rate
+      const p = TAU * phase
+      const v = 0.45 * Math.sin(p) + Math.sin(2 * p + 0.4) + 0.75 * Math.sin(3 * p + 1.1) + 0.4 * Math.sin(4 * p + 2) + 0.16 * Math.sin(5 * p)
+      x[s + i]! += v * g * Math.min(1, (u * length) / 0.014) * Math.min(1, ((1 - u) * length) / 0.05)
+    }
+  }
+  return struck(rate, [edges(x, rate, 0.4, 0.8)])
 }
 
 /** Spring peepers: a thousand sleigh bells in a wet field in March. */

@@ -296,7 +296,7 @@ def lobby(p):
     ring = ccw([p.local(e, n) for e, n in ((224.5, -1133.5), (219.5, -1135.0), (221.5, -1140.5), (221.5, -1143.5), (222.5, -1144.0), (228.5, -1142.5), (230.3, -1141.0), (231.0, -1139.0), (231.0, -1136.0), (230.2, -1134.6), (228.5, -1133.5))])
     b = np.radians(78.0)
     e0 = np.array([219.5, -1135.0])
-    rise = p.frame.u * 0 + np.array([np.sin(b), np.cos(b)])
+    rise = np.array([np.sin(b), np.cos(b)])
 
     def h(q):
         w = np.array(p.frame(*q)) - e0
@@ -308,7 +308,6 @@ def lobby(p):
         p.b.flat([up(a, 9.2), up(c, 9.2), up(c, top[j]), up(a, top[i])], [(0, 1, 2, 3)], **TANWALL)
         p.b.beam(up(a, top[i] + 0.02), up(c, top[j] + 0.02), 0.34, 0.2, color=(170, 168, 160), mat=PAINT)
     k0 = np.tan(np.radians(25))
-    n = np.array([-k0 * rise[0], 1.0, k0 * rise[1]])
     n = np.array([-(p.frame.u @ rise) * k0, 1.0, (p.frame.v @ rise) * k0])
     n /= np.linalg.norm(n)
     place = lambda d: lambda q: np.array([up(r, h(r) + d) for r in q])
@@ -437,9 +436,9 @@ def blade_face(g):
         g.sheet(shapely.union_all([shapely.LineString([(c + i * (0.40 + k * 0.105), y + 1.05), (c + i * (0.40 + k * 0.062), y + 3.3)]).buffer(0.012) for k in range(1, 3)]), 0.03, fine=True, **white)
     for k, ch in enumerate("LORRAINE"):
         h = y + 4.62 - k * 0.487
-        g.text(ch, c, h, 0.31, 0.04, "cinzel", weight=900, color=(212, 210, 204), mat=PAINT, depth=0.02, curve=3, light=0.03, prog=WITH_LAMPS)
+        g.text(ch, c, h, 0.31, 0.04, "cinzel", weight=900, color=(212, 210, 204), mat=PAINT, depth=0.0, curve=2, light=0.03, prog=WITH_LAMPS)
         g.text(ch, c, h, 0.31, 0.06, "cinzel", weight=900, fine=True, line=0.022, color=(255, 84, 52), mat=LAMP, light=1.6, prog=WITH_LAMPS, depth=0.0, curve=2)
-    g.text("HOTEL", c, y + 0.28, 0.6, 0.04, "cinzel", weight=900, wide=3.2, color=(212, 210, 204), mat=PAINT, depth=0.03, curve=4, light=0.03, prog=WITH_LAMPS)
+    g.text("HOTEL", c, y + 0.28, 0.6, 0.04, "cinzel", weight=900, wide=3.2, color=(212, 210, 204), mat=PAINT, depth=0.0, curve=2, light=0.03, prog=WITH_LAMPS)
     g.text("HOTEL", c, y + 0.28, 0.6, 0.08, "cinzel", weight=900, wide=3.2, fine=True, line=0.026, color=(255, 246, 236), mat=LAMP, light=1.6, prog=WITH_LAMPS, depth=0.0, curve=3)
     line = everything.buffer(0.12, join_style="round", quad_segs=2).exterior
     q = np.array(line.simplify(0.03).coords)
@@ -461,7 +460,7 @@ def coffee(g, mirrored):
         g.sheet(put(box(x, y + 0.66, x + 0.12, y + h)), 0.0, -0.11, **look)
     m = put(shapely.Point(0.92, 0)).x
     for words, h, cap in (("COFFEE", 1.16, 0.28), ("SHOP", 0.76, 0.28)):
-        g.text(words, m, y + h, cap, 0.03, "jost", weight=700, color=(210, 208, 200), mat=PAINT, depth=0.02, curve=3, wide=1.5, light=0.03, prog=WITH_LAMPS)
+        g.text(words, m, y + h, cap, 0.03, "jost", weight=700, color=(210, 208, 200), mat=PAINT, depth=0.0, curve=2, wide=1.5, light=0.03, prog=WITH_LAMPS)
         neon(g, words, m, y + h, cap, (255, 246, 236), 1.6, "jost", out=0.1, tube=0.013, wide=1.5, curve=2, prog=WITH_LAMPS)
     m = put(shapely.Point(1.0, 0)).x
     for words, h in (("CHICKEN STEAK", 0.37), ("SEA FOOD", 0.1)):
@@ -480,7 +479,7 @@ def lorraine(p):
     rail(p.d, e[3], far(11.45, -1.35), DECK)
     rail(p.d, far(12.45, -1.35), far(42.15, -1.35), DECK)
     stairs_of(p)
-    wreath(p.b, p.face((0, 0), (13.25, 0)), 12.42, 4.72, 1.35 + 0.2)
+    wreath(p.d, p.face((0, 0), (13.25, 0)), 12.42, 4.72, 1.35 + 0.2)
     court(p)
     lobby(p)
     museum(p)
@@ -513,15 +512,15 @@ def sign(p):
         o.sheet(put(arrow.buffer(-0.13).exterior.buffer(0.012, quad_segs=1)), 0.2, fine=True, color=(255, 236, 226), mat=LAMP, light=1.2, prog=WITH_LAMPS)
         o.sheet(put(oval), 0.24, -0.02, side=BLACK, **BLACK)
         o.sheet(put(oval.buffer(-0.035)), 0.25, color=(222, 186, 30), mat=PAINT, light=0.06, prog=WITH_LAMPS)
-        o.text("Lorraine", 0.0, y0 + 6.62, 0.42, 0.26, "lobster", wide=2.3, color=(22, 22, 22), mat=PAINT, depth=0.01, curve=4)
+        o.text("Lorraine", 0.0, y0 + 6.62, 0.42, 0.26, "lobster", wide=2.3, fine=True, color=(22, 22, 22), mat=PAINT, depth=0.0, curve=4)
         whole = shapely.union_all(discs)
-        o.sheet(put(whole.buffer(0.03)), 0.24, -0.02, side=BLACK, **BLACK)
+        o.sheet(put(whole.buffer(0.03, 3).simplify(0.006)), 0.24, -0.02, side=BLACK, **BLACK)
         o.sheet(put(whole.difference(lens)), 0.25, color=(206, 205, 198), mat=PAINT, light=0.08, prog=WITH_LAMPS)
         o.sheet(put(lens), 0.255, color=(70, 164, 146), mat=PAINT, light=0.05, prog=WITH_LAMPS)
         for d in discs:
             o.sheet(put(d.buffer(0.03).exterior.buffer(0.012, quad_segs=1)), 0.262, fine=True, **BLACK)
         for k, ch in enumerate("MOTEL"):
-            o.text(ch, (k - 2) * 0.785, y0 + 5.62 - 0.235, 0.47, 0.262, "roboto-slab", weight=800, color=(188, 34, 38), mat=PAINT, depth=0.01, curve=3)
+            o.text(ch, (k - 2) * 0.785, y0 + 5.62 - 0.235, 0.47, 0.262, "roboto-slab", weight=800, color=(188, 34, 38), mat=PAINT, depth=0.0, curve=3)
         o.sheet(put(board), 0.2, -0.02, side=BLACK, **BLACK)
         o.sheet(put(board.buffer(-0.06, join_style="mitre")), 0.21, color=(204, 202, 190), mat=PAINT, light=0.09, prog=WITH_LAMPS)
         o.blocks([(-1.18, 1.18, y0 + 4.0 + k * 0.125, y0 + 4.008 + k * 0.125) for k in range(8)], 0.215, faces="f", fine=True, color=(90, 90, 86), mat=PAINT)

@@ -4,7 +4,8 @@
     MAD_RAW=... python pipeline/trees.py crowns city    single crowns within about 8 km, 1 m lidar grid
     MAD_RAW=... python pipeline/trees.py settle r0      strikes trees felled since the lidar and adds those planted (also city)
     MAD_RAW=... python pipeline/trees.py cover          share of the land under trees out to the edge of the picture
-    MAD_RAW=... python pipeline/trees.py publish        species, placing, tiles and maps for the browser (tree_plan.py)
+    MAD_RAW=... python pipeline/tree_canopy.py          crowns in the June 2025 picture, pixel by pixel
+    MAD_RAW=... python pipeline/trees.py publish        today's sizes, species, placing and tiles for the browser (tree_plan.py)
 
 Input under MAD_RAW: lidar/r0_*_050.tif, trees/top_1m.npy and low_1m.npy (highest and lowest last return per metre,
 from the 2017 county survey), ground/r0_1m.tif, ground/r1_4m.tif, imagery/r0_2025_030.tif and r1_2025_120.tif

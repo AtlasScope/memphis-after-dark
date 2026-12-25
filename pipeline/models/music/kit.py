@@ -274,12 +274,17 @@ class Face:
     def pane(self, s0, s1, h0, h1, out=0.0, mull=(0, 0), fine=False, bar=0.035, color=(120, 120, 118), mat=MATTE, ao=1.0, cell=(0, 0), **win):
         """One sheet of framed glass that fills its place. mull: how many lights across and up."""
         w, h = s1 - s0, h1 - h0
-        look = dict(color=color, mat=mat, ao=ao)
-        up_ = h / mull[1] if mull[1] > 1 else 0
-        if mull[0] > 1 and mull[0] % 2:
-            # Bars are counted from the middle of a pane, so an odd number across becomes one cell per light.
-            return self.win(s0, s1, h0, h1, 1, mull[0], dict(w=w / mull[0], h=h, recess=0.0, mull=(0, up_), bar=bar * 0.7) | win, out=out, fine=fine, cell=cell, **look)
-        return self.win(s0, s1, h0, h1, 1, 1, dict(w=w, h=h, recess=0.0, mull=(w / mull[0] if mull[0] > 1 else 0, up_), bar=bar) | win, out=out, fine=fine, cell=cell, **look)
+        # Bars are counted from the middle of a pane. An odd number of lights becomes the visible part of a pane that has
+        # one light more, so that the bars stand right and the whole window is lit or dark as one.
+        more = [n > 1 and n % 2 for n in mull]
+        size = [x * (n + 1) / n if odd else x for x, n, odd in zip((w, h), mull, more)]
+        self.win(s0, s1, h0, h1, 1, 1, dict(bay=size[0], storey=size[1], w=size[0], h=size[1], recess=0.0, mull=tuple(x / n if n > 1 else 0 for x, n in zip((w, h), mull)), bar=bar) | win,
+                 out=out, fine=fine, cell=cell, color=color, mat=mat, ao=ao)
+        if any(more):
+            b = self.pick(fine)
+            start = np.multiply(cell, b.presets[int(b.p[-1][0, 3]) - 1][:2])
+            b.uv[-1] = start + (b.uv[-1] - start) * [w / size[0], h / size[1]] + [w / mull[0] if more[0] else 0.0, h / mull[1] if more[1] else 0.0]
+        return self
 
     def blocks(self, rects, out, back=0.0, faces="flrtb", fine=False, soft=0.55, **look):
         """Bodies standing on the wall: rects [(s0, s1, h0, h1)...], from `back` to `out` metres in front of it.
@@ -330,7 +335,7 @@ class Face:
                     low = shape.bounds[1]
                     keep = ~((np.abs(a[:, 1] - low) < 1e-6) & (np.abs(c[:, 1] - low) < 1e-6))
                     a, c = a[keep], c[keep]
-                    quads(self.pick(fine), np.stack([self.at(a[:, 0], a[:, 1], out - depth), self.at(a[:, 0], a[:, 1], out), self.at(c[:, 0], c[:, 1], out), self.at(c[:, 0], c[:, 1], out - depth)], 1)[:, ::-1],
+                    quads(self.pick(fine), np.stack([self.at(a[:, 0], a[:, 1], out - depth), self.at(a[:, 0], a[:, 1], out), self.at(c[:, 0], c[:, 1], out), self.at(c[:, 0], c[:, 1], out - depth)], 1),
                           **({"ao": 0.65} | look | (reveal or {})))
         return self
 
@@ -571,7 +576,8 @@ def turned(b, c, profile, sides=24, a0=0.0, a1=360.0, part=0, cols=None, rows=No
         if soft:
             b.add(q, nn, t, uv=uv, **lk, **kw)
         else:
-            quads(b, np.stack([q[:sides], q[1:n], q[n + 1 :], q[n : n + sides]], 1), **look)
+            four = np.stack([q[:sides], q[1:n], q[n + 1 :], q[n : n + sides]], 1)
+            quads(b, four[:, ::-1] if inside else four, **look)
     return b
 
 

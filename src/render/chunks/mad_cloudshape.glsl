@@ -37,16 +37,17 @@ float cloudDensity(vec3 p, float hn, int detail) {
   vec2 q = p.xz + uDrift.xy;
   vec4 m = cloudMap(q + vec2(hn * 0.35, 0.0));
   float cov = coverage(m);
-  if (uTurmoil > 0.0) cov *= stormReach(p.xz);
+  float reach = uTurmoil > 0.0 ? stormReach(p.xz) : 1.0;
+  cov *= reach;
   if (cov < 0.02) return 0.0;
   float heavy = 1.0, base = 0.0;
   if (uTurmoil > 0.0) {
     float cell = cellAt(m);
-    heavy = mix(1.0, 0.22 + 1.7 * cell, uTurmoil);
+    heavy = mix(1.0, 0.32 + 1.6 * cell, uTurmoil);
     base = uTurmoil * max(0.0, 0.17 - 0.13 * cell - 0.30 * (fbm(q * 0.75 + 17.0) - 0.40));
   }
   // Small clouds stay shallow and wide ones tower, no two alike.
-  float tall = mix((0.16 + 0.84 * smoothstep(0.25, 1.0, cov)) * (0.35 + 0.65 * smoothstep(0.25, 0.75, m.a)), 1.0, max(uCloud2.y, uTurmoil));
+  float tall = mix((0.16 + 0.84 * smoothstep(0.25, 1.0, cov)) * (0.35 + 0.65 * smoothstep(0.25, 0.75, m.a)), 0.35 + 0.65 * reach, max(uCloud2.y, uTurmoil));
   float h = hn / tall;
   if (h >= 1.0) return 0.0;
   float prof = mix(remap01(h, base, base + 0.09) * (1.0 - h * h), remap01(hn, base, base + 0.15) * remap01(hn, 1.0, 0.6), uCloud2.y);
@@ -60,7 +61,7 @@ float cloudDensity(vec3 p, float hn, int detail) {
     float er = e.g * 0.55 + e.b * 0.45;
     if (detail > 1) er = er * 0.65 + texture(tNoise, s * 7.9 + 0.37).g * 0.35;
     er = mix(1.0 - er, er, smoothstep(0.0, 0.25, h)); // wisps under the base, billows above
-    d = saturate((d - (1.0 - er) * 0.72 * (1.0 - d)) / 0.86);
+    d = saturate((d - (1.0 - er) * mix(0.72, 0.40, max(uCloud2.y, uTurmoil)) * (1.0 - d)) / 0.88);
   }
   return d * uCloud.w * heavy;
 }

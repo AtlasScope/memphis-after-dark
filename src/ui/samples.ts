@@ -57,11 +57,11 @@ export class Samples {
         this.jobs.shift()
         continue
       }
-      const until = Math.min(COUNT, job.at + 6)
-      for (; job.at < until; job.at++) {
+      // The river alone may take a millisecond for one answer, so the time is looked at after each of them.
+      do {
         const ms = momentAt(job.day, job.at / (COUNT - 1))
-        job.out[job.at] = this.sample(ms, () => channel.activity(ms))
-      }
+        job.out[job.at++] = this.sample(ms, () => channel.activity(ms))
+      } while (job.at < COUNT && performance.now() < end)
       if (job.at < COUNT) continue
       this.jobs.shift()
       this.done.set(job.key, job.out)

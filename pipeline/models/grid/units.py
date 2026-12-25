@@ -1,5 +1,6 @@
-"""The power transformer that stands in every substation, one shape for all of them. Typical for 30 to 100 MVA, not a
-survey of any single one; where they stand is from OpenStreetMap."""
+"""Small models of which many stand about. The power transformer of every substation is typical for 30 to 100 MVA, not a
+survey of any single one; the panels are a table of seven solar modules. Where they stand is from OpenStreetMap and from
+photographs."""
 import sys
 from pathlib import Path
 
@@ -11,7 +12,7 @@ for p in (HERE.parent, HERE.parent.parent):
         sys.path.insert(0, str(p))
 
 from common import OUT  # noqa: E402
-from mesh_format import CONCRETE, PAINT, MeshBuilder, save_bundle  # noqa: E402
+from mesh_format import CARPAINT, CONCRETE, PAINT, MeshBuilder, save_bundle  # noqa: E402
 
 GREY, FIN, BROWN = (142, 150, 152), (120, 129, 132), (112, 74, 60)
 
@@ -47,8 +48,22 @@ def transformer():
     return b
 
 
+def panels(width=1.65, length=6.6, modules=7):
+    """Solar modules side by side on their tube. The posts are not part of it, because the table leans and may follow the
+    sun (src/world/gridSolar.ts). The cells take the colour that the page gives to each copy."""
+    b = MeshBuilder("panels")
+    # The cells stand well clear of their frame: far from the middle of the map a page knows places to two millimetres
+    b.box((0, -0.02, 0), (width, 0.04, length), color=(160, 164, 168), mat=PAINT)
+    b.box((0, -0.11, 0), (0.13, 0.13, length), color=(158, 163, 164), mat=PAINT)
+    x, h = width / 2 - 0.025, length / modules / 2 - 0.02
+    for k in range(modules):
+        z = -length / 2 + (k + 0.5) * length / modules
+        b.flat([(-x, 0.03, z - h), (-x, 0.03, z + h), (x, 0.03, z + h), (x, 0.03, z - h)], [(0, 1, 2, 3)], color=(40, 52, 92), mat=CARPAINT)
+    return b
+
+
 def build():
-    save_bundle(OUT / "models" / "grid.units.bin", [transformer()])
+    save_bundle(OUT / "models" / "grid.units.bin", [transformer(), panels()])
 
 
 if __name__ == "__main__":

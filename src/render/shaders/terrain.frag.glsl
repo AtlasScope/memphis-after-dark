@@ -1,4 +1,5 @@
 // Ground: aerial colour, seasonal grass, close-range detail, damp river banks.
+#define WET_GROUND
 #include <mad_surface>
 #include <mad_ortho>
 #include <mad_shore>
@@ -24,15 +25,10 @@ void main() {
   float veg = o.a;
   vec3 N = normalize(vNormal);
 
-  // Bermuda grass goes tan after the first frost; fescue lawns and weeds stay green.
   float lawn = fbm(en * 0.011) * 0.65 + fbm(en * 0.045 + 9.0) * 0.35;
-  float dormant = uSeason.x * veg * smoothstep(0.30, 0.52, lawn);
-  float l = luma(albedo);
-  vec3 straw = vec3(1.42, 1.12, 0.66) * mix(l, 0.105, 0.55);
-  albedo = mix(albedo, straw, dormant * 0.85);
-  // Crowns in the June picture are far darker than lawns. Under bare trees that ground is brown with fallen leaves.
-  float crown = smoothstep(0.12, 0.5, veg) * (1.0 - smoothstep(0.045, 0.080, l));
-  albedo = mix(albedo, vec3(0.128, 0.096, 0.066) * mix(0.72, 1.1, saturate(l / 0.06)), crown * uSeason.y * 0.9);
+  albedo = winterGrass(albedo, veg, lawn, uSeason.x);
+  vec4 shaded = underTrees(albedo, o, uSeason.y, dist);
+  albedo = shaded.rgb;
   albedo = mix(albedo, albedo * vec3(0.86, 1.10, 0.80), uSeason.w * veg);
 
   // Aerial pixels are 30 cm to a metre across. Closer than that, the material takes over.
@@ -42,7 +38,11 @@ void main() {
     int layer = groundCode(en) - 1;
     float fray = vnoise(en * 2.3) * 0.25;
     if (layer < 3 && veg < 0.24 + fray) layer = o.r > o.b * 1.55 ? 3 : 8; // paths, bare patches, car parks
-    else if (layer < 0) layer = lawn > 0.52 ? 1 : 0;
+    else if (layer < 0) {
+      // Grass does not grow under a closed forest, whose picture is dark for a dozen metres around.
+      bool forest = shaded.a > 0.2 + fray && luma(orthoGrad(en, vec2(12.0, 0.0), vec2(0.0, 12.0)).rgb) < 0.057;
+      layer = forest ? 2 : lawn > 0.52 ? 1 : 0;
+    }
     vec4 d = detailLayer(layer, en, ex, ey);
     vec3 own = layer == 2 ? vec3(0.125, 0.085, 0.052) : layer == 4 ? vec3(0.34, 0.285, 0.205) : layer == 5 ? vec3(0.165, 0.128, 0.09)
       : layer == 6 ? vec3(0.27, 0.255, 0.225) : layer == 7 ? vec3(0.20, 0.182, 0.155) : layer == 10 ? vec3(0.22, 0.21, 0.195) : layer > 7 || layer == 3 ? pavingColour(albedo) : albedo;
@@ -61,12 +61,16 @@ void main() {
 
   float wet = max(uWet * (1.0 - veg * 0.7), damp * 0.8);
   albedo *= mix(1.0, 0.62, wet * 0.8);
+  // Rain stands in the low spots of yards and car parks.
+  float hard = saturate(1.0 - veg * 4.0) * smoothstep(0.985, 0.998, vNormal.y);
+  float pool = uWet > 0.3 ? hard * smoothstep(0.58, 0.70, vnoise(en * 0.23) * 0.7 + vnoise(en * 1.1) * 0.3 + 0.12 * (uWet - 0.6)) * smoothstep(0.35, 0.8, uWet) : 0.0;
+  N = normalize(mix(N, vec3(0.0, 1.0, 0.0), max(pool, 0.4 * wet * hard)));
   albedo = mix(albedo, vec3(0.78, 0.80, 0.84), uSnow * smoothstep(0.35, 0.75, N.y - 0.25 * fbm(en * 0.2)));
 
   Surface s;
   s.albedo = albedo;
   s.normal = N;
-  s.rough = mix(rough, 0.22, wet);
+  s.rough = mix(mix(rough, 0.24, wet), 0.05, pool);
   s.metal = 0.0;
   s.emissive = vec3(0.0);
   s.ao = cavity;

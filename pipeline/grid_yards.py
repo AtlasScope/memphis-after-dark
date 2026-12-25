@@ -196,5 +196,5 @@ def build(ground):
                 continue
             box = np.array(shape.minimum_rotated_rectangle.exterior.coords)[:, :2] if shape.area > 4 else None
             size = float(np.sqrt(shape.area)) if box is not None else 0.0
-            units.append((p.x, p.y, float(ground([p.x], [p.y])[0]), -turn, size, kv))
+            units.append([p.x, p.y, float(ground([p.x], [p.y])[0]), -turn, size, kv])
     return yards, units

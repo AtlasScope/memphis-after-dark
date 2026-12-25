@@ -150,9 +150,11 @@ test('the file on Colossus opens from the list of places and moves the date', as
   await page.getByRole('button', { name: 'The file on Colossus 1' }).click()
   const file = page.getByRole('dialog', { name: 'Colossus' })
   await expect(file.getByRole('heading', { name: 'Where people disagree' })).toBeVisible()
+  // The test before this one left the city in 2011, where nothing had happened yet.
+  await expect(file.getByRole('button', { name: 'Event before' })).toBeDisabled()
   const { ms } = await v.state()
-  await file.getByRole('button', { name: 'Event before' }).click()
-  expect((await v.state()).ms).toBeLessThan(ms)
+  await file.getByRole('button', { name: 'Event after' }).click()
+  expect((await v.state()).ms).toBeGreaterThan(ms)
   await file.getByText('How it was built').click()
   await expect(file.getByText(/122 days/u).first()).toBeVisible()
   await page.getByRole('button', { name: 'Back to tonight' }).click()
@@ -178,7 +180,7 @@ test('the About sheet opens and closes by key', async () => {
   await page.keyboard.press('Shift+?')
   const about = page.getByRole('dialog', { name: 'About this city' })
   await expect(about).toBeVisible()
-  await expect(about.getByText('OpenStreetMap')).toBeVisible()
+  await expect(about.getByText(/OpenStreetMap/u).first()).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(about).toBeHidden()
 })
@@ -203,4 +205,30 @@ test('the controls step aside and come back', async () => {
   await v.page.mouse.move(400, 300)
   await v.page.mouse.move(430, 320)
   await expect(ui).not.toHaveClass(/asleep/u)
+})
+
+test('a lost picture says so and comes back to the same moment', async () => {
+  const { page } = v
+  const a = await v.state()
+  await v.lose()
+  const message = page.getByRole('alertdialog', { name: 'The graphics hardware stopped answering' })
+  await expect(message).toBeVisible()
+  await message.getByRole('button', { name: 'Load again' }).click()
+  await expect(message).toBeHidden()
+  await v.arrive()
+  const b = await v.state()
+  expect(b).toMatchObject({ scenario: a.scenario, playing: a.playing, rate: a.rate })
+  expect(Math.abs(b.ms - a.ms)).toBeLessThan(60_000)
+  for (const k of ['east', 'north', 'up', 'yaw', 'pitch', 'fov']) expect(b.pose[k]).toBeCloseTo(a.pose[k]!, 1)
+})
+
+test('without WebGL 2 the page says what helps', async ({ browser }) => {
+  const page = await browser.newPage()
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null
+  })
+  await page.goto('./')
+  await expect(page.getByRole('alertdialog', { name: 'This browser cannot draw the city' })).toContainText('hardware acceleration')
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused()
+  await page.close()
 })

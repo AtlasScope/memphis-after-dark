@@ -1,47 +1,59 @@
 """Edges of the Cobblestone Landing: street walls, the overlook of 2025 at Union Avenue, stairs, mooring rings.
 
 The stones themselves are ground (code 8 of the ground map). Wall lines, stairs and the walk come from OpenStreetMap, heights
-from the lidar of 2017, the overlook's outline from the picture of June 2025, taken half a year before it opened.
+from the lidar of 2017, the overlook's outline from the picture of June 2025, taken half a year before it opened. The lines of the walls are in ground_detail/quay_walls.py.
 """
 from .bluff import offset
 from .kit import *
 from .play import stand
+import quay_walls  # noqa: E402
 
 WALL = (182, 172, 152)
 RAIL = (52, 66, 60)
 IRON = (62, 46, 38)
 BOARD = (150, 112, 78)
-# Tops of the river-side walls of Riverside Drive, from north to south, metres east and north
-WALLS = [
-    [(430.4, 178.5), (421.4, 152.0), (401.1, 88.1), (384.3, 35.9), (373.3, 3.2)],
-    [(363.8, -26.5), (352.1, -65.9), (339.6, -99.9), (337.4, -105.8)],
-    [(331.2, -120.2), (324.2, -136.3), (297.4, -189.3), (268.3, -245.5), (265.9, -250.0), (243.2, -292.5), (225.6, -327.7), (216.6, -345.0), (206.4, -362.7), (199.4, -373.0)],
-]
 RAMP = [(363.3, -15.0), (359.4, -24.1), (354.5, -33.9), (350.6, -42.2), (346.4, -49.0)]
 # The walk of the landing, at the foot of the walls
 WALK = [(215.2, -346.3), (215.9, -334.7), (255.5, -257.4), (257.1, -254.2)], [(270.0, -227.0), (315.0, -130.3), (333.2, -91.2), (342.3, -71.7)]
 LEVEL = 73.05  # NAVD88, floor of the overlook
 RIM = (335.9, -113.3), 9.6  # centre and radius of its outer edge
+# Stairs down the wall: top, foot, scene height of the top. Two at the overlook, two arms of one stair further south.
+STAIR, STAIR_TOP = (263.66, -245.91), 71.45
+FLIGHTS = [
+    ((334.2, -104.9), (334.6, -95.4), LEVEL - NAVD),
+    ((328.2, -118.2), (322.2, -125.7), LEVEL - NAVD),
+    ((263.0, -247.15), (259.8, -253.15), STAIR_TOP - NAVD),
+    ((264.32, -244.67), (267.52, -238.67), STAIR_TOP - NAVD),
+]
 
 
-def street_wall(b, f, site, line, lift=0.14, reach=2.1, rail=True):
-    """Concrete wall below the street with its coping and iron rail. It stands a little before the slope of the terrain."""
+def street_wall(b, f, site, line, levels=None, lift=0.14, face=2.5, rail=True):
+    """Concrete wall below the street with its coping and iron rail.
+
+    levels: street and foot heights along the line. It stands a metre before the true face, because the terrain needs that
+    much to come down; a strip of walk behind the coping covers the start of its slope."""
     p = shapely.get_coordinates(shapely.segmentize(shapely.LineString(line), 3.6))
-    face, back = offset(p, reach), offset(p, reach - 1.25)
-    top = ground(offset(p, -1.5)) + lift
-    foot = np.minimum(ground(offset(p, reach + 0.3)), ground(offset(p, reach + 1.2))) - 0.7
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+    if levels:
+        top, foot = [v - NAVD for v in levels(s)]
+        foot = foot - 0.6
+    else:
+        top = ground(offset(p, -1.5))
+        foot = np.minimum(ground(offset(p, face + 0.3)), ground(offset(p, face + 1.2))) - 0.7
+    edge, back, walk = offset(p, face), offset(p, 0.6), offset(p, -1.3)
+    lip = offset(p, face + 0.10)
+    high = top + lift
     P = lambda a, i, y: site.p(*a[i], y)
     for i in range(len(p) - 1):
         j = i + 1
         tone = np.array(WALL) * (0.97 + 0.05 * ((i * 7) % 3))
-        quad(b, [P(face, i, foot[i]), P(face, j, foot[j]), P(face, j, top[j] - 0.16), P(face, i, top[i] - 0.16)][::-1], uv=[(s[i], foot[i]), (s[j], foot[j]), (s[j], top[j]), (s[i], top[i])][::-1], color=tone, mat=CONCRETE, ao=(0.95, 0.95, 0.55, 0.55))
-        lip = offset(p, reach + 0.10)
-        quad(b, [P(lip, i, top[i] - 0.16), P(lip, j, top[j] - 0.16), P(lip, j, top[j]), P(lip, i, top[i])][::-1], color=(196, 188, 170), mat=CONCRETE)
-        quad(b, [P(lip, i, top[i]), P(lip, j, top[j]), P(back, j, top[j]), P(back, i, top[i])][::-1], uv=[(s[i], 0), (s[j], 0), (s[j], 1.3), (s[i], 1.3)][::-1], color=(192, 184, 168), mat=CONCRETE)
+        quad(b, [P(edge, i, foot[i]), P(edge, j, foot[j]), P(edge, j, high[j] - 0.16), P(edge, i, high[i] - 0.16)], uv=[(s[i], foot[i]), (s[j], foot[j]), (s[j], top[j]), (s[i], top[i])], color=tone, mat=CONCRETE, ao=(0.95, 0.95, 0.55, 0.55))
+        quad(b, [P(lip, i, high[i] - 0.16), P(lip, j, high[j] - 0.16), P(lip, j, high[j]), P(lip, i, high[i])], color=(196, 188, 170), mat=CONCRETE)
+        quad(b, [P(lip, i, high[i]), P(lip, j, high[j]), P(back, j, high[j]), P(back, i, high[i])], uv=[(s[i], 0), (s[j], 0), (s[j], 2.0), (s[i], 2.0)], color=(192, 184, 168), mat=CONCRETE)
+        quad(b, [P(back, i, high[i]), P(back, j, high[j]), P(back, j, top[j]), P(back, i, top[i])], color=(180, 172, 156), mat=CONCRETE)
+        quad(b, [P(back, i, top[i] + 0.03), P(back, j, top[j] + 0.03), P(walk, j, top[j] + 0.03), P(walk, i, top[i] + 0.03)], uv=[(s[i], 2.0), (s[j], 2.0), (s[j], 3.9), (s[i], 3.9)], color=(176, 168, 152), mat=CONCRETE)
     if rail:
-        r = offset(p, reach - 0.12)
-        iron(b, f, site, r, top)
+        iron(b, f, site, offset(p, face - 0.12), high)
 
 
 def iron(b, f, site, line, ys, h=1.07):
@@ -193,21 +205,18 @@ def path_lights(b, site):
 
 def build(site):
     b, f = MeshBuilder("cobbles"), MeshBuilder("cobbles-fine")
-    for line in WALLS:
-        street_wall(b, f, site, line)
-    street_wall(b, f, site, RAMP, lift=0.32, rail=False)
+    for k, (line, _) in enumerate(quay_walls.WALLS):
+        street_wall(b, f, site, line, functools.partial(quay_walls.levels, k))
+    street_wall(b, f, site, RAMP, lift=0.32, face=2.1, rail=False)
     overlook(b, f, site)
-    y = LEVEL - NAVD
-    flight(b, f, site, (334.2, -104.9), (334.6, -95.4), 2.5, y, rest=1.6)
-    flight(b, f, site, (328.2, -118.2), (322.2, -125.7), 2.5, y, rest=1.6)
-    # Double stair further south: one landing, steps to both sides
-    d, w = np.array([-0.459, -0.888]), np.array([-0.888, 0.459])
-    m = np.array([265.3, -248.1]) + w * 1.0
-    h = 71.46 - NAVD
-    slab(b, site.ring([m - d * 1.4 - w * 2.9, m + d * 1.4 - w * 2.9, m + d * 1.4 + w * 1.4, m - d * 1.4 + w * 1.4]), h - 4.6 - site.y, h - site.y, color=(186, 180, 166), mat=CONCRETE)
+    for top, foot, y in FLIGHTS:
+        flight(b, f, site, top, foot, 2.5, y, rest=1.6 if y > 16.5 else 0.0)
+    # Landing between the two arms of the southern stair
+    d, w = np.array([-0.471, -0.882]), np.array([-0.882, 0.471])
+    m = np.array(STAIR)
+    h = STAIR_TOP - NAVD
+    slab(b, site.ring([m - d * 1.45 - w * 3.3, m + d * 1.45 - w * 3.3, m + d * 1.45 + w * 1.35, m - d * 1.45 + w * 1.35]), h - 4.6 - site.y, h - site.y, color=(186, 180, 166), mat=CONCRETE)
     iron(b, f, site, [m - d * 1.4 + w * 1.3, m + d * 1.4 + w * 1.3], [h, h])
-    for s in (-1, 1):
-        flight(b, f, site, m + d * s * 1.4, m + d * s * 8.2, 2.4, h)
     rings(f, site)
     path_lights(b, site)
     return b, f

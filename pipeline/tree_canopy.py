@@ -12,9 +12,11 @@ import os
 import pickle
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 
 import cv2
+import numba
 import numpy as np
 import rasterio
 from rasterio.transform import from_origin
@@ -32,7 +34,7 @@ LEFT, TOP = -16588.8, 11059.2  # of the picture
 FAR = 8600  # as far as the lidar of the county is used, except in the rectangle round Graceland and the airport
 SOUTH = (600, -12500, 9000, -8600)
 # Named places beyond the lidar, with the reach of a visitor's look: xAI north and south, West Memphis bank, Pink Palace.
-VISITED = ((-8500, -9500, 1900), (2310, -16300, 1700), (-3900, 900, 1500), (9120, -2135, 1500))
+VISITED = ((-8500, -9500, 1600), (2310, -16300, 1500), (-3900, 900, 1500), (9120, -2135, 1300))
 PAD = 8
 fork = get_context("fork")  # children share what the parent has read
 
@@ -78,7 +80,7 @@ def lesson(b):
     return f.reshape(-1, f.shape[-1])[k], seen.reshape(-1)[k]
 
 
-def learn():
+def learn(out):
     from sklearn.ensemble import HistGradientBoostingClassifier
 
     rng = np.random.default_rng(5)
@@ -98,24 +100,70 @@ def learn():
     m = HistGradientBoostingClassifier(**args).fit(F[~test & clean], y[~test & clean])
     q = m.predict(F[test])
     t = y[test]
-    print("held out: %d pixels, right %.3f, crowns found %.3f, of those found true %.3f; set aside %.3f" % (test.sum(), (q == t).mean(), q[t > 0].mean(), t[q > 0].mean(), 1 - clean.mean()))
-    return m
+    print("held out: %d pixels, right %.3f, crowns found %.3f, of those found true %.3f; set aside %.3f" % (test.sum(), (q == t).mean(), q[t > 0].mean(), t[q > 0].mean(), 1 - clean.mean()), flush=True)
+    out.write_bytes(pickle.dumps(m))
 
 
-def start(model=None):
-    global LEAN, MODEL
-    LEAN, MODEL = lean(), model
+def start():
+    global LEAN
+    LEAN = lean()
+
+
+def flat(m):
+    """The decision trees of the classifier as plain arrays, the two ways on from a node side by side. A leaf leads to
+    itself, so that every pixel can take the same number of steps, without a branch the processor would have to guess."""
+    feature, limit, child, value, roots, depth = [], [], [], [], [], []
+    for p in m._predictors:
+        a, order, level = p[0].nodes, [0], [0]
+        for i in range(len(a)):  # breadth first
+            if not a[order[i]]["is_leaf"]:
+                order += [a[order[i]]["left"], a[order[i]]["right"]]
+                level += [level[i] + 1] * 2
+        roots.append(len(child))
+        depth.append(max(level))
+        after = len(child) + 1
+        for i in order:
+            leaf = bool(a[i]["is_leaf"])
+            child.append(len(child) if leaf else after)
+            after += 0 if leaf else 2
+            feature.append(a[i]["feature_idx"])
+            limit.append(np.inf if leaf else a[i]["num_threshold"])
+            value.append(a[i]["value"] if leaf else 0)
+    whole = lambda v: np.array(v, np.int32)
+    return whole(feature), np.array(limit, np.float32), whole(child), np.array(value, np.float32), whole(roots), whole(depth), float(m._baseline_prediction[0, 0])
+
+
+@numba.njit(cache=True, fastmath=True)
+def judge(f, rows, feature, limit, child, value, roots, depth, first, out):
+    """How surely each of the rows is crown, 0..255. The same answer as predict_proba, several times sooner."""
+    node, s = np.empty(64, np.int32), np.empty(64, np.float32)
+    for a in range(0, len(rows), 64):
+        some = rows[a : a + 64]
+        s[:] = first
+        for k in range(len(roots)):
+            node[:] = roots[k]
+            for _ in range(depth[k]):
+                for i in range(len(some)):
+                    j = node[i]
+                    node[i] = child[j] + (f[some[i], feature[j]] > limit[j])
+            for i in range(len(some)):
+                s[i] += value[node[i]]
+        for i in range(len(some)):
+            out[some[i]] = 255 / (1 + np.exp(-s[i]))
 
 
 def canopy_block(b):
     x, y, size = b
     f = looks(cut(PICTURE, x - PAD, y - PAD, size + 2 * PAD, size + 2 * PAD))[PAD:-PAD, PAD:-PAD].reshape(size * size, -1)
-    out = np.zeros(size * size, np.uint8)
-    # Asphalt, roofs and water need no second look.
-    may = np.flatnonzero((f[:, 3] > 0) & (f[:, 8] > 0.02))
-    if len(may):
-        out[may] = np.round(MODEL.predict_proba(f[may])[:, 1] * 255)
-    return x, y, out.reshape(size, size)
+    f, out = np.ascontiguousarray(f), np.zeros(size * size, np.float32)
+    # Asphalt, roofs and water need no second look; of the rest every other pixel is asked, like the dark squares of a
+    # chessboard, and the others lie half way between their neighbours.
+    dark = (np.add.outer(np.arange(size), np.arange(size)) % 2 == 0).ravel()
+    may = np.flatnonzero((f[:, 3] > 0) & (f[:, 8] > 0.02) & dark)
+    judge(f, may, *MODEL, out)
+    out, dark = out.reshape(size, size), dark.reshape(size, size)
+    cross = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]], np.float32) / 4
+    return x, y, np.round(np.where(dark, out, cv2.filter2D(out, -1, cross, borderType=cv2.BORDER_REFLECT_101))).astype(np.uint8)
 
 
 def wanted(e, n, more=0.0):
@@ -128,21 +176,22 @@ def wanted(e, n, more=0.0):
 
 
 def canopy():
+    global MODEL
     p = WORK / "canopy.pkl"
-    if p.exists():
-        m = pickle.loads(p.read_bytes())
-    else:
-        m = learn()
-        p.write_bytes(pickle.dumps(m))
+    if not p.exists():
+        # In a process of its own: the threads it learns with would not survive the fork below, which would then hang.
+        with ProcessPoolExecutor(1, mp_context=fork) as one:
+            one.submit(learn, p).result()
+    MODEL = flat(pickle.loads(p.read_bytes()))
     size = 500
     w, h = 35328, 24576
     blocks = [(x, y, size) for y in range(0, h - size, size) for x in range(0, w - size, size) if wanted(LEFT + (x + size / 2) * GRAIN, TOP - (y + size / 2) * GRAIN, 480)]
     t = time.time()
     tmp = CANOPY.with_suffix(".part.tif")
-    with rasterio.open(tmp, "w", driver="GTiff", width=w, height=h, count=1, dtype="uint8", transform=from_origin(LEFT, TOP, GRAIN, GRAIN), tiled=True, blockxsize=512, blockysize=512, compress="zstd", sparse_ok=True) as d, fork.Pool(2, start, (m,)) as pool:
+    with rasterio.open(tmp, "w", driver="GTiff", width=w, height=h, count=1, dtype="uint8", transform=from_origin(LEFT, TOP, GRAIN, GRAIN), tiled=True, blockxsize=512, blockysize=512, compress="zstd", sparse_ok=True) as d, fork.Pool(2) as pool:
         for i, (x, y, a) in enumerate(pool.imap_unordered(canopy_block, blocks)):
             d.write(a, 1, window=Window(x, y, size, size))
-            if i % 100 == 0:
+            if i % 50 == 0:
                 print(i, "/", len(blocks), f"{time.time() - t:.0f}s", flush=True)
     tmp.replace(CANOPY)
 
@@ -203,14 +252,14 @@ def measure_block(b):
     ring = [(0, 0)] + [(0.5 * np.cos(a), 0.5 * np.sin(a)) for a in np.arange(4) * np.pi / 2] + [(0.9 * np.cos(a), 0.9 * np.sin(a)) for a in np.arange(8) * np.pi / 4]
     own = np.mean([on[np.clip((r + v * rad).astype(int), 0, size - 1), np.clip((c + u * rad).astype(int), 0, size - 1)] for u, v in ring], 0) if len(i) else np.zeros(0)
     here = (T["home"][i] == b[0] * 100000 + b[1]) if len(i) else np.zeros(0, bool)
-    return i[here], area[here], own[here], unseen(b, at, on & (owner < 0), dx, dy)
+    return i[here], area[here], own[here], unseen(b, at, p, on & (owner < 0), dx, dy)
 
 
-def unseen(b, at, left, dx, dy):
-    """Crowns in the picture that no tree of the lidar accounts for: east, north, height, radius."""
+def unseen(b, at, p, left, dx, dy):
+    """Crowns in the picture that no tree of the lidar accounts for: east, north, height, radius, and how surely it is one."""
     left = cv2.morphologyEx(left.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     if left.sum() < 6:
-        return np.zeros((0, 4))
+        return np.zeros((0, 5))
     z = COVER
     n = at[2]
     yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
@@ -222,18 +271,18 @@ def unseen(b, at, left, dx, dy):
     dome = tall * (0.55 + 0.45 * np.minimum(1, cv2.distanceTransform(left, cv2.DIST_L2, 5) / 3)) * (1 + 0.22 * light)
     lab, _, _, count = crowns(dome, GRAIN, left > 0, 1.6)
     if not count:
-        return np.zeros((0, 4))
+        return np.zeros((0, 5))
     k = np.arange(1, count + 1)
     area = ndimage.sum_labels(np.ones_like(lab, np.float32), lab, k)
     mid = np.array(ndimage.center_of_mass(np.ones_like(lab), lab, k)).reshape(-1, 2)
     ok = area * GRAIN**2 > 8
-    area, mid = area[ok], mid[ok]
+    area, mid, sure = area[ok], mid[ok], ndimage.mean(p, lab, k)[ok]
     r = np.sqrt(area * GRAIN**2 / np.pi)
     h = np.clip(0.55 * tall[mid[:, 0].astype(int), mid[:, 1].astype(int)] + 0.45 * (3.2 + 2.1 * r), 3, 32)
     c, q = at[0] + mid[:, 1] + 0.5, at[1] + mid[:, 0] + 0.5
     here = (c // SIZE == b[0]) & (q // SIZE == b[1])
     c, q = c - dx * h * MIDDLE, q - dy * h * MIDDLE
-    return np.column_stack([LEFT + c * GRAIN, TOP - q * GRAIN, h, r])[here]
+    return np.column_stack([LEFT + c * GRAIN, TOP - q * GRAIN, h, r, sure])[here]
 
 
 def measure(t):

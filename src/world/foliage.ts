@@ -1,7 +1,8 @@
 /**
  * What the leaves of each kind of tree are doing on a given day in Memphis, from the date alone.
- * Dates follow the usual year in Shelby County: redbuds in mid March, most trees green by mid April, colour from
- * late October to a peak in mid November, bare by mid December, water and willow oaks last.
+ * Dates follow the usual year in Shelby County: redbuds in late March, dogwood into April, most trees green by mid
+ * April, colour from late October to a peak in the first half of November, bare by mid December, water and willow oaks
+ * last.
  */
 import { smoothstep } from '../core/math'
 import { dayOfYear } from '../core/time'
@@ -37,22 +38,22 @@ export const KINDS: Record<string, Kind> = {
   // Willow oak and water oak.
   oak: {
     bark: [0.115, 0.104, 0.092], twig: 1.12, gloss: 0.012, green: [0.055, 0.088, 0.026], fresh: [0.13, 0.17, 0.045],
-    turn: [[0.25, 0.165, 0.045], [0.165, 0.098, 0.042]], out: [88, 106], turning: [306, 326], fall: [318, 346], lag: [6, 16], stay: [-0.3, 0.24], dry: [0.135, 0.09, 0.05],
+    turn: [[0.205, 0.132, 0.046], [0.145, 0.082, 0.04]], out: [88, 106], turning: [306, 326], fall: [318, 346], lag: [6, 16], stay: [-0.3, 0.24], dry: [0.135, 0.09, 0.05],
   },
   // Elm and hackberry.
   vase: {
     bark: [0.15, 0.136, 0.118], twig: 1, gloss: 0.006, green: [0.06, 0.096, 0.03], fresh: [0.13, 0.18, 0.05],
-    turn: [[0.36, 0.26, 0.045], [0.3, 0.19, 0.045]], out: [82, 100], turning: [296, 314], fall: [304, 330], lag: [6, 10],
+    turn: [[0.29, 0.208, 0.05], [0.225, 0.142, 0.046]], out: [82, 100], turning: [296, 314], fall: [304, 330], lag: [6, 10],
   },
   // Tulip poplar turns yellow, sweetgum red to purple, red maple between them.
   upright: {
     bark: [0.15, 0.137, 0.121], twig: 1, gloss: 0.008, green: [0.06, 0.1, 0.03], fresh: [0.13, 0.19, 0.05],
-    turn: [[0.4, 0.27, 0.04], [0.25, 0.045, 0.035]], out: [80, 98], turning: [292, 312], fall: [304, 332], lag: [8, 14],
+    turn: [[0.33, 0.225, 0.046], [0.215, 0.044, 0.036]], out: [80, 98], turning: [292, 312], fall: [304, 332], lag: [8, 14],
   },
   // Cottonwood, sycamore, silver maple.
   bottom: {
     bark: [0.2, 0.186, 0.163], twig: 0.9, gloss: 0.01, green: [0.075, 0.108, 0.04], fresh: [0.15, 0.19, 0.06],
-    turn: [[0.36, 0.27, 0.055], [0.23, 0.15, 0.055]], out: [84, 102], turning: [288, 308], fall: [298, 326], lag: [6, 12],
+    turn: [[0.285, 0.215, 0.056], [0.19, 0.126, 0.052]], out: [84, 102], turning: [288, 308], fall: [298, 326], lag: [6, 12],
   },
   willow: {
     bark: [0.12, 0.103, 0.084], twig: 1.45, gloss: 0.008, green: [0.085, 0.118, 0.05], fresh: [0.18, 0.21, 0.055],
@@ -67,7 +68,7 @@ export const KINDS: Record<string, Kind> = {
   // Crepe myrtle, redbud, dogwood.
   small: {
     bark: [0.235, 0.187, 0.15], twig: 0.66, gloss: 0.008, green: [0.055, 0.092, 0.03], fresh: [0.14, 0.15, 0.05],
-    turn: [[0.36, 0.14, 0.035], [0.27, 0.05, 0.035]], out: [92, 112], turning: [298, 314], fall: [308, 328], lag: [6, 8],
+    turn: [[0.3, 0.12, 0.036], [0.235, 0.05, 0.036]], out: [92, 112], turning: [298, 314], fall: [308, 328], lag: [6, 8],
   },
   // Bradford pear.
   pear: {
@@ -78,7 +79,7 @@ export const KINDS: Record<string, Kind> = {
   cedar: evergreen([0.165, 0.118, 0.092], 0.8, 0.018, [0.042, 0.06, 0.028], [0.054, 0.058, 0.03]),
   young: {
     bark: [0.16, 0.142, 0.122], twig: 1, gloss: 0.008, green: [0.06, 0.1, 0.03], fresh: [0.13, 0.18, 0.05],
-    turn: [[0.36, 0.2, 0.04], [0.28, 0.055, 0.035]], out: [82, 100], turning: [298, 314], fall: [308, 332], lag: [6, 12], stay: [-0.5, 0.18], dry: [0.135, 0.09, 0.05],
+    turn: [[0.29, 0.165, 0.044], [0.23, 0.052, 0.036]], out: [82, 100], turning: [298, 314], fall: [308, 332], lag: [6, 12], stay: [-0.5, 0.18], dry: [0.135, 0.09, 0.05],
   },
   // Privet keeps part of its leaves all winter and is the green under the bare woods.
   shrub: {
@@ -101,13 +102,16 @@ interface Bloom {
 }
 const BLOOMS: Record<string, readonly Bloom[]> = {
   small: [
-    { colour: [0.42, 0.135, 0.29], share: 0.55, days: [70, 78, 90, 100], half: 1 }, // redbud, one in three a dogwood
+    { colour: [0.42, 0.135, 0.29], share: 0.55, days: [73, 83, 96, 106], half: 1 }, // redbud, one in three a dogwood
     { colour: [0.5, 0.12, 0.23], share: 0.5, days: [160, 178, 240, 268], half: 2 }, // crepe myrtle
   ],
   pear: [{ colour: [0.74, 0.74, 0.69], share: 1, days: [66, 73, 82, 90], half: 0 }],
   magnolia: [{ colour: [0.8, 0.78, 0.68], share: 0.07, days: [136, 146, 164, 178], half: 0 }],
   upright: [{ colour: [0.24, 0.05, 0.045], share: 0.42, days: [48, 60, 72, 84], half: 1 }], // red maple
 }
+
+/** What the skin of a leaf throws back of any light: it takes the garishness out of a green. */
+const SHINE = 0.02
 
 export interface Foliage {
   /** Per model: colour and share of the leaves on the earliest and on the latest trees. */
@@ -149,8 +153,8 @@ export function foliageOf(ms: number, names: readonly string[]): Foliage {
     const kind = KINDS[name]!
     const a = leavesOf(kind, d, 0)
     const b = leavesOf(kind, d, 1)
-    f.early.set([...a.colour, a.share], i * 4)
-    f.late.set([...b.colour, b.share], i * 4)
+    f.early.set([...a.colour.map((c) => c + SHINE), a.share], i * 4)
+    f.late.set([...b.colour.map((c) => c + SHINE), b.share], i * 4)
     for (const b of BLOOMS[name] ?? []) {
       const s = b.share * smoothstep(b.days[0], b.days[1], d) * (1 - smoothstep(b.days[2], b.days[3], d))
       if (s > 0.001) f.bloom.set([...b.colour, b.half === 2 ? -s : b.half === 1 ? s : 1 + s], i * 4)

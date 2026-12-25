@@ -468,6 +468,39 @@ def tidy(parts):
     return parts
 
 
+def borrowed(g, parts):
+    """
+    Gives back what belongs to others: strips of a taller neighbour that the outline cuts into, and crowns of trees over a
+    roof. Each joins the part it shares the longest border with. Returns the parts that stay.
+    """
+    level = lambda p, x: p["a"] + p["b"] * x.x + p["c"] * x.y
+    parts = sorted(parts, key=lambda p: -level(p, p["poly"].centroid))
+    k = 0
+    while k < len(parts) and len(parts) > 1:
+        q, x = parts[k]["poly"], parts[k]["poly"].centroid
+        beside = [(q.buffer(0.1).intersection(o["poly"]).area, j) for j, o in enumerate(parts) if j != k and o["poly"].distance(q) < 0.05]
+        top = level(parts[k], x)
+        up = top - max(level(parts[j], x) for _, j in beside) if beside else 0
+        foreign = False
+        if up > 2.5:
+            on = g.raster(q).astype(bool)
+            foreign = on.any() and (g.cls[on] == 5).mean() > 0.5
+        if up > 3 and not foreign and _width(q) < 3.4:
+            out = g.raster(q.buffer(2.2).difference(g.poly.buffer(0.3))).astype(bool) & np.isfinite(g.z)
+            roof = g.cls[out] == 6
+            foreign = out.sum() * g.cell**2 > 0.4 * np.sqrt(q.area) and roof.mean() > 0.5 and np.median(g.z[out][roof]) > top - 2.5
+        if foreign:
+            j = max(beside)[1]
+            u = shapely.union_all([q, parts[j]["poly"]], grid_size=0.01)
+            if u.geom_type == "MultiPolygon":
+                u = max(u.geoms, key=lambda v: v.area)
+            parts[j] = dict(parts[j], poly=u, area=u.area)
+            del parts[k]
+        else:
+            k += 1
+    return parts
+
+
 def surface(g, parts, below=np.nan):
     """Height of the finished parts on the grid."""
     out = np.full((g.h, g.w), below)
@@ -510,9 +543,19 @@ def rooftop(g, top, least=0.6, most=40, pitched=False):
         # How ragged its top is: machines and penthouses are level, crowns of trees are not.
         core = cv2.erode(c.astype(np.uint8), np.ones((3, 3), np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0) > 0
         rough = float(np.subtract(*np.percentile(r[core[c]], [75, 25]))) if core.sum() > 5 else 0.0
-        out.append(dict(u=cu, v=cv, hu=w * g.cell / 2 * k, hv=h * g.cell / 2 * k, h=hgt, peak=float(r.max()), round=bool(drum), base=float(np.median(z)), size=float(a * g.cell**2 * hgt), taper=taper, rough=rough))
+        out.append(dict(u=cu, v=cv, hu=w * g.cell / 2 * k, hv=h * g.cell / 2 * k, h=hgt, peak=float(r.max()), round=bool(drum), base=float(np.median(z)), size=float(a * g.cell**2 * hgt), taper=taper, rough=rough, leaf=_leaves(g, lab == i, (x, y, w, h)) if hgt > 1.5 else 0.0))
     out.sort(key=lambda q: -q["size"])
     return out[:most]
+
+
+def _leaves(g, c, at):
+    """Share of tree in the two metres round a thing. The survey gives the edge of a crown to the roof below it."""
+    r = max(1, int(round(2.0 / g.cell)))
+    x, y, w, h = at
+    cut = np.s_[max(0, y - r) : y + h + r, max(0, x - r) : x + w + r]
+    c = c[cut].astype(np.uint8)
+    ring = (cv2.dilate(c, np.ones((2 * r + 1, 2 * r + 1), np.uint8)) > 0) & (c == 0)
+    return float((g.cls[cut][ring] == 5).mean()) if ring.any() else 0.0
 
 
 def _round(c):

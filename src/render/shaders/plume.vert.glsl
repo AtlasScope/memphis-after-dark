@@ -11,6 +11,8 @@ uniform float uInside; // this call draws the plumes that hold the camera, or al
 out vec3 vWorld;
 void main() {
   vAt = aAt; vGrid = aGrid; vFlow = aFlow; vMore = aMore; vLook = aLook;
+  float u = max(length(uDrift), 0.5), jet = aFlow.y * aAt.w / (0.333 + u / aFlow.y);
+  vRise = vec2(3.0 * jet * jet / u, 4.0 * aFlow.z * aFlow.z * aFlow.z);
   float h = aFlow.w * pow(position.y, 1.6);
   vec2 wind = plumeWind(), across = vec2(-wind.y, wind.x);
   vec2 along = vec2(sin(aFlow.x), -cos(aFlow.x)), side = vec2(-along.y, along.x);

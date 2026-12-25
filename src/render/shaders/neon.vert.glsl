@@ -6,7 +6,7 @@
 in vec4 aFrom; // millimetres from the middle of the sign; centimetres along the tube
 in vec4 aTo;   // the same; radius in hundredths of a millimetre
 in vec4 aKind; // sign, colour of the gas, program, phase
-uniform vec3 uGas[20];
+uniform vec3 uGas[GASES];
 uniform float uCoarse; // pieces before this number are the simplified ones
 uniform vec4 uReach;   // the simplified ones take over here; tubes give way to pictures between these two
 uniform vec4 uGlass;

@@ -38,6 +38,18 @@ export const SOURCES: readonly SourceGroup[] = [
         licence: 'ODbL 1.0',
         url: 'https://www.openstreetmap.org/copyright',
       },
+      {
+        name: 'USA Structures, Oak Ridge National Laboratory and FEMA',
+        gives: 'Heights and uses of buildings where the laser survey has none',
+        licence: 'CC BY 4.0',
+        url: 'https://gis-fema.hub.arcgis.com/pages/usa-structures',
+      },
+      {
+        name: 'ESA WorldCover project 2020',
+        gives: 'Where forest, field and marsh begin. Contains modified Copernicus Sentinel data (2020) processed by the ESA WorldCover consortium',
+        licence: 'CC BY 4.0',
+        url: 'https://esa-worldcover.org/',
+      },
     ],
   },
   {
@@ -119,6 +131,35 @@ export const SOURCES: readonly SourceGroup[] = [
         url: 'https://www.satobs.org/seesat/May-2021/',
       },
       { name: 'NASA Black Marble and NOAA-20', gives: 'The glow of the city as satellites see it', licence: 'Public domain', url: 'https://blackmarble.gsfc.nasa.gov/' },
+      {
+        name: 'Memphis Light, Gas and Water and the Tennessee Department of Transportation',
+        gives: 'When the street lamps changed from sodium to LED, and which interstates still glow amber',
+        licence: 'Public reports and road cameras, only facts used',
+        url: 'https://www.mlgw.com/news/news_10132023a',
+      },
+    ],
+  },
+  {
+    title: 'Streets and rails',
+    entries: [
+      {
+        name: 'Federal Highway Administration and Tennessee Department of Transportation',
+        gives: 'How many vehicles use each main road in a day, how many of them are trucks, and at what hours they drive',
+        licence: 'Public domain',
+        url: 'https://www.fhwa.dot.gov/policyinformation/hpms.cfm',
+      },
+      {
+        name: 'Federal Railroad Administration',
+        gives: 'Trains a day on every line, the crossings and where horns must sound',
+        licence: 'Public domain',
+        url: 'https://data.transportation.gov/Railroads/Crossing-Inventory-Data-Form-71-Current/m2f8-22s6',
+      },
+      {
+        name: 'National Transit Map, U.S. Department of Transportation',
+        gives: 'The bus routes',
+        licence: 'CC BY 3.0 US',
+        url: 'https://www.bts.gov/national-transit-map',
+      },
     ],
   },
   {
@@ -152,11 +193,43 @@ export const SOURCES: readonly SourceGroup[] = [
     ],
   },
   {
+    title: 'What is on',
+    entries: [
+      { name: 'The Peabody Memphis', gives: 'When the ducks go up and come down', licence: 'Published times', url: 'https://peabodymemphis.com/peabody-ducks' },
+      {
+        name: 'Amtrak',
+        gives: 'The hours of the City of New Orleans',
+        licence: 'Published timetable',
+        url: 'https://content.amtrak.com/content/timetable/City%20of%20New%20Orleans.pdf',
+      },
+      { name: 'NBA', gives: 'Home games of the Memphis Grizzlies in the season of 2026 to 2027', licence: 'Published schedule', url: 'https://www.nba.com/grizzlies/schedule' },
+      {
+        name: 'Memphis Redbirds',
+        gives: 'Fireworks over the ballpark in December',
+        licence: 'Published times',
+        url: 'https://www.milb.com/memphis/events/deck-the-diamond/calendar',
+      },
+      {
+        name: 'Downtown Memphis',
+        gives: 'The last night of the year on Beale Street',
+        licence: 'Published times',
+        url: 'https://downtownmemphis.com/events/new-years-eve-on-beale-street',
+      },
+      {
+        name: 'LSU Athletics',
+        gives: 'The hour of the Liberty Bowl',
+        licence: 'Published times',
+        url: 'https://lsusports.net/news/2026/12/06/lsu-to-face-iowa-state-in-2027-liberty-bowl',
+      },
+    ],
+  },
+  {
     title: 'Lettering and programs',
     entries: [
       { name: 'Archivo, Omnibus-Type', gives: 'All lettering on the desk', licence: 'SIL Open Font License 1.1', url: 'https://github.com/Omnibus-Type/Archivo' },
       { name: 'three.js', gives: 'The bridge to the graphics hardware', licence: 'MIT', url: 'https://threejs.org/' },
       { name: 'earcut', gives: 'Flat roofs from outlines', licence: 'ISC', url: 'https://github.com/mapbox/earcut' },
+      { name: 'delaunator', gives: 'The triangles of the ground', licence: 'ISC', url: 'https://github.com/mapbox/delaunator' },
     ],
   },
 ]

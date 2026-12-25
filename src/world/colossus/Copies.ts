@@ -75,6 +75,9 @@ export interface Machine {
 
 /** One model of machine, vehicle or lamp post near the camera. The plain fleet throws the shadows. */
 export class Copies extends Batch {
+  /** Draws them into the shadow maps, for those that no fleet stands in for. */
+  readonly cast: ShaderMaterial
+
   constructor(d: MeshData, capacity: number, ctx: Context) {
     const g = new InstancedBufferGeometry()
     const pos = new BufferAttribute(d.position, 4)
@@ -85,15 +88,18 @@ export class Copies extends Batch {
     g.setAttribute('aGlow', new BufferAttribute(d.glow, 4))
     g.setAttribute('aUv', new BufferAttribute(d.uv, 2))
     g.setIndex(new BufferAttribute(d.index, 1))
-    super(g, ['iPlace', 'iPose', 'iTint'], capacity, plantMaterials(ctx, [...d.origin, d.scale], { instanced: true }).main)
+    const { main, cast } = plantMaterials(ctx, [...d.origin, d.scale], { instanced: true })
+    super(g, ['iPlace', 'iPose', 'iTint'], capacity, main)
+    this.cast = cast
     this.mesh.name = `colossus.${d.name}`
     this.mesh.renderOrder = 25
   }
 
-  add(m: Machine): void {
+  /** `step` and `swing`: see src/render/chunks/plant_place.glsl. */
+  add(m: Machine, step = 0, swing = 0): void {
     if (this.n >= this.capacity) return
     this.put(0, m.x, m.y, m.z, m.heading)
-    this.put(1, 0, 0, m.scale, 0)
+    this.put(1, step % (2 * Math.PI), swing, m.scale, 0)
     this.put(2, m.paint[0], m.paint[1], m.paint[2], m.seed)
     this.n++
   }

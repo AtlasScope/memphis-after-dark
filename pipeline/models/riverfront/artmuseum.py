@@ -12,7 +12,7 @@ from .kit import *
 U, V = 43.0, 40.5  # half the roof, east to west and north to south
 TOP, SOFFIT, UNDER, FOOT = 7.9, 2.8, -0.9, -10.6
 LEAN = 0.67  # metres outwards per metre down in the sloping base
-BRICK_ = (208, 186, 157)
+BRICK_ = (204, 192, 174)
 TIMBER = (158, 104, 58)
 BRONZE = (74, 64, 54)
 COPING = (222, 226, 228)
@@ -57,13 +57,13 @@ def base(b):
     warm = dict(prog=WITH_POWER)
     for s in (-1, 1):
         a, c = sorted((s * 15.95, s * (x - 0.4)))
-        b.box((u0 - 0.12, UNDER - 0.07, (a + c) / 2), (0.16, 0.1, c - a), color=(255, 226, 178), mat=LAMP, light=0.9, **warm)
-        # and washes the brick under it
-        q = [(u0 - 0.03 - 0.2, UNDER - 0.32, a), (u0 - 0.03 - 0.2, UNDER - 0.32, c), (u0 - 0.03, UNDER - 0.02, c), (u0 - 0.03, UNDER - 0.02, a)]
-        quad(b, q, uv=[(0, 0), (9, 0), (9, 0.2), (0, 0.2)], light=[0.03, 0.03, 0.2, 0.2], **(brick | dict(color=(255, 222, 176))), **warm)
-        d = 2.4
-        q = [(u0 - 0.03 - d * LEAN, UNDER - d, a), (u0 - 0.03 - d * LEAN, UNDER - d, c), q[1], q[0]]
-        quad(b, q, uv=[(0, 0), (9, 0), (9, 1.9), (0, 1.9)], light=[0.0006, 0.0006, 0.03, 0.03], **brick, **warm)
+        b.box((u0 - 0.1, UNDER - 0.05, (a + c) / 2), (0.12, 0.07, c - a), color=(255, 232, 196), mat=LAMP, light=0.09, **warm)
+        # and washes the brick under it in amber that is gone two metres down
+        rows = ((0.02, 0.0045), (0.35, 0.0022), (0.9, 0.0007), (2.1, 0.00006))
+        for (d0, k0), (d1, k1) in zip(rows, rows[1:]):
+            q = [(u0 - 0.03 - d * LEAN, UNDER - d, e) for d, e in ((d1, a), (d1, c), (d0, c), (d0, a))]
+            uv = [(e + 60, (FOOT * -1 + UNDER - d) * np.hypot(1, LEAN) * RIB) for d, e in ((d1, a), (d1, c), (d0, c), (d0, a))]
+            quad(b, q, uv=uv, light=[k1, k1, k0, k0], **(brick | dict(color=(226, 172, 118))), **warm)
     mouth_(b, u0, run)
 
 
@@ -71,7 +71,7 @@ def mouth_(b, u0, run):
     """Terrace at mid height, a funnel of brick walls narrowing to the steps, two concrete columns."""
     f, ceiling = -3.85, UNDER
     out = lambda y: u0 - (UNDER - y) * LEAN
-    lit = dict(light=0.007, prog=WITH_POWER)
+    lit = dict(light=0.0016, prog=WITH_POWER)
     pale = dict(color=(176, 160, 138), mat=CONCRETE)
     edge = Polygon([(out(f) - 0.25, -15.6), (out(f) - 0.25, 15.6), (-27.0, 6.4), (-27.0, -6.4)])
     b.prism(edge, f - 0.7, f, color=(182, 170, 152), mat=CONCRETE)
@@ -79,14 +79,15 @@ def mouth_(b, u0, run):
     for s in (-1, 1):
         a, c = (out(f), s * 15.5), (-27.0, s * 6.4)
         a, c = (a, c) if s > 0 else (c, a)
-        wall_(b, a, c, box(0, f, np.hypot(a[0] - c[0], a[1] - c[1]), ceiling), light=0.004, prog=WITH_POWER)
-        b.box((-28.4, (f + ceiling) / 2, s * 3.8), (0.75, ceiling - f, 0.75), color=(150, 140, 126), mat=CONCRETE, light=0.003, prog=WITH_POWER)
-    stairs(b, (-25.0, 0), (-17.6, 0), f, 0.0, 12.2, color=(158, 122, 88), mat=WOOD, light=0.003, prog=WITH_POWER)
+        wall_(b, a, c, box(0, f, np.hypot(a[0] - c[0], a[1] - c[1]), ceiling), light=0.001, prog=WITH_POWER)
+        b.box((-28.4, (f + ceiling) / 2, s * 3.8), (0.75, ceiling - f, 0.75), color=(150, 140, 126), mat=CONCRETE, light=0.0008, prog=WITH_POWER)
+    stairs(b, (-25.0, 0), (-17.6, 0), f, 0.0, 12.2, color=(158, 122, 88), mat=WOOD, light=0.0008, prog=WITH_POWER)
     b.wall((-27.0, -6.4), (-25.0, -6.1), f, ceiling, **pale)
     b.wall((-25.0, 6.1), (-27.0, 6.4), f, ceiling, **pale)
     # strip window of the river room under the terrace
-    slot = b.glazing(bay=1.4, storey=0.65, w=1.32, h=0.6, recess=0.05, frame=BRONZE, glass=(28, 30, 32), mirror=0.05, blinds=0.0, level=0.016, cool=0.2, use=CIVIC)
-    b.wall((out(-5.2) + 0.5, -15.2), (out(-5.2) + 0.5, 15.2), -5.25, -4.5, part=slot, color=BRONZE, mat=PAINT)
+    for z0, z1, level_ in ((-15.2, -10.86, 0.016), (-10.86, 15.2, 0.0)):  # only its north end is lit after hours
+        slot = b.glazing(bay=1.4, storey=0.65, w=1.32, h=0.6, recess=0.05, frame=BRONZE, glass=(28, 30, 32), mirror=0.05, blinds=0.0, level=level_, cool=0.2, use=CIVIC, shop=level_ > 0)
+        b.wall((out(-5.2) + 0.5, z0), (out(-5.2) + 0.5, z1), -5.25, -4.5, part=slot, color=BRONZE, mat=PAINT)
 
 
 def box_(b):
@@ -107,7 +108,6 @@ def box_(b):
     wall_(b, (-U, -V), (U, -V), side)
 
     # Front Street: brick band over glass, broken by the entrance
-    gate = (V - 9.9, V + 10.6)  # metres from the south corner
     front = shapely.unary_union([box(0, SOFFIT, 2 * V, TOP), box(0, UNDER, 0.8, SOFFIT), box(2 * V - 0.7, UNDER, 2 * V, SOFFIT)])
     front = front.difference(box(V - 10.6, UNDER, V + 9.9, TOP - 0.02))
     wall_(b, (U, -V), (U, V), front)
@@ -150,7 +150,7 @@ def entrance(b, glass):
         q = [(U, ceiling, -v), (U + 3.3, ceiling, -v), (U + 3.3, ceiling + 0.12, -v), (U, TOP, -v)]
         quad(b, q if s < 0 else q[::-1], color=(206, 194, 176), mat=METAL)
     for v in (v0 + 3.6, v0 + 9.0, v0 + 12.6, v1 - 3.0):  # pendants
-        b.lathe([(0.0, 0.32), (0.05, 0.3), (0.19, 0.0), (0.0, 0.03)], (U - 3.4, 3.3, -v), sides=10, color=(255, 232, 196), mat=LAMP, light=1.6, prog=WITH_POWER)
+        b.lathe([(0.0, 0.32), (0.05, 0.3), (0.19, 0.0), (0.0, 0.03)], (U - 3.4, 3.3, -v), sides=10, color=(255, 232, 196), mat=LAMP, light=0.5, prog=WITH_POWER)
         b.tube([(U - 3.4, 3.6, -v), (U - 3.4, ceiling, -v)], 0.012, sides=4, caps=False, color=(40, 38, 36), mat=PAINT)
     b.text("55", (deep + 0.32, 2.05, -(v1 - 7.0)), right=(0, 0, -1), cap=0.3, font="barlow", weight=700, depth=0.01, color=(230, 226, 216))
 

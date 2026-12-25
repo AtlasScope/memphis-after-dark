@@ -7,14 +7,15 @@ import numpy as np
 import shapely
 from shapely import affinity
 
-from arch import cut_wall, equipment, flag, railing, up
+from arch import cut_wall, equipment, flag, railing
 from mesh_format import BRICK, CONCRETE, CORRUGATED, GLASS, MATTE, METAL, OFFICE, PAINT, STONE
 
-from .parts import Site, bays, deck, flood, lancet, middles, painted, parapet, rounded, tip, urn
+from .parts import Site, bays, deck, flood, lancet, middles, painted, parapet, rounded, tip, urn, wash
 
 CREAM, BUFF, TERRA, PANEL = (220, 211, 190), (212, 202, 182), (112, 82, 64), (138, 112, 88)
 BASE, GRANITE, STEEL = (166, 136, 108), (142, 140, 138), (66, 72, 74)
 TAN, TURQUOISE, CREST = (170, 164, 154), (74, 172, 156), (186, 168, 142)
+LUMA = np.array([0.2126, 0.7152, 0.0722])
 S, ROW0 = 3.304, 96.8
 ROW = lambda k: ROW0 - k * S     # middle of the k-th row of windows from the top
 LINE = lambda k: ROW(k) + S / 2  # floor line above it
@@ -142,7 +143,7 @@ def mansard(b, fine, s):
     foot, head = (-18.2, -13.0, -2.7, 13.0), (-17.0, -11.9, -3.7, 11.9)
     z0, z1 = 99.75, 106.85
     ring = lambda q: [(q[0], q[1]), (q[2], q[1]), (q[2], q[3]), (q[0], q[3])]
-    lamp = flood(s.y(z0), s.y(z1), 0.010, 0.0035, power=0.8)
+    lamp = flood(s.y(z0), s.y(z1), 0.0055, 0.0022, power=0.8)
     lo, hi = ring(foot), ring(head)
     for i in range(4):
         j = (i + 1) % 4
@@ -170,7 +171,7 @@ def mansard(b, fine, s):
                 col = base * (1 - mix) + tint * (1 + 0.08 * noise) * mix
                 if rng.random() < 0.018:
                     col = np.array([92, 82, 72])  # a missing tile
-                b.flat([pt(k / n, r / m), pt((k + 1) / n, r / m), pt((k + 1) / n, (r + 1) / m), pt(k / n, (r + 1) / m)], [(0, 1, 2, 3)], color=np.clip(col, 0, 255), mat=PAINT, light=lamp)
+                b.flat([pt(k / n, r / m), pt((k + 1) / n, r / m), pt((k + 1) / n, (r + 1) / m), pt(k / n, (r + 1) / m)], [(0, 1, 2, 3)], color=np.clip(col, 0, 255), mat=PAINT, light=lambda p, k=max(col @ LUMA, 60) / (np.array(TAN) @ LUMA): lamp(p) * k ** 1.6)
         nrm = np.cross(np.array(s.at(*c, z0)) - s.at(*a, z0), np.array(s.at(*p, z1)) - s.at(*a, z0))
         nrm /= np.linalg.norm(nrm)
         for k in range(n + 1):  # rolls between the tiles
@@ -418,6 +419,9 @@ def build(b, fine, origin):
     tower(b, fine, s, g)
     wings(b, fine, s, g)
     base(b, fine, s)
+    # The dusk photograph of March 2022 shows the side towards Third Street in warm light from below, dark above the crown's foot.
+    for mesh in (b, fine):
+        wash(mesh, 0, s.face((W, V), (W, -V)).o, flood(s.y(18), s.y(97), 0.0024, 0.0011))
     detail = "1930, Wyatt C. Hedrick, 29 stories. Empty since 1986 and bought for renovation in 2023. The lights on its crown were repaired that autumn."
     wing = [(ENDS, SOUTH), (EAST, SOUTH), (EAST, NORTH), (ENDS, NORTH)]
     places = [s.place("Sterick Building", detail, wing, 47.0, key="sterick_wings"), s.place("Sterick Building", detail, [(W, -20.1), (E, -20.1), (E, 20.1), (W, 20.1)], 108.5)]

@@ -52,6 +52,26 @@ export interface GroupEntry {
   text?: number
 }
 
+/** A way inside the fences and those who are on it. */
+export interface RouteEntry {
+  site: SiteName
+  phase: string
+  unit: string
+  /** East and north in 5 cm and height in 1 cm of the scene, three numbers for each point. */
+  at: number[]
+  /** Round and round, or to and fro. */
+  closed: boolean
+  /** Metres per second. */
+  speed: number
+  /** How many at the busiest hour, and which places they take among all who go round on the same way. */
+  count: number
+  first: number
+  of: number
+  paints: [number, number, number][]
+  /** Length of the vehicle, for its lamps. */
+  long?: number
+}
+
 export interface TextEntry {
   title: string
   detail: string
@@ -86,6 +106,7 @@ export interface Manifest {
   units: Record<string, UnitEntry>
   groups: GroupEntry[]
   fences: { site: SiteName; phase: string; height: number; at: number[] }[]
+  routes: RouteEntry[]
   /** Rows: site, phase, kind, east, height, north (scaled like groups), heading in degrees. */
   lamps: { kinds: LampKind[]; rows: [SiteName, string, number, number, number, number, number][] }
   texts: TextEntry[]

@@ -3,9 +3,8 @@
  * wrap around the edges of the layer, so moving on means painting only what comes into reach.
  */
 import { DataArrayTexture, ExternalTexture, type WebGLRenderer } from 'three'
-import type { LightInfo } from '../world/lights.decode'
-import { TILE_METRES } from '../world/lights.decode'
-import type { LightWorkerRequest } from '../workers/light.worker'
+import { LINEAR, TILE_METRES, type Arranged, type Lamps, type LightInfo } from '../world/lights.decode'
+import type { LightWorkerReply, LightWorkerRequest } from '../workers/light.worker'
 import { G } from './globals'
 import { restoreState } from './Ortho'
 
@@ -13,23 +12,39 @@ const SLOTS = 8
 /** Half width of the square shown and of the one kept ready, in tiles. Four would touch the far side of the ring. */
 const SHOWN = 3.35
 const READY = 3.45
+/** Side of the small copy of each fine tile that stays readable, texels of 20 m. */
+const METER = 16
+
+/** Which tile, and the state of season and lamps it is painted for. Both as whole numbers, so that nothing is allocated to compare them. */
+interface Key {
+  place: number
+  mark: number
+}
 
 interface Level {
   metres: number
-  /** What each slot holds and what it has been promised: tile east, north and the season it was painted for. */
-  held: string[]
-  asked: string[]
+  /** What each slot holds and what it has been promised: places and marks. */
+  held: { place: Int32Array; mark: Int32Array }
+  asked: { place: Int32Array; mark: Int32Array }
   half: number
   e: number
   n: number
 }
 
-interface Arrival {
+interface Order extends Key {
   level: number
   slot: number
-  key: string
-  copies: Uint8Array[]
 }
+
+interface Ask extends Order {
+  x: number
+  y: number
+  away: number
+}
+
+const slots = () => ({ place: new Int32Array(SLOTS * SLOTS).fill(-1), mark: new Int32Array(SLOTS * SLOTS) })
+const placeOf = (x: number, y: number) => (y + 512) * 1024 + x + 512
+const slotOf = (x: number, y: number) => (((y % SLOTS) + SLOTS) % SLOTS) * SLOTS + (((x % SLOTS) + SLOTS) % SLOTS)
 
 /** An array with nothing in it but open sky, so that surfaces can be drawn before (or without) the lamps. */
 export function blankLightMap(): DataArrayTexture {
@@ -40,23 +55,29 @@ export function blankLightMap(): DataArrayTexture {
 
 export class LightMap {
   readonly texture = new ExternalTexture()
+  /** The inventory, unpacked by the worker that paints with it. */
+  readonly lamps: Promise<{ lamps: Lamps; arranged: Arranged }>
   private gl: WebGL2RenderingContext
   private array: WebGLTexture
   private worker: Worker
   private levels: Level[]
-  private waiting = new Map<number, { level: number; slot: number; key: string }>()
-  private arrived: Arrival[] = []
+  private waiting = new Map<number, Order>()
+  private arrived: (Order & { copies: Uint8Array[] })[] = []
+  private asks: Ask[] = []
   private next = 1
   private wanted = 0
   /** Milliseconds the worker needed per tile, for the notes. */
   readonly spent = { tiles: 0, ms: 0 }
   private began = new Map<number, number>()
+  private broken = false
+  private meter = Array<Uint8Array | null>(SLOTS * SLOTS).fill(null)
+  /** Goes up whenever a tile of the fine square changes. */
+  version = 0
 
   constructor(
     private renderer: WebGLRenderer,
     base: string,
-    info: LightInfo,
-    lamps: ArrayBuffer,
+    private info: LightInfo,
     /** Texels per tile: 128 or 64. */
     readonly px: number,
   ) {
@@ -75,27 +96,47 @@ export class LightMap {
     if (aniso) gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number))
     restoreState(renderer)
     this.texture.sourceTexture = this.array
-    this.levels = TILE_METRES.map((metres) => ({ metres, held: Array<string>(SLOTS * SLOTS).fill(''), asked: Array<string>(SLOTS * SLOTS).fill(''), half: 0, e: 0, n: 0 }))
+    this.levels = TILE_METRES.map((metres) => ({ metres, held: slots(), asked: slots(), half: 0, e: 0, n: 0 }))
     this.worker = new Worker(new URL('../workers/light.worker.ts', import.meta.url), { type: 'module' })
-    this.worker.onmessage = (event: MessageEvent<{ id: number; copies: Uint8Array[] }>) => {
-      const w = this.waiting.get(event.data.id)
-      if (!w) return
-      this.waiting.delete(event.data.id)
-      this.spent.tiles++
-      this.spent.ms += performance.now() - (this.began.get(event.data.id) ?? 0)
-      this.began.delete(event.data.id)
-      this.arrived.push({ ...w, copies: event.data.copies })
-    }
-    this.post({ kind: 'start', base, info, lamps, keep: px === 128 ? 24 : 12 }, [lamps])
-  }
-
-  private post(m: LightWorkerRequest, transfer: Transferable[] = []): void {
-    this.worker.postMessage(m, transfer)
+    this.lamps = new Promise((ok, no) => {
+      // A worker that cannot start must not keep the whole city waiting: what is painted stays, nothing more is asked for.
+      this.worker.onerror = (event) => {
+        this.broken = true
+        this.waiting.clear()
+        no(new Error(event.message || 'The light worker did not start'))
+      }
+      this.worker.onmessage = (event: MessageEvent<LightWorkerReply>) => {
+        const m = event.data
+        if (m.kind === 'lamps') return ok(m)
+        if (m.kind === 'failed') return no(new Error(m.why))
+        const w = this.waiting.get(m.id)
+        if (!w) return
+        this.waiting.delete(m.id)
+        this.spent.tiles++
+        this.spent.ms += performance.now() - (this.began.get(m.id) ?? 0)
+        this.began.delete(m.id)
+        this.arrived.push({ ...w, copies: m.copies })
+      }
+    })
+    this.worker.postMessage({ kind: 'start', base, info, keep: px === 128 ? 24 : 12 } satisfies LightWorkerRequest)
   }
 
   /** True when both squares around the camera are complete. */
   get settled(): boolean {
-    return this.wanted === 0 && this.arrived.length === 0 && this.waiting.size === 0
+    return this.broken || (this.wanted === 0 && this.arrived.length === 0 && this.waiting.size === 0)
+  }
+
+  /** Mean light of street lamps and shopfronts on the ground around a place, lux, or nothing where the fine square is not ready. */
+  luxAt(east: number, north: number): { lamps: number; shops: number } | null {
+    const l = this.levels[0]!
+    const x = Math.floor(east / l.metres)
+    const y = Math.floor(north / l.metres)
+    const slot = slotOf(x, y)
+    const c = this.meter[slot]
+    if (!c || l.held.place[slot] !== placeOf(x, y)) return null
+    const i = (Math.floor((north / l.metres - y) * METER) * METER + Math.floor((east / l.metres - x) * METER)) * 4
+    const [street, white, warm] = this.info.full
+    return { lamps: LINEAR[c[i]!]! * street + LINEAR[c[i + 1]!]! * white, shops: LINEAR[c[i + 2]!]! * warm }
   }
 
   /**
@@ -103,49 +144,55 @@ export class LightMap {
    * state of the city's lamps, `game` which floodlights burn; tiles are painted again when these change noticeably.
    */
   update(near: { e: number; n: number }, middle: { e: number; n: number }, state: { through: number; led: number; dead: number; game: number }, dt: number, instant: boolean): void {
-    const mark = `${Math.round(state.through * 12)},${Math.round(state.led * 10)},${Math.round(state.dead * 50)},${state.game}`
+    const mark = Math.round(state.through * 12) + 100 * Math.round(state.led * 10) + 10000 * Math.round(state.dead * 50) + 1000000 * state.game
     if (this.arrived.length) {
       for (let i = 0; i < (instant ? 200 : 4) && this.arrived.length; i++) this.upload(this.arrived.shift()!)
       restoreState(this.renderer)
     }
-    const asks: { level: 0 | 1 | 2; x: number; y: number; slot: number; key: string; order: number }[] = []
+    const { asks, levels } = this
+    asks.length = 0
     this.wanted = 0
-    this.levels.forEach((l, index) => {
-      const c = index === 0 ? near : index === 1 ? middle : { e: 0, n: 0 }
-      const reach = index === 2 ? 3.99 : READY
-      const ce = c.e / l.metres
-      const cn = c.n / l.metres
+    for (let level = 0; level < 3; level++) {
+      const l = levels[level]!
+      // The outer square stands still.
+      if (level < 2) {
+        const c = level === 0 ? near : middle
+        l.e = c.e
+        l.n = c.n
+      }
+      const reach = level === 2 ? 3.99 : READY
+      const ce = l.e / l.metres
+      const cn = l.n / l.metres
       let clear = SHOWN
       for (let y = Math.floor(cn - reach); y <= Math.floor(cn + reach); y++) {
         for (let x = Math.floor(ce - reach); x <= Math.floor(ce + reach); x++) {
-          const slot = (((y % SLOTS) + SLOTS) % SLOTS) * SLOTS + (((x % SLOTS) + SLOTS) % SLOTS)
-          const place = `${x},${y}`
-          const key = `${place},${mark}`
+          const slot = slotOf(x, y)
+          const place = placeOf(x, y)
           const away = Math.max(x - ce, ce - x - 1, y - cn, cn - y - 1, 0)
-          if (!l.held[slot]!.startsWith(place + ',')) clear = Math.min(clear, away)
-          if (l.held[slot] === key) continue
+          const here = l.held.place[slot] === place
+          if (!here) clear = Math.min(clear, away)
+          if (here && l.held.mark[slot] === mark) continue
           this.wanted++
-          if (l.asked[slot] !== key) asks.push({ level: index as 0 | 1 | 2, x, y, slot, key, order: away + (index === 2 ? -2 : index === 1 ? 0.5 : 0) })
+          if (l.asked.place[slot] !== place || l.asked.mark[slot] !== mark) asks.push({ level, slot, place, mark, x, y, away: away + (level === 2 ? -2 : level === 1 ? 0.5 : 0) })
         }
       }
-      if (index === 2) {
-        // The outer square stands still: it shows when it is complete.
-        l.half = clear >= SHOWN ? 4 * l.metres : 0
-        return
+      // The outer one shows when it is complete, the others as far as they are.
+      if (level === 2) l.half = clear >= SHOWN ? 4 * l.metres : 0
+      else {
+        const goal = clear * l.metres
+        l.half = goal < l.half || instant ? goal : Math.min(goal, l.half + (dt / 0.5) * SHOWN * l.metres)
       }
-      l.e = c.e
-      l.n = c.n
-      const goal = clear * l.metres
-      l.half = goal < l.half || instant ? goal : Math.min(goal, l.half + (dt / 0.5) * SHOWN * l.metres)
-    })
-    asks.sort((a, b) => a.order - b.order)
+    }
+    if (asks.length > 1) asks.sort((a, b) => a.away - b.away)
     for (const a of asks) {
-      if (this.waiting.size >= (instant ? 48 : 6)) break
+      if (this.broken || this.waiting.size >= (instant ? 48 : 6)) break
       const id = this.next++
-      this.levels[a.level]!.asked[a.slot] = a.key
-      this.waiting.set(id, { level: a.level, slot: a.slot, key: a.key })
+      const asked = levels[a.level]!.asked
+      asked.place[a.slot] = a.place
+      asked.mark[a.slot] = a.mark
+      this.waiting.set(id, a)
       this.began.set(id, performance.now())
-      this.post({ kind: 'tile', id, tile: { level: a.level, x: a.x, y: a.y, px: this.px, ...state } })
+      this.worker.postMessage({ kind: 'tile', id, tile: { level: a.level as 0 | 1 | 2, x: a.x, y: a.y, px: this.px, ...state } } satisfies LightWorkerRequest)
     }
     const [a, b, far] = this.levels as [Level, Level, Level]
     G.tLight.value = this.texture
@@ -153,9 +200,9 @@ export class LightMap {
     G.uLightFarRect.value.set(b.e, b.n, Math.max(b.half, 1), (b.half > 1 ? 1 : 0) + (far.half > 0 ? 2 : 0))
   }
 
-  private upload(a: Arrival): void {
+  private upload(a: Order & { copies: Uint8Array[] }): void {
     const l = this.levels[a.level]!
-    if (l.asked[a.slot] !== a.key) return // the camera has moved on
+    if (l.asked.place[a.slot] !== a.place || l.asked.mark[a.slot] !== a.mark) return // the camera has moved on
     const gl = this.gl
     const state = this.renderer.state
     state.activeTexture(gl.TEXTURE0)
@@ -169,7 +216,11 @@ export class LightMap {
       const s = this.px >> i
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, i, x * s, y * s, a.level, s, s, 1, gl.RGBA, gl.UNSIGNED_BYTE, c)
     })
-    l.held[a.slot] = a.key
+    l.held.place[a.slot] = a.place
+    l.held.mark[a.slot] = a.mark
+    if (a.level > 0) return
+    this.meter[a.slot] = a.copies[Math.log2(this.px / METER)]!
+    this.version++
   }
 
   dispose(): void {

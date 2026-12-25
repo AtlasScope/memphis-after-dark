@@ -8,8 +8,10 @@ import type { Here } from './listener'
 import { Beale } from './voices/beale'
 import type { Booth } from './voices/booth'
 import { Evenings } from './voices/evenings'
+import { Fountains } from './voices/fountains'
 import { Hours } from './voices/hours'
 import { River } from './voices/river'
+import { Streets } from './voices/streets'
 import { Town } from './voices/town'
 import { WeatherSounds } from './voices/weather'
 import { Wildlife } from './voices/wildlife'
@@ -25,11 +27,13 @@ export class Field {
   private readonly evenings: Evenings
   private readonly hours: Hours
   private readonly works: Works
+  private readonly fountains: Fountains
+  private readonly streets: Streets
   private readonly air: Graph['air']
 
   constructor(booth: Booth, world: World, ears: Ears) {
     this.cast = new Cast(booth, ears)
-    this.river = new River(booth)
+    this.river = new River(booth, ears)
     this.weather = new WeatherSounds(booth, world)
     this.wildlife = new Wildlife(booth)
     this.town = new Town(booth, world.ctx.city)
@@ -37,6 +41,8 @@ export class Field {
     this.evenings = new Evenings(booth, world)
     this.hours = new Hours(booth, world.ctx.city)
     this.works = new Works(booth, world.ctx.city)
+    this.fountains = new Fountains(booth)
+    this.streets = new Streets(booth, ears)
     this.air = booth.graph.air
   }
 
@@ -54,6 +60,8 @@ export class Field {
     this.evenings.update(h, still)
     this.hours.update(h, still)
     this.works.update(h, still)
+    this.fountains.update(h, still)
+    this.streets.update(h)
     this.cast.update(h)
     const under = h.under
     const street = h.canyon * (1 - under)

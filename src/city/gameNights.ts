@@ -7,8 +7,8 @@ import { hash01 } from '../core/random'
 import { fromLocal, localParts, type LocalParts } from '../core/time'
 import type { Levers } from './levers'
 
-/** Buildings whose SHOW parts follow the evening; the names stand in peabody.area.json. */
-export type ShowName = 'arena' | 'ballpark'
+/** Buildings whose SHOW parts follow the evening; the names stand in peabody.area.json, music.overton.area.json, music.stadium.area.json and music.clark.area.json. */
+export type ShowName = 'arena' | 'ballpark' | 'stadium' | 'shell' | 'crown'
 
 /** Tip-offs at FedExForum in the season 2026-27, Memphis time: month, day, hour. */
 const HOME_2026: readonly (readonly [number, number, number])[] = [
@@ -48,9 +48,40 @@ export function arenaLight(ms: number, event: Levers['event'] = 'none'): number 
   return 0.3 * (1 - smoothstep(25, 26, h)) * (1 - game) + game
 }
 
-/** Colour and level of a programme, for `uShow` in the solid shader. floodlit: whether there is a game at the ballpark, 0 to 1. */
+/**
+ * Stage light of the Overton Park Shell. Its free concerts of 2026 ran from 9 May to 27 June and from 4 September to
+ * 11 October; Thursday to Saturday at half past seven is the usual rhythm. One colour flows slowly into the next.
+ */
+function shellLight(ms: number): [number, number, number, number] {
+  const p = localParts(ms)
+  const md = p.month * 100 + p.day
+  const weekday = new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay()
+  const h = p.hour + p.minute / 60 + p.second / 3600
+  const season = (md >= 509 && md <= 627) || (md >= 904 && md <= 1011)
+  const on = season && weekday >= 4 ? smoothstep(19.4, 19.6, h) * (1 - smoothstep(22, 22.2, h)) : 0
+  const tone = (shift: number) => 1 + 0.7 * Math.cos(ms / 19000 + shift)
+  return [tone(0), 0.5 * tone(4.2), 1.25 * tone(2.1), on]
+}
+
+/**
+ * The crown of Clark Tower, relit in December 2021 with lamps that "can do green, pink, red" for holidays and causes.
+ * Which colour burns on which evening is a guess: red and green by turns at Christmas, pink in October, else white.
+ */
+function crownLight(ms: number, lamps: number): [number, number, number, number] {
+  const p = localParts(ms)
+  const md = p.month * 100 + p.day
+  if (md >= 1126 || md <= 106) {
+    const red = smoothstep(-0.25, 0.25, Math.sin(ms / 9500))
+    return [0.15 + 3.6 * red, 1.33 - 1.08 * red, 0.2 - 0.1 * red, lamps]
+  }
+  return p.month === 10 ? [1.9, 0.65, 1.3, lamps] : [1.06, 0.99, 0.9, lamps]
+}
+
+/** Colour and level of a programme, for `uShow` in the solid shader. floodlit: whether there is a game at the ballpark or the stadium, 0 to 1. */
 export function showLight(name: ShowName, ms: number, lamps: number, floodlit: number, event: Levers['event'] = 'none'): [number, number, number, number] {
-  if (name === 'ballpark') return [1, 1, 1, floodlit]
+  if (name === 'ballpark' || name === 'stadium') return [1, 1, 1, floodlit]
+  if (name === 'shell') return shellLight(ms)
+  if (name === 'crown') return crownLight(ms, lamps)
   return [1.36, 0.94, 0.52, lamps * arenaLight(ms, event)]
 }
 

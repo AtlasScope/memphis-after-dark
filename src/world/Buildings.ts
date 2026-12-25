@@ -15,6 +15,7 @@ import {
   RedFormat,
   RGBAFormat,
   ShaderMaterial,
+  Sphere,
   UnsignedByteType,
   Vector3,
 } from 'three'
@@ -147,8 +148,11 @@ export class Buildings implements System {
       uniforms: { uCover: cover, tNearMask: { value: this.maskTexture } },
       side: DoubleSide,
     })
+    // The picture and the mirror choose tiles in beforePass; for the shadow maps the sphere around the tile decides, given in packed units.
+    const lift = 0.02
+    g.boundingSphere = new Sphere(new Vector3(32767, 90 / lift, 32767), (Math.hypot(0.7072 * (s + 2 * bleed), 90) + 30) / Math.max(unit, lift))
     const twin = castShadow(mesh, depth)
-    twin.frustumCulled = false
+    twin.frustumCulled = true
     twin.renderOrder = 0
     return mesh
   }

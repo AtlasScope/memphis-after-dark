@@ -7,7 +7,8 @@
     python pipeline/lightmap.py --check    street classes against lighting practice, the whole against VIIRS radiance
 
 Needs MAD_RAW/lights.npz from lights.py. Every file is a grey WebP with planes stacked from top to bottom, north at the
-top of each plane. Light is stored like sRGB brightness (0..255 -> 0..FULL lux); sky views are stored as they are.
+top of each plane and GUARD rows between two of them. Light is stored like sRGB brightness (0..255 -> 0..FULL lux); sky
+views are stored as they are.
 
     near/x_y.webp   level 6 tile, 512 px:  street lamps, white lamps, warm light, sky past buildings, sky past trees too
     city/x_y.webp   level 4 tile, 512 px:  warm light, sky past buildings, sky past trees too
@@ -36,6 +37,7 @@ from lights import AMBER, KINDS
 FULL = (100.0, 250.0, 100.0)  # lux at 255: street lamps, white lamps, warm light
 QCUT = 9.0
 FAR_HALF = 20480.0
+SHADE = RAW / "light_sky"  # sky view of each city tile at 40 m
 DARK = 94.0  # crowns are darker than this in the picture of June 2025, lawns brighter: right for 9 cells in 10, finds 6 in 10
 
 
@@ -65,8 +67,8 @@ def lux(kind, klm, h, u, v, blur=0.0):
 
 
 @njit(cache=True, parallel=True, fastmath=True)
-def _splat(out, blocked, G, B, T, res, x0, y1, step, lamps, pools, shadows):
-    """Adds lamps to `out` (rows from the north). lamps: e, n, y, h, az, lumen, kind row in `pools`, channel."""
+def _splat(out, blocked, G, B, T, D, res, x0, y1, step, lamps, pools, shadows):
+    """Adds lamps to `out` (rows from the north). lamps: e, n, y, h, az, lumen, kind row in `pools`, channel. D: bridge decks."""
     rows, cols = out.shape[1], out.shape[2]
     H, W = B.shape
     # One band of rows per thread, so that no two threads write to the same place.
@@ -95,7 +97,21 @@ def _splat(out, blocked, G, B, T, res, x0, y1, step, lamps, pools, shadows):
                     k = (1 + d) ** -p - edge
                     if shadows:
                         dist = math.hypot(dx, dy)
-                        g = G[min(max(int((y1 + (H * res - rows * step) / 2 - py) / res), 0), H - 1), min(max(int((px - x0 + (W * res - cols * step) / 2) / res), 0), W - 1)] + 0.4
+                        gy = min(max(int((y1 + (H * res - rows * step) / 2 - py) / res), 0), H - 1)
+                        gx = min(max(int((px - x0 + (W * res - cols * step) / 2) / res), 0), W - 1)
+                        g = G[gy, gx]
+                        # The pool is that of flat ground at the foot of the lamp. Slopes and bridge decks lie nearer to it or
+                        # farther below, and what is as high as the lamp gets nothing.
+                        over = y - g
+                        if D[gy, gx] and over < 0.5 * h:
+                            # The street below a bridge has no place of its own in the map. It shares that of the deck, and
+                            # the third of the light that comes in from the sides.
+                            out[int(ch), r, q] += lm / (h * h) * k0 * k * 0.35
+                            continue
+                        if over < 0.3:
+                            continue
+                        k *= min(over / h * ((h * h + dist * dist) / (over * over + dist * dist)) ** 1.5, 2.5)
+                        g += 0.4
                         m = int(dist / (res * 1.3))
                         leaf = 0.0
                         for j in range(1, m):
@@ -207,6 +223,7 @@ class Surface:
                 self.sets.append((res, d))
         self.ground = rasterio.open(RAW / "ground/r1_4m.tif")
         self.picture = rasterio.open(RAW / "imagery/r1_2025_120.tif")
+        self.outer = rasterio.open(RAW / "imagery/r2_2025_1440.tif")  # beyond its edges: 11 km north, 18.4 km south, 16.6 km west
         # Highest last return per metre in the county survey of 2017: 12.5 km by 20.5 km around the airport and Midtown.
         f = RAW / "trees/top_1m.npy"
         self.survey = np.load(f, mmap_mode="r") if f.exists() else None
@@ -218,7 +235,11 @@ class Surface:
         rows, cols = ground.shape
         self.solids = self.solids or solids()
         solid = self.solids.read(1, window=from_bounds(x0, y0, x1, y1, transform=self.solids.transform), out_shape=(rows, cols), boundless=True, fill_value=0, resampling=rasterio.enums.Resampling.nearest).astype(np.float32) / 2
-        pic = self.picture.read([1, 2, 3, 4], window=from_bounds(x0, y0, x1, y1, transform=self.picture.transform), out_shape=(4, rows, cols), boundless=True, fill_value=0, resampling=rasterio.enums.Resampling.average).astype(np.float32)
+        shot = lambda d, how: d.read([1, 2, 3, 4], window=from_bounds(x0, y0, x1, y1, transform=d.transform), out_shape=(4, rows, cols), boundless=True, fill_value=0, resampling=how).astype(np.float32)
+        pic = shot(self.picture, rasterio.enums.Resampling.average)
+        blank = ~pic.any(0)
+        if blank.any():
+            pic = np.where(blank, shot(self.outer, rasterio.enums.Resampling.bilinear), pic)
         bright, green = pic[:3].mean(0), (pic[3] - pic[0]) / np.maximum(pic[3] + pic[0], 1)
         leaf = ((bright < DARK) & (green > 0.1)).astype(np.float32)
         crown = np.where(ndimage.uniform_filter(leaf, max(int(6 / res) | 1, 3)) > 0.5, 14.0, 0.0).astype(np.float32)
@@ -250,7 +271,7 @@ class Surface:
         w = from_bounds(x0, y0, x1, y1, transform=self.ground.transform)
         G = self.ground.read(1, window=w, out_shape=(rows, cols), boundless=True, fill_value=np.nan, resampling=rasterio.enums.Resampling.bilinear).astype(np.float32)
         B, T = np.full((rows, cols), -1000, np.float32), np.full((rows, cols), -1000, np.float32)
-        known = np.zeros((rows, cols), bool)
+        known, self.deck = np.zeros((rows, cols), bool), np.zeros((rows, cols), bool)
         for step, d in self.sets:
             b = d["dsm"].bounds
             if x1 <= b.left or x0 >= b.right or y1 <= b.bottom or y0 >= b.top or known.all():
@@ -283,6 +304,7 @@ class Surface:
             # A deck shades what lies beside it, never itself.
             solid = np.where(deck, -1000, solid)
             B[use], T[use] = solid[use], crown[use]
+            self.deck |= use & deck
             known |= use
         if known.mean() < 0.98:
             # In pieces that overlap a little, which needs a third of the memory.
@@ -402,11 +424,20 @@ SIGNS = [
 ]
 
 
+def lit_signs():
+    """SIGNS, and in their place on Beale Street the list that pipeline/models/beale/build.py leaves: every sign with its lumens."""
+    f = RAW / "beale/lamps.json"
+    if not f.exists():
+        return SIGNS
+    own = [(a["e"], a["n"], max(a["height"], 1.0), a["lumens"] / 4 / math.pi * 0.8) for a in json.loads(f.read_text())]
+    return own + [s for s in SIGNS if min(math.hypot(s[0] - o[0], s[1] - o[1]) for o in own) > 15]
+
+
 def signs(out, blocked, x0, y1, step):
     """Adds the light of the signs: bare sources above flat ground."""
     rows, cols = out.shape
     px, py = x0 + (np.arange(cols) + 0.5) * step, y1 - (np.arange(rows) + 0.5) * step
-    for e, n, h, cd in SIGNS:
+    for e, n, h, cd in lit_signs():
         if not (x0 - 40 < e < x0 + cols * step + 40 and y1 - rows * step - 40 < n < y1 + 40):
             continue
         c, r = np.flatnonzero(abs(px - e) < 40), np.flatnonzero(abs(py - n) < 40)
@@ -459,13 +490,20 @@ def lamp_rows(x0, y0, x1, y1, step, new=1):
     return rows, np.array([pool(k, step / k["h"]) for k in KINDS])
 
 
+GUARD = 16  # rows between two planes of a picture, see encode()
+
+
 def encode(planes, path, quality):
-    """Planes: street, white, warm in lux (any may be None), then sky views."""
+    """Planes: street, white, warm in lux (any may be None), then sky views, one below the other. The rows between two of them
+    repeat their edges, because WebP smooths the borders of its blocks and would mix one plane into the next."""
     img = []
     for i, p in enumerate(planes):
         if p is None:
             continue
-        img.append(np.round(linear_to_srgb(np.clip(p / FULL[i], 0, 1)) * 255 if i < 3 else np.clip(p, 0, 1) * 255).astype(np.uint8))
+        a = np.round(linear_to_srgb(np.clip(p / FULL[i], 0, 1)) * 255 if i < 3 else np.clip(p, 0, 1) * 255).astype(np.uint8)
+        if img:
+            img += [np.repeat(img[-1][-1:], GUARD // 2, 0), np.repeat(a[:1], GUARD // 2, 0)]
+        img.append(a)
     Image.fromarray(np.concatenate(img), "L").save(path, quality=quality, method=6)
     return path.stat().st_size
 
@@ -479,10 +517,17 @@ def near_tile(sf, shops, x, y):
     sky = np.stack([ndimage.gaussian_filter(p, 0.7) for p in sky])
     c = ((np.arange(px) + 0.5) * step + m) / res
     ij = np.minimum(c.astype(int), G.shape[0] - 1)
+    # Lamps shine through below a bridge. Of its deck only the ragged edge would throw shadows.
+    edge = ndimage.binary_dilation(sf.deck, iterations=2)
+    edge &= np.abs(B - ndimage.maximum_filter(np.where(sf.deck, G, -1000), 5)) < 2.5
+    B = np.where(edge, -1000, B)
     roof = B[np.ix_(ij, ij)] > G[np.ix_(ij, ij)] + 2
     out = np.zeros((3, px, px), np.float64)
     rows, pools = lamp_rows(x0, y0, x1, y1, step)
-    _splat(out, roof, G.astype(np.float64), B.astype(np.float64), T.astype(np.float64), res, x0, y1, step, rows, pools, True)
+    _splat(out, roof, G.astype(np.float64), B.astype(np.float64), T.astype(np.float64), sf.deck, res, x0, y1, step, rows, pools, True)
+    rim = ndimage.binary_dilation(sf.deck[np.ix_(ij, ij)], iterations=2)
+    if rim.any():
+        out = np.stack([np.where(rim, ndimage.median_filter(p, 3), p) for p in out])
     warm = np.zeros((px, px), np.float64)
     near = (shops[:, 0] > x0 - 30) & (shops[:, 0] < x1 + 30) & (shops[:, 1] > y0 - 30) & (shops[:, 1] < y1 + 30)
     _warm(warm, roof, x0, y1, step, shops[near].astype(np.float64))
@@ -497,7 +542,7 @@ def near_tile(sf, shops, x, y):
 
 
 def city_tile(sf, shops, x, y):
-    """One level 4 tile at 10 m, from 2 m lidar."""
+    """One level 4 tile at 10 m, from 2 m lidar. Leaves its sky view at 40 m behind for the far map."""
     x0, y0, x1, y1 = tile_bounds(4, x, y)
     m, res, step, px = 256.0, 2.0, 5.0, 1024
     G, B, T, known = sf.window(x0 - m, y0 - m, x1 + m, y1 + m, res)
@@ -509,7 +554,11 @@ def city_tile(sf, shops, x, y):
     warm = np.zeros((px // 2, px // 2), np.float64)
     near = (shops[:, 0] > x0 - 30) & (shops[:, 0] < x1 + 30) & (shops[:, 1] > y0 - 30) & (shops[:, 1] < y1 + 30)
     _warm(warm, np.zeros((px // 2, px // 2), bool), x0, y1, 10.0, shops[near].astype(np.float64))
-    return [warm, half(planes[0]), half(planes[1])], known.mean()
+    # A touch softer than it could be: single crowns cost twice the bytes and are drawn as trees anyway.
+    planes = [ndimage.gaussian_filter(half(planes[0]), 0.5), ndimage.gaussian_filter(half(planes[1]), 1.0)]
+    SHADE.mkdir(exist_ok=True)
+    np.save(SHADE / f"{x}_{y}.npy", np.stack([p.reshape(128, 4, 128, 4).mean((1, 3)) for p in planes]).astype(np.float32))
+    return [warm] + planes, known.mean()
 
 
 def lamps_flat(x0, y0, x1, y1, step):
@@ -518,7 +567,7 @@ def lamps_flat(x0, y0, x1, y1, step):
     out = np.zeros((3, rows, cols), np.float64)
     e = np.zeros((2, 2), np.float64)
     lamps, pools = lamp_rows(x0, y0, x1, y1, step)
-    _splat(out, np.zeros((rows, cols), bool), e, e, e, 1.0, x0, y1, step, lamps, pools, False)
+    _splat(out, np.zeros((rows, cols), bool), e, e, e, e > 0, 1.0, x0, y1, step, lamps, pools, False)
     return out
 
 
@@ -552,10 +601,10 @@ def main():
         total = 0
         for x, y in [only] if only else [(x, y) for y in range(4, 13) for x in range(4, 13)]:
             planes, known = city_tile(sf, shops, x, y)
-            if known < 0.02 and planes[0].max() < 0.5:
+            if known < 0.02 and planes[0].max() < 0.5:  # woods and fields: the far map will do
                 (out / f"city/{x}_{y}.webp").unlink(missing_ok=True)
                 continue
-            b = encode([None, None] + planes, out / f"city/{x}_{y}.webp", o.quality)
+            b = encode([None, None] + planes, out / f"city/{x}_{y}.webp", o.quality - 18)
             total += b
             stamp(f"city {x},{y}: {b} bytes, sky {planes[1].mean():.2f} {planes[2].mean():.2f}, known {known:.2f}")
         stamp(f"city: {total} bytes")
@@ -582,10 +631,9 @@ def far_map(out, shops, quality):
             at = np.s_[(7 - y) * 128 : (8 - y) * 128, x * 128 : (x + 1) * 128]
             mean = lambda p: p.reshape(128, 4, 128, 4).mean((1, 3))
             planes[0][at], planes[1][at], planes[2][at] = mean(light[0]), mean(light[1]), mean(warm + light[2])
-            f = out / f"city/{x + 4}_{y + 4}.webp"
+            f = SHADE / f"{x + 4}_{y + 4}.npy"
             if f.exists():
-                a = np.asarray(Image.open(f).convert("L"), np.float64) / 255
-                planes[3][at], planes[4][at] = mean(a[512:1024]), mean(a[1024:1536])
+                planes[3][at], planes[4][at] = np.load(f)
     b = encode(list(planes), out / "far.webp", quality)
     np.save(RAW / "light_far.npy", planes.astype(np.float32))
     stamp(f"far: {b} bytes, means " + " ".join(f"{p.mean():.3f}" for p in planes))
@@ -612,7 +660,8 @@ def practice(out):
         if not f.exists():
             continue
         x0, y0, x1, y1 = tile_bounds(6, x, y)
-        g = np.asarray(Image.open(f).convert("L"), np.float64)[:1536].reshape(3, 512, 512) / 255
+        g = np.asarray(Image.open(f).convert("L"), np.float64) / 255
+        g = np.stack([g[k * (512 + GUARD) :][:512] for k in range(3)])
         light = (np.where(g <= 0.04045, g / 12.92, ((g + 0.055) / 1.055) ** 2.4) * np.array(FULL)[:, None, None]).sum(0)
         for i in streets.tree.query(shapely.box(max(x0, a), max(y0, b), min(x1, c), min(y1, d))):
             r = streets.runs[i]

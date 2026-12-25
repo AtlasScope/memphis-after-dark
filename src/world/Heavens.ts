@@ -3,12 +3,12 @@
  * lights of May 2021. Everything has its true brightness, so from downtown hardly a satellite is to be seen. That is right,
  * and `showSatellites` lifts them out of the glow for whoever wants to know what is up there.
  */
-import { AdditiveBlending, BufferAttribute, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix3, Mesh, ShaderMaterial, Vector3, Vector4, type PerspectiveCamera, type Ray } from 'three'
+import { AdditiveBlending, BufferAttribute, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix3, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type PerspectiveCamera, type Ray } from 'three'
 import { clamp, damp, smoothstep } from '../core/math'
-import { CHANGE_STEP, Fleet, FLOOR, RADIUS_STEP, RATE_STEP, SHAPE_STEP, Sheet, SLOWEST, stringsAt, STRINGS_GROUP, TINT_STEP, type StringOfLights } from '../geo/fleet'
-import { CURVES, dimming, dot, EARTH, HERE, isLit, lookAt, magnitudeOf, placeOf, RAD, SHADE, stationAt, stationBasis, stationMagnitude, STRING, sunlightOn, turnAt, vantage, type Look, type Vantage, type Vec } from '../geo/orbits'
+import { BEND_STEP, CHANGE_STEP, FALLEN, Fleet, FLOOR, RADIUS_STEP, RATE_STEP, SHAPE_STEP, Sheet, SLOWEST, stringsAt, STRINGS_GROUP, TINT_STEP, type StringOfLights } from '../geo/fleet'
+import { CURVES, dimming, dot, EARTH, HERE, isLit, lookAt, magnitudeOf, MEASURED, placeOf, RAD, SHADE, stationAt, stationBasis, stationMagnitude, STRING, sunlightOn, turnAt, vantage, type Look, type Vantage, type Vec } from '../geo/orbits'
 import { PLANET_BV, planets, type Planet } from '../geo/planets'
-import { describePlanet, describeSatellite, describeStation, describeString, faintest, happenings, limitAt, planetsUp, rideSatellite, rideStation, skyGlow, stationNow, type Air, type PlanetUp, type Told } from '../city/space'
+import { clouded, describePlanet, describeSatellite, describeStation, describeString, faintest, happenings, limitAt, planetsUp, rideSatellite, rideStation, skyGlow, stationNow, type Air, type PlanetUp, type Told } from '../city/space'
 import { G, globals, SKY } from '../render/globals'
 import { LAYER_REFLECT } from '../render/Shadows'
 import frag from '../render/shaders/heavens.frag.glsl?raw'
@@ -84,7 +84,7 @@ interface Scene {
   /** How far all satellites are made visible, and the one that is watched. */
   show: number
   regard: number
-  /** Seconds that a trail reaches back, and that the shutter is open; negative while the clock runs backwards. */
+  /** Seconds that a trail reaches back, and that the shutter is open; negative when the clock runs backwards. */
   trail: number
   blur: number
 }
@@ -105,6 +105,9 @@ export class Heavens implements System {
   private strung = { ms: NaN, days: NaN }
   private wanted = false
   private show = 0
+  /** Which way the clock last went, and the trails on their swing round to it: 1 behind the satellites, -1 ahead of them. */
+  private way = 1
+  private drag = 1
   private ms = NaN
   /** Where the planets are, worked out every ten minutes. */
   private wander: { planet: Planet; at: Vec; light: Vec }[] = []
@@ -178,11 +181,12 @@ export class Heavens implements System {
         uTurned: { value: new Float32Array(6) },
         uMix: { value: new Float32Array(6) },
         uCurve: { value: CURVES.map((c) => new Vector4(...c)) },
+        uMeasured: { value: MEASURED.map((m) => new Vector2(...m)) },
         uLost: { value: new Float32Array(SHADE.lost.flat()) },
         uLow: { value: [SHADE.low, SHADE.step] },
         uShow: { value: new Vector3() },
       },
-      Object.fromEntries(Object.entries({ SLOWEST, RATE_STEP, CHANGE_STEP, SHAPE_STEP, TINT_STEP, FLOOR, RADIUS_STEP, EARTH, J2: 1.082616e-3 }).map(([k, v]) => [k, real(v)])),
+      Object.fromEntries(Object.entries({ SLOWEST, RATE_STEP, CHANGE_STEP, BEND_STEP, SHAPE_STEP, TINT_STEP, FLOOR, RADIUS_STEP, FALLEN, EARTH, J2: 1.082616e-3 }).map(([k, v]) => [k, real(v)])),
     )
     mesh.material.defines['LOST'] = SHADE.lost.length
     const g = mesh.geometry
@@ -210,12 +214,20 @@ export class Heavens implements System {
     if (!this.regard) this.watched = null
     this.looked = false
     // When time flies they cross the sky in a blink: hundreds of flashes that say nothing.
-    const slow = 1 - smoothstep(300, 1500, Math.abs(f.rate))
+    const slow = (1 - smoothstep(300, 1500, Math.abs(f.rate))) * this.seam(f.ms)
+    // Trails keep their side while the clock stands still, and when somebody jumps to another hour.
+    if (f.rate && slow) this.way = Math.sign(f.rate)
+    this.drag = f.still ? this.way : damp(this.drag, this.way, 7, f.dt)
     // The shutter is open for a sixtieth of a second, in which a fast clock moves things on.
     const blur = f.still ? 0 : clamp(f.rate / 60, -8, 8)
     const { x, y, z } = f.camera.position
     this.adapt(f.ms, f.pixel)
-    this.draw({ ms: f.ms, v: vantage(f.ms), eye: [x / 1000, y / 1000, z / 1000], show: this.show * slow, regard: this.regard * slow, trail: f.rate < 0 ? -TRAIL : TRAIL, blur })
+    this.draw({ ms: f.ms, v: vantage(f.ms), eye: [x / 1000, y / 1000, z / 1000], show: this.show * slow, regard: this.regard * slow, trail: TRAIL * this.drag, blur })
+  }
+
+  /** Every six days the snapshot is read again from its start: they go out for a moment, instead of leaping all at once. */
+  private seam(ms: number): number {
+    return this.fleet ? smoothstep(0, 120, (this.fleet.span - Math.abs(this.fleet.era(ms).days)) * 86400) : 1
   }
 
   /** In the mirror of the river a dot covers more of the sky, and the waves spread it further: a part of its strength is enough. */
@@ -284,7 +296,7 @@ export class Heavens implements System {
     const [r, g, b] = sun.map((x) => Math.max(x, 1e-6)) as Vec
     const dark = smoothstep(8, 13, -2.5 * Math.log10(g))
     const spark = [r, g, b].map((x, k) => made * (1.5 * [1, 0.9, 0.72][k]! * r ** 0.25 * (x / r) ** 0.625 + [0.14, 0.24, 0.5][k]! * dark))
-    ;(this.lights.array as Float32Array).set([...l.dir, 0, ...tail, made * 1.7, flux * sun[0], flux * sun[1], 0.9 * flux * sun[2], back ? blur / back : 0, ...spark], slot * STRIDE)
+    ;(this.lights.array as Float32Array).set([...l.dir, 0, ...tail, made * 1.7, flux * sun[0], flux * sun[1], 0.9 * flux * sun[2], back ? clamp(blur / back) : 0, ...spark], slot * STRIDE)
     return now
   }
 
@@ -332,9 +344,9 @@ export class Heavens implements System {
     const eye: Vec = [ray.origin.x / 1000, ray.origin.y / 1000, ray.origin.z / 1000]
     const v = vantage(ms)
     const { air } = this
-    const shown = this.show > 0.5
     const limit = limitAt(ms, air)
-    const through = air.cover < 0.85
+    const through = !clouded(air)
+    const shown = through && this.show > 0.5
     // The further off, the less it was meant; the bright ones may be missed by a little more.
     let least = Math.cos(Math.max(pixel * 16, 0.004))
     let name: (() => Told & { follow: Followable }) | null = null
@@ -366,7 +378,7 @@ export class Heavens implements System {
     if (through)
       for (const p of planetsUp(ms, limit)) {
         const w = p.visible && this.wander.find((x) => x.planet.name === p.planet.name)
-        if (w && nearer(lookAt(w.at, v.turn, eye).dir, 2)) name = () => ({ ...describePlanet(p, limit), follow: this.planet(p, limit) })
+        if (w && nearer(lookAt(w.at, v.turn, eye).dir, 2)) name = () => ({ ...describePlanet(p), follow: this.planet(p) })
       }
     const station = stationNow(ms, limit)
     if (station && station.altitude > 0 && (shown || watched === STATION || (through && station.visible)) && nearer(lookAt(stationAt(ms), v.turn, eye).dir, 2)) name = () => ({ ...describeStation(station), follow: this.station(ms) })
@@ -383,8 +395,12 @@ export class Heavens implements System {
     return this.near.count
   }
 
-  /** The station and the strings of May 2021 while they are up, and one satellite in good view: a new one every two minutes. */
+  /**
+   * The station and the strings of May 2021 while they are up, and one satellite in good view: a new one every two minutes.
+   * None behind closed clouds.
+   */
   followables(ms: number): Followable[] {
+    if (clouded(this.air)) return []
     const now = Math.floor(ms / 10000)
     if (this.passing.key !== now) {
       const up = (p: Vec) => lookAt(p, turnAt(ms)).altitude > 5
@@ -418,7 +434,9 @@ export class Heavens implements System {
 
   private satellite(ms: number, i: number): Followable {
     const fleet = this.fleet!
-    const place = (t: number) => fleet.placeOf(i, fleet.era(t))
+    // Where the snapshot is read again from its start, another one stands at this number's place.
+    const { turns } = fleet.era(ms)
+    const place = (t: number) => (fleet.era(t).turns === turns ? fleet.placeOf(i, fleet.era(t)) : null)
     const magnitude = (l: Look, v: Vantage, t: number) => magnitudeOf(fleet.modelOf(i, fleet.era(t)), l, v) + fleet.tint[i]!
     return this.skyward(`starlink-${fleet.number[i]}`, rideSatellite(ms, fleet, i, limitAt(ms, this.air)), 30, { place, magnitude, index: i })
   }
@@ -428,9 +446,9 @@ export class Heavens implements System {
     return this.skyward(`string-${s.launch}`, describeString(s), 9, { place, magnitude: (l, v) => magnitudeOf(STRING, l, v) })
   }
 
-  private planet(p: PlanetUp, limit: number): Followable {
+  private planet(p: PlanetUp): Followable {
     const at = placeOfPlanet(p.planet)
-    return this.skyward(`planet-${p.planet.name.toLowerCase()}`, describePlanet(p, limit), 1, { place: () => at, magnitude: () => p.planet.magnitude }, EARTH_PACE / Math.sqrt(ORBITS[p.planet.name]))
+    return this.skyward(`planet-${p.planet.name.toLowerCase()}`, describePlanet(p), 1, { place: () => at, magnitude: () => p.planet.magnitude }, EARTH_PACE / Math.sqrt(ORBITS[p.planet.name]))
   }
 
   /**

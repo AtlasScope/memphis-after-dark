@@ -143,15 +143,19 @@ def firehouse(p):
 @front("bbq", "lorraine")
 def bbq(p):
     """Central BBQ: a low painted front before an old barrel-roofed hall. u westwards along Butler Avenue."""
-    wall, blue = brick(150, 88, 66), dict(color=(70, 92, 122), mat=METAL)
+    wall, blue = brick(116, 58, 48), dict(color=(38, 84, 142), mat=METAL)
+    cobalt = paint(24, 74, 142)
     f = p.face((0, 0), (30.53, 0))
-    shops = [(a, a + 4.2, 3.0, [("g", 1), ("g", 1), ("g", 1)] if k != 2 else [("g", 0.8), ("D", 1), ("g", 0.8)], dict(depth=0.25, transom=0.6, frame=(60, 62, 62), stall=wall, use=SHOP, level=0.1, blinds=0.05)) for k, a in enumerate((1.4, 7.2, 13.1, 19.0, 24.9))]
-    ground(f, shops, 4.6, wall)
-    parapet(f, stepped(f.L, 5.3, [(0.0, 0.0), (10.2, 0.75), (20.4, 0.0)]), 4.6, wall, 0.3, CREAM)
-    f.awning(1.0, 12.4, 3.35, 1.5, 0.75, (120, 26, 28), 0.25)
-    f.awning(18.6, 29.5, 3.35, 1.5, 0.75, (120, 26, 28), 0.25)
-    f.blocks([(11.6, 18.9, 4.35, 5.5)], 0.16, faces="flrtb", **paint(28, 26, 26))
-    f.text("CENTRAL BBQ", 15.25, 4.6, 0.62, 0.18, "alfa-slab-one", wide=6.5, color=(230, 120, 30), mat=PAINT, depth=0.05, light=0.09, prog=WITH_POWER)
+    # Western half as in a photograph taken across the car park: single windows over a blue belt. The entrance is a guess.
+    holes = [(s - 0.62, s + 0.62, 1.98, 3.5) for s in np.arange(15.4, 29.6, 2.25)]
+    ground(f, [(3.2, 7.2, 3.0, [("g", 1.2), ("D", 1.6), ("g", 1.2)], dict(depth=0.3, transom=0.6, frame=(196, 196, 190), stall=cobalt, level=0.1, blinds=0.05))], 4.6, wall, s1=13.6)
+    opened(f, holes, -1.6, 4.6, 0.14, s0=13.6, **wall)
+    hung(f, holes, -0.1, (112, 122, 134), 1, 2, use=SHOP, level=0.08, blinds=0.1)
+    parapet(f, stepped(f.L, 5.45, [(0.0, 0.0), (10.2, 0.4), (20.4, 0.0)]), 4.6, wall, 0.3, cobalt)
+    f.blocks([(13.6, f.L, 1.78, 1.96)], 0.05, faces="flrtb", **cobalt)
+    f.sheet(shapely.union_all([box(0, -1.2, 3.1, 0.55), box(7.3, -1.2, f.L, 0.55), box(8.4, 0.5, 13.6, 4.4)]), 0.02, **cobalt)
+    f.blocks([(2.4, 8.0, 3.35, 4.5)], 0.16, faces="flrtb", **paint(28, 26, 26))
+    f.text("CENTRAL BBQ", 5.2, 3.65, 0.56, 0.18, "alfa-slab-one", wide=5.2, color=(230, 120, 30), mat=PAINT, depth=0.05, light=0.09, prog=WITH_POWER)
     rest = [(0, 0), (30.5, 0), (30.5, 33.0), (28.4, 33.0), (28.4, 44.2), (20.4, 44.2), (20.4, 37.5), (17.4, 39.7), (14.2, 39.7), (14.2, 44.9), (2.6, 44.9), (2.7, 37.9), (-0.7, 37.9), (-0.7, 32.1), (0, 32.0)]
     for g in p.faces(rest):
         if g.o[1] > -0.9:
@@ -170,7 +174,7 @@ def bbq(p):
     p.place(rest, 10.1, basis="measured")
 
 
-@landmark("powerhouse_cinema", "station")
+@landmark("powerhouse_cinema", "bluffs")
 def powerhouse(p):
     """Power house of the railway station (1914) with its chimney, a cinema since 2019. u eastwards, v northwards."""
     wall, new = brick(120, 58, 48), brick(108, 62, 52)
@@ -270,19 +274,17 @@ def chimney(p, c, wall):
     """Eight-sided brick stack on a square foot; white MALCO down its street side under a yellow bolt, bulbs up its edges."""
     p.b.box(up(c, 8.6), (3.1, 3.6, 3.1), skip=("-y",), **wall)
     p.b.box(up(c, 10.5), (3.35, 0.3, 3.35), **wall)
-    turn = np.pi / 8
     r = lambda y: 1.38 - 0.55 * (y - 10.6) / 27.2
     cone(p.b, c, [(r(10.6), 10.6), (r(24.0), 24.0), (r(36.6), 36.6), (r(36.6) + 0.1, 36.7), (r(36.6) + 0.12, 37.6), (0.55, 37.8)], sides=8, **wall)
     # The flat towards the avenue; the stack leans back a little as it narrows.
     f = p.face((c[0] + 1.2, c[1]), (c[0] - 1.2, c[1]))
-    flat = lambda y: r(y) * np.cos(turn) if False else r(y)
     white = dict(color=(224, 224, 218), mat=PAINT, light=0.5, prog=WITH_POWER, depth=0.14)
     for k, ch in enumerate("MALCO"):
         y = 24.0 - k * 2.25
-        f.text(ch, 1.2, y, 1.45, flat(y) + 0.12, "archivo-black", **white)
-        f.text(ch, 1.2, y, 1.45, flat(y) + 0.28, "archivo-black", fine=True, line=0.03, color=(255, 196, 80), mat=LAMP, light=1.6, prog=WITH_POWER, depth=0.0, curve=2)
+        f.text(ch, 1.2, y, 1.45, r(y) + 0.12, "archivo-black", **white)
+        f.text(ch, 1.2, y, 1.45, r(y) + 0.28, "archivo-black", fine=True, line=0.03, color=(255, 196, 80), mat=LAMP, light=1.6, prog=WITH_POWER, depth=0.0, curve=2)
     bolt = poly([(1.05, 29.6), (1.55, 29.6), (1.32, 28.55), (1.62, 28.55), (0.98, 26.6), (1.15, 27.95), (0.86, 27.95)])
-    f.sheet(bolt, flat(28) + 0.2, flat(28) + 0.05, side=paint(150, 110, 30), color=(255, 206, 58), mat=PAINT, light=0.9, prog=WITH_POWER)
+    f.sheet(bolt, r(28) + 0.2, r(28) + 0.05, side=paint(150, 110, 30), color=(255, 206, 58), mat=PAINT, light=0.9, prog=WITH_POWER)
     pts = [up((c[0] + (r(y) + 0.05) * np.cos(a), c[1] + (r(y) + 0.05) * np.sin(a)), y) for a in (np.pi / 4, 3 * np.pi / 4) for y in np.arange(11.0, 36.4, 0.55)]
     pips(p.d, pts, 0.05, (255, 222, 160), 5.0, WITH_POWER, 0.0)
 
@@ -410,12 +412,11 @@ def south_line_block(p, c, turn, seed):
     for i in (-1, 1):
         bays_ = (-14.8, 0.0, 14.8)
         for m in bays_:
-            a, b = put((m - i * 3.3 * -1 * 1, i * (D / 2 + 1.4))), put((m + i * 3.3 * -1 * 1, i * (D / 2 + 1.4)))
+            a, b = put((m - i * -3.3, i * (D / 2 + 1.4))), put((m + i * -3.3, i * (D / 2 + 1.4)))
             f = p.face(a, b) if i > 0 else p.face(put((m - 3.3, -(D / 2 + 1.4))), put((m + 3.3, -(D / 2 + 1.4))))
             f.wall(0, f.L, y - 1.2, y + 0.6, 0.0, **dark)
             f.win(0, f.L, y + 0.6, H - 0.4, 3, 2, win | dict(w=1.35, mull=(0.0, 0.83)), **dark)
             f.wall(0, f.L, H - 0.4, H, 0.0, **dark)
-            f.hollow(0, f.L, y - 1.2, H, 1.4, sides="", **dark)
             f.blocks([(0, f.L, y - 1.2, H)], 0.0, -1.4, faces="lr", **dark)
             f.blocks([(0, 0.14, y - 1.0, H), (f.L - 0.14, f.L, y - 1.0, H)], 0.03, -0.12, faces="flr", fine=True, **white)
             top = H + 3.3
@@ -432,7 +433,7 @@ def south_line_block(p, c, turn, seed):
             f.blocks([(1.5, 5.7, H - 0.45, H - 0.25)], 1.7, 0.0, faces="flrtb", **white)
 
 
-@landmark("south_line", "station")
+@landmark("south_line", "bluffs")
 def south_line(p):
     """Four of the six blocks between Front Street and the tracks, and the sign wall."""
     for k, (e, n, turn) in enumerate(((-54.7, -1543.2, 90.0), (-20.6, -1536.0, 0.0), (-55.8, -1586.6, 90.0), (-44.6, -1636.6, 0.0), (-45.0, -1676.6, 0.0), (-58.4, -1713.0, 90.0))):

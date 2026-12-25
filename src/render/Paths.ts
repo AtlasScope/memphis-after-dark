@@ -29,6 +29,8 @@ export interface PathOptions {
   steady?: number
   /** Hide behind terrain and buildings. */
   occluded?: boolean
+  /** The pieces of a line overlap at every joint, which shines twice as bright; with this both fade there and the line is even. */
+  even?: boolean
 }
 
 export class PathField {
@@ -53,6 +55,7 @@ export class PathField {
         uView: { value: new Vector2(1280, 720) },
         uFlow: { value: new Vector4(o.timed ? 1 : 0, o.span ?? (o.timed ? 240 : 900), o.speed ?? 25, o.steady ?? 0.12) },
         uNow: { value: 0 },
+        uEven: { value: o.even ? 1 : 0 },
       },
       transparent: true,
       depthWrite: false,

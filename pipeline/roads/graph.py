@@ -236,3 +236,27 @@ def curves(edges, at, tol=0.03):
         e["p"] = e.pop("q")
         e["next"] = (on.get((e["id"], 0)), on.get((e["id"], 1)))
     return on
+
+
+def phases(edges):
+    """Where the pattern of broken lines and slabs stands at the beginning of every street, so that it runs on from one
+    to the next: e["phase"], to which the metres along the street are added. The patterns look the same both ways."""
+    E = {e["id"]: e for e in edges}
+    size = {i: float(np.hypot(*np.diff(e["p"], axis=0).T).sum()) for i, e in E.items()}
+    done = set()
+    for i in sorted(E):
+        if i in done:
+            continue
+        i0, end, seen = i, 0, {i}
+        while (k := E[i0]["next"][end]) and k[0] in E and k[0] not in seen:  # back to where the street begins
+            i0, end = k[0], 1 - k[1]
+            seen.add(i0)
+        s = 0.0
+        while i0 not in done:
+            done.add(i0)
+            E[i0]["phase"] = s if end == 0 else -(s + size[i0])
+            s += size[i0]
+            k = E[i0]["next"][1 - end]
+            if not k or k[0] not in E:
+                break
+            i0, end = k

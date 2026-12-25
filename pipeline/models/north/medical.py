@@ -16,13 +16,13 @@ WALL = {"color": BRICK_RED, "mat": BRICK}
 def heart_sign(b, f, face, s, y, size=7.8, tilt=-13.0):
     """The hospital's sign: a red heart sewn on with white thread, leaning to the right."""
     h = shapely.affinity.rotate(heart(size), tilt, origin=(0, 0))
-    plate(b, h, face.at(s, y, 0.25), face.right, depth=0.75, side=(132, 18, 26), color=(206, 30, 38), mat=LAMP, light=0.007, prog=WITH_POWER)
+    plate(b, h, face.at(s, y, 0.25), face.right, depth=0.75, side=(132, 18, 26), color=(214, 26, 36), mat=LAMP, light=0.0024, prog=WITH_POWER)
     line = h.buffer(-size * 0.085).exterior
     n = int(line.length / (size * 0.125))
     for k in range(n):
         a, c = line.interpolate(line.length * k / n), line.interpolate(line.length * (k + 0.58) / n)
         stitch = shapely.LineString([a, c]).buffer(size * 0.012, cap_style="flat")
-        plate(f, stitch, face.at(s, y, 1.0), face.right, depth=0.05, color=(255, 240, 220), mat=LAMP, light=0.02, prog=WITH_POWER)
+        plate(f, stitch, face.at(s, y, 1.0), face.right, depth=0.05, color=(255, 240, 220), mat=LAMP, light=0.006, prog=WITH_POWER)
 
 
 def banner(b, f, face, s0, s1, y0, y1):
@@ -121,7 +121,7 @@ def le_bonheur(S):
         for u in (-13.7, 11.8):
             for v in (29.0, 32.4, 35.8):
                 f.beam(F.at(u, s * v, y(57.9)), F.at(u, s * v, y(66.4)), 0.14, 0.14, up=(1, 0, 0), **metal)
-    b.prism(shapely.Polygon(ccw(F.rect(-19.0, -24.2, -18.4, 25.5))), y(58.6), y(65.6), color=(226, 228, 228), mat=CLADDING, light=0.0035, prog=WITH_LAMPS)
+    b.prism(shapely.Polygon(ccw(F.rect(-19.0, -24.2, -18.4, 25.5))), y(58.6), y(65.6), color=(226, 228, 228), mat=CLADDING, light=0.0022, prog=WITH_LAMPS)
     sign = Face(F, "w", -19.0)
     words = "Le Bonheur Children’s Hospital"
     cap = 43.7 / text_length(words, 1.0, "open-sans", 700, 0.03)
@@ -182,7 +182,8 @@ def hospital_base(S, F, y, glass, pale, metal):
     wall(south, y(12.8), y(13.9))
     wall([F(50.0, -41.0), F(50.0, 43.0)], y(-1.5), y(13.9))
     wall([F(50.0, 43.0), F(40.5, 43.0)], y(-1.5), y(13.9), bands=(12.6,))
-    wall([F(-53.5, 14.0), F(-53.5, -41.0)], y(12.0), y(13.9))
+    wall([F(-53.5, 14.0), F(-53.5, -32.0)], y(12.0), y(13.9))
+    wall([F(-53.5, -32.0), F(-53.5, -41.0)], y(-1.5), y(13.9))
     roof(b, F.rect(-53.5, -41.0, 50.0, 43.0), y(13.2), parapet=0.7, wall=BRICK_RED, mat=BRICK, holes=[F.rect(-19.6, -27.0, 17.6, 28.0)], color=(226, 226, 222))
     # The two western blocks reach the wing of 2024, which closed the gap that the survey of 2017 still shows.
     for u0, v0, u1, v1 in ((-53.5, 14.0, -13.0, 43.0), (11.0, 14.0, 40.5, 43.0), (-53.5, -32.0, -12.8, -2.4), (11.0, -32.2, 41.3, -1.6), (-13.2, 38.4, 11.0, 43.0)):
@@ -207,7 +208,9 @@ def hospital_base(S, F, y, glass, pale, metal):
         for p in q:
             b.box(up(p, y(-1.4)), (0.6, 5.6, 0.6), yaw=F.heading, color=BUFF, mat=STONE)
         m = shapely.Polygon(r).centroid
-        f.box((m.x, y(1.36), -m.y), (3.0, 0.05, 0.6), yaw=F.heading, color=(255, 240, 214), mat=LAMP, light=1.2, prog=WITH_POWER)
+        for k in (-1.4, 1.4):
+            c = np.asarray(F(k, 0)) - np.asarray(F(0, 0))
+            f.box((m.x + c[0], y(1.36), -m.y - c[1]), (1.0, 0.05, 0.6), yaw=F.heading, color=(255, 240, 214), mat=LAMP, light=1.2, prog=WITH_LAMPS)
         if sign:
             face = Face(F, "e", 71.5)
             b.text(sign, face.at(33.5, y(1.55)), right=face.right, cap=0.6, font="open-sans", weight=700, spacing=0.06, depth=0.08, color=(214, 34, 40), mat=LAMP, light=0.3, prog=WITH_POWER)
@@ -258,10 +261,10 @@ def west_wing(S, F, y, glass, pale, metal):
     # Canopy, and the lit recess of the staff entrance under it.
     b.prism(shapely.Polygon(ccw(F.rect(-88.4, -13.2, -83.0, 14.7))), y(4.9), y(6.1), bottom=True, color=(206, 210, 210), mat=PAINT)
     in_ = Face(F, "w", -78.6)
-    in_.wall(b, -10.1, 12.9, y(-0.5), y(4.9), color=(214, 194, 158), mat=STONE, light=0.006, prog=WITH_LAMPS)
+    in_.wall(b, -10.1, 12.9, y(-0.5), y(4.9), color=(218, 186, 138), mat=STONE, light=wash(y(4.9), 0.0021), prog=WITH_LAMPS)
     for s, k in ((12.9, 1), (-10.1, -1)):
         e = [F(-83.0, s), F(-78.6, s)]
-        front(b, e[::k], y(-0.5), y(4.9), color=(214, 194, 158), mat=STONE, light=0.005, prog=WITH_LAMPS)
+        front(b, e[::k], y(-0.5), y(4.9), color=(218, 186, 138), mat=STONE, light=wash(y(4.9), 0.0016), prog=WITH_LAMPS)
     doors = b.glazing(bay=1.5, storey=3.2, w=1.45, h=3.1, recess=0.03, mull=(0.72, 0), bar=0.05, frame=(206, 210, 210), glass=(60, 70, 70), mirror=0.15, blinds=0.0, use=HOSPITAL, level=0.03, cool=0.2, seed=0.71)
     Face(F, "w", -78.7).wall(b, -3.0, 3.0, y(0.0), y(3.2), part=doors, rows=1, cols=4, color=(206, 210, 210), mat=PAINT)
     ribbon = b.glazing(bay=1.5, storey=1.5, w=1.45, h=1.4, recess=0.03, bar=0.05, frame=(90, 98, 100), glass=(54, 74, 78), mirror=0.2, blinds=0.0, use=HOSPITAL, level=0.02, cool=0.3, seed=0.73)
@@ -269,14 +272,14 @@ def west_wing(S, F, y, glass, pale, metal):
         Face(F, "w", -78.7).wall(b, s0, s1, y(2.4), y(3.9), part=ribbon, rows=1, color=(206, 210, 210), mat=PAINT)
     sign = Face(F, "w", -88.45)
     plate(b, shapely.box(-3.4, -0.45, 3.4, 0.45), sign.at(0.5, y(5.5)), sign.right, depth=0.06, side=(24, 52, 116), color=(30, 78, 168), mat=PAINT)
-    b.text("ASSOCIATE ENTRANCE", sign.at(0.5, y(5.3), 0.06), right=sign.right, cap=0.42, font="open-sans", weight=700, spacing=0.05, depth=0.03, color=(244, 246, 250), mat=LAMP, light=0.12, prog=WITH_POWER)
+    b.text("ASSOCIATE ENTRANCE", sign.at(0.5, y(5.3), 0.06), right=sign.right, cap=0.42, font="open-sans", weight=700, spacing=0.05, depth=0.03, color=(244, 246, 250), mat=LAMP, light=0.05, prog=WITH_POWER)
     for k in range(9):
         f.tube([F.at(-89.6, -9.0 + 2.6 * k, y(-0.2)), F.at(-89.6, -9.0 + 2.6 * k, y(0.95))], 0.09, sides=6, color=(210, 212, 210), mat=METAL)
         if k % 2:
             f.box(F.at(-85.8, -9.0 + 2.6 * k, y(4.88)), (0.4, 0.05, 0.4), color=(255, 226, 170), mat=LAMP, light=1.4, prog=WITH_LAMPS)
     lid(b, [F(-82.7, v0 + 0.3), F(-53.5, v0 + 0.3), F(-53.5, v1 - 0.3), F(-82.7, v1 - 0.3)], y(13.8), color=(228, 228, 224))
     front(b, [F(-53.5, v0 + 0.35), F(-82.65, v0 + 0.35), F(-82.65, v1 - 0.35), F(-53.5, v1 - 0.35)], y(13.8), y(14.6), **WALL)
-    sweep(b, ring, [(-0.36, 0.0), (0.06, 0.0), (0.06, 0.18), (-0.36, 0.18)], y=y(14.6), color=(214, 214, 208), mat=PAINT)
+    sweep(b, ring, [(-0.36, 0.0), (0.06, 0.0), (0.06, 0.18), (-0.36, 0.18), (-0.36, 0.0)], y=y(14.6), color=(214, 214, 208), mat=PAINT)
     # The two upper blocks, corners set back, glass above pale louvres.
     for lo, hi, strips in ((13.3, v1, (35.1, 31.7, 28.9, 26.0, 22.5)), (v0 + 0.6, 3.7, (-5.4, -8.3, -11.3, -14.2, -17.1, -20.1, -23.0))):
         m0, m1 = min(strips) - 3.2, max(strips) + 3.2
@@ -349,9 +352,9 @@ def century_old(b, start, rough):
             continue
         rock = tuple(c[0, :3].astype(int)) == rough
         up_ = float(n[:, 1].mean())
-        shade = np.full(len(c), rng.uniform(0.9, 1.05))
+        shade = np.full(len(c), rng.uniform(0.87, 1.05))
         if up_ > 0.25:
-            shade *= 0.66
+            shade *= 0.7
         elif abs(up_) < 0.1 and np.ptp(p[:, 1]) > 0.6:
             shade *= np.where(p[:, 1] > p[:, 1].mean(), 0.84, 1.0)
         c[:, :3] *= shade[:, None]
@@ -369,8 +372,8 @@ def cathedral(S):
     b, f = S.on(g)
     old = (len(b.c), len(f.c))
     y = lambda k: g + k
-    stone = {"color": (216, 211, 198), "mat": STONE}
-    trim = {"color": (230, 226, 214), "mat": STONE}
+    stone = {"color": (229, 223, 208), "mat": STONE}
+    trim = {"color": (243, 239, 226), "mat": STONE}
     copper = {"color": (96, 170, 152), "mat": CORRUGATED}
     dark = {"color": (34, 38, 52), "mat": GLASS}
 
@@ -397,6 +400,7 @@ def cathedral(S):
         front_ = [face.at(s0, y(h0), out), face.at(s1, y(h0), out), face.at(m, y(h1), out)]
         rear = [face.at(s0, y(h0), -back), face.at(s1, y(h0), -back), face.at(m, y(h1), -back)]
         b.flat([*front_, *rear], [(0, 1, 2), (4, 3, 5)], **stone)
+        front(b, face.span(s1, s0, -back)[::-1], y(10.0), y(h0), **stone)
         b.flat([*front_, *rear], [(1, 4, 5, 2), (3, 0, 2, 5)], **trim)
 
     def buttress(face, s, h, w=0.9, out=1.1):
@@ -689,7 +693,7 @@ def build(S):
     jefferson(S)
     blair(S)
     # Position, axis, length and depth, ground, height, storeys from the 2017 survey; colours from the June 2025 photograph.
-    slab(S, "mb-borda", "Paul Borda Tower", "Thirteen floors of flats, standing alone between downtown and the medical centre.", (1699.0, -236.4), 71.5, (59.0, 19.0), 75.9, 35.8, 13, (190, 174, 158), (52, 58, 64), (214, 214, 210), 3.0, (0.72, 0.55), FLATS, top=3.0, seed=0.72)
+    slab(S, "mb-borda", "Paul Borda Tower", "Thirteen floors of apartments, standing alone between downtown and the medical center.", (1699.0, -236.4), 71.5, (59.0, 19.0), 75.9, 35.8, 13, (190, 174, 158), (52, 58, 64), (214, 214, 210), 3.0, (0.72, 0.55), FLATS, top=3.0, seed=0.72)
     slab(S, "mb-edison", "The Edison Apartments", "Nine floors of flats along Jefferson Avenue, beside a one-storey parking deck.", (1618.3, -114.6), -18.4, (74.0, 17.0), 74.8, 23.9, 9, (178, 184, 190), (46, 54, 62), (216, 218, 218), 3.4, (0.6, 0.5), FLATS, seed=0.74)
     slab(S, "mb-adams750", "750 Adams Avenue", "Eleven floors of flats across the street from Jefferson Square.", (2206.4, -84.6), -18.6, (44.0, 17.0), 83.0, 30.2, 11, (196, 206, 212), (50, 62, 72), (222, 224, 224), 3.2, (0.62, 0.5), FLATS, top=2.4, seed=0.76)
     slab(S, "mb-jefferson600", "600 Jefferson Avenue", "Offices behind pale concrete bands and dark ribbon windows.", (1761.8, -17.4), -18.4, (60.0, 26.5), 75.3, 17.5, 4, (202, 202, 199), (34, 38, 42), (90, 92, 94), 5.0, (0.98, 0.42), OFFICE, top=4.4, seed=0.78, ends=True)

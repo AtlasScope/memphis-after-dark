@@ -31,7 +31,8 @@ const KEYS: readonly (readonly [keys: string, does: string])[] = [
   ['Esc', 'Close, or let go of what you follow'],
 ]
 
-const BASES: readonly Basis[] = ['observed', 'live', 'reconstructed', 'simulated']
+/** Not 'live': nothing here is asked from the network, so that sign never appears. */
+const BASES: readonly Basis[] = ['observed', 'reconstructed', 'simulated']
 
 export class About {
   readonly root: HTMLDialogElement
@@ -112,7 +113,7 @@ export class About {
               h(
                 'p',
                 {},
-                'This is an independent portrait. It is not made by, for or with the places, teams and companies that appear in it; their names belong to them. The code is open to read and reuse.',
+                'This is an independent portrait. It is not made by, for or with the places, teams and companies that appear in it; their names belong to them. The code can be read by anyone; the data keep the licenses named here.',
               ),
             ),
           ),

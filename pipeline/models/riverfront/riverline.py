@@ -164,7 +164,7 @@ def plaza(b, fine):
         for p, q in zip(line, line[1:]):
             b.beam(up(p, 0.9), up(q, 0.9), 0.4, 1.3, **wall)
     for u, v in ((-39.6, -31.0), (-33.0, -37.6), (-24.6, -14.0), (-31.6, -17.0)):
-        lamp_post(b, (u, v), 0.6, h=3.6, globe=0.24, kcd=3.0, color=(44, 62, 56))
+        lamp_post(b, (u, v), 0.6, h=3.6, globe=0.24, kcd=1.5, color=(44, 62, 56))
 
 
 def build():

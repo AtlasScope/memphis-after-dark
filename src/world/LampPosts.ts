@@ -3,6 +3,7 @@
  * street of lamps is one draw call (and one more in each shadow map).
  */
 import { Sphere, Vector3, type BufferAttribute, type Mesh } from 'three'
+import { smoothstep } from '../core/math'
 import type { MeshData } from '../workers/meshes.decode'
 import type { LampKind, Lamps } from './lights.decode'
 import { solidMesh } from './Solid'
@@ -55,20 +56,33 @@ export interface PostOptions {
   corners: number
   /** Masts and towers, or everything else. */
   tall: boolean
+  /** Shows only what a long lens brings closer: the posts in the picture that stand beyond those of this other set. */
+  beyond?: LampPosts
 }
 
 const TALL = new Set(['highmast', 'mast', 'tower'])
+/** Magnification from which a lens counts as long. */
+const LONG = 1.3
 
 export class LampPosts {
   readonly mesh: Mesh
   /** Posts standing at the moment. */
   count = 0
+  /** Where they end: at the reach, or before it when there is no more room. */
+  edge = 0
+  /** Goes up whenever they are chosen again. */
+  filled = 0
   private models: (Model | null)[]
   private byName = new Map<string, Model>()
   private wood: Model | null
   private extras: readonly Extra[] = []
   private data: MeshData
   private at = new Vector3(1e9, 0, 0)
+  private look = new Vector3()
+  private lens = 1
+  private long = false
+  private half = 0
+  private follows = -1
   private found: { i: number; d: number }[] = []
 
   constructor(
@@ -76,11 +90,11 @@ export class LampPosts {
     bundle: Map<string, MeshData>,
     private lamps: Lamps,
     kinds: LampKind[],
-    private o: PostOptions,
+    readonly o: PostOptions,
   ) {
     const get = (name: string) => (bundle.has(name) && TALL.has(name) === o.tall ? open(bundle.get(name)!) : null)
-    this.models = kinds.map((k) => get(k.name))
     this.wood = get('cobra_wood')
+    this.models = kinds.map((k) => (k.name === 'yard' ? this.wood : get(k.name)))
     if (!o.tall) for (const name of ['holiday_tree', 'stage']) if (bundle.has(name)) this.byName.set(name, open(bundle.get(name)!))
     const n = o.corners
     const half = 32767 * o.step
@@ -97,15 +111,31 @@ export class LampPosts {
       glazing: new Float32Array(0),
       sphere: [0, 0, 0, o.reach * 1.4],
     }
-    this.mesh = solidMesh(this.data, ctx, { reflect: false })
-    this.mesh.geometry.boundingSphere = new Sphere(new Vector3(), o.reach * 1.5)
+    this.mesh = solidMesh(this.data, ctx, { reflect: false, shadow: !o.beyond })
+    this.mesh.geometry.boundingSphere = new Sphere(new Vector3(), o.beyond ? half * 1.8 : o.reach * 1.5)
     this.mesh.geometry.setDrawRange(0, 0)
     this.mesh.visible = false
   }
 
-  update(camera: Vector3): void {
-    if (Math.hypot(camera.x - this.at.x, camera.z - this.at.z) < this.o.stride && Math.abs(camera.y - this.at.y) < this.o.stride * 2) return
+  /** `lens` is how much closer things look than in the usual picture 46 degrees high, `half` half the width of the picture in radians. */
+  update(camera: Vector3, look: Vector3, lens: number, half: number): void {
+    const { beyond, stride } = this.o
+    const long = lens > LONG
+    if (beyond && !long) {
+      this.mesh.visible = false
+      this.count = 0
+      this.follows = -1
+      return
+    }
+    const still = Math.hypot(camera.x - this.at.x, camera.z - this.at.z) < stride && Math.abs(camera.y - this.at.y) < stride * 2
+    const same = !beyond || (beyond.filled === this.follows && look.dot(this.look) > Math.cos(0.3 * half + 0.015) && Math.abs(lens / this.lens - 1) < 0.2)
+    if (still && same && long === this.long) return
     this.at.copy(camera)
+    this.look.copy(look)
+    this.lens = lens
+    this.long = long
+    this.half = half
+    this.follows = beyond ? beyond.filled : 0
     this.fill()
   }
 
@@ -116,27 +146,44 @@ export class LampPosts {
     this.at.x = 1e9
   }
 
+  /** The model for a number in `found`: lamps count from 0, extras from -1 downwards. */
+  private modelOf(i: number): Model {
+    if (i < 0) return this.byName.get(this.extras[-1 - i]!.name)!
+    return this.lamps.flags[i]! & 2 && this.wood ? this.wood : this.models[this.lamps.kind[i]!]!
+  }
+
   private fill(): void {
-    const { lamps, o, data, found, at } = this
+    const { lamps, o, data, found, at, look } = this
     const e = at.x
     const n = -at.z
+    const reach = o.beyond ? Math.min(o.reach * this.lens, 32000 * o.step) : o.reach
+    const from = o.beyond ? o.beyond.edge : 0
+    // The posts beyond are those in the picture and a little to either side of it. Looking steeply up or down, all count.
+    const level = Math.hypot(look.x, look.z)
+    const narrow = o.beyond && level > 0.7 ? Math.cos(Math.min(this.half * 1.5 + 0.06, 3)) * level : -2
+    this.filled++
     found.length = 0
     for (const c of lamps.cells) {
       const de = Math.max(c.x * 1280 - e, e - (c.x + 1) * 1280, 0)
       const dn = Math.max(c.y * 1280 - n, n - (c.y + 1) * 1280, 0)
-      if (de * de + dn * dn > o.reach * o.reach) continue
+      if (de * de + dn * dn > reach * reach) continue
       for (let i = c.start; i < c.start + c.count; i++) {
-        const d = Math.hypot(lamps.e[i]! - e, lamps.n[i]! - n, (lamps.y[i]! - at.y) * 0.8)
-        if (d < o.reach && this.models[lamps.kind[i]!] && !(lamps.flags[i]! & 1)) found.push({ i, d })
+        const east = lamps.e[i]! - e
+        const north = lamps.n[i]! - n
+        const d = Math.hypot(east, north, (lamps.y[i]! - at.y) * 0.8)
+        if (d >= reach || d < from || !this.models[lamps.kind[i]!] || lamps.flags[i]! & 9) continue
+        if (narrow > -1 && east * look.x - north * look.z < narrow * Math.hypot(east, north)) continue
+        found.push({ i, d })
       }
     }
     this.extras.forEach((x, i) => {
       const d = Math.hypot(x.e - e, x.n - n) - 60
-      if (d < o.reach && this.byName.has(x.name)) found.push({ i: -1 - i, d })
+      if (d < reach && d >= from && this.byName.has(x.name)) found.push({ i: -1 - i, d })
     })
     found.sort((a, b) => a.d - b.d)
     this.mesh.visible = found.length > 0
     this.count = 0
+    this.edge = reach
     if (!found.length) return
     const first = found[0]!.i
     const ground = first < 0 ? this.extras[-1 - first]!.y : lamps.y[first]!
@@ -146,12 +193,30 @@ export class LampPosts {
     this.mesh.updateMatrixWorld()
     const mid = 32767
     const inv = 1 / o.step
+    // As far as there is room. Towards that distance the shafts get thinner than a pixel, so that none of them pops up.
+    let edge = reach
+    let room = 0
+    let flat = 0
+    let fit = 0
+    for (; fit < found.length; fit++) {
+      const m = this.modelOf(found[fit]!.i)
+      room += m.count
+      flat += m.index.length
+      if (room > o.corners || flat > data.index.length) {
+        edge = found[fit]!.d
+        break
+      }
+    }
+    this.edge = edge
+    // Behind a long lens the row goes on in the other set.
+    const thins = o.beyond || !this.long
     let v = 0
     let t = 0
-    for (const { i } of found) {
+    for (let k = 0; k < fit; k++) {
+      const { i, d } = found[k]!
       const x = i < 0 ? this.extras[-1 - i]! : { e: lamps.e[i]!, n: lamps.n[i]!, y: lamps.y[i]!, az: (lamps.az[i]! / 128) * Math.PI }
-      const m = i < 0 ? this.byName.get(this.extras[-1 - i]!.name)! : lamps.flags[i]! & 2 && this.wood ? this.wood : this.models[lamps.kind[i]!]!
-      if (v + m.count > o.corners || t + m.index.length > data.index.length) break
+      const m = this.modelOf(i)
+      const thin = i < 0 || !thins ? 1 : smoothstep(edge, edge * 0.72, d)
       const turn = x.az
       // Models reach out towards -Z; the direction of the arm counts from east towards north.
       const cos = Math.sin(turn)
@@ -163,8 +228,12 @@ export class LampPosts {
       for (let j = 0; j < m.count; j++) {
         const a = j * 3
         const b = (v + j) * 4
-        const px = m.position[a]!
-        const pz = m.position[a + 2]!
+        let px = m.position[a]!
+        let pz = m.position[a + 2]!
+        if (thin < 1 && px * px + pz * pz < 0.2) {
+          px *= thin
+          pz *= thin
+        }
         data.position[b] = (px * cos - pz * sin + x0) * inv + mid + 0.5
         data.position[b + 1] = (m.position[a + 1]! + y0) * inv + mid + 0.5
         data.position[b + 2] = (px * sin + pz * cos + z0) * inv + mid + 0.5

@@ -10,10 +10,10 @@ from mesh_format import GLASS, LAMP, METAL, PAINT, RUBBER, MeshBuilder
 
 # The colour of a painted part is looked up in the livery of the vessel; the numbers are shared with src/world/Vessels.ts.
 HOUSE, TRIM, STACK, CAP, HULL, DECK, ROOF, STRIPE, DOOR, BOARD, COAMING, LID, CARGO, RAIL, LETTER = range(1, 16)
-CABIN, NAME, NUMBER = 32, 64, 128  # a window that may be lit; a board with the vessel's name; a stencilled number
+CLOTH, CABIN, NAME, NUMBER = 16, 32, 64, 128  # cloth that waves; a window that may be lit; a board with the vessel's name; a stencilled number
 
 # Surfaces only the vessel shader knows, beside the shared materials.
-PLATE, RIBS, WALKED, COAL, STONE, SAND, SOOT, STEEL, WHEEL, DRIFTWOOD = range(32, 42)
+PLATE, RIBS, WALKED, COAL, STONE, SAND, SOOT, STEEL, WHEEL, DRIFTWOOD, FABRIC = range(32, 43)
 
 WHITE = (226, 228, 226)
 DARK = (34, 36, 38)
@@ -83,7 +83,9 @@ def slab(b, ring, y, thick=0.12, lip=0.24, top=ROOF, edge=TRIM, soffit=HOUSE, sh
 
     plan = shapely.Polygon(ring)
     b.prism(plan, y - 0.01, y, color=color, mat=mat, part=top)
-    for p, q in edges(ring):
+    # The painted edge stands a finger's breadth outside the two plates, or their own thin sides would flicker through it.
+    outside = shapely.geometry.polygon.orient(plan.buffer(0.012, join_style="mitre"))
+    for p, q in edges(list(outside.exterior.coords)[:-1]):
         plating(b, p, q, y - lip, y + (0.05 if b.lod < 2 else 0), part=edge, color=edge_color, low=0.85, high=1.0)
     if b.lod < 2:
         b.prism(plan, y - thick - 0.01, y - thick, bottom=True, top=False, color=WHITE, mat=PAINT, part=soffit, ao=shade)
@@ -164,6 +166,16 @@ def board(b, a, c, y, h, cap, flag=NAME, part=BOARD, out=0.06):
     v = [on_wall(a, c, 0, y, out), on_wall(a, c, size, y, out), on_wall(a, c, size, y + h, out), on_wall(a, c, 0, y + h, out)]
     n = np.cross(np.subtract(v[1], v[0]), np.subtract(v[2], v[0]))
     b.add(v, np.tile(n / np.linalg.norm(n), (4, 1)), [(0, 1, 2), (0, 2, 3)], color=(min(255, size * 10), cap * 100, h * 100), mat=PAINT, part=part | flag, uv=[(0, 0), (size, 0), (size, h), (0, h)])
+
+
+def staff(b, e, n, y, h, size=1.0):
+    """A flagstaff. Returns where the flag is made fast to it, and the size of the flag: the page hoists one there."""
+    if b.lod < 2:
+        b.tube([at(e, n, y), at(e, n, y + h)], [0.045, 0.028], sides=8 if b.lod == 0 else 3, caps=False, color=(206, 208, 206), mat=PAINT)
+    if b.lod == 0:
+        b.lathe([(0, -0.05), (0.06, 0), (0, 0.06)], center=at(e, n, y + h), sides=8, color=(214, 178, 84), mat=METAL)
+        b.beam(at(e + 0.05, n, y + 0.9), at(e + 0.05, n, y + h - 0.1), 0.012, 0.012, up=(1, 0, 0), color=(226, 224, 214), mat=PAINT)  # halyard
+    return (e, n, y + h - 0.12, size)
 
 
 def solid(b, e, n, y, w, l, h, yaw=0.0, skip=("-y",), **kw):

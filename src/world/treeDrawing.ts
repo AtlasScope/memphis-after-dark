@@ -168,7 +168,7 @@ export class TreeDrawing {
       ...globals(...SURFACE, 'uBendCenter', 'uSeason', 'uWind'),
       tTree: { value: this.table },
       tModel: { value: model },
-      uNear: { value: 0 },
+      uNear: { value: new Float32Array(n) },
       uThin: { value: 1000 },
       uSheet: { value: new Vector2(forms.width, forms.height) },
       uBark: { value: new Float32Array(n * 4) },
@@ -183,6 +183,8 @@ export class TreeDrawing {
       tCardAux: { value: null },
       tWood: { value: null },
       tSpray: { value: null },
+      tLand: { value: this.land.texture },
+      tLandWide: { value: this.landWide.texture },
     }
     this.far = new List(limits.instances, 1)
     this.solid = new List(limits.instances, 1)
@@ -258,8 +260,6 @@ export class TreeDrawing {
     // Darkens what lies on the ground already: after everything solid, before the see-through crowns.
     const foot = make(this.feet, quads(16), [common, footVert].join('\n'), footFrag, true, {}, 330, {
       ...globals(...ORTHO),
-      tLand: { value: this.land.texture },
-      tLandWide: { value: this.landWide.texture },
       uReach: { value: limits.reach },
     }).material as ShaderMaterial
     foot.blending = CustomBlending

@@ -1,4 +1,4 @@
-/** A Main Street trolley: gears, a compressor under the floor, and the gong. */
+/** A Main Street trolley: gears, a compressor under the floor, and the gong. And the tram to Mud Island, which has none of them. */
 import { clamp } from '../../core/math'
 import { hash01 } from '../../core/random'
 import type { Followable } from '../../world/World'
@@ -23,6 +23,8 @@ export class Trolley extends Mover {
     this.own = numberOf(what.id)
     this.motor = new Loop(booth, () => booth.bakery.get('loop', { name: 'streetcar' }), strip)
     this.pump = new Loop(booth, () => booth.bakery.get('loop', { name: 'compressor' }), strip, { glide: 0.4 })
+    // Ordered in good time: the first thing a car does is ring.
+    this.strike()
   }
 
   update(h: Here, share: number): void {
@@ -44,9 +46,13 @@ export class Trolley extends Mover {
     this.moving = now
   }
 
+  private strike(): AudioBuffer | null {
+    return this.booth.bakery.get('gong', { seed: this.own % 2 }, 2)
+  }
+
   private gong(h: Here, at: number, d: number, pan: number): void {
     if (d > 900) return
-    const b = this.booth.bakery.get('gong', { seed: this.own % 2 }, 2)
+    const b = this.strike()
     if (!b) return
     const { rail } = this.booth.graph.field
     const side = this.booth.pan(pan, rail.dry)
@@ -58,5 +64,27 @@ export class Trolley extends Mover {
   stop(): void {
     this.motor.stop()
     this.pump.stop()
+  }
+}
+
+/** The cars to Mud Island hang under the footbridge and are drawn by a cable: no motor on board, only small wheels in a steel beam. */
+export class Tram extends Mover {
+  private readonly wheels: Loop
+
+  constructor(what: Followable, booth: Booth) {
+    super(what, booth)
+    this.wheels = new Loop(booth, () => booth.bakery.get('loop', { name: 'rolling' }), booth.graph.field.rhythm, { glide: 0.3 })
+  }
+
+  update(h: Here, share: number): void {
+    const p = trace(this.what, h)
+    const d = p?.distance ?? 1e4
+    const speed = Math.abs(p?.speed ?? 0)
+    this.loud = p ? fall(55, d) - d / 300 : 0
+    this.wheels.set({ level: heard(this.loud) * clamp(speed / 2.5) * share, pan: p?.pan ?? 0, rate: 0.5 + 0.07 * speed, cutoff: airCutoff(d), wet: farWet(d) + 0.1 }, h.now)
+  }
+
+  stop(): void {
+    this.wheels.stop()
   }
 }

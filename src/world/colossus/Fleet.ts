@@ -98,7 +98,7 @@ export class Fleet {
     mesh.name = `colossus.${this.site.name}.${near ? 'fleet' : 'blocks'}`
     mesh.renderOrder = 24
     mesh.visible = false
-    castShadow(mesh, cast)
+    castShadow(mesh, cast, false)
     this.ctx.engine.scene.add(mesh)
     if (near) this.near = mesh
     else this.far = mesh

@@ -64,7 +64,7 @@ export function riverChannel(city: City, source: RiverSource): Channel {
           const ms = probe + (at + j * choice.entry.span - choice.t) * 1000
           if (ms < from || ms >= to || choose(ms).entry.day !== choice.entry.day || choose(ms).exact !== choice.exact) continue
           const own = choose(ms)
-          out.push({ raw, k, ms, tow: towOf(raw, k, stageOf(ms, own)), choice: own, changed: changed(ms, own) })
+          out.push({ raw, k, ms, tow: towOf(raw, day.whole[k]!, stageOf(ms, own)), choice: own, changed: changed(ms, own) })
         }
       })
     }

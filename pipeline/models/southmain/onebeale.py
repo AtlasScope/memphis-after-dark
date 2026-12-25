@@ -163,7 +163,7 @@ def hyatt_centric(p):
     # Names in white letters.
     white_ = dict(color=(232, 232, 228), mat=PAINT, light=0.55, prog=WITH_POWER, depth=0.12)
     for f, x in ((front, front.L - 5.2), (beale, 5.4), (river, 6.2)):
-        f.text("HYATT CENTRIC", x, 23.75, 0.92, 0.12, "josefin-sans", weight=600, wide=9.0, spacing=0.06, **white_)
+        f.text("HYATT CENTRIC", x, 23.75, 0.92, 0.12, "josefin-sans", weight=600, wide=9.0, spacing=0.06, curve=2, **white_)
     canopy(p.face((5.0, -0.5), tuple(C)), 26.0, 34.0, 3.7, 1.6, 0.25, BLACK_, lamps=4)
     for k in range(6):
         c = (8.5 + 4.6 * k, -2.6)
@@ -337,7 +337,7 @@ def mass(p, ring, y0, floors, storey, seed, top, bays=3.6, base=None):
                 f.win(a, b, y0, h1, floors, m, dict(w=min(2.5, w - 0.6), h=2.3, lift=-0.1, recess=0.05, mull=(0.85, 0), bar=0.07, frame=frame, use=FLATS, blinds=0.35), out=-deep, **coal)
                 for j in range(floors):
                     y = y0 + j * storey
-                    f.blocks([(a, b, y - 0.28, y)], 0.25, -deep, faces="ftb" + ("lr"), **slab)
+                    f.blocks([(a, b, y - 0.28, y)], 0.25, -deep, faces="ftb", **slab)
                     railing(p.d, [(*f.plan(s, 0.12), y) for s in (a + 0.05, b - 0.05)], 1.05, 1.8, "cables", rail["color"], METAL)
                 f.blocks([(a, b, h1 - 0.1, top)], 0.0, -deep, faces="fb", **coal)
                 f.blocks([(x - 0.1, x + 0.1, y0, h1) for x in ([(a + b) / 2] if m == 2 else [])], 0.22, 0.0, faces="flr", **grey)
@@ -606,11 +606,11 @@ def ground_floor(p, beale, main, peabody, front, conc):
         for s in np.arange(1.0, f.L, 8.2):
             f.blocks([(s - 0.35, s + 0.35, -2.5, 3.75)], 0.35, -0.4, faces="flr", **conc)
     peabody.blocks([(36.0, 52.0, 2.95, 3.65)], 0.6, 0.35, faces="flrtb", **BLACK_)
-    peabody.text("PUBLIC PARKING ENTRANCE", 44.0, 3.1, 0.42, 0.62, "barlow-condensed", weight=600, color=(240, 240, 236), mat=PAINT, light=0.4, prog=WITH_POWER, depth=0.03, curve=2)
-    peabody.text("MOBILITY CENTER", 44.0, 4.6, 0.95, 0.24, "barlow-condensed", weight=600, color=(226, 226, 222), mat=PAINT, light=0.3, prog=WITH_POWER, depth=0.1, curve=3)
+    peabody.text("PUBLIC PARKING ENTRANCE", 44.0, 3.1, 0.42, 0.62, "barlow-condensed", weight=600, color=(240, 240, 236), mat=PAINT, light=0.4, prog=WITH_POWER, fine=True, depth=0.03, curve=2)
+    peabody.text("MOBILITY CENTER", 44.0, 4.6, 0.95, 0.24, "barlow-condensed", weight=600, color=(226, 226, 222), mat=PAINT, light=0.3, prog=WITH_POWER, depth=0.0, curve=2)
     for s, words in ((39.0, "EXIT"), (49.0, "ENTER")):
         peabody.text(words, s, 2.45, 0.34, -0.3, "barlow-condensed", weight=600, fine=True, color=(255, 90, 60) if words == "EXIT" else (120, 255, 150), mat=LAMP, light=1.4, prog=WITH_POWER, depth=0.02, curve=2)
-    beale.text("60 BEALE ST.", 74.3, 1.3, 0.42, 0.38, "barlow-condensed", weight=600, color=(56, 58, 60), mat=METAL, depth=0.05, curve=2)
+    beale.text("60 BEALE ST.", 74.3, 1.3, 0.42, 0.38, "barlow-condensed", weight=600, color=(56, 58, 60), mat=METAL, fine=True, depth=0.05, curve=2)
 
 
 @landmark("mlgw", "beale")

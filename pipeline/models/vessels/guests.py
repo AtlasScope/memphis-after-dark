@@ -5,8 +5,8 @@ import numpy as np
 from mesh_format import GLASS, LAMP, MATTE, METAL, PAINT, WOOD
 
 from boats import skiff
-from parts import (CAP, DARK, DECK, DRIFTWOOD, GREY, HOUSE, HULL, NAME, PLATE, RIBS, ROOF, STACK, STRIPE, TRIM, WALKED, WHITE, Vessel, at, board, boxes, dome, door,
-                   edges, frame_on, lamp, on_wall, plating, post, quad, rail, ring_of, slab, solid, tire, window)
+from parts import (CAP, CLOTH, DARK, DECK, DRIFTWOOD, FABRIC, GREY, HOUSE, HULL, NAME, PLATE, RIBS, ROOF, STACK, STRIPE, TRIM, WALKED, WHITE, Vessel, at, board, boxes, dome, door,
+                   edges, frame_on, lamp, on_wall, plating, post, quad, rail, ring_of, slab, solid, staff, tire, window)
 
 RED, GOLD = (168, 28, 34), (204, 164, 74)
 
@@ -96,7 +96,7 @@ def queen(name, lod):
     solid(b, 0, -11.9, 5.75, 7.6, 1.1, 0.12, skip=(), color=RED, part=TRIM)
     board(b, (4.36, -6.8), (4.36, 1.2), 3.62, 0.8, 0.6)
     board(b, (-4.36, 1.2), (-4.36, -6.8), 3.62, 0.8, 0.6)
-    b.marks = {"side": (2.4, 7.4, y + 0.6), "stern": (0, -11.4, y + 0.6), "search": [(1.2, 9.3, y + 2.9)], "wash": -16.0, "wheel": (0.0, -13.6, 1.55)}
+    b.marks = {"side": (2.4, 7.4, y + 0.6), "stern": (0, -11.4, y + 0.6), "search": [(1.2, 9.3, y + 2.9)], "wash": -16.0, "wheel": (0.0, -13.6, 1.55), "flag": staff(b, 0.0, -11.05, 8.35, 3.6, 0.9)}
     return b
 
 
@@ -121,7 +121,7 @@ def wheel(name, lod):
 
 
 def viking(name, lod):
-    """The Viking Mississippi class: 137 m, five decks of cabins with glazed balconies, a tiered bow. Modelled from memory of published pictures."""
+    """The Viking Mississippi class: 137 m, five decks of cabins with glazed balconies, a tiered bow. Length and width as published, the rest after pictures."""
     b = Vessel(name, lod)
     L, H = 68.5, 11.3
     simple_hull(b, 137.0, 22.6, 3.1, 0.1, low=-1.4, tip=0.66, color=WHITE)
@@ -186,7 +186,33 @@ def viking(name, lod):
         b.beam(at(-1.4, 41.2, yb + 6.0), at(1.4, 41.2, yb + 6.0), 0.2, 0.16, color=WHITE, mat=PAINT)
     board(b, (H + 0.0, 30), (H + 0.0, 46), 1.15, 1.5, 1.2, NAME, HOUSE, 0.05)
     board(b, (-H - 0.0, 46), (-H - 0.0, 30), 1.15, 1.5, 1.2, NAME, HOUSE, 0.05)
-    b.marks = {"side": (5.4, 41, yb + 1.6), "stern": (0, -L + 2, y - 3), "search": [(0, 44.6, yb + 3.1)], "wash": -L}
+    b.marks = {"side": (5.4, 41, yb + 1.6), "stern": (0, -L + 2, y - 3), "search": [(0, 44.6, yb + 3.1)], "wash": -L, "flag": staff(b, 0.0, -48.3, y, 3.6, 1.1)}
+    return b
+
+
+def flag(name, lod):
+    """The Stars and Stripes, 1.2 by 2 m, spread forward from the top of its staff. Every stripe and star is a piece of its own; the
+    vertex shader lets the cloth hang and wave."""
+    b = Vessel(name, lod)
+    high, long, columns = 1.2, 2.0, 16 if lod == 0 else 5
+    red, white, blue = (178, 28, 48), (236, 234, 228), (34, 44, 92)
+    cuts = sorted({*np.linspace(0, long, columns + 1).round(3), round(long * 0.4, 3)})
+    turn = np.arange(10) * np.pi / 5
+    tips = np.c_[np.sin(turn), np.cos(turn)] * np.where(np.arange(10) % 2, 0.014, 0.034)[:, None]
+    for face in (1, -1):
+        def sheet(corners, faces, color, out=0.0, face=face):
+            # Seen from the other side everything runs the other way round.
+            b.flat([at(face * out, n, y) for n, y in corners], [f[::face] for f in faces], color=color, mat=FABRIC, part=CLOTH)
+
+        for k in range(13):
+            y0, y1 = -high * (k + 1) / 13, -high * k / 13
+            for n0, n1 in zip(cuts, cuts[1:]):
+                sheet([(n0, y0), (n1, y0), (n1, y1), (n0, y1)], [(0, 1, 2, 3)], blue if k < 7 and n1 < long * 0.4 + 0.01 else white if k % 2 else red)
+        for row in range(9 if lod == 0 else 0):
+            for column in range(5 if row % 2 else 6):
+                n, y = long * 0.4 * (column + (1.0 if row % 2 else 0.5)) / 6, -high * 7 / 13 * (row + 1) / 10
+                points = [((i + 9) % 10, (i + 1) % 10, i) for i in range(0, 10, 2)]
+                sheet([(n + dn, y + dy) for dn, dy in tips], [*(p[::-1] for p in points), (9, 7, 5, 3, 1)], white, 0.006)
     return b
 
 
@@ -271,7 +297,7 @@ def tender(name, lod):
             solid(b, e, n, 1.25, 1.15, 1.15, 0.8, color=(170, 166, 156), mat=MATTE)
         rail(b, [(4.45, 13), (4.45, 23)], 1.25, part=0, color=(210, 200, 90))
         rail(b, [(-4.45, 20), (-4.45, 13)], 1.25, part=0, color=(210, 200, 90))
-    b.marks = {"side": (2.6, 4.4, y + 1.0), "stern": (0, -8.4, y + 1.0), "search": [(1.4, 5.8, y + 2.6), (-1.4, 5.8, y + 2.6)], "wash": -11.4}
+    b.marks = {"side": (2.6, 4.4, y + 1.0), "stern": (0, -8.4, y + 1.0), "search": [(1.4, 5.8, y + 2.6), (-1.4, 5.8, y + 2.6)], "wash": -11.4, "flag": staff(b, 0.0, -8.6, y, 2.9, 0.75)}
     return b
 
 

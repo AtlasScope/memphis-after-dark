@@ -27,9 +27,10 @@ SOURCES = [
     ("imagery/r0_ground_albedo.tif", "albedo", 8, 9),  # up close the trees are models, so the picture shows the ground below them
     ("imagery/r0_albedo.tif", "albedo", 1, 9),
     ("imagery/r1_albedo.tif", "albedo", 1, 7),
-    ("imagery/r2_albedo.tif", "albedo", 1, 4),
+    ("imagery/r2_albedo.tif", "albedo", 1, 9),  # beyond level 4 only where a tile reaches past the edge of the finer pictures
     ("imagery/r2.tif", "naip", 1, 4),
 ]
+FADE = 24  # pixels over which a picture gives way to the coarser one at its edge
 R0 = (-3500, -4500, 3000, 3500)
 DOWNTOWN = (-320, -1920, 2240, 2240)
 # Where each level is published: finer pictures only where people get close.
@@ -111,8 +112,8 @@ def build(job):
         full = d.read(1, window=from_bounds(*wb, d.transform), out_shape=(TILE_PX, TILE_PX), resampling=Resampling.nearest, boundless=True, fill_value=0) > 0
         ok = (a[:3].max(0) > 0) & (minimum_filter(full, 3) if not full.all() else full)
         a = naip_to_albedo(a) if kind == "naip" else a.astype(np.float32) / 255
-        take = ok & ~have
-        img[:, take] = a[:, take]
+        keep = np.clip(distance_transform_edt(have) / FADE, 0, 1) if have.any() else np.zeros(have.shape)
+        img = np.where(ok, img * keep + a * (1 - keep), img).astype(np.float32)
         have |= ok
         if have.all():
             break

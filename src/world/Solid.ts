@@ -11,16 +11,17 @@ import {
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
+  OrthographicCamera,
   RGBAFormat,
   ShaderMaterial,
   Sphere,
   Vector3,
   Vector4,
 } from 'three'
-import { belongs, globals, SURFACE, type U } from '../render/globals'
+import { belongs, G, globals, SURFACE, type U } from '../render/globals'
 import type { ChannelId } from '../city/types'
 import { castShadow, LAYER_REFLECT } from '../render/Shadows'
-import type { MeshData } from '../workers/meshes.decode'
+import { partsAbove, type MeshData } from '../workers/meshes.decode'
 import type { Context } from './World'
 import vert from '../render/shaders/solid.vert.glsl?raw'
 import frag from '../render/shaders/solid.frag.glsl?raw'
@@ -108,6 +109,21 @@ function materials(d: MeshData, ctx: Context, o: SolidOptions, instanced: boolea
   }
 }
 
+const place = new Vector3()
+
+/** Leaves out the parts that are smaller than a pixel of the picture, of the mirror on the river or of the shadow map. */
+function dropTiny(mesh: Mesh, d: MeshData): void {
+  const { steps } = d
+  if (!steps) return
+  const [x, y, z, radius] = d.sphere
+  mesh.onBeforeRender = (renderer, _scene, camera) => {
+    let tiny: number
+    if (camera instanceof OrthographicCamera) tiny = (camera.top - camera.bottom) / renderer.getRenderTarget()!.height
+    else tiny = Math.max(0, place.set(x, y, z).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position) - radius) * G.uPixel.value
+    mesh.geometry.setDrawRange(0, partsAbove(steps, tiny))
+  }
+}
+
 /** A single model. Place it with `position` and `rotation` like any Three.js object. */
 export function solidMesh(d: MeshData, ctx: Context, o: SolidOptions = {}): Mesh {
   const g = new BufferGeometry()
@@ -117,7 +133,8 @@ export function solidMesh(d: MeshData, ctx: Context, o: SolidOptions = {}): Mesh
   mesh.name = d.name
   mesh.renderOrder = 20
   if (o.reflect ?? true) mesh.layers.enable(LAYER_REFLECT)
-  if (o.shadow ?? true) castShadow(mesh, m.depth)
+  dropTiny(mesh, d)
+  if (o.shadow ?? true) dropTiny(castShadow(mesh, m.depth), d)
   return mesh
 }
 

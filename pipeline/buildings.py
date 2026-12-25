@@ -1,12 +1,13 @@
 """Builds every building that is not modelled by hand: measured shapes, streets, ages and materials into tiles.
 
-    python pipeline/buildings.py [--jobs 2] [--fresh] [--as-is] [--area e0 n0 e1 n1]
+    python pipeline/buildings.py [--jobs 2] [--most 4] [--fresh] [--as-is] [--area e0 n0 e1 n1]
 
 Steps: building_sources (outlines and records), building_fit (shapes from lidar, cached), building_site (fronts, walls,
 ground), building_looks (what it is made of), building_format (tiles). Writes near/ (everything, 1.28 km tiles),
 far/ (large and tall buildings only, 5.12 km tiles), names.bin and index.json.
 Finished blocks of 5 km are kept in MAD_RAW/cache, so a second run only builds what has changed: a block whose lidar,
-aerial picture, notes or hand-made neighbours (models/replaced) are newer. --fresh builds everything again, --as-is uses
+aerial picture, notes or hand-made neighbours (models/replaced) are newer. --most stops early (exit code 1) and leaves the
+rest to the next run, so that others get the machine in between. --fresh builds everything again, --as-is uses
 only shapes already measured, --area builds a sample of the city into MAD_OUT.
 """
 import argparse
@@ -37,7 +38,7 @@ from building_sources import R0, Ground, buildings, database, osm_tags, replaced
 from common import OUT, RAW, ROOT_MIN, fresh_dir, gz, linear_to_srgb, srgb_to_linear, tile_bounds, tile_size, write_index
 
 NEAR, FAR = 6, 4
-VERSION = 2  # raise it when a change below should reach blocks that are already built
+VERSION = 4  # raise it when a change below should reach blocks that are already built
 PIECES = RAW / "cache/building_tiles"
 S = {}
 
@@ -261,11 +262,17 @@ def beside(f, q, reach=1.1):
 def units_of(f, base, kind, home, peak):
     """What stands on the roof, heights above the base. peak: the highest roof, above the base."""
     out = []
-    for q in f.get("units", []):
+    units = f.get("units", [])
+    # Several thin things high above a low roof are the wires and branches that cross it.
+    wires = peak < 22 and sum(min(q["hu"], q["hv"]) < 0.65 and q["h"] > 3.2 for q in units) > 2
+    for q in units:
         big = max(q["hu"], q["hv"])
         small = min(q["hu"], q["hv"])
         k = F.BOX
         h = q["h"]
+        leaf = q.get("leaf", 0)
+        if peak < 22 and h > 2 and leaf > 0.15 and not (kind == L.K["church"] and leaf < 0.25 and q["rough"] > 3 and q["taper"] < 0.5):
+            continue  # the edge of a crown; a steeple is ragged too, but has no leaves beside it
         if not home and h > 1.0:
             # Along the wall of a higher roof the measured surface climbs before the drawn one does: that is no thing of its own.
             rise = beside(f, q) - q["base"] - h
@@ -282,9 +289,11 @@ def units_of(f, base, kind, home, peak):
                 continue
             k = F.CHIMNEY
         elif kind == L.K["church"] and q["peak"] > 5 and 0.8 < small < 5:
+            if q.get("rough", 0) < 0.4 and q["base"] - base < peak - 1.5:
+                continue  # steeples ride the ridge
             k, h = F.SPIRE, q["peak"]
         elif small < 0.65 and h > 3.2:
-            if big > 1.6:
+            if big > 1.6 or wires:
                 continue  # the edge of a sign or of a wall
             k, h = F.MAST, min(q["peak"], 14)
         elif h > 9 and (q.get("rough", 0) > 1.5 or small < 1.6 or q.get("taper", 1) < 0.35):
@@ -389,7 +398,7 @@ def _tile(job):
             role_at[w], foot_at[w] = int(r), z
             if r == F.FRONT:
                 front_wall.setdefault(w[0], []).append((l, m))
-    out, far, names, stats = [], [], [], collections.Counter()
+    out, far, names, listed, stats = [], [], [], [], collections.Counter()
     for i in rows:
         f = fits[S["key"][i]]
         rec = {k: v[i] for k, v in tab.items()}
@@ -445,11 +454,18 @@ def _tile(job):
             high = peak = f["eave"]
         h = high - base - floor0
         dated = 0
+        past, said = S["past"].get(i), WALLS[S["said"][i]] if S["said"][i] >= 0 else None
+        if S["decade"][i] >= 0:
+            lo, hi = L.DECADES[S["decade"][i]][1:]
+            if not lo <= year < hi:
+                year = lo + (hi - lo) * (0.35 * r[7] + 0.65 * taste[2])
         start = L.first_year(tags.get("start_date") or tags.get("construction_date"))
         if note and note.get("year"):
             year, dated = note["year"], 2
         elif rec["built"]:
             year, dated = rec["built"][2], 2
+        elif past:
+            year, dated = past["year_built"], 1 if past["circa"] else 2
         elif start:
             year, dated = start, 2
         elif S["period"].get(i):
@@ -462,6 +478,8 @@ def _tile(job):
         if guess and kind not in ("church", "school", "hospital", "parking", "tank") and not home:
             kind = guess if guess != "loft" or year < 1950 else kind
             use = dict(parking="garage", hospital="hospital", church="church", school="school", hotel="hotel", loft=use)[guess]
+        if past and use == "house":
+            kind = L.styled(past["style"], h, area[i]) or kind
         if kind in ("hotel", "tower_flats", "hospital") and year and year < 1946 and h > 12:
             kind = "office_early"  # tall houses of that time looked alike: a stone base, brick above, a cornice
         roof, seen = S["pictures"].roof(wins, geo[i], c, max(high - base, 2.5))
@@ -471,11 +489,13 @@ def _tile(job):
                 roof = linear_to_srgb(np.clip((lin - np.array([0.018, 0.024, 0.032])) * np.array([0.60, 0.575, 0.53]), 0.004, 0.75)) * 255
         known = roof is not None
         roof = tuple(roof) if known else (112 + 30 * (r[6] - 0.5), 106 + 30 * (r[6] - 0.5), 100 + 30 * (r[6] - 0.5))
-        d = L.dress(kind, use, rec, year, h, area[i], e, n, r, taste, roof, old_town, width)
+        d = L.dress(kind, use, rec, year, h, area[i], e, n, r, taste, roof, old_town, width, said, past)
         roof = L.roof_colour(roof if known else (0, 0, 0), kind, d["roofmat"], r[6])
         extra = None
+        if past and use == "house" and past["windows"]:
+            extra = dict(window=SASHES.get(int(past["windows"].split("/")[0]), 3))
         if note:
-            extra = {}
+            extra = extra or {}
             for k in ("wall", "trim"):
                 if k in note:
                     d[k] = note[k]
@@ -503,7 +523,9 @@ def _tile(job):
             blocks, has = blocks_of(f, base, front, floor0, kind in ("harbor", "villa"))
             if has:
                 porch = 2
-            elif kind in ("shotgun", "bungalow", "foursquare", "villa", "harbor") and r[7] < 0.9 or kind in ("cottage", "tudor") and r[7] < 0.45 or kind in ("ranch", "suburb") and r[7] < 0.5:
+            elif past and past["porch"]:
+                porch = 1 if past["porch"] in OPEN_PORCH else 0
+            elif r[7] < PORCHES.get(kind, 0):
                 porch = 1
         elif f["path"] == "parts":
             form = F.PARTS
@@ -554,7 +576,7 @@ def _tile(job):
             c=c, ang=ang, base=base, floor0=floor0, form=form, flags=flags, tilt=(float(fall[1]), float(fall[2])), kind=L.K[kind], use=L.USE[use],
             wall=d["wall"], trim=d["trim"], accent=d["accent"], roof=roof, wallmat=L.WALL[d["wallmat"]], roofmat=L.ROOF[d["roofmat"]],
             year=int(np.clip(round(year), 1801, 2054)) if year else 0, floor=d["floor"], ground=d["ground"], front=front | corner << 2 | porch << 4 | garage << 6, cell=0,
-            blocks=blocks, parts=parts, units=units, extra=extra, _flat=flat, _name=name, _dated=dated, _en=(e, n),
+            blocks=blocks, parts=parts, units=units, extra=extra, _flat=flat, _name=name, _dated=dated, _en=(e, n), _past=past,
         )  # fmt: skip
         stats[kind] += 1
         stats["src " + f["src"]] += 1
@@ -572,8 +594,11 @@ def _tile(job):
     for q in out:
         if q["_name"]:
             names.append((round(q["c"][0] * 10), round(q["c"][1] * 10), q["_name"], q["year"] if q["_dated"] == 2 else 0))
+        if q["_past"]:
+            v = q["_past"]
+            listed.append((round(q["c"][0] * 10), round(q["c"][1] * 10), v["year_built"], int(v["circa"]), v["style"] or "", v["district"]))
     data = F.encode_tile(out, NEAR, tx, ty, "near") if out else b""
-    return data, far, names, stats, len(out)
+    return data, far, names, listed, stats, len(out)
 
 
 def _morton(x, y):
@@ -593,12 +618,32 @@ def survey():
     taste = np.stack([L.ranks(L.Noise(100 + k, [70, 45, 160, 120, 90][k]).at(cen[:, 0], cen[:, 1])) for k in range(5)])
     ids = numbers(r["id"])
     o = np.argsort(ids)
-    W.update(ids=ids[o], year=year.astype(np.float32)[o], taste=taste.astype(np.float32)[:, o], districts=L.districts())
+    W["ids"] = ids[o]
+    # What is known or estimated of single houses. Only buildings that are drawn have an entry.
+    decade, said = np.full(len(ids), -1, np.int8), np.full(len(ids), -1, np.int8)
+    p = RAW / "structures/house_style.parquet"
+    if p.exists():
+        v = c.sql(f"select id, decade, wall from '{p}'").fetchall()
+        at = np.searchsorted(W["ids"], numbers([x[0] for x in v]))
+        named = {d[0]: k for k, d in enumerate(L.DECADES)} | {"2020s": len(L.DECADES) - 1}
+        decade[at], said[at] = [named.get(x[1], -1) for x in v], [WALLS.index(x[2]) for x in v]
+    p, past = RAW / "structures/historic_buildings.parquet", {}
+    if p.exists():
+        t = c.sql(f"select id, year_built, circa, style, wall, brick_colour, storeys, roof_material, porch, windows, terra_cotta, district from '{p}' where not may_be_replaced")
+        past = {x[0]: dict(zip(t.columns, x)) for x in t.fetchall()}
+    W.update(decade=decade, said=said, past=past)
+    W.update(year=year.astype(np.float32)[o], taste=taste.astype(np.float32)[:, o], districts=L.districts())
     s = tile_size(FAR)
     return sorted({(int(x), int(y)) for x, y in np.unique(np.floor((cen - ROOT_MIN) / s).astype(int), axis=0)})
 
 
 W = {}
+WALLS = ["brick", "wood", "siding", "stucco", "stone"]  # as house_style.parquet calls them
+# Panes of the upper and the lower sash, and the window types of src/workers/buildings.looks.ts.
+SASHES = {1: 1, 2: 2}  # and 3 for all with more
+# Share of houses with a porch, as the nominations to the National Register count them; for the kinds after 1955 an estimate.
+PORCHES = dict(shotgun=0.95, bungalow=0.95, foursquare=0.95, villa=0.9, harbor=0.9, cottage=0.72, tudor=0.47, ranch=0.4, suburb=0.5)
+OPEN_PORCH = "full half partial 3/4 three-quarter portico screened recessed inset wraparound wrap-around".split() + ["wrap around"]
 
 
 def numbers(ids):
@@ -619,6 +664,9 @@ def prepare(tab, geo, bounds):
         if f and f.get("shift"):
             geo[i] = shapely.transform(geo[i], lambda p, d=f["shift"]: p + d)
     S["year"], S["taste"] = W["year"][at].astype(float), W["taste"][:, at]
+    same = W["ids"][at] == numbers(tab["id"])  # what we added ourselves is not in the table
+    S["decade"], S["said"] = np.where(same, W["decade"][at], -1), np.where(same, W["said"][at], -1)
+    S["past"] = {i: W["past"][k] for i, k in enumerate(tab["id"]) if k in W["past"]}
     S["tags"] = osm_tags(tab["osm_ref"])
     S["address"] = [plain(S["tags"].get(r or "", {}).get("addr:street")) or None for r in tab["osm_ref"]]
     S["old_town"] = shapely.contains_xy(L.DOWNTOWN, cen[:, 0], cen[:, 1])
@@ -664,7 +712,7 @@ def block(tile, area, measure, stamp):
         stamp = stamps([tile])[tile]  # a survey may have arrived since the start
     b = tile_bounds(FAR, fx, fy)
     m = 160
-    got = dict(stamp=stamp, near={}, far=None, names=[], stats=collections.Counter())
+    got = dict(stamp=stamp, near={}, far=None, names=[], listed=[], stats=collections.Counter())
     tab, geo = buildings([b[0] - m, b[1] - m, b[2] + m, b[3] + m])
     if len(geo):
         tab, geo, _ = without_doubles(tab, geo)
@@ -681,11 +729,12 @@ def block(tile, area, measure, stamp):
         for t, rows in sorted(tiles.items()):
             if not (fitting.CACHE / f"{t[0]}_{t[1]}.pkl").exists():
                 continue
-            data, f, names, stats, n = _tile((t, rows))
+            data, f, names, listed, stats, n = _tile((t, rows))
             if not n:
                 continue
             got["near"][t] = (data, n)
             got["names"] += names
+            got["listed"] += listed
             got["stats"] += stats
             far += f
         if far:
@@ -715,7 +764,7 @@ def stamps(todo):
                 at = shapely.Polygon(r["ring"]) if "ring" in r else shapely.Point(r["e"], r["n"]) if "e" in r else None if isinstance(r, dict) or isinstance(r[0], str) else shapely.Point(r[:2])
                 if core if at is None else box.intersects(at):
                     said.append(r)
-        files = ["imagery/r1_albedo.tif", "ground/r1_4m.tif"] + (["imagery/r0_albedo.tif", "imagery/r0_2025_030.tif", "ground/r0_1m.tif"] if core else [])
+        files = ["imagery/r1_albedo.tif", "ground/r1_4m.tif", *(f"structures/{n}.parquet" for n in ("buildings_r1_joined", "house_style", "historic_buildings"))] + (["imagery/r0_albedo.tif", "imagery/r0_2025_030.tif", "ground/r0_1m.tif"] if core else [])
         made = [VERSION, [fitting.stamp_of(n) for n in near], [g.wkt for g in hand if box.intersects(g)], said, [mark(n) for n in files]]
         out[t] = hashlib.sha1(json.dumps(made).encode()).hexdigest()
     return out
@@ -729,9 +778,18 @@ def piece(t):
         return None
 
 
+def register(rows):
+    """Buildings in the nominations of historic districts, column by column: places in steps of 10 cm from one to the next."""
+    rows = sorted(rows, key=lambda v: (v[5], v[1] // 1000, v[0]))
+    said = lambda v: re.sub(r"\s*\(.*\)", "", v.replace("--", "-").replace("Additon", "Addition"))
+    styles, areas = sorted({v[4] for v in rows}), sorted({said(v[5]) for v in rows})
+    e, n = (np.diff([v[k] for v in rows], prepend=0).tolist() for k in (0, 1))
+    return dict(e=e, n=n, year=[v[2] for v in rows], circa=[v[3] for v in rows], style=[styles.index(v[4]) for v in rows], area=[areas.index(said(v[5])) for v in rows], styles=styles, areas=areas)
+
+
 def publish(pieces):
     """Writes all finished blocks into a new folder and swaps it in."""
-    stats, names = collections.Counter(), []
+    stats, names, listed = collections.Counter(), [], []
     near, far = {}, {}
     with fresh_dir(OUT / "buildings") as out:
         (out / "near").mkdir()
@@ -744,8 +802,9 @@ def publish(pieces):
                 (out / f"far/{t[0]}_{t[1]}.bin").write_bytes(got["far"][0])
                 far[t] = (len(got["far"][0]), got["far"][1])
             names += got["names"]
+            listed += got.get("listed", [])
             stats += got["stats"]
-        text = gz(json.dumps(sorted(names), separators=(",", ":"), ensure_ascii=False).encode())
+        text = gz(json.dumps(dict(names=sorted(names), register=register(listed)), separators=(",", ":"), ensure_ascii=False).encode())
         (out / "names.bin").write_bytes(text)
         idx = {}
         for name, level, store in (("near", NEAR, near), ("far", FAR, far)):
@@ -765,6 +824,7 @@ def main():
     a.add_argument("--area", type=float, nargs=4)
     a.add_argument("--fresh", action="store_true")
     a.add_argument("--as-is", action="store_true")
+    a.add_argument("--most", type=int, default=1000, help="stop after this many blocks; the next run goes on from there")
     q = a.parse_args()
     t0 = time.time()
     todo = survey()
@@ -774,9 +834,12 @@ def main():
     made = {t: "" for t in todo} if sample else stamps(todo)
     have = {} if sample or q.fresh else {t: p["stamp"] for t in todo if (p := piece(t))}
     work = [t for t in todo if sample or have.get(t) != made[t]]
-    # The middle of the city first: it takes longest.
-    work.sort(key=lambda t: np.hypot(*(np.array(tile_bounds(FAR, *t)[:2]) + 2560)))
+    # What was never built first, then downtown, then the rest from the middle outwards: so there is a whole city early on.
+    rank = lambda t: 1 if not piece(t) else 2 if shapely.box(*tile_bounds(FAR, *t)).intersects(shapely.box(*R0)) else 3
+    work.sort(key=lambda t: (rank(t), np.hypot(*(np.array(tile_bounds(FAR, *t)[:2]) + 2560))))
     print("prepared", f"{time.time() - t0:.0f}s,", len(work), "of", len(todo), "blocks to build", flush=True)
+    left = max(0, len(work) - q.most)
+    work = work[: q.most]
     gc.collect()
     gc.freeze()
     done, count, failed = {}, 0, []
@@ -793,6 +856,8 @@ def main():
                 print(t, n, "buildings,", got["far"][1] if got["far"] else 0, "far,", f"{count} done, {time.time() - t0:.0f}s", flush=True)
     if failed:
         sys.exit(f"not built: {failed}")
+    if left:
+        sys.exit(f"{left} blocks left")
     publish(sorted(done.items()) if sample else ((t, p) for t in sorted(todo) if (p := piece(t))))
     print(f"{time.time() - t0:.0f}s")
 

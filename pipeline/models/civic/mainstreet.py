@@ -41,7 +41,7 @@ def county(m, f):
         wall(m, P(0, deep), P(length, deep), head, 45.0, color=(30, 31, 33), mat=METAL)
         for y in np.arange(head + 0.9, 44.95, 0.34):
             rails(f, P(0), P(length), [y], 0.06, -deep + 0.12, back=deep, ends=False, color=(66, 68, 70), mat=METAL)
-        wall(m, a, c, 45.0, 48.55, **stone)
+        wall(m, a, c, 45.0, 48.65, **stone)
         soffit(m, [tuple(P(0)), tuple(P(length)), tuple(P(length, deep)), tuple(P(0, deep))], 45.0, color=CAST)
         at = [pitch * (k + 0.5) for k in range(n)]
         ribs(m, a, c, at, DECK - 1.5, 45.0, 0.4, 0.0, back=deep, top=False, **stone)
@@ -54,20 +54,20 @@ def county(m, f):
     lobby = m.glazing(bay=2.8, storey=5.1, w=2.66, h=4.6, lift=-0.1, recess=0.08, mull=(1.4, 2.3), bar=0.045, frame=(70, 70, 70), glass=(26, 34, 36), blinds=0.1, use=CIVIC, shop=True, level=0.02, cool=0.0, seed=0.35)
     walls(m, core, FOOT, DECK, color=CAST, mat=CONCRETE)
     walls(m, core, DECK, foot - 0.3, part=lobby, color=CAST, mat=CONCRETE, ao=0.7)
-    pit = rect(9.5, -27.0, 19.0, -12.5)
-    roof(m, COUNTY, 48.0, 0.55, 0.35, color=(226, 224, 217), wall_color=CAST, mat=CONCRETE, holes=[pit])
+    pit = rect(9.7, -27.0, 19.1, -13.2)
+    roof(m, COUNTY, 48.2, 0.45, 0.35, color=(226, 224, 217), wall_color=CAST, mat=CONCRETE, holes=[pit])
     r = ccw(pit)
     for p, q in zip(r, np.roll(r, -1, 0)):
-        wall(m, q, p, 42.9, 48.0, color=(188, 184, 174), mat=CONCRETE, ao=0.7)
-    lid(m, pit, 42.9, color=(150, 146, 136), ao=0.5)
-    blk(m, 10.0, 18.4, -23.4, -16.8, 42.9, 47.6, color=(150, 160, 166), mat=METAL)
-    for u in (12.6, 16.0):
-        m.lathe([(1.3, 47.6), (1.3, 48.3), (1.08, 48.3), (1.08, 47.8), (0, 47.8)], center=(u, 0, 20.1), sides=16, color=(104, 112, 116), mat=METAL)
+        wall(m, q, p, 43.1, 48.2, color=(188, 184, 174), mat=CONCRETE, ao=0.7)
+    lid(m, pit, 43.1, color=(150, 146, 136), ao=0.5)
+    blk(m, 12.9, 19.0, -22.7, -16.5, 43.1, 47.8, color=(150, 160, 166), mat=METAL)
+    for u in (14.5, 17.4):
+        m.lathe([(1.3, 47.8), (1.3, 48.4), (1.08, 48.4), (1.08, 47.95), (0, 47.95)], center=(u, 0, 19.6), sides=16, color=(104, 112, 116), mat=METAL)
     for k in range(4):
-        blk(f, 13.0 + 2.9 * k, 14.2 + 2.9 * k, 23.6, 26.4, 48.0, 48.75, color=(120, 104, 88), mat=PAINT)
-    blk(f, 12.4, 15.0, 19.6, 21.8, 48.0, 49.2, color=(206, 206, 202), mat=PAINT)
-    blk(f, 22.4, 25.6, 17.6, 19.4, 48.0, 49.0, color=(140, 152, 160), mat=METAL)
-    blk(f, 25.0, 27.4, -26.4, -23.6, 48.0, 49.0, color=(140, 152, 160), mat=METAL)
+        blk(f, 13.2 + 2.95 * k, 14.4 + 2.95 * k, 24.0, 26.7, 48.2, 49.45, color=(120, 104, 88), mat=PAINT)
+    blk(f, 13.1, 15.9, 19.6, 22.3, 48.2, 49.3, color=(206, 206, 202), mat=PAINT)
+    blk(f, 22.3, 26.4, 18.1, 19.5, 48.2, 49.5, color=(140, 152, 160), mat=METAL)
+    blk(f, 26.6, 29.0, -27.0, -24.0, 48.2, 49.5, color=(140, 152, 160), mat=METAL)
 
 
 def police(m, f):
@@ -112,7 +112,7 @@ def police(m, f):
             rails(m, a, c, [lo], hi - lo, 0.0, back=behind, **stone)
         rails(m, a, c, [top + 1.14], 1.1, -0.62, back=behind, ends=False, **stone)
         wall(m, P(behind, behind), P(n - behind, behind), top + 2.2, 53.0, color=(26, 28, 34), mat=METAL)
-        wall(m, a, c, 53.0, 56.6, **stone)
+        wall(m, a, c, 53.0, 57.95, **stone)
         for y in np.arange(top + 2.5, 52.9, 0.42):
             rails(f, P(0.6), P(n - 0.6), [y], 0.07, -0.78, back=behind, ends=False, color=(58, 62, 70), mat=METAL)
         ribs(m, a, c, [near + 0.525, n - near - 0.525], DECK - 1.6, 56.6, 1.05, 1.62, back=behind, **stone)
@@ -128,18 +128,18 @@ def police(m, f):
         for v in (-9.0, 23.0):
             du, dv = (0.5 if u < -20 else -1.6), (0.5 if v < 0 else -1.6)
             blk(m, u + du, u + du + 1.1, v + dv, v + dv + 1.1, FOOT, base, skip="tb", **stone)
-    pits = [rect(-28.2, 14.0, -24.6, 22.0), rect(-19.4, 14.0, -15.8, 22.0)]
-    roof(m, POLICE, 56.2, 0.4, 0.4, color=(224, 222, 216), wall_color=PALE, mat=CONCRETE, holes=pits)
-    for p in pits:
-        r = ccw(p)
-        for x, y in zip(r, np.roll(r, -1, 0)):
-            wall(m, y, x, 52.6, 56.2, color=(176, 172, 160), mat=CONCRETE, ao=0.6)
-        lid(m, p, 52.6, color=(120, 118, 110), ao=0.4)
-        c = np.mean(r, 0)
-        for d in (-1.9, 1.9):
-            m.lathe([(1.3, 52.6), (1.3, 54.6), (1.05, 54.6), (1.05, 53.9), (0, 53.9)], center=(c[0], 0, -c[1] - d), sides=14, color=(150, 146, 134), mat=METAL)
-    blk(m, -28.0, -17.0, 1.0, 13.0, 56.2, 58.2, color=(214, 212, 204), mat=CONCRETE)
-    equipment(f, rect(-37, -8, -18, 0.5), 56.2, seed=21, density=1.2, big=False)
+    # A pit at the north edge holds the cooling tower with its one great fan.
+    pit = rect(-28.0, 15.7, -15.3, 22.3)
+    roof(m, POLICE, 56.25, 1.7, 0.4, color=(224, 222, 216), wall_color=PALE, mat=CONCRETE, holes=[pit])
+    r = ccw(pit)
+    for x, y in zip(r, np.roll(r, -1, 0)):
+        wall(m, y, x, 51.7, 56.25, color=(176, 172, 160), mat=CONCRETE, ao=0.6)
+    lid(m, pit, 51.7, color=(120, 118, 110), ao=0.4)
+    blk(m, -24.3, -18.9, 15.7, 21.6, 51.7, 55.6, color=(182, 180, 172), mat=METAL)
+    m.lathe([(1.75, 55.6), (1.75, 56.5), (1.5, 56.5), (1.45, 55.9), (0.3, 55.9), (0.3, 56.1), (0, 56.1)], center=(-21.6, 0, -18.6), sides=20, color=(150, 146, 134), mat=METAL)
+    blk(m, -28.0, -16.0, 1.6, 12.8, 56.25, 58.25, color=(214, 212, 204), mat=CONCRETE)
+    for u, v, w, d, h in ((-30.9, -3.0, 3.0, 2.0, 2.2), (-13.2, -3.0, 3.4, 2.0, 2.2), (-24.6, -1.0, 2.4, 2.0, 1.3), (-21.8, -5.2, 2.2, 1.8, 1.4), (-9.8, 1.6, 1.6, 3.0, 1.4)):
+        blk(m, u - w / 2, u + w / 2, v - d / 2, v + d / 2, 56.25, 56.25 + h, color=(176, 178, 176), mat=METAL)
     mast(f, (-24.0, 7.0), 58.2, 66.5, 0.08)
     mast(f, (-21.0, 9.0), 58.2, 63.0, 0.05)
 
@@ -169,12 +169,15 @@ def podium(m, f):
     railing(f, [(-43.8, 36.3, DECK), (-0.6, 36.3, DECK)], h=1.0, kind="rails", post=2.4, color=(110, 110, 108), mat=METAL)
     # Steps to Second Street on the east side.
     stairs(m, (40.6, -8.0), (35.5, -8.0), -2.9, DECK, 5.0, color=(176, 172, 164), mat=CONCRETE)
+    cheek = Polygon([(35.5, -5.0), (40.9, -5.0), (40.9, -2.6), (35.5, DECK + 0.3)])
     for v in (-10.7, -5.3):
-        blk(m, 35.5, 40.8, v - 0.2, v + 0.2, -5.0, DECK + 0.1, color=edge, mat=CONCRETE)
+        for a, c, s in (((0.0, v - 0.2), (1.0, v - 0.2), 1), ((0.0, v + 0.2), (-1.0, v + 0.2), -1)):
+            shape = cheek if s > 0 else shapely.affinity.scale(cheek, -1, 1, origin=(0, 0))
+            sheet(m, shape, *on_wall(a, c, 0.0, 0.0), (0, 1, 0), 0.0, -0.4 if s > 0 else None, color=edge, mat=CONCRETE)
 
 
 def build(m, f):
     county(m, f)
     police(m, f)
     podium(m, f)
-    return dict(places={"county": (COUNTY, 48.5), "state": (POLICE, 58.2)})
+    return dict(places={"county": (COUNTY, 48.5), "state": (POLICE, 58.25)})

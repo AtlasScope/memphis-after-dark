@@ -11,7 +11,7 @@ import shapely.affinity
 from core.kit import (  # noqa: F401
     BRICK, CHURCH, CIVIC, CLADDING, CONCRETE, CORRUGATED, DARK, FLATS, GLASS, HOTEL, HOUSE, LAMP, LATTICE, MATTE, METAL, OFFICE, PAINT, PARKING, PLANTING,
     SHOP, STONE, UP, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, Face, Frame, MeshBuilder, Stamp, arch_shape, arches, blade, brick, ccw, cladding, column, concrete,
-    cone, crest, decks, equipment, flag, flatten, gable, grow, hip, house, ladder, lantern, letters, lettering, lid, look_of, mast, matte, metal, ngon, offset,
+    cone, crest, decks, equipment, flag, flatten, gable, grow, hip, house, ladder, lantern, letters, lettering, lid, look_of, mast, matte, merlons, metal, ngon, offset,
     painted, paint, prism, quads, railing, roof, rosette, run, slopes, stairs, stone, sweep, tent, tone, turned, up, urn, walls, wood)
 from mesh_format import ALWAYS, MIRROR, POOL, SCREEN, SHOW  # noqa: F401
 

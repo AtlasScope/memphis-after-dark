@@ -12,7 +12,6 @@ from shapely.geometry import Polygon
 from .kit import *
 
 CENTER = (818.7, 791.7, -18.2)
-GROUND = 80.0
 TOP, HALL, STRIP = 26.9, 29.9, 19.1  # parapet, raised hall roof, the glass wing along the south
 BAND = 22.2  # foot of the dark band
 SOFFIT = 5.4  # underside of what bridges Front Street
@@ -210,7 +209,7 @@ def glass_wing(b, fine):
     """Teal glass over Front Street, seven metres beyond the old corner, braces standing behind the panes."""
     pane = b.glazing(1.5, 4.6, 1.46, 4.5, mull=(0, 1.6), mirror=0.5, blinds=0.0, level=0.012, cool=0.6, use=CIVIC, **TEAL)
     kw = dict(part=pane, color=(176, 188, 186), mat=PAINT)
-    a, c, d, e, f, g = WING
+    a, c, _, _, f, g = WING
     face(b, a, c, SOFFIT, STRIP, rows=3, **kw)
     face(b, g, a, SOFFIT, STRIP, rows=3, **kw)
     face(b, f, g, SOFFIT, STRIP, rows=3, **kw)

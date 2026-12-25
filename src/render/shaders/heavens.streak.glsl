@@ -11,6 +11,12 @@ out vec3 vMade;  // light added to make it visible
 
 void nowhere() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vP = vec3(0.0, 0.0, 1.0); vLen = vSeen = vMade = vec3(0.0); }
 
+/** What clouds and ground fog leave of a light in the sky. */
+float through(vec3 d) {
+  float fog = uHaze.z * uHaze.w * exp(-max(uCam.y - uFog.x, 0.0) / uHaze.w);
+  return cloudLayer(d).a * exp(-fog / max(d.y, 0.01));
+}
+
 /** `blur` is the share of the way between tail and head that passes in one frame. False when it is behind the camera. */
 bool streak(vec3 head, vec3 tail, float size, float blur, float reach) {
   mat4 look = projectionMatrix * mat4(mat3(viewMatrix));
@@ -28,6 +34,9 @@ bool streak(vec3 head, vec3 tail, float size, float blur, float reach) {
 #endif
   return true;
 }
+
+/** How strong the added light may be: under the lens on one channel all else is quiet. */
+float added() { return 1.0 - 0.75 * uLens.a; }
 
 /**
  * Light of `lux` in the picture, drawn out by its motion within the frame. The camera spreads it over the dot. The eye adds

@@ -140,14 +140,21 @@ def solve(pic, s):
 
 
 def main():
+    import garden
     import landing
     import tom_lee
 
-    shapes = tom_lee.SHAPES + landing.SHAPES
-    every = np.concatenate([[q[:2] for q in s.get("line", s.get("ring"))] for s in shapes])
-    pic = Picture((*(every.min(0) - 8), *(every.max(0) + 8)))
     out = []
-    for s in shapes:
+    pictures = {}
+    for s in tom_lee.SHAPES + landing.SHAPES + garden.SHAPES:
+        # One window of the picture per park: they lie along three kilometres of river
+        first = s.get("line", s.get("ring"))[0]
+        key = 0 if first[1] > 100 else 1 if first[1] > -1600 else 2 if first[1] > -2100 else 3
+        if key not in pictures:
+            pictures.clear()
+            same = [q[:2] for t in tom_lee.SHAPES + landing.SHAPES + garden.SHAPES for q in t.get("line", t.get("ring")) if (0 if q[1] > 100 else 1 if q[1] > -1600 else 2 if q[1] > -2100 else 3) == key]
+            pictures[key] = Picture((*(np.min(same, 0) - 8), *(np.max(same, 0) + 8)))
+        pic = pictures[key]
         g, mid, width = solve(pic, s)
         g = shapely.make_valid(g.simplify(0.025))
         inner = g.buffer(-0.5)

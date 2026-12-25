@@ -3,7 +3,7 @@ import { clamp } from '../core/math'
 import type { Followable, World } from '../world/World'
 import type { Sight } from './arc'
 import { Casting } from './casting'
-import { BEALE, Film, FILM_SECONDS, filmPose } from './film'
+import { Film, FILM_SECONDS, filmPose, SETTLED } from './film'
 import type { Wishes } from './Hands'
 import { CLEAR, type Land } from './land'
 import { Drive, Spring, swing, Tow } from './motion'
@@ -88,7 +88,9 @@ export class Take implements Course {
 
   /** From the first frame at full speed, or from a standstill at the end of the journey there. */
   begin(ms: number, running: boolean): void {
-    this.lag = running ? 0 : this.ready(ms).timeAt(this.at / FILM_SECONDS) - ms
+    const film = this.ready(ms)
+    if (this.at >= SETTLED) while (!film.cast) this.cast(film)
+    this.lag = running ? 0 : film.timeAt(this.at / FILM_SECONDS) - ms
     this.play.set(running ? 1 : 0)
     this.ahead = 0
   }
@@ -99,8 +101,7 @@ export class Take implements Course {
 
   sight(dt: number, ms: number): Sight {
     const film = this.film ?? this.ready(ms)
-    // Up to Beale Street the hour of the shot at the bridges can still be changed.
-    if (dt > 0 && !film.cast && this.at < BEALE - 2) (this.casting ??= new Casting(this.aid.world, film)).look()
+    if (dt > 0 && !film.cast) this.cast(film)
     // Under way before the journey there has quite ended, so that nothing comes to a stop in between.
     const play = this.play.step(this.near > 0.72 ? 1 : 0, 1.7, dt)
     const speed = play > 0.9999 ? 1 : play
@@ -125,6 +126,11 @@ export class Take implements Course {
     const winding = this.lag !== 0 && this.near < 1 && last && dt > 0
     const rate = winding ? (ms - last.ms) / 1000 / dt : 1 + (this.film.rateAt(share) - 1) * play - CATCH_UP * this.ahead
     return (this.asked = { ms, rate })
+  }
+
+  /** Looks for the best minute of the night, a little in every frame. */
+  private cast(film: Film): void {
+    ;(this.casting ??= new Casting(this.aid.world, film)).look()
   }
 
   /** The film on the night the clock shows: from noon to noon. */

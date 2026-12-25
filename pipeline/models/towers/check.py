@@ -13,6 +13,7 @@ import numpy as np
 import rasterio
 import shapely
 from rasterio.windows import from_bounds
+from scipy.ndimage import minimum_filter
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[1])]
 
@@ -72,11 +73,14 @@ def compare(key):
     d = (ours - seen)[inner]
     a = np.abs(d)
     print(f"{key:10s} {inner.sum() * RES * RES:6.0f} m2  median {np.median(a):5.2f}  p90 {np.percentile(a, 90):6.2f}  offset {np.median(d):+5.2f}  beyond 2 m {np.mean(a > 2) * 100:4.1f} %", end="")
+    # Tip of the highest aerial or spire, and the highest thing at least a metre and a half wide.
     top = float(t[..., 1].max()) + DATUM
+    solid = float(minimum_filter(np.where(np.isfinite(ours), ours, -np.inf), 3).max()) + DATUM
     away = np.hypot(e - EYE[0], n - EYE[1])
     turn = np.degrees(np.arctan2(e - EYE[0], n - EYE[1]))
-    print(f"   from the river {turn:5.1f} deg, {away:5.0f} m, top {top:5.1f} m at {np.degrees(np.arctan2(top - EYE[2], away)):4.2f} deg", end="")
-    print(f", recorded {TOPS[key]} m at {np.degrees(np.arctan2(TOPS[key] - EYE[2], away)):4.2f} deg" if key in TOPS else "", flush=True)
+    angle = lambda z: np.degrees(np.arctan2(z - EYE[2], away))
+    print(f"   from the river {turn:5.1f} deg, {away:5.0f} m, tip {top:5.1f} m at {angle(top):4.2f} deg, solid top {solid:5.1f} m at {angle(solid):4.2f} deg", end="")
+    print(f", recorded {TOPS[key]} m at {angle(TOPS[key]):4.2f} deg" if key in TOPS else "", flush=True)
     return ours, seen, inner, box
 
 

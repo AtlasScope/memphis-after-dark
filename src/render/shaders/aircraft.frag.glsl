@@ -216,6 +216,8 @@ void main() {
     float on = vKind.z == 1 ? step(0.5, fract(uTime + seed)) : uLampOn;
     s.emissive += srgbToLinear(vColor) * vShine.x * on;
   } else if (mat == 2) { s.metal = 0.9; s.rough = 0.24; }
+  // Bare aluminium on the leading edges: brushed by rain and dust, so it is satin and never a mirror.
+  else if (mat == 30) { s.metal = 0.5; s.rough = 0.36; }
   else if (mat == 6) { s.rough = 0.88; s.albedo *= 0.75 + 0.4 * fbm(vUv * 6.0); }
   else if (mat == 28) s.rough = 0.5;
   else s.rough = 0.45;

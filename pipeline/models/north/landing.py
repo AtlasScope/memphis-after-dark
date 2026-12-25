@@ -4,6 +4,7 @@ Where the two ramps and the asphalt lie was read from Sentinel-2 scenes of Octob
 and the photograph of June 2025; the city published what was built. Lamps, signs and most anchor blocks are placed by eye.
 """
 import numpy as np
+import shapely
 
 from kit import *  # noqa: F403
 
@@ -18,8 +19,8 @@ def heights(line, ground, origin, top, foot, level_run):
     return np.maximum(y, ground(np.asarray(line) + origin) + 0.12)
 
 
-def ramp(S, ground, start, end, half, top, foot, level_run, seed):
-    """Concrete ramp for boarding stages, with broken rock along both sides."""
+def ramp(S, ground, start, end, half, top, foot, level_run, seed, paved):
+    """Concrete ramp for boarding stages, with broken rock along both sides except where it meets the paved top."""
     b, f = S.main, S.fine
     a, c = (np.asarray(p) for p in S.local([start, end]))
     n = int(np.hypot(*(c - a)) / 3.0)
@@ -30,6 +31,7 @@ def ramp(S, ground, start, end, half, top, foot, level_run, seed):
     skirt = {"color": ROCK, "mat": STONE}
     for i in range(n):
         p, q = line[i], line[i + 1]
+        S.on(float(y[i]))
         b.flat([up(p + o * half, y[i]), up(p - o * half, y[i]), up(q - o * half, y[i + 1]), up(q + o * half, y[i + 1])], [(0, 1, 2, 3)], **SLAB)
         for side in (1, -1):
             v = [up(p + o * side * half, y[i]), up(q + o * side * half, y[i + 1])]
@@ -45,7 +47,10 @@ def ramp(S, ground, start, end, half, top, foot, level_run, seed):
         out = rng.uniform(0.25, 3.4)
         p = line[int(k)] + (line[int(k) + 1] - line[int(k)]) * (k % 1) + o * side * (half + out)
         h = float(np.interp(k, range(n + 1), y))
+        if shapely.distance(shapely.Point(p), paved) < 1.2:
+            continue
         g = float(ground([p + S.origin])[0])
+        S.on(g)
         rock(f, up(p, max(g, h - 0.35 * out - 0.1)), rng.uniform(0.3, 0.75), rng)
 
 
@@ -61,15 +66,15 @@ def rock(b, at, r, rng):
     b.flat(np.concatenate([low, top]) + at, faces, color=tuple(int(k * shade) for k in ROCK), mat=STONE)
 
 
-def lamp(S, p, y, heading, h=8.5):
-    """Square steel post with a flat LED head."""
-    b, f = S.main, S.fine
+def lamp(S, p, y, heading, h=7.3):
+    """Square steel post with a flat LED head. Low enough for lamp_scan.py, which makes it light the ground."""
+    b = S.main
     dark = {"color": (44, 46, 48), "mat": PAINT}
     b.box(up(p, y + 0.3), (0.55, 0.9, 0.55), **SLAB)
     b.beam(up(p, y + 0.7), up(p, y + h), 0.13, 0.13, caps=True, **dark)
     d = np.array([np.cos(heading), np.sin(heading)])
     b.beam(up(p, y + h - 0.05), up(p + d * 1.5, y + h + 0.05), 0.34, 0.1, up=(0, 1, 0), caps=True, **dark)
-    f.box(up(p + d * 1.15, y + h - 0.045), (0.5, 0.04, 0.26), yaw=heading, color=(255, 236, 208), mat=LAMP, light=7.0, prog=WITH_LAMPS)
+    b.box(up(p + d * 1.15, y + h - 0.045), (0.5, 0.04, 0.26), yaw=heading, color=(255, 236, 208), mat=LAMP, light=7.0, prog=WITH_LAMPS)
 
 
 def anchor(S, p, ground):
@@ -86,17 +91,23 @@ def build(S):
     ground = survey.patch(200, 3650, 360, 4120)
     here = lambda points: S.local(points)
     # Asphalt of the car and coach park, laid again in 2026.
-    lot = here([(284, 3840.5), (313, 3840.5), (311, 3900), (308.5, 3950), (307, 3992), (301, 4010), (299, 4046), (305, 4072), (287, 4078), (279, 4052), (279.5, 4010), (280, 3905)])
-    carpet(S.main, lot, survey, S.origin, lift=0.14, step=6.0, color=(74, 74, 78), mat=CONCRETE)
-    pad = here([(273, 3841), (313.5, 3841), (313.5, 3822.5), (290, 3822.5), (276, 3829)])
-    carpet(S.main, pad, survey, S.origin, lift=0.16, step=5.0, **SLAB)
-    ramp(S, ground, (286, 3836.5), (243, 3771), 6.0, 67.75, 56.2, 4.0, 5)
-    ramp(S, ground, (283, 4076), (231, 3989), 5.5, 68.0, 56.2, 34.0, 6)
+    lot = here([(284, 3840.5), (317, 3840.5), (318.5, 3851), (318.3, 3868), (315.6, 3888), (313, 3910), (311, 3936), (309, 3966), (308, 3990), (304.6, 4001), (301.4, 4010), (299.6, 4030), (300.6, 4044.5), (306, 4046), (313, 4041), (318, 4047), (311, 4062), (306, 4076), (287, 4079), (279, 4058), (277, 4034), (278.4, 4010), (279.6, 3960), (280, 3905), (282.4, 3880), (283, 3862)])
+    floor = Drawn(7, box=(230, 3750, 330, 4100))
+    carpet(S.main, lot, floor, S.origin, lift=0.10, rim=(74, 74, 78), color=(74, 74, 78), mat=CONCRETE)
+    pad = here([(273, 3841), (317, 3841), (313, 3831.5), (307, 3824), (299, 3821.5), (290, 3822.5), (276, 3829)])
+    carpet(S.main, pad, floor, S.origin, lift=0.14, rim=SLAB["color"], **SLAB)
+    top = floor.patch(230, 3750, 330, 4100)
+    paved = shapely.union_all([shapely.Polygon(lot), shapely.Polygon(pad)])
+    ramp(S, ground, (286, 3836.5), (243, 3771), 6.0, 67.75, 56.2, 4.0, 5, paved)
+    ramp(S, ground, (283, 4076), (231, 3989), 5.5, 68.0, 56.2, 34.0, 6, paved)
     paint = {"color": (232, 232, 226), "mat": PAINT}
-    at = lambda e, n: up(S.local([(e, n)])[0], float(ground([(e, n)])[0]) + 0.17)
+    at = lambda e, n: up(S.local([(e, n)])[0], float(top([(e, n)])[0]) + 0.13)
+    S.on(level(67.7))
     for n in np.arange(3850, 3990, 2.75):  # stalls along both sides
-        for e in (float(np.interp(n, [3840, 3905, 3992], [285.5, 281.2, 280.8])), float(np.interp(n, [3840, 3900, 3992], [306.6, 305.0, 301.0]))):
-            S.fine.flat([at(e, n), at(e + 5.4, n), at(e + 5.4, n + 0.1), at(e, n + 0.1)], [(0, 1, 2, 3)], **paint)
+        west = float(np.interp(n, [3840, 3862, 3880, 3905, 3992], [285.2, 284.0, 283.3, 281.0, 280.4]))
+        east = float(np.interp(n, [3840, 3868, 3888, 3910, 3936, 3966, 3992], [317.4, 317.5, 314.8, 312.2, 310.2, 308.2, 307.0])) - 5.4
+        for e in (west, west + 2.7, east, east + 2.7):
+            S.fine.flat([at(e, n), at(e + 2.7, n), at(e + 2.7, n + 0.1), at(e, n + 0.1)], [(0, 1, 2, 3)], **paint)
     blue = {"color": (24, 78, 158), "mat": PAINT}
     for k in range(4):  # places for wheelchair users beside the pad
         e, n = 291.0 + 4.6 * k, 3842.2

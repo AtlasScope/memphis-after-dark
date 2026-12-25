@@ -11,13 +11,14 @@ import { Flow, type GridState, wireWarmth } from '../city/gridFlow'
 import { colossus1, colossus2, loadDays, type SitePower } from '../city/power'
 import { powerChannel } from '../city/powerChannel'
 import { on } from '../city/powerTables'
-import { LENS } from '../render/globals'
+import { G, LENS } from '../render/globals'
 import { LightField, TINT, WITH_LAMPS } from '../render/Lights'
 import { BarField, BarShadows, WIRE, WireField, WireTables } from '../render/Wires'
 import type { Quality } from '../render/quality'
 import type { GridFile } from './grid.decode'
 import { pickGrid } from './gridPick'
 import { GridRoutes } from './gridRoutes'
+import { SolarFields, tablesIn } from './gridSolar'
 import { STREET_CELL, type Streets } from './gridStreets'
 import { gunzip } from './loader'
 import { loadBundle, SolidInstances } from './Solid'
@@ -31,6 +32,8 @@ const SIDES = 2.2
 const CAMPUS = on('2025-10-15')
 /** Metres within which the transformers of a station are drawn, and how far the camera may be from their yard. */
 const UNITS = 2400
+/** The same for the tables of solar modules; from further away the photograph on the ground shows them. */
+const PANELS = 1600
 /** Towers above 200 feet carry red lights by federal rule (not seen on these, assumed). */
 const TALL = 61
 /** Scene time after which the flows are worked out anew. */
@@ -51,6 +54,7 @@ export class Grid implements System {
   private last = { x: 1e9, y: 0, z: 0, pixel: 0 }
   private ctx!: Context
   private units: SolidInstances | null = null
+  private solar: SolarFields | null = null
   private routes: GridRoutes | null = null
   private flow: Flow | null = null
   private state: GridState | null = null
@@ -115,7 +119,9 @@ export class Grid implements System {
     this.beacons(file)
     void loadBundle(ctx, 'models/grid.units.bin', 41).then((m) => {
       this.units = new SolidInstances(m.get('transformer')!, file.units.length / 5, ctx, { channel: 'power' })
-      ctx.engine.scene.add(this.units.mesh)
+      const tables = file.panels.reduce((n, r) => n + tablesIn(r), 0)
+      this.solar = new SolarFields(file.panels, new SolidInstances(m.get('panels')!, tables, ctx, { channel: 'power' }))
+      ctx.engine.scene.add(this.units.mesh, this.solar.field.mesh)
       this.last.x = 1e9
     })
   }
@@ -164,6 +170,7 @@ export class Grid implements System {
       this.last.x = 1e9
     }
     this.routes!.update(f, this.state!, engine.renderer)
+    this.solar?.turn(G.uSunDir.value)
   }
 
   /** Works out the flows, and from them and the weather how warm the wires are and how low they hang. */
@@ -191,7 +198,7 @@ export class Grid implements System {
   }
 
   pick(ray: Ray, pixel: number): Pick | null {
-    return this.file && this.state ? pickGrid(this.file, this.state, ray, pixel, LENS.power.value > 0.5 ? this.routes!.columns : null, this.campus) : null
+    return this.file && this.state ? pickGrid(this.file, this.state, ray, pixel, LENS.power.value > 0.5 ? this.routes!.ponds : null, this.campus) : null
   }
 
   beforePass(camera: PerspectiveCamera, pass: 'main' | 'reflection', pixel: number): void {
@@ -267,6 +274,7 @@ export class Grid implements System {
       }
       this.units.end()
     }
+    this.solar?.choose(eye, PANELS * this.quality.detail + STEP)
     for (const c of this.streets.cells) {
       const d = Math.hypot(Math.max(Math.abs(c.x - eye.x) - STREET_CELL / 2, 0), Math.max(Math.abs(c.z - eye.z) - STREET_CELL / 2, 0)) - STEP
       if (d < steps.z) for (let k = c.poles[0]; k < c.poles[1]; k++) support(this.streets.poles[k]!, 0.55 * steps.z, steps.z)

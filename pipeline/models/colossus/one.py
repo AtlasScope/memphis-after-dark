@@ -5,7 +5,7 @@ import shapely
 from . import plan, stock
 from .halls import (FOOT, barrel_tent, dock, door, flat_hall, gabled, hip_tent, on_wall, ridged, roof_unit, shade, wallpack)
 from .heights import ground_at
-from .kit import (C, GALV, LOUVRE, MEMBRANE, PANEL, RIBBED, SOLAR, STEEL, container, deck, ladder, pipe, quad, rail, tank)
+from .kit import (C, GALV, LOUVRE, MEMBRANE, PANEL, RIBBED, SEAMED, SOLAR, STEEL, container, deck, ladder, pipe, quad, rail, tank)
 from .site import Site
 from .steel import (aframe, bus_duct, crane, pipe_rack, substation)
 from arch import Frame, ccw, grow, up
@@ -34,7 +34,7 @@ def halls(s):
     roofs = {}
     for name in ("c1_north_hall", "c1_middle_strip", "c1_south_hall", "c1_sw_annex", "c1_north_hall_west"):
         u0, v0, u1, v1 = rect(name)
-        roofs[name] = (ridged(m, F, u0, v0, u1, v1, BASE, line(name)), (u0, v0, u1, v1))
+        roofs[name] = (ridged(m, F, u0, v0, u1, v1, BASE, line(name), roof_mat=MEMBRANE if "annex" in name else SEAMED), (u0, v0, u1, v1))
     # South-east annex: roof on columns, walls only to the north and west
     u0, v0, u1, v1 = rect("c1_se_annex")
     h = O["c1_se_annex"]["height_m"]
@@ -84,14 +84,45 @@ def halls(s):
         q = F(rect("c1_north_hall")[2] + 8.6 + k, v)
         near.box(up(q, BASE + 0.5), (2.4, 1.0, 1.0), yaw=YAW + np.pi / 2, color=(28, 28, 29), mat=RUBBER)
 
+    gas_lines(near, roofs)
     # Rooftop air handlers, measured one by one
     for e, n, su, sv, h, top in O["c1_rooftop_units"]["instances"]:
         big = su * sv > 9
         y = BASE + top - 0.05
         tone = (106, 101, 92) if n < -9330 or e < -8720 else (150, 150, 142)
-        if uv((e, n))[0] > 64:  # on the office
+        u, v = uv((e, n))
+        if u > 64 and v > -36:  # on the office
             tone = (128, 130, 116) if su * sv > 60 else (206, 206, 200)
         roof_unit(m, near if big else None, (e, n), (su, sv, h), YAW, y, color=tone)
+
+
+# Gas mains along the roofs, by hall: where they lie across it (u), from where to where (v), as the picture of June 2025 shows
+MAINS = {"c1_north_hall": [(-36.0, -1, 147)], "c1_middle_strip": [(-37.9, -35, -2)], "c1_south_hall": [(-53.9, -157, -42), (34.7, -157, -55)]}
+
+
+def gas_lines(b, roofs):
+    """Pipes on sleepers from the mains to the air handlers, one along every row of them."""
+    kw = dict(up=(0, 1, 0.01), color=(150, 148, 138), mat=PAINT)
+    units = np.array([(*uv((e, n)), su, sv) for e, n, su, sv, _, _ in O["c1_rooftop_units"]["instances"] if su * sv > 9])
+    for name, mains in MAINS.items():
+        top, (u0, v0, u1, v1) = roofs[name]
+        bends = [p[0] for p in O[name]["roofline"]["points"]]
+        here = units[(units[:, 0] > u0) & (units[:, 0] < min(u1, 101)) & (units[:, 1] > v0) & (units[:, 1] < v1)]
+        for u, a, c in mains:
+            b.beam(F.at(u, a, top(u) + 0.3), F.at(u, c, top(u) + 0.3), 0.26, 0.26, **kw)
+        for u, v, su, sv in here:
+            # From the next main to the west, or from the first one; north of the units beside it, south of those beyond
+            west = [x for x, _, _ in mains if x < u]
+            main = west[-1] if west else mains[0][0]
+            row = here[(np.abs(here[:, 1] - v) < 3) & ((here[:, 0] > main) == (u > main))]
+            row = row[[([x for x, _, _ in mains if x < q] or [mains[0][0]])[-1] == main for q in row[:, 0]]]
+            if abs(u - main) < np.abs(row[:, 0] - main).max() - 0.1:
+                continue  # the farthest of its row draws the pipe for all
+            beyond = main == mains[-1][0] and u > main
+            at = v + (-1 if beyond else 1) * (sv / 2 + 0.55)
+            ends = sorted({main, u, *[x for x in bends if min(main, u) < x < max(main, u)]})
+            for p, q in zip(ends, ends[1:]):
+                b.beam(F.at(p, at, top(p) + 0.22), F.at(q, at, top(q) + 0.22), 0.2, 0.2, **kw)
 
 
 def office(s):

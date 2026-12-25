@@ -34,4 +34,22 @@ describe('evenings at the arena', () => {
     expect(showLight('arena', fromLocal(2026, 12, 29, 20), 0, 0)[3]).toBe(0)
     expect(showLight('ballpark', fromLocal(2026, 7, 1, 20), 1, 0.5)).toEqual([1, 1, 1, 0.5])
   })
+
+  it('lights the Overton Park Shell on concert evenings only', () => {
+    expect(showLight('shell', fromLocal(2026, 6, 5, 20, 30), 1, 0)[3]).toBeCloseTo(1)
+    expect(showLight('shell', fromLocal(2026, 6, 5, 23), 1, 1)[3]).toBe(0)
+    expect(showLight('shell', fromLocal(2026, 6, 8, 20, 30), 1, 1)[3]).toBe(0)
+    expect(showLight('shell', fromLocal(2026, 12, 24, 20, 30), 1, 1)[3]).toBe(0)
+  })
+
+  it('dresses the crown of Clark Tower in one light level whatever its colour', () => {
+    const luma = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    const start = fromLocal(2026, 12, 24, 20)
+    for (const ms of [start, start + 15000, start + 30000, start + 45000, fromLocal(2026, 10, 9, 20), fromLocal(2026, 6, 9, 22)]) {
+      const c = showLight('crown', ms, 0.8, 0)
+      expect(luma(c)).toBeGreaterThan(0.9)
+      expect(luma(c)).toBeLessThan(1.1)
+      expect(c[3]).toBe(0.8)
+    }
+  })
 })

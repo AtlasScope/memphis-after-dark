@@ -11,7 +11,7 @@ import numpy as np
 from .kit import *  # noqa: F403
 
 PLAIN_WALLS = [BRICK, STONE, CONCRETE, CLADDING, CORRUGATED, PAINT, MATTE]
-UNTOUCHED = {"magevney", "calvary", "stpeter", "trinity", "bpj", "welcomewagon"}  # known from photographs, or too fine for it
+UNTOUCHED = {"magevney", "calvary", "stpeter", "trinity", "bpj", "welcomewagon", "front_garage"}  # known from photographs, or too fine for it
 # Middle lines of the streets on the axes of the grid, which is turned 18 degrees.
 AVENUES, STREETS = (491, 615, 738, 858, 1115, 1136), (-8, 107, 224, 290, 340, 389, 458, 572, 700)
 GRID = np.radians(18)
@@ -105,19 +105,23 @@ def _section(b, h):
 def plain_walls(p):
     """Every flat wall near the ground as (face, free): free[level, cell] says where it is plain and nothing stands before it."""
     cuts = [_section(p.b, h) for h in LEVELS]
-    seen = {}
+    lines = []
     for q, away, plain in cuts:
         for (a, c), o in zip(q[plain], away[plain]):
-            if np.hypot(*(c - a)) > 0.5:
-                seen.setdefault((round(np.degrees(np.arctan2(o[1], o[0]))), round(float(o @ a) / 0.04)), []).append((a, c, o))
-    for rows in seen.values():
-        o = rows[0][2]
+            if np.hypot(*(c - a)) < 0.5:
+                continue
+            for l in lines:
+                if o @ l[0] > 0.9998 and abs(l[0] @ a - l[1]) < 0.03 and abs(l[0] @ c - l[1]) < 0.03:
+                    l[2].append((a, c))
+                    break
+            else:
+                lines.append((o, float(o @ a), [(a, c)]))
+    for o, d, rows in lines:
         t = np.array([-o[1], o[0]])
-        s = np.array([[a @ t, c @ t] for a, c, _ in rows])
+        s = np.array(rows) @ t
         s0, s1 = s.min(), s.max()
         if s1 - s0 < 2.0:
             continue
-        d = float(o @ rows[0][0])
         n = int((s1 - s0) / CELL)
         mid = s0 + (np.arange(n) + 0.5) * CELL
         free = np.zeros((len(LEVELS), n), bool)
@@ -154,8 +158,11 @@ class _Wall:
         beside = [p.terrain.open(*p.frame(*f.plan(x, 1.8))) for x in k]
         self.free = free & (np.interp(self.s, k, np.array(beside, float)) > 0.99)
 
-    def take(self, rng, width, h0, h1, near=None, pad=0.5):
-        """Middle of a free stretch between two heights over the pavement, or None. near: as close as possible to this place."""
+    def take(self, rng, width, h0, h1, near=None, pad=0.5, apart=()):
+        """Middle of a free stretch between two heights over the pavement, or None.
+
+        near: as close as possible to this place; apart: at least seven metres from all of these.
+        """
         n, w = self.free.shape[1], int(np.ceil(width / CELL))
         if n < w:
             return None
@@ -163,6 +170,8 @@ class _Wall:
         fits = (self.free | (rows < h0) | (rows > h1)).all(0) & ((rows >= h0) & (rows <= h1) & self.free).any(0)
         run = np.convolve(fits, np.ones(w), "valid") > w - 0.5
         at = np.flatnonzero(run)
+        for q in apart:
+            at = at[np.abs((at + w / 2) * CELL - q) > 7]
         if not len(at):
             return None
         k = int(at[np.argmin(np.abs(self.s[at] - near))]) if near is not None else int(rng.choice(at))
@@ -194,9 +203,11 @@ def dress(p):
             if s is not None:
                 ROLLER.press(d, f, s, w.ground(s))
                 dock = True
+        doors = []
         for _ in range(int(round(f.L / 16))):
-            s = w.take(rng, 1.3, 0.1, 3.0)
+            s = w.take(rng, 1.3, 0.1, 3.0, apart=doors)
             if s is not None:
+                doors.append(s)
                 LEAF.press(d, f, s, w.ground(s), color=DOORS[rng.integers(len(DOORS))])
                 FRAME.press(d, f, s, w.ground(s))
         for _ in range(int(round(f.L / 22))):

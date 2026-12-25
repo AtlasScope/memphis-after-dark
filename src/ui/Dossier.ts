@@ -2,7 +2,7 @@
 import { clamp } from '../core/math'
 import { fromLocal, localParts } from '../core/time'
 import { PLACES, type Place } from '../city/places'
-import { noonOf, reached, STANDING, valueAt, type ColossusFile, type Dispute, type Fact, type Standing } from './colossusFile'
+import { noonOf, reached, STANDING, valueAt, type ColossusFile, type Dispute, type Fact, type Milestone, type Standing } from './colossusFile'
 import { fold, sharp, strip } from './controls'
 import { sign } from './Desk'
 import type { Panel } from './Dock'
@@ -38,6 +38,8 @@ export class Dossier implements Panel {
   private power = h('p', { class: 'time-level' })
   private event = h('p', { class: 'dossier-event' })
   private until = h('span')
+  private before = h('button', { class: 'key icon-key', 'aria-label': 'Event before', title: 'Event before', onclick: () => this.leaf(-1) }, icon('back'))
+  private after = h('button', { class: 'key icon-key', 'aria-label': 'Event after', title: 'Event after', onclick: () => this.leaf(1) }, icon('forth'))
   private strip = strip('Date', { at: (share) => this.go(this.from + share * (this.to - this.from)), step: (by) => this.go(this.host.session.clock.ms + by * DAY), page: 30 })
   private shown = ''
   private drawn = ''
@@ -77,16 +79,10 @@ export class Dossier implements Panel {
     const sites = PLACES.filter((p) => p.dossier)
     fill(
       this.root,
-      h(
-        'div',
-        { class: 'dossier-head' },
-        this.day,
-        h('button', { class: 'key icon-key', 'aria-label': 'Event before', title: 'Event before', onclick: () => this.leaf(-1) }, icon('back')),
-        h('button', { class: 'key icon-key', 'aria-label': 'Event after', title: 'Event after', onclick: () => this.leaf(1) }, icon('forth')),
-      ),
+      h('div', { class: 'dossier-head' }, this.day, this.before, this.after),
       this.power,
       this.strip.root,
-      h('div', { class: 'chart-legend', 'aria-hidden': 'true' }, h('span', {}, monthOf(this.from)), h('span', {}, 'estimated power, Epoch AI'), this.until),
+      h('div', { class: 'chart-legend', 'aria-hidden': 'true' }, h('span', {}, monthOf(this.from)), this.until, h('span', { class: 'source' }, 'Estimated power, Epoch AI')),
       this.event,
       h('p', { class: 'dossier-ways' }, ...sites.map((p) => h('button', { class: 'link', onclick: () => this.onFly(p) }, `Fly to ${p.name}`))),
       h('section', {}, h('h3', {}, 'Where people disagree'), ...f.debate.map((d) => this.dispute(d))),
@@ -135,13 +131,17 @@ export class Dossier implements Panel {
     this.refresh()
   }
 
-  /** To the day of the event before or after the one that is shown. */
-  private leaf(by: 1 | -1): void {
-    if (!this.file) return
+  /** The event before or after the day that is shown. */
+  private next(by: 1 | -1): Milestone | undefined {
+    if (!this.file) return undefined
     const { timeline } = this.file
     const today = dayOf(this.host.session.clock.ms)
     const i = reached(timeline, today)
-    const at = timeline[by > 0 ? i + 1 : timeline[i]?.date === today ? i - 1 : i]
+    return timeline[by > 0 ? i + 1 : timeline[i]?.date === today ? i - 1 : i]
+  }
+
+  private leaf(by: 1 | -1): void {
+    const at = this.next(by)
     if (at) this.go(noonOf(at.date))
   }
 
@@ -154,6 +154,8 @@ export class Dossier implements Panel {
     this.strip.point(share)
     if (today !== this.shown) {
       this.shown = today
+      this.before.disabled = !this.next(-1)
+      this.after.disabled = !this.next(1)
       const one = valueAt(file.series.colossus1_it_power_mw, ms)
       const two = valueAt(file.series.colossus2_it_power_mw, ms)
       const last = file.timeline[reached(file.timeline, today)]

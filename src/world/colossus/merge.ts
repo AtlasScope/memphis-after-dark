@@ -14,8 +14,8 @@ export interface Placed {
   paint?: readonly [number, number, number]
 }
 
-const CARPAINT = 5
-const TINTED = 43
+/** Materials that take the paint of the machine: see pipeline/models/colossus/kit.py. */
+const PAINTED = new Set([5, 43, 45, 46])
 const toSrgb = (v: number) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
 
 /** Normals of a model turned by a heading, octahedral like those of the file. */
@@ -90,7 +90,7 @@ export function merge(list: readonly Placed[]): BufferGeometry {
       pos[o + 2] = x * s + z * c + p.z
       pos[o + 3] = y
       const mat = col[o + 3]
-      if (p.paint && (mat === CARPAINT || mat === TINTED)) for (let j = 0; j < 3; j++) col[o + j] = toSrgb(p.paint[j]!) * (col[o + j]! / 255)
+      if (p.paint && PAINTED.has(mat!)) for (let j = 0; j < 3; j++) col[o + j] = toSrgb(p.paint[j]!) * (col[o + j]! / 255)
     }
     for (const [j, a] of [p.x, p.y, p.z].entries()) {
       box[j] = Math.min(box[j]!, a - 20)

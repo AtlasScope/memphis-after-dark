@@ -88,8 +88,8 @@ def sign(p, top):
     m = 4.9
     back = p.face(c, a)
     for g, x in ((f, m),):
-        g.text("Dominick", x, y0 + 2.2, 2.5, 0.35, "kaushan-script", wide=9.4, depth=0.2, curve=4, light=0.5, prog=WITH_POWER, **red)
-        g.text("Dominick", x, y0 + 2.2, 2.5, 0.2, "kaushan-script", wide=9.4, depth=0.12, curve=3, line=0.1, light=0.35, prog=WITH_POWER, **white)
+        g.text("Dominick", x, y0 + 2.2, 2.5, 0.35, "kaushan-script", wide=9.4, depth=0.2, curve=2, light=0.5, prog=WITH_POWER, **red)
+        g.text("Dominick", x, y0 + 2.2, 2.5, 0.2, "kaushan-script", wide=9.4, fine=True, depth=0.12, curve=3, line=0.1, light=0.35, prog=WITH_POWER, **white)
         g.text("OLD", x - 1.6, y0 + 4.95, 0.5, 0.3, "league-gothic", spacing=0.2, depth=0.1, light=0.7, prog=WITH_POWER, **white)
         g.text("DISTILLERY", x + 1.7, y0 + 1.45, 0.5, 0.3, "league-gothic", spacing=0.2, depth=0.1, light=0.7, prog=WITH_POWER, **white)
     rooster(p, f, L - 2.3, y0 + 1.3)
@@ -101,13 +101,13 @@ def rooster(p, f, s, y):
         shapely.affinity.rotate(shapely.affinity.scale(shapely.Point(s, y + 2.0).buffer(1.0, 12), 1.45, 1.0), 18),
         poly([(s + 0.2, y + 2.3), (s + 1.35, y + 2.2), (s + 1.62, y + 3.6), (s + 1.45, y + 4.35), (s + 1.0, y + 4.3), (s + 0.75, y + 3.5)]),
         shapely.Point(s + 1.3, y + 4.25).buffer(0.36, 8),
-        *[poly([(s - 0.7, y + 2.2), (s - 1.0 - 0.32 * k, y + 4.3 - 0.52 * k), (s - 1.55 - 0.3 * k, y + 4.35 - 0.6 * k), (s - 2.0 - 0.12 * k, y + 3.6 - 0.66 * k), (s - 0.9, y + 1.9)]).buffer(0.08) for k in range(4)]]).buffer(0.06).buffer(-0.06)
+        *[poly([(s - 0.7, y + 2.2), (s - 1.0 - 0.32 * k, y + 4.3 - 0.52 * k), (s - 1.55 - 0.3 * k, y + 4.35 - 0.6 * k), (s - 2.0 - 0.12 * k, y + 3.6 - 0.66 * k), (s - 0.9, y + 1.9)]).buffer(0.08) for k in range(4)]]).buffer(0.06, 3).buffer(-0.06, 3).simplify(0.015)
     legs = shapely.union_all([box(s - 0.15, y - 0.1, s - 0.02, y + 1.2), box(s + 0.45, y - 0.1, s + 0.58, y + 1.2), box(s - 0.35, y - 0.12, s + 0.2, y), box(s + 0.25, y - 0.12, s + 0.8, y)])
     comb = shapely.union_all([shapely.Point(s + 1.05 + 0.2 * k, y + 4.62 + 0.09 * np.sin(k)).buffer(0.17, 5) for k in range(4)])
     wattle = shapely.affinity.scale(shapely.Point(s + 1.52, y + 3.85).buffer(0.17, 6), 0.8, 1.6)
     beak = poly([(s + 1.6, y + 4.32), (s + 1.95, y + 4.18), (s + 1.6, y + 4.08)])
     glow = dict(light=0.12, prog=WITH_POWER)
-    f.sheet(bird.buffer(0.07), 0.3, 0.15, **(paint(214, 212, 206) | glow))
+    f.sheet(bird.buffer(0.07, 2).simplify(0.02), 0.3, 0.15, **(paint(214, 212, 206) | glow))
     f.sheet(bird, 0.38, 0.3, **paint(30, 30, 31))
     f.sheet(legs, 0.34, 0.2, **(paint(206, 170, 60) | glow))
     f.sheet(comb.union(wattle), 0.42, 0.25, **(paint(196, 28, 34) | dict(light=0.4, prog=WITH_POWER)))
@@ -115,7 +115,7 @@ def rooster(p, f, s, y):
     x0, y0, x1, y1 = bird.bounds
     dots = [shapely.affinity.rotate(shapely.affinity.scale(shapely.Point(x + 0.15 * (dice(i, j) - 0.5), z + 0.12 * (dice(j, i, 3) - 0.5)).buffer(0.075, 3), 1.7, 0.75), 30 * dice(i, j, 7)) for i, x in enumerate(np.arange(x0, x1, 0.27)) for j, z in enumerate(np.arange(y0, y1, 0.2))]
     inner = bird.buffer(-0.07)
-    f.sheet(shapely.union_all([q for q in dots if inner.contains(q)]), 0.39, 0.39, **(paint(232, 230, 224) | dict(light=0.35, prog=WITH_POWER)))
+    f.sheet(shapely.union_all([q for q in dots if inner.contains(q)]), 0.39, 0.39, fine=True, **(paint(232, 230, 224) | dict(light=0.35, prog=WITH_POWER)))
     f.sheet(shapely.Point(s + 1.36, y + 4.3).buffer(0.07, 6), 0.41, 0.39, **paint(226, 178, 50))
 
 

@@ -3,7 +3,6 @@
 Every triangle of the solid meshes is rasterised at half a metre; inside each outline, half a metre away from its edge,
 the heights are compared. Prints the median and the 90th percentile of the difference per building, both without sign.
 """
-import sys
 
 import numpy as np
 import shapely

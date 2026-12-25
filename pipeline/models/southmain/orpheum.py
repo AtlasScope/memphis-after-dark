@@ -124,7 +124,7 @@ def marquee(p, f, s0, s1):
     m.sheet(gold, 0.05, **GOLD)
     m.sheet(shield, 0.1, 0.0, **paint(150, 24, 32))
     m.sheet(shield.difference(shield.buffer(-0.06)), 0.13, fine=True, **GOLD)
-    m.text("Orpheum", c, y + 0.36, 0.44, 0.115, "yellowtail", color=(240, 194, 74), mat=PAINT, depth=0.05, light=0.25, prog=WITH_POWER)
+    m.text("Orpheum", c, y + 0.36, 0.44, 0.115, "yellowtail", fine=True, curve=3, color=(240, 194, 74), mat=PAINT, depth=0.05, light=0.25, prog=WITH_POWER)
     neon(m, "Orpheum", c, y + 0.36, 0.44, (255, 206, 96), 3.0, "yellowtail", out=0.18, tube=0.02)
     e_ = outline.buffer(-0.07).exterior
     bulbs(m, [e_.interpolate(d).coords[0] for d in np.arange(0.1, e_.length, 0.24) if e_.interpolate(d).y > y + 0.12], 0.036, BULB, 6.0, out=0.03)
@@ -161,7 +161,7 @@ def corner_sign(p, at, turn):
         bulbs(f, [(x + w / 2, y) for x, y in ring], 0.05, BULB, 8.0, out=0.0)
         for k, ch in enumerate(words):
             h = y1 - 2.3 - step * (k + 1) + 0.24
-            f.text(ch, w / 2, h, step - 0.42, 0.02, "alfa-slab-one", color=(232, 222, 200), mat=PAINT, depth=0.07, side=(150, 60, 40), light=0.12, prog=WITH_POWER)
+            f.text(ch, w / 2, h, step - 0.42, 0.02, "alfa-slab-one", color=(232, 222, 200), mat=PAINT, depth=0.07, side=(150, 60, 40), light=0.12, prog=WITH_POWER, curve=2)
             f.text(ch, w / 2, h, step - 0.42, 0.13, "alfa-slab-one", fine=True, line=0.035, color=ORANGE, mat=LAMP, light=4.0, prog=WITH_POWER, depth=0.02, curve=4)
         tubes(f, [(x + w / 2, y) for x, y in outline.buffer(-0.3).exterior.coords], ORANGE, 4.0, 0.03, 0.06, sides=4)
     foot = p.low(*at)

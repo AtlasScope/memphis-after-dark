@@ -2,7 +2,7 @@
 import { clamp, smoothstep } from '../../core/math'
 import { hash01 } from '../../core/random'
 import { seasonOf } from '../../core/season'
-import type { Weather as Sky } from '../../world/Weather'
+import type { Strike, Weather as Sky } from '../../world/Weather'
 import type { World } from '../../world/World'
 import type { Here } from '../listener'
 import { SPEED_OF_SOUND, heard } from '../loudness'
@@ -13,6 +13,15 @@ import { Loop } from './loop'
 const CLOUD = 700
 /** The longest thunder is still on its way, seconds. */
 const LATE = 52
+
+/** The sky counts from downtown, thunder from the listener: kilometres to a stroke, and -1..1 how far to the right it is. */
+export function fromHere(s: Pick<Strike, 'azimuth' | 'distance'>, h: Pick<Here, 'x' | 'z' | 'rightX' | 'rightZ'>): { km: number; side: number } {
+  const a = (s.azimuth * Math.PI) / 180
+  const dx = Math.sin(a) * s.distance * 1000 - h.x
+  const dz = -Math.cos(a) * s.distance * 1000 - h.z
+  const metres = Math.max(300, Math.hypot(dx, dz))
+  return { km: metres / 1000, side: (dx * h.rightX + dz * h.rightZ) / metres }
+}
 
 export class WeatherSounds {
   private readonly wind: Loop
@@ -67,30 +76,28 @@ export class WeatherSounds {
       for (const s of sky.strikes(h.ms - back * 1000)) {
         const key = Math.round(s.ms)
         if (this.rolls.has(key)) continue
-        const arrives = s.ms + (s.distance * 1e6) / SPEED_OF_SOUND
-        const wait = (arrives - h.ms) / 1000
+        const far = fromHere(s, h)
+        const wait = (s.ms - h.ms) / 1000 + (far.km * 1000) / SPEED_OF_SOUND
         if (wait < -0.2) continue
-        // Six shapes near and far are enough: the ear does not keep thunder.
-        const km = s.distance < 6 ? 4 : s.distance < 11 ? 8 : 13
+        // Six shapes near and far are enough: the ear does not keep thunder. Only a bolt that comes down nearby cracks.
+        const km = far.km < 6 && s.ground ? 4 : far.km < 11 ? 8 : 13
         const b = this.booth.bakery.get('thunder', { seed: Math.floor(hash01(key) * 2) + km, km }, 2)
         if (wait > 1 || !b) continue
         this.rolls.add(key)
         if (this.rolls.size > 40) this.rolls.delete(this.rolls.values().next().value!)
-        this.roll(b, s, h, h.now + Math.max(0, wait))
+        this.roll(b, far, s.strength * (s.ground ? 1 : 0.7), h, h.now + Math.max(0, wait))
       }
     }
   }
 
-  private roll(b: AudioBuffer, s: { azimuth: number; distance: number; strength: number }, h: Here, at: number): void {
+  private roll(b: AudioBuffer, { km, side }: ReturnType<typeof fromHere>, strength: number, h: Here, at: number): void {
     const { booth } = this
-    const a = (s.azimuth * Math.PI) / 180
-    const side = Math.sin(a) * h.rightX - Math.cos(a) * h.rightZ
-    const level = heard(94 - 30 * Math.log10(s.distance / 2) + 6 * Math.log2(s.strength + 0.3) - 5 * h.canyon)
+    const level = heard(94 - 30 * Math.log10(km / 2) + 6 * Math.log2(strength + 0.3) - 5 * h.canyon)
     const { nature } = booth.graph.field
-    const tone = booth.filter('lowpass', 3800 / (1 + s.distance / 5), 0.6)
+    const tone = booth.filter('lowpass', 3800 / (1 + km / 5), 0.6)
     const pan = booth.pan(side * 0.55, nature.dry)
     tone.connect(pan)
     tone.connect(booth.gain(0.25, nature.wet))
-    booth.shot(b, at, level * 1.6, tone, { rate: 0.94 + 0.12 * hash01(Math.round(s.azimuth * 10), 5), steady: true, own: true })
+    booth.shot(b, at, level * 1.6, tone, { rate: 0.94 + 0.12 * hash01(Math.round(km * 100), 5), steady: true, own: true })
   }
 }

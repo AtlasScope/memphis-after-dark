@@ -96,7 +96,7 @@ const U = 2 / 3
 
 export function compose(bar: Bar, m: Moment): Music {
   const beat = bar.length / 1000 / BEATS
-  const mood = moodOf(m.hour, bar.chorus)
+  const mood = moodIn(bar, m)
   const key = keyOf(m.stage)
   const stop = stopTime(bar, m, mood)
   const notes = [...bassLine(bar, m, mood, key, stop), ...drums(bar, m, mood, stop), ...cymbals(bar, m, stop), ...bars(bar, m, mood, key)]
@@ -107,12 +107,14 @@ export function compose(bar: Bar, m: Moment): Music {
   return { bar, beat, key, mood, notes, organ: organ(bar, m, mood, key, stop), phrase: guitar(bar, m, mood, key, beat) }
 }
 
+const moodIn = (bar: Bar, m: Moment): Mood => (m.newYear ? 'toast' : moodOf(m.hour, bar.chorus))
+
 /** Seconds behind the beat. */
 const LATE: Partial<Record<Part, number>> = { bass: 0.009, tap: 0.017, rim: 0.015, kick: 0.003, vibes: 0.01, hat: 0.002, foot: 0.012, shaker: -0.002 }
 
 /** Once in a while, on a busy night, the band drops out for the first four bars and leaves the guitar alone with the downbeats. */
 function stopTime(bar: Bar, m: Moment, mood: Mood): boolean {
-  return bar.place < 4 && mood === 'dominant' && m.crowd > 0.45 && !m.newYear && hash01(bar.chorus, 21) < 0.22
+  return bar.place < 4 && mood === 'dominant' && m.crowd > 0.45 && hash01(bar.chorus, 21) < 0.22
 }
 
 type Step = readonly [beat: number, beats: number, semitones: number, force: number]
@@ -317,7 +319,7 @@ const CUES: Readonly<Record<number, Role>> = { 0: 'call', 2: 'answer', 4: 'call'
 
 /** Which phrase the guitar starts in a bar, if any. Silence is the usual answer, and more so the emptier the street. */
 function phraseFor(bar: Bar, m: Moment, mood: Mood): Lick | null {
-  if (m.newYear) return bar.place === 0 ? AULD_LANG_SYNE : bar.place < 4 ? null : (pickLick('turn', 0.2, mood, bar.chorus, 0) ?? null)
+  if (mood === 'toast' && bar.place < 4) return bar.place ? null : AULD_LANG_SYNE
   const role = CUES[bar.place]
   if (!role) return null
   const c = clamp(m.crowd)
@@ -338,7 +340,7 @@ function phraseFor(bar: Bar, m: Moment, mood: Mood): Lick | null {
 
 /** `now`: only phrases that speak up at once, not those that begin with a rest. */
 function pickLick(role: Role, crowd: number, mood: Mood, chorus: number, salt: number, now = false): Lick | null {
-  const fit = LICKS.filter((l) => l.role === role && l.moods.includes(mood) && l.heat <= crowd + 0.22 && (!now || l.notes[0]!.at < 2))
+  const fit = LICKS.filter((l) => l.role === role && l.moods.includes(mood === 'toast' ? 'dominant' : mood) && l.heat <= crowd + 0.22 && (!now || l.notes[0]!.at < 2))
   if (!fit.length) return null
   // Hotter phrases come forward as the room fills.
   const weight = (l: Lick): number => 1 / (0.12 + Math.abs(l.heat - crowd))
@@ -348,19 +350,45 @@ function pickLick(role: Role, crowd: number, mood: Mood, chorus: number, salt: n
 }
 
 function guitar(bar: Bar, m: Moment, mood: Mood, key: number, beat: number): Phrase | null {
-  const lick = phraseFor(bar, m, mood) ?? (m.lead ? thumb(bar, mood, handsFull(bar, m, mood)) : null)
-  return lick && phrased(lick, bar, m, key, beat)
+  const lick = phraseFor(bar, m, mood) ?? (m.lead ? thumb(bar, mood, handsFull(bar, m, mood), handsWanted(bar, m)) : null)
+  return lick && phrased(lick, bar, m, mood, key, beat)
+}
+
+/**
+ * The phrases are written over the tonic. Where the chord under them has moved on, a few notes have to move with it, as a player's
+ * fingers do without being asked: a half step off, held for a beat, is the difference between blue and wrong.
+ */
+function fitted(notes: readonly LickNote[], chord: (beat: number) => Chord): LickNote[] {
+  return notes.map((n, i) => {
+    const c = chord(Math.max(0, n.at))
+    // Where the finger comes to rest. Less than a half step is only colour.
+    const push = n.bend?.find(([, by]) => Math.abs(by) >= 1 && by !== n.bend![0]![1])?.[1] ?? 0
+    const on = (((Math.round(n.pitch + push) - c.root) % 12) + 12) % 12
+    const held = n.beats > 0.9
+    let by = 0
+    if (c.root === 5) {
+      // Over the fourth its seventh takes the place of its major seventh, and over the minor fourth the third goes down too.
+      if (on === 11 || (on === 4 && c.quality === 'minor')) by = -1
+      // Over the fifth the tonic may pass but not stay: down to the third.
+    } else if (c.root === 7) by = on === 5 && held ? -1 : 0
+    else if (c.root === 2) by = on === 6 ? 1 : 0
+    // Over the flat sixth its own root when coming from below, its seventh when coming from above.
+    else if (c.root === 8 && on === 11 && held) by = i && notes[i - 1]!.pitch > n.pitch ? -1 : 1
+    if (!by) return n
+    return push ? { ...n, bend: n.bend!.map(([t, v]) => [t, v === push ? v + by : v] as const) } : { ...n, pitch: n.pitch + by }
+  })
 }
 
 /** A lick as this guitarist plays it in this bar. */
-function phrased(lick: Pick<Lick, 'name' | 'notes'>, bar: Bar, m: Moment, key: number, beat: number): Phrase {
+function phrased(lick: Pick<Lick, 'name' | 'notes'>, bar: Bar, m: Moment, mood: Mood, key: number, beat: number): Phrase {
   const r = rng(bar.id * 23 + 9)
   const tonic = key + 36
   const first = Math.min(...lick.notes.map((n) => n.at))
   const loud = 0.86 + 0.18 * m.crowd
   // Behind the beat by a breath, the same breath for the whole phrase.
   const lean = 0.012 + 0.014 * r()
-  const notes = fret(lick.notes, tonic, (n) => ({
+  const over = fitted(lick.notes, (at) => chordAt(mood, bar.chorus, bar.place + Math.floor(at / BEATS), at % BEATS))
+  const notes = fret(over, tonic, (n) => ({
     at: (n.at - first) * beat + lean + 0.007 * (r() - 0.5),
     hold: n.beats * beat * 0.97,
     force: clamp(n.force * loud * (0.94 + 0.12 * r()), 0.12, 1),
@@ -394,8 +422,8 @@ export function joinIn(bar: Bar, m: Moment, from: number): Music | null {
   const { beat, key, mood, phrase } = music
   const rest = phrase && comeIn(phrase, beat, from)
   if (rest && rest.beat <= from + 1) return { ...music, notes: [], organ: [], phrase: rest }
-  const lick = from < BEATS && thumb(bar, mood, 0)
-  const own = lick && comeIn(phrased(lick, bar, m, key, beat), beat, from)
+  const lick = from < BEATS && thumb(bar, mood, 0, handsWanted(bar, m))
+  const own = lick && comeIn(phrased(lick, bar, m, mood, key, beat), beat, from)
   return own || rest ? { ...music, notes: [], organ: [], phrase: own || rest } : null
 }
 
@@ -409,15 +437,22 @@ function handsFull(bar: Bar, m: Moment, mood: Mood): number {
   return free
 }
 
+/** Beat of this bar at which they are wanted again, for what leads into a phrase that begins in the next. */
+function handsWanted(bar: Bar, m: Moment): number {
+  const place = (bar.place + 1) % FORM
+  const next = { ...bar, id: bar.id + 1, place, chorus: place ? bar.chorus : bar.chorus + 1 }
+  return BEATS + Math.min(0, ...(phraseFor(next, m, moodIn(next, m))?.notes.map((n) => n.at) ?? []))
+}
+
 /** With nobody else in the room the thumb keeps the bass going and the fingers answer on two and four. */
-function thumb(bar: Bar, mood: Mood, free: number): Pick<Lick, 'name' | 'notes'> | null {
+function thumb(bar: Bar, mood: Mood, free: number, wanted: number): Pick<Lick, 'name' | 'notes'> | null {
   const notes = [0, 2].flatMap((b): LickNote[] => {
     const c = chordAt(mood, bar.chorus, bar.place, b)
     const root = c.root > 7 ? c.root - 36 : c.root - 24
     const low = b && c === chordAt(mood, bar.chorus, bar.place, 0) ? (root < -16 ? root + 7 : root - 5) : root
     return [{ at: b, beats: 1.2, pitch: Math.max(-24, low), force: b ? 0.4 : 0.5 }, ...c.hands.map((h) => ({ at: b + 1, beats: 0.34, pitch: h - 12, force: 0.26 }))]
   })
-  const left = notes.filter((n) => n.at >= free)
+  const left = notes.filter((n) => n.at >= free && n.at + 0.3 <= wanted)
   return left.length ? { name: 'thumb', notes: left } : null
 }
 

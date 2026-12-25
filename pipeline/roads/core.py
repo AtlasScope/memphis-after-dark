@@ -3,13 +3,14 @@ import pickle
 
 import numpy as np
 import shapely
+from scipy.ndimage import median_filter
 
 from common import tile_bounds
 
-from . import changes, decks, graph, lots as stalls, measure, planar, rail, sections, source, tone, trolley, walks
+from . import changes, decks, earthworks, graph, lots as stalls, measure, planar, rail, sections, source, tone, trolley, walks
 from .control import Control
 from .graph import CLASSES, metres
-from .heights import Heights, Lift, stations, surveyed
+from .heights import Heights, Lift, stations, surveyed, unveil
 from .pack import Tile, thin
 from .paint import ARROW, BAND, LID, RXR, STALLS, WORD, Paint, point
 from .sections import arc, at, normals
@@ -19,7 +20,7 @@ LEVEL = 7  # 640 m tiles
 STEP = 0.0125
 ASPHALT, CONCRETE, WALK, BRICK, PAVERS, COBBLE, GRAVEL, VERGE, APRON, KERB, GUTTER, STRUCTURE, STEEL, BALLAST, RAIL, DIRT, PLANKS, STAMPED, TRACKWAY = range(19)
 KERB_L, KERB_R, DECK, MINOR, WALK_L, WALK_R, MAJOR = (1 << i for i in range(7))
-MEDIAN = 4  # kerb.flags: a concrete wall between two carriageways
+MEDIAN, ABUTMENT = 4, 8  # kerb.flags: a concrete wall between two carriageways, or one that holds the bank beside an underpass
 CELL = 160.0  # the layers of paving are worked out in squares of this size
 NOTHING = shapely.Polygon()
 SURFACES = {
@@ -61,6 +62,9 @@ def prepare(fresh=False):
     kerbs = source.stage("core_kerbs", lambda: measure.measure(edges, nodes, CORE, fresh=fresh), fresh)
     widths = sections.table(edges, kerbs)
     decks.trim(edges, decks.river_bridges())
+    for e in edges:
+        if e["cls"] == "pedestrian":  # the map tells of cycle lanes on Beale Street, the picture shows bare paving
+            e["lanes"] = [x for x in e["lanes"] if x["kind"] == "drive"]
     sections.assign(edges, kerbs, widths)
     sections.limit_medians(edges)
     changes.dress(edges)
@@ -187,6 +191,7 @@ class Shared:
 
     def __init__(self, fresh=False):
         self.osm, self.edges, self.nodes, self.kerbs = prepare(fresh)
+        graph.phases(self.edges)
         b = source.buildings(CORE)
         self.houses = np.array([shapely.make_valid(x[3]) for x in b if x[1] != "gone" and x[2] not in ("roof", "carport")], dtype=object)
         self.house_tree = shapely.STRtree(self.houses)
@@ -246,6 +251,7 @@ class Core:
     TOL = np.array([0.03, 0.03, 0.02, 0.05, 0.05, 0.03, 0.03, 1e9])  # east, north, height, left, right, falls
     LONG = 160.0  # longest street piece
     PICTURE = True
+    BEHIND = (2.2, 3.4)  # metres from an abutment to the undisturbed bank
     stamped = None  # paving pressed like brick, without the streets that cross it
     control = None
 
@@ -258,6 +264,7 @@ class Core:
         # streets that reach out of the block need the junction at their far end
         keep |= {i for k in list(keep) for n in (self.edges[k]["a"], self.edges[k]["b"]) for i, _ in shared.nodes.get(n, [])}
         self.E = {i: self.edges[i] for i in sorted(keep) if self.edges[i]["level"] is not None}
+        unveil(self.E)
         nodes = {n for e in self.E.values() for n in (e["a"], e["b"])}
         self.nodes = {n: v for n in sorted(nodes) if (v := [x for x in shared.nodes[n] if x[0] in self.E])}
         self.osm = source.cut(shared.osm, self.box, 0)
@@ -272,6 +279,7 @@ class Core:
     def plan(self):
         """Layers in order of precedence: pavement, walks, verges, lots and drives, paths, islands."""
         E, box = self.E, self.box
+        sections.meet(E)
         points = [p for p in self.osm["points"] if p["tags"].get("highway") in ("turning_circle", "turning_loop")]
         discs = [shapely.buffer(p["g"], metres(p["tags"].get("diameter")) or 9.5, quad_segs=10) for p in points if shapely.box(*box).contains(p["g"])]
         isl = [shapely.make_valid(a["g"]) for a in self.osm["areas"] if a["tags"].get("area:highway") == "traffic_island" and shapely.box(*box).contains(a["g"])]
@@ -280,7 +288,7 @@ class Core:
         self.rings = []
         if not len(u):
             return self
-        self.pieces, self.junctions = planar.split(E, use, u)
+        self.pieces, self.junctions = planar.split(E, use, u, bays=self.bay)
         pressed = [use[i] for i in use if paving(E[i]) == STAMPED]
         if pressed:
             other = [use[i] for i in use if paving(E[i]) != STAMPED and CLASSES[E[i]["cls"]][1] >= 4]
@@ -300,7 +308,7 @@ class Core:
         lines = [shapely.LineString(e["p"]) for e in self.rails.edges if e["level"] == 0]
         parts = {
             "road": u,
-            "house": shapely.buffer(self.houses, 0.02, quad_segs=1, join_style="mitre"),
+            "house": [*shapely.buffer(self.houses, 0.02, quad_segs=1, join_style="mitre"), *planar.polygons(shapely.intersection(walks.parks(), area))],
             "walk": [*w, *(shapely.buffer(x["g"], 0.85, cap_style="flat", quad_segs=4) for x in side.walk if area.intersects(x["g"]))],
             "verge": v,
             "drive": [*minor.values(), *throat],
@@ -469,10 +477,12 @@ class Core:
         self.paint.stalls()
         self.paint.bays()
         self.paint.beale()
+        self.paint.merges()
         self.streets(tile)
         self.areas(tile)
         self.rims(tile)
         self.barriers(tile)
+        self.walls(tile)
         self.tracks(tile)
         self.overhead(tile)
         self.paint.rails(self.level_crossings)
@@ -487,11 +497,14 @@ class Core:
         self.level_crossings, self.inlaid = [], []
         for kind, p, h, i, line, s in R.segments(self.sunk, self.own):
             n = normals(p)
+            real = shapely.contains_xy(U, p[:, 0], p[:, 1])
+            f = lambda q: np.where(real, self.H.pavement(q), self.outside(q))
+            tram = rail.kind(R.edges[i]["tags"]) == rail.TRAM
+            if kind == rail.STREET and not tram and np.median(h - f(p)) > 2:
+                kind = rail.BRIDGE  # the survey saw the street below
             if kind == rail.STREET:
-                real = shapely.contains_xy(U, p[:, 0], p[:, 1])
-                f = lambda q: np.where(real, self.H.pavement(q), self.outside(q))
                 h, side = f(p), (f(p + n) - f(p - n)) / 2
-                if rail.kind(R.edges[i]["tags"]) != rail.TRAM:
+                if not tram:
                     kind = 5  # concrete panels at a grade crossing
                     if real.sum() > 1:
                         self.level_crossings.append((p[real], n[real], h[real], i))
@@ -532,6 +545,8 @@ class Core:
             e = self.E[i]
             cuts = np.arange(0, b, self.LONG)  # counted from the beginning of the street, the same in every block
             cuts = np.r_[a, cuts[(cuts > a + 12) & (cuts < b - 12)], b]
+            for z in planar.breaks(e, a, b):
+                cuts = np.sort(np.r_[cuts[(np.abs(cuts - z) > 6) | (cuts == a) | (cuts == b)], z])
             for end, z in ((0, self.paint.solid.get((i, 0))), (1, self.paint.solid.get((i, 1)))):
                 if z:  # lane lines change from broken to solid here
                     z = z if end == 0 else arc(e["p"])[-1] - z
@@ -574,7 +589,7 @@ class Core:
             t[-1] = b
             S, nn = arc(e["p"]), normals(e["p"])
             q = np.stack([np.interp(t, S, e["p"][:, 0]), np.interp(t, S, e["p"][:, 1])], 1)
-            m = np.stack([np.interp(t, S, nn[:, 0]), np.interp(t, S, nn[:, 1])], 1)
+            m = planar.square(e, np.stack([np.interp(t, S, nn[:, 0]), np.interp(t, S, nn[:, 1])], 1), a, b)
             L, R = at(e["L"], t), at(e["R"], t)
             h = self.H.pavement(q)
             hl, hr = self.H.pavement(q - m * np.maximum(L - 0.3, 0)[:, None]), self.H.pavement(q + m * np.maximum(R - 0.3, 0)[:, None])
@@ -592,7 +607,8 @@ class Core:
             line = self.paint.lines(e, a, b)
             T.add(piece_n=len(k), piece_surface=self.made(e, col[j]), piece_flags=self.flags(e, a, b), piece_r=c[0], piece_g=c[1], piece_b=c[2],
                   piece_lane0=round(first * 100) + 32768, piece_laneWidth=min(255, round(wide / 0.02)), piece_laneCount=count, piece_lines=len(line),
-                  piece_from=np.arctan2(m[0, 1], m[0, 0]) % (2 * np.pi) / (2 * np.pi) * 65535, piece_to=np.arctan2(m[-1, 1], m[-1, 0]) % (2 * np.pi) / (2 * np.pi) * 65535)
+                  piece_from=np.arctan2(m[0, 1], m[0, 0]) % (2 * np.pi) / (2 * np.pi) * 65535, piece_to=np.arctan2(m[-1, 1], m[-1, 0]) % (2 * np.pi) / (2 * np.pi) * 65535,
+                  piece_phase=planar.phase(e, a))
             T.xy("station", q[k], h[k])
             T.add(station_left=L[k] * 100, station_right=R[k] * 100, station_dl=dl[k] * 100 + 128, station_dr=dr[k] * 100 + 128)
             for ty, v in line:
@@ -784,6 +800,7 @@ class Core:
             k = np.arange(z, z + len(edge) + 1)
             for i, j in spans(~edge & ~(wall[k[1:]] & wall[k[:-1]])):
                 part = k[i:j + 1]
+                part = part[thin(np.column_stack([C[part], H[part], drop[part]]), np.array([0.015, 0.015, 0.025, 0.2]))]
                 for m in lengths(part, far, 40):
                     T = tile(middle(C[m]))
                     T.add(apron_n=len(m), apron_drop=(drop[m] + 1) / 0.02)
@@ -806,6 +823,36 @@ class Core:
                 T = tile(middle(q[m]))
                 T.add(kerb_n=len(m), kerb_flags=MEDIAN, kerb_rise=np.zeros(len(m)))
                 T.xy("kerb", q[m], h[m])
+
+    def walls(self, tile):
+        """The abutments beside streets that pass below a railway. Their lines have the street on the left."""
+        places = [c for c in (earthworks.news() or {"places": []})["places"] if self.mine(np.mean(c["outline"], 0))]
+        if not places:
+            return
+        shapes = [shapely.make_valid(shapely.Polygon(c["outline"])) for c in places]
+        paved = shapely.buffer(shapely.union_all(np.asarray(self.u, dtype=object)), 0.3)
+        shapely.prepare(paved)
+        for n, c in enumerate(places):
+            f, o = np.array(c["floor"]), np.array(c["outline"])
+            line, m = shapely.LineString(f[:, :2]), len(f)
+            others = shapely.union_all([g for k, g in enumerate(shapes) if k != n])
+            for p in (o[:m][::-1], o[m:][::-1]):
+                S = arc(p)
+                s = np.linspace(0, S[-1], max(2, int(S[-1] / 1.5) + 1))
+                q = np.stack([np.interp(s, S, p[:, 0]), np.interp(s, S, p[:, 1])], 1)
+                floor = np.interp(shapely.line_locate_point(line, shapely.points(q)), arc(f[:, :2]), f[:, 2])
+                top = np.max([self.H.ground(q + normals(q) * d) for d in self.BEHIND], 0)
+                top = median_filter(top, 5, mode="nearest") + 0.12
+                ok = (top - floor > 0.6) & ~shapely.contains_xy(paved, q) & ~shapely.contains_xy(others, q)
+                for i, j in spans(ok):
+                    if j - i < 3:
+                        continue
+                    part = np.arange(i, j)
+                    k = part[thin(np.column_stack([q[part], floor[part], top[part]]), np.array([0.04, 0.04, 0.05, 0.08]))]
+                    for w in lengths(k, s, 40):
+                        T = tile(middle(q[w]))
+                        T.add(kerb_n=len(w), kerb_flags=ABUTMENT, kerb_rise=np.clip((top[w] - floor[w] + 0.3) / 0.04, 0, 255))
+                        T.xy("kerb", q[w], floor[w] - 0.3)
 
     def traffic(self):
         """What moves here needs more than the picture shows: heights along every street, stop lines, stalls, walks."""

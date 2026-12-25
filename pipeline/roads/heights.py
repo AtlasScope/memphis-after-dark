@@ -3,6 +3,8 @@
 A plain blur would mix the gutter with the sidewalk 15 cm above it, so the mean is taken
 separately inside and outside the pavement (normalised convolution).
 """
+import functools
+
 import cv2
 import numpy as np
 import rasterio
@@ -12,8 +14,10 @@ from rasterio.transform import from_origin
 from rasterio.windows import Window
 
 from common import GAUGE_ZERO, RAW
+from ground_detail import shape
 
-from . import decks, grade
+from . import decks, earthworks, grade
+from .graph import CLASSES
 from .sections import arc, at, normals
 from .source import CORE, Raster
 
@@ -27,9 +31,22 @@ def along(e, s, off=0.0):
     return q + m * np.asarray(off)[..., None], m
 
 
-def surveyed():
-    """The best ground at any point: 1 m fine downtown, 4 m fine elsewhere."""
-    fine, wide = Raster("ground/r0_1m.tif", keep=24), Raster("ground/r1_4m.tif", keep=80)
+def settle(z, west, north, step, zero=0.0, raster=None):
+    """Lays everything over the surveyed ground that was built since: streets below railways, and the river parks
+    (pipeline/ground_detail), unless pipeline/ground.py has marked the raster as done."""
+    earthworks.renew(z, west, north, step, zero)
+    if raster is None or not shape.settled(raster):
+        h, w = z.shape
+        z[:] = shape.reshape(z + (GAUGE_ZERO - zero), west + (np.arange(w) + 0.5) * step, north - (np.arange(h) + 0.5) * step) - (GAUGE_ZERO - zero)
+    return z
+
+
+def surveyed(renewed=True):
+    """The best ground at any point: 1 m fine downtown, 4 m fine elsewhere, with the earthworks since the survey."""
+    fine = Raster("ground/r0_1m.tif", keep=24)
+    wide = Raster("ground/r1_4m.tif", keep=80, fix=functools.partial(earthworks.renew, zero=GAUGE_ZERO) if renewed else None)
+    if renewed:
+        fine.fix = functools.partial(settle, zero=GAUGE_ZERO, raster=fine.d)
 
     def level(p):
         p = np.asarray(p, np.float64)
@@ -156,6 +173,14 @@ def stations(E, nodes, level, survey, rails=None):
     return n
 
 
+def unveil(E):
+    """The map calls a street below a railway a tunnel. Once its floor is known it is drawn like any other street;
+    only drives below houses stay hidden."""
+    for e in E.values():
+        if e["level"] < 0 and CLASSES[e["cls"]][1] >= 2:
+            e["level"] = 0
+
+
 class Lift:
     """What the even grades of `stations` changed, for any point on a street or beside it."""
 
@@ -210,9 +235,10 @@ def blur(v, w, sigma):
 
 
 def carve(z, e0, n1, step, places):
-    """Opens the underpasses `places` (from `cuts`) in a ground raster, scene heights, first row in the north."""
+    """Opens the underpasses `places` (from `cuts`) in a ground raster, scene heights, first row in the north. The bank
+    begins a cell behind the abutments, so that no slope of the terrain stands in front of them."""
     for c in places:
-        g = shapely.make_valid(shapely.Polygon(c["outline"]))
+        g = shapely.buffer(shapely.make_valid(shapely.Polygon(c["outline"])), 0.9 * step, join_style="mitre")
         x0, y0, x1, y1 = g.bounds
         a, b = max(int((x0 - e0) / step), 0), min(int((x1 - e0) / step) + 2, z.shape[1])
         i, j = max(int((n1 - y1) / step), 0), min(int((n1 - y0) / step) + 2, z.shape[0])
@@ -238,6 +264,7 @@ class Heights:
             c1, r1 = min(int(box[2] + 20 - d.bounds.left), d.width), min(int(d.bounds.top - box[1] + 20), d.height)
             self.g = d.read(1, window=Window(c0, r0, c1 - c0, r1 - r0)).astype(np.float32) - GAUGE_ZERO
             self.x0, self.y1 = d.bounds.left + c0, d.bounds.top - r0
+            settle(self.g, self.x0, self.y1, 1.0, raster=d)
         self.g = np.nan_to_num(self.g, nan=float(np.nanmedian(self.g)))
         h, w = self.g.shape
         tr = from_origin(self.x0, self.y1, 1, 1)
@@ -246,6 +273,11 @@ class Heights:
         outer = 1 - cv2.dilate(m, np.ones((2, 2), np.uint8)).astype(np.float32)
         if buildings is not None:
             outer *= 1 - rasterize([(p, 1) for p in buildings], out_shape=(h, w), transform=tr, dtype=np.uint8) * 0.999
+        # Walks below a railway know nothing of the bank that stands beside them
+        under = shapely.intersection(earthworks.openings(0.5), shapely.box(self.x0, self.y1 - h, self.x0 + w, self.y1))
+        if not under.is_empty:
+            near = cv2.dilate(rasterize([(under, 1)], out_shape=(h, w), transform=tr, dtype=np.uint8), np.ones((17, 17), np.uint8)) > 0
+            outer[near & (self.g > cv2.erode(self.g, np.ones((13, 13), np.uint8)) + 1.2)] = 0
         self.road = self.field(inner, 1.6, 6.0)
         self.walk = self.field(outer + 1e-5, 1.3, 5.0)
 

@@ -8,12 +8,12 @@ import numpy as np
 import shapely
 
 from arch import equipment, flag
-from mesh_format import CONCRETE, GLASS, LAMP, MATTE, METAL, OFFICE, PAINT, SHOP, STONE, MeshBuilder, lettering
+from mesh_format import CONCRETE, LAMP, MATTE, METAL, OFFICE, PAINT, SHOP, STONE, MeshBuilder, lettering
 
-from .parts import Site, bays, deck, parapet
+from .parts import Site, bays, deck
 
-WHITE, SHADE, LOUVRE, RINGC = (228, 236, 238), (206, 216, 220), (188, 185, 177), (212, 224, 230)
-PANE = (20, 40, 66)
+WHITE, SHADE, LOUVRE, RINGC = (228, 236, 238), (206, 216, 220), (176, 180, 175), (228, 236, 238)
+PANE = (14, 26, 42)
 S, ROW0, ROWS = 3.455, 81.6, 22
 ROW = lambda k: ROW0 - k * S
 U0, V0, U1, V1 = -19.1, -17.3, 23.1, 19.1
@@ -27,7 +27,7 @@ def margin(w, n):
 
 
 def shaft(b, fine, s):
-    pane = b.glazing(bay=BAY, storey=S, w=1.40, h=2.40, recess=0.06, bar=0.035, frame=WHITE, glass=PANE, mirror=0.5, blinds=0.22, use=OFFICE, seed=0.17)
+    pane = b.glazing(bay=BAY, storey=S, w=1.40, h=2.40, recess=0.06, bar=0.035, frame=WHITE, glass=PANE, blinds=0.08, use=OFFICE, seed=0.17)
     white = dict(color=WHITE, mat=PAINT)
     lo, hi = ROW(ROWS - 1) - S / 2, ROW(0) + S / 2
     for side, w in s.faces(U0, V0, U1, V1).items():
@@ -58,14 +58,15 @@ def ring(b, fine, s):
     """Pale panels in front of the plant, lit on every night of the year, with the bank's name on all sides."""
     q = (-17.8, -15.1, 20.8, 17.3)
     z0, z1 = 94.7, 103.4
-    glow = dict(light=0.11)
+    # Soft enough for the letters to stand dark against it, as in the photographs of 2010 and 2020.
+    glow = dict(light=0.012)
     for side, w in s.faces(*q).items():
         w.wall(b, 0, w.length, z0, z1, color=RINGC, mat=PAINT, **glow)
         n = round(w.length / 1.93)
         x = bays(n, w.length)
         pair = np.concatenate([x[1:-1] - 0.09, x[1:-1] + 0.09])
-        w.boxes(fine, [(p - 0.03, p + 0.03, z0, z1, 0, 0.08) for p in pair], color=(236, 242, 244), mat=PAINT, light=0.07)
-        w.boxes(fine, [(0, w.length, z0 + (z1 - z0) * t - 0.02, z0 + (z1 - z0) * t + 0.02, 0, 0.03) for t in (1 / 3, 2 / 3)], color=(186, 198, 200), mat=PAINT, light=0.05)
+        w.boxes(fine, [(p - 0.03, p + 0.03, z0, z1, 0, 0.08) for p in pair], color=RINGC, mat=PAINT, light=0.012)
+        w.boxes(fine, [(0, w.length, z0 + (z1 - z0) * t - 0.02, z0 + (z1 - z0) * t + 0.02, 0, 0.03) for t in (1 / 3, 2 / 3)], color=(186, 198, 200), mat=PAINT, light=0.009)
         w.boxes(b, [(-0.06, w.length + 0.06, z1 - 0.12, z1 + 0.08, -0.4, 0.08)], skip="B", color=(236, 242, 244), mat=PAINT)
         sign(b, w, (w.length - 20.9) / 2)
     inner = shapely.Polygon(s.ring((q[0] + 1.5, q[1] + 1.5), (q[2] - 1.5, q[1] + 1.5), (q[2] - 1.5, q[3] - 1.5), (q[0] + 1.5, q[3] - 1.5)))
@@ -98,7 +99,7 @@ def sign(b, w, s0):
     at = ((s0, z0),)
     w.plate(b, box.difference(red).difference(arc).difference(star), 0.0, 0.16, at=at, color=(34, 84, 150), mat=PAINT)
     w.plate(b, red, 0.0, 0.16, at=at, color=(204, 42, 48), mat=PAINT)
-    w.plate(b, shapely.union_all([arc, star.intersection(box)]), 0.0, 0.14, at=at, color=(240, 244, 246), mat=PAINT, light=0.05)
+    w.plate(b, shapely.union_all([arc, star.intersection(box)]), 0.0, 0.14, at=at, color=(240, 244, 246), mat=PAINT, light=0.008)
     for word, z in (("FIRST", 99.95), ("HORIZON", 97.05)):
         # This typeface has far more points in its outlines than letters of two metres need.
         shapes, _ = lettering(word, "alegreya", 900, 2.15, 0.02, 4)
@@ -134,8 +135,8 @@ def base(b, fine, s):
 
 def annex(b, fine, s):
     """The low hall towards Monroe Avenue, taller at the back because the street falls away."""
-    tall = b.glazing(bay=1.5, storey=7.6, w=1.44, h=7.5, recess=0.05, mull=(0, 0), bar=0.03, frame=SHADE, glass=(16, 20, 26), mirror=0.35, blinds=0.0, use=OFFICE, seed=0.31)
-    upper = b.glazing(bay=1.5, storey=3.2, w=1.44, h=3.1, recess=0.05, mull=(0, 0), bar=0.03, frame=SHADE, glass=(16, 20, 26), mirror=0.35, blinds=0.1, use=OFFICE, seed=0.32)
+    tall = b.glazing(bay=1.5, storey=7.6, w=1.44, h=7.5, recess=0.05, mull=(0, 0), bar=0.03, frame=SHADE, glass=(16, 20, 26), mirror=0.18, blinds=0.0, use=OFFICE, seed=0.31)
+    upper = b.glazing(bay=1.5, storey=3.2, w=1.44, h=3.1, recess=0.05, mull=(0, 0), bar=0.03, frame=SHADE, glass=(16, 20, 26), mirror=0.18, blinds=0.1, use=OFFICE, seed=0.32)
     door = b.glazing(bay=2.5, storey=3.4, w=2.4, h=3.2, recess=0.6, mull=(1.2, 2.3), bar=0.06, frame=(40, 42, 44), glass=(30, 34, 38), blinds=0.0, level=0.03, use=SHOP, seed=0.33)
     white, stone = dict(color=WHITE, mat=PAINT), dict(color=(198, 194, 186), mat=STONE)
     u0, v0, u1, v1 = ANNEX

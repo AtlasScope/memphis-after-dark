@@ -183,21 +183,23 @@ def forecourt(S, T=None):
     b, f = S.main, S.fine
     T = T or Terrain()
     looks = {"pave": ((196, 188, 174), MATTE), "drive": ((150, 146, 138), MATTE), "lawn": ((104, 112, 62), PLANTING), "bed": ((92, 78, 58), MATTE), "walk": ((206, 200, 188), MATTE)}
+    floor = Drawn.under(np.concatenate([ring for _, _, ring in PLANS["forecourt"]]), (0, 0))
     for kind, lift, ring in PLANS["forecourt"]:
         color, mat = looks[kind]
-        carpet(b, S.local(ring), T, S.origin, lift=lift, step=6.0, color=color, mat=mat)
+        carpet(b, S.local(ring), floor, S.origin, lift=lift - 0.07, color=color, mat=mat)
     rng = np.random.default_rng(5)
     # Low planting along the oval: clipped balls, set out like the older gardens of the campus.
     for e, n, r in PLANS["shrubs"]:
         y = float(T([(e, n)])[0])
         p = (e - S.origin[0], n - S.origin[1])
-        f.lathe([(r * 0.75, 0.0), (r, r * 0.45), (r * 0.72, r * 1.0), (r * 0.25, r * 1.22), (0.0, r * 1.25)], center=up(p, y + 0.1), sides=7, color=(58 + int(rng.integers(0, 24)), 78 + int(rng.integers(0, 18)), 40), mat=PLANTING)
+        bush(f, p, y + 0.1, r, rng, leaves=30)
     # White roof over the arrivals: only its outline and brightness are known.
     A = S.frame(1452.5, 920, -18)
     g = float(T([(1452.5, 920)])[0])
     S.on(g)
     r = A.rect(-5.5, -13, 5.5, 13)
-    b.prism(shapely.Polygon(ccw(r)), g + 4.6, g + 5.2, bottom=True, color=(238, 236, 230), mat=PAINT)
+    b.prism(shapely.Polygon(ccw(r)), g + 4.95, g + 5.25, bottom=True, color=(238, 236, 230), mat=PAINT)
+    b.prism(shapely.Polygon(grow(ccw(r), -0.45)), g + 4.6, g + 4.95, bottom=True, top=False, color=(206, 202, 194), mat=PAINT)
     for u in (-3.6, 3.6):
         for v in (-10.5, -3.5, 3.5, 10.5):
             b.lathe([(0.17, 0.0), (0.17, 4.6)], center=A.at(u, v, g), sides=10, color=(228, 226, 220), mat=PAINT)

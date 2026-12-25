@@ -1,6 +1,7 @@
 /** The date and the hour: any day since 2 January 1885, with the river as it was measured that morning. */
 import { clamp } from '../core/math'
 import { fromLocal, localParts } from '../core/time'
+import type { Moment } from '../city/calendar'
 import { RIVER_MARKS, goldenHour } from '../city/scenarios'
 import { recordedStage } from '../city/stage'
 import { FIRST_MOMENT, LAST_MOMENT } from '../app/share'
@@ -30,6 +31,8 @@ export class Time implements Panel {
   readonly id = 'time'
   readonly title = 'Date and time'
   readonly root: HTMLElement
+  /** To an event of the evening: its hour and, when it has one, its place. */
+  onMoment: (m: Moment) => void = () => {}
   private date: HTMLInputElement
   private clockIn: HTMLInputElement
   private evening = h('p', { class: 'time-date' })
@@ -201,7 +204,8 @@ export class Time implements Panel {
     const key = marks.map((m) => m.ms).join()
     if (key === this.listed) return
     this.listed = key
-    fill(this.marks, timetable(marks.map((m) => ({ when: timeText(m.ms, true), label: m.label, run: () => session.goTo(m.ms) }))))
+    const go = (m: Moment) => (m.place || m.view ? `See it at ${timeText(m.ms)}` : `Go to ${timeText(m.ms)}`)
+    fill(this.marks, timetable(marks.map((m) => ({ when: timeText(m.ms, true), label: m.label, title: go(m), run: () => this.onMoment(m) }))))
   }
 
   /** One pass over the record: 51,000 mornings, a few milliseconds. */

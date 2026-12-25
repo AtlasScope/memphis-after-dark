@@ -18,14 +18,14 @@ function clip(x: Float32Array, rate: number, level: number): Clip {
 export function kick(rate: number, seed: number): Clip {
   const r = rng(seed)
   const x = new Float32Array(Math.round(0.55 * rate))
-  const base = between(r, 50, 52)
+  const base = between(r, 54, 56)
   let phase = 0
   for (let i = 0; i < x.length; i++) {
     const t = i / rate
     const f = base * (1 + 1.15 * Math.exp(-t / 0.018) + 0.12 * Math.exp(-t / 0.09))
     phase += (TAU * f) / rate
     const rise = 1 - Math.exp(-t / 0.0022)
-    x[i] = Math.sin(phase) * rise * Math.exp(-t / 0.115) + 0.16 * Math.sin(phase * 1.59 + 0.6) * rise * Math.exp(-t / 0.05)
+    x[i] = Math.sin(phase) * rise * Math.exp(-t / 0.115) + 0.26 * Math.sin(phase * 1.59 + 0.6) * rise * Math.exp(-t / 0.06)
   }
   const felt = Biquad.low(rate, 900, 0.7)
   for (let i = 0; i < 0.02 * rate; i++) x[i]! += felt.step(gauss(r)) * 0.5 * Math.exp(-i / (0.004 * rate))

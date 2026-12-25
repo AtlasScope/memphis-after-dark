@@ -5,6 +5,7 @@ import type { Fleet, Posed } from './Fleet'
 import { liveryOf } from './liveries'
 import type { Flight } from './night'
 import { doorOf } from './ramp'
+import { bendOf } from './shapes'
 import type { Craft } from './traffic'
 
 const TAU = Math.PI * 2
@@ -29,7 +30,7 @@ export function posed(fleet: Fleet, c: Craft, t: number, seconds: number, fade: 
   out.roll = c.bank
   out.scale = f.type.scale
   // Wings are drawn as they hang on the ground; the load of the air bends them up.
-  out.flex = c.lift * info.span * (f.type.model === 'b77l' ? 0.075 : cls === 'ga' ? 0.012 : 0.05)
+  out.flex = c.lift * info.span * bendOf(f.type.model, cls)
   out.gear = c.gear
   out.flaps = c.flaps
   out.spoilers = c.spoilers

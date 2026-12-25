@@ -10,14 +10,15 @@ import type { Ray } from 'three'
 import { airAt, parked, standing } from '../city/colossus'
 import type { City } from '../city/City'
 import { clamp } from '../core/math'
-import type { U } from '../render/globals'
+import { G, type U } from '../render/globals'
 import { LightField, WITH_LAMPS } from '../render/Lights'
 import { castShadow, LAYER_REFLECT } from '../render/Shadows'
 import type { MeshData } from '../workers/meshes.decode'
 import { Copies, Rotors } from './colossus/Copies'
 import { Fences } from './colossus/Fences'
 import { Fleet } from './colossus/Fleet'
-import type { Manifest, SiteEntry, TextEntry, ZoneEntry } from './colossus/manifest'
+import { Rounds } from './colossus/Rounds'
+import type { Manifest, SiteEntry, SiteName, TextEntry, ZoneEntry } from './colossus/manifest'
 import { plantMaterials } from './colossus/plant'
 import { hitPrism } from './Landmarks'
 import { loadBundle } from './Solid'
@@ -79,7 +80,7 @@ class Site {
     mesh.position.set(this.entry.origin[0], 0, -this.entry.origin[1])
     mesh.renderOrder = fade ? 23 : 20
     if (!fade) mesh.layers.enable(LAYER_REFLECT)
-    if (!fade || this.ctx.quality.highShadows) castShadow(mesh, cast)
+    if (!fade || this.ctx.quality.highShadows) castShadow(mesh, cast, !fade)
     this.ctx.engine.scene.add(mesh)
     return mesh
   }
@@ -135,10 +136,10 @@ export class Colossus implements System {
   private rotors: Rotors | null = null
   private lamps?: LightField
   private fences?: Fences
+  private rounds?: Rounds
   private open: U<number> = { value: 1 / 90 }
   private at = new Vector3(1e9, 0, 0)
   private minute = NaN
-  private busy = 0
   private share = 0.6
   private ms = 0
 
@@ -175,23 +176,29 @@ export class Colossus implements System {
       this.date(frame.ms, this.ctx.city)
     }
     if (later || eye.distanceToSquared(this.at) > STEP * STEP) this.choose(eye, detail)
+    this.rounds?.update(frame.ms, eye, detail, G.uLampOn.value)
   }
 
   /** What depends on the date and the hour. */
   private date(ms: number, city: City): void {
-    this.busy = parked(ms)
     this.share = clamp(0.45 + (airAt(ms, city.levers).celsius - 5) / 35, 0.3, 1)
     for (const s of this.sites) s.date(ms)
     const f = this.fences
     f?.phases.forEach((p, i) => (f.stand.value[i] = standing(p, ms)))
+    this.rounds?.date((p) => standing(p, ms), (s) => this.busy(s))
     this.light(ms)
+  }
+
+  /** Share of the parking places taken: Colossus 1 is run by few people at night, at the building sites the work goes on. */
+  private busy(site: SiteName): number {
+    return parked(this.ms, site === 'one' ? undefined : 0.72)
   }
 
   private choose(eye: Vector3, detail: number): void {
     this.at.copy(eye)
     for (const c of this.copies.values()) c.begin()
     this.rotors?.begin()
-    for (const s of this.sites) if (s.edge < 2500) s.fleet.choose(eye, detail, s.grown, this.busy, this.copies, this.rotors, this.share)
+    for (const s of this.sites) if (s.edge < 2500) s.fleet.choose(eye, detail, s.grown, this.busy(s.entry.name), this.copies, this.rotors, this.share)
     for (const c of this.copies.values()) c.end()
     this.rotors?.end()
   }
@@ -214,6 +221,7 @@ export class Colossus implements System {
           this.copies.set(name, c)
           scene.add(c.mesh)
         }
+        this.rounds = new Rounds(m.routes ?? [], models, this.ctx)
         this.rotors = new Rotors(this.ctx.quality.detail < 0.6 ? 900 : 4000, this.ctx, this.open)
         scene.add(this.rotors.mesh)
         // One mesh in every frame: all six at once would hold up a phone
@@ -275,7 +283,7 @@ export class Colossus implements System {
     }
     for (const s of this.sites) {
       if (s.edge > 6000) continue
-      const h = s.fleet.hit(ray.origin, ray.direction, s.grown, this.busy, m.texts)
+      const h = s.fleet.hit(ray.origin, ray.direction, s.grown, this.busy(s.entry.name), m.texts)
       if (!h || h.distance > near + 1) continue
       near = h.distance
       best = m.texts[h.member.text]!

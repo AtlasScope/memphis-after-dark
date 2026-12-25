@@ -458,7 +458,7 @@
 /* Short windows, mostly phones lying down. */
 @media (max-height: 480px) {
   :root {
-    --row: 2.9rem;
+    --row: max(2.9rem, 44px);
     --tape: 3.2rem;
   }
 }

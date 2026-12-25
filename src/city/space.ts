@@ -18,6 +18,8 @@ export interface Air {
   cover: number
 }
 export const CLEAR_NIGHT: Readonly<Air> = { outage: 0, cover: 0 }
+/** Whether the clouds are closed, so that nothing beyond them can be seen. */
+export const clouded = (air: Readonly<Air>): boolean => air.cover > 0.85
 /** Satellites are counted from here up, degrees: lower down houses and haze hide them. */
 export const COUNTED = 10
 
@@ -33,6 +35,8 @@ const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest',
 const point = (degrees: number): string => POINTS[Math.round(degrees / 45) % 8]!
 const round = (x: number): string => Math.round(x).toLocaleString('en-US')
 const miles = (km: number): string => round(km * 0.621371)
+const degrees = (x: number): string => (Math.round(x) === 1 ? '1 degree' : `${Math.round(x)} degrees`)
+const and = (names: string[]): string => names.join(', ').replace(/, ([^,]*)$/, names.length > 2 ? ', and $1' : ' and $1')
 const signed = (m: number, digits = 1): string => m.toFixed(digits).replace(/^-(?=.*[1-9])/, '\u2212').replace('-', '')
 const aloft = (p: Readonly<Vec>) => Math.hypot(p[0], p[1], p[2]) - EARTH
 
@@ -77,9 +81,9 @@ export const limitAt = (ms: number, air: Readonly<Air> = CLEAR_NIGHT): number =>
 export interface Shining {
   altitude: number
   azimuth: number
-  /** Through the air. */
+  /** Above the air, as almanacs give it. */
   magnitude: number
-  /** Bright enough for the eye at this hour, clouds aside. */
+  /** Bright enough for the eye at this hour through this much air, clouds aside. */
   visible: boolean
 }
 
@@ -92,8 +96,8 @@ export function planetsUp(ms: number, limit = limitAt(ms)): PlanetUp[] {
   return planets(ms)
     .map((planet) => {
       const { altitude, azimuth } = equatorialToHorizontal(planet.ra, planet.dec, ms, ORIGIN.lat, ORIGIN.lon)
-      const magnitude = planet.magnitude + dimming(altitude)
-      return { planet, altitude, azimuth, magnitude, visible: magnitude < limit }
+      const { magnitude } = planet
+      return { planet, altitude, azimuth, magnitude, visible: magnitude + dimming(altitude) < limit }
     })
     .filter((p) => p.altitude > 0)
     .sort((a, b) => a.magnitude - b.magnitude)
@@ -109,7 +113,7 @@ export interface Satellites {
   /** Of those bright enough for the eye here, and with the city dark. */
   seen: number
   seenInTheDark: number
-  /** Magnitude of the brightest through the air, or null when all are dark. */
+  /** Magnitude of the brightest, seen through the air, or null when all are dark. */
   brightest: number | null
   /** Whether these are the real places or what was usual at the time. */
   actual: boolean
@@ -161,8 +165,8 @@ export function stationNow(ms: number, limit = limitAt(ms)): StationNow | null {
   const p = stationAt(ms)
   const look = lookAt(p, v.turn)
   const sunlit = isLit(p, v.sun)
-  const magnitude = stationMagnitude(look, v, ms) + dimming(look.altitude)
-  return { look, altitude: look.altitude, azimuth: look.azimuth, up: aloft(p), sunlit, magnitude, visible: sunlit && look.altitude > 0 && magnitude < limit, basis }
+  const magnitude = stationMagnitude(look, v, ms)
+  return { look, altitude: look.altitude, azimuth: look.azimuth, up: aloft(p), sunlit, magnitude, visible: sunlit && look.altitude > 0 && magnitude + dimming(look.altitude) < limit, basis }
 }
 
 /** The next pass of the station that the eye can see and whose time is known, within ten days. */
@@ -188,38 +192,36 @@ const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', week
 export function readings(ms: number, fleet: Fleet | null, air: Readonly<Air> = CLEAR_NIGHT): Reading[] {
   const now = skyNow(ms, fleet, air)
   const out: Reading[] = []
+  const closed = clouded(air)
   const s = now.satellites
-  if (s) {
+  if (s?.orbiting === 0) out.push({ label: 'Starlink satellites above Memphis', value: '0', basis: 'observed', note: 'The first sixty were launched on May 23, 2019, in the evening.' })
+  else if (s) {
     const basis: Basis = s.actual ? 'observed' : 'simulated'
-    if (s.orbiting) {
-      out.push({
-        label: 'Starlink satellites above Memphis',
-        value: String(s.above),
-        basis,
-        note: `Higher than ${COUNTED} degrees, of ${round(s.orbiting)} in orbit. ${s.strung ? `${s.strung} of them are the string of lights, rebuilt from sightings elsewhere. The others: typical, not actual.` : s.actual ? SAVED : typical(ms, fleet!)}`,
-      })
+    const source = s.strung ? `${s.strung} of them are the string of lights, rebuilt from sightings elsewhere. The others: typical, not actual.` : s.actual ? SAVED : typical(ms, fleet!)
+    out.push({ label: 'Starlink satellites above Memphis', value: String(s.above), basis, note: `Higher than ${COUNTED} degrees, of ${round(s.orbiting)} ${s.actual ? 'whose orbits are published' : 'in orbit'}. ${source}` })
+    if (s.above) {
       const night = sunPosition(ms, ORIGIN.lat, ORIGIN.lon).altitude < -0.8
-      const all = night ? 'All of them: so high up the sun has not set.' : 'By day all of them, but the blue sky outshines them.'
-      out.push({ label: night ? 'Still in sunlight' : 'In sunlight', value: String(s.sunlit), basis, note: s.sunlit < s.above ? 'The others are in the shadow of the Earth and dark.' : all })
+      const all = night ? 'So high up the sun has not set.' : 'By day the sky outshines them.'
+      const shade = s.sunlit ? 'The others are in the shadow of the Earth and dark. Made visible, they are the blue ones.' : 'They are all in the shadow of the Earth and dark. Made visible, they are blue.'
+      out.push({ label: night ? 'Still in sunlight' : 'In sunlight', value: String(s.sunlit), basis, note: s.sunlit < s.above ? shade : all })
+      // How bright they are is only known on average.
+      const lights = s.seenInTheDark > s.seen ? ` With the lights of the city out there would be ${s.seenInTheDark}.` : ''
       out.push({
         label: 'Bright enough for the eye',
-        value: String(s.seen),
-        // How bright they are is only known on average.
+        value: closed ? '0' : String(s.seen),
         basis: 'simulated',
-        note:
-          s.seenInTheDark > s.seen
-            ? `The glow of the city hides everything fainter than about magnitude ${signed(now.limit, 0)}. With the lights out there would be ${s.seenInTheDark}.`
-            : `The faintest light the eye makes out in this sky is about magnitude ${signed(now.limit, 0)}.`,
+        note: closed ? `Clouds cover the sky. Without them it would be ${s.seen}.` : `In this sky the eye makes out nothing fainter than about magnitude ${signed(now.limit, 0)}.${lights}`,
       })
-    } else out.push({ label: 'Starlink satellites above Memphis', value: '0', basis: 'observed', note: 'The first sixty were launched on May 23, 2019, in the evening.' })
+    }
   }
-  if (now.station) {
-    const { next, station } = now
-    if (station.altitude > 0) out.push({ label: 'Space station', value: `${Math.round(station.altitude)}\u00b0 up in the ${point(station.azimuth)}`, basis: station.basis === 'known' ? 'observed' : 'simulated', note: station.basis === 'known' ? FROM_NASA : NOT_ACTUAL })
-    else if (next) out.push({ label: 'Space station', value: `${day.format(next.rise)}, ${formatTime(next.lit!.from)}`, basis: 'observed', note: `The next pass that can be seen: ${Math.round(next.height)} degrees high, magnitude ${signed(next.magnitude)}. ${FROM_NASA}` })
-  }
-  const seen = now.planets.filter((p) => p.visible)
-  out.push({ label: 'Visible planets', value: seen.length ? seen.map((p) => p.planet.name).join(', ') : 'none', basis: 'observed', note: 'Calculated from the theory VSOP87 and good to half a minute of arc.' })
+  const { next, station } = now
+  if (station && station.altitude > 0) {
+    const light = !station.sunlit ? 'In the shadow of the Earth, and so not to be seen.' : closed ? 'In sunlight, but behind clouds.' : `In sunlight, magnitude ${signed(station.magnitude)}${faint(station)}.`
+    out.push({ label: 'Space station', value: `${Math.round(station.altitude)}\u00b0 up in the ${point(station.azimuth)}`, basis: station.basis === 'known' ? 'observed' : 'simulated', note: `${light} ${station.basis === 'known' ? FROM_NASA : NOT_ACTUAL}` })
+  } else if (next) out.push({ label: 'Space station', value: `${day.format(next.rise)}, ${formatTime(next.lit!.from)}`, basis: 'observed', note: `The next pass that can be seen: ${degrees(next.height)} high, magnitude ${signed(next.magnitude)}. ${FROM_NASA}` })
+  const seen = now.planets.filter((p) => p.visible).map((p) => p.planet.name)
+  const hidden = closed && seen.length > 0
+  out.push({ label: 'Visible planets', value: hidden || !seen.length ? 'none' : seen.join(', '), basis: 'observed', note: `${hidden ? `Clouds cover the sky. Without them: ${and(seen)}. ` : ''}Calculated from the theory VSOP87, good to about a minute of arc.` })
   return out
 }
 
@@ -231,23 +233,24 @@ export interface Told {
   basis: Basis
 }
 
-const where = (altitude: number, azimuth: number) => `${Math.round(altitude)} degrees up in the ${point(azimuth)}`
-const faint = (magnitude: number, limit: number) => (magnitude < limit ? '' : ', too faint for the eye in this sky')
+const where = (altitude: number, azimuth: number) => `${altitude < 0.5 ? 'just above the horizon' : `${degrees(altitude)} up`} in the ${point(azimuth)}`
+const faint = ({ visible }: Pick<Shining, 'visible'>) => (visible ? '' : ', too faint for the eye in this sky')
 
-export function describePlanet({ planet, altitude, azimuth, magnitude }: PlanetUp, limit: number): Told {
-  const { name, distance, elongation, evening } = planet
+export function describePlanet(p: PlanetUp): Told {
+  const { altitude, azimuth, magnitude } = p
+  const { name, distance, elongation, evening } = p.planet
   const star = name === 'Venus' && elongation > 12 ? (evening ? 'The evening star. ' : 'The morning star. ') : ''
   const minutes = distance * 8.317
   const ago = minutes < 100 ? `${Math.round(minutes)} minutes` : `${(minutes / 60).toFixed(1)} hours`
   return {
     title: name,
-    detail: `${star}${where(altitude, azimuth).replace(/^./, (c) => c.toUpperCase())}, magnitude ${signed(planet.magnitude)}${faint(magnitude, limit)}. The light left it ${ago} ago, ${round(distance * 92.956)} million miles away.`,
+    detail: `${star}${where(altitude, azimuth).replace(/^./, (c) => c.toUpperCase())}, magnitude ${signed(magnitude)}${faint(p)}. The light left it ${ago} ago, ${round(distance * 92.956)} million miles away.`,
     basis: 'observed',
   }
 }
 
 export function describeStation(s: StationNow): Told {
-  const light = s.sunlit ? `In sunlight, magnitude ${signed(s.magnitude)}.` : 'In the shadow of the Earth, and so not to be seen.'
+  const light = s.sunlit ? `In sunlight, magnitude ${signed(s.magnitude)}${faint(s)}.` : 'In the shadow of the Earth, and so not to be seen.'
   return { title: STATION, detail: `${miles(s.up)} miles up and ${miles(s.look.range)} miles away. ${light} ${s.basis === 'known' ? FROM_NASA : NOT_ACTUAL}`, basis: s.basis === 'known' ? 'observed' : 'simulated' }
 }
 
@@ -256,8 +259,8 @@ export function describeSatellite(ms: number, fleet: Fleet, i: number, limit: nu
   const v = vantage(ms)
   const p = fleet.placeOf(i, era)
   const l = lookAt(p, v.turn)
-  const m = magnitudeOf(fleet.modelOf(i, era), l, v) + fleet.tint[i]! + dimming(l.altitude)
-  const light = isLit(p, v.sun) ? `In sunlight, magnitude ${signed(m)}${faint(m, limit)}.` : 'In the shadow of the Earth.'
+  const m = magnitudeOf(fleet.modelOf(i, era), l, v) + fleet.tint[i]!
+  const light = isLit(p, v.sun) ? `In sunlight, magnitude ${signed(m)}${faint({ visible: m + dimming(l.altitude) < limit })}.` : 'In the shadow of the Earth.'
   const place = `${miles(aloft(p))} miles up and ${miles(l.range)} miles away.`
   return { ...nameOf(fleet, i, era), detail: era.actual ? `${born(fleet, i, era)}. ${place} ${light}` : `${place} ${light} ${typical(ms, fleet)}` }
 }
@@ -269,10 +272,10 @@ const nameOf = (fleet: Fleet, i: number, era: Era): Pick<Told, 'title' | 'basis'
 function born(fleet: Fleet, i: number, era: Era): string {
   const [y, month, d] = fleet.launchOf(i).date.split('-').map(Number)
   const launched = new Date(Date.UTC(y!, month! - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' })
-  return `A ${MODELS[fleet.modelOf(i, era)]} launched on ${launched}`
+  return `Model ${MODELS[fleet.modelOf(i, era)]}, launched on ${launched}`
 }
 
-const DAYS_BEFORE = { '2021-036': 'Sixty of them, launched seven days before', '2021-038': 'Sixty more, launched two days before' } as Record<string, string>
+const DAYS_BEFORE = { '2021-036': 'Sixty of them, launched eight days before', '2021-038': 'Sixty more, launched two days before' } as Record<string, string>
 
 export function describeString(s: StringOfLights): Told {
   return {
@@ -319,7 +322,7 @@ export function rideSatellite(ms: number, fleet: Fleet, i: number, limit: number
   const light = lightAhead((t) => fleet.placeOf(i, fleet.era(t)), (l, v) => magnitudeOf(model, l, v) + fleet.tint[i]!, limit, ms)
   const era = fleet.era(ms)
   const up = miles(aloft(fleet.placeOf(i, era)))
-  return { ...nameOf(fleet, i, era), detail: era.actual ? `${born(fleet, i, era)}, ${up} miles up. ${light}` : `${up} miles up. ${light} ${typical(ms, fleet)}` }
+  return { ...nameOf(fleet, i, era), detail: era.actual ? `${born(fleet, i, era)}. ${up} miles up. ${light}` : `${up} miles up. ${light} ${typical(ms, fleet)}` }
 }
 
 // --- Happenings ----------------------------------------------------------------------------------------------------------
@@ -371,7 +374,7 @@ function strings(): Happening[] {
         title: k ? 'A second string climbs in the northwest' : 'A string of lights crosses the sky',
         detail: k
           ? `Sixty more satellites, launched two days before and still close together. They fade ${how}, where they enter the shadow of the Earth.`
-          : `Sixty Starlink satellites, launched seven days before, pass ${how}. They are probably the lights that people downtown and in Midtown posted pictures of that night.`,
+          : `Sixty Starlink satellites, launched eight days before, pass ${how}. They are probably the lights that people downtown and in Midtown posted pictures of that night.`,
         basis: 'reconstructed' as const,
         view: viewTo(c.at, c.height),
       },
@@ -443,7 +446,7 @@ function passing(p: Pass): Happening {
   const lit = p.lit!
   const late = lit.from - p.rise > 20000
   const start = late ? `It comes out of the shadow of the Earth in the ${point(lit.at)} at ${formatTime(lit.from)}` : `Look ${point(p.riseAt)} at ${formatTime(p.rise)}`
-  const top = p.top > lit.from ? `, highest at ${formatTime(p.top)}, ${Math.round(p.height)} degrees up in the ${point(p.topAt)}` : ''
+  const top = p.top > lit.from ? `, highest at ${formatTime(p.top)}, ${where(p.height, p.topAt)}` : ''
   return {
     id: `space-station-${Math.round(p.top / 60000)}`,
     channel: 'runway',

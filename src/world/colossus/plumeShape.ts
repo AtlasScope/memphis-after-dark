@@ -12,8 +12,10 @@ export interface Bank {
 }
 
 export interface Rise {
-  /** Metres of rise per second to the power of two thirds. */
+  /** Metres of rise per second to the power of two thirds that the warmth gives. */
   lift: number
+  /** Cubic metres per second that the push of the jet gives: height³ = push · time + lift³ · time². */
+  push: number
   /** Height above the openings at which the last droplet is gone, and where the first one forms. */
   end: number
   start: number
@@ -23,7 +25,8 @@ const G = 9.81
 
 /**
  * Rise of the warm air of a bank in wind of `wind` m/s, and the heights between which it can be seen, from the parts of
- * outside air it holds when droplets form and vanish. After Briggs: a bent plume climbs with the two-thirds power of time.
+ * outside air it holds when droplets form and vanish. After Briggs: a bent plume climbs with the third root of time while the
+ * jet of the opening pushes it, then with the two-thirds power by its warmth. The warmth of all openings adds up, the jets do not.
  */
 export function rise(bank: Bank, warm: number, celsius: number, wind: number, first: number, last: number): Rise {
   const u = Math.max(wind, 0.5)
@@ -31,6 +34,7 @@ export function rise(bank: Bank, warm: number, celsius: number, wind: number, fi
   const area = n * Math.PI * bank.radius ** 2
   const buoyancy = (G * bank.speed * n * bank.radius ** 2 * Math.max(warm - celsius, 0)) / (273 + warm)
   const lift = 1.6 * Math.cbrt(buoyancy / u)
+  const push = (3 * ((bank.speed * bank.radius) / (0.333 + u / bank.speed)) ** 2) / u
   let end = 0
   let start = 0
   for (let h = 1; h < 420; h += h < 40 ? 1 : 4) {
@@ -38,7 +42,7 @@ export function rise(bank: Bank, warm: number, celsius: number, wind: number, fi
     const l = (bank.count[0] - 1) * bank.gap[0] + 2 * r
     const w = (bank.count[1] - 1) * bank.gap[1] + 2 * r
     const cut = Math.min(n * Math.PI * r * r, 0.85 * l * w)
-    const slow = (1.5 * Math.sqrt(h / lift)) / lift // seconds the wind needs for one more metre of height
+    const slow = (3 * h * h) / drive(lift, push, h) // seconds the wind needs for one more metre of height
     const up = 1 / (1 / bank.speed + slow)
     const mixed = (cut * Math.hypot(up, u * slow * up)) / (area * bank.speed) - 1
     // Air that leaves a tower can hold no more water: it shows from the rim on
@@ -47,11 +51,16 @@ export function rise(bank: Bank, warm: number, celsius: number, wind: number, fi
     if (mixed > last * 1.7) break
     end = h
   }
-  return { lift, end, start }
+  return { lift, push, end, start }
 }
+
+const drive = (lift: number, push: number, h: number) => Math.sqrt(push ** 2 + 4 * (lift * h) ** 3)
 
 /** Radius of the plume of one opening at a height. */
 export const radiusAt = (radius: number, h: number): number => radius * (0.92 + 0.08 * Math.min(h / radius, 1)) + 0.4 * Math.max(h - 0.6 * radius, 0)
 
 /** Seconds the wind has carried air that is now at height `h`. */
-export const ageAt = (lift: number, h: number): number => (Math.max(h, 0) / lift) ** 1.5
+export function ageAt(r: Pick<Rise, 'lift' | 'push'>, h: number): number {
+  h = Math.max(h, 0)
+  return (2 * h ** 3) / (r.push + drive(r.lift, r.push, h))
+}

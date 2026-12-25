@@ -26,6 +26,14 @@ def researched():
     return json.loads((REPO / "pipeline/building_notes.json").read_text())
 
 
+def registered():
+    """Storeys and form of the roof of buildings that nominations to the National Register describe: {id: (storeys, roof)}."""
+    p = RAW / "structures/historic_buildings.parquet"
+    if not p.exists():
+        return {}
+    return {i: (s, r) for i, s, r in database().sql(f"select id, storeys, roof_form from '{p}' where not may_be_replaced").fetchall()}
+
+
 def replaced():
     """Areas whose buildings are modelled by hand."""
     files = sorted((REPO / "pipeline/models/replaced").glob("*.json"))
@@ -92,6 +100,8 @@ def buildings(bounds=None):
             built.append(fresh[0] if fresh else ids.get(tab["id"][i]))
     tab = {k: [v[i] for i in rows] for k, v in tab.items()}
     tab["built"] = built
+    told = registered()
+    tab["told"] = [told.get(i) for i in tab["id"]]
     for k, b in enumerate(facts["added"]):
         p = shapely.Polygon(b["ring"])
         m = p.centroid

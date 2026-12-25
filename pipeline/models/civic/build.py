@@ -12,6 +12,8 @@ GROUPS = [
     ("justice", 1240, 560, ["poplar", "stmary", "crowne", "barry", "lauderdale"]),
     ("pinch", 1010, 1140, ["pinch", "mata"]),
     ("uptown", 1130, 1750, ["greyhound", "kent", "flats"]),
+    ("snuff", 1290, 2220, ["snuff", "silos", "soul", "burkle"]),
+    ("grind", 1360, 2860, ["grindcity", "amp", "grain"]),
 ]
 
 
@@ -32,6 +34,10 @@ def build(only=()):
 
 if __name__ == "__main__":
     groups = [g for g in build(set(sys.argv[1:])) if g.main.count]
-    save_area("civic", [m for g in groups for m in g.meshes()], [p for g in groups for p in g.places])
+    lamps = {}
+    for g in groups:
+        for kind, at in g.lamps.items():
+            lamps.setdefault(kind, []).extend(at)
+    save_area("civic", [m for g in groups for m in g.meshes()], [p for g in groups for p in g.places], lamps=[{"tint": t, "candela": c, "at": at} for (t, c), at in lamps.items()])
     if len(sys.argv) == 1:
         save_replaced("civic", [r for g in groups for r in g.plans])

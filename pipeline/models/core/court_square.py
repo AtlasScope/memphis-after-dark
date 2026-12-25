@@ -31,7 +31,8 @@ def moxy(p):
         f.wall(0, f.L, f.lowest(0, f.L) - 1, first - 1.0, **matte(206, 204, 198))
         f.win(0, f.L, first - 1.0, top, 4, n, win | dict(w=1.15), **white)
     for f in (S, E, N, W):
-        f.run([(0, 0), (0.18, 0.08), (0.18, 0.3), (-0.25, 0.34)], top + 0.12, **matte(232, 231, 226))
+        f.wall(0, f.L, top, top + 0.14, **white)
+        f.run([(0, 0), (0.18, 0.08), (0.18, 0.3), (-0.25, 0.34)], top + 0.12, caps=False, **matte(232, 231, 226))
     roof(b, rect(u0, v0, u1, v1), 16.7, top + 0.45, 0.25, (96, 98, 104), white)
     tower = (-7, -12, 3, -2.5)
     T = p.faces(tower)
@@ -154,7 +155,7 @@ def lowenstein_wh(p):
         N.win(0, N.L, h0, h1, rows, 14, sash(w_, h_, arch=0.35, frame=frame, use=OFFICE), **red)
     N.wall(0, N.L, fr + 0.3, top, **red)
     for h in (s1, s2 - 0.3, s4, fr + 0.3):
-        N.run([(0, 0), (0.14, 0.04), (0.14, 0.3), (0, 0.36)], h, caps=False, **white)
+        N.run([(0, 0), (0.14, 0.04), (0.14, 0.3), (0, 0.36)], h, **white)
     faded = brick(196, 176, 164)
     E.wall(0, E.L, E.lowest(0, E.L) - 1, 1.0, **faded)
     E.win(0, E.L, 1.0, 24.0, 5, 8, sash(1.3, 2.4, arch=0.3, frame=frame, use=OFFICE), **faded)
@@ -204,7 +205,7 @@ def courtyard(p):
     E.blocks([(w * k - (0.35 if k else 0), w * k + (0.35 if k < n else 0), g - 1, first - 0.6) for k in range(n + 1)], 0.0, -0.4, faces="flr", **stone_)
     E.blocks([(0, E.L, first - 0.6, first)], 0.12, -0.4, faces="ftb", **stone_)
     for k in range(n):
-        E.shop(w * k + 0.35, w * (k + 1) - 0.35, first - 0.6, 0.35, 0.45, 0.7, 3, ((k + 0.5) * w, 2.0) if k == 3 else None, (70, 78, 72), stone_, stone_, use=HOTEL, level=0.02)
+        E.shop(w * k + 0.35, w * (k + 1) - 0.35, first - 0.6, 0.35, 0.45, 0.7, 3, ((k + 0.5) * w, 2.0) if k == 3 else None, (70, 78, 72), stone_, stone_, use=HOTEL, level=0.02, number="75")
         if k != 3:
             E.awning(w * k + 0.4, w * (k + 1) - 0.4, 3.0, 1.0, 0.7, (52, 92, 72), 0.2)
     # The other sides.
@@ -219,7 +220,7 @@ def courtyard(p):
     for q in (8.5, 24.0):
         N.blocks([(q, q + 4.0, first, top + 1.6)], 0.4, 0.0, faces="lrtb", **red)
         N.win(q, q + 4.0, first, top + 1.6, 7, 1, win, out=0.4, **red)
-    run(b, parapet_line(ring), [(0, 0), (0.25, 0.12), (0.25, 0.42), (0, 0.5)], top + 0.6, caps=False, **white)
+    sweep(b, ring, [(0, 0), (0.25, 0.12), (0.25, 0.42), (0, 0.5)], top + 0.6, **white)
     roof(b, ring, top - 0.3, top + 1.0, 0.3, (222, 222, 218), white)
     for a, c, h in (((13.4, 18.8), (2.8, 18.8), 3.1), ((21, 11.6), (21, 2.0), 3.1)):  # the taller stretches near the corner drum
         f = p.face(a, c) if a[0] == 13.4 else p.face(c, a)
@@ -263,13 +264,13 @@ def mbt(p):
         g = f.lowest(0, f.L)
         f.bays(base, base + 10 * step, 10, groups, 1.46, glass, 0.35, None, cream, pale)
         f.wall(0, f.L, base + 10 * step, top, **cream)
-        f.run([(0, 0), (0.18, 0.05), (0.18, 0.55), (0, 0.6)], base - 0.1, **cream)
+        f.run([(0, 0), (0.18, 0.05), (0.18, 0.55), (0, 0.6)], base - 0.1, caps=(f is W, f is S), **cream)
         f.blocks([(w * k - (0.65 if k else 0), w * k + (0.65 if k < 4 else 0), g - 1, base - 1.0) for k in range(5)], 0.0, -0.6, faces="flr", **granite)
         f.blocks([(0, f.L, base - 1.0, base)], 0.0, -0.6, faces="fb", **granite)
         for k in range(4):
             q, r = w * k + 0.65, w * (k + 1) - 0.65
             if k in (0, 3):  # a door in the outer bays of both fronts, under a canopy
-                f.shop(q, r, 3.5, 0.55, 0.1, 0.0, 1, ((q + r) / 2, 1.9), (190, 192, 190), granite, granite, use=OFFICE, level=0.02)
+                f.shop(q, r, 3.5, 0.55, 0.1, 0.0, 1, ((q + r) / 2, 1.9), (190, 192, 190), granite, granite, use=OFFICE, level=0.02, number="44" if f is W else None)
                 f.blocks([(q, r, 3.5, 4.1)], 0.0, -0.6, faces="fb", **granite)
                 f.pane(q, r, 4.1, base - 1.0, -0.55, (3, 3), bar=0.07, frame=(196, 198, 192), use=OFFICE, blinds=0.8)
             else:
@@ -285,8 +286,8 @@ def mbt(p):
     for a, e in ((c + out * 0.35, c + out * 3.85), (c + out * 3.85, c + out * 0.35)):
         f = p.face(a, e)
         f.blocks([(0, f.L, 9.2, 14.7)], 0.16, 0.0, faces="flrtb", **paint(232, 234, 230))
-        f.text("44", f.L / 2, 11.75, 2.1, 0.17, "old-standard-tt", weight=700, wide=2.75, color=(44, 62, 60), mat=PAINT)
-        f.text("N. Second", f.L / 2, 10.25, 0.56, 0.17, "old-standard-tt", weight=700, wide=2.8, color=(44, 62, 60), mat=PAINT)
+        f.text("44", f.L / 2, 11.75, 2.1, 0.17, "old-standard-tt", weight=700, wide=2.75, color=from_photo(44, 62, 60), mat=PAINT)
+        f.text("N. Second", f.L / 2, 10.25, 0.56, 0.17, "old-standard-tt", weight=700, wide=2.8, color=from_photo(44, 62, 60), mat=PAINT)
     f = p.face(c, c + out * 3.5)
     f.blocks([(0, 0.5, y, y + 0.14) for y in (9.7, 11.9, 14.2)], 0.1, -0.1, **paint(40, 42, 44))
     # North: painted brick without a window but for the stair by the far end, traces of a neighbour long gone below.
@@ -336,8 +337,8 @@ def mbt(p):
         roof(b, rect(*r), h - 0.6, h, 0.25, (190, 188, 182), matte(182, 178, 170))
         if floors == 3:
             f.blocks([(0.2, 5.6, 3.05, 4.05)], 1.5, 0.0, **paint(28, 28, 30))
-            f.sub(0.2, 5.6, 1.5).text("STONE, HIGGS & DREXLER", 2.35, 3.62, 0.24, 0.015, "abril-fatface", depth=0.01, color=(240, 240, 236), mat=PAINT, light=0.1, prog=WITH_POWER)
-            f.sub(0.2, 5.6, 1.5).text("ATTORNEYS AT LAW", 2.35, 3.27, 0.17, 0.015, "abril-fatface", depth=0.01, color=(240, 240, 236), mat=PAINT, light=0.1, prog=WITH_POWER)
+            f.sub(0.2, 5.6, 1.5).text("STONE, HIGGS & DREXLER", 2.35, 3.62, 0.24, 0.015, "abril-fatface", depth=0.01, color=from_photo(240, 240, 236), mat=PAINT, light=0.1, prog=WITH_POWER)
+            f.sub(0.2, 5.6, 1.5).text("ATTORNEYS AT LAW", 2.35, 3.27, 0.17, 0.015, "abril-fatface", depth=0.01, color=from_photo(240, 240, 236), mat=PAINT, light=0.1, prog=WITH_POWER)
         else:
             HORSE.press(b, f, [1.7], h, -0.8, 1.0)
     low = rect(u1, 0.0, 22.4, 11.4)
@@ -513,7 +514,7 @@ def leader(p):
     f = G[0]
     f.blocks([(f.L * 0.5 - 1.25, f.L * 0.5 + 1.25, f.low(8) - 0.2, 2.7)], 0.25, 0.0, faces="flrt", **paint(*bronze))
     f.pane(f.L * 0.5 - 1.0, f.L * 0.5 + 1.0, f.low(8), 2.4, 0.27, (2, 1), bar=0.09, frame=bronze, shop=True, use=OFFICE, level=0.006, blinds=0.0)
-    f.text("158", f.L * 0.5, 2.85, 0.32, 0.05, "montserrat", weight=600, color=(210, 200, 180), mat=PAINT)
+    f.text("158", f.L * 0.5, 2.85, 0.32, 0.05, "montserrat", weight=600, color=from_photo(210, 200, 180), mat=PAINT)
     wall_ = p.face((u0 - 0.2, 14), (u0 - 0.2, -14))
     g = wall_.lowest(0, wall_.L)
     wall_.blocks([(0, wall_.L, g - 1, 1.5)], 0.0, -0.3, faces="flrt", **pre)

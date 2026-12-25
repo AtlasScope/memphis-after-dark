@@ -22,14 +22,15 @@ export class Slate {
   private soloText = h('p')
   private soloed: ChannelId | null = null
   /** The picture shows more than the eye would see, and says so. */
-  private lifted = h('div', { class: 'slate-line slate-solo', hidden: true, style: '--c:#b9c6dc' }, h('p', {}, 'Satellites made visible'))
+  private lifted = h('div', { class: 'slate-line slate-solo', hidden: true, style: '--c:#b9c6dc' })
+  private liftedText = h('p', {}, 'Satellites made visible')
   private key = ''
 
   constructor(private host: Host) {
     const { session } = host
     this.scene.append(this.sceneText, h('div', { class: 'slate-foot' }, this.sceneWhen, h('button', { class: 'link', onclick: () => session.backToTonight() }, 'Back to tonight')))
     this.solo.append(this.soloText, h('button', { class: 'link', onclick: () => session.city.setSolo(null) }, 'Full mix'))
-    this.lifted.append(h('button', { class: 'link', onclick: () => session.showSatellites(false) }, 'As the eye sees it'))
+    this.lifted.append(this.liftedText, h('button', { class: 'link', onclick: () => session.showSatellites(false) }, 'As the eye sees it'))
     this.root = h('header', { class: 'slate' }, h('div', { class: 'slate-title' }, this.name, this.when, this.wait), this.scene, this.solo, this.lifted)
   }
 
@@ -58,6 +59,7 @@ export class Slate {
     }
     if (session.away) setText(this.sceneWhen, longDate(clock.ms) + (scenario !== TONIGHT && changed ? ', levers changed' : ''))
     this.lifted.hidden = !session.satellites
+    if (session.satellites) setText(this.liftedText, session.skyClosed ? 'Satellites made visible, but clouds hide them' : 'Satellites made visible')
     if (city.solo !== this.soloed) {
       this.soloed = city.solo
       this.solo.hidden = !city.solo

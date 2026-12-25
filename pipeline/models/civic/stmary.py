@@ -123,6 +123,9 @@ def tower(m, f):
         for s in (n / 2 - 1.35, n / 2, n / 2 + 1.35):
             blk_on(m, a, c, s, 0.72, 27.3, 28.1, 0.45, **B)
             blk_on(m, a, c, s, 0.86, 28.1, 28.26, 0.55, color=LIME)
+    # Where the tower stands out in front of the church its sides come down to the ground.
+    wall(m, (E - 0.5, v0), (u1, v0), FOOT, 11.0, **B)
+    wall(m, (u1, v1), (E - 0.5, v1), FOOT, 11.0, **B)
     lid(m, grow(ring, -0.4), 26.9, color=TAR)
     # Eight-sided piers at the corners, each with a stone cap.
     for u, v in ring:

@@ -19,6 +19,7 @@ for p in (HERE.parents[1], HERE.parent):
 
 from arch import *  # noqa: E402,F403
 from arch import Frame, ccw, grow, up  # noqa: E402
+from arch import lamp_post as post_with_globe  # noqa: E402
 from mesh_format import *  # noqa: E402,F403
 from mesh_format import MeshBuilder  # noqa: E402
 
@@ -40,7 +41,7 @@ class Group:
     def __init__(self, name, east, north, near=420.0):
         self.at, self.near = (east, 0.0, north), near
         self.main, self.fine = MeshBuilder(name), MeshBuilder(name + "-fine")
-        self.places, self.plans = [], []
+        self.places, self.plans, self.lamps = [], [], {}
 
     def put(self, key, m, f, places=None, extra=()):
         """Takes a building in. key: its entry in sites.json, with its place, turn and ground height.
@@ -55,6 +56,10 @@ class Group:
             if part is not None and part.count:
                 mesh.merge(part, offset=(fr.c[0], y, -fr.c[1]), yaw=fr.heading)
         world = Frame(*s["at"], s.get("turn", -18.0))
+        for part in (m, f):
+            for p, h, tint, candela in getattr(part, "points", ()):
+                e, n = world.ring(p)[0]
+                self.lamps.setdefault((tint, candela), []).append([round(float(e), 2), round(y + h, 2), round(float(n), 2)])
         for k, (ring, top, *foot) in (places or {}).items():
             e = SITES[k]
             ring = world.ring(*[tuple(p) for p in ccw(ring)])
@@ -69,6 +74,18 @@ class Group:
         if self.fine.count:
             out.append({"mesh": self.fine, "at": self.at, "fine": True, "near": self.near})
         return out
+
+
+def lamp(b, p, y, tint="ledWarm", candela=350):
+    """Marks a lamp that is still seen as a point when its globe has shrunk below a pixel."""
+    b.__dict__.setdefault("points", []).append((p, y, tint, candela))
+    return b
+
+
+def lamp_post(b, p, y, h=4.2, globe=0.24, **kw):
+    """Post with an opal globe, marked as a lamp for the view from the air."""
+    post_with_globe(b, p, y, h, globe, **kw)
+    return lamp(b, p, y + h + globe)
 
 
 def pair(name, ground=0.0):

@@ -5,11 +5,11 @@ shrouded tail rotor. The origin is on the ground below the mast, the nose points
 """
 import numpy as np
 
-from mesh_format import GLASS, METAL, PAINT
+from mesh_format import GLASS, METAL
 
 from . import parts as p
 from .parts import BLADE, SKIN, Craft
-from .skin import Sheet, Tube, Wing
+from .skin import Tube, Wing
 
 ROTOR, FAN_TAIL = p.SPIN, p.TAIL_SPIN
 MAST = 3.05
@@ -48,9 +48,7 @@ def build(lod):
         out = np.c_[np.ones(n), np.zeros((n, 2))]
         rim = np.stack([np.full(n, x), 1.95 + (r + 0.05) * np.cos(a), 10.0 - MAST + (r + 0.05) * np.sin(a)], 1)
         tri = [q for i in range(n - 1) for q in ((i, i + 1, n + i + 1), (i, n + i + 1, n + i))]
-        e = np.cross(rim[1] - ring[0], ring[1] - ring[0])
         b.add(np.r_[ring, rim], np.r_[out, out], tri if np.cross(ring[1] - ring[0], rim[1] - ring[0])[0] > 0 else [q[::-1] for q in tri], color=(120, 124, 130), mat=METAL)
-        del e
         face = [(n, i, i + 1) for i in range(n - 1)]
         flat = np.r_[ring + [0.002, 0, 0], [[x + 0.002, 1.95, 10.0 - MAST]]]
         if np.cross(flat[0] - flat[n], flat[1] - flat[n])[0] < 0:

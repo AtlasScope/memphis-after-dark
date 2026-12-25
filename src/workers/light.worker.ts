@@ -1,7 +1,8 @@
-/** Paints tiles of the light map from the lamp inventory and the baked pictures, away from the main thread. */
-import { composeTile, decodeLamps, type Lamps, type LightInfo, type Planes, type TileRequest } from '../world/lights.decode'
+/** Unpacks the lamp inventory and paints tiles of the light map from it and from the baked pictures, off the main thread. */
+import { arrangeLamps, composeTile, decodeLamps, type Arranged, type Lamps, type LightInfo, type Planes, type TileRequest } from '../world/lights.decode'
 
-export type LightWorkerRequest = { kind: 'start'; base: string; info: LightInfo; lamps: ArrayBuffer; keep: number } | { kind: 'tile'; id: number; tile: TileRequest }
+export type LightWorkerRequest = { kind: 'start'; base: string; info: LightInfo; keep: number } | { kind: 'tile'; id: number; tile: TileRequest }
+export type LightWorkerReply = { kind: 'lamps'; lamps: Lamps; arranged: Arranged } | { kind: 'failed'; why: string } | { kind: 'tile'; id: number; copies: Uint8Array[] }
 
 let base = ''
 let info: LightInfo
@@ -46,6 +47,19 @@ function picture(name: string, known: boolean): Promise<Planes | null> {
   return p
 }
 
+/** The lamps, with a copy for the main thread; tiles wait for them. */
+async function start(): Promise<void> {
+  const r = await fetch(base + 'lamps.bin')
+  if (!r.ok || !r.body) throw new Error(`lamps.bin: ${r.status}`)
+  lamps = decodeLamps(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  const arranged = arrangeLamps(lamps, info.kinds)
+  const copy: Lamps = { ...lamps, e: lamps.e.slice(), n: lamps.n.slice(), y: lamps.y.slice(), kind: lamps.kind.slice(), az: lamps.az.slice(), lum: lamps.lum.slice(), flags: lamps.flags.slice(), luck: lamps.luck.slice() }
+  const reply: LightWorkerReply = { kind: 'lamps', lamps: copy, arranged }
+  const parts = [...Object.values(copy), ...Object.values(arranged)].filter((v) => ArrayBuffer.isView(v)) as (Float32Array<ArrayBuffer> | Uint8Array<ArrayBuffer>)[]
+  self.postMessage(reply, { transfer: parts.map((v) => v.buffer) })
+}
+let started: Promise<void> = Promise.resolve()
+
 self.onmessage = async (event: MessageEvent<LightWorkerRequest>) => {
   const m = event.data
   if (m.kind === 'start') {
@@ -54,16 +68,30 @@ self.onmessage = async (event: MessageEvent<LightWorkerRequest>) => {
     keep = m.keep
     for (const t of info.near) near.add(t.join())
     for (const t of info.city) city.add(t.join())
-    lamps = decodeLamps(m.lamps)
+    started = start().catch((e: unknown) => self.postMessage({ kind: 'failed', why: String(e) } satisfies LightWorkerReply))
     return
   }
-  const { level, x, y } = m.tile
+  await started
+  let copies: Uint8Array[]
+  try {
+    copies = await paint(m.tile)
+  } catch (e) {
+    // Dark ground under an open sky is better than a tile that never comes.
+    console.warn('Could not paint the light on the ground', e)
+    copies = []
+    for (let px = m.tile.px; px >= 4; px /= 2) copies.push(new Uint8Array(px * px * 4).map((_, i) => (i % 4 === 3 ? 255 : 0)))
+  }
+  self.postMessage({ kind: 'tile', id: m.id, copies } satisfies LightWorkerReply, { transfer: copies.map((v) => v.buffer) })
+}
+
+async function paint(tile: TileRequest): Promise<Uint8Array[]> {
+  const { level, x, y } = tile
   // Published tiles count from the south-west corner of the common quadtree, these from the origin.
   const n = [Math.floor(x / 4) + 32, Math.floor(y / 4) + 32].join('_')
   const by = level === 0 ? 16 : 4
   const c = [Math.floor(x / by) + 8, Math.floor(y / by) + 8].join('_')
   const detailed = level === 0 && near.has(n.replace('_', ','))
-  const [a, b, f] = await Promise.all([picture(`near/${n}.webp`, detailed), picture(`city/${c}.webp`, level < 2 && !detailed && city.has(c.replace('_', ','))), picture('far.webp', level === 2)])
-  const copies = composeTile(m.tile, info, { lamps, near: a, city: b, far: f })
-  self.postMessage({ id: m.id, copies }, { transfer: copies.map((v) => v.buffer) })
+  const coarse = level < 2 && !detailed && city.has(c.replace('_', ','))
+  const [a, b, f] = await Promise.all([picture(`near/${n}.webp`, detailed), picture(`city/${c}.webp`, coarse), picture('far.webp', !detailed && !coarse)])
+  return composeTile(tile, info, { lamps, near: a, city: b, far: f })
 }

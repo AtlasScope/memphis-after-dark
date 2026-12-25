@@ -12,8 +12,7 @@ from .kit import *
 from .skin import lay
 
 Y = lambda z: z - NAVD
-CONC, PALE, DARK = (182, 160, 130), (206, 192, 168), (112, 96, 80)
-conc = dict(color=CONC, mat=CONCRETE)
+PALE = (206, 192, 168)
 
 # Plans, for pointing at things and for taking the plain city buildings away
 SIGN = [(104.6, 45), (106.4, 45), (106.4, 62), (104.6, 62)]

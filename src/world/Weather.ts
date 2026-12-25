@@ -179,12 +179,30 @@ const AIR: Record<WeatherKind, Air> = {
   },
 }
 
+/** The sun's own time in Memphis, near enough. */
+const solarHour = (ms: number) => (((ms / 3_600_000 - 6) % 24) + 24) % 24
+
+/**
+ * Haze on a dry day of each month, 1e-5 a metre. Estimated from the fine dust measured in Shelby County in 2024 and 2025 (EPA);
+ * the course over the day follows the visibility sensor at the airport.
+ */
+const HAZE = [3.4, 3.8, 3.6, 3.6, 3.6, 4.3, 5, 4.5, 4.7, 4, 4.1, 3.6]
+
+/** How much hazier the air is than on an average winter day: thickest at dawn, clearest in the afternoon, more of both in summer. */
+export function haziness(ms: number): number {
+  const month = (((((ms / DAY) % 365.25) + 365.25) % 365.25) / 365.25) * 12 - 0.5
+  const m = Math.floor(month)
+  const at = (k: number) => HAZE[(k + 12) % 12]!
+  const mean = lerp(at(m), at(m + 1), month - m)
+  return (mean / 3.4) * (1 + 0.018 * (mean - 0.2) * Math.cos(((solarHour(ms) - 5.5) / 12) * Math.PI))
+}
+
 /**
  * Fair-weather cumulus lives on warm ground: it appears late in the morning, heaps up until about two, and sinks back
  * into nothing at sunset. Summer has most of it, winter little. Returns 0..1 of what the setting asks for.
  */
 export function cumulus(ms: number): number {
-  const hour = (((ms / 3_600_000 - 6) % 24) + 24) % 24 // the sun's own time in Memphis, near enough
+  const hour = solarHour(ms)
   const season = ((((ms / DAY) % 365.25) - 172) / 365.25) * 2 * Math.PI
   const tilt = 0.409 * Math.cos(season)
   const half = (Math.acos(-Math.tan(0.6134) * Math.tan(tilt)) * 12) / Math.PI // hours from noon to sunset
@@ -326,7 +344,7 @@ export class Weather implements System {
     for (const k of Object.keys(goal) as (keyof Air)[]) a[k] = jump || k === 'seed' ? goal[k] : damp(a[k], goal[k], 1.4, f.dt)
     const heaps = l.weather === 'fair' || l.weather === 'clear' ? cumulus(f.ms) : 1
     this.ctx.engine.sky.setClouds(heaps === 1 ? a : { ...a, cover: a.cover * heaps, thickness: a.thickness * (0.45 + 0.55 * heaps) })
-    G.uHaze.value.set(a.haze, 1100, a.fog, 26)
+    G.uHaze.value.set(a.haze * lerp(haziness(f.ms), 1, Math.min(1, 2 * (a.rain + a.snow))), 1100, a.fog, 26)
     G.uFog.value.x = G.uWaterLevel.value
     G.uFog.value.z = lerp(0.13, 1, a.sun)
     // Below freezing the river is never cold enough to hold snow; roofs and lawns are.

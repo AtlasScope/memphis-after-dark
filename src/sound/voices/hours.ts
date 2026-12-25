@@ -23,6 +23,8 @@ const ROOF = 63
 const BELL = 90
 const SIREN = 112
 const DUCK = 57
+/** Voices among them. A drake only whispers, so of the five that is the hens. */
+const DUCKS = 4
 
 /** Seconds between two strokes of the bell. */
 const SWING = 2.6
@@ -150,13 +152,17 @@ export class Hours {
 
   private once(h: Here, what: 'bell' | 'duck', at: number, p: { distance: number; pan: number }, level: number, rate: number, seed = 0): void {
     const { booth } = this
-    const b = what === 'bell' ? booth.bakery.get('bell', { seed }, 2) : booth.bakery.get('bird', { name: 'duck', seed }, 2)
+    const b = what === 'bell' ? booth.bakery.get('bell', { seed }, 2) : this.quack(seed)
     if (!b || level < 14) return
     const { nature } = booth.graph.field
     const pan = booth.pan(p.pan * 0.85, nature.dry)
     pan.connect(booth.gain(0.25 + 0.2 * h.canyon, nature.wet))
     const tone = booth.filter('lowpass', airCutoff(p.distance), 0.6, pan)
     booth.shot(b, at + p.distance / SPEED_OF_SOUND, heard(level), tone, { rate, steady: true, own: true })
+  }
+
+  private quack(who: number): AudioBuffer | null {
+    return this.booth.bakery.get('bird', { name: 'duck', seed: who }, 2)
   }
 
   private sirens(h: Here, still: number): void {
@@ -189,9 +195,11 @@ export class Hours {
     const p = bearing(h, PALACE[0], ROOF, -PALACE[1])
     if (p.distance > 320) return
     const eager = quacking(h.hour)
+    // All four voices are made at once: a call that has to be ordered first would come too late.
+    if (eager > 0) for (let who = 0; who < DUCKS; who++) this.quack(who)
     this.talk.due(h, (slot, at) => {
       if (hash01(slot, 641) >= eager) return
-      const who = Math.floor(hash01(slot, 642) * 4)
+      const who = Math.floor(hash01(slot, 642) * DUCKS)
       this.once(h, 'duck', at + hash01(slot, 643) * 2.5, p, fall(DUCK, p.distance) - 5 * clamp(hash01(slot, 644)), 0.93 + 0.14 * hash01(who, 645), who)
     })
   }

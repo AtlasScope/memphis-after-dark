@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
+import { Ray, Vector3 } from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { Flow, lit, sagM, wireWarmth } from '../src/city/gridFlow'
 import { DEFAULT_LEVERS, type Levers, type WeatherKind } from '../src/city/levers'
@@ -27,7 +28,9 @@ import * as T from '../src/city/powerTables'
 import { mulberry32 } from '../src/core/random'
 import { fromLocal, localParts } from '../src/core/time'
 import type { GridFile } from '../src/world/grid.decode'
-import { lineName } from '../src/world/gridPick'
+import { lineName, pickGrid } from '../src/world/gridPick'
+import { straighten } from '../src/world/gridRoutes'
+import { leanToSun, tablesIn } from '../src/world/gridSolar'
 import { linesOfLamps, openGrid, type Streets } from '../src/world/gridStreets'
 import type { Lamps } from '../src/world/lights.decode'
 
@@ -111,7 +114,7 @@ describe('supply equals demand', () => {
       let outside = 0
       s.mw.forEach((mw, i) => (outside += file.net.a[i] === 0 ? mw : file.net.b[i] === 0 ? -mw : 0))
       expect(outside).toBeCloseTo(s.rest, 4)
-      // The columns of light over the stations together are the city and its neighbours
+      // The circles of light round the stations together are the city and its neighbours
       expect(s.taken.reduce((x, y) => x + y, 0)).toBeCloseTo(s.city + s.neighbours, 6)
     }
   })
@@ -455,9 +458,88 @@ describe('the file with the lines', () => {
     expect(linesOfLamps(make(row([0, 55, 110], 0, 64)), [0, 55, 110], [0, 0, 0]).pairs.length).toBe(0)
   })
 
+  it('answers the pointer: towers, stations, and through the lens lines and circles', () => {
+    const s = file.supports
+    const state = flow.at(HOT, DEFAULT_LEVERS)
+    const look = (from: Vector3, to: Vector3) => new Ray(from, to.clone().sub(from).normalize())
+    // The tallest tower, from 300 m to its side
+    let i = 0
+    for (let k = 0; k < file.towers; k++) if (s.height[k]! > s.height[i]!) i = k
+    const middle = new Vector3(s.x[i], s.y[i]! + s.height[i]! * 0.6, s.z[i])
+    const side = new Vector3(Math.cos(s.turn[i]!), 0, Math.sin(s.turn[i]!))
+    const tower = pickGrid(file, state, look(middle.clone().addScaledVector(side, 300), middle), 0.001, null, true)
+    expect(tower?.title).toMatch(/volt line/)
+    expect(tower?.detail).toMatch(/30\d feet high, measured from the air/)
+    expect(tower?.distance).toBeCloseTo(300, -1)
+    // A named station from straight above, by day and with the city dark
+    const n = file.net.nodes.findIndex((q) => q.weight > 0.01 && q.yard >= 0 && file.yards[q.yard]!.name !== '')
+    const k = file.yard + file.net.nodes[n]!.yard
+    const down = look(new Vector3(s.x[k]!, s.y[k]! + 400, s.z[k]! + 5), new Vector3(s.x[k], s.y[k], s.z[k]))
+    const name = file.yards[file.net.nodes[n]!.yard]!.name
+    expect(pickGrid(file, state, down, 0.001, null, true)).toMatchObject({ title: name, basis: 'simulated' })
+    expect(pickGrid(file, state, down, 0.001, null, true)!.detail).toMatch(/About \d+ MW leave here/)
+    expect(pickGrid(file, flow.at(HOT, levers({ outage: 1 })), down, 0.001, null, true)!.detail).toMatch(/dark/)
+    // The circle round Colossus 2 is found only while the lens is on, and only from above
+    const c = { e: 2150, n: -16450, y: 32, r: 1950, node: -2, mw: 984 }
+    const ray = look(new Vector3(c.e + 2000, 750, -c.n + 500), new Vector3(c.e + 900, c.y, -c.n + 300))
+    expect(pickGrid(file, state, ray, 1e-6, [c], true)).toMatchObject({ title: 'Colossus 2' })
+    expect(pickGrid(file, state, ray, 1e-6, [c], true)!.detail).toMatch(/984 MW.*The whole city draws about 3,\d+ MW.*three acres/)
+    expect(pickGrid(file, state, ray, 1e-6, null, true)).toBeNull()
+    // And so are the glowing lines, away from their towers
+    const b = file.branches.find((q) => q.line >= 0 && q.path.length > 4)!
+    const [p, q] = [b.path[1]!, b.path[2]!]
+    const half = (v: Float32Array, more = 0) => (v[p]! + v[q]!) / 2 + more
+    const wire = new Vector3(half(s.x), (s.y[p]! + s.height[p]! * 0.84 + s.y[q]! + s.height[q]! * 0.84) / 2, half(s.z))
+    const above = look(wire.clone().add(new Vector3(0, 500, 1)), wire)
+    expect(pickGrid(file, state, above, 0.001, [], true)?.detail).toMatch(/MW, \d+ percent of what it can carry/)
+  })
+
   it('calls the lines what people call them', () => {
     expect(lineName('Allen - Southgate #2 161kV')).toBe('Allen to Southgate')
     expect(lineName('Freeport - Miller Transmission Line')).toBe('Freeport to Miller')
     expect(lineName('161 kV')).toBe('')
+  })
+})
+
+describe('the glow along the lines', () => {
+  it('keeps the bends of a path and drops what lies between', () => {
+    const path = [0, 20, 0, 0, 100, 22, 1, 100, 200, 20, 0, 200, 300, 20, 100, 341, 300, 20, 400, 641]
+    expect(straighten(path, 4)).toEqual([0, 20, 0, 0, 200, 20, 0, 200, 300, 20, 100, 341, 300, 20, 400, 641])
+    expect(straighten(path.slice(0, 8), 4)).toEqual(path.slice(0, 8))
+    expect(straighten(path, 0)).toEqual(path)
+  })
+})
+
+describe('the solar fields', () => {
+  it('turns the tracked rows with the sun and lays them flat before one shades the next', () => {
+    expect(leanToSun(0, 1)).toBe(0)
+    expect(leanToSun(Math.sin(0.5), Math.cos(0.5))).toBeCloseTo(0.5, 6)
+    expect(leanToSun(0.99, 0.1)).toBeLessThan(leanToSun(0.8, 0.6))
+    expect(leanToSun(1, -0.01)).toBe(0)
+    let was = 0
+    for (let a = 0; a <= 90; a += 0.25) {
+      const r = (a * Math.PI) / 180
+      const lean = leanToSun(Math.sin(r), Math.cos(r))
+      expect(leanToSun(-Math.sin(r), Math.cos(r))).toBeCloseTo(-lean, 9)
+      expect(lean).toBeLessThanOrEqual((52.001 * Math.PI) / 180)
+      expect(Math.abs(lean - was)).toBeLessThan(0.05)
+      was = lean
+    }
+  })
+
+  it('has the rows that maps and photographs show', () => {
+    const long = (r: readonly (number | null)[]) => Math.hypot(r[2]! - r[0]!, r[3]! - r[1]!)
+    const fixed = file.panels.filter((r) => r[7] !== null)
+    const tracked = file.panels.filter((r) => r[7] === null)
+    // Eleven rows two modules deep, each module one metre wide: the authority counts 3,116
+    expect(fixed.every((r) => r[7] === 20)).toBe(true)
+    expect(Math.abs(fixed.reduce((n, r) => n + long(r), 0) / 3116 - 1)).toBeLessThan(0.03)
+    expect(tracked.length).toBe(119)
+    for (const r of tracked) {
+      expect(long(r)).toBeGreaterThan(10)
+      expect(long(r)).toBeLessThan(35)
+      expect(Math.abs(Math.atan2(r[2] - r[0], r[3] - r[1]))).toBeLessThan(0.1)
+    }
+    expect(file.panels.reduce((n, r) => n + tablesIn(r), 0)).toBeLessThan(1000)
   })
 })

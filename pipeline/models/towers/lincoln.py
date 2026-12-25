@@ -146,6 +146,9 @@ def mansard(b, fine, s, f):
             w.boxes(b, [(a + (lean if a == 0 else 0), c - (lean if c == w.length and side != "S" else 0), z1 - 0.1, z1 + 0.2, -lean - 0.3, -lean + 0.12)], skip="", color=COPPER, mat=METAL)
         for c in at:
             dormer(b, fine, w, c)
+        if side != "S":  # tiles over the hip where two slopes meet
+            v0, v1 = (V0, V0 + lean) if side == "W" else (V1, V1 - lean)
+            b.beam(s.at(U0 - 0.03, v0 - np.sign(v1 - v0) * 0.03, z0), s.at(U0 + lean, v1, z1 + 0.02), 0.2, 0.12, color=TILE, mat=PAINT)
         between = [(p + q) / 2 for p, q in zip(at, at[1:]) if q - p < 4]
         for c in [0.35, *between, w.length - 0.35]:
             urn(b, w.pts(c, 47.95, 0.15), 1.75, 0.36, WHITE, mat=CONCRETE)
@@ -172,7 +175,7 @@ def dormer(b, fine, w, c):
 def tower(b, fine, s, g):
     """Three windows a side, a ledge with figures at 67 m, a balustrade at 75 m with a gable in the middle of each side."""
     white = dict(color=WHITE, mat=STONE)
-    lamp = flood(s.y(LEDGE), s.y(79.0), 0.0045, 0.0075)
+    lamp = flood(s.y(LEDGE), s.y(79.0), 0.0028, 0.0045)
     lit = dict(light=lamp)
     lower, upper = s.faces(*T), s.faces(*R)
     for side in "WSNE":
@@ -185,6 +188,8 @@ def tower(b, fine, s, g):
             z0 = 45.75
         else:
             z0 = 51.9
+            if side != "E":  # the slope of the mansard leaves the foot of the tower open beside it
+                w.wall(b, *((0.0, 2.2) if side == "S" else (w.length - 2.2, w.length)), 47.7, z0, **white)
         rows = [rows[0] - S * k for k in range(len(rows))]
         ribbed(b, fine, w, at, rows, z0, 66.0, g)
         capital(b, w, at, 59.3)
@@ -207,8 +212,8 @@ def tower(b, fine, s, g):
         i, j = (0.32 if u < -4 else -0.32), (0.32 if v < 0 else -0.32)
         s.box(b, u + i - 0.4, v + j - 0.4, u + i + 0.4, v + j + 0.4, EAVES, 76.0, color=WHITE, mat=CONCRETE, **lit)
         urn(b, s.at(u + i, v + j, 76.0), 1.2, 0.36, WHITE, mat=CONCRETE, **lit)
-    # Stair house on the east side.
-    s.box(b, -2.7, -1.7, 0.45, 2.7, EAVES, 79.3, color=WHITE, mat=STONE, **lit)
+    # Stair house on the east side; its white walls beside the floodlights are the brightest spot in the dusk photograph of 2022.
+    s.box(b, -2.7, -1.7, 0.45, 2.7, EAVES, 79.3, color=WHITE, mat=STONE, light=0.008)
     s.box(b, -2.8, -1.8, 0.55, 2.8, 78.9, 79.15, skip=(), color=WHITE, mat=CONCRETE, **lit)
     roof(b, fine, s)
 
@@ -233,7 +238,7 @@ def _lit(b, fine, w, at, rows, z0, z1, g, lit):
 
 
 def balustrade(b, fine, w):
-    kw = dict(color=WHITE, mat=CONCRETE, light=0.006)
+    kw = dict(color=WHITE, mat=CONCRETE, light=0.004)
     m = w.length / 2
     spans = [(0.7, m - 1.75), (m + 1.75, w.length - 0.7)]
     w.boxes(b, [(a, c, 75.7, 75.95, 0.02, 0.38) for a, c in spans], skip="", **kw)
@@ -247,7 +252,7 @@ def balustrade(b, fine, w):
 def gable(b, fine, w, g):
     """Attic window under a steep Gothic gable between two pinnacles."""
     m = w.length / 2
-    kw = dict(color=WHITE, mat=CONCRETE, light=0.0065)
+    kw = dict(color=WHITE, mat=CONCRETE, light=0.0042)
     body = shapely.Polygon([(-1.7, EAVES), (1.7, EAVES), (1.7, 76.9), (0.95, 77.5), (0.0, 79.0), (-0.95, 77.5), (-1.7, 76.9)])
     hole = shapely.box(-0.75, 74.95, 0.75, 76.65)
     w.plate(b, body.difference(hole), -1.6, 0.3, at=((m, 0),), **kw)
@@ -265,7 +270,7 @@ def roof(b, fine, s):
     """Standing-seam copper on a flared pyramid, a small open cupola and the flagpole."""
     c = (-4.72, 0.65)
     steps = [(4.2, 74.8), (3.3, 76.9), (2.45, 79.5), (1.7, 82.2), (1.25, 83.7)]
-    glow = flood(s.y(75), s.y(84), 0.0035, 0.0065)
+    glow = flood(s.y(75), s.y(84), 0.0022, 0.0042)
     copper = dict(color=COPPER, mat=PAINT, light=glow)
     square = lambda h: [(c[0] - h, c[1] - h), (c[0] + h, c[1] - h), (c[0] + h, c[1] + h), (c[0] - h, c[1] + h)]
     for (h0, z0), (h1, z1) in zip(steps, steps[1:]):
@@ -279,7 +284,7 @@ def roof(b, fine, s):
                 p = [lo[i][q] + (lo[j][q] - lo[i][q]) * t for q in (0, 1)]
                 r = [hi[i][q] + (hi[j][q] - hi[i][q]) * t for q in (0, 1)]
                 fine.beam(s.at(*p, z0 + 0.03), s.at(*r, z1 + 0.03), 0.06, 0.1, color=(150, 184, 166), mat=PAINT, light=glow)
-    green = dict(color=(104, 128, 117), mat=PAINT, light=0.010)
+    green = dict(color=(104, 128, 117), mat=PAINT, light=0.005)
     s.box(b, c[0] - 1.45, c[1] - 1.45, c[0] + 1.45, c[1] + 1.45, 83.55, 84.0, skip=(), **green)
     s.box(b, c[0] - 1.3, c[1] - 1.3, c[0] + 1.3, c[1] + 1.3, 83.3, 83.55, skip=(), **green)
     for w in s.faces(c[0] - 0.95, c[1] - 0.95, c[0] + 0.95, c[1] + 0.95).values():

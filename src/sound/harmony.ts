@@ -14,9 +14,9 @@ export const keyOf = (stageFt: number): number => E1 + clamp(Math.round((stageFt
 
 /**
  * dominant: plain blues sevenths, for the day and evening. minor: the small hours.
- * dawn: gospel changes, with the fourth turning minor on its way home.
+ * dawn: gospel changes, with the fourth turning minor on its way home. toast: the first minutes of a new year.
  */
-export type Mood = 'dominant' | 'minor' | 'dawn'
+export type Mood = 'dominant' | 'minor' | 'dawn' | 'toast'
 
 export function moodOf(hour: number, chorus: number): Mood {
   // The change of mood is spread over an hour, chorus by chorus, rather than thrown like a switch.
@@ -112,7 +112,11 @@ const church: Changes = [
   [I6, V7],
 ]
 
+/** Auld Lang Syne has chords of its own. The blues takes over again where its first line ends. */
+const toast: Changes = [[I6, I6], [V7, V7], [I7, I7], [IV, IV], ...plain.slice(4)]
+
 export function changes(mood: Mood, chorus: number): Changes {
+  if (mood === 'toast') return toast
   if (mood === 'minor') return small
   if (mood === 'dawn') return church
   return hash01(chorus, 12) < 0.3 ? uptown : plain

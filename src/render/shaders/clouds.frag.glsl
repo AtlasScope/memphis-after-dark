@@ -41,8 +41,9 @@ vec3 lightAt(vec3 p, vec3 T, vec3 L, vec3 E, float c, float dens) {
   // through slowly: a thick cloud sends back about three quarters of what falls on it.
   float tau = od * THICK;
   float once = mix(hg(c, -0.18), hg(c, 0.78), 0.62) * exp(-tau) + mix(hg(c, -0.1), hg(c, 0.45), 0.62) * 0.55 * exp(-tau * 0.32);
-  float often = 0.19 / (1.0 + 0.10 * tau) * (1.0 - exp(-dens * 6.0 - 0.25));
-  return E * T * (once + often);
+  float often = 0.19 / (1.0 + 0.17 * tau) * (1.0 - exp(-dens * 6.0 - 0.25));
+  // Held back by a third: a lit cloud would burn out in a picture exposed for the streets.
+  return E * T * (once + often) * mix(0.68, 1.0, 1.0 - smoothstep(0.02, 0.35, L.y));
 }
 
 /** Where a view ray runs through a shell of the sky, in km along the ray; y <= x when it misses. */
@@ -112,7 +113,7 @@ vec4 puffs(vec3 cam, vec3 dir, float r, float cs, float cm) {
   // Two sheets of lumps at odds with each other hide the seams of the noise.
   float n = texture(tNoise, vec3(s.x * 0.21, 0.31, s.y * 0.37)).g * 0.6 + texture(tNoise, vec3(s.y * 0.153 + 0.4, 0.77, s.x * 0.119)).g * 0.4;
   float fine = texture(tNoise, vec3(s.x * 0.83, 0.13, s.y * 1.21)).b;
-  float tau = field * smoothstep(0.78 - 0.42 * field, 1.08 - 0.34 * field, n + (fine - 0.6) * 0.2) * 1.15;
+  float tau = field * smoothstep(0.78 - 0.42 * field, 1.08 - 0.34 * field, n + (fine - 0.6) * 0.16) * 0.8;
   float slant = min(2.6, 1.0 / max(dir.y, 0.05));
   // Thin places glow around the sun, thick ones send the light back evenly.
   return sheet(r, rr, dir, t, (1.0 - exp(-tau * slant)) * (1.0 - smoothstep(90.0, 170.0, t)), cs, cm, 0.62, 0.045 + 0.05 * exp(-tau), 0.006);

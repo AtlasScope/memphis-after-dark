@@ -19,13 +19,24 @@ import {
 } from 'three'
 import type { Texture } from 'three'
 import './glsl'
-import { G } from './globals'
+import { smoothstep } from '../core/math'
+import { BLACK, G } from './globals'
 import { iris } from './Lighting'
 import { Post } from './Post'
 import { LAYER_REFLECT, Shadows } from './Shadows'
 import { Sky } from './Sky'
 import { Water } from './Water'
 import type { Quality } from './quality'
+
+/** Slopes of the lines of sight that look for water. */
+const DIPS = [0.004, 0.008, 0.015, 0.027, 0.045, 0.075, 0.12, 0.2, 0.33, 0.55, 0.95, 1.8, 5]
+
+/** Where the height of a wet street is taken, metres ahead of the camera, and how much each place counts. */
+const AHEAD = [
+  [6, 0.45],
+  [14, 0.35],
+  [30, 0.2],
+] as const
 
 /** Owns the frame: tables, shadows, reflection, scene, water, bloom, tone curve. */
 export class Engine {
@@ -41,6 +52,12 @@ export class Engine {
   readonly focus = new Vector3()
   shadowReach = 300
   reflectionsOn = true
+  /** Tells whether a place on the map is under water. The mirror rests while no water is in view. */
+  wet: ((east: number, north: number) => boolean) | null = null
+  /** Height of the ground at a place on the map. In the rain the street around a low camera becomes the mirror. */
+  ground: ((east: number, north: number) => number) | null = null
+  private riverInView = true
+  private street = { share: 0, height: NaN }
   resolutionScale = 1
   /** Called with the active camera before each scene pass so systems can cull. */
   onBeforePass: ((camera: PerspectiveCamera, pass: 'main' | 'reflection') => void) | null = null
@@ -75,7 +92,7 @@ export class Engine {
     this.sky = new Sky(quality.sky)
     this.water = new Water(quality.waterTaps, quality.highShadows)
     this.post = new Post(quality.bloomLevels)
-    this.shadows = new Shadows(quality.shadowSize, this.reversedDepth)
+    this.shadows = new Shadows(quality.shadowSize, this.reversedDepth, quality.tier === 'low')
     this.scene.matrixWorldAutoUpdate = true
     this.scene.add(this.sky.mesh, this.sky.stars, this.water.mesh)
     this.sky.mesh.layers.enable(LAYER_REFLECT)
@@ -131,10 +148,54 @@ export class Engine {
     this.post.setSize(w, h)
   }
 
-  private renderMirror(): void {
+  /** Looks along a fan of lines of sight, most of them close to the horizon, for one that meets water. Buildings in between do not count. */
+  private seesWater(): boolean {
+    if (!this.wet) return true
+    const cam = this.camera
+    const up = cam.position.y - G.uWaterLevel.value
+    if (up < 30 && this.wet(cam.position.x, -cam.position.z)) return true
+    const e = cam.matrixWorld.elements
+    const tall = Math.tan((cam.fov * Math.PI) / 360) * 1.15
+    const wide = tall * cam.aspect
+    const ahead = Math.atan2(-e[8]!, e[10]!) // clockwise from north
+    const span = Math.min(Math.PI, Math.atan(wide / Math.max(0.05, Math.hypot(e[8]!, e[10]!) - tall * Math.abs(e[9]!))))
+    for (const dip of DIPS) {
+      const far = up / dip
+      if (far > 14000) continue
+      for (let i = -8; i <= 8; i++) {
+        const a = ahead + (span * i) / 8
+        const x = Math.sin(a)
+        const z = -Math.cos(a)
+        // Within the picture? In the camera's own axes, looking along -z.
+        const front = -(e[8]! * x - e[9]! * dip + e[10]! * z)
+        if (front <= 0 || Math.abs(e[0]! * x - e[1]! * dip + e[2]! * z) > front * wide || Math.abs(e[4]! * x - e[5]! * dip + e[6]! * z) > front * tall) continue
+        if (this.wet(cam.position.x + x * far, -(cam.position.z + z * far))) return true
+      }
+    }
+    return false
+  }
+
+  /** How much of the mirror belongs to the wet street: all of it for somebody standing there, nothing from the air or over the river. */
+  private wetStreet(still: boolean): number {
+    const rain = smoothstep(0.2, 0.6, G.uWet.value)
+    if (!this.ground || rain <= 0) return 0
+    const { x, y, z } = this.camera.position
+    const under = this.ground(x, -z)
+    const share = rain * (1 - smoothstep(10, 17, y - under))
+    if (share <= 0 || under <= G.uWaterLevel.value + 0.3) return 0
+    // The mirror lies at the height of the pavement one looks at, some steps ahead.
+    const e = this.camera.matrixWorld.elements
+    const flat = Math.max(0.2, Math.hypot(e[8]!, e[10]!))
+    let height = 0
+    for (const [metres, weight] of AHEAD) height += weight * this.ground(x - (e[8]! / flat) * metres, -(z - (e[10]! / flat) * metres))
+    const s = this.street
+    s.height = still || !(Math.abs(height - s.height) < 3) ? height : s.height + (height - s.height) * 0.12
+    return share
+  }
+
+  private renderMirror(level: number, street = false): void {
     const cam = this.camera
     const m = this.mirrorCam
-    const level = G.uWaterLevel.value
     // Slightly wider than the view: ripples look a little past the frame edge.
     const wide = 1.12
     m.fov = (Math.atan(Math.tan((cam.fov * Math.PI) / 360) * wide) * 360) / Math.PI
@@ -161,16 +222,31 @@ export class Engine {
     G.uCam.value.copy(m.position)
     G.uClipY.value = level - 0.05
     G.uPixel.value = (pixelSave * wide) / this.quality.reflection
+    // Beside a wet street everything counts, not only what the river can see.
+    m.layers.set(LAYER_REFLECT)
+    if (street && this.quality.tier !== 'low') m.layers.enable(0)
+    this.water.mesh.visible = !street
+    G.tReflect.value = BLACK
+    G.uStreet.value.x = 0
     this.sky.updateCamera(m)
     this.onBeforePass?.(m, 'reflection')
     const r = this.renderer
     r.setRenderTarget(this.mirror)
     r.clear(true, true, false)
     r.render(this.scene, m)
+    this.water.mesh.visible = true
     const w = this.water.uniforms
-    w.tReflect.value = this.mirror.texture
-    w.uReflectMat.value.copy(new Matrix4().multiplyMatrices(m.projectionMatrix, m.matrixWorldInverse))
-    w.uReflect.value.set(1, Math.log2(this.mirror.width) - 2, G.uPixel.value, w.uReflect.value.w)
+    const view = new Matrix4().multiplyMatrices(m.projectionMatrix, m.matrixWorldInverse)
+    const mips = Math.log2(this.mirror.width) - 2
+    if (street) {
+      G.tReflect.value = this.mirror.texture
+      G.uReflectMat.value.copy(view)
+      G.uStreet.value.set(1, level, G.uPixel.value, mips)
+    } else {
+      w.tReflect.value = this.mirror.texture
+      w.uReflectMat.value.copy(view)
+      w.uReflect.value.set(1, mips, G.uPixel.value, w.uReflect.value.w)
+    }
     G.uCam.value.copy(camSave)
     G.uClipY.value = clipSave
     G.uPixel.value = pixelSave
@@ -190,8 +266,20 @@ export class Engine {
     if (still) this.sky.refreshEnvironment(r)
     this.shadows.update(r, this.scene, this.focus, this.shadowReach, still)
 
-    if (this.reflectionsOn) this.renderMirror()
-    else this.water.uniforms.uReflect.value.x = 0
+    if (still || this.frame % 6 === 0) this.riverInView = this.seesWater()
+    // Small devices draw the mirror in every other frame; it keeps the matrices it was drawn with, so it stays in place.
+    const river = this.water.uniforms.uReflect.value
+    const street = this.reflectionsOn ? this.wetStreet(still) : 0
+    const due = still || this.quality.reflection > 0.5 || this.frame % 2 === 0
+    if (street > 0) {
+      river.x = 0
+      if (due || G.uStreet.value.x === 0) this.renderMirror(this.street.height, true)
+      G.uStreet.value.x = street
+    } else {
+      G.uStreet.value.x = 0
+      if (!this.reflectionsOn || !this.riverInView) river.x = 0
+      else if (due || river.x === 0) this.renderMirror(G.uWaterLevel.value)
+    }
 
     this.sky.updateCamera(this.camera)
     this.onBeforePass?.(this.camera, 'main')

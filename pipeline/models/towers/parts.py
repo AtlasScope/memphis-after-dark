@@ -7,12 +7,14 @@ import numpy as np
 import shapely
 
 from arch import Frame, ccw, grow
-from mesh_format import LAMP, MATTE, WITH_LAMPS
+from mesh_format import LAMP, MATTE, PAINT, WITH_LAMPS, glow
 
 from .survey import DATUM, SITES
 
 UP = np.array([0.0, 1.0, 0.0])
 RED = (255, 40, 30)  # obstruction lamps
+# Lamps to be drawn as points of light at any distance, too small for a mesh: (kind, candela) -> [east, up, north].
+POINTS = {}
 
 
 class Site:
@@ -23,6 +25,7 @@ class Site:
         self.key = key
         self.f = Frame(east, north, turn, origin)
         self.world = Frame(east, north, turn)
+        self.origin = origin
         self.base = ground - DATUM
         self.heading = self.f.heading
 
@@ -36,6 +39,11 @@ class Site:
 
     def at(self, u, v, z):
         return self.f.at(u, v, self.base + z)
+
+    def lamp(self, p, kind, candela):
+        """Registers a lamp at p, a point as at() gives it. kind: a name in TINT of src/render/Lights.ts."""
+        e, n = self.origin
+        POINTS.setdefault((kind, candela), []).append([round(float(v), 2) for v in (e + p[0], p[1], n - p[2])])
 
     def ring(self, *uv):
         return self.f.ring(*uv)
@@ -60,6 +68,27 @@ class Site:
 
     def prism(self, b, uv, z0, z1, **kw):
         return b.prism(uv if hasattr(uv, "exterior") else self.polygon(*uv), self.y(z0), self.y(z1), **kw)
+
+    def mould(self, b, path, z, profile, ends=True, color=(200, 200, 200), **kw):
+        """A moulding that runs round corners with mitres. path: plan points (u, v), left to right for someone outside."""
+        p = np.array([self.f(*q) for q in path], float)
+        t = np.diff(p, axis=0)
+        t /= np.linalg.norm(t, axis=1, keepdims=True)
+        n = np.stack([t[:, 1], -t[:, 0]], 1)
+        mitre = [n[0], *[(a + c) / (1 + a @ c) for a, c in zip(n, n[1:])], n[-1]]
+        sec = np.asarray(profile, float)
+        lines = [np.array([(*(q + m * d), self.y(z + h)) for q, m in zip(p, mitre)]) for d, h in sec]
+        up = lambda q: (q[0], q[2], -q[1])
+        for lo, hi in zip(lines, lines[1:]):
+            for i in range(len(t)):
+                b.flat([up(lo[i]), up(lo[i + 1]), up(hi[i + 1]), up(hi[i])], [(0, 1, 2, 3)], color=color, **kw)
+        if ends:
+            tri = _triangles(sec)
+            for i, way in ((0, -t[0]), (-1, t[-1])):
+                q = np.array([up(line[i]) for line in lines])
+                nrm = np.array([way[0], 0.0, -way[1]])
+                b.add(q, np.tile(nrm, (len(q), 1)), _facing(q, tri, nrm), color=color, uv=sec - sec.min(0), **kw)
+        return b
 
     def place(self, name, detail, ring, top, base=-1.0, basis="reconstructed", key=None):
         """Something to point at: a prism in world metres."""
@@ -101,8 +130,11 @@ class Face:
             c = np.repeat(c, 4, 0)
         b.add(corners.reshape(-1, 3), np.repeat(np.broadcast_to(nrm, (n, 3)), 4, 0), tri, color=c, uv=uv.reshape(-1, 2), **kw)
 
-    def boxes(self, b, rows, skip="B", color=(200, 200, 200), **kw):
-        """Blocks [s0, s1, z0, z1, d0, d1] on the wall. skip: faces nobody sees, any of F L R T B; color: one or one each."""
+    def boxes(self, b, rows, skip="B", color=(200, 200, 200), back=False, **kw):
+        """Blocks [s0, s1, z0, z1, d0, d1] on the wall. skip: faces nobody sees, any of F L R T B; color: one or one each.
+
+        back: draw the side towards the building too, for parapets that are seen across the roof.
+        """
         r = np.asarray(rows, float).reshape(-1, 6)
         if not len(r):
             return b
@@ -114,13 +146,15 @@ class Face:
             "T": ((s0, z1, d1), (s1, z1, d1), (s1, z1, d0), (s0, z1, d0), UP, s1 - s0, d1 - d0),
             "B": ((s0, z0, d0), (s1, z0, d0), (s1, z0, d1), (s0, z0, d1), -UP, s1 - s0, d1 - d0),
         }
+        if back:
+            faces["K"] = ((s1, z0, d0), (s0, z0, d0), (s0, z1, d0), (s1, z1, d0), -self.out, s1 - s0, z1 - z0)
         for k, (p0, p1, p2, p3, nrm, w, h) in faces.items():
             if k in skip:
                 continue
             q = np.stack([self.pts(*p) for p in (p0, p1, p2, p3)], 1)
             o = np.zeros_like(w)
             uv = np.stack([np.stack([o, o], 1), np.stack([w, o], 1), np.stack([w, h], 1), np.stack([o, h], 1)], 1)
-            if k in "FLR":  # courses of stone and brick line up from block to block
+            if k in "FLRK":  # courses of stone and brick line up from block to block
                 uv[..., 1] += (z0 % 7.2)[:, None]
             self._quads(b, q, nrm, uv, color, len(r), **kw)
         return b
@@ -228,8 +262,8 @@ def grid(*axes):
 
 
 def deck(b, site, ring, z, color=(150, 147, 140), ao=0.85, **kw):
-    """Flat roof inside walls that already stand."""
-    return b.prism(shapely.Polygon(ccw(site.ring(*ring))), site.y(z) - 0.01, site.y(z), color=color, mat=MATTE, ao=ao, **kw)
+    """Flat roof inside walls that already stand, a finger's breadth away from them so that its edge never shows through."""
+    return b.prism(shapely.Polygon(ccw(site.ring(*ring))).buffer(-0.02, join_style="mitre"), site.y(z) - 0.01, site.y(z), color=color, mat=MATTE, ao=ao, **kw)
 
 
 def parapet(b, site, ring, z, h, thick=0.35, color=(180, 176, 168), mat=MATTE, coping=None):
@@ -244,11 +278,37 @@ def parapet(b, site, ring, z, h, thick=0.35, color=(180, 176, 168), mat=MATTE, c
     return b
 
 
-def beacon(b, p, y, r=0.22, kcd=8.0, prog=WITH_LAMPS):
-    """Red obstruction lamp."""
-    x, _, z = p
-    b.lathe([(0.0, 0.0), (r, r * 0.3), (r, r * 1.5), (r * 0.6, r * 2.1), (0.0, r * 2.3)], center=(x, y, z), sides=8, color=RED, mat=LAMP, light=kcd, prog=prog)
-    return b
+def beacon(b, s, u, v, z, r=0.2):
+    """Steady red obstruction lamp of 32 candela: its glass here, its light as a point that carries across the river."""
+    x, y, q = s.at(u, v, z)
+    s.lamp((x, y + r * 1.1, q), "red", 32)
+    return b.lathe([(0.0, 0.0), (r, r * 0.3), (r, r * 1.5), (r * 0.6, r * 2.1), (0.0, r * 2.3)], center=(x, y, q), sides=8, color=RED, mat=LAMP, light=0.3, prog=WITH_LAMPS)
+
+
+def wash(b, first, out, light):
+    """Faint light on every plain part added since piece `first` that looks towards `out` (east, north): a wall in the glow
+    of the streets before it. Windows and parts with a light of their own stay as they are."""
+    for p, n, g in zip(b.p[first:], b.n[first:], b.g[first:]):
+        hit = (n[:, 0] * out[0] - n[:, 2] * out[1] > 0.9) & (p[:, 3] == 0) & (g[:, 0] == 0)
+        if hit.any():
+            g[hit, 0] = [glow(v) for v in light(p[hit, :3])]
+
+
+def dish(b, foot, c, r, turn, sides=12, post=(120, 122, 122), **kw):
+    """Satellite dish of radius r around the point c on a post from `foot`; turn: the way it looks, in radians."""
+    kw = dict(color=(232, 234, 234), mat=PAINT) | kw
+    c, ax = np.asarray(c, float), np.array([np.cos(turn) * 0.9, 0.42, np.sin(turn) * 0.9])
+    ax /= np.linalg.norm(ax)
+    e1 = np.cross(ax, UP)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(e1, ax)
+    t = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    rings = [c + (ax * h + (e1 * np.cos(t)[:, None] + e2 * np.sin(t)[:, None]) * q) * r for q, h in ((0.0, 0.0), (0.45, 0.06), (0.85, 0.22), (1.1, 0.42))]
+    for r0, r1 in zip(rings, rings[1:]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            b.flat([r0[i], r0[j], r1[j], r1[i]], [(0, 1, 2, 3), (3, 2, 1, 0)], **kw)
+    return b.tube([foot, tuple(c)], 0.07, sides=5, color=post, mat=PAINT)
 
 
 def tip(b, w, s, z, half, d0, d1, h, lean=0.5, **kw):

@@ -180,7 +180,7 @@ def cross_wing(m, f):
     lowe = eave - 1.6
     e = lambda u, v, y: up((u, v), y)
     R = dict(color=SLATE, mat=MATTE)
-    m.flat([e(u0, v0, eave), e(um, v0, ridge), e(um, v1, ridge), e(u0, v1, eave)], [(3, 2, 1, 0)], **R)
+    m.flat([e(u0, v0, eave), e(um, v0, ridge), e(um, v1, ridge), e(u0, v1, eave)], [(0, 1, 2, 3)], **R)
     m.flat([e(u1, v0, lowe), e(u1, v1, lowe), e(um, v1, ridge), e(um, v0, ridge)], [(0, 1, 2, 3)], **R)
     meet = um + (ridge - 17.8) * (u1 - um) / (ridge - lowe)  # where the small ridge runs into the slope
     m.flat([e(u1, vm - half, lowe), e(u1, vm, 17.8), e(meet, vm, 17.8)], [(0, 1, 2)], **R)

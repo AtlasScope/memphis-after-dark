@@ -422,7 +422,6 @@ def pinkel(S):
             p = p + t * (0.8 if k == 0 else -0.8 if k == 5 else 0)
             post(b, p - t * 0.8, p + t * 0.8, y(51.0), y(58.9), 0.3, **dark)
         ledge(b, [a, c], y(58.0), y(58.9), 0.3, 0.2, rear=True, **dark)
-        inner = H.rect(145.4, v0 + 0.8, 178.0, v1 - 0.8)
         roof(b, r, y(56.0), parapet=2.4, thick=0.8, wall=(206, 178, 158), color=(146, 146, 142), holes=[])
         m = (v0 + v1) / 2
         for u in (151.0, 164.5):

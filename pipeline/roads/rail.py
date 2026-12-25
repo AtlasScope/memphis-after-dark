@@ -5,7 +5,7 @@ from scipy.ndimage import gaussian_filter1d
 
 from common import GAUGE_ZERO
 
-from . import source
+from . import earthworks, source
 from .graph import level, number, smooth
 from .sections import arc, normals
 
@@ -170,7 +170,7 @@ class Rails:
                 d = np.nanmax(np.stack([deck(p + n * o) for o in (-0.8, -0.4, 0.0, 0.4, 0.8)] + [np.full(len(p), -1e3)]), 0)
                 # embankments end a little before or after the mapped bridge
                 near = np.interp(s, s, gaussian_filter1d((up > 0).astype(float), 4)) > 0.02
-                h = np.where((up > 0), np.where(d > -900, d, np.nan), np.where(near & (d > h + 1), d, h))
+                h = np.where((up > 0), np.where(d > -900, d, np.nan), np.where(near & (d > np.nan_to_num(h, nan=-900.0) + 1), d, h))
             if (up < 0).any():
                 h[up < 0] = np.nan
             own = fixed(p) if fixed else np.full(len(p), np.nan)
@@ -272,6 +272,9 @@ class Rails:
             inside = np.zeros(len(m), bool)
             inside[mine] = shapely.contains_xy(pavement, m[mine, 0], m[mine, 1])
             k = np.array([BRIDGE if self.edges[i]["level"] > 0 else -1 if self.edges[i]["level"] < 0 else kind(self.edges[i]["tags"]) for i in who])
+            over = np.zeros(len(m), bool)  # the map marks the street below as a tunnel and not the track as a bridge
+            over[mine] = earthworks.spanned(m[mine], ((h[1:] + h[:-1]) / 2)[mine])
+            k = np.where((k >= 0) & (k != TRAM) & over, BRIDGE, k)
             k = np.where((k >= 0) & (k != BRIDGE) & inside, STREET, k)
             k = np.where(mine & (np.interp((t[1:] + t[:-1]) / 2, s, l["held"].astype(float)) < 0.5), k, -1)
             label = (k + 1) * 10_000_000 + who * 100 * (k >= 0) + np.arange(len(m)) // longest % 100 * (k >= 0)
@@ -321,10 +324,12 @@ def city():
 
         R = Rails(source.mains(), source.CITY)
         fine, coarse, deck = source.Raster("ground/r0_1m.tif"), source.Raster("ground/r1_4m.tif"), survey()
+        gaps = earthworks.openings()
 
         def ground(p):
             a, b = fine(p[:, 0], p[:, 1]), coarse(p[:, 0], p[:, 1])
-            return np.where(np.isfinite(a), a, b) - GAUGE_ZERO
+            h = np.where(np.isfinite(a), a, b) - GAUGE_ZERO
+            return np.where(shapely.contains_xy(gaps, p[:, 0], p[:, 1]), np.nan, h)  # the bridge runs straight across
 
         R.profile(ground, lambda p: np.nan_to_num(deck(p), nan=-1e3), 9.0, bridges())
         return R

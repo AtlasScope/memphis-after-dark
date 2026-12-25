@@ -12,7 +12,7 @@ import { hash01 } from '../core/random'
 import { G } from '../render/globals'
 import { LightField, TINT } from '../render/Lights'
 import { PITCH } from '../sim/tow'
-import { fix, seedOf, Traffic, type Choice, type DayFile, type RiverIndex } from '../sim/river'
+import { Traffic, type Boat, type Choice, type DayFile, type RiverIndex } from '../sim/river'
 import type { FleetData } from '../workers/fleet.decode'
 import { Extras, type Dredge } from './vessels/extras'
 import { Fleet } from './vessels/Fleet'
@@ -21,7 +21,7 @@ import { floods, moored, running } from './vessels/lamps'
 import { Names } from './vessels/names'
 import { Searchlights } from './vessels/search'
 import { describe, describeRaft, worksHere } from './vessels/tell'
-import { Yard, type Afloat, type Spot } from './vessels/Yard'
+import { Yard, type Afloat, type Hull, type Spot } from './vessels/Yard'
 import { gunzip } from './loader'
 import type { River } from './River'
 import { Wakes, type WakeSource } from './Wakes'
@@ -162,8 +162,7 @@ export class Vessels implements System {
   private sail(choice: Choice, share: number, eye: Vector3, lit: number, seconds: number): void {
     const boats = this.traffic.boats(choice, this.stage) ?? []
     for (const boat of boats) {
-      const k = boat.day.vessels.indexOf(boat.raw)
-      const hull = this.yard.hull(boat, k, this.stage)
+      const hull = this.hullOf(boat)
       const spot = this.yard.spot(hull, boat.at, this.levelAt(boat.at.e, boat.at.n))
       const mid = (hull.ahead - hull.astern) / 2
       const away = Math.max(1, Math.hypot(spot.x + spot.sin * mid - eye.x, spot.y - eye.y, spot.z - spot.cos * mid - eye.z) - (hull.ahead + hull.astern) / 2)
@@ -172,14 +171,18 @@ export class Vessels implements System {
       if (fade <= 0) continue
       const speed = Math.hypot(boat.at.ve - boat.at.ce, boat.at.vn - boat.at.cn)
       this.yard.boat(hull, spot, fade, lit, seconds, speed, away < 1500)
-      this.yard.tow(hull, spot, fade, lit, away < 420)
+      this.yard.tow(hull, spot, fade * boat.load, lit, away < 420)
       if (lit > 0 && away < 16000) {
         const info = this.fleet.about(hull.model)
-        if (away < 9000) running(this.lamps, hull, spot, info, fade)
+        if (away < 9000) running(this.lamps, hull, spot, info, fade, boat.load)
         floods(this.lamps, spot, boat.raw.scale, info, fade * lit, away < 700 ? 0 : away < 3000 ? 0.5 : 1)
       }
       if (share >= 0.5) this.afloat.push({ boat, hull, spot, away })
     }
+  }
+
+  private hullOf({ day, raw }: Boat): Hull {
+    return this.yard.hull({ raw }, day.whole[day.vessels.indexOf(raw)]!, this.stage)
   }
 
   /** Wakes of the boats around the camera, and the light of their decks on the water. */
@@ -369,7 +372,6 @@ export class Vessels implements System {
     const { boat, hull } = a
     const told = describe(boat, hull, this.choice, this.changed)
     const k = boat.day.vessels.indexOf(boat.raw)
-    const at = fix()
     return {
       id: `river-${boat.id}`,
       channel: 'river',
@@ -379,9 +381,10 @@ export class Vessels implements System {
         const choice = this.traffic.choose(ms, this.ctx.city.levers.riverClosed, openingMoment, usualStage)
         const now = choice.entry.day === boat.day.entry.day ? this.traffic.boats(choice, this.stage, k)?.[0] : undefined
         if (!now) return null
-        this.traffic.place(now, 0, this.stage, at, seedOf(boat.raw, k))
-        const s = this.yard.spot(hull, at, this.levelAt(at.e, at.n))
-        const mid = (hull.ahead - hull.astern) / 2
+        const own = this.hullOf(now)
+        const { at } = now
+        const s = this.yard.spot(own, at, this.levelAt(at.e, at.n))
+        const mid = (own.ahead - own.astern) / 2
         return { x: s.x + s.sin * mid, y: s.y + 4, z: s.z - s.cos * mid, heading: at.h, speed: Math.hypot(at.ve, at.vn) }
       },
     }

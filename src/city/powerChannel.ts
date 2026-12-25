@@ -117,7 +117,7 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
         label: 'City load',
         value: megawatts(demandMW(ms, levers)),
         basis: 'simulated',
-        note: `Worked out from the hour, the weekday and the ${measured ? 'temperature measured that day' : 'usual temperature for the season'}. MLGW publishes the peak of each year; the record is ${RECORD_MW.toLocaleString('en-US')} MW, on August 15, 2007. With power alone on the desk, a column of light stands over every substation, a yard high for each megawatt used around it.`,
+        note: `Worked out from the hour, the weekday and the ${measured ? 'temperature measured that day' : 'usual temperature for the season'}. MLGW publishes the peak of each year; the record is ${RECORD_MW.toLocaleString('en-US')} MW, on August 15, 2007. With power alone on the desk, a circle of light lies round every substation, three acres for each megawatt used there.`,
       },
     ]
     if (levers.outage > 0.005)

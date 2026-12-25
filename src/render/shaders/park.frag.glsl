@@ -1,4 +1,5 @@
 // Paths, play areas, plazas and decks of the river parks, made to be looked at from eye height.
+#define WET_GROUND
 #include <mad_surface>
 #include <mad_ortho>
 #include <mad_detail>
@@ -165,8 +166,8 @@ void main() {
     albedo = min(o.rgb, vec3(0.16));
     float veg = o.a, lawn = fbm(en * 0.011) * 0.65 + fbm(en * 0.045 + 9.0) * 0.35;
     bool grass = veg > 0.24 + vnoise(en * 2.3) * 0.25;
-    float dormant = uSeason.x * veg * smoothstep(0.30, 0.52, lawn);
-    albedo = mix(albedo, vec3(1.42, 1.12, 0.66) * mix(luma(albedo), 0.105, 0.55), dormant * 0.85);
+    albedo = winterGrass(albedo, veg, lawn, uSeason.x);
+    albedo = underTrees(albedo, o, uSeason.y, dist).rgb;
     albedo = mix(albedo, albedo * vec3(0.86, 1.10, 0.80), uSeason.w * veg);
     if (!grass) albedo = mix(albedo, vec3(0.085, 0.058, 0.038), 0.55); // mulch in the planting beds
     vec4 d = detailLayer(grass ? (lawn > 0.52 ? 1 : 0) : 2, en, ex, ey);

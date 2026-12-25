@@ -69,7 +69,7 @@ class Village:
     def gable(self, m, t, tall=False):
         """Bay with a tall red-framed window under a stepped gable and a ring of pale stone."""
         S, g = self.S, self.g
-        b, f = S.main, S.fine
+        b = S.main
         n = out_of(t)
         o = 0.75
         at = lambda s, k: m + t * s + n * k
@@ -146,7 +146,7 @@ def village(S):
     V.wall(F(c1, n0), F(e, n0), gables=(22.0 - c1,))
     V.wall(F(e, n0), F(e, n1), gables=(8.0,), tall=True)
     ring = [F(*p) for p in ((e, n1), (w, n1), (w, n0), (c0, n0), (c0, s1), (w, s1), (w, s0), (e, s0), (e, s1), (c1, s1), (c1, n0), (e, n0))]
-    inner = V.roof(ring, None)
+    V.roof(ring, None)
     equipment(f, F.rect(-40, 31.5, 30, 39.5), y(30.2), seed=61, density=1.1)
     equipment(f, F.rect(-40, -34.5, 6, -26.5), y(30.2), seed=62, density=1.1)
     for k in range(4):
@@ -192,9 +192,7 @@ def entrance(S, F, g, y):
             else:
                 u = u0 + (u1 - u0) * k / n
                 f.beam(F.at(u, v0, y(5.8)), F.at(u, v1, y(5.8)), 0.16, 0.12, color=(236, 236, 232), mat=PAINT)
-    edge = [F(38.0, -17.6), F(19.0, -17.6), F(19.0, 20.5), F(14.0, 20.5)]
-    e2 = [F(19.0, -17.6), F(19.0, 20.5)]
-    ledge(b, e2, y(5.3), y(6.4), 0.35, 0.1, **SIGNAL)
+    ledge(b, [F(19.0, -17.6), F(19.0, 20.5)], y(5.3), y(6.4), 0.35, 0.1, **SIGNAL)
     ledge(b, [F(19.0, 20.5), F(14.0, 20.5)], y(5.3), y(6.4), 0.35, 0.1, **SIGNAL)
     ledge(b, [F(38.0, -17.6), F(19.0, -17.6)], y(5.3), y(6.4), 0.35, 0.1, **SIGNAL)
     ledge(b, [F(38.0, -21.4), F(38.0, -17.6)], y(5.3), y(6.4), 0.35, 0.1, **SIGNAL)

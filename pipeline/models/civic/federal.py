@@ -88,25 +88,34 @@ def build(m, f):
 
 def plant(m, f):
     """The plant storey: a second, smaller comb under a thick roof edge, with a yard for the cooling towers."""
-    ring = [(-26.8, -11.8), (29.8, -11.8), (29.8, 12.0), (10.0, 12.0), (10.0, -1.0), (-7.5, -1.0), (-7.5, 12.0), (-26.8, 12.0)]
+    ring = [(-26.4, -11.2), (29.2, -11.2), (29.2, 11.5), (10.4, 11.5), (10.4, -1.0), (-7.6, -1.0), (-7.6, 11.5), (-26.4, 11.5)]
     r = ccw(ring)
     for i, (a, c) in enumerate(zip(r, np.roll(r, -1, 0))):
         wall(m, a, c, ROOF, 53.7, color=SPANDREL, mat=CONCRETE)
         n = float(np.linalg.norm(c - a))
         k = int(n / 0.98)
         ribs(m, a, c, grid(0.4, n - 0.4, k)[:: 1], ROOF + 0.3, 53.7, 0.12, 0.34, color=FIN, mat=CONCRETE, top=False)
-    m.prism(Polygon(grow(ring, 0.55)), 53.7, 54.35, top=False, color=(128, 122, 114), mat=CONCRETE)
-    lid(m, grow(ring, 0.55), 54.35, color=MEMBRANE)
-    soffit(m, grow(ring, 0.55), 53.7, [ring], color=(110, 106, 100))
-    lid(m, rect(-7.5, -1.0, 10.0, 12.0), 47.4, color=(120, 118, 114), ao=0.5)
-    blk(m, -3.6, 8.4, 0.6, 7.6, 47.4, 52.6, color=(168, 172, 172), mat=CORRUGATED)
-    for u in (0.0, 3.4):
-        m.lathe([(1.35, 52.6), (1.35, 53.5), (1.1, 53.5), (1.1, 52.9), (0, 52.9)], center=(u, 0, -4.2), sides=14, color=(90, 92, 94), mat=METAL)
+    m.prism(Polygon(grow(ring, 0.4)), 53.7, 54.35, top=False, color=(128, 122, 114), mat=CONCRETE)
+    lid(m, grow(ring, 0.4), 54.35, color=MEMBRANE)
+    soffit(m, grow(ring, 0.4), 53.7, [ring], color=(110, 106, 100))
+    lid(m, rect(-7.6, -1.0, 10.4, 11.3), 46.6, color=(120, 118, 114), ao=0.5)
+    # A screen closes the yard to the north; behind it stands the cooling tower with its three fans.
+    comb = dict(color=FIN, mat=CONCRETE)
+    wall(m, (10.4, 11.45), (-7.6, 11.45), ROOF, 53.7, color=SPANDREL, mat=CONCRETE)
+    wall(m, (-7.6, 11.2), (10.4, 11.2), ROOF, 53.7, color=SPANDREL, mat=CONCRETE, ao=0.6)
+    ribs(m, (10.4, 11.45), (-7.6, 11.45), grid(0.4, 17.6, 18), ROOF + 0.3, 53.7, 0.12, 0.34, top=False, **comb)
+    blk(m, -7.2, 10.0, 11.0, 11.9, 53.7, 54.35, skip="", color=(128, 122, 114), mat=CONCRETE)
+    blk(m, -2.9, 5.2, 2.7, 9.9, 46.6, 52.5, color=(168, 172, 172), mat=CORRUGATED)
+    blk(m, -4.8, -2.9, 2.4, 8.8, 46.6, 48.6, color=(160, 164, 164), mat=METAL)
+    blk(m, 5.2, 7.4, 3.4, 8.8, 46.6, 49.0, color=(160, 164, 164), mat=METAL)
+    for u in (-1.5, 1.15, 3.8):
+        m.lathe([(1.2, 52.5), (1.2, 53.1), (1.0, 53.1), (1.0, 52.7), (0, 52.7)], center=(u, 0, -6.2), sides=14, color=(90, 92, 94), mat=METAL)
     blk(m, -8.0, -2.0, -16.0, -12.4, ROOF, 48.5, color=(182, 180, 174), mat=PAINT)
     for u, v, h in ((-20.0, 2.0, 9.0), (-18.5, 4.5, 6.5)):
         mast(f, (u, v), 54.35, 54.35 + h, 0.07)
-    equipment(f, rect(-25, -10, -9, 10), 54.35, seed=8, density=0.8, big=False)
-    equipment(f, rect(12, -10, 28, 10), 54.35, seed=9, density=0.8, big=False)
+    blk(m, 7.4, 8.9, -5.3, -3.9, 54.35, 56.0, color=(182, 180, 174), mat=PAINT)
+    for u, v in ((-20.5, -5.9), (-15.0, -5.7), (4.0, -9.9), (26.0, -8.0), (6.0, -1.6), (-6.0, -6.4), (-14.4, 8.2), (20.4, 7.6)):
+        f.lathe([(0.22, 0), (0.22, 0.45), (0.36, 0.5), (0.36, 0.7), (0, 0.8)], center=up((u, v), 54.35), sides=8, color=(170, 172, 170), mat=METAL)
 
 
 def terrace(m, f):

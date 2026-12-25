@@ -29,12 +29,12 @@ import {
   ZeroFactor,
 } from 'three'
 import { fogBetween, humidity, standing, turbinesAtWork } from '../city/colossus'
-import { plantMW, temperatureC } from '../city/power'
+import { plantMW, temperatureC, temperatureIsMeasured } from '../city/power'
 import { clamp, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
 import { belongs, COMMON, G, globals, SKY, type U } from '../render/globals'
 import { Billows } from './colossus/billows'
-import { ageAt, radiusAt, rise, type Bank } from './colossus/plumeShape'
+import { ageAt, radiusAt, rise, type Bank, type Rise } from './colossus/plumeShape'
 import type { Context, Frame, System } from './World'
 import plumeShape from '../render/shaders/plume.shape.glsl?raw'
 import plumeVert from '../render/shaders/plume.vert.glsl?raw'
@@ -89,11 +89,8 @@ const RINGS = 13
 const OVER = 1.25
 const AROUND = 14
 
-interface Live {
+interface Live extends Rise {
   p: Plume
-  lift: number
-  end: number
-  start: number
   strength: number
   size: number
   pace: number
@@ -155,6 +152,7 @@ export class Plumes implements System {
   private calm = { value: 0 }
   private beat = { value: 0 }
   private minute = NaN
+  private known = false
   private version = -1
   private wind = -1
 
@@ -301,8 +299,11 @@ export class Plumes implements System {
     this.drift.value.copy(G.uWind.value).multiplyScalar(1.3)
     const wind = this.drift.value.length()
     const minute = Math.floor(frame.ms / 60000)
-    if (minute !== this.minute || this.version !== this.ctx.city.version || Math.abs(wind - this.wind) > 0.05) {
+    // The table of recorded temperatures arrives some time after this file is loaded
+    const known = temperatureIsMeasured(frame.ms)
+    if (minute !== this.minute || known !== this.known || this.version !== this.ctx.city.version || Math.abs(wind - this.wind) > 0.05) {
       this.minute = minute
+      this.known = known
       this.version = this.ctx.city.version
       this.wind = wind
       this.weather(frame.ms, wind)
@@ -361,7 +362,7 @@ export class Plumes implements System {
     const { p } = l
     const h = y - p.at[1]
     if (h < -3 || h > l.end * OVER + 3) return false
-    const age = ageAt(l.lift, h)
+    const age = ageAt(l, h)
     const r = radiusAt(p.radius, clamp(h, 0, l.end * OVER)) * 1.6 + 3
     const dx = x - p.at[0] - this.drift.value.x * age
     const dz = z + p.at[2] - this.drift.value.y * age
