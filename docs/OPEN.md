@@ -5,11 +5,7 @@ lists what is known to be wrong or missing, so that somebody can go on from here
 
 ## State of the checks
 
-- Types and lint are clean, the production build works, and 824 of 825 unit tests pass.
-- The failing test is `the riverboat landing > is left and reached without touching a barge or another boat` in `tests/vessels.test.ts`. It
-  is right to fail. On the replay of 4 March 2019, 5,370 seconds after noon, a corner of the Island Queen's bow passes 1.2 m into the boat
-  moored beside her as she backs out. `moor()` in `pipeline/river_landing.py` steers her there. Letting her back out 20 m instead of 14 m
-  before she turns did not help.
+- Types and lint are clean, the production build works, and all 825 unit tests pass.
 - Nothing has been tried on a physical phone or on a computer with a graphics card. All pictures and tests come from headless Chromium that
   draws in software. Frame rates are therefore unknown.
 - Nobody has listened to the sound yet. It was judged from levels and spectra.
@@ -58,6 +54,9 @@ Each part was meant to be built and then taken apart by a second, critical look.
 
 ### What moves
 
+- On 4 March 2019 the Island Queen leaves her berth faster than such a boat could: she swings by 110 degrees within a minute and slides
+  sideways meanwhile. Her positions were recorded once a minute and leave no more time. `moor()` in `pipeline/river_landing.py` could let
+  her cast off a little earlier. In the wake of such a sharp turn straight white bars can be seen.
 - Traffic: an unfinished change that leads cars over very short lanes in one curve is kept in the history of this branch (commit b227e7e).
   With it, queues grow through the evening peak, so it was taken back.
 - Beale Street between Second and Fourth has too few people in the late evening.

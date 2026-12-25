@@ -62,8 +62,9 @@ LANDINGS = [
         "seen": [],
     },
 ]
-# Outlines of the barges: half width, half length, and where the middle lies ahead of the given place.
+# Outlines of the barges and the boats: half width, half length, and where the middle lies ahead of the given place.
 HULLS = {"landing_old": (4.25, 22, 0), "landing_long": (4.25, 22, 0), "landing_walk": (3.6, 31.3, -31.3), "landing_work": (4, 18.4, 0), "landing_shed": (2.2, 8.3, 0)}
+HULLS |= {"island": (4.6, 15.5, 0), "queen": (4.5, 15.5, 0), "showboat": (6.35, 16.6, -1.4), "little": (4.25, 11.6, -0.9), "yacht": (3.6, 16.1, 0.1), "flybridge": (2.7, 10.7, 0.1), "houseboat": (2.2, 7.5, 0)}
 
 
 @cache
@@ -138,7 +139,7 @@ def landings():
 
 
 def berth(rows, day, name, stage):
-    """Middle and heading of a boat at her berth on a day of the past, or nothing if she had none."""
+    """Middle and heading of a boat at her berth on a day of the past, and how far out she is free to swing, or nothing if she had none."""
     row = next((r for r in rows if day < r.get("until", "9999")), None)
     if row and stage < row.get("above", -99):
         row = rows[0]
@@ -147,7 +148,25 @@ def berth(rows, day, name, stage):
         return None
     s, c = turn(row["way"])
     k = float(np.interp(stage, row["stages"], row["out"]))
-    return boat[3] + s * k, boat[4] + c * k, boat[5]
+    return boat[3] + s * k, boat[4] + c * k, boat[5], free(row, boat)
+
+
+def free(row, boat):
+    """Metres that a boat has to back out before her bow may swing to port and to starboard. She turns about her middle: no hull
+    beside her berth may reach into the circle of her bow on the one side, nor into that of her stern on the other."""
+    _, mine, _, e0, n0, heading, size = boat
+    s, c = turn(heading)
+    circle = np.hypot(*HULLS[mine][:2]) * size + 1
+    out = [14.0, 14.0]
+    for model, e, n, h, scale in [(*part, 1) for part in row["parts"]] + [(b[1], *b[3:]) for b in row["boats"] if b is not boat]:
+        x, y = outline(e - e0, n - n0, h, *(v * scale for v in HULLS[model]))
+        aside, astern = x * c - y * s, -x * s - y * c
+        for side in (0, 1):
+            near = (np.abs(aside) < circle) & ((aside > 0) == side)
+            if near.any():
+                out[side] = max(out[side], float((astern[near] + np.sqrt(circle**2 - aside[near] ** 2)).max()))
+                out[1 - side] = max(out[1 - side], float(astern[near].max()))
+    return out
 
 
 def ease(x):
@@ -158,7 +177,7 @@ def ease(x):
 def lane(place, stage, long=15.5):
     """How far a boat can back straight out of her berth before she swings: until her bow is well clear of the boats beside her,
     or until her stern comes to the shallow side of the harbor."""
-    e, n, heading = place
+    e, n, heading, _ = place
     s, c = turn(heading)
     far = np.arange(30, 44, 1.0)
     deep = stage * 0.3048 - ground(e - s * (far + long), n - c * (far + long)) > 0.9
@@ -169,7 +188,7 @@ def moor(path, ahead, place, stage):
     """Brings an excursion boat to her berth whenever she rests near it, bow to the stones: her positions scatter by some metres and
     no heading is sent. She backs straight out, swings about her middle and falls in with her recorded course; on the way home she
     does the same the other way round. `ahead` is how far the antenna stands ahead of her middle. Returns the largest move, metres."""
-    e, n, heading = place
+    e, n, heading, clear = place
     s, c = turn(heading)
     lie = np.radians(heading)
     e0, n0, course = path["e"].copy(), path["n"].copy(), np.radians(path["h"])
@@ -190,6 +209,7 @@ def moor(path, ahead, place, stage):
     middle = {"e": e0 - np.sin(course) * ahead, "n": n0 - np.cos(course) * ahead}
     berth_at, astern = {"e": e, "n": n}, {"e": -s, "n": -c}
     was = {key: v.copy() for key, v in middle.items()}
+    path["close"] = np.zeros(len(e0), bool)
     for a, b in rests:
         for key, v in middle.items():
             v[a : b + 1] = berth_at[key]
@@ -210,19 +230,23 @@ def moor(path, ahead, place, stage):
             v[k] = was[key][k] + shift / np.maximum(gone + left, 1e-6)
             v[k] = np.where(gone < back, berth_at[key] + astern[key] * gone, v[k])
             v[k] = np.where(left < back, berth_at[key] + astern[key] * left, v[k])
+            # The corner at the end of the lane is rounded off outside, not while she is still beside the next boat.
             soft = gaussian_filter1d(v[k], 1.0, mode="nearest")
-            v[k] += (soft - v[k]) * np.clip(np.minimum(gone, left) / 15, 0, 1)
+            v[k] += (soft - v[k]) * np.clip((np.minimum(gone, left) - min(back, max(clear))) / 15, 0, 1)
+        path["close"][k] = np.minimum(gone, left) < back + 15
         if i:
-            # Her bow begins to swing while it still slides out past the next boat, and she is round when she gathers way.
-            away = min(int(np.searchsorted(gone, 14)), len(k) - 1)
-            turned = np.clip((np.arange(len(k)) - away) * 15 / 330 + (gone - 14) / 170, 0, 1)
+            # Her bow begins to swing once it is free on that side, and she is round when she gathers way.
+            begin = clear[int(wrap(course[k[min(int(np.searchsorted(gone, back + 45)), len(k) - 1)]] - lie) > 0)]
+            away = min(int(np.searchsorted(gone, begin)), len(k) - 1)
+            turned = np.clip((np.arange(len(k)) - away) * 15 / 330 + (gone - begin) / (184 - begin), 0, 1)
             by = wrap(course[k[min(int(np.argmax(turned >= 1)) or len(k) - 1, len(k) - 1)]] - lie)
             swing = turned < 1
             course[k] = np.where(swing, lie + by * ease(turned), course[k])
         if i < len(rests):
             home = int(np.argmax(left < back + 90))
             by = wrap(lie - course[k[home]])
-            course[k[home:]] = course[k[home]] + by * ease((left[home] - left[home:]) / max(left[home] - back + 4, 1e-6))
+            lined_up = max(back - 4, clear[int(by < 0)])
+            course[k[home:]] = course[k[home]] + by * ease((left[home] - left[home:]) / max(left[home] - lined_up, 1e-6))
     path["e"], path["n"] = middle["e"] + np.sin(course) * ahead, middle["n"] + np.cos(course) * ahead
     path["h"] = np.degrees(np.unwrap(course))
     return float(np.hypot(path["e"] - e0, path["n"] - n0).max())

@@ -69,7 +69,7 @@ class Body:
             path["still"] &= np.hypot(np.gradient(de, step), np.gradient(dn, step)) < 0.003
             path["ve"], path["vn"] = np.gradient(path["e"], step), np.gradient(path["n"], step)
             path["ve"][path["still"]] = path["vn"][path["still"]] = 0
-            path["close"] = np.interp(path["t"], clock, self.near) > 0
+            path["close"] = path.get("close", False) | (np.interp(path["t"], clock, self.near) > 0)
         return float(np.hypot(self.de, self.dn).max())
 
 
