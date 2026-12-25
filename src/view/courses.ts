@@ -1,11 +1,12 @@
 /** What moves the camera when the visitor does not: a journey, the film, riding with something, walking. */
 import { clamp } from '../core/math'
-import type { Followable } from '../world/World'
+import type { Followable, World } from '../world/World'
 import type { Sight } from './arc'
-import { Film, FILM_SECONDS, filmPose } from './film'
+import { Casting } from './casting'
+import { BEALE, Film, FILM_SECONDS, filmPose } from './film'
 import type { Wishes } from './Hands'
 import { CLEAR, type Land } from './land'
-import { Drive, Spring, swing } from './motion'
+import { Drive, Spring, swing, Tow } from './motion'
 import { aimAt, lineOf, lineTo, RAD, towards, wrap, type Vec } from './space'
 import type { CameraPose, Conducting, RigMode } from './types'
 import { TILT, TURN, type Slopes } from './Grip'
@@ -16,6 +17,7 @@ const CATCH_UP = 0.05
 
 /** What a course may ask of the rig. */
 export interface Aid {
+  world: World
   land: Land
   slopes: Slopes
   /** Width over height of the picture. */
@@ -64,6 +66,7 @@ export class Take implements Course {
   /** The city does not stand still while the film gathers way: seconds the clock is ahead of it for that. */
   private ahead = 0
   private asked: Conducting | null = null
+  private casting: Casting | null = null
 
   constructor(
     private aid: Aid,
@@ -95,7 +98,9 @@ export class Take implements Course {
   }
 
   sight(dt: number, ms: number): Sight {
-    if (!this.film) this.ready(ms)
+    const film = this.film ?? this.ready(ms)
+    // Up to Beale Street the hour of the shot at the bridges can still be changed.
+    if (dt > 0 && !film.cast && this.at < BEALE - 2) (this.casting ??= new Casting(this.aid.world, film)).look()
     // Under way before the journey there has quite ended, so that nothing comes to a stop in between.
     const play = this.play.step(this.near > 0.72 ? 1 : 0, 1.7, dt)
     const speed = play > 0.9999 ? 1 : play
@@ -103,7 +108,8 @@ export class Take implements Course {
     this.ahead += dt * (1 - speed - CATCH_UP * this.ahead)
     if (this.at >= FILM_SECONDS) {
       this.at -= FILM_SECONDS
-      this.film = new Film(this.film!.stops.at(-1)!.ms)
+      this.film = new Film(film.stops.at(-1)!.ms)
+      this.casting = null
     }
     return { pose: filmPose(this.at / FILM_SECONDS, this.aid.aspect(), this.aid.land.water(0, 0)), reach: 250 }
   }
@@ -125,20 +131,29 @@ export class Take implements Course {
   private ready(ms: number): Film {
     const { film } = this
     if (film && ms >= film.stops[0]!.ms - 6 * HOUR && ms <= film.stops.at(-1)!.ms) return film
+    this.casting = null
     return (this.film = new Film(ms - 12 * HOUR))
   }
 }
 
-/** Behind and above something that moves, looking at it. */
+/** Per second: how quickly the camera changes its seat beside or behind the thing it rides with. */
+const SEAT = 4
+
+/** Behind and above something that moves, looking at it; or close by its shoulder, looking where it goes. */
 export class Ride implements Course {
   readonly mode = 'follow'
   near = 0
   private heading = new Spring()
   private round = 0
   private tilt = -17 * RAD
+  /** By the shoulder, and how far the camera has got there: then it looks at a point ahead of the thing. */
+  private beside = false
+  private lead = new Tow()
+  /** Where a double click sends the camera; any hand on the picture calls it off. */
+  private seat: { round: Tow; tilt: Tow; to: readonly [round: number, tilt: number] } | null = null
   private spin = new Drive()
   private tip = new Drive()
-  private far: Spring
+  private far: Tow
   private farTo: number
   private low = new Spring()
   private started = false
@@ -149,8 +164,13 @@ export class Ride implements Course {
     private aid: Aid,
     private from: Readonly<CameraPose>,
   ) {
-    this.farTo = Math.log(Math.min(260, 9 * Math.max(3, target.length) ** 0.58))
-    this.far = new Spring(this.farTo)
+    this.farTo = this.behind
+    this.far = new Tow(this.farTo)
+  }
+
+  /** How far back the camera sits at first, as a logarithm like `farTo`. */
+  private get behind(): number {
+    return Math.log(Math.min(260, 9 * Math.max(3, this.target.length) ** 0.58))
   }
 
   yields(w: Wishes): boolean {
@@ -172,7 +192,10 @@ export class Ride implements Course {
     }
     heading.step(heading.value + wrap(q.heading - heading.value), 2, dt)
     if (w && dt > 0) this.turn(dt, w)
-    const reach = Math.exp(this.far.step(this.farTo, 9, dt))
+    const lead = this.lead.step(this.beside ? 1 : 0, SEAT, dt)
+    at[0] += Math.sin(heading.value) * this.ahead * lead
+    at[1] += Math.cos(heading.value) * this.ahead * lead
+    const reach = Math.exp(this.far.step(this.farTo, this.seat ? SEAT : 14, dt))
     const yaw = heading.value + this.round
     const d = towards(yaw, this.tilt)
     const east = at[0] - d[0] * reach
@@ -184,20 +207,24 @@ export class Ride implements Course {
     const high = -d[2] * reach - low
     const up = low + (high + Math.sqrt(high * high + 4)) / 2
     const flat = Math.hypot(d[0], d[1]) * reach
-    return { pose: { east, north, up: at[2] + up, yaw, pitch: Math.atan2(-up, flat), fov: aid.lens(42) }, reach: Math.hypot(flat, up) }
+    return { pose: { east, north, up: at[2] + up, yaw, pitch: Math.atan2(-up, flat), fov: aid.lens(42 + 10 * lead) }, reach: Math.hypot(flat, up) }
   }
 
   /** The visitor may look at it from any side without letting go of it. */
   private turn(dt: number, w: Wishes): void {
     const hand = w.pinch ?? w.drag
     if (w.wheel) this.farTo += w.wheel.amount
-    if (w.double) this.farTo -= 0.7
+    if (w.double) this.sit(!this.beside)
+    if (hand || w.keys.turn) this.rise()
+    const { seat } = this
     if (hand) {
+      // Whoever turns the view wants to see the thing itself.
+      this.beside = false
       const spin = (hand.to.x - hand.from.x) * TURN - (w.pinch?.twist ?? 0)
       const tip = w.pinch ? w.pinch.lift * TILT : (hand.from.y - hand.to.y) * TILT
       if (w.pinch) {
         this.farTo -= Math.log(w.pinch.spread)
-        this.far.value -= Math.log(w.pinch.spread)
+        this.far.shift(-Math.log(w.pinch.spread))
       }
       this.round += spin
       this.tilt += tip
@@ -206,6 +233,9 @@ export class Ride implements Course {
       this.recent.tip = this.recent.tip * keep + (tip / dt) * (1 - keep)
       this.spin.set(this.recent.spin)
       this.tip.set(this.recent.tip)
+    } else if (seat) {
+      this.round = seat.round.step(seat.to[0], SEAT, dt)
+      this.tilt = seat.tilt.step(seat.to[1], SEAT, dt)
     } else {
       this.recent.spin = this.recent.tip = 0
       this.round += this.spin.step(w.keys.turn * 1.1, 6, dt)
@@ -214,6 +244,41 @@ export class Ride implements Course {
     this.tilt = clamp(this.tilt, -1.45, 0.5)
     const { length } = this.target
     this.farTo = clamp(this.farTo, Math.log(6 + 0.3 * Math.min(length, 200)), Math.log(400 + 8 * length))
+  }
+
+  /** How far ahead of the middle of the thing the camera looks from beside it, metres. */
+  private get ahead(): number {
+    return 30 + this.target.length
+  }
+
+  /** Down to the shoulder of the thing, or back up behind it, on whichever side the camera is. */
+  private sit(beside: boolean): void {
+    const { length } = this.target
+    this.rise()
+    this.beside = beside
+    this.round = wrap(this.round)
+    // Looking left of its way means sitting to the right of it.
+    const way = this.round > 0 ? 1 : -1
+    let to: readonly [number, number] = [way * 27 * RAD, -17 * RAD]
+    this.farTo = this.behind
+    if (beside) {
+      // Off the rear corner, so that the thing fills one side of the picture and its way the other.
+      const along = this.ahead + 0.5 * length + 5
+      const aside = Math.min(22, 1.8 + 0.09 * length)
+      const up = Math.min(14, 1.2 + 0.05 * length)
+      to = [way * Math.atan(aside / along), -Math.atan(up / along)]
+      this.farTo = Math.log(Math.hypot(along, aside, up))
+    }
+    this.seat = { round: new Tow(this.round, this.spin.speed), tilt: new Tow(this.tilt, this.tip.speed), to }
+  }
+
+  /** Up from the seat, keeping its speed. */
+  private rise(): void {
+    const { seat } = this
+    if (!seat) return
+    this.spin.set(seat.round.speed)
+    this.tip.set(seat.tilt.speed)
+    this.seat = null
   }
 }
 

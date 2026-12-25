@@ -12,6 +12,9 @@ from pathlib import Path
 
 import numpy as np
 
+# Raster tiles are cached per process, by default in a twentieth of the machine's memory. Several jobs share one machine.
+os.environ.setdefault("GDAL_CACHEMAX", "160")
+
 REPO = Path(__file__).resolve().parent.parent
 RAW = Path(os.environ.get("MAD_RAW", REPO / "pipeline" / ".cache"))
 OUT = Path(os.environ.get("MAD_OUT", REPO / "public" / "data"))
@@ -59,6 +62,14 @@ def tiles_covering(bounds, level, inside=False):
     return [(x, y) for y in ys if 0 <= y < n for x in xs if 0 <= x < n]
 
 
+def publish(path, data):
+    """Puts a file in place in one step, so that a page that is open never reads half of it."""
+    path = Path(path)
+    part = path.with_name(path.name + ".part")
+    part.write_bytes(data)
+    part.replace(path)
+
+
 def write_index(path, tiles):
     """Writes {level: {x0,y0,w,h,bits}} so the app knows which tiles exist."""
     out = {}
@@ -72,7 +83,7 @@ def write_index(path, tiles):
         m[a[:, 1] - y0, a[:, 0] - x0] = 1
         bits = np.packbits(m.reshape(-1), bitorder="little")
         out[str(level)] = dict(x=int(x0), y=int(y0), w=int(x1 - x0), h=int(y1 - y0), bits=base64.b64encode(bits.tobytes()).decode())
-    Path(path).write_text(json.dumps(out, separators=(",", ":")))
+    publish(path, json.dumps(out, separators=(",", ":")).encode())
 
 
 class fresh_dir:

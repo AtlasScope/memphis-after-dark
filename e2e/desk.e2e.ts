@@ -8,7 +8,6 @@ test.beforeAll(async ({ browser }) => {
   v = await Visit.open(browser, { viewport: { width: 1280, height: 720 } })
 })
 test.afterAll(() => v.close())
-test.beforeEach(() => v.wake())
 test.afterEach(() => expect(v.problems).toEqual([]))
 
 test('opens on tonight with the clock running', async () => {
@@ -37,7 +36,7 @@ test('plays, pauses and changes speed from the keyboard', async () => {
   expect((await v.state()).rate).toBe(-60)
   const before = (await v.state()).ms
   await expect.poll(async () => (await v.state()).ms).toBeLessThan(before)
-  await v.click(page.getByRole('button', { name: /Back to real time/u }))
+  await page.getByRole('button', { name: /Back to real time/u }).click()
   expect((await v.state()).rate).toBe(1)
   await page.keyboard.press('k')
   expect((await v.state()).playing).toBe(false)
@@ -81,10 +80,10 @@ test('the desk opens by key, solos a channel and gives the focus back', async ()
   await page.keyboard.press('Enter')
   const desk = page.getByRole('dialog', { name: 'Desk' })
   await expect(desk).toBeVisible()
-  await v.click(desk.getByRole('button', { name: 'River alone' }))
+  await desk.getByRole('button', { name: 'River alone' }).click()
   expect((await v.state()).solo).toBe('river')
   await expect(page.getByText('River alone')).toBeVisible()
-  await v.click(page.getByRole('button', { name: 'Full mix' }))
+  await page.getByRole('button', { name: 'Full mix' }).click()
   expect((await v.state()).solo).toBeNull()
   const fader = desk.getByRole('slider').first()
   const level = await fader.getAttribute('aria-valuenow')
@@ -99,11 +98,17 @@ test('a scenario sets the date and the levers, and one key undoes it', async () 
   const { page } = v
   const evening = await v.state()
   await page.keyboard.press('v')
-  await v.click(page.getByRole('dialog', { name: 'Scenarios' }).getByRole('button', { name: /The crack/u }))
+  await page
+    .getByRole('dialog', { name: 'Scenarios' })
+    .getByRole('button', { name: /The crack/u })
+    .click()
   const s = await v.state()
   expect(s).toMatchObject({ scenario: 'crack', levers: { i40: false, riverClosed: true } })
-  await v.click(page.getByRole('button', { name: 'Back to tonight' }))
-  expect(await v.state()).toMatchObject({ scenario: 'tonight', ms: evening.ms, levers: { i40: true, riverClosed: false } })
+  await page.getByRole('button', { name: 'Back to tonight' }).click()
+  const back = await v.state()
+  expect(back).toMatchObject({ scenario: 'tonight', levers: { i40: true, riverClosed: false } })
+  // The evening went on for as long as it took to open the scenario.
+  expect(Math.abs(back.ms - evening.ms)).toBeLessThan(60000)
   await page.keyboard.press('Escape')
 })
 
@@ -113,19 +118,19 @@ test('any day since 1885 can be opened, with its recorded river', async () => {
   const panel = page.getByRole('dialog', { name: 'Date and time' })
   await panel.getByLabel('Date', { exact: true }).fill('1937-02-10')
   await panel.getByLabel('Date', { exact: true }).press('Tab')
-  await expect(panel.getByText(/48\.\d\d ft recorded February 10, 1937/u)).toBeVisible()
-  await v.click(page.getByRole('button', { name: 'Back to tonight' }))
+  await expect(panel.getByText(/48\.70 ft recorded February 10, 1937/u)).toBeVisible()
+  await page.getByRole('button', { name: 'Back to tonight' }).click()
   await page.keyboard.press('Escape')
 })
 
 test('a link opens the same moment, view and mix', async ({ browser }) => {
   const { page } = v
   await page.keyboard.press('v')
-  await v.click(page.getByRole('button', { name: /High water/u }))
+  await page.getByRole('button', { name: /High water/u }).click()
   await page.keyboard.press('Escape')
   await page.keyboard.press('1')
   await page.keyboard.press('k')
-  await v.click(page.getByRole('button', { name: 'Keep this moment' }))
+  await page.getByRole('button', { name: 'Keep this moment' }).click()
   const link = await page.getByLabel(/link/iu).first().inputValue()
   const a = await v.state()
   const w = await Visit.open(browser, { viewport: { width: 1280, height: 720 } }, new URL(link).hash)
@@ -139,6 +144,35 @@ test('a link opens the same moment, view and mix', async ({ browser }) => {
   await page.keyboard.press('0')
 })
 
+test('the file on Colossus opens from the list of places and moves the date', async () => {
+  const { page } = v
+  await page.keyboard.press('p')
+  await page.getByRole('button', { name: 'The file on Colossus 1' }).click()
+  const file = page.getByRole('dialog', { name: 'Colossus' })
+  await expect(file.getByRole('heading', { name: 'Where people disagree' })).toBeVisible()
+  const { ms } = await v.state()
+  await file.getByRole('button', { name: 'Event before' }).click()
+  expect((await v.state()).ms).toBeLessThan(ms)
+  await file.getByText('How it was built').click()
+  await expect(file.getByText(/122 days/u).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Back to tonight' }).click()
+  await page.keyboard.press('Escape')
+})
+
+test('staying close to something true finds it, and the list keeps it', async () => {
+  const { page } = v
+  await page.evaluate(() => (window as unknown as { mad: { rig: { set(p: object): void } } }).mad.rig.set({ east: -250, north: -390, up: 40, yaw: 0, pitch: -0.2, fov: 46 }))
+  const caption = page.getByRole('region', { name: 'Caption' })
+  await expect(caption.getByRole('heading', { name: 'One piece of Spam' })).toBeVisible({ timeout: 60_000 })
+  await caption.getByRole('button', { name: /found/u }).click()
+  const list = page.getByRole('dialog', { name: 'Places' })
+  await expect(list.getByRole('heading', { name: 'One piece of Spam' })).toBeVisible()
+  await expect(list.getByRole('link', { name: /Game & Fish/u })).toBeVisible()
+  await expect(caption).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(list).toBeHidden()
+})
+
 test('the About sheet opens and closes by key', async () => {
   const { page } = v
   await page.keyboard.press('Shift+?')
@@ -149,9 +183,21 @@ test('the About sheet opens and closes by key', async () => {
   await expect(about).toBeHidden()
 })
 
+test('the picture can be had alone, and a panel brings the desk back', async () => {
+  const { page } = v
+  const key = page.getByRole('button', { name: 'Desk', exact: true })
+  await page.keyboard.press('h')
+  await expect(key).toBeHidden()
+  await page.keyboard.press('b')
+  await expect(page.getByRole('dialog', { name: 'Desk' })).toBeVisible()
+  await expect(key).toBeVisible()
+  await page.keyboard.press('Escape')
+})
+
 test('the controls step aside and come back', async () => {
   const ui = v.page.locator('#ui')
   await v.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await v.stay(false)
   await expect(ui).toHaveClass(/asleep/u, { timeout: 15_000 })
   await expect(v.page.getByRole('button', { name: 'Desk', exact: true })).toBeHidden()
   await v.page.mouse.move(400, 300)

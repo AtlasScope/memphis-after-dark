@@ -1,20 +1,24 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { benchTime, benchView } from '../src/app/bench'
 import { Governor } from '../src/app/governor'
 import { marksFor, nextMark } from '../src/app/moments'
 import { guessTier, type DeviceHints } from '../src/app/tier'
 import { openingMoment, sunCrossing } from '../src/city/evening'
-import { DISCOVERIES, discoveryNear, isOpen } from '../src/city/discoveries'
-import { PLACE_KINDS, PLACES } from '../src/city/places'
+import { AREAS, DISCOVERIES, discoveryNear, hintFor, isOpen, nextOpen, type Window } from '../src/city/discoveries'
+import { fromOutline, PLACE_KINDS, PLACES } from '../src/city/places'
 import { SCENARIOS } from '../src/city/scenarios'
 import { fromLocal } from '../src/core/time'
+import { noonOf, reached, STANDING, valueAt, type ColossusFile } from '../src/ui/colossusFile'
 import {
   clockFace,
   compass,
+  curly,
   distance,
   feet,
   figure,
   fromNow,
+  house,
   longDate,
   momentText,
   plainDate,
@@ -39,6 +43,13 @@ test('times and dates read the way they are said in Memphis', () => {
   expect(plainDate(fromLocal(1937, 2, 10, 18))).toBe('February 10, 1937')
   expect(longDate(fromLocal(1885, 1, 2, 12))).toBe('Friday, January 2, 1885')
   expect(momentText(ms)).toBe('7:42 pm, Thursday, December 24, 2026')
+  // The systems format their own times; the browser puts a narrow space before the letters.
+  expect(house('In sunlight until 5:43\u202fPM, then dark until 6:41 AM.')).toBe('In sunlight until 5:43 pm, then dark until 6:41 am.')
+  expect(house('AM radio on 1070')).toBe('AM radio on 1070')
+  expect(house('The tow is 1600 feet long, built in 1995.')).toBe('The tow is 1,600 feet long, built in 1995.')
+  expect(house('On 8 May 1925 he rowed out. Opened on 1 May, 98 metres to the tip.')).toBe('On May 8, 1925 he rowed out. Opened on May 1, 320 feet to the tip.')
+  expect(house('A 16-storey block of flats, once a theatre: the Orpheum Theatre.')).toBe('A 16-story block of apartments, once a theater: the Orpheum Theatre.')
+  expect(house("Elvis Presley's house, 21 storeys")).toBe('Elvis Presley\u2019s house, 21 stories')
 })
 
 test('levels, figures and speeds', () => {
@@ -125,6 +136,15 @@ test('marks lie in order inside the evening and can be stepped through', () => {
   expect(nextMark(next.ms, -1, list)!.ms).toBe(marks[1]!.ms)
 })
 
+test('what a system adds to the evening takes its place among the marks', () => {
+  const day = tapeDay(fromLocal(2026, 12, 24, 19))
+  const bank = { ms: fromLocal(2026, 12, 24, 22), label: 'FedEx starts to land', basis: 'observed' as const }
+  const outside = { ...bank, ms: day.to + 60000 }
+  const marks = marksFor(day.from, day.to, [], [outside, bank])
+  expect(marks.filter((m) => m.label === bank.label)).toEqual([{ ...bank, kind: 'city' }])
+  expect(marks.map((m) => m.ms)).toEqual(marks.map((m) => m.ms).toSorted((a, b) => a - b))
+})
+
 test('the picture gives way quickly and recovers with patience', () => {
   const seen: number[] = []
   let asked = 0
@@ -202,7 +222,11 @@ test('scenarios, places and discoveries are complete and carry their sources', (
   for (const d of DISCOVERIES) {
     expect(d.source.url).toMatch(/^https:\/\//u)
     expect(d.within).toBeGreaterThan(0)
-    texts.push(d.title, d.text, d.hint ?? '')
+    for (const s of d.more ?? []) expect(s.url).toMatch(/^https:\/\//u)
+    expect(AREAS[d.area]).toBeTruthy()
+    // Whoever is told that something waits must also be told until when.
+    if (d.time) expect(d.when).toBeTruthy()
+    texts.push(d.title, d.text, hintFor(d))
   }
   for (const list of [SCENARIOS, PLACES, DISCOVERIES]) expect(new Set(list.map((x) => x.id)).size).toBe(list.length)
   // House style: calm sentences, American spelling, no dashes standing in for a full stop.
@@ -210,8 +234,8 @@ test('scenarios, places and discoveries are complete and carry their sources', (
 })
 
 test('a discovery opens only at its place and in its hours', () => {
-  const ducks = DISCOVERIES.find((d) => d.when?.hours)!
-  const [from] = ducks.when!.hours![0]!
+  const ducks = DISCOVERIES.find((d) => d.id === 'ducks')!
+  const [from] = (ducks.when as Window).hours![0]!
   const base = fromLocal(2026, 12, 23, 0)
   const open = base + (from + 0.02) * 3600000
   expect(isOpen(ducks.when, open, 10)).toBe(true)
@@ -219,4 +243,96 @@ test('a discovery opens only at its place and in its hours', () => {
   expect(discoveryNear(ducks.east, ducks.north, ducks.up, open, 10, new Set())?.id).toBe(ducks.id)
   expect(discoveryNear(ducks.east, ducks.north, ducks.up, open, 10, new Set([ducks.id]))?.id).not.toBe(ducks.id)
   expect(discoveryNear(ducks.east + 30000, ducks.north, ducks.up, open, 10, new Set())).toBeNull()
+  // At another hour it is only known to be waiting.
+  expect(discoveryNear(ducks.east, ducks.north, ducks.up, open + 7200000, 10, new Set(), false)?.when).toBeTruthy()
+})
+
+test('the next opening of a discovery is found on the calendar', () => {
+  const noon = fromLocal(2026, 12, 24, 12)
+  const at = (when: Window | readonly Window[], from = noon) => {
+    const ms = nextOpen(when, from, 10)
+    return ms === null ? null : formatIn(ms)
+  }
+  const formatIn = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' }).format(ms)
+  expect(
+    at({
+      hours: [
+        [10.9, 11.25],
+        [16.9, 17.25],
+      ],
+    }),
+  ).toBe('12/24/26, 16:57')
+  expect(
+    at(
+      {
+        hours: [
+          [10.9, 11.25],
+          [16.9, 17.25],
+        ],
+      },
+      noon + 7 * 3600000,
+    ),
+  ).toBe('12/25/26, 10:57')
+  // Sunset on Christmas Eve is at 4:52.
+  expect(at({ sun: 'down' })).toMatch(/^12\/24\/26, 16:5\d$/u)
+  expect(at({ weekdays: [3], hours: [[15.45, 15.6]] })).toBe('12/30/26, 15:30')
+  expect(
+    at([
+      { months: [4], days: [28], hours: [[19.1, 19.75]] },
+      { months: [2], days: [2] },
+    ]),
+  ).toBe('2/2/27, 00:03')
+  expect(at({ stage: [44, 60] })).toBeNull()
+  expect(at({ years: [2020, 2021] })).toBeNull()
+  // Whatever waits for a date or an hour can be reached from any day.
+  for (const d of DISCOVERIES) {
+    const list = d.when ? ([] as Window[]).concat(d.when) : []
+    if (!list.length || list.some((w) => w.stage || w.years)) continue
+    const ms = nextOpen(d.when, noon, 10)
+    expect(ms, d.id).not.toBeNull()
+    expect(isOpen(d.when, ms!, 10), d.id).toBe(true)
+  }
+})
+
+test('the distance to an outline is zero inside it', () => {
+  const house: [number, number][] = [
+    [10, 10],
+    [30, 10],
+    [30, 20],
+    [10, 20],
+  ]
+  expect(fromOutline(house, 20, 15)).toBe(0)
+  expect(fromOutline(house, 40, 15)).toBeCloseTo(10)
+  expect(fromOutline(house, 33, 24)).toBeCloseTo(5)
+})
+
+test('the file on Colossus can be read by the desk', () => {
+  const file = JSON.parse(readFileSync('public/data/colossus/facts.json', 'utf8')) as ColossusFile
+  const { facts, debate, timeline, series } = file
+  expect(facts.length).toBeGreaterThan(50)
+  for (const f of facts) {
+    expect(file.topics[f.topic], f.id).toBeTruthy()
+    expect(STANDING[f.status], f.id).toBeTruthy()
+    expect(f.url, f.id).toMatch(/^https?:/u)
+    expect(noonOf(f.date), f.id).toBeLessThanOrEqual(noonOf(file.asOf))
+  }
+  for (const d of debate) expect(d.sides, d.title).toHaveLength(2)
+  expect(timeline.map((t) => t.date)).toEqual(timeline.map((t) => t.date).toSorted())
+  const one = series.colossus1_it_power_mw
+  expect(valueAt(one, noonOf('2024-06-01'))).toBe(0)
+  expect(valueAt(one, noonOf('2024-09-02'))).toBe(139)
+  expect(valueAt(one, noonOf('2024-12-25'))).toBe(139)
+})
+
+test('the timeline stands at the last thing that has happened', () => {
+  const at = (date: string) => ({ date, text: '', status: 'official' as const, url: '' })
+  const line = [at('2024-06-05'), at('2024-07-22'), at('2024-07-22'), at('2025-01-01')]
+  expect(reached(line, '2024-06-04')).toBe(-1)
+  expect(reached(line, '2024-06-05')).toBe(0)
+  expect(reached(line, '2024-07-22')).toBe(2)
+  expect(reached(line, '2026-01-01')).toBe(3)
+})
+
+test('quotes and apostrophes are set as a printer would', () => {
+  expect(curly('Musk\'s "Gigafactory of Compute" in the neighbors\' view')).toBe('Musk\u2019s \u201cGigafactory of Compute\u201d in the neighbors\u2019 view')
 })

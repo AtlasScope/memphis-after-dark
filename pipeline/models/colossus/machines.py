@@ -1,0 +1,231 @@
+"""Where every repeated machine and vehicle stands: lists of (east, height, north, heading in degrees) by group.
+
+A group is one kind of thing that arrives together. Its `phase` is the word src/city/colossus.ts gives dates for; the order
+within a group is the order in which its members appear.
+"""
+import numpy as np
+
+from . import lamps, plan, yards
+from .heights import ground_at
+from .two import BAYS_E, BAYS_W
+from .vehicles import PAINTS
+
+O = plan.objects()
+
+# (site, phase, unit, objects). Where a unit is None the research file names it.
+STANDING = [
+    ("one", "c1_evap", None, ["c1_evap_north"]),
+    ("one", "c1_towers", None, ["c1_towers_east"]),
+    ("one", "c1_batt_south", None, ["c1_batt_south"]),
+    ("one", "c1_batt_first", None, ["c1_batt_west_a", "c1_batt_west_b"]),
+    ("one", "c1_batt_2025", None, ["c1_batt_north", "c1_batt_nw3", "c1_batt_west"]),
+    ("one", "c1_turbines_south", None, ["c1_turbines_south"]),
+    ("one", "c1_turbines_north", None, ["c1_turbines_north"]),
+    ("one", "c1_domes", "radome", ["c1_starlink_gateway"]),
+    ("one", "c1_sub2", "transformer_large", ["c1_sub_southeast"]),
+    ("two", "c2_batteries", None, ["c2_batt_strip"]),
+    ("two", "c2_cool_mini_n", None, ["c2_fans_minihard_n"]),
+    ("two", "c2_cool_mini_s", None, ["c2_fans_minihard_s"]),
+    ("two", "c2_cool_small", None, ["c2_fans_macrohard_small"]),
+    ("two", "c2_cool_large", None, ["c2_fans_macrohard_large"]),
+    ("two", "c2_cool_ne", None, ["c2_fans_macroharder_ne"]),
+    ("south", "spam_cooler", None, ["spam_fans_north"]),
+    ("south", "spam_batt", None, ["spam_batt_w", "spam_batt_e"]),
+    ("south", "spam_batt_far", None, ["spam_batt_far"]),
+    ("south", "gr_cooler_s", None, ["gr_fans_s"]),
+    ("south", "gr_batteries", None, ["gr_batt"]),
+    ("south", "pp_turbines", None, ["pp_pe6000", "pp_pgm130_b", "pp_pgm130_a", "pp_titan350"]),
+    ("south", "pp_turbines", None, ["pp_stepups"]),
+    ("south", "pp_trailers", None, ["pp_tmp_smt_e", "pp_tmp_tm_e", "pp_tmp_mp_e", "pp_tmp_tall_e", "pp_tmp_tm_se", "pp_tmp_mp_se", "pp_tmp_tm_nw", "pp_tmp_mp_nw"]),
+]
+
+# Fan cells stand on steel whose feet were set out from one level; the cells of the southern coolers are lower than the rest
+DECKS = {"c2_fans_minihard_n": 88.0, "c2_fans_minihard_s": 88.0, "c2_fans_macrohard_small": 91.5, "c2_fans_macroharder_ne": 91.9, "c2_fans_macrohard_large": 92.8, "gr_fans_s": 82.2 - 1.5, "spam_fans_north": 84.4 - 2.0}
+
+CHILLER_PAINTS = [((0.30, 0.31, 0.235), 0.42), ((0.40, 0.385, 0.30), 0.16), ((0.138, 0.11, 0.08), 0.20), ((0.075, 0.08, 0.085), 0.12), ((0.025, 0.065, 0.24), 0.07), ((0.20, 0.23, 0.25), 0.03)]
+
+
+def feet(e, n):
+    return plan.y(ground_at(np.asarray(e, float), np.asarray(n, float)))
+
+
+def pick_paint(rng, table):
+    share = np.cumsum([s for _, s in table])
+    return int(np.searchsorted(share / share[-1], rng.random()))
+
+
+def rows(name):
+    o = O[name]
+    p = np.array([[*q[:2], q[2] if len(q) > 2 else 0] for q in (o.get("instances") or o.get("transformers"))], float)
+    y = np.full(len(p), plan.y(DECKS[name])) if name in DECKS else feet(p[:, 0], p[:, 1])
+    return np.column_stack([p[:, 0], y, p[:, 1], p[:, 2]])
+
+
+def early_chillers():
+    """Rented chillers of 2025: the south-western blocks as the preview of 19 October 2025 shows them, the rows further north assumed."""
+    out = []
+    for e, n0, step, count in ((-8977, -9688, 6.4, 8), (-8960, -9685.5, 6.1, 9), (-8938, -9699, 6.3, 7), (-8918.5, -9706, 6.6, 6), (-8980, -9638.5, 6.0, 2), (-8954, -9639, 6.3, 5), (-8923, -9639, 6.4, 3), (-8954, -9632.5, -6.3, 9), (-8926, -9632.5, -6.4, 9)):
+        out += [(e, n0 - step * k, 95.7) for k in range(count)]
+    p = np.array(out)
+    return np.column_stack([p[:, 0], feet(p[:, 0], p[:, 1]), p[:, 1], p[:, 2]])
+
+
+def early_turbines():
+    """Up to 35 turbines stood here in the spring of 2025. Ten south and two north are known places; these twelve more are arranged."""
+    p = np.array([(-8865.6 - 11.0 * k, -9722.6 + 3.2 * k, 191.5) for k in range(4)] + [(-8790 - 10.5 * k, -9680.0 + 1.0 * k, 11.5) for k in range(3)] + [(-8803.0 - 16.0 * k, -9195.0 + 1.6 * k, 178.0) for k in range(5)])
+    return np.column_stack([p[:, 0], feet(p[:, 0], p[:, 1]), p[:, 1], p[:, 2]])
+
+
+# Middles of the four tanks in the aerial picture of June 2025
+ALLEN_TANKS = [(-7550.5, -8654.0), (-7510.0, -8657.5), (-7555.5, -8688.5), (-7513.0, -8692.5)]
+
+
+def group(site, phase, unit, at, **more):
+    return {"site": site, "phase": phase, "unit": unit, "at": at} | more
+
+
+def machines():
+    out = []
+    for site, phase, unit, names in STANDING:
+        same = {}
+        first = 0
+        total = sum(len(rows(n)) for n in names)
+        for name in names:
+            at = rows(name)
+            u = unit or O[name]["unit"]
+            # Groups made of several kinds of machine grow through one after the other
+            same.setdefault(u, []).append((name, at, first, total))
+            first += len(at)
+        for u, parts in same.items():
+            order = np.concatenate([(np.arange(len(at)) + f + 0.5) / t for _, at, f, t in parts])
+            g = group(site, phase, u, np.concatenate([at for _, at, _, _ in parts]), ids=[(name, len(at)) for name, at, _, _ in parts])
+            if len(names) > 1 and len(same) > 1:
+                g["order"] = order
+            if u == "radome":
+                g["scale"] = 1.28
+            out.append(g)
+    e = np.concatenate([np.full(len(BAYS_E), 1696.0), np.full(len(BAYS_W), 1637.2)])
+    n = np.array(BAYS_E + BAYS_W)
+    y = np.full(len(e), plan.y(O["c2_substation"]["base_elev_m"]))
+    out.append(group("two", "c2_substation", "transformer_large", np.column_stack([e, y, n, np.where(e > 1660, 90.0, 270.0)]), ids=[("c2_substation", len(e))]))
+    rng = np.random.default_rng(31)
+    chillers = [("one", "c1_chillers_2025", early_chillers(), "c1_chillers_2025")]
+    for phase, name in (("c2_chill_e", "c2_chillers_macrohard"), ("c2_chill_s", "c2_chillers_macroharder")):
+        chillers.append(("two", phase, rows(name), name))
+    for site, phase, at, name in chillers:
+        out.append(group(site, phase, "chiller_trailer", at, ids=[(name, len(at))], tint=[pick_paint(rng, CHILLER_PAINTS) for _ in at], paints=[p for p, _ in CHILLER_PAINTS]))
+    # The power station itself is modelled in models/grid/plants.py; its water tanks stand further east and are left to us
+    out.append(group("one", "tva_allen", "water_tank", np.array([(e, plan.y(66.0), n, 0.0) for e, n in ALLEN_TANKS]), ids=[("tva_allen_tanks", len(ALLEN_TANKS))]))
+    t = early_turbines()
+    out.append(group("one", "c1_turbines_early", "turbine_smt130_scr", t[:9], ids=[("c1_turbines_early", 9)]))
+    out.append(group("one", "c1_turbines_2025", "turbine_smt130_scr", t[9:], ids=[("c1_turbines_early", 3)]))
+    return out
+
+
+# Vehicles --------------------------------------------------------------------------
+
+def line(e0, n0, e1, n1, count, heading, kinds, fill=0.9, jitter=0.25):
+    """`count` places from one end of a row to the other, all with one heading (degrees)."""
+    return dict(p=np.column_stack([np.linspace(e0, e1, count), np.linspace(n0, n1, count)]), heading=heading, kinds=kinds, fill=fill, jitter=jitter)
+
+
+STAFF = {"suv": 0.52, "sedan": 0.27, "pickup": 0.17, "angular": 0.04}
+CREW = {"pickup": 0.74, "suv": 0.17, "sedan": 0.09}
+
+
+def bays():
+    """Marked bays of the painted lots, two rows nose to nose where they are deep enough."""
+    out = []
+    for p, q, depth, pitch in yards.STALLS:
+        p, q = np.asarray(p, float), np.asarray(q, float)
+        t = (q - p) / np.linalg.norm(q - p)
+        r = np.array([t[1], -t[0]])
+        n = int(np.linalg.norm(q - p) / pitch)
+        turn = np.degrees(np.arctan2(r[0], r[1]))
+        for k, (d, h) in enumerate(((depth * 0.25, turn), (depth * 0.75, turn + 180)) if depth > 8 else ((depth * 0.5, turn),)):
+            a, c = p + r * d + t * pitch * 0.5, p + r * d + t * pitch * (n - 0.5)
+            out.append(line(*a, *c, n, h, STAFF if p[0] < 0 else CREW, fill=1.0, jitter=0.12))
+    return out
+
+
+def lots():
+    """(site, phase, name, rows) of all places where vehicles were seen to stand, by the preview of 28 October 2026 and the photographs."""
+    park = bays()
+    yield "one", "always", "c1_car_park", [r for r in park if r["p"][0, 0] < 0]
+    r = plan.ring("pp_parking")
+    (e0, n0), n1 = r.min(0), r[:, 1].max()
+    yield "south", "pp_temp", "pp_parking", [line(e0 + 6, n, e0 + 38, n, 13, h, CREW, fill=0.96) for n, h in zip(np.linspace(n0 + 4, n1 - 4, 10), (0, 180) * 5)]
+    yield "two", "c2_works", "c2_lots", [r for r in park if r["p"][0, 0] > 0] + [
+        line(2166, -16958.6, 2392, -16958.6, 66, 0, {"suv": 0.42, "sedan": 0.2, "pickup": 0.3, "angular": 0.08}, fill=0.95),
+        line(2396, -16958.6, 2556, -16958.6, 46, 0, {"suv": 0.42, "sedan": 0.2, "pickup": 0.34, "angular": 0.04}, fill=0.5),
+        line(2132, -16962, 2158, -16962, 9, 0, STAFF),
+        line(2036, -16032, 2114, -16032, 28, 0, CREW), line(2036, -16041, 2114, -16041, 28, 180, CREW),
+        line(1706, -16395, 1706, -16421, 9, 90, CREW), line(1603, -16220, 1603, -16290, 7, 4, CREW, fill=1.0),
+        line(2018, -16070, 2018, -16560, 48, 0, CREW, fill=0.62), line(2150, -16616, 2392, -16616, 22, 90, CREW, fill=0.6)]
+    yield "south", "spam_works", "spam_lots", [
+        line(1576, -17309, 1638, -17309, 22, 0, CREW), line(1576, -17330, 1638, -17330, 22, 180, CREW), line(1562, -17120, 1562, -17300, 26, 0, CREW, fill=0.7),
+        line(1690, -17135, 1684, -17180, 9, 80, CREW, fill=0.8), line(1958, -17040, 1998, -17040, 0, 0, CREW), line(2017, -17030, 2017, -17090, 17, 90, CREW), line(2008, -17118, 2050, -17118, 11, 5, CREW, fill=0.6),
+        line(1975, -17255, 2300, -17255, 70, 0, STAFF, fill=0.38), line(1990, -17268, 2300, -17268, 66, 180, STAFF, fill=0.42)]
+    yield "south", "gr_works", "gun_lots", [
+        line(1240, -18130, 1240, -18230, 16, 85, CREW, fill=0.55), line(1514, -18280, 1530, -18330, 10, 70, CREW, fill=0.8), line(1537, -18160, 1537, -18230, 11, 0, CREW, fill=0.6), line(1318, -17822, 1240, -17826, 14, 0, CREW, fill=0.6)]
+    yield "south", "pp_temp", "plant_lots", [
+        line(1574, -18020, 1574, -18095, 13, 88, CREW), line(1700, -18150, 1712, -18150, 3, 0, CREW), line(1676, -18060, 1676, -18125, 10, 88, CREW, fill=0.8), line(1910, -17975, 1910, -18130, 24, 0, CREW, fill=0.7),
+        line(1872, -18265, 1896, -18265, 8, 0, CREW), line(1900, -18258, 1922, -18262, 8, 0, CREW), line(1936, -18262, 1936, -18300, 7, 90, CREW), line(1740, -17869, 1790, -17869, 12, 0, CREW, fill=0.6), line(2072, -18344, 2092, -18344, 6, 0, CREW),
+        line(1640, -18483, 1690, -18483, 8, 0, CREW, fill=0.5), line(1716, -18530, 1722, -18560, 7, 60, CREW, fill=0.7)]
+    yield "south", "spam_works", "rail_lots", [line(2570, -17270, 2563, -17390, 18, 4, CREW, fill=0.7), line(2660, -17290, 2645, -17480, 10, 0, CREW, fill=0.4), line(2715, -17200, 2735, -17300, 9, 0, CREW, fill=0.5)]
+
+
+YARD = {  # machines at work: (site, phase): [(kind, e, n, heading)]
+    ("two", "c2_works"): [("telehandler", 2078, -16240, 80), ("telehandler", 2104, -16428, 200), ("telehandler", 2061, -16198, 95), ("telehandler", 2131, -16205, 10), ("telehandler", 2250, -16640, 120), ("telehandler", 1768, -16505, 60), ("excavator", 2065, -16214, 100), ("excavator", 2210, -16660, 330), ("excavator", 2047, -16490, 60), ("excavator", 1725, -16560, 200),
+                          ("boom_lift", 2128, -16258, 300), ("boom_lift", 2120, -16410, 180), ("boom_lift", 2300, -16634, 90), ("boom_lift", 2046, -16110, 270), ("boom_lift", 1912, -16452, 200)],
+    ("one", "c1_crates"): [("telehandler", -8575, -9478, 100), ("telehandler", -8648, -9420, 180), ("boom_lift", -8655, -9606, 260), ("telehandler", -8890, -9060, 40)],
+    ("south", "spam_works"): [("telehandler", 1672, -17112, 70), ("telehandler", 1748, -17088, 90), ("telehandler", 1865, -17086, 270), ("excavator", 1622, -17060, 90), ("excavator", 1634, -17072, 200), ("excavator", 1578, -17128, 180), ("boom_lift", 1832, -17082, 0), ("boom_lift", 1896, -17082, 0), ("telehandler", 2676, -17300, 130), ("telehandler", 2650, -17230, 180), ("telehandler", 2690, -17060, 40)],
+    ("south", "gr_works"): [("excavator", 1385, -18270, 160), ("excavator", 1412, -18345, 60), ("excavator", 1492, -17965, 180), ("telehandler", 1355, -17920, 90), ("telehandler", 1352, -18170, 0), ("telehandler", 1470, -18075, 20), ("telehandler", 1244, -17960, 200), ("boom_lift", 1462, -18195, 60), ("boom_lift", 1520, -18030, 180), ("boom_lift", 1350, -18010, 0), ("excavator", 1330, -18300, 0), ("excavator", 1490, -17900, 100)],
+    ("south", "pp_temp"): [("telehandler", 1834, -17920, 20), ("telehandler", 1722, -18060, 90), ("telehandler", 1908, -18420, 180), ("telehandler", 1870, -18500, 0), ("telehandler", 1604, -18086, 45), ("excavator", 2010, -18432, 300), ("excavator", 1700, -18390, 230), ("excavator", 1948, -18545, 20), ("boom_lift", 1902, -18480, 90), ("boom_lift", 1948, -18395, 180), ("boom_lift", 1806, -18560, 0), ("telehandler", 2070, -18220, 90)],
+}
+
+
+def vehicles():
+    """Groups of parked vehicles with, for each, the share of the lot that must be taken for it to be there."""
+    rng = np.random.default_rng(1207)
+    out = []
+    for site, phase, name, parts in lots():
+        cars = []
+        for r in parts:
+            if not len(r["p"]):
+                continue
+            kinds, share = list(r["kinds"]), np.cumsum(list(r["kinds"].values()))
+            for p in r["p"]:
+                if rng.random() > r["fill"]:
+                    rng.random(6)
+                    continue
+                kind = kinds[int(np.searchsorted(share / share[-1], rng.random()))]
+                q = p + rng.normal(0, r["jitter"], 2)
+                h = r["heading"] + rng.normal(0, 1.5) + (180 if rng.random() < 0.24 else 0)
+                cars.append((kind, q[0], q[1], h, pick_paint(rng, PAINTS), rng.random()))
+        for kind in sorted({c[0] for c in cars}):
+            c = [k for k in cars if k[0] == kind]
+            e, n = np.array([k[1] for k in c]), np.array([k[2] for k in c])
+            out.append(group(site, phase, kind, np.column_stack([e, feet(e, n), n, [k[3] for k in c]]), ids=[(name, len(c))], tint=[k[4] for k in c], paints=[p for p, _ in PAINTS], rank=[k[5] for k in c], lot=name))
+    for (site, phase), items in YARD.items():
+        for kind in sorted({i[0] for i in items}):
+            c = [i for i in items if i[0] == kind]
+            e, n = np.array([i[1] for i in c], float), np.array([i[2] for i in c], float)
+            out.append(group(site, phase, kind, np.column_stack([e, feet(e, n), n, [i[3] for i in c]]), ids=[("yard", len(c))]))
+    return out
+
+
+def poles():
+    """Lamp posts that carry the pole lamps of the research file: twin heads along fences and lots, portable towers in the yards."""
+    out = []
+    for site, key, phase in (("one", "colossus1", "always"), ("two", "colossus2", "c2_works"), ("south", "power_plant", "pp_temp")):
+        for kind, unit in (("pole_twin", "pole_twin"), ("floodlight_tower", "light_tower")):
+            p = [q for q in plan.sites()["night_lighting"]["poles"][key] if q[2] == kind]
+            if p:
+                e, n = np.array([q[0] for q in p], float), np.array([q[1] for q in p], float)
+                turn = lamps.headings(p)
+                out.append(group(site, phase, unit, np.column_stack([e, feet(e, n), n, turn]), ids=[(kind, len(p))]))
+    for key in sorted({t[:2] for t in lamps.TOWERS}):
+        p = np.array([t[2:] for t in lamps.TOWERS if t[:2] == key], float)
+        out.append(group(*key, "light_tower", np.column_stack([p[:, 0], feet(p[:, 0], p[:, 1]), p[:, 1], p[:, 2]]), ids=[("light_tower", len(p))]))
+    return out

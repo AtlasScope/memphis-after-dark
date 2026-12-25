@@ -1,0 +1,207 @@
+/**
+ * The posts, close to the camera. All kinds go into one mesh that is filled again as the camera moves on, so that a whole
+ * street of lamps is one draw call (and one more in each shadow map).
+ */
+import { Sphere, Vector3, type BufferAttribute, type Mesh } from 'three'
+import type { MeshData } from '../workers/meshes.decode'
+import type { LampKind, Lamps } from './lights.decode'
+import { solidMesh } from './Solid'
+import type { Context } from './World'
+
+interface Model {
+  count: number
+  position: Float32Array
+  normal: Float32Array
+  color: Uint8Array
+  glow: Uint8Array
+  uv: Uint16Array
+  index: Uint16Array | Uint32Array
+}
+
+/** Undoes the packing of a bundle, so that posts can be turned. */
+function open(d: MeshData): Model {
+  const count = d.position.length / 4
+  const position = new Float32Array(count * 3)
+  const normal = new Float32Array(count * 3)
+  for (let i = 0; i < count; i++) {
+    for (let k = 0; k < 3; k++) position[i * 3 + k] = d.position[i * 4 + k]! * d.scale + d.origin[k]!
+    let x = d.normal[i * 4]! / 127
+    let z = d.normal[i * 4 + 1]! / 127
+    const y = 1 - Math.abs(x) - Math.abs(z)
+    const t = Math.max(-y, 0)
+    x += x >= 0 ? -t : t
+    z += z >= 0 ? -t : t
+    const l = Math.hypot(x, y, z) || 1
+    normal.set([x / l, y / l, z / l], i * 3)
+  }
+  return { count, position, normal, color: d.color, glow: d.glow, uv: d.uv, index: d.index }
+}
+
+/** Something that stands on certain evenings: name of the model, foot and direction as for a lamp. */
+export interface Extra {
+  name: string
+  e: number
+  n: number
+  y: number
+  az: number
+}
+
+export interface PostOptions {
+  /** Metres around the camera that are filled, and how far it may move before that is done again. */
+  reach: number
+  stride: number
+  /** Metres per step of the packed positions. */
+  step: number
+  corners: number
+  /** Masts and towers, or everything else. */
+  tall: boolean
+}
+
+const TALL = new Set(['highmast', 'mast', 'tower'])
+
+export class LampPosts {
+  readonly mesh: Mesh
+  /** Posts standing at the moment. */
+  count = 0
+  private models: (Model | null)[]
+  private byName = new Map<string, Model>()
+  private wood: Model | null
+  private extras: readonly Extra[] = []
+  private data: MeshData
+  private at = new Vector3(1e9, 0, 0)
+  private found: { i: number; d: number }[] = []
+
+  constructor(
+    ctx: Context,
+    bundle: Map<string, MeshData>,
+    private lamps: Lamps,
+    kinds: LampKind[],
+    private o: PostOptions,
+  ) {
+    const get = (name: string) => (bundle.has(name) && TALL.has(name) === o.tall ? open(bundle.get(name)!) : null)
+    this.models = kinds.map((k) => get(k.name))
+    this.wood = get('cobra_wood')
+    if (!o.tall) for (const name of ['holiday_tree', 'stage']) if (bundle.has(name)) this.byName.set(name, open(bundle.get(name)!))
+    const n = o.corners
+    const half = 32767 * o.step
+    this.data = {
+      name: o.tall ? 'lamp masts' : 'lamp posts',
+      origin: [-half, -half, -half],
+      scale: o.step,
+      position: new Uint16Array(n * 4),
+      normal: new Int8Array(n * 4),
+      color: new Uint8Array(n * 4),
+      glow: new Uint8Array(n * 4),
+      uv: new Uint16Array(n * 2),
+      index: new Uint32Array(Math.ceil(n * 1.1) * 3),
+      glazing: new Float32Array(0),
+      sphere: [0, 0, 0, o.reach * 1.4],
+    }
+    this.mesh = solidMesh(this.data, ctx, { reflect: false })
+    this.mesh.geometry.boundingSphere = new Sphere(new Vector3(), o.reach * 1.5)
+    this.mesh.geometry.setDrawRange(0, 0)
+    this.mesh.visible = false
+  }
+
+  update(camera: Vector3): void {
+    if (Math.hypot(camera.x - this.at.x, camera.z - this.at.z) < this.o.stride && Math.abs(camera.y - this.at.y) < this.o.stride * 2) return
+    this.at.copy(camera)
+    this.fill()
+  }
+
+  /** Sets what stands besides the lamps. */
+  show(extras: readonly Extra[]): void {
+    if (extras.length === this.extras.length && extras.every((x, i) => x.name === this.extras[i]!.name)) return
+    this.extras = extras
+    this.at.x = 1e9
+  }
+
+  private fill(): void {
+    const { lamps, o, data, found, at } = this
+    const e = at.x
+    const n = -at.z
+    found.length = 0
+    for (const c of lamps.cells) {
+      const de = Math.max(c.x * 1280 - e, e - (c.x + 1) * 1280, 0)
+      const dn = Math.max(c.y * 1280 - n, n - (c.y + 1) * 1280, 0)
+      if (de * de + dn * dn > o.reach * o.reach) continue
+      for (let i = c.start; i < c.start + c.count; i++) {
+        const d = Math.hypot(lamps.e[i]! - e, lamps.n[i]! - n, (lamps.y[i]! - at.y) * 0.8)
+        if (d < o.reach && this.models[lamps.kind[i]!] && !(lamps.flags[i]! & 1)) found.push({ i, d })
+      }
+    }
+    this.extras.forEach((x, i) => {
+      const d = Math.hypot(x.e - e, x.n - n) - 60
+      if (d < o.reach && this.byName.has(x.name)) found.push({ i: -1 - i, d })
+    })
+    found.sort((a, b) => a.d - b.d)
+    this.mesh.visible = found.length > 0
+    this.count = 0
+    if (!found.length) return
+    const first = found[0]!.i
+    const ground = first < 0 ? this.extras[-1 - first]!.y : lamps.y[first]!
+    const ox = Math.round(at.x)
+    const oz = Math.round(at.z)
+    this.mesh.position.set(ox, ground, oz)
+    this.mesh.updateMatrixWorld()
+    const mid = 32767
+    const inv = 1 / o.step
+    let v = 0
+    let t = 0
+    for (const { i } of found) {
+      const x = i < 0 ? this.extras[-1 - i]! : { e: lamps.e[i]!, n: lamps.n[i]!, y: lamps.y[i]!, az: (lamps.az[i]! / 128) * Math.PI }
+      const m = i < 0 ? this.byName.get(this.extras[-1 - i]!.name)! : lamps.flags[i]! & 2 && this.wood ? this.wood : this.models[lamps.kind[i]!]!
+      if (v + m.count > o.corners || t + m.index.length > data.index.length) break
+      const turn = x.az
+      // Models reach out towards -Z; the direction of the arm counts from east towards north.
+      const cos = Math.sin(turn)
+      const sin = Math.cos(turn)
+      const x0 = x.e - ox
+      const y0 = x.y - ground
+      const z0 = -x.n - oz
+      const code = Math.min(Math.max(Math.round((y0 + 32.5) * 2), 1), 255)
+      for (let j = 0; j < m.count; j++) {
+        const a = j * 3
+        const b = (v + j) * 4
+        const px = m.position[a]!
+        const pz = m.position[a + 2]!
+        data.position[b] = (px * cos - pz * sin + x0) * inv + mid + 0.5
+        data.position[b + 1] = (m.position[a + 1]! + y0) * inv + mid + 0.5
+        data.position[b + 2] = (px * sin + pz * cos + z0) * inv + mid + 0.5
+        const nx = m.normal[a]! * cos - m.normal[a + 2]! * sin
+        const ny = m.normal[a + 1]!
+        const nz = m.normal[a]! * sin + m.normal[a + 2]! * cos
+        const l = Math.abs(nx) + Math.abs(ny) + Math.abs(nz)
+        let p = nx / l
+        let q = nz / l
+        if (ny < 0) {
+          const r = (1 - Math.abs(q)) * (p >= 0 ? 1 : -1)
+          q = (1 - Math.abs(p)) * (q >= 0 ? 1 : -1)
+          p = r
+        }
+        data.normal[b] = Math.round(p * 127)
+        data.normal[b + 1] = Math.round(q * 127)
+        data.glow[b + 3] = code
+      }
+      data.color.set(m.color, v * 4)
+      for (let j = 0; j < m.count; j++) for (let c = 0; c < 3; c++) data.glow[(v + j) * 4 + c] = m.glow[j * 4 + c]!
+      data.uv.set(m.uv, v * 2)
+      for (let j = 0; j < m.index.length; j++) data.index[t + j] = m.index[j]! + v
+      v += m.count
+      t += m.index.length
+      this.count++
+    }
+    const g = this.mesh.geometry
+    g.setDrawRange(0, t)
+    for (const name of ['position', 'aNrm', 'aCol', 'aGlow', 'aUv']) {
+      const a = g.getAttribute(name) as BufferAttribute
+      a.clearUpdateRanges()
+      a.addUpdateRange(0, v * a.itemSize)
+      a.needsUpdate = true
+    }
+    const index = g.getIndex()!
+    index.clearUpdateRanges()
+    index.addUpdateRange(0, t)
+    index.needsUpdate = true
+  }
+}

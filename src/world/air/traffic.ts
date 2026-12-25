@@ -4,7 +4,7 @@
  */
 import { clamp, lerp, smoothstep } from '../../core/math'
 import { hash01 } from '../../core/random'
-import { onWays, type Apron, type GroundPose, type Visit } from './apron'
+import { onWay, onWays, type Apron, type GroundPose, type Visit, type Way } from './apron'
 import { LANDS, LEAVES, aloft, sample, type Flight, type Night, type Sample } from './night'
 import type { Strip } from './nights'
 
@@ -75,8 +75,10 @@ const B: Sample = { ...S }
 const P: GroundPose = { x: 0, y: 0, heading: 0, speed: 0 }
 const G9 = 9.81
 
-/** Height of the wheels in the last seconds before touchdown: a steady glide, then the flare. */
-export const flare = (u: number) => (u < 6 ? 0.25 * u + 0.27 * u * u : 11.22 + (u - 6) * 3.49)
+/** Height of the wheels `u` seconds before touchdown: a steady glide that loses `sink` metres a second, then the flare. */
+export const flare = (u: number, sink: number) => (u < 6 ? 0.25 * u + ((sink - 0.25) / 12) * u * u : 1.5 + 3 * (sink - 0.25) + (u - 6) * sink)
+/** Slope of the way down. */
+const GLIDE = Math.tan((3 * Math.PI) / 180)
 
 const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -99,7 +101,7 @@ export function runwayLines(strips: Record<string, Strip>): Map<string, RunwayLi
     const ux = (s.b[0] - s.a[0]) / long
     const uy = (s.b[1] - s.a[1]) / long
     out.set(a, { name: a, x: s.a[0], y: s.a[1], ux, uy, long, z: s.z })
-    out.set(b, { name: b, x: s.b[0], y: s.b[1], ux: -ux, uy: -uy, long, z: [...s.z].reverse() })
+    out.set(b, { name: b, x: s.b[0], y: s.b[1], ux: -ux, uy: -uy, long, z: s.z.toReversed() })
   }
   return out
 }
@@ -158,10 +160,13 @@ export class Traffic {
     return null
   }
 
-  private floor(f: Flight, x: number, y: number): number | null {
-    if (this.surface) return this.surface(x, y)
+  /** Height of the runway, `off` seconds from having the wheels on it. Off the pavement only the straight profile is known. */
+  private floor(f: Flight, x: number, y: number, off = 0): number | null {
     const r = this.lines.get(f.runway)
-    return r ? surfaceAlong(r, x, y) : null
+    const line = r ? surfaceAlong(r, x, y) : null
+    if (!this.surface || off > 3) return line
+    const paved = this.surface(x, y)
+    return line === null ? paved : lerp(paved, line, smoothstep(0, 3, off))
   }
 
   private fly(f: Flight, t: number, c: Craft): boolean {
@@ -200,7 +205,7 @@ export class Traffic {
     const light = cls === 'ga'
     c.pitch = path + (light ? 0.035 : lerp(0.105, 0.035, smoothstep(62, 190, speed)))
     if (f.kind === LANDS && f.event) this.land(f, t, c, path)
-    else if (f.kind === LEAVES && f.event) this.leave(f, t, c, path)
+    else if (f.kind === LEAVES && f.event) this.leave(f, t, c)
     else {
       c.landing = c.z < 900 && c.climb < 1.5 ? 1 : 0
       c.gear = light ? 1 : smoothstep(600, 480, c.z)
@@ -213,10 +218,13 @@ export class Traffic {
 
   private land(f: Flight, t: number, c: Craft, path: number): void {
     const u = f.event - t
-    const floor = this.floor(f, c.x, c.y)
+    const floor = this.floor(f, c.x, c.y, u)
     if (floor !== null) {
       if (u <= 0) c.z = floor
-      else if (u < 34) c.z = lerp(floor + flare(u), c.z, smoothstep(9, 32, u))
+      else if (u < 60) {
+        sample(this.night!, f, f.event - 20, A)
+        c.z = lerp(floor + flare(u, Math.hypot(A.vx, A.vy) * GLIDE), c.z, smoothstep(9, 58, u))
+      }
     }
     const light = f.type.cls === 'ga'
     const touch = light ? 0.05 : 0.085
@@ -236,12 +244,16 @@ export class Traffic {
     c.logo = c.z < 3000
   }
 
-  private leave(f: Flight, t: number, c: Craft, path: number): void {
+  private leave(f: Flight, t: number, c: Craft): void {
     const u = t - f.event
-    const floor = this.floor(f, c.x, c.y)
+    const floor = this.floor(f, c.x, c.y, u)
     if (floor !== null) {
       if (u <= 0) c.z = floor
-      else if (u < 7) c.z = floor + Math.max(0, c.z - floor) * smoothstep(-0.6, 5, u)
+      else if (u < 50) {
+        // The first report from the air comes late, so the record starts some way up; that lead melts away in the climb.
+        sample(this.night!, f, f.event, A)
+        c.z = floor + Math.max(0, c.z - floor - Math.max(0, A.z - floor) * (1 - smoothstep(0, 50, u))) * smoothstep(-0.5, 3.5, u)
+      }
     }
     const light = f.type.cls === 'ga'
     const rotate = light ? 0.09 : 0.16
@@ -251,7 +263,6 @@ export class Traffic {
       c.climb = 0
       c.phase = 'runway'
     } else c.bank *= smoothstep(1, 8, u)
-    void path
     c.lift = smoothstep(-6, 0.6, u)
     c.gear = 1 - smoothstep(4, 14, u)
     c.flaps = 0.42 * (1 - smoothstep(55, 95, u))
@@ -317,8 +328,9 @@ export class Traffic {
       c.phase = 'stand'
       const from = v.in[v.in.length - 1]
       const to = v.out[0]
-      const a = from ? [from.x[from.x.length - 1]!, from.y[from.y.length - 1]!, from.h[from.h.length - 1]!] : null
-      const b = to ? [to.x[0]!, to.y[0]!, to.h[0]!] : null
+      const spot = (w: Way, s: number) => [onWay(w, s, P).x, P.y, P.heading]
+      const a = from ? spot(from, from.at[from.at.length - 1]!) : null
+      const b = to ? spot(to, 0) : null
       const p = a ?? b ?? v.rest
       const q = b ?? p
       const k = a && b ? smoothstep(v.parked + 60, Math.max(v.leaves - 60, v.parked + 61), t) : 0
@@ -333,7 +345,7 @@ export class Traffic {
     c.beacon = c.engines
     c.x = P.x
     c.y = P.y
-    c.heading = P.heading
+    c.heading = turn(P.heading)
     c.speed = Math.abs(P.speed)
     c.z = this.surface ? this.surface(P.x, P.y) : (this.floor(f, P.x, P.y) ?? 0)
     return true

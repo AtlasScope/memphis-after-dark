@@ -6,7 +6,7 @@ uniform vec3 uLampColor;
 #endif
 const vec3 TWIG = vec3(1.07, 0.98, 0.91);             // young wood is warmer than the bark
 const vec3 SNOW = vec3(0.74, 0.76, 0.80);
-const vec3 MISTLETOE = vec3(0.034, 0.050, 0.014);
+const vec3 MISTLETOE = vec3(0.058, 0.077, 0.021);          // olive, paler than any holly
 const vec3 GLOW = vec3(1.35, 1.20, 0.50);             // what passes through a leaf, against what it reflects
 vec3 lampsOn(vec3 city, float h, float up) {
   float facing = mix(0.58, 1.0, saturate(up)) * mix(1.0, 0.35, saturate(-up));

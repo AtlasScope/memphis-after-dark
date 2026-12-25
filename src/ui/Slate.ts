@@ -14,25 +14,28 @@ export class Slate {
   crediting = false
   private name = h('h1', {}, 'Memphis After Dark')
   private when = h('p', { class: 'slate-when' })
+  private wait = h('p', { class: 'slate-wait' }, 'The first visit takes a little longer.')
   private scene = h('div', { class: 'slate-line slate-scene', hidden: true })
   private sceneText = h('p')
   private sceneWhen = h('span', { class: 'quiet' })
   private solo = h('div', { class: 'slate-line slate-solo', hidden: true })
   private soloText = h('p')
   private soloed: ChannelId | null = null
+  /** The picture shows more than the eye would see, and says so. */
+  private lifted = h('div', { class: 'slate-line slate-solo', hidden: true, style: '--c:#b9c6dc' }, h('p', {}, 'Satellites made visible'))
   private key = ''
 
   constructor(private host: Host) {
     const { session } = host
     this.scene.append(this.sceneText, h('div', { class: 'slate-foot' }, this.sceneWhen, h('button', { class: 'link', onclick: () => session.backToTonight() }, 'Back to tonight')))
     this.solo.append(this.soloText, h('button', { class: 'link', onclick: () => session.city.setSolo(null) }, 'Full mix'))
-    this.root = h(
-      'header',
-      { class: 'slate' },
-      h('div', { class: 'slate-title' }, this.name, this.when, h('p', { class: 'slate-wait' }, 'The first visit takes a little longer.')),
-      this.scene,
-      this.solo,
-    )
+    this.lifted.append(h('button', { class: 'link', onclick: () => session.showSatellites(false) }, 'As the eye sees it'))
+    this.root = h('header', { class: 'slate' }, h('div', { class: 'slate-title' }, this.name, this.when, this.wait), this.scene, this.solo, this.lifted)
+  }
+
+  /** The city is there: nothing left to wait for. */
+  ready(): void {
+    this.wait.remove()
   }
 
   /** The opening credit: on for the first seconds, then never in the way again. */
@@ -54,6 +57,7 @@ export class Slate {
       else fill(this.sceneText, h('b', {}, changed ? 'Levers changed' : 'Another day'))
     }
     if (session.away) setText(this.sceneWhen, longDate(clock.ms) + (scenario !== TONIGHT && changed ? ', levers changed' : ''))
+    this.lifted.hidden = !session.satellites
     if (city.solo !== this.soloed) {
       this.soloed = city.solo
       this.solo.hidden = !city.solo

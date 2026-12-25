@@ -5,9 +5,12 @@
  * the edges of letters. Fine work arrives when the camera comes close and dissolves again with distance.
  */
 import type { Mesh, Ray } from 'three'
-import { Vector3 } from 'three'
+import { Vector3, Vector4 } from 'three'
+import { showLight, type ShowName } from '../city/gameNights'
 import type { Basis } from '../city/types'
+import { localParts } from '../core/time'
 import type { U } from '../render/globals'
+import { floodlights } from './Festive'
 import { solidMesh } from './Solid'
 import type { MeshData } from '../workers/meshes.decode'
 import type { Context, Frame, Pick, System } from './World'
@@ -33,6 +36,8 @@ interface MeshEntry {
   shadow?: boolean
   reflect?: boolean
   doubleSided?: boolean
+  /** What lights its SHOW parts, see src/city/gameNights.ts. */
+  show?: ShowName
 }
 
 interface AreaFile {
@@ -40,6 +45,8 @@ interface AreaFile {
   places: Landmark[]
   /** Metres from the area within which it loads at all. */
   reach?: number
+  /** First and last day it is there, month * 100 + day in Memphis: pictures of light at the holidays. For fine meshes only. */
+  season?: [number, number]
 }
 
 interface Fine {
@@ -60,15 +67,24 @@ class Area {
     readonly name: string,
     readonly file: AreaFile,
     private ctx: Context,
+    private shows: Map<ShowName, U<Vector4>>,
   ) {
     for (const m of file.meshes) {
+      if (m.show && !shows.has(m.show)) shows.set(m.show, { value: new Vector4(1, 1, 1, 0) })
       this.center.x += m.at[0] / file.meshes.length
       this.center.z -= m.at[2] / file.meshes.length
       this.near = Math.max(this.near, m.near ?? 0)
     }
+    // An area of fine meshes alone has no main bundle.
+    this.asked[0] = file.meshes.every((m) => m.near !== undefined)
   }
 
-  update(eye: Vector3, detail: number): void {
+  update(eye: Vector3, detail: number, day: number): void {
+    const s = this.file.season
+    if (s && (day < s[0] || day > s[1])) {
+      for (const f of this.fine) f.mesh.visible = false
+      return
+    }
     const d = Math.hypot(eye.x - this.center.x, eye.z - this.center.z)
     if (!this.asked[0] && d < (this.file.reach ?? Infinity)) this.fetch(false)
     // A little early, so that detail is there by the time it can be seen.
@@ -91,7 +107,7 @@ class Area {
         const d = data.get(e.name)
         if (!d) throw new Error(`${this.name} has no mesh called ${e.name}`)
         const fade = fine ? { value: 0 } : undefined
-        const mesh = solidMesh(d, this.ctx, { shadow: e.shadow ?? !fine, reflect: e.reflect ?? !fine, doubleSided: e.doubleSided, fade })
+        const mesh = solidMesh(d, this.ctx, { shadow: e.shadow ?? !fine, reflect: e.reflect ?? !fine, doubleSided: e.doubleSided, fade, show: e.show && this.shows.get(e.show) })
         mesh.position.set(e.at[0], e.at[1], -e.at[2])
         engine.scene.add(mesh)
         if (!fade) continue
@@ -105,18 +121,33 @@ class Area {
 export class Landmarks implements System {
   readonly name = 'landmarks'
   private areas: Area[] = []
+  private shows = new Map<ShowName, U<Vector4>>()
+  private ctx!: Context
   private detail = 1
+  private hour = NaN
+  private day = 0
 
   async load(ctx: Context): Promise<void> {
+    this.ctx = ctx
     this.detail = ctx.quality.detail
     const base = ctx.loader.base + 'models/'
     const names = (await (await fetch(base + 'areas.json')).json()) as string[]
     const files = await Promise.all(names.map(async (n) => (await (await fetch(`${base}${n}.area.json`)).json()) as AreaFile))
-    this.areas = files.map((f, i) => new Area(names[i]!, f, ctx))
+    this.areas = files.map((f, i) => new Area(names[i]!, f, ctx, this.shows))
   }
 
   update(frame: Frame): void {
-    for (const a of this.areas) a.update(frame.camera.position, this.detail)
+    const hour = Math.floor(frame.ms / 3600000)
+    if (hour !== this.hour) {
+      const p = localParts(frame.ms)
+      this.hour = hour
+      this.day = p.month * 100 + p.day
+    }
+    if (this.shows.size) {
+      const { ballpark } = floodlights(localParts(frame.ms))
+      for (const [name, u] of this.shows) u.value.set(...showLight(name, frame.ms, frame.light.lamps, ballpark, this.ctx.city.levers.event))
+    }
+    for (const a of this.areas) a.update(frame.camera.position, this.detail, this.day)
   }
 
   /** Every landmark that can be pointed at. */

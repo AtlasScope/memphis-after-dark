@@ -1,0 +1,94 @@
+/**
+ * Heights of the ground around the viewer, and how wooded it is, as a small texture that wraps round, so that shaders can
+ * stand things on it.
+ */
+import { DataTexture, FloatType, NearestFilter, RGFormat } from 'three'
+
+export type HeightAt = (east: number, north: number) => number
+
+/** Cells along each side. Shaders find a cell by its number modulo this. */
+export const SIDE = 64
+/** Cells to each side over which the share of ground under crowns is averaged: a wood fills them, a street tree does not. */
+const AROUND = 7
+
+export class LandWindow {
+  /** Height of the ground, share of the land around that is under crowns. */
+  private data = new Float32Array(SIDE * SIDE * 2)
+  readonly texture = new DataTexture(this.data, SIDE, SIDE, RGFormat, FloatType)
+  /** Which cell of the city each texel holds. */
+  private held = new Int32Array(SIDE * SIDE * 2).fill(1 << 30)
+  private next = 0
+  private crowns = new Uint8Array(SIDE * SIDE)
+  private sums = new Uint32Array((SIDE + 1) * (SIDE + 1))
+
+  /** `cell`: metres from one height to the next. `again`: how many are read once more in every frame. */
+  constructor(
+    readonly cell: number,
+    private again: number,
+  ) {
+    this.texture.minFilter = this.texture.magFilter = NearestFilter
+  }
+
+  update(x: number, z: number, heightAt: HeightAt, all: boolean): void {
+    const x0 = Math.floor(x / this.cell) - SIDE / 2
+    const z0 = Math.floor(z / this.cell) - SIDE / 2
+    let changed = false
+    for (let j = z0; j < z0 + SIDE; j++) {
+      for (let i = x0; i < x0 + SIDE; i++) {
+        const k = (j & (SIDE - 1)) * SIDE + (i & (SIDE - 1))
+        if (!all && this.held[k * 2] === i && this.held[k * 2 + 1] === j) continue
+        this.held[k * 2] = i
+        this.held[k * 2 + 1] = j
+        this.data[k * 2] = heightAt(i * this.cell, -j * this.cell)
+        changed = true
+      }
+    }
+    // The ground gets finer as its tiles arrive.
+    for (let n = 0; n < this.again; n++) {
+      const k = this.next
+      this.next = (this.next + 1) % (SIDE * SIDE)
+      const h = heightAt(this.held[k * 2]! * this.cell, -this.held[k * 2 + 1]! * this.cell)
+      if (Math.abs(h - this.data[k * 2]!) < 0.005) continue
+      this.data[k * 2] = h
+      changed = true
+    }
+    if (changed) this.texture.needsUpdate = true
+  }
+
+  /** Works out where woods are from `count` trees in the table of Trees.ts: x and z in `place`, crown radius in `records`. */
+  wood(x: number, z: number, list: Uint32Array, count: number, place: Float32Array, records: Uint32Array): void {
+    const { cell, crowns, sums, data } = this
+    const x0 = Math.floor(x / cell) - SIDE / 2
+    const z0 = Math.floor(z / cell) - SIDE / 2
+    crowns.fill(0)
+    for (let n = 0; n < count; n++) {
+      const t = list[n]! * 4
+      const r = ((records[t + 2]! >>> 24) * 0.2) / cell
+      const cx = place[t]! / cell - x0
+      const cz = place[t + 1]! / cell - z0
+      for (let j = Math.max(0, Math.ceil(cz - r)); j <= Math.min(SIDE - 1, cz + r); j++) {
+        for (let i = Math.max(0, Math.ceil(cx - r)); i <= Math.min(SIDE - 1, cx + r); i++) {
+          if ((i - cx) ** 2 + (j - cz) ** 2 <= r * r) crowns[j * SIDE + i] = 1
+        }
+      }
+    }
+    const wide = SIDE + 1
+    for (let j = 0; j < SIDE; j++) {
+      for (let i = 0, row = 0; i < SIDE; i++) {
+        row += crowns[j * SIDE + i]!
+        sums[(j + 1) * wide + i + 1] = sums[j * wide + i + 1]! + row
+      }
+    }
+    for (let j = 0; j < SIDE; j++) {
+      const a = Math.max(0, j - AROUND) * wide
+      const b = Math.min(SIDE, j + AROUND + 1) * wide
+      for (let i = 0; i < SIDE; i++) {
+        const l = Math.max(0, i - AROUND)
+        const r = Math.min(SIDE, i + AROUND + 1)
+        const k = ((j + z0) & (SIDE - 1)) * SIDE + ((i + x0) & (SIDE - 1))
+        data[k * 2 + 1] = ((sums[b + r]! - sums[a + r]! - sums[b + l]! + sums[a + l]!) * wide) / ((b - a) * (r - l))
+      }
+    }
+    this.texture.needsUpdate = true
+  }
+}

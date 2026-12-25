@@ -1,7 +1,7 @@
 // A bar of steel as src/workers/bridges.decode.ts lays it out: three texels of whole numbers.
 uniform highp usampler2D tBars;
 const int BOX = 0, OPEN = 1, ROUND = 2, IBEAM = 3, BARS = 4, SCREEN = 5;
-const int PLAIN = 0, RIVETED = 1, LATTICE = 2, ZIGZAG = 3, OVALS = 4, BATTENS = 5, NONE = 6, WEB = 7, SLOT = 8, PICKETS = 9, MESH = 10, TIES = 11, GRATE = 12, RIBS = 13, LEDS = 14, EDGES = 15, DIAMONDS = 16, BOLTED = 17, POSTS = 18, WELDED = 19;
+const int PLAIN = 0, RIVETED = 1, LATTICE = 2, ZIGZAG = 3, OVALS = 4, BATTENS = 5, NONE = 6, WEB = 7, SLOT = 8, PICKETS = 9, MESH = 10, TIES = 11, GRATE = 12, RIBS = 13, LEDS = 14, EDGES = 15, DIAMONDS = 16, BOLTED = 17, POSTS = 18, WELDED = 19, BOLTS = 20, GRATING = 21, TIMBER = 22, STRIPS = 23;
 // What the light shows reach
 const int DARK = 0, ARCH = 1, NORTH = 2, INNER = 3, STRIP = 4, ROPE = 5;
 
@@ -10,6 +10,7 @@ struct Bar {
   vec3 a, n, b; // unit vectors: along the bar, across its width, across its depth (never pointing down)
   float len, w, d, period, seed;
   int shape, group, paint, channel;
+  bool below;   // a closed deck lies on it
   ivec3 pat;    // on the faces across n, on the upper side, on the lower side
   vec4 show;    // place of both ends in the light show
   vec2 lamp;    // light of the roadway lamps at both ends, klx
@@ -35,6 +36,7 @@ Bar barOf(uint id) {
   r.b = cross(r.a, r.n);
   if (r.b.y < 0.0) r.b = -r.b;
   r.shape = int(C.x & 7u);
+  r.below = (C.x & 8u) != 0u;
   r.group = int((C.x >> 4) & 7u);
   r.paint = int((C.x >> 8) & 255u);
   r.channel = int((C.x >> 20) & 15u);
@@ -55,7 +57,8 @@ float meanCover(int pat, float h, float period) {
   if (pat == OVALS) return 1.0 - 0.46 * min(0.42 * h, 0.2) / h;
   if (pat == BATTENS) return 0.42;
   if (pat == NONE) return 0.0;
-  if (pat == SLOT) return 0.55;
+  if (pat == SLOT) return 1.0 - 0.13 / (2.0 * h);
+  if (pat == STRIPS) return 1.0 - 0.38 / (2.0 * h);
   if (pat == PICKETS) return 0.24;
   if (pat == MESH) return 0.22;
   if (pat == TIES) return 0.58;
@@ -63,5 +66,6 @@ float meanCover(int pat, float h, float period) {
   if (pat == EDGES) return min(0.14 / (2.0 * h), 1.0);
   if (pat == DIAMONDS) return 0.36;
   if (pat == POSTS) return 0.07;
+  if (pat == GRATING) return 0.3;
   return 1.0;
 }

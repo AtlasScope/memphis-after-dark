@@ -266,6 +266,12 @@
   color: var(--paper-2);
 }
 
+.pick-plate .pick-why {
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  line-height: 1.32;
+}
+
 .pick-keys {
   display: flex;
   gap: 1.1rem;
@@ -341,6 +347,13 @@
 @media (max-width: 700px) {
   .docked .slate-line {
     max-width: 78vw;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :is(.slate-line, .caption, .hover, .pick-plate, .note) {
+    background: var(--ink);
+    outline: 1px solid var(--hair-2);
   }
 }
 

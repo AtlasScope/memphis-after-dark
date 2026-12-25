@@ -4,23 +4,31 @@ import { hash01 } from '../core/random'
 import { localHour, localParts } from '../core/time'
 import type { ChannelId } from '../city/types'
 import type { Followable, World } from '../world/World'
+import { placeOf } from './listener'
 import { AIRPORT, M_BRIDGE, OLD_BRIDGES, toSegment } from './places'
 import type { Flight, Moment } from './score'
 import type { Bar } from './tempo'
+import { Track } from './track'
 
-export type Kind = 'tow' | 'riverboat' | 'train' | 'trolley' | 'aircraft' | 'helicopter' | 'truck' | 'car'
+export type Kind = 'tow' | 'riverboat' | 'launch' | 'dredge' | 'train' | 'trolley' | 'jet' | 'propeller' | 'helicopter' | 'truck' | 'car'
 
 /** What a moving thing sounds like, judged from its channel, its name and its length. */
 export function kindOf(f: Followable): Kind | null {
+  if (f.gaze) return null // in the sky, far above all sound
   const words = `${f.title} ${f.detail}`
   if (/trolley|streetcar/i.test(f.title)) return 'trolley'
   switch (f.channel) {
     case 'river':
-      return /riverboat|steamboat|paddle|queen|excursion|cruise/i.test(f.title) ? 'riverboat' : 'tow'
+      if (/\bdredge\b(?! (at rest|waiting))/i.test(f.detail)) return 'dredge'
+      // Names mislead: a Viking Queen may push thirty-five barges.
+      if (/\bbarges?\b|\btug\b|\btowboat\b/i.test(words)) return 'tow'
+      if (/riverboat|steamboat|paddle|sternwheel|excursion|\bqueen\b/i.test(words)) return 'riverboat'
+      return f.length < 18 || /pleasure|patrol|police|fishing|rescue|yacht/i.test(words) ? 'launch' : 'tow'
     case 'rail':
       return f.length < 30 ? 'trolley' : 'train'
     case 'runway':
-      return /helicopter/i.test(words) ? 'helicopter' : 'aircraft'
+      if (/helicopter/i.test(words)) return 'helicopter'
+      return /turboprop|propeller|light aircraft|cessna|piper|king air|\bATR\b/i.test(f.title) ? 'propeller' : 'jet'
     case 'road':
       return /truck|semi|tractor|trailer|bus|rig\b/i.test(f.title) || f.length > 8.5 ? 'truck' : 'car'
     default:
@@ -28,11 +36,14 @@ export function kindOf(f: Followable): Kind | null {
   }
 }
 
-/** Ground at the airport above the gauge zero, metres. */
-const FIELD_HEIGHT = 48
+/** The runways lie between 20 and 48 metres above the gauge zero. */
+const FIELD_HEIGHT = 34
+const LOW = 60
 /** Every so many metres of height is a note on the vibraphone. */
-const RUNG = 260
+const RUNG = 200
 const CEILING = 3100
+/** Traffic farther from the airport than this belongs to other fields, metres. */
+const FAR = 48000
 const DAY = 86400000
 
 /** Stand-ins by local hour for a channel nobody has registered. */
@@ -65,7 +76,16 @@ const USUAL: Partial<Record<ChannelId, readonly (readonly [number, number])[]>> 
   ],
 }
 
+/** Rolling on a runway: low down, and neither climbing nor sinking. */
+function rolls(f: Followable, ms: number): boolean {
+  const y = f.pose(ms)?.y ?? Infinity
+  return y < LOW && Math.abs((f.pose(ms + 500)?.y ?? y) - y) < 0.27
+}
+
 export class Ears {
+  /** Boats and trains by name, with what is known of their way. */
+  private tracks = new Map<string, Track>()
+
   constructor(readonly world: World) {}
 
   activity(id: ChannelId, ms: number): number {
@@ -80,11 +100,21 @@ export class Ears {
 
   /** Everything that moves, or nothing if some system cannot say. */
   travellers(ms: number): Followable[] {
+    let all: Followable[]
     try {
-      return this.world.followables(ms)
+      all = this.world.followables(ms)
     } catch {
       return []
     }
+    const known = new Map<string, Track>()
+    // Cars come by the hundred and are looked at once: a memory would not pay.
+    const out = all.map((f) => {
+      const t = f.channel === 'road' ? f : (this.tracks.get(f.id)?.renew(f) ?? Track.of(f))
+      if (t instanceof Track) known.set(t.id, t)
+      return t
+    })
+    this.tracks = known
+    return out
   }
 
   /**
@@ -99,7 +129,7 @@ export class Ears {
       hour: localHour(ms),
       stage: city.stageFt(ms),
       rising: city.stageFt(ms + DAY / 2) - city.stageFt(ms - DAY / 2),
-      tow: this.nearest(all, 'tow', ms, (e, n) => 1 - smoothstep(260, 1150, Math.min(toSegment(e, n, M_BRIDGE).distance, toSegment(e, n, OLD_BRIDGES).distance))),
+      tow: this.tow(all, ms),
       train: this.train(all, ms + span / 2),
       rails: this.activity('rail', ms),
       traffic: this.activity('road', ms),
@@ -107,15 +137,19 @@ export class Ears {
       outage: city.levers.outage,
       crowd: this.activity('rhythm', ms),
       newYear: city.levers.event === 'newyear' && date.month === 1 && date.day === 1 && date.hour === 0 && date.minute < 2,
+      lead: city.solo === 'rhythm',
     }
   }
 
-  private nearest(all: readonly Followable[], kind: Kind, ms: number, near: (e: number, n: number) => number): number {
+  /** How close a tow is to one of the bridges. A tug that only waits there does not count. */
+  private tow(all: readonly Followable[], ms: number): number {
     let best = 0
     for (const f of all) {
-      if (kindOf(f) !== kind) continue
+      if (kindOf(f) !== 'tow') continue
       const p = f.pose(ms)
-      if (p) best = Math.max(best, near(p.x, -p.z))
+      if (!p) continue
+      const d = Math.min(toSegment(p.x, -p.z, M_BRIDGE).distance, toSegment(p.x, -p.z, OLD_BRIDGES).distance)
+      best = Math.max(best, (1 - smoothstep(260, 1150, d)) * smoothstep(0.4, 1.2, p.speed))
     }
     return best
   }
@@ -125,7 +159,7 @@ export class Ears {
     let best = 0
     for (const f of all) {
       if (kindOf(f) !== 'train') continue
-      const head = f.pose(ms)
+      const head = placeOf(f, ms)
       if (!head) continue
       // The cars follow where the engine has been: their places are its earlier ones.
       const steps = head.speed > 0.5 ? Math.min(12, Math.ceil(f.length / 150)) : 0
@@ -138,8 +172,9 @@ export class Ears {
   }
 
   private flights(all: readonly Followable[], bar: Bar, ms: number, span: number): Flight[] {
-    const planes = all.filter((f) => kindOf(f) === 'aircraft')
-    if (!planes.length) return this.guessedFlights(bar, ms)
+    const planes = all.filter((f) => ['jet', 'propeller'].includes(kindOf(f) ?? ''))
+    // An empty sky is only made up where nothing can fly yet.
+    if (!planes.length) return this.world.get('air') ? [] : this.guessedFlights(bar, ms)
     const out: Flight[] = []
     const pan = (x: number, z: number): number => clamp((x - AIRPORT[0]) / 7000 + (-z - AIRPORT[1]) / 15000, -1, 1)
     if (span < 1) {
@@ -152,21 +187,28 @@ export class Ears {
       return out
     }
     for (const f of planes) {
-      const a = f.pose(ms)
-      const b = f.pose(ms + span)
-      if (!a || !b) continue
+      const a = placeOf(f, ms)
+      const b = placeOf(f, ms + span)
+      if (!a || !b || Math.hypot(a.x - AIRPORT[0], a.z + AIRPORT[1]) > FAR) continue
       const h0 = a.y - FIELD_HEIGHT
       const h1 = b.y - FIELD_HEIGHT
       if (Math.min(h0, h1) > CEILING * 1.1) continue
-      const airborne = (h: number): boolean => h > 6
-      if (airborne(h0) !== airborne(h1)) {
-        const t = clamp((6 - h0) / (h1 - h0 || 1))
-        out.push({ beat: t * 4, height: 0, pan: pan(b.x, b.z), descending: h1 < h0, ground: true })
+      if (Math.min(a.y, b.y) < LOW) {
+        const before = rolls(f, ms)
+        if (before === rolls(f, ms + span)) continue
+        // The wheels touch or leave the ground in this bar: find the moment.
+        let [t0, t1] = [0, 1]
+        for (let i = 0; i < 7; i++) {
+          const t = (t0 + t1) / 2
+          if (rolls(f, ms + span * t) === before) t0 = t
+          else t1 = t
+        }
+        out.push({ beat: t1 * 4, height: 0, pan: pan(b.x, b.z), descending: !before, ground: true })
         continue
       }
       const r0 = Math.floor(h0 / RUNG)
       const r1 = Math.floor(h1 / RUNG)
-      if (r0 === r1 || h0 < 6) continue
+      if (r0 === r1) continue
       const edge = Math.max(r0, r1) * RUNG
       out.push({ beat: clamp((edge - h0) / (h1 - h0)) * 4, height: clamp(edge / CEILING), pan: pan(a.x, a.z), descending: h1 < h0, ground: false })
     }

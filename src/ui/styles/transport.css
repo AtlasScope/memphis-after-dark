@@ -274,7 +274,7 @@
 
 .tape-bubble {
   left: 0;
-  bottom: calc(100% - 0.35rem);
+  bottom: calc(100% + 0.3rem);
   z-index: 3;
   display: flex;
   align-items: baseline;
@@ -399,6 +399,7 @@
   .clock {
     flex-direction: column;
     align-items: flex-start;
+    justify-content: center;
     gap: 0;
     padding: 0 0.35rem;
   }
@@ -415,6 +416,19 @@
   }
   .transport-row {
     gap: 0.3rem;
+  }
+}
+
+/* Room to spare: the tracks get a little more of it. */
+@media (min-width: 1000px) and (min-height: 760px) {
+  :root {
+    --tape: 5.2rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .clock {
+    min-height: max(2.75rem, 44px);
   }
 }
 

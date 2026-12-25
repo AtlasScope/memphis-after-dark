@@ -5,6 +5,7 @@
 import { clamp } from '../core/math'
 import { fromLocal, localParts } from '../core/time'
 import { CHANNELS, type ChannelId } from '../city/types'
+import { lensFor } from '../view/film'
 import type { CameraPose } from '../view/types'
 
 export interface LinkState {
@@ -20,6 +21,8 @@ export interface LinkState {
   muted?: ChannelId[]
   /** Id of the thing being followed. */
   follow?: string
+  /** The satellites are lifted out of the glow of the city. */
+  satellites?: boolean
 }
 
 /** The gauge record starts on 2 January 1885; the far end keeps the astronomy honest. */
@@ -68,6 +71,18 @@ export function unpackPose(text: string): CameraPose | undefined {
   }
 }
 
+/** The lens a wide screen needs for what this screen shows, so that a link from a phone opens the same on a desk. */
+export function wideLens(fov: number, aspect: number): number {
+  if (lensFor(fov, aspect) === fov) return fov
+  let [low, high] = [5, 75]
+  for (let i = 0; i < 30; i++) {
+    const middle = (low + high) / 2
+    if (lensFor(middle, aspect) < fov) low = middle
+    else high = middle
+  }
+  return (low + high) / 2
+}
+
 const isChannel = (s: string): s is ChannelId => (CHANNELS as readonly string[]).includes(s)
 const word = (s: string) => /^[\w.:-]{1,80}$/u.test(s)
 
@@ -83,6 +98,7 @@ export function packState(s: LinkState): string {
   if (s.solo) out.push(`solo=${s.solo}`)
   if (s.muted?.length) out.push(`mute=${s.muted.join('.')}`)
   if (s.follow && word(s.follow)) out.push(`f=${s.follow}`)
+  if (s.satellites) out.push('sky=1')
   return out.join('&')
 }
 
@@ -133,6 +149,9 @@ export function unpackState(hash: string): LinkState | null {
       }
       case 'f':
         if (word(value)) out.follow = value
+        break
+      case 'sky':
+        if (value === '1') out.satellites = true
         break
     }
   }

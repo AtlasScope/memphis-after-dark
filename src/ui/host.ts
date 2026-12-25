@@ -9,6 +9,8 @@ export interface Host {
   readonly session: Session
   readonly sound: SoundEngine
   readonly canvas: HTMLCanvasElement
+  /** Address of the folder with the city's data. */
+  readonly data: string
   /** Where a point of the city is on the page, or null when it is behind the camera. */
   project(p: Vector3): { x: number; y: number } | null
   /** What the pointer is on; a finger is allowed to miss by a little more. */
@@ -17,6 +19,8 @@ export interface Host {
   ground(ray: Ray): { east: number; north: number } | null
   /** Whether somebody could stand at a place without getting wet. */
   dry(east: number, north: number): boolean
+  /** Whether a landmark has been modelled at a spot. */
+  modelled(east: number, north: number): boolean
   /** 0 in full daylight, 1 at night: how dark the picture behind the lettering is. */
   darkness(): number
   /** Draws the current view once more, finer if asked, and hands over a PNG. */

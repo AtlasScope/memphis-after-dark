@@ -7,8 +7,9 @@ export default defineConfig({
   testDir: 'e2e',
   // Not "*.spec.ts": those belong to the unit tests.
   testMatch: '**/*.e2e.ts',
-  timeout: 90_000,
-  expect: { timeout: 15_000 },
+  // Generous on purpose: drawing in software on a busy machine can take half a second a frame.
+  timeout: 240_000,
+  expect: { timeout: 30_000 },
   workers: 1,
   reporter: 'list',
   use: {

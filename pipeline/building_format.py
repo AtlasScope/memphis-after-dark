@@ -31,7 +31,7 @@ MEASURED, EXACT_YEAR, NAMED, GENERATOR, OLD_TOWN, FINE = 4, 8, 16, 32, 64, 128
 INNER, FRONT, STREET, YARD, ALLEY, PARTY, HIDDEN = range(7)
 # Roles of the blocks of a house.
 BODY, PORCH, DORMER, CARPORT = range(4)
-BOX, DRUM, CHIMNEY, SPIRE, DOME, PENTHOUSE, VENT = range(7)
+BOX, DRUM, CHIMNEY, SPIRE, DOME, PENTHOUSE, MAST = range(7)
 
 
 def _planes(a):
@@ -183,3 +183,24 @@ def encode_tile(buildings, level, x, y, set_name):
         _u8([e.get("night", 0) for _, e in extras]),
     ]
     return gz(b"".join(out))
+
+
+def sample():
+    """Five small buildings for tests/buildings.test.ts: a house with a porch, a shop with two roof levels, a tank, a ring, a wide shallow hip."""
+    ring = lambda u0, v0, u1, v1, roles, g=0.0: [(u0, v0, roles[0], g), (u1, v0, roles[1], g), (u1, v1, roles[2], g), (u0, v1, roles[3], g)]
+    usual = dict(floor0=0.0, tilt=(0.0, 0.0), use=0, wall=(150, 100, 90), trim=(220, 215, 205), accent=(60, 40, 36), roof=(110, 105, 100), wallmat=0, roofmat=0, year=1925, floor=3.0, ground=0.0, front=3, blocks=[], parts=[], units=[], flags=MEASURED)
+    house = dict(usual, c=(100.0, 200.0), ang=0.3, base=20.0, floor0=0.6, form=BLOCKS, kind=2, front=3 | 1 << 4, blocks=[(-4.0, -7.0, 4.0, 7.0, 1, 1, 3.6, 0.5, BODY), (-3.5, -9.4, 3.5, -7.0, 4, 0, 3.0, 0.15, PORCH)], units=[dict(u=1.5, v=2.0, z=5.0, hu=0.4, hv=0.3, h=1.4, kind=CHIMNEY)])
+    tall = dict(rings=[ring(-6, -10, 6, 5, (FRONT, YARD, INNER, PARTY))], z=12.0, b=0.0, c=0.0, lip=0.8)
+    low = dict(rings=[ring(-6, 5, 6, 15, (INNER, YARD, ALLEY, PARTY))], z=5.0, b=0.0, c=0.0, lip=0.3)
+    shop = dict(usual, c=(300.0, 300.0), ang=0.0, base=15.0, form=PARTS, kind=11, use=2, roofmat=1, ground=4.3, floor=3.8, flags=MEASURED | OLD_TOWN | EXACT_YEAR | NAMED, parts=[tall, low], units=[dict(u=0.0, v=0.0, z=12.0, hu=1.5, hv=1.0, h=2.0, kind=BOX)], extra=dict(bay=3.0, w=0.5, h=0.6, street=1, glass=(40, 46, 50)))
+    tank = dict(usual, c=(500.0, 500.0), ang=0.0, base=10.0, form=TANK, kind=28, use=3, year=0, blocks=[(-9.0, -9.0, 9.0, 9.0, 7, 0, 12.0, 0.2, BODY)])
+    court = [(q[0], q[1], q[2], q[3]) for q in reversed(ring(-5, -5, 5, 5, (INNER,) * 4))]
+    block = dict(usual, c=(700.0, 640.0), ang=1.2, base=30.0, form=PARTS, kind=22, use=8, roofmat=1, parts=[dict(rings=[ring(-15, -15, 15, 15, (FRONT, STREET, YARD, YARD)), court], z=16.0, b=0.0, c=0.0, lip=1.0)])
+    row = dict(usual, c=(900.0, 300.0), ang=0.0, base=12.0, form=BLOCKS, kind=17, use=8, blocks=[(-4.0, -20.0, 5.0, 20.0, 0, 1, 3.0, 0.5, BODY)])
+    return encode_tile([house, shop, tank, block, row], 6, 32, 32, "near")
+
+
+if __name__ == "__main__":
+    import sys
+
+    open(sys.argv[1], "wb").write(sample())  # python pipeline/building_format.py tests/fixtures/buildings.bin

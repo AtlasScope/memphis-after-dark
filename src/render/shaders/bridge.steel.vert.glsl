@@ -5,7 +5,6 @@
 #include <mad_common>
 #include <mad_vertex>
 uniform float uPixel, uClipY;
-uniform sampler2D tShow; // the light shows along the bridges: upper floods, lower floods, Harahan floods, walkway strip
 in uint aBar;
 out vec3 vWorld;
 out vec2 vFace;          // metres along the bar and across the face
@@ -21,11 +20,10 @@ flat out float vBelong;
 
 const float OUT = 0.9; // pixels of soft edge
 
-vec3 flood(float row, float u) { return textureLod(tShow, vec2(u, (row + 0.5) / 4.0), 0.0).rgb; }
 vec3 showAt(int group, vec2 s) {
-  if (group == ARCH || group == INNER) return mix(flood(1.0, s.x), flood(0.0, s.x), s.y) * (group == INNER ? 0.45 : 1.0);
-  if (group == NORTH) return flood(2.0, s.x) * (1.0 - 0.4 * s.y);
-  if (group == STRIP) return flood(3.0, s.x);
+  if (group == ARCH || group == INNER) return mix(flood(1, s.x), flood(0, s.x), s.y) * (group == INNER ? 0.45 : 1.0);
+  if (group == NORTH) return flood(2, s.x) * (1.0 - 0.4 * s.y);
+  if (group == STRIP) return flood(3, s.x);
   return vec3(0.0);
 }
 
@@ -33,6 +31,7 @@ void hide() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
 
 void main() {
   Bar r = barOf(aBar & 0xffffffu);
+  if (r.below && uCam.y > max(r.p0.y, r.p1.y)) { hide(); return; }
   float fade = float(aBar >> 24) / 255.0;
   vec3 mid = 0.5 * (r.p0 + r.p1);
   int corner = gl_VertexID & 3;

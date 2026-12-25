@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { City } from '../src/city/City'
+import { colossus1 } from '../src/city/power'
 import { fillMissing } from '../src/city/provisional'
 import { fromLocal } from '../src/core/time'
 import { Conductor, type Cue } from '../src/sound/conductor'
@@ -7,17 +8,28 @@ import { Ears, kindOf } from '../src/sound/ears'
 import { chordAt, keyOf, moodOf, tones } from '../src/sound/harmony'
 import { LICKS } from '../src/sound/licks'
 import { Limiter } from '../src/sound/limiter'
-import { airCutoff, heard } from '../src/sound/loudness'
+import { bearing, type Here } from '../src/sound/listener'
+import { SPEED_OF_SOUND, airCutoff, heard } from '../src/sound/loudness'
 import { cook } from '../src/sound/recipes'
-import { compose, type Moment, type Music } from '../src/sound/score'
+import { comeIn, compose, joinIn, type Moment, type Music } from '../src/sound/score'
 import { Shore, roughEdge } from '../src/sound/shore'
 import { LOOP_LUFS, loudness, midiHz, momentary, peakOf, type Clip } from '../src/sound/synth/core'
 import { barAfter, barAt, bpmAt, type Bar } from '../src/sound/tempo'
+import { trace } from '../src/sound/voices/mover'
+import { engineRoom } from '../src/sound/voices/tow'
+import { rejoice } from '../src/sound/voices/beale'
+import { cheering, gatherings } from '../src/sound/voices/evenings'
+import { quacking, sinceTest, sirensAround, spin, strokes } from '../src/sound/voices/hours'
+import { din } from '../src/sound/voices/works'
+import { answerOf } from '../src/sound/synth/rooms'
+import { Track } from '../src/sound/track'
 import { Watch } from '../src/sound/watch'
+import { Sound } from '../src/sound/Sound'
+import { bursts } from '../src/world/Festive'
 import type { Followable, World } from '../src/world/World'
 
 const evening = fromLocal(2026, 12, 24, 18)
-const quiet: Moment = { hour: 18, stage: 10, rising: 0, tow: 0, train: 0, rails: 0.4, traffic: 0.5, flights: [], outage: 0, crowd: 0.4, newYear: false }
+const quiet: Moment = { hour: 18, stage: 10, rising: 0, tow: 0, train: 0, rails: 0.4, traffic: 0.5, flights: [], outage: 0, crowd: 0.4, newYear: false, lead: false }
 
 /** Whole choruses from a moment on. */
 function choruses(from: number, count: number, m: Partial<Moment>): Music[] {
@@ -114,6 +126,67 @@ describe('the score', () => {
     expect(phrases({ hour: 23, crowd: 1 })).toBeLessThan(90)
   })
 
+  test('never leaves a guitar that plays alone silent for long, or asks it for two things at once', () => {
+    for (const hour of [3, 6, 20, 0]) {
+      const list = choruses(evening, 6, { hour, crowd: 0.02, lead: true, newYear: hour === 0 })
+      const strokes: { at: number; end: number; name: string }[] = []
+      list.forEach((x, i) => {
+        for (const n of x.phrase?.notes ?? []) {
+          expect(n.midi).toBeGreaterThanOrEqual(37)
+          const at = i * 4 + x.phrase!.beat + n.at / x.beat
+          strokes.push({ at, end: at + n.hold / x.beat, name: `${i} ${x.phrase!.name}` })
+        }
+      })
+      strokes.sort((a, b) => a.at - b.at)
+      let gap = 0
+      let end = 0
+      for (const s of strokes) {
+        gap = Math.max(gap, s.at - end)
+        end = Math.max(end, s.end)
+      }
+      expect(gap).toBeLessThan(4.5)
+      // A thumb pattern never sounds while a phrase is still being played.
+      const phrases = new Map<string, number>()
+      for (const s of strokes) if (!s.name.endsWith('thumb')) phrases.set(s.name, s.at)
+      for (const [name, last] of phrases) {
+        const first = strokes.find((s) => s.name === name)!.at
+        expect(strokes.filter((s) => s.name.endsWith('thumb') && s.at > first && s.at < last + 0.2)).toEqual([])
+      }
+    }
+  })
+
+  test('lets a latecomer in on a beat, with every note where it would have been', () => {
+    const x = choruses(evening, 3, { crowd: 0.02, lead: true }).find((m) => m.phrase?.name === 'thumb' && m.phrase.notes[0]!.at < 0.2)!
+    const late = comeIn(x.phrase!, x.beat, 1.4)!
+    const when = (p: typeof late): number[] => p.notes.map((n) => p.beat + n.at / x.beat)
+    expect(Number.isInteger(late.beat)).toBe(true)
+    expect(late.notes[0]!.at).toBeGreaterThanOrEqual(-0.02)
+    const all = when(x.phrase!)
+    for (const t of when(late)) {
+      expect(t).toBeGreaterThanOrEqual(1.4)
+      expect(all.some((a) => Math.abs(a - t) < 1e-6)).toBe(true)
+    }
+    expect(comeIn(x.phrase!, x.beat, 9)).toBe(null)
+  })
+
+  test('a guitar left alone in the middle of a bar joins in at once', () => {
+    for (const hour of [3, 18, 22])
+      for (const { bar } of choruses(evening, 5, { hour, crowd: 0.3, lead: true }))
+        for (const from of [0, 0.7, 1.4, 2.2, 3]) {
+          const { phrase, beat, notes, organ } = joinIn(bar, { ...quiet, hour, crowd: 0.3, lead: true }, from)!
+          const first = phrase!.beat + phrase!.notes[0]!.at / beat
+          expect(first).toBeGreaterThanOrEqual(from)
+          expect(first).toBeLessThan(from + 2.1)
+          // Everybody else has his part already.
+          expect(notes.length + organ.length).toBe(0)
+        }
+    // With less than a beat to go he waits for the next downbeat, unless a phrase runs on over the bar line.
+    for (const { bar, beat } of choruses(evening, 2, { lead: true })) {
+      const last = joinIn(bar, { ...quiet, lead: true }, 5)?.phrase
+      if (last) expect(last.beat + last.notes[0]!.at / beat).toBeGreaterThanOrEqual(5)
+    }
+  })
+
   test('is tuned by the river', () => {
     expect(keyOf(10)).toBe(28)
     expect(keyOf(-12)).toBe(26)
@@ -126,6 +199,20 @@ describe('the score', () => {
       const first = x.notes.find((n) => n.part === 'bass' && n.beat < 0.3)
       if (first) expect(tones(chordAt(x.mood, x.bar.chorus, x.bar.place, 0)).map((t) => t % 12)).toContain((((first.midi - x.key) % 12) + 12) % 12)
     }
+  })
+
+  test('has the guitar speak and answer itself when the band drops out', () => {
+    const list = choruses(evening + 4 * 3600e3, 60, { hour: 22, crowd: 0.8 })
+    let seen = 0
+    for (let c = 0; c < list.length; c += 12) {
+      const [first, , third] = list.slice(c, c + 3)
+      // The band holds one short chord on the downbeat and lets go.
+      if (!first!.organ.some((h) => h.beat === 0.5 && !h.keys.length)) continue
+      seen++
+      expect(first!.phrase).not.toBe(null)
+      expect(third!.phrase).not.toBe(null)
+    }
+    expect(seen).toBeGreaterThan(3)
   })
 
   test('knows what time it is', () => {
@@ -181,6 +268,18 @@ describe('the conductor', () => {
     expect(second.at).toBe(20)
   })
 
+  test('hands out the same bar again when asked to', () => {
+    for (const tied of [true, false]) {
+      const c = new Conductor()
+      c.next(0, 3, evening, tied)
+      const second = c.next(1, 5, evening + 1000, tied)!
+      c.undo()
+      const again = c.next(1.2, 5.2, evening + 1200, tied)!
+      expect(again.bar.id).toBe(second.bar.id)
+      expect(again.at).toBeCloseTo(second.at, 1)
+    }
+  })
+
   test('starts afresh when nobody listened for a while', () => {
     const c = new Conductor()
     c.next(0, 3, evening, true)
@@ -227,11 +326,20 @@ describe('watching the clock', () => {
   })
 })
 
+/** A system may answer every question with one and the same object, so everything here does. */
+const reusing = (pose: Followable['pose']): Followable['pose'] => {
+  const out = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }
+  return (ms) => {
+    const p = pose(ms)
+    return p && Object.assign(out, p)
+  }
+}
+
 describe('listening to the city', () => {
   const city = new City()
   fillMissing(city)
-  const world = (list: Followable[]): World => ({ ctx: { city }, followables: () => list }) as unknown as World
-  const thing = (f: Partial<Followable>): Followable => ({ id: 'x', channel: 'runway', title: '', detail: '', basis: 'simulated', length: 50, pose: () => null, ...f })
+  const world = (list: Followable[]): World => ({ ctx: { city }, get: () => undefined, followables: () => list }) as unknown as World
+  const thing = (f: Partial<Followable>): Followable => ({ id: 'x', channel: 'runway', title: '', detail: '', basis: 'simulated', length: 50, ...f, pose: reusing(f.pose ?? (() => null)) })
   const bar: Bar = barAt(evening)
 
   test('knows a tow from a trolley', () => {
@@ -241,6 +349,49 @@ describe('listening to the city', () => {
     expect(kindOf(thing({ channel: 'rail', title: 'Freight train', length: 1900 }))).toBe('train')
     expect(kindOf(thing({ channel: 'road', title: 'Truck' }))).toBe('truck')
     expect(kindOf(thing({ channel: 'power' }))).toBe(null)
+  })
+
+  test('judges a boat by what she does, not by her name', () => {
+    const boat = (title: string, detail: string, length: number) => kindOf(thing({ channel: 'river', title, detail, length }))
+    expect(boat('Viking Queen', 'Southbound with 35 barges, 11 miles an hour. The tow is 1450 feet long.', 442)).toBe('tow')
+    expect(boat('Miss Pat', 'Harbor tug, 8 miles an hour.', 17)).toBe('tow')
+    expect(boat('Mary Lynn', 'Northbound, 7 miles an hour.', 43)).toBe('tow')
+    expect(boat('Island Queen riverboat', 'Excursion riverboat waiting.', 30)).toBe('riverboat')
+    expect(boat('Viking Mississippi', 'Southbound, 16 miles an hour.', 144)).toBe('tow')
+    expect(boat('Patrol boat', 'She is at rest.', 10)).toBe('launch')
+    expect(boat('Hurley', 'Dredge of the Corps of Engineers, hauling herself up a bar to cut the channel through it.', 106)).toBe('dredge')
+    expect(boat('Hurley', 'Dredge at rest.', 106)).toBe('tow')
+  })
+
+  test('knows a jet from a propeller', () => {
+    for (const title of ['FedEx Boeing 767-300F', 'Republic Airways Embraer 175', 'Business jet', 'Military aircraft']) expect(kindOf(thing({ title }))).toBe('jet')
+    for (const title of ['Baron Aviation Cessna Caravan', 'Mountain Air Cargo ATR 72', 'Turboprop', 'Light aircraft']) expect(kindOf(thing({ title }))).toBe('propeller')
+    expect(kindOf(thing({ title: 'Air ambulance helicopter' }))).toBe('helicopter')
+    expect(kindOf(thing({ channel: 'river', title: 'Pleasure boat', length: 9 }))).toBe('launch')
+  })
+
+  test('plays the touchdown when the wheels meet the runway', () => {
+    const span = 3600
+    const down = bar.start + 0.6 * span
+    // Three and a half metres a second, a flare, and then a runway that itself rises a little.
+    const y = (ms: number): number => {
+      const u = (down - ms) / 1000
+      return 33 + (u <= 0 ? -u * 0.15 : u < 6 ? 0.25 * u + 0.27 * u * u : 11.22 + (u - 6) * 3.49)
+    }
+    const jet = thing({ pose: (ms) => ({ x: 7000, y: y(ms), z: 11000 + ((ms - down) / 1000) * 70, heading: 3, speed: 70 }) })
+    const notes = new Ears(world([jet])).moment(bar, bar.start, span).flights
+    expect(notes.length).toBe(1)
+    expect(notes[0]).toMatchObject({ ground: true, descending: true, height: 0 })
+    expect(Math.abs(notes[0]!.beat / 4 - 0.6) * span).toBeLessThan(1000)
+    // Before and after it there is nothing to play.
+    expect(new Ears(world([jet])).moment(bar, down + 4000, span).flights).toEqual([])
+  })
+
+  test('does not invent aircraft once there are real ones', () => {
+    const some = Array.from({ length: 30 }, (_, i) => new Ears(world([])).moment({ ...bar, id: bar.id + i }, evening, 3000).flights.length)
+    expect(Math.max(...some)).toBeGreaterThan(0)
+    const real = { ...world([]), get: (name: string) => (name === 'air' ? {} : undefined) } as unknown as World
+    for (let i = 0; i < 30; i++) expect(new Ears(real).moment({ ...bar, id: bar.id + i }, evening, 3000).flights).toEqual([])
   })
 
   test('hears an aircraft come down step by step and touch the ground', () => {
@@ -267,10 +418,231 @@ describe('listening to the city', () => {
     expect(at(6000, 1800)).toBe(0)
   })
 
+  test('lets a tow under way move the bass, but not a tug that waits', () => {
+    const at = (speed: number, x = -300): number => new Ears(world([thing({ channel: 'river', title: 'Mary Lynn', detail: 'Northbound with fifteen barges.', length: 350, pose: () => ({ x, y: 6, z: -800, heading: 0, speed }) })])).moment(bar, evening, 3000).tow
+    expect(at(3)).toBeGreaterThan(0.8)
+    expect(at(0.1)).toBe(0)
+    expect(at(3, 9000)).toBe(0)
+  })
+
   test('manages without anybody to listen to', () => {
     const m = new Ears(world([])).moment(bar, evening, 3400)
     expect(m.traffic).toBeGreaterThan(0.3)
     expect(Object.values(m).every((v) => typeof v !== 'number' || Number.isFinite(v))).toBe(true)
+  })
+})
+
+describe('things that move', () => {
+  /** At the origin, looking north. */
+  const here = (o: Partial<Here> = {}): Here => ({ now: 0, ms: evening, x: 0, y: 0, z: 0, rightX: 1, rightZ: 0, aheadX: 0, aheadZ: -1, rate: 1, ...o }) as Here
+  /** Flies west to east at 200 metres a second, 1500 metres north of the listener, and is due north of him at `evening`. */
+  const jet: Followable = { id: 'j', channel: 'runway', title: 'Jet', detail: '', basis: 'simulated', length: 50, pose: reusing((ms) => ({ x: ((ms - evening) / 1000) * 200, y: Math.max(0, ms - evening - 60000) / 100, z: -1500, heading: 1.57, speed: 200 })) }
+
+  test('are heard where they were when the sound set out', () => {
+    const p = trace(jet, here())!
+    // The sound that arrives now left it some four and a half seconds and nine hundred metres ago.
+    expect(p.x).toBeLessThan(-850)
+    expect(p.pan).toBeLessThan(-0.3)
+    expect(p.distance / SPEED_OF_SOUND).toBeCloseTo(-p.x / 200, 0)
+  })
+
+  test('rise in pitch as they come and fall as they go', () => {
+    expect(trace(jet, here({ ms: evening - 20000 }))!.doppler).toBeGreaterThan(1.3)
+    expect(trace(jet, here({ ms: evening + 40000 }))!.doppler).toBeLessThan(0.75)
+    // With the city sixty times too fast there is no pitch left to bend.
+    expect(trace(jet, here({ rate: 60 }))!.doppler).toBe(1)
+  })
+
+  test('show whether they climb', () => {
+    expect(trace(jet, here({ ms: evening + 30000 }))!.climb).toBe(0)
+    expect(trace(jet, here({ ms: evening + 120000 }))!.climb).toBeCloseTo(10, 3)
+  })
+
+  test('are on the side where they are seen', () => {
+    expect(bearing(here(), 100, 0, -10).pan).toBeGreaterThan(0.5)
+    expect(bearing(here(), -100, 0, -10).pan).toBeLessThan(-0.5)
+    expect(bearing(here(), 0, 0, 100).behind).toBeGreaterThan(0.8)
+    // Straight overhead there are no sides.
+    expect(Math.abs(bearing(here(), 5, 200, 0).pan)).toBeLessThan(0.05)
+    // Turned to face east, what was ahead is now on the left.
+    expect(bearing(here({ rightX: 0, rightZ: 1, aheadX: 1, aheadZ: 0 }), 0, 0, -100).pan).toBeLessThan(-0.5)
+  })
+})
+
+describe('a memory of the way', () => {
+  let asked = 0
+  // A tow in a long bend at four metres a second, passing north on the way, seen for ten minutes.
+  const way = (ms: number): { x: number; y: number; z: number; heading: number; speed: number } | null => {
+    asked++
+    const a = (ms - evening) / 1000 / 700
+    return Math.abs(ms - evening) > 300000 ? null : { x: 2800 * Math.cos(a), y: 6, z: 2800 * Math.sin(a), heading: (a + Math.PI * 2) % (Math.PI * 2), speed: 4 }
+  }
+  const boat: Followable = { id: 'river-1', channel: 'river', title: 'Mary Lynn', detail: '', basis: 'observed', length: 300, pose: reusing(way) }
+
+  test('asks seldom and answers well', () => {
+    const t = Track.of(boat)
+    asked = 0
+    for (let ms = evening - 30000; ms < evening + 30000; ms += 50)
+      for (const back of [0, 900, 650]) {
+        const p = t.pose(ms - back)!
+        const [wanted] = [way(ms - back)!]
+        asked--
+        expect(Math.hypot(p.x - wanted.x, p.z - wanted.z)).toBeLessThan(0.05)
+        expect(Math.abs(Math.sin(p.heading - wanted.heading))).toBeLessThan(1e-3)
+      }
+    expect(asked).toBeLessThan(20)
+  })
+
+  test('hears a tow from her engines, at the far end of the barges', () => {
+    const north: Followable = { ...boat, pose: () => ({ x: 10, y: 6, z: 0, heading: 0, speed: 3 }) }
+    const p = engineRoom(north).pose(evening)!
+    expect(p.x).toBeCloseTo(10, 6)
+    expect(p.z).toBeGreaterThan(120)
+    expect(engineRoom({ ...north, length: 10 }).pose(evening)!.z).toBeCloseTo(0, 6)
+  })
+
+  test('leaves coming and going to the thing itself, and aircraft alone', () => {
+    const t = Track.of(boat)
+    expect(t.pose(evening + 299900)).not.toBe(null)
+    expect(t.pose(evening + 300100)).toBe(null)
+    expect(Track.of(t)).toBe(t)
+    const jet: Followable = { ...boat, channel: 'runway' }
+    expect(Track.of(jet)).toBe(jet)
+  })
+
+  test('is kept from one look at the city to the next', () => {
+    const w = { ctx: { city: new City() }, get: () => undefined, followables: () => [{ ...boat }] } as unknown as World
+    const ears = new Ears(w)
+    asked = 0
+    for (let i = 0; i < 40; i++) ears.travellers(evening + i * 450)[0]!.pose(evening + i * 450)
+    expect(asked).toBeLessThan(9)
+  })
+})
+
+describe('places with a sound of their own', () => {
+  test('the turbines are heard when they stand there and run', () => {
+    const at = (year: number, month: number) => din(colossus1(fromLocal(year, month, 24, 20)))
+    expect(at(2019, 12)).toEqual({ turbines: 0, fans: 0 })
+    expect(at(2024, 12).turbines).toBeGreaterThan(75)
+    expect(din(null)).toEqual({ turbines: 0, fans: 0 })
+    // Twice the machines, three decibels.
+    expect(din({ turbinesRunning: 20, demand: 400 }).turbines - din({ turbinesRunning: 10, demand: 200 }).turbines).toBeCloseTo(3.01, 2)
+  })
+
+  test('a street counts the year out and shouts the next one in', () => {
+    expect(rejoice(Infinity)).toBe(0)
+    expect(rejoice(-11)).toBe(0)
+    for (let s = -10; s < 0; s++) expect(rejoice(s + 0.2)).toBeGreaterThan(5 * rejoice(s + 0.7))
+    expect(rejoice(-0.8)).toBeGreaterThan(rejoice(-9.8))
+    expect(rejoice(1)).toBe(1)
+    for (let s = 6; s < 180; s += 5) expect(rejoice(s + 5)).toBeLessThan(rejoice(s))
+    expect(rejoice(200)).toBe(0)
+  })
+})
+
+describe('evenings unlike the others', () => {
+  test('every shell of a show can be heard, and no other evening has any', () => {
+    const midnight = fromLocal(2027, 1, 1)
+    const all = bursts(midnight, midnight + 330000)
+    expect(all.length).toBeGreaterThan(150)
+    expect(bursts(fromLocal(2026, 12, 24, 20), fromLocal(2026, 12, 24, 20, 8))).toEqual([])
+    for (const s of all) expect(s.ms - s.rise * 1000).toBeGreaterThanOrEqual(midnight)
+    // Asked for piece by piece, as the ear does, nothing is lost and nothing comes twice.
+    const pieces = Array.from({ length: 110 }, (_, i) => bursts(midnight + i * 3000 + 0.001, midnight + (i + 1) * 3000)).flat()
+    expect(pieces.map((s) => s.ms).sort()).toEqual(all.map((s) => s.ms).sort())
+  })
+
+  test('people gather where the city turns on the lights', () => {
+    const at = (month: number, day: number, hour: number, minute: number, event: 'none' | 'grizzlies' = 'none') => gatherings(fromLocal(month < 3 ? 2027 : 2026, month, day, hour, minute), event)
+    expect(at(12, 29, 20, 0)).toEqual([])
+    expect(at(12, 29, 20, 0, 'grizzlies').map((g) => g.indoors)).toEqual([true])
+    const out = at(12, 29, 21, 50, 'grizzlies')
+    expect(out.map((g) => g.indoors)).toEqual([false])
+    expect(out[0]!.level).toBeGreaterThan(60)
+    expect(at(12, 30, 0, 30, 'grizzlies')).toEqual([])
+    expect(at(1, 2, 19, 0)[0]!.at).toEqual([7530, -2649])
+  })
+
+  test('a crowd rises at once and sits down slowly', () => {
+    let most = 0
+    let loud = 0
+    const n = 6000
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [cheering(evening + i * 100, 0.3), cheering(evening + (i + 1) * 100, 0.3)]
+      expect(a).toBeGreaterThanOrEqual(0)
+      expect(a).toBeLessThanOrEqual(1)
+      expect(b - a).toBeLessThan(0.3)
+      expect(a - b).toBeLessThan(0.08)
+      most = Math.max(most, a)
+      if (a > 0.3) loud++
+    }
+    expect(most).toBeGreaterThan(0.6)
+    expect(loud / n).toBeGreaterThan(0.04)
+    expect(loud / n).toBeLessThan(0.4)
+  })
+})
+
+describe('what the city does by the clock', () => {
+  test('the church counts the hours and keeps still at night', () => {
+    const count = (hour: number): number => strokes(hour).filter((s) => s < 60).length
+    expect([8, 9, 13, 20, 21].map(count)).toEqual([8, 9, 1, 8, 9])
+    for (const hour of [22, 23, 0, 3, 7]) expect(strokes(hour)).toEqual([])
+    // At noon and at six the Angelus follows, eighteen strokes more, and is over long before the half hour strikes.
+    for (const [hour, hours] of [[12, 12], [18, 6]] as const) {
+      const all = strokes(hour)
+      expect(all.length).toBe(hours + 18 + 1)
+      expect(all.at(-2)).toBeLessThan(180)
+      expect(all.at(-1)).toBe(1800)
+    }
+  })
+
+  test('the sirens are tested on Wednesdays at half past three, unless the sky could make people believe them', () => {
+    const wednesday = fromLocal(2026, 12, 23, 15, 30, 12)
+    expect(sinceTest(wednesday, 'clear')).toBe(12)
+    expect(sinceTest(wednesday, 'storm')).toBeLessThan(0)
+    expect(sinceTest(wednesday - 60000, 'clear')).toBeLessThan(0)
+    expect(sinceTest(wednesday + 86400000, 'clear')).toBeLessThan(0)
+    expect(spin(0)).toBe(0)
+    expect(spin(10)).toBeGreaterThan(0.95)
+    expect(spin(110)).toBeLessThan(0.01)
+    let last = 0
+    for (let s = 0; s < 60; s += 0.5) {
+      expect(spin(s)).toBeGreaterThanOrEqual(last)
+      last = spin(s)
+    }
+  })
+
+  test('there is a siren within earshot everywhere in the city, and none in the river', () => {
+    for (let k = 0; k < 200; k++) {
+      const [e, n] = [700 + (k % 20) * 900, -9000 + Math.floor(k / 20) * 2100]
+      const near = sirensAround(e, n)
+      expect(near).toHaveLength(3)
+      expect(Math.min(...near.map((s) => Math.hypot(s.at[0] - e, s.at[1] - n)))).toBeLessThan(2900)
+      for (const s of near) expect(roughEdge(...s.at).distance).toBeGreaterThan(100)
+      // A step to the side must not hand a siren to another voice.
+      const ids = (list: typeof near): number[] => list.map((s) => s.id)
+      expect(ids(near)).toEqual([...ids(near)].sort((a, b) => a - b))
+    }
+  })
+
+  test('the ducks are on their roof from five to eleven', () => {
+    for (const hour of [11, 12, 14.5, 17]) expect(quacking(hour)).toBe(0)
+    for (const hour of [17.2, 20, 23.9, 0, 6, 10.5]) expect(quacking(hour)).toBeGreaterThan(0.05)
+    expect(quacking(17.2)).toBeGreaterThan(quacking(23))
+  })
+})
+
+describe('the switch', () => {
+  test('a browser without sound says so and stays off', async () => {
+    const world = { ctx: { city: new City(), loader: { base: '' } }, followables: () => [] } as unknown as World
+    const s = new Sound(world.ctx, world)
+    s.setVolume(1.7)
+    s.setBalance(-1)
+    expect([s.on, s.volume, s.balance]).toEqual([false, 1, 0])
+    await expect(s.start()).rejects.toThrow()
+    expect(s.on).toBe(false)
+    expect(s.level('river')).toBe(0)
+    s.stop()
   })
 })
 
@@ -301,16 +673,32 @@ describe('levels', () => {
     // It lets go again.
     for (let i = 65000; i < n; i += 97) expect(Math.abs(out[0]![i]! - loud[0]![i - l.latency]!)).toBeLessThan(0.002)
   })
+
+  test('the limiter does not nod off in quiet passages: a burst is caught wherever it falls', () => {
+    for (const at of [1278, 1279, 1280, 1281, 1285, 1291, 1292, 1300, 1407]) {
+      const n = 4096
+      const x = [0, 1].map((c) => Float32Array.from({ length: n }, (_, i) => 0.2 * Math.sin(i * (0.17 + c * 0.02)) + (i === at || i === at + 1 ? 1.9 : 0)))
+      const small = [new Float32Array(n), new Float32Array(n)]
+      const whole = [new Float32Array(n), new Float32Array(n)]
+      const l = new Limiter(48000)
+      for (let i = 0; i < n; i += 128) l.process(x.map((c) => c.subarray(i, i + 128)), small.map((c) => c.subarray(i, i + 128)))
+      // In one piece the burst is always in sight, so nothing is skipped.
+      new Limiter(48000).process(x, whole)
+      expect(peakOf(small)).toBeLessThanOrEqual(0.8701)
+      for (let i = 0; i < n; i++) expect(Math.abs(small[0]![i]! - whole[0]![i]!)).toBeLessThan(1e-6)
+    }
+  })
 })
 
 describe('the workshop', { timeout: 30000 }, () => {
   const finite = (c: Clip): boolean => c.channels.every((x) => x.every(Number.isFinite))
 
   test('makes loops that close without a seam and are equally loud', () => {
-    for (const name of ['wash', 'wind', 'mains', 'tyres', 'streetcar'] as const) {
+    for (const name of ['wash', 'rain', 'wind', 'mains', 'tyres', 'streetcar', 'turbines', 'fans', 'cheer', 'siren', 'katydids'] as const) {
       const c = cook('loop', { name }, 48000)
       expect(finite(c)).toBe(true)
       expect(Math.abs(loudness(c.channels, c.rate) - LOOP_LUFS)).toBeLessThan(0.6)
+      for (const x of c.channels) expect(Math.abs(x.reduce((a, b) => a + b, 0) / x.length)).toBeLessThan(1e-5)
       for (const x of c.channels) {
         let step = 0
         for (let i = 1; i < x.length; i++) step = Math.max(step, Math.abs(x[i]! - x[i - 1]!))
@@ -322,11 +710,11 @@ describe('the workshop', { timeout: 30000 }, () => {
   test('makes the same sound twice, and no sound that would upset a loudspeaker', () => {
     const a = cook('engine', { name: 'tow' }, 48000)
     expect(cook('engine', { name: 'tow' }, 48000).channels[0]).toEqual(a.channels[0])
-    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
+    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
       expect(finite(c)).toBe(true)
       let sum = 0
       for (const v of c.channels[0]!) sum += v
-      expect(Math.abs(sum / c.channels[0]!.length)).toBeLessThan(0.006)
+      expect(Math.abs(sum / c.channels[0]!.length)).toBeLessThan(0.001)
     }
     expect(Math.abs(momentary(cook('gong', { seed: 0 }, 48000).channels, 24000) - LOOP_LUFS)).toBeLessThan(0.5)
   })
@@ -351,6 +739,21 @@ describe('the workshop', { timeout: 30000 }, () => {
     const hz = (Math.atan2(Math.sin(d), Math.cos(d)) / (2 * Math.PI)) * (rate / step)
     return 1200 * Math.log2((near + hz) / near)
   }
+
+  test('gives every room the answer it was meant to have', () => {
+    for (const [name, answer] of [
+      ['studio', 1.5],
+      ['river', 0],
+      ['street', 3],
+      ['bridge', 4],
+    ] as const) {
+      const c = cook('room', { name, shorter: 1 }, 48000)
+      expect(finite(c)).toBe(true)
+      expect(answerOf(c.channels, 48000)).toBeCloseTo(answer, 1)
+      // On a telephone the tail is cut short and the clock is slower, which must not make the place louder or quieter.
+      for (const rate of [44100, 32000]) expect(answerOf(cook('room', { name, shorter: 0.6 }, rate).channels, rate)).toBeCloseTo(answer, 1)
+    }
+  })
 
   test('measures pitch correctly', () => {
     for (const cents of [-20, 0, 7]) {

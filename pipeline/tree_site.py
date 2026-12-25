@@ -1,13 +1,15 @@
 """What surrounds a tree: buildings, carriageways, water and land use. Decides where it may stand and what it is likely to be.
 
 Vector data from OpenStreetMap and Overture lies 0.65 m west and 0.55 m north of the lidar and the aerial pictures
-(measured on downtown buildings), so everything is moved by that much first.
+(measured on downtown buildings), so everything is moved by that much first. Buildings come from the city builder, which
+knows what was torn down and has fitted each outline on its own.
 """
 from __future__ import annotations
 
 import numpy as np
 import shapely
 
+from building_sources import buildings, replaced
 from common import LOCAL_CRS, RAW
 
 SHIFT = (0.65, -0.55)
@@ -37,6 +39,22 @@ def _local(wkb):
     return shapely.transform(g, lambda p: np.stack(t.transform(p[:, 0], p[:, 1]), 1) + SHIFT)
 
 
+def water_share(box, cell):
+    """Share of every cell of a rectangle that is mapped water, rows from the north."""
+    from rasterio.features import rasterize
+    from rasterio.transform import from_origin
+
+    w, s, e, n = _box(box)
+    g = _db().execute(
+        f"select ST_AsWKB(geometry) g from '{RAW}/overture/water.parquet' where bbox.xmax > {w} and bbox.xmin < {e} and bbox.ymax > {s} and bbox.ymin < {n} "
+        "and ST_GeometryType(geometry) in ('POLYGON','MULTIPOLYGON') and class not in ('swimming_pool', 'shoal')"
+    ).fetchnumpy()["g"]
+    k = 3
+    H, W = round((box[3] - box[1]) / cell), round((box[2] - box[0]) / cell)
+    a = rasterize([(p, 1) for p in _local(g)], out_shape=(H * k, W * k), transform=from_origin(box[0], box[3], cell / k, cell / k), dtype="uint8")
+    return a.reshape(H, k, W, k).mean((1, 3), dtype=np.float32)
+
+
 def _box(box):
     """The local rectangle in longitude and latitude, a little enlarged."""
     import pyproj
@@ -44,6 +62,13 @@ def _box(box):
     t = pyproj.Transformer.from_crs(LOCAL_CRS, "EPSG:4326", always_xy=True)
     x, y = t.transform([box[0], box[2], box[0], box[2]], [box[1], box[1], box[3], box[3]])
     return min(x) - 0.001, min(y) - 0.001, max(x) + 0.001, max(y) + 0.001
+
+
+def _walls(box, mapped):
+    """Outlines of the buildings as the city draws them; under a hand-made model the mapped ones."""
+    drawn = np.array(buildings((box[0] - 120, box[1] - 120, box[2] + 120, box[3] + 120))[1], dtype=object)
+    by_hand = shapely.STRtree(replaced()).query(shapely.centroid(mapped), predicate="within")[0]
+    return np.concatenate([drawn, mapped[np.unique(by_hand)]])
 
 
 class Site:
@@ -55,22 +80,30 @@ class Site:
         inside = f"bbox.xmax > {w} and bbox.xmin < {e} and bbox.ymax > {s} and bbox.ymin < {n}"
         inside2 = f"xmax > {w} and xmin < {e} and ymax > {s} and ymin < {n}"
         q = lambda sql: c.execute(sql).fetchnumpy()
-        self.buildings = _local(q(f"select ST_AsWKB(geometry) g from '{RAW}/overture/building.parquet' where {inside}")["g"])
+        self.buildings = _walls(box, _local(q(f"select ST_AsWKB(geometry) g from '{RAW}/overture/building.parquet' where {inside}")["g"]))
+        deck = "coalesce(tags['bridge'], 'no') <> 'no'"
         r = q(
             f"select tags['highway'] h, try_cast(tags['lanes'] as double) l, try_cast(regexp_extract(tags['width'], '[0-9.]+') as double) w, tags['oneway'] o, "
-            f"coalesce(tags['bridge'], tags['tunnel'], '') b, ST_AsWKB(geometry) g from '{RAW}/osm/osm_roads.parquet' "
+            f"{deck} b, tags['tunnel'] is not null t, ST_AsWKB(geometry) g from '{RAW}/osm/osm_roads.parquet' "
             f"where {inside2} and ST_GeometryType(geometry) = 'LINESTRING' and tags['highway'] is not null"
         )
         kinds = np.array([str(k) for k in r["h"]])
-        keep = np.isin(kinds, list(HALF)) & (np.array([str(b) for b in r["b"]]) == "")
-        self.road_kind = kinds[keep]
-        lanes, width = np.ma.filled(r["l"].astype(float), np.nan)[keep], np.ma.filled(r["w"].astype(float), np.nan)[keep]
-        half = np.array([HALF[k] for k in self.road_kind])
-        single = np.isin(self.road_kind, ("motorway", "trunk", "primary", "secondary")) & (np.array([str(o) for o in r["o"]])[keep] == "yes")
+        lanes, width = np.ma.filled(r["l"].astype(float), np.nan), np.ma.filled(r["w"].astype(float), np.nan)
+        half = np.array([HALF.get(k, 0) for k in kinds], float)
+        single = np.isin(kinds, ("motorway", "trunk", "primary", "secondary")) & (np.array([str(o) for o in r["o"]]) == "yes")
         half = np.where(single, half * 0.72, half)
         half = np.where(np.isfinite(lanes) & (half > 2), np.clip(lanes * 1.75 + 0.4, 2.2, 14), half)
-        self.road_half = np.where(np.isfinite(width) & (width > 1) & (width < 30), width / 2, half)
-        self.roads = _local(r["g"][keep])
+        half = np.where(np.isfinite(width) & (width > 1) & (width < 30), width / 2, half)
+        t = q(f"select {deck} b, tags['tunnel'] is not null t, ST_AsWKB(geometry) g from '{RAW}/osm/osm_rail.parquet' where {inside2} and ST_GeometryType(geometry) = 'LINESTRING' and tags['railway'] in ('rail', 'tram', 'light_rail', 'monorail')")
+        kinds = np.r_[kinds, np.full(len(t["g"]), "rail")]
+        half = np.r_[half, np.full(len(t["g"]), 2.4)]
+        lines = _local(np.concatenate([r["g"], t["g"]]))
+        bridge, tunnel = np.r_[r["b"], t["b"]].astype(bool), np.r_[r["t"], t["t"]].astype(bool)
+        level = (half > 0) & ~bridge & ~tunnel
+        self.road_kind, self.road_half, self.roads = kinds[level], half[level], lines[level]
+        # Bridges with their parapets: a tree beneath would grow through the deck.
+        bridge &= half > 0
+        self.deck_half, self.decks = half[bridge] + 0.8, lines[bridge]
         water = q(f"select class k, ST_AsWKB(geometry) g from '{RAW}/overture/water.parquet' where {inside} and ST_GeometryType(geometry) in ('POLYGON','MULTIPOLYGON') and class <> 'swimming_pool'")
         self.water = shapely.make_valid(_local(water["g"])) if len(water["g"]) else np.array([])
         use = q(f"select class k, subtype s, ST_AsWKB(geometry) g from '{RAW}/overture/land_use.parquet' where {inside} and ST_GeometryType(geometry) in ('POLYGON','MULTIPOLYGON')")
@@ -79,6 +112,7 @@ class Site:
         self.land_kind, self.land = np.array([str(k) for k in land["k"]]), _local(land["g"])
         self.t_buildings, self.t_roads = shapely.STRtree(self.buildings), shapely.STRtree(self.roads)
         self.t_water, self.t_use, self.t_land = shapely.STRtree(self.water), shapely.STRtree(self.use), shapely.STRtree(self.land)
+        self.t_decks = shapely.STRtree(self.decks)
 
     def clear(self, e, n):
         """Moves trunks out of walls and off the road by the shortest way."""
@@ -123,6 +157,9 @@ class Site:
         bad = np.zeros(len(p), bool)
         bad[self.t_buildings.query(p, predicate="dwithin", distance=0.45)[0]] = True
         bad[self.on_road(e, n, 0.1)[0]] = True
+        if len(self.decks):
+            i, j = self.t_decks.query(p, predicate="dwithin", distance=16.0)
+            bad[i[shapely.distance(p[i], self.decks[j]) < self.deck_half[j]]] = True
         return bad
 
     def street(self, e, n):

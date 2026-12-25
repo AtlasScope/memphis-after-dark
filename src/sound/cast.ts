@@ -3,10 +3,11 @@ import type { Followable } from '../world/World'
 import { kindOf, type Ears, type Kind } from './ears'
 import type { Here } from './listener'
 import { fall } from './loudness'
-import { Helicopter, Jet } from './voices/aircraft'
+import { Track } from './track'
+import { Helicopter, Jet, Propeller } from './voices/aircraft'
 import type { Booth } from './voices/booth'
 import type { Mover } from './voices/mover'
-import { Boat } from './voices/tow'
+import { Boat, astern } from './voices/tow'
 import { Train } from './voices/train'
 import { Trolley } from './voices/trolley'
 import { Wheels } from './voices/wheels'
@@ -20,11 +21,14 @@ interface Part {
 }
 
 const PARTS: Record<Kind, Part> = {
-  tow: { loud: 74, most: [2, 1], make: (f, b) => new Boat(f, b, false) },
-  riverboat: { loud: 68, most: [1, 1], make: (f, b) => new Boat(f, b, true) },
+  tow: { loud: 74, most: [2, 1], make: (f, b) => new Boat(f, b, 'tow') },
+  riverboat: { loud: 68, most: [1, 1], make: (f, b) => new Boat(f, b, 'wheel') },
+  launch: { loud: 66, most: [1, 1], make: (f, b) => new Boat(f, b, 'launch') },
+  dredge: { loud: 76, most: [1, 1], make: (f, b) => new Boat(f, b, 'dredge') },
   train: { loud: 84, most: [2, 1], make: (f, b) => new Train(f, b) },
   trolley: { loud: 64, most: [1, 1], make: (f, b) => new Trolley(f, b) },
-  aircraft: { loud: 100, most: [3, 2], make: (f, b) => new Jet(f, b) },
+  jet: { loud: 100, most: [3, 2], make: (f, b) => new Jet(f, b) },
+  propeller: { loud: 87, most: [2, 1], make: (f, b) => new Propeller(f, b) },
   helicopter: { loud: 88, most: [1, 1], make: (f, b) => new Helicopter(f, b) },
   truck: { loud: 68, most: [2, 1], make: (f, b) => new Wheels(f, b, true) },
   car: { loud: 59, most: [3, 2], make: (f, b) => new Wheels(f, b, false) },
@@ -94,8 +98,9 @@ export class Cast {
         if (!kind) continue
         const p = f.pose(h.ms)
         if (!p) continue
-        // A long train is as near as its nearest car, which is somewhere behind its engine.
-        const d = Math.hypot(p.x - h.x, p.y - h.y, p.z - h.z) - (kind === 'train' ? f.length * 0.5 : 0)
+        // A tow is as near as its engines at the stern, a long train as its nearest car, which is somewhere behind the engine.
+        const back = kind === 'tow' ? astern(f.length) : 0
+        const d = Math.hypot(p.x - Math.sin(p.heading) * back - h.x, p.y - h.y, p.z + Math.cos(p.heading) * back - h.z) - (kind === 'train' ? f.length * 0.5 : 0)
         const level = fall(PARTS[kind].loud, d) - Math.max(0, d) / 900 + (this.playing.has(f.id) ? LOYAL : 0)
         if (level > FAINT) found.push({ f, kind, level })
       }
@@ -110,7 +115,7 @@ export class Cast {
       chosen.add(f.id)
       const p = this.playing.get(f.id)
       if (p) p.wanted = true
-      else this.playing.set(f.id, { voice: PARTS[kind].make(f, this.booth), share: 0, wanted: true })
+      else this.playing.set(f.id, { voice: PARTS[kind].make(Track.of(f), this.booth), share: 0, wanted: true })
     }
     for (const [id, p] of this.playing) if (!chosen.has(id)) p.wanted = false
   }

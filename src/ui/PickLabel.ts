@@ -1,17 +1,20 @@
 /** A small plate that names what was tapped, tied to it by a hairline and moving with it. */
 import { Vector3, type Ray } from 'three'
+import { inDossier } from '../city/places'
 import { clamp } from '../core/math'
 import type { Followable, Pick } from '../world/World'
 import { fill, h } from './dom'
 import { sign } from './Desk'
+import { curly, house } from './format'
 import type { Host } from './host'
 
 export class PickLabel {
-  readonly root = h('div', { class: 'pick', hidden: true })
+  readonly root = h('section', { class: 'pick', 'aria-label': 'Selected', hidden: true })
   onFollow: (f: Followable) => void = () => {}
   onStand: (east: number, north: number, facing?: readonly [east: number, north: number]) => void = () => {}
   onNamed: (text: string) => void = () => {}
-  private plate = h('div', { class: 'pick-plate', role: 'group', 'aria-label': 'Selected' })
+  onRead: () => void = () => {}
+  private plate = h('div', { class: 'pick-plate' })
   private line = h('i', { class: 'pick-line' })
   private dot = h('i', { class: 'pick-dot' })
   private at = new Vector3()
@@ -59,16 +62,19 @@ export class PickLabel {
     const facing = [p.at.x, -p.at.z] as const
     this.put(
       color,
-      h('h2', {}, p.title, p.basis ? sign(p.basis) : null),
-      p.detail ? h('p', {}, p.detail) : null,
+      h('h2', {}, curly(p.title), p.basis ? sign(p.basis) : null),
+      p.detail ? h('p', {}, house(p.detail)) : null,
+      // Some models say in a sentence how much of them is measured. That is worth more than a sign.
+      p.basis?.includes(' ') ? h('p', { class: 'pick-why' }, `${p.basis}.`) : null,
       h(
         'div',
         { class: 'pick-keys' },
         follow ? h('button', { class: 'link', onclick: () => this.go(() => this.onFollow(follow)) }, 'Follow') : null,
         spot ? h('button', { class: 'link', onclick: () => this.go(() => this.onStand(...spot, facing)) }, 'Stand in front of it') : null,
+        inDossier(...facing) ? h('button', { class: 'link', onclick: () => this.go(() => this.onRead()) }, 'Read on') : null,
       ),
     )
-    this.onNamed([p.title, p.detail].filter(Boolean).join('. '))
+    this.onNamed(house([p.title, p.detail].filter(Boolean).join('. ')))
   }
 
   private ground(ray: Ray, spot: { east: number; north: number }): void {

@@ -32,6 +32,8 @@ export interface Context {
   pool: WorkerPool
   quality: Quality
   city: City
+  /** The world itself, for a system that reads another one. Set by the world. */
+  world?: World
 }
 
 /** Something that moves and can be ridden along with. */
@@ -46,6 +48,11 @@ export interface Followable {
   length: number
   /** World position, heading in radians clockwise from north and speed in m/s, or null when it is not there. */
   pose(ms: number): { x: number; y: number; z: number; heading: number; speed: number } | null
+  /**
+   * Only for things in the sky, too far away to ride with: where they stand seen from a point in the city, radians clockwise
+   * from north and above the horizon. The camera then keeps its place and turns with them.
+   */
+  gaze?(ms: number, from: Readonly<{ east: number; north: number; up: number }>): { yaw: number; pitch: number } | null
 }
 
 /** What lies under the pointer. */
@@ -78,7 +85,9 @@ export class World {
   /** Milliseconds each system spent in its last update. */
   readonly cost: Record<string, number> = {}
 
-  constructor(readonly ctx: Context) {}
+  constructor(readonly ctx: Context) {
+    ctx.world = this
+  }
 
   add<T extends System>(system: T): T {
     this.systems.push(system)
@@ -107,17 +116,31 @@ export class World {
     for (const s of failed) this.systems.splice(this.systems.indexOf(s), 1)
   }
 
+  private failures = new Map<System, number>()
+
+  /** A system that throws is reported and skipped for this frame, and for good after a while. The others carry on. */
+  private guarded(s: System, work: () => void): void {
+    const failed = this.failures.get(s) ?? 0
+    if (failed > 30) return
+    try {
+      work()
+    } catch (e) {
+      if (!failed) console.error(`${s.name} failed`, e)
+      this.failures.set(s, failed + 1)
+    }
+  }
+
   update(frame: Frame): void {
     for (const s of this.systems) {
       if (!s.update) continue
       const t = performance.now()
-      s.update(frame)
+      this.guarded(s, () => s.update!(frame))
       this.cost[s.name] = performance.now() - t
     }
   }
 
   beforePass(camera: PerspectiveCamera, pass: 'main' | 'reflection', pixel: number): void {
-    for (const s of this.systems) s.beforePass?.(camera, pass, pixel)
+    for (const s of this.systems) if (s.beforePass) this.guarded(s, () => s.beforePass!(camera, pass, pixel))
   }
 
   pick(ray: Ray, pixel: number): Pick | null {

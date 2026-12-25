@@ -5,8 +5,10 @@ uniform vec2 uPlane;     // size of a plane
 in vec2 vUv;
 out vec4 outColor;
 void main() {
+  vec4 c;
   for (int i = 0; i < 4; i++) {
     float v = textureLod(tFrom, uPlanes[i].xy + vUv * uPlane, 0.0).r;
-    outColor[i] = uPlanes[i].z > 0.5 ? v * v : v;
+    c[i] = uPlanes[i].z > 0.5 ? v * v : v;
   }
+  outColor = c;
 }

@@ -2,7 +2,7 @@
  * The tape: one evening from noon to noon. A strip of sky along the top, six tracks of activity under it, and an
  * amber playhead that can be dragged, thrown, stepped and wound.
  */
-import { clamp } from '../core/math'
+import { clamp, lerp, smoothstep } from '../core/math'
 import { CHANNELS, type ChannelId } from '../city/types'
 import type { Mark } from '../app/moments'
 import { fill, h, setAttr, setText } from './dom'
@@ -12,6 +12,8 @@ import { COUNT, Samples } from './samples'
 import { edgePush, fineness, Flick, hourLabel, hourMarks, momentAt, shareOf, skyStops, tapeDay, type TapeDay } from './tapeModel'
 
 const MINUTE = 60000
+/** Weight of a track at its busiest, in lanes. */
+const SWELL = 1.45
 
 export class Tape {
   readonly root: HTMLElement
@@ -107,7 +109,8 @@ export class Tape {
       this.root.style.setProperty('--x', `${x.toFixed(2)}px`)
     }
     if (!visible) return
-    if (this.samples.work(this.held ? 1 : 3)) this.stale = true
+    // A small share of the frame, however long that is: a slow device must not wait minutes for its tracks.
+    if (this.samples.work(clamp(dt * 100, this.held ? 1 : 3, 60))) this.stale = true
     if (this.stale) this.draw()
     if (this.held || this.hover !== null) this.label()
   }
@@ -225,7 +228,11 @@ export class Tape {
     this.speak()
   }
 
-  /** Keeps the spoken value right without reading out a running clock. */
+  /** The value for a screen reader. While the tape has the focus only the hand changes it: nobody wants a running clock read out. */
+  attend(): void {
+    if (document.activeElement !== this.root) this.speak()
+  }
+
   speak(): void {
     const ms = this.clock.ms
     setAttr(this.root, 'aria-valuenow', String(Math.round((ms - this.day.from) / MINUTE)))
@@ -233,7 +240,11 @@ export class Tape {
   }
 
   private point(x: number | null, y = -1): void {
-    this.track = x === null || y < 0 || y > this.height ? null : (CHANNELS[Math.floor((y / this.height) * CHANNELS.length)] ?? null)
+    const track = x === null || y < 0 || y > this.height ? null : (CHANNELS[Math.floor((y / this.height) * CHANNELS.length)] ?? null)
+    if (track !== this.track) {
+      this.track = track
+      this.stale = true
+    }
     if (x === this.hover) return
     this.hover = x
     this.root.classList.toggle('pointed', x !== null)
@@ -286,7 +297,9 @@ export class Tape {
     const w = this.width
     const hgt = this.height
     if (!w || !hgt) return
-    const dayKey = `${this.day.from}|${w}|${this.host.session.scenario.id}`
+    const { weather, windFrom, windSpeed } = city.levers
+    // The marks depend on the systems that have arrived and, for the freighters, on the wind.
+    const dayKey = [this.day.from, w, this.host.session.scenario.id, city.channels.size, weather, windFrom, windSpeed].join('|')
     if (dayKey !== this.drawnFor) {
       this.drawnFor = dayKey
       this.dress()
@@ -305,33 +318,29 @@ export class Tape {
     if (!a || !b) return
     a.clearRect(0, 0, pw, ph)
     b.clearRect(0, 0, pw, ph)
-    const row = ph / CHANNELS.length
-    // Whole device pixels keep the bars sharp at any density.
-    const pitch = Math.max(2, Math.round(2.5 * dpr))
-    const bar = Math.max(1, Math.round(1.5 * dpr))
+    // Each track is a line whose weight says how busy the hour is. The busiest lean into their neighbours' lanes.
+    const lane = ph / CHANNELS.length
+    const thin = Math.max(1, lane * 0.13)
+    // Where the lanes are narrow there is no room to lean.
+    const swell = lerp(0.95, SWELL, smoothstep(3.5, 7.5, lane / dpr))
     CHANNELS.forEach((id, i) => {
       const line = all[id]
-      const color = city.channels.get(id)?.color ?? '#c4bdae'
       const quiet = city.solo ? city.solo !== id : city.muted.has(id)
-      const mid = Math.round(row * (i + 0.5))
-      const tall = row / 2 - Math.max(0.5, dpr * 0.5)
-      a.fillStyle = color
-      b.fillStyle = color
-      a.globalAlpha = quiet ? 0.12 : 0.42
-      b.globalAlpha = quiet ? 0.2 : 1
+      const mid = lane * (i + 0.5)
+      a.fillStyle = b.fillStyle = city.channels.get(id)?.color ?? '#c4bdae'
+      a.globalAlpha = quiet ? 0.12 : this.track === id ? 0.8 : 0.42
+      b.globalAlpha = quiet ? 0.2 : 0.95
       if (!line) {
         a.globalAlpha = 0.16
-        a.fillRect(0, mid, pw, Math.max(1, Math.round(dpr / 2)))
+        a.fillRect(0, mid - thin / 2, pw, thin)
         return
       }
-      for (let x = 0; x < pw; x += pitch) {
-        const s = ((x + bar / 2) / pw) * (COUNT - 1)
-        const j = Math.min(COUNT - 2, Math.floor(s))
-        const v = clamp(line[j]! + (line[j + 1]! - line[j]!) * (s - j))
-        const half = Math.max(Math.round(dpr / 2), Math.round(v * tall))
-        a.fillRect(x, mid - half, bar, half * 2)
-        b.fillRect(x, mid - half, bar, half * 2)
-      }
+      const edge = (k: number, side: number): [number, number] => [(k / (COUNT - 1)) * pw, mid + (side * (thin + clamp(line[k]!) ** 1.8 * lane * swell)) / 2]
+      const ribbon = new Path2D()
+      for (let k = 0; k < COUNT; k++) ribbon.lineTo(...edge(k, -1))
+      for (let k = COUNT - 1; k >= 0; k--) ribbon.lineTo(...edge(k, 1))
+      // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- a canvas, not an array
+      for (const g of [a, b]) g.fill(ribbon)
     })
   }
 

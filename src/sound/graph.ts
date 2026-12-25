@@ -12,6 +12,7 @@
 import { CHANNELS, type ChannelId } from '../city/types'
 // oxlint-disable-next-line import/default -- Vite compiles the worklet and hands back its address
 import limiterUrl from './limiter.worklet.ts?worker&url'
+import { OPEN } from './loudness'
 
 export interface Strip {
   dry: GainNode
@@ -49,11 +50,44 @@ export class Dial {
   }
 }
 
+export type AirName = 'river' | 'street' | 'bridge'
+
+/** An echo costs more than anything else here, so a kind of air that nobody can hear is unplugged. */
+class Air {
+  private readonly level: GainNode
+  private readonly dial: Dial
+  private plugged = false
+  private heard = 0
+
+  constructor(
+    ctx: BaseAudioContext,
+    from: AudioNode,
+    private readonly room: AudioNode,
+  ) {
+    this.level = ctx.createGain()
+    this.level.gain.value = 0
+    this.dial = new Dial(this.level.gain, 0.5)
+    from.connect(this.level)
+  }
+
+  set(value: number, now: number): void {
+    if (value > 0.004) {
+      this.heard = now
+      if (!this.plugged) this.level.connect(this.room)
+      this.plugged = true
+    } else if (this.plugged && now - this.heard > 4) {
+      this.level.disconnect()
+      this.plugged = false
+    }
+    this.dial.to(value, now)
+  }
+}
+
 export class Graph {
   readonly field: Record<FieldId, Strip>
   readonly band: Record<ChannelId, Strip>
-  /** Input gains of the three kinds of outdoor air. */
-  readonly air: { river: GainNode; street: GainNode; bridge: GainNode }
+  /** How much of each kind of outdoor air is around. */
+  readonly air: Record<AirName, Air>
   readonly fieldLevel: GainNode
   readonly bandLevel: GainNode
   readonly duck: GainNode
@@ -64,10 +98,14 @@ export class Graph {
   /** What guards the way out, once the circuit is closed. */
   guard: 'limiter' | 'compressor' | null = null
   private readonly meters: Record<ChannelId, AnalyserNode>
-  private readonly rooms: Record<'river' | 'street' | 'bridge' | 'studio', ConvolverNode>
+  private readonly rooms: Record<AirName | 'studio', ConvolverNode>
   private readonly samples = new Float32Array(512)
 
-  constructor(readonly ctx: BaseAudioContext) {
+  constructor(
+    readonly ctx: BaseAudioContext,
+    /** On a telephone every room gets one echo for both ears: rooms cost more than all the voices together. */
+    private readonly light = false,
+  ) {
     const gain = (v = 1): GainNode => {
       const g = ctx.createGain()
       g.gain.value = v
@@ -80,7 +118,7 @@ export class Graph {
     this.volume = gain(0)
     this.tape = ctx.createBiquadFilter()
     this.tape.type = 'lowpass'
-    this.tape.frequency.value = 18000
+    this.tape.frequency.value = OPEN
     this.tape.Q.value = 0.3
 
     const fieldSum = gain()
@@ -91,13 +129,26 @@ export class Graph {
     const room = (out: AudioNode): ConvolverNode => {
       const c = ctx.createConvolver()
       c.normalize = false
-      c.connect(out)
+      if (!light) {
+        c.connect(out)
+        return c
+      }
+      c.channelCount = 1
+      c.channelCountMode = 'explicit'
+      // A few milliseconds between left and right give one echo the width of two.
+      const late = ctx.createDelay(0.05)
+      late.delayTime.value = 0.017
+      const [left, right] = [ctx.createStereoPanner(), ctx.createStereoPanner()]
+      left.pan.value = -0.7
+      right.pan.value = 0.7
+      c.connect(left).connect(out)
+      c.connect(late).connect(right).connect(out)
       return c
     }
     this.rooms = { river: room(fieldSum), street: room(fieldSum), bridge: room(fieldSum), studio: room(bandSum) }
-    this.air = { river: gain(0), street: gain(0), bridge: gain(0) }
     const outdoors = gain()
-    for (const k of ['river', 'street', 'bridge'] as const) outdoors.connect(this.air[k]).connect(this.rooms[k])
+    const air = (k: AirName): Air => new Air(ctx, outdoors, this.rooms[k])
+    this.air = { river: air('river'), street: air('street'), bridge: air('bridge') }
 
     this.meters = {} as Record<ChannelId, AnalyserNode>
     for (const id of CHANNELS) {
@@ -151,8 +202,13 @@ export class Graph {
     }
   }
 
-  setRoom(name: 'river' | 'street' | 'bridge' | 'studio', response: AudioBuffer): void {
-    this.rooms[name].buffer = response
+  setRoom(name: AirName | 'studio', response: AudioBuffer): void {
+    let b = response
+    if (this.light) {
+      b = this.ctx.createBuffer(1, response.length, response.sampleRate)
+      b.copyToChannel(response.getChannelData(0), 0)
+    }
+    this.rooms[name].buffer = b
   }
 
   /** Peak level of a channel over the last hundredth of a second. */

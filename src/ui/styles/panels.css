@@ -434,7 +434,7 @@
   margin-top: 0.8rem;
 }
 
-.find h4 {
+.find h3 {
   font-size: 0.98rem;
   font-weight: 620;
 }
@@ -444,6 +444,169 @@
 }
 
 .find.open p {
+  color: var(--paper-2);
+}
+
+/* The file on Colossus. */
+.dossier-head {
+  display: flex;
+  align-items: center;
+  margin: -0.35rem -0.6rem 0 0;
+}
+
+.dossier-head .time-date {
+  flex: 1;
+}
+
+.dossier .chart {
+  height: 5.6rem;
+}
+
+.dossier-event {
+  /* Room for the longest event, so that nothing below jumps while the strip is dragged. */
+  min-height: 4.3em;
+  font-size: 0.92rem;
+}
+
+.dossier-event b {
+  font-weight: 620;
+}
+
+.dossier-event a,
+.dossier .last {
+  white-space: nowrap;
+}
+
+.dossier-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.4rem;
+}
+
+.dossier section {
+  margin-top: 1.7rem;
+}
+
+.dossier section > h3 {
+  margin-bottom: 0.5rem;
+}
+
+.dossier > .quiet {
+  margin: 1.2rem 0 0.9rem;
+  font-size: 0.86rem;
+}
+
+.dispute {
+  padding: 0.75rem 0 0.85rem;
+  border-top: 1px solid var(--hair);
+}
+
+.dispute h4 {
+  margin-bottom: 0.3rem;
+  font-size: 0.98rem;
+  font-weight: 620;
+}
+
+.dispute dl > div {
+  margin-bottom: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.dispute dt,
+.dispute dd {
+  display: inline;
+}
+
+.dispute dt {
+  margin-right: 0.35em;
+  font-weight: 620;
+}
+
+.dispute dt::after {
+  content: ':';
+}
+
+.dispute > p {
+  font-size: 0.9rem;
+  color: var(--paper-2);
+}
+
+.fold {
+  border-top: 1px solid var(--hair);
+}
+
+.fold summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.6rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.98rem;
+  font-weight: 580;
+}
+
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold summary .quiet {
+  font-size: 0.84rem;
+  font-weight: 420;
+}
+
+.fold summary::after {
+  content: '';
+  width: 0.42rem;
+  height: 0.42rem;
+  margin: -0.2rem 0.35rem 0 auto;
+  border: solid var(--brass);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.fold[open] summary::after {
+  margin-top: 0.2rem;
+  transform: rotate(225deg);
+}
+
+.fold summary:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.24em;
+}
+
+.facts {
+  padding: 0.1rem 0 0.9rem;
+}
+
+.facts li {
+  padding: 0.55rem 0 0.6rem;
+}
+
+.facts li + li {
+  border-top: 1px solid var(--hair);
+}
+
+.facts .sources {
+  margin-top: 0.25rem;
+}
+
+.dossier-labels {
+  padding-bottom: 0.9rem;
+  font-size: 0.88rem;
+}
+
+.dossier-labels > div {
+  padding: 0.35rem 0;
+}
+
+.dossier-labels dt {
+  font-weight: 580;
+}
+
+.dossier-labels dd {
   color: var(--paper-2);
 }
 
@@ -521,6 +684,24 @@
 .time-set input[type='time'] {
   flex: 1;
   margin-left: 0.3rem;
+}
+
+/* The narrowest phones: the hour on a line of its own, so that the year stays readable, and the speeds in two rows. */
+@media (max-width: 374px) {
+  .time-set {
+    flex-wrap: wrap;
+  }
+  .time-set input[type='date'] {
+    flex: 1 1 60%;
+  }
+  .time-set input[type='time'] {
+    flex: 0 1 8rem;
+    margin-left: 0.55rem;
+  }
+  .time .radios {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
 }
 
 .time-level {
@@ -612,6 +793,9 @@
 }
 
 @media (pointer: coarse) {
+  .fold summary {
+    min-height: max(2.75rem, 44px);
+  }
   .ui input {
     height: max(2.75rem, 44px);
     /* Smaller than 16 px makes phones zoom the page when the field is touched. */

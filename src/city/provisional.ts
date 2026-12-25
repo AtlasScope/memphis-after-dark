@@ -98,6 +98,7 @@ function grain(id: ChannelId, ms: number): number {
 
 const reading = (label: string, value: string, note = NOTE): Reading => ({ label, value, basis: 'simulated', note })
 const count = (n: number, step = 1) => (Math.round(n / step) * step).toLocaleString('en-US')
+const trains = (n: number) => (Math.round(n) === 1 ? '1 train' : `${count(n)} trains`)
 
 function level(city: City, id: ChannelId, ms: number): number {
   const l = city.levers
@@ -155,7 +156,7 @@ function build(city: City, id: ChannelId): Channel {
         color: '#D9A066',
         unit: 'trains on the old bridges an hour',
         activity: at,
-        readings: (ms) => [reading('On the Harahan and Frisco', `${count(at(ms) * 3)} trains`), reading('Expected today', '44 trains')],
+        readings: (ms) => [reading('On the Harahan and Frisco', trains(at(ms) * 3)), reading('Expected today', '44 trains')],
       }
     case 'road':
       return {

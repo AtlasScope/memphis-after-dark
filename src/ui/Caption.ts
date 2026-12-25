@@ -4,7 +4,7 @@ import type { Place } from '../city/places'
 import type { Followable } from '../world/World'
 import { fill, h, setText } from './dom'
 import { sign } from './Desk'
-import { mph } from './format'
+import { curly, figure, house, mph } from './format'
 import type { Host } from './host'
 import { icon } from './icons'
 
@@ -14,10 +14,11 @@ export class Caption {
   readonly root = h('section', { class: 'caption', 'aria-label': 'Caption', hidden: true })
   onStand: (p: Place) => void = () => {}
   onList: () => void = () => {}
+  onRead: () => void = () => {}
   private showing: Card | null = null
   private until = Infinity
   private since = -Infinity
-  private speed = h('span', { class: 'speed' })
+  private pace = h('span')
   /** Text to return to once a passing note is over. */
   private under: (() => void) | null = null
 
@@ -63,7 +64,14 @@ export class Caption {
 
   place(p: Place): void {
     this.under = null
-    this.put('place', 26, h('h2', {}, p.name), h('p', {}, p.line), p.stand ? h('button', { class: 'link', onclick: () => this.onStand(p) }, 'Stand here') : null)
+    this.put(
+      'place',
+      26,
+      h('h2', {}, p.name),
+      h('p', {}, p.line),
+      p.stand ? h('button', { class: 'link', onclick: () => this.onStand(p) }, 'Stand here') : null,
+      p.dossier ? h('button', { class: 'link', onclick: () => this.onRead() }, 'How it grew, and what is known') : null,
+    )
   }
 
   ride(f: Followable): void {
@@ -71,9 +79,9 @@ export class Caption {
     this.put(
       'ride',
       Infinity,
-      h('h2', {}, f.title, sign(f.basis)),
-      h('p', {}, f.detail),
-      h('p', { class: 'caption-foot' }, this.speed, h('button', { class: 'link', onclick: () => this.host.session.rig.follow(null) }, 'Stop following')),
+      h('h2', {}, curly(f.title), sign(f.basis)),
+      h('p', {}, house(f.detail)),
+      h('p', { class: 'caption-foot' }, this.pace, h('button', { class: 'link', onclick: () => this.host.session.rig.follow(null) }, 'Stop following')),
     )
     this.root.style.setProperty('--c', this.host.session.city.channels.get(f.channel)?.color ?? '#c4bdae')
   }
@@ -129,7 +137,8 @@ export class Caption {
     const f = this.host.session.rig.following
     if (this.showing === 'ride' && f) {
       const p = f.pose(this.host.session.clock.ms)
-      setText(this.speed, p ? `${Math.round(mph(Math.abs(p.speed)))} miles an hour` : 'Out of sight for now')
+      const v = p ? Math.round(mph(Math.abs(p.speed))) : 0
+      setText(this.pace, !p ? 'Out of sight for now' : v ? `${figure(v)} miles an hour` : 'Not moving')
     }
   }
 }

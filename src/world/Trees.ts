@@ -8,31 +8,43 @@ import { dayOfYear } from '../core/time'
 import { G } from '../render/globals'
 import { RADII } from '../render/Shadows'
 import type { Tier } from '../render/quality'
-import type { Skeletons, TreeTiles } from '../workers/trees.decode'
+import { CROWDED, crowdOf, type Skeletons, type TreeTiles } from '../workers/trees.decode'
 import { foliageOf, KINDS } from './foliage'
 import { ROOT_MIN, ROOT_SIZE, tileSize } from './quadtree'
 import { BLOCK, TreeDrawing, type Forms, type List } from './treeDrawing'
+import type { HeightAt } from './landWindow'
+import { Undergrowth } from './Undergrowth'
+import type { Ground } from './ground'
 import type { Context, Frame, System } from './World'
 
 interface Limits {
   /** Distance where trees begin to thin out, and the same for the shadows they cast. */
   thin: number
   thinShade: number
-  /** Beyond this all trees are blended back to front, which keeps small crowns steady. */
+  /** Beyond this no crown leaves its depth, so that a thin rim of one never cuts into the next. Not on `low`: a call less. */
   soft: number
   /** Trees closer than this, but no more than so many, are drawn branch by branch. */
   near: number
   trees: number
-  /** Blocks of 64 strips for each kind of close-up part. */
+  /** Blocks of 64 strips for all close-up parts together. */
   blocks: number
+  /** Radius in pixels of the thinnest wood drawn. Coarser, and the sprays at the tips seem to float. */
+  hair: number
+  /** Pictures of trees in the view, in the river, and in each cascade of shadows. */
   instances: number
+  mirror: number
   shade: number
+  /** Trees with shade and leaves about their feet, and how far off. */
+  feet: number
+  reach: number
 }
+// Two triangles an instance and 128 a block: with grass at most 0.23 million on `low`, 1.2 million on `high`.
+// On `high` the close-up circle ends where a picture is no longer stretched: 9 cm a pixel, seen from 110 m.
 const LIMITS: Record<Tier, Limits> = {
-  low: { thin: 900, thinShade: 420, soft: 500, near: 32, trees: 14, blocks: 170, instances: 32000, shade: 9000 },
-  medium: { thin: 1700, thinShade: 800, soft: 800, near: 48, trees: 36, blocks: 700, instances: 80000, shade: 24000 },
-  high: { thin: 3000, thinShade: 1500, soft: 1200, near: 72, trees: 80, blocks: 1800, instances: 170000, shade: 60000 },
-  ultra: { thin: 4500, thinShade: 2200, soft: 1600, near: 95, trees: 130, blocks: 3200, instances: 280000, shade: 90000 },
+  low: { thin: 900, thinShade: 420, soft: 1e9, near: 60, trees: 90, blocks: 460, hair: 0.1, instances: 32000, mirror: 10000, shade: 8000, feet: 260, reach: 90 },
+  medium: { thin: 1700, thinShade: 800, soft: 800, near: 90, trees: 300, blocks: 1700, hair: 0.07, instances: 80000, mirror: 24000, shade: 20000, feet: 900, reach: 160 },
+  high: { thin: 3000, thinShade: 1500, soft: 1200, near: 120, trees: 700, blocks: 4000, hair: 0.05, instances: 160000, mirror: 50000, shade: 45000, feet: 1800, reach: 240 },
+  ultra: { thin: 4500, thinShade: 2200, soft: 1600, near: 150, trees: 1100, blocks: 6400, hair: 0.04, instances: 280000, mirror: 80000, shade: 80000, feet: 3000, reach: 250 },
 }
 
 interface Index {
@@ -43,6 +55,8 @@ interface Index {
 interface Tile {
   first: number
   count: number
+  /** Share of the usual distance where this tile thins out. */
+  thin: number
   box: Box3
   middle: Vector3
   /** Distance of the last look, and how many of its trees are wanted. */
@@ -67,8 +81,10 @@ export class Trees implements System {
   private limits!: Limits
   private index!: Index
   private drawing!: TreeDrawing
+  private undergrowth!: Undergrowth
   private tiles: Tile[] = []
   private seen: Tile[] = []
+  private shading: Tile[] = []
   private identity!: Uint32Array
   private order!: Uint32Array
   private keys = new Float64Array(1 << 16)
@@ -80,10 +96,17 @@ export class Trees implements System {
   private solid = new Uint8Array(32).fill(1)
   /** Below 1 while more trees are in view than can be drawn. */
   private crowd = 1
+  private still = false
   private near = 0
+  /** Above 1 while the parts of close trees would not fit: how much coarser they are drawn; then below 1, how small the circle gets. */
   private closeUp = 1
+  private circle = 1
   private signature = [0, 0]
+  private heightAt: HeightAt | undefined
+  private stood = new Float64Array(4)
   private cascades = RADII.map(() => new Float64Array(8))
+  private seenFrom = new Float64Array(12)
+  private now = new Float64Array(12)
 
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
@@ -94,8 +117,9 @@ export class Trees implements System {
     this.index = index as Index
     this.identity = Uint32Array.from({ length: this.index.count }, (_, i) => i)
     this.order = this.identity.slice()
-    const d = new TreeDrawing(engine.renderer, engine.scene, forms as Forms, this.index.count, { ...this.limits, thin: this.limits.thinShade }, quality.highShadows)
+    const d = new TreeDrawing(engine.renderer, engine.scene, forms as Forms, this.index.count, this.limits, quality.highShadows)
     this.drawing = d
+    this.undergrowth = new Undergrowth(engine.scene, quality.tier, d.uniforms, d.land, quality.highShadows)
     d.names.forEach((name, i) => {
       const k = KINDS[name]!
       ;(d.uniforms['uBark']!.value as Float32Array).set([...k.bark, k.twig], i * 4)
@@ -145,21 +169,61 @@ export class Trees implements System {
       const e = ROOT_MIN + x * s
       const n = ROOT_MIN + y * s
       const box = new Box3(new Vector3(e - 12, low - 2, -(n + s) - 12), new Vector3(e + s + 12, high + 4, -n + 12))
-      this.tiles.push({ first: at + first, count, box, middle: box.getCenter(new Vector3()), d: 0, n: 0, held: 0, split: 0, side: -1, all: false, season: -1, from: new Vector3() })
+      this.tiles.push({ first: at + first, count, thin: CROWDED ** crowdOf(count, s), box, middle: box.getCenter(new Vector3()), d: 0, n: 0, held: 0, split: 0, side: -1, all: false, season: -1, from: new Vector3() })
     }
     this.signature.fill(0)
   }
 
   update(f: Frame): void {
     const d = this.drawing
+    this.still = f.still
     const day = dayOfYear(f.ms)
     if (day !== this.day) {
       this.day = day
       this.leaves(f.ms)
     }
+    this.stand(f)
     this.chooseNear(f)
     for (let i = 0; i < RADII.length; i++) this.castShade(i)
     d.show()
+  }
+
+  /** What stands and lies on the ground close by: grass, fallen leaves, the shade at the foot of each tree. */
+  private stand(f: Frame): void {
+    const d = this.drawing
+    const { feet, land, landWide } = d
+    const ground = this.ctx.world?.get<Ground>('ground')?.terrain
+    if (ground) this.heightAt ??= (e, n) => ground.heightAt(e, n)
+    const { x, y, z } = f.camera.position
+    const above = this.heightAt && d.pictures ? y - this.heightAt(x, -z) : 1e9
+    this.undergrowth.show(above)
+    const { reach } = this.limits
+    if (!this.heightAt || above > reach) {
+      feet.count = 0
+      this.stood.fill(0)
+      return
+    }
+    land.update(x, z, this.heightAt, f.still)
+    landWide.update(x, z, this.heightAt, f.still)
+    // The list only changes with the place; the patches fade out before its edge.
+    const { now } = this
+    now[0] = Math.round(x / 8)
+    now[1] = Math.round(y / 8)
+    now[2] = Math.round(z / 8)
+    now[3] = this.tiles.length
+    if (!moved(this.stood, now, 0)) return
+    const { place } = d
+    feet.count = 0
+    for (const t of this.tiles) {
+      if (t.box.distanceToPoint(f.camera.position) > reach) continue
+      for (let i = t.first; i < t.first + t.count && feet.count < feet.capacity; i++) {
+        const dx = place[i * 4]! - x
+        const dz = place[i * 4 + 1]! - z
+        if (dx * dx + dz * dz < reach * reach) feet.data[feet.count++] = i
+      }
+    }
+    feet.commit()
+    land.wood(x, z, feet.data, feet.count, place, d.records)
   }
 
   private leaves(ms: number): void {
@@ -177,69 +241,96 @@ export class Trees implements System {
 
   /** How many trees of a tile are wanted at a distance: the most important come first and stand in for the rest. */
   private wanted(t: Tile, d: number, thin: number): number {
-    const keep = 1.16 * Math.min(1, thin / d) ** 1.3
+    const keep = 1.16 * Math.min(1, (thin * t.thin) / d) ** 1.3
     return keep >= 1 ? t.count : Math.min(t.count, Math.ceil((keep + 1 / 256) * t.count) + 1)
   }
 
+  /** The distance where thinning has to begin so that the trees of these tiles find room in a list; sets their `n`. */
+  private fit(tiles: Tile[], thin: number, room: number): number {
+    for (let i = 0; ; i++) {
+      let total = 0
+      for (const t of tiles) total += t.n = this.wanted(t, t.d, thin)
+      if (total <= room || i > 5) return thin
+      thin *= (room / total) ** 0.85
+    }
+  }
+
   beforePass(camera: PerspectiveCamera, pass: 'main' | 'reflection'): void {
-    const d = this.drawing
-    if (!d.pictures) return
+    if (!this.drawing.pictures) return
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.pv, camera.coordinateSystem, camera.reversedDepth)
-    const eye = camera.position
-    const main = pass === 'main'
-    const thin = this.limits.thin * (main ? this.crowd : 0.4)
-    d.uniforms['uThin']!.value = thin
-    const seen = this.seen
-    seen.length = 0
+    this.seen.length = 0
+    for (const t of this.tiles) {
+      if (!this.frustum.intersectsBox(t.box)) continue
+      t.d = t.box.distanceToPoint(camera.position)
+      this.seen.push(t)
+    }
+    if (pass === 'main') this.listMain(camera.position)
+    else this.listMirror()
+    this.drawing.show()
+  }
+
+  private listMain(eye: Vector3): void {
+    const { seen, limits } = this
+    const thin = limits.thin * this.crowd
+    this.drawing.uniforms['uThin']!.value = thin
     let total = 0
     let sum = this.season + 1
-    for (let i = 0; i < this.tiles.length; i++) {
-      const t = this.tiles[i]!
-      if (!this.frustum.intersectsBox(t.box)) continue
-      t.d = t.box.distanceToPoint(eye)
+    for (const t of seen) {
       // Steps, so that a tile is not sorted again for every metre flown.
       t.n = Math.min(t.count, Math.ceil((this.wanted(t, t.d, thin) / t.count) * 12) * Math.ceil(t.count / 12))
       total += t.n
-      sum = (Math.imul(sum, 31) + i * 64 + t.n) | 0
-      seen.push(t)
+      sum = (Math.imul(sum, 31) + t.first + t.n) | 0
     }
-    if (main) {
-      const room = this.limits.instances * 0.9
-      const want = total > room ? Math.max(0.2, this.crowd * Math.min(1, (room / total) ** 0.8)) : Math.min(1, this.crowd * 1.04)
-      this.crowd = want
-      let changed = sum !== this.signature[0]
-      seen.sort(farthest)
-      let budget = 24
-      for (const t of seen) if (this.arrange(t, eye, budget > 0)) (budget--, (changed = true))
-      if (changed) {
-        this.signature[0] = sum
-        this.fillMain()
-      }
-    } else if (sum !== this.signature[1]) {
-      this.signature[1] = sum
-      d.mirror.count = 0
-      for (const t of seen) append(d.mirror, this.identity, t.first, t.n)
-      d.mirror.commit()
+    const room = limits.instances * 0.9
+    // Between these bounds it rests: growing right up to the limit would make the forest breathe.
+    if (total > room) this.crowd = Math.max(0.2, this.crowd * (room / total) ** 0.8)
+    else if (total < room * 0.86) this.crowd = Math.min(1, this.crowd * 1.02)
+    let changed = sum !== this.signature[0]
+    seen.sort(farthest)
+    let budget = this.still ? Infinity : 32
+    for (let i = seen.length - 1; i >= 0; i--) {
+      if (!this.arrange(seen[i]!, eye, budget > 0)) continue
+      budget--
+      changed = true
     }
-    d.show()
+    if (!changed) return
+    this.signature[0] = sum
+    this.fillMain()
+  }
+
+  private listMirror(): void {
+    const { mirror, uniforms } = this.drawing
+    uniforms['uThin']!.value = this.fit(this.seen, this.limits.thin * 0.4, mirror.capacity)
+    let sum = 1
+    for (const t of this.seen) sum = (Math.imul(sum, 31) + t.first + t.n) | 0
+    if (sum === this.signature[1]) return
+    this.signature[1] = sum
+    mirror.count = 0
+    for (const t of this.seen) append(mirror, this.identity, t.first, t.n)
+    mirror.commit()
   }
 
   private fillMain(): void {
-    const { solid, soft } = this.drawing
-    solid.count = soft.count = 0
+    const { far, solid, soft } = this.drawing
+    far.count = solid.count = soft.count = 0
     for (const t of this.seen) {
-      const split = t.all ? 0 : t.split
-      append(solid, this.order, t.first, split)
-      append(soft, this.order, t.first + split, t.held - split)
+      if (t.all) {
+        append(far, this.order, t.first, t.held)
+        continue
+      }
+      append(solid, this.order, t.first, t.split)
+      append(soft, this.order, t.first + t.split, t.held - t.split)
     }
+    far.commit()
     solid.commit()
     soft.commit()
   }
 
   /**
-   * Puts the wanted trees of a tile in drawing order: solid crowns first, then the see-through ones back to front.
-   * Returns true if anything moved. Without leave to sort, a tile that is new keeps the order of the file.
+   * Puts the wanted trees of a tile in drawing order, back to front: crowns with leaves first, then the bare ones.
+   * Returns true if anything moved. Without leave to sort, the trees of a tile that is new stand in the order of the
+   * file until its turn comes: a turn of the head must not cost a hitch.
    */
   private arrange(t: Tile, eye: Vector3, may: boolean): boolean {
     const all = t.d > this.limits.soft
@@ -250,30 +341,32 @@ export class Trees implements System {
     const same = t.held === t.n && t.season === this.season && t.all === all && t.side === side
     if (same && (!close || eye.distanceToSquared(t.from) < Math.max(1, (t.d * 0.05) ** 2))) return false
     if (!may && t.held === t.n && t.season === this.season && t.all === all) return false
-    const records = this.drawing.records
-    const place = new Float32Array(records.buffer)
+    const { records, place } = this.drawing
     const { order, keys, solid } = this
     const l = Math.hypot(dx, dz) || 1
-    let a = t.first
-    let b = 0
+    let leafy = 0
     for (let i = 0; i < t.n; i++) {
       const j = (t.first + i) * 4
-      if (!all && solid[records[j + 3]! & 31]) {
-        order[a++] = t.first + i
+      const first = !all && solid[records[j + 3]! & 31]
+      if (first) leafy++
+      if (!may) {
+        order[first ? t.first + leafy - 1 : t.first + t.n - 1 - (i - leafy)] = t.first + i
         continue
       }
       const x = place[j]! - eye.x
       const z = place[j + 1]! - eye.z
       const far = close ? Math.hypot(x, z) : (x * dx + z * dz) / l
-      keys[b++] = Math.round(Math.max(0, far + 200) * 16) * 65536 + i
+      keys[i] = (first ? 2 ** 40 : 0) + Math.round(Math.max(0, far + 200) * 16) * 65536 + i
     }
-    const sorted = keys.subarray(0, b).sort()
-    for (let k = b - 1; k >= 0; k--) order[a++] = t.first + (sorted[k]! % 65536)
+    if (may) {
+      const sorted = keys.subarray(0, t.n).sort()
+      for (let k = t.n - 1, a = t.first; k >= 0; k--) order[a++] = t.first + (sorted[k]! % 65536)
+    }
     t.held = t.n
-    t.split = t.n - b
+    t.split = leafy
     t.all = all
     t.season = this.season
-    t.side = side
+    t.side = may ? side : -1
     t.from.copy(eye)
     return true
   }
@@ -281,20 +374,25 @@ export class Trees implements System {
   /** The trees around the viewer, thickest wood first, as many as the budget allows. */
   private chooseNear(f: Frame): void {
     const d = this.drawing
-    const parts = d.skeletons
-    const { thick, fine, leafy, twiggy } = d
-    thick.count = fine.count = leafy.count = twiggy.count = 0
+    const { skeletons, records, place, parts } = d
     const u = d.uniforms['uNear']!
-    if (!parts || !d.pictures) {
+    if (!skeletons || !d.pictures) {
       u.value = 0
       return
     }
-    const eye = f.camera.position
-    const { records } = d
-    const place = new Float32Array(records.buffer)
-    const { keys, limits } = this
+    const { keys, limits, now } = this
+    const { position: eye, quaternion: turn, projectionMatrix: lens } = f.camera
+    eye.toArray(now, 0)
+    turn.toArray(now, 3)
+    now[7] = lens.elements[0]!
+    now[8] = lens.elements[5]!
+    now[9] = f.pixel
+    now[10] = this.season * 1e4 + this.tiles.length
+    now[11] = this.near + this.closeUp * 1e3 + this.circle * 1e6
+    if (!moved(this.seenFrom, now, 1e-5) && !f.still) return
     let n = 0
-    for (const t of this.tiles) {
+    for (let k = 0; k < this.tiles.length; k++) {
+      const t = this.tiles[k]!
       if (t.box.distanceToPoint(eye) > limits.near) continue
       for (let i = t.first; i < t.first + t.count; i++) {
         const j = i * 4
@@ -308,54 +406,68 @@ export class Trees implements System {
     }
     const list = keys.subarray(0, n).sort()
     // In a dense wood the circle shrinks until it holds no more trees than allowed.
-    const reach = n > limits.trees ? Math.sqrt(Math.floor(list[limits.trees]! / 1048576) / 64) : limits.near
-    this.near = f.still || Math.abs(this.near - reach) < 0.2 ? reach : this.near + (reach - this.near) * Math.min(1, f.dt * 3)
-    if (this.near > reach) this.near = reach
-    u.value = this.near
+    const room = n > limits.trees ? Math.sqrt(Math.floor(list[limits.trees]! / 1048576) / 64) : limits.near
     n = Math.min(n, limits.trees)
-    if (!n) return
-    this.pv.multiplyMatrices(f.camera.projectionMatrix, f.camera.matrixWorldInverse)
+    this.pv.multiplyMatrices(lens, f.camera.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.pv, f.camera.coordinateSystem, f.camera.reversedDepth)
-    for (let attempt = 0; attempt < (f.still ? 6 : 1); attempt++) {
-      thick.count = fine.count = leafy.count = twiggy.count = 0
+    let ease = f.still ? 1 : Math.min(1, f.dt * 3)
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const reach = Math.min(room, limits.near * this.circle)
+      // Never past the last tree of the list: the ones behind it have no branches, and need their pictures.
+      this.near = Math.abs(this.near - reach) < 0.2 ? reach : Math.min(room, this.near + (reach - this.near) * ease)
+      ease = 0
+      u.value = this.near
+      let blocks = 0
+      for (const l of parts) l.count = 0
       // Farthest first: the thin parts are blended.
-      for (let k = n - 1; k >= 0; k--) this.buildNear(list[k]! % 1048576, Math.sqrt(Math.floor(list[k]! / 1048576) / 64), f.pixel, parts)
-      const full = Math.max(thick.count, fine.count, leafy.count, twiggy.count) / thick.capacity
-      if (full > 0.95) this.closeUp *= 1.25
-      else {
-        if (full < 0.75) this.closeUp = Math.max(1, this.closeUp * 0.99)
-        break
+      for (let k = n - 1; k >= 0; k--) this.buildNear(list[k]! % 1048576, Math.sqrt(Math.floor(list[k]! / 1048576) / 64), f.pixel, skeletons)
+      for (const l of parts) blocks += l.count
+      const full = blocks / limits.blocks
+      // Too much: first coarser, then in a smaller circle, one step a frame unless parts are missing.
+      if (full > 0.95) {
+        if (this.closeUp < 2) this.closeUp *= 1.12
+        else this.circle *= 0.93
+        if (f.still || full > 1.5) {
+          ease = 1
+          continue
+        }
+      } else if (full < 0.75) {
+        if (this.circle < 1) this.circle = Math.min(1, this.circle * 1.01)
+        else this.closeUp = Math.max(1, this.closeUp * 0.99)
       }
+      break
     }
-    for (const l of [thick, fine, leafy, twiggy]) l.commit()
+    for (const l of parts) l.commit()
   }
 
-  private buildNear(id: number, dist: number, pixel: number, parts: Skeletons): void {
+  private buildNear(id: number, dist: number, pixel: number, s: Skeletons): void {
     if (dist > this.near) return
     const d = this.drawing
     const j = id * 4
     const z = d.records[j + 2]!
     const model = d.records[j + 3]! & 31
-    const place = new Float32Array(d.records.buffer, j * 4, 2)
     const height = ((z >>> 16) & 255) * 0.2
     const radius = (z >>> 24) * 0.2
-    const [w0, wn, s0, sn] = parts.parts.subarray(model * 4, model * 4 + 4) as unknown as [number, number, number, number]
-    if (!wn) return
-    sphere.center.set(place[0]!, (z & 65535) * 0.005 - 60 + height / 2, place[1]!)
+    const wood = s.parts[model * 4]!
+    const pieces = s.parts[model * 4 + 1]!
+    const spray = s.parts[model * 4 + 2]!
+    const sprays = s.parts[model * 4 + 3]!
+    if (!pieces) return
+    sphere.center.set(d.place[j]!, (z & 65535) * 0.005 - 60 + height / 2, d.place[j + 1]!)
     sphere.radius = Math.max(height / 2, radius) * 1.3
     if (!this.frustum.intersectsSphere(sphere)) return
     const info = d.sizes[model]!
     const fat = Math.sqrt((height / info[0]) * (radius / info[1]))
     const close = Math.max(1, dist - sphere.radius)
     const far = dist + sphere.radius
-    const thin = parts.thin
-    const count = (r: number) => thicker(thin, w0, wn, r / fat)
     // Wood thinner than a good part of a pixel is a line; thinner than a fifth of one it is left to the sprays.
-    push(d.thick, id, w0, 0, count(0.8 * pixel * close))
-    const from = Math.floor(count(0.8 * pixel * far) / BLOCK) * BLOCK
-    push(d.fine, id, w0, from, count(0.1 * this.closeUp * pixel * Math.max(close, dist * 0.7)))
-    const share = Math.min(1, (13 / (this.closeUp * Math.max(1, dist - radius * 0.7))) ** 0.95)
-    push(this.solid[model] ? d.leafy : d.twiggy, id, s0, 0, Math.max(Math.min(sn, 60), Math.ceil(sn * share)))
+    push(d.thick, id, wood, 0, thicker(s.thin, wood, pieces, (0.8 * pixel * close) / fat))
+    const from = Math.floor(thicker(s.thin, wood, pieces, (0.8 * pixel * far) / fat) / BLOCK) * BLOCK
+    // Leaves hide most of the wood, and need the more sprays.
+    const leafy = this.solid[model]!
+    push(d.fine, id, wood, from, thicker(s.thin, wood, pieces, (this.limits.hair * (leafy ? 4 : 1) * this.closeUp * pixel * Math.max(close, dist * 0.7)) / fat))
+    const share = Math.min(1, ((leafy ? 28 : 13) / (this.closeUp * Math.max(1, dist - radius * 0.7))) ** 0.95)
+    push(leafy ? d.leafy : d.twiggy, id, spray, 0, Math.max(Math.min(sprays, 60), Math.ceil(sprays * share)))
   }
 
   /** The trees whose shadow can fall into one cascade. Only looked for again once the cascade has moved. */
@@ -374,23 +486,31 @@ export class Trees implements System {
     const z = Math.round(engine.focus.z / step) * step
     const eye = engine.camera.position
     const hold = Math.max(20, step / 2)
-    const now = [x, z, r, dir.x, dir.y, dir.z, Math.round(eye.x / hold) * 1e4 + Math.round(eye.z / hold), this.tiles.length]
-    const held = this.cascades[i]!
-    if (now.every((v, k) => Math.abs(v - held[k]!) < 1e-4)) return
-    held.set(now)
-    d.setCascade(i, r, (2 * r) / this.ctx.quality.shadowSize)
+    const { now } = this
+    now[0] = x
+    now[1] = z
+    now[2] = r
+    dir.toArray(now, 3)
+    now[6] = Math.round(eye.x / hold) * 1e4 + Math.round(eye.z / hold)
+    now[7] = this.tiles.length
+    if (!moved(this.cascades[i]!, now, 1e-4)) return
     // Axes of the light's view, as Shadows.ts sets them up.
     if (dir.y > 0.99) right.set(1, 0, 0)
     else right.set(dir.z, 0, -dir.x).normalize()
     up.crossVectors(dir, right)
     centre.set(x, engine.focus.y, z)
-    list.count = 0
+    const { shading } = this
+    shading.length = 0
     for (const t of this.tiles) {
       const reach = r + t.box.min.distanceTo(t.box.max) / 2
       toTile.copy(t.middle).sub(centre)
       if (Math.abs(toTile.dot(right)) > reach || Math.abs(toTile.dot(up)) > reach) continue
-      append(list, this.identity, t.first, this.wanted(t, Math.max(1, t.box.distanceToPoint(eye) - hold), this.limits.thinShade))
+      t.d = Math.max(1, t.box.distanceToPoint(eye) - hold)
+      shading.push(t)
     }
+    d.setCascade(i, r, (2 * r) / this.ctx.quality.shadowSize, this.fit(shading, this.limits.thinShade, list.capacity))
+    list.count = 0
+    for (const t of shading) append(list, this.identity, t.first, t.n)
     list.commit()
   }
 }
@@ -402,11 +522,17 @@ const centre = new Vector3()
 const toTile = new Vector3()
 const farthest = (a: Tile, b: Tile) => b.d - a.d
 
+/** Whether anything differs from what was held; if so, that is what is held from now on. */
+function moved(held: Float64Array, now: Float64Array, slack: number): boolean {
+  let same = true
+  for (let i = 0; i < held.length; i++) if (!(Math.abs(held[i]! - now[i]!) <= slack)) same = false
+  if (!same) for (let i = 0; i < held.length; i++) held[i] = now[i]!
+  return !same
+}
+
 function append(list: List, from: Uint32Array, first: number, n: number): void {
-  n = Math.min(n, list.capacity - list.count)
-  if (n <= 0) return
-  list.data.set(from.subarray(first, first + n), list.count)
-  list.count += n
+  const end = Math.min(list.count + n, list.capacity)
+  while (list.count < end) list.data[list.count++] = from[first++]!
 }
 
 /** Adds parts `from` to `to` of a tree, in blocks. */

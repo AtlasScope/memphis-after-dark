@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 import { City } from '../city/City'
 import { Clock } from '../city/clock'
 import { openingMoment } from '../city/evening'
+import { fromOutline } from '../city/places'
 import { fillMissing } from '../city/provisional'
 import { smoothstep } from '../core/math'
 import { fromLocal, localParts } from '../core/time'
@@ -14,11 +15,13 @@ import { Sound } from '../sound/Sound'
 import { momentText } from '../ui/format'
 import type { Host } from '../ui/host'
 import { UI } from '../ui/UI'
+import { lensFor } from '../view/film'
 import { Rig } from '../view/Rig'
 import type { CameraPose } from '../view/types'
 import type { Ground } from '../world/ground'
 import { Loader } from '../world/loader'
 import { loadNightSky } from '../world/stars'
+import type { Landmarks } from '../world/Landmarks'
 import type { River } from '../world/River'
 import type { Weather } from '../world/Weather'
 import { World } from '../world/World'
@@ -26,6 +29,7 @@ import { WorkerPool } from '../workers/pool'
 import type { ViewSpec } from '../city/types'
 import { Bench, benchTime, benchView } from './bench'
 import { Governor } from './governor'
+import { guard } from './guard'
 import { saveFile, takePhoto } from './photo'
 import { Shift, toPage } from './picture'
 import { recall, remember } from './prefs'
@@ -35,6 +39,9 @@ import { packState, unpackState } from './share'
 import { Stage } from './Stage'
 import { buildSystems } from './systems'
 import { guessTier, isTier, type DeviceHints } from './tier'
+
+/** Where the city's files are: a published copy has the fingerprint of the data in the name of the folder. */
+const DATA = import.meta.env.BASE_URL + (typeof __DATA__ === 'string' ? __DATA__ : 'data/')
 
 /** Longest step the scene takes at once, seconds: after a hitch it goes on, it does not jump. */
 const LONGEST = 0.1
@@ -71,6 +78,7 @@ export class App {
   private last = 0
   private drawn = 0
   private failures = 0
+  private faults = new Map<string, number>()
   private width = 1
   private height = 1
 
@@ -87,7 +95,7 @@ export class App {
     // A copy: the governor and the photo button change limits while the city runs.
     const quality = { ...QUALITY[this.tier] }
     this.engine = new Engine(canvas, quality)
-    this.world = new World({ engine: this.engine, loader: new Loader(import.meta.env.BASE_URL + 'data/'), pool: new WorkerPool(), quality, city: this.city })
+    this.world = new World({ engine: this.engine, loader: new Loader(DATA), pool: new WorkerPool(), quality, city: this.city })
     for (const s of buildSystems(params.get('only')?.split(','))) this.world.add(s)
     this.stage = new Stage(this.engine, this.world, this.city)
     this.rig = new Rig(this.engine.camera, canvas, this.world)
@@ -139,14 +147,11 @@ export class App {
     const link = this.hold ? null : unpackState(location.hash)
     if (this.hold) this.view({ p: [-420, 9, 700], t: [700, 60, -500] })
     else if (link) session.restore(link)
-    else rig.set(poseOf(TONIGHT.view))
+    else rig.set({ ...poseOf(TONIGHT.view), fov: lensFor(TONIGHT.view.fov ?? 46, engine.camera.aspect) })
     const wantsGround = world.systems.some((s) => s.name === 'ground')
     const progress = (share: number) => this.ui?.loading(share)
     progress(0.06)
-    await Promise.all([
-      loadNightSky(engine.sky, import.meta.env.BASE_URL).catch((e: unknown) => console.error('night sky', e)),
-      world.load((done, total) => progress(0.06 + (0.94 * done) / total)),
-    ])
+    await Promise.all([loadNightSky(engine.sky, DATA).catch((e: unknown) => console.error('night sky', e)), world.load((done, total) => progress(0.06 + (0.94 * done) / total))])
     if (wantsGround && !world.get('ground')) {
       showProblem(NOT_LOADED)
       return
@@ -219,9 +224,9 @@ export class App {
       const frame = stage.update(now, dt, dt > 0 && this.drawn ? (now - this.drawn) / 1000 / dt : this.clock.rate, false)
       this.drawn = now
       stage.render()
-      this.sound.update(frame)
-      this.ui?.frame(dt)
       this.failures = 0
+      this.beside('sound', () => this.sound.update(frame))
+      this.beside('desk', () => this.ui?.frame(dt))
       if (engine.renderer.getContext().isContextLost()) this.stop()
     } catch (e) {
       if (++this.failures <= 3) console.error('frame', e)
@@ -229,6 +234,17 @@ export class App {
         this.stop()
         showProblem(STOPPED)
       }
+    }
+  }
+
+  /** What accompanies the picture never stops it: an error here is reported a few times and then left alone. */
+  private beside(what: string, f: () => void): void {
+    try {
+      f()
+    } catch (e) {
+      const n = (this.faults.get(what) ?? 0) + 1
+      this.faults.set(what, n)
+      if (n <= 3) console.error(what, e)
     }
   }
 
@@ -330,13 +346,15 @@ export class App {
       session,
       sound,
       canvas,
+      data: DATA,
       project: (p) => toPage(engine.camera, this.width, this.height, p),
-      pick: (ray, touch) => world.pick(ray, ((2 * Math.tan((engine.camera.fov * Math.PI) / 360)) / this.height) * (touch ? 2 : 1)),
+      pick: (ray, touch) => guard('pick', () => world.pick(ray, ((2 * Math.tan((engine.camera.fov * Math.PI) / 360)) / this.height) * (touch ? 2 : 1)), null),
       ground: (ray) => {
         const at = rig.ground(ray)
         return at && dry(at.east, at.north) ? at : null
       },
       dry,
+      modelled: (e, n) => [...(world.get<Landmarks>('landmarks')?.all() ?? [])].some((l) => fromOutline(l.ring, e, n) < 70),
       darkness: () => 1 - smoothstep(-0.2, -0.07, G.uSunDir.value.y),
       photo: (o) => this.photo(o),
       link: () => `${location.origin}${location.pathname}#${packState(session.state())}`,
@@ -356,7 +374,7 @@ export class App {
     const { ms } = this.clock
     const blob = await takePhoto(this.engine, {
       scale: o.scale,
-      caption: o.caption ? { title: 'Memphis, Tennessee', line: momentText(ms) } : undefined,
+      caption: o.caption ? { title: 'Memphis, Tennessee', line: momentText(ms) + (this.session.satellites ? ', satellites made visible' : '') } : undefined,
       render: () => {
         // The whole picture, without the room made for an open panel.
         this.engine.camera.clearViewOffset()

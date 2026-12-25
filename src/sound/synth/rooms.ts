@@ -1,10 +1,12 @@
 /** The air of a place, as what is left of a single clap: a few early echoes, then a tail whose colours fade at their own speed. */
-import { Biquad, between, edges, gauss, rng, scale, type Clip } from './core'
+import { Biquad, between, db, edges, gauss, loudness, rng, scale, type Clip } from './core'
 
 export type Room = 'studio' | 'river' | 'street' | 'bridge'
 
 interface Shape {
   seconds: number
+  /** How loud a steady sound comes back when all of it is sent in, dB against the sound itself. */
+  answer: number
   /** Before the first echo, seconds. */
   wait: number
   /** Time to fall by 60 dB in bands centred on 125, 500, 2000 and 6000 Hz. */
@@ -22,6 +24,7 @@ const SHAPES: Record<Room, Shape> = {
   // An old picture house with a sloping floor and drapes, which is what the best rooms in Memphis were.
   studio: {
     seconds: 1.6,
+    answer: 1.5,
     wait: 0.013,
     fall: [1.55, 1.3, 1.05, 0.62],
     tint: [-3, 0, -1.5, -6],
@@ -39,6 +42,7 @@ const SHAPES: Record<Room, Shape> = {
   // Open water: almost nothing comes back, and what does has been a long way.
   river: {
     seconds: 1.8,
+    answer: 0,
     wait: 0.05,
     fall: [2, 1.7, 1.1, 0.4],
     tint: [0, 0, -5, -16],
@@ -53,6 +57,7 @@ const SHAPES: Record<Room, Shape> = {
   // Brick on both sides: quick, hard, uneven returns.
   street: {
     seconds: 1.2,
+    answer: 3,
     wait: 0.018,
     fall: [1.2, 1.15, 0.85, 0.45],
     tint: [-5, 0, 0, -7],
@@ -70,6 +75,7 @@ const SHAPES: Record<Room, Shape> = {
   // Water below, steel and concrete thirty metres above: a clap goes up and down between them.
   bridge: {
     seconds: 2,
+    answer: 4,
     wait: 0.03,
     fall: [2.4, 1.9, 1.2, 0.5],
     tint: [2, 0, -4, -12],
@@ -81,6 +87,30 @@ const SHAPES: Record<Room, Shape> = {
       [0.516, 0.2, 1200],
     ],
   },
+}
+
+/** Noise of the colour a city has: falling towards the treble, with not much left above three kilohertz. */
+function dusk(x: Float32Array, rate: number): Float32Array {
+  const y = new Float32Array(x.length)
+  let a = 0
+  let b = 0
+  let c = 0
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i]!
+    a = 0.99765 * a + 0.099046 * v
+    b = 0.963 * b + 0.2965164 * v
+    c = 0.57 * c + 1.0526913 * v
+    y[i] = a + b + c + 0.1848 * v
+  }
+  return Biquad.low(rate, 3000, 0.6).run(y)
+}
+
+/** How much louder such a noise comes back from a room than it went in, dB. */
+export function answerOf(channels: readonly Float32Array[], rate: number): number {
+  const clap = new Float32Array(channels[0]!.length)
+  clap[0] = 1
+  const straight = dusk(clap, rate)
+  return loudness(channels.map((x) => dusk(x, rate)), rate) - loudness([straight, straight], rate)
 }
 
 export function room(name: Room, rate: number, shorter: number): Clip {
@@ -120,9 +150,6 @@ export function room(name: Room, rate: number, shorter: number): Clip {
     }
     return edges(out, rate, 0.0002, 0.15)
   })
-  // Unit energy: a room makes nothing louder, it only spreads it out.
-  let e = 0
-  for (const c of channels) for (const v of c) e += v * v
-  scale(channels, 1 / Math.sqrt(e / 2))
+  scale(channels, db(s.answer - answerOf(channels, rate)))
   return { rate, channels }
 }

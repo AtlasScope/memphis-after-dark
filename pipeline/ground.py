@@ -2,8 +2,8 @@
 
     python pipeline/ground.py [r0] [r1] [r2]
 
-Input:  lidar/r0_dtm_050.tif + r0_flags_050.tif, lidar/r1_dtm_*.tif (or dem/aws_r1_8m.tif), lidar/r2_dtm_30m.tif,
-        river/bed_r0_5m.tif, river/bed.tif, overture/water.parquet
+Input:  lidar/r0_terrain_bed_100.tif, lidar/r0_dtm_050.tif + r0_flags_050.tif, lidar/r1_dtm_2m.tif, lidar/r2_dtm_30m.tif,
+        river/bed.tif, overture/water.parquet
 Output: ground/r0_1m.tif, ground/r1_4m.tif, ground/r2_30m.tif under MAD_RAW, NAVD88 metres.
 
 Lidar stops at the water surface. Below it the bed comes from the Corps of Engineers' soundings, so that the
@@ -26,6 +26,8 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 from common import GAUGE_ZERO, LOCAL_CRS, RAW
 
 STILL_DEPTH = 1.2
+# Banks above this height, metres NAVD88, were never part of the river bed's survey: a bed below them is a mistake.
+BANK_TOP = GAUGE_ZERO + 3.6
 
 
 def read(path, bounds, shape, band=1, how=Resampling.average):
@@ -96,24 +98,22 @@ def sink(ground, wet, bed, res, reach):
     deep = np.where(has, np.minimum(bed, ground), ground - np.minimum(inside * 0.12, STILL_DEPTH))
     out = np.where(wet, ground * (1 - k) + deep * k, ground)
     # A dry bank next to the water may have been surveyed at a lower stage by the bathymetry's lidar.
-    dry = ~wet & has & (bed < ground - 0.4)
+    dry = ~wet & has & (bed < ground - 0.4) & (ground < BANK_TOP)
     near = distance_transform_edt(~wet).astype(np.float32) * res
     ease = np.clip(1 - near / (reach * 3), 0, 1)
     return np.where(dry, ground + (bed - ground) * ease, out)
 
 
 def r0():
+    """Downtown: land and river bed come merged from the lidar work. Ponds without soundings are sunk a little."""
     b, res = (-3500, -4500, 3000, 3500), 1.0
     shape = (int((b[3] - b[1]) / res), int((b[2] - b[0]) / res))
-    ground = read("lidar/r0_dtm_050.tif", b, shape)
+    z = read("lidar/r0_terrain_bed_100.tif", b, shape)
     wet = read("lidar/r0_flags_050.tif", b, shape, how=Resampling.nearest).astype(np.uint8) & 1 == 1
-    bed = read("river/bed_r0_5m.tif", b, shape, how=Resampling.cubic)
-    # Where two surveys meet in mid-river a thin dry seam is left between their water surfaces: close it.
-    far = distance_transform_edt(~wet).astype(np.float32) * res
-    gap = ~wet & (distance_transform_edt(far < 14).astype(np.float32) * res > 14.5) & (ground - bed > 1.0)
-    wet |= gap
+    wet &= np.abs(z - read("lidar/r0_dtm_050.tif", b, shape)) < 0.05
+    z -= np.minimum(distance_transform_edt(wet).astype(np.float32) * res * 0.12, STILL_DEPTH)
     d = create("r0_1m.tif", b, shape, res)
-    d.write(sink(ground, wet, bed, res, 6.0).astype(np.float32), 1)
+    d.write(z.astype(np.float32), 1)
     finish(d, "r0_1m.tif")
 
 

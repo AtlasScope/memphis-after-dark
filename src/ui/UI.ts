@@ -1,5 +1,4 @@
 /** Puts the desk on the page and keeps it in step with the visit. */
-import { DISCOVERIES } from '../city/discoveries'
 import type { Place } from '../city/places'
 import { CHANNELS, type ChannelId } from '../city/types'
 import { nextMark } from '../app/moments'
@@ -12,8 +11,9 @@ import { Caption } from './Caption'
 import { Desk } from './Desk'
 import { Dock, type PanelId } from './Dock'
 import { h, setText, throttle } from './dom'
+import { Dossier } from './Dossier'
 import { Finds } from './Finds'
-import { momentText, shiftSpeed, speedLong } from './format'
+import { momentText, plainDate, shiftSpeed, speedLong, timeText } from './format'
 import type { Host } from './host'
 import { Hover } from './Hover'
 import { Idle } from './idle'
@@ -46,6 +46,7 @@ export class UI {
   private scenarios: Scenarios
   private places: Places
   private share: Share
+  private dossier: Dossier
   private more: More
   private note = h('p', { class: 'note', 'aria-hidden': 'true' })
   private wait = h('div', { class: 'sr', role: 'progressbar', 'aria-label': 'Loading the city', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 })
@@ -69,27 +70,22 @@ export class UI {
     this.scenarios = new Scenarios(host)
     this.places = new Places(host, this.finds)
     this.share = new Share(host)
+    this.dossier = new Dossier(host)
     this.more = new More(host, {
       scenarios: () => this.dock.show('scenarios'),
       film: () => this.film(),
       sound: () => void this.sound(),
       share: () => this.dock.show('share'),
-      about: () => this.showAbout(),
+      // Closed first, so that the focus comes back to the key and not to a list that has gone.
+      about: () => {
+        this.dock.close()
+        this.showAbout()
+      },
     })
-    this.dock = new Dock([this.desk, this.scenarios, this.places, new Time(host), this.share, this.more])
+    this.dock = new Dock([this.desk, this.scenarios, this.places, new Time(host), this.share, this.more, this.dossier])
     this.transport = new Transport(host, { open: (id, from) => this.dock.toggle(id, from), film: () => this.film(), sound: () => void this.sound(), about: () => this.showAbout() })
-    this.root.append(
-      this.hovering.root,
-      this.label.root,
-      this.slate.root,
-      this.caption.root,
-      this.transport.root,
-      this.dock.root,
-      this.note,
-      this.say.root,
-      this.about.root,
-      this.wait,
-    )
+    this.root.append(this.hovering.root, this.label.root, this.slate.root, this.caption.root, this.transport.root, this.dock.root, this.note, this.say.root, this.about.root)
+    this.slate.root.append(this.wait)
     this.root.classList.add('loading')
     this.slate.credit(true)
     document.body.append(this.root)
@@ -105,6 +101,7 @@ export class UI {
       this.root.classList.toggle('scrubbing', held)
     }
     this.dock.onChange = (open) => {
+      if (open) this.bare(false)
       this.transport.mark(open)
       this.root.classList.toggle('docked', !!open)
       this.idle.hold('dock', !!open)
@@ -113,6 +110,12 @@ export class UI {
     this.places.onPlace = (p) => this.goTo(p)
     this.places.onStand = (p) => this.standAt(p)
     this.places.onFollow = (f) => this.follow(f)
+    this.places.onRead = this.caption.onRead = this.label.onRead = () => this.dock.show('dossier')
+    this.dossier.onFly = (p) => {
+      session.rig.follow(null)
+      this.caption.clear()
+      void session.travel(p.view)
+    }
     this.scenarios.onOpen = () => {
       this.caption.clear()
       this.dock.makeRoom()
@@ -128,16 +131,25 @@ export class UI {
     this.share.onNote = (text) => this.tell(text)
     this.caption.onStand = (p) => this.standAt(p)
     this.caption.onList = () => {
-      this.places.show('found')
+      // The list says it again, with everything around it.
+      this.caption.clear()
       this.dock.show('places')
+      this.places.latest()
     }
     this.label.onFollow = (f) => this.follow(f)
     this.label.onStand = (e, n, facing) => this.stand(e, n, facing)
     this.label.onNamed = (text) => this.say.say(text)
     this.finds.onFind = (d) => {
-      this.caption.find(d, `${this.finds.found.size} of ${DISCOVERIES.length} found`)
+      this.caption.find(d, `${this.finds.found.size} of ${this.finds.offered.length} found`)
       this.idle.wake(9000)
       this.say.say(`Found: ${d.title}. ${d.text}`)
+    }
+    this.finds.onWait = (d, at) => {
+      const today = plainDate(at) === plainDate(session.clock.ms)
+      this.offer(`There is something to find here ${d.time}.`, today ? `Go to ${timeText(at)}` : `Go to ${timeText(at)}, ${plainDate(at)}`, () => {
+        this.caption.clear()
+        session.goTo(at)
+      })
     }
     session.rig.onMode((mode) => {
       if (mode !== 'follow') this.caption.clear('ride')
@@ -183,6 +195,7 @@ export class UI {
   opening(film: boolean, shared = false): void {
     this.loading(1)
     this.wait.remove()
+    this.slate.ready()
     this.root.classList.remove('loading')
     this.slate.credit(true)
     this.idle.wake(7000)
@@ -271,13 +284,26 @@ export class UI {
     this.sync()
   }
 
+  /** Nothing but the picture, until a key or a tap asks for the controls again. */
+  private bare(on: boolean): void {
+    if (on === this.root.classList.contains('hidden')) return
+    if (on) {
+      this.dock.close()
+      this.label.close()
+      this.tell('Press H for the controls', 3)
+    }
+    this.root.classList.toggle('hidden', on)
+  }
+
   showAbout(): void {
+    this.bare(false)
     this.idle.hold('about', true)
     this.about.show()
   }
 
   /** A tap on the picture that was not a drag. */
   tap(t: Touchpoint): void {
+    this.bare(false)
     const touch = t.pointerType !== 'mouse'
     // A tap that only brings the desk back, or falls into the film, names things but offers no ground to stand on.
     const passing = this.host.session.rig.mode === 'flight' || (touch && performance.now() - this.idle.woke < 700)
@@ -336,12 +362,13 @@ export class UI {
         o: () => this.film(),
         m: () => void this.sound(),
         c: () => void this.share.copy(),
-        h: () => this.root.classList.toggle('hidden'),
+        h: () => this.bare(!this.root.classList.contains('hidden')),
         '?': () => this.showAbout(),
         '0': () => city.setSolo(null),
         ...Object.fromEntries(CHANNELS.map((id, i) => [String(i + 1), solo(id)])),
         escape: () => {
-          if (this.label.open) this.label.close()
+          if (this.root.classList.contains('hidden')) this.bare(false)
+          else if (this.label.open) this.label.close()
           else if (this.dock.open) this.dock.close()
           else if (session.rig.following) session.rig.follow(null)
           else this.caption.clear()
@@ -384,6 +411,7 @@ export class UI {
     }
     if (this.second > 0.5) {
       this.second = 0
+      this.transport.tape.attend()
       if (!this.caption.busy && !this.slate.crediting) this.finds.look(performance.now())
     }
   }

@@ -9,9 +9,11 @@ void main() {
   vNormal = n;
   vWorld = w;
   gl_Position = toClip(w);
-  // Streets, cars and walls stand on the measured ground, which a coarse mesh misses by up to a two-thousandth
-  // of its tile. Yield to them in depth alone, except along the waterline.
-  float give = (0.05 + 0.115 * length(modelMatrix[0].xyz)) * smoothstep(0.5, 3.0, w.y - uWaterLevel);
-  vec4 low = toClip(w - vec3(0.0, give, 0.0));
-  gl_Position.z = low.z * clamp(gl_Position.w / low.w, 0.5, 1.5);
+  // Streets, cars and walls stand on the measured ground, which this mesh misses by up to about a fifth of its
+  // grid spacing. In depth alone it gives way as if it lay that much lower, except along the waterline.
+  float give = (0.04 + 0.22 * length(modelMatrix[0].xyz)) * smoothstep(0.5, 3.0, w.y - uWaterLevel);
+  vec3 ray = w - cameraPosition, up = normalize(n);
+  float d = max(length(ray), 0.01);
+  vec4 low = toClip(w + ray / d * min(give * up.y / max(-dot(ray, up) / d, 0.01), 0.4 * d));
+  if (gl_Position.w > 0.0) gl_Position.z = low.z / low.w * gl_Position.w;
 }

@@ -4,18 +4,23 @@
  */
 import { clamp } from '../core/math'
 import { hash01 } from '../core/random'
-import { localParts } from '../core/time'
+import { fromLocal, localParts } from '../core/time'
 import type { City } from '../city/City'
 import type { Clock } from '../city/clock'
 import { openingMoment } from '../city/evening'
 import { packLevers, unpackLevers, type Levers } from '../city/levers'
-import { leversAt, notedStage, SCENARIOS, scenarioById, type Scenario } from '../city/scenarios'
+import { leversAt, notedStage, SCENARIOS, scenarioById, type Moment, type Scenario } from '../city/scenarios'
+import { readings, skyMoments } from '../city/space'
 import { recordedStage } from '../city/stage'
-import { CHANNELS, type Basis, type ViewSpec } from '../city/types'
+import { CHANNELS, type Basis, type ChannelId, type Happening, type Reading, type ViewSpec } from '../city/types'
+import { lensFor } from '../view/film'
 import type { CameraRig, LiveRig, TravelOptions } from '../view/types'
+import type { Heavens } from '../world/Heavens'
+import type { Weather } from '../world/Weather'
 import type { Followable, World } from '../world/World'
 import { tapeDay } from '../ui/tapeModel'
-import { FIRST_MOMENT, LAST_MOMENT, type LinkState } from './share'
+import { FIRST_MOMENT, LAST_MOMENT, wideLens, type LinkState } from './share'
+import { guard } from './guard'
 import { marksFor, type Mark } from './moments'
 
 /** The river level on the desk and what it rests on. */
@@ -30,6 +35,9 @@ export interface StageNote {
 export type DeskRig = CameraRig & Pick<LiveRig, 'freeClock' | 'conducting' | 'stand'>
 
 export const TONIGHT = SCENARIOS[0]!
+
+/** Federal Express flew out of Memphis for the first time on this night. The river of older dates has no freighters to wait for. */
+const FIRST_NIGHT = fromLocal(1973, 4, 17)
 
 export class Session {
   scenario: Scenario = TONIGHT
@@ -166,7 +174,23 @@ export class Session {
 
   marks(ms: number): Mark[] {
     const day = tapeDay(ms)
-    return marksFor(day.from, day.to, this.scenario.moments?.(this.now))
+    return marksFor(
+      day.from,
+      day.to,
+      this.scenario.moments?.(this.now),
+      guard('night flights', () => this.banks(day.from, day.to), []),
+      guard('evening sky', () => skyMoments(day.from, day.to), []),
+    )
+  }
+
+  /** When the freighters of the hub come and go, as the sky itself has it for this evening. */
+  private banks(from: number, to: number): Moment[] {
+    const out: Moment[] = []
+    if (from < FIRST_NIGHT) return out
+    for (const h of this.city.channels.get('runway')?.happenings?.(from, to) ?? [])
+      if (h.id.startsWith('runway-inbound-')) out.push({ ms: h.ms, label: 'FedEx starts to land', basis: h.basis })
+      else if (h.id.startsWith('runway-outbound-')) out.push({ ms: h.ms, label: 'FedEx starts to take off', basis: h.basis })
+    return out
   }
 
   /** The river stage now, and whether it was measured, set by hand or is merely usual. */
@@ -177,13 +201,54 @@ export class Session {
       if (noted && Math.abs(noted.ft - levers.stage) < 0.005) return { ft: noted.ft, basis: 'observed', text: 'recorded' }
       return { ft: levers.stage, basis: 'simulated', text: 'set by hand' }
     }
+    // On the day of a crest its own figure counts; the daily table was read at eight in the morning.
+    if (noted) return { ft: noted.ft, basis: 'observed', text: 'recorded' }
     const recorded = recordedStage(ms)
     if (recorded !== null) return { ft: recorded, basis: 'observed', text: 'recorded' }
     return { ft: this.city.stageFt(ms), basis: 'simulated', text: 'usual for the season' }
   }
 
+  private get heavens(): Heavens | undefined {
+    return this.world.get<Heavens>('heavens')
+  }
+
+  /** Whether the satellites are lifted out of the glow of the city; null while there is no sky to ask. */
+  get satellites(): boolean | null {
+    return this.heavens?.satellitesShown ?? null
+  }
+
+  showSatellites(on: boolean): void {
+    this.heavens?.showSatellites(on)
+    this.tell()
+  }
+
+  /** The numbers of the sky above the city. They cost about a millisecond, so not for every frame. */
+  skyReadings(): Reading[] {
+    const { heavens, world, city, clock } = this
+    if (!heavens) return []
+    return guard('sky readings', () => readings(clock.ms, heavens.fleet, { outage: city.levers.outage, cover: world.get<Weather>('weather')?.air?.cover ?? 0 }), [])
+  }
+
+  /** What one of the six systems measures right now. */
+  readings(id: ChannelId): Reading[] {
+    return guard(`${id} readings`, () => this.city.channels.get(id)?.readings(this.clock.ms) ?? [], [])
+  }
+
+  /** How busy one of the six systems is right now, 0 to 1. */
+  activity(id: ChannelId): number {
+    return clamp(guard(`${id} activity`, () => this.city.channels.get(id)?.activity(this.clock.ms) ?? 0, 0) || 0)
+  }
+
+  happenings(from: number, to: number): Happening[] {
+    return guard('happenings', () => this.city.happenings(from, to), [])
+  }
+
   followables(): Followable[] {
-    return this.world.followables(this.clock.ms)
+    return guard('followables', () => this.world.followables(this.clock.ms), [])
+  }
+
+  private get aspect(): number {
+    return this.world.ctx.engine.camera.aspect
   }
 
   /** What a link to this moment has to carry. */
@@ -191,7 +256,7 @@ export class Session {
     const { clock, city, rig } = this
     const base = leversAt(this.scenario, clock.ms)
     const out: LinkState = {
-      pose: { ...rig.pose },
+      pose: { ...rig.pose, fov: wideLens(rig.pose.fov, this.aspect) },
       ms: clock.ms,
       rate: this.pace,
       playing: clock.playing,
@@ -201,6 +266,7 @@ export class Session {
     if (this.scenario !== TONIGHT) out.scenario = this.scenario.id
     if (city.solo) out.solo = city.solo
     if (rig.following) out.follow = rig.following.id
+    if (this.satellites) out.satellites = true
     return out
   }
 
@@ -217,8 +283,8 @@ export class Session {
     this.applyLevers()
     this.city.setSolo(s.solo ?? null)
     for (const id of CHANNELS) this.city.setMuted(id, s.muted?.includes(id) ?? false)
-    if (s.pose) this.rig.set(s.pose)
-    this.tell()
+    if (s.pose) this.rig.set({ ...s.pose, fov: lensFor(s.pose.fov, this.aspect) })
+    this.showSatellites(s.satellites ?? false)
   }
 
   /** Picks up the thing a link was riding with, once its system has loaded. */

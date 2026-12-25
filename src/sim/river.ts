@@ -1,0 +1,469 @@
+/**
+ * River traffic as a pure function of time. The tracks are AIS broadcasts of whole recorded days (noon to noon); a date that
+ * was recorded plays at its own clock, every other date replays the day whose water level comes closest, stretched by a few
+ * seconds so that its opening passage meets each evening's blue hour. A changed river stage moves boats to the lane, the
+ * bridge span and the speed that boats used at that stage. Built by pipeline/river_traffic.py.
+ */
+import { clamp, lerp, saturate, smoothstep } from '../core/math'
+import { hash01 } from '../core/random'
+import { fromLocal, localParts } from '../core/time'
+
+export type VesselKind = 'towboat' | 'harbour' | 'tender' | 'dredge' | 'cruise' | 'excursion' | 'pleasure' | 'patrol'
+export type BargeKind = 'hopper' | 'tank' | 'deck'
+
+export interface RawVessel {
+  name?: string
+  kind: VesselKind
+  model: string
+  scale: number
+  draft: number
+  tow?: { rows: number; abreast: number; barge: BargeKind; basis: 'sent' | 'rule' }
+  /** Time s, east and north in quarter metres, velocity cm/s, heading in tenths of a degree, current cm/s; each as differences. */
+  knots: number[][]
+  /** Seconds at which it passes the M bridge and the three southern bridges. */
+  gates: [number | null, number | null]
+  /** 1 upstream, -1 downstream, 0 neither. */
+  way: number
+}
+
+export interface DayEntry {
+  day: string
+  file: string
+  /** Local noon the recording starts at, epoch seconds. */
+  from: number
+  span: number
+  /** River stage that day, feet. */
+  stage: number
+  closed: boolean
+  opening: { vessel: number; at: number } | null
+  note: string
+  up: number
+  down: number
+}
+
+export interface DayFile {
+  day: string
+  vessels: RawVessel[]
+}
+
+export type Water = 'low' | 'normal' | 'high'
+
+export interface RiverIndex {
+  source: string
+  models: Record<string, { length: number; width: number; antenna: number }>
+  days: DayEntry[]
+  /** Channel line, east and north every hundred metres going upstream. */
+  line: number[]
+  gates: { m: number; south: number }
+  /** Distance of each navigation span from the line, metres toward Tennessee. */
+  spans: { m: number[]; south: number[] }
+  piers: [number, number, number][]
+  room: { stages: number[]; left: number[][]; right: number[][] }
+  lanes: { water: Water; way: number; off: number[]; speed: number[] }[]
+  fleets: [string, number, number, number, number, number, BargeKind, string][]
+  docks: [string, number, number, number, number][]
+  berths: [string, number, number, number][]
+  buoys: [number, number, 'r' | 'g'][]
+  lights: [number, number, string, string, string][]
+}
+
+/** One instant of a track, in metres, metres per second and radians. */
+export interface Fix {
+  e: number
+  n: number
+  ve: number
+  vn: number
+  h: number
+  /** Surface current where it is. */
+  ce: number
+  cn: number
+}
+export const fix = (): Fix => ({ e: 0, n: 0, ve: 0, vn: 0, h: 0, ce: 0, cn: 0 })
+
+const RAD = Math.PI / 180
+/** Seconds over which a boat that enters or leaves the recording appears or goes. */
+const FADE = 25
+
+/** Share of low, normal and high water at a stage; they pass into each other over a few feet. */
+export function waterShares(stage: number): Record<Water, number> {
+  const low = 1 - smoothstep(-5, -1, stage)
+  const high = smoothstep(21, 28, stage)
+  return { low, normal: 1 - low - high, high }
+}
+export const waterClass = (stage: number): Water => (stage < -3 ? 'low' : stage > 25 ? 'high' : 'normal')
+
+/** Speed over ground in m/s that tows make at a stage, up or down the river (fitted to 314 recorded crossings). */
+export const usualPace = (way: number, stage: number): number => (way > 0 ? 7.24 - 0.034 * stage : 15.24 + 0.124 * stage) / 3.6
+
+/** Share of crossings that take each span, by direction and water (16 recorded days, 2019 to 2026). */
+const SPAN_USE: Record<'m' | 'south', Record<'up' | 'down', Record<Water, number[]>>> = {
+  m: { up: { low: [0.66, 0.34], normal: [0.91, 0.09], high: [0.97, 0.03] }, down: { low: [0.02, 0.98], normal: [0.01, 0.99], high: [0.06, 0.94] } },
+  south: {
+    up: { low: [0.57, 0.43, 0], normal: [0.06, 0.91, 0.03], high: [0.18, 0.29, 0.53] },
+    down: { low: [0.98, 0.02, 0], normal: [0.97, 0.02, 0.01], high: [0.91, 0.03, 0.06] },
+  },
+}
+
+/** The channel as a ruler: metres upstream along the line, metres to the Tennessee side of it. */
+export class Channel {
+  readonly count: number
+  constructor(private p: number[]) {
+    this.count = p.length / 2
+  }
+  /** Nearest place on the line. */
+  project(e: number, n: number): { s: number; d: number } {
+    const p = this.p
+    let best = Infinity
+    let k = 0
+    for (let i = 0; i < p.length; i += 2) {
+      const q = (p[i]! - e) ** 2 + (p[i + 1]! - n) ** 2
+      if (q < best) {
+        best = q
+        k = i / 2
+      }
+    }
+    let out = { s: 0, d: Infinity }
+    for (let i = Math.max(0, k - 1); i <= Math.min(this.count - 2, k); i++) {
+      const [ax, ay, bx, by] = [p[i * 2]!, p[i * 2 + 1]!, p[i * 2 + 2]!, p[i * 2 + 3]!]
+      const l = Math.hypot(bx - ax, by - ay)
+      const u = clamp(((e - ax) * (bx - ax) + (n - ay) * (by - ay)) / (l * l), 0, 1)
+      const [x, y] = [ax + (bx - ax) * u, ay + (by - ay) * u]
+      const off = Math.hypot(e - x, n - y)
+      if (off < Math.abs(out.d)) out = { s: (i + u) * 100, d: off * Math.sign((e - ax) * (by - ay) - (n - ay) * (bx - ax) || 1) }
+    }
+    return out
+  }
+  /** Unit vector pointing upstream, smoothed over a few hundred metres. */
+  along(s: number): [number, number] {
+    const k = clamp(s / 100, 1.5, this.count - 2.5)
+    const [ax, ay] = this.at((k - 1.5) * 100)
+    const [bx, by] = this.at((k + 1.5) * 100)
+    const l = Math.hypot(bx - ax, by - ay)
+    return [(bx - ax) / l, (by - ay) / l]
+  }
+  at(s: number): [number, number] {
+    const k = clamp(s / 100, 0, this.count - 1.001)
+    const i = Math.floor(k)
+    const u = k - i
+    return [lerp(this.p[i * 2]!, this.p[i * 2 + 2]!, u), lerp(this.p[i * 2 + 1]!, this.p[i * 2 + 3]!, u)]
+  }
+}
+
+/** One vessel's recorded day. */
+export class Track {
+  readonly t: Float64Array
+  private v: Float64Array[]
+  /** Lies in the same place when the recording starts and when it ends, so the repeated day has no seam for it. */
+  readonly stays: boolean
+
+  constructor(raw: RawVessel, span: number) {
+    const scale = [1, 0.25, 0.25, 0.01, 0.01, 0.1 * RAD, 0.01, 0.01]
+    const columns = raw.knots.map((c, k) => {
+      let sum = 0
+      return Float64Array.from(c, (d) => (sum += d) * scale[k]!)
+    })
+    this.t = columns[0]!
+    this.v = columns
+    const l = this.t.length - 1
+    this.stays = this.t[0]! <= 60 && this.t[l]! >= span - 60 && Math.hypot(this.v[1]![0]! - this.v[1]![l]!, this.v[2]![0]! - this.v[2]![l]!) < 90
+  }
+  get first(): number {
+    return this.t[0]!
+  }
+  get last(): number {
+    return this.t[this.t.length - 1]!
+  }
+
+  /** Position between the records: cubic pieces that keep position and velocity. */
+  at(time: number, out: Fix): Fix {
+    const t = clamp(time, this.first, this.last)
+    let a = 0
+    let b = this.t.length - 1
+    while (b - a > 1) {
+      const m = (a + b) >> 1
+      if (this.t[m]! <= t) a = m
+      else b = m
+    }
+    const h = Math.max(this.t[b]! - this.t[a]!, 1e-6)
+    const u = clamp((t - this.t[a]!) / h, 0, 1)
+    const [, e, n, ve, vn, hd, ce, cn] = this.v as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array]
+    const w = u * u
+    const h00 = (1 + 2 * u) * (1 - u) * (1 - u)
+    const h10 = u * (1 - u) * (1 - u) * h
+    const h01 = w * (3 - 2 * u)
+    const h11 = w * (u - 1) * h
+    out.e = h00 * e[a]! + h10 * ve[a]! + h01 * e[b]! + h11 * ve[b]!
+    out.n = h00 * n[a]! + h10 * vn[a]! + h01 * n[b]! + h11 * vn[b]!
+    out.ve = lerp(ve[a]!, ve[b]!, u)
+    out.vn = lerp(vn[a]!, vn[b]!, u)
+    out.h = lerp(hd[a]!, hd[b]!, u)
+    out.ce = lerp(ce[a]!, ce[b]!, u)
+    out.cn = lerp(cn[a]!, cn[b]!, u)
+    return out
+  }
+}
+
+export interface Day {
+  entry: DayEntry
+  vessels: RawVessel[]
+  tracks: Track[]
+}
+
+/** Which recording plays, and where its clock stands. */
+export interface Choice {
+  entry: DayEntry
+  /** Seconds after the recording's start. */
+  t: number
+  /** The scene's own date is the recorded one. */
+  exact: boolean
+  /** The repeated day comes round without a break. */
+  loop: boolean
+}
+
+/** When the piece of recording that plays was made, ms. The repeated day starts again where it ends. */
+export const recordedAt = (choice: Choice): number => (choice.entry.from + (choice.t % choice.entry.span)) * 1000
+
+export interface Boat {
+  /** Names it in links. */
+  id: string
+  raw: RawVessel
+  day: Day
+  track: Track
+  /** Time on its own track, seconds. */
+  t: number
+  /** Seconds of its own time for each second of the scene. */
+  pace: number
+  at: Fix
+  fade: number
+  /** Metres it was moved from where it was recorded. */
+  moved: number
+}
+
+const hashText = (s: string): number => {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+export const seedOf = (raw: RawVessel, k: number): number => (raw.name ? hashText(raw.name) : 977 + k * 31)
+
+export class Traffic {
+  readonly channel: Channel
+  readonly days = new Map<string, Day>()
+
+  /** `speed` is the mean speed of the river at a stage; only its ratio between two stages matters here. */
+  constructor(
+    readonly index: RiverIndex,
+    private speed: (stage: number) => number = (ft) => 3.1 + 0.075 * clamp(ft, -12, 48),
+  ) {
+    this.channel = new Channel(index.line)
+  }
+
+  put(file: DayFile): void {
+    const entry = this.index.days.find((d) => d.day === file.day)
+    if (entry) this.days.set(file.day, { entry, vessels: file.vessels, tracks: file.vessels.map((v) => new Track(v, entry.span)) })
+  }
+
+  /**
+   * The recording for a moment. `opening` gives the blue hour of a date, `usual` the river stage of the date itself (not of
+   * the lever, so that pulling it changes the boats on the river rather than swapping them).
+   */
+  choose(ms: number, closed: boolean, opening: (ms: number) => number, usual: (ms: number) => number): Choice {
+    const s = ms / 1000
+    const p = localParts(ms)
+    const days = this.index.days
+    if (closed) {
+      const entry = days.find((d) => d.closed)
+      if (entry) {
+        const t = s - entry.from
+        if (t >= 0 && t < entry.span) return { entry, t, exact: true, loop: false }
+        // Any other date holds the same queue at the same time of day.
+        const noon = fromLocal(p.year, p.month, p.day - (p.hour < 12 ? 1 : 0), 12) / 1000
+        return { entry, t: clamp(s - noon, 0, entry.span - 1), exact: false, loop: true }
+      }
+    }
+    const open = days.filter((d) => !d.closed)
+    const own = open.find((d) => s >= d.from && s < d.from + d.span)
+    if (own) return { entry: own, t: s - own.from, exact: true, loop: false }
+    const blue = (shift: number) => opening(fromLocal(p.year, p.month, p.day + shift, 12))
+    let a = blue(0)
+    let b
+    if (ms < a) [a, b] = [blue(-1), a]
+    else b = blue(1)
+    const share = (ms - a) / (b - a)
+    // When rising or falling water calls for another recording, the change comes toward noon, not in the evening.
+    const stage = usual(share < 0.78 ? a : b)
+    const entry = open.reduce((x, y) => (Math.abs(y.stage - stage) < Math.abs(x.stage - stage) - 0.01 ? y : x))
+    return { entry, t: (entry.opening?.at ?? 0) + share * entry.span, exact: false, loop: true }
+  }
+
+  /** Everything that is under way or lying in the recording at this moment, or only vessel `only` of the day. Null until the day has arrived. */
+  boats(choice: Choice, stage: number, only = -1): Boat[] | null {
+    const day = this.days.get(choice.entry.day)
+    if (!day) return null
+    const out: Boat[] = []
+    day.vessels.forEach((raw, k) => {
+      if (only >= 0 && k !== only) return
+      const track = day.tracks[k]!
+      const seed = seedOf(raw, k)
+      const pace = this.pace(raw, day.entry.stage, stage)
+      const hub = raw.gates[0] ?? raw.gates[1] ?? (track.first + track.last) / 2
+      for (const turn of choice.loop ? [0, -1] : [0]) {
+        const clock = choice.t + turn * day.entry.span
+        const t = hub + (clock - hub) * pace
+        if (t < track.first || t > track.last) continue
+        // Vessels that lie still are there all day; the others dissolve where their recording begins and ends.
+        let fade = 1
+        if (!track.stays) {
+          const starts = !choice.loop && track.first <= 0 && track.first > -60
+          const ends = !choice.loop && track.last >= day.entry.span - 1 && track.last < day.entry.span + 60
+          if (!starts) fade = Math.min(fade, saturate((t - track.first) / FADE))
+          if (!ends) fade = Math.min(fade, saturate((track.last - t) / FADE))
+        }
+        if (fade <= 0) continue
+        const boat: Boat = { id: `${day.entry.day}-${k}`, raw, day, track, t, pace, at: fix(), fade, moved: 0 }
+        boat.moved = this.place(boat, 0, stage, boat.at, seed)
+        out.push(boat)
+      }
+    })
+    return out
+  }
+
+  /** Where a boat was some seconds ago (or will be, for negative ones). Returns how far that is from the recorded place. */
+  place(boat: Boat, ago: number, stage: number, out: Fix, seed = seedOf(boat.raw, 0)): number {
+    const { track, raw, day } = boat
+    track.at(boat.t - ago * boat.pace, out)
+    out.ve *= boat.pace
+    out.vn *= boat.pace
+    const known = day.entry.stage
+    const change = Math.abs(stage - known)
+    if (change < 1.5 || day.entry.closed) return 0
+    const flow = this.speed(stage) / this.speed(known)
+    out.ce *= flow
+    out.cn *= flow
+    const { s, d } = this.channel.project(out.e, out.n)
+    if (Math.abs(d) > 1100) return 0 // in a harbour, not on the river
+    const [shift, other] = this.shift(raw, seed, s, d, known, stage)
+    if (Math.abs(shift) < 0.05) return 0
+    const [ahead] = this.shift(raw, seed, s + 60, d, known, stage)
+    const [ue, un] = this.channel.along(s)
+    // Toward Tennessee is to the right of upstream.
+    out.e += un * shift
+    out.n -= ue * shift
+    if (raw.way) {
+      const slope = (ahead - shift) / 60
+      // The recorded angle belongs to the recorded span; through another one the tow runs straight.
+      const straight = Math.atan2(ue, un) + (raw.way > 0 ? 0 : Math.PI)
+      out.h += Math.atan(slope) + Math.atan2(Math.sin(straight - out.h), Math.cos(straight - out.h)) * other
+      const going = out.ve * ue + out.vn * un
+      out.ve += un * slope * going
+      out.vn -= ue * slope * going
+    }
+    return Math.abs(shift)
+  }
+
+  /** The water's edge beside a place, toward Arkansas (-1) or Tennessee (1), at a stage. */
+  bank(e: number, n: number, side: number, stage: number): [number, number] {
+    const { s } = this.channel.project(e, n)
+    const d = this.room(stage, s)[side < 0 ? 0 : 1] + side * 22
+    const [x, y] = this.channel.at(s)
+    const [ue, un] = this.channel.along(s)
+    return [x + un * d, y - ue * d]
+  }
+
+  /** How far to the side a boat runs at this stage compared with the recorded one. */
+  private shift(raw: RawVessel, seed: number, s: number, d: number, known: number, stage: number): [metres: number, otherSpan: number] {
+    let shift = 0
+    let other = 0
+    if (raw.way) {
+      shift = this.lane(raw.way, stage, s) - this.lane(raw.way, known, s)
+      for (const [name, at] of [
+        ['m', this.index.gates.m],
+        ['south', this.index.gates.south],
+      ] as const) {
+        const w = 1 - smoothstep(620, 1600, Math.abs(s - at))
+        if (w <= 0) continue
+        const [to, share] = this.span(raw, seed, name, known, stage, d)
+        shift = lerp(shift, to, w)
+        other = lerp(other, share, w)
+      }
+    }
+    // Nobody runs where there is less than three metres of water.
+    const half = raw.tow ? raw.tow.abreast * 5.6 + 8 : 12
+    const [lo, hi] = this.room(stage, s)
+    const want = d + shift
+    const held = hi - lo > half * 2 ? clamp(want, lo + half, hi - half) : (lo + hi) / 2
+    const [lo0, hi0] = this.room(known, s)
+    // A boat recorded outside these limits (at a dock) keeps its distance from the bank.
+    const spare = want < held ? Math.max(0, lo0 + half - d) : Math.max(0, d - hi0 + half)
+    return [shift + (held - want) * saturate(1 - spare / 60), other]
+  }
+
+  /** The way over to the bridge span that boats use at this stage. */
+  private span(raw: RawVessel, seed: number, gate: 'm' | 'south', known: number, stage: number, d: number): [metres: number, otherSpan: number] {
+    const centres = this.index.spans[gate]
+    const at = raw.gates[gate === 'm' ? 0 : 1]
+    if (at === null) return [this.lane(raw.way, stage, this.index.gates[gate]) - this.lane(raw.way, known, this.index.gates[gate]), 0]
+    const index = this.recorded(raw, gate)
+    const use = SPAN_USE[gate][raw.way > 0 ? 'up' : 'down']
+    const pick = (water: Water): number => {
+      if (water === waterClass(known)) return index
+      const roll = hash01(seed, gate === 'm' ? 1 : 2, water === 'low' ? 1 : water === 'high' ? 3 : 2)
+      let sum = 0
+      return Math.max(
+        0,
+        use[water].findIndex((p) => roll < (sum += p)),
+      )
+    }
+    // Each boat changes over at a stage of its own, and at once: anything between two spans is a pier.
+    const edge = hash01(seed, 5) * 3 - 1.5
+    const k = pick(stage < -3 + edge ? 'low' : stage > 25 + edge ? 'high' : 'normal')
+    // Close to the middle of the other span: some of them are narrower than the recorded one.
+    return k === index ? [0, 0] : [centres[k]! + (d - centres[index]!) * 0.3 - d, 1]
+  }
+  private spanOf = new WeakMap<RawVessel, { m: number; south: number }>()
+  /** Which span the recorded passage took. */
+  private recorded(raw: RawVessel, gate: 'm' | 'south'): number {
+    let known = this.spanOf.get(raw)
+    if (!known) {
+      const track = [...this.days.values()].flatMap((d) => d.vessels.map((v, k) => [v, d.tracks[k]!] as const)).find(([v]) => v === raw)![1]
+      const nearest = (at: number | null, centres: number[]) => {
+        if (at === null) return 0
+        const f = track.at(at, fix())
+        const { d } = this.channel.project(f.e, f.n)
+        return centres.reduce((b, c, k) => (Math.abs(c - d) < Math.abs(centres[b]! - d) ? k : b), 0)
+      }
+      known = { m: nearest(raw.gates[0], this.index.spans.m), south: nearest(raw.gates[1], this.index.spans.south) }
+      this.spanOf.set(raw, known)
+    }
+    return known[gate]
+  }
+
+  /** Metres from the line at which boats of one direction run, by the water. */
+  private lane(way: number, stage: number, s: number): number {
+    const share = waterShares(stage)
+    let sum = 0
+    for (const l of this.index.lanes) {
+      if (l.way !== way || share[l.water] <= 0) continue
+      const k = clamp(s / 500, 0, l.off.length - 1.001)
+      const i = Math.floor(k)
+      sum += share[l.water] * lerp(l.off[i]!, l.off[i + 1]!, k - i)
+    }
+    return sum
+  }
+
+  /** Limits of water three metres deep on either side of the line. */
+  room(stage: number, s: number): [number, number] {
+    const { stages, left, right } = this.index.room
+    const f = clamp(stage, stages[0]!, stages.at(-1)! - 0.001)
+    const j = Math.max(0, stages.findIndex((v) => v > f) - 1)
+    const v = (f - stages[j]!) / (stages[j + 1]! - stages[j]!)
+    const k = clamp(s / 100, 0, left[0]!.length - 1.001)
+    const i = Math.floor(k)
+    const read = (side: number[][]) => lerp(lerp(side[j]![i]!, side[j]![i + 1]!, k - i), lerp(side[j + 1]![i]!, side[j + 1]![i + 1]!, k - i), v)
+    return [read(left), read(right)]
+  }
+
+  private pace(raw: RawVessel, known: number, stage: number): number {
+    return raw.way && Math.abs(stage - known) >= 1.5 ? usualPace(raw.way, stage) / usualPace(raw.way, known) : 1
+  }
+}

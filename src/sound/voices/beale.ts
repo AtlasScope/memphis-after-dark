@@ -11,7 +11,7 @@ import { Loop } from './loop'
 /** Height of the street above the gauge zero, metres. */
 const STREET = 21
 /** What the band leaves the desk at compared with the common level of the loops, dB. */
-const LOUDER = -5
+const LOUDER = -6
 
 interface Door {
   level: Dial
@@ -20,13 +20,22 @@ interface Door {
   wet: Dial
 }
 
+/** How loud a crowd is around midnight, 0..1: ten counts, one a second, then a roar that takes minutes to settle. */
+export function rejoice(seconds: number): number {
+  if (seconds < -10 || seconds > 180) return 0
+  if (seconds < 0) return (0.5 + 0.035 * (10 + seconds)) * ((seconds + 10) % 1 < 0.45 ? 1 : 0.06)
+  return Math.min(1, 0.6 + seconds) * (0.3 + 0.7 * Math.exp(-Math.max(0, seconds - 6) / 22)) * (1 - smoothstep(70, 180, seconds))
+}
+
 export class Beale {
   private readonly crowd: Loop
+  private readonly cheer: Loop
   private readonly doors: Door[] = []
 
-  constructor(booth: Booth) {
+  constructor(private readonly booth: Booth) {
     const { field, band } = booth.graph
     this.crowd = new Loop(booth, () => booth.bakery.get('loop', { name: 'crowd' }), field.rhythm, { twin: true, glide: 0.4 })
+    this.cheer = new Loop(booth, () => booth.bakery.get('loop', { name: 'cheer' }), field.rhythm, { glide: 0.06 })
     // The clubs play what the city plays: walk down the street and the band is behind the next door.
     const stage = booth.gain(1)
     for (const [id, share] of [
@@ -70,14 +79,22 @@ export class Beale {
     const d = Math.hypot(distance, high)
     const street = bearing(h, a[0] + (b[0] - a[0]) * along, STREET, -(a[1] + (b[1] - a[1]) * along))
     // Standing in the crowd it is on every side; from a distance it is one murmur.
-    const people = 73 + 8 * Math.log10(0.02 + busy) - 13 * Math.log10(Math.max(d, 14) / 14) - d / 260
+    const people = 71 + 8 * Math.log10(0.02 + busy) - 13 * Math.log10(Math.max(d, 14) / 14) - d / 260
     this.crowd.set({ level: busy > 0.03 ? heard(people) * still : 0, cutoff: Math.min(9000, airCutoff(d) * 1.2), pan: street.pan * smoothstep(20, 120, d) * 0.8, wet: 0.2 + 0.25 * smoothstep(20, 200, d) }, h.now)
 
+    // At midnight a street full of people who have counted down together lets go.
+    const party = 85 - 13 * Math.log10(Math.max(d, 14) / 14) - d / 500
+    // Made in good time, so that it is there on the second. Nobody can count down while the clock races.
+    if (h.newYear > -90 && h.newYear < 60) this.booth.bakery.get('loop', { name: 'cheer' })
+    this.cheer.set({ level: h.newYear < 0 && !h.events ? 0 : heard(party) * rejoice(h.newYear) * still, cutoff: airCutoff(d), pan: street.pan * smoothstep(20, 160, d) * 0.7, wet: 0.25 + 0.25 * smoothstep(20, 300, d) }, h.now)
+
+    // With the band already up in the mix its bass must not come round a second time through the wall.
+    const own = 1 - 0.4 * Math.min(1, this.booth.graph.bandLevel.gain.value)
     const nearest = CLUBS.map((c) => bearing(h, c.at[0], STREET + 2, -c.at[1])).sort((p, q) => p.distance - q.distance)
     this.doors.forEach((door, i) => {
       const p = nearest[i]!
       const level = fall(71, p.distance) - p.distance / 200 - 4 * i - 6 * smoothstep(40, 200, high)
-      door.level.to(open > 0 ? heard(level) * db(LOUDER) * open * Math.max(0.3, still) : 0, h.now)
+      door.level.to(open > 0 ? heard(level) * db(LOUDER) * own * open * Math.max(0.3, still) : 0, h.now)
       // Right at the door the cymbals come through too.
       door.tone.to(Math.min(420 + 60000 / (p.distance + 18), airCutoff(p.distance)), h.now)
       door.pan.to(p.pan, h.now)

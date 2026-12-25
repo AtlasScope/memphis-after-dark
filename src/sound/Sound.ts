@@ -13,6 +13,8 @@ import { Watch } from './watch'
 const TICK = 0.05
 const FADE_IN = 2.6
 const FADE_OUT = 0.5
+/** Milliseconds between two looks at whether the picture still moves. */
+const PATROL = 4000
 /** Where the volume slider rests when the mix is as loud as it was made to be. */
 const HOME = 0.8
 
@@ -30,7 +32,11 @@ export class Sound implements SoundEngine {
   private readonly watch = new Watch()
   private ticked = -1
   private gap = 0.05
-  private asleep = 0
+  private asleep: ReturnType<typeof setTimeout> | undefined
+  private patrol: ReturnType<typeof setInterval> | undefined
+  /** Gone quiet because no picture came any more. */
+  private dozing = false
+  private nudged = 0
   private failures = 0
   private ready: Promise<void> = Promise.resolve()
 
@@ -44,7 +50,7 @@ export class Sound implements SoundEngine {
     if (this.on) return
     this.on = true
     try {
-      window.clearTimeout(this.asleep)
+      clearTimeout(this.asleep)
       session('playback')
       const audio = this.audio ?? this.open()
       // Asked for at once, while the browser still remembers the click.
@@ -86,8 +92,17 @@ export class Sound implements SoundEngine {
 
   update(frame: Frame): void {
     const { audio, studio } = this
-    if (!this.on || !studio || audio?.state !== 'running') return
+    if (!this.on || !studio || !audio || document.hidden) return
+    if (this.dozing) return this.rise()
     const now = performance.now() / 1000
+    if (audio.state !== 'running') {
+      // A telephone call, or another app that wanted the loudspeaker: ask for it back now and then.
+      if (now - this.nudged > 2) {
+        this.nudged = now
+        audio.resume().catch(() => undefined)
+      }
+      return
+    }
     if (now - this.ticked < TICK) return
     const gap = Math.min(1, now - this.ticked)
     this.gap += ((this.ticked < 0 ? TICK : gap) - this.gap) * 0.2
@@ -106,23 +121,36 @@ export class Sound implements SoundEngine {
   }
 
   private open(): AudioContext {
-    const audio = new AudioContext({ latencyHint: 'playback' })
-    this.audio = audio
-    const { quality } = this.ctx
-    const light = quality?.tier === 'low' || matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 8) < 4
-    const studio = new Studio(audio, this.world, light)
+    const light = this.ctx.quality?.tier === 'low' || matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 8) < 4
+    const audio = listenIn(light)
+    let studio: Studio
+    try {
+      studio = new Studio(audio, this.world, light)
+    } catch (e) {
+      // Half an engine must not be found by the next attempt.
+      void audio.close()
+      throw e
+    }
     studio.setBalance(this.balance)
+    this.audio = audio
     this.studio = studio
     this.ready = studio.load()
     document.addEventListener('visibilitychange', () => {
       if (!this.on) return
       if (document.hidden) this.sleep()
-      else {
-        window.clearTimeout(this.asleep)
-        void audio.resume().then(() => this.on && !document.hidden && this.wake(1.2))
-      }
+      else this.rise()
     })
     return audio
+  }
+
+  /** Comes back after a rest that the visitor did not ask for. */
+  private rise(): void {
+    this.dozing = false
+    clearTimeout(this.asleep)
+    this.audio?.resume().then(
+      () => this.on && !document.hidden && this.wake(1.2),
+      () => undefined,
+    )
   }
 
   /** A slider moves loudness, not voltage. */
@@ -135,12 +163,24 @@ export class Sound implements SoundEngine {
     this.ticked = -1
     this.studio?.rejoin()
     this.fade(this.gain, seconds / 3)
+    // Should the picture stop for good, say because the graphics were lost, nothing would steer the sound: it must not drone on.
+    clearInterval(this.patrol)
+    let seen = NaN
+    this.patrol = setInterval(() => {
+      if (this.ticked === seen) {
+        this.sleep()
+        this.dozing = true
+      }
+      seen = this.ticked
+    }, PATROL)
   }
 
   private sleep(): void {
+    this.dozing = false
+    clearInterval(this.patrol)
     this.fade(0, FADE_OUT / 4)
-    window.clearTimeout(this.asleep)
-    this.asleep = window.setTimeout(() => void this.audio?.suspend(), FADE_OUT * 1000 + 250)
+    clearTimeout(this.asleep)
+    this.asleep = setTimeout(() => void this.audio?.suspend(), FADE_OUT * 1000 + 250)
   }
 
   private fade(to: number, tau: number): void {
@@ -150,6 +190,19 @@ export class Sound implements SoundEngine {
     g.cancelScheduledValues(audio.currentTime)
     g.setTargetAtTime(to, audio.currentTime, tau)
   }
+}
+
+/** The slower clock makes everything a third cheaper and leaves out only what lies above sixteen kilohertz. */
+const SLOW_CLOCK = 32000
+
+function listenIn(light: boolean): AudioContext {
+  if (light)
+    try {
+      return new AudioContext({ latencyHint: 'playback', sampleRate: SLOW_CLOCK })
+    } catch {
+      // Some browsers insist on the clock of the loudspeaker.
+    }
+  return new AudioContext({ latencyHint: 'playback' })
 }
 
 function session(type: 'playback' | 'auto'): void {

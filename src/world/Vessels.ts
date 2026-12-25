@@ -1,0 +1,429 @@
+/**
+ * Everything that floats: tows, harbour tugs, moored fleets, excursion boats, buoys and docks. Boats replay recorded AIS days
+ * (src/sim/river.ts); hulls are drawn in one call (vessels/Fleet.ts), their lights in another.
+ */
+import { Vector3, type PerspectiveCamera, type Ray } from 'three'
+import type { Basis } from '../city/types'
+import { openingMoment } from '../city/evening'
+import { riverChannel } from '../city/river'
+import { usualStage } from '../city/stage'
+import { damp, saturate, smoothstep } from '../core/math'
+import { hash01 } from '../core/random'
+import { G } from '../render/globals'
+import { LightField, TINT } from '../render/Lights'
+import { PITCH } from '../sim/tow'
+import { fix, seedOf, Traffic, type Choice, type DayFile, type RiverIndex } from '../sim/river'
+import type { FleetData } from '../workers/fleet.decode'
+import { Extras, type Dredge } from './vessels/extras'
+import { Fleet } from './vessels/Fleet'
+import { Flow } from './vessels/flow'
+import { floods, moored, running } from './vessels/lamps'
+import { Names } from './vessels/names'
+import { Searchlights } from './vessels/search'
+import { describe, describeRaft, worksHere } from './vessels/tell'
+import { Yard, type Afloat, type Spot } from './vessels/Yard'
+import { gunzip } from './loader'
+import type { River } from './River'
+import { Wakes, type WakeSource } from './Wakes'
+import type { Context, Followable, Frame, Pick, System } from './World'
+
+const RAD = Math.PI / 180
+/** East, north and reach of the bridges, which carry their own navigation lights. */
+const BRIDGES = [
+  [-150, 897, 420],
+  [-1500, -1800, 620],
+] as const
+
+export class Vessels implements System {
+  readonly name = 'vessels'
+  traffic!: Traffic
+  /** What is on the river now, nearest first. */
+  afloat: Afloat[] = []
+  choice!: Choice
+  /** River stage the boats sail on: the recorded one until somebody moves the lever. */
+  stage = 0
+  changed = false
+  private ms = 0
+  private ctx!: Context
+  private fleet!: Fleet
+  private yard!: Yard
+  private names!: Names
+  private lamps!: LightField
+  private wakes!: Wakes
+  private search!: Searchlights
+  private extras!: Extras
+  private flow!: Flow
+  private dredge: Dredge | null = null
+  private asked = new Set<string>()
+  private leaving: { day: string; closed: boolean } | null = null
+  private shown: { day: string; closed: boolean } | null = null
+  private swap = 1
+  private river: River | undefined
+
+  async load(ctx: Context): Promise<void> {
+    this.ctx = ctx
+    const { loader, pool, quality } = ctx
+    const r = await fetch(loader.base + 'river/index.json')
+    if (!r.ok) throw new Error(`${r.status} for the river days`)
+    const index = (await r.json()) as RiverIndex
+    this.river = ctx.world?.get<River>('river')
+    this.traffic = new Traffic(index, this.river && ((stage) => this.river!.speedAt(stage)))
+    const data = await new Promise<FleetData>((ok) => loader.add('models/vessels.bin', 1, async (a) => ok(await pool.run<FleetData>('fleet', await a.arrayBuffer()))))
+    this.names = new Names(quality.tier === 'low')
+    this.fleet = new Fleet(data, 4096, { highShadows: quality.highShadows, detail: quality.detail, names: this.names.texture })
+    this.yard = new Yard(this.fleet, this.names, index, data.head)
+    this.lamps = new LightField(2400, true, true, 'river')
+    this.wakes = new Wakes(quality.tier === 'low' || quality.tier === 'medium' ? 1024 : 2048)
+    const { uniforms } = ctx.engine.water
+    uniforms['tWake']!.value = this.wakes.target.texture
+    uniforms['uWakeTiles']!.value = this.wakes.tiles
+    this.search = new Searchlights(this.traffic, this.fleet)
+    const level = (e: number, n: number) => this.levelAt(e, n)
+    this.extras = new Extras(this.yard, this.fleet, this.traffic, level, this.names)
+    this.flow = new Flow(this.traffic, level, ctx.engine.scene)
+    ctx.engine.scene.add(this.fleet.mesh, this.lamps.mesh, this.search.mesh)
+    // Without the river itself (while working on boats alone) a straight line stands in for the measured flow.
+    ctx.city.add(riverChannel(ctx.city, { traffic: this.traffic, discharge: (ft) => this.river?.dischargeAt(ft) ?? 3e5 + 19000 * ft }))
+  }
+
+  levelAt(east: number, north: number): number {
+    return this.river?.levelAt(east, north) ?? G.uWaterLevel.value
+  }
+
+  /** Fetches a recorded day once. */
+  private need(day: string): boolean {
+    if (this.traffic.days.has(day)) return true
+    if (!this.asked.has(day)) {
+      this.asked.add(day)
+      const entry = this.traffic.index.days.find((d) => d.day === day)!
+      this.ctx.loader.add(`river/${entry.file}`, 1, async (r) => {
+        this.traffic.put(JSON.parse(new TextDecoder().decode(await gunzip(r))) as DayFile)
+      })
+    }
+    return false
+  }
+
+  settled(): boolean {
+    return !!this.choice && this.traffic.days.has(this.choice.entry.day)
+  }
+
+  update(f: Frame): void {
+    const { city } = this.ctx
+    const { levers } = city
+    this.choice = this.traffic.choose(f.ms, levers.riverClosed, openingMoment, usualStage)
+    const ready = this.need(this.choice.entry.day)
+    const known = this.choice.entry.stage
+    // A few feet between the recorded day and the scene's own date are left out; moving the lever counts in full.
+    const now = city.stageFt(f.ms)
+    this.changed = levers.stage !== null || Math.abs(now - known) > 9
+    const goal = this.changed ? now : known
+    this.stage = f.still || !this.shown ? goal : damp(this.stage, goal, 5, f.dt)
+
+    const want = { day: this.choice.entry.day, closed: levers.riverClosed }
+    if (ready && (this.shown?.day !== want.day || this.shown.closed !== want.closed)) {
+      this.leaving = this.shown
+      this.shown = want
+      this.swap = this.leaving ? 0 : 1
+    }
+    this.swap = f.still ? 1 : saturate(this.swap + f.dt / 1.5)
+    if (this.swap === 1) this.leaving = null
+
+    this.ms = f.ms
+    const eye = f.camera.position
+    const lit = f.light.lamps
+    // For everything that sways and drifts: a day long, begun again at noon in Memphis, when the recordings change as well.
+    const seconds = (((f.ms / 1000 + 21600) % 86400) + 86400) % 86400
+    this.names.tidy()
+    this.fleet.begin()
+    this.lamps.begin()
+    this.wakes.begin(f.camera)
+    this.afloat = []
+    const on = city.visible('river')
+    if (this.shown && on) this.sail(this.choice, this.swap, eye, lit, seconds)
+    if (this.leaving && on) this.sail(this.traffic.choose(f.ms, this.leaving.closed, openingMoment, usualStage), 1 - this.swap, eye, lit, seconds)
+    this.afloat.sort((a, b) => a.away - b.away)
+    this.still(eye, lit, seconds)
+    this.extras.anglers(seconds, now, smoothstep(-3, 1, f.light.sun.altitude))
+    this.extras.driftwood(seconds, now, (this.river?.speedAt(now) ?? 6) * 0.3048)
+    // On the day of the lowest water the dredge and the far end of her pipe are in the recording.
+    const digger = this.afloat.find((a) => a.boat.raw.model === 'dredge')
+    const outlet = this.afloat.find((a) => a.boat.raw.model === 'pontoon')
+    if (digger && outlet) this.extras.pipe(digger.spot, outlet.spot, seconds, lit, Math.min(digger.boat.fade, outlet.boat.fade))
+    this.dredge = levers.riverClosed || outlet ? null : this.extras.dredge(seconds, now, lit)
+    if (this.dredge && lit > 0) floods(this.lamps, this.dredge.spot, 1, this.fleet.about(this.fleet.model('dredge')), lit * this.dredge.fade)
+    this.churn(eye, lit)
+    this.sweep(lit)
+    this.fleet.end()
+    this.lamps.end()
+    this.lamps.mesh.visible = lit > 0
+    this.flow.update(f.ms, this.afloat, this.stage, (this.river?.speedAt(now) ?? 5) * 0.3048, this.ctx.engine.renderer)
+  }
+
+  private sail(choice: Choice, share: number, eye: Vector3, lit: number, seconds: number): void {
+    const boats = this.traffic.boats(choice, this.stage) ?? []
+    for (const boat of boats) {
+      const k = boat.day.vessels.indexOf(boat.raw)
+      const hull = this.yard.hull(boat, k, this.stage)
+      const spot = this.yard.spot(hull, boat.at, this.levelAt(boat.at.e, boat.at.n))
+      const mid = (hull.ahead - hull.astern) / 2
+      const away = Math.max(1, Math.hypot(spot.x + spot.sin * mid - eye.x, spot.y - eye.y, spot.z - spot.cos * mid - eye.z) - (hull.ahead + hull.astern) / 2)
+      // The dredge is either at home or out at the bar.
+      const fade = boat.fade * share * (boat.raw.model === 'dredge' && !worksHere(boat) ? 1 - this.extras.digging(this.ctx.city.stageFt(this.ms)) : 1)
+      if (fade <= 0) continue
+      const speed = Math.hypot(boat.at.ve - boat.at.ce, boat.at.vn - boat.at.cn)
+      this.yard.boat(hull, spot, fade, lit, seconds, speed, away < 1500)
+      this.yard.tow(hull, spot, fade, lit, away < 420)
+      if (lit > 0 && away < 16000) {
+        const info = this.fleet.about(hull.model)
+        if (away < 9000) running(this.lamps, hull, spot, info, fade)
+        floods(this.lamps, spot, boat.raw.scale, info, fade * lit, away < 700 ? 0 : away < 3000 ? 0.5 : 1)
+      }
+      if (share >= 0.5) this.afloat.push({ boat, hull, spot, away })
+    }
+  }
+
+  /** Wakes of the boats around the camera, and the light of their decks on the water. */
+  private churn(eye: Vector3, lit: number): void {
+    let room = 10
+    for (const { boat, hull, away } of this.afloat) {
+      if (away > 5000 || room <= 0) break
+      const { at, raw } = boat
+      if (raw.model === 'pontoon') continue
+      room--
+      const seed = hull.seed
+      // A boat that lies still over the ground has her engines idling.
+      const works = raw.kind === 'dredge' ? 0 : smoothstep(0.05, 0.6, Math.hypot(at.ve, at.vn))
+      const speed = Math.hypot(at.ve - at.ce, at.vn - at.cn)
+      const source: WakeSource = {
+        where: (ago, out) => void this.traffic.place(boat, ago, this.stage, out, seed),
+        ahead: 2 - hull.astern - hull.antenna,
+        half: hull.width / 2,
+        speed,
+        engine: works * (raw.kind === 'towboat' ? (raw.way > 0 ? 1.15 : 0.95) : raw.kind === 'harbour' ? 0.8 : 0.5),
+        long: hull.length - 4,
+        clock: boat.t,
+        fade: boat.fade,
+        wheels: true,
+      }
+      this.wakes.add(source, eye)
+      this.wakes.add({ ...source, ahead: hull.ahead - hull.antenna, half: hull.half, engine: hull.tow ? hull.length : 0, long: hull.ahead + hull.astern, wheels: false }, eye)
+    }
+    if (lit <= 0) return
+    for (const { boat, hull, spot, away } of this.afloat.slice(0, 3)) {
+      if (away > 1500) break
+      this.wakes.shine(spot.x, spot.z, away)
+      const scale = boat.raw.scale
+      for (const [x, y, z, power, tint, , fx, fz] of this.fleet.about(hull.model).lamps) {
+        // Decks further up keep most of their light to themselves.
+        if (y! > 7.5 || fx || fz) continue
+        this.wakes.lamp(
+          spot.x - spot.sin * z! * scale + spot.cos * x! * scale,
+          spot.z + spot.cos * z! * scale + spot.sin * x! * scale,
+          y! * scale,
+          power! * 0.42 * (y! > 4.2 ? 0.4 : 1),
+          tint !== 0,
+          boat.fade * lit,
+        )
+      }
+    }
+  }
+
+  /** Searchlights of the nearest tows, and the ones that lie on the wheelhouse roof unlit. */
+  private sweep(lit: number): void {
+    this.search.begin()
+    for (const a of this.afloat.slice(0, 6)) {
+      if (a.away > 7000) break
+      this.search.add(this.lamps, a, this.fleet.about(a.hull.model), this.stage, this.levelAt(a.boat.at.e, a.boat.at.n), lit)
+    }
+    this.search.end()
+  }
+
+  /** What stays in its place: rafts, docks, berthed boats, buoys. */
+  private still(eye: Vector3, lit: number, seconds: number): void {
+    const { index } = this.traffic
+    index.fleets.forEach(([, e, n], k) => {
+      const level = this.levelAt(e, n)
+      const s = this.yard.raft(k, level, lit, Math.sin(seconds / 47 + k * 1.7) + 0.6 * Math.sin(seconds / 19 + k))
+      if (lit > 0) moored(this.lamps, s.x, level + 4.4, s.z, s.h, s.long, s.wide)
+    })
+    index.docks.forEach(([model, e, n, heading, scale], k) => this.dock(model, e, n, heading * RAD, scale, k, lit, eye))
+    // A boat lies at her berth unless the recording shows her under way or somewhere else.
+    const out = new Map<string, number>()
+    for (const { boat } of this.afloat) if (boat.raw.name) out.set(boat.raw.name.toLowerCase(), boat.fade)
+    index.berths.forEach(([name, e, n, heading], k) => {
+      const fade = 1 - (out.get(name.toLowerCase()) ?? 0)
+      if (fade <= 0) return
+      const y = this.levelAt(e, n)
+      const h = heading * RAD
+      const sway = 0.003 * Math.sin(seconds / 6 + k * 2)
+      const spot: Spot = { x: e, y, z: -n, h, sin: Math.sin(h), cos: Math.cos(h) }
+      const model = this.fleet.model('queen')
+      const paint = this.fleet.paint(k === 1 ? 'belle' : 'queen')
+      this.yard.fixed('queen', spot.x, y, spot.z, h, { roll: sway, paint, name: this.names.cell(name.toUpperCase()), seed: hash01(k, 501), lit, fade })
+      this.yard.wheel(spot, 1, this.fleet.about(model).marks.wheel!, 0.3 + k, fade)
+      if (lit > 0) floods(this.lamps, spot, 1, this.fleet.about(model), lit * 0.8 * fade)
+    })
+    if (!out.has('kankakee')) this.dock('tender', 838, 1575, 50 * RAD, 1, 3, lit, eye)
+    // Lights on the bank mark the crossings; the ones on the bridges belong to the bridges.
+    if (lit > 0)
+      index.lights.forEach(([e, n, color, , period], k) => {
+        if (BRIDGES.some(([x, y, r]) => Math.hypot(e - x, n - y) < r)) return
+        const every = typeof period === 'number' ? period : 4
+        this.lamps.add({
+          x: e,
+          y: this.levelAt(e, n) + 9,
+          z: -n,
+          size: 0.14,
+          color: color === 'r' ? TINT.red : color === 'g' ? TINT.green : TINT.white,
+          candela: 90 * lit,
+          period: every,
+          duty: 0.22,
+          phase: hash01(k, 55),
+        })
+      })
+    // Buoys lean with the current and nod in it.
+    const speed = 1.05 * (0.6 + 0.012 * Math.max(-12, this.stage + 12))
+    index.buoys.forEach(([e, n, color], k) => {
+      const { s } = this.traffic.channel.project(e, n)
+      const [ue, un] = this.traffic.channel.along(s)
+      const nod = Math.sin(seconds * 1.9 + k * 2.1) * 0.05 + Math.sin(seconds * 0.7 + k) * 0.07
+      this.yard.fixed(color === 'r' ? 'buoy_red' : 'buoy_green', e, this.levelAt(e, n) - 0.12, -n, Math.atan2(-ue, -un), {
+        pitch: -(0.32 * speed + nod),
+        roll: Math.sin(seconds * 1.3 + k * 3) * 0.05,
+        seed: hash01(k, 77),
+      })
+    })
+  }
+
+  private dock(model: string, e: number, n: number, h: number, scale: number, k: number, lit: number, eye: Vector3): void {
+    const y = this.levelAt(e, n)
+    this.yard.fixed(model, e, y, -n, h, { scale, seed: hash01(k, 301), lit })
+    if (lit > 0 && Math.hypot(e - eye.x, -n - eye.z) < 6000)
+      floods(this.lamps, { x: e, y, z: -n, h, sin: Math.sin(h), cos: Math.cos(h) }, scale, this.fleet.about(this.fleet.model(model)), lit)
+  }
+
+  beforePass(_camera: PerspectiveCamera, pass: 'main' | 'reflection'): void {
+    this.fleet.beforePass(pass)
+    if (pass === 'main') this.wakes.render(this.ctx.engine.renderer)
+  }
+
+  /** The boat, tow or raft a ray meets first; far ones have a margin of a few pixels. */
+  pick(ray: Ray, pixel: number): Pick | null {
+    let best: Pick | null = null
+    const meet = (spot: Spot, box: Box, away: number): number | null => {
+      const near = through(ray, spot, box, away * pixel * 7)
+      return near !== null && (!best || near < best.distance) ? near : null
+    }
+    for (const a of this.afloat) {
+      const { hull } = a
+      // The boat itself is high and narrow, the barges low and wide.
+      const near = meet(a.spot, [hull.width / 2, 13, -hull.astern, hull.length / 2], a.away) ?? (hull.tow && meet(a.spot, [hull.half, 5.5, hull.length / 2, hull.ahead], a.away))
+      if (near !== null) best = { ...describe(a.boat, hull, this.choice, this.changed), channel: 'river', at: ray.at(near, new Vector3()), distance: near, follow: this.follow(a) }
+    }
+    for (const s of this.standing()) {
+      const near = meet(s.spot, s.box, Math.hypot(s.spot.x - ray.origin.x, s.spot.z - ray.origin.z))
+      if (near !== null) best = { title: s.title, detail: s.detail, basis: s.basis, channel: 'river', at: ray.at(near, new Vector3()), distance: near }
+    }
+    return best
+  }
+
+  /** What lies still and can be asked about. */
+  private standing(): { spot: Spot; box: Box; title: string; detail: string; basis: Basis }[] {
+    const { index } = this.traffic
+    const place = (e: number, n: number, h: number): Spot => ({ x: e, y: this.levelAt(e, n), z: -n, h, sin: Math.sin(h), cos: Math.cos(h) })
+    const list = index.fleets.map(([owner, e, n, heading, rows, abreast, kind]) => {
+      const [long, wide] = PITCH[kind]
+      return { spot: place(e, n, heading * RAD), box: [(abreast * wide) / 2, 5, (-rows * long) / 2, (rows * long) / 2] as Box, ...describeRaft(owner, rows * abreast, kind) }
+    })
+    const out = new Set(this.afloat.map((a) => a.boat.raw.name?.toLowerCase()))
+    for (const [name, e, n, heading] of index.berths)
+      if (!out.has(name.toLowerCase()))
+        list.push({
+          spot: place(e, n, heading * RAD),
+          box: [5, 11, -16, 16],
+          title: `${name} riverboat`,
+          detail: 'Tied up at the cobblestones. Her sailings appear on days when they were recorded.',
+          basis: 'reconstructed',
+        })
+    if (!out.has('kankakee'))
+      list.push({
+        spot: place(838, 1575, 50 * RAD),
+        box: [4, 9, -12, 12],
+        title: 'Kankakee',
+        detail: 'Coast Guard buoy tender at her dock on Mud Island. She keeps the buoys of the Lower Mississippi in their places.',
+        basis: 'reconstructed',
+      })
+    if (this.dredge)
+      list.push({
+        spot: this.dredge.spot,
+        box: [11, 16, -54, 54],
+        title: 'Hurley',
+        detail:
+          'When the river falls this far, the Corps of Engineers cuts its bars open. The dredge Hurley was recorded at this one on October 17, 2023, the day of the lowest water ever measured here.',
+        basis: 'simulated',
+      })
+    return list
+  }
+
+  private follow(a: Afloat): Followable {
+    const { boat, hull } = a
+    const told = describe(boat, hull, this.choice, this.changed)
+    const k = boat.day.vessels.indexOf(boat.raw)
+    const at = fix()
+    return {
+      id: `river-${boat.id}`,
+      channel: 'river',
+      ...told,
+      length: hull.ahead + hull.astern,
+      pose: (ms) => {
+        const choice = this.traffic.choose(ms, this.ctx.city.levers.riverClosed, openingMoment, usualStage)
+        const now = choice.entry.day === boat.day.entry.day ? this.traffic.boats(choice, this.stage, k)?.[0] : undefined
+        if (!now) return null
+        this.traffic.place(now, 0, this.stage, at, seedOf(boat.raw, k))
+        const s = this.yard.spot(hull, at, this.levelAt(at.e, at.n))
+        const mid = (hull.ahead - hull.astern) / 2
+        return { x: s.x + s.sin * mid, y: s.y + 4, z: s.z - s.cos * mid, heading: at.h, speed: Math.hypot(at.ve, at.vn) }
+      },
+    }
+  }
+
+  followables(): Followable[] {
+    return this.afloat
+      .filter((a) => a.boat.fade > 0.5 && a.boat.raw.model !== 'pontoon' && (a.boat.raw.way !== 0 || Math.hypot(a.boat.at.ve, a.boat.at.vn) > 0.6 || worksHere(a.boat)))
+      .sort((a, b) => rank(b) - rank(a))
+      .map((a) => this.follow(a))
+  }
+}
+
+/** Big tows near the middle of the city first. */
+function rank(a: Afloat): number {
+  return (a.hull.tow?.barges.length ?? 0) / 10 + (['excursion', 'cruise', 'dredge'].includes(a.boat.raw.kind) ? 3 : 0) - Math.hypot(a.spot.x + 300, a.spot.z + 600) / 2500
+}
+
+/** Half width, height, and how far a thing reaches astern (negative) and ahead of its middle. */
+type Box = readonly [half: number, high: number, back: number, front: number]
+
+/** Metres along a ray to a box that stands on the water, or null. */
+function through(ray: Ray, s: Spot, [half, high, back, front]: Box, slack: number): number | null {
+  const x = ray.origin.x - s.x
+  const z = ray.origin.z - s.z
+  const { x: dx, y: dy, z: dz } = ray.direction
+  let near = 0
+  let far = Infinity
+  // Across, up and along, in the axes of the boat.
+  for (const [p, d, lo, hi] of [
+    [x * s.cos + z * s.sin, dx * s.cos + dz * s.sin, -half, half],
+    [ray.origin.y - s.y, dy, 0, high],
+    [x * s.sin - z * s.cos, dx * s.sin - dz * s.cos, back, front],
+  ] as const) {
+    if (Math.abs(d) < 1e-9) {
+      if (p < lo - slack || p > hi + slack) return null
+      continue
+    }
+    const a = (lo - slack - p) / d
+    const b = (hi + slack - p) / d
+    near = Math.max(near, Math.min(a, b))
+    far = Math.min(far, Math.max(a, b))
+  }
+  return near <= far ? near : null
+}

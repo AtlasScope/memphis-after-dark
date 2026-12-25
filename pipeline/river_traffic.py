@@ -15,7 +15,6 @@ import math
 import sys
 import time
 import zlib
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -23,8 +22,9 @@ import pyarrow.parquet as pq
 from numba import njit
 
 from common import OUT, RAW, gz, to_local
+from river_afloat import Water, ease_off, outline_dry
 from river_places import piers, places
-from river_tows import MODELS, compose, name_case
+from river_tows import MODELS, compose
 
 AIS = RAW / "river" / "ais"
 CITY = ZoneInfo("America/Chicago")
@@ -32,13 +32,14 @@ KNOT = 0.514444
 STEP = 15  # seconds between the points of the dense path
 
 # The recorded evenings the page can play: noon to noon at Memphis. `opening` is the towboat that is on her way up to
-# the M bridge as the evening begins; the day is set to the clock by her (see src/sim/river.ts).
+# the M bridge as the evening begins; the day is set to the clock by her (see src/sim/river.ts). `lowest` is the lowest
+# stage, in feet, on which the page plays the day for dates of other years: nothing may lie dry then.
 DAYS = {
-    "2024-12-24": {"opening": "SALLY ARCHER", "note": "Christmas Eve"},
-    "2026-09-26": {"opening": "LCPL PHILLIP C GEORGE", "note": "a Saturday with the excursion boats out"},
-    "2023-10-17": {"note": "the lowest water ever recorded at Memphis"},
-    "2019-03-04": {"note": "high water"},
-    "2021-05-12": {"closed": True, "note": "the river closed under the cracked I-40 bridge"},
+    "2024-12-24": {"opening": "SALLY ARCHER", "lowest": 8.5, "note": "Christmas Eve"},
+    "2026-09-26": {"opening": "LCPL PHILLIP C GEORGE", "lowest": -1, "note": "a Saturday with the excursion boats out"},
+    "2023-10-17": {"lowest": -12, "note": "the lowest water ever recorded at Memphis"},
+    "2019-03-04": {"lowest": 38, "note": "high water"},
+    "2021-05-12": {"closed": True, "lowest": 9, "note": "the river closed under the cracked I-40 bridge"},
 }
 
 
@@ -112,7 +113,7 @@ def read(days):
             continue
         said = [n for n in name[k] if n]
         best = lambda c: float(np.nanmax(np.r_[0.0, c[k]]))  # noqa: E731
-        vessels.append({"name": max(set(said), key=said.count).strip() if said else "", "length": best(length), "width": best(width), "draft": best(draft), "kind": int(best(kind)),
+        vessels.append({"name": max(sorted(set(said)), key=said.count).strip() if said else "", "length": best(length), "width": best(width), "draft": best(draft), "kind": int(best(kind)),
                         "t": stamp[k], "e": east[k], "n": north[k], "sog": sog[k] * KNOT, "cog": np.radians(cog[k]), "hdg": np.where(heading[k] < 360, heading[k], np.nan)})
     return vessels
 
@@ -134,15 +135,14 @@ def rts(t, p, v, sp, sv, q):
         if i:
             h = t[i] - t[i - 1]
             a += b * h
-            paa, pab, pbb = paa + 2 * h * pab + h * h * pbb + q * h**3 / 3, pab + h * pbb + q * h * h / 2, pbb + q * h
+            paa, pab, pbb = paa + 2 * h * pab + h * h * pbb + q[i] * h**3 / 3, pab + h * pbb + q[i] * h * h / 2, pbb + q[i] * h
         x[i, 0], x[i, 1], px[i, 0, 0], px[i, 0, 1], px[i, 1, 0], px[i, 1, 1] = a, b, paa, pab, pab, pbb
         if not np.isnan(p[i]):
             s = paa + sp[i] ** 2
             r = p[i] - a
-            if r * r < 36 * s or i < 3:
-                ka, kb = paa / s, pab / s
-                a, b = a + ka * r, b + kb * r
-                paa, pab, pbb = paa * (1 - ka), pab * (1 - ka), pbb - kb * pab
+            ka, kb = paa / s, pab / s
+            a, b = a + ka * r, b + kb * r
+            paa, pab, pbb = paa * (1 - ka), pab * (1 - ka), pbb - kb * pab
         if not np.isnan(v[i]):
             s = pbb + sv[i] ** 2
             r = v[i] - b
@@ -219,16 +219,40 @@ class Current:
         return (rows[:, :2] * (1 - self.mix) + rows[:, 2:] * self.mix) / 1000
 
 
-def smooth(v, line):
+def pieces(v, water):
+    """The stretches of a record in which it is known where the boat was. Ends without water near them are left out: a crew
+    boat on its trailer, or somebody else's position. A long silence breaks the record in two when it lies between two far
+    places or when she was under way: a boat that comes back after an hour has been somewhere."""
+    # The dredge and the end of her pipe work on the very bar that the survey still shows.
+    keep = water.ashore(v["e"], v["n"]) < (2000 if v["name"].startswith("HURLEY") else 60)
+    t, e, n, going = v["t"][keep], v["e"][keep], v["n"][keep], np.nan_to_num(v["sog"][keep]) > 1
+    gap, far = np.diff(t), np.hypot(np.diff(e), np.diff(n))
+    ends = np.flatnonzero((gap > 1500) & np.where(far > 250, far / np.maximum(gap, 1) < 0.6, going[:-1] | going[1:]))
+    rows = np.split(np.flatnonzero(keep), ends + 1)
+    return [{**v, **{key: v[key][k] for key in ("t", "e", "n", "sog", "cog", "hdg")}} for k in rows if len(k) >= 6]
+
+
+def smooth(v, line, water):
     """A dense path every STEP seconds: time, east, north, speeds, and the heading in unwrapped degrees where it was sent."""
     t, e, n = v["t"].astype(float), v["e"], v["n"]
-    # Single positions that jump away and back belong to somebody else or to a bad fix.
+    # Single positions that jump away and back belong to somebody else or to a bad fix: they lie far beside the line between
+    # their neighbours, farther than the boat could have gone at the speed she sent.
     ok = np.ones(len(t), bool)
-    for _ in range(2):
+    for _ in range(3):
         k = np.flatnonzero(ok)
-        go = np.hypot(np.diff(e[k]), np.diff(n[k])) / np.maximum(np.diff(t[k]), 1)
-        bad = (np.r_[go, 0] > 18) & (np.r_[0, go] > 18)
-        ok[k[bad]] = False
+        if len(k) < 6:
+            break
+        before, after = np.diff(t[k])[:-1], np.diff(t[k])[1:]
+        u = before / (before + after)
+        off = np.hypot(e[k][1:-1] - e[k][:-2] * (1 - u) - e[k][2:] * u, n[k][1:-1] - n[k][:-2] * (1 - u) - n[k][2:] * u)
+        pace = np.maximum(np.maximum(v["sog"][k][:-2], v["sog"][k][1:-1]), v["sog"][k][2:])
+        worst = off > 45 + 0.75 * np.nan_to_num(pace, nan=3.0) * np.maximum(before, after)
+        # Of two suspects side by side only the worse one goes, then the test is run again.
+        score = np.where(worst, off, 0)
+        worst &= (score >= np.r_[0, score[:-1]]) & (score >= np.r_[score[1:], 0])
+        if not worst.any():
+            break
+        ok[k[1:-1][worst]] = False
     t, e, n = t[ok], e[ok], n[ok]
     sog, cog, hdg = v["sog"][ok], v["cog"][ok], v["hdg"][ok]
     ve, vn = sog * np.sin(cog), sog * np.cos(cog)
@@ -236,43 +260,63 @@ def smooth(v, line):
     ve, vn = np.where(slow, 0.0, ve), np.where(slow, 0.0, vn)
     heavy = v["length"] > 75 or v["tow"]
     push = 2.0e-4 if heavy else 1.2e-3 if v["length"] >= 30 else 1.2e-2
-    sp = np.full(len(t), 6.0)
-    # A long silence while under way is filled along the river, not across the bank.
+    # A silence is filled along the river or around the point of land, not across it. Left empty, it would send the curve out
+    # as fast as she last went and back again.
     add = []
-    for i in np.flatnonzero(np.diff(t) > 240):
-        far = math.hypot(e[i + 1] - e[i], n[i + 1] - n[i])
-        if far < 250:
-            continue
+    for i in np.flatnonzero(np.diff(t) > 90):
+        a, b, gap = (e[i], n[i]), (e[i + 1], n[i + 1]), t[i + 1] - t[i]
+        far = math.dist(a, b)
+        m = np.arange(1, int(gap // 45) + 1) / (gap / 45)
+        m = m[m < 0.98]
         (s0, s1), (d0, d1) = line.to(e[i : i + 2], n[i : i + 2])
-        if max(abs(d0), abs(d1)) > 900:
+        if gap > 240 and far > 250 and max(abs(d0), abs(d1)) < 900:
+            pe, pn = line.at(s0 + (s1 - s0) * m, d0 + (d1 - d0) * m)
+            if (water.ashore(pe, pn) < 10).all():
+                add.append(np.c_[t[i] + gap * m, pe, pn, np.full(len(m), 30.0)])
+                continue
+        if far < 120 or not water.blocked(a, b):
+            if gap > 180:
+                add.append(np.c_[t[i] + gap * m, a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m, np.full(len(m), 8.0)])
             continue
-        m = np.arange(1, int((t[i + 1] - t[i]) // 60)) / ((t[i + 1] - t[i]) / 60)
-        pe, pn = line.at(s0 + (s1 - s0) * m, d0 + (d1 - d0) * m)
-        add.append(np.c_[t[i] + (t[i + 1] - t[i]) * m, pe, pn])
-    extra = np.concatenate(add) if add else np.zeros((0, 3))
+        x, y = water.way(a, b)
+        along = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]
+        add.append(np.c_[t[i] + gap * m, np.interp(m * along[-1], along, x), np.interp(m * along[-1], along, y), np.full(len(m), 8.0)])
+    extra = np.concatenate(add) if add else np.zeros((0, 4))
     grid = np.arange(math.ceil(t[0] / STEP) * STEP, t[-1] + 1, STEP, dtype=float)
     every = np.unique(np.r_[t, extra[:, 0], grid])
-    at = lambda times, values, fill: np.where(np.isin(every, times), fill, np.nan) if values is None else put(every, times, values)  # noqa: E731
-    pe, pn = at(t, e, None), at(t, n, None)
+    pe, pn = put(every, t, e), put(every, t, n)
     se = np.full(len(every), 6.0)
     if len(extra):
         k = np.searchsorted(every, extra[:, 0])
         free = np.isnan(pe[k])
-        pe[k[free]], pn[k[free]], se[k[free]] = extra[free, 1], extra[free, 2], 30.0
+        pe[k[free]], pn[k[free]], se[k[free]] = extra[free, 1], extra[free, 2], extra[free, 3]
     sv = np.full(len(every), 0.2)
-    path_e = rts(every, pe, at(t, ve, None), se, sv, push)
-    path_n = rts(every, pn, at(t, vn, None), se, sv, push)
+    # Where the speeds she sent change quickly she was allowed to: starting, stopping, turning on the spot.
+    known = np.isfinite(ve) & np.isfinite(vn)
+    jump = np.hypot(np.diff(ve[known]), np.diff(vn[known]))
+    lively = push + np.maximum(0, jump - 0.35) ** 2 / np.maximum(np.diff(t[known]), 5)
+    push = lively[np.clip(np.searchsorted(t[known], every) - 1, 0, len(lively) - 1)] if len(lively) else np.full(len(every), push)
+    path_e = rts(every, pe, put(every, t, ve), se, sv, push)
+    path_n = rts(every, pn, put(every, t, vn), se, sv, push)
     k = np.searchsorted(every, grid)
     out = {"t": grid, "e": path_e[k, 0], "n": path_n[k, 0], "ve": path_e[k, 1], "vn": path_n[k, 1]}
-    del sp
     good = np.isfinite(hdg)
     if good.sum() > 5 and good.mean() > 0.3:
         h = np.degrees(np.unwrap(np.radians(hdg[good])))
         both = np.unique(np.r_[t[good], grid])
         turn = 2e-3 if heavy else 2e-2 if v["length"] >= 30 else 2.0
-        filt = rts(both, put(both, t[good], h), np.full(len(both), np.nan), np.full(len(both), 0.8), np.full(len(both), 1.0), turn * 1e-2)
+        filt = rts(both, put(both, t[good], h), np.full(len(both), np.nan), np.full(len(both), 0.8), np.full(len(both), 1.0), np.full(len(both), turn * 1e-2))
         out["h"] = filt[np.searchsorted(both, grid), 0]
     return out
+
+
+def stray(v, path):
+    """How far the path runs from the positions that were sent, metres: the ninety-eighth percentile."""
+    inside = (v["t"] >= path["t"][0]) & (v["t"] <= path["t"][-1])
+    if not inside.any():
+        return 0.0
+    t = v["t"][inside]
+    return float(np.percentile(np.hypot(np.interp(t, path["t"], path["e"]) - v["e"][inside], np.interp(t, path["t"], path["n"]) - v["n"][inside]), 98))
 
 
 def put(every, times, values):
@@ -282,7 +326,8 @@ def put(every, times, values):
 
 
 def settle(path):
-    """A moored boat's position wanders with the satellites. Hold her still while she is."""
+    """A moored boat's position wanders with the satellites. Hold her still while she is. A dredge at work hauls herself
+    along slower than that wandering: she is held to the medians of ten minutes instead."""
     speed = np.hypot(path["ve"], path["vn"])
     still = speed < 0.22
     n = len(still)
@@ -295,15 +340,17 @@ def settle(path):
         while j + 1 < n and still[j + 1]:
             j += 1
         if (j - i) * STEP >= 300:
-            ce, cn = np.median(path["e"][i : j + 1]), np.median(path["n"][i : j + 1])
+            rows = np.arange(i, j + 1)
+            blocks = np.array_split(rows, max(1, round(len(rows) * STEP / 600)))
+            middle = [b.mean() for b in blocks]
+            medians = {key: [np.median(path[key][b]) for b in blocks] for key in ("e", "n", "h") if key in path}
+            creeps = math.hypot(np.ptp(medians["e"]), np.ptp(medians["n"])) > 30
             ease = np.minimum(1, np.minimum(np.arange(j - i + 1) if i else np.full(j - i + 1, 99), np.arange(j - i, -1, -1) if j < n - 1 else np.full(j - i + 1, 99)) / 12)
             ease = ease * ease * (3 - 2 * ease)
-            for key, c in (("e", ce), ("n", cn)):
-                path[key][i : j + 1] += (c - path[key][i : j + 1]) * ease
-            if "h" in path:
-                h = np.median(path["h"][i : j + 1])
-                path["h"][i : j + 1] += (h - path["h"][i : j + 1]) * ease
-            path["still"][i : j + 1] = ease >= 1
+            for key, m in medians.items():
+                held = np.interp(rows, middle, m) if creeps else np.median(path[key][rows])
+                path[key][rows] += (held - path[key][rows]) * ease
+            path["still"][rows] = (ease >= 1) & (not creeps)
         i = j + 1
     path["ve"], path["vn"] = np.gradient(path["e"], STEP), np.gradient(path["n"], STEP)
     path["ve"][path["still"]] = path["vn"][path["still"]] = 0
@@ -449,19 +496,24 @@ def build(day, line, gates, pier_list):
     begin, end = start.timestamp(), (start + dt.timedelta(days=1)).timestamp()
     files = [d for d in (day, str(date + dt.timedelta(days=1))) if (AIS / f"{d}.parquet").exists()]
     stage = stage_on(day)
-    flow = Current(stage)
+    flow, water = Current(stage), Water(about["lowest"])
     vessels, rows, opening = [], [], None
+    known = []
     for v in read(files):
         inside = (v["t"] >= begin - 4 * 3600) & (v["t"] <= end + 4 * 3600)
         if inside.sum() < 6:
             continue
         for key in ("t", "e", "n", "sog", "cog", "hdg"):
             v[key] = v[key][inside]
-        roam = np.hypot(np.ptp(v["e"]), np.ptp(v["n"]))
-        v["tow"] = None
-        path = smooth(v, line)
+        v["tow"], v["roam"] = None, np.hypot(np.ptp(v["e"]), np.ptp(v["n"]))
+        known += pieces(v, water)
+    for v in known:
+        path = smooth(v, line, water)
         if len(path["t"]) < 10:
             continue
+        off = stray(v, path)
+        if off > 60:
+            print(f"  {day}: the path of {v['name'] or 'a boat'} leaves its positions by {off:.0f} m")
         path["still"] = np.zeros(len(path["t"]), bool)
         settle(path)
         path = window(path, begin, end)
@@ -474,12 +526,24 @@ def build(day, line, gates, pier_list):
         going = ~path["still"] & (np.hypot(path["ve"], path["vn"]) > 0.8)
         pace = float(np.median(through[going])) if going.any() else 0.0
         way = m[1] if m else s[1] if s else 0
-        craft = compose(v, way, pace, stage, roam, about.get("closed", False))
+        craft = compose(v, way, pace, stage, v["roam"], about.get("closed", False))
         if craft is None:
             continue
-        ahead, astern, half = craft.pop("reach")
-        craft["moved"] = round(clear_piers(path, (ahead, astern, half), pier_list), 1)
-        k = knots(path)
+        outline, alone = craft.pop("reach"), craft.pop("alone")
+        if "tow" in craft and craft["tow"]["basis"] == "rule" and not way and not about.get("closed"):
+            # Nobody sent these barges. Where they would lie ashore much of the time, she has none.
+            if outline_dry(path, outline, water)(np.arange(len(path["t"]))).mean() > 0.02:
+                del craft["tow"]
+                outline = alone
+        # The dredge works where the survey still shows the bar that she is taking away.
+        aside = 0.0 if craft["kind"] == "dredge" else ease_off(path, outline, water)
+        if aside:
+            path["ve"], path["vn"] = np.gradient(path["e"], STEP), np.gradient(path["n"], STEP)
+        craft["moved"] = round(max(aside, clear_piers(path, outline, pier_list)), 1)
+        if aside > 45:
+            print(f"  {day}: {v['name'] or 'a boat'} is moved {aside:.0f} m off dry ground")
+        # Harbour tugs shuffle about all day; a boat's width of tolerance is enough for them.
+        k = knots(path) if craft["kind"] == "towboat" and way else knots(path, 2.5, 2.0)
         table = np.c_[path["t"][k] - begin, path["e"][k] * 4, path["n"][k] * 4, path["ve"][k] * 100, path["vn"][k] * 100, path["h"][k] * 10, current[k] * 100]
         table = np.round(table).astype(int)
         table[1:] -= table[:-1].copy()

@@ -26,6 +26,7 @@
   bottom: calc(var(--transport) + 0.6rem);
   right: var(--right);
   width: 21rem;
+  max-height: calc(100% - var(--transport) - 1.2rem);
   border: 1px solid var(--hair);
 }
 

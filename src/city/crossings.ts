@@ -17,14 +17,16 @@ export interface BridgeFacts {
   /** Left out where no source names one. */
   engineer?: string
   carries: string
+  /** One more thing worth knowing. */
+  story: string
 }
 
 export const BRIDGES: Readonly<Record<BridgeId, BridgeFacts>> = {
-  hernando_de_soto: { id: 'hernando_de_soto', name: 'Hernando de Soto Bridge', known: 'the M bridge', opened: '1973-08-02', carries: 'Interstate 40, six lanes' },
-  harahan: { id: 'harahan', name: 'Harahan Bridge', known: 'Big River Crossing', opened: '1916-07-14', engineer: 'Ralph Modjeski', carries: 'two Union Pacific tracks and, since October 22, 2016, the walkway of Big River Crossing' },
-  frisco: { id: 'frisco', name: 'Frisco Bridge', opened: '1892-05-12', engineer: 'George S. Morison', carries: 'one BNSF track' },
-  memphis_arkansas: { id: 'memphis_arkansas', name: 'Memphis & Arkansas Bridge', known: 'the Old Bridge', opened: '1949-12-17', engineer: 'Modjeski and Masters', carries: 'Interstate 55, four lanes' },
-  mud_island: { id: 'mud_island', name: 'Mud Island bridge', opened: '1982-07-03', carries: 'a footbridge with a suspended tram under it, closed since July 2018' },
+  hernando_de_soto: { id: 'hernando_de_soto', name: 'Hernando de Soto Bridge', known: 'the M bridge', opened: '1973-08-02', carries: 'Interstate 40, six lanes', story: 'Strengthened from 2000 to 2015 to stand through an earthquake of magnitude 7.7.' },
+  harahan: { id: 'harahan', name: 'Harahan Bridge', opened: '1916-07-14', engineer: 'Ralph Modjeski', carries: 'two Union Pacific tracks and, since October 22, 2016, the walkway of Big River Crossing', story: 'Before 1949 cars crossed as well, on roadways hung outside the trusses.' },
+  frisco: { id: 'frisco', name: 'Frisco Bridge', opened: '1892-05-12', engineer: 'George S. Morison', carries: 'one BNSF track', story: 'The first bridge over the lower Mississippi.' },
+  memphis_arkansas: { id: 'memphis_arkansas', name: 'Memphis & Arkansas Bridge', known: 'the Old Bridge', opened: '1949-12-17', engineer: 'Modjeski and Masters', carries: 'Interstate 55, four lanes', story: 'It took the cars off the Harahan next door. Its own replacement, Kings\' Crossing, is being designed.' },
+  mud_island: { id: 'mud_island', name: 'Mud Island bridge', opened: '1982-07-03', carries: 'a footbridge with a suspended tram under it, closed since July 2018', story: 'The two cars hung on one cable and passed each other in the middle.' },
 }
 
 /** A line of points in the direction of travel. */
@@ -41,8 +43,17 @@ export interface Lane extends Line {
   /** Metres. */
   width: number
   mph: number
-  /** Lanes this one leads into; none where the road leaves the bridge. */
+  /** Lanes that begin where this one ends; none where the road leaves the bridge. */
   next: string[]
+  /** This lane parts from the side of another, so many metres along it. */
+  leaves?: Fork
+  /** This lane ends by merging into the side of another, so many metres along it. */
+  joins?: Fork
+}
+
+export interface Fork {
+  id: string
+  metres: number
 }
 
 export interface Track extends Line {

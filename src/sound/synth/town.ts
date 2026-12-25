@@ -123,6 +123,8 @@ export function joint(rate: number, seed: number): Clip {
     const slap = Biquad.band(rate, 620, 0.6)
     for (let i = 0; i < 0.04 * rate; i++) x[Math.round(at) + i]! += slap.step(gauss(r)) * 0.5 * Math.exp(-i / (0.007 * rate))
   }
+  // Short thumps that all begin upwards leave an offset behind.
+  Biquad.high(rate, 30).run(x)
   return struck(rate, [edges(x, rate, 0.0005, 0.12)])
 }
 
@@ -220,6 +222,73 @@ export function crowd(rate: number): Clip {
     // People who have to talk over a band push their voices up around a kilohertz.
     Biquad.peak(rate, 1050, 0.8, 5).runLoop(c)
   })
+  return levelled(rate, out)
+}
+
+const AAH = [820, 1300, 2600] as const
+const YEAH = [480, 1900, 2550] as const
+const OOH = [430, 880, 2350] as const
+
+/** The same people at the moment they have waited for all night: long open vowels, whistles, clapping. */
+export function cheer(rate: number): Clip {
+  const n = loopSize(9, rate)
+  const r = rng(271)
+  const out = [new Float32Array(n), new Float32Array(n)] as [Float32Array, Float32Array]
+  const place = (x: Float32Array, at: number, pan: number, gain: number): void => {
+    const a = ((pan + 1) * Math.PI) / 4
+    addLoop(out[0], x, at, gain * Math.cos(a))
+    addLoop(out[1], x, at, gain * Math.sin(a))
+  }
+  for (let person = 0; person < 30; person++) {
+    const woman = person % 2 === 1
+    const size = woman ? 1.16 : 1
+    const base = woman ? between(r, 330, 480) : between(r, 190, 300)
+    const near = Math.pow(r(), 1.4)
+    const pan = between(r, -0.9, 0.9)
+    for (let t = r() * 1.5; t < n / rate; t += between(r, 0.2, 1.1)) {
+      const length = between(r, 0.7, 2.2)
+      const [from, to] = pick(r, [[AAH, AAH], [YEAH, AAH], [OOH, OOH]] as const)
+      const call = new Float32Array(Math.round(length * rate))
+      const bands = from.map((f) => Biquad.band(rate, f * size, 6))
+      const lift = between(r, 0.88, 1.15)
+      let phase = r()
+      for (let i = 0; i < call.length; i++) {
+        const u = i / call.length
+        if (i % 64 === 0 && u < 0.4) for (let k = 0; k < 3; k++) bands[k]!.tune(rate, lerp(from[k]!, to[k]!, u / 0.4) * size, 6)
+        // Up to the note, held a little unsteadily, and down as the breath runs out.
+        phase += (base * lift * (0.86 + 0.18 * Math.min(1, u * 7) - 0.2 * u ** 3 + 0.012 * Math.sin(35 * u * length))) / rate
+        if (phase > 1) phase -= 1
+        // Shouting shuts the vocal folds harder than talking does.
+        const source = (phase < 0.45 ? Math.sin((Math.PI * phase) / 0.45) * (phase / 0.45) : 0) - 0.17 + (r() - 0.5) * 0.12
+        call[i] = (bands[0]!.step(source) + 0.9 * bands[1]!.step(source) + 0.55 * bands[2]!.step(source)) * Math.min(1, u * length * 14) * Math.min(1, (1 - u) * 3.2)
+      }
+      Biquad.low(rate, 1600 + 3600 * near, 0.6).run(call)
+      place(call, t * rate, pan, 0.25 + 0.75 * near)
+      place(call, (t + 0.06 + 0.03 * near) * rate, -pan, 0.2)
+      t += length
+    }
+  }
+  let loud = 0
+  for (const v of out[0]) loud += v * v
+  loud = Math.sqrt(loud / n)
+  for (let k = 0; k < 5; k++) {
+    // Two fingers in the mouth.
+    const whistle = new Float32Array(Math.round(between(r, 0.4, 0.8) * rate))
+    const [low, high] = [between(r, 1700, 2100), between(r, 2700, 3300)]
+    let phase = 0
+    for (let i = 0; i < whistle.length; i++) {
+      const u = i / whistle.length
+      phase += (TAU * (low + (high - low) * Math.sin(Math.PI * Math.min(1, u * 1.35)))) / rate
+      whistle[i] = Math.sin(phase) * Math.sin(Math.PI * u) ** 0.6
+    }
+    place(whistle, r() * n, between(r, -0.8, 0.8), loud * between(r, 0.18, 0.5))
+  }
+  for (let k = 0; k < 260; k++) {
+    const clap = new Float32Array(Math.round(0.03 * rate))
+    const palm = Biquad.band(rate, between(r, 850, 1900), 1.1)
+    for (let i = 0; i < clap.length; i++) clap[i] = palm.step(gauss(r)) * Math.exp(-i / (0.006 * rate)) * Math.min(1, i / 6)
+    place(clap, r() * n, between(r, -1, 1), loud * between(r, 0.3, 1.5))
+  }
   return levelled(rate, out)
 }
 

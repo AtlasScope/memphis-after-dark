@@ -19,9 +19,11 @@ import { G } from './globals'
 
 export const LAYER_SHADOW = 1
 export const LAYER_REFLECT = 2
+/** What the widest cascade sees: a texel there is nine metres across, so only the ground and tall or broad things belong. */
+export const LAYER_SHADOW_FAR = 3
 
-/** Adds a depth-only twin of a mesh to the shadow layer. */
-export function castShadow(mesh: Mesh, depthMaterial: Material): Mesh {
+/** Adds a depth-only twin of a mesh to the shadow layer. `far: false` keeps small things out of the widest cascade. */
+export function castShadow(mesh: Mesh, depthMaterial: Material, far = true): Mesh {
   const twin = mesh.clone(false) as Mesh
   twin.material = depthMaterial
   twin.position.set(0, 0, 0)
@@ -29,17 +31,22 @@ export function castShadow(mesh: Mesh, depthMaterial: Material): Mesh {
   twin.scale.set(1, 1, 1)
   twin.updateMatrix() // the clone copies the parent's matrix, which would apply twice
   twin.layers.set(LAYER_SHADOW)
+  if (far) twin.layers.enable(LAYER_SHADOW_FAR)
   mesh.add(twin)
   return twin
 }
 
 /** Half width of each cascade, times the reach. */
 export const RADII = [1, 5, 26]
+/** Frames until a cascade is drawn again although nothing asks for it, and the fewest between two drawings while the sun runs. */
+const LONGEST = [2, 8, 60]
+const SHORTEST = [1, 3, 11]
 
 export class Shadows {
   private targets: WebGLRenderTarget[]
   private cams: OrthographicCamera[]
-  private keys = ['', '', '']
+  private suns = ['', '', '']
+  private places = ['', '', '']
   private age = [0, 0, 0]
   private center = new Vector3()
 
@@ -55,9 +62,9 @@ export class Shadows {
       t.depthTexture = d
       return t
     })
-    this.cams = RADII.map(() => {
+    this.cams = RADII.map((_, i) => {
       const c = new OrthographicCamera()
-      c.layers.set(LAYER_SHADOW)
+      c.layers.set(i === RADII.length - 1 ? LAYER_SHADOW_FAR : LAYER_SHADOW)
       return c
     })
     G.tShadow0.value = this.targets[0]!.depthTexture
@@ -86,11 +93,13 @@ export class Shadows {
       const cam = this.cams[i]!
       const step = r / 6
       this.center.set(Math.round(focus.x / step) * step, focus.y, Math.round(focus.z / step) * step)
-      const key = `${dir.x.toFixed(4)},${dir.y.toFixed(4)},${dir.z.toFixed(4)},${this.center.x.toFixed(0)},${this.center.z.toFixed(0)},${r.toFixed(0)}`
-      this.age[i]!++
-      const maxAge = [2, 8, 60][i]!
-      if (!force && key === this.keys[i] && this.age[i]! < maxAge) return
-      this.keys[i] = key
+      const sun = `${dir.x.toFixed(4)},${dir.y.toFixed(4)},${dir.z.toFixed(4)}`
+      const place = `${this.center.x.toFixed(0)},${this.center.z.toFixed(0)},${r.toFixed(0)}`
+      const age = ++this.age[i]!
+      const wanted = place !== this.places[i] || age >= (sun === this.suns[i] ? LONGEST : SHORTEST)[i]!
+      if (!force && !wanted) return
+      this.suns[i] = sun
+      this.places[i] = place
       this.age[i] = 0
       const depth = r + 900
       cam.left = -r

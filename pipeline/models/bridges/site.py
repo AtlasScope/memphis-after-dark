@@ -22,8 +22,9 @@ class Site:
         self.lights.append([kind, *(round(float(v), 2) for v in p), round(float(a), 2), round(float(b), 2)])
 
 
-def groups(site, survey, table, normals, show=None, skip=()):
-    """Survey members as bars. table: group name -> keyword arguments for Steel.bars."""
+def groups(site, survey, table, normals, show=None, skip=(), under=None):
+    """Survey members as bars. table: group name -> keyword arguments for Steel.bars. under: tells from the name and the
+    middle of the members which of them lie below a closed deck."""
     for g in survey["members"]:
         name = g["name"]
         if name in skip:
@@ -38,6 +39,8 @@ def groups(site, survey, table, normals, show=None, skip=()):
         n = normals[k.pop("normal", g["normal"])]
         if show is not None and k.get("group", DARK) != DARK:
             k["show"] = show(p0, p1)
+        if under is not None:
+            k["under"] = under(name, (p0 + p1) / 2)
         site.steel.bars(p0, p1, n, w, d, **k)
 
 
@@ -55,6 +58,37 @@ def plate(solid, center, axis, up, size, mat, paint, normal_out, thick=0.03, cut
     for i in range(8):
         j = (i + 1) % 8
         solid.quad(back[i], back[j], front[j], front[i], mat, paint, uv=[[9, 9], [9, 9], [9, 9], [9, 9]])
+
+
+def framework(solid, origin, across, down, shape, n, paint, half=0.18):
+    """Plate work of any outline, openings included: two faces and the edge between them. shape: a shapely area in
+    metres across and down from `origin`; half: half its thickness along n."""
+    import shapely
+
+    o, x, y, n = (np.asarray(v, float) for v in (origin, across, down, n))
+    place = lambda p, side: o + p[:, :1] * x + p[:, 1:] * y + n * side * half
+    for poly in getattr(shape, "geoms", [shape]):
+        poly = shapely.geometry.polygon.orient(poly.simplify(0.02))
+        tri = np.array([np.array(t.exterior.coords)[:3] for t in shapely.constrained_delaunay_triangles(poly).geoms])
+        flat = tri.reshape(-1, 2)
+        uv = np.hstack([flat, np.full((len(flat), 2), 9.0)])
+        for side in (1, -1):
+            p = place(flat, side).reshape(-1, 3, 3)
+            turn = np.sum(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]) * n * side, 1) < 0
+            ix = np.arange(len(flat)).reshape(-1, 3)
+            ix[turn] = ix[turn][:, [0, 2, 1]]
+            solid.raw(p.reshape(-1, 3), n * side, uv, ix, PLATE, paint)
+        for ring_ in (poly.exterior, *poly.interiors):
+            p = np.array(ring_.coords)
+            for a, b in zip(p[:-1], p[1:]):
+                q = np.array([a, b])
+                d = b - a
+                out = x * d[1] - y * d[0]
+                front, back = place(q, 1), place(q, -1)
+                c = [back[0], back[1], front[1], front[0]]
+                if np.dot(np.cross(c[1] - c[0], c[3] - c[0]), out) < 0:
+                    c = c[::-1]
+                solid.quad(*c, PLATE, paint, uv=[[9, 9, 9, 9]] * 4)
 
 
 def outline_plate(solid, ring, n, mat, paint, half=(1.0, 1.0), center=None):
@@ -98,12 +132,45 @@ def sample_ground(ground, x, z):
 
 
 def bent_parts(site, bent, paint, axis, cap="cap_concrete", n=16):
-    """Columns, walls and caps as the survey lists them; `axis` is the direction of the bridge."""
+    """Columns, walls, caps and their walkways as the survey lists them; `axis` is the direction of the bridge."""
     ax = np.array(bent.get("axis_app") or axis, float)
+    q = site.solid
+    middle = np.array([[p["X"], p["Z"]] for p in bent["parts"] if "Z" in p and "walkway" not in p["part"]] or [[0, 0]]).mean(0)
     for p in bent["parts"]:
+        if p["type"] == "profile":  # an outline in z and height, as deep as size_x along the bridge
+            r = np.array([[p["X"], y, z] for z, y in p["outline"]], float)
+            d = np.array([p["size_x"] / 2, 0, 0])
+            for side in (1, -1):
+                q.raw(r + d * side, d * side, r[:, [2, 1]], outward_fan(r, d * side), CONCRETE, cap)
+            c = r.mean(0)
+            for a, b in zip(r, np.roll(r, -1, 0)):
+                m = np.cross(b - a, d)
+                a, b = (a, b) if np.dot(m, (a + b) / 2 - c) > 0 else (b, a)
+                q.quad(a - d, b - d, b + d, a + d, CONCRETE, cap)
+            continue
         x, z, y0, y1 = p["X"], p["Z"], p["y0"], p["y1"]
         if p["type"] == "cylinder":
-            column(site.solid, x, z, y0, y1, p["r0"], p["r1"], paint, n=n, top="lower" in p["part"] or "base" in p["part"])
+            column(q, x, z, y0, y1, p["r0"], p["r1"], paint, n=n, top="lower" in p["part"] or "base" in p["part"])
         elif p["type"] in ("box_oriented", "box"):
             a, b = p.get("size_along", p.get("size_x")), p.get("size_across", p.get("size_z"))
-            block(site.solid, x, z, y0, y1, a / 2, b / 2, cap if "cap" in p["part"] else paint, ax=(ax[0], ax[2]))
+            if "walkway" in p["part"]:
+                walkway(site, np.array([x, y1, z]), ax * a / 2, np.cross(UP, ax) * b / 2, middle)
+                continue
+            block(q, x, z, y0, y1, a / 2, b / 2, cap if "cap" in p["part"] else paint, ax=(ax[0], ax[2]))
+
+
+def outward_fan(ring_, n):
+    r = np.asarray(ring_)
+    f = [[0, i, i + 1] for i in range(1, len(r) - 1)]
+    s = sum(np.dot(np.cross(r[i] - r[0], r[j] - r[0]), n) for _, i, j in f)
+    return f if s > 0 else [t[::-1] for t in f]
+
+
+def walkway(site, c, a, b, middle):
+    """Grating around a pier cap with a railing on the side away from it. a and b: half sizes as vectors."""
+    long, short = (a, b) if np.linalg.norm(a) > np.linalg.norm(b) else (b, a)
+    s = site.steel
+    s.bars([c - long], [c + long], UP, 0.05, 2 * np.linalg.norm(short), shape=SCREEN, pat=(GRATE,) * 3, period=0.12, paint="galvanised", cls=MINOR)
+    away = short if np.dot(short[[0, 2]], c[[0, 2]] - middle) > 0 else -short
+    e = c + away + UP * 0.55
+    s.bars([e - long], [e + long], unit(short), 0.04, 1.1, shape=SCREEN, pat=(POSTS,) * 3, period=1.9, paint="galvanised", cls=MINOR)

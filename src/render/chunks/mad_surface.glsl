@@ -1,6 +1,7 @@
 #ifndef MAD_SURFACE
 #define MAD_SURFACE
 #include <mad_lightmap>
+uniform vec4 uBeamAt[2], uBeamTo[2];
 uniform vec3 uKeyDir, uKeyColor;
 uniform float uCloudShadow;
 uniform float uWindowLevel, uHour, uNight, uWet, uSnow, uClipY, uPixel;
@@ -8,6 +9,7 @@ uniform highp sampler2DShadow tShadow0, tShadow1, tShadow2;
 uniform mat4 uShadowMat[3];
 uniform vec4 uShadowTexel;               // metres per texel for each cascade
 uniform float uShadowOn;
+uniform vec4 uStroke;                    // lightning: direction towards it, light on the city in klx
 
 float shadowTap(highp sampler2DShadow s, vec3 p, float r) {
   vec2 t = vec2(r) / vec2(textureSize(s, 0));
@@ -24,21 +26,24 @@ float shadowTap(highp sampler2DShadow s, vec3 p, float r) {
 #endif
 }
 float inBox(vec3 p) { vec3 a = abs(p - 0.5); return max(a.x, max(a.y, a.z)); }
+/** Share of the sun or moon that reaches a point past clouds, buildings and trees. */
 float keyShadow(vec3 world, vec3 n) {
-  if (uShadowOn < 0.5) return 1.0;
+  float sky = cloudShadeAt(world.xz);
+  if (uShadowOn < 0.5) return sky;
   float slope = sqrt(1.0 - saturate(dot(n, uKeyDir)));
   vec3 p = (uShadowMat[0] * vec4(world + n * uShadowTexel.x * (0.7 + 1.6 * slope), 1.0)).xyz;
   float b = inBox(p);
-  if (b < 0.485) return shadowTap(tShadow0, p, 1.2);
+  if (b < 0.485) return sky * shadowTap(tShadow0, p, 1.2);
   p = (uShadowMat[1] * vec4(world + n * uShadowTexel.y * (0.7 + 1.6 * slope), 1.0)).xyz;
   b = inBox(p);
-  if (b < 0.485) return shadowTap(tShadow1, p, 1.1);
+  if (b < 0.485) return sky * shadowTap(tShadow1, p, 1.1);
   p = (uShadowMat[2] * vec4(world + n * uShadowTexel.z * (0.7 + 1.6 * slope), 1.0)).xyz;
   b = inBox(p);
-  if (b < 0.49) return mix(shadowTap(tShadow2, p, 1.0), 1.0, smoothstep(0.44, 0.49, b));
-  return 1.0;
+  if (b < 0.49) return sky * mix(shadowTap(tShadow2, p, 1.0), 1.0, smoothstep(0.44, 0.49, b));
+  return sky;
 }
 
+#ifndef MAD_LAMPS_AROUND
 /** Street light averaged over the surrounding block, for what bounces up onto walls. */
 float lampsAround(vec2 xz) {
   vec2 en = vec2(xz.x, -xz.y);
@@ -50,6 +55,7 @@ float lampsAround(vec2 xz) {
   if (max(e.x, e.y) < 0.5) { float m = textureLod(tLightFar, uv, 2.0).r; return m * m; }
   return 0.0;
 }
+#endif
 
 struct Surface {
   vec3 albedo;
@@ -111,6 +117,15 @@ vec3 shadeSurface(Surface s, vec3 world) {
   if (uLampLevel > 0.0) Ea += lampsAround(world.xz + N.xz * 24.0) * uLampLevel * uLampColor * vec3(1.0, 0.92, 0.8) * 0.34 * mix(1.0, 0.12, saturate(N.y)) * exp(-h / 85.0);
   Ea += lm.g * uWarmLevel * vec3(1.0, 0.78, 0.52) * (exp(-h / 4.5) + 0.05 * exp(-h / 18.0)) * mix(0.8, 1.0, saturate(N.y));
   L += diff / PI * Ea * s.ao * grid;
+  for (int i = 0; i < 2; i++) {
+    if (uBeamAt[i].w <= 0.0) continue; // searchlights of tows
+    vec3 to = uBeamAt[i].xyz - world;
+    float r2 = dot(to, to);
+    to /= sqrt(r2);
+    L += diff / PI * uBeamAt[i].w * smoothstep(uBeamTo[i].w, 1.0, dot(-to, uBeamTo[i].xyz)) / r2 * max(dot(N, to), 0.0);
+  }
+  // The bolt gives a hard light, the cloud it lights up from within a soft one.
+  if (uStroke.w > 0.0) L += diff / PI * uStroke.w * vec3(0.78, 0.87, 1.0) * (0.7 * max(dot(N, uStroke.xyz), 0.0) + 0.3 * (0.6 + 0.4 * N.y)) * s.ao;
   L = L * uExposure;
 
   vec3 amb = skyIrradiance(N) * vis;

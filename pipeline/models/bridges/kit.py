@@ -14,7 +14,7 @@ UP = np.array([0.0, 1.0, 0.0])
 # Shapes of a bar
 BOX, OPEN, ROUND, IBEAM, BARS, SCREEN = range(6)
 # Patterns on its faces
-(PLAIN, RIVETED, LATTICE, ZIGZAG, OVALS, BATTENS, NONE, WEB, SLOT, PICKETS, MESH, TIES, GRATE, RIBS, LEDS, EDGES, DIAMONDS, BOLTED, POSTS) = range(19)
+(PLAIN, RIVETED, LATTICE, ZIGZAG, OVALS, BATTENS, NONE, WEB, SLOT, PICKETS, MESH, TIES, GRATE, RIBS, LEDS, EDGES, DIAMONDS, BOLTED, POSTS, WELDED, BOLTS, GRATING, TIMBER, STRIPS) = range(24)
 # Levels of detail: how far away a bar is still drawn (metres at detail 1, set in Bridges.ts)
 MAIN, BRACE, MINOR, FINE, CLOSE, TINY = range(6)
 # What the light shows reach: trusses of the M Bridge, the north truss of the Harahan, cross bracing of the M Bridge,
@@ -23,7 +23,7 @@ DARK, ARCH, NORTH, INNER, STRIP, ROPE = range(6)
 # Channels of the city a part belongs to
 NO_CHANNEL, ROAD_CHANNEL, RAIL_CHANNEL = range(3)
 # Materials of solid parts
-CONCRETE, STONE, ROAD, ASPHALT, PLATE, PLANKS, ROOF, PAINTED, JOINT, CANVAS, GLASS = range(11)
+CONCRETE, STONE, ROAD, ASPHALT, PLATE, PLANKS, ROOF, PAINTED, JOINT, CANVAS, GLASS, BARRIER = range(12)
 
 FT = 0.3048
 
@@ -67,8 +67,9 @@ class Steel:
         """Bars added from now on belong to a new stretch with these axes, to a bridge and to a channel of the city."""
         self.zones.append([*(np.asarray(v, float) for v in (origin, along, across)), channel, bridge])
 
-    def bars(self, p0, p1, normal, w, d, shape=BOX, pat=(PLAIN, PLAIN, PLAIN), period=0.6, paint="", cls=MAIN, group=DARK, light=None, show=None):
-        """Many bars at once. `normal` spans the width w; the depth d lies across it. `show` gives u0, v0, u1, v1 in the light show."""
+    def bars(self, p0, p1, normal, w, d, shape=BOX, pat=(PLAIN, PLAIN, PLAIN), period=0.6, paint="", cls=MAIN, group=DARK, under=False, show=None):
+        """Many bars at once. `normal` spans the width w; the depth d lies across it. `show` gives u0, v0, u1, v1 in the
+        light show. `under`: a closed deck lies on the bar, so nobody above it can see it."""
         p0, p1 = np.atleast_2d(np.asarray(p0, float)), np.atleast_2d(np.asarray(p1, float))
         n = len(p0)
         if n == 0:
@@ -86,7 +87,7 @@ class Steel:
             "shape": full(shape, int), "paint": full(self.paints[paint], int), "cls": full(cls, int), "group": full(group, int),
             "pat": np.broadcast_to(np.asarray(pat, int), (n, 3)).copy(), "period": full(period),
             "show": np.zeros((n, 4)) if show is None else np.broadcast_to(np.asarray(show, float), (n, 4)).copy(),
-            "lamp": np.zeros((n, 2)), "zone": np.full(n, len(self.zones) - 1),
+            "lamp": np.zeros((n, 2)), "zone": np.full(n, len(self.zones) - 1), "under": full(under, int),
         }
         self.parts.append(rec)
 
@@ -103,7 +104,7 @@ class Solid:
 
     def __init__(self, paints):
         self.paints = paints
-        self.v, self.n, self.m, self.uv, self.i = [], [], [], [], []
+        self.v, self.n, self.m, self.uv, self.i, self.size = [], [], [], [], [], []
         self.count = 0
         self.channel = NO_CHANNEL  # for everything added from now on
         self.show = 0  # 0 outside the light shows, else 1 + 254 x height between lower and top chord
@@ -119,6 +120,7 @@ class Solid:
         p = paint if isinstance(paint, int) else self.paints[paint]
         self.m.append(np.broadcast_to(np.array([mat | self.channel << 4, p, self.show]), (k, 3)))
         self.uv.append(uv)
+        self.size.append(np.full(k, np.linalg.norm(np.ptp(pos, axis=0))))
         self.i.append(np.asarray(index, np.int64).reshape(-1) + self.count)
         self.count += k
 
@@ -152,8 +154,9 @@ class Solid:
             self.quad(o + s - u - v, o + s + u - v, o + s + u + v, o + s - u + v, mat, paint)
             self.quad(o - s - v - u, o - s + v - u, o - s + v + u, o - s - v + u, mat, paint)
 
-    def prism(self, ring0, ring1, mat, paint, top=True, bottom=False, smooth=None, u0=0.0):
-        """Joins two outlines (n, 3), listed counter-clockwise seen from above, lower one first."""
+    def prism(self, ring0, ring1, mat, paint, top=True, bottom=False, smooth=None, u0=0.0, more=None, skip=()):
+        """Joins two outlines (n, 3), listed counter-clockwise seen from above, lower one first. more: the third and
+        fourth texture number of every point of the outline; skip: sides left open."""
         r0, r1 = np.asarray(ring0, float), np.asarray(ring1, float)
         n = len(r0)
         nxt = np.roll(np.arange(n), -1)
@@ -161,6 +164,8 @@ class Solid:
         e0, up = r0[nxt] - r0, r1 - r0
         fn = unit(np.cross(e0, (up + up[nxt]) / 2 + 1e-9 * UP))
         for i in range(n):
+            if i in skip:
+                continue
             j = nxt[i]
             a, b = fn[i], fn[i]
             if smooth is not None and smooth[i]:
@@ -168,6 +173,8 @@ class Solid:
                 b = unit(fn[i] + fn[j]) if smooth[j] else fn[i]
             p = [r0[i], r0[j], r1[j], r1[i]]
             uv = [[u0 + s[i], r0[i][1]], [u0 + s[i + 1], r0[j][1]], [u0 + s[i + 1], r1[j][1]], [u0 + s[i], r1[i][1]]]
+            if more is not None:
+                uv = [[*x, *more[k]] for x, k in zip(uv, (i, j, j, i))]
             self.raw(p, [a, b, b, a], uv, [0, 1, 2, 0, 2, 3], mat, paint)
         fan = [[0, i, i + 1] for i in range(1, n - 1)]
         if top:
@@ -175,7 +182,7 @@ class Solid:
         if bottom:
             self.raw(r0, -UP, (r0 - r0.mean(0))[:, [0, 2]], [f[::-1] for f in fan], mat, paint)
 
-    def sweep(self, line, right, profile, mats, paint, uv_scale=1.0, caps=False, s=None, closed=False, flip=False):
+    def sweep(self, line, right, profile, mats, paint, uv_scale=1.0, caps=False, s=None, closed=False, flip=False, t_scale=1.0):
         """Carries a section along a line. profile: (points, 2) or (stations, points, 2) as right and up offsets,
         listed so that the outside is on the left when walking the profile seen from behind."""
         line, right = np.asarray(line, float), np.asarray(right, float)
@@ -190,10 +197,10 @@ class Solid:
         if s[-1] - s[0] > 900:  # texture numbers stay below a thousand metres
             i = min(int(np.searchsorted(s, s[0] + 880)), len(s) - 2)
             q = prof[:, :-1] if closed else prof
-            self.sweep(line[:i + 1], right[:i + 1], q[:i + 1], mats, paint, uv_scale, False, s[:i + 1] - s[0], closed, flip)
-            self.sweep(line[i:], right[i:], q[i:], mats, paint, uv_scale, False, s[i:] - s[i], closed, flip)
+            self.sweep(line[:i + 1], right[:i + 1], q[:i + 1], mats, paint, uv_scale, False, s[:i + 1] - s[0], closed, flip, t_scale)
+            self.sweep(line[i:], right[i:], q[i:], mats, paint, uv_scale, False, s[i:] - s[i], closed, flip, t_scale)
             return
-        t = np.concatenate([np.zeros((len(line), 1)), np.cumsum(np.linalg.norm(np.diff(prof, axis=1), axis=2), 1)], 1)
+        t = np.concatenate([np.zeros((len(line), 1)), np.cumsum(np.linalg.norm(np.diff(prof, axis=1), axis=2), 1)], 1) * t_scale
         for k in range(prof.shape[1] - 1):
             m = mats[k] if isinstance(mats, (list, tuple)) else mats
             if m is None:
@@ -215,9 +222,11 @@ class Solid:
                 self.raw(ring, nrm, prof[end][:len(ring)], fan, m, p)
 
     def merged(self):
+        lost = np.concatenate(self.v)[~np.isfinite(np.concatenate(self.n)).all(1)]
+        assert not len(lost), f"{len(lost)} corners face nowhere, the first at {lost[0]}"
         return {
             "pos": np.concatenate(self.v), "nrm": np.concatenate(self.n), "mat": np.concatenate(self.m),
-            "uv": np.concatenate(self.uv), "index": np.concatenate(self.i),
+            "uv": np.concatenate(self.uv), "index": np.concatenate(self.i), "size": np.concatenate(self.size),
         }
 
 
@@ -281,7 +290,7 @@ def pack_steel(rec, zones):
         a[:, 0], a[:, 1], a[:, 2], b[:, 0], b[:, 1], b[:, 2], oc[:, 0], oc[:, 1],
         np.round(r["w"] * 1000).astype(np.uint16), np.round(r["d"] * 1000).astype(np.uint16),
         np.round(show[:, 0] * 65535).astype(np.uint16), np.round(show[:, 2] * 65535).astype(np.uint16),
-        (r["shape"] | (r["group"] << 4)).astype(np.uint8), r["paint"].astype(np.uint8), r["cls"].astype(np.uint8), seed.astype(np.uint8),
+        (r["shape"] | r["under"] << 3 | r["group"] << 4).astype(np.uint8), r["paint"].astype(np.uint8), r["cls"].astype(np.uint8), seed.astype(np.uint8),
         r["pat"][:, 0].astype(np.uint8), r["pat"][:, 1].astype(np.uint8), r["pat"][:, 2].astype(np.uint8), np.clip(np.round(r["period"] / 0.02), 1, 255).astype(np.uint8),
         np.round(show[:, 1] * 255).astype(np.uint8), np.round(show[:, 3] * 255).astype(np.uint8), lamp_code(r["lamp"][:, 0]), lamp_code(r["lamp"][:, 1]),
     ]
@@ -294,18 +303,22 @@ UV_STEP = 1 / 32
 HIGH = 0.25  # metres per step of the height above ground
 
 
+SMALL = 2.6  # metres across: parts that are under a pixel where the far set begins
+
+
 def pack_solid(m, lamp, high, cell=260.0):
-    """Quantises per cell of ground plan so that positions keep 4 mm steps. Gusset plates come last in every cell:
-    from afar they are left out."""
+    """Quantises per cell of ground plan so that positions keep 4 mm steps. Gusset plates and parts smaller than about
+    two and a half metres come last in every cell: from afar they are left out."""
     pos, idx = m["pos"], m["index"].reshape(-1, 3)
     key = np.floor(pos[idx].mean(1)[:, [0, 2]] / cell).astype(int)
     code = (key[:, 0] + 512) * 1024 + key[:, 1] + 512
     out, table = [], []
     full = np.hstack([m["pos"], octa(m["nrm"]), m["mat"][:, :2], m["uv"], lamp[:, None].astype(float), np.clip(np.round(high / HIGH), 0, 255)[:, None], m["mat"][:, 2:]])
-    small = (m["mat"][idx[:, 0], 0] & 15) == PLATE
+    small = ((m["mat"][idx[:, 0], 0] & 15) == PLATE) | (m["size"][idx[:, 0]] < SMALL)
     for c in np.unique(code):
         here = code == c
         t = np.concatenate([idx[here & ~small], idx[here & small]]).reshape(-1)
+        big = np.arange(len(t) // 3) < np.sum(here & ~small)
         used, inv = np.unique(t, return_inverse=True)
         q = full[used]
         lo = np.floor(q[:, :3].min(0) - 0.01)
@@ -315,7 +328,8 @@ def pack_solid(m, lamp, high, cell=260.0):
         rows[:, 7:11] = np.clip(rows[:, 7:11], -32767, 32767)
         uq, back = np.unique(rows, axis=0, return_inverse=True)
         tri = back[inv].reshape(-1, 3)
-        tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
+        flat = (tri[:, 0] == tri[:, 1]) | (tri[:, 1] == tri[:, 2]) | (tri[:, 0] == tri[:, 2])
+        tri, coarse = tri[~flat], int(np.sum(big & ~flat)) * 3
         # order of first use keeps the index stream small
         first = np.full(len(uq), -1)
         flat = tri.reshape(-1)
@@ -325,7 +339,6 @@ def pack_solid(m, lamp, high, cell=260.0):
         uq = uq[seq]
         ind = first[flat]
         c0, rad = (q[:, :3].max(0) + q[:, :3].min(0)) / 2, np.linalg.norm(span) / 2
-        coarse = int(np.sum((uq[ind[::3], 5].astype(int) & 15) != PLATE)) * 3
         table.append([*lo.tolist(), step, len(uq), len(ind), *np.round(c0, 1).tolist(), round(float(rad), 1), coarse])
         d = np.diff(np.r_[0, ind])
         out.append((uq, d))

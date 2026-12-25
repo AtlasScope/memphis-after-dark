@@ -10,7 +10,7 @@ import { feet, figure, longDate, monthName, plainDate, speedLong, speedShort, SP
 import type { Host } from './host'
 import { icon } from './icons'
 import { sign } from './Desk'
-import { radios, timetable } from './controls'
+import { radios, sharp, strip, timetable, type Strip } from './controls'
 import { eveningOf } from './tapeModel'
 
 const LOW = -13
@@ -34,17 +34,14 @@ export class Time implements Panel {
   private clockIn: HTMLInputElement
   private evening = h('p', { class: 'time-date' })
   private level = h('p', { class: 'time-level' })
-  private centuryBox: HTMLElement
-  private century = h('canvas', { 'aria-hidden': 'true' })
-  private centuryHead = h('i', { class: 'chart-head', 'aria-hidden': 'true' })
-  private yearBox: HTMLElement
-  private yearChart = h('canvas', { 'aria-hidden': 'true' })
-  private yearHead = h('i', { class: 'chart-head', 'aria-hidden': 'true' })
+  private century: Strip
+  private year: Strip
   private yearName = h('b')
   private marks = h('div')
   private speed
   private years: Year[] | null = null
   private lastYear = FIRST_YEAR
+  private lastName = h('span')
   private drawn = ''
   private listed = ''
 
@@ -60,22 +57,12 @@ export class Time implements Panel {
       onchange: () => this.typed(),
     })
     this.clockIn = h('input', { type: 'time', 'aria-label': 'Time', onchange: () => this.typed() })
-    this.centuryBox = this.chart(
-      'Year',
-      this.century,
-      this.centuryHead,
-      (share) => this.toYear(this.yearAt(share)),
-      (by) => this.toYear(localParts(eveningOf(session.clock.ms)).year + by),
-      10,
-    )
-    this.yearBox = this.chart(
-      'Day of the year',
-      this.yearChart,
-      this.yearHead,
-      (share) => this.toDay(share),
-      (by) => this.shiftDays(by),
-      30,
-    )
+    this.century = strip('Year', {
+      at: (share) => this.toYear(this.yearAt(share)),
+      step: (by) => this.toYear(localParts(eveningOf(session.clock.ms)).year + by),
+      page: 10,
+    })
+    this.year = strip('Day of the year', { at: (share) => this.toDay(share), step: (by) => this.shiftDays(by), page: 30 })
     this.speed = radios(
       'Speed',
       SPEEDS.map((s) => [String(s), speedShort(s), speedLong(s)] as const),
@@ -101,15 +88,9 @@ export class Time implements Panel {
         { class: 'time-river' },
         h('h3', {}, 'The river, day by day'),
         this.level,
-        this.centuryBox,
-        h(
-          'div',
-          { class: 'chart-legend', 'aria-hidden': 'true' },
-          h('span', {}, String(FIRST_YEAR)),
-          h('span', {}, 'lowest and highest of each year'),
-          h('span', { class: 'end' }),
-        ),
-        this.yearBox,
+        this.century.root,
+        h('div', { class: 'chart-legend', 'aria-hidden': 'true' }, h('span', {}, String(FIRST_YEAR)), h('span', {}, 'lowest and highest of each year'), this.lastName),
+        this.year.root,
         h('div', { class: 'chart-legend', 'aria-hidden': 'true' }, h('span', {}, 'Jan'), this.yearName, h('span', {}, 'Dec')),
       ),
       h(
@@ -129,43 +110,7 @@ export class Time implements Panel {
     new ResizeObserver(() => {
       this.drawn = ''
       if (this.root.isConnected) this.refresh()
-    }).observe(this.centuryBox)
-  }
-
-  /** A strip that is pressed, dragged or stepped like the tape. */
-  private chart(label: string, canvas: HTMLCanvasElement, head: HTMLElement, at: (share: number) => void, step: (by: number) => void, page: number): HTMLElement {
-    let held = false
-    const go = (e: PointerEvent) => {
-      const r = box.getBoundingClientRect()
-      at(clamp((e.clientX - r.left) / r.width))
-    }
-    const box = h(
-      'div',
-      {
-        class: 'chart',
-        role: 'slider',
-        tabindex: 0,
-        'aria-label': label,
-        onpointerdown: (e: PointerEvent) => {
-          held = true
-          box.setPointerCapture(e.pointerId)
-          go(e)
-        },
-        onpointermove: (e: PointerEvent) => held && go(e),
-        onpointerup: () => (held = false),
-        onpointercancel: () => (held = false),
-        onkeydown: (e: KeyboardEvent) => {
-          const by: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -page, PageUp: page }
-          if (!(e.key in by) || e.ctrlKey || e.metaKey || e.altKey) return
-          step(by[e.key]!)
-          e.preventDefault()
-          e.stopPropagation()
-        },
-      },
-      canvas,
-      head,
-    )
-    return box
+    }).observe(this.century.root)
   }
 
   /** The visitor's hour of the evening, kept when the day changes. */
@@ -209,6 +154,7 @@ export class Time implements Panel {
 
   enter(): void {
     this.lastYear = localParts(this.host.session.now).year
+    setText(this.lastName, String(this.lastYear))
     this.drawn = ''
     this.refresh()
   }
@@ -233,15 +179,18 @@ export class Time implements Panel {
     }
     this.list()
     const last = Math.max(evening.year, this.lastYear)
-    this.centuryHead.style.left = `${(((Math.min(evening.year, this.lastYear) + 0.5 - FIRST_YEAR) / (this.lastYear - FIRST_YEAR + 1)) * 100).toFixed(2)}%`
-    this.yearHead.style.left = `${(((Date.UTC(evening.year, evening.month - 1, evening.day) - Date.UTC(evening.year, 0, 1)) / 86400000 / 365) * 100).toFixed(2)}%`
-    setAttr(this.centuryBox, 'aria-valuemin', String(FIRST_YEAR))
-    setAttr(this.centuryBox, 'aria-valuemax', String(last))
-    setAttr(this.centuryBox, 'aria-valuenow', String(evening.year))
-    setAttr(this.yearBox, 'aria-valuemin', '1')
-    setAttr(this.yearBox, 'aria-valuemax', '365')
-    setAttr(this.yearBox, 'aria-valuenow', String(Math.round((Date.UTC(evening.year, evening.month - 1, evening.day) - Date.UTC(evening.year, 0, 1)) / 86400000) + 1))
-    setAttr(this.yearBox, 'aria-valuetext', `${plainDate(eveningOf(ms))}, ${feet(note.ft, 1)}`)
+    this.century.point((Math.min(evening.year, this.lastYear) + 0.5 - FIRST_YEAR) / (this.lastYear - FIRST_YEAR + 1))
+    const day = Math.round((Date.UTC(evening.year, evening.month - 1, evening.day) - Date.UTC(evening.year, 0, 1)) / 86400000)
+    this.year.point(day / 365)
+    const years = this.century.root
+    setAttr(years, 'aria-valuemin', String(FIRST_YEAR))
+    setAttr(years, 'aria-valuemax', String(last))
+    setAttr(years, 'aria-valuenow', String(evening.year))
+    const days = this.year.root
+    setAttr(days, 'aria-valuemin', '1')
+    setAttr(days, 'aria-valuemax', '365')
+    setAttr(days, 'aria-valuenow', String(day + 1))
+    setAttr(days, 'aria-valuetext', `${plainDate(eveningOf(ms))}, ${feet(note.ft, 1)}`)
     setText(this.yearName, String(evening.year))
     this.draw(evening.year)
   }
@@ -273,14 +222,14 @@ export class Time implements Panel {
   }
 
   private draw(year: number): void {
-    const w = this.centuryBox.clientWidth
+    const w = this.century.root.clientWidth
     if (!w) return
     const key = `${year}|${w}|${recordedStage(eight(year, 100)) ?? ''}`
     if (key === this.drawn) return
     this.drawn = key
     if (!this.years || this.years.every((v) => v.low === Infinity)) this.years = this.survey()
     const river = this.host.session.city.channels.get('river')?.color ?? '#6fb7c9'
-    const a = this.canvas(this.century, w, this.centuryBox.clientHeight)
+    const a = this.staff(this.century, w)
     if (a) {
       const { c, y } = a
       const step = w / this.years.length
@@ -293,7 +242,7 @@ export class Time implements Panel {
       })
       this.zero(c, w, y(0))
     }
-    const b = this.canvas(this.yearChart, w, this.yearBox.clientHeight)
+    const b = this.staff(this.year, w)
     if (!b) return
     const { c, y } = b
     c.beginPath()
@@ -319,19 +268,16 @@ export class Time implements Panel {
     c.fillText(`${figure(0)} ft`, 4, y(0) - 4)
   }
 
+  /** A strip ready to draw on, and where a level in feet lies on it. */
+  private staff(on: Strip, w: number): { c: CanvasRenderingContext2D; y: (ft: number) => number } | null {
+    const tall = on.root.clientHeight
+    const c = sharp(on.canvas, w, tall)
+    return c && { c, y: (ft) => tall * (1 - (ft - LOW) / (HIGH - LOW)) }
+  }
+
   private zero(c: CanvasRenderingContext2D, w: number, at: number): void {
     c.globalAlpha = 1
     c.fillStyle = 'rgba(214,190,140,.3)'
     c.fillRect(0, Math.round(at), w, 1)
-  }
-
-  private canvas(node: HTMLCanvasElement, w: number, hgt: number): { c: CanvasRenderingContext2D; y: (ft: number) => number } | null {
-    const dpr = Math.min(3, window.devicePixelRatio || 1)
-    node.width = Math.round(w * dpr)
-    node.height = Math.round(hgt * dpr)
-    const c = node.getContext('2d')
-    if (!c) return null
-    c.scale(dpr, dpr)
-    return { c, y: (ft) => hgt * (1 - (ft - LOW) / (HIGH - LOW)) }
   }
 }

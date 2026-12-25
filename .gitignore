@@ -12,3 +12,4 @@ pipeline/.cache
 pipeline/work
 __pycache__
 *.pyc
+.ruff_cache

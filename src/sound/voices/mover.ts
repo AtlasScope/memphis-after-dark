@@ -1,7 +1,7 @@
 /** What everything that moves has in common: its sound arrives late, from where it was, and bent by its speed. */
 import { clamp } from '../../core/math'
 import type { Followable } from '../../world/World'
-import { bearing, type Bearing, type Here } from '../listener'
+import { bearing, placeOf, type Bearing, type Here } from '../listener'
 import { SPEED_OF_SOUND } from '../loudness'
 import type { Booth } from './booth'
 
@@ -13,6 +13,8 @@ export interface Heard extends Bearing {
   speed: number
   /** Metres a second upwards. */
   climb: number
+  /** Metres a second it gains every second; less than nothing while it brakes. */
+  push: number
   heading: number
   /** Factor on every pitch. */
   doppler: number
@@ -21,13 +23,13 @@ export interface Heard extends Bearing {
 /** Where a thing was when the sound that arrives now left it, or null if it had not appeared yet. */
 export function trace(what: Followable, h: Here, back = 0): Heard | null {
   let ms = h.ms - back
-  let p = what.pose(ms)
+  let p = placeOf(what, ms)
   if (!p) return null
   let d = Math.hypot(p.x - h.x, p.y - h.y, p.z - h.z)
   // Near things need no correction; for far ones two steps come within a metre or two.
   if (d > 80 && h.rate !== 0)
     for (let i = 0; i < 2; i++) {
-      const q = what.pose(h.ms - back - (d / SPEED_OF_SOUND) * 1000)
+      const q = placeOf(what, h.ms - back - (d / SPEED_OF_SOUND) * 1000)
       if (!q) break
       p = q
       ms = h.ms - back - (d / SPEED_OF_SOUND) * 1000
@@ -35,22 +37,22 @@ export function trace(what: Followable, h: Here, back = 0): Heard | null {
     }
   let doppler = 1
   let climb = 0
+  let push = 0
   if (Math.abs(h.rate) <= 4 && p.speed > 1) {
-    const q = what.pose(ms + 250)
+    const q = placeOf(what, ms + 250)
     if (q) {
       const away = (Math.hypot(q.x - h.x, q.y - h.y, q.z - h.z) - d) * 4
       climb = (q.y - p.y) * 4
+      push = (q.speed - p.speed) * 4
       doppler = clamp(1 / (1 + away / SPEED_OF_SOUND), 0.6, 1.7)
     }
   }
   const out = bearing(h, p.x, p.y, p.z)
-  return Object.assign(out, { x: p.x, y: p.y, z: p.z, speed: p.speed, heading: p.heading, climb, doppler })
+  return Object.assign(out, { x: p.x, y: p.y, z: p.z, speed: p.speed, heading: p.heading, climb, push, doppler })
 }
 
 /** One voice of the cast. */
 export abstract class Mover {
-  /** Audio time at which it was last chosen. */
-  wanted = 0
   /** dB(A) at the listener's ear at the last update. */
   loud = 0
 

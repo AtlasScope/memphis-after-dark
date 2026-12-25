@@ -16,6 +16,16 @@ nga_slope nga_roof occ_cls prim_occ nsi_n nsi_occ nsi_story nsi_sqft nsi_frame n
 roof_r roof_g roof_b veg_frac ndvi_med low_last_2017 open_roof_2017 presence""".split()
 
 
+def database():
+    """A small database engine of its own: several of these builders share a machine."""
+    return duckdb.connect(config=dict(threads=1, memory_limit="400MB"))
+
+
+def researched():
+    """Facts about single buildings, see building_notes.py."""
+    return json.loads((REPO / "pipeline/building_notes.json").read_text())
+
+
 def replaced():
     """Areas whose buildings are modelled by hand."""
     files = sorted((REPO / "pipeline/models/replaced").glob("*.json"))
@@ -26,8 +36,9 @@ def buildings(bounds=None):
     """
     Table of buildings that stand today: dict of column arrays, and their outlines in local metres,
     moved to where the 2017 lidar sees them. Parts of a multi-part outline become rows of their own.
+    The column "built" holds (height, storeys, year) of buildings known to be newer than that survey.
     """
-    c = duckdb.connect()
+    c = database()
     where = "" if bounds is None else f"where j.e between {bounds[0]} and {bounds[2]} and j.n between {bounds[1]} and {bounds[3]}"
     cols = ", ".join(f'j."{k}"' for k in COLUMNS)
     q = f"""select {cols}, b.geometry g from '{RAW}/structures/buildings_r1_joined.parquet' j
@@ -41,7 +52,13 @@ def buildings(bounds=None):
     shift = json.loads((RAW / "imagery/footprint_shift_r0.json").read_text())
     # Mapped outlines sit about 0.9 m off everywhere; the machine-drawn ones are already in place.
     usual = {True: shift["default"][:2], False: (0.10, 0.03)}
-    rows, out = [], []
+    rows, out, built = [], [], []
+    facts = researched()
+    empty = np.array([g[:3] for g in facts["gone"]], float)
+    new = [(*b[:3], tuple(b[3:6])) for b in facts["built"] if not isinstance(b[0], str)]
+    ids = {b[0]: tuple(b[3:6]) for b in facts["built"] if isinstance(b[0], str)}
+    new += [(b["e"], b["n"], 0.0, (b["height"], b.get("floors"), b.get("year"))) for b in facts["buildings"] if "height" in b]
+    spots = np.array([b[:2] for b in new])
     gone = replaced()
     tree = shapely.STRtree(gone) if gone else None
     for i in keep:
@@ -64,9 +81,25 @@ def buildings(bounds=None):
                 hit = tree.query(p, predicate="intersects")
                 if len(hit) and any(gone[j].covers(p.centroid) or gone[j].intersection(p).area > 0.5 * p.area for j in hit):
                     continue
+            m = p.centroid
+            lost = np.nonzero(np.hypot(empty[:, 0] - m.x, empty[:, 1] - m.y) < empty[:, 2])[0]
+            if any(tab["source"][i].startswith(facts["gone"][j][3]) for j in lost):
+                continue
+            away = np.hypot(spots[:, 0] - m.x, spots[:, 1] - m.y)
+            fresh = [new[j][3] for j in np.nonzero(away < 200)[0] if (p.covers(shapely.Point(spots[j])) if new[j][2] == 0 else away[j] < new[j][2])]
             rows.append(i)
             out.append(p)
+            built.append(fresh[0] if fresh else ids.get(tab["id"][i]))
     tab = {k: [v[i] for i in rows] for k, v in tab.items()}
+    tab["built"] = built
+    for k, b in enumerate(facts["added"]):
+        p = shapely.Polygon(b["ring"])
+        m = p.centroid
+        if bounds is None or bounds[0] <= m.x <= bounds[2] and bounds[1] <= m.y <= bounds[3]:
+            own = dict(id=f"added-{k}", source="aerial picture", presence="standing", built=(b["height"], b["floors"], b["year"]) if "height" in b else None, name=b.get("name"), **{"class": b["class"]})
+            for c in tab:
+                tab[c].append(own.get(c))
+            out.append(p)
     return tab, np.array(out, dtype=object)
 
 
@@ -166,17 +199,19 @@ class Ground:
 STREET = {"motorway": 9, "trunk": 3, "primary": 1, "secondary": 1, "tertiary": 1, "residential": 1, "unclassified": 1.2, "living_street": 1, "pedestrian": 1, "motorway_link": 9, "trunk_link": 6, "primary_link": 4, "secondary_link": 4, "tertiary_link": 3}
 
 
-def streets(bounds=None):
+def streets(bounds):
     """Centre lines of streets and alleys: (lines, weight, name). A larger weight makes a street a less likely front."""
-    c = duckdb.connect()
+    c = database()
     c.execute("load spatial")
+    t = pyproj.Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True)
+    lon, lat = t.transform(np.array(bounds)[[0, 0, 2, 2]], np.array(bounds)[[1, 3, 1, 3]], direction="INVERSE")
     r = c.sql(f"""select tags['highway'] h, tags['service'] s, tags['name'] nm, tags['tunnel'] tn, ST_AsWKB(geometry) g
-                      from '{RAW}/osm/osm_roads.parquet' where tags['highway'] is not null""").to_arrow_table()
+                      from '{RAW}/osm/osm_roads.parquet' where tags['highway'] is not null and ST_XMax(geometry) > {lon.min()}
+                      and ST_XMin(geometry) < {lon.max()} and ST_YMax(geometry) > {lat.min()} and ST_YMin(geometry) < {lat.max()}""").to_arrow_table()
     h, s, nm, tn = [r[k].to_pylist() for k in ("h", "s", "nm", "tn")]
     use = [i for i in range(len(h)) if (h[i] in STREET or (h[i] == "service" and s[i] != "driveway" and s[i] != "drive-through")) and not tn[i]]
     g = r["g"].to_pylist()
     geo = shapely.from_wkb(np.array([bytes(g[i]) for i in use], dtype=object))
-    t = pyproj.Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True)
     geo = shapely.transform(geo, lambda p: np.stack(t.transform(p[:, 0], p[:, 1]), 1))
     w = np.array([STREET.get(h[i], 4.0 if s[i] == "alley" else 3.2) for i in use])
     kind = np.array([0 if h[i] in STREET else 2 if s[i] == "alley" else 1 for i in use])
@@ -188,7 +223,7 @@ def osm_tags(refs):
     refs = {r for r in refs if r}
     if not refs:
         return {}
-    c = duckdb.connect()
+    c = database()
     keys = ["name", "addr:street", "addr:housenumber", "building", "building:levels", "amenity", "shop", "religion", "tourism", "office", "start_date", "construction_date", "nrhp:inscription_date", "ref:nrhp", "man_made", "brand", "leisure", "historic", "healthcare"]
     q = ", ".join(f"tags['{k}'] as \"{k}\"" for k in keys)
     c.execute("create table want as select unnest(?::varchar[]) ref", [sorted(refs)])

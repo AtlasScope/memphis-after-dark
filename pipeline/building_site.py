@@ -34,6 +34,8 @@ class Streets:
             b = min(a + 40000, n)
             pts = shapely.points(cen[a:b])
             i, j = self.tree.query(pts, predicate="dwithin", distance=np.minimum(size[a:b] + 60, 160))
+            if not len(i):
+                continue
             d = shapely.distance(pts[i], self.lines[j])
             on = shapely.line_interpolate_point(self.lines[j], shapely.line_locate_point(self.lines[j], pts[i]))
             way = shapely.get_coordinates(on) - cen[a:b][i]

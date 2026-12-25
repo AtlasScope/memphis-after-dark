@@ -4,6 +4,7 @@ import json
 import numpy as np
 
 from . import lines as L
+from .lines import smooth
 
 
 def thin(p, tol=0.03):
@@ -59,56 +60,123 @@ def lane(k, offset, blend=9):
     return p
 
 
-def interstate(D):
-    """Lanes of I-40 with the ramps. Offsets match the painted lines in deso.py."""
-    out = []
+def edges(k):
+    """Distances from the centre line to the right and the left curb."""
+    c, r, l = k[:, 0], k[:, 1], k[:, 2]
+    t = L.right_of(L.directions(c))
+    return np.sum((r - c) * t, 1), np.sum((c - l) * t, 1)
 
-    def add(name, pts, direction, after=(), width=3.6, speed=55, kind="through"):
-        out.append({"id": name, "bridge": "hernando_de_soto", "road": "I-40", "direction": direction, "kind": kind, "width": width, "mph": speed, "next": list(after), "points": rows(pts)})
+
+def metres_on(points, p):
+    """How far along a line the place nearest to p lies."""
+    q = np.asarray(points, float)
+    a, d = q[:-1], np.diff(q, axis=0)
+    n = np.linalg.norm(d, axis=1)
+    t = np.clip(np.sum((p - a) * d, 1) / np.maximum(n * n, 1e-9), 0, 1)
+    i = int(np.argmin(np.linalg.norm(a + d * t[:, None] - p, axis=1)))
+    return round(float(n[:i].sum() + n[i] * t[i]), 1)
+
+
+def interstate(D):
+    """Lanes of I-40 with the ramps, in the middle between the painted lines of deso.py."""
+    out = {}
+
+    def add(name, pts, direction, after=(), width=3.6, speed=55, kind="through", leaves=None, joins=None):
+        out[name] = {"id": name, "bridge": "hernando_de_soto", "road": "I-40", "direction": direction, "kind": kind, "width": width, "mph": speed, "next": list(after), "points": smooth(pts)}
+        if leaves:
+            out[name]["leaves"] = leaves
+        if joins:
+            out[name]["joins"] = joins
 
     main, tag = chain(D, ["i40_relief_viaduct", "i40_embankment", "i40_girders", "i40_arches", "i40_trunk", "i40_main_a", "i40_main_b", "i40_main_c"])
-    wide = np.isin(tag, ["i40_relief_viaduct", "i40_embankment"])
-    east = np.isin(tag, ["i40_main_a", "i40_main_b", "i40_main_c"])
-    off = lambda a, b, c: np.where(wide, a, np.where(east, c, b))
     x = main[:, 0, 0]
-    add("i40-e1", lane(main, off(3.35, 2.985, 2.82)), "east")
-    add("i40-e2", lane(main, off(7.05, 6.845, 6.55)), "east")
-    m = x < 352
-    add("i40-e3", lane(main[m], off(10.75, 10.51, 0)[m]), "east", ["i40-exit-left"])
-    # the exit widens to two lanes over the last stretch of the trunk
-    m = (x > 250) & (x < 352)
-    add("i40-e4", lane(main[m], np.interp(x[m], [250, 292], [10.51, 14.1])), "east", ["i40-exit-right"], kind="exit")
-    add("i40-w1", lane(main, off(-3.35, -2.84, -2.82))[::-1], "west")
-    add("i40-w2", lane(main, off(-7.05, -6.48, -6.55))[::-1], "west")
-    m = x < 409
-    add("i40-w3", lane(main[m], off(-10.75, -10.04, -13.4)[m])[::-1], "west")
-    m = (x > 235) & (x < 409)
-    add("i40-w4", lane(main[m], np.interp(x[m], [235, 330, 409], [-10.04, -13.6, -17.0]))[::-1], "west", ["i40-w3"], kind="entrance")
+    dr, dl = edges(main)
+    here = lambda *names: np.isin(tag, names)
+    s = np.zeros(len(x))  # metres along the deck each station lies on, as in the tables of painted lines
+    for n in dict.fromkeys(tag):
+        i = np.nonzero(tag == n)[0]
+        i = np.r_[max(i[0] - 1, 0), i]
+        s[i[1:]] = (np.cumsum(np.linalg.norm(np.diff(main[i, 0][:, [0, 2]], axis=0), axis=1)) if i[0] != i[1] else np.r_[0, np.cumsum(np.linalg.norm(np.diff(main[i[1:], 0][:, [0, 2]], axis=0), axis=1))])
+    trunk, a_, c_ = here("i40_trunk"), here("i40_main_a"), here("i40_main_c")
+    add("i40-e1", lane(main, 2.96), "east")
+    add("i40-e2", lane(main, 6.82), "east")
+    # Exit 1: the right lane leaves, and the middle one offers a choice
+    m = x < 348.5
+    line = np.where(trunk, np.interp(s, [0, 42, 82, 132], [8.67, 9.15, 11.5, 13.2]), 8.67)
+    third = np.where(trunk, np.where(s < 132, (line + dr - 0.95) / 2, dr - 2.95), 10.5)
+    add("i40-e3", lane(main[m], third[m]), "east", ["i40-exit-right"])
+    m = trunk & (s > 55)
+    opens = np.clip((s - 60) / 75, 0, 1)
+    opens = opens * opens * (3 - 2 * opens)
+    add("i40-exit-option", lane(main[m], (6.82 + (dr - 6.97 - 6.82) * opens)[m], 3), "east", ["i40-exit-left"], kind="exit", leaves="i40-e2")
+    add("i40-w1", lane(main, -2.85)[::-1], "west")
+    add("i40-w2", lane(main, -6.52)[::-1], "west")
+    # Two lanes come up from the harbour front; the outer one ends before the arches
+    m = x < 408.5
+    inner = np.where(a_, -((8.5 + s * 3.5 / 58) + (dl - 5.85)) / 2, np.where(trunk, np.interp(s, [0, 110, 226], [-10.12, -10.15, -10.85]), -10.12))
+    add("i40-w3", lane(main[m], inner[m])[::-1], "west")
+    m = (a_ | trunk) & (x < 408.5) & ~(trunk & (s < 88))
+    ends = np.clip((190 - s) / 95, 0, 1) * trunk
+    ends = ends * ends * (3 - 2 * ends)
+    outer = -(dl - 3.5)
+    add("i40-w4", lane(main[m], (outer + (inner - outer) * ends)[m], 3)[::-1], "west", kind="entrance", joins="i40-w3")
 
-    a, _ = chain(D, ["i40_eb_exit_a", "i40_eb_exit_b"])
-    half = lambda k, s: lane(k, 0) + 0 * s
     mid = lambda k, t: k[:, 2] + (k[:, 1] - k[:, 2]) * t  # t from left curb 0 to right curb 1
-    add("i40-exit-left", mid(a, 0.32), "east", ["i40-front-left"], speed=35, kind="exit")
-    add("i40-exit-right", mid(a, 0.70), "east", ["i40-riverside-south", "i40-front-right"], speed=35, kind="exit")
+    k, tag_e = chain(D, ["i40_eb_exit_a", "i40_eb_exit_b"])
+    r, l = edges(k)
+    se = L.along(k)
+    b_ = tag_e == "i40_eb_exit_b"
+    sb = se - se[b_][0]
+    dash = np.interp(sb, [0, 16, 46, 104], [7.9, 7.9, 6.0, 3.9])  # the dashed line, from the left curb
+    left = np.where(b_, (1.6 + dash) / 2 - l, r - 6.75)
+    add("i40-exit-left", lane(k, left), "east", ["i40-front-left"], speed=35, kind="exit")
+    add("i40-exit-right", lane(k, r - 2.95), "east", ["i40-riverside-south"], speed=35, kind="exit")
     f = L.resample(D["i40_eb_front"], 5.0)
-    add("i40-front-left", mid(f, 0.30), "east", speed=30, kind="exit")
-    add("i40-front-right", mid(f, 0.68), "east", speed=30, kind="exit")
-    add("i40-riverside-south", mid(L.resample(D["i40_eb_exit_c"], 4.0), 0.45), "south", speed=25, kind="exit")
-    # entrances to I-40 westbound: Riverside Drive from below, Front Street and A. W. Willis Avenue from the north
-    # westbound decks are stored from the river to the city
+    fr, fl = edges(f)
+    add("i40-front-left", lane(f, (0.9 - fl - 0.5) / 2), "east", speed=30, kind="exit")
+    # the third lane begins between them where the deck widens, and turns to Front Street as well
+    m = b_ & (sb > 50)
+    opens = np.clip((sb - 52) / 60, 0, 1)
+    opens = opens * opens * (3 - 2 * opens)
+    q = lane(k[m], ((r - 2.95) * (1 - opens) + (dash - l + 1.85) * opens)[m], 3)
+    g = lane(f, (fr - 1.5 - 0.5) / 2)
+    add("i40-front-right", np.concatenate([q[:-1], g[1:]]), "east", speed=30, kind="exit", leaves="i40-exit-right")
+    add("i40-riverside-south", mid(L.resample(D["i40_eb_exit_c"], 4.0), 0.5), "south", speed=25, kind="exit")
+
+    # Entrances to I-40 westbound: Riverside Drive from below, Front Street and A. W. Willis Avenue from the north.
+    # Westbound decks are stored from the river to the city.
     c = L.resample(D["i40_wb_common"], 5.0)
-    add("i40-in-left", mid(c, 0.70)[::-1], "west", ["i40-w3"], speed=45, kind="entrance")
-    add("i40-in-right", mid(c, 0.30)[::-1], "west", ["i40-w4"], speed=45, kind="entrance")
+    r, l = edges(c)
+    add("i40-in-left", lane(c, (6.3 - l + r - 0.9) / 2)[::-1], "west", ["i40-w3"], speed=45, kind="entrance")
+    add("i40-in-right", lane(c, 3.85 - l)[::-1], "west", ["i40-w4"], speed=45, kind="entrance")
     add("i40-riverside-in", mid(L.resample(D["i40_wb_loop"], 4.0), 0.55)[::-1], "west", ["i40-in-left"], speed=25, kind="entrance")
     n, _ = chain(D, ["i40_wb_north_a", "i40_wb_north_b"])
     add("i40-north-in", mid(n, 0.5)[::-1], "west", ["i40-in-right"], speed=35, kind="entrance")
-    # east of the harbour a third lane joins and leaves on each side
+    # East of the harbour a third lane joins on one side and leaves on the other
     k = L.resample(D["i40_main_c"], 5.0)
+    r, l = edges(k)
+    sc = L.along(k)
+    line = np.interp(sc, [0, 60, 85, 126], [13.2, 9.8, 9.0, 8.65])
+    add("i40-e5", lane(k, (line + r - np.interp(sc, [0, 60, 110], [1.9, 1.9, 3.4])) / 2), "east", kind="entrance")
     add("i40-riverside-east", mid(L.resample(D["i40_eb_entrance"], 4.0), 0.52), "east", ["i40-e5"], speed=35, kind="entrance")
-    add("i40-e5", lane(k, np.interp(k[:, 0, 0], [954, 1010], [14.6, 10.3])), "east", kind="entrance")
-    add("i40-w5", lane(k, np.interp(k[:, 0, 0], [954, 1010], [-14.6, -10.3]))[::-1], "west", ["i40-riverside-south-2"], kind="exit")
+    line = np.interp(sc, [0, 53, 95, 157], [17.4, 10.7, 8.6, 8.7])
+    add("i40-w5", lane(k, -(line + l - np.interp(sc, [0, 60, 137], [1.6, 1.7, 3.4])) / 2)[::-1], "west", ["i40-riverside-south-2"], kind="exit")
     add("i40-riverside-south-2", mid(L.resample(D["i40_wb_exit"], 4.0), 0.5), "south", speed=25, kind="exit")
-    return out
+    # Ends that meet meet exactly
+    for v in out.values():
+        for after in v["next"][:1]:
+            p = v["points"]
+            s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+            k = np.clip((s - s[-1]) / 45 + 1, 0, 1)
+            v["points"] = p + (out[after]["points"][0] - p[-1]) * (k * k * (3 - 2 * k))[:, None]
+    for v in out.values():
+        v["points"] = rows(v["points"])
+    for v in out.values():
+        if "leaves" in v:
+            v["leaves"] = {"id": v["leaves"], "metres": metres_on(out[v["leaves"]]["points"], np.array(v["points"][0]))}
+        if "joins" in v:
+            v["joins"] = {"id": v["joins"], "metres": metres_on(out[v["joins"]]["points"], np.array(v["points"][-1]))}
+    return list(out.values())
 
 
 def build(path):
@@ -118,15 +186,15 @@ def build(path):
     for name, o, d in (("i55-w1", 2.15, "west"), ("i55-w2", 5.55, "west"), ("i55-e1", -2.15, "east"), ("i55-e2", -5.55, "east")):
         p = lane(k, o)
         lanes.append({"id": name, "bridge": "memphis_arkansas", "road": "I-55", "direction": d, "kind": "through", "width": 3.4, "mph": 55, "next": [], "points": rows(p if d == "west" else p[::-1])})
-    tracks = [{"id": i, "bridge": b, "railroad": r, "points": rows(L.track(b, v)[:, 0], 0.01)} for i, b, r, v in (
-        ("harahan-south", "harahan", "Union Pacific", 37.2), ("harahan-north", "harahan", "Union Pacific", 41.55), ("frisco", "frisco", "BNSF", None))]
-    walk = L.crossing()
-    e = L.landing()
-    trail = np.concatenate([walk[:, 0], e["crossing_landing_walk"][:, 0], e["crossing_landing_deck"][1:, 0]])
+    tracks = [{"id": i, "bridge": b, "railroad": r, "points": rows(L.track(n)[:, 0], 0.01)} for i, b, r, n in (
+        ("harahan-south", "harahan", "Union Pacific", "harahan_south"), ("harahan-north", "harahan", "Union Pacific", "harahan_north"), ("frisco", "frisco", "BNSF", "frisco"))]
+    walk, west = L.crossing()[:, 0], L.landing_path()[:, 0]
+    walk = walk[L.to_uv(walk)[0] < 1489]  # then the turn toward the south, on the wide deck
+    trail = smooth(np.concatenate([L.bluff_path()[:-1, 0], walk, west, L.loop_path()[1:, 0]]), 3.0, 1.0)
     mud = L.monorail()
     t = L.right_of(L.directions(mud[:, 0]))
     paths = [
-        {"id": "big-river-crossing", "bridge": "harahan", "width": 2.3, "points": rows(trail)},
+        {"id": "big-river-crossing", "bridge": "harahan", "width": 3.1, "points": rows(trail)},
         {"id": "mud-island-walkway", "bridge": "mud_island", "width": 5.6, "points": rows(mud[:, 0], 0.02)},
     ]
     trams = [{"id": f"tram-{i + 1}", "bridge": "mud_island", "points": rows(mud[:, 0] + t * o - [0, 1.2, 0], 0.02)} for i, o in enumerate((1.6, -1.6))]

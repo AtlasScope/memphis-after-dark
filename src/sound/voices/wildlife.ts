@@ -123,7 +123,7 @@ export class Wildlife {
 
     // Singing begins in the dark, about forty minutes before the sun, and thins out once it is up.
     const dawn = h.hour < 12 ? smoothstep(-10.5, -5, h.sun) * (1 - smoothstep(4, 24, h.sun)) : 0.16 * smoothstep(-4, 1, h.sun) * (1 - smoothstep(6, 16, h.sun))
-    const alive = Math.max(0.25, h.green) * smoothstep(-160, 30, h.shore.distance) * (1 - 0.8 * h.rain) * (1 - smoothstep(8, 14, h.wind)) * (1 - smoothstep(60, 260, h.up)) * still
+    const alive = Math.max(0.25, h.green) * smoothstep(-450, 10, h.shore.distance) * (1 - 0.8 * h.rain) * (1 - smoothstep(8, 14, h.wind)) * (1 - smoothstep(60, 260, h.up)) * still
     this.calls.due(h, (slot, at) => this.sing(h, slot, at, dawn * alive, dark))
     this.nights.due(h, (slot, at) => {
       // Barred owls hold court in the flooded woods on the Arkansas side and call across the river on still nights.
@@ -142,7 +142,7 @@ export class Wildlife {
       // Each bird has its own perch and its own version of the song.
       const who = Math.floor(hash01(slot, 420 + k) * 3)
       const side = hash01(who, 430 + k, h.day) * 1.8 - 0.9
-      this.call(s.name, who, at + hash01(slot, 440 + k) * 1.2, h, side, 55 - 13 * hash01(who, 450 + k), clamp(0.25 + 0.3 * hash01(who, 460)))
+      this.call(s.name, who, at + hash01(slot, 440 + k) * 1.2, h, side, 61 - 13 * hash01(who, 450 + k), clamp(0.25 + 0.3 * hash01(who, 460)))
     }
   }
 
@@ -153,6 +153,8 @@ export class Wildlife {
     const { nature } = booth.graph.field
     const pan = booth.pan(clamp(side, -0.9, 0.9), nature.dry)
     pan.connect(booth.gain(wet, nature.wet))
-    booth.shot(b, at, heard(level - 10 * Math.log10(1 + h.up / 25)), pan, { rate: 0.98 + 0.04 * hash01(Math.round(at * 10), 6), steady: true, own: true })
+    // Out on the water the bank is farther off, but still air over water carries far.
+    const out = 13 * Math.log10(1 + Math.max(0, -h.shore.distance) / 45)
+    booth.shot(b, at, heard(level - out - 10 * Math.log10(1 + h.up / 25)), pan, { rate: 0.98 + 0.04 * hash01(Math.round(at * 10), 6), steady: true, own: true })
   }
 }

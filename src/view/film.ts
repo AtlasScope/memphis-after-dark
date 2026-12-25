@@ -13,27 +13,23 @@ import type { CameraPose } from './types'
 /** Seconds from the first frame until the same frame comes round again. */
 export const FILM_SECONDS = 226
 
-/**
- * The tow the first shot is built on, at the moment the film opens: the middle of the towboat in metres east and
- * north, its compass heading in degrees and its speed over the ground in metres a second. Its barges, about 300 m
- * of them, are just passing under the west arch. Whoever runs the river keeps a tow here every evening.
- */
-export const OPENING_TOW = { east: -307, north: 690, heading: 9, speed: 1.9 } as const
+/** Mid-river on the two railway bridges, metres east and north: where the night shot hopes for a train. */
+export const RAIL_CROSSING = { east: -1449, north: -1814 } as const
 
 /**
  * Where the camera is: seconds, metres east and north, height, and how far that height floats with the river. At 1
  * it is measured from the surface, so the boat shots keep their height at any stage; at 0 from the gauge zero.
  */
 const EYE: readonly (readonly [at: number, east: number, north: number, up: number, afloat: number])[] = [
-  // On the river below the Hernando de Soto Bridge, west of a tow on its way north.
-  [0, -478, 430, 3, 1],
-  [5, -468, 466, 3, 1],
-  [10, -452, 524, 3.3, 1],
-  [15, -428, 610, 4.5, 1],
-  [20, -396, 730, 7, 1],
-  [24, -365, 850, 11.5, 0.65],
+  // In the wake of a tow on its way north under the Hernando de Soto Bridge, then past her on the west side.
+  [0, -427, 320, 3, 1],
+  [5, -413, 360, 3, 1],
+  [10, -404, 434, 3.4, 1],
+  [15, -402, 548, 5, 1],
+  [20, -390, 700, 8, 1],
+  [24, -365, 835, 11.6, 0.62],
   // Out from under the west arch, then up and round over Mud Island.
-  [28, -330, 965, 22.5, 0.15],
+  [28, -330, 958, 21.4, 0.11],
   [32, -275, 1065, 42, 0],
   [37, -170, 1140, 72, 0],
   [42, -40, 1150, 97, 0],
@@ -49,32 +45,32 @@ const EYE: readonly (readonly [at: number, east: number, north: number, up: numb
   // Over Beale Street Landing and up the hill, clear of Waterford Plaza.
   [86.5, 118, -205, 78, 0],
   [90.5, 150, -340, 71, 0],
-  [94, 222, -440, 64, 0],
-  [97, 318, -496, 61, 0],
-  [100, 402, -475, 59.5, 0],
+  [94, 222, -440, 65, 0],
+  [97, 318, -496, 65, 0],
+  [100, 402, -475, 67.5, 0],
   // Beale Street, from the arch at Main to the park where Handy stands.
-  [103, 476, -516, 56.5, 0],
-  [106.5, 540, -543, 49, 0],
+  [103, 476, -516, 64.5, 0],
+  [106.5, 540, -543, 52.5, 0],
   [110.5, 603, -563, 45, 0],
   [115.5, 680, -586, 44.5, 0],
   [120.5, 757, -606, 44, 0],
-  [124.5, 818, -622, 50, 0],
-  // Up over the arena, the ballpark behind it.
-  [128.5, 862, -665, 75, 0],
-  [132.5, 866, -735, 91, 0],
-  [136.5, 810, -812, 99, 0],
-  [140, 712, -868, 103, 0],
-  // West over South Main and Tom Lee Park, and across the river.
-  [143.5, 575, -903, 102, 0],
-  [147, 390, -930, 99, 0],
-  [151, 140, -965, 93, 0],
-  [155, -130, -1010, 85, 0],
-  [159, -410, -1070, 74, 0],
-  [163, -690, -1145, 61, 0],
-  [167, -940, -1230, 45, 0.5],
-  [171, -1130, -1300, 33, 1],
+  [124.5, 848, -614, 56, 0],
+  // Up and round the arena, with the ballpark, then the towers and the lit arches behind it.
+  [128.5, 906, -665, 79, 0],
+  [132.5, 918, -767, 92, 0],
+  [136.5, 856, -868, 100, 0],
+  [140, 749, -936, 103, 0],
+  // West over South Main, down the length of Tom Lee Park and out across the river.
+  [143.5, 597, -978, 103, 0],
+  [147, 412, -980, 100, 0],
+  [151, 140, -975, 92, 0],
+  [155, -125, -1055, 82, 0],
+  [159, -385, -1160, 70, 0],
+  [163, -645, -1256, 57, 0.2],
+  [167, -900, -1314, 43, 0.6],
+  [171, -1092, -1338, 31, 1],
   // On the water upstream of the three old bridges, almost at rest.
-  [175, -1240, -1335, 21, 1],
+  [175, -1219, -1346, 21, 1],
   [180, -1290, -1335, 15, 1],
   [185, -1325, -1290, 17, 1],
   // Up the river past the waking city, and home.
@@ -83,19 +79,19 @@ const EYE: readonly (readonly [at: number, east: number, north: number, up: numb
   [197, -1190, -830, 40, 1],
   [201, -1060, -600, 38, 1],
   [205, -915, -345, 32, 1],
-  [209, -765, -85, 22, 1],
-  [213, -640, 140, 13, 1],
-  [217, -553, 298, 7, 1],
-  [221, -507, 381, 3.5, 1],
+  [209, -764, -108, 22, 1],
+  [213, -632, 72, 13, 1],
+  [217, -533, 197, 7, 1],
+  [221, -466, 272, 3.5, 1],
 ]
 
 /** Where it looks: seconds, compass bearing and tilt in degrees. */
 const AIM: readonly (readonly [at: number, bearing: number, tilt: number])[] = [
-  [0, 31, 2.8],
-  [10, 34, 3.5],
-  [17, 38, 7],
-  [22, 50, 9],
-  [27, 70, 4.5],
+  [0, 22.5, 2.6],
+  [10, 25, 3.2],
+  [16, 32, 6],
+  [21, 47, 8.5],
+  [26.5, 69, 5],
   [32, 82, 0.5],
   [37, 99, -1.5],
   [42, 114, -3],
@@ -106,34 +102,42 @@ const AIM: readonly (readonly [at: number, bearing: number, tilt: number])[] = [
   [67, 115, -1.5],
   [72, 98, -1],
   [77, 82, -0.5],
-  [82, 77, -0.5],
-  [86.5, 86, -2],
-  [91, 101, -4.5],
-  [96, 107, -6],
-  [103, 107.5, -7.5],
-  [111, 105, -7],
-  [118, 99, -6],
-  [122, 90, -5.5],
-  [127, 55, -6],
-  [132, 26, -8],
-  [137, 13, -9],
-  [142, 2, -9],
-  [147, -28, -8],
-  [152, -62, -6.5],
-  [157, -95, -4.5],
-  [162, -117, -3],
-  [167, -134, -1.5],
-  [172, -155, 0.5],
-  [177, -168, 2],
-  [182, -176, 2.2],
-  [186, -190, 1.5],
-  [190, -215, 0],
-  [194, -246, -1],
-  [198, -274, -1.5],
-  [202, -297, -1.5],
-  [206, -310, -1],
-  [212, -320, 0.5],
-  [219, -327, 2],
+  [81.5, 77, -0.5],
+  // Round Waterford Plaza with the eye on the Orpheum, so that the street opens from behind the corner.
+  [85.5, 90, -1.8],
+  [89, 111, -3.5],
+  [92.5, 126, -4.8],
+  [95.5, 122, -5.8],
+  [99, 112, -7],
+  // Down the street; then the corner at Fourth falls away below.
+  [103, 107.5, -8],
+  [111, 105, -8.5],
+  [117, 101, -8.5],
+  [121, 84, -9.5],
+  [126, 48, -10.5],
+  // Ballpark, arena and towers pass, and far behind them the arches play their ten o'clock show.
+  [131, 12, -10],
+  [136, -16, -9.5],
+  [141, -28, -8],
+  [147, -34, -7.5],
+  // Down on the lamps of the park, and along its bank up to the old bridges.
+  [151, -50, -11],
+  [155, -76, -14],
+  [159, -105, -11],
+  [163, -125, -5],
+  [167, -138, -1],
+  [172, -156, 1.6],
+  [177, -168, 2.2],
+  [182, -176, 2.4],
+  // Hours pass: the stars wheel over the dark bluff until the towers stand against first light.
+  [186, -190, 3.5],
+  [190, -215, 7],
+  [194, -246, 8.5],
+  [198, -274, 6],
+  [202, -297, 2.8],
+  [206, -310, 2.2],
+  [212, -322, 1.5],
+  [219, -335, 2],
 ]
 
 /** Vertical field of view in degrees on a 16:9 screen; `lensFor` widens it for tall ones. */
@@ -169,20 +173,31 @@ const LENS: readonly (readonly [at: number, fov: number])[] = [
 
 /** On a tall screen: degrees to turn right and to tilt up, where what matters stands off centre. */
 const TALL: readonly (readonly [at: number, right: number, up: number])[] = [
-  [0, 3, 1],
+  // One whole arch, with the tow under it.
+  [0, -9.5, 2],
+  [9, -8, 2],
   [18, 0, 3],
   [30, 0, 0],
-  [60, 0, -3],
+  // The Pyramid as long as it can be kept.
+  [35, -6, 0],
+  [40, -14, 0],
+  [45, -8, -1],
+  [51, 0, -3],
   [84, 0, -3],
-  [92, 6, -2],
-  [100, 0, -3],
-  [130, 0, -3],
-  [150, 0, -4],
-  [164, 0, -6],
-  [184, 0, -6],
-  [196, 0, 5],
-  [207, 0, 5],
-  [220, 3, 1],
+  [92, 3, -2],
+  [100, 0, -2],
+  [120, 0, -2],
+  [130, -2, 3],
+  [140, -2, 3],
+  [146, -9, 2],
+  [153, 0, 0],
+  [164, 0, -3],
+  [184, 0, -3],
+  // The towers rather than the bridge.
+  [194, 6, 1],
+  [201, 18, 3],
+  [207, 16, 3],
+  [216, 0, 1],
 ]
 
 /**
@@ -196,25 +211,32 @@ const PACE: readonly (readonly [at: number, rate: number])[] = [
   [77, 100],
   [87, 3000],
   [98, 1],
-  [130, 1],
-  [138, 450],
-  [160, 450],
-  [170, 1],
+  [131, 1],
+  [135.5, 100],
+  [138.5, 100],
+  [143, 1],
+  [150, 1],
+  [156, 100],
+  [165, 100],
+  [171, 1],
   [183, 1],
-  [189, 1800],
-  [194, 1500],
-  [200, 200],
-  [205, 1],
-  [210, 1],
-  [216, 6000],
-  [223, 1],
+  // Most of the night goes by over the old bridges, so that the camera turns east into first light.
+  [187.5, 3000],
+  [191, 3000],
+  [195, 160],
+  [201, 110],
+  [205.5, 1],
+  [210.5, 1],
+  [215.5, 6000],
+  [221, 1],
 ]
 
 /** Moments in the film the clock is tied to; each lies in a stretch of real time. */
 const OPENING = 0
-const BEALE = 112
-const BRIDGES = 178
-const DAWN = 208
+export const BEALE = 112
+const ARCHES = 146
+export const BRIDGES = 178
+const DAWN = 207.5
 
 const eye = new Track(EYE, FILM_SECONDS, 6)
 // The view turns once round to the left in the course of the film.
@@ -231,16 +253,22 @@ const RAD = Math.PI / 180
 const WIDE = 16 / 9
 const HOUR = 3600000
 
+/** Tangents of half the narrowest view a tall screen gets, across, and of half the tallest, before it is all sky. */
+const NARROW = Math.tan(15.4 * RAD)
+const TALLEST = Math.tan(39 * RAD)
+
 /**
  * The vertical field of view that shows as much on this screen as `fov` does on a 16:9 one. The picture covers the
- * same area, so an upright phone sees taller and narrower, but never narrower than 30 degrees.
+ * same area, so an upright phone sees taller and narrower, but never narrower than 30 degrees. Every limit is
+ * approached gently: a zoom that ran into one would be seen to stop.
  */
 export function lensFor(fov: number, aspect: number): number {
   if (aspect >= WIDE) return fov
   const half = Math.tan((fov * RAD) / 2)
   const area = half * Math.sqrt(WIDE / aspect)
-  const least = Math.min(half * (WIDE / aspect), Math.tan(15 * RAD) / aspect)
-  return Math.min(78, (2 * Math.atan((area ** 8 + least ** 8) ** (1 / 8))) / RAD)
+  const least = Math.min(half * (WIDE / aspect), NARROW / aspect)
+  const both = (area ** 8 + least ** 8) ** (1 / 8)
+  return (2 * Math.atan(both / (1 + (both / TALLEST) ** 8) ** (1 / 8))) / RAD
 }
 
 /** Seconds of fast time gathered by each moment of the film, sampled every STEP seconds. */
@@ -273,7 +301,9 @@ interface Stop {
 /** The film on one particular night. */
 export class Film {
   readonly stops: readonly Stop[]
-  private stretch: number[]
+  /** Whether a train has been looked for already. */
+  cast = false
+  private stretch: number[] = []
 
   /** `ms` is any moment on the date whose evening the film opens on. */
   constructor(ms: number) {
@@ -283,10 +313,27 @@ export class Film {
     this.stops = [
       { at: OPENING, ms: opening },
       { at: BEALE, ms: Math.max(opening + HOUR, fromLocal(d.year, d.month, d.day, 21, 45)) },
-      { at: BRIDGES, ms: fromLocal(d.year, d.month, d.day + 1, 1, 20) },
+      // Both bridges play light shows on the hour and the half hour. The last begins at half past ten; then they go dark.
+      { at: ARCHES, ms: fromLocal(d.year, d.month, d.day, 22, 1) },
+      { at: BRIDGES, ms: fromLocal(d.year, d.month, d.day, 22, 32) },
       { at: DAWN, ms: sunCrossing(next, -5.5, true) },
       { at: FILM_SECONDS, ms: openingMoment(next) },
     ]
+    this.tie()
+  }
+
+  /** Scene time of the night shot of the old bridges. */
+  get bridges(): number {
+    return this.stops.find((s) => s.at === BRIDGES)!.ms
+  }
+
+  /** Moves that shot to another moment of the night. Nothing before the arches, at 146 s, changes. */
+  set bridges(ms: number) {
+    this.stops.find((s) => s.at === BRIDGES)!.ms = ms
+    this.tie()
+  }
+
+  private tie(): void {
     this.stretch = this.stops.slice(1).map((b, i) => {
       const a = this.stops[i]!
       return ((b.ms - a.ms) / 1000 - (b.at - a.at)) / (gather(b.at) - gather(a.at))

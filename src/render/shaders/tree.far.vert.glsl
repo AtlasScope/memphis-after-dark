@@ -6,6 +6,7 @@ uniform float uTexel;     // metres a pixel in the light's view
 out vec4 vP;              // place in the first and the second picture
 flat out vec4 vR0, vR1;   // where those pictures are in the sheet
 flat out vec4 vMix;       // share of the second, coverage, leaves left, seed
+flat out vec2 vGround;    // height of the ground in both pictures: below it the foot of the trunk goes on
 flat out vec4 vLod;       // mip level of both pictures; mistletoe; which are mirrored (1, 2) or taken from above (4, 8)
 #ifndef SHADOW
 out vec4 vThrough;        // air; height above the ground in w
@@ -53,7 +54,7 @@ void main() {
   vec3 dir = to / d;
 
   // Thinning: each tree fades at its own distance, its neighbours fill the gap.
-  float share = min(1.0, uThin / dist), keep = 1.16 * pow(share, 1.3);
+  float share = min(1.0, uThin * t.thin / dist), keep = 1.16 * pow(share, 1.3);
   float cover = 1.0 - smoothstep(keep * 0.86, keep, t.rank);
 #if !defined(SHADOW) && !defined(MIRROR)
   cover *= smoothstep(uNear * 0.84, uNear, real);
@@ -117,13 +118,14 @@ void main() {
   if (row == 2) p0 = spin * p0;
   if (row1 == 2) p1 = spin * p1;
   vP = vec4(p0, p1) * 0.5 + 0.5;
+  vGround = vec2(row == 2 ? -9.0 : (0.12 - y0) / h0.y, row1 == 2 ? -9.0 : (0.12 - y1) / h1.y) * 0.5 + 0.5;
   vR0 = r0;
   vR1 = r1;
   vec2 lod = log2(max(abs(vec2(r0.w / h0.y, r1.w / h1.y)) * 0.5 * uSheet.y * px, 1e-3));
   vLod = vec4(clamp(lod - 0.35, 0.0, 5.0), t.mist, (f0 < 0.0 ? 1.0 : 0.0) + (f1 < 0.0 ? 2.0 : 0.0) + (row == 2 ? 4.0 : 0.0) + (row1 == 2 ? 8.0 : 0.0));
 
   vec4 leaf = foliage(t), bloom = blossom(t);
-  vMix = vec4(mixed, cover, max(leaf.a, bloom.a * 0.7), fract(t.yaw * 7.31 + t.late));
+  vMix = vec4(mixed, cover, max(leaf.a, bloom.a * 0.8), fract(t.yaw * 7.31 + t.late));
   float high = corner.y * c;
   vec3 w = t.foot + right * corner.x + up * corner.y;
   w.xz += sway(t.foot.xz, max(high, 0.0), t.H, t.late + t.yaw);
@@ -147,7 +149,7 @@ void main() {
   vSun = keyLight(seen, t.H * 0.5 * uKeyDir.y + R * 0.6 + 1.5);
   vL = vec4(dot(uKeyDir, right), dot(uKeyDir, up), dot(uKeyDir, dir), turn);
   vLeaf = leaf.rgb;
-  vBloom = vec4(bloom.rgb, leaf.a < 0.02 && bloom.a > 0.0 ? 2.0 : bloom.a);
+  vBloom = vec4(bloom.rgb, bloom.a > 0.0 ? mix(2.0, bloom.a, smoothstep(0.02, 0.25, leaf.a)) : 0.0);
   vWood = vec4(barkOf(t), uBark[t.model].a);
 #endif
 }

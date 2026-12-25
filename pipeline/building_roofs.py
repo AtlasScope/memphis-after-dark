@@ -368,7 +368,9 @@ def union(u, v, blocks, floor):
 def ridge_height(b):
     if b[4] > 1:
         return b[6] + b[7] * (b[2] - b[0] if b[4] <= SHED_U1 else b[3] - b[1]) * (b[4] != FLAT)
-    return b[6] + b[7] * min(b[3] - b[1], b[2] - b[0] if b[5] == 3 else 1e9) / 2 if b[4] == GABLE_U else b[6] + b[7] * min(b[2] - b[0], b[3] - b[1] if b[5] == 3 else 1e9) / 2
+    across, along = (b[3] - b[1], b[2] - b[0]) if b[4] == GABLE_U else (b[2] - b[0], b[3] - b[1])
+    # Hips eat into the ridge from their ends; on a short block they meet before it is reached.
+    return b[6] + b[7] * min(across / 2, along / 2 if b[5] == 3 else along if b[5] else 1e9)
 
 
 def error(u, v, z, w, blocks):
@@ -415,11 +417,28 @@ def fit(uv, z, w, rects, cell, most=8, detail=1.0):
             # Hardly measured, for instance under a tree: the same pitch and eaves as the body.
             wide = b[2] - b[0] > b[3] - b[1]
             b[4:] = [GABLE_U if wide else GABLE_V, 0, body[6], body[7]] if body[4] <= 1 else [FLAT, 0, body[6], 0]
+    for b in blocks:
+        if b is not body and SHED_U0 <= b[4] <= SHED_V1 and not _leans(b, blocks):
+            # A lean-to needs something to lean on: a roof that rises into the open air is a misread one.
+            c, kind, hips, e, s, n = choose(u, v, z, w, b[:4].copy(), cell, True)
+            b[4:] = [kind, hips, e, s]
     _level(blocks)
     blocks = [np.array(b) for b in blocks]
     _run_on(u, v, z, w, blocks)
     out = np.array(blocks)
     return out, error(u, v, z, w, out)
+
+
+def _leans(b, blocks):
+    """Whether the high edge of a lean-to meets a wall or a roof that is about as high there."""
+    axis, side = {SHED_U0: (0, 1), SHED_U1: (0, -1), SHED_V0: (1, 1), SHED_V1: (1, -1)}[int(b[4])]
+    others = np.array([o for o in blocks if o is not b])
+    if not len(others):
+        return False
+    along = np.array([0.2, 0.5, 0.8]) * (b[3 - axis] - b[1 - axis]) + b[1 - axis]
+    edge = np.full(3, b[axis + 2] + 0.35 if side > 0 else b[axis] - 0.35)
+    u, v = (edge, along) if axis == 0 else (along, edge)
+    return (union(u, v, others, -1e3)[0] > ridge_height(b) - 0.9).sum() >= 2
 
 
 def _touching(a, b, pad=0.3):

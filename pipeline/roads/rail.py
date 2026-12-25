@@ -3,11 +3,16 @@ import numpy as np
 import shapely
 from scipy.ndimage import gaussian_filter1d
 
+from common import GAUGE_ZERO
+
+from . import source
 from .graph import level, number, smooth
 from .sections import arc, normals
 
 MAIN, YARD, STREET, BRIDGE, TRAM = range(5)
+HEAD = 0.165  # top of the rail above the ties
 GAUGE = 1.435
+TIE = 0.495  # metres from tie to tie
 GONE = {"abandoned", "disused", "razed", "dismantled", "platform", "construction", "proposed", "signal_box", "station"}
 
 
@@ -100,6 +105,17 @@ class Rails:
         for e in self.edges:
             k = [(self.next.get((e["id"], z)) or [None])[0] for z in (0, 1)]
             e["q"] = smooth(e["p"], far(k[0]), far(k[1]), 0.015)
+        by = {e["id"]: e for e in self.edges}
+        for e in self.edges:  # a track that branches off begins exactly on the one it leaves
+            for z in (0, 1):
+                on = (self.next.get((e["id"], z)) or [None])[0]
+                if on is None or self.through.get((e["id"], z)) == on:
+                    continue
+                q = e["q"]
+                d = by[on[0]]["q"][0 if on[1] == 0 else -1] - q[0 if z == 0 else -1]
+                r = arc(q) if z == 0 else arc(q)[-1] - arc(q)
+                f = np.clip(1 - r / min(30.0, 0.8 * r.max() + 0.01), 0, 1)
+                e["q"] = q + d * (f * f * (3 - 2 * f))[:, None]
         for e in self.edges:
             e["p"] = e.pop("q")
 
@@ -138,8 +154,9 @@ class Rails:
         k = np.r_[True, np.hypot(*np.diff(p, axis=0).T) > 0.02]
         return p[k], w[k]
 
-    def profile(self, ground, deck, sigma=9.0):
-        """Heights of the tie tops: the ground smoothed along the track, bridges from the deck raster or spanned."""
+    def profile(self, ground, deck, sigma=9.0, fixed=None):
+        """Heights of the tie tops: the ground smoothed along the track, bridges from the deck raster or spanned.
+        `fixed(p)` gives the height where another model already carries the track, NaN elsewhere."""
         self.lines = []
         for c in self.chains:
             p, who = self.points(c, 2.0)
@@ -156,6 +173,9 @@ class Rails:
                 h = np.where((up > 0), np.where(d > -900, d, np.nan), np.where(near & (d > h + 1), d, h))
             if (up < 0).any():
                 h[up < 0] = np.nan
+            own = fixed(p) if fixed else np.full(len(p), np.nan)
+            held = np.isfinite(own)
+            h = np.where(held, own, h)
             ok = np.isfinite(h)
             if ok.sum() < 2:
                 continue
@@ -168,8 +188,31 @@ class Rails:
                 v = np.clip(v, m - 0.12, m + 0.12)
             v = gentle(v, 2.0, 0.065 if kind(self.edges[who[0]]["tags"]) == TRAM else 0.03)
             v = gaussian_filter1d(v, sigma / 3, mode="nearest")
-            self.lines.append(dict(p=p, who=who, h=np.interp(s, t, v) + 0.04, s=s, chain=c))
+            v = np.interp(s, t, v) + 0.04
+            if held.any():  # run into the bridge without a step
+                x = np.flatnonzero(held)
+                k = x[np.clip(np.searchsorted(x, np.arange(len(p))), 0, len(x) - 1)]
+                j = x[np.clip(np.searchsorted(x, np.arange(len(p))) - 1, 0, len(x) - 1)]
+                k = np.where(np.abs(s[k] - s) < np.abs(s[j] - s), k, j)
+                f = np.clip(1 - np.abs(s[k] - s) / 120, 0, 1)
+                v = np.where(held, own, v + (own[k] - v[k]) * f * f * (3 - 2 * f))
+            self.lines.append(dict(p=p, who=who, h=v, s=s, chain=c, held=held))
         self.meet()
+
+    def cut(self, box, margin=60):
+        """The same tracks without those far from a box. Numbers stay, so that all blocks speak of the same lines."""
+        import copy
+
+        far = np.array([[-1e7, -1e7], [-1e7, -1e7 + 1]])
+        no_edge = dict(id=-1, tags={}, p=far, level=-9)
+        no_line = dict(p=far, who=np.zeros(2, int), h=np.zeros(2), s=np.array([0.0, 1.0]), chain=[], held=np.zeros(2, bool))
+        near = lambda p: (p.max(0) > (box[0] - margin, box[1] - margin)).all() and (p.min(0) < (box[2] + margin, box[3] + margin)).all()
+        out = copy.copy(self)
+        out.lines = [l if near(l["p"]) else no_line for l in self.lines]
+        used = {0, *(int(i) for l in out.lines for i in np.unique(l["who"]))}
+        out.edges = [e if i in used else no_edge for i, e in enumerate(self.edges)]
+        out.next = out.through = out.at = out.chains = None
+        return out
 
     def meet(self):
         """Where a siding leaves, both tracks get one height."""
@@ -204,26 +247,86 @@ class Rails:
                     f = np.clip(1 - r / min(45.0, l["s"][-1]), 0, 1)
                     l["h"] = l["h"] + d * f * f * (3 - 2 * f)
 
-    def segments(self, pavement, over=None):
-        """Pieces of one kind each: (kind, points, heights, edge id). `pavement`: polygons that rails are set into."""
+    def segments(self, pavement, own, longest=60):
+        """Pieces of one kind each inside the box `own`: (kind, points, heights, edge id, line, arc lengths).
+
+        `pavement`: polygons that rails are set into. Every line is stepped off in pairs of ties from its
+        beginning, so that neighbouring blocks cut it in the same places and the ties run on.
+        """
         shapely.prepare(pavement)
-        for l in self.lines:
+        for number_, l in enumerate(self.lines):
+            lo, hi = l["p"].min(0), l["p"].max(0)
+            if hi[0] < own[0] or lo[0] > own[2] or hi[1] < own[1] or lo[1] > own[3]:
+                continue
             s = l["s"]
-            t = np.unique(np.r_[np.arange(0, s[-1], 1.0), s])
+            t = np.r_[np.arange(0, s[-1] - 0.3, 2 * TIE), s[-1]]
+            if len(t) < 2:
+                continue
             p = np.stack([np.interp(t, s, l["p"][:, 0]), np.interp(t, s, l["p"][:, 1])], 1)
             h = np.interp(t, s, l["h"])
-            who = l["who"][np.clip(np.searchsorted(s, t - 1e-6), 0, len(s) - 1)]
-            inside = shapely.contains_xy(pavement, p[:, 0], p[:, 1])
+            m = (p[1:] + p[:-1]) / 2
+            who = l["who"][np.clip(np.searchsorted(s, (t[1:] + t[:-1]) / 2), 0, len(s) - 1)]
+            mine = (m[:, 0] >= own[0]) & (m[:, 0] < own[2]) & (m[:, 1] >= own[1]) & (m[:, 1] < own[3])
+            if not mine.any():
+                continue
+            inside = np.zeros(len(m), bool)
+            inside[mine] = shapely.contains_xy(pavement, m[mine, 0], m[mine, 1])
             k = np.array([BRIDGE if self.edges[i]["level"] > 0 else -1 if self.edges[i]["level"] < 0 else kind(self.edges[i]["tags"]) for i in who])
             k = np.where((k >= 0) & (k != BRIDGE) & inside, STREET, k)
-            cut = np.flatnonzero(np.diff(k * 100000 + who)) + 1
-            for a, b in zip(np.r_[0, cut], np.r_[cut, len(p)]):
-                b = min(b + 1, len(p))
-                if k[a] >= 0 and b - a >= 2:
-                    yield int(k[a]), p[a:b], h[a:b], int(who[a])
+            k = np.where(mine & (np.interp((t[1:] + t[:-1]) / 2, s, l["held"].astype(float)) < 0.5), k, -1)
+            label = (k + 1) * 10_000_000 + who * 100 * (k >= 0) + np.arange(len(m)) // longest % 100 * (k >= 0)
+            cut = np.flatnonzero(np.diff(label)) + 1
+            for a, b in zip(np.r_[0, cut], np.r_[cut, len(m)]):
+                if k[a] >= 0:
+                    yield int(k[a]), p[a:b + 1], h[a:b + 1], int(who[a]), number_, t[a:b + 1]
 
 
 def speed(t):
     """Line speed in mph; yards and street running are slow."""
     v = number(t.get("maxspeed"))
     return v if v else {MAIN: 40, YARD: 10, TRAM: 15}[kind(t)]
+
+
+def bridges():
+    """Heights of the ties on the river bridges, taken from the lines that the bridge models publish: p -> height or NaN."""
+    import json
+
+    from .decks import EXTENTS
+
+    lines = json.loads((EXTENTS.parents[2] / "src" / "city" / "crossings.json").read_text())["tracks"]
+    decks = [shapely.Polygon(d["polygon"]) for d in json.loads(EXTENTS.read_text())["decks"] if d["kind"] == "rail"]
+    area = shapely.buffer(shapely.union_all(shapely.make_valid(np.array(decks, dtype=object))), 0.3)
+    shapely.prepare(area)
+    geo = [np.array(l["points"]) for l in lines]
+    tree = shapely.STRtree(np.array([shapely.LineString(g[:, :2]) for g in geo], dtype=object))
+
+    def f(p):
+        out = np.full(len(p), np.nan)
+        for i in np.flatnonzero(shapely.contains_xy(area, p[:, 0], p[:, 1])):
+            q = shapely.Point(p[i])
+            k = tree.nearest(q)
+            if tree.geometries[k].distance(q) < 4:
+                g = geo[k]
+                out[i] = np.interp(shapely.line_locate_point(tree.geometries[k], q), arc(g[:, :2]), g[:, 2]) - HEAD
+        return out
+
+    return f
+
+
+def city():
+    """All tracks of the city with their heights. Made once: tiles near and far and the trains use the same lines."""
+
+    def make():
+        from .wide import survey
+
+        R = Rails(source.mains(), source.CITY)
+        fine, coarse, deck = source.Raster("ground/r0_1m.tif"), source.Raster("ground/r1_4m.tif"), survey()
+
+        def ground(p):
+            a, b = fine(p[:, 0], p[:, 1]), coarse(p[:, 0], p[:, 1])
+            return np.where(np.isfinite(a), a, b) - GAUGE_ZERO
+
+        R.profile(ground, lambda p: np.nan_to_num(deck(p), nan=-1e3), 9.0, bridges())
+        return R
+
+    return source.stage("city_rails", make)

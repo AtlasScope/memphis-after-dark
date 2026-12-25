@@ -2,6 +2,7 @@
  * How busy each system is along one tape, taken from the simulation itself. Asking a system about 300 moments may
  * take a while, so the work is spread over frames and kept until a lever moves.
  */
+import { guard } from '../app/guard'
 import type { Session } from '../app/Session'
 import { packLevers } from '../city/levers'
 import { CHANNELS, type ChannelId } from '../city/types'
@@ -13,6 +14,7 @@ const KEEP = 72
 
 export class Samples {
   private done = new Map<string, Float32Array>()
+  private asked = 0
   private jobs: { key: string; id: ChannelId; day: TapeDay; at: number; out: Float32Array }[] = []
 
   constructor(private session: Session) {}
@@ -75,19 +77,17 @@ export class Samples {
     const want = this.session.leversFor(ms)
     const have = { ...city.levers }
     const swap = packLevers(want) !== packLevers(have)
+    const { version } = city
     if (swap) {
       Object.assign(city.levers, want)
-      city.version++
+      // A number of its own for every question: whoever keeps results by version must neither reuse these later nor
+      // take the levers for changed when they are back.
+      city.version = version + ++this.asked * 1e-7
     }
-    let v = 0
-    try {
-      v = ask()
-    } catch (e) {
-      console.error('activity', e)
-    }
+    const v = guard('activity', ask, 0)
     if (swap) {
       Object.assign(city.levers, have)
-      city.version++
+      city.version = version
     }
     return Number.isFinite(v) ? v : 0
   }

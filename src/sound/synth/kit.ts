@@ -142,7 +142,8 @@ export function hatFoot(rate: number, seed: number): Clip {
   const air = Biquad.band(rate, 1250, 0.9)
   for (let i = 0; i < x.length; i++) {
     const t = i / rate
-    x[i] = x[i]! * 0.7 * (1 - Math.exp(-t / 0.0015)) + air.step(gauss(r)) * 0.34 * Math.exp(-t / 0.009)
+    // Two cymbals take a moment to meet.
+    x[i] = (x[i]! * 0.7 + air.step(gauss(r)) * 0.36 * Math.exp(-t / 0.009)) * (1 - Math.exp(-t / 0.0013))
   }
   return clip(x, rate, 0.5)
 }

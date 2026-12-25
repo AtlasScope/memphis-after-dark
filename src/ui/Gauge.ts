@@ -59,10 +59,9 @@ export class Gauge {
           {
             class: 'gauge-mark',
             style: `top:${at[i]!.toFixed(1)}px;--lean:${(y(m.ft) - at[i]!).toFixed(1)}px`,
-            'aria-label': `${feet(m.ft, 2)}, ${m.label}, ${m.date[0]}`,
             onclick: () => host.session.setLever('stage', m.ft),
           },
-          h('b', {}, figure(m.ft, 2)),
+          h('b', {}, figure(m.ft, 2), h('span', { class: 'sr' }, ' ft, ')),
           h('span', {}, m.label.replace(/^(Crest|Low) of \d+$/u, '$1'), ' ', h('small', {}, String(m.date[0]))),
         ),
       ),

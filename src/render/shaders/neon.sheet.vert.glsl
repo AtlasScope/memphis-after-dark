@@ -1,0 +1,59 @@
+// Flat things that glow or are lit by the signs: the painted boards behind the tubes, the wall, the pavement, light boxes,
+// the rooms behind the shop windows, and a small picture of every sign for the distance and for wet asphalt.
+#include <mad_sky>
+#include <mad_vertex>
+in vec2 aUv;
+in vec3 aTint;
+in vec4 aExtra;
+in vec3 aNormal;
+in vec4 aKind; // kind, switch, program, phase
+uniform vec3 uOrigin;
+uniform float uClipY, uPixel, uWet;
+uniform vec4 uReach;
+out vec2 vUv;
+out vec3 vTint, vW, vN;
+flat out vec4 vExtra;
+flat out float vKind;
+out float vOn;
+const float BIAS[6] = float[6](0.07, 0.11, 0.4, 0.0, 0.0, 0.12);
+void main() {
+  int row = int(aKind.y + 0.5), kind = int(aKind.x + 0.5);
+  vec4 at = texelFetch(tSigns, ivec2(0, row), 0), state = texelFetch(tSigns, ivec2(1, row), 0);
+  vec3 w = position + uOrigin;
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vec3 to = uCam - w;
+  float d = max(length(to), 0.05);
+  vOn = state.x * powerAt(kind == 3 ? w.xz : at.xz) * circuit(aKind.z, aKind.w, state.w);
+  vUv = aUv;
+  vTint = aTint;
+  vExtra = aExtra;
+  vKind = aKind.x;
+  vN = aNormal;
+  if (vOn <= 0.0) return;
+#ifdef MIRROR
+  // Mirrored about the street and laid onto it: the same place on the screen, at the depth of the asphalt.
+  float floor_ = state.y + 0.02;
+  if (kind != 5 || uCam.y < floor_ + 0.2) return;
+  float ds = distance(uCam, at.xyz);
+  vOn *= uWet * (1.0 - smoothstep(180.0, 320.0, ds));
+  if (vOn <= 0.0) return;
+  vec3 m = vec3(w.x, 2.0 * floor_ - w.y, w.z);
+  vec3 p = uCam + (m - uCam) * (uCam.y - floor_) / (uCam.y - m.y);
+  vW = p;
+  // Grazing light is mirrored best.
+  float c = (uCam.y - floor_) / max(distance(uCam, m), 0.1);
+  vOn *= 0.03 + 0.97 * pow(1.0 - c, 5.0);
+  vTint *= step(0.0, dot(aNormal, uCam - m));
+  vec3 q = p + (uCam - p) * 0.02;
+  gl_Position = toClip(q);
+#else
+  if (kind == 5) {
+    float ds = max(distance(uCam, at.xyz) - at.w, 0.0);
+    vOn *= smoothstep(uReach.y, uReach.z, ds) * (1.0 - smoothstep(uReach.w * 0.6, uReach.w, ds));
+    if (dot(aNormal, to) <= 0.0) return;
+  } else if (kind == 2) vOn *= 1.0 - smoothstep(700.0, 1100.0, d);
+  if (vOn <= 0.0) return;
+  vW = w;
+  gl_Position = toClip(w + to / d * min(BIAS[kind] + 0.0006 * d, 0.3 * d));
+#endif
+}

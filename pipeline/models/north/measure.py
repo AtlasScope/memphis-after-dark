@@ -1,10 +1,10 @@
 """Reads the roof steps of one building out of the 2017 lidar, as outlines with heights.
 
-    python pipeline/models/north/measure.py NAME EAST,NORTH[,EAST,NORTH...] ANGLE [RADIUS]
+    python pipeline/models/north/measure.py ANGLE EAST,NORTH EAST,NORTH EAST,NORTH ...
 
-Prints plateaus in the building's own axes (u along ANGLE, v to the left of it) from the first point, ready to be copied
-into plans.json. The footprints come from the city's building layer, the heights are above the ground beside the wall.
-This is a tool for the person who draws the model: nothing in build.py depends on it.
+The points are the building's outline in local metres. Prints its level roofs in the building's own axes (u along ANGLE,
+degrees counted from east towards north, v to the left of it, both from the first point) with their heights above the ground
+beside the wall, ready to be copied into plans.json. A tool for the person who draws the model: build.py does not need it.
 """
 import sys
 from pathlib import Path
@@ -87,14 +87,13 @@ def square_up(ring, tol=0.7, free=14.0):
             if a[0] == b[0] != "x":
                 k = 1 if a[0] == "u" else 0
                 ca, cb = (a[1][k] + a[2][k]) / 2, (b[1][k] + b[2][k]) / 2
-                if abs(ca - cb) < 0.9 or True:
-                    c = (ca * a[3] + cb * b[3]) / (a[3] + b[3])
-                    s, e = a[1].copy(), b[2].copy()
-                    s[k] = e[k] = c
-                    lines[i] = [a[0], s, e, a[3] + b[3]]
-                    del lines[j]
-                    changed = True
-                    break
+                c = (ca * a[3] + cb * b[3]) / (a[3] + b[3])
+                s, e = a[1].copy(), b[2].copy()
+                s[k] = e[k] = c
+                lines[i] = [a[0], s, e, a[3] + b[3]]
+                del lines[j]
+                changed = True
+                break
     eq = []
     for kind, a, b, _ in lines:
         if kind == "u":
@@ -136,3 +135,11 @@ def measure(outline, turn, origin, pad=0.7, least=14.0, step=0.7):
         z = (dsm - ground)[here]
         rows.append((float(np.median(z)), float(np.percentile(z, 10)), float(np.percentile(z, 90)), area, square_up(uv)))
     return ground, sorted(rows, key=lambda r: -r[3])
+
+
+if __name__ == "__main__":
+    points = [tuple(float(v) for v in p.split(",")) for p in sys.argv[2:]]
+    ground, rows = measure(points, float(sys.argv[1]), np.asarray(points[0]))
+    print(f"ground {ground:.1f} m NAVD88")
+    for mid, low, high, area, ring in rows:
+        print(f"{mid:5.1f} m ({low:.1f} to {high:.1f}), {area:5.0f} m2: {[tuple(float(v) for v in p) for p in ring]}")

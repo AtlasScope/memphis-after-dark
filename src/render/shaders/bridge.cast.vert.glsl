@@ -6,6 +6,7 @@ out float vAlong;
 flat out float fKeep;
 void main() {
   Bar r = barOf(aBar & 0xffffffu);
+  if (r.below) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // in the shadow of its deck anyway
   int corner = gl_VertexID & 3;
   float end = corner == 1 || corner == 2 ? 1.0 : 0.0, v = corner >= 2 ? 1.0 : -1.0;
   vec3 V = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);

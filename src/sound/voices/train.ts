@@ -2,7 +2,7 @@
 import { clamp, smoothstep } from '../../core/math'
 import { hash01 } from '../../core/random'
 import type { Followable } from '../../world/World'
-import { bearing, type Bearing, type Here } from '../listener'
+import { bearing, placeOf, type Bearing, type Here } from '../listener'
 import { SPEED_OF_SOUND, airCutoff, fall, heard } from '../loudness'
 import { OLD_BRIDGES, toSegment } from '../places'
 import type { Booth } from './booth'
@@ -57,18 +57,20 @@ export class Train extends Mover {
     const rate = (0.55 + 0.45 * smoothstep(0, 5, speed)) * (0.96 + 0.08 * hash01(this.own, 12)) * (p?.doppler ?? 1)
     const cutoff = airCutoff(d) * (1 - 0.3 * (p?.behind ?? 0))
     const pan = p?.pan ?? 0
-    this.lead.set({ level: heard(engine) * share * 0.8, pan, rate, cutoff, wet: farWet(d) }, h.now)
-    this.second.set({ level: this.booth.light ? 0 : heard(engine - 3) * share * 0.6, pan: pan * 0.8, rate, cutoff, wet: farWet(d) }, h.now)
+    this.lead.set({ level: heard(engine) * share * 0.66, pan, rate, cutoff, wet: farWet(d) }, h.now)
+    this.second.set({ level: this.booth.light ? 0 : heard(engine - 3) * share * 0.5, pan: pan * 0.8, rate, cutoff, wet: farWet(d) }, h.now)
 
     const side = p && speed > 0.3 ? this.beside(h, speed) : null
     const near = side?.distance ?? 1e4
     // The cars are a line, not a point: twice as far away is only half as much quieter, until the whole train is far off.
     const rolling = 77 + 26 * Math.log10(Math.max(speed, 0.5) / 11) - 10 * Math.log10(Math.max(near, 8) / 30) - 10 * Math.log10(1 + near / Math.max(60, this.what.length)) - near / 420 - 6 * h.canyon
-    const level = side ? heard(rolling) * share : 0
+    // No two cars roll alike: some hiss past, some hammer on a flat wheel.
+    const car = 0.4 + 0.42 * hash01(Math.floor(this.travelled / CAR), this.own, 17)
+    const level = side ? heard(rolling) * share * car : 0
     const tone = airCutoff(near)
     this.cars.set({ level, pan: (side?.pan ?? 0) * 0.8, rate: 0.72 + 0.28 * clamp(speed / 11, 0, 1.6), cutoff: tone, wet: farWet(near) }, h.now)
     const bridge = side?.bridge ?? 0
-    this.iron.set({ level: side ? heard(rolling + 7) * bridge * share : 0, pan: (side?.pan ?? 0) * 0.6, cutoff: tone * 1.2, wet: farWet(near) }, h.now)
+    this.iron.set({ level: side ? heard(rolling + 7) * bridge * share * 0.55 : 0, pan: (side?.pan ?? 0) * 0.6, cutoff: tone * 1.2, wet: farWet(near) }, h.now)
     // Slow wheels in a curve scrape along the rail instead of rolling round it.
     const scrape = side ? side.bend * smoothstep(0.4, 1.6, speed) * (1 - smoothstep(4, 7.5, speed)) : 0
     this.flange.set({ level: heard(fall(72, near) - near / 160) * scrape * share * 0.8, pan: side?.pan ?? 0, cutoff: tone, rate: 0.9 + 0.03 * speed, wet: farWet(near) }, h.now)
@@ -84,10 +86,10 @@ export class Train extends Mover {
     const { length } = this.what
     const parts = Math.min(10, Math.max(2, Math.ceil(length / 160)))
     let best: Side | null = null
-    let a = this.what.pose(h.ms)
+    let a = placeOf(this.what, h.ms)
     const spot: Bearing = { distance: 0, pan: 0, behind: 0 }
     for (let i = 1; i <= parts && a; i++) {
-      const b = this.what.pose(h.ms - ((length * i) / parts / speed) * 1000)
+      const b = placeOf(this.what, h.ms - ((length * i) / parts / speed) * 1000)
       if (!b) break
       const dx = b.x - a.x
       const dz = b.z - a.z
@@ -109,7 +111,7 @@ export class Train extends Mover {
     this.travelled += speed * step * h.rate
     const until = this.travelled + speed * h.rate * 0.13
     if (this.clacked < this.travelled - CAR || this.clacked > until) this.clacked = this.travelled
-    const level = 73 + 16 * Math.log10(Math.max(speed, 1) / 11) - 20 * Math.log10(Math.max(side.distance, 8) / 30) - side.distance / 200 + 4 * side.bridge
+    const level = 79 + 16 * Math.log10(Math.max(speed, 1) / 11) - 20 * Math.log10(Math.max(side.distance, 8) / 30) - side.distance / 200 + 4 * side.bridge
     if (level > 27 && share > 0.05) {
       const { rail } = this.booth.graph.field
       const count = this.booth.light || side.distance > 200 ? 1 : 2

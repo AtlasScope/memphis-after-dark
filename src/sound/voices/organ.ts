@@ -28,7 +28,7 @@ const GROUPS: readonly (readonly (readonly [harmonic: number, level: number])[])
 ]
 
 /** Level of each group when fully drawn: three keys together stay in the straight part of the preamplifier. */
-const DRAWN = [0.1, 0.064, 0.036] as const
+const DRAWN = [0.1, 0.074, 0.066] as const
 
 interface Key {
   midi: number
@@ -135,22 +135,23 @@ export class Organ {
       const t = Math.min(1, Math.max(0, (load - a) / (b - a)))
       return t * t * (3 - 2 * t)
     }
-    this.bars[1]!.to(DRAWN[1] * (0.1 + 0.9 * open(0.35, 0.85)), now)
-    this.bars[2]!.to(DRAWN[2] * open(0.5, 0.95), now)
+    // Between a mild night and a winter evening the load on the grid nearly doubles. The organ goes from a hum to a full voice.
+    this.bars[1]!.to(DRAWN[1] * (0.1 + 0.9 * open(0.36, 0.74)), now)
+    this.bars[2]!.to(DRAWN[2] * open(0.48, 0.9), now)
     this.mains.to(power, now, power > this.mains.value ? 1.4 : 0.9)
     this.wheelDial.to(power > 0.5 ? -40 * (1 - power) : -1900 * (1 - power), now, power > 0.5 ? 0.7 : 1.5)
     for (const d of this.rotors.horn) d.to(fast ? 6.7 : 0.8, now)
     for (const d of this.rotors.drum) d.to(fast ? 5.7 : 0.67, now)
   }
 
-  hold(h: Hold, at: number, force = false): void {
+  hold(h: Hold, at: number): void {
     this.pedal.to(h.swell, at)
     // Fingers move to the nearest new key; a key that both chords share is simply kept down.
     const want = [...h.keys]
     const free: Key[] = []
     for (const k of this.keys) {
       const i = want.indexOf(k.midi)
-      if (i >= 0 && !force) want.splice(i, 1)
+      if (i >= 0) want.splice(i, 1)
       else free.push(k)
     }
     let finger = 0

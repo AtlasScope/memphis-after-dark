@@ -5,26 +5,22 @@ from common import RAW, srgb_to_linear
 
 from .source import Raster
 
-HAZE = np.array([0.018, 0.024, 0.032])  # the same conversion as pipeline/ortho_tiles.py, so that the fade does not show
-GAIN = np.array([0.60, 0.575, 0.53])
-
 
 class Picture:
-    def __init__(self, core=True):
-        name = "imagery/r0_2025_030.tif" if core else "imagery/r1_2025_120.tif"
-        self.clean = core and (RAW / "imagery/r0_albedo.tif").exists()
-        if self.clean:
-            import rasterio
+    """Colours from the corrected picture that the ground tiles are cut from, so that streets can fade into it
+    unseen, and greenness from the raw one."""
 
-            with rasterio.open(RAW / "imagery/r0_albedo.tif") as d:
-                self.scale = 1.0 if d.dtypes[0].startswith("float") else None
-        self.b = [Raster(name, band=k, keep=40) for k in (1, 2, 3, 4)]
+    def __init__(self, core=True):
+        raw = "imagery/r0_2025_030.tif" if core else "imagery/r1_2025_120.tif"
+        fine = core and (RAW / "imagery/r0_albedo.tif").exists()
+        self.rgb = Raster("imagery/r0_albedo.tif" if fine else "imagery/r1_albedo.tif", band=(1, 2, 3), keep=48)
+        self.raw = Raster(raw, band=(1, 4), keep=48)
 
     def albedo(self, p):
-        v = np.stack([r(p[:, 0], p[:, 1]) for r in self.b], 1)
-        rgb = np.clip((srgb_to_linear(v[:, :3] / 255) - HAZE) * GAIN, 0.004, 0.75)
-        nd = (v[:, 3] - v[:, 0]) / (v[:, 3] + v[:, 0] + 1)
-        return rgb, nd
+        v = self.rgb(p[:, 0], p[:, 1])
+        rgb = srgb_to_linear(np.where(v.max(1, keepdims=True) > 1, v, np.nan) / 255)
+        r, i = self.raw(p[:, 0], p[:, 1]).T
+        return rgb, (i - r) / (i + r + 1)
 
 
 def typical(rgb, nd, group, n, low=0.35, high=0.75):
@@ -33,6 +29,7 @@ def typical(rgb, nd, group, n, low=0.35, high=0.75):
     out = np.full((n, 3), np.nan)
     green = np.full(n, np.nan)
     o = np.lexsort((lum, group))
+    o = o[np.isfinite(lum[o])]
     g = group[o]
     at = np.searchsorted(g, np.arange(n + 1))
     for i in range(n):
@@ -40,7 +37,7 @@ def typical(rgb, nd, group, n, low=0.35, high=0.75):
         if b - a < 3:
             continue
         k = o[a:b]
-        green[i] = np.median(nd[k])
+        green[i] = np.nanmedian(nd[k])
         m = k[int((b - a) * low):max(int((b - a) * high), int((b - a) * low) + 1)]
         out[i] = np.median(rgb[m], 0)
     return out, green

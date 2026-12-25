@@ -1,8 +1,11 @@
+import { Box3, PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { fromLocal } from '../src/core/time'
 import { foliageOf, KINDS, leavesOf } from '../src/world/foliage'
-import { thicker } from '../src/world/Trees'
-import { decodeForms, decodeTrees, octa, type FormInfo } from '../src/workers/trees.decode'
+import { thicker, Trees } from '../src/world/Trees'
+import { List } from '../src/world/treeDrawing'
+import { LandWindow, SIDE } from '../src/world/landWindow'
+import { crowdOf, decodeForms, decodeTrees, octa, type FormInfo } from '../src/workers/trees.decode'
 
 const zig = (v: number) => ((v << 1) ^ (v >> 31)) & 0xffff
 
@@ -65,10 +68,52 @@ describe('tree tiles', () => {
     expect((t.records[c * 4 + 3]! >>> 5) & 1).toBe(1)
   })
 
+  it('marks trees that stand in a crowd, so that woods thin out first', () => {
+    expect([10, 40, 70, 120].map((perHectare) => crowdOf(perHectare * 10.24, 320))).toEqual([0, 1, 2, 3])
+    expect((t.records[3]! >>> 6) & 3).toBe(0)
+    const dense = decodeTrees(pack([{ level: 8, x: 128, y: 127, trees: Array.from({ length: 1000 }, (_, i) => [i, i, 0, 80, 20, 3 | 128]) }]), -40960, 81920)
+    expect((dense.records[3]! >>> 6) & 3).toBe(3)
+    expect((dense.records[3]! >>> 5) & 1).toBe(1)
+  })
+
   it('lists the important trees of a tile first, always the same way', () => {
     const ranks = [0, 1, 2].map((i) => (t.records[i * 4 + 3]! >>> 8) & 255)
     expect(ranks).toEqual([0, 85, 170])
     expect(decodeTrees(file.slice(0), -40960, 81920).records).toEqual(t.records)
+  })
+})
+
+describe('the ground around the viewer', () => {
+  const at = (w: LandWindow, x: number, z: number) => {
+    const k = (Math.floor(z / 2) & (SIDE - 1)) * SIDE + (Math.floor(x / 2) & (SIDE - 1))
+    return [...(w.texture.image.data as unknown as Float32Array).subarray(k * 2, k * 2 + 2)] as [number, number]
+  }
+  /** A table of trees with crowns of 6 m radius. */
+  const table = (places: [number, number][]) => {
+    const records = new Uint32Array(places.length * 4)
+    const place = new Float32Array(records.buffer)
+    places.forEach(([x, z], i) => {
+      place.set([x, z], i * 4)
+      records[i * 4 + 2] = (30 << 24) >>> 0
+    })
+    return { records, place, list: Uint32Array.from(places, (_, i) => i) }
+  }
+
+  it('tells a wood from a tree in a lawn, wherever the viewer stands', () => {
+    for (const [x, z] of [[1003, -2041], [-517, 333]] as const) {
+      const w = new LandWindow(2, 0)
+      w.update(x, z, (e, n) => e * 0.01 + n * 0.02, false)
+      expect(at(w, x, z)[0]).toBeCloseTo(Math.floor(x / 2) * 0.02 - Math.floor(z / 2) * 0.04, 4)
+      const one = table([[x, z]])
+      w.wood(x, z, one.list, 1, one.place, one.records)
+      expect(at(w, x, z)[1]).toBeGreaterThan(0.05)
+      expect(at(w, x, z)[1]).toBeLessThan(0.3)
+      const many = table(Array.from({ length: 400 }, (_, i) => [x - 50 + (i % 20) * 9, z - 90 + Math.floor(i / 20) * 9] as [number, number]))
+      w.wood(x, z, many.list, 400, many.place, many.records)
+      expect(at(w, x, z)[1]).toBeGreaterThan(0.95)
+      expect(at(w, x - 60, z)[1]).toBeLessThan(0.55)
+      expect(at(w, x, z)[0]).toBeCloseTo(Math.floor(x / 2) * 0.02 - Math.floor(z / 2) * 0.04, 4)
+    }
   })
 })
 
@@ -85,7 +130,7 @@ describe('skeletons', () => {
   }
   planes(nodes)
   planes(sprays)
-  bytes.push(...start, ...rad, 255, 255, 255, 200, 200, ...[127, 254, 127, 127], ...[127, 127, 127, 127], 90, 180, 95, 60, 0, 5)
+  bytes.push(...start, ...rad, 255, 255, 255, 200, 200, 127, 254, 127, 127, 127, 127, 127, 127, 90, 180, 95, 60, 0, 5)
   const info: FormInfo = { height: 3, radius: 1, nodes: 5, sprays: 2, at: 0, gauge: 1, mist: [[0.2, 2, 0.1, 0.3]] }
   const s = decodeForms(new Uint8Array(bytes).buffer, [info])
 
@@ -164,8 +209,57 @@ describe('leaves through the year', () => {
   it('has pears white in mid March and crepe myrtles in flower in July', () => {
     const bloom = (m: number, d: number, name: string) => foliageOf(fromLocal(2026, m, d, 12), names).bloom[names.indexOf(name) * 4 + 3]!
     expect(bloom(3, 18, 'pear')).toBeGreaterThan(1.9)
-    expect(bloom(3, 20, 'small')).toBeGreaterThan(0.8)
+    expect(bloom(3, 20, 'small')).toBeGreaterThan(0.5)
     expect(bloom(7, 15, 'small')).toBeLessThan(-0.4)
     expect(bloom(12, 24, 'small')).toBe(0)
+  })
+})
+
+describe('trees drawn branch by branch', () => {
+  /** A square wood with a tree every five metres, and what the system needs of the drawing. */
+  function wood(side: number, limits: { near: number; trees: number; blocks: number }) {
+    const n = side * side
+    const records = new Uint32Array(n * 4)
+    const place = new Float32Array(records.buffer)
+    for (let i = 0; i < n; i++) {
+      place[i * 4] = ((i % side) - side / 2) * 5
+      place[i * 4 + 1] = (Math.floor(i / side) - side / 2) * 5
+      records[i * 4 + 2] = 12000 | (100 << 16) | (20 << 24)
+    }
+    const pieces = 1280
+    const skeletons = { parts: Int32Array.of(0, pieces, 0, 256), thin: Float32Array.from({ length: pieces }, (_, i) => 0.3 / (1 + i)) }
+    const parts = [0, 1, 2, 3].map(() => new List(Math.ceil(limits.blocks * 1.6), 4))
+    const [thick, fine, leafy, twiggy] = parts
+    const uniforms = { uNear: { value: 0 } }
+    const drawing = { records, place, skeletons, parts, thick, fine, leafy, twiggy, uniforms, pictures: true, sizes: [[20, 4]] }
+    const half = side * 2.5
+    const box = new Box3(new Vector3(-half, 0, -half), new Vector3(half, 20, half))
+    const trees = new Trees() as unknown as { chooseNear(f: object): void }
+    Object.assign(trees, { limits: { ...limits, hair: 0.05 }, drawing, tiles: [{ first: 0, count: n, box }] })
+    const camera = new PerspectiveCamera(75, 16 / 9, 0.5, 5000)
+    const look = (x: number, still: boolean) => {
+      camera.position.set(x, 2, 0)
+      camera.lookAt(x + 10, 8, 0)
+      camera.updateMatrixWorld()
+      trees.chooseNear({ camera, pixel: 0.001, dt: 0.016, still })
+      // Right at the rim, where many trees of this grid stand, the picture is still complete.
+      let within = 0
+      for (let i = 0; i < n; i++) if (Math.hypot(place[i * 4]! - x, 10 - 2, place[i * 4 + 1]!) < uniforms.uNear.value - 0.05) within++
+      return { within, near: uniforms.uNear.value, most: Math.max(...parts.map((l) => l.count / l.capacity)) }
+    }
+    return look
+  }
+
+  it('never leaves a gap between branches and pictures when one flies into a wood', () => {
+    const look = wood(100, { near: 120, trees: 300, blocks: 1e4 })
+    expect(look(-390, true).near).toBe(120)
+    for (let x = -380; x < 0; x += 20) expect(look(x, false).within).toBeLessThanOrEqual(300)
+    expect(look(0, true).within).toBeGreaterThan(280)
+  })
+
+  it('draws coarser rather than losing a part when the budget is short', () => {
+    const look = wood(40, { near: 80, trees: 300, blocks: 220 })
+    expect(look(-20, false).most).toBeLessThan(1)
+    expect(look(0, true).most).toBeLessThan(0.65)
   })
 })

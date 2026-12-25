@@ -13,7 +13,9 @@ export interface BridgeHead {
   frame: { origin: number[]; along: number[]; across: number[] }
   /** sRGB red, green, blue, roughness, metal, rust, chalk, spare. */
   paints: number[][]
-  /** Lines painted on each deck: reference, offset, width, kind, from, to. */
+  /** Stretches of deck, entries of eight numbers. First the colour (linear red, green, blue), how worn it is, and the
+   *  worn lanes: reference, offset, width, number. Then the painted lines: reference (centre line, right curb, left curb),
+   *  offset, width, kind, from, to, and offset and width at the far end. */
   layouts: number[][][]
   lights: [kind: string, x: number, y: number, z: number, a: number, b: number][]
   signs: [name: string, corner: number[], along: number[], up: number[]][]
@@ -117,7 +119,7 @@ function readBars(raw: ArrayBuffer, at: number, head: BridgeHead): Pick<BridgeFi
       table[t + 5] = float(y + ey)
       table[t + 6] = float(z + ez)
       table[t + 7] = (nx[i]! & 0xffff) | (nz[i]! << 16)
-      table[t + 8] = (shape[i]! & 7) | ((shape[i]! >> 4) << 4) | (paint[i]! << 8) | (cls[i]! << 16) | (channel << 20) | (seed[i]! << 24)
+      table[t + 8] = (shape[i]! & 0x7f) | (paint[i]! << 8) | (cls[i]! << 16) | (channel << 20) | (seed[i]! << 24)
       table[t + 9] = p0[i]! | (p1[i]! << 8) | (p2[i]! << 16) | (period[i]! << 24)
       table[t + 10] = u0[i]! | (u1[i]! << 16)
       table[t + 11] = v0[i]! | (v1[i]! << 8) | (l0[i]! << 16) | (l1[i]! << 24)

@@ -3,14 +3,17 @@ import { smoothstep } from '../core/math'
 import type { World } from '../world/World'
 import { Cast } from './cast'
 import type { Ears } from './ears'
-import { Dial } from './graph'
+import type { Graph } from './graph'
 import type { Here } from './listener'
 import { Beale } from './voices/beale'
 import type { Booth } from './voices/booth'
+import { Evenings } from './voices/evenings'
+import { Hours } from './voices/hours'
 import { River } from './voices/river'
 import { Town } from './voices/town'
 import { WeatherSounds } from './voices/weather'
 import { Wildlife } from './voices/wildlife'
+import { Works } from './voices/works'
 
 export class Field {
   readonly cast: Cast
@@ -19,7 +22,10 @@ export class Field {
   private readonly wildlife: Wildlife
   private readonly town: Town
   private readonly beale: Beale
-  private readonly air: { river: Dial; street: Dial; bridge: Dial }
+  private readonly evenings: Evenings
+  private readonly hours: Hours
+  private readonly works: Works
+  private readonly air: Graph['air']
 
   constructor(booth: Booth, world: World, ears: Ears) {
     this.cast = new Cast(booth, ears)
@@ -28,8 +34,10 @@ export class Field {
     this.wildlife = new Wildlife(booth)
     this.town = new Town(booth, world.ctx.city)
     this.beale = new Beale(booth)
-    const { air } = booth.graph
-    this.air = { river: new Dial(air.river.gain, 0.5), street: new Dial(air.street.gain, 0.5), bridge: new Dial(air.bridge.gain, 0.5) }
+    this.evenings = new Evenings(booth, world)
+    this.hours = new Hours(booth, world.ctx.city)
+    this.works = new Works(booth, world.ctx.city)
+    this.air = booth.graph.air
   }
 
   /**
@@ -43,12 +51,15 @@ export class Field {
     this.wildlife.update(h, still)
     this.town.update(h, still)
     this.beale.update(h, still)
+    this.evenings.update(h, still)
+    this.hours.update(h, still)
+    this.works.update(h, still)
     this.cast.update(h)
     const under = h.under
     const street = h.canyon * (1 - under)
-    this.air.bridge.to(0.9 * under, h.now)
-    this.air.street.to(0.85 * street, h.now)
-    this.air.river.to(0.7 * (1 - under) * (1 - street), h.now)
+    this.air.bridge.set(0.9 * under, h.now)
+    this.air.street.set(0.85 * street, h.now)
+    this.air.river.set(0.7 * (1 - under) * (1 - street), h.now)
     return smoothstep(63, 88, this.cast.loudest)
   }
 }

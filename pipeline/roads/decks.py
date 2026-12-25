@@ -1,5 +1,6 @@
 """Bridges and ramps: deck surfaces with an even grade, barriers along their outline, and piers under them."""
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +15,6 @@ from .sections import arc, at, normals
 
 EXTENTS = Path(__file__).parents[1] / "models" / "bridge_extents.json"
 DEPTH = 1.45  # deck slab and girders, metres
-CLEAR = 5.6  # headroom over a street below where no survey tells the height
 
 
 def river_bridges():
@@ -40,6 +40,7 @@ def trim(edges, own):
             e["level"] = None
             continue
         q = np.asarray(max(parts, key=lambda x: x.length).coords)
+        e["shift"] = float(shapely.line_locate_point(shapely.LineString(e["p"]), shapely.Point(q[0])))  # measured widths count from the old beginning
         e["trimmed"] = (not np.allclose(q[0], e["p"][0], atol=0.05), not np.allclose(q[-1], e["p"][-1], atol=0.05))
         e["p"] = q
     return edges
@@ -66,7 +67,9 @@ def profile(E, nodes, up, ground, survey):
         v = np.stack([survey(q + m * o) for o in (-w[0], -w[0] / 2, 0, w[1] / 2, w[1])])
         ok = np.isfinite(v)
         n = ok.sum(0)
-        h = np.where(n > 1, np.nanmedian(np.where(ok, v, np.nan), 0) if ok.any() else 0, np.nan)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # stations without any survey
+            h = np.where(n > 1, np.nanmedian(np.where(ok, v, np.nan), 0) if ok.any() else 0, np.nan)
         slope = np.nan
         if (ok[0] & ok[-1]).sum() > 3:
             slope = np.nanmedian(np.where(ok[0] & ok[-1], v[-1] - v[0], np.nan)) / (w[0] + w[1])
@@ -138,7 +141,8 @@ class Decks:
         self.pieces, self.polys, self.rims, self.piers = {}, [], [], []
         if not up:
             return
-        profile(E, nodes, up, ground, survey)
+        if any(E[i].get("dh") is None for i in up):
+            profile(E, nodes, up, ground, survey)
         P, V = [], []
         for i in up:
             e = E[i]

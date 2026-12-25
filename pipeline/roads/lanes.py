@@ -42,13 +42,14 @@ def fit(e, m):
     if n == 1:
         w = np.where(drive, min(max(spare - 0.4, 2.4), 6.0 if lanes[0]["dir"] == 0 and len(lanes) == 1 else 4.8), w0)
         free = W - w.sum()
-        b = -L + max(free, 0) / 2 + np.r_[0, np.cumsum(w)]
+        b = (-w.sum() / 2 if fast and not m.get("seen") else -L + max(free, 0) / 2) + np.r_[0, np.cumsum(w)]
         return dict(b=b, proof=0.0, width=float(w[drive][0]) if drive.any() else 3.0, W=W)
     if ev is None:
         lw = float(np.clip(nominal, lo, hi))
         w = np.where(drive, lw, w0)
-        b = -L + (W - w.sum()) / 2 + np.r_[0, np.cumsum(w)]
-        return dict(b=b, proof=0.0, width=lw, W=W)
+        # beside fast roads the shoulders differ, and the mapped line is the middle of the lanes
+        first = -w.sum() / 2 if fast else -L + (W - w.sum()) / 2
+        return dict(b=first + np.r_[0, np.cumsum(w)], proof=0.0, width=lw, W=W)
     grid = []
     for lw in np.arange(lo, hi + 0.01, 0.1):
         free = W - np.where(drive, lw, w0).sum()

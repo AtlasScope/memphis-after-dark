@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import { type Camera, Vector3 } from 'three'
 import { horizontalToVector, moonPosition, sunPosition, type Horizontal, type MoonState } from '../geo/astronomy'
 import { ORIGIN } from '../geo/projection'
 import { localHour } from '../core/time'
@@ -7,22 +7,41 @@ import { MOON_KLX, SUN_KLX, transmittanceToGround } from './Atmosphere'
 import { G } from './globals'
 import type { Post } from './Post'
 
-/** log10 of clear-sky horizontal illuminance (klx) against sun altitude in degrees. */
-const ILLUMINANCE: [number, number][] = [
-  [-18, -6.2],
-  [-12, -5.05],
-  [-9, -3.75],
-  [-6, -2.47],
-  [-4, -1.6],
-  [-2, -0.8],
-  [0, -0.2],
-  [2, 0.15],
-  [5, 0.62],
-  [10, 1.05],
-  [20, 1.46],
-  [40, 1.84],
-  [60, 2.0],
-  [90, 2.1],
+/**
+ * log10 of the mean luminance (kcd/m2) of a wide picture of sky, river and land against sun altitude in degrees, measured in
+ * this renderer without city lights. Metering the ground alone would burn out every sunset: the sky stays bright much longer.
+ */
+const SCENE: [number, number][] = [
+  [-18, -5.9],
+  [-14, -5.37],
+  [-10.2, -4.7],
+  [-7.5, -3.48],
+  [-5.7, -2.95],
+  [-3.7, -1.86],
+  [-1.7, -1.08],
+  [0.3, -0.45],
+  [2.3, -0.2],
+  [5, 0.03],
+  [9, 0.265],
+  [15, 0.415],
+  [25, 0.5],
+  [42, 0.56],
+  [90, 0.6],
+]
+
+/** How bright a careful photographer would place that mean: full by day, held back in the blue hour, open again for the lamps. */
+const KEY: [number, number][] = [
+  [-12, 0.245],
+  [-9, 0.19],
+  [-7, 0.152],
+  [-5.5, 0.145],
+  [-3.7, 0.16],
+  [-1.7, 0.205],
+  [0.3, 0.24],
+  [2, 0.25],
+  [5, 0.265],
+  [10, 0.29],
+  [30, 0.31],
 ]
 
 export interface LightInputs {
@@ -45,6 +64,20 @@ export interface LightState {
 
 /** Light thrown into the air above downtown on a clear, slightly humid night, kcd/m2. */
 const GLOW = 4.2e-4
+
+/** Stops by which the aperture closes further, at a place lit much brighter than a street. Set by the system that owns it. */
+export const dazzle = { stops: 0 }
+
+/** How far the aperture closes when the camera looks towards a low sun, or stands in the floodlight of a ramp. */
+export function iris(camera: Camera): number {
+  const open = Math.pow(2, -dazzle.stops)
+  const sun = G.uSunDir.value
+  const height = (Math.asin(clamp(sun.y, -1, 1)) * 180) / Math.PI
+  const low = smoothstep(-3, 2, height) * (1 - smoothstep(20, 40, height))
+  if (low <= 0) return open
+  const towards = smoothstep(0.3, 0.98, camera.getWorldDirection(tmp).dot(sun))
+  return open * Math.pow(2, -0.9 * low * towards * G.uCloudShadow.value)
+}
 
 const tmp = new Vector3()
 
@@ -87,13 +120,11 @@ export function updateLighting(ms: number, inputs: LightInputs, post: Post): Lig
   }
   G.uCloudShadow.value = inputs.sunThroughClouds
 
-  // Exposure follows the scene like a careful photographer: full adaptation by day, held back at night.
-  const daylight = Math.pow(10, curve(ILLUMINANCE, sunAlt)) * lerp(0.35, 1, inputs.sunThroughClouds)
-  const moonlight = moon.altitude > 0 ? MOON_KLX * Math.pow(moon.illumination, 1.6) * Math.sin((moon.altitude * Math.PI) / 180) : 0
-  const city = lerp(0.00006, 0.00075, inputs.power * lamps)
-  const scene = ((daylight + moonlight) * 0.2) / Math.PI + city
-  const target = lerp(0.2, 0.165, night)
-  G.uExposure.value = (target / Math.pow(scene / 0.001, 0.94) / 0.001) * Math.pow(2, inputs.exposureTrim)
+  // Exposure follows the scene; lamps and windows take over as the sky goes dark. Without power the eye opens to the moonlight.
+  const sky = Math.pow(10, curve(SCENE, sunAlt)) * lerp(0.35, 1, inputs.sunThroughClouds)
+  const moonlight = moon.altitude > 0 ? (MOON_KLX * Math.pow(moon.illumination, 1.6) * Math.sin((moon.altitude * Math.PI) / 180) * 0.2) / Math.PI : 0
+  const city = lerp(0.00006, 0.00065, inputs.power * lamps)
+  G.uExposure.value = (curve(KEY, sunAlt) / (sky + moonlight + city)) * Math.pow(2, inputs.exposureTrim)
 
   const w = post.look.uWhite.value
   const n = clamp(night)
@@ -101,9 +132,11 @@ export function updateLighting(ms: number, inputs: LightInputs, post: Post): Lig
   w.set(lerp(1, 0.9, n) + 0.03 * golden, lerp(1, 0.98, n), lerp(1, 1.13, n) - 0.03 * golden)
   // Film-like night: shadows lean blue, lamps stay warm. By day the picture is crisper.
   post.look.uShade.value.set(lerp(0.97, 0.72, n), lerp(1, 0.97, n), lerp(1.04, 1.5, n))
-  post.look.uLook.value.x = lerp(1.22, 1.1, n)
-  post.look.uLook.value.y = lerp(1.08, 1.14, n)
-  post.look.uBloom.value = lerp(0.028, 0.06, n)
-  post.look.uVignette.value = lerp(0.18, 0.3, n)
+  const blue = Math.exp(-(((sunAlt + 5) / 2.6) ** 2))
+  post.look.uLook.value.x = lerp(1.4, 1.14, n) + 0.12 * blue
+  post.look.uLook.value.y = lerp(1.35, 1.2, n)
+  post.look.uLook.value.w = smoothstep(3, 16, sunAlt)
+  post.look.uBloom.value = lerp(0.028, 0.085, n)
+  post.look.uVignette.value = lerp(0.14, 0.3, n)
   return { sun: { altitude: sunAlt, azimuth: sun.azimuth }, moon, night, lamps }
 }

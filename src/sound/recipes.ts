@@ -1,5 +1,6 @@
 /** Everything the engine can make ahead of time, by name. Runs in the worker, in tests, and on the main thread if it must. */
-import { chopper, leaves, roar, thunder, whine, wind } from './synth/air'
+import { chopper, leaves, propeller, roar, thunder, whine, wind } from './synth/air'
+import { mortar, shell } from './synth/bangs'
 import { bass } from './synth/bass'
 import type { Clip } from './synth/core'
 import { bird, crickets, katydids, peepers, treefrogs, type Bird } from './synth/creatures'
@@ -8,9 +9,11 @@ import { guitar, type GuitarNote, type GuitarTone } from './synth/guitar'
 import { clack, crossingCall, fogSignal, gong, rolling, squeal, steel } from './synth/iron'
 import { brushSwirl, brushTap, hat, hatFoot, kick, rim, shaker } from './synth/kit'
 import { room, type Room } from './synth/rooms'
-import { crowd, highway, hum, joint, mains, spray, tyres } from './synth/town'
+import { bell, siren } from './synth/signals'
+import { cheer, crowd, highway, hum, joint, mains, spray, tyres } from './synth/town'
 import { vibes } from './synth/vibes'
 import { laps, paddle, rain, rainOnWater, screws, wash } from './synth/water'
+import { fans, turbines } from './synth/works'
 
 /** What each recipe needs to know. Plain data, so that it can be posted to a worker and used as a key. */
 export interface Orders {
@@ -33,8 +36,11 @@ export interface Orders {
   clack: { seed: number }
   joint: { seed: number }
   gong: { seed: number }
+  bell: { seed: number }
   horn: { seed: number }
   fog: { seed: number }
+  mortar: { seed: number }
+  shell: { seed: number; crackle: boolean }
 }
 export type Dish = keyof Orders
 
@@ -51,6 +57,8 @@ const LOOPS = {
   roar: [roar, 24000],
   whine: [whine, 24000],
   chopper: [chopper, 24000],
+  piston: [(rate: number) => propeller(rate, false), 16000],
+  turboprop: [(rate: number) => propeller(rate, true), 16000],
   streetcar: [streetcar, 16000],
   compressor: [compressor, 12000],
   rolling: [rolling, 24000],
@@ -61,7 +69,11 @@ const LOOPS = {
   highway: [highway, 24000],
   tyres: [tyres, 24000],
   spray: [spray, 32000],
+  turbines: [turbines, 16000],
+  fans: [fans, 16000],
   crowd: [crowd, 16000],
+  cheer: [cheer, 16000],
+  siren: [siren, 16000],
   crickets: [crickets, 24000],
   katydids: [katydids, 24000],
   treefrogs: [treefrogs, 16000],
@@ -97,8 +109,11 @@ const RECIPES: Recipes = {
   clack: (o) => clack(16000, o.seed),
   joint: (o) => joint(12000, o.seed),
   gong: (o) => gong(24000, o.seed),
+  bell: () => bell(16000),
   horn: (o) => crossingCall(24000, o.seed),
   fog: () => fogSignal(12000),
+  mortar: (o) => mortar(12000, o.seed),
+  shell: (o) => shell(o.crackle ? 24000 : 16000, o.seed, o.crackle),
 }
 
 export function cook<K extends Dish>(name: K, order: Orders[K], rate: number): Clip {

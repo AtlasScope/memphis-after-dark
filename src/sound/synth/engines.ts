@@ -19,7 +19,7 @@ export interface Engine {
 
 export type EngineName = 'tow' | 'emd' | 'ge' | 'truck' | 'excursion' | 'generator'
 
-export const ENGINES: Record<EngineName, Engine> = {
+const ENGINES: Record<EngineName, Engine> = {
   // Two-stroke V16 at 900 rpm behind a ton of steel deckhouse: a drone with a slow roll in it.
   tow: {
     cycle: 15,
@@ -71,7 +71,7 @@ export const ENGINES: Record<EngineName, Engine> = {
   truck: {
     cycle: 11.8,
     cylinders: 6,
-    uneven: 0.3,
+    uneven: 0.6,
     stack: [
       [72, 2.4, 1],
       [140, 2, 0.8],
@@ -137,6 +137,8 @@ export function engine(rate: number, name: EngineName): Clip {
     const y = Biquad.band(rate, f, q).runLoop(pulse.slice())
     for (let i = 0; i < n; i++) x[i]! += y[i]! * g
   }
+  // Sixteen even explosions make a whistle of their own. Left at full strength it is the one thing anybody hears.
+  Biquad.peak(rate, e.cycle * e.cylinders, 6, e.cylinders > 6 ? -6.5 : -2).runLoop(x)
   let a = 0
   let b = 0
   Biquad.band(rate, 1500, 0.5).runLoop(knock)

@@ -234,6 +234,23 @@ export function breathe(x: Float32Array, w: Float32Array, depthDb: number): Floa
   return x
 }
 
+/** Adds steady tones to a loop, each as so many decibels against the noise; every tone fits a whole number of times. */
+export function addTones(x: readonly Float32Array[], rate: number, seed: number, list: readonly (readonly [hertz: number, level: number])[]): void {
+  const n = x[0]!.length
+  const r = rng(seed)
+  for (const c of x) {
+    let power = 0
+    for (const v of c) power += v * v
+    const loud = Math.sqrt((2 * power) / n)
+    for (const [hertz, level] of list) {
+      const w = (TAU * Math.round((hertz * n) / rate)) / n
+      const g = loud * Math.pow(10, level / 20)
+      const p = r() * TAU
+      for (let i = 0; i < n; i++) c[i]! += Math.sin(w * i + p) * g
+    }
+  }
+}
+
 /** Adds `x` to a loop, running round the end to the beginning. */
 export function addLoop(out: Float32Array, x: Float32Array, at: number, gain: number): void {
   const n = out.length
@@ -241,6 +258,19 @@ export function addLoop(out: Float32Array, x: Float32Array, at: number, gain: nu
   for (let i = 0; i < x.length; i++) {
     out[j]! += x[i]! * gain
     if (++j === n) j = 0
+  }
+}
+
+/**
+ * The wave that something sends out which grows faster than sound can follow, a stroke of lightning or a bursting shell:
+ * a jump, a straight fall through zero, a jump back. All lengths in samples; `round` is how much the air has worn its corners.
+ */
+export function addNWave(out: Float32Array, at: number, half: number, round: number, gain: number): void {
+  const span = Math.ceil(half + 3 * round)
+  const s = Math.floor(at)
+  for (let j = Math.max(0, s - span); j <= Math.min(out.length - 1, s + span); j++) {
+    const t = j - at
+    out[j]! += -(t / half) * 0.5 * (Math.tanh((t + half) / round) - Math.tanh((t - half) / round)) * gain
   }
 }
 
@@ -306,6 +336,13 @@ function kHigh(rate: number): Biquad {
 export const LOOP_LUFS = -23
 
 export function levelled(rate: number, channels: Float32Array[], lufs = LOOP_LUFS, ceiling = 0.89): Clip {
+  // A loop can lose its average without anybody hearing a seam, and an offset would only cost headroom.
+  for (const c of channels) {
+    let mean = 0
+    for (let i = 0; i < c.length; i++) mean += c[i]!
+    mean /= c.length
+    for (let i = 0; i < c.length; i++) c[i]! -= mean
+  }
   scale(channels, db(lufs - loudness(channels, rate)))
   const p = peakOf(channels)
   if (p > ceiling) scale(channels, ceiling / p)
@@ -336,8 +373,3 @@ export function struck(rate: number, channels: Float32Array[]): Clip {
   return { rate, channels }
 }
 
-/** Notes and strokes of the band are set by their peak instead. */
-export function peaked(rate: number, channels: Float32Array[], peak = 0.7): Clip {
-  scale(channels, peak / (peakOf(channels) + 1e-12))
-  return { rate, channels }
-}

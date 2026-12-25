@@ -1,0 +1,300 @@
+"""How the towers are drawn: every wall is worked in metres along it, above the ground and out from it.
+
+Real walls repeat, so whatever repeats is drawn many at a time: boxes(), shafts() and moulds() take a list of places.
+"""
+import mapbox_earcut as earcut
+import numpy as np
+import shapely
+
+from arch import Frame, ccw, grow
+from mesh_format import LAMP, MATTE, WITH_LAMPS
+
+from .survey import DATUM, SITES
+
+UP = np.array([0.0, 1.0, 0.0])
+RED = (255, 40, 30)  # obstruction lamps
+
+
+class Site:
+    """One building: its own axes u and v, heights above its ground, and its walls."""
+
+    def __init__(self, key, origin):
+        east, north, turn, ground = SITES[key]
+        self.key = key
+        self.f = Frame(east, north, turn, origin)
+        self.world = Frame(east, north, turn)
+        self.base = ground - DATUM
+        self.heading = self.f.heading
+
+    def start(self, *builders):
+        """Tells the builders on which ground the next parts stand, for street light on walls."""
+        for b in builders:
+            b.ground = self.base
+
+    def y(self, z):
+        return self.base + z
+
+    def at(self, u, v, z):
+        return self.f.at(u, v, self.base + z)
+
+    def ring(self, *uv):
+        return self.f.ring(*uv)
+
+    def rect(self, u0, v0, u1, v1):
+        return self.f.rect(u0, v0, u1, v1)
+
+    def polygon(self, *uv):
+        return shapely.Polygon(self.f.ring(*uv))
+
+    def face(self, a, c):
+        """The wall from a to c, given in u and v, left to right for someone outside."""
+        return Face(self, a, c)
+
+    def faces(self, u0, v0, u1, v1):
+        """The four walls of a rectangle: S looks to -v, E to +u, N to +v, W to -u."""
+        return {"S": Face(self, (u0, v0), (u1, v0)), "E": Face(self, (u1, v0), (u1, v1)), "N": Face(self, (u1, v1), (u0, v1)), "W": Face(self, (u0, v1), (u0, v0))}
+
+    def box(self, b, u0, v0, u1, v1, z0, z1, skip=("-y",), **kw):
+        x, y, z = self.at((u0 + u1) / 2, (v0 + v1) / 2, (z0 + z1) / 2)
+        return b.box((x, y, z), (abs(u1 - u0), z1 - z0, abs(v1 - v0)), yaw=self.heading, skip=skip, **kw)
+
+    def prism(self, b, uv, z0, z1, **kw):
+        return b.prism(uv if hasattr(uv, "exterior") else self.polygon(*uv), self.y(z0), self.y(z1), **kw)
+
+    def place(self, name, detail, ring, top, base=-1.0, basis="reconstructed", key=None):
+        """Something to point at: a prism in world metres."""
+        return {"id": key or self.key, "name": name, "detail": detail, "basis": basis, "ring": self.world.ring(*ring), "base": self.y(base), "top": self.y(top)}
+
+
+class Face:
+    """One wall seen from outside: s metres from its left end, z above the ground, d in front of it."""
+
+    def __init__(self, site, a, c):
+        p, q = np.array(site.f(*a)), np.array(site.f(*c))
+        self.site, self.a = site, p
+        self.length = float(np.linalg.norm(q - p))
+        self.t = (q - p) / self.length
+        self.o = np.array([self.t[1], -self.t[0]])
+        self.right = np.array([self.t[0], 0, -self.t[1]])
+        self.out = np.array([self.o[0], 0, -self.o[1]])
+        self.heading = float(np.arctan2(-self.t[1], self.t[0]))
+
+    def pts(self, s, z, d=0.0):
+        """Positions for the mesh builder; numbers or arrays."""
+        s, z, d = np.broadcast_arrays(np.asarray(s, float), np.asarray(z, float), np.asarray(d, float))
+        return np.stack([self.a[0] + self.t[0] * s + self.o[0] * d, self.site.base + z, -(self.a[1] + self.t[1] * s + self.o[1] * d)], -1)
+
+    def plan(self, s, d=0.0):
+        """East and north from the mesh's origin."""
+        return self.a + self.t * s + self.o * d
+
+    def wall(self, b, s0, s1, z0, z1, d=0.0, part=0, cols=None, rows=None, **kw):
+        """Flat stretch of wall, with a window pattern if one is given."""
+        p, q = self.plan(s0, d), self.plan(s1, d)
+        return b.wall((p[0], -p[1]), (q[0], -q[1]), self.site.y(z0), self.site.y(z1), part=part, cols=cols, rows=rows, **kw)
+
+    def _quads(self, b, corners, nrm, uv, color, n, **kw):
+        k = np.arange(n) * 4
+        tri = np.stack([k, k + 1, k + 2, k, k + 2, k + 3], 1).reshape(-1, 3)
+        c = np.asarray(color, float)
+        if c.ndim == 2:
+            c = np.repeat(c, 4, 0)
+        b.add(corners.reshape(-1, 3), np.repeat(np.broadcast_to(nrm, (n, 3)), 4, 0), tri, color=c, uv=uv.reshape(-1, 2), **kw)
+
+    def boxes(self, b, rows, skip="B", color=(200, 200, 200), **kw):
+        """Blocks [s0, s1, z0, z1, d0, d1] on the wall. skip: faces nobody sees, any of F L R T B; color: one or one each."""
+        r = np.asarray(rows, float).reshape(-1, 6)
+        if not len(r):
+            return b
+        s0, s1, z0, z1, d0, d1 = r.T
+        faces = {
+            "F": ((s0, z0, d1), (s1, z0, d1), (s1, z1, d1), (s0, z1, d1), self.out, s1 - s0, z1 - z0),
+            "R": ((s1, z0, d1), (s1, z0, d0), (s1, z1, d0), (s1, z1, d1), self.right, d1 - d0, z1 - z0),
+            "L": ((s0, z0, d0), (s0, z0, d1), (s0, z1, d1), (s0, z1, d0), -self.right, d1 - d0, z1 - z0),
+            "T": ((s0, z1, d1), (s1, z1, d1), (s1, z1, d0), (s0, z1, d0), UP, s1 - s0, d1 - d0),
+            "B": ((s0, z0, d0), (s1, z0, d0), (s1, z0, d1), (s0, z0, d1), -UP, s1 - s0, d1 - d0),
+        }
+        for k, (p0, p1, p2, p3, nrm, w, h) in faces.items():
+            if k in skip:
+                continue
+            q = np.stack([self.pts(*p) for p in (p0, p1, p2, p3)], 1)
+            o = np.zeros_like(w)
+            uv = np.stack([np.stack([o, o], 1), np.stack([w, o], 1), np.stack([w, h], 1), np.stack([o, h], 1)], 1)
+            if k in "FLR":  # courses of stone and brick line up from block to block
+                uv[..., 1] += (z0 % 7.2)[:, None]
+            self._quads(b, q, nrm, uv, color, len(r), **kw)
+        return b
+
+    def shafts(self, b, centres, section, z0, z1, top=True, color=(200, 200, 200), **kw):
+        """Upright members of any section [(s, d), ...], listed left to right, one at each centre."""
+        c = np.atleast_1d(np.asarray(centres, float))
+        z0, z1 = np.broadcast_to(np.asarray(z0, float), c.shape), np.broadcast_to(np.asarray(z1, float), c.shape)
+        sec = np.asarray(section, float)
+        run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(sec, axis=0), axis=1))])
+        for i, ((sa, da), (sb, db)) in enumerate(zip(sec, sec[1:])):
+            w = np.hypot(sb - sa, db - da)
+            if w < 1e-6:
+                continue
+            q = np.stack([self.pts(c + sa, z0, da), self.pts(c + sb, z0, db), self.pts(c + sb, z1, db), self.pts(c + sa, z1, da)], 1)
+            nrm = (self.out * (sb - sa) - self.right * (db - da)) / w
+            v0, v1 = z0 % 7.2, z0 % 7.2 + z1 - z0
+            uv = np.stack([np.stack([np.full(len(c), run[i]), v0], 1), np.stack([np.full(len(c), run[i + 1]), v0], 1), np.stack([np.full(len(c), run[i + 1]), v1], 1), np.stack([np.full(len(c), run[i]), v1], 1)], 1)
+            self._quads(b, q, nrm, uv, color, len(c), **kw)
+        if top:
+            t = _triangles(sec)
+            for k in range(len(c)):
+                p = self.pts(c[k] + sec[:, 0], z1[k], sec[:, 1])
+                b.add(p, np.tile(UP, (len(p), 1)), _facing(p, t, UP), color=color, uv=sec - sec.min(0), **kw)
+        return b
+
+    def moulds(self, b, s0, s1, z, profile, ends=True, color=(200, 200, 200), **kw):
+        """Horizontal members with a section [(d, height), ...] listed from the underside outwards and up; one per s0, s1, z."""
+        s0, s1, z = (np.atleast_1d(np.asarray(a, float)) for a in (s0, s1, z))
+        s0, s1, z = np.broadcast_arrays(s0, s1, z)
+        sec = np.asarray(profile, float)
+        run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(sec, axis=0), axis=1))])
+        for i, ((da, ha), (db, hb)) in enumerate(zip(sec, sec[1:])):
+            w = np.hypot(db - da, hb - ha)
+            if w < 1e-6:
+                continue
+            q = np.stack([self.pts(s0, z + ha, da), self.pts(s1, z + ha, da), self.pts(s1, z + hb, db), self.pts(s0, z + hb, db)], 1)
+            nrm = (self.out * (hb - ha) - UP * (db - da)) / w
+            L, o = s1 - s0, np.zeros(len(s0))
+            uv = np.stack([np.stack([o, o + run[i]], 1), np.stack([L, o + run[i]], 1), np.stack([L, o + run[i + 1]], 1), np.stack([o, o + run[i + 1]], 1)], 1)
+            self._quads(b, q, nrm, uv, color, len(s0), **kw)
+        if ends:
+            t = _triangles(sec)
+            for k in range(len(s0)):
+                for s, nrm in ((s0[k], -self.right), (s1[k], self.right)):
+                    p = self.pts(s, z[k] + sec[:, 1], sec[:, 0])
+                    b.add(p, np.tile(nrm, (len(p), 1)), _facing(p, t, nrm), color=color, uv=sec - sec.min(0), **kw)
+        return b
+
+    def plate(self, b, shape, d0=0.0, d1=0.1, at=((0.0, 0.0),), side=None, **kw):
+        """A cut-out in front of the wall: a shapely shape in (s, z), standing from d0 to d1, repeated at every (s, z)."""
+        for g in getattr(shape, "geoms", [shape]):
+            if g.is_empty or not hasattr(g, "exterior"):
+                continue
+            g = shapely.geometry.polygon.orient(g)
+            rings = [np.asarray(r.coords)[:-1] for r in [g.exterior, *g.interiors]]
+            flat = np.concatenate(rings)
+            t = earcut.triangulate_float64(flat, np.cumsum([len(r) for r in rings]).astype(np.uint32)).reshape(-1, 3)
+            for s, z in at:
+                p = self.pts(flat[:, 0] + s, flat[:, 1] + z, d1)
+                b.add(p, np.tile(self.out, (len(p), 1)), _facing(p, t, self.out), uv=flat - flat.min(0), **kw)
+                if d1 - d0 > 1e-3:
+                    for r in rings:
+                        q = np.roll(r, -1, 0)
+                        e = q - r
+                        w = np.linalg.norm(e, axis=1)
+                        c = np.stack([self.pts(r[:, 0] + s, r[:, 1] + z, d1), self.pts(r[:, 0] + s, r[:, 1] + z, d0), self.pts(q[:, 0] + s, q[:, 1] + z, d0), self.pts(q[:, 0] + s, q[:, 1] + z, d1)], 1)
+                        nrm = (self.right[None] * e[:, 1:] - UP[None] * e[:, :1]) / np.maximum(w, 1e-9)[:, None]
+                        o = np.zeros(len(r))
+                        uv = np.stack([np.stack([o, o], 1), np.stack([o + d1 - d0, o], 1), np.stack([o + d1 - d0, w], 1), np.stack([o, w], 1)], 1)
+                        extra = {k: v for k, v in kw.items() if k not in ("light", "prog", "color")}
+                        self._quads(b, c, nrm, uv, side or kw.get("color", (200, 200, 200)), len(r), **extra)
+        return b
+
+    def text(self, b, s, at, z, cap, d=0.05, **kw):
+        """Letters on the wall, their middle (or left end) at `at` and their feet at z."""
+        return b.text(s, self.pts(at, z, d), right=self.right, cap=cap, **kw)
+
+
+def _triangles(ring):
+    flat = np.asarray(ring, float)
+    return earcut.triangulate_float64(flat, np.array([len(flat)], np.uint32)).reshape(-1, 3)
+
+
+def _facing(p, t, nrm):
+    """Turns triangles so that they are seen from the side the normal points to."""
+    if not len(t):
+        return t
+    n = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]) @ np.asarray(nrm, float)
+    return np.where((n > 0)[:, None], t, t[:, ::-1])
+
+
+def bays(n, length, margin=0.0):
+    """Edges of n equal bays between two margins."""
+    return np.linspace(margin, length - margin, n + 1)
+
+
+def middles(edges):
+    return (edges[1:] + edges[:-1]) / 2
+
+
+def grid(*axes):
+    """Every combination, as columns."""
+    return [a.ravel() for a in np.meshgrid(*axes, indexing="ij")]
+
+
+def deck(b, site, ring, z, color=(150, 147, 140), ao=0.85, **kw):
+    """Flat roof inside walls that already stand."""
+    return b.prism(shapely.Polygon(ccw(site.ring(*ring))), site.y(z) - 0.01, site.y(z), color=color, mat=MATTE, ao=ao, **kw)
+
+
+def parapet(b, site, ring, z, h, thick=0.35, color=(180, 176, 168), mat=MATTE, coping=None):
+    """The inner side and top of a parapet; its outer side belongs to the wall."""
+    r = ccw(site.ring(*ring))
+    inner = grow(r, -thick)
+    y0, y1 = site.y(z), site.y(z + h)
+    for i in range(len(r)):
+        j = (i + 1) % len(r)
+        b.wall((inner[j][0], -inner[j][1]), (inner[i][0], -inner[i][1]), y0, y1, color=color, mat=mat, ao=0.75)
+        b.flat([(r[i][0], y1, -r[i][1]), (r[j][0], y1, -r[j][1]), (inner[j][0], y1, -inner[j][1]), (inner[i][0], y1, -inner[i][1])], [(0, 1, 2, 3)], color=coping or color, mat=mat)
+    return b
+
+
+def beacon(b, p, y, r=0.22, kcd=8.0, prog=WITH_LAMPS):
+    """Red obstruction lamp."""
+    x, _, z = p
+    b.lathe([(0.0, 0.0), (r, r * 0.3), (r, r * 1.5), (r * 0.6, r * 2.1), (0.0, r * 2.3)], center=(x, y, z), sides=8, color=RED, mat=LAMP, light=kcd, prog=prog)
+    return b
+
+
+def tip(b, w, s, z, half, d0, d1, h, lean=0.5, **kw):
+    """Four-sided point on a wall: a pinnacle when h is positive, a hanging boss when it is negative."""
+    q = [w.pts(s - half, z, d1), w.pts(s + half, z, d1), w.pts(s + half, z, d0), w.pts(s - half, z, d0)]
+    top = w.pts(s, z + h, d0 + (d1 - d0) * lean)
+    order = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)] if h > 0 else [(1, 0, 4), (2, 1, 4), (0, 3, 4)]
+    return b.flat([*q, top], order, **kw)
+
+
+def urn(b, p, h, r, color, sides=8, **kw):
+    """Finial shaped like an urn on a small foot."""
+    prof = [(r * 0.5, 0), (r * 0.42, h * 0.16), (r, h * 0.36), (r * 0.92, h * 0.5), (r * 0.42, h * 0.62), (r * 0.5, h * 0.72), (0.0, h)]
+    return b.lathe(prof, center=p, sides=sides, color=color, **kw)
+
+
+def rounded(x0, z0, x1, z1, r, top=True, bottom=False, quad=4):
+    """Rectangle with round upper (and lower) corners, for openings and panels."""
+    body = shapely.box(x0 + r, z0, x1 - r, z1).union(shapely.box(x0, z0 + (r if bottom else 0), x1, z1 - (r if top else 0)))
+    for x, z, on in ((x0 + r, z1 - r, top), (x1 - r, z1 - r, top), (x0 + r, z0 + r, bottom), (x1 - r, z0 + r, bottom)):
+        if on:
+            body = body.union(shapely.Point(x, z).buffer(r, quad_segs=quad))
+    return body.simplify(0.003)
+
+
+def lancet(x, w, z0, z1, steps=4):
+    """Pointed opening, w wide, centred at x."""
+    r, rise = w, w * 0.866
+    a = np.linspace(0, np.pi / 3, steps + 1)
+    right = [(x - w / 2 + r * np.cos(t), z1 - rise + r * np.sin(t)) for t in a]
+    left = [(x + w / 2 - r * np.cos(t), z1 - rise + r * np.sin(t)) for t in a[::-1][1:]]
+    return shapely.Polygon([(x - w / 2, z0), (x + w / 2, z0), *right, *left])
+
+
+def painted(b, w, shapes, d=0.03, **kw):
+    """Flat areas of colour on a wall, [(shape, colour)...]; later ones lie on top and hide what is under them."""
+    over = shapely.Polygon()
+    for shape, color in reversed(list(shapes)):
+        w.plate(b, shape.difference(over), d, d, color=color, **kw)
+        over = over.union(shape)
+    return b
+
+
+def flood(y0, y1, low, high=0.0, power=1.0):
+    """Light on a wall that falls from `low` kcd/m2 at height y0 to `high` at y1."""
+    def light(p):
+        t = np.clip((p[:, 1] - y0) / (y1 - y0), 0, 1) ** power
+        return low + (high - low) * t
+    return light

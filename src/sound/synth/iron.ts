@@ -62,6 +62,7 @@ export function clack(rate: number, seed: number): Clip {
   const grit = Biquad.band(rate, 1700, 0.6)
   for (let i = 0; i < 0.03 * rate; i++) x[i]! += grit.step(gauss(r)) * 0.5 * Math.exp(-i / (0.004 * rate))
   new Saturator(1.3, 0.1).run(x)
+  Biquad.high(rate, 34).run(x)
   return struck(rate, [edges(x, rate, 0.0004, 0.05)])
 }
 

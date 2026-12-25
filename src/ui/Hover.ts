@@ -1,6 +1,7 @@
 /** The name of what the mouse rests on, beside the pointer: it says that things here can be asked about. */
 import type { Touchpoint } from '../view/types'
 import { h, setText } from './dom'
+import { curly } from './format'
 import type { Host } from './host'
 
 export class Hover {
@@ -43,8 +44,9 @@ export class Hover {
     }
     const { rig, city } = this.host.session
     this.seen = { ...rig.pose, distance: hit.distance }
-    if (this.root.hidden || this.root.textContent !== hit.title) {
-      setText(this.root, hit.title)
+    const title = curly(hit.title)
+    if (this.root.hidden || this.root.textContent !== title) {
+      setText(this.root, title)
       this.root.style.setProperty('--c', (hit.channel && city.channels.get(hit.channel)?.color) || '#cdaa66')
       this.root.hidden = false
       this.size = { w: this.root.offsetWidth, h: this.root.offsetHeight }

@@ -1,10 +1,9 @@
 /** Where the listener stands and what the evening is like there. */
 import { clamp, damp, smoothstep } from '../core/math'
-import { dayOfYear, localHour } from '../core/time'
-import type { ChannelId } from '../city/types'
+import { dayOfYear, localHour, localParts } from '../core/time'
 import type { Ground } from '../world/ground'
 import type { Weather } from '../world/Weather'
-import type { Frame, World } from '../world/World'
+import type { Followable, Frame, World } from '../world/World'
 import type { Ears } from './ears'
 import { M_BRIDGE, M_DECK, OLD_BRIDGES, OLD_DECK, canyon, green, toSegment } from './places'
 import { Shore, roughEdge, type Edge } from './shore'
@@ -46,7 +45,10 @@ export interface Here {
   fog: number
   lightning: number
   outage: number
-  busy: Record<ChannelId, number>
+  /** Seconds since the new year began, below zero before it, when people have come out to see it in; otherwise endless. */
+  newYear: number
+  /** 0..1: traffic on the streets, and people on Beale Street. */
+  busy: { road: number; rhythm: number }
   /** How fast the listener is being carried along, metres a second. */
   flight: number
   /** 0..1: how much of the sound of moving things is left. Nothing moves while time stands still, and nobody can hear it when time flies. */
@@ -59,6 +61,14 @@ export interface Here {
 
 /** Seconds between looks at the ground and the shore. */
 const LOOK = 0.4
+
+export type Place = NonNullable<ReturnType<Followable['pose']>>
+
+/** Where a thing is at a moment. Copied, because a system may use one object for all its answers. */
+export function placeOf(f: Followable, ms: number): Place | null {
+  const p = f.pose(ms)
+  return p && { ...p }
+}
 
 export class Listener {
   readonly shore = new Shore()
@@ -98,7 +108,8 @@ export class Listener {
       fog: 0,
       lightning: 0,
       outage: 0,
-      busy: { river: 0, rail: 0, road: 0, runway: 0, power: 0, rhythm: 0 },
+      newYear: Infinity,
+      busy: { road: 0, rhythm: 0 },
       flight: 0,
       motion: 1,
       events: true,
@@ -152,7 +163,7 @@ export class Listener {
     h.lightning = air?.lightning ?? (levers.weather === 'storm' ? 1 : 0)
     h.fog = levers.weather === 'fog' ? 1 : 0
     h.outage = levers.outage
-    for (const id of Object.keys(h.busy) as ChannelId[]) h.busy[id] = this.ears.activity(id, f.ms)
+    h.newYear = levers.event === 'newyear' ? sinceMidnight(f.ms) : Infinity
     this.fly(h, now)
     const speed = Math.abs(f.rate)
     h.rate = f.rate
@@ -161,10 +172,13 @@ export class Listener {
     return h
   }
 
-  /** The ground and the shore are looked up a few times a second: nobody walks faster than that. */
+  /** The ground, the shore and the streets are looked up a few times a second: nobody walks faster than that. */
   private look(h: Here, now: number): void {
     if (this.looked >= 0 && now - this.looked < LOOK) return
     this.looked = now
+    // Only what is needed: a channel may have to count a whole day to say how busy it is.
+    h.busy.road = this.ears.activity('road', h.ms)
+    h.busy.rhythm = this.ears.activity('rhythm', h.ms)
     h.shore = this.shore.ready ? this.shore.edge(h.east, h.north, h.water) : roughEdge(h.east, h.north)
     const over = h.shore.distance < 0
     // High up the exact height of the ground makes no difference, and finding it costs time.
@@ -185,6 +199,13 @@ export class Listener {
       l.now = now
     } else if (!l) this.last = { x: h.x, y: h.y, z: h.z, now }
   }
+}
+
+/** Seconds from the midnight that begins a year, within an hour of it. */
+function sinceMidnight(ms: number): number {
+  const p = localParts(ms)
+  const s = p.minute * 60 + p.second + (ms % 1000) / 1000
+  return p.month === 1 && p.day === 1 && p.hour === 0 ? s : p.month === 12 && p.day === 31 && p.hour === 23 ? s - 3600 : Infinity
 }
 
 /** How a point in the city lies to the listener. */

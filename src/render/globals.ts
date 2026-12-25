@@ -67,6 +67,8 @@ export const G = {
   uLampOn: u(0), // 0..1 share of street lamps burning
   uWarmLevel: u(0),
   uWindowLevel: u(0),
+  uBeamAt: u([new Vector4(), new Vector4()]), // the two nearest searchlights: place, thousands of candela
+  uBeamTo: u([new Vector4(), new Vector4()]), // their direction, and the cosine of the half angle
   uHour: u(20),
   uNight: u(1),
 
@@ -92,6 +94,9 @@ export const G = {
   uShadowMat: u([new Matrix4(), new Matrix4(), new Matrix4()]),
   uShadowTexel: u(new Vector4(0, 0, 0, 0)),
   uShadowOn: u(0),
+
+  /** Lightning: direction towards the flash and the light it throws on the city, klx. */
+  uStroke: u(new Vector4(0, 1, 0, 0)),
 
   // Pass control
   uClipY: u(-1e6), // the reflection pass discards everything below this height
@@ -137,6 +142,8 @@ export const SURFACE: GlobalName[] = [
   'tLightFar',
   'uLightRect',
   'uLightFarRect',
+  'uBeamAt',
+  'uBeamTo',
   'uLampColor',
   'uLampLevel',
   'uWarmLevel',
@@ -151,6 +158,7 @@ export const SURFACE: GlobalName[] = [
   'uShadowMat',
   'uShadowTexel',
   'uShadowOn',
+  'uStroke',
   'uClipY',
   'uPixel',
 ]

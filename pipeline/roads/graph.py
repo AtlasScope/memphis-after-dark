@@ -24,10 +24,10 @@ CLASSES = {
     "parking_aisle": (16, 0, 3.3, 1, 10, 3),
     "busway": (17, 2, 3.5, 1, 20, 6),
     "pedestrian": (18, 2, 3.3, 1, 5, 4),
+    "trail": (19, 0, 1.25, 1, 10, 3),  # cycle and foot paths of the wider city, see wide.py; no part of the network
 }
 CODE = {k: v[0] for k, v in CLASSES.items()}
 NAMES = {v[0]: k for k, v in CLASSES.items()}
-FULL = {"motorway": 0, "motorway_link": 0, "trunk": 0, "trunk_link": 0}
 
 
 def number(v, default=None):

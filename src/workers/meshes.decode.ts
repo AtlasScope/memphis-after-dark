@@ -38,14 +38,16 @@ export function decodeMeshes(buffer: ArrayBuffer): MeshData[] {
     at += 1 + len
     const nv = v.getUint32(at, true)
     const ni = v.getUint32(at + 4, true)
-    const wide = v.getUint8(at + 8) === 1
+    const form = v.getUint8(at + 8)
     const origin: [number, number, number] = [v.getFloat32(at + 9, true), v.getFloat32(at + 13, true), v.getFloat32(at + 17, true)]
     const scale = v.getFloat32(at + 21, true)
     at += 25
     const presets = v.getUint8(at)
     at += 1
     const glazing = new Float32Array(take(presets * 96))
-    const position = new Uint16Array(take(nv * 8))
+    const packed = form === 2 ? unpack(new Uint8Array(buffer, at, nv * 24 + ni * 4), nv, ni) : null
+    if (packed) at += nv * 24 + ni * 4
+    const position = packed?.position ?? new Uint16Array(take(nv * 8))
     const top = [0, 0, 0]
     for (let i = 0; i < position.length; i += 4) for (let a = 0; a < 3; a++) if (position[i + a]! > top[a]!) top[a] = position[i + a]!
     const half = top.map((t) => (t * scale) / 2) as [number, number, number]
@@ -55,13 +57,53 @@ export function decodeMeshes(buffer: ArrayBuffer): MeshData[] {
       scale,
       position,
       sphere: [origin[0] + half[0], origin[1] + half[1], origin[2] + half[2], Math.hypot(...half)],
-      normal: new Int8Array(take(nv * 4)),
-      color: new Uint8Array(take(nv * 4)),
-      glow: new Uint8Array(take(nv * 4)),
-      uv: new Uint16Array(take(nv * 4)),
+      normal: packed?.normal ?? new Int8Array(take(nv * 4)),
+      color: packed?.color ?? new Uint8Array(take(nv * 4)),
+      glow: packed?.glow ?? new Uint8Array(take(nv * 4)),
+      uv: packed?.uv ?? new Uint16Array(take(nv * 4)),
       glazing,
-      index: wide ? new Uint32Array(take(ni * 4)) : new Uint16Array(take(ni * 2)),
+      index: packed?.index ?? (form === 1 ? new Uint32Array(take(ni * 4)) : new Uint16Array(take(ni * 2))),
     })
   }
   return out
+}
+
+/** Undoes `pack` of mesh_format.py: every column holds differences to the vertex before, low bytes first, then high bytes. */
+function unpack(bytes: Uint8Array, nv: number, ni: number) {
+  let at = 0
+  const words = (width: number) => {
+    const out = new Uint16Array(nv * width)
+    for (let k = 0; k < width; k++, at += nv * 2) {
+      let x = 0
+      for (let i = 0; i < nv; i++) {
+        const z = bytes[at + i]! | (bytes[at + nv + i]! << 8)
+        x = (x + ((z >>> 1) ^ -(z & 1))) & 0xffff
+        out[i * width + k] = x
+      }
+    }
+    return out
+  }
+  const small = <T extends Uint8Array | Int8Array>(out: T): T => {
+    for (let k = 0; k < 4; k++, at += nv) {
+      let x = 0
+      for (let i = 0; i < nv; i++) {
+        x = (x + bytes[at + i]!) & 0xff
+        out[i * 4 + k] = x
+      }
+    }
+    return out
+  }
+  const position = words(4)
+  const normal = small(new Int8Array(nv * 4))
+  const color = small(new Uint8Array(nv * 4))
+  const glow = small(new Uint8Array(nv * 4))
+  const uv = words(2)
+  const index = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni)
+  let fresh = 0
+  for (let i = 0; i < ni; i++) {
+    const back = bytes[at + i]! | (bytes[at + ni + i]! << 8) | (bytes[at + 2 * ni + i]! << 16)
+    index[i] = fresh - back
+    if (back === 0) fresh++
+  }
+  return { position, normal, color, glow, uv, index }
 }

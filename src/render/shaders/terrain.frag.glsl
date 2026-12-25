@@ -15,7 +15,10 @@ void main() {
   vec2 ex = dFdx(en), ey = dFdy(en);
   float dist = length(uCam - w);
   // A distant mesh is too coarse to hold a waterline. The map of what the river reaches draws it instead.
-  if (uShore.w > 0.5 && dist * uPixel > mix(0.18, 0.34, hash12(gl_FragCoord.xy)) && arrivalAt(en) < uWaterLevel) discard;
+  if (uShore.w > 0.5) {
+    float apart = smoothstep(0.18, 0.34, dist * uPixel);
+    if (apart > 0.0 && arrivalAt(en) < uWaterLevel - 4.0 * (1.0 - apart)) discard;
+  }
   vec4 o = orthoGrad(en, ex, ey);
   vec3 albedo = o.rgb;
   float veg = o.a;
@@ -27,6 +30,9 @@ void main() {
   float l = luma(albedo);
   vec3 straw = vec3(1.42, 1.12, 0.66) * mix(l, 0.105, 0.55);
   albedo = mix(albedo, straw, dormant * 0.85);
+  // Crowns in the June picture are far darker than lawns. Under bare trees that ground is brown with fallen leaves.
+  float crown = smoothstep(0.12, 0.5, veg) * (1.0 - smoothstep(0.045, 0.080, l));
+  albedo = mix(albedo, vec3(0.128, 0.096, 0.066) * mix(0.72, 1.1, saturate(l / 0.06)), crown * uSeason.y * 0.9);
   albedo = mix(albedo, albedo * vec3(0.86, 1.10, 0.80), uSeason.w * veg);
 
   // Aerial pixels are 30 cm to a metre across. Closer than that, the material takes over.

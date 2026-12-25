@@ -7,7 +7,7 @@ uniform sampler2D tIrradiance; // octahedral irradiance
 uniform float uEnvScale;       // current exposure / exposure the environment was baked with
 uniform vec4 uHaze;            // x aerosol extinction at ground (1/m), y aerosol scale height (m), z fog extinction (1/m), w fog scale height (m)
 uniform vec4 uFog;             // x fog base height, y city glow strength, z share of daylight that reaches the air under the clouds
-uniform sampler2D tCityGlow;   // very blurred city light, world mapped
+uniform sampler2D tCityGlow;   // R very blurred city light, G share of direct light that gets past the clouds, world mapped
 uniform vec4 uGlowRect;        // minE, minN, 1/width, 1/height
 
 uniform sampler2D tFeeder;     // the order in which each feeder's district goes dark, 0..1
@@ -45,6 +45,12 @@ vec3 cityGlowAt(vec2 worldXZ) {
   vec2 e = abs(uv - 0.5);
   float g = texture(tCityGlow, uv).r;
   return vec3(1.0, 0.80, 0.58) * g * g * uFog.y * (1.0 - 0.94 * uOutage) * (1.0 - smoothstep(0.40, 0.5, max(e.x, e.y)));
+}
+/** Share of the sun or moon that the clouds let through to a place. */
+float cloudShadeAt(vec2 worldXZ) {
+  vec2 uv = (vec2(worldXZ.x, -worldXZ.y) - uGlowRect.xy) * uGlowRect.zw;
+  vec2 e = abs(uv - 0.5);
+  return mix(textureLod(tCityGlow, uv, 0.0).g, 1.0, smoothstep(0.42, 0.49, max(e.x, e.y)));
 }
 /** City light scattered back down from the sky in one direction. */
 vec3 skyGlow(vec3 d) {

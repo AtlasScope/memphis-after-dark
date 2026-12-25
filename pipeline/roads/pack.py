@@ -21,9 +21,10 @@ apron.n apron.x apron.y apron.h apron.drop
 mark.n mark.kind mark.width mark.param mark.x mark.y mark.h
 pier.x pier.y pier.h pier.top pier.size pier.angle
 track.n track.kind track.x track.y track.h track.tilt
+pole.x pole.y pole.h pole.kind pole.angle pole.tall
 """.split()
 BYTES = {"piece.surface", "piece.flags", "piece.r", "piece.g", "piece.b", "piece.laneWidth", "piece.laneCount", "piece.lines", "station.dl", "station.dr", "line.kind",
-         "poly.rings", "poly.surface", "poly.r", "poly.g", "poly.b", "poly.angle", "poly.flags", "kerb.flags", "kerb.rise", "apron.drop", "mark.kind", "mark.width", "mark.param", "pier.size", "pier.angle", "track.kind", "track.tilt"}
+         "poly.rings", "poly.surface", "poly.r", "poly.g", "poly.b", "poly.angle", "poly.flags", "kerb.flags", "kerb.rise", "apron.drop", "mark.kind", "mark.width", "mark.param", "pier.size", "pier.angle", "track.kind", "track.tilt", "pole.kind", "pole.angle", "pole.tall"}
 
 
 class Tile:

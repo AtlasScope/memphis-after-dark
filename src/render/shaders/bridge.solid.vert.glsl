@@ -35,11 +35,12 @@ void main() {
   vWorld = p;
   vNormal = n;
   gl_Position = toClip(p);
-  // The embankment road lies a hand's breadth above the terrain, whose distant tiles are coarser than that.
-  if (fMat.x == 2 && fMat.y == 2) {
+  // Where a road lies on the ground, the terrain below it is coarser than a hand's breadth from afar: draw it nearer.
+  float low = 1.0 - clamp((aLook.w - 4.0) / 8.0, 0.0, 1.0);
+  if (low > 0.0 && (fMat.x == 2 || fMat.x == 3)) {
     vec3 view = p - uCam;
     float d = length(view);
-    vec4 q = toClip(p - view / max(d, 0.01) * min(0.05 + 0.004 * d, 0.3 * d));
+    vec4 q = toClip(p - view / max(d, 0.01) * min(0.05 + 0.004 * d, 0.3 * d) * low);
     gl_Position.z = q.z * clamp(gl_Position.w / q.w, 0.5, 2.0);
   }
 }

@@ -2,6 +2,11 @@
 import type { Bakery } from '../bake'
 import type { Graph } from '../graph'
 
+/** One value for every 128 samples is plenty for a tone or a place that glides, and costs a fraction of one for each. */
+function coarse(...params: AudioParam[]): void {
+  for (const p of params) if ('automationRate' in p) p.automationRate = 'k-rate'
+}
+
 export class Booth {
   /** Added to the playback rate of everything that sounds: 0 is normal speed, -0.1 a tenth slower and lower. */
   readonly drag: ConstantSourceNode
@@ -41,6 +46,7 @@ export class Booth {
   pan(value: number, to?: AudioNode): StereoPannerNode {
     const p = this.ctx.createStereoPanner()
     p.pan.value = value
+    coarse(p.pan)
     if (to) p.connect(to)
     return p
   }
@@ -49,6 +55,7 @@ export class Booth {
     const f = this.ctx.createBiquadFilter()
     f.type = type
     f.frequency.value = frequency
+    coarse(f.frequency, f.Q, f.gain, f.detune)
     f.Q.value = type === 'lowpass' || type === 'highpass' ? 20 * Math.log10(q) : q
     if (to) f.connect(to)
     return f

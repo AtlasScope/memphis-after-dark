@@ -30,10 +30,13 @@ OSM = {
     "i40_wb_exit": [40944993],
     "harahan_track_south": [464130863, 118648054, 289639152],
     "harahan_track_north": [464130863, 118648054, 289639152],
+    "crossing_bluff_path": [167106805],
     "big_river_crossing": [167104443, 167104455],
-    "crossing_landing_walk": [167104458],
-    "crossing_landing_branch": [],
-    "crossing_landing_deck": [167104458],
+    "crossing_landing_turn": [167104458],
+    "crossing_landing_arm": [167104458],
+    "crossing_landing_old_arm": [],
+    "crossing_landing_ramp": [167104458],
+    "crossing_loop_path": [167106808],
     "frisco_track": [118648046],
     "i55": [49564856, 49564858, 49554831, 49554700, 49554708, 49554701, 167104437, 167104438],
     "mud_island": [1526799514],
@@ -41,6 +44,7 @@ OSM = {
 # Distance from the listed edge to the outside of the structure.
 WIDER = {"harahan_track_south": 1.0, "harahan_track_north": 1.0, "frisco_track": 1.7, "i55": 3.05, "mud_island": 0.4, "i40_embankment": 0.0}
 # Where other roads, tracks and paths take over: deck, first or last station, what continues there.
+ON_THE_GROUND = ("i40_embankment", "crossing_bluff_path", "crossing_loop_path")
 JOINS = [
     ("i40_relief_viaduct", 0, "I-40 toward Little Rock, both directions, on the embankment", 6),
     ("i40_main_c", -1, "I-40 toward downtown and Nashville, both directions, at the abutment", 6),
@@ -57,8 +61,8 @@ JOINS = [
     ("frisco_track", -1, "BNSF track in Arkansas", 1),
     ("i55", 0, "I-55 in Memphis, both directions", 4),
     ("i55", -1, "I-55 in Arkansas, both directions", 4),
-    ("big_river_crossing", 0, "Big River Crossing entrance at Virginia Avenue", 0),
-    ("crossing_landing_deck", -1, "Big River Trail in Arkansas", 0),
+    ("crossing_bluff_path", 0, "path on the bluff toward the entrance at Virginia Avenue", 0),
+    ("crossing_loop_path", -1, "Big River Trail in Arkansas, below Interstate 55", 0),
     ("mud_island", 0, "Mud Island River Park terminal", 0),
     ("mud_island", -1, "Front Street terminal", 0),
 ]
@@ -76,7 +80,7 @@ def build(path):
         decks.append({
             "name": name,
             "kind": kind(name),
-            "on": "fill" if name == "i40_embankment" else "structure",
+            "on": "fill" if name in ON_THE_GROUND else "structure",
             "polygon": np.round(poly, 2).tolist(),
             "osm": OSM[name],
         })

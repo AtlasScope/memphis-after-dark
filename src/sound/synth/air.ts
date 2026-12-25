@@ -1,5 +1,5 @@
 /** Wind, leaves, jets and thunder: what air does by itself. */
-import { TAU, addLoop, between, breathe, db, edges, gauss, levelled, loopSize, noiseLoop, rng, spectrum, struck, wander, Biquad, type Clip } from './core'
+import { TAU, addLoop, addNWave, between, breathe, db, edges, gauss, levelled, loopSize, noiseLoop, rng, spectrum, struck, wander, Biquad, type Clip } from './core'
 
 export function wind(rate: number): Clip {
   const n = loopSize(11, rate)
@@ -134,17 +134,12 @@ export function thunder(rate: number, seed: number, km: number): Clip {
       const along = Math.abs(((bx - ax) * mx + (by - ay) * my + (bz - az) * z0) / (d * step))
       const at = ((d - first) / SOUND) * rate
       if (at < 0 || at > n - 1) continue
-      // The farther it comes, the longer and duller each snap has become.
-      const width = (0.0016 + 0.0011 * km * (d / near)) * rate
+      // Every piece of the hot channel sends out one N-shaped wave: a jump, a fall through zero, a jump back. It
+      // stretches slowly on its way, and the air rounds its corners.
+      const half = 0.0042 * Math.pow(d / 1000, 0.25) * between(r, 0.8, 1.25) * rate
+      const round = (0.00008 + 0.00005 * (d / 1000)) * rate
       const g = (near / d) * (1 - 0.8 * along) * between(r, 0.5, 1.5) * (r() < 0.5 ? 1 : -1)
-      const span = Math.ceil(width * 4)
-      const s = Math.floor(at)
-      for (let k = -span; k <= span; k++) {
-        const j = s + k
-        if (j < 0 || j >= n) continue
-        const u = (j - at) / width
-        out[j]! += -u * Math.exp(-0.5 * u * u) * g
-      }
+      addNWave(out, at, half, round, g)
     }
     // Hills, clouds and the ground go on throwing it back after the last of it has passed.
     const tail = Math.round(2.4 * rate)
@@ -159,7 +154,11 @@ export function thunder(rate: number, seed: number, km: number): Clip {
       for (let i = lag; i < n; i++) wet[i]! += out[i - lag]! * g
     }
     for (let i = 0; i < n; i++) out[i] = out[i]! * 0.8 + dull.step(wet[i]!)
-    Biquad.high(rate, 24).run(out)
+    // Kilometres of air: half the loudness gone at 500 hertz after four of them, at 150 after thirteen.
+    Biquad.low(rate, 2000 / km, 0.5).run(out)
+    // What lies below the reach of any headphones would only push the limiter.
+    Biquad.high(rate, 36).run(out)
+    Biquad.high(rate, 30, 0.6).run(out)
     return edges(out, rate, 0.002, 1.6)
   })
   return struck(rate, channels)
@@ -200,5 +199,54 @@ export function chopper(rate: number): Clip {
   const level = Math.sqrt(e / n)
   const tail = Math.round((85 * n) / rate)
   for (let i = 0; i < n; i++) x[i] = (x[i]! / level) * env[i]! * db(-9) + thump[i]! * 0.9 + 0.1 * Math.sin((TAU * tail * i) / n) + 0.05 * Math.sin((2 * TAU * tail * i) / n)
+  return levelled(rate, [x])
+}
+
+/**
+ * A propeller: every blade that passes gives the air a push. On a light aircraft each push comes together with an
+ * explosion in one of its cylinders; a commuter's turbines run smoothly, and its two propellers beat against each other.
+ */
+export function propeller(rate: number, turbines: boolean): Clip {
+  const n = loopSize(5.5, rate)
+  // Two blades at 2,340 turns a minute, or six at 1,040. An even number, so that half of it fits the loop as well.
+  const blades = 2 * Math.round(((turbines ? 104 : 78) * n) / rate / 2)
+  const x = new Float32Array(n)
+  const slow = wander(n, rate, turbines ? 142 : 141, 0.25, 2.2)
+  const row = (count: number, step: number, from: number, to: number, gain: (k: number) => number): void => {
+    for (let k = from; k <= to; k += step) {
+      const w = (TAU * Math.round(k * count)) / n
+      const g = gain(k)
+      const turn = k * 0.9
+      for (let i = 0; i < n; i++) x[i]! += g * Math.cos(w * i + turn + 0.35 * k * slow[i]!)
+    }
+  }
+  if (turbines) {
+    row(blades, 1, 1, 9, (k) => db(-5.2 * (k - 1)))
+    // A governor holds the second one almost in step, so the beat is a breath and not a throb.
+    row(blades + 3, 1, 1, 9, (k) => db(-5.2 * (k - 1) - 8))
+  } else {
+    row(blades, 1, 1, 14, (k) => db(-2.7 * Math.abs(k - 2)))
+    // Four cylinders are never quite alike, which puts a softer row of tones between the others.
+    row(blades / 2, 2, 1, 15, (k) => db(-10 - 1.3 * k))
+  }
+  const [air] = noiseLoop(n, rate, turbines ? 144 : 143, spectrum([
+    [60, -20],
+    [250, -6],
+    [700, 0],
+    [1600, -4],
+    [3500, -13],
+    [8000, -34],
+  ]))
+  let a = 0
+  let b = 0
+  for (let i = 0; i < n; i++) {
+    a += x[i]! ** 2
+    b += air[i]! ** 2
+  }
+  const g = Math.sqrt(a / b) * db(turbines ? -5 : -8)
+  const w = (TAU * blades) / n
+  for (let i = 0; i < n; i++) x[i]! += air[i]! * g * (1 + 0.6 * Math.cos(w * i + 0.9))
+  breathe(x, slow, 0.8)
+  Biquad.low(rate, turbines ? 3800 : 3000, 0.6).runLoop(x)
   return levelled(rate, [x])
 }

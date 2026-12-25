@@ -1,4 +1,5 @@
-// Final image: bloom, white balance, filmic tone curve (AgX), grade, grain, dither.
+// Final image: bloom, white balance, tone curve, grade, grain, dither. Two curves share the work: AgX by night, which lets
+// lamps and sunsets glow without turning to paint, and a crisper photographic print by day.
 uniform sampler2D tScene;
 uniform sampler2D tBloom;
 uniform float uBloom;
@@ -6,10 +7,11 @@ uniform float uGrain;
 uniform float uVignette;
 uniform float uSeed;
 uniform vec3 uWhite;       // per-channel white balance gain
-uniform vec4 uLook;        // x contrast, y saturation, z lift, w highlight desaturation
+uniform vec4 uLook;        // x contrast, y saturation, z lift (all three AgX), w share of the daylight print
 uniform vec2 uTexel;
 uniform float uSharpen;
 uniform float uFade;       // 0 black .. 1 image
+uniform float uIris;       // closes a little when the camera looks towards a low sun
 uniform vec3 uShade;       // tint of the shadows
 in vec2 vUv;
 out vec4 outColor;
@@ -36,6 +38,24 @@ vec3 agx(vec3 c) {
   c = pow(max(c, 0.0), vec3(2.2));
   return clamp(REC2020_TO_SRGB * c, 0.0, 1.0);
 }
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+/** Toe, straight line and shoulder (after Uchimura). */
+vec3 printCurve(vec3 x) {
+  const float A = 1.05, M = 0.22, L = 0.4, TOE = 1.35;
+  const float L0 = (1.0 - M) * L / A, S0 = M + L0, S1 = M + A * L0, CP = -A / (1.0 - S1);
+  vec3 w0 = 1.0 - smoothstep(vec3(0.0), vec3(M), x), w2 = step(vec3(M + L0), x), w1 = 1.0 - w0 - w2;
+  return M * pow(x / M, vec3(TOE)) * w0 + (M + A * (x - M)) * w1 + (1.0 - (1.0 - S1) * exp(CP * (x - S0))) * w2;
+}
+/** Each channel bends on its own, as in film, then a third of the original hue is put back. */
+vec3 daylight(vec3 c) {
+  float l = dot(c, LUMA), t = printCurve(vec3(l)).r;
+  vec3 own = printCurve(c), hue = c / max(l, 1e-6) * t;
+  float top = max(hue.r, max(hue.g, hue.b));
+  if (top > 1.0) hue = t + (hue - t) * clamp((1.0 - t) / max(top - t, 1e-6), 0.0, 1.0);
+  vec3 o = mix(own, hue, 0.35);
+  float g = dot(o, LUMA);
+  return clamp(g + 1.18 * (o - g), 0.0, 1.0);
+}
 vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 
 void main() {
@@ -49,10 +69,12 @@ void main() {
   c = mix(c, texture(tBloom, vUv).rgb, uBloom);
   vec2 q = vUv - 0.5;
   c *= 1.0 - uVignette * smoothstep(0.2, 0.95, dot(q, q) * 2.2);
-  c *= uWhite * uFade;
+  c *= uWhite * uFade * uIris;
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c *= mix(uShade, vec3(1.0), smoothstep(0.0, 0.16, sqrt(max(lum, 0.0)) * 0.4));
-  c = toSrgb(agx(max(c, 0.0)));
+  c = max(c, 0.0);
+  float print = uLook.w;
+  c = toSrgb(print >= 1.0 ? daylight(c) : print <= 0.0 ? agx(c) : mix(agx(c), daylight(c), print));
   float g = hash(gl_FragCoord.xy + uSeed * 61.7) + hash(gl_FragCoord.xy * 1.37 + uSeed * 23.1) - 1.0;
   float l = dot(c, vec3(0.3, 0.6, 0.1));
   c += g * (uGrain * (0.35 + 0.65 * (1.0 - l)) + 0.6 / 255.0);

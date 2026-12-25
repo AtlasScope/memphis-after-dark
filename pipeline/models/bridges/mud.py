@@ -13,6 +13,8 @@ CAR = (12.0, 2.55, 2.75)  # length, width, height of a car, estimated from photo
 def paints(p):
     p.add("mud_steel", [178, 144, 88], rough=0.62, rust=0.25, chalk=0.45)
     p.add("mud_dark", [62, 50, 41], rough=0.8, rust=0.35)
+    p.add("mud_roof", [154, 147, 140], rough=0.6, metal=0.2, rust=0.12)
+    p.add("mud_roof_pale", [168, 166, 161], rough=0.55, metal=0.2, rust=0.05)
     p.add("mud_rail", [140, 34, 52], rough=0.55, rust=0.1)
     p.add("mud_rail_top", [198, 34, 40], rough=0.4, rust=0.05)
     p.add("mud_concrete", [178, 160, 129], rough=0.92)
@@ -63,7 +65,9 @@ def build(site):
     y = np.interp(at, L.along(ridge[:, None]) * total / L.along(ridge[:, None])[-1], ridge[:, 1]) - p[:, 1]
     w, e = M["roof"]["half_width"], M["roof"]["eave_below_ridge"]
     prof = np.stack([np.stack([np.full(len(at), a), y - b], 1) for a, b in ((-w, e + 0.28), (-w, e), (0, 0), (w, e), (w, e + 0.28))], 1)
-    q.sweep(p, r, prof, [PAINTED, ROOF, ROOF, PAINTED], "mud_dark")
+    third = len(at) // 3
+    for i, j, sheet in ((0, third, "mud_roof"), (third, 2 * third, "mud_roof_pale"), (2 * third, len(at) - 1, "mud_roof")):  # newer sheets over the harbour
+        q.sweep(p[i:j + 1], r[i:j + 1], prof[i:j + 1], [PAINTED, ROOF, ROOF, PAINTED], ["mud_dark", sheet, sheet, "mud_dark"])
     q.sweep(p, r, prof[:, 1:4] - [0, 0.06], ROOF, "mud_dark", flip=True)
     # Railing: burgundy mesh, bright red rail
     for side in (1, -1):

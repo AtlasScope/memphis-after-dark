@@ -29,6 +29,7 @@ export class Post {
     uSharpen: { value: 0 },
     uFade: { value: 1 },
     uShade: { value: new Vector3(1, 1, 1) },
+    uIris: { value: 1 },
   }
   private final = new FullscreenPass(composite, { tScene: { value: BLACK }, tBloom: { value: BLACK }, ...this.look })
 

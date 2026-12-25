@@ -48,6 +48,8 @@ const DAY = 86400000
 export const M_BULBS = fromLocal(1986, 9, 5, 12)
 export const M_LEDS = fromLocal(2018, 10, 27, 12)
 export const HARAHAN_LEDS = fromLocal(2016, 10, 22, 12)
+/** The flood of 2011 kept the M dark for about two months; it was lit again on June 21. The first night is counted back. */
+const FLOOD_DARK = [fromLocal(2011, 4, 21, 12), fromLocal(2011, 6, 21, 12)] as const
 /** Shows moved from every hour to every half hour. */
 const HALF_HOURS = fromLocal(2019, 3, 13, 12)
 
@@ -155,7 +157,7 @@ export function programmeAt(bridge: 'm' | 'harahan', ms: number, event: Levers['
   const out: Programme = { kind: 'dark', level: 0, theme, t: 0, left: 0, seed: 0 }
   const led = ms >= (bridge === 'm' ? M_LEDS : HARAHAN_LEDS)
   if (!led) {
-    if (bridge === 'harahan' || ms < M_BULBS) return out
+    if (bridge === 'harahan' || ms < M_BULBS || (ms > FLOOD_DARK[0] && ms < FLOOD_DARK[1])) return out
     // The bulbs burned from dusk; how long into the night is not recorded
     const dawn = sunCrossing(night.from + 0.6 * DAY, -3, true)
     out.level = smoothstep(night.from, night.from + 6 * MINUTE, ms) * (1 - smoothstep(dawn - MINUTE, dawn, ms))
@@ -213,7 +215,7 @@ const figures: Figure[] = [
   (p, x, y, t, _, o) => {
     const a = x * 4 - t * 0.42 - y * 2.5
     const head = wrap(-a)
-    along(p, Math.floor(-a) / p.length + 0.01, o, 0.05 + Math.exp(-head * 5.5), 0.01)
+    along(p, Math.floor(-a) / p.length + 0.01, o, 0.05 + Math.exp(-head * 5.5) * smoothstep(0, 0.07, head), 0.01)
   },
   // Two waves meet at the middle pier
   (p, x, y, t, _, o) => along(p, Math.abs(x - 0.5) * 2.4 + t * 0.11 + y * 1.5, o, 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(Math.abs(x - 0.5) * 38 + t * 2.2)) ** 2),
@@ -238,7 +240,7 @@ const figures: Figure[] = [
   (p, x, y, t, seed, o) => {
     const i = Math.floor(x * 46)
     const beat = t * 1.8
-    const hit = Math.exp(-wrap(beat) * 2.4)
+    const hit = Math.exp(-wrap(beat) * 2.4) * smoothstep(0, 0.14, wrap(beat))
     const lift = (0.25 + 0.75 * hash01(i, Math.floor(beat), seed)) * hit + 0.3 * (0.5 + 0.5 * Math.sin(i * 0.7 + t * 1.3))
     along(p, y / HIGH / 1.35 + 0.02, o, 0.05 + 0.95 * clamp((lift - y / HIGH) * 9 + 0.5), 0.2)
   },
@@ -273,7 +275,7 @@ const fireworks: Figure = (p, x, y, t, seed, o) => {
     const reach = 0.075 * Math.sqrt(r)
     const spark = d < reach ? 0.25 + 0.75 * hash01(Math.floor(x * 184), Math.floor(y * 620), n) : 0
     const edge = Math.exp(-(((d - reach) / 0.008) ** 2))
-    mixTo(o, k % 2 ? WHITE : p[n % p.length]!, clamp((spark * 0.7 + edge) * (1 - r) ** 1.3))
+    mixTo(o, k % 2 ? WHITE : p[n % p.length]!, clamp((spark * 0.7 + edge) * (1 - r) ** 1.3) * smoothstep(0, 0.05, r))
   }
 }
 
@@ -299,7 +301,7 @@ export function lightAt(p: Programme, x: number, y: number, o: Out): void {
     const into = p.t - i * SCENE
     figure(p, i)(p.theme.colors, x, y, p.t, p.seed, o)
     if (into < CROSS) {
-      if (i === 0) other[0] = still[0], other[1] = still[1], other[2] = still[2]
+      if (i === 0) for (let a = 0; a < 3; a++) other[a] = still[a]!
       else figure(p, i - 1)(p.theme.colors, x, y, p.t, p.seed, other)
       const k = smoothstep(0, CROSS, into)
       for (let a = 0; a < 3; a++) o[a] = other[a]! + (o[a]! - other[a]!) * k
@@ -334,8 +336,9 @@ export function archAt(x: number, upper: boolean): number {
 export const SPAN = 548.64
 
 /** One line for the interface about what the bridges are doing. */
-export function describeLights(ms: number, event: Levers['event'] = 'none'): { text: string; basis: Basis } | null {
-  const p = programmeAt('m', ms, event)
+export function describeLights(ms: number, event: Levers['event'] = 'none', bridge: 'm' | 'harahan' = 'm'): { text: string; basis: Basis } | null {
+  const p = programmeAt(bridge, ms, event)
+  if (bridge === 'm' && ms > FLOOD_DARK[0] && ms < FLOOD_DARK[1]) return { text: 'The lights are out since the flood', basis: 'reconstructed' }
   if (p.kind === 'dark') return null
   if (p.kind === 'bulbs') return { text: 'Lit by 200 sodium bulbs along the M', basis: 'reconstructed' }
   if (p.kind === 'show') return { text: `Light show: ${p.theme.name === 'Tonight in one color' ? 'ten minutes, both bridges together' : p.theme.name}`, basis: p.theme.basis }

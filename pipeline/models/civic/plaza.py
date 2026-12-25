@@ -1,0 +1,266 @@
+"""Civic Center Plaza: the paved mall between City Hall and the federal building, and its continuation across Main Street.
+
+At the west end stands the fountain of 1967, dark basins behind curling walls of river stone, a memorial to the nations
+that claimed the land; two rows of flags lead to it. Outlines, wall heights and the paving grid were read from lidar
+(2017) and the aerial photograph of June 2025. The clock tower of the trolley station, still in the lidar, was gone by
+then and is left out. The ground jets east of Main Street are dry in December.
+"""
+import rasterio
+from rasterio.windows import from_bounds
+from scipy.interpolate import splev, splprep
+from scipy.ndimage import map_coordinates, maximum_filter, median_filter
+from shapely.geometry import LineString
+
+import common
+from kit import *
+
+PAVER, BAND = (134, 104, 97), (178, 168, 157)
+GRANITE, KERB = (104, 96, 92), (150, 142, 134)
+PALE = (188, 186, 178)
+RIVER_STONE = (176, 160, 138)
+LIFT = 0.10  # the paving lies this far above the surveyed ground, clear of the coarser terrain drawn below it
+STEP = 3.05  # ten feet between the pale bands, twice that on the mall
+HOME = SITES["plaza"]
+
+
+class Ground:
+    """Surveyed height above the plaza's own zero, in its axes."""
+
+    def __init__(self):
+        e, n = HOME["at"]
+        self.frame = Frame(e, n, HOME.get("turn", -18.0))
+        with rasterio.open(common.RAW / "ground" / "r0_1m.tif") as r:
+            w = from_bounds(e - 150, n - 150, e + 150, n + 150, r.transform).round_offsets().round_lengths()
+            z = median_filter(r.read(1, window=w).astype(float), 3) - HOME["base"]
+            # Beside the raised lawns the survey smears their edges over the paving: the paving stays level there.
+            self.z = maximum_filter(z, 3)
+            self.t = ~r.window_transform(w)
+
+    def __call__(self, u, v):
+        c, r = self.t * tuple(float(x) for x in self.frame(u, v))
+        return min(float(map_coordinates(self.z, [[r - 0.5], [c - 0.5]], order=1, mode="nearest")[0]), 0.36 if u < 0 or v > 10 else 0.22)
+
+
+def paving(m, land, height, u0, v0, step=STEP, wide=0.34):
+    """Brown slabs in a grid of pale bands, draped over the ground; the grid passes through (u0, v0)."""
+    a, b, c, d = land.bounds
+    lines = lambda lo, hi, o: np.arange(np.floor((lo - o) / step), np.ceil((hi - o) / step) + 1) * step + o
+    us, vs = lines(a, c, u0), lines(b, d, v0)
+    h = lambda u, v: height(u, v) + LIFT
+    kw = dict(mat=CONCRETE)
+    for i, u in enumerate(us):
+        for j, v in enumerate(vs):
+            for shape, color in ((box(u + wide / 2, v + wide / 2, u + step - wide / 2, v + step - wide / 2), PAVER), (box(u - wide / 2, v + wide / 2, u + wide / 2, v + step - wide / 2), BAND), (box(u - wide / 2, v - wide / 2, u + step - wide / 2, v + wide / 2), BAND)):
+                q = shape.intersection(land)
+                if q.area > 0.05:
+                    tone = 1.0 if color is BAND else 0.95 + 0.1 * ((i * 7 + j * 13 + i * j) % 5) / 4
+                    lid(m, q, h, color=tuple(k * tone for k in color), **kw)
+    for g in getattr(land, "geoms", [land]):
+        for ring in [g.exterior, *g.interiors]:
+            p = np.asarray(ring.segmentize(6.0).coords)
+            for s, e in zip(p, p[1:]):
+                hs, he = h(*s), h(*e)
+                m.flat([up(s, hs - 0.5), up(e, he - 0.5), up(e, he), up(s, hs)], [(0, 1, 2, 3)], color=GRANITE, mat=CONCRETE)
+
+
+def lawn(m, ring, top, color):
+    """Grass behind a low kerb with a broad flat top."""
+    r = ccw(ring)
+    walls(m, r, -0.4, top, color=color, mat=STONE, ao=0.85)
+    cap(m, r, top, 0.5, color=color, mat=STONE)
+    inner = grow(r, -0.5)
+    for a, c in zip(inner, np.roll(inner, -1, 0)):
+        m.wall((c[0], -c[1]), (a[0], -a[1]), top - 0.08, top, color=color, mat=STONE)
+    lid(m, inner, top - 0.08, color=(104, 118, 62), mat=TURF)
+
+
+def spur(m, f, path, foot, head, seed):
+    """A curling wall of river stones, thick at its foot and battered. path: [(u, v, height)...]."""
+    rnd = np.random.default_rng(seed)
+    p = np.asarray(path, float)
+    tck, _ = splprep(p.T, s=0.02, k=min(3, len(p) - 1))
+    n = max(6, int(np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1).sum() / 0.6))
+    s = np.linspace(0, 1, n + 1)
+    c, d = np.stack(splev(s, tck), 1), np.stack(splev(s, tck, der=1), 1)[:, :2]
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    side_ = np.stack([-d[:, 1], d[:, 0]], 1)
+    taper = np.clip(np.minimum(s, 1 - s) * 5, 0.25, 1)[:, None]
+    lo, hi = side_ * foot / 2 * np.maximum(taper, 0.5), side_ * head / 2 * taper
+    top = c[:, 2]
+    tone = lambda k, wide=0.05: tuple(np.clip(np.array(RIVER_STONE) * (1 - wide + 2 * wide * rnd.random()) + rnd.normal(0, 30 * wide, 3), 0, 255))
+    for hand in (1, -1):
+        rows = np.linspace(0, 1, 4)
+        for i in range(n):
+            for r0, r1 in zip(rows, rows[1:]):
+                P = lambda k, r: up(c[k, :2] + hand * (lo[k] * (1 - r) + hi[k] * r), -0.4 + (top[k] + 0.4) * r)
+                q = [P(i, r0), P(i + 1, r0), P(i + 1, r1), P(i, r1)]
+                m.flat(q if hand < 0 else q[::-1], [(0, 1, 2, 3)], color=tone(i), mat=MATTE)
+        for i in range(n):  # boulders that stand proud of the mortar
+            for _ in range(int(2 + top[i] * 1.6)):
+                k, r = i + rnd.random(), rnd.random() ** 0.8 * 0.96
+                w = lambda a: np.array([np.interp(k, range(n + 1), a[:, 0]), np.interp(k, range(n + 1), a[:, 1])])
+                t = np.interp(k, range(n + 1), top)
+                nrm = hand * w(side_)
+                at = w(c) + hand * (w(lo) * (1 - r) + w(hi) * r)
+                y = -0.05 + t * r
+                if y > t - 0.12:
+                    continue
+                a = np.linspace(0, 2 * np.pi, 5, endpoint=False) + rnd.random()
+                sx, sy = 0.13 + 0.14 * rnd.random(), 0.10 + 0.10 * rnd.random()
+                along = np.array([-nrm[1], nrm[0]])
+                rim = [up(at + along * np.cos(b) * sx - nrm * 0.03, y + np.sin(b) * sy) for b in a]
+                peak = up(at + nrm * min(sx, sy) * 0.55, y)
+                pts = np.array([peak, *rim])
+                N = np.array([up(nrm, 0.25), *[up(nrm * 0.45 + along * np.cos(b), np.sin(b)) for b in a]])
+                N /= np.linalg.norm(N, axis=1, keepdims=True)
+                tri = [(0, 1 + (j + 1) % 5, 1 + j) for j in range(5)]
+                e = pts[tri[0][1]] - pts[0], pts[tri[0][2]] - pts[0]
+                if np.dot(np.cross(*e), up(nrm, 0.0)) < 0:
+                    tri = [(x, z, y_) for x, y_, z in tri]
+                f.add(pts, N, tri, color=tone(0, 0.2), mat=MATTE)
+    for i in range(n):
+        a, b = c[i], c[i + 1]
+        m.flat([up(a[:2] - hi[i], top[i]), up(b[:2] - hi[i + 1], top[i + 1]), up(b[:2] + hi[i + 1], top[i + 1]), up(a[:2] + hi[i], top[i])], [(0, 1, 2, 3)], color=tone(i), mat=MATTE)
+    for k in (0, n):
+        q = [up(c[k, :2] - lo[k], -0.4), up(c[k, :2] + lo[k], -0.4), up(c[k, :2] + hi[k], top[k]), up(c[k, :2] - hi[k], top[k])]
+        m.flat(q if k else q[::-1], [(0, 1, 2, 3)], color=tone(k), mat=MATTE)
+
+
+def basin(m, u0, v0, u1, v1, rim, deep=0.55):
+    """Still dark water sunk in a slab."""
+    for a, c in zip(ccw(rect(u0, v0, u1, v1)), np.roll(ccw(rect(u0, v0, u1, v1)), -1, 0)):
+        m.wall((c[0], -c[1]), (a[0], -a[1]), rim - deep, rim, color=(92, 88, 82), mat=CONCRETE, ao=0.6)
+    lid(m, rect(u0, v0, u1, v1), rim - deep + 0.25, color=(18, 24, 26), mat=POOL)
+
+
+def fountain(m, f):
+    round_ = lambda q, r: np.asarray(q.buffer(-r).buffer(r, quad_segs=4).exterior.coords)[:-1]
+    block = round_(box(-100.2, -10.4, -93.2, 5.4), 2.2)
+    big = [(-98.7, -9.0, -95.0, -6.5), (-98.7, -5.7, -95.0, -3.2), (-98.7, -2.8, -95.0, 0.3), (-98.7, 1.5, -95.0, 4.0)]
+    small = [(-104.2, -9.2, -101.9, -7.0), (-104.2, -5.9, -101.9, -3.1), (-104.2, -2.3, -101.9, 0.6), (-104.2, 1.4, -101.9, 3.8)]
+    kw = dict(color=PALE, mat=CONCRETE)
+    walls(m, block, -0.4, 1.0, **kw)
+    lid(m, block, 1.0, [rect(*b) for b in big], **kw)
+    for b in big:
+        basin(m, *b, 1.0)
+    west = [(-106.6, -10.2), (-100.4, -10.2), (-100.4, 5.2), (-104.0, 5.2), (-107.4, 2.6), (-107.7, -1.0), (-107.2, -3.6)]
+    walls(m, west, -4.6, 0.85, **kw)
+    lid(m, west, 0.85, [rect(*b) for b in small], **kw)
+    for b in small:
+        basin(m, *b, 0.85, 0.4)
+        q = grow(rect(*b), 0.22)
+        walls(f, q, 0.85, 1.25, **kw)
+        cap(f, q, 1.25, 0.22, **kw)
+        inner = grow(q, -0.22)
+        for a, c in zip(inner, np.roll(inner, -1, 0)):
+            f.wall((c[0], -c[1]), (a[0], -a[1]), 0.8, 1.25, **kw)
+    # The curved parapet over Front Street, and the walls that curl round the white disc.
+    spur(m, f, [(-107.3, 5.2, 1.4), (-106.5, 3.4, 2.5), (-106.1, 1.4, 2.5), (-106.2, -1.0, 2.5), (-106.9, -3.2, 1.9)], 0.8, 0.5, 4)
+    spur(m, f, [(-92.0, -4.0, 2.0), (-92.5, -2.5, 5.7), (-91.8, -0.5, 5.3), (-90.5, 0.8, 5.2), (-89.0, 1.8, 4.8), (-87.5, 2.6, 4.3), (-86.0, 3.3, 4.0)], 1.5, 0.75, 1)
+    spur(m, f, [(-89.2, -2.0, 3.2), (-88.5, -3.5, 3.5), (-88.0, -5.0, 3.6), (-87.3, -6.0, 3.8), (-86.0, -7.0, 4.2), (-84.5, -7.7, 4.3), (-83.0, -8.5, 3.0)], 1.3, 0.7, 2)
+    spur(m, f, [(-91.0, -5.0, 3.3), (-90.5, -7.0, 3.3), (-89.5, -9.0, 3.0)], 1.1, 0.7, 3)
+    disc_ = np.asarray(LineString([(-87.0, -1.5), (-86.99, -1.5)]).buffer(3.4, quad_segs=6).exterior.coords)[:-1]
+    white = dict(color=(224, 222, 214), mat=CONCRETE)
+    walls(m, disc_, 0.0, 0.62, **white)
+    lid(m, disc_, 0.62, **white)
+    m.lathe([(0.75, 0.62), (0.75, 1.0), (0.45, 1.12), (0.0, 1.12)], center=up((-87.0, -1.5), 0.0), sides=12, color=(150, 96, 70), mat=METAL)
+
+
+def nation(k):
+    """The colours of a flag as a function of place on the cloth: s from the pole, t from the top."""
+    RED, WHITE, BLUE, GOLD = (186, 34, 44), (236, 236, 232), (32, 52, 116), (240, 184, 40)
+
+    def britain(s, t):
+        x, y = abs(s - 0.5) * 2, abs(t - 0.5) * 2
+        if x < 0.14 or y < 0.22:
+            return RED
+        return WHITE if x < 0.26 or y < 0.42 or abs(x - y) < 0.2 else BLUE
+
+    def tennessee(s, t):
+        d = np.hypot((s - 0.45) * 1.6, t - 0.5)
+        return BLUE if d < 0.24 or s > 0.94 else WHITE if d < 0.32 or s > 0.9 else RED
+
+    return [
+        ((5, 7), lambda s, t: BLUE if s < 0.4 and t < 0.54 else RED if int(t * 7) % 2 == 0 else WHITE),
+        ((8, 5), tennessee),
+        ((3, 1), lambda s, t: (BLUE, WHITE, RED)[min(int(s * 3), 2)]),
+        ((1, 4), lambda s, t: GOLD if 0.25 < t < 0.75 else RED),
+        ((8, 5), britain),
+    ][k]
+
+
+def flagpole(m, f, p, y, h, k, turn):
+    """An aluminium pole on a stepped granite plinth, its flag hanging out on a light north-west air."""
+    for half, top in ((1.15, 0.26), (0.62, 0.52)):
+        (m if half > 1 else f).prism(box(p[0] - half, p[1] - half, p[0] + half, p[1] + half), y - 0.3, y + top, color=GRANITE, mat=STONE)
+    m.tube([up(p, y + 0.5), up(p, y + h)], [0.09, 0.045], sides=6, color=(206, 208, 208), mat=METAL)
+    f.lathe([(0.0, 0.0), (0.1, 0.06), (0.1, 0.16), (0.0, 0.22)], center=up(p, y + h), sides=6, color=(196, 160, 80), mat=METAL)
+    (nx, ny), look = nation(k)
+    w, d, c, s = 2.5, 1.55, np.cos(turn), np.sin(turn)
+    fold = max(1, -(-4 // nx))
+    at = lambda i, j: (p[0] + c * w * 0.9 * i, y + h - 0.35 - d * j - 0.42 * i**1.6, -(p[1] + s * w * 0.9 * i + 0.13 * np.sin(i * 9 + j * 1.2 + k) * i))
+    for i in range(nx * fold):
+        for j in range(ny):
+            i0, i1, j0, j1 = i / nx / fold, (i + 1) / nx / fold, j / ny, (j + 1) / ny
+            f.flat([at(i0, j1), at(i1, j1), at(i1, j0), at(i0, j0)], [(0, 1, 2, 3), (3, 2, 1, 0)], color=look((i0 + i1) / 2, (j0 + j1) / 2))
+
+
+def bollard(m, f, p, y):
+    """A granite post with a ring of light under a flat lid."""
+    m.box(center=up(p, y + 0.42), size=(0.42, 1.04, 0.42), color=GRANITE, mat=STONE)
+    f.lathe([(0.15, 0.94), (0.15, 1.16)], center=up(p, y), sides=8, color=(255, 214, 160), mat=LAMP, light=1.6, prog=WITH_LAMPS)
+    f.lathe([(0.21, 1.16), (0.21, 1.24), (0.0, 1.27)], center=up(p, y), sides=8, color=(60, 60, 58), mat=METAL, smooth=False)
+
+
+def bowl(m, f, p, y, seed):
+    """A cast bowl a metre and a half wide with evergreen in it."""
+    m.lathe([(0.32, 0.0), (0.62, 0.38), (0.8, 0.74), (0.7, 0.74), (0.66, 0.64)], center=up(p, y), sides=9, color=(150, 136, 124), mat=CONCRETE)
+    f.lathe([(0.55, 0.66), (0.52, 0.92), (0.3, 1.16), (0.0, 1.26)], center=up(p, y), sides=6, color=(58, 78, 44), mat=PLANTING)
+
+
+def build(m, f):
+    height = Ground()
+    beds = [
+        ([(-44.0, -17.4), (-44.0, -38.6), (-39.2, -38.6), (-22.6, -17.4)], 0.62),
+        ([(-37.4, -46.4), (-19.6, -46.4), (-19.6, -23.6)], 0.72),
+        ([(36.3, -36.7), (51.0, -36.7), (51.0, -22.2), (45.3, -22.2), (45.3, -25.5), (42.3, -25.5), (42.3, -28.5), (39.3, -28.5), (39.3, -31.5), (36.3, -31.5)], 0.8),
+        ([(17.7, -54.8), (32.6, -54.8), (32.6, -40.6), (27.0, -40.6), (27.0, -43.5), (24.0, -43.5), (24.0, -46.5), (21.0, -46.5), (21.0, -49.5), (17.7, -49.5)], 0.85),
+        ([(36.0, -54.8), (41.7, -54.8), (41.7, -52.0), (44.7, -52.0), (44.7, -49.0), (47.8, -49.0), (47.8, -46.0), (51.0, -46.0), (51.0, -40.6), (36.0, -40.6)], 0.88),
+    ]
+    # The kerbs stand a little outside their surveyed line, over the slope that the metre-wide ground raster makes of them.
+    beds = [(grow(ring, 0.4), top) for ring, top in beds]
+    green = shapely.union_all([Polygon(b[0]).buffer(-0.1, join_style="mitre") for b in beds])
+    for ring, top in beds:
+        lawn(m, ring, top, GRANITE if ring[0][0] < 0 else KERB)
+
+    # The bed of magnolias beside Main Street is left to the ground below.
+    pale = box(-93.2, -9.6, -82.0, 4.6)
+    middle = box(-32.6, -34.4, -26.0, -27.6)
+    special = shapely.union_all([pale, middle])
+    mall = shapely.union_all([box(-104.5, -16.9, -5.2, 10.4), box(-53.5, -62.0, -5.2, -16.9)]).difference(shapely.union_all([box(-108, -10.4, -93.2, 5.4), box(-18.2, -51.5, -9.4, -21.6), green, special]))
+    east = shapely.union_all([box(4.8, -60.0, 52.0, 10.6), box(10.5, 10.6, 29.5, 34.5)]).difference(green)
+    paving(m, mall, height, -13.9, -10.4, 2 * STEP)
+    paving(m, east, height, 8.4, -19.5)
+    h = lambda u, v: height(u, v) + LIFT
+    lid(m, pale, h, color=PALE, mat=CONCRETE)
+    lid(m, middle, h, color=(206, 190, 164), mat=STONE)
+
+    fountain(m, f)
+    order = [0, 4, 2, 3, 1]  # United States, Britain, France, Spain, Tennessee
+    for j, v in enumerate((1.2, -7.8)):
+        for i in range(11):
+            u = -78.4 + 5.55 * i
+            flagpole(m, f, (u, v), h(u, v), 9.2, order[(i + j * 2) % 5], -0.75 + 0.12 * np.sin(i * 2.1 + j))
+    for u, v in [(-46.2, -20 - 7.4 * k) for k in range(5)] + [(-24.6, -19.0), (-31.2, -26.2), (-33.4, -36.8), (-39.0, -44.6)] + [(-17.6, -20.0 - 7.4 * k) for k in range(5)] + [(-52.0 + 9.2 * k, -48.6) for k in range(5)] + [(33.9, -39.0 - 5.2 * k) for k in range(4)] + [(34.0 - 2.1 * k, -34.4 - 2.2 * k) for k in range(0, 8, 2)]:
+        bollard(m, f, (u, v), h(u, v))
+    for k, (u, v) in enumerate([(-55.0, -14.2), (-55.0, -4.0), (-24.0, -13.6), (-16.4, -13.6), (-16.4, 5.4), (-49.0, 8.2), (-68.0, 8.2), (-68.0, -14.6), (12.0, 6.6), (30.0, 6.6), (49.5, 6.6), (49.5, -14.0)]):
+        bowl(m, f, (u, v), h(u, v), k)
+    # Flush steel plates of the ground jets, in the crossings of the bands.
+    for i in range(5):
+        for j in range(8):
+            u, v = 8.4 + STEP * i, -19.5 + STEP * (1 - j)
+            f.lathe([(0.17, 0.006), (0.07, 0.014), (0.0, 0.0)], center=up((u, v), h(u, v)), sides=10, color=(120, 122, 122), mat=METAL, smooth=False)
+    return dict(
+        places={"civicplaza": (rect(-93.0, -16.0, 52.0, 9.0), 0.5), "memorial": (rect(-107.5, -10.3, -82.5, 5.4), 5.8)},
+        extra=[rect(-9.0, -12.0, 11.0, 7.0)],
+    )

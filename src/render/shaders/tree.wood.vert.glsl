@@ -29,6 +29,8 @@ void main() {
   float r = float(q.y >> 16u) / 40000.0 * fat;
   vec3 along = normalize(m * (octDecode(q.z & 255u, (q.z >> 8u) & 255u) * scale));
   vec3 w = blown(t, t.foot + m * (p * scale), flexAt(t, p));
+  // The trunk goes on into the soil: ground on a slope, or drawn coarser further off, must not leave it hanging.
+  if (p.y < 0.01) w.y -= 0.5;
   vec3 to = uCam - w;
   float d = length(to), px = max(d * uPixel, 1e-5);
   to /= d;

@@ -18,6 +18,19 @@ describe('shaders', () => {
     expect(wrong).toEqual([])
   })
 
+  it('uses no word that the shader language keeps for itself: the program would not link and its things would be missing', () => {
+    const reserved =
+      /\b(coherent|volatile|restrict|readonly|writeonly|resource|atomic_uint|noperspective|patch|sample|subroutine|common|partition|active|asm|class|union|enum|typedef|template|this|goto|inline|noinline|public|static|extern|external|interface|long|short|double|half|fixed|unsigned|superp|input|output|filter|sizeof|cast|namespace|using|[hdf]vec[234])\b/g
+    const wrong: string[] = []
+    for (const f of files) {
+      const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, (comment) => comment.replace(/[^\n]/g, ' '))
+      code.split('\n').forEach((line, i) => {
+        if (!line.startsWith('#include')) for (const m of line.matchAll(reserved)) wrong.push(`${f}:${i + 1} ${m[0]}`)
+      })
+    }
+    expect(wrong).toEqual([])
+  })
+
   it('only includes chunks that exist', () => {
     const chunks = new Set(readdirSync('src/render/chunks').map((f) => f.replace(/\.glsl$/, '')))
     const missing: string[] = []

@@ -2,8 +2,9 @@
 
     python pipeline/lightmap.py --near     downtown and other tiles at 2.5 m, lamps with shadows
     python pipeline/lightmap.py --city     sky view and warm light at 10 m for the whole city
-    python pipeline/lightmap.py --far      everything at 40 m, plus the check against lighting practice and satellites
+    python pipeline/lightmap.py --far      everything at 40 m
     python pipeline/lightmap.py --index    light.json
+    python pipeline/lightmap.py --check    street classes against lighting practice, the whole against VIIRS radiance
 
 Needs MAD_RAW/lights.npz from lights.py. Every file is a grey WebP with planes stacked from top to bottom, north at the
 top of each plane. Light is stored like sRGB brightness (0..255 -> 0..FULL lux); sky views are stored as they are.
@@ -18,6 +19,7 @@ crowns as solid; the app mixes the two by season (bare branches let more than ha
 import argparse
 import json
 import math
+import os
 import time
 from pathlib import Path
 
@@ -29,11 +31,12 @@ from rasterio.windows import from_bounds
 from scipy import ndimage
 
 from common import GAUGE_ZERO, OUT, RAW, linear_to_srgb, tile_bounds
-from lights import AREA, CORE, KINDS
+from lights import AMBER, KINDS
 
 FULL = (100.0, 250.0, 100.0)  # lux at 255: street lamps, white lamps, warm light
 QCUT = 9.0
 FAR_HALF = 20480.0
+DARK = 94.0  # crowns are darker than this in the picture of June 2025, lawns brighter: right for 9 cells in 10, finds 6 in 10
 
 
 def stamp(text, t0=[time.time()]):
@@ -162,6 +165,34 @@ def _sky(G, B, T, res, margin, step, rows, cols, dirs, far):
 # The surface that throws the shadows
 
 
+def solids():
+    """Heights of all buildings above the ground in half metres, one number per square metre: drawn once, read in pieces."""
+    f = RAW / "lidar/solid_1m.tif"
+    if not f.exists():
+        import shapely
+        from rasterio.features import rasterize
+        from rasterio.transform import from_origin
+
+        from lights import buildings
+
+        half, block = 26624, 2048
+        part = f.with_suffix(f".{os.getpid()}.tif")
+        with rasterio.open(part, "w", driver="GTiff", width=2 * half, height=2 * half, count=1, dtype="uint8", transform=from_origin(-half, half, 1, 1), tiled=True, blockxsize=512, blockysize=512, compress="deflate", sparse_ok=True) as out:
+            for y in range(-half, half, block):
+                b = buildings(f"j.n between {y - 300} and {y + block + 300}")
+                if not len(b["g"]):
+                    continue
+                tree = shapely.STRtree(b["g"])
+                for x in range(-half, half, block):
+                    i = np.sort(tree.query(shapely.box(x, y, x + block, y + block)))
+                    if len(i):
+                        a = rasterize([(b["g"][k], int(np.clip(round(b["h"][k] * 2), 1, 255))) for k in i], out_shape=(block, block), transform=from_origin(x, y + block, 1, 1), fill=0, dtype="uint8")
+                        out.write(a, 1, window=((half - y - block, half - y), (x + half, x + half + block)))
+                stamp(f"buildings drawn up to {y + block} m north")
+        part.rename(f)
+    return rasterio.open(f)
+
+
 class Surface:
     """Ground, solid things and crowns as heights above gauge zero, from the finest lidar raster at hand."""
 
@@ -175,6 +206,43 @@ class Surface:
                 d["deck"] = rasterio.open(f) if f.exists() else None
                 self.sets.append((res, d))
         self.ground = rasterio.open(RAW / "ground/r1_4m.tif")
+        self.picture = rasterio.open(RAW / "imagery/r1_2025_120.tif")
+        # Highest last return per metre in the county survey of 2017: 12.5 km by 20.5 km around the airport and Midtown.
+        f = RAW / "trees/top_1m.npy"
+        self.survey = np.load(f, mmap_mode="r") if f.exists() else None
+        self.solids = None
+
+    def elsewhere(self, x0, y0, x1, y1, res, ground):
+        """Heights above the ground beyond the fine lidar: (solid, crown, measured). Buildings by their outlines. Crowns from the
+        survey of 2017 and, where that ends, from the dark green parts of the picture, taken to be 14 m high."""
+        rows, cols = ground.shape
+        self.solids = self.solids or solids()
+        solid = self.solids.read(1, window=from_bounds(x0, y0, x1, y1, transform=self.solids.transform), out_shape=(rows, cols), boundless=True, fill_value=0, resampling=rasterio.enums.Resampling.nearest).astype(np.float32) / 2
+        pic = self.picture.read([1, 2, 3, 4], window=from_bounds(x0, y0, x1, y1, transform=self.picture.transform), out_shape=(4, rows, cols), boundless=True, fill_value=0, resampling=rasterio.enums.Resampling.average).astype(np.float32)
+        bright, green = pic[:3].mean(0), (pic[3] - pic[0]) / np.maximum(pic[3] + pic[0], 1)
+        leaf = ((bright < DARK) & (green > 0.1)).astype(np.float32)
+        crown = np.where(ndimage.uniform_filter(leaf, max(int(6 / res) | 1, 3)) > 0.5, 14.0, 0.0).astype(np.float32)
+        measured = np.zeros((rows, cols), bool)
+        if self.survey is not None:
+            H, W = self.survey.shape
+            west, north = -3500, 8000
+            r0, r1, c0, c1 = int(north - y1), int(north - y0), int(x0 - west), int(x1 - west)
+            rr, cc = slice(max(r0, 0), min(r1, H)), slice(max(c0, 0), min(c1, W))
+            if rr.stop > rr.start and cc.stop > cc.start:
+                a = np.full((r1 - r0, c1 - c0), -1000, np.float32)
+                a[rr.start - r0 : rr.stop - r0, cc.start - c0 : cc.stop - c0] = np.nan_to_num(self.survey[rr, cc], nan=-1000)
+                # One cell in three is empty: it takes the highest of its neighbours.
+                a = np.where(a < -900, ndimage.maximum_filter(a, 3), a)
+                k = int(round(res))
+                a = a.reshape(rows, k, cols, k).max((1, 3))
+                seen = a > -900
+                h = np.where(seen, a - ground, 0)
+                tall = (h > 2.5) & (h < 120)
+                crown = np.where(seen, np.where(tall & (solid == 0) & (h < 46), h, 0), crown)
+                solid = np.where((solid > 0) & tall, h, solid)
+                measured = seen
+        crown[solid > 0] = 0
+        return solid, crown, measured
 
     def window(self, x0, y0, x1, y1, res):
         """(ground, solid, crown), rows from the north; heights are -1000 where there is nothing."""
@@ -187,7 +255,7 @@ class Surface:
             b = d["dsm"].bounds
             if x1 <= b.left or x0 >= b.right or y1 <= b.bottom or y0 >= b.top or known.all():
                 continue
-            k = max(int(round(res / step)), 1)
+            k = min(max(int(round(res / step)), 1), 2)  # every second or fourth cell will do for coarse maps
             shape = (rows * k, cols * k) if res >= step else (rows, cols)
             read = lambda r, how: r.read(1, window=from_bounds(x0, y0, x1, y1, transform=r.transform), out_shape=shape, boundless=True, fill_value=r.nodata if r.nodata is not None else 0, resampling=how)
             near = rasterio.enums.Resampling.nearest
@@ -216,6 +284,19 @@ class Surface:
             solid = np.where(deck, -1000, solid)
             B[use], T[use] = solid[use], crown[use]
             known |= use
+        if known.mean() < 0.98:
+            # In pieces that overlap a little, which needs a third of the memory.
+            solid, crown, seen = np.zeros((rows, cols), np.float32), np.zeros((rows, cols), np.float32), np.zeros((rows, cols), bool)
+            ground, side, lap = np.where(np.isfinite(G), G, 60), 704, 4
+            for r in range(0, rows, side):
+                for c in range(0, cols, side):
+                    a, b, d, e = max(r - lap, 0), min(r + side + lap, rows), max(c - lap, 0), min(c + side + lap, cols)
+                    part = self.elsewhere(x0 + d * res, y1 - b * res, x0 + e * res, y1 - a * res, res, ground[a:b, d:e])
+                    for whole, piece in zip((solid, crown, seen), part):
+                        whole[r : r + side, c : c + side] = piece[r - a :, c - d :][: min(side, rows - r), : min(side, cols - c)]
+            rest = ~known & np.isfinite(G)
+            B, T = np.where(rest & (solid > 0), G + solid, B), np.where(rest & (crown > 0), G + crown, T)
+            known |= seen & rest
         G = np.where(np.isfinite(G), G, 60) - GAUGE_ZERO
         B, T = np.where(B > -900, B - GAUGE_ZERO, -1000), np.where(T > -900, T - GAUGE_ZERO, -1000)
         # Bare crowns are full of holes in the winter flight.
@@ -308,6 +389,33 @@ def shopfronts(b=None):
     return a
 
 
+# Lit signs of Beale Street and its neighbours that hang low enough to light the pavement: east, north, height of the
+# middle above the pavement, candela sent down. Places and sizes from photographs of 2023 and lidar; closed houses are left
+# out. A neon panel of one square metre gives about 300 candela, a third of that downwards.
+SIGNS = [
+    (610.9, -554.2, 5.3, 460), (608.0, -532.5, 5.3, 460), (604.0, -548.5, 4.8, 200), (614.9, -555.6, 4.8, 320), (621.1, -558.4, 4.9, 900), (631.3, -561.1, 5.2, 480), (659.8, -570.4, 4.7, 270), (672.6, -573.2, 5.0, 400),
+    (685.1, -576.7, 5.6, 170), (691.2, -578.8, 4.6, 230), (707.6, -585.0, 4.6, 340), (725.7, -590.9, 6.2, 800), (737.0, -578.0, 5.8, 350), (603.3, -569.7, 7.0, 1300), (593.0, -575.5, 7.0, 1300), (618.1, -575.7, 6.1, 400),
+    (625.2, -576.7, 5.8, 560), (650.6, -584.3, 5.2, 680), (663.9, -589.1, 4.8, 260), (679.5, -594.1, 5.5, 670), (722.5, -607.3, 5.6, 650), (771.9, -615.7, 6.0, 900), (785.7, -618.2, 6.9, 600), (807.8, -621.7, 5.6, 1000),
+    (800.6, -604.1, 3.4, 240), (764.7, -598.7, 3.3, 200), (872.0, -628.5, 4.8, 250), (886.1, -630.8, 5.2, 1500), (906.7, -633.0, 4.8, 230), (925.6, -618.2, 5.2, 300), (841.0, -626.5, 5.6, 700),
+    (491.8, -526.8, 10.0, 1800), (938.7, -629.6, 10.0, 1800), (462.0, -526.7, 13.0, 1900), (456.5, -538.5, 4.2, 2600), (456.5, -533.5, 4.2, 2600), (735.0, -667.5, 5.5, 1200), (178.7, -1199.8, 4.7, 900),
+    (204.3, -1128.3, 7.0, 500), (103.7, -1363.5, 3.6, 450), (265.5, -571.5, 3.8, 130), (214.0, -1117.0, 4.5, 350),
+]
+
+
+def signs(out, blocked, x0, y1, step):
+    """Adds the light of the signs: bare sources above flat ground."""
+    rows, cols = out.shape
+    px, py = x0 + (np.arange(cols) + 0.5) * step, y1 - (np.arange(rows) + 0.5) * step
+    for e, n, h, cd in SIGNS:
+        if not (x0 - 40 < e < x0 + cols * step + 40 and y1 - rows * step - 40 < n < y1 + 40):
+            continue
+        c, r = np.flatnonzero(abs(px - e) < 40), np.flatnonzero(abs(py - n) < 40)
+        if len(c) and len(r):
+            d2 = (px[c][None] - e) ** 2 + (py[r][:, None] - n) ** 2 + step * step / 12
+            at = np.ix_(r, c)
+            out[at] += np.where(blocked[at], 0, cd * h / (h * h + d2) ** 1.5 * np.clip(2 - np.sqrt(d2) / 20, 0, 1))
+
+
 @njit(cache=True)
 def _warm(out, blocked, x0, y1, step, a):
     rows, cols = out.shape
@@ -339,12 +447,14 @@ def lamp_rows(x0, y0, x1, y1, step, new=1):
     t = np.load(RAW / "lights.npz")
     h = np.array([k["h"] for k in KINDS])[t["kind"]]
     arm = np.array([k["arm"] for k in KINDS])[t["kind"]]
-    event = np.array([k["own"] == "event" for k in KINDS])[t["kind"]]
+    event = np.array([k["own"] in ("event", "stadium") for k in KINDS])[t["kind"]]
     e, n = t["e"] + np.cos(t["az"]) * arm, t["n"] + np.sin(t["az"]) * arm
     r = h * 7
     m = (e > x0 - r) & (e < x1 + r) & (n > y0 - r) & (n < y1 + r) & ~event
-    klm = np.array([k["klm"][new] for k in KINDS])[t["kind"]] * t["scale"]
-    ch = np.array([k["map"] for k in KINDS])[t["kind"]]
+    # Lamps that are still sodium add to the warm channel and give what they always gave.
+    amber = (t["flags"] & 4) > 0
+    klm = np.where(amber, np.array([k["klm"][0] for k in KINDS])[t["kind"]], np.array([k["klm"][new] for k in KINDS])[t["kind"]]) * t["scale"]
+    ch = np.where(amber, 2, np.array([k["map"] for k in KINDS])[t["kind"]])
     rows = np.stack([e, n, t["base"] + h, h, t["az"], klm * 1000, t["kind"], ch], 1)[m].astype(np.float64)
     return rows, np.array([pool(k, step / k["h"]) for k in KINDS])
 
@@ -370,12 +480,14 @@ def near_tile(sf, shops, x, y):
     c = ((np.arange(px) + 0.5) * step + m) / res
     ij = np.minimum(c.astype(int), G.shape[0] - 1)
     roof = B[np.ix_(ij, ij)] > G[np.ix_(ij, ij)] + 2
-    out = np.zeros((2, px, px), np.float64)
+    out = np.zeros((3, px, px), np.float64)
     rows, pools = lamp_rows(x0, y0, x1, y1, step)
     _splat(out, roof, G.astype(np.float64), B.astype(np.float64), T.astype(np.float64), res, x0, y1, step, rows, pools, True)
     warm = np.zeros((px, px), np.float64)
     near = (shops[:, 0] > x0 - 30) & (shops[:, 0] < x1 + 30) & (shops[:, 1] > y0 - 30) & (shops[:, 1] < y1 + 30)
     _warm(warm, roof, x0, y1, step, shops[near].astype(np.float64))
+    signs(warm, roof, x0, y1, step)
+    warm += out[2]
     # Walls send part of the light back into the street.
     for p in (out[0], out[1], warm):
         around = ndimage.gaussian_filter(p, 7) / np.maximum(ndimage.gaussian_filter((~roof).astype(np.float64), 7), 0.15)
@@ -401,9 +513,9 @@ def city_tile(sf, shops, x, y):
 
 
 def lamps_flat(x0, y0, x1, y1, step):
-    """Street and white light without shadows, for coarse maps."""
+    """Light of all lamps without shadows, for coarse maps: street, white, warm."""
     rows, cols = round((y1 - y0) / step), round((x1 - x0) / step)
-    out = np.zeros((2, rows, cols), np.float64)
+    out = np.zeros((3, rows, cols), np.float64)
     e = np.zeros((2, 2), np.float64)
     lamps, pools = lamp_rows(x0, y0, x1, y1, step)
     _splat(out, np.zeros((rows, cols), bool), e, e, e, 1.0, x0, y1, step, lamps, pools, False)
@@ -452,7 +564,7 @@ def main():
     if o.index:
         index(out)
     if o.check:
-        practice()
+        practice(out)
         satellite()
 
 
@@ -469,7 +581,7 @@ def far_map(out, shops, quality):
             _warm(warm, np.zeros((512, 512), bool), x0, y1, 10.0, shops[near].astype(np.float64))
             at = np.s_[(7 - y) * 128 : (8 - y) * 128, x * 128 : (x + 1) * 128]
             mean = lambda p: p.reshape(128, 4, 128, 4).mean((1, 3))
-            planes[0][at], planes[1][at], planes[2][at] = mean(light[0]), mean(light[1]), mean(warm)
+            planes[0][at], planes[1][at], planes[2][at] = mean(light[0]), mean(light[1]), mean(warm + light[2])
             f = out / f"city/{x + 4}_{y + 4}.webp"
             if f.exists():
                 a = np.asarray(Image.open(f).convert("L"), np.float64) / 255
@@ -479,19 +591,46 @@ def far_map(out, shops, quality):
     stamp(f"far: {b} bytes, means " + " ".join(f"{p.mean():.3f}" for p in planes))
 
 
-def practice():
-    """Average light on the carriageway by class of street, against what engineers aim for."""
+def practice(out):
+    """Average light on carriageways by class of street, downtown and on car parks, against what engineers aim for."""
     import shapely
+    from rasterio.features import rasterize
+    from rasterio.transform import from_origin
 
-    from lights import Streets, frame
+    from lights import DOWNTOWN, Streets, frame
     from roads.source import load
 
-    streets = Streets(load())
-    aim = {"residential": (3, 6), "tertiary": (4, 9), "secondary": (9, 17), "primary": (9, 17), "motorway": (6, 14)}
+    osm = load()
+    streets = Streets(osm)
+    lots = shapely.STRtree(np.array([a["g"] for a in osm["areas"] if a["tags"].get("amenity") == "parking" and a["tags"].get("parking", "surface") == "surface" and a["g"].area > 2500], dtype=object))
+    aim = {"residential": (3, 6), "tertiary": (4, 9), "secondary": (9, 17), "primary": (9, 17), "motorway": (6, 14), "downtown": (15, 30), "car parks": (10, 20)}
     got = {k: [] for k in aim}
+    # Downtown as baked, shadows and reflections included, on all its streets.
+    a, b, c, d = DOWNTOWN
+    for x, y in [(32, 30), (32, 31), (32, 32)]:
+        f = out / f"near/{x}_{y}.webp"
+        if not f.exists():
+            continue
+        x0, y0, x1, y1 = tile_bounds(6, x, y)
+        g = np.asarray(Image.open(f).convert("L"), np.float64)[:1536].reshape(3, 512, 512) / 255
+        light = (np.where(g <= 0.04045, g / 12.92, ((g + 0.055) / 1.055) ** 2.4) * np.array(FULL)[:, None, None]).sum(0)
+        for i in streets.tree.query(shapely.box(max(x0, a), max(y0, b), min(x1, c), min(y1, d))):
+            r = streets.runs[i]
+            if r["cl"].startswith("motorway") or r["g"].length < 40:
+                continue
+            _, p, nrm = frame(r["g"], 4.0)
+            for off in np.linspace(-0.42, 0.42, 5):
+                q = p + nrm * off * r["w"]
+                m = (q[:, 0] > max(x0, a)) & (q[:, 0] < min(x1, c)) & (q[:, 1] > max(y0, b)) & (q[:, 1] < min(y1, d))
+                if m.any():
+                    got["downtown"].append(light[((y1 - q[m, 1]) / 2.5).astype(int), ((q[m, 0] - x0) / 2.5).astype(int)])
     for x, y in [(36, 31), (38, 29), (42, 32), (35, 27), (44, 36), (40, 25), (32, 31), (33, 30), (37, 35), (34, 23)]:
         x0, y0, x1, y1 = tile_bounds(6, x, y)
-        light = lamps_flat(x0, y0, x1, y1, 2.5)[0]
+        light = lamps_flat(x0, y0, x1, y1, 2.5)
+        g = lots.geometries[lots.query(shapely.box(x0, y0, x1, y1))]
+        if len(g):
+            got["car parks"].append(light.sum(0)[rasterize([(v, 1) for v in g], out_shape=light.shape[1:], transform=from_origin(x0, y1, 2.5, 2.5)) > 0])
+        light = light[[0, 2]].sum(0)
         for i in streets.tree.query(shapely.box(x0, y0, x1, y1)):
             r = streets.runs[i]
             if r["cl"] not in got or r["g"].length < 60:
@@ -503,21 +642,31 @@ def practice():
                 if m.any():
                     got[r["cl"]].append(light[((y1 - q[m, 1]) / 2.5).astype(int), ((q[m, 0] - x0) / 2.5).astype(int)])
     for k, v in got.items():
+        if not v:
+            continue
         v = np.concatenate(v)
         stamp(f"{k:12s} mean {v.mean():5.1f} lx, half of it {np.percentile(v, 25):4.1f} to {np.percentile(v, 75):4.1f}, aim {aim[k][0]} to {aim[k][1]}")
 
 
 def satellite():
-    """Light sent up by the ground, against the day/night band of VIIRS on NOAA-20 (NASA GIBS picture, W/cm2/sr by its legend)."""
-    planes = np.load(RAW / "light_far.npy")
-    lux = planes[0] + planes[1] + planes[2]
-    up = lux * 0.12 / math.pi  # cd/m2 from ground of the usual brightness
-    # A lamp of 3000 K shows the band about 1 nW/cm2/sr for 3.4e-3 cd/m2.
-    nw = up / 3.4e-3
-    for name, (e, n, r) in dict(downtown=(700, 0, 900), midtown=(5000, -500, 1500), airport=(7500, -9500, 1500), germantown=(20000, -7000, 2000), frayser=(3000, 9000, 1500), arkansas=(-12000, 8000, 3000), wolf_bottoms=(9000, 6500, 800)).items():
-        c0, c1, r0, r1 = [int(v) for v in ((e - r + FAR_HALF) / 40, (e + r + FAR_HALF) / 40, (FAR_HALF - n - r) / 40, (FAR_HALF - n + r) / 40)]
-        c0, r0 = max(c0, 0), max(r0, 0)
-        stamp(f"{name:12s} {lux[r0:r1, c0:c1].mean():6.2f} lx on the ground, {nw[r0:r1, c0:c1].mean():7.1f} nW/cm2/sr")
+    """Light sent up by the ground against what VIIRS on NOAA-20 sees: the daily radiance without clouds and moonlight."""
+    from lights import SEEN_PER_LUX, radiance
+
+    seen, e, n = radiance("night/gapfilled", -90.30, 34.95, -89.65, 35.35)
+    lux = np.load(RAW / "light_far.npy")[:3].sum(0)
+    # The sensor blurs to 750 m.
+    nw = ndimage.gaussian_filter(lux * SEEN_PER_LUX, 750 / 2.355 / 40)
+    c, r = ((e + FAR_HALF) / 40).astype(int), ((FAR_HALF - n) / 40).astype(int)
+    on = (c >= 0) & (r >= 0) & (c < nw.shape[1]) & (r < nw.shape[0])
+    mine = np.where(on, nw[np.clip(r, 0, nw.shape[0] - 1), np.clip(c, 0, nw.shape[1] - 1)], np.nan)
+    fair = on & np.isfinite(seen) & (seen > 3) & (seen < 33)
+    ratio = mine[fair] / seen[fair]
+    stamp(f"satellite: {int(fair.sum())} pixels between 3 and 33 nW/cm2/sr: the model has {mine[fair].sum() / seen[fair].sum():.2f} of the light, median {np.median(ratio):.2f}, half of them {np.percentile(ratio, 25):.2f} to {np.percentile(ratio, 75):.2f}, correlation of logarithms {np.corrcoef(np.log(mine[fair] + 0.3), np.log(seen[fair]))[0, 1]:.2f}")
+    for name, (x, y, d) in dict(downtown=(700, 0, 900), midtown=(5000, -500, 1500), airport=(7500, -9500, 1500), whitehaven=(2500, -13000, 1500), germantown=(20000, -7000, 2000), east=(14000, -3000, 2000), bartlett=(20000, 9000, 1500), frayser=(3000, 9000, 1500), west_memphis=(-10500, 1500, 1500), arkansas=(-12000, 8000, 3000), wolf_bottoms=(9000, 6500, 800)).items():
+        m = (abs(e - x) < d) & (abs(n - y) < d) & on
+        full = (seen[m] > 37).mean()
+        stamp(f"  {name:12s} model {mine[m].mean():6.1f}, seen {seen[m].mean():5.1f} nW/cm2/sr" + (f" ({full:.0%} of it beyond the scale)" if full > 0.1 else ""))
+    np.savez_compressed(RAW / "night/compare.npz", mine=mine, seen=seen, e=e, n=n)
 
 
 def index(out):
@@ -525,11 +674,12 @@ def index(out):
     glow = json.loads((OUT / "light/light.json").read_text())["glow"]
     names = lambda d: sorted([int(v) for v in f.stem.split("_")] for f in (out / d).glob("*.webp"))
     kinds = [{k: v for k, v in kind.items()} for kind in KINDS]
-    (out / "light.json").write_text(json.dumps(dict(glow=glow, full=FULL, cut=QCUT, kinds=kinds, near=names("near"), city=names("city")), separators=(",", ":")))
+    (out / "light.json").write_text(json.dumps(dict(glow=glow, full=FULL, cut=QCUT, amber=AMBER, kinds=kinds, near=names("near"), city=names("city")), separators=(",", ":")))
 
 
-# Level 6 tiles worth 2.5 m: downtown, Mud Island and Harbor Town, the Medical District.
-NEAR = [(x, y) for y in range(28, 35) for x in range(30, 35)]
+# Level 6 tiles worth 2.5 m: downtown, Mud Island and Harbor Town, the Medical District; then places where people walk about:
+# Crosstown, Overton Park, Overton Square, Cooper-Young and Graceland.
+NEAR = [(x, y) for y in range(28, 35) for x in range(30, 35)] + [(35, 31), (35, 32), (36, 32), (36, 31), (36, 30), (36, 29), (34, 23)]
 
 
 if __name__ == "__main__":

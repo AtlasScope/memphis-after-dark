@@ -2,7 +2,7 @@
 import { Biquad, Saturator, TAU, edges, midiHz, type Clip } from './core'
 import { playString, type StringMake } from './string'
 
-export const BASS_STRINGS = [28, 33, 38, 43] as const
+const BASS_STRINGS = [28, 33, 38, 43] as const
 
 export interface BassNote {
   midi: number

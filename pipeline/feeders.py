@@ -59,7 +59,6 @@ def main():
     ids, inv = np.unique(feeder, return_inverse=True)
     inv = inv.reshape(-1)
     order = rng.uniform(0.12, 0.92, len(ids))
-    middle = np.stack([np.bincount(inv, w) / np.bincount(inv) for w in (e.reshape(-1), n.reshape(-1))], 1)
     for px, py, r in FIRST:
         hit = np.unique(inv[(np.hypot(e - px, n - py) < r * 0.5).reshape(-1)])
         order[hit] = np.maximum(order[hit], rng.uniform(0.86, 0.94, len(hit)))

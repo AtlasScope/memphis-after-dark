@@ -23,6 +23,35 @@ export class Spring {
   }
 }
 
+/** A spring pulled along by another one: when the target leaps, not even the force on it does. */
+export class Tow {
+  private rope: Spring
+  private load: Spring
+
+  constructor(value = 0, speed = 0) {
+    this.rope = new Spring(value, speed)
+    this.load = new Spring(value, speed)
+  }
+
+  get value(): number {
+    return this.load.value
+  }
+
+  get speed(): number {
+    return this.load.speed
+  }
+
+  step(target: number, rate: number, dt: number): number {
+    return this.load.step(this.rope.step(target, rate, dt), rate, dt)
+  }
+
+  /** Moves both ends at once, as a hand does that takes hold of the load. */
+  shift(by: number): void {
+    this.rope.value += by
+    this.load.value += by
+  }
+}
+
 /** A speed steered to a wanted speed, which may be zero: how a thing of some weight gathers way and coasts. */
 export class Drive {
   speed = 0

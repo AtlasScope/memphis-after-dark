@@ -2,9 +2,13 @@
 import { decodeTerrain } from './terrain.decode'
 import { decodeMeshes } from './meshes.decode'
 import { decodeBuildings, meshBuildings } from './buildings.decode'
-import { decodeStreets, meshStreets } from './roads.decode'
+import { decodeStreets, meshStreets, type MeshOptions } from './roads.decode'
 import { bridgeBuffers, decodeBridges } from './bridges.decode'
 import { decodeForms, decodeTrees, type FormInfo } from './trees.decode'
+import { decodeFleet } from './fleet.decode'
+import { craftBuffers, decodeCraft } from './craft.decode'
+import { airfieldBuffers, decodeAirfield } from './airfield.decode'
+import { gridBuffers, openGrid } from '../world/gridStreets'
 
 export interface WorkerRequest {
   id: number
@@ -27,17 +31,30 @@ const handlers: Record<string, Handler> = {
       transfer: result.flatMap((m) => [m.position.buffer, m.normal.buffer, m.color.buffer, m.glow.buffer, m.uv.buffer, m.index.buffer, m.glazing.buffer]) as Transferable[],
     }
   },
+  fleet: (data) => {
+    const f = decodeFleet(data)
+    return { result: f, transfer: [f.position.buffer, f.normal.buffer, f.color.buffer, f.glow.buffer, f.uv.buffer, f.index.buffer, f.spans.buffer] as Transferable[] }
+  },
+  craft: (data) => {
+    const result = decodeCraft(data)
+    return { result, transfer: craftBuffers(result) }
+  },
+  airfield: (data) => {
+    const result = decodeAirfield(data)
+    return { result, transfer: airfieldBuffers(result) }
+  },
+  grid: (data, options) => {
+    const result = openGrid(data, (options as { lamps: ArrayBuffer | null }).lamps)
+    return { result, transfer: gridBuffers(result) }
+  },
   buildings: (data, options) => {
     const { unit, parapets } = options as { unit: number; parapets: boolean }
     const result = meshBuildings(decodeBuildings(data), unit, Infinity, parapets)
     return { result, transfer: [result.position.buffer, result.wall.buffer, result.info.buffer, result.index.buffer, result.data.buffer] as Transferable[] }
   },
   roads: (data, options) => {
-    const { near, part } = options as { near: boolean; part?: [number, number, number, number] }
-    const t = decodeStreets(data)
-    const m = meshStreets(t, { near, part: part && [part[0] - t.east, part[1] - t.north, part[2] - t.east, part[3] - t.north] })
-    const result = { ...m, east: t.east, north: t.north, base: t.base, step: t.step }
-    return { result, transfer: [m.position.buffer, m.dir.buffer, m.uv.buffer, m.tone.buffer, m.index.buffer] as Transferable[] }
+    const result = meshStreets(decodeStreets(data), options as MeshOptions)
+    return { result, transfer: [result.position.buffer, result.dir.buffer, result.uv.buffer, result.tone.buffer, result.index.buffer, result.cells.buffer] as Transferable[] }
   },
   trees: (data, options) => {
     const { min, size } = options as { min: number; size: number }

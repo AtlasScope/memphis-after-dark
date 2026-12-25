@@ -56,9 +56,10 @@ function amplifier(x: Float32Array, rate: number, seed: number, tone: GuitarTone
   // One twelve-inch loudspeaker in an open cabinet.
   Biquad.high(rate, 84, 1.05).run(x)
   Biquad.peak(rate, 150, 1, 1.8).run(x)
-  Biquad.peak(rate, 2500, 1, 4.5).run(x)
-  Biquad.low(rate, 4600, 0.85).run(x)
-  Biquad.low(rate, 5600, 0.62).run(x)
+  Biquad.shelfHigh(rate, 1300, 3).run(x)
+  Biquad.peak(rate, 2600, 1, 4.5).run(x)
+  Biquad.low(rate, 5200, 0.85).run(x)
+  Biquad.low(rate, 6800, 0.62).run(x)
   if (tone.tremolo > 0) {
     const w = (TAU * tone.tremoloRate) / rate
     const phase = (seed % 97) / 97

@@ -97,9 +97,10 @@ def pavement(edges, at_node, discs=(), rank=2, islands=()):
     if len(islands):
         u = shapely.difference(u, shapely.union_all(np.array(list(islands), dtype=object)))
     out = []
+    street = shapely.STRtree(np.array(list(use.values()), dtype=object)) if use else None
     for p in polygons(u):
-        if p.area < 4:
-            continue
+        if p.area < 4 or street is None or not len(street.query(p, predicate="intersects")):
+            continue  # turning circles and bays that no street of ours reaches
         holes = [h for h in p.interiors if (q := shapely.Polygon(h)).area > 5 and not shapely.buffer(q, -0.45).is_empty]
         out.append(shapely.Polygon(p.exterior, holes))
     return np.array(out, dtype=object), use

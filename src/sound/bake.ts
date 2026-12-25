@@ -8,8 +8,8 @@ interface Entry {
   used: number
 }
 
-/** Memory kept for sounds that are not playing, bytes. */
-const LARDER = 48e6
+/** Finer than this no sound is made: the rest is above hearing and only costs time and memory. */
+const FINEST = 48000
 
 export class Bakery {
   private readonly shelf = new Map<string, Entry>()
@@ -19,10 +19,12 @@ export class Bakery {
   private next = 1
   private clock = 0
   private bytes = 0
-  /** Milliseconds the worker has been asked to spend, for the record. */
-  baked = 0
 
-  constructor(private readonly ctx: BaseAudioContext) {
+  constructor(
+    private readonly ctx: BaseAudioContext,
+    /** Memory kept for finished sounds, bytes. */
+    private readonly larder = 48e6,
+  ) {
     try {
       this.worker = new Worker(new URL('./bake.worker.ts', import.meta.url), { type: 'module' })
       this.worker.onmessage = (e: MessageEvent<BakeReply>) => this.receive(e.data)
@@ -71,13 +73,15 @@ export class Bakery {
   private order<K extends Dish>(key: string, name: K, order: Orders[K], priority: number): void {
     this.shelf.set(key, { buffer: null, bytes: 0, used: ++this.clock })
     const id = this.next++
+    // The browser insists that the echo of a room comes at the pace of its own clock.
+    const rate = name === 'room' ? this.ctx.sampleRate : Math.min(FINEST, this.ctx.sampleRate)
     const run = (): void => {
-      const clip = cook(name, order, this.ctx.sampleRate)
+      const clip = cook(name, order, rate)
       this.receive({ id, rate: clip.rate, channels: clip.channels })
     }
     this.orders.set(id, { key, run })
     if (this.worker) {
-      const request: BakeRequest = { id, name, order, rate: this.ctx.sampleRate, priority }
+      const request: BakeRequest = { id, name, order, rate, priority }
       this.worker.postMessage(request)
     } else setTimeout(run, 0)
   }
@@ -113,10 +117,10 @@ export class Bakery {
 
   /** Lets go of what has not been asked for the longest. Sources that are still playing keep their buffers alive. */
   private clear(): void {
-    if (this.bytes < LARDER) return
+    if (this.bytes < this.larder) return
     const old = [...this.shelf].filter(([, e]) => e.buffer).sort((a, b) => a[1].used - b[1].used)
     for (const [key, e] of old) {
-      if (this.bytes < LARDER * 0.75) break
+      if (this.bytes < this.larder * 0.75) break
       this.bytes -= e.bytes
       this.shelf.delete(key)
     }

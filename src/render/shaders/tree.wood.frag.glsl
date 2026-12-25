@@ -35,7 +35,7 @@ void main() {
     n = normalize(n + side * (a - b) * 1.6 * detail * c);
   }
   // Moss and algae keep to the shaded north side near the ground.
-  float moss = saturate(-n.z * 1.2 - 0.1) * smoothstep(3.5, 0.2, vStem.w) * smoothstep(0.35, 0.75, vnoise(vec2(vStem.y * 4.0, s * 3.0) + vTurn)) * smoothstep(0.08, 0.2, r);
+  float moss = saturate(-n.z * 1.2 - 0.1) * (1.0 - smoothstep(0.2, 3.5, vStem.w)) * smoothstep(0.35, 0.75, vnoise(vec2(vStem.y * 4.0, s * 3.0) + vTurn)) * smoothstep(0.08, 0.2, r);
   bark = mix(bark, vec3(0.050, 0.066, 0.022), moss * 0.55);
   Surface f;
   f.albedo = mix(bark, vec3(0.78, 0.80, 0.84), uSnow * smoothstep(0.35, 0.8, n.y));

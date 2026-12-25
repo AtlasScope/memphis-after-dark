@@ -24,6 +24,10 @@ export interface Place {
   view: ViewSpec
   /** East and north of a good spot to stand, when it can be seen on foot. */
   stand?: readonly [east: number, north: number]
+  /** Nothing to see there without a model: offered only when a landmark stands where the view points. */
+  modelled?: true
+  /** There is a file on this place: what is known, who says so, and how it grew. */
+  dossier?: true
   source: Source
 }
 
@@ -33,7 +37,7 @@ export const PLACES: readonly Place[] = [
     name: 'The M bridge',
     kind: 'river',
     line: 'Opened in 1973. Its two 900-foot arches carry nearly 10,000 lights that can be set one by one.',
-    view: { from: [-560, 380, 22], to: [-150, 897, 46], fov: 56 },
+    view: { from: [-330, 420, 10], to: [-150, 897, 60], fov: 44 },
     stand: [60, 560],
     source: { name: 'Signify, Mighty Lights', url: 'https://www.signify.com/en-us/blog/archive/showcase/mighty-lights' },
   },
@@ -42,7 +46,7 @@ export const PLACES: readonly Place[] = [
     name: 'The three old bridges',
     kind: 'river',
     line: 'Side by side: a rail bridge from 1892, another from 1916, and the highway bridge that took over the cars in 1949.',
-    view: { from: [-760, -1480, 42], to: [-1500, -1860, 28], fov: 50 },
+    view: { from: [-1760, -2240, 26], to: [-1390, -1720, 34], fov: 50 },
     stand: [-640, -1624],
     source: { name: 'Encyclopedia of Arkansas', url: 'https://encyclopediaofarkansas.net/entries/memphis-arkansas-memorial-bridge-4727' },
   },
@@ -86,7 +90,7 @@ export const PLACES: readonly Place[] = [
     name: 'Wolf River Harbor',
     kind: 'river',
     line: 'The Wolf River ran through here until 1960, when it was sent around the north end of the island and left this still water behind.',
-    view: { from: [330, 60, 30], to: [560, 900, 14], fov: 50 },
+    view: { from: [290, 110, 12], to: [470, 900, 26], fov: 50 },
     source: { name: 'Mud Island, Memphis (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Mud_Island,_Memphis' },
   },
   {
@@ -94,7 +98,7 @@ export const PLACES: readonly Place[] = [
     name: 'Beale Street Landing',
     kind: 'river',
     line: 'The boat dock floats on barges and rides up and down with the river; a five-level spiral ramp takes up the difference.',
-    view: { from: [-80, -330, 34], to: [80, -480, 10], fov: 50 },
+    view: { from: [-40, -440, 14], to: [85, -470, 13], fov: 50 },
     stand: [70, -470],
     source: { name: 'SSR Engineers', url: 'https://www.ssr-inc.com/?p=340' },
   },
@@ -112,7 +116,7 @@ export const PLACES: readonly Place[] = [
     name: 'The Pyramid',
     kind: 'downtown',
     line: '321 feet tall. It opened in 1991 as a basketball arena and has sold fishing tackle since 2015.',
-    view: { from: [330, 880, 34], to: [737, 1217, 48], fov: 52 },
+    view: { from: [450, 1010, 28], to: [737, 1217, 44], fov: 44 },
     stand: [560, 1100],
     source: { name: 'Memphis Pyramid (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Memphis_Pyramid' },
   },
@@ -129,7 +133,7 @@ export const PLACES: readonly Place[] = [
     name: 'Court Square',
     kind: 'downtown',
     line: 'Set aside in 1819 for a courthouse that was never built. The iron fountain came in 1876.',
-    view: { from: [690, 40, 58], to: [752, 118, 26], fov: 56 },
+    view: { from: [822, 52, 60], to: [742, 128, 30], fov: 56 },
     stand: [745, 95],
     source: { name: 'University of Memphis Special Collections', url: 'https://digitalcommons.memphis.edu/speccoll-mss-commercialappeal4/213' },
   },
@@ -138,8 +142,8 @@ export const PLACES: readonly Place[] = [
     name: 'The Peabody',
     kind: 'downtown',
     line: 'Five mallards ride the elevator down to the lobby fountain at 11 in the morning and back to the roof at 5.',
-    view: { from: [590, -440, 92], to: [752, -310, 52], fov: 48 },
-    stand: [690, -345],
+    view: { from: [625, -205, 72], to: [745, -312, 46], fov: 46 },
+    stand: [735, -240],
     source: { name: 'The Peabody Memphis', url: 'https://www.peabodymemphis.com/peabody-ducks' },
   },
   {
@@ -172,8 +176,8 @@ export const PLACES: readonly Place[] = [
     name: 'National Civil Rights Museum',
     kind: 'downtown',
     line: 'Dr. Martin Luther King Jr. was killed on this balcony on April 4, 1968. A white wreath marks the place.',
-    view: { from: [172, -1128, 27], to: [240, -1160, 24], fov: 50 },
-    stand: [185, -1140],
+    view: { from: [165, -1168, 34], to: [224, -1148, 25], fov: 54 },
+    stand: [188, -1152],
     source: { name: 'Society of Architectural Historians', url: 'https://sah-archipedia.org/buildings/TN-01-157-0057' },
   },
   {
@@ -181,8 +185,8 @@ export const PLACES: readonly Place[] = [
     name: 'Central Station',
     kind: 'downtown',
     line: "Amtrak's City of New Orleans calls at 6:55 in the morning on its way south and at 10:45 at night on its way to Chicago.",
-    view: { from: [-70, -1290, 56], to: [62, -1405, 33], fov: 48 },
-    stand: [90, -1385],
+    view: { from: [118, -1320, 44], to: [60, -1400, 36], fov: 52 },
+    stand: [92, -1372],
     source: { name: 'Amtrak timetable, December 2026', url: 'https://content.amtrak.com/content/timetable/City%20of%20New%20Orleans.pdf' },
   },
   {
@@ -190,8 +194,8 @@ export const PLACES: readonly Place[] = [
     name: 'Beale Street',
     kind: 'music',
     line: 'W. C. Handy put the blues on paper here. The park with his name opened in 1931, when he still had 27 years to live.',
-    view: { from: [440, -556, 34], to: [760, -606, 20], fov: 54 },
-    stand: [640, -588],
+    view: { from: [760, -612, 30], to: [590, -557, 25], fov: 56 },
+    stand: [652, -578],
     source: { name: 'National Park Service', url: 'https://www.nps.gov/locations/lowermsdeltaregion/wc-handy.htm' },
   },
   {
@@ -199,8 +203,8 @@ export const PLACES: readonly Place[] = [
     name: 'Orpheum Theatre',
     kind: 'music',
     line: 'The Wurlitzer that played on opening night, November 19, 1928, has been restored and is back in the house.',
-    view: { from: [300, -450, 52], to: [410, -534, 32], fov: 48 },
-    stand: [368, -505],
+    view: { from: [512, -533, 31], to: [420, -520, 33], fov: 52 },
+    stand: [470, -522],
     source: { name: 'Orpheum Theatre Group', url: 'https://orpheum-memphis.com/about-us/the-mighty-wurlitzer' },
   },
   {
@@ -208,8 +212,8 @@ export const PLACES: readonly Place[] = [
     name: 'Sun Studio',
     kind: 'music',
     line: 'In July 1954 Elvis Presley recorded "That\'s All Right" in this small brick building on Union Avenue.',
-    view: { from: [1975, -585, 40], to: [2028, -636, 31], fov: 46 },
-    stand: [2005, -612],
+    view: { from: [2046, -684, 38], to: [2022, -640, 33], fov: 54 },
+    stand: [2010, -661],
     source: { name: 'Elvis at Sun (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Elvis_at_Sun' },
   },
   {
@@ -217,16 +221,26 @@ export const PLACES: readonly Place[] = [
     name: 'Stax Museum',
     kind: 'music',
     line: 'Rebuilt on the spot where the studio stood, down to the sloping floor of the old movie theater that became Studio A.',
-    view: { from: [2560, -3180, 58], to: [2625, -3244, 41], fov: 46 },
-    stand: [2598, -3215],
+    view: { from: [2568, -3282, 52], to: [2632, -3250, 42], fov: 52 },
+    stand: [2612, -3274],
     source: { name: 'Stax Museum of American Soul Music (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Stax_Museum_of_American_Soul_Music' },
+  },
+  {
+    id: 'royal',
+    name: 'Royal Studios',
+    kind: 'music',
+    line: 'A movie house until 1955, and the floor still slopes. "Let\'s Stay Together" was recorded here in 1971, and part of "Uptown Funk" in 2014.',
+    view: { from: [1472, -3804, 41], to: [1512, -3772, 36], fov: 50 },
+    stand: [1489, -3778],
+    modelled: true,
+    source: { name: 'Historical marker at the studio', url: 'https://www.hmdb.org/m.asp?m=116353' },
   },
   {
     id: 'overton-shell',
     name: 'Overton Park Shell',
     kind: 'music',
     line: "Elvis Presley's first paid concert was here, on July 30, 1954. He was not the headliner.",
-    view: { from: [5870, 230, 62], to: [5958, 133, 29], fov: 46 },
+    view: { from: [5968, 18, 39], to: [5941, 77, 30], fov: 54 },
     source: { name: 'Overton Park Shell (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Overton_Park_Shell' },
   },
   {
@@ -234,7 +248,8 @@ export const PLACES: readonly Place[] = [
     name: 'Graceland',
     kind: 'music',
     line: 'Elvis bought the house and 13.8 acres in March 1957 for $102,500. He was 22.',
-    view: { from: [3230, -10900, 62], to: [3100, -11002, 22], fov: 46 },
+    view: { from: [3262, -11034, 44], to: [3381, -10990, 36], fov: 44 },
+    modelled: true,
     source: { name: 'Graceland (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Graceland' },
   },
   {
@@ -242,9 +257,58 @@ export const PLACES: readonly Place[] = [
     name: 'Crosstown Concourse',
     kind: 'farther',
     line: 'Sears filled mail orders here from 1927 to 1993. After 24 empty years it reopened as homes, clinics, studios and a school.',
-    view: { from: [3800, 560, 118], to: [4086, 806, 52], fov: 46 },
-    stand: [4000, 720],
+    view: { from: [3850, 520, 118], to: [4150, 795, 52], fov: 46 },
+    stand: [4164, 700],
     source: { name: 'Crosstown Concourse (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Crosstown_Concourse' },
+  },
+  {
+    id: 'zoo',
+    name: 'Memphis Zoo',
+    kind: 'farther',
+    line: 'Since 1990 the way in has been an Egyptian temple front. The hieroglyphs on it name the animals inside.',
+    view: { from: [6004, 480, 34], to: [5984, 556, 29], fov: 46 },
+    stand: [6000, 498],
+    modelled: true,
+    source: { name: 'Memphis Zoo (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Memphis_Zoo' },
+  },
+  {
+    id: 'cooper-young',
+    name: 'The Cooper-Young trestle',
+    kind: 'farther',
+    line: 'A little street of steel stands on the railway bridge: homes and shops of the neighborhood, cut from metal by Jill Turman in 2000.',
+    view: { from: [6300, -2326, 38], to: [6304, -2263, 39], fov: 50 },
+    stand: [6303, -2318],
+    modelled: true,
+    source: { name: 'UrbanArt Commission', url: 'https://uacmem.org/projects/cooper-young-trestle' },
+  },
+  {
+    id: 'elmwood',
+    name: 'Elmwood Cemetery',
+    kind: 'farther',
+    line: 'Its name was drawn out of a hat in 1852. Some 2,500 people who died of yellow fever lie here in four public lots.',
+    view: { from: [2766, -2214, 54], to: [2786, -2304, 41], fov: 50 },
+    stand: [2783, -2244],
+    modelled: true,
+    source: { name: 'Elmwood Cemetery (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Elmwood_Cemetery_(Memphis,_Tennessee)' },
+  },
+  {
+    id: 'coliseum',
+    name: 'Mid-South Coliseum',
+    kind: 'farther',
+    line: 'The Beatles played two shows under this dome on August 19, 1966. Its doors have been shut since the end of 2006.',
+    view: { from: [7110, -3070, 80], to: [7261, -2954, 48], fov: 46 },
+    stand: [7196, -3004],
+    modelled: true,
+    source: { name: 'Mid-South Coliseum (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Mid-South_Coliseum' },
+  },
+  {
+    id: 'pink-palace',
+    name: 'The Pink Palace',
+    kind: 'farther',
+    line: 'Clarence Saunders was still building this house of pink marble when his Piggly Wiggly fortune ran out. It has been a museum since 1930.',
+    view: { from: [9092, -2226, 52], to: [9120, -2135, 40], fov: 48 },
+    modelled: true,
+    source: { name: 'Memphis Pink Palace Museum (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Memphis_Pink_Palace_Museum' },
   },
   {
     id: 'st-jude',
@@ -258,21 +322,50 @@ export const PLACES: readonly Place[] = [
     id: 'fedex-hub',
     name: 'The FedEx hub',
     kind: 'farther',
-    line: 'On a weeknight about 155 cargo aircraft land here between a quarter to ten and a quarter past one. By six they are gone again.',
-    view: { from: [5900, -10150, 290], to: [7000, -11600, 34], fov: 46 },
+    line: 'On a weeknight about 150 FedEx aircraft land here before two in the morning. Before seven they are gone again.',
+    view: { from: [8350, -9880, 160], to: [7300, -8980, 30], fov: 46 },
     source: { name: 'adsb.lol, aircraft positions recorded in December 2026', url: 'https://github.com/adsblol/globe_history_2026' },
   },
   {
     id: 'colossus',
-    name: 'Colossus',
+    name: 'Colossus 1',
     kind: 'farther',
-    line: 'An empty appliance factory that xAI turned into one of the largest computers in the world in 122 days in 2024.',
-    view: { from: [-8280, -8980, 170], to: [-8780, -9440, 12], fov: 46 },
-    source: { name: 'xAI, Memphis', url: 'https://x.ai/memphis' },
+    line: 'Electrolux began to make kitchen ranges here in 2013. In 2024 the empty factory became one of the largest computers in the world, in 122 days by NVIDIA\u2019s count.',
+    view: { from: [-8150, -9900, 330], to: [-8800, -9330, 15], fov: 42 },
+    dossier: true,
+    source: { name: 'NVIDIA, October 28, 2024', url: 'https://nvidianews.nvidia.com/news/spectrum-x-ethernet-networking-xai-colossus' },
+  },
+  {
+    id: 'colossus-2',
+    name: 'Colossus 2',
+    kind: 'farther',
+    line: 'MACROHARD, a joke about Microsoft, runs along the roof of the first hall in letters 110 feet tall. The campus crosses the state line into Mississippi.',
+    view: { from: [1729, -16324, 163], to: [2310, -16306, 16], fov: 40 },
+    dossier: true,
+    source: { name: 'Epoch AI on Colossus 2; letters measured in satellite images of July 2026', url: 'https://epoch.ai/data/ai-data-centers/directory/colossus-2' },
   },
 ]
 
 export const placeById = (id: string): Place | undefined => PLACES.find((p) => p.id === id)
+
+/** Distance in plan from a point to an outline, zero inside it. */
+export function fromOutline(ring: readonly (readonly [number, number])[], e: number, n: number): number {
+  let near = Infinity
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, ay] = ring[j]!
+    const [bx, by] = ring[i]!
+    if (ay > n !== by > n && e < ((bx - ax) * (n - ay)) / (by - ay) + ax) inside = !inside
+    const dx = bx - ax
+    const dy = by - ay
+    const t = Math.min(1, Math.max(0, ((e - ax) * dx + (n - ay) * dy) / (dx * dx + dy * dy || 1)))
+    near = Math.min(near, Math.hypot(ax + dx * t - e, ay + dy * t - n))
+  }
+  return inside ? 0 : near
+}
+
+/** Whether a spot belongs to the sites there is a file on. */
+export const inDossier = (east: number, north: number): boolean => PLACES.some((p) => p.dossier && Math.hypot(p.view.to[0] - east, p.view.to[1] - north) < 2600)
 
 /** The listed place closest to a spot, if one is near enough to name it by. */
 export function nearestPlace(east: number, north: number, within = 450): Place | null {

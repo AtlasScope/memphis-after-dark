@@ -85,7 +85,7 @@ export class Water {
       uHarbour: { value: new Vector3(0.03, 0.042, 0.026) },
       uRain: { value: 0 },
       tWake: { value: BLACK as Texture },
-      uWakeRect: { value: new Vector4(1e6, 1e6, 1e-6, 1e-6) },
+      uWakeTiles: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 1, 0)) },
       uMud: { value: new Vector3(0.128, 0.098, 0.063) },
       uLift: { value: 0.0006 },
     }

@@ -26,7 +26,6 @@ BRONZE = (178, 160, 146)
 BRONZE_SIDE = (74, 61, 52)
 PANE = (30, 50, 72)
 TEAL = (38, 128, 140)
-GLOW = (20, 62, 26)  # by day the same dark as the edges of the letters, by night it burns green
 
 
 def out_at(z):
@@ -102,28 +101,27 @@ def ridges(b, fine):
         d, c = np.array([su, sv]) / np.sqrt(2), np.array([-sv, su]) / np.sqrt(2)  # along the ridge outwards, across it
         rise = SLOPE / np.sqrt(2)
         at = lambda along, across, drop: (*(d * along + c * across)[:1], APEX - rise * along - drop, -(d * along + c * across)[1])
-        top, foot = 2.35, (APEX - 14.3) / rise
+        top, foot = 1.0, (APEX - 14.3) / rise
         edge, floor = 2.0 * rise, 2.0 * rise + 0.86
         lay = lambda q, **kw: quad(b, q, **kw)
         # ribbed floor, darker under the lip, then the polished cheeks with their bright upper edge
         n = 40
         for k in range(n):
             a0, a1 = foot + (top - foot) * k / n, foot + (top - foot) * (k + 1) / n
-            lay([at(a0, -2, floor), at(a0, 2, floor), at(a1, 2, floor), at(a1, -2, floor)], color=(126, 131, 134), mat=METAL, ao=0.55, uv=[(0, 0), (4, 0), (4, 3), (0, 3)])
+            k0, k1 = (0.24 * np.exp(-(APEX - rise * a - 14.0) / 14.0) for a in (a0, a1))  # a lamp at its foot
+            lay([at(a0, -2, floor), at(a0, 2, floor), at(a1, 2, floor), at(a1, -2, floor)], color=(138, 142, 144), mat=MIRROR, ao=0.8, uv=washed(0.75, k0, k0, k1, k1))
         for s in (-1, 1):
             q = [at(foot, 2 * s, floor), at(top, 2 * s, floor), at(top, 2 * s, edge), at(foot, 2 * s, edge)]
-            lay(q if s > 0 else q[::-1], uv=[(0.8, 1.65)] * 4, color=clean["color"], mat=MIRROR)
+            lay(q if s < 0 else q[::-1], uv=[(0.8, 1.65)] * 4, color=clean["color"], mat=MIRROR)
             e = [at(foot, 2 * s, edge - 0.10), at(top, 2 * s, edge - 0.10)]
             b.beam(e[0], e[1], 0.34, 0.16, up=(d[0], 1.1, -d[1]), color=TRIM, mat=METAL)
-        q = [at(top, -2, floor + 0.1), at(top, 2, floor + 0.1), at(top, 2, edge - 0.6), at(top, -2, edge - 0.6)]
-        lay(q, color=(120, 124, 128), mat=METAL)
         length = (foot - top) * np.hypot(1, rise)
         for k in range(int(length / 0.762)):
             a = foot - (k + 0.5) * 0.762 / np.hypot(1, rise)
-            b.beam(at(a, -1.98, floor - 0.05), at(a, 1.98, floor - 0.05), 0.09, 0.11, up=(d[0], 1.1, -d[1]), color=(168, 172, 174), mat=METAL)
+            b.beam(at(a, -1.98, floor - 0.05), at(a, 1.98, floor - 0.05), 0.09, 0.11, up=(d[0], 1.1, -d[1]), color=(176, 180, 181), mat=PAINT)
         # the flat gap between the tips, with the twin lamp that warns aircraft
-    b.block([(-1.7, 1.7), (1.7, 1.7), (1.7, -1.7), (-1.7, -1.7)], 94.2, 95.35, color=(120, 126, 132), mat=METAL, roof_color=(120, 124, 126))
-    fine.tube([(0, 95.3, 0), (0, 96.6, 0)], 0.05, sides=6, color=(180, 180, 178), mat=PAINT)
+    b.block([(-1.35, 1.35), (1.35, 1.35), (1.35, -1.35), (-1.35, -1.35)], 94.0, 94.85, color=(120, 126, 132), mat=METAL, roof_color=(120, 124, 126))
+    fine.tube([(0, 94.8, 0), (0, 96.6, 0)], 0.05, sides=6, color=(180, 180, 178), mat=PAINT)
     fine.beam((-0.35, 96.55, 0), (0.35, 96.55, 0), 0.05, 0.05, color=(180, 180, 178), mat=PAINT)
     for x in (-0.33, 0.33):
         b.lathe([(0.0, 96.55), (0.13, 96.6), (0.15, 96.8), (0.08, 96.98), (0.0, 97.0)], (x, 0, 0), sides=8, color=(200, 24, 18), mat=LAMP, light=1.2, prog=ALWAYS)
@@ -139,8 +137,8 @@ def deck_edge(s, d=0.0):
 
 def cap(b, fine):
     """Glass above 76 m: white bars every 1.26 m up the slope, level bars every 1.95 m and one broad white bar."""
-    low = b.glazing(bay=SHEET, storey=1.95, w=SHEET - 0.13, h=1.85, recess=0.12, frame=TRIM, glass=PANE, mirror=0.62, blinds=0.0, level=0.016, cool=0.0, use=SHOP, shop=True, bar=0.05)
-    high = b.glazing(bay=SHEET, storey=1.95, w=SHEET - 0.13, h=1.85, recess=0.12, frame=TRIM, glass=PANE, mirror=0.62, blinds=0.0, level=0.0014, cool=0.35, use=SHOP, shop=True, bar=0.05)
+    pane = dict(bay=SHEET, storey=1.95, w=SHEET - 0.085, h=1.90, recess=0.12, frame=TRIM, glass=PANE, mirror=0.5, blinds=0.0, use=SHOP, shop=True, bar=0.05)
+    low, high, bright = (b.glazing(level=k, cool=c, **pane) for k, c in ((0.0009, 0.5), (0.0004, 0.6), (0.016, 0.8)))
     for face in FACES:
         p = Slope(face)
         tip = 0.5 * sum(limits(face, APEX - CUT / 2 * SLOPE))
@@ -149,8 +147,10 @@ def cap(b, fine):
         whole = Polygon([(a, t0), (c, t0), (tip, t2)])
         hole = Polygon([(-DECK["half"], t0 - 0.1), (DECK["half"], t0 - 0.1), (DECK["wide"], DECK["head"] / SIN), (-DECK["wide"], DECK["head"] / SIN)]) if face in ("south", "west") else Polygon()
         first = tip - round((tip - a) / SHEET + 1) * SHEET  # a bar runs into the tip
-        for part, y0, y1 in ((low, t0, t1), (high, t1, t2)):
+        lit = box(-16.4, t0 - 1, -DECK["wide"], 79.6 / SIN) if face == "south" else Polygon()  # the one room beside the deck with its lights on
+        for part, y0, y1, only in ((low, t0, t1, None), (high, t1, t2, None), (bright, t0, t1, lit)):
             g = whole.intersection(box(a - 1, y0, c + 1, y1)).difference(hole)
+            g = g.difference(lit) if only is None else g.intersection(only)
             start = len(b.uv)
             p.sheet(b, g, color=TRIM, mat=PAINT, part=part)
             for k in range(start, len(b.uv)):  # bars and bays share one count across the pieces
@@ -158,8 +158,10 @@ def cap(b, fine):
                 b.uv[k] = np.stack([pos @ p.right - first, pos @ p.up - (t1 - 3 * 1.95 if y0 < t1 else t1)], 1) + [0, 0]
         # the frame: both edges, the foot and the broad bar
         steel_bar = dict(color=TRIM, mat=PAINT)
+        start = len(b.uv)
         for x0, y0, x1, y1, w in ((a + 0.12, t0, tip - 0.02, t2 - 0.1, 0.34), (c - 0.12, t0, tip + 0.02, t2 - 0.1, 0.34)):
             p.bar(b, x0, y0, x1, y1, w, 0.2, **steel_bar)
+        wash(b, start, 0.12 if face in ("south", "east") else 0.6, 0.2)
         l, r = limits(face, LINE)
         p.bar(b, l + 0.2, t1, r - 0.2, t1, 0.36, 0.24, **steel_bar)
         for x0, x1 in ((a, c),) if hole.is_empty else ((a, -DECK["half"]), (DECK["half"], c)):
@@ -171,13 +173,15 @@ def cap(b, fine):
             for g in getattr(line, "geoms", [line]):
                 if g.length > 0.4:
                     (x0, y0), (x1, y1) = g.coords[0], g.coords[-1]
-                    p.bar(fine, x0, y0, x1, y1, 0.10, 0.17, color=TRIM, mat=PAINT)
+                    p.bar(fine, x0, y0, x1, y1, 0.075, 0.17, color=TRIM, mat=PAINT)
         behind(b, p, face)
+        if face == "south":  # a single green lamp hangs inside, high on the right
+            p.sheet(b, box(5.1, 108.9, 5.8, 109.3), 0.06, color=(140, 255, 96), mat=LAMP, light=0.02, prog=WITH_POWER)
 
 
 def behind(b, p, face):
     """What shows through the glass by day: two teal-walled floors around the lift head, darker steel above them."""
-    for x0, x1, y0, y1, k in ((-5.0, 5.0, 104.3, 107.3, 0.0035), (-4.2, 4.2, 108.2, 109.6, 0.0028), (-1.9, 1.9, 109.9, 111.4, 0.0035)):
+    for x0, x1, y0, y1, k in ((-5.0, 5.0, 104.3, 107.3, 0.0002), (-4.2, 4.2, 108.2, 109.6, 0.00016), (-1.9, 1.9, 109.9, 111.4, 0.0002)):
         shape = Polygon([(x0, y0), (x1, y0), (x1 - 0.7, y1), (x0 + 0.7, y1)])
         p.sheet(b, shape, 0.03, color=TEAL if face != "east" else (30, 92, 108), mat=PAINT, light=k, prog=WITH_POWER)
 
@@ -192,22 +196,39 @@ def decks(b, fine):
         back = np.minimum(out_at(y), 40)
         o = np.maximum(deck_edge(s), back - 0.05)
         o[0] = o[-1] = back
-        for k in range(len(s) - 1):
-            i, j = k, k + 1
-            inner = 14.75
+        for i in range(len(s) - 1):
+            j, inner = i + 1, 14.75
             quad(b, [P(s[i], o[i], y), P(s[j], o[j], y), P(s[j], inner, y), P(s[i], inner, y)], color=(176, 178, 176), mat=CONCRETE, uv=[(0, 0), (1, 0), (1, 4), (0, 4)])
+        # coloured lamps under the floor: green to the south, blue to the west, brightest at the corner between them
+        hue, side = (0.0, 1) if face == "south" else (1.0, -1)
+        along = lambda pos: side * (pos[:, 0] * FACES[face][0][0] - pos[:, 2] * FACES[face][0][1])
+        start = len(b.uv)
+        for i in range(len(s) - 1):
+            j = i + 1
             quad(b, [P(s[j], o[j], y - 0.42), P(s[i], o[i], y - 0.42), P(s[i], back, y - 0.42), P(s[j], back, y - 0.42)], color=(104, 106, 106), mat=PAINT, ao=0.5)
             quad(b, [P(s[i], o[i] + 0.12, y - 0.62), P(s[j], o[j] + 0.12, y - 0.62), P(s[j], o[j] + 0.12, y + 0.12), P(s[i], o[i] + 0.12, y + 0.12)], color=TRIM, mat=PAINT)
             quad(b, [P(s[i], o[i] + 0.12, y + 0.12), P(s[j], o[j] + 0.12, y + 0.12), P(s[j], o[j] - 0.1, y + 0.12), P(s[i], o[i] - 0.1, y + 0.12)], color=TRIM, mat=PAINT)
-        # brackets: plates hung between the bow and the steel below it
-        for a in np.linspace(-11.2, 11.2, 20):
-            e = float(deck_edge(a)) - 0.1
-            low = 1.15 + 1.5 * (e - back) / 4.0
-            r = np.array(FACES[face][0])
-            t = np.array([r[0], 0, -r[1]]) * 0.07
-            tri = np.array([P(a, e, y - 0.42), P(a, e, y - 0.75), P(a, out_at(y - 0.42 - low), y - 0.42 - low), P(a, out_at(y - 0.42), y - 0.42)])
-            quad(b, tri + t, color=(196, 198, 198), mat=PAINT, ao=0.7)
-            quad(b, (tri - t)[::-1], color=(150, 152, 152), mat=PAINT, ao=0.6)
+        wash(b, start, hue, lambda pos: 0.27 - 0.008 * along(pos))
+        # the underside sweeps back to the steel in a crescent; thin brackets stand proud of it
+        low = y - 0.55 - 1.75 * np.clip(1 - np.square(s / DECK["half"]), 0, 1)
+        start = len(b.uv)
+        for i in range(len(s) - 1):
+            j = i + 1
+            quad(b, [P(s[j], o[j], y - 0.6), P(s[i], o[i], y - 0.6), P(s[i], out_at(low[i]) + 0.05, low[i]), P(s[j], out_at(low[j]) + 0.05, low[j])], color=(112, 116, 116), mat=PAINT, ao=[0.45, 0.45, 0.75, 0.75])
+        r = np.array(FACES[face][0])
+        t = np.array([r[0], 0, -r[1]]) * 0.09
+        for a in np.linspace(-11.6, 11.6, 21):
+            e, z = float(deck_edge(a)) - 0.15, float(np.interp(a, s, low))
+            tri = np.array([P(a, e, y - 0.6), P(a, e, y - 1.05), P(a, out_at(z) + 0.1, z - 0.12), P(a, out_at(z), z + 0.3)])
+            quad(b, tri + t, color=(206, 208, 208), mat=PAINT, ao=0.8)
+            quad(b, (tri - t)[::-1], color=(206, 208, 208), mat=PAINT, ao=0.8)
+            quad(b, [tri[1] - t, tri[2] - t, tri[2] + t, tri[1] + t], color=(190, 192, 192), mat=PAINT, ao=0.7)
+        wash(b, start, hue, lambda pos: 0.2 - 0.005 * along(pos))
+        for a in np.linspace(-8.1, 8.1, 8):  # warm lamps let into the underside, between the brackets
+            e, z = float(deck_edge(a)), float(np.interp(a, s, low))
+            f = lambda k: ((1 - k) * e + k * (out_at(z) + 0.05), (1 - k) * (y - 0.6) + k * z - 0.03)
+            (o0, z0), (o1, z1) = f(0.22), f(0.34)
+            quad(b, [P(a + 0.17, o0, z0), P(a - 0.17, o0, z0), P(a - 0.17, o1, z1), P(a + 0.17, o1, z1)], color=(255, 206, 140), mat=LAMP, light=0.06, prog=WITH_POWER)
         # glazed front and cheeks of the room behind, under a broad white beam
         h, w = DECK["head"], DECK["wide"]
         c = lambda a, o: (P(a, o, 0)[0], P(a, o, 0)[2])
@@ -218,6 +239,7 @@ def decks(b, fine):
             b.beam(P(k * DECK["half"], out_at(y) + 0.1, y), P(k * w, out_at(h) + 0.1, h), 0.3, 0.3, color=TRIM, mat=PAINT)
         b.beam(P(-w - 0.3, out_at(h) + 0.12, h), P(w + 0.3, out_at(h) + 0.12, h), 0.42, 0.42, color=TRIM, mat=PAINT)
         # railing with cables, posts cut like leaping fish
+        start = len(fine.uv)
         rail = [P(a, float(deck_edge(a)) - 0.02, y + 0.12) for a in np.linspace(-12.2, 12.2, 33)]
         for p0, p1 in zip(rail, rail[1:]):
             for q in (1.08, 0.9, 0.72, 0.54, 0.36, 0.18):
@@ -227,39 +249,55 @@ def decks(b, fine):
             fish = Polygon([(-0.07, 0), (0.07, 0), (0.05, 0.35), (0.17, 0.62), (0.13, 0.95), (0.0, 1.22), (-0.09, 1.0), (-0.10, 0.65), (-0.03, 0.35)])
             sheet(fine, fish, q, r, (0, 1, 0), 0.02, -0.02, color=(150, 156, 158), mat=METAL)
             sheet(fine, fish, q, -r, (0, 1, 0), 0.02, color=(150, 156, 158), mat=METAL)
+        wash(fine, start, hue, 0.24)
 
 
 def signs(b, fine):
-    """The oval with the leaping bass and the Ducks Unlimited sign, on the south face only. At night a green rim lights the steel behind."""
+    """The oval with the leaping bass and the Ducks Unlimited sign, on the south face only.
+
+    At night the oval is dark against its own light: green diodes at the back of the bronze shine on the steel and along the
+    edges of the letters. The sign below it is not lit.
+    """
     d = load("signs.json")
     p = Slope("south")
     poly = lambda rings: Polygon(rings[0], rings[1:]).buffer(0)
     join = lambda rows: shapely.unary_union([poly(r) for r in rows])
-    face = dict(color=BRONZE, mat=PAINT, side=BRONZE_SIDE)
-    glow = dict(color=GLOW, mat=PAINT, prog=WITH_LAMPS)
+    face = dict(color=BRONZE, mat=PAINT)
+    dark = dict(color=BRONZE_SIDE, mat=PAINT)
+    lit = dict(color=BRONZE_SIDE, mat=MIRROR, uv=washed(0.06, 0.62, 0.62, 0.34, 0.34))  # brighter at the back
 
-    def solid(shape, back, front, halo=0.16, light=0.10):
-        p.sheet(b, shape, front, back, **face)
-        if halo:
-            p.sheet(b, shape.buffer(halo, quad_segs=1).difference(shape.buffer(-0.05)).simplify(0.03), back + 0.02, light=light, **glow)
+    def solid(shape, back, front, side=lit):
+        p.sheet(b, shape, front, back, side=side, **face)
 
     u, t, ra, rb, w = d["ring"]
     a = np.linspace(0, 2 * np.pi, 97)[:-1]
     oval = lambda k: np.stack([u + (ra + k) * np.cos(a), t + (rb + k) * np.sin(a)], 1)
     fish = join(d["fish"])
     ring = Polygon(oval(0), [oval(-w)])
-    solid(ring.difference(fish.buffer(-0.3)), 0.22, 0.72, 0.18, 0.12)
-    solid(fish, 0.30, 1.05, 0.16, 0.10)
-    p.sheet(b, shapely.unary_union([join(g) for g in d["grooves"]]), 1.065, color=(52, 42, 36), mat=PAINT)
-    for k in d["letters"]:
-        solid(join(k), 0.22, 0.85, 0.14, 0.14)
-    solid(join(d["duck"]), 0.2, 0.62, 0.14, 0.10)
+    letters = [join(k) for k in d["letters"]]
+    solid(ring.difference(fish.buffer(-0.3)), 0.22, 0.72)
+    solid(fish, 0.30, 1.05)
+    p.sheet(b, shapely.unary_union([join(g) for g in d["grooves"]]), 1.065, color=(52, 42, 36), mat=MIRROR, uv=washed(0.1, 0.3)[0])
+    for g in letters:
+        solid(g, 0.22, 0.85)
+    # The steel within the ring once more, a hand's breadth out, cut along lines of equal distance from what glows.
+    source = shapely.unary_union([*letters, fish.buffer(-0.2)]).simplify(0.06)
+    inside, last = Polygon(oval(-w / 2)), Polygon()
+    level = lambda m: np.interp(m, (0, 0.25, 0.7, 1.6, 3.2), (0.95, 0.62, 0.24, 0.06, 0.03))
+    own = lambda q: np.stack([(q[:, 0] + 80) / SHEET * 1.6, (q[:, 1] * SIN - 14.14) / JOINT * 3.3 + 9.9 + 1056], 1)
+    for m in (0.0, 0.25, 0.7, 1.6, None):
+        whole = inside if m is None else source.buffer(m, quad_segs=2).simplify(0.05).intersection(inside)
+        for g in (h for h in getattr(whole.difference(last), "geoms", [whole.difference(last)]) if h.area > 0.002):
+            close = lambda pos: 1 - level(shapely.distance(source, shapely.points((pos - p.zero) @ p.right, (pos - p.zero) @ p.up)))
+            p.sheet(b, g, 0.07, color=STEEL, mat=MIRROR, uv=own, ao=close)
+        last = whole
+    solid(join(d["duck"]), 0.2, 0.62, dark)
     lines = [("D", "cinzel", 800, -11.55, -9.05, 39.83, 42.85), ("UCKS", "cinzel", 800, -8.76, 0.38, 39.76, 42.36), ("U", "cinzel", 800, 1.12, 4.22, 39.72, 42.84),
              ("NLIMITED", "cinzel", 800, 4.26, 20.56, 39.78, 42.34), ("WATERFOWLING", "josefin-sans", 700, -19.56, -1.82, 36.66, 38.62),
              ("HERITAGE", "josefin-sans", 700, -0.4, 10.3, 36.66, 38.58), ("CENTER", "josefin-sans", 700, 11.4, 20.0, 36.66, 38.58)]
     for s, font, weight, x0, x1, y0, y1 in lines:
         for g in word(s, font, weight, x0, x1, y0, y1):
-            solid(g, 0.16, 0.45, 0.09, 0.10)
+            solid(g, 0.16, 0.45, dark)
 
 
 def battens(fine):
@@ -274,6 +312,15 @@ def battens(fine):
             p.sheet(fine, box(l, z / SIN - 0.075, r, z / SIN + 0.075), 0.05, 0.0, color=(212, 214, 216), mat=METAL)
 
 
+def lamps(fine):
+    """Floodlights at the foot of the steel, where the beams on the photograph start."""
+    for face, side in (("south", 1), ("west", -1)):
+        for x, z in ((-59.0, 15.9), (-45.0, 15.9), (-34.8, 12.0), (-23.6, 12.0), (-13.7, 12.0), (10.7, 12.0), (17.8, 12.0), (28.6, 12.0), (41.8, 12.0), (51.6, 15.5)):
+            o = out_at(z) + 0.5
+            fine.beam(spot(face, side * x - 0.3, o, z), spot(face, side * x + 0.3, o, z), 0.34, 0.3, color=(44, 46, 48), mat=PAINT)
+            fine.beam(spot(face, side * x, o, z - 0.6), spot(face, side * x, o, z), 0.08, 0.08, color=(44, 46, 48), mat=PAINT)
+
+
 def build():
     """The steel part as a main and a fine builder in the building's own axes."""
     b, fine = MeshBuilder("pyramid"), MeshBuilder("pyramid-fine")
@@ -284,4 +331,5 @@ def build():
     decks(b, fine)
     signs(b, fine)
     battens(fine)
+    lamps(fine)
     return b, fine

@@ -315,6 +315,38 @@ button:disabled {
   animation: none !important;
 }
 
+/*
+ * Windows contrast themes replace colors and drop gradients. What is painted rather than written keeps its own
+ * colors on its own dark ground; everything else follows the theme.
+ */
+@media (forced-colors: active) {
+  :is(.tape, .chart, .basis, .switch-body, .meter, .scribble, .gauge-staff, .strip-fader, .slider.line) {
+    forced-color-adjust: none;
+  }
+  .ui :is(.tape, .strip-fader, .slider.line) {
+    background: var(--panel);
+  }
+  .transport {
+    background: Canvas;
+  }
+  :is(.asleep, .hidden) :is(.transport, .tape) {
+    background: none;
+  }
+  .square {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .square[aria-pressed='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .lamp:is([aria-pressed='true'], [aria-expanded='true'], [aria-checked='true'])::after,
+  .tab[aria-selected='true']::after {
+    background: Highlight;
+  }
+}
+
 @media (prefers-contrast: more) {
   :root {
     --paper: #fff;

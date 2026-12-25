@@ -69,6 +69,39 @@ export function figure(n: number, digits = 0): string {
 
 export const feet = (n: number, digits = 1): string => `${figure(n, digits)} ft`
 
+/** Straight quotes and apostrophes from data files, set as a printer would. */
+export const curly = (text: string): string => text.replace(/"([^"]*)"/gu, '\u201c$1\u201d').replace(/(\w)'/gu, '$1\u2019')
+
+/** Heights in the models' texts are in metres; the desk speaks feet. */
+const inFeet = (metres: number): string => {
+  const ft = metres * 3.28084
+  return figure(ft < 100 ? Math.round(ft) : Math.round(ft / 5) * 5)
+}
+
+/** Words the city's texts spell in more than one way, and how Memphis writes them. Names with a capital stay as they are. */
+const LOCAL: readonly (readonly [from: RegExp, to: string | ((...parts: string[]) => string)])[] = [
+  [new RegExp(`\\b(\\d{1,2}) (${MONTHS.join('|')})( \\d{4})?\\b`, 'gu'), (_, day, month, year) => `${month} ${day}${year ? `,${year}` : ''}`],
+  [/\b(\d+(?:\.\d+)?) (?:metres?|meters?|m)\b(?!\/)/gu, (_, n) => `${inFeet(Number(n))} feet`],
+  [/\bthree metres\b/gu, 'ten feet'],
+  [/\b([Ss])toreys\b/gu, '$1tories'],
+  [/\b([Ss])torey\b/gu, '$1tory'],
+  [/(?<!mud |sand )\bflats\b/gu, 'apartments'],
+  [/\bFlats\b/gu, 'Apartments'],
+  [/\b(colo)u(red|rs?)\b/gu, '$1$2'],
+  [/\bgrey\b/gu, 'gray'],
+  [/\bcentre\b/gu, 'center'],
+  [/\btheatre\b/gu, 'theater'],
+  [/\borganisation/gu, 'organization'],
+  [/\btowards\b/gu, 'toward'],
+  [/\baerials\b/gu, 'antennas'],
+]
+
+/** What the systems of the city say, set the way the desk sets it: "6:41 am", "1,600 feet", "May 8, 1925". */
+export const house = (text: string): string =>
+  LOCAL.reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), curly(text))
+    .replace(/(\d)\s?([AP])M\b/gu, (_, digit: string, half: string) => `${digit} ${half.toLowerCase()}m`)
+    .replace(/\b(\d)(\d{3})(?= (?:feet|ft|miles|mph|people|tons|passengers|seats|barges|MW)\b)/gu, '$1,$2')
+
 /** Scene seconds per real second, slowest reverse first. */
 export const SPEEDS = [-600, -60, 1, 10, 60, 600, 3600] as const
 export type Speed = (typeof SPEEDS)[number]

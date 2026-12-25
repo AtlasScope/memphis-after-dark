@@ -1,0 +1,417 @@
+"""Exchange Building, 1910: brown brick over a base of cream terra cotta, a white balcony near the top and two copper mansards.
+
+Storeys, balcony, cornice and the light court from photographs of 2023 and 2026 and rectified aerial imagery of the east side,
+plan and roof from lidar.
+"""
+import numpy as np
+import shapely
+
+from arch import arch_shape, cut_wall, equipment
+from mesh_format import BRICK, CONCRETE, FLATS, GLASS, PAINT, STONE
+
+from .parts import Site, deck, tip, urn
+
+BROWN, SPANDREL, TERRA, BASE, WHITE = (122, 104, 94), (110, 94, 85), (232, 226, 210), (224, 216, 198), (236, 238, 236)
+COPPER, DARK, STUCCO = (128, 184, 164), (52, 92, 84), (232, 230, 222)
+S, ROW0 = 3.45, 62.75
+ROW = lambda k: ROW0 - k * S     # middle of the k-th row of windows from the top
+LINE = lambda k: ROW(k) + S / 2  # floor line above it
+U0, V0, U1, V1 = -12.0, -23.2, 11.4, 22.6
+COURT = (-8.4, 7.1)              # light court in the west side
+H = 1.95                         # height of a sash window
+# Windows as (middle, width, lights, terra cotta below).
+LONG = [(3.95, 2.65, 3, 0), (8.38, 2.65, 3, 0), (12.8, 2.65, 3, 0), (17.6, 3.3, 3, 1), (22.9, 4.7, 4, 1), (28.2, 3.3, 3, 1), (33.0, 2.65, 3, 0), (37.42, 2.65, 3, 0), (41.85, 2.65, 3, 0)]
+SHORT = [(3.05, 2.35, 2, 0), (7.2, 2.6, 3, 0), (11.7, 2.6, 3, 0), (16.2, 2.6, 3, 0), (20.35, 2.35, 2, 0)]
+
+
+def windows(b):
+    kw = dict(frame=WHITE, glass=(40, 42, 46), blinds=0.6, use=FLATS, bar=0.055, recess=0.14)
+    g = {w: b.glazing(bay=w + 0.3, storey=S, w=w, h=H, mull=(w / n if n % 2 == 0 else 0, H / 2), seed=0.21 + 0.02 * i, **kw) for i, (w, n) in enumerate(((2.65, 3), (3.3, 3), (4.7, 4), (2.35, 2), (2.6, 3)))}
+    g["one"] = b.glazing(bay=2.0, storey=S, w=1.25, h=1.9, mull=(0, 0.95), seed=0.31, **kw)
+    g["slim"] = b.glazing(bay=0.84, storey=1.9, w=0.8, h=1.86, mull=(0, 0.93), seed=0.39, **{**kw, "frame": (96, 88, 82), "recess": 0.2})
+    g["court"] = b.glazing(bay=2.21, storey=S, w=1.15, h=1.9, mull=(0, 0.95), seed=0.33, **kw)
+    brown = dict(frame=(58, 42, 36), glass=(30, 30, 32), bar=0.05, recess=0.05)
+    g["hall"] = b.glazing(bay=2.4, storey=6.2, w=2.36, h=6.15, mull=(0.79, 1.55), blinds=0.1, seed=0.35, level=0.006, use=FLATS, **brown)
+    g["shop"] = b.glazing(bay=3.0, storey=4.3, w=2.95, h=4.2, mull=(0, 2.9), blinds=0.8, seed=0.37, shop=True, level=0.008, **brown)
+    return g
+
+
+def street(b, fine, w, g, cols, k0, k1, z0, z1):
+    """Brick piers with windows between them; white dots and a cartouche on every spandrel."""
+    brick = dict(color=BROWN, mat=BRICK)
+    a = np.array([c - q / 2 for c, q, _, _ in cols])
+    e = np.array([c + q / 2 for c, q, _, _ in cols])
+    w.wall(b, 0, w.length, z0, z1, d=-0.02, **brick)
+    left, right = np.r_[0, e + 0.12], np.r_[a - 0.12, w.length]
+    w.boxes(b, [(p, q, z0, z1, 0, 0.3) for p, q in zip(left[1:-1], right[1:-1])], skip="TB", **brick)
+    w.boxes(b, [(-0.3, right[0], z0, z1, 0, 0.3), (left[-1], w.length + 0.3, z0, z1, 0, 0.3)], skip="TB", **brick)
+    rows = k1 - k0 + 1
+    for c, q, n, terra in cols:
+        s0, s1 = c - q / 2 - 0.12, c + q / 2 + 0.12
+        w.wall(b, s0, s1, LINE(k1) - S, LINE(k0), part=g[q], cols=1, rows=rows, color=SPANDREL, mat=BRICK)
+        face = dict(color=TERRA, mat=CONCRETE) if terra else dict(color=SPANDREL, mat=BRICK)
+        low = [(ROW(k) + H / 2 + 0.02, ROW(k - 1) - H / 2 - 0.14) for k in range(k0 + 1, k1 + 1)] + [(LINE(k0) - 0.73, LINE(k0)), (LINE(k1) - S, ROW(k1) - H / 2 - 0.14)]
+        w.boxes(b, [(s0, s1, p, r, 0, 0.09) for p, r in low], skip="LR", **face)
+        w.boxes(b, [(s0, s1, ROW(k) - H / 2 - 0.14, ROW(k) - H / 2 + 0.01, 0, 0.17) for k in range(k0, k1 + 1)], skip="LR", color=WHITE, mat=PAINT)
+        if n == 3:
+            m = q * 0.19
+            w.boxes(fine, [(c + i * m - 0.07, c + i * m + 0.07, ROW(k) - H / 2, ROW(k) + H / 2 + 0.02, 0, 0.07) for i in (-1, 1) for k in range(k0, k1 + 1)], skip="TB", color=WHITE, mat=PAINT)
+        mid = [ROW(k) - S / 2 for k in range(k0, k1)]
+        if terra:
+            shield = shapely.box(-0.55, -0.34, 0.55, 0.34).difference(shapely.box(-0.44, -0.24, 0.44, 0.24))
+            frame = shapely.box(-q / 2 + 0.05, -0.62, q / 2 - 0.05, 0.62).difference(shapely.box(-q / 2 + 0.2, -0.47, q / 2 - 0.2, 0.47))
+            gem = shapely.Polygon([(-0.3, 0), (0, -0.2), (0.3, 0), (0, 0.2)])
+            at = [(c, z) for z in mid]
+            for shape, d in ((frame, 0.14), (shield, 0.15), (gem, 0.17)):
+                w.plate(fine, shape, 0.09, d, at=at, color=(238, 232, 218), mat=CONCRETE)
+        else:
+            dots = [(c + i * (q / 2 - 0.05), z + j * 0.52) for z in mid for i in (-1, 1) for j in (-1, 1)]
+            w.plate(fine, shapely.box(-0.09, -0.09, 0.09, 0.09), 0.09, 0.12, at=dots, color=TERRA, mat=CONCRETE)
+            if n == 3:
+                tile = shapely.box(-0.32, -0.32, 0.32, 0.32).difference(shapely.Point(0, 0).buffer(0.2, quad_segs=2))
+                w.plate(fine, tile, 0.09, 0.15, at=[(c, z) for z in mid], color=TERRA, mat=CONCRETE)
+    return left, right
+
+
+def balcony(b, fine, w, heads, seed):
+    """White balcony on scrolled brackets; part of its balustrade has gone and shows the wood behind."""
+    white = dict(color=TERRA, mat=CONCRETE)
+    w.moulds(b, -0.95, w.length + 0.95, 53.55, [(0, 0), (0.35, 0.0), (0.45, 0.25), (0.85, 0.32), (0.95, 0.42), (0.95, 0.72), (0, 0.78)], **white)
+    scroll = [(0.0, 0.0), (0.22, 0.05), (0.3, 0.5), (0.24, 0.8), (0.5, 1.25), (0.74, 1.4), (0.74, 1.62), (0.0, 1.62)]
+    heads = np.asarray(heads)
+    w.moulds(b, heads - 0.26, heads + 0.26, 51.95, scroll, **white)
+    for c in heads:
+        tip(b, w, c, 51.95, 0.2, 0.0, 0.26, -0.5, lean=0.3, **white)
+    rng = np.random.default_rng(seed)
+    w.boxes(b, [(-0.9, w.length + 0.9, 55.05, 55.2, 0.72, 0.92)], skip="", color=(214, 200, 172), mat=PAINT)
+    n = int((w.length + 1.6) / 0.34)
+    s = -0.8 + (np.arange(n) + 0.5) * (w.length + 1.6) / n
+    here = rng.random(n) > 0.3
+    w.boxes(fine, [(x - 0.08, x + 0.08, 54.3, 55.06, 0.76, 0.9) for x in s[here]], skip="TB", color=(236, 230, 214), mat=CONCRETE)
+    w.boxes(fine, [(x - 0.03, x + 0.03, 54.3, 55.06, 0.8, 0.86) for x in s[~here]], skip="TB", color=(196, 160, 108), mat=PAINT)
+    w.boxes(b, [(c - 0.24, c + 0.24, 54.3, 55.3, 0.62, 0.96) for c in heads], **white)
+    # Moulding above the storey behind the balcony.
+    w.moulds(b, -0.75, w.length + 0.75, 57.1, [(0.3, 0), (0.42, 0.0), (0.42, 0.35), (0.62, 0.45), (0.75, 0.62), (0.75, 0.85), (0.3, 1.0)], **white)
+
+
+def eaves(b, fine, w, heads):
+    """Copper cornice on brackets, black underneath, green on top."""
+    copper = dict(color=COPPER, mat=PAINT)
+    heads = np.asarray(heads)
+    w.moulds(b, -0.95, w.length + 0.95, 64.65, [(0.3, 0), (0.4, 0.05), (0.4, 0.5), (0.86, 0.62)], color=DARK, mat=PAINT, ao=0.7)
+    w.moulds(b, -0.95, w.length + 0.95, 65.27, [(0.86, 0), (0.9, 0.3), (0.98, 0.52), (0.98, 0.62), (0.0, 0.78)], **copper)
+    w.moulds(b, heads - 0.2, heads + 0.2, 63.75, [(0.3, 0.0), (0.48, 0.1), (0.44, 0.6), (0.8, 1.15), (0.8, 1.5), (0.3, 1.5)], color=DARK, mat=PAINT)
+    n = int(w.length / 0.72)
+    x = (np.arange(n) + 0.5) * w.length / n
+    w.boxes(fine, [(q - 0.13, q + 0.13, 65.02, 65.28, 0.4, 0.84) for q in x], skip="", color=(74, 122, 110), mat=PAINT)
+
+
+def dormer(b, fine, w, s, middle, g):
+    """Round-headed window in a copper frame; the middle one of three carries a pediment."""
+    copper, deep = dict(color=(120, 176, 156), mat=PAINT), 1.75
+    frame = arch_shape(0, 2.6, 67.5, 71.05, steps=8).difference(arch_shape(0, 1.7, 67.3, 70.6, steps=8))
+    w.plate(b, frame, -deep, 0.12, at=((s, 0.0),), **copper)
+    w.boxes(b, [(s - 0.95, s + 0.95, 66.75, 67.6, -0.12, 0.03)], color=WHITE, mat=PAINT)
+    w.plate(b, arch_shape(0, 1.7, 66.85, 70.6, steps=8), 0.02, 0.04, at=((s, 0.0),), color=(46, 48, 52), mat=GLASS, light=0.0)
+    w.boxes(b, [(s - 0.85, s + 0.85, 68.6, 68.75, 0.04, 0.09), (s - 0.05, s + 0.05, 68.75, 70.55, 0.04, 0.08), (s - 0.85, s - 0.74, 66.85, 69.8, 0.04, 0.09), (s + 0.74, s + 0.85, 66.85, 69.8, 0.04, 0.09)], color=WHITE, mat=PAINT)
+    ring = shapely.Point(0, 69.75).buffer(1.66, quad_segs=6).difference(shapely.Point(0, 69.75).buffer(1.25, quad_segs=6)).intersection(shapely.box(-2, 69.75, 2, 72))
+    w.plate(b, ring, -deep, 0.5, at=((s, 0.0),), **copper)
+    w.boxes(b, [(s + i * 1.56 - 0.27, s + i * 1.56 + 0.27, 69.5, 69.82, -deep, 0.5) for i in (-1, 1)], skip="", **copper)
+    # Scrolls that lean against both sides.
+    for i in (-1, 1):
+        q = shapely.Polygon([(i * 1.3, 67.5), (i * 1.86, 67.5), (i * 1.9, 67.95), (i * 1.56, 68.5), (i * 1.46, 69.55), (i * 1.3, 69.55)])
+        w.plate(b, q, -0.5, 0.1, at=((s, 0.0),), **copper)
+    if middle:
+        w.boxes(b, [(s - 1.75, s + 1.75, 71.3, 71.55, -deep, 0.56)], skip="", **copper)
+        for i in (-1, 1):
+            w.plate(b, shapely.Polygon([(i * 1.75, 71.55), (i * 0.4, 72.4), (i * 0.4, 72.08), (i * 1.3, 71.55)]), -deep, 0.56, at=((s, 0.0),), **copper)
+        w.plate(b, shapely.Polygon([(-1.6, 71.55), (1.6, 71.55), (0.4, 72.2), (-0.4, 72.2)]), -deep, 0.3, at=((s, 0.0),), **copper)
+        urn(fine, w.pts(s, 72.15, 0.2), 0.8, 0.22, (120, 176, 156), mat=PAINT)
+
+
+def mansard(b, fine, s, v0, v1, g, dormers):
+    """Green tiles in square courses, streaked by the weather, copper rolls on the hips and a crest along the top."""
+    foot, head = (U0, v0, U1, v1), (U0 + 1.5, v0 + 1.6, U1 - 1.9, v1 - 1.4)
+    if v0 > 0:
+        foot, head = (U0, v0, U1, v1), (U0 + 1.5, v0 + 1.0, U1 - 1.9, v1 - 1.4)
+    else:
+        head = (U0 + 1.5, v0 + 1.6, U1 - 1.9, v1 - 1.1)
+    z0, z1 = 67.5, 75.75
+    ring = lambda q: [(q[0], q[1]), (q[2], q[1]), (q[2], q[3]), (q[0], q[3])]
+    lo, hi = ring(foot), ring(head)
+    rng = np.random.default_rng(1910 + int(v0))
+    copper = dict(color=(118, 172, 152), mat=PAINT)
+    for i in range(4):
+        j = (i + 1) % 4
+        a, c, p, q = (np.array(r, float) for r in (lo[i], lo[j], hi[i], hi[j]))
+        length = np.linalg.norm(c - a)
+        n, m = max(6, int(round(length / 0.9))), 9
+        streak = rng.normal(0, 1, n + 1)
+        warm = 1.0 if i == 3 and v0 > 0 else 0.35  # the north pavilion's river side has turned yellowish
+        pt = lambda t, h: s.at(*((a + (c - a) * t) * (1 - h) + (p + (q - p) * t) * h), z0 + (z1 - z0) * h)
+        for r in range(m):
+            for k in range(n):
+                tone = 1 + 0.022 * streak[k] * (0.4 + r / m) + 0.018 * rng.normal()
+                x, y = (k + 0.5) / n, (r + 0.5) / m
+                worn = np.clip(1.15 - ((x - 0.5) / 0.52) ** 2 - ((y - 0.62) / 0.6) ** 2, 0, 1)
+                base = np.array(COPPER) * tone + np.array([40, 12, -52]) * warm * worn
+                b.flat([pt(k / n, r / m), pt((k + 1) / n, r / m), pt((k + 1) / n, (r + 1) / m), pt(k / n, (r + 1) / m)], [(0, 1, 2, 3)], color=np.clip(base, 0, 255), mat=PAINT)
+        nrm = np.cross(np.array(s.at(*c, z0)) - s.at(*a, z0), np.array(s.at(*p, z1)) - s.at(*a, z0))
+        nrm /= np.linalg.norm(nrm)
+        for r in range(1, 2 * m):
+            h = r / (2 * m)
+            fine.beam(np.array(pt(0, h)), np.array(pt(1, h)), 0.035, 0.03, up=nrm, color=(96, 146, 130), mat=PAINT)
+        for k in range(1, 2 * n):
+            t = k / (2 * n)
+            fine.beam(np.array(pt(t, 0)), np.array(pt(t, 1)), 0.03, 0.025, up=nrm, color=(100, 150, 134), mat=PAINT)
+        b.beam(np.array(pt(0, 0)), np.array(pt(0, 1)), 0.34, 0.3, up=nrm, **copper)
+        w = s.face(tuple(p), tuple(q))
+        w.boxes(b, [(-0.2, w.length + 0.2, z1 - 0.35, z1 + 0.25, -0.4, 0.2)], skip="B", **copper)
+        w.boxes(b, [(-0.28, w.length + 0.28, z1 + 0.25, z1 + 0.4, -0.4, 0.28)], skip="", color=DARK, mat=PAINT)
+        x = np.arange(0.8, w.length - 0.5, 1.5)
+        w.plate(fine, shapely.Polygon([(-0.55, 0.1), (-0.3, -0.12), (0, 0.02), (0.3, -0.12), (0.55, 0.1), (0.25, 0.12), (0, 0.26), (-0.25, 0.12)]), 0.2, 0.28, at=[(k, z1 - 0.1) for k in x], color=(150, 200, 180), mat=PAINT)
+        urn(b, s.at(*a, z0 - 0.1), 1.1, 0.28, (118, 172, 152), mat=PAINT)
+        urn(b, s.at(*p, z1 + 0.2), 1.0, 0.24, (118, 172, 152), mat=PAINT)
+    deck(b, s, ring(head), z1 + 0.2, color=(148, 146, 140))
+    for side, centres in dormers.items():
+        w = s.faces(*foot)[side]
+        for k, c in enumerate(centres):
+            dormer(b, fine, w, c, k == 1, g)
+
+
+def shaft(b, fine, s, g):
+    f = s.faces(U0, V0, U1, V1)
+    brick = dict(color=BROWN, mat=BRICK)
+    for side in "ENS":
+        w, cols = f[side], LONG if side == "E" else SHORT
+        left, right = street(b, fine, w, g, cols, 3, 12, 20.0, 54.0)
+        heads = np.clip((left + right) / 2, 0.45, w.length - 0.45)
+        street(b, fine, w, g, cols, 2, 2, 54.3, 57.4)
+        if side == "E":
+            top_middle(b, fine, w, g)
+            for part in (cols[:3], cols[6:]):
+                _storeys(b, fine, w, g, part, 0, 1)
+        else:
+            _storeys(b, fine, w, g, cols, 0, 1)
+        balcony(b, fine, w, heads, seed=len(cols) + ord(side))
+        eaves(b, fine, w, heads)
+        w.wall(b, -0.0, w.length, 65.9, 67.4, d=0.0, **brick)
+        w.boxes(b, [(0, w.length, 67.35, 67.55, -0.4, 0.12)], skip="", color=COPPER, mat=PAINT)
+
+
+def _storeys(b, fine, w, g, cols, k0, k1):
+    """The two storeys under the cornice: flush brick, no piers."""
+    z0, z1 = 58.3, 64.7
+    lo, hi = cols[0][0] - 3.1, cols[-1][0] + 3.1
+    lo, hi = (0.0 if cols[0][0] < 5 else lo + 0.85), (w.length if cols[-1][0] > w.length - 5 else hi - 0.85)
+    w.boxes(b, [(lo - (0.3 if lo == 0 else 0), hi + (0.3 if hi == w.length else 0), z0, z1, -0.1, 0.3)], skip="TB", color=BROWN, mat=BRICK)
+    for c, q, n, _ in cols:
+        for k in range(k0, k1 + 1):
+            a, z = q / 2 + 0.15, ROW(k)
+            w.wall(b, c - a, c + a, z - S / 2 + 0.55, z + S / 2 - 0.55, d=0.31, part=0, color=WHITE, mat=PAINT)
+            w.wall(b, c - q / 2, c + q / 2, z - H / 2, z + H / 2, d=0.32, part=g[("fit", q)], cols=1, rows=1, color=WHITE, mat=PAINT)
+            w.boxes(b, [(c - a, c + a, z - H / 2 - 0.16, z - H / 2, 0.3, 0.42)], color=WHITE, mat=PAINT)
+            if n == 3:
+                w.boxes(fine, [(c + i * q * 0.19 - 0.07, c + i * q * 0.19 + 0.07, z - H / 2, z + H / 2, 0.32, 0.37) for i in (-1, 1)], skip="TB", color=WHITE, mat=PAINT)
+
+
+def top_middle(b, fine, w, g):
+    """Middle of the street front: engaged columns through two storeys, white stucco storey above the cornice."""
+    white = dict(color=TERRA, mat=CONCRETE)
+    z0, z1 = 58.3, 64.7
+    a, c = 15.0, 30.8
+    w.wall(b, a, c, z0, z1, d=0.02, **white)
+    for m, q, n, _ in LONG[3:6]:
+        for k in (0, 1):
+            w.wall(b, m - q / 2, m + q / 2, ROW(k) - H / 2, ROW(k) + H / 2, d=0.03, part=g[("fit", q)], cols=1, rows=1, color=WHITE, mat=PAINT)
+            if n == 3:
+                w.boxes(fine, [(m + i * q * 0.19 - 0.07, m + i * q * 0.19 + 0.07, ROW(k) - H / 2, ROW(k) + H / 2, 0.03, 0.1) for i in (-1, 1)], skip="TB", color=WHITE, mat=PAINT)
+        w.boxes(b, [(m - q / 2, m + q / 2, ROW(1) + H / 2 + 0.2, ROW(0) - H / 2 - 0.2, 0.02, 0.14)], **white)
+    for x in (15.45, 19.37, 20.27, 25.53, 26.43, 30.35):
+        p = w.pts(x, 58.3, 0.12)
+        b.lathe([(0.5, 0), (0.5, 0.18), (0.4, 0.3), (0.38, 0.4), (0.33, 5.0), (0.36, 5.05), (0.52, 5.6)], center=p, sides=12, **white)
+        w.boxes(b, [(x - 0.5, x + 0.5, 63.9, 64.15, 0, 0.66)], skip="", **white)
+    w.boxes(b, [(a, c, 64.15, 64.7, 0, 0.6)], skip="T", **white)
+    # Later storey between the mansards.
+    stucco = dict(color=STUCCO, mat=PAINT)
+    w = Site.face(w.site, (9.9, -8.6), (9.9, 8.4))
+    w.wall(b, 0, w.length, 65.7, 71.2, **stucco)
+    for m in (3.2, 8.5, 13.8):
+        w.boxes(b, [(m - 1.15, m + 1.15, 66.9, 69.4, 0, 0.05)], color=(70, 72, 74), mat=PAINT)
+        w.wall(b, m - 1.05, m + 1.05, 67.0, 69.3, d=0.06, part=g[("fit", 2.35)], cols=1, rows=1, color=(70, 72, 74), mat=PAINT)
+
+
+def rear(b, fine, s, g):
+    """West side: plain brick, and the white light court that the top storeys bridge."""
+    f = s.faces(U0, V0, U1, V1)["W"]
+    brick, white = dict(color=(132, 114, 103), mat=BRICK), dict(color=(226, 226, 222), mat=PAINT)
+    at = lambda v: V1 - v
+    base, k1 = -1.5, 17
+    lo = LINE(k1) - S
+    columns = {"N": (V1, COURT[1], (19.5, 16.1, 13.8, 10.2)), "S": (COURT[0], V0, (-11.0, -14.5, -16.8, -20.1))}
+    for v0, v1, middles_ in columns.values():
+        a, c = at(v0), at(v1)
+        f.wall(b, a, c, base, lo, **brick)
+        edges = [a]
+        for m in middles_:
+            q = at(m)
+            f.wall(b, edges[-1], q - 0.8, lo, 64.7, **brick)
+            f.wall(b, q - 0.8, q + 0.8, lo, LINE(0), part=g["one"], cols=1, rows=k1 + 1, **brick)
+            f.wall(b, q - 0.8, q + 0.8, LINE(0), 64.7, **brick)
+            edges.append(q + 0.8)
+        f.wall(b, edges[-1], c, lo, 64.7, **brick)
+        f.wall(b, a, c, 64.7, 67.4, **brick)
+        x = [at(m) for m in middles_]
+        f.boxes(b, [(q - 0.7, q + 0.7, ROW(k) - 1.13, ROW(k) - 0.97, 0, 0.08) for q in x for k in range(k1 + 1)], skip="LR", color=WHITE, mat=PAINT)
+        f.boxes(b, [(a - (0.3 if a == 0 else 0), c + (0.3 if c > 40 else 0), 53.7, 54.3, 0, 0.35)], skip="", color=TERRA, mat=CONCRETE)
+        f.moulds(b, a - (0.3 if a == 0 else 0), c + (0.3 if c > 40 else 0), 57.0, [(0, 0), (0.12, 0), (0.12, 0.4), (0.3, 0.62), (0.3, 0.85), (0, 1.0)], color=TERRA, mat=CONCRETE)
+    # The court: open below, bridged from the 17th floor up.
+    a, c, d = at(COURT[1]), at(COURT[0]), 6.4
+    back = s.face((U0 + d, COURT[1]), (U0 + d, COURT[0]))
+    back.wall(b, 0, back.length, base, 59.9, part=0, **white)
+    back.wall(b, 0, back.length, lo, LINE(1), d=0.01, part=g["court"], cols=7, rows=k1, **white)
+    for p, q in (((U0, COURT[1]), (U0 + d, COURT[1])), ((U0 + d, COURT[0]), (U0, COURT[0]))):
+        w = s.face(p, q)
+        w.wall(b, 0, w.length, base, lo, **white)
+        w.wall(b, 0, w.length, lo, LINE(1), part=g["court"], cols=2, rows=k1, **white)
+    f.wall(b, a, c, 59.9, 70.6, **brick)
+    f.boxes(b, [(a - 0.2, c + 0.2, 59.75, 60.15, -0.4, 0.12)], skip="", color=(206, 196, 178), mat=STONE)
+    b.prism(s.polygon((U0, COURT[0]), (U0 + d, COURT[0]), (U0 + d, COURT[1]), (U0, COURT[1])), s.y(59.89), s.y(59.9), top=False, bottom=True, color=(150, 146, 140), ao=0.4)
+    m = (a + c) / 2
+    for z in (62.9, 67.6):
+        for q in (m - 4.7, m, m + 4.7):
+            for i in (-0.55, 0.55):
+                f.wall(b, q + i - 0.42, q + i + 0.42, z - 0.95, z + 0.95, d=0.03, part=g["slim"], cols=1, rows=1, color=(150, 140, 130), mat=PAINT)
+            f.boxes(b, [(q - 1.05, q + 1.05, z - 1.1, z - 0.96, 0, 0.1)], color=(196, 190, 178), mat=STONE)
+    f.boxes(b, [(a, c, 64.9, 65.5, 0, 0.35)], skip="", color=(120, 100, 84), mat=PAINT)
+    f.boxes(b, [(a, c, 70.4, 70.7, -0.4, 0.15)], skip="", color=(122, 80, 66), mat=PAINT)
+    for p, q in ((-0.95, a), (c, f.length + 0.95)):
+        f.moulds(b, p, q, 64.75, [(0, 0), (0.3, 0.1), (0.7, 0.5), (0.82, 0.8), (0.82, 1.0), (0, 1.15)], color=COPPER, mat=PAINT)
+
+
+def roofs(b, fine, s):
+    brick, white = dict(color=(150, 142, 134), mat=BRICK), dict(color=(222, 222, 218), mat=PAINT)
+    ring = [(U0, V0), (U1, V0), (U1, V1), (U0, V1)]
+    deck(b, s, ring, 66.6, color=(130, 128, 122))
+    deck(b, s, [(U0, COURT[0] - 0.4), (9.9, COURT[0] - 0.4), (9.9, 8.4), (U0, 8.4)], 70.3, color=(176, 174, 168))
+    s.box(b, -5.5, -9.6, 2.2, 9.4, 70.3, 76.1, **white)  # links the two mansards
+    s.box(b, -10.0, -3.0, -6.4, 2.2, 70.3, 74.2, color=(196, 194, 190), mat=PAINT)
+    s.box(b, -7.8, 3.6, -5.5, 7.6, 70.3, 74.5, color=(196, 194, 190), mat=PAINT)
+    s.box(b, 9.2, -8.6, 9.88, 8.4, 70.3, 71.2, **white)
+    for u, v in ((-3.6, 3.0), (-1.0, 3.4), (-3.0, -2.4), (0.6, -3.0)):
+        s.box(fine, u - 0.8, v - 0.7, u + 0.8, v + 0.7, 76.1, 77.2, color=(226, 228, 228), mat=PAINT)
+    equipment(fine, s.rect(3, -8, 9, 8), s.y(70.3), seed=19, density=2.2, big=False)
+    for u, v in ((-4.0, -15.0), (3.0, -14.2), (-3.2, 15.2), (4.1, 14.0)):  # vents on the mansards
+        fine.lathe([(0.3, 0), (0.3, 0.7), (0.45, 0.8), (0.0, 1.05)], center=s.at(u, v, 75.95), sides=10, color=(170, 172, 170), mat=PAINT)
+
+
+def base(b, fine, s, g):
+    """Cream terra cotta: shops, round-arched windows two storeys high, a dentil cornice and an ornamented storey."""
+    stone = dict(color=BASE, mat=STONE)
+    hall = dict(part=g["hall"], cols=1, rows=1, color=(58, 42, 36), mat=PAINT)
+    shop = dict(part=g["shop"], cols=1, rows=1, color=(58, 42, 36), mat=PAINT)
+    f = s.faces(U0, V0, U1, V1)
+    for side in "ENS":
+        w, cols = f[side], LONG if side == "E" else SHORT
+        x = [c for c, *_ in cols]
+        arched = [c for c, _, n, t in cols if n == 3 and not t]
+        plain = [c for c, _, n, t in cols if n == 2]
+        d = 0.42
+        p, q = w.plan(-d, d), w.plan(w.length + d, d)
+        A = lambda c: c + d  # cut_wall counts from the corner of this layer
+        doors = [m for m in x if side == "E" and abs(m - 22.9) < 1 or side != "E" and abs(m - 11.7) < 1]
+        holes = [shapely.box(A(c) - 1.5, s.y(-1.5 if c in doors else 0.25), A(c) + 1.5, s.y(4.5)) for c in x]
+        cut_wall(b, p, q, s.y(-1.6), s.y(5.2), holes, depth=0.45, behind=shop, **stone)
+        holes = [arch_shape(A(c), 2.4, s.y(6.0), s.y(12.2), steps=12) for c in arched] + [shapely.box(A(c) - 0.95, s.y(6.0), A(c) + 0.95, s.y(10.2)) for c in plain]
+        if side == "E":
+            holes += [arch_shape(A(c), 2.1, s.y(10.0), s.y(12.0), steps=10) for c in x[3:6]] + [shapely.box(A(c) - 1.05, s.y(6.0), A(c) + 1.05, s.y(9.2)) for c in x[3:6]]
+        cut_wall(b, p, q, s.y(5.2), s.y(13.5), holes, depth=0.5, behind=hall, **stone)
+        # Brown sign panels over the shops, granite foot, belt and sills.
+        for c in x:
+            w.boxes(b, [(c - 1.5, c + 1.5, 3.35, 4.5, 0, 0.12)], color=(84, 72, 62), mat=PAINT)
+            w.boxes(fine, [(c - 1.3, c + 1.3, 3.5, 4.3, 0.12, 0.15)], color=(100, 86, 74), mat=PAINT)
+        w.boxes(b, [(-d - 0.08, w.length + d + 0.08, 4.95, 5.25, d, d + 0.12)], skip="", **stone)
+        for c in arched + plain:
+            h = 1.55 if c in arched else 1.2
+            w.boxes(b, [(c - h, c + h, 5.7, 6.0, d, d + 0.28)], skip="", **stone)
+            w.boxes(fine, [(c + i * (h - 0.3) - 0.14, c + i * (h - 0.3) + 0.14, 5.3, 5.7, d, d + 0.2) for i in (-1, 1)], **stone)
+        ring = shapely.Point(0, 11.0).buffer(1.62, quad_segs=7).difference(shapely.Point(0, 11.0).buffer(1.22, quad_segs=7)).intersection(shapely.box(-3, 11.0, 3, 14))
+        w.plate(fine, ring, d, d + 0.1, at=[(c, 0) for c in arched], **stone)
+        w.plate(fine, shapely.Polygon([(-0.18, 12.1), (0.18, 12.1), (0.28, 13.0), (-0.28, 13.0)]), d, d + 0.24, at=[(c, 0) for c in arched], **stone)
+        fan = [shapely.LineString([(0, 11.0), (1.2 * np.cos(t), 11.0 + 1.2 * np.sin(t))]).buffer(0.035, cap_style=2) for t in np.linspace(0, np.pi, 7)[1:-1]]
+        half = shapely.Point(0, 11.0).buffer(0.55, quad_segs=5).difference(shapely.Point(0, 11.0).buffer(0.47, quad_segs=5))
+        w.plate(fine, shapely.union_all([*fan, half, shapely.box(-1.2, 10.93, 1.2, 11.07)]).intersection(shapely.box(-2, 10.9, 2, 13)), d - 0.5, d - 0.42, at=[(c, 0) for c in arched], color=(58, 42, 36), mat=PAINT)
+        for c in plain:  # cartouche over the plain windows
+            w.plate(fine, shapely.box(-0.85, -0.65, 0.85, 0.65).difference(shapely.box(-0.55, -0.4, 0.55, 0.4)), d, d + 0.1, at=((c, 11.6),), **stone)
+        # Main cornice with dentils.
+        w.moulds(b, -d - 0.75, w.length + d + 0.75, 13.3, [(d, 0), (d + 0.12, 0.05), (d + 0.12, 0.35), (d + 0.28, 0.42), (d + 0.28, 0.8), (d + 0.62, 0.92), (d + 0.75, 1.15), (d + 0.75, 1.32), (0.3, 1.45)], **stone)
+        n = int((w.length + 2 * d) / 0.42)
+        t = -d + (np.arange(n) + 0.5) * (w.length + 2 * d) / n
+        w.boxes(fine, [(q - 0.11, q + 0.11, 13.75, 14.05, d + 0.12, d + 0.46) for q in t], skip="T", **stone)
+        # Ornamented storey.
+        w.boxes(b, [(-0.36, w.length + 0.36, 14.6, 20.0, -0.1, 0.36)], skip="TB", color=TERRA, mat=CONCRETE)
+        for c, q, n, _ in cols:
+            w.boxes(b, [(c - q / 2 - 0.2, c + q / 2 + 0.2, 15.55, 18.35, 0.36, 0.44)], color=TERRA, mat=CONCRETE)
+            w.wall(b, c - q / 2, c + q / 2, 15.8, 18.1, d=0.45, part=g[("fit", q)], cols=1, rows=1, color=WHITE, mat=PAINT)
+            if n == 3:
+                w.boxes(fine, [(c + i * q * 0.19 - 0.07, c + i * q * 0.19 + 0.07, 15.8, 18.1, 0.45, 0.5) for i in (-1, 1)], skip="TB", color=WHITE, mat=PAINT)
+        gaps = [(cols[0][0] - cols[0][1] / 2) / 2] + [(p0[0] + p0[1] / 2 + p1[0] - p1[1] / 2) / 2 for p0, p1 in zip(cols, cols[1:])] + [w.length - (w.length - cols[-1][0] - cols[-1][1] / 2) / 2]
+        strip = shapely.box(-0.26, 15.5, 0.26, 18.3)
+        w.plate(fine, strip.difference(shapely.box(-0.18, 15.6, 0.18, 18.2)), 0.36, 0.44, at=[(q, 0) for q in gaps], color=(238, 232, 218), mat=CONCRETE)
+        w.plate(fine, shapely.union_all([shapely.Point(0, 15.85 + 0.36 * i).buffer(0.14, quad_segs=2) for i in range(7)]), 0.36, 0.46, at=[(q, 0) for q in gaps], color=(238, 232, 218), mat=CONCRETE)
+        w.moulds(b, -0.6, w.length + 0.6, 19.65, [(0.36, 0), (0.6, 0.12), (0.6, 0.35), (0.3, 0.45)], color=TERRA, mat=CONCRETE)
+        w.boxes(b, [(-0.45, w.length + 0.45, 18.6, 18.72, 0.3, 0.45)], skip="", color=TERRA, mat=CONCRETE)
+        n = int(w.length / 1.05)
+        swag = shapely.Polygon([(-0.5, 0.2), (-0.3, -0.12), (0, -0.24), (0.3, -0.12), (0.5, 0.2), (0.3, 0.1), (0, 0.0), (-0.3, 0.1)])
+        t = (np.arange(n) + 0.5) * w.length / n
+        w.plate(fine, swag, 0.36, 0.5, at=[(q, 19.2) for q in t], color=(214, 206, 188), mat=CONCRETE)
+        w.plate(fine, shapely.Point(0, 0.12).buffer(0.13, quad_segs=2), 0.36, 0.54, at=[(q + 0.5 * w.length / n, 19.25) for q in t[:-1]], color=(214, 206, 188), mat=CONCRETE)
+    portal(b, fine, f["E"], stone)
+    # Flat canopy over the door on Madison Avenue.
+    w = f["S"]
+    s.box(b, -3.0, -27.3, 1.6, V0, 2.55, 2.95, skip=(), color=(58, 60, 60), mat=PAINT)
+    s.box(b, -2.7, -27.0, 1.3, V0 - 0.5, 2.53, 2.56, skip=("+y",), color=(255, 226, 184), mat=PAINT, light=0.05)
+    for u in (-2.8, 1.4):
+        b.beam(s.at(u, -26.9, 2.95), s.at(u, V0 - 0.4, 5.6), 0.05, 0.05, color=(58, 60, 60), mat=PAINT)
+
+
+def portal(b, fine, w, stone):
+    """Four fluted pilasters round the door on Second Street."""
+    d = 0.42
+    flute = [(-0.62, d), (-0.62, d + 0.42)] + [(x, d + 0.42 - (0.07 if i % 2 else 0.0)) for i, x in enumerate(np.linspace(-0.5, 0.5, 11))] + [(0.62, d + 0.42), (0.62, d)]
+    posts = (15.25, 20.25, 25.55, 30.55)
+    w.shafts(b, posts, flute, 1.5, 11.6, top=False, **stone)
+    w.boxes(b, [(c - 0.75, c + 0.75, -1.6, 1.5, d, d + 0.55) for c in posts], **stone)
+    w.moulds(b, [c - 0.66 for c in posts], [c + 0.66 for c in posts], 11.6, [(d, 0), (d + 0.45, 0.0), (d + 0.5, 0.5), (d + 0.68, 1.0), (d + 0.68, 1.15), (d, 1.15)], **stone)
+    leaf = shapely.Polygon([(-0.16, 0), (0.16, 0), (0.2, 0.45), (0, 0.62), (-0.2, 0.45)])
+    w.plate(fine, leaf, d + 0.42, d + 0.62, at=[(c + i * 0.4, 11.75) for c in posts for i in (-1, 0, 1)], **stone)
+    w.boxes(b, [(14.5, 31.3, 12.75, 13.35, d, d + 0.5)], skip="", **stone)
+    w.moulds(b, 14.3, 31.5, 13.35, [(d + 0.5, 0), (d + 0.6, 0.1), (d + 0.6, 0.45), (d + 1.05, 0.6), (d + 1.15, 0.85), (d + 1.15, 1.1), (0.3, 1.25)], **stone)
+    x = np.arange(14.75, 31.2, 0.68)
+    w.boxes(fine, [(q - 0.16, q + 0.16, 13.5, 13.93, d + 0.55, d + 0.98) for q in x], skip="T", **stone)
+    w.boxes(b, [(c - 1.3, c + 1.3, 9.3, 9.9, d, d + 0.1) for c in (17.6, 22.9, 28.2)], skip="", **stone)
+    w.boxes(b, [(c - 1.35, c + 1.35, 5.75, 6.0, d, d + 0.25) for c in (17.6, 22.9, 28.2)], skip="", **stone)
+    w.boxes(b, [(21.1, 24.7, 2.75, 4.95, d, d + 0.12)], **stone)
+    w.text(fine, "EXCHANGE BUILDING", 22.9, 3.08, 0.2, d=d + 0.125, font="cinzel", weight=700, depth=0.02, color=(92, 84, 72))
+    w.boxes(b, [(22.0, 23.8, 3.6, 4.6, d + 0.12, d + 0.14)], color=(40, 42, 44), mat=GLASS)
+    w.boxes(b, [(21.4, 24.4, 2.35, 2.75, d, d + 1.3)], skip="", color=(38, 40, 42), mat=PAINT)
+    w.boxes(b, [(21.6, 24.2, 2.33, 2.36, d + 0.1, d + 1.2)], skip="TFLR", color=(255, 226, 184), light=0.06)
+
+
+def build(b, fine, origin):
+    s = Site("exchange", origin)
+    s.start(b, fine)
+    g = windows(b)
+    for i, (w, n) in enumerate(((2.65, 3), (3.3, 3), (4.7, 4), (2.35, 2), (2.6, 3))):  # the same sashes without wall round them
+        g[("fit", w)] = b.glazing(bay=w, storey=H, w=w - 0.02, h=H - 0.02, mull=(w / n if n % 2 == 0 else 0, H / 2), frame=WHITE, glass=(40, 42, 46), blinds=0.6, use=FLATS, bar=0.05, recess=0.06, seed=0.51 + 0.02 * i)
+    shaft(b, fine, s, g)
+    rear(b, fine, s, g)
+    roofs(b, fine, s)
+    e = [c for c, *_ in LONG]
+    n = [c for c, *_ in SHORT]
+    mansard(b, fine, s, V0, COURT[0] - 0.5, g, {"E": [e[0], e[1], e[2]], "S": n[1:4], "W": [3.0, 7.45, 11.9]})
+    mansard(b, fine, s, 8.4, V1, g, {"E": [e[6] - 31.6, e[7] - 31.6, e[8] - 31.6], "N": n[1:4], "W": [3.0, 7.45, 11.9]})
+    base(b, fine, s, g)
+    ring = [(U0, V0), (U1, V0), (U1, V1), (U0, V1)]
+    detail = "1910, N. M. Woods Jr., 19 stories, built for the Memphis Merchants Exchange. Now apartments."
+    return [s.place("Exchange Building", detail, ring, 76.5)], [s.world.ring(*ring)]

@@ -80,6 +80,8 @@ def edge_sides(edges, pieces, kerbs):
             side = "LR"[k]
             st = e["step"][k]
             raised = st > (0.075 if fast else 0.04) if st is not None else not fast and CLASSES[e["cls"]][1] >= 3 and shapely.contains_xy(CBD, *c[0]) or (st is None and not fast and e["cls"] in ("residential", "tertiary", "secondary", "primary", "unclassified", "pedestrian"))
+            # Downtown every street has kerbs. Where the survey shows no step, a parked car is assumed to have hidden it.
+            raised = (raised or not fast and shapely.contains_xy(CBD, *c[0])) and not e.get("flush")
             lines.append(shapely.LineString(c))
             info.append(dict(edge=i, side=side, raised=bool(raised), band=bands(e, m, side), fast=fast))
     return shapely.STRtree(np.array(lines, dtype=object)), info

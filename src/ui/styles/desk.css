@@ -1,5 +1,6 @@
 .bank {
   position: relative;
+  container-type: inline-size;
   display: grid;
   grid-template-columns: 1.35rem repeat(6, minmax(0, 1fr));
   margin: 0 -1.25rem;
@@ -16,12 +17,9 @@
   transition: opacity var(--quick);
 }
 
-.strip.out :is(.strip-value, .strip-fader) {
-  opacity: 0.42;
-}
-
-.strip.silent :is(.strip-value, .strip-fader) {
-  opacity: 0.5;
+/* Out of the mix, but still legible: 0.6 keeps the figures above 4.5:1. */
+.strip:is(.out, .silent) :is(.strip-value, .strip-fader) {
+  opacity: 0.6;
 }
 
 .strip-value {
@@ -265,6 +263,49 @@
   background: #fff8ea;
 }
 
+/* Under the six channels: what comes in from outside, lettered on the same tape. */
+.aux:not([hidden]) {
+  display: grid;
+  grid-template-columns: 3.1rem 1fr auto;
+  align-items: center;
+  gap: 0 0.7rem;
+  margin: 0.95rem -0.75rem 0 0;
+}
+
+.aux .scribble {
+  margin: 0;
+}
+
+.aux .scribble[aria-pressed='true']::after {
+  left: 100%;
+  top: 50%;
+  width: 0.45rem;
+  height: 0.9rem;
+  margin: -0.45rem 0 0;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.aux-value {
+  font-size: 0.82rem;
+  line-height: 1.2;
+  color: var(--paper-2);
+}
+
+.aux-value .last {
+  white-space: nowrap;
+}
+
+.aux-value b {
+  font-size: 1.05rem;
+  font-weight: 620;
+  font-stretch: 86%;
+  color: var(--paper);
+}
+
+.aux .key {
+  font-size: 0.86rem;
+}
+
 .detail {
   margin-top: 1.15rem;
   min-height: 9rem;
@@ -294,7 +335,7 @@
   font-weight: 600;
 }
 
-.detail .note {
+.detail .why {
   grid-column: 1 / -1;
   text-align: left;
   font-size: 0.82rem;
@@ -331,7 +372,7 @@
 }
 
 .master.off .master-line {
-  opacity: 0.45;
+  opacity: 0.62;
 }
 
 /* Sliders that lie down. */
@@ -479,7 +520,30 @@
   }
 }
 
-/* Low windows: shorter faders, keys side by side again. */
+/* Narrow desks: a figure of four digits still has to stay inside its strip. */
+@container (max-width: 22rem) {
+  .strip-value {
+    padding-left: 0.3rem;
+  }
+  .strip-value b {
+    font-size: 1.12rem;
+    font-stretch: 72%;
+  }
+  .strip-value b.long {
+    font-size: 0.98rem;
+    font-stretch: 64%;
+  }
+}
+
+@media (pointer: fine) {
+  @container (max-width: 22rem) {
+    .square {
+      width: 1.2rem;
+    }
+  }
+}
+
+/* Low windows: shorter faders and one line for the unit. */
 @media (max-height: 480px) {
   .strip {
     --fader: 5rem;
@@ -488,8 +552,10 @@
     height: 2.7rem;
     padding-top: 0.15rem;
   }
-  .strip-value b {
-    font-size: 1.08rem;
+  .strip-value b,
+  .strip-value b.long {
+    font-size: 1rem;
+    font-stretch: 74%;
     line-height: 1.35rem;
   }
   .strip-value > span:not(.mark) {
@@ -504,9 +570,15 @@
   }
   .bank-scale {
     height: 5rem;
-    margin-top: calc(2.7rem + max(5.2rem, 88px) + 4px + 0.2rem);
+    margin-top: calc(2.7rem + 2.1rem);
   }
   .bank-scale span:nth-child(3) {
     display: none;
+  }
+}
+
+@media (max-height: 480px) and (pointer: coarse) {
+  .bank-scale {
+    margin-top: calc(2.7rem + max(5.2rem, 88px) + 4px + 0.2rem);
   }
 }

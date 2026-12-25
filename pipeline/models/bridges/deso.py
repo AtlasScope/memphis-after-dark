@@ -2,6 +2,7 @@
 import numpy as np
 
 from . import lines as L
+from . import repair
 from .kit import *
 from .roads import *
 from .site import *
@@ -15,9 +16,10 @@ HANG = 48.0  # height of the light screen that the hangers make, from the tie up
 
 
 def paints(p):
-    p.add("m_steel", [160, 181, 180], rough=0.62, rust=0.22, chalk=0.75)
-    p.add("m_fresh", [112, 154, 152], rough=0.5, rust=0.12, chalk=0.25)
-    p.add("m_girder", [97, 129, 123], rough=0.55, rust=0.18, chalk=0.45)
+    p.add("m_steel", [165, 171, 170], rough=0.62, rust=0.2, chalk=0.75)
+    p.add("m_plate", [146, 156, 148], rough=0.6, rust=0.2, chalk=0.6)
+    p.add("m_fresh", [108, 134, 122], rough=0.5, rust=0.12, chalk=0.25)
+    p.add("m_girder", [139, 148, 140], rough=0.55, rust=0.16, chalk=0.45)
     p.add("m_rope", [118, 124, 124], rough=0.5, metal=0.5, rust=0.2)
     p.add("galvanised", [152, 156, 156], rough=0.48, metal=0.6, rust=0.12)
     p.add("lamp_post", [146, 150, 150], rough=0.45, metal=0.6, rust=0.1)
@@ -26,12 +28,13 @@ def paints(p):
     p.add("deck_concrete", [150, 143, 130], rough=0.9)
     p.add("barrier", [158, 152, 140], rough=0.9)
     p.add("deck_under", [118, 113, 103], rough=0.95)
-    p.add("tan_concrete", [157, 138, 110], rough=0.92)
-    p.add("cap_concrete", [170, 163, 149], rough=0.9)
+    p.add("tan_concrete", [176, 159, 132], rough=0.92)
+    p.add("cap_concrete", [176, 170, 157], rough=0.9)
     p.add("blue_grey", [150, 162, 170], rough=0.85)
     p.add("girder_concrete", [158, 147, 126], rough=0.92)
-    p.add("bearing", [88, 128, 118], rough=0.5)
+    p.add("bearing", [100, 132, 116], rough=0.5)
     p.add("drain", [196, 198, 194], rough=0.6)
+    p.add("sign_yellow", [226, 178, 30], rough=0.5, rust=0.0, chalk=0.2)
 
 
 def show(p0, p1):
@@ -57,12 +60,11 @@ def arches(site):
         "top_chord": main, "lower_chord": main, "tie": dict(main, group=DARK), "pier_post": main, "end_post": main,
         **{f"verticals_{k}": main for k in ("heavy", "medium", "light")},
         "diagonals_heavy": main, "diagonals": main, "diagonals_light": main,
-        "pier_struts": dict(main, paint="m_fresh"),
+        "pier_struts": dict(main, paint="m_girder"),
         "struts_top": dict(thin, cls=MAIN), "struts_mid": dict(thin, cls=BRACE), "struts_low": dict(thin, cls=MAIN),
-        "struts_low_arched": dict(thin, paint="m_fresh", cls=MAIN),
-        "sway_frames": dict(thin, shape=IBEAM, cls=BRACE), "sway_frames_portal": dict(thin, shape=IBEAM, cls=BRACE),
-        "top_laterals": dict(thin, shape=IBEAM, cls=BRACE),
-        "floorbeams": dict(paint="m_fresh", shape=IBEAM, pat=(WEB, PLAIN, PLAIN), period=1.4, cls=BRACE),
+        "struts_low_arched": dict(thin, cls=MAIN), "sway_frames": dict(thin, cls=BRACE), "sway_frames_portal": dict(thin, cls=BRACE),
+        "top_laterals": dict(thin, cls=BRACE),
+        "floorbeams": dict(paint="m_fresh", shape=IBEAM, pat=(WELDED, PLAIN, PLAIN), period=1.4, cls=BRACE),
         "fascia_stringers": dict(paint="m_girder", shape=IBEAM, cls=BRACE),
     }
     normals = {"t": T, "x": X, "h": UP}
@@ -83,16 +85,10 @@ def arches(site):
     x = -151.82 + 11.43 * k
     y = lambda q: np.interp(q, L.deso()["i40_arches"][:, 0, 0], L.deso()["i40_arches"][:, 0, 1])
     for o in (-11.0, -8.4, -5.7, -3.0, 3.0, 5.7, 8.4, 11.0):
-        a = np.stack([x, y(x) - 0.32 - abs(o) * 0.011, np.full(48, MID + o)], 1)
-        b = np.stack([x + 11.43, y(x + 11.43) - 0.32 - abs(o) * 0.011, np.full(48, MID + o)], 1)
-        s.bars(a, b, T, 0.2, 0.5, shape=IBEAM, paint="m_girder", cls=MINOR)
-    # Gussets on both faces of every node
-    for px, py, pz, w, hgt in M["gussets"]["plates"]:
-        at = np.array([[px, py, pz]])
-        site.solid.show = round(1 + 254 * float(show(at, at)[0, 1])) if py > 37.5 else 0
-        for side in (1, -1):
-            plate(site.solid, [px, py, pz + side * 0.34], X, UP, (w, hgt), PLATE, "m_steel", T * side)
-    site.solid.show = 0
+        a = np.stack([x, y(x) - 0.53 - abs(o) * 0.011, np.full(48, MID + o)], 1)
+        b = np.stack([x + 11.43, y(x + 11.43) - 0.53 - abs(o) * 0.011, np.full(48, MID + o)], 1)
+        s.bars(a, b, T, 0.2, 0.53, shape=IBEAM, paint="m_girder", cls=MINOR, under=True)
+    gussets(site)
     # A cable on stanchions along both top chords, for the people who paint and inspect it
     top = np.array(next(g for g in M["members"] if g["name"] == "top_chord")["members"], float)
     lift = 0.432 + 0.5
@@ -106,13 +102,65 @@ def arches(site):
         site.light("flood", p, (p[0] - PIERS[0]) / (PIERS[2] - PIERS[0]), 1)
     for p in f["lower_chord_floods"]:
         site.light("flood", p, (p[0] - PIERS[0]) / (PIERS[2] - PIERS[0]), 0)
-    # Caged ladder on the river side of Pier B
-    a = np.array([PIERS[1] - 1.2, 36.2, SOUTH + 1.9])
-    s.bars([a], [a - UP * 21], X, 0.05, 0.7, shape=SCREEN, pat=(TIES,) * 3, period=0.3, paint="m_fresh", cls=FINE)
-    s.bars([a + T * 0.45], [a + T * 0.45 - UP * 21], T, 0.05, 0.75, shape=SCREEN, pat=(BATTENS,) * 3, period=1.2, paint="m_fresh", cls=CLOSE)
+    # Caged ladder from the top of Pier B to the deck, beside both trusses
+    for z, out_ in ((SOUTH, 1.0), (NORTH_Z, -1.0)):
+        a = np.array([PIERS[1] + 2.1, 34.6, z + out_ * 1.35])
+        s.bars([a], [a + UP * 5.0], T, 0.05, 0.5, shape=SCREEN, pat=(TIES,) * 3, period=0.3, paint="bearing", cls=MINOR)
+        s.bars([a + T * out_ * 0.35 + UP * 1.6], [a + T * out_ * 0.35 + UP * 5.6], T, 0.75, 0.7, shape=OPEN, pat=(BATTENS,) * 3, period=0.75, paint="bearing", cls=MINOR)
 
 
-def cap_rail(site, x, z, y, r, paint="m_steel"):
+def gussets(site):
+    """Plates on both faces of every node, cut as photographs show them: along the top chord as deep as the chord and
+    tapering below it to where the web members enter, along the lower chord eight-sided and turned with the chord."""
+    q = site.solid
+    nodes = {k: np.array(sorted({(round(p[0], 2), p[1]) for m in next(g for g in M["members"] if g["name"] == k)["members"] for p in (m[:3], m[3:])})) for k in ("top_chord", "lower_chord")}
+    depth = M["sections"][next(g for g in M["members"] if g["name"] == "top_chord")["section"]]["d"] / 2
+    for px, py, pz, w, hgt in M["gussets"]["plates"]:
+        kind, off = min(((k, abs(np.interp(px, v[:, 0], v[:, 1]) - py)) for k, v in nodes.items()), key=lambda x: x[1])
+        line = nodes[kind]
+        before, after = np.interp([px - 6, px + 6], line[:, 0], line[:, 1])
+        along = unit(np.array([12.0, after - before, 0.0])) if off < 0.3 else X
+        at = np.array([[px, py, pz]])
+        q.show = round(1 + 254 * float(show(at, at)[0, 1])) if py > 37.5 else 0
+        for side in (1, -1):
+            c = np.array([px, py, pz + side * 0.34])
+            if min(abs(px - x) for x in PIERS) < 0.2 and py < 38:
+                bearing_plates(q, c, w, hgt, side)
+            elif kind == "top_chord" and off < 0.3:
+                up = np.cross(T, along)
+                ring_ = [c + along * u * w / 2 + up * v for u, v in ((-1, -depth), (-1, depth - 0.01), (1, depth - 0.01), (1, -depth), (0.52, -depth - 1.35), (-0.52, -depth - 1.35))]
+                edge_plate(q, ring_, T * side, "m_steel", (w / 2, 1.3))
+            else:
+                plate(q, c, along, np.cross(T, along), (w, hgt * 0.9), PLATE, "m_steel", T * side)
+    q.show = 0
+
+
+def edge_plate(solid, ring_, n, paint, half, thick=0.03):
+    """A flat plate of any outline, facing n, with its rim."""
+    r = np.array(ring_, float)
+    outline_plate(solid, r + n * thick, n, PLATE, paint, half)
+    c = r.mean(0)
+    for a, b in zip(r, np.roll(r, -1, 0)):
+        if np.dot(np.cross(b - a, n), (a + b) / 2 - c) < 0:
+            a, b = b, a
+        solid.quad(a, b, b + n * thick, a + n * thick, PLATE, paint, uv=[[9, 9]] * 4)
+
+
+def bearing_plates(q, c, w, hgt, side):
+    """Where a truss stands on its bearing. In the middle of the bridge both arches come down on one node: five plates
+    behind one another, cut like a bell. At the ends it is a box, greener than the rest."""
+    if abs(c[0] - PIERS[1]) < 0.2:
+        for off in (0.0, 0.42, 0.84):
+            e = c + T * side * off
+            half, top = 2.95 - 0.25 * (off > 0.5), 1.75
+            ring_ = [e + X * u * half + UP * v for u, v in ((-1.0, -1.25), (-1.0, 0.35), (-0.78, 1.15), (-0.55, top), (0.55, top), (0.78, 1.15), (1.0, 0.35), (1.0, -1.25))]
+            edge_plate(q, ring_, T * side, "m_plate" if off else "m_girder", (half, 1.5))
+    else:
+        inward = 1.0 if c[0] < PIERS[1] else -1.0
+        plate(q, c + X * inward * 0.35 + UP * 0.1, X, UP, (w * 0.86, hgt * 0.8), PLATE, "m_plate", T * side, cut=0.06)
+
+
+def cap_rail(site, x, z, y, r, paint="bearing"):
     q = np.array([[x + r * np.cos(t), y + 0.55, z - r * np.sin(t)] for t in np.linspace(0, 2 * np.pi, 17)])
     site.steel.bars(q[:-1], q[1:], L.right_of(L.directions(q))[:-1], 0.03, 1.1, shape=SCREEN, pat=(POSTS,) * 3, period=1.2, paint=paint, cls=FINE)
 
@@ -169,7 +217,7 @@ def cross(steel, k, pairs, depth, top, paint, cls=MINOR):
     for a, b in pairs:
         p, q = c + r * a, c + r * b
         for i, j in ((top, top + depth), (top + depth, top), (top + depth, top + depth)):
-            steel.bars(p - UP * i, q - UP * j, L.directions(c), 0.12, 0.12, shape=IBEAM, paint=paint, cls=cls)
+            steel.bars(p - UP * i, q - UP * j, L.directions(c), 0.12, 0.12, shape=IBEAM, paint=paint, cls=cls, under=True)
 
 
 def boxes(site, k, pairs, depth, paint):
@@ -181,63 +229,100 @@ def boxes(site, k, pairs, depth, paint):
         site.solid.sweep(c, r, prof, PAINTED, paint, flip=True)
 
 
-THREE = lambda e, w: [
-    (C, 0.95, 0.12, YELLOW, -1e4, 1e4), (C, 5.02, 0.12, DASHED, -1e4, 1e4), (C, 8.67, 0.12, DASHED, -1e4, 1e4), (C, e, 0.12, WHITE, -1e4, 1e4),
-    (C, -0.95, 0.12, YELLOW, -1e4, 1e4), (C, -4.73, 0.12, DASHED, -1e4, 1e4), (C, -8.23, 0.12, DASHED, -1e4, 1e4), (C, -w, 0.12, WHITE, -1e4, 1e4)]
+# Painted lines, read off the aerial picture of June 2025 after taking out the lean of the high decks in it (15.3 m to
+# the west and 1.7 m to the south at 39 m). Offsets are good to about 0.3 m, ends to about 2 m.
+EAST = [(C, 0.95, 0.12, YELLOW, *ALL), (C, 4.97, 0.12, DASHED, *ALL)]
+WEST = [(C, -0.95, 0.12, YELLOW, *ALL), (C, -4.75, 0.12, DASHED, *ALL)]
+PLAIN_THREE = EAST + [(C, 8.65, 0.12, DASHED, *ALL), (C, 12.35, 0.12, WHITE, *ALL)]
+WEST_THREE = WEST + [(C, -8.3, 0.12, DASHED, *ALL), (C, -11.95, 0.12, WHITE, *ALL)]
 
 
 def decks(site, D):
     q, s, lay = site.solid, site.steel, site.layouts
-    plain = lay.add("i40_plain", [])
-    main = lay.add("i40_three", THREE(12.35, 11.85))
-    west = lay.add("i40_embankment", [
-        (C, 1.5, 0.12, YELLOW, -1e4, 1e4), (C, 5.2, 0.12, DASHED, -1e4, 1e4), (C, 8.9, 0.12, DASHED, -1e4, 1e4), (C, 12.6, 0.12, WHITE, -1e4, 1e4),
-        (C, -1.5, 0.12, YELLOW, -1e4, 1e4), (C, -5.2, 0.12, DASHED, -1e4, 1e4), (C, -8.9, 0.12, DASHED, -1e4, 1e4), (C, -12.6, 0.12, WHITE, -1e4, 1e4)])
     at = lambda n, step: L.resample(D[n], step)
     v = at("i40_relief_viaduct", 12.0)
-    deck(q, v, west, surface=ASPHALT, parapet=(0.81, 0.81), edge=0.42)
+    three = lay.add(PLAIN_THREE + WEST_THREE, BANK)
+    deck(q, v, lay.add(PLAIN_THREE + WEST_THREE, RELIEF), surface=ASPHALT, parapet=(0.81, 0.81), edge=0.42)
     barrier(q, v[:, 0])
     girders(s, v[::1], [-13.4, -10.6, -7.8, -5.0, -2.0, 2.0, 5.0, 7.8, 10.6, 13.4], 1.1, 0.24, "girder_concrete", flange=0.45, pattern=PLAIN)
     e = at("i40_embankment", 15.0)
     e = e + UP * 0.1  # clear of the terrain mesh, which follows the same measured surface
-    deck(q, e, west, surface=ROAD, parapet=(0, 0), sides=(False, False), slab=1.2)
+    wide = lay.add(PLAIN_THREE + WEST + [(C, -8.5, 0.12, DASHED, *ALL), (C, -12.4, 0.12, DOTTED, *ALL), (C, -15.8, 0.12, WHITE, *ALL)], BANK)
+    for i, j, look in ((0, 42, wide), (42, 86, three), (86, 111, wide), (111, len(e) - 1, three)):  # an entrance and an exit of the next junction
+        deck(q, e[i:j + 1], look, surface=ROAD, parapet=(0, 0), sides=(False, False), slab=1.2, s0=L.along(e)[i])
     barrier(q, e[:, 0])
+    main = lay.add(PLAIN_THREE + WEST_THREE, RIVER)
+    # Over the river wide dots warn that the right lane will leave at Exit 1
+    exit_only = lay.add(EAST + [(C, 8.67, 0.2, DOTTED, *ALL), (C, 12.35, 0.12, WHITE, *ALL)] + WEST_THREE, RIVER)
     g = at("i40_girders", 5.1)
     deck(q, g, main, parapet=(0.81, 0.81))
     barrier(q, g[:, 0])
     a = at("i40_arches", 5.715)
-    deck(q, a, main, parapet=(0.58, 0.58), slab=0.2)
-    barrier(q, a[:, 0], height=0.72)
+    deck(q, a, exit_only, parapet=(0.63, 0.63), slab=0.25)
+    barrier(q, a[:, 0], height=0.76)
     # pipe rail on the parapets of the arches, posts at the quarter points of each panel
     for side in (1, 2):
         out = (a[:, side] - a[:, 0]) * [1, 0, 1]
-        p = a[:, side] + unit(out) * 0.3 + UP * (0.58 + 0.18)
+        p = a[:, side] + unit(out) * 0.3 + UP * (0.63 + 0.18)
         s.bars(p[:-1], p[1:], T, 0.06, 0.36, shape=SCREEN, pat=(POSTS,) * 3, period=2.857, paint="galvanised", cls=MINOR)
-    # joints: dark steel fingers across the road
-    for x in (*PIERS[::2], -993.1, -1291.8, 339.0):
+    # Joints. At both ends of the arches steel fingers reach across the lanes in a dark band two metres wide, from edge
+    # line to edge line; the others are a hand's breadth of rubber and steel.
+    for x, half in ((PIERS[0], 0.95), (PIERS[2], 0.95), (-993.1, 0.22), (-1291.8, 0.22), (339.0, 0.3)):
         n = next(n for n in ("i40_girders", "i40_arches", "i40_trunk") if D[n][0, 0, 0] - 0.5 <= x <= D[n][-1, 0, 0] + 0.5)
-        k = L.resample(D[n], at=np.interp([x - 0.35, x + 0.35], D[n][:, 0, 0], L.along(D[n])))
-        for a0, b0 in ((2, 0), (0, 1)):
-            pos = np.stack([k[:, a0], k[:, b0]], 1) + UP * 0.012
+        ends = [D[m] for m in ("i40_girders", "i40_arches", "i40_trunk") if D[m][0, 0, 0] - 1 <= x + half and x - half <= D[m][-1, 0, 0] + 1]
+        k = np.concatenate([L.resample(D[n], at=np.interp([max(x - half, D[n][0, 0, 0]), min(x + half, D[n][-1, 0, 0])], D[n][:, 0, 0], L.along(D[n])))])
+        if len(ends) > 1:  # the band lies on two pieces of deck
+            k = np.stack([np.stack([[np.interp(q_, np.concatenate([d[:, 0, 0] for d in ends]), np.concatenate([d[:, i, j] for d in ends])) for j in range(3)] for i in range(3)]) for q_ in (x - half, x + half)])
+        for a0 in (1, 2):
+            c, e = k[:, 0], k[:, a0]
+            f = unit((e - c) * [1, 0, 1])
+            wide = np.linalg.norm((e - c)[:, [0, 2]], axis=1)
+            on = lambda d: c + (e - c) * (d / wide)[:, None] + UP * 0.012
+            near, far_ = on(np.full(2, 0.62)), on(np.minimum(12.4, wide - 0.1))
+            pos = np.stack([far_, near], 1) if a0 == 2 else np.stack([near, far_], 1)
             w = np.linalg.norm(pos[0, 1] - pos[0, 0])
-            q.grid(pos, [[[0, 0], [0, w]], [[0.7, 0], [0.7, w]]], JOINT, "galvanised")
+            q.grid(pos, [[[0, 0, half, 0], [0, w, half, 0]], [[2 * half, 0, half, 0], [2 * half, w, half, 0]]], JOINT, "galvanised")
 
 
 def tennessee(site, D):
     q, s, lay = site.solid, site.steel, site.layouts
     at = lambda n, step: L.resample(D[n], step)
-    # The exit lanes leave on the south side and the entrance joins on the north side; the closed shoulders are hatched.
-    trunk = lay.add("i40_trunk", THREE(12.35, 11.85)[:3] + [(C, 12.35, 0.12, DOTTED, 60, 1e4), (C, 12.35, 0.12, WHITE, -1e4, 60), (R, 1.4, 0.12, WHITE, 60, 1e4), (C, 16.1, 0.12, DASHED, 150, 1e4), *THREE(12.35, 11.85)[4:]])
-    a_ = lay.add("i40_main_a", THREE(12.35, 11.85)[:2] + [(C, 8.67, 0.12, WHITE, -1e4, 1e4), (R, 0.4, 4.6, HATCH, -1e4, 1e4), *THREE(12.35, 11.85)[4:7], (C, -11.85, 0.12, DOTTED, -1e4, 1e4), (LEFT, 1.2, 0.12, WHITE, -1e4, 1e4)])
-    two = lay.add("i40_two", [(C, 0.95, 0.12, YELLOW, -1e4, 1e4), (C, 4.7, 0.12, DASHED, -1e4, 1e4), (C, 8.4, 0.12, WHITE, -1e4, 1e4), (C, -0.95, 0.12, YELLOW, -1e4, 1e4), (C, -4.7, 0.12, DASHED, -1e4, 1e4), (C, -8.4, 0.12, WHITE, -1e4, 1e4)])
-    end = lay.add("i40_main_c", [(C, 0.95, 0.12, YELLOW, -1e4, 1e4), (C, 4.65, 0.12, DASHED, -1e4, 1e4), (C, 8.35, 0.12, DASHED, -1e4, 1e4), (R, 2.4, 0.12, WHITE, -1e4, 1e4), (C, -0.95, 0.12, YELLOW, -1e4, 1e4), (C, -4.65, 0.12, DASHED, -1e4, 1e4), (C, -8.35, 0.12, DASHED, -1e4, 1e4), (LEFT, 2.4, 0.12, WHITE, -1e4, 1e4)])
-    one = lay.add("ramp_one", [(LEFT, 1.0, 0.12, YELLOW, -1e4, 1e4), (R, 2.4, 0.12, WHITE, -1e4, 1e4)])
-    pair = lay.add("ramp_two", [(LEFT, 0.6, 0.12, YELLOW, -1e4, 1e4), (C, 0, 0.12, DASHED, -1e4, 1e4), (R, 0.6, 0.12, WHITE, -1e4, 1e4)])
-    stub = lay.add("ramp_none", [])
+    # Exit 1: the right lane of the arches leaves, the middle one splits, and chevrons fill the wedge between them
+    trunk = lay.add(EAST + [
+        (C, 8.67, 0.2, WHITE, 0, 42, 9.15), (C, 9.15, 0.2, WHITE, 42, 82, 11.5), (C, 11.5, 0.2, WHITE, 82, 132, 13.2), (R, 4.95, 0.2, WHITE, 132, 1e4),
+        (R, 0.95, 0.12, WHITE, *ALL), (C, 8.8, 0.2, WHITE, 121, 1e4), (C, 8.9, 0.12, DOTTED, 125, 156, 10.7), (R, 9.0, 0.2, WHITE, 156, 1e4),
+        (C, 8.8, 1.9, CHEVRONS, 155, 208, 8.8, 8.0), (C, 8.8, 4.7, HATCH, 212, 1e4),
+    ] + WEST + [(C, -8.3, 0.12, DASHED, -1e4, 212), (C, -8.35, 0.12, WHITE, 212, 1e4), (LEFT, 1.2, 0.12, WHITE, *ALL)], CITY, (C, 1.2, 3.72, 2))
+    a_ = lay.add(EAST + [(C, 8.7, 0.2, WHITE, *ALL), (C, 8.8, 4.8, HATCH, *ALL)] + WEST + [
+        (C, -8.35, 0.12, WHITE, *ALL), (C, -8.5, 0.12, WHITE, 0, 58, -12.0), (LEFT, 5.85, 0.12, DASHED, *ALL), (LEFT, 1.2, 0.12, WHITE, *ALL)], CITY, (C, 1.2, 3.72, 2))
+    two = lay.add(EAST + [
+        (C, 8.65, 0.2, WHITE, *ALL), (C, 8.8, 4.8, HATCH, 0, 133, 8.8, 3.0),
+    ] + WEST + [(C, -8.35, 0.2, WHITE, *ALL), (C, -10.9, 2.5, HATCH, 345, 392, -13.4, 5.0), (C, -13.4, 5.0, HATCH, 392, 1e4)], CITY, (C, 1.2, 3.72, 2))
+    end = lay.add(EAST + [
+        (C, 9.0, 0.2, WHITE, -1e4, 118), (C, 8.65, 0.12, DASHED, 126, 1e4), (C, 13.2, 0.2, WHITE, 0, 60, 9.8), (C, 9.8, 0.2, WHITE, 60, 85, 9.0),
+        (C, 9.0, 3.6, CHEVRONS, 17, 64, 9.0, 0.7), (R, 1.9, 0.12, WHITE, -1e4, 60), (R, 1.9, 0.12, WHITE, 60, 110, 3.4), (R, 3.4, 0.12, WHITE, 110, 260, 3.0),
+    ] + WEST + [
+        (C, -8.5, 0.2, WHITE, -1e4, 157), (C, -8.7, 0.12, DASHED, 157, 1e4), (C, -17.4, 0.2, WHITE, 0, 53, -10.7), (C, -10.7, 0.2, WHITE, 53, 95, -8.6),
+        (C, -15.2, 6.7, BACKWARDS, 17, 53, -10.7, 2.2), (C, -10.7, 2.2, BACKWARDS, 53, 95, -8.7, 0.2), (C, -14.5, 5.9, HATCH, -1e4, 10),
+        (LEFT, 1.6, 0.12, WHITE, -1e4, 60), (LEFT, 1.7, 0.12, WHITE, 60, 137, 3.4), (LEFT, 3.4, 0.12, WHITE, 137, 1e4)], CITY, (C, 1.2, 3.72, 2))
+    exit_a = lay.add([
+        (R, 0.95, 0.12, WHITE, *ALL), (R, 4.95, 0.12, DASHED, *ALL), (R, 8.9, 0.15, YELLOW, 0, 50), (R, 8.9, 0.15, YELLOW, 50, 90, 8.2), (R, 8.2, 0.15, YELLOW, 90, 1e4),
+        (R, 8.4, 2.6, GOLD_HATCH, 58, 90, 8.3, 4.4), (R, 8.3, 4.6, GOLD_HATCH, 90, 1e4)], RAMP, (R, 0.95, 4.0, 2))
+    exit_b = lay.add([
+        (R, 0.95, 0.12, WHITE, *ALL), (LEFT, 2.0, 0.15, YELLOW, *ALL), (LEFT, 7.9, 0.12, DASHED, -1e4, 16), (LEFT, 7.9, 0.12, DASHED, 16, 46, 6.0), (LEFT, 6.0, 0.12, DASHED, 46, 104, 3.9),
+        (C, -4.15, 0.2, WHITE, 98, 120, -8.9), (C, -4.15, 0.2, WHITE, 98, 120, -4.8), (C, -6.3, 1.9, CHEVRONS, 107, 120, -8.7, 3.9)], RAMP, (R, 0.95, 4.2, 2))
+    front = lay.add([(LEFT, 0.9, 0.15, YELLOW, *ALL), (C, -0.5, 0.12, DASHED, -1e4, 78), (C, -0.5, 0.12, WHITE, 78, 1e4), (R, 1.5, 0.12, WHITE, *ALL)], RAMP, (LEFT, 0.9, 4.6, 2))
+    joined = lay.add([
+        (LEFT, 1.4, 0.12, WHITE, *ALL), (LEFT, 6.3, 0.12, DASHED, -1e4, 103), (R, 0.9, 0.15, YELLOW, *ALL), (C, 0.95, 0.2, WHITE, 115, 145, 0.5), (C, 0.95, 0.2, WHITE, 115, 150, 5.9)], RAMP, (LEFT, 1.4, 4.9, 2))
+    north = lay.add([(C, -3.9, 0.12, WHITE, 0, 20, -2.6), (C, -2.6, 0.12, WHITE, 20, 1e4), (R, 0.9, 0.15, YELLOW, *ALL), (C, 0.8, 0.12, DASHED, 105, 1e4)], RAMP, (R, 0.9, 5.2, 1))
+    north_two = lay.add([(LEFT, 0.9, 0.12, WHITE, *ALL), (C, 0, 0.12, DASHED, *ALL), (R, 0.9, 0.15, YELLOW, *ALL)], RAMP, (LEFT, 0.9, 4.5, 2))
+    loop = lay.add([(C, -1.4, 0.12, WHITE, 0, 90, -3.1), (C, -3.1, 0.12, WHITE, 90, 1e4), (R, 1.1, 0.15, YELLOW, *ALL)], RAMP, (R, 1.1, 5.0, 1))
+    one = lay.add([(LEFT, 1.7, 0.15, YELLOW, *ALL), (R, 1.6, 0.12, WHITE, *ALL)], RAMP, (LEFT, 1.7, 5.2, 1))
+    stub = lay.add([], RAMP, (C, 0, 4, 0))
     which = {
         "i40_trunk": trunk, "i40_main_a": a_, "i40_main_b": two, "i40_main_c": end,
-        "i40_eb_exit_a": pair, "i40_eb_exit_b": pair, "i40_eb_exit_c": one, "i40_eb_stub": stub, "i40_eb_front": pair,
-        "i40_wb_common": pair, "i40_wb_loop": one, "i40_entrance": stub, "i40_wb_north_a": pair, "i40_wb_north_b": pair,
+        "i40_eb_exit_a": exit_a, "i40_eb_exit_b": exit_b, "i40_eb_exit_c": one, "i40_eb_stub": stub, "i40_eb_front": front,
+        "i40_wb_common": joined, "i40_wb_loop": loop, "i40_entrance": stub, "i40_wb_north_a": north, "i40_wb_north_b": north_two,
         "i40_eb_entrance": one, "i40_wb_exit": one}
     # Edges that open onto the neighbouring piece have no parapet: found by looking for another deck beside them.
     flat = [np.concatenate([D[n][:, 1], D[n][::-1, 2]])[:, [0, 2]] for n in which]
@@ -255,10 +340,27 @@ def tennessee(site, D):
             barrier(q, line)
             for part, depth in deep(L.resample(k, 12.0)):
                 girders(s, part, main_girders, depth, 0.25, "m_girder", flange=0.6, cls=MAIN)
+            drains(s, k, out, open_r, open_l)
         elif n not in ("i40_entrance",):
-            girders(s, L.resample(k, 9.0), lambda a, b: [a * 0 + 0.0, a - 1.2, 1.2 - b], 1.55, 0.25, "m_girder", flange=0.45, cls=BRACE)
+            girders(s, L.resample(k, 9.0), lambda a, b: [a - 1.2, a * 0, 1.2 - b], 1.55, 0.25, "m_girder", flange=0.45, cls=BRACE)
         if n == "i40_eb_stub":
             end_face(q, k, -1, 1.9, "deck_concrete", 1)
+
+
+def drains(steel, k, out, open_r, open_l):
+    """Pipes from the gutters down the outer girders: 13.8 m apart and ending just under the girder in photographs."""
+    s, x = L.along(k), k[:, 0, 0]
+    first = np.interp(137.8, x, s) if x[0] < 137.8 else 6.9
+    at = np.arange(first, s[-1] - 2, 13.8)
+    deep_to = M["tennessee_approach"].get("deep_until_X", 562.0)
+    for edge, shut, side in ((1, ~open_r, 1.0), (2, ~open_l, -1.0)):
+        keep = at[np.interp(at, s, shut.astype(float)) > 0.99]
+        if not len(keep):
+            continue
+        here = lambda a: np.stack([np.interp(keep, s, a[:, i]) for i in range(3)], 1)
+        p = here(k[:, edge]) - side * 0.86 * here(out)
+        low = np.where(p[:, 0] < deep_to, 3.5, 2.05)
+        steel.bars(p - UP * 0.42, p - UP * low[:, None], X, 0.21, 0.21, shape=ROUND, paint="drain", cls=MINOR)
 
 
 def deep(k):
@@ -298,7 +400,7 @@ def tennessee_piers(site, D):
     done = []
     for p in M["tennessee_approach"]["piers"]:
         bent_parts(site, p, "blue_grey", X, n=20)
-        done += [(c["X"], c["Z"]) for c in p["parts"]]
+        done += [(c["X"], c["Z"] if "Z" in c else float(np.mean([z for z, _ in c["outline"]]))) for c in p["parts"]]
     done = np.array(done)
     # Ramps and the east end: single columns with a hammerhead about every 35 m. Their places are an estimate, kept off the roads below.
     from .under import clear_of_roads
@@ -378,28 +480,48 @@ def gantries(site, D):
 
 def signs(site, D):
     """Text and place from the survey; the layout of each panel is drawn in signs.py."""
-    names = {"Tennessee Welcomes You": "tennessee", "Welcome to Arkansas / The Natural State / Buckle Up For Safety": "arkansas", "Mississippi River": "river", "I-40 East Nashville": "nashville", "Riverside Dr / Front St, North, South, Exit 1, Welcome Center": "riverside", "South Front St / Riverside Dr / Welcome Center": "south_front", "North Front St": "north_front", "EXIT 1": "exit1"}
-    for g in M["signs"]:
-        z0, z1 = g["z_range"]
-        y0, y1 = g["y_range"]
-        west = g["faces"] == "west"
-        x = g["X0"] + (-0.45 if west else 0.45)
+    names = {"Tennessee, The Volunteer State, Welcomes You (state outline in white, small state flag at lower right)": "tennessee", "Tennessee / Welcome Center / Exit 1 / No Trucks": "welcome_center", "Welcome to Arkansas / The Natural State / Buckle Up For Safety": "arkansas", "Mississippi River": "river", "I-40 East Nashville": "nashville", "Riverside Dr / Front St, North, South, Exit 1, Welcome Center": "riverside", "South Front St / Riverside Dr / Welcome Center": "south_front", "North Front St": "north_front", "EXIT 1": "exit1"}
+    # Lidar catches only part of the two state signs. Their full size comes from photographs, measured against the strut
+    # they hang on
+    whole = {"tennessee": ([-895.6, -885.8], [46.9, 50.5]), "arkansas": ([-910.0, -899.6], [46.6, 50.7])}
+    panels = [(names[g["text"]], g["X0"], g["z_range"], g["y_range"], g["faces"] == "west") for g in M["signs"]]
+    # The name of the river hangs one frame further west than the survey has it, back to back with a larger panel for
+    # drivers from Arkansas: two photographs of 2023 and the lidar points agree to 10 cm
+    panels = [("river", 99.64, [-906.65, -902.95], [46.6, 48.15], False) if p[0] == "river" else p for p in panels]
+    panels.append(("exit_only", 99.64, [-889.85, -884.9], [46.3, 50.15], True))
+    for name, x, zs, ys, west in panels:
+        zs, ys = whole.get(name, (zs, ys))
+        x += -0.45 if west else 0.45
         # seen from the west, north is on the left
-        a, b = (z0, z1) if west else (z1, z0)
-        site.signs.append([names[g["text"]], [x, y0, a], [0, 0, b - a], [0, y1 - y0, 0]])
+        a, b = zs if west else zs[::-1]
+        y0, y1 = ys
+        site.signs.append([name, [x, y0, a], [0, 0, b - a], [0, y1 - y0, 0]])
         n = X * (-1 if west else 1)
-        for t in (0.25, 0.75):  # brackets behind the panel
+        for t in np.linspace(0.1, 0.9, max(2, int(abs(b - a) / 2.4))):  # brackets behind the panel
             p = np.array([x - n[0] * 0.12, y0, a + (b - a) * t])
             site.steel.bars([p], [p + UP * (y1 - y0)], X, 0.12, 0.1, shape=IBEAM, paint="galvanised", cls=FINE)
-    e = D["i40_trunk"]
-    for text in M["clearance_boards"]:
-        y, x, z, w, h = text["Y"], text["X"], text["Z"], text["w"], text["h"]
-        # on the river face of the south column of Pier C
-        o = np.array([x - 0.35, y - h / 2, z - w / 2])
-        site.signs.append([f"board_{text['text']}", o.tolist(), [0, 0, w], [0, h, 0]])
-        for t in (0.15, 0.85):
-            p = o + np.array([0.12, 0.2, w * t])
-            site.steel.bars([p], [p + X * 0.9], UP, 0.08, 0.08, paint="galvanised", cls=CLOSE)
+    # Clearance boards on the pier to the right of a pilot in the east arch: Pier C going up, Pier B coming down. The
+    # directions they face come from two photographs, the heights from the survey.
+    for x, z, r0, r1, azimuth in ((PIERS[2], SOUTH, 2.75, 2.35, 200), (PIERS[1], NORTH_Z, 3.05, 2.5, 20)):
+        n = np.array([np.sin(np.radians(azimuth)), 0, -np.cos(np.radians(azimuth))])
+        right = np.cross(UP, n)
+        for text in M["clearance_boards"]:
+            y, w, h = text["Y"], text["w"], text["h"]
+            r = np.interp(y, [-11.09, 29.96], [r0, r1])
+            o = np.array([x, y - h / 2, z]) + n * (r + 0.3) - right * w / 2
+            site.signs.append([f"board_{text['text']}", o.tolist(), (right * w).tolist(), [0, h, 0]])
+            for t in (0.15, 0.85):
+                p = o + right * w * t - n * 0.03 + UP * 0.1
+                site.steel.bars([p], [p + UP * (h - 0.2)], n, 0.05, 0.08, paint="galvanised", cls=CLOSE)
+                for k in (0.2, h - 0.4):
+                    site.steel.bars([p + UP * k], [p + UP * k - n * 0.75], UP, 0.06, 0.06, paint="galvanised", cls=CLOSE)
+    # Crash cushion at the nose of the exit
+    k = L.resample(D["i40_trunk"], 2.0)
+    c, r = k[:, 0], k[:, 1]
+    spot = lambda x: np.array([x, float(np.interp(x, c[:, 0], c[:, 1] + (r[:, 1] - c[:, 1]) * 15.2 / np.maximum(np.linalg.norm((r - c)[:, [0, 2]], axis=1), 1))), MID + 15.2])
+    a, b = spot(342.0), spot(348.0)
+    block(site.solid, 345.4, MID + 15.2, a[1] - 0.05, b[1] + 0.85, 3.1, 0.45, "galvanised", mat=PAINTED)
+    block(site.solid, 341.9, MID + 15.2, a[1] - 0.05, a[1] + 0.82, 0.5, 0.45, "sign_yellow", mat=PAINTED, chamfer=0.25)
     # Marker for the exit gore
     site.steel.bars([[371.0, 38.8, -882.4], [371.0, 38.8, -881.4]], [[371.0, 42.2, -882.4], [371.0, 42.2, -881.4]], X, 0.1, 0.1, shape=IBEAM, paint="galvanised", cls=FINE)
 
@@ -433,4 +555,5 @@ def build(site):
     gantries(site, D)
     signs(site, D)
     marks(site)
+    repair.build(site, X, T, ROAD_CHANNEL)
     return D

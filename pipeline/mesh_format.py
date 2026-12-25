@@ -21,7 +21,7 @@ from common import OUT, RAW, gz
 FONTS = Path(os.environ.get("MAD_FONTS", RAW.parent / "fonts" / "x"))
 
 # Material ids, see solid.frag.glsl
-MATTE, PAINT, METAL, GLASS, LAMP, CARPAINT, RUBBER, WINDOW, PLANTING, BRICK, STONE, CONCRETE, CORRUGATED, LATTICE, MIRROR, CLADDING, WOOD, POOL, SCREEN = range(19)
+MATTE, PAINT, METAL, GLASS, LAMP, CARPAINT, RUBBER, WINDOW, PLANTING, BRICK, STONE, CONCRETE, CORRUGATED, LATTICE, MIRROR, CLADDING, WOOD, POOL, SCREEN, TURF, SIGN = range(21)
 
 # What switches a glowing surface on
 WITH_LAMPS, ALWAYS, WITH_POWER, SHOW, TAIL, BRAKE, HEAD, TURN_LEFT, TURN_RIGHT = range(9)
@@ -374,26 +374,59 @@ class MeshBuilder:
         return head + body, len(uniq), len(idx) // 3
 
 
+def pack(data):
+    """The compact form of one mesh from encode(), a quarter of its size once compressed.
+
+    Vertices stand in the order of their first use and every number is the difference to the one before, low and high bytes
+    apart, so that whatever repeats along a wall repeats in the file. src/workers/meshes.decode.ts reads both forms.
+    """
+    at = 1 + data[0]
+    nv, ni, wide = struct.unpack_from("<IIB", data, at)
+    head = at + 26 + 96 * data[at + 25]
+    idx = np.frombuffer(data, "<u4" if wide else "<u2", ni, head + 24 * nv).astype(np.int64)
+    used, first = np.unique(idx, return_index=True)
+    order = used[np.argsort(first)]
+    place = np.zeros(nv, np.int64)
+    place[order] = np.arange(len(order))
+    idx = place[idx]
+    out = [data[:at], struct.pack("<IIB", len(order), ni, 2), data[at + 9 : head]]
+    split = lambda a: out.append(np.ascontiguousarray(a).view(np.uint8).reshape(len(a), -1).T.tobytes())
+    for kind, width in (("<u2", 4), ("u1", 4), ("u1", 4), ("u1", 4), ("<u2", 2)):  # position, normal, colour, glow, uv
+        rows = np.frombuffer(data, kind, nv * width, head).reshape(nv, width)[order].astype(np.int64)
+        head += nv * width * np.dtype(kind).itemsize
+        for step in np.diff(rows, axis=0, prepend=np.zeros((1, width), np.int64)).T:
+            if kind == "u1":
+                split((step & 0xFF).astype(np.uint8))
+            else:  # small steps in both directions become small numbers
+                step = ((step + 0x8000) & 0xFFFF) - 0x8000
+                split((((step << 1) ^ (step >> 63)) & 0xFFFF).astype("<u2"))
+    # A corner counts back from the next new vertex: 0 is a new one.
+    fresh = np.concatenate([[0], np.maximum.accumulate(idx)[:-1] + 1]) if ni else idx
+    split((fresh - idx).astype("<u4"))
+    return b"".join(out)
+
+
 def save_bundle(path, builders):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     out = [struct.pack("<II", 0x4D44414E, len(builders))]
     for b in builders:
         data, nv, nt = b.encode()
-        out.append(data)
+        out.append(pack(data))
         print(f"  {b.name}: {nv} vertices, {nt} triangles")
     data = gz(b"".join(out))
     path.write_bytes(data)
     print(f"{path.name}: {len(data) / 1000:.1f} KB")
 
 
-def save_area(name, meshes, places=(), near=900.0, reach=None):
+def save_area(name, meshes, places=(), near=900.0, reach=None, season=None):
     """Publishes one area of landmarks for src/world/Landmarks.ts: `<name>.bin`, `<name>.fine.bin` and `<name>.area.json`.
 
     meshes: [{"mesh": MeshBuilder, "at": (east, up, north), "fine": False, "near": metres, "shadow": True, "reflect": True}].
     Fine meshes hold what is lost beyond `near` metres (railings, brackets, lettering edges): they load late and dissolve
     with distance. places: [{"id", "name", "detail", "basis", "ring": [(east, north)...], "base", "top"}] can be pointed at.
     reach: the area loads only once the camera is this close to it (metres), for places far from downtown.
+    season: first and last day it is there, month * 100 + day in Memphis time; such an area holds only fine meshes.
     """
     out = OUT / "models"
     entries = []
@@ -415,7 +448,7 @@ def save_area(name, meshes, places=(), near=900.0, reach=None):
     for p in places:
         p["ring"] = [[round(float(e), 1), round(float(n), 1)] for e, n in p["ring"]]
         p["base"], p["top"] = round(float(p["base"]), 1), round(float(p["top"]), 1)
-    info = {"meshes": entries, "places": list(places)} | ({"reach": reach} if reach else {})
+    info = {"meshes": entries, "places": list(places)} | ({"reach": reach} if reach else {}) | ({"season": list(season)} if season else {})
     (out / f"{name}.area.json").write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
     (out / "areas.json").write_text(json.dumps(sorted(p.name[: -len(".area.json")] for p in out.glob("*.area.json"))))
 

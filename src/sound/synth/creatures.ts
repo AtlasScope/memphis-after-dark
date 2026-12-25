@@ -128,7 +128,7 @@ export function peepers(rate: number): Clip {
   return levelled(rate, out)
 }
 
-export type Bird = 'sparrow' | 'wren' | 'cardinal' | 'robin' | 'mockingbird' | 'owl'
+export type Bird = 'sparrow' | 'wren' | 'cardinal' | 'robin' | 'mockingbird' | 'owl' | 'duck'
 
 type Slur = readonly [at: number, length: number, from: number, to: number, bow?: number]
 
@@ -151,7 +151,63 @@ function whistle(rate: number, notes: readonly Slur[], overtone: number): Float3
   return x
 }
 
+/** Where the bill of a duck rings, open and nearly closed, hertz. */
+const BILL = [
+  [430, 640],
+  [1050, 1480],
+  [1700, 2650],
+] as const
+
+/** One quack: a hard buzz with many overtones, and a bill that opens on it and shuts again. */
+function quack(rate: number, r: Rng, seconds: number, pitch: number): Float32Array {
+  const n = Math.round(seconds * rate)
+  const x = new Float32Array(n)
+  const rough = Biquad.low(rate, 90, 0.7)
+  const breath = Biquad.band(rate, 1900, 0.8)
+  // The gains of the overtones follow the bill, looked at every three milliseconds.
+  const step = Math.round(0.003 * rate)
+  const many = Math.floor(6800 / pitch)
+  const gains = new Float32Array(many + 1)
+  let phase = 0
+  for (let i = 0; i < n; i++) {
+    const u = i / n
+    const open = Math.min(1, u / 0.3) * Math.min(1, (1 - u) / 0.22)
+    const f = pitch * (0.9 + 0.13 * Math.min(1, u / 0.2) - 0.14 * u * u)
+    if (i % step === 0)
+      for (let k = 1; k <= many; k++) {
+        const h = k * f
+        let g = 0.05 / (1 + h / 2500)
+        for (const [shut, wide] of BILL) {
+          const at = shut + (wide - shut) * open
+          g += 1 / (1 + Math.pow((h - at) / (0.13 * at + 60), 2))
+        }
+        gains[k] = g * (0.45 + 0.55 * open)
+      }
+    phase += (TAU * f) / rate
+    let v = 0
+    // Pulses, not a tone: all overtones start together.
+    for (let k = 1; k <= many; k++) v += gains[k]! * Math.cos(k * phase)
+    const env = Math.min(1, (u * seconds) / 0.009) * Math.min(1, ((1 - u) * seconds) / 0.02)
+    x[i] = (v * (1 + 2.2 * rough.step(gauss(r))) + 0.9 * breath.step(gauss(r))) * env
+  }
+  return x
+}
+
 const SONGS: Record<Bird, (rate: number, r: Rng) => Float32Array> = {
+  // A mallard hen. Now and then the loud call, falling and fading from quack to quack; else a few words to herself.
+  duck: (rate, r) => {
+    const loud = r() < 0.45
+    const pitch = between(r, 268, 325)
+    const times = loud ? 5 + Math.floor(r() * 3) : 2 + Math.floor(r() * 2)
+    const x = new Float32Array(Math.round((times * 0.34 + 0.4) * rate))
+    let t = 0
+    for (let k = 0; k < times; k++) {
+      const long = loud ? 0.23 * Math.pow(0.92, k) : between(r, 0.1, 0.15)
+      add(x, quack(rate, r, long, pitch * (loud ? Math.pow(0.982, k) : between(r, 0.9, 1.02))), t * rate, loud ? Math.pow(0.84, k) : between(r, 0.3, 0.5))
+      t += loud ? 0.31 - 0.012 * k : between(r, 0.22, 0.34)
+    }
+    return x
+  },
   // White-throated sparrow, a winter visitor: two long whistles and a few shaken ones, thin and slightly sad.
   sparrow: (rate, r) => {
     const f = between(r, 2700, 3200)

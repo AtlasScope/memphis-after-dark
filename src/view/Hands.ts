@@ -35,7 +35,9 @@ interface Finger extends Point {
   sy: number
   x0: number
   y0: number
+  /** When it went down: seconds of drawing, and milliseconds by the clock of the events. */
   since: number
+  down: number
   kind: Kind
   orbit: boolean
   dragging: boolean
@@ -60,8 +62,12 @@ const MOVES: Readonly<Record<string, readonly ['right' | 'ahead' | 'rise' | 'tur
 
 /** Pixels a pointer may wander and still count as a click. */
 const SLOP = { mouse: 3, pen: 5, touch: 9 } as const
-const TAP_SECONDS = 0.4
-const DOUBLE_SECONDS = 0.32
+/**
+ * Milliseconds a click may last, and that may pass between two that count as one double click. The events tell: they
+ * know when they happened, even while the page is slow to draw.
+ */
+const TAP = 400
+const DOUBLE = 400
 /** Per second: how fast the eased position follows the real one. */
 const EASE = 45
 /** Natural logarithm of distance per pixel of wheel travel: a notch of a common mouse comes a fifth closer. */
@@ -223,7 +229,18 @@ export class Hands {
     const kind = e.pointerType as Kind
     if (this.fingers.size >= 2 || (kind === 'mouse' && this.fingers.size)) return
     const p = this.at(e)
-    this.fingers.set(e.pointerId, { ...p, sx: p.x, sy: p.y, x0: p.x, y0: p.y, since: this.now, kind, orbit: e.button > 0 || e.ctrlKey || e.shiftKey || e.metaKey, dragging: false })
+    this.fingers.set(e.pointerId, {
+      ...p,
+      sx: p.x,
+      sy: p.y,
+      x0: p.x,
+      y0: p.y,
+      since: this.now,
+      down: e.timeStamp,
+      kind,
+      orbit: e.button > 0 || e.ctrlKey || e.shiftKey || e.metaKey,
+      dragging: false,
+    })
     this.hover = kind === 'touch' ? null : { at: null, kind }
     try {
       this.dom.setPointerCapture?.(e.pointerId)
@@ -277,16 +294,16 @@ export class Hands {
       this.grab(rest)
       return
     }
-    if (!clean || f.dragging || this.now - f.since > TAP_SECONDS || f.orbit) return
+    if (!clean || f.dragging || e.timeStamp - f.down > TAP || f.orbit) return
     const at = { x: f.x, y: f.y }
     const last = this.lastTap
-    if (last && this.now - last.at < DOUBLE_SECONDS && Math.hypot(at.x - last.x, at.y - last.y) < SLOP[f.kind] * 4) {
+    if (last && f.down - last.at < DOUBLE && Math.hypot(at.x - last.x, at.y - last.y) < SLOP[f.kind] * 4) {
       this.lastTap = null
       this.double = at
       this.acted = true
       return
     }
-    this.lastTap = { ...at, at: this.now }
+    this.lastTap = { ...at, at: e.timeStamp }
     this.onTap(at, f.kind)
   }
 

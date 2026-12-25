@@ -4,6 +4,10 @@
  */
 import { LANDS, LEAVES, knotAt, opened, slopes, type Flight, type Night } from './night'
 
+const RAD = Math.PI / 180
+/** Metres between the points of a simulated way. */
+const STEP = 4
+
 export interface Stand {
   name: string
   /** Middle of the fuselage of a parked aircraft. */
@@ -21,10 +25,12 @@ export interface Way {
   s: Float32Array
   x: Float32Array
   y: Float32Array
-  h: Float32Array
-  sx: Float32Array
-  sy: Float32Array
-  sh: Float32Array
+  /** Direction of travel at the knots, unit length. */
+  tx: Float32Array
+  ty: Float32Array
+  /** The same as an angle that never jumps, and how fast it changes. */
+  course: Float32Array
+  bend: Float32Array
   t: Float32Array
   at: Float32Array
   rate: Float32Array
@@ -59,16 +65,16 @@ export interface GroundPose {
   speed: number
 }
 
-/** Slopes that never overshoot, so that an aircraft in a queue stops and does not roll back. */
+/** Slopes that never overshoot: an aircraft in a queue stops and does not roll back, and out of a turn it goes straight. */
 export function steadySlopes(t: Float32Array, v: Float32Array): Float32Array {
   const m = new Float32Array(t.length)
   slopes(t, v, m, 0, t.length)
   for (let i = 0; i < t.length - 1; i++) {
     const d = (v[i + 1]! - v[i]!) / Math.max(t[i + 1]! - t[i]!, 1e-3)
-    if (d <= 1e-4) m[i] = m[i + 1] = 0
+    if (Math.abs(d) <= 1e-4) m[i] = m[i + 1] = 0
     else {
-      m[i] = Math.min(Math.max(m[i]!, 0), 3 * d)
-      m[i + 1] = Math.min(Math.max(m[i + 1]!, 0), 3 * d)
+      const way = Math.sign(d)
+      for (const k of [i, i + 1]) m[k] = Math.min(Math.max(m[k]! * way, 0), 3 * Math.abs(d)) * way
     }
   }
   return m
@@ -86,7 +92,9 @@ export function decodeApron(buffer: ArrayBuffer, night: Night): Apron {
   const total = parts.reduce((a, b) => a + b, 0)
   const back = read.column(total)
   const long = read.column(total)
-  const path = [0, 1, 2, 3].map(() => cumulated(read, long))
+  const along = cumulated(read, long)
+  const course = cumulated(read, long)
+  const [east, north] = [read.column(along.length), read.column(along.length)]
   const times = read.column(total)
   const run = [0, 1].map(() => cumulated(read, times))
   const ways: Way[] = []
@@ -96,18 +104,32 @@ export function decodeApron(buffer: ArrayBuffer, night: Night): Apron {
     const p = a + long[i]!
     const q = b + times[i]!
     const cut = (v: Int32Array, from: number, to: number, unit: number) => Float32Array.from(v.subarray(from, to), (x) => x * unit)
-    const s = cut(path[0]!, a, p, 0.5)
-    const x = cut(path[1]!, a, p, 0.1)
-    const y = cut(path[2]!, a, p, 0.1)
-    const h = cut(path[3]!, a, p, Math.PI / 720)
+    const turned = (k: number) => (course[k]! / 2) * RAD
+    // Positions are stored as what is left after guessing that the way bends evenly from knot to knot.
+    for (let k = a + 1; k < p; k++) {
+      const da = turned(k) - turned(k - 1)
+      const mid = turned(k - 1) + da / 2
+      const reach = (along[k]! - along[k - 1]!) * STEP * (1 - (da * da) / 24) * 5
+      east[k] = east[k - 1]! + Math.floor(Math.sin(mid) * reach + 0.5) + east[k]!
+      north[k] = north[k - 1]! + Math.floor(Math.cos(mid) * reach + 0.5) + north[k]!
+    }
     const t = cut(run[0]!, b, q, 1)
     const at = cut(run[1]!, b, q, 0.5)
-    const bend = (v: Float32Array) => {
-      const m = new Float32Array(v.length)
-      slopes(s, v, m, 0, v.length)
-      return m
-    }
-    ways.push({ back: back[i] === 1, s, x, y, h, sx: bend(x), sy: bend(y), sh: bend(h), t, at, rate: steadySlopes(t, at) })
+    const s = cut(along, a, p, STEP)
+    const angle = cut(course, a, p, RAD / 2)
+    ways.push({
+      back: back[i] === 1,
+      s,
+      x: cut(east, a, p, 0.2),
+      y: cut(north, a, p, 0.2),
+      tx: angle.map(Math.sin),
+      ty: angle.map(Math.cos),
+      course: angle,
+      bend: steadySlopes(s, angle),
+      t,
+      at,
+      rate: steadySlopes(t, at),
+    })
     a = p
     b = q
   }
@@ -139,6 +161,8 @@ export function decodeApron(buffer: ArrayBuffer, night: Night): Apron {
       leaves: out[0] ? out[0].t[0]! : until[i]!,
       rest: [at.x - Math.sin(at.heading) * inset[i]! * 0.1, at.y - Math.cos(at.heading) * inset[i]! * 0.1, at.heading],
     }
+    // A stand kept free for a flight that is not in the public record.
+    if (!arrival && !departure) continue
     visits.push(v)
     if (arrival) byFlight.set(arrival, v)
     if (departure) byFlight.set(departure, v)
@@ -168,16 +192,33 @@ function curveAt(t: Float32Array, v: Float32Array, m: Float32Array, x: number): 
   return (2 * s3 - 3 * s2 + 1) * v[i]! + (s3 - 2 * s2 + s) * h * m[i]! + (3 * s2 - 2 * s3) * v[i + 1]! + (s3 - s2) * h * m[i + 1]!
 }
 
+/** Metres along a way at a moment. */
+export const along = (w: Way, time: number): number => curveAt(w.t, w.at, w.rate, time)
+
+/** Place and direction of the body at `s` metres along a way. */
+export function onWay(w: Way, s: number, out: GroundPose): GroundPose {
+  const n = w.s.length
+  const i = knotAt(w.s, 0, n, s)
+  const h = Math.max(w.s[i + 1]! - w.s[i]!, 1e-3)
+  const u = Math.min(1, Math.max(0, (s - w.s[i]!) / h))
+  const u2 = u * u
+  const u3 = u2 * u
+  const c = 3 * u2 - 2 * u3
+  const b = (u3 - 2 * u2 + u) * h
+  const d = (u3 - u2) * h
+  out.x = (1 - c) * w.x[i]! + b * w.tx[i]! + c * w.x[i + 1]! + d * w.tx[i + 1]!
+  out.y = (1 - c) * w.y[i]! + b * w.ty[i]! + c * w.y[i + 1]! + d * w.ty[i + 1]!
+  // Taken from the rounded positions, the heading would shiver in tight turns.
+  const course = (1 - c) * w.course[i]! + b * w.bend[i]! + c * w.course[i + 1]! + d * w.bend[i + 1]!
+  out.heading = w.back ? course + Math.PI : course
+  return out
+}
+
 /** Where along a chain of ways an aircraft is; between two of them it stands and waits. */
 export function onWays(ways: readonly Way[], time: number, out: GroundPose): GroundPose {
   let w = ways[0]!
   for (const next of ways) if (time >= next.t[0]!) w = next
-  const s = curveAt(w.t, w.at, w.rate, time)
-  const ahead = curveAt(w.t, w.at, w.rate, time + 0.5)
-  const behind = curveAt(w.t, w.at, w.rate, time - 0.5)
-  out.x = curveAt(w.s, w.x, w.sx, s)
-  out.y = curveAt(w.s, w.y, w.sy, s)
-  out.heading = curveAt(w.s, w.h, w.sh, s)
-  out.speed = (ahead - behind) * (w.back ? -1 : 1)
+  onWay(w, along(w, time), out)
+  out.speed = (along(w, time + 0.5) - along(w, time - 0.5)) * (w.back ? -1 : 1)
   return out
 }

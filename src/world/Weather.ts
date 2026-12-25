@@ -1,21 +1,22 @@
 /** Weather over the river: cloud, haze, fog, rain, snow, wind and lightning, all set by the levers and the clock. */
-import { BufferAttribute, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3 } from 'three'
 import { damp, lerp, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
 import type { WeatherKind } from '../city/levers'
 import type { CloudState } from '../render/Sky'
 import { G, globals, SURFACE } from '../render/globals'
+import { Bolt } from './Bolt'
 import type { Context, Frame, System } from './World'
 import vert from '../render/shaders/fall.vert.glsl?raw'
 import frag from '../render/shaders/fall.frag.glsl?raw'
+import sheetVert from '../render/shaders/sheet.vert.glsl?raw'
+import sheetFrag from '../render/shaders/sheet.frag.glsl?raw'
 
 interface Air extends CloudState {
   /** Aerosol extinction near the ground, 1/m. */
   haze: number
   /** Extra extinction in ground fog, 1/m. */
   fog: number
-  rain: number
-  snow: number
   wet: number
   /** Share of direct sun or moon that gets through. */
   sun: number
@@ -24,16 +25,23 @@ interface Air extends CloudState {
   lightning: number
 }
 
+const DAY = 86_400_000
+/** Noon in Memphis in winter, as time of day in UTC. */
+const NOON = 18 * 3_600_000
+
 const AIR: Record<WeatherKind, Air> = {
   clear: {
-    cover: 0.06,
+    cover: 0.05,
     base: 1.8,
     thickness: 0.7,
     density: 0.8,
     cirrus: 0.15,
+    alto: 0.1,
+    altoHeight: 4.4,
     stratus: 0.05,
-    scale: 7,
+    scale: 3.2,
     seed: 0,
+    turmoil: 0,
     haze: 2.4e-5,
     fog: 0,
     rain: 0,
@@ -44,14 +52,17 @@ const AIR: Record<WeatherKind, Air> = {
     lightning: 0,
   },
   fair: {
-    cover: 0.33,
+    cover: 0.3,
     base: 1.4,
-    thickness: 1.1,
+    thickness: 1.25,
     density: 1,
     cirrus: 0.4,
+    alto: 0.2,
+    altoHeight: 4.4,
     stratus: 0.1,
-    scale: 7,
+    scale: 3.4,
     seed: 0,
+    turmoil: 0,
     haze: 3.4e-5,
     fog: 0,
     rain: 0,
@@ -67,16 +78,19 @@ const AIR: Record<WeatherKind, Air> = {
     thickness: 0.9,
     density: 1,
     cirrus: 0,
+    alto: 0,
+    altoHeight: 4.4,
     stratus: 0.85,
     scale: 9,
     seed: 3,
+    turmoil: 0.12,
     haze: 6e-5,
     fog: 0,
     rain: 0,
     snow: 0,
     wet: 0.1,
     sun: 0.1,
-    trim: -0.35,
+    trim: -0.95,
     lightning: 0,
   },
   rain: {
@@ -85,27 +99,33 @@ const AIR: Record<WeatherKind, Air> = {
     thickness: 1.4,
     density: 1.1,
     cirrus: 0,
+    alto: 0,
+    altoHeight: 4.4,
     stratus: 0.7,
     scale: 9,
     seed: 5,
+    turmoil: 0.4,
     haze: 1.4e-4,
     fog: 0,
     rain: 0.6,
     snow: 0,
     wet: 1,
     sun: 0.04,
-    trim: -0.6,
+    trim: -0.85,
     lightning: 0,
   },
   storm: {
-    cover: 0.9,
-    base: 0.7,
-    thickness: 3.2,
-    density: 1.5,
+    cover: 0.97,
+    base: 0.55,
+    thickness: 3.4,
+    density: 1.3,
     cirrus: 0.2,
+    alto: 0,
+    altoHeight: 4.4,
     stratus: 0.15,
     scale: 9,
     seed: 8,
+    turmoil: 1,
     haze: 9e-5,
     fog: 0,
     rain: 1,
@@ -116,14 +136,17 @@ const AIR: Record<WeatherKind, Air> = {
     lightning: 1,
   },
   fog: {
-    cover: 0.25,
+    cover: 0.15,
     base: 1.6,
     thickness: 0.6,
     density: 0.8,
     cirrus: 0.2,
+    alto: 0.12,
+    altoHeight: 4.4,
     stratus: 0.3,
     scale: 7,
     seed: 1,
+    turmoil: 0,
     haze: 6e-5,
     fog: 4.5e-3,
     rain: 0,
@@ -139,9 +162,12 @@ const AIR: Record<WeatherKind, Air> = {
     thickness: 1,
     density: 0.9,
     cirrus: 0,
+    alto: 0,
+    altoHeight: 4.4,
     stratus: 0.9,
     scale: 9,
     seed: 2,
+    turmoil: 0.25,
     haze: 1.7e-4,
     fog: 0,
     rain: 0,
@@ -153,16 +179,42 @@ const AIR: Record<WeatherKind, Air> = {
   },
 }
 
+/**
+ * Fair-weather cumulus lives on warm ground: it appears late in the morning, heaps up until about two, and sinks back
+ * into nothing at sunset. Summer has most of it, winter little. Returns 0..1 of what the setting asks for.
+ */
+export function cumulus(ms: number): number {
+  const hour = (((ms / 3_600_000 - 6) % 24) + 24) % 24 // the sun's own time in Memphis, near enough
+  const season = ((((ms / DAY) % 365.25) - 172) / 365.25) * 2 * Math.PI
+  const tilt = 0.409 * Math.cos(season)
+  const half = (Math.acos(-Math.tan(0.6134) * Math.tan(tilt)) * 12) / Math.PI // hours from noon to sunset
+  const up = smoothstep(12 - half * 0.55, 13, hour)
+  const down = smoothstep(12 + half * 0.5, 12 + half, hour)
+  return up * (1 - down) * lerp(0.5, 1, 0.5 + 0.5 * Math.cos(season))
+}
+
+export interface Strike {
+  seed: number
+  ms: number
+  azimuth: number
+  distance: number
+  strength: number
+  ground: boolean
+}
+
 const DROPS = 9000
 
 export class Weather implements System {
   readonly name = 'weather'
   readonly air: Air = { ...AIR.fair }
-  /** Lightning at this instant: seconds of flash left in x, and where. For thunder, see `strikes`. */
   private ctx!: Context
   private fall!: Mesh
   private material!: ShaderMaterial
+  /** Rain too far away to draw drop by drop. */
+  private sheets!: Mesh
+  private readonly bolt = new Bolt()
   private first = true
+  /** For people who asked for less motion: a slow glow instead of flashes. */
   calm = false
 
   async load(ctx: Context): Promise<void> {
@@ -186,23 +238,83 @@ export class Weather implements System {
     this.fall.frustumCulled = false
     this.fall.renderOrder = 700
     this.fall.visible = false
-    ctx.engine.scene.add(this.fall)
+    this.sheets = new Mesh(
+      cylinders([14, 32, 75]),
+      new ShaderMaterial({
+        glslVersion: GLSL3,
+        vertexShader: sheetVert,
+        fragmentShader: sheetFrag,
+        uniforms: { ...globals(...SURFACE, 'uBendCenter'), uFall: this.material.uniforms['uFall']!, uRain: { value: 0 } },
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+      }),
+    )
+    this.sheets.frustumCulled = false
+    this.sheets.renderOrder = 699
+    this.sheets.visible = false
+    ctx.engine.scene.add(this.fall, this.sheets, this.bolt.mesh)
   }
 
-  /** Flashes near a moment: start time and a direction in degrees. The same storm always strikes at the same times. */
-  strikes(ms: number): { ms: number; azimuth: number; distance: number; strength: number }[] {
+  /**
+   * Flashes near a moment: start time, direction in degrees and distance in km from downtown, and whether one can see
+   * the bolt or only the cloud lighting up. The same storm always strikes at the same times.
+   */
+  strikes(ms: number): Strike[] {
     const out = []
     const k = Math.floor(ms / 1000)
     for (let s = k - 2; s <= k; s++) {
       if (hash01(s, 77) > 0.11) continue
       out.push({
+        seed: s % 2 ** 31,
         ms: s * 1000 + hash01(s, 78) * 900,
         azimuth: hash01(Math.floor(s / 40), 79) * 360 + hash01(s, 80) * 70,
-        distance: 3 + hash01(s, 81) * 14,
+        distance: 3 + hash01(s, 81) ** 1.4 * 14,
         strength: 0.3 + hash01(s, 82),
+        ground: hash01(s, 83) < 0.45,
       })
     }
     return out
+  }
+
+  private lightning(f: Frame): void {
+    const flash = this.ctx.engine.sky.uniforms.uFlash.value
+    const stroke = G.uStroke.value
+    flash.w = 0
+    stroke.w = 0
+    this.bolt.hide()
+    if (this.air.lightning <= 0.5) return
+    const { night } = f.light
+    for (const k of this.strikes(f.ms)) {
+      const t = (f.ms - k.ms) / 1000
+      if (t < 0 || t > 0.9) continue
+      // A stroke and one or two return flickers.
+      const v = this.calm ? 0.35 * Math.sin((t / 0.9) * Math.PI) : Math.exp(-t * 14) + 0.7 * Math.exp(-Math.abs(t - 0.16) * 30) + 0.4 * Math.exp(-Math.abs(t - 0.31) * 26)
+      const az = (k.azimuth * Math.PI) / 180
+      const x = Math.sin(az) * k.distance * 1000
+      const z = -Math.cos(az) * k.distance * 1000
+      const to = this.to.set(x, this.air.base * 700, z).sub(f.camera.position)
+      const km = Math.max(1.5, to.length() / 1000)
+      to.normalize()
+      flash.set(to.x, 0.16, to.z, 0).normalize()
+      flash.w = v * k.strength * lerp(0.3, 1.9, night) * Math.min(1.4, 6 / km)
+      stroke.set(to.x, to.y, to.z, 0.05 * v * k.strength * Math.min(2, (5 / km) ** 2))
+      if (k.ground && !this.calm) this.bolt.show(k.seed, x, z, this.air.base * 1000, v * k.strength * lerp(5, 16, night))
+    }
+  }
+  private readonly to = new Vector3()
+
+  /**
+   * Where the wind has carried the clouds since noon, so that any moment shows the same sky again. A thousand metres up
+   * it blows harder than in the street and a little further to the right; the ice clouds ride the westerlies.
+   */
+  private drift(ms: number, from: number, speed: number): void {
+    const seconds = ((ms - NOON) % DAY) / 1000
+    const low = ((from + 25 + 180) * Math.PI) / 180
+    const far = (-(3.5 + 1.7 * speed) * seconds) / 1000
+    const high = ((262 + 180) * Math.PI) / 180
+    const further = (-27 * seconds) / 1000
+    this.ctx.engine.sky.uniforms.uDrift.value.set(Math.sin(low) * far, -Math.cos(low) * far, Math.sin(high) * further, -Math.cos(high) * further)
   }
 
   update(f: Frame): void {
@@ -212,7 +324,8 @@ export class Weather implements System {
     const jump = f.still || this.first
     this.first = false
     for (const k of Object.keys(goal) as (keyof Air)[]) a[k] = jump || k === 'seed' ? goal[k] : damp(a[k], goal[k], 1.4, f.dt)
-    this.ctx.engine.sky.setClouds(a)
+    const heaps = l.weather === 'fair' || l.weather === 'clear' ? cumulus(f.ms) : 1
+    this.ctx.engine.sky.setClouds(heaps === 1 ? a : { ...a, cover: a.cover * heaps, thickness: a.thickness * (0.45 + 0.55 * heaps) })
     G.uHaze.value.set(a.haze, 1100, a.fog, 26)
     G.uFog.value.x = G.uWaterLevel.value
     G.uFog.value.z = lerp(0.13, 1, a.sun)
@@ -224,27 +337,43 @@ export class Weather implements System {
     const s = -Math.cos(to) * l.windSpeed
     G.uWind.value.set(e, s)
     this.ctx.engine.water.wind.set(e, s)
+    this.drift(f.ms, l.windFrom, l.windSpeed)
     this.ctx.engine.water.rain = a.rain
 
-    const flash = this.ctx.engine.sky.uniforms.uFlash.value
-    flash.w = 0
-    if (a.lightning > 0.5) {
-      for (const k of this.strikes(f.ms)) {
-        const t = (f.ms - k.ms) / 1000
-        if (t < 0 || t > 0.9) continue
-        // A stroke and one or two return flickers; a slow glow for people who asked for less motion.
-        const v = this.calm ? 0.35 * Math.sin((t / 0.9) * Math.PI) : Math.exp(-t * 14) + 0.7 * Math.exp(-Math.abs(t - 0.16) * 30) + 0.4 * Math.exp(-Math.abs(t - 0.31) * 26)
-        const az = (k.azimuth * Math.PI) / 180
-        flash.set(Math.sin(az), 0.25, -Math.cos(az), v * k.strength * lerp(60, 6, f.light.night) * a.lightning)
-      }
-    }
+    this.lightning(f)
 
     const amount = Math.max(a.rain, a.snow)
     const g = this.fall.geometry as InstancedBufferGeometry
     g.instanceCount = Math.round(DROPS * amount * this.ctx.quality.detail)
     this.fall.visible = g.instanceCount > 0 && f.camera.position.y < 1500
     const snowing = a.snow > a.rain
+    this.sheets.visible = this.fall.visible && !snowing
+    ;(this.sheets.material as ShaderMaterial).uniforms['uRain']!.value = a.rain
     this.material.uniforms['uSnowing']!.value = snowing ? 1 : 0
     ;(this.material.uniforms['uFall']!.value as Vector3).set(e * (snowing ? 0.8 : 1), snowing ? -1.3 : -8.5, s * (snowing ? 0.8 : 1))
   }
+}
+
+/** Open cylinders around the origin, farthest first; `uv.x` holds the radius, positions a unit circle and metres up. */
+function cylinders(radii: number[]): BufferGeometry {
+  const SIDES = 48
+  const at: number[] = []
+  const uv: number[] = []
+  const index: number[] = []
+  for (const r of [...radii].sort((a, b) => b - a)) {
+    const first = at.length / 3
+    for (let i = 0; i <= SIDES; i++) {
+      const t = (i / SIDES) * Math.PI * 2
+      for (const y of [-1.9, 1.9]) {
+        at.push(Math.sin(t), y * r, Math.cos(t))
+        uv.push(r, 0)
+      }
+      if (i < SIDES) index.push(first + i * 2, first + i * 2 + 1, first + i * 2 + 2, first + i * 2 + 2, first + i * 2 + 1, first + i * 2 + 3)
+    }
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3))
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2))
+  g.setIndex(index)
+  return g
 }

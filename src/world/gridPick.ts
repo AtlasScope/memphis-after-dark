@@ -1,0 +1,198 @@
+/** What the pointer finds in the power network: towers, stations, and with the lens on the lines themselves. */
+import { Vector3, type Ray } from 'three'
+import type { GridState } from '../city/gridFlow'
+import type { GridFile } from './grid.decode'
+import type { Column } from './gridRoutes'
+import type { Pick } from './World'
+
+const count = (n: number): string => Math.round(n).toLocaleString('en-US')
+const feet = (m: number): string => count(m * 3.28084)
+
+/** "Allen - Southgate #2 161kV" as people say it. */
+export function lineName(raw: string): string {
+  const s = raw
+    .replace(/\btransmission line\b|\b\d+ ?kv\b|#\d+|\bTVA\b|\bsub(station)?\b/giu, ' ')
+    .replace(/\s+-\s+/gu, ' to ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+  return /[a-z]/iu.test(s) ? s : ''
+}
+
+const KINDS: readonly [start: string, words: string][] = [
+  ['h', 'Two wooden poles with a crossarm'],
+  ['three', 'Three wooden poles'],
+  ['single', 'A single pole'],
+  ['davit', 'A tapered steel pole'],
+  ['comb', 'A steel pole'],
+  ['flat', 'A steel tower'],
+  ['delta', 'A steel lattice tower'],
+  ['double', 'A steel lattice tower for two lines'],
+  ['strain', 'A strong tower where the line bends'],
+  ['portal', 'The gantry where the line ends'],
+  ['gantry', 'The gantry where the line ends'],
+]
+
+const SCALE = ' The column of light is a yard high for every megawatt.'
+
+const [p0, p1, at, q] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()]
+
+/** Lines of the map that a support carries; made once for each file. */
+const carried = new WeakMap<GridFile, Int32Array>()
+function lineOf(file: GridFile): Int32Array {
+  let l = carried.get(file)
+  if (!l) {
+    l = new Int32Array(file.street).fill(-1)
+    const w = file.wires
+    for (let i = 0; i < w.length; i += 6) for (const s of [w[i]!, w[i + 1]!]) if (s < l.length) l[s] = w[i + 5]!
+    carried.set(file, l)
+  }
+  return l
+}
+
+/** `columns`: the columns of light over the stations while the lens is on, otherwise none. */
+export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: number, columns: readonly Column[] | null, campus: boolean): Pick | null {
+  const s = file.supports
+  const lines = lineOf(file)
+  const { origin: o, direction: d } = ray
+  let best: Pick | null = null
+  let near = Infinity
+  const flat = Math.hypot(d.x, d.z)
+
+  const mwOf = (line: number): number => {
+    let most = 0
+    file.branches.forEach((b, i) => {
+      if (b.line === line) most = Math.max(most, Math.abs(state.mw[i]!))
+    })
+    return most
+  }
+  const flows = (line: number): string => {
+    const mw = mwOf(line)
+    return mw >= 1 ? ` About ${count(mw)} MW run through the line at this moment.` : ''
+  }
+  const titleOf = (line: number): string => {
+    const kv = file.lines[line]?.kv ?? 0
+    return kv ? `${count(kv * 1000)}-volt line` : 'High voltage line'
+  }
+
+  // Towers and poles of the high voltage lines: upright strips
+  for (let i = 0; i < file.yard; i++) {
+    if (i >= file.towers && !campus) break
+    const dx = s.x[i]! - o.x
+    const dz = s.z[i]! - o.z
+    const along = flat > 1e-6 ? (dx * d.x + dz * d.z) / flat : 0
+    if (along < 0 || along > 6000) continue
+    const off = Math.abs(dx * d.z - dz * d.x) / Math.max(flat, 1e-6)
+    const h = s.height[i]!
+    const kind = file.kinds[s.kind[i]!]!
+    const foot = Math.max(kind.size[2] * 0.8, 0.5)
+    const slack = 2.5 * pixel * along
+    if (off > foot + slack) continue
+    const t = along / Math.max(flat, 1e-6)
+    const y = o.y + d.y * t - s.y[i]!
+    if (y < -slack || y > h + slack || off > foot * (1 - (0.75 * y) / h) + slack + 0.4 || t >= near) continue
+    near = t
+    const line = lines[i]!
+    const words = KINDS.find(([k]) => kind.name.startsWith(k))?.[1] ?? 'A steel tower'
+    const name = line >= 0 ? lineName(file.lines[line]!.name) : ''
+    const measured = file.seen[i] === 1
+    best = {
+      title: i >= file.towers ? 'Line to Colossus 2' : line >= 0 ? titleOf(line) : 'High voltage line',
+      detail:
+        i >= file.towers
+          ? `${words}, about ${feet(h)} feet high, seen from above in October 2026. It carries power from the gas turbines in Southaven to the data center.`
+          : `${name ? `${name}. ` : ''}${words}, ${measured ? '' : 'about '}${feet(h)} feet high${measured ? ', measured from the air' : ' (typical for its kind)'}.${line >= 0 ? flows(line) : ''}`,
+      basis: i >= file.towers || !measured ? 'reconstructed' : 'observed',
+      channel: 'power',
+      at: new Vector3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t),
+      distance: t,
+    }
+  }
+
+  const station = (yard: number, node: number, at: Vector3, distance: number): Pick => {
+    const y = file.yards[yard]
+    const out = state.taken[node] ?? 0
+    const weight = file.net.nodes[node]?.weight ?? 0
+    const units =
+      weight > 0.002
+        ? out >= 1
+          ? ` About ${count(out)} MW leave here for the streets around, judged by the size of the buildings nearest to it.`
+          : ' The streets around it are dark.'
+        : ''
+    return {
+      title: y?.name || 'Substation',
+      detail: `${y?.owner ? `${y.owner}. ` : ''}${y?.kv ? `The lines arrive at ${count(y.kv * 1000)} volts and leave at a few thousand.` : 'Here high voltage is brought down for the streets.'}${units}${columns && units ? SCALE : ''}`,
+      basis: 'simulated',
+      channel: 'power',
+      at,
+      distance,
+    }
+  }
+
+  // Stations: what lies inside their fence
+  if (d.y < -0.01)
+    file.yards.forEach((y, i) => {
+      const k = file.yard + i
+      const t = (s.y[k]! + 4 - o.y) / d.y
+      if (t <= 0 || t >= near || t > 9000) return
+      if (Math.hypot(o.x + d.x * t - s.x[k]!, o.z + d.z * t - s.z[k]!) > y.r) return
+      near = t
+      const node = file.net.nodes.findIndex((n) => n.yard === i && n.weight > 0)
+      best = station(i, node, new Vector3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t), t)
+    })
+
+  // With the lens on, the columns of light where electricity is used
+  for (const c of columns ?? []) {
+    if (c.tall < 1) continue
+    const gap = Math.sqrt(ray.distanceSqToSegment(p0.set(c.e, c.foot, -c.n), p1.set(c.e, c.foot + c.tall, -c.n), at))
+    const t = at.distanceTo(o)
+    if (gap > 7 * pixel * t + 1.5 || t >= near) continue
+    near = t
+    best =
+      c.node >= 0
+        ? station(file.net.nodes[c.node]!.yard, c.node, at.clone(), t)
+        : {
+            title: `Colossus ${-c.node}`,
+            detail: `The site draws about ${count(c.mw)} MW at this moment, from the lines and from its own turbines together.${SCALE}`,
+            basis: 'simulated',
+            channel: 'power',
+            at: at.clone(),
+            distance: t,
+          }
+  }
+
+  // With the lens on, the glowing lines between the towers
+  if (columns)
+    file.branches.forEach((b, i) => {
+      if (b.line < 0) return
+      for (let k = 1; k < b.path.length; k++) {
+        const [a, c] = [b.path[k - 1]!, b.path[k]!]
+        p0.set(s.x[a]!, s.y[a]! + s.height[a]! * 0.84, s.z[a]!)
+        p1.set(s.x[c]!, s.y[c]! + s.height[c]! * 0.84, s.z[c]!)
+        // Cheap test first: the middle of the span against the ray
+        q.addVectors(p0, p1).multiplyScalar(0.5)
+        const reach = p0.distanceTo(p1) * 0.5
+        const m = q.sub(o)
+        const along = m.dot(d)
+        if (along < 0 || along - reach > near) continue
+        const miss = Math.sqrt(Math.max(0, m.lengthSq() - along * along))
+        const slack = 5 * pixel * along
+        if (miss > reach + slack + 6) continue
+        const gap = Math.sqrt(ray.distanceSqToSegment(p0, p1, at))
+        const t = at.distanceTo(o)
+        if (gap > slack + 1.5 || t >= near) continue
+        near = t
+        const l = file.lines[b.line]!
+        const mw = Math.abs(state.mw[i]!)
+        const name = lineName(l.name)
+        best = {
+          title: titleOf(b.line),
+          detail: `${name ? `${name}. ` : ''}About ${count(mw)} MW, ${count((100 * mw) / file.net.mw[i]!)} percent of what it can carry. Utilities do not publish the flows; this one follows from demand, supply and the length of the lines.`,
+          basis: 'simulated',
+          channel: 'power',
+          at: at.clone(),
+          distance: t,
+        }
+      }
+    })
+  return best
+}

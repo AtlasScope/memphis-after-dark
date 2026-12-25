@@ -1,0 +1,527 @@
+/**
+ * The five bridges of the river: Hernando de Soto, Harahan with Big River Crossing, Frisco, Memphis & Arkansas, and the
+ * footbridge and tram to Mud Island. Steel is drawn by BridgeSteel; here are decks, piers, plates, lamps, light shows,
+ * signs, the tram cars and everything that changes with the date.
+ */
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DataTexture,
+  DoubleSide,
+  FloatType,
+  GLSL3,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Mesh,
+  NearestFilter,
+  RGBAFormat,
+  ShaderMaterial,
+  Sphere,
+  SRGBColorSpace,
+  UnsignedByteType,
+  Vector3,
+  Vector4,
+  type PerspectiveCamera,
+  type Ray,
+} from 'three'
+import { fromLocal, localHour, localParts, localWeekday } from '../core/time'
+import { clamp } from '../core/math'
+import { BRIDGES, clearanceOf, lengthOf, placeOn, trams, type BridgeId } from '../city/crossings'
+import { archAt, describeLights, HARAHAN_LEDS, lightAt, programmeAt, SPAN, type Programme } from '../city/bridgeLights'
+import { G, globals, LENS, SURFACE, type U } from '../render/globals'
+import { ALWAYS, LightField, TINT, WITH_LAMPS, WITH_POWER, type LightSpec } from '../render/Lights'
+import { castShadow, LAYER_REFLECT } from '../render/Shadows'
+import type { BridgeFile, BridgeSolid } from '../workers/bridges.decode'
+import belong from '../render/shaders/bridge.belong.glsl?raw'
+import tools from '../render/shaders/bridge.tools.glsl?raw'
+import showLight from '../render/shaders/bridge.show.glsl?raw'
+import solidVert from '../render/shaders/bridge.solid.vert.glsl?raw'
+import solidFrag from '../render/shaders/bridge.solid.frag.glsl?raw'
+import solidCast from '../render/shaders/bridge.solid.cast.vert.glsl?raw'
+import signVert from '../render/shaders/bridge.sign.vert.glsl?raw'
+import signFrag from '../render/shaders/bridge.sign.frag.glsl?raw'
+import { BridgeSteel } from './BridgeSteel'
+import type { River } from './River'
+import type { Context, Followable, Frame, Pick, System } from './World'
+
+const FOOT = 0.3048
+/** Texels along the bridges in the light show table, and up the hangers. */
+const WIDE = 256
+const TALL = 56
+const HANGERS = 49
+/** Where the outboard side of the north tie girder of the east arch tore, beside a weld. */
+const CRACK = new Vector3(-130, 37.11, -912.35)
+const CRACK_SEEN = fromLocal(2019, 5, 1)
+const CLOSED = fromLocal(2021, 5, 11, 12)
+/** Stages of the repair: the platform under the girder, two plates to hold it, rods to unload it, the plates that stayed. */
+const STAGES: Record<string, readonly [from: number, until: number, needsClosure: boolean]> = {
+  platform: [fromLocal(2021, 5, 19), fromLocal(2021, 7, 31, 18), true],
+  splice: [fromLocal(2021, 5, 25), fromLocal(2021, 6, 24), true],
+  rods: [fromLocal(2021, 6, 20), fromLocal(2021, 7, 7), true],
+  cover: [fromLocal(2021, 6, 27), Infinity, false],
+}
+/** From then on the torn part is cut out and covered. */
+const REPAIRED = fromLocal(2021, 6, 24)
+/** First and last day of the tram. */
+const TRAM_OPENS = fromLocal(1982, 7, 3, 10)
+const TRAM_CLOSES = fromLocal(2018, 7, 6)
+
+type Part = BridgeId | 'crossing'
+const ZONES: Record<string, Part> = { harahan: 'harahan', crossing: 'crossing', frisco: 'frisco', arkansas: 'memphis_arkansas', mud: 'mud_island' }
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const longDate = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${MONTHS[m! - 1]} ${d}, ${y}`
+}
+const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+
+interface Flood {
+  x: number
+  y: number
+  z: number
+  /** Place along the arches and whether it stands on the upper chord. */
+  u: number
+  top: boolean
+}
+
+export class Bridges implements System {
+  readonly name = 'bridges'
+  steel: BridgeSteel | null = null
+  private ctx!: Context
+  private solids: { mesh: Mesh; data: BridgeSolid }[] = []
+  private cars: InstancedBufferAttribute | null = null
+  private floods: Flood[] = []
+  private sprites = new LightField(420, true)
+  private lamps = new LightField(420, false)
+  private show = new Uint8Array(WIDE * 4 * 4)
+  private hang = new Uint8Array(HANGERS * TALL * 4)
+  private tShow = table(this.show, WIDE, 4)
+  private tHang = table(this.hang, HANGERS, TALL)
+  private uniforms = {
+    tShow: { value: this.tShow } as U<unknown>,
+    tHang: { value: this.tHang } as U<unknown>,
+    tPaints: { value: null } as U<unknown>,
+    tLines: { value: null } as U<unknown>,
+    tDetail: globals('tDetail').tDetail!,
+    uCrack: { value: new Vector4(CRACK.x, CRACK.y, CRACK.z, 0) },
+    uFlood: { value: 8 },
+    uArches: { value: new Vector4() },
+    uOldAxis: { value: new Vector4() },
+  }
+  private lit = ''
+  private floodDay = 0
+  private ms = 0
+
+  async load(ctx: Context): Promise<void> {
+    this.ctx = ctx
+    ctx.loader.add('models/bridges.bin', 1, async (r) => {
+      this.build(await ctx.pool.run<BridgeFile>('bridges', await r.arrayBuffer()))
+    })
+  }
+
+  settled(): boolean {
+    return this.steel !== null
+  }
+
+  private build(file: BridgeFile): void {
+    const { ctx, uniforms: u } = this
+    const { head } = file
+    const { scene } = ctx.engine
+    u.tPaints.value = paints(head.paints)
+    u.tLines.value = lines(head.layouts)
+    const floods = head.lights.filter((l) => l[0] === 'flood')
+    const west = Math.min(...floods.map((f) => f[1]))
+    const { origin, along } = head.frame
+    u.uArches.value.set(west, 1 / SPAN, origin[0]!, origin[2]!)
+    u.uOldAxis.value.set(along[0]!, along[2]!, 60, 1 / 1560)
+
+    const steel = new BridgeSteel(file, ctx.quality, u, (zone) => !STAGES[zone])
+    this.steel = steel
+    scene.add(...steel.meshes)
+
+    const shared = { ...globals(...SURFACE, 'uBendCenter', 'uLampOn', 'tDetail', 'tGround', 'uGroundRect'), uRoadLens: LENS.road, uRailLens: LENS.rail, ...u }
+    const material = (car: boolean) =>
+      new ShaderMaterial({
+        glslVersion: GLSL3,
+        vertexShader: `${belong}\n${solidVert}`,
+        fragmentShader: `${tools}\n${showLight}\n${solidFrag}`,
+        uniforms: shared,
+        defines: { ...(car ? { CAR: 1 } : {}), ...(ctx.quality.highShadows ? { HIGH_SHADOWS: 1 } : {}) },
+        side: DoubleSide,
+      })
+    const depth = (car: boolean) => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: solidCast, fragmentShader: 'out vec4 o; void main() { o = vec4(1.0); }', defines: car ? { CAR: 1 } : {}, side: DoubleSide })
+    const look = material(false)
+    const cast = depth(false)
+    for (const s of file.solids) {
+      const tram = s.name === 'tram'
+      const g = tram ? new InstancedBufferGeometry() : new BufferGeometry()
+      g.setAttribute('position', new BufferAttribute(s.position, 3))
+      g.setAttribute('aNormal', new BufferAttribute(s.normal, 4, true))
+      g.setAttribute('aLook', new BufferAttribute(s.look, 4))
+      g.setAttribute('aUv', new BufferAttribute(s.uv, 4))
+      g.setIndex(new BufferAttribute(s.index, 1))
+      g.boundingSphere = new Sphere(new Vector3(s.sphere[0], s.sphere[1], s.sphere[2]), s.sphere[3])
+      if (tram && g instanceof InstancedBufferGeometry) {
+        this.cars = new InstancedBufferAttribute(new Float32Array(8), 4)
+        g.setAttribute('iCar', this.cars)
+        g.instanceCount = 2
+        g.boundingSphere.set(new Vector3(404, 32, -466), 270)
+      }
+      const mesh = new Mesh(g, tram ? material(true) : look)
+      mesh.renderOrder = 24
+      mesh.layers.enable(LAYER_REFLECT)
+      castShadow(mesh, tram ? depth(true) : cast)
+      scene.add(mesh)
+      this.solids.push({ mesh, data: s })
+    }
+    if (head.atlas && file.atlas) scene.add(signs(file, shared, ctx.quality.highShadows))
+    this.place(head.lights)
+    this.floods = floods.map(([, x, y, z, a, b]) => ({ x, y, z, u: a, top: b > 0.5 }))
+    scene.add(this.sprites.mesh, this.lamps.mesh)
+  }
+
+  /** Lamps that never change: roadway, walkway, navigation and aviation lights. */
+  private place(all: BridgeFile['head']['lights']): void {
+    const f = this.lamps
+    f.begin()
+    for (const [kind, x, y, z, , b] of all) {
+      const at = { x, y, z }
+      if (kind === 'road') f.add({ ...at, size: 0.17, color: TINT.sodium, candela: 2600, dir: [0, -1, 0], cone: 0.3, spill: 0.06, power: WITH_LAMPS })
+      else if (kind === 'beacon') f.add({ ...at, size: 0.14, color: TINT.red, candela: 32, power: ALWAYS })
+      else if (kind === 'red') f.add({ ...at, size: 0.11, color: TINT.red, candela: 22, power: ALWAYS })
+      // The green lights in mid channel show to both sides of the bridge
+      else if (kind === 'green') f.add({ ...at, size: 0.12, color: TINT.green, candela: 26, power: ALWAYS, ...(b ? { dir: [0, 0, b] as const, cone: -0.1, spill: 0.03 } : {}) })
+      else if (kind === 'path') f.add({ ...at, size: 0.05, color: TINT.ledWarm, candela: 55, dir: [0, -1, 0], cone: 0.35, spill: 0.12, power: WITH_LAMPS })
+      else if (kind === 'portal') f.add({ ...at, size: 0.1, color: TINT.led, candela: 420, dir: [0, -1, 0], cone: 0.1, spill: 0.2, power: WITH_LAMPS })
+      else if (kind === 'globe') f.add({ ...at, size: 0.16, color: TINT.ledWarm, candela: 70, power: WITH_LAMPS })
+    }
+    f.end()
+  }
+
+  update(f: Frame): void {
+    this.ms = f.ms
+    const { steel } = this
+    if (!steel) return
+    const { levers } = this.ctx.city
+    this.shine(f.ms)
+
+    // The highest water since last autumn leaves its mud on the piers
+    const day = Math.floor(f.ms / 86400000)
+    if (day !== this.floodDay) {
+      this.floodDay = day
+      let high = -20
+      for (let k = 0; k < 40; k++) high = Math.max(high, this.ctx.city.stageFt(f.ms - k * 6 * 86400000))
+      this.uniforms.uFlood.value = high * FOOT + 0.1
+    }
+
+    // The crack: a hairline on film from 2019, torn wide open when it was found, gone with the repair
+    const torn = f.ms >= CLOSED && !levers.i40
+    this.uniforms.uCrack.value.w = f.ms < CRACK_SEEN || f.ms >= REPAIRED ? 0 : torn ? 1 : 0.35
+    steel.file.head.zones.forEach(([zone], i) => {
+      const s = STAGES[zone]
+      if (!s) return
+      if (f.ms >= s[0] && f.ms < s[1] && (!s[2] || torn)) steel.hidden.delete(i)
+      else steel.hidden.add(i)
+    })
+
+    if (this.cars) {
+      const a = this.cars.array
+      for (let i = 0; i < 2; i++) {
+        const p = tramPose(i, f.ms)
+        a[i * 4] = p.x
+        a[i * 4 + 1] = p.y
+        a[i * 4 + 2] = p.z
+        a[i * 4 + 3] = p.heading
+      }
+      this.cars.needsUpdate = true
+    }
+  }
+
+  beforePass(camera: PerspectiveCamera, pass: 'main' | 'reflection', pixel: number): void {
+    this.steel?.choose(camera, pass, pixel)
+    const c = camera.matrixWorld.elements
+    const reach = 2600 * this.ctx.quality.detail ** 0.6 * Math.min(1.6, 0.0011 / pixel)
+    for (const { mesh, data } of this.solids) {
+      const { center: o, radius } = mesh.geometry.boundingSphere!
+      const all = pass === 'main' && Math.hypot(o.x - c[12]!, o.y - c[13]!, o.z - c[14]!) - radius < reach
+      mesh.geometry.setDrawRange(0, all ? data.index.length : data.coarse)
+    }
+  }
+
+  /** Fills the tables the shaders read the light shows from, and the points of light at the joints. */
+  private shine(ms: number): void {
+    const { event } = this.ctx.city.levers
+    const m = programmeAt('m', ms, event)
+    const h = programmeAt('harahan', ms, event)
+    const still = (p: Programme) => (p.kind === 'show' ? ms : `${p.kind}${p.level}${p.theme.wash.join()}`)
+    const key = `${still(m)}|${still(h)}`
+    if (key === this.lit) return
+    this.lit = key
+    const o: [number, number, number] = [0, 0, 0]
+    // Square roots keep the dark end smooth in eight bits
+    const put = (a: Uint8Array, i: number, k: number) => {
+      for (let c = 0; c < 3; c++) a[i + c] = Math.round(255 * Math.sqrt(o[c]! * k))
+      a[i + 3] = 255
+    }
+    const bulbs = m.kind === 'bulbs'
+    for (let i = 0; i < WIDE; i++) {
+      const x = (i + 0.5) / WIDE
+      lightAt(m, x, archAt(x, true), o)
+      put(this.show, i * 4, bulbs ? 0.06 : 1)
+      lightAt(m, x, archAt(x, false), o)
+      put(this.show, (WIDE + i) * 4, bulbs ? 0 : 1)
+      // The Harahan is counted from Memphis
+      lightAt(h, 1 - x, 0.045, o)
+      put(this.show, (2 * WIDE + i) * 4, 1)
+      lightAt(h.kind === 'show' ? { ...h, t: h.t + 9 } : h, 1 - x, 0, o)
+      put(this.show, (3 * WIDE + i) * 4, 1)
+    }
+    for (let j = 0; j < TALL; j++) {
+      for (let i = 0; i < HANGERS; i++) {
+        // Between the shows the hangers stay dark
+        if (m.kind === 'show') lightAt(m, i / (HANGERS - 1), ((j + 0.5) / TALL) * (48 / SPAN), o)
+        else o[0] = o[1] = o[2] = 0
+        put(this.hang, (j * HANGERS + i) * 4, 1)
+      }
+    }
+    this.tShow.needsUpdate = true
+    this.tHang.needsUpdate = true
+
+    const f = this.sprites
+    f.begin()
+    const color: [number, number, number] = [0, 0, 0]
+    const lamp: LightSpec = { x: 0, y: 0, z: 0, size: bulbs ? 0.12 : 0.2, color, candela: bulbs ? 700 : 260, power: WITH_POWER }
+    if (m.kind !== 'dark')
+      for (const p of this.floods) {
+        if (bulbs && !p.top) continue
+        lightAt(m, p.u, archAt(p.u, p.top), color)
+        lamp.x = p.x
+        lamp.y = p.y
+        lamp.z = p.z
+        f.add(lamp)
+      }
+    f.end()
+  }
+
+  pick(ray: Ray, pixel: number): Pick | null {
+    const { steel } = this
+    if (!steel) return null
+    const hit = steel.pick(ray, pixel)
+    let distance = hit?.distance ?? Infinity
+    let id: Part | null = hit ? (ZONES[steel.file.head.zones[hit.zone]![0]] ?? 'hernando_de_soto') : null
+    for (const { data } of this.solids) {
+      if (data.name === 'tram') continue
+      const t = strike(ray, data)
+      if (t < distance) {
+        distance = t
+        id = data.name === 'deso' ? 'hernando_de_soto' : data.name === 'mud' ? 'mud_island' : this.which(ray.at(t, new Vector3()))
+      }
+    }
+    if (!id) return null
+    const at = ray.at(distance, new Vector3())
+    if (this.uniforms.uCrack.value.w > 0 && at.distanceTo(CRACK) < 1.5) {
+      return {
+        title: 'The crack',
+        detail:
+          this.ms < CLOSED
+            ? 'Nobody has noticed it yet. It shows on an inspection film from 2019.'
+            : 'North tie girder of the east arch, found on May 11, 2021. The outer side plate and the top cover plate are torn through beside a weld from the 1970s.',
+        basis: 'reconstructed',
+        channel: 'road',
+        at,
+        distance,
+      }
+    }
+    return { ...this.about(id), at, distance }
+  }
+
+  private about(id: Part): Omit<Pick, 'at' | 'distance'> {
+    if (id === 'crossing') {
+      const open = this.ms >= HARAHAN_LEDS
+      return {
+        title: 'Big River Crossing',
+        detail: open
+          ? 'About a mile on foot or by bike across the Mississippi, on the old north roadway of the Harahan Bridge. Opened October 22, 2016. The gates open at 6 am and close at 10 pm.'
+          : 'The old north roadway of the Harahan Bridge. It opens as Big River Crossing on October 22, 2016.',
+        basis: 'reconstructed',
+        channel: 'rhythm',
+      }
+    }
+    const b = BRIDGES[id]
+    const river = this.ctx.world?.get<River>('river')
+    const room = clearanceOf(id, (e, n) => river?.levelAt(e, n) ?? G.uWaterLevel.value)
+    const parts = [
+      `${b.known ? `${b.known[0]!.toUpperCase()}${b.known.slice(1)}. ` : ''}Opened ${longDate(b.opened)}.`,
+      b.engineer ? `Engineer: ${b.engineer}.` : '',
+      `Carries ${b.carries}.`,
+      id === 'mud_island' ? '' : `Room for boats now: ${Math.round(room.feet)} feet.`,
+      b.story,
+    ]
+    const { event } = this.ctx.city.levers
+    const light = id === 'hernando_de_soto' ? describeLights(this.ms, event) : id === 'harahan' ? describeLights(this.ms, event, 'harahan') : null
+    if (light) parts.push(`${light.text}.`)
+    return {
+      title: b.name,
+      detail: parts.filter(Boolean).join(' '),
+      basis: 'reconstructed',
+      ...(id === 'mud_island' ? {} : { channel: id === 'harahan' || id === 'frisco' ? ('rail' as const) : ('road' as const) }),
+    }
+  }
+
+  /** Tells the three old bridges and the crossing apart by their distance from the common axis. */
+  private which(p: Vector3): Part {
+    const { origin, along, across } = this.steel!.file.head.frame
+    const v = (p.x - origin[0]!) * across[0]! + (p.z - origin[2]!) * across[2]!
+    const u = (p.x - origin[0]!) * along[0]! + (p.z - origin[2]!) * along[2]!
+    if (v > 44.6 || u > 1490 && v < 33 && v > -60 && p.y < 23) return 'crossing'
+    return v > 5 ? 'harahan' : v > -45 ? 'frisco' : 'memphis_arkansas'
+  }
+
+  followables(ms: number): Followable[] {
+    if (!tramRuns(ms)) return []
+    return [0, 1].map((i) => ({
+      id: `tram-${i + 1}`,
+      channel: 'rhythm',
+      title: 'Mud Island tram',
+      detail: 'Hung under the footbridge and drawn by a cable at 7 miles an hour. It ran from 1982 to 2018.',
+      basis: 'simulated',
+      length: 12,
+      pose: (t) => (tramRuns(t) ? tramPose(i, t) : null),
+    }))
+  }
+}
+
+/** Eight-bit table read with smooth steps between its cells. */
+function table(data: Uint8Array, width: number, height: number): DataTexture {
+  const t = new DataTexture(data as Uint8Array<ArrayBuffer>, width, height, RGBAFormat, UnsignedByteType)
+  t.magFilter = t.minFilter = LinearFilter
+  t.needsUpdate = true
+  return t
+}
+
+function floats(data: Float32Array<ArrayBuffer>, width: number, height: number): DataTexture {
+  const t = new DataTexture(data, width, height, RGBAFormat, FloatType)
+  t.magFilter = t.minFilter = NearestFilter
+  t.needsUpdate = true
+  return t
+}
+
+/** Two rows: linear colour and roughness, then metal, rust and chalk. */
+function paints(all: number[][]): DataTexture {
+  const n = all.length
+  const a = new Float32Array(n * 8)
+  all.forEach((p, i) => {
+    a.set([linear(p[0]!), linear(p[1]!), linear(p[2]!), p[3]!], i * 4)
+    a.set([p[4]!, p[5]!, p[6]!, 0], (n + i) * 4)
+  })
+  return floats(a, n, 2)
+}
+
+/** A row a stretch of deck, two texels an entry: its colour and worn lanes, then up to twelve painted lines. */
+function lines(all: number[][][]): DataTexture {
+  const wide = 2 * (1 + 12)
+  const a = new Float32Array(wide * 4 * all.length)
+  all.forEach((deck, j) => deck.forEach((entry, i) => a.set(entry, (j * wide + i * 2) * 4)))
+  return floats(a, wide, all.length)
+}
+
+function signs(file: BridgeFile, uniforms: Record<string, U<unknown>>, high: boolean): Mesh {
+  const { atlas, signs: list } = file.head
+  const t = new DataTexture(file.atlas as Uint8Array<ArrayBuffer>, atlas!.width, atlas!.height, RGBAFormat, UnsignedByteType)
+  t.colorSpace = SRGBColorSpace
+  t.magFilter = LinearFilter
+  t.minFilter = LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = 8
+  t.needsUpdate = true
+  const known = list.filter((s) => atlas!.at[s[0]])
+  const p = new Float32Array(known.length * 12)
+  const n = new Float32Array(known.length * 12)
+  const uv = new Float32Array(known.length * 8)
+  const index: number[] = []
+  const a = new Vector3()
+  const b = new Vector3()
+  known.forEach(([name, corner, along, up], i) => {
+    const [x, y, w, h] = atlas!.at[name]!
+    a.fromArray(along).cross(b.fromArray(up)).normalize()
+    const [cu, cv] = [
+      [0, 1, 1, 0],
+      [0, 0, 1, 1],
+    ]
+    for (let k = 0; k < 4; k++) {
+      for (let c = 0; c < 3; c++) p[(i * 4 + k) * 3 + c] = corner[c]! + along[c]! * cu![k]! + up[c]! * cv![k]!
+      n.set(a.toArray(), (i * 4 + k) * 3)
+      uv.set([(x + w * cu![k]!) / atlas!.width, (y + h * (1 - cv![k]!)) / atlas!.height], (i * 4 + k) * 2)
+    }
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3)
+  })
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(p, 3))
+  g.setAttribute('normal', new BufferAttribute(n, 3))
+  g.setAttribute('uv', new BufferAttribute(uv, 2))
+  g.setIndex(index)
+  const m = new Mesh(g, new ShaderMaterial({ glslVersion: GLSL3, vertexShader: signVert, fragmentShader: signFrag, uniforms: { ...uniforms, tAtlas: { value: t } }, defines: high ? { HIGH_SHADOWS: 1 } : {}, side: DoubleSide }))
+  m.renderOrder = 26
+  return m
+}
+
+const tri = [new Vector3(), new Vector3(), new Vector3()] as const
+const ball = new Sphere()
+const spot = new Vector3()
+/** Distance along a ray to the nearest triangle, or infinity. */
+function strike(ray: Ray, s: BridgeSolid): number {
+  let best = Infinity
+  for (let c = 0; c < s.cells.length; c += 6) {
+    ball.center.set(s.cells[c]!, s.cells[c + 1]!, s.cells[c + 2]!)
+    ball.radius = s.cells[c + 3]!
+    if (!ray.intersectsSphere(ball)) continue
+    const first = s.cells[c + 4]!
+    for (let i = first; i < first + s.cells[c + 5]!; i += 3) {
+      for (let k = 0; k < 3; k++) tri[k]!.fromArray(s.position, s.index[i + k]! * 3)
+      if (ray.intersectTriangle(tri[0], tri[1], tri[2], false, spot)) best = Math.min(best, spot.distanceTo(ray.origin))
+    }
+  }
+  return best
+}
+
+/** Whether the tram was in service: from April to October, daily but Monday, 10 am to 5 pm. The hours are typical ones. */
+export function tramRuns(ms: number): boolean {
+  if (ms < TRAM_OPENS || ms >= TRAM_CLOSES) return false
+  const { month } = localParts(ms)
+  const hour = localHour(ms)
+  return month > 3 && month < 11 && hour >= 10 && hour < 17 && localWeekday(ms) !== 1
+}
+
+/** The cars balance each other on one cable: while one crosses to the island the other comes back. */
+export function tramPose(car: number, ms: number): { x: number; y: number; z: number; heading: number; speed: number } {
+  const line = trams()[car]!
+  const ends = 9 // a car stops short of the end of its beam
+  const way = lengthOf(line) - 2 * ends
+  const top = 7 * 0.44704
+  const ride = way / top + 12 // speeding up and braking
+  const round = 2 * (ride + 70)
+  let k = 0
+  let speed = 0
+  if (tramRuns(ms)) {
+    const t = (((ms / 1000) % round) + round) % round
+    const half = t % (ride + 70)
+    const s = clamp(half / ride)
+    // A flat speed with soft ends
+    const e = 12 / ride
+    k = s < e ? (s * s) / (2 * e) : s > 1 - e ? 1 - e - (1 - s) ** 2 / (2 * e) : s - e / 2
+    k /= 1 - e
+    speed = half < ride ? top * clamp(Math.min(s, 1 - s) / e) : 0
+    if (t >= ride + 70) {
+      k = 1 - k
+      speed = -speed
+    }
+  }
+  if (car === 1) {
+    k = 1 - k
+    speed = -speed
+  }
+  const p = placeOn(line, ends + k * way)
+  return { x: p.east, y: p.up, z: -p.north, heading: p.heading, speed: Math.abs(speed) }
+}

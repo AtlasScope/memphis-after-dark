@@ -80,7 +80,7 @@ class Sections:
         self.z = Raster("lidar/r0_dtm_050.tif")
         self.top = Raster("lidar/r0_dsm_050.tif")
         self.i = Raster("lidar/r0_intensity_050.tif")
-        self.rgbn = [Raster("imagery/r0_2025_030.tif", band=b) for b in (1, 2, 3, 4)]
+        self.rgbn = Raster("imagery/r0_2025_030.tif", band=(1, 2, 3, 4), keep=60)
 
     def __call__(self, q, u):
         # offsets grow to the right of the way
@@ -88,7 +88,7 @@ class Sections:
         y = q[:, None, 1] - u[:, None, 0] * OFF[None]
         z = self.z(x, y)
         h = self.top(x, y) - z
-        r, g, b, n = [k(x, y) for k in self.rgbn]
+        r, g, b, n = np.moveaxis(self.rgbn(x, y), -1, 0)
         lum = (r + g + b) / 3
         ndvi = (n - r) / (n + r + 1)
         return dict(z=z, h=h, i=self.i(x, y) / 1000, lum=lum, ndvi=ndvi)

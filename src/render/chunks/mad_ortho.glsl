@@ -25,5 +25,7 @@ vec4 orthoGrad(vec2 en, vec2 dx, vec2 dy) {
   if (e.a < 254.5) a = mix(orthoLayer(en, e.b, under, dx, dy), a, e.a / 255.0);
   return a;
 }
+#ifndef MAD_NO_SHADE // vertex shaders have no derivatives
 vec4 orthoAt(vec2 en) { return orthoGrad(en, dFdx(en), dFdy(en)); }
+#endif
 #endif

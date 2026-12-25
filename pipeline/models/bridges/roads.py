@@ -5,20 +5,74 @@ from . import lines as L
 from .kit import *
 
 C, R, LEFT = 0, 1, 2  # a lane line is measured from the centre line, the right curb or the left curb
-WHITE, DASHED, YELLOW, DOTTED, HATCH = range(5)
-DASH = 40 * FT  # ten feet of paint, thirty feet of gap
+# Kinds of paint. Hatched strips lie to the right of their offset (to the left of it when measured from the right curb);
+# the points of chevrons look back along the deck, those of BACKWARDS look ahead.
+WHITE, DASHED, YELLOW, DOTTED, HATCH, CHEVRONS, BACKWARDS, GOLD_HATCH, TIE_ROW, RAIL_LINE = range(10)
+WHOLE = 600 * FT  # after so many metres dashes (40 ft), dots (12 ft), stripes (50 ft) and chevrons (20 ft) all begin anew
+ALL = -1e4, 1e4
+# Road surfaces: linear reflectance in the lanes, and how dark the tyre tracks are. Set by eye against photographs of 2023.
+RIVER = (0.172, 0.153, 0.133, 0.8)  # brown-grey slab of the river spans
+CITY = (0.262, 0.248, 0.222, 1.0)  # paler, newer concrete east of the arches
+RAMP = (0.235, 0.215, 0.183, 0.9)
+OLD = (0.168, 0.148, 0.126, 1.0)  # I-55
+PLAIN_ROAD = (0.215, 0.197, 0.171, 1.0)
+# These two from the aerial photo of June 2025, relative to the deck of I-55
+BANK = (0.169, 0.146, 0.125, 1.0)  # I-40 on the embankment in Arkansas
+RELIEF = (0.086, 0.084, 0.077, 0.6)  # fresh asphalt on the relief viaduct
 
 
 class Layouts:
-    """Painted lines by deck. Each line: reference, offset, width, kind, from, to (metres along the deck)."""
+    """Painted lines and colour of the decks, as rows of a table the shader reads. A deck is cut into stretches that
+    show the same few lines, so no pixel has to look at more than MOST of them."""
+
+    MOST = 12
 
     def __init__(self):
         self.rows, self.index = [], {}
 
-    def add(self, name, lines):
-        self.index[name] = len(self.rows)
-        self.rows.append([[*map(float, (r, o, w, k, a, b))] for r, o, w, k, a, b in lines])
-        return self.index[name]
+    def add(self, lines, tint=PLAIN_ROAD, tracks=(C, 1.2, 3.72, 3)):
+        """A line: reference, offset, width, kind, from, to (metres along the deck) and, where it is not parallel to its
+        reference, offset and width at the far end. tracks: where tyres have worn the lanes: reference, offset of the
+        first lane, width and number of lanes."""
+        full = [(*line, *(line[1], line[2])[len(line) - 6:]) for line in lines]
+        return Look(self, np.array(full, float).reshape(-1, 8), (*tint, *tracks))
+
+    def row(self, look, lines, base):
+        """The number of the row for these lines, measured from `base` metres along the deck."""
+        q = lines.copy()
+        for i in (4, 5):
+            far = np.abs(q[:, i]) > 9e3
+            q[:, i] = np.where(far, q[:, i], q[:, i] - base)
+        key = (look.colour, tuple(map(tuple, np.round(q, 3).tolist())))
+        if key not in self.index:
+            if len(q) > self.MOST:
+                raise ValueError(f"{len(q)} painted lines on one stretch of road")
+            self.index[key] = len(self.rows)
+            self.rows.append([list(look.colour), *key[1]])
+        return self.index[key]
+
+
+class Look:
+    def __init__(self, owner, lines, colour):
+        self.owner, self.lines, self.colour = owner, lines, colour
+
+    def on(self, s0, s1, left, right):
+        """Which lines touch a piece of deck: s0, s1 are its ends, left and right its edges there, each a pair of
+        distances (from the centre line, inside the right curb, inside the left curb)."""
+        got = []
+        for i, (ref, a, w, kind, y0, y1, a1, w1) in enumerate(self.lines):
+            if y1 <= s0 or y0 >= s1:
+                continue
+            strip = kind in (HATCH, CHEVRONS, BACKWARDS, GOLD_HATCH)
+            for s, e in ((max(s0, y0), 0), (min(s1, y1), 1)):
+                k = min(max((s - y0) / (y1 - y0), 0), 1)
+                o, wide = a + (a1 - a) * k, w + (w1 - w) * k
+                lo, hi = (o, o + wide) if strip else (o - wide / 2, o + wide / 2)
+                p, q = sorted((left[e][int(ref)], right[e][int(ref)]))
+                if hi > p - 0.25 and lo < q + 0.25:
+                    got.append(i)
+                    break
+        return tuple(got)
 
 
 def deck(solid, k, layout, surface=ROAD, concrete="deck_concrete", slab=0.25, parapet=(0.81, 0.81), sides=(True, True), edge=0.45, drop=0.45, s0=0.0, under="deck_under", top_steel=None):
@@ -29,25 +83,30 @@ def deck(solid, k, layout, surface=ROAD, concrete="deck_concrete", slab=0.25, pa
     out[:, 1] = 0
     wide = np.linalg.norm(out, axis=1)
     out = out / np.maximum(wide[:, None], 1e-6)
-    # Strips of at most 900 m keep the texture numbers small; they start on whole dashes so the paint runs on.
+    # Strips of at most 820 m keep the texture numbers small; they start on whole dashes, dots and stripes at once
     cuts = [0]
     for i in range(1, len(s)):
-        if s[i] - s[cuts[-1]] > 880 or i == len(s) - 1:
+        if s[i] - s[cuts[-1]] > 820 or i == len(s) - 1:
             cuts.append(i)
     dr = np.sum((r - c) * out, 1)
     dl = np.sum((c - l) * out, 1)
+    refs = lambda x: np.stack([x, dr - x, dl + x], 1)  # from the centre line, inside the right curb, inside the left curb
     for a, b in zip(cuts[:-1], cuts[1:]):
-        q = slice(a, b + 1)
-        base = np.floor(s[a] / DASH) * DASH
-        y = s[q] - base
+        base = np.floor(s[a] / WHOLE) * WHOLE
         for left, right, xl, xr in ((l, c, -dl, 0 * dr), (c, r, 0 * dr, dr)):
-            pos = np.stack([left[q], right[q]], 1)
-            uv = np.stack([np.stack([x[q], y, (dr - x)[q], (dl + x)[q]], 1) for x in (xl, xr)], 1)
-            solid.grid(pos, uv, surface, layout)
-    y = s - np.floor(s[0] / DASH) * DASH
-    y = np.mod(y, 480)  # weathering only
-    y = s - s[0]
-    y = np.where(y > 1000, y - 1000, y)
+            ql, qr = refs(xl), refs(xr)
+            seen = [layout.on(s[i], s[i + 1], ql[i:i + 2], qr[i:i + 2]) for i in range(a, b)]
+            i = a
+            while i < b:
+                j = i + 1
+                while j < b and seen[j - a] == seen[i - a]:
+                    j += 1
+                q = slice(i, j + 1)
+                y = s[q] - base
+                pos = np.stack([left[q], right[q]], 1)
+                uv = np.stack([np.stack([x[q, 0], y, x[q, 1], x[q, 2]], 1) for x in (ql, qr)], 1)
+                solid.grid(pos, uv, surface, layout.owner.row(layout, layout.lines[list(seen[i - a])], base))
+                i = j
 
     def strip(p, q, mat, paint, v0, v1):
         for a, b in zip(cuts[:-1], cuts[1:]):
@@ -82,15 +141,18 @@ def end_face(solid, k, i, depth, paint, outward):
 JERSEY = np.array([[-0.30, 0.0], [-0.30, 0.06], [-0.17, 0.26], [-0.09, 0.80], [0.09, 0.80], [0.17, 0.26], [0.30, 0.06], [0.30, 0.0]])
 
 
-def barrier(solid, line, paint="barrier", height=0.80, offset=0.0, width=1.0):
+def barrier(solid, line, paint="barrier", height=0.80, offset=0.0, width=1.0, mat=BARRIER):
     line = np.asarray(line, float)
     right = L.right_of(L.directions(line))
     prof = JERSEY * [width, height / 0.80]
-    solid.sweep(line + right * offset - UP * 0.02, right, prof, CONCRETE, paint, caps=True)
+    long = lambda q: np.sum(np.linalg.norm(np.diff(q, axis=0), axis=1))
+    # the shader finds slots and foot by the way over the section, so that always adds up to the same length
+    solid.sweep(line + right * offset - UP * 0.02, right, prof, mat, paint, caps=True, t_scale=long(JERSEY) / long(prof))
 
 
 def girders(steel, k, offsets, depth, top, paint="girder", flange=0.5, step=None, cls=BRACE, spans=None, pattern=WEB):
-    """I-girders below a deck. offsets: metres from the centre line, or a function of the station's right and left width."""
+    """I-girders below a deck. offsets: metres from the centre line, or a function of the station's right and left width,
+    from one edge to the other."""
     a = L.resample(k, step) if step else k
     c = a[:, 0]
     out = a[:, 1] - a[:, 2]
@@ -99,11 +161,11 @@ def girders(steel, k, offsets, depth, top, paint="girder", flange=0.5, step=None
     dr = np.sum((a[:, 1] - c) * out, 1)
     dl = np.sum((c - a[:, 2]) * out, 1)
     rows = offsets(dr, dl) if callable(offsets) else [np.full(len(a), o) for o in offsets]
-    for o in rows:
+    for i, o in enumerate(rows):
         y = np.where(o >= 0, c[:, 1] + (a[:, 1, 1] - c[:, 1]) * o / dr, c[:, 1] - (a[:, 2, 1] - c[:, 1]) * o / dl)
         p = c + out * o[:, None]
         p[:, 1] = y - top - depth / 2
-        steel.bars(p[:-1], p[1:], L.right_of(L.directions(c))[:-1], flange, depth, shape=IBEAM, pat=(pattern, PLAIN, PLAIN), period=1.55, paint=paint, cls=cls)
+        steel.bars(p[:-1], p[1:], L.right_of(L.directions(c))[:-1], flange, depth, shape=IBEAM, pat=(pattern, PLAIN, PLAIN), period=1.55, paint=paint, cls=cls, under=0 < i < len(rows) - 1)
 
 
 def ring(x, z, y, r, n=20):
@@ -126,8 +188,9 @@ def rect(cx, cz, y, a, b, ax=(1, 0), chamfer=0.0):
     return np.array([[cx + ax[0] * u + ay[0] * v, y, cz + ax[1] * u + ay[1] * v] for u, v in q])
 
 
-def block(solid, cx, cz, y0, y1, a, b, paint, ax=(1, 0), chamfer=0.0, a1=None, b1=None, bottom=True, mat=CONCRETE):
-    solid.prism(rect(cx, cz, y0, a, b, ax, chamfer), rect(cx, cz, y1, a1 or a, b1 or b, ax, chamfer), mat, paint, bottom=bottom)
+def block(solid, cx, cz, y0, y1, a, b, paint, ax=(1, 0), chamfer=0.0, a1=None, b1=None, bottom=True, mat=CONCRETE, course=0.0):
+    lower = rect(cx, cz, y0, a, b, ax, chamfer)
+    solid.prism(lower, rect(cx, cz, y1, a1 or a, b1 or b, ax, chamfer), mat, paint, bottom=bottom, more=[[course, 0.0]] * len(lower))
 
 
 def lamp_post(steel, solid, foot, head, paint="lamp_post", lamps=None, candela=2600.0, lamp_paint="lamp_head", cls=MINOR, arm_rise=0.9):

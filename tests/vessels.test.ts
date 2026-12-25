@@ -1,0 +1,270 @@
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { City } from '../src/city/City'
+import { openingMoment } from '../src/city/evening'
+import { M_BRIDGE_ROOM, riverChannel } from '../src/city/river'
+import { usualStage } from '../src/city/stage'
+import { formatDate, fromLocal, localHour } from '../src/core/time'
+import { fix, recordedAt, Traffic, waterShares, type DayFile, type RiverIndex } from '../src/sim/river'
+import { buildTow } from '../src/sim/tow'
+import { decodeFleet } from '../src/workers/fleet.decode'
+import { Extras } from '../src/world/vessels/extras'
+import type { Fleet } from '../src/world/vessels/Fleet'
+import type { Names } from '../src/world/vessels/names'
+import type { Spot, Yard } from '../src/world/vessels/Yard'
+
+const data = (path: string) => readFileSync(new URL(`../public/data/${path}`, import.meta.url))
+let traffic: Traffic
+
+beforeAll(() => {
+  const index = JSON.parse(data('river/index.json').toString()) as RiverIndex
+  traffic = new Traffic(index)
+  for (const d of index.days) traffic.put(JSON.parse(gunzipSync(data(`river/${d.file}`)).toString()) as DayFile)
+})
+const choose = (ms: number, closed = false) => traffic.choose(ms, closed, openingMoment, usualStage)
+
+describe('the clock of the recorded river', () => {
+  it('opens every December evening with the northbound tow below the M bridge', () => {
+    for (const day of [1, 14, 24, 31]) {
+      const ms = openingMoment(fromLocal(2026, 12, day, 17))
+      const c = choose(ms)
+      const boats = traffic.boats(c, c.entry.stage)!
+      const tow = boats.find((b) => b.raw === traffic.days.get(c.entry.day)!.vessels[c.entry.opening!.vessel])!
+      expect(tow.raw.way).toBe(1)
+      expect(tow.at.e).toBeGreaterThan(-420)
+      expect(tow.at.e).toBeLessThan(-180)
+      expect(tow.at.n).toBeGreaterThan(560)
+      expect(tow.at.n).toBeLessThan(720)
+    }
+  })
+
+  it('plays a recorded date at its own clock', () => {
+    const c = choose(fromLocal(2024, 12, 24, 17, 14, 20))
+    expect(c.exact).toBe(true)
+    expect(c.entry.day).toBe('2024-12-24')
+    expect(c.t).toBeCloseTo(5 * 3600 + 14 * 60 + 20, 3)
+  })
+
+  it('runs on evenly from one evening to the next and changes the recording only around noon', () => {
+    let last = choose(fromLocal(2026, 12, 1, 12))
+    let changes = 0
+    for (let ms = fromLocal(2026, 12, 1, 12) + 600000; ms < fromLocal(2026, 12, 31, 12); ms += 600000) {
+      const c = choose(ms)
+      if (c.entry === last.entry) {
+        const step = (c.t - last.t + c.entry.span) % c.entry.span
+        expect(step).toBeGreaterThan(590)
+        expect(step).toBeLessThan(610)
+      } else {
+        changes++
+        expect(Math.abs(localHour(ms) - 12)).toBeLessThan(1)
+      }
+      last = c
+    }
+    expect(changes).toBe(1)
+  })
+
+  it('names the day a boat was really recorded on, also in the hours before the repeated day begins again', () => {
+    for (const hour of [12.5, 16.7, 17.3, 23]) expect(formatDate(recordedAt(choose(fromLocal(2026, 12, 24, 0) + hour * 3600000)))).toBe('Tuesday, December 24, 2024')
+    expect(formatDate(recordedAt(choose(fromLocal(2026, 12, 25, 3))))).toBe('Wednesday, December 25, 2024')
+  })
+
+  it('gives the same river for the same moment, whichever way time runs', () => {
+    const ms = fromLocal(2031, 3, 9, 21, 40)
+    const at = (t: number) => traffic.boats(choose(t), 14)!.map((b) => [b.id, b.at.e, b.at.n, b.at.h])
+    const first = at(ms)
+    at(ms + 5000000)
+    at(ms - 9000000)
+    expect(at(ms)).toEqual(first)
+  })
+
+  it('takes the day of the closed river when the river is closed', () => {
+    const c = choose(fromLocal(2026, 12, 24, 20), true)
+    expect(c.entry.closed).toBe(true)
+    expect(traffic.boats(c, c.entry.stage)!.filter((b) => b.raw.kind === 'towboat').length).toBeGreaterThan(30)
+  })
+})
+
+describe('the tracks', () => {
+  it('move at speeds that boats make, without jumps', () => {
+    for (const day of traffic.days.values())
+      day.vessels.forEach((raw, k) => {
+        const track = day.tracks[k]!
+        const a = fix()
+        const b = fix()
+        for (let t = track.first; t < track.last - 20; t += 137) {
+          track.at(t, a)
+          track.at(t + 20, b)
+          const v = Math.hypot(b.e - a.e, b.n - a.n) / 20
+          expect(v, `${day.entry.day} ${raw.name} at ${t}`).toBeLessThan(raw.kind === 'towboat' ? 9 : 27)
+        }
+      })
+  }, 60000)
+
+  it('keep clear of the bridge piers at every stage', () => {
+    const { piers } = traffic.index
+    let checked = 0
+    for (const stage of [-8, 13.5, 25, 41]) {
+      const day = traffic.days.get('2024-12-24')!
+      day.vessels.forEach((raw, k) => {
+        if (!raw.way || raw.kind !== 'towboat') return
+        const model = traffic.index.models[raw.model]!
+        const length = model.length * raw.scale
+        const tow = buildTow(raw, k, length, stage)
+        const antenna = length / 2 - model.antenna * raw.scale
+        for (const gate of raw.gates) {
+          if (gate === null) continue
+          for (let dt = -240; dt <= 240; dt += 20) {
+            const t = gate + dt
+            const choice = { entry: day.entry, t, exact: true, loop: false }
+            const boat = traffic.boats(choice, stage, k)?.[0]
+            if (!boat) continue
+            const { e, n, h } = boat.at
+            for (const [pe, pn, r] of piers) {
+              const [x, y] = [pe - e, pn - n]
+              const ahead = x * Math.sin(h) + y * Math.cos(h) + antenna
+              const right = x * Math.cos(h) - y * Math.sin(h)
+              const half = ahead > length / 2 ? (tow?.width ?? 0) / 2 : (model.width * raw.scale) / 2
+              const inside = ahead > -length / 2 - r && ahead < (tow?.reach ?? length / 2) + r && Math.abs(right) < half + r - 1.5
+              expect(inside, `${raw.name} at stage ${stage}, ${dt} s from the bridge, pier ${pe} ${pn}`).toBe(false)
+              checked++
+            }
+          }
+        }
+      })
+    }
+    expect(checked).toBeGreaterThan(10000)
+  }, 60000)
+})
+
+describe('tows', () => {
+  it('are the same for the same boat and match the recorded size', () => {
+    const day = traffic.days.get('2024-12-24')!
+    const k = day.entry.opening!.vessel
+    const raw = day.vessels[k]!
+    const tow = buildTow(raw, k, 61, 13.5)!
+    expect(buildTow(raw, k, 61, 13.5)).toEqual(tow)
+    expect(raw.tow!.basis).toBe('sent')
+    expect(tow.barges.length).toBeGreaterThan(30)
+    expect(tow.barges.length).toBeLessThanOrEqual(35)
+    expect(tow.reach).toBeGreaterThan(440)
+  })
+
+  it('shrink to five by five in very low water', () => {
+    const day = traffic.days.get('2024-12-24')!
+    day.vessels.forEach((raw, k) => {
+      const tow = raw.tow && buildTow(raw, k, 49, -9)
+      if (tow) expect(tow.rows * tow.abreast).toBeLessThanOrEqual(30)
+    })
+  })
+})
+
+describe('the dredge', () => {
+  /** Stands in for the yard and notes what is put where. */
+  const works = () => {
+    const placed: { model: string; x: number; z: number; h: number }[] = []
+    const yard = { fixed: (model: string, x: number, _y: number, z: number, h: number) => void placed.push({ model, x, z, h }) }
+    const extras = new Extras(yard as unknown as Yard, { paint: () => 0 } as unknown as Fleet, traffic, () => 0, { cell: () => 0 } as unknown as Names)
+    return { placed, extras }
+  }
+  const spot = (x: number, z: number, h: number): Spot => ({ x, y: 0, z, h, sin: Math.sin(h), cos: Math.cos(h) })
+
+  it('is in the recording of the lowest water together with the far end of her pipe', () => {
+    const day = traffic.days.get('2023-10-17')!
+    // A boat whose signal was lost for a while has more than one record; take the one that is on at the time.
+    const at = (name: string, t: number) => {
+      const k = day.tracks.findIndex((track, i) => day.vessels[i]!.name === name && track.first <= t && track.last >= t)
+      return k < 0 ? null : day.tracks[k]!.at(t, fix())
+    }
+    expect(day.vessels.find((v) => v.name === 'Hurley')!.model).toBe('dredge')
+    let hours = 0
+    for (let t = 7200; t < 80000; t += 3600) {
+      const [ship, end] = [at('Hurley', t), at('Hurley Pipeline', t)]
+      if (!ship || !end) continue
+      hours++
+      expect(Math.hypot(ship.e - end.e, ship.n - end.n)).toBeLessThan(480)
+    }
+    expect(hours).toBeGreaterThan(12)
+  })
+
+  it('has floats end to end from her stern to the end of the pipe', () => {
+    for (const [x, z] of [
+      [90, 320],
+      [-120, 260],
+      [10, 345],
+      [60, 420],
+    ] as const) {
+      const { placed, extras } = works()
+      extras.pipe(spot(0, 0, 0.1), spot(x, z, 0), 100, 0, 1)
+      let [px, pz] = [-Math.sin(0.1) * 55, Math.cos(0.1) * 55]
+      for (const p of placed) {
+        const [sx, sz] = [(Math.sin(p.h) * 15.1) / 2, (-Math.cos(p.h) * 15.1) / 2]
+        expect(Math.hypot(p.x - sx - px, p.z - sz - pz)).toBeLessThan(0.01)
+        ;[px, pz] = [p.x + sx, p.z + sz]
+      }
+      expect(Math.hypot(px - x, pz - z)).toBeLessThan(16)
+    }
+  })
+
+  it('comes out only when the river is very low and works without a jump at midnight', () => {
+    const { extras } = works()
+    expect(extras.dredge(1000, 5, 0)).toBeNull()
+    const [a, b] = [extras.dredge(86399.5, -9, 0)!, extras.dredge(0, -9, 0)!]
+    expect(Math.hypot(a.spot.x - b.spot.x, a.spot.z - b.spot.z)).toBeLessThan(1)
+  })
+})
+
+describe('the river channel', () => {
+  const channel = () => riverChannel(new City(), { traffic, discharge: () => 600000 })
+  const ms = openingMoment(fromLocal(2026, 12, 24, 17))
+
+  it('reports the stage first and never more than four readings', () => {
+    const readings = channel().readings(ms)
+    expect(readings.length).toBeLessThanOrEqual(4)
+    expect(readings[0]!.label).toBe('Stage at Memphis')
+    expect(readings.at(-1)!.value).toBe(`${Math.round(M_BRIDGE_ROOM - usualStage(ms))} ft`)
+  })
+
+  it('announces passages inside the window, each with a view', () => {
+    const list = channel().happenings!(ms - 18000000, ms + 60000000)
+    expect(list.length).toBeGreaterThan(12)
+    for (const h of list) {
+      expect(h.ms).toBeGreaterThanOrEqual(ms - 18000000)
+      expect(h.ms).toBeLessThan(ms + 60000000)
+      expect(h.view).toBeDefined()
+      expect(`${h.title} ${h.detail}`).not.toMatch(/[\u2014!]/)
+    }
+    expect(new Set(list.map((h) => h.id)).size).toBe(list.length)
+  })
+
+  it('stays between nothing and a little over one', () => {
+    const c = channel()
+    for (let t = ms; t < ms + 86400000; t += 1800000) {
+      expect(c.activity(t)).toBeGreaterThanOrEqual(0)
+      expect(c.activity(t)).toBeLessThanOrEqual(1.2)
+    }
+  })
+})
+
+describe('water classes', () => {
+  it('always add up to one', () => {
+    for (let s = -12; s < 49; s += 0.5) {
+      const w = waterShares(s)
+      expect(w.low + w.normal + w.high).toBeCloseTo(1, 9)
+    }
+  })
+})
+
+describe('the vessel file', () => {
+  it('holds every model with three levels and whole triangles', () => {
+    const raw = gunzipSync(data('models/vessels.bin'))
+    const f = decodeFleet(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
+    const names = new Set(f.head.meshes.map(([n]) => n))
+    for (const [name, m] of Object.entries(f.head.models)) for (const l of m.levels) expect(names.has(`${name}@${l}`)).toBe(true)
+    let top = 0
+    for (const i of f.index) top = Math.max(top, i)
+    expect(top).toBe(f.position.length / 4 - 1)
+    expect(f.index.length % 3).toBe(0)
+    for (const model of Object.keys(traffic.index.models)) expect(f.head.models[model], model).toBeDefined()
+  })
+})

@@ -22,6 +22,7 @@ struct Tree {
   float late;       // 0..1, how late this one turns and drops
   float tint;       // brightness of the crown in the aerial picture, 1 is usual
   float mist;       // 1 where mistletoe grows
+  float thin;       // share of the usual distance where its wood begins to thin out
 };
 Tree treeAt(uint id) {
   uvec4 t = texelFetch(tTree, ivec2(id & 1023u, id >> 10u), 0);
@@ -31,6 +32,7 @@ Tree treeAt(uint id) {
   a.R = float(t.z >> 24u) * 0.2;
   a.model = int(t.w & 31u);
   a.mist = float((t.w >> 5u) & 1u);
+  a.thin = pow(0.6, float((t.w >> 6u) & 3u));
   a.rank = float((t.w >> 8u) & 255u) / 255.0;
   a.yaw = float((t.w >> 16u) & 255u) * 0.0245437;
   a.flip = ((t.w >> 23u) & 1u) == 0u ? 1.0 : -1.0;
@@ -43,8 +45,7 @@ Tree treeAt(uint id) {
 /** Leaves on this tree today: colour, and how many are left. */
 vec4 foliage(Tree t) {
   vec4 l = mix(uLeafA[t.model], uLeafB[t.model], t.late);
-  l.rgb *= t.tint;
-  return l;
+  return vec4(l.rgb * t.tint, max(l.a, 0.0));
 }
 /** Leaves come and go by whole twigs: how much of a patch that lets go at `when` is still there. */
 float kept(float share, float when) { return share >= 0.995 ? 1.0 : smoothstep(when - 0.10, when + 0.10, share * 1.2 - 0.1); }
@@ -53,7 +54,7 @@ vec4 blossom(Tree t) {
   vec4 b = uBloom[t.model];
   float half_ = step(0.5, fract(t.late * 7.5 + 0.25));
   float share = b.a > 1.0 ? b.a - 1.0 : b.a > 0.0 ? b.a * half_ : -b.a * (1.0 - half_);
-  return vec4(mix(b.rgb, vec3(0.72, 0.71, 0.68), b.r > 0.5 ? step(0.66, fract(t.yaw * 2.13)) : 0.0), share);
+  return vec4(mix(b.rgb, vec3(0.72, 0.71, 0.68), b.r > 0.35 ? step(0.66, fract(t.yaw * 2.13)) : 0.0), share);
 }
 vec3 barkOf(Tree t) { return uBark[t.model].rgb * mix(0.85, 1.15, fract(t.yaw * 3.7)) * (1.0 - 0.42 * uWet); }
 

@@ -1,6 +1,6 @@
 """Every lamp of the city: where it stands, what kind it is and how it shines.
 
-    python pipeline/lights.py              lamps.bin and light.json in public/data/light
+    python pipeline/lights.py              lamps.bin in public/data/light and MAD_RAW/lights.npz for lightmap.py
     python pipeline/lights.py --poles      first look for poles in the raw downtown points (ten minutes, kept in MAD_RAW)
 
 Where a lamp stands is taken, in this order, from
@@ -16,6 +16,7 @@ import collections
 import json
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import pyproj
@@ -23,7 +24,7 @@ import shapely
 from numba import njit
 from scipy.spatial import cKDTree
 
-from common import GAUGE_ZERO, LOCAL_CRS, OUT, RAW, gz
+from common import GAUGE_ZERO, LOCAL_CRS, OUT, RAW, gz, to_local
 from roads.source import Raster, load as load_osm
 
 # Height of the light source and reach of the arm in metres. `spread` shapes the pool on the ground in units of the
@@ -50,6 +51,10 @@ KINDS = [
     dict(name="globe", h=3.3, arm=0, spread=[2.6, 2.6, 2.6, 0, 2.2], klm=[1.7, 1.7], size=0.17, own="private", map=0),
     dict(name="stadium", h=46, arm=1.4, spread=[1.0, 0.9, 0.8, 1.7, 3.0], klm=[3400, 3400], size=2.6, own="stadium", map=1),
     dict(name="billboard", h=12.5, arm=1.2, spread=[1.3, 1.6, 0.9, 0.5, 2.4], klm=[7, 6], size=2.2, own="private", map=1),
+    dict(name="lantern", h=4.5, arm=0, spread=[2.3, 2.3, 2.3, 0, 2.2], klm=[2.8, 2.8], size=0.19, own="private", map=0),
+    dict(name="works", h=14, arm=0, spread=[2.0, 2.0, 2.0, 0, 2.2], klm=[5.0, 5.5], size=0.16, own="private", map=0),
+    dict(name="yard", h=8.3, arm=2.0, spread=[2.1, 1.5, 1.0, 0.25, 2.4], klm=[5.5, 5.0], size=0.17, own="private", map=1),
+    dict(name="town", h=9, arm=0, spread=[2.0, 2.0, 2.0, 0, 2.4], klm=[45, 45], size=0.2, own="private", map=0),
 ]
 # down, strongest, level, up; old lamp then new lamp
 SHAPES = {
@@ -58,7 +63,7 @@ SHAPES = {
     "flood": [[0.22, 0.45, 0.08, 0.004], [0.22, 0.45, 0.05, 0.002]],
     "panel": [[0.02, 0.7, 1.2, 0.8], [0.02, 0.8, 1.4, 0.9]],
 }
-SHAPE_OF = dict(posttop="globe", acorn="globe", globe="globe", teardrop="globe", mast="flood", tower="flood", stadium="flood", highmast="flood", billboard="panel")
+SHAPE_OF = dict(posttop="globe", acorn="globe", globe="globe", lantern="globe", teardrop="globe", works="globe", mast="flood", tower="flood", stadium="flood", highmast="flood", billboard="panel")
 for k in KINDS:
     k["cd"] = SHAPES[SHAPE_OF.get(k["name"], "cutoff")]
 K = {k["name"]: i for i, k in enumerate(KINDS)}
@@ -69,6 +74,31 @@ CORE = (-3500.0, -4500.0, 3000.0, 3500.0)
 DOWNTOWN = (150.0, -1350.0, 1150.0, 1000.0)
 CITY_LAMPS = 77330  # high pressure sodium lamps to be replaced, MLGW, August 2022
 STRETCH = 0.89  # widens the measured spacing until the number of street lamps in Memphis is CITY_LAMPS
+
+# Beside the interstates some lamps still burned amber on the evening of 24 December 2026, three years after the city had
+# changed its own: seen in the pictures of the state's traffic cameras, which show white ones elsewhere. Ends of the
+# stretches, east and north; everything within 300 m counts. src/render/chunks/mad_lightmap.glsl has the same list.
+AMBER = [
+    (-3000, 898, -50, 898),  # I-40 on the Hernando de Soto Bridge and west of it
+    (6800, -7590, 8000, -7555),  # I-240 from Airways
+    (8000, -7555, 9450, -7190),  # ... to Lamar
+    (2800, -4900, 2830, -3700),  # I-240 at South Parkway
+    (3790, 2950, 3900, 4300),  # I-40 east of Chelsea
+    (3400, 5180, 5300, 5250),  # high masts where US 51 leaves I-40
+    (19900, 3120, 20900, 3670),  # I-40 at Whitten
+    (11450, -7150, 12050, -7260),  # high masts of I-240 at Getwell
+]
+
+
+def near_lines(e, n, lines, width=300):
+    """Which points lie within a distance of any of some straight lines."""
+    near = np.zeros(len(e), bool)
+    for x0, y0, x1, y1 in lines:
+        dx, dy = x1 - x0, y1 - y0
+        t = np.clip(((e - x0) * dx + (n - y0) * dy) / (dx * dx + dy * dy), 0, 1)
+        near |= np.hypot(e - x0 - t * dx, n - y0 - t * dy) < width
+    return near
+
 
 STREETS = {
     # class: width kerb to kerb, metres between lamps along the street (both sides together), sides, kind
@@ -400,6 +430,8 @@ def lay_streets(streets, mapped, poles, homes, stretch, special):
         rule = special(r, mid)
         if rule:
             gap, sides, kind = rule
+        elif inside(mid[0], mid[1], DOWNTOWN):  # the business district is lit twice as well as the streets around it
+            gap, sides, kind = (31, 2, "arterial") if cl in ("primary", "secondary", "trunk", "tertiary") else (29, 1, "cobra")
         elif inside(mid[0], mid[1], CORE) and mid[0] > -300:
             main = cl in ("primary", "secondary", "trunk", "tertiary")
             gap, sides = (36, 2) if main else (46, 1)
@@ -480,7 +512,7 @@ def special(r, mid):
     if name == "Beale Street" and 330 < e < 1015:
         return 15, 2, "teardrop"
     if r["cl"] == "pedestrian":
-        return (26, 2, "pendant") if 300 < e < 1000 and -700 < n < 800 else (32, 1, "acorn")
+        return (17, 2, "pendant") if 300 < e < 1000 and -700 < n < 800 else (32, 1, "acorn")
     if name == "South Main Street" and -1420 < n < -430:
         return 17, 2, "pendant"
     if name in ("Peabody Place", "Gayoso Avenue", "South Court Avenue", "Court Avenue") and 300 < e < 960:
@@ -544,9 +576,11 @@ def car_parks(lamps, osm, footprints):
                 continue
             total += q.area
             p, ang = grid_in(q, 1500 if q.area > 2200 else 1100)
-            if len(p):
+            # Owners differ: some lots are bright, some dim, and one small one in twelve has no working lamp.
+            luck, mood = float(hashed(c.x, c.y)), float(hashed(c.y, c.x))
+            if len(p) and (luck > 1 / 12 or g.area > 4000):
                 p = p[have.query(p, distance_upper_bound=22)[0] > 21]
-                lamps.add(p[:, 0], p[:, 1], "shoebox", ang, source=2)
+                lamps.add(p[:, 0], p[:, 1], "shoebox", ang, source=2, scale=0.55 + 0.95 * mood)
     stamp(f"car parks: {total / 1e6:.1f} km2")
     return parts
 
@@ -572,21 +606,34 @@ def wall_lights(lamps, b):
     return len(big)
 
 
-def buildings():
-    """Outline, area and use of every building."""
+def buildings(where="true"):
+    """Outline, area, use and height of every building, or of those a condition picks out."""
     import duckdb
 
     db = duckdb.connect()
     db.execute("LOAD spatial")
-    rows = db.execute(f"""select ST_AsWKB(b.geometry), j.e, j.n, j.area_m2, coalesce(j.occ_cls, ''), coalesce(j.class, ''), coalesce(j.nsi_bg_med_year, 0)
+    rows = db.execute(f"""select ST_AsWKB(b.geometry), j.e, j.n, j.area_m2, coalesce(j.occ_cls, ''), coalesce(j.class, ''), coalesce(j.nsi_bg_med_year, 0),
+        coalesce(j.tagged_height_m, if(j.nga_h_mean > 2, j.nga_h_mean, null), j.ml_height_m, j.num_floors * 3.4, j.nsi_story * 3.2 + 1, 4.5)
         from '{RAW}/structures/buildings_r1_joined.parquet' j join '{RAW}/overture/building.parquet' b using (id)
-        where coalesce(j.presence, '') not like '%gone%'""").fetchall()
+        where coalesce(j.presence, '') not like '%gone%' and {where}""").fetchall()
     t = pyproj.Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True)
     g = shapely.transform(shapely.from_wkb(np.array([bytes(r[0]) for r in rows], dtype=object)), lambda p: np.stack(t.transform(p[:, 0], p[:, 1]), 1))
     use, kind = np.array([r[4] for r in rows]), np.array([r[5] for r in rows])
     home = (use == "Residential") | np.isin(kind, ["house", "residential", "detached", "apartments", "garage", "garages", "shed", "terrace", "dormitory"])
-    e, n, area, year = (np.array([r[k] for r in rows], np.float64) for k in (1, 2, 3, 6))
-    return dict(g=g, e=e, n=n, area=area, home=home, use=use, kind=kind, year=year)
+    e, n, area, year, h = (np.array([r[k] for r in rows], np.float64) for k in (1, 2, 3, 6, 7))
+    return dict(g=g, e=e, n=n, area=area, home=home, use=use, kind=kind, year=year, h=h)
+
+
+def homes(b):
+    """East, north and rough area of every house. The table of buildings ends 10 km north and 18 km south of downtown; from
+    there on Overture has them up to 17 km north."""
+    import duckdb
+
+    w, s, e, n = "bbox.xmin", "bbox.ymin", "bbox.xmax", "bbox.ymax"
+    r = duckdb.sql(f"SELECT ({w} + {e}) / 2 x, ({s} + {n}) / 2 y, ({e} - {w}) * 91200 * ({n} - {s}) * 110950 * 0.7 a FROM '{RAW}/overture/building.parquet'").fetchnumpy()
+    x, y = to_local(np.asarray(r["x"], np.float64), np.asarray(r["y"], np.float64))
+    k = ~inside(x, y, (b["e"].min(), b["n"].min(), b["e"].max(), b["n"].max())) & inside(x, y)
+    return np.concatenate([np.c_[b["e"], b["n"], b["area"]], np.c_[x, y, r["a"]][k]])
 
 
 def on_wood(t, poles, b):
@@ -597,7 +644,9 @@ def on_wood(t, poles, b):
     known = b["year"] > 1900
     _, i = cKDTree(np.c_[b["e"], b["n"]][known]).query(xy)
     old = b["year"][known][i] < 1978
-    wood = small & ((d < 3.0) | (old & (hashed(t["e"], t["n"]) < 0.86)))
+    x0, y0, x1, y1 = DOWNTOWN  # the network under these streets was buried long ago
+    centre = (t["e"] > x0) & (t["e"] < x1) & (t["n"] > y0) & (t["n"] < y1)
+    wood = small & ((d < 3.0) | (old & ~centre & (hashed(t["e"], t["n"]) < 0.86)))
     t["flags"] = t["flags"] | np.where(wood, 2, 0).astype(np.uint8)
     stamp(f"{int(wood.sum())} of {int(small.sum())} small street lamps hang on wooden poles")
 
@@ -686,6 +735,70 @@ def yards(lamps, osm, footprints):
     stamp(f"airport masts {len(air['ramp_masts']['items'])}, rail yard masts {m}")
 
 
+# Square metres of yard per floodlight, and per small lamp on pipework and gangways, by what an industrial site does.
+# Seen from space all of them are as bright as a shopping street, refinery and steel mill the brightest.
+WORKS = dict(refinery=(5500, 1200), chemical=(4500, 1400), steel_mill=(8500, 3000), lng_plant=(4500, 1400), wet_milling=(4000, 1000), industrial_gases=(3000, 900), grain_elevator=(4000, 1500), plant=(4500, 1400),
+             petroleum_terminal=(3600, 2500), fertilizer_terminal=(4000, 2500), container_terminal=(2600, 0), port=(3600, 0), data_centre=(3200, 0))
+YARD = (3300, 0)
+
+
+def industry(lamps, osm, footprints):
+    """Yards of warehouses, works and terminals. OpenStreetMap has the sites; lamps stand where the picture of June 2025
+    shows ground that is not green, and, unless the whole site is busy at night, near a larger building."""
+    red, infra, ground = Raster("imagery/r1_2025_120.tif", 1), Raster("imagery/r1_2025_120.tif", 4), Raster("ground/r1_4m.tif")
+    tree = shapely.STRtree(footprints)
+    have = cKDTree(lamps.xy())
+    sites = []
+    for a in osm["areas"]:
+        t = a["tags"]
+        what = t.get("industrial") or ("plant" if t.get("power") == "plant" else None)
+        if (t.get("landuse") in ("industrial", "port") or what or t.get("man_made") == "works") and "olar" not in t.get("name", "") + t.get("plant:source", "") and a["g"].area > 2500:
+            sites.append((what not in WORKS, WORKS.get(what, YARD), a["g"]))
+    sites.sort(key=lambda s: (s[0], s[2].area))
+    taken = np.zeros((0, 2))
+    count = [0, 0]
+    for plain, each, site in sites:
+        for small in (0, 1):
+            if not each[small]:
+                continue
+            found = [grid_in(q, each[small], 5) for q in shapely.get_parts(site) if q.area > 1500]
+            p = np.concatenate([f[0] for f in found]) if found else np.zeros((0, 2))
+            ang = np.concatenate([np.full(len(f[0]), f[1]) for f in found]) if found else np.zeros(0)
+            keep = inside(p[:, 0], p[:, 1])
+            p, ang = p[keep], ang[keep]
+            if not len(p):
+                continue
+            # Off the grid a little; the lamps on pipework more.
+            shake = 0.16 if not small else 0.45
+            step = np.sqrt(each[small]) * shake
+            p = p + np.stack([hashed(p[:, 0], p[:, 1]) - 0.5, hashed(p[:, 1], p[:, 0]) - 0.5], 1) * 2 * step
+            r = np.mean([red(p[:, 0] + x, p[:, 1] + y) for x, y in ((0, 0), (5, 0), (-5, 0), (0, 5), (0, -5))], 0)
+            i = np.mean([infra(p[:, 0] + x, p[:, 1] + y) for x, y in ((0, 0), (5, 0), (-5, 0), (0, 5), (0, -5))], 0)
+            blind = ~np.isfinite(r + i)  # the picture ends 11 km north
+            ok = blind | ((i - r) / np.maximum(i + r, 1) < 0.1) & (r > 60)
+            pts = shapely.points(p)
+            if not small:
+                ok &= have.query(p, distance_upper_bound=26)[0] > 25
+                near = np.zeros(len(p), bool)
+                near[tree.query(pts, predicate="dwithin", distance=np.where(blind, 45, 70 if plain else 260))[0]] = True
+                roof = np.zeros(len(p), bool)
+                roof[tree.query(pts, predicate="dwithin", distance=2.5)[0]] = True
+                ok &= near & ~roof
+            if len(taken):
+                ok &= cKDTree(taken).query(p)[0] > np.sqrt(each[small]) * 0.62
+            p, ang = p[ok], ang[ok]
+            if not len(p):
+                continue
+            if small:
+                up = 3 + 15 * hashed(p[:, 1], p[:, 0]) ** 1.6
+                lamps.add(p[:, 0], p[:, 1], "works", source=2, base=ground(p[:, 0], p[:, 1]) - GAUGE_ZERO + up - KINDS[K["works"]]["h"], flags=8)
+            else:
+                lamps.add(p[:, 0], p[:, 1], "shoebox", ang, source=2, scale=0.5 + 0.7 * hashed(p[:, 1], p[:, 0]))
+                taken = np.concatenate([taken, p])
+            count[small] += len(p)
+    stamp(f"industry: {len(sites)} sites with {count[0]} yard lamps and {count[1]} lamps on works")
+
+
 # Light towers of AutoZone Park: middle of the lamp rack and its top above the ground, read from the 2017 lidar surface.
 BALLPARK = [(962.7, -149.9, 40.1), (1063.1, -183.2, 40.0), (1075.5, -210.9, 39.6), (1081.8, -277.3, 39.4), (914.4, -187.3, 44.0), (934.3, -286.6, 45.4), (999.6, -307.7, 45.3)]
 BALLPARK_FIELD = (1003.0, -232.0)
@@ -717,19 +830,48 @@ def event_lights(lamps, osm, streets):
     stamp(f"floodlights: {len(BALLPARK)} towers at the ballpark, {len(STADIUM)} banks at the stadium; {len(p)} billboards")
 
 
+def modelled(lamps):
+    """Posts that models of buildings and parks bring along: from here comes only their light. Whoever built those models
+    placed the posts after pictures."""
+    here = Path(__file__).parent / "models"
+    try:
+        from models.riverfront.riverwalk import HIDDEN, SEEN
+
+        e, n = np.array(SEEN + HIDDEN, float).T
+        lamps.add(e, n, "globe", source=1, flags=8)
+    except (ImportError, OSError) as why:
+        stamp(f"no posts from the river walk: {why}")
+    e, n = np.array([(166, 514), (171, 506), (180, 497), (160, 462), (150, 456), (172, 458)], float).T
+    lamps.add(e, n, "globe", source=1, flags=8, base=80.4 - GAUGE_ZERO)  # terrace of the monorail station on Mud Island
+    f = here / "north/plans.json"
+    if f.exists():
+        e, n = np.array(json.loads(f.read_text())["lanterns"], float)[:, :2].T
+        lamps.add(e, n, "lantern", source=1, flags=8)
+
+
 def paths(lamps, osm):
-    """Small lamps along lit walks: parks on the river, campuses, everything tagged as lit."""
+    """Small lamps along lit walks: parks on the river, campuses, everything tagged as lit. The grounds of St. Jude have
+    their red lanterns along the drives as well."""
     have = cKDTree(lamps.xy())
     parks = [shapely.box(-700, -1560, 120, -470), shapely.box(-90, -260, 260, 640), shapely.box(300, -420, 420, 330)]
     campus = [a["g"] for a in osm["areas"] if a["tags"].get("amenity") in ("university", "college", "hospital")]
     zone = shapely.union_all(np.array(campus, dtype=object))
     shapely.prepare(zone)
+    jude = shapely.union_all(np.array([a["g"] for a in osm["areas"] if a["tags"].get("name", "").startswith("St. Jude Children")], dtype=object))
+    shapely.prepare(jude)
     out = []
     for r in osm["roads"]:
         t = r["tags"]
-        if t.get("highway") not in ("footway", "path", "cycleway", "steps") or t.get("footway") in ("sidewalk", "crossing") or r["g"].length < 18 or t.get("lit") == "no" or t.get("bridge", "no") != "no":
+        drive = t.get("highway") in ("service", "residential", "unclassified") and t.get("service") != "parking_aisle"
+        if not (drive or t.get("highway") in ("footway", "path", "cycleway", "steps")) or t.get("footway") in ("sidewalk", "crossing") or r["g"].length < 18 or t.get("lit") == "no" or t.get("bridge", "no") != "no":
             continue
         c = r["g"].interpolate(0.5, normalized=True)
+        if jude.contains(c):
+            s, p, nrm = frame(r["g"], 26)
+            out.append((p + nrm * (4.6 if drive else 1.6), "lantern", np.arctan2(-nrm[:, 1], -nrm[:, 0])))
+            continue
+        if drive:
+            continue
         kind = "path" if any(b.contains(c) for b in parks) else "globe" if zone.contains(c) else "acorn" if t.get("lit") == "yes" else None
         if kind:
             s, p, nrm = frame(r["g"], 27 if kind == "path" else 32)
@@ -742,6 +884,96 @@ def paths(lamps, osm):
             lamps.add(p[k, 0], p[k, 1], kind, az[k], source=2)
             kept.extend(p[k].tolist())
     stamp(f"walks: {len(kept)}")
+
+
+def homesteads(lamps, houses):
+    """The light on a pole that burns from dusk to dawn beside houses no street lamp reaches, as farms and homes in the country
+    have it: two of five such houses, on the side away from their neighbours."""
+    e, n, size = houses[(houses[:, 2] > 70) & (houses[:, 2] < 800)].T
+    far, _ = cKDTree(lamps.xy()).query(np.c_[e, n], distance_upper_bound=95)
+    k = ~np.isfinite(far) & (hashed(e, n, np.full(len(e), 91)) < 0.4)
+    e, n, r = e[k], n[k], np.sqrt(size[k]) / 2 + 6 + 8 * hashed(e[k], n[k], np.full(int(k.sum()), 92))
+    d, i = cKDTree(np.c_[e, n]).query(np.c_[e, n], k=2)
+    away = np.arctan2(n - n[i[:, 1]], e - e[i[:, 1]]) + (hashed(e, n, np.full(len(e), 93)) - 0.5) * 2
+    lamps.add(e + np.cos(away) * r, n + np.sin(away) * r, "yard", away + np.pi, scale=0.7 + 0.6 * hashed(e, n, np.full(len(e), 94)))
+    return len(e)
+
+
+NIGHTS = ["2025-11-16", "2025-12-19", "2026-01-18", "2026-02-16", "2026-09-12", "2026-10-11", "2026-11-09", "2026-12-09"]
+GIBS = "https://gibs.earthdata.nasa.gov/"
+
+
+def radiance(store, west, south, east, north):
+    """What VIIRS on NOAA-20 sees at night in nW/cm2/sr, clouds and moonlight removed (VNP46A2, public domain), with east and
+    north of its pixels: the median of eight nights, from pictures of NASA GIBS turned back into numbers. They end at 38."""
+    import re
+    import urllib.request
+
+    from PIL import Image
+
+    store = RAW / store
+    store.mkdir(parents=True, exist_ok=True)
+    wide, high = round((east - west) * 240), round((north - south) * 240)
+
+    def get(name, url):
+        f = store / name
+        if not f.exists():
+            f.write_bytes(urllib.request.urlopen(urllib.request.Request(GIBS + url, headers={"User-Agent": "memphis-3d-research/1.0"}), timeout=60).read())
+        return f
+
+    legend = get("legend.xml", "colormaps/v1.3/VIIRS_DayNightBand_At_Sensor_Radiance.xml").read_text()
+    code = [(int(m[1]), (float(m[2]) + min(float(m[3]), 38.2)) / 2) for m in re.finditer(r'rgb="(\d+),\d+,\d+"[^>]*sourceValue="\[([\d.]+),([\d.]+)\)"', legend)]
+    table = np.interp(np.arange(256), *zip(*sorted(code)))
+    seen = []
+    for day in NIGHTS:
+        f = get(f"{day}.png", f"wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=VIIRS_NOAA20_GapFilled_BRDF_Corrected_DayNightBand_Radiance&STYLES=&FORMAT=image/png&TRANSPARENT=TRUE&CRS=EPSG:4326&BBOX={south},{west},{north},{east}&WIDTH={wide}&HEIGHT={high}&TIME={day}")
+        g = np.asarray(Image.open(f).convert("RGBA"))
+        seen.append(np.where(g[..., 3] > 0, table[g[..., 0]], np.nan))
+    lon, lat = np.meshgrid(west + (np.arange(wide) + 0.5) * (east - west) / wide, north - (np.arange(high) + 0.5) * (north - south) / high)
+    return np.nanmedian(seen, 0), *to_local(lon, lat)
+
+
+# Lamps of 3000 K over ground that reflects an eighth: what VIIRS sees for each lux on average, nW/cm2/sr.
+SEEN_PER_LUX = 0.12 / np.pi / 3.4e-3
+
+
+def beyond(lamps):
+    """Towns and highways outside the area, or the lights would end at a line. Nobody comes close to them: each point stands for
+    about seven street lamps, there are as many as the satellite sees light, and half of them are strung along main roads."""
+    import duckdb
+
+    reach = 45500.0  # where the ground ends
+    known = (*AREA[:3], 17000.0)  # further north the houses are not known either
+    seen, e, n = radiance("night/around", -90.30 - 68 / 240, 34.95 - 55 / 240, -89.65 + 26 / 240, 35.35 + 55 / 240)
+    # Up to 1.2 nW is scattered light of the city. Three quarters of the rest, as the lamps of the area itself reach on average.
+    e, n, lux = e.ravel(), n.ravel(), np.clip(np.nan_to_num(seen.ravel()) - 1.2, 0, None) * 0.75 / SEEN_PER_LUX
+    half = np.array([190.0, 231.3])  # half a pixel
+    to_xy = pyproj.Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True).transform
+
+    def read(table, where):
+        rows = duckdb.sql(f"SELECT wkb FROM '{RAW}/overture/{table}.parquet' WHERE {where}").fetchall()
+        g = shapely.transform(shapely.from_wkb([bytes(r[0]) for r in rows]), lambda c: np.stack(to_xy(c[:, 0], c[:, 1]), 1))
+        return g[~shapely.is_empty(g)]
+
+    along = shapely.get_coordinates(shapely.segmentize(read("wide_roads", "class IN ('motorway', 'trunk', 'primary', 'secondary')"), 70))
+    d, i = cKDTree(np.stack([e, n], 1) / half).query(along / half, p=np.inf, distance_upper_bound=1)
+    along, i = along[np.isfinite(d)], i[np.isfinite(d)]
+    along, i = along[np.argsort(i, kind="stable")], np.sort(i)
+    first, last = np.searchsorted(i, np.arange(len(e))), np.searchsorted(i, np.arange(len(e)), side="right")
+
+    klm, luck = KINDS[K["town"]]["klm"][1], np.random.default_rng(61)
+    light = lux * 4 * half[0] * half[1] / 1000 * ~inside(e, n, (known[0] + 300, known[1] + 300, known[2] - 300, known[3] - 300))
+    count = (light / klm + luck.random(len(e))).astype(int)
+    k = np.repeat(np.arange(len(e)), count)
+    u, v, w = luck.random((3, len(k)))
+    xy = np.stack([e[k], n[k]], 1) + (np.stack([u, v], 1) * 2 - 1) * half
+    road = (last > first)[k] & (w < 0.55)
+    xy[road] = along[(first[k] + u * (last - first)[k]).astype(int)[road]] + (v[road, None] - 0.5) * 16
+    keep = ~inside(xy[:, 0], xy[:, 1], known) & (np.abs(xy).max(1) < reach)
+    keep[shapely.STRtree(read("wide_water", "TRUE")).query(shapely.points(xy), predicate="within")[0]] = False
+    xy, scale = xy[keep], (0.5 + luck.random(len(k)))[keep]
+    lamps.add(xy[:, 0], xy[:, 1], "town", scale=scale)
+    stamp(f"beyond the area: {len(xy)} points with {scale.sum() * klm / 1000:.0f} Mlm")
 
 
 def bridge_lamps(lamps):
@@ -761,12 +993,14 @@ def base_heights(lamps, streets):
     """Ground under every post, or the deck of the bridge that carries it."""
     t = lamps.table()
     e, n, z = t["e"], t["n"], t["base"].astype(np.float64)
-    near, far = Raster("ground/r0_1m.tif"), Raster("ground/r1_4m.tif")
+    near, far, around = Raster("ground/r0_1m.tif"), Raster("ground/r1_4m.tif"), Raster("ground/r2_30m.tif")
     need = np.flatnonzero(~np.isfinite(z))
     order = need[np.lexsort((np.floor(e[need] / 1000), np.floor(n[need] / 1000)))]
     g = near(e[order], n[order])
     bad = ~np.isfinite(g)
     g[bad] = far(e[order][bad], n[order][bad])
+    bad = ~np.isfinite(g)
+    g[bad] = around(e[order][bad], n[order][bad])
     z[order] = g - GAUGE_ZERO
     # Bridges: the deck runs straight from abutment to abutment.
     bridges = [r for r in streets.runs if r["bridge"] and r["g"].length > 12]
@@ -786,6 +1020,8 @@ def base_heights(lamps, streets):
         deck = h[0] + (h[1] - h[0]) * s / r["g"].length
         if deck > z[a] + 1.5:
             z[a], lifted = deck, lifted + 1
+    # The posts of other models are a little taller than ours; the light belongs into their glass.
+    z += np.where((t["flags"] & 8) > 0, np.where(t["kind"] == K["lantern"], 0.89, 0.43), 0)
     t["base"] = np.where(np.isfinite(z), z, 0).astype(np.float32)
     stamp(f"heights: {lifted} lamps stand on bridges, {int((~np.isfinite(z)).sum())} without ground")
     return t
@@ -802,8 +1038,9 @@ def memphis():
 def pack(t):
     """lamps.bin, gzip: "LMP1", cells u32, lamps u32; per cell x i16, y i16, count u32; then one plane after another for
     all lamps in cell order: east low, east high, north low, north high (1/40 m in the cell), base low, base high (cm above
-    -40, difference to the lamp before), kind, azimuth (256 per turn), light (1/64 of the kind's), flags (1 stands on a bridge that has its own posts, 2 on a
-    wooden pole, 16 measured, 32 placed by rule)."""
+    -40, difference to the lamp before), kind, azimuth (256 per turn), light (1/64 of the kind's), flags (1 stands on a bridge that has its own posts
+    and lights, 2 on a wooden pole, 4 still sodium in December 2026, 8 post belongs to a model, 16 measured, 32 placed by
+    rule)."""
     e, n = t["e"], t["n"]
     cx, cy = np.floor(e / CELL).astype(int), np.floor(n / CELL).astype(int)
     u, v = np.clip(np.round((e - cx * CELL) * 40), 0, 51199).astype(np.uint32), np.clip(np.round((n - cy * CELL) * 40), 0, 51199).astype(np.uint32)
@@ -854,9 +1091,10 @@ def main():
         poles.append(np.c_[q[:, :2], worth])
         stamp(f"{len(q)} poles from lidar")
     poles = np.concatenate(poles)
-    homes = np.c_[b["e"], b["n"]][b["area"] > 40]
+    houses = homes(b)
+    stamp(f"{len(houses) - len(b['e'])} more houses in the outskirts")
     city = memphis()
-    laid = lay_streets(streets, mapped, poles, homes, o.stretch, special)
+    laid = lay_streets(streets, mapped, poles, houses[houses[:, 2] > 40, :2], o.stretch, special)
     lamps.add(laid["e"], laid["n"], laid["kind"], laid["az"], source=np.where(laid["seen"] > 0.5, 1, 2))
     xy = lamps.xy()
     public = {k: int(shapely.contains_xy(g, xy[:, 0], xy[:, 1]).sum()) for k, g in city.items()}
@@ -865,22 +1103,28 @@ def main():
     car_parks(lamps, osm, foot)
     filling_stations(lamps, osm)
     yards(lamps, osm, foot)
+    industry(lamps, osm, b["g"][b["area"] > 400])
     stamp(f"{wall_lights(lamps, b)} buildings with wall lights")
+    stamp(f"{homesteads(lamps, houses)} yard lights at houses without a street lamp")
+    modelled(lamps)
     paths(lamps, osm)
     event_lights(lamps, osm, streets)
+    beyond(lamps)
     del osm, foot, lots
     b = {k: b[k] for k in ("e", "n", "year")}
     t = base_heights(lamps, streets)
     on_wood(t, power, b)
-    k = inside(t["e"], t["n"])
+    amber = np.isin(t["kind"], (K["highway"], K["highmast"])) & near_lines(t["e"], t["n"], AMBER)
+    t["flags"] = t["flags"] | np.where(amber, 4, 0).astype(t["flags"].dtype)
+    stamp(f"{int(amber.sum())} lamps beside the interstates are still sodium")
+    k = inside(t["e"], t["n"]) | (t["kind"] == K["town"])
     t = {n: v[k] for n, v in t.items()}
     for i, c in zip(*np.unique(t["kind"], return_counts=True)):
         stamp(f"  {KINDS[i]['name']:9s} {c:7d}  {c * KINDS[i]['klm'][1] / 1000:7.1f} Mlm on the ground")
-    np.savez(RAW / "lights.npz", **t)
+    np.savez(RAW / "lights.tmp.npz", **t)
+    (RAW / "lights.tmp.npz").replace(RAW / "lights.npz")
     raw = pack(t)
     out = gz(raw)
-    from pathlib import Path
-
     Path(o.out).mkdir(parents=True, exist_ok=True)
     (Path(o.out) / "lamps.bin").write_bytes(out)
     stamp(f"{len(t['e'])} lamps, {len(raw)} bytes, {len(out)} packed")

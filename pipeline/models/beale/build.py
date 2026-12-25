@@ -1,0 +1,78 @@
+"""Rebuilds Beale Street from Main to the Handy House: python pipeline/models/beale/build.py [module ...]
+
+Needs MAD_RAW for the ground (ground/r0_1m.tif). Everything measured in photographs, lidar and imagery is in sites.json
+and signs.json beside this file. Writes public/data/models/beale.* and, on a full run, models/replaced/beale.json and
+MAD_RAW/beale/lamps.json with the light that the signs throw on the ground.
+"""
+import importlib
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parents[1])]
+
+import numpy as np  # noqa: E402
+
+import kit  # noqa: E402
+import neon  # noqa: E402
+from common import GAUGE_ZERO  # noqa: E402
+from mesh_format import BRICK, save_area, save_replaced  # noqa: E402
+
+# name, origin (east, north), metres within which the fine work shows, modules
+BLOCKS = [
+    ("beale-west", (640, -565), 300, ["north", "south", "street"]),
+    ("beale-east", (850, -605), 300, ["park", "east", "street"]),
+    ("beale-end", (1010, -640), 300, ["church"]),
+]
+
+
+def paving():
+    """Height of the ground in the scene for arrays of east and north."""
+    from roads.source import Raster
+
+    r = Raster("ground/r0_1m.tif")
+    return lambda e, n: np.asarray(r(np.asarray(e, float), np.asarray(n, float)), float) - GAUGE_ZERO
+
+
+def age(b):
+    """Old brick is greyer and darker than the colours one reads off photographs in the sun."""
+    for c in b.c:
+        k = c[:, 3] == BRICK
+        if k.any():
+            v = c[k, :3]
+            m = v.mean(1, keepdims=True)
+            c[k, :3] = np.clip((v * 0.88 + m * 0.12) * 0.86, 0, 255)
+
+
+def build(only=()):
+    floor = paving()
+    blocks = []
+    for name, origin, near, modules in BLOCKS:
+        b = kit.Block(name, origin)
+        b.near, b.floor = near, floor
+        for m in modules:
+            if (only and m not in only) or not (HERE / f"{m}.py").exists():
+                continue
+            print(m)
+            importlib.import_module(m).build(b)
+        if b.m.count:
+            age(b.m)
+            age(b.f)
+            blocks.append(b)
+    return blocks, floor
+
+
+if __name__ == "__main__":
+    only = set(sys.argv[1:])
+    blocks, floor = build(only)
+    meshes = []
+    for b in blocks:
+        at = (b.origin[0], 0.0, b.origin[1])
+        meshes.append({"mesh": b.m, "at": at})
+        if b.f.count:
+            meshes.append({"mesh": b.f, "at": at, "fine": True, "near": b.near})
+        print(f"{b.m.name}: {sum(len(i) for i in b.m.i)} triangles, {sum(len(i) for i in b.f.i)} fine, {len(b.m.presets)} window patterns")
+    neon.publish(floor)
+    save_area("beale", meshes, [p for b in blocks for p in b.places])
+    if not only:
+        save_replaced("beale", [r for b in blocks for r in b.plans] + kit.SITES["gone"] + [s["ring"] for s in kit.SITE.values()])

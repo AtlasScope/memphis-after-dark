@@ -16,8 +16,83 @@ uniform vec4 uFlowRect;    // minimum east and north, one over width and height
 uniform vec4 uFlowInfo;    // x speed scale, y default speed, z maps ready, w share of the high-water field
 uniform vec3 uHarbour;     // colour of slack, settled water
 uniform float uRain;
-uniform sampler2D tWake;   // R turbulence, G foam, BA slope
-uniform vec4 uWakeRect;
+uniform sampler2D tWake;      // R turbulence, G foam, B height in three nested squares; the fourth holds cool and warm deck light
+uniform vec4 uWakeTiles[4];   // east and north of the middle of each square, half width, 1 when it is used (first: 2 when seen from low and near)
+
+/** Value noise in x, its slope in yz. */
+vec3 bumps(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = hash12(i), b = hash12(i + vec2(1, 0)), c = hash12(i + vec2(0, 1)), k = a - b - c + hash12(i + vec2(1, 1));
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b, c) - a + k * u.yx));
+}
+
+/** Water beaten by propellers: sharp little crests of four sizes. Slope in xy, height in z, 0..1. What is finer than the pixel drops out. */
+vec3 chop(vec2 p, float pixel) {
+  const vec4 SIZE = vec4(1.9, 0.85, 0.38, 0.17), SHARE = vec4(0.30, 0.32, 0.24, 0.14);
+  p += 1.1 * vec2(vnoise(p * 0.45), vnoise(p.yx * 0.45 + 7.0));
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec3 n = bumps(p / SIZE[i] + float(i) * vec2(7.3, 12.1));
+    float s = 2.0 * n.x - 1.0, keep = saturate(1.6 - pixel / (SIZE[i] * 0.55));
+    sum += SHARE[i] * vec3(-2.0 * sign(s) * n.yz * keep, mix(0.64, 1.0 - abs(s), keep));
+  }
+  return sum;
+}
+
+/** Height of a wash above the river, metres, where one of the two finer squares shows it. */
+float swell(vec2 en) {
+  for (int k = 0; k < 2; k++) {
+    vec2 q = (en - uWakeTiles[k].xy) / uWakeTiles[k].z;
+    if (max(abs(q.x), abs(q.y)) < 0.98) return textureLod(tWake, (q * 0.5 + 0.5 + vec2(k, 0)) * 0.5, 0.0).b;
+  }
+  return 0.0;
+}
+
+/**
+ * The wash of a line boat stands up to a metre high, so from a low eye its crests hide the water behind them. Follows the line
+ * of sight down to a place on the river and returns how many metres before it a crest comes first.
+ */
+float crestBefore(vec2 en, vec2 back, float climb, float dist) {
+  float reach = min(min(1.0 / max(climb, 0.001), 110.0), dist * 0.9);
+  int n = int(clamp(reach / 2.4, 2.0, 26.0));
+  float stride = reach / float(n), at = reach, clear = reach * climb - swell(en + back * reach);
+  for (int i = 0; i < n; i++) {
+    float next = at - stride, gap = next * climb - swell(en + back * next);
+    if (gap < 0.0) {
+      // Between the last two looks: one more in the middle of the guess is enough.
+      float guess = mix(at, next, saturate(clear / max(clear - gap, 0.0001))), left = guess * climb - swell(en + back * guess);
+      return left < 0.0 ? mix(at, guess, saturate(clear / max(clear - left, 0.0001))) : mix(guess, next, saturate(left / max(left - gap, 0.0001)));
+    }
+    at = next; clear = gap;
+  }
+  return 0.0;
+}
+
+/** Boat wakes at a place, turbulence, foam and slope: the finest square that has it, passing into the next one toward its edge or where it gets too fine. */
+vec4 wakeAt(vec2 en, float across, out vec2 glow) {
+  vec4 sum = vec4(0.0);
+  float left = 1.0;
+  glow = vec2(0.0);
+  for (int k = 0; k < 4; k++) {
+    vec4 t = uWakeTiles[k];
+    vec2 q = (en - t.xy) / t.z;
+    float e = max(abs(q.x), abs(q.y));
+    if (t.w < 0.5 || e > 0.99) continue;
+    vec2 uv = (q * 0.5 + 0.5 + vec2(k & 1, k >> 1)) * 0.5;
+    vec4 v = textureLod(tWake, uv, 0.0);
+    if (k == 3) { glow = v.rg * (1.0 - smoothstep(0.8, 0.99, e)); break; }
+    float has = left * (1.0 - smoothstep(0.86, 0.99, e));
+    if (k < 2) has *= 1.0 - smoothstep(0.02, 0.06, across / t.z);
+    if (v.r + v.g + abs(v.b) > 0.0) {
+      float metres = 8.0 * t.z / float(textureSize(tWake, 0).x); // two pixels of the square
+      v.ba = vec2(textureLodOffset(tWake, uv, 0.0, ivec2(1, 0)).b - textureLodOffset(tWake, uv, 0.0, ivec2(-1, 0)).b,
+                  textureLodOffset(tWake, uv, 0.0, ivec2(0, -1)).b - textureLodOffset(tWake, uv, 0.0, ivec2(0, 1)).b) / metres;
+    }
+    sum += v * has;
+    left -= has;
+  }
+  return sum;
+}
 uniform vec3 uMud;
 in vec3 vWorld;
 out vec4 outColor;
@@ -60,7 +135,13 @@ void main() {
     // Levees and high ground: the river stands here only once it has found a way in.
     // Close by, the ground itself draws the waterline; from afar this map does, on both sides of it.
     float arrival = arrivalAt(en);
-    if (arrival > uWaterLevel + (dist * uPixel > mix(0.18, 0.34, hash12(gl_FragCoord.xy)) ? 0.0 : 1.0)) discard;
+    float apart = smoothstep(0.18, 0.34, dist * uPixel);
+    if (arrival > uWaterLevel + 1.0 - apart) {
+      // At a grazing angle, coarse ground that has given way to the river lies well in front of the water seen through it.
+      if (apart <= 0.0) discard;
+      float back = min(1.6 * dist / max(uCam.y - world.y, 1.0), 260.0) * apart;
+      if (arrivalAt(en + vec2(V.x, -V.z) * back) > uWaterLevel + 1.0 - apart) discard;
+    }
     overbank = smoothstep(2.0, 6.0, arrival);
     vec2 fuv = (en - uFlowRect.xy) * uFlowRect.zw;
     vec2 edge = abs(fuv - 0.5);
@@ -77,10 +158,15 @@ void main() {
   }
 #endif
 
-  vec4 wk = vec4(0.0);
-  vec2 wuv = (vec2(p.x, -p.y) - uWakeRect.xy) * uWakeRect.zw;
-  float wedge = max(abs(wuv.x - 0.5), abs(wuv.y - 0.5));
-  if (wedge < 0.5) wk = texture(tWake, wuv) * (1.0 - smoothstep(0.46, 0.5, wedge));
+  vec2 deckLight;
+  float across = length(max(abs(dx), abs(dy)));
+  if (uWakeTiles[0].w > 1.5 && V.y < 0.35) {
+    float run = length(V.xz);
+    world += V * (crestBefore(en, vec2(V.x, -V.z) / run, V.y / run, dist) / run);
+    p = world.xz;
+  }
+  // The face of a wave is never seen as slantingly as the level river.
+  vec4 wk = wakeAt(vec2(p.x, -p.y), min(across, dist * uPixel / 0.12), deckLight);
 
   // Upwelling and shear, drawn out along the stream. The larger the pattern, the longer it lasts.
   const vec2 LONG = vec2(1.0, 0.5);
@@ -91,7 +177,8 @@ void main() {
   vec4 c1 = mix(texture(tCurrents, a1.yx * vec2(0.45, 1.0) / 640.0 + 0.37), texture(tCurrents, a0.yx * vec2(0.45, 1.0) / 640.0 + 0.37), w0);
   float smoothness = saturate(c0.g * 0.72 + c1.g * 0.42 - 0.07);
   float ripple = mix(1.32, 0.52, smoothness * smoothness * (3.0 - 2.0 * smoothness)) * (1.0 + turb * 0.9) * (1.0 - 0.35 * slack);
-  ripple *= 1.0 - 0.7 * saturate(wk.r);
+  float beaten = saturate(wk.g * 1.4);
+  ripple *= 1.0 - 0.7 * saturate(wk.r) * (1.0 - beaten);
 
   w0 = advect(p, vel, 16.0, a0, a1);
   float w1 = 1.0 - w0;
@@ -108,8 +195,18 @@ void main() {
   float m2 = s0.z + s1.z + s2.z + s3.z;
   float resolved = dot(s0.xy, s0.xy) + dot(s1.xy, s1.xy) + dot(s2.xy, s2.xy) + dot(s3.xy, s3.xy);
   // What the pixel averages over, plus ripples finer than the texture and rain.
-  float var = max(m2 - resolved, 0.0) + 0.0012 * ripple * ripple + uRain * 0.012 + wk.r * 0.003;
+  float var = max(m2 - resolved, 0.0) + 0.0012 * ripple * ripple + uRain * 0.012 + wk.r * 0.003 + beaten * 0.04;
   slope += (c0.ba - 0.5) * 0.05 * (0.15 + min(length(vel), 2.5) * 0.6 + turb) + wk.ba;
+  float wash = 0.0;                      // share of the pixel that foam covers
+  vec3 beat = vec3(0.0, 0.0, 0.82);      // slope and height of the chop under it
+  if (wk.g > 0.004) {
+    // White gathers on the crests of the chop. With less of it only the highest strings are left.
+    float pixel = sqrt(length(dx) * length(dy)), high = 0.90 - 0.50 * pow(wk.g, 0.85);
+    beat = mix(chop(a1, pixel), chop(a0, pixel), w0);
+    float web = beat.z * 0.8 + 0.2 * mix(vnoise(a1 * 0.7 + 31.0), vnoise(a0 * 0.7 + 31.0), w0);
+    wash = mix(smoothstep(0.1, 1.12, wk.g) * 0.95, smoothstep(high - 0.05, high + 0.15, web), saturate(1.6 - pixel / 0.55));
+    slope += beat.xy * 0.24 * beaten;
+  }
 
   vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
   float nv = max(dot(N, V), 0.015);
@@ -165,10 +262,17 @@ void main() {
   vec3 E = skyIrradiance(vec3(0.0, 1.0, 0.0)) + uKeyColor * max(uKeyDir.y, 0.0) * sh * uExposure;
   vec3 lm = lightMapAt(p);
   E += (lm.r * uLampLevel * uLampColor + lm.g * uWarmLevel * vec3(1.0, 0.78, 0.52)) * uExposure * powerAt(p);
+  E += (deckLight.x * vec3(0.92, 1.0, 1.02) + deckLight.y * vec3(1.0, 0.72, 0.42)) * uExposure;
   float silt = ((c0.r - 0.5) * 0.22 + (c1.r - 0.5) * 0.26) * (1.0 - slack);
   vec3 body = mix(uMud, mix(uHarbour, uMud * 0.8, overbank * 0.75), slack) * (1.0 + silt + 0.25 * wk.r + 0.2 * turb) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), saturate(silt * 2.0 + 0.5)) * E / PI;
-  float foam = saturate(wk.g + turb * 0.22 * smoothstep(0.62, 0.95, c0.r + (c1.g - 0.5) * 0.3));
-  vec3 col = mix(body, vec3(0.62, 0.58, 0.50) * E / PI, foam * 0.7);
-  col = col * (1.0 - F) + refl * F * (1.0 - foam * 0.7) + spec * (1.0 - foam);
+  // Air beaten into the water lightens it, and the troughs of the chop lie in their own shade.
+  float milk = saturate(wk.g * 1.2), shade = 0.18 + 1.0 * beat.z;
+  body = mix(body, vec3(0.33, 0.285, 0.215) * E / PI, 0.8 * milk) * mix(1.0, shade, milk);
+  float foam = saturate(wash + turb * 0.22 * smoothstep(0.62, 0.95, c0.r + (c1.g - 0.5) * 0.3));
+  float white = max(foam * 0.7, wash * 0.95);
+  vec3 crest = normalize(vec3(-slope.x - beat.x * 0.47, 1.0, -slope.y - beat.y * 0.47));
+  vec3 Ef = E * (0.72 + 0.28 * crest.y) + uKeyColor * (max(dot(crest, uKeyDir), 0.0) - max(uKeyDir.y, 0.0)) * sh * uExposure;
+  vec3 col = mix(body, mix(vec3(0.42, 0.365, 0.28), vec3(0.70, 0.665, 0.59), wash) * max(Ef, E * 0.2) / PI * shade, white);
+  col = col * (1.0 - F * (1.0 - wash)) + refl * F * (1.0 - white) + spec * (1.0 - foam);
   outColor = vec4(applyAtmosphere(col, world), 1.0);
 }

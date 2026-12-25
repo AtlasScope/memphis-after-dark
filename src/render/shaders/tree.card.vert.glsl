@@ -3,10 +3,11 @@ uniform highp usampler2D tSpray;
 uniform float uGloss[MODELS];
 out vec4 vUv;          // place in the card, coverage, height
 flat out vec4 vL;      // direction of the light in the card's axes; leaves kept
-out vec4 vThrough, vAdd;
+out vec4 vThrough, vAdd; // air; w: flowers sit all along the twigs; height
 out vec3 vE, vSun;
 flat out vec4 vN;      // outward direction in the card's axes; gloss
 flat out vec3 vLeaf, vTwigs;
+flat out vec4 vFlower; // colour; whether this spray ends in flowers
 
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -44,10 +45,10 @@ void main() {
   w += (side * (c.x - 0.5) + axis * (c.y - 0.05)) * 1.16 * len;
   float mirrored = hue > 0.5 ? c.x : 1.0 - c.x;
   vUv = vec4((float(kind & 7u) + mix(0.012, 0.988, mirrored)) / 8.0, (float(kind >> 3u) + mix(0.988, 0.012, c.y)) / 4.0, fade, w.y - t.foot.y);
-  float left = ball ? 1.0 : max(kept(leaf.a, hue), bloom.a > 0.0 ? kept(bloom.a * 0.7, hue) : 0.0);
+  float left = ball ? 1.0 : max(leaf.a >= 0.995 ? 1.0 : saturate(leaf.a * (0.5 + hue)), bloom.a * 0.8);
   vec3 T, A;
   airTo(w, T, A);
-  vThrough = vec4(T, 0.0);
+  vThrough = vec4(T, ball || bloom.a <= 0.0 ? 0.0 : 1.0 - smoothstep(0.02, 0.25, leaf.a));
   vAdd = vec4(A, w.y);
   vec3 nrm = normalize(outward + to * 0.25), face = cross(side, axis);
   float dim = mix(1.0, 0.30 + 0.70 * open, leaf.a), h = max(w.y - t.foot.y, 0.0);
@@ -56,8 +57,8 @@ void main() {
   vSun = keyLight(w, 0.45) * mix(1.0, smoothstep(0.05, 0.45, open), leaf.a * 0.6);
   vL = vec4(dot(uKeyDir, side), dot(uKeyDir, axis), dot(uKeyDir, face), left);
   vN = vec4(dot(nrm, side), dot(nrm, axis), dot(nrm, face), ball ? 0.0 : uGloss[t.model]);
-  bool flower = bloom.a > 0.0 && (leaf.a < 0.02 || hue < bloom.a * smoothstep(0.1, 0.5, open));
-  vLeaf = ball ? MISTLETOE : flower ? bloom.rgb : leaf.rgb * mix(0.75, 1.25, hue);
+  vFlower = vec4(bloom.rgb, ball ? 0.0 : smoothstep(0.0, 0.1, bloom.a * smoothstep(0.1, 0.5, open) * 1.1 - hue));
+  vLeaf = ball ? MISTLETOE : leaf.rgb * mix(0.75, 1.25, hue);
   vTwigs = barkOf(t) * uBark[t.model].a * TWIG;
   gl_Position = toClip(w);
 }

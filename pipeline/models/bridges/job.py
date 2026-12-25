@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import crossings, deso, extents, mud, old
+from . import crossings, deso, extents, mud, old, signs
 from . import lines as L
 from .kit import *
 from .site import Site
@@ -53,12 +53,7 @@ def main(args):
     head["layouts"] = first.layouts.rows
     head["lights"] = [x for s in sites.values() for x in s.lights]
     head["signs"] = [x for s in sites.values() for x in s.signs]
-    try:
-        from . import signs
-
-        head["atlas"], blobs["atlas"] = signs.atlas([x[0] for x in head["signs"]])
-    except ImportError:
-        pass
+    head["atlas"], blobs["atlas"] = signs.atlas([x[0] for x in head["signs"]])
     out.mkdir(parents=True, exist_ok=True)
     raw, packed = write_file(out / "bridges.bin", head, blobs)
     size = crossings.build(REPO / "src" / "city" / "crossings.json")

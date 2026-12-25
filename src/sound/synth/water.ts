@@ -2,7 +2,7 @@
 import { TAU, addLoop, between, betweenLog, breathe, gauss, levelled, loopSize, noiseLoop, pick, rng, spectrum, wander, type Clip, type Rng } from './core'
 
 /** Bubbles are most of what water has to say. One closing under the surface rings at 3.26 / radius and rises a little as it goes. */
-export function bubble(rate: number, r: Rng, radius: number, rise = 0.1): Float32Array {
+function bubble(rate: number, r: Rng, radius: number, rise = 0.1): Float32Array {
   const f0 = 3.26 / radius
   const damping = 0.13 / radius + 0.0072 * Math.pow(radius, -1.5)
   const n = Math.min(Math.round((6 / damping) * rate), Math.round(0.25 * rate))

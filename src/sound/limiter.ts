@@ -3,6 +3,8 @@
  * slowly, so nothing ever leaves louder than the ceiling. Peaks between samples count too, because a converter plays them.
  */
 const TAPS = 12
+/** Between its samples a wave can rise to nearly twice their height at the very worst. Below this share of the ceiling it stays within full scale even then and needs no closer look. */
+const EASY = 0.6
 
 export class Limiter {
   private readonly look: number
@@ -16,6 +18,8 @@ export class Limiter {
   private tail = 0
   private sum: number
   private held = 1
+  /** Whether the block before this one held nothing that needs a closer look. */
+  private easy = true
   private n = 0
   private readonly release: number
 
@@ -54,14 +58,24 @@ export class Limiter {
     return this.look + TAPS / 2 - 1
   }
 
+  /** True for a block that stays so far below the ceiling that not even the wave between its samples can touch it. */
+  private quiet(input: readonly Float32Array[]): boolean {
+    const far = this.ceiling * EASY
+    for (let c = 0; c < this.channels; c++) {
+      const x = input[c]
+      if (!x) continue
+      for (let i = 0; i < x.length; i++) if (!(Math.abs(x[i]!) < far)) return false
+    }
+    return true
+  }
+
   /** The greatest level at or just after the sample six behind the newest one. */
   private peak(x: Float32Array, at: number): number {
     let p = 0
     let loud = 0
     for (let i = 0; i < TAPS; i++) loud = Math.max(loud, Math.abs(x[at + i]!))
     p = Math.abs(x[at + TAPS / 2 - 1]!)
-    // Interpolation can add a third at the very most: quiet passages need no closer look.
-    if (loud < this.ceiling * 0.6) return Math.max(p, loud)
+    if (loud < this.ceiling * EASY) return Math.max(p, loud)
     for (const h of this.phases) {
       let s = 0
       for (let i = 0; i < TAPS; i++) s += h[i]! * x[at + i]!
@@ -75,6 +89,10 @@ export class Limiter {
     const { look, wanted, averaged, queue } = this
     const span = look + TAPS
     const room = queue.length
+    const easy = this.quiet(input)
+    // The first samples of a block are judged together with the last ones of the block before.
+    const skip = easy && this.easy
+    this.easy = easy
     for (let i = 0; i < frames; i++) {
       const n = this.n++
       let p = 0
@@ -87,7 +105,7 @@ export class Limiter {
         const past = this.history[c]!
         past[h] = clean
         past[h + TAPS] = clean
-        p = Math.max(p, this.peak(past, h + 1 === TAPS ? 0 : h + 1))
+        if (!skip) p = Math.max(p, this.peak(past, h + 1 === TAPS ? 0 : h + 1))
       }
       const want = p > this.ceiling ? this.ceiling / p : 1
       // The least gain wanted over the window, kept as a queue of candidates in rising order.

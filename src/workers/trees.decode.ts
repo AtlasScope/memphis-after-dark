@@ -13,6 +13,16 @@ const BYTES = 9
 const mix = (a: number, b: number, c: number) => hash32(Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791))
 
 /**
+ * How closely the trees of a tile stand, 0 to 3. In a closed wood the crowns hide each other, so it may thin out much
+ * sooner than a street: at `CROWDED` to this power of the usual distance.
+ */
+export function crowdOf(count: number, side: number): number {
+  const hectare = (count / (side * side)) * 1e4
+  return hectare > 90 ? 3 : hectare > 48 ? 2 : hectare > 24 ? 1 : 0
+}
+export const CROWDED = 0.6
+
+/**
  * File, all little endian: int32 magic, tiles, trees, 0; for each tile int32 level, x, y, trees; then one byte plane
  * after another over all trees: differences along the tile, zigzag coded, of east and north in 1/8 m from its south-west
  * corner and of ground height in 5 cm (low and high bytes apart), height and crown radius in 0.2 m, and a code: model in
@@ -39,6 +49,7 @@ export function decodeTrees(data: ArrayBuffer, rootMin: number, rootSize: number
     const s = rootSize / (1 << level)
     const e0 = rootMin + tx * s
     const n0 = rootMin + ty * s
+    const crowd = crowdOf(count, s)
     let e = 0
     let nn = 0
     let g = 0
@@ -59,9 +70,9 @@ export function decodeTrees(data: ArrayBuffer, rootMin: number, rootSize: number
       rawF[i * 4] = east
       rawF[i * 4 + 1] = -north
       raw[i * 4 + 2] = (Math.min(65535, Math.max(0, Math.round((g * 0.05 + 60) / 0.005))) | (height << 16) | (radius << 24)) >>> 0
-      // Model in the low five bits; two bits of brightness; one of mistletoe.
+      // Model in the low five bits, then mistletoe and the crowd; rank; turn; brightness; how late in the year.
       const tint = Math.min(15, 4 + ((code >> 5) & 3) * 2 + (h & 3))
-      raw[i * 4 + 3] = ((code & 31) | ((code >> 7) << 5) | (((h >>> 8) & 255) << 16) | (tint << 24) | (((h >>> 20) & 15) << 28)) >>> 0
+      raw[i * 4 + 3] = ((code & 31) | ((code >> 7) << 5) | (crowd << 6) | (((h >>> 8) & 255) << 16) | (tint << 24) | (((h >>> 20) & 15) << 28)) >>> 0
       weight[i] = height * radius * (0.35 + 1.3 * ((h >>> 12) & 255) / 255)
     }
     const order = Array.from(weight.keys()).sort((p, q) => weight[q]! - weight[p]!)

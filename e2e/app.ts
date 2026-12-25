@@ -1,5 +1,5 @@
 /** Opening the app for a test, and looking at its state from outside. */
-import { expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test'
+import type { Browser, BrowserContextOptions, Page } from '@playwright/test'
 
 /** The river alone at the lightest setting and a fifth of the resolution: every control works, frames are cheap. */
 export const PARAMS = '?only=river&q=low&scale=0.2'
@@ -21,6 +21,7 @@ interface Mad {
   city: { solo: string | null; muted: Set<string>; levers: Record<string, unknown> }
   session: { scenario: { id: string } }
   rig: { pose: Record<string, number>; mode: string }
+  app: { ui: { idle: { hold(reason: string, on: boolean): void } } }
 }
 
 export class Visit {
@@ -39,6 +40,7 @@ export class Visit {
     const v = new Visit(await context.newPage())
     await v.page.goto(`./${PARAMS}${hash}`)
     await v.page.waitForFunction(() => (window as unknown as { mad?: Mad }).mad?.ready() && !document.querySelector('#ui.loading'), null, { timeout: 60_000 })
+    await v.stay(true)
     return v
   }
 
@@ -62,21 +64,8 @@ export class Visit {
     })
   }
 
-  /** Brings the controls back in case they stepped aside. */
-  async wake(): Promise<void> {
-    await this.page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown')))
-    await expect(this.page.locator('#ui')).not.toHaveClass(/asleep/u)
-  }
-
-  /** Clicks a control the way a person would, who moves the mouse first and so brings the desk back. */
-  async click(target: Locator): Promise<void> {
-    await this.wake()
-    await target.click()
-  }
-
-  /** The same with a finger. */
-  async tap(target: Locator): Promise<void> {
-    await this.wake()
-    await target.tap()
+  /** Keeps the controls on screen. A test on a busy machine takes longer between two clicks than any visitor. */
+  async stay(on: boolean): Promise<void> {
+    await this.page.evaluate((hold) => (window as unknown as { mad: Mad }).mad.app.ui.idle.hold('test', hold), on)
   }
 }

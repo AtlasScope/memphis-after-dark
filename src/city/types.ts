@@ -43,6 +43,8 @@ export interface Happening {
   basis: Basis
   /** What set it off, when another channel did. */
   from?: ChannelId
+  /** The name to show instead of the channel's, for what belongs to no channel: "Sky". */
+  label?: string
   view?: ViewSpec
 }
 

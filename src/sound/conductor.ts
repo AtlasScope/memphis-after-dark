@@ -18,10 +18,17 @@ const JITTER = 0.06
 
 export class Conductor {
   private last: Cue | null = null
+  private before: Cue | null = null
 
   /** Forgets where it was, so that the next bar comes straight from the clock. */
   reset(): void {
-    this.last = null
+    this.last = this.before = null
+  }
+
+  /** Takes back the bar handed out last, so that it is handed out again. */
+  undo(): void {
+    if (this.before) this.last = this.before
+    this.before = null
   }
 
   /** Hands out the next bar if its downbeat falls before `horizon`; call until it returns null. `ms` is scene time at audio time `now`. */
@@ -39,6 +46,7 @@ export class Conductor {
       if (end > horizon) return null
       cue = tied ? this.onTheClock(last, end, now, ms) : this.onward(last, Math.max(end, now), ms)
     }
+    this.before = this.last
     this.last = cue
     return cue
   }

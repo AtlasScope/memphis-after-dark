@@ -26,7 +26,6 @@ export const CLUBS: readonly { at: Point; name: string }[] = [
   { name: "Silky O'Sullivan's", at: [714, -616] },
   { name: 'Handy Park', at: [787, -590] },
 ]
-export const PEABODY: Point = [749, -313]
 export const AIRPORT: Point = [7000, -11500]
 
 export function toSegment(e: number, n: number, [a, b]: readonly [Point, Point]): { distance: number; along: number } {

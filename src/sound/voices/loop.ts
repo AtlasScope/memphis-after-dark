@@ -1,5 +1,6 @@
 /** An endless sound. It starts when it is first needed, follows level, tone and place, and is let go once it has been silent for a while. */
 import { Dial, type Strip } from '../graph'
+import { OPEN } from '../loudness'
 import type { Booth } from './booth'
 
 export interface Sounding {
@@ -96,7 +97,7 @@ export class Loop {
     const wet = booth.gain(s.wet ?? 0, strip.wet)
     const level = booth.gain(0, pan)
     level.connect(wet)
-    const tone = booth.filter('lowpass', s.cutoff ?? 20000, 0.62, level)
+    const tone = booth.filter('lowpass', s.cutoff ?? OPEN, 0.62, level)
     const nodes: AudioNode[] = [pan, wet, level, tone]
     let mirror: Dial | null = null
     if (s.mirror !== undefined && !booth.light) {

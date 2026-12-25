@@ -13,26 +13,33 @@ import pickle
 import sys
 import time
 
+import cv2
 import numpy as np
+import rasterio
+import rasterio.enums
 import shapely
 
 import building_parts as bp
 import building_roofs as br
-from building_sources import R0, Lidar, buildings, without_doubles
+from building_looks import DOWNTOWN
+from building_sources import R0, Ground, Lidar, buildings, without_doubles
 from common import GAUGE_ZERO, RAW, ROOT_MIN, tile_size
 
-VERSION = 6
+VERSION = 9  # of the shapes fitted to lidar
+RECORDS = 8  # of the shapes made up from records alone
 LEVEL = 6
 CACHE = RAW / "cache/buildings"
 HOMES = ("house", "detached", "semidetached_house", "bungalow", "static_caravan", "trailer", "shed", "garage", "garages", "carport", "cabin")
 
 
-def is_home(rec, area):
+def is_home(rec, area, centre):
     """One- and two-family houses and their outbuildings."""
     occ, cls = rec["nsi_occ"] or "", rec["class"] or ""
+    if cls not in HOMES and DOWNTOWN.covers(centre):
+        return False
     if cls in ("apartments", "church", "school", "retail", "commercial", "industrial", "warehouse", "office", "hotel", "hospital"):
         return False
-    if occ[:3] in ("COM", "IND", "GOV", "EDU", "REL", "AGR") and cls not in HOMES:
+    if occ[:3] in ("COM", "IND", "GOV", "EDU", "REL", "AGR") and cls not in HOMES and not (occ == "REL1" and area < 180 and not rec["subtype"]):
         return False
     if occ[:4] in ("RES1", "RES2") or occ[:5] in ("RES3A", "RES3B") or cls in HOMES:
         return area < 900
@@ -42,6 +49,8 @@ def is_home(rec, area):
 def known_height(rec, lean, area, home):
     """Height above ground from records when the lidar saw nothing, and where it comes from."""
     flats = rec["class"] in ("apartments", "dormitory") or (rec["nsi_occ"] or "")[:4] == "RES3"
+    if rec["built"]:
+        return float(rec["built"][0]), "research"
     # The lean of a wall in the aerial picture is hard to read for low buildings; two storeys is the least for flats.
     least = 7.2 if flats and area > 180 else 3.4 if area > 150 else 2.4
     if lean.get(rec["id"], 0) >= least:
@@ -84,14 +93,98 @@ def from_records(poly, uvp, rec, lean, ground, area, home, c, ang):
     return dict(path="parts", parts=[p], units=[], src=why)
 
 
-def spread(rects):
-    return sum((r[2] - r[0]) * (r[3] - r[1]) for r in rects)
+def pitch(blocks, rec):
+    """Cells of two metres often cannot tell a low gable from a level roof. Houses here have gables and hips: gives them one of the same volume."""
+    s = np.tan(np.radians(np.clip(rec["nga_slope"] or 24.0, 14, 40)))
+    out = blocks.copy()
+    for k, b in enumerate(out):
+        wide, half = b[2] - b[0] >= b[3] - b[1], min(b[2] - b[0], b[3] - b[1]) / 2
+        if half > 1.6:
+            hips = 3 if k == 0 and rec["id"][0] < "9" else 0
+            b[4:] = [br.GABLE_U if wide else br.GABLE_V, hips, b[6] - s * half * (0.4 if hips else 0.5), s]
+    return out
 
 
-def measure(rec, poly, lidar, lean):
-    """The shape of one building: a dict, or None when nothing stands there."""
+def seated(shape, uv, z, ground):
+    """Moves a shape made up from records up or down to the few cells of its roof that the survey did hit."""
+    if shape["path"] != "blocks" or len(z) < 3:
+        return shape
+    top = br.union(uv[:, 0].copy(), uv[:, 1].copy(), shape["blocks"], -1e3)[0]
+    on = top > -500
+    if on.sum() >= 3:
+        eave = shape["blocks"][:, 6].min()
+        shape["blocks"][:, 6] += np.clip(np.median(z[on] - top[on]), max(-1.5, ground + 2.3 - eave), 1.5) if eave > ground + 2.3 else 0.0
+    return shape
+
+
+def register(poly, lidar, alone):
+    """
+    Outlines of tall buildings were often traced along the leaning walls of an aerial picture and stand metres away from the
+    building. Finds how far to slide one so that it covers what the survey saw. alone: no other outline touches it.
+    """
+    res, reach, rim = lidar.res, 9.0, 2.5
+    e0, n1 = lidar.dsm.e0, lidar.dsm.n1
+    b = poly.bounds
+    x0, x1 = int((b[0] - reach - rim - e0) / res), int((b[2] + reach + rim - e0) / res) + 1
+    y0, y1 = int((n1 - b[3] - reach - rim) / res), int((n1 - b[1] + reach + rim) / res) + 1
+    h, w = lidar.dsm.a.shape
+    if x0 < 0 or y0 < 0 or x1 > w or y1 > h or (x1 - x0) * (y1 - y0) > 1.5e6:
+        return None
+    rise = lidar.dsm.a[y0:y1, x0:x1] - lidar.dtm.a[y0:y1, x0:x1]
+    cls = lidar.cls.a[y0:y1, x0:x1]
+    xy = [np.round(((np.asarray(r.coords) - (e0, n1)) * (1, -1) / res - (x0, y0)) * 256 - 128).astype(np.int32) for r in [poly.exterior, *poly.interiors]]
+    inside = np.zeros((y1 - y0, x1 - x0), np.uint8)
+    cv2.fillPoly(inside, xy, 1, lineType=cv2.LINE_8, shift=8)
+    got = (inside > 0) & (cls == 6) & np.isfinite(rise)
+    if got.sum() < 60:
+        return None
+    tall = float(np.median(rise[got]))
+    if tall < 9 or not alone and tall < 20:
+        return None
+    up = (np.nan_to_num(rise) > 0.5 * tall) & (cls != 5)
+    k = 2 * int(round(rim / res)) - 1
+    ring = cv2.dilate(inside, np.ones((k, k), np.uint8)) - inside
+    m = int(round(reach / res))
+    t = inside / inside.sum() - ring / ring.sum()
+    score = cv2.matchTemplate(up.astype(np.float32), t[m:-m, m:-m].astype(np.float32), cv2.TM_CCORR)
+    dy, dx = np.mgrid[-m : score.shape[0] - m, -m : score.shape[1] - m] * res
+    score = score - 0.006 * np.hypot(dx, dy)
+    j, i = np.unravel_index(int(np.argmax(score)), score.shape)
+    if score[j, i] - score[m, m] < 0.07 or np.hypot(dx[j, i], dy[j, i]) < 0.9:
+        return None
+    return float(dx[j, i]), float(-dy[j, i])
+
+
+def raised(parts, units):
+    """
+    Things that cover a good share of a level part, all about as high, are the real roof of it: the survey looked through
+    an unfinished roof onto the floor below. Lifts the part and drops them.
+    """
+    keep = list(units)
+    for p in parts:
+        if p["b"] or p["c"] or p["area"] < 60:
+            continue
+        on = [q for q in keep if q["h"] > 1.6 and p["poly"].contains(shapely.Point(q["u"], q["v"]))]
+        if not on:
+            continue
+        size = np.array([4 * q["hu"] * q["hv"] for q in on])
+        high = np.array([q["h"] for q in on])
+        mid = float(np.average(high, weights=size))
+        same = np.abs(high - mid) < 1.0
+        if size[same].sum() > 0.42 * p["area"]:
+            p["a"] += mid
+            p["h"] += mid
+            keep = [q for q in keep if not any(q is o for o in on)]
+    return keep
+
+
+def measure(rec, poly, lidar, lean, drawn, alone=True):
+    """The shape of one building: a dict, or None when nothing stands there. drawn: height of the ground in the scene."""
     area = poly.area
-    home = is_home(rec, area)
+    shift = register(poly, lidar, alone) if lidar.ok and lidar.level == 0 and area > 90 and not rec["built"] else None
+    if shift:
+        poly = shapely.transform(poly, lambda q: q + shift)
+    home = is_home(rec, area, poly.centroid)
     p = poly.simplify(0.12)
     if p.geom_type != "Polygon" or p.is_empty or not p.is_valid:
         p = poly
@@ -101,20 +194,23 @@ def measure(rec, poly, lidar, lean):
     ang = bp.frame_of(p)
     uvp = shapely.transform(p, lambda q: bp.rotate(q, c, ang))
     out = dict(c=c, ang=ang, area=area, home=home)
-    if not lidar.ok:
-        g = float(rec.get("_ground", 20.0))
-        return dict(out, **from_records(p, uvp, rec, lean, g, area, home, c, ang), ground=g, err=9.0)
+    if shift:
+        out["shift"] = shift
+    if not lidar.ok or rec["built"]:
+        return dict(out, **from_records(p, uvp, rec, lean, drawn, area, home, c, ang), ground=drawn, err=9.0)
     xy = np.asarray(p.exterior.coords)
     k = br.gather(lidar.dsm.a, lidar.cls.a, lidar.dtm.a, lidar.dsm.e0, lidar.dsm.n1, lidar.res, xy[:, 0].copy(), xy[:, 1].copy(), c[0], c[1], np.cos(ang), np.sin(ang))
     k[:, 2] -= GAUGE_ZERO
     k[:, 4] -= GAUGE_ZERO
+    k[:, 4] = np.where(np.isfinite(k[:, 4]), k[:, 4], drawn)
     rise = k[:, 2] - k[:, 4]
-    ground = float(np.median(k[:, 4])) if len(k) else float(lidar.dtm.at(c[0], c[1])) - GAUGE_ZERO
-    if not np.isfinite(ground):
-        ground = 15.0
+    ground = float(np.median(k[:, 4])) if len(k) else drawn
     roof = (k[:, 3] == 6) & (rise > 1.8)
     open_ground = ((k[:, 3] == 2) | (k[:, 3] == 1) | (k[:, 3] == 0)) & (rise < 1.8)
     out["ground"] = ground
+    if lidar.level == 1 and len(k) and (k[:, 3] == 0).mean() > 0.5:
+        # South of the state line nobody has flown a survey that this one could be made of.
+        return dict(out, **from_records(p, uvp, rec, lean, ground, area, home, c, ang), err=9.0)
     if len(k) >= 4 and open_ground.mean() > 0.72 or len(k) == 0:
         # The survey shows bare ground. Either it was built since, or nothing stands here.
         if len(k) and rec["presence"] == "check" and not lean.get(rec["id"]):
@@ -144,13 +240,16 @@ def measure(rec, poly, lidar, lean):
         if rects and cover > (0.8 if home else 0.9) and over < (0.25 if home else 0.12):
             blocks, err = br.fit(uv, z, w, rects, lidar.res, detail=1.0 if lidar.level == 0 else 1.0)
             if blocks is not None:
+                if home and lidar.level == 1 and rec["nga_roof"] != "Flat" and np.all(blocks[:, 4] == br.FLAT):
+                    blocks = pitch(blocks, rec)
                 blocks = br.cross_gables(uv, z, w, blocks, lidar.res)
                 blocks = plausible(blocks, ground, home, rec)
                 err = br.error(uv[:, 0].copy(), uv[:, 1].copy(), z, w, blocks) if len(blocks) else 9.0
                 a = dict(path="blocks", blocks=blocks, err=err)
     level = a is None or np.all(a["blocks"][:, 4] == br.FLAT)
     # Everything that is not a plain house also gets a try with free outlines and level or tilted parts.
-    if a is None or not home and (level or a["err"] > 0.16 or area > 700) or home and a["err"] > 0.42 and area > 160 or home and level and area > 120:
+    # Not so houses in the 2 m survey: what looks like steps in their roofs are the crowns of trees.
+    if a is None or not home and (level or a["err"] > 0.16 or area > 700) or home and lidar.level == 0 and (a["err"] > 0.42 and area > 160 or level and area > 120):
         cell = lidar.res if lidar.level == 0 else 1.0 if area < 3000 else 2.0
         if area > 24000 and lidar.level == 0:
             cell = 1.0
@@ -163,7 +262,8 @@ def measure(rec, poly, lidar, lean):
             top = bp.surface(g, parts)
             ok = np.isfinite(top) & (g.cls != 5) & (g.z - g.ground > 1.8)
             err = float(np.minimum(np.abs(g.z[ok] - top[ok]), 0.9).mean()) if ok.any() else 9.0
-            b = dict(path="parts", parts=parts, err=err, units=bp.rooftop(g, top) if lidar.level == 0 else bp.rooftop(g, top, least=0.9, most=24))
+            units = bp.rooftop(g, top) if lidar.level == 0 else bp.rooftop(g, top, least=0.9, most=24)
+            b = dict(path="parts", parts=parts, err=err, units=raised(parts, units))
     if a is None and b is None:
         return dict(out, **from_records(p, uvp, rec, lean, ground, area, home, c, ang), err=9.0)
     if a is not None and b is not None:
@@ -172,6 +272,9 @@ def measure(rec, poly, lidar, lean):
         got = a if sa <= sb else b
     else:
         got = a or b
+    if home and got["err"] > (0.55 if lidar.level == 0 else 0.7):
+        # What was measured are the trees above it.
+        return dict(out, **seated(from_records(p, uvp, rec, lean, ground, area, home, c, ang), uv, z, ground), err=got["err"])
     if got is a:
         a["units"] = []
         if lidar.level == 0:
@@ -225,16 +328,20 @@ def _tile(job):
         pad = max(pad, e0 - b[0] + 10, n0 - b[1] + 10, b[2] - e0 - s + 10, b[3] - n0 - s + 10)
     box = (e0 - pad, n0 - pad, e0 + s + pad, n0 + s + pad)
     t = time.time()
-    out, sources = {}, {}
+    out, sources, ground = {}, {}, Ground(box)
     for i in rows:
         rec = {k: v[i] for k, v in tab.items()}
         b = geo[i].bounds
+        line = shapely.get_coordinates(geo[i].exterior)
+        drawn = ground.at(line[:, 0], line[:, 1])
+        drawn = float(np.median(drawn[np.isfinite(drawn)])) if np.isfinite(drawn).any() else 20.0
         fine = b[0] > R0[0] + 3 and b[1] > R0[1] + 3 and b[2] < R0[2] - 3 and b[3] < R0[3] - 3
         if fine not in sources:
             w = (max(box[0], R0[0]), max(box[1], R0[1]), min(box[2], R0[2]), min(box[3], R0[3])) if fine else box
             sources[fine] = Lidar(w, fine)
         try:
-            m = measure(rec, geo[i], sources[fine], lean)
+            alone = len(_STATE["tree"].query(geo[i], predicate="dwithin", distance=0.5)) < 2
+            m = measure(rec, geo[i], sources[fine], lean, drawn, alone)
         except Exception as e:  # one odd outline must not stop the city
             print("failed", rec["id"], repr(e), file=sys.stderr)
             m = None
@@ -260,7 +367,8 @@ def stamp_of(tile):
     e0, n0 = ROOT_MIN + tile[0] * s, ROOT_MIN + tile[1] * s
     near = e0 < R0[2] and e0 + s > R0[0] and n0 < R0[3] and n0 + s > R0[1]
     names = ["r1_dsm_2m.tif"] + (["r0_dsm_050.tif", "r0_class_050.tif"] if near else [])
-    return (VERSION, *[int((RAW / "lidar" / n).stat().st_mtime) if (RAW / "lidar" / n).exists() else 0 for n in names])
+    lidar = near or (RAW / "lidar" / names[0]).exists()
+    return (VERSION if lidar else RECORDS, *[int((RAW / "lidar" / n).stat().st_mtime) if (RAW / "lidar" / n).exists() else 0 for n in names])
 
 
 def load(tile):
@@ -268,8 +376,18 @@ def load(tile):
     return pickle.loads(p.read_bytes())["fits"] if p.exists() else {}
 
 
+def complete(path):
+    """Whether a raster holds data everywhere: one that is being written still has blank blocks."""
+    with rasterio.open(path) as d:
+        a = d.read(1, out_shape=(64, 64), resampling=rasterio.enums.Resampling.nearest)
+        return bool((np.isfinite(a) & (a != d.nodata)).mean() > 0.97)
+
+
 def run(tab, geo, jobs=2, fresh=False, only=None, quiet=False):
     """Measures every tile that is missing or out of date."""
+    for p in (RAW / "lidar/r0_dsm_050.tif", RAW / "lidar/r0_dtm_050.tif", RAW / "lidar/r1_dsm_2m.tif", RAW / "lidar/r1_dtm_2m.tif"):
+        if p.exists() and not complete(p):
+            raise RuntimeError(f"{p.name} has blank blocks: is it being rewritten?")
     s = tile_size(LEVEL)
     cen = shapely.get_coordinates(shapely.centroid(geo))
     tiles = collections.defaultdict(list)
@@ -296,7 +414,7 @@ def run(tab, geo, jobs=2, fresh=False, only=None, quiet=False):
     if not quiet:
         print(len(tiles), "tiles,", len(todo), "to measure", flush=True)
     t0, n, total = time.time(), 0, collections.Counter()
-    _STATE.update(tab=tab, geo=geo, lean=lean, stamp=None)
+    _STATE.update(tab=tab, geo=geo, lean=lean, stamp=None, tree=shapely.STRtree(geo))
     if not todo:
         return
     # The stamp differs between downtown and the rest, so it travels with the job through a small table.

@@ -1,4 +1,5 @@
-/** The desk's smaller controls: a row of keys where one is down, a switch, and labels that make room for each other. */
+/** The desk's smaller controls: a row of keys where one is down, a switch, a drawn strip to drag along, and labels that make room for each other. */
+import { clamp } from '../core/math'
 import { h, setAttr } from './dom'
 
 export interface Radios<T extends string> {
@@ -62,6 +63,73 @@ export function toggle(label: string, on: string, off: string, onFlip: (on: bool
       if (state.textContent !== text) state.textContent = text
     },
   }
+}
+
+/** A heading that opens; what is under it is made when it is first asked for. */
+export function fold(name: string, count: string | undefined, make: () => HTMLElement, open = false): HTMLDetailsElement {
+  const box = h('details', { class: 'fold' }, h('summary', {}, name, count ? h('span', { class: 'quiet' }, count) : null))
+  const show = () => {
+    if (box.open && box.childElementCount < 2) box.append(make())
+  }
+  box.addEventListener('toggle', show)
+  box.open = open
+  show()
+  return box
+}
+
+export interface Strip {
+  root: HTMLElement
+  canvas: HTMLCanvasElement
+  /** Puts the amber line at a share of the width. */
+  point(share: number): void
+}
+
+/** A drawn strip that is pressed, dragged or stepped like the tape. */
+export function strip(label: string, o: { at: (share: number) => void; step: (by: number) => void; page: number }): Strip {
+  const canvas = h('canvas', { 'aria-hidden': 'true' })
+  const head = h('i', { class: 'chart-head', 'aria-hidden': 'true' })
+  let held = false
+  const go = (e: PointerEvent) => {
+    const r = root.getBoundingClientRect()
+    o.at(clamp((e.clientX - r.left) / r.width))
+  }
+  const root = h(
+    'div',
+    {
+      class: 'chart',
+      role: 'slider',
+      tabindex: 0,
+      'aria-label': label,
+      onpointerdown: (e: PointerEvent) => {
+        held = true
+        root.setPointerCapture(e.pointerId)
+        go(e)
+      },
+      onpointermove: (e: PointerEvent) => held && go(e),
+      onpointerup: () => (held = false),
+      onpointercancel: () => (held = false),
+      onkeydown: (e: KeyboardEvent) => {
+        const by: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -o.page, PageUp: o.page }
+        if (!(e.key in by) || e.ctrlKey || e.metaKey || e.altKey) return
+        o.step(by[e.key]!)
+        e.preventDefault()
+        e.stopPropagation()
+      },
+    },
+    canvas,
+    head,
+  )
+  return { root, canvas, point: (share) => (head.style.left = `${(share * 100).toFixed(2)}%`) }
+}
+
+/** Empties a canvas and makes it as fine as the screen; what is drawn on it is measured in CSS pixels. */
+export function sharp(canvas: HTMLCanvasElement, width: number, height: number): CanvasRenderingContext2D | null {
+  const dpr = Math.min(3, window.devicePixelRatio || 1)
+  canvas.width = Math.round(width * dpr)
+  canvas.height = Math.round(height * dpr)
+  const c = canvas.getContext('2d')
+  c?.scale(dpr, dpr)
+  return c
 }
 
 /**

@@ -87,7 +87,7 @@ export class About {
               h(
                 'p',
                 {},
-                'Ground, river bed and building heights are measured. The sun, the moon and the stars stand where they stood. The river is at its recorded level on any day that has a reading. Boats, trains, cars, aircraft and people are simulated from published counts and timetables; no one you see is a real person being tracked.',
+                'Ground, river bed and building heights are measured. The sun, the moon and the stars stand where they stood. The river is at its recorded level on any day that has a reading. Boats and aircraft follow real ones, recorded on a few chosen days, and pass at the same minute on every other date. Trains, cars and people are worked out from counts and timetables; no one you see is a real person being tracked.',
               ),
             ),
             h('section', {}, h('h3', {}, 'Picture'), this.tier.root, this.calm.root),

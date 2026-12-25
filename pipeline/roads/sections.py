@@ -6,7 +6,11 @@ from . import lanes as fitting
 from .graph import CLASSES
 from .measure import half_width
 
+BARRIER = 0.9  # room between the paved shoulders for the concrete barrier
+SHOULDER = {"motorway": (1.2, 3.0), "motorway_link": (1.2, 2.2), "trunk_link": (0.6, 1.4)}  # paved, left and right of the lanes
 TAPER = 28.0  # metres over which a lane line drifts to its place in the next block
+# Neighbourhoods built before the car took over: a walk on both sides, and broad streets with one lane each way (rule, not survey)
+OLD = shapely.Polygon([(-500, 5500), (6500, 5600), (9300, 3000), (9500, -1500), (8000, -6500), (-300, -6500), (-300, 1500)])
 
 
 def length(p):
@@ -52,8 +56,90 @@ def table(edges, kerbs):
     return out
 
 
+def runs(edges):
+    """Stretches of a street between two real junctions: drives, crossings and tags cut it into several edges."""
+    busy = {}
+    for e in edges:
+        if CLASSES[e["cls"]][1] >= 2:
+            for n in (e["a"], e["b"]):
+                busy[n] = busy.get(n, 0) + 1
+    seen, out = set(), []
+
+    def follow(e, end):
+        k = e["next"][end]
+        if not k or k[1] == end or busy.get(e["b" if end else "a"]) != 2:
+            return None
+        f = edges[k[0]]
+        same = f["id"] not in seen and f["cls"] == e["cls"] and f["oneway"] == e["oneway"] and f["level"] == e["level"]
+        return f if same else None
+
+    for e in edges:
+        if e["id"] in seen or CLASSES[e["cls"]][1] < 2:
+            continue
+        seen.add(e["id"])
+        run = [e]
+        while (f := follow(run[-1], 1)) is not None:
+            seen.add(f["id"]), run.append(f)
+        while (f := follow(run[0], 0)) is not None:
+            seen.add(f["id"]), run.insert(0, f)
+        out.append(run)
+    return out
+
+
+def fill(run):
+    """Where a kerb could not be seen it runs on from the measured kerb before and behind."""
+    z = np.r_[0, np.cumsum([e["length"] for e in run])]
+    for k, side in enumerate("LR"):
+        got = [np.column_stack([e[side][:, 0] + o, e[side][:, 1]]) for e, o in zip(run, z) if e["measured"][k]]
+        if not got or len(got) == len(run):
+            continue
+        t = np.vstack(got)
+        for e, o in zip(run, z):
+            if not e["measured"][k] and np.abs(t[:, 0, None] - [o, o + e["length"]]).min(0).max() < 70:
+                e[side] = np.array([[0, np.interp(o, *t.T)], [e["length"], np.interp(o + e["length"], *t.T)]])
+
+
+def together(run, kerbs):
+    """What was measured along several edges with the same lanes, as if it were one: painted lines run straight on."""
+    seen = [(e, m) for e in run if (m := kerbs.get(e["key"])) is not None and any(e["measured"])]
+    if not seen:
+        return None
+    w = np.array([e["length"] for e, _ in seen])
+    mean = lambda v: np.average(np.stack(v), axis=0, weights=w)
+    across = lambda e, side: at(e[side], np.linspace(0, e["length"], 9)).mean()
+    return dict(seen=True, Lm=float(mean([across(e, "L") for e, _ in seen])), Rm=float(mean([across(e, "R") for e, _ in seen])), **{k: mean([m[k] for _, m in seen]) for k in ("int", "lum")})
+
+
+def untold(e):
+    """A broad two-way street whose lanes the map does not count."""
+    return not e["oneway"] and e["cls"] != "trunk" and CLASSES[e["cls"]][3] == 2 and not any(k.startswith(("lanes", "turn:lanes")) for k in e["tags"])
+
+
+def lane_count(edges, kerbs):
+    """Two lanes each way only where the picture shows the broken lines between them; else one lane and room to park."""
+    for run in runs(edges):
+        some = [e for e in run if untold(e) and sum(x["kind"] == "drive" for x in e["lanes"]) == 4]
+        if not some:
+            continue
+        seen = [(m, length(e["p"])) for e in some if (m := kerbs.get(e["key"])) is not None and min(m["Lq"], m["Rq"]) > 0.45]
+        if seen:
+            w = [s for _, s in seen]
+            m = dict(seen=True, **{k: np.average(np.stack([np.asarray(x[k], float) for x, _ in seen]), axis=0, weights=w) for k in ("Lm", "Rm", "int", "lum")})
+            b = fitting.fit(some[0], m)["b"]
+            ways = [i for i, x in enumerate(some[0]["lanes"]) if x["kind"] == "drive"]
+            line = [np.interp(b[ways[k]] + np.array([-0.15, 0, 0.15]), fitting.OFF, fitting.evidence(m)).max() for k in (1, 3)]
+            four = m["Lm"] + m["Rm"] > 16.8 and min(line) > 0.3
+        else:
+            four = not OLD.contains(shapely.Point(some[len(some) // 2]["p"].mean(0)))
+        if not four:
+            for e in some:
+                ways = [i for i, x in enumerate(e["lanes"]) if x["kind"] == "drive"]
+                e["lanes"] = [x for i, x in enumerate(e["lanes"]) if i not in (ways[0], ways[-1])]
+
+
 def assign(edges, kerbs, widths):
     """Gives every edge its left and right pavement edge (tracks of arc length and offset) and lane boundaries."""
+    lane_count(edges, kerbs)
     for e in edges:
         S = length(e["p"])
         m = kerbs.get(e["key"])
@@ -63,6 +149,7 @@ def assign(edges, kerbs, widths):
         minor = CLASSES[e["cls"]][1] <= 1
         e["measured"] = [False, False]
         e["step"] = [None, None]
+        e["length"] = S
         for k, side in enumerate("LR"):
             ok = m is not None and m[side + "q"] > (1.0 if minor else 0.45) and (not minor or min(m["Lq"], m["Rq"]) > 0.9)
             if ok and minor and m["Lm"] + m["Rm"] > 11:
@@ -71,22 +158,46 @@ def assign(edges, kerbs, widths):
             e["step"][k] = m[side + "step"] if ok else None
             if ok:
                 t = m[side].copy()
+                z = np.linspace(0, S, max(2, int(S / 4)))
+                t = np.stack([z, at(t, z + e.get("shift", 0.0))], 1) if "shift" in e else t
                 t[:, 0] = np.clip(t[:, 0], 0, S)
                 t[0, 0], t[-1, 0] = 0, S
                 e[side] = t
             else:
-                e[side] = np.array([[0, h], [S, h]])
-        if m is not None and any(e["measured"]):
-            m = dict(m, seen=True, Lm=float(np.average(at(e["L"], np.linspace(0, S, 9)))), Rm=float(np.average(at(e["R"], np.linspace(0, S, 9)))))
-        else:
-            m = None
-        e["length"] = S
-        e["fit"] = fitting.fit(e, m if m is not None else dict(Lm=h, Rm=h))
-        paint = e["cls"] in fitting.PAINTED or e["tags"].get("lane_markings") == "yes" or n > 2 or (n == 2 and e["fit"]["proof"] > 0.42 and not minor)
-        if e["tags"].get("lane_markings") == "no":
-            paint = False
-        e["painted"] = paint
-        e["lines"] = fitting.boundaries(e, None, paint)
+                w = sum(x["width"] for x in e["lanes"]) / 2 + SHOULDER[e["cls"]][k] if e["cls"] in SHOULDER else h
+                e[side] = np.array([[0, w], [S, w]])
+    parts = [[e] for e in edges if CLASSES[e["cls"]][1] < 2]
+    for run in runs(edges):
+        if len(run) > 1 and run[0]["cls"] not in SHOULDER:
+            fill(run)
+        kind = lambda e: [(x["kind"], x["dir"], round(x["width"], 1)) for x in e["lanes"]]
+        part = [run[0]]
+        for e in run[1:]:
+            if kind(e) != kind(part[-1]):
+                parts.append(part)
+                part = []
+            part.append(e)
+        parts.append(part)
+    for part in parts:
+        S = np.array([e["length"] for e in part])
+        m = together(part, kerbs)
+        if m is None:
+            m = {side + "m": float(np.average([at(e[side], np.linspace(0, e["length"], 9)).mean() for e in part], weights=S)) for side in "LR"}
+        fit = fitting.fit(part[0], m)
+        for e in part:
+            e["fit"] = dict(fit, b=fit["b"].copy())
+            n = sum(x["kind"] in ("drive", "both") for x in e["lanes"])
+            minor = CLASSES[e["cls"]][1] <= 1
+            if not minor:  # a kerb never cuts into a lane
+                ways = [i for i, x in enumerate(e["lanes"]) if x["kind"] in ("drive", "both")]
+                if ways:
+                    for side, least in (("L", -fit["b"][ways[0]]), ("R", fit["b"][ways[-1] + 1])):
+                        e[side] = np.column_stack([e[side][:, 0], np.maximum(e[side][:, 1], least + 0.15)])
+            paint = e["cls"] in fitting.PAINTED or e["tags"].get("lane_markings") == "yes" or n > 2 or (n == 2 and fit["proof"] > 0.42 and not minor)
+            if e["tags"].get("lane_markings") == "no":
+                paint = False
+            e["painted"] = paint
+            e["lines"] = fitting.boundaries(e, None, paint)
 
 
 def limit_medians(edges):
@@ -105,7 +216,7 @@ def limit_medians(edges):
         d /= np.maximum(np.hypot(*d.T), 1e-9)[:, None]
         n = np.stack([d[:, 1], -d[:, 0]], 1)
         for side, sg in (("L", -1), ("R", 1)):
-            ends.append(np.stack([q + n * sg, q + n * sg * 26], 1))
+            ends.append(np.stack([q + n * sg, q + n * sg * 32], 1))
             who += [(k, side)] * len(t)
     rays = shapely.linestrings(np.concatenate(ends))
     i, j = tree.query(rays, predicate="intersects")
@@ -125,12 +236,63 @@ def limit_medians(edges):
         if twin[m] < 0:
             continue
         e = one[k]
+        if paved_median(e, side, one[twin[m]], gap[r:r + 5]):
+            continue
         other = sum(x["width"] for x in one[twin[m]]["lanes"]) / 2
         most = max(gap[m] - other - 0.1, sum(x["width"] for x in e["lanes"]) * 0.45)
         if (e[side][:, 1] > most).any():
             e[side] = np.stack([e[side][:, 0], np.minimum(e[side][:, 1], most)], 1)
             z = 0 if side == "L" else 1
             e["measured"][z] = e["measured"][z] and gap[m] > other + 1.2
+
+
+def paved_median(e, side, f, gap):
+    """Carriageways of an interstate close together: paved up to the concrete barrier between them."""
+    if side != "L" or e["cls"] != "motorway" or f["cls"] != "motorway" or e["way"] == f["way"]:
+        return False
+    a, b = e["p"][-1] - e["p"][0], f["p"][-1] - f["p"][0]
+    if a @ b > -0.7 * np.hypot(*a) * np.hypot(*b):
+        return False
+    lanes = [sum(x["width"] for x in g["lanes"]) / 2 for g in (e, f)]
+    ok = gap < 60
+    if ok.sum() < 3 or np.median(gap[ok]) - sum(lanes) > 13 or np.median(gap[ok]) - sum(lanes) < 1.6:
+        return False
+    S = e["length"]
+    t = np.linspace(0, 1, 7)[1:-1][ok] * S
+    # the barrier stands where both shoulders end, a little nearer to the broader carriageway's neighbour
+    own = (gap[ok] + lanes[0] - lanes[1]) / 2 - BARRIER / 2
+    e["L"] = np.array([[0, own[0]], *np.stack([t, own], 1), [S, own[-1]]])
+    e["barrier"] = e["way"] < f["way"]
+    e["measured"][0] = False
+    return True
+
+
+def even(edges, reach=11.0, most=2.6):
+    """Kerbs run on from block to block: where one street carries on into the next, both meet halfway."""
+    goal = {}
+    for e in edges:
+        for end in (0, 1):
+            k = e["next"][end]
+            if not k or (e["id"], end) > k or k[0] == e["id"]:
+                continue
+            f, flip = edges[k[0]], end == k[1]
+            for side in "LR":
+                other = ("R" if side == "L" else "L") if flip else side
+                a = float(at(e[side], 0 if end == 0 else e["length"]))
+                b = float(at(f[other], 0 if k[1] == 0 else f["length"]))
+                if 0.02 < abs(a - b) < most:
+                    wa, wb = (3.0 if x["measured"][0 if s == "L" else 1] else 1.0 for x, s in ((e, side), (f, other)))
+                    v = (a * wa + b * wb) / (wa + wb)
+                    goal[(e["id"], end, side)] = goal[(f["id"], k[1], other)] = v
+    for (i, end, side), v in goal.items():
+        e = edges[i]
+        S, t = e["length"], e[side]
+        r = min(reach, S * 0.45)
+        s0, s1 = (0.0, r) if end == 0 else (S, S - r)
+        w = float(at(t, s1))
+        t = t[(t[:, 0] > s1 + 0.01) if end == 0 else (t[:, 0] < s1 - 0.01)]
+        ends = np.array([[s0, v], [s1, w]])
+        e[side] = np.vstack([ends, t]) if end == 0 else np.vstack([t, ends[::-1]])
 
 
 def matched(a, b, flip):

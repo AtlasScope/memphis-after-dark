@@ -17,6 +17,7 @@ import {
   ShaderMaterial,
   Texture,
   UnsignedByteType,
+  Vector2,
   Vector3,
   Vector4,
   WebGL3DRenderTarget,
@@ -27,7 +28,9 @@ import { FullscreenPass } from './fullscreen'
 import { Atmosphere } from './Atmosphere'
 import { BLACK, G, LUT, WRAP_X, globals, SKY, WHITE } from './globals'
 import noiseFrag from './shaders/cloudnoise.frag.glsl?raw'
+import mapFrag from './shaders/cloudmap.frag.glsl?raw'
 import cloudFrag from './shaders/clouds.frag.glsl?raw'
+import airFrag from './shaders/airmap.frag.glsl?raw'
 import envFrag from './shaders/env.frag.glsl?raw'
 import irrFrag from './shaders/irradiance.frag.glsl?raw'
 import skyFrag from './shaders/sky.frag.glsl?raw'
@@ -35,6 +38,7 @@ import skyVert from './shaders/sky.vert.glsl?raw'
 import starVert from './shaders/stars.vert.glsl?raw'
 import starFrag from './shaders/stars.frag.glsl?raw'
 import { siderealTime } from '../geo/astronomy'
+import { starFrame } from '../geo/planets'
 
 export interface CloudState {
   cover: number
@@ -42,9 +46,16 @@ export interface CloudState {
   thickness: number
   density: number
   cirrus: number
+  /** Share of the sky with small high puffs, and their height in km. */
+  alto: number
+  altoHeight: number
   stratus: number
   scale: number
   seed: number
+  /** 0 an even layer, 1 a thunderstorm with deep cells and a torn base. */
+  turmoil: number
+  rain: number
+  snow: number
 }
 
 export interface SkyQuality {
@@ -53,6 +64,8 @@ export interface SkyQuality {
   steps: number
   tilesPerFrame: number
   noiseSize: number
+  /** Texels on a side of the map with cloud shadows. */
+  airSize: number
 }
 
 const TILE_COLS = 8
@@ -64,9 +77,11 @@ export class Sky {
   readonly mesh: Mesh
   readonly stars: Mesh
   private noise: WebGL3DRenderTarget
+  private map: WebGLRenderTarget
   private noiseReady = false
   private domes: WebGLRenderTarget[]
   private domeExposure = [1, 1, 1]
+  private domeDip = [0, 0, 0]
   private prev = 0
   private cur = 1
   private back = 2
@@ -77,14 +92,25 @@ export class Sky {
   private irr: [WebGLRenderTarget, WebGLRenderTarget]
   private irrIndex = 0
   private envPass: FullscreenPass
+  private airPass: FullscreenPass
+  private air: WebGLRenderTarget
   private irrPass: FullscreenPass
-  private cloudUniforms = { tCloudA: { value: BLACK as Texture }, tCloudB: { value: BLACK as Texture }, uCloudMix: { value: new Vector3(1, 1, 1) } }
+  private cloudUniforms = {
+    tCloudA: { value: BLACK as Texture },
+    tCloudB: { value: BLACK as Texture },
+    uCloudMix: { value: new Vector3(1, 1, 1) },
+    uCloudDip: { value: new Vector2() },
+  }
   private starMatrix = new Matrix3()
   readonly uniforms = {
     uCloud: { value: new Vector4(0.35, 1.4, 1.1, 1) },
     uCloud2: { value: new Vector4(0.4, 0.1, 7, 0) },
+    uAlto: { value: new Vector2(0, 4.4) },
     uDrift: { value: new Vector4() },
+    uTurmoil: { value: 0 },
+    uShafts: { value: 0 },
     uSteps: { value: 40 },
+    uDip: { value: 0 },
     tMoon: { value: WHITE as Texture },
     uMoonInfo: { value: new Vector4(0.0045, 1, 1, 0) },
     uMoonRight: { value: new Vector3(1, 0, 0) },
@@ -108,22 +134,33 @@ export class Sky {
       depthBuffer: false,
     })
     this.noise.texture.wrapR = RepeatWrapping
+    const m = w > 1600 ? 1024 : 512
+    this.map = new WebGLRenderTarget(m, m, {
+      type: UnsignedByteType,
+      format: RGBAFormat,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+      wrapS: RepeatWrapping,
+      wrapT: RepeatWrapping,
+      depthBuffer: false,
+    })
     this.domes = [0, 1, 2].map(() => new WebGLRenderTarget(w, h, { ...LUT, ...WRAP_X }))
     this.env = new WebGLRenderTarget(256, 128, { ...LUT, ...WRAP_X, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, wrapT: ClampToEdgeWrapping })
     this.irr = [new WebGLRenderTarget(16, 16, LUT), new WebGLRenderTarget(16, 16, LUT)]
     this.uniforms.uSteps.value = quality.steps
 
+    const { uCloud, uCloud2, uAlto, uDrift, uTurmoil } = this.uniforms
+    const shape = { tNoise: { value: this.noise.texture }, tCloudMap: { value: this.map.texture }, uCloud, uCloud2, uAlto, uDrift, uTurmoil }
     const light = globals('uSunDir', 'uMoonDir', 'uSunE', 'uMoonE', 'uAtmo')
     const trans = { tTransmittance: { value: this.atmosphere.transmittance } }
     this.cloudPass = new FullscreenPass(cloudFrag, {
-      ...globals(...SKY),
+      ...globals(...SKY, 'uWind'),
       ...light,
       ...trans,
-      tNoise: { value: this.noise.texture },
-      uCloud: this.uniforms.uCloud,
-      uCloud2: this.uniforms.uCloud2,
-      uDrift: this.uniforms.uDrift,
+      ...shape,
+      uShafts: this.uniforms.uShafts,
       uSteps: this.uniforms.uSteps,
+      uDip: this.uniforms.uDip,
     })
     this.envPass = new FullscreenPass(envFrag, {
       ...globals(...SKY, 'uKeyDir', 'uKeyColor', 'uCloudShadow'),
@@ -132,6 +169,18 @@ export class Sky {
     })
     this.irrPass = new FullscreenPass(irrFrag, { ...globals('uTime', 'uCam', 'uExposure', 'uWaterLevel'), tEnvMap: { value: this.env.texture } })
     G.tEnv.value = this.env.texture
+    this.air = new WebGLRenderTarget(quality.airSize, quality.airSize, {
+      type: UnsignedByteType,
+      format: RGBAFormat,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+      depthBuffer: false,
+    })
+    this.airPass = new FullscreenPass(airFrag, {
+      ...globals('uGlowRect', 'uKeyDir'),
+      ...shape,
+      tGlowSource: { value: BLACK },
+    })
 
     const geo = new BufferGeometry()
     geo.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3))
@@ -146,6 +195,7 @@ export class Sky {
           ...light,
           ...trans,
           ...this.cloudUniforms,
+          tNoise: shape.tNoise,
           uStarMat: { value: this.starMatrix },
           tMoon: this.uniforms.tMoon,
           uMoonInfo: this.uniforms.uMoonInfo,
@@ -195,9 +245,12 @@ export class Sky {
   setClouds(c: CloudState): void {
     this.uniforms.uCloud.value.set(c.cover, c.base, c.thickness, c.density)
     this.uniforms.uCloud2.value.set(c.cirrus, c.stratus, c.scale, c.seed)
+    this.uniforms.uAlto.value.set(c.alto, c.altoHeight)
+    this.uniforms.uTurmoil.value = c.turmoil
+    this.uniforms.uShafts.value = Math.max(c.rain, c.snow * 0.6)
   }
 
-  /** World (+X east, +Y up, -Z north) to equatorial of date. */
+  /** World (+X east, +Y up, -Z north) to equatorial, in the frame of the star catalogue. */
   updateStarMatrix(ms: number, lat: number, lon: number): void {
     const lst = ((siderealTime(ms) + lon) * Math.PI) / 180
     const phi = (lat * Math.PI) / 180
@@ -207,6 +260,8 @@ export class Sky {
     const ct = Math.cos(lst)
     // Rows: equatorial x, y, z expressed in east, up, south.
     this.starMatrix.set(-st, cl * ct, sl * ct, ct, cl * st, sl * st, 0, sl, -cl)
+    // The stars are packed for the equinox of 2026, which has moved by 1.8 degrees since 1900.
+    this.starMatrix.premultiply(new Matrix3().fromArray(starFrame(ms)).transpose())
   }
 
   private renderNoise(renderer: WebGLRenderer): void {
@@ -216,13 +271,26 @@ export class Sky {
       pass.render(renderer, this.noise as unknown as WebGLRenderTarget, i)
     }
     pass.material.dispose()
+    const map = new FullscreenPass(mapFrag, {})
+    map.render(renderer, this.map)
+    map.material.dispose()
     this.noiseReady = true
+  }
+
+  /** How far below level the clouds can be seen from here: down to the horizon, and further from above them. */
+  private dip(): number {
+    const h = Math.max(G.uCam.value.y, 0) / 1000
+    return Math.min(0.3, Math.acos(6371 / (6371 + h)) + Math.max(0, h - this.uniforms.uCloud.value.y) / 24 + 0.002)
   }
 
   private drawTiles(renderer: WebGLRenderer, count: number): void {
     const { domeWidth: w, domeHeight: h } = this.quality
     const target = this.domes[this.back]!
-    if (this.tile === 0) this.domeExposure[this.back] = G.uExposure.value
+    if (this.tile === 0) {
+      this.domeExposure[this.back] = G.uExposure.value
+      this.domeDip[this.back] = this.dip()
+    }
+    this.uniforms.uDip.value = this.domeDip[this.back]!
     const exposure = G.uExposure.value
     G.uExposure.value = this.domeExposure[this.back]!
     target.scissorTest = true
@@ -241,6 +309,7 @@ export class Sky {
     const autoClear = renderer.autoClear
     renderer.autoClear = false
     const changed = this.atmosphere.update(renderer, moonIllumination)
+    this.updateAir(renderer, urgency)
     const all = this.immediate || this.filled < 2
     const passes = all ? (this.filled < 2 ? 2 - this.filled : 1) : 1
     for (let p = 0; p < passes; p++) {
@@ -258,12 +327,25 @@ export class Sky {
     const c = this.cloudUniforms
     c.tCloudA.value = this.domes[this.prev]!.texture
     c.tCloudB.value = this.domes[this.cur]!.texture
+    c.uCloudDip.value.set(this.domeDip[this.prev]!, this.domeDip[this.cur]!)
     const e = G.uExposure.value
     c.uCloudMix.value.set(all ? 1 : this.tile / TILES, e / this.domeExposure[this.prev]!, e / this.domeExposure[this.cur]!)
 
     if (changed || all || this.tile % 4 === 0) this.refreshEnvironment(renderer)
     G.uEnvScale.value = e / this.bakedExposure
     renderer.autoClear = autoClear
+  }
+
+  private airAge = 99
+  /** Cloud shadows, folded into the city glow map so that no material needs another texture. */
+  private updateAir(renderer: WebGLRenderer, urgency: number): void {
+    const glow = G.tCityGlow.value
+    const fresh = glow !== this.air.texture
+    if (fresh) this.airPass.material.uniforms['tGlowSource']!.value = glow
+    if (!fresh && !this.immediate && urgency <= 0 && ++this.airAge < 6) return
+    this.airAge = 0
+    this.airPass.render(renderer, this.air)
+    G.tCityGlow.value = this.air.texture
   }
 
   /** Redraws the environment map and the irradiance table from the current sky. */

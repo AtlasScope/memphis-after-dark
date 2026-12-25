@@ -11,7 +11,8 @@ import duckdb
 import numpy as np
 import shapely
 
-from common import LOCAL_CRS, RAW, srgb_to_linear
+from building_notes import first_year  # noqa: F401  (used by buildings.py)
+from common import LOCAL_CRS, RAW, linear_to_srgb, srgb_to_linear
 
 # Kinds of building. The order is shared with src/workers/buildings.looks.ts.
 KINDS = """cottage shotgun bungalow foursquare tudor ranch suburb harbor trailer shed loft mainstreet office_early
@@ -19,11 +20,33 @@ office_mid office_glass parking hospital garden_flats new_flats church bigbox st
 civic tank canopy hotel tower_flats villa""".split()
 K = {k: i for i, k in enumerate(KINDS)}
 HOUSES = {K[k] for k in "cottage shotgun bungalow foursquare tudor ranch suburb harbor trailer villa".split()}
-USE = dict(house=0, office=1, retail=2, warehouse=3, civic=4, hotel=5, hospital=6, church=7, flats=8, garage=9, school=10)
+USE = dict(house=0, office=1, retail=2, warehouse=3, civic=4, hotel=5, hospital=6, church=7, flats=8, garage=9, school=10, vacant=11)
 WALL = dict(brick=0, painted=1, siding=2, stucco=3, stone=4, precast=5, tiltup=6, metal=7, glass=8, block=9, terracotta=10, panel=11, boards=12, rubble=13)
 ROOF = dict(shingle=0, membrane=1, gravel=2, seam=3, corrugated=4, tile=5, deck=6)
 
-# Sampled from sunlit photographs, sRGB.
+
+
+def surface(c):
+    """
+    The colour of a material from its colour in a sunlit photograph (sRGB). A photograph has more contrast and more colour
+    than the wall it shows, and the scene is graded like a photograph once more: without this step brick turns orange.
+    """
+    lin = srgb_to_linear(np.array(c, np.float32) / 255)
+    grey = float(lin @ np.array([0.2126, 0.7152, 0.0722], np.float32))
+    t = np.clip((grey - 0.1) / 0.4, 0, 1)
+    keep = 0.5 + 0.42 * t * t * (3 - 2 * t)
+    return tuple(int(v) for v in np.round(linear_to_srgb(np.clip(0.97 * grey + keep * (lin - grey), 0.004, 0.78)) * 255))
+
+
+def brick(c):
+    """The same for fired clay, which is never redder than this however a photograph shows it."""
+    lin = srgb_to_linear(np.array(surface(c), np.float32) / 255)
+    grey = float(lin @ np.array([0.2126, 0.7152, 0.0722], np.float32))
+    k = min(1.0, max((2.1 * grey - grey) / max(lin[0] - grey - 2.1 * (lin[1] - grey), 1e-6), 0.0)) if lin[0] > 2.1 * lin[1] else 1.0
+    return tuple(int(v) for v in np.round(linear_to_srgb(grey + k * (lin - grey)) * 255))
+
+
+# Sampled from sunlit photographs, sRGB as seen there. Everything goes through surface() once, below the lists.
 BRICK_OLD = [(145, 91, 81), (142, 92, 80), (133, 84, 72), (150, 98, 82), (118, 82, 74), (128, 86, 72), (156, 106, 88), (122, 92, 76), (138, 98, 86), (110, 78, 70)]
 BRICK_BUFF = [(192, 170, 138), (198, 180, 148), (184, 158, 130), (176, 150, 122), (204, 186, 156)]
 BRICK_MID = [(152, 104, 90), (146, 100, 86), (160, 116, 100), (136, 96, 84), (166, 122, 106), (140, 108, 94), (172, 134, 114), (128, 92, 82)]
@@ -32,7 +55,7 @@ BRICK_NEW = [(156, 116, 100), (142, 106, 92), (168, 132, 114), (130, 98, 86), (1
 PAINTED = [(222, 217, 206), (208, 203, 192), (190, 188, 180), (228, 224, 216), (200, 192, 172), (152, 158, 156), (112, 112, 110), (186, 172, 148), (206, 200, 190), (134, 146, 148)]
 SIDING = [(226, 224, 216), (214, 210, 198), (220, 212, 190), (198, 204, 200), (184, 194, 196), (208, 198, 172), (196, 186, 164), (170, 182, 172), (216, 206, 196), (156, 166, 170), (190, 178, 158), (230, 228, 222)]
 SIDING_OLD = [(222, 218, 206), (206, 200, 184), (214, 204, 176), (186, 196, 192), (196, 188, 170), (178, 188, 178), (210, 196, 180), (164, 172, 170), (226, 222, 212), (188, 172, 146), (150, 140, 124)]
-HARBOR = [(230, 226, 214), (224, 214, 186), (206, 216, 214), (190, 204, 208), (214, 200, 168), (200, 208, 188), (226, 206, 190), (178, 190, 180), (236, 232, 222), (166, 184, 194), (208, 178, 156), (186, 176, 158)]
+HARBOR = [(236, 233, 224), (228, 224, 214), (232, 228, 220), (224, 214, 186), (206, 216, 214), (190, 204, 208), (230, 226, 214), (214, 200, 168), (200, 208, 188), (226, 206, 190), (236, 232, 222), (166, 184, 194), (208, 178, 156), (234, 230, 222)]
 STUCCO = [(214, 204, 184), (204, 194, 174), (222, 214, 200), (194, 182, 160), (208, 190, 166), (186, 178, 164), (226, 220, 208), (176, 160, 138)]
 STONE = [(202, 198, 186), (194, 190, 178), (212, 206, 192), (184, 178, 164), (206, 200, 184)]
 TERRACOTTA = [(224, 217, 200), (216, 206, 184), (230, 225, 212), (206, 196, 172), (212, 200, 176)]
@@ -43,8 +66,22 @@ BLOCK = [(196, 190, 178), (206, 202, 192), (180, 174, 162), (190, 180, 160), (21
 PANEL = [(206, 200, 188), (150, 152, 150), (112, 114, 116), (178, 160, 136), (196, 186, 168), (92, 96, 100), (158, 128, 104), (216, 212, 204), (138, 150, 154)]
 TRIM_LIGHT = [(230, 227, 218), (222, 217, 204), (236, 233, 226), (212, 206, 192)]
 TRIM_STONE = [(206, 200, 184), (196, 188, 170), (214, 207, 190), (186, 178, 162)]
+TRIM_OLD = [(172, 156, 136), (156, 138, 122), (184, 170, 150), (146, 116, 102), (196, 186, 168)]
 DOORS = [(48, 34, 28), (92, 36, 32), (34, 48, 44), (32, 40, 58), (28, 28, 30), (110, 84, 58), (70, 24, 26), (52, 66, 74), (138, 118, 90)]
 AWNING = [(30, 32, 34), (38, 58, 48), (96, 34, 34), (34, 44, 66), (150, 140, 122), (58, 56, 54), (120, 92, 60)]
+HALF_TIMBER = [(72, 54, 42), (222, 214, 196), (92, 72, 56), (206, 196, 176)]
+EARTH_TRIM = [(120, 104, 88), (84, 76, 70), (176, 164, 146)]
+TRAILER = [(214, 210, 200), (196, 190, 176), (180, 188, 190), (206, 198, 178)]
+TANK = [(222, 222, 216), (206, 206, 200), (194, 198, 198), (212, 206, 190)]
+GLASS = [(96, 122, 140), (74, 92, 106), (112, 104, 88), (84, 104, 104), (120, 136, 146)]
+CHURCH_DOORS = [(120, 34, 30), (74, 46, 32), (232, 228, 218), (40, 34, 30)]
+STORE_SIGNS = [(170, 38, 34), (30, 70, 130), (40, 92, 62), (196, 120, 34), (60, 62, 64), (110, 40, 44)]
+SHOP_SIGNS = [(126, 40, 38), (38, 66, 108), (44, 84, 62), (178, 108, 40), (62, 62, 62), (92, 74, 56)]
+DOCK_DOORS = [(46, 74, 112), (120, 44, 40), (70, 92, 84), (92, 94, 96), (52, 84, 120), (150, 112, 60)]
+SHED_DOORS = [(62, 78, 94), (112, 52, 44), (76, 88, 80), (120, 116, 106)]
+for _v in list(globals().values()):
+    if isinstance(_v, list) and _v and isinstance(_v[0], tuple) and len(_v[0]) == 3:
+        _v[:] = [surface(c) for c in _v]
 
 # Years in which most of a district was built, from its nomination (what is quoted when nothing better is known).
 PERIOD = {
@@ -150,43 +187,8 @@ def period_of(name):
     return best[1] if best else None
 
 
-def research():
-    """Single buildings studied from photographs: [(e, n, note)]."""
-    out = []
-    base = RAW.parent / "research"
-    for f in ("arch_north.json", "arch_south.json"):
-        p = base / f
-        if not p.exists():
-            p = RAW / "research" / f
-        if not p.exists():
-            continue
-        d = json.loads(p.read_text())
-        for b in d["buildings"] if isinstance(d, dict) else d:
-            e, n = b.get("local_E"), b.get("local_N")
-            if e is None or n is None or not isinstance(e, (int, float)) or not isinstance(n, (int, float)):
-                continue
-            out.append((e, n, b))
-    return out
-
-
-def first_year(text):
-    """The first year named in a note such as 'about 1883' or '1910, enlarged 1914'."""
-    m = re.search(r"\b(1[789]\d\d|20[0-3]\d)\b", str(text or ""))
-    if m:
-        return int(m[1])
-    m = re.search(r"\b(1[789]\d0|20[0-3]0)s\b", str(text or ""))
-    return int(m[1]) + 5 if m else None
-
-
 def pick(options, h):
     return options[int(h * 0.99999 * len(options))]
-
-
-def jitter(c, r, amount=0.045):
-    """A little lighter or darker and warmer or cooler than the palette."""
-    k = 1 + (r[0] - 0.5) * 2 * amount
-    t = (r[1] - 0.5) * 2 * amount * 0.4
-    return tuple(int(np.clip(round(v * k * (1 + t * s)), 6, 250)) for v, s in zip(c, (1, 0, -1)))
 
 
 def lum(c):
@@ -204,7 +206,7 @@ def classify(rec, tags, f, area, h, year, e, n, old_town, width):
     width the length of its street front. Returns (kind, use).
     """
     cls, sub, occ = rec["class"] or "", rec["subtype"] or "", rec["nsi_occ"] or ""
-    b = tags.get("building", "")
+    b = tags.get("building", "").split(";")[0]
     am = tags.get("amenity", "")
     level = f["path"] == "parts" and all(abs(p["b"]) + abs(p["c"]) < 0.05 for p in f["parts"])
     if f["path"] == "tank":
@@ -215,11 +217,14 @@ def classify(rec, tags, f, area, h, year, e, n, old_town, width):
         return "shed", "garage"
     if cls in ("parking",) or b == "parking" or am == "parking" or occ == "COM10" and area > 900:
         return "parking", "garage"
-    if cls in ("church", "chapel", "cathedral") or sub == "religious" or occ == "REL1" or am == "place_of_worship" or tags.get("religion"):
+    if cls in ("church", "chapel", "cathedral") or sub == "religious" or am == "place_of_worship" or tags.get("religion"):
+        return "church", "church"
+    # The occupancy records also give this use to the houses, offices and halls that belong to a congregation.
+    if occ == "REL1" and area > 220 and not f["home"] and not is_shop(tags) and not (tags.get("name") or rec["name"]) and not (level and h > 8.5):
         return "church", "church"
     if cls in ("school", "kindergarten") or occ == "EDU1" and area > 700 or am == "school":
         return "school", "school"
-    if cls in ("university", "college") or sub == "education" or am in ("university", "college"):
+    if cls in ("university", "college") or b in ("university", "college") or sub == "education" or am in ("university", "college"):
         return ("school" if h < 16 else "office_mid"), "school"
     if cls == "hospital" or sub == "medical" or occ == "COM6" and area > 900 or am in ("hospital", "clinic") and area > 700:
         return "hospital", "hospital"
@@ -274,6 +279,8 @@ def classify(rec, tags, f, area, h, year, e, n, old_town, width):
         return "bigbox" if h < 14 else "office_mid", "retail" if h < 14 else "office"
     if not level and area > 400:
         return "metalshed", "warehouse"
+    if h > 8.5:
+        return ("factory", "warehouse") if year < 1950 else ("office_mid", "office")
     return "strip", "office" if office else "retail"
 
 
@@ -339,25 +346,25 @@ def dress(kind, use, rec, year, h, area, e, n, r, taste, roof, old_town, width):
             wall, wm = pick(HARBOR if kind == "harbor" else SIDING_OLD if year < 1956 else SIDING, r[1]), "siding"
         d.update(wall=wall, wallmat=wm)
         if kind == "tudor":
-            d["trim"] = pick([(72, 54, 42), (222, 214, 196), (92, 72, 56), (206, 196, 176)], r[3])
+            d["trim"] = pick(HALF_TIMBER, r[3])
         if kind in ("ranch", "suburb") and r[6] < 0.35:
-            d["trim"] = pick([(120, 104, 88), (84, 76, 70), (176, 164, 146)], r[3])
+            d["trim"] = pick(EARTH_TRIM, r[3])
         d["floor"] = 2.75 if year > 1945 else 3.05
         if kind in ("harbor", "villa", "foursquare"):
             d["floor"] = 3.1
         return d
     if kind == "trailer":
-        d.update(wall=pick([(214, 210, 200), (196, 190, 176), (180, 188, 190), (206, 198, 178)], r[1]), wallmat="metal", floor=2.5)
+        d.update(wall=pick(TRAILER, r[1]), wallmat="metal", floor=2.5)
     elif kind == "shed":
         d.update(wall=pick(SIDING_OLD, 0.4 * taste[1] + 0.6 * r[1]), wallmat="siding" if r[2] < 0.7 else "metal", floor=2.6)
     elif kind == "canopy":
         d.update(wall=(206, 204, 198), wallmat="metal", floor=4.0)
     elif kind == "tank":
-        d.update(wall=pick([(222, 222, 216), (206, 206, 200), (194, 198, 198), (212, 206, 190)], r[1]), wallmat="metal", floor=30.0)
+        d.update(wall=pick(TANK, r[1]), wallmat="metal", floor=30.0)
     elif kind in ("loft", "factory"):
         x = r[0]
         wall, wm = (pickn(BRICK_OLD, 1, 0.3), "brick") if x < 0.76 else (pick(BRICK_BUFF, r[1]), "brick") if x < 0.84 else (pick(PAINTED, r[1]), "painted")
-        d.update(wall=wall, wallmat=wm, floor=4.0, ground=4.6 if old_town else 0.0, trim=pick(TRIM_STONE, r[3]), accent=pick(DOORS, r[4]))
+        d.update(wall=wall, wallmat=wm, floor=4.0, ground=4.6 if old_town else 0.0, trim=pick(TRIM_OLD, r[3]), accent=pick(DOORS, r[4]))
     elif kind == "mainstreet":
         x = r[0]
         if x < 0.56:
@@ -372,7 +379,7 @@ def dress(kind, use, rec, year, h, area, e, n, r, taste, roof, old_town, width):
             wall, wm = pick(STUCCO, r[1]), "stucco"
         else:
             wall, wm = pick(STONE, r[1]), "stone"
-        d.update(wall=wall, wallmat=wm, floor=3.8, ground=4.3, trim=pick(TRIM_STONE if r[6] < 0.6 else TRIM_LIGHT, r[3]), accent=pick(AWNING, r[4]))
+        d.update(wall=wall, wallmat=wm, floor=3.8, ground=4.3, trim=pick(TRIM_OLD if r[6] < 0.45 else TRIM_STONE if r[6] < 0.8 else TRIM_LIGHT, r[3]), accent=pick(AWNING, r[4]))
     elif kind == "office_early":
         x = r[0]
         wall, wm = (pick(BRICK_BUFF, r[1]), "brick") if x < 0.4 else (pick(BRICK_OLD, r[1]), "brick") if x < 0.72 else (pick(TERRACOTTA, r[1]), "terracotta") if x < 0.88 else (pick(STONE, r[1]), "stone")
@@ -389,7 +396,7 @@ def dress(kind, use, rec, year, h, area, e, n, r, taste, roof, old_town, width):
             wall, wm = pick(PRECAST, r[1]), "precast"
         d.update(wall=wall, wallmat=wm, floor=dict(office_mid=3.8, hospital=4.3, civic=4.2, tower_flats=2.85, hotel=3.0)[kind], ground=4.6 if h > 9 else 0.0, trim=pick(TRIM_LIGHT, r[3]))
     elif kind == "office_glass":
-        wall = pick([(96, 122, 140), (74, 92, 106), (112, 104, 88), (84, 104, 104), (120, 136, 146)], r[1])
+        wall = pick(GLASS, r[1])
         d.update(wall=wall, wallmat="glass", floor=3.9, ground=4.8 if h > 9 else 0.0, trim=(150, 152, 150))
     elif kind == "parking":
         d.update(wall=pick(PRECAST, r[1]), wallmat="precast", floor=3.1, ground=0.0)
@@ -404,21 +411,21 @@ def dress(kind, use, rec, year, h, area, e, n, r, taste, roof, old_town, width):
     elif kind == "church":
         x = r[0]
         wall, wm = (pick(BRICK_OLD if year < 1950 else BRICK_MID, r[1]), "brick") if x < 0.74 else (pick(STONE, r[1]), "rubble") if x < 0.82 else (pick(SIDING, r[1]), "siding") if x < 0.92 else (pick(STUCCO, r[1]), "stucco")
-        d.update(wall=wall, wallmat=wm, floor=max(4.4, min(h, 7.5)), trim=pick(TRIM_LIGHT, r[3]), accent=pick([(120, 34, 30), (74, 46, 32), (232, 228, 218), (40, 34, 30)], r[4]))
+        d.update(wall=wall, wallmat=wm, floor=max(4.4, min(h, 7.5)), trim=pick(TRIM_LIGHT, r[3]), accent=pick(CHURCH_DOORS, r[4]))
         if area < 1300 and rm != "membrane" and lr < 0.4:
             d["roofmat"] = "shingle"
     elif kind == "bigbox":
         x = r[0]
         wall, wm = (pick(STUCCO, r[1]), "stucco") if x < 0.4 else (pick(BLOCK, r[1]), "block") if x < 0.62 else (pick(BRICK_NEW, r[1]), "brick") if x < 0.8 else (pick(TILTUP, r[1]), "tiltup")
-        d.update(wall=wall, wallmat=wm, floor=max(5.5, min(h, 9)), ground=max(4.0, min(h * 0.8, 5.2)), accent=pick([(170, 38, 34), (30, 70, 130), (40, 92, 62), (196, 120, 34), (60, 62, 64), (110, 40, 44)], r[4]))
+        d.update(wall=wall, wallmat=wm, floor=max(5.5, min(h, 9)), ground=max(4.0, min(h * 0.8, 5.2)), accent=pick(STORE_SIGNS, r[4]))
     elif kind == "strip":
         x = r[0]
         wall, wm = (pick(BRICK_MID if year < 1975 else BRICK_NEW, r[1]), "brick") if x < 0.42 else (pick(BLOCK, r[1]), "block") if x < 0.66 else (pick(STUCCO, r[1]), "stucco") if x < 0.86 else (pick(PAINTED, r[1]), "painted")
-        d.update(wall=wall, wallmat=wm, floor=3.6, ground=max(2.7, min(h * 0.86, 3.6)), accent=pick([(126, 40, 38), (38, 66, 108), (44, 84, 62), (178, 108, 40), (62, 62, 62), (92, 74, 56)], r[4]))
+        d.update(wall=wall, wallmat=wm, floor=3.6, ground=max(2.7, min(h * 0.86, 3.6)), accent=pick(SHOP_SIGNS, r[4]))
     elif kind == "tiltup":
-        d.update(wall=pickn(TILTUP, 1, 0.4), wallmat="tiltup", floor=max(6.0, min(h, 14.0)), accent=pick([(46, 74, 112), (120, 44, 40), (70, 92, 84), (92, 94, 96), (52, 84, 120), (150, 112, 60)], r[4]))
+        d.update(wall=pickn(TILTUP, 1, 0.4), wallmat="tiltup", floor=max(6.0, min(h, 14.0)), accent=pick(DOCK_DOORS, r[4]))
     elif kind == "metalshed":
-        d.update(wall=pickn(METAL, 1, 0.3), wallmat="metal", floor=max(4.0, min(h, 9.0)), accent=pick([(62, 78, 94), (112, 52, 44), (76, 88, 80), (120, 116, 106)], r[4]))
+        d.update(wall=pickn(METAL, 1, 0.3), wallmat="metal", floor=max(4.0, min(h, 9.0)), accent=pick(SHED_DOORS, r[4]))
     elif kind == "school":
         d.update(wall=pick(BRICK_MID if year > 1940 else BRICK_OLD, r[1]), wallmat="brick", floor=3.9, trim=pick(TRIM_LIGHT, r[3]))
     if "wall" not in d:

@@ -2,23 +2,45 @@
  * Everything that makes up the city, in the order it is added to the world. A new system is one more line here.
  * Provided order matters only for what reads another system through `world.get`.
  */
+import { Air } from '../world/Air'
+import { Bridges } from '../world/Bridges'
 import { Buildings } from '../world/Buildings'
+import { Colossus } from '../world/Colossus'
+import { Grid } from '../world/Grid'
 import { Ground } from '../world/ground'
+import { Heavens } from '../world/Heavens'
 import { Landmarks } from '../world/Landmarks'
+import { Neon } from '../world/Neon'
+import { Plumes } from '../world/Plumes'
 import { River } from '../world/River'
+import { Riverside } from '../world/Riverside'
 import { Roads } from '../world/Roads'
 import { StreetLights } from '../world/StreetLights'
+import { Trees } from '../world/Trees'
+import { Vessels } from '../world/Vessels'
 import { Weather } from '../world/Weather'
 import type { System } from '../world/World'
 
 export const SYSTEMS: readonly (() => System)[] = [
   () => new Ground(),
   () => new River(),
+  () => new Vessels(),
   () => new Roads(),
   () => new Buildings(),
+  () => new Bridges(),
   () => new Landmarks(),
+  () => new Neon(),
+  () => new Riverside(),
+  () => new Colossus(),
   () => new StreetLights(),
+  () => new Trees(),
+  () => new Grid(),
   () => new Weather(),
+  // After the weather, whose wind carries the steam.
+  () => new Plumes(),
+  // Before the aircraft: the list of what can be followed is short, and theirs is long.
+  () => new Heavens(),
+  () => new Air(),
 ]
 
 /** Builds the systems, all of them or only those named (as `?only=river,ground` asks for while working on one). */

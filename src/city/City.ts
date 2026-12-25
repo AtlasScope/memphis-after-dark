@@ -11,6 +11,8 @@ export class City {
   readonly muted = new Set<ChannelId>()
   /** Fader positions, 0..1.5, for sound and emphasis. */
   readonly faders: Record<ChannelId, number> = { river: 1, rail: 1, road: 1, runway: 1, power: 1, rhythm: 1 }
+  /** Where happenings come from that belong to no single channel, such as those in the sky. */
+  readonly others: ((from: number, to: number) => Happening[])[] = []
   /** Goes up whenever a lever, fader, solo or mute changes. */
   version = 0
   private listeners: (() => void)[] = []
@@ -60,6 +62,7 @@ export class City {
   happenings(from: number, to: number): Happening[] {
     const out: Happening[] = []
     for (const c of this.channels.values()) out.push(...(c.happenings?.(from, to) ?? []))
+    for (const f of this.others) out.push(...f(from, to))
     return out.sort((a, b) => a.ms - b.ms)
   }
 

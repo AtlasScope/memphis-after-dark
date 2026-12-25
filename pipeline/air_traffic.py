@@ -138,6 +138,9 @@ def cleaned(f, field, ground):
             out.update(stop_t=float(t[i]), stop_along=float(along[i]), stop_across=float(across[i]), stop_speed=float(np.clip((along[i] - along[i - 1]) / max(dt, 0.5), 6, 40)))
         else:
             out["roll_along"] = float(along[0])
+            # Now and then the start of the run was not heard.
+            if out["roll"] is None:
+                out["roll"] = float(max(t[0], ev - 38))
         out["along"] = along
     else:
         p[:, 3] -= lift
@@ -167,7 +170,11 @@ def hermite(p, t):
 
 
 def thinned(p, flat, high, fixed=()):
-    """Drops knots the curve does not need, keeping the error under `flat` metres sideways and `high` metres in height."""
+    """Drops knots the curve does not need, keeping the error under `flat` metres sideways and `high` metres in height.
+
+    Those limits hold near downtown and the airport and widen with distance, where nobody can tell.
+    """
+    ease = 1 + np.minimum(np.hypot(p[:, 1], p[:, 2]), np.hypot(p[:, 1] - 7400, p[:, 2] + 11500)) / 14000
     keep = list(range(len(p)))
     if len(p) < 4:
         return p
@@ -184,7 +191,8 @@ def thinned(p, flat, high, fixed=()):
             t = np.linspace(t0, t1, 25)
             trial = keep[a:k] + keep[k + 1: b + 1]
             e = hermite(p[trial], t) - hermite(p, t)
-            if np.hypot(e[:, 0], e[:, 1]).max() < flat and np.abs(e[:, 2]).max() < high:
+            k_ = ease[keep[k]]
+            if np.hypot(e[:, 0], e[:, 1]).max() < flat * k_ and np.abs(e[:, 2]).max() < high * k_:
                 keep.pop(k)
                 go = True
                 k += 1
@@ -256,7 +264,7 @@ def pack_night(date, flights, meta):
     return packed(head, c)
 
 
-def pack_ground(date, flights, placed, movers, spots, sizes):
+def pack_ground(date, flights, placed, movers, spots, sizes, slack=1.0):
     """Stands, then for every visit its two legs: path of the main gear with headings, and progress over time."""
     names = list(spots)
     head = dict(date=date, basis="simulated", stands=[[n, round(spots[n][0][0], 1), round(spots[n][0][1], 1), round(spots[n][1], 4), sizes.get(n, "")] for n in names])
@@ -282,21 +290,22 @@ def pack_ground(date, flights, placed, movers, spots, sizes):
     paths, runs = [], []
     for m, f in legs:
         for part, log in zip(m.parts, m.log):
-            n = int(round(part.end / air_ground.STEP)) + 1
-            xy, hd = part.xy[:n], np.degrees(np.unwrap(part.heading[:n]))
-            s = np.arange(len(xy)) * air_ground.STEP
-            k = air_ground.simplified(s, xy[:, 0], xy[:, 1], hd, tol=(0.22, 0.22, 0.8))
-            paths.append(np.c_[np.round(s[k] * 2), np.round(xy[k] * 10), np.round(hd[k] * 4)].astype(int))
+            n = max(2, int(round(part.end / air_ground.STEP)) + 1)
+            paths.append(air_ground.way_knots(part.xy[:n], part.heading[:n], part.backwards, 0.3 * slack, 0.03 * slack))
             a = np.array(log, float)
             a = a[np.r_[True, np.diff(a[:, 0]) > 0]]
-            a = a[np.r_[0, 1 + np.nonzero((np.diff(a[1:, 1], append=np.nan) != 0) | (np.diff(a[:-1, 1], append=np.nan) != 0))[0]]] if len(a) > 3 else a
-            j = air_ground.simplified(a[:, 0], a[:, 1], tol=(1.3,))
+            a = a if len(a) > 1 else np.r_[a, a + [[1, 0]]]
+            j = air_ground.progress_knots(a[:, 0], a[:, 1], 1.6 * slack)
             runs.append(np.c_[np.round(a[j, 0]), np.round(a[j, 1] * 2)].astype(int))
     c.add(1 if part.backwards else 0 for m, _ in legs for part in m.parts)
     c.add(len(p) for p in paths)
-    for i in range(4):
+    # The main gear cannot slip sideways, so its way also gives the heading.
+    for i in (0, 3):
         for p in paths:
             c.add(np.diff(p[:, i], prepend=0))
+    for i in (0, 1):
+        for p in paths:
+            c.add([p[0, 1 + i], *air_ground.residuals(p)[:, i]])
     c.add(len(r) for r in runs)
     for i in range(2):
         for r in runs:
@@ -377,6 +386,10 @@ def ground_heights():
     return at
 
 
+# Bytes for one night, flights and ground together.
+NIGHT_ROOM = 348000
+
+
 def main():
     only = sys.argv[1:]
     DST.mkdir(parents=True, exist_ok=True)
@@ -399,20 +412,28 @@ def main():
             for f in flights:
                 if f["kind"] == "D":
                     fit_take_off(f, field)
-            full = pack_night(date, flights, j["meta"])
+            fixed = [{i for i, t in enumerate(f["p"][:, 0]) if f["ev"] and abs(t - f["ev"]) < 40} for f in flights]
+
+            def fitted(rows, room, steps):
+                """The most exact version of the night that keeps within its share of the budget."""
+                for flat in steps:
+                    data = pack_night(date, [dict(flights[i], p=thinned(flights[i]["p"], flat, flat * 0.25, fixed[i])) for i in rows], j["meta"])
+                    if len(data) <= room:
+                        break
+                return data, flat
+
+            full, exact = fitted(range(len(flights)), 190000, (8, 14, 20, 28, 38, 50, 65))
             (DST / f"{date}.bin").write_bytes(full)
-            small = []
-            for f in flights:
-                far = np.hypot(f["p"][:, 1], f["p"][:, 2]).min() > 32000 and np.hypot(f["p"][:, 1] - 7400, f["p"][:, 2] + 11500).min() > 32000
-                if f["cls"] in ("ga", "bizjet") and f["kind"] not in "AD" and far:
-                    continue
-                fixed = {i for i, t in enumerate(f["p"][:, 0]) if f["ev"] and abs(t - f["ev"]) < 40}
-                small.append(dict(f, p=thinned(f["p"], 55, 14, fixed)))
-            thin = pack_night(date, small, j["meta"])
+            far = lambda f: np.hypot(f["p"][:, 1], f["p"][:, 2]).min() > 32000 and np.hypot(f["p"][:, 1] - 7400, f["p"][:, 2] + 11500).min() > 32000
+            few = [i for i, f in enumerate(flights) if not (f["cls"] in ("ga", "bizjet") and f["kind"] not in "AD" and far(f))]
+            thin, rough = fitted(few, 138000, (40, 55, 75, 100, 135, 180))
             (DST / f"{date}-s.bin").write_bytes(thin)
-            low = pack_ground(date, flights, placed, movers, spots, sizes)
+            for slack in (1.0, 1.4, 1.9, 2.5):
+                low = pack_ground(date, flights, placed, movers, spots, sizes, slack)
+                if len(full) + len(low) <= NIGHT_ROOM:
+                    break
             (DST / f"{date}-ground.bin").write_bytes(low)
-            print(f"  {date}: full {len(full) / 1024:.0f} KB, phone {len(thin) / 1024:.0f} KB ({len(small)} flights), ground {len(low) / 1024:.0f} KB")
+            print(f"  {date}: full {len(full)} bytes to {exact} m, phone {len(thin)} to {rough} m ({len(few)} flights), ground {len(low)} (slack {slack})")
         entry["arr"], entry["dep"], entry["aloft"] = counts(flights)
         entry.update(in_use(flights))
         index.append(entry)

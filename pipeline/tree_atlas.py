@@ -1,13 +1,14 @@
 """Pictures of the trees for the distance, the twig sprays for close by, and the skeletons, from tree_forms.py.
 
-    MAD_RAW=... python pipeline/tree_atlas.py paint [form ...]   draws everything into work files (about 20 minutes)
+    MAD_RAW=... python pipeline/tree_atlas.py paint [form ...]   draws the trees into work files (about 20 minutes)
+    MAD_RAW=... python pipeline/tree_atlas.py sprays             the same for twigs, mistletoe and grasses
     MAD_RAW=... python pipeline/tree_atlas.py pack               lays it out in public/data/trees/
 
 far.webp      two planes one above the other: coverage of the bare tree (as its square root), coverage of the leaves
 far_aux.webp  planes of half that size: on the left bare normal x, y, twig share, mistletoe; on the right leaf
               normal x, y, open sky, variation
 spray.webp    twigs and leaves for close views: square root of twig coverage, leaf coverage, then at half size leaf
-              normal x and y, shade
+              normal x and y, shade, and the order in which the leaves of a spray fall
 *_small.webp  the same at half the resolution for phones
 forms.bin     skeletons of the models; forms.json says where everything is
 Every picture is grey and holds several planes, because lossy WebP keeps only brightness at full resolution.
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,9 +36,15 @@ OVER = 4
 CELLS = {
     'oak': (256, 256), 'vase': (256, 256), 'upright': (128, 256), 'bottom': (128, 256), 'willow': (128, 128), 'cypress': (128, 256), 'pine': (128, 256),
     'magnolia': (256, 256), 'small': (128, 128), 'pear': (128, 128), 'cedar': (128, 128), 'young': (64, 128), 'shrub': (128, 128),
-    'grove': (256, 256), 'wood': (256, 128), 'pines': (256, 256),
+    'grove': (128, 128), 'wood': (256, 128), 'pines': (128, 128),
 }
 WIDE = 4096
+# Closed forest: the trees it is made of, how many, metres across, seed, share of the leaves kept, range of sizes.
+STANDS = [
+    ('grove', (('bottom', 0), ('upright', 0), ('oak', 1), ('bottom', 1)), 9, 30, 5, 0.5, (0.72, 1.0)),
+    ('wood', (('bottom', 0), ('bottom', 1), ('upright', 0)), 46, 84, 6, 0.12, (0.7, 1.0)),
+    ('pines', (('pine', 0), ('pine', 0), ('pine', 0), ('upright', 0)), 10, 27, 7, 0.6, (0.7, 1.0)),
+]
 
 
 @dataclass
@@ -142,15 +150,16 @@ def stand(name, scenes, count, width, seed, thin=1.0, spread=(0.8, 1.15)):
         if rng.random() < 0.35:
             mist.append(move(s.mist, (3, 6)))
         top = max(top, s.height * k)
-    return Scene(name, np.vstack(wood), np.vstack(twig), np.vstack(leaf), np.concatenate(hue), np.vstack(mist) if mist else np.zeros((0, 9)), top, width / 2)
+    return Scene(name, *(np.vstack(a).astype(np.float32) for a in (wood, twig, leaf)), np.concatenate(hue), np.vstack(mist) if mist else np.zeros((0, 9)), top, width / 2)
 
 
 # ---------------------------------------------------------------------------------------------------------------
 
 
 @njit(cache=True)
-def draw_leaves(z, img, leaf, val, w, h):
-    """Nearest leaf at every sample. leaf: x, y, depth and the two half axes (ux, uy, uz, vx, vy, vz) in pixels."""
+def draw_leaves(z, img, leaf, val, w, h, outline=0):
+    """Nearest leaf at every sample. leaf: x, y, depth and the two half axes (ux, uy, uz, vx, vy, vz) in pixels.
+    outline: 0 oval, enough from afar; 1 pointed; 2 five lobes, as on maple, sycamore and sweetgum."""
     for i in range(len(leaf)):
         cx, cy, cz, ux, uy, uz, vx, vy, vz = leaf[i]
         det = ux * vy - uy * vx
@@ -176,6 +185,12 @@ def draw_leaves(z, img, leaf, val, w, h):
                 b = (ux * dy - uy * dx) / det
                 if a * a + b * b > 1.0:
                     continue
+                if outline == 1 and b * b > (1 - a * a) ** 1.8:
+                    continue
+                if outline == 2:  # points at the lobes, shallow bays between them
+                    f = math.atan2(b, a) / (0.4 * math.pi) + 0.5
+                    if (a * a + b * b) ** 0.5 > 0.52 + 0.48 * (1 - 2 * abs(f - math.floor(f) - 0.5)) ** 1.25:
+                        continue
                 d = cz + a * uz + b * vz
                 if d > z[y, x]:
                     z[y, x] = d
@@ -320,18 +335,13 @@ def scenes(names=None):
             sc, tree = one(f, seed)
             singles[(f.name, v)] = sc
             out.append((sc, tree))
-    if not names or 'grove' in names or 'wood' in names or 'pines' in names:
-        need = [('bottom', 0), ('bottom', 1), ('upright', 0), ('oak', 1), ('pine', 0)]
-        for n, v in need:
+    for name, members, count, wide, seed, thin, spread in STANDS:
+        if names and name not in names:
+            continue
+        for n, v in set(members):
             if (n, v) not in singles:
                 singles[(n, v)] = one(tf.BY_NAME[n], tf.BY_NAME[n].seeds[v])[0]
-        g = lambda *k: [singles[a] for a in k]
-        if not names or 'grove' in names:
-            out.append((stand('grove', g(('bottom', 0), ('upright', 0), ('oak', 1), ('bottom', 1)), 9, 30, 5, thin=0.5, spread=(0.72, 1.0)), None))
-        if not names or 'wood' in names:
-            out.append((stand('wood', g(('bottom', 0), ('bottom', 1), ('upright', 0)), 46, 84, 6, thin=0.12, spread=(0.7, 1.0)), None))
-        if not names or 'pines' in names:
-            out.append((stand('pines', g(('pine', 0), ('pine', 0), ('pine', 0), ('upright', 0)), 10, 27, 7, thin=0.6, spread=(0.7, 1.0)), None))
+        out.append((stand(name, [singles[a] for a in members], count, wide, seed, thin=thin, spread=spread), None))
     return out
 
 
@@ -437,15 +447,30 @@ def skeleton(t: tf.Tree, field):
 
 
 def ball():
-    """A ball of mistletoe, one unit across."""
+    """A clump of mistletoe, one unit across: stems that fork from one point, thick leaves in pairs on the outer ones."""
     rng = np.random.default_rng(77)
-    v = rng.normal(size=(1500, 3))
-    v /= np.linalg.norm(v, axis=1, keepdims=True)
-    p = v * 0.47 * rng.uniform(0.25, 1, (len(v), 1)) ** 0.5 + [0, 0.5, 0]
-    a = np.cross(v, rng.normal(size=v.shape))
-    a /= np.linalg.norm(a, axis=1, keepdims=True)
-    stems = np.column_stack([np.tile([0, 0.5, 0, 0.006], (160, 1)), p[:160], np.full(160, 0.003)])
-    return tf.Spray(stems, np.hstack([p, a * 0.055, np.cross(v, a) * 0.026]))
+    unit = lambda v: v / np.linalg.norm(v)
+    lumps = [(unit(rng.normal(size=3)), rng.uniform(-0.3, 0.16)) for _ in range(7)]
+    stems, leaves = [], []
+
+    def grow(p, d, long, r, level):
+        q = p + d * long
+        stems.append([*p, r, *q, r * 0.75])
+        if level > 0:
+            for t in (0.45, 1.0):
+                w = unit(np.cross(d, rng.normal(size=3)))
+                for s in (-1, 1):
+                    a = unit(w * s + d * rng.uniform(0.3, 1.0)) * rng.uniform(0.026, 0.040)
+                    leaves.append([*(p + d * long * t + a), *a, *(unit(np.cross(a, rng.normal(size=3))) * 0.0145)])
+        if level < 3:
+            w = unit(np.cross(d, rng.normal(size=3)))
+            for s in (-1, 1):
+                grow(q, unit(d + w * s * rng.uniform(0.35, 0.8) + rng.normal(0, 0.12, 3)), long * rng.uniform(0.68, 0.86), r * 0.7, level + 1)
+
+    for _ in range(34):
+        d = unit(rng.normal(size=3))
+        grow(np.array([0, 0.5, 0]), d, 0.17 * (1 + sum(k * max(0.0, float(d @ v)) ** 3 for v, k in lumps)) * rng.uniform(0.75, 1.08), 0.007, 0)
+    return tf.Spray(np.array(stems), np.array(leaves))
 
 
 def blades(rng, count, width, tall, thick, bend, spread=0.5):
@@ -512,9 +537,10 @@ GROUND = {'mistletoe': ball, 'lawn': lawn, 'meadow': meadow, 'weeds': weeds}
 
 
 def spray_cards(size=256):
-    """Twigs and leaves of each spray template, then mistletoe and grasses, seen flat: planes twig, leaf, normal x, y, shade."""
+    """Twigs and leaves of each spray template, then mistletoe and grasses, seen flat: planes twig, leaf, normal x, y, shade, order of falling."""
     cards = [tf.spray(kind, k) for kind in tf.SPRAYS for k in range(tf.TEMPLATES)] + [f() for f in GROUND.values()]
-    out = np.zeros((5, len(cards), size, size), np.float32)
+    names = [kind for kind in tf.SPRAYS for _ in range(tf.TEMPLATES)] + list(GROUND)
+    out = np.zeros((6, len(cards), size, size), np.float32)
     for j, s in enumerate(cards):
         over = 6
         W = size * over
@@ -532,12 +558,14 @@ def spray_cards(size=256):
         n = np.cross(L[:, 3:6], L[:, 6:9])
         n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
         n *= np.sign(n[:, 2:3] + 1e-9)
+        if names[j] == 'mistletoe':  # leaves lie every way, but the clump as a whole is round
+            n = n * 0.45 + (L[:, 0:3] - [0, 0.5, 0]) / 0.5
         rng = np.random.default_rng(j)
         d = (L[:, 2] - L[:, 2].min()) / (np.ptp(L[:, 2]) + 1e-6)
-        val = np.column_stack([n[:, 0], n[:, 1], 0.25 + 0.45 * d + 0.3 * rng.random(len(L))]).astype(np.float32)
+        val = np.column_stack([n[:, 0], n[:, 1], 0.25 + 0.45 * d + 0.3 * rng.random(len(L)), rng.random(len(L))]).astype(np.float32)
         z = np.full((W, W), -1e9, np.float32)
-        img = np.zeros((W, W, 3), np.float32)
-        draw_leaves(z, img, leaf.astype(np.float64), val, W, W)
+        img = np.zeros((W, W, 4), np.float32)
+        draw_leaves(z, img, leaf.astype(np.float64), val, W, W, {'broad': 2, 'mistletoe': 0}.get(names[j], 1))
         hit = (z > -1e8).astype(np.float32)
         box = lambda a: a.reshape(size, over, size, over, *a.shape[2:]).mean((1, 3))
         cv = box(hit)
@@ -545,6 +573,33 @@ def spray_cards(size=256):
         out[0, j], out[1, j] = box(1 - T), cv
         out[2:, j] = np.moveaxis(v, -1, 0)
     return out
+
+
+grey = lambda a: (np.clip(a, 0, 1) * 255).round().astype(np.uint8)
+half2 = lambda a: a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2).mean((1, 3))
+
+
+def save(name, planes, q):
+    """The picture and a version of half the size for phones."""
+    from common import OUT
+
+    Image.fromarray(grey(planes(lambda a: a))).save(OUT / 'trees' / f'{name}.webp', quality=q, method=6)
+    Image.fromarray(grey(planes(half2))).save(OUT / 'trees' / f'{name}_small.webp', quality=q + 6, method=6)
+
+
+def pack_sprays():
+    cards = np.load(cache_dir() / 'sprays.npz')['cards'].astype(np.float32)
+    n, s = cards.shape[1], cards.shape[2]
+    full = np.zeros((2, 4 * s, 8 * s), np.float32)
+    half = np.zeros((4, 2 * s, 4 * s), np.float32) + 0.5
+    for j in range(n):
+        y, x = j // 8 * s, j % 8 * s
+        full[0, y : y + s, x : x + s] = cards[0, j]
+        full[1, y : y + s, x : x + s] = cards[1, j]
+        for k in range(4):
+            v = shrink(cards[2 + k, j])
+            half[k, y // 2 : (y + s) // 2, x // 2 : (x + s) // 2] = v * 0.5 + 0.5 if k < 2 else v
+    save('spray', lambda f: np.vstack([np.sqrt(np.clip(f(full[0]), 0, 1)), f(full[1]), np.hstack([f(half[0]), f(half[1])]), np.hstack([f(half[2]), f(half[3])])]), 66)
 
 
 def pack(quality=62, quality_aux=70):
@@ -587,30 +642,11 @@ def pack(quality=62, quality_aux=70):
         far[:, y : y + h, x : x + w] = f
         aux[:, y // 2 : (y + h) // 2, x // 2 : (x + w) // 2] = a
     aux[[0, 1, 4, 5]] = aux[[0, 1, 4, 5]] * 0.5 + 0.5
-    grey = lambda a: (np.clip(a, 0, 1) * 255).round().astype(np.uint8)
     # Bare coverage is mostly faint: a square root spends the code values where the eye needs them.
-    half2 = lambda a: a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2).mean((1, 3))
-
-    def save(name, planes, q):
-        """The picture and a version of half the size for phones."""
-        Image.fromarray(grey(planes(lambda a: a))).save(out / f'{name}.webp', quality=q, method=6)
-        Image.fromarray(grey(planes(half2))).save(out / f'{name}_small.webp', quality=q + 6, method=6)
-
     save('far', lambda f: np.vstack([np.sqrt(np.clip(f(far[0]), 0, 1)), f(far[1])]), quality)
     save('far_aux', lambda f: np.vstack([np.hstack([f(aux[j]), f(aux[j + 4])]) for j in range(4)]), quality_aux)
 
-    cards = np.load(cache_dir() / 'sprays.npz')['cards'].astype(np.float32)
-    n, s = cards.shape[1], cards.shape[2]
-    full = np.zeros((2, 4 * s, 8 * s), np.float32)
-    half = np.zeros((4, 2 * s, 4 * s), np.float32) + 0.5
-    for j in range(n):
-        y, x = j // 8 * s, j % 8 * s
-        full[0, y : y + s, x : x + s] = cards[0, j]
-        full[1, y : y + s, x : x + s] = cards[1, j]
-        for k in range(3):
-            v = shrink(cards[2 + k, j])
-            half[k, y // 2 : (y + s) // 2, x // 2 : (x + s) // 2] = v * 0.5 + 0.5 if k < 2 else v
-    save('spray', lambda f: np.vstack([np.sqrt(np.clip(f(full[0]), 0, 1)), f(full[1]), np.hstack([f(half[0]), f(half[1])]), np.hstack([f(half[2]), f(half[3])])]), 66)
+    pack_sprays()
 
     info, blob = [], []
     offset = 0
@@ -649,11 +685,14 @@ if __name__ == '__main__':
 
     if sys.argv[1] == 'paint':
         todo = sys.argv[2:] or [n for n in dict.fromkeys(n for n, _ in names_of())]
-        with Pool(2, maxtasksperchild=1) as p:
-            for _ in p.imap_unordered(paint, todo, chunksize=1):
-                pass
-        np.savez_compressed(cache_dir() / 'sprays.npz', cards=spray_cards().astype(np.float16))
+        if len(todo) == 1:
+            paint(todo[0])
+        else:
+            with Pool(2, maxtasksperchild=1) as p:
+                for _ in p.imap_unordered(paint, todo, chunksize=1):
+                    pass
     elif sys.argv[1] == 'sprays':
         np.savez_compressed(cache_dir() / 'sprays.npz', cards=spray_cards().astype(np.float16))
+        pack_sprays()
     elif sys.argv[1] == 'pack':
         pack()

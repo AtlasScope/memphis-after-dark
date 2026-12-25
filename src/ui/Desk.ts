@@ -1,10 +1,10 @@
 /** The desk: six channel strips, the readings of the one that is picked, and the sends between them. */
 import { clamp } from '../core/math'
-import { CHANNELS, type Basis, type ChannelId, type Happening } from '../city/types'
+import { CHANNELS, type Basis, type ChannelId, type Happening, type Reading } from '../city/types'
 import { PARTS } from '../sound/types'
 import { fill, h, setAttr, setText } from './dom'
 import type { Panel } from './Dock'
-import { BASIS, fromNow, splitValue, timeText } from './format'
+import { BASIS, fromNow, house, splitValue, timeText } from './format'
 import type { Host } from './host'
 import { Slider } from './Slider'
 
@@ -17,6 +17,9 @@ const SCALE: readonly (readonly [value: number, text: string])[] = [
   [0.25, '12'],
   [0, '\u221e'],
 ]
+/** Starlight, for what belongs to no channel. */
+const SKY = '#b9c6dc'
+
 const decibels = (v: number): string => {
   if (v < 0.004) return 'Silent'
   const db = 20 * Math.log10(v)
@@ -24,8 +27,12 @@ const decibels = (v: number): string => {
 }
 
 /** Four small signs, so that nobody takes a computed number for a measured one. */
-export const sign = (basis: Basis): HTMLElement =>
-  h('i', { class: `basis ${basis}`, title: `${BASIS[basis].word}. ${BASIS[basis].meaning}` }, h('span', { class: 'sr' }, BASIS[basis].word))
+export const sign = (basis: Basis): HTMLElement => {
+  // Data files are not checked by the compiler; whatever they say, nothing here may pass for a measurement by mistake.
+  const known = basis in BASIS ? basis : 'reconstructed'
+  const { word, meaning } = BASIS[known]
+  return h('i', { class: `basis ${known}`, title: `${word}. ${meaning}` }, h('span', { class: 'sr' }, word))
+}
 
 interface Strip {
   root: HTMLElement
@@ -48,7 +55,19 @@ export class Desk implements Panel {
   /** Flies to where a send can be seen. */
   onShow: (h: Happening) => void = () => {}
   private strips = new Map<ChannelId, Strip>()
-  private picked: ChannelId = 'river'
+  private picked: ChannelId | 'sky' = 'river'
+  /** What comes in from outside the six systems: one line under the strips, with a switch instead of a fader. */
+  private aux = {
+    root: h('div', { class: 'aux', hidden: true }),
+    name: h('button', { class: 'scribble', 'aria-pressed': 'false' }, 'Sky'),
+    figure: h('b'),
+    text: h('span'),
+    /** The last word keeps the sign of the basis at its side. */
+    last: h('span', { class: 'last' }),
+    key: h('button', { class: 'key lamp' }, h('span', {}, 'Make ', h('span', { class: 'sr' }, 'the satellites '), 'visible')),
+  }
+  private sky: Reading[] = []
+  private skyAt = NaN
   private detail = h('section', { class: 'detail', 'aria-live': 'off' })
   private sends = h('ol', { class: 'sends' })
   private sendsNote = h('p', { class: 'quiet' })
@@ -72,6 +91,16 @@ export class Desk implements Panel {
       this.strips.set(id, s)
       bank.append(s.root)
     }
+    const { aux } = this
+    aux.root.style.setProperty('--c', SKY)
+    aux.name.setAttribute('aria-label', 'Sky, readings')
+    aux.name.addEventListener('click', () => this.pick('sky'))
+    aux.key.addEventListener('click', () => host.session.showSatellites(!host.session.satellites))
+    aux.root.append(
+      aux.name,
+      h('button', { class: 'aux-value', tabindex: -1, 'aria-hidden': 'true', onclick: () => this.pick('sky') }, aux.figure, ' ', aux.text, ' ', aux.last),
+      aux.key,
+    )
     this.volume = new Slider({
       label: 'Sound level',
       min: 0,
@@ -106,6 +135,7 @@ export class Desk implements Panel {
     )
     this.root.append(
       bank,
+      aux.root,
       this.detail,
       this.master,
       h('section', { class: 'sends-box' }, h('h3', {}, 'Sends'), h('p', { class: 'quiet' }, 'What one system does to another.'), this.sends, this.sendsNote),
@@ -125,7 +155,7 @@ export class Desk implements Panel {
     const figure = h('b')
     const unit = h('span')
     const mark = h('span', { class: 'mark' })
-    const solo = h('button', { class: 'square solo', 'aria-pressed': 'false', onclick: () => city.setSolo(city.solo === id ? null : id) }, 'S')
+    const solo = h('button', { class: 'square solo', 'aria-pressed': 'false', onclick: () => this.alone(id) }, 'S')
     const mute = h('button', { class: 'square mute', 'aria-pressed': 'false', onclick: () => city.setMuted(id, !city.muted.has(id)) }, 'M')
     const fader = new Slider({
       label: `${id} level`,
@@ -155,7 +185,15 @@ export class Desk implements Panel {
     return { root, figure, unit, mark, solo, mute, fader, meter, name, level: 0, basis: null }
   }
 
-  pick(id: ChannelId): void {
+  /** Only this channel, with its readings; pressed again, the full mix. */
+  private alone(id: ChannelId): void {
+    const { city } = this.host.session
+    const on = city.solo !== id
+    city.setSolo(on ? id : null)
+    if (on) this.pick(id)
+  }
+
+  pick(id: ChannelId | 'sky'): void {
     this.picked = id
     this.sync()
     this.refresh()
@@ -190,6 +228,13 @@ export class Desk implements Panel {
       s.root.classList.toggle('out', !!city.solo && city.solo !== id)
       s.root.classList.toggle('silent', city.muted.has(id) && city.solo !== id)
     }
+    const { satellites } = this.host.session
+    const { aux } = this
+    aux.root.hidden = satellites === null
+    if (satellites === null && this.picked === 'sky') this.picked = 'river'
+    setAttr(aux.name, 'aria-pressed', String(this.picked === 'sky'))
+    setAttr(aux.key, 'aria-pressed', String(!!satellites))
+    setAttr(aux.key, 'title', satellites ? 'Back to what the eye sees' : 'Lift the satellites out of the glow of the city')
     const { sound } = this.host
     setAttr(this.soundKey, 'aria-pressed', String(sound.on))
     this.master.classList.toggle('off', !sound.on)
@@ -199,9 +244,9 @@ export class Desk implements Panel {
   }
 
   refresh(): void {
-    const { city, clock } = this.host.session
+    const { session } = this.host
     for (const [id, s] of this.strips) {
-      const first = city.channels.get(id)?.readings(clock.ms)[0]
+      const first = session.readings(id)[0]
       const v = first ? splitValue(first.value) : { figure: '\u2013', unit: 'no signal' }
       setText(s.figure, v.figure)
       setText(s.unit, v.unit)
@@ -212,27 +257,59 @@ export class Desk implements Panel {
         fill(s.mark, basis && sign(basis))
       }
     }
+    this.lookUp()
     this.read()
     // Happenings are looked up again when the clock has moved on, not on every tick.
-    if (!(Math.abs(clock.ms - this.sendsAt) < 45000)) this.feed()
+    if (!(Math.abs(session.clock.ms - this.sendsAt) < 45000)) this.feed()
+  }
+
+  /** The sky is asked once a second: it counts some hundred satellites for the answer. */
+  private lookUp(): void {
+    const { session } = this.host
+    const now = performance.now()
+    if (session.satellites === null || now - this.skyAt < 1000) return
+    this.skyAt = now
+    this.sky = session.skyReadings()
+    const first = this.sky[0]
+    if (!first) return
+    // A number with its words, or for a year without satellites the words alone.
+    const counted = /^[\d,]+$/u.test(first.value)
+    setText(this.aux.figure, counted ? first.value : '')
+    const words = (counted ? first.label : `${first.label}: ${first.value}`).split(' ')
+    const last = words.pop()
+    setText(this.aux.text, words.join(' '))
+    fill(this.aux.last, last, sign(first.basis))
+  }
+
+  /** Name, color and closing words of what is picked. */
+  private get heading(): { name: string; color: string; note: string; closing: string } | null {
+    const { picked } = this
+    if (picked === 'sky')
+      return {
+        name: 'Sky',
+        color: SKY,
+        note: 'above the glow',
+        closing: 'Every satellite stands where its orbit puts it. Few are bright enough for the eye; made visible, they shine like the brightest stars.',
+      }
+    const channel = this.host.session.city.channels.get(picked)
+    return channel ? { name: channel.name, color: channel.color, note: PARTS[picked].instrument, closing: PARTS[picked].plays } : null
   }
 
   private read(): void {
-    const { city, clock } = this.host.session
-    const channel = city.channels.get(this.picked)
-    if (!channel) {
+    const { picked, heading } = this
+    if (!heading) {
       if (this.detailFor !== 'none') fill(this.detail, h('p', { class: 'quiet' }, 'Nothing reports on this channel yet.'))
       this.detailFor = 'none'
       return
     }
-    const list = channel.readings(clock.ms)
+    const list = picked === 'sky' ? this.sky : this.host.session.readings(picked)
     const key = `${this.picked}|${list.map((r) => r.label + r.basis + (r.note ?? '')).join('|')}`
     if (key !== this.detailFor) {
       this.detailFor = key
-      this.detail.style.setProperty('--c', channel.color)
+      this.detail.style.setProperty('--c', heading.color)
       fill(
         this.detail,
-        h('h3', {}, channel.name, h('span', { class: 'quiet' }, PARTS[this.picked].instrument)),
+        h('h3', {}, heading.name, h('span', { class: 'quiet' }, heading.note)),
         h(
           'dl',
           {},
@@ -241,24 +318,24 @@ export class Desk implements Panel {
               'div',
               {},
               h('dt', {}, r.label),
-              h('dd', {}, h('span', { class: 'value' }, r.value), sign(r.basis)),
-              r.note ? h('dd', { class: 'note' }, `${BASIS[r.basis].word}. ${r.note}`) : h('dd', { class: 'note' }, `${BASIS[r.basis].word}.`),
+              h('dd', {}, h('span', { class: 'value' }, house(r.value)), sign(r.basis)),
+              h('dd', { class: 'why' }, r.note ? `${BASIS[r.basis].word}. ${house(r.note)}` : `${BASIS[r.basis].word}.`),
             ),
           ),
         ),
-        h('p', { class: 'quiet' }, PARTS[this.picked].plays),
+        h('p', { class: 'quiet' }, heading.closing),
       )
     } else {
       const values = this.detail.querySelectorAll('.value')
-      list.forEach((r, i) => values[i] && setText(values[i], r.value))
+      list.forEach((r, i) => values[i] && setText(values[i], house(r.value)))
     }
   }
 
   private feed(): void {
-    const { city, clock } = this.host.session
-    const now = clock.ms
+    const { session } = this.host
+    const now = session.clock.ms
     this.sendsAt = now
-    const all = city.happenings(now - 3 * 3600000, now + 8 * 3600000)
+    const all = session.happenings(now - 3 * 3600000, now + 8 * 3600000)
     const on = all.filter((e) => e.ms <= now && (e.until ?? e.ms + 600000) > now)
     const next = all.filter((e) => e.ms > now).slice(0, 5)
     const past = all.filter((e) => e.ms <= now && !on.includes(e)).slice(-2)
@@ -269,7 +346,7 @@ export class Desk implements Panel {
       this.sendsFor = key
       fill(this.sends, ...shown.map((e) => this.send(e, on.includes(e), e.ms <= now && !on.includes(e))))
     }
-    this.sends.querySelectorAll('.when').forEach((n, i) => {
+    this.sends.querySelectorAll('.ago').forEach((n, i) => {
       const e = shown[i]
       if (e) setText(n, on.includes(e) ? 'now' : fromNow(e.ms, now))
     })
@@ -279,18 +356,24 @@ export class Desk implements Panel {
     const { city } = this.host.session
     const to = city.channels.get(e.channel)
     const from = e.from ? city.channels.get(e.from) : undefined
+    const color = e.label ? SKY : (to?.color ?? '#c4bdae')
     return h(
       'li',
-      { class: `send ${on ? 'on' : ''} ${past ? 'past' : ''}`, style: `--c:${to?.color ?? '#c4bdae'};--f:${from?.color ?? to?.color ?? '#c4bdae'}` },
+      { class: `send ${on ? 'on' : ''} ${past ? 'past' : ''}`, style: `--c:${color};--f:${from?.color ?? color}` },
       h(
         'div',
         { class: 'send-route' },
         from && from !== to ? h('span', { class: 'from' }, from.name) : null,
-        h('span', { class: 'to' }, to?.name ?? e.channel),
-        h('button', { class: 'when', title: `Go to ${timeText(e.ms)}`, 'aria-label': `${timeText(e.ms)}. Go to this moment`, onclick: () => this.host.session.goTo(e.ms) }),
+        h('span', { class: 'to' }, e.label ?? to?.name ?? e.channel),
+        h(
+          'button',
+          { class: 'when', title: `Go to ${timeText(e.ms)}`, onclick: () => this.host.session.goTo(e.ms) },
+          h('span', { class: 'ago' }),
+          h('span', { class: 'sr' }, `, go to ${timeText(e.ms)}`),
+        ),
       ),
-      h('h4', {}, e.title, sign(e.basis)),
-      h('p', {}, e.detail),
+      h('h4', {}, house(e.title), sign(e.basis)),
+      h('p', {}, house(e.detail)),
       e.view ? h('button', { class: 'link', onclick: () => this.onShow(e) }, 'Show me') : null,
     )
   }
@@ -298,11 +381,9 @@ export class Desk implements Panel {
   /** Meters follow the city, or the sound itself when it is on. */
   frame(dt: number): void {
     const { session, sound } = this.host
-    const { city, clock } = session
     for (const [id, s] of this.strips) {
-      const channel = city.channels.get(id)
-      const gain = city.gain(id)
-      const want = !channel ? 0 : sound.on ? Math.max(sound.level(id), 0.6 * clamp(channel.activity(clock.ms)) * gain) : clamp(channel.activity(clock.ms)) * gain
+      const busy = session.activity(id) * session.city.gain(id)
+      const want = sound.on ? Math.max(sound.level(id), 0.6 * busy) : busy
       // Up at once, down slowly: the way a needle reads.
       s.level = want > s.level ? s.level + (want - s.level) * Math.min(1, dt * 18) : s.level + (want - s.level) * Math.min(1, dt * 4)
       const v = clamp(s.level).toFixed(3)

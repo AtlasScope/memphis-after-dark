@@ -6,7 +6,7 @@ import { clamp } from '../core/math'
 import { h, setAttr, setText, uid } from './dom'
 import { icon } from './icons'
 
-export type PanelId = 'desk' | 'scenarios' | 'places' | 'time' | 'share' | 'more'
+export type PanelId = 'desk' | 'scenarios' | 'places' | 'time' | 'share' | 'more' | 'dossier'
 
 export interface Panel {
   readonly id: PanelId
@@ -40,7 +40,7 @@ export class Dock {
     for (const p of panels) this.panels.set(p.id, p)
     this.grip = h('div', { class: 'dock-grip', 'aria-hidden': 'true' }, h('i'))
     const head = h(
-      'header',
+      'div',
       {
         class: 'dock-head',
         onpointerdown: (e: PointerEvent) => this.down(e),
@@ -53,7 +53,7 @@ export class Dock {
       h('button', { class: 'key icon-key', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => this.close() }, icon('close')),
     )
     this.root = h(
-      'aside',
+      'section',
       { class: 'dock', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': this.title.id, hidden: true, onkeydown: (e: KeyboardEvent) => this.key(e) },
       head,
       this.body,

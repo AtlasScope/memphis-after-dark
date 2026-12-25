@@ -47,7 +47,7 @@ export class WeatherSounds {
 
     const falling = h.rain * (1 - smoothstep(CLOUD * 0.7, CLOUD, h.y)) * still
     const over = 1 - smoothstep(-25, 15, h.shore.distance)
-    const thick = 47 + 14 * h.rain - 7 * Math.log10(1 + h.up / 14)
+    const thick = 49 + 18 * h.rain - 7 * Math.log10(1 + h.up / 14)
     const roof = 1 - 0.85 * h.under
     const cutoff = 12000 / (1 + h.up / 90)
     this.rain.set({ level: falling > 0.01 ? heard(thick) * Math.sqrt((1 - over) * roof) * Math.min(1, falling * 3) : 0, cutoff, wet: 0.06 }, h.now)
@@ -91,6 +91,6 @@ export class WeatherSounds {
     const pan = booth.pan(side * 0.55, nature.dry)
     tone.connect(pan)
     tone.connect(booth.gain(0.25, nature.wet))
-    booth.shot(b, at, level * 1.25, tone, { rate: 0.94 + 0.12 * hash01(Math.round(s.azimuth * 10), 5), steady: true, own: true })
+    booth.shot(b, at, level * 1.6, tone, { rate: 0.94 + 0.12 * hash01(Math.round(s.azimuth * 10), 5), steady: true, own: true })
   }
 }

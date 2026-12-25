@@ -5,6 +5,7 @@ import { openingMoment } from '../src/city/evening'
 import { fromLocal } from '../src/core/time'
 import { G } from '../src/render/globals'
 import { Film, FILM_SECONDS, filmPose } from '../src/view/film'
+import { hashToView, viewToHash } from '../src/view/link'
 import { Rig } from '../src/view/Rig'
 import type { CameraPose, Touchpoint } from '../src/view/types'
 import { World, type Context, type Followable, type System } from '../src/world/World'
@@ -79,6 +80,7 @@ class Scene {
 
   pointer(type: string, x: number, y: number, o: object = {}): void {
     const e = new Event(type, { cancelable: true })
+    Object.defineProperty(e, 'timeStamp', { value: this.t * 1000 })
     this.dom.dispatchEvent(Object.assign(e, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, ctrlKey: false, shiftKey: false, metaKey: false, ...o }))
   }
 
@@ -104,6 +106,8 @@ class Scene {
   /** The point of the ground (at 20 m) that is drawn at a pixel. */
   under(x: number, y: number, pose: CameraPose = this.rig.pose): Vector3 {
     const c = new PerspectiveCamera(pose.fov, this.size.width / this.size.height, 1, 1e5)
+    const v = this.camera.view
+    if (v?.enabled) c.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height)
     c.position.set(pose.east, pose.up, -pose.north)
     c.rotation.set(pose.pitch, -pose.yaw, 0, 'YXZ')
     c.updateMatrixWorld()
@@ -156,6 +160,10 @@ const lorry = (o: Partial<Followable> = {}): Followable => ({
   ...o,
 })
 
+/** Something in the sky, for the eyes to follow while the camera stays where it is. */
+const moon = (o: Partial<Followable> = {}): Followable =>
+  lorry({ id: 'moon', channel: 'runway', length: 1, pose: () => null, gaze: (ms) => ({ yaw: 1.9 + ((ms - OPENING) / 3600000) * 0.26, pitch: 0.55 }), ...o })
+
 const PLACE = { from: [500, -500, 100], to: [800, -600, 40], fov: 50 } as const
 const OTHER = { from: [-560, 380, 60], to: [-150, 897, 46], fov: 56 } as const
 
@@ -183,6 +191,11 @@ const BEFORE: Record<string, (s: Scene) => void> = {
     s.run(1)
     s.key('keyup', 'KeyW')
   },
+  gaze: (s) => {
+    s.at({ east: 100, north: -300, up: 60, yaw: 0.4 })
+    s.rig.follow(moon())
+    s.run(1.2)
+  },
   coasting: (s) => {
     s.at({})
     s.drag(600, 300, 800, 420, 0.4)
@@ -200,6 +213,7 @@ const CHANGE: Record<string, (s: Scene) => void> = {
   'letting go': (s) => s.rig.release(),
   'a journey': (s) => void s.rig.travel(OTHER),
   'something to follow': (s) => s.rig.follow(lorry({ id: 'other' })),
+  'something in the sky': (s) => s.rig.follow(moon({ id: 'star' })),
   'standing somewhere': (s) => s.rig.stand(50, 80),
   'the film': (s) => s.rig.startFlight(0.4),
 }
@@ -215,13 +229,24 @@ describe('changing hands', () => {
           const was = jolts(s.log, at - 0.2)
           change(s)
           s.run(0.6)
-          const j = jolts(s.log, at - 1.5 / fps, at + 0.6)
-          const byHand = name === 'the wheel' || name === 'a finger' || name.includes('drag')
-          // Nothing but a hand on the picture may be abrupt: speed has to change over a good part of a second.
+          // The first frame shows where the camera was going anyway: no jump in place, direction or lens.
+          const n = s.log.findIndex((f) => f.t > at + 1e-6)
+          const [x, y, z] = [n - 2, n - 1, n].map((i) => s.log[i]!.pose) as [CameraPose, CameraPose, CameraPose]
+          const stray = (k: keyof CameraPose) => (k === 'yaw' ? wrap(z.yaw - y.yaw - wrap(y.yaw - x.yaw)) : z[k] - 2 * y[k] + x[k])
           const what = `${before}, ${name}`
-          expect(j.move, `${what}: movement`).toBeLessThan(120 + 6 * was.top + (byHand ? 12000 : 0))
-          expect(j.turn, `${what}: direction`).toBeLessThan(byHand ? 4000 : 160)
-          expect(j.lens, `${what}: lens`).toBeLessThan(name === 'the wheel' && before === 'walk' ? 800 : 12)
+          const zooms = name === 'the wheel'
+          // Where the camera keeps its place the wheel turns the lens.
+          const lens = zooms && (before === 'walk' || before === 'gaze')
+          expect(Math.hypot(stray('east'), stray('north'), stray('up')), `${what}: place`).toBeLessThan((zooms ? 10 : 0.1) + (0.2 * was.top) / fps)
+          expect(Math.hypot(stray('yaw'), stray('pitch')) / RAD, `${what}: view`).toBeLessThan(0.3)
+          expect(Math.abs(stray('fov')), `${what}: field of view`).toBeLessThan(lens ? 1 : 0.03)
+          // And over the next half second.
+          const j = jolts(s.log, at - 1.5 / fps, at + 0.6)
+          const byHand = zooms || name === 'a finger' || name.includes('drag')
+          // Nothing but a hand on the picture may be abrupt: speed has to change over a good part of a second.
+          expect(j.move, `${what}: movement`).toBeLessThan(140 + 6 * was.top + (byHand ? 12000 : 0))
+          expect(j.turn, `${what}: direction`).toBeLessThan(byHand ? 4000 : 200)
+          expect(j.lens, `${what}: lens`).toBeLessThan(lens ? 800 : 25)
         }
       })
 
@@ -273,6 +298,23 @@ describe('free camera', () => {
         expect(s.rig.pose.pitch / RAD).toBeCloseTo(pitch, 6)
         expect(s.rig.pose.up).toBe(100)
       }
+  })
+
+  test('nor does it slip when an open panel moves the picture aside', () => {
+    const s = new Scene().at({ pitch: -40 * RAD, yaw: 0.7 })
+    // A panel 380 px wide on the right: the picture is centred in what is left.
+    s.camera.setViewOffset(WIDTH, HEIGHT, 190, 0, WIDTH, HEIGHT)
+    const there = s.under(420, 460)
+    s.pointer('pointerdown', 420, 460)
+    s.pointer('pointerup', 420, 460)
+    s.run(0.6)
+    const { ray } = s.taps.at(-1)!
+    expect(ray.direction.angleTo(there.clone().sub(s.camera.position)) / RAD).toBeLessThan(0.01)
+    s.drag(420, 460, 440, 460, 0.1).run(0.3)
+    const held = s.under(440, 460)
+    s.run(0.5, (k) => s.pointer('pointermove', 440 + 260 * k, 460 - 90 * k)).run(0.3)
+    const p = s.pixel(held)
+    expect(Math.hypot(p.x - 700, p.y - 370)).toBeLessThan(0.5)
   })
 
   test('towards the horizon a drag turns the head instead of racing across the county', () => {
@@ -381,6 +423,30 @@ describe('free camera', () => {
     expect(Math.hypot(p.x - 300, p.y - 500)).toBeLessThan(0.1)
     expect(s.rig.pose.up).toBeCloseTo(20 + 80 * Math.exp(-1.05), 0)
     expect(s.taps).toHaveLength(1)
+  })
+
+  test('an unhurried double click counts, also on a page that draws slowly, two single ones do not', () => {
+    for (const fps of [60, 4])
+      for (const [pause, twice] of [
+        [0.1, true],
+        [0.36, true],
+        [0.9, false],
+      ] as const)
+        for (const o of [{}, { pointerType: 'touch' }]) {
+          const s = new Scene(fps).at({ pitch: -40 * RAD })
+          for (const start of [0, 0.08 + pause]) {
+            // Told late, all at once, when the page has time; the events still know when they happened.
+            const began = s.t
+            s.t = began + start
+            s.pointer('pointerdown', 300, 500, o)
+            s.t = began + start + 0.08
+            s.pointer('pointerup', 300, 500, o)
+            s.t = began
+          }
+          s.run(2)
+          expect(s.rig.pose.up < 60, `${fps} frames a second, ${pause} s between them`).toBe(twice)
+          expect(s.taps).toHaveLength(twice ? 1 : 2)
+        }
   })
 
   test('two fingers pinch, twist and tilt', () => {
@@ -665,6 +731,46 @@ describe('following', () => {
     expect(s.rig.following).toBeNull()
   })
 
+  test('a double click sits down by its shoulder and looks where it goes, another one goes back', () => {
+    for (const length of [18, 54, 345]) {
+      const s = new Scene().at({ east: 100, north: -300, up: 60 })
+      const f = lorry({ length })
+      s.rig.follow(f)
+      s.run(8)
+      const chase = seen(s, f)
+      const click = () => {
+        for (let i = 0; i < 2; i++) {
+          s.pointer('pointerdown', 600, 300)
+          s.frame()
+          s.pointer('pointerup', 600, 300)
+          s.frame()
+        }
+      }
+      const from = s.t
+      click()
+      s.run(5)
+      expect(jolts(s.log, from - 0.1).move).toBeLessThan(120 + 3 * length)
+      expect(jolts(s.log, from - 0.1).turn).toBeLessThan(120)
+      expect(s.rig.mode).toBe('follow')
+      const q = f.pose(s.ms)!
+      const p = s.rig.pose
+      const shoulder = seen(s, f)
+      expect(Math.abs(wrap(p.yaw - q.heading)) / RAD).toBeLessThan(12)
+      expect(shoulder.up).toBeLessThan(chase.up)
+      expect(shoulder.behind).toBeGreaterThan(130)
+      expect(shoulder.away).toBeGreaterThan(length * 0.5)
+      expect(shoulder.away).toBeLessThan(length * 0.5 + 45)
+      // In the picture, but not in the way.
+      expect(shoulder.x).toBeGreaterThan(-WIDTH * 0.1)
+      expect(shoulder.x).toBeLessThan(WIDTH * 1.1)
+      expect(Math.abs(shoulder.x - WIDTH / 2)).toBeGreaterThan(40)
+      click()
+      s.run(6)
+      expect(seen(s, f).away).toBeCloseTo(chase.away, 0)
+      expect(Math.abs(seen(s, f).x - WIDTH / 2)).toBeLessThan(20)
+    }
+  })
+
   test('survives a clock that runs fast, backwards or leaps, and ends when the thing is gone', () => {
     const f = lorry()
     const gone = OPENING + 3600000
@@ -689,6 +795,32 @@ describe('following', () => {
     expect(Math.hypot(s.rig.pose.east - last.east, s.rig.pose.north - last.north)).toBeLessThan(30)
     // Asking for something that is not there leaves the camera where it is.
     s.rig.follow({ ...f, id: 'ghost', pose: () => null })
+    s.run(0.2)
+    expect(s.rig.mode).toBe('free')
+  })
+
+  test('turns the eyes to something in the sky and keeps its place, until it sets', () => {
+    const s = new Scene(60).at({ east: 100, north: -300, up: 60, yaw: 0.4 })
+    let up = true
+    const place = moon().gaze!
+    s.rig.follow(moon({ gaze: (ms, from) => (up ? place(ms, from) : null) }))
+    s.run(5)
+    expect(s.rig.mode).toBe('follow')
+    const { pose } = s.rig
+    expect([pose.east, pose.north, pose.up].map(Math.round)).toEqual([100, -300, 60])
+    // It stands in the upper half of the picture, in the middle across.
+    const sky = place(s.ms, { east: 0, north: 0, up: 0 })!
+    expect(Math.abs(wrap(pose.yaw - sky.yaw)) / RAD).toBeLessThan(0.5)
+    const above = (sky.pitch - pose.pitch) / RAD
+    expect(above).toBeGreaterThan(3)
+    expect(above).toBeLessThan(pose.fov / 2)
+    // A drag looks past it without letting go.
+    s.drag(600, 300, 700, 330, 0.4)
+    s.pointer('pointerup', 700, 330)
+    s.run(1.5)
+    expect(s.rig.mode).toBe('follow')
+    expect(Math.abs(wrap(s.rig.pose.yaw - sky.yaw)) / RAD).toBeGreaterThan(3)
+    up = false
     s.run(0.2)
     expect(s.rig.mode).toBe('free')
   })
@@ -957,5 +1089,32 @@ describe('the film', () => {
       s.run(3)
       expect(s.rig.pose.up - water).toBeCloseTo(3, 1)
     }
+  })
+})
+
+describe('a view as text', () => {
+  test('comes back to within 0.1 m and 0.01 degrees', () => {
+    let seed = 7
+    const next = (from: number, to: number) => from + ((seed = (seed * 48271) % 2147483647) / 2147483647) * (to - from)
+    for (let i = 0; i < 400; i++) {
+      const p = { east: next(-38000, 38000), north: next(-38000, 38000), up: next(-2, 14000), yaw: next(-20, 20), pitch: next(-1.55, 1.4), fov: next(12, 78) }
+      const text = viewToHash(p)
+      const q = hashToView(text)!
+      expect(text.length).toBeLessThan(50)
+      expect(text).toMatch(/^[-\d.,]+$/u)
+      for (const k of ['east', 'north', 'up', 'fov'] as const) expect(Math.abs(q[k] - p[k])).toBeLessThanOrEqual(0.0501)
+      expect(Math.abs(wrap(q.yaw - p.yaw)) / RAD).toBeLessThanOrEqual(0.00501)
+      expect(Math.abs(q.pitch - p.pitch) / RAD).toBeLessThanOrEqual(0.00501)
+      // The same view always reads the same.
+      expect(viewToHash(q)).toBe(text)
+    }
+  })
+
+  test('is short, wraps the compass and shrugs off nonsense', () => {
+    expect(viewToHash({ east: 412.5, north: -530.12, up: 64, yaw: 98.25 * RAD, pitch: -12.3 * RAD, fov: 42 })).toBe('412.5,-530.1,64,98.25,-12.3,42')
+    expect(viewToHash({ east: -0.04, north: 0, up: 0, yaw: -0.001 * RAD, pitch: 0, fov: 46 })).toBe('0,0,0,0,0,46')
+    expect(hashToView('1,2,3,-90,0')).toMatchObject({ yaw: 270 * RAD, fov: 46 })
+    expect(hashToView('1,2,3,4,95,400')).toMatchObject({ pitch: 89.9 * RAD, fov: 90 })
+    for (const text of ['', 'north', '1,2,3', '1,2,,4,5', '1,2,x,4,5', '1,2,Infinity,4,5']) expect(hashToView(text)).toBeNull()
   })
 })

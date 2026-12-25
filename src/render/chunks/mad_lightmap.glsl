@@ -1,24 +1,76 @@
 #ifndef MAD_LIGHTMAP
 #define MAD_LIGHTMAP
-// Street light on the ground, usable in vertex shaders too.
+// What reaches the ground: street lamps, white lamps of car parks and yards, warm light from shopfronts, and how much of
+// the sky it sees. Three nested squares with 2.5, 10 and 40 m per texel; the first two follow the camera.
+// Usable in vertex shaders too.
 #include <mad_sky>
-uniform sampler2D tLight, tLightFar;     // R street lamps, G warm frontage, B sky visibility (square-root encoded)
-uniform vec4 uLightRect, uLightFarRect;  // minE, minN, 1/width, 1/height
+uniform highp sampler2DArray tLight;     // share of 100, 250 and 100 lux; alpha = share of the sky seen in this season
+uniform vec4 uLightRect;                 // fine square: east and north of its middle, half width, 1 when there is one
+uniform vec4 uLightFarRect;              // middle square likewise; the last number is 2 more when the outer one is ready
 uniform vec3 uLampColor;
-uniform float uLampLevel, uWarmLevel;
+uniform float uLampLevel, uWarmLevel;    // klx for 1.0 of what lightMapAt returns
 
-/** Street lamp, warm frontage and sky visibility at a ground position. */
-vec3 lightMapAt(vec2 xz) {
-  vec2 en = vec2(xz.x, -xz.y);
-  vec2 uv = (en - uLightRect.xy) * uLightRect.zw;
-  vec2 e = abs(uv - 0.5);
-  vec3 m;
-  if (max(e.x, e.y) < 0.5) m = texture(tLight, uv).rgb;
-  else {
-    uv = (en - uLightFarRect.xy) * uLightFarRect.zw;
-    e = abs(uv - 0.5);
-    m = max(e.x, e.y) < 0.5 ? texture(tLightFar, uv).rgb : vec3(0.0, 0.0, 1.0);
-  }
-  return vec3(m.rg * m.rg, m.b);
+#ifdef texture2DLodEXT
+#define LIGHT_TAP(p, metres, layer) textureGrad(tLight, vec3((p) / metres, layer), dx / metres, dy / metres)
+#else
+#define LIGHT_TAP(p, metres, layer) textureLod(tLight, vec3((p) / metres, layer), 0.0)
+#endif
+
+/** Share shown of the middle square at a place, 0 beyond it. */
+float middleSquare(vec2 en) {
+  vec2 a = abs(en - uLightFarRect.xy);
+  return mod(uLightFarRect.w, 2.0) * (1.0 - smoothstep(uLightFarRect.z * 0.8, uLightFarRect.z, max(a.x, a.y)));
 }
+
+/** The map as it is stored: street lamps, white lamps and warm light as shares of 100, 250 and 100 lux, sky view. */
+vec4 lightTexel(vec2 xz) {
+  vec2 en = vec2(xz.x, -xz.y);
+#ifdef texture2DLodEXT
+  vec2 dx = dFdx(en), dy = dFdy(en);
+#endif
+  vec2 a = abs(en - uLightRect.xy);
+  float fine = uLightRect.w * (1.0 - smoothstep(uLightRect.z * 0.8, uLightRect.z, max(a.x, a.y)));
+  vec4 m = vec4(0.0, 0.0, 0.0, 1.0);
+  if (fine < 1.0) {
+    float middle = middleSquare(en);
+    a = abs(en);
+    if (middle < 1.0 && uLightFarRect.w > 1.5 && max(a.x, a.y) < 20480.0) {
+      m = LIGHT_TAP(en, 40960.0, 2.0);
+      m.rgb *= 0.55; // the rest is drawn as pools under the lamp sprites, so that distant streets stay strings of dots
+    }
+    if (middle > 0.0) m = mix(m, LIGHT_TAP(en, 10240.0, 1.0), middle);
+  }
+  if (fine > 0.0) m = mix(m, LIGHT_TAP(en, 2560.0, 0.0), fine);
+  return m;
+}
+
+/** Street and white lamps together (1.0 = 30 lux), warm frontage (1.0 = 50 lux) and sky view at a ground position. */
+vec3 lightMapAt(vec2 xz) {
+  vec4 m = lightTexel(xz);
+  return vec3(m.r * 3.3333 + m.g * 8.3333, m.b * 2.0, m.a);
+}
+
+/** Colour and strength of all lamps for a texel of the map, klx on level ground. */
+vec3 lampLight(vec4 m) { return (m.r * 3.3333 * uLampColor + m.g * 8.3333 * vec3(0.93, 1.0, 0.98)) * uLampLevel; }
+
+/** Share of an evenly bright sky that a point on the ground sees between buildings and trees. */
+float skyViewAt(vec2 xz) { return lightTexel(xz).a; }
+
+/** The same for a point some metres up: walls and crowns around it sink away as it rises. */
+float skyViewAt(float ground, float height) {
+  float up = 1.0 - exp(-height * height / (400.0 + 1600.0 * ground * ground));
+  return mix(ground, 1.0, up);
+}
+
+/** Light of the surrounding block, as a texel of the map: for what bounces up onto walls and into crowns. */
+vec4 lightAround(vec2 xz) {
+  vec2 en = vec2(xz.x, -xz.y);
+  vec2 a = abs(en);
+  if (middleSquare(en) > 0.5) return textureLod(tLight, vec3(en / 10240.0, 1.0), 3.0);
+  if (uLightFarRect.w > 1.5 && max(a.x, a.y) < 20480.0) return textureLod(tLight, vec3(en / 40960.0, 2.0), 1.0);
+  return vec4(0.0, 0.0, 0.0, 1.0);
+}
+#define MAD_LAMPS_AROUND
+/** Street light averaged over the surrounding block, for what bounces up onto walls. */
+float lampsAround(vec2 xz) { vec4 m = lightAround(xz); return m.r * 3.3333 + m.g * 8.3333; }
 #endif

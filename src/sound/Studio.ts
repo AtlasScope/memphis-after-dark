@@ -10,10 +10,18 @@ import { Ears } from './ears'
 import { Field } from './field'
 import { Dial, FIELD, Graph } from './graph'
 import { Listener } from './listener'
+import { OPEN } from './loudness'
 import { Booth } from './voices/booth'
 
-/** How far a solo is brought forward, because one instrument alone is quieter than seven. */
-const SOLO: Record<ChannelId, number> = { river: 1.35, rail: 1.6, road: 2.2, runway: 1.6, power: 1.5, rhythm: 1.25 }
+/** How far a solo is brought forward, because one instrument alone is quieter than seven: in the band, and in the street. */
+const SOLO: Record<ChannelId, readonly [band: number, field: number]> = {
+  river: [1.35, 1.2],
+  rail: [1.45, 1],
+  road: [2.5, 1.3],
+  runway: [2.4, 1.7],
+  power: [1.8, 1.4],
+  rhythm: [0.95, 1.2],
+}
 
 export class Studio {
   readonly graph: Graph
@@ -35,8 +43,8 @@ export class Studio {
     readonly world: World,
     light: boolean,
   ) {
-    this.graph = new Graph(ctx)
-    this.bakery = new Bakery(ctx)
+    this.graph = new Graph(ctx, light)
+    this.bakery = new Bakery(ctx, light ? 26e6 : 48e6)
     this.booth = new Booth(ctx, this.graph, this.bakery, light)
     this.ears = new Ears(world)
     this.band = new Band(this.booth, this.ears)
@@ -51,6 +59,9 @@ export class Studio {
 
   async load(): Promise<void> {
     const shorter = this.booth.light ? 0.6 : 1
+    // Whoever turns the sound on wants to hear something: first the city, which is audible everywhere, then all the rest.
+    this.bakery.get('loop', { name: 'hum' }, 0)
+    this.bakery.get('loop', { name: 'wash' }, 0)
     this.band.prepare()
     void this.listener.load()
     for (const name of ['studio', 'river', 'street', 'bridge'] as const) void this.bakery.want('room', { name, shorter }, 1).then((b) => b && this.graph.setRoom(name, b))
@@ -69,7 +80,7 @@ export class Studio {
   pull(drag: number): void {
     const now = this.ctx.currentTime
     this.booth.pull(-0.2 * drag, drag > 0.3 ? 0.12 : 0.28)
-    this.tape.to(18000 * Math.pow(0.045, drag), now, drag > 0.3 ? 0.08 : 0.3)
+    this.tape.to(OPEN * Math.pow(0.05, drag), now, drag > 0.3 ? 0.08 : 0.3)
     this.pulled = drag
   }
 
@@ -90,9 +101,9 @@ export class Studio {
   private mix(now: number): void {
     const { city } = this.world.ctx
     for (const id of CHANNELS) {
-      const g = city.gain(id) * (city.solo === id ? SOLO[id] : 1)
-      for (const d of this.bandDials[id]!) d.to(g, now)
-      for (const d of this.fieldDials[id]!) d.to(city.gain(id), now)
+      const [band, field] = city.solo === id ? SOLO[id] : [1, 1]
+      for (const d of this.bandDials[id]!) d.to(city.gain(id) * band, now)
+      for (const d of this.fieldDials[id]!) d.to(city.gain(id) * field, now)
     }
     for (const d of this.fieldDials['nature']!) d.to(city.solo ? 0 : 1, now, 0.25)
   }

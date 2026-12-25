@@ -5,6 +5,8 @@
 #include <mad_clouds>
 uniform sampler2D tTransmittance;
 uniform sampler2D tMoon;
+precision highp sampler3D;
+uniform sampler3D tNoise;
 uniform vec3 uSunDir, uMoonDir, uSunE;
 uniform vec4 uMoonInfo;   // x angular radius, y visual gain, z illumination, w unused
 uniform vec3 uMoonRight;  // orientation of the lunar disc
@@ -43,10 +45,19 @@ vec4 moonDisc(vec3 d) {
   float alb = 0.35 + 1.15 * tex;
   return vec4(T * alb * (lit * 4.2 + 0.0006) * edge, edge);
 }
+/** The dome holds a few pixels of the picture in each of its own. Fine lumps along sharp rims give back what that blurs. */
+vec4 feather(vec3 d, vec4 cl) {
+  float a = 1.0 - cl.a;
+  float rim = smoothstep(12.0, 70.0, fwidth(a) / max(length(fwidth(d)), 1e-6)); // opacity per radian
+  if (a < 0.004 || a > 0.996 || rim <= 0.0) return cl;
+  float n = texture(tNoise, d * 19.0).g * 0.55 + texture(tNoise, d * 53.0 + 0.3).g * 0.45;
+  float b = saturate(a + (n - 0.58) * 3.4 * rim * a * (1.0 - a));
+  return vec4(cl.rgb * (b / a), 1.0 - b);
+}
 void main() {
   vec3 d = normalize(vDir);
   vec3 sky = skyRadiance(d) * uExposure;
-  if (d.y < -0.02) { outColor = vec4(sky, 1.0); return; }
+  if (d.y < -0.02 - min(uCloudDip.x, uCloudDip.y)) { outColor = vec4(lens(sky), 1.0); return; }
   float airmass = 1.0 / (max(d.y, 0.0) + 0.15 * pow(max(93.885 - degrees(acos(clamp(d.y, 0.0, 1.0))), 1.0), -1.253));
   // Milky Way band in galactic latitude, faint enough to need a dark city.
   vec3 eq = uStarMat * d;
@@ -62,13 +73,18 @@ void main() {
   vec3 glow = skyGlow(normalize(vec3(d.x, max(d.y, 0.0), d.z))) * uExposure;
   vec4 m = moonDisc(d);
   sky = sky + m.rgb * uMoonInfo.y * uExposure;
-  sky += min(sunDisc(d) * uExposure, vec3(4000.0));
-  vec4 cl = cloudLayer(normalize(vec3(d.x, max(d.y, 0.004), d.z)));
+  // Dimmed as a whole, never channel by channel: a setting sun has to stay orange.
+  vec3 disc = sunDisc(d) * uExposure;
+  sky += disc * min(1.0, mix(9.0, 4000.0, smoothstep(0.03, 0.2, uSunDir.y)) / max(max(disc.r, max(disc.g, disc.b)), 1e-6));
+  vec4 cl = feather(d, cloudLayer(d));
   // Most of the city's glow hangs in the lowest kilometre, in front of the clouds.
   sky = (sky + glow * 0.2) * cl.a + cl.rgb + glow * 0.8;
   if (uFlash.w > 0.0) {
-    float f = pow(max(dot(d, uFlash.xyz), 0.0), 14.0) + 0.05;
-    sky += vec3(0.72, 0.8, 1.0) * uFlash.w * f * (0.15 + (1.0 - cl.a));
+    // The cloud lights up from inside: bright at the stroke, shining through the thin places around it.
+    float off = 1.0 - dot(d, uFlash.xyz);
+    float lumps = fbm(d.xz / (max(d.y, 0.0) + 0.16) * 1.6 + uFlash.xz * 9.0);
+    float f = exp(-off * 70.0) + 0.30 * exp(-off * 9.0) * smoothstep(0.28, 0.75, lumps) + 0.012;
+    sky += vec3(0.72, 0.8, 1.0) * uFlash.w * f * (0.12 + (1.0 - cl.a) * (0.45 + lumps));
   }
   outColor = vec4(lens(sky), 1.0);
 }

@@ -41,6 +41,15 @@ class Control:
             for end in (0, 1):
                 self.ends[(i, end)] = self.at_end(e, end)
 
+    def cut(self, E, nodes):
+        """What was found out about some streets, without the rest of the city."""
+        c = object.__new__(Control)
+        c.E, c.nodes, c.kind, c.lit = E, nodes, {}, self.lit
+        c.on = {i: v for i, v in self.on.items() if i in E}
+        c.ends = {k: v for k, v in self.ends.items() if k[0] in E}
+        c.group, c.deg = ({n: d[n] for n in nodes} for d in (self.group, self.deg))
+        return c
+
     def cluster(self):
         """Nodes of one crossing belong together: twin carriageways, slip lanes, staggered arms."""
         E, nodes = self.E, self.nodes

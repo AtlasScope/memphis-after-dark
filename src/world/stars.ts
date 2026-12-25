@@ -3,7 +3,7 @@ import type { Sky } from '../render/Sky'
 
 /** Loads the star catalogue and the lunar map. */
 export async function loadNightSky(sky: Sky, base: string): Promise<void> {
-  const [buf, moon] = await Promise.all([fetch(`${base}data/sky/stars.bin`).then((r) => r.arrayBuffer()), new TextureLoader().loadAsync(`${base}data/sky/moon.webp`)])
+  const [buf, moon] = await Promise.all([fetch(`${base}sky/stars.bin`).then((r) => r.arrayBuffer()), new TextureLoader().loadAsync(`${base}sky/moon.webp`)])
   const n = Math.floor(buf.byteLength / 9)
   const i16 = new Int16Array(buf, 0, n * 4)
   const bv = new Uint8Array(buf, n * 8, n)

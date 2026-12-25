@@ -71,7 +71,7 @@ function materials(d: MeshData, ctx: Context, o: SolidOptions, instanced: boolea
   if (ctx.quality.highShadows) defines['HIGH_SHADOWS'] = 1
   if (instanced) defines['INSTANCED'] = 1
   const uniforms: Record<string, { value: unknown }> = {
-    ...globals(...SURFACE, 'uBendCenter', 'uLampOn'),
+    ...globals(...SURFACE, 'uBendCenter', 'uLampOn', 'uSeason'),
     uQuant: quant,
     uGround: { value: o.ground ?? 0 },
     ...belongs(o.channel),
@@ -169,7 +169,7 @@ export class SolidInstances {
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 25
     if (o.reflect ?? false) this.mesh.layers.enable(LAYER_REFLECT)
-    if (o.shadow ?? true) castShadow(this.mesh, m.depth).frustumCulled = false
+    if (o.shadow ?? true) castShadow(this.mesh, m.depth, false).frustumCulled = false
   }
 
   get count(): number {

@@ -2,7 +2,7 @@
  * Evenings and events that can be put on the desk. Each one says what it is, where it starts and what it changes,
  * and names the source of every claim it makes.
  */
-import { fromLocal, localParts, localWeekday } from '../core/time'
+import { fromLocal, localParts } from '../core/time'
 import { openingMoment, sunCrossing } from './evening'
 import { DEFAULT_LEVERS, type Levers } from './levers'
 import type { Source } from './places'
@@ -53,34 +53,6 @@ export interface Scenario {
 
 const NWS: Source = { name: 'National Weather Service, Memphis gauge', url: 'https://water.noaa.gov/gauges/MEMT1' }
 
-/** Whether the hub works through the night that begins on the day of `ms`: not on Saturdays and not into a holiday. */
-export function sortNight(ms: number): boolean {
-  const { month, day } = localParts(ms)
-  const weekday = localWeekday(ms)
-  const holiday =
-    (month === 12 && (day === 24 || day === 25 || day === 31)) ||
-    (month === 1 && day === 1) ||
-    (month === 7 && day === 4) ||
-    (month === 11 && weekday === 4 && day >= 22 && day <= 28)
-  return weekday !== 6 && !holiday
-}
-
-/** The next Tuesday, Wednesday or Thursday that is not a holiday: an ordinary night at the hub. */
-export function ordinaryNight(now: number): { year: number; month: number; day: number } {
-  const start = localParts(now)
-  for (let i = 0; ; i++) {
-    const ms = fromLocal(start.year, start.month, start.day + i, 12)
-    const weekday = localWeekday(ms)
-    if (weekday >= 2 && weekday <= 4 && sortNight(ms)) return localParts(ms)
-  }
-}
-
-/** A clock time in that night; an hour before noon means the morning after. */
-const thatNight = (now: number, hour: number, minute: number): number => {
-  const p = ordinaryNight(now)
-  return fromLocal(p.year, p.month, p.day + (hour < 12 ? 1 : 0), hour, minute)
-}
-
 const HOUR = 3600000
 const DAY = 24 * HOUR
 
@@ -102,7 +74,7 @@ export const SCENARIOS: readonly Scenario[] = [
     at: openingMoment,
     rate: 1,
     levers: {},
-    view: { from: [-520, 330, 9], to: [60, 1010, 42], fov: 50 },
+    view: { from: [-440, 330, 8], to: [-110, 930, 68], fov: 40 },
     sources: [],
   },
   {
@@ -163,7 +135,7 @@ export const SCENARIOS: readonly Scenario[] = [
     rate: 1,
     levers: {},
     spans: [{ from: fromLocal(2023, 10, 17), until: fromLocal(2023, 10, 18), levers: { stage: -12.04 } }],
-    view: { from: [-420, -300, 88], to: [130, -620, 0], fov: 50 },
+    view: { from: [-250, -260, 60], to: [-560, 480, 0], fov: 50 },
     moments: () => [{ ms: fromLocal(2023, 10, 17, 17, 50), label: 'The record low, \u221212.04 feet', basis: 'observed' }],
     sources: [
       NWS,
@@ -175,19 +147,40 @@ export const SCENARIOS: readonly Scenario[] = [
     id: 'night-launch',
     title: 'Night launch',
     tag: 'Night launch',
-    kind: 'simulation',
-    when: 'An ordinary weeknight, 9:45 pm to 6 am',
-    text: 'On the night of December 21, 2026, 156 FedEx aircraft landed here before a quarter past one, stood on the ramp together and were gone again by six. This night follows the same pattern.',
-    at: (now) => thatNight(now, 22, 36),
+    kind: 'reconstruction',
+    when: 'December 21, 2026, from 9:45 pm',
+    text: 'An ordinary Monday night, flown again from the aircraft\u2019s own position reports: 155 FedEx aircraft landed before two in the morning, changed their loads and took off again before seven. Only where each one parked is worked out.',
+    at: () => fromLocal(2026, 12, 21, 22, 36),
     rate: 10,
     levers: {},
-    view: { from: [5650, -8250, 210], to: [7000, -11300, 90], fov: 42 },
-    moments: (now) => [
-      { ms: thatNight(now, 22, 42), label: 'The busiest quarter hour of landings: sixteen', basis: 'simulated' },
-      { ms: thatNight(now, 2, 30), label: 'About 140 aircraft stand on the ramp at once', basis: 'simulated' },
-      { ms: thatNight(now, 4, 13), label: 'The busiest quarter hour of take-offs: twenty-three', basis: 'simulated' },
+    view: { from: [7850, -10120, 120], to: [7480, -8600, 90], fov: 48 },
+    moments: () => [
+      { ms: fromLocal(2026, 12, 22, 0, 10), label: 'The most landings of the night: nineteen in twenty minutes', basis: 'observed' },
+      { ms: fromLocal(2026, 12, 22, 2), label: 'About 140 freighters stand at the hub together', basis: 'reconstructed' },
+      { ms: fromLocal(2026, 12, 22, 4, 30), label: 'The most take-offs of the night: thirty in twenty minutes', basis: 'observed' },
     ],
     sources: [{ name: 'adsb.lol, aircraft positions recorded in December 2026', url: 'https://github.com/adsblol/globe_history_2026' }],
+  },
+  {
+    id: 'string-of-lights',
+    title: 'A string of lights',
+    tag: 'String of lights, 2021',
+    kind: 'reconstruction',
+    when: 'May 6, 2021',
+    text: 'People downtown and in Midtown posted pictures of a string of lights crossing a clear sky. They were probably Starlink satellites launched a few days before. Path and time are rebuilt from sightings elsewhere; how bright they were is assumed.',
+    at: () => fromLocal(2021, 5, 6, 21, 32),
+    rate: 1,
+    levers: { weather: 'clear', windFrom: 40, windSpeed: 1 },
+    view: { from: [-60, -640, 24], to: [-647, 146, 218], fov: 60 },
+    moments: () => [
+      { ms: fromLocal(2021, 5, 6, 21, 40), label: 'About forty of the lights in view at once', basis: 'reconstructed' },
+      { ms: fromLocal(2021, 5, 6, 21, 55) + 35000, label: 'A second string climbs in the northwest', basis: 'reconstructed' },
+    ],
+    sources: [
+      { name: 'WREG, May 7, 2021', url: 'https://digital-release.wreg.com/news/aliens-over-memphis-not-quite/' },
+      { name: 'SeeSat-L, sixty of them timed in New Jersey that morning', url: 'https://www.satobs.org/seesat/May-2021/0028.html' },
+      { name: 'Airport weather reports, Iowa Environmental Mesonet', url: 'https://mesonet.agron.iastate.edu/request/download.phtml?network=TN_ASOS' },
+    ],
   },
   {
     id: 'grizzlies',
@@ -243,7 +236,7 @@ export const SCENARIOS: readonly Scenario[] = [
     tag: 'New Year\u2019s Eve',
     kind: 'simulation',
     when: 'December 31, 2026, 4 pm to midnight',
-    text: 'At midnight a record drops at Beale and Second. It takes the place of the disco ball that marked the last new years.',
+    text: 'At midnight a giant record drops at Beale and Second, in place of the disco ball of earlier years.',
     at: () => fromLocal(2026, 12, 31, 23, 56),
     rate: 1,
     levers: {},

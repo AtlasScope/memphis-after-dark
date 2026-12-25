@@ -1,0 +1,463 @@
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { Flow, lit, sagM, wireWarmth } from '../src/city/gridFlow'
+import { DEFAULT_LEVERS, type Levers, type WeatherKind } from '../src/city/levers'
+import {
+  colossus1,
+  colossus2,
+  customers,
+  customersDark,
+  demandMW,
+  history,
+  loadDays,
+  orderOn,
+  peakOfDay,
+  plantMW,
+  stormOf2003,
+  sunlight,
+  temperatureC,
+  temperatureIsMeasured,
+  wantedMW,
+  type SitePower,
+} from '../src/city/power'
+import { powerChannel } from '../src/city/powerChannel'
+import { besideTheCity, GROWTH, heatBesideNight, HOT, MILD, POWER_SCENARIOS, stormDay, stormSpans } from '../src/city/powerStories'
+import * as T from '../src/city/powerTables'
+import { mulberry32 } from '../src/core/random'
+import { fromLocal, localParts } from '../src/core/time'
+import type { GridFile } from '../src/world/grid.decode'
+import { lineName } from '../src/world/gridPick'
+import { linesOfLamps, openGrid, type Streets } from '../src/world/gridStreets'
+import type { Lamps } from '../src/world/lights.decode'
+
+// Twenty-five years hour by hour take a while on a busy machine
+vi.setConfig({ testTimeout: 30000 })
+
+const HOUR = 3600000
+const DAY = 24 * HOUR
+const data = (path: string): ArrayBuffer => {
+  const b = gunzipSync(readFileSync(new URL(`../public/data/${path}`, import.meta.url)))
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
+}
+const text = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+const at = (y: number, m: number, d: number, h = 0, min = 0) => fromLocal(y, m, d, h, min)
+const levers = (l: Partial<Levers>): Levers => ({ ...DEFAULT_LEVERS, ...l })
+
+let file: GridFile
+let streets: Streets
+let flow: Flow
+
+beforeAll(() => {
+  loadDays(data('grid/days.bin'))
+  ;({ file, streets } = openGrid(data('grid/grid.bin'), data('light/lamps.bin')))
+  flow = new Flow(file.net)
+}, 60000)
+
+/** What reaches a site less what it draws. */
+const gap = (s: SitePower) => s.tva + s.turbines + s.solar + s.battery - s.demand
+
+describe('supply equals demand', () => {
+  it('at both Colossus sites, at any time and under any lever', () => {
+    const r = mulberry32(5)
+    const weathers: WeatherKind[] = ['clear', 'fair', 'overcast', 'rain', 'storm', 'fog', 'snow']
+    const worst = { gap: 0, least: 0, charge: 0, running: 0, demand: 0 }
+    for (let i = 0; i < 3000; i++) {
+      const ms = at(2024, 7, 1) + r() * 1300 * DAY
+      const l = levers({ outage: i % 3 ? 0 : r(), weather: weathers[Math.floor(r() * 7)]! })
+      for (const s of [colossus1(ms, l), colossus2(ms, l)]) {
+        worst.gap = Math.max(worst.gap, Math.abs(gap(s)))
+        worst.least = Math.min(worst.least, s.demand, s.tva, s.turbines, s.solar, s.water, s.turbinesRunning)
+        worst.charge = Math.max(worst.charge, -s.charge, s.charge - 1)
+        worst.running = Math.max(worst.running, s.turbinesRunning - s.turbinesStanding, s.temporaryRunning - s.temporaryStanding)
+        worst.demand = Math.max(worst.demand, s.demand - 1.25 * s.compute)
+      }
+    }
+    expect(worst.gap).toBeLessThan(1e-6)
+    expect(worst.least).toBeGreaterThan(-1e-9)
+    expect(worst).toMatchObject({ charge: 0, running: 0, demand: 0 })
+  })
+
+  it('at every station of the network', () => {
+    const r = mulberry32(8)
+    const { nodes, a, b } = file.net
+    const put = Float64Array.from(nodes, (_, i) => (i ? (r() - 0.6) * 300 : 0))
+    const mw = flow.solve(put)
+    const left = Float64Array.from(put)
+    for (let i = 0; i < mw.length; i++) {
+      left[a[i]!]! -= mw[i]!
+      left[b[i]!]! += mw[i]!
+    }
+    for (let i = 1; i < nodes.length; i++) expect(Math.abs(left[i]!)).toBeLessThan(1e-6)
+    // The network beyond the map makes up the difference, no more and no less
+    expect(left[0]!).toBeCloseTo(
+      put.reduce((x, y) => x + y, 0),
+      5,
+    )
+  })
+
+  it('for the whole county: what the plants and the lines from outside bring is what is used', () => {
+    for (const [ms, l] of [
+      [HOT, DEFAULT_LEVERS],
+      [MILD, DEFAULT_LEVERS],
+      [at(2026, 12, 24, 19), levers({ outage: 0.45 })],
+      [at(2003, 7, 22, 21), levers({ outage: stormOf2003(0.6) })],
+    ] as const) {
+      const s = flow.at(ms, l)
+      expect(s.city).toBeCloseTo(demandMW(ms, l), 6)
+      expect(s.colossus1).toBeCloseTo(colossus1(ms, l).tva, 6)
+      expect(s.colossus2).toBeCloseTo(colossus2(ms, l).tva, 6)
+      expect(s.allen + s.southaven + s.rest).toBeCloseTo(s.city + s.neighbours + s.colossus1 + s.colossus2, 6)
+      let outside = 0
+      s.mw.forEach((mw, i) => (outside += file.net.a[i] === 0 ? mw : file.net.b[i] === 0 ? -mw : 0))
+      expect(outside).toBeCloseTo(s.rest, 4)
+      // The columns of light over the stations together are the city and its neighbours
+      expect(s.taken.reduce((x, y) => x + y, 0)).toBeCloseTo(s.city + s.neighbours, 6)
+    }
+  })
+})
+
+describe('published figures', () => {
+  it('meets the yearly peaks of MLGW', () => {
+    // Every day of these summers; the other years are checked on the hottest day alone
+    for (const [year, days] of [
+      [2007, 107],
+      [2012, 107],
+      [2020, 107],
+      [2024, 107],
+    ] as const) {
+      let top = 0
+      for (let i = 0; i < days; i++) top = Math.max(top, peakOfDay(at(year, 6, 1 + i, 12)).mw)
+      expect(top / T.YEARLY_PEAK[year]!, `${year}`).toBeGreaterThan(0.99)
+      expect(top / T.YEARLY_PEAK[year]!, `${year}`).toBeLessThan(1.01)
+    }
+  })
+
+  it('has the record on August 15, 2007 and nothing above it since', () => {
+    const peak = peakOfDay(at(2007, 8, 15, 12))
+    expect(peak.mw).toBeGreaterThan(0.995 * T.RECORD_MW)
+    expect(peak.mw).toBeLessThan(1.005 * T.RECORD_MW)
+    for (let y = 2008; y <= 2026; y++) for (let d = 0; d < 80; d += 1) expect(wantedMW(at(y, 6, 20 + d, 16))).toBeLessThan(T.RECORD_MW * 1.005)
+  })
+
+  it('sells as much energy in a year as MLGW reports', () => {
+    for (const year of [2007, 2020]) {
+      let gwh = 0
+      for (let t = at(year, 1, 1); t < at(year + 1, 1, 1); t += 2 * HOUR) gwh += (wantedMW(t) * 2) / 1000
+      expect(Math.abs(gwh / T.YEARLY_ENERGY[year]! - 1), `${year}`).toBeLessThan(0.03)
+    }
+  })
+
+  it('counts customers and street lights as MLGW does', () => {
+    expect(customers(at(2024, 7, 1, 13))).toBe(439607)
+    expect(customers(at(2003, 7, 22))).toBe(420000)
+    expect(customersDark(at(2024, 7, 1, 13), levers({ outage: 0.5 }))).toBe(220000)
+    expect(T.STREET_LIGHTS).toBe(111145)
+  })
+
+  it('follows the storm of 2003 day by day', () => {
+    expect(stormOf2003(-0.1)).toBe(0)
+    expect(stormOf2003(0) * T.CUSTOMERS_2003).toBeCloseTo(338000, 0)
+    expect(stormOf2003(0)).toBeGreaterThan(0.8)
+    expect(stormOf2003(10) * T.CUSTOMERS_2003).toBeCloseTo(47000, 0)
+    expect(stormOf2003(15)).toBe(0)
+    expect(stormOf2003(400)).toBe(0)
+    for (let d = 0; d < 15; d += 0.25) expect(stormOf2003(d + 0.25)).toBeLessThan(stormOf2003(d))
+  })
+
+  it('gives Colossus 1 what TVA approved, and takes it away during an order', () => {
+    expect(colossus1(at(2024, 8, 1, 12)).tva).toBeLessThanOrEqual(8)
+    expect(colossus1(at(2025, 6, 1, 12)).tva).toBeCloseTo(150, 0)
+    // "One 150-megawatt load fell to about 5"
+    const order = orderOn(HOT)!
+    expect(colossus1(order.from - HOUR).tva).toBeCloseTo(150, 0)
+    expect(colossus1(order.from + 0.5 * HOUR).tva).toBeCloseTo(5, 0)
+    expect(colossus1(order.until - 60000).curtailed).toBe(true)
+    expect(colossus1(order.until + HOUR).tva).toBeCloseTo(150, 0)
+  })
+
+  it('has fifteen orders in 2026 up to the first of September', () => {
+    let n = 0
+    for (let i = 0; i < 243; i++) if (orderOn(at(2026, 1, 1 + i, 12))) n++
+    expect(n).toBe(15)
+  })
+
+  it('runs as many turbines in Southaven as the mayor said', () => {
+    const running = (ms: number) => colossus2(ms).temporaryRunning
+    expect(Math.abs(running(at(2026, 11, 30, 12)) - 45)).toBeLessThanOrEqual(4)
+    expect(Math.abs(running(at(2026, 12, 5, 12)) - 21)).toBeLessThanOrEqual(4)
+    expect(Math.abs(running(at(2026, 12, 31, 12)) - 12)).toBeLessThanOrEqual(4)
+    expect(colossus2(at(2027, 7, 16)).temporaryStanding).toBe(0)
+  })
+
+  it('evaporates 800,000 to 820,000 gallons a day at Colossus 1 on an ordinary day of 2026', () => {
+    let gallons = 0
+    for (let h = 0; h < 24; h++) gallons += colossus1(at(2026, 5, 6, h)).water / 24
+    expect(gallons).toBeGreaterThan(760000)
+    expect(gallons).toBeLessThan(860000)
+    expect(colossus2(HOT).water).toBe(0)
+  })
+
+  it('knows the chips and names of the company by date', () => {
+    expect(history(at(2024, 7, 22, 13)).chips).toBeCloseTo(32000, -2)
+    expect(history(at(2025, 2, 17, 12)).colossus1.chips).toBeCloseTo(200000, -2)
+    expect(history(at(2026, 7, 5)).company).toBe('xAI')
+    expect(history(at(2026, 7, 7)).company).toBe('SpaceXAI')
+    expect(history(at(2026, 10, 5)).company).toBe('SpaceXSI')
+    expect(history(at(2023, 1, 1))).toMatchObject({ chips: 0, compute: 0 })
+  })
+
+  it('has the measured heat of the days it tells about', () => {
+    expect(temperatureIsMeasured(HOT)).toBe(true)
+    expect(temperatureC(HOT) * 1.8 + 32).toBeCloseTo(98, 0)
+    expect(temperatureIsMeasured(at(2040, 1, 1))).toBe(false)
+  })
+})
+
+describe('nothing jumps', () => {
+  /** Largest change from one minute to the next. */
+  const steepest = (f: (ms: number) => number, from: number, hours: number) => {
+    let most = 0
+    let last = f(from)
+    for (let t = from + 60000; t <= from + hours * HOUR; t += 60000) {
+      const v = f(t)
+      most = Math.max(most, Math.abs(v - last))
+      last = v
+    }
+    return most
+  }
+
+  it('in the demand of the city: never steeper than the measured hours are', () => {
+    // The steepest hour in the table is 105 MW of base load and 14 MW for each of 17 degrees; a curve is steeper in its middle
+    const limit = (1.5 * (105 + 14 * 17)) / 60
+    for (const from of [HOT - 20 * HOUR, at(2026, 1, 26, 12), at(2026, 12, 31, 12), at(2007, 8, 14, 12)]) expect(steepest((t) => demandMW(t), from, 40)).toBeLessThan(limit)
+    // Also in the nights when the clocks change
+    for (const from of [at(2026, 3, 7, 12), at(2026, 10, 31, 12)]) expect(steepest((t) => demandMW(t), from, 40)).toBeLessThan(limit)
+  })
+
+  it('at the sites: an order takes half an hour, a cloudless morning longer', () => {
+    // Nearly all of 950 MW within 30 minutes, along a curve that is 1.5 times as steep in its middle
+    const limit = (mw: number) => (1.6 * mw) / 30
+    for (const from of [HOT - 14 * HOUR, at(2027, 7, 20, 3), at(2026, 12, 31, 12)]) {
+      for (const key of ['demand', 'tva', 'turbines', 'battery', 'solar'] as const) {
+        expect(
+          steepest((t) => colossus1(t)[key], from, 36),
+          key,
+        ).toBeLessThan(limit(300))
+        expect(
+          steepest((t) => colossus2(t)[key], from, 36),
+          key,
+        ).toBeLessThan(limit(950))
+      }
+      expect(steepest((t) => colossus1(t).charge, from, 36)).toBeLessThan(0.02)
+    }
+  })
+
+  it('in the flows when the outage lever moves a little', () => {
+    let last = flow.at(HOT)
+    for (let k = 1; k <= 200; k++) {
+      const s = flow.at(HOT, levers({ outage: k / 200 }))
+      let most = 0
+      s.mw.forEach((mw, i) => (most = Math.max(most, Math.abs(mw - last.mw[i]!))))
+      expect(most, `outage ${k / 200}`).toBeLessThan(75)
+      last = s
+    }
+    expect(last.city).toBeCloseTo(0, 6)
+  })
+
+  it('in the share of a district that still has power', () => {
+    expect(lit([], 0.4)).toBe(1)
+    expect(lit([0.2, 0.6], 0)).toBe(1)
+    expect(lit([0.2, 0.6], 0.4)).toBeCloseTo(0.5, 6)
+    expect(lit([0.2, 0.6], 1)).toBeCloseTo(0, 6)
+  })
+})
+
+describe('levers', () => {
+  it('moves the power from line to line when a part of the city goes dark', () => {
+    const [before, after] = [flow.at(HOT), flow.at(HOT, levers({ outage: 0.6 }))]
+    expect(after.city).toBeCloseTo(before.city * 0.4, 4)
+    let moved = 0
+    before.mw.forEach((mw, i) => (moved += Math.abs(mw - after.mw[i]!) > 20 ? 1 : 0))
+    expect(moved).toBeGreaterThan(40)
+    // The plants need not make as much, and Colossus 1 is assumed to lose its line when most lines are down
+    expect(after.allen).toBeLessThan(before.allen)
+    expect(colossus1(HOT, levers({ outage: 0.75 })).tva).toBe(0)
+  })
+
+  it('asks for more power in the heat and lets warm wires hang lower', () => {
+    const storm = levers({ weather: 'storm' })
+    expect(demandMW(HOT, storm)).toBeLessThan(demandMW(HOT))
+    expect(sunlight(HOT)).toBeGreaterThan(0.5)
+    expect(sunlight(MILD)).toBe(0)
+    expect(sagM(200, 1300, wireWarmth(HOT).still)).toBeGreaterThan(sagM(200, 1300, wireWarmth(MILD).still) + 0.5)
+    // A cold wire is short, but it never becomes a straight line
+    expect(sagM(200, 1300, -60)).toBeGreaterThan(0.5)
+    const p = [plantMW(HOT), plantMW(MILD)]
+    expect(p[0]!.allen).toBeGreaterThan(p[1]!.allen)
+    expect(plantMW(at(2002, 7, 1)).southaven).toBe(0)
+  })
+
+  it('hangs the wires in the shader by the same formula', () => {
+    const glsl = text('src/render/shaders/wire.vert.glsl').replace(/\s+/gu, ' ')
+    expect(glsl).toContain('s = span * span / (8.0 * curve)')
+    expect(glsl).toContain('sag = sqrt(max(s * s + 0.375 * span * span * 1.93e-5 * warm, 0.05 * s * s))')
+  })
+})
+
+describe('the channel', () => {
+  const channel = powerChannel(DEFAULT_LEVERS)
+
+  it('gives four readings at most, each with a basis and a note', () => {
+    for (const ms of [HOT, MILD, at(1996, 5, 1, 12), at(2003, 7, 22, 21), at(2024, 9, 1), at(2027, 6, 1)]) {
+      const all = channel.readings(ms)
+      expect(all.length).toBeGreaterThanOrEqual(2)
+      expect(all.length).toBeLessThanOrEqual(4)
+      for (const r of all) {
+        expect(r.note?.length).toBeGreaterThan(20)
+        expect(`${r.label}${r.value}${r.note}`).not.toMatch(/NaN|undefined|Infinity|\u2014|!/u)
+      }
+      // The desk rebuilds its details when these change, so they may not flicker
+      expect(channel.readings(ms + 1000).map((r) => r.label + r.note)).toEqual(all.map((r) => r.label + r.note))
+    }
+    const a = channel.activity(HOT)
+    expect(a).toBeGreaterThan(0.9)
+    expect(channel.activity(MILD)).toBeLessThan(0.35)
+  })
+
+  it('has one peak and one dusk for every day, also when the clocks change', () => {
+    for (const [from, days] of [
+      [at(2026, 3, 6, 23, 30), 5],
+      [at(2026, 10, 30, 0, 30), 5],
+      [at(2026, 7, 26), 5],
+    ] as const) {
+      const list = channel.happenings!(from, from + days * DAY)
+      expect(new Set(list.map((h) => h.id)).size).toBe(list.length)
+      const day = (ms: number) => localParts(ms).day
+      const peaks = list.filter((h) => h.id.startsWith('power-peak')).map((h) => day(h.ms))
+      expect(new Set(peaks).size).toBe(peaks.length)
+      expect(peaks.length).toBeGreaterThanOrEqual(days - 1)
+      expect(list.filter((h) => h.id.startsWith('power-lamps')).length).toBeGreaterThanOrEqual(days - 1)
+      for (const h of list) {
+        expect(h.ms).toBeGreaterThanOrEqual(from)
+        expect(`${h.title}${h.detail}`).not.toMatch(/NaN|undefined|\u2014|!/u)
+      }
+    }
+    expect(channel.happenings!(HOT - 6 * HOUR, HOT + HOUR).some((h) => h.id.startsWith('power-order'))).toBe(true)
+  })
+})
+
+describe('the three comparisons', () => {
+  it('says of the heat and the mild night what the numbers say', () => {
+    const { hot, mild, rows } = heatBesideNight()
+    expect(hot.city / mild.city).toBeGreaterThan(3)
+    expect(hot.share).toBeLessThan(1)
+    expect(hot.sag).toBeGreaterThan(mild.sag * 1.2)
+    expect(hot.water.allen * 24).toBeLessThanOrEqual(7e6)
+    expect(mild.water.allen * 24).toBeGreaterThanOrEqual(4e6)
+    expect(hot.order).toBe(true)
+    expect(rows.length).toBe(5)
+  })
+
+  it('turns the storm into steps of the outage lever', () => {
+    const spans = stormSpans()
+    spans.forEach((s, i) => {
+      if (i) expect(s.from).toBe(spans[i - 1]!.until)
+      expect(s.until).toBeGreaterThan(s.from)
+      expect(s.levers.outage!).toBeLessThanOrEqual(i ? spans[i - 1]!.levers.outage! : 0.81)
+    })
+    expect(stormDay(10).dark).toBe(47000)
+    // "about one customer in six"
+    expect(1 / stormDay(7).share).toBeCloseTo(5.7, 0)
+  })
+
+  it('puts Colossus beside the city', () => {
+    const all = GROWTH.map((g) => besideTheCity(g.ms))
+    for (let i = 1; i < all.length; i++) expect(all[i]!.colossus).toBeGreaterThan(all[i - 1]!.colossus)
+    for (const b of all) expect(b.lines + b.turbines + b.rest).toBeCloseTo(b.colossus, 6)
+    // "more power than the rest of the city draws on a mild evening"
+    expect(besideTheCity(at(2026, 12, 6, 21)).ratio).toBeGreaterThan(1)
+    expect(besideTheCity(at(2020, 1, 1)).text).toContain('no Colossus yet')
+    for (const s of POWER_SCENARIOS) {
+      expect(s.sources.length).toBeGreaterThan(1)
+      for (const m of s.moments!(HOT)) expect(Number.isFinite(m.ms)).toBe(true)
+    }
+  })
+})
+
+describe('the file with the lines', () => {
+  it('holds together', () => {
+    const s = file.supports
+    const { kinds, wires, loops, branches, net } = file
+    const holds = (support: number) => kinds[s.kind[support]!]!.holds.length
+    expect(file.towers).toBeGreaterThan(4500)
+    expect(kinds.length).toBeLessThan(256)
+    for (let i = 0; i < s.count; i++) {
+      if (!(Number.isFinite(s.x[i]!) && Number.isFinite(s.y[i]!) && s.kind[i]! < kinds.length)) throw new Error(`support ${i}`)
+      if (i < file.towers && (s.height[i]! < 6 || s.height[i]! > 100)) throw new Error(`height of ${i}: ${s.height[i]}`)
+      if (i >= file.street && (s.height[i]! < 8 || s.height[i]! > 18)) throw new Error(`height of pole ${i}: ${s.height[i]}`)
+    }
+    for (let i = 0; i < wires.length; i += 6)
+      if (wires[i + 2]! >= holds(wires[i]!) || wires[i + 3]! >= holds(wires[i + 1]!) || wires[i + 5]! >= file.lines.length) throw new Error(`wire ${i / 6}`)
+    for (let i = 0; i < loops.length; i += 8) if (Math.max(loops[i]!, loops[i + 1]!, loops[i + 2]!) >= file.street) throw new Error(`loop ${i / 8}`)
+    expect(branches.length).toBe(net.x.length)
+    for (const b of branches) for (const p of b.path) expect(p).toBeLessThan(file.street)
+    // No wire is fastened so low that a person could touch it
+    for (let i = 0; i < wires.length; i += 6)
+      for (const [support, hold] of [
+        [wires[i]!, wires[i + 2]!],
+        [wires[i + 1]!, wires[i + 3]!],
+      ] as const) {
+        const k = kinds[s.kind[support]!]!
+        const y = k.holds[hold]![1] + s.height[support]! - k.size[0]
+        if (y < 5) throw new Error(`${k.name} ${support} holds a wire at ${y.toFixed(1)} m`)
+      }
+    // The towers of the river crossings, as the lidar saw them
+    expect(s.height.subarray(0, file.towers).filter((h) => h > 85).length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('sorts all poles and spans of the streets into squares, each once', () => {
+    let [poles, spans] = [0, 0]
+    for (const c of streets.cells) {
+      poles += c.poles[1] - c.poles[0]
+      spans += c.spans[1] - c.spans[0]
+    }
+    expect(spans).toBe(file.spans.count)
+    let own = 0
+    for (let i = file.street; i < file.supports.count; i++) own += file.bare[i] ? 0 : 1
+    expect(poles).toBe(own)
+    expect(new Set(streets.spans).size).toBe(spans)
+  })
+
+  it('strings wires from lamp pole to lamp pole along one side of a street', () => {
+    const row = (e: number[], n: number, az: number, wood = true) => e.map((x) => ({ e: x, n, az, wood }))
+    const make = (posts: { e: number; n: number; az: number; wood: boolean }[]): Lamps => ({
+      count: posts.length,
+      cells: [],
+      e: Float32Array.from(posts, (p) => p.e),
+      n: Float32Array.from(posts, (p) => p.n),
+      y: new Float32Array(posts.length).fill(30),
+      kind: new Uint8Array(posts.length),
+      az: Uint8Array.from(posts, (p) => p.az),
+      lum: new Uint8Array(posts.length).fill(64),
+      flags: Uint8Array.from(posts, (p) => (p.wood ? 2 : 0)),
+      luck: new Float32Array(posts.length),
+    })
+    // Lamps every 55 m whose arms reach north over the street, then a gap of 200 m, then two more
+    const plain = linesOfLamps(make([...row([0, 55, 110, 165], 0, 64), ...row([365, 420], 0, 64)]), [], [])
+    expect(plain.pairs.length).toBe(4)
+    expect(new Set(plain.root).size).toBe(2)
+    // One lamp on a steel post: the line goes past it on a pole of its own
+    const past = linesOfLamps(make([...row([0], 0, 64), ...row([55], 0, 64, false), ...row([110], 0, 64)]), [], [])
+    expect(past.pairs.length).toBe(2)
+    expect(past.lamp).toEqual([0, 1, 1])
+    // Poles that are on the map already are left alone
+    expect(linesOfLamps(make(row([0, 55, 110], 0, 64)), [0, 55, 110], [0, 0, 0]).pairs.length).toBe(0)
+  })
+
+  it('calls the lines what people call them', () => {
+    expect(lineName('Allen - Southgate #2 161kV')).toBe('Allen to Southgate')
+    expect(lineName('Freeport - Miller Transmission Line')).toBe('Freeport to Miller')
+    expect(lineName('161 kV')).toBe('')
+  })
+})

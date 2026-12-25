@@ -112,7 +112,7 @@ export class Scenarios implements Panel {
       this.back,
     )
     this.view = tabs('Scenarios and levers', [
-      { id: 'list', name: 'Evenings', pane: list },
+      { id: 'list', name: 'Evenings', pane: h('div', {}, list) },
       { id: 'levers', name: 'Levers', pane: levers },
     ])
     this.root = this.view.root

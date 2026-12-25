@@ -9,6 +9,7 @@ import type { Followable, World } from '../world/World'
 import { Arc, type Sight } from './arc'
 import { Ride, sightOf, Take, Trip, Walk, type Aid, type Course } from './courses'
 import { FILM_SECONDS, lensFor, type Film } from './film'
+import { Gaze } from './Gaze'
 import { Grip } from './Grip'
 import { Hands, type Kind, type Point, type Wishes } from './Hands'
 import { CLEAR, Land, rayOf } from './land'
@@ -32,7 +33,7 @@ const HELP: LiveRig['help'] = [
   ['Drag', 'Pull the ground along'],
   ['Right drag  Ctrl + drag', 'Turn and tilt around a point'],
   ['Scroll  Pinch', 'Move closer or away'],
-  ['Double click', 'Go towards a point'],
+  ['Double click', 'Go towards a point, or sit beside what you follow'],
   ['Two fingers', 'Pinch, twist and tilt at once'],
   ['W  A  S  D', 'Move, as the arrow keys do'],
   ['Q  E', 'Turn left, turn right'],
@@ -100,7 +101,7 @@ export class Rig implements LiveRig {
     this.veil = new Veil(() => world.ctx?.engine?.post?.look?.uFade)
     const slope = (at: Point, fov: number) => this.slopes(at, fov)
     const lens = (fov: number) => lensFor(fov, this.camera.aspect)
-    this.aid = { land: this.land, slopes: slope, aspect: () => this.camera.aspect, lens }
+    this.aid = { world, land: this.land, slopes: slope, aspect: () => this.camera.aspect, lens }
     this.grip = new Grip(this.land, slope, () => Math.min(62, lens(46)))
     this.hands.onTap = (at, kind) => {
       const t = this.touch(at, kind)
@@ -132,11 +133,11 @@ export class Rig implements LiveRig {
 
   follow(target: Followable | null): void {
     if (!target) {
-      if (this.course instanceof Ride) this.release()
+      if (this.course instanceof Ride || this.course instanceof Gaze) this.release()
       return
     }
     if (this.following?.id === target.id) return
-    this.begin(new Ride(target, this.aid, { ...this.pose }), { cut: this.calm }, target)
+    this.begin(new (target.gaze ? Gaze : Ride)(target, this.aid, { ...this.pose }), { cut: this.calm }, target)
   }
 
   stand(east: number, north: number, facing?: readonly [east: number, north: number]): void {
@@ -283,6 +284,13 @@ export class Rig implements LiveRig {
       return
     }
     if (course instanceof Take) course.begin(ms, false)
+    if (course instanceof Gaze) {
+      // Turning the eyes to the sky is no journey: that course eases in by itself, while the camera comes to rest.
+      this.seconds = 3.6
+      this.fold()
+      for (const k of AXES) this.offset[k].set(0, this.speed[k])
+      return
+    }
     const d = towards(this.pose.yaw, this.pose.pitch)
     const height = Math.max(0, this.pose.up - this.land.at(this.pose.east, this.pose.north))
     const reach = clamp(this.land.meet(this.pose, d)?.reach ?? Infinity, 20, 60 + 5 * height)

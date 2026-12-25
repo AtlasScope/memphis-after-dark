@@ -1,10 +1,12 @@
 /** RHYTHM in the band: the guitar. Whole phrases arrive ready played. */
 import type { Orders } from '../recipes'
-import type { Phrase } from '../score'
+import { LETTING_GO, type Phrase } from '../score'
 import type { Booth } from './booth'
 
 export class Guitar {
   private readonly out: GainNode
+  /** Audio time at which the last note of the last phrase is let go. */
+  until = 0
 
   constructor(private readonly booth: Booth) {
     const { ctx } = booth
@@ -34,6 +36,8 @@ export class Guitar {
 
   play(p: Phrase, at: number, seed: number, outage: number): void {
     const b = this.booth.bakery.get('guitar', this.order(p, seed, outage), 0)
-    if (b) this.booth.shot(b, at, 1, this.out)
+    if (!b) return
+    this.booth.shot(b, at, 1, this.out)
+    this.until = at + p.seconds - LETTING_GO
   }
 }

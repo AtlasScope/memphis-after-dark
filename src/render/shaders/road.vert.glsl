@@ -34,7 +34,7 @@ void main() {
   w.y += uLift;
   vWorld = w;
   gl_Position = toClip(w);
-  if (vKind >= 32) {
+  if (vKind >= 32 && vKind != 72) { // ties lie on their own bed
     // Paint wins over the stone it lies on, also where two triangles bend differently.
     vec3 view = w - uCam;
     float d = length(view);

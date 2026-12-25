@@ -6,7 +6,7 @@ distance, holding short of runways in use and queueing for its recorded take-off
 """
 
 from collections import defaultdict
-from math import atan2, cos, hypot, pi, sin, sqrt
+from math import atan, atan2, cos, exp, hypot, pi, sin, sqrt, tan
 
 import numpy as np
 from numba import njit
@@ -27,7 +27,7 @@ FITS = {
 # Stands read from the June 2025 aerial photograph: position of the aircraft and the point where it leaves the taxi line.
 OTHER_STANDS = {
     "S1": ((7147, -10026), (7164, -9972)), "S2": ((7181, -10032), (7172, -9973)), "S3": ((7118, -10030), (7164, -9972)), "S4": ((7210, -10030), (7172, -9973)),
-    "S5": ((7090, -10026), (7164, -9972)), "S6": ((7162, -10042), (7168, -9973)), "S7": ((7236, -10014), (7172, -9973)), "S8": ((7064, -10020), (7164, -9972)),
+    "S5": ((7090, -10026), (7164, -9972)), "S6": ((7264, -10004), (7172, -9973)), "S7": ((7236, -10014), (7172, -9973)), "S8": ((7064, -10020), (7164, -9972)),
     "A1": ((8349, -9994), (8311, -9959)), "A2": ((8374, -9990), (8406, -9956)), "A3": ((8400, -9915), (8406, -9956)), "A4": ((8374, -9915), (8406, -9956)),
     "A5": ((8432, -9912), (8406, -9956)), "A6": ((8470, -9915), (8488, -9959)), "A7": ((8330, -9915), (8311, -9959)), "A8": ((8352, -9912), (8311, -9959)),
     "U1": ((8276, -10458), (8200, -10540)), "U2": ((8330, -10478), (8200, -10540)), "U3": ((8330, -10548), (8200, -10540)),
@@ -61,6 +61,16 @@ def resample(p, step=STEP):
     return np.c_[np.interp(s, d, p[:, 0]), np.interp(s, d, p[:, 1])], d[-1]
 
 
+def rounded(line, reach=4):
+    """Turns corners of the network into the wide curves that are painted on taxiways; both ends stay where they are."""
+    i = np.arange(len(line))
+    k = np.minimum(reach, np.minimum(i, len(line) - 1 - i))
+    for _ in range(2):
+        c = np.r_[np.zeros((1, 2)), np.cumsum(line, 0)]
+        line = (c[i + k + 1] - c[i - k]) / (2 * k + 1)[:, None]
+    return line
+
+
 def followed(line, wheelbase, heading0):
     """Main gear and heading when the nose wheel follows `line` (points STEP apart), as a towed bar does."""
     out, h = [], heading0
@@ -69,17 +79,29 @@ def followed(line, wheelbase, heading0):
             d = line[i] - line[i - 1]
             step = hypot(*d)
             if step > 1e-6:
-                h += sin(atan2(d[0], d[1]) - h) * step / wheelbase
+                # The exact pull along a straight step: a plain one would swing about where the step is longer than the aircraft.
+                way = atan2(d[0], d[1])
+                off = atan2(sin(way - h), cos(way - h))
+                h += off - 2 * atan(tan(min(max(off, -3.0), 3.0) / 2) * exp(-step / wheelbase))
         out.append((n[0] - wheelbase * sin(h), n[1] - wheelbase * cos(h), h))
     a = np.array(out)
     return a[:, :2], a[:, 2]
 
 
-def limits(xy, heading, top):
+def pushed(p, start=0):
+    """Main gear and heading of an aircraft that a tug pushes along `p`, tail first, leaving out the first `start` points."""
+    line = rounded(resample(p)[0], 5)
+    start = max(0, min(start, len(line) - 3))
+    return line[start:], np.unwrap(np.arctan2(*np.gradient(line, axis=0).T) + pi)[start:]
+
+
+def limits(xy, heading, top, slow=2.2):
     """Speed the bends allow, looking a little ahead so that braking is gentle."""
     turn = np.abs(np.gradient(np.unwrap(heading))) / STEP
-    v = np.minimum(top, np.sqrt(0.55 / np.maximum(turn, 1e-5)))
-    return np.maximum(v, 3.6)
+    turn = np.maximum(turn, 1e-5)
+    # No faster round a bend than passengers and cargo like it, and never more than seven degrees a second.
+    v = np.minimum(top, np.minimum(np.sqrt(0.6 / turn), 0.125 / turn))
+    return np.maximum(v, min(slow, top))
 
 
 def eased(v, start, end, up=0.45, down=0.55):
@@ -144,13 +166,15 @@ def arrival(ways, spots, f, stand, frame):
     for i, (p, way) in enumerate(legs):
         p = np.array(p)
         if i == 0:
-            p = np.r_[first, p[np.array([hypot(*(q - np.array([x0, y0]))) > along for q in p])]] if len(first) else p
+            # Only the start of the route is behind the last recorded point. The stand may well lie closer to the threshold.
+            ahead = int(np.argmax(np.hypot(p[:, 0] - x0, p[:, 1] - y0) > along))
+            p = np.r_[first, p[ahead:]] if len(first) else p
             a = p[-1] - p[-2]
             hs = atan2(a[0], a[1])
             last = len(legs) == 1
             reach = base + (nose - long / 2 if last else 0) * -1 + 2
             p = np.r_[p, straight(p[-1], hs, max(reach, 0) + 40)[1:]]
-            line, total = resample(p)
+            line = rounded(resample(p)[0])
             xy, hd = followed(line, base, h)
             # The nose wheel starts a wheelbase ahead of the main gear.
             skip = int(round(base / STEP))
@@ -168,10 +192,8 @@ def arrival(ways, spots, f, stand, frame):
             cap = np.minimum(cap, np.where(left < 30, 1.6, np.where(left < 95, 3.4, np.where(left < 260, 6.5, 99))))
             parts.append(Part(xy, hd, eased(cap, None, 0.3), v0=v))
         else:
-            line, total = resample(p)
-            xy = line
-            hd = np.unwrap(np.arctan2(*np.gradient(line, axis=0).T) + pi)
-            parts.append(Part(xy, hd, np.full(len(xy), 1.3), dwell=50, backwards=True))
+            xy, hd = pushed(p)
+            parts.append(Part(xy, hd, limits(xy, hd, 1.3, 0.4), dwell=50, backwards=True))
     return parts, d
 
 
@@ -189,12 +211,9 @@ def departure(ways, spots, f, stand, frame):
     for i, (p, way) in enumerate(legs):
         p = np.array(p)
         if way < 0:
-            line, _ = resample(p)
-            hd = np.unwrap(np.arctan2(*np.gradient(line, axis=0).T) + pi)
-            skip = int(round(c / STEP))
-            line, hd = line[skip:], hd[skip:]
+            line, hd = pushed(p, int(round(c / STEP)))
             line = line + (np.array(at) - np.array([sin(hd0), cos(hd0)]) * c - line[0]) * np.linspace(1, 0, len(line))[:, None]
-            parts.append(Part(line, hd, eased(np.full(len(line), 1.35), 0.2, 0.2, 0.12, 0.2), dwell=135, backwards=True))
+            parts.append(Part(line, hd, eased(limits(line, hd, 1.35, 0.4), 0.2, 0.2, 0.12, 0.2), dwell=135, backwards=True))
         else:
             along = np.array([(q[0] - x0) * sin(h) + (q[1] - y0) * cos(h) for q in p])
             across = np.array([(q[0] - x0) * cos(h) - (q[1] - y0) * sin(h) for q in p])
@@ -209,7 +228,7 @@ def departure(ways, spots, f, stand, frame):
                 a = p[1] - p[0]
                 start_h = atan2(a[0], a[1])
                 p = np.r_[[p[0] - np.array([sin(start_h), cos(start_h)]) * c], p]
-            line, _ = resample(p)
+            line = rounded(resample(p)[0])
             xy, hd = followed(line, base, start_h)
             skip = int(round(base / STEP))
             xy, hd = xy[skip:], hd[skip:]
@@ -254,144 +273,177 @@ def use_of_runways(flights):
 
 
 @njit(cache=True)
-def _run(start, first, count, hold_s, hold_t, dims, off, xy, head, cap, end, dwell, back, cross_at, cross, busy_at, busy, until, log, spent, begun):
-    """The clockwork of `simulate`, compiled. Everyone advances by one second at a time."""
-    n = len(start)
-    part, s, v = np.zeros(n, np.int64), np.zeros(n), np.zeros(n)
-    wait, stuck, state = np.zeros(n), np.zeros(n), np.zeros(n, np.int64)
-    pos, fwd = np.zeros((n, 2)), np.zeros((n, 2))
-    live = np.zeros(n, np.int64)
-    t, nxt, m_live = start[0], 0, 0
-    while t < until and (m_live > 0 or nxt < n):
-        if m_live == 0 and nxt < n and start[nxt] > t:
-            t = start[nxt]
-        while nxt < n and start[nxt] <= t:
-            live[m_live] = nxt
-            m_live += 1
-            state[nxt] = 1
-            begun[nxt, 0] = t
-            v[nxt] = cap[off[first[nxt]]] if dims[nxt, 4] > 0 else 0.0
-            nxt += 1
-        for a in range(m_live):
-            m = live[a]
-            p = first[m] + part[m]
-            i = min(int(s[m] / STEP), off[p + 1] - off[p] - 1) + off[p]
-            pos[m, 0], pos[m, 1] = xy[i, 0], xy[i, 1]
-            fwd[m, 0], fwd[m, 1] = sin(head[i]), cos(head[i])
-        for a in range(m_live):
-            m = live[a]
-            p = first[m] + part[m]
-            lo, hi = off[p], off[p + 1]
-            if t < wait[m]:
-                v[m] = 0
+def _drive(start, v0, off, xy, head, cap, end, dwell, back, cross, busy_at, busy, hold_s, hold_t, dims, near, at0, many, place, out_s, out_p):
+    """Drives one aircraft second by second among others whose ways are already fixed.
+
+    Brakes for whoever will be in the way when it gets there. Returns seconds taken, seconds too close to somebody and
+    whether it arrived; progress and part go to `out_s` and `out_p`.
+    """
+    parts = len(end)
+    p, s, v, t, wait, close = 0, 0.0, v0, start, start, 0
+    mine = np.zeros((3, 2))
+    k = 0
+    while k < len(out_s) - 1:
+        out_s[k], out_p[k] = s, p
+        lo, hi = off[p], off[p + 1]
+        here = min(int(s / STEP) + lo, hi - 1)
+        # Too close to anyone now? Discs at the nose, the wings and the tail stand for the outline.
+        fx, fy = sin(head[here]), cos(head[here])
+        for d, e in enumerate((dims[0] - 0.25 * dims[3], 0.0, -(dims[2] - dims[0] - 0.4 * dims[3]))):
+            mine[d, 0], mine[d, 1] = xy[here, 0] + fx * e, xy[here, 1] + fy * e
+        for j in near:
+            q = int(t - at0[j])
+            if q < 0 or q >= many[j]:
                 continue
-            stop = end[p]
-            for c in range(cross_at[m], cross_at[m + 1]):
-                line = cross[c, 1] - 85
-                if int(cross[c, 0]) == part[m] and line > s[m] - 6 and line < stop:
-                    when = t + max(0.0, line - s[m]) / 8
-                    k = int(cross[c, 2])
-                    free = when
-                    for q in range(busy_at[k], busy_at[k + 1]):
-                        if busy[q, 1] < free:
-                            continue
-                        if busy[q, 0] > free + 26:
-                            break
-                        free = busy[q, 1]
-                    if free > when + 1:
-                        stop = max(line, s[m])
-            last = part[m] == count[m] - 1
-            if hold_s[m] >= 0 and last and s[m] <= hold_s[m] + 1 and t < hold_t[m]:
-                stop = min(stop, hold_s[m])
-            blocked = False
-            if stuck[m] <= 60 and (back[p] == 0 or s[m] > 8):
-                look = 95 + v[m] * v[m] / 1.1
-                i0 = min(int(s[m] / STEP) + lo, hi - 1)
-                i1 = min(i0 + int(look / STEP) + 2, hi)
-                for b in range(m_live):
-                    o = live[b]
-                    if o == m or abs(pos[o, 0] - pos[m, 0]) > 230 or abs(pos[o, 1] - pos[m, 1]) > 230:
-                        continue
-                    wide = max(18.0, 0.62 * (dims[m, 3] + dims[o, 3]))
-                    hit = -1
-                    for i in range(i0, i1):
-                        for e in (0.0, dims[o, 0] - 4, -(dims[o, 2] - dims[o, 0] - 6)):
-                            dx = xy[i, 0] - pos[o, 0] - fwd[o, 0] * e
-                            dy = xy[i, 1] - pos[o, 1] - fwd[o, 1] * e
-                            if dx * dx + dy * dy < wide * wide:
-                                hit = i - i0
-                                break
-                        if hit >= 0:
-                            break
-                    if hit < 0 or (hit == 0 and hypot(xy[i0, 0] - pos[o, 0], xy[i0, 1] - pos[o, 1]) < 12):
-                        continue
-                    if o > m:
-                        # The other one set off later: it gives way if I am in its way as well.
-                        q = first[o] + part[o]
-                        j0 = min(int(s[o] / STEP) + off[q], off[q + 1] - 1)
-                        mutual = False
-                        for i in range(j0, min(j0 + int(95 / STEP) + 2, off[q + 1])):
-                            if hypot(xy[i, 0] - xy[i0, 0], xy[i, 1] - xy[i0, 1]) < wide:
-                                mutual = True
-                                break
-                        if mutual:
-                            continue
-                    gap = s[m] + hit * STEP - dims[m, 2] * 0.75
-                    if gap < stop:
-                        stop = max(gap, s[m])
-                        blocked = True
-            i = min(int(s[m] / STEP) + lo, hi - 1)
-            left = max(stop - s[m], 0.0)
-            want = min(cap[i], cap[min(i + 1, hi - 1)] + 0.4, sqrt(left) + (0.05 if left > 0.5 else 0.0))
-            v[m] = min(v[m] + 0.5, want) if want > v[m] else max(want, v[m] - 1.6)
-            stuck[m] = stuck[m] + 1 if blocked and v[m] < 0.3 else max(0.0, stuck[m] - 2)
-            s[m] = min(s[m] + v[m], end[p])
-            k = int(t + 1 - begun[m, part[m]])
-            if k < log.shape[2]:
-                log[m, part[m], k] = s[m]
-                spent[m, part[m]] = k
-            if s[m] >= end[p] - 0.6:
-                log[m, part[m], min(k, log.shape[2] - 1)] = end[p]
-                if not last:
-                    part[m] += 1
-                    s[m] = v[m] = 0.0
-                    wait[m] = t + 1 + dwell[p]
-                    begun[m, part[m]] = wait[m]
-                else:
-                    state[m] = 2
-        k = 0
-        for a in range(m_live):
-            if state[live[a]] == 1:
-                live[k] = live[a]
-                k += 1
-        m_live = k
+            ox, oy = place[j, q, 0], place[j, q, 1]
+            if abs(ox - xy[here, 0]) > 150 or abs(oy - xy[here, 1]) > 150:
+                continue
+            gx, gy = sin(place[j, q, 2]), cos(place[j, q, 2])
+            h0, h1, h2 = place[j, -1, 0], place[j, -1, 1], place[j, -1, 2]
+            hit = False
+            for d in range(3):
+                r1 = dims[3] * (0.3 if d == 0 else 0.92 if d == 1 else 0.42)
+                for e, r2 in ((h0 - 0.25 * h2, 0.3 * h2), (0.0, 0.92 * h2), (-(h1 - h0 - 0.4 * h2), 0.42 * h2)):
+                    if hypot(ox + gx * e - mine[d, 0], oy + gy * e - mine[d, 1]) < r1 + r2:
+                        hit = True
+            if hit:
+                close += 1
+        if p == parts - 1 and s >= end[p] - 0.6:
+            return k, close, True
         t += 1
-    return state
+        k += 1
+        if t <= wait:
+            v = 0.0
+            continue
+        stop = end[p]
+        for c in range(len(cross)):
+            line = cross[c, 1] - 85
+            if int(cross[c, 0]) == p and line > s - 6 and line < stop:
+                when = t + max(0.0, line - s) / 8
+                r = int(cross[c, 2])
+                free = when
+                for q in range(busy_at[r], busy_at[r + 1]):
+                    if busy[q, 1] < free:
+                        continue
+                    if busy[q, 0] > free + 26:
+                        break
+                    free = busy[q, 1]
+                if free > when + 1:
+                    stop = max(line, s)
+        if hold_s >= 0 and p == parts - 1 and s <= hold_s + 1 and t < hold_t:
+            stop = min(stop, hold_s)
+        if back[p] == 0:
+            reach = 70 + v * v / 1.2
+            for i in range(here, min(here + int(reach / STEP) + 2, hi)):
+                ahead = (i - here) * STEP
+                if s + ahead - dims[2] * 0.62 >= stop:
+                    break
+                when = t + ahead / max(v, 3.5)
+                for j in near:
+                    q = int(when - at0[j])
+                    if q < 0 or q >= many[j]:
+                        continue
+                    ox, oy = place[j, q, 0], place[j, q, 1]
+                    if abs(ox - xy[i, 0]) > 110 or abs(oy - xy[i, 1]) > 110:
+                        continue
+                    gx, gy = sin(place[j, q, 2]), cos(place[j, q, 2])
+                    h0, h1, h2 = place[j, -1, 0], place[j, -1, 1], place[j, -1, 2]
+                    wide = max(17.0, 0.6 * (dims[3] + h2))
+                    for e in (h0 - 4, 0.0, -(h1 - h0 - 6)):
+                        dx, dy = ox + gx * e - xy[i, 0], oy + gy * e - xy[i, 1]
+                        # Whoever comes from behind has to look out himself.
+                        if dx * dx + dy * dy < wide * wide and dx * sin(head[i]) + dy * cos(head[i]) > -8:
+                            stop = min(stop, max(s, s + ahead - dims[2] * 0.62))
+                            break
+        left = max(stop - s, 0.0)
+        want = min(cap[here], cap[min(here + 1, hi - 1)] + 0.4, sqrt(left) + (0.05 if left > 0.5 else 0.0))
+        v = min(v + 0.5, want) if want > v else max(want, v - 1.6)
+        s = min(s + v, end[p])
+        if s >= end[p] - 0.6 and p < parts - 1:
+            out_s[k], out_p[k] = end[p], p
+            wait = t + dwell[p]
+            p += 1
+            s = v = 0.0
+    return k, close, False
 
 
-def simulate(movers, busy, until):
-    """Moves everyone second by second. Whoever set off first has right of way. Fills in `log` and `done`."""
-    movers = sorted(movers, key=lambda m: m.start)
-    parts = [p for m in movers for p in m.parts]
-    names = sorted(busy)
-    count = np.array([len(m.parts) for m in movers])
-    log = np.full((len(movers), count.max(), 7200), np.nan, np.float32)
-    spent, begun = np.zeros((len(movers), count.max()), np.int64), np.zeros((len(movers), count.max()))
-    log[:, :, 0] = 0
-    cross = [[(c[0], c[1], names.index(c[2])) for c in m.cross if c[2] in names] for m in movers]
-    state = _run(
-        np.array([float(m.start) for m in movers]), np.r_[0, np.cumsum(count)[:-1]], count,
-        np.array([float(m.hold[0]) if m.hold else -1.0 for m in movers]), np.array([float(m.hold[1]) if m.hold else 0.0 for m in movers]),
-        np.array([[*SHAPE[m.model], m.parts[0].v0] for m in movers]),
-        np.r_[0, np.cumsum([len(p.xy) for p in parts])], np.concatenate([p.xy for p in parts]).astype(float), np.concatenate([p.heading for p in parts]).astype(float),
-        np.concatenate([p.cap for p in parts]).astype(float), np.array([float(p.end) for p in parts]), np.array([float(p.dwell) for p in parts]), np.array([int(p.backwards) for p in parts]),
-        np.r_[0, np.cumsum([len(c) for c in cross])], np.array([c for l in cross for c in l] or [(0, 0, 0)], float).reshape(-1, 3),
-        np.r_[0, np.cumsum([len(busy[k]) for k in names])], np.concatenate([np.array(busy[k], float) for k in names]), float(until), log, spent, begun)
-    for i, m in enumerate(movers):
-        m.done = state[i] == 2
-        m.log = [[(begun[i, k] + j, float(log[i, k, j])) for j in range(spent[i, k] + 1)] for k in range(len(m.parts)) if k == 0 or begun[i, k] > 0]
-        while len(m.log) < len(m.parts):
-            m.log.append([(m.log[-1][-1][0] + 1, 0.0)])
+class Yard:
+    """Everyone whose way over the airport is settled, second by second."""
+
+    LONG = 5400
+
+    def __init__(self, busy, room):
+        self.names = sorted(busy)
+        self.busy_at = np.r_[0, np.cumsum([len(busy[k]) for k in self.names])]
+        self.busy = np.concatenate([np.array(busy[k], float) for k in self.names])
+        self.at0, self.many = np.zeros(room), np.zeros(room, np.int64)
+        # The last slot of a row holds nose, length and half span.
+        self.place = np.zeros((room, self.LONG + 1, 3), np.float32)
+        self.n = 0
+
+    def ready(self, m):
+        """The arrays `_drive` wants, made once per aircraft."""
+        ps = m.parts
+        m.flat = (
+            np.r_[0, np.cumsum([len(p.xy) for p in ps])], np.concatenate([p.xy for p in ps]).astype(float), np.concatenate([p.heading for p in ps]).astype(float),
+            np.concatenate([p.cap for p in ps]).astype(float), np.array([float(p.end) for p in ps]), np.array([float(p.dwell) for p in ps]), np.array([int(p.backwards) for p in ps]),
+            np.array([(c[0], c[1], self.names.index(c[2])) for c in m.cross if c[2] in self.names], float).reshape(-1, 3))
+
+    def drive(self, m, start, hold_s=-1.0, hold_t=0.0):
+        near = np.nonzero((self.at0[: self.n] < start + 2400) & (self.at0[: self.n] + self.many[: self.n] > start))[0]
+        s, part = np.zeros(self.LONG), np.zeros(self.LONG, np.int64)
+        n, close, done = _drive(float(start), float(m.parts[0].v0), *m.flat, self.busy_at, self.busy, float(hold_s), float(hold_t), np.array(SHAPE[m.model]), near, self.at0, self.many, self.place, s, part)
+        return n, close, done, s[: n + 1], part[: n + 1]
+
+    def settle(self, m, start, run):
+        n, close, done, s, part = run
+        off, xy, head = m.flat[:3]
+        i = np.minimum(np.round(s / STEP).astype(int) + off[part], off[part + 1] - 1)
+        j = self.n
+        self.at0[j], self.many[j] = start, len(s)
+        self.place[j, : len(s), :2], self.place[j, : len(s), 2] = xy[i], head[i]
+        self.place[j, -1] = SHAPE[m.model][0], SHAPE[m.model][2], SHAPE[m.model][3]
+        self.n += 1
+        t = start + np.arange(len(s))
+        m.log = [np.c_[t[part == k], s[part == k]] for k in range(len(m.parts))]
+        m.log = [l if len(l) else np.array([[t[-1] + 1.0, 0.0]]) for l in m.log]
+        m.start, m.close, m.done = start, close, done
+
+
+def settle_all(yard, arrivals, departures, say):
+    """Plans one aircraft after the other around those before it: landings first, then take-offs in recorded order."""
+    for m in arrivals + departures:
+        yard.ready(m)
+    crowd, late = 0, 0
+    for m in arrivals:
+        best = None
+        for wait in range(0, 361, 20):
+            run = yard.drive(m, m.start, m.clear if wait else -1, m.start + 45 + wait)
+            cost = run[1] + (0 if run[2] else 5000) + wait * 0.01
+            if best is None or cost < best[0]:
+                best = (cost, run)
+            if run[2] and run[1] == 0:
+                break
+        yard.settle(m, m.start, best[1])
+        crowd += best[1][1] > 0
+    for m in departures:
+        first = m.start
+        best = None
+        for go in range(70):
+            # The wished moment first, then a little later or earlier in turn.
+            start = first + (go + 1) // 2 * 15 * (1 if go % 2 else -1)
+            run = yard.drive(m, start, *m.hold)
+            over = start + run[0] - (m.roll - 2)
+            cost = run[1] * 3 + max(over, 0) * 2 + (0 if run[2] else 5000) + go * 0.02
+            if best is None or cost < best[0]:
+                best = (cost, start, run, over)
+            if cost < 2:
+                break
+        yard.settle(m, best[1], best[2])
+        m.late = best[3]
+        late += best[3] > 0
+        crowd += best[2][1] > 0
+    say(f"  {len(arrivals)} landings, {len(departures)} take-offs: {late} late, {crowd} come close to another")
 
 
 def plan_stands(visits, spots, sizes, ramps, seed):
@@ -423,25 +475,83 @@ def plan_stands(visits, spots, sizes, ramps, seed):
     return visits
 
 
-def simplified(t, *cols, tol):
-    """Indices of the samples needed so that straight lines between them stay within `tol` of every column."""
-    keep = {0, len(t) - 1}
-    stack = [(0, len(t) - 1)]
-    while stack:
-        a, b = stack.pop()
-        if b - a < 2:
-            continue
-        x = (t[a + 1: b] - t[a]) / max(t[b] - t[a], 1e-9)
-        worst, at = 0, None
-        for c, e in zip(cols, tol):
-            d = np.abs(c[a] + (c[b] - c[a]) * x - c[a + 1: b]) / e
-            k = int(np.argmax(d))
-            if d[k] > worst:
-                worst, at = d[k], a + 1 + k
-        if worst > 1:
-            keep.add(at)
-            stack += [(a, at), (at, b)]
-    return np.array(sorted(keep))
+def steady_slopes(t, v):
+    """Slopes between samples: neighbouring differences weighted by distance, never overshooting."""
+    d, h = np.diff(v) / np.maximum(np.diff(t), 1e-3), np.diff(t)
+    m = np.r_[d[0], (d[:-1] * h[1:] + d[1:] * h[:-1]) / (h[:-1] + h[1:]), d[-1]] if len(d) > 1 else np.array([d[0], d[0]])
+    for i, x in enumerate(d):
+        if abs(x) <= 1e-4:
+            m[i] = m[i + 1] = 0
+        else:
+            way = 1 if x > 0 else -1
+            for k in (i, i + 1):
+                m[k] = min(max(m[k] * way, 0), 3 * abs(x)) * way
+    return m
+
+
+def cubic(t, v, m, x):
+    i = np.clip(np.searchsorted(t, x, side="right") - 1, 0, len(t) - 2)
+    h = np.maximum(t[i + 1] - t[i], 1e-3)
+    s = (x - t[i]) / h
+    return (2 * s**3 - 3 * s**2 + 1) * v[i] + (s**3 - 2 * s**2 + s) * h * m[i] + (3 * s**2 - 2 * s**3) * v[i + 1] + (s**3 - s**2) * h * m[i + 1]
+
+
+def progress_knots(t, s, tol=1.6):
+    """Few samples of progress over time whose cubic stays within `tol` metres."""
+    keep = [0, len(t) - 1]
+    while len(keep) < len(t):
+        k = np.array(keep)
+        off = np.abs(cubic(t[k], s[k], steady_slopes(t[k], s[k]), t) - s) / tol
+        off[k] = 0
+        more = [a + int(np.argmax(off[a:b])) for a, b in zip(keep[:-1], keep[1:]) if b - a > 1 and off[a:b].max() > 1]
+        if not more:
+            break
+        keep = sorted({*keep, *more})
+    return np.array(keep)
+
+
+def bent(s, x, y, course, at):
+    """Points on the cubic through knots with given courses, and the course between them, as the browser draws a way."""
+    i = np.clip(np.searchsorted(s, at, side="right") - 1, 0, len(s) - 2)
+    h = np.maximum(s[i + 1] - s[i], 1e-3)
+    u = (at - s[i]) / h
+    a, b, c, d = 2 * u**3 - 3 * u**2 + 1, (u**3 - 2 * u**2 + u) * h, 3 * u**2 - 2 * u**3, (u**3 - u**2) * h
+    px, py = (a * v[i] + b * t[i] + c * v[i + 1] + d * t[i + 1] for v, t in ((x, np.sin(course)), (y, np.cos(course))))
+    return px, py, cubic(s, course, steady_slopes(s, course), at)
+
+
+def way_knots(xy, heading, back, tol=0.3, lean=0.03):
+    """Few knots (index, east, north, half degrees) that keep to the way within `tol` metres and `lean` radians.
+
+    The course is kept and drawn by itself: taken from the rounded positions it would shiver in tight turns.
+    """
+    n = len(xy)
+    s = np.arange(n) * STEP
+    course = np.unwrap(heading) + (pi if back else 0)
+    turn = np.round(np.degrees(course) * 2)
+    q = np.round(xy * 5) / 5
+    keep = [0, n - 1]
+    while len(keep) < n:
+        k = np.array(keep)
+        px, py, h = bent(s[k], q[k, 0], q[k, 1], np.radians(turn[k] / 2), s)
+        off = np.maximum(np.hypot(px - xy[:, 0], py - xy[:, 1]) / tol, np.abs(h - course) / lean)
+        off[k] = 0
+        more = [a + int(np.argmax(off[a:b])) for a, b in zip(keep[:-1], keep[1:]) if b - a > 1 and off[a:b].max() > 1]
+        if not more:
+            break
+        keep = sorted({*keep, *more})
+    k = np.array(keep)
+    return np.c_[k, np.round(xy[k] * 5), turn[k]].astype(int)
+
+
+def residuals(w):
+    """What is left of each knot's position after the guess that the way bends evenly from the one before."""
+    a = np.radians(w[:, 3] / 2)
+    ds, da = np.diff(w[:, 0]) * STEP, np.diff(a)
+    long = ds * (1 - da * da / 24) * 5
+    mid = a[:-1] + da / 2
+    guess = np.c_[np.floor(np.sin(mid) * long + 0.5), np.floor(np.cos(mid) * long + 0.5)].astype(int)
+    return np.diff(w[:, 1:3], axis=0) - guess
 
 
 def choreograph(flights, ways, sizes, ramps, seed, log=print):
@@ -488,6 +598,8 @@ def choreograph(flights, ways, sizes, ramps, seed, log=print):
                 parts, d = got
                 own = {PAIR.get(f["rw"], f["rw"])}
                 m = Mover(("a", f["i"]), f["model"], parts, f["stop_t"], crossings(parts, ways, own))
+                # Clear of the runway: where it may wait for others to pass.
+                m.clear = float(max(0, d - f["stop_along"]) + 150)
                 movers.append(m)
                 info[m.key] = v
         if v["dep"]:
@@ -505,37 +617,27 @@ def choreograph(flights, ways, sizes, ramps, seed, log=print):
     for q in departures.values():
         q.sort(key=lambda e: e[0]["roll"])
         before = -FAR
-        for f, m in q:
-            run = [(p.end, p) for p in m.parts]
+        for k, (f, m) in enumerate(q):
             drive = sum(STEP / max(c, 0.5) for p in m.parts for c in p.cap[: int(p.end / STEP) + 1]) + sum(p.dwell for p in m.parts[:-1])
             last = m.parts[-1]
-            line_up = sum(STEP / max(c, 0.5) for c in last.cap[int(m.hold[0] / STEP):]) + 6
-            m.hold[1] = max(before + 6, f["roll"] - line_up - 45 * rng.random() - 10)
-            m.hold[1] = min(m.hold[1], f["roll"] - line_up)
-            m.start = round(m.hold[1] - 1.12 * (drive - line_up) - 90 - 260 * rng.random())
+            line_up = sum(STEP / max(c, 0.5) for c in last.cap[int(m.hold[0] / STEP):]) + 9
+            m.hold[1] = min(max(before + 6, f["roll"] - line_up - 45 * rng.random() - 10), f["roll"] - line_up)
+            # In the rush they line up nose to tail; at quiet hours nobody waits long.
+            rush = sum(1 for g, _ in q[max(0, k - 12): k] if g["roll"] > f["roll"] - 720)
+            m.start = round(m.hold[1] - 1.06 * (drive - line_up) - 30 - 70 * rng.random() - 42 * rush)
             m.roll = f["roll"]
             before = f["roll"]
-    for go in range(8):
-        simulate(movers, busy, 110000)
-        late = 0
-        for m in movers:
-            if m.key[0] == "d":
-                over = (m.log[-1][-1][0] if m.done else m.roll + 400) - (m.roll - 2)
-                if over > 0:
-                    late += 1
-                    m.start -= round(over + 25)
-        log(f"  pass {go}: {late} of {len(movers)} not in place in time", flush=True)
-        if late < 6:
-            break
+    yard = Yard(busy, len(movers))
+    landed = sorted((m for m in movers if m.key[0] == "a"), key=lambda m: m.start)
+    settle_all(yard, landed, sorted((m for m in movers if m.key[0] == "d"), key=lambda m: m.roll), log)
     # The few that are still late hurry a little: the recorded take-off cannot wait.
     for m in movers:
         if m.key[0] != "d":
             continue
         if not m.done:
-            m.log[-1].append((m.log[-1][-1][0] + 60, m.parts[-1].end))
+            m.log[-1] = np.r_[m.log[-1], [[m.log[-1][-1][0] + 60, m.parts[-1].end]]]
         over = m.log[-1][-1][0] - (m.roll - 2)
         if over > 0:
             t0 = m.log[-1][0][0]
-            k = (m.roll - 2 - t0) / max(m.log[-1][-1][0] - t0, 1)
-            m.log[-1] = [(t0 + (t - t0) * k, s) for t, s in m.log[-1]]
+            m.log[-1][:, 0] = t0 + (m.log[-1][:, 0] - t0) * (m.roll - 2 - t0) / max(m.log[-1][-1][0] - t0, 1)
     return placed, movers, info, spots

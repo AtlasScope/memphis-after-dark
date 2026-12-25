@@ -229,7 +229,7 @@ def robust_plane(x, y, z, flat, turns=12):
             if abs(t) >= 1:
                 continue
             w = (1 - t * t) ** 2
-            v0, v1, v2 = 1.0, x[i] - mx, y[i] - my
+            v1, v2 = x[i] - mx, y[i] - my
             s[0, 0] += w
             s[0, 1] += w * v1
             s[0, 2] += w * v2
@@ -401,12 +401,26 @@ def measure(g, parts, z, use, tall):
             p.update(a=a1, b=b1, c=c1)
         else:
             p.update(a=a, b=0.0, c=0.0)
+        # A plane laid across the foot of a tower climbs far above anything measured there.
+        q = np.asarray(p["poly"].exterior.coords)
+        t = p["a"] + p["b"] * q[:, 0] + p["c"] * q[:, 1]
+        if np.hypot(p["b"], p["c"]) > 1.5 or t.max() > np.percentile(h, 96) + 1.0 or t.min() < np.percentile(h, 4) - 1.6:
+            p.update(a=a, b=0.0, c=0.0)
+        p["rough"] = float(np.median(np.abs(h - p["a"] - p["b"] * x - p["c"] * y)))
         p["ground"] = float(np.median(g.ground[c]))
         ce = np.asarray(p["poly"].representative_point().coords[0])
         p["h"] = p["a"] + p["b"] * ce[0] + p["c"] * ce[1] - p["ground"]
         out.append(p)
-    out = tidy(out)
-    return [p for p in out if not p.get("small") and p["h"] >= tall]
+    out = [p for p in tidy(out) if not p.get("small") and p["h"] >= tall]
+    # A piece that is ragged all over and stands above its calm neighbours is the crown of a tree that hangs over the roof.
+    calm = [p for p in out if p.get("rough", 0) < 0.6]
+    if calm:
+        usual = float(np.average([p["h"] for p in calm], weights=[p["area"] for p in calm]))
+        for p in out:
+            if p.get("rough", 0) > 1.0 and p["h"] > usual + 2.5 and p["h"] < 32:
+                q = max(calm, key=lambda q: p["poly"].intersection(q["poly"].buffer(0.05)).length + q["area"] * 1e-4)
+                p.update(a=q["a"], b=q["b"], c=q["c"], h=q["h"], ground=q["ground"], crown=True)
+    return out
 
 
 def _width(p):
@@ -493,7 +507,10 @@ def rooftop(g, top, least=0.6, most=40, pitched=False):
             continue
         drum = 0.68 < full < 0.9 and 0.8 < w / h < 1.25 and w * g.cell > 2.4 and _round(c)
         taper = float((r > 0.6 * r.max()).mean())
-        out.append(dict(u=cu, v=cv, hu=w * g.cell / 2 * k, hv=h * g.cell / 2 * k, h=hgt, peak=float(r.max()), round=bool(drum), base=float(np.median(z)), size=float(a * g.cell**2 * hgt), taper=taper))
+        # How ragged its top is: machines and penthouses are level, crowns of trees are not.
+        core = cv2.erode(c.astype(np.uint8), np.ones((3, 3), np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0) > 0
+        rough = float(np.subtract(*np.percentile(r[core[c]], [75, 25]))) if core.sum() > 5 else 0.0
+        out.append(dict(u=cu, v=cv, hu=w * g.cell / 2 * k, hv=h * g.cell / 2 * k, h=hgt, peak=float(r.max()), round=bool(drum), base=float(np.median(z)), size=float(a * g.cell**2 * hgt), taper=taper, rough=rough))
     out.sort(key=lambda q: -q["size"])
     return out[:most]
 
@@ -503,7 +520,8 @@ def _round(c):
     h, w = c.shape
     y, x = np.mgrid[0:h, 0:w]
     r = np.hypot((x + 0.5 - w / 2) / (w / 2), (y + 0.5 - h / 2) / (h / 2))
-    return c[r > 1.08].mean() < 0.25 and c[r < 0.92].mean() > 0.9 if (r > 1.08).any() else False
+    out, core = c[r > 1.08], c[r < 0.92]
+    return bool(len(out) and len(core) and out.mean() < 0.25 and core.mean() > 0.9)
 
 
 def parapets(g, parts):

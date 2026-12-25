@@ -24,7 +24,8 @@ interface Kind {
   fall?: readonly [number, number]
   /** How many days later all this happens on the latest trees, in spring and in autumn. */
   lag?: readonly [number, number]
-  /** Share of leaves that stay on through the winter, on the earliest and the latest trees, and their colour. */
+  /** Share of leaves that stay on through the winter, on the earliest and the latest trees, and their colour. A number below
+   *  0 for the earliest means that only the later part of the trees keeps any. */
   stay?: readonly [number, number]
   dry?: Rgb
 }
@@ -36,7 +37,7 @@ export const KINDS: Record<string, Kind> = {
   // Willow oak and water oak.
   oak: {
     bark: [0.115, 0.104, 0.092], twig: 1.12, gloss: 0.012, green: [0.055, 0.088, 0.026], fresh: [0.13, 0.17, 0.045],
-    turn: [[0.27, 0.175, 0.04], [0.2, 0.095, 0.032]], out: [88, 106], turning: [306, 326], fall: [318, 346], lag: [6, 16], stay: [0, 0.3], dry: [0.17, 0.1, 0.05],
+    turn: [[0.25, 0.165, 0.045], [0.165, 0.098, 0.042]], out: [88, 106], turning: [306, 326], fall: [318, 346], lag: [6, 16], stay: [-0.3, 0.24], dry: [0.135, 0.09, 0.05],
   },
   // Elm and hackberry.
   vase: {
@@ -46,7 +47,7 @@ export const KINDS: Record<string, Kind> = {
   // Tulip poplar turns yellow, sweetgum red to purple, red maple between them.
   upright: {
     bark: [0.15, 0.137, 0.121], twig: 1, gloss: 0.008, green: [0.06, 0.1, 0.03], fresh: [0.13, 0.19, 0.05],
-    turn: [[0.4, 0.27, 0.04], [0.25, 0.045, 0.035]], out: [80, 98], turning: [292, 312], fall: [304, 332], lag: [8, 14], stay: [0, 0.03], dry: [0.16, 0.1, 0.06],
+    turn: [[0.4, 0.27, 0.04], [0.25, 0.045, 0.035]], out: [80, 98], turning: [292, 312], fall: [304, 332], lag: [8, 14],
   },
   // Cottonwood, sycamore, silver maple.
   bottom: {
@@ -65,7 +66,7 @@ export const KINDS: Record<string, Kind> = {
   magnolia: evergreen([0.165, 0.158, 0.146], 0.7, 0.05, [0.03, 0.05, 0.017]),
   // Crepe myrtle, redbud, dogwood.
   small: {
-    bark: [0.27, 0.2, 0.15], twig: 0.62, gloss: 0.008, green: [0.055, 0.092, 0.03], fresh: [0.14, 0.15, 0.05],
+    bark: [0.235, 0.187, 0.15], twig: 0.66, gloss: 0.008, green: [0.055, 0.092, 0.03], fresh: [0.14, 0.15, 0.05],
     turn: [[0.36, 0.14, 0.035], [0.27, 0.05, 0.035]], out: [92, 112], turning: [298, 314], fall: [308, 328], lag: [6, 8],
   },
   // Bradford pear.
@@ -77,12 +78,12 @@ export const KINDS: Record<string, Kind> = {
   cedar: evergreen([0.165, 0.118, 0.092], 0.8, 0.018, [0.042, 0.06, 0.028], [0.054, 0.058, 0.03]),
   young: {
     bark: [0.16, 0.142, 0.122], twig: 1, gloss: 0.008, green: [0.06, 0.1, 0.03], fresh: [0.13, 0.18, 0.05],
-    turn: [[0.36, 0.2, 0.04], [0.28, 0.055, 0.035]], out: [82, 100], turning: [298, 314], fall: [308, 332], lag: [6, 12], stay: [0, 0.12], dry: [0.17, 0.1, 0.05],
+    turn: [[0.36, 0.2, 0.04], [0.28, 0.055, 0.035]], out: [82, 100], turning: [298, 314], fall: [308, 332], lag: [6, 12], stay: [-0.5, 0.18], dry: [0.135, 0.09, 0.05],
   },
   // Privet keeps part of its leaves all winter and is the green under the bare woods.
   shrub: {
     bark: [0.15, 0.128, 0.104], twig: 1.05, gloss: 0.01, green: [0.052, 0.088, 0.03], fresh: [0.12, 0.17, 0.05],
-    turn: [[0.16, 0.14, 0.045], [0.08, 0.09, 0.035]], out: [72, 92], turning: [318, 338], fall: [326, 350], lag: [6, 8], stay: [0.05, 0.75], dry: [0.056, 0.076, 0.032],
+    turn: [[0.16, 0.14, 0.045], [0.08, 0.09, 0.035]], out: [72, 92], turning: [318, 338], fall: [326, 350], lag: [6, 8], stay: [-0.2, 0.75], dry: [0.056, 0.076, 0.032],
   },
 }
 KINDS['grove'] = { ...KINDS['bottom']!, bark: [0.17, 0.157, 0.138], twig: 0.95, stay: [0, 0.05], dry: [0.07, 0.075, 0.035] }
@@ -100,8 +101,8 @@ interface Bloom {
 }
 const BLOOMS: Record<string, readonly Bloom[]> = {
   small: [
-    { colour: [0.55, 0.16, 0.34], share: 0.95, days: [70, 78, 90, 100], half: 1 }, // redbud, then dogwood
-    { colour: [0.6, 0.1, 0.24], share: 0.5, days: [160, 178, 240, 268], half: 2 }, // crepe myrtle
+    { colour: [0.42, 0.135, 0.29], share: 0.55, days: [70, 78, 90, 100], half: 1 }, // redbud, one in three a dogwood
+    { colour: [0.5, 0.12, 0.23], share: 0.5, days: [160, 178, 240, 268], half: 2 }, // crepe myrtle
   ],
   pear: [{ colour: [0.74, 0.74, 0.69], share: 1, days: [66, 73, 82, 90], half: 0 }],
   magnolia: [{ colour: [0.8, 0.78, 0.68], share: 0.07, days: [136, 146, 164, 178], half: 0 }],
@@ -130,14 +131,14 @@ export function leavesOf(kind: Kind, d: number, late: number): { colour: Rgb; sh
   if (d < 200) {
     // Last year's leaves blow away through the winter and are pushed off by the new ones.
     const old = stay * (1 - 0.5 * smoothstep(0, 75, d)) * (1 - out)
-    const share = Math.max(out, old)
+    const share = out + old
     const green = mix(kind.fresh ?? kind.green, kind.green, smoothstep(kind.out[1] - 4, kind.out[1] + 34, spring))
-    return { colour: mix(kind.dry ?? green, green, share > 0 ? out / share : 1), share }
+    return { colour: mix(kind.dry ?? green, green, old > 0 ? out / share : 1), share }
   }
   const turned = smoothstep(kind.turning![0], kind.turning![1], autumn)
   const tired = mix(kind.green, [kind.green[0] * 1.2, kind.green[1] * 0.97, kind.green[2] * 1.05], smoothstep(205, 262, d))
   const colour = mix(tired, mix(kind.turn![0], kind.turn![1], late), turned)
-  return { colour: mix(colour, kind.dry ?? colour, smoothstep(f1 - 8, f1 + 12, autumn)), share: Math.max(1 - smoothstep(f0, f1, autumn), stay * smoothstep(f0, f1, autumn)) }
+  return { colour: mix(colour, kind.dry ?? colour, smoothstep(f1 - 8, f1 + 12, autumn)), share: 1 + (stay - 1) * smoothstep(f0, f1, autumn) }
 }
 
 export function foliageOf(ms: number, names: readonly string[]): Foliage {

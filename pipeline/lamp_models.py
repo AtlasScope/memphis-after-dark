@@ -14,9 +14,9 @@ import numpy as np
 
 from common import OUT
 from lights import K, KINDS
-from mesh_format import CONCRETE, GLASS, LAMP, LATTICE, METAL, PAINT, WITH_LAMPS, WOOD, MeshBuilder, save_bundle
+from mesh_format import ALWAYS, CONCRETE, GLASS, LAMP, LATTICE, MATTE, METAL, PAINT, WITH_LAMPS, WOOD, MeshBuilder, save_bundle
 
-GREEN, BEALE, BLACK, STEEL, BRONZE, TIMBER = (44, 66, 57), (36, 58, 60), (30, 31, 32), (148, 152, 154), (66, 58, 50), (108, 92, 76)
+GREEN, BEALE, BLACK, STEEL, BRONZE, TIMBER, RED = (72, 98, 90), (100, 129, 124), (30, 31, 32), (148, 152, 154), (66, 58, 50), (108, 92, 76), (164, 34, 38)
 
 
 def arc(a, b, lift, n=5):
@@ -77,6 +77,13 @@ def build():
     fluted(b, h - 0.34, 0.075, GREEN)
     b.lathe([(0.1, h - 0.34), (0.17, h - 0.2), (0.205, h - 0.02), (0.18, h + 0.16)], sides=10, color=(246, 240, 226), mat=LAMP, light=1.3)
     b.lathe([(0.2, h + 0.15), (0.17, h + 0.22), (0.07, h + 0.31), (0.03, h + 0.34), (0.045, h + 0.38), (0, h + 0.44)], sides=10, color=GREEN, mat=PAINT)
+    # St. Jude: slim red posts with a six-sided red lantern all over the grounds
+    b, h, a = model("lantern")
+    b.lathe([(0.1, 0), (0.1, 0.3), (0.055, 0.4), (0.045, h - 0.42), (0.1, h - 0.35), (0.155, h - 0.3)], sides=8, color=RED, mat=PAINT)
+    b.lathe([(0.145, h - 0.3), (0.185, h + 0.16)], sides=6, smooth=False, color=(246, 236, 220), mat=LAMP, light=1.3)
+    for t in np.linspace(0, 2 * np.pi, 6, endpoint=False):
+        b.beam((np.cos(t) * 0.15, h - 0.3, np.sin(t) * 0.15), (np.cos(t) * 0.19, h + 0.17, np.sin(t) * 0.19), 0.025, 0.025, color=RED, mat=PAINT)
+    b.lathe([(0.24, h + 0.16), (0.21, h + 0.25), (0.12, h + 0.32), (0.11, h + 0.4), (0.03, h + 0.43), (0.0, h + 0.52)], sides=6, smooth=False, color=RED, mat=PAINT)
     # Main Street: shepherd's crook with a hanging bell
     b, h, a = model("pendant")
     fluted(b, h + 0.3, 0.08, GREEN)
@@ -150,6 +157,30 @@ def build():
     b.lathe([(0.12, 0), (0.12, 0.1), (0.05, 0.16), (0.045, h - 0.2), (0.09, h - 0.17)], sides=8, color=BLACK, mat=PAINT)
     t = np.linspace(-1.35, np.pi / 2, 8)
     b.lathe([(0.2 * np.cos(v), h + 0.2 * np.sin(v)) for v in t], sides=10, color=(246, 243, 234), mat=LAMP, light=0.9)
+    # Things that stand on certain evenings only. The tree that Main Street lights in November: height assumed.
+    b = MeshBuilder("holiday_tree")
+    out.append(b)
+    b.lathe([(0.16, 0), (0.14, 1.2)], sides=8, color=(74, 58, 44), mat=WOOD)
+    skirts = np.linspace(0.7, 8.7, 12)
+    for i, y in enumerate(skirts[:-1]):
+        r = 0.27 * (9.05 - y)
+        b.lathe([(r * 0.55, y - 0.12), (r, y - 0.05), (r * 0.93, y + 0.12), (max(r - 0.62, 0.02), skirts[i + 1] + 0.12)], sides=14, smooth=False, color=(24 + 3 * (i % 2), 44 + 4 * (i % 3), 27), mat=MATTE)
+    # The stage at Beale and Second on New Year's Eve (form invented): deck, roof on four towers, two screens, a mast.
+    b = MeshBuilder("stage")
+    out.append(b)
+    dark = (24, 24, 26)
+    b.box((0, 0.7, 2.5), (13, 1.4, 9), color=dark, mat=MATTE)
+    for x in (-6.6, 6.6):
+        for z in (-2.1, 7.1):
+            b.box((x, 4.1, z), (0.42, 8.2, 0.42), color=(150, 152, 154), mat=LATTICE)
+    b.box((0, 8.0, 2.5), (13.8, 0.5, 9.8), color=(38, 38, 42), mat=MATTE)
+    b.beam((-6.6, 7.5, -2.1), (6.6, 7.5, -2.1), 0.42, 0.42, color=(150, 152, 154), mat=LATTICE)
+    b.box((0, 4.2, 6.9), (12.6, 5.6, 0.1), color=(18, 18, 22), mat=MATTE)
+    for x in (-9.3, 9.3):
+        b.box((x, 4.6, -1.4), (4.6, 3.0, 0.3), color=dark, mat=PAINT, skip=("-z",))
+        b.flat([(x - 2.2, 3.2, -1.56), (x + 2.2, 3.2, -1.56), (x + 2.2, 6.0, -1.56), (x - 2.2, 6.0, -1.56)], [(3, 2, 1, 0)], color=(196, 120, 220), mat=LAMP, light=0.35, prog=ALWAYS)
+        b.box((x, 1.5, -1.3), (0.5, 3.0, 0.5), color=(150, 152, 154), mat=LATTICE)
+    b.box((0, 9.6, -0.4), (0.4, 19.2, 0.4), color=(150, 152, 154), mat=LATTICE)
     b, h, a = model("canopy")
     b.box((0, h + 0.05, 0), (0.5, 0.08, 0.5), color=(225, 226, 226), mat=PAINT, skip=("-y",))
     b.flat([(-0.22, h, -0.22), (0.22, h, -0.22), (0.22, h, 0.22), (-0.22, h, 0.22)], [(0, 1, 2, 3)], color=(248, 248, 246), mat=LAMP, light=9.0)
