@@ -86,21 +86,27 @@ void main() {
     if ((vKind.y & 128) != 0) s.albedo = mix(s.albedo, RUST, 0.35 * smoothstep(0.45, 0.75, fbm(q * 1.7)));
   } else if (mat == 1) {
     // Gloss paint: chalked in patches, streaked where water runs off.
-    float run = fbm(vec2(q.x * 5.0, q.y * 0.5)) * wall, chalk = fbm(q * 0.45);
+    // Some boats have just been painted, others wait for it.
+    float run = fbm(vec2(q.x * 5.0, q.y * 0.5)) * wall, chalk = fbm(q * 0.45), age = fract(seed * 17.3);
     s.rough = mix(0.32, 0.6, chalk);
-    s.albedo *= 1.0 - 0.16 * mid * smoothstep(0.42, 0.8, run) - 0.10 * (chalk - 0.5);
-    s.albedo = mix(s.albedo, RUST * 1.2, 0.5 * fine * smoothstep(0.66, 0.8, run) * smoothstep(0.45, 0.75, fbm(q * vec2(1.1, 0.8) + 9.0)));
+    s.albedo *= 1.0 - (0.08 + 0.20 * age) * mid * smoothstep(0.42, 0.8, run) - (0.06 + 0.14 * age) * (chalk - 0.35);
+    float bleed = smoothstep(0.74 - 0.12 * age, 0.86 - 0.08 * age, run) * smoothstep(0.42, 0.72, fbm(q * vec2(1.1, 0.8) + 9.0));
+    s.albedo = mix(s.albedo, RUST * 1.2, 0.55 * mid * bleed);
   } else if (mat == 2 || mat == 39) {
     s.metal = 0.9; s.rough = 0.42; s.albedo = mix(s.albedo, RUST, 0.45 * smoothstep(0.4, 0.8, fbm(q * 3.0)));
   } else if (mat == 3) {
     // Glass: what is behind it stays dark by day, rooms show at night.
     s.rough = 0.06; s.albedo = vec3(0.012, 0.015, 0.017);
+    gPane = 1.0;
     vec2 bow = vec2(vnoise(w.xy * 0.9 + w.z), vnoise(w.zy * 0.9 + w.x)) - 0.5;
     s.normal = normalize(s.normal + (tu * bow.x + tv * bow.y) * 0.02);
     if ((vKind.y & 32) != 0) {
       float room = hash12(vec2(float(vKind.w), seed * 61.0 + 3.0));
       float awake = smoothstep(0.0, 0.02, vLit.x * 0.52 - room);
-      float blind = step(hash12(vec2(float(vKind.w) * 1.7, seed * 11.0)), 0.35);
+      // Every third room has its blind down, some of them only halfway. By day it shows as a pale shape behind the glass.
+      float asleep = hash12(vec2(float(vKind.w) * 1.7, seed * 11.0)), sill = max(asleep * 2.4 - 0.25, 0.0);
+      float blind = step(asleep, 0.35) * smoothstep(sill - grain, sill + grain, vUv.y);
+      s.albedo = mix(s.albedo, vec3(0.17, 0.16, 0.14), blind);
       vec3 lamp = blackbody(mix(2700.0, 4300.0, fract(room * 57.0)));
       s.emissive += lamp * vShine.x * awake * mix(1.0, 0.45, blind) * (0.75 + 0.5 * hash12(vec2(float(vKind.w), 7.0)));
     } else if (vKind.z == 8) {

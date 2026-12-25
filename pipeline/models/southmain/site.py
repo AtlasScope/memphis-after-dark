@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+import shapely
 from rasterio.windows import from_bounds
 
 from common import RAW
@@ -45,6 +46,11 @@ class Terrain:
         f, g = r - i, c - j
         q = self.z[i : i + 2, j : j + 2]
         return float((q[0, 0] * (1 - g) + q[0, 1] * g) * (1 - f) + (q[1, 0] * (1 - g) + q[1, 1] * g) * f)
+
+    def nearest(self, e, n):
+        """Heights at many places at once, to half a metre on plan."""
+        c, r = ~self.t * (e, n)
+        return self.z[np.clip(r.astype(int), 0, self.z.shape[0] - 1), np.clip(c.astype(int), 0, self.z.shape[1] - 1)]
 
 
 class Builder(MeshBuilder):
@@ -132,25 +138,50 @@ def plot(id, group, terrain):
     return Plot(id, group, terrain, r["e"], r["n"], r["turn"], r["ground"])
 
 
-def gather(plots):
-    """The plots of every group in one mesh for afar and one for near."""
-    meshes = []
+def gather(plots, spend=False):
+    """The plots of every group in one mesh for afar and one for near. spend: empties them on the way, which saves much memory."""
+    meshes, lists = [], ("p", "n", "c", "g", "uv", "i")
     for name, o in GROUPS.items():
         for key, fine in (("b", False), ("d", True)):
             m = MeshBuilder(f"southmain-{name}{'-near' if fine else ''}")
             for p in plots:
-                if p.group == name and getattr(p, key).p:
-                    m.merge(getattr(p, key), offset=(p.frame.c[0] - o[0], p.ground - NAVD, o[1] - p.frame.c[1]), yaw=p.frame.heading)
+                part = getattr(p, key)
+                if p.group == name and part.p:
+                    m.merge(part, offset=(p.frame.c[0] - o[0], p.ground - NAVD, o[1] - p.frame.c[1]), yaw=p.frame.heading)
+                    for k in lists if spend else ():
+                        getattr(part, k).clear()
             if m.p:
-                print(f"{m.name:28s} {sum(len(i) for i in m.i):7d} triangles  {len(m.presets):3d} window patterns")
+                for k in lists:
+                    setattr(m, k, [np.concatenate(getattr(m, k))])
+                print(f"{m.name:28s} {len(m.i[0]):7d} triangles  {len(m.presets):3d} window patterns", flush=True)
                 meshes.append({"mesh": m, "at": (o[0], 0.0, o[1]), "fine": fine} | ({"near": FINE_FROM} if fine else {}))
     return meshes
 
 
+def paved(plots, least=12.0):
+    """Ground that the models cover, pavings, lawns and beds: the app must not let weeds grow through it. Polygons as rings of (east, north)."""
+    flat = []
+    for p in plots:
+        for m in (p.b, p.d):
+            if not m.p:
+                continue
+            q, up, t = np.concatenate(m.p)[:, :3], np.concatenate(m.n)[:, 1], np.concatenate(m.i)
+            t = t[(up[t] > 0.97).all(1)]
+            e = p.frame.c + q[t][:, :, :1] * p.frame.u - q[t][:, :, 2:] * p.frame.v
+            high = q[t][:, :, 1] + p.ground - p.terrain.nearest(e[:, :, 0], e[:, :, 1])
+            flat.append(shapely.polygons(e[((high > -0.8) & (high < 0.9)).all(1)]))
+    flat = np.concatenate(flat)
+    whole = shapely.union_all(shapely.buffer(flat[shapely.area(flat) > 0.02], 0.15, join_style="mitre")).buffer(-0.15, join_style="mitre").simplify(0.3)
+    rings = lambda g: [g.exterior, *(r for r in g.interiors if shapely.Polygon(r).area > least)]
+    return [[np.asarray(r.coords)[:-1] for r in rings(g)] for g in shapely.get_parts(whole) if g.geom_type == "Polygon" and g.area > least]
+
+
 def publish(plots):
+    """Writes the files of the area. The plots are empty afterwards."""
     lamps = {}
     for p in plots:
         for kind, at in p.lamps:
             lamps.setdefault(kind, []).append(at)
-    save_area("southmain", gather(plots), [q for p in plots for q in p.places], near=FINE_FROM, lamps=[{"tint": t, "candela": c, "at": at} for (t, c), at in lamps.items()])
+    kept = paved(plots)
+    save_area("southmain", gather(plots, spend=True), [q for p in plots for q in p.places], near=FINE_FROM, lamps=[{"tint": t, "candela": c, "at": at} for (t, c), at in lamps.items()], kept=kept)
     save_replaced("southmain", [q for p in plots for q in p.plans])

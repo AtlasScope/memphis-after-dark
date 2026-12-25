@@ -31,9 +31,6 @@ NOT_HOUSES = ("871a", "ba4c", "5158", "3739", "8aee", "25c2", "f44b", "f8ad", "4
 NEW = {"fd34": (8.9, 8.9, "flat"), "ee2e": (8.3, 10.1, "hip"), "91a7": (8.3, 9.9, "hip"), "abfe": (7.0, 9.6, "hip")}
 DRAWN = {"abfe": [(-147.6, -936.4), (-137.4, -920.6), (-110.2, -936.6), (-128.4, -955.5), (-139.2, -951.4)]}
 
-# Roofs that the search below took for one: read from the survey by hand.
-READ = {"22b1f7f9": [dict(at=[-6.4, -8.0, 6.9, 6.0], eaves=8.5, ridge=13.2, kind="gable", along="u"), dict(at=[-14.5, -9.2, -6.3, 5.5], eaves=10.9, ridge=13.6, kind="gable", along="v"),
-                     dict(at=[0.3, -6.6, 13.2, 4.6], eaves=5.3, ridge=9.8, kind="gable", along="v")]}
 
 
 def table(name, columns, box, struct=True):
@@ -111,6 +108,24 @@ def fit(q, kind, along, u, v, h):
     return float(lo), float(hi)
 
 
+def level(t, h, kind):
+    """As fit(), but quick: a line through the heights h over the way up the roof t, twice, the second time without what sticks out."""
+    if kind == "flat":
+        m = float(np.median(h))
+        return m, m
+    lo = hi = 0.0
+    for last in (False, True):
+        a, b = t.mean(), h.mean()
+        s = float(((t - a) * (h - b)).sum() / max(float(((t - a) ** 2).sum()), 1e-6))
+        lo, hi = float(b - s * a), float(b + s * (1 - a))
+        if last or len(h) < 12:
+            break
+        e = np.abs(lo + s * t - h)
+        ok = e <= max(float(np.partition(e, int(len(e) * 0.82))[int(len(e) * 0.82)]), 0.15)
+        t, h = t[ok], h[ok]
+    return lo, hi
+
+
 def rebuild(us, vs, h, known, free, most=6):
     """Rectangles with simple roofs, one after the other, each the one that brings the model closest to the survey.
 
@@ -158,6 +173,87 @@ def rebuild(us, vs, h, known, free, most=6):
     return parts, float(np.median(np.abs(model - h)[known]))
 
 
+def polish(parts, us, vs, h, known, free, rounds=8, split=True):
+    """Second look at the rectangles: edges move, forms change, one is cut in two or left out, as long as that brings the
+    model closer to the survey. The search above only ever adds, so a first rectangle that reached over two roofs stays wrong.
+    split: with cuts and new rectangles; without, only edges, forms and heights."""
+    u, v = np.meshgrid(us, vs, indexing="ij")
+    empty = np.where(known, 0.0, np.where(free, 0.12, 1.1))  # for covering what is no roof
+    unit = (us[1] - us[0]) ** 2 / CELL**2  # this many cells of the survey stand behind one point here
+
+    def sheet(p):
+        """Heights of one roof, and nothing beside it."""
+        q = p["at"]
+        on = (u > q[0]) & (u < q[2]) & (v > q[1]) & (v < q[3])
+        return np.where(on, p["eaves"] + (p["ridge"] - p["eaves"]) * rising(q, p["kind"], p["along"], u, v), 0.0)
+
+    def price(sheets):
+        top = np.maximum.reduce(sheets) if sheets else np.zeros(h.shape)
+        return unit * float((np.minimum(np.abs(top - h), 2.5) * known).sum() + (empty * (top > 0)).sum()) + 32 * len(sheets)
+
+    def forms(q, below, kinds=KINDS):
+        """The rectangle with every kind of roof, fitted where nothing taller stands."""
+        on = (u > q[0]) & (u < q[2]) & (v > q[1]) & (v < q[3]) & known & (below < h + 0.7)
+        if on.sum() * unit < 24 or min(q[2] - q[0], q[3] - q[1]) < 2.4:
+            return
+        for kind, along in kinds:
+            lo, hi = level(rising(q, kind, along, u[on], v[on]), h[on], kind)
+            across = min(q[2] - q[0], q[3] - q[1]) / 2 if kind == "hip" else (q[3] - q[1]) / 2 if along == "u" else (q[2] - q[0]) / 2
+            if lo > 2.0 and (kind == "flat" or 0.15 < (hi - lo) / across < 1.5):
+                p = dict(at=q, eaves=lo, ridge=hi, kind=kind, along=along or ("u" if q[2] - q[0] > q[3] - q[1] else "v"))
+                yield p, sheet(p)
+
+    now = [(p, sheet(p)) for p in parts]
+    cost = price([s for _, s in now])
+    for _ in range(rounds):
+        before = cost
+        for k in range(len(now) - 1, -1, -1):
+            if k >= len(now):
+                continue
+            rest = now[:k] + now[k + 1 :]
+            others = [s for _, s in rest]
+            below = np.maximum.reduce(others) if others else np.zeros(h.shape)
+            p = now[k][0]
+            same = [(p["kind"], "" if p["kind"] in ("hip", "flat") else p["along"])]
+            tries = [[]] if rest else []
+            q = list(p["at"])
+            for side in range(4):
+                for step in (-2, -1, 1, 2):
+                    r = list(q)
+                    r[side] += step * CELL
+                    if us[0] < r[0] and vs[0] < r[1] and r[2] < us[-1] and r[3] < vs[-1]:
+                        tries += [[x] for x in forms(r, below, same)]
+            tries += [[x] for x in forms(q, below)]
+            for axis in (0, 1) if split else ():
+                for cut in np.arange(q[axis] + 2.5, q[axis + 2] - 2.4, 2 * CELL):
+                    a, b = list(q), list(q)
+                    a[axis + 2] = b[axis] = float(cut)
+                    halves = [min(((price([*others, s]), i, (x, s)) for i, (x, s) in enumerate(forms(z, below))), default=None, key=lambda t: t[:2]) for z in (a, b)]
+                    if all(halves):
+                        tries.append([halves[0][2], halves[1][2]])
+            best = min(((price([*others, *(s for _, s in t)]), i) for i, t in enumerate(tries)), default=(cost, None))
+            if best[0] < cost - 1.0:
+                cost, now = best[0], [*now[:k], *tries[best[1]], *now[k + 1 :]]
+        # What still has no roof, or a wrong one: one more rectangle.
+        top = np.maximum.reduce([s for _, s in now])
+        bad = known & (np.abs(top - h) > 0.7) & (h > top)
+        score, cell = cover(bad * 1.0, np.where(known, 0.35, empty + 0.8)) if split else (0, None)
+        if cell is not None and score * unit * CELL**2 > 2.5 and len(now) < 8:
+            i, j, k, l = cell
+            half = (us[1] - us[0]) / 2
+            q = [float(us[i] - half), float(vs[j] - half), float(us[k - 1] + half), float(vs[l - 1] + half)]
+            more = min(((price([*(s for _, s in now), s]), i, (x, s)) for i, (x, s) in enumerate(forms(q, top))), default=None, key=lambda t: t[:2])
+            if more and more[0] < cost - 1.0:
+                cost, now = more[0], [*now, more[2]]
+        if cost > before - 1.0:
+            break
+    top = np.maximum.reduce([s for _, s in now])
+    # The largest tall roof comes first: it is the body of the house, see main().
+    size = lambda p: (p["eaves"] > 4.8, (p["at"][2] - p["at"][0]) * (p["at"][3] - p["at"][1]))
+    parts = [dict(p, at=[round(float(x), 2) for x in p["at"]], eaves=round(p["eaves"], 2), ridge=round(p["ridge"], 2)) for p in sorted((p for p, _ in now), key=size, reverse=True)]
+    return parts, float(np.median(np.abs(top - h)[known]))
+
+
 def main():
     rows, shapes = table("overture/building.parquet", ["id"], BOX)
     pad = (BOX[0] - 40, BOX[1] - 40, BOX[2] + 40, BOX[3] + 40)
@@ -201,7 +297,10 @@ def main():
         else:
             tree = kind.at(e, n)[0] == 5
             known = ndimage.binary_opening(inside & (h > 2.1) & ~tree, np.ones((3, 3)))
-            parts, miss = (READ[i[:8]], None) if i[:8] in READ else rebuild(us, vs, h, known, inside & tree)
+            parts, miss = rebuild(us, vs, h, known, inside & tree)
+            if parts:
+                parts, _ = polish(parts, us[::2], vs[::2], h[::2, ::2], known[::2, ::2], (inside & tree)[::2, ::2])
+                parts, miss = polish(parts, us, vs, h, known, inside & tree, 3, False)
         if not parts:
             print("nothing left of", i)
             continue

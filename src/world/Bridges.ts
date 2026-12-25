@@ -40,6 +40,7 @@ import belong from '../render/shaders/bridge.belong.glsl?raw'
 import car from '../render/shaders/bridge.car.glsl?raw'
 import tools from '../render/shaders/bridge.tools.glsl?raw'
 import showLight from '../render/shaders/bridge.show.glsl?raw'
+import globe from '../render/shaders/bridge.globe.glsl?raw'
 import solidVert from '../render/shaders/bridge.solid.vert.glsl?raw'
 import solidFrag from '../render/shaders/bridge.solid.frag.glsl?raw'
 import solidCast from '../render/shaders/bridge.solid.cast.vert.glsl?raw'
@@ -165,14 +166,14 @@ export class Bridges implements System {
     const material = (tram: boolean) =>
       new ShaderMaterial({
         glslVersion: GLSL3,
-        vertexShader: tram ? `${belong}\n${car}\n${solidVert}` : `${belong}\n${solidVert}`,
+        vertexShader: tram ? `${belong}\n${car}\n${globe}\n${solidVert}` : `${belong}\n${globe}\n${solidVert}`,
         fragmentShader: `${tools}\n${showLight}\n${solidFrag}`,
         uniforms: shared,
         defines: { ...(tram ? CAR : {}), ...(ctx.quality.highShadows ? { HIGH_SHADOWS: 1 } : {}) },
         side: DoubleSide,
       })
     const depth = (tram: boolean) =>
-      new ShaderMaterial({ glslVersion: GLSL3, vertexShader: tram ? `${car}\n${solidCast}` : solidCast, fragmentShader: 'out vec4 o; void main() { o = vec4(1.0); }', defines: tram ? { ...CAR } : {}, side: DoubleSide })
+      new ShaderMaterial({ glslVersion: GLSL3, vertexShader: tram ? `${car}\n${globe}\n${solidCast}` : `${globe}\n${solidCast}`, fragmentShader: 'out vec4 o; void main() { o = vec4(1.0); }', defines: tram ? { ...CAR } : {}, side: DoubleSide })
     const look = material(false)
     const cast = depth(false)
     for (const s of file.solids) {

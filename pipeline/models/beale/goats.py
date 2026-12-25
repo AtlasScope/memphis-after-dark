@@ -70,6 +70,12 @@ def mottled(b, yd, area, color, dark, step, seed, mat, lift):
     laid.draw(b, area, lambda s, o, h: yd.at(s, h, o), lambda s, o: np.asarray(dark, float) + (np.asarray(color, float) - dark) * tone(s, o), mat)
 
 
+def level_floor(b, yd, area, y, color, mat):
+    """A level floor in pieces of a metre, so that lamps can light a part of it."""
+    x, z = lines(area, 1.0)
+    Laid(x, z, np.full((len(z), len(x)), y)).draw(b, area, lambda s, o, h: yd.at(s, h, o), color, mat)
+
+
 # The tower ----------------------------------------------------------------------------------------------------------
 RAMP = ((80, 270, 450, 540, 630), (0.03, 1.25, 2.6, 3.1, 3.45))  # degrees clockwise from north, height over the pen
 
@@ -226,7 +232,7 @@ def portico(yd):
         b.beam(yd.at(30.33, g - 0.4, o + 0.9), yd.at(30.33, 3.3, o + 0.9), 0.13, 0.13, color=(48, 50, 46), mat=MATTE)
     for i in range(2):  # two rows of old bars, no two of them alike
         fence(f, bl, [yd.plan(30.42 + 0.1 * i, o) + bl.origin for o in (-24.6, -20.2, -15.9)], h=2.2 - 0.18 * i, posts=1.5, step=0.125 + 0.03 * i, color=(28, 26, 24))
-    glow = Sign("silky_pen", HOUSE, "night")
+    glow = Sign("silky_pen", HOUSE, "night", reach=0)
     for o in (-22.9, -20.1, -17.3):
         q = yd.world(30.75, 3.12, o)
         glow.tube([q], "yellow", 0.03)
@@ -238,7 +244,7 @@ def portico(yd):
 
 def goat_house(yd):
     """The low shed at the south end of the pen."""
-    b, f = yd.bl.m, yd.bl.f
+    b = yd.bl.m
     e, w = (28.65, WALL), {"color": (88, 66, 50), "mat": WOOD}
     corners = [(e[1], -25.25), (e[0], -25.25), (e[0], -29.0), (e[1], -29.0)]
     tops = [2.18, 2.18, 1.84, 1.84]
@@ -254,8 +260,6 @@ def goat_house(yd):
             v.sheet(b, shape.difference(hole), 0.0, both=True, thick=0.06, **w)
         else:
             v.sheet(b, shape, 0.0, both=True, thick=0.06, **w)
-        for k in range(1, int(v.length / 0.24)):
-            v.box(f, 0.24 * k - 0.012, 0.24 * k + 0.012, 0.0, min(t0, t1), 0.0, 0.018, skip=("+y", "-y"), color=(66, 50, 38), mat=WOOD)
 
 
 # The pen -------------------------------------------------------------------------------------------------------------
@@ -431,7 +435,7 @@ def star(yd):
     b.tube([yd.at(s, 4.4, o), c], 0.05, sides=8, color=(206, 206, 200), mat=PAINT)
     f.lathe([(0.2, 0.0), (0.2, 0.03), (0.09, 0.06), (0.09, 0.2)], center=yd.at(s, g, o), sides=10, color=(170, 170, 164), mat=PAINT)
     b.lathe([(0.0, -0.16), (0.12, -0.1), (0.16, 0.0), (0.12, 0.1), (0.0, 0.16)], center=c, sides=10, color=(150, 150, 146), mat=PAINT)
-    glow = Sign("silky_star", HOUSE, "dusk", lift=0.05)
+    glow = Sign("silky_star", HOUSE, "dusk", lift=0.05, reach=0)
     n = 60
     for k in range(n):
         y = 1 - 2 * (k + 0.5) / n
@@ -451,7 +455,8 @@ def deck(yd):
     b, f, bl = yd.bl.m, yd.bl.f, yd.bl
     area = shapely.Polygon([yd.plan(s, o) for s, o in np.array(DECK.exterior.coords)[:-1]])
     y = yd.fr.y
-    b.prism(area, y - 0.5, y + DECK_Y, color=(106, 90, 72), mat=WOOD)
+    b.prism(area, y - 0.5, y + DECK_Y, top=False, color=(106, 90, 72), mat=WOOD)
+    level_floor(b, yd, DECK, DECK_Y, (106, 90, 72), WOOD)
     FLOORS.append((affinity.translate(area, *bl.origin), lambda e, n: y + DECK_Y))
     x0, o0, x1, _ = DECK.bounds
     for o in np.arange(o0 + 0.15, -4.2, 0.15):  # gaps between its planks, where one can see them
@@ -471,7 +476,7 @@ def deck(yd):
     for s in (22.62, 25.42, 28.2, 30.98):
         g = yd.level(s, -5.1)
         front.box(b, s - 22.5 - 0.065, s - 22.5 + 0.065, g - 0.4, 4.02, -0.065, 0.065, skip=(), **white)
-    glow = Sign("silky_deck", HOUSE, "night")
+    glow = Sign("silky_deck", HOUSE, "night", reach=0)
     drop = lambda u: 3.86 - 0.16 * np.sin(np.pi * u)
     for s0, s1 in ((22.62, 25.42), (25.42, 28.2), (28.2, 30.98)):
         f.tube([yd.at(s0 + (s1 - s0) * u, drop(u) + 0.03, -5.1) for u in np.linspace(0, 1, 7)], 0.005, sides=3, caps=False, color=BLACK, mat=PAINT)
@@ -494,7 +499,7 @@ def painted_wall(yd):
     w = yd.wall((WALL, -25.4), (WALL, -1.95))
     paint = w.part(0.0, w.length, 0.02)  # the light on it lies before the letters
     x = lambda o: o + 25.4
-    red, y1 = (142, 56, 46), 6.62
+    red, y1 = (134, 68, 58), 6.62
     w.sheet(f, rect(x(-14.2), -0.4, x(-2.0), y1), 0.012, color=red, mat=PAINT)
     a, c, y0, y2 = x(-9.3), x(-5.3), 0.95, 5.4
     brick, sign = rect(-1, -1, x(-14.2), 8), rect(a, y0, c, y2)
@@ -518,7 +523,7 @@ def build(yd):
     portico(yd)
     goat_house(yd)
     goats(yd)
-    glow = Sign("silky_palms", HOUSE, "dusk", lift=0.05)
+    glow = Sign("silky_palms", HOUSE, "dusk", lift=0.05, reach=0)
     for k, (s, o, lit) in enumerate(PALMS):
         palm(yd, s, o, lit, glow, 40 + k)
     glow.floor = yd.fr.y

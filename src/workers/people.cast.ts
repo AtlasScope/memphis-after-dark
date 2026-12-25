@@ -157,7 +157,9 @@ export class Cast {
     const dark = folk === 'black' || folk === 'asian' ? (r() < 0.94 ? Math.floor(r() * 2.4) : folk === 'black' && who === 'woman' ? [8, 9, 10, 4][Math.floor(r() * 4)]! : 2) : folk === 'latin' ? Math.floor(r() * 3.4) : [2, 3, 3, 4, 4, 5, 8][Math.floor(r() * 7)]!
     const hairTone = grey >= 0 ? grey : dark
     const t = air.felt + (r() + r() - 1) * 7
-    const outfit = pick(who === 'man' ? mans(errand, t) : who === 'woman' ? womans(errand, t) : childs(t), r())
+    const usual = pick(who === 'man' ? mans(errand, t) : who === 'woman' ? womans(errand, t) : childs(t), r())
+    // Nobody goes fishing in a suit
+    const outfit = things.includes('rod') ? (t > 20 ? 'tee and jeans' : t > 9 ? 'hoodie' : 'field jacket') : usual
     const cold = t < 7
 
     // Hair and hats
@@ -168,6 +170,7 @@ export class Cast {
     if (who === 'man') {
       hair = folk === 'black' ? pick([['fade', 46], ['bald', 9], ['round', 11], ['locs', 11], ['cap', 13], ['beanie', cold ? 22 : 2], ['fedora', errand === 'church' || old ? 6 : 1]], r()) : pick([['short', 26], ['parted', 22], ['crop', 12], ['fade', 6], ['bald', old ? 16 : 5], ['cap', 16], ['beanie', cold ? 16 : 1], ['fedora', 0.6]], r())
       if (outfit === 'hoodie' && (air.wet || cold) && r() < 0.35) hair = 'hood'
+      if (things.includes('rod')) hair = cold ? 'beanie' : 'cap'
       beard = r() < (folk === 'black' ? 0.52 : 0.36)
     } else if (who === 'woman') {
       hair = folk === 'black' ? pick([['braids', 24], ['locs', 10], ['afro', 11], ['bun', 12], ['bob', 12], ['long', 12], ['tail', 9], ['short', 7], ['wrap', 6], ['beanie', cold ? 10 : 0.5]], r()) : pick([['long', 34], ['tail', 22], ['bob', 14], ['bun', 14], ['beanie', cold ? 12 : 0.5]], r())

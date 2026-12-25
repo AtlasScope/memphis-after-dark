@@ -5,6 +5,9 @@ Heights are above the plaza's own zero. Levels, risers and walls come from lidar
 photograph of June 2025. The kinds of plants and the copings are assumed; the tall grasses beside Main Street stand as in
 photographs of September 2010. What the high wall beside the sunken court is for could not be found out.
 """
+from scipy.interpolate import RegularGridInterpolator
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d
+
 from kit import *
 
 CAST = dict(color=(196, 188, 172), mat=CONCRETE)
@@ -44,36 +47,41 @@ def cover(b, r, y, h, seed=1, cell=0.75, color=(58, 76, 44)):
     return b
 
 
-def tuft(m, f, p, y, r, h, seed, plumes=9):
-    """Tall ornamental grass: a dense mound whose blades arch outward and hang over, pale plumes above it."""
+def tuft(m, f, p, y, r, h, seed, plumes=8):
+    """Tall ornamental grass: a ragged sheaf of stalks, blades that arch out of it and hang over, pale plumes above."""
     rng = np.random.default_rng(seed)
-    foot, sides = np.array(up(p, y)), 9
-    a = np.linspace(0, 2 * np.pi, sides, endpoint=False) + rng.random()
-    out = np.stack([np.cos(a), 0 * a, np.sin(a)], 1)
+    foot, n = np.array(up(p, y)), 30
     straw = np.array([150, 144, 98])
-    rings = [(0.42, 0.0, -0.1), (0.86, 0.22, 0.0), (1.0, 0.5, 0.35), (0.82, 0.78, 0.8), (0.42, 0.95, 1.4)]
-    ragged = [rng.uniform(0.88, 1.1, sides) for _ in rings]
-    v = np.concatenate([foot + out * (r * s * k)[:, None] + np.stack([0 * a, h * t * rng.uniform(0.94, 1.06, sides), 0 * a], 1) for (s, t, _), k in zip(rings, ragged)] + [foot[None] + (0, h, 0)])
-    n = np.concatenate([out + (0, e, 0) for _, _, e in rings] + [[(0, 1.0, 0)]])
-    n /= np.linalg.norm(n, axis=1, keepdims=True)
-    i, j = (k.ravel() for k in np.meshgrid(np.arange(len(rings) - 1), np.arange(sides), indexing="ij"))
-    q = lambda i, j: i * sides + j % sides
-    top = np.arange(sides)
-    tri = np.concatenate([np.stack([q(i, j), q(i + 1, j + 1), q(i, j + 1)], 1), np.stack([q(i, j), q(i + 1, j), q(i + 1, j + 1)], 1), np.stack([q(4, top), np.full(sides, 5 * sides), q(4, top + 1)], 1)])
-    m.add(v, n, tri, color=straw * rng.choice([0.62, 0.8, 0.95], (len(v), 1)), mat=MATTE, ao=np.append(np.repeat([0.45, 0.7, 0.85, 1.0, 1.0], sides), 1.0))
-    both = lambda pts, tri, n, color: f.add(np.concatenate([pts, pts]), np.tile(n, (2 * len(pts), 1)), [*tri, *[tuple(k + len(pts) for k in t[::-1]) for t in tri]], color=color, mat=MATTE)
-    for _ in range(46):
-        x, reach, high = rng.uniform(0, 2 * np.pi), rng.uniform(0.95, 1.45) * r, rng.uniform(0.8, 1.12) * h
-        d, s = np.array([np.cos(x), 0, np.sin(x)]), np.array([-np.sin(x), 0, np.cos(x)]) * rng.uniform(0.014, 0.024)
-        at = [foot + d * reach * g + (0, high * t, 0) for g, t in ((0.3, 0.45), (0.6, 0.98), (0.88, 0.86), (1.05, 0.5))]
-        both(np.array([at[0] - s, at[0] + s, at[1] - s, at[1] + s, at[2] - 0.8 * s, at[2] + 0.8 * s, at[3]]), [(0, 1, 3), (0, 3, 2), (2, 3, 5), (2, 5, 4), (4, 5, 6)], (0.55 * d[0], 0.83, 0.55 * d[2]), straw * rng.choice([0.8, 0.95, 1.1, 1.22]))
+    a = 2 * np.pi * (np.arange(n) + rng.uniform(-0.25, 0.25, n)) / n
+    out = np.stack([np.cos(a), 0 * a, np.sin(a)], 1)
+    # Every second fold lies back, so that light and shadow run along the stalks.
+    fold = np.where(np.arange(n) % 2, 0.74, 1.0)
+    tone = np.where(np.arange(n) % 2, 0.6, 0.98) * rng.uniform(0.85, 1.1, n)
+    rows = [(0.36, 0.0, 0.35, 0.0), (0.52, 0.34, 0.65, 0.1), (0.8, 0.68, 0.9, 0.4), (1.06, 0.94, 1.0, 0.9)]
+    ragged = np.where(np.arange(n) % 2, 0.84, 1.0) * rng.uniform(0.9, 1.1, n)
+    v = np.concatenate([foot + out * (r * w * fold)[:, None] + np.stack([0 * a, h * t * (ragged if t > 0.9 else np.ones(n)), 0 * a], 1) for w, t, _, _ in rows] + [foot[None] + (0, 0.74 * h, 0)])
+    d = np.concatenate([out + (0, e, 0) for *_, e in rows] + [[(0, 1.0, 0)]])
+    i, j = (k.ravel() for k in np.meshgrid(np.arange(len(rows) - 1), np.arange(n), indexing="ij"))
+    q = lambda i, j: i * n + j % n
+    top = np.arange(n)
+    tri = np.concatenate([np.stack([q(i, j), q(i + 1, j + 1), q(i, j + 1)], 1), np.stack([q(i, j), q(i + 1, j), q(i + 1, j + 1)], 1), np.stack([q(3, top), np.full(n, 4 * n), q(3, top + 1)], 1)])
+    m.add(v, d / np.linalg.norm(d, axis=1, keepdims=True), tri, color=straw * np.append(np.tile(tone, 4), 0.6)[:, None], mat=MATTE, ao=np.append(np.repeat([k for *_, k, _ in rows], n), 0.6))
+    for _ in range(36):
+        x, k, reach, high = rng.uniform(0, 2 * np.pi), rng.random() ** 0.8, rng.uniform(0.9, 1.1) * r, rng.uniform(0.88, 1.1) * h
+        d, s = np.array([np.cos(x), 0, np.sin(x)]), np.array([-np.sin(x), 0, np.cos(x)]) * rng.uniform(0.014, 0.026)
+        c = [foot + d * reach * g + (0, high * t, 0) for g, t in ((0.62, 0.42), (0.5 + 0.4 * k, 0.88), (0.58 + 0.62 * k, 1.1 - 0.08 * k), (0.7 + 0.8 * k, 1.1 - 0.26 * k), (0.8 + 0.92 * k, 0.98 - 0.5 * k))]
+        blade = np.array([c[0] + s, c[0] - s, c[1] + s, c[1] - s, c[2] + s, c[2] - s, c[3] + 0.7 * s, c[3] - 0.7 * s, c[4]])
+        arch = [(2, 3, 5), (2, 5, 4), (4, 5, 7), (4, 7, 6), (6, 7, 8)]
+        f.add(blade, np.tile((0.6 * d[0], 0.8, 0.6 * d[2]), (9, 1)), [(0, 1, 3), (0, 3, 2), *arch, *[t[::-1] for t in arch]], color=straw * rng.choice([0.78, 0.92, 1.08, 1.2]), mat=MATTE)
     for _ in range(plumes):
         x, lean = rng.uniform(0, 2 * np.pi), rng.uniform(0.1, 0.8)
         d = np.array([np.cos(x), 0, np.sin(x)])
-        low, high = foot + d * r * lean * 0.7 + (0, h * 0.9, 0), foot + d * r * lean * 1.3 + (0, h * rng.uniform(1.32, 1.62), 0)
+        low, high = foot + d * r * lean * 0.7 + (0, h * 0.8, 0), foot + d * r * lean * 1.3 + (0, h * rng.uniform(1.32, 1.62), 0)
         for s in (np.array([0.05, 0, 0]), np.array([0, 0, 0.05])):
             stem, mid = low + (high - low) * 0.42, low + (high - low) * 0.68
-            both(np.array([low - 0.12 * s, low + 0.12 * s, stem + 0.12 * s, stem - 0.12 * s, mid + s, mid - s, high]), [(0, 1, 2), (0, 2, 3), (3, 2, 4), (3, 4, 5), (5, 4, 6)], (0.4 * d[0], 0.9, 0.4 * d[2]), (222, 210, 180))
+            pts = np.array([low - 0.12 * s, low + 0.12 * s, stem + 0.12 * s, stem - 0.12 * s, mid + s, mid - s, high])
+            one = [(0, 1, 2), (0, 2, 3), (3, 2, 4), (3, 4, 5), (5, 4, 6)]
+            f.add(np.concatenate([pts, pts]), np.tile((0.4 * d[0], 0.9, 0.4 * d[2]), (14, 1)), [*one, *[(k[2] + 7, k[1] + 7, k[0] + 7) for k in one]], color=(222, 210, 180), mat=MATTE)
 
 
 def dish(m, p, y, r=1.22, h=0.9):
@@ -115,24 +123,35 @@ def boxes(m, f, y):
     lid(m, rect(*bed(m, (-104.8, -110.6, -99.8, -104.4), -0.4, y + 0.14, wide=0.2, deep=0.05)), y + 0.1, **GRASS)
 
 
+def cheek(m, a, c, y0, y1, wide=0.35, above=0.16, deep=0.5, **kw):
+    """The sloping wall beside a flight of steps, its middle running from a at the foot up to c."""
+    d = np.asarray(c, float) - a
+    n = np.linalg.norm(d)
+    side_ = Polygon([(0, y0 - deep), (n, y0 - deep), (n, y1 + above), (0, y0 + above)])
+    sheet(m, side_, up(a, 0.0), (d[0], 0, -d[1]), (0, 1, 0), wide / 2, -wide / 2, **kw)
+    sheet(m, shapely.affinity.scale(side_, -1, 1, origin=(n / 2, 0)), up(c, 0.0), (-d[0], 0, d[1]), (0, 1, 0), wide / 2, **kw)
+
+
 def court(m, f, paving):
     """The sunken court: grass terraces behind low walls lead down round two sides of a paved floor, with a long stair at either end."""
     us, vs = [11.8, 13.5, 15.0, 16.6, 18.1], [-68.2, -69.9, -71.4, -73.0, -74.6]
-    level = [0.16, -0.40, -0.89, -1.34, -1.80, -2.20]
+    level = [0.16, -0.40, -0.89, -1.34, -1.76, -2.08]
     east, south, wide = 33.75, -86.2, 0.45
     foot, end = (19.1, -75.6), 31.3  # where the two stairs arrive; the northern terraces end beside the second one
     area = lambda u, v: box(u, south, end, v)
     for k, (u, v) in enumerate(zip(us, vs)):
         lid(m, area(u - wide, v + wide).difference(area(u, v)), level[k], slabs=SLABS, **CAST)
         if k:
-            lid(m, area(us[k - 1], vs[k - 1]).difference(area(u - wide, v + wide)), level[k] - 0.02, **GRASS)
+            # The grass is banked up against the wall behind it.
+            hi, lo = (us[k - 1], vs[k - 1]), (u - wide, v + wide)
+            up_, down = level[k] + 0.18, level[k] - 0.02
+            lid(m, [(hi[0], south), (lo[0], south), lo, hi], lambda u, v: np.interp(u, [hi[0], lo[0]], [up_, down]), **GRASS)
+            lid(m, [hi, lo, (end, lo[1]), (end, hi[1])], lambda u, v: np.interp(v, [lo[1], hi[1]], [down, up_]), **GRASS)
         for a, c in (((u, south), (u, v)), ((u, v), (end, v))):
             wall(m, a, c, level[k + 1] - 0.4, level[k], **CAST)
-        # Beside the stairs every terrace ends at a cheek wall.
-        blk(m, us[k - 1] if k else u - wide, u, south - 0.4, south, -2.8, level[k] + 0.08, **WALL)
-        blk(m, end, end + 0.35, v, vs[k - 1] if k else v + wide, -2.8, level[k] + 0.08, **WALL)
-    blk(m, us[-1], foot[0], south - 0.4, south, -2.8, level[-1] + 0.3, **WALL)
-    blk(m, end, end + 0.35, foot[1], vs[-1], -2.8, level[-1] + 0.3, **WALL)
+    # The terraces end at the cheeks of the two stairs.
+    cheek(m, (foot[0], south - 0.2), (us[0] - wide, south - 0.2), level[-1], level[0], above=0.2, deep=0.7, **WALL)
+    cheek(m, (end + 0.17, foot[1]), (end + 0.17, vs[0] + wide), level[-1], level[0], above=0.2, deep=0.7, **WALL)
     stairs(m, (foot[0], -88.2), (us[0], -88.2), level[-1], level[0], 3.2, **CAST)
     stairs(m, ((end + 0.35 + east) / 2, foot[1]), ((end + 0.35 + east) / 2, vs[0]), level[-1], level[0], east - end - 0.35, **CAST)
     lid(m, shapely.union_all([box(us[0] - wide, -90.3, us[0], south), box(end, vs[0], east + 0.1, vs[0] + wide)]), level[0], slabs=SLABS, **CAST)
@@ -155,8 +174,9 @@ def steps(m, f):
     """Six short flights of brick with terraces between them, planted banks up to the county's podium, a stepped wall to the south."""
     south = -1.1
     # From, to, upper and lower level of each flight; how far north the terrace below it reaches.
-    flights = [(58.3, 59.3, 0.12, -0.46), (62.3, 63.4, -0.47, -0.90), (66.7, 67.9, -0.95, -1.40), (71.4, 72.7, -1.62, -2.24), (76.0, 77.3, -2.32, -2.85), (80.5, 81.7, -2.88, -3.30)]
-    reach = [3.1, 4.8, 6.2, 8.0, 9.4, 10.4]
+    # Their feet lie a little further out than in the survey, which rounds every step into a slope.
+    flights = [(58.3, 59.3, 0.12, -0.32), (62.8, 63.9, -0.49, -0.80), (67.2, 68.4, -1.02, -1.43), (71.9, 73.2, -1.67, -2.02), (76.5, 77.8, -2.31, -2.80), (81.0, 82.2, -2.95, -3.31)]
+    reach = [2.1, 3.8, 5.2, 7.0, 8.4, 9.4]
     # Soil of the bank north of each terrace, at its front and at the podium's wall.
     soil = [(0.3, 0.42, 14.3), (-0.26, 0.2, 14.3), (-0.8, 0.05, 14.3), (-1.45, -0.6, 14.3), (-1.95, -1.2, 13.5)]
     for k, (u0, u1, hi, lo) in enumerate(flights):
@@ -179,8 +199,8 @@ def steps(m, f):
         r = (a, reach[k] + 0.3, c - 0.3, back)
         drape(m, box(*r), y, **SOIL)
         cover(m, r, y, 0.55, 40 + k)
-    lid(m, rect(81.7, south, 88.0, 13.5), lambda u, v: np.interp(u, [81.7, 88.0], [-3.30, -3.56]) + np.interp(v, [10.0, 13.5], [0, 0.35]), slabs=((81.7, south), (1.4, 1.4)), **CAST)
-    for u0, u1, top in ((59.5, 63.0, 0.45), (63.0, 69.0, -0.05), (69.0, 73.3, -0.62), (73.3, 77.5, -1.2), (77.5, 82.6, -1.9)):
+    lid(m, rect(82.2, south, 88.0, 13.5), lambda u, v: np.interp(u, [82.2, 88.0], [-3.31, -3.50]) + np.interp(v, [9.4, 13.5], [0, 0.4]), slabs=((82.2, south), (1.4, 1.4)), **CAST)
+    for u0, u1, top in ((59.5, 63.4, 0.45), (63.4, 69.4, -0.05), (69.4, 73.8, -0.62), (73.8, 78.0, -1.2), (78.0, 83.0, -1.9)):
         blk(m, u0, u1, south - 0.4, south, -4.2, top, **WALL)
         blk(m, u0 - 0.04, u1 + 0.04, south - 0.45, south + 0.05, top, top + 0.09, skip="", **RED)
 
@@ -205,8 +225,11 @@ def lanes(m, ground):
     drape(m, shapely.union_all([box(62.0, -54.0, 68.0, -4.4), box(68.0, -16.6, 88.0, -4.4)]), y, **ASPHALT)
     drape(m, shapely.union_all([box(36.6, -69.4, 42.9, -61.4), box(42.9, -67.9, 62.0, -61.4), box(62.0, -64.3, 81.0, -54.0)]), y, slabs=SLABS, **WALL)
     drape(m, box(62.0, -4.4, 88.0, -1.1), y, slabs=SLABS, **CAST)
-    # At the foot of the wall the ground rises in a narrow bank.
-    drape(m, box(60.1, -61.4, 62.05, -1.1), lambda u, v: y(u, v) + 0.08 * (62.05 - u), 1.0, **SOIL)
+    # At the foot of the wall the ground rises in a narrow bank, overgrown with evergreens.
+    us, vs = np.array([60.1, 60.6, 61.1, 61.6, 62.05]), np.arange(-61.5, -0.5, 0.5)
+    h = np.array([[y(u, v) for v in vs] for u in us])
+    top = RegularGridInterpolator((us, vs), gaussian_filter1d(maximum_filter1d(h, 5, axis=1), 2.0, axis=1), bounds_error=False, fill_value=None)
+    cover(m, (60.1, -61.0, 62.05, -1.2), lambda u, v: top(np.stack([u, v], -1)), 0.34, 62, cell=0.65)
     # An island between the drive and the parked cars.
     drape(m, box(72.8, -13.7, 82.2, -10.9), lambda u, v: y(u, v) + 0.1, **WALL)
     drape(m, box(73.1, -13.4, 81.9, -11.2), lambda u, v: y(u, v) + 0.13, **GRASS)

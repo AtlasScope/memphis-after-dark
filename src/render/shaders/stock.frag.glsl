@@ -228,10 +228,9 @@ vec3 roomBehind(int kind, vec3 lamp, float level) {
   return paint * light * lamp * level * on * (kind >= 5 ? 0.30 : 0.20); // darker than the rooms of the city, so that one sees the seats
 }
 
-/** Light of the bulbs along the ceiling of a trolley, klx. */
-vec3 bulbs(vec3 p, vec3 n) {
-  float roof = 3.05;
-  vec2 d = vec2(-p.x, roof - p.y);
+/** Light of the bulbs along the ceiling of a trolley, klx. high: metres above the rail. */
+vec3 bulbs(vec3 p, vec3 n, float high) {
+  vec2 d = vec2(-p.x, high - p.y);
   float r = max(length(d), 0.12);
   float line = max(dot(n.xy, d / r), 0.0) * 0.105 / r;                   // a row of lamps is a line of light
   return vec3(1.0, 0.70, 0.40) * (line + 0.022 + 0.018 * max(-n.y, 0.0)) * 0.6;
@@ -370,7 +369,7 @@ void main() {
     } else if (look == 8) {
       // Trolleys: white on the end that leads, red on the other. Which one leads is packed with the words.
       bool leads = (p.z < 0.0) != ((int(vLook.w + 0.5) & 32768) != 0);
-      on = p.y > 2.3 || leads == (prog == 0) ? step(0.05, vLit.y) : 0.0; // the bulbs under the ceiling burn anyway
+      on = p.y > 2.3 ? 0.25 * step(0.05, vLit.y) : leads == (prog == 0) ? step(0.05, vLit.y) : 0.0; // the bulbs under the ceiling burn anyway
     } else if (prog == 1) on = step(1.5, vLit.y) * step(0.0, vModelN.z); // red at the very end of the train only
     else if (prog >= 11) on = step(0.5, fract(uTime / 1.25 + float(prog - 11) * 0.5)) * step(0.5, vLit.y);
     else if (prog == 10) on = step(0.5, vLit.y);
@@ -383,7 +382,7 @@ void main() {
     s.rough = 0.75;
   } else if (mat == 61) {
     // Leather and slats, worn bright on the edges.
-    s.rough = 0.42; s.albedo *= 0.75 + 0.5 * fbm(q * 5.0);
+    s.rough = 0.42; s.albedo *= 0.75 + 0.5 * fbm((p.xy + p.z) * 5.0 + seed * 9.0);
   } else if (mat == 63) {
     // Varnished wood: grain upright, tongue and groove.
     vec2 g = wall > 0.5 ? vec2(vUv.x, vUv.y) : vUv.yx;
@@ -393,8 +392,8 @@ void main() {
   } else if (mat == 64) {
     // Advertising cards: plain originals, a ground, a frame, a few words.
     vec2 c = vUv - 1.0;
-    float card = floor(c.x), broad = float(vKind.w) / 10.0, luck = hash12(vec2(card + p.z * 0.0, floor(seed * 40.0) + step(0.0, p.x) * 9.0));
-    int word = int(luck * 8.0);
+    float card = floor(c.x), broad = float(vKind.w) / 10.0, luck = hash12(vec2(card, floor(seed * 40.0) + step(0.0, p.x) * 9.0));
+    int word = inside ? int(luck * 8.0) : 1 + int(luck * 6.0); // the first and the last speak to passengers
     vec2 u = vec2(fract(c.x) * broad, c.y);
     vec4 cell = texelFetch(tMarks, ivec2(word * 2, 1), 0);
     float wide = texelFetch(tMarks, ivec2(word * 2 + 1, 1), 0).x;
@@ -412,16 +411,28 @@ void main() {
     s.albedo = mix(s.albedo, vec3(0.04, 0.02, 0.012), gap);
     s.rough = 0.5;
   } else if (mat == 65) {
-    // Destination: linen lit from behind, dark letters left out. Since the rebuilding the cars show amber dots.
-    int which = int(vLook.w + 0.5) & 31;
+    // Destination. Until 2014 white words on black linen lit from behind, and a painted board on the edge of a W2's roof
+    // (program 1). Since 2018 rows of amber diodes, on a W2 also in the pane beside its middle door (program 2).
+    int words = int(vLook.w + 0.5), which = words & 31;
+    bool old = (words & 16384) != 0;
+    if (vKind.z == 1 && !old || vKind.z == 2 && old) discard;
     vec4 cell = texelFetch(tMarks, ivec2(which * 2, 0), 0), m = texelFetch(tMarks, ivec2(which * 2 + 1, 0), 0);
-    vec2 d = vUv - vec2(8.0, 8.0 + m.z * 0.13), half2 = m.xy * 0.13 * 0.5;
-    half2 *= min(1.0, (float(vKind.w & 127) / 40.0 - 0.03) / half2.x);
+    vec2 d = vUv - 8.0, half2 = m.xy * 0.13 * 0.5;
+    float dots = 1.0;
+    if (!old) {
+      float near = saturate(1.5 - grain / 0.004);
+      dots = mix(1.0, 2.0 * (1.0 - smoothstep(0.26, 0.46, length(fract(d / 0.0115) - 0.5))), near);
+      if (near > 0.0) d = (floor(d / 0.0115) + 0.5) * 0.0115;
+    }
+    d.y -= m.z * 0.13;
+    half2 *= min(1.0, (float(vKind.w) / 40.0 - 0.03) / half2.x);
     vec2 t = vec2(d.x, -d.y) / half2 * 0.5 + 0.5, k = vec2(1.0, -1.0) / half2 * 0.5 * cell.zw;
     vec2 gx = dFdx(vUv), gy = dFdy(vUv);
     float ink = all(greaterThan(t, vec2(0.0))) && all(lessThan(t, vec2(1.0))) ? inkAt(cell.xy + t * cell.zw, gx * k, gy * k) : 0.0;
-    s.albedo = mix(vec3(0.015), vec3(0.6), ink);
-    if (vKind.w < 128) s.emissive += ink * vec3(1.0, 0.80, 0.52) * 0.015 * step(0.5, vLit.y);
+    s.albedo = mix(vec3(0.015), vec3(0.6), old ? ink : ink * 0.1);
+    // Diodes are turned down at night; a car that carries nobody shows nothing.
+    if (!old) s.emissive += ink * dots * vec3(1.0, 0.34, 0.03) * mix(1.6, 0.13, smoothstep(0.15, 0.8, vLit.y)) * step(0.01, vLit.y);
+    else if (vKind.z == 0) s.emissive += ink * vec3(1.0, 0.80, 0.52) * 0.015 * step(0.5, vLit.y);
     s.rough = 0.2;
   } else if (mat == 66) {
     // Windows with a room behind them.
@@ -485,6 +496,6 @@ void main() {
   s.rough = sqrt(sqrt(g2 * g2 + min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.22)));
   // The ground and the train itself shade what hangs below the floor.
   s.ao *= mix(0.45, 1.0, smoothstep(0.1, 1.5, p.y));
-  if (inside && vLit.y > 0.0) s.emissive += s.albedo / PI * bulbs(p, normalize(vModelN)) * vLit.y;
+  if (inside && vLit.y > 0.0) s.emissive += s.albedo / PI * bulbs(p, normalize(vModelN), vKind.w == 1 ? 3.36 : 3.05) * vLit.y;
   outColor = vec4(shadeSurface(s, w), vShine.z);
 }

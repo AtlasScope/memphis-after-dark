@@ -170,7 +170,7 @@ export class App {
     this.soothe()
     this.ready = true
     if (this.hold) {
-      this.ui?.opening(false)
+      this.ui?.ready()
       curtain?.remove()
       return
     }
@@ -365,7 +365,8 @@ export class App {
       },
       dry,
       modelled: (e, n) => [...(world.get<Landmarks>('landmarks')?.all() ?? [])].some((l) => fromOutline(l.ring, e, n) < 70),
-      darkness: () => 1 - smoothstep(-0.2, -0.07, G.uSunDir.value.y),
+      // From blue hour on nothing large in the picture is bright any more, long before it is night.
+      darkness: () => 1 - smoothstep(-0.075, 0, G.uSunDir.value.y),
       photo: (o) => this.photo(o),
       link: () => `${location.origin}${location.pathname}#${packState(session.state())}`,
       ask: () => askNow(Date.now()),

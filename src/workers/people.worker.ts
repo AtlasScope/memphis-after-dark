@@ -26,7 +26,8 @@ export interface Vein {
   points: Float32Array
   share: number
 }
-export type PeopleAsk = { kind: 'start'; base: string; most: number } | { kind: 'want'; stamp: number; mood: Mood; windows: Wish[] }
+/** `got`: how many windows have reached the page. Whatever it asks for and has had before that, it has let go of. */
+export type PeopleAsk = { kind: 'start'; base: string; most: number } | { kind: 'want'; stamp: number; mood: Mood; windows: Wish[]; got: number }
 export type PeopleSays =
   | { kind: 'figures'; data: PeopleData }
   | { kind: 'veins'; veins: Vein[] }
@@ -67,8 +68,9 @@ let wish: Extract<PeopleAsk, { kind: 'want' }> | null = null
 let sim: PeopleSim | null = null
 let stamp = -1
 let busy = false
-/** What has been sent for the present stamp. */
-const sent = new Set<string>()
+/** What has been sent for the present stamp: which one it was of all that ever were. */
+const sent = new Map<string, number>()
+let count = 0
 
 async function work(): Promise<void> {
   if (busy || !town) return
@@ -82,10 +84,11 @@ async function work(): Promise<void> {
         sent.clear()
         sim = new PeopleSim({ ...town, river: wish.mood.river }, wish.mood.levers, () => most)
       }
-      const next = wish.windows.find((w) => !sent.has(w.area + w.index))
+      const { windows, got } = wish
+      const next = windows.find((w) => (sent.get(w.area + w.index) ?? 0) <= got)
       if (!next) break
       const window = sim.window(next.area, next.index)
-      sent.add(next.area + next.index)
+      sent.set(next.area + next.index, ++count)
       post({ kind: 'window', stamp, window }, memory(window))
     }
   } catch (e) {

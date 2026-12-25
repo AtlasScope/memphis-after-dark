@@ -201,16 +201,16 @@ def pembroke():
     equipment(d, rect(24, -15, 46, 2), 23.4, seed=52, density=0.8)
     # Wing behind the passage, red brick with white frames
     red = {"color": (164, 92, 72), "mat": BRICK}
-    f = S.face((17.8, -36.4), (17.8, -18.5))
+    f = S.face((18.7, -36.4), (18.7, -18.2))
     f.plane(FOOT, 5.0, **red).plane(5.0, 23.2, win=dict(bay=3.0, storey=3.6, w=1.3, h=2.1, mull=(0.65, 1.05), frame=(216, 208, 196), glass=(40, 48, 54), blinds=0.5, recess=0.15, use=FLATS, seed=0.71), rows=5, **red)
     f = S.face((3.0, -18.5), (3.0, -53.0))
     f.plane(FOOT, 5.0, **red).plane(5.0, 23.2, win=dict(bay=3.0, storey=3.6, w=1.3, h=2.1, mull=(0.65, 1.05), frame=(216, 208, 196), glass=(40, 48, 54), blinds=0.5, recess=0.15, use=FLATS, seed=0.75), rows=5, **red)
-    S.face((3.0, -53.0), (17.8, -53.0)).plane(8.0, 23.2, **red)
-    lid(b, [(3, -53), (17.8, -53), (17.8, -18.5), (3, -18.5)], 23.0, color=(192, 190, 186))
+    S.face((3.0, -53.0), (18.7, -53.0)).plane(8.0, 23.2, **red)
+    lid(b, [(3, -53), (18.7, -53), (18.7, -18.5), (3, -18.5)], 23.0, color=(192, 190, 186))
     f.block(0, f.n, 23.0, 23.3, 0.05, -0.3, "", color=(196, 184, 166), mat=STONE)
     passage(S)
     S.place(rect(-50.2, -18.5, 50.2, 18.5), 40)
-    S.clear([(3, -53), (17.8, -53), (17.8, -36.5), (37.2, -36.5), (37.2, -33.4), (50.2, -33.4), (50.2, -18), (3, -18)])
+    S.clear([(3, -53), (18.7, -53), (18.7, -36.5), (37.2, -36.5), (37.2, -33.4), (50.2, -33.4), (50.2, -18), (3, -18)])
     return S
 
 
@@ -220,7 +220,7 @@ def passage(S):
     brick, lime, iron = {"color": (146, 66, 48), "mat": BRICK}, {"color": (200, 192, 176), "mat": STONE}, {"color": GREEN, "mat": PAINT}
     mid, r = -25.6, 4.3
     k = np.radians(np.linspace(0, 180, 13))
-    for u0, u1, spring, rise, side, mat, tint in ((19.5, 37.4, 4.6, 3.3, 4.3, GLASS, (96, 146, 138)), (37.4, 49.4, 8.0, 3.9, 8.5, PAINT, (74, 112, 112))):
+    for u0, u1, spring, rise, side, mat, tint in ((21.4, 37.4, 4.6, 3.3, 4.35, GLASS, (96, 146, 138)), (37.4, 49.4, 8.0, 3.9, 8.5, PAINT, (74, 112, 112))):
         line = [(mid - np.cos(a) * r, spring + np.sin(a) * rise) for a in k]
         for (v0, y0), (v1, y1) in zip(line, line[1:]):
             b.flat([(u0, y0, -v0), (u1, y0, -v0), (u1, y1, -v1), (u0, y1, -v1)], [(0, 1, 2, 3), (3, 2, 1, 0)], color=tint, mat=mat)
@@ -231,8 +231,10 @@ def passage(S):
             lid(b, rect(*q), side, color=(196, 192, 184))
         for v in (mid - r, mid + r):
             b.beam((u0, spring - 0.1, -v), (u1, spring - 0.1, -v), 0.3, 0.7, **iron)
-    g = [up((37.4, v), y) for v, y in [(mid - np.cos(a) * r, 8.0 + np.sin(a) * 3.9) for a in k]]
-    b.flat([up((37.4, mid + r), 4.6), up((37.4, mid - r), 4.6), *g], [tuple(range(len(g) + 2))], color=(150, 160, 160), mat=GLASS)
+    lid(b, rect(18.7, -33.6, 21.4, -18.2), 4.35, color=(196, 192, 184))
+    for u, y, rise in ((37.4, 8.0, 3.9), (21.4, 4.6, 3.3)):  # glass gables at the west end of both vaults
+        g = [up((u, mid - np.cos(a) * r), y + np.sin(a) * rise) for a in k]
+        b.flat([up((u, mid + r), 4.3), up((u, mid - r), 4.3), *g], [tuple(range(len(g) + 2))], color=(150, 160, 160), mat=GLASS)
     S.face((37.4, -18.5), (37.4, -33.4)).plane(4.2, 8.6, 0, 14.9, color=(170, 160, 146))
     # Front: two wings with sloping stone caps, the arch between and behind them
     f = S.face((50.2, -33.4), (50.2, -18.7))

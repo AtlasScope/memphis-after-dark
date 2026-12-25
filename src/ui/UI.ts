@@ -55,6 +55,10 @@ export class UI {
   private note = h('p', { class: 'note', 'aria-hidden': 'true' })
   private wait = h('div', { class: 'sr', role: 'progressbar', 'aria-label': 'Loading the city', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 })
   private noteTimer = 0
+  /** What the opening still has to do, each after so many seconds of a picture that runs. */
+  private cues: { at: number; go: () => void }[] = []
+  private ran = 0
+  private ranAt = 0
   private slow = 0
   private second = 0
   private shade = -1
@@ -200,45 +204,69 @@ export class UI {
     this.wait.setAttribute('aria-valuenow', String(Math.round(share * 100)))
   }
 
-  /** The first seconds: name, place and hour, then nothing but the picture. `shared` when a link chose the moment. */
-  opening(film: boolean, shared = false): void {
+  /** The city is there: nothing to wait for any more. */
+  ready(): void {
     this.loading(1)
     this.wait.remove()
     this.slate.ready()
+    this.slate.credit(false)
     this.root.classList.remove('loading')
+  }
+
+  /** The first seconds: name, place and hour, then nothing but the picture. `shared` when a link chose the moment. */
+  opening(film: boolean, shared = false): void {
+    this.ready()
     this.slate.credit(true)
-    this.idle.wake(7000)
-    window.setTimeout(() => this.slate.credit(false), 7600)
+    this.idle.hold('opening', true)
+    this.cues = [
+      { at: 5.2, go: () => this.greet(film, shared) },
+      { at: 7.6, go: () => this.slate.credit(false) },
+    ]
+  }
+
+  /**
+   * The opening is timed by the running picture and not by the clock on the wall: while a machine gets its shaders
+   * ready one picture can take seconds, and a name shown meanwhile would pass unseen.
+   */
+  private cue(dt: number): void {
+    if (dt <= 0) return
+    const now = performance.now()
+    if (this.ranAt) this.ran += Math.min(0.5, (now - this.ranAt) / 1000)
+    this.ranAt = now
+    while (this.cues.length && this.cues[0]!.at <= this.ran) this.cues.shift()!.go()
+    if (!this.cues.length) this.idle.hold('opening', false)
+  }
+
+  /** On the first visit one line says what to do. */
+  private greet(film: boolean, shared: boolean): void {
+    const touch = matchMedia('(pointer: coarse)').matches
+    // Whoever asked for less motion starts from a still picture, with the film as an offer.
+    if (!film && !shared && this.host.calm) {
+      this.offer(touch ? 'Drag to move, pinch to come closer.' : 'Drag to move, scroll to come closer.', 'Play the film', () => this.film())
+      return
+    }
     const first = !recall('met')
     remember('met', '1')
-    const touch = matchMedia('(pointer: coarse)').matches
-    window.setTimeout(() => {
-      // Whoever asked for less motion starts from a still picture, with the film as an offer.
-      if (!film && !shared && this.host.calm) {
-        this.offer(touch ? 'Drag to move, pinch to come closer.' : 'Drag to move, scroll to come closer.', 'Play the film', () => this.film())
-        return
-      }
-      if (!first || (film && this.host.session.rig.mode !== 'flight') || this.caption.card) return
-      const how = film
-        ? touch
-          ? 'Drag anywhere to take the camera.'
-          : 'Drag or scroll to take the camera.'
-        : touch
-          ? 'Drag to move, pinch to come closer. The film is under More.'
-          : 'Drag to move, scroll to come closer. Press O for the film.'
-      // Browsers keep a page silent until it is touched, so the city has to say that it can be heard.
-      if (this.host.sound.on) this.caption.hint(how, 8)
-      else
-        this.offer(
-          how,
-          'Turn on the sound',
-          () => {
-            this.caption.clear()
-            void this.sound()
-          },
-          14,
-        )
-    }, 5200)
+    if (!first || (film && this.host.session.rig.mode !== 'flight') || this.caption.card) return
+    const how = film
+      ? touch
+        ? 'Drag anywhere to take the camera.'
+        : 'Drag or scroll to take the camera.'
+      : touch
+        ? 'Drag to move, pinch to come closer. The film is under More.'
+        : 'Drag to move, scroll to come closer. Press O for the film.'
+    // Browsers keep a page silent until it is touched, so the city has to say that it can be heard.
+    if (this.host.sound.on) this.caption.hint(how, 8)
+    else
+      this.offer(
+        how,
+        'Turn on the sound',
+        () => {
+          this.caption.clear()
+          void this.sound()
+        },
+        14,
+      )
   }
 
   goTo(p: Place, event?: Moment): void {
@@ -345,7 +373,7 @@ export class UI {
   /** A suggestion with one button that does it. */
   offer(text: string, label: string, run: () => void, seconds?: number): void {
     this.caption.offer(text, label, run, seconds)
-    this.idle.wake(12000)
+    this.idle.wake((seconds ?? 12) * 1000)
     this.say.say(text)
   }
 
@@ -418,6 +446,7 @@ export class UI {
 
   /** Every frame, with real seconds since the last. */
   frame(dt: number): void {
+    if (this.cues.length) this.cue(dt)
     const awake = this.idle.awake
     this.transport.frame(dt, awake)
     if (this.label.open) this.label.frame(this.cover())

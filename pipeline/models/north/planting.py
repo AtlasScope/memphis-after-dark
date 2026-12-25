@@ -13,7 +13,8 @@ from kit import *  # noqa: F403
 EVERGREEN = (54, 68, 42)
 HOLLY = (46, 62, 38)
 PATH = {"color": (166, 116, 100), "mat": BRICK}
-CONCRETE_WALK = {"color": (170, 166, 156), "mat": CONCRETE}
+# From the foot of the steps to the garden walk, which the streets draw a hand below the lawn.
+LANDING = {"color": (170, 166, 156), "mat": CONCRETE, "rim": (150, 146, 136)}
 RIBBON = (164, 26, 34)
 
 # World coordinates: the winding brick walks on both sides of the way in, middle lines, 1.5 m wide.
@@ -25,7 +26,8 @@ GATE_BED = [(434.3, 2131.8), (434.9, 2129.2), (437.0, 2127.6), (439.6, 2126.0), 
 RING = (2040.6, -17.0)
 ARMS = [[(2041.5, -13.4), (2042.7, -10.8)], [(2036.9, -15.9), (2034.9, -15.0)], [(2039.6, -20.6), (2039.1, -23.2)], [(2030.6, -20.8), (2046.0, -25.7)], [(2039.1, -23.2), (2038.0, -25.4)]]
 TERRACE = [(2037.6, -7.2), (2048.3, -9.8), (2047.8, -11.8), (2037.0, -8.9)]
-HEDGE = [[(2033.6, -4.2), (2032.4, -9.6), (2030.6, -14.4), (2029.8, -19.6)], [(2034.2, -3.6), (2037.0, -3.4), (2044.0, -5.8), (2051.0, -8.4)], [(2051.2, -9.2), (2050.1, -15.6)]]
+# The western side stands up to three metres too far east, because the drive beside it is drawn wider than it is.
+HEDGE = [[(2037.0, -4.6), (2035.0, -9.6), (2033.2, -14.4), (2031.6, -19.2)], [(2037.7, -4.1), (2044.0, -5.9), (2051.0, -8.4)], [(2051.2, -9.2), (2050.1, -15.6)]]
 
 
 class Feet:
@@ -39,10 +41,15 @@ class Feet:
     def ground(self, p):
         return float(self.top([np.add(p, self.S.origin)])[0])
 
-    def shrub(self, u, v, r, tall=1.25, tone=EVERGREEN, sides=9, leaves=30, loose=0.1, sink=0.08, **kw):
+    def shrub(self, u, v, r, tall=1.25, tone=EVERGREEN, sides=9, leaves=30, loose=0.1, sink=0.08):
+        """One shrub out of five of its kind: repeated shapes pack into a fraction of the bytes."""
         p = self.F(u, v) if self.F else self.S.local([(u, v)])[0]
-        k = self.rng.uniform(0.93, 1.07)
-        bush(self.S.fine, p, self.ground(p) - sink, r * k, self.rng, sides=sides, leaves=leaves, tall=tall, tone=tuple(int(c * k) for c in tone), loose=loose, **kw)
+
+        def draw(one, own):
+            k = own.uniform(0.9, 1.09)
+            bush(one, (0.0, 0.0), 0.0, r * k, own, sides=sides, leaves=leaves, tall=tall, tone=tuple(int(c * k) for c in tone), loose=loose)
+
+        stamp(self.S.fine, up(p, self.ground(p) - sink), ("shrub", r, tall, tone, sides, leaves, loose, int(self.rng.integers(0, 5))), draw)
 
     def row(self, line, r, step=0.85, **kw):
         """A hedge: shrubs that grow into each other. step in radii."""
@@ -105,6 +112,7 @@ def museum_sign(S, F, G, u, v):
     wall = {"color": (142, 134, 116), "mat": STONE}
     for q in (F.rect(u - 2.3, v - 0.65, u + 2.3, v - 0.3), F.rect(u - 2.3, v + 0.3, u + 2.3, v + 0.65), F.rect(u - 2.3, v - 0.3, u - 1.95, v + 0.3), F.rect(u + 1.95, v - 0.3, u + 2.3, v + 0.3)):
         b.prism(shapely.Polygon(ccw(q)), y(-0.4), y(0.74), **wall)
+    rocky(b, wall["color"])
     lid(b, F.rect(u - 1.95, v - 0.3, u + 1.95, v + 0.3), y(0.64), color=(66, 54, 42))
     iron = {"color": (36, 40, 50), "mat": PAINT}
     for s in (-1.27, 1.27):
@@ -112,6 +120,8 @@ def museum_sign(S, F, G, u, v):
     b.box(F.at(u, v, y(2.06)), (2.62, 0.08, 0.08), yaw=F.heading, **iron)
     olive, white = {"color": (112, 110, 60), "mat": PAINT}, {"color": (240, 238, 228), "mat": PAINT}
     b.box(F.at(u, v, y(1.36)), (2.36, 0.98, 0.06), yaw=F.heading, **olive)
+    for s in (-0.68, 0.68):  # the board hangs from the frame
+        f.tube([F.at(u + s, v, y(2.03)), F.at(u + s + 0.03, v, y(1.97)), F.at(u + s, v, y(1.92)), F.at(u + s, v, y(1.84))], 0.013, sides=4, **iron)
     frame = lambda w, h, c: shapely.box(-w, -h, w, h).difference(shapely.union_all([shapely.Point(x * w, z * h).buffer(c, quad_segs=3) for x in (-1, 1) for z in (-1, 1)]))
     for side in ("s", "n"):
         face = Face(F, side, v - 0.031 if side == "s" else v + 0.031)
@@ -138,7 +148,7 @@ def woodruff(S, F, g):
     f, y = S.fine, lambda k: g + k
     G = Feet(S, F, [(-11, -34), (13, -34), (13, -6), (-11, -6)], 28)
     G.row([(-9.3, -9.25), (-2.5, -9.4)], 0.6, tall=2.1, tone=HOLLY, leaves=26)
-    G.row([(2.5, -9.4), (9.5, -8.9)], 0.64, tall=2.15, tone=HOLLY, leaves=26)
+    G.row([(2.5, -9.4), (8.2, -9.0)], 0.64, tall=2.15, tone=HOLLY, leaves=26)
     # Dressed for Christmas, as in the photograph of 28 November 2026.
     right = Face(F, "s", -8.0).right
     wreath(f, F.at(5.3, -7.86, y(3.42)), right)
@@ -148,7 +158,7 @@ def woodruff(S, F, g):
         f.lathe([(0.2, 0.0), (0.27, 0.36), (0.3, 0.36), (0.3, 0.42), (0.0, 0.42)], center=F.at(s, -9.75, y(1.7)), sides=10, color=(40, 42, 40), mat=PAINT)
         wrapped(f, F.at(s, -9.75, y(2.08)))
     museum_sign(S, F, G, 6.2, -24.6)
-    G.walk([(0.0, -11.6), (0.0, -26.0)], 2.0, look=CONCRETE_WALK)
+    G.walk([(0.0, -11.4), (0.0, -13.1)], 1.9, look=LANDING)
 
 
 def garden(S):
@@ -162,6 +172,11 @@ def garden(S):
     carpet(b, ring.buffer(2.3, quad_segs=10).difference(ring.buffer(2.12, quad_segs=10)), G.floor, S.origin, lift=0.14, step=2.5, rim=(190, 180, 164), color=(196, 186, 170), mat=CONCRETE)
     carpet(b, ring.buffer(2.12, quad_segs=10), G.floor, S.origin, lift=0.1, step=2.5, color=(92, 104, 54), mat=TURF)
     G.shrub(*RING, 0.5, tall=1.7)
+    # Something round and white on a square of brick, seen from above only; drawn as a stone basin on a foot.
+    p = S.local([(2046.1, -18.7)])[0]
+    turn = np.radians(-16.7) + np.arange(4) * np.pi / 2 + np.pi / 4
+    carpet(b, [(p[0] + 1.5 * np.cos(a), p[1] + 1.5 * np.sin(a)) for a in turn], G.floor, S.origin, lift=0.05, step=2.5, color=(158, 122, 112), mat=BRICK)
+    S.fine.lathe([(0.3, 0.0), (0.3, 0.1), (0.12, 0.18), (0.1, 0.62), (0.2, 0.72), (0.44, 0.86), (0.46, 0.92), (0.4, 0.92), (0.2, 0.84), (0.0, 0.82)], center=up(p, G.ground((2046.1, -18.7)) + 0.03), sides=14, color=(216, 214, 206), mat=STONE)
     for line in HEDGE:
         G.row(line, 0.5, step=0.95, tall=2.0, tone=HOLLY, sides=7, leaves=24)
 
@@ -185,11 +200,12 @@ def mallory(S, F, g, mid):
         b.box(F.at(3.0 + s, -11.47, y(0.5)), (0.05, 1.7, 0.05), yaw=F.heading, color=(60, 62, 66), mat=PAINT)
     for words, h, cap in (("Mallory-Neely House", 1.38, 0.085), ("Open Friday & Saturday", 1.2, 0.055), ("Tickets sold at Carriage House", 1.08, 0.045)):
         f.text(words, board.at(3.0, y(h), -0.088), right=board.right, cap=cap, font="sorts-mill-goudy", weight=400, depth=0.006, curve=2, color=(52, 54, 60), mat=PAINT)
-    G.walk([(mid, -14.8), (mid, -28.0)], 2.2, look=CONCRETE_WALK)
+    G.walk([(mid, -13.9), (mid, -17.9)], 1.9, look=LANDING)
 
 
 def massey(S, F, c):
     G = Feet(S, F, [(-8, -14), (14, -14), (14, -4), (-8, -4)], 40)
+    G.walk([(c, -10.9), (c, -13.9)], 1.7, look=LANDING)
     azalea = {"tone": (62, 78, 44), "loose": 0.16, "leaves": 30}
     G.row([(c + 1.9, -10.3), (c + 5.2, -9.4), (c + 9.4, -8.2)], 0.62, step=1.1, tall=1.45, **azalea)
     for u, v, r in ((c - 2.4, -10.2, 0.62), (c - 4.2, -9.4, 0.7), (c - 5.3, -8.8, 0.66), (c - 6.5, -7.6, 0.6)):
@@ -221,7 +237,7 @@ def gate(S, domed, round_):
     """Harbor Town's main gate: brick walks that wind over the lawns, shrubs before the house with the dome and its neighbour."""
     G = Feet(S, None, [(426, 2094), (480, 2094), (480, 2134), (426, 2134)], 91)
     for line in (GATE_NORTH, GATE_SOUTH):
-        G.walk(line, 1.5, world=True, lift=0.06)
+        G.walk(line, 1.5, world=True, lift=0.08)
     bed = shapely.Polygon(GATE_BED)
     x0, y0, x1, y1 = bed.bounds
     q = np.stack(np.meshgrid(np.arange(x0, x1, 1.25), np.arange(y0, y1, 1.25)), -1).reshape(-1, 2)

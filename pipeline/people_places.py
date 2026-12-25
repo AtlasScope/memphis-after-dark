@@ -339,8 +339,12 @@ class Models:
         west, south, east, north = (int(v) for v in (590, -660, 966, -540))
         e, n = np.meshgrid(np.arange(west + 0.25, east, 0.5), np.arange(south + 0.25, north, 0.5))
         free = shapely.contains_xy(area, e, n)
-        out = Path("/dev/shm/people_streets.f32")
-        subprocess.run(["node", "--no-warnings", str(Path(paving.__file__).with_name("streets.mts")), str(OUT / "roads" / "near"), str(west), str(south), str(east), str(north), str(out)], check=True)
+        out, script = Path("/dev/shm/people_streets.f32"), Path("/dev/shm/people_streets.mjs")
+        # The modules of the page name each other without endings, which node does not follow: they are packed into one first
+        root = Path(__file__).resolve().parents[1]
+        subprocess.run([str(root / "node_modules/.bin/rolldown"), str(Path(paving.__file__).with_name("streets.mts")), "--platform", "node", "--format", "esm", "-o", str(script)], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["node", str(script), str(OUT / "roads" / "near"), str(west), str(south), str(east), str(north), str(out)], check=True)
+        script.unlink()
         z = np.full((int((north - south) * 4), int((east - west) * 4)), -np.inf)
         paving._lay(np.fromfile(out, "<f4").reshape(-1, 3, 3).astype(float), z, float(west), float(south), 0.25)
         out.unlink()
@@ -486,6 +490,10 @@ def build():
     outer = paths(tables, walks)
     models = Models(walks)
     places = [[AREAS.index(a), WHAT.index(k), e, n, up, h] for a, k, e, n, up, h in models.seats(walks)]
+    blind = [r for r in places if not np.isfinite(r).all()]
+    if blind:
+        print("without a height:", blind, flush=True)
+        places = [r for r in places if np.isfinite(r).all()]
     out = {
         "note": "Places for people, written by pipeline/people_places.py. Columns hold differences of whole numbers.",
         "areas": AREAS,

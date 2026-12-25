@@ -14,9 +14,9 @@ from PIL import Image
 import units
 from common import OUT
 from kit import MeshBuilder, level
-from mesh_format import CONCRETE, linear, save_bundle
+from mesh_format import linear, save_bundle
 from refinery_plan import FLARES
-from shapes import boxes, shell, tubes
+from shapes import shell, tubes
 
 HERE = Path(__file__).resolve().parent
 TALL = 2.9        # a box, metres
@@ -73,6 +73,10 @@ DOCKS = [
     ("terminals", "liquid", [(-1572, 18, -2428), (-1747, 18, -2588), (-1967, 18, -2850)], None),
     ("stone", "stone", [(-3114, 11, -3358), (-3380, 11, -3336)], None),
     ("martin-marietta", "stone", [(-5423, 11, -7120)], None),
+    ("west-upper", "grain", [(-10709, 34.0, -3352), (-10718, 41.4, -3350)], (-10709.4, 23.6, -3352.2)),
+    ("west-interstate", "grain", [(-8058, 28.0, -1122.7), (-8060.5, 35.2, -1114)], (-8058.1, 17.4, -1122.7)),
+    ("west-rice", "grain", [(-11107, 17.0, -4782), (-11111, 21.6, -4779)], (-11107.2, 8.7, -4782.3)),
+    ("west-dreyfus", "grain", [(-11230.5, 35.0, -5176), (-11239, 42.3, -5173)], (-11230.5, 24.5, -5175.9)),
 ]
 
 # Where the light of the arc gets out of the melt shop: louvres along both sides of the ridge, a door in the east wall and one
@@ -103,25 +107,25 @@ def beams(half, ends, **_):
 
 
 def far_towers():
-    """All water towers as they look from kilometres away, for the light mesh of the whole region. The full models hide them."""
-    b = MeshBuilder("towers")
-    e0, n0 = (round(float(np.mean([t[i] for t in TOWERS]))) for i in (0, 1))
+    """Each water tower as it looks from kilometres away, with its place, for the light meshes. The full models hide them."""
+    out = []
     for (e, n, kind, h, _, c) in TOWERS:
+        b = MeshBuilder("tower")
         y, k = float(level(e, n)), h / KINDS[kind]
-        at = (e - e0, y, n0 - n)
-        q = lambda x, u, z: (at[0] + x * k, y + u * k, at[2] + z * k)
+        q = lambda x, u, z: (x * k, y + u * k, z * k)
         ring = lambda r, u, m, a0: [q(r * np.cos(a), u, r * np.sin(a)) for a in np.arange(m) * 2 * np.pi / m + a0]
         prof = lambda rows: [(r * k, u * k) for r, u in rows]
         if kind in ("legs", "old"):
-            m, foot, head, thick, rows = (6, 11.4, 8.3, 0.36, [(0.9, 36.6), (8.5, 37.8), (8.5, 40.2), (5.2, 43.2), (0.02, 44.1)]) if kind == "legs" else (4, 6.9, 4.6, 0.18, [(0.02, 27.4), (3.2, 28.2), (4.5, 30.7), (4.5, 35.2), (0.02, 38.6)])
+            m, foot, head, thick, rows = (6, 11.4, 8.3, 0.36, [(0.8, 36.6), (8.3, 37.8), (8.3, 40.2), (5.0, 43.0), (0.02, 43.9)]) if kind == "legs" else (4, 6.9, 4.6, 0.18, [(0.02, 27.6), (3.0, 28.4), (4.3, 30.7), (4.3, 35.0), (0.02, 38.3)])
             tubes(b, ring(foot, 0, m, 0.26 if m == 6 else np.pi / 4), ring(head, 37.6 if m == 6 else 31.2, m, 0.26 if m == 6 else np.pi / 4), thick * k, sides=4, color=c)
-            tubes(b, [q(0, 0, 0)], [q(0, 37 if m == 6 else 28, 0)], (0.9 if m == 6 else 0.4) * k, sides=6, color=c)
-            shell(b, at, prof(rows), 12, color=c, stain=0.03)
+            tubes(b, [q(0, 0, 0)], [q(0, 37 if m == 6 else 28, 0)], (0.8 if m == 6 else 0.36) * k, sides=6, color=c)
+            shell(b, (0, y, 0), prof(rows), 12, color=c, stain=0.03)
         elif kind == "stem":
-            shell(b, at, prof([(4.2, 0), (2.6, 4.2), (1.7, 10), (1.7, 28), (4.5, 32.7), (8.0, 35.6), (8.25, 37.4), (6.6, 41), (3, 42.6), (0.02, 42.9)]), 12, color=c, stain=0.03)
+            shell(b, (0, y, 0), prof([(4.0, 0), (2.5, 4.2), (1.55, 10), (1.55, 28), (4.3, 32.8), (7.8, 35.7), (8.05, 37.4), (6.4, 40.8), (2.9, 42.4), (0.02, 42.7)]), 12, color=c, stain=0.03)
         else:
-            shell(b, at, prof([(5.0, 0), (5.0, 28.2), (10.8, 32.8), (11.8, 35), (11.8, 38.8), (8.4, 41.9), (0.02, 43)]), 14, color=c, stain=0.03)
-    return b, (e0, n0)
+            shell(b, (0, y, 0), prof([(4.85, 0), (4.85, 28.2), (10.6, 32.9), (11.6, 35), (11.6, 38.6), (8.2, 41.7), (0.02, 42.7)]), 14, color=c, stain=0.03)
+        out.append((b, e, n))
+    return out
 
 
 def lamar(d):

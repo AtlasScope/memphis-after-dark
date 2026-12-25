@@ -6,7 +6,7 @@ import { CHANNELS, type ChannelId } from '../city/types'
 import type { Followable } from '../world/World'
 import { sign, SKY } from './Desk'
 import { h, setAttr, setText, tag } from './dom'
-import { curly, figure, house, mph } from './format'
+import { curly, figure, house, mph, unpaced, unsigned } from './format'
 import type { Host } from './host'
 
 /** Lines of each system before somebody asks for the rest. Every system names the most telling ones first. */
@@ -103,7 +103,7 @@ export class Rides {
         const l = g.lines.get(f.id) ?? this.line(g, f)
         l.f = f
         setText(l.title, curly(f.title))
-        setText(l.detail, house(f.detail))
+        setText(l.detail, unpaced(unsigned(house(f.detail), f.basis)))
       }
       this.fold(g)
     }

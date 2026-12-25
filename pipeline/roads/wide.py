@@ -9,6 +9,7 @@ import shapely
 from scipy.ndimage import gaussian_filter1d
 
 from common import GAUGE_ZERO, tile_bounds
+from rail_level import flush
 
 from . import changes, decks, earthworks, graph, planar, rail, sections, source, tone
 from .control import Control
@@ -213,10 +214,10 @@ class Wide(Core):
             n = normals(p)
             side = np.zeros(len(p))
             tram = rail.kind(self.rails.edges[i]["tags"]) == rail.TRAM
-            if kind == rail.STREET and not tram and np.median(h - self.H.pavement(p)) > 2:
+            if kind == rail.STREET and np.median(h - self.H.pavement(p)) > 2:
                 kind = rail.BRIDGE  # the survey saw the street below
             if kind == rail.STREET:
-                h, side = self.H.pavement(p), (self.H.pavement(p + n * 1.5) - self.H.pavement(p - n * 1.5)) / 3
+                h, side = flush(h, self.H.pavement(p)) if tram else self.H.pavement(p), (self.H.pavement(p + n * 1.5) - self.H.pavement(p - n * 1.5)) / 3
                 if not tram:
                     kind = 5
             k = thin(np.column_stack([p, h, side]), np.array([0.05, 0.05, 0.04, 0.05]))

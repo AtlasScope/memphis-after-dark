@@ -96,8 +96,9 @@ def upper():
     for a, c in (((-10278, -2597), (-10256, -2616)), ((-10252, -2563), (-10227, -2592)), ((-10226, -2536), (-10204, -2562)), ((-10191, -2523), (-10176, -2538))):
         bridge(w, (*a, float(level(*a)) + 1.4), (*c, 6.2), 2.2, 2.0, bents=400, first=2, lamps=26, color=(176, 180, 178))
     crane(w, -10236, -2602, 5.0, 2.3, boom=9, angle=50, size=0.4)
-    # The lubricant plant's pier and its three tanks behind the railway.
-    farm(w, (-10220, -1340, -10080, -1180), guess=12.6)
+    # The lubricant plant's pier and its four tanks behind the railway.
+    for e, n in ((-10182, -1345), (-10158, -1317), (-10134, -1288), (-10111, -1260)):
+        w.tank(e, n, 15.6, 14.6, "cone", rise=1.2, color=(206, 204, 196))
     jetty(w, (-9826, -2147), (-9798, -2174), wide=2.0, y1=15.0, pipes=2, feet=BED)
     platform(w, -9796, -2175, 9, 7, 0.75, 15.0, color=(150, 146, 136))
     dolphins(w, np.array([-9770, -9778, -9812, -9824]), np.array([-2146, -2158, -2186, -2197]), 13.0, r=0.4)

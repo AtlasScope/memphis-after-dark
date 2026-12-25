@@ -46,7 +46,7 @@ export class Industry implements System {
   private ctx!: Context
   private f?: SitesFile
   private yards?: Yards
-  private fires = new Fires(16)
+  private fires = new Fires(28)
   private lamps?: LightField
   private towers: SolidInstances[] = []
   private near: U<number> = { value: 1 }
@@ -155,7 +155,7 @@ export class Industry implements System {
       })
       // Fume finds its way out along the ridge, lit from below.
       const to: readonly [number, number] = [wind.x / 3.5, wind.y / 3.5]
-      for (const k of [-1, 1]) if (all > 0.01) fires.add({ kind: FUME, x: ve, y: vy, z: -vn + k * 22, height: 16, width: 34, lean: to, strength: 0.3 * all, seed: 11 + k * 3, colour })
+      for (const k of [-1.5, -0.5, 0.5, 1.5]) if (all > 0.01) fires.add({ kind: FUME, x: ve, y: vy - 3, z: -vn + k * 24, height: 26 + 5 * Math.abs(k), width: 50, lean: to, strength: 0.5 * all, seed: 11 + k * 3, colour })
     }
     f.docks.forEach((d, i) => {
       if (!d.spout && d.kind !== 'stone' && d.kind !== 'bulk') return

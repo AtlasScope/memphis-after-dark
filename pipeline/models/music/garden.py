@@ -6,7 +6,7 @@ The sides that no photograph shows are plain and reconstructed.
 from .graceland import DARK, IRON, SASH, SIDE, STUCCO, WHITE, grille
 from .kit import *  # noqa: F403
 from .patio import board, fountain_boy, jar, lounge, table, vase
-from .sculpture import Lace, bouquet, boy, kneeling, robed, spray
+from .sculpture import Lace, bouquet, boy, kneeling, loft, robed, spray, stand
 
 Z = 26.728  # the lidar heights below were read above this level
 SLATE = dict(color=(66, 72, 82), mat=WOOD)
@@ -254,7 +254,7 @@ def fountain(S, c, y):
     rim = shapely.Point(c).buffer(2.66, quad_segs=7).difference(shapely.Point(c).buffer(2.42, quad_segs=7))
     flatten(b, rim, lambda q: up_all(q, y), UP, color=(186, 178, 164), mat=CONCRETE)
     lid(b, arc(c, 2.42, 0, 360, 28)[:-1], y - 0.08, color=(58, 150, 182), mat=POOL)
-    turned(b, c, [(2.42, y - 0.12), (2.42, y)], 28, inside=True, color=(96, 176, 204))
+    turned(b, c, [(2.42, y - 0.12), (2.42, y)], 28, inside=True, color=(56, 128, 150))
     for k in range(6):
         q = c + (1.35 * np.array([np.cos(1.257 * k), np.sin(1.257 * k)]) if k < 5 else 0)
         spray(S.close, q, y - 0.08, 0.62 if k < 5 else 1.0, k, 10 if k < 5 else 16)
@@ -327,7 +327,10 @@ def graves(S, c, y):
     for q in arc(p, 0.155, 0, 360, 6)[:-1]:
         d.beam(up(q, y + 0.46), up(q, y + 0.86), 0.012, 0.012, up=(1, 0, 0), **brass)
     turned(d, p, [(0.05, y + 0.46), (0.05, y + 0.53), (0.0, y + 0.53)], 8, **brass)
-    turned(d, p, [(0.018, y + 0.53), (0.032, y + 0.58), (0.02, y + 0.66), (0.0, y + 0.74)], 7, color=(255, 176, 78), mat=LAMP, light=1.6, prog=ALWAYS_)
+    for heading, h, w, tone, light in ((-60, 0.215, 0.030, (255, 150, 52), 1.3), (70, 0.15, 0.021, (255, 172, 74), 1.5), (190, 0.10, 0.018, (255, 206, 128), 2.0)):  # tongues that lean and taper
+        at = stand(p, y + 0.528, heading, 1.0)
+        loft(d, at, [(h * u, w * r, w * r * 0.85, 0.028 * np.sin(4.2 * u) * u + 0.006, 0.0) for u, r in ((0.0, 0.42), (0.1, 0.82), (0.22, 1.0), (0.36, 0.92), (0.5, 0.7), (0.64, 0.46), (0.78, 0.26), (0.9, 0.11), (1.0, 0.01))],
+             12, color=tone, mat=LAMP, light=light, prog=ALWAYS_)
     # Flowers lie there on every day of the year.
     red, white, pink, violet, gold = (156, 20, 28), (224, 222, 212), (206, 112, 134), (120, 84, 160), (206, 158, 44)
     for k, (e, n, tone, size) in enumerate(((3390.25, -11067.0, red, 0.17), (3390.2, -11067.55, red, 0.15), (3390.3, -11068.15, white, 0.16), (3391.68, -11067.1, red, 0.17), (3391.72, -11067.75, white, 0.16), (3390.75, -11068.85, pink, 0.16),

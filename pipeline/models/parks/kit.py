@@ -135,6 +135,16 @@ def lit(color, level):
     return level * float(c @ (0.2126, 0.7152, 0.0722)) / (370 * c.max())
 
 
+def grounded(b, site):
+    """Tells every part that does not know it yet how high the ground under it lies. Without that its height counts from the
+    river, and the street lamps, whose light reaches some nine metres up, leave benches and walls black."""
+    for p, g in zip(b.p, b.g):
+        k = g[:, 3] == 0
+        if k.any():
+            y = ground(np.stack([site.e + p[k, 0], site.n - p[k, 2]], 1)) - site.y
+            g[k, 3] = np.clip(np.round((y + 32.5) * 2), 1, 255)
+
+
 def lamplight(b, site):
     """Lets the lamps under the roofs shine on whatever stands below them and has no light of its own yet. The light maps of the
     city do not know these lamps, so without this the furniture would stand black on a bright floor."""

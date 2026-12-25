@@ -6,6 +6,8 @@ export class Idle {
   /** Reasons to stay: an open sheet, a hand on the tape, a long note. */
   private holds = new Set<string>()
   private timer = 0
+  /** It stays at least until then. */
+  private until = -Infinity
   private last = { x: NaN, y: NaN }
 
   constructor(
@@ -38,9 +40,12 @@ export class Idle {
     this.wake()
   }
 
+  /** Keeps it for a while, and never for less than was promised before: a mouse that stirs must not cut an offer short. */
   wake(ms = this.after): void {
+    const now = performance.now()
+    this.until = Math.max(this.until, now + ms)
     window.clearTimeout(this.timer)
-    this.timer = window.setTimeout(() => this.sleep(), ms)
+    this.timer = window.setTimeout(() => this.sleep(), this.until - now)
     if (this.awake) return
     this.awake = true
     this.woke = performance.now()

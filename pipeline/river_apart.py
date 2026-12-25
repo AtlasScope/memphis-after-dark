@@ -220,6 +220,16 @@ def route(e, n, sin, cos, hulls, starts, boxes, free, step, deep, west, north, c
     return out
 
 
+def overlap(body, others, since):
+    """How deep a boat stands in others at most from the moment `since` on, metres, everybody where the paths say."""
+    for o in others:
+        o.place()
+    starts, boxes = around(body, others)
+    late = np.arange(len(body.e)) + body.first >= since / TICK
+    deep = deepest(body.e, body.n, body.sin, body.cos, body.hulls, starts, boxes)[late]
+    return float(deep.max()) if len(deep) else 0.0
+
+
 def make_room(body, others, water):
     """Finds her way around everything that was placed before her. Returns how deep she still stands in something, and when."""
     from river_afloat import CELL as SQUARE, NORTH, WEST

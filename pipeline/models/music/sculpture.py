@@ -237,7 +237,7 @@ def conifer(b, p, y, h=0.5, r=0.15, seed=1, color=(44, 64, 38)):
     root = np.array(up(p, y)) + UP * (z * h)[:, None] + d * k * 0.6
     tip = root + d * k * g.uniform(0.4, 0.75, (n, 1)) + UP * g.uniform(0.0, 0.05, (n, 1)) * h / 0.5
     s = side * g.uniform(0.013, 0.022, (n, 1)) * h / 0.5
-    return facing(b, np.stack([root - s, root + s, tip + s * 0.4, tip - s * 0.4], 1), d + UP * 0.6, color=np.array(color) * g.uniform(0.75, 1.5, (n, 1)), mat=PLANTING, mark=LEAFY)
+    return facing(b, np.stack([root - s, root + s, tip + s * 0.4, tip - s * 0.4], 1), d + UP * 0.6, color=np.array(color) * g.choice((0.8, 1.0, 1.2, 1.45), (n, 1)), mat=PLANTING, mark=LEAFY)
 
 
 def lilyturf(b, shape, y, seed=1, dense=15, h=0.34, color=(46, 66, 36)):
@@ -337,7 +337,7 @@ def spray(b, p, y, h, seed=1, streaks=20):
     return b
 
 
-def bouquet(b, p, y, color, r=0.13, seed=1, n=14):
+def bouquet(b, p, y, color, r=0.13, seed=1, n=12):
     """Flowers that visitors leave: small cups of petals over their leaves."""
     g = np.random.default_rng(seed)
     c = np.array(up(p, y + 0.02))
@@ -352,10 +352,10 @@ def bouquet(b, p, y, color, r=0.13, seed=1, n=14):
     m = n * 3 // 2
     v, s, o = spread(m, 0.3)
     q, l = c + v * (0.84 * r, 0.98 * r, 0.84 * r), r * g.uniform(0.22, 0.40, (m, 1))
-    facing(b, np.stack([q - s * l, q - o * l * 0.35, q + s * l, q + o * l * 0.35], 1), v, color=np.array((58, 78, 40)) * g.uniform(0.7, 1.4, (m, 1)), mat=PLANTING)
+    facing(b, np.stack([q - s * l, q - o * l * 0.35, q + s * l, q + o * l * 0.35], 1), v, color=np.array((58, 78, 40)) * g.choice((0.75, 0.95, 1.15, 1.35), (m, 1)), mat=PLANTING)
     v, s, o = spread(n, 0.95)
     q, l = c + v * (0.90 * r, 1.05 * r, 0.90 * r), r * g.uniform(0.19, 0.28, (n, 1))
-    tone = np.clip(np.asarray(color) * g.uniform(0.78, 1.18, (n, 1)), 0, 255)
+    tone = np.clip(np.asarray(color) * g.choice((0.8, 0.92, 1.05, 1.16), (n, 1)), 0, 255)
     for k in range(3):  # wide petals about the middle of each blossom
         a0, a1, a2 = (2 * np.pi * (k + e) / 3 for e in (0.04, 0.5, 0.96))
         rim = lambda a, m: q + (s * np.cos(a) + o * np.sin(a)) * l * m + v * l * 0.35

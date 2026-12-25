@@ -194,7 +194,9 @@ describe('the tracks', () => {
             for (const a of boxes) for (const b of other.boxes) expect(overlap(a, b), `${boat.raw.name} and ${other.boat.raw.name} on ${entry.day} at ${t}`).toBeLessThan(2.5)
             met++
           }
-          for (const raft of rafts) if (Math.hypot(raft[0] - boat.at.e, raft[1] - boat.at.n) < 900) for (const a of boxes) expect(overlap(a, raft), `${boat.raw.name} in a fleet on ${entry.day} at ${t}`).toBeLessThan(2.5)
+          for (const raft of rafts)
+            if (Math.hypot(raft[0] - boat.at.e, raft[1] - boat.at.n) < 900)
+              for (const a of boxes) expect(overlap(a, raft), `${boat.raw.name} in a fleet on ${entry.day} at ${t}`).toBeLessThan(2.5)
         })
       }
     }
@@ -429,7 +431,9 @@ describe('tows', () => {
   })
 
   it('never pull a boat far from her recorded path when nobody sent their size', () => {
-    for (const day of traffic.days.values()) for (const v of day.vessels) if (v.tow?.basis === 'rule') expect(v.moved, `${v.name} on ${day.entry.day}`).toBeLessThan(85)
+    // A harbor boat that worked where a photograph shows a moored raft has to go around all of it.
+    for (const day of traffic.days.values())
+      for (const v of day.vessels) if (v.tow?.basis === 'rule') expect(v.moved, `${v.name} on ${day.entry.day}`).toBeLessThan(v.kind === 'harbour' ? 100 : 85)
   })
 
   it('shrink to five by five in very low water', () => {

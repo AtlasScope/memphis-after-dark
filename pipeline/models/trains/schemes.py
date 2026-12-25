@@ -5,7 +5,7 @@ both sides so that it can be read; `ends` puts it on the front and the rear inst
 """
 
 WORD, NUMBER, NAME, PAINTING = range(4)
-SIDES, FRONT, REAR = 3, 4, 8
+RIGHT, LEFT, SIDES, FRONT, REAR = 1, 2, 3, 4, 8
 BIRDS = ["PELICAN", "HERON", "EGRET", "TERN", "KINGFISHER", "KESTREL", "BITTERN", "GREBE", "OSPREY", "SWIFT WATER"]
 MARKS = ["BLUF", "DELT", "WOLF", "COTN", "RIVR", "HATC"]
 # Words that single cars choose from: numbers below are places in this list.
@@ -68,7 +68,8 @@ SCHEMES = {
     "top53": [name(2, 0.0, 5.05, 0.92, room=9.0), number(-6.9, 5.86, 0.17, 6)],
     "top40": [name(2, 0.0, 4.80, 0.92, room=8.0), number(-5.05, 5.72, 0.15, 6)],
     # Trolleys
-    "w2": [word("MAIN STREET TROLLEY", 3.84, 1.16, 0.185), word("MEMPHIS, TENNESSEE", 3.84, 1.45, 0.080), number(0.92, 1.12, 0.23, 3, face="roman"), number(0.06, 0.82, 0.155, 3, FRONT, "roman"), number(-0.06, 0.82, 0.155, 3, REAR, "roman"), word("MATA", -0.50, 0.82, 0.095, FRONT), word("MATA", 0.50, 0.82, 0.095, REAR)],
+    # Seen from outside both flanks of the W2 look alike, so what stands on the left lies the other way round on the right.
+    "w2": [mark for side, k in ((RIGHT, 1), (LEFT, -1)) for mark in (word("MAIN STREET TROLLEY", k * -4.39, 1.318, 0.205, side), word("MEMPHIS, TENNESSEE", k * -4.39, 1.685, 0.075, side), number(k * -1.59, 1.278, 0.265, 3, side, "roman"))] + [number(0.0, 1.155, 0.13, 3, FRONT | REAR, "roman"), word("MATA", -0.555, 1.14, 0.10, FRONT | REAR), word("MATA", 0.555, 1.14, 0.10, FRONT | REAR)],
     "gomaco": [number(-4.85, 1.42, 0.17, 3, face="roman", wide=1.35), number(4.85, 1.42, 0.17, 3, face="roman", wide=1.35), number(-0.27, 1.42, 0.18, 3, FRONT, "roman", wide=1.5), number(0.27, 1.42, 0.18, 3, REAR, "roman", wide=1.5)],
     "birney": [word("MAIN STREET TROLLEY", 0.0, 1.30, 0.17), word("MEMPHIS, TENNESSEE", 0.0, 2.635, 0.105), number(-2.3, 2.635, 0.13, 4, face="roman"), number(2.3, 2.635, 0.13, 4, face="roman"), word("MATA", -0.38, 0.84, 0.085, FRONT), word("MATA", 0.38, 0.84, 0.085, REAR)],
 }

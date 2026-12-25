@@ -11,7 +11,7 @@ uniform highp sampler2D batchingTexture;
 uniform highp usampler2D batchingIdTexture; // which copy each part of the call draws
 in vec4 aPos;   // steps of 1/400 m around 32768, painted part and its flags
 in vec4 aGlow;  // luminance code, program, occlusion, height of an axle in half centimetres or a number for the material
-in vec2 aUv;    // steps of 1/32 m
+in vec2 aUv;    // steps of 1/32 m; on moving parts the place of the hinge and how far a leaf stands out when folded
 #ifndef DEPTH_ONLY
 uniform sampler2D tPaint;
 uniform float uPixel, uNear;
@@ -44,11 +44,19 @@ void main() {
       spin = vec2(cos(a), sin(a));
       vec2 q = p.yz - vec2(r, pivot);
       p.yz = vec2(r, pivot) + vec2(q.x * spin.x - q.y * spin.y, q.x * spin.y + q.y * spin.x);
-    } else if (p.x * pose.w > 0.0) {
-      // Door leaves fold together against their post and stand out a little.
-      float open = abs(pose.w);
-      p.z = mix(p.z, pivot + (p.z - pivot) * 0.15, open);
-      p.x += sign(p.x) * 0.10 * open;
+    } else {
+      float how = aUv.y / 32.0;
+      bool second = (int(texelFetch(batchingTexture, at + ivec2(3, 0), 0).z + 0.5) & 32768) != 0; // the other end leads
+      if (how > 8.0) {
+        // The backs of the seats are tipped over when a trolley goes the other way.
+        if (second) p.z -= 0.50 + 0.44 * (p.y - 1.61);
+      } else if (p.x * pose.w > 0.0 && (how > 0.0 || (pivot < 0.0) != second)) {
+        // Leaves fold together against their post and stand out a little. The narrow ones in the slanted corners of a W2
+        // swing inwards, and only at the end that leads.
+        float open = abs(pose.w);
+        p.z = mix(p.z, pivot + (p.z - pivot) * 0.15, open);
+        p.x += sign(p.x) * how * open;
+      }
     }
   }
   // Cars face -Z: roll about the length, pitch the nose up, then turn to the heading.

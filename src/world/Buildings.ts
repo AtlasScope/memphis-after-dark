@@ -14,7 +14,7 @@ import { FIRST_YEAR, Flag, HEIGHT_OFFSET, HEIGHT_SCALE, type BuildingTile } from
 import type { BuildingReply, BuildingRequest } from '../workers/buildings.build'
 import { KINDS, KIND_WORDS, STYLE_WORDS, USES } from '../workers/buildings.looks'
 import { RUN, TABLE_WIDTH, type BuildingMesh } from '../workers/buildings.mesh'
-import { gunzip } from './loader'
+import { gunzip, readJson } from './loader'
 import { pickBuilding, reaches } from './buildings.pick'
 import { ROOT_MIN, TileIndex, tileKey, tileSize } from './quadtree'
 import type { Context, Frame, Pick, System } from './World'
@@ -45,7 +45,12 @@ const VACANT = USES.length - 1
 const HOUSE = 0
 
 /** Entry of a building in the National Register nomination of its district. */
-interface Entry { year: number; circa: boolean; style: string; area: string }
+interface Entry {
+  year: number
+  circa: boolean
+  style: string
+  area: string
+}
 /** names.bin. Places are metres times ten; those of the register run from one entry to the next. */
 interface NameFile {
   names: [number, number, string, number][]
@@ -73,7 +78,11 @@ interface Piece {
   parts: Part[]
 }
 /** Part of an index in one draw call. */
-interface Part { start: number; count: number; materialIndex: number }
+interface Part {
+  start: number
+  count: number
+  materialIndex: number
+}
 interface Tile {
   key: number
   x: number
@@ -150,7 +159,7 @@ export class Buildings implements System {
     this.uRange.value = this.range
     this.uReach.value = q.tier === 'low' ? 170 : q.tier === 'medium' ? 260 : 380
     this.thrifty = q.tier === 'low'
-    const json = await (await fetch(ctx.loader.base + 'buildings/index.json')).json()
+    const json = await readJson<Record<'near' | 'far', ConstructorParameters<typeof TileIndex>[0]>>(ctx.loader.base + 'buildings/index.json')
     this.near = new TileIndex(json.near)
     this.far = new TileIndex(json.far)
     const t = this.tNearMask.value
@@ -194,7 +203,22 @@ export class Buildings implements System {
     const e = ROOT_MIN + x * s
     const n = ROOT_MIN + y * s
     const box = new Box3(new Vector3(e, 0, -(n + s)), new Vector3(e + s, 140, -n))
-    const tile: Tile = { key: tileKey(level, x, y), x, y, far, box, file: null, piece: null, level: -1, busy: true, used: this.tick, records: null, size: null, tall: 0, shown: far }
+    const tile: Tile = {
+      key: tileKey(level, x, y),
+      x,
+      y,
+      far,
+      box,
+      file: null,
+      piece: null,
+      level: -1,
+      busy: true,
+      used: this.tick,
+      records: null,
+      size: null,
+      tall: 0,
+      shown: far,
+    }
     this.tiles.set(tile.key, tile)
     if (far) this.pendingFar++
     const away = this.distance(box)
@@ -572,6 +596,14 @@ export class Buildings implements System {
       const g = p.piece?.mesh.geometry
       if (g) bytes += g.index!.array.byteLength + g.getAttribute('position')!.array.byteLength * 2
     }
-    return { tiles: this.tiles.size, close: this.close.size, bytes, mainCalls: this.drawn.main[0]!, mainTriangles: this.drawn.main[1]!, mirrorCalls: this.drawn.mirror[0]!, shadowCalls: this.drawn.shadow0[0]! + this.drawn.shadow1[0]! + this.drawn.shadow2[0]! }
+    return {
+      tiles: this.tiles.size,
+      close: this.close.size,
+      bytes,
+      mainCalls: this.drawn.main[0]!,
+      mainTriangles: this.drawn.main[1]!,
+      mirrorCalls: this.drawn.mirror[0]!,
+      shadowCalls: this.drawn.shadow0[0]! + this.drawn.shadow1[0]! + this.drawn.shadow2[0]!,
+    }
   }
 }

@@ -1,5 +1,5 @@
-"""The trolley cars of Memphis: Melbourne's W2 with its lowered middle, a small four-wheel car with a raised roof, and the
-long car built new in the dress of the 1920s. All can be entered: floors, seats, straps, lamps and panels are there.
+"""Trolley cars of Memphis: a small four-wheel car with a raised roof and the long car built new in the dress of the 1920s;
+Melbourne's W2 has a file of its own. All can be entered: floors, seats, straps, lamps and panels are there.
 
 The front end is at -z. Heights are above the rail. Shapes follow photographs taken on Main Street between 2007 and 2023.
 """
@@ -15,43 +15,53 @@ BRASS = (176, 138, 66)
 IN = dict(mat=VARNISH, ao=0.42)
 WARM = (255, 214, 158)
 
+TIPS = 9.0  # in place of how far a door leaf stands out: the back of a seat, tipped over when the car turns back
+
 # Bays along the side, from the front: how long, and what: w window, d door with folding leaves, p panel. lamp: height of the
 # headlight; red: that of the tail lamps; sign: width, place and height of the destination; line and sash: which paint the thin
 # lines and the window frames have.
 STEP = 0.46  # height of the step at the end doors
+FOLDED = 0.094  # how far folded leaves stand out
 SPECS = {
-    "w2": dict(
-        half=1.35, floor=0.86, dip=0.52, sill=1.72, head=2.62, eave=2.82, top=3.34, low=0.62, ends=6.95, front=0.80,
-        bays="p.10 d.86 p.10 w.80 w.80 w.80 w.80 w.80 p.14 | w.72 d1.10 w.72 w.72 | p.14 w.80 w.80 w.80 w.80 w.80 p.10 d.86 p.10",
-        trucks=4.35, base=0.84375, wheel=0.42, roof="arch", boards=True, sign=(1.10, 0.0, 2.775, 0.17), lamp=1.13, red=1.34, line=LETTER, sash=POST,
-    ),
     "gomaco": dict(
-        half=1.35, floor=0.92, dip=None, sill=1.74, head=2.72, eave=2.98, top=3.50, low=0.66, ends=6.65, front=0.95,
+        half=1.35, floor=0.92, sill=1.74, head=2.72, eave=2.98, top=3.50, low=0.66, ends=6.65, front=0.95,
         bays="p.12 d1.12 p.10 w.77 w.77 w.77 w.77 w.77 w.77 w.77 w.77 w.77 w.77 w.77 w.77 w.77 p.10 d1.12 p.12",
-        trucks=3.75, base=0.84375, wheel=0.42, roof="arch", boards=False, sign=(0.56, 0.34, 2.49, 0.03), lamp=1.12, red=1.02, line=DOOR, sash=DOOR,
+        trucks=3.75, base=0.84375, wheel=0.42, roof="arch", sign=(0.56, 0.34, 2.49, 0.03), lamp=1.12, red=1.02, line=DOOR, sash=DOOR,
     ),
     "birney": dict(
-        half=1.19, floor=0.88, dip=None, sill=1.66, head=2.50, eave=2.76, top=3.16, low=0.72, ends=4.40, front=0.70,
+        half=1.19, floor=0.88, sill=1.66, head=2.50, eave=2.76, top=3.16, low=0.72, ends=4.40, front=0.70,
         bays="p.08 d.92 p.10 w.78 w.78 w.78 w.78 w.78 w.78 w.78 p.10 d.92 p.08",
-        trucks=0.0, base=1.21875, wheel=0.42, roof="lantern", boards=False, sign=None, lamp=1.24, red=1.08, line=LETTER, sash=POST,
+        trucks=0.0, base=1.21875, wheel=0.42, roof="lantern", sign=None, lamp=1.24, red=1.08, line=LETTER, sash=POST,
     ),
 }
 
 
 def parse(text, ends):
-    """Bays as (kind, from, to, lowered), scaled to fill the length between the end posts."""
-    items, low = [], False
-    for word in text.split():
-        if word == "|":
-            low = not low
-            continue
-        items.append((word[0], float(word[1:]), low))
-    k = 2 * ends / sum(w for _, w, _ in items)
+    """Bays as (kind, from, to), scaled to fill the length between the end posts."""
+    items = [(word[0], float(word[1:])) for word in text.split()]
+    k = 2 * ends / sum(w for _, w in items)
     out, z = [], -ends
-    for kind, w, low in items:
-        out.append((kind, z, z + w * k, low))
+    for kind, w in items:
+        out.append((kind, z, z + w * k))
         z += w * k
     return out
+
+
+def moving(m, part, pivot, how):
+    """Takes in a piece that stock.vert.glsl moves: a leaf that folds towards its post at z = pivot and then stands `how`
+    metres out from the wall, a leaf in a slanted corner (0), or the back of the seat at z = pivot (TIPS)."""
+    for p, u in zip(part.p, part.uv):
+        p[:, 3] = p[:, 3].astype(int) | 64
+        u[:] = (pivot + 32, how)
+    for g in part.g:
+        g[:, 3] = 0
+    m.p += part.p
+    m.n += part.n
+    m.c += part.c
+    m.g += part.g
+    m.uv += part.uv
+    m.i += [i + m.count for i in part.i]
+    m.count += part.count
 
 
 def plate(m, s, x, z0, z1, y0, y1, thick=0.05, out=BODY | SKIN, inside=True, outside=PAINT):
@@ -120,17 +130,10 @@ def door(m, s, x, z0, z1, y0, y1, panel=0.55):
         leaf = Stock("leaf", m.lod)
         for p, q, c, d in ((a, a + 0.06, y0, y1), (b - 0.06, b, y0, y1), (a, b, y0, y0 + panel), (a, b, y1 - 0.08, y1), (a, b, 1.72, 1.78)):
             leaf.box((s * (x - 0.03), (c + d) / 2, (p + q) / 2), (0.032, d - c, q - p), part=DOOR, mat=PAINT)
-        for p, u in zip(leaf.p, leaf.uv):
-            p[:, 3] = DOOR | 64
-            u[:] = (hinge + 32, 0)
-        for g in leaf.g:
-            g[:, 3] = 0
-        m.p += leaf.p; m.n += leaf.n; m.c += leaf.c; m.g += leaf.g; m.uv += leaf.uv
-        m.i += [i + m.count for i in leaf.i]
-        m.count += leaf.count
+        moving(m, leaf, hinge, FOLDED)
         v = [(s * (x - 0.03), y0 + panel - 0.05, a + 0.05), (s * (x - 0.03), y0 + panel - 0.05, b - 0.05), (s * (x - 0.03), y1 - 0.08, b - 0.05), (s * (x - 0.03), y1 - 0.08, a + 0.05)]
         if m.lod == 0:
-            m.folds.append((v if s < 0 else v[::-1], hinge))
+            m.folds.append((v if s < 0 else v[::-1], hinge, FOLDED))
         else:
             pane(m, v, (s, 0, 0))
 
@@ -149,28 +152,13 @@ def lining(m, corners, normal, inset=0.07, wide=0.014, slot=LETTER):
 
 def linings(m, c, bays, base):
     """Frames on the panels between the doors, on both sides."""
-    half, sill, low, dip = c["half"], c["sill"], c["low"], c["dip"]
-    runs, start = [], None
-    for kind, a, b, down in bays:
-        if kind == "w":
-            if start is None or start[2] != down:
-                if start:
-                    runs.append(start)
-                start = [a, b, down]
-            start[1] = b
-        elif start:
-            runs.append(start)
-            start = None
-    if start:
-        runs.append(start)
-    for a, b, down in runs:
-        y0, y1 = (dip - 0.10 if down else low), sill - 0.075
-        for s in (-1, 1):
-            x = s * half
-            # Seen from the right side the front is on the right hand.
-            v = [(x, y0, b), (x, y0, a), (x, y1, a), (x, y1, b)] if s > 0 else [(x, y0, a), (x, y0, b), (x, y1, b), (x, y1, a)]
-            lining(m, v, (s, 0, 0), slot=c["line"])
-    return runs
+    a, b = min(z for kind, z, _ in bays if kind == "w"), max(z for kind, _, z in bays if kind == "w")
+    y0, y1 = c["low"], c["sill"] - 0.075
+    for s in (-1, 1):
+        x = s * c["half"]
+        # Seen from the right side the front is on the right hand.
+        v = [(x, y0, b), (x, y0, a), (x, y1, a), (x, y1, b)] if s > 0 else [(x, y0, a), (x, y0, b), (x, y1, b), (x, y1, a)]
+        lining(m, v, (s, 0, 0), slot=c["line"])
 
 
 def card(m, corners, normal, words, **kw):
@@ -181,15 +169,18 @@ def card(m, corners, normal, words, **kw):
     m.g[-1][:, 3] = int(np.clip(round(long / words / high * 10), 1, 255))
 
 
-def seat(m, x, y, z, w, back):
-    """Two places on wooden slats with a leather back; the back leans to where it is not looking."""
-    d = back
+def seat(m, x, y, z, w):
+    """Two places with a leather back that is tipped over when the car changes its direction, and a brass grip by the aisle."""
     m.box((x, y + 0.44, z), (w, 0.07, 0.42), part=SEAT | INSIDE, mat=CLOTH, ao=0.55)
-    m.beam((x - w / 2, y + 0.70, z + d * 0.25), (x + w / 2, y + 0.70, z + d * 0.25), 0.06, 0.46, up=(0, 1, 0.22 * d), caps=True, part=SEAT | INSIDE, mat=CLOTH, ao=0.6)
     for k in (-1, 1):
         q = x + k * (w / 2 - 0.05)
         m.box((q, y + 0.21, z), (0.045, 0.42, 0.30), color=(40, 38, 36), mat=IRON, part=INSIDE, ao=0.4)
-    m.rod([(x + np.sign(-x) * (w / 2 - 0.02), y + 0.93, z + d * 0.26), (x + np.sign(-x) * (w / 2 - 0.16), y + 0.95, z + d * 0.26)], 0.016, slot=INSIDE, color=BRASS, mat=METAL)
+    back = Stock("back", m.lod)
+    back.beam((x - w / 2, y + 0.70, z + 0.25), (x + w / 2, y + 0.70, z + 0.25), 0.06, 0.44, up=(0, 1, 0.22), caps=True, part=SEAT | INSIDE, mat=CLOTH, ao=0.6)
+    back.beam((x - w / 2 - 0.01, y + 0.93, z + 0.30), (x + w / 2 + 0.01, y + 0.93, z + 0.30), 0.075, 0.035, up=(0, 1, 0.22), caps=True, part=INNER | INSIDE, **IN)
+    e = x + np.sign(-x) * (w / 2 - 0.02)
+    back.rod([(e, y + 0.84, z + 0.27), (e, y + 0.99, z + 0.31), (e + np.sign(x) * 0.13, y + 0.99, z + 0.31), (e + np.sign(x) * 0.13, y + 0.93, z + 0.30)], 0.013, slot=INSIDE, color=BRASS, mat=METAL)
+    moving(m, back, z, TIPS)
 
 
 def straps(m, x, z0, z1, y):
@@ -260,7 +251,6 @@ def tram(name, lod):
     m.glass, m.folds = [], []
     half, floor, sill, head, eave, top, low, ends, front = (c[k] for k in ("half", "floor", "sill", "head", "eave", "top", "low", "ends", "front"))
     bays = parse(c["bays"], ends)
-    dip = c["dip"]
     if lod == 2:
         for s in (-1, 1):
             a = [(s * half, low, -ends), (s * half, low, ends), (s * half, sill, ends), (s * half, sill, -ends)]
@@ -269,18 +259,13 @@ def tram(name, lod):
             m.flat(a if s < 0 else a[::-1], [(0, 1, 2, 3)], part=BODY | SKIN, mat=PAINT)
             pane(m, [(s * half, sill, -ends), (s * half, sill, ends), (s * half, head, ends), (s * half, head, -ends)], (s, 0, 0))
     for s in (-1, 1) if lod < 2 else ():
-        for k, (kind, a, b, down) in enumerate(bays):
-            y0 = (dip - 0.10 if down else low) if dip else low
-            y1 = floor if not down else dip
+        for k, (kind, a, b) in enumerate(bays):
             if kind == "d":
-                if down:
-                    plate(m, s, half, a, b, y0, y1, out=STRIPE | SKIN)
-                else:
-                    entrance(m, s, half, a, b, floor)
-                door(m, s, half, a + 0.03, b - 0.03, (y1 if down else STEP) + 0.02, head, 0.55 if down else 0.78)
+                entrance(m, s, half, a, b, floor)
+                door(m, s, half, a + 0.03, b - 0.03, STEP + 0.02, head, 0.78)
                 plate(m, s, half, a, b, head, eave)
             elif kind == "w":
-                plate(m, s, half, a, b, y0, sill)
+                plate(m, s, half, a, b, low, sill)
                 window(m, s, half, a + 0.05, b - 0.05, sill, head, c["sash"])
                 for p, q in ((a, a + 0.05), (b - 0.05, b)):
                     plate(m, s, half, p, q, sill, head, out=POST | SKIN)
@@ -288,7 +273,7 @@ def tram(name, lod):
             else:
                 # Posts beside doors are light down to the step, others only between the windows.
                 door_side = k in (0, 2, len(bays) - 3, len(bays) - 1)
-                plate(m, s, half, a, b, y0, sill, out=(POST if door_side else BODY) | SKIN)
+                plate(m, s, half, a, b, low, sill, out=(POST if door_side else BODY) | SKIN)
                 plate(m, s, half, a, b, sill, head, out=POST | SKIN)
                 plate(m, s, half, a, b, head, eave)
         if lod == 0:
@@ -296,7 +281,7 @@ def tram(name, lod):
             for y, t in ((sill - 0.05, 0.05), (head + 0.03, 0.03)):
                 m.box((s * (half + 0.012), y, 0), (0.030, t, 2 * ends), skip=("-x" if s > 0 else "+x",), part=STRIPE, mat=PAINT)
     # The ends: three facets, each with a window; the middle one carries the lamp, the number and the destination.
-    corner, nose = half * (0.58 if name == "w2" else 0.52), ends + front
+    corner, nose = half * 0.52, ends + front
     for s in (-1, 1):
         pts = [(half, ends), (corner, nose), (-corner, nose), (-half, ends)]
         for k, ((xa, za), (xb, zb)) in enumerate(zip(pts, pts[1:])):
@@ -320,7 +305,7 @@ def tram(name, lod):
             if lod < 2:
                 for u0, u1 in ((0, g), (1 - g, 1)):
                     face(u0, u1, sill, head, part=POST | SKIN, mat=PAINT)
-                if k == 1 and name != "w2":
+                if k == 1:
                     face(0.49, 0.51, sill, head, part=POST | SKIN, mat=PAINT)
                 v = [q(g, sill), q(1 - g, sill), q(1 - g, head), q(g, head)]
                 pane(m, v, out, 6)
@@ -401,14 +386,14 @@ def tram(name, lod):
         if lod < 2:
             for s in (-1, 1):
                 # Planks to walk on, resistor boxes between them.
-                m.box((s * 0.42, top + 0.10, 0), (0.24, 0.035, 2 * ends - (0.6 if c["boards"] else 3.0)), color=(118, 116, 110), mat=WOOD)
+                m.box((s * 0.42, top + 0.10, 0), (0.24, 0.035, 2 * ends - 3.0), color=(118, 116, 110), mat=WOOD)
             m.box((0, top + 0.10, 2.6), (0.55, 0.20, 1.5), color=(70, 70, 70), mat=METAL)
             m.box((0, top + 0.08, -3.0), (0.50, 0.16, 1.0), color=(70, 70, 70), mat=METAL)
     pantograph(m, 0.35, base)
     # Below the floor.
     if lod < 2:
-        m.box((0, floor - 0.22, 0), (2 * half - 0.5, 0.24, 2 * ends), color=DARK, mat=IRON) if not dip else [m.box((0, floor - 0.22, s * 4.4), (2 * half - 0.5, 0.24, 5.0), color=DARK, mat=IRON) for s in (-1, 1)]
-        for x, z, w in ((-0.7, -0.9, 0.9), (0.75, 0.6, 1.3), (-0.72, 1.2, 0.7)) if not dip else ():
+        m.box((0, floor - 0.22, 0), (2 * half - 0.5, 0.24, 2 * ends), color=DARK, mat=IRON)
+        for x, z, w in ((-0.7, -0.9, 0.9), (0.75, 0.6, 1.3), (-0.72, 1.2, 0.7)):
             m.box((x, 0.50, z), (0.5, 0.34, w), part=FRAME, mat=PAINT)
     if c["trucks"]:
         if lod:
@@ -418,25 +403,14 @@ def tram(name, lod):
     else:
         single_truck(m, c["base"], c["wheel"])
         m.marks = dict(trucks=1.2)
-    if lod < 2:
+    if lod == 0:
+        linings(m, c, bays, floor)
+    if lod < 2 and name != "birney":
         # The board for advertisements under the forward windows.
-        runs = linings(m, c, bays, floor) if lod == 0 else linings(Stock("none"), c, bays, floor)
-        a, b, _ = runs[0]
-        a, b = (a, min(b - 0.12, a + 4.0)) if dip else (-1.75, 1.60)
-        a, y0, y1 = a + 0.12, low + 0.12, sill - 0.13
-        if name != "birney":
-            for s in (-1, 1):
-                x, (p, q) = s * (half + 0.012), (b, a) if s > 0 else (a, b)
-                card(m, [(x, y0, p), (x, y0, q), (x, y1, q), (x, y1, p)], (s, 0, 0), 1)
-    if lod < 2 and dip:
-        # A board on the edge of the roof over the middle door.
-        z = next((a + b) / 2 for k, a, b, down in bays if k == "d" and down)
+        y0, y1 = low + 0.12, sill - 0.13
         for s in (-1, 1):
-            x, y, w = s * (half + 0.045), eave + 0.115, 1.5
-            m.box((x, y, z), (0.05, 0.20, w + 0.08), color=(28, 28, 30), mat=PAINT)
-            v = [(x + s * 0.032, y - 0.09, z + s * w / 2), (x + s * 0.032, y - 0.09, z - s * w / 2), (x + s * 0.032, y + 0.09, z - s * w / 2), (x + s * 0.032, y + 0.09, z + s * w / 2)]
-            m.add(v, np.tile([s, 0, 0], (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(8 - w / 2, 7.9), (8 + w / 2, 7.9), (8 + w / 2, 8.1), (8 - w / 2, 8.1)], color=(18, 18, 18), mat=ROLLSIGN)
-            m.g[-1][:, 3] = 30 + 128  # as wide as that, painted and not lit
+            x, (p, q) = s * (half + 0.012), (1.60, -1.63) if s > 0 else (-1.63, 1.60)
+            card(m, [(x, y0, p), (x, y0, q), (x, y1, q), (x, y1, p)], (s, 0, 0), 1)
     if lod == 0:
         interior(m, c, bays, corner, nose)
         # The gong under the platform, mirrors.
@@ -444,8 +418,7 @@ def tram(name, lod):
             m.lathe([(0.02, 0.60), (0.13, 0.62), (0.15, 0.56)], (-0.4, 0, s * (nose - 0.45)), 10, color=BRASS, mat=METAL)
             m.box((s * (half + 0.16), sill + 0.55, -s * (ends + 0.10)), (0.16, 0.24, 0.04), color=(28, 28, 30), mat=RUBBER)
     m.marks["wire"] = 5.75
-    m.marks["doors"] = [[s * half, (dip or floor) if k == "d" and d else floor, (a + b) / 2] for s in (-1, 1) for k, a, b, d in bays if k == "d"]
-    m.marks["eye"] = [0.0, (floor + 1.62), -ends * 0.72]
+    m.marks["doors"] = [[s * half, floor, (a + b) / 2] for s in (-1, 1) for k, a, b in bays if k == "d"]
     return m
 
 
@@ -467,19 +440,10 @@ def single_truck(m, base, r):
 
 def interior(m, c, bays, corner, nose):
     half, floor, sill, head, eave, top, ends = (c[k] for k in ("half", "floor", "sill", "head", "eave", "top", "ends"))
-    dip = c["dip"]
     x = half - 0.06
-    boards = dict(part=INSIDE, color=(110, 82, 58), mat=BOARDS, ao=0.45)
-    low = [(a, b) for _, a, b, d in bays if d]
-    d0, d1 = (low[0][0], low[-1][1]) if low else (0.0, 0.0)
-    for a, b, y in ((-ends, d0, floor), (d1, ends, floor), (d0, d1, dip)) if dip else ((-ends, ends, floor),):
-        m.flat([(-x, y, b), (x, y, b), (x, y, a), (-x, y, a)], [(0, 1, 2, 3)], **boards)
-    if dip:
-        for z, s in ((d0, 1), (d1, -1)):
-            v = [(-x, dip, z), (x, dip, z), (x, floor, z), (-x, floor, z)]
-            m.flat(v if s > 0 else v[::-1], [(0, 1, 2, 3)], part=INNER | INSIDE, **IN)
-    # Partitions with an opening in the middle: behind the platforms, and at the lowered part.
-    walls = [bays[2][2], bays[-3][1]] + ([d0, d1] if dip else [])
+    m.flat([(-x, floor, ends), (x, floor, ends), (x, floor, -ends), (-x, floor, -ends)], [(0, 1, 2, 3)], part=INSIDE, color=(110, 82, 58), mat=BOARDS, ao=0.45)
+    # Partitions with an opening in the middle, behind the platforms.
+    walls = [bays[2][2], bays[-3][1]]
     for z in walls:
         for s in (-1, 1):
             p = [(s * x, floor), (s * x, eave + 0.10), (s * 0.40, top - 0.16), (s * 0.40, floor)]
@@ -487,27 +451,20 @@ def interior(m, c, bays, corner, nose):
             m.slab(shape, z - 0.02, z + 0.02, axis="z", part=INNER | INSIDE, **IN)
             m.rod([(s * 0.40, floor, z), (s * 0.40, top - 0.2, z)], 0.02, slot=INSIDE, color=BRASS, mat=METAL)
         m.slab(poly([(-0.40, 2.62), (0.40, 2.62), (0.40, top - 0.16), (0.0, top - 0.08), (-0.40, top - 0.16)]), z - 0.02, z + 0.02, axis="z", part=INNER | INSIDE, **IN)
-    # Seats: pairs on both sides of the aisle in the saloons, benches along the walls where the floor is low.
-    rooms = [(walls[0], d0), (d1, walls[1])] if dip else [(walls[0], walls[1])]
+    # Seats: pairs on both sides of the aisle, in rows that look the same from both ends.
     wide = 0.86 if half > 1.3 else 0.74
-    for a, b in rooms:
-        n = int((b - a - 0.25) / 0.78)
-        pitch = (b - a - 0.15) / n
-        for k in range(n):
-            z = a + 0.10 + (k + 0.5) * pitch
-            for s in (-1, 1):
-                seat(m, s * (x - wide / 2 - 0.02), floor, z, wide, 1 if (a + b) / 2 <= 0 or not dip else -1)
-        for s in (-1, 1):
-            straps(m, s * 0.44, a + 0.1, b - 0.1, min(top - 0.42, 2.92))
-            # Cards above the windows. Seen from inside the right wall runs from front to back.
-            lo, hi, (p, q) = (s * (x - 0.02), head + 0.05), (s * (x - 0.13), eave + 0.16), (a + 0.05, b - 0.05) if s > 0 else (b - 0.05, a + 0.05)
-            card(m, [(*lo, p), (*lo, q), (*hi, q), (*hi, p)], (-s, -0.35, 0), max(2, round((b - a) / 0.78)), part=INSIDE, ao=0.5)
-    if dip:
-        for s in (-1, 1):
-            for a, b in ((d0 + 0.08, bays[[i for i, q in enumerate(bays) if q[3] and q[0] == "d"][0]][1] - 0.04), (bays[[i for i, q in enumerate(bays) if q[3] and q[0] == "d"][0]][2] + 0.04, d1 - 0.08)):
-                m.box((s * (x - 0.21), dip + 0.44, (a + b) / 2), (0.40, 0.07, b - a), part=SEAT | INSIDE, mat=CLOTH, ao=0.55)
-                m.box((s * (x - 0.03), dip + 0.76, (a + b) / 2), (0.05, 0.46, b - a), part=SEAT | INSIDE, mat=CLOTH, ao=0.55)
-                m.box((s * (x - 0.36), dip + 0.21, (a + b) / 2), (0.03, 0.40, b - a), part=INNER | INSIDE, **IN)
+    a, b = walls
+    n = int((b - a - 0.25) / 0.78)
+    rows = (np.arange(n) - (n - 1) / 2) * (b - a - 0.35) / n
+    for s in (-1, 1):
+        for z in rows:
+            seat(m, s * (x - wide / 2 - 0.02), floor, z, wide)
+        straps(m, s * 0.44, a + 0.1, b - 0.1, min(top - 0.42, 2.92))
+        # Cards above the windows. Seen from inside the right wall runs from front to back.
+        lo, hi, (p, q) = (s * (x - 0.02), head + 0.05), (s * (x - 0.13), eave + 0.16), (a + 0.05, b - 0.05) if s > 0 else (b - 0.05, a + 0.05)
+        card(m, [(*lo, p), (*lo, q), (*hi, q), (*hi, p)], (-s, -0.35, 0), max(2, round((b - a) / 0.98)), part=INSIDE, ao=0.5)
+    # Where a passenger's eyes are: by the window, two thirds down the car.
+    m.marks["seat"] = [x - wide / 2 + 0.17, floor + 1.20, float(rows[int(n * 0.7)]) + 0.03]
     # Bare bulbs along the ceiling, and one over each platform.
     n = 7 if half > 1.3 else 5
     y = top - 0.13
@@ -530,19 +487,18 @@ def interior(m, c, bays, corner, nose):
         m.box((0.62, floor + 0.55, z + s * 0.05), (0.26, 0.50, 0.24), color=(150, 150, 146), mat=METAL, part=INSIDE, ao=0.6)  # fare box
 
 
-def glass(name):
-    """The panes of a car as a model of their own, for the pass that blends."""
-    car = tram(name, 0)
+def glass(name, car):
+    """The panes of a car built in full detail, as a model of their own for the pass that blends."""
     m = Stock(f"{name}.glass")
+    side = lambda v: np.tile(np.cross(v[1] - v[0], v[2] - v[0]) / np.linalg.norm(np.cross(v[1] - v[0], v[2] - v[0])), (4, 1))
+    pale = dict(color=(180, 196, 190), mat=GLASS)
     for v in car.glass:
         v = np.asarray(v, float)
-        n = np.cross(v[1] - v[0], v[2] - v[0])
-        m.add(v, np.tile(n / np.linalg.norm(n), (4, 1)), [(0, 1, 2), (0, 2, 3)], color=(180, 196, 190), mat=GLASS)
-    for v, hinge in car.folds:
-        v = np.asarray(v, float)
-        n = np.cross(v[1] - v[0], v[2] - v[0])
-        m.add(v, np.tile(n / np.linalg.norm(n), (4, 1)), [(0, 1, 2), (0, 2, 3)], color=(180, 196, 190), mat=GLASS, part=64, uv=[(hinge + 32, 0)] * 4)
-        m.g[-1][:, 3] = 0
+        m.add(v, side(v), [(0, 1, 2), (0, 2, 3)], **pale)
+    for v, hinge, how in car.folds:
+        leaf, v = Stock("leaf"), np.asarray(v, float)
+        leaf.add(v, side(v), [(0, 1, 2), (0, 2, 3)], **pale)
+        moving(m, leaf, hinge, how)
     return m
 
 

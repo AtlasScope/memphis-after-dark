@@ -199,13 +199,15 @@ def garage(b, fine, s):
     # Below the ribbed wall everything ends where the glass on Main Street stands, 0.9 m behind the piers.
     w.wall(b, 0.92, end, -1.5, FOOT, d=-6.0, color=(46, 44, 41), ao=0.5)
     w.wall(b, 0.1, end, FOOT, DECKS[0], d=-6.0, color=(46, 44, 41), ao=0.5)
-    w.boxes(b, [(0, end, z - 0.28, z - 0.02, -6.0, -0.25) for z in DECKS], skip="FLR", color=(118, 109, 96), mat=CONCRETE, ao=0.5)
+    w.boxes(b, [(0, end, z - 0.28, z - 0.02, -6.0, -0.25) for z in DECKS], skip="FLRT", color=(118, 109, 96), mat=CONCRETE, ao=0.5)
+    w.boxes(b, [(0, end, z - 0.28, z - 0.02, -6.0, -0.25) for z in DECKS[1:]], skip="FLRB", color=(118, 109, 96), mat=CONCRETE, ao=0.5)
     w.boxes(b, [(0, end, z - 0.3, z, -0.25, 0.0) for z in DECKS], skip="LR", **white)
     w.boxes(b, [(at(q) - 0.17, at(q) + 0.17, -1.5, EDGE + 0.5, -0.4, 0.06) for q in posts], skip="B", **white)
     w.boxes(b, [(at(q) - 0.2, at(q) + 0.2, -1.5, DECKS[0] - 0.3, -5.2, -4.8) for q in posts], skip="BT", color=(150, 147, 140), mat=CONCRETE, ao=0.6)
     wires(fine, w, 0, end, DECKS, -0.12)
     # A white box over two decks, a storey with louvers under a stained beam, a corrugated band, a blank wall.
-    w.boxes(b, [(at(13.8), at(26.1), 15.3, 18.3, -4, 0.25), (at(13.8), at(26.1), DECKS[2] - 0.05, 15.28, -4, 0.25)], skip="", color=(222, 222, 220), mat=PAINT)
+    w.boxes(b, [(at(13.8), at(26.1), 15.3, 18.1, -4, 0.25), (at(13.8), at(26.1), DECKS[2] - 0.05, 15.28, -4, 0.25)], skip="", color=(222, 222, 220), mat=PAINT)
+    w.boxes(b, [(at(20.8), at(26.1), 18.1, 18.45, -0.35, 0.25), (at(13.8), at(20.8), 18.1, 18.3, 0.2, 0.25)], skip="", back=True, color=(222, 222, 220), mat=PAINT)
     w.boxes(b, [(at(1.8), at(20.2), DECKS[0], 19.45, -0.35, 0.2)], skip="", back=True, color=(207, 204, 196), mat=CONCRETE)
     w.boxes(b, [(at(p), at(q), DECKS[1] + 0.1, DECKS[0] - 0.3, -1.6, -1.4) for p, q in ((5.2, 7.8), (9.5, 12.5), (14.5, 16.0), (17.0, 19.8))], color=(134, 127, 108), mat=CORRUGATED)
     w.boxes(b, [(at(-15.3), at(12.2), 6.2, 10.2, 0.0, 0.35)], skip="", color=(212, 212, 209), mat=CORRUGATED)
@@ -225,7 +227,8 @@ def garage(b, fine, s):
     e = s.face((26.0, -20.2), (50.4, -20.2))
     e.wall(b, 0, e.length, -2.2, DECKS[0], d=-7.0, color=(46, 45, 44), ao=0.5)
     s.face((26.0, -16.7), (26.0, -13.1)).wall(b, 0, 3.6, -2.2, DECKS[0], color=(46, 45, 44), ao=0.5)
-    e.boxes(b, [(0, e.length, z - 0.6, z - 0.02, -7.0, -0.3) for z in DECKS], skip="FLR", color=(112, 104, 92), mat=CONCRETE, ao=0.5)
+    e.boxes(b, [(0, e.length, z - 0.6, z - 0.02, -7.0, -0.3) for z in DECKS], skip="FLRT", color=(112, 104, 92), mat=CONCRETE, ao=0.5)
+    e.boxes(b, [(0, e.length, z - 0.6, z - 0.02, -7.0, -0.3) for z in DECKS[1:]], skip="FLRB", color=(112, 104, 92), mat=CONCRETE, ao=0.5)
     e.boxes(b, [(0, e.length, z - 0.62, z, -0.3, 0.0) for z in DECKS], skip="LR", **white)
     x = np.arange(4) * 6.15 + 0.2
     e.boxes(b, [(q - 0.31, q + 0.31, -2.2, 19.84, -0.35, 0.3) for q in x], **white)
@@ -255,10 +258,22 @@ def base(b, fine, s):
     for u, v0, v1, z0, z1 in ((-46.35, -22.6, -16.6, FOOT, EDGE), (-45.55, -22.4, -16.6, -2.2, FOOT), (50.25, -13.2, -20.2, -2.2, EDGE)):
         s.face((u, v0), (u, v1)).wall(b, 0, abs(v1 - v0), z0, z1, color=(126, 118, 105), mat=CONCRETE, ao=0.5)
     garage(b, fine, s)
-    deck(b, s, [(-46.5, -22.6), (26.0, -22.6), (26.0, -20.2), (50.4, -20.2), (50.4, 22.0), (-46.5, 22.0)], 18.15, color=(148, 149, 150))
-    s.box(b, -35.0, 2.0, -17.0, 9.0, 18.1, 19.5, color=(176, 173, 165), mat=CONCRETE)
-    s.box(b, 4.5, -22.3, 20.0, -14.0, 18.1, 18.55, color=(160, 157, 150), mat=CONCRETE)
-    s.box(b, -33.0, -7.6, -28.5, -3.6, 18.1, 20.7, color=(168, 166, 160), mat=PAINT)
+    # The roof of the podium after the survey of 2017: a raised slab, a box, and an open pit with cooling units behind the stained beam.
+    pit, stone = (2.3, -22.7, 20.7, -14.2), dict(color=(178, 175, 167), mat=CONCRETE)
+    whole = s.polygon((-46.5, -22.6), (26.0, -22.6), (26.0, -20.2), (50.4, -20.2), (50.4, 22.0), (-46.5, 22.0))
+    s.prism(b, whole.difference(s.polygon((pit[0], pit[1]), (pit[2], pit[1]), (pit[2], pit[3]), (pit[0], pit[3]))), 18.1, 18.15, color=(148, 149, 150), mat=MATTE)
+    s.box(b, *pit, 17.0, 17.05, color=(78, 76, 72), mat=CONCRETE, ao=0.6)
+    for u0, v0, u1, v1 in ((2.2, -22.4, 2.55, -14.1), (20.35, -22.4, 20.7, -14.1), (2.55, -14.45, 20.35, -14.1), (8.2, -22.4, 8.55, -14.45)):
+        s.box(b, u0, v0, u1, v1, 17.0, 19.35, **stone)
+    for u0, u1, top in ((4.0, 7.1, 18.55), (9.3, 15.4, 18.6), (16.4, 19.3, 18.5)):
+        s.box(b, u0, -21.3, u1, -15.3, 17.0, top, color=(168, 162, 152), mat=PAINT)
+        for u in np.arange(u0 + 1.55, u1 - 1.0, 3.05):
+            for v in (-19.8, -16.8):
+                fine.lathe([(1.05, 0), (1.05, 0.12), (0.95, 0.12), (0.95, 0.03), (0, 0.03)], center=s.at(u, v, top), sides=14, color=(98, 98, 96), mat=PAINT)
+    s.box(b, -34.6, 2.3, -16.7, 9.5, 18.1, 19.5, **stone)
+    for u in (-27.7, -23.4):
+        fine.lathe([(0.2, 0), (0.2, 0.95), (0.32, 1.0), (0.0, 1.2)], center=s.at(u, 5.7, 19.5), sides=8, color=(150, 150, 146), mat=PAINT)
+    s.box(b, -34.7, -7.0, -28.3, -3.8, 18.1, 20.75, color=(168, 166, 160), mat=PAINT)
     # The canopy over the entrance on Main Street.
     main.boxes(b, [(16.2, 29.4, 4.8, 5.25, 0.27, 4.4)], skip="", back=False, color=(214, 212, 205), mat=PAINT)
     main.boxes(b, [(16.2, 29.4, 4.78, 4.8, 0.27, 4.4)], skip="FLRT", color=(150, 147, 140), ao=0.6)

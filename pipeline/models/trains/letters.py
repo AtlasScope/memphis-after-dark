@@ -29,7 +29,7 @@ WORDS = {
     "MAIN STREET TROLLEY": (ROMAN, 32, 0.06), "MEMPHIS, TENNESSEE": (ROMAN, 24, 0.10), "MATA": (ROMAN, 28, 0.06),
     "MAIN STREET": (NARROW, 26, 0.06), "RIVERFRONT LOOP": (NARROW, 26, 0.04), "MEDICAL CENTER": (NARROW, 26, 0.04), "NOT IN SERVICE": (NARROW, 26, 0.04),
     # Cards above the windows of the trolleys
-    "HOLD ON, PLEASE": (("limelight", 400), 24, 0.03), "HOT TAMALES": (("rye", 400), 26, 0.03), "BLUES TONIGHT": (("lobster", 400), 28, 0.02), "FISH ON FRIDAY": (("pacifico", 400), 26, 0.02), "RIVER ICE CO.": (("bevan", 400), 24, 0.03), "SHOES SHINED 5c": (("oswald", 600), 26, 0.05), "RIDE THE LOOP": (("righteous", 400), 26, 0.03), "MIND THE STEP": (("anton", 400), 26, 0.04),
+    "HOLD ON, PLEASE": (("limelight", 400), 24, 0.03), "HOT TAMALES": (("rye", 400), 26, 0.03), "BLUES TONIGHT": (("lobster", 400), 28, 0.02), "FISH ON FRIDAY": (("pacifico", 400), 26, 0.02), "RIVER ICE CO.": (("bevan", 400), 24, 0.03), "SHOES SHINED": (("oswald", 600), 26, 0.05), "RIDE THE LOOP": (("righteous", 400), 26, 0.03), "SEE THE RIVER": (("anton", 400), 26, 0.04),
     # Level crossings
     "RAILROAD": (NARROW, 30, 0.04), "CROSSING": (NARROW, 30, 0.04), "TRACKS": (NARROW, 22, 0.04),
 }
@@ -39,7 +39,8 @@ BLOCKS = {
     "stencil3": ["KEEP OFF", "NO AIR  NO HAND BRAKE"],
 }
 DIGITS = {"sans": SANS, "roman": ("source-serif-4", 700)}
-CARDS = ["HOLD ON, PLEASE", "HOT TAMALES", "BLUES TONIGHT", "FISH ON FRIDAY", "RIVER ICE CO.", "SHOES SHINED 5c", "RIDE THE LOOP", "MIND THE STEP"]
+# The first and the last hang only inside; see stock.frag.glsl.
+CARDS = ["HOLD ON, PLEASE", "HOT TAMALES", "BLUES TONIGHT", "FISH ON FRIDAY", "RIVER ICE CO.", "SHOES SHINED", "SEE THE RIVER", "RIDE THE LOOP"]
 
 
 def draw(shapes, w, h, scale, dx, dy):

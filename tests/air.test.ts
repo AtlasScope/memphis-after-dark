@@ -6,9 +6,10 @@ import { moments, runwaysAt } from '../src/city/runway'
 import type { LightField, LightSpec } from '../src/render/Lights'
 import { decodeAirfield, heightOn, type AirfieldData } from '../src/workers/airfield.decode'
 import { decodeCraft, type CraftData } from '../src/workers/craft.decode'
+import { decodeStreets, meshStreets } from '../src/workers/roads.decode'
 import { decodeApron, type Apron } from '../src/world/air/apron'
 import { addAround, lampsAround, type Around } from '../src/world/air/around'
-import { addSlopeLights, endsOf, gateFloods, inUse } from '../src/world/air/field'
+import { addSlopeLights, endsOf, gateFloods, inUse, TUNNEL } from '../src/world/air/field'
 import { panes } from '../src/world/air/halls'
 import { addShades, MAST, type Floods } from '../src/world/air/lamps'
 import { lanes } from '../src/world/air/lanes'
@@ -20,6 +21,7 @@ import { shapeOf } from '../src/world/air/shapes'
 import { describe as tell, followable } from '../src/world/air/tell'
 import { runwayLines, Traffic, type Craft } from '../src/world/air/traffic'
 import type { Shades } from '../src/world/air/Veils'
+import { ROOT_MIN } from '../src/world/quadtree'
 import { fromLocal } from '../src/core/time'
 
 const data = (path: string) => {
@@ -367,5 +369,46 @@ describe('the passenger terminal', () => {
       for (let k = i + 1; k < n; k++) least = Math.min(least, Math.hypot(s[i * 5]! - s[k * 5]!, s[i * 5 + 2]! - s[k * 5 + 2]!))
     }
     expect(least).toBeGreaterThan(2.5)
+  })
+})
+
+describe('the road below the runway', () => {
+  it('runs through the tunnel without a gap, with the light of the lamps just above it', () => {
+    /** East, up, north of the corners of all triangles of the close view of the street, around the tunnel. */
+    const near: number[][] = []
+    for (const x of [75, 76])
+      for (const y of [47, 48]) {
+        const square: [number, number, number] = [ROOT_MIN + x * 640, ROOT_MIN + y * 640, 640]
+        const m = meshStreets(decodeStreets(buffer(`roads/wide/${x >> 2}_${y >> 2}.bin`)), { set: 'near', part: square, square })
+        for (let k = 0; k < m.paint; k += 3) {
+          const t = [0, 1, 2].flatMap((c) => {
+            const i = m.index[k + c]! * 4
+            return [m.east + m.position[i]! * m.step, m.base + m.position[i + 1]! * m.stepH, m.north + m.position[i + 2]! * m.step]
+          })
+          if (Math.max(t[2]!, t[5]!, t[8]!) > -10300 && Math.min(t[2]!, t[5]!, t[8]!) < -10220 && Math.max(t[0]!, t[3]!, t[6]!) > 7470) near.push(t)
+        }
+      }
+    /** Height of the street at a place. */
+    const street = (e: number, n: number): number => {
+      let top = -Infinity
+      for (const [ax, ah, ay, bx, bh, by, cx, ch, cy] of near as [number, number, number, number, number, number, number, number, number][]) {
+        const d = (ax - cx) * (by - cy) - (ay - cy) * (bx - cx)
+        if (Math.abs(d) < 1e-3) continue
+        const u = ((e - cx) * (by - cy) - (n - cy) * (bx - cx)) / d
+        const v = ((n - cy) * (ax - cx) - (e - cx) * (ay - cy)) / d
+        if (u >= 0 && v >= 0 && u + v <= 1) top = Math.max(top, u * ah + v * bh + (1 - u - v) * ch)
+      }
+      return top
+    }
+    for (const { from, to, y } of TUNNEL.ways) {
+      const long = Math.hypot(to[0] - from[0], to[1] - from[1])
+      const [dx, dz] = [(to[0] - from[0]) / long, (to[1] - from[1]) / long]
+      for (let s = 4; s < long - 4; s += 9)
+        for (const v of [-5.5, -3, 0.3, 3, 5.5]) {
+          const h = street(from[0] + dx * s - dz * v, -(from[1] + dz * s + dx * v))
+          expect(y - h, `${s} m from ${from[0]}, ${v} m across`).toBeGreaterThan(0.01)
+          expect(y - h, `${s} m from ${from[0]}, ${v} m across`).toBeLessThan(0.15)
+        }
+    }
   })
 })

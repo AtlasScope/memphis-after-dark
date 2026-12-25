@@ -32,8 +32,11 @@ def block(b, F, u0, v0, u1, v1, y0, y1, sides="senw", **kw):
         front(b, [F(*p) for p in r[k]], y0, y1, **kw)
 
 
-def porch(b, f, F, line, posts, floor, y1, stone, trim, skirt, arch=True, slim=0.2, rail=True, back=0.4):
-    """Open verandah: line is its outer edge (left to right from outside), posts the distances along it that carry columns."""
+def porch(b, f, F, line, posts, floor, y1, stone, trim, skirt, arch=True, slim=0.2, rail=True, pierced=False):
+    """Open verandah: line is its outer edge (left to right from outside), posts the distances along it that carry columns.
+
+    pierced: solid panels with a row of quatrefoils between the columns instead of balusters.
+    """
     p = [F(*q) for q in line]
     d = length(p)
     front(b, p, floor - 3.0, floor, **skirt)
@@ -60,7 +63,16 @@ def porch(b, f, F, line, posts, floor, y1, stone, trim, skirt, arch=True, slim=0
             rise = min(0.75, w * 0.32)
             head = shapely.box(0, 0, w, rise + 0.12).difference(shapely.affinity.scale(shapely.Point(w / 2, 0).buffer(1, quad_segs=6), w / 2 - 0.02, rise))
             plate(b, head, up(a, y1 - 0.75 - rise), right, depth=0.1, **trim)
-        if rail and not any(q0 < (s0 + s1) / 2 < q1 for q0, q1 in (rail if isinstance(rail, (list, tuple)) else ())):
+        if pierced:
+            yaw = -float(np.arctan2(t0[1], t0[0]))
+            b.box(up((a + c) / 2, floor + 0.49), (w, 0.84, 0.09), yaw=yaw, **trim)
+            b.beam(up(a, floor + 0.94), up(c, floor + 0.94), 0.17, 0.08, **trim)
+            n = max(1, int(round(w / 0.4)))
+            for k in range(n):
+                m = a + (c - a) * (k + 0.5) / n + out_of(t0) * 0.05
+                for x, z in ((0, 0.12), (0.1, 0), (0, -0.12), (-0.1, 0)):
+                    f.flat([up(m + t0 * (x + i), floor + 0.5 + z + j) for i, j in ((0, -0.065), (0.055, 0), (0, 0.065), (-0.055, 0))], [(0, 1, 2, 3)], color=(82, 72, 68), mat=MATTE, ao=0.4)
+        elif rail and not any(q0 < (s0 + s1) / 2 < q1 for q0, q1 in (rail if isinstance(rail, (list, tuple)) else ())):
             for h in (0.14, 0.86):
                 b.beam(up(a, floor + h), up(c, floor + h), 0.12, 0.1, **trim)
             n = max(2, int(w / 0.2))
@@ -210,10 +222,11 @@ def woodruff(S):
     brackets(f, T["s"], -1.35, 1.35, y(5.7), 2, h=1.1, out=0.8, w=0.3, **trim)
     steps(b, F, 0, -8.95, 2.6, 1.35, g, 8, stone)
     for s in (-1, 1):
-        f.lathe([(0.2, -0.3), (0.13, -0.24), (0.13, -0.18)], center=F.at(s * 1.58, -11.1, y(0.75)), sides=10, **stone)
-        ball(f, F.at(s * 1.58, -11.1, y(0.78)), 0.26, sides=12, **stone)
+        b.box(F.at(s * 1.58, -11.13, y(0.7)), (0.76, 0.12, 0.76), yaw=F.heading, **stone)
+        f.lathe([(0.22, 0.0), (0.13, 0.06), (0.12, 0.12)], center=F.at(s * 1.58, -11.13, y(0.76)), sides=10, **stone)
+        ball(f, F.at(s * 1.58, -11.13, y(1.1)), 0.25, sides=12, **stone)
     # White wooden porch on the west side of the tower.
-    porch(b, f, F, [(-9.3, -5.0), (-9.3, -8.3), (-2.3, -8.3)], [0.15, 1.6, 3.3, 3.9, 6.3, 6.9, 9.7, 10.1], y(1.35), y(6.1), stone, trim, {"color": (164, 112, 92), "mat": BRICK})
+    porch(b, f, F, [(-9.3, -5.0), (-9.3, -8.3), (-2.3, -8.3)], [0.15, 1.6, 3.3, 3.9, 6.3, 6.9, 9.7, 10.1], y(1.35), y(6.1), stone, trim, {"color": (164, 112, 92), "mat": BRICK}, pierced=True)
     lid(b, [F(*p) for p in ((-9.3, -8.3), (-2.2, -8.3), (-2.2, -5.6), (-8.3, -5.6), (-8.3, -5.0), (-9.3, -5.0))], y(6.1), color=(96, 98, 100))
     lid(b, [F(*p) for p in ((-9.3, -8.3), (-2.2, -8.3), (-2.2, -5.6), (-8.3, -5.6), (-8.3, -5.0), (-9.3, -5.0))], y(1.37), color=(122, 112, 104), mat=WOOD)
     for s in (-6.7, -4.3):

@@ -7,6 +7,7 @@ import { G, globals, ORTHO, SURFACE } from '../render/globals'
 import type { MeshData } from '../workers/meshes.decode'
 import type { River } from './River'
 import { type Deck, Decks } from './decks'
+import { readJson } from './loader'
 import { loadBundle, SolidInstances, solidMesh } from './Solid'
 import type { Context, Frame, System } from './World'
 import vert from '../render/shaders/park.vert.glsl?raw'
@@ -105,7 +106,7 @@ export class Riverside implements System {
 
   private async fetchMoving(): Promise<void> {
     this.waiting++
-    const file = (await (await fetch(this.ctx.loader.base + 'models/parks.moving.json')).json()) as MovingFile
+    const file = await readJson<MovingFile>(this.ctx.loader.base + 'models/parks.moving.json')
     const data = await loadBundle(this.ctx, 'models/parks.moving.bin', 2)
     this.decks = new Decks(file.decks)
     for (const f of file.floating) {

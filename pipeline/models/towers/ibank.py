@@ -144,20 +144,21 @@ def roof(b, fine, s):
         s.box(b, *q, 117.35, 117.5, skip=(), color=(118, 122, 122), mat=PAINT)
     house = (-3.65, -14.15, 5.65, -1.0)
     s.box(b, *house, 119.5, 123.0, color=(108, 90, 78), mat=CORRUGATED)
-    s.box(b, house[0] - 0.15, house[1] - 0.15, house[2] + 0.15, house[3] + 0.15, 122.9, 123.4, color=(206, 204, 198), mat=PAINT)
+    s.box(b, house[0] - 0.15, house[1] - 0.15, house[2] + 0.15, house[3] + 0.15, 122.9, 123.34, color=(92, 76, 66), mat=PAINT)
+    s.box(b, house[0] + 0.1, house[1] + 0.1, house[2] - 0.1, house[3] - 0.1, 123.3, 123.4, color=(206, 204, 198), mat=PAINT)
     for u0, v0, u1, v1, z in ((-11.7, 1.0, -5.0, 4.8, 121.65), (6.5, 1.0, 13.2, 4.8, 121.65), (-10.3, -18.0, -6.0, -15.0, 121.1), (7.7, -18.0, 11.8, -15.2, 121.1)):
         s.box(b, u0, v0, u1, v1, 119.4, z, color=(206, 204, 198), mat=PAINT)
     s.box(b, -11.2, -12.4, -8.3, -11.4, 119.4, 123.8, color=(66, 48, 46), mat=CORRUGATED)   # looks over the edge at the south end
     s.box(b, -11.25, -12.45, -8.25, -11.35, 123.8, 123.88, color=(74, 54, 50), mat=PAINT)
-    # An open frame of dark steel at the north edge of the lift house, four metres high.
-    rust = dict(color=(84, 62, 56), mat=PAINT)
+    # An open frame at the north edge of the lift house, four metres high, pale against the sky.
+    steel = dict(color=(158, 164, 166), mat=PAINT)
     foot, top = [s.at(u, v, 123.4) for u, v in ((-1.3, -1.0), (0.8, -1.0), (0.8, 0.4), (-1.3, 0.4))], s.y(127.4)
     for i, p in enumerate(foot):
         q = foot[(i + 1) % 4]
-        b.beam(p, (p[0], top, p[2]), 0.12, 0.12, **rust)
+        b.beam(p, (p[0], top, p[2]), 0.12, 0.12, **steel)
         for z in (124.9, 126.2, 127.35):
-            (b if z > 127 else fine).beam((p[0], s.y(z), p[2]), (q[0], s.y(z), q[2]), 0.09, 0.09, **rust)
-        fine.beam((p[0], s.y(123.5), p[2]), (q[0], s.y(126.2), q[2]), 0.06, 0.06, **rust)
+            (b if z > 127 else fine).beam((p[0], s.y(z), p[2]), (q[0], s.y(z), q[2]), 0.09, 0.09, **steel)
+        fine.beam((p[0], s.y(123.5), p[2]), (q[0], s.y(126.2), q[2]), 0.06, 0.06, **steel)
     # Drum, dishes and aerials stand where the returns of 2011 and 2017 and the photograph of February 2026 agree.
     white, pale, dark = (dict(color=c, mat=PAINT) for c in ((232, 234, 234), (164, 166, 166), (104, 96, 90)))
     b.lathe([(0.14, 0), (0.14, 0.8), (0.62, 0.85), (0.62, 2.5), (0.42, 2.7), (0, 2.75)], center=s.at(3.9, -11.2, 123.35), sides=12, **white)

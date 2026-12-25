@@ -4,7 +4,7 @@ them, so whoever walks asks Riverside.deckAt, which reads this table out of park
 A row is a way with a middle line [east, north, height] and half its width (one for all or one for every point), or a level
 floor with its outline. Heights are those of the scene; where `rides` is set they count from the water.
 """
-from . import cobbles, landing
+from . import cobbles, footbridge, landing
 from .kit import *
 import flyway  # noqa: E402
 import hall  # noqa: E402
@@ -54,9 +54,7 @@ def table():
     for part in (shapely.box(-720, -1500, -663, -1469), shapely.box(-720, -1469.2, -663, -1440)):
         for g in shapely.get_parts(shapely.intersection(loop, part)):
             floor(shapely.get_coordinates(g.simplify(0.15).exterior)[:-1], flyway.END - NAVD)
-    a, c = np.array([-637.1, -1536.9]), np.array([-602.2, -1540.5])
-    t = np.linspace(0, 1, 7)
-    way([(-642.6, -1536.3, 85.3 - NAVD), *[(*(a + (c - a) * x), 85.85 - 0.2 * x + 0.85 * (1 - (2 * x - 1) ** 2) - NAVD) for x in t], (-598.8, -1540.9, 85.5 - NAVD)], 1.45)
+    way(footbridge.way(), footbridge.WIRE - 0.15)
     # River Garden: ramp, landing and the two low rooms
     y0, y1 = ground((443.6, 303.6)) + 0.04, ground((438.6, 308.2)) + 1.15
     way([(443.6, 303.6, y0), (439.1, 311.6, y1), (436.4, 312.0, y1)], 0.8)

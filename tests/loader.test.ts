@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Loader } from '../src/world/loader'
+import { Loader, readJson } from '../src/world/loader'
 
 const reply = (pieces: string[], open = false): Response =>
   new Response(
@@ -92,5 +92,27 @@ describe('the loader', () => {
     expect(asked).toBe(1)
     expect(loader.failures).toBe(0)
     expect(loader.pending).toBe(0)
+  })
+
+  it('insists on a table of contents, because a part of the city stands on it', async () => {
+    let asked = 0
+    vi.stubGlobal('fetch', async () => {
+      if (++asked === 1) throw new TypeError('no connection')
+      if (asked === 2) return new Response('later', { status: 503 })
+      return reply(['{"tiles":', '3}'])
+    })
+    const file = readJson<{ tiles: number }>('/data/index.json')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await file).toEqual({ tiles: 3 })
+    expect(asked).toBe(3)
+  })
+
+  it('says so when a table of contents cannot be had at all', async () => {
+    let asked = 0
+    vi.stubGlobal('fetch', async () => (asked++, new Response('gone', { status: 404 })))
+    const file = readJson('/data/index.json').catch((e: Error) => e.message)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await file).toBe('404 /data/index.json')
+    expect(asked).toBe(4)
   })
 })

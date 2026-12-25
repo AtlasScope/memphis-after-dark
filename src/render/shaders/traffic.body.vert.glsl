@@ -16,6 +16,7 @@ flat out vec4 vCar;    // paint (linear), seed
 flat out vec4 vEye;    // the camera in the frame of the vehicle, how much of it is shown
 flat out vec4 vRoom;   // front, back, sill and ceiling of the cabin
 flat out vec4 vMore;   // half width of the cabin, light on the rear, number on the sign, model
+flat out float vSpeed; // metres a second
 #endif
 
 vec2 turned(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(p.x * c - p.y * s, p.x * s + p.y * c); }
@@ -100,7 +101,9 @@ void main() {
   e.yz = turned(e.yz, -pose.x);
   e.xy = turned(e.xy, pose.y);
   // A vehicle that crosses more than its own length while the picture is open is only a shade on the road
-  float gone = still ? 0.0 : length(texelFetch(tCars, row + ivec2(4, 0), 0).xyz), len = KIND(0).x;
+  vec4 way = still ? vec4(0.0) : texelFetch(tCars, row + ivec2(4, 0), 0);
+  float gone = length(way.xyz), len = KIND(0).x;
+  vSpeed = way.w;
   vEye = vec4(e, look.z * len / (len + max(gone - 0.3 * len, 0.0)));
   vRoom = KIND(3);
   vMore = vec4(KIND(4).x, more.z, more.w, float(kind));

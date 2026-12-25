@@ -102,7 +102,7 @@ canvas#view:focus-visible {
 .ui {
   --night: 1;
   /* How dark the ground under lettering has to be: over plain white .76 still gives small text 4.5:1. */
-  --shade: calc(0.79 - 0.13 * var(--night));
+  --shade: calc(0.79 - 0.16 * var(--night));
   /* Paper labels, dimmed a little at night so that they do not outshine the city. */
   --label: rgb(calc(241 - 17 * var(--night)) calc(234 - 18 * var(--night)) calc(219 - 20 * var(--night)));
   --label-ink: #14100a;

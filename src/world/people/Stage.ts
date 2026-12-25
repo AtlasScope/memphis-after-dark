@@ -98,11 +98,12 @@ export class Stage {
     for (const p of this.parts.values()) p.windows.clear()
   }
 
+  /** Lets go of windows long past. Parts out of sight keep those around now: the visitor may turn round again. */
   tidy(index: number, keep: number, order: readonly AreaId[]): void {
     this.order = order
     for (const [area, p] of this.parts) {
       const far = !order.includes(area)
-      for (const k of p.windows.keys()) if (far || Math.abs(k - index) > keep) p.windows.delete(k)
+      for (const k of p.windows.keys()) if (Math.abs(k - index) > (far ? 1 : keep)) p.windows.delete(k)
     }
   }
 

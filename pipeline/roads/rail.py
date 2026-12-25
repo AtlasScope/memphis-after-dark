@@ -1,9 +1,10 @@
 """Railway and trolley tracks: smooth centre lines with an even grade, turnouts, and where streets cross them."""
 import numpy as np
 import shapely
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d, median_filter
 
 from common import GAUGE_ZERO
+from rail_level import carried, cuts
 
 from . import earthworks, source
 from .graph import level, number, smooth
@@ -154,28 +155,38 @@ class Rails:
         k = np.r_[True, np.hypot(*np.diff(p, axis=0).T) > 0.02]
         return p[k], w[k]
 
-    def profile(self, ground, deck, sigma=9.0, fixed=None):
+    def profile(self, ground, deck, sigma=9.0, fixed=None, onto=None):
         """Heights of the tie tops: the ground smoothed along the track, bridges from the deck raster or spanned.
-        `fixed(p)` gives the height where another model already carries the track, NaN elsewhere."""
+        `fixed(p)` gives the height where another model already carries the track, NaN elsewhere; `onto(p)` moves the
+        points of a track sideways onto the rails of such a model."""
         self.lines = []
         for c in self.chains:
             p, who = self.points(c, 2.0)
             if len(p) < 2:
                 continue
+            p = onto(p) if onto else p
             s, n = arc(p), normals(p)
             up = np.array([self.edges[i]["level"] for i in who])
+            tram, on = kind(self.edges[who[0]]["tags"]) == TRAM, np.zeros(len(p), bool)
             h = np.stack([ground(p + n * o) for o in (-0.8, 0.0, 0.8)])
             h = np.where(np.isfinite(h).all(0), np.median(np.nan_to_num(h), 0), np.nan)
             if (up > 0).any():
-                d = np.nanmax(np.stack([deck(p + n * o) for o in (-0.8, -0.4, 0.0, 0.4, 0.8)] + [np.full(len(p), -1e3)]), 0)
+                d = np.stack([deck(p + n * o) for o in (-0.8, -0.4, 0.0, 0.4, 0.8)])
+                d = np.median(d, 0) if tram else d.max(0)  # open ties let the survey see through, streets do not
                 # embankments end a little before or after the mapped bridge
                 near = np.interp(s, s, gaussian_filter1d((up > 0).astype(float), 4)) > 0.02
-                h = np.where((up > 0), np.where(d > -900, d, np.nan), np.where(near & (d > np.nan_to_num(h, nan=-900.0) + 1), d, h))
+                on = (up > 0) | near & (d > np.nan_to_num(h, nan=-900.0) + 1)
+                h = np.where(on, np.where(d > -900, d, np.nan), h)
             if (up < 0).any():
                 h[up < 0] = np.nan
             own = fixed(p) if fixed else np.full(len(p), np.nan)
             held = np.isfinite(own)
             h = np.where(held, own, h)
+            low, open_ = h.copy(), np.zeros(len(p), bool)
+            if not tram:  # streets cut below the rails that the map does not mark as such
+                open_, leave = cuts(s, h)
+                h[leave & ~held & ~on] = np.nan
+            h = np.where(held, own, carried(s, h, on & ~held, 0.035 if tram else 0.01))
             ok = np.isfinite(h)
             if ok.sum() < 2:
                 continue
@@ -183,10 +194,12 @@ class Rails:
             # a robust, evenly spaced smoothing: cars on crossings and ballast heaps must not lift the rails
             t = np.arange(0, s[-1] + 2, 2.0)
             v = np.interp(t, s, h)
+            m = median_filter(v, 15, mode="nearest")
+            v = np.where(v > m + 0.4, m, v)  # poles and wires above a bridge, which the survey took for its deck
             for _ in range(3):
                 m = gaussian_filter1d(v, sigma / 2, mode="nearest")
                 v = np.clip(v, m - 0.12, m + 0.12)
-            v = gentle(v, 2.0, 0.065 if kind(self.edges[who[0]]["tags"]) == TRAM else 0.03)
+            v = gentle(v, 2.0, 0.065 if tram else 0.03)
             v = gaussian_filter1d(v, sigma / 3, mode="nearest")
             v = np.interp(s, t, v) + 0.04
             if held.any():  # run into the bridge without a step
@@ -196,7 +209,7 @@ class Rails:
                 k = np.where(np.abs(s[k] - s) < np.abs(s[j] - s), k, j)
                 f = np.clip(1 - np.abs(s[k] - s) / 120, 0, 1)
                 v = np.where(held, own, v + (own[k] - v[k]) * f * f * (3 - 2 * f))
-            self.lines.append(dict(p=p, who=who, h=v, s=s, chain=c, held=held))
+            self.lines.append(dict(p=p, who=who, h=v, s=s, chain=c, held=held, open=open_ & (v - np.nan_to_num(low, nan=1e3) > 2.5)))
         self.touch()
         self.meet()
 
@@ -206,7 +219,7 @@ class Rails:
 
         far = np.array([[-1e7, -1e7], [-1e7, -1e7 + 1]])
         no_edge = dict(id=-1, tags={}, p=far, level=-9)
-        no_line = dict(p=far, who=np.zeros(2, int), h=np.zeros(2), s=np.array([0.0, 1.0]), chain=[], held=np.zeros(2, bool))
+        no_line = dict(p=far, who=np.zeros(2, int), h=np.zeros(2), s=np.array([0.0, 1.0]), chain=[], held=np.zeros(2, bool), open=np.zeros(2, bool))
         near = lambda p: (p.max(0) > (box[0] - margin, box[1] - margin)).all() and (p.min(0) < (box[2] + margin, box[3] + margin)).all()
         out = copy.copy(self)
         out.lines = [l if near(l["p"]) else no_line for l in self.lines]
@@ -322,6 +335,8 @@ class Rails:
             k = np.array([BRIDGE if self.edges[i]["level"] > 0 else -1 if self.edges[i]["level"] < 0 else kind(self.edges[i]["tags"]) for i in who])
             over = np.zeros(len(m), bool)  # the map marks the street below as a tunnel and not the track as a bridge
             over[mine] = earthworks.spanned(m[mine], ((h[1:] + h[:-1]) / 2)[mine])
+            if "open" in l:
+                over |= np.interp((t[1:] + t[:-1]) / 2, s, l["open"].astype(float)) > 0.5
             k = np.where((k >= 0) & (k != TRAM) & over, BRIDGE, k)
             k = np.where((k >= 0) & (k != BRIDGE) & inside, STREET, k)
             k = np.where(mine & (np.interp((t[1:] + t[:-1]) / 2, s, l["held"].astype(float)) < 0.5), k, -1)
@@ -364,6 +379,33 @@ def bridges():
     return f
 
 
+def aligned(reach=120.0):
+    """Moves a track that crosses the river onto the rails that the bridge carries, which were drawn from its plans up to a
+    metre and a half beside those of the map, and back to its own place within `reach` metres of either end."""
+    import json
+
+    from .decks import EXTENTS
+
+    tracks = [np.array(l["points"])[:, :2] for l in json.loads((EXTENTS.parents[2] / "src" / "city" / "crossings.json").read_text())["tracks"]]
+
+    def f(p):
+        for g in tracks:
+            own, theirs = shapely.LineString(p), shapely.LineString(g)
+            ends = shapely.points(g[[0, -1]])
+            if (shapely.distance(own, ends) > 2.0).any():  # another bridge, or the track beside
+                continue
+            s, at = arc(p), shapely.line_locate_point(own, ends)
+            off = g[[0, -1]] - shapely.get_coordinates(shapely.line_interpolate_point(own, at))
+            on = (s >= at.min()) & (s <= at.max())
+            x = np.clip(1 - np.abs(s[:, None] - at) / reach, 0, 1)
+            move = (x * x * (3 - 2 * x)) @ off
+            there = shapely.get_coordinates(shapely.line_interpolate_point(theirs, shapely.line_locate_point(theirs, shapely.points(p))))
+            p = np.where(on[:, None], there, p + move)
+        return p
+
+    return f
+
+
 def city():
     """All tracks of the city with their heights. Made once: tiles near and far and the trains use the same lines."""
 
@@ -379,7 +421,7 @@ def city():
             h = np.where(np.isfinite(a), a, b) - GAUGE_ZERO
             return np.where(shapely.contains_xy(gaps, p[:, 0], p[:, 1]), np.nan, h)  # the bridge runs straight across
 
-        R.profile(ground, lambda p: np.nan_to_num(deck(p), nan=-1e3), 9.0, bridges())
+        R.profile(ground, lambda p: np.nan_to_num(deck(p), nan=-1e3), 9.0, bridges(), aligned())
         return R
 
     return source.stage("city_rails", make)

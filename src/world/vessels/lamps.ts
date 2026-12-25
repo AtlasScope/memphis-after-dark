@@ -73,7 +73,17 @@ export function running(field: LightField, hull: Hull, s: Spot, info: ModelInfo,
   if (marks.stern)
     for (const up of duty === 'pushing' ? [0, 1.1] : [0]) {
       const [x, y, z] = out(s, 0, marks.stern[1]! * k, marks.stern[2]! * k + up)
-      field.add({ x, y, z, size: 0.1, color: duty === 'pushing' ? YELLOW : TINT.white, candela: (duty === 'pushing' ? 45 : 22) * on, dir: turn(s, 0, -1), cone: cosd(67), spill: 0 })
+      field.add({
+        x,
+        y,
+        z,
+        size: 0.1,
+        color: duty === 'pushing' ? YELLOW : TINT.white,
+        candela: (duty === 'pushing' ? 45 : 22) * on,
+        dir: turn(s, 0, -1),
+        cone: cosd(67),
+        spill: 0,
+      })
     }
   const { tow } = hull
   if (tow && load > 0) {

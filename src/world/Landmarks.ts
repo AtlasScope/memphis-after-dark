@@ -15,6 +15,7 @@ import { LightField, TINT, WITH_LAMPS, WITH_POWER, type LightSpec } from '../ren
 import { floodlights } from './Festive'
 import { Fences } from './colossus/Fences'
 import { Skaters, type Rink } from './Skaters'
+import { readJson } from './loader'
 import { solidMesh } from './Solid'
 import type { MeshData } from '../workers/meshes.decode'
 import type { Outline } from './landWindow'
@@ -89,7 +90,15 @@ function strings(d: MeshData, at: [number, number, number], candela: number): Me
   field.begin()
   for (let i = 0; i < n; i++) {
     const [x, y, z] = [0, 1, 2].map((k) => d.origin[k]! + d.position[i * 4 + k]! * d.scale) as [number, number, number]
-    const l: LightSpec = { x: x + at[0], y: y + at[1], z: z - at[2], size: 0.03, color: [linear(d.color[i * 4]!), linear(d.color[i * 4 + 1]!), linear(d.color[i * 4 + 2]!)], candela, power: WITH_POWER }
+    const l: LightSpec = {
+      x: x + at[0],
+      y: y + at[1],
+      z: z - at[2],
+      size: 0.03,
+      color: [linear(d.color[i * 4]!), linear(d.color[i * 4 + 1]!), linear(d.color[i * 4 + 2]!)],
+      candela,
+      power: WITH_POWER,
+    }
     if (hash01(i, n) > 0.82) Object.assign(l, { period: 2.2 + 3 * hash01(i, 3), duty: 0.8, phase: hash01(i, 4) })
     field.add(l)
   }
@@ -154,7 +163,10 @@ class Area {
         const d = data.get(e.name)
         if (!d) throw new Error(`${this.name} has no mesh called ${e.name}`)
         const fade = fine ? { value: 0 } : undefined
-        const mesh = e.bulbs ? strings(d, e.at, e.bulbs) : solidMesh(d, this.ctx, { shadow: e.shadow ?? !fine, reflect: e.reflect ?? !fine, doubleSided: e.doubleSided, fade, show: e.show && this.shows.get(e.show) })
+        const mesh = e.bulbs
+          ? strings(d, e.at, e.bulbs)
+          : solidMesh(d, this.ctx, { shadow: e.shadow ?? !fine, reflect: e.reflect ?? !fine, doubleSided: e.doubleSided, fade, show: e.show && this.shows.get(e.show) })
+        mesh.name = e.name
         if (!e.bulbs) mesh.position.set(e.at[0], e.at[1], -e.at[2])
         engine.scene.add(mesh)
         if (!fade) continue
@@ -185,13 +197,25 @@ export class Landmarks implements System {
     this.ctx = ctx
     this.detail = ctx.quality.detail
     const base = ctx.loader.base + 'models/'
-    const names = (await (await fetch(base + 'areas.json')).json()) as string[]
-    const files = await Promise.all(names.map(async (n) => (await (await fetch(`${base}${n}.area.json`)).json()) as AreaFile))
-    this.areas = files.map((f, i) => new Area(names[i]!, f, ctx, this.shows))
-    this.grounds = files.flatMap((f) => f.kept ?? []).map((rings) => {
-      const [e, n] = [0, 1].map((k) => rings[0]!.filter((_, i) => i % 2 === k)) as [number[], number[]]
-      return { rings, box: [Math.min(...e), Math.min(...n), Math.max(...e), Math.max(...n)] }
-    })
+    const names = await readJson<string[]>(base + 'areas.json')
+    // One area that cannot be read must not take all the others with it.
+    const read = async (name: string): Promise<Area[]> => {
+      try {
+        return [new Area(name, await readJson<AreaFile>(`${base}${name}.area.json`), ctx, this.shows)]
+      } catch (e) {
+        console.error(`${name} is missing`, e)
+        return []
+      }
+    }
+    this.areas = (await Promise.all(names.map(read))).flat()
+    const files = this.areas.map((a) => a.file)
+    this.grounds = files
+      .flatMap((f) => f.kept ?? [])
+      .filter((rings) => rings[0]?.length)
+      .map((rings) => {
+        const [e, n] = [0, 1].map((k) => rings[0]!.filter((_, i) => i % 2 === k)) as [number[], number[]]
+        return { rings, box: [Math.min(...e), Math.min(...n), Math.max(...e), Math.max(...n)] }
+      })
     const lamps = files.flatMap((f) => f.lamps ?? [])
     const points = new LightField(
       lamps.reduce((n, l) => n + l.at.length, 0),
@@ -204,7 +228,13 @@ export class Landmarks implements System {
     const fences = files.flatMap((f) => f.fences ?? [])
     if (!fences.length) return
     // The veil of wire that Colossus uses, in its units of 5 cm on plan and 1 cm in height.
-    const link = new Fences({ sites: [{ name: 'one', origin: [0, 0] }], fences: fences.map((f) => ({ site: 'one', phase: '', height: f.height, at: f.at.flatMap(([e, up, n]) => [e * 20, up * 100, n * 20]) })) }, ctx)
+    const link = new Fences(
+      {
+        sites: [{ name: 'one', origin: [0, 0] }],
+        fences: fences.map((f) => ({ site: 'one', phase: '', height: f.height, at: f.at.flatMap(([e, up, n]) => [e * 20, up * 100, n * 20]) })),
+      },
+      ctx,
+    )
     link.mesh.name = 'landmarks.fences'
   }
 

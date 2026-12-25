@@ -12,6 +12,7 @@ flat in vec4 vCar;
 flat in vec4 vEye;
 flat in vec4 vRoom;
 flat in vec4 vMore;
+flat in float vSpeed;
 uniform sampler2D tSigns; // signs of the buses, 144 dots wide and 16 high, one above the other
 out vec4 outColor;
 
@@ -70,7 +71,7 @@ vec3 cabin(vec3 p, vec3 d, float tint) {
       if (guest && dot(body, body) < 1.0 || back) return room * (back && !guest ? vec3(0.03, 0.045, 0.09) : mix(vec3(0.03), vec3(0.24, 0.16, 0.13), fract(own * 91.0))) / PI;
     }
     // Two rows of lamps run along the ceiling
-    if (roof) return room * (0.42 + ((vWhat.w & CABIN) != 0 ? 2.6 * smoothstep(0.09, 0.05, abs(abs(hit.x) - 0.5 * half_)) : 0.0)) / PI;
+    if (roof) return room * (0.42 + ((vWhat.w & CABIN) != 0 ? 2.6 * (1.0 - smoothstep(0.05, 0.09, abs(abs(hit.x) - 0.5 * half_))) : 0.0)) / PI;
     return hit.y < low + 0.01 ? room * 0.06 / PI : seen + room * 0.006;
   }
   // Seat backs stand every 85 cm behind the driver's
@@ -110,9 +111,11 @@ vec3 surroundings(vec3 R, vec3 w) {
   vec2 flat_ = normalize(R.xz + vec2(1e-5));
   float line = mix(0.62, 0.05, lm.b) * (0.3 + 1.4 * fbm(flat_ * 2.6 + w.xz * 0.021));
   vec3 walls = (skyIrradiance(vec3(-flat_.x, 0.0, -flat_.y)) * lm.b + sun * max(-dot(flat_, uKeyDir.xz), 0.0) + lamps * 0.45) * 0.2 / PI;
-  vec3 road = (skyIrradiance(vec3(0.0, 1.0, 0.0)) * lm.b + sun * max(uKeyDir.y, 0.0) + lamps) * mix(vec3(0.085), vec3(0.6), uSnow * 0.7) / PI;
-  // Straight below lies the shade of the car itself
-  road *= mix(0.3, 1.0, smoothstep(-0.95, -0.25, R.y));
+  // The ground: dark in the shade right beside the car, asphalt, and a few steps away a paler kerb or a dusty shoulder
+  float reach = vLocal.y * length(R.xz) / max(-R.y, 0.02);
+  vec3 floor_ = mix(vec3(0.075), vec3(0.17, 0.165, 0.155), smoothstep(1.0, 3.4, reach + 1.2 * fbm((w.xz + flat_ * reach) * 0.7)));
+  vec3 road = (skyIrradiance(vec3(0.0, 1.0, 0.0)) * lm.b + sun * max(uKeyDir.y, 0.0) * smoothstep(0.5, 1.4, reach) + lamps) * mix(floor_, vec3(0.6), uSnow * 0.7) / PI;
+  road *= mix(0.16, 1.0, smoothstep(0.05, 0.8, reach));
   vec3 seen = mix(road, mix(walls, envRadiance(R, 0.04), smoothstep(line - 0.04, line + 0.05, R.y)), smoothstep(-0.02, 0.02, R.y));
   if (uLampLevel > 0.0 && R.y > 0.06 && lm.r > 0.0) {
     // Lamps stand every forty metres or so; their images slide over the roof as the car drives under them
@@ -139,7 +142,7 @@ void main() {
 
   // Dust and road film: more of it low down and behind the wheels, some owners wash more often than others
   float care = fract(vCar.a * 17.31), low = 1.0 - smoothstep(0.15, 0.95, vLocal.y);
-  float film = (0.05 + 0.4 * care * care) * (0.25 + 0.75 * low) * (1.0 - uWet * 0.7);
+  float film = (0.03 + 0.36 * care * care * care) * (0.18 + 0.82 * low * low) * (1.0 - uWet * 0.7);
   film *= mix(1.0, 0.55 + 0.9 * fbm(vLocal.zy * vec2(1.7, 3.1) + vCar.a * 40.0), near);
 
   if (mat == 5 || mat == 1) {
@@ -148,6 +151,13 @@ void main() {
     s.albedo *= mix(0.78, 1.16, nv * nv);
     s.rough = mix(0.13, 0.3, smoothstep(20.0, 220.0, dist)) + film * 0.5;
     s.albedo = mix(s.albedo, vec3(0.19, 0.165, 0.135), film * 0.75);
+    if (vWhat.z >= 1 && vWhat.z <= 8) {
+      // Wheels: many are dark today, the arch shades their upper half, and when they spin the spokes run together
+      float own = fract(vCar.a * 61.7);
+      if (vMore.w < 7.5) s.albedo *= own < 0.26 ? 0.14 : own < 0.5 ? 0.4 : 0.82;
+      s.albedo = mix(s.albedo, s.albedo * 0.5 + 0.012, smoothstep(3.0, 9.0, vSpeed));
+      s.rough = 0.24 + film * 0.5;
+    }
   } else if (mat == 2) { s.metal = 1.0; s.rough = 0.28 + film * 0.5; s.albedo = mix(s.albedo, vec3(0.2), film * 0.6); }
   else if (mat == 3) {
     s.rough = 0.045;
@@ -169,6 +179,10 @@ void main() {
   else if (mat == 4) s.rough = 0.12;
   else s.albedo = mix(s.albedo, vec3(0.19, 0.165, 0.135), film * 0.7);
 
+  if (vWhat.z >= 1 && vWhat.z <= 8) {
+    if (mat == 0) s.albedo = mix(s.albedo, vec3(0.05), smoothstep(3.0, 9.0, vSpeed));
+    s.ao *= mix(1.0, 0.4, smoothstep(0.36, 0.7, vLocal.y));
+  }
   if (uWet > 0.0 && s.normal.y > 0.3 && mat != 3) { s.albedo *= mix(1.0, 0.8, uWet); s.rough = mix(s.rough, 0.08, uWet * 0.8); }
   // Whoever drives has swept the snow off the glass, a parked car keeps it
   bool parked = (vWhat.w & DRIVER) == 0;
@@ -181,6 +195,12 @@ void main() {
   if ((vShine > 0.0 && mat != 3) || mat == 4) {
     vec3 c = srgbToLinear(vColor.rgb);
     s.albedo = c * 0.35;
+    if (vWhat.z != 20) {
+      // Little prisms in the lens, seen from a few steps away
+      vec2 cut = vec2(abs(s.normal.z) > 0.6 ? vLocal.x : vLocal.z, vLocal.y) * vec2(46.0, 62.0), size = fwidth(cut);
+      vec2 edge = abs(fract(cut) - 0.5) * 2.0;
+      s.albedo *= mix(0.62, 0.3 + 0.75 * edge.x * edge.y + 0.12 * step(0.9, max(edge.x, edge.y)), 1.0 - smoothstep(0.25, 0.7, max(size.x, size.y)));
+    }
     if (vWhat.z == 20) {
       // Amber dots spell the line and where it goes, over the windscreen and beside the door; behind there is only room for the number
       vec2 dot_ = abs(vLocal.x) > 1.2 ? vec2((vRoom.x + 2.65 - vLocal.z) * 144.0, (2.74 - vLocal.y) * 100.0)
@@ -193,7 +213,7 @@ void main() {
         float one = texelFetch(tSigns, ivec2(dot_.x, min(row, vMore.z * 16.0 + 15.5)), 0).r;
         vec2 f = fract(dot_) - 0.5;
         float size = max(wide.x, wide.y);
-        lit = mix(one * 2.6 * smoothstep(0.42, 0.42 - max(size, 0.08), length(f)), textureLod(tSigns, vec2(dot_.x / 144.0, row / float(textureSize(tSigns, 0).y)), clamp(log2(size), 0.0, 3.0)).r, smoothstep(0.25, 0.6, size));
+        lit = mix(one * 2.6 * (1.0 - smoothstep(0.42 - max(size, 0.08), 0.42, length(f))), textureLod(tSigns, vec2(dot_.x / 144.0, row / float(textureSize(tSigns, 0).y)), clamp(log2(size), 0.0, 3.0)).r, smoothstep(0.25, 0.6, size));
       }
       s.albedo = vec3(0.01);
       // The sign looks after its brightness by itself: strong in the sun, soft at night

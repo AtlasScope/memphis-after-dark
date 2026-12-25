@@ -1,7 +1,5 @@
-"""On the bluff south of the park: the arched footbridge of the Bluff Walk, Ashburn-Coppock, Martyrs Park.
-
-The footbridge and the overlook are in the lidar survey and in the aerial picture.
-"""
+"""On the bluff south of the park: Ashburn-Coppock, whose overlook the lidar shows, and Martyrs Park."""
+from . import footbridge
 from .figures import bronze
 from .kit import *
 from .play import handrail, stand, wood_fence
@@ -23,76 +21,6 @@ def acorn(b, x, y, z, k=1.0, color=(38, 36, 34)):
     """Globe in the shape of an acorn on a short neck, as along the bluff."""
     b.lathe([(0.07 * k, 0.0), (0.05 * k, 0.12 * k), (0.12 * k, 0.17 * k)], center=(x, y, z), sides=8, color=color, mat=PAINT)
     b.lathe([(0.11 * k, 0.17 * k), (0.21 * k, 0.36 * k), (0.19 * k, 0.58 * k), (0.07 * k, 0.78 * k), (0.0, 0.84 * k)], center=(x, y, z), sides=10, color=(255, 192, 104), mat=LAMP, light=3.0, prog=WITH_LAMPS)
-
-
-def footbridge(b, f, site):
-    """Steel bridge of the Bluff Walk over Riverside Drive: arched deck, high mesh sides held apart by beams overhead, a row of globes on each."""
-    a, c = np.array([-637.1, -1536.9]), np.array([-602.2, -1540.5])
-    L = float(np.linalg.norm(c - a))
-    d = (c - a) / L
-    s = np.array([d[1], -d[0]])
-    n = 14
-    t = np.linspace(0, 1, n + 1)
-    y = np.interp(t, [0, 1], [85.85, 85.65]) + 0.85 * (1 - (2 * t - 1) ** 2) - NAVD
-    w, lean, high = 1.68, 0.20, 3.05  # the lidar meets the beams overhead 3 m above the deck, 3.8 m wide
-    P = lambda k, o, h: site.p(*(a + d * L * t[k] + s * o), y[k] + h)
-    dark = dict(color=(52, 44, 38), mat=PAINT)
-    for k in range(n):
-        quad(b, [P(k, -w, 0), P(k, w, 0), P(k + 1, w, 0), P(k + 1, -w, 0)], uv=[(L * t[k], 0), (L * t[k], 2 * w), (L * t[k + 1], 2 * w), (L * t[k + 1], 0)], color=(150, 142, 128), mat=CONCRETE)
-        quad(b, [P(k + 1, -w, -0.34), P(k + 1, w, -0.34), P(k, w, -0.34), P(k, -w, -0.34)], color=(40, 34, 30), mat=PAINT, ao=0.5)
-        for o in (-1, 1):
-            e = [P(k, o * (w + 0.05), -0.42), P(k + 1, o * (w + 0.05), -0.42), P(k + 1, o * (w + 0.05), 0.12), P(k, o * (w + 0.05), 0.12)]
-            quad(b, e if o > 0 else e[::-1], both=True, **dark)
-            # Mesh between the posts, rails to hold on to, and the top beam
-            v = [P(k, o * w, 0.15), P(k + 1, o * w, 0.15), P(k + 1, o * (w + lean), high), P(k, o * (w + lean), high)]
-            quad(b, v, both=True, uv=[(6 * t[k], 0), (6 * t[k + 1], 0), (6 * t[k + 1], 6), (6 * t[k], 6)], color=(74, 66, 58), mat=LATTICE)
-            b.beam(P(k, o * (w + lean), high), P(k + 1, o * (w + lean), high), 0.12, 0.12, **dark)
-            for h in (0.78, 0.98):
-                b.beam(P(k, o * (w - 0.10), h), P(k + 1, o * (w - 0.10), h), 0.05, 0.05, **dark)
-    for k in range(0, n + 1):
-        for o in (-1, 1):
-            b.beam(P(k, o * w, -0.1), P(k, o * (w + lean), high + 0.05), 0.11, 0.11, up=(d[0], 0, -d[1]), **dark)
-            if k % 4 != 2:
-                acorn(b, *P(k, o * (w + lean), high + 0.05), 0.9)
-        b.beam(P(k, -(w + lean), high), P(k, w + lean, high), 0.16 if k in (0, n) else 0.09, 0.16 if k in (0, n) else 0.11, up=(0, 1, 0), **dark)
-    # Arch below, from the foot of the bank on either side of the road
-    for o in (-1, 1):
-        pts = []
-        for q in np.linspace(0.10, 0.80, 12):
-            u = (q - 0.10) / 0.70
-            h = np.interp(q, t, y) - 0.5 - 2.7 * (2 * u - 1) ** 4
-            pts.append(site.p(*(a + d * L * q + s * o * (w - 0.1)), h))
-        for p, q in zip(pts, pts[1:]):
-            b.beam(p, q, 0.22, 0.34, **dark)
-        for q in np.linspace(0.12, 0.78, 9):
-            i = (q - 0.10) / 0.70
-            h = np.interp(q, t, y)
-            b.beam(site.p(*(a + d * L * q + s * o * (w - 0.1)), h - 0.55 - 2.7 * (2 * i - 1) ** 4), site.p(*(a + d * L * q + s * o * (w - 0.1)), h - 0.35), 0.12, 0.12, up=(1, 0, 0), **dark)
-    # Approaches of concrete, a little above the ground at either end
-    for end, way, far, level in ((0, -1, 5.6, 85.30), (n, 1, 3.4, 85.52)):
-        m0 = a + d * L * t[end]
-        m1 = m0 + d * way * far
-        e0, e1 = [(site.p(*(m0 - s * 1.7), y[end]), site.p(*(m0 + s * 1.7), y[end])), (site.p(*(m1 - s * 1.7), level - NAVD), site.p(*(m1 + s * 1.7), level - NAVD))]
-        v = [e0[0], e0[1], e1[1], e1[0]]
-        quad(b, v if way > 0 else v[::-1], color=(150, 142, 128), mat=CONCRETE)
-        for o, (p0, p1) in enumerate(zip(e0, e1)):
-            q = [p0, p1, (p1[0], p1[1] - 1.6, p1[2]), (p0[0], p0[1] - 1.6, p0[2])]
-            quad(b, q, both=True, color=(150, 142, 130), mat=CONCRETE)
-    # Piers and low wings of squared limestone at both ends
-    start = len(b.uv)
-    for end, back in ((0, -1), (n, 1)):
-        for o in (-1, 1):
-            m = a + d * L * t[end] + s * o * (w + 0.55) + d * back * 0.1
-            turn = float(np.degrees(np.arctan2(d[0], d[1])))
-            x, yy, z = site.p(*m, y[end] - 0.3)
-            for hgt, size in ((0.0, 0.95), (1.5, 0.82)):
-                b.box((x, yy - 0.4 + hgt * 0.5 + 0.55, z), (size, 1.9 if hgt == 0 else 1.1, size), yaw=np.radians(turn), color=LIMESTONE, mat=STONE)
-            b.box((x, yy + 1.42, z), (1.04, 0.12, 1.04), yaw=np.radians(turn), color=CAP, mat=STONE)
-            q = m + s * o * 1.6 + d * back * 0.4
-            x, yy, z = site.p(*q, y[end] - 0.1)
-            b.box((x, yy, z), (0.46, 1.1, 2.4), yaw=np.radians(turn) + np.pi / 2, color=LIMESTONE, mat=STONE)
-            b.box((x, yy + 0.6, z), (0.56, 0.11, 2.5), yaw=np.radians(turn) + np.pi / 2, color=CAP, mat=STONE)
-    rocky(b, start)
 
 
 def stone_wall(b, site, line, y0, y1, thick=0.46, seed=1, closed=False):
@@ -232,7 +160,7 @@ def martyrs(b, f, site):
 def build(site):
     b, f = MeshBuilder("bluff"), MeshBuilder("bluff-fine")
     flyway(b, f, site)
-    footbridge(b, f, site)
+    footbridge.build(b, f, site)
     overlook(b, f, site)
     martyrs(b, f, site)
     for line in ([(-540.1, -1352.8), (-554.2, -1373.2), (-587.6, -1413.7)], [(-640.8, -1513.1), (-656.4, -1527.7), (-661.5, -1537.1)]):

@@ -372,7 +372,7 @@ const HABITS: readonly Habit[] = [
   { species: 'pigeon', groups: 26, size: [12, 24, 60], when: ['sunrise', 0.3, 9.6], up: [24, 44], heading: [12, 7], through: [[250, 120, 50], [230, -420, 50], [-90, 900, 120], [280, 700, 40]], shape: 'loose', gap: [15, 5], speed: 14, soars: [48, 1.6, 0.05], reach: 1100 },
   // A visit begins behind a tow below the M bridge at dusk, and somebody is on the way home then: geese high beyond the
   // arches in winter, cormorants low over the water in spring and fall, egrets in late summer
-  { species: 'snowGoose', groups: 1, size: [44, 70, 110], when: ['opening', 0.0022, 0.0028], up: [111, 121], heading: [308, 3], through: [[-118, 680, 16]], shape: 'vee', gap: [2.1, 1.5], speed: 18, reach: 9000, sure: 0.3 },
+  { species: 'snowGoose', groups: 1, size: [44, 70, 110], when: ['opening', 0.0022, 0.0028], up: [86, 93], heading: [308, 3], through: [[-118, 680, 16]], shape: 'vee', gap: [2.1, 1.5], speed: 18, reach: 9000, sure: 0.3 },
   { species: 'cormorant', groups: 1, size: [15, 24, 44], when: ['opening', 0.0022, 0.0028], up: [13, 17], heading: [348, 5], through: [[-270, 760, 25]], shape: 'vee', gap: [1.9, 0.9], speed: 17, reach: 7000, sure: 0.5, months: [3, 10] },
   { species: 'egret', groups: 1, size: [5, 9, 16], when: ['opening', 0.0022, 0.0036], up: [36, 48], heading: [286, 6], through: [[-330, 690, 30]], shape: 'loose', gap: [11, 3], speed: 10, reach: 4500, sure: 0.5 },
   { species: 'egret', groups: 4, size: [2, 5, 14], when: ['sunset', -1.2, 0.3], up: [30, 60], heading: [262, 24], through: [[-500, -300, 500], [-900, 1700, 500]], shape: 'loose', gap: [11, 3], speed: 10, reach: 4500 },

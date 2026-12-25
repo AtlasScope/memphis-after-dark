@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Visit } from './app'
+import { PARAMS, Visit } from './app'
 
 test.describe.configure({ mode: 'serial' })
 let v: Visit
@@ -330,6 +330,30 @@ test('a lost picture says so and comes back to the same moment', async () => {
   expect(b).toMatchObject({ scenario: a.scenario, playing: a.playing, rate: a.rate })
   expect(Math.abs(b.ms - a.ms)).toBeLessThan(60_000)
   for (const k of ['east', 'north', 'up', 'yaw', 'pitch', 'fov']) expect(b.pose[k]).toBeCloseTo(a.pose[k]!, 1)
+})
+
+test('the first visit opens with the name, the film and one line on what to do', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+  const page = await context.newPage()
+  const [credit, caption] = [page.locator('.slate.credit'), page.getByRole('region', { name: 'Caption' })]
+  await page.goto(`./${PARAMS}`)
+  await expect(credit.getByRole('heading', { name: 'Memphis After Dark' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Film', exact: true })).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 })
+  await expect(caption).toContainText('Drag or scroll to take the camera.', { timeout: 60_000 })
+  await expect(credit).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.getByRole('button', { name: 'Turn on the sound' })).toBeVisible()
+  // Whoever takes the camera has it, and the film can be taken up again.
+  await page.mouse.move(640, 300)
+  await page.mouse.down()
+  await page.mouse.move(560, 310, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.getByRole('button', { name: 'Resume film' })).toBeVisible()
+  // Nobody has to be told twice.
+  await page.reload()
+  await expect(credit).toHaveCount(1, { timeout: 60_000 })
+  await expect(credit).toHaveCount(0, { timeout: 60_000 })
+  await expect(caption).toBeHidden()
+  await context.close()
 })
 
 test('without WebGL 2 the page says what helps', async ({ browser }) => {

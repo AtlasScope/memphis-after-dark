@@ -8,7 +8,7 @@ import { buildBuildings } from '../src/workers/buildings.build'
 import { decodeBuildings, FIRST_YEAR, Flag, Form, HEIGHT_OFFSET, HEIGHT_SCALE, STEP } from '../src/workers/buildings.decode'
 import { meshDetail } from '../src/workers/buildings.detail'
 import { KINDS } from '../src/workers/buildings.looks'
-import { meshBuildings, RUN, type BuildingMesh } from '../src/workers/buildings.mesh'
+import { heightsOf, meshBuildings, RUN, type BuildingMesh } from '../src/workers/buildings.mesh'
 import { Buildings } from '../src/world/Buildings'
 import { pickBuilding, reaches } from '../src/world/buildings.pick'
 import type { Context, Frame } from '../src/world/World'
@@ -136,6 +136,35 @@ describe('building meshes', () => {
     // Its hip rises over nine metres of depth and never gets to the ridge that its length would allow.
     expect(top(ROW)).toBeCloseTo(12 + 3 + 9 * 0.5, 1)
     for (const [b, base] of [[HOUSE, 20], [SHOP, 15], [TANK, 10], [COURT, 30], [ROW, 12]] as const) expect(low(b)).toBeCloseTo(base - 0.6, 1)
+  })
+
+  it('lets tilted parts meet where they nearly do and keeps real steps', () => {
+    // Four triangles of a tent roof around one point, with slopes rounded to hundredths, beside a level part.
+    const c = (u: number, v: number): [number, number] => [u / STEP, v / STEP]
+    const rings = [
+      [c(0, 0), c(-10, -10), c(10, -10)],
+      [c(0, 0), c(10, -10), c(10, 10)],
+      [c(0, 0), c(10, 10), c(-10, 10)],
+      [c(0, 0), c(-10, 10), c(-10, -10)],
+      [c(10, -10), c(20, -10), c(20, 10), c(10, 10)],
+    ]
+    const flat = rings.flat()
+    const tent = {
+      ...tile,
+      firstPart: Uint32Array.of(0, 5),
+      firstRing: Uint32Array.of(0, 1, 2, 3, 4, 5),
+      firstCorner: Uint32Array.of(0, 3, 6, 9, 12, 16),
+      u: Int16Array.from(flat, (p) => p[0]),
+      v: Int16Array.from(flat, (p) => p[1]),
+      pz: Uint16Array.of(8 / STEP, 8.05 / STEP, 7.95 / STEP, 8 / STEP, 3 / STEP),
+      pb: Int8Array.of(0, -40, 0, 40, 0),
+      pc: Int8Array.of(40, 0, -40, 0, 0),
+    } as unknown as typeof tile
+    const h = heightsOf(tent, 0, 5)
+    for (const i of [3, 6, 9]) expect(h[i]).toBe(h[0])
+    expect(h[2]).toBe(h[4]) // the eaves corner that two slopes share
+    expect(h[2]).toBeCloseTo(4, 1)
+    for (const i of [12, 13, 14, 15]) expect(h[i]).toBeCloseTo(3, 5) // a metre below the eaves: a step, not a rounding
   })
 
   it('makes the close-up set for the block around a person only', () => {

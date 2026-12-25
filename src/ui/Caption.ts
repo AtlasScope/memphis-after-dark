@@ -5,7 +5,7 @@ import type { Place } from '../city/places'
 import type { Followable } from '../world/World'
 import { fill, h, setText, tag } from './dom'
 import { signed } from './Desk'
-import { curly, figure, house, mph, tied } from './format'
+import { curly, figure, house, mph, tied, unpaced, unsigned } from './format'
 import type { Host } from './host'
 import { icon } from './icons'
 
@@ -78,11 +78,12 @@ export class Caption {
 
   ride(f: Followable): void {
     this.under = null
+    const about = unpaced(unsigned(house(f.detail), f.basis))
     this.put(
       'ride',
       Infinity,
       h('h2', {}, tag(curly(f.title), this.host.session.city.channels.get(f.channel)?.color)),
-      h('p', {}, tied(house(f.detail))),
+      about ? h('p', {}, tied(about)) : null,
       h('p', { class: 'caption-foot' }, this.pace, signed(f.basis)),
       h('p', { class: 'caption-foot' }, this.seat, h('button', { class: 'link', onclick: () => this.host.session.rig.follow(null) }, 'Stop following')),
     )

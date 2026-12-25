@@ -56,7 +56,10 @@ def main(args):
         still = name != "tram"  # its cars move: no light, ground or shade of a place on them
         lamp = lamp_code(lamp_light(m["pos"], lamps, decks, unit(m["nrm"]))) if still else np.zeros(len(m["pos"]))
         high = m["pos"][:, 1] - first.ground.many(m["pos"][:, 0], m["pos"][:, 2]) if still else np.full(len(lamp), 25.0)
-        cells, v, i, nv, ni = pack_solid(m, lamp, high, sky.get(name, np.full(len(lamp), 0.75)))
+        light = sky.get(name, np.full(len(lamp), 0.75))
+        ball = m["mat"][:, 0] & 15 == GLOBE  # they turn toward the eye: the same light at all 33 corners
+        light[ball], lamp[ball] = np.repeat(light[ball].reshape(-1, 33).mean(1), 33), 0
+        cells, v, i, nv, ni = pack_solid(m, lamp, high, light)
         blobs[name + "_v"], blobs[name + "_i"] = v, i
         head["solids"][name] = {"vertices": nv, "indices": ni, "cells": cells}
     head["zones"] = [[z[4], z[3]] for z in first.steel.zones]

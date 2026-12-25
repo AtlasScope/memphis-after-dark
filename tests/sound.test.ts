@@ -39,7 +39,7 @@ import { engineRoom } from '../src/sound/voices/tow'
 import { footing, shift } from '../src/sound/voices/wheels'
 import { leaving } from '../src/sound/voices/trolley'
 import { rejoice } from '../src/sound/voices/beale'
-import { DOCKS, FLARES, FURNACE, portDin } from '../src/sound/voices/port'
+import { portDin, sources } from '../src/sound/voices/port'
 import { RINK, aloft, applause, cheering, gatherings, murmur, skating } from '../src/sound/voices/evenings'
 import { talking } from '../src/sound/voices/flocks'
 import { splash } from '../src/sound/voices/fountains'
@@ -57,6 +57,7 @@ import type { Course } from '../src/workers/traffic.streets'
 import { CELL, CELLS } from '../src/workers/traffic.wide'
 import { MODEL } from '../src/world/traffic/fleet'
 import { NODE } from '../src/world/traffic/glide'
+import type { SitesFile } from '../src/world/industry/sites'
 import type { Followable, World } from '../src/world/World'
 
 // Whole choruses and minutes of sound are made here; a busy machine needs time for them.
@@ -942,20 +943,18 @@ describe('places with a sound of their own', () => {
   })
 
   test('the port is heard where it stands and when it works', () => {
-    const file = JSON.parse(readFileSync('public/data/models/industry.sites.json', 'utf8')) as Record<'flares' | 'docks', { name: string; kind: string; at: number[]; feeder: number; lamps: number[][]; spout: number[] | null }[]> & { furnace: { at: number[][]; feeder: number } }
+    const file = JSON.parse(readFileSync('public/data/models/industry.sites.json', 'utf8')) as SitesFile
+    const places = sources(file)
     const apart = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!)
-    FLARES.forEach((f, i) => expect(apart(f.at, file.flares[i]!.at)).toBeLessThan(20))
-    expect(apart(FURNACE.at, file.furnace.at[0]!)).toBeLessThan(30)
-    for (const d of DOCKS) {
-      const dock = file.docks[d.seed]!
-      expect(dock.kind).toBe(d.kind)
-      const [e, , n] = dock.spout ?? dock.lamps[0]!
-      expect(apart(d.at, [e!, 0, n!])).toBeLessThan(20)
-      expect(d.feeder).toBe(dock.feeder)
-    }
+    // The units lie between and behind their flares, the sound of the furnace under its own fume.
+    for (const f of places.flares) expect(apart(f.at, places.refinery.at)).toBeLessThan(900)
+    expect(apart(places.furnace.at, file.furnace.vent)).toBeLessThan(60)
+    expect(places.docks.map((d) => d.kind).sort()).toEqual(['bulk', 'bulk', 'grain', 'stone', 'stone'])
+    // The city tells its docks apart by their number, and so must the ear.
+    for (const d of places.docks) expect(d.kind).toBe(file.docks[d.seed]!.kind)
     const l = DEFAULT_LEVERS
     const monday = fromLocal(2026, 10, 12, 0)
-    const hours = (from: number, count: number, levers = l) => Array.from({ length: count * 12 }, (_, i) => portDin(from + i * 300000, levers))
+    const hours = (from: number, count: number, levers = l) => Array.from({ length: count * 12 }, (_, i) => portDin(from + i * 300000, levers, places))
     // The furnace roars for more than half of a working night, and the elevator pours in the weeks of the harvest.
     const night = hours(monday, 6)
     expect(night.filter((d) => d.arc > 70).length / night.length).toBeGreaterThan(0.5)
@@ -965,9 +964,9 @@ describe('places with a sound of their own', () => {
     const feast = hours(fromLocal(2026, 12, 25, 0), 24)
     expect(feast.every((d) => d.arc === 0 && d.docks.every((x) => x === 0) && d.refinery > 80)).toBe(true)
     // Without power everything falls silent but the flares, which burn what the refinery still holds.
-    const dark = portDin(monday, { ...l, outage: 1 })
+    const dark = portDin(monday, { ...l, outage: 1 }, places)
     expect([dark.refinery, dark.arc, ...dark.docks]).toEqual([0, 0, 0, 0, 0, 0, 0])
-    dark.flares.forEach((x, i) => expect(x).toBeGreaterThan(portDin(monday, l).flares[i]! + 10))
+    dark.flares.forEach((x, i) => expect(x).toBeGreaterThan(portDin(monday, l, places).flares[i]! + 10))
   })
 
   test('a fountain is heard from the benches around it, and not in a blackout', () => {
@@ -1356,16 +1355,31 @@ describe('the workshop', () => {
     }
   })
 
-  test('makes the same sound twice, and no sound that would upset a loudspeaker', () => {
-    const a = cook('engine', { name: 'tow' }, 48000)
-    expect(cook('engine', { name: 'tow' }, 48000).channels[0]).toEqual(a.channels[0])
-    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('hoof', { seed: 1 }, 48000), cook('brake', { seed: 1 }, 48000), cook('halt', { seed: 1 }, 48000), ...SHOES.map((shoe) => cook('step', { shoe, seed: 1 }, 48000)), cook('mortar', { seed: 1 }, 48000), cook('shell', { seed: 1, salute: false }, 48000), cook('shell', { seed: 0, salute: true }, 48000), ...(['crackle', 'split', 'sizzle'] as const).map((name) => cook('stars', { name, seed: 0 }, 48000)), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), ...(['crow', 'gull', 'nighthawk', 'swift'] as const).map((name) => cook('bird', { name, seed: 0 }, 48000)), cook('horn', { seed: 0, brisk: false }, 48000), cook('horn', { seed: 1, brisk: true }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
-      expect(finite(c)).toBe(true)
-      let sum = 0
-      for (const v of c.channels[0]!) sum += v
-      expect(Math.abs(sum / c.channels[0]!.length)).toBeLessThan(0.001)
-    }
+  test('makes the same sound twice', () => {
+    const a = cook('engine', { name: 'tow' }, 24000)
+    expect(cook('engine', { name: 'tow' }, 24000).channels[0]).toEqual(a.channels[0])
     expect(Math.abs(momentary(cook('gong', { seed: 0 }, 48000).channels, 24000) - LOOP_LUFS)).toBeLessThan(0.5)
+  })
+
+  const singles: readonly (readonly [string, () => Clip])[] = [
+    ['tow engine', () => cook('engine', { name: 'tow' }, 48000)],
+    ...(['clack', 'joint', 'hoof', 'brake', 'halt', 'mortar'] as const).map((name) => [name, () => cook(name, { seed: 1 }, 48000)] as const),
+    ...(['gong', 'bell'] as const).map((name) => [name, () => cook(name, { seed: 0 }, 48000)] as const),
+    ...SHOES.map((shoe) => [`${shoe} step`, () => cook('step', { shoe, seed: 1 }, 48000)] as const),
+    ['shell', () => cook('shell', { seed: 1, salute: false }, 48000)],
+    ['salute', () => cook('shell', { seed: 0, salute: true }, 48000)],
+    ...(['crackle', 'split', 'sizzle'] as const).map((name) => [name, () => cook('stars', { name, seed: 0 }, 48000)] as const),
+    ...(['wren', 'duck', 'crow', 'gull', 'nighthawk', 'swift'] as const).map((name) => [name, () => cook('bird', { name, seed: 0 }, 48000)] as const),
+    ['horn', () => cook('horn', { seed: 0, brisk: false }, 48000)],
+    ['short horn', () => cook('horn', { seed: 1, brisk: true }, 48000)],
+    ['snare', () => cook('tap', { seed: 2 }, 48000)],
+    ['cymbal', () => cook('hat', { seed: 1, open: 0 }, 48000)],
+  ]
+  test.each(singles)('a %s that would not upset a loudspeaker', (_, make) => {
+    const c = make()
+    expect(finite(c)).toBe(true)
+    const [x] = c.channels
+    expect(Math.abs(x!.reduce((a, b) => a + b, 0) / x!.length)).toBeLessThan(0.001)
   })
 
   /** Cents off a pitch, from how far its phase drifts in thirty milliseconds. Right for errors below sixteen hertz. */

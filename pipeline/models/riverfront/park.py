@@ -1,5 +1,5 @@
 """Smaller things on Mud Island: the MEMPHIS letters, the kiosk by the Gulf pool, the emblem in the lawn, the ring of flags
-at the southern point, a stone frame on the pool terrace and the landing building above the marina.
+at the southern point and a stone frame on the pool terrace.
 
 Plan points are (east, north) from the June 2025 imagery, heights from the 2017 lidar unless a comment says otherwise.
 """
@@ -18,7 +18,6 @@ PALE = (206, 192, 168)
 # Plans, for pointing at things and for taking the plain city buildings away
 SIGN = [(104.6, 45), (106.4, 45), (106.4, 62), (104.6, 62)]
 KIOSK = [(60.5, 129), (66, 135), (83, 132), (86, 126), (80, 109), (73, 108.5)]
-LANDING = [(192, 612), (206, 627), (222, 622.6), (239, 591), (234, 570.5), (221.6, 565), (204.6, 587.8)]
 
 
 def curve(points, n=5):
@@ -179,38 +178,3 @@ def tennessee(b, e, n, top, w, h, heading):
 
 def star(r):
     return Polygon([((r if k % 2 == 0 else r * 0.4) * np.sin(k * np.pi / 5), (r if k % 2 == 0 else r * 0.4) * np.cos(k * np.pi / 5)) for k in range(10)])
-
-
-def landing(b, fine):
-    """The building above the marina: a flat-roofed block at the road, two mono-pitch roofs that rise from the harbour."""
-    glass = b.glazing(3.0, 3.6, 1.9, 1.5, lift=1.0, recess=0.15, mull=(2, 0), frame=(90, 86, 80), glass=(54, 62, 68), mirror=0.3, blinds=0.4, level=0.012, use=OFFICE)
-    wide = b.glazing(2.6, 3.6, 2.2, 2.5, lift=0.6, recess=0.2, mull=(1, 0), frame=(90, 86, 80), glass=(54, 66, 74), mirror=0.4, blinds=0.25, level=0.014, use=CIVIC)
-    wall = dict(color=(176, 152, 124), mat=CONCRETE)
-    g = Y(72.0)
-    block = [(192.6, 612.6), (205.2, 619.6), (221.6, 594.4), (216.6, 591.8), (205.4, 588.6)]
-    walls(b, block, g - 1.5, Y(80.0), part=glass, margin=1.0, **wall)
-    flat_roof(b, block, Y(79.6), parapet=0.4, color=(128, 128, 120), wall=(168, 146, 118), wall_mat=CONCRETE, coping=PALE)
-    link = [(216.6, 591.8), (221.6, 594.4), (229.0, 582.0), (233.8, 571.6), (222.4, 566.0), (214.4, 580.6)]
-    walls(b, link, g - 1.5, Y(80.0), part=glass, margin=1.0, **wall)
-    flat_roof(b, link, Y(79.6), parapet=0.4, color=(134, 134, 126), wall=(168, 146, 118), wall_mat=CONCRETE, coping=PALE)
-    for low, hi in (([(233.6, 600.4), (220.6, 621.8)], [(222.4, 594.6), (206.2, 626.2)]), ([(231.4, 575.4), (238.2, 590.6)], [(228.8, 574.4), (225.4, 588.4)])):
-        a, c = [np.array(p) for p in low]
-        d, e = [np.array(p) for p in hi]
-        y0, y1 = Y(80.3), Y(84.6)
-        quad(b, [up(a, y0), up(c, y0), up(e, y1), up(d, y1)], uv=[(0, 0), (22, 0), (22, 12), (0, 12)], color=(134, 134, 134), mat=CORRUGATED)
-        b.wall((a[0], -a[1]), (c[0], -c[1]), g - 3.5, y0, part=wide, margin=0.6, **wall)
-        b.wall((e[0], -e[1]), (d[0], -d[1]), g - 3, y1, **wall)
-        for p, q, yp, yq in ((c, e, y0, y1), (d, a, y1, y0)):
-            quad(b, [up(p, g - 3), up(q, g - 3), up(q, yq), up(p, yp)], uv=[(0, 0), (9, 0), (9, 9), (0, 9)], **wall)
-        for p, q, yp, yq in ((a, c, y0, y0), (c, e, y0, y1), (e, d, y1, y1), (d, a, y1, y0)):
-            fine.beam(up(p, yp + 0.05), up(q, yq + 0.05), 0.4, 0.3, color=(98, 92, 86), mat=PAINT)
-    rng = np.random.default_rng(8)
-    for e, n, s in ((210.6, 612.6, 2.8), (212.8, 607.8, 2.6), (218.4, 597.4, 3.0), (221.8, 592.4, 3.0), (223.6, 587.4, 2.6), (226.6, 580.8, 2.2), (227.8, 577.8, 2.2)):
-        fine.box((e - 1.4, Y(80.4), -n), (s, 1.5 + rng.uniform(0, 0.4), s * 0.9), yaw=0.5, color=(170, 178, 172), mat=CORRUGATED)
-    # gangway from the bank down towards the docks: the fixed part on posts
-    a, c = np.array((233.0, 599.6)), np.array((262.0, 612.0))
-    b.beam(up(a, Y(72.2)), up(c, Y(69.6)), 2.0, 0.25, color=(156, 140, 118), mat=WOOD)
-    for s in (0.35, 0.7, 1.0):
-        p = a + (c - a) * s
-        b.box(up(p, Y(66.4)), (0.4, 7, 0.4), color=(120, 104, 86), mat=WOOD)
-    railing(fine, [(*a, Y(72.3)), (*c, Y(69.7))], h=1.05, post=2.2, kind="rails", color=(150, 140, 122))

@@ -16,14 +16,23 @@ void main() {
     float r = dot(p, p), q = r + vForm.y * vForm.y;
     color = vec4(vTint * vForm.y / (q * sqrt(q)) * (1.0 - smoothstep(0.35, 1.0, sqrt(r) / vForm.z)), 0.0);
   } else if (form == 2) {
-    // A thick head and chest in front, a thin tail
-    float wide = p.x > 0.35 ? 1.0 : 0.42;
-    if (abs(p.y) > wide) discard;
-    color = vec4(vTint * (p.x > 0.35 ? 0.6 : 1.0), 1.0) * vForm.y;
+    // Big eyes, a thick chest, and a thin body of ten rings that ends round
+    float eyes = (p.x - 0.88) / 0.11, middle = (p.x - 0.58) / 0.27;
+    float head = sqrt(max(1.0 - eyes * eyes, 0.0)), chest = 0.94 * sqrt(max(1.0 - middle * middle, 0.0));
+    float body = p.x < 0.45 ? (0.36 + 0.07 * cos((p.x + 0.2) * 4.2)) * sqrt(saturate((p.x + 1.0) * 14.0)) : 0.0;
+    float wide = max(max(head, chest), body), soft = max(fwidth(p.y), 1e-3), y = abs(p.y);
+    float a = 1.0 - smoothstep(wide - 0.5 * soft, wide + 0.5 * soft, y);
+    if (a < 0.01) discard;
+    float rings = body >= chest ? 1.0 - 0.5 * smoothstep(0.3, 0.46, abs(fract(p.x * 6.6) - 0.5)) * (1.0 - smoothstep(0.3, 1.0, soft)) : 1.0;
+    vec3 c = head > chest ? vec3(0.30, 0.42, 0.24) : chest > body ? vec3(0.72, 0.66, 0.34) : vec3(rings);
+    color = vec4(vTint * c * (0.62 + 0.5 * sqrt(saturate(1.0 - y * y / max(wide * wide, 1e-4)))), 1.0) * vForm.y * a;
   } else if (form == 3) {
     float x = abs(p.x), one = p.y + 0.42 + 0.16 * x, two = p.y - 0.12 - 0.22 * x, chord = 0.17 * sqrt(max(1.0 - x * x * x, 0.0)) * smoothstep(0.0, 0.25, x + 0.05);
     float a = max(1.0 - smoothstep(chord * 0.7, chord + 0.06, abs(one)), 1.0 - smoothstep(chord * 0.8, chord * 1.3 + 0.06, abs(two)));
-    color = vec4(vTint, 1.0) * vForm.y * a * (1.0 + 1.4 * step(0.86, x) * step(abs(one), 0.09)); // a dark spot near the tip
+    // Clear skin between veins that stand close along the front edge, and a dark spot near the tip
+    float edge = max(smoothstep(0.35, 0.9, -one / max(chord, 1e-3)) * step(abs(one), chord + 0.03), smoothstep(0.35, 0.9, -two / max(chord * 1.3, 1e-3)) * step(abs(two), chord * 1.3 + 0.03));
+    float spot = step(0.84, x) * step(x, 0.93) * step(abs(one + 0.02), 0.06);
+    color = vec4(vTint * (1.0 - 0.75 * spot), 1.0) * vForm.y * a * (0.75 + 0.9 * edge + 2.0 * spot);
   } else {
     // Orange with black veins, a black edge with two rows of white dots
     float u = p.x, v = p.y;

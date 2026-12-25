@@ -570,9 +570,11 @@ def _tile(job):
                     rows_.append(row)
                 if not rows_:
                     continue
-                o = rows_[0][0]
-                pa = p["a"] + p["b"] * o[0] + p["c"] * o[1] - base
-                parts.append(dict(rings=rows_, z=pa, b=p["b"], c=p["c"], lip=p["lip"]))
+                # The file has slopes in hundredths: what that rounds away is spread evenly over the part.
+                q = np.array([o[:2] for o in rows_[0]])
+                slope = np.round([p["b"], p["c"]], 2)
+                pa = float(np.mean(p["a"] + q @ [p["b"], p["c"]] - (q - q[0]) @ slope)) - base
+                parts.append(dict(rings=rows_, z=pa, b=slope[0], c=slope[1], lip=p["lip"]))
                 cc = p["poly"].centroid
                 flat.append((p["poly"], p["a"] + p["b"] * cc.x + p["c"] * cc.y - base))
             if not parts:

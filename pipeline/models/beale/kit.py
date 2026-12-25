@@ -695,6 +695,7 @@ def fence(b, block, pts, y=None, h=1.1, color=BLACK, posts=2.2, step=0.13):
 
 FLOORS = []  # what paved() has laid, for the light that falls on it
 HARD = []  # where no grass grows, for the map of ground materials
+SCREENS = []  # free-standing cloth that stops the light of lower lamps: a line in (east, north), and how high it reaches
 
 
 class Laid:

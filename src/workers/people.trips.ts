@@ -286,7 +286,7 @@ export class Trips {
       return (sum += d.weight * (0.12 + pull))
     })
     this.seats = clusters(
-      seats.filter((s) => s.area === area && s.what !== 'busk' && this.dry(s.up) && (area !== 'beale' || gate(s))),
+      atTheWater(seats, town.river).filter((s) => s.area === area && s.what !== 'busk' && this.dry(s.up) && (area !== 'beale' || gate(s))),
       this.no,
     )
     this.room = this.seats.reduce((n, s) => n + s.length, 0)
@@ -711,13 +711,13 @@ export class Trips {
       const things = r.things.includes('umbrella') ? this.wetly(what) : this.doing(what, own, air, n > 1)
       const sit: Stay = { go: false, t0: go.t1, t1: off.t0, east: s.east, north: s.north, up: s.up, heading: s.heading + (what === 'view' || quiet ? 0.5 * (hash01(own, 7, 57) - 0.5) : 0), doing: things, slot: quiet ? 16 : 10 }
       let look = r.look
-      if (what === 'fish') look = () => town.cast.person(own, 'visit', air, ['rod'], 'man')
+      if (what === 'fish') look = () => town.cast.person(own, 'walk', air, ['rod'], 'man')
       else if (!quiet && !r.things.length && hash01(own, 8, 57) < 0.6) look = () => town.cast.person(own, errand, air, [what === 'table' ? 'cup' : 'phone'], child ? 'child' : undefined)
       if (what === 'fish') {
         go.high = off.high = town.clip('walk')
         go.low = off.low = town.clip('walk')
       }
-      out.push({ seed: own, look, pieces: [go, sit, off], from: go.t0, to: off.t1, rank: hash01(seed, 13, 31), group: seed, loose: what === 'lawn' || what === 'view' })
+      out.push({ seed: own, look, pieces: [go, sit, off], from: go.t0, to: off.t1, rank: hash01(seed, 13, 31), group: seed, loose: what === 'lawn' || what === 'view' || what === 'fish' })
     })
     return out
   }
@@ -817,6 +817,19 @@ export class Trips {
 }
 
 const mean = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0) / v.length
+
+/** Whoever fishes stands where the paving meets the river today: between two points of the slope that look the same way. */
+function atTheWater(seats: readonly Seat[], river: number): Seat[] {
+  const out = seats.filter((s) => s.what !== 'fish')
+  const ends = seats.filter((s) => s.what === 'fish')
+  for (const high of ends) {
+    const low = ends.find((s) => Math.abs(s.heading - high.heading) < 0.01 && s.up < high.up)
+    if (!low) continue
+    const f = Math.max(0, (high.up - river - 0.5) / (high.up - low.up))
+    if (f <= 1 && high.up > river + 0.5) out.push({ ...high, east: high.east + (low.east - high.east) * f, north: high.north + (low.north - high.north) * f, up: high.up + (low.up - high.up) * f })
+  }
+  return out
+}
 
 /** Seats side by side that one group would take. */
 function clusters(seats: readonly Seat[], salt: number): Seat[][] {

@@ -253,6 +253,14 @@ def tower():
         inner, outer = arc(c, 2.6 / np.cos(np.pi / 8), 22.5, 382.5, 8), arc(c, 4.45 / np.cos(np.pi / 8), 22.5, 382.5, 8)
         for (p0, p1), (r0, r1) in zip(zip(inner, inner[1:]), zip(outer, outer[1:])):  # the crown slopes in like a dish
             b.flat([up(r0, 61.45), up(p0, 59.1), up(p1, 59.1), up(r1, 61.45)], [(0, 1, 2, 3)], color=(214, 210, 200), mat=CONCRETE)
+    # Dark blue awning round the corner at Second Street, as the lidar and the picture of 2025 have it
+    wall = [(11.0, -23.95), (14.95, -23.95), (17.8, -21.1), (17.8, -21.1), (17.8, -17.6)]
+    edge = [(11.0, -26.3), (15.6, -26.3), (19.7, -25.1), (20.7, -22.0), (20.7, -17.6)]
+    cloth = {"color": (30, 40, 66), "mat": MATTE}
+    for (p0, p1), (e0, e1) in zip(zip(wall, wall[1:]), zip(edge, edge[1:])):
+        v = [up(e0, 3.0), up(e1, 3.0), up(p1, 4.25), up(p0, 4.25)] if p0 != p1 else [up(e0, 3.0), up(e1, 3.0), up(p1, 4.25)]
+        b.flat(v, [tuple(range(len(v))), tuple(range(len(v)))[::-1]], **cloth)
+        S.face(e0, e1).block(0, float(np.hypot(*np.subtract(e0, e1))), 2.65, 3.0, 0.02, -0.02, "t", b=b, **cloth)
     plan = [(-17.6, -14.5), (-8.3, -14.5), (-8.3, -23.5), (8.3, -23.5), (8.3, -14.5), (17.6, -14.5), (17.6, 14.5), (8.3, 14.5), (8.3, 23.5), (-8.3, 23.5), (-8.3, 14.5), (-17.6, 14.5)]
     lid(b, plan, top, color=(206, 202, 194))
     # Machine rooms, with the cooling towers standing in a yard at their south end

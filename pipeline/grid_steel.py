@@ -1,6 +1,6 @@
 """Reads the steel of the substations out of the lidar points: beams, columns, tubes, posts and what stands between them.
 
-    python pipeline/grid_steel.py [number of a yard on the map ...]     after grid_lidar.py yards; ten minutes for all
+    python pipeline/grid_steel.py [number of a yard on the map ...]     after grid_lidar.py yards; half an hour for all
 
 In the surveys a tube is a thin row of points, a lattice beam the four rows of its corner angles with the zigzag between
 them, a column a pile of points above each other. So rows are grown first, in any direction, then rows that belong
@@ -19,6 +19,7 @@ from scipy.ndimage import label
 from scipy.spatial import cKDTree
 
 from common import RAW
+from grid_leaves import leafy
 
 BEAM, TUBE, COLUMN, POST, MAST, WIRE, GEAR, RAIL, LEG = range(9)
 HOME = RAW / "power"
@@ -568,13 +569,13 @@ def direction(flat):
 
 def read_yard(points, steel, outline, towers):
     """Members of one yard. points: east, north, height; steel: which of them may be steel; outline: the fence, in the same
-    frame; towers: (east, north) of the supports of lines inside, which are drawn on their own."""
+    frame; towers: (east, north, metres to keep clear) of the supports of lines inside, which are drawn on their own."""
     import shapely
 
     p = points[steel & (points[:, 2] > 1.2)].astype(float)
-    for e, n in towers:
+    for e, n, clear in towers:
         r = np.hypot(p[:, 0] - e, p[:, 1] - n)
-        p = p[~((r < 6.0) | ((r < 11.0) & (p[:, 2] > 13)))]
+        p = p[~((r < clear) | ((r < 11.0) & (p[:, 2] > 13)))]
     if len(p) < 40:
         return [], 0.0
     yard = Yard(p)
@@ -631,7 +632,7 @@ def read_yard(points, steel, outline, towers):
         v = np.r_[(b - a)[1], -(b - a)[0], 0] / long(a, b) * pair / 2
         for side in (-1, 1) if pair else (0,):
             keep.append([WIRE, a + side * v, b + side * v, 0.02, sag(yard, a, b)])
-    feet = stand(yard, [m for m in keep if m[0] != WIRE], [(e, n, 6.0) for e, n in towers])
+    feet = stand(yard, [m for m in keep if m[0] != WIRE], towers)
     left = rest_of(yard, keep, feet)
     main = direction(keep) if keep else 0.0
     k = left & (edge_distance(edge, p) > 1.6)
@@ -677,11 +678,15 @@ def edge_distance(edge, p):
 def main():
     import shapely
 
-    from grid_osm import high_voltage, read, stations
+    from grid_osm import LACKING, read, stations
 
     lines, points, areas = read()
     seen = pickle.loads((HOME / "yard_points.pkl").read_bytes())
-    masts = np.array([(q["g"].x, q["g"].y) for q in points if q["tags"].get("power") in ("tower", "pole")])
+    # Towers of the lines: on the map, found between two of those, and read by eye
+    more = HOME / "towers_more.pkl"
+    masts = [(q["g"].x, q["g"].y, 6.0) for q in points if q["tags"].get("power") in ("tower", "pole")]
+    masts += [(s["e"], s["n"], 6.0) for s in (pickle.loads(more.read_bytes()).values() if more.exists() else ())]
+    masts = np.array(masts + [q[:3] for q in LACKING])
     out_file = HOME / "yards_read.pkl"
     done = pickle.loads(out_file.read_bytes()) if out_file.exists() else {}
     only, start = {int(x) for x in sys.argv[1:]}, time.time()
@@ -691,9 +696,10 @@ def main():
             continue
         g = shapely.transform(a["g"], lambda c: c[:, :2] - (s["e"], s["n"]))
         g = max(g.geoms, key=lambda q: q.area) if g.geom_type != "Polygon" else g
-        near = masts[np.hypot(masts[:, 0] - s["e"], masts[:, 1] - s["n"]) < 500] - (s["e"], s["n"])
+        near = masts[np.hypot(masts[:, 0] - s["e"], masts[:, 1] - s["n"]) < 500] - (s["e"], s["n"], 0)
         near = near[shapely.contains_xy(g.buffer(6), near[:, 0], near[:, 1])] if len(near) else near
-        q, steel = s["points"], s["steel"]
+        q = s["points"]
+        steel = s["steel"] & ~leafy(q.astype(float))
         if a["id"] in TREES:
             w, r, b, t = TREES[a["id"]]
             steel = steel & ~((q[:, 0] > w) & (q[:, 0] < r) & (q[:, 1] > b) & (q[:, 1] < t))

@@ -488,6 +488,8 @@ def barboro_flats():
 
     U0, U1, V0, V1 = -23.0, 23.0, -27.2, 27.0
     s_, e_, n_, w_ = S.faces((U0, V0, U1, V1))
+    for s0, s1, out in ((6.4, 16.4, 2.1), (16.4, 23.6, 3.2), (23.6, 31.6, 2.1)):  # flat canopy over the pavement at the yard of trees
+        w_.block(s0, s1, 3.2, 3.5, out, 0.0, "", b=b, **dark)
     ground_floor(s_, 0.2, 0.2)
     ground_floor(n_, -0.4, 0.3)
     ground_floor(w_, 0.4, 0.4)

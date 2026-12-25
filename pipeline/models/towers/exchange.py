@@ -6,7 +6,7 @@ plan and roof from lidar.
 import numpy as np
 import shapely
 
-from arch import arch_shape, cut_wall, equipment
+from arch import arch_shape, cut_wall
 from mesh_format import BRICK, CONCRETE, FLATS, GLASS, METAL, OFFICE, PAINT, STONE
 
 from .parts import Site, deck, tip, urn
@@ -493,7 +493,6 @@ def neighbour(b, fine, s):
     b.flat([s.at(u0, v0, 20.3), s.at(u1, v0, 20.3), s.at(u1, v1 - 0.4, 21.57), s.at(u0, v1 - 0.4, 21.57)], [(0, 1, 2, 3)], **roof)
     s.box(b, -15.9, 6.8, u1, 14.8, 20.5, 25.6, **brick)
     s.box(b, -19.0, 13.0, -14.5, 19.0, 21.0, 23.2, color=(168, 164, 154))
-    equipment(fine, s.rect(-23.2, 2.6, -16.8, 12.0), s.y(20.75), seed=9, density=1.5, big=False)
     return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
 
 

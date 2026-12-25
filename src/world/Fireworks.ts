@@ -272,8 +272,10 @@ export class Fireworks implements System {
       let share = 0
       if (burning) {
         const last = Math.min(count + 1, room - n)
-        for (let k = 0; k < last; k++) stars.set([row, k], (n + k) * 2)
-        n += Math.max(last, 0)
+        for (let k = 0; k < last; k++, n++) {
+          stars[n * 2] = row
+          stars[n * 2 + 1] = k
+        }
         if (glows < 80 && d < 20000) puffs.set([row, 0], (clouds + glows++) * 2)
       }
       const smokes = s.kind !== 'comet' && s.kind !== 'confetti' && d < (show ? FAR : 1200)

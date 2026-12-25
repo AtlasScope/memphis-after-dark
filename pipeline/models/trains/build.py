@@ -15,6 +15,7 @@ import coaches  # noqa: E402
 import engines  # noqa: E402
 import freight  # noqa: E402
 import letters  # noqa: E402
+import melbourne  # noqa: E402
 import schemes  # noqa: E402
 import signals  # noqa: E402
 import trolleys  # noqa: E402
@@ -72,7 +73,8 @@ def main():
     if not only or "trains" in only:
         pack(out / "trains.bin", {**engines.ENGINES, **freight.CARS, **coaches.COACHES, **signals.SIGNALS}, {**engines.TRUCKS, **freight.TRUCKS, **coaches.TRUCKS}, cells)
     if not only or "trolleys" in only:
-        pack(out / "trolleys.bin", trolleys.TROLLEYS, trolleys.TRUCKS, cells, {f"{n}.glass": lambda n=n: trolleys.glass(n) for n in trolleys.TROLLEYS})
+        cars = {"w2": melbourne.tram, **trolleys.TROLLEYS}
+        pack(out / "trolleys.bin", cars, {**trolleys.TRUCKS, "truck_w": melbourne.truck}, cells, {f"{n}.glass": lambda n=n, make=make: trolleys.glass(n, make(n, 0)) for n, make in cars.items()})
 
 
 if __name__ == "__main__":

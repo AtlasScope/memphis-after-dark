@@ -46,6 +46,7 @@ export class People implements System {
   private stamp = 0
   private wanted = ''
   private there = false
+  private got = 0
   private failed = false
   private last = 0
   private ms = 0
@@ -85,6 +86,7 @@ export class People implements System {
       this.veins = m.veins
       this.glow = new PathField({ channel: 'rhythm', color: '#E05C8A', width: 2, span: 46, speed: 1.3, steady: 0.35, even: true }).addTo(this.ctx.engine.scene)
     } else if (m.kind === 'window') {
+      this.got++
       if (m.stamp === this.stamp) this.stage?.put(m.window)
     } else {
       this.failed = true
@@ -142,7 +144,7 @@ export class People implements System {
     const wanted = `${this.stamp}:${list.map((w) => w.area + w.index).join()}`
     if (wanted !== this.wanted) {
       this.wanted = wanted
-      this.ask({ kind: 'want', stamp: this.stamp, mood: this.mood, windows: list })
+      this.ask({ kind: 'want', stamp: this.stamp, mood: this.mood, windows: list, got: this.got })
     }
     stage.tidy(index, 2, this.order)
     stage.ground ??= this.ground()

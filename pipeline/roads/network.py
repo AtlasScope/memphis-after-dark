@@ -14,6 +14,7 @@ import shapely.ops
 from scipy.spatial import cKDTree
 
 from common import GAUGE_ZERO, OUT, RAW, gz
+from rail_level import flush
 
 from . import changes, core, decks, earthworks, graph, planar, rail, sections, signs, source
 from .control import Control, drivable, rank
@@ -494,7 +495,12 @@ def tracks(parts):
         for k, s, h in part.get("inlaid", []):
             l = R.lines[k]
             m = (l["s"] >= s[0] - 0.01) & (l["s"] <= s[-1] + 0.01)
-            top[k][m] = np.interp(l["s"][m], s, h)
+            own, paving = l["h"][m], np.interp(l["s"][m], s, h)
+            if rail.kind(R.edges[l["who"][0]]["tags"]) == rail.TRAM and m.any():  # beware of the paving of a lower street
+                if np.median(own - paving) > 2:
+                    continue
+                paving = flush(own, paving)
+            top[k][m] = paving
     # ramps between ties and paving: a rail bends slowly
     for k, l in enumerate(R.lines):
         t = np.arange(0, l["s"][-1] + 1.0, 1.0)

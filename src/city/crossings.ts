@@ -25,7 +25,7 @@ export const BRIDGES: Readonly<Record<BridgeId, BridgeFacts>> = {
   hernando_de_soto: { id: 'hernando_de_soto', name: 'Hernando de Soto Bridge', known: 'the M bridge', opened: '1973-08-02', carries: 'Interstate 40, six lanes', story: 'Strengthened from 2000 to 2015 to stand through an earthquake of magnitude 7.7.' },
   harahan: { id: 'harahan', name: 'Harahan Bridge', opened: '1916-07-14', engineer: 'Ralph Modjeski', carries: 'two Union Pacific tracks and, since October 22, 2016, the walkway of Big River Crossing', story: 'Before 1949 cars crossed as well, on roadways hung outside the trusses.' },
   frisco: { id: 'frisco', name: 'Frisco Bridge', opened: '1892-05-12', engineer: 'George S. Morison', carries: 'one BNSF track', story: 'The first bridge over the lower Mississippi.' },
-  memphis_arkansas: { id: 'memphis_arkansas', name: 'Memphis & Arkansas Bridge', known: 'the Old Bridge', opened: '1949-12-17', engineer: 'Modjeski and Masters', carries: 'Interstate 55, four lanes', story: 'It took the cars off the Harahan next door. Its own replacement, Kings\' Crossing, is being designed.' },
+  memphis_arkansas: { id: 'memphis_arkansas', name: 'Memphis & Arkansas Bridge', known: 'the Old Bridge', opened: '1949-12-17', engineer: 'Modjeski and Masters', carries: 'Interstate 55, four lanes', story: 'It took the cars off the Harahan next door. Its own replacement, Kings\' Crossing, is being designed: a cable-stayed bridge with a main span of 1,412 feet.' },
   mud_island: { id: 'mud_island', name: 'Mud Island bridge', opened: '1982-07-03', carries: 'a footbridge with a suspended tram under it, closed since July 2018', story: 'The two cars hung on one cable and passed each other in the middle.' },
 }
 
@@ -89,7 +89,7 @@ export const lanes = (bridge?: BridgeId): readonly Lane[] => (bridge ? file.lane
 export const tracks = (bridge?: BridgeId): readonly Track[] => (bridge ? file.tracks.filter((l) => l.bridge === bridge) : file.tracks)
 /** Big River Crossing on the Harahan Bridge and the walkway to Mud Island. */
 export const paths = (): readonly Path[] => file.paths
-/** The two parallel beams under the Mud Island bridge, at the height of the car floor. */
+/** The two beams of the tram below the walkway to Mud Island, at half their height. They run on into both stations. */
 export const trams = (): readonly Line[] => file.trams
 export const spans = (bridge?: BridgeId): readonly Span[] => (bridge ? file.spans.filter((s) => s.bridge === bridge) : file.spans)
 
@@ -156,20 +156,16 @@ interface Strip {
   north: number
 }
 
-let strips: Strip[] | null = null
+let decks: Strip[] | null = null
+let footways: Strip[] | null = null
 const strip = (line: Line, half: number, drop = 0): Strip => {
   const e = line.points.map((p) => p[0])
   const n = line.points.map((p) => p[1])
   return { points: line.points, half, drop, west: Math.min(...e) - half, south: Math.min(...n) - half, east: Math.max(...e) + half, north: Math.max(...n) + half }
 }
 
-/**
- * Height of the bridge deck at a place, or null beside the bridges. Where several lie above each other it is the
- * highest that is not above `from`: whoever stands on a road or below a bridge passes the height of the eyes.
- */
-export function deckAt(east: number, north: number, from = Infinity): number | null {
-  // Shoulders reach about three metres beyond the outer lanes, the floor of an open railroad deck a step beyond the ties
-  strips ??= [...file.lanes.map((l) => strip(l, l.width / 2 + 3)), ...file.tracks.map((t) => strip(t, 1.9, 0.17)), ...file.paths.map((p) => strip(p, p.width / 2 + 0.05))]
+/** The highest of the strips at a place that is not above `from`, or null. */
+function highest(strips: readonly Strip[], east: number, north: number, from: number): number | null {
   let best = -Infinity
   for (const s of strips) {
     if (east < s.west || east > s.east || north < s.south || north > s.north) continue
@@ -195,6 +191,22 @@ export function deckAt(east: number, north: number, from = Infinity): number | n
     if (height <= from && height > best) best = height
   }
   return best > -Infinity ? best : null
+}
+
+/**
+ * Height of the bridge deck at a place, or null beside the bridges. Where several lie above each other it is the
+ * highest that is not above `from`: whoever stands on a road or below a bridge passes the height of the eyes.
+ */
+export function deckAt(east: number, north: number, from = Infinity): number | null {
+  // Shoulders reach about three metres beyond the outer lanes, the floor of an open railroad deck a step beyond the ties
+  decks ??= [...file.lanes.map((l) => strip(l, l.width / 2 + 3)), ...file.tracks.map((t) => strip(t, 1.9, 0.17)), ...file.paths.map((p) => strip(p, p.width / 2 + 0.05))]
+  return highest(decks, east, north, from)
+}
+
+/** The same for people on foot: Big River Crossing and the walkway to Mud Island, as near to the railings as one can walk. */
+export function footAt(east: number, north: number, from = Infinity): number | null {
+  footways ??= file.paths.map((p) => strip(p, p.width / 2 - 0.3))
+  return highest(footways, east, north, from)
 }
 
 export interface Clearance {

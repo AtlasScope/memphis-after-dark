@@ -70,6 +70,8 @@ export interface Rules {
   /** Links that end in the same lane: number of the group, or -1. */
   zip: Int32Array
   zips: number
+  /** Metres that link k comes into that lane before the last of its group. */
+  lag: Float32Array
   /** Seconds one usually waits before link k. */
   wait: Float32Array
 }
@@ -101,6 +103,8 @@ export interface Routes {
   closed: Uint8Array
   su: Float32Array
   comb: Float32Array
+  /** For the ways over a bridge: how many of its trailers go this way, 1 on average and 0 where a corner is too tight for them. */
+  rigs: Float32Array
   come: Float32Array
   go: Float32Array
   ends: Uint8Array
@@ -109,6 +113,8 @@ export interface Routes {
 const G = 9.81
 /** Sideways push that drivers accept in a bend, metres a second squared. */
 const PUSH = 0.25 * G
+/** How fast a car takes the tightest corner that a tractor with a trailer still turns into, metres a second: 11 m of radius. */
+const CORNER = Math.sqrt(PUSH * 11)
 
 /** Metres between points, by how much a line bends within that distance. */
 function spacing(p: Path): number {
@@ -140,10 +146,7 @@ function pathOf(l: BridgeLane, from: number, to: number): Path {
     all[i * 4 + 2] = q[2]
     if (i) all[i * 4 + 3] = all[i * 4 - 1]! + Math.hypot(q[0] - all[i * 4 - 4]!, q[1] - all[i * 4 - 3]!, q[2] - all[i * 4 - 2]!)
   }
-  const at = [from]
-  for (let i = 0; i < n; i++) if (all[i * 4 + 3]! > from + 0.05 && all[i * 4 + 3]! < to - 0.05) at.push(all[i * 4 + 3]!)
-  at.push(to)
-  return cut(all, at)
+  return between(all, from, to)
 }
 
 const spot = { east: 0, north: 0, up: 0, heading: 0, slope: 0 }
@@ -162,6 +165,14 @@ function remeasure(p: Path): Path {
   p[3] = 0
   for (let i = 4; i < p.length; i += 4) p[i + 3] = p[i - 1]! + Math.hypot(p[i]! - p[i - 4]!, p[i + 1]! - p[i - 3]!, p[i + 2]! - p[i - 2]!)
   return p
+}
+
+/** The part of a path from one metre to another. */
+export function between(p: Path, from: number, to: number): Path {
+  const at = [from]
+  for (let i = 3; i < p.length; i += 4) if (p[i]! > from + 0.05 && p[i]! < to - 0.05) at.push(p[i]!)
+  at.push(to)
+  return cut(p, at)
 }
 
 /** A place on a path or straight on beyond either end. */
@@ -203,6 +214,119 @@ function swing(a: Path, b: Path): { path: Path; leave: number; enter: number } {
     for (let k = 0; k < 3; k++) out[i * 4 + k] = p[k as 0]! * (1 - w) + q[k as 0]! * w
   }
   return { path: remeasure(out), leave: la - cutA, enter }
+}
+
+/** Lines whose tightest bend has less radius than this, metres, are drawn with corners on the map. */
+const ROUND = 6
+
+/**
+ * Takes the corners out of a lane. The map draws alleys and drives with sharp corners, but nobody can drive round one:
+ * every point becomes the mean of four metres of the way before and behind it. The ends stay where they are.
+ */
+function rounded(p: Path): Path {
+  const L = lengthOfPath(p)
+  if (L < 4 || sharpest(p) > ROUND) return p
+  const n = Math.ceil(L / 0.5)
+  const d = L / n
+  const sum = new Float64Array((n + 2) * 3)
+  for (let i = 0; i <= n; i++) {
+    const q = placeOnPath(p, i * d, spot)
+    sum[i * 3 + 3] = sum[i * 3]! + q.east
+    sum[i * 3 + 4] = sum[i * 3 + 1]! + q.north
+    sum[i * 3 + 5] = sum[i * 3 + 2]! + q.up
+  }
+  const out = new Float32Array((n + 1) * 4)
+  for (let i = 0; i <= n; i++) {
+    const k = Math.min(8, i, n - i)
+    for (let c = 0; c < 3; c++) out[i * 4 + c] = (sum[(i + k + 1) * 3 + c]! - sum[(i - k) * 3 + c]!) / (2 * k + 1)
+  }
+  return remeasure(out)
+}
+
+/** Radius of the tightest bend of a line, metres, seen over three metres. */
+function sharpest(p: Path): number {
+  const L = lengthOfPath(p)
+  let least = Infinity
+  let from = 0
+  // Directions of the pieces of the line, and those that lie within three metres of each other
+  for (let i = 4; i < p.length; i += 4) {
+    if (p[i + 3]! - p[i - 1]! < 0.05) continue
+    const h = Math.atan2(p[i]! - p[i - 4]!, p[i + 1]! - p[i - 3]!)
+    while (from < i - 4 && p[i - 1]! - p[from + 7]! > 3) from += 4
+    for (let j = from; j < i - 4; j += 4) {
+      if (p[j + 7]! - p[j + 3]! < 0.05) continue
+      let t = Math.abs(h - Math.atan2(p[j + 4]! - p[j]!, p[j + 5]! - p[j + 1]!))
+      if (t > Math.PI) t = 2 * Math.PI - t
+      if (t > 0.3) least = Math.min(least, 3 / t)
+    }
+  }
+  return L < 4 ? Infinity : least
+}
+
+/** Radius of the way that a car takes around a corner, metres: to the right and to the left. */
+const CORNERS = [6.2, 9] as const
+
+/**
+ * The way from one lane into the next. The lanes of the map end where the pieces of the streets end: some centimetres too
+ * late, a lane's width aside, or so that the corner between them has no room for a turn. A driver swings over early, cuts
+ * into the next lane behind its beginning and never goes backwards. `early` is how many metres before its end he may leave
+ * his own lane: none where there is a line to stop at.
+ */
+export function joint(a: Path, b: Path, early: number): { path: Path; leave: number; enter: number } {
+  const la = lengthOfPath(a)
+  const lb = lengthOfPath(b)
+  const end = placeOnPath(a, la)
+  const start = placeOnPath(b, 0)
+  let turn = start.heading - end.heading
+  turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI))
+  const x = start.east - end.east
+  const y = start.north - end.north
+  const [ax, ay, bx, by] = [Math.sin(end.heading), Math.cos(end.heading), Math.sin(start.heading), Math.cos(start.heading)]
+  const sharp = Math.abs(turn)
+  let cut = 0
+  let enter = 0
+  let u = 0
+  let v = 0
+  if (sharp < 0.35) {
+    // Straight on, perhaps with a step to the side
+    const side = Math.abs(x * ay - y * ax)
+    const more = Math.max(0, (side < 0.35 ? 1.5 : Math.min(8 + 8 * side, 45)) - (x * ax + y * ay))
+    cut = Math.min(more * 0.5, early)
+    enter = Math.min(more - cut, 0.4 * lb)
+  } else if (sharp < 2.7) {
+    // Metres to the point where both directions meet, and what the turn needs of them
+    const cross = ax * by - ay * bx
+    const need = CORNERS[turn > 0 ? 0 : 1] * Math.tan(sharp / 2)
+    u = (x * by - y * bx) / cross
+    v = (y * ax - x * ay) / cross
+    cut = Math.min(Math.max(need - u, 0), early)
+    enter = Math.min(Math.max(need - v, 0), 0.45 * lb)
+    // Where there is too little room before the corner he swings wide
+    u = Math.max(u + cut, need)
+    v = Math.max(v + enter, need)
+  }
+  const p = placeOnPath(a, la - cut)
+  const q = placeOnPath(b, enter)
+  const far = Math.hypot(q.east - p.east, q.north - p.north)
+  // Handles: a circle where both ends are equally far from the corner
+  const k = u > 0 ? ((4 / 3) * Math.tan(sharp / 4)) / Math.tan(sharp / 2) : 0
+  const h = u > 0 ? Math.min(u * k, far) : sharp < 2.7 ? 0.4 * far : Math.max(0.7 * far, 4)
+  const g = u > 0 ? Math.min(v * k, far) : h
+  const n = far < 0.05 ? 1 : Math.min(40, Math.max(2, Math.ceil(sharp / 0.1), Math.ceil(far / 3)))
+  const out = new Float32Array((n + 1) * 4)
+  const [px, py, qx, qy] = [Math.sin(p.heading), Math.cos(p.heading), Math.sin(q.heading), Math.cos(q.heading)]
+  for (let i = 0; i <= n; i++) {
+    const t = i / n
+    const r = 1 - t
+    const w1 = 3 * r * r * t
+    const w2 = 3 * r * t * t
+    const w0 = r * r * r + w1
+    const w3 = t * t * t + w2
+    out[i * 4] = p.east * w0 + q.east * w3 + px * h * w1 - qx * g * w2
+    out[i * 4 + 1] = p.north * w0 + q.north * w3 + py * h * w1 - qy * g * w2
+    out[i * 4 + 2] = p.up * w0 + q.up * w3 + p.slope * h * w1 - q.slope * g * w2
+  }
+  return { path: remeasure(out), leave: la - cut, enter }
 }
 
 /** A turn from the end of one line into the beginning of another, for those that the network does not know. */
@@ -307,6 +431,7 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
   const count = nl + links.length
   const paths: Path[] = new Array<Path>(count)
   const limit = new Float32Array(count)
+  const bent = new Float32Array(count).fill(99)
   const street = new Int32Array(count)
   const turn = new Uint8Array(count)
   const control = new Uint8Array(count)
@@ -319,7 +444,7 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
   const junction = new Int32Array(links.length)
   lanes.forEach((node, i) => {
     if (node < N) {
-      paths[i] = net.lanePath(node)
+      paths[i] = rounded(net.lanePath(node))
       limit[i] = Math.max(net.speed(node), 2.5)
       street[i] = net.lane.street[node]!
       control[i] = net.lane.control[node]!
@@ -333,11 +458,19 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
     }
     limit[i] = Math.min(limit[i]!, bendSpeed(paths[i]!))
   })
+  const weight = Float32Array.from(file.get('route.weight'))
+  const daily = new Float32Array(nl)
+  for (let r = 0, k = 0; r < R; r++) {
+    daily[laneOf[rFirst[r]!]!]! += weight[r]!
+    for (let i = 0; i < rSteps[r]!; i++, k++) daily[chainLane[k]!]! += weight[r]!
+  }
+  settle(net, lanes, control, paths, daily)
   /** Junction at which a lane ends. */
   const node = (lane: number): number => {
     const s = net.lane.street[lane]!
     return net.lane.back[lane] ? net.street.from[s]! : net.street.to[s]!
   }
+  const rails = levelCrossings(net, lanes, paths, N, nl)
   links.forEach((link, k) => {
     const i = nl + k
     const own = link < net.link.count
@@ -347,19 +480,20 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
     to[k] = laneOf[b]!
     const A = paths[laneOf[a]!]!
     const B = paths[laneOf[b]!]!
-    if (own) {
-      paths[i] = net.linkPath(link)
-      turn[i] = net.link.turn[link]!
-      leave[k] = lengthOfPath(A)
+    if (a < N && b < N) {
+      const j = from[k]!
+      const L = lengthOfPath(A)
+      const w = joint(A, B, control[j] === CONTROL.free ? Math.max(0, Math.min(0.5 * L, rails.gate[j]! < 0 ? L : L - rails.gateAt[j]! - 6)) : 0)
+      paths[i] = w.path
+      leave[k] = w.leave
+      enter[k] = w.enter
       junction[k] = node(a)
-    } else if (a < N && b < N) {
-      // Only a bus turns here
-      paths[i] = bend(A, B)
-      const by = placeOnPath(B, 0.5).heading - placeOnPath(A, lengthOfPath(A)).heading
-      const side = Math.sin(by)
-      turn[i] = Math.cos(by) > 0.8 ? TURN.through : side > 0 ? TURN.right : TURN.left
-      leave[k] = lengthOfPath(A)
-      junction[k] = node(a)
+      if (own) turn[i] = net.link.turn[link]!
+      else {
+        // Only a bus turns here
+        const by = placeOnPath(B, 0.5).heading - placeOnPath(A, lengthOfPath(A)).heading
+        turn[i] = Math.cos(by) > 0.8 ? TURN.through : Math.sin(by) > 0 ? TURN.right : TURN.left
+      }
     } else {
       const w = swing(A, B)
       paths[i] = w.path
@@ -369,7 +503,8 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
       junction[k] = 1e7 + b
     }
     street[i] = street[to[k]!]!
-    limit[i] = Math.min(Math.max(limit[from[k]!]!, limit[to[k]!]!), bendSpeed(paths[i]!), turn[i] === TURN.left ? 7.5 : turn[i] === TURN.right ? 5.5 : turn[i] === TURN.back ? 3 : Infinity)
+    bent[i] = bendSpeed(paths[i]!)
+    limit[i] = Math.min(Math.max(limit[from[k]!]!, limit[to[k]!]!), bent[i]!, turn[i] === TURN.left ? 7.5 : turn[i] === TURN.right ? 5.5 : turn[i] === TURN.back ? 3 : Infinity)
   })
 
   // Even points
@@ -378,7 +513,7 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
   const length = new Float32Array(count)
   for (let i = 0; i < count; i++) {
     const L = Math.max(lengthOfPath(paths[i]!), 0.05)
-    const n = Math.max(1, Math.ceil(L / (i < nl ? spacing(paths[i]!) : Math.min(spacing(paths[i]!), 3))))
+    const n = Math.max(1, Math.ceil(L / (i < nl ? spacing(paths[i]!) : Math.min(0.62 * spacing(paths[i]!), 3))))
     length[i] = L
     every[i] = L / n
     first[i + 1] = first[i]! + n + 1
@@ -441,7 +576,6 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
     }
   }
 
-  const weight = Float32Array.from(file.get('route.weight'))
   /** Vehicles a day on every piece. */
   const loads = (): Float32Array => {
     const load = new Float32Array(count)
@@ -451,7 +585,6 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
     }
     return load
   }
-  settle(net, lanes, control, length, loads())
   const met = conflicts({ nl, points, first, every, length, from, to, junction, control, signal, axis })
   const traits = new Uint8Array(links.length)
   const wait = new Float32Array(links.length)
@@ -493,7 +626,22 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
     }
     if (!changed) break
   }
-  const rails = levelCrossings(net, lanes, N, nl)
+  // Trailers stay out of streets whose corners they cannot take. As many as were counted still cross the bridges
+  const su = Float32Array.from(file.get('route.su'), (v) => v / 500)
+  const comb = Float32Array.from(file.get('route.comb'), (v) => v / 500)
+  const bridge = Uint8Array.from(file.get('route.bridge'))
+  const rigs = new Float32Array(R).fill(1)
+  const over = [0, 0, 0, 0, 0]
+  const wide = [0, 0, 0, 0, 0]
+  for (let r = 0; r < R; r++) {
+    for (let g = segFirst[r]!, e = segFirst[r + 1]!; g < e; g++) if (bent[segPiece[g]!]! < CORNER) rigs[r] = 0
+    over[bridge[r]!]! += weight[r]!
+    wide[bridge[r]!]! += weight[r]! * rigs[r]!
+    if (bridge[r] || rigs[r]) continue
+    su[r] = su[r]! + comb[r]!
+    comb[r] = 0
+  }
+  for (let r = 0; r < R; r++) if (bridge[r]) rigs[r] = rigs[r]! * Math.min(2, over[bridge[r]!]! / Math.max(wide[bridge[r]!]!, 1))
   const rules = coarse({ nl, R, limit, length, leave, enter, from, to, traits, signal, axis, wait, segFirst, segPiece, segFrom, segTo, segAt, segEnd, ...rails, ...met })
   return {
     lanes: nl,
@@ -519,10 +667,11 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
       weight,
       toward: Uint8Array.from(file.get('route.toward')),
       kind: Uint8Array.from(file.get('route.kind')),
-      bridge: Uint8Array.from(file.get('route.bridge')),
+      bridge,
       closed: Uint8Array.from(file.get('route.closed')),
-      su: Float32Array.from(file.get('route.su'), (v) => v / 500),
-      comb: Float32Array.from(file.get('route.comb'), (v) => v / 500),
+      su,
+      comb,
+      rigs,
       come: share(file.get('route.come')),
       go: share(file.get('route.go')),
       ends: Uint8Array.from(ends),
@@ -661,6 +810,8 @@ function coarse(d: Fine): Rules {
     }
     foes[i + 1] = foe.length
   })
+  const deepest = new Float32Array(d.zips)
+  for (const k of kept) if (d.zip[k]! >= 0) deepest[d.zip[k]!] = Math.max(deepest[d.zip[k]!]!, enter[k]!)
   const size = new Float32Array(B + n)
   const speed = new Float32Array(B + n)
   size.set(sizes)
@@ -689,6 +840,7 @@ function coarse(d: Fine): Rules {
     theirs: Float32Array.from(theirs),
     zip: pick(d.zip, new Int32Array(n)),
     zips: d.zips,
+    lag: Float32Array.from(kept, (k) => (d.zip[k]! < 0 ? 0 : deepest[d.zip[k]!]! - enter[k]!)),
     wait: pick(d.wait, new Float32Array(n)),
   }
 }
@@ -721,13 +873,13 @@ function meanWait(net: Network, signal: number, axis: number, left: boolean): nu
  * makes both stop. No stop sign lets four hundred cars an hour through each lane, so where the counts say that there are as
  * many, the street with most of the traffic keeps its right of way and ramps merge instead of stopping.
  */
-function settle(net: Network, lanes: number[], control: Uint8Array, length: Float32Array, load: Float32Array): void {
+function settle(net: Network, lanes: number[], control: Uint8Array, paths: Path[], load: Float32Array): void {
   const N = net.lane.count
   const nodes = new Map<number, number[]>()
   lanes.forEach((node, i) => {
     if (node >= N || (control[i] !== CONTROL.stop && control[i] !== CONTROL.yield)) return
     // Between two halves of one junction there is no room to stop
-    if (length[i]! < 9) {
+    if (lengthOfPath(paths[i]!) < 9) {
       control[i] = CONTROL.free
       return
     }
@@ -879,7 +1031,7 @@ function conflicts(d: Drawn): Pick<Rules, 'foes' | 'foe' | 'mine' | 'theirs' | '
 }
 
 /** Lanes that wait at a railroad crossing, and where. */
-function levelCrossings(net: Network, lanes: number[], N: number, count: number): Pick<Rules, 'gate' | 'gateAt'> {
+function levelCrossings(net: Network, lanes: number[], paths: Path[], N: number, count: number): Pick<Rules, 'gate' | 'gateAt'> {
   const gate = new Int32Array(count).fill(-1)
   const gateAt = new Float32Array(count)
   const by = new Map<number, number[]>()
@@ -894,7 +1046,7 @@ function levelCrossings(net: Network, lanes: number[], N: number, count: number)
     for (const g of by.get(net.lane.street[node]! * 2 + net.lane.back[node]!) ?? []) {
       // The place beside the mast, found on the lane itself
       const m = net.gates[g]!
-      const s = nearest(net.lanePath(node), net.streetPath(m.street), m.at)
+      const s = nearest(paths[i]!, net.streetPath(m.street), m.at)
       if (s > 4 && (gate[i]! < 0 || s < gateAt[i]!)) {
         gate[i] = g
         gateAt[i] = s

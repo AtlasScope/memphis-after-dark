@@ -455,7 +455,8 @@ def save_area(name, meshes, places=(), near=900.0, reach=None, season=None, lamp
         p["base"], p["top"] = round(float(p["base"]), 1), round(float(p["top"]), 1)
     info = {"meshes": entries, "places": list(places)} | ({"reach": reach} if reach else {}) | ({"season": list(season)} if season else {}) | ({"lamps": list(lamps)} if lamps else {})
     if kept:
-        info["kept"] = [[[round(float(v), 1) for q in ring for v in q[:2]] for ring in polygon] for polygon in kept]
+        # A polygon that others have cut away completely has no outline left.
+        info["kept"] = [[[round(float(v), 1) for q in ring for v in q[:2]] for ring in polygon] for polygon in kept if len(polygon) and len(polygon[0]) > 2]
     (out / f"{name}.area.json").write_text(json.dumps(info, separators=(",", ":"), ensure_ascii=False))
     (out / "areas.json").write_text(json.dumps(sorted(p.name[: -len(".area.json")] for p in out.glob("*.area.json"))))
 

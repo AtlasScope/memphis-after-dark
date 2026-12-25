@@ -118,6 +118,21 @@ export const house = (text: string): string =>
 /** A name as the map gives it. Where a building has two, the map keeps them as "Holiday Inn;School of Hospitality". */
 export const named = (text: string): string => curly(text).replace(/;(?=\S)/gu, ', ').replace(/ {2,}/gu, ' ')
 
+/** What is told of a thing without the word that the sign beside it says anyway: "Simulated: parked, visitors." */
+export const unsigned = (text: string, basis?: string): string => {
+  if (!basis || !text.toLowerCase().startsWith(basis)) return text
+  const rest = text.slice(basis.length).replace(/^[\s:,.]+/u, '')
+  return rest.charAt(0).toUpperCase() + rest.slice(1)
+}
+
+const PACE = String.raw`(?:running )?(?:at )?\d[\d.,]* (?:mph|miles an hour)`
+/** The same without how fast it goes, where the speed has a place of its own. */
+export const unpaced = (text: string): string =>
+  text
+    .replace(new RegExp(String.raw`(^|\. )${PACE}\.(?: |$)`, 'giu'), '$1')
+    .replace(new RegExp(String.raw`, ${PACE}(?=[.,;]|$)`, 'giu'), '')
+    .trim()
+
 /** Running text in which no figure is parted from its unit at the end of a line, nor a pair of figures: "6 ft", "9 to 3". */
 export const tied = (text: string): string =>
   text.replace(/(\d) (?=(?:ft|feet|miles?|am|pm|MW|mph|percent|tons|pounds|ounces)\b)/gu, '$1\u00a0').replace(/(\d) to (?=\d)/gu, '$1\u00a0to\u00a0')

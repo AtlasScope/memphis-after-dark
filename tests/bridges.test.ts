@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { fromLocal, localParts } from '../src/core/time'
 import { archAt, describeLights, dimmedBy, dimmers, HARAHAN_LEDS, lightAt, M_LEDS, nextShow, nightOf, programmeAt, themeOf } from '../src/city/bridgeLights'
-import { clearanceOf, clearances, deckAt, lanes, lengthOf, paths, placeOn, spans, tracks, trams } from '../src/city/crossings'
+import { clearanceOf, clearances, deckAt, footAt, lanes, lengthOf, paths, placeOn, spans, tracks, trams } from '../src/city/crossings'
 import { decodeBridges, TABLE_WIDTH } from '../src/workers/bridges.decode'
 import { tramPose, tramRuns } from '../src/world/Bridges'
 
@@ -55,7 +55,7 @@ describe('the light shows', () => {
   })
 
   it('show the colour that was seen on Christmas Eve of 2026', () => {
-    const p = programmeAt('m', at(2026, 12, 25, 6, 40))
+    const p = programmeAt('m', at(2026, 12, 25, 6, 34))
     expect(p.kind).toBe('still')
     expect(p.level).toBe(1)
     expect(p.theme.basis).toBe('observed')
@@ -237,6 +237,24 @@ describe('lines over the bridges', () => {
     expect(deckAt(0, 870)).toBeNull()
   })
 
+  it('tell people on foot how far they can walk', () => {
+    for (const l of paths()) {
+      for (let m = 5; m < lengthOf(l) - 5; m += 25) {
+        const p = placeOn(l, m)
+        const aside = (d: number) => footAt(p.east + d * Math.cos(p.heading), p.north - d * Math.sin(p.heading), p.up + 1)
+        const edge = l.width / 2
+        const bend = Math.cos(placeOn(l, m + 3).heading - placeOn(l, m - 3).heading) < 0.98 // the sides of a corner lie elsewhere
+        for (const d of bend ? [0] : [0, edge - 0.45, 0.45 - edge]) expect(Math.abs((aside(d) ?? 99) - p.up), `${l.id} at ${m}, ${d} aside`).toBeLessThan(0.1)
+        for (const d of bend ? [] : [edge, -edge]) expect(aside(d), `${l.id} at ${m}, on the railing`).toBeNull()
+      }
+    }
+    // Nobody walks on the interstate
+    for (const l of lanes()) {
+      const p = placeOn(l, lengthOf(l) / 2)
+      expect(footAt(p.east, p.north), l.id).toBeNull()
+    }
+  })
+
   it('leave less room for boats when the river rises', () => {
     const low = clearances(() => -3)
     const high = clearances(() => 14.84)
@@ -327,6 +345,28 @@ describe.skipIf(!existsSync(file))('bridges.bin', () => {
       }
       expect(wrong).toBe(0)
     }
+  })
+
+  it('hangs a round globe at every lamp of the walkway to Mud Island', () => {
+    // As turnGlobe in bridge.globe.glsl finds the middle of a ball again: any dent would show there
+    const seen = new Map<string, number>()
+    for (const s of f.solids) {
+      for (let i = 0; i < s.look.length; i += 4) {
+        if ((s.look[i]! & 15) !== 12) continue
+        const a = s.normal[i]! / 127
+        const b = s.normal[i + 1]! / 127
+        const y = 1 - Math.abs(a) - Math.abs(b)
+        const fold = Math.max(-y, 0)
+        const n = [a + (a >= 0 ? -fold : fold), y, b + (b >= 0 ? -fold : fold)]
+        const size = Math.hypot(...n)
+        const middle = n.map((v, k) => (Math.floor((s.position[(i / 4) * 3 + k]! - (v / size) * 0.21) * 20 + 0.5) / 20).toFixed(2)).join()
+        seen.set(middle, (seen.get(middle) ?? 0) + 1)
+      }
+    }
+    const lamps = head.lights.filter((l) => l[0] === 'globe').map((l) => [l[1], l[2], l[3]].map((v) => v.toFixed(2)).join())
+    expect(lamps.length).toBeGreaterThan(90)
+    expect([...seen.keys()].sort()).toEqual(lamps.sort())
+    expect(new Set(seen.values())).toEqual(new Set([33]))
   })
 
   it('has a picture for every sign', () => {

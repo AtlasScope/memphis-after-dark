@@ -114,7 +114,7 @@ def ends(b, fine, s, g):
     """Return walls beside the cores, each with one column of windows, and the cores themselves."""
     stone, line = dict(color=TAUPE, mat=CONCRETE), dict(color=STRIPE, mat=PAINT)
     z0 = HEAD - 20 * S
-    for v, (c0, c1) in ((VS, (-25.0, -19.1)), (VN, (22.9, 29.0))):
+    for v, (c0, c1) in ((VS, (-25.0, -19.2)), (VN, (22.4, 28.9))):
         foot = ROOF - 0.1 if v == VS else FOOT
         for x0, x1 in ((W0, -8.4), (2.7, E0)):
             w = s.face((x0, v), (x1, v)) if v == VS else s.face((x1, v), (x0, v))
@@ -124,11 +124,35 @@ def ends(b, fine, s, g):
             w.wall(b, *((1.0, L) if core else (0.0, L - 1.0)), z0, HEAD, **stone)
             w.wall(b, 0, w.length, foot, z0, **stone)
             w.boxes(b, [(0, w.length, SLAB(k) - 0.36, SLAB(k), 0, 0.04) for k in range(19)], skip="LR", **line)
-        top = 84.5 if v == VS else 84.6
-        s.box(b, -8.4, c0, 2.7, c1, foot, top, color=CORE, mat=PAINT)
+        s.box(b, -8.4, c0, 2.7, c1, foot, 78.4, color=CORE, mat=PAINT)
         for w in s.faces(-8.4, c0, 2.7, c1).values():
             w.boxes(b, [(0, w.length, SLAB(k) - 0.2, SLAB(k) - 0.15, 0, 0.012) for k in range(-5, 19)], skip="LRTB", color=(150, 136, 112))
-            w.boxes(b, [(-0.02, w.length + 0.02, top - 0.12, top + 0.05, -0.3, 0.03)], skip="B", color=(120, 100, 82), mat=PAINT)
+        head(b, s, c0, c1, v == VS)
+
+
+def head(b, s, v0, v1, south):
+    """What a core shows above the roof: two side walls, a wall between them that leans back from the roof, a lid that falls outwards.
+
+    Every slope is there in the returns of 2011 and of 2017.
+    """
+    skin, trim = dict(color=CORE, mat=PAINT), dict(color=(120, 100, 82), mat=PAINT)
+    u0, u1, thick, z0, rim, high, low = -8.4, 2.7, 0.35, 78.4, 84.87, 84.7, 83.65
+    for a in (u0, u1 - thick):
+        s.box(b, a, v0, a + thick, v1, z0, rim, skip=("+y", "-y"), **skin)
+        s.box(b, a - 0.03, v0 - 0.03, a + thick + 0.03, v1 + 0.03, rim - 0.12, rim + 0.05, **trim)
+    a, c = u0 + thick, u1 - thick
+    quad = lambda p, q, r, t, **kw: b.flat([s.at(*p), s.at(*q), s.at(*r), s.at(*t)], [(0, 1, 2, 3)], **kw)
+    lid, edge = dict(color=(186, 176, 162), mat=PAINT), 0.25
+    if south:
+        foot, top = v1 - 0.45, v1 - 1.4
+        quad((c, foot, z0), (a, foot, z0), (a, top, high), (c, top, high), **skin)
+        quad((a, v0 + edge, low), (c, v0 + edge, low), (c, top, high), (a, top, high), **lid)
+        s.box(b, a, v0, c, v0 + edge, z0, low + 0.05, skip=("-x", "+x", "-y"), **skin)
+    else:
+        foot, top = v0 + 0.45, v0 + 1.4
+        quad((a, foot, z0), (c, foot, z0), (c, top, high), (a, top, high), **skin)
+        quad((a, top, high), (c, top, high), (c, v1 - edge, low), (a, v1 - edge, low), **lid)
+        s.box(b, a, v1 - edge, c, v1, z0, low + 0.05, skip=("-x", "+x", "-y"), **skin)
 
 
 def crown(b, fine, s, g):
@@ -169,8 +193,11 @@ def crown(b, fine, s, g):
     deck(b, s, ring, DECK, color=(226, 224, 216))
     parapet(b, s, ring, DECK, TOP - DECK, thick=0.25, color=GREY, mat=PAINT)
     s.box(b, -7.0, -19.0, 2.0, 21.5, DECK, 78.25, color=(232, 230, 224), mat=MATTE)
-    for u, v in ((-3.2, 12.0), (-1.4, 3.5), (-3.0, -7.5), (4.5, 8.0), (4.8, -11.0)):  # only small vents show in the imagery
-        fine.lathe([(0.35, 0), (0.35, 0.5), (0.5, 0.55), (0.0, 0.8)], center=s.at(u, v, 78.25 if u < 2 else DECK), sides=8, color=(170, 172, 170), mat=PAINT)
+    for u, v in ((-7.5, 9.1), (3.0, 9.1), (3.0, -3.0), (-7.5, -5.9)):  # only four small vents show in the aerial image
+        fine.lathe([(0.3, 0), (0.3, 0.4), (0.42, 0.45), (0.0, 0.65)], center=s.at(u, v, DECK), sides=8, color=(128, 130, 130), mat=PAINT)
+    for v in (22.9, 24.0, 25.1):  # three small condensers beside the northern core
+        s.box(b, 3.4, v, 4.2, v + 0.75, DECK, DECK + 0.75, color=(150, 152, 150), mat=PAINT)
+        s.box(fine, 3.5, v + 0.08, 4.1, v + 0.67, DECK + 0.75, DECK + 0.77, color=(56, 58, 60), mat=PAINT)
     # An aerial on either core, placed by the returns of 2017 and the photograph of February 2026.
     look = dict(color=(120, 126, 134), mat=PAINT)
     b.tube([s.at(-8.2, 23.05, 84.5), s.at(-8.2, 23.05, 88.6)], [0.08, 0.04], sides=5, **look)

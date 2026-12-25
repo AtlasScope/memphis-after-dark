@@ -217,9 +217,9 @@ for item in YARD.pop(("south", "pp_temp")):
     YARD.setdefault(("south", plan.plant_part(*item[1:3])), []).append(item)
 
 
-def level_place(e, n, heading, others):
-    """The nearest spot within 14 m where a machine of 6 by 3 m stands level: what was read off a photograph is good to a few
-    metres, and the banks of the pads are narrower than that."""
+def level_place(e, n, heading, others, limit=0.3):
+    """The nearest spot within 14 m, clear of `others`, where a machine of 6 by 3 m stands level: what was read off a photograph
+    is good to a few metres, and the banks of the pads are narrower than that."""
     f, r = (np.array([np.sin(a), np.cos(a)]) for a in np.radians([heading, heading + 90]))
     foot = np.array([f * i * 2.9 + r * j * 1.4 for i in np.linspace(-1, 1, 5) for j in (-1, 0, 1)])
     best = None
@@ -230,7 +230,7 @@ def level_place(e, n, heading, others):
                 continue
             z = ground_at(*(p + foot).T)
             rough = float(z.max() - z.min())
-            if rough < 0.3:
+            if rough < limit:
                 return float(p[0]), float(p[1])
             if best is None or rough < best[0]:
                 best = (rough, float(p[0]), float(p[1]))
@@ -263,6 +263,7 @@ def vehicles():
                 paint = pick_paint(rng, PAINTS)
                 if kind in ("van", "worktruck") and len(cars) % 4:
                     paint = 0  # firms buy white
+                q = level_place(*q, h, [c[1:3] for c in cars if abs(c[1] - q[0]) + abs(c[2] - q[1]) < 30], 0.55)
                 cars.append((kind, q[0], q[1], h, paint, rng.random()))
         for kind in sorted({c[0] for c in cars}):
             c = [k for k in cars if k[0] == kind]

@@ -5,7 +5,7 @@ import { clamp } from '../core/math'
 import type { Followable, Pick } from '../world/World'
 import { fill, h, tag } from './dom'
 import { signed } from './Desk'
-import { house, named, tied } from './format'
+import { house, named, tied, unsigned } from './format'
 import type { Host } from './host'
 
 export class PickLabel {
@@ -60,10 +60,11 @@ export class PickLabel {
     const follow = p.follow
     const spot = follow ? null : this.before(p, ray)
     const facing = [p.at.x, -p.at.z] as const
+    const about = unsigned(house(p.detail), p.basis)
     this.put(
       color,
       h('h2', {}, tag(named(p.title), color)),
-      p.detail ? h('p', {}, tied(house(p.detail))) : null,
+      about ? h('p', {}, tied(about)) : null,
       // Some models say in a sentence how much of them is measured. That is worth more than a sign.
       p.basis ? h('p', { class: 'pick-why' }, p.basis.includes(' ') ? `${p.basis}.` : signed(p.basis)) : null,
       h(

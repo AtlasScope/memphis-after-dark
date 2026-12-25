@@ -14,6 +14,15 @@ from kit import ALU, CONC, CONCRETE, DARK, GALV, GRATE, HERE, OLD_ALU, PAINT, SI
 from quay import cell, truss
 
 
+# Here the city's own data holds pipe racks, furnaces and columns as if they were houses. All of that is modelled in this file;
+# offices, gatehouses and stores outside these rings stay as the city builds them.
+CLEARED = [
+    [(-2720, -6560), (-2530, -6385), (-2012, -6385), (-2012, -6505), (-1992, -6508), (-1992, -6594), (-1720, -6596), (-1720, -6612), (-1850, -6620), (-1950, -6622), (-1950, -6665), (-2012, -6700),
+     (-2200, -6712), (-2330, -6712), (-2480, -6700), (-2700, -6660)],
+    [(-2300, -6765), (-2232, -6765), (-2232, -6855), (-2300, -6855)],
+]
+
+
 def works():
     return Works("industry.refinery", -2170, -6560, 1900, 420), Works("industry.refinery.west", -2490, -6600, 1700, 380), Works("industry.refinery.east", -1700, -6640, 1700, 380)
 
@@ -64,6 +73,7 @@ def build():
     docks(west)
     lagoon(east)
     places(mid, west, east)
+    all_[0].plans += CLEARED
     return all_
 
 

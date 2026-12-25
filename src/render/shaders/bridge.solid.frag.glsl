@@ -17,7 +17,7 @@ in vec4 vUv;
 in vec4 vLight;
 flat in ivec2 fMat;
 out vec4 outColor;
-const int CONCRETE = 0, STONE = 1, ROADWAY = 2, ASPHALT = 3, PLATE = 4, PLANKS = 5, ROOF = 6, PAINTED = 7, JOINT = 8, CANVAS = 9, GLASS = 10, BARRIER = 11;
+const int CONCRETE = 0, STONE = 1, ROADWAY = 2, ASPHALT = 3, PLATE = 4, PLANKS = 5, ROOF = 6, PAINTED = 7, JOINT = 8, CANVAS = 9, GLASS = 10, BARRIER = 11, GLOBE = 12;
 const int LINES = 12; // as in pipeline/models/bridges/roads.py
 const float RECORD = 14.84; // the highest water ever measured here, 48.7 feet on 10 February 1937
 
@@ -319,6 +319,11 @@ void main() {
     s.rough = 0.6; s.metal = 0.2;
   } else if (mat == CANVAS) { s.translucency = 0.6; s.rough = 1.0; }
   else if (mat == GLASS) { s.albedo = vec3(0.012); s.rough = 0.05; s.metal = 0.0; }
+  else if (mat == GLOBE) {
+    // White glass: light that falls in on one side comes out all round
+    s.translucency = 0.8; s.rough = 0.25; s.ao = vLight.w;
+    s.emissive += s.albedo / PI * 0.5 * (skyIrradiance(vec3(0.0, 1.0, 0.0)) + skyIrradiance(vec3(0.0, -1.0, 0.0))) * vLight.w / max(uExposure, 1e-9);
+  }
 
   // High water marks a pier: mud up to the last flood, a dark damp foot, and old lines above
   if ((mat == CONCRETE || mat == STONE) && upright > 0.3 && w.y < 20.0) {

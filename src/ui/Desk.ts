@@ -363,7 +363,7 @@ export class Desk implements Panel {
     const { city } = this.host.session
     const to = city.channels.get(e.channel)
     const from = e.from ? city.channels.get(e.from) : undefined
-    const color = e.label ? SKY : (to?.color ?? '#c4bdae')
+    const color = e.label === 'Sky' ? SKY : (to?.color ?? '#c4bdae')
     return h(
       'li',
       { class: `send ${on ? 'on' : ''} ${past ? 'past' : ''}` },

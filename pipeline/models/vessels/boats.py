@@ -13,6 +13,7 @@ from parts import (CAP, DECK, DOOR, GLASSY, GREY, HOUSE, HULL, INSTRUMENTS, PLAT
                    door, edges, frame_on, kevel, ladder, lamp, lifering, on_wall, plating, post, quad, rail, ring_of, slab, solid, staff, stair, tire, vent, winch, window)
 
 BLACK = (24, 25, 27)
+FRAME = (162, 166, 168)  # window frames of bare aluminium
 
 # back, front: ends of a house measured from amidships; half: half its width; stacks: (starboard, forward, width, length, height)
 SPECS = {
@@ -93,9 +94,9 @@ def openings(b, a, c, y, pattern, lit, w=0.74, h=0.6, sill=1.12, first=0.0, last
     for k, kind in enumerate(pattern):
         s = first + size * (k + 0.5) / len(pattern)
         if kind == "W":
-            window(b, a, c, s, y + sill, w, h, lit)
+            window(b, a, c, s, y + sill, w, h, lit, frame=FRAME)
         elif kind == "T":
-            window(b, a, c, s, y + 0.85, w * 1.15, 1.0, lit)
+            window(b, a, c, s, y + 0.85, w * 1.15, 1.0, lit, frame=FRAME)
         elif kind in "DB":
             door(b, a, c, s, y, pane=kind == "D")
         elif kind == "L" and b.lod < 2:

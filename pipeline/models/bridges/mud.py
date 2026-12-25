@@ -49,15 +49,17 @@ def bracket(solid, middle, across, along):
     framework(solid, middle, across, UP, shape, along, "mud_steel", half=0.075)
 
 
-def globe(solid, middle, radius):
-    """A ball of white glass, smooth to the light."""
-    rings, slices = 5, 8
-    a, b = np.linspace(0, 2 * np.pi, slices + 1), np.linspace(np.pi / 2, -np.pi / 2, rings)
-    n = np.stack([np.cos(b)[:, None] * np.cos(a), np.broadcast_to(np.sin(b)[:, None], (rings, slices + 1)), np.cos(b)[:, None] * np.sin(a)], 2).reshape(-1, 3)
-    at = lambda i, j: i * (slices + 1) + j
-    faces = [f for i in range(rings - 1) for j in range(slices) for f in ([at(i, j), at(i, j + 1), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i + 1, j)])]
-    faces = [f for f in faces if len({tuple(np.round(n[k], 6)) for k in f}) == 3]
-    solid.raw(middle + n * radius, n, [[9, 9, 9, 9]] * len(n), faces, PAINTED, "globe")
+def globe(solid, middle):
+    """A ball of white glass, 42 centimetres across. Only half of it is built, in its own frame: bridge.globe.glsl turns it
+    toward the eye. Gives the middle, which must lie where the shader looks for it."""
+    middle = np.round(np.asarray(middle) / 0.05) * 0.05
+    a, k = np.arange(16) * np.pi / 8, np.arange(16)
+    ring = lambda t: np.stack([np.cos(a) * np.sin(t), np.sin(a) * np.sin(t), np.full(16, np.cos(t))], 1)
+    n = np.concatenate([[[0, 0, 1]], ring(np.radians(55)), ring(np.pi / 2)])
+    b = (k + 1) % 16
+    faces = np.concatenate([np.stack(f, 1) for f in ([0 * k, 1 + k, 1 + b], [1 + k, 17 + k, 17 + b], [1 + k, 17 + b, 1 + b])])
+    solid.raw(middle + n * 0.21, n, [[9, 9, 9, 9]] * len(n), faces, GLOBE, "globe")
+    return middle
 
 
 def shoe(q, s, o, along, out, seat, chord, low, high):
@@ -198,9 +200,8 @@ def build(site):
     for a, b in zip(struts, L.right_of(way)):
         if np.min(np.hypot(*(pillars - a[[0, 2]]).T)) < 1.0:
             continue
-        g = a + b * 0.6 - UP * 0.95
+        g = globe(q, a + b * 0.6 - UP * 0.95)
         s.bars([g + UP * 0.19], [g + UP * 0.82], b, 0.035, 0.035, shape=ROUND, paint="mud_dark", cls=CLOSE)
-        globe(q, g, 0.21)
         site.light("globe", g)
         site.lamps.append([*g.tolist(), 60.0, 33.86, "globe"])
     # Two pipes stand on the wall of the pier at the foot of the curve and vanish into the floor

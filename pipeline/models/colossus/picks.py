@@ -56,7 +56,7 @@ PLACES = [
     (["c1_tank_1", "c1_tank_2", "c1_tank_3"], "White tank", "What it holds has not been published. It stands in the company photograph of September 2026.", "observed", None, "2025-09-05", None),
     (["c2_tent_1"], "Work tent", "Put up between mid-September and the end of October 2026 (satellite images).", "observed", None, "2026-10-01", None),
     (["c2_tent_2"], "Work tent", "It has served the building work since October 2025 (satellite images).", "observed", None, "2025-10-01", None),
-    (["c2_tent_3", "c2_tent_4"], "Work tent", "One of three that stood south of the road by January 2026. The last were gone by December 20 (satellite images).", "observed", None, "2026-01-01", "2026-12-15"),
+    (["c2_tent_3", "c2_tent_4"], "Work tent", "One of three at the southern end of this yard in January 2026. The last two were gone by December 20 (satellite images).", "observed", None, "2026-01-01", "2026-12-15"),
     (["c2_substation_hall"], "Switchgear hall", "Part of the campus substation, in place in satellite images since June 2026.", "observed", None, "2026-06-01", None),
     (["c2_ponds"], "Stormwater pond", "Collects rain from the building site (satellite image, October 28, 2026).", "observed", None, "2025-09-01", None),
     (["spam_far_hall", "spam_far_switchyard"], "Switchyard by the railroad", "Stands between the two halves of a battery yard that was bare earth in April 2026 and complete in June (satellite images).", "observed", None, "2026-06-01", None),

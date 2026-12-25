@@ -17,6 +17,7 @@ import { BLOCK, TreeDrawing, type Forms, type List } from './treeDrawing'
 import type { EachSurface, HeightAt } from './landWindow'
 import { CEILING, Undergrowth } from './Undergrowth'
 import type { Ground } from './ground'
+import { readJson } from './loader'
 import type { Landmarks } from './Landmarks'
 import type { Roads } from './Roads'
 import type { Context, Frame, System } from './World'
@@ -131,7 +132,7 @@ export class Trees implements System {
     const { engine, loader, pool, quality } = ctx
     this.limits = LIMITS[quality.tier]
     const base = loader.base + 'trees/'
-    const [index, forms] = await Promise.all(['index.json', 'forms.json'].map(async (f) => (await fetch(base + f)).json()))
+    const [index, forms] = await Promise.all(['index.json', 'forms.json'].map((f) => readJson<unknown>(base + f)))
     this.index = index as Index
     this.identity = Uint32Array.from({ length: this.index.count }, (_, i) => i)
     this.order = this.identity.slice()
@@ -189,7 +190,22 @@ export class Trees implements System {
       const n = ROOT_MIN + y * s
       const box = new Box3(new Vector3(e - 12, low - 2, -(n + s) - 12), new Vector3(e + s + 12, high + 4, -n + 12))
       const crowd = (t.records[first * 4 + 3]! >>> 6) & 3
-      this.tiles.push({ first: at + first, count, tall, thin: CROWDED ** crowd, box, middle: box.getCenter(new Vector3()), d: 0, n: 0, held: 0, split: 0, side: -1, all: false, season: -1, from: new Vector3() })
+      this.tiles.push({
+        first: at + first,
+        count,
+        tall,
+        thin: CROWDED ** crowd,
+        box,
+        middle: box.getCenter(new Vector3()),
+        d: 0,
+        n: 0,
+        held: 0,
+        split: 0,
+        side: -1,
+        all: false,
+        season: -1,
+        from: new Vector3(),
+      })
     }
     this.signature.fill(0)
   }

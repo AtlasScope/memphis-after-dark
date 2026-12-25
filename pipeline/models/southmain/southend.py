@@ -437,7 +437,7 @@ def south_line_block(p, c, turn, dormers):
     F = Frame(*c, turn)
     put = lambda u, v: tuple(F(u, v))
     P = lambda u, v, h: up(put(u, v), h)
-    pale, dark, white = dict(color=(172, 168, 158), mat=WOOD), dict(color=(66, 62, 59), mat=WOOD), paint(212, 212, 208)
+    pale, dark, white = dict(color=(174, 169, 158), mat=WOOD), dict(color=(85, 79, 74), mat=WOOD), paint(212, 212, 208)
     shingle = dict(color=(104, 108, 114), mat=MATTE)
     y = p.low(*c)
     eave, ridge, cross = y + 10.2, y + 13.55, y + 14.3
@@ -548,9 +548,9 @@ def south_line(p):
     s.b.box(up(s.plan(2.15, 0.0), y + 1.76), (0.72, 0.12, 4.46), 0.0, **stone(196, 190, 178))
     r = p.face(s.plan(4.3, -0.3), s.plan(0, -0.3))
     r.wall(0, 4.3, y - 0.5, y + 1.7, **brick(196, 190, 178))
-    s.blocks([(0.55, 3.75, y + 0.74, y + 0.8)], 0.34, 0.3, faces="flrtb", fine=True, color=(40, 42, 44), mat=PAINT)
-    s.text("CENTRAL STATION", 2.15, y + 0.42, 0.2, 0.31, "poiret-one", weight=400, fine=True, color=(40, 42, 44), mat=PAINT, depth=0.02, curve=3)
-    s.text("SOUTH LINE", 2.15, y + 0.92, 0.48, 0.31, "poiret-one", weight=400, fine=True, color=(40, 42, 44), mat=PAINT, depth=0.04, curve=3)
+    s.blocks([(0.62, 3.68, y + 0.72, y + 0.77)], 0.36, 0.3, faces="flrtb", fine=True, color=(36, 36, 38), mat=PAINT)
+    s.text("CENTRAL STATION", 2.15, y + 0.42, 0.2, 0.31, "josefin-sans", weight=400, fine=True, color=(36, 36, 38), mat=PAINT, depth=0.02, curve=3)
+    s.text("SOUTH LINE", 2.15, y + 0.88, 0.43, 0.31, "josefin-sans", weight=700, wide=3.05, fine=True, color=(36, 36, 38), mat=PAINT, depth=0.05, curve=4)
 
 
 @landmark("wiseacre", "lorraine")

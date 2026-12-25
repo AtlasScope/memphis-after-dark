@@ -1,12 +1,13 @@
 /**
  * The port and the mills south of the city: the refinery and its flares, the arc furnace, and what runs into the barges.
- * Who works when is decided in src/city/port.ts, for the picture as well. How loud each is, is an estimate from the trade's
- * own literature, not a measurement made here.
+ * Where they stand is what the city has loaded, who works when is decided in src/city/port.ts: both are the same as in the
+ * picture. How loud each is, is an estimate.
  */
 import { smoothstep } from '../../core/math'
-import type { City } from '../../city/City'
 import type { Levers } from '../../city/levers'
 import { dockAt, flameAt, furnaceAt, type Trade } from '../../city/port'
+import type { SitesFile } from '../../world/industry/sites'
+import type { Ears } from '../ears'
 import type { Strip } from '../graph'
 import type { LoopName } from '../recipes'
 import { bearing, type Here } from '../listener'
@@ -46,6 +47,7 @@ export function sources({ flares, furnace, docks }: SitesFile): Sources {
     }),
   }
 }
+
 /** dB(A) at thirty metres: all units of the refinery as if they stood in one place, a flame of four metres, the arc at full power, a full spout. */
 const UNITS = 88
 const FLAME = 64

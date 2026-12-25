@@ -253,7 +253,7 @@ Pose poseOf(Flock f, Kind kind, float i) {
   float slow = 0.5 + 0.3 * sin(rhythm * 0.42) + 0.2 * sin(rhythm * 0.97 + 2.0), work = share >= 1.0 ? 0.0 : share <= 0.0 ? 1.0 : smoothstep(share - 0.16, share + 0.1, slow);
   // Climbing and fleeing are hard work
   work = kind.beat < 0.5 ? 0.0 : max(work, max(gFear, smoothstep(1.2, 3.0, v.y) * (1.0 - gSoar)));
-  float stroke = kind.stroke * work * (0.9 + 0.2 * sin(rhythm * 1.3)), beatUp = max(cos(phase), 0.0);
+  float stroke = kind.stroke * work * (0.9 + 0.2 * sin(rhythm * 1.3)) * (1.0 + 0.35 * gFear), beatUp = max(cos(phase), 0.0);
   o.arm = mix(kind.arm, 0.12, work) + stroke * 0.78 * sin(phase);
   o.hand = mix(kind.hand, -0.05, work) + stroke * 0.62 * sin(phase - 1.05);
   o.fold = mix(kind.sweep, 0.1, work) + stroke * 0.75 * beatUp;

@@ -7,6 +7,7 @@
  * have them, and they are built here once somebody comes close.
  */
 import earcut from 'earcut'
+import { ROOT_MIN, tileSize } from '../world/quadtree'
 
 /** What a surface is made of. The same numbers are used in road.frag.glsl and pipeline/roads/core.py. */
 export const SURFACE = { asphalt: 0, concrete: 1, sidewalk: 2, brick: 3, pavers: 4, cobble: 5, gravel: 6, verge: 7, apron: 8, kerb: 9, gutter: 10, structure: 11, steel: 12, ballast: 13, rail: 14, dirt: 15, planks: 16, stamped: 17, trackway: 18 } as const
@@ -626,7 +627,18 @@ export function meshStreets(t: StreetTile, options: MeshOptions): StreetMesh {
   const e0 = part ? part[0] - t.east : 0
   const n0 = part ? part[1] - t.north : 0
   const pen = part ? new Pen(PART_STEP, e0 - margin, n0 - margin, false) : new Pen(step, 0, 0, deck)
-  const within = (x: number, y: number, m: number): boolean => !part || (x >= e0 - m && y >= n0 - m && x < e0 + part[2] + m && y < n0 + part[2] + m)
+  // A wide tile holds what has its middle in it, but here one single point of a thing decides which square draws it. Where that
+  // point lies across the border of the file, the nearest square inside draws it: no other file has it.
+  const wide = tileSize(5)
+  const west = part ? ROOT_MIN + Math.floor((part[0] - ROOT_MIN) / wide) * wide - t.east : 0
+  const south = part ? ROOT_MIN + Math.floor((part[1] - ROOT_MIN) / wide) * wide - t.north : 0
+  const held = (v: number, from: number): number => Math.min(Math.max(v, from), from + wide - 0.01)
+  const within = (x: number, y: number, m: number): boolean => {
+    if (!part) return true
+    const u = held(x, west) - e0
+    const v = held(y, south) - n0
+    return u >= -m && v >= -m && u < part[2] + m && v < part[2] + m
+  }
   const inside: Inside = (x, y) => within(x, y, 0)
 
   const rim = new Line()

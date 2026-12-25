@@ -5,7 +5,6 @@ import numpy as np
 import shapely
 import shapely.affinity
 
-from arch import equipment
 from mesh_format import CONCRETE, GLASS, MATTE, METAL, MIRROR, OFFICE, PAINT, STONE
 
 from .parts import Site, beacon, deck, grid, middles, parapet, ribbon
@@ -393,9 +392,15 @@ def build(b, fine, origin):
         fine.beam(s.at(u, 2.9, 84.8), s.at(u, 19.2, 84.8), 0.2, 0.2, color=(128, 128, 124), mat=PAINT)
     for v in (2.9, 6.9, 10.9, 15.2, 19.2):
         fine.beam(s.at(-10.6, v, 84.8), s.at(-4.2, v, 84.8), 0.2, 0.2, color=(128, 128, 124), mat=PAINT)
-    for v in (5.6, 7.3):
-        s.box(b, -24.2, v, -21.9, v + 1.2, 84.1, 85.4, color=(142, 142, 138), mat=PAINT)
-    equipment(fine, s.rect(-20.5, 1.5, -12, 20), s.y(84.18), seed=21, density=0.8, big=False)
+    # Condensers and small boxes towards the river, and a low cover, as the survey of 2017 has them.
+    for u0, v0, u1, v1, top in ((-24.1, 8.7, -21.5, 10.4, 85.45), (-24.1, 6.1, -20.6, 7.5, 85.5), (-24.1, 3.4, -20.2, 4.8, 85.5)):
+        s.box(b, u0, v0, u1, v1, 84.35, top, skip=(), color=(158, 159, 156), mat=PAINT)
+        for u in (u0 + 0.15, u1 - 0.3):
+            s.box(fine, u, v0 + 0.05, u + 0.15, v1 - 0.05, 84.18, 84.35, color=(92, 92, 90), mat=PAINT)
+        for u in np.arange(u0 + 0.7, u1 - 0.4, 1.25):
+            fine.lathe([(0.5, 0), (0.5, 0.08), (0.42, 0.08), (0.42, 0.02), (0, 0.02)], center=s.at(u, (v0 + v1) / 2, top), sides=12, color=(112, 113, 112), mat=PAINT)
+    for u0, v0, u1, v1, top in ((-19.1, 9.0, -18.1, 10.3, 84.9), (-18.7, 6.5, -18.0, 7.4, 85.0), (-19.1, 3.4, -18.1, 4.1, 85.0), (-14.8, 5.7, -12.9, 7.3, 84.75)):
+        s.box(b, u0, v0, u1, v1, 84.1, top, color=(196, 196, 190), mat=PAINT)
     s.box(b, -1.6, 8.45, -0.7, 9.5, 84.1, 87.45, color=(190, 144, 118), mat=PAINT)
     s.box(b, -1.6, 8.45, -0.7, 9.5, 87.45, 88.6, color=(156, 108, 80), mat=PAINT)
     b.tube([s.at(-1.0, 10.1, 84.2), s.at(-1.0, 10.1, 87.8)], 0.06, sides=5, color=(226, 228, 226), mat=PAINT)

@@ -398,7 +398,7 @@ def terrace(S, M, f):
         tulip(b, q, cap + 0.09)
         conifer(d, q, cap + 0.66, 0.5, 0.15, 70 + s)
         q, v = Q(2.48, 7.66), f.o * 0.83 - f.t * s * 0.56  # the benches turn to the steps
-        settee(d, q, float(S.ground(q)) + 0.06, np.degrees(np.arctan2(v[1], v[0])), 1.6)
+        settee(d, q, BASE - 0.74, np.degrees(np.arctan2(v[1], v[0])), 1.6)
     green, dark = (52, 70, 40), (36, 52, 32)
     top_ = BASE - 0.05
     hedge(b, [P(-0.6, 2.0), P(4.0, 2.0), P(6.1, 1.9)], top_, 1.25, 1.1, dark)

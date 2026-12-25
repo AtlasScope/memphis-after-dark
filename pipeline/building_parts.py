@@ -268,6 +268,7 @@ class Grid:
         self.gu, self.gv = gu, gv
         en = unrotate(np.stack([gu.ravel(), gv.ravel()], 1), self.c, self.ang)
         self.en = en
+        self.sample = sample
         z, cls, ground = sample(en[:, 0], en[:, 1])
         self.z = z.reshape(self.h, self.w).astype(np.float64)
         self.cls = cls.reshape(self.h, self.w)
@@ -422,11 +423,43 @@ def measure(g, parts, z, use, tall):
         size = np.cumsum([p["area"] for p in calm])
         usual = calm[int(np.searchsorted(size, size[-1] / 2))]["h"]
         for p in out:
+            if not usual + 2.5 < p["h"] < 32:
+                continue
             ragged = 0.0 if leaf(p) >= 0.5 or leaf(p) > 0.3 and p["area"] < 45 else 0.3 if leaf(p) > 0.3 else 1.0
-            if p.get("rough", 0) >= ragged and p["h"] > usual + 2.5 and p["h"] < 32:
+            if leaf(p) <= 0.08:
+                # Without leaves it is a stage house, a tent roof or a monitor, unless it is a scrap in the middle of leaves.
+                if p.get("rough", 0) < 1 or p["poly"].area > 60:
+                    continue
+                green = leaves_beside(g, p["poly"])
+                ragged = 1.0 if green >= 0.25 else 2.0 if green >= 0.18 else 99.0
+            if p.get("rough", 0) >= ragged:
                 q = max(calm, key=lambda q: p["poly"].intersection(q["poly"].buffer(0.05)).length + q["area"] * 1e-4)
-                p.update(a=q["a"], b=q["b"], c=q["c"], h=q["h"], ground=q["ground"], crown=True)
+                p.update(_under(p, q), h=q["h"], ground=q["ground"], crown=True)
     return out
+
+
+def leaves_beside(g, poly, reach=5.0):
+    """Share of leaves in the ring around a piece, outside the walls as well."""
+    ring = poly.buffer(reach).difference(poly.buffer(0.3))
+    b = ring.bounds
+    x, y = (o.ravel() for o in np.meshgrid(np.arange(b[0], b[2], g.cell), np.arange(b[1], b[3], g.cell)))
+    on = shapely.contains_xy(ring, x, y)
+    en = unrotate(np.stack([x[on], y[on]], 1), g.c, g.ang)
+    return float((g.sample(en[:, 0], en[:, 1])[1] == 5).mean()) if len(en) else 0.0
+
+
+def _under(p, q):
+    """The roof of part q carried on below the crown p: its plane, or a level where that would climb or fall out of its range."""
+    if not (q["b"] or q["c"]):
+        return dict(a=q["a"], b=0.0, c=0.0)
+    at = lambda o: q["a"] + q["b"] * np.asarray(o)[:, 0] + q["c"] * np.asarray(o)[:, 1]
+    own = at(q["poly"].exterior.coords)
+    here = at(p["poly"].exterior.coords)
+    if here.max() < own.max() + 0.3 and here.min() > own.min() - 0.3:
+        return dict(a=q["a"], b=q["b"], c=q["c"])
+    edge = p["poly"].buffer(0.05).intersection(q["poly"])
+    meet = at((edge if not edge.is_empty else q["poly"]).representative_point().coords)
+    return dict(a=float(np.clip(meet[0], own.min(), own.max())), b=0.0, c=0.0)
 
 
 def _width(p):

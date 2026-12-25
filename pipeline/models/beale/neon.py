@@ -69,7 +69,8 @@ class Sign:
     def __init__(self, key, place, mode="open", lift=1.0, reach=7.0):
         """mode: open (while its house is), dusk (from dusk till the street empties), night (with the street lamps),
         always (never switched off). lift: share of its light that is let fall on walls and ground. reach: how far beside
-        it the ground gets that light here; what falls farther away is left to the light map of the city."""
+        it the ground gets that light here; what falls farther away is left to the light map of the city. With 0 the
+        ground has its light already, or a photograph shows none."""
         self.key, self.place, self.mode, self.lift, self.reach = key, place, mode, lift, reach
         self.index = len(Sign.all)
         Sign.all.append(self)
@@ -723,6 +724,9 @@ def behind(mid, e, n):
             return dark.reshape(np.shape(e))
         lamp = lamp + out * (1 + 0.05 / max(far, 0.01))  # a sign in a window shines out of it
     lines = shapely.linestrings(np.stack([np.broadcast_to(lamp, p.shape), p], 1))
+    for cloth, top in kit.SCREENS:
+        if mid[1] < top:
+            dark |= shapely.intersects(cloth, lines)
     return (dark | shapely.intersects(HOUSES[0], lines)).reshape(np.shape(e))
 
 
@@ -743,7 +747,7 @@ def clusters(P, size=3.0):
 def bake_floor(sign, atlas, sheets, floor, res=0.35, cell=2.2):
     """The same on the pavement and the street. floor is the Ground of paving.py."""
     src = pieces(sign, 0.4, gain=PAVING)
-    if not src:
+    if not src or not sign.reach:
         return None
     P = np.array([s[0] for s in src])
     mid = P.mean(0)

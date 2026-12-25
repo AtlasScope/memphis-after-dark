@@ -872,7 +872,7 @@ def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64, leaf=1.0, core=(
     l = g.uniform(0.2, 0.34, leaves)[:, None] * min(r, 0.5) * leaf
     side = np.cross(f, s)
     blades = np.stack([q - s * l * 0.6, q + side * l * 0.45, q + s * l, q - side * l * 0.45], 1)
-    facing(near or b, blades, f, color=np.clip(np.asarray(color, float) * g.uniform(0.75, 1.5, (leaves, 1)) * g.uniform(0.94, 1.06, (leaves, 3)), 0, 255), mat=PLANTING, mark=LEAFY)
+    facing(near or b, blades, f, color=np.clip(np.asarray(color, float) * np.array([(0.78, 0.80, 0.76), (0.92, 0.93, 0.95), (1.08, 1.05, 1.0), (1.22, 1.25, 1.15), (1.45, 1.42, 1.3)])[g.integers(0, 5, leaves)], 0, 255), mat=PLANTING, mark=LEAFY)
     return b
 
 

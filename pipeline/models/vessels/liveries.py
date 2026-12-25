@@ -14,11 +14,11 @@ def boat(trim, stack=WHITE, cap=BLACK, stripe=None, house=WHITE, deck=STEEL_BLUE
     return {HOUSE: house, TRIM: trim, STACK: stack, CAP: cap, HULL: hull, DECK: deck, ROOF: roof, STRIPE: stripe or trim, DOOR: door, BOARD: plate, COAMING: hull, LID: lid, CARGO: BLACK, RAIL: rail, LETTER: letter}
 
 
-def barge(lid, hull=(118, 72, 54), deck=(142, 120, 72), coaming=(122, 50, 44), cargo=(38, 36, 35), house=(214, 210, 200)):
+def barge(lid, hull=(118, 72, 54), deck=(134, 116, 80), coaming=(122, 50, 44), cargo=(38, 36, 35), house=(214, 210, 200)):
     return {HOUSE: house, TRIM: hull, STACK: hull, CAP: BLACK, HULL: hull, DECK: deck, ROOF: deck, STRIPE: (204, 158, 50), DOOR: GREY, BOARD: coaming, COAMING: coaming, LID: lid, CARGO: cargo, RAIL: (214, 204, 150), LETTER: (226, 224, 216)}
 
 
-OXIDE, BUFF, BLUE, DUST = (134, 72, 58), (156, 132, 76), (60, 88, 122), (122, 112, 100)
+OXIDE, BUFF, BLUE, DUST = (134, 72, 58), (144, 124, 84), (60, 88, 122), (122, 112, 100)
 
 LIVERIES = {
     # Towboats
@@ -43,7 +43,7 @@ LIVERIES = {
     "h0": barge((206, 206, 198), deck=BUFF),
     "h1": barge((212, 211, 204), deck=OXIDE),
     "h2": barge((198, 198, 190), hull=(104, 66, 52), deck=BUFF, coaming=(134, 84, 66)),
-    "h3": barge((208, 208, 202), hull=(62, 58, 58), deck=(150, 126, 70), coaming=(96, 48, 44)),
+    "h3": barge((208, 208, 202), hull=(62, 58, 58), deck=(138, 118, 78), coaming=(96, 48, 44)),
     "h4": barge((204, 206, 204), hull=(58, 72, 92), deck=BLUE, coaming=(66, 90, 120)),
     "h5": barge((196, 200, 196), hull=(112, 70, 54), deck=DUST, coaming=(170, 166, 156)),
     "h6": barge((132, 158, 140), deck=OXIDE),

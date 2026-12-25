@@ -257,8 +257,14 @@ function life(s: Slot, day: number): [from: number, to: number] {
 
 /** Days since 1970 of a date on the calendar. */
 const calendar = (y: number, m: number, d: number): number => Math.round(Date.UTC(y, m - 1, d) / 86400000)
-const WORK_LATE = [calendar(2027, 1, 10), calendar(2027, 1, 14)] as const
-const WORK_EARLY = [calendar(2027, 1, 18), calendar(2027, 3, 7)] as const
+/** Weeks of track work: first and last date at Memphis, and minutes against the usual time, the same for both trains. */
+const WORK: readonly (readonly [from: number, to: number, minutes: number])[] = [
+  [calendar(2026, 8, 9), calendar(2026, 9, 29), -120],
+  [calendar(2027, 1, 11), calendar(2027, 1, 14), 120],
+  [calendar(2027, 1, 19), calendar(2027, 3, 5), -120],
+]
+/** Where one timetable changes to the next there are days without a train. */
+const NONE: ReadonlySet<number> = new Set([calendar(2027, 1, 15), calendar(2027, 1, 18)])
 const CHRISTMAS_EVE = calendar(2026, 12, 24)
 /** In the feed of 24 December 2026 the morning train came at 07:31 and left at 07:52. */
 const THAT_DAY = { late: 49, dwell: 21 * 60 }
@@ -266,9 +272,9 @@ const THAT_DAY = { late: 49, dwell: 21 * 60 }
 /** Minutes a train runs late or early against its printed time on a local date. */
 function delay(n: '58' | '59', date: number): number {
   if (n === '59' && date === CHRISTMAS_EVE) return THAT_DAY.late
-  if (date >= WORK_LATE[0] && date <= WORK_LATE[1]) return 120
-  if (date >= WORK_EARLY[0] && date <= WORK_EARLY[1]) return -120
-  return 0
+  // In the night when the clocks go forward the train from Chicago does not go any faster.
+  if (n === '59' && ahead(date) > ahead(date - 1)) return 60
+  return WORK.find(([from, to]) => date >= from && date <= to)?.[2] ?? 0
 }
 
 const summer = new Map<number, number>()
@@ -313,7 +319,7 @@ function call(n: '58' | '59', date: number): Call {
 export function calls(from: number, to: number): Call[] {
   const day = (ms: number) => Math.floor((ms / 1000 + CST) / DAY)
   const out: Call[] = []
-  for (let d = day(from) - 1; d <= day(to) + 1; d++) for (const n of ['58', '59'] as const) out.push(call(n, d))
+  for (let d = day(from) - 1; d <= day(to) + 1; d++) if (!NONE.has(d)) for (const n of ['58', '59'] as const) out.push(call(n, d))
   return out.filter((c) => c.leaves > from && c.arrives < to).sort((a, b) => a.arrives - b.arrives)
 }
 

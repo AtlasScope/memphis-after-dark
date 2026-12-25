@@ -167,9 +167,11 @@ BY_HAND = [
     *[("southmain", "quiet", e, n, h) for e, n, h in ((191.0, -1163.4, 82), (192.6, -1160.2, 95), (189.6, -1168.8, 70), (193.8, -1156.5, 118), (188.2, -1173.8, 58), (190.4, -1158.0, 104), (187.6, -1178.4, 48))],
     ("southmain", "quiet", 193.8, -1034.6, 262),  # before the wall of I AM A MAN
     ("southmain", "quiet", 194.6, -1030.2, 246),
-    # Somebody fishes from the cobblestones, where the paving meets the harbour
-    ("river", "fish", 268.0, -152.0, 300),
-    ("river", "fish", 214.0, -250.0, 306),
+    # Somebody fishes from the cobblestones. Two points of the slope for each of them: in between, the river says where
+    ("river", "fish", 278.4, -158.0, 300),
+    ("river", "fish", 240.3, -136.0, 300),
+    ("river", "fish", 230.2, -261.8, 306),
+    ("river", "fish", 191.3, -233.5, 306),
 ]
 
 

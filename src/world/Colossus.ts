@@ -25,6 +25,7 @@ import { plantMaterials } from './colossus/plant'
 import { View } from './colossus/view'
 import type { Ground } from './ground'
 import { hitPrism } from './Landmarks'
+import { readJson } from './loader'
 import { loadBundle } from './Solid'
 import type { Context, Frame, Pick, System } from './World'
 
@@ -161,7 +162,7 @@ export class Colossus implements System {
     this.ctx = ctx
     // Known from the start: the ground is seen from far away, long before anything else here is fetched
     try {
-      this.past = new PastGround((await (await fetch(ctx.loader.base + 'colossus/ground/index.json')).json()) as PastIndex)
+      this.past = new PastGround(await readJson<PastIndex>(ctx.loader.base + 'colossus/ground/index.json'))
     } catch (e) {
       console.warn('The sites keep the ground of today at every date', e)
     }
@@ -215,7 +216,10 @@ export class Colossus implements System {
     for (const s of this.sites) s.date(ms)
     const f = this.fences
     f?.phases.forEach((p, i) => (f.stand.value[i] = standing(p, ms)))
-    this.rounds?.date((p) => standing(p, ms), (s) => this.busy(s))
+    this.rounds?.date(
+      (p) => standing(p, ms),
+      (s) => this.busy(s),
+    )
     this.light(ms)
   }
 

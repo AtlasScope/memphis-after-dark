@@ -249,6 +249,20 @@ def overlook(b, f, site):
     boulders(b, site, -421.8, -1179.0, -422.4, -1184.0, 2, 4, 73)
 
 
+def uplight(b, site, lamps, candela):
+    """Light of lamps in the ground (thousands of candela straight up) on all that has been drawn so far, baked into it."""
+    at = np.stack([lamps[:, 0] - site.e, ground(lamps) + 0.05 - site.y, site.n - lamps[:, 1]], 1)
+    for p, n, c, g in zip(b.p, b.n, b.c, b.g):
+        d = p[:, None, :3] - at
+        r = np.linalg.norm(d, axis=2)
+        up_ = np.maximum(d[:, :, 1] / r, 0)
+        klx = (candela * np.where(d[:, :, 1] > 0, 0.25 + 0.75 * up_, 0) * np.maximum(-(d * n[:, None]).sum(2) / r, 0) / r**2).sum(1)
+        shine = klx * (((c[:, :3] / 255) ** 2.2) @ (0.2126, 0.7152, 0.0722)) / np.pi * (1 - 0.6 * g[:, 2] / 255)
+        k = (shine > 1.5e-5) & (g[:, 0] == 0)
+        g[k, 0] = [glow(v) for v in shine[k]]
+        g[k, 1] = WITH_LAMPS
+
+
 def borders(f, site):
     """Bands of small broken stone round the planting islands."""
     for k, (line, width) in enumerate(tom_lee.BORDERS):
@@ -262,12 +276,15 @@ def build(site):
     # He looks a little east of south, the bow points down the river
     stand(b, p, site, -427.0, -1074.0, 168, 0.045)
     stand(f, q, site, -427.0, -1074.0, 168, 0.045)
-    # Discs let into the paving round him
-    disc = MeshBuilder("discs")
-    for k in range(32):
-        a = 2 * np.pi * k / 32
-        disc.lathe([(0.13, 0.0), (0.13, 0.012), (0.0, 0.012)], center=(np.cos(a) * 4.32, 0, np.sin(a) * 4.32), sides=10, color=(150, 122, 74), mat=METAL)
-    stand(f, disc, site, -426.6, -1075.6, 0, 0.045)
+    # Round him 32 lamps let into the paving, one for each person he saved, which light him at night
+    ring = np.array([(-426.6 + 4.32 * np.cos(x), -1075.6 + 4.32 * np.sin(x)) for x in 2 * np.pi * np.arange(32) / 32])
+    lamp = MeshBuilder("lamps")
+    lamp.lathe([(0.13, 0.0), (0.13, 0.012), (0.095, 0.012)], sides=12, color=(150, 122, 74), mat=METAL)
+    lamp.lathe([(0.095, 0.011), (0.0, 0.011)], sides=12, color=(255, 228, 184), mat=LAMP, light=1.2, prog=WITH_LAMPS)
+    for part in (b, f):
+        uplight(part, site, ring, 0.045)
+    for p in ring:
+        stand(f, lamp, site, *p, 0, 0.045)
     listening(b, f, site)
     borders(f, site)
     overlook(b, f, site)

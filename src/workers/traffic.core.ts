@@ -151,7 +151,7 @@ export function departures(streets: Streets, d: Demand, from: number, to: number
       const h3 = dice(r, i, 3)
       const x = (h3 >>> 12) / 1048576
       const f = b ? 1 : at(d.trucks, t)
-      const rig = b ? at(d.rig[b]!, t) : routes.comb[r]! * f
+      const rig = b ? at(d.rig[b]!, t) * routes.rigs[r]! : routes.comb[r]! * f
       const single = b ? at(d.single[b]!, t) : routes.su[r]! * f
       out.push({ at: t, route: r, id: h, kind: x < rig ? KIND.rig : x < rig + single ? KIND.single : KIND.car, dice: (h2 & 255) / 256 + (h3 & 4095) / 1048576, script: null })
     }
@@ -279,7 +279,7 @@ const MOST = 24576
 export function createCore(net: Network, streets: Streets): Core {
   const { rules, routes } = streets
   const limit = rules.limit.slice()
-  const { blocks: lanes, length: pieceLength, first: segFirst, segs, traits, from, to, foes, foe, mine, theirs, zip, zips, gate, gateAt, signal, wait } = rules
+  const { blocks: lanes, length: pieceLength, first: segFirst, segs, traits, from, to, foes, foe, mine, theirs, zip, zips, lag, gate, gateAt, signal, wait } = rules
   const pieces = pieceLength.length
   const links = pieces - lanes
   const { base, clock: clockOf, cycles, state: lit, red } = lamps(net, streets)
@@ -318,7 +318,7 @@ export function createCore(net: Network, streets: Streets): Core {
   let scripts: (Scripted | null)[] = []
   let gone = new Map<number, number>()
 
-  // Streets: who is last on each piece, who left it last and where he was then on his way
+  // Streets: who is last on each piece, who left it last and where on his way its end is, or would be if he left it earlier
   const back = new Int32Array(pieces)
   const left = new Int32Array(pieces)
   const leftAt = new Float64Array(pieces)
@@ -543,7 +543,9 @@ export function createCore(net: Network, streets: Streets): Core {
         const on = foremost(lanes + k)
         const w = on >= 0 ? on : foremost(from[k]!)
         if (w < 0 || (on < 0 && (seg[w]! >= last[w]! || segs[(seg[w]! + 1) * SIZE]! !== lanes + k))) continue
-        const there = (on >= 0 ? 0 : pieceLength[from[k]!]!) + pieceLength[lanes + k]! - pos[w]!
+        // Metres until he comes in, and how far down the lane that is
+        const h = seg[w]! + (on >= 0 ? 1 : 2)
+        const there = segs[h * SIZE + AT]! - segs[seg[w]! * SIZE + AT]! - (pos[w]! - segs[seg[w]! * SIZE + FROM]!) - segs[h * SIZE + FROM]!
         if (there + tail < reach(w, speed)) return false
       }
     }
@@ -558,7 +560,8 @@ export function createCore(net: Network, streets: Streets): Core {
    * Speed at which vehicle i finds his place where two streams become one, `far` metres ahead. Whoever can be there first
    * leads, and everybody else follows him as if he were already in the same lane, so that the gap is there in time.
    */
-  const mesh = (i: number, k: number, far: number): number => {
+  const mesh = (i: number, k: number, rest: number): number => {
+    const far = rest + lag[k]!
     const is = (step & 1) as 0 | 1
     const was = (is ^ 1) as 0 | 1
     const z = zip[k]!
@@ -645,14 +648,14 @@ export function createCore(net: Network, streets: Streets): Core {
       if (found) {
         gap = pos[lead]! - len[lead]! - x
         front = lead
-      } else {
-        const l = left[p0]!
-        if (l >= 0 && state[l] === 1) {
-          const tail = d[l]! - leftAt[p0]! - len[l]!
-          if (tail < 4) {
-            gap = rem + tail
-            front = l
-          }
+      }
+      const past = left[p0]!
+      if (past >= 0 && state[past] === 1) {
+        const tail = d[past]! - leftAt[p0]! - len[past]!
+        const there = pieceLength[p0]! - x + tail
+        if (tail < 4 && there < gap) {
+          gap = there
+          front = past
         }
       }
       if (p0 < lanes && gate[p0]! >= 0 && x < gateAt[p0]! + 0.5) {
@@ -725,7 +728,7 @@ export function createCore(net: Network, streets: Streets): Core {
           while (b >= 0 && pos[b]! < begins) b = ahead[b]!
           const l = b >= 0 ? b : left[p]!
           if (l >= 0 && state[l] === 1) {
-            const tail = b >= 0 ? pos[b]! - begins - len[b]! : size + d[l]! - leftAt[p]! - len[l]!
+            const tail = b >= 0 ? pos[b]! - begins - len[b]! : pieceLength[p]! - begins + d[l]! - leftAt[p]! - len[l]!
             found = b >= 0
             if (rem + tail < gap && (found || tail < size + 4)) {
               gap = rem + tail
@@ -794,7 +797,7 @@ export function createCore(net: Network, streets: Streets): Core {
           const p = piece[i]!
           dequeue(i)
           left[p] = i
-          leftAt[p] = segs[(g + 1) * SIZE + AT]!
+          leftAt[p] = segs[(g + 1) * SIZE + AT]! + pieceLength[p]! - segs[g * SIZE + TO]!
           refused[i] = 0
           pos[i] = segs[(g + 1) * SIZE + FROM]! + pos[i]! - segs[g * SIZE + TO]!
           seg[i] = ++g

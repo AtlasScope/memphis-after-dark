@@ -27,7 +27,7 @@ import { LightField, type LightSpec } from '../render/Lights'
 import type { AirfieldData } from '../workers/airfield.decode'
 import type { CraftData } from '../workers/craft.decode'
 import type { Airport } from './Airport'
-import { gunzip } from './loader'
+import { gunzip, readJson } from './loader'
 import type { Context, Followable, Frame, Pick, System } from './World'
 
 /** Drop of a point below the plane of the camera, per square metre of distance: the curve of the earth. */
@@ -85,9 +85,7 @@ export class Air implements System {
 
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
-    const r = await fetch(ctx.loader.base + 'air/nights.json')
-    if (!r.ok) throw new Error(`${r.status} for the list of nights`)
-    this.index = (await r.json()) as NightIndex
+    this.index = await readJson<NightIndex>(ctx.loader.base + 'air/nights.json')
     this.traffic = new Traffic(runwayLines(this.index.strips))
     // Masts, pads and aircraft share one field: every field is a draw call of its own, and one more for the river's mirror.
     this.lamps = new LightField(ctx.quality.tier === 'low' ? 2300 : MANY, true, true, 'runway')
@@ -296,7 +294,31 @@ export class Air implements System {
       if (far > 3000) return
       const z = airport.surface(x, y)
       const heading = (degrees * Math.PI) / 180
-      Object.assign(p, { model: fleet.model(model), x, y: z, z: -y, heading, pitch: 0, roll: 0, scale, flex: 0, gear: 1, flaps: 0, spoilers: 0, reverse: 0, door: 0, spin: i * 1.3, blur: 0, paint: ROWS.indexOf(paint), seed: i * 0.13, cabin: 0, logo: 0, ground: z, fade: 1, masts: undefined })
+      Object.assign(p, {
+        model: fleet.model(model),
+        x,
+        y: z,
+        z: -y,
+        heading,
+        pitch: 0,
+        roll: 0,
+        scale,
+        flex: 0,
+        gear: 1,
+        flaps: 0,
+        spoilers: 0,
+        reverse: 0,
+        door: 0,
+        spin: i * 1.3,
+        blur: 0,
+        paint: ROWS.indexOf(paint),
+        seed: i * 0.13,
+        cabin: 0,
+        logo: 0,
+        ground: z,
+        fade: 1,
+        masts: undefined,
+      })
       if (far < 1100) this.settle(p, Object.assign(this.stood, { model, scale, x, y, z, heading }), far, 1, f)
       fleet.add(p)
     })
@@ -348,7 +370,14 @@ export class Air implements System {
         const reach = Math.max(pixel * 14, 12 / d)
         if (d > 3000 || angle > reach || angle / reach > least) continue
         least = angle / reach
-        best = { title: STAYED[model] ?? 'Parked aircraft', detail: 'It stood here when the region was photographed on June 10, 2025.', basis: 'reconstructed', channel: 'runway', at: new Vector3(x, z, -y), distance: d }
+        best = {
+          title: STAYED[model] ?? 'Parked aircraft',
+          detail: 'It stood here when the region was photographed on June 10, 2025.',
+          basis: 'reconstructed',
+          channel: 'runway',
+          at: new Vector3(x, z, -y),
+          distance: d,
+        }
       }
     return best
   }

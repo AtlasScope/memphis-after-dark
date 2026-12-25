@@ -22,7 +22,7 @@ import { Names } from './vessels/names'
 import { Searchlights } from './vessels/search'
 import { describe, describeRaft, worksHere } from './vessels/tell'
 import { Yard, type Afloat, type Hull, type Spot } from './vessels/Yard'
-import { gunzip } from './loader'
+import { gunzip, readJson } from './loader'
 import type { River } from './River'
 import { Wakes, type WakeSource } from './Wakes'
 import type { Context, Followable, Frame, Pick, System } from './World'
@@ -66,9 +66,7 @@ export class Vessels implements System {
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
     const { loader, pool, quality } = ctx
-    const r = await fetch(loader.base + 'river/index.json')
-    if (!r.ok) throw new Error(`${r.status} for the river days`)
-    const index = (await r.json()) as RiverIndex
+    const index = await readJson<RiverIndex>(loader.base + 'river/index.json')
     this.river = ctx.world?.get<River>('river')
     this.traffic = new Traffic(index, this.river && ((stage) => this.river!.speedAt(stage)))
     const data = await new Promise<FleetData>((ok) => loader.add('models/vessels.bin', 1, async (a) => ok(await pool.run<FleetData>('fleet', await a.arrayBuffer()))))
@@ -231,7 +229,10 @@ export class Vessels implements System {
         wheels: true,
       }
       this.wakes.add(source, eye)
-      this.wakes.add({ ...source, ahead: hull.ahead - hull.antenna, half: hull.half, engine: hull.tow ? hull.length + 1000 * hull.tow.gaps : 0, long: hull.ahead + hull.astern, wheels: false }, eye)
+      this.wakes.add(
+        { ...source, ahead: hull.ahead - hull.antenna, half: hull.half, engine: hull.tow ? hull.length + 1000 * hull.tow.gaps : 0, long: hull.ahead + hull.astern, wheels: false },
+        eye,
+      )
     }
     if (lit <= 0) return
     for (const { boat, hull, spot, away } of this.afloat.slice(0, 3)) {

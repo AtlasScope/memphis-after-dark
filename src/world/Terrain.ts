@@ -5,7 +5,7 @@ import { LAYER_REFLECT, LAYER_SHADOW } from '../render/Shadows'
 import type { TerrainTileData } from '../workers/terrain.decode'
 import type { WorkerPool } from '../workers/pool'
 import { farLand } from './farLand'
-import type { Loader } from './loader'
+import { readJson, type Loader } from './loader'
 import { ROOT_MIN, TileIndex, tileKey, tileSize } from './quadtree'
 import vert from '../render/shaders/terrain.vert.glsl?raw'
 import frag from '../render/shaders/terrain.frag.glsl?raw'
@@ -56,7 +56,7 @@ export class Terrain {
   }
 
   async load(): Promise<void> {
-    this.index = new TileIndex(await (await fetch(this.loader.base + 'terrain/index.json')).json())
+    this.index = new TileIndex(await readJson(this.loader.base + 'terrain/index.json'))
     await new Promise<void>((ok) => this.request('base', 0, ok))
     this.far = farLand((e, n) => this.heightAt(e, n), this.material)
     this.group.add(this.far)

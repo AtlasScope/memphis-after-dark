@@ -1,6 +1,8 @@
 /** Finds places along the routes of the simulation: a small walk from the last answer and one multiplication. */
 import type { Course } from '../../workers/traffic.streets'
 
+const SHORT = 0.3
+
 export class Track {
   /** The last place asked for: east, up and south in metres, the way the road runs there, and the segment of the route. */
   x = 0
@@ -38,6 +40,19 @@ export class Track {
     this.y = y + (points[i + 4]! - y) * f
     this.z = z + this.dz * f
     this.seg = seg
+    if (step[piece]! < SHORT) this.way(seg < hi ? seg + 1 : seg - 1, lo, hi)
+  }
+
+  /** Between two pieces of a street lie a few centimetres that may point anywhere: there the road runs as in the next piece. */
+  private way(seg: number, lo: number, hi: number): void {
+    const { segPiece, segFrom, step, first, points } = this.course
+    if (seg < lo || seg > hi) return
+    const piece = segPiece[seg]!
+    if (step[piece]! < SHORT) return
+    const k = Math.min(Math.floor(segFrom[seg]! / step[piece]!), first[piece + 1]! - first[piece]! - 2)
+    const i = (first[piece]! + k) * 3
+    this.dx = points[i + 3]! - points[i]!
+    this.dz = points[i + 5]! - points[i + 2]!
   }
 
   /** The segment of a route with metre s in it. */

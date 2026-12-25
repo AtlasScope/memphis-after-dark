@@ -6,13 +6,40 @@
  * bodies. A dither hands over from the first to the second at the distance up to which all detailed
  * tiles have arrived. Signals and signs are in roads/Signs.ts.
  */
-import { Box3, BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, FrontSide, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, RedFormat, ShaderMaterial, Sphere, SrcAlphaFactor, Texture, UnsignedByteType, Vector3, Vector4, ZeroFactor } from 'three'
+import {
+  Box3,
+  BufferAttribute,
+  BufferGeometry,
+  CustomBlending,
+  DataTexture,
+  DoubleSide,
+  DynamicDrawUsage,
+  FrontSide,
+  Frustum,
+  GLSL3,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Matrix4,
+  Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  PerspectiveCamera,
+  RedFormat,
+  ShaderMaterial,
+  Sphere,
+  SrcAlphaFactor,
+  Texture,
+  UnsignedByteType,
+  Vector3,
+  Vector4,
+  ZeroFactor,
+} from 'three'
 import { belongs, globals, ORTHO, SURFACE } from '../render/globals'
 import { castShadow } from '../render/Shadows'
 import { damp } from '../core/math'
 import { readColumns } from '../city/network'
 import { SIDE, type MeshOptions, type StreetMesh } from '../workers/roads.decode'
-import { gunzip, loadLookup } from './loader'
+import { gunzip, loadLookup, readJson } from './loader'
 import { ROOT_MIN, TileIndex, tileKey, tileSize } from './quadtree'
 import { Signs } from './roads/Signs'
 import type { Context, Frame, System } from './World'
@@ -94,7 +121,7 @@ export class Roads implements System {
     this.fade.set(0, 1, d < 0.6 ? 600 : d < 0.9 ? 1100 : 1500, d < 0.6 ? 1000 : d < 0.9 ? 1900 : 2600)
     const read = async (path: string): Promise<TileIndex | null> => {
       try {
-        return new TileIndex(await (await fetch(ctx.loader.base + path)).json())
+        return new TileIndex(await readJson(ctx.loader.base + path))
       } catch {
         return null // this set has not been built
       }
@@ -203,7 +230,21 @@ export class Roads implements System {
     const box = new Box3()
     box.min.set(e - 20, 0, -(n + s) - 20)
     box.max.set(e + s + 20, 90, -n + 20)
-    const tile: Tile = { key: tileKey(level, x, y) + (set === 'deck' ? DECKS : 0), set, level, x, y, box, mesh: null, paint: null, index: NOTHING, cells: NOTHING, drawn: 0, ready: false, used: this.tick }
+    const tile: Tile = {
+      key: tileKey(level, x, y) + (set === 'deck' ? DECKS : 0),
+      set,
+      level,
+      x,
+      y,
+      box,
+      mesh: null,
+      paint: null,
+      index: NOTHING,
+      cells: NOTHING,
+      drawn: 0,
+      ready: false,
+      used: this.tick,
+    }
     this.tiles.set(tile.key, tile)
     this.busy++
     const { loader, pool, engine } = this.ctx
@@ -211,7 +252,11 @@ export class Roads implements System {
     // Beyond downtown the close view is built from the part of the wide tile that lies around the camera.
     const url = own ? `roads/near/${x}_${y}.bin` : set === 'deck' ? `roads/decks/${x}_${y}.bin` : `roads/wide/${near ? x >> 2 : x}_${near ? y >> 2 : y}.bin`
     loader.add(url, (near ? 1.2 : 2.5) + box.distanceToPoint(engine.camera.position) / 3000, async (r) => {
-      const m = await pool.run<StreetMesh>('roads', await r.arrayBuffer(), { set, part: near && !own ? [e, n, s] : undefined, square: set === 'deck' ? undefined : [e, n, s] } satisfies MeshOptions)
+      const m = await pool.run<StreetMesh>('roads', await r.arrayBuffer(), {
+        set,
+        part: near && !own ? [e, n, s] : undefined,
+        square: set === 'deck' ? undefined : [e, n, s],
+      } satisfies MeshOptions)
       this.busy--
       if (this.tiles.get(tile.key) !== tile) return
       tile.ready = true
@@ -336,7 +381,15 @@ export class Roads implements System {
         if (Math.max(Math.abs(x), Math.abs(y)) > reach + s / 2 + 12) continue
         for (let k = t.cells[c]!; k < t.cells[c + 1]!; k += 3) {
           const [a, b, d] = [t.index[k]! * 4, t.index[k + 1]! * 4, t.index[k + 2]! * 4]
-          visit(p[a + 3]!, m[12]! + p[a]! * m[0]!, m[14]! + p[a + 2]! * m[10]!, m[12]! + p[b]! * m[0]!, m[14]! + p[b + 2]! * m[10]!, m[12]! + p[d]! * m[0]!, m[14]! + p[d + 2]! * m[10]!)
+          visit(
+            p[a + 3]!,
+            m[12]! + p[a]! * m[0]!,
+            m[14]! + p[a + 2]! * m[10]!,
+            m[12]! + p[b]! * m[0]!,
+            m[14]! + p[b + 2]! * m[10]!,
+            m[12]! + p[d]! * m[0]!,
+            m[14]! + p[d + 2]! * m[10]!,
+          )
         }
       }
     }

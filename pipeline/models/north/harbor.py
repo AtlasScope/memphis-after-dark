@@ -511,6 +511,7 @@ def round_house(S):
     b.tube([up(p, y(4.6)), up(p, y(9.4))], 0.3, sides=12, color=(38, 124, 178), mat=PAINT)
     wall_ = bow(17.4, 203, 272, 14)
     ledge(b, wall_, g - 0.4, y(0.95), 0.2, 0.2, color=(154, 150, 142), mat=STONE)
+    rocky(b, (154, 150, 142))
     lid(b, [*bow(17.3, 203, 272, 14), *bow(14.4, 272, 203, 14)], y(0.8), color=(82, 68, 54))
     f.tube([up(top, y(10.8)), up(top, y(12.0))], 0.03, sides=5, **IRON)
     f.beam(up((top[0] - 0.5, top[1]), y(11.8)), up((top[0] + 0.5, top[1]), y(11.8)), 0.05, 0.3, caps=True, **IRON)

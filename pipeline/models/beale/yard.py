@@ -9,12 +9,12 @@ import numpy as np
 import shapely
 
 import goats
-from goats import WALL, mottled
+from goats import WALL, level_floor, mottled
 from kit import *
 from kit import BLACK
 from mesh_format import BRICK, CONCRETE, CORRUGATED, LAMP, MATTE, METAL, PAINT, STONE, WITH_LAMPS, WOOD, linear
 from mesh_format import glow as coded
-from neon import BREATHE, REST, Sign, light_at, pieces
+from neon import BREATHE, REST, Sign, behind, clusters, light_at, pieces
 from south import lantern, table
 
 Y, T = 17.95, 0.95  # the pavement, and how thick the front is
@@ -117,9 +117,10 @@ def paving(yd):
     mottled(b, yd, rest, (112, 82, 68), (86, 64, 54), 1.0, 3, BRICK, yd.lift)
     for area, h, color, mat in ((TERRACE, TERRACE_Y, (158, 152, 140), CONCRETE), (SLAB, SLAB_Y, (112, 82, 68), BRICK)):
         plan = move(area)
-        inner = plan.buffer(-0.3, join_style="mitre")
-        b.prism(inner, Y - 0.4, Y + h, color=color, mat=mat)
-        b.prism(plan.difference(inner), Y - 0.8, Y + h + 0.012, color=(150, 145, 133), mat=CONCRETE)
+        inner, kerb = area.buffer(-0.3, join_style="mitre"), {"color": (150, 145, 133), "mat": CONCRETE}
+        level_floor(b, yd, inner, h, color, mat)
+        level_floor(b, yd, area.difference(inner), h + 0.012, **kerb)
+        b.prism(plan, Y - 0.8, Y + h + 0.012, top=False, **kerb)
         FLOORS.append((scene(area), lambda e, n, h=h: Y + h))
     # A round of dark bricks about the mast
     c = goats.MAST
@@ -189,7 +190,7 @@ def bar(yd):
     beer.tube([board.world(0.575 + 0.52 * x, 1.99 + 0.42 * y, 0.05) for x, y in ((-1, -0.8), (-0.8, -1), (0.8, -1), (1, -0.8), (1, 0.8), (0.8, 1), (-0.8, 1), (-1, 0.8), (-1, -0.8))], "sky", 0.006)
     beer.floor = Y
     # Paper lanterns along the eave, yellow with a white one here and there
-    globes = Sign("silky_globes", HOUSE, "night", lift=0.16)
+    globes = Sign("silky_globes", HOUSE, "night", lift=0.16, reach=0)
     for k, s in enumerate(np.arange(6.7, 17.8, 1.08)):
         globes.tube([fr.world(s, 2.3, eave + 0.16)], "ice" if k % 4 == 3 else "gold" if k % 2 else "bulb", 0.13)
         fr.rod(f, [(s, 2.42, eave + 0.16), (s, 2.56, eave + 0.16)], 0.004, sides=3, color=BLACK, mat=PAINT)
@@ -204,7 +205,7 @@ def bar(yd):
     for s in np.arange(1.7, L - 1.4, 0.92):
         rear.box(f, s - 0.05, s + 0.05, 3.3, 4.6, 0.02, 0.12, skip=("+y", "-y"), color=CREAM, mat=PAINT)
     rear.box(f, 1.6, L - 1.5, 4.46, 4.58, 0.02, 0.12, skip=(), color=CREAM, mat=PAINT)
-    flood = Sign("silky_floods", HOUSE, "night")
+    flood = Sign("silky_floods", HOUSE, "night", reach=0)
     for s in (7.1, 13.3):
         p = fr.world(s, 9.55, -T - 0.42)
         fr.beam(f, (s, 9.7, -T), (s, 9.62, -T - 0.4), 0.04, 0.04, color=BLACK, mat=METAL)
@@ -223,7 +224,7 @@ def porch(yd):
     plate(b, [side.at(t0, 4.78, 0.0), side.at(t1, 4.78, 0.0), side.at(t1, 3.6, wide), side.at(t0, 3.6, wide)], TIN, CREAM, n=8)
     run(side, b, t0, t1, 3.36, 3.58, wide - 0.05, wide + 0.02, color=CREAM, mat=PAINT)
     side.box(b, t0, t1, 3.2, 3.38, wide - 0.32, wide - 0.18, skip=(), color=DARK, mat=MATTE)
-    glow = Sign("silky_porch", HOUSE, "night")
+    glow = Sign("silky_porch", HOUSE, "night", reach=0)
     for t in np.linspace(t0 + 0.15, t1 - 0.15, 5):
         g = side.foot(t, wide - 0.25)
         side.box(b, t - 0.08, t + 0.08, g - 0.3, 3.24, wide - 0.33, wide - 0.17, skip=(), color=DARK, mat=MATTE)
@@ -331,6 +332,7 @@ def stage(yd):
     cloth = (84, 76, 92)
     back.sheet(b, rect(0, 0.4, back.length, y0 - 0.05), 0.0, both=True, thick=0.03, color=cloth, mat=MATTE)
     LIT.append((back, [], cloth, False, 0.4, y0 - 0.05))
+    SCREENS.append((shapely.LineString([back.world(s, 0, -0.03)[[0, 2]] * [1, -1] for s in (0, back.length)]), Y + y0 + 0.1))
     # Amplifiers, loudspeakers on stands, drums
     for s, o, w, h in ((16.9, -23.1, 0.66, 0.6), (18.9, -23.2, 0.7, 0.55), (19.3, -22.9, 0.5, 0.9)):
         yd.fr.box(f, s - w / 2, s + w / 2, 0.44, 0.44 + h, o - 0.17, o + 0.17, skip=(), color=(30, 30, 32), mat=PAINT)
@@ -351,12 +353,12 @@ def stage(yd):
         f.beam(yd.at(s, 0.44, o), yd.at(s, 0.44 + h, o), 0.02, 0.02, **chrome)
     for s in (17.0, 18.0, 19.0):
         f.beam(yd.at(s, 0.44, -20.9), yd.at(s, 1.95, -20.9), 0.018, 0.018, **black)
-    glow = Sign("silky_stage", HOUSE, "dusk")
+    glow = Sign("silky_stage", HOUSE, "dusk", reach=3.2)
     for k, (s, gas_) in enumerate(((16.2, "magenta"), (17.1, "violet"), (18.0, "aqua"), (18.9, "lilac"), (19.65, "ruby"))):
         q = yd.world(s, y1 - 0.5, o1 - 0.12)
         f.tube([yd.at(s, y1 - 0.48, o1 - 0.1), yd.at(s, y1 - 0.42, o1 + 0.12)], 0.075, sides=8, **black)
         glow.tube([q - yd.fr.face * 0.02], gas_, 0.042, BREATHE, k * 3)
-        glow.lamp(q, 1900, gas_, -0.95 * yd.fr.face - np.array([0.0, 0.3, 0.0]))
+        glow.lamp(q, 1500, gas_, -yd.fr.face)
     glow.floor = Y + 0.44
 
 
@@ -403,7 +405,7 @@ def hall(yd):
         for k in range(1, 15):
             w.box(f, 0, w.length, 0.22 * k - 0.014, 0.22 * k, 0.0, 0.014, skip=("+y",), color=(140, 136, 126), mat=PAINT)
     # An arch of lamps where one comes in from the tables
-    glow = Sign("silky_arch", HOUSE, "night", lift=0.4)
+    glow = Sign("silky_arch", HOUSE, "night", lift=0.4, reach=0)
     a = yd.wall((13.1, -20.3), (14.8, -20.4))
     base, r, c = yd.level(14, -20.3), a.length / 2, a.length / 2
     for d in (0.0, 0.24):
@@ -429,7 +431,7 @@ LAMPS = ((21.45, -13.1, 3.35, 1700), (16.6, -16.6, 2.6, 700), (19.3, -28.2, 2.3,
 def posts(yd):
     """Cast-iron lamp posts: a tall one at the end of the kerb and small ones round the tables."""
     f = yd.bl.f
-    glow = Sign("silky_lamps", HOUSE, "night", reach=9.0)
+    glow = Sign("silky_lamps", HOUSE, "night", reach=0)
     iron = {"color": (32, 33, 33), "mat": PAINT}
     for s, o, h, lumens in LAMPS:
         k = 1.5 if lumens > 1000 else 1.0
@@ -438,7 +440,7 @@ def posts(yd):
         w0, w1, tall = 0.1 * k, 0.16 * k, 0.4 * k
         top = c + [0, h, 0]
         f.lathe([(w1 * 1.5, tall), (w1 * 0.8, tall + 0.1 * k), (0.03, tall + 0.2 * k), (0.03, tall + 0.27 * k), (0.0, tall + 0.3 * k)], center=top, sides=4, smooth=False, **iron)
-        f.lathe([(w0 * 1.414 * 0.94, 0.02), (w1 * 1.414 * 0.94, tall)], center=top, sides=4, smooth=False, color=(255, 222, 170), mat=LAMP, light=0.42, prog=WITH_LAMPS)
+        f.lathe([(w0 * 1.414 * 0.94, 0.02), (w1 * 1.414 * 0.94, tall)], center=top, sides=4, smooth=False, color=(255, 222, 170), mat=LAMP, light=0.3, prog=WITH_LAMPS)
         for i in range(4):
             a = np.pi / 2 * i
             u = np.array([np.cos(a), 0, np.sin(a)])
@@ -468,7 +470,7 @@ def shone(yd, before):
     """Gives what was built since `before` the light of the lamps that hang here, as far as the light map does not hold it.
 
     These lamps burn all night, as this light does: it goes on and off with the street lamps. Roofs keep the floodlights
-    off, other shadows are left out; the ground has its light from neon.bake_floor."""
+    off and houses hide the floor behind them, other shadows are left out."""
     roofs = [(shapely.Polygon([(2.0, -T), (18.1, -T), (18.1, -3.95), (5.9, -3.95), (5.9, -6.8), (2.2, -6.8)]), 2.5), (shapely.box(22.5, -5.15, WALL, 0.0), 4.1), (STAGE, 2.5), (shapely.Polygon(HALL), 3.15)]
     side = Front(yd.bl, [718.92, -608.09], [699.97, -638.41], Y)
     lean = [side.plan(t, o) + yd.bl.origin for t, o in ((7.25, 0), (19.6, 0), (19.6, 4.55), (7.25, 4.55))]
@@ -482,13 +484,20 @@ def shone(yd, before):
         under = np.zeros(len(P), bool)
         for area, h in roofs:
             under |= shapely.contains_xy(area, q[:, 0], q[:, 1]) & (P[:, 1] - Y < h)
-        E = np.zeros(len(P))
+        floor = (N[:, 1] > 0.9) & (P[:, 1] - Y < 0.6)
+        spots, E = yd.scene(P), np.zeros(len(P))
         for high, s in source:
-            e = light_at(yd.scene(P), N, pieces(s)) @ (0.2126, 0.7152, 0.0722) * s.lift
+            src = pieces(s)
+            e = light_at(spots, N, src)
+            e[floor] = 0
+            lamps = np.array([q[0] for q in src])
+            for k in clusters(lamps):
+                seen = ~behind(lamps[k].mean(0), spots[floor, 0], -spots[floor, 2])
+                e[floor] += light_at(spots[floor], N[floor], [src[i] for i in k]) * seen[:, None]
+            e = e @ (0.2126, 0.7152, 0.0722) * s.lift
             E += e * ~under if high else e
         albedo = linear(C[:, :3]) @ (0.2126, 0.7152, 0.0722)
-        E[(N[:, 1] > 0.9) & (P[:, 1] - Y < 0.6)] = 0
-        L = np.minimum(E, 120.0) / 1000 / np.pi * albedo * (1 - REST)
+        L = np.minimum(E, 120.0) / 1000 / np.pi * albedo * np.where(floor, 1 - REST / 2, 1 - REST)
         k = 0
         for i in range(start, len(b.g)):
             g = b.g[i]

@@ -6,6 +6,7 @@ import shapely
 from scipy.ndimage import median_filter
 
 from common import tile_bounds
+from rail_level import flush
 
 from . import changes, decks, earthworks, graph, lots as stalls, measure, planar, rail, sections, source, tone, trolley, walks
 from .control import Control
@@ -510,7 +511,7 @@ class Core:
             if kind == rail.STREET and np.median(h - f(p)) > (3 if tram else 2):
                 kind = rail.BRIDGE  # the survey saw the street below
             if kind == rail.STREET:
-                h, side = f(p), (f(p + n) - f(p - n)) / 2
+                h, side = flush(h, f(p)) if tram else f(p), (f(p + n) - f(p - n)) / 2
                 if not tram:
                     kind = 5  # concrete panels at a grade crossing
                     if real.sum() > 1:

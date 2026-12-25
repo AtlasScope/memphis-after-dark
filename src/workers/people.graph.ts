@@ -334,10 +334,26 @@ class Lines {
 export const STROLL = 9
 export const WHEELS = 10
 
+/** Main Street has no cars between Peabody Place and the Civic Center: people go a little out of their way to walk there. */
+const MALL = { from: [528, -384], to: [746, 333], wide: 15, worth: 0.7 } as const
+function mall(walks: Walks, line: number): boolean {
+  const p = walks.path(line)
+  const [e, n] = [MALL.to[0] - MALL.from[0], MALL.to[1] - MALL.from[1]]
+  const length = Math.hypot(e, n)
+  for (const k of [0, p.length - 4]) {
+    const [x, y] = [p[k]! - MALL.from[0], p[k + 1]! - MALL.from[1]]
+    const along = (x * e + y * n) / length
+    if (along < -20 || along > length + 20 || Math.abs(x * n - y * e) / length > MALL.wide) return false
+  }
+  return true
+}
+
 export class Net {
   readonly walks: Walks
   private readonly lines: Lines
   private readonly worth: Float32Array
+  /** What a metre of each line feels like. */
+  private readonly feels: Float32Array
   /** Nodes: where lines meet or end. Line and metres of each. */
   private readonly line: Int32Array
   private readonly metres: Float32Array
@@ -364,6 +380,7 @@ export class Net {
     this.walks = walks
     this.worth = worth
     const { joints, count } = walks
+    this.feels = Float32Array.from({ length: count }, (_, i) => (walks.kind[i] === WALK.steps ? 1.25 : mall(walks, i) ? MALL.worth : 1))
     const stops: number[][] = Array.from({ length: count }, (_, i) => [0, long(walks, i)])
     for (let k = 0; k < joints.count; k++) {
       stops[joints.a[k]!]!.push(joints.sa[k]!)
@@ -434,7 +451,7 @@ export class Net {
   /** What a piece of a line costs in metres: nobody likes to wait at a light or to climb. */
   private price(line: number, metres: number): number {
     const kind = this.walks.kind[line]!
-    return metres * (kind === WALK.steps ? 1.25 : 1) + (kind === WALK.crossing ? ((this.walks.signal[line]! >= 0 ? 9 : 16) * metres) / Math.max(long(this.walks, line), 1) : 0)
+    return metres * this.feels[line]! + (kind === WALK.crossing ? ((this.walks.signal[line]! >= 0 ? 9 : 16) * metres) / Math.max(long(this.walks, line), 1) : 0)
   }
 
   private node(line: number, metres: number): number {

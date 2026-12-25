@@ -48,7 +48,8 @@ def cabinet(b, x0, x1, z0, z1, h=2.8, doors=(-1, 1), vents=None, count=6, fine=T
             b.flat([(vents + r * 0.8 * np.cos(t), h + 0.012, z + r * np.sin(t)) for t in turn], [tuple(range(len(turn)))], color=(40, 42, 44), mat=PAINT)
     if not fine:
         return
-    b.box(((x0 + x1) / 2, 0.1, (z0 + z1) / 2), (x1 - x0 - 0.12, 0.2, z1 - z0 - 0.12), skip=("-y", "+y"), color=DARK)
+    # The foot reaches into the ground, for the pads are not quite level
+    b.box(((x0 + x1) / 2, -0.15, (z0 + z1) / 2), (x1 - x0 - 0.12, 0.7, z1 - z0 - 0.12), skip=("-y", "+y"), color=DARK)
     for z, s in ((z0, -1), (z1, 1)):
         a, c = ((x1, z), (x0, z)) if s < 0 else ((x0, z), (x1, z))
         a, c = np.array(a, float), np.array(c, float)
@@ -251,7 +252,7 @@ def tower_cell_large(b, fine):
     b.box((0, 6.7, 0), (2 * hx, 5.4, 2 * hz), skip=("-y",), color=white, mat=RIBBED)
     b.box((0, 9.38, 0), (2 * hx + 0.12, 0.2, 2 * hz + 0.12), color=(188, 192, 192), mat=PAINT)
     b.box((0, 2.25, 0), (2 * hx - 0.5, 3.7, 2 * hz - 0.5), skip=("-y", "+y"), color=(44, 48, 50), mat=LOUVRE, ao=0.7)
-    b.box((0, 0.3, 0), (2 * hx + 0.3, 0.6, 2 * hz + 0.3), color=(150, 148, 140), skip=("-y",))
+    b.box((0, 0.0, 0), (2 * hx + 0.3, 1.2, 2 * hz + 0.3), color=(150, 148, 140), skip=("-y",))
     for i in np.linspace(-1, 1, 5):
         for j in (-1, 1):
             b.box((i * (hx - 0.1), 2.3, j * (hz - 0.1)), (0.2, 3.5, 0.2), color=(166, 172, 172), mat=PAINT, skip=("+y", "-y"))

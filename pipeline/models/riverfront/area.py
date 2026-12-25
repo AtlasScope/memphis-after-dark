@@ -1,6 +1,6 @@
 """Puts the riverfront buildings into shared meshes and publishes them with their places and the plans they replace."""
 from .kit import *
-from . import amphitheatre, artground, artmuseum, cannon, convention, cossitt, cottonrow, foot, gate, lawschool, park, pyramid, riverline, riverwalk, terminal, welcome
+from . import amphitheatre, artground, artmuseum, cannon, convention, cossitt, cottonrow, foot, gate, landing, lawschool, park, pyramid, riverline, riverwalk, terminal, welcome
 from .skin import KEPT, Ground, keep, soil
 
 PYRAMID = Frame(737.685, 1218.016, -18.2046)
@@ -31,7 +31,7 @@ def tended():
     whole = shapely.union_all([shapely.make_valid(g).buffer(0.4) for g in KEPT]).simplify(0.5)
     KEPT.clear()
     rings = lambda g: [np.asarray(r.coords)[:-1] for r in (g.exterior, *g.interiors) if Polygon(r).area > 12]
-    return [rings(g) for g in shapely.get_parts(whole) if g.geom_type == "Polygon" and g.area > 4]
+    return [rings(g) for g in shapely.get_parts(whole) if g.geom_type == "Polygon" and Polygon(g.exterior).area > 12]
 
 
 def group_pyramid():
@@ -74,9 +74,9 @@ def group_island_north():
     bowl = [(92, 340), (104, 372), (128, 384), (158, 340), (168, 313), (124, 268), (98, 279), (84, 308)]
     keep(bowl)
     parts = [terminal.build(), amphitheatre.build(soil((70, 230, 180, 395))), riverwalk.build(riverwalk.NORTH, (5, 300, 185, 545))[:2]]
-    landing = MeshBuilder("landing"), MeshBuilder("landing-fine")
-    landing[0].ground = landing[1].ground = 71.0 - NAVD
-    park.landing(*landing)
+    marina = MeshBuilder("landing"), MeshBuilder("landing-fine")
+    marina[0].ground = marina[1].ground = 71.0 - NAVD
+    landing.build(*marina)
     river = [list(p) for p in riverwalk.MODEL.buffer(2.0).simplify(1.5).exterior.coords[:-1]]
     places = [
         place_of("mud-island-terminal", "Mud Island terminal", "Terraces of 1982 by Roy P. Harrover at the island end of the footbridge. Since 1 May 2026 the old river museum holds the exhibition Baron Von Opperbean and the River of Time.",
@@ -85,8 +85,8 @@ def group_island_north():
                  river, y - 2, y + 2.5, "reconstructed"),
         place_of("mud-island-amphitheatre", "Mud Island Amphitheatre", "Concert bowl of 1982 by Roy P. Harrover facing the skyline. No season has been held here since 2018.",
                  bowl, y - 2, 89 - NAVD)]
-    plans = [terminal.T.ring(*terminal.BODY), terminal.NORTH_WING, terminal.SOUTH_WING, terminal.NORTH_ROOF, terminal.SOUTH_ROOF, amphitheatre.HOUSE, amphitheatre.ROOF, park.LANDING]
-    return group("island-north", 130.0, y, 430.0, [(*p, SCENE, 0.0) for p in (*parts, landing)], 300.0), places, plans
+    plans = [terminal.T.ring(*terminal.BODY), terminal.NORTH_WING, terminal.SOUTH_WING, terminal.NORTH_ROOF, terminal.SOUTH_ROOF, amphitheatre.HOUSE, amphitheatre.ROOF, landing.OUTLINE]
+    return group("island-north", 130.0, y, 430.0, [(*p, SCENE, 0.0) for p in (*parts, marina)], 300.0), places, plans
 
 
 def group_island_south():

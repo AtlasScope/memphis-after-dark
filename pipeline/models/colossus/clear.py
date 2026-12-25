@@ -1,6 +1,7 @@
-"""Takes the trees off the yards of the Colossus sites in the published tree files.
+"""Takes the trees off the yards of the Colossus sites in the published tree files, and sets those around on the new ground.
 
-The trees come from a laser survey of 2017 and pictures of 2025; the woods on these outlines fell later. Run after every
+The trees come from a laser survey of 2017 and pictures of 2025; the woods on these outlines fell later. Their feet follow a
+4 m grid, while the ground of these sites is drawn at 1 m, with the cuts and fills of the building work. Run after every
 publication of pipeline/tree_plan.py (a second run changes nothing), from pipeline/models:
 
     python -m colossus.clear [count]
@@ -12,10 +13,10 @@ import zlib
 import numpy as np
 import shapely
 
-from . import machines, picks, plan
+from . import heights, machines, picks, plan
 from common import OUT, RAW, ROOT_MIN, tile_size
 
-MAGIC, UNDER, PLANES = 0x54524545, 20, 9
+MAGIC, UNDER, PLANES, STEP = 0x54524545, 20, 9, 0.05
 TREES = OUT / "trees"
 
 
@@ -67,6 +68,18 @@ def yards():
     return shapely.union_all([*(shapely.make_valid(shapely.Polygon(r)).buffer(1.0) for r in rings), *shapely.buffer(shapely.points(at), 4.0)])
 
 
+def feet(e, n, now):
+    """The feet of the trees in steps of 5 cm: from the ground of the sites where that is known."""
+    out = now.copy()
+    for w, s, east, north in (win for win, _ in heights.WINDOWS.values()):
+        k = np.flatnonzero((e > w + 1) & (e < east - 1) & (n > s + 1) & (n < north - 1))
+        if len(k):
+            z = heights.ground_at(e[k], n[k])
+            ok = np.isfinite(z) & (z > 0)
+            out[k[ok]] = np.round(plan.y(z[ok]) / STEP).astype(np.int64)
+    return out
+
+
 def main(dry=False):
     yard = yards()
     shapely.prepare(yard)
@@ -75,12 +88,15 @@ def main(dry=False):
     for f in index["files"]:
         path = TREES / f["name"]
         dirs, of, b, values = read(path)
-        keep = ~shapely.contains_xy(yard, *places(dirs, of, values))
+        e, n = places(dirs, of, values)
+        keep = ~shapely.contains_xy(yard, e, n)
+        foot = feet(e, n, values[2])
+        moved = np.abs(foot - values[2]) > 1
         f["at"] = at
-        if not keep.all() and not dry:
-            f["count"] = write(path, dirs, of, b, values, keep)
+        if not dry and (not keep.all() or moved.any()):
+            f["count"] = write(path, dirs, of, b, [*values[:2], foot], keep)
         at += f["count"]
-        print(f["name"], len(keep), "trees,", int((~keep).sum()), "on the yards")
+        print(f["name"], len(keep), "trees,", int((~keep).sum()), "on the yards,", int(moved.sum()), "on other ground")
     index["count"] = at
     if not dry:
         (TREES / "index.json").write_text(json.dumps(index, separators=(",", ":")))

@@ -8,7 +8,7 @@ from pathlib import Path
 from .kit import *  # noqa: F403
 
 AREA = (2505, -2863, 3000, -2289)  # the cemetery; the raster ends at 3000 m east
-KEEP = 3000  # of the low stones: the clearest ones
+KEEP = 2400  # of the low stones: the clearest ones
 HALF = -2575.0  # the grounds are drawn in two halves
 
 

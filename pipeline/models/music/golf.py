@@ -159,7 +159,7 @@ def terrace(S, F, Y):
             p = F(u, v)
             y = float(S.ground(p)) + 0.05
             g = np.array([[50, 66, 40], [62, 74, 44], [92, 84, 52]][r.integers(3)]) * r.uniform(0.85, 1.1)
-            shrub(d, p, y, k, k * 1.6, int(1e4 * k), tuple(g))
+            shrub(d, p, y, k, k * 1.6, int(1e4 * k), tuple(g), 34, 1.2)
     for u, v in ((-13.0, 6.2), (-12.8, 2.4), (-13.0, -1.6), (-9.0, 7.4), (-9.6, -5.0)):  # iron tables and chairs
         c = F(u, v)
         turned(d, c, [(0.02, Y + FLOOR + 0.7), (0.46, Y + FLOOR + 0.7), (0.46, Y + FLOOR + 0.73), (0.0, Y + FLOOR + 0.73)], 12, **IRON)

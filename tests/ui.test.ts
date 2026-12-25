@@ -26,6 +26,7 @@ import {
   house,
   longDate,
   momentText,
+  named,
   plainDate,
   shiftSpeed,
   shortDate,
@@ -35,9 +36,24 @@ import {
   splitValue,
   tied,
   timeText,
+  unpaced,
+  unsigned,
 } from '../src/ui/format'
 import { SHELVES } from '../src/ui/Scenarios'
 import { edgePush, fineness, Flick, hourMarks, momentAt, shareOf, tapeDay, TRACKS } from '../src/ui/tapeModel'
+
+test('what a sign or a figure beside a text says is not said twice', () => {
+  const said = (text: string) => unpaced(unsigned(text, 'simulated'))
+  expect(said('Simulated: shopping, from Union Avenue to Main Street. 31 mph.')).toBe('Shopping, from Union Avenue to Main Street.')
+  expect(said('Simulated: shopping, on Main Street. Waiting.')).toBe('Shopping, on Main Street. Waiting.')
+  expect(said('Simulated, at 2.4 mph. About 38 people are out.')).toBe('About 38 people are out.')
+  expect(said('Simulated. About 38 people are out.')).toBe('About 38 people are out.')
+  expect(said('4 engines and 41 cars, for Memphis, running at 25 mph. It carries new cars.')).toBe('4 engines and 41 cars, for Memphis. It carries new cars.')
+  expect(said('Northbound with 34 barges, 4 miles an hour. The tow is 1,600 feet long.')).toBe('Northbound with 34 barges. The tow is 1,600 feet long.')
+  expect(said('4,200 feet up, landing on 18R, 180 miles an hour.')).toBe('4,200 feet up, landing on 18R.')
+  expect(said('Upbound, loaded with fertilizer')).toBe('Upbound, loaded with fertilizer')
+  expect(unsigned('Simulated: parked, visitors.', 'observed')).toBe('Simulated: parked, visitors.')
+})
 
 test('times and dates read the way they are said in Memphis', () => {
   const ms = fromLocal(2026, 12, 24, 19, 42, 5)
@@ -106,6 +122,7 @@ test('a strip sets the figure and its unit apart', () => {
 test('a figure stays with its unit', () => {
   expect(tied('It fell to about 6 ft at 5:00 am, 12 feet in 3 days.')).toBe('It fell to about 6\u00a0ft at 5:00\u00a0am, 12\u00a0feet in 3 days.')
   expect(tied('Backed a pause, 9 to 3.')).toBe('Backed a pause, 9\u00a0to\u00a03.')
+  expect(named('Holiday Inn;School of Hospitality')).toBe('Holiday Inn, School of Hospitality')
 })
 
 test('the loading screen letters the tracks as the desk does', () => {

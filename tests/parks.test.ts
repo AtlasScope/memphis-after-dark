@@ -7,6 +7,11 @@ import { decodeMeshes } from '../src/workers/meshes.decode'
 import { Ray, Vector3 } from 'three'
 
 const read = <T>(file: string): T => JSON.parse(readFileSync(new URL(`../public/data/models/${file}`, import.meta.url), 'utf8')) as T
+const bundle = (file: string) => {
+  const raw = readFileSync(new URL(`../public/data/models/${file}`, import.meta.url))
+  const data = raw[0] === 0x1f ? gunzipSync(raw) : raw
+  return decodeMeshes(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer)
+}
 const decks = new Decks(read<{ decks: Deck[] }>('parks.moving.json').decks)
 const low = () => 0.5
 const at = (e: number, n: number, most = 99, water = low) => decks.at(e, n, most, water)
@@ -71,6 +76,13 @@ describe('floors above the ground', () => {
     for (const water of [-2, 0.5, 9]) expect(steepest(walk([[8, -450], [84, -383]], water + 1.3, () => water))).toBe(0)
   })
 
+  it('carries the Bluff Walk over Riverside Drive', () => {
+    const h = walk([[-642.3, -1535.9], [-637, -1536.5], [-602.3, -1540.8], [-599.1, -1541.1]], 29.3)
+    expect(Math.min(...h)).toBeGreaterThan(29)
+    expect(Math.max(...h)).toBeCloseTo(30.5, 1)
+    expect(steepest(h)).toBeLessThan(0.06)
+  })
+
   it('knows the Flyway and says so when there is nothing', () => {
     expect(at(-684.5, -1475.5)).toBeCloseTo(22, 1)
     expect(at(-640, -1471)).toBeCloseTo(22.3, 1)
@@ -85,6 +97,17 @@ interface Spot {
   base: number
   top: number
 }
+
+describe('models of the parks', () => {
+  // A part that does not know the ground under it counts its height from the river, and no street lamp reaches it.
+  it.each(['parks.bin', 'parks.fine.bin'])('know how high the ground lies under every part: %s', (file) => {
+    for (const m of bundle(file)) {
+      let lost = 0
+      for (let i = 3; i < m.glow.length; i += 4) if (m.glow[i] === 0) lost++
+      expect(lost, m.name).toBe(0)
+    }
+  })
+})
 
 describe('places people walk into', () => {
   const places = read<{ places: Spot[] }>('parks.area.json').places
@@ -110,9 +133,7 @@ describe('places people walk into', () => {
 })
 
 describe('ground sheet of the parks', () => {
-  const raw = readFileSync(new URL('../public/data/models/parks.ground.bin', import.meta.url))
-  const data = raw[0] === 0x1f ? gunzipSync(raw) : raw
-  const meshes = decodeMeshes(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer)
+  const meshes = bundle('parks.ground.bin')
   const SHOULDER = 11
   const CELL = 0.4
 

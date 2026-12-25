@@ -25,7 +25,7 @@ from scipy.ndimage import gaussian_filter1d
 
 from common import OUT, RAW, gz, to_local
 from river_afloat import Water, ease_off
-from river_apart import Body, among, keep_apart
+from river_apart import Body, among, keep_apart, overlap
 from river_landing import berth, moor
 from river_places import piers, places
 from river_tows import MODELS, compose, outline_of, pare, smaller
@@ -670,7 +670,11 @@ def build(day, line, gates, pier_list, landings):
     around = [chain for chain in chains.values() if come_round(chain, begin, end)]
     part_company(day, done, pier_list, water)
     for chain in around:
-        lay_back(chain, 25)
+        craft, path = chain[-1][1:3]
+        before = {key: value.copy() for key, value in path.items() if isinstance(value, np.ndarray)}, craft["moved"]
+        if lay_back(chain, 25) and crowded(craft, done, end - 3600):
+            path.update(before[0])  # no room on the way: she fades at noon instead
+            craft["moved"] = before[1]
     for v, craft, path, pace in done:
         # Harbour tugs shuffle about all day; a boat's width of tolerance is enough for them.
         ahead = outline_of(craft)[0]
@@ -731,6 +735,13 @@ def part_company(day, done, pier_list, water):
             craft["moved"] = round(max(craft["moved"], moved), 1)
             if moved > 3 and "tow" not in craft and craft["kind"] != "dredge":
                 lean(path, path["flow"], 0.9)  # her bow follows the way around
+
+
+def crowded(craft, done, since):
+    """Whether the boat of this craft stands in another one after `since`."""
+    bodies, owners = as_bodies(done)
+    mine = next(i for i, crafts in enumerate(owners) if any(c is craft for c in crafts))
+    return overlap(bodies[mine], [b for i, b in enumerate(bodies) if i != mine], since) > 1.0
 
 
 def come_round(chain, begin, end):

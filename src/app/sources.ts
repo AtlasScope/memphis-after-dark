@@ -150,6 +150,18 @@ export const SOURCES: readonly SourceGroup[] = [
         licence: 'Public reports and road cameras, only facts used',
         url: 'https://www.mlgw.com/news/news_10132023a',
       },
+      {
+        name: 'eBird Observation Dataset, Cornell Lab of Ornithology, on GBIF.org',
+        gives: 'Which birds are about in each month, and how large their flocks get',
+        licence: 'CC BY 4.0',
+        url: 'https://doi.org/10.15468/aomfnb',
+      },
+      {
+        name: 'iNaturalist contributors, on GBIF.org',
+        gives: 'In which months dragonflies and monarch butterflies are seen',
+        licence: 'CC BY-NC 4.0, only the number of finds used',
+        url: 'https://doi.org/10.15468/ab3s5x',
+      },
     ],
   },
   {

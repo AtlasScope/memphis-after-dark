@@ -275,9 +275,9 @@ def summit(b, s, head, z):
     grain = rng.normal(0, 1, U.shape)
     grain = (grain + np.roll(grain, 1, 0) + np.roll(grain, 1, 1) + np.roll(grain, -1, 1)) / 2
     edge = np.minimum.reduce([U - head[0] - 2.4, head[2] - 1.0 - U, V - head[1] - 2.2, head[3] - 1.6 - V])
-    dark = np.clip(0.5 + 0.55 * edge + 0.28 * grain, 0, 1) * (0.82 + 0.1 * grain).clip(0.5, 1)
-    dark *= np.clip(np.hypot((U + 10.2) / 3.4, (V - 0.4) / 3.6) - 0.55, 0, 1)   # dry round the hatch
-    color = np.array((176, 178, 172)) * (1 - dark[..., None]) + np.array((96, 95, 98)) * dark[..., None]
+    dark = np.clip(0.5 + 0.9 * edge + 0.35 * grain, 0, 1) * (0.92 + 0.1 * grain).clip(0.6, 1)
+    dark *= np.clip(2 * np.hypot((U + 10.2) / 2.8, (V + 0.2) / 3.0) - 1.6, 0.15, 1)   # dry round the hatch
+    color = np.array((172, 175, 168)) * (1 - dark[..., None]) + np.array((74, 73, 78)) * dark[..., None]
     at = np.array([s.at(p, r, z) for p, r in zip(U.ravel(), V.ravel())])
     n = len(v)
     k = (np.arange(len(u) - 1)[:, None] * n + np.arange(n - 1)).ravel()

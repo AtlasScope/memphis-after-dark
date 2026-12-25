@@ -639,12 +639,50 @@ def deck_lamp(S, p, y, h=8.0):
         S.d.box(up((p[0], p[1] + 0.8 * s), y + h - 0.08), (0.26, 0.04, 0.6), color=(228, 240, 255), mat=LAMP, light=14.0, skip=("+y",))
 
 
+def plaza_tower(S, grey):
+    """Lifts behind a tall wall of glass, stairs with lit landings beside them, a low link to the museum.
+    Plans and heights from the lidar, fronts from a picture taken at dusk; the sponsor's badge on top is left out."""
+    b, d = S.b, S.d
+    steel = {"color": (46, 48, 50), "mat": PAINT}
+    lift, stair = rect(-63, 53.3, -52.7, 57.5), rect(-52.7, 49.8, -45.9, 55.2)
+    south, east, f, west = S.faces(lift)
+    top, a, c = 19.35, 1.13, 7.76
+    for g in (south, east, west):
+        g.plane(FOOT, top, **grey)
+    for s0, s1, y0 in ((0, a, FOOT), (c, f.n, FOOT), (a, c, 17.35)):
+        f.plane(y0, top, s0, s1, **grey)
+    f.plane(FOOT, 0.15, a, c, color=(110, 110, 106), mat=CONCRETE)
+    for k, (s0, s1) in enumerate(((a, 2.98), (3.2, 5.7), (5.92, c))):
+        w = round((s1 - s0) * 32) / 32
+        f.plane(0.15, 17.35, s0, s1, 0.02, win=dict(bay=w, storey=3.4375, w=w - 0.06, h=3.38, mull=(w / 2, 2.65), bar=0.07, frame=(176, 182, 180), glass=(34, 48, 46), mirror=0.4, blinds=0, use=PARKING, cool=True, level=0.012, seed=0.75), cols=1, rows=5, cell=(k, 0), **steel)
+    f.ribs([3.09, 5.81], FOOT, top + 0.05, 0.24, 0.16, 0.0, "b", **steel)
+    f.ribs([a, c], FOOT, 17.35, 0.12, 0.08, 0.0, "b", **steel)
+    for g in S.faces(lift):  # joints of the panels
+        g.rails([3.6 + 3.4375 * k for k in range(5)], 0.05, 0.02, *((0, a) if g.o[1] > 0.9 else (0, g.n)), b=d, color=(120, 120, 116))
+    roof(b, lift, 18.5, top - 18.5, 0.25, (206, 204, 198), grey["color"], CONCRETE, coping=steel["color"])
+    south, east, f, west = S.faces(stair)
+    for g in (south, east, west):
+        g.plane(FOOT, 17.9, **grey)
+    rows = [0.6 + 3.4 * k for k in range(5)]
+    f.cut([box(s0, y, s1, y + 2.15) for y in rows for s0, s1 in ((0.75, 2.85), (3.4, 4.6))], FOOT, 17.9, depth=0.9, behind=dict(win=dict(bay=1.5, storey=2.375, w=1.48, h=2.3, mull=(0, 0), bar=0.02, frame=(120, 110, 96), glass=(80, 70, 58), use=PARKING, deck=True, level=0.035, seed=0.7), color=(120, 110, 96)), **grey)
+    f.rails([y - 0.25 for y in rows], 0.04, 0.02, b=d, color=(120, 120, 116))
+    for y in rows:
+        d.box(f.at(1.8, y + 1.7, -0.6), (1.2, 0.12, 0.12), yaw=f.yaw, color=(255, 214, 160), mat=LAMP, light=6.0, skip=("+z",))
+        railing(d, [(*f.p(s, -0.12), y) for s in (0.75, 2.85)], 1.0, 1.0, "rails", color=(60, 62, 64))
+    roof(b, stair, 17.2, 0.7, 0.25, (206, 204, 198), grey["color"], CONCRETE)
+    for q, y in ((rect(-69.4, 55, -63, 57.5), 3.5), (rect(-69.0, 57.5, -63, 59.6), 2.65)):
+        solid(b, q, y - 0.45, y, color=(120, 122, 124), mat=PAINT, bottom=True, top_kw=dict(color=(186, 188, 186)))
+    for u in (-68.8, -63.3):
+        b.box(up((u, 59.3), 1.0), (0.2, 2.5, 0.2), skip=("-y", "+y"), **steel)
+
+
 def forum_garage():
     """Four decks with a long curved ramp round their south-east side. No photograph of its street fronts was found: the brick
     piers and pale bands follow the research note, the ramps, roofs and stall lines the lidar and the aerial."""
     S = Site("fedexforum_garage")
     b, d = S.b, S.d
     brick, band = {"color": (134, 88, 72), "mat": BRICK}, {"color": (190, 182, 166), "mat": CONCRETE}
+    grey = {"color": (164, 164, 160), "mat": CONCRETE}
     floor = {"color": (150, 145, 136), "mat": CONCRETE}
     levels = [3.7, 7.1, 10.5, 13.9]
     inner = smooth([(-20, -45.7), (0.5, -39.4), (15.7, -31), (30.5, -20.2), (45.6, -6.1), (57, 5.5)], 6.0)
@@ -741,10 +779,10 @@ def forum_garage():
             for k in range(cols + 1):
                 s = 0.55 + w * k
                 f.block(s - 0.55, s + 0.55, 10.4, 11.6 + 3.3 * min(1, s / 32.5), 0.18, -0.5, "b", **brick)
-    for a, c in (((-72, 55), (-72, 48)), ((22, 55), (-40, 55)), ((39, 47), (22, 55)), ((39, 34), (39, 47))):  # behind the arena
-        f = S.face(a, c)
-        f.plane(FOOT, 14.95, **brick)
-        S.face(c, a).plane(13.9, 14.95, out=0.2, **band)
+    for a, c, y in (((-72, 55), (-72, 48), 14.95), ((39, 47), (22, 55), 14.95), ((39, 34), (39, 47), 14.95), ((22, 55.2), (-45.9, 55.2), 16.75), ((-63, 55), (-72, 55), 15.0)):  # behind the arena
+        S.face(a, c).plane(FOOT, y, **(brick if y == 14.95 else grey))
+        S.face(c, a).plane(13.9, y, out=0.2, **(band if y == 14.95 else grey))
+        S.face(a, c).block(0, np.hypot(*np.subtract(a, c)), y, y + 0.05, 0.03, -0.25, "b", **(band if y == 14.95 else grey))
     S.face((-30, -50), (-30, -57)).plane(FOOT, 14.95, **brick)
     S.face((-36, -38), (-36, -50)).plane(FOOT, 14.95, **brick)
     S.face((-15, -54.4), (-16.5, -43.4)).plane(FOOT, 13.4, **brick)
@@ -755,7 +793,7 @@ def forum_garage():
     solid(b, rect(-46, -52, -36, -38), -2.0, 6.7, **brick, top_kw=floor)
     S.face((-46, -52), (-36, -52)).cut([box(0.8, -0.4, 4.6, 3.6), box(5.4, -0.4, 9.2, 3.6)], -2.0, 5.6, out=0.05, depth=0.5, behind=dict(color=(26, 26, 28)), **band)
     # Stair towers
-    for r, y in (((-52.2, 49.8, -46, 55), 17.9), ((56.8, 10, 61.4, 16.4), 17.2), ((-36.2, -58.2, -30, -50), 17.8)):
+    for r, y in (((56.8, 10, 61.4, 16.4), 17.2), ((-36.2, -58.2, -30, -50), 17.8)):
         ring = rect(*r)
         for f in S.faces(ring):
             f.grid(0.5, 16.2, 1, 5, 1.0, 1.0, 0.3, win=dict(mull=(0.8, 0.9), bar=0.05, frame=(70, 72, 74), glass=(48, 58, 62), use=PARKING, cool=True, level=0.02, seed=0.6), **brick)
@@ -768,28 +806,9 @@ def forum_garage():
     rng = np.random.default_rng(41)
     full = standing(S, roofs.y, [(a, c, o, "".join(rng.choice(list("wkgsbrmt."), n, p=(0.24, 0.21, 0.16, 0.12, 0.09, 0.07, 0.02, 0.02, 0.07)))) for a, c, o, n in roofs.rows], "arena-cars")[0]
     S.guests.append((shine(full, overhead(19, 0.25)), 450, "arena"))
-    # Stair and lift tower at the plaza: grey blocks with lit landings, and a wall of glass
-    A = Site("fedexforum").frame
-    t = [S.to(*A(u, v)) for u, v in ((-111.5, -2.2), (-97.5, -13.8), (-93.1, -8.4), (-107.1, 3.1))]
-    top = 17.8
-    grey = {"color": (164, 164, 160), "mat": CONCRETE}
-    for i, f in enumerate(S.faces(t)):
-        if i != 2:
-            f.plane(FOOT, top, **grey)
-            continue
-        holes = [box(s - w / 2, y, s + w / 2, y + 2.3) for y in (0.9, 4.25, 7.6, 10.95, 14.3) for s, w in ((3.4, 3.0), (6.4, 1.3))]
-        f.cut(holes, FOOT, top, 0, 10.6, depth=0.9, behind=dict(win=dict(bay=1.5, storey=2.375, w=1.48, h=2.3, mull=(0, 0), bar=0.02, frame=(120, 110, 96), glass=(80, 70, 58), use=PARKING, deck=True, level=0.035, seed=0.7), color=(120, 110, 96)), **grey)
-        f.rails([0.7 + 3.35 * k for k in range(6)], 0.04, 0.02, 0, 10.6, b=d, color=(120, 120, 116))
-        for y in (2.6, 5.95, 9.3, 12.65, 16.0):
-            d.box(f.at(3.4, y, -0.6), (1.2, 0.12, 0.12), yaw=f.yaw, color=(255, 214, 160), mat=LAMP, light=6.0, skip=("+z",))
-        f.plane(FOOT, 16.6, 10.6, f.n, -0.3, win=dict(bay=2.5, storey=3.3125, w=2.3, h=3.2, mull=(1.15, 1.05), bar=0.06, frame=(176, 180, 178), glass=(40, 54, 52), mirror=0.3, blinds=0, use=PARKING, cool=True, level=0.012, seed=0.75), cols=3, rows=5, color=(40, 42, 44), mat=PAINT)
-        f.plane(16.6, top, 10.6, f.n, 0.0, color=(64, 66, 68), mat=PAINT)
-        f.ribs([10.6 + (f.n - 10.6) / 3 * k for k in range(4)], FOOT, top, 0.28, 0.1, -0.3, "b", color=(46, 48, 50), mat=PAINT)
-    roof(b, t, top, 0.5, 0.25, (206, 204, 198), (164, 164, 160), CONCRETE)
-    canopy = [S.to(*A(u, v)) for u, v in ((-113.6, 0.6), (-107.6, 2.6), (-103.0, 7.0), (-108.6, 11.2))]
-    solid(b, canopy, 4.0, 4.35, color=(120, 122, 124), mat=PAINT, bottom=True)
+    plaza_tower(S, grey)
     S.place([*[(u, v) for u, v in ((-72, 4.5), (-46, 4.5), (-46, -52), (-36, -58))], *outer, (57, 34), (39, 34), (39, 47), (22, 55), (-72, 55)], 15)
-    S.clear(t)
+    S.clear(rect(-68.5, 49.8, -45.9, 57.5))
     return S
 
 

@@ -4,7 +4,7 @@
  * Known from the operator and the visitor bureau: shows of about ten minutes start at the top and the middle of every
  * hour after sundown, on both bridges in concert, the last at 10:30 pm; in between the steel glows in one colour, often
  * that of a cause, and the hangers are dark; holidays and big local events have shows of their own. The Coast Guard's
- * Light List says the lights burn from dusk to dawn, and a traffic camera saw the M in its still colour until dawn.
+ * Light List says the lights burn from dusk to dawn; a traffic camera saw the M in its still colour at 6:34 am.
  * No list of nights and colours is published, so which colour burns on an ordinary night is made up here (`simulated`),
  * and so are the figures of the shows.
  */
@@ -132,7 +132,8 @@ function hours(d: Day, event: Levers['event']): Night {
   if (step === 60) shows.push(at(22, 30))
   // Invented for the lever: one more at the stroke of midnight
   if (event === 'newyear') shows.push(at(23, 59) + MINUTE)
-  // On December 25, 2026 they still burned at 6:40 am, with the sun less than six degrees below the horizon
+  // On December 25, 2026 they still burned at 6:34 am, with the sun seven degrees below the horizon; after that the sky
+  // was too bright for the camera to tell
   return { from, until: sunCrossing(from + 0.6 * DAY, -3, true), shows }
 }
 

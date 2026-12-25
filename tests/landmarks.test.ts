@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Ray, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
@@ -45,6 +45,28 @@ describe('the towers', () => {
   it('draw their pictures of light in December only', () => {
     expect(area('towers.december').season).toEqual([1201, 1231])
     expect(area('towers.december').meshes.every((m) => m.near !== undefined)).toBe(true)
+  })
+})
+
+describe('every area', () => {
+  const listed = JSON.parse(file('areas.json').toString()) as string[]
+
+  it.each(listed)('%s can be read by the app', (name) => {
+    const { meshes, places, lamps, season, kept } = area(name) as AreaFile & { kept?: number[][][] }
+    expect(meshes.length).toBeGreaterThan(0)
+    expect(new Set(meshes.map((m) => m.name)).size).toBe(meshes.length)
+    for (const m of meshes) expect(m.at.every(Number.isFinite), m.name).toBe(true)
+    for (const p of places) {
+      expect(p.ring.length, p.id).toBeGreaterThan(2)
+      expect(p.top, p.id).toBeGreaterThan(p.base)
+    }
+    for (const l of lamps ?? []) expect(l.at.flat().every(Number.isFinite)).toBe(true)
+    for (const day of season ?? []) expect(day % 100).toBeLessThan(32)
+    for (const rings of kept ?? []) for (const ring of rings) expect(ring.length % 2).toBe(0)
+    for (const fine of [false, true]) {
+      const wanted = meshes.filter((m) => (m.near !== undefined) === fine).map((m) => m.name)
+      if (wanted.length) expect(existsSync(new URL(`../public/data/models/${name}${fine ? '.fine' : ''}.bin`, import.meta.url))).toBe(true)
+    }
   })
 })
 

@@ -127,7 +127,7 @@ class Face:
             # Column and row decide which windows are lit. Every stretch gets columns of its own and the rows of its height,
             # or windows built one by one would all light up together. Mirror glass reads the height of its texture itself.
             bay, storey = b.presets[part - 1][:2]
-            room = max(1, int((1900 - b.uv[-1][:, 0].max()) / bay))
+            room = max(1, int((1000 - b.uv[-1][:, 0].max()) / bay))  # above 1024 stone and mirror mean something else to the shader
             b.uv[-1] = b.uv[-1] + (bay * (7 * n % room), 0.0 if kw.get("mat") == MIRROR else storey * max(0, round(z0 / storey)))
         return b
 

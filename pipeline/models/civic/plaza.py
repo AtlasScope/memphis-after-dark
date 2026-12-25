@@ -10,7 +10,7 @@ finished and half of the southern one, the rest is drawn after its mirror image.
 import rasterio
 from rasterio.windows import from_bounds
 from scipy.interpolate import splev, splprep
-from scipy.ndimage import map_coordinates, maximum_filter, median_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, median_filter
 from shapely.geometry import LineString
 
 import common
@@ -37,24 +37,37 @@ PATH = Polygon([(-33.1, -32.9), (-39.4, -39.2), (-37.9, -43.0), (-30.1, -35.0), 
 
 
 class Ground:
-    """Surveyed height above the plaza's own zero, in its axes."""
+    """Heights above the plaza's own zero, in its axes: the survey itself, and the paving's own level.
 
-    def __init__(self):
+    The survey smears the edges of lawns, walls and stairs over the paving beside them. There the paving takes the level
+    of the open paving round about instead. raised: the outlines of everything that is not paving.
+    """
+
+    CELL, U, V = 0.5, (-116.0, 96.0), (-122.0, 42.0)
+
+    def __init__(self, raised):
         e, n = HOME["at"]
-        self.frame = Frame(e, n, HOME.get("turn", -18.0))
+        frame = Frame(e, n, HOME.get("turn", -18.0))
         with rasterio.open(common.RAW / "ground" / "r0_1m.tif") as r:
             w = from_bounds(e - 150, n - 150, e + 150, n + 150, r.transform).round_offsets().round_lengths()
-            self.own = median_filter(r.read(1, window=w).astype(float), 3) - HOME["base"]
-            # Beside the raised lawns the survey smears their edges over the paving: the paving stays level there.
-            self.high = maximum_filter(self.own, 3)
-            self.t = ~r.window_transform(w)
+            z = median_filter(r.read(1, window=w).astype(float), 3) - HOME["base"]
+            t = ~r.window_transform(w)
+        u, v = np.meshgrid(np.arange(self.U[0], self.U[1], self.CELL), np.arange(self.V[0], self.V[1], self.CELL), indexing="ij")
+        x = np.array(frame(0.0, 0.0), float)
+        a, b = np.array(frame(1.0, 0.0), float) - x, np.array(frame(0.0, 1.0), float) - x
+        c, r = t * (x[0] + a[0] * u + b[0] * v, x[1] + a[1] * u + b[1] * v)
+        self.own = map_coordinates(z, [r - 0.5, c - 0.5], order=1, mode="nearest")
+        hidden = shapely.contains_xy(raised, u, v)
+        level = self.own[tuple(distance_transform_edt(hidden, return_distances=False, return_indices=True))]
+        for _ in range(160):
+            level = np.where(hidden, gaussian_filter(level, 3.0), self.own)
+        self.level = gaussian_filter(level, 1.6)
 
     def at(self, z, u, v):
-        c, r = self.t * tuple(float(x) for x in self.frame(u, v))
-        return float(map_coordinates(z, [[r - 0.5], [c - 0.5]], order=1, mode="nearest")[0])
+        return float(map_coordinates(z, [[(u - self.U[0]) / self.CELL], [(v - self.V[0]) / self.CELL]], order=1, mode="nearest")[0])
 
     def __call__(self, u, v):
-        return min(self.at(self.high, u, v), 0.22 if 14 < u < 52 and -58 < v < 7 else 0.36)
+        return self.at(self.level, u, v)
 
     def bare(self, u, v):
         """The survey itself, for ground that slopes."""
@@ -230,17 +243,23 @@ def across(shape):
 def walks(m, h, lawns):
     """The paths between the four lawns before City Hall."""
     pale, brick = dict(color=(178, 168, 154), mat=CONCRETE), dict(color=(146, 110, 100), mat=BRICK)
+    inner = PATH.buffer(-0.55, join_style="mitre")
     for turn in (lambda g: g, across):
-        for g, size, kw in ((SQUARE, 1.75, pale | dict(color=(186, 174, 158))), (CORNER, 1.5, pale), (PAD, 1.45, pale | dict(color=(200, 196, 190))), (PATH.difference(PATH.buffer(-0.55, join_style="mitre")), 1.1, pale)):
+        for g, size, kw in ((SQUARE, 1.75, pale | dict(color=(186, 174, 158))), (CORNER, 1.5, pale), (PAD, 1.45, pale | dict(color=(200, 196, 190))), (PATH.difference(inner), 1.1, pale), (inner, None, brick), (PATCH, None, brick | dict(color=(158, 116, 100)))):
             g = turn(g).difference(lawns)
-            drape(m, g, h, 2.0, slabs=(g.bounds[:2], (size, size)), **kw)
-        for g, kw in ((PATH.buffer(-0.55, join_style="mitre"), brick), (PATCH, brick | dict(color=(158, 116, 100)))):
-            drape(m, turn(g).difference(lawns), h, 2.0, **kw)
+            drape(m, g, h, 2.0, slabs=size and (g.bounds[:2], (size, size)), **kw)
+            # Edges below the surface, so that no gap opens where two pavings meet.
+            for q in getattr(g, "geoms", [g]):
+                hem(m, np.asarray(shapely.geometry.polygon.orient(q).exterior.segmentize(2.0).coords)[:-1], -0.3, h, **kw)
+
+
+def hem(b, ring, foot, top, **kw):
+    """Upright faces along a closed line, counter-clockwise from above, from `foot` up to top(u, v)."""
+    for a, c in zip(ring, np.roll(ring, -1, 0)):
+        b.flat([up(a, foot), up(c, foot), up(c, top(*c)), up(a, top(*a))], [(0, 1, 2, 3)], **kw)
 
 
 def build(m, f):
-    height = Ground()
-    h = lambda u, v: height(u, v) + LIFT
     north = [
         ([(-43.9, -17.2), (-43.9, -39.2), (-39.4, -39.2), (-33.1, -32.9), (-33.1, -28.1), (-29.4, -28.1), (-20.8, -18.9), (-20.8, -17.2)], 0.70),
         ([(-15.6, -23.0), (-18.1, -23.0), (-26.0, -30.6), (-26.0, -35.0), (-30.1, -35.0), (-37.9, -43.0), (-37.9, -46.5), (-15.6, -46.5)], 0.74),
@@ -253,9 +272,15 @@ def build(m, f):
     # The kerbs stand a little outside their surveyed line, over the slope that the metre-wide ground raster makes of them.
     beds = [(grow(ring, 0.4), top) for ring, top in beds]
     green = shapely.union_all([Polygon(b[0]).buffer(-0.1, join_style="mitre") for b in beds])
+    troughs = [(-15.25, -46.5, -11.2, -23.0), (-15.25, -92.0, -11.2, -68.5)]
+    raised = [Polygon(ring).buffer(1.2) for ring, _ in beds] + [box(*r).buffer(1.2) for r in troughs]
+    # Beyond the paving: the wall above Adams Avenue and Front Street, the fountain, City Hall, the sunken court, the lawn
+    # and the hedge in the east, the planted strip before the county's podium.
+    raised += [box(*r) for r in ((-130, -130, 100, -109.6), (-130, -130, -103.4, 50), (-109, -12, -92, 7), (-90, -94, -54.5, -20.5), (9.4, -130, 100, -66.4), (35, -130, 100, -58.4), (53.2, -70, 100, -2.4), (57.4, -10, 100, 50), (53.4, 2.2, 100, 50), (30.5, 11.4, 100, 50))]
+    height = Ground(shapely.union_all(raised))
+    h = lambda u, v: height(u, v) + LIFT
     for ring, top in beds:
         lawn(m, ring, top, GRANITE if ring[0][0] < 0 else KERB)
-    troughs = [(-15.25, -46.5, -11.2, -23.0), (-15.25, -92.0, -11.2, -68.5)]
     for k, r in enumerate(troughs):
         grasses(m, f, r, 11 + k)
     walks(m, h, green)

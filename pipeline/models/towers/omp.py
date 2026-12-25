@@ -156,19 +156,20 @@ def roof(b, fine, s, outline):
     for p, q in zip(room, room[1:] + room[:1]):
         w = s.face(p, q)
         w.boxes(b, [(-0.05, w.length + 0.05, 65.84, 66.1, -0.2, 0.06)], skip="B", back=True, color=(120, 130, 146), mat=PAINT)
-    turn = np.degrees(np.arctan2(-22.3, 20.6))
+    turn = np.arctan2(22.3, 20.6)                    # clockwise from above, along the slant
     cell = lambda u, v, lu, lv, z0, z1, **kw: b.box(tuple(s.at(u, v, (z0 + z1) / 2)), (lu, z1 - z0, lv), yaw=s.heading + turn, skip=("-y",), **kw)
-    cell(4.6, 9.7, 8.6, 5.2, 61.4, 67.2, color=(160, 178, 190), mat=PAINT)        # cooling towers
+    cell(4.7, 9.7, 7.4, 4.6, 61.4, 67.2, color=(160, 178, 190), mat=PAINT)        # cooling towers
     for i in range(3):
-        t = (i - 1) * 2.75
-        b.lathe([(1.15, 0), (1.15, 0.45), (1.0, 0.45), (1.0, 0.1), (0, 0.1)], tuple(s.at(4.6 + t * 0.68, 9.7 - t * 0.735, 67.2)), sides=16, color=(120, 134, 146), mat=PAINT)
-    cell(11.6, 2.2, 3.4, 2.4, 61.4, 63.2, color=(196, 200, 202), mat=PAINT)
-    cell(9.0, 5.0, 1.6, 1.6, 61.4, 62.9, color=(150, 156, 160), mat=PAINT)
-    # Vents and hatches as the 2025 aerial image shows them.
-    for u, v, r, h in ((-5.0, 8.4, 0.75, 0.9), (-9.6, 5.0, 0.8, 0.8), (-2.2, 5.4, 0.85, 0.9), (-1.2, 1.0, 0.45, 0.7), (-2.6, -0.2, 0.45, 0.7), (2.9, -0.2, 0.55, 0.8), (0.9, -2.0, 0.55, 0.8), (-1.4, -4.0, 0.6, 0.8), (6.4, -5.4, 1.1, 0.7), (10.4, -5.0, 0.5, 0.7), (4.4, -11.4, 0.65, 0.8)):
+        t = (i - 1) * 1.95
+        b.lathe([(0.9, 0), (0.9, 0.35), (0.78, 0.35), (0.78, 0.08), (0, 0.08)], tuple(s.at(4.6 + t * 0.68, 10.0 - t * 0.735, 67.2)), sides=16, color=(96, 110, 122), mat=PAINT)
+    for u, v in ((9.3, 4.6), (10.35, 3.45), (11.4, 2.3), (12.4, 1.15)):
+        cell(u, v, 1.05, 1.35, 61.4, 62.7, color=(206, 210, 208), mat=PAINT)
+    # Vents, hatches and a rail for the window cleaners' cradle where the aerial image of 2025 and the lidar agree.
+    for u, v, r, h in ((-3.6, 8.5, 0.75, 1.0), (-8.25, 5.2, 0.8, 1.0), (-0.75, 5.2, 0.85, 1.1), (0.35, 1.0, 0.45, 0.7), (-0.95, -0.3, 0.45, 0.6), (4.3, -0.3, 0.55, 0.8), (2.3, -2.2, 0.55, 0.8), (0.2, -4.2, 0.6, 0.8), (7.9, -5.75, 1.1, 1.15), (11.85, -5.4, 0.5, 0.7), (5.75, -11.6, 0.65, 0.9)):
         b.lathe([(r * 0.7, 0), (r * 0.7, h * 0.6), (r, h * 0.6), (r, h), (0, h * 1.15)], tuple(s.at(u, v, 65.85)), sides=12, color=(214, 218, 218), mat=PAINT)
-    cell(-4.6, -1.2, 2.6, 2.6, 65.85, 66.6, color=(168, 190, 198), mat=PAINT)
-    cell(1.9, 1.4, 1.4, 1.2, 65.85, 66.5, color=(150, 172, 178), mat=PAINT)
+    cell(-3.0, -1.35, 3.0, 3.0, 65.85, 67.1, color=(168, 190, 198), mat=PAINT)
+    cell(3.5, 1.15, 1.35, 1.3, 65.85, 66.9, color=(150, 172, 178), mat=PAINT)
+    b.beam(s.at(8.2, -11.4, 66.05), s.at(13.5, -6.5, 66.05), 0.6, 0.35, color=(206, 212, 212), mat=PAINT)
     for u, v in ((-20.36, -4.5), (0.3, 22.4), (20.6, 4.9)):  # cameras on short arms over the edge
         a, c = np.array(s.at(u, v, 61.95)), np.array(s.at(u * 1.05, v * 1.05, 62.7))
         fine.tube([tuple(a), tuple((a + c) / 2 + [0, 0.45, 0]), tuple(c)], 0.03, sides=5, color=(190, 194, 200), mat=PAINT)

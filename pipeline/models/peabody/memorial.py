@@ -23,6 +23,27 @@ def tower_tiers(S, ring, tiers, wall, louvre=None, n=3, w=0.95, gap=1.35):
         yield f, holes
 
 
+def covered_walk(S):
+    """Shingled roof on slim posts along the school next door and across the garden to the sacristy, as the lidar has it."""
+    b = S.b
+    roofs = [[(-25.7, -11.4, 4.25), (-25.7, -11.95, 4.1), (-22.5, -15.6, 3.1), (-15.4, -15.6, 3.1), (-15.4, -11.4, 4.25)],
+             [(-25.7, -11.95, 4.1), (-25.7, -41.0, 4.1), (-22.5, -41.0, 3.1), (-22.5, -15.6, 3.1)],
+             [(-25.7, -41.0, 4.85), (-25.7, -47.5, 4.85), (-22.5, -47.5, 3.9), (-22.5, -41.0, 3.9)]]
+    for r in roofs:
+        top, under = [up(q[:2], q[2]) for q in r], [up(q[:2], q[2] - 0.2) for q in r]
+        n = len(r)
+        b.flat(top, [tuple(range(n))], color=(104, 104, 110), mat=MATTE)
+        b.flat(under, [tuple(range(n))[::-1]], color=(120, 112, 100), mat=WOOD, ao=0.7)
+        for i in range(n):
+            j = (i + 1) % n
+            b.flat([under[i], under[j], top[j], top[i]], [(0, 1, 2, 3)], **PALE)
+    posts = [(-22.75, v, 3.0) for v in np.arange(-15.8, -41, -4.2)] + [(-22.75, v, 3.8) for v in (-41.4, -44.3, -47.2)] + [(u, -15.35, 3.0) for u in (-19.2, -15.6)]
+    for u, v, y in posts:
+        b.box(up((u, v), y / 2 - 0.25), (0.26, y + 0.5, 0.26), skip=("-y", "+y"), **PALE)
+    solid(b, rect(-15.4, -15.6, -14.7, -11.4), FOOT, 5.6, top=True, top_kw=PALE, **TAN)
+    solid(b, rect(-14.7, -15.5, -11.7, -11.5), 4.1, 4.45, top=True, bottom=True, top_kw=dict(color=(120, 134, 150), mat=METAL), **PALE)
+
+
 def st_patrick():
     """Front, aisle and tower after one small photograph; heights from the lidar. Bays along the aisles are estimated."""
     S = Site("st_patrick")
@@ -148,6 +169,7 @@ def st_patrick():
     b.box(up(c, 34.75), (1.7, 0.26, 0.26), **white)
     for o, h in (((-0.85, 0), 34.75), ((0.85, 0), 34.75), ((0, 0), 35.55)):
         d.box(up((c[0] + o[0], c[1]), h), (0.42, 0.42, 0.2), **white)
+    covered_walk(S)
     for k in range(3):  # steps to the door
         w = 3.2 + 0.5 * k
         b.box(up((0, 18.9 + 0.35 * (2 - k)), 0.1 - 0.17 * k - 0.6), (2 * w, 1.2, 1.6), skip=("-y",), **PALE)

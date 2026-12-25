@@ -18,9 +18,9 @@ def car(body, letter=(232, 230, 222), roof=None, frame=SOOT, truck=(64, 56, 48),
     return {BODY: body, ROOF: roof or body, FRAME: frame, TRUCK: truck, RAIL: rail or body, NOSE: body, DOOR: door or body, LOAD: load, LOAD2: load, POST: trim or body, INNER: SOOT, SEAT: SOOT, CEILING: SOOT, STRIPE: trim or body, LETTER: letter}
 
 
-def tram(body, post, roof, letter, trim=None, seat=(132, 84, 48), inner=(128, 74, 38), door=None):
+def tram(body, post, roof, letter, trim=None, seat=(132, 84, 48), inner=(128, 74, 38), door=None, truck=(58, 52, 46)):
     """post: window posts and the band above them. inner: varnished wood."""
-    return {BODY: body, ROOF: roof, FRAME: (44, 42, 40), TRUCK: (58, 52, 46), RAIL: (40, 40, 40), NOSE: body, DOOR: door or post, LOAD: trim or post, LOAD2: (230, 226, 214), POST: post, INNER: inner, SEAT: seat, CEILING: (226, 218, 198), STRIPE: trim or post, LETTER: letter}
+    return {BODY: body, ROOF: roof, FRAME: (44, 42, 40), TRUCK: truck, RAIL: (40, 40, 40), NOSE: body, DOOR: door or post, LOAD: trim or post, LOAD2: (230, 226, 214), POST: post, INNER: inner, SEAT: seat, CEILING: (226, 218, 198), STRIPE: trim or post, LETTER: letter}
 
 
 ORANGE, BLACK, CREAM, WHITE = (214, 84, 28), (26, 26, 27), (226, 214, 184), (226, 226, 220)
@@ -95,7 +95,7 @@ LIVERIES = {
     "coil-black": car((38, 38, 40), door=(170, 172, 170)),
     "coil-blue": car((42, 66, 104), door=(186, 188, 184)),
     # Trolleys: body, posts and band above the windows, roof, lettering.
-    "red": tram((158, 30, 32), (226, 218, 192), (148, 152, 154), (230, 206, 130)),
+    "red": tram((154, 28, 30), (228, 221, 198), (152, 157, 160), (236, 226, 200), truck=(150, 146, 134)),
     "green": tram((44, 104, 52), (230, 226, 208), (156, 158, 158), (236, 232, 214)),
     "white": tram((222, 218, 204), (222, 218, 204), (168, 170, 168), (40, 62, 128), trim=(30, 48, 116)),
     "blue": tram((82, 116, 158), (218, 218, 206), (96, 122, 154), (236, 232, 214)),
@@ -103,9 +103,10 @@ LIVERIES = {
     "gold": tram((224, 158, 28), (224, 158, 28), (150, 156, 158), (28, 26, 24), door=(150, 26, 28)),
     "orange": tram((206, 82, 24), (232, 214, 176), (222, 206, 172), (236, 204, 120)),
     "ochre": tram((204, 146, 52), (122, 62, 34), (176, 170, 152), (40, 30, 24)),
+    "sky": tram((112, 160, 196), (230, 224, 204), (158, 162, 164), (240, 236, 220)),
     # Level crossings
     "signal": car((186, 188, 188), WHITE, frame=(60, 60, 60)),
 }
 
 # How the colours lie on the body: numbers known to stock.frag.glsl.
-PATTERN = {"UP": 1, "BNSF": 2, "CN": 3, "NS": 4, "CSX": 5, "Amtrak": 6, "coach": 7, **{n: 8 for n in ("red", "green", "white", "blue", "lilac", "gold", "orange", "ochre")}, "signal": 9}
+PATTERN = {"UP": 1, "BNSF": 2, "CN": 3, "NS": 4, "CSX": 5, "Amtrak": 6, "coach": 7, **{n: 8 for n in ("red", "green", "white", "blue", "lilac", "gold", "orange", "ochre", "sky")}, "signal": 9}

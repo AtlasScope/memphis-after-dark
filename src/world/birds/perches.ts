@@ -8,7 +8,7 @@ import type { Levers } from '../../city/levers'
 import { fliesIn, season, WADERS, type Species } from '../../city/nature'
 import { clamp, smoothstep } from '../../core/math'
 import { hash01, hash32 } from '../../core/random'
-import { localParts } from '../../core/time'
+import { fromLocal, localParts } from '../../core/time'
 
 export interface Perch {
   id: string
@@ -130,18 +130,14 @@ export function bring(p: Perch, ms: number): void {
   p.shown = 1 - smoothstep(0.7 * SIGHT, SIGHT, p.off)
 }
 
-const days = new Map<string, readonly [from: number, until: number]>()
-/** From when to when on the local day of `ms` the sun stands above an altitude in degrees. */
-function daylight(ms: number, altitude: number): readonly [from: number, until: number] {
-  const a = Math.round(altitude * 4) / 4
-  const { month, day, year } = localParts(ms)
-  const key = `${year}-${month}-${day}@${a}`
-  let d = days.get(key)
-  if (!d) {
-    if (days.size > 400) days.clear()
-    days.set(key, (d = [sunCrossing(ms, a, true), sunCrossing(ms, a)]))
+type Daylight = (altitude: number) => readonly [from: number, until: number]
+/** From when to when on the local day of `ms` the sun stands above an altitude in degrees. Every quarter of a degree is asked once. */
+function daylight(ms: number): Daylight {
+  const known: (readonly [from: number, until: number])[] = []
+  return (altitude) => {
+    const k = Math.round(altitude * 4)
+    return (known[k + 90] ??= [sunCrossing(ms, k / 4, true), sunCrossing(ms, k / 4)])
   }
-  return d
 }
 
 /** Where the ground meets the water near a place: ankle deep. Null where there is no edge. */
@@ -173,12 +169,17 @@ export class Perches {
   // Both with the height of the ground they were looked for on: it changes while the finer map is still on its way
   private edges = new Map<string, { ground: number; edge: ReturnType<typeof edgeNear> }>()
   private spots = new Map<string, { ground: number; at: Float32Array }>()
+  private today = { from: 0, until: 0, light: daylight(0) }
 
   constructor(private lie: Lie) {}
 
   /** Every place that is taken now within reach of a visitor. `all`: look at every edge at once, for a still picture. */
   around(ms: number, levers: Readonly<Levers>, east: number, north: number, reach: number, all: boolean): Perch[] {
     const out: Perch[] = []
+    if (ms < this.today.from || ms >= this.today.until) {
+      const { year, month, day } = localParts(ms)
+      this.today = { from: fromLocal(year, month, day), until: fromLocal(year, month, day + 1), light: daylight(ms) }
+    }
     this.waders(ms, levers, east, north, Math.min(reach, 1100), all, out)
     if (fliesIn(levers) > 0.2)
       PLACES.forEach((p, i) => {
@@ -190,7 +191,7 @@ export class Perches {
         const long = every(seed) * 8000
         const shift = (5000 * hash01(seed, 2) - 1.4 / tempo(p)) * 1000
         const spell = Math.floor((ms + shift) / long)
-        let [from, until] = daylight(ms, -3 + 3.5 * hash01(seed, 7))
+        let [from, until] = this.today.light(-3 + 3.5 * hash01(seed, 7))
         if (!pigeon) {
           if (hash01(seed, spell, 8) > 0.55) return
           const travel = coming(p.around) * 1000
@@ -262,7 +263,7 @@ export class Perches {
         const roll = (hash01(seed, 2) * 1000) / EDGE
         if (roll > heron + egret) continue
         // They fish by day and in the half light, and come and go on the wing
-        const [first, last] = daylight(ms, -9 + 6 * hash01(seed, 7))
+        const [first, last] = this.today.light(-9 + 6 * hash01(seed, 7))
         const from = Math.max(first, (watch - hash01(cell, 1)) * WATCH + travel * 1000)
         const until = Math.min(last, (watch + 1 - hash01(cell, 1)) * WATCH - travel * 1000)
         if (until - from < 10 * 60000 || Math.max(from - ms, ms - until) > travel * 1000) continue

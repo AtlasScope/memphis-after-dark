@@ -213,11 +213,12 @@ class Lift:
 
 
 def cuts(E, least=0.8):
-    """Underpasses that the ground raster still fills with the bank above them: outline and floor of the street."""
+    """Underpasses that the ground raster still fills with the bank above them: outline and floor of the street. Drives in a
+    real tunnel, below a street or a house, are none: the ground above them stays closed."""
     out = []
     for e in E.values():
         v = e.get("moved")
-        if v is None or e["level"] > 0 or v.min() > -least:
+        if v is None or e["level"] > 0 or v.min() > -least or e["level"] < 0 and CLASSES[e["cls"]][1] < 2:
             continue
         k = np.flatnonzero(v < -0.15)
         a, b = max(k[0] - 1, 0), min(k[-1] + 1, len(v) - 1)

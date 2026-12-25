@@ -132,6 +132,29 @@ export class Loader {
   }
 }
 
+/**
+ * Downloads something a whole part of the city stands on, such as its table of contents. A phone between two masts drops a
+ * request now and then, and one dropped request must not leave that part out for the rest of the visit.
+ */
+async function insist<T>(url: string, read: (r: Response) => Promise<T>): Promise<T> {
+  const never = new AbortController().signal
+  for (let attempt = 0; ; attempt++) {
+    const line = new Line(never, 10_000 * 2 ** attempt)
+    try {
+      const r = await fetch(url, { signal: line.signal })
+      if (!r.ok) throw new Error(`${r.status} ${url}`)
+      return await read(line.watch(r))
+    } catch (e) {
+      if (attempt === 3) throw e
+      await new Promise((ok) => setTimeout(ok, 400 * (attempt + 1)))
+    } finally {
+      line.close()
+    }
+  }
+}
+
+export const readJson = <T>(url: string): Promise<T> => insist(url, (r) => r.json() as Promise<T>)
+
 /** Reads a gzip-compressed payload. */
 export async function gunzip(r: Response): Promise<ArrayBuffer> {
   if (!r.body) return r.arrayBuffer()
@@ -148,9 +171,7 @@ export interface LookupOptions {
 
 /** Loads an image as plain numbers: no colour management, no premultiplied alpha, row 0 first. */
 export async function loadLookup(url: string, o: LookupOptions = {}): Promise<Texture> {
-  const r = await fetch(url)
-  if (!r.ok) throw new Error(`${r.status} for ${url}`)
-  const bitmap = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  const bitmap = await createImageBitmap(await insist(url, (r) => r.blob()), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
   const t = new Texture(bitmap)
   t.colorSpace = NoColorSpace
   if (o.codes) {

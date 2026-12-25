@@ -133,7 +133,7 @@ def fold(m, quad, hinge, **kw):
     q = np.asarray(quad, float)
     n = np.cross(q[1] - q[0], q[2] - q[0])
     kw["part"] = kw.get("part", 0) | 64
-    m.add(q, np.tile(n / np.linalg.norm(n), (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(hinge + 32, 0)] * 4, **kw)
+    m.add(q, np.tile(n / np.linalg.norm(n), (4, 1)), [(0, 1, 2), (0, 2, 3)], uv=[(hinge + 32, 0.094)] * 4, **kw)  # folded it stands out so far
     m.g[-1][:, 3] = 0
     return m
 

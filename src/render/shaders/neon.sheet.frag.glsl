@@ -199,7 +199,7 @@ void main() {
     least = 0.35;
   } else if (kind == 2) {
     vec3 ground = mix(vec3(0.125, 0.1, 0.085), vec3(0.7), uSnow * 0.8) * mix(1.0, 0.6, uWet);
-    L = patchAt(vUv, 0.0) * vTint * ground / PI * (0.82 + 0.36 * vnoise(vW.xz * 3.1));
+    L = patchAt(vUv, 0.0) * vTint * ground / PI * (0.91 + 0.18 * vnoise(vW.xz * 3.1));
     hue = 0.7;
     least = 0.35;
   } else if (kind == 3) {
