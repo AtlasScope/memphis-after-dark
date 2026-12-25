@@ -105,6 +105,7 @@ const LOCAL: readonly (readonly [from: RegExp, to: string | ((...parts: string[]
   [/\b([Mm])odelled\b/gu, '$1odeled'],
   [/\bat the pavement\b/gu, 'at the sidewalk'],
   [/\b([Rr])ailway station\b/gu, (_, r) => `${r === 'R' ? 'T' : 't'}rain station`],
+  [/\b([Cc])ar park\b/gu, (_, c) => `${c === 'C' ? 'P' : 'p'}arking lot`],
   [/\b(\d[\d.,]*) (million|billion) dollars\b/gu, (_, n, unit) => `$${n} ${unit}`],
 ]
 

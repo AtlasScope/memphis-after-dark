@@ -1,5 +1,5 @@
 /** River stage on the Memphis gauge: the recorded level for any day since 1885, otherwise the usual one. */
-import { curve } from '../core/math'
+import { curve, smoothstep } from '../core/math'
 import { dayOfYear } from '../core/time'
 
 const DAY = 86400000
@@ -51,7 +51,30 @@ export function recordedStage(ms: number): number | null {
   return (a + (next - a) * (d - i)) / 100
 }
 
-/** Recorded stage where there is one, else the median for the time of year. */
+/** Days the river takes between a reading and the usual level where the record ends or has a gap: it never steps. */
+const EASE = 5
+
+/** Recorded stage where there is one, else the median for the time of year, reached from the nearest readings. */
 export function usualStage(ms: number): number {
-  return recordedStage(ms) ?? curve(USUAL, dayOfYear(ms))
+  const read = recordedStage(ms)
+  if (read !== null) return read
+  const usual = curve(USUAL, dayOfYear(ms))
+  const d = ms / DAY - 14 / 24 - first
+  const last = nearest(Math.floor(d), -1)
+  const next = nearest(Math.floor(d), 1)
+  // A reading holds for a day.
+  const since = last ? d - last.day - 1 : EASE
+  const until = next ? next.day - d : EASE
+  const ease = Math.min(EASE, since + until)
+  const back = last ? (last.ft - usual) * (1 - smoothstep(0, ease, since)) : 0
+  return usual + back + (next ? (next.ft - usual) * (1 - smoothstep(0, ease, until)) : 0)
+}
+
+/** The closest reading before or after a day without one. */
+function nearest(day: number, way: -1 | 1): { day: number; ft: number } | null {
+  for (let i = day + way; Math.abs(i - day) <= EASE; i += way) {
+    const v = levels?.[i]
+    if (v !== undefined && v !== MISSING) return { day: i, ft: v / 100 }
+  }
+  return null
 }

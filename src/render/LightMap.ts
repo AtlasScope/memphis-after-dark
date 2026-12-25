@@ -142,8 +142,9 @@ export class LightMap {
   /**
    * Keeps the squares around their centres. `through` is the share of light that passes the crowns, `led` and `dead` the
    * state of the city's lamps, `game` which floodlights burn; tiles are painted again when these change noticeably.
+   * `old` is the share of private lamps that are not LED yet. It only colours the light, see yardColour() in mad_lightmap.glsl.
    */
-  update(near: { e: number; n: number }, middle: { e: number; n: number }, state: { through: number; led: number; dead: number; game: number }, dt: number, instant: boolean): void {
+  update(near: { e: number; n: number }, middle: { e: number; n: number }, state: { through: number; led: number; dead: number; game: number; old?: number }, dt: number, instant: boolean): void {
     const mark = Math.round(state.through * 12) + 100 * Math.round(state.led * 10) + 10000 * Math.round(state.dead * 50) + 1000000 * state.game
     if (this.arrived.length) {
       for (let i = 0; i < (instant ? 200 : 4) && this.arrived.length; i++) this.upload(this.arrived.shift()!)
@@ -197,7 +198,7 @@ export class LightMap {
     const [a, b, far] = this.levels as [Level, Level, Level]
     G.tLight.value = this.texture
     G.uLightRect.value.set(a.e, a.n, Math.max(a.half, 1), a.half > 1 ? 1 : 0)
-    G.uLightFarRect.value.set(b.e, b.n, Math.max(b.half, 1), (b.half > 1 ? 1 : 0) + (far.half > 0 ? 2 : 0))
+    G.uLightFarRect.value.set(b.e, b.n, Math.max(b.half, 1), (b.half > 1 ? 1 : 0) + (far.half > 0 ? 2 : 0) + 0.4 * (state.old ?? 0))
   }
 
   private upload(a: Order & { copies: Uint8Array[] }): void {

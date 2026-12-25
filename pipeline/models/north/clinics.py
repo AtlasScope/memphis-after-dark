@@ -1,4 +1,6 @@
 """The two glass towers of 2025 in the west of the St. Jude campus and the glazed links between them and the hospital."""
+import re
+
 import numpy as np
 import shapely
 
@@ -10,16 +12,17 @@ LINE = (226, 212, 202)
 FLOOR = 4.6
 
 
-def curtain(b, use, seed, storey=FLOOR, mull=2.3, bay=3.0):
+def curtain(b, use, seed, storey=FLOOR, mull=2.3, bay=3.0, level=None):
     """Blue coated glass from edge to edge: only thin dark joints every metre and a half. bay: the width of a room behind it."""
-    return b.glazing(bay=bay, storey=storey, w=bay, h=storey, recess=0.0, mull=(1.5 if bay > 1.5 else 0, mull), bar=0.04, frame=FRAME, glass=BLUE, mirror=0.86, blinds=0.25, use=use, seed=seed)
+    return b.glazing(bay=bay, storey=storey, w=bay, h=storey, recess=0.0, mull=(1.5 if bay > 1.5 else 0, mull), bar=0.04, frame=FRAME, glass=BLUE, mirror=0.86, blinds=0.25, use=use, seed=seed, level=level)
 
 
-def tower(S, F, box, turned, piers, ground, z, use, seed):
+def tower(S, F, box, turned, piers, ground, z, floors, seed):
     """One tower on its base. box: the precast plane; turned: which corner is curved glass ('se' or 'sw').
 
     piers: (v0, v1) of the two precast piers that cut the long sides in three. z: heights of the parts above the ground:
-    foot of the lower band, foot and head of the glass, head of the upper band.
+    foot of the lower band, foot and head of the glass, head of the upper band. floors: from the lowest up, L where the
+    light stays on through the night, the rest have a few dim lamps. Neither tower is open yet; which floors those are is invented.
     """
     b, _ = S.on(ground)
     u0, v0, u1, v1 = box
@@ -29,11 +32,13 @@ def tower(S, F, box, turned, piers, ground, z, use, seed):
     corner = {"se": 1, "sw": 0}[turned]
     inner = [(u0 + 0.35, v0 + 0.35), (u1 - 0.35, v0 + 0.35), (u1 - 0.35, v1 - 0.35), (u0 + 0.35, v1 - 0.35)]
     glass = [F(*p) for p in rounded(inner, {corner: 6.0}, 1.5)]
-    rooms, bent = curtain(b, use, seed), curtain(b, use, seed, bay=1.5)
+    runs = [(k.start(), k.end(), {"use": HOSPITAL} if k.group()[0] == "L" else {"use": CIVIC, "level": 0.005}) for k in re.finditer("L+|[^L]+", floors)]
+    rooms, bent = ([curtain(b, seed=seed + 0.017 * k, bay=bay, **light) for k, (_, _, light) in enumerate(runs)] for bay in (3.0, 1.5))
     n = len(glass)
     for i in range(n):
         p, q = np.array(glass[i]), np.array(glass[(i + 1) % n])
-        b.wall((p[0], -p[1]), (q[0], -q[1]), g0, g1, part=rooms if np.hypot(*(q - p)) > 2.5 else bent, rows=10, color=PALE)
+        for (k0, k1, _), part in zip(runs, rooms if np.hypot(*(q - p)) > 2.5 else bent):
+            b.wall((p[0], -p[1]), (q[0], -q[1]), g0 + k0 * (g1 - g0) / 10, g0 + k1 * (g1 - g0) / 10, part=part, rows=k1 - k0, color=PALE)
     # The precast frame keeps its sharp corner above and below the curved glass, so both bands need an underside.
     rect = F.rect(u0, v0, u1, v1)
     b.prism(shapely.Polygon(ccw(rect)), band0, g0, bottom=True, ao=1.0, **stone)
@@ -143,11 +148,11 @@ def office_tower(S, F, ground):
     b, f = S.on(ground)
     box = (-56.7, -42.8, -14.7, 48.5)
     pod = (-64.4, -42.8, -14.7, 54.2)
-    tower(S, F, box, "se", ((-17.0, -12.4), (20.2, 24.8)), ground, (22.3, 25.2, 71.2, 74.4), OFFICE, 0.31)
+    tower(S, F, box, "se", ((-17.0, -12.4), (20.2, 24.8)), ground, (22.3, 25.2, 71.2, 74.4), "..L.LL..L.", 0.31)
     crown(S, F, box, (-54.5, -41.5, -18.5, 47.0), ground, 74.4, 76.7, 78.0, seed=11)
-    base(S, F, pod, ground, 13.4, 8.3, OFFICE, 0.12)
+    base(S, F, pod, ground, 13.4, 8.3, CIVIC, 0.12)
     y = lambda k: ground + k
-    glass = curtain(b, OFFICE, 0.52, storey=4.6)
+    glass = curtain(b, CIVIC, 0.52, storey=4.6)
     q = F.rect(*pod)
     front(b, [*q, q[0]], y(13.4), y(18.0), part=glass, rows=1, color=PALE)
     front(b, [*q, q[0]], y(18.0), y(18.5), color=(196, 192, 186), mat=PAINT)
@@ -160,7 +165,7 @@ def office_tower(S, F, ground):
     t = {"font": "bitter", "weight": 700, "depth": 0.18, "side": (120, 24, 30), "color": (214, 38, 44), "mat": LAMP, "light": 0.10, "prog": WITH_LAMPS}
     west = (-F.v[0], 0, F.v[1])
     b.text("St. Jude Children’s Research Hospital", F.at(box[0], 4.0, y(72.0)), right=west, cap=1.55, **t)
-    S.place("sj-office-tower", "Clinical Office Building, St. Jude", "Fifteen stories of offices for the people who run the clinics, built together with the outpatient tower beside it.", F.rect(*pod), ground, y(78))
+    S.place("sj-office-tower", "Clinical Office Building, St. Jude", "Fifteen stories of offices for the people who run the clinics. It is due to open in 2027, together with the outpatient tower beside it.", F.rect(*pod), ground, y(78))
 
 
 def slab_edge(b, ring, y0, y1, color=(206, 200, 192)):
@@ -171,7 +176,7 @@ def clinic_tower(S, F, ground):
     """Outpatient tower: the same dress, turned round, over a dark plant floor and a taller base."""
     b, f = S.on(ground)
     box = (16.5, -61.0, 58.0, 48.0)
-    tower(S, F, box, "sw", ((-32.2, -28.0), (17.4, 21.6)), ground, (23.6, 26.5, 72.5, 75.8), CIVIC, 0.77)  # not open yet: few lights
+    tower(S, F, box, "sw", ((-32.2, -28.0), (17.4, 21.6)), ground, (23.6, 26.5, 72.5, 75.8), ".LL..L..LL", 0.77)
     crown(S, F, box, (18.5, -60.0, 55.0, 46.5), ground, 75.8, 79.2, 80.8, well=(36.4, -17.5, 52.3, 8.5), seed=12)
     y = lambda k: ground + k
     glass = curtain(b, CIVIC, 0.18)

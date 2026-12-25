@@ -8,6 +8,7 @@ from shapely.geometry import Point, Polygon, box
 
 from . import forecourt, lodge, northside, yard
 from .kit import *
+from .plants import conifer
 from .pyramid import FACES, FOOT, FRAME, out_at, spot
 
 WALL = (180, 156, 134)
@@ -150,7 +151,7 @@ def recess(b, fine, back, low, ground, shade):
         u0, u1 = sorted((s * 17.0, s * end))
         logs(b, box(u0, 0.0, u1, low), (0, 0, 73.9), (1, 0, 0), color=SIDING)
         logs(b, box(0, ground - 1.5, 73.9 - back, low), (s * end, 0, 73.9 if s > 0 else back), (0, 0, -s), color=SIDING, ao=0.5)
-        log(b, [(s * end, ground - 1.0, 73.8), (s * end, low, 73.8)], 0.27, sides=8, caps=False, color=POST, ao=0.85)
+        log(b, [(s * end, ground - 1.0, 73.8), (s * end, low, 73.8)], 0.27, caps=False, color=POST, ao=0.85)
         u0, u1 = sorted((s * end, s * corner))
         b.wall((u0, back), (u1, back), ground - 1.5, low, **plaster)
         b.box((s * 35.0, (low + ground - 1.5) / 2, back + 0.3), (0.64, low - ground + 1.5, 0.75), skip=("-y", "+y"), **plaster)
@@ -250,7 +251,7 @@ def shade(b, fine, c, wide, deep, turn=0.0, eave=12.7, rise=0.65):
     q = [at(-w, -d, eave), at(w, -d, eave), at(w, d, eave), at(-w, d, eave), at(-r, 0, eave + rise), at(r, 0, eave + rise)]
     faces = [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4)]
     b.flat(q, faces, color=(92, 90, 88), mat=PAINT)
-    b.flat(q, [f[::-1] for f in faces], color=(80, 78, 76), mat=PAINT, ao=0.6)
+    b.flat(q, [f[::-1] for f in faces], color=(150, 148, 143), mat=MATTE)  # the cloth lets some daylight through
     for u, v in ((-w + 0.2, -d + 0.2), (w - 0.2, -d + 0.2), (w - 0.2, d - 0.2), (-w + 0.2, d - 0.2)):
         fine.beam(at(u, v, 10.4), at(u, v, eave + 0.05), 0.08, 0.08, color=(52, 50, 48), mat=PAINT)
     for u in (-w / 2, w / 2):
@@ -259,7 +260,7 @@ def shade(b, fine, c, wide, deep, turn=0.0, eave=12.7, rise=0.65):
         for v in (-0.85, 0.85):
             fine.box(at(u, v, 10.88), (1.4, 0.06, 0.36), yaw=-t, color=(56, 50, 46), mat=PAINT)
             fine.box(at(u, v, 10.66), (1.2, 0.4, 0.08), yaw=-t, color=(46, 42, 40), mat=PAINT)
-        fine.lathe([(0.0, eave - 0.32), (0.06, eave - 0.28), (0.07, eave - 0.2), (0.0, eave - 0.12)], at(u, 0, 0), sides=5, color=(255, 190, 112), mat=LAMP, light=0.9, prog=WITH_POWER)
+        fine.lathe([(0.0, eave - 0.32), (0.06, eave - 0.28), (0.07, eave - 0.2), (0.0, eave - 0.12)], at(u, 0, 0), sides=7, color=(200, 149, 86), mat=LAMP, light=0.9, prog=WITH_POWER)
 
 
 def bulbs(fine, p, q, sag, step=1.0):
@@ -273,7 +274,8 @@ def bulbs(fine, p, q, sag, step=1.0):
     for a, c in zip(pts, pts[1:]):
         fine.beam(a, c, 0.025, 0.025, color=(36, 34, 32), mat=PAINT)
     for x in pts[1:-1]:
-        fine.lathe([(0.0, x[1] - 0.17), (0.055, x[1] - 0.1), (0.0, x[1] - 0.02)], (x[0], 0, x[2]), sides=5, color=(255, 196, 120), mat=LAMP, light=1.6, prog=WITH_POWER)
+        bulb = [(0.0, -0.155), (0.027, -0.142), (0.04, -0.112), (0.033, -0.078), (0.015, -0.05), (0.015, 0.0)]
+        fine.lathe([(r, x[1] + y) for r, y in bulb], (x[0], 0, x[2]), sides=7, color=(200, 152, 92), mat=LAMP, light=2.4, prog=WITH_POWER)
 
 
 def terrace(b, fine):
@@ -301,18 +303,23 @@ def terrace(b, fine):
         bulbs(fine, p, q, sag)
     fine.beam(up((-54.4, -73.9), 10.4), up((-54.4, -73.9), 14.5), 0.09, 0.09, color=(48, 46, 44), mat=PAINT)
     # the barrel, its iron ring, the conifers, and pools of blue light on the floor
-    b.lathe([(0.62, 10.45), (0.62, 11.7), (0.0, 11.7)], up((-57.0, -69.0), 0), sides=8, color=(120, 92, 74), mat=BRICK)
+    b.lathe([(0.62, 10.45), (0.62, 11.7), (0.0, 11.7)], up((-57.0, -69.0), 0), sides=16, color=(120, 92, 74), mat=BRICK)
     start = len(b.uv)
-    b.lathe([(0.55, 11.7), (0.7, 12.2), (0.72, 12.6), (0.56, 13.2), (0.0, 13.2)], up((-57.0, -69.0), 0), sides=10, color=(104, 76, 54), mat=WOOD)
+    staves = [(0.55, 11.7), (0.635, 11.93), (0.695, 12.2), (0.715, 12.45), (0.695, 12.7), (0.635, 12.97), (0.55, 13.2)]
+    b.lathe([*staves, (0.55, 13.2), (0.0, 13.2)], up((-57.0, -69.0), 0), sides=20, color=(104, 76, 54), mat=WOOD)
     upright(b, start)
+    for y in (11.78, 12.06, 12.84, 13.12):  # hoops
+        r = np.interp([y - 0.035, y + 0.035], [s[1] for s in staves], [s[0] for s in staves]) + 0.008
+        fine.lathe([(r[0], y - 0.035), (r[1], y + 0.035)], up((-57.0, -69.0), 0), sides=20, color=(58, 54, 50), mat=METAL)
     ring = [up((-57.0 + 1.15 * np.cos(a), -69.0 + 1.15 * np.sin(a)), 14.4) for a in np.linspace(0, 2 * np.pi, 13)]
     for x, y in zip(ring, ring[1:]):
         fine.beam(x, y, 0.05, 0.16, color=(44, 42, 40), mat=PAINT)
     for x in ring[:-1:4]:
         fine.beam((x[0], 10.4, x[2]), x, 0.06, 0.06, color=(44, 42, 40), mat=PAINT)
+    rng = np.random.default_rng(321)
     for c, h in (((-64.0, -76.4), 2.7), ((-56.2, -76.6), 2.3), ((-49.2, -76.6), 2.4), ((-75.6, -66.0), 3.6), ((-70.5, -76.6), 1.5)):
-        b.lathe([(0.45, 10.45), (0.52, 11.0), (0.0, 11.0)], up(c, 0), sides=8, color=(74, 64, 56), mat=WOOD)
-        b.lathe([(0.0, 10.95), (0.78, 11.2), (0.62, 11.2 + 0.4 * (h - 0.5)), (0.3, 10.9 + 0.75 * h), (0.0, 10.95 + h)], up(c, 0), sides=8, color=(52, 72, 52), mat=PLANTING)
+        b.lathe([(0.45, 10.45), (0.52, 11.0), (0.0, 11.0)], up(c, 0), sides=14, color=(74, 64, 56), mat=WOOD)
+        conifer(b, c, 10.95, 0.78, h, (50, 68, 50), rng, sides=10, size=0.17, leaves=45)
     for c, r in (((-60.0, -73.0), 1.9), ((-52.9, -73.4), 2.2), ((-67.2, -75.4), 1.8)):
         a = np.linspace(0, 2 * np.pi, 13)[:-1]
         rim = [up((c[0] + r * np.cos(k), c[1] + r * np.sin(k)), 10.475) for k in a]

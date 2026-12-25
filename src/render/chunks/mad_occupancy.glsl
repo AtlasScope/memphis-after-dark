@@ -10,7 +10,7 @@ float litShare(int use, bool shop, float h) {
   if (use == 2) return 0.10 + 0.5 * gate(late, 9.0, 23.0, 1.0);
   if (use == 3) return 0.12;
   if (use == 4) return 0.07 + 0.45 * gate(h, 6.8, 17.6, 0.8);
-  if (use == 5) return 0.10 + 0.38 * gate(late, 17.0, 24.2, 1.2) + 0.10 * gate(h, 5.5, 8.5, 0.8);
+  if (use == 5) return 0.07 + 0.17 * gate(late, 17.0, 24.2, 1.2) + 0.10 * gate(h, 5.5, 8.5, 0.8); // one in five at 10 pm, counted on a photograph of two hotels (4 July 2007, 267 windows)
   if (use == 6) return 0.42 + 0.30 * gate(h, 6.0, 21.5, 1.2);
   if (use == 7) return 0.03;
   if (use == 10) return 0.04 + 0.4 * gate(h, 6.8, 16.5, 0.6);

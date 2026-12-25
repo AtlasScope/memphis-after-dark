@@ -19,6 +19,8 @@ export interface Hull {
   paint: number
   name: string
   tow: Tow | null
+  /** She carries guests who can be seen on deck. */
+  riders: boolean
   /** From the middle of the boat: farthest point ahead, astern, and half the greatest width. */
   ahead: number
   astern: number
@@ -44,6 +46,8 @@ export interface Afloat {
   away: number
 }
 
+/** Radius of the paddle wheel's model, metres. */
+const WHEEL = 2.35
 const CARGO_ROW: Partial<Record<Cargo, string>> = { stone: 'd0', sand: 'd1' }
 const LETTERS: Record<string, string> = { w: 'h1', r: 'h7', g: 'h6', b: 'h8', k: 'h5' }
 
@@ -81,7 +85,8 @@ export class Yard {
     const length = shape.length * raw.scale
     const tow = buildTow(raw, k, length, stage)
     const rows: Record<string, string> = {
-      queen: hash01(seed, 3) < 0.5 ? 'queen' : 'belle',
+      island: 'island',
+      queen: raw.name?.startsWith('Memphis Queen') ? 'queen' : 'belle',
       viking: 'viking',
       dredge: 'plain',
       pontoon: 'plain',
@@ -98,6 +103,7 @@ export class Yard {
       paint: rows[raw.model] ? this.fleet.paint(rows[raw.model]!) : this.pick(raw.kind === 'harbour' ? 'tug' : 'line', hash01(seed, 3)),
       name: raw.name ?? '',
       tow,
+      riders: raw.model === 'island',
       ahead: tow ? tow.reach : length / 2,
       astern: length / 2,
       half: Math.max(shape.width * raw.scale, tow?.width ?? 0) / 2,
@@ -113,8 +119,8 @@ export class Yard {
     return { x: at.e - sin * hull.antenna, z: -(at.n - cos * hull.antenna), y, h: at.h, sin, cos }
   }
 
-  /** `legible` says that the camera is close enough to read the name. */
-  boat(hull: Hull, s: Spot, fade: number, lit: number, seconds: number, moving: number, legible: boolean): void {
+  /** `legible` says that the camera is close enough to read the name, `made` how many metres she has made through the water. */
+  boat(hull: Hull, s: Spot, fade: number, lit: number, seconds: number, moving: number, legible: boolean, made: number): void {
     const p = this.p
     const small = hull.length < 12
     p.model = hull.model
@@ -135,14 +141,22 @@ export class Yard {
     p.lit = lit
     this.fleet.add(p)
     const wheel = this.fleet.about(hull.model).marks.wheel
-    if (wheel) this.wheel(s, hull.raw.scale, wheel, moving * seconds * 0.55, fade)
+    // A quarter of a wheel's work goes into slip.
+    if (wheel) this.wheel(s, hull.raw.scale, wheel, made / (0.75 * WHEEL * (wheel[3] ?? 1) * hull.raw.scale), fade)
   }
 
-  /** The paddle wheel turns with the way she makes. */
+  /** People on the open deck, drawn just after their boat. */
+  riders(hull: Hull, s: Spot, fade: number, lit: number): void {
+    if (fade <= 0) return
+    this.fixed('riders', s.x, s.y, s.z, s.h, { scale: hull.raw.scale, fade, lit })
+  }
+
+  /** The paddle wheel, turned by an angle. `at` is where its axle lies in the boat, and its size. */
   wheel(s: Spot, scale: number, at: number[], turn: number, fade: number): void {
     const p = this.p
     const ahead = at[1]! * scale
     p.model = this.m['wheel']!
+    p.scale = (at[3] ?? 1) * scale
     p.x = s.x + s.sin * ahead
     p.z = s.z - s.cos * ahead
     p.y = s.y + at[2]! * scale

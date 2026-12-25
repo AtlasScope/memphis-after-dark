@@ -1,5 +1,5 @@
 /** Wind, leaves, jets and thunder: what air does by itself. */
-import { TAU, addLoop, addNWave, between, breathe, db, edges, gauss, levelled, loopSize, noiseLoop, rng, spectrum, struck, wander, Biquad, type Clip } from './core'
+import { LOOP_LUFS, TAU, addLoop, addNWave, bands, between, breathe, db, edges, gauss, levelled, loopSize, noiseLoop, rng, spectrum, struck, wander, Biquad, type Clip } from './core'
 
 export function wind(rate: number): Clip {
   const n = loopSize(11, rate)
@@ -34,22 +34,27 @@ export function leaves(rate: number): Clip {
   return levelled(rate, x)
 }
 
-/** Jet exhaust tearing at still air, as it reaches the ground a mile away. */
+/** Jet exhaust tearing at still air, between two landings on record: one right behind the fence, one half a mile up. */
 export function roar(rate: number): Clip {
   const n = loopSize(11, rate)
-  const [x] = noiseLoop(n, rate, 101, spectrum([
-    [25, -12],
-    [70, -3],
-    [180, 0],
-    [450, -2],
-    [1000, -5],
-    [2200, -9],
-    [4500, -16],
-    [10000, -30],
+  const [x] = noiseLoop(n, rate, 101, bands([
+    [25, -14],
+    [50, -5],
+    [80, -2],
+    [160, 0],
+    [315, 0],
+    [500, -1.5],
+    [800, -3.5],
+    [1250, -6],
+    [2000, -10],
+    [3150, -15],
+    [5000, -21],
+    [10000, -34],
   ]))
   // Pockets of warmer and cooler air bend the sound away and back again.
   breathe(x, wander(n, rate, 102, 0.25, 4), 2.2)
-  return levelled(rate, [x])
+  // Rumble moves the meter more than the ear.
+  return levelled(rate, [x], LOOP_LUFS + 2)
 }
 
 /** The big fan at the front of a turning engine: its blades, twice its blades, and the turbine behind. */

@@ -22,16 +22,6 @@ export class View {
     return this
   }
 
-  /** Whether any of a box may be in sight, given by its middle and half its size. */
-  box(x: number, y: number, z: number, hx: number, hy: number, hz: number): boolean {
-    const s = this.sides
-    for (let i = 0; i < 16; i += 4) {
-      const out = s[i]! * x + s[i + 1]! * y + s[i + 2]! * z + s[i + 3]!
-      if (out < -(Math.abs(s[i]!) * hx + Math.abs(s[i + 1]!) * hy + Math.abs(s[i + 2]!) * hz)) return false
-    }
-    return true
-  }
-
   /** Whether any of a ball may be in sight. */
   ball(x: number, y: number, z: number, r: number): boolean {
     const s = this.sides

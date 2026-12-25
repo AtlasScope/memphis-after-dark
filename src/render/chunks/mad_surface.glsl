@@ -2,6 +2,7 @@
 #define MAD_SURFACE
 #include <mad_lightmap>
 uniform vec4 uBeamAt[2], uBeamTo[2];
+uniform vec4 uBurstAt[2], uBurstColor[2];
 uniform vec3 uKeyDir, uKeyColor;
 uniform float uCloudShadow;
 uniform float uWindowLevel, uHour, uNight, uWet, uSnow, uClipY, uPixel;
@@ -135,9 +136,9 @@ vec3 shadeSurface(Surface s, vec3 world) {
   vec3 V = normalize(uCam - world);
   vec3 N = s.normal;
   float nv = max(dot(N, V), 1e-3);
-  vec3 lm = lightMapAt(world.xz + N.xz * 2.2);
+  vec4 lt = lightTexel(world.xz + N.xz * 2.2);
   // Streets sit in the shade of the buildings around them; the sky opens up with height.
-  float open = mix(lm.b, 1.0, saturate(s.height / 60.0));
+  float open = skyViewAt(lt.a, max(s.height, 0.0));
   float vis = s.ao * open;
   vec3 f0 = mix(vec3(0.04), s.albedo, s.metal);
   vec3 diff = s.albedo * (1.0 - s.metal);
@@ -160,12 +161,15 @@ vec3 shadeSurface(Surface s, vec3 world) {
   // Street lamps shine down from about nine metres; above that only light bounced off the ground remains.
   float h = max(s.height, 0.0);
   float facing = mix(0.58, 1.0, saturate(N.y)) * mix(1.0, 0.35, saturate(-N.y));
-  float direct = facing * (1.0 - smoothstep(6.0, 13.0, h));
+  // The lamps hang only a little higher than low roofs and to one side: hardly any of the light in the street gets there.
+  float roof = smoothstep(0.55, 0.9, N.y) * smoothstep(2.5, 5.5, h);
+  float direct = facing * (1.0 - smoothstep(6.0, 13.0, h)) * (1.0 - 0.84 * roof);
   float bounce = 0.05 * exp(-h / 16.0) * mix(1.0, 1.5, saturate(-N.y));
   float grid = powerAt(world.xz);
-  vec3 Ea = lm.r * uLampLevel * uLampColor * (direct + bounce);
-  if (uLampLevel > 0.0) Ea += lampsAround(world.xz + N.xz * 24.0) * uLampLevel * uLampColor * vec3(1.0, 0.92, 0.8) * 0.34 * mix(1.0, 0.12, saturate(N.y)) * exp(-h / 85.0);
-  Ea += lm.g * uWarmLevel * vec3(1.0, 0.78, 0.52) * (exp(-h / 4.5) + 0.05 * exp(-h / 18.0)) * mix(0.8, 1.0, saturate(N.y));
+  vec3 Ea = lampLight(lt) * (direct + bounce);
+  float warm = warmLight(lt);
+  if (uLampLevel > 0.0) Ea += lampLight(lightAround(world.xz + N.xz * 24.0)) * vec3(1.0, 0.92, 0.8) * 0.34 * mix(1.0, 0.12, saturate(N.y)) * exp(-h / 85.0);
+  Ea += warm * vec3(1.0, 0.78, 0.52) * (exp(-h / 4.5) + 0.05 * exp(-h / 18.0)) * mix(0.8, 1.0, saturate(N.y)) * (1.0 - 0.95 * roof);
   L += diff / PI * Ea * s.ao * grid;
   for (int i = 0; i < 2; i++) {
     if (uBeamAt[i].w <= 0.0) continue; // searchlights of tows
@@ -174,11 +178,22 @@ vec3 shadeSurface(Surface s, vec3 world) {
     to /= sqrt(r2);
     L += diff / PI * uBeamAt[i].w * smoothstep(uBeamTo[i].w, 1.0, dot(-to, uBeamTo[i].xyz)) / r2 * max(dot(N, to), 0.0);
   }
+  for (int i = 0; i < 2; i++) {
+    if (uBurstAt[i].w <= 0.0) continue; // fireworks: a ball of stars, which glass and wet stone show as a patch of light
+    vec3 to = uBurstAt[i].xyz - world;
+    float wide = uBurstColor[i].w, r2 = dot(to, to) + wide * wide * 0.3, blur = wide * wide / r2 + 0.3 * s.rough * s.rough;
+    to /= sqrt(r2);
+    vec3 F = f0 + (1.0 - f0) * pow(1.0 - nv, 5.0);
+    float seen = smoothstep(1.0 - 0.9 * blur, 1.0 - 0.1 * blur, dot(reflect(-V, N), to)) / (PI * blur);
+    L += uBurstColor[i].rgb * uBurstAt[i].w / r2 * vis * (diff / PI * (0.8 * max(dot(N, to), 0.0) + 0.1 + 0.1 * N.y) + F * seen);
+  }
   // The bolt gives a hard light, the cloud it lights up from within a soft one.
   if (uStroke.w > 0.0) L += diff / PI * uStroke.w * vec3(0.78, 0.87, 1.0) * (0.7 * max(dot(N, uStroke.xyz), 0.0) + 0.3 * (0.6 + 0.4 * N.y)) * s.ao;
   L = L * uExposure;
 
   vec3 amb = skyIrradiance(N) * vis;
+  // Walls and crowns that hide the sky are lit themselves, by the rest of the sky and here and there by the sun.
+  amb += vec3(0.30, 0.26, 0.21) * (1.0 - open) * s.ao * (0.35 * skyIrradiance(vec3(0.0, 1.0, 0.0)) + uKeyColor * uCloudShadow * uExposure * (0.19 * length(uKeyDir.xz) + 0.25 * max(uKeyDir.y, 0.0)));
   L += diff / PI * amb;
   vec3 R = reflect(-V, N);
   float horizon = saturate(1.0 + R.y * 1.4);

@@ -1,10 +1,13 @@
 """Car parks of the whole city outside downtown, for the cars that stand there.
 
 Along every mapped aisle there is a row of stalls on both sides. The aerial picture of 2025 says where a row really is on
-pavement; buildings, streets and other aisles cut it short. Car parks without mapped aisles are filled with rows along
-their longest side. What stands around a car park says who parks there, and the distance to the door which stalls fill
-up first. Driveways of houses get one or two cars.
+pavement; buildings, streets and other aisles cut it short. Car parks without mapped aisles, and those that no map shows
+(traffic_paving.py), are filled with rows that follow the cars in the picture. What stands around a car park says who parks
+there, the distance to the door which stalls fill up first, and the picture how much the place is used at all. Driveways of
+houses get one or two cars.
 """
+from importlib import import_module
+
 import duckdb
 import numba
 import numpy as np
@@ -41,6 +44,10 @@ VOTES = {
 LAND = {"retail": "shop", "commercial": "office", "industrial": "works", "residential": "home", "religious": "church", "school": "school", "hospital": "medical", "university": "school", "college": "school"}
 #: Night shift and day shift of the parcel hub, and the travellers' car parks of the airport (east, north, east, north)
 HUB = (6900.0, -11300.0, 10400.0, -8300.0)
+
+
+def find():
+    return import_module("traffic_paving").find()
 
 
 class Tables:
@@ -120,8 +127,9 @@ def from_shape(g):
 
 
 @numba.njit(cache=True)
-def settle(mask, x0, y0, cell, rows, pitch, depth, out):
-    """Which stalls of each row are free. A stall that is taken blocks its ground for later rows."""
+def settle(mask, shape, x0, y0, cell, rows, pitch, depth, out):
+    """Which stalls of each row are free. A stall that is taken blocks its ground for later rows. Rows made for a shape (its
+    number is in column 5, 0 for none) stay inside it."""
     h, w = mask.shape
     n = 0
     for r in range(len(rows)):
@@ -136,7 +144,7 @@ def settle(mask, x0, y0, cell, rows, pitch, depth, out):
                     x = ax + ux * (m + j * 0.42 * pitch) + vx * i * 0.235 * depth
                     y = ay + uy * (m + j * 0.42 * pitch) + vy * i * 0.235 * depth
                     c, q = int((x - x0) / cell), int((y - y0) / cell)
-                    if c < 0 or q < 0 or c >= w or q >= h or not mask[q, c]:
+                    if c < 0 or q < 0 or c >= w or q >= h or not mask[q, c] or (rows[r, 5] > 0 and shape[q, c] != rows[r, 5]):
                         ok = False
                         break
                 if not ok:
@@ -204,20 +212,32 @@ def main(path):
     print(len(lots), "car parks,", len(aisles), "aisles,", len(drives), "driveways", flush=True)
 
     rows = from_aisles(aisles)
-    # Car parks of which the map shows no aisles
+    owner = [-1] * len(rows)
+    # Car parks that the picture shows, unless the map has their aisles; what is left of those on the map
+    found = find()
+    seen = np.array([f[0] for f in found], dtype=object)
     tree = shapely.STRtree(aisles)
-    i, j = tree.query(lots, predicate="intersects")
-    known = np.bincount(i, weights=shapely.length(aisles[j]), minlength=len(lots))
+
+    def bare(g):
+        i, j = tree.query(g, predicate="intersects")
+        known = np.bincount(i, weights=shapely.length(shapely.intersection(aisles[j], g[i])), minlength=len(g))
+        return known * 14 < 0.3 * shapely.area(g)
+
+    ok = bare(seen)
+    for k in np.flatnonzero(ok):
+        rows += found[k][2]
+        owner += [k] * len(found[k][2])
     area = shapely.area(lots)
-    bare = (known * 12 < 0.25 * area) & (area > 900)
-    first = len(rows)
-    owner = np.full(len(rows), -1)
-    for k in np.flatnonzero(bare):
+    i, j = shapely.STRtree(seen).query(lots, predicate="intersects")
+    common = np.bincount(i, weights=shapely.area(shapely.intersection(lots[i], seen[j])), minlength=len(lots))
+    rest = np.flatnonzero(bare(lots) & (area > 900) & (common < 0.35 * area))
+    for k in rest:
         new = from_shape(lots[k])
         rows += new
-        owner = np.r_[owner, np.full(len(new), k)]
-    rows = np.array(rows)
-    print(first, "rows along aisles,", len(rows) - first, "in", bare.sum(), "bare car parks", flush=True)
+        owner += [len(seen) + k] * len(new)
+    rows, owner = np.array(rows), np.array(owner)
+    shapes = np.concatenate([seen, lots])
+    print((owner < 0).sum(), "rows along aisles,", ok.sum(), "car parks from the picture,", len(rest), "from the map alone", flush=True)
 
     picture = rasterio.open(raster("imagery/r1_2025_120.tif"))
     lonlat = pyproj.Transformer.from_crs(LOCAL_CRS, "EPSG:4326", always_xy=True)
@@ -225,6 +245,9 @@ def main(path):
     mid = rows[:, :2] + rows[:, 2:4] * rows[:, 4:5] / 2
     street_tree = shapely.STRtree(streets)
     inside = (mid[:, 0] > DOWNTOWN[0]) & (mid[:, 0] < DOWNTOWN[2]) & (mid[:, 1] > DOWNTOWN[1]) & (mid[:, 1] < DOWNTOWN[3])
+    from rasterio.features import rasterize
+    from rasterio.transform import Affine
+
     for by in np.arange(-HALF, HALF, BLOCK):
         for bx in np.arange(-HALF, HALF, BLOCK):
             hit = np.flatnonzero((mid[:, 0] >= bx) & (mid[:, 0] < bx + BLOCK) & (mid[:, 1] >= by) & (mid[:, 1] < by + BLOCK) & ~inside)
@@ -235,24 +258,27 @@ def main(path):
             got = T.db.execute(f"select ST_AsWKB(geometry) from '{RAW}/overture/building.parquet' where bbox.xmin < {lon[1]} and bbox.xmax > {lon[0]} and bbox.ymin < {lat[1]} and bbox.ymax > {lat[0]}").fetchall()
             walls = shapely.transform(shapely.from_wkb(np.array([bytes(r[0]) for r in got], dtype=object)), lambda p: np.stack(T.to.transform(p[:, 0], p[:, 1]), 1) + SHIFT) if got else np.zeros(0, object)
             free = ground(bx - 40, by - 40, picture, np.concatenate([walls, streets[street_tree.query(box)]]))
-            # Rows made from a shape stay inside it
-            for k in np.unique(owner[hit]):
-                some = hit[owner[hit] == k]
-                mask = free
-                if k >= 0:
-                    from rasterio.features import rasterize
-                    from rasterio.transform import Affine
-
-                    mask = free & (rasterize([(lots[k], 1)], free.shape, transform=Affine(0.8, 0, bx - 40, 0, 0.8, by - 40), fill=0, dtype="uint8") == 1)
-                out = np.zeros((60000, 2), np.int32)
-                n = settle(mask, bx - 40, by - 40, 0.8, rows[some, :5].copy(), PITCH, DEPTH, out)
-                kept.append(np.c_[some[out[:n, 0]], out[:n, 1]])
-                if k >= 0:
-                    free &= mask | (rasterize([(lots[k], 1)], free.shape, transform=Affine(0.8, 0, bx - 40, 0, 0.8, by - 40), fill=0, dtype="uint8") == 0)
+            some = np.unique(owner[hit][owner[hit] >= 0])
+            shape = rasterize([(shapes[k], n + 1) for n, k in enumerate(some)], free.shape, transform=Affine(0.8, 0, bx - 40, 0, 0.8, by - 40), fill=0, dtype="int32") if len(some) else np.zeros(free.shape, np.int32)
+            hit = hit[np.argsort(owner[hit], kind="stable")]  # aisles of the map first
+            own = np.where(owner[hit] >= 0, np.searchsorted(some, owner[hit]) + 1, 0) if len(some) else np.zeros(len(hit))
+            out = np.zeros((120000, 2), np.int32)
+            n = settle(free, shape, bx - 40, by - 40, 0.8, np.c_[rows[hit, :5], own], PITCH, DEPTH, out)
+            kept.append(np.c_[hit[out[:n, 0]], out[:n, 1]])
         print("north", by, sum(len(k) for k in kept), flush=True)
     kept = np.concatenate(kept)
     np.savez_compressed(RAW / "work" / "traffic_lots.npz", rows=rows, kept=kept)
     return publish(path, T, rows, kept, drives)
+
+
+def used(xy):
+    """How much of a car park is used, 0.1 to 1: the share of its ground on which the picture is restless."""
+    found = find()
+    share = np.array([f[1] for f in found])
+    out = np.full(len(xy), 0.75)
+    i, j = shapely.STRtree(np.array([f[0] for f in found], dtype=object)).query(shapely.points(xy), predicate="dwithin", distance=2.0)
+    out[i] = np.clip((share[j] - 0.14) / 0.26, 0.1, 1)
+    return out
 
 
 def publish(path, T, rows, kept, drives):
@@ -308,12 +334,16 @@ def publish(path, T, rows, kept, drives):
     _, group = connected_components(sp.coo_matrix((np.ones(len(i)), (i, j)), (len(m), len(m))), directed=False)
     # The share of stalls of the same car park that are nearer to a door
     ra, rb = np.zeros(len(m)), np.zeros(len(m))
-    for g in np.unique(group):
-        k = np.flatnonzero(group == g)
+    order = np.argsort(group, kind="stable")
+    for k in np.split(order, np.flatnonzero(np.diff(group[order])) + 1):
         v = np.sort(np.concatenate([np.linspace(da[x], db_[x], c[x]) for x in k]))
         ra[k], rb[k] = np.searchsorted(v, da[k]) / len(v), np.searchsorted(v, db_[k], "right") / len(v)
         # Everybody in a car park came for the same thing
         use[k] = np.bincount(use[k], weights=c[k], minlength=len(USES)).argmax()
+
+    # Where the picture shows few cars only the busiest hours bring some
+    full = used(m)
+    ra, rb = 1 - (1 - ra) * full, 1 - (1 - rb) * full
 
     # One or two cars at the far end of driveways
     ends = []

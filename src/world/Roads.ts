@@ -4,7 +4,7 @@
  * Three sets of tiles: detailed ones (kerbs, crowns, joints, every mark) close to the camera, flat
  * strips for the middle distance, which melt into the aerial picture, and raised roads as solid
  * bodies. A dither hands over from the first to the second at the distance up to which all detailed
- * tiles have arrived.
+ * tiles have arrived. Signals and signs are in roads/Signs.ts.
  */
 import { Box3, BufferAttribute, BufferGeometry, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, FrontSide, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, RedFormat, ShaderMaterial, Sphere, SrcAlphaFactor, Texture, UnsignedByteType, Vector3, Vector4, ZeroFactor } from 'three'
 import { belongs, globals, ORTHO, SURFACE } from '../render/globals'
@@ -14,6 +14,7 @@ import { readColumns } from '../city/network'
 import { SIDE, type MeshOptions, type StreetMesh } from '../workers/roads.decode'
 import { gunzip, loadLookup } from './loader'
 import { ROOT_MIN, TileIndex, tileKey, tileSize } from './quadtree'
+import { Signs } from './roads/Signs'
 import type { Context, Frame, System } from './World'
 import vert from '../render/shaders/road.vert.glsl?raw'
 import frag from '../render/shaders/road.frag.glsl?raw'
@@ -78,6 +79,7 @@ export class Roads implements System {
   private lineBox = new Box3()
   /** Contact wires come first in the list, then arms, hangers and stays. */
   private spans = [0, 0] as [number, number]
+  private signs: Signs | null = null
 
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
@@ -100,6 +102,7 @@ export class Roads implements System {
       this.line = this.overhead(await gunzip(r))
       ctx.engine.scene.add(this.line)
     })
+    this.signs = new Signs(ctx)
   }
 
   /** The contact wire of the trolley and what holds it, drawn like the wires of the power network. */
@@ -325,6 +328,7 @@ export class Roads implements System {
   update(f: Frame): void {
     this.tick++
     if (!this.materials) return
+    this.signs?.update(f)
     const cam = f.camera.position
     if (this.busy && this.ctx.loader.pending === 0) {
       // Some tiles could not be loaded: go on without them.

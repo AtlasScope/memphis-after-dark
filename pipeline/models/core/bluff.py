@@ -63,7 +63,7 @@ def comfort(p):
     O = p.faces(ring)
     for f in O:
         f.blocks([(0, f.L, band, top)], 0.0, -0.3, faces="f", **white)
-        f.blocks([(0, f.L, top, top + 0.12)], 0.06, -0.36, faces="ftb", **coping)
+        f.blocks([(0, f.L, top, top + 0.12)], 0.06, -0.36, faces="ftbi", **coping)
     flatten(b, shapely.Polygon(ring).difference(shapely.Polygon(grow(inner, -0.6))), lambda q: np.stack([q[:, 0], np.full(len(q), band), -q[:, 1]], 1), -UP, True, **(white | {"ao": 0.55}))
     deck = matte(150, 146, 138)
     lid(b, rect(-22.3, split, 23.1, 22.9), north, **deck)

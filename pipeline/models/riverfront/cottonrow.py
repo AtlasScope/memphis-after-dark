@@ -49,9 +49,9 @@ def shell(b, lot, foot, top, back, fall, side, rear, stories=3, parapet=0.7):
     face(b, (WEST + 0.4, v1), (WEST + 0.4, v0), top - 0.1, top + parapet, **(kw | dict(ao=0.7)))
 
 
-def shopfronts(b, v1, length, foot, top, bays, stone, glass_color=(24, 28, 30), lit=0.02):
-    """Glass between piers under a beam."""
-    part = b.glazing(length / bays, top - foot, length / bays - 0.9, top - foot - 0.75, lift=-0.1, recess=0.45, mull=((length / bays - 0.9) / 3, 2.5), bar=0.08, frame=(58, 56, 52), glass=glass_color, mirror=0.15, blinds=0.15, level=lit, shop=True, **OLD)
+def shopfronts(b, v1, length, foot, top, bays, stone, glass_color=(24, 28, 30), lit=0.02, seed=0.2):
+    """Glass between piers under a beam. The seed picks what stands behind it: 0.2 and 0.8 curtains, 0.45 and 0.65 goods."""
+    part = b.glazing(length / bays, top - foot, length / bays - 0.9, top - foot - 0.75, lift=-0.1, recess=0.45, mull=((length / bays - 0.9) / 3, 2.5), bar=0.08, frame=(58, 56, 52), glass=glass_color, mirror=0.15, blinds=0.15, level=lit, shop=True, seed=seed, **OLD)
     front(b, v1, 0, length, foot - 2.5, foot, **stone)
     front(b, v1, 0, length, foot, top, part=part, cols=bays, rows=1, **stone)
 
@@ -62,7 +62,7 @@ def white(b, fine):
     back, end = 14.6, ENDS["white"]
     kw = dict(color=CONCRETE_WHITE, mat=CONCRETE)
     part = b.glazing(5.57, 4.1, 3.8, 2.25, lift=0.15, recess=0.3, mull=(0.95, 0.75), bar=0.05, frame=(64, 68, 66), glass=(34, 44, 42), mirror=0.25, blinds=0.35, level=0.013, cool=0.4, use=OFFICE)
-    shop = b.glazing(5.57, 4.0, 4.2, 2.9, lift=-0.2, recess=0.4, mull=(1.4, 2.2), bar=0.06, frame=(58, 60, 58), glass=(26, 30, 30), mirror=0.2, blinds=0.1, level=0.02, shop=True, use=OFFICE)
+    shop = b.glazing(5.57, 4.0, 4.2, 2.9, lift=-0.2, recess=0.4, mull=(1.4, 2.2), bar=0.06, frame=(58, 60, 58), glass=(26, 30, 30), mirror=0.2, blinds=0.1, level=0.02, shop=True, use=OFFICE, seed=0.8)
     for p, q, n in (((back, v1), (WEST, v1), 4), ((WEST, v1), (WEST, v0), 4)):
         face(b, p, q, -1.5, 0.0, **kw)
         face(b, p, q, 0.0, 3.9, part=shop, cols=n, rows=1, **kw)
@@ -133,7 +133,7 @@ def tall(b, fine):
     length = v1 - v0
     stone = dict(color=STONE_GREY, mat=STONE)
     shell(b, "tall", 0.8, 19.4, EAST, 1.15, DARK_BRICK, (134, 92, 78), stories=4, parapet=0.8)
-    shopfronts(b, v1, length, 0.6, 5.7, 6, stone, lit=0.02)
+    shopfronts(b, v1, length, 0.6, 5.7, 6, stone, lit=0.02, seed=0.45)
     slim = b.glazing(1.22, 4.2, 0.86, 3.3, recess=0.45, mull=(0, 1.65), bar=0.07, frame=(182, 176, 162), glass=(34, 42, 40), mirror=0.2, blinds=0.5, level=0.011, **OLD)
     arch = b.glazing(2.25, 7.3, 1.55, 6.35, lift=0.1, recess=0.5, mull=(0.78, 1.59), bar=0.09, frame=(182, 176, 162), glass=(30, 36, 36), mirror=0.2, blinds=0.4, arch=1.0, level=0.012, **OLD)
     centers = [4.25, 11.25, 18.25]
@@ -172,7 +172,7 @@ def narrow(b, fine):
     v0, v1 = LOTS["narrow"]
     brick = dict(color=ORANGE_BRICK, mat=BRICK)
     shell(b, "narrow", 1.0, 15.45, EAST, 3.15, DARK_BRICK, (146, 96, 80))
-    shopfronts(b, v1, v1 - v0, 1.0, 5.2, 3, dict(color=(120, 84, 72), mat=BRICK), lit=0.018)
+    shopfronts(b, v1, v1 - v0, 1.0, 5.2, 3, dict(color=(120, 84, 72), mat=BRICK), lit=0.018, seed=0.8)
     pane = dict(frame=(214, 208, 196), glass=(60, 66, 68), mirror=0.1, blinds=0.7, recess=0.25, level=0.01, **OLD)
     two = b.glazing(0.98, 3.5, 0.86, 2.0, lift=0.1, mull=(0, 1.0), bar=0.07, **pane)
     front(b, v1, 0, v1 - v0, 5.2, 6.8, **brick)

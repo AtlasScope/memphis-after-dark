@@ -114,6 +114,12 @@ export class Core {
     return answer
   }
 
+  /** Random number and paint of trip k of a window. */
+  look(index: number, k: number): { seed: number; paint: number } | null {
+    const kept = this.kept.get(index)
+    return kept ? { seed: kept.seed[k]!, paint: kept.paint[k]! } : null
+  }
+
   whereBus(id: number, t: number): TripPose | null {
     const kept = this.kept.get(Math.floor(t / WINDOW))
     const k = kept?.buses.get(id)

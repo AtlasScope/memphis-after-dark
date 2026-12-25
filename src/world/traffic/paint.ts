@@ -1,6 +1,7 @@
 /**
  * Colours of vehicles. Shares of new cars in North America in the last years (white, black, grey and silver make four out of
- * five) with a little more silver, red, blue and beige for the older cars that are still on the road.
+ * five) with a little more silver, red, blue and beige for the older cars that are still on the road. White paint sends
+ * back about two thirds of the light.
  */
 import { MODEL } from './fleet'
 
@@ -8,8 +9,8 @@ type Tone = readonly [share: number, rgb: number]
 const rgb = (r: number, g: number, b: number): number => r | (g << 8) | (b << 16)
 
 const CARS: readonly Tone[] = [
-  [0.19, rgb(232, 233, 231)], // white
-  [0.05, rgb(222, 219, 210)], // pearl
+  [0.19, rgb(213, 214, 212)], // white
+  [0.05, rgb(204, 201, 192)], // pearl
   [0.2, rgb(17, 18, 20)], // black
   [0.09, rgb(73, 77, 81)], // grey
   [0.07, rgb(98, 101, 103)],
@@ -30,7 +31,7 @@ const CARS: readonly Tone[] = [
 ]
 /** Work trucks and vans are white, now and then the colour of the company. */
 const WORK: readonly Tone[] = [
-  [0.78, rgb(228, 229, 226)],
+  [0.78, rgb(210, 211, 208)],
   [0.07, rgb(160, 163, 165)],
   [0.05, rgb(33, 51, 92)],
   [0.04, rgb(140, 24, 26)],
@@ -38,7 +39,7 @@ const WORK: readonly Tone[] = [
   [0.03, rgb(204, 168, 52)],
 ]
 const TRACTORS: readonly Tone[] = [
-  [0.44, rgb(226, 227, 224)],
+  [0.44, rgb(210, 211, 208)],
   [0.14, rgb(124, 20, 24)],
   [0.14, rgb(28, 46, 92)],
   [0.1, rgb(22, 23, 25)],
@@ -47,7 +48,7 @@ const TRACTORS: readonly Tone[] = [
   [0.06, rgb(196, 92, 30)],
 ]
 const TRAILERS: readonly Tone[] = [
-  [0.84, rgb(222, 223, 220)],
+  [0.84, rgb(206, 207, 204)],
   [0.05, rgb(178, 181, 183)],
   [0.04, rgb(46, 74, 130)],
   [0.04, rgb(190, 152, 40)],
@@ -78,11 +79,11 @@ function choose(from: readonly Tone[], x: number): number {
 }
 
 const FIXED = new Map<number, number>([
-  [MODEL.police, rgb(230, 231, 230)],
-  [MODEL.ambulance, rgb(232, 232, 230)],
-  [MODEL.parcel, rgb(236, 236, 233)],
+  [MODEL.police, rgb(212, 213, 212)],
+  [MODEL.ambulance, rgb(214, 214, 212)],
+  [MODEL.parcel, rgb(216, 216, 213)],
   [MODEL.schoolbus, rgb(222, 146, 20)],
-  [MODEL.citybus, rgb(230, 231, 229)],
+  [MODEL.citybus, rgb(212, 213, 211)],
   [MODEL.carriage, rgb(236, 233, 226)],
   [MODEL.pedicab, rgb(150, 24, 28)],
 ])

@@ -48,7 +48,7 @@ def build(S):
     ring([(6.1, g + 0.3), (6.1, g + 1.72)], color=(146, 136, 124), mat=BRICK)
     for i in range(k, len(b.uv)):  # split blocks of 40 by 14 centimetres
         b.uv[i] = b.uv[i] * 0.54
-    ring([(6.2, g + 1.72), (6.2, g + 1.84), (5.75, g + 1.84), (5.75, g + 1.7)], color=(176, 168, 154), mat=STONE)
+    ring([(6.08, g + 1.72), (6.2, g + 1.72), (6.2, g + 1.84), (5.75, g + 1.84), (5.75, g + 1.7)], color=(176, 168, 154), mat=STONE)
     ring([(5.75, g + 1.76), (3.0, g + 1.94), (1.3, g + 2.0)], sides=40, color=(122, 94, 74))
     top = g + 2.45
     ring([(1.39, g + 1.7), (1.39, top - 0.03), (1.36, top), (0.0, top)], sides=36, color=(186, 181, 170), mat=CONCRETE)
@@ -67,23 +67,15 @@ def build(S):
     for start, n in ((35.0, 7), (215.0, 7)):
         for i in range(n):
             shrub(4.75 + rng.uniform(-0.15, 0.15), np.radians(start + 105 * (i + 0.5) / n), rng.uniform(0.48, 0.66), g + 1.8)
-    # Tufts of tall grass, straw-coloured from the first frost to spring.
     for _ in range(64):
         a, r = rng.uniform(0, 2 * np.pi), rng.uniform(1.9, 4.0)
-        p = np.array([c[0] + r * np.cos(a), g + 1.86, c[2] + r * np.sin(a)])
-        for _ in range(9):
-            t, lean, h = rng.uniform(0, 2 * np.pi), rng.uniform(0.12, 0.5), rng.uniform(0.6, 1.2)
-            d, w = np.array([np.cos(t), 0, np.sin(t)]), np.array([-np.sin(t), 0, np.cos(t)]) * 0.035
-            v = [p - w, p + w, p + d * lean * 0.45 + (0, h * 0.62, 0) + w * 1.2, p + d * lean * 0.45 + (0, h * 0.62, 0) - w * 1.2, p + d * lean + (0, h, 0)]
-            f.flat(v, [(0, 1, 2, 3), (3, 2, 1, 0), (3, 2, 4), (4, 2, 3)], color=(192 + int(rng.integers(-14, 14)), 164, 116), mat=PLANTING)
-    # Pansies, which flower through a Memphis winter: a low carpet of leaves with the flowers standing just above it.
-    def bed(n, lift, size, tone, lean):
-        a, r = np.radians(rng.choice((185.0, 5.0), n) + rng.uniform(0, 85, n)), rng.uniform(10.5, 11.95, n)
-        at = np.stack([c[0] + r * np.cos(a), g + 0.15 + 0.11 * (12.2 - r) + rng.uniform(0, lift, n), c[2] - r * np.sin(a)], 1)
-        out = rng.normal(0, lean, (n, 3)) + (0, 1, 0)
-        sprays(f, at, out / np.linalg.norm(out, axis=1, keepdims=True), tone, size, rng)
-
-    bed(3200, 0.07, 0.13, (62, 88, 42), 0.35)
-    bed(2000, 0.12, 0.08, (232, 188, 40), 0.55)
+        tuft(f, (c[0] + r * np.cos(a), -c[2] - r * np.sin(a)), g + 1.86, rng)
+    # Pansies along the front of the bed, on both sides.
+    for start in (5.0, 185.0):
+        for r in (10.65, 11.03, 11.41, 11.79):
+            n = int(np.radians(85) * r / 0.42)
+            for i in range(n):
+                a, q = np.radians(start + 85 * (i + rng.uniform(0.2, 0.8)) / n), r + rng.uniform(-0.08, 0.08)
+                pansies(f, (c[0] + q * np.cos(a), -c[2] + q * np.sin(a)), g + 0.15 + 0.11 * (12.2 - q), rng)
     circle = [(c[0] + 12.3 * np.cos(a), -c[2] + 12.3 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 24, endpoint=False)]
     S.place("mi-zephyr", "Zephyr", "Polished steel, 18 feet high, made by James Russell in 2008 for the roundabout at the entrance to Harbor Town.", circle, g, top + 5.5)

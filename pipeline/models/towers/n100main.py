@@ -6,11 +6,12 @@ The base follows three photographs of 25 July 2023 and lidar returns from the to
 import numpy as np
 
 from arch import equipment
-from mesh_format import CONCRETE, CORRUGATED, GLASS, MATTE, METAL, OFFICE, PAINT, SHOP, STONE
+from mesh_format import CONCRETE, CORRUGATED, MATTE, METAL, OFFICE, PAINT, SHOP, STONE
 
 from .parts import Site, bays, beacon, deck, middles, parapet
 
-WALL, FIN, SLAT, NICHE = (217, 214, 205), (230, 228, 221), (210, 201, 182), (179, 170, 154)
+WALL, FIN, SLAT = (217, 214, 205), (230, 228, 221), (210, 201, 182)
+NICHE = (142, 134, 121)  # the wall between the fins as it looks from afar, where nothing else tells of the shade in there
 NAVY, GRANITE, GOLD = (38, 48, 86), (42, 37, 32), (176, 148, 86)
 TOP = 117.8
 TOWER = (-16.3, -9.75, 38.5, 16.45)
@@ -40,6 +41,7 @@ def tower(b, fine, s):
                 w.wall(b, a, c, z0, z1, **kw)
             w.wall(b, margin, w.length - margin, z0, z1, part=part, cols=n, rows=rows, **kw)
         w.wall(b, 0, w.length, 115.94, TOP, d=0.12, color=WALL, mat=CONCRETE)
+        w.boxes(b, [(0, w.length, TOP - 0.03, TOP - 0.01, 0.12, PANEL)], skip="FLRT", color=WALL, mat=CONCRETE, ao=0.6)  # under the coping
         # Piers: a rough flat panel between two smooth fins, which end as small spikes against the sky.
         half = (bay - OPEN) / 2
         w.boxes(b, [(x - half + 0.12, x + half - 0.12, 16.5, TOP, 0, PANEL) for x in e[1:-1]], skip="BLR", color=WALL, mat=CONCRETE)
@@ -65,7 +67,7 @@ def tower(b, fine, s):
             w.moulds(fine, q, q + OPEN, h, shape, ends=False, color=SLAT if shape is panel else FIN)
             w.moulds(fine, q, q + OPEN, h, [(0.0, 0.0), (LIP, 0.0)], ends=False, color=SLAT, ao=0.45)
     ring = [(-16.6, -10.05), (38.8, -10.05), (38.8, 16.75), (-16.6, 16.75)]
-    deck(b, s, ring, 116.9, color=(176, 173, 164))
+    deck(b, s, [(TOWER[0], TOWER[1]), (TOWER[2], TOWER[1]), (TOWER[2], TOWER[3]), (TOWER[0], TOWER[3])], 116.9, color=(176, 173, 164))
     parapet(b, s, ring, 116.9, TOP - 116.9, thick=0.45, color=WALL, coping=FIN)
 
 
@@ -76,9 +78,17 @@ def roof(b, fine, s):
     white = dict(color=(226, 225, 220), mat=PAINT)
     b.lathe([(9.6, 116.9), (9.6, 118.2)], center=c, sides=40, color=(70, 72, 74))
     b.lathe([(9.6, 118.2), (r - 1.2, 118.2), (r - 1.2, 120.0), (r - 1.5, 120.05)], center=c, sides=48, **white)
-    b.lathe([(r - 1.4, 120.0), (r - 0.6, 123.4)], center=c, sides=48, color=(120, 140, 150), mat=GLASS)
-    b.lathe([(r - 0.8, 123.35), (r, 123.35), (r, 123.85), (r - 0.4, 123.95), (5.6, 126.5), (0.0, 126.7)], center=c, sides=48, **white)
+    # 48 leaning panes in white frames. Many are covered from inside, no light burns behind them.
+    pane = 2 * np.pi * (r - 1.0) / 48
+    glass = b.glazing(bay=pane, storey=3.5, w=pane - 0.06, h=3.46, recess=0.03, mull=(0, 2.25), bar=0.035, frame=(226, 225, 220), glass=(34, 40, 44), blinds=0.45, level=0.0, use=OFFICE, seed=0.41)
     ray = lambda a, q, z: (c[0] + q * np.cos(a), c[1] + z, c[2] + q * np.sin(a))
+    for k in range(24):
+        right, left = k * np.pi / 12, (k + 1) * np.pi / 12
+        q = np.array([ray(left, r - 1.4, 120.0), ray(right, r - 1.4, 120.0), ray(right, r - 0.6, 123.4), ray(left, r - 0.6, 123.4)])
+        nrm = np.cross(q[1] - q[0], q[2] - q[0])
+        x = 2 * pane * (23 - k)
+        b.add(q, np.tile(nrm / np.linalg.norm(nrm), (4, 1)), [(0, 1, 2), (0, 2, 3)], part=glass, uv=[(x, 0), (x + 2 * pane, 0), (x + 2 * pane, 3.5), (x, 3.5)], **white)
+    b.lathe([(r - 0.8, 123.35), (r, 123.35), (r, 123.85), (r - 0.4, 123.95), (5.6, 126.5), (0.0, 126.7)], center=c, sides=48, **white)
     for k in range(24):
         a = k * np.pi / 12
         b.beam(ray(a, r - 1.25, 120.0), ray(a, r - 0.45, 123.4), 0.16, 0.2, up=(np.cos(a), 0, np.sin(a)), **white)
@@ -124,6 +134,7 @@ def slotted(b, fine, w, piers, first, last, clad=0.0, inset=(0.0, 0.0)):
     white = dict(color=FIN, mat=CONCRETE)
     w.wall(b, first, last, FOOT, EDGE, d=0.15, ao=0.75, **white)
     w.boxes(b, [(first, last, DECKS[0] - 0.05, EDGE, -0.15, 0.15)], skip="BFLR", back=True, ao=0.8, **white)
+    w.boxes(b, [(first, last, FOOT, EDGE, -0.15, 0.15)], skip="BFT", ao=0.8, **white)  # its ends
     w.boxes(b, [(x - half, x + half, -2.2, EDGE + 0.65, 0.16, 0.51) for x in piers], back=True, color=GRANITE, mat=STONE)
     w.boxes(fine, [(x - half, x + half, EDGE + 0.53, EDGE + 0.65, -0.15, 0.16) for x in piers], skip="F", color=GRANITE, mat=STONE)
     joints = np.arange(-0.2, EDGE, 1.21)
@@ -141,7 +152,7 @@ def slotted(b, fine, w, piers, first, last, clad=0.0, inset=(0.0, 0.0)):
     w.boxes(b, [(p + fin, q - fin, FOOT, EDGE, 0.15, 0.23) for p, q in panels], skip="", color=(207, 205, 195), mat=CONCRETE)
     w.boxes(fine, [(p, p + fin, FOOT - 0.01, EDGE + 0.01, 0.15, 0.27) for pq in panels for p in (pq[0], pq[1] - fin)], skip="", **white)
     tops = 17.66 + 2.85 * np.arange(1, -5, -1)
-    w.boxes(fine, [(x - 0.055, x + 0.055, max(z - 2.0, FOOT), min(z, EDGE - 0.12), 0.15, 0.153) for x in strips for z in tops], skip="BLRT", color=(22, 21, 21))
+    w.boxes(fine, [(x - 0.075, x + 0.075, max(z - 2.0, FOOT), min(z, EDGE - 0.12), 0.15, 0.153) for x in strips for z in tops], skip="BLRT", color=(22, 21, 21))
     w.boxes(fine, [(first, last, z - 0.01, z + 0.01, 0.15, 0.234) for z in (15.15, 12.37, 9.55)], skip="BLRT", color=(150, 147, 138))
     glass = b.glazing(bay=1.3, storey=FOOT + 0.2, w=1.24, h=FOOT + 0.2, recess=0.04, mull=(0, 5.29), bar=0.05, frame=GOLD, glass=(26, 28, 30), blinds=0.0, level=0.0, use=SHOP, seed=0.7)
     a0, a1 = clad + inset[0], w.length - inset[1]
@@ -228,8 +239,9 @@ def base(b, fine, s):
     slotted(b, fine, s.face((50.4, -20.2), (50.4, 22.0)), 39.64 - 5.67 * np.arange(8), 0.0, 42.46, clad=28.3, inset=(0.0, 0.9))
     main = s.face((-46.5, 22.0), (-46.5, -22.6))
     slotted(b, fine, main, 2.4 + 5.8 * np.arange(8), -0.26, 44.6, inset=(0.9, 0.0))
-    for p, q in (((-46.35, -22.6), (-46.35, -16.6)), ((50.25, -13.2), (50.25, -20.2))):  # inner sides, seen across the open decks
-        s.face(p, q).wall(b, 0, abs(q[1] - p[1]), -2.2, EDGE, color=(126, 118, 105), mat=CONCRETE, ao=0.5)
+    # Inner sides of the end walls, seen across the open decks; the ground floor on Main Street stands further back.
+    for u, v0, v1, z0, z1 in ((-46.35, -22.6, -16.6, FOOT, EDGE), (-45.55, -22.4, -16.6, -2.2, FOOT), (50.25, -13.2, -20.2, -2.2, EDGE)):
+        s.face((u, v0), (u, v1)).wall(b, 0, abs(v1 - v0), z0, z1, color=(126, 118, 105), mat=CONCRETE, ao=0.5)
     garage(b, fine, s)
     deck(b, s, [(-46.5, -22.6), (26.0, -22.6), (26.0, -20.2), (50.4, -20.2), (50.4, 22.0), (-46.5, 22.0)], 18.15, color=(150, 147, 139))
     s.box(b, -35.0, 2.0, -17.0, 9.0, 18.1, 19.5, color=(176, 173, 165), mat=CONCRETE)

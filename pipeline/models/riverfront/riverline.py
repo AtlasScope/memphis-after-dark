@@ -6,9 +6,10 @@ hotel lost its former name in February 2026 and no photograph of a new sign was 
 """
 import numpy as np
 import shapely
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 from .kit import *
+from .plants import leafy, mound
 
 CENTER = (941.8, 733.5, -18.4)
 TAN_WALL, COPING, ROOF_BROWN = (208, 184, 148), (218, 206, 184), (122, 100, 86)
@@ -99,9 +100,9 @@ def podium(b, fine):
     inner = grow(deck, -0.4)
     for p, q in zip(inner, np.roll(inner, -1, 0)):
         face(b, q, p, 5.45, 6.32, **(wall | dict(ao=0.8)))
-    glass = b.glazing(2.4, 3.4, 2.3, 3.2, mull=(1.15, 0), mirror=0.25, blinds=0.1, level=0.016, cool=0.0, use=HOTEL, frame=(50, 46, 42), glass=(28, 26, 24), shop=True)
-    room = shape.buffer(-4.2, join_style="mitre")
-    walls(b, np.asarray(room.exterior.coords)[:-1], -1.0, 2.9, part=glass, color=(110, 96, 78), mat=CONCRETE)
+    room = ccw(np.asarray(shape.buffer(-4.2, join_style="mitre").exterior.coords)[:-1])
+    for p, q in zip(room, np.roll(room, -1, 0)):
+        glass_hall(b, p, q, -1.0, 2.9, (1.15, 0), 0.016, (110, 96, 78), mat=CONCRETE, mirror=0.25, cool=0.0, frame=(50, 46, 42), glass=(28, 26, 24))
     line = shape.buffer(-1.0, join_style="mitre").exterior
     for s in np.arange(0, line.length, 7.2):
         p = line.interpolate(s)
@@ -147,7 +148,7 @@ def slab_north(b):
     for x, ways in ((u0, 1), (u1, -1)):
         a, c = ((x, v1), (x, m)) if ways > 0 else ((x, m), (x, v1))
         face(b, a, c, 5.0, 42.4, part=band_, rows=11, margin=1.6, **white)
-        face(b, a, c, -1.0, 5.0, part=b.glazing(4.6, 6.0, 3.8, 3.6, lift=-0.2, recess=0.5, mull=(1.9, 0), frame=(70, 68, 68), glass=(30, 32, 36), mirror=0.25, blinds=0.1, level=0.018, use=HOTEL, shop=True), rows=1, **white)
+        face(b, a, c, -1.0, 5.0, part=b.glazing(4.6, 6.0, 3.8, 3.6, lift=-0.2, recess=0.5, mull=(1.9, 0), frame=(70, 68, 68), glass=(30, 32, 36), mirror=0.25, blinds=0.1, level=0.018, use=HOTEL), rows=1, **white)
         a, c = ((x, m), (x, v0)) if ways > 0 else ((x, v0), (x, m))
         face(b, a, c, 5.0, 45.8, part=small, cols=2, rows=12, **pale)
         face(b, a, c, 45.8, 48.0, **pale)
@@ -165,9 +166,13 @@ def slab_north(b):
 
 def plaza(b, fine):
     """Round planter, low walls and globe lamps at the corner of Main and Poplar."""
-    ring_ = [(np.cos(t) * 4.1 - 27.0, np.sin(t) * 4.1 - 24.4) for t in np.arange(20) / 20 * 2 * np.pi]
-    slab(b, ring_, 0.0, 1.35, **wall)
-    fine.lathe([(3.7, 1.3), (3.2, 1.9), (1.6, 2.3), (0.0, 2.4)], (-27.0, 0, 24.4), sides=16, color=(80, 86, 54), mat=PLANTING)
+    b.lathe([(4.1, -0.4), (4.1, 1.35), (3.78, 1.35)], up((-27.0, -24.4), 0), sides=40, **wall)
+    floor(b, Point(-27.0, -24.4).buffer(3.8, quad_segs=10), 1.33, color=(74, 68, 52), mat=PLANTING, uv=leafy)
+    rng = np.random.default_rng(1985)
+    for r, n, wide, tall in ((0.0, 1, 1.25, 1.35), (1.75, 7, 0.95, 0.95), (3.05, 13, 0.7, 0.6)):
+        for t in np.arange(n) * 2 * np.pi / max(n, 1) + 0.3:
+            k = rng.uniform(0.85, 1.12)
+            mound(fine, (-27.0 + r * np.cos(t), -24.4 + r * np.sin(t)), 1.3, wide * k, tall * k, [(70, 80, 48), (88, 90, 56), (62, 74, 50)][rng.integers(3)], rng)
     for line in ([(-44, -34), (-36, -39), (-27.5, -45.5)], [(-33, -8.5), (-22, -17.5), (-18.4, -24.0)]):
         for p, q in zip(line, line[1:]):
             b.beam(up(p, 0.9), up(q, 0.9), 0.4, 1.3, caps=True, **wall)

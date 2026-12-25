@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 
-from . import crossings, deso, extents, i55, mud, old, signs
+from . import crossings, deso, extents, i55, mud, old, repair, signs
 from . import lines as L
 from .kit import *
 from .shade import shade
@@ -44,14 +44,16 @@ def main(args):
     elsewhere = np.array([z[4] != "mud" for z in first.steel.zones])[rec["zone"]]
     rec["show"][elsewhere & (rec["group"] == DARK)] = 0
     meshes = {k: s.solid.merged() for k, s in sites.items()}
+    rec["layer"] = old.layers(rec, first)
     rec["open"], sky = shade(rec, list(meshes.values()), first.paints)
     sky = dict(zip(meshes, sky))
+    meshes["repair"] = repair.vehicles(first.paints).merged()
     meshes["tram"] = mud.tram(first.paints).merged()
     table, steel, bars = pack_steel(rec, first.steel.zones)
     blobs = {"steel": steel}
     head = {"bars": bars, "blocks": table, "step": STEP, "solids": {}, "uv": UV_STEP}
     for name, m in meshes.items():
-        still = name in sky  # the cars of the tram move: no light, ground or shade of a place on them
+        still = name != "tram"  # its cars move: no light, ground or shade of a place on them
         lamp = lamp_code(lamp_light(m["pos"], lamps, decks, unit(m["nrm"]))) if still else np.zeros(len(m["pos"]))
         high = m["pos"][:, 1] - first.ground.many(m["pos"][:, 0], m["pos"][:, 2]) if still else np.full(len(lamp), 25.0)
         cells, v, i, nv, ni = pack_solid(m, lamp, high, sky.get(name, np.full(len(lamp), 0.75)))

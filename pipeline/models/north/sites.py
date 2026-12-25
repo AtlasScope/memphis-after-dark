@@ -229,7 +229,7 @@ def chicken(S, T):
         bed = [F(*p) for p in rounded([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], dict.fromkeys(range(4), 1.1))]
         inside = shapely.Polygon(bed).intersection(shapely.Polygon(lot).buffer(-0.5))
         if inside.geom_type == "Polygon" and inside.area > 4:
-            carpet(b, list(inside.exterior.coords)[:-1], floor, S.origin, lift=0.19, rim=(186, 182, 172), color=(88, 104, 56), mat=PLANTING)
+            carpet(b, list(inside.exterior.coords)[:-1], floor, S.origin, lift=0.19, rim=(186, 182, 172), color=(88, 100, 54), mat=TURF)
     S.on(g)
     brick, dark = {"color": (150, 112, 90), "mat": BRICK}, {"color": (66, 56, 50), "mat": CLADDING}
     ring = [F(*p) for p in ((-14.3, -6.6), (6.2, -6.6), (6.2, -7.6), (13.6, -7.6), (13.6, 5.2), (-14.3, 5.2))]

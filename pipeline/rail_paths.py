@@ -2,10 +2,11 @@
 
     python pipeline/rail_paths.py          writes public/data/rail/ways.bin and src/city/railway.json
 
-The road builder publishes every track with its switches (roads/network.bin), the bridge builder the tracks across the
-river (src/city/crossings.json). Here the ways through this network are found: from the edge of the world over the
-bridges, into the yards and out again, each on the track to the right where there are two. Track numbers change with
-every build of the roads, so nothing here names one: ways are described by the places they pass.
+The road builder publishes every track with its switches (roads/network.bin) and draws the rails (roads/near), the bridge
+builder the tracks across the river (src/city/crossings.json). Here the ways through this network are found: from the
+edge of the world over the bridges, into the yards and out again, each on the track to the right where there are two.
+Track numbers change with every build of the roads, so nothing here names one: ways are described by the places they pass.
+Run this again whenever the streets were built anew; it needs MAD_RAW and MAD_WORK and takes about four minutes.
 
 ways.bin holds the ways as chains of pieces, because most of them share most of their rails; railway.json holds what the
 timetable needs without any drawing: lengths, streets crossed, and the timetable itself (rail_times.py).
@@ -18,10 +19,15 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from scipy.ndimage import distance_transform_edt, gaussian_filter1d
 from scipy.spatial import cKDTree
 
-from common import OUT, RAW
+from common import GAUGE_ZERO, OUT, RAW
+from rail_level import cuts
+from roads import source
 from roads.network import Table
+from roads.pack import COLUMNS
+from roads.rail import HEAD, city, gentle
 
 ROOT = Path(__file__).resolve().parents[1]
 NETWORK = OUT / "roads" / "network.bin"
@@ -38,6 +44,11 @@ def along(p):
     return np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
 
 
+def ease(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
 def every(p, step):
     """Points about `step` metres apart on a line."""
     s = along(p)
@@ -51,6 +62,28 @@ def aside(p, metres):
     t = np.gradient(p, axis=0)
     t /= np.hypot(*t.T)[:, None] + 1e-9
     return p + np.stack([t[:, 1], -t[:, 0]], 1) * metres
+
+
+def drawn():
+    """Two points for every metre of the rails in the detailed street tiles: east, north, height of the top of the rail."""
+    out = []
+    for path in sorted((OUT / "roads" / "near").glob("*.bin")):
+        b = gzip.decompress(path.read_bytes())
+        _, east, north, low, step, rise, count = struct.unpack_from("<4s5fI", b)
+        at, c = 28 + count * 8, {}
+        for k in range(count):
+            wide, n = struct.unpack_from("<II", b, 28 + k * 8)
+            v = np.frombuffer(b, np.uint8, n, at).astype(np.int64)
+            if wide:
+                v = v | np.frombuffer(b, np.uint8, n, at + n).astype(np.int64) << 8
+                v = np.cumsum(np.where(v & 1, -((v + 1) >> 1), v >> 1)) & 0xFFFF
+            at += n * (2 if wide else 1)
+            c[COLUMNS[k]] = v
+        p = np.stack([east + c["track.x"] * step, north + c["track.y"] * step, low + c["track.h"] * rise], 1)
+        ends = np.cumsum(c["track.n"])
+        for a, z, kind in zip(np.r_[0, ends[:-1]], ends, c["track.kind"]):
+            out.append(every(p[a:z], 0.5) + (0, 0, 0 if kind in (2, 5) else HEAD))  # in streets and crossings the rails end with the paving
+    return np.vstack(out)
 
 
 def columns(path):
@@ -91,9 +124,74 @@ class Tracks:
             k += n
         self.stops = [(int(t), float(s), self.names[int(n)]) for t, s, n in zip(c["stop.track"], c["stop.at"], c["stop.name"])]
         self.sets = {}
+        self.renew()
+        self.level()
         self.over_the_river()
         self.close_gaps()
         self.s = [along(p) for p in self.p]
+
+    def renew(self):
+        """Takes the heights of the rails that are drawn. The network is published less often than the tiles and may hold older
+        ones, and where rails lie in a street only the tiles know the paving."""
+        lines, tiles, self.renewed = city().lines, drawn(), 0
+        assert len(lines) == len(self.p), "the network is of another map than the rails: build the roads again"
+        tree = cKDTree(tiles[:, :2])
+        for i, (p, l) in enumerate(zip(self.p, lines)):
+            s = along(p[:, :2])
+            q = np.arange(0, s[-1] + 1.0, 1.0)
+            f = np.stack([np.interp(q, s, p[:, k]) for k in range(3)], 1)
+            v = f[:, 2] if self.kind[i] == TRAM else np.interp(q * l["s"][-1] / s[-1], l["s"], l["h"] + HEAD)
+            # Of rails that cross on two levels take those nearest in height.
+            d, j = tree.query(f[:, :2], k=8, distance_upper_bound=0.45)
+            up = np.where(np.isfinite(d), np.r_[tiles[:, 2], 1e9][j], 1e9)
+            best = up[np.arange(len(q)), np.argmin(np.abs(up - v[:, None]), 1)]
+            v = np.where(np.abs(best - v) < 3, best, v)
+            if self.kind[i] == TRAM:  # where two pavings meet the drawn rails step by decimetres, a trolley must not
+                v = gentle(v, 1.0, 0.065)
+            v = np.convolve(np.pad(v, 4, mode="edge"), np.ones(9) / 9, "valid")  # a rail bends slowly
+            new = np.abs(v - f[:, 2])
+            if new.max() > 0.02:
+                self.renewed += int((new > 0.05).sum())
+                z = np.unique(np.r_[s, q[(new > 0.02) & (q < s[-1] - 0.05)]])
+                self.p[i] = np.stack([np.interp(z, s, p[:, 0]), np.interp(z, s, p[:, 1]), np.interp(z, q, v)], 1)
+
+    def level(self):
+        """Carries the rails straight across streets and creeks cut below them. Where the map marks no bridge, the lines sag
+        into the hole by up to three metres and lie buried in the ground on both sides of it; a train must not follow them."""
+        fine, coarse, self.levelled = source.Raster("ground/r0_1m.tif"), source.Raster("ground/r1_4m.tif", keep=60), []
+
+        def ground(p):
+            a, b = fine(p[:, 0], p[:, 1]), coarse(p[:, 0], p[:, 1])
+            return np.where(np.isfinite(a), a, b) - GAUGE_ZERO
+
+        for i, p in enumerate(self.p):
+            s = along(p[:, :2])
+            q = np.arange(0, s[-1], 2.0)
+            if self.kind[i] == TRAM or len(q) < 20:
+                continue
+            f = np.stack([np.interp(q, s, p[:, k]) for k in range(3)], 1)
+            t = np.gradient(f[:, :2], axis=0)
+            side = np.stack([t[:, 1], -t[:, 0]], 1) / (np.hypot(*t.T)[:, None] + 1e-9)
+            g = np.median(np.stack([ground(f[:, :2] + side * o) for o in (-0.8, 0.0, 0.8)]), 0)
+            hole, mark = cuts(q, g, f[:, 2])
+            mark |= ~np.isfinite(g)
+            if not hole.any() or mark.all():
+                continue
+            # Near the hole the ground beside it, with the same smoothing as roads/rail.py gives the rest of the line.
+            much = ease((200 - distance_transform_edt(~hole) * 2.0) / 60)
+            v = (f[:, 2] - HEAD - 0.04) * (1 - much) + np.interp(q, q[~mark], g[~mark]) * much
+            for _ in range(3):
+                m = gaussian_filter1d(v, 4.5, mode="nearest")
+                v = np.clip(v, m - 0.12, m + 0.12)
+            v = gaussian_filter1d(gentle(v, 2.0, 0.03), 3, mode="nearest") + 0.04 + HEAD
+            up = np.clip(v - f[:, 2], 0, None)
+            up *= ease((up - 0.04) / 0.12) * (much > 0)
+            if up.max() < 0.05:
+                continue
+            k = int(np.argmax(up))
+            self.levelled.append((round(float(up[k]), 2), self.line[i], *f[k].round(1).tolist()))
+            z = np.unique(np.r_[s, q[up > 0], s[-1]])
+            self.p[i] = np.stack([np.interp(z, s, p[:, 0]), np.interp(z, s, p[:, 1]), np.interp(z, s, p[:, 2]) + np.interp(z, q, up)], 1)
 
     def over_the_river(self, reach=120.0):
         """On the old bridges the rails are the bridge builder's: move ours onto them, and ease back to our own beyond."""
@@ -579,6 +677,9 @@ def publish_trams(W):
 
 def build():
     T = Tracks()
+    print(f"  {T.renewed / 1e3:.1f} km of track are drawn higher or lower than the network has them")
+    for m in sorted(T.levelled, reverse=True)[:12]:
+        print("  carried across a hole: raised by %.2f m, %s at %.1f %.1f %.1f" % m, flush=True)
     for m in T.moved:
         print("  onto the bridge: %s, moved up to %.2f m; at the ends %s %s" % m, flush=True)
     legs = {}

@@ -239,7 +239,8 @@ export function buildBuses(net: Network, streets: Streets, file: Columns): Buses
             if (j < 0 || j >= runCount[r]!) continue
             const stands = halt(trip, day, i - stopFirst[p]!, i === stopFirst[p + 1]! - 1)
             const place = Math.min(laneAt[r]![j]! + metre[i]!, lengthOf[r]! - 1)
-            if (stands > 0 && place > (stops[stops.length - 1]?.at ?? 0) + 2) stops.push({ at: place, leaves: at + page.stopTime[i]!, stands })
+            // Without passengers a stop is only a place to wait for the timetable
+            if (place > (stops[stops.length - 1]?.at ?? 0) + 2) stops.push({ at: place, leaves: at + page.stopTime[i]! - (stands ? 0 : 40), stands })
           }
           const after = run > 0 ? { id: busId(day, trip, run - 1), seconds: Math.max(5, timeAt(page, p, runs[r * 2]!) - timeAt(page, p, runs[r * 2 - 1]!)) } : null
           out.push({ id: busId(day, trip, run), route: route[r]!, starts, stops, plan: planOf(p, r), after })

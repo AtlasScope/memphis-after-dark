@@ -179,22 +179,46 @@ def campus(S, T):
 
 
 def forecourt(S, T=None):
-    """Ground south and west of the new towers as satellites saw it in December 2026: lawn, pale drives, a planted oval."""
+    """Ground around the new towers as a satellite saw it in December 2026: pale paving, a lawn sown in autumn, a planted oval.
+
+    The colours are its reflectances of 15 and 20 December. The oval was dark all over and a third of it green, so it holds
+    evergreen ground cover and shrubs over mulch; which plants stand where is invented. The lawn filled the block to the streets
+    as far as ten metre pixels tell; the site hut that stood on it in the photograph of 2025 was gone.
+    """
     b, f = S.main, S.fine
     T = T or Terrain()
-    looks = {"pave": ((196, 188, 174), MATTE), "drive": ((150, 146, 138), MATTE), "lawn": ((104, 112, 62), PLANTING), "bed": ((92, 78, 58), MATTE), "walk": ((206, 200, 188), MATTE)}
+    looks = {"pave": ((150, 138, 126), MATTE), "drive": ((115, 108, 98), MATTE), "walk": ((146, 140, 131), MATTE), "lawn": ((88, 100, 54), TURF), "bed": ((84, 68, 52), MATTE), "soil": ((119, 108, 92), MATTE), "cover": ((78, 80, 52), PLANTING)}
     floor = Drawn.under(np.concatenate([ring for _, _, ring in PLANS["forecourt"]]), (0, 0))
-    plans = [shapely.Polygon(S.local(ring)).buffer(0) for _, _, ring in PLANS["forecourt"]]
-    for i, (kind, lift, _) in enumerate(PLANS["forecourt"]):
+    lifts = {kind: lift for kind, lift, _ in PLANS["forecourt"]}
+    plans = {k: shapely.union_all([shapely.Polygon(S.local(ring)).buffer(0.08) for kind, _, ring in PLANS["forecourt"] if kind == k]).buffer(-0.08) for k in lifts}
+    for i, (kind, lift) in enumerate(lifts.items()):
         color, mat = looks[kind]
         # Later ones lie in the earlier ones, not on them: two skins a few centimetres apart would pierce each other.
-        carpet(b, plans[i].difference(shapely.union_all(plans[i + 1:])), floor, S.origin, lift=lift - 0.02, color=color, mat=mat)
+        mine = plans[kind].difference(shapely.union_all(list(plans.values())[i + 1:]))
+        carpet(b, mine, floor, S.origin, lift=lift - 0.02, step=3.8 if kind == "pave" else 3.0, color=color, mat=mat, leafy=kind == "cover")
+    for kind, lift in (("bed", 0.22), ("soil", 0.22), ("lawn", 0.13)):
+        g = plans[kind]
+        carpet(f, g.buffer(0.12).difference(g.buffer(-0.12)), floor, S.origin, lift=lift, rim=(176, 168, 156), color=(176, 168, 156), mat=CONCRETE)
     rng = np.random.default_rng(5)
-    # Low planting along the oval: clipped balls, set out like the older gardens of the campus.
-    for e, n, r in PLANS["shrubs"]:
-        y = float(T([(e, n)])[0])
-        p = (e - S.origin[0], n - S.origin[1])
-        bush(f, p, y + 0.1, r, rng, leaves=30)
+    # A clipped row along the inner edge of the ground cover, and inside it drifts of low shrubs and of tall grass.
+    q = np.asarray(PLANS["shrubs"], float)
+    for (e, n, r), y in zip(q, T(q[:, :2])):
+        bush(f, (e - S.origin[0], n - S.origin[1]), float(y) + 0.1, r, rng, sides=9, leaves=26)
+    inner = plans["bed"].buffer(-10.7)
+    x0, y0, x1, y1 = inner.bounds
+
+    def drift(step, chosen):
+        """Places a step apart, a little out of line, where the soft pattern of the bed falls into the chosen range."""
+        q = np.stack(np.meshgrid(np.arange(x0, x1, step), np.arange(y0, y1, step)), -1).reshape(-1, 2)
+        q = q + rng.uniform(-0.28 * step, 0.28 * step, q.shape)
+        w = np.sin(q[:, 0] * 0.42 + 1.3 * np.sin(q[:, 1] * 0.17)) + 0.6 * np.sin(q[:, 1] * 0.31 + 2.0)
+        q = q[shapely.contains_xy(inner, q) & chosen(w)]
+        return zip(q, T(q + np.asarray(S.origin)) + 0.1)
+
+    for p, y in drift(1.15, lambda w: w > 0.6):
+        bush(f, p, float(y), rng.uniform(0.55, 0.73), rng, sides=8, leaves=15, tall=0.95, rows=5)
+    for p, y in drift(0.9, lambda w: w < -0.62):
+        tuft(f, p, float(y), rng, blades=22, tall=0.95)
     # White roof over the arrivals: only its outline and brightness are known.
     A = S.frame(1452.5, 920, -18)
     g = float(T([(1452.5, 920)])[0])
@@ -206,6 +230,7 @@ def forecourt(S, T=None):
         for v in (-10.5, -3.5, 3.5, 10.5):
             b.lathe([(0.17, 0.0), (0.17, 4.6)], center=A.at(u, v, g), sides=10, color=(228, 226, 220), mat=PAINT)
             f.lathe([(0.0, -0.04), (0.16, -0.04), (0.16, 0.0)], center=A.at(u * 0.4, v, g + 4.58), sides=8, color=(255, 236, 206), mat=LAMP, light=5.0, prog=WITH_LAMPS)
+    S.clear(S.local([(1282.7, 1121.0), (1289.6, 1119.0), (1295.4, 1136.5), (1288.5, 1138.3)]))  # the site hut
     line = S.local(PLANS["hoarding"])
     ys = T(PLANS["hoarding"])
     for (p, q), (y0, y1) in zip(zip(line, line[1:]), zip(ys, ys[1:])):

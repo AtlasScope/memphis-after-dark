@@ -53,6 +53,8 @@ export interface Here {
   newYear: number
   /** 0..1: traffic on the streets, and people on Beale Street. */
   busy: { road: number; beale: number }
+  /** 0..1: how far the cars around are heard one by one, so that the hum of the city stands only for those farther away. */
+  singly: number
   /** How fast the listener is being carried along, metres a second. */
   flight: number
   /** 0..1: how much of the sound of moving things is left. Nothing moves while time stands still, and nobody can hear it when time flies. */
@@ -115,6 +117,7 @@ export class Listener {
       outage: 0,
       newYear: Infinity,
       busy: { road: 0, beale: 0 },
+      singly: 0,
       flight: 0,
       motion: 1,
       events: true,
@@ -154,6 +157,7 @@ export class Listener {
     h.water = city.stageFt(f.ms) * 0.3048
     this.look(h, now)
     h.up = Math.max(0.5, p.y - this.ground)
+    h.singly = this.ears.singly(h.up)
     const low = 1 - smoothstep(30, 110, h.up)
     h.canyon = canyon(h.east, h.north) * low
     h.green = green(h.east, h.north) * (1 - smoothstep(120, 420, h.up))

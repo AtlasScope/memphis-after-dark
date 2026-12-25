@@ -87,6 +87,8 @@ export class Sky {
   private back = 2
   private tile = 0
   private filled = 0
+  /** The whole dome was drawn at once: the one before it belongs to another hour and must not come back. */
+  private alone = false
   private cloudPass: FullscreenPass
   private env: WebGLRenderTarget
   private irr: [WebGLRenderTarget, WebGLRenderTarget]
@@ -310,7 +312,9 @@ export class Sky {
     renderer.autoClear = false
     const changed = this.atmosphere.update(renderer, moonIllumination)
     this.updateAir(renderer, urgency)
-    const all = this.immediate || this.filled < 2
+    // After a leap in time the clouds of the old hour would glow white, or go black, in the light of the new one.
+    const leap = Math.abs(Math.log2(G.uExposure.value / this.domeExposure[this.cur]!)) > 2
+    const all = this.immediate || this.filled < 2 || leap
     const passes = all ? (this.filled < 2 ? 2 - this.filled : 1) : 1
     for (let p = 0; p < passes; p++) {
       if (all) this.tile = 0
@@ -322,14 +326,16 @@ export class Sky {
         this.back = old
         this.tile = 0
         this.filled = Math.min(2, this.filled + 1)
+        this.alone = all
       }
     }
     const c = this.cloudUniforms
-    c.tCloudA.value = this.domes[this.prev]!.texture
+    const a = this.alone ? this.cur : this.prev
+    c.tCloudA.value = this.domes[a]!.texture
     c.tCloudB.value = this.domes[this.cur]!.texture
-    c.uCloudDip.value.set(this.domeDip[this.prev]!, this.domeDip[this.cur]!)
+    c.uCloudDip.value.set(this.domeDip[a]!, this.domeDip[this.cur]!)
     const e = G.uExposure.value
-    c.uCloudMix.value.set(all ? 1 : this.tile / TILES, e / this.domeExposure[this.prev]!, e / this.domeExposure[this.cur]!)
+    c.uCloudMix.value.set(all ? 1 : this.tile / TILES, e / this.domeExposure[a]!, e / this.domeExposure[this.cur]!)
 
     if (changed || all || this.tile % 4 === 0) this.refreshEnvironment(renderer)
     G.uEnvScale.value = e / this.bakedExposure

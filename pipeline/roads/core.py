@@ -578,11 +578,11 @@ class Core:
                 grp.append(np.full(len(t), j))
         rgb, nd = pic.albedo(np.concatenate(pts))
         col, green = tone.typical(rgb, nd, np.concatenate(grp), len(whole))
-        usual = np.nanmedian(col, 0)
+        if np.isfinite(col).any():  # the picture ends before the map does
+            self.usual = np.nanmedian(col, 0)
         lum = col @ np.array([0.2126, 0.7152, 0.0722])
-        hidden = ~np.isfinite(lum) | (green > 0.02) | (lum < 0.45 * usual.mean())
-        col[hidden] = usual
-        self.usual = usual
+        hidden = ~np.isfinite(lum) | (green > 0.02) | (lum < 0.45 * self.usual.mean())
+        col[hidden] = self.usual
         for i, a, b, j, blank in jobs:
             e = self.E[i]
             if e.get("tone") is not None:
@@ -674,9 +674,10 @@ class Core:
                 kind = self.materials(whole, kind, what, near, ids)
             if what == "isle":
                 kind[(green < 0.03) & (shapely.area(whole) < 400)] = WALK
+            if what in ("isle", "green"):
                 young = [a["g"] for a in self.osm["areas"] if a["id"] >= changes.NEW and a["g"].area < 40]
                 if young:  # planted after the picture was taken: mulch between low shrubs
-                    fresh = shapely.intersects(whole, shapely.buffer(shapely.union_all(young), -0.3))
+                    fresh = shapely.intersects(whole, shapely.buffer(shapely.union_all(young), -0.3)) & (shapely.area(whole) < 40)
                     kind[fresh], col[fresh] = DIRT, (0.074, 0.058, 0.036)
             cells, w = grid_cut(whole, size, self.box)
             ang = self.bearing(cells, near, ids)

@@ -10,9 +10,10 @@ import { hash01 } from '../../core/random'
 import { castShadow } from '../../render/Shadows'
 import type { MeshData } from '../../workers/meshes.decode'
 import type { Context } from '../World'
+import { between, BOXES } from './casters'
 import type { Copies, Machine, Rotors } from './Copies'
 import type { GroupEntry, SiteEntry, TextEntry, UnitEntry } from './manifest'
-import { merge, narrow, type Placed } from './merge'
+import { merge, narrow, type Joined, type Placed } from './merge'
 import { plantMaterials } from './plant'
 
 interface Member extends Machine {
@@ -39,6 +40,7 @@ export class Fleet {
   readonly phases: string[]
   private near?: Mesh
   private far?: Mesh
+  private boxes?: Joined
   private shown: DataTexture
   private bytes: Uint8Array
   private count: Map<string, number> = new Map()
@@ -91,7 +93,7 @@ export class Fleet {
     return this.count
   }
 
-  /** Builds one of the two merged meshes: the plain models for near, or the boxes for far. */
+  /** Builds one of the two merged meshes: the boxes for far, or then the plain models for near. */
   build(models: ReadonlyMap<string, MeshData>, near: boolean): void {
     if (!this.members.length) return
     const list: Placed[] = this.members.map((m) => {
@@ -100,16 +102,26 @@ export class Fleet {
       return { model, x: m.x, y: m.y, z: m.z, heading: m.heading, scale: m.scale, paint: m.paint }
     })
     const { main, cast } = plantMaterials(this.ctx, [0, 0, 0, 1], { shown: this.shown })
-    const { geometry, stretches } = merge(list)
-    const mesh = new Mesh(geometry, main)
+    const joined = merge(list)
+    const mesh = new Mesh(joined.geometry, main)
     mesh.name = `colossus.${this.site.name}.${near ? 'fleet' : 'blocks'}`
     mesh.renderOrder = 24
-    const shadow = castShadow(mesh, cast, false)
-    mesh.onBeforeRender = shadow.onBeforeRender = (_renderer, _scene, camera) => narrow(geometry, stretches, camera)
+    const { shadowSize } = this.ctx.quality
+    mesh.onBeforeRender = (_renderer, _scene, camera) => narrow(joined, camera)
+    const { boxes } = this
+    between(castShadow(mesh, cast, false), shadowSize, 0, near && boxes ? BOXES : Infinity, (camera) => narrow(joined, camera))
+    if (near && boxes) {
+      const shadow = castShadow(mesh, cast, false)
+      shadow.geometry = boxes.geometry
+      between(shadow, shadowSize, BOXES, Infinity, (camera) => narrow(boxes, camera))
+    }
     mesh.visible = false // only now, or the shadow would be a copy of something hidden and stay so
     this.ctx.engine.scene.add(mesh)
     if (near) this.near = mesh
-    else this.far = mesh
+    else {
+      this.far = mesh
+      this.boxes = joined
+    }
   }
 
   /** Shows the right one of the two merged meshes. `edge` is the distance from the camera to the edge of the site. */

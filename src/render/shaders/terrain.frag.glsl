@@ -16,9 +16,17 @@ void main() {
   vec2 ex = dFdx(en), ey = dFdy(en);
   float dist = length(uCam - w);
   // A distant mesh is too coarse to hold a waterline. The map of what the river reaches draws it instead.
-  if (uShore.w > 0.5) {
-    float apart = smoothstep(0.18, 0.34, dist * uPixel);
-    if (apart > 0.0 && arrivalAt(en) < uWaterLevel - 4.0 * (1.0 - apart)) discard;
+  float above = w.y - uWaterLevel - uFall;
+  if (uShore.w > 0.5 && max(abs(en.x), abs(en.y)) < 40960.0) {
+    float apart = mapRules(dist), arrives = apart > 0.0 ? arrivalAt(en) : 0.0;
+    above = mix(above, arrives - uWaterLevel, apart);
+    if (apart > 0.0 && arrives < uWaterLevel - 4.0 * (1.0 - apart)) {
+      // It gives way only where the river then shows, or a hole would open between the two.
+      vec3 V = (uCam - w) / dist;
+      float on = (w.y - uWaterLevel) / max(V.y, 0.001);
+      vec3 at = w - V * clamp(on, -0.5 * dist, 4000.0);
+      if (riverShows(vec2(at.x, -at.z), V, dist + on, uCam.y - uWaterLevel, mapRules(dist + on))) discard;
+    }
   }
   vec4 o = orthoGrad(en, ex, ey);
   vec3 albedo = o.rgb;
@@ -44,7 +52,8 @@ void main() {
       layer = forest ? 2 : lawn > 0.52 ? 1 : 0;
     }
     vec4 d = detailLayer(layer, en, ex, ey);
-    vec3 own = layer == 2 ? vec3(0.125, 0.085, 0.052) : layer == 4 ? vec3(0.34, 0.285, 0.205) : layer == 5 ? vec3(0.165, 0.128, 0.09)
+    // What the picture shows as light green in a mapped wood is no floor of leaves in summer but weeds and vines.
+    vec3 own = layer == 2 ? mix(vec3(0.125, 0.085, 0.052), albedo, (1.0 - shaded.a) * smoothstep(0.35, 0.6, veg) * (1.0 - uSeason.y)) : layer == 4 ? vec3(0.34, 0.285, 0.205) : layer == 5 ? vec3(0.165, 0.128, 0.09)
       : layer == 6 ? vec3(0.27, 0.255, 0.225) : layer == 7 ? vec3(0.20, 0.182, 0.155) : layer == 10 ? vec3(0.22, 0.21, 0.195) : layer > 7 || layer == 3 ? pavingColour(albedo) : albedo;
     albedo = mix(albedo, own, near * (layer > 7 || layer == 3 ? 1.0 : 0.6));
     vec3 tint = layer < 2 ? mix(vec3(0.84, 0.70, 0.52), vec3(1.04, 1.07, 0.97), saturate(d.a * 1.3)) : vec3(1.0);
@@ -55,7 +64,6 @@ void main() {
   }
 
   // The bank stays dark and wet just above the waterline.
-  float above = w.y - uWaterLevel - uFall;
   float damp = 1.0 - smoothstep(0.05, 0.9 + 0.5 * vnoise(en * 0.12), above);
   albedo *= mix(1.0, 0.5, damp);
 

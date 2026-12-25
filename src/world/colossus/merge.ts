@@ -1,6 +1,7 @@
 /** Joins plain models of all machines of a site into one mesh, so that the distance costs one draw call. */
-import { BufferAttribute, BufferGeometry, Sphere, Vector3, type Camera } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3, type Camera } from 'three'
 import type { MeshData } from '../../workers/meshes.decode'
+import { skip } from './casters'
 import { View } from './view'
 
 export interface Placed {
@@ -15,17 +16,14 @@ export interface Placed {
   paint?: readonly [number, number, number]
 }
 
-/** Machines that follow each other in the list, as a piece of the index of the joined mesh, with the box around them. */
-export interface Stretch {
-  from: number
-  to: number
-  lo: Vector3
-  hi: Vector3
+/** Machines joined into one mesh, in the order of their list. */
+export interface Joined {
+  geometry: BufferGeometry
+  /** Of each machine: its place and how far it reaches from there, in metres. */
+  balls: Float32Array
+  /** Of each machine: where its piece of the index ends. */
+  ends: Uint32Array
 }
-
-const STRETCHES = 48
-/** Metres that a machine may reach from its place in any direction. */
-const REACH = 20
 
 /** Materials that take the paint of the machine: see pipeline/models/colossus/kit.py. */
 const PAINTED = new Set([5, 43, 45, 46])
@@ -63,24 +61,24 @@ function turned(d: MeshData, heading: number): Int8Array {
 const view = new View()
 
 /**
- * Lets `g` draw only what `camera` can see: from the first stretch in sight to the last, so that it stays one call. Called before
- * every drawing, because the picture and each shadow map look at another part of the site.
+ * Draws only what `camera` can see: from the first machine in sight to the last, so that it stays one call. Called before every
+ * drawing, because the picture and each shadow map look at another part of the site. The list should follow the site from one end
+ * to the other.
  */
-export function narrow(g: BufferGeometry, stretches: readonly Stretch[], camera: Camera): void {
+export function narrow({ geometry, balls, ends }: Joined, camera: Camera): void {
   view.from(camera)
-  let from = Infinity
-  let to = 0
-  for (const s of stretches) {
-    const { lo, hi } = s
-    if (!view.box((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2, (hi.x - lo.x) / 2, (hi.y - lo.y) / 2, (hi.z - lo.z) / 2)) continue
-    from = Math.min(from, s.from)
-    to = s.to
-  }
-  g.setDrawRange(to ? from : 0, to ? to - from : 0)
+  const seen = (k: number) => view.ball(balls[k * 4]!, balls[k * 4 + 1]!, balls[k * 4 + 2]!, balls[k * 4 + 3]!)
+  let first = 0
+  while (first < ends.length && !seen(first)) first++
+  if (first === ends.length) return skip(geometry)
+  let last = ends.length - 1
+  while (!seen(last)) last--
+  const from = first ? ends[first - 1]! : 0
+  geometry.setDrawRange(from, ends[last]! - from)
 }
 
 /** One geometry for `list`; vertex attribute aUnit holds the place in the list, aPos.w the height above the foot. */
-export function merge(list: readonly Placed[]): { geometry: BufferGeometry; stretches: Stretch[] } {
+export function merge(list: readonly Placed[]): Joined {
   let nv = 0
   let ni = 0
   for (const p of list) {
@@ -95,7 +93,9 @@ export function merge(list: readonly Placed[]): { geometry: BufferGeometry; stre
   const unit = new Uint16Array(nv)
   const index = new Uint32Array(ni)
   const known = new Map<string, Int8Array>()
-  const stretches: Stretch[] = []
+  const balls = new Float32Array(list.length * 4)
+  const ends = new Uint32Array(list.length)
+  const box = new Box3()
   let v = 0
   let w = 0
   list.forEach((p, k) => {
@@ -125,16 +125,13 @@ export function merge(list: readonly Placed[]): { geometry: BufferGeometry; stre
       if (p.paint && PAINTED.has(mat!)) for (let j = 0; j < 3; j++) col[o + j] = toSrgb(p.paint[j]!) * (col[o + j]! / 255)
     }
     for (let i = 0; i < d.index.length; i++) index[w + i] = d.index[i]! + v
-    let last = stretches.at(-1)
-    if (!last || last.to - last.from >= ni / STRETCHES) {
-      last = { from: w, to: w, lo: new Vector3(Infinity, Infinity, Infinity), hi: new Vector3(-Infinity, -Infinity, -Infinity) }
-      stretches.push(last)
-    }
-    last.lo.min(new Vector3(p.x - REACH, p.y - REACH, p.z - REACH))
-    last.hi.max(new Vector3(p.x + REACH, p.y + REACH, p.z + REACH))
+    const [x, y, z, r] = d.sphere
+    const reach = (Math.hypot(x, y, z) + r) * p.scale
+    balls.set([p.x, p.y, p.z, reach], k * 4)
+    box.union(new Box3(new Vector3(p.x - reach, p.y - reach, p.z - reach), new Vector3(p.x + reach, p.y + reach, p.z + reach)))
     v += n
     w += d.index.length
-    last.to = w
+    ends[k] = w
   })
   const g = new BufferGeometry()
   const a = new BufferAttribute(pos, 4)
@@ -146,12 +143,6 @@ export function merge(list: readonly Placed[]): { geometry: BufferGeometry; stre
   g.setAttribute('aUv', new BufferAttribute(uv, 2))
   g.setAttribute('aUnit', new BufferAttribute(unit, 1))
   g.setIndex(new BufferAttribute(index, 1))
-  const lo = new Vector3(Infinity, Infinity, Infinity)
-  const hi = new Vector3(-Infinity, -Infinity, -Infinity)
-  for (const t of stretches) {
-    lo.min(t.lo)
-    hi.max(t.hi)
-  }
-  g.boundingSphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2 + 30)
-  return { geometry: g, stretches }
+  g.boundingSphere = box.getBoundingSphere(new Sphere())
+  return { geometry: g, balls, ends }
 }

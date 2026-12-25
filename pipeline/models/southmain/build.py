@@ -13,8 +13,20 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[1])]
 
 from southmain import site  # noqa: E402
+from southmain.backs import backs  # noqa: E402
+from southmain.row import close  # noqa: E402
 
 MODULES = ("row_north", "row_middle", "row_south", "orpheum", "lorraine", "legacy", "station", "yard", "arcade", "southend", "onebeale", "garage", "chisca", "distillery", "front_street", "brewery", "bluffs", "frenchfort")
+
+
+def raised(name, ground):
+    """One building: its recipe, then wall where recipe and survey leave a gap, then backs for what is seen from behind."""
+    group, draw = site.LANDMARKS[name]
+    p = site.plot(name, group, ground)
+    draw(p)
+    close(p)
+    backs(p)
+    return p
 
 
 def build(names=None):
@@ -22,12 +34,7 @@ def build(names=None):
     for m in MODULES:
         importlib.import_module(f"southmain.{m}")
     ground = site.Terrain()
-    plots = []
-    for name in names or site.LANDMARKS:
-        group, draw = site.LANDMARKS[name]
-        plots.append(site.plot(name, group, ground))
-        draw(plots[-1])
-    return plots
+    return [raised(name, ground) for name in names or site.LANDMARKS]
 
 
 if __name__ == "__main__":

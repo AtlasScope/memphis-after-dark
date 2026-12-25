@@ -252,11 +252,10 @@ def glass_wing(b, fine):
 
 def main_street(b, fine):
     """Ground floor glass behind round columns, the row of small floodlights, and the glass entry box."""
-    shop = b.glazing(1.55, 5.2, 1.5, 5.0, mull=(0, 2.7), bar=0.05, frame=(96, 98, 100), glass=(26, 32, 36), mirror=0.25, blinds=0.0, recess=0.06, level=0.02, cool=0.4, use=CIVIC, shop=True)
-    face(b, (68.8, -59), (68.8, 47.9), -0.5, 6.0, part=shop, rows=1, color=(110, 112, 114), mat=PAINT)
+    glass_hall(b, (68.8, -59), (68.8, 47.9), -0.5, 6.0, (1.55, 2.7), 0.02, (110, 112, 114), bar=0.05, frame=(96, 98, 100), glass=(26, 32, 36), mirror=0.25, cool=0.6)
     face(b, (72.6, 47.0), (68.8, 47.0), -0.5, 6.0, color=(150, 150, 146), mat=CONCRETE)
     face(b, (68.8, 46.7), (72.6, 46.7), -0.5, 6.0, color=(150, 150, 146), mat=CONCRETE, ao=0.6)
-    under(b, shapely.box(68.8, -59, 72.6, 47.9), 6.0, color=(170, 168, 162), mat=PAINT, ao=0.5, light=0.002, prog=WITH_POWER)
+    under(b, shapely.box(68.8, -59, 72.6, 47.9), 6.0, color=(170, 168, 162), mat=PAINT, ao=0.5, light=0.0012, prog=WITH_POWER)
     for v in np.arange(-52.5, 46, 9.1):
         b.lathe([(0.62, -0.5), (0.62, 6.0)], (71.7, 0, -v), sides=16, color=(172, 172, 170), mat=PAINT, ao=0.8)
     for v in np.arange(-56, 46, 3.05):
@@ -265,13 +264,11 @@ def main_street(b, fine):
         fine.box((73.8, 6.83, -v), (0.26, 0.03, 0.5), color=(255, 232, 196), mat=LAMP, light=0.9, prog=WITH_POWER)
 
     s, n, out = -70.4, -59.0, 77.4
-    for p, q in (((out, s), (out, n)), ((72.6, s), (out, s)), ((out, n), (72.6, n))):  # one hall behind each side, so one window with many bars
-        w = abs(q[0] - p[0]) + abs(q[1] - p[1])
-        side = b.glazing(w, 13.2, w - 0.05, 13.1, mull=(1.63, 2.2), mirror=0.55, blinds=0.0, level=0.006, cool=0.7, use=SHOP, shop=True, seed=0.02, frame=(196, 210, 208), glass=(34, 60, 66), bar=0.05, recess=0.05)
-        face(b, p, q, 5.9, STRIP, rows=1, cols=1, part=side, color=(190, 200, 198), mat=PAINT)
+    for p, q in (((out, s), (out, n)), ((72.6, s), (out, s)), ((out, n), (72.6, n))):
+        glass_hall(b, p, q, 5.9, STRIP, (1.63, 2.2), 0.006, (190, 200, 198), mirror=0.55, cool=0.7, frame=(196, 210, 208), glass=(34, 60, 66), bar=0.05)
     clad(b, (69.8, s), (72.6, s), 0, STRIP, w=1.2, color=(190, 190, 186))
     floor(b, shapely.box(61.0, s - 0.8, out, n), STRIP, color=(214, 216, 214), mat=PAINT)
-    under(b, shapely.box(68.8, s, out, n), 5.9, color=(206, 206, 202), mat=PAINT, ao=0.6, light=0.004, prog=WITH_POWER)
+    under(b, shapely.box(68.8, s, out, n), 5.9, color=(206, 206, 202), mat=PAINT, ao=0.6, light=0.0016, prog=WITH_POWER)
     white = dict(color=(222, 224, 220), mat=PAINT)
     for v, k in ((s - 0.55, -1), (n + 0.55, 1)):  # upright white frames with a ladder of rungs
         for u in (out - 0.2, out - 2.6):
@@ -286,15 +283,14 @@ def main_street(b, fine):
         fine.beam((out - 0.1, STRIP - 0.5, -v), (out + 2.0, STRIP + 0.05, -v), 0.05, 0.22, color=(110, 122, 124), mat=PAINT)
     # portal
     grey = dict(color=(176, 178, 178), mat=PAINT)
-    lobby = b.glazing(1.4, 5.9, 1.36, 5.7, mull=(0, 2.6), bar=0.05, frame=(110, 114, 116), glass=(30, 38, 42), mirror=0.2, blinds=0.0, recess=0.05, level=0.03, cool=0.3, use=CIVIC, shop=True)
-    face(b, (74.6, s), (74.6, n), -0.5, 5.9, part=lobby, rows=1, color=(150, 152, 152), mat=PAINT)
+    glass_hall(b, (74.6, s), (74.6, n), -0.5, 5.9, (1.4, 2.6), 0.03, (150, 152, 152), bar=0.05, frame=(110, 114, 116), glass=(30, 38, 42), mirror=0.2, cool=0.6)
     face(b, (72.6, s), (74.6, s), -0.5, 5.9, color=(150, 152, 152), mat=PAINT)
     face(b, (74.6, n), (68.8, n), -0.5, 5.9, color=(150, 152, 152), mat=PAINT)
     mid = (s + n) / 2 + 0.4
     for v in (mid - 3.05, mid + 3.05):
         b.box((76.6, 2.4, -v), (4.4, 5.8, 1.1), **grey)
     b.box((76.6, 4.85, -mid), (4.4, 1.5, 7.2), **grey)
-    face(b, (75.4, mid - 2.5), (75.4, mid + 2.5), 0.4, 4.1, part=b.glazing(1.25, 3.7, 1.2, 3.5, mull=(0, 2.5), frame=(60, 62, 64), glass=(20, 24, 26), mirror=0.1, blinds=0.0, recess=0.05, level=0.03, cool=0.2, use=CIVIC, shop=True), rows=1, color=(70, 72, 74), mat=PAINT)
+    glass_hall(b, (75.4, mid - 2.5), (75.4, mid + 2.5), 0.4, 4.1, (1.25, 2.5), 0.03, (70, 72, 74), frame=(60, 62, 64), glass=(20, 24, 26), mirror=0.1, cool=0.6)
     sign = (78.8, mid - 1.6), (0, 1)
     logo(b, sign, 0.0, 4.75, 0.45, 0.7)
     letters(b, "RENASANT", sign, 4.95, 5.35, 0.6, 3.4, color=(40, 60, 118), mat=PAINT, depth=0.06)

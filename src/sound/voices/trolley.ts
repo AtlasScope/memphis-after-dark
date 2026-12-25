@@ -60,11 +60,13 @@ export class Trolley extends Mover {
     if (d > 900) return
     const b = this.strike()
     if (!b) return
-    const { rail } = this.booth.graph.field
-    const side = this.booth.pan(pan, rail.dry)
-    side.connect(this.booth.gain(0.3 + 0.3 * h.canyon, rail.wet))
-    const tone = this.booth.filter('lowpass', airCutoff(d), 0.6, side)
-    this.booth.shot(b, at, heard(fall(70, d) - d / 200) * 0.8, tone, { rate: 0.97 + 0.06 * hash01(this.own, 22), steady: true, own: true })
+    this.booth.event(b, at, this.booth.graph.field.rail, {
+      level: heard(fall(70, d) - d / 200) * 0.8,
+      pan,
+      cutoff: airCutoff(d),
+      wet: 0.21 + 0.21 * h.canyon,
+      rate: 0.97 + 0.06 * hash01(this.own, 22),
+    })
   }
 
   stop(): void {

@@ -72,6 +72,8 @@ export class LampPosts {
   edge = 0
   /** Goes up whenever they are chosen again. */
   filled = 0
+  /** Share of the city's lamps that are out of order: their glass stays dark. */
+  dead = 0
   private models: (Model | null)[]
   private byName = new Map<string, Model>()
   private wood: Model | null
@@ -83,6 +85,8 @@ export class LampPosts {
   private long = false
   private half = 0
   private follows = -1
+  private shown = 0
+  private city: boolean[]
   private found: { i: number; d: number }[] = []
 
   constructor(
@@ -94,6 +98,7 @@ export class LampPosts {
   ) {
     const get = (name: string) => (bundle.has(name) && TALL.has(name) === o.tall ? open(bundle.get(name)!) : null)
     this.wood = get('cobra_wood')
+    this.city = kinds.map((k) => k.own === 'city')
     this.models = kinds.map((k) => (k.name === 'yard' ? this.wood : get(k.name)))
     if (!o.tall) for (const name of ['holiday_tree', 'stage']) if (bundle.has(name)) this.byName.set(name, open(bundle.get(name)!))
     const n = o.corners
@@ -129,7 +134,8 @@ export class LampPosts {
     }
     const still = Math.hypot(camera.x - this.at.x, camera.z - this.at.z) < stride && Math.abs(camera.y - this.at.y) < stride * 2
     const same = !beyond || (beyond.filled === this.follows && look.dot(this.look) > Math.cos(0.3 * half + 0.015) && Math.abs(lens / this.lens - 1) < 0.2)
-    if (still && same && long === this.long) return
+    if (still && same && long === this.long && this.dead === this.shown) return
+    this.shown = this.dead
     this.at.copy(camera)
     this.look.copy(look)
     this.lens = lens
@@ -177,7 +183,8 @@ export class LampPosts {
       }
     }
     this.extras.forEach((x, i) => {
-      const d = Math.hypot(x.e - e, x.n - n) - 60
+      // From its edge: whoever stands inside it is no distance away.
+      const d = Math.max(Math.hypot(x.e - e, x.n - n) - 60, 0)
       if (d < reach && d >= from && this.byName.has(x.name)) found.push({ i: -1 - i, d })
     })
     found.sort((a, b) => a.d - b.d)
@@ -253,7 +260,12 @@ export class LampPosts {
         data.glow[b + 3] = code
       }
       data.color.set(m.color, v * 4)
-      for (let j = 0; j < m.count; j++) for (let c = 0; c < 3; c++) data.glow[(v + j) * 4 + c] = m.glow[j * 4 + c]!
+      const dark = i >= 0 && (lamps.lum[i] === 0 || (this.city[lamps.kind[i]!]! && lamps.luck[i]! < this.dead))
+      for (let j = 0; j < m.count; j++) {
+        data.glow[(v + j) * 4] = dark ? 0 : m.glow[j * 4]!
+        data.glow[(v + j) * 4 + 1] = m.glow[j * 4 + 1]!
+        data.glow[(v + j) * 4 + 2] = m.glow[j * 4 + 2]!
+      }
       data.uv.set(m.uv, v * 2)
       for (let j = 0; j < m.index.length; j++) data.index[t + j] = m.index[j]! + v
       v += m.count

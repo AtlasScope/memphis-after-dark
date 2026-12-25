@@ -400,6 +400,8 @@ class Paint:
 
     def lines(self, e, a, b):
         """Kinds and offsets of the lane lines of one stretch, solid where traffic queues."""
+        if e["cls"] == "pedestrian":
+            return []  # the mall and the closed blocks of Beale Street
         S, m = arc(e["p"])[-1], (a + b) / 2
         out = []
         for x, ty in e["lines"]:
@@ -498,12 +500,23 @@ class Paint:
             s += n * pitch + abs(lean) + l.get("gap", 1.0)
 
     def beale(self):
-        """Concrete bands across the stamped paving of Beale Street, measured in the 2025 picture."""
+        """Concrete bands across the stamped paving of Beale Street, measured in the 2025 picture and led on to the gutters."""
         from .surfaces import BEALE_BANDS
 
+        tips = np.array([q for a, b, _ in BEALE_BANDS for q in (a, b)])
+        edge = shapely.boundary(self.U)
         for a, b, w in BEALE_BANDS:
-            if shapely.box(*self.c.box).contains(shapely.Point(a)):
-                self.add(BAND, [a, b], w)
+            if not shapely.box(*self.c.box).contains(shapely.Point(a)):
+                continue
+            p = np.array([a, b])
+            u = (p[1] - p[0]) / np.hypot(*(p[1] - p[0]))
+            for k, way in ((0, -u), (1, u)):
+                if (np.hypot(*(tips - p[k]).T) < 1.3).sum() > 1:
+                    continue  # the corner of a frame
+                hit = shapely.intersection(shapely.LineString([p[k], p[k] + way * 2.4]), edge)
+                if not hit.is_empty:
+                    p[k] += way * max(0.0, shapely.distance(hit, shapely.Point(p[k])) - 0.4)
+            self.add(BAND, p, w)
 
     def rails(self, crossings):
         """Stop lines and the X with two R before railway crossings; also the data for gates."""

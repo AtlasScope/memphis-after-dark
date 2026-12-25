@@ -53,6 +53,8 @@ export interface Followable {
    * from north and above the horizon. The camera then keeps its place and turns with them.
    */
   gaze?(ms: number, from: Readonly<{ east: number; north: number; up: number }>): { yaw: number; pitch: number } | null
+  /** Only for things one can sit in: where the eyes of a passenger are in the scene, and which way is ahead. */
+  inside?(ms: number): { x: number; y: number; z: number; heading: number } | null
 }
 
 /** What lies under the pointer. */
@@ -143,17 +145,31 @@ export class World {
     for (const s of this.systems) if (s.beforePass) this.guarded(s, () => s.beforePass!(camera, pass, pixel))
   }
 
+  private silent = new Set<System>()
+
+  /** Asks every system. One that fails is reported once and has no say; the others still answer. */
+  private ask<T>(question: (s: System) => T | null | undefined): T[] {
+    const answers: T[] = []
+    for (const s of this.systems) {
+      try {
+        const a = question(s)
+        if (a) answers.push(a)
+      } catch (e) {
+        if (!this.silent.has(s)) console.error(`${s.name} has no answer`, e)
+        this.silent.add(s)
+      }
+    }
+    return answers
+  }
+
   pick(ray: Ray, pixel: number): Pick | null {
     let best: Pick | null = null
-    for (const s of this.systems) {
-      const p = s.pick?.(ray, pixel)
-      if (p && (!best || p.distance < best.distance)) best = p
-    }
+    for (const p of this.ask((s) => s.pick?.(ray, pixel))) if (!best || p.distance < best.distance) best = p
     return best
   }
 
   followables(ms: number): Followable[] {
-    return this.systems.flatMap((s) => s.followables?.(ms) ?? [])
+    return this.ask((s) => s.followables?.(ms)).flat()
   }
 
   settled(): boolean {

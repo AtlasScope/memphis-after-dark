@@ -117,6 +117,10 @@ const DRAPE = 4
 const PAVED = new Uint8Array(PAINT)
 for (const k of [SURFACE.asphalt, SURFACE.concrete, SURFACE.brick, SURFACE.pavers, SURFACE.cobble, SURFACE.stamped, SURFACE.trackway]) PAVED[k] = 1
 
+/** Surfaces beside a kerb. */
+const BESIDE = new Uint8Array(PAINT)
+for (const k of [SURFACE.sidewalk, SURFACE.brick, SURFACE.pavers, SURFACE.cobble, SURFACE.gravel, SURFACE.verge, SURFACE.dirt]) BESIDE[k] = 1
+
 /** Collects corners and triangles in growing arrays. */
 class Pen {
   n = 0
@@ -207,14 +211,22 @@ class Pen {
   }
 
   /**
-   * Lays the painted corners from `first` on to the triangles below them, `end` being the end of the surfaces. A crosswalk
-   * from kerb to kerb would else dive into the crown of the street, and a broad bar across a hill would hang on one side.
+   * Lays paint, gutters and the tops of kerbs on the triangles below them: paint from the corner `painted` on, the others
+   * from `first` on, `end` being the end of the surfaces. A crosswalk from kerb to kerb would else dive into the crown of
+   * the street, a broad bar across a hill would hang on one side, and a gutter would come and go along its street.
    */
-  drape(first: number, end: number): void {
-    const { position: p, index, n } = this
+  drape(first: number, painted: number, end: number): void {
+    const { position: p, uv, index, n } = this
     const plan = this.exact ? 1 : this.step
     const rise = this.exact ? 1 : MESH_H
     const cell = DRAPE / plan
+    /** 0 stays where it is, 1 lies on the street, 2 on the walk. */
+    const bed = (i: number): number => {
+      const kind = p[i * 4 + 3]!
+      if (i >= painted) return kind === PAINT + MARK.pad ? 3 : 1
+      if (kind === SURFACE.gutter) return 1
+      return kind === SURFACE.kerb && uv[i * 2 + 1]! > 32768 + 50 ? 2 : 0
+    }
     let x0 = Infinity
     let y0 = Infinity
     let x1 = -Infinity
@@ -232,16 +244,17 @@ class Pen {
     const next = new Int32Array(n - first)
     const best = new Float32Array(n - first).fill(-1e9)
     for (let i = first; i < n; i++) {
+      if (!bed(i)) continue
       const c = Math.floor((p[i * 4]! - x0) / cell) + wide * Math.floor((p[i * 4 + 2]! - y0) / cell)
       next[i - first] = head[c]!
       head[c] = i
     }
-    const reach = 0.8 / rise
     for (let k = 0; k < end; k += 3) {
       const a = index[k]! * 4
       const kind = p[a + 3]!
-      const walk = kind === SURFACE.sidewalk
-      if (!walk && !PAVED[kind]) continue
+      // Brick lies on streets and on walks; plates for the blind lie on both.
+      const lies = (PAVED[kind] ? 1 : 0) | (BESIDE[kind] ? 2 : 0)
+      if (!lies) continue
       const b = index[k + 1]! * 4
       const c = index[k + 2]! * 4
       const ax = p[a]!
@@ -278,22 +291,29 @@ class Pen {
         for (let i = i0; i <= i1; i++) {
           for (let q = head[i + j * wide]!; q >= 0; q = next[q - first]!) {
             const o = q * 4
-            if (walk && p[o + 3] !== PAINT + MARK.pad) continue // only the plates for the blind lie on walks
+            if (!(lies & bed(q))) continue
             const px = p[o]! - ax
             const py = p[o + 2]! - ay
             const s = (px * cy - py * cx) / area
             const t = (py * bx - px * by) / area
-            if (s < -0.003 || t < -0.003 || s + t > 1.003) continue
+            // Kerbs run along the very edge of the paving.
+            const over = q < painted ? 0.02 : 0.003
+            if (s < -over || t < -over || s + t > 1 + over) continue
             const z = p[a + 1]! + s * (p[b + 1]! - p[a + 1]!) + t * (p[c + 1]! - p[a + 1]!)
-            if (z > best[q - first]! && Math.abs(z - p[o + 1]!) < reach) best[q - first] = z
+            if (z > best[q - first]! && Math.abs(z - p[o + 1]!) < (q < painted ? 0.1 : 0.8) / rise) best[q - first] = z
           }
         }
       }
     }
     for (let q = first; q < n; q++) {
       const kind = p[q * 4 + 3]! - PAINT
-      if (best[q - first]! < 0 || kind === MARK.ties) continue
-      const z = best[q - first]! + (kind < MARK.stop ? COAT : COAT + 0.004) / rise
+      if (kind === MARK.ties) continue
+      if (best[q - first]! < 0) {
+        // The paving below belongs to the tile next door: a gutter that comes out a little too high looks better than one that is gone.
+        if (kind === SURFACE.gutter - PAINT) p[q * 4 + 1] += 0.012 / rise
+        continue
+      }
+      const z = best[q - first]! + (kind < 0 ? 0.005 : kind < MARK.stop ? COAT : COAT + 0.004) / rise
       p[q * 4 + 1] = this.exact ? z : Math.min(65535, Math.round(z))
     }
   }
@@ -478,7 +498,7 @@ const face = (o0: number, h0: number, o1: number, h1: number, kind: number, t0: 
 const S = SURFACE
 
 /** Gutter pan, then a kerb 6 inches high and wide. */
-const KERB = [face(-0.42, 0.004, 0, -0.002, S.gutter, -0.42, 0), face(0, -0.012, 0.025, 0, S.kerb, 0, 0.15, 0, 1), face(0.025, 0, 0.17, 0.006, S.kerb, 0.15, 0.3, 1, 1)]
+const KERB = [face(-0.42, 0.004, 0, -0.002, S.gutter, -0.42, 0), face(0, -0.04, 0.025, 0, S.kerb, -0.03, 0.15, 0, 1), face(0.025, 0, 0.17, 0.006, S.kerb, 0.15, 0.3, 1, 1)]
 /** Round a narrow island between two lanes there is no room for a gutter. */
 const SLIM = KERB.slice(1)
 const WALK = [face(0.17, 0.156, 1.25, 0.19, S.verge, 0, 0.5), face(1.25, 0.19, 2.6, 0.22, S.sidewalk, 0, 1.35), face(2.6, 0.2, 3.9, -0.35, S.apron, 0, 1)]
@@ -860,8 +880,10 @@ export function meshStreets(t: StreetTile, options: MeshOptions): StreetMesh {
     if (bare && !(flags & FLAG.minor)) for (let k = 0; k < rings; k++) border(begin[k]!, k + 1 < rings ? begin[k + 1]! : n, flags)
   }
 
+  let edge = pen.n
   if (!far) {
     aprons(t, pen, inside)
+    edge = pen.n
     kerbs(t, pen, inside)
     piers(t, pen)
     poles(t, pen)
@@ -910,7 +932,7 @@ export function meshStreets(t: StreetTile, options: MeshOptions): StreetMesh {
   }
   tracks(t, pen, set, inside, true, lift)
   marks(t, pen, far, inside, lift)
-  if (!far) pen.drape(painted, paint)
+  if (!far) pen.drape(bare ? 0 : edge, painted, paint)
   const mesh = pen.done(t, paint)
   if (options.square) sortSquares(mesh, options.square)
   return mesh
@@ -960,6 +982,7 @@ function kerbs(t: StreetTile, pen: Pen, inside: Inside): void {
       continue
     }
     for (let k = 0; k < n; k++) rise[k] = t.col['kerb.rise']![first + k]! * (flags & 8 ? 0.04 : 0.01)
+    if (!(flags & 8)) dense(l, 6, rise)
     pen.tint(0, 0, 0, 0)
     // Outside downtown the ground is only known every four metres, and the bank begins further back.
     sweep(pen, l, flags & 8 ? abutment(t.step > 0.02 ? 9 : 2.6) : flags & 16 ? SLIM : KERB, rise)

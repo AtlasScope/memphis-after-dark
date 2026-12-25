@@ -45,7 +45,7 @@ def row(m, f, n, length, depth, storeys, ridge, porch):
     flats = max(2, int(round(length / 6.0)))
     if porch:
         d = 2.0
-        m.flat(order([up(line(-u + 0.2, d), eave - 0.75), up(line(u - 0.2, d), eave - 0.75), up(line(u - 0.2, 0), eave - 0.1), up(line(-u + 0.2, 0), eave - 0.1)]), [(0, 1, 2, 3)], color=MINT, mat=METAL)
+        m.flat(order([up(line(-u + 0.2, d), eave - 0.75), up(line(u - 0.2, d), eave - 0.75), up(line(u - 0.2, 0), eave - 0.1), up(line(-u + 0.2, 0), eave - 0.1)]), [(0, 1, 2, 3)], color=MINT, mat=PAINT)
         p = order([up(line(-u + 0.2, d), eave - 0.95), up(line(u - 0.2, d), eave - 0.95), up(line(u - 0.2, d), eave - 0.75), up(line(-u + 0.2, d), eave - 0.75)])
         m.flat(p, [(0, 1, 2, 3)], color=TRIM, mat=PAINT)
         for k in range(flats + 1):
@@ -60,7 +60,7 @@ def row(m, f, n, length, depth, storeys, ridge, porch):
         blk(f, lo[0], hi[0], min(lo[1], hi[1]), max(lo[1], hi[1]), 0.12, 2.2, skip="b", color=((92, 44, 40), (58, 78, 70), (66, 62, 60))[n % 3], mat=PAINT)
         if not porch:
             x0, x1 = line(c - 0.8, 0), line(c + 0.8, 1.0)
-            blk(f, x0[0], x1[0], min(x0[1], x1[1]), max(x0[1], x1[1]), 2.42, 2.56, color=MINT, mat=METAL)
+            blk(f, x0[0], x1[0], min(x0[1], x1[1]), max(x0[1], x1[1]), 2.42, 2.56, color=MINT, mat=PAINT)
         if (n + k) % 3 == 0:
             f.box(up(line(c + 0.8, 0.1), 2.1), (0.16, 0.22, 0.16), color=(255, 220, 172), light=0.03, prog=WITH_LAMPS)
 
@@ -83,7 +83,7 @@ def block(m, f, low):
         top = min(height(a[1]), height(c[1])) if min(a[1], c[1]) > 20 else 12.6
         y0 = top - 0.55 - 3 * 3.15
         wall(m, a, c, FOOT - 1.6, y0, **B)
-        wall(m, inner[(i + 1) % len(r)], inner[i], top - 0.45, top, ao=0.8, **B)
+        wall(m, inner[(i + 1) % len(r)], inner[i], min(top, low) - 0.5, top, ao=0.8, **B)
         rails(m, a, c, [top], 0.14, 0.08, back=0.3, color=TRIM, mat=PAINT)
         if n < 2.0:
             wall(m, a, c, y0, top, **B)

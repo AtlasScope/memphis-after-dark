@@ -37,7 +37,9 @@ describe('floors above the ground', () => {
   })
 
   it('knows the Flyway and says so when there is nothing', () => {
-    expect(at(-666, -1447.5)).toBeCloseTo(19.6, 1)
+    expect(at(-684.5, -1475.5)).toBeCloseTo(22, 1)
+    expect(at(-640, -1471)).toBeCloseTo(22.3, 1)
+    expect(at(-680, -1470)).toBe(-Infinity) // the opening in its loop
     expect(at(-100, -760)).toBe(-Infinity)
   })
 })
@@ -62,7 +64,7 @@ describe('places people walk into', () => {
   it('leaves the open ones open', () => {
     expect(free(-270, -880, 14.8, [-300, -930])).toBe(1)
     expect(free(-402, -1130, 15.5, [-380, -1130])).toBe(1)
-    expect(free(-640, -1451, 19.8, [-668, -1447])).toBe(1)
+    expect(free(-640, -1471, 22.3, [-684, -1475.5])).toBe(1)
     expect(free(-645, -1536, 29.8, [-596, -1541])).toBe(1)
     expect(free(345, -100, 16.96, [330, -112])).toBe(1)
   })

@@ -73,11 +73,11 @@ def head(p, at, turn, hair="short", beard=False, crown=None):
     d = soft(d, limb(m, (0.010, 0.146, 0.085), (0.044, 0.144, 0.067), 0.008, 0.007), 0.012)  # brows
     d = -soft(-d, ball(m, (0.031, 0.126, 0.097), (0.020, 0.011, 0.017)), 0.010)
     d = soft(d, ball(m, (0.030, 0.1255, 0.0730), (0.0150, 0.0105, 0.0125)), 0.003)  # eyes under their lids
-    d = soft(d, limb(q, (0, 0.146, 0.085), (0, 0.100, 0.109), 0.0065, 0.0105), 0.010)
-    d = soft(d, ball(m, (0.0095, 0.0970, 0.0985), (0.0085, 0.0075, 0.010)), 0.006)  # nose
-    d = soft(d, limb(m, (0, 0.0775, 0.0925), (0.020, 0.0745, 0.082), 0.0058, 0.0035), 0.006)
-    d = soft(d, limb(m, (0, 0.0650, 0.0910), (0.017, 0.0680, 0.082), 0.0068, 0.0035), 0.006)  # lips
-    d = -soft(-d, limb(m, (0, 0.0714, 0.1015), (0.021, 0.0712, 0.0895), 0.0024, 0.0018), 0.003)
+    d = soft(d, limb(q, (0, 0.146, 0.085), (0, 0.101, 0.107), 0.0062, 0.0092), 0.010)
+    d = soft(d, ball(m, (0.0085, 0.0980, 0.0975), (0.0080, 0.0070, 0.010)), 0.006)  # nose
+    d = soft(d, limb(m, (0, 0.0785, 0.0925), (0.022, 0.0750, 0.082), 0.0064, 0.0038), 0.005)
+    d = soft(d, limb(m, (0, 0.0645, 0.0910), (0.019, 0.0680, 0.082), 0.0076, 0.0038), 0.005)  # lips
+    d = -soft(-d, limb(m, (0, 0.0716, 0.1010), (0.023, 0.0712, 0.0890), 0.0030, 0.0022), 0.003)
     if hair == "short":
         d = soft(d, ball(m, (0.075, 0.118, -0.006), (0.010, 0.029, 0.017)), 0.006)  # ears
         curl = 0.0065 * np.sin(x * 130 + 2 * np.sin(y * 45)) * np.sin(y * 120 + 2 * np.sin(z * 50)) - 0.004 * np.sin(z * 125 + x * 60)
@@ -91,8 +91,9 @@ def head(p, at, turn, hair="short", beard=False, crown=None):
         cap = soft(cap, ball(q, (0, 0.092, -0.100), (0.046, 0.046, 0.042)) - 0.004 * np.sin(x * 120 + y * 90), 0.018)
         d = soft(d, np.maximum(cap, z * 0.75 - 0.043 - np.maximum(0, y - 0.172) * 1.1), 0.006)
     elif hair == "bald":
-        ring = ball(q, (0, 0.105, -0.026), (0.086, 0.052, 0.080)) - 0.006 * pleats(y * 75 + x * 45)
-        d = soft(d, np.maximum(ring, z - 0.022), 0.010)
+        ring = ball(q, (0, 0.106, -0.022), (0.080, 0.046, 0.082)) - 0.0075 * pleats(y * 92 + np.abs(x) * 55 + 1.3 * np.sin(z * 62))
+        d = soft(d, np.maximum(ring, z - 0.024), 0.006)
+        d = soft(d, ball(m, (0.075, 0.116, 0.004), (0.010, 0.029, 0.016)), 0.006)  # ears
     if beard:
         lock = 0.006 * pleats(x * 95 + 1.2 * np.sin(y * 70))
         d = soft(d, np.maximum(ball(q, (0, 0.022, 0.056), (0.052, 0.082, 0.046)) - lock, y - 0.075 - np.abs(x) * 0.9), 0.012)
@@ -101,9 +102,9 @@ def head(p, at, turn, hair="short", beard=False, crown=None):
         d = soft(d, np.maximum(ball(q, (0, 0.15, -0.01), (0.094, 0.110, 0.112)), 0.135 - y), 0.006)
         d = soft(d, brick(q, (0, 0.255, -0.02), (0.012, 0.045, 0.10), 0.01), 0.012)
     elif crown == "mural":  # the little walled crown of a city's goddess
-        band = np.abs(np.hypot(x, z + 0.012) - 0.088) - 0.011
-        tooth = 0.010 * np.sign(np.sin(np.arctan2(x, z) * 6))
-        d = soft(d, np.maximum(band, np.abs(y - 0.222) - 0.030 - tooth), 0.005)
+        band = np.abs(np.hypot(x, z + 0.012) - 0.080) - 0.010
+        tooth = 0.008 * np.sign(np.sin(np.arctan2(x, z) * 6))
+        d = soft(d, np.maximum(band, np.abs(y - 0.226) - 0.022 - tooth), 0.005)
     elif crown == "wreath":
         turn_ = np.arctan2(x, z)
         band = np.hypot((np.hypot(x / 0.95, z + 0.012) - 0.093) * 1.5, y - 0.186 - 0.25 * z) - 0.015
@@ -353,7 +354,7 @@ def normals(shape, v, e=0.006):
 
 GRID = {
     # Bounds of the block, the height of the neck above which faces are cut finer, and the steps of both parts.
-    seated: ((-0.54, -0.01, -0.36), (0.54, 1.46, 0.80), 1.075, 0.0095, 0.0055),
+    seated: ((-0.54, -0.01, -0.36), (0.54, 1.46, 0.80), 1.060, 0.0095, 0.0052),
     standing: ((-0.48, -0.01, -0.34), (0.48, 1.90, 0.42), 1.52, 0.015, 0.0075),
     pediment: ((-4.1, -0.04, -0.05), (4.1, 1.62, 0.32), None, 0.015, None),
     helmeted: ((-0.17, -0.08, -0.17), (0.17, 0.36, 0.17), None, 0.007, None),
@@ -367,10 +368,20 @@ def rough(name):
     shape = lambda p: kind(p, **args)
     lo, hi, neck, step, fine = GRID[kind]
     lo, hi = np.array(lo, float), np.array(hi, float)
+    body = surface(shape, lo, hi, step)
     if neck is None:
-        return shape, [surface(shape, lo, hi, step)]
-    # The two parts overlap by a centimetre, so that no slit can open at the neck.
-    return shape, [surface(shape, lo, np.array([hi[0], neck + 0.01, hi[2]]), step), surface(shape, np.array([-0.34, neck, -0.34]), np.array([0.34, hi[1], 0.24]), fine)]
+        return shape, [body]
+    # The head is cut finer. The two parts overlap by a centimetre, so that no slit can open round the neck.
+    above = lambda v, more: (v[:, 1] > neck - more) & (np.abs(v[:, 0]) < 0.20 + more)
+    face = surface(shape, np.array([-0.24, neck - 0.02, -0.34]), np.array([0.24, hi[1], 0.24]), fine)
+    return shape, [part_of(*body, ~above(body[0], -0.01)), part_of(*face, above(face[0], 0.0))]
+
+
+def part_of(v, t, wanted):
+    """The triangles that touch at least one wanted vertex."""
+    t = t[wanted[t].any(1)]
+    used, t = np.unique(t, return_inverse=True)
+    return v[used], t.reshape(-1, 3)
 
 
 def openness(shape, v, n, reach=(0.02, 0.05, 0.11)):
@@ -383,7 +394,7 @@ def carved(name, count):
     """The same figure with about `count` triangles: vertices, normals, triangles and the openness of every vertex."""
     shape, parts = rough(name)
     out, base = [[], [], [], []], 0
-    for (v, t), share in zip(parts, (0.70, 0.30) if len(parts) == 2 else (1.0,)):
+    for (v, t), share in zip(parts, (0.60, 0.40) if len(parts) == 2 else (1.0,)):
         v, t = thinned(v, t, int(count * share))
         n = normals(shape, v)
         # Marching cubes and the thinning may leave the triangles facing inwards: the normals decide.
@@ -458,7 +469,7 @@ FIGURES = {
                              arm=(((-0.20, 0.98, -0.03), (-0.27, 0.74, 0.05), (-0.12, 0.80, 0.185), (0.0, 0.86, 0.165), (0.1, 0.1, 1.0)), ((0.20, 0.98, -0.03), (0.30, 0.75, 0.10), (0.22, 0.60, 0.36), (0.19, 0.57, 0.47))))),
     # Adams Avenue, east stair, left: a crowned woman enthroned, her arms on the rests.
     "justice": (seated, dict(turn=(0, 3, 0), hair="long", crown="mural", knees=((-0.13, 0.51, 0.45), (0.15, 0.50, 0.43)), feet=((-0.05, 0, 0.45), (0.16, 0, 0.37)), mantle=1.0, seed=2.2,
-                             arm=(((-0.205, 0.98, -0.03), (-0.31, 0.74, 0.0), (-0.31, 0.70, 0.24), (-0.30, 0.685, 0.35)), ((0.205, 0.98, -0.03), (0.31, 0.74, 0.02), (0.31, 0.69, 0.25), (0.30, 0.665, 0.36))))),
+                             arm=(((-0.205, 0.98, -0.03), (-0.33, 0.765, -0.04), (-0.355, 0.755, 0.16), (-0.35, 0.715, 0.29)), ((0.205, 0.98, -0.03), (0.33, 0.765, -0.03), (0.355, 0.755, 0.17), (0.36, 0.712, 0.30))))),
     # Adams Avenue, east stair, right: a bearded lawgiver, one hand on the tablet in his lap, the other holding a staff.
     "wisdom": (seated, dict(turn=(22, 5, 0), hair="bald", beard=True, toga=True, book=(-0.02, 0.60, 0.25), staff=((0.40, 0.0, 0.34), (0.385, 1.22, 0.235)), knees=((-0.15, 0.50, 0.43), (0.15, 0.51, 0.47)), feet=((-0.15, 0, 0.37), (0.12, 0, 0.48)), mantle=0.3, sleeve=0.026, seed=3.1,
                             arm=(((-0.205, 0.98, -0.03), (-0.30, 0.74, 0.02), (-0.12, 0.65, 0.22), (-0.02, 0.645, 0.27)), ((0.205, 0.98, -0.03), (0.34, 0.78, 0.04), (0.385, 0.90, 0.20), (0.36, 0.95, 0.29), (1.0, 0.2, -0.3))))),

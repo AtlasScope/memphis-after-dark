@@ -80,7 +80,7 @@ def chimney(S, F, Y):
 
 def timbers(S, F, Y):
     """The half-timbered gable on the east side."""
-    G = S.face(F(12.03, 1.55), F(12.03, 7.35), Y)
+    G = S.face(F(12.44, 1.55), F(12.44, 7.35), Y)  # stands on the eave, in front of the main roof
     m, base, top = G.L / 2, E - 0.05, 6.62
     G.sheet(shapely.Polygon([(0, base), (G.L, base), (m, top)]), 0.02, **CREAM)
     k = (top - base) / m
@@ -93,7 +93,7 @@ def timbers(S, F, Y):
     for s in (m - 0.62, m, m + 0.62):
         G.blocks([(s - 0.06, s + 0.06, y + 0.14, roof(s) - 0.1)], 0.08, 0.02, faces="flr", **TIMBER)
     G.pane(m - 0.55, m + 0.55, y + 0.14, y + 0.95, 0.04, mull=(2, 1), bar=0.05, seed=9, **GLASS_)
-    pitched(S.main, F, 7.4, 12.03, 1.55, 7.35, Y + E, Y + 6.66, vr=4.45, ends=0.42, eaves=0.18, roof=SLATE, trim=CREAM)
+    pitched(S.main, F, 7.4, 12.44, 1.55, 7.35, Y + E, Y + 6.66, vr=4.45, ends=0.42, eaves=0.18, roof=SLATE, trim=CREAM)
 
 
 def porch(S, F, Y):

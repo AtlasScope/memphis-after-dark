@@ -10,7 +10,7 @@ import shapely
 from arch import equipment, flag
 from mesh_format import CONCRETE, LAMP, MATTE, METAL, OFFICE, PAINT, SHOP, STONE, MeshBuilder, lettering
 
-from .parts import Site, bays, deck
+from .parts import Site, bays, deck, ribbon
 
 WHITE, SHADE, LOUVRE, RINGC = (228, 236, 238), (206, 216, 220), (176, 180, 175), (228, 236, 238)
 PANE = (14, 26, 42)
@@ -27,8 +27,7 @@ def margin(w, n):
 
 
 def shaft(b, fine, s):
-    # One cell runs from one wide upright to the next: from the river the thin ones must not lighten the dark bands of glass.
-    pane = b.glazing(bay=4 * BAY, storey=S, w=4 * BAY - 0.16, h=2.5, recess=0.06, bar=0.07, mull=(BAY, 0), frame=WHITE, glass=PANE, blinds=0.04, use=OFFICE, seed=0.17)
+    pane = ribbon(b, BAY, S, 2.5, panes=4, recess=0.06, bar=0.05, frame=WHITE, glass=PANE, blinds=0.0, use=OFFICE, seed=0.17)
     white = dict(color=WHITE, mat=PAINT)
     lo, hi = ROW(ROWS - 1) - S / 2, ROW(0) + S / 2
     for side, w in s.faces(U0, V0, U1, V1).items():
@@ -109,7 +108,7 @@ def sign(b, w, s0):
 
 def base(b, fine, s):
     """The ground floor stands back behind square white columns."""
-    lobby = b.glazing(bay=2.93, storey=5.6, w=2.84, h=5.3, recess=0.05, mull=(1.42, 0), bar=0.04, frame=(190, 194, 194), glass=(40, 48, 54), mirror=0.15, blinds=0.0, level=0.035, use=OFFICE, seed=0.6)
+    lobby = ribbon(b, 1.465, 5.6, 5.3, recess=0.05, bar=0.04, frame=(190, 194, 194), glass=(40, 48, 54), mirror=0.15, blinds=0.0, level=0.035, use=OFFICE, seed=0.6)
     back = 3.4
     white = dict(color=WHITE, mat=PAINT)
     for side, w in s.faces(U0, V0, U1, V1).items():
@@ -121,9 +120,9 @@ def base(b, fine, s):
         n = COUNT[side]
         m = margin(w, n)
         foot = {"N": 0.6, "E": -1.2, "W": -0.8}[side]
-        w.boxes(b, [(0, w.length, -3.5, foot, -back, -0.4)], skip="B", color=(152, 150, 146), mat=STONE)
+        w.boxes(b, [(0, w.length, -3.5, foot, -back, -0.4)], skip="B", back=True, color=(152, 150, 146), mat=STONE)
         x = np.clip(m + np.arange(0, n + 1, 4) * BAY, 0.47, w.length - 0.47)
-        w.boxes(b, [(q - 0.47, q + 0.47, -3.5, 6.4, -1.0, -0.06) for q in x], skip="BT", **white)
+        w.boxes(b, [(q - 0.47, q + 0.47, -3.5, 6.4, -1.0, -0.06) for q in x], skip="BT", back=True, **white)
     under = s.polygon((U0, V0), (U1, V0), (U1, V1), (U0, V1))
     b.prism(under, s.y(6.38), s.y(6.4), bottom=True, top=False, color=(214, 218, 218), mat=PAINT, ao=0.5)
     # Two flags on Madison Avenue.
@@ -136,8 +135,8 @@ def base(b, fine, s):
 
 def annex(b, fine, s):
     """The low hall towards Monroe Avenue, taller at the back because the street falls away."""
-    tall = b.glazing(bay=1.5, storey=7.6, w=1.44, h=7.5, recess=0.05, mull=(0, 0), bar=0.03, frame=SHADE, glass=(16, 20, 26), mirror=0.18, blinds=0.0, use=OFFICE, seed=0.31)
-    upper = b.glazing(bay=1.5, storey=3.2, w=1.44, h=3.1, recess=0.05, mull=(0, 0), bar=0.03, frame=SHADE, glass=(16, 20, 26), mirror=0.18, blinds=0.1, use=OFFICE, seed=0.32)
+    tall = ribbon(b, 1.5, 7.6, 7.8, recess=0.05, bar=0.03, frame=SHADE, glass=(16, 20, 26), mirror=0.18, blinds=0.0, use=OFFICE, seed=0.31)
+    upper = ribbon(b, 1.5, 3.2, 3.1, recess=0.05, bar=0.03, frame=SHADE, glass=(16, 20, 26), mirror=0.18, blinds=0.1, use=OFFICE, seed=0.32)
     door = b.glazing(bay=2.5, storey=3.4, w=2.4, h=3.2, recess=0.6, mull=(1.2, 2.3), bar=0.06, frame=(40, 42, 44), glass=(30, 34, 38), blinds=0.0, level=0.03, use=SHOP, seed=0.33)
     white, stone = dict(color=WHITE, mat=PAINT), dict(color=(198, 194, 186), mat=STONE)
     u0, v0, u1, v1 = ANNEX
@@ -147,9 +146,9 @@ def annex(b, fine, s):
             continue
         n = 30 if side == "S" else 32
         w.wall(b, 0, w.length, -4.5, 0.9, **stone)
-        w.wall(b, 0, w.length, 0.9, 8.5, part=tall, cols=n, rows=1, **white)
+        w.wall(b, 0, w.length, 0.9, 8.5, part=tall, cols=n / 2, rows=1, **white)
         w.wall(b, 0, w.length, 8.5, 9.9, d=0.06, **white)
-        w.wall(b, 0, w.length, 9.9, 13.1, part=upper, cols=n, rows=1, **white)
+        w.wall(b, 0, w.length, 9.9, 13.1, part=upper, cols=n / 2, rows=1, **white)
         w.boxes(b, [(-0.3, w.length + 0.3, 13.1, 14.1, -0.7, 0.3)], skip="", **white)
         w.boxes(b, [(q - 0.05, q + 0.05, 0.9, 13.1, 0, 0.3) for q in bays(n, w.length)], skip="BT", **white)
         w.boxes(b, [(-0.3, w.length + 0.3, 0.7, 0.95, 0, 0.3)], skip="", **white)
@@ -172,7 +171,7 @@ def annex(b, fine, s):
     s.face((-28.6, -46.8), (-28.6, -50.2)).wall(b, 0, 3.4, 5.2, 14.0, **white)
     for a, c in (((-28.6, -50.2), (u0, -50.2)), ((u0, -46.8), (-28.6, -46.8))):
         w = s.face(a, c)
-        w.wall(b, 0, w.length, 5.5, 13.4, part=upper, cols=6, rows=2, **white)
+        w.wall(b, 0, w.length, 5.5, 13.4, part=upper, cols=3, rows=2, **white)
         w.boxes(b, [(0, w.length, 5.2, 5.6, -0.1, 0.12), (0, w.length, 9.2, 9.7, 0, 0.12), (0, w.length, 13.3, 14.0, -0.1, 0.12)], skip="", **white)
     b.prism(s.polygon((-28.6, -50.2), (u0, -50.2), (u0, -46.8), (-28.6, -46.8)), s.y(13.9), s.y(14.0), color=(170, 164, 154))
     b.prism(s.polygon((-28.6, -50.2), (u0, -50.2), (u0, -46.8), (-28.6, -46.8)), s.y(5.2), s.y(5.21), bottom=True, top=False, color=(196, 200, 200), ao=0.4)

@@ -17,7 +17,7 @@ STEEL = dict(color=(158, 162, 164), mat=METAL)
 PAVING, SETTS = concrete(158, 148, 132), dict(color=(122, 122, 122), mat=STONE)
 GRASS, VINE = dict(color=(86, 92, 52), mat=TURF), dict(color=(48, 60, 36), mat=PLANTING)
 MULCH = np.array((58.0, 48, 37))
-BUNCH = [np.array(c, float) for c in ((150, 132, 88), (142, 104, 66), (168, 154, 112), (124, 114, 70), (156, 122, 80))]  # bunches in winter: straw, copper, pale, olive, tawny
+BUNCH = [np.array(c, float) for c in ((148, 134, 98), (134, 106, 78), (166, 154, 120), (122, 114, 80), (150, 126, 92))]  # bunches in winter: straw, copper, pale, olive, tawny
 SASHES = (208, 206, 198)
 
 
@@ -40,7 +40,7 @@ def young_and_morrow(p):
     f = p.face((7.2, 0), (19.79, 0))
     L = f.L
     white = dict(color=SASHES, mat=PAINT)
-    shop = dict(frame=SASHES, stall=white, transom=0.55, reveal=white, depth=0.35, level=0.027, blinds=0.0)
+    shop = dict(frame=SASHES, stall=white, transom=0.55, reveal=white, depth=0.35, level=0.015, blinds=0.0)
     ground(f, [(0.72, 4.95, 2.95, [("d", 1.1), ("g", 3.1)], shop), (5.7, 6.89, 2.5, [("d", 1)], dict(frame=SASHES, transom=0.0, depth=0.3, reveal=white)), (7.78, 11.7, 2.95, [("g", 2.35), ("d", 1.0), ("g", 0.5)], shop)], 3.95, RED)
     # Panelled door, its fanlight and the ring of brick over it.
     f.wall(5.74, 6.85, 0.08, 2.46, -0.24, **white)
@@ -91,7 +91,7 @@ def young_and_morrow(p):
     for a, b in ((0.3, 5.0), (7.56, 12.28)):
         f.awning(a, b, 3.92, 1.15, 1.04, (24, 24, 25), 0.0)
         n = np.arange(a + 0.12, b, 0.25)
-        quads(f.d, [[f.at(s, 2.885, 1.17), f.at(s + 0.025, 2.885, 1.17), f.at(s + 0.025, 3.925, 0.03), f.at(s, 3.925, 0.03)] for s in n], color=(168, 158, 128), mat=MATTE)
+        quads(f.d, [[f.at(s, 2.885, 1.17), f.at(s + 0.025, 2.885, 1.17), f.at(s + 0.025, 3.925, 0.03), f.at(s, 3.925, 0.03)] for s in n], color=(112, 106, 90), mat=MATTE)
     for words, s in (("422", 1.32), ("424", 10.65)):
         f.text(words, s, 2.56, 0.2, -0.2, "league-gothic", fine=True, curve=2, depth=0.0, color=(196, 190, 176), mat=PAINT)
     f.text("Museum", 10.65, 1.9, 0.13, -0.24, "libre-franklin", weight=700, fine=True, curve=2, depth=0.0, color=(212, 208, 198), mat=PAINT)
@@ -360,7 +360,7 @@ def lamp(p, u, v, y, tall=3.7):
     black = paint(26, 27, 28)
     p.lamp("ledWarm", 160, (u, y + tall - 0.2, -v))
     p.d.lathe([(0.2, 0), (0.2, 0.12), (0.12, 0.5), (0.06, 0.62), (0.05, tall - 0.55), (0.1, tall - 0.5)], (u, y, -v), 8, **black)
-    p.d.lathe([(0.1, tall - 0.5), (0.2, tall - 0.28), (0.17, tall - 0.02), (0.1, tall + 0.08)], (u, y, -v), 8, color=(255, 214, 160), mat=LAMP, light=3.4, prog=WITH_LAMPS)
+    p.d.lathe([(0.1, tall - 0.5), (0.2, tall - 0.28), (0.17, tall - 0.02), (0.1, tall + 0.08)], (u, y, -v), 8, color=(238, 228, 204), mat=LAMP, light=1.0, prog=WITH_LAMPS)
     p.d.lathe([(0.14, tall + 0.06), (0.08, tall + 0.16), (0.02, tall + 0.3), (0, tall + 0.34)], (u, y, -v), 8, **black)
 
 
@@ -434,7 +434,7 @@ def offices(p):
     f.wall(a, b, 4.6, top, -1.0, **wall)
     p.face(f.plan(a, 0), f.plan(a, -3.0)).wall(0, 3.0, -1.5, top, **wall)
     p.face(f.plan(b, -3.0), f.plan(b, 0)).wall(0, 3.0, -1.5, 5.3, **wall)
-    lit = dict(frame=(172, 174, 172), tint=(120, 116, 104), use=OFFICE, level=0.021, blinds=0.0)
+    lit = dict(frame=(172, 174, 172), tint=(120, 116, 104), use=OFFICE, level=0.012, blinds=0.0)
     glass(f, a, b - 1.25, 0.12, 3.1, -2.2, 2, 1, bar=0.08, **lit)
     glass(f, a, b, 3.1, 4.5, -2.2, 3, 1, bar=0.08, **lit)
     glass(f, b - 1.25, b, 0.12, 3.1, -2.2, 1, 1, bar=0.12, **lit)

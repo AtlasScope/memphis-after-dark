@@ -31,15 +31,15 @@ export const SOURCES: readonly SourceGroup[] = [
         licence: 'Public domain',
         url: 'https://www.mvm.usace.army.mil/',
       },
-      { name: 'NAIP aerial photography, USDA', gives: 'The colors of the ground', licence: 'Public domain', url: 'https://naip-usdaonline.hub.arcgis.com/' },
+      { name: 'NAIP, USDA Farm Service Agency', gives: 'Aerial photographs: the colors of the ground', licence: 'Public domain', url: 'https://naip-usdaonline.hub.arcgis.com/' },
       {
-        name: 'OpenStreetMap contributors and Overture Maps Foundation',
+        name: '© OpenStreetMap contributors, Overture Maps Foundation',
         gives: 'Streets, rails, footprints, parks and names',
         licence: 'ODbL 1.0',
         url: 'https://www.openstreetmap.org/copyright',
       },
       {
-        name: 'USA Structures, Oak Ridge National Laboratory and FEMA',
+        name: 'USA Structures, Oak Ridge National Laboratory (ORNL) and FEMA Geospatial Response Office',
         gives: 'Heights and uses of buildings where the laser survey has none',
         licence: 'CC BY 4.0',
         url: 'https://gis-fema.hub.arcgis.com/pages/usa-structures',
@@ -52,7 +52,7 @@ export const SOURCES: readonly SourceGroup[] = [
         url: 'https://www.nps.gov/subjects/nationalregister/',
       },
       {
-        name: 'ESA WorldCover project 2020',
+        name: '© ESA WorldCover project 2020',
         gives: 'Where forest, field and marsh begin. Contains modified Copernicus Sentinel data (2020) processed by the ESA WorldCover consortium',
         licence: 'CC BY 4.0',
         url: 'https://esa-worldcover.org/',
@@ -83,7 +83,7 @@ export const SOURCES: readonly SourceGroup[] = [
       },
       {
         name: 'Copernicus Sentinel-2',
-        gives: 'The color of the river and the harbor through the year, measured in modified Copernicus Sentinel data',
+        gives: 'The color of the river and the harbor through the year. Contains modified Copernicus Sentinel data 2023 to 2026',
         licence: 'Free, full and open access',
         url: 'https://dataspace.copernicus.eu/',
       },
@@ -193,7 +193,7 @@ export const SOURCES: readonly SourceGroup[] = [
       },
       { name: 'Memphis Light, Gas and Water', gives: 'What the city uses in a year and on its busiest day', licence: 'Published figures', url: 'https://www.mlgw.com/' },
       {
-        name: 'Epoch AI, data centers',
+        name: 'Epoch AI, Frontier Data Centers',
         gives: 'How much the computers at Colossus can draw, estimated from satellite images',
         licence: 'CC BY 4.0',
         url: 'https://epoch.ai/data/ai-data-centers/directory/colossus-1',

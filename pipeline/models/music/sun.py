@@ -74,12 +74,12 @@ def front_706(f):
     f.blocks([(0.85, 6.0, 2.05, 2.2)], -0.02, -0.25, **WHITE)
     f.blocks([(0.85, 2.72, -1.5, 0.42), (3.72, 6.0, -1.5, 0.42), (2.72, 3.72, -1.5, 0.03)], -0.05, -0.3, faces="ftlr", **WHITE)
     for s0, s1 in ((0.98, 2.6), (3.95, 5.87)):
-        f.pane(s0, s1, 0.5, 2.05, -0.16, (2, 1), bar=0.05, frame=(40, 42, 44), glass=(58, 62, 66), shop=True, use=SHOP, blinds=1.0, level=0.055, cool=1.0)
+        f.pane(s0, s1, 0.5, 2.05, -0.16, (2, 1), bar=0.05, frame=(40, 42, 44), glass=(58, 62, 66), shop=True, use=SHOP, blinds=1.0, level=0.018, cool=1.0)
         m, w = (s0 + s1) / 2, s1 - s0 - 0.35
         for word, h, tint in (("MEMPHIS", 1.62, (255, 44, 40)), ("RECORDING", 1.24, (70, 130, 255)), ("SERVICE", 0.86, (255, 44, 40))):
             f.text(word, m, h, 0.2, -0.13, "josefin-sans", fine=True, wide=w, weight=600, line=0.022, depth=0.02, color=tint, light=2.2, **NEON)
     f.blocks([(0.85, 0.98, 0.42, 2.12), (2.6, 2.75, 0.42, 2.12), (3.7, 3.95, 0.42, 2.12), (5.87, 6.0, 0.42, 2.12)], -0.08, -0.25, faces="flr", **WHITE)
-    f.pane(2.75, 3.7, 0.03, 2.05, -0.2, (1, 1), bar=0.12, frame=(220, 218, 210), glass=(128, 124, 106), shop=True, use=SHOP, blinds=1.0, level=0.03, cool=1.0)
+    f.pane(2.75, 3.7, 0.03, 2.05, -0.2, (1, 1), bar=0.12, frame=(220, 218, 210), glass=(128, 124, 106), shop=True, use=SHOP, blinds=1.0, level=0.0125, cool=1.0)
     # The three letters stand in an arch over the door.
     for ch, s, h, tilt in (("S", 2.62, 3.5, 24), ("U", 3.24, 3.72, 0), ("N", 3.86, 3.5, -24)):
         g, w = letters(ch, 0.52, "bowlby-one")
@@ -149,11 +149,11 @@ def corner(S, f, lane, front):
         g.wall(a, z, 2.5, 2.72, 0.0, **WHITE)
         if i != 1:
             g.wall(a, z, -1.5, 0.4, 0.0, **WHITE)
-            g.pane(a + 0.14, z - 0.14, 0.4, 2.5, -0.06, (1, 1) if i == 0 else (3, 8), bar=0.03, frame=(196, 200, 196), glass=(120, 132, 130) if i == 0 else (150, 164, 160), shop=True, use=SHOP, blinds=0.9, level=0.02, cool=0.3)
+            g.pane(a + 0.14, z - 0.14, 0.4, 2.5, -0.06, (1, 1) if i == 0 else (3, 8), bar=0.03, frame=(196, 200, 196), glass=(120, 132, 130) if i == 0 else (150, 164, 160), shop=True, use=SHOP, blinds=0.9, level=0.009, cool=0.3)
         else:
             m = z / 2
-            g.pane(0.14, m - 0.55, 0.02, 2.5, -0.1, (1, 1), bar=0.08, frame=(224, 222, 214), glass=(96, 104, 104), shop=True, use=SHOP, blinds=0.9, level=0.02, cool=0.3)
-            g.pane(m + 0.55, z - 0.14, 0.02, 2.5, -0.1, (1, 1), bar=0.08, frame=(224, 222, 214), glass=(96, 104, 104), shop=True, use=SHOP, blinds=0.9, level=0.02, cool=0.3)
+            g.pane(0.14, m - 0.55, 0.02, 2.5, -0.1, (1, 1), bar=0.08, frame=(224, 222, 214), glass=(96, 104, 104), shop=True, use=SHOP, blinds=0.9, level=0.009, cool=0.3)
+            g.pane(m + 0.55, z - 0.14, 0.02, 2.5, -0.1, (1, 1), bar=0.08, frame=(224, 222, 214), glass=(96, 104, 104), shop=True, use=SHOP, blinds=0.9, level=0.009, cool=0.3)
             door = dict(color=(92, 48, 28), mat=WOOD)
             g.cut(shapely.box(m - 0.5, 0.05, m + 0.5, 2.1), [shapely.box(m - 0.3, 0.95, m + 0.3, 1.85)], 0.04, out=-0.08, **door)
             g.pane(m - 0.3, m + 0.3, 0.95, 1.85, -0.12, (1, 1), bar=0.02, frame=(60, 34, 22), glass=(14, 15, 16), shop=True, use=SHOP, level=0.01)

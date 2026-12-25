@@ -146,11 +146,12 @@ export class Evenings {
     const buffer = level > 26 ? sound() : null
     if (!buffer || wait > NOTICE) return
     this.heard.add(key)
-    const { booth } = this
-    const { rhythm } = booth.graph.field
-    const pan = booth.pan(p.pan * 0.75, rhythm.dry)
-    const tone = booth.filter('lowpass', airCutoff(p.distance), 0.6, pan)
-    pan.connect(booth.gain(0.35, rhythm.wet))
-    booth.shot(buffer, h.now + Math.max(0, wait), heard(level) * 1.15, tone, { rate: 0.88 + 0.26 * hash01(Math.round(ms), 622), steady: true, own: true })
+    this.booth.event(buffer, h.now + Math.max(0, wait), this.booth.graph.field.rhythm, {
+      level: heard(level) * 1.15,
+      pan: p.pan * 0.75,
+      cutoff: airCutoff(p.distance),
+      wet: 0.3,
+      rate: 0.88 + 0.26 * hash01(Math.round(ms), 622),
+    })
   }
 }

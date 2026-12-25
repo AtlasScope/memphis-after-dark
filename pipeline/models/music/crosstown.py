@@ -14,7 +14,7 @@ TRIM = dict(color=(170, 160, 142), mat=STONE, grain=1.6)
 ROOF = dict(color=(178, 179, 176), mat=MATTE)
 BLACK = dict(color=(30, 32, 34), mat=METAL)
 STEEL = dict(bar=0.05, frame=(42, 47, 52), glass=(27, 34, 40), mirror=0.06, blinds=0.25)
-FRONT = dict(bar=0.07, frame=(26, 28, 30), glass=(28, 30, 32), shop=True, use=SHOP, level=0.02, cool=0.15)
+FRONT = dict(bar=0.07, frame=(26, 28, 30), glass=(28, 30, 32), shop=True, use=SHOP, level=0.009, cool=0.15)
 FLOOR = (34.45 - 11.0) / 7  # floors three to nine
 R = 0.38  # how far windows and spandrels lie behind the piers
 # Plan of the old plant in metres along and across it: south wall, wall of the set back floors, east and north wall of the store.
@@ -141,8 +141,8 @@ def ground_south(S, F):
         c = [G * (first + k + 0.5) - u0 for k in range(n)]
         for i, x in enumerate(c):
             shop = i % 5 != 3
-            q.pane(x - 2.35, x + 2.35, 0.9, 3.55, -0.46, (4, 1), cell=(i, 1), **(FRONT | dict(level=0.024 if shop else 0.006)))
-            q.pane(x - 2.35, x + 2.35, 4.35, 5.25, -0.46, (6, 1), cell=(i, 2), **(FRONT | dict(level=0.016, bar=0.05)))
+            q.pane(x - 2.35, x + 2.35, 0.9, 3.55, -0.46, (4, 1), cell=(i, 1), **(FRONT | dict(level=0.0105 if shop else 0.004)))
+            q.pane(x - 2.35, x + 2.35, 4.35, 5.25, -0.46, (6, 1), cell=(i, 2), **(FRONT | dict(level=0.007, bar=0.05)))
         q.blocks([(x - G / 2 - 0.45, x - G / 2 + 0.45, -3.0, 5.6) for x in c[1:]], 0.0, -0.5, faces="flr", **TAN)
         q.blocks([(max(x - G / 2, 0), min(x + G / 2, q.L), -3.0, 0.85) for x in c], 0.35, -0.5, faces="ft", color=(120, 114, 104), mat=CONCRETE)
     # Long roof over the platform, hung on rods from the wall.
@@ -181,7 +181,7 @@ def ground_south(S, F):
     a, z = 127.6, 147.6
     g.wall(a, z, 0.0, 5.3, 0.0, **BLACK)
     for s0, s1 in ((a + 0.7, a + 5.6), (a + 6.3, a + 12.2), (a + 12.9, a + 15.6), (a + 16.3, z - 0.7)):
-        g.pane(s0, s1, 0.05, 3.0, 0.03, (max(2, round((s1 - s0) / 1.15)), 1), **(FRONT | dict(level=0.034, cool=0.1)))
+        g.pane(s0, s1, 0.05, 3.0, 0.03, (max(2, round((s1 - s0) / 1.15)), 1), **(FRONT | dict(level=0.014, cool=0.1)))
     g.blocks([(a + 6.1, a + 6.45, 0, 3.4), (a + 12.4, a + 12.75, 0, 3.4)], 0.3, 0.0, faces="flr", color=(150, 144, 132), mat=CONCRETE)
     k = shapely.Polygon([(0.0, 4.75), (0.0, 5.7), (6.2, 6.28), (6.2, 5.95)])  # it rises toward the street
     s0, s1 = 128.25, 147.75
@@ -288,7 +288,7 @@ def podium(S, F):
             f.wall(c - w / 2, c + w / 2, 4.4, 6.2, -R, **DEEP)
             if shops:
                 f.wall(c - w / 2, c + w / 2, -0.8, 0.5, -R, **BLACK)
-                f.pane(c - w / 2, c + w / 2, 0.5, 4.4, -R, (3, 2), cell=(j, 48), **(FRONT | dict(level=0.03)))
+                f.pane(c - w / 2, c + w / 2, 0.5, 4.4, -R, (3, 2), cell=(j, 48), **(FRONT | dict(level=0.0125)))
             else:
                 f.wall(c - w / 2, c + w / 2, -3.0, 1.6, -R, **DEEP)
                 f.win(c - w / 2, c + w / 2, 1.6, 4.4, 1, 1, sash(w - 0.02, 2.6, OFFICE), out=-R, cell=(j + 9 * i, 49), **DEEP)
@@ -315,9 +315,9 @@ def podium(S, F):
     west, front = S.face(small[3], small[0], Y), S.face(small[0], small[1], Y)
     way, pane = shapely.box(1.5, -1.0, 3.5, 2.9), shapely.box(1.1, 0.6, 3.5, 2.9)
     west.cut(shapely.box(0, -1.0, west.L, 4.2), [way], 0.45, 0.0, **TAN)
-    west.pane(1.5, 3.5, 0.05, 2.9, -0.43, (2, 1), **(FRONT | dict(level=0.03)))
+    west.pane(1.5, 3.5, 0.05, 2.9, -0.43, (2, 1), **(FRONT | dict(level=0.0125)))
     front.cut(shapely.box(0, -1.0, front.L, 4.2), [pane], 0.45, 0.0, **TAN)
-    front.pane(1.1, 3.5, 0.6, 2.9, -0.43, (3, 2), **(FRONT | dict(level=0.03)))
+    front.pane(1.1, 3.5, 0.6, 2.9, -0.43, (3, 2), **(FRONT | dict(level=0.0125)))
     for f, m in ((west, 2.5), (front, 2.3)):
         f.run([(0, 0), (0.1, 0.0), (0.1, 0.42), (0, 0.46)], 4.18, **TRIM)
         f.blocks([(m - 1.25, m + 1.25, 3.05, 4.1)], 0.1, 0.0, faces="flrtb", **BLACK)
@@ -441,7 +441,7 @@ def portal(S, F):
     g.wall(0, g.L, -1.5, 9.55, **DEEP)
     for s in (n - 2.01, n + 2.01):
         g.pane(s - 1.25, s + 1.25, 6.7, 9.35, 0.03, (4, 4), **(STEEL | dict(bar=0.07, frame=(48, 38, 32), use=CIVIC, level=0.014)))
-        g.pane(s - 1.25, s + 1.25, 0.05, 5.45, 0.03, (4, 4), **(FRONT | dict(frame=(48, 38, 32), level=0.02)))
+        g.pane(s - 1.25, s + 1.25, 0.05, 5.45, 0.03, (4, 4), **(FRONT | dict(frame=(48, 38, 32), level=0.009)))
         g.blocks([(s - 1.3, s + 1.3, 6.5, 6.7), (s - 1.3, s + 1.3, 5.5, 5.7)], 0.16, 0.0, faces="ftb", fine=True, **TRIM)
     for a, c in ((0, 0.5), (n - 0.36, n + 0.36), (g.L - 0.5, g.L)):
         g.blocks([(a, c, -0.6, 9.55)], 0.45, 0.0, faces="flr", **TAN)

@@ -106,7 +106,7 @@ def chisca(p):
     f.blocks([(0.0, f.L, 36.55, 36.7)], 0.04, faces="ftb", **CREAM)
     f.text("HOTEL", 2.9, 36.95, 1.35, 0.03, "league-gothic", spacing=0.08, wide=4.6, color=(214, 206, 192), mat=PAINT, depth=0.0, curve=3)
     f.text("CHISCA", 4.85, 34.0, 2.2, 0.03, "league-gothic", spacing=0.08, wide=8.8, color=(214, 206, 192), mat=PAINT, depth=0.0, curve=3)
-    glass(f, 5.9, 6.8, 36.95, 38.45, 0.01, 1, 2, SASH, NIGHT, use=OFFICE, level=0.03)
+    glass(f, 5.9, 6.8, 36.95, 38.45, 0.01, 1, 2, SASH, NIGHT, use=OFFICE, level=0.017)
     house(p.b, rect(13.32, 1.4, 19.5, 11.2), high - 0.4, 38.6, wall, (150, 142, 130), 0.3, coping=CREAM)
     house(p.b, rect(19.0, 16.4, 21.8, 21.6), high - 0.4, 35.2, paint(150, 148, 140), (150, 142, 130), 0.1)
     house(p.b, rect(-20.8, -10.0, -19.0, -3.4), top - 0.5, 34.1, paint(150, 148, 140), (150, 142, 130), 0.1)
@@ -129,7 +129,7 @@ def chisca(p):
 
 def base(p, main, mlk, east, ends, wall, cols, far):
     """Ground floor and mezzanine of cream stone and brick panels under two cornices, a marquee over the pavement of Main Street."""
-    shop = dict(use=SHOP, level=0.036, blinds=0.05)
+    shop = dict(use=SHOP, level=0.020, blinds=0.05)
     for f, at in ((main, cols), (mlk, far)):
         n = max(2, int(round(f.L / 5.2)))
         w = f.L / n
@@ -258,7 +258,7 @@ def court_yard(p, wall):
     link = [(-16.6, -30.9), (-8.6, -30.9), (-8.6, -29.0), (-2.6, -29.0), (-2.6, -24.0), (-8.6, -24.0), (-8.6, -12.3), (-16.6, -12.3)]
     for i, f in enumerate(p.faces(link)):
         if i == 5:
-            f.win(0.3, 7.6, y, 9.6, 1, 2, dict(w=3.3, h=2.65, lift=-0.05, mull=(1.1, 0), bar=0.07, recess=0.1, frame=(190, 190, 184), use=FLATS, level=0.024, blinds=0.0), **pale)
+            f.win(0.3, 7.6, y, 9.6, 1, 2, dict(w=3.3, h=2.65, lift=-0.05, mull=(1.1, 0), bar=0.07, recess=0.1, frame=(190, 190, 184), use=FLATS, level=0.013, blinds=0.0), **pale)
             f.wall(0, 0.3, y, 9.6, 0.0, **pale)
             f.wall(0, 7.6, 9.6, 10.4, 0.0, **pale)
             f.wall(7.6, f.L, y, 10.8, 0.0, **wall)
@@ -266,9 +266,9 @@ def court_yard(p, wall):
                 glass(f, a, a + 1.0, 7.6, 9.3, 0.02, 2, 2, SASH, NIGHT, use=FLATS, blinds=0.3)
         elif i == 7:
             f.wall(0, f.L, 3.6, 5.6, 0.0, **wall)
-            f.win(0, f.L, -0.5, 3.6, 1, 6, dict(w=2.8, h=3.4, mull=(1.4, 1.1), bar=0.08, recess=0.1, frame=(54, 56, 58), use=SHOP, level=0.03, blinds=0.0), **pale)
+            f.win(0, f.L, -0.5, 3.6, 1, 6, dict(w=2.8, h=3.4, mull=(1.4, 1.1), bar=0.08, recess=0.1, frame=(54, 56, 58), use=SHOP, level=0.017, blinds=0.0), **pale)
             f.wall(0, f.L, -2.0, -0.5, 0.0, **wall)
-            f.win(0, f.L, 5.9, 9.8, 1, 8, dict(w=2.2, h=3.7, mull=(1.1, 1.25), bar=0.08, recess=0.0, frame=(206, 208, 206), use=FLATS, level=0.024, blinds=0.0), out=0.6, **pale)
+            f.win(0, f.L, 5.9, 9.8, 1, 8, dict(w=2.2, h=3.7, mull=(1.1, 1.25), bar=0.08, recess=0.0, frame=(206, 208, 206), use=FLATS, level=0.013, blinds=0.0), out=0.6, **pale)
             f.blocks([(0, f.L, 5.5, 5.9), (0, f.L, 9.8, 10.4)], 0.75, 0.0, faces="flrtb", **pale)
         else:
             f.wall(0, f.L, y, 10.4, 0.0, **(wall if i == 6 else pale))
@@ -371,7 +371,7 @@ def chisca_annex(p):
             south.blocks([(x - 0.7, x + 0.7, 2.6, top - 0.6)], out + 0.02, out, faces="f", color=(96, 94, 88), mat=LATTICE)
     # Court side: open galleries with warm lamps and the stair tower.
     north.hollow(2.0, north.L - 2.0, h0, top - 0.5, 1.6, sides="lr", **white)
-    north.wall(2.0, north.L - 2.0, h0, top - 0.5, -1.6, light=lambda x: 0.006 + 0.0 * x[:, 0], prog=WITH_LAMPS, **white)
+    north.wall(2.0, north.L - 2.0, h0, top - 0.5, -1.6, light=0.0006, prog=WITH_LAMPS, **white)
     north.wall(0, 2.0, h0, top - 0.5, 0.0, **white)
     north.wall(north.L - 2.0, north.L, h0, top - 0.5, 0.0, **white)
     doors = [(s, s + 0.95, h0 + st * k, h0 + st * k + 2.1) for k in range(4) for s in np.arange(3.2, north.L - 4, 4.5)]
@@ -387,12 +387,12 @@ def chisca_annex(p):
     core_ = rect(u0 + 4.6, v0 + 3.2, u1 - 2.0, v1 - 2.4)
     for i, f in enumerate(p.faces(core_)):
         if i in (0, 3):
-            f.win(0, f.L if i else 20.0, -0.3, h0 - 0.4, 1, 8 if i == 0 else 5, dict(w=2.3, h=3.9, mull=(1.15, 0.75), bar=0.07, recess=0.0, frame=(170, 174, 176), use=FLATS, level=0.024, blinds=0.05), **paint(160, 164, 166))
+            f.win(0, f.L if i else 20.0, -0.3, h0 - 0.4, 1, 8 if i == 0 else 5, dict(w=2.3, h=3.9, mull=(1.15, 0.75), bar=0.07, recess=0.0, frame=(170, 174, 176), use=FLATS, level=0.013, blinds=0.05), **paint(160, 164, 166))
             if not i:
                 f.wall(20.0, f.L, -2.0, h0 - 0.4, 0.0, **paint(90, 88, 84))
         else:
             f.wall(0, f.L, -2.0, h0 - 0.4, 0.0, **paint(120, 118, 112))
-    flatten(p.b, poly(ring), lambda q: np.stack([q[:, 0], np.full(len(q), h0 - 0.45), -q[:, 1]], 1), -UP, True, color=(190, 188, 180), mat=PAINT, light=0.008, prog=WITH_LAMPS, ao=0.6)
+    flatten(p.b, poly(ring), lambda q: np.stack([q[:, 0], np.full(len(q), h0 - 0.45), -q[:, 1]], 1), -UP, True, color=(190, 188, 180), mat=PAINT, light=0.0008, prog=WITH_LAMPS, ao=0.6)
     for u in np.arange(u0 + 0.8, u1, 6.7):
         for v in (v0 + 0.8, v1 - 0.8):
             p.b.tube([up((u, v), -2.0), up((u, v), h0 - 0.45)], 0.3, sides=12, caps=False, **slab)
@@ -441,9 +441,19 @@ def lofts_266(p):
         for u in np.arange(-30, 30, 5.2):
             if shapely.Polygon(ring).buffer(-1.5).contains(shapely.Point(u, v)):
                 p.d.box(up((u, v + rng.uniform(-0.4, 0.4)), top + 0.1), (1.9, 0.9, 0.9), skip=("-y",), color=(112, 110, 106), mat=METAL)
-    # Pool court, open to Front Street between the bars.
-    lid(p.b, rect(-16.0, 15.0, 15.0, 37.5), 0.15, holes=[rect(-10.0, 21.0, 7.0, 29.5)], color=(176, 170, 156), mat=CONCRETE)
-    lid(p.b, rect(-10.0, 21.0, 7.0, 29.5), 0.05, color=(80, 190, 190), mat=POOL, light=0.03, prog=WITH_POWER)
+    # Pool court in the gap between the bars: deep water in the middle, a shallow ledge at each end, planters under the north bar.
+    court = rect(-16.5, -0.2, 15.5, 14.1)
+    house(p.b, court, -0.6, 0.5, dict(color=(168, 166, 158), mat=CONCRETE), (178, 166, 146), 0.0)
+    pool = rect(-11.0, 4.3, 7.0, 8.6)
+    p.b.prism(poly(grow(pool, 0.35)).difference(poly(pool)), 0.5, 0.56, color=(206, 204, 196), mat=STONE)
+    for a, b, tint in ((-11.0, -5.2, (176, 214, 208)), (-5.2, 0.6, (84, 190, 196)), (0.6, 7.0, (176, 214, 208))):
+        lid(p.b, rect(a, 4.3, b, 8.6), 0.53, color=tint, mat=POOL, light=0.0035, prog=WITH_POWER)
+    for a, b in ((-9.6, -5.6), (-4.0, 0.0), (1.6, 5.4), (8.0, 10.6)):
+        p.b.box(up(((a + b) / 2, 12.9), 0.85), (b - a, 0.7, 0.9), skip=("-y",), color=(186, 184, 176), mat=CONCRETE)
+        p.d.box(up(((a + b) / 2, 12.9), 1.35), (b - a - 0.2, 0.3, 0.7), skip=("-y",), color=(70, 96, 46), mat=PLANTING)
+    for u in np.arange(-13.0, 10.0, 2.3):
+        p.d.box(up((u, 10.9), 0.78), (0.65, 0.08, 1.9), skip=("-y",), color=(212, 210, 202), mat=PAINT)
+        p.d.box(up((u, 11.0), 0.62), (0.5, 0.24, 1.6), skip=("-y", "+y"), color=(120, 116, 108), mat=METAL)
     # Corner tower: silver ribs, blue boards with white letters, dark canopy, steps.
     t = (-38.7, 38.0, -30.0, 46.4)
     silver = dict(color=(168, 172, 176), mat=CORRUGATED)
@@ -456,14 +466,14 @@ def lofts_266(p):
             for q in holes:
                 glass(f, *q, -0.13, 1, 2, grey, NIGHT, use=FLATS, blinds=0.35, bar=0.08)
             f.hollow(1.4, f.L - 0.4, -1.0, 3.3, 2.0, sides="lrt", **BLACK_)
-            glass(f, 1.4, f.L - 0.4, 0.4, 3.3, -1.9, 5, 2, BLACK_["color"], NIGHT, bar=0.07, use=SHOP, level=0.042, blinds=0.0)
+            glass(f, 1.4, f.L - 0.4, 0.4, 3.3, -1.9, 5, 2, BLACK_["color"], NIGHT, bar=0.07, use=SHOP, level=0.023, blinds=0.0)
         else:
             f.wall(0, f.L, -2.0, T, 0.05, **silver)
         f.blocks([(0, f.L, T - 0.15, T + 0.1)], 0.12, -0.2, faces="flrtb", **paint(150, 154, 158))
     lid(p.b, rect(*t), T - 0.3, color=(196, 198, 196), mat=MATTE)
     e = rect(t[0] - 1.7, t[1] + 1.0, t[2] - 0.2, t[3] + 1.7)
     house(p.b, e, 3.7, 4.2, BLACK_, (60, 62, 64), 0.05)
-    flatten(p.b, poly(e), lambda q: np.stack([q[:, 0], np.full(len(q), 3.7), -q[:, 1]], 1), -UP, True, color=(150, 146, 138), mat=PAINT, light=0.002, prog=WITH_LAMPS, ao=0.6)
+    flatten(p.b, poly(e), lambda q: np.stack([q[:, 0], np.full(len(q), 3.7), -q[:, 1]], 1), -UP, True, color=(150, 146, 138), mat=PAINT, light=0.0008, prog=WITH_LAMPS, ao=0.6)
     for q in ((t[0] - 1.2, t[3] + 1.2), (t[0] - 1.2, t[1] + 1.6), (t[2] - 0.8, t[3] + 1.2)):
         p.b.box(up(q, 1.2), (0.5, 5.2, 0.5), skip=("-y", "+y"), **BLACK_)
     g = shapely.Polygon(rect(t[0], t[1] + 1.0, t[2], t[3]))

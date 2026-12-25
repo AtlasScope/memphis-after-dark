@@ -7,6 +7,7 @@
 import { clamp, lerp, saturate, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
 import { fromLocal, localParts } from '../core/time'
+import { berthAt, type LandingPlan } from './landing'
 
 export type VesselKind = 'towboat' | 'harbour' | 'tender' | 'dredge' | 'cruise' | 'excursion' | 'pleasure' | 'patrol'
 export type BargeKind = 'hopper' | 'tank' | 'deck'
@@ -69,7 +70,7 @@ export interface RiverIndex {
   lanes: { water: Water; way: number; off: number[]; speed: number[] }[]
   fleets: [string, number, number, number, number, number, BargeKind, string][]
   docks: [string, number, number, number, number][]
-  berths: [string, number, number, number][]
+  landings: LandingPlan[]
   buoys: [number, number, 'r' | 'g'][]
   lights: [number, number, string, string, string][]
 }
@@ -161,6 +162,9 @@ export class Channel {
 export class Track {
   readonly t: Float64Array
   private v: Float64Array[]
+  /** Metres made through the water until each knot, and the speed there. */
+  private made: Float64Array
+  private pace: Float64Array
   /** Lies in the same place when the recording starts and when it ends, so the repeated day has no seam for it. */
   readonly stays: boolean
 
@@ -172,6 +176,10 @@ export class Track {
     })
     this.t = columns[0]!
     this.v = columns
+    const [, , , ve, vn, , ce, cn] = columns as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array]
+    this.pace = this.t.map((_, k) => Math.hypot(ve[k]! - ce[k]!, vn[k]! - cn[k]!))
+    let sum = 0
+    this.made = this.t.map((t, k) => (sum += k ? ((t - this.t[k - 1]!) * (this.pace[k]! + this.pace[k - 1]!)) / 2 : 0))
     const l = this.t.length - 1
     this.stays = this.t[0]! <= 60 && this.t[l]! >= span - 60 && Math.hypot(this.v[1]![0]! - this.v[1]![l]!, this.v[2]![0]! - this.v[2]![l]!) < 90
   }
@@ -182,9 +190,8 @@ export class Track {
     return this.t[this.t.length - 1]!
   }
 
-  /** Position between the records: cubic pieces that keep position and velocity. */
-  at(time: number, out: Fix): Fix {
-    const t = clamp(time, this.first, this.last)
+  /** The knot before a time that lies in the recording. */
+  private before(t: number): number {
     let a = 0
     let b = this.t.length - 1
     while (b - a > 1) {
@@ -192,6 +199,23 @@ export class Track {
       if (this.t[m]! <= t) a = m
       else b = m
     }
+    return a
+  }
+
+  /** Metres made through the water since the recording began. Paddle wheels turn by it. */
+  through(time: number): number {
+    const t = clamp(time, this.first, this.last)
+    const a = this.before(t)
+    const h = Math.max(this.t[a + 1]! - this.t[a]!, 1e-6)
+    const x = t - this.t[a]!
+    return this.made[a]! + x * (this.pace[a]! + ((this.pace[a + 1]! - this.pace[a]!) * x) / (2 * h))
+  }
+
+  /** Position between the records: cubic pieces that keep position and velocity. */
+  at(time: number, out: Fix): Fix {
+    const t = clamp(time, this.first, this.last)
+    const a = this.before(t)
+    const b = a + 1
     const h = Math.max(this.t[b]! - this.t[a]!, 1e-6)
     const u = clamp((t - this.t[a]!) / h, 0, 1)
     const [, e, n, ve, vn, hd, ce, cn] = this.v as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array]
@@ -228,6 +252,9 @@ export interface Choice {
   exact: boolean
   /** The repeated day comes round without a break. */
   loop: boolean
+  /** The scene's own date (2026-12-24) and the river stage on it, feet. */
+  day: string
+  water: number
 }
 
 /** When the piece of recording that plays was made, ms. The repeated day starts again where it ends. */
@@ -251,6 +278,8 @@ export interface Boat {
   moved: number
   /** Fixes everything about her that nobody recorded. */
   seed: number
+  /** A riverboat's berth: where her antenna was recorded there, and how far off that place is now, as the landing moves with the river. */
+  berth: { e: number; n: number; de: number; dn: number; dh: number } | null
 }
 
 const hashText = (s: string): number => {
@@ -292,19 +321,20 @@ export class Traffic {
     const s = ms / 1000
     const p = localParts(ms)
     const days = this.index.days
+    const own = { day: `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`, water: usual(ms) }
     if (closed) {
       const entry = days.find((d) => d.closed)
       if (entry) {
         const t = s - entry.from
-        if (t >= 0 && t < entry.span) return { entry, t, exact: true, loop: false }
+        if (t >= 0 && t < entry.span) return { entry, t, exact: true, loop: false, ...own }
         // Any other date holds the same queue at the same time of day.
         const noon = fromLocal(p.year, p.month, p.day - (p.hour < 12 ? 1 : 0), 12) / 1000
-        return { entry, t: clamp(s - noon, 0, entry.span - 1), exact: false, loop: true }
+        return { entry, t: clamp(s - noon, 0, entry.span - 1), exact: false, loop: true, ...own }
       }
     }
     const open = days.filter((d) => !d.closed)
-    const own = open.find((d) => s >= d.from && s < d.from + d.span)
-    if (own) return { entry: own, t: s - own.from, exact: true, loop: false }
+    const same = open.find((d) => s >= d.from && s < d.from + d.span)
+    if (same) return { entry: same, t: s - same.from, exact: true, loop: false, ...own }
     if (opening !== this.asked || this.blue.size > 400) this.blue.clear()
     this.asked = opening
     const blue = (shift: number): number => {
@@ -321,7 +351,7 @@ export class Traffic {
     // When rising or falling water calls for another recording, the change comes toward noon, not in the evening.
     const stage = usual(share < 0.78 ? a : b)
     const entry = open.reduce((x, y) => (Math.abs(y.stage - stage) < Math.abs(x.stage - stage) - 0.01 ? y : x))
-    return { entry, t: (entry.opening?.at ?? 0) + share * entry.span, exact: false, loop: true }
+    return { entry, t: (entry.opening?.at ?? 0) + share * entry.span, exact: false, loop: true, ...own }
   }
 
   /**
@@ -353,7 +383,20 @@ export class Traffic {
         }
         if (fade <= 0) continue
         const load = Math.min(from === null ? 1 : saturate((t - from) / FADE), until === null ? 1 : saturate((until - t) / FADE))
-        const boat: Boat = { id: `${day.entry.day}-${day.whole[k]}`, raw, day, track, t, pace, at: fix(), fade, load, moved: 0, seed: seedOf(raw, day.whole[k]!) }
+        const boat: Boat = {
+          id: `${day.entry.day}-${day.whole[k]}`,
+          raw,
+          day,
+          track,
+          t,
+          pace,
+          at: fix(),
+          fade,
+          load,
+          moved: 0,
+          seed: seedOf(raw, day.whole[k]!),
+          berth: this.berth(raw, choice, stage),
+        }
         boat.moved = this.place(boat, 0, stage, boat.at)
         out.push(boat)
       }
@@ -375,12 +418,37 @@ export class Traffic {
     return [scene + d * more * (1 - x), 1 + more * (end === null ? 1 : 1 - 2 * x)]
   }
 
+  private berth(raw: RawVessel, { entry, day, water }: Choice, stage: number): Boat['berth'] {
+    if (raw.kind !== 'excursion' || !raw.name) return null
+    // Boats keep to the recorded stage while the lever is not used; the landing lies in the water that is seen.
+    const seen = stage + (water - entry.stage) * (1 - smoothstep(0, 1.5, Math.abs(stage - entry.stage)))
+    const was = berthAt(this.index.landings, entry.day, entry.stage, raw.name)
+    const is = berthAt(this.index.landings, day, seen, raw.name)
+    if (!was || !is) return null
+    const { length, antenna } = this.index.models[raw.model]!
+    const ahead = (length / 2 - antenna) * raw.scale
+    const e = was.e + Math.sin(was.h) * ahead
+    const n = was.n + Math.cos(was.h) * ahead
+    return { e, n, de: is.e + Math.sin(is.h) * ahead - e, dn: is.n + Math.cos(is.h) * ahead - n, dh: Math.atan2(Math.sin(is.h - was.h), Math.cos(is.h - was.h)) }
+  }
+
   /** Where a boat was some seconds ago (or will be, for negative ones). Returns how far that is from the recorded place. */
   place(boat: Boat, ago: number, stage: number, out: Fix, seed = boat.seed): number {
-    const { track, raw, day } = boat
+    const { track, berth } = boat
     track.at(boat.t - ago * boat.pace, out)
     out.ve *= boat.pace
     out.vn *= boat.pace
+    const home = berth ? 1 - smoothstep(60, 300, Math.hypot(out.e - berth.e, out.n - berth.n)) : 0
+    const moved = home < 1 ? this.lever(boat, stage, out, seed, 1 - home) : 0
+    if (!berth || home <= 0) return moved
+    out.e += berth.de * home
+    out.n += berth.dn * home
+    out.h += berth.dh * home
+    return Math.max(moved, Math.hypot(berth.de, berth.dn) * home)
+  }
+
+  /** What another stage than the recorded one changes about a place, in the given share. */
+  private lever({ raw, day }: Boat, stage: number, out: Fix, seed: number, share: number): number {
     const known = day.entry.stage
     const change = Math.abs(stage - known)
     if (change < 1.5 || day.entry.closed) return 0
@@ -389,9 +457,11 @@ export class Traffic {
     out.cn *= flow
     const { s, d } = this.channel.project(out.e, out.n)
     if (Math.abs(d) > 1100) return 0 // in a harbour, not on the river
-    const [shift, other] = this.shift(raw, seed, s, d, known, stage)
+    const [full, otherSpan] = this.shift(raw, seed, s, d, known, stage)
+    const shift = full * share
+    const other = otherSpan * share
     if (Math.abs(shift) < 0.05) return 0
-    const [ahead] = this.shift(raw, seed, s + 60, d, known, stage)
+    const ahead = this.shift(raw, seed, s + 60, d, known, stage)[0] * share
     const [ue, un] = this.channel.along(s)
     // Toward Tennessee is to the right of upstream.
     out.e += un * shift

@@ -5,7 +5,6 @@ one side of a building drawn as an elevation: s metres from its left end seen fr
 metres in front of the wall line. A look is a dict of what MeshBuilder.add takes: color, mat, ao, light, prog, and `grain`,
 which makes the courses of a material finer (2) or coarser (0.5).
 """
-import struct
 import sys
 from pathlib import Path
 
@@ -26,32 +25,14 @@ from mesh_format import (BRICK, CARPAINT, CHURCH, CIVIC, CLADDING, CONCRETE, COR
 UP = np.array([0.0, 1.0, 0.0])
 NAVD = 56.092
 TURF = 19  # mown grass, see solid.frag.glsl
+LEAFY = 1950.0  # added to both uv of PLANTING it makes solid.frag.glsl draw the small leaves of a clipped shrub
 
 
-class Packed(MeshBuilder):
-    """The same file with the vertices in the order of their first use, which compresses about a seventh better."""
+class Builder(MeshBuilder):
+    """A mesh builder that takes the grain of a material: how large its bricks, boards or stones are drawn, against their usual size."""
 
     def add(self, pos, nrm, tri, uv=None, grain=1.0, **kw):
         return super().add(pos, nrm, tri, uv=uv if uv is None or grain == 1.0 else np.asarray(uv, float) * grain, **kw)
-
-    def encode(self):
-        data, nv, nt = super().encode()
-        head = 1 + len(self.name.encode()) + 25 + 1 + 96 * len(self.presets)
-        wide = data[1 + len(self.name.encode()) + 8] == 1
-        idx = np.frombuffer(data, "<u4" if wide else "<u2", offset=head + 24 * nv)
-        used, first = np.unique(idx, return_index=True)
-        order = used[np.argsort(first)]
-        place = np.zeros(nv, np.int64)
-        place[order] = np.arange(len(order))
-        # Vertices that only belonged to triangles without area are left out, so their number changes.
-        start = bytearray(data[:head])
-        struct.pack_into("<I", start, 1 + len(self.name.encode()), len(order))
-        out, at = [bytes(start)], head
-        for size in (8, 4, 4, 4, 4):  # position, normal, colour, glow, uv
-            out.append(np.frombuffer(data, f"V{size}", count=nv, offset=at)[order].tobytes())
-            at += size * nv
-        out.append(place[idx].astype(idx.dtype).tobytes())
-        return b"".join(out), len(order), nt
 
 
 class Ground:
@@ -94,7 +75,7 @@ class Sheet:
 
     def __init__(self, name, east, north):
         self.name, self.origin = name, (float(east), float(north))
-        self.main, self.fine, self.close = Packed(name), Packed(name + "-fine"), Packed(name + "-close")
+        self.main, self.fine, self.close = Builder(name), Builder(name + "-fine"), Builder(name + "-close")
         self.places, self.plans = [], []
 
     def frame(self, east, north, turn=0.0):
@@ -135,8 +116,8 @@ class Sheet:
 
 
 # Low level -----------------------------------------------------------------------------------------------------------
-def quads(b, p, uv=None, grain=1.0, **look):
-    """Flat four-cornered faces, (n, 4, 3) scene points counter-clockwise from outside, each with its own normal."""
+def quads(b, p, uv=None, grain=1.0, mark=0.0, **look):
+    """Flat four-cornered faces, (n, 4, 3) scene points counter-clockwise from outside, each with its own normal. mark: added to uv."""
     p = np.asarray(p, float).reshape(-1, 4, 3)
     n = np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 1])
     m = np.linalg.norm(n, axis=1)
@@ -159,7 +140,7 @@ def quads(b, p, uv=None, grain=1.0, **look):
             look = look | {key: np.repeat(np.asarray(look[key])[ok], 4)}
     if np.ndim(look.get("color")) == 2 and len(look["color"]) == count:
         look = look | {"color": np.repeat(np.asarray(look["color"], float)[ok], 4, 0)}
-    return b.add(p.reshape(-1, 3), np.repeat(n, 4, 0), np.concatenate([k + [0, 1, 2], k + [0, 2, 3]]), uv=uv.reshape(-1, 2) * grain, **look)
+    return b.add(p.reshape(-1, 3), np.repeat(n, 4, 0), np.concatenate([k + [0, 1, 2], k + [0, 2, 3]]), uv=uv.reshape(-1, 2) * grain + mark, **look)
 
 
 def flatten(b, shape, place, normal, turn=False, grain=1.0, shift=(0.0, 0.0), **look):
@@ -549,10 +530,10 @@ def prism(b, ring, y0, y1, top=True, bottom=False, **look):
     return b
 
 
-def turned(b, c, profile, sides=24, a0=0.0, a1=360.0, part=0, cols=None, rows=None, soft=True, inside=False, ry=1.0, **look):
+def turned(b, c, profile, sides=24, a0=0.0, a1=360.0, part=0, cols=None, rows=None, soft=True, inside=False, ry=1.0, mark=0.0, **look):
     """Something round standing at c in the plan. profile: [(radius, height)...] from below; angles in degrees counter-clockwise from east.
 
-    part: a window pattern that runs round it. inside: seen from the middle. ry: squeezes it north to south."""
+    part: a window pattern that runs round it. inside: seen from the middle. ry: squeezes it north to south. mark: added to uv."""
     a = np.radians(np.linspace(a0, a1, sides + 1))
     co, si = np.cos(a), np.sin(a)
     pr = np.asarray(profile, float)
@@ -578,14 +559,14 @@ def turned(b, c, profile, sides=24, a0=0.0, a1=360.0, part=0, cols=None, rows=No
             kw = {"part": part}
         else:
             g = look.get("grain", 1.0)
-            uv = np.concatenate([np.stack([round_ * g, np.full(n, h * g)], 1) for h in lengths[i : i + 2]])
+            uv = np.concatenate([np.stack([round_ * g, np.full(n, h * g)], 1) for h in lengths[i : i + 2]]) + mark
         t, nn = (tri[:, ::-1], -nn) if inside else (tri, nn)
         lk = {key: v for key, v in look.items() if key != "grain"}
         if soft:
             b.add(q, nn, t, uv=uv, **lk, **kw)
         else:
             four = np.stack([q[:sides], q[1:n], q[n + 1 :], q[n : n + sides]], 1)
-            quads(b, four[:, ::-1] if inside else four, **look)
+            quads(b, four[:, ::-1] if inside else four, mark=mark, **look)
     return b
 
 
@@ -634,7 +615,7 @@ class Stamp:
     """An ornament drawn once (x to the right, y up, z out of the wall) and pressed onto walls or set down many times."""
 
     def __init__(self, draw, *a, **kw):
-        b = Packed("stamp")
+        b = Builder("stamp")
         draw(b, *a, **kw)
         self.p, self.n = np.concatenate(b.p)[:, :3], np.concatenate(b.n)
         self.c, self.g, self.uv, self.i = np.concatenate(b.c), np.concatenate(b.g), np.concatenate(b.uv), np.concatenate(b.i)
@@ -809,7 +790,7 @@ def hedge(b, line, y, h=0.9, w=0.8, color=(40, 58, 34), step=1.2):
     at = y if callable(y) else (lambda q: np.full(len(q), float(y)))
     l, r = offset(p, w / 2), offset(p, -w / 2)
     P = lambda q, up_: np.stack([q[:, 0], at(p) + up_, -q[:, 1]], 1)
-    look = dict(color=color, mat=PLANTING)
+    look = dict(color=color, mat=PLANTING, mark=LEAFY)
     rows = [P(l, -0.3), P(l, h * 0.9), P(offset(p, w / 2 - 0.12), h), P(offset(p, -w / 2 + 0.12), h), P(r, h * 0.9), P(r, -0.3)]
     for lo, hi in zip(rows, rows[1:]):
         quads(b, np.stack([lo[:-1], lo[1:], hi[1:], hi[:-1]], 1), **look)
@@ -832,7 +813,8 @@ def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64):
     k = k.reshape(-1, 1)
     tri = np.concatenate([k + [0, 1, n + 2], k + [0, n + 2, n + 1]])
     shade = 0.45 + 0.4 * (np.sin(e) * 0.5 + 0.5)
-    b.add(P.reshape(-1, 3), out.reshape(-1, 3), tri, color=np.asarray(color, float) * 0.72, mat=PLANTING, ao=shade.reshape(-1))
+    b.add(P.reshape(-1, 3), out.reshape(-1, 3), tri, color=np.asarray(color, float) * 0.72, mat=PLANTING, ao=shade.reshape(-1),
+          uv=np.stack([a * r, (e + 1.0) * h * 0.64], -1).reshape(-1, 2) + LEAFY)
     i = np.arange(leaves)
     z = 1 - (i + 0.5) / leaves * 1.3
     w = i * 2.39996 + g.uniform(-0.2, 0.2, leaves)
@@ -845,7 +827,7 @@ def shrub(b, p, y, r, h, seed=1, color=(54, 68, 40), leaves=64):
     l = g.uniform(0.2, 0.34, leaves)[:, None] * min(r, 0.5)
     side = np.cross(f, s)
     leaf = np.stack([q - s * l * 0.6, q + side * l * 0.45, q + s * l, q - side * l * 0.45], 1)
-    facing(b, leaf, f, color=np.clip(np.asarray(color, float) * g.uniform(0.75, 1.5, (leaves, 1)) * g.uniform(0.94, 1.06, (leaves, 3)), 0, 255), mat=PLANTING)
+    facing(b, leaf, f, color=np.clip(np.asarray(color, float) * g.uniform(0.75, 1.5, (leaves, 1)) * g.uniform(0.94, 1.06, (leaves, 3)), 0, 255), mat=PLANTING, mark=LEAFY)
     return b
 
 

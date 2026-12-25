@@ -151,7 +151,7 @@ def shopfront(f, s0, s1, h1, door=False, sign=None):
     out = -0.26
     f.wall(s0, s1, -1.5, 0.62, out + 0.05, **TAN)
     f.blocks([(s0, s1, 0.6, 0.72), (s0, s1, 2.62, 2.78)], out + 0.1, out, faces="ftb", **TRIM)
-    look = dict(bar=0.075, frame=(222, 218, 206), glass=(26, 28, 30), shop=True, use=SHOP, level=0.018, cool=0.0)
+    look = dict(bar=0.075, frame=(222, 218, 206), glass=(26, 28, 30), shop=True, use=SHOP, level=0.0085, cool=0.0)
     if door:
         m = (s0 + s1) / 2
         f.pane(s0, m - 0.5, 0.72, 2.62, out, (1, 1), **look)
@@ -168,7 +168,7 @@ def shopfront(f, s0, s1, h1, door=False, sign=None):
 
 def museum(S):
     b, d = S.main, S.fine
-    F = S.frame(2600.4, -3256.8, -1.82)
+    F = S.frame(2599.6, -3256.8, -1.82)
     y0 = 93.5 - NAVD
     S.on(y0)
     f = S.face(F(0, 0), F(50.35, 0), y0)
@@ -184,7 +184,7 @@ def museum(S):
     f.win(1.45, 13.3, 0.22, 4.62, 5, 10, dict(w=1.175, h=0.87, recess=0.03, glass=(16, 56, 132)) | grid, 0.0, color=(196, 198, 196), mat=METAL)
     for s0, s1 in ((8.6, 9.7), (10.95, 12.1)):
         f.blocks([(s0, s1, 0.1, 2.85)], 0.03, 0.0, color=(196, 198, 196), mat=METAL)
-        f.pane(s0 + 0.03, s1 - 0.03, 0.12, 2.82, 0.035, (1, 1), bar=0.09, frame=(206, 208, 206), glass=(22, 25, 28), shop=True, use=SHOP, level=0.02, cool=0.0)
+        f.pane(s0 + 0.03, s1 - 0.03, 0.12, 2.82, 0.035, (1, 1), bar=0.09, frame=(206, 208, 206), glass=(22, 25, 28), shop=True, use=SHOP, level=0.009, cool=0.0)
     hood(S, F, [F(0.02, 0.0), F(13.35, 0.0)], y0, ZERO + 6.12, ZERO + 4.62, 1.5)
     # The entrance under the marquee.
     m = 18.35
@@ -199,7 +199,7 @@ def museum(S):
         f.blocks([(s - 0.43, s + 0.43, 0.02, 2.3)], -1.52, -1.6, color=(62, 40, 30), mat=WOOD)
         f.sheet(shapely.Polygon([(s, 1.32), (s + 0.13, 1.55), (s, 1.78), (s - 0.13, 1.55)]), -1.51, fine=True, color=(196, 176, 130), mat=LAMP, light=0.03, prog=WITH_POWER)
         f.blocks([(s + 0.3, s + 0.34, 0.8, 1.6)], -1.46, -1.5, fine=True, color=(200, 200, 196), mat=METAL)
-    f.pane(m - 3.6, m + 1.4, 2.4, 3.3, -1.55, (4, 1), bar=0.06, frame=(52, 40, 34), glass=(24, 22, 20), shop=True, use=SHOP, level=0.03, cool=0.0)
+    f.pane(m - 3.6, m + 1.4, 2.4, 3.3, -1.55, (4, 1), bar=0.06, frame=(52, 40, 34), glass=(24, 22, 20), shop=True, use=SHOP, level=0.0125, cool=0.0)
     # Ticket booth of glass block with rounded corners.
     booth = [(m - 1.5, -1.6), (m - 1.5, -0.72), *[(m - 1.05 + 0.45 * np.cos(a), -0.72 + 0.45 * np.sin(a)) for a in np.radians((150, 120, 90))], *[(m + 0.35 + 0.45 * np.cos(a), -0.72 + 0.45 * np.sin(a)) for a in np.radians((90, 60, 30))], (m + 0.8, -0.72), (m + 0.8, -1.6)]
     line = [f.plan(*p) for p in booth]
@@ -208,7 +208,7 @@ def museum(S):
         g = Face(b, d, p, q, y0)
         n = max(1, int(round(g.L / 0.2)))
         g.win(0, g.L, 0.0, 1.2, 6, n, dict(bay=0.2, storey=0.2) | block, color=(140, 150, 146), mat=PAINT)
-        g.pane(0, g.L, 1.28, 2.35, -0.06, (1, 1), bar=0.05, frame=(214, 208, 196), glass=(46, 46, 44), shop=True, use=SHOP, level=0.02, cool=0.0)
+        g.pane(0, g.L, 1.28, 2.35, -0.06, (1, 1), bar=0.05, frame=(214, 208, 196), glass=(46, 46, 44), shop=True, use=SHOP, level=0.009, cool=0.0)
     lid(b, line, y0 + 1.28, color=(74, 54, 44), mat=WOOD)
     walls(b, line, y0 + 1.2, y0 + 1.28, color=(74, 54, 44), mat=WOOD)
     prism(b, line, y0 + 2.35, y0 + 3.4, top=False, bottom=True, color=(92, 112, 116), mat=PAINT)
@@ -264,17 +264,17 @@ def museum(S):
         north.pane(p, p + w, 0.55, 3.0 if w > 2 else 2.7, 0.02, (1, 1), bar=0.09, frame=(92, 90, 86), glass=(96, 94, 90), shop=True, use=WAREHOUSE, level=0.0)
     # Roof, the screen round the machines, and the mast at its corner.
     white = dict(color=(186, 184, 178))
-    deck(b, ring, ZERO + 5.86, ZERO + 6.3, 0.35, white, CREAM, TRIM, holes=[F.rect(6.0, 6.0, 27.6, 22.6)])
+    deck(b, ring, ZERO + 5.86, ZERO + 6.3, 0.35, white, CREAM, TRIM, holes=[F.rect(7.5, 6.2, 28.0, 22.7)])
     f.b.beam(f.at(23.45, high, -0.2), f.at(50.35, high, -0.2), 0.4, 0.12, **TRIM)
     east.b.beam(east.at(0, high, -0.2), east.at(15.2, high, -0.2), 0.4, 0.12, **TRIM)
     for g, L in ((Face(b, d, f.plan(50.0, -0.4), f.plan(23.45, -0.4), y0), 26.55), (Face(b, d, east.plan(15.2, -0.4), east.plan(0.4, -0.4), y0), 14.8)):
         g.wall(0, L, ZERO + 5.86 - y0, high, 0.0, ao=0.8, **CREAM)
     grey = dict(color=(150, 148, 142), mat=CORRUGATED)
-    inner, outer = F.rect(9.4, 6.3, 26.2, 22.3), F.rect(6.9, 6.0, 28.6, 22.6)
+    inner = F.rect(11.0, 6.5, 26.6, 22.4)
     y2, y3 = ZERO + 5.86, ZERO + 9.42
-    lid(b, F.rect(6.0, 6.0, 27.6, 22.6), ZERO + 5.95, **white)
+    lid(b, F.rect(7.5, 6.2, 28.0, 22.7), ZERO + 5.95, **white)
     walls(b, [p for p in inner[::-1]], y2, y3, **grey)
-    q = [F(9.1, 6.0), F(26.5, 6.0), F(26.5, 22.6), F(9.1, 22.6)]
+    q = [F(10.7, 6.2), F(26.9, 6.2), F(26.9, 22.7), F(10.7, 22.7)]
     wall = lambda i, j: Face(b, d, q[i], q[j], 0.0)
     for i, j in ((0, 1), (2, 3)):
         g = wall(i, j)
@@ -282,16 +282,16 @@ def museum(S):
         g.b.beam(g.at(0, y3, -0.15), g.at(g.L, y3, -0.15), 0.36, 0.1, color=(196, 194, 188), mat=METAL)
         back = Face(b, d, g.plan(g.L, -0.3), g.plan(0, -0.3), 0.0)
         back.wall(0, g.L, y2, y3, 0.0, ao=0.7, **grey)
-    for u, side in ((9.1, -1), (26.5, 1)):  # the screen's flanks lean outwards like a mansard
-        a, c = (F(u, 22.6), F(u, 6.0)) if side < 0 else (F(u, 6.0), F(u, 22.6))
-        a2, c2 = (F(u + side * 2.0, 22.6), F(u + side * 2.0, 6.0)) if side < 0 else (F(u + side * 2.0, 6.0), F(u + side * 2.0, 22.6))
+    for u, side in ((10.7, -1), (26.9, 1)):  # the screen's flanks lean outwards like a mansard
+        a, c = (F(u, 22.7), F(u, 6.2)) if side < 0 else (F(u, 6.2), F(u, 22.7))
+        a2, c2 = (F(u + side * 2.3, 22.7), F(u + side * 2.3, 6.2)) if side < 0 else (F(u + side * 2.3, 6.2), F(u + side * 2.3, 22.7))
         quads(b, [[up(a2, ZERO + 7.3), up(c2, ZERO + 7.3), up(c, y3), up(a, y3)], [up(a2, y2), up(c2, y2), up(c2, ZERO + 7.3), up(a2, ZERO + 7.3)], [up(c, y2), up(a, y2), up(a, y3), up(c, y3)]], **SHINGLE)
-    for u in (14.2, 20.0):
-        b.box(F.at(u, 15.5, ZERO + 7.2), (3.0, 2.4, 4.2), yaw=F.heading, color=(176, 178, 176), mat=PAINT)
-        turned(d, F(u, 14.6), [(0.7, ZERO + 8.42), (0.7, ZERO + 8.6), (0.0, ZERO + 8.6)], 14, color=(120, 122, 122), mat=METAL)
-        turned(d, F(u, 16.4), [(0.7, ZERO + 8.42), (0.7, ZERO + 8.6), (0.0, ZERO + 8.6)], 14, color=(120, 122, 122), mat=METAL)
-    b.box(F.at(26.7, 6.3, ZERO + 8.6), (0.5, 4.9, 0.5), yaw=F.heading, **TAN)
-    b.box(F.at(26.7, 6.3, ZERO + 11.1), (0.66, 0.14, 0.66), yaw=F.heading, **TRIM)
+    for u in (16.0, 21.3):
+        b.box(F.at(u, 16.6, ZERO + 7.2), (3.0, 2.4, 4.2), yaw=F.heading, color=(176, 178, 176), mat=PAINT)
+        turned(d, F(u, 15.7), [(0.7, ZERO + 8.42), (0.7, ZERO + 8.6), (0.0, ZERO + 8.6)], 14, color=(120, 122, 122), mat=METAL)
+        turned(d, F(u, 17.5), [(0.7, ZERO + 8.42), (0.7, ZERO + 8.6), (0.0, ZERO + 8.6)], 14, color=(120, 122, 122), mat=METAL)
+    b.box(F.at(27.4, 6.5, ZERO + 8.6), (0.5, 4.9, 0.5), yaw=F.heading, **TAN)
+    b.box(F.at(27.4, 6.5, ZERO + 11.1), (0.66, 0.14, 0.66), yaw=F.heading, **TRIM)
     S.place("stax-museum", "Stax Museum of American Soul Music", "Opened on 2 May 2003 on the site of Stax Records, which recorded in the old Capitol Theatre here until 1975. The studio was torn down in 1989; its front and marquee are rebuilt.",
             [F(0, 0), *[f.plan(*p) for p in ((m - 4.35, 0.0), (m - 0.42, 3.72), (m + 0.42, 3.72), (m + 4.35, 0.0))], F(50.35, 0), F(50.35, 31.9), F(0, 31.9)], y0, ZERO + 9.9)
 
@@ -299,7 +299,7 @@ def museum(S):
 def academy(S):
     """Stax Music Academy: a grey hall, the golden box with three banners, the blue lobby and a lattice mast."""
     b, d = S.main, S.fine
-    F = S.frame(2519.8, -3255.6, -1.8)  # u east along the street, v north
+    F = S.frame(2519.7, -3254.4, -1.8)  # u east along the street, v north
     y0 = 91.75 - NAVD
     S.on(y0)
     h = lambda v: ZERO + v - y0  # from the lidar table to heights above this base
@@ -307,7 +307,7 @@ def academy(S):
     blue, base = dict(color=(26, 84, 178), mat=CORRUGATED), dict(color=(126, 52, 44), mat=BRICK)
     roof = dict(color=(150, 152, 152))
     # The hall.
-    hall = F.rect(0, 0, 48.0, 20.6)
+    hall = F.rect(0, 0, 48.0, 20.1)
     ff = S.faces(hall, y0)
     for g in ff:
         g.wall(0, g.L, -1.5, 1.0, 0.03, **base)
@@ -324,17 +324,17 @@ def academy(S):
         back.pane(s, s + 4.2, 1.3, 4.4, 0.02, (4, 2), **glass)
         back.pane(s, s + 4.2, 5.6, 8.4, 0.02, (4, 2), **glass)
     for u0, u1, top, look in ((9.2, 19.8, 12.2, grey), (35.0, 44.0, 10.9, blue)):
-        bay = F.rect(u0, -1.9, u1, 0.6)
+        bay = F.rect(u0, -1.3, u1, 0.6)
         walls(b, bay, y0 - 1.5, y0 + 1.0, **base)
         walls(b, bay, y0 + 1.0, ZERO + top, **look)
         lid(b, bay, ZERO + top, **roof)
-        g = S.face(F(u0, -1.9), F(u1, -1.9), y0)
+        g = S.face(F(u0, -1.3), F(u1, -1.3), y0)
         g.pane(0.6, u1 - u0 - 0.6, 1.3, h(top) - 1.2, 0.03, (6, 8), **glass)
         run(b, bay, [(0, 0), (0.12, 0), (0.12, 0.14), (0, 0.14)], ZERO + top - 0.1, closed=True, color=(176, 180, 182), mat=METAL)
     b.box(F.at(16.5, 11.5, ZERO + 9.4), (8.0, 2.4, 5.5), yaw=F.heading, color=(168, 170, 170), mat=PAINT)
     # The golden box, its long wall towards the forecourt.
-    G = S.frame(2568.2, -3257.3, -1.8)
-    box = G.rect(0, 0, 10.9, 28.4)
+    G = S.frame(2567.9, -3257.1, -1.8)
+    box = G.rect(0, 0, 10.4, 28.5)
     gg = S.faces(box, y0 + 0.9)
     yb = y0 + 0.9
     t = lambda v: ZERO + v - yb
@@ -348,11 +348,11 @@ def academy(S):
             g.pane(s, s + 2.3, 0.1, 5.4, 0.05, (3, 4), **(glass | dict(blinds=0.0, level=0.03)))
             g.blocks([(s - 0.09, s, 0.1, 5.45), (s + 2.3, s + 2.39, 0.1, 5.45), (s - 0.09, s + 2.39, 5.4, 5.5)], 0.1, 0.0, faces="flrtb", color=(196, 198, 198), mat=METAL)
     # Leaning steel frame before the street end.
-    for s in (0.0, 5.45, 10.9):
+    for s in (0.0, 5.2, 10.4):
         b.beam(gg[0].at(s, -0.3, 0.25), gg[0].at(s, t(9.6), 1.25), 0.2, 0.28, color=(182, 186, 188), mat=METAL)
     for k in range(1, 6):
         q = k / 6
-        d.beam(gg[0].at(0, -0.3 + q * (t(9.6) + 0.3), 0.25 + q), gg[0].at(10.9, -0.3 + q * (t(9.6) + 0.3), 0.25 + q), 0.1, 0.1, color=(182, 186, 188), mat=METAL)
+        d.beam(gg[0].at(0, -0.3 + q * (t(9.6) + 0.3), 0.25 + q), gg[0].at(10.4, -0.3 + q * (t(9.6) + 0.3), 0.25 + q), 0.1, 0.1, color=(182, 186, 188), mat=METAL)
     east = gg[1]
     for s in (2.35, 5.85, 9.35):
         east.sheet(shapely.box(s - 0.72, 4.3, s + 0.72, 8.9), 0.62, 0.59, color=(120, 122, 126), mat=MATTE)
@@ -368,8 +368,8 @@ def academy(S):
             east.d.beam(east.at(s - 0.8, h0, 0.0), east.at(s - 0.8, h0, 0.66), 0.04, 0.04, color=(170, 172, 174), mat=METAL)
             east.d.beam(east.at(s + 0.8, h0, 0.0), east.at(s + 0.8, h0, 0.66), 0.04, 0.04, color=(170, 172, 174), mat=METAL)
     # The blue lobby with its canopy, and the covered way to the museum.
-    L = S.frame(2579.2, -3246.0, -1.8)
-    lobby = L.rect(0, 0, 10.9, 16.4)
+    L = S.frame(2578.3, -3245.0, -1.8)
+    lobby = L.rect(0, 0, 10.6, 16.5)
     yl = y0 + 1.5
     for i, g in enumerate(S.faces(lobby, yl)):
         top = ZERO + 6.75 - yl
@@ -378,13 +378,13 @@ def academy(S):
         g.blocks([(0, g.L, top - 0.1, top + 0.06)], 0.07, -0.25, color=(36, 96, 190), mat=METAL)
         if i in (0, 1):
             for s in (1.0, 4.4) if i == 0 else (1.2, 6.2, 11.2):
-                g.pane(s, s + 2.6, 0.05 if i == 0 else 0.9, 2.95, 0.03, (3, 2), **(glass | dict(shop=True, use=SHOP, level=0.03)))
+                g.pane(s, s + 2.6, 0.05 if i == 0 else 0.9, 2.95, 0.03, (3, 2), **(glass | dict(shop=True, use=SHOP, level=0.0125)))
     deck(b, lobby, ZERO + 4.4, ZERO + 6.75, 0.3, roof, blue)
-    way = [L(0.2, 0.0), L(0.2, -3.6), L(21.2, -4.6), L(21.2, 0.8), L(10.9, 0.4), L(10.9, 0.0)]
+    way = [L(0.2, 0.0), L(0.2, -2.8), L(21.2, -2.3), L(21.2, 4.2), L(10.6, 3.6), L(10.6, 0.0)]
     steel = dict(color=(172, 178, 182), mat=METAL)
     prism(b, way, ZERO + 3.02, ZERO + 3.2, bottom=True, **steel)
     for u in (1.0, 6.0, 11.0, 16.0, 20.6):
-        post(b, L(u, -3.2 - u * 0.045), y0 + 0.5, ZERO + 3.05, 0.09, 10, **steel)
+        post(b, L(u, -2.4 + u * 0.024), y0 + 0.5, ZERO + 3.05, 0.09, 10, **steel)
     # The mast: four legs with lacing in brackets of square tube, twenty-four metres high.
     c = np.array([2582.3 - S.origin[0], -3248.2 - S.origin[1]])
     r = 0.62
@@ -413,7 +413,7 @@ def academy(S):
     for p, q in zip(wall, wall[1:]):
         b.beam(up(p, y0 + 1.15), up(q, y0 + 1.15), 0.4, 0.9, **base)
     S.place("stax-academy", "Stax Music Academy", "Music school for young people beside the museum, opened with it on the Soulsville campus; the lattice mast stands about 25 metres high.",
-            [F(0, 0), F(48, 0), G(0, 0), G(10.9, 0), L(0, 0), L(10.9, 0), L(10.9, 16.4), L(0, 16.4), G(0, 28.4), F(48, 20.6), F(0, 20.6)], y0, ZERO + 9.3)
+            [F(0, 0), F(48, 0), G(0, 0), G(10.4, 0), L(0, 0), L(10.6, 0), L(10.6, 16.5), L(0, 16.5), G(0, 28.5), F(48, 20.1), F(0, 20.1)], y0, ZERO + 9.3)
 
 
 def build(S):

@@ -5,6 +5,7 @@
 #define MODELS 20
 #define PATCHES 17  // from this model on a record stands for a piece of forest
 #define PINE 10
+bool isEvergreen(int model) { return model == PINE || model == 11 || model == 14 || model == 19; } // magnolia, red cedar, a stand of pines
 uniform highp usampler2D tTree;
 uniform highp sampler2D tModel;   // first texel: height, radius; then two texels for each picture
 uniform vec2 uWind;
@@ -53,12 +54,14 @@ vec4 foliage(Tree t) {
 }
 /** Leaves come and go by whole twigs: how much of a patch that lets go at `when` is still there. */
 float kept(float share, float when) { return share >= 0.995 ? 1.0 : smoothstep(when - 0.10, when + 0.10, share * 1.2 - 0.1); }
-/** Flowers on this tree today: colour and share of the crown. Some are white where most are pink. */
+/** Flowers on this tree today: colour and share of the crown. Where most are pink some are white, and of crepe myrtles some lavender. */
 vec4 blossom(Tree t) {
   vec4 b = uBloom[t.model];
-  float half_ = step(0.5, fract(t.late * 7.5 + 0.25));
+  float half_ = step(0.5, fract(t.late * 7.5 + 0.25)), sort = fract(t.yaw * 2.13);
   float share = b.a > 1.0 ? b.a - 1.0 : b.a > 0.0 ? b.a * half_ : -b.a * (1.0 - half_);
-  return vec4(mix(b.rgb, vec3(0.72, 0.71, 0.68), b.r > 0.35 ? step(0.66, fract(t.yaw * 2.13)) : 0.0), share);
+  if (b.r > 0.35 && sort > 0.66) b.rgb = vec3(0.60, 0.59, 0.55);
+  else if (b.r > 0.35 && b.a < 0.0 && sort > 0.42) b.rgb = vec3(0.34, 0.20, 0.38);
+  return vec4(b.rgb, share);
 }
 float landAt(highp sampler2D map, vec2 p) {
   ivec2 i = ivec2(floor(p));
@@ -110,9 +113,9 @@ void airTo(vec3 world, out vec3 through, out vec3 add) {
   vec3 T = exp(-(vec3(7.87e-6, 14.59e-6, 30.25e-6) * airR + airM));
   vec3 hd = normalize(vec3(dir.x, max(dir.y, 0.015), dir.z));
   vec3 glow = cityGlowAt(mix(uCam.xz, world.xz, 0.6)) * uExposure;
-  vec3 fogCol = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.30 + glow * 1.6;
   through = T * fog;
-  add = (skyRadiance(hd) * uExposure * uFog.z + glow * 0.35) * (1.0 - T) * fog + fogCol * (1.0 - fog);
+  vec3 air = skyRadiance(hd) * uExposure * uFog.z;
+  add = (air + glow * 0.35) * (1.0 - T) * fog + fogColour(air, glow) * (1.0 - fog);
 }
 
 /** Sun or moon on a crown, already exposed and over pi. The sample is taken clear of the tree's own shadow. */

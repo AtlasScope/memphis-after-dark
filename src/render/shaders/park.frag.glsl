@@ -10,6 +10,7 @@ in vec3 vNormal;
 in vec3 vTone;
 in vec2 vUv;
 in float vEdge;
+in float vLamp;
 flat in ivec2 vKind;
 out vec4 outColor;
 
@@ -44,7 +45,7 @@ void main() {
   float foot = max(length(ex), length(ey)), dist = length(uCam - w), grain = hash12(gl_FragCoord.xy);
   if (smoothstep(uReach.x, uReach.y, dist) > grain) discard;
   int kind = vKind.x;
-  bool styled = vKind.y == 1;
+  bool styled = vKind.y > 0, raised = vKind.y == 2; // raised: a deck in the air
   vec3 N = normalize(vNormal), tone = pow(vTone, vec3(2.2)), albedo = tone;
   float close = 1.0 - smoothstep(0.008, 0.035, foot), mid = 1.0 - smoothstep(0.06, 0.4, foot);
   float big = vnoise(en * 0.06) - 0.5, mottle = vnoise(en * 0.8 + 3.0) - 0.5;
@@ -149,11 +150,11 @@ void main() {
     cavity = 1.0 - 0.4 * gap * fine;
     layer = 9; relief = 2.2; speck = 0.8;
   } else if (kind == 10) {
-    // River stones the size of a fist, white, grey and tan; the styled kind is broken limestone, larger, darker and sharp edged
+    // River stones the size of a fist, white, grey and tan; the styled kind is broken limestone, larger and sharp edged
     vec4 c = cells(en * (styled ? 4.4 : 8.5));
     float edge = smoothstep(0.02, styled ? 0.10 : 0.22, c.x), fine = 1.0 - smoothstep(0.02, styled ? 0.18 : 0.10, foot);
     vec3 stone = mix(vec3(0.30, 0.28, 0.25), vec3(0.58, 0.565, 0.54), c.y) * mix(vec3(1.0), vec3(1.08, 0.94, 0.78), step(0.7, fract(c.y * 7.0)));
-    if (styled) stone *= 0.58;
+    if (styled) stone *= 2.97 * luma(tone);
     albedo = mix(tone * 0.82 * (1.0 + 0.2 * mottle), stone * mix(0.32, 1.0, edge), fine);
     N = normalize(N - vec3(c.z, 0.0, c.w) * 1.1 * fine);
     cavity = mix(1.0, 0.45 + 0.55 * edge, fine);
@@ -194,7 +195,7 @@ void main() {
       rough = mix(rough, 0.9, leaf);
     }
     float away = smoothstep(uReach.x * 0.5, uReach.y, dist);
-    if (away > 0.0) albedo = mix(albedo, orthoGrad(en, ex, ey).rgb, 0.7 * away);
+    if (away > 0.0 && !raised) albedo = mix(albedo, orthoGrad(en, ex, ey).rgb, 0.7 * away);
   }
 
   float wet = uWet * wetness;
@@ -215,7 +216,7 @@ void main() {
   s.normal = N;
   s.rough = clamp(rough, 0.04, 1.0);
   s.metal = 0.0;
-  s.emissive = vec3(0.0);
+  s.emissive = albedo * vec3(1.32, 0.95, 0.56) * (vLamp * cavity * uLampOn * (vLamp > 0.0 ? powerAt(w.xz) : 0.0) / 3.14159); // warm lamps of our own
   s.ao = cavity;
   s.translucency = translucency;
   s.height = 0.0;

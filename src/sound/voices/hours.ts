@@ -154,11 +154,7 @@ export class Hours {
     const { booth } = this
     const b = what === 'bell' ? booth.bakery.get('bell', { seed }, 2) : this.quack(seed)
     if (!b || level < 14) return
-    const { nature } = booth.graph.field
-    const pan = booth.pan(p.pan * 0.85, nature.dry)
-    pan.connect(booth.gain(0.25 + 0.2 * h.canyon, nature.wet))
-    const tone = booth.filter('lowpass', airCutoff(p.distance), 0.6, pan)
-    booth.shot(b, at + p.distance / SPEED_OF_SOUND, heard(level), tone, { rate, steady: true, own: true })
+    booth.event(b, at + p.distance / SPEED_OF_SOUND, booth.graph.field.nature, { level: heard(level), pan: p.pan * 0.85, cutoff: airCutoff(p.distance), wet: 0.18 + 0.14 * h.canyon, rate })
   }
 
   private quack(who: number): AudioBuffer | null {

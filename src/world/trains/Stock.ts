@@ -109,6 +109,8 @@ export interface StockOptions {
   detail: number
   letters: Texture
   graffiti: Texture
+  /** Whether water and wet streets mirror it. */
+  reflect?: boolean
 }
 
 export class Stock {
@@ -185,7 +187,7 @@ export class Stock {
     this.mesh = new Parts(g, main, this.texture, capacity)
     this.mesh.name = 'stock'
     this.mesh.renderOrder = 27
-    this.mesh.layers.enable(LAYER_REFLECT)
+    if (o.reflect !== false) this.mesh.layers.enable(LAYER_REFLECT)
     this.mesh.onBeforeRender = (_r, _s, camera) => {
       this.choose(this.mesh, camera, this.pass === 'main' ? 1 : 0.45)
       main.uniformsNeedUpdate = true

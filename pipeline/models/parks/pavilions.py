@@ -7,7 +7,7 @@ from .kit import *
 
 RUST, RUST_DARK = (88, 52, 41), (66, 41, 34)
 COPING = (62, 64, 66)
-WARM, INSIDE = (170, 114, 72), (156, 104, 68)
+WARM, INSIDE = (178, 132, 84), (166, 122, 78)
 
 
 def curve(line, n=2):
@@ -38,8 +38,7 @@ def log(b, foot, top, r, seed, sides=6, segs=2):
     pos = np.concatenate([axis[k] + ring * rad[k] * (1 + 0.08 * np.sin(ang * 2 + k))[:, None] for k in range(n)])
     nrm = np.tile(ring, (n, 1))
     L = np.linalg.norm(top - foot)
-    u0 = 2.6 * (seed % 40) + 0.03
-    uv = np.concatenate([np.stack([np.full(sides + 1, u0 + 2.5 * k / segs * min(1, L / 4.6)), 0.024 + 0.092 * np.abs(np.linspace(-1, 1, sides + 1))], 1) for k in range(n)])
+    uv = np.concatenate([np.stack([PEELED + (ang - a0) * r, np.full(sides + 1, 7.0 * (seed % 90) + L * k / segs)], 1) for k in range(n)])
     tri = []
     for k in range(segs):
         for i in range(sides):
@@ -47,9 +46,36 @@ def log(b, foot, top, r, seed, sides=6, segs=2):
             tri += [(p, q, q + 1), (p, q + 1, p + 1)]
     warm = rng.uniform(0, 1)
     col = np.array(LOG) * rng.uniform(0.78, 1.16) * (np.array([1, 1, 1]) * (1 - warm) + np.array([1.08, 0.95, 0.80]) * warm)
-    b.add(pos, nrm, tri, color=np.clip(col, 0, 255), mat=WOOD, uv=uv)
+    b.add(pos, nrm, tri, color=np.clip(col, 0, 255), mat=MIRROR, uv=uv)
     c = np.concatenate([[top], pos[-(sides + 1):]])
     b.add(c, np.tile([0, 1.0, 0], (len(c), 1)), [(0, i + 2, i + 1) for i in range(sides)], color=np.clip(col * 1.15, 0, 255), mat=MATTE)
+
+
+def patch(b, v, nu, nv, uv=None, **kw):
+    """A face cut into nu by nv parts, so that light can fall off across it."""
+    v = np.array([np.asarray(q, float) for q in v])
+    uv = np.array(uv if uv is not None else [(0, 0), (np.linalg.norm(v[1] - v[0]), 0), (np.linalg.norm(v[1] - v[0]), np.linalg.norm(v[2] - v[1])), (0, np.linalg.norm(v[2] - v[1]))], float)
+    on = lambda q, s, t: (q[0] * (1 - s) + q[1] * s) * (1 - t) + (q[3] * (1 - s) + q[2] * s) * t
+    for i in range(nu):
+        for j in range(nv):
+            st = [(i / nu, j / nv), ((i + 1) / nu, j / nv), ((i + 1) / nu, (j + 1) / nv), (i / nu, (j + 1) / nv)]
+            quad(b, [on(v, *q) for q in st], uv=[on(uv, *q) for q in st], **kw)
+
+
+def boards(b, v, way, light, rng, color, m=3, width=0.28):
+    """A lined face, its boards running from the first edge of v to the third and looking towards `way`. Every board has its
+    own shade by day and by night: light from lamps knows no grain, so without them a lit wall is one flat glow."""
+    v = np.array([np.asarray(q, float) for q in v])
+    on = lambda s, t: (v[0] * (1 - s) + v[1] * s) * (1 - t) + (v[3] * (1 - s) + v[2] * s) * t
+    long = np.linalg.norm(v[3] - v[0])
+    n = max(1, int(round(np.linalg.norm(v[1] - v[0]) / width)))
+    for i in range(n):
+        shade = rng.uniform(0.80, 1.12)
+        tint = np.clip(np.array(color) * shade * np.array([1, 1 + rng.uniform(-0.04, 0.03), 1 + rng.uniform(-0.10, 0.06)]), 0, 255)
+        s0, s1 = (i + 0.025) / n, (i + 0.975) / n
+        for j in range(m):
+            t0, t1 = j / m, (j + 1) / m
+            toward(b, [on(s0, t0), on(s1, t0), on(s1, t1), on(s0, t1)], way, uv=[(long * t0, 0.005), (long * t0, 0.135), (long * t1, 0.135), (long * t1, 0.005)], color=tint, mat=WOOD, light=lambda p: light(p) * shade**1.6)
 
 
 def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
@@ -63,6 +89,13 @@ def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
     rng = np.random.default_rng(seed)
     high = lambda t: 4.35 - 1.25 * t ** 0.8
     H = lambda line, s: high(s / line.length)
+    spot = lambda t, w: at(F, t * F.length)[0] * (1 - w) + at(B, t * B.length)[0] * w
+    lamps = [np.array(site.p(*spot(0.10 + k * 0.05, 0.3 + 0.2 * k), y0 + high(0.1) - 0.86)) for k in range(3)]
+
+    def shine(color):
+        """Light of the three lamps in the ceiling on a surface of this colour."""
+        return lambda v: lit(color, 1) * (0.07 + sum(0.75 / (1 + ((v - q) ** 2).sum(1) / 1.9) for q in lamps))
+
     for line, out in ((F, 1), (B, -1)):  # which side is outside, seen walking from the open end
         s = 0.16
         k = 0
@@ -85,7 +118,11 @@ def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
                 continue
             v = [site.p(*p, y0 - 0.2), site.p(*q, y0 - 0.2), site.p(*q, y0 + H(line, c) - 0.1), site.p(*p, y0 + H(line, a) - 0.1)]
             warm = c < room + 0.8
-            quad(b, v, both=True, uv=[(0, 0), (0, c - a), (3.6, c - a), (3.6, 0)], color=INSIDE if warm else (40, 33, 27), mat=WOOD, light=lit(INSIDE, 0.9) if warm else 0.0)
+            patch(b, v, 1, 1, both=True, uv=[(0, 0), (0, c - a), (3.6, c - a), (3.6, 0)], color=(40, 33, 27), mat=WOOD)
+            if warm:
+                (p, d), (q, e) = at(line, a), at(line, c)
+                i, j = np.array([d[1], -d[0]]) * out * 0.03, np.array([e[1], -e[0]]) * out * 0.03
+                boards(b, [site.p(*(p + i), y0), site.p(*(q + j), y0), site.p(*(q + j), y0 + H(line, c) - 0.1), site.p(*(p + i), y0 + H(line, a) - 0.1)], (i[0], 0, -i[1]), shine(INSIDE), rng, INSIDE)
         # Steel coping
         t = np.linspace(0, line.length, 22)
         P = [at(line, x) for x in t]
@@ -117,7 +154,12 @@ def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
             if wa == 0 and wb == 1:
                 under = [np.array(x) - [0, 0.45, 0] for x in v][::-1]
                 warm = c < 0.42
-                quad(b, under, uv=[(0, 0), (0, 5), (c * 24 - a * 24, 5), (c * 24 - a * 24, 0)], color=WARM if warm else (70, 50, 36), mat=WOOD, light=lit(WARM, 1.5) if warm else 0.0)
+                quad(b, under, uv=[(0, 0), (0, 5), (c * 24 - a * 24, 5), (c * 24 - a * 24, 0)], color=(70, 50, 36), mat=WOOD)
+                if warm:
+                    x = [q - [0, 0.03, 0] for q in under]
+                    if abs(np.linalg.norm(x[1] - x[0])) > abs(np.linalg.norm(x[2] - x[1])):
+                        x = x[1:] + x[:1]
+                    boards(b, x, (0, -1, 0), shine(WARM), rng, WARM, m=5)
     ring = [both(c0, w0), both(c1, w0), both(c1, w1), both(c0, w1)]
     for (p, ta), (q, tb) in zip(zip(ring, (c0, c1, c1, c0)), zip(ring[1:] + ring[:1], (c1, c1, c0, c0))):
         quad(b, [site.p(*p, y0), site.p(*q, y0), site.p(*q, y0 + high(tb) + 0.05), site.p(*p, y0 + high(ta) + 0.05)], both=True, color=(98, 58, 44), mat=PAINT, ao=lambda v: np.clip(0.35 + (v[:, 1] + site.y - y0) * 0.16, 0, 1))
@@ -136,15 +178,17 @@ def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
         top, bot = y0 + high(0) - 0.30, y0 + high(0) - 0.95
         quad(b, [site.p(*p, bot), site.p(*q, bot), site.p(*q, top), site.p(*p, top)], both=True, color=RUST, mat=PAINT)
         quad(b, [site.p(*p, top), site.p(*q, top), site.p(*s, top), site.p(*r, top)], both=True, color=RUST, mat=PAINT)
-        quad(b, [site.p(*p, bot), site.p(*r, bot), site.p(*s, bot), site.p(*q, bot)], both=True, color=RUST, mat=PAINT, light=lit(RUST, 0.8))
+        quad(b, [site.p(*p, bot), site.p(*r, bot), site.p(*s, bot), site.p(*q, bot)], both=True, color=RUST, mat=PAINT, light=lit(RUST, 0.25))
     tr = room / F.length
     p, q = both(tr, 0.02), both(tr, 0.98)
     span = float(np.linalg.norm(q - p))
     h = high(tr) - 0.8
-    quad(b, [site.p(*p, y0), site.p(*q, y0), site.p(*q, y0 + h), site.p(*p, y0 + h)], both=True, uv=[(0, 0), (span, 0), (span, h), (0, h)], color=INSIDE, mat=WOOD, light=lambda v: lit(INSIDE, 1) * (0.8 + 1.1 * np.exp(-((v[:, 1] + site.y - y0 - 2.6) / 1.2) ** 2)))
+    patch(b, [site.p(*p, y0), site.p(*q, y0), site.p(*q, y0 + h), site.p(*p, y0 + h)], 1, 1, both=True, color=(40, 33, 27), mat=WOOD)
+    d = d * 0.04  # the room lies before this wall, towards the open end
+    boards(b, [site.p(*(p - d), y0), site.p(*(q - d), y0), site.p(*(q - d), y0 + h), site.p(*(p - d), y0 + h)], (-d[0], 0, d[1]), shine(INSIDE), rng, INSIDE)
     p, q = both(0.02, 0.03), both(0.02, 0.97)
     r, s = both(tr, 0.03), both(tr, 0.97)
-    quad(b, [site.p(*p, y0 + 0.07), site.p(*q, y0 + 0.07), site.p(*s, y0 + 0.07), site.p(*r, y0 + 0.07)][::-1], both=True, color=(170, 160, 146), mat=CONCRETE, light=lit((170, 160, 146), 0.7))
+    patch(b, [site.p(*p, y0 + 0.07), site.p(*q, y0 + 0.07), site.p(*s, y0 + 0.07), site.p(*r, y0 + 0.07)][::-1], 5, 4, both=True, color=(170, 160, 146), mat=CONCRETE, light=shine((170, 160, 146)))
     # Counter of brushed steel, and the doors
     m = both(tr * 0.72, 0.62)
     w = (q - p) / np.linalg.norm(q - p)
@@ -160,10 +204,8 @@ def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
         door.box((0, 1.35, 0), (0.05, 2.7, 0.06), color=(34, 36, 40), mat=PAINT)
         door.box((0, 1.35, -0.45), (0.012, 2.6, 0.85), color=(120, 132, 136), mat=GLASS)
         place(f, door, *g, y0 + 0.07, head + 90 + (18 if k % 2 else -18), site)
-    for k in range(3):
-        m = both(0.10 + k * 0.05, 0.3 + 0.2 * k)
-        x, y, z = site.p(*m, y0 + high(0.1) - 0.86)
-        f.lathe([(0.0, -0.02), (0.07, 0.0)], center=(x, y, z), sides=8, color=(255, 214, 160), mat=LAMP, light=14.0)
+    for q in lamps:
+        f.lathe([(0.0, -0.02), (0.07, 0.0)], center=q, sides=8, color=(255, 214, 160), mat=LAMP, light=14.0)
     return y0
 
 

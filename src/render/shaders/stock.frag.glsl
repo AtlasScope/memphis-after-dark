@@ -204,7 +204,7 @@ vec3 roomBehind(int kind, vec3 lamp, float level) {
     vec3 b = at + dir * (0.45 * inv.x);
     float top = low + (kind == 2 ? 1.18 : 0.95), f = fract(b.z / row);
     if (0.45 * inv.x < t && b.y < top && f < (kind == 2 ? 0.30 : 0.55)) {
-      paint = kind == 2 ? vec3(0.045, 0.075, 0.13) : mix(vec3(0.6), vec3(0.20, 0.05, 0.04), step(0.12, top - b.y));
+      paint = kind == 2 ? vec3(0.045, 0.075, 0.13) : mix(vec3(0.5), vec3(0.045, 0.070, 0.115), step(0.12, top - b.y));
       light = 0.8;
       q = b;
     }
@@ -225,7 +225,7 @@ vec3 roomBehind(int kind, vec3 lamp, float level) {
     if (drawn > 0.5) { paint = vec3(0.10, 0.16, 0.30) * (0.8 + 0.4 * sin(at.z * 60.0)); light = 0.5; }
     on = mix(0.05, 1.0, on);
   } else if (kind == 2) on = 0.55 + 0.45 * smoothstep(7.0, 9.0, uHour) * (1.0 - smoothstep(21.5, 23.0, uHour));
-  return paint * light * lamp * level * on * (kind >= 5 ? 0.30 : 0.50); // about as bright as the rooms of the city
+  return paint * light * lamp * level * on * (kind >= 5 ? 0.30 : 0.20); // darker than the rooms of the city, so that one sees the seats
 }
 
 /** Light of the bulbs along the ceiling of a trolley, klx. */
@@ -357,7 +357,7 @@ void main() {
   } else if (mat == 3) {
     // Windshields: dark behind, dusty where the wipers do not reach.
     s.rough = 0.07; s.albedo = vec3(0.010, 0.012, 0.014);
-    s.emissive += vec3(1.0, 0.72, 0.42) * vShine.x * 0.005 * step(0.5, vLit.y); // the crew keeps the cab dark
+    s.emissive += vec3(1.0, 0.72, 0.42) * vShine.x * 0.0008 * step(0.5, vLit.y); // the crew keeps the cab dark
   } else if (mat == 4) {
     int prog = vKind.z, state = int(abs(vLit.z) + 0.5);
     float on = 1.0;
@@ -439,8 +439,8 @@ void main() {
     } else if (kind == 9) {
       // Behind the door: the vestibule, seen when its leaves are folded.
       s.albedo = vec3(0.05);
-      s.emissive += vec3(1.0, 0.86, 0.66) * vShine.x * min(vLit.y, 1.0) * (0.05 + 0.07 * smoothstep(0.4, 2.2, p.y)) * mix(1.0, 0.35, step(0.3, abs(p.z)));
-    } else if (level > 0.0) s.emissive += grain > 0.35 ? lamp * level * (kind >= 5 ? 0.09 : 0.16) : roomBehind(kind, lamp, level);
+      s.emissive += vec3(1.0, 0.86, 0.66) * vShine.x * min(vLit.y, 1.0) * (0.022 + 0.035 * smoothstep(0.4, 2.2, p.y)) * mix(1.0, 0.35, step(0.3, abs(p.z)));
+    } else if (level > 0.0) s.emissive += grain > 0.35 ? lamp * level * (kind >= 5 ? 0.09 : 0.075) : roomBehind(kind, lamp, level);
   } else if (mat == 68) {
     if (vKind.w > 0) {
       // Boards of a level crossing.

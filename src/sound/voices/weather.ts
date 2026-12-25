@@ -91,13 +91,13 @@ export class WeatherSounds {
   }
 
   private roll(b: AudioBuffer, { km, side }: ReturnType<typeof fromHere>, strength: number, h: Here, at: number): void {
-    const { booth } = this
     const level = heard(94 - 30 * Math.log10(km / 2) + 6 * Math.log2(strength + 0.3) - 5 * h.canyon)
-    const { nature } = booth.graph.field
-    const tone = booth.filter('lowpass', 3800 / (1 + km / 5), 0.6)
-    const pan = booth.pan(side * 0.55, nature.dry)
-    tone.connect(pan)
-    tone.connect(booth.gain(0.25, nature.wet))
-    booth.shot(b, at, level * 1.6, tone, { rate: 0.94 + 0.12 * hash01(Math.round(km * 100), 5), steady: true, own: true })
+    this.booth.event(b, at, this.booth.graph.field.nature, {
+      level: level * 1.6,
+      pan: side * 0.55,
+      cutoff: 3800 / (1 + km / 5),
+      wet: 0.25,
+      rate: 0.94 + 0.12 * hash01(Math.round(km * 100), 5),
+    })
   }
 }

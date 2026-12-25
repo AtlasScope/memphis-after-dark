@@ -7,7 +7,9 @@ heights are scaled from photographs taken from the river and the street, no draw
 import numpy as np
 from shapely.geometry import Point, Polygon, box
 
+from .furniture import chair, round_table
 from .kit import *
+from .plants import leafy, tuft
 
 U, V = 43.0, 40.5  # half the roof, east to west and north to south
 TOP, SOFFIT, UNDER, FOOT = 7.9, 2.8, -0.9, -10.6
@@ -188,16 +190,16 @@ def court(b, fine):
     for i, (p, q) in enumerate(zip(r, np.roll(r, -1, 0))):
         low = -3.85 if i == 3 else 0.0
         b.wall((q[0], -q[1]), (p[0], -p[1]), 0.0 if i == 3 else low, lo, part=glass, color=(120, 84, 52), mat=PAINT, ao=0.55)
-    deck = box(-17.6, v0, u1, v1)
+    deck = box(-17.6, v0, u1, v1).union(box(u0, v0, -17.6, -6.1))  # beside the steps, too
     floor(b, deck, 0.0, color=(166, 138, 110), mat=WOOD, ao=0.6)
     b.lathe([(2.0, 0.0), (2.0, 0.42), (1.7, 0.42), (1.6, 0.3), (0.0, 0.3)], (9.0, 0, -3.8), sides=28, color=(30, 30, 32), mat=PAINT)
+    rng, black = np.random.default_rng(1916), dict(color=(52, 54, 58), mat=PAINT)
     for u in (-0.9, 2.2, 5.6, 9.0):
         for v in (-0.9, -4.2, 3.4)[: 3 if u < 8 else 2]:
-            fine.lathe([(0.04, 0.0), (0.04, 0.72), (0.38, 0.72), (0.38, 0.75), (0.0, 0.75)], (u, 0, -v), sides=12, color=(52, 54, 58), mat=PAINT)
-            for a in range(4):
-                p = (u + 0.72 * np.cos(a * np.pi / 2), v + 0.72 * np.sin(a * np.pi / 2))
-                fine.box((p[0], 0.45, -p[1]), (0.42, 0.04, 0.42), color=(52, 54, 58), mat=PAINT)
-                fine.box((p[0] + 0.2 * np.cos(a * np.pi / 2), 0.65, -p[1] - 0.2 * np.sin(a * np.pi / 2)), (0.05 if a % 2 == 0 else 0.4, 0.4, 0.4 if a % 2 == 0 else 0.05), color=(52, 54, 58), mat=PAINT)
+            round_table(fine, (u, v), 0.0, 0.4, **black)
+            for a in range(4):  # some stand as their last guest left them
+                t, d = a * np.pi / 2 + rng.normal(0, 0.12), rng.uniform(0.6, 0.86)
+                chair(fine, (u + d * np.cos(t), v + d * np.sin(t)), 0.0, t + np.pi + rng.normal(0, 0.22), **black)
 
 
 # The roof garden, traced as centre lines and outlines: metres east and south of the roof's north-west corner.
@@ -239,6 +241,9 @@ STONES = [
 ]
 
 
+SOIL_TONE = (96, 82, 66)
+
+
 def garden(b, fine):
     """The public roof garden: gravel, winding paths, beds of low plants as they stand in the first winter."""
     here = lambda pts: [(e - U, V - s) for e, s in pts]
@@ -248,21 +253,18 @@ def garden(b, fine):
     paths = shapely.unary_union([ribbon(here(p), 2.3) for p in PATHS] + [Point(here([(65.6, 69.0)])[0]).buffer(3.5, quad_segs=8)])
     round_ = Point(here([(65.4, 67.2)])[0]).buffer(9.4, quad_segs=10)
     layers = [(paths, (206, 202, 192), CONCRETE), (round_.difference(ribbon(here([(65.0, 58.0), (65.0, 66.0)]), 4.2)), (92, 88, 68), PLANTING)]
-    layers += [(shapely.unary_union([rounded(here(p)) for p in g]), c, m) for g, c, m in ((GREEN, (62, 82, 44), PLANTING), (SOIL, (96, 82, 66), PLANTING), (STONES, (188, 168, 144), MATTE))]
+    layers += [(shapely.unary_union([rounded(here(p)) for p in g]), c, m) for g, c, m in ((GREEN, (62, 82, 44), PLANTING), (SOIL, SOIL_TONE, PLANTING), (STONES, (188, 168, 144), MATTE))]
     for g, c, m in layers:
         g = g.intersection(left)
         left = left.difference(g)
-        floor(b, g, GARDEN, color=c, mat=m)
+        floor(b, g, GARDEN, color=c, mat=m, uv=leafy if m == PLANTING and c != SOIL_TONE else None)
     floor(b, left, GARDEN, color=(158, 148, 132), mat=MATTE)
-    # low tussocks give the beds relief close by
+    # low grasses give the beds relief close by
     rng = np.random.default_rng(12)
     beds = shapely.unary_union([layers[1][0], layers[2][0], layers[3][0]]).intersection(deck.difference(solid)).difference(paths)
     pts = rng.uniform([-U, -V], [U, V], (2600, 2))
     for p in pts[shapely.contains_xy(beds, pts[:, 0], pts[:, 1])]:
-        r, h, a = rng.uniform(0.16, 0.34), rng.uniform(0.2, 0.55), rng.uniform(0, 2.1)
-        foot = [(p[0] + r * np.cos(a + k * 2.0944), GARDEN, -p[1] - r * np.sin(a + k * 2.0944)) for k in range(3)]
-        tone = rng.uniform(0.8, 1.15) * np.array([(84, 96, 52), (142, 124, 82), (112, 104, 66)][rng.integers(3)])
-        fine.flat([*foot, (p[0] + rng.uniform(-0.1, 0.1), GARDEN + h, -p[1])], [(0, 1, 3), (1, 2, 3), (2, 0, 3)], color=tone, mat=PLANTING)
+        tuft(fine, p, GARDEN, rng.uniform(0.25, 0.65), [(84, 96, 52), (142, 124, 82), (112, 104, 66)][rng.integers(3)], rng)
     for e, s, w, d in ((67.5, 68.5, 0.5, 1.4), (9.0, 70.0, 0.5, 1.8), (54.5, 57.8, 2.6, 0.5), (46.0, 26.0, 1.4, 0.5)):
         fine.box((e - U, GARDEN + 0.24, -(V - s)), (w, 0.45, d), color=(60, 66, 78), mat=PAINT)
     # thin black railing on the outer side of the walk

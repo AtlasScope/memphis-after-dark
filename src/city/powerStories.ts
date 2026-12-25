@@ -148,7 +148,7 @@ export const GROWTH: readonly { ms: number; label: string; basis: Basis }[] = [
   { ms: fromLocal(2025, 2, 17, 21), label: 'The first site has doubled, estimates Epoch AI', basis: 'reconstructed' },
   { ms: fromLocal(2025, 10, 19, 21), label: 'The first computers at Colossus 2 probably run', basis: 'reconstructed' },
   { ms: fromLocal(2026, 11, 29, 21), label: 'TVA connects Colossus 2 at 500,000 volts', basis: 'reconstructed' },
-  { ms: fromLocal(2027, 7, 15, 21), label: 'Deadline: the last temporary turbine is gone', basis: 'simulated' },
+  { ms: fromLocal(2027, 7, 15, 21), label: 'Deadline: no temporary turbine is left', basis: 'simulated' },
 ]
 
 export interface Beside {
@@ -173,7 +173,7 @@ export function besideTheCity(ms: number, levers: Readonly<Levers> = DEFAULT_LEV
   const colossus = one.demand + two.demand
   const { chips, company } = history(ms)
   const ratio = city > 0 ? colossus / city : Infinity
-  const part = ratio < 0.02 ? 'next to nothing' : ratio < 0.95 ? `${Math.round(ratio * 100)} percent of that` : ratio < 1.05 ? 'as much' : `${ratio.toFixed(1)} times as much`
+  const part = ratio < 0.02 ? 'next to nothing' : ratio < 0.95 ? `${Math.round(ratio * 100)} percent of that` : ratio < 1.05 ? 'about as much' : `${ratio.toFixed(1)} times as much`
   const sites = two.compute > 0 ? 'both Colossus sites draw' : 'Colossus 1 draws'
   return {
     ms,
@@ -224,7 +224,7 @@ export const POWER_SCENARIOS: readonly Scenario[] = [
     tag: 'Colossus, 2024 to 2027',
     kind: 'reconstruction',
     when: 'July 2024 to July 2027, always at nine in the evening',
-    text: 'In two and a half years the Colossus sites went from nothing to more power than the rest of the city draws on a mild evening, by this calculation. Epoch AI estimates the computers from satellite pictures; how hard they work at each hour is assumed.',
+    text: 'In two and a half years the two Colossus sites went from nothing to more power than all other customers of the city utility draw on a mild evening, by this calculation. Epoch AI estimates the computers from satellite pictures; how hard they work at each hour is assumed.',
     at: () => GROWTH[4]!.ms,
     rate: 1,
     levers: {},

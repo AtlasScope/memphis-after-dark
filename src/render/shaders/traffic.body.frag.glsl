@@ -12,9 +12,7 @@ flat in vec4 vCar;
 flat in vec4 vEye;
 flat in vec4 vRoom;
 flat in vec4 vMore;
-#ifdef SIGNS
-uniform sampler2D tSigns; // lines of the bus route signs, one row each
-#endif
+uniform sampler2D tSigns; // signs of the buses, 144 dots wide and 16 high, one above the other
 out vec4 outColor;
 
 const int HORSE = 22; // number of the carriage, whose `vMore.y` is the gait of its horse
@@ -42,7 +40,7 @@ vec3 cabin(vec3 p, vec3 d, float tint) {
   vec3 hit = p + d * t;
   vec3 up = skyIrradiance(vec3(0.0, 1.0, 0.0));
   vec3 room = up * 0.055; // what falls on seats and people through the panes
-  if ((vWhat.w & CABIN) != 0) room += vec3(1.0, 0.97, 0.9) * 0.16 * uExposure;
+  if ((vWhat.w & CABIN) != 0) room += vec3(1.0, 0.97, 0.9) * 0.11 * uExposure;
   vec3 seen = room * 0.045 / PI;
   bool roof = t == way.y && d.y > 0.0;
   if (roof) seen = room * 0.3 / PI;
@@ -51,6 +49,25 @@ vec3 cabin(vec3 p, vec3 d, float tint) {
     float post = t == way.x ? abs(fract((hit.z - vRoom.x) / 0.95 + 0.12) - 0.5) : 0.0;
     vec3 out_ = envRadiance(normalize(vec3(d.x, max(d.y, 0.03), d.z)), 0.45) * (d.y > 0.0 ? 1.0 : 0.45);
     seen = mix(out_ * tint, room * 0.05 / PI, smoothstep(0.43, 0.46, post));
+  }
+  if (vRoom.y - vRoom.x > 5.0) {
+    // A bus: seats in pairs on both sides of the aisle, a third of them taken, and the driver in front of all
+    float dir = d.z < 0.0 ? -1.0 : 1.0, start = vRoom.x + 0.95, k = (p.z - start) / 0.82;
+    k = dir > 0.0 ? ceil(k) : floor(k);
+    for (int n = 0; n < 7; n++, k += dir) {
+      float at = start + 0.82 * k, s = (at - p.z) * dir / max(abs(d.z), 1e-4);
+      if (s > t || k > (vRoom.y - start) / 0.82 - 0.4) break;
+      if (k < 0.0 || s < 0.0) continue;
+      vec2 q = p.xy + d.xy * s;
+      bool drives = k < 0.5;
+      float side = drives ? -0.55 : (q.x < 0.0 ? -1.0 : 1.0) * (abs(q.x) < 0.63 * half_ ? 0.45 : 0.81), x = q.x - side * half_, own = fract(sin(k * 12.9898 + side * 78.233 + vCar.a * 43.7) * 43758.5453);
+      bool back = abs(x) < 0.215 && q.y < sill + 0.1 - 1.6 * x * x;
+      bool guest = drives || own < 0.34;
+      vec2 head = vec2(x, q.y - sill - (0.27 + 0.05 * fract(own * 31.0))), body = vec2(x / 0.23, (q.y - sill + 0.03) / 0.2);
+      if (guest && dot(head, head) < 0.0106) return room * mix(0.07, 0.3, fract(own * 57.0)) / PI;
+      if (guest && dot(body, body) < 1.0 || back) return room * (back && !guest ? vec3(0.03, 0.045, 0.09) : mix(vec3(0.03), vec3(0.24, 0.16, 0.13), fract(own * 91.0))) / PI;
+    }
+    return roof ? room * 0.42 / PI : hit.y < low + 0.01 ? room * 0.06 / PI : seen + room * 0.012;
   }
   // Seat backs stand every 85 cm behind the driver's
   float first = vRoom.x + min(1.36, 0.52 * (vRoom.y - vRoom.x));
@@ -139,7 +156,7 @@ void main() {
       vec3 d = normalize(vLocal - vEye.xyz);
       seen = near > 0.0 ? cabin(vLocal, d, tint) * tint : vec3(0.0);
       vec3 plain = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.018 * tint;
-      if ((vWhat.w & CABIN) != 0) plain += vec3(1.0, 0.97, 0.9) * 0.02 * uExposure;
+      if ((vWhat.w & CABIN) != 0) plain += vec3(1.0, 0.97, 0.9) * 0.006 * uExposure;
       seen = mix(plain, seen, near) * (1.0 - pow(1.0 - nv, 5.0)) * (1.0 - film);
     }
     s.albedo = vec3(0.19, 0.165, 0.135) * film * 0.25;
@@ -160,15 +177,24 @@ void main() {
   if (vShine > 0.0 || mat == 4) {
     vec3 c = srgbToLinear(vColor.rgb);
     s.albedo = c * 0.35;
-#ifdef SIGNS
     if (vWhat.z == 20) {
-      // The sign over the windscreen: amber dots spell the route
-      vec2 uv = vec2(0.5 + vLocal.x / 1.72 * (vLocal.z < 0.0 ? -1.0 : 1.0), (vLocal.y - 2.72) / 0.24 + 0.5);
-      float dots = texture(tSigns, vec2(uv.x, (vMore.z + 0.08 + 0.84 * saturate(1.0 - uv.y)) / float(textureSize(tSigns, 0).y / 16))).r;
+      // Amber dots spell the line and where it goes, over the windscreen and beside the door; behind there is only room for the number
+      vec2 dot_ = abs(vLocal.x) > 1.2 ? vec2((vRoom.x + 2.65 - vLocal.z) * 144.0, (2.74 - vLocal.y) * 100.0)
+        : vLocal.z < 0.0 ? vec2((0.5 - vLocal.x / 1.72) * 144.0, (2.79 - vLocal.y) * 76.2) : vec2((0.5 + vLocal.x / 0.6) * 30.0, (2.82 - vLocal.y) * 80.0);
+      vec2 wide = max(fwidth(dot_), vec2(1e-4));
+      float lit = 0.0;
+      if (dot_.x > 0.0 && dot_.x < 144.0) {
+        float row = vMore.z * 16.0 + clamp(dot_.y, 0.0, 16.0);
+        // Near by every lamp is a round dot, from farther away they run together, and at the end the sign is one glow
+        float one = texelFetch(tSigns, ivec2(dot_.x, min(row, vMore.z * 16.0 + 15.5)), 0).r;
+        vec2 f = fract(dot_) - 0.5;
+        float size = max(wide.x, wide.y);
+        lit = mix(one * 2.6 * smoothstep(0.42, 0.42 - max(size, 0.08), length(f)), textureLod(tSigns, vec2(dot_.x / 144.0, row / float(textureSize(tSigns, 0).y)), clamp(log2(size), 0.0, 3.0)).r, smoothstep(0.25, 0.6, size));
+      }
       s.albedo = vec3(0.01);
-      s.emissive += vec3(1.0, 0.42, 0.03) * dots * vShine;
+      // The sign looks after its brightness by itself: strong in the sun, soft at night
+      s.emissive += vec3(1.0, 0.42, 0.03) * lit * vShine * 8.0 * pow(0.085 / max(uExposure, 0.085), 0.85);
     } else
-#endif
     if (vWhat.z == 21) {
       // Red and blue take turns on a car that is called out, and stay dark otherwise
       if ((vWhat.w & ALARM) != 0) {

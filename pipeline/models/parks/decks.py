@@ -4,8 +4,9 @@ them, so whoever walks asks Riverside.deckAt, which reads this table out of park
 A row is a way with a middle line [east, north, height] and half its width (one for all or one for every point), or a level
 floor with its outline. Heights are those of the scene; where `rides` is set they count from the water.
 """
-from . import bluff, cobbles, landing
+from . import cobbles, landing
 from .kit import *
+import flyway  # noqa: E402
 import hall  # noqa: E402
 
 
@@ -43,10 +44,16 @@ def table():
         way([(*top, y1), (*foot, ground(foot))], 1.25)
     # Tom Lee Park and the bluff
     way([(-429.2, -1169.6, 73.32 - NAVD), (-411.4, -1164.5, 73.32 - NAVD)], 1.55)
-    line = bluff.spline(bluff.WALK, 14)
-    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
-    way([(*p, bluff.START + (bluff.END - bluff.START) * x - NAVD) for p, x in zip(line, s / s[-1])], 1.9)
-    floor(shapely.get_coordinates(shapely.Polygon(bluff.LOOP).buffer(2.4).simplify(0.3))[:-1], bluff.END - NAVD)
+    # Memphis Flyway: the walk, then the loop in two pieces, because a floor in this table has no holes
+    left, right = np.array(flyway.LEFT[:-1:3]), np.array(flyway.RIGHT[:-1:3])
+    k = left[:, 0] > -667
+    street = [np.array([(e, -1474.2), (e, -1471.1)]) for e in (-619.6, -621.6)]
+    middle = [(-619.6, -1472.65, ground((-619.6, -1472.65)) + 0.05), (-621.6, -1472.65, float(np.mean(flyway.approach_level(street[1], ground))))]
+    way([*middle, *[(*p, flyway.level(p)[0] - NAVD) for p in (left[k] + right[k]) / 2]], [1.6, 1.6, *(np.linalg.norm(left[k] - right[k], axis=1) / 2 - flyway.LEAN)])
+    loop = shapely.intersection(flyway.deck(), shapely.box(-720, -1500, -663.5, -1440))
+    for part in (shapely.box(-720, -1500, -663, -1469), shapely.box(-720, -1469.2, -663, -1440)):
+        for g in shapely.get_parts(shapely.intersection(loop, part)):
+            floor(shapely.get_coordinates(g.simplify(0.15).exterior)[:-1], flyway.END - NAVD)
     a, c = np.array([-637.1, -1536.9]), np.array([-602.2, -1540.5])
     t = np.linspace(0, 1, 7)
     way([(-642.6, -1536.3, 85.3 - NAVD), *[(*(a + (c - a) * x), 85.85 - 0.2 * x + 0.85 * (1 - (2 * x - 1) ** 2) - NAVD) for x in t], (-598.8, -1540.9, 85.5 - NAVD)], 1.45)

@@ -272,6 +272,16 @@ def middles(edges):
     return (edges[1:] + edges[:-1]) / 2
 
 
+def ribbon(b, bay, storey, h, panes=2, across=0.0, **kw):
+    """Glass without walls between its panes: an upright every `bay` metres, an even number of panes to a cell.
+
+    The window is a little wider than its cell. With a window to every pane the joints, far narrower than a pixel from the
+    river, are drawn a whole pixel wide and lighten the glass; the wall must then get `cols` = panes across / `panes`.
+    """
+    assert panes % 2 == 0, "uprights are counted from the middle of a cell"
+    return b.glazing(bay=panes * bay, storey=storey, w=panes * bay + 0.7, h=h, mull=(bay, across), **kw)
+
+
 def grid(*axes):
     """Every combination, as columns."""
     return [a.ravel() for a in np.meshgrid(*axes, indexing="ij")]

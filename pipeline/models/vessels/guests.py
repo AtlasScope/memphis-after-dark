@@ -5,10 +5,10 @@ import numpy as np
 from mesh_format import GLASS, LAMP, MATTE, METAL, PAINT, WOOD
 
 from boats import skiff
-from parts import (CAP, CLOTH, DARK, DECK, DRIFTWOOD, FABRIC, GREY, HOUSE, HULL, NAME, PLATE, RIBS, ROOF, STACK, STRIPE, TRIM, WALKED, WHITE, Vessel, at, board, boxes, dome, door,
-                   edges, frame_on, lamp, on_wall, plating, post, quad, rail, ring_of, slab, solid, staff, tire, window)
+from parts import (CLOTH, DARK, DECK, DRIFTWOOD, FABRIC, GREY, HOUSE, HULL, INSTRUMENTS, NAME, PLATE, RIBS, ROOF, STRIPE, TRIM, WALKED, WHITE, Vessel, at, board, boxes, dome, door,
+                   edges, frame_on, lamp, plating, post, quad, rail, ring_of, slab, solid, staff, tire, window)
 
-RED, GOLD = (168, 28, 34), (204, 164, 74)
+RED, OXBLOOD = (168, 28, 34), (116, 36, 36)
 
 
 def simple_hull(b, length, width, deck, bow=0.35, low=-0.9, tip=0.55, part=HULL, color=WHITE, top=DECK, mat=PLATE):
@@ -28,80 +28,8 @@ def simple_hull(b, length, width, deck, bow=0.35, low=-0.9, tip=0.55, part=HULL,
     quad(b, [(w[-1] * 0.9, k[-1], low), (-w[-1] * 0.9, k[-1], low), (-w[-1], k[-1], y[-1]), (w[-1], k[-1], y[-1])], color=color, mat=mat, part=part)
 
 
-def queen(name, lod):
-    """Triple-deck excursion boat in the shape of a sternwheeler: open galleries, two tall stacks with crowns, red wheel aft."""
-    b = Vessel(name, lod)
-    simple_hull(b, 30.5, 9.1, 1.0, 0.24, tip=0.45)
-    y = 1.0
-    levels = [(-10.6, 9.6, 3.5, 4.45), (-10.2, 8.6, 3.3, 4.35), (-3.0, 5.6, 2.2, 4.25)]
-    for k, (back, front, half, over) in enumerate(levels):
-        top = y + 2.45
-        ring = ring_of(half, back, front, 0.8)
-        for a, c in edges(ring):
-            plating(b, a, c, y, top - 0.1)
-            _, _, size = frame_on(a, c)
-            if size > 2:
-                n = int(size / (1.35 if lod == 0 else 2.7))
-                for i in range(n):  # a gallery of tall windows, the light behind them turned down for the evening: 100 lux on pale walls
-                    window(b, a, c, size * (i + 0.5) / n, y + 0.62, size / n * 0.66, 1.42, 0.022, frame=(150, 30, 34), frame_part=TRIM)
-        deck = ring_of(over, -11.4, front + (2.6 if k < 2 else 1.2) if k < 2 else 9.8, 1.6)
-        slab(b, deck, top, lip=0.3)
-        rail(b, [(over - 0.08, -11.2), (over - 0.08, deck[1][1]), (over - 1.6, deck[2][1] - 0.1), (-over + 1.6, deck[2][1] - 0.1), (-over + 0.08, deck[1][1]), (-over + 0.08, -11.2)], top, h=1.0, gap=0.9)
-        rail(b, [(-over + 0.08, -11.2), (over - 0.08, -11.2)], top)
-        if lod < 2:
-            for s in (-1, 1):
-                for n in np.arange(-10.6, deck[1][1], 2.35):
-                    b.tube([at(s * (over - 0.14), n, y), at(s * (over - 0.14), n, top - 0.2)], 0.055, sides=6 if lod == 0 else 3, caps=False, color=WHITE, mat=PAINT, part=HOUSE)
-                    if lod == 0:  # sawn brackets where column meets beam
-                        for d in (-1, 1):
-                            b.flat([at(s * (over - 0.14), n, top - 0.3), at(s * (over - 0.14), n + d * 0.62, top - 0.3), at(s * (over - 0.14), n, top - 0.86)], [(0, 1, 2), (2, 1, 0)], color=RED, mat=PAINT, part=TRIM)
-        for s in (-1, 1):
-            for n in np.arange(-9.5, 9, 3.7):
-                lamp(b, s * (over - 0.4), n, top - 0.32, 0.16, 1, 0.2, 0.16)
-        y = top
-    # Rows of bulbs along the eaves, as on every excursion boat after dark.
-    if lod == 0:
-        for k, lev in enumerate((3.45, 5.9, 8.35)):
-            for s in (-1, 1):
-                for n in np.arange(-11, 8, 0.95):
-                    b.box(at(s * 4.42, n, lev - 0.36), (0.07, 0.09, 0.07), color=(255, 206, 130), mat=LAMP, light=9.0, prog=6)
-    # Pilothouse, stacks, whistle.
-    base = ring_of(1.7, 5.9, 8.9, 0.4)
-    for a, c in edges(base):
-        plating(b, a, c, y, y + 0.95)
-        _, _, size = frame_on(a, c)
-        n = max(1, round(size / 0.95))
-        plating(b, a, c, y + 2.0, y + 2.3)
-        for i in range(n):
-            q = [on_wall(a, c, size * (i + 0.05) / n, y + 0.95), on_wall(a, c, size * (i + 0.95) / n, y + 0.95), on_wall(a, c, size * (i + 0.95) / n, y + 2.0), on_wall(a, c, size * (i + 0.05) / n, y + 2.0)]
-            b.flat(q, [(0, 1, 2, 3)], color=(36, 44, 50), mat=GLASS, light=0.0009, prog=8)
-    slab(b, ring_of(2.2, 5.4, 9.5, 0.5), y + 2.5, lip=0.24, top=TRIM)
-    b.lathe([(1.0, 0), (0.8, 0.35), (0.3, 0.6), (0.12, 0.75), (0.12, 1.1), (0, 1.3)], center=at(0, 7.4, y + 2.5), sides=8, color=WHITE, mat=PAINT)
-    for s in (-1, 1):
-        x, n = s * 1.75, 10.4
-        b.tube([at(x, n, 5.9), at(x, n, 14.2)], 0.34, sides=12 if lod == 0 else 6, color=(22, 22, 24), mat=PAINT, part=STACK)
-        if lod < 2:
-            b.lathe([(0.34, 0), (0.42, 0.1), (0.36, 0.3), (0.44, 0.5), (0.78, 1.05), (0.74, 1.1), (0.3, 0.7)], center=at(x, n, 14.1), sides=14 if lod == 0 else 6, color=GOLD, mat=PAINT, part=CAP)
-            b.beam(at(x, n, 13.0), at(s * 4.1, 6.0, 8.4), 0.03, 0.03, color=DARK, mat=PAINT)
-    if lod < 2:
-        b.beam(at(-1.75, 10.4, 12.6), at(1.75, 10.4, 12.6), 0.07, 0.07, color=(22, 22, 24), mat=PAINT)
-        # Landing stage on the bow and the frame that carries it.
-        solid(b, 0, 13.6, 1.5, 1.5, 7.4, 0.16, skip=(), color=(150, 120, 88), mat=WOOD)
-        b.beam(at(0, 11.6, 1.2), at(0, 11.6, 8.2), 0.16, 0.16, up=(1, 0, 0), color=WHITE, mat=PAINT)
-        for d in (-0.65, 0.65):
-            b.beam(at(0, 11.6, 8.0), at(d, 16.6, 1.8), 0.03, 0.03, color=DARK, mat=PAINT)
-    for s in (-1, 1):  # the frame of the wheel
-        solid(b, s * 3.6, -13.2, 0.7, 0.35, 5.2, 0.5, skip=(), color=WHITE, part=HOUSE)
-        b.beam(at(s * 3.6, -11.2, 3.4), at(s * 3.6, -13.6, 1.6), 0.18, 0.18, color=WHITE, mat=PAINT, part=HOUSE)
-    solid(b, 0, -11.9, 5.75, 7.6, 1.1, 0.12, skip=(), color=RED, part=TRIM)
-    board(b, (4.36, -6.8), (4.36, 1.2), 3.62, 0.8, 0.6)
-    board(b, (-4.36, 1.2), (-4.36, -6.8), 3.62, 0.8, 0.6)
-    b.marks = {"side": (2.4, 7.4, y + 0.6), "stern": (0, -11.4, y + 0.6), "search": [(1.2, 9.3, y + 2.9)], "wash": -16.0, "wheel": (0.0, -13.6, 1.55), "flag": staff(b, 0.0, -11.05, 8.35, 3.6, 0.9)}
-    return b
-
-
 def wheel(name, lod):
-    """Paddle wheel: twelve arms, buckets of red plank; turns about its axle."""
+    """Paddle wheel: twelve arms, buckets of dark red plank; turns about its axle."""
     b = Vessel(name, lod)
     R, W, n = 2.35, 6.4, 12 if lod < 2 else 6
     b.tube([(-W / 2 - 0.3, 0, 0), (W / 2 + 0.3, 0, 0)], 0.16, sides=8, color=(40, 40, 42), mat=METAL)
@@ -109,14 +37,14 @@ def wheel(name, lod):
         a = 2 * np.pi * k / n
         d = np.array([0, np.cos(a), np.sin(a)])
         for x in (-W / 2, 0, W / 2) if lod == 0 else (-W / 2, W / 2):
-            b.beam((x, *(d * 0.1)[1:]), (x, *(d * R)[1:]), 0.09, 0.12, up=(1, 0, 0), color=RED, mat=PAINT)
+            b.beam((x, *(d * 0.1)[1:]), (x, *(d * R)[1:]), 0.09, 0.12, up=(1, 0, 0), color=OXBLOOD, mat=PAINT)
         for r, h in ((R - 0.28, 0.5), (R * 0.62, 0.22)):
             p = [np.array([x, 0, 0]) + d * (r + e) for x, e in ((-W / 2, -h / 2), (W / 2, -h / 2), (W / 2, h / 2), (-W / 2, h / 2))]
-            b.flat(p, [(0, 1, 2, 3), (3, 2, 1, 0)], color=RED, mat=PAINT)
+            b.flat(p, [(0, 1, 2, 3), (3, 2, 1, 0)], color=OXBLOOD, mat=PAINT)
         if lod == 0:
             for x in (-W / 2, W / 2):
                 e = 2 * np.pi * (k + 1) / n
-                b.beam((x, *(d * R * 0.9)[1:]), (x, R * 0.9 * np.cos(e), R * 0.9 * np.sin(e)), 0.07, 0.07, up=(1, 0, 0), color=RED, mat=PAINT)
+                b.beam((x, *(d * R * 0.9)[1:]), (x, R * 0.9 * np.cos(e), R * 0.9 * np.sin(e)), 0.07, 0.07, up=(1, 0, 0), color=OXBLOOD, mat=PAINT)
     return b
 
 
@@ -174,7 +102,7 @@ def viking(name, lod):
     for a, c in edges(ring):
         plating(b, a, c, yb, yb + 0.9)
         plating(b, a, c, yb + 2.1, yb + 2.6)
-        quad(b, [(*a, yb + 0.9), (*c, yb + 0.9), (*c, yb + 2.1), (*a, yb + 2.1)], color=(30, 40, 48), mat=GLASS, light=0.0009, prog=8)
+        quad(b, [(*a, yb + 0.9), (*c, yb + 0.9), (*c, yb + 2.1), (*a, yb + 2.1)], color=(30, 40, 48), mat=GLASS, light=INSTRUMENTS, prog=8)
     slab(b, ring_of(6.0, 38.0, 45.0, 1.6), yb + 2.75, lip=0.24, edge=HOUSE, edge_color=WHITE)
     solid(b, 0, -40, y, 5.0, 8.0, 2.6, color=WHITE, part=HOUSE)
     solid(b, 0, -40, y + 2.6, 4.2, 6.4, 0.9, color=(150, 28, 36), part=STRIPE)
@@ -256,7 +184,7 @@ def tender(name, lod):
     low, high = ring_of(2.1, 1.6, 6.0, 0.6), ring_of(2.25, 1.45, 6.15, 0.62)
     for (a, c), (p, q) in zip(edges(low), edges(high), strict=True):
         plating(b, a, c, y, y + 0.95, part=0)
-        quad(b, [(*a, y + 0.95), (*c, y + 0.95), (*q, y + 2.0), (*p, y + 2.0)], color=(38, 48, 54), mat=GLASS, light=0.0009, prog=8)
+        quad(b, [(*a, y + 0.95), (*c, y + 0.95), (*q, y + 2.0), (*p, y + 2.0)], color=(38, 48, 54), mat=GLASS, light=INSTRUMENTS, prog=8)
         if lod < 2:
             b.beam(at(*a, y + 0.95), at(*p, y + 2.0), 0.1, 0.1, up=(1, 0, 0), color=WHITE, mat=PAINT)
     slab(b, ring_of(2.7, 1.0, 6.7, 0.7), y + 2.3, lip=0.2, top=0, edge=0, soffit=0, edge_color=WHITE, color=(200, 202, 200))
@@ -323,7 +251,7 @@ def dredge(name, lod):
     ring = ring_of(3.4, 13, 19.5, 0.8)
     for a, c in edges(ring):
         plating(b, a, c, y, y + 0.95, part=0)
-        quad(b, [(*a, y + 0.95), (*c, y + 0.95), (*c, y + 2.2), (*a, y + 2.2)], color=(38, 48, 54), mat=GLASS, light=0.0009, prog=8)
+        quad(b, [(*a, y + 0.95), (*c, y + 0.95), (*c, y + 2.2), (*a, y + 2.2)], color=(38, 48, 54), mat=GLASS, light=INSTRUMENTS, prog=8)
     slab(b, ring_of(4.2, 12.4, 20.5, 0.9), y + 2.45, top=0, edge=0, soffit=0, edge_color=WHITE)
     for s in (-1, 1):
         post(b, s * 3.2, -10, y - 2.8, y + 4.2, 0.95, sides=12, color=(206, 164, 92))
@@ -515,38 +443,6 @@ def fingers(name, lod):
         post(b, x, n, 0.4, 3.4, 0.12, sides=6, color=(200, 200, 196))
     lamp(b, 4, -2.7, 3.0, 0.5, 1, 0.1, 0.3)
     lamp(b, 15, -8, 3.2, 0.6, 1, 0.1, 0.3)
-    b.marks = {}
-    return b
-
-
-def landing(name, lod):
-    """The excursion boats' landing at the cobblestones: a barge with a red roof and the gangway to the bank."""
-    b = Vessel(name, lod)
-    solid(b, 0, 0, -0.6, 8.2, 41, 1.7, skip=("-y",), color=(90, 60, 50), mat=PLATE)
-    quad(b, [(-4.1, -20.5, 1.11), (4.1, -20.5, 1.11), (4.1, 20.5, 1.11), (-4.1, 20.5, 1.11)], color=(150, 146, 138), mat=WALKED)
-    ring = ring_of(2.6, -15, 15)
-    for a, c in edges(ring):
-        plating(b, a, c, 1.1, 3.8, part=0)
-        _, _, size = frame_on(a, c)
-        n = int(size / 2.6)
-        for i in range(n):
-            (door if i % 5 == 2 else window)(b, a, c, size * (i + 0.5) / n, *((1.1,) if i % 5 == 2 else (2.0, 1.2, 1.0, 0.06)))
-    for s in (-1, 1):
-        p = [(s * 4.3, -s * 18, 3.7), (s * 4.3, s * 18, 3.7), (0, s * 18, 5.2), (0, -s * 18, 5.2)]
-        quad(b, p, color=(170, 44, 42), mat=RIBS)
-        quad(b, [(q[0], q[1], q[2] - 0.1) for q in p][::-1], color=WHITE, mat=PAINT, ao=0.4)
-        if lod < 2:
-            for n in np.arange(-17, 18, 4.2):
-                b.beam(at(s * 4.0, n, 1.1), at(s * 4.0, n, 3.7), 0.12, 0.12, up=(1, 0, 0), color=WHITE, mat=PAINT)
-        rail(b, [(s * 4.0, -20), (s * 4.0, 20)], 1.1, part=0)
-        for n in np.arange(-13, 14, 6.5):
-            lamp(b, s * 3.4, n, 3.55, 0.45, 1, 0.12, 0.2)
-        n = s * 18
-        b.flat([at(-4.3 * -s, n, 3.7), at(4.3 * -s, n, 3.7), at(0, n, 5.2)], [(0, 1, 2)], color=WHITE, mat=PAINT)
-    # Gangway up the stones, hinged on the barge.
-    for s in (-0.9, 0.9):
-        b.beam(at(4.0, 20 + s, 1.5), at(33, 23 + s, 2.6), 0.12, 0.5, color=(200, 202, 200), mat=PAINT)
-    b.beam(at(4.0, 20, 1.3), at(33, 23, 2.4), 1.7, 0.08, color=(140, 134, 124), mat=PAINT)
     b.marks = {}
     return b
 

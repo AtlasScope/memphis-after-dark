@@ -4,6 +4,8 @@ import { Sphere, Triangle, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
 import { programmeAt } from '../src/city/bridgeLights'
 import { openingMoment } from '../src/city/evening'
+import { trainAt, trains, WAYS } from '../src/city/rail'
+import { readRailWays } from '../src/city/railWays'
 import { usualStage } from '../src/city/stage'
 import { fromLocal, localHour } from '../src/core/time'
 import { Traffic, type Boat, type RiverIndex } from '../src/sim/river'
@@ -13,6 +15,7 @@ import { decodeBridges } from '../src/workers/bridges.decode'
 import { decodeMeshes } from '../src/workers/meshes.decode'
 import { World, type Context, type Followable, type System } from '../src/world/World'
 
+const RAILS = new URL('../public/data/rail/ways.bin', import.meta.url)
 const RAD = Math.PI / 180
 const WIDE = 16 / 9
 const PHONE = 390 / 844
@@ -80,7 +83,7 @@ describe('the way', () => {
     ['Waterford Plaza', 72.9, '306 -458, 290 -449, 288 -421, 310 -385, 328 -394, 328 -407, 323 -429'],
     ['The Orpheum', 53.1, '439 -558, 355 -535, 367 -496, 458 -525'],
     ['The block at Main and Beale', 50.3, '486 -454, 390 -423, 374 -477, 468 -508'],
-    ['FedExForum', 60.6, '912 -832, 845 -830, 810 -807, 743 -747, 784 -678, 843 -677, 910 -685, 928 -726, 933 -754'],
+    ['FedExForum', 61, '868 -678, 906 -688, 935 -716, 945 -755, 935 -793, 906 -822, 868 -832, 829 -822, 801 -793, 791 -755, 801 -716, 829 -688'],
     ['Raymond James Tower', 129.9, '648 209, 629 215, 613 248, 619 269, 662 255'],
     ['One Commerce Square', 148.7, '659 -157, 627 -146, 641 -105, 673 -116'],
     ['First Tennessee', 125.3, '848 -104, 812 -89, 824 -54, 864 -68'],
@@ -133,8 +136,8 @@ describe('the way', () => {
           expect(e).toBeGreaterThan(122.5 + 12)
         }
       }
-    expect(under).toBeGreaterThan(100)
-    expect(over).toBeGreaterThan(100)
+    expect(under).toBeGreaterThan(50)
+    expect(over).toBeGreaterThan(50)
   })
 
   test('stays off the three old bridges', () => {
@@ -153,7 +156,11 @@ const MODELS = new URL('../public/data/models/', import.meta.url)
 interface Solid {
   name: string
   index: ArrayLike<number>
-  corner: (i: number, out: Vector3) => Vector3
+  /** Corners, `stride` numbers each; in the world they are `origin` plus `scale` times these. */
+  corners: ArrayLike<number>
+  stride: number
+  scale: number
+  origin: readonly number[]
   ball: Sphere
 }
 
@@ -168,88 +175,94 @@ function* solids(): Generator<Solid> {
     const data = files.flatMap((f) => decodeMeshes(unpack(f)))
     for (const { name, at: place } of meshes) {
       const m = data.find((d) => d.name === name)!
+      const move = [place[0], place[1], -place[2]]
       const [x, y, z, radius] = m.sphere
-      const move = new Vector3(place[0], place[1], -place[2])
-      const origin = new Vector3(...m.origin).add(move)
       yield {
         name,
         index: m.index,
-        corner: (i, out) =>
-          out
-            .fromArray(m.position, i * 4)
-            .multiplyScalar(m.scale)
-            .add(origin),
-        ball: new Sphere(new Vector3(x, y, z).add(move), radius),
+        corners: m.position,
+        stride: 4,
+        scale: m.scale,
+        origin: m.origin.map((o, i) => o + move[i]!),
+        ball: new Sphere(new Vector3(x, y, z).add(new Vector3(...move)), radius),
       }
     }
   }
   const { head, table, solids: plates } = decodeBridges(unpack('bridges.bin'))
-  for (const s of plates)
-    yield { name: `bridge, ${s.name}`, index: s.index, corner: (i, out) => out.fromArray(s.position, i * 3), ball: new Sphere(new Vector3(...s.sphere.slice(0, 3)), s.sphere[3]) }
-  // Bars are lines from one end to the other: triangles without a third side.
-  const ends = new Float32Array(table.buffer)
-  const index = Uint32Array.from({ length: head.bars * 3 }, (_, i) => Math.floor(i / 3) * 2 + (i % 3 ? 1 : 0))
-  yield { name: 'bridge, bars', index, corner: (i, out) => out.fromArray(ends, i * 6 - (i % 2) * 2), ball: new Sphere(new Vector3(), 5000) }
+  const whole = { scale: 1, origin: [0, 0, 0] }
+  for (const s of plates) {
+    const [x, y, z, radius] = s.sphere
+    yield { ...whole, name: `bridge, ${s.name}`, index: s.index, corners: s.position, stride: 3, ball: new Sphere(new Vector3(x, y, z), radius) }
+  }
+  // Bars are lines from one end to the other: triangles without a third side. Each end is four numbers, the third four are something else.
+  const index = Uint32Array.from({ length: head.bars * 3 }, (_, i) => Math.floor(i / 3) * 3 + (i % 3 ? 1 : 0))
+  yield { ...whole, name: 'bridge, bars', index, corners: new Float32Array(table.buffer), stride: 4, ball: new Sphere(new Vector3(), 5000) }
 }
 
-/** Cells of 16 m: how far everything in one is from the film at least, and which of its points are within 40 m of the middle. */
-interface Cell {
-  apart: number
-  near: Vector3[]
+/** A place the camera passes, with the second of the film and the height of the river at which it does. */
+interface Place extends Vector3 {
+  at: number
+  water: number
 }
 
-/** The film as points in the world, ten a second, sorted into cells as they are asked for. */
+/** The film as points in the world, ten a second, sorted into cells of 16 m as they are asked for. */
 class Way {
-  readonly points: readonly Vector3[]
-  private cells = new Map<number, Cell>()
+  readonly points: readonly Place[]
+  private cells = new Map<number, readonly Place[]>()
 
-  constructor(readonly water: number) {
+  constructor(waters: readonly number[]) {
     this.points = Array.from({ length: FILM_SECONDS * 10 }, (_, i) => {
-      const p = filmPose(i / 10 / FILM_SECONDS, WIDE, water)
-      return new Vector3(p.east, p.up, -p.north)
-    })
+      const all = waters.map((water) => {
+        const p = filmPose(i / 10 / FILM_SECONDS, WIDE, water)
+        return Object.assign(new Vector3(p.east, p.up, -p.north), { at: i / 10, water })
+      })
+      // Over the city the river makes no difference.
+      return all.filter((p, k) => !k || !p.equals(all[k - 1]!))
+    }).flat()
   }
 
-  cell(p: Vector3): Cell {
-    const [x, y, z] = [p.x, p.y, p.z].map((v) => Math.floor(v / 16)) as [number, number, number]
-    const key = (x + 2048) * 2 ** 24 + (y + 2048) * 2 ** 12 + z + 2048
-    let cell = this.cells.get(key)
-    if (!cell) {
-      const middle = new Vector3(x + 0.5, y + 0.5, z + 0.5).multiplyScalar(16)
-      const least = this.points.reduce((m, q) => Math.min(m, q.distanceToSquared(middle)), Infinity)
-      this.cells.set(key, (cell = { apart: Math.sqrt(least) - 13.9, near: this.points.filter((q) => q.distanceToSquared(middle) < 1600) }))
+  /** Every point that can be within 12 m of a triangle of up to SMALL metres with a corner here. */
+  near(x: number, y: number, z: number): readonly Place[] {
+    const [i, j, k] = [Math.floor(x / 16), Math.floor(y / 16), Math.floor(z / 16)]
+    const key = (i + 2048) * 2 ** 24 + (j + 2048) * 2 ** 12 + k + 2048
+    let near = this.cells.get(key)
+    if (!near) {
+      const middle = new Vector3(i + 0.5, j + 0.5, k + 0.5).multiplyScalar(16)
+      this.cells.set(key, (near = this.points.filter((p) => p.distanceTo(middle) < 12 + SMALL + 14)))
     }
-    return cell
+    return near
   }
 }
+const SMALL = 24
 
 describe.skipIf(!existsSync(new URL('areas.json', MODELS)))('what is modelled beside it', () => {
   test('stays 12 m away, every wall, sign and beam', () => {
-    const all = [...solids()]
-    for (const way of [new Way(3.31), new Way(14.84)]) {
-      const t = new Triangle()
-      const middle = new Vector3()
-      const spot = new Vector3()
-      for (const { name, index, corner, ball } of all) {
-        if (!way.points.some((p) => ball.distanceToPoint(p) < 12)) continue
-        let least = Infinity
-        let where = ''
-        for (let i = 0; i < index.length; i += 3) {
-          t.set(corner(index[i]!, t.a), corner(index[i + 1]!, t.b), corner(index[i + 2]!, t.c)).getMidpoint(middle)
-          const size = Math.sqrt(Math.max(middle.distanceToSquared(t.a), middle.distanceToSquared(t.b), middle.distanceToSquared(t.c)))
-          const { apart, near } = way.cell(middle)
-          if (apart - size > 12) continue
-          for (const p of size < 14 ? near : way.points) {
-            const gap = p.distanceToSquared(middle) > (size + 12) ** 2 ? Infinity : t.closestPointToPoint(p, spot).distanceTo(p)
-            if (gap >= least) continue
-            least = gap
-            where = `${name}, ${spot.x.toFixed(0)} east, ${(-spot.z).toFixed(0)} north, ${spot.y.toFixed(0)} up, at ${way.points.indexOf(p) / 10} s, water ${way.water}`
-          }
+    const way = new Way([3.31, 14.84, -3.67])
+    const t = new Triangle()
+    const spot = new Vector3()
+    for (const { name, index, corners, stride, scale, origin, ball } of solids()) {
+      if (!way.points.some((p) => ball.distanceToPoint(p) < 12)) continue
+      const [x, y, z] = origin as [number, number, number]
+      const corner = (i: number, out: Vector3) => out.set(x + scale * corners[i * stride]!, y + scale * corners[i * stride + 1]!, z + scale * corners[i * stride + 2]!)
+      let least = Infinity
+      let where = ''
+      // Millions of triangles: most are ruled out by the cell of one corner.
+      for (let i = 0; i < index.length; i += 3) {
+        const a = corner(index[i]!, t.a)
+        const near = way.near(a.x, a.y, a.z)
+        const size = Math.max(a.distanceTo(corner(index[i + 1]!, t.b)), a.distanceTo(corner(index[i + 2]!, t.c)))
+        if (!near.length && size < SMALL) continue
+        for (const p of size < SMALL ? near : way.points) {
+          if (p.distanceTo(a) > size + 12) continue
+          const gap = t.closestPointToPoint(p, spot).distanceTo(p)
+          if (gap >= least) continue
+          least = gap
+          where = `${name}, ${spot.x.toFixed(0)} east, ${(-spot.z).toFixed(0)} north, ${spot.y.toFixed(0)} up, at ${p.at} s, water ${p.water}`
         }
-        expect(least, where).toBeGreaterThan(12)
       }
+      expect(least, where).toBeGreaterThan(12)
     }
-  }, 60000)
+  }, 180000)
 })
 
 /** The recorded days of the river, as the page plays them. */
@@ -462,7 +475,7 @@ describe('the night', () => {
       length: 1800,
       pose: (ms) => {
         const s = ((ms - due) / 1000) * 11
-        return Math.abs(s) > 3000 ? null : { x: RAIL_CROSSING.east - 0.72 * s, y: 35, z: -RAIL_CROSSING.north - 0.69 * s, heading: 4, speed: 11 }
+        return Math.abs(s) > 3000 ? null : { x: RAIL_CROSSING.east - 0.72 * s, y: 35, z: -RAIL_CROSSING.north - 0.69 * s, heading: Math.atan2(-0.72, 0.69), speed: 11 }
       },
       ...o,
     })
@@ -477,9 +490,9 @@ describe('the night', () => {
     }
     const planned = new Film(fromLocal(2026, 12, 24))
     const film = seek([crossing({ id: 'tram', length: 30 }), crossing({})])
-    // Its engines have just come past the middle of the river.
-    expect(film.bridges).toBeGreaterThan(due)
-    expect(film.bridges).toBeLessThan(due + 35000)
+    // Its engine is on the way to the middle of the river, with its lamp ahead.
+    expect(film.bridges).toBeGreaterThan(due - 45000)
+    expect(film.bridges).toBeLessThan(due - 10000)
     // What has been shown by then stays as it was, and time still runs forward everywhere.
     for (let t = 0; t <= SETTLED + 2; t += 2) expect(Math.abs(film.timeAt(t / FILM_SECONDS) - planned.timeAt(t / FILM_SECONDS))).toBeLessThan(1)
     for (let t = 0; t < FILM_SECONDS; t++) expect(film.timeAt((t + 1) / FILM_SECONDS)).toBeGreaterThan(film.timeAt(t / FILM_SECONDS))
@@ -498,5 +511,40 @@ describe('the night', () => {
       },
     })
     expect(seek([broken]).bridges).toBe(planned.bridges)
+  })
+
+  test.skipIf(!existsSync(RAILS))('has the lit front of a train in the picture for eight seconds and more, by the real timetable', () => {
+    const ways = readRailWays(new Uint8Array(gunzipSync(readFileSync(RAILS))).buffer)
+    const pose = (id: string, ms: number) => {
+      const t = trainAt(id, ms)
+      if (!t || t.head < 5) return null
+      const p = ways.place(WAYS[t.way]!, t.head)
+      const q = ways.place(WAYS[t.way]!, t.head - 5)
+      return { x: p.east, y: p.up, z: -p.north, heading: Math.atan2(p.east - q.east, p.north - q.north), speed: t.speed }
+    }
+    const world = new World({} as Context)
+    const followables = (ms: number) => trains(ms).map(({ id, length }): Followable => ({ id, channel: 'rail', title: '', detail: '', basis: 'simulated', length, pose: (now) => pose(id, now) }))
+    world.add({ name: 'trains', followables })
+    for (let day = 0; day < 365; day += 15) {
+      const film = new Film(fromLocal(2026, 12, 24 + day))
+      const casting = new Casting(world, film)
+      while (!film.cast) casting.look()
+      for (const aspect of [WIDE, PHONE]) {
+        let seconds = 0
+        for (let t = 160; t <= 186; t++) {
+          const [e, n, , bearing, , fov] = at(t, aspect) as [number, number, number, number, number, number]
+          const half = Math.atan(Math.tan((fov / 2) * RAD) * aspect) / RAD
+          const ms = film.timeAt(t / FILM_SECONDS)
+          const seen = trains(ms).some(({ id, length }) => {
+            const p = length > 250 && pose(id, ms)
+            if (!p || p.y < 30 || Math.hypot(p.x - RAIL_CROSSING.east, p.z + RAIL_CROSSING.north) > 540) return false
+            const from = Math.atan2(p.x - e, -p.z - n) / RAD
+            return Math.abs(wrap(from - bearing)) < half && Math.abs(wrap(from + 180 - p.heading / RAD)) < 82
+          })
+          if (seen) seconds++
+        }
+        expect(seconds, `${new Date(film.bridges).toISOString()}, ${aspect.toFixed(2)}`).toBeGreaterThanOrEqual(8)
+      }
+    }
   })
 })

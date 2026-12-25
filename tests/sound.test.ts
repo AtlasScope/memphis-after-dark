@@ -25,6 +25,7 @@ import { barAfter, barAt, bpmAt, type Bar } from '../src/sound/tempo'
 import { trace } from '../src/sound/voices/mover'
 import { wakeAt } from '../src/sound/voices/river'
 import { engineRoom } from '../src/sound/voices/tow'
+import { shift } from '../src/sound/voices/wheels'
 import { leaving } from '../src/sound/voices/trolley'
 import { rejoice } from '../src/sound/voices/beale'
 import { cheering, gatherings } from '../src/sound/voices/evenings'
@@ -38,7 +39,7 @@ import { answerOf } from '../src/sound/synth/rooms'
 import { Track } from '../src/sound/track'
 import { Watch } from '../src/sound/watch'
 import { Sound } from '../src/sound/Sound'
-import { WINDOW } from '../src/workers/traffic.core'
+import { TRIP, WINDOW } from '../src/workers/traffic.core'
 import { bursts } from '../src/world/Festive'
 import type { Course } from '../src/workers/traffic.streets'
 import { CELL, CELLS } from '../src/workers/traffic.wide'
@@ -408,7 +409,7 @@ describe('listening to the city', () => {
     } as Course
     const index = Math.floor(evening / 1000 / WINDOW)
     const seam = (index + 1) * WINDOW
-    type Trip = { id: number; model: number; trailer?: number; at: (seconds: number) => number }
+    type Trip = { id: number; model: number; trailer?: number; flags?: number; at: (seconds: number) => number }
     const stretch = (i: number, trips: Trip[]): Minutes => {
       const long = WINDOW + 4
       const from = i * WINDOW - 1
@@ -422,12 +423,14 @@ describe('listening to the city', () => {
         begin: new Int16Array(trips.length),
         first: Int32Array.from({ length: trips.length + 1 }, (_, k) => k * long),
         metres: Float32Array.from({ length: trips.length * long }, (_, k) => trips[Math.floor(k / long)]!.at(from + (k % long))),
+        flags: Uint8Array.from(trips, (t) => t.flags ?? 0),
       }
     }
     const car: Trip = { id: 7, model: MODEL.sedan, at: (s) => 1500 + 12 * (s - seam) }
     const rig: Trip = { id: 8, model: MODEL.tractor, trailer: MODEL.dryvan, at: () => 1540 }
     const others: Trip[] = [
       { id: 9, model: MODEL.suv, at: () => 1530 },
+      { id: 11, model: MODEL.citybus, flags: TRIP.bus, at: () => 1520 },
       { id: 10, model: MODEL.sedan, at: (s) => 2600 + 5 * (s - seam) },
     ]
     const sheets = new Map([
@@ -436,7 +439,7 @@ describe('listening to the city', () => {
     ])
     const roads: Roads = { track: { course }, window: (i) => sheets.get(i) }
     const drivers = new Drivers(() => roads)
-    // Neither the car that waits without a sound nor the one a kilometre on.
+    // Neither the car that waits without a sound nor the one a kilometre on, nor the bus, which comes from the timetable.
     const near = drivers.near(seam * 1000 - 2000, 1500, 20, 170)
     expect(near.map((f) => [f.title, Math.round(f.length)])).toEqual([
       ['Car', 5],
@@ -519,6 +522,51 @@ describe('listening to the city', () => {
     expect(heavy!.pose((seam + 10) * 1000)!.x).toBeCloseTo(2098.5, 0)
     expect(passing!.pose((seam + 2 * WINDOW) * 1000)).toBe(null)
     expect(new Commuters(() => null).near(evening, 0, 0, 170)).toEqual([])
+  })
+
+  test('hears a bus that comes by, and nobody twice', () => {
+    const ride = (trip: number, from: number): { day: number; trip: number; from: number } => ({ day: 20804, trip, from })
+    const at = { x: 0, y: 0, z: 0, heading: Math.PI / 2, speed: 9 }
+    const buses = {
+      length: 12.2,
+      on: () => [ride(519, -40), ride(520, 900)],
+      // One object for all answers, as the city has it.
+      find: (r: { from: number }, seconds: number) => Object.assign(at, { x: r.from + 9 * (seconds - evening / 1000), y: 18 }),
+    }
+    const offered = [thing({ id: 'road-bus-20804-519', title: 'Bus 50, Poplar' }), thing({ id: 'road-12-99', title: 'Blue sedan' }), thing({ id: 'rail-1-2', channel: 'rail', length: 900 })]
+    const ears = new Ears({ ...world(offered), get: (name: string) => (name === 'traffic' ? { core: { window: () => undefined }, buses } : undefined) } as unknown as World)
+    const here = (up: number): Here => ({ ms: evening, x: 0, z: 10, up }) as Here
+    expect(ears.around(here(2)).map((f) => f.id)).toEqual(['road-bus-20804-519', 'rail-1-2'])
+    expect(ears.around(here(300)).map((f) => f.id)).toEqual(['rail-1-2'])
+    const [bus] = ears.around(here(2))
+    expect(kindOf(bus!)).toBe('truck')
+    const [a, b] = [bus!.pose(evening), bus!.pose(evening + 1000)]
+    expect([a!.x, b!.x, a!.y]).toEqual([-40, -31, expect.closeTo(18.7, 3)])
+  })
+
+  test('changes gear when somebody speeds up, but not back and forth at a steady speed', () => {
+    let gear = Infinity
+    let changes = 0
+    const drive = (v: number): void => {
+      const next = shift(gear, v)
+      if (next !== gear) changes++
+      gear = next
+    }
+    drive(3)
+    expect(gear).toBe(0)
+    for (let v = 3; v < 16; v += 0.2) drive(v)
+    expect([gear, changes]).toEqual([2, 3])
+    for (let i = 0; i < 100; i++) drive(14 + 0.8 * Math.sin(i))
+    expect([gear, changes]).toEqual([2, 3])
+    for (let v = 16; v > 0; v -= 0.2) drive(v)
+    expect([gear, changes]).toEqual([0, 5])
+  })
+
+  test('takes the cars out of the hum only where they are heard one by one', () => {
+    const at = (up: number, traffic?: object): number => new Ears({ ...world([]), get: () => traffic } as unknown as World).singly(up)
+    expect(at(2)).toBe(0)
+    expect(at(2, { core: null, wide: null })).toBe(0)
+    expect([at(2, { core: {} }), at(2, { core: null, wide: {} }), at(200, { core: {}, wide: {} })]).toEqual([1, 1, 0])
   })
 
   test('knows a tow from a trolley', () => {

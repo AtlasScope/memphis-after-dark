@@ -164,11 +164,21 @@ def podium(m, f):
             planted = k % 2 == 0
             m.prism(box(u - 0.95, v - 0.95, u + 0.95, v + 0.95).difference(box(u - 0.7, v - 0.7, u + 0.7, v + 0.7)), DECK, DECK + 0.55, color=(188, 184, 176), mat=CONCRETE)
             lid(m, rect(u - 0.7, v - 0.7, u + 0.7, v + 0.7), DECK + (0.45 if planted else 0.5), color=(84, 78, 60) if planted else (70, 82, 92), mat=PLANTING if planted else GLASS)
+            if planted:
+                bush(f, (u, v), DECK + 0.4, 0.62, 0.5, seed=k + int(v) % 7)
     # Stair up from the street between the planted beds, north side.
     stairs(m, (1.6, 37.6), (1.6, 32.0), -0.6, DECK, 3.6, color=(176, 172, 164), mat=CONCRETE)
+    # Glazed heads of the garage stairs, each with a door to the court.
+    pane = m.glazing(1.0, 2.6, 0.92, 2.48, recess=0.03, mull=(0, 2.05), bar=0.035, frame=(150, 152, 152), glass=(40, 48, 54), blinds=0.0, use=HOSPITAL, level=0.010, cool=1.0)
     for v in (33.2, -39.3):
-        blk(m, -42.8, -40.2, v - 1.6, v + 1.6, DECK, DECK + 2.6, color=(96, 112, 140), mat=GLASS)
-        blk(m, -42.9, -40.1, v - 1.7, v + 1.7, DECK + 2.6, DECK + 2.75, skip="", color=(150, 152, 152), mat=METAL)
+        steel, ring = dict(color=(150, 152, 152), mat=PAINT), rect(-42.8, v - 1.6, -40.2, v + 1.6)
+        walls(m, ring, DECK, DECK + 2.6, part=pane, **steel)
+        blk(m, -43.0, -40.0, v - 1.8, v + 1.8, DECK + 2.6, DECK + 2.78, skip="", **steel)
+        a, c = side(ring, 1)
+        P = lambda s: np.asarray(a, float) + axes(a, c)[0] * s
+        ribs(f, a, c, [1.05, 2.15], DECK, DECK + 2.12, 0.07, 0.05, **steel)
+        rails(f, P(1.02), P(2.18), [DECK + 2.06], 0.07, 0.05, **steel)
+        ribs(f, a, c, [2.0], DECK + 0.95, DECK + 1.25, 0.03, 0.09, foot=True, color=(60, 62, 62), mat=METAL)
     railing(f, [(35.3, -42.0, DECK), (35.3, 36.2, DECK)], h=1.0, kind="rails", post=2.4, color=(110, 110, 108), mat=METAL)
     railing(f, [(3.8, 36.3, DECK), (35.3, 36.3, DECK)], h=1.0, kind="rails", post=2.4, color=(110, 110, 108), mat=METAL)
     railing(f, [(-43.8, 36.3, DECK), (-0.6, 36.3, DECK)], h=1.0, kind="rails", post=2.4, color=(110, 110, 108), mat=METAL)

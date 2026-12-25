@@ -1,12 +1,15 @@
 /**
- * Light that belongs to certain evenings: holiday strings, floodlights when there is a game, fireworks, the turn of the
- * year on Beale Street. All of it follows from the date alone, so the same evening always looks the same.
+ * Light that belongs to certain evenings: holiday strings, floodlights when there is a game, the turn of the year on Beale
+ * Street. All of it follows from the date alone, so the same evening always looks the same. The fireworks are in Fireworks.ts.
  */
 import { smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
 import { fromLocal, localParts, type LocalParts } from '../core/time'
 import type { Extra } from './LampPosts'
 import { ALWAYS, LightField, WITH_LAMPS, WITH_POWER, type LightSpec } from '../render/Lights'
+
+/** The shells of an evening, for whoever wants to hear them. */
+export { bursts } from '../city/celebrations'
 
 type Colour = readonly [number, number, number]
 /** Colours of festive.bin in its order: warm, cool, blue, red, green, gold. */
@@ -77,87 +80,8 @@ export function floodlights(p: LocalParts): { ballpark: number; stadium: number 
   return { ballpark: home ? lit(h, 18.4, 22.3) : 0, stadium: bowl ? lit(h, 15.5, 22.7) : football ? lit(h, 17.2, 22.6) : 0 }
 }
 
-interface Show {
-  /** Scene time of the first shell and length in seconds. */
-  from: number
-  lasts: number
-  at: readonly [number, number, number]
-  seed: number
-}
-
-/** Fireworks of an evening: Saturdays at eight above the ballpark while it is decked out, and at the turn of 2027. */
-function show(ms: number, p: LocalParts): Show | null {
-  const md = p.month * 100 + p.day
-  if (p.hour === 20 && p.minute < 9 && (p.month < 7 ? p.year - 1 : p.year) >= 2026 && within(md, 1121, 103) && new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() === 6)
-    return { from: fromLocal(p.year, p.month, p.day, 20), lasts: 460, at: [1052, 20, 262], seed: p.day }
-  const year = fromLocal(2027, 1, 1)
-  return ms >= year && ms < year + 330000 ? { from: year, lasts: 320, at: [905, 24, 742], seed: 27 } : null
-}
-
-const GAP = 2.3
-/** Seconds from the ground to the burst. */
-const RISE = 2.1
-const STARS = 60
+/** Colors of the stage lamps at New Year. */
 const SHELL: readonly Colour[] = [COLOURS[5]!, COLOURS[3]!, [0.9, 1, 1.2], COLOURS[2]!, COLOURS[4]!, [2.6, 0.35, 3.4]]
-
-/** How many shells a show has, and at which second each of them leaves the ground. The last part goes up four times as fast. */
-function plan(s: Show): { count: number; launch: (i: number) => number } {
-  const finale = s.lasts - 45
-  const slow = Math.floor(finale / GAP)
-  return { count: slow + Math.floor(45 / (GAP / 4)), launch: (i) => (i < slow ? i * GAP : finale + (i - slow) * (GAP / 4)) + hash01(i, s.seed, 1) * 1.1 }
-}
-
-/** The shells that burst between two moments, for whoever wants to hear them. */
-export function bursts(from: number, to: number): { ms: number; rise: number; x: number; y: number; z: number; willow: boolean }[] {
-  const s = show(to, localParts(to)) ?? show(from, localParts(from))
-  if (!s) return []
-  const { count, launch } = plan(s)
-  const out = []
-  for (let i = 0; i < count; i++) {
-    const ms = s.from + (launch(i) + RISE) * 1000
-    if (ms < from || ms > to) continue
-    const r = (k: number) => hash01(i, s.seed, k)
-    out.push({ ms, rise: RISE, x: s.at[0] + (r(3) - 0.5) * 34 + (r(5) - 0.5) * 16, y: s.at[1] + 72 + 48 * r(2), z: s.at[2] + (r(4) - 0.5) * 34, willow: r(6) > 0.72 })
-  }
-  return out
-}
-
-/** Adds the shells in the air: a pure function of the seconds since the show began. */
-function burst(field: LightField, s: Show, t: number): void {
-  const { count, launch } = plan(s)
-  for (let i = 0; i < count; i++) {
-    const age = t - launch(i)
-    if (age < 0 || age > 6) continue
-    const r = (k: number) => hash01(i, s.seed, k)
-    const top = 72 + 48 * r(2)
-    const rise = RISE
-    const x = s.at[0] + (r(3) - 0.5) * 34
-    const z = s.at[2] + (r(4) - 0.5) * 34
-    const lean = (r(5) - 0.5) * 16
-    if (age < rise) {
-      const u = age / rise
-      field.add({ x: x + lean * u, y: s.at[1] + top * (1 - (1 - u) * (1 - u)), z, color: COLOURS[5]!, candela: 22 * (1 - u * 0.6), size: 0.1 })
-      continue
-    }
-    const a = age - rise
-    const willow = r(6) > 0.72
-    const life = willow ? 3.6 : 2.3
-    if (a > life) continue
-    const size = (willow ? 30 : 20 + 14 * r(7)) * (1 - Math.exp(-2.4 * a))
-    const fall = (willow ? 2.6 : 1.5) * a * a
-    const colour = willow ? COLOURS[5]! : SHELL[Math.floor(r(8) * SHELL.length)]!
-    const ring = !willow && r(9) > 0.8
-    const fade = Math.exp(-(willow ? 0.7 : 1.1) * a) * (1 - smoothstep(life * 0.7, life, a))
-    for (let k = 0; k < STARS; k++) {
-      const up = ring ? 0.25 * Math.sin(k) : 1 - (2 * (k + 0.5)) / STARS
-      const flat = Math.sqrt(1 - up * up)
-      const turn = k * 2.399963 + r(10) * 6
-      const spark = a > life * 0.55 ? 0.35 + 1.3 * hash01(k, i, Math.floor(t * 18)) : 1
-      field.add({ x: x + lean + size * flat * Math.cos(turn), y: s.at[1] + top + size * up - fall, z: z + size * flat * Math.sin(turn), color: colour, candela: 95 * fade * spark, size: 0.16 })
-    }
-    if (a < 0.12) field.add({ x: x + lean, y: s.at[1] + top, z, color: [1, 1, 1], candela: 2600 * (1 - a / 0.12), size: 1.2 })
-  }
-}
 
 /** Beale and Second on New Year's Eve: the crossing, and the way the street runs from there to the east. */
 const CROSSING = { e: 599, n: -560.5, y: 21, along: [0.952, -0.305] as const }
@@ -218,12 +142,10 @@ export class Festive {
       const extras = (p.month === 12 || p.month === 1) && strings({ ...p, hour: 20 }) & TREE ? (newYear ? [TREE_POST, STAGE_POST] : [TREE_POST]) : newYear ? [STAGE_POST] : []
       if (extras.length !== this.extras.length) this.extras = extras
     }
-    const fire = show(ms, p)
-    if (!fire && !newYear && this.live.count === 0) return
+    if (!newYear && this.live.count === 0) return
     this.live.begin()
     // With reduced motion the lamps stand still and the record is up before midnight and down after it.
     if (newYear) this.party(calm ? Math.floor(ms / 60000) * 60000 : ms)
-    if (fire && !calm) burst(this.live, fire, (ms - fire.from) / 1000)
     this.live.end()
   }
 

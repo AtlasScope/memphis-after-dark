@@ -1,6 +1,7 @@
 """What the raw lidar points say about towers, poles and substation yards.
 
     python pipeline/grid_lidar.py towers     points round every tower and high voltage pole (forty minutes, resumable)
+    python pipeline/grid_lidar.py tall       the eight towers beside the river and the lake once more, in a wider window
     python pipeline/grid_lidar.py gaps       towers that nobody has mapped, in spans that are far too long (ten minutes)
     python pipeline/grid_lidar.py yards      steel frames and busbars of the substations, as straight bars
     python pipeline/grid_lidar.py sag        how tight the wires hang, for the constants in src/render/Wires.ts (ten minutes)
@@ -146,12 +147,12 @@ def supports(lines, points):
     return out
 
 
-def upright(p, s):
+def upright(p, s, window=WINDOW):
     """Level of the ground and the points over it as seen by a tower: along its line, across it, up; steps of 5 cm."""
     ground = np.percentile(p[:, 2], 4)
     de, dn, h = p[:, 0] - s["e"], p[:, 1] - s["n"], p[:, 2] - ground
     along, across = de * s["d"][0] + dn * s["d"][1], de * s["d"][1] - dn * s["d"][0]
-    m = (h > 2.5) & (np.abs(along) < WINDOW) & (np.abs(across) < WINDOW)
+    m = (h > 2.5) & (np.abs(along) < window) & (np.abs(across) < window)
     return float(ground), np.round(np.stack([along, across, h], 1)[m] * 20).astype(np.int16)
 
 
@@ -256,6 +257,20 @@ def towers():
             f.with_suffix(".new").write_bytes(pickle.dumps(done))
             f.with_suffix(".new").replace(f)
             print(i + 1, "of", len(todo), round(time.time() - start), "s", flush=True)
+
+
+def tall():
+    """The towers beside the river and the lake once more in a wider window: their arms reach over the usual one, and they
+    lean so far in the photographs that the map has them up to 11 m beside their place."""
+    f = HOME / "towers.pkl"
+    done, sets = pickle.loads(f.read_bytes()), [Points(k) for k in SETS]
+    for k, s in done.items():
+        if s["kind"] == "portal" or max((np.percentile(p[:, 2], 99.5) / 20 for _, _, p in s["lidar"] if len(p) > 25), default=0) < 54:
+            continue
+        s["lidar"] = [(q.key, *upright(p, s, 24.0)) for q in sets if len(p := q.around(s["e"], s["n"], 26, q.deep - 2)) > 40]
+        print(k, round(s["e"]), round(s["n"]), [(a, len(p)) for a, _, p in s["lidar"]], flush=True)
+    f.with_suffix(".new").write_bytes(pickle.dumps(done))
+    f.with_suffix(".new").replace(f)
 
 
 # ---- substation yards ----------------------------------------------------------------------------------------------
@@ -506,6 +521,6 @@ def sag(count=14):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
-    a.add_argument("what", choices=["towers", "gaps", "yards", "sag"])
+    a.add_argument("what", choices=["towers", "tall", "gaps", "yards", "sag"])
     o = a.parse_args()
-    dict(towers=towers, gaps=gaps, yards=yards, sag=sag)[o.what]()
+    dict(towers=towers, tall=tall, gaps=gaps, yards=yards, sag=sag)[o.what]()

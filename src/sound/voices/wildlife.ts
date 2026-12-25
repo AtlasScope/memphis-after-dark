@@ -255,11 +255,13 @@ export class Wildlife {
     const { booth } = this
     const b = booth.bakery.get('bird', { name, seed }, 3)
     if (!b) return
-    const { nature } = booth.graph.field
-    const pan = booth.pan(clamp(side, -0.9, 0.9), nature.dry)
-    pan.connect(booth.gain(wet, nature.wet))
     // Out on the water the bank is farther off, but still air over water carries far.
     const out = 13 * Math.log10(1 + Math.max(0, -h.shore.distance) / 45)
-    booth.shot(b, at, heard(level - out - 10 * Math.log10(1 + h.up / 25)), pan, { rate: 0.98 + 0.04 * hash01(Math.round(at * 10), 6), steady: true, own: true })
+    booth.event(b, at, booth.graph.field.nature, {
+      level: heard(level - out - 10 * Math.log10(1 + h.up / 25)),
+      pan: clamp(side, -0.9, 0.9),
+      wet: 0.7 * wet,
+      rate: 0.98 + 0.04 * hash01(Math.round(at * 10), 6),
+    })
   }
 }

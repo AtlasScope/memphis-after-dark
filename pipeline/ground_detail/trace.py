@@ -140,6 +140,7 @@ def solve(pic, s):
 
 
 def main():
+    import flyway
     import garden
     import landing
     import quay
@@ -147,7 +148,7 @@ def main():
 
     out = []
     pictures = {}
-    every = tom_lee.SHAPES + landing.SHAPES + quay.SHAPES + garden.SHAPES
+    every = tom_lee.SHAPES + flyway.SHAPES + landing.SHAPES + quay.SHAPES + garden.SHAPES
     # One window of the picture per park: they lie along three kilometres of river
     park = lambda q: 0 if q[0] > 188 else 1 if q[1] > -1600 else 2 if q[1] > -2100 else 3
     for s in every:

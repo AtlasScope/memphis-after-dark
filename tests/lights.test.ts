@@ -87,6 +87,7 @@ describe('lamps in view', () => {
   it('are all drawn while there is room for them', () => {
     const field = new LampField(lamps, arrangeLamps(lamps, [cobra]), [cobra], 5000)
     field.select(from(640, 700, -900), 0)
+    field.ease(0, true)
     expect(field.drawn).toBe(4000)
     expect(field.reach.x).toBe(field.want)
   })
@@ -95,10 +96,29 @@ describe('lamps in view', () => {
     let last = 0
     for (let k = 0; k < 30; k++) {
       field.select(from(640, 1500 + k * 95, -3000 - k * 95), 0)
+      field.ease(0, true)
       expect(field.drawn).toBeLessThanOrEqual(1000)
-      expect(field.drawn).toBeGreaterThan(980)
+      expect(field.drawn).toBeGreaterThan(960)
       if (last) expect(Math.abs(field.reach.x / last - 1)).toBeLessThan(0.06)
       last = field.reach.x
+    }
+  })
+  it('fade while the camera flies, and none is wanted that the buffer does not hold', () => {
+    const all = arrangeLamps(lamps, [cobra])
+    const field = new LampField(lamps, all, [cobra], 1000)
+    field.select(from(640, 1500, -3000), 0)
+    field.ease(0, true)
+    let last = field.reach.x
+    for (let k = 0; k < 150; k++) {
+      const [up, n] = [1500 - k * 5, -3000 + k * 12]
+      field.select(from(640, up, n), 0)
+      field.ease(1 / 30, false)
+      expect(Math.abs(field.reach.x / last - 1)).toBeLessThan(0.05)
+      last = field.reach.x
+      const shown = (e: number, h: number, m: number, place: number) => place < (field.reach.x * field.reach.x) / ((e - 640) ** 2 + (h - up) ** 2 + (m + n) ** 2)
+      let wanted = 0
+      for (let i = 0; i < lamps.count; i++) if (shown(all.heads[i * 3]!, all.heads[i * 3 + 1]!, all.heads[i * 3 + 2]!, all.place[i]!)) wanted++
+      expect(wanted).toBeLessThanOrEqual(field.drawn)
     }
   })
   it('are none behind the camera', () => {
@@ -147,6 +167,17 @@ describe('lamp posts', () => {
     const [near, far] = sets(9)
     for (const p of [near, far]) p.update(at, east, 3, 0.3)
     expect([...places(near), ...places(far)]).toEqual(Array.from({ length: 10 }, (_, i) => i * 32))
+  })
+  it('have no light in the glass of a lamp that does not burn', () => {
+    const lit = { ...post, glow: new Uint8Array(12).fill(100) }
+    const p = new LampPosts(ctx, new Map([['cobra', lit]]), lamps, [cobra], { ...o, corners: 60 })
+    const glass = () => Array.from({ length: p.count }, (_, i) => p.mesh.geometry.getAttribute('aGlow').getX(i * 3) > 0)
+    p.update(at, east, 0.8, 0.8)
+    expect(glass()).toEqual([true, true, true, true])
+    p.dead = [...lamps.luck.subarray(0, 4)].sort((a, b) => a - b)[1]! + 1e-6
+    p.update(at, east, 0.8, 0.8)
+    expect(glass()).toEqual(places(p).map((e) => lamps.luck[e / 32]! >= p.dead))
+    expect(glass().filter((g) => !g)).toHaveLength(2)
   })
 })
 
@@ -367,6 +398,11 @@ describe('the squares of the light map', () => {
     asked.length = 0
     await go(160, 160, { led: 0 })
     expect(asked).toHaveLength(49 + 64 + 64)
+    // How many private lamps have changed only tints their light, which is up to the shaders.
+    asked.length = 0
+    await go(160, 160, { led: 0, old: 0.5 })
+    expect(asked).toHaveLength(0)
+    expect(G.uLightFarRect.value.w).toBeCloseTo(3.2, 6)
     vi.unstubAllGlobals()
   })
 })

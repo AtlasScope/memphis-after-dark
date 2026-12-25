@@ -24,6 +24,7 @@ from scipy.ndimage import gaussian_filter1d
 
 from common import OUT, RAW, gz, to_local
 from river_afloat import Water, ease_off
+from river_landing import berth, moor
 from river_places import piers, places
 from river_tows import MODELS, compose, outline_of, smaller
 
@@ -539,7 +540,7 @@ def stage_on(day):
     raise SystemExit(f"no stage for {day}")
 
 
-def build(day, line, gates, pier_list):
+def build(day, line, gates, pier_list, landings):
     about = DAYS[day]
     date = dt.date.fromisoformat(day)
     start = dt.datetime(date.year, date.month, date.day, 12, tzinfo=CITY)
@@ -590,8 +591,16 @@ def build(day, line, gates, pier_list):
             smaller(craft)
             outline = outline_of(craft)
         calm(path, outline[0])
+        home = berth(landings, day, v["name"], stage) if craft["kind"] == "excursion" else None
+        recorded = path["e"].copy(), path["n"].copy()
         # The dredge works where the survey still shows the bar that she is taking away.
         aside = 0.0 if craft["kind"] == "dredge" else ease_off(path, outline, water)
+        if home:
+            # The harbor has silted up and been dug out since it was surveyed; around her landing the boat's own positions count.
+            far = np.clip(np.hypot(recorded[0] - home[0], recorded[1] - home[1]) / 200 - 1, 0, 1)
+            path["e"], path["n"] = recorded[0] + (path["e"] - recorded[0]) * far, recorded[1] + (path["n"] - recorded[1]) * far
+            shape = MODELS[craft["model"]]
+            aside = max(moor(path, (shape["length"] / 2 - shape["antenna"]) * craft["scale"], home), (np.hypot(path["e"] - recorded[0], path["n"] - recorded[1]) * far).max())
         if aside:
             path["ve"], path["vn"] = np.gradient(path["e"], STEP), np.gradient(path["n"], STEP)
         craft["moved"] = round(max(aside, clear_piers(path, outline, pier_list)), 1)
@@ -681,7 +690,7 @@ def main():
         if not (AIS / f"{day}.parquet").exists():
             print("no file for", day)
             continue
-        known[day], rows = build(day, line, shared["gates"], piers())
+        known[day], rows = build(day, line, shared["gates"], piers(), shared["landings"])
         if "-v" in sys.argv or len(chosen) == 1:
             for r in rows:
                 print("  ", *r)

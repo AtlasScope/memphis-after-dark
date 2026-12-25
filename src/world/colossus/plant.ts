@@ -32,7 +32,11 @@ export function plantMaterials(ctx: Context, quant: readonly [number, number, nu
     place['tShown'] = { value: o.shown }
   }
   const main: Record<string, number> = { ...defines }
-  if (ctx.quality.highShadows) main['HIGH_SHADOWS'] = 1
+  const cast: Record<string, number> = { ...defines }
+  if (ctx.quality.highShadows) {
+    main['HIGH_SHADOWS'] = 1
+    cast['WIDE_FILTER'] = ctx.quality.shadowSize // texels across a shadow map
+  }
   const uniforms: Record<string, U<unknown>> = { ...globals(...SURFACE, 'uBendCenter', 'uLampOn'), ...belongs('power'), ...place }
   if (o.fade) {
     main['FADED'] = 1
@@ -40,8 +44,6 @@ export function plantMaterials(ctx: Context, quant: readonly [number, number, nu
   }
   return {
     main: new ShaderMaterial({ glslVersion: GLSL3, vertexShader: vert, fragmentShader: frag, defines: main, uniforms }),
-    // Pushed away from the light by its slope: the wide filter of high quality would otherwise find the roofs in their own shadow
-    // and draw rings on them.
-    cast: new ShaderMaterial({ glslVersion: GLSL3, vertexShader: castVert, fragmentShader: CAST_FRAG, defines, uniforms: place, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 1 }),
+    cast: new ShaderMaterial({ glslVersion: GLSL3, vertexShader: castVert, fragmentShader: CAST_FRAG, defines: cast, uniforms: place, side: DoubleSide }),
   }
 }

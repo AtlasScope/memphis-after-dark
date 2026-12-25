@@ -64,13 +64,13 @@ def iron(b, f, site, line, ys, h=1.07):
         f.beam(a, a + [0, h, 0], 0.06, 0.06, up=(1, 0, 0), **kw)
 
 
-def facing(b, site, a, c, poly, way, color, scale=1.0, mat=STONE, **kw):
-    """Part of an upright wall that runs from a to c. poly: outline in metres along it and scene height."""
+def facing(b, site, a, c, poly, way, color, mat=STONE, first=2.0, **kw):
+    """Part of an upright wall that runs from a to c. poly: outline in metres along it and scene height; first: uv.x at a."""
     a, c = np.asarray(a, float), np.asarray(c, float)
     d = (c - a) / np.linalg.norm(c - a)
     for g in shapely.get_parts(shapely.constrained_delaunay_triangles(poly)) if len(poly.exterior.coords) > 5 else [poly]:
         q = shapely.get_coordinates(g.exterior)[:-1]
-        toward(b, [site.p(*(a + d * s), y) for s, y in q], way, uv=[(s * scale + 2, y * scale) for s, y in q], color=color, mat=mat, **kw)
+        toward(b, [site.p(*(a + d * s), y) for s, y in q], way, uv=[(s + first, y) for s, y in q], color=color, mat=mat, **kw)
 
 
 def masonry(b, site, a, c, foot, top, way, split=1.15):
@@ -78,10 +78,10 @@ def masonry(b, site, a, c, foot, top, way, split=1.15):
     L = float(np.linalg.norm(np.subtract(c, a)))
     whole = shapely.Polygon([(0, foot - 0.7), (L, foot - 0.7), (L, top[1]), (0, top[0])])
     low = shapely.intersection(whole, shapely.box(-1, foot - 1, L + 1, foot + split))
-    for part, color, scale in ((low, ASHLAR_LOW, 1.25), (shapely.difference(whole, low), ASHLAR, 2.0)):
+    for part, color, first in ((low, ASHLAR_LOW, 2.0), (shapely.difference(whole, low), ASHLAR, ROCKY + 2.0)):
         for g in shapely.get_parts(part):
             if g.geom_type == "Polygon" and g.area > 0.01:
-                facing(b, site, a, c, g, way, color, scale)
+                facing(b, site, a, c, g, way, color, first=first)
 
 
 def flight(b, f, site, top, foot, width, y1, y0=None, rest=0.0, stone=False):

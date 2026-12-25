@@ -175,7 +175,6 @@ export class Train extends Mover {
     if (this.clacked < this.travelled - size || this.clacked > until) this.clacked = this.travelled
     const level = 79 - quiet + 16 * Math.log10(Math.max(speed, 1) / 11) - 20 * Math.log10(Math.max(side.distance, 8) / 30) - side.distance / 200 + 4 * side.bridge
     if (level > 27 && share > 0.05) {
-      const { rail } = this.booth.graph.field
       const count = this.booth.light || side.distance > 200 ? 1 : 2
       for (let j = 0; j < count; j++) {
         // The next joint along lies a rail's length away, a little to one side and a little quieter.
@@ -186,11 +185,13 @@ export class Train extends Mover {
             const weight = 0.65 + 0.7 * hash01(car, this.own, 13)
             const b = this.booth.bakery.get('clack', { seed: (k + car) % 4 }, 2)
             if (!b) continue
-            const pan = clamp(side.pan + ((j * RAIL) / (side.distance + 8)) * 0.8, -0.9, 0.9)
-            const tone = this.booth.filter('lowpass', airCutoff(side.distance), 0.6, this.booth.pan(pan, rail.dry))
-            tone.connect(this.booth.gain(farWet(side.distance), rail.wet))
-            const when = h.now + (at - this.travelled) / (speed * h.rate) + side.distance / SPEED_OF_SOUND
-            this.booth.shot(b, when, heard(level - 5 * j) * weight * share, tone, { rate: (0.9 + 0.16 * hash01(car, k, 14)) * (1 - 0.14 * side.bridge), steady: true, own: true })
+            this.booth.event(b, h.now + (at - this.travelled) / (speed * h.rate) + side.distance / SPEED_OF_SOUND, this.booth.graph.field.rail, {
+              level: heard(level - 5 * j) * weight * share,
+              pan: clamp(side.pan + ((j * RAIL) / (side.distance + 8)) * 0.8, -0.9, 0.9),
+              cutoff: airCutoff(side.distance),
+              wet: farWet(side.distance),
+              rate: (0.9 + 0.16 * hash01(car, k, 14)) * (1 - 0.14 * side.bridge),
+            })
           }
         }
       }

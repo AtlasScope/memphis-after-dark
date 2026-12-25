@@ -1,20 +1,24 @@
 /** Everything on rubber tyres: the streets downtown car by car, the wide city as moving light, parked cars, buses. */
-import { Vector3 } from 'three'
+import { Vector3, type Ray } from 'three'
 import { DEFAULT_LEVERS, type Levers } from '../city/levers'
-import { roadChannel, roadZone } from '../city/road'
+import { arena, roadChannel, roadZone } from '../city/road'
 import { WINDOW } from '../workers/traffic.core'
 import type { TrafficAsk, TrafficSays, Wish } from '../workers/traffic.worker'
 import type { WideOptions } from '../workers/traffic.wide'
 import type { Setting } from '../workers/traffic.windows'
 import type { Course } from '../workers/traffic.streets'
 import type { VehicleData } from '../workers/traffic.decode'
+import type { BusLines } from '../workers/traffic.buses'
 import { Bodies } from './traffic/Bodies'
+import { Buses } from './traffic/Buses'
 import { Core, type Scene } from './traffic/Core'
 import { Floor, Lamps } from './traffic/Lamps'
 import { Parked, type ParkedDrawing } from './traffic/Parked'
+import { Pointer } from './traffic/Pointer'
+import { Ribbons } from './traffic/Ribbons'
 import { Tones } from './traffic/tones'
 import { Wide, type WideDrawing } from './traffic/Wide'
-import type { Context, Frame, System } from './World'
+import type { Context, Followable, Frame, Pick, System } from './World'
 import type { Tier } from '../render/quality'
 
 /** Cars that stand, by what a machine can draw. */
@@ -36,6 +40,11 @@ const WIDE: Record<Tier, WideOptions & Omit<WideDrawing, 'more'>> = {
   ultra: { classes: 9, keep: 1, near: 900, boxes: 8000, lamps: 34000 },
 }
 
+/** Metres that the lines of light may miss their lanes, downtown and outside. */
+const LINES: Record<Tier, readonly [number, number]> = { low: [2, 5], medium: [0.5, 1.2], high: [0.25, 0.6], ultra: [0.25, 0.6] }
+/** Seconds of the scene in one of the visitor's from which on nobody can be followed any more. */
+const FAST = 240
+
 export class Traffic implements System {
   readonly name = 'traffic'
   private worker: Worker | null = null
@@ -46,6 +55,14 @@ export class Traffic implements System {
   private core: Core | null = null
   private wide: Wide | null = null
   private parked: Parked | null = null
+  private buses: Buses | null = null
+  private ribbons: Ribbons | null = null
+  /** Share of the light that comes from the lines, downtown and outside, and how long the worker was too late. */
+  private readonly lines = { near: 1, far: 1 }
+  private late = 0
+  private pointer: Pointer | null = null
+  private streets: { names: readonly string[]; name: Int32Array } = { names: [], name: new Int32Array(0) }
+  private ms = 0
   private tones: Tones | null = null
   private failed = false
   /** The present setting, and how often it has changed. */
@@ -69,7 +86,7 @@ export class Traffic implements System {
       console.error('The traffic worker stopped', e.message)
     }
     const { classes, keep } = WIDE[ctx.quality.tier]
-    this.ask({ kind: 'start', base: new URL(ctx.loader.base, location.href).href, wide: { classes, keep }, lots: PARKED[ctx.quality.tier].lots })
+    this.ask({ kind: 'start', base: new URL(ctx.loader.base, location.href).href, wide: { classes, keep }, lots: PARKED[ctx.quality.tier].lots, lines: LINES[ctx.quality.tier] })
   }
 
   private ask(m: TrafficAsk): void {
@@ -78,7 +95,8 @@ export class Traffic implements System {
 
   private hear(m: TrafficSays): void {
     if (m.kind === 'vehicles') this.dress(m.data)
-    else if (m.kind === 'course') this.lay(m.course)
+    else if (m.kind === 'course') this.lay(m.course, m.names, m.name)
+    else if (m.kind === 'buses') this.serve(m.buses)
     else if (m.kind === 'window') {
       this.got++
       if (m.stamp === this.stamp) this.core?.put(m.index, m.window)
@@ -89,6 +107,9 @@ export class Traffic implements System {
       const o = WIDE[this.ctx.quality.tier]
       this.wide = new Wide(m.strands, this.bodies!, this.tones!, { ...o, more: 1 / o.keep })
       this.ctx.engine.scene.add(this.wide.group)
+    } else if (m.kind === 'ribbons') {
+      this.ribbons = new Ribbons(m.ribbons)
+      this.ctx.engine.scene.add(this.ribbons.mesh)
     } else if (m.kind === 'stalls') {
       this.parked = new Parked(m.stalls, this.bodies!, this.tones!, PARKED[this.ctx.quality.tier])
       this.ctx.engine.scene.add(this.parked.group)
@@ -117,8 +138,38 @@ export class Traffic implements System {
     engine.scene.add(bodies.group, this.lamps.mesh, this.floor.mesh)
   }
 
-  private lay(course: Course): void {
+  private lay(course: Course, names: readonly string[], name: Int32Array): void {
     this.core = new Core(course, this.bodies!)
+    this.streets = { names, name }
+  }
+
+  private serve(lines: BusLines): void {
+    const buses = new Buses(lines, this.bodies!.models)
+    this.buses = buses
+    this.bodies!.signs.value = buses.signs
+    this.core!.sign = (id, t) => buses.sign(Math.floor((id % 16384) / 4), t)
+  }
+
+  /** Everybody the pointer may ask about, with what has arrived so far. */
+  private who(): Pointer | null {
+    const { bodies, core, wide, parked, buses } = this
+    if (!bodies || !core) return null
+    if (this.pointer && this.pointer.k.wide === wide && this.pointer.k.parked === parked && this.pointer.k.buses === buses) return this.pointer
+    return (this.pointer = new Pointer({ bodies, core, wide, parked, buses, ...this.streets }))
+  }
+
+  /** Whether a crowd is on its way to the arena or back. */
+  private game(ms: number): boolean {
+    const { coming, leaving } = arena(ms, this.setting.levers)
+    return coming + leaving > 100
+  }
+
+  pick(ray: Ray, pixel: number): Pick | null {
+    return this.who()?.pick(ray, pixel, this.ms, this.game(this.ms)) ?? null
+  }
+
+  followables(ms: number): Followable[] {
+    return this.who()?.some(ms, this.game(ms)) ?? []
   }
 
   /** Only what the traffic feels: the wind and the colour of the sky do not make a new timetable. */
@@ -139,24 +190,29 @@ export class Traffic implements System {
 
   update(frame: Frame): void {
     const { bodies, core, lamps, wide } = this
+    this.ms = frame.ms
     this.feel(frame.ms)
     const t = frame.ms / 1000
     const index = Math.floor(t / WINDOW)
     if (!bodies || !core || !lamps) return
-    // The windows at hand, then those that time is running towards
+    // The windows at hand, then those that time is running towards. A clock in a great hurry needs none
     const ahead = t < this.last ? -1 : 1
     this.last = t
+    const speed = frame.still ? 0 : Math.abs(frame.rate)
     const list: Wish[] = []
-    for (let k = 0; k < (Math.abs(frame.rate) > 100 ? 3 : 2); k++) {
-      const i = index + k * ahead
-      if (!core.has(i)) list.push({ what: 'core', index: i })
-      if (!wide?.has(i)) list.push({ what: 'wide', index: i })
+    if (speed < FAST) {
+      for (let k = 0; k < (speed > 50 ? 3 : 2); k++) {
+        const i = index + k * ahead
+        if (!core.has(i)) list.push({ what: 'core', index: i })
+        if (!wide?.has(i)) list.push({ what: 'wide', index: i })
+      }
     }
     const wanted = `${this.stamp}:${list.map((w) => w.what + w.index).join()}`
     if (wanted !== this.wanted) {
       this.wanted = wanted
-      if (list.length) this.ask({ kind: 'want', stamp: this.stamp, setting: this.setting, windows: list, got: this.got })
+      this.ask({ kind: 'want', stamp: this.stamp, setting: this.setting, windows: list, got: this.got })
     }
+    this.blend(frame, speed, core.has(index), wide?.has(index) ?? false)
     if (index !== this.shown) {
       this.shown = index
       core.tidy(index, 3)
@@ -176,12 +232,34 @@ export class Traffic implements System {
 
     bodies.n = 0
     const near = core.draw(s)
+    this.buses?.draw(s, core, bodies)
     const far = wide?.draw(s) ?? false
+    this.ribbons?.draw(s, this.setting.levers)
     this.parked?.draw(s, frame.ms, roadZone(frame.ms), this.setting.levers, frame.still ? 0 : frame.rate)
     this.there = near && far && this.parked !== null
     wide?.warm(this.ctx.engine.renderer)
     bodies.ready()
     lamps.update(s.open > 0.05)
+  }
+
+  /** From vehicles to lines of light and back. */
+  private blend(frame: Frame, speed: number, near: boolean, far: boolean): void {
+    const { lines, core, wide, ribbons, buses } = this
+    // A worker that comes too late once will do so again: better a steady line than vehicles that come and go
+    this.late = speed > 20 && !(near && far) ? 3 : frame.still ? 0 : Math.max(0, this.late - frame.dt)
+    const all = speed >= FAST || (this.late > 0 && speed > 20)
+    for (const [k, here] of [
+      ['near', near],
+      ['far', far],
+    ] as const) {
+      const to = all || !here ? 1 : 0
+      const step = frame.still ? 1 : frame.dt * (here ? 2 : 5)
+      lines[k] += Math.min(step, Math.max(-step, to - lines[k]))
+    }
+    core!.level = 1 - lines.near
+    if (wide) wide.level = 1 - lines.far
+    if (buses) buses.level = 1 - lines.far
+    ribbons?.level.set(lines.near, lines.far)
   }
 
   beforePass(_camera: unknown, pass: 'main' | 'reflection'): void {

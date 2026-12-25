@@ -147,13 +147,14 @@ def cotton_exchange():
 # Cotton Row ----------------------------------------------------------------------------------------------------------------
 def lot(S, u0, v0, u1, v1, steps, foot, wall, cover, parapet=0.45, south=None, north=None):
     """Party walls and roofs of one deep house: steps are (end along u, roof height) from the west. The walls stand two
-    centimetres outside the front's own edges, so that the two never share a plane. south=False leaves that wall out."""
+    centimetres outside the front's own edges, so that the two never share a plane. south=False, north=False leave that wall out."""
     b, u, e = S.b, u0, 0.02
     last = None
     for u2, y in steps:
         if south is not False:
             S.face((u, v0 - e), (u2, v0 - e)).plane(foot, y + parapet, **(south or wall))
-        S.face((u2, v1 + e), (u, v1 + e)).plane(foot, y + parapet, **(north or wall))
+        if north is not False:
+            S.face((u2, v1 + e), (u, v1 + e)).plane(foot, y + parapet, **(north or wall))
         lid(b, rect(u, v0, u2, v1), y, color=cover, mat=MATTE)
         for a, c in (((u2, v0 + 0.3), (u, v0 + 0.3)), ((u, v1 - 0.3), (u2, v1 - 0.3))):
             S.face(a, c).plane(y, y + parapet, ao=0.8, **wall)
@@ -221,8 +222,8 @@ def cotton_row():
     rear = lambda v0, v1, u: S.face((u, v1), (u, v0))
     east = lambda v0, v1, u=W: S.face((u, v0), (u, v1))
     # Timpani and Memphis Tourism stand inside the block along Union Avenue
-    lot(S, -87.4, 55.3, -73.6, 86.0, [(-73.6, 9.5)], -5.5, brown, (176, 174, 170))
-    lot(S, -73.6, 55.3, -58.0, 86.0, [(-58.0, 9.9)], -5.0, red, (204, 200, 192))
+    lot(S, -87.4, 55.3, -73.6, 86.0, [(-73.6, 9.5)], -5.5, brown, (176, 174, 170), south=False, north=False)
+    lot(S, -73.6, 55.3, -58.0, 86.0, [(-58.0, 9.9)], -5.0, red, (204, 200, 192), south=False, north=False)
     house(S.face((-73.6, 86.0), (-87.4, 86.0)), 10.2, 9.3, 5, 2, 1.6, brown, lime, 0.12, arch=0.25)
     house(S.face((-58.0, 86.0), (-73.6, 86.0)), 11.4, 10.4, 5, 2, 1.9, red, stone, 0.18)
     back(S.face((-87.4, 55.3), (-73.6, 55.3)), -3.0, 9.4, 4, 3, brown, 0.2)

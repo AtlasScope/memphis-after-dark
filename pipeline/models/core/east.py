@@ -95,7 +95,7 @@ def ymca(p):
     """The YMCA of 1909: orange brick between a rusticated arcade and a two-storey loggia of terracotta."""
     b, d = p.b, p.d
     front, side = brick(202, 146, 92), brick(150, 98, 78)
-    terra = stone(186, 168, 144)
+    terra, low = stone(161, 147, 128), stone(148, 136, 119)
     white = (232, 230, 222)
     ring = [(-7.0, -9.0), (17.0, -9.0), (17.0, 10.0), (20.0, 10.0), (20.0, 23.0), (-9.0, 23.0), (-9.0, 10.0), (-7.0, 10.0)]
     F = p.faces(ring)
@@ -110,23 +110,23 @@ def ymca(p):
     holes = [arch_shape(c, 2.95, N.low(c) + 0.1, 5.35, 1.475, 12) for c in C]
     N.blocks([(0, q0 - 0.1, g - 1, base), (q1 + 0.1, L, g - 1, base)], 0.0, faces="f", **front)
     for y in (1.6, 3.3, 5.0):
-        N.blocks([(0, q0 - 0.1, y, y + 0.42), (q1 + 0.1, L, y, y + 0.42)], 0.03, faces="ftb", **terra)
-    N.cut(holes, g - 1, base - 0.5, 1.0, q0 - 0.1, q1 + 0.1, 0.25, reveal=tone(terra, 0.9), **terra)
-    N.blocks([(q0 - 0.1, q0 - 0.1, g - 1, base - 0.5)], 0.25, 0.0, faces="l", **terra).blocks([(q1 + 0.1, q1 + 0.1, g - 1, base - 0.5)], 0.25, 0.0, faces="r", **terra)
+        N.blocks([(0, q0 - 0.1, y, y + 0.42), (q1 + 0.1, L, y, y + 0.42)], 0.03, faces="ftb", **low)
+    N.cut(holes, g - 1, base - 0.5, 1.0, q0 - 0.1, q1 + 0.1, 0.25, reveal=tone(low, 0.9), **low)
+    N.blocks([(q0 - 0.1, q0 - 0.1, g - 1, base - 0.5)], 0.25, 0.0, faces="l", **low).blocks([(q1 + 0.1, q1 + 0.1, g - 1, base - 0.5)], 0.25, 0.0, faces="r", **low)
     for i, (c, h) in enumerate(zip(C, holes)):
         y0 = h.bounds[1]
         door = i == 2
         N.pane(c - 1.47, c + 1.47, y0, 5.35, -0.72, (2 if door else 3, 3), bar=0.1, frame=(66, 54, 44), use=SHOP, shop=True, level=0.05, color=(66, 54, 44))
-        N.hood(h, 0.42, 0.34, above=3.7, back=0.25, **tone(terra, 1.05))
+        N.hood(h, 0.42, 0.34, above=3.7, back=0.25, **tone(low, 1.05))
         for t in np.linspace(0.25, np.pi - 0.25, 9):  # wedge stones round the arch
             a = np.array([c + 1.92 * np.cos(t), 3.875 + 1.92 * np.sin(t)])
             e = np.array([c + 2.12 * np.cos(t), 3.875 + 2.12 * np.sin(t)])
-            d.beam(N.at(*a, 0.32), N.at(*e, 0.32), 0.3, 0.12, up=tuple(N.away), **tone(terra, 0.9))
+            d.beam(N.at(*a, 0.32), N.at(*e, 0.32), 0.3, 0.12, up=tuple(N.away), **tone(low, 0.9))
     for y in np.arange(0.9, 6.3, 0.62):
-        N.blocks([(q, r, y, y + 0.06) for q, r in zip([q0 - 0.1, *[c + 1.5 for c in C]], [*[c - 1.5 for c in C], q1 + 0.1]) if y < 3.8], 0.262, faces="f", fine=True, **tone(terra, 0.55))
+        N.blocks([(q, r, y, y + 0.06) for q, r in zip([q0 - 0.1, *[c + 1.5 for c in C]], [*[c - 1.5 for c in C], q1 + 0.1]) if y < 3.8], 0.262, faces="f", fine=True, **tone(low, 0.55))
     SCROLL.press(b, N, [q0 + w * k for k in range(6)], base - 2.1, 0.25)
-    N.run([(0.25, 0), (1.05, 0.12), (1.05, 0.3), (1.3, 0.42), (1.3, 0.62), (0, 0.74)], base - 0.45, q0 - 0.75, q1 + 0.75, **terra)
-    crest(N, base - 0.72, "dentil", 0.45, tall=0.26, step=0.3, wide=0.15, s0=q0 - 0.1, s1=q1 + 0.1, look=terra)
+    N.run([(0.25, 0), (1.05, 0.12), (1.05, 0.3), (1.3, 0.42), (1.3, 0.62), (0, 0.74)], base - 0.45, q0 - 0.75, q1 + 0.75, **low)
+    crest(N, base - 0.72, "dentil", 0.45, tall=0.26, step=0.3, wide=0.15, s0=q0 - 0.1, s1=q1 + 0.1, look=low)
     # Four floors of paired windows with bands of stone, a slim row at each end with ornament between the floors.
     r4 = (arch0 - base) / 4
     glass = dict(mull=(0, 1.05), bar=0.06, recess=0.18, frame=(210, 204, 190), use=HOTEL, blinds=0.5)
@@ -368,7 +368,7 @@ def omp_gar(p):
 # Ornaments -----------------------------------------------------------------------------------------------------------
 GLAZE = dict(color=from_photo(232, 228, 219), mat=STONE)
 SHADE = dict(color=from_photo(176, 170, 158), mat=STONE)
-EARTH = dict(color=from_photo(186, 168, 144), mat=STONE)
+EARTH = dict(color=from_photo(163, 149, 130), mat=STONE)
 
 
 def _ribbon(b, line, wide, z0, z1, **look):
@@ -454,7 +454,7 @@ def _scroll(b):
     quads(b, [[(0.3 * a, y0, z0) if n == 0 else (0.3 * a, y1, z1) for n, a in ((0, -1), (0, 1), (1, 1), (1, -1))] for (z0, y0), (z1, y1) in zip(k, k[1:])], **EARTH)
     for y, z, r in ((0.2, 0.2, 0.2), (1.42, 0.62, 0.27)):
         b.tube([(-0.35, y, z), (0.35, y, z)], r, sides=8, **EARTH)
-    quads(b, [[(-0.1, 0.5, 0.36), (0.1, 0.5, 0.36), (0.1, 1.05, 0.68), (-0.1, 1.05, 0.68)]], **(EARTH | {"color": (208, 192, 168)}))
+    quads(b, [[(-0.1, 0.5, 0.36), (0.1, 0.5, 0.36), (0.1, 1.05, 0.68), (-0.1, 1.05, 0.68)]], **(EARTH | {"color": from_photo(182, 168, 147)}))
 
 
 def _bracket(b):
@@ -477,10 +477,10 @@ def _lion(b):
 
 def _plaque(b):
     """Ornament between the windows of the end bays: an oval between scrolls."""
-    rosette(b, 0.24, 6, 0.06, (204, 188, 162))
+    rosette(b, 0.24, 6, 0.06, (178, 164, 142))
     for s in (-1, 1):
-        b.flat([(s * 0.26, -0.24, 0.03), (s * 0.5, -0.1, 0.05), (s * 0.5, 0.16, 0.05), (s * 0.28, 0.26, 0.03)][::s], [(0, 1, 2, 3)], color=from_photo(198, 180, 154), mat=STONE)
+        b.flat([(s * 0.26, -0.24, 0.03), (s * 0.5, -0.1, 0.05), (s * 0.5, 0.16, 0.05), (s * 0.28, 0.26, 0.03)][::s], [(0, 1, 2, 3)], color=from_photo(172, 158, 138), mat=STONE)
 
 
 CANOPY, OGEE, SPANDREL, TIP, LEAF, SCROLL, BRACKET, LION, PLAQUE = (Stamp(f) for f in (_canopy, _ogee_hood, _spandrel, _tip, _leaf, _scroll, _bracket, _lion, _plaque))
-ROSE = Stamp(rosette, 0.3, 8, 0.06, (206, 190, 164))
+ROSE = Stamp(rosette, 0.3, 8, 0.06, (180, 166, 144))

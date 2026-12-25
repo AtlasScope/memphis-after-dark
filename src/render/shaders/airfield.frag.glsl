@@ -1,5 +1,6 @@
 // Runways, taxiways and ramps: concrete slabs with sealed joints, rubber where the wheels come down, oil where
 // aircraft stand, and the paint that pilots read. Far away the aerial picture gives the broad patches of colour.
+#define WET_GROUND
 #include <mad_surface>
 #include <mad_ortho>
 in vec3 vWorld;
@@ -7,6 +8,7 @@ in vec4 vWay;
 flat in int vKind;
 uniform vec4 uStrips[4]; // centre lines of the runways: east and south of one end, then of the other
 uniform float uLampOn;
+uniform vec4 uSeason;    // as in terrain.frag.glsl
 uniform vec2 uLay;       // direction of the slabs on the hub's ramps, radians, and north of which line they begin
 out vec4 outColor;
 
@@ -93,6 +95,15 @@ void main() {
       albedo = mix(albedo, vec3(0.05), rubber * 0.8);
     }
     rough = 0.72;
+  } else if (vKind == 4) {
+    // Soil and shoulders on the roof of the road tunnel and on the bridges, coloured like the ground around them.
+    vec4 seen = orthoGrad(en, ex, ey);
+    float lawn = fbm(en * 0.011) * 0.65 + fbm(en * 0.045 + 9.0) * 0.35;
+    albedo = winterGrass(seen.rgb, seen.a, lawn, uSeason.x);
+    albedo = mix(albedo, albedo * vec3(0.86, 1.10, 0.80), uSeason.w * seen.a);
+    float near = 1.0 - smoothstep(0.05, 0.3, foot);
+    albedo *= 1.0 + near * mix(0.22, 0.5, seen.a) * (vnoise(en * 5.0) + 0.7 * vnoise(en * 19.0) - 0.85);
+    rough = mix(0.92, 0.98, seen.a);
   } else {
     // Tones measured in the aerial picture of June 2025.
     vec3 base = vKind == 1 ? vec3(0.255, 0.226, 0.186) : vKind == 2 ? vec3(0.086, 0.080, 0.076) : vKind == 3 ? vec3(0.262, 0.234, 0.202) : vec3(0.246, 0.219, 0.188);

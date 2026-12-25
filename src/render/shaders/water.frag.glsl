@@ -135,13 +135,7 @@ void main() {
     // Levees and high ground: the river stands here only once it has found a way in.
     // Close by, the ground itself draws the waterline; from afar this map does, on both sides of it.
     float arrival = arrivalAt(en);
-    float apart = smoothstep(0.18, 0.34, dist * uPixel);
-    if (arrival > uWaterLevel + 1.0 - apart) {
-      // At a grazing angle, coarse ground that has given way to the river lies well in front of the water seen through it.
-      if (apart <= 0.0) discard;
-      float back = min(1.6 * dist / max(uCam.y - world.y, 1.0), 260.0) * apart;
-      if (arrivalAt(en + vec2(V.x, -V.z) * back) > uWaterLevel + 1.0 - apart) discard;
-    }
+    if (!riverShows(en, V, dist, uCam.y - world.y, mapRules(dist))) discard;
     overbank = smoothstep(2.0, 6.0, arrival);
     vec2 fuv = (en - uFlowRect.xy) * uFlowRect.zw;
     vec2 edge = abs(fuv - 0.5);
@@ -227,7 +221,7 @@ void main() {
     vec3 r = reflect(-V, n);
     r.y = abs(r.y) + 0.002;
     r = normalize(r);
-    vec3 c = envRadiance(r, 0.06 + sigma * 1.2);
+    vec3 c = throughFog(envRadiance(r, 0.06 + sigma * 1.2), r);
 #ifndef STILL
     if (uReflect.x > 0.5) {
       vec4 q = uReflectMat * vec4(world + r * uReflect.w, 1.0);
@@ -260,8 +254,8 @@ void main() {
 
   // Light scattered back out of the silt, a little lighter where the river wells up.
   vec3 E = skyIrradiance(vec3(0.0, 1.0, 0.0)) + uKeyColor * max(uKeyDir.y, 0.0) * sh * uExposure;
-  vec3 lm = lightMapAt(p);
-  E += (lm.r * uLampLevel * uLampColor + lm.g * uWarmLevel * vec3(1.0, 0.78, 0.52)) * uExposure * powerAt(p);
+  vec4 lamps = lightTexel(p);
+  E += (lampLight(lamps) + warmLight(lamps) * vec3(1.0, 0.78, 0.52)) * uExposure * powerAt(p);
   E += (deckLight.x * vec3(0.92, 1.0, 1.02) + deckLight.y * vec3(1.0, 0.72, 0.42)) * uExposure;
   float silt = ((c0.r - 0.5) * 0.22 + (c1.r - 0.5) * 0.26) * (1.0 - slack);
   vec3 body = mix(uMud, mix(uHarbour, uMud * 0.8, overbank * 0.75), slack) * (1.0 + silt + 0.25 * wk.r + 0.2 * turb) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), saturate(silt * 2.0 + 0.5)) * E / PI;

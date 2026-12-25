@@ -39,7 +39,7 @@ def body(b, fine):
     r = ring(BODY)
     low = grow(r, -0.4)
     # Ground floor: solid concrete with a few wide windows, one storey more towards the river.
-    for i, (p, q) in enumerate(zip(low, np.roll(low, -1, 0))):
+    for p, q in zip(low, np.roll(low, -1, 0)):
         n = np.linalg.norm(q - p)
         b.wall((p[0], -p[1]), (q[0], -q[1]), Y(72.0), Y(79.5), color=CONC, mat=CONCRETE)
         b.wall((p[0], -p[1]), (q[0], -q[1]), Y(79.5), Y(82.6), part=glass if n < 12 else 0, margin=0.9, color=CONC, mat=CONCRETE)
@@ -101,9 +101,8 @@ def front(b, fine):
     sheet(fine, grown(emblem.whole()), at, right, upward, 0.1, back=0.0, **red)
     sheet(b, grown(emblem.park()), at, right, upward, 0.09, **red)
     # Entrance between the slabs
-    door = b.glazing(1.5, 2.4, 1.42, 2.3, lift=0.03, recess=0.08, bar=0.06, mull=(0, 1), frame=(46, 38, 34), glass=(38, 42, 44), mirror=0.3, blinds=0.0, level=0.02, use=SHOP, shop=True)
     p, q = E.at(-10.4, -9.72, 0), E.at(-4.3, -9.72, 0)
-    b.wall((p[0], p[2]), (q[0], q[2]), Y(78.95), Y(81.35), part=door, color=(70, 58, 50), mat=PAINT)
+    glass_hall(b, (p[0], -p[2]), (q[0], -q[2]), Y(78.95), Y(81.35), (0.76, 1.0), 0.02, (70, 58, 50), bar=0.06, frame=(46, 38, 34), glass=(38, 42, 44), mirror=0.3, cool=0.0)
     band = E.at(-7.35, -10.02, Y(81.75))
     b.box(np.add(band, (0, 0.0, 0)), (6.1, 0.85, 0.3), yaw=E.heading, color=(92, 40, 42), mat=PAINT)
     b.text("Mud Island River Park", E.at(-7.35, -10.18, Y(81.6)), right, upward, 0.36, "alegreya", 800, depth=0.02, color=(236, 226, 210), mat=PAINT, spacing=0.02)

@@ -5,7 +5,7 @@
  */
 import { Vector2, Vector3, type Mesh, type PerspectiveCamera, type Ray } from 'three'
 import { decodeApron } from './air/apron'
-import { fillAround, type Around, type AroundState } from './air/around'
+import { addAround, lampsAround, type Around } from './air/around'
 import { gateFloods, ROOF } from './air/field'
 import { Fleet, type Posed } from './air/Fleet'
 import { addDiscs, addLamps, addShades, axes, MAST, setAxes, type Floods, type Stood } from './air/lamps'
@@ -21,9 +21,9 @@ import { runwayLines, Traffic, type Craft } from './air/traffic'
 import { Shades, Veils } from './air/Veils'
 import { damp, smoothstep } from '../core/math'
 import { G } from '../render/globals'
-import { dazzle } from '../render/Lighting'
+import { dazzle, pupil } from '../render/Lighting'
 import { runwayChannel } from '../city/runway'
-import { LightField } from '../render/Lights'
+import { LightField, type LightSpec } from '../render/Lights'
 import type { AirfieldData } from '../workers/airfield.decode'
 import type { CraftData } from '../workers/craft.decode'
 import type { Airport } from './Airport'
@@ -33,7 +33,7 @@ import type { Context, Followable, Frame, Pick, System } from './World'
 /** Drop of a point below the plane of the camera, per square metre of distance: the curve of the earth. */
 const BEND = 6.73e-8
 const RAD = Math.PI / 180
-const MANY = 1500
+const MANY = 2900
 /** Middle of the airport, and how near the camera has to be before its ground movements are loaded. */
 export const AIRPORT = { x: 7400, z: 11600, near: 9500 }
 /** Models are fetched when an aircraft comes this close, in metres. */
@@ -73,7 +73,7 @@ export class Air implements System {
   private floods: Floods = new Float64Array(8)
   private lanes = new Lanes()
   private around: Around | null = null
-  private fixed = new LightField(1700, false, true, 'runway')
+  private fixed: readonly LightSpec[] = []
   private masts: Mesh | null = null
   private lit = ''
   private veils = new Veils(160)
@@ -89,8 +89,9 @@ export class Air implements System {
     if (!r.ok) throw new Error(`${r.status} for the list of nights`)
     this.index = (await r.json()) as NightIndex
     this.traffic = new Traffic(runwayLines(this.index.strips))
-    this.lamps = new LightField(ctx.quality.tier === 'low' ? 900 : MANY, true, true, 'runway')
-    ctx.engine.scene.add(this.lamps.mesh, this.fixed.mesh, this.veils.mesh, this.shades.mesh)
+    // Masts, pads and aircraft share one field: every field is a draw call of its own, and one more for the river's mirror.
+    this.lamps = new LightField(ctx.quality.tier === 'low' ? 2300 : MANY, true, true, 'runway')
+    ctx.engine.scene.add(this.lamps.mesh, this.veils.mesh, this.shades.mesh)
     this.lanes.field.addTo(ctx.engine.scene)
     ctx.loader.add('air/lights.json', 3, async (r) => {
       this.around = (await r.json()) as Around
@@ -184,19 +185,17 @@ export class Air implements System {
     if (!this.around) return
     const on = this.ctx.city.visible('runway')
     const dim = f.light.sun.altitude * RAD
-    const s: AroundState = { dusk: dim < 0.045, dark: f.light.lamps > 0.4 || this.ctx.city.levers.weather === 'fog' }
-    const key = `${on} ${s.dusk} ${s.dark}`
+    const dusk = dim < 0.045
+    const dark = f.light.lamps > 0.4 || this.ctx.city.levers.weather === 'fog'
+    const key = `${on} ${dusk} ${dark}`
     if (key === this.lit) return
     this.lit = key
-    if (on) fillAround(this.fixed, this.around, s, [BEACON])
-    else {
-      this.fixed.begin()
-      this.fixed.end()
-    }
+    this.fixed = on ? lampsAround(this.around, { dusk, dark }, [BEACON]) : []
   }
 
   beforePass(_camera: PerspectiveCamera, pass: 'main' | 'reflection'): void {
     if (this.fleet) this.fleet.pass = pass
+    this.airport?.beforePass(pass)
   }
 
   update(f: Frame): void {
@@ -216,6 +215,7 @@ export class Air implements System {
     this.fetchNear(cam)
     this.fix(f)
     lamps.begin()
+    addAround(lamps, this.fixed, cam, Math.tan((f.camera.fov * RAD) / 2))
     fleet?.begin()
     veils.begin()
     shades.begin()
@@ -246,7 +246,7 @@ export class Air implements System {
       fleet.add(p)
       if ((p.blur ?? 0) > 0.6 && fade > 0.5 && (info.props || info.rotor)) addDiscs(veils, c, a, info, p.spin ?? 0)
     }
-    if (this.airport && this.shown) this.airport.update(f, this.shown, t, lamps)
+    if (this.airport && this.shown) this.airport.update(f, this.shown, t, lamps, veils)
     if (this.ramp && on && this.airport?.shown) this.ramp.add({ t, cam, reach: REACH[this.ctx.quality.tier] * (f.still ? 1.3 : 1), lamps, shades, dark: f.light.lamps, steady })
     if (this.airport?.shown && fleet) {
       this.turning(cam, seconds)
@@ -256,7 +256,10 @@ export class Air implements System {
     fleet?.end()
     veils.end()
     shades.end()
-    dazzle.stops = this.airport?.shown ? 2.1 * f.light.lamps * (1 - city.levers.outage) * this.airport.glare(f.camera) : 0
+    const stops = this.airport?.shown ? f.light.lamps * (1 - city.levers.outage) * this.airport.glare(f.camera, Math.min(1, Math.sqrt(G.uExposure.value / 370))) : 0
+    // The street lamps open the eye where they find no light of their own; on a floodlit ramp that has to be taken back.
+    const wide = stops - Math.min(pupil.stops, 0) * smoothstep(0, 1.2, stops)
+    dazzle.stops = f.still ? wide : damp(dazzle.stops, wide, 1.8, f.dt)
     this.ctx.engine.renderer.getDrawingBufferSize(this.size)
     this.lanes.update(this.traffic.night, t, on && G.uLens.value.w > 0.001, this.size)
     this.calm = this.traffic.night !== null

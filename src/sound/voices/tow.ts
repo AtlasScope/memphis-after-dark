@@ -89,14 +89,15 @@ export class Boat extends Mover {
   }
 
   private signal(h: Here, at: number, d: number, pan: number): void {
-    const { booth } = this
     const b = this.blast()
     if (!b) return
-    const { river } = booth.graph.field
-    const side = booth.pan(pan, river.dry)
-    side.connect(booth.gain(0.7, river.wet))
-    const tone = booth.filter('lowpass', airCutoff(d) * 1.3, 0.6, side)
-    booth.shot(b, at, heard(fall(97, d) - d / 1500 - 5 * h.canyon) * 0.8, tone, { rate: 0.94 + 0.12 * hash01(this.own, 3), steady: true, own: true })
+    this.booth.event(b, at, this.booth.graph.field.river, {
+      level: heard(fall(97, d) - d / 1500 - 5 * h.canyon) * 0.8,
+      pan,
+      cutoff: airCutoff(d) * 1.3,
+      wet: 0.5,
+      rate: 0.94 + 0.12 * hash01(this.own, 3),
+    })
   }
 
   stop(): void {

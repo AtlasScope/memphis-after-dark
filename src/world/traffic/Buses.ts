@@ -15,7 +15,7 @@ import { signTexture } from './signs'
 const BEFORE = 90
 const AFTER = 40
 /** Seconds in which a delay is made up for. */
-const RECOVER = 600
+const RECOVER = 900
 /** Longest trip of the timetable, with room for delays. */
 const LONGEST = 11400
 /** Numbers in `Bodies.who` from here on are buses outside downtown. */
@@ -57,6 +57,14 @@ export class Buses {
   private readonly info: ModelInfo
   private readonly p = { x: 0, y: 0, z: 0 }
   private readonly pose: BusPose = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 0, metres: 0, inside: false, fade: 1 }
+
+  /** 0 to 1, for changes that nobody could follow. */
+  level = 1
+
+  /** Metres from bumper to bumper. */
+  get length(): number {
+    return this.info.size[0]
+  }
 
   constructor(
     readonly b: BusLines,
@@ -136,7 +144,10 @@ export class Buses {
       const id = busId(r.day, r.trip, k - runFirst[r.way]!)
       const begins = timeAt(b, r.pattern, runs[k * 2]!)
       const ends = timeAt(b, r.pattern, runs[k * 2 + 1]!)
+      // Where a trip begins downtown the simulation decides when there is room for the bus
+      const starts = k === runFirst[r.way] && runs[k * 2]! < 40
       if (T < begins - 2) {
+        if (starts) return false
         to = runs[k * 2]!
         break
       }
@@ -150,6 +161,7 @@ export class Buses {
         left = s.gone
       } else if (T < ends + 20) {
         // Waits at the edge of downtown for a gap
+        if (starts) return false
         to = runs[k * 2]!
         break
       }
@@ -236,6 +248,7 @@ export class Buses {
 
   /** Adds those outside downtown to the picture. */
   draw(s: Scene, core: Core, bodies: Bodies): void {
+    if (this.level <= 0) return
     const rides = this.on(s.t)
     const { pose, p } = this
     for (let i = 0; i < rides.length; i++) {
@@ -256,7 +269,7 @@ export class Buses {
       if (s.gloom || s.sun < 3) state |= STATE.lit | STATE.cabin
       else state |= STATE.day
       if (speed < 0.35) state |= STATE.brake
-      const slot = bodies.add(BUS + i, pose.x, pose.y, pose.z, pose.heading, pose.pitch, 0, 0, metres, paintOf(MODEL.citybus, seed), MODEL.citybus, state, fade * core.level, seed, 0, 0, 0, 0, 0, speed)
+      const slot = bodies.add(BUS + i, pose.x, pose.y, pose.z, pose.heading, pose.pitch, 0, 0, metres, paintOf(MODEL.citybus, seed), MODEL.citybus, state, fade * this.level, seed, 0, 0, 0, 0, 0, speed)
       bodies.sign(slot, this.sign(r.trip, s.t))
     }
   }

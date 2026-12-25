@@ -191,6 +191,54 @@ export interface Signal {
   phases: Phase[]
 }
 
+/** The signals of a file that has their columns: network.bin, and signs.bin with what hangs over the streets. */
+export function readSignals(c: Columns): Signal[] {
+  const out: Signal[] = []
+  const phases = starts(c.get('signal.phases'))
+  for (let i = 0; i < phases.length - 1; i++) {
+    const list: Phase[] = []
+    let t = 0
+    for (let k = phases[i]!; k < phases[i + 1]!; k++) {
+      const green = c.get('phase.green')[k]!
+      const yellow = c.get('phase.yellow')[k]!
+      list.push({ group: c.get('phase.group')[k]!, begin: t, green, yellow })
+      t += green + yellow + c.get('phase.red')[k]!
+    }
+    out.push({ east: c.get('signal.x')[i]!, north: c.get('signal.y')[i]!, cycle: t, offset: c.get('signal.offset')[i]!, phases: list })
+  }
+  return out
+}
+
+/** Seconds since the round of a signal began. */
+function clock(s: Signal, ms: number): number {
+  const t = (ms / 1000 - s.offset) % s.cycle
+  return t < 0 ? t + s.cycle : t
+}
+
+/** The light for one of the streets (`axis`) that meet at a signal; `left` is the lane that turns against the traffic. */
+export function lightOf(s: Signal, axis: number, left: boolean, ms: number): Light {
+  const t = clock(s, ms)
+  let seen: Light = LIGHT.red
+  for (const p of s.phases) {
+    const u = t - p.begin
+    if (u < 0 || u >= p.green + p.yellow) continue
+    const go = u < p.green
+    if (p.group === axis * 2) seen = go ? (left ? LIGHT.clear : LIGHT.green) : LIGHT.yellow
+    else if (left && p.group === axis * 2 + 1) return go ? LIGHT.green : LIGHT.yellow
+  }
+  return seen
+}
+
+/** What people see who cross beside the traffic of a street: 0 walk, -1 wait, else the seconds left to reach the other side. */
+export function crossingOf(s: Signal, axis: number, ms: number): number {
+  const t = clock(s, ms)
+  for (const p of s.phases) {
+    const u = t - p.begin
+    if (p.group === axis * 2 && u >= 0 && u < p.green) return u < Math.max(7, p.green - 9) ? 0 : p.green - u
+  }
+  return -1
+}
+
 export class Network {
   readonly names: readonly string[]
   /** Streets: first point, class, speed limit in mph, flags, name and the junctions at both ends. */
@@ -199,7 +247,7 @@ export class Network {
   readonly lane: { count: number; street: Column; back: Column; kind: Column; width: Column; control: Column; signal: Int32Array; axis: Column }
   /** Links of lane i are numbered first[i] to first[i + 1]. */
   readonly link: { count: number; first: Int32Array; from: Int32Array; to: Column; turn: Column }
-  readonly signals: Signal[] = []
+  readonly signals: Signal[]
   readonly gates: Gate[] = []
   readonly switches: Switch[] = []
   readonly track: { count: number; kind: Column; mph: Column; operator: Column; line: Column }
@@ -226,19 +274,7 @@ export class Network {
     for (let i = 0; i < lanes; i++) from.fill(i, first[i], first[i + 1])
     this.link = { count: from.length, first, from, to: c.get('link.to'), turn: c.get('link.turn') }
 
-    const phases = starts(c.get('signal.phases'))
-    for (let i = 0; i < phases.length - 1; i++) {
-      const list: Phase[] = []
-      let t = 0
-      for (let k = phases[i]!; k < phases[i + 1]!; k++) {
-        const green = c.get('phase.green')[k]!
-        const yellow = c.get('phase.yellow')[k]!
-        list.push({ group: c.get('phase.group')[k]!, begin: t, green, yellow })
-        t += green + yellow + c.get('phase.red')[k]!
-      }
-      this.signals.push({ east: c.get('signal.x')[i]!, north: c.get('signal.y')[i]!, cycle: t, offset: c.get('signal.offset')[i]!, phases: list })
-    }
-
+    this.signals = readSignals(c)
     this.rails = starts(c.get('track.points'))
     this.track = { count: this.rails.length - 1, kind: c.get('track.kind'), mph: c.get('track.mph'), operator: c.get('track.name'), line: c.get('track.line') }
     const sw = (k: string): Column => c.get('switch.' + k)
@@ -382,29 +418,12 @@ export class Network {
 
   /** The light for one of the streets (`axis`) that meet at a signal. */
   light(signal: number, axis: number, left: boolean, ms: number): Light {
-    const s = this.signals[signal]!
-    const t = this.clock(s, ms)
-    let seen: Light = LIGHT.red
-    for (const p of s.phases) {
-      const u = t - p.begin
-      if (u < 0 || u >= p.green + p.yellow) continue
-      const go = u < p.green
-      if (p.group === axis * 2) seen = go ? (left ? LIGHT.clear : LIGHT.green) : LIGHT.yellow
-      else if (left && p.group === axis * 2 + 1) return go ? LIGHT.green : LIGHT.yellow
-    }
-    return seen
+    return lightOf(this.signals[signal]!, axis, left, ms)
   }
 
   /** Whether people may start to walk beside the traffic of this street. */
   walk(signal: number, axis: number, ms: number): boolean {
-    const s = this.signals[signal]!
-    const t = this.clock(s, ms)
-    return s.phases.some((p) => p.group === axis * 2 && t >= p.begin && t < p.begin + Math.max(7, p.green - 9))
-  }
-
-  private clock(s: Signal, ms: number): number {
-    const t = (ms / 1000 - s.offset) % s.cycle
-    return t < 0 ? t + s.cycle : t
+    return crossingOf(this.signals[signal]!, axis, ms) === 0
   }
 
   /** Lanes that pass within `radius` metres of a place. */

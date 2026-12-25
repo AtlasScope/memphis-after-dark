@@ -419,18 +419,26 @@ export function trolleys(ms: number): readonly Trolley[] {
       first += n
     }
   }
-  // When no line runs they stand one behind the other in the shed, as many as fit on this track. On days with service the
-  // track is kept free, and the cars that stay in are on the others.
+  // When no line runs one waits on the loop behind the barn, always the same, and the others stand one behind the other in the
+  // shed, as many as fit on this track. On days with service the track is kept free, and the cars that stay in are on others.
+  const idle = erasOn(today.date).length || erasOn(today.date - 1).length ? [] : cars
+  const outside = CARS.find((c) => idle.includes(c))
+  const stored = { line: 'barn', way: 'barn', turned: false, second: false, speed: 0, doing: 'stored', doors: 0, stop: 'Car barn', gong: false } as const
+  if (outside) out.push({ ...stored, id: `trolley-barn-${outside.number}`, car: outside, metres: (file.shed[1] + WAY.barn!) / 2 })
   let at = file.shed[1] - 4.5
-  for (const car of erasOn(today.date).length || erasOn(today.date - 1).length ? [] : cars) {
+  for (const car of idle) {
+    if (car === outside) continue
     at -= LENGTH[car.type] / 2
     if (at - LENGTH[car.type] / 2 < file.shed[0]) break
-    out.push({ id: `trolley-barn-${car.number}`, line: 'barn', car, way: 'barn', metres: at, turned: false, second: false, speed: 0, doing: 'stored', doors: 0, stop: 'Car barn', gong: false })
+    out.push({ ...stored, id: `trolley-barn-${car.number}`, car, metres: at })
     at -= LENGTH[car.type] / 2 + 1.2
   }
   seen = { ms, list: out }
   return out
 }
+
+/** Whether a stored car stands under the roof of the barn, where nobody outside sees it. */
+export const inShed = (t: Trolley): boolean => t.line === 'barn' && t.metres < file.shed[1]
 
 /** One car at another moment, or null when it is not there then. */
 export const trolleyAt = (id: string, ms: number): Trolley | null => trolleys(ms).find((t) => t.id === id) ?? null

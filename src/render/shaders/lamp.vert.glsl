@@ -7,7 +7,7 @@ in vec3 aHead;  // the light source: east, up, south
 in vec4 aLamp;  // kind + 32 x state (1 out of order, 2 failing) + 128 when it stayed sodium; direction of the arm in 256ths of a turn; light in 64ths; place in the order of thinning
 uniform vec4 uKinds[KINDS * 4];
 uniform float uPixel, uLampOn, uClipY;
-uniform vec4 uLamps;  // distance up to which all lamps are drawn, share of LED among city lamps, among private ones, twinkle
+uniform vec4 uLamps;  // distance up to which all lamps are drawn, share of LED among city lamps, nothing, twinkle
 uniform vec4 uGame;   // floodlights at the ballpark and at the stadium; share of the police's camera boxes put up so far, 1 when nothing shall flash
 out vec2 vP;
 out vec3 vL;
@@ -32,7 +32,8 @@ void main() {
   float shown = 1.0 - smoothstep(0.7 * keep, keep, place);
   float gain = shown / clamp(0.85 * keep * more.z, 0.004, 1.0);
 
-  float led = more.x < 0.5 ? step(clamp((w.x + 14000.0) / 36000.0, 0.0, 1.0) * 0.8 + 0.2 * seed2, uLamps.y) * (1.0 - amber) : step(seed2, uLamps.z);
+  vec2 en = vec2(w.x, -w.z);
+  float led = more.x < 0.5 ? step(clamp((w.x + 14000.0) / 36000.0, 0.0, 1.0) * 0.8 + 0.2 * seed2, uLamps.y) * (1.0 - amber) : 1.0 - yardAge(en);
   vec4 cd = mix(uKinds[k], uKinds[k + 1], led);
   float klm = mix(about.x, about.y, led) * aLamp.z / 64.0;
   float t = -v.y;
@@ -41,8 +42,8 @@ void main() {
   float front = dot(vec2(v.x, -v.z), vec2(cos(turn), sin(turn))) / max(length(v.xz), 1e-3);
   c *= mix(mix(about.w, 1.0, smoothstep(-0.35, 0.45, front)), 1.0, saturate(t * 1.4 - 0.4));
   float I = c * klm; // kcd
-  // Beyond the detailed part of the light map the pool under the lamp is drawn here, as a soft dot.
-  I += klm * 0.12 / PI * 0.45 * max(v.y, 0.0) * (1.0 - middleSquare(vec2(w.x, -w.z)));
+  // Beyond the detailed part of the light map the pool under the lamp is drawn here, as a soft dot. The wide pools of floodlights are in the map alone.
+  if (about.z < 0.5) I += klm * 0.12 / PI * 0.45 * max(v.y, 0.0) * (1.0 - middleSquare(en));
 
   float on = more.x > 2.5 ? uGame.y : more.x > 1.5 ? uGame.x : saturate(uLampOn * 1.6 - 0.6 * seed);
   if (more.x > 3.5) {
@@ -60,7 +61,7 @@ void main() {
   // tells how likely that is, so that streets under trees sparkle through here and there and open roads stay lines.
   float away = smoothstep(800.0, 2400.0, d) * step(about.z, 0.5);
   if (away > 0.0 && uLightFarRect.w > 1.5 && max(abs(w.x), abs(w.z)) < 20400.0) {
-    float open = textureLod(tLight, vec3(vec2(w.x, -w.z) / 40960.0, 2.0), 0.0).a;
+    float open = textureLod(tLight, vec3(en / 40960.0, 2.0), 0.0).a;
     float clear = pow(open, 1.6 / (0.4 + 2.0 * max(v.y, 0.0)));
     float turnOut = fract(seed * 97.3);
     on *= mix(1.0, mix(0.05, 1.0, smoothstep(turnOut - 0.14, turnOut + 0.14, clear)), away);
@@ -71,9 +72,7 @@ void main() {
   float shake = uLamps.w * smoothstep(1800.0, 11000.0, d);
   if (shake > 0.0) on *= 1.0 + shake * sin(uTime * (7.0 + 5.0 * seed) + seed * 97.0) * sin(uTime * (3.1 + 4.0 * seed2) + seed2 * 41.0);
 
-  vec3 colour = more.y > 0.5
-    ? mix(seed > 0.45 ? vec3(0.93, 1.04, 0.92) : vec3(1.95, 0.82, 0.12), mix(vec3(1.06, 0.99, 0.86), vec3(0.96, 1.0, 1.12), seed), led)
-    : mix(vec3(1.95, 0.82, 0.12), vec3(1.25, 0.98, 0.58), led);
+  vec3 colour = more.y > 0.5 ? yardColour(en) : mix(vec3(1.95, 0.82, 0.12), vec3(1.14, 0.98, 0.72), led);
   if (more.x > 3.5) colour = vec3(0.02, 0.4, 9.5);
 
   float size = about.z / (d * uPixel);

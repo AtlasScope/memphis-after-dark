@@ -51,11 +51,19 @@ Bar barOf(uint id) {
   return r;
 }
 
+/** Width of the angles along the edges of a laced face, and of its lacing bars. h: half the width of the face. Measured on
+ *  photographs of the Harahan: the larger the member, the broader both. */
+float flangeOf(float h) { return min(0.05 + 0.14 * h, 0.3 * h); }
+float lacingOf(float h) { return 0.045 + 0.1 * h; }
+/** A chain of eyebars, seen from above: thickness of each pack and their number. The period of such a member holds the
+ *  thickness, and 2 m more for a mere pair. */
+vec2 chainOf(float period) { return period < 2.0 ? vec2(period > 0.5 ? 0.04 : period, 4.0) : vec2(period - 2.0, 2.0); }
+
 /** Share of a face that is steel once its pattern can no longer be told apart. h is half its width. */
 float meanCover(int pat, float h, float period) {
-  float edge = min(0.09, 0.3 * h) / h;
-  if (pat == LATTICE) return mix(0.24, 1.0, edge);
-  if (pat == ZIGZAG) return mix(0.16, 1.0, edge);
+  float edge = flangeOf(h) / h, H = 2.0 * (h - flangeOf(h));
+  if (pat == LATTICE) { float lean = max(0.86, 0.3 / H), one = min(lacingOf(h) * sqrt(1.0 + lean * lean) / (lean * H), 1.0); return mix(one * (2.0 - one), 1.0, edge); }
+  if (pat == ZIGZAG) { float lean = max(period / H, 0.9); return mix(lacingOf(h) * sqrt(1.0 + lean * lean) / (lean * H), 1.0, edge); }
   if (pat == OVALS) { vec2 o = oval(h, period); return 1.0 - (4.0 * o.x - 0.86 * o.y) * o.y / (2.0 * h * period); }
   if (pat == BATTENS) return 0.42;
   if (pat == NONE) return 0.0;
@@ -66,9 +74,22 @@ float meanCover(int pat, float h, float period) {
   if (pat == MESH) return 0.22;
   if (pat == TIES) return 0.58;
   if (pat == GRATE) return 0.6;
-  if (pat == EDGES) return min(0.14 / (2.0 * h), 1.0);
+  if (pat == EDGES) { vec2 c = chainOf(period); return min(c.x * c.y / (2.0 * h), 1.0); }
   if (pat == DIAMONDS) return 0.36;
   if (pat == POSTS) return 0.07;
   if (pat == GRATING) return 0.3;
   return 1.0;
+}
+
+/** A whole bar from afar, looking toward V. x: how much of its outline is steel, y: how much of that lies inside, on far
+ *  sides that show through the holes of near ones. faceN, faceB: metres of the outline each of its two near sides takes. */
+vec2 coverOf(Bar r, vec3 V, float faceN, float faceB) {
+  bool above = dot(r.b, V) > 0.0;
+  float cn = meanCover(r.pat.x, 0.5 * r.d, r.period), cb = meanCover(above ? r.pat.y : r.pat.z, 0.5 * r.w, r.period), all = max(faceN + faceB, 1e-4);
+  float near = cn * faceN + cb * faceB, behind = 0.0;
+  if (r.shape == OPEN) {
+    float cf = meanCover(above ? r.pat.z : r.pat.y, 0.5 * r.w, r.period), less = min(faceN, faceB);
+    behind = less * ((1.0 - cb) * cn + (1.0 - cn) * cf) + (faceB > faceN ? (faceB - less) * (1.0 - cb) * cf : (faceN - less) * (1.0 - cn) * cn);
+  }
+  return vec2((near + behind) / all, behind / max(near + behind, 1e-4));
 }

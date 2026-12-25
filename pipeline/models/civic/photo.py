@@ -4,6 +4,8 @@ All colours of this package were read from pictures taken in the sun. The daylig
 (src/render/shaders/composite.frag.glsl) brightens a sunlit wall and deepens its colour, as film does. `reflectance`
 takes both out again, so that a wall in the sun ends up on the screen in the colour that was read.
 """
+from functools import lru_cache
+
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -39,8 +41,13 @@ def _srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
 
 
-def _solve(want):
-    """The light that prints as `want`. Colours too strong for the print end as near to it as they can."""
+@lru_cache(maxsize=None)
+def _solve(r, g, b):
+    """The light that prints as this colour, 0..255. Colours too strong for the print end as near to it as they can.
+
+    Kept, because a building uses the same few colours in hundreds of parts.
+    """
+    want = np.clip(_linear(np.array([r, g, b]) / 255), 2e-3, 0.93)
     miss = lambda x: np.concatenate([_print(np.exp(x)[None])[0] - want, 0.002 * (x - np.log(want))])
     return np.exp(least_squares(miss, np.log(want)).x)
 
@@ -51,6 +58,6 @@ def reflectance(rgb, up=0.0):
     up: how far each surface looks to the sky, 0 for walls to 1 for roofs and paving.
     """
     known, back = np.unique(np.round(np.asarray(rgb, float).reshape(-1, 3)), axis=0, return_inverse=True)
-    light = np.array([_solve(w) for w in np.clip(_linear(known / 255), 2e-3, 0.93)])
+    light = np.array([_solve(*(int(v) for v in c)) for c in known])
     gain = SUN + (SKY - SUN) * np.clip(np.broadcast_to(up, len(back.reshape(-1))), 0, 1)
     return _srgb(np.minimum(light[back.reshape(-1)] / gain[:, None], 0.88)) * 255

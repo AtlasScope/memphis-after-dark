@@ -773,7 +773,7 @@ def central_station_lofts(p):
     """Two brick ranges side by side with a court between them."""
     wall, trim = brick(138, 82, 64), stone(196, 188, 170)
     body(p, wall, back=rear(1.7, 2.1), skip=("front",), pieces=[((-40.4, 0.4, -8.7, 22.4), 10.9, 0.35), ((-8.7, 10.0, 0.0, 14.9), 10.76, 0.3), ((0.0, 0.0, 31.9, 22.2), 10.9, 0.35)])
-    for a, b, n, step in ((-40.4, -8.7, 8, 0.4), (0.0, 31.86, 8, 0.0)):
+    for a, b, n, step in ((-40.4, -8.7, 8, 0.4), (0.0, 31.9, 8, 0.0)):
         f = p.face((a, step), (b, step))
         L = f.L
         w = L / n

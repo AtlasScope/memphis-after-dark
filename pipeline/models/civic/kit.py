@@ -6,6 +6,7 @@ adds it to one of the few meshes the area is published in.
 """
 import json
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -19,9 +20,8 @@ for p in (HERE.parents[1], HERE.parent):
 
 from arch import *  # noqa: E402,F403
 from arch import Frame, ccw, grow, up  # noqa: E402
-from arch import lamp_post as post_with_globe  # noqa: E402
 from mesh_format import *  # noqa: E402,F403
-from mesh_format import MeshBuilder  # noqa: E402
+from mesh_format import MeshBuilder, lettering  # noqa: E402
 from photo import reflectance  # noqa: E402
 
 ZERO = 56.092  # NAVD88 height of the scene's zero, the river gauge
@@ -37,7 +37,7 @@ TAR = (96, 94, 92)
 
 
 # These colours are factors of the shader or the light itself.
-AS_GIVEN = GLASS, LAMP, WINDOW, PLANTING, MIRROR, POOL, SCREEN, TURF
+AS_GIVEN = GLASS, LAMP, WINDOW, PLANTING, MIRROR, POOL, SCREEN, TURF, SIGN, LIGHTBOX
 
 
 def as_reflected(b):
@@ -103,15 +103,75 @@ def lamp(b, p, y, tint="ledWarm", candela=350):
     return b
 
 
-def lamp_post(b, p, y, h=4.2, globe=0.24, **kw):
-    """Post with an opal globe, marked as a lamp for the view from the air."""
-    post_with_globe(b, p, y, h, globe, **kw)
+def lamp_post(b, p, y, h=4.2, globe=0.24, kcd=6.0, color=(40, 44, 42)):
+    """Post with an opal globe, rounder than the shared one as people walk past it, and marked as a lamp for the view from the air."""
+    b.lathe([(0.17, 0), (0.17, 0.10), (0.13, 0.16), (0.12, 0.46), (0.08, 0.58), (0.062, 0.66), (0.05, h - 0.12), (0.10, h - 0.05), (0.11, h + 0.02), (0.0, h + 0.02)], center=up(p, y), sides=10, color=color, mat=PAINT)
+    a = np.linspace(-np.pi / 2, np.pi / 2, 10)
+    b.lathe([(globe * np.cos(k), globe * (1 + np.sin(k))) for k in a], center=up(p, y + h), sides=16, color=(255, 236, 205), mat=LAMP, light=kcd, prog=WITH_LAMPS)
     return lamp(b, p, y + h + globe)
+
+
+LEAFY = 1950.0  # added to both uv of PLANTING it makes solid.frag.glsl draw small leaves; uv in metres
+
+
+def bush(b, p, y, r, h, seed=1, color=(58, 76, 44), sides=11, sprays=60):
+    """A dense evergreen shrub: an uneven body with drawn leaves, and twigs that break its outline."""
+    rng, rows = np.random.default_rng(abs(seed)), 6
+    phi, th = np.linspace(-0.35, np.pi / 2, rows)[:, None], (np.linspace(0, 2 * np.pi, sides, endpoint=False) + rng.random())[None]
+    lump = 1 + rng.normal(0, 0.09, (rows, sides)).clip(-0.16, 0.16)
+    lump[-1] = lump[-1, 0]
+    n = np.stack([np.cos(phi) * np.cos(th), np.broadcast_to(np.sin(phi), lump.shape), np.cos(phi) * np.sin(th)], -1)
+    foot = np.array(up(p, y))
+    v = foot + (0, 0.3 * h, 0) + n * (r, 0.7 * h, r) * lump[..., None]
+    down = np.linspace(1.2 * h + 0.5 * r, 0, rows)[:, None]  # the leaves are laid out from the top, so that no seam shows
+    uv = LEAFY + 1.2 * h + r + np.stack([down * np.cos(th), down * np.sin(th)], -1)
+    i, j = (k.ravel() for k in np.meshgrid(np.arange(rows - 1), np.arange(sides), indexing="ij"))
+    q = lambda i, j: i * sides + j % sides
+    tri = np.concatenate([np.stack([q(i, j), q(i + 1, j + 1), q(i, j + 1)], 1), np.stack([q(i, j), q(i + 1, j), q(i + 1, j + 1)], 1)[i < rows - 2]])
+    v, n, uv = v.reshape(-1, 3), n.reshape(-1, 3), uv.reshape(-1, 2)
+    b.add(v, n, tri, uv=uv, color=np.array(color) * rng.choice([0.74, 0.86, 0.98], (len(v), 1)), mat=PLANTING)
+    if not sprays:
+        return b
+    k = rng.choice(np.flatnonzero(v[:, 1] > foot[1] + 0.1 * h), sprays)
+    out = n[k] + rng.normal(0, 0.45, (sprays, 3))
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    side = np.cross(out, rng.normal(size=(sprays, 3)))
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    size = rng.uniform(0.06, 0.13, (sprays, 1))
+    root = v[k] + rng.normal(0, 0.05 * r, (sprays, 3)) - out * size * 0.5
+    leaf = np.stack([root - side * size * 0.4, root + side * size * 0.4, root + (out + (0, 0.3, 0)) * size], 1)
+    face = np.cross(leaf[:, 1] - leaf[:, 0], leaf[:, 2] - leaf[:, 0])
+    leaf = np.where((np.sum(face * n[k], 1) < 0)[:, None, None], leaf[:, ::-1], leaf)
+    b.add(leaf.reshape(-1, 3), np.repeat(n[k], 3, 0), np.arange(3 * sprays).reshape(-1, 3), color=np.repeat(np.array(color) * rng.choice([0.88, 1.06, 1.26], (sprays, 1)), 3, 0), mat=PLANTING)
+    return b
+
+
+class Part(MeshBuilder):
+    """The shared builder with letters that stay whole (see `cut`) and walls whose windows are lit each in its own way."""
+
+    def wall(self, a, b, y0, y1, part=0, *rest, **kw):
+        """As in the shared builder. Chance decides by the number of a window whether it is lit, so equal walls of one
+        building would show the same pattern: every wall starts to count somewhere else, wherever it stands."""
+        n = len(self.uv)
+        super().wall(a, b, y0, y1, part, *rest, **kw)
+        if part and len(self.uv) > n:
+            k = zlib.crc32((np.round([*a, *b, y0], 1) + 0.0).tobytes())
+            self.uv[-1] = np.asarray(self.uv[-1], float) + np.multiply(self.presets[part - 1][:2], (k % 31, k // 31 % 23))
+        return self
+
+    def text(self, s, at, right=(1, 0, 0), up=(0, 1, 0), cap=1.0, font="archivo-black", weight=None, align="center", spacing=0.0, depth=0.08, side=None, line=None, curve=5, **kw):
+        shapes, width = lettering(s, font, weight, cap, spacing, curve)
+        start = np.asarray(at, float) + np.asarray(right, float) / np.linalg.norm(right) * {"left": 0.0, "center": -width / 2, "right": -width}[align]
+        for g in shapes:
+            if line:
+                g = g.boundary.buffer(line / 2, quad_segs=1, join_style="mitre", mitre_limit=2)
+            sheet(self, g.simplify(min(0.002, cap / 100)), start, right, up, depth, 0.0 if side is not None and depth > 0 else None, side, **kw)
+        return self
 
 
 def pair(name, ground=0.0):
     """Two empty builders for one building, main and fine, with the ground at the height of its base."""
-    m, f = MeshBuilder(name), MeshBuilder(name + "-fine")
+    m, f = Part(name), Part(name + "-fine")
     m.ground = f.ground = ground
     return m, f
 
@@ -189,24 +249,30 @@ def rails(b, a, c, ys, h, d, back=0.0, ends=True, under=True, free=False, **kw):
     return b
 
 
+def cut(shape):
+    """A flat shape as points and triangles, counter-clockwise.
+
+    The triangles are as stout as can be. Long slivers would turn over when the file rounds positions to a few
+    millimetres, and the wall would shine through a letter in fine cracks.
+    """
+    c = shapely.get_coordinates(shapely.constrained_delaunay_triangles(shape)).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
+    flat, t = np.unique(c.round(7), axis=0, return_inverse=True)
+    t = t.reshape(-1, 3)
+    p, q, r = flat[t[:, 0]], flat[t[:, 1]], flat[t[:, 2]]
+    cw = (q[:, 0] - p[:, 0]) * (r[:, 1] - p[:, 1]) - (q[:, 1] - p[:, 1]) * (r[:, 0] - p[:, 0]) < 0
+    return flat, np.where(cw[:, None], t[:, ::-1], t)
+
+
 def lid(b, ring, y, holes=(), slabs=None, **kw):
     """A level surface without sides, facing up.
 
     slabs: (corner, size) puts the joints of the CONCRETE material round slabs of this size, one of which starts there.
     """
-    import mapbox_earcut as earcut
-
     g = ring if hasattr(ring, "geom_type") else Polygon(ccw(ring), [ccw(h) for h in holes])
     for q in getattr(g, "geoms", [g]):
         if q.is_empty or q.geom_type != "Polygon":
             continue
-        q = shapely.geometry.polygon.orient(q)
-        rings = [np.asarray(r.coords)[:-1] for r in [q.exterior, *q.interiors]]
-        flat = np.concatenate(rings)
-        t = earcut.triangulate_float64(flat, np.cumsum([len(r) for r in rings]).astype(np.uint32)).reshape(-1, 3)
-        p, s, r = flat[t[:, 0]], flat[t[:, 1]], flat[t[:, 2]]
-        cw = (s[:, 0] - p[:, 0]) * (r[:, 1] - p[:, 1]) - (s[:, 1] - p[:, 1]) * (r[:, 0] - p[:, 0]) < 0
-        t = np.where(cw[:, None], t[:, ::-1], t)
+        flat, t = cut(q)
         h = np.array([y(*q) for q in flat]) if callable(y) else np.full(len(flat), float(y))
         b.add(np.stack([flat[:, 0], h, -flat[:, 1]], 1), np.tile([0, 1.0, 0], (len(flat), 1)), t, uv=flat - flat.min(0) if slabs is None else (flat - slabs[0]) / slabs[1] * (3.6, 2.4), **kw)
     return b
@@ -284,8 +350,6 @@ def sheet(b, shape, at, right, upward, front=0.0, back=None, side=None, **kw):
 
     back: where its edges start, in metres out from the wall; side: colour of the edges, the face's own if missing.
     """
-    import mapbox_earcut as earcut
-
     at, r, t = np.asarray(at, float), np.asarray(right, float), np.asarray(upward, float)
     r, t = r / np.linalg.norm(r), t / np.linalg.norm(t)
     out = np.cross(r, t)
@@ -295,15 +359,13 @@ def sheet(b, shape, at, right, upward, front=0.0, back=None, side=None, **kw):
             continue
         g = shapely.geometry.polygon.orient(g)
         rings = [np.asarray(x.coords)[:-1] for x in [g.exterior, *g.interiors]]
-        flat = np.concatenate(rings)
-        k = earcut.triangulate_float64(flat, np.cumsum([len(x) for x in rings]).astype(np.uint32)).reshape(-1, 3)
-        p, q, s = flat[k[:, 0]], flat[k[:, 1]], flat[k[:, 2]]
-        cw = (q[:, 0] - p[:, 0]) * (s[:, 1] - p[:, 1]) - (q[:, 1] - p[:, 1]) * (s[:, 0] - p[:, 0]) < 0
-        k = np.where(cw[:, None], k[:, ::-1], k)
+        flat, k = cut(g)
         b.add(lay(flat, front), np.tile(out, (len(flat), 1)), k, uv=flat - flat.min(0), **kw)
         if back is None:
             continue
         edge = {k: v for k, v in kw.items() if k in ("mat", "ao", "color")} | ({} if side is None else {"color": side})
+        if edge.get("mat") == LAMP:  # only the face glows
+            edge["mat"] = PAINT
         for x in rings:
             for c, d in zip(x, np.roll(x, -1, 0)):
                 e = np.array([c, d])

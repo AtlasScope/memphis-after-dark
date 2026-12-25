@@ -5,7 +5,7 @@ import { Governor } from '../src/app/governor'
 import { marksFor, nextMark } from '../src/app/moments'
 import { guessTier, type DeviceHints } from '../src/app/tier'
 import { openingMoment, sunCrossing } from '../src/city/evening'
-import { occasions, OCCASIONS, type Moment } from '../src/city/calendar'
+import { knownAs, occasions, OCCASIONS, type Moment } from '../src/city/calendar'
 import { AREAS, DISCOVERIES, discoveryNear, hintFor, isOpen, nextOpen, type Window } from '../src/city/discoveries'
 import { fromOutline, PLACE_KINDS, PLACES } from '../src/city/places'
 import { leversAt, SCENARIOS } from '../src/city/scenarios'
@@ -56,6 +56,7 @@ test('times and dates read the way they are said in Memphis', () => {
   expect(house('They ride the lift down to a walk round the dome, on the north-east corner.')).toBe(
     'They ride the elevator down to a walk around the dome, on the northeast corner.',
   )
+  expect(house('Raised car park held by a long concrete wall.')).toBe('Raised parking lot held by a long concrete wall.')
   expect(house('The round corner looks over Beale, extended eastwards.')).toBe('The round corner looks over Beale, extended eastward.')
   expect(house('Railway station of 1914, modelled on another, rebuilt for 226.5 million dollars.')).toBe('Train station of 1914, modeled on another, rebuilt for $226.5 million.')
 })
@@ -176,6 +177,12 @@ test('the calendar knows what is on, and when it is not', () => {
   // The morning train of December 24 was fifty minutes late, and the list says so.
   expect(at(evening(2026, 12, 23), 'New Orleans')).toBe(fromLocal(2026, 12, 24, 7, 30, 30))
   expect(at(evening(2026, 12, 24), 'New Orleans')).toBe(fromLocal(2026, 12, 25, 6, 41, 30))
+  // It is named by the minute it stops, as on the desk, and shown while it still rolls.
+  expect(
+    evening(2026, 12, 24)
+      .filter((m) => m.label.includes('New Orleans'))
+      .map(knownAs),
+  ).toEqual([fromLocal(2026, 12, 25, 6, 42)])
   expect(evening(1937, 2, 10)).toEqual([])
 })
 

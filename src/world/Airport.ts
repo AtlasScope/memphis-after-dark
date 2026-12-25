@@ -4,12 +4,13 @@
  */
 import { BufferAttribute, BufferGeometry, CustomBlending, FrontSide, GLSL3, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Sphere, SrcAlphaFactor, Vector2, Vector3, Vector4, ZeroFactor, type PerspectiveCamera } from 'three'
 import { smoothstep } from '../core/math'
-import { belongs, globals, ORTHO, SURFACE } from '../render/globals'
+import { belongs, G, globals, ORTHO, SURFACE } from '../render/globals'
 import { LightField } from '../render/Lights'
 import { heightOn, type AirfieldData } from '../workers/airfield.decode'
-import { addSlopeLights, ARMS, fillField, inUse, type FieldState } from './air/field'
+import { addSlopeLights, ARMS, fillField, gateDistance, inUse, lampLux, TUNNEL, type FieldState } from './air/field'
 import type { Floods } from './air/lamps'
 import type { NightInfo } from './air/nights'
+import type { Veils } from './air/Veils'
 import type { Context, Frame } from './World'
 import vert from '../render/shaders/airfield.vert.glsl?raw'
 import frag from '../render/shaders/airfield.frag.glsl?raw'
@@ -23,12 +24,19 @@ const D = new Vector3()
 const LIT = 95
 const DARK = -204
 const LEAST = new Float64Array(4)
+/** Metres ahead of the camera at which the light on the pavement is judged. */
+const AHEAD = [4, 25, 55]
+
+/** Stops by which the eye closes in so many lux: none in a street, two on an ordinary stand, three between several masts. */
+const adapted = (lux: number) => 0.64 * Math.log2(1 + lux / 2.5)
 
 export class Airport {
   private lights: LightField
   private state: FieldState = { use: [], level: 0, full: false }
   private drawn = ''
   private pavement: Mesh
+  /** Exposure the airfield lights are drawn with. */
+  private open = { value: 1 }
 
   constructor(
     private ctx: Context,
@@ -38,14 +46,30 @@ export class Airport {
     this.pavement.name = 'airfield'
     this.pavement.renderOrder = 60
     this.lights = new LightField(13000, false, false, 'runway')
+    const m = this.lights.mesh.material as ShaderMaterial
+    this.lights.mesh.material = new ShaderMaterial({
+      glslVersion: GLSL3,
+      vertexShader: m.vertexShader,
+      fragmentShader: m.fragmentShader,
+      uniforms: { ...m.uniforms, uExposure: this.open },
+      transparent: true,
+      depthWrite: false,
+      blending: m.blending,
+      premultipliedAlpha: true,
+    })
     ctx.engine.scene.add(this.pavement, this.lights.mesh)
+  }
+
+  /** Airfield lights are aimed a few degrees upwards: far less of them falls on the wet ground in front of a viewer than into the eye. */
+  beforePass(pass: 'main' | 'reflection'): void {
+    this.open.value = G.uExposure.value * (pass === 'reflection' ? 0.08 : 1)
   }
 
   /** Height of the pavement; aircraft and vehicles stand on it. */
   readonly surface = (east: number, north: number): number => heightOn(this.data.ground, east, north) ?? 30
 
-  /** `t` is the archive second, `lamps` the field of moving lights, already begun for this frame. */
-  update(f: Frame, info: NightInfo, t: number, lamps: LightField): void {
+  /** `t` is the archive second; `lamps` and `veils` are the fields of moving lights, already begun for this frame. */
+  update(f: Frame, info: NightInfo, t: number, lamps: LightField, veils: Veils): void {
     const { levers } = this.ctx.city
     const poor = POOR.has(levers.weather)
     const dark = Math.round(f.light.lamps * 6) / 6
@@ -57,7 +81,11 @@ export class Airport {
       this.state = { use, level, full: levers.weather === 'fog' || levers.weather === 'storm' }
       fillField(this.lights, this.data, this.state)
     }
-    addSlopeLights(lamps, this.data, this.state, f.camera.position)
+    const cam = f.camera.position
+    addSlopeLights(lamps, this.data, this.state, cam)
+    const r = TUNNEL
+    if (f.light.lamps > 0.02 && Math.hypot(cam.x - r.x - 165 * r.dx, cam.z - r.z - 165 * r.dz) < 1500)
+      for (const side of [-1, 1]) veils.strip(r.x - r.dz * r.off * side, r.y, r.z + r.dx * r.off * side, r.dx, r.dz, r.long, r.half, 0.0009)
   }
 
   /**
@@ -86,26 +114,33 @@ export class Airport {
     return LEAST[0]! < LIT * LIT
   }
 
-  /** How much of the view a floodlit ramp fills, 0..1: the light there is five times that of a street. */
-  glare(camera: PerspectiveCamera): number {
+  /**
+   * Stops by which an eye closes in front of a floodlit ramp, where the light is up to twenty times that of a street.
+   * `night` is the exposure of the scene against that of a dark night: at dusk the same lamps hardly dazzle.
+   */
+  glare(camera: PerspectiveCamera, night: number): number {
     const eye = camera.position
     camera.getWorldDirection(D)
     const high = eye.y - 32
-    const here = this.floodlit(eye.x, -eye.z) * (1 - smoothstep(60, 420, high))
+    const flat = Math.hypot(D.x, D.z) || 1
+    // The light at one's feet and ahead, and a share of that on the ramp as a whole, so that no single mast makes the picture pulse.
+    let lux = 12 * this.floodlit(eye.x, -eye.z)
+    for (const ahead of AHEAD) lux += (0.75 * lampLux(this.data.masts, eye.x + (D.x / flat) * ahead, -eye.z - (D.z / flat) * ahead)) / AHEAD.length
+    const here = adapted(lux * night) * (1 - smoothstep(60, 420, high))
     // Where the middle of the view meets the ground.
     const far = D.y < -0.02 ? Math.min(high / -D.y, 3000) : 3000
-    const there = this.floodlit(eye.x + D.x * far, -eye.z - D.z * far) * (1 - smoothstep(500, 2200, far))
-    return Math.max(here, 0.7 * there)
+    const there = 0.65 * adapted(34 * night * this.floodlit(eye.x + D.x * far, -eye.z - D.z * far)) * (1 - smoothstep(500, 2200, far))
+    return Math.max(here, there)
   }
 
-  /** Stands are where the masts are: full light among several of them, none a few hundred metres off. */
+  /** Stands are where the lamps are: full light among several of them, none a few hundred metres off. */
   private floodlit(east: number, north: number): number {
     let sum = 0
     for (const [x, y] of this.data.stands) {
       const d = ((x - east) ** 2 + (y - north) ** 2) / 32400
       if (d < 9) sum += Math.exp(-d)
     }
-    return smoothstep(0.1, 1.6, sum)
+    return Math.max(smoothstep(0.1, 1.6, sum), 0.75 * (1 - smoothstep(70, 190, gateDistance(east, north))))
   }
 
   get shown(): boolean {
@@ -139,7 +174,7 @@ function material(ctx: Context, d: AirfieldData): ShaderMaterial {
     vertexShader: vert,
     fragmentShader: gates + frag,
     uniforms: {
-      ...globals(...SURFACE, ...ORTHO, 'uBendCenter', 'uLampOn'),
+      ...globals(...SURFACE, ...ORTHO, 'uBendCenter', 'uLampOn', 'uSeason'),
       uGates: { value: ARMS.map((a) => new Vector4(...a)) },
       ...belongs('runway'),
       uStrips: { value: d.runways.map(([, [e0, n0, e1, n1]]) => new Vector4(e0, -n0, e1, -n1)) },

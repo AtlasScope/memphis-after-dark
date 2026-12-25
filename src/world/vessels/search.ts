@@ -84,8 +84,8 @@ export class Searchlights {
 
   begin(): void {
     this.n = 0
-    // River air is damp on the clearest evening; fog makes the beam thick and short.
-    this.damp.value = Math.max(9e-4, G.uHaze.value.x) + G.uHaze.value.z * 0.6
+    // River air is damp on the clearest evening (one sees some seven kilometres through it); fog makes the beam thick and short.
+    this.damp.value = Math.max(5.5e-4, G.uHaze.value.x) + G.uHaze.value.z * 0.6
     for (const b of G.uBeamAt.value) b.w = 0
   }
 

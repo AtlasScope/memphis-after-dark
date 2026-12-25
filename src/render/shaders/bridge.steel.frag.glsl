@@ -56,9 +56,9 @@ void ledge(inout Skin k, float s, vec2 dir, float f) {
   k.rust += seen * 0.3 * falling(0.0, 0.02, abs(s));
 }
 
-/** Lacing: flat bars from flange to flange, one every c metres, leaning by c over the width H. */
-float lacing(vec2 p, float H, float c, float bar, float dir, vec2 f) {
-  float lean = c / H, wide = bar * sqrt(1.0 + lean * lean);
+/** Lacing: flat bars from flange to flange, one every c metres. lean: metres along for a metre across. */
+float lacing(vec2 p, float c, float lean, float bar, float dir, vec2 f) {
+  float wide = bar * sqrt(1.0 + lean * lean);
   return stripes(p.x - dir * p.y * lean + 0.5 * wide, c, wide, f.x + f.y * lean);
 }
 
@@ -66,7 +66,7 @@ float lacing(vec2 p, float H, float c, float bar, float dir, vec2 f) {
 Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f, float slant) {
   Skin k = Skin(1.0, 1.0, 1.0, 0.0, vec2(0.0));
   float fine = max(f.x, f.y);
-  float edge = min(0.09, 0.3 * h);
+  float edge = flangeOf(h);
   if (pat == RIVETED) {
     rivetRow(k, p, h - 0.055, 0.125, 0.018, fine);
     if (h > 0.34) rivetRow(k, vec2(p.x + 0.0625, p.y), h - 0.125, 0.125, 0.018, fine);
@@ -75,16 +75,16 @@ Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f, float slant) {
     if (pat == STRIPS) edge = h - 0.25; // crossed bars half a metre wide between two solid plates
     float H = 2.0 * (h - edge), y = abs(p.y);
     if (pat == DIAMONDS) { edge = 0.03; H = 2.0 * (h - edge); }
-    float c = pat == LATTICE || pat == STRIPS ? H * 0.86 : pat == ZIGZAG ? max(P, H * 0.9) : P;
-    float bar = pat == DIAMONDS ? 0.045 : 0.064;
+    float c = pat == LATTICE ? max(H * 0.86, 0.3) : pat == STRIPS ? H * 0.86 : pat == ZIGZAG ? max(P, H * 0.9) : P;
+    float bar = pat == DIAMONDS ? 0.045 : pat == STRIPS ? 0.075 : lacingOf(h), lean = c / H;
     float a, b;
     if (pat == ZIGZAG) {
       // One bar leaning each way in turn
-      a = lacing(p, H, 2.0 * c, bar, 1.0, f) ;
-      b = lacing(vec2(p.x + c, p.y), H, 2.0 * c, bar, -1.0, f);
+      a = lacing(p, 2.0 * c, lean, bar, 1.0, f);
+      b = lacing(vec2(p.x + c, p.y), 2.0 * c, lean, bar, -1.0, f);
     } else {
-      a = lacing(p, H, c, bar, 1.0, f);
-      b = lacing(p, H, c, bar, -1.0, f);
+      a = lacing(p, c, lean, bar, 1.0, f);
+      b = lacing(p, c, lean, bar, -1.0, f);
     }
     float flange = 1.0 - band(p.y, h - edge, f.y);
     k.cover = max(flange, both(a, b));
@@ -92,7 +92,6 @@ Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f, float slant) {
     float near = 1.0 - smoothstep(0.008, 0.035, fine);
     k.tone *= 1.0 - near * 0.18 * b * (1.0 - a);
     if (near > 0.0 && y < h - edge) {
-      float lean = c / H;
       float t = mod(p.x - p.y * lean + 0.5 * c, c) - 0.5 * c;
       if (pat != ZIGZAG) rivet(k, vec2(p.x - 0.5 * c * round(p.x / (0.5 * c)), p.y), 0.016, fine + (abs(t) > 0.05 ? 1.0 : 0.0));
     }
@@ -105,7 +104,7 @@ Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f, float slant) {
     float half_ = o.y, reach = o.x;
     vec2 q = vec2(p.x - P * (floor(p.x / P) + 0.5), p.y);
     float s = length(vec2(max(abs(q.x) - (reach - half_), 0.0), q.y)) - half_;
-    float far = smoothstep(0.5 * half_, 1.6 * half_, fine);
+    float far = max(smoothstep(0.26 * P, 0.5 * P, f.x), smoothstep(1.2 * half_, 3.0 * half_, f.y));
     float ends = step(0.45 * P, min(p.x, len - p.x));
     k.cover = mix(1.0, mix(clamp(s / max(fine, 1e-3) + 0.5, 0.0, 1.0), meanCover(OVALS, h, P), far), ends);
     if (s > 0.0 && ends > 0.5) { float rim = falling(0.0, 0.03, s) * (1.0 - smoothstep(0.004, 0.02, fine)); k.tone *= 1.0 - 0.25 * rim; k.rust += 0.25 * rim; }
@@ -179,7 +178,11 @@ Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f, float slant) {
     k.cover = mix(0.6, both(stripes(p.y, 0.04, 0.012, f.y), stripes(p.x, P, 0.012, f.x)) * 0.8 + 0.2, near);
     k.cover = max(k.cover, stripes(p.x + 0.02, 1.2, 0.04, f.x));
   } else if (pat == EDGES) {
-    k.cover = stripes(p.y + h + 0.018, max(2.0 * h / 3.0, 0.04), 0.036, f.y);
+    // Flat bars on edge; a thick pack is made of several, with a finger's breadth between them
+    vec2 c = chainOf(P);
+    float pitch = (2.0 * h - c.x) / (c.y - 1.0), x = p.y + h;
+    k.cover = stripes(x, pitch, c.x, f.y);
+    if (c.x > 0.12) k.tone *= 1.0 - 0.7 * stripes(mod(x, pitch) + 0.035, 0.085, 0.035, f.y);
   } else if (pat == POSTS) {
     // Stanchions with two cables or pipes
     float r = min(0.03, 0.04 * h + 0.006);
@@ -215,6 +218,14 @@ void main() {
   k = skinOf(pat, vec2(p.x, clamp(p.y, -h, h)), h, len, max(fFace.z, 0.02), f, slant);
   cover *= k.cover;
   if (cover < 0.004) discard;
+  float inner = fAxis.w;
+#ifdef THIN
+  // A strip stands for all sides of a hollow member at once, and what shows of the inner ones lies in the dark
+  k.tone *= 1.0 - 0.77 * inner;
+  inner = 0.0;
+#else
+  k.tone *= 1.0 - 0.55 * inner; // the sun does not get in there either
+#endif
 #ifndef THIN
   if (fKind.y == ROUND) {
     float t = p.y / (h * 2.0 / PI);
@@ -263,7 +274,7 @@ void main() {
   Surface s;
   s.metal = wear.x * (1.0 - rust);
   s.rough = mix(paint.a, 0.92, max(rust, chalk * 0.5));
-  s.ao = float(fKind.z >> 8) / 31.0 * k.cavity * mix(1.0, 0.5, fAxis.w) * (1.0 - 0.45 * under);
+  s.ao = float(fKind.z >> 8) / 31.0 * k.cavity * mix(1.0, 0.5, inner) * (1.0 - 0.45 * under);
   s.translucency = 0.0;
   s.height = 30.0;
 
@@ -279,7 +290,7 @@ void main() {
   }
 
   if (uWet > 0.0) { albedo *= mix(1.0, 0.72, uWet * (0.4 + 0.6 * lie)); s.rough = mix(s.rough, 0.22, uWet * (0.5 + 0.5 * lie)); }
-  if (uSnow > 0.0) albedo = mix(albedo, vec3(0.78, 0.80, 0.84), uSnow * lie * step(0.0, 0.5 - fAxis.w));
+  if (uSnow > 0.0) albedo = mix(albedo, vec3(0.78, 0.80, 0.84), uSnow * lie * step(0.0, 0.5 - inner));
   s.albedo = albedo;
   s.normal = N;
 
@@ -292,8 +303,8 @@ void main() {
   }
   if (fKind.w == ARCH || fKind.w == INNER) {
     float far = len - p.x;
-    E += (fGlow0 * 7.0 / (7.0 + p.x * p.x) + fGlow1 * 7.0 / (7.0 + far * far)) * (1.0 - 0.45 * fAxis.w) * (fKind.w == ARCH ? inward(N, w.z) : 1.0);
-  } else if (fKind.w == NORTH) E += mix(fGlow0, fGlow1, p.x / len) * climb(vShow.y) * (1.0 - 0.3 * fAxis.w);
+    E += (fGlow0 * 7.0 / (7.0 + p.x * p.x) + fGlow1 * 7.0 / (7.0 + far * far)) * (1.0 - 0.45 * inner) * (fKind.w == ARCH ? inward(N, w.z) : 1.0);
+  } else if (fKind.w == NORTH) E += mix(fGlow0, fGlow1, p.x / len) * climb(vShow.y) * (1.0 - 0.3 * inner);
   else if (fKind.w == FENCE) E += mix(fGlow0, fGlow1, p.x / len) * 0.34 / (0.05 + p.y * p.y); // the strip runs just outside
   s.emissive = s.albedo / PI * E * (E == vec3(0.0) ? 0.0 : powerAt(w.xz));
   if (fKind.w == ROPE || fKind.w == STRIP) {

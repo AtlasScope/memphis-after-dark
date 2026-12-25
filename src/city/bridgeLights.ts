@@ -90,7 +90,7 @@ function choose(d: Day, event: Levers['event']): Theme {
   const race = d.weekday === 6 ? d.day : d.weekday === 5 ? d.day + 1 : 99 // the first Saturday in December and the eve
   if (d.month === 12 && race <= 7) return pick('St. Jude Memphis Marathon', [RED, WHITE, MAGENTA], 'reconstructed', RED)
   if ((d.month === 12 && d.day === 31) || (d.month === 1 && d.day === 1)) return pick('New Year', [GOLD, WHITE, AZURE], 'simulated', GOLD)
-  if (d.month === 12 && d.day > 10) return pick('Holiday colors', [RED, GREEN, WHITE], 'reconstructed', d.day % 2 ? GREEN : RED)
+  if (d.month === 12 && d.day > 10) return pick('the holidays', [RED, GREEN, WHITE], 'reconstructed', d.day % 2 ? GREEN : RED)
   const some = hash01(d.number, 11) < 0.55
   if (d.month === 2 && some) return pick('Black History Month', [RED, GREEN, GOLD], 'reconstructed')
   if (d.month === 5 && some && (d.weekday === 0 || d.weekday > 4)) return pick('Memphis in May', [MAGENTA, GOLD, TEAL], 'reconstructed')

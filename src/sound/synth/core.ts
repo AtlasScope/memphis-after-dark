@@ -194,6 +194,15 @@ export function spectrum(points: readonly (readonly [number, number])[]): (f: nu
   }
 }
 
+/**
+ * The same for levels of third octaves, which is how a sound level meter shows them and how nearly every table gives them.
+ * A band holds more hertz the higher it lies, so written per hertz the same sound falls by three decibels more an octave.
+ */
+export function bands(points: readonly (readonly [number, number])[]): (f: number) => number {
+  const level = spectrum(points)
+  return (f) => level(f) * Math.sqrt(1000 / f)
+}
+
 /** A slow, seamless wander with unit variance, made of whole cycles between `lo` and `hi` hertz. */
 export function wander(n: number, rate: number, seed: number, lo: number, hi: number): Float32Array {
   const r = rng(seed)

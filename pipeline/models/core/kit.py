@@ -19,7 +19,7 @@ for p in (HERE.parents[1], HERE.parent):
 
 from arch import Frame, arch_shape, hip, awning, ccw, cut_wall, equipment, flag, grow, mast, railing, slopes, spire, stairs, sweep, up, walls  # noqa: E402,F401
 from mesh_format import (BRICK, CHURCH, CIVIC, CLADDING, CONCRETE, CORRUGATED, FLATS, GLASS, HOTEL, HOUSE, LAMP, LATTICE, MATTE, METAL, OFFICE, PAINT, PARKING,  # noqa: E402,F401
-                         PLANTING, SHOP, SIGN, STONE, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, MeshBuilder, lettering)
+                         PLANTING, POOL, SHOP, SIGN, STONE, TURF, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, MeshBuilder, lettering)
 
 UP = np.array([0.0, 1.0, 0.0])
 DARK = (30, 31, 33)
@@ -51,6 +51,57 @@ def quads(b, p, uv=None, **kw):
     return b.add(p.reshape(-1, 3), np.repeat(n, 4, 0), tri, uv=uv.reshape(-1, 2), **kw)
 
 
+def lot(b, part, cell, cols=1):
+    """Moves what was drawn last to other cells of its window pattern.
+
+    The shader draws by cell which rooms are lit and which blinds are down: windows drawn one by one would all be cell
+    nought and light up together. Whole steps of six keep the panes of one shop together; the numbers stay small enough
+    for the packed uv and below 1024, where stone changes its pattern.
+    """
+    bay, storey = b.presets[part - 1][:2]
+    room = int((900.0 / bay - cols) / 6)
+    b.uv[-1] = b.uv[-1] + [6 * (cell[0] % room) * bay if room > 0 else 0.0, cell[1] * storey]
+    return b
+
+
+def small_stones(b, k=1.5, first=0):
+    """Stone walls drawn since `first` in blocks k times smaller than the shared pattern's 1.2 by 0.6 metres; windows stay as they are."""
+    again = {}
+    for i in range(first, len(b.uv)):
+        ours = b.c[i][:, 3] == STONE
+        if not ours.any() or b.uv[i][ours].max() > 1024:
+            continue
+        part = int(b.p[i][0, 3])
+        if part:
+            v = b.presets[part - 1]
+            if part not in again:
+                v2 = tuple(float(np.float32(x * k)) if j < 8 or j == 11 else x for j, x in enumerate(v))
+                if v2 not in b.presets:
+                    b.presets.append(v2)
+                again[part] = b.presets.index(v2) + 1
+            b.p[i][:, 3] = again[part]
+            first_, last = np.floor(b.uv[i][:, 0].min() / v[0] + 1e-3), np.ceil(b.uv[i][:, 0].max() / v[0] - 1e-3)
+            b.uv[i][:, 0] -= (first_ - first_ % max(1, int(900 / k / v[0] - last + first_))) * v[0]  # stays below 1024, see lot()
+        b.uv[i] = np.where(ours[:, None], b.uv[i] * k, b.uv[i])
+    return b
+
+
+def grooved(b, first, step=0.41):
+    """Plain stone walls drawn since `first` get level grooves every `step` metres: the marked uv of solid.frag.glsl."""
+    for i in range(first, len(b.uv)):
+        ours = (b.c[i][:, 3] == STONE) & (b.p[i][:, 3] == 0)
+        b.uv[i] = np.where(ours[:, None], b.uv[i] * [0.66 / (2.2 * step), 0.375 / step] + [0, 1024], b.uv[i])
+    return b
+
+
+def craggy(b, first):
+    """Plain stone walls drawn since `first` become rock-faced ashlar: the marked uv of solid.frag.glsl."""
+    for i in range(first, len(b.uv)):
+        ours = (b.c[i][:, 3] == STONE) & (b.p[i][:, 3] == 0)
+        b.uv[i] = np.where(ours[:, None], b.uv[i] + [1024, 0], b.uv[i])
+    return b
+
+
 def offset(line, d):
     """An open line of a plan moved d metres outwards (left to right seen from outside) with mitred corners."""
     p = np.asarray(line, float)
@@ -79,7 +130,8 @@ def run(b, line, profile, h, caps=True, **kw):
 
 
 def flatten(b, shape, place, normal, turn=False, **kw):
-    """Fills a flat shape. place: (n, 2) points of the shape to scene points; turn: the shape is seen from behind."""
+    """Fills a flat shape. place: (n, 2) points of the shape to scene points; normal: one, or a function of those points;
+    turn: the shape is seen from behind."""
     import mapbox_earcut as earcut
 
     for g in getattr(shape, "geoms", [shape]):
@@ -91,7 +143,7 @@ def flatten(b, shape, place, normal, turn=False, **kw):
         t = earcut.triangulate_float64(q, np.cumsum([len(r) for r in rings]).astype(np.uint32)).reshape(-1, 3)
         a, c, d = q[t[:, 0]], q[t[:, 1]], q[t[:, 2]]
         cw = ((c[:, 0] - a[:, 0]) * (d[:, 1] - a[:, 1]) - (c[:, 1] - a[:, 1]) * (d[:, 0] - a[:, 0]) < 0) != turn
-        b.add(place(q), np.tile(normal, (len(q), 1)), np.where(cw[:, None], t[:, ::-1], t), uv=q - np.floor(q.min(0) / 1.2) * 1.2, **kw)
+        b.add(place(q), normal(q) if callable(normal) else np.tile(normal, (len(q), 1)), np.where(cw[:, None], t[:, ::-1], t), uv=q - np.floor(q.min(0) / 1.2) * 1.2, **kw)
     return b
 
 
@@ -143,30 +195,39 @@ class Face:
         self.blocks([(s0, s1, h0, h1)], out, faces="f", fine=fine, **kw)
         return self
 
-    def win(self, s0, s1, h0, h1, rows, cols, win, out=0.0, fine=False, **kw):
-        """Wall with rows x cols windows. win: keywords of MeshBuilder.glazing."""
+    def win(self, s0, s1, h0, h1, rows, cols, win, out=0.0, fine=False, cell=None, **kw):
+        """Wall with rows x cols windows. win: keywords of MeshBuilder.glazing; cell: see lot()."""
         b = self.d if fine else self.b
         n = lambda x: max(0.05, round(x / 0.05) * 0.05)
         part = b.glazing(**({"bay": n((s1 - s0) / cols), "storey": n((h1 - h0) / rows)} | win))
         p, q = self.plan(s0, out), self.plan(s1, out)
         b.wall((p[0], -p[1]), (q[0], -q[1]), h0, h1, part=part, cols=cols, rows=rows, **kw)
+        plain = win.get("shop") or win.get("deck") or win.get("level") == 0.0
+        lot(b, part, ((0, 0) if plain else (self.lot(s0), 0)) if cell is None else cell, cols)
         return self
+
+    def lot(self, s, h=0.0):
+        """A number that differs from window to window of a building and stays the same from build to build."""
+        return int(abs(s * 3.1 + h * 5.3 + self.a[0] * 7.7 + self.a[1] * 2.3) * 4)
 
     def pane(self, s0, s1, h0, h1, out=0.0, mull=(0, 0), fine=False, bar=0.035, color=(120, 120, 118), mat=MATTE, ao=1.0, **win):
         """One sheet of framed glass that fills its place. mull: how many lights across and up."""
         w, h = s1 - s0, h1 - h0
         m = (w / mull[0] if mull[0] > 1 else 0, h / mull[1] if mull[1] > 1 else 0)
+        if "cell" not in win and not win.get("shop") and win.get("level") != 0.0:
+            win["cell"] = (self.lot(s0, h0), int(abs(h0) * 1.9) % 31)
+        cell = win.pop("cell", (0, 0))
         # Bars are counted from the middle of a pane, so an even number across needs the grid moved by half a light.
         if mull[0] > 1 and mull[0] % 2:
-            self.pane_odd(s0, s1, h0, h1, out, mull, fine, bar, win, color, mat, ao)
+            self.pane_odd(s0, s1, h0, h1, out, mull, fine, bar, win, color, mat, ao, cell)
             return self
-        return self.win(s0, s1, h0, h1, 1, 1, dict(w=w, h=h, recess=0.0, mull=m, bar=bar) | win, out=out, fine=fine, color=color, mat=mat, ao=ao)
+        return self.win(s0, s1, h0, h1, 1, 1, dict(w=w, h=h, recess=0.0, mull=m, bar=bar) | win, out=out, fine=fine, cell=cell, color=color, mat=mat, ao=ao)
 
-    def pane_odd(self, s0, s1, h0, h1, out, mull, fine, bar, win, color, mat, ao):
+    def pane_odd(self, s0, s1, h0, h1, out, mull, fine, bar, win, color, mat, ao, cell):
         """An odd number of lights: one cell per light, each framed by half a bar."""
         w = (s1 - s0) / mull[0]
         m = (0, (h1 - h0) / mull[1] if mull[1] > 1 else 0)
-        self.win(s0, s1, h0, h1, 1, mull[0], dict(w=w, h=h1 - h0, recess=0.0, mull=m, bar=bar * 0.7) | win, out=out, fine=fine, color=color, mat=mat, ao=ao)
+        self.win(s0, s1, h0, h1, 1, mull[0], dict(w=w, h=h1 - h0, recess=0.0, mull=m, bar=bar * 0.7) | win, out=out, fine=fine, cell=cell, color=color, mat=mat, ao=ao)
 
     def blocks(self, rects, out, back=0.0, faces="flrtb", fine=False, soft=0.55, **kw):
         """Bodies standing on the wall: rects [(s0, s1, h0, h1)...], from `back` to `out` metres in front of it.
@@ -278,7 +339,7 @@ class Face:
         g = self.highest(s0, s1) if h0 is None else h0
         stall, reveal = stall or dict(color=(60, 60, 60), mat=STONE), reveal or dict(color=(90, 88, 84), mat=STONE)
         self.hollow(s0, s1, g - 0.02, h1, depth, sides="lrt", **reveal)
-        look = dict(frame=frame, glass=tint, use=use, shop=True, blinds=blinds) | ({} if level is None else {"level": level})
+        look = dict(frame=frame, glass=tint, use=use, shop=True, blinds=blinds, seed=(0.37, 0.58, 0.79)[self.lot(s0) % 3]) | ({} if level is None else {"level": level})
         cuts = [(s0, s1)] if door is None else [(s0, door[0] - door[1] / 2), (door[0] + door[1] / 2, s1)]
         t = h1 - transom
         for p, q in cuts:
@@ -600,6 +661,72 @@ def rosette(b, r, petals=8, z=0.05, color=(214, 210, 200), eye=None, mat=STONE):
     return b
 
 
+LEAFY = 1950.0  # raises both uv of PLANTING: solid.frag.glsl then draws small leaves; uv in metres
+
+
+def bush(b, at, r, h, seed=1, color=(66, 84, 48), sides=9, sprays=34):
+    """A dense shrub standing at a point of the mesh: a lumpy body under drawn leaves, and loose sprays that break its outline."""
+    rng, rows = np.random.default_rng(seed), 5
+    phi, th = np.linspace(-0.3, np.pi / 2, rows)[:, None], (np.linspace(0, 2 * np.pi, sides, endpoint=False) + rng.random())[None]
+    lump = 1 + rng.normal(0, 0.11, (rows, sides)).clip(-0.2, 0.2)
+    lump[-1] = lump[-1, 0]
+    n = np.stack([np.cos(phi) * np.cos(th), np.broadcast_to(np.sin(phi), lump.shape), np.cos(phi) * np.sin(th)], -1)
+    v = n * (r, 0.72 * h, r) * lump[..., None] + np.asarray(at, float) + (0, 0.28 * h, 0)
+    down = np.linspace(1.25 * h + 0.5 * r, 0, rows)[:, None]  # the leaves are laid out from the top, so there is no seam
+    uv = LEAFY + np.stack([down * np.cos(th), down * np.sin(th)], -1)
+    i, j = (k.ravel() for k in np.meshgrid(np.arange(rows - 1), np.arange(sides), indexing="ij"))
+    q = lambda i, j: i * sides + j % sides
+    tri = np.concatenate([np.stack([q(i, j), q(i + 1, j + 1), q(i, j + 1)], 1), np.stack([q(i, j), q(i + 1, j), q(i + 1, j + 1)], 1)[i < rows - 2]])
+    v, n, uv = v.reshape(-1, 3), n.reshape(-1, 3), uv.reshape(-1, 2)
+    b.add(v, n, tri, uv=uv, color=np.array(color) * rng.choice([0.72, 0.84, 0.96], (len(v), 1)), mat=PLANTING)
+    k = rng.choice(np.flatnonzero(v[:, 1] > at[1] + 0.12 * h), sprays)
+    out = n[k] + rng.normal(0, 0.4, (sprays, 3))
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    side = np.cross(out, rng.normal(size=(sprays, 3)))
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    size = rng.uniform(0.1, 0.2, (sprays, 1))
+    foot = v[k] + rng.normal(0, 0.12 * r, (sprays, 3)) - out * size * 0.4
+    leaf = np.stack([foot - side * size * 0.4, foot + side * size * 0.4, foot + (out + (0, 0.3, 0)) * size], 1)
+    face = np.cross(leaf[:, 1] - leaf[:, 0], leaf[:, 2] - leaf[:, 0])
+    leaf = np.where((np.sum(face * n[k], 1) < 0)[:, None, None], leaf[:, ::-1], leaf)
+    b.add(leaf.reshape(-1, 3), np.repeat(n[k], 3, 0), np.arange(3 * sprays).reshape(-1, 3), color=np.repeat(np.array(color) * rng.choice([0.86, 1.05, 1.25], (sprays, 1)), 3, 0), mat=PLANTING)
+    return b
+
+
+def hedge(b, a, c, y, wide, tall, seed=1, color=(66, 84, 48), step=0.8):
+    """A clipped hedge along the plan line a to c with an uneven skin of small leaves and rounded ends."""
+    rng = np.random.default_rng(seed)
+    a, c = np.asarray(a, float), np.asarray(c, float)
+    L = float(np.linalg.norm(c - a))
+    t = (c - a) / L
+    o = np.array([t[1], -t[0]])
+    prof = np.array([(-0.5, 0.0), (-0.52, 0.55), (-0.42, 0.97), (0.0, 1.02), (0.42, 0.97), (0.52, 0.55), (0.5, 0.0)]) * (wide, tall)
+    n, m = max(2, round(L / step)), len(prof)
+    along = np.concatenate([[0], np.linspace(0, L, n + 1), [L]])
+    grid = np.empty((n + 3, m, 3))
+    for i, x in enumerate(along):
+        q = prof * ((0.0, 0.0) if i in (0, n + 2) else (1, 1)) + ((0, 0.5 * tall) if i in (0, n + 2) else (0, 0))
+        q = q + rng.normal(0, 0.05 * min(wide, tall) ** 0.5, q.shape).clip(-0.1, 0.1) * (0 < i < n + 2) * (prof[:, 1:] > 0)
+        e = a + t * x + q[:, :1] * o
+        grid[i] = np.stack([e[:, 0], y + q[:, 1], -e[:, 1]], 1)
+    girth = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(prof, axis=0), axis=1))])
+    uv = LEAFY + np.stack(np.meshgrid(along + 0.5 * tall * (np.arange(n + 3) > n + 1) - 0.5 * tall * (np.arange(n + 3) < 1) + tall, girth, indexing="ij"), -1)
+    i, j = (k.ravel() for k in np.meshgrid(np.arange(n + 2), np.arange(m - 1), indexing="ij"))
+    q = lambda i, j: i * m + j
+    tri = np.concatenate([np.stack([q(i, j), q(i + 1, j), q(i + 1, j + 1)], 1), np.stack([q(i, j), q(i + 1, j + 1), q(i, j + 1)], 1)])
+    v = grid.reshape(-1, 3)
+    f = np.cross(v[tri[:, 1]] - v[tri[:, 0]], v[tri[:, 2]] - v[tri[:, 0]])
+    tri, f = tri[np.linalg.norm(f, axis=1) > 1e-7], f[np.linalg.norm(f, axis=1) > 1e-7]
+    nrm = np.zeros_like(v)
+    for k in range(3):
+        np.add.at(nrm, tri[:, k], f)
+    mid = up((a + c) / 2, y + tall * 0.3)
+    if np.sum(nrm * (v - np.array(mid))) < 0:
+        tri, nrm = tri[:, ::-1], -nrm
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
+    return b.add(v, nrm, tri, uv=uv.reshape(-1, 2), color=np.array(color) * rng.choice([0.8, 0.92, 1.05], (len(v), 1)), mat=PLANTING)
+
+
 def urn(b, h, color=(205, 200, 190), mat=STONE, sides=8):
     """Small urn or ball finial standing free."""
     p = [(0.16, 0), (0.16, 0.08), (0.07, 0.14), (0.07, 0.22), (0.2, 0.42), (0.24, 0.6), (0.2, 0.72), (0.1, 0.78), (0.1, 0.84), (0.04, 0.95), (0.0, 1.0)]
@@ -631,6 +758,93 @@ def lantern(b, h=0.7, color=(34, 33, 32), glowing=(255, 214, 150), kcd=2.2):
         for z in (-1, 1):
             b.beam((x * w * 0.42, -h * 0.34, h * 0.42 + z * w * 0.42), (x * w * 0.42, h * 0.34, h * 0.42 + z * w * 0.42), 0.025, 0.025, up=(1, 0, 0), color=color, mat=PAINT)
     return b
+
+
+class Round:
+    """A curved wall drawn unrolled: s metres along it from its left end seen from outside, h up, `out` metres in front.
+
+    c, r: middle and radius in the plan; a0, a1: angles of its ends in degrees, against the clock from due east; step:
+    degrees to a facet. Walls take the light as one smooth curve, the glass of a window stands in flat sheets.
+    """
+
+    def __init__(self, b, d, c, r, a0, a1, step=10.0):
+        self.b, self.d, self.c, self.r, self.a0 = b, d, c, r, np.radians(a0)
+        self.L = r * np.radians(a1 - a0)
+        self.lines = np.linspace(0, self.L, max(1, int(round((a1 - a0) / step))) + 1)
+        self.step = r * np.radians(step)
+
+    def plan(self, s, out=0.0):
+        a = self.a0 + s / self.r
+        return (self.c[0] + (self.r + out) * np.cos(a), self.c[1] + (self.r + out) * np.sin(a))
+
+    def at(self, s, h, out=0.0):
+        s, h, out = np.broadcast_arrays(np.asarray(s, float), np.asarray(h, float), np.asarray(out, float))
+        x, y = self.plan(s, out)
+        return np.stack([x, h, -y], -1)
+
+    def away(self, q):
+        a = self.a0 + q[:, 0] / self.r
+        return np.stack([np.cos(a), 0 * a, -np.sin(a)], 1)
+
+    def row(self, step):
+        """Middles of evenly spaced things about `step` apart."""
+        n = max(1, int(round(self.L / step)))
+        return (np.arange(n) + 0.5) * self.L / n
+
+    def sheet(self, shape, out=0.0, back=None, fine=False, side=None, rim=True, **look):
+        """A shape in (s, h) laid round the curve; with `back` its edges are drawn from there, without `rim` only those of its openings."""
+        b = self.d if fine else self.b
+        x0, y0, x1, y1 = shape.bounds
+        cuts = [x0, *self.lines[(self.lines > x0 + 1e-3) & (self.lines < x1 - 1e-3)], x1]
+        pieces = [shape.intersection(shapely.box(a, y0 - 1, c, y1 + 1)) for a, c in zip(cuts, cuts[1:])]
+        for g in pieces:
+            g = shapely.MultiPolygon([k for k in shapely.get_parts(g, return_index=False) if k.geom_type == "Polygon"])
+            flatten(b, g, lambda q: self.at(q[:, 0], q[:, 1], out), self.away, **look)
+        if back is not None:
+            for g in getattr(shape, "geoms", [shape]):
+                g = shapely.geometry.polygon.orient(g)
+                for r in [*([g.exterior] if rim else []), *g.interiors]:
+                    way = np.unique(np.concatenate([[r.project(shapely.Point(q)) for q in r.coords[:-1]], *[
+                        [r.project(k) for k in shapely.get_parts(r.intersection(shapely.LineString([(x, y0 - 1), (x, y1 + 1)]))) if k.geom_type == "Point"] for x in cuts[1:-1]], [r.length]]).round(5))
+                    q = np.array([r.interpolate(k).coords[0] for k in way])
+                    a, c = q[:-1], q[1:]
+                    quads(b, np.stack([self.at(a[:, 0], a[:, 1], back), self.at(c[:, 0], c[:, 1], back), self.at(c[:, 0], c[:, 1], out), self.at(a[:, 0], a[:, 1], out)], 1), **({"ao": 0.8} | look | (side or {})))
+        return self
+
+    def band(self, profile, h, a=0.0, c=None, **look):
+        """A moulding round the curve between a and c. profile: [(out, up)...], underside first."""
+        s = np.array([a, *self.lines[(self.lines > a + 1e-3) & (self.lines < (self.L if c is None else c) - 1e-3)], self.L if c is None else c])
+        pr = np.asarray(profile, float)
+        for (o0, h0), (o1, h1) in zip(pr, pr[1:]):
+            m = max(np.hypot(o1 - o0, h1 - h0), 1e-9)
+            flat = np.repeat(self.away(np.stack([s, s], 1)) * ((h1 - h0) / m), 2, 0) - UP * ((o1 - o0) / m)
+            v = np.stack([self.at(s, h + h0, o0), self.at(s, h + h1, o1)], 1).reshape(-1, 3)
+            k = np.arange(len(s) - 1)[:, None] * 2
+            shade = 0.55 if o1 > o0 + 1e-6 and abs(h1 - h0) < 0.6 * (o1 - o0) else 1.0
+            self.b.add(v, flat, np.concatenate([k + [0, 2, 3], k + [0, 3, 1]]), uv=np.stack([np.repeat(s, 2), np.tile([h0 - pr[0, 1], h1 - pr[0, 1] + abs(o1 - o0)], len(s))], 1), **({"ao": shade} | look))
+        return self
+
+    def window(self, x0, x1, y0, y1, win, deep=0.16, arch=False, sill=None):
+        """One curved window, its glass `deep` metres in. Gives the opening to be cut from the wall.
+
+        The glass is one sheet with one normal, so that the shader sees a single window and not one for every facet.
+        """
+        w, h = x1 - x0, y1 - y0
+        s = np.linspace(x0, x1, max(1, int(round(w / self.step))) + 1)
+        k = np.arange(len(s) - 1)[:, None] * 2
+        part = self.b.glazing(**(dict(bay=w, storey=h, w=w, h=h, recess=0.0, mull=(0, h / 2), bar=0.08) | win))
+        look = dict(color=win.get("frame", DARK), mat=PAINT)
+        self.b.add(np.stack([self.at(s, y0, -deep), self.at(s, y1, -deep)], 1).reshape(-1, 3), np.tile(self.away(np.array([[(x0 + x1) / 2, 0.0]])), (2 * len(s), 1)),
+                   np.concatenate([k + [0, 2, 3], k + [0, 3, 1]]), uv=np.stack([np.repeat(s - x0, 2), np.tile([0.0, h], len(s))], 1), part=part, **look)
+        lot(self.b, part, (int(abs(x0 * 3.1 + self.c[0] * 7.7 + self.c[1] * 2.3) * 4), int(abs(y0) * 1.9) % 31))
+        shape = shapely.box(x0, y0, x1, y1)
+        if arch:
+            shape = arch_shape((x0 + x1) / 2, w, y0, y1, steps=8)
+            ring = shape.difference(shape.buffer(-0.08, join_style="mitre"))
+            self.sheet(ring.intersection(shapely.box(x0, y1 - w / 2 - 0.05, x1, y1)), 0.01 - deep, **look)
+        if sill:
+            self.sheet(shapely.box(x0 - 0.12, y0 - 0.14, x1 + 0.12, y0), 0.07, 0.0, fine=True, **sill)
+        return shape
 
 
 # Roofs ---------------------------------------------------------------------------------------------------------------

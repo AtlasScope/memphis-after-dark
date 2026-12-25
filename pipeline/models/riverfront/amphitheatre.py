@@ -38,18 +38,23 @@ ROOF = [(136.0, 291.8), (151.5, 299.8), (155.6, 315.8), (148.6, 331.6), (146.6, 
 
 
 def parapet(b, line, soil, h=1.05, w=0.3, foot=1.6, **kw):
-    """A low solid wall along a line that follows the ground."""
-    for p, q in zip(line, line[1:]):
-        n = max(1, int(np.hypot(q[0] - p[0], q[1] - p[1]) / 8))
-        for k in range(n):
-            a = np.add(p, np.subtract(q, p) * k / n)
-            c = np.add(p, np.subtract(q, p) * (k + 1) / n)
-            ya, yc = float(soil(*a)), float(soil(*c))
-            t = (c - a) / np.linalg.norm(c - a)
-            o = np.array([t[1], -t[0]]) * w / 2
-            for s, (g, i, yg, yi) in ((1, (a, c, ya, yc)), (-1, (c, a, yc, ya))):
-                quad(b, [up(g + s * o, yg - foot), up(i + s * o, yi - foot), up(i + s * o, yi + h), up(g + s * o, yg + h)], uv=[(0, 0), (6, 0), (6, 2), (0, 2)], **(conc | kw))
-            quad(b, [up(a + o, ya + h), up(c + o, yc + h), up(c - o, yc + h), up(a - o, ya + h)], color=PALE, mat=CONCRETE)
+    """A low solid wall along a line that follows the ground, mitred at its corners."""
+    line, rows = np.asarray(line, float), []
+    d = np.diff(line, axis=0)
+    long = np.linalg.norm(d, axis=1)
+    side = np.stack([d[:, 1], -d[:, 0]], 1) / long[:, None] * w / 2
+    mid = side[:-1] + side[1:]
+    corner = np.concatenate([side[:1], mid * (w / 2) ** 2 / np.sum(mid * side[1:], 1, keepdims=True), side[-1:]])
+    for i, n in enumerate(np.maximum(long // 8, 1).astype(int)):
+        rows += [(line[i] + d[i] * k / n, side[i] if k else corner[i]) for k in range(n)]
+    rows = [(p, o, float(soil(*p))) for p, o in [*rows, (line[-1], corner[-1])]]
+    kw = dict(uv=[(0, 0), (6, 0), (6, 2), (0, 2)]) | conc | kw
+    for (a, o, ya), (c, q, yc) in zip(rows, rows[1:]):
+        quad(b, [up(a + o, ya - foot), up(c + q, yc - foot), up(c + q, yc + h), up(a + o, ya + h)], **kw)
+        quad(b, [up(c - q, yc - foot), up(a - o, ya - foot), up(a - o, ya + h), up(c - q, yc + h)], **kw)
+        quad(b, [up(a + o, ya + h), up(c + q, yc + h), up(c - q, yc + h), up(a - o, ya + h)], color=PALE, mat=CONCRETE)
+    for (p, o, y), s in ((rows[0], 1), (rows[-1], -1)):
+        quad(b, [up(p - o * s, y - foot), up(p + o * s, y - foot), up(p + o * s, y + h), up(p - o * s, y + h)], **kw)
 
 
 def bench(fine, g, h, yg, yh, out, color, width=0.34):
@@ -59,7 +64,21 @@ def bench(fine, g, h, yg, yh, out, color, width=0.34):
     quad(fine, top, color=color, mat=PAINT)
     quad(fine, [up(g + o, yg + 0.33), up(h + o, yh + 0.33), up(h + o, yh + 0.45), up(g + o, yg + 0.45)], color=color, mat=PAINT)
     quad(fine, [up(h - o, yh + 0.33), up(g - o, yg + 0.33), up(g - o, yg + 0.45), up(h - o, yh + 0.45)], color=color, mat=PAINT, ao=0.8)
-    return o
+    for p, y, s in ((g, yg, 1), (h, yh, -1)):
+        quad(fine, [up(p - o * s, y + 0.33), up(p + o * s, y + 0.33), up(p + o * s, y + 0.45), up(p - o * s, y + 0.45)], color=color, mat=PAINT, ao=0.9)
+
+
+def curb(fine, g, h, yg, yh, out, ends, top):
+    """The concrete sill under a bench, set back from its front edge. ends: does it stop at g, does it stop at h; top: does
+    it show between single seats."""
+    near, far, kw = out * 0.09, out * -0.15, dict(color=(142, 122, 98), mat=CONCRETE)
+    quad(fine, [up(g + near, yg - 0.25), up(h + near, yh - 0.25), up(h + near, yh + 0.34), up(g + near, yg + 0.34)], ao=0.7, **kw)
+    quad(fine, [up(h + far, yh - 0.25), up(g + far, yg - 0.25), up(g + far, yg + 0.34), up(h + far, yh + 0.34)], ao=0.6, **kw)
+    if top:
+        quad(fine, [up(g + near, yg + 0.34), up(h + near, yh + 0.34), up(h + far, yh + 0.34), up(g + far, yg + 0.34)], **kw)
+    for p, y, a, c, stop in ((g, yg, far, near, ends[0]), (h, yh, near, far, ends[1])):
+        if stop:
+            quad(fine, [up(p + a, y - 0.25), up(p + c, y - 0.25), up(p + c, y + 0.34), up(p + a, y + 0.34)], ao=0.75, **kw)
 
 
 def seats(fine, soil):
@@ -84,9 +103,7 @@ def seats(fine, soil):
                 for j in range(m):  # single seats show as a broken line
                     u, w = (j + 0.12) / m if m > 1 else 0, (j + 0.88) / m if m > 1 else 1
                     bench(fine, g + (h - g) * u, g + (h - g) * w, yg + (yh - yg) * u, yg + (yh - yg) * w, out, color, 0.42 if m > 1 else 0.34)
-                step = [up(g, yg - 0.25), up(h, yh - 0.25), up(h, yh + 0.34), up(g, yg + 0.34)]
-                quad(fine, step, color=(142, 122, 98), mat=CONCRETE, ao=0.7)
-                quad(fine, [step[k] for k in (1, 0, 3, 2)], color=(142, 122, 98), mat=CONCRETE, ao=0.6)
+                curb(fine, g, h, yg, yh, out, (i == 0, i == n - 1), m > 1)
 
 
 def truss(b, a, c, depth, n, w=0.18, up_=(0, 1, 0)):

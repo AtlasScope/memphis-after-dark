@@ -7,9 +7,9 @@ import numpy as np
 import shapely
 
 from arch import cut_wall, flag
-from mesh_format import CONCRETE, CORRUGATED, MATTE, METAL, OFFICE, PAINT, PLANTING, STONE
+from mesh_format import CONCRETE, CORRUGATED, HOSPITAL, MATTE, METAL, OFFICE, PAINT, PLANTING, STONE
 
-from .parts import Site, beacon, dish, parapet
+from .parts import Site, beacon, dish, parapet, ribbon
 
 FACE, SILL, SOFFIT, STAIN = (200, 195, 186), (216, 212, 204), (168, 163, 154), (176, 170, 160)
 PANE = (18, 21, 25)
@@ -24,12 +24,20 @@ WIDE = [(1.21 + 5.84 * i + 0.37, 1.21 + 5.84 * (i + 1) - 0.37) for i in range(7)
 SHORT = [(1.4, 12.4), (13.45, 21.15), (22.2, 33.2)]                                    # and of the short ones
 
 
+LATE = (0, 1, 7, 15)  # rows with light far into the evening, besides the tallest one: the top three in 2022, single ones in 2026
+
+
 def windows(b):
     kw = dict(frame=(44, 44, 46), glass=PANE, blinds=0.25, mirror=0.22, bar=0.03, recess=0.03, use=OFFICE)
+    # A cell is as high as a storey, though only its lower part shows between the spandrels: lower cells would be averaged
+    # too early with distance, and every window of the tower would glow a little.
+    part = lambda h, seed, **look: ribbon(b, 1.275, S, h + 0.6, lift=(h - S) / 2, seed=seed, **(kw | look))
+    late = dict(use=HOSPITAL, cool=0.0)  # lit two times out of three until ten at night, in a warmer white
     return {
-        "pane": b.glazing(bay=1.275, storey=1.72, w=1.245, h=1.70, seed=0.81, **kw),
-        "top": b.glazing(bay=1.275, storey=2.13, w=1.245, h=2.09, seed=0.83, **kw),
-        "hall": b.glazing(bay=1.23, storey=8.0, w=1.2, h=7.9, mull=(0, 2.6), seed=0.85, **(kw | dict(blinds=0.0, level=0.03))),
+        "pane": part(2 * HALF, 0.81),
+        "late": part(2 * HALF, 0.82, **late),
+        "top": part(HIGH[1] - HIGH[0], 0.83, **late),
+        "hall": ribbon(b, 1.23, 8.0, 8.4, across=2.6, seed=0.85, **(kw | dict(blinds=0.0, level=0.03))),
     }
 
 
@@ -55,10 +63,10 @@ def crate(b, w, g, openings):
     w.moulds(b, a, c, ROW(0) + HALF, [(0, 1.4), (-BACK, HIGH[0] - ROW(0) - HALF)], ends=False, color=STAIN, mat=CONCRETE)
     w.moulds(b, a, c, HIGH[1], [(-BACK, 0), (0, HEAD - HIGH[1])], ends=False, color=STAIN, mat=CONCRETE, ao=0.7)
     for p, q in openings:
-        n = max(2, 2 * round((q - p) / 2.55))
+        n = max(1, round((q - p) / 2.55))
         for k in range(LAST + 1):
-            w.wall(b, p, q, ROW(k) - HALF, ROW(k) + HALF, d=-BACK, part=g["pane"], cols=n, rows=1, color=(60, 60, 62), mat=PAINT)
-        w.wall(b, p, q, *HIGH, d=-BACK, part=g["top"], cols=n, rows=1, color=(60, 60, 62), mat=PAINT)
+            w.wall(b, p, q, ROW(k) - HALF, ROW(k) + HALF, d=-BACK, part=g["late" if k in LATE else "pane"], cols=n, rows=2 * HALF / S, color=(60, 60, 62), mat=PAINT)
+        w.wall(b, p, q, *HIGH, d=-BACK, part=g["top"], cols=n, rows=(HIGH[1] - HIGH[0]) / S, color=(60, 60, 62), mat=PAINT)
     # Blank band and its joints.
     w.wall(b, 0, L, HEAD, TOP, **concrete)
     joints = [(p + q) / 2 for p, q in zip(edges[2:-1:2], edges[1:-1:2])] if len(openings) > 3 else np.linspace(0, L, 6)[1:-1]

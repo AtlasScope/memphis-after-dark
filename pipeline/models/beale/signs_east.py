@@ -410,14 +410,14 @@ def arch_sign(block, key, a, c, y):
             t = [*put("HOME", -span / 2 + a_ / 2 + 0.1, 0.9, a_), *put("OF", -0.35, 0.36, 0.72, 0.5), *put("THE", -0.35, 0.36, 0.95, 0.04), *put("BLUES", span / 2 - b_ / 2 - 0.1, 0.9, b_)]
         shell = shapely.union_all([q.buffer(0.06, join_style="round", quad_segs=3) for q in t])
         F.board = shell
-        F.paint(shell, (206, 214, 220), 0.0, thick=0.2, edge=(190, 198, 206))
+        F.paint(shell, (206, 214, 220), 0.0, thick=0.2, edge=(190, 198, 206), back=(24, 25, 28))
         faces = shapely.union_all(t)
         F.paint(faces, (52, 132, 204), 0.012)
         F.panel(faces.buffer(-0.012), (38, 96, 255), 0.030, d=0.02)
         F.outline(t, "ice", inset=0.012, d=0.06, r=0.009)
         F.outline(t, "sky", inset=0.062, d=0.06, least=0.5, r=0.008)
         plate = rect(m - 2.15, 5.5 - y0, m + 2.15, 6.2 - y0)
-        F.paint(plate, (28, 30, 34), 0.02, thick=0.24)
+        F.paint(plate, (28, 30, 34), 0.02, thick=0.24, back=(24, 25, 28))
         F.text(low, m, 5.66 - y0, 0.38, "josefin-sans", (238, 238, 232), weight=700, width=2.7 if low == "MEMPHIS" else 3.3, d=0.026)
         F.board = shapely.union_all([shell, plate])
         for e in (-1, 1):

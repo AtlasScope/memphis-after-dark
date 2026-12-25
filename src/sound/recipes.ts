@@ -4,7 +4,7 @@ import { mortar, shell } from './synth/bangs'
 import { bass } from './synth/bass'
 import type { Clip } from './synth/core'
 import { bird, cicadas, combs, crickets, geese, katydids, pebbles, peepers, toads, treefrogs, type Bird } from './synth/creatures'
-import { bikes, compressor, engine, motorcycle, streetcar, type EngineName } from './synth/engines'
+import { airBrake, bikes, compressor, engine, motorcycle, streetcar, type EngineName } from './synth/engines'
 import { guitar, type GuitarNote, type GuitarTone } from './synth/guitar'
 import { clack, crossingBell, crossingCall, fogSignal, gong, hoof, rolling, squeal, steel } from './synth/iron'
 import { brushSwirl, brushTap, hat, hatFoot, kick, rim, shaker } from './synth/kit'
@@ -38,6 +38,7 @@ export interface Orders {
   joint: { seed: number }
   gong: { seed: number }
   hoof: { seed: number }
+  brake: { seed: number }
   bell: { seed: number }
   horn: { seed: number; brisk: boolean }
   fog: { seed: number }
@@ -121,6 +122,7 @@ const RECIPES: Recipes = {
   joint: (o) => joint(12000, o.seed),
   gong: (o) => gong(24000, o.seed),
   hoof: (o) => hoof(16000, o.seed),
+  brake: (o) => airBrake(24000, o.seed),
   bell: () => bell(16000),
   horn: (o) => crossingCall(24000, o.seed, o.brisk),
   fog: () => fogSignal(12000),

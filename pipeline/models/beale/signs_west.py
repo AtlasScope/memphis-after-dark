@@ -107,7 +107,9 @@ def blues_city(fr, key):
     c = w / 2
     s, gap, faces = hung(g, fr, key, w, h, thick=0.32, board=rect(0, low, w, top), color=(30, 42, 40), edge=(30, 34, 34))
     red = (188, 34, 38)
+    # In the photograph of 2016 board and forks burn out to yellow, much as clear neon does on film.
     for F in faces:
+        F.glow = 3.0
         full = rect(0, low, w, top)
         F.paint(full.buffer(-0.045, join_style="mitre"), (138, 138, 134), 0.004)
         blocks = [rect(x, y, x + 0.12, y + 0.055) for x in np.arange(0.16, w - 0.2, 0.24) for y in (low + 0.055, top - 0.11)] + [rect(x, y, x + 0.055, y + 0.12) for y in np.arange(low + 0.16, top - 0.2, 0.24) for x in (0.055, w - 0.11)]
@@ -115,7 +117,7 @@ def blues_city(fr, key):
         F.paint(full.buffer(-0.12, join_style="mitre"), (238, 230, 212), 0.009)
         for words, y in (("BLUES", 1.69), ("CAFE", 0.77)):
             t = F.text(words, c, y, 0.69, "rokkitt", red, width=1.5, weight=800, d=0.014)
-            F.outline(t, "red", inset=0.004, d=0.055, r=0.0085)
+            F.outline(t, "orange", inset=0.004, d=0.055, r=0.0085)
         o = disc(c, 1.575, 0.43, ry=0.115)
         F.paint(o, (24, 108, 62), 0.018)
         F.text("CITY", c, 1.525, 0.1, "bowlby-one", CREAM, d=0.022, width=0.46, fine=True)
@@ -123,8 +125,8 @@ def blues_city(fr, key):
         F.script("CITY", c, 1.527, 0.095, "bowlby-one", "mint", r=0.005, d=0.05, width=0.44)
     F = faces[0]
     for x, lean in ((0.46, 19), (c, 1), (w - 0.46, -21)):
-        fork(F, x, top, h - top, lean, -0.16)
-    handles(F, (0.45, c, w - 0.45), low, -0.16)
+        fork(F, x, top, h - top, lean, -0.16, "orange")
+    handles(F, (0.45, c, w - 0.45), low, -0.16, "orange")
     held(fr, key, s, gap, (0.2, 0.54))
     return g
 

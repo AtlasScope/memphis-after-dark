@@ -96,6 +96,14 @@ def as_shape(ring_or_shape):
     return ring_or_shape if hasattr(ring_or_shape, "geom_type") else Polygon(ring_or_shape)
 
 
+def glass_hall(b, p, q, y0, y1, bars, level, color, mat=PAINT, **pattern):
+    """A wall of glass between two plan points with one hall behind it: a single window with many bars, lit as one from nine
+    in the morning to eleven at night. bars: spacing of the upright and the level ones. The seed makes all sides alike."""
+    w, h = float(np.linalg.norm(np.subtract(q, p))), y1 - y0
+    pattern = dict(blinds=0.0, recess=0.06, use=SHOP, seed=0.396) | pattern
+    face(b, p, q, y0, y1, part=b.glazing(w, h, w - 0.06, h - 0.06, mull=bars, level=level, **pattern), cols=1, rows=1, color=color, mat=mat)
+
+
 def floor(b, shape, y, **kw):
     """A level surface: `shape` in plan at height y, seen from above."""
     return sheet(b, as_shape(shape), (0, y, 0), (1, 0, 0), (0, 0, -1), **kw)
@@ -141,7 +149,7 @@ def flat_roof(b, ring, y, parapet=0.9, thick=0.35, color=(118, 116, 112), wall=(
 
 def washed(hue, *strength):
     """uv of a painted part in the light of coloured lamps: hue 0 green to 1 blue, strength 1 is dazzling, 0.3 a glow."""
-    return [(1536 + 256 * hue, 1024 * k) for k in strength]
+    return [(1537 + 255 * hue, 1024 * k) for k in strength]  # clear of the shader's threshold at 1536
 
 
 def wash(b, start, hue, strength):
@@ -159,8 +167,15 @@ def logs(b, shape, at, right, front=0.0, base=-3.0, **kw):
     return sheet(b, as_shape(shape), at, right, (0, 1, 0), front, uv=lambda q: np.stack([q[:, 0] - left + 1802, q[:, 1] - base], 1), mat=MIRROR, **kw)
 
 
-def log(b, pts, radius, sides=9, cut=(186, 150, 128), caps=True, **kw):
-    """A straight peeled log: grain and drying checks run along it, a pattern of the MIRROR material. Its cut ends are paler."""
+def seam(along, down):
+    """uv of a standing seam roof, a pattern of the MIRROR material. along: metres along the eave, to the right as seen from
+    outside; down: metres from the ridge."""
+    return along, 1800.0 + down
+
+
+def log(b, pts, radius, sides=14, cut=((160, 124, 112), (204, 164, 134), (176, 138, 118)), caps=True, **kw):
+    """A straight peeled log: grain and drying checks run along it, a pattern of the MIRROR material. In its cut ends, rosy
+    or pale, the same pattern draws rings."""
     pts = np.asarray(pts, float)
     r = np.broadcast_to(np.asarray(radius, float), len(pts))
     t = (pts[-1] - pts[0]) / np.linalg.norm(pts[-1] - pts[0])
@@ -171,9 +186,10 @@ def log(b, pts, radius, sides=9, cut=(186, 150, 128), caps=True, **kw):
     ring = [p + o * k for p, k in zip(pts, r)]
     along = np.linalg.norm(pts - pts[0], axis=1) + 37.0 * (len(b.uv) % 23)  # no two logs alike
     tri = [q for k in range(len(pts) - 1) for j in range(sides) for q in ((k * n + j, k * n + j + 1, k * n + n + j + 1), (k * n + j, k * n + n + j + 1, k * n + n + j))]
-    b.add(np.concatenate(ring), np.tile(o, (len(pts), 1)), tri, uv=np.stack([np.tile(1900 + a * r.max(), len(pts)), np.repeat(along, n)], 1), **{**kw, "mat": MIRROR})
+    b.add(np.concatenate(ring), np.tile(o, (len(pts), 1)), tri, uv=np.stack([np.tile(1901 + a * r.max(), len(pts)), np.repeat(along, n)], 1), **{**kw, "mat": MIRROR})
     for end, way in ((0, -1), (-1, 1)) if caps else ():
-        b.add(np.concatenate([ring[end][:-1], pts[end][None]]), np.tile(t * way, (n, 1)), [(j, (j + 1) % sides, sides)[::way] for j in range(sides)], **{**kw, "color": cut, "mat": MATTE})
+        uv = np.stack([np.append(np.full(sides, 1901 + r[end]), 1901.0), np.full(n, along[end])], 1)
+        b.add(np.concatenate([ring[end][:-1], pts[end][None]]), np.tile(t * way, (n, 1)), [(j, (j + 1) % sides, sides)[::way] for j in range(sides)], uv=uv, **{**kw, "color": cut[len(b.uv) % len(cut)], "mat": MIRROR})
 
 
 def upright(b, start):

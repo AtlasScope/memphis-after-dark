@@ -14,6 +14,7 @@ import { G, type U } from '../render/globals'
 import { LightField, WITH_LAMPS } from '../render/Lights'
 import { castShadow, LAYER_REFLECT } from '../render/Shadows'
 import type { MeshData } from '../workers/meshes.decode'
+import { between, BOXES, BROAD, broad, whole } from './colossus/casters'
 import { Copies, Rotors } from './colossus/Copies'
 import { Fences } from './colossus/Fences'
 import { Fleet } from './colossus/Fleet'
@@ -75,13 +76,21 @@ class Site {
   }
 
   private place(d: MeshData, fade?: U<number>): Mesh {
+    const { tier, highShadows, shadowSize } = this.ctx.quality
     const { main, cast } = plantMaterials(this.ctx, [...d.origin, d.scale], { stand: this.stand, fade })
-    const mesh = new Mesh(geometry(d), main)
+    const g = geometry(d)
+    const mesh = new Mesh(g, main)
     mesh.name = d.name
     mesh.position.set(this.entry.origin[0], 0, -this.entry.origin[1])
     mesh.renderOrder = fade ? 23 : 20
-    if (!fade) mesh.layers.enable(LAYER_REFLECT)
-    if (!fade || this.ctx.quality.highShadows) castShadow(mesh, cast, !fade)
+    mesh.onBeforeRender = () => whole(g) // which its shadow, made of the same triangles, may have left at nothing
+    if (!fade) {
+      if (tier !== 'low') mesh.layers.enable(LAYER_REFLECT)
+      between(castShadow(mesh, cast), shadowSize, 0, BROAD)
+      const wide = castShadow(mesh, cast)
+      wide.geometry = broad(g, d.scale, 1)
+      between(wide, shadowSize, BROAD, Infinity)
+    } else if (highShadows) between(castShadow(mesh, cast, false), shadowSize, 0, BOXES)
     this.ctx.engine.scene.add(mesh)
     return mesh
   }

@@ -133,7 +133,8 @@ function dayTemperatures(day: number): DayTemperatures {
     const k = Math.floor(day / span)
     return lerp(hash01(k, seed), hash01(k + 1, seed), smoothstep(0, 1, day / span - k)) - 0.5
   }
-  const swing = (wave(4, 71) * 1.4 + wave(9, 72)) * lerp(4.5, 10, smoothstep(30, 12, usual(T.HIGHS)))
+  // Wide enough that the hottest and the coldest day of a year are as far out as in the measured years since 1996
+  const swing = (wave(4, 71) * 1.4 + wave(9, 72)) * lerp(6, 14, smoothstep(30, 12, usual(T.HIGHS)))
   return { high: usual(T.HIGHS) + swing, low: usual(T.LOWS) + swing * 0.9, measured: false }
 }
 
@@ -193,21 +194,31 @@ export function demandMW(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS):
 }
 
 /**
- * What the two TVA gas plants beside the city make, MW. EPA's hourly records of 2025 show both running nearly all year,
+ * What the two power plants beside the city make, MW. EPA's hourly records of 2025 show both running nearly all year,
  * low at night and in spring, high on summer afternoons; here they follow the city's demand the same way (assumed).
- * Allen has burned gas since April 2018 and coal before that, Southaven opened in 2003.
+ * Allen burned coal from 1959 to 2018. Until TVA took it over in 1965 it had only the city to feed, so it makes no more
+ * than the city draws. They feed a wider region, so they run on while most of the city is dark, and stop when all of it is (assumed).
  */
 export function plantMW(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): { allen: number; southaven: number } {
-  const busy = smoothstep(1000, 2700, demandMW(ms, levers))
-  return { allen: lerp(560, 1060, busy) * (ms < T.ALLEN_GAS ? 0.68 : 1), southaven: ms < T.SOUTHAVEN_OPEN ? 0 : lerp(560, 860, busy) }
+  const city = demandMW(ms, levers)
+  const busy = smoothstep(1000, 2700, city)
+  const up = 1 - smoothstep(0.85, 1, levers.outage)
+  const gas = lerp(560, 1060, busy)
+  const coal = 0.68 * gas * smoothstep(T.ALLEN_FIRST, T.ALLEN_FIRST + 120 * DAY, ms)
+  const before = lerp(Math.min(coal, city), coal, smoothstep(T.ALLEN_LEASED, T.ALLEN_LEASED + 60 * DAY, ms))
+  return {
+    allen: up * lerp(before, gas, smoothstep(T.ALLEN_GAS - 30 * DAY, T.ALLEN_GAS, ms)),
+    southaven: up * lerp(560, 860, busy) * smoothstep(T.SOUTHAVEN_OPEN, T.SOUTHAVEN_OPEN + 14 * DAY, ms),
+  }
 }
 
-/** Customers of MLGW around that time, and how many of them are dark under the outage lever. */
+/** Customers of MLGW around that time, and how many of them are dark under the outage lever. No count from before 2003 is at hand. */
 export const customers = (ms: number): number =>
   Math.round(
     curve(
       [
         [T.on('2003-07-22'), T.CUSTOMERS_2003],
+        [T.on('2013-07-18'), T.CUSTOMERS_2013],
         [T.on('2024-07-01'), T.CUSTOMERS_2024],
       ],
       ms,
@@ -376,7 +387,7 @@ export function colossus1(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS)
 export function colossus2(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): SitePower {
   const temporary = series(T.TEMPORARY_2, ms)
   const permanent = series(T.PERMANENT_2, ms)
-  // The permanent turbines are assumed to start in 2027 and to take over as the temporary ones leave.
+  // At least one of the permanent turbines ran in autumn 2026, how many do is not published. Here they start in 2027 and take over as the temporary ones leave (assumed).
   const start = smoothstep(T.on('2027-01-15'), T.on('2027-04-30'), ms)
   const standing = temporary + permanent * start
   const s = share(ms, levers, {
@@ -399,7 +410,7 @@ export function colossus2(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS)
     // Closed loops and dry fans: only ordinary domestic water (MLGW).
     water: 0,
     basis: basisAt(ms),
-    note: 'What the computers can draw is an estimate by Epoch AI. The turbines follow the state\u2019s list and the mayor of Southaven. How the hours are shared out is calculated here.',
+    note: 'What the computers can draw is an estimate by Epoch AI. The temporary turbines follow the state\u2019s list and what the mayor of Southaven said. How the hours are shared out is calculated here.',
   }
 }
 
@@ -414,7 +425,7 @@ export function history(ms: number): Growth {
     chips: one.chips + two.chips,
     compute: one.compute + two.compute,
     basis: basisAt(ms),
-    note: 'Megawatts: what the computers can draw, estimated by Epoch AI from satellite images. Chips: Epoch AI and the company\u2019s own figures.',
+    note: 'Megawatts: what the computers can draw, estimated by Epoch AI from satellite images. Chips: Epoch AI and the company\u2019s own figures, the last of them from September 2026.',
   }
 }
 

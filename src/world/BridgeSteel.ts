@@ -80,6 +80,9 @@ class List {
 }
 
 const STEPS = 2048 // buckets of distance for sorting
+const LAYERS = 8
+/** South of this line stand the three old bridges, north of it the other two. */
+const BETWEEN = 600
 
 export class BridgeSteel {
   readonly meshes: Mesh[] = []
@@ -90,7 +93,8 @@ export class BridgeSteel {
   private mirror: List
   private order: Uint32Array
   private bucket: Uint16Array
-  private starts = new Uint32Array(STEPS * 2 + 1)
+  private starts = new Uint32Array(STEPS * (LAYERS + 1) + 1)
+  private ranks = new Uint8Array(LAYERS * 2)
   private frustum = new Frustum()
   private view = new Matrix4()
   private sphere = new Sphere()
@@ -188,10 +192,19 @@ export class BridgeSteel {
     last[19] = this.turn
     this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth)
     const mirror = pass === 'reflection'
-    const { place, girth, kind, head } = this.file
+    const { place, girth, kind, layer, head } = this.file
     const x = e[12]!
     const y = e[13]!
     const z = e[14]!
+    // Strips write no depth, and the distance of their middles does not tell which of two long ones lies on the other. So
+    // floor beams, stringers, ties and rails are drawn in layers: upwards for a camera above them, else downwards.
+    const ranks = this.ranks
+    for (let l = 0; l < LAYERS - 1; l++) {
+      const up = l ? l - 1 : LAYERS - 2
+      ranks[l] = z < BETWEEN ? up : up + 1
+      ranks[LAYERS + l] = LAYERS - 2 - up + (z < BETWEEN ? 0 : 1)
+    }
+    ranks[LAYERS - 1] = ranks[2 * LAYERS - 1] = z < BETWEEN ? LAYERS - 1 : 0
     const reach = this.quality.detail ** 0.6 * Math.min(1.6, 0.0011 / pixel) // fewer pixels, shorter reach
     const least = this.quality.samples > 2 ? SOLID : SOLID * 1.3
     const classes = mirror ? 2 : 6
@@ -225,7 +238,7 @@ export class BridgeSteel {
           const strip = mirror || size < least || kind[i]! >> 4 === SCREEN
           // Far bars first: logarithmic steps, a quarter of a percent of the distance
           const s = STEPS - 1 - Math.min(STEPS - 1, Math.floor(Math.log2(1 + d) * 128))
-          const q = strip ? s + STEPS : s
+          const q = strip ? (1 + ranks[layer[i]! + (dy < 0 ? 0 : LAYERS)]!) * STEPS + s : s
           this.order[n] = (i | (fade << 24)) >>> 0
           this.bucket[n++] = q
           starts[q + 1]!++
@@ -233,7 +246,7 @@ export class BridgeSteel {
       }
     }
     let solids = 0
-    for (let q = 0; q < STEPS * 2; q++) {
+    for (let q = 0; q < STEPS * (LAYERS + 1); q++) {
       starts[q + 1]! += starts[q]!
       if (q === STEPS - 1) solids = starts[STEPS]!
     }

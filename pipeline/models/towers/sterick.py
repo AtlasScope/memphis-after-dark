@@ -12,9 +12,10 @@ from mesh_format import BRICK, CONCRETE, CORRUGATED, GLASS, MATTE, METAL, OFFICE
 
 from .parts import Site, bays, deck, flood, lancet, middles, painted, parapet, reflect, rounded, shine, tip, urn, wash
 
-CREAM, BUFF, TERRA, PANEL = (220, 211, 190), (212, 202, 182), (112, 82, 64), (138, 112, 88)
+CREAM, BUFF, TERRA, PANEL = (223, 210, 190), (212, 202, 182), (104, 80, 66), (146, 121, 98)
+HEAD, TURRET, LACE = (156, 128, 106), (124, 97, 79), (168, 146, 122)  # LACE: panels under cream tracery as they look from afar
 BASE, GRANITE, STEEL = (166, 136, 108), (142, 140, 138), (66, 72, 74)
-TAN, TURQUOISE, CREST = (170, 164, 154), (74, 172, 156), (186, 168, 142)
+TAN, GOLD, TURQUOISE, LIME, CREST = (170, 164, 154), (190, 160, 118), (88, 166, 154), (148, 186, 150), (200, 192, 176)
 S, ROW0 = 3.304, 96.8
 ROW = lambda k: ROW0 - k * S     # middle of the k-th row of windows from the top
 LINE = lambda k: ROW(k) + S / 2  # floor line above it
@@ -30,7 +31,7 @@ SIDES = {"W": (1, 1), "S": (1, 0), "N": (0, 1)}
 
 
 def windows(b):
-    kw = dict(frame=STEEL, glass=(34, 38, 44), blinds=0.45, level=0.0, use=OFFICE, bar=0.045)
+    kw = dict(frame=STEEL, glass=(34, 38, 44), blinds=0.12, level=0.0, use=OFFICE, bar=0.045)
     return {
         "pair": b.glazing(bay=3.83, storey=S, w=2.36, h=1.92, recess=0.22, mull=(1.18, 0.96), seed=0.41, **kw),
         "one": b.glazing(bay=2.7, storey=S, w=1.12, h=1.92, recess=0.22, mull=(0, 0.96), seed=0.43, **kw),
@@ -81,115 +82,158 @@ def dressed(b, fine, w, g, n, m, k0, k1, z0, z1, ornament=True, ends=(1, 1)):
     return e
 
 
-def crown(b, fine, w, e, z0, z1, urns=0.0, low=False, ends=(1, 1)):
-    """Brown Gothic parapet: tracery between pier heads that hang down over the wall and rise above it."""
-    terra = dict(color=TERRA, mat=CONCRETE)
-    w.wall(b, 0, w.length, z0, z1 - 0.6, d=0.06, **terra)
-    w.boxes(b, [(0, w.length, z1 - 0.75, z1 - 0.5, -0.3, 0.26)], skip="", **terra)
+def crown(b, fine, w, e, z0, z1, ends=(1, 1)):
+    """Brown Gothic parapet: dark tracery set back between paler pier heads that hang down over the wall and rise above it."""
+    terra, head = dict(color=TERRA, mat=CONCRETE), dict(color=HEAD, mat=CONCRETE)
+    rim = z1 - 0.7
+    w.wall(b, 0, w.length, z0, rim, d=0.06, **terra)
+    w.boxes(b, [(0, w.length, rim - 0.25, rim, -0.3, 0.2)], skip="", **terra)
+    w.boxes(b, [(0.3, w.length - 0.3, z0, rim - 0.02, -0.3, 0.0)], skip="FLRB", back=True, **terra)
     x = np.clip(e, 0.62, w.length - 0.62)
-    w.boxes(b, [(a, c, z0 - 0.3, z1 - 0.4, -0.3, 0.32) for a, c in ((-0.32 * ends[0], 0.3), (w.length - 0.3, w.length + 0.32 * ends[1]))], skip="", back=True, **terra)
-    w.boxes(b, [(0.3, w.length - 0.3, z0, z1 - 0.5, -0.3, 0.0)], skip="FLRB", back=True, **terra)
-    w.boxes(b, [(c - 0.52, c + 0.52, z0 - 0.3, z1 - 0.25, 0, 0.62) for c in x], **terra)
-    w.boxes(b, [(c - 0.24, c + 0.24, z0 - 0.3, z1 - 0.1, 0.62, 0.78) for c in x], **terra)
+    w.boxes(b, [(a, c, z0 - 0.35, z1 - 0.4, -0.3, 0.32) for a, c in ((-0.32 * ends[0], 0.3), (w.length - 0.3, w.length + 0.32 * ends[1]))], skip="", back=True, **head)
+    w.boxes(b, [(c - 0.54, c + 0.54, z0 - 0.35, z1 - 0.15, -0.12, 0.48) for c in x], back=True, **head)
+    w.boxes(b, [(c - 0.26, c + 0.26, z0 - 0.35, z1 + 0.05, 0.48, 0.6) for c in x], **head)
     for c in x:
-        tip(b, w, c, z0 - 0.3, 0.52, 0.0, 0.7, -1.3, lean=0.35, **terra)
-        for q in (-0.28, 0.28):
-            tip(fine, w, c + q, z1 - 0.25, 0.2, 0.1, 0.55, 0.55, **terra)
-        if urns:
-            tip(b, w, c, z1 - 0.25, 0.36, 0.0, 0.66, 0.3, **terra)
-            urn(b, w.pts(c, z1, 0.32), urns, 0.3, CREAM, mat=CONCRETE)
-    h = z1 - 0.75 - z0
+        tip(b, w, c, z0 - 0.35, 0.54, 0.0, 0.58, -0.8, lean=0.35, **head)
+        for q in (-0.38, 0.38):
+            tip(fine, w, c + q, z1 - 0.15, 0.14, 0.1, 0.46, 0.35, **head)
+    h = rim - 0.25 - z0
     for a, c in zip(e, e[1:]):
         s0, s1 = max(a, 0.62) + 0.55, min(c, w.length - 0.62) - 0.55
         if s1 - s0 < 0.6:
             continue
-        frame = shapely.box(s0, z0 + 0.05, s1, z1 - 0.75)
-        n = max(1, round((s1 - s0) / (0.62 if not low else 0.8)))
+        frame = shapely.box(s0, z0 + 0.05, s1, rim - 0.25)
+        n = max(1, round((s1 - s0) / 0.62))
         step = (s1 - s0) / n
-        mid = [s0 + (i + 0.5) * step for i in range(n)]
-        if low:
-            holes = [shapely.Point(x, z0 + 0.05 + h / 2).buffer(min(step * 0.36, h * 0.34), quad_segs=2) for x in mid]
-        else:
-            holes = [lancet(x, step * 0.68, z0 + h * 0.22, z1 - 0.75 - h * 0.12) for x in mid]
-        w.plate(fine, frame.difference(shapely.union_all(holes)), 0.06, 0.2, color=(128, 95, 74), mat=CONCRETE)
+        holes = [lancet(s0 + (i + 0.5) * step, step * 0.68, z0 + h * 0.22, rim - 0.25 - h * 0.12) for i in range(n)]
+        w.plate(fine, frame.difference(shapely.union_all(holes)), 0.06, 0.18, color=(126, 100, 82), mat=CONCRETE)
         w.plate(fine, shapely.union_all([lancet(s0 + (i + 0.5) * step / 2, step * 0.36, 0, 0.62) for i in range(2 * n)]), 0.0, 0.1, at=((0, z0 - 0.62),), **terra)
+        for q in ((s0 + s1) / 2, (3 * s0 + s1) / 4, (s0 + 3 * s1) / 4):
+            tip(fine, w, q, rim, 0.1, -0.05, 0.15, 0.34, **terra)
+    return b
+
+
+def turrets(b, fine, w, e, n, m, g, ends=(1, 1)):
+    """Top storey of a wing: cream uprights round the windows, brown bands under and over them, a turret on every pier.
+
+    Drawn after a photograph from Third Street, July 2023. The turrets have eight sides, a hood near the top, a flat cap
+    above the parapet and a boss that hangs down over the storey below.
+    """
+    cream, terra, brown = (dict(color=c, mat=CONCRETE) for c in (CREAM, TERRA, TURRET))
+    z0, z1, rim = LINE(17), LINE(16), 46.6
+    w.wall(b, 0, w.length, z0, z1, **cream)
+    w.wall(b, m, w.length - m, z0, z1, d=0.02, part=g["pair"], cols=n, rows=1, **cream)
+    w.boxes(b, [(x - 0.17, x + 0.17, z0, z1, 0, 0.16) for x in middles(e)], **cream)
+    w.wall(b, 0, w.length, z1, rim, d=0.06, **terra)
+    w.boxes(b, [(0, w.length, z1 - 0.62, z1 - 0.4, 0, 0.2), (0, w.length, rim - 0.22, rim + 0.02, 0, 0.24)], skip="", **terra)
+    x = np.clip(e, 0.62, w.length - 0.62)
+    sides = [[c - 0.64, c + 0.64] for c in x]
+    sides[0][0], sides[-1][1] = -0.3 * ends[0], w.length + 0.3 * ends[1]
+    w.boxes(b, [(a, c, z0, rim + 0.15, -0.1, 0.3) for a, c in sides], back=True, **cream)
+    w.boxes(b, [(a - 0.03, c + 0.03, rim + 0.15, rim + 0.27, -0.14, 0.34) for a, c in sides], skip="", back=True, **terra)
+    gaps = [(p[1], q[0]) for p, q in zip(sides, sides[1:]) if q[0] - p[1] > 0.3]
+    w.boxes(b, [(a, c, 41.62, 42.84, 0, 0.1) for a, c in gaps], skip="BLR", **terra)
+    w.boxes(b, [(a, c, 41.6, 41.84, 0.0, 0.3) for a, c in gaps], skip="BLR", **terra)
+    shaft = [(-0.36, 0.28), (-0.36, 0.44), (-0.16, 0.62), (0.16, 0.62), (0.36, 0.44), (0.36, 0.28)]
+    w.shafts(b, x, shaft, 41.5, rim + 0.3, top=False, **brown)
+    hood = shapely.Polygon([(-0.44, 0), (-0.4, 0.14), (-0.12, 0.4), (0, 0.82), (0.12, 0.4), (0.4, 0.14), (0.44, 0), (0.1, 0.26), (0, 0.4), (-0.1, 0.26)])
+    w.plate(fine, hood, 0.44, 0.7, at=[(c, 45.35) for c in x], **brown)
+    for c in x:
+        tip(b, w, c, 41.5, 0.38, 0.0, 0.64, -0.85, lean=0.35, **brown)
+        b.lathe([(0.4, rim + 0.2), (0.4, rim + 0.5), (0.53, rim + 0.58), (0.53, rim + 0.8), (0.0, rim + 0.92)], center=w.pts(c, 0, 0.24), sides=8, color=(98, 78, 66), mat=CONCRETE)
+        for z in (42.4, 43.2, 44.0, 44.8):
+            w.boxes(fine, [(c - 0.07, c + 0.07, z, z + 0.14, 0.62, 0.68)], **brown)
+    loop = shapely.Point(0, 0).buffer(0.15, quad_segs=3).difference(shapely.Point(0, 0).buffer(0.09, quad_segs=3)).union(shapely.box(-0.03, -0.26, 0.03, 0.22))
+    leaf = shapely.union_all([shapely.Point(q, 0.0).buffer(0.21, quad_segs=3).difference(shapely.Point(q * 0.8, 0.04).buffer(0.12, quad_segs=2)) for q in (-0.24, 0.24)] + [shapely.box(-0.05, -0.2, 0.05, 0.3)])
+    panes = [c + q for c in middles(e) for q in (-0.59, 0.59)]
+    w.plate(fine, loop, 0.1, 0.16, at=[(c + q, 42.5) for c in panes for q in (-0.4, 0.0, 0.4)], **cream)
+    w.plate(fine, leaf, 0.06, 0.15, at=[(c, 45.95) for c in panes], color=(126, 100, 82), mat=CONCRETE)
+    for c in (*panes, *middles(e)):
+        tip(fine, w, c, rim, 0.12, 0.0, 0.22, 0.42, **terra)
+    for c in middles(e):
+        tip(b, w, c, 41.84, 0.2, 0.0, 0.34, -0.7, lean=0.3, **terra)
     return b
 
 
 def top(b, fine, s, g):
-    """The highest three storeys have single wide windows; above them the crown. Returns where its floodlights hang."""
+    """The highest three storeys have single wide windows; above them the crown. Returns where the light on the roof comes from."""
     for side, n, m in (("W", 7, 0.5), ("S", 4, 1.1), ("N", 4, 1.1)):
         w = s.faces(W, -V, E, V)[side]
         lo, hi = LINE(2) - S, LINE(0) - 1.0
         e = bays(n, w.length, m)
         w.wall(b, 0, w.length, lo, hi, color=CREAM, mat=CONCRETE)
-        w.wall(b, m, w.length - m, lo, LINE(0), d=0.01, part=g["wide"], cols=n, rows=3, color=CREAM, mat=CONCRETE)
+        w.wall(b, m, w.length - m, lo, LINE(0), d=0.01, part=g["wide"], cols=n, rows=3, color=LACE, mat=CONCRETE)
         w.shafts(b, e[1:-1], PIER, lo, 97.5, top=False, color=CREAM, mat=CONCRETE)
         ends = SIDES[side]
         a, c = -0.3 * ends[0], w.length + 0.3 * ends[1]
         w.boxes(b, [(a, m + 0.62, lo, 97.5, 0, 0.3), (0.15, m + 0.42, lo, 97.5, 0.3, 0.42), (w.length - m - 0.62, c, lo, 97.5, 0, 0.3), (w.length - m - 0.42, w.length - 0.15, lo, 97.5, 0.3, 0.42)], color=CREAM, mat=CONCRETE)
         w.boxes(b, [(a, c, 91.0, 91.12, 0, 0.46)], skip="", color=(150, 141, 124), mat=CONCRETE)
         arcs = shapely.union_all([lancet(-1.05 + 0.42 * i, 0.3, -0.42, 0.42) for i in range(6)])
-        w.plate(fine, arcs, 0.02, 0.09, at=[(x, LINE(k) - S + 0.02) for x in middles(e) for k in (0, 1, 2)], color=TERRA, mat=CONCRETE)
+        w.plate(fine, shapely.box(-1.26, -0.6, 1.26, 0.6).difference(shapely.union_all([arcs, affinity.translate(arcs, 0, 0.55).intersection(shapely.box(-2, -1, 2, 0.55))])), 0.01, 0.08, at=[(x, LINE(k) - S) for x in middles(e) for k in (0, 1)], color=CREAM, mat=CONCRETE)
         crown(b, fine, w, e, 97.6, 100.65, ends=ends)
     ring = [(W, -V), (E, -V), (E, V), (W, V)]
     deck(b, s, ring, 99.7, color=(120, 116, 108))
-    parapet(b, s, ring, 99.7, 0.7, thick=0.4, color=TERRA, mat=CONCRETE)
-    # Small floodlights on arms that shine back at the roof.
+    parapet(b, s, ring, 99.7, 0.24, thick=0.4, color=TERRA, mat=CONCRETE)
+    # Its floodlights cannot be seen from the street, so they must stand behind the parapet. How they spread their light is a guess.
     lamps = []
     for a, c, n in (((W, V), (W, -V), 7), ((W, -V), (E, -V), 4), ((E, V), (W, V), 4)):
         w = s.face(a, c)
         for x in middles(bays(n, w.length, 0.5)):
-            fine.beam(w.pts(x, 100.3, 0.1), w.pts(x, 101.4, 1.9), 0.06, 0.06, color=(50, 50, 50), mat=PAINT)
-            fine.box(w.pts(x, 101.5, 1.95), (0.4, 0.24, 0.28), yaw=w.heading, color=(54, 54, 54), mat=PAINT)
+            fine.box(w.pts(x, 99.86, -0.52), (0.4, 0.26, 0.2), yaw=w.heading, color=(54, 54, 54), mat=PAINT)
             lamps.append(w.pts(x, 101.5, 1.8))
     return lamps
 
 
 def mansard(b, fine, s):
-    """Tiles laid in courses. Gold paint has peeled off most of them; in two places the first green shows."""
+    """Tiles laid in upright rolls. Most of their gold paint has peeled off, in three places the first green shows.
+
+    Colours of the west side after a photograph of 23 February 2026, the other sides follow it with less certainty.
+    """
     rng = np.random.default_rng(29)
     foot, head = (-18.2, -13.0, -2.7, 13.0), (-17.0, -11.9, -3.7, 11.9)
     z0, z1 = 99.75, 106.85
     ring = lambda q: [(q[0], q[1]), (q[2], q[1]), (q[2], q[3]), (q[0], q[3])]
+    ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
     lo, hi = ring(foot), ring(head)
+    # Low dark openings: how far along the west side, height, width.
+    slots = {3: ((2.4, 1.3, 1.4), (9.0, 2.3, 2.2), (19.4, 1.3, 1.3), (21.2, 1.3, 1.1)), 0: ((4.0, 1.3, 1.3), (10.6, 1.3, 1.1)), 1: ((6.2, 1.3, 1.3), (17.5, 1.3, 1.3)), 2: ((5.0, 1.3, 1.3), (11.4, 2.3, 1.2))}
     for i in range(4):
         j = (i + 1) % 4
         a, c, p, q = (np.array(r, float) for r in (lo[i], lo[j], hi[i], hi[j]))
         length = np.linalg.norm(c - a)
-        n, m = max(8, int(round(length / 0.62))), 11
-        west = i == 3
-        for r in range(m):
-            for k in range(n):
-                pt = lambda t, h: s.at(*((a + (c - a) * t) * (1 - h) + (p + (q - p) * t) * h), z0 + (z1 - z0) * h)
-                t, h = (k + 0.5) / n, (r + 0.5) / m
-                v = float((a + (c - a) * t)[1])
-                z = z0 + (z1 - z0) * h + 0.45
-                green = 0.0
-                if west:  # read off a photograph of 23 February 2026
-                    green = max(1.25 - np.hypot((v - 7.4) / 2.9, (z - 102.0) / 1.5), 1.1 - abs(z - 102.9 - (5.6 - v) * 0.60) / 1.25 if -0.6 < v < 6.6 and z < 106.5 else 0, 1.25 - np.hypot((v + 10.4) / 2.1, (z - 101.7) / 1.3))
-                elif i == 0:
-                    green = 1 - np.hypot((float((a + (c - a) * t)[0]) + 5) / 2.2, (z - 101.8) / 1.0)
-                noise = rng.normal(0, 1)
-                base = np.array(TAN) * (1 + 0.035 * noise) + np.array([-10, 0, -2]) * (0.5 + 0.5 * np.sin(v * 0.7 + r * 0.5 + i))
-                if r == m - 1 or k in (0, n - 1):  # the last of the gold, along the edges
-                    base = np.array([196, 166, 122]) * (1 + 0.05 * noise)
-                mix = np.clip(green * 2.0 + 0.2 * noise, 0, 1) if green > 0 else 0.0
-                tint = np.array(TURQUOISE if z < 103.6 else (142, 196, 150))
-                col = base * (1 - mix) + tint * (1 + 0.08 * noise) * mix
-                if rng.random() < 0.018:
-                    col = np.array([92, 82, 72])  # a missing tile
-                b.flat([pt(k / n, r / m), pt((k + 1) / n, r / m), pt((k + 1) / n, (r + 1) / m), pt(k / n, (r + 1) / m)], [(0, 1, 2, 3)], color=np.clip(col, 0, 255), mat=PAINT)
+        n, m = 2 * int(round(length / 0.8)), 10
+        spot = lambda t, h: (a + (c - a) * t) * (1 - h) + (p + (q - p) * t) * h
+        T, H = np.meshgrid(np.arange(n + 1) / n, np.arange(m + 1) / m, indexing="ij")
+        plan = spot(T[..., None], H[..., None])
+        at = np.array([s.at(*uv, z0 + (z1 - z0) * h) for uv, h in zip(plan.reshape(-1, 2), H.ravel())])
         nrm = np.cross(np.array(s.at(*c, z0)) - s.at(*a, z0), np.array(s.at(*p, z1)) - s.at(*a, z0))
         nrm /= np.linalg.norm(nrm)
-        for k in range(n + 1):  # rolls between the tiles
-            t = k / n
-            f0, f1 = a + (c - a) * t, p + (q - p) * t
-            fine.beam(np.array(s.at(*f0, z0)) + nrm * 0.03, np.array(s.at(*f1, z1)) + nrm * 0.03, 0.13, 0.1, up=nrm, color=(178, 170, 158), mat=PAINT)
+        # Rolls and hollows, and weather that ran down along them.
+        streak, grain = rng.normal(0, 1, (n + 1, 1)), rng.normal(0, 1, (n + 1, m + 1))
+        tone = np.where(np.arange(n + 1) % 2, 1.08, 0.92)[:, None] * (1 + 0.045 * streak + 0.03 * grain)
+        v, z = plan[..., 1], z0 + (z1 - z0) * H + 0.45
+        gold, green = 0.25 * ease((H - 0.55) / 0.45), np.zeros_like(H)
+        if i == 3:
+            gold = np.maximum(gold, ease((v - 1.0) / 9.0) * ease((z - 101.6) / 3.2))
+            path = np.where((v > -1.2) & (v < 6.9), 1.1 - np.abs(z - 102.9 - (5.6 - v) * 0.60) / 1.2, 0)
+            green = np.maximum.reduce([1.25 - np.hypot((v - 7.4) / 2.6, (z - 101.9) / 1.35), path, 1.25 - np.hypot((v + 10.4) / 2.0, (z - 101.7) / 1.25)])
+        elif i == 0:
+            green = 1 - np.hypot((plan[..., 0] + 5) / 2.2, (z - 101.8) / 1.0)
+        green = ease(1.5 * green + 0.14 * streak + 0.1 * grain) * (green > 0)
+        mix = lambda one, two, k: np.asarray(one, float) * (1 - k[..., None]) + np.asarray(two, float) * k[..., None]
+        color = mix(mix(TAN, GOLD, gold), mix(TURQUOISE, LIME, ease((z - 102.6) / 1.6)), green) * tone[..., None]
+        k = (np.arange(n)[:, None] * (m + 1) + np.arange(m)).ravel()
+        tri = np.concatenate([np.stack([k, k + m + 1, k + m + 2], 1), np.stack([k, k + m + 2, k + 1], 1)])
+        b.add(at, np.tile(nrm, (len(at), 1)), tri, color=np.clip(color, 0, 255).reshape(-1, 3), uv=np.stack([T.ravel() * length, H.ravel() * 7.3], 1), mat=PAINT)
+        lift = lambda t, h, d: np.array(s.at(*spot(t, h), z0 + (z1 - z0) * h)) + nrm * d
+        for k in range(0, n + 1, 2):
+            fine.beam(lift(k / n, 0, 0.03), lift(k / n, 1, 0.03), 0.13, 0.1, up=nrm, color=(178, 170, 158), mat=PAINT)
         for h in np.linspace(0.12, 0.98, 10):
-            f0, f1 = a + (p - a) * h, c + (q - c) * h
-            z = z0 + (z1 - z0) * h
-            fine.beam(np.array(s.at(*f0, z)) + nrm * 0.01, np.array(s.at(*f1, z)) + nrm * 0.01, 0.05, 0.05, up=nrm, color=(120, 112, 100), mat=PAINT)
+            fine.beam(lift(0, h, 0.01), lift(1, h, 0.01), 0.05, 0.05, up=nrm, color=(120, 112, 100), mat=PAINT)
+        b.beam(lift(0, 0, 0.0), lift(0, 1, 0.0), 0.34, 0.2, up=nrm, color=(190, 176, 152), mat=PAINT)
+        for x, up, wide in slots[i]:
+            t, h = x / length, up / (z1 - z0)
+            b.beam(lift(t - wide / 2 / length, h, 0.05), lift(t + wide / 2 / length, h, 0.05), 0.36, 0.14, up=nrm, color=(50, 46, 42), mat=MATTE)
         w = s.face(tuple(p), tuple(q))
         w.boxes(b, [(-0.1, w.length + 0.1, z1 - 0.15, z1 + 0.35, -0.3, 0.12)], skip="", back=True, color=CREST, mat=METAL)
         lily = shapely.Polygon([(-0.1, 0), (0.1, 0), (0.08, 0.35), (0.3, 0.5), (0.26, 0.72), (0.1, 0.62), (0, 1.1), (-0.1, 0.62), (-0.26, 0.72), (-0.3, 0.5), (-0.08, 0.35)])
@@ -240,19 +284,12 @@ def tower(b, fine, s, g):
 
 
 def wings(b, fine, s, g):
-    k0, k1, foot, brown, head = 17, 26, 9.4, 41.3, 46.9
+    k0, k1, foot, head = 17, 26, 9.4, 46.9
     cream = dict(color=CREAM, mat=CONCRETE)
 
     def street(w, n, m, ends=(1, 1)):
         e = dressed(b, fine, w, g, n, m, k0, k1, foot, LINE(k0), ends=ends)
-        # The top storey lies in the brown zone.
-        w.wall(b, 0, w.length, LINE(k0), LINE(16), part=0, color=TERRA, mat=CONCRETE)
-        w.wall(b, m, w.length - m, LINE(k0), LINE(16), d=0.02, part=g["pair"], cols=n, rows=1, color=TERRA, mat=CONCRETE)
-        w.boxes(b, [(x - 0.13, x + 0.13, LINE(k0), LINE(16), 0, 0.14) for x in middles(e)], color=TERRA, mat=CONCRETE)
-        x = np.clip(e, 0.62, w.length - 0.62)
-        w.boxes(b, [(c - 0.5, c + 0.5, brown, LINE(16), 0, 0.6) for c in x], color=TERRA, mat=CONCRETE)
-        crown(b, fine, w, e, 45.2, head, urns=1.35, low=True, ends=ends)
-        w.boxes(b, [(0, w.length, brown + 1.1, brown + 1.35, 0, 0.3)], skip="", color=TERRA, mat=CONCRETE)
+        turrets(b, fine, w, e, n, m, g, ends)
         return e
 
     def plain(w, n, m, z0, pilasters=False):
@@ -265,7 +302,7 @@ def wings(b, fine, s, g):
         if pilasters:
             for c in np.clip(bays(n, w.length, m), 0.4, w.length - 0.4):
                 w.boxes(b, [(c - 0.35, c + 0.35, z0, head, 0, 0.18)], **kw)
-                urn(b, w.pts(c, head, 0.0), 1.3, 0.3, CREAM, mat=CONCRETE)
+                urn(b, w.pts(c, head, 0.0), 1.3, 0.3, (138, 118, 100), mat=CONCRETE)
 
     street(s.face((ENDS, SOUTH), (EAST, SOUTH)), 11, 1.2, ends=(1, 0))
     street(s.face((ENDS, -13.2), (ENDS, SOUTH)), 2, 0.8)
@@ -474,9 +511,6 @@ def build(b, fine, origin):
     lamps = top(b, fine, s, g)
     # The dusk photograph of March 2022 shows the side towards Third Street in warm light from below, dark above the crown's foot.
     west = s.face((W, V), (W, -V)).o, flood(s.y(18), s.y(97), 0.0010, 0.0007)
-    for mesh in (b, fine):  # then stray light on the parapet in front of the lamps
-        wash(mesh, 0, *west)
-        shine(mesh, 0, [(p, 25) for p in lamps])
     first = len(b.p), len(fine.p)
     mansard(b, fine, s)
     for mesh, k in zip((b, fine), first):

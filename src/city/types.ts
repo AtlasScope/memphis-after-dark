@@ -55,7 +55,10 @@ export interface Channel {
   readonly color: string
   /** What `activity` measures at 1, e.g. "aircraft movements an hour". */
   readonly unit: string
-  /** How busy the system is, 0 to about 1, for the waveform on the timeline. */
+  /**
+   * How busy the system is, 0 to about 1, for the waveform on the timeline. The timeline keeps the answers: a system whose
+   * record arrives later adds a new channel object to the city then, and is asked again.
+   */
   activity(ms: number): number
   /** The one number that matters now, then up to three more. */
   readings(ms: number): Reading[]

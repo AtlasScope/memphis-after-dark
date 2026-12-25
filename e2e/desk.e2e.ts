@@ -161,6 +161,8 @@ test('whatever moves can be ridden with, from behind and from beside it', async 
   await caption.getByRole('button', { name: 'Stop following' }).click()
   await expect(caption).toBeHidden()
   await v.launchRafts(0)
+  // The panel opens again where it was left.
+  await list.getByRole('tab', { name: 'Places' }).click()
   await page.keyboard.press('Escape')
 })
 

@@ -100,10 +100,10 @@ def hyatt_centric(p):
     for f in (front, beale, river, court_b, court_f, south):
         f.blocks([(0, f.L, top - 0.02, top + 0.1)], 0.02, -0.3, faces="ftb", **paint(120, 122, 122))
     lid(p.b, ring, top - 0.6, color=(206, 208, 208), mat=MATTE)
-    flatten(p.b, poly(ccw(ring)), lambda q: np.stack([q[:, 0], np.full(len(q), 4.0), -q[:, 1]], 1), -UP, True, color=(206, 200, 188), mat=PAINT, light=0.012, prog=WITH_POWER, ao=0.75)
+    flatten(p.b, poly(ccw(ring)), lambda q: np.stack([q[:, 0], np.full(len(q), 4.0), -q[:, 1]], 1), -UP, True, color=(206, 200, 188), mat=PAINT, light=0.0011, prog=WITH_POWER, ao=0.75)
     # Glass ground floor behind round concrete columns.
     base = [(6.6, 2.2), (30.0, 2.6), P(4.6, 4.8), P(9.0, 3.4), P(54.0, 3.4), P(54.0, 14.5), (32.0, 15.6), (6.6, 15.6)]
-    glow = dict(frame=(96, 98, 100), use=SHOP, level=0.048, blinds=0.04, bar=0.05)
+    glow = dict(frame=(96, 98, 100), use=SHOP, level=0.018, blinds=0.04, bar=0.05)
     for f in p.faces(base):
         if f.L > 1:
             f.win(0, f.L, 0.02, 4.7, 1, max(1, int(round(f.L / 1.55))), dict(w=1.5, h=4.6, mull=(0, 0.72), recess=0.0) | glow, color=(96, 98, 100), mat=PAINT)
@@ -119,7 +119,7 @@ def hyatt_centric(p):
     kerb = pool.buffer(0.35, 4)
     walls(p.b, np.array(kerb.exterior.coords)[:-1], y - 0.1, y + 0.1, color=(188, 180, 164), mat=STONE)
     lid(p.b, np.array(kerb.exterior.coords)[:-1], y + 0.1, holes=[np.array(pool.exterior.coords)[:-1]], color=(188, 180, 164), mat=STONE)
-    lid(p.b, np.array(pool.exterior.coords)[:-1], y + 0.02, color=(70, 186, 196), mat=POOL, light=0.03, prog=WITH_POWER)
+    lid(p.b, np.array(pool.exterior.coords)[:-1], y + 0.02, color=(70, 186, 196), mat=POOL, light=0.0035, prog=WITH_POWER)
     lid(p.b, [(2.5, 49.5), (19.0, 53.5), (20.0, 60.5), (2.0, 58.8)], y + 0.03, color=(74, 104, 48), mat=TURF)
     c = (16.8, 50.0)
     p.b.lathe([(4.2, 3.0), (4.3, 3.15), (2.2, 3.5), (0.0, 3.55)], center=up(c, y), sides=20, color=(150, 142, 130), mat=METAL)
@@ -133,7 +133,7 @@ def hyatt_centric(p):
     Q = [np.array(q) for q in (q0, q1, q2, q3)]
     a, b, c_, d = Q
     y0 = [lo, lo, hi, hi]
-    for t, look in ((0.9, dict(color=(46, 48, 50), mat=METAL)), (0.0, dict(color=(132, 82, 46), mat=WOOD, light=0.02, prog=WITH_POWER))):
+    for t, look in ((0.9, dict(color=(46, 48, 50), mat=METAL)), (0.0, dict(color=(132, 82, 46), mat=WOOD, light=0.001, prog=WITH_POWER))):
         v = [up(q, h + t) for q, h in zip(Q, y0)]
         order = [0, 1, 2, 3] if t else [3, 2, 1, 0]
         quads(p.b, [[v[i] for i in order]], [[(0, 0), (43, 0), (43, 16), (0, 16)]], **look)
@@ -148,7 +148,7 @@ def hyatt_centric(p):
         if i == 2:
             f.wall(0, f.L, 24.9, h, 0.0, **BLACK_)
             continue
-        f.win(0, f.L, 24.9, h, 1, n, dict(w=f.L / n - 0.12, h=h - 25.1, recess=0.03, bar=0.06, mull=(0, 0.7), frame=BLACK_["color"], use=SHOP, level=0.036, blinds=0.0), **BLACK_)
+        f.win(0, f.L, 24.9, h, 1, n, dict(w=f.L / n - 0.12, h=h - 25.1, recess=0.03, bar=0.06, mull=(0, 0.7), frame=BLACK_["color"], use=SHOP, level=0.020, blinds=0.0), **BLACK_)
     fin = [P(42.6, 15.3), (P(0, 15.3)[0], -1.5), (P(0, 15.6)[0], -1.5), P(42.6, 15.62)]
     walls(p.b, fin, 24.9, hi + 0.2, **BLACK_)
     f = p.face(P(42.6, 15.62), (d[0], d[1] + 0.4))
@@ -193,7 +193,7 @@ def caption_hyatt(p):
     hall_ = rect(9.0, -0.3, 30.3, 32.4)
     for i, f in enumerate(p.faces(hall_)):
         if i == 1:
-            shopfront(f, 0.3, f.L - 0.3, 3.4, [("G", 2), ("G", 2), ("D", 1), ("G", 2), ("G", 2), ("D", 1), ("G", 2), ("G", 2)], depth=0.1, transom=1.1, lights=22, frame=BLACK_["color"], use=SHOP, level=0.048, blinds=0.0)
+            shopfront(f, 0.3, f.L - 0.3, 3.4, [("G", 2), ("G", 2), ("D", 1), ("G", 2), ("G", 2), ("D", 1), ("G", 2), ("G", 2)], depth=0.1, transom=1.1, lights=22, frame=BLACK_["color"], use=SHOP, level=0.026, blinds=0.0)
             opened(f, [(0.3, f.L - 0.3, -3, 3.4)], -1.5, 4.2, 0.0, **BLACK_)
         else:
             f.wall(0, f.L, -1.5, 4.2, 0.0, **BLACK_)
@@ -234,7 +234,7 @@ def caption_hyatt(p):
         f.blocks([(a, b, -1.5, 0.75)], -0.12, -0.2, faces="ft", **BLACK_)
         f.d.beam(f.at(a, 1.0, -0.15), f.at(b, 1.0, -0.15), 0.05, 0.05, **BLACK_)
     for a, b, *_ in low[10:]:
-        glass(f, a, b, 0.05, 2.95, -0.3, 2, 3, BLACK_["color"], NIGHT, use=SHOP, level=0.036)
+        glass(f, a, b, 0.05, 2.95, -0.3, 2, 3, BLACK_["color"], NIGHT, use=SHOP, level=0.020)
     f.blocks([(0.4, 3.4, 3.1, 4.05)], 0.95, faces="flrtb", color=(226, 224, 216), mat=PAINT, light=0.12, prog=WITH_POWER)
     f.blocks([(0.32, 3.48, 3.02, 3.1), (0.32, 3.48, 4.05, 4.13)], 1.02, faces="flrtb", **BLACK_)
     for k, words in enumerate(("GOOD EVENING", "MEMPHIS")):
@@ -265,7 +265,7 @@ def ellis_hall(p):
     opened(f, win + door_, -1.5, 7.3, 0.25, s0=0, s1=10.9, **WHITEB)
     hung(f, win, -0.22, (40, 42, 44), 2, 2, use=SHOP, level=0.015)
     for a, b, c, d in door_:
-        glass(f, a, b, c, d, -0.22, 2, 3, BLACK_["color"], NIGHT, use=SHOP, level=0.03)
+        glass(f, a, b, c, d, -0.22, 2, 3, BLACK_["color"], NIGHT, use=SHOP, level=0.017)
     sills(f, win, WHITEB, 0.08)
     f.blocks([(0, 10.9, 6.6, 6.75), (0, 10.9, 7.3, 7.42)], 0.1, -0.1, faces="flrtb", **WHITEB)
     red = brick(118, 66, 52)
@@ -287,7 +287,7 @@ def amelia(p):
     wall = brick(150, 140, 126)
     u0, v0, u1, v1 = 2.4, -18.6, 35.2, -0.9
     f = p.face((u1, -13.4), (u1, -4.9))
-    ground(f, [(0.8, 3.2, 3.2, [("g", 1), ("g", 1)], dict(depth=0.3, frame=BLACK_["color"], stall=wall, use=SHOP, level=0.036)), (3.7, 5.2, 3.2, [("D", 1)], dict(depth=0.3, frame=BLACK_["color"], use=SHOP, level=0.036)), (5.7, 8.0, 3.2, [("g", 1), ("g", 1)], dict(depth=0.3, frame=BLACK_["color"], stall=wall, use=SHOP, level=0.036))], 4.4, wall)
+    ground(f, [(0.8, 3.2, 3.2, [("g", 1), ("g", 1)], dict(depth=0.3, frame=BLACK_["color"], stall=wall, use=SHOP, level=0.020)), (3.7, 5.2, 3.2, [("D", 1)], dict(depth=0.3, frame=BLACK_["color"], use=SHOP, level=0.020)), (5.7, 8.0, 3.2, [("g", 1), ("g", 1)], dict(depth=0.3, frame=BLACK_["color"], stall=wall, use=SHOP, level=0.020))], 4.4, wall)
     holes = [(1.1, 2.4, 4.9, 6.6), (3.7, 5.0, 4.9, 6.6), (6.3, 7.6, 4.9, 6.6)]
     opened(f, holes, 4.4, 7.9, 0.2, **wall)
     hung(f, holes, use=SHOP, level=0.012)
@@ -300,7 +300,7 @@ def amelia(p):
         for g in p.faces((u0, v0_, u1, v1_)):
             g.wall(0, g.L, -1.5, 5.3, 0.0, **wall)
         g = p.face((u1, v0_), (u1, v1_))
-        shopfront(g, 0.7, g.L - 0.7, 3.0, [("g", 1), ("g", 1)], depth=0.02, frame=BLACK_["color"], stall=wall, use=SHOP, level=0.03, out=0.03)
+        shopfront(g, 0.7, g.L - 0.7, 3.0, [("g", 1), ("g", 1)], depth=0.02, frame=BLACK_["color"], stall=wall, use=SHOP, level=0.017, out=0.03)
         roof(p.b, rect(u0, v0_, u1, v1_), 4.9, 5.4, 0.3, (198, 196, 188), wall, CREAM_)
     p.place(rect(u0, v0, u1, v1), 8.0, id="amelia", basis="measured")
 
@@ -365,7 +365,7 @@ def shops_below(f, a, b, y0, kind, look):
     opened(f, [(a + 0.5, b - 0.5, -3, y0 - 0.7)], -2.0, y0, 0.3, s0=a, s1=b, **look)
     n = max(2, int((b - a - 1) / 1.6))
     y = f.lowest(a, b)
-    f.win(a + 0.5, b - 0.5, y, y0 - 0.7, 1, n, dict(w=(b - a - 1) / n - 0.06, h=y0 - 0.8 - y, mull=(0, 0.72), recess=0.0, bar=0.07, frame=BLACK_["color"], use=SHOP, level=0.021, blinds=0.15), out=-0.28, **BLACK_)
+    f.win(a + 0.5, b - 0.5, y, y0 - 0.7, 1, n, dict(w=(b - a - 1) / n - 0.06, h=y0 - 0.8 - y, mull=(0, 0.72), recess=0.0, bar=0.07, frame=BLACK_["color"], use=SHOP, level=0.012, blinds=0.15), out=-0.28, **BLACK_)
 
 
 def corner_balconies(p, c, a, b, floors, storey, y0, wide=5.2, deep=2.4):
@@ -406,7 +406,7 @@ def landing_residences(p):
             f.blocks([(0, f.L, 18.4, 19.5)], 0.05, -0.2, faces="flrtb", color=(150, 148, 142), mat=CONCRETE)
     pool = rect(34.6, 21.5, 43.2, 31.0)
     lid(p.b, grow(rect(33.0, 16.0, 46.5, 36.0), 0.0), 18.6, holes=[pool], color=(196, 192, 184), mat=STONE)
-    lid(p.b, pool, 18.5, color=(70, 186, 196), mat=POOL, light=0.03, prog=WITH_POWER)
+    lid(p.b, pool, 18.5, color=(70, 186, 196), mat=POOL, light=0.0035, prog=WITH_POWER)
     house(p.b, rect(48.0, 14.5, 53.5, 37.0), 18.4, 22.2, brick(190, 182, 168), (208, 208, 204), 0.2)
     lamp = [(60 + 9 * k, 31.0) for k in range(3)]
     for q in lamp:
@@ -424,7 +424,7 @@ def landing_residences(p):
         p.face((u1, 0), (u1, 100)).sheet(shape, 0.0, **paint(150, 154, 156))
         p.face((u0, 100), (u0, 0)).sheet(shapely.affinity.scale(shape, -1, 1, origin=(50, 0)), 0.0, **paint(150, 154, 156))
         for g in p.faces((u0, v0, u1, v1)):
-            if g.plan(1)[1] > v1 - 0.1 or g.plan(1)[0] > u1 - 0.1:
+            if v0 > 60 or g.plan(1)[1] > v1 - 0.1 or g.plan(1)[0] > u1 - 0.1:
                 g.wall(0, g.L, 0.0 if v0 > 60 else 12.0, 18.9, 0.0, **paint(150, 154, 156))
     corner_balconies(p, (121.6, 53.2), (-1, 0), (0, -1), 5, storey, y0 + storey)
     corner_balconies(p, (0.3, -0.8), (1, 0), (0, 1), 5, storey, y0 + storey)
@@ -462,7 +462,7 @@ def mobility_center(p):
     def seep(x, k=1.0):
         """Lamps under every deck shine through the holes: brightest just below each slab."""
         t = ((x[:, 1] - h0) / storey) % 1.0
-        return k * (0.003 + 0.010 * t**2)
+        return k * (0.0002 + 0.001 * t**2)
 
     deck = dict(recess=1.4, deck=True, use=PARKING, bar=0.002)
     for f in (beale, main, peabody, front):
@@ -476,7 +476,7 @@ def mobility_center(p):
         """Folded sheet: a ribbed panel from afar, single blades from near."""
         L = s1 - s0
         n = max(1, int(round(L / step)))
-        f.sheet(box(s0, y0, s1, y1).difference(slits) if slits is not None else box(s0, y0, s1, y1), 0.0, 0.0, light=lambda x: seep(x, k), prog=WITH_LAMPS, **look)
+        f.sheet(box(s0, y0, s1, y1).difference(slits) if slits is not None else box(s0, y0, s1, y1), 0.0, 0.0, light=lambda x: seep(x, k * min(1.0, 0.25 + 2.0 * float(luma(look["color"])))), prog=WITH_LAMPS, **look)
         f.blocks([(s0 + L * (i + 0.5) / n - 0.035, s0 + L * (i + 0.5) / n + 0.035, y0 - 0.1, y1 + 0.1) for i in range(n)], out, 0.0, faces="flr", fine=True, **(look | dict(mat=PAINT)))
 
     def dashes(s0, s1, seed):
@@ -489,7 +489,7 @@ def mobility_center(p):
     q = dashes(18.0, 97.0, 6)
     cut = poly([(36.0, h0 - 0.5), (52.0, h0 - 0.5), (46.0, top + 1), (41.5, top + 1)])
     s = box(0, h0 - 0.2, peabody.L - 9.0, top + 0.2).difference(cut).difference(q)
-    peabody.sheet(s, 0.0, 0.0, light=seep, prog=WITH_LAMPS, **rust)
+    peabody.sheet(s, 0.0, 0.0, light=lambda x: seep(x, 0.4), prog=WITH_LAMPS, **rust)
     blades = [x for x in np.arange(0.3, peabody.L - 9.2, 0.42)]
     rows = []
     for x in blades:
@@ -512,7 +512,7 @@ def mobility_center(p):
     beale.blocks([(70.2, 78.4, -1.5, 23.6)], 0.35, -3.5, faces="flrt", **conc)
     holes = [(71.4, 77.2, h0 + 0.9 + storey * k, h0 + 2.3 + storey * k) for k in range(6)]
     for a, b, c, d in holes:
-        glass(beale, a, b, c, d, 0.37, 5, 1, BLACK_["color"], NIGHT, bar=0.06, use=OFFICE, level=0.024, blinds=0.0)
+        glass(beale, a, b, c, d, 0.37, 5, 1, BLACK_["color"], NIGHT, bar=0.06, use=OFFICE, level=0.013, blinds=0.0)
     zigzag(p, beale, conc)
     ground_floor(p, beale, main, peabody, front, conc)
     for k in range(5):
@@ -534,8 +534,8 @@ def tower(p, at, top, conc, sides, win):
             holes = [(m - w / 2, m + w / 2, y, y + h) for y in ys]
             opened(f, holes + [(1.0, f.L - 1.0, -2, 3.0)], -1.5, top, 0.25, out=0.3, **conc)
             for a, b, c, d in holes:
-                glass(f, a, b, c, d, 0.1, 2, 2, BLACK_["color"], NIGHT, bar=0.07, use=OFFICE, level=0.03, blinds=0.0)
-            glass(f, 1.0, f.L - 1.0, 0.0, 3.0, 0.1, 4, 1, BLACK_["color"], NIGHT, bar=0.07, use=SHOP, level=0.03, blinds=0.0)
+                glass(f, a, b, c, d, 0.1, 2, 2, BLACK_["color"], NIGHT, bar=0.07, use=OFFICE, level=0.017, blinds=0.0)
+            glass(f, 1.0, f.L - 1.0, 0.0, 3.0, 0.1, 4, 1, BLACK_["color"], NIGHT, bar=0.07, use=SHOP, level=0.017, blinds=0.0)
         else:
             f.wall(0, f.L, -1.5, top, 0.0, **conc)
         f.wall(0, f.L, top - 0.3, top, 0.31, **conc)
@@ -569,7 +569,7 @@ def zigzag(p, f, conc):
             for o in (lo - 0.2, hi + 0.35):
                 p.b.beam(f.at(a, max(ya, 1.6) + 2.95, o), f.at(b, yb + 2.95, o), 0.1, 0.36, **steel)
             quads(p.b, [[f.at(b, yb + 3.1, lo - 0.2), f.at(a, max(ya, 1.6) + 3.1, lo - 0.2), f.at(a, max(ya, 1.6) + 3.1, hi + 0.35), f.at(b, yb + 3.1, hi + 0.35)]], **steel)
-            quads(p.b, [[f.at(a, max(ya, 1.6) + 2.9, lo - 0.2), f.at(b, yb + 2.9, lo - 0.2), f.at(b, yb + 2.9, hi + 0.35), f.at(a, max(ya, 1.6) + 2.9, hi + 0.35)]], light=0.012, prog=WITH_LAMPS, **soffit)
+            quads(p.b, [[f.at(a, max(ya, 1.6) + 2.9, lo - 0.2), f.at(b, yb + 2.9, lo - 0.2), f.at(b, yb + 2.9, hi + 0.35), f.at(a, max(ya, 1.6) + 2.9, hi + 0.35)]], light=0.0011, prog=WITH_LAMPS, **soffit)
         p.b.beam(f.at(a, ya - 0.5, hi + 0.06), f.at(b, yb - 0.5, hi + 0.06), 0.05, 0.05, color=(255, 252, 246), mat=LAMP, light=2.2, prog=WITH_LAMPS)
         if abs(yb - ya) < 0.01:
             for s in (a - 0.3, b + 0.3):
@@ -583,7 +583,7 @@ def zigzag(p, f, conc):
 
 def ground_floor(p, beale, main, peabody, front, conc):
     """Glazed shops under a concrete slab at both Beale corners, tall pale fins between them, car entrance on Peabody Place."""
-    shop = dict(frame=BLACK_["color"], use=SHOP, level=0.048, blinds=0.02, bar=0.07)
+    shop = dict(frame=BLACK_["color"], use=SHOP, level=0.026, blinds=0.02, bar=0.07)
     for f in (beale, main, peabody, front):
         f.blocks([(0, f.L, 3.75, 4.35)], 0.9 if f in (beale, main) else 0.35, -0.7, faces="flrtb", **conc)
     y = min(beale.lowest(82, 98), main.lowest(0, 30)) - 0.1
@@ -597,8 +597,8 @@ def ground_floor(p, beale, main, peabody, front, conc):
     front.wall(9.0, 30.0, -4.0, 3.75, -0.7, **conc)
     peabody.wall(0.0, 34.0, -4.0, 3.75, -0.7, **conc)
     peabody.wall(54.0, peabody.L, -4.0, 3.75, -0.7, **conc)
-    peabody.hollow(34.0, 54.0, -3.0, 3.75, 9.0, sides="lrt", light=0.02, prog=WITH_LAMPS, **conc)
-    peabody.wall(34.0, 54.0, -3.0, 3.75, -9.0, light=0.02, prog=WITH_LAMPS, **conc)
+    peabody.hollow(34.0, 54.0, -3.0, 3.75, 9.0, sides="lrt", light=0.0009, prog=WITH_LAMPS, **conc)
+    peabody.wall(34.0, 54.0, -3.0, 3.75, -9.0, light=0.0009, prog=WITH_LAMPS, **conc)
     for f in (beale, main, front):
         for s in np.arange(1.0, f.L, 8.2):
             f.blocks([(s - 0.35, s + 0.35, -2.5, 3.75)], 0.35, -0.4, faces="flr", **conc)
@@ -625,8 +625,8 @@ def mlgw(p):
     inner = rect(3.6, 3.6, U - 3.6, V - 3.6)
     for f in p.faces(inner):
         n = int(round(f.L / 2.4))
-        f.win(0, f.L, -0.2, y0, 1, n, dict(w=f.L / n - 0.08, h=3.9, mull=(0, 0.68), recess=0.0, bar=0.06, frame=(84, 86, 90), use=OFFICE, level=0.021, blinds=0.1), **paint(84, 86, 90))
-    flatten(p.b, poly(ring), lambda q: np.stack([q[:, 0], np.full(len(q), y0), -q[:, 1]], 1), -UP, True, color=(176, 172, 162), mat=PAINT, light=0.006, prog=WITH_LAMPS, ao=0.7)
+        f.win(0, f.L, -0.2, y0, 1, n, dict(w=f.L / n - 0.08, h=3.9, mull=(0, 0.68), recess=0.0, bar=0.06, frame=(84, 86, 90), use=OFFICE, level=0.012, blinds=0.1), **paint(84, 86, 90))
+    flatten(p.b, poly(ring), lambda q: np.stack([q[:, 0], np.full(len(q), y0), -q[:, 1]], 1), -UP, True, color=(176, 172, 162), mat=PAINT, light=0.0008, prog=WITH_LAMPS, ao=0.7)
     roof(p.b, grow(ring, 0.3), top - 0.5, top + 0.1, 0.4, (160, 164, 166), pale, pale)
     c = (25.2, 34.4)
     house(p.b, rect(c[0] - 8, c[1] - 17, c[0] + 8, c[1] - 1), top - 0.5, 26.0, paint(130, 132, 134), (150, 152, 152), 0.3)

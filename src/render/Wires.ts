@@ -349,11 +349,15 @@ export class BarField extends List {
     const at: number[] = []
     const index: number[] = []
     if (solid) {
-      for (let end = 0; end < 2; end++) for (let k = 0; k < 8; k++) at.push(end, k, 0)
-      at.push(0, 0, 1, 1, 0, 1)
+      // Eight sides with two edges each at both ends, then rim and middle of the ends; the shader makes round, square and
+      // angle steel of them (which end, which side, which part)
+      for (let end = 0; end < 2; end++) for (let side = 0; side < 8; side++) at.push(end, side, 0, end, side, 1)
+      for (let end = 0; end < 2; end++) for (let k = 0; k < 8; k++) at.push(end, k, 2)
+      at.push(0, 0, 3, 1, 0, 3)
       for (let k = 0; k < 8; k++) {
+        const s = k * 2
         const q = (k + 1) % 8
-        index.push(k, q, 8 + k, q, 8 + q, 8 + k, 16, q, k, 17, 8 + k, 8 + q)
+        index.push(s, s + 1, 16 + s, s + 1, 17 + s, 16 + s, 48, 32 + q, 32 + k, 49, 40 + k, 40 + q)
       }
     } else {
       at.push(0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0)

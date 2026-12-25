@@ -36,6 +36,7 @@ class Form:
     stems: int = 1
     lean: float = 0.03
     ring: float = 0.0  # several stems stand on a ring of this radius
+    lobes: float = 1.0  # how far the outline strays from its profile; above 1 the top is uneven as well
     wobble: float = 0.09
     trunk: float = 0.3  # trunk radius at 1.4 m
     spray: str = 'oak'
@@ -56,11 +57,11 @@ FORMS: list[Form] = [
     Form('vase', 19, 9.0, 0.24, (0.22, 0.5, 0.78, 0.95, 1, 0.9, 0.62, 0.15), years=21, lam=0.47, angle=(38, 9), light=0.45,
          lift=(0.35, 0.16, -0.05), shed=0.11, trunk=0.34, spray='fine', size=0.95, droop=0.12, seeds=(5, 12), alpha=2.6),
     # Tulip poplar, sweetgum, red maple, ginkgo: a leader and an oval crown.
-    Form('upright', 23, 6.0, 0.16, (0.55, 0.85, 1, 0.98, 0.88, 0.7, 0.45, 0.08), years=21, lam=0.535, angle=(55, 9), light=0.35,
-         lift=(0.9, 0.22, 0.06), shed=0.10, trunk=0.32, spray='broad', size=0.85, seeds=(2, 9), alpha=2.4),
-    # Cottonwood, sycamore, silver maple of the river bottoms: a long bare trunk under a high open crown.
-    Form('bottom', 29, 8.0, 0.36, (0.35, 0.62, 0.85, 1, 0.98, 0.84, 0.58, 0.14), years=24, lam=0.5, angle=(47, 12), light=0.5,
-         lift=(0.75, 0.2, 0.02), shed=0.14, trunk=0.42, spray='broad', size=1.05, step=0.36, seeds=(4, 11), alpha=3.4),
+    Form('upright', 23, 6.0, 0.16, (0.55, 0.85, 1, 0.98, 0.88, 0.7, 0.45, 0.08), years=21, lam=0.535, angle=(55, 9), light=0.3,
+         lift=(0.8, 0.32, 0.12), shed=0.10, trunk=0.32, spray='broad', size=0.85, seeds=(2, 9), alpha=2.4, lobes=1.5),
+    # Cottonwood, sycamore, silver maple of the river bottoms: great limbs that rise from a short bole, no two crowns alike.
+    Form('bottom', 27, 9.2, 0.2, (0.52, 0.82, 1, 0.98, 0.93, 0.81, 0.61, 0.24), years=24, lam=0.5, angle=(50, 13), light=0.38,
+         lift=(0.58, 0.29, 0.10), shed=0.14, trunk=0.42, spray='broad', size=1.05, step=0.36, seeds=(4, 11), alpha=3.4, lobes=2.1),
     # Black willow at the water's edge, several stems from one root.
     Form('willow', 12, 5.4, 0.12, (0.5, 0.8, 0.98, 1, 0.92, 0.75, 0.48, 0.12), years=16, lam=0.49, angle=(36, 11), light=0.5,
          lift=(0.35, 0.14, 0.02), shed=0.09, stems=4, lean=0.3, trunk=0.13, spray='fine', size=0.85, wobble=0.12, tips=1900, seeds=(6,), ring=0.35, alpha=2.4),
@@ -86,8 +87,8 @@ FORMS: list[Form] = [
     Form('young', 6.0, 1.75, 0.3, (0.6, 0.95, 1, 0.9, 0.74, 0.55, 0.34, 0.08), years=13, lam=0.53, angle=(44, 9), light=0.3,
          lift=(1.0, 0.25, 0.1), shed=0.05, step=0.17, trunk=0.045, spray='fine', size=0.5, tips=330, fill=0.5, seeds=(6,), alpha=2.6),
     # Privet, sumac, young willow: undergrowth and hedgerow.
-    Form('shrub', 3.2, 2.1, 0.0, (0.7, 0.95, 1, 0.98, 0.9, 0.75, 0.52, 0.2), years=12, lam=0.46, angle=(38, 13), light=0.4,
-         lift=(0.3, 0.2, 0.05), shed=0.04, stems=9, lean=0.55, step=0.13, trunk=0.022, spray='fine', size=0.5, tips=650, seeds=(3,), alpha=2.6, ring=0.7),
+    Form('shrub', 3.2, 1.9, 0.0, (0.7, 0.95, 1, 0.92, 0.8, 0.66, 0.5, 0.25), years=12, lam=0.46, angle=(38, 13), light=0.4,
+         lift=(0.45, 0.3, 0.12), shed=0.04, stems=9, lean=0.42, step=0.13, trunk=0.022, spray='fine', size=0.5, tips=650, seeds=(3,), alpha=2.6, ring=0.7, lobes=2.4),
 ]
 BY_NAME = {f.name: f for f in FORMS}
 
@@ -137,12 +138,12 @@ def _side(dx, dy, dz, ang, roll):
 
 
 @njit(cache=True)
-def _grow(height, radius, base, prof, years, lam, alpha, step, ang, ang_sd, eps, lift, shed, stems, lean, wobble, ring, seed, cap):
+def _grow(height, radius, base, prof, years, lam, alpha, step, ang, ang_sd, eps, lift, shed, stems, lean, wobble, ring, lobes, seed, cap):
     state = np.array([np.uint64(seed * 7919 + 104729)], dtype=np.uint64)
     for _ in range(8):
         _noise(state)
     cell = 1.13 * step
-    nx = int(2.6 * radius / cell) + 8
+    nx = int((2.6 if lobes <= 1 else 3.2) * radius / cell) + 8
     ny = int(1.15 * height / cell) + 8
     ox = nx // 2
     shade = np.zeros((nx, ny, nx), np.float32)
@@ -178,11 +179,15 @@ def _grow(height, radius, base, prof, years, lam, alpha, step, ang, ang_sd, eps,
         r = (x * x + z * z) ** 0.5
         if t < 0.0:
             return r > 0.16 * radius * grown and y < base * h * 0.9
+        if lobes > 1.0:
+            t *= 1.0 + 0.12 * (lobes - 1.0) * min(1.0, 2.0 * r / (radius * grown)) * (1.0 + np.sin(2.0 * np.arctan2(z, x) + 1.3 * seed))
+            if t > 1.0:
+                return True
         f = t * (np_prof - 1)
         i = min(int(f), np_prof - 2)
         e = prof[i] + (prof[i + 1] - prof[i]) * (f - i)
         # Lobes keep the outline from looking clipped.
-        w = 1.0 + 0.13 * np.sin(3.0 * np.arctan2(z, x) + seed + 2.1 * t) + 0.09 * np.sin(5.0 * np.arctan2(z, x) - 1.7 * seed + 5.0 * t)
+        w = 1.0 + lobes * (0.13 * np.sin(3.0 * np.arctan2(z, x) + seed + 2.1 * t) + 0.09 * np.sin(5.0 * np.arctan2(z, x) - 1.7 * seed + 5.0 * t))
         return r > radius * grown * e * w
 
     qmax = 7
@@ -369,7 +374,7 @@ def grow(form: Form, seed: int) -> Tree:
     f = form
     pos, dr, parent, main, lat, order = _grow(
         f.height, f.radius, f.base, np.array(f.profile, np.float64), f.years, f.lam, f.alpha, f.step, f.angle[0], f.angle[1], f.light,
-        np.array(f.lift, np.float64), f.shed, f.stems, f.lean, f.wobble, f.ring, seed, 60000)
+        np.array(f.lift, np.float64), f.shed, f.stems, f.lean, f.wobble, f.ring, f.lobes, seed, 60000)
     n = len(pos)
     rng = np.random.default_rng(seed * 101 + 7)
     # The tree a species reaches: scale to the height asked for.

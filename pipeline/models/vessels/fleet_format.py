@@ -2,7 +2,7 @@
 
 After gunzip: 'MADV', length of the JSON head, the head, then byte planes. Vertices come in the order the triangles use
 them. Positions and uv are differences to the vertex before, indices are distances below the highest index seen so far;
-both make long runs of small numbers, which is what gzip likes. Read by src/world/vessels/format.ts.
+both make long runs of small numbers, which is what gzip likes. Read by src/workers/fleet.decode.ts.
 """
 
 import json

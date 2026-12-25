@@ -31,8 +31,10 @@ LIVERIES = {
     "orange": boat((204, 92, 34), stack=(34, 34, 36), cap=(34, 34, 36), stripe=(204, 92, 34), deck=GREY),
     "teal": boat((20, 104, 118), stack=WHITE, cap=(20, 104, 118), deck=(120, 72, 58), roof=(140, 104, 88)),
     # Excursion boats and the cruise ship
-    "queen": boat((168, 28, 34), stack=BLACK, cap=(196, 158, 72), stripe=(168, 28, 34), hull=(214, 214, 208), deck=(124, 60, 52), roof=(128, 132, 134), letter=(160, 24, 30)),
-    "belle": boat((24, 60, 124), stack=BLACK, cap=(196, 158, 72), stripe=(168, 28, 34), hull=(214, 214, 208), deck=(84, 100, 116), roof=(128, 132, 134), letter=(24, 60, 124)),
+    "island": boat((172, 30, 36), stack=(24, 25, 27), cap=(172, 30, 36), stripe=(172, 30, 36), hull=(28, 29, 31), deck=(150, 152, 150), roof=(50, 96, 146), letter=(20, 20, 24)),
+    "queen": boat((30, 30, 32), stack=(24, 25, 27), cap=(30, 30, 32), stripe=(30, 30, 32), hull=(28, 29, 31), deck=(146, 150, 150), roof=(152, 158, 160), letter=(20, 20, 24)),
+    "showboat": boat((172, 30, 36), stack=(24, 25, 27), cap=(172, 30, 36), stripe=(172, 30, 36), hull=(28, 29, 31), deck=(150, 152, 150), roof=(146, 148, 150), letter=(20, 20, 24)),
+    "belle": boat((172, 30, 36), stack=(24, 25, 27), cap=(172, 30, 36), stripe=(172, 30, 36), hull=(30, 34, 52), deck=(140, 146, 150), roof=(196, 198, 194), letter=(150, 26, 34)),
     "viking": boat(WHITE, hull=(214, 216, 216), stripe=(150, 28, 36), deck=(150, 128, 100), roof=(156, 142, 122), door=GREY, letter=(150, 28, 36)),
     # Small craft
     "craft": boat((30, 52, 96), stripe=(30, 52, 96), deck=(206, 200, 186), hull=WHITE),

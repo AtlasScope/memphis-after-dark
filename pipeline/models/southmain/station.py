@@ -20,7 +20,7 @@ SIDE = [3.4 + 4.6 * k for k in range(9)]
 SPRING, ATTIC, TOP = 9.95, 11.2, 13.85  # tops of the pilasters, of the architrave, of the cornice
 CREST = 35.65
 PLAZA = 5.55  # paving on the level of the tracks, drawn in yard.py
-wash = lambda h: 0.0135 * np.exp(-np.maximum(h, 0) / 5.5) + 0.0016
+wash = lambda h: 0.0011 * np.exp(-np.maximum(h, 0) / 3.6) + 0.00014
 
 
 def filling(f, c, kind):
@@ -36,7 +36,7 @@ def filling(f, c, kind):
     f.blocks([(a + 0.12 + k * 1.09, a + 1.13 + k * 1.09, 3.95, 5.0) for k in range(3)], o + 0.12, o + 0.08, faces="flrtb", fine=True, **tone(NAVY, 1.5))
     f.blocks([(a + 0.34 + k * 1.09, a + 0.91 + k * 1.09, 4.2, 4.75) for k in range(3)], o + 0.17, o + 0.12, faces="flrtb", fine=True, **tone(NAVY, 1.9))
     y = f.highest(a, b) + 0.02
-    shop = dict(use=SHOP, shop=True, level=0.027, blinds=0.1)
+    shop = dict(use=SHOP, shop=True, level=0.015, blinds=0.1)
     if kind == "door":
         f.blocks([(a, b, 2.5, 3.05)], o + 0.16, o, faces="ftb", **tone(NAVY, 1.4))
         f.studs(f.row(0.29, a, b, 0.16), 0.16, 3.05, 3.24, o + 0.14, o, faces="flrt", **tone(NAVY, 1.7))
@@ -83,10 +83,10 @@ def base_front(f, bays, piers, attic, kinds, name=None, caps=(False, False), bla
         f.blocks([(a - 0.05, b + 0.05, -1.6, 0.5), (a - 0.05, b + 0.05, SPRING - 0.38, SPRING - 0.26), (a - 0.05, b + 0.05, SPRING - 0.1, SPRING + 0.1)], o + 0.08, -0.7, faces="flrtb", **glow, **LIME)
     for c, kind in zip(bays, kinds):
         filling(f, c, kind)
-    f.blocks([(0, L, SPRING + 0.1, ATTIC - 0.18)], 0.03, -0.72, faces="fb", light=0.0024, prog=WITH_LAMPS, **LIME)
+    f.blocks([(0, L, SPRING + 0.1, ATTIC - 0.18)], 0.03, -0.72, faces="fb", light=0.0002, prog=WITH_LAMPS, **LIME)
     f.run([(0.0, 0.0), (0.05, 0.0), (0.05, 0.4), (0.0, 0.4)], SPRING + 0.62, out=0.03, caps=caps, **LIME)
     f.run([(0.0, 0.0), (0.27, 0.0), (0.27, 0.18), (-0.2, 0.18)], ATTIC - 0.18, out=0.03, caps=caps, **LIME)
-    up_light = lambda s, h: 0.0032 + 0.0085 * np.exp(-(h - ATTIC) / 0.9)
+    up_light = lambda s, h: 0.0002 + 0.0011 * np.exp(-(h - ATTIC) / 0.9)
     pair = lambda C: [q for c in C for q in ((c - 1.62, c - 0.46, 11.42, 13.0), (c + 0.46, c + 1.62, 11.42, 13.0))]
     washed(f, pair(attic) + pair(blank), ATTIC, 13.1, up_light, 0.3, out=-0.2, nodes=(11.9,), **LIME)
     for q in pair(attic):
@@ -98,7 +98,7 @@ def base_front(f, bays, piers, attic, kinds, name=None, caps=(False, False), bla
         n0, n1 = name
         m = (n0 + n1) / 2
         f.blocks([(n0, n1, 11.3, 11.42), (n0, n1, 12.92, 13.02), (n0, n0 + 0.1, 11.42, 12.92), (n1 - 0.1, n1, 11.42, 12.92)], -0.12, -0.2, faces="flrtb", fine=True, **LIME)
-        f.text("CENTRAL STATION", m, 11.75, 0.88, -0.13, "sorts-mill-goudy", spacing=0.12, wide=12.4, fine=True, curve=2, depth=0.06, side=tone(LIME, 0.62)["color"], color=tone(LIME, 0.78)["color"], mat=STONE, light=0.004, prog=WITH_LAMPS)
+        f.text("CENTRAL STATION", m, 11.75, 0.88, -0.13, "sorts-mill-goudy", spacing=0.12, wide=12.4, fine=True, curve=2, depth=0.06, side=tone(LIME, 0.62)["color"], color=tone(LIME, 0.78)["color"], mat=STONE, light=0.0005, prog=WITH_LAMPS)
         for i in (-1, 1):
             c = shapely.Point(m + i * 7.44, 12.18)
             f.sheet(c.buffer(0.62, 6).difference(c.buffer(0.48, 6)), -0.1, -0.2, fine=True, **LIME)
@@ -114,7 +114,7 @@ def tower_side(f, C, lit, rows=5, cream=True):
     top = 32.7 if cream else CREST - 0.05
     if lit:
         mid = np.array([(a + b) / 2 for a, b in zip([C[0] - 4.8, *C], [*C, C[-1] + 4.8])])
-        light = lambda s, h: 0.0115 * np.exp(-(h - 14.0) / 4.6) * np.maximum(0.12, 1 - np.min(np.abs(s[..., None] - mid), -1) / 1.35) + 0.0002
+        light = lambda s, h: 0.00042 * np.exp(-(h - 14.0) / 5.5) * np.maximum(0.12, 1 - np.min(np.abs(s[..., None] - mid), -1) / 1.35) + 0.000012
         washed(f, holes, 13.4, top, light, 0.22, **BRICKS)
     else:
         opened(f, holes, 9.0, top, 0.22, **BRICKS)
@@ -125,7 +125,7 @@ def tower_side(f, C, lit, rows=5, cream=True):
 
 def crown(f, s0=0.0, caps=(False, False)):
     """Cream terracotta: architrave, frieze with a roundel over every pier, dentils, cornice, a crest of palmettes. Turns the corners."""
-    L, light = f.L, dict(light=0.0034, prog=WITH_LAMPS)
+    L, light = f.L, dict(light=0.00055, prog=WITH_LAMPS)
     f.run([(0.0, 0.0), (0.16, 0.0), (0.16, 0.3), (0.0, 0.3)], 32.7, s0, caps=caps, **LIME)
     f.wall(s0, L, 33.0, 34.25, 0.04, **LIME, **light)
     disc = shapely.union_all([shapely.Point(s, 33.6).buffer(0.3, 5).difference(shapely.Point(s, 33.6).buffer(0.17, 4)) for s in f.row(2.45, s0, L)])
@@ -219,7 +219,7 @@ def lower_roofs(p, white, grey):
     ring = [(13.9, 1.0), (59.7, 1.0), (59.7, 43.7), (49.6, 43.6), (49.6, 38.9), (33.5, 38.7), (23.6, 38.0), (18.6, 37.0), (14.4, 35.9), (13.9, 34.6)]
     lid(p.b, ring, 9.8, **pale)
     outer = [(59.7, 43.7), (49.6, 43.6), (49.6, 38.9), (33.5, 38.7), (23.6, 38.0), (18.6, 37.0), (14.4, 35.9), (13.9, 34.6)]
-    shop = dict(use=SHOP, shop=True, level=0.021, blinds=0.1)
+    shop = dict(use=SHOP, shop=True, level=0.012, blinds=0.1)
     for a, c in zip(outer, outer[1:]):
         f = p.face(a, c)
         n = int(f.L / 4.4)
@@ -256,7 +256,7 @@ def lower_roofs(p, white, grey):
     hip(p.b, rect(18.9, 19.7, 29.7, 34.1), 11.55, 1.75, 0.12, **green)
     q = (31.3, 19.8, 55.3, 34.1)
     for g in p.faces(q):
-        g.win(0, g.L, 9.8, 14.55, 1, max(2, int(g.L / 3.6)), dict(w=2.4, h=2.8, recess=0.2, mull=(0.6, 0.93), bar=0.06, frame=(40, 60, 54), use=HOTEL, level=0.024, blinds=0.0, lift=0.3), **red)
+        g.win(0, g.L, 9.8, 14.55, 1, max(2, int(g.L / 3.6)), dict(w=2.4, h=2.8, recess=0.2, mull=(0.6, 0.93), bar=0.06, frame=(40, 60, 54), use=HOTEL, level=0.013, blinds=0.0, lift=0.3), **red)
     gable(p.b, 31.6, 19.8, 55.0, 34.1, 14.5, 16.35, along="u", **green)
     for f in (p.face((55.3, 19.8), (55.3, 34.1)), p.face((31.3, 34.1), (31.3, 19.8))):
         parapet(f, [(0, 14.75), (f.L / 2, 16.65), (f.L, 14.75)], 14.4, red, 0.3, cap=LIME)
@@ -288,8 +288,8 @@ def forecourt(p):
     back = p.face((2.75, 1.8), (2.75, 32.5)).sub(0, f.L, -0.35)
     back.wall(0, back.L, 9.7, 13.6, 0.0, **red)
     for q in small:
-        glass(f, *q, -0.18, 3, 1, (58, 56, 54), use=HOTEL, level=0.027, blinds=0.1)
-    shop = dict(use=SHOP, shop=True, level=0.039, blinds=0.0)
+        glass(f, *q, -0.18, 3, 1, (58, 56, 54), use=HOTEL, level=0.015, blinds=0.1)
+    shop = dict(use=SHOP, shop=True, level=0.021, blinds=0.0)
     for k, (a, b, _, h) in enumerate(holes):
         f.blocks([(a, b, y - 1.5, y)], -0.1, -0.35, faces="ft", color=(130, 126, 118), mat=CONCRETE)
         if k in (0, 5):
@@ -378,7 +378,7 @@ def folded_roof(p, dark):
         q = [up((u0, v0), h0 - 0.12), up((u1, v0), h0 - 0.12), up((u1, v1), h1 - 0.12), up((u0, v1), h1 - 0.12)]
         valley = 1 if h1 < h0 else 0
         light = lambda x, m=min(h0, h1): 0.0012 + 0.006 * np.exp(-np.maximum(x[:, 1] - m + 0.1, 0) / 0.45)
-        quads(p.b, [q], color=(150, 150, 206), mat=LIGHTBOX, light=light, prog=WITH_LAMPS)
+        quads(p.b, [q], color=(168, 170, 204), mat=LIGHTBOX, light=light, prog=WITH_LAMPS)
         for u in (u0, u1):
             p.b.beam(up((u, v0), h0 - 0.12), up((u, v1), h1 - 0.12), 0.16, 0.36, **dark)
         lo, hi = ((v1, h1), (v0, h0)) if valley else ((v0, h0), (v1, h1))
@@ -387,7 +387,7 @@ def folded_roof(p, dark):
             for i in (-1, 1):  # tapered plates seen from both sides
                 r = [up((u + i * 0.03, lo[0]), lo[1] - 0.75), up((u + i * 0.03, hi[0]), hi[1] - 0.25), up((u + i * 0.03, hi[0]), hi[1] - 0.12), up((u + i * 0.03, lo[0]), lo[1] - 0.12)]
                 flip = (i > 0) == (hi[0] > lo[0])
-                quads(p.b, [r if flip else r[::-1]], color=(132, 126, 196), mat=LIGHTBOX, light=0.004, prog=WITH_LAMPS)
+                quads(p.b, [r if flip else r[::-1]], color=(150, 146, 200), mat=LIGHTBOX, light=0.004, prog=WITH_LAMPS)
         for j in range(1, 6):
             t = j / 6
             m = (v0 + (v1 - v0) * t, h0 + (h1 - h0) * t - 0.2)
@@ -413,7 +413,7 @@ def platform(p):
     for a, b, i in ((-2.35, 0.0, 1), (0.0, 2.35, -1)):
         h0, h1 = (h + 0.45, h) if i > 0 else (h, h + 0.45)
         quads(p.b, [[up((0, a), h0 + 0.12), up((L, a), h0 + 0.12), up((L, b), h1 + 0.12), up((0, b), h1 + 0.12)]], **tin)
-        quads(p.b, [[up((L, a), h0), up((0, a), h0), up((0, b), h1), up((L, b), h1)]], color=(150, 148, 138), mat=PAINT, light=0.0022, prog=WITH_LAMPS)
+        quads(p.b, [[up((L, a), h0), up((0, a), h0), up((0, b), h1), up((L, b), h1)]], color=(150, 148, 138), mat=PAINT, light=0.0012, prog=WITH_LAMPS)
     for v in (-2.35, 2.35):
         p.b.beam(up((0, v), h + 0.42), up((L, v), h + 0.42), 0.1, 0.26, **steel)
     p.b.beam(up((0, 0), h - 0.14), up((L, 0), h - 0.14), 0.16, 0.3, **steel)

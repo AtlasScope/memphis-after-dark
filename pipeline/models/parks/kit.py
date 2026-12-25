@@ -38,7 +38,7 @@ STEEL = (44, 50, 58)
 BRONZE = (72, 58, 42)
 GALVANISED = (168, 174, 178)
 SANDSTONE = (146, 121, 92)
-OXBLOOD = (104, 34, 38)
+OXBLOOD = (104, 29, 33)
 RIPRAP = [(150, 147, 140), (128, 125, 118), (142, 134, 120), (112, 108, 102), (162, 158, 149)]  # quarried limestone, no two alike
 
 
@@ -253,6 +253,33 @@ def drape(b, site, line, width, lift=0.0, thick=0.0, step=1.2, ys=None, **kw):
     return c, y
 
 
+def sweep(b, path, out, profile, closed=False, flip=False, wide=1.0, **kw):
+    """Carries a profile [(outwards, up), ...] along a line of points in the mesh. out (n, 3): the level way outwards at each.
+
+    Every side of the profile becomes one smooth band, so that a bent rail shines like one piece and keeps its edges. The
+    profile runs counter-clockwise seen with outwards to the right; flip turns its faces round. wide stretches uv across."""
+    path, out = np.asarray(path, float), np.asarray(out, float)
+    if closed:
+        path, out = np.concatenate([path, path[:1]]), np.concatenate([out, out[:1]])
+    n = len(path)
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    k = np.arange(n - 1) * 2
+    side = 0.0
+    for (o0, u0), (o1, u1) in zip(profile, profile[1:]):
+        size = np.hypot(o1 - o0, u1 - u0)
+        nrm = (out * (u1 - u0) - np.array([0, 1.0, 0]) * (o1 - o0)) / size * (-1 if flip else 1)
+        a, c = path + out * o0 + [0, u0, 0], path + out * o1 + [0, u1, 0]
+        v = np.stack([a, c], 1).reshape(-1, 3)
+        tri = np.concatenate([np.stack([k, k + 2, k + 3], 1), np.stack([k, k + 3, k + 1], 1)])
+        # The bands of a tight bend may fold: every triangle is turned to the side its corners look to
+        way = np.cross(v[tri[:, 1]] - v[tri[:, 0]], v[tri[:, 2]] - v[tri[:, 0]])
+        wrong = (way * np.repeat(nrm, 2, 0)[tri[:, 0]]).sum(1) < 0
+        tri = np.where(wrong[:, None], tri[:, ::-1], tri)
+        b.add(v, np.repeat(nrm, 2, 0), tri, uv=np.stack([np.repeat(s, 2), np.tile([side * wide, (side + size) * wide], n)], 1), **kw)
+        side += size
+    return b
+
+
 def along(line, step, offset=0.0):
     """Points every `step` metres along a line with the heading of the line there, moved `offset` metres to the right."""
     g = shapely.LineString(line)
@@ -341,6 +368,36 @@ def cloth(b, g, flip=False, uv=None, **kw):
     return b
 
 
+# What uv is raised by to choose a pattern of its material in solid.frag.glsl: small leaves (both uv of PLANTING), broken
+# blocks in uneven courses (uv.x of STONE), grain and drying checks along a peeled log (uv.x of MIRROR)
+LEAFY, ROCKY, PEELED = 1950.0, 1024.0, 1900.0
+
+
+def rocky(b, start):
+    """Gives the stone drawn since `start`, a count of pieces len(b.uv), broken faces in uneven courses."""
+    for k in range(start, len(b.uv)):
+        if (b.c[k][:, 3] == STONE).all():
+            b.uv[k] = b.uv[k] + (ROCKY, 0.0)
+
+
+def timber(b, pts, radius, sides=7, color=(120, 100, 80), cut=1.3, seed=0, caps=True):
+    """A peeled trunk along a line of points, its grain running with it. cut: how much paler the sawn ends are."""
+    pts = np.asarray(pts, float)
+    r = np.broadcast_to(np.asarray(radius, float), len(pts))
+    t = pts[-1] - pts[0]
+    t /= np.linalg.norm(t)
+    s = np.cross((0, 1.0, 0) if abs(t[1]) < 0.9 else (1.0, 0, 0), t)
+    s /= np.linalg.norm(s)
+    a, n = np.linspace(0, 2 * np.pi, sides + 1), sides + 1
+    out = np.outer(np.cos(a), s) + np.outer(np.sin(a), np.cross(t, s))
+    ring = [p + out * q for p, q in zip(pts, r)]
+    along = np.linalg.norm(pts - pts[0], axis=1) + 31.0 * (seed % 25)
+    tri = [q for k in range(len(pts) - 1) for j in range(sides) for q in ((k * n + j, k * n + j + 1, k * n + n + j + 1), (k * n + j, k * n + n + j + 1, k * n + n + j))]
+    b.add(np.concatenate(ring), np.tile(out, (len(pts), 1)), tri, uv=np.stack([np.tile(PEELED + a * r.max(), len(pts)), np.repeat(along, n)], 1), color=color, mat=MIRROR)
+    for end, way in ((0, -1), (-1, 1)) if caps else ():
+        b.add(np.concatenate([ring[end][:-1], pts[end][None]]), np.tile(t * way, (n, 1)), [(j, (j + 1) % sides, sides)[::way] for j in range(sides)], color=np.clip(np.array(color) * cut, 0, 255), mat=MATTE)
+
+
 def sprigs(b, p, way, size, colors, seed, spread=0.6):
     """Foliage close up: one pointed leaf spray at every point p (n, 3), leaning out along `way` (n, 3) and to all sides."""
     rng = np.random.default_rng(seed)
@@ -360,7 +417,7 @@ def sprigs(b, p, way, size, colors, seed, spread=0.6):
     nr = one(way * 0.7 + face * 0.6 + (0, 0.25, 0))
     tone = np.array(colors, float)[rng.integers(len(colors), size=n)] * rng.uniform(0.72, 1.28, (n, 1))
     k = np.arange(n)[:, None] * 4
-    return b.add(v.reshape(-1, 3), np.repeat(nr, 4, 0), np.concatenate([k + (0, 1, 2), k + (0, 2, 3)]), color=np.repeat(np.clip(tone, 0, 255), 4, 0), mat=PLANTING, ao=np.tile([0.45, 0.8, 1.0, 0.8], n))
+    return b.add(v.reshape(-1, 3), np.repeat(nr, 4, 0), np.concatenate([k + (0, 2, 1), k + (0, 3, 2)]), color=np.repeat(np.clip(tone, 0, 255), 4, 0), mat=PLANTING, ao=np.tile([0.45, 0.8, 1.0, 0.8], n))
 
 
 def sift(b, f, below):

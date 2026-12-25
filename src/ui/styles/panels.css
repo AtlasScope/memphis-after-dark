@@ -364,7 +364,6 @@
   display: flex;
   align-items: flex-start;
   gap: 0.3rem;
-  margin-right: -0.7rem;
   border-top: 1px solid var(--hair);
 }
 
@@ -399,7 +398,7 @@
 }
 
 .place .icon-key {
-  margin-top: 0.35rem;
+  margin: 0.35rem -0.7rem 0 0;
   color: var(--paper-2);
 }
 

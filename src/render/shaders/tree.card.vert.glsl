@@ -63,7 +63,7 @@ void main() {
   vSun *= inside.x * mix(1.0, smoothstep(0.05, 0.45, open), leaf.a * 0.6);
   vL = vec4(dot(uKeyDir, side), dot(uKeyDir, axis), dot(uKeyDir, face), left);
   vN = vec4(dot(nrm, side), dot(nrm, axis), dot(nrm, face), ball ? 0.0 : uGloss[t.model]);
-  vFlower = vec4(bloom.rgb, ball ? 0.0 : smoothstep(0.0, 0.1, bloom.a * smoothstep(0.1, 0.5, open) * 1.1 - hue));
+  vFlower = vec4(bloom.rgb, ball ? 0.0 : smoothstep(0.0, 0.1, bloom.a * smoothstep(0.1, 0.5, open) * smoothstep(0.2, 0.5, h / t.H) * 1.1 - hue));
   vLeaf = vec4(ball ? MISTLETOE : leaf.rgb * mix(0.87, 1.13, hue), ball ? 1.25 : needles ? 1.3 : 0.85);
   vTwigs = vec4(barkOf(t) * uBark[t.model].a * TWIG, fract(hue * 7.31 + float(place) * 0.618));
   gl_Position = toClip(w);

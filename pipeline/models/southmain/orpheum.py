@@ -85,8 +85,8 @@ def bill(m, s0, s1, h0, h1, lines):
     n = max(6, int(round((s1 - s0) / 0.24)))
     s = np.linspace(s0, s1, n + 1)
     fold = 0.5 + 0.5 * np.sin(np.arange(n) * 1.9) * np.cos(np.arange(n) * 0.37)
-    c = np.array([(34, 30, 128)]) + fold[:, None] * np.array([(52, 44, 96)])
-    foot = c * (0.72, 0.6, 0.8)
+    c = np.array([(24, 44, 150)]) + fold[:, None] * np.array([(92, 0, 40)])  # from blue to violet: at night only the hue still tells the folds apart
+    foot = c * (1.0, 0.45, 0.85)
     mid = h0 + (h1 - h0) * 0.4
     P = lambda a, b: np.stack([m.at(s[:-1], np.full(n, a), 0.04), m.at(s[1:], np.full(n, a), 0.04), m.at(s[1:], np.full(n, b), 0.04), m.at(s[:-1], np.full(n, b), 0.04)], 1)
     for a, b, lo, hi in ((h0, mid, foot, c), (mid, h1, c, c * (0.86, 0.8, 0.94))):
@@ -173,7 +173,7 @@ def corner_sign(p, at, turn):
     for i in (-1, 1):  # both sides of the box
         a, c = at - i * d * w / 2 + i * -n * thick / 2, at + i * d * w / 2 + i * -n * thick / 2
         f = Face(p.b, p.d, a, c)
-        f.sheet(shapely.affinity.translate(outline, w / 2, 0), 0.0, -thick / 2, side=BLACK, light=0.0008, prog=WITH_POWER, **paint(226, 67, 30))
+        f.sheet(shapely.affinity.translate(outline, w / 2, 0), 0.0, -thick / 2, side=BLACK | dict(light=0.0), light=0.0008, prog=WITH_POWER, **paint(226, 67, 30))
         f.sheet(shapely.affinity.translate(inner, w / 2, 0), 0.015, light=0.0004, prog=WITH_POWER, **red)
         bulbs(f, [(x + w / 2, y) for x, y in ring], 0.05, BULB, 3.0, out=0.0)
         for k, ch in enumerate(words):
@@ -185,6 +185,12 @@ def corner_sign(p, at, turn):
     p.b.tube([up(at, foot - 0.5), up(at, y0 + 1)], 0.19, sides=8, caps=False, **IRON)
     p.b.lathe([(0.42, 0), (0.42, 0.25), (0.24, 0.6)], center=up(at, foot), sides=8, **IRON)
     return at, d
+
+
+def wash(x):
+    """Light on the front from fittings that stand on the marquee and shine up; nothing below them."""
+    h = x[:, 1] - 5.2
+    return np.where(h < 0, 0.0, 0.0017 * np.exp(-np.maximum(h, 0) / 5.5))
 
 
 @landmark("orpheum", "beale")
@@ -225,30 +231,32 @@ def orpheum(p):
     # The middle: three arches under a frieze and a parapet of balusters.
     g = f.sub(c0, c1, 0.35)
     W = g.L
+    tan, cream_ = lit(TAN, wash), lit(CREAM, wash)
     for a, c in ((g.plan(0, -0.35), g.plan(0)), (g.plan(W), g.plan(W, -0.35))):
         p.face(a, c).wall(0, 0.35, -1.5, 9.98, **TAN)
     C = [W / 2 + k * 3.72 for k in (-1, 0, 1)]
     r = 1.12
     holes = [arch_shape(c, 2 * r, 6.3, 9.05, r, 10) for c in C]
-    g.cut(holes, 4.35, 11.45, 0.35, **TAN)
+    g.cut(holes, 4.35, 11.45, 0.35, **tan)
     for c, q in zip(C, holes):
         glass(g, c - r, c + r, 6.3, 9.0, -0.3, 4, 5, (58, 58, 56), use=OFFICE, bar=0.05, blinds=0.05)
-        g.sheet(arch_shape(c, 2 * r, 9.0, 9.05, r, 10), -0.12, **CREAM)
-        g.hood(q, 0.34, 0.09, back=0.0, **CREAM)
+        g.sheet(arch_shape(c, 2 * r, 9.0, 9.05, r, 10), -0.12, **cream_)
+        g.hood(q, 0.34, 0.09, back=0.0, **cream_)
         g.hood(q.buffer(0.24), 0.14, 0.16, above=9.05, back=0.05, fine=True, **CREAM)
         g.blocks([(c - r, c + r, 8.92, 9.08)], -0.02, -0.3, faces="ftb", **CREAM)
     Stamp(shell, 2 * r, r).press(p.d, g, C, 9.1, -0.12)
     Stamp(cartouche, 0.46).press(p.b, g, [W / 2 + k * 3.72 for k in (-1.5, -0.5, 0.5, 1.5)], 10.35, 0.0)
-    g.blocks([(0, W, 11.45, 11.62)], 0.06, faces="flrb", **CREAM)
-    g.blocks([(0, W, 11.62, 12.2)], 0.03, faces="flr", **CREAM)
+    g.blocks([(0, W, 11.45, 11.62)], 0.06, faces="flrb", **cream_)
+    g.blocks([(0, W, 11.62, 12.2)], 0.03, faces="flr", **cream_)
     g.studs(g.row(0.78), 0.3, 11.72, 12.08, 0.07, 0.03, **tone(CREAM, 0.94))
     crest(g, 12.2, "dentil", 0.09, tall=0.16, step=0.24, wide=0.13, look=CREAM)
-    g.run([(0, 0), (0.16, 0.03), (0.3, 0.14), (0.42, 0.18), (0.42, 0.32), (0, 0.34)], 12.36, **CREAM)
+    g.run([(0, 0), (0.16, 0.03), (0.3, 0.14), (0.42, 0.18), (0.42, 0.32), (0, 0.34)], 12.36, **cream_)
     solid = [(0, 1.7), (W / 2 - 3.72 / 2 - 0.55 - 0, W / 2 - 3.72 / 2 + 0.55), (W / 2 + 3.72 / 2 - 0.55, W / 2 + 3.72 / 2 + 0.55), (W - 1.7, W)]
-    g.blocks([(a, b, 12.7, 13.75) for a, b in solid], -0.02, -0.35, faces="flr", **CREAM)
-    g.blocks([(0, W, 12.7, 12.86)], 0.0, -0.36, faces="ft", **CREAM)
-    g.blocks([(-0.04, W + 0.04, 13.58, 13.8)], 0.06, -0.42, faces="flrtb", **CREAM)
+    g.blocks([(a, b, 12.7, 13.75) for a, b in solid], -0.02, -0.35, faces="flr", **cream_)
+    g.blocks([(0, W, 12.7, 12.86)], 0.0, -0.36, faces="ft", **cream_)
+    g.blocks([(-0.04, W + 0.04, 13.58, 13.8)], 0.06, -0.42, faces="flrtb", **cream_)
     Face(p.b, p.d, g.plan(W, -0.35), g.plan(0, -0.35)).blocks([(W - b, W - a, 12.6, 13.6) for a, b in solid], 0, faces="f", **TAN)
+    Face(p.b, p.d, g.plan(W, -0.35), g.plan(0, -0.35)).wall(0, W, 10.7, 12.86, **tone(TAN, 0.9))
     post_ = Stamp(lambda b: b.lathe([(0.075, 0), (0.05, 0.08), (0.095, 0.28), (0.05, 0.55), (0.075, 0.72)], sides=7, **CREAM))
     for (_, a), (b, _) in zip(solid, solid[1:]):
         k = max(2, int((b - a) / 0.27))
@@ -393,7 +401,6 @@ def orpheum(p):
     corner_sign(p, (49.75, 20.3), 0.0)
     for v, y0, y1 in ((17.4, 10.0, 14.6), (20.0, 10.0, 16.4)):  # struts from the roof
         p.b.beam(up((41.5, v), y0 - 0.2), up((49.0, 20.3), y1), 0.24, 0.24, **IRON)
-    # Floodlight on the front: fittings stand on the marquee and shine up.
     p.place([(-47.5, -20.3), (-30, -20.3), (-30, -14.6), (20.3, -14.6), (20.3, -16.4), A, f.plan(c0, 4.4), f.plan(c1, 4.4), B, (-47.5, 20.4)], 29.2)
     p.place(rect(48.3, 19.6, 51.2, 21.0), 21.2, "orpheum_sign", base=7.5)
 

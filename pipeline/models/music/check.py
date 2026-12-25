@@ -21,7 +21,7 @@ from common import RAW  # noqa: E402
 from music.build import AREAS, draw  # noqa: E402
 
 RES, ZERO = 0.5, 56.092
-NEW = {"stadium": "rebuilt 2024 to 2026", "graceland-stage": "newer than the survey"}
+NEW = {"liberty-stadium": "rebuilt 2024 to 2026", "liberty-stadium-tower": "rebuilt 2024 to 2026", "graceland-exhibition": "newer than the survey", "crosstown-theater": "opened after the survey", "grand-carousel": "being built during the survey"}
 
 
 def surveys(windows):

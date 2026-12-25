@@ -124,13 +124,29 @@ const STREET_EXPOSURE = 45
 /** 1 for a camera on the street, 0 for one that sees it as a bright line in the city. */
 function onTheStreet(x: number, y: number, z: number): number {
   let best = Infinity
+  let aside = 0
   for (let i = 1; i < ROADWAY.length; i++) {
     const [ax, ay, az] = ROADWAY[i - 1]!
     const [bx, by, bz] = ROADWAY[i]!
-    const t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2))
-    best = Math.min(best, Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az), Math.max(y - ay - t * (by - ay) - 6, 0)))
+    const long = Math.hypot(bx - ax, bz - az)
+    const t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long ** 2)
+    const d = Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az), Math.max(y - ay - t * (by - ay) - 6, 0))
+    if (d >= best) continue
+    best = d
+    aside = Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / long
   }
-  return 1 - smoothstep(25, 230, best)
+  // In the park and in the yards behind the houses the eye gets used to the dark again. Second Street has signs of its own.
+  const [west, east] = [ROADWAY[0][0], ROADWAY[3][0]]
+  const dark = smoothstep(12, 24, aside) * (1 - smoothstep(8, 20, y - ROADWAY[0][1])) * smoothstep(4, 20, Math.min(x - west, east - x))
+  return (1 - smoothstep(25, 230, best)) * (1 - 0.8 * dark)
+}
+
+/** Above the roofs the signs are only part of the picture: the aperture closes half as far for a look along the street, not at all for one away from it. */
+function amongTheSigns(height: number, look: Vector3): number {
+  const [ax, ay, az] = ROADWAY[0]
+  const [bx, , bz] = ROADWAY[3]
+  const away = Math.abs(look.x * (bz - az) - look.z * (bx - ax)) / Math.hypot(bx - ax, bz - az)
+  return 1 - smoothstep(10, 18, height - ay) * (0.5 + 0.5 * smoothstep(0.35, 0.8, away))
 }
 
 export class Neon implements System {
@@ -144,6 +160,7 @@ export class Neon implements System {
   private points?: LightField
   private panes?: Panes
   private eye = new Vector3(Infinity)
+  private look = new Vector3()
   private count = { pieces: 0, coarse: 0 }
   private reach = new Vector4(...REACH)
   private calm: IUniform<number> = { value: 0 }
@@ -330,10 +347,11 @@ export class Neon implements System {
     }
     // The eye adapts to the street as one walks into it, and with it the brightness at which glass burns out.
     const power = 1 - (levers?.outage ?? 0)
-    dazzle.street = onTheStreet(cam.x, cam.y, cam.z) * frame.light.lamps * power * (0.5 + 0.5 * this.lit) * Math.max(0, Math.log2(G.uExposure.value / STREET_EXPOSURE))
+    dazzle.street = onTheStreet(cam.x, cam.y, cam.z) * amongTheSigns(cam.y, frame.camera.getWorldDirection(this.look)) * frame.light.lamps * power * (0.5 + 0.5 * this.lit) * Math.max(0, Math.log2(G.uExposure.value / STREET_EXPOSURE))
     this.glass.set(GLASS[0], GLASS[1] * 2 ** (0.77 * dazzle.street), GLASS[2] * 2 ** (0.88 * dazzle.street), GLASS[3])
     const a = state.image.data as Float32Array
-    if (!(cam.distanceToSquared(eye) < 1e-4)) {
+    // The shader mirrors exactly. Which signs a window can show changes only over some steps.
+    if (!(cam.distanceToSquared(eye) < 0.04)) {
       eye.copy(cam)
       panes.update(cam.x, cam.y, cam.z, (row) => a[row * 8 + 4]!)
     }

@@ -1,4 +1,4 @@
-"""B.B. King Boulevard and Madison east of it: 200 Madison, AT&T, the Scimitar, Toof and Hein buildings."""
+"""B.B. King Boulevard and Madison east of it: 200 Madison, AT&T, the Toof and Hein buildings and their garage."""
 import numpy as np
 import shapely
 
@@ -59,6 +59,7 @@ def madison200(p):
         ring = rect(x0, vb + 1, x1, 8.5)
         walls(b, ring, g - 1, 1.3, **conc)
         lid(b, ring, 1.25, color=(66, 92, 50), mat=PLANTING)
+        hedge(d, ((x0 + x1) / 2, vb + 1.4), ((x0 + x1) / 2, 8.1), 1.2, 1.9, 0.62, 7)
     p.place([(u0, vb), (u1, vb), (u1, 10), (42, 10), (42, 20), (-25, 20), (-25, 10), (u0, 10)], 28)
 
 
@@ -115,156 +116,6 @@ def att9(p):
         b.tube([up(q, y1), up(q, y1 + hgt)], [w, w * 0.6], sides=6, **steel)
     mast(b, (10, 3.5), 39.4, 77.5, 0.22, (196, 110, 96))
     p.place((-u, -v, u, v), 56)
-
-
-def rambler(p):
-    """Scimitar Building, 1902: a marble newspaper house with round corners and bow windows, a hotel since 2016."""
-    b, d = p.b, p.d
-    marble, rough = stone(204, 199, 187), stone(168, 160, 146)
-    black = (26, 28, 30)
-    u0, v0, u1, v1 = -8.6, -23.0, 6.6, 23.0
-    r = 2.35
-    S, E, N, W = p.faces((u0, v0, u1, v1))
-    s2, step, fr, top = 6.5, 4.1, 22.7, 25.2  # second floor, storeys, frieze, parapet
-    nw, sw = (u0 + 1.25, v1 - 1.25), (u0 + 1.25, v0 + 1.25)
-    win = sash(1.05, 2.35, frame=black, use=HOTEL, blinds=0.45, recess=0.18, bar=0.07)
-
-    def upper(f, a0, a1, cells):
-        """Floors two to five of a street side between a0 and a1. cells: [(middle, balconet floors)...] of window pairs."""
-        edge = a0
-        for c, irons in cells:
-            q, e = c - 1.55, c + 1.55
-            f.wall(edge, q, s2, fr, **marble)
-            f.win(q, e, s2, s2 + 3 * step, 3, 2, win, **marble)
-            f.win(q, e, s2 + 3 * step, fr, 1, 2, win | dict(h=2.5, arch=1.0, w=1.05), **marble)
-            for k in irons:
-                IRONWORK.press(d, f, [c], s2 + k * step + 0.55, 0.0)
-            edge = e
-        f.wall(edge, a1, s2, fr, **marble)
-
-    LW, LN = W.L, N.L
-    # Third Street: eighteen windows in pairs, two of the pairs in shallow bows; Madison: one pair and one bow.
-    cells = [5.9 + 4.2 * k for k in range(9)]
-    bows = (1, 7)
-    upper(W, 3.2, LW - 3.2, [(c, {0: (0,), 3: (1,), 4: (1,), 5: (1,), 8: (0,)}.get(k, ())) for k, c in enumerate(cells) if k not in bows])
-    upper(N, 0.0, LN - 3.2, [(8.0, (1,))])
-    for f, c in [(W, cells[k]) for k in bows] + [(N, 3.0)]:
-        a = np.linspace(-0.92, 0.92, 7)
-        R = 1.75 / np.sin(0.92)
-        pts = [f.plan(c + R * np.sin(t), R * np.cos(t) - R * np.cos(0.92)) for t in a]
-        for i, (q, e) in enumerate(zip(pts, pts[1:])):
-            g = p.face(q, e)
-            if i in (1, 4):
-                g.win(0, g.L, s2, s2 + 3 * step, 3, 1, win | dict(w=0.5), **marble)
-            elif i in (2, 3):
-                g.win(0, g.L, s2, s2 + 3 * step, 3, 1, win | dict(w=0.56, mull=(0, 1.17)), **marble)
-            else:
-                g.wall(0, g.L, s2, s2 + 3 * step, **marble)
-            for h in (s2 + step, s2 + 2 * step, s2 + 3 * step):
-                g.blocks([(0, g.L, h - 0.16, h + 0.1)], 0.1, 0.0, faces="ftb", **tone(marble, 1.04))
-        lid(b, [*pts], s2 + 3 * step + 0.08, **marble)
-        BASKET.press(b, f, [c], s2, 0.0, 1.75 / 2.0)
-        f.win(c - 1.55, c + 1.55, s2 + 3 * step, fr, 1, 2, win | dict(h=2.5, arch=1.0), out=0.004, **marble)
-    # Round corner bays on carved baskets, with a drum above the cornice.
-    for c, a0 in ((nw, np.pi / 2 - 0.45), (sw, np.pi - 0.45)):
-        a1 = a0 + np.pi / 2 + 0.9
-        n = 9
-        pts = [*ngon(c, r, 2, a0 - 0.56, a0 - 0.28), *ngon(c, r, n + 1, a0, a1), *ngon(c, r, 2, a1 + 0.28, a1 + 0.56)]  # until it meets the wall
-        for i, (q, e) in enumerate(zip(pts, pts[1:]), -2):
-            g = p.face(q, e)
-            glazed = i in (1, 4, 7)
-            if glazed:
-                g.win(0, g.L, s2, s2 + 3 * step, 3, 1, win | dict(w=0.62), **marble)
-                g.win(0, g.L, s2 + 3 * step, fr, 1, 1, win | dict(w=0.62, h=2.5, arch=1.0), **marble)
-            else:
-                g.wall(0, g.L, s2, fr, **marble)
-            for h in (s2 + step, s2 + 2 * step, s2 + 3 * step):
-                g.blocks([(0, g.L, h - 0.18, h + 0.12)], 0.12, 0.0, faces="ftb", **tone(marble, 1.04))
-            g.wall(0, g.L, fr, fr + 0.9, 0.03, **marble)
-        for prof, look in (([(r, fr + 0.75), (r + 0.12, fr + 0.8), (r + 0.12, fr + 1.05), (r + 0.75, fr + 1.25), (r + 0.75, fr + 1.5), (r + 0.95, fr + 1.75), (r + 0.95, fr + 1.9), (r - 0.1, fr + 1.95)], marble),
-                           ([(r - 0.1, fr + 1.9), (r - 0.1, top + 0.9), (r + 0.1, top + 1.0), (r + 0.1, top + 1.2), (r - 0.5, top + 1.3), (0, top + 1.35)], marble)):
-            cone(b, c, prof, 24, **look)
-        turned(b, [(0.3, s2 - 1.35), (1.3, s2 - 1.05), (2.1, s2 - 0.45), (r + 0.1, s2 - 0.12), (r + 0.1, s2 + 0.06), (r, s2 + 0.1)], c[0], -c[1], 16, 0, 2 * np.pi, flutes=0.0, **tone(marble, 0.92))
-        for k in np.linspace(a0 + 0.2, a1 - 0.2, 3):
-            q = (c[0] + (r - 0.02) * np.cos(k), c[1] + (r - 0.02) * np.sin(k))
-            t = np.array([-np.sin(k), np.cos(k)])
-            FESTOON.press(d, p.face(np.array(q) - t * 0.5, np.array(q) + t * 0.5), [0.5], fr - 0.62, 0.05)
-    # Bands, frieze with dentils, cornice on blocks, plain parapet.
-    line = [(u1, v1), (u0 + 1.3, v1)], [(u0, v1 - 1.3), (u0, v0 + 1.3)]
-    for ln in line:
-        run(b, ln, [(0, 0), (0.1, 0.03), (0.1, 0.2), (0, 0.26)], s2 + 3 * step - 0.18, caps=False, **tone(marble, 1.04))
-        run(b, ln, [(0, 0), (0.12, 0.05), (0.12, 0.3), (0.75, 0.5), (0.75, 0.75), (0.95, 1.0), (0.95, 1.15), (0, 1.2)], fr + 0.75, **marble)
-    for f, a0, a1, festoons in ((W, 1.3, LW - 1.3, [(cells[k] + cells[k + 1]) / 2 for k in range(8)]), (N, 0.0, LN - 1.3, [5.4, 10.4])):
-        f.wall(a0, a1, fr, fr + 0.9, **marble)
-        crest(f, fr + 0.48, "dentil", 0.02, 0.22, 0.26, 0.13, a0, a1, marble)
-        f.studs(f.row(0.62, a0, a1), 0.24, fr + 1.02, fr + 1.24, 0.66, 0.08, **marble)
-        f.wall(a0, a1, fr + 1.9, top, **marble)
-        f.run([(0, 0), (0.12, 0.04), (0.12, 0.24), (-0.3, 0.28)], top - 0.08, a0, a1, **marble)
-        FESTOON.press(d, f, festoons, s2 + 3 * step + 2.6, 0.02)
-    # Street level: black-framed glass right round the corner, a canopy with small bulbs, the name on both sides.
-    shopw = 21.0
-    for f, a0, a1 in ((W, 0.0, shopw), (N, 0.0, LN)):
-        g = f.lowest(a0, a1)
-        f.blocks([(a0, a1, g - 1, max(g, 0) + 0.55)], 0.02, -0.4, faces="flrt", **rough)
-        n = int(round((a1 - a0) / 1.75))
-        lo = max(g, 0) + 0.55
-        f.pane(a0, a1, lo, 3.35, -0.3, (n, 1), bar=0.09, frame=black, use=SHOP, shop=True, level=0.03, blinds=0.0)
-        f.pane(a0, a1, 3.8, 5.35, -0.3, (n, 1), bar=0.09, frame=black, use=SHOP, level=0.02, blinds=0.0)
-        f.blocks([(a0, a1, 3.35, 3.8)], 0.0, -0.3, faces="fbt", **paint(30, 32, 32))
-        f.blocks([(a0, a1, 5.35, s2)], 0.12, -0.3, faces="flrb", **paint(40, 52, 46))
-        f.run([(0.12, 0), (0.4, 0.12), (0.4, 0.3), (0, 0.35)], s2 - 0.3, a0, a1, **paint(44, 58, 50))
-        f.blocks([(a0 - (0.0 if f is W else 0.0), a1 + (0.9 if f is N else 0.0), 3.4, 3.66)], 1.35, 0.0, **paint(32, 40, 36))
-        BULBS.press(d, f, f.row(0.42, a0, a1), 3.32, 1.27)
-        for s in f.row(3.6, a0, a1):
-            d.beam(f.at(s, 3.66, 1.25), f.at(s, 5.6, 0.12), 0.035, 0.035, **paint(30, 30, 32))
-        x = a1 - 4.4 if f is N else a0 + 15.5
-        x = 4.6 if f is N else 14.6
-        letters(f, "HOTEL NAPOLEON", x, 3.78, 0.72, paint(238, 238, 234), "montserrat", 0.3, weight=600, out=1.28, depth=0.1)
-    N.pane(6.1, 8.3, max(N.low(7.2), 0.05), 3.0, -0.27, (2, 1), bar=0.12, frame=black, use=HOTEL, shop=True, level=0.04, blinds=0.0)
-    # The rest of Third Street: raised rough basement, paired windows, the arched entrance with its overdoor.
-    g = W.lowest(shopw, LW)
-    W.wall(shopw, LW, g - 1, 1.4, **rough)
-    W.wall(shopw, LW, 1.4, s2, **marble)
-    ent = shopw + 1.7
-    for c in cells[5:]:
-        for x in (c - 0.78, c + 0.78):
-            W.pane(x - 0.52, x + 0.52, 2.4, 4.9, 0.012, (1, 2), bar=0.08, frame=black, use=HOTEL, blinds=0.4, color=marble["color"])
-        W.blocks([(c - 1.5, c + 1.5, 2.2, 2.4)], 0.12, 0.0, **marble)
-    gg = W.low(ent)
-    arch = arch_shape(ent, 1.9, gg + 0.02, 4.3, 0.95, 10)
-    W.sheet(arch, 0.02, color=(24, 26, 28), mat=GLASS)
-    W.pane(ent - 0.8, ent + 0.8, gg + 0.02, 2.9, 0.05, (2, 1), bar=0.1, frame=black, use=HOTEL, shop=True, level=0.03, blinds=0.0)
-    W.hood(arch, 0.42, 0.22, above=gg - 0.5, **marble)
-    W.number("179", ent, 3.25, 0.06, 0.24)
-    W.blocks([(ent - 1.95, ent - 1.45, gg - 0.5, 4.7), (ent + 1.45, ent + 1.95, gg - 0.5, 4.7)], 0.3, 0.0, **marble)
-    W.blocks([(ent - 2.15, ent + 2.15, 4.7, 5.3), (ent - 1.6, ent + 1.6, 5.3, 5.5)], [0.4, 0.3], 0.0, **marble)
-    CRESTING.press(d, W, [ent], top + 0.1, 0.0, 1.6)
-    CRESTING.press(d, W, [ent], 5.5, 0.05, 0.9)
-    # Round sign with the monogram.
-    q = W.sub(4.6, 6.4, 0.0)
-    a, c = W.plan(8.1, 0.45), W.plan(8.1, 2.15)
-    for sgn, (m, n_) in ((-1, (a, c)), (1, (c, a))):
-        t = W.t * 0.12 * sgn
-        f = Face(b, d, np.add(m, t), np.add(n_, t))
-        f.sheet(shapely.Point(0.85, 8.0).buffer(0.95, quad_segs=7), 0.0, **paint(28, 29, 32))
-        f.sheet(shapely.Point(0.85, 8.0).buffer(0.78, quad_segs=7).difference(shapely.Point(0.85, 8.0).buffer(0.7, quad_segs=7)), 0.015, fine=True, **paint(232, 232, 226))
-        f.text("HN", 0.85, 7.72, 0.56, 0.02, "montserrat", weight=600, depth=0.015, color=from_photo(240, 240, 234), mat=PAINT, light=0.2, prog=WITH_POWER)
-    b.beam(W.at(8.1, 8.0, 0), W.at(8.1, 8.0, 0.5), 0.08, 0.08, **paint(28, 29, 32))
-    # Pale brick at the back, two fire escapes, a white roof.
-    back = brick(196, 184, 160)
-    for f, cols in ((S, 4), (E, 12)):
-        g = f.lowest(0, f.L)
-        f.wall(0, f.L, g - 1, 2.6, **back)
-        f.win(0, f.L, 2.6, fr, 5, cols, sash(1.0, 1.9, arch=0.25, frame=(70, 68, 64), use=HOTEL, blinds=0.5), **back)
-        f.wall(0, f.L, fr, top + 0.2, **back)
-        f.blocks([(x - 0.35, x + 0.35, 0, top - 1) for x in np.linspace(0.4, f.L - 0.4, 3 if f is S else 7)], 0.16, 0.0, faces="flrt", **tone(back, 0.96))
-    ladder(S, 4.6, 3.6, 5.0, 21.4, 4.1)
-    ladder(S, 11.0, 3.6, 5.0, 21.4, 4.1)
-    roof(b, rect(u0, v0, u1, v1), 24.1, top + 0.1, 0.35, (224, 224, 220), back, marble)
-    house(b, rect(-3.5, -3, 6.2, 5.5), 24.0, 28, back)
-    house(b, rect(0, -16.5, 3, -13), 24.0, 26, back)
-    equipment(d, rect(-7, 7, 5.5, 20), 24.1, 15, 1.1, big=False)
-    p.place([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], 28)
 
 
 def toof(p):
@@ -483,48 +334,6 @@ def toyota_main(p):
 
 
 # Ornaments -----------------------------------------------------------------------------------------------------------
-def _ironwork(b):
-    """Iron balconet on a carved shelf under a pair of windows, 3 m wide."""
-    c, k = stone(198, 192, 178), paint(28, 28, 30)
-    b.box((0, -0.08, 0.27), (3.0, 0.16, 0.54), skip=("-z",), **c)
-    b.flat([(-1.0, -0.16, 0.45), (-0.4, -0.55, 0.12), (0.4, -0.55, 0.12), (1.0, -0.16, 0.45)][::1], [(0, 1, 2, 3)], **tone(c, 0.85))
-    for y in (0.08, 0.72):
-        b.beam((-1.45, y, 0.5), (1.45, y, 0.5), 0.03, 0.04, **k)
-        for x in (-1.45, 1.45):
-            b.beam((x, y, 0), (x, y, 0.5), 0.03, 0.04, **k)
-    for i, x in enumerate(np.linspace(-1.35, 1.35, 9)):
-        b.flat([(x - 0.13, 0.4, 0.5), (x, 0.12, 0.52), (x + 0.13, 0.4, 0.5), (x, 0.7, 0.52)], [(0, 1, 2, 3)], **k)
-
-
-def _basket(b):
-    """Carved half basin under a bow window, 4 m wide."""
-    a = np.linspace(0, np.pi, 9)
-    prof = [(0.35, -1.1), (1.1, -0.85), (1.65, -0.4), (1.98, -0.05), (2.02, 0.12)]
-    for (r0, y0), (r1, y1) in zip(prof, prof[1:]):
-        for i in range(8):
-            q = lambda r, y, t: (r * np.cos(t), y, r * np.sin(t) * 0.42)
-            quads(b, [[q(r0, y0, a[i + 1]), q(r0, y0, a[i]), q(r1, y1, a[i]), q(r1, y1, a[i + 1])]], **stone(*((204, 198, 184) if i % 2 else (180, 174, 160))))
-
-
-def _festoon(b):
-    """Hanging bunch of leaves with ribbons, 1 m."""
-    c = stone(196, 190, 176)
-    b.flat([(-0.14, 0.9, 0.06), (0, 0.0, 0.05), (0.14, 0.9, 0.06), (0, 1.0, 0.1)], [(0, 1, 2, 3)], **c)
-    for s in (-1, 1):
-        b.flat([(s * 0.1, 0.98, 0.05), (s * 0.42, 0.72, 0.05), (s * 0.5, 0.95, 0.05), (s * 0.14, 1.08, 0.05)][::s], [(0, 1, 2, 3)], **tone(c, 0.88))
-
-
-def _cresting(b):
-    """Scrolled ornament standing on a parapet, 1.2 m wide."""
-    c = stone(200, 194, 180)
-    p = [(-0.6, 0), (0.6, 0), (0.5, 0.25), (0.22, 0.35), (0.16, 0.62), (0, 0.78), (-0.16, 0.62), (-0.22, 0.35), (-0.5, 0.25)]
-    b.flat([(x, y, 0.1) for x, y in p], [tuple(range(9))], **c)
-    b.flat([(x, y, -0.06) for x, y in p], [tuple(range(9))[::-1]], **c)
-    for i in range(9):
-        j = (i + 1) % 9
-        b.flat([(*p[i], -0.06), (*p[j], -0.06), (*p[j], 0.1), (*p[i], 0.1)], [(0, 1, 2, 3)], **tone(c, 0.85))
-
-
 def _diamond(b):
     b.flat([(0, 0.02, 0.03), (0.22, 0.24, 0.03), (0, 0.46, 0.03), (-0.22, 0.24, 0.03)], [(0, 1, 2, 3)], **stone(176, 98, 70))
 
@@ -554,8 +363,5 @@ def _stripe(b):
         b.box((x, 1.2, 0.05), (0.14, 2.4, 0.1), skip=("-z",), **brick(208, 197, 176))
 
 
-IRONWORK, BASKET, FESTOON, CRESTING, DIAMOND, PETAL, BRACKET, STRIPE = (
-    Stamp(f) for f in (_ironwork, _basket, _festoon, _cresting, _diamond, _petal, _bracket, _stripe))
+DIAMOND, PETAL, BRACKET, STRIPE = (Stamp(f) for f in (_diamond, _petal, _bracket, _stripe))
 LOTUS = Stamp(column, 11.5, 0.42, "egyptian", 0.18, 12, True, True, stone(212, 198, 168))
-GLOBE = Stamp(lambda b: b.lathe([(0.0, -0.17), (0.12, -0.12), (0.17, 0.0), (0.12, 0.12), (0.0, 0.17)], sides=8, color=(255, 226, 180), mat=LAMP, light=0.9, prog=WITH_POWER))
-BULBS = Stamp(lambda b: b.lathe([(0.0, -0.05), (0.045, 0.0), (0.0, 0.05)], sides=4, color=(255, 224, 170), mat=LAMP, light=1.4, prog=WITH_POWER))

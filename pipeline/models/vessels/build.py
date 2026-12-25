@@ -16,6 +16,7 @@ sys.path[:0] = [str(HERE), str(HERE.parents[0]), str(HERE.parents[1])]
 import barges  # noqa: E402
 import boats  # noqa: E402
 import guests  # noqa: E402
+import riverboats  # noqa: E402
 from common import OUT  # noqa: E402
 from fleet_format import save_fleet  # noqa: E402
 from liveries import DRAW, LIVERIES  # noqa: E402
@@ -35,7 +36,13 @@ MODELS = {
     "stone": lambda n, lod: barges.pile(n, lod, 11, (-24.0, 24.0), 3.9, 6.0, 3.2, 2.0, 2.76),
     "crane": barges.crane,
     "lashing": barges.lashing,
-    "queen": guests.queen,
+    "island": riverboats.island,
+    "riders": riverboats.riders,
+    "queen": riverboats.queen,
+    "showboat": riverboats.showboat,
+    "little": riverboats.little,
+    "yacht": riverboats.yacht,
+    "flybridge": riverboats.flybridge,
     "wheel": guests.wheel,
     "viking": guests.viking,
     "tender": guests.tender,
@@ -51,7 +58,12 @@ MODELS = {
     "cover_mud": guests.covered(73, 25, (166, 170, 173)),
     "cover_harbor": guests.covered(76, 25, (188, 196, 178), (92, 160, 136)),
     "fingers": guests.fingers,
-    "landing": guests.landing,
+    "landing_old": lambda n, lod: riverboats.landing_long(n, lod, True),
+    "landing_long": riverboats.landing_long,
+    "landing_walk": riverboats.landing_walk,
+    "landing_work": riverboats.landing_work,
+    "landing_shed": riverboats.landing_shed,
+    "gangway": riverboats.gangway,
     "supply": guests.supply,
     "drift": guests.drift,
     "driftlet": guests.drift,
@@ -59,7 +71,7 @@ MODELS = {
     "flag": guests.flag,
 }
 # Models whose middle or far level would be the same mesh again.
-SAME = {"jon": (0, 0, 0), "party": (0, 0, 2), "cover_mud": (0, 0, 2), "cover_harbor": (0, 0, 2), "fingers": (0, 0, 2), "searchlight": (0, 1, 1), "wheel": (0, 1, 2), "crane": (0, 1, 2), "drift": (0, 1, 1), "driftlet": (0, 1, 1), "driftmat": (0, 1, 1), "flag": (0, 1, 1)}
+SAME = {"jon": (0, 0, 0), "party": (0, 0, 2), "cover_mud": (0, 0, 2), "cover_harbor": (0, 0, 2), "fingers": (0, 0, 2), "searchlight": (0, 1, 1), "wheel": (0, 1, 2), "crane": (0, 1, 2), "drift": (0, 1, 1), "driftlet": (0, 1, 1), "driftmat": (0, 1, 1), "flag": (0, 1, 1), "riders": (0, 1, 1)}
 
 
 def tidy(value):
@@ -71,7 +83,7 @@ def tidy(value):
 
 def dock_plans():
     """Outlines of the floating docks: maps show their roofs as buildings, which would be built a second time on top of them."""
-    half = {"cover_mud": (17, 41), "cover_harbor": (17, 43), "fingers": (38, 44), "landing": (9, 25), "supply": (10, 64)}
+    half = {"cover_mud": (17, 41), "cover_harbor": (17, 43), "fingers": (38, 44), "supply": (10, 64)}
     for model, e, n, heading, scale in DOCKS:
         w, long = (v * scale for v in half[model])
         s, c = np.sin(np.radians(heading)), np.cos(np.radians(heading))

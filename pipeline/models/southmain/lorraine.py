@@ -18,13 +18,20 @@ BLUE, WHITISH = paint(72, 106, 122), paint(206, 205, 199)
 TANWALL, DARKCAP = matte(150, 110, 76), paint(58, 55, 54)
 YELLOW = brick(178, 134, 80)
 CURTAIN, DUSK = (184, 181, 170), (84, 93, 104)
-SOFT = dict(light=0.0016, prog=WITH_LAMPS)  # what the gallery lamps leave on the wall
 GREY = matte(150, 156, 160)
 
 # The long wing: far(s, w) is s metres along it from the bend and w metres behind its front wall.
 _a = np.radians(14.0)
 LU, LV = np.array([np.cos(_a), np.sin(_a)]), np.array([-np.sin(_a), np.cos(_a)])
 LO = np.array([13.14, 0.0]) - LU * 4.05 + LV * 1.80
+
+
+def soft(look):
+    """A wall, a door or a curtain under the small lamps of the gallery ceilings: bright at the top, dim at the floor."""
+    def fall(x):
+        h = x[:, 1]
+        return 0.0004 + 0.0011 * np.exp(-np.maximum(np.where(h > DECK - 0.1, SOFFIT, DECK - 0.2) - h, 0) / 1.2)
+    return lit(look, fall)
 
 
 def far(s, w):
@@ -40,18 +47,18 @@ FRONTS = [far(43.2, 0.0), far(4.61, 0.0), (13.25, 0.0), (0.0, 0.0)]
 def room(f, y, head, window, door, number, curtain=CURTAIN):
     """One room seen from the gallery: a broad window over a cream panel with its air unit, a door with its number."""
     a, b = window
-    f.wall(a, b, y, y + 0.57, 0.03, **PANEL, **SOFT)
+    f.wall(a, b, y, y + 0.57, 0.03, **soft(PANEL))
     if curtain is None:
         glass(f, a, b, y + 0.57, head, 0.03, 2, 1, (200, 200, 196), NIGHT, bar=0.05, use=CIVIC, blinds=0.0, level=0.02)
     else:
         w = (b - a) * 2.3
-        quads(f.b, [[f.at(a, y + 0.57, 0.03), f.at(b, y + 0.57, 0.03), f.at(b, head, 0.03), f.at(a, head, 0.03)]], [[(0, 0), (w, 0), (w, 1.6), (0, 1.6)]], color=curtain, mat=CORRUGATED, ao=0.85, **SOFT)
+        quads(f.b, [[f.at(a, y + 0.57, 0.03), f.at(b, y + 0.57, 0.03), f.at(b, head, 0.03), f.at(a, head, 0.03)]], [[(0, 0), (w, 0), (w, 1.6), (0, 1.6)]], ao=0.85, **soft(dict(color=curtain, mat=CORRUGATED)))
     m = (a + b) / 2
     f.blocks([(a, a + 0.05, y + 0.57, head), (b - 0.05, b, y + 0.57, head), (m - 0.035, m + 0.035, y + 0.57, head), (a, b, head - 0.05, head), (a, b, y + 0.53, y + 0.6)], 0.08, 0.03, faces="flrtb", fine=True, **WHITISH)
     f.blocks([(m - 0.37, m + 0.37, y + 0.08, y + 0.48)], 0.22, 0.03, faces="flrtb", fine=True, **paint(168, 168, 160))
     f.blocks([(m - 0.33, m + 0.33, y + 0.13 + k * 0.055, y + 0.155 + k * 0.055) for k in range(6)], 0.225, faces="f", fine=True, color=(84, 84, 80))
     a, b = door
-    f.wall(a, b, y, y + 2.03, 0.035, **TEAL, **SOFT)
+    f.wall(a, b, y, y + 2.03, 0.035, **soft(TEAL))
     f.wall(a, b, y + 2.03, head, 0.03, color=(38, 38, 38), mat=PAINT)
     f.blocks([(a - 0.04, a, y, head), (b, b + 0.04, y, head), (a, b, y + 2.01, y + 2.06)], 0.08, 0.03, faces="flrb", fine=True, **WHITISH)
     f.text(number, (a + b) / 2, y + 1.6, 0.095, 0.042, "kaushan-script", fine=True, curve=2, depth=0.0, color=(24, 26, 26), mat=PAINT)
@@ -71,9 +78,9 @@ def wings(p):
         rooms.append((long_, f"{7 + k:02d}", near_, off))
         posts[id(long_)].append((s + m - 0.11, min(s + m + 0.11, long_.L)))
     for f in (north, short, long_):
-        f.wall(0, f.L, -1.5, DECK - 0.2, 0.0, **STRIP, **SOFT)
-        f.wall(0, f.L, DECK - 0.2, EAVE - 0.05, 0.0, **STRIP, **SOFT)
-        f.blocks([(a, b, y, h) for a, b in posts[id(f)] for y, h in ((WALK - 0.3, DECK - 0.2), (DECK, SOFFIT))], 0.09, faces="flr", **STRIP, **SOFT)
+        f.wall(0, f.L, -1.5, DECK - 0.2, 0.0, **soft(STRIP))
+        f.wall(0, f.L, DECK - 0.2, EAVE - 0.05, 0.0, **soft(STRIP))
+        f.blocks([(a, b, y, h) for a, b in posts[id(f)] for y, h in ((WALK - 0.3, DECK - 0.2), (DECK, SOFFIT))], 0.09, faces="flr", **soft(STRIP))
     for f, n, window, door in rooms:
         room(f, WALK, 3.96, window, door, "2" + n, None if n == "07" else CURTAIN)
         room(f, DECK, 6.55, window, door, "3" + n, DUSK if n == "06" else None if n == "07" else CURTAIN)
@@ -83,12 +90,12 @@ def wings(p):
         quads(p.b, [[short.at(0.22, y + 0.5, 0.03), short.at(0.88, y + 0.5, 0.03), short.at(0.88, h, 0.03), short.at(0.22, h, 0.03)]], [[(0, 0), (1.6, 0), (1.6, 2), (0, 2)]], color=(92, 88, 80), mat=CORRUGATED, ao=0.6)
     # White return wall between the wings.
     r = p.face((13.25, 0), far(4.61, 0))
-    r.wall(0, r.L, -1.5, EAVE - 0.05, 0.0, **WHITISH, **SOFT)
+    r.wall(0, r.L, -1.5, EAVE - 0.05, 0.0, **soft(WHITISH))
     r.blocks([(1.25, 1.42, DECK + 1.0, DECK + 1.6)], 0.16, faces="flrtb", fine=True, color=(120, 120, 118), mat=METAL)
     # Gallery floor on a steel edge, held by square posts at the room lines.
     floor = poly([*GALLERY, *FRONTS, (0.0, -9.1)]).buffer(0)
     lid(p.b, floor, DECK, color=(136, 134, 128), mat=CONCRETE, ao=0.8)
-    flatten(p.b, floor, lambda q: np.stack([q[:, 0], np.full(len(q), DECK - 0.2), -q[:, 1]], 1), -UP, True, color=(178, 176, 168), mat=PAINT, ao=0.55, **SOFT)
+    flatten(p.b, floor, lambda q: np.stack([q[:, 0], np.full(len(q), DECK - 0.2), -q[:, 1]], 1), -UP, True, ao=0.55, **lit(dict(color=(178, 176, 168), mat=PAINT), 0.001))
     run(p.b, GALLERY, [(-0.06, 0.0), (0.0, 0.0), (0.0, 0.23), (-0.06, 0.23)], DECK - 0.22, caps=False, **BLUE)
     lid(p.b, floor, WALK, color=(142, 138, 130), mat=CONCRETE, ao=0.8)
     run(p.b, GALLERY, [(0, 0), (0, 0.8)], WALK - 0.8, caps=False, color=(132, 128, 120), mat=CONCRETE)
@@ -97,7 +104,7 @@ def wings(p):
         p.b.box(up(q, (WALK + DECK - 0.2) / 2), (0.1, DECK - 0.2 - WALK, 0.1), yaw=0.0, skip=("-y", "+y"), **BLUE)
     # Eave: soffit, a set back board and a gutter in front, flat roof on top.
     soffit = poly([*EAVES, far(43.45, 0.0), *FRONTS[1:], (0.0, -9.3)]).buffer(0)
-    flatten(p.b, soffit, lambda q: np.stack([q[:, 0], np.full(len(q), SOFFIT), -q[:, 1]], 1), -UP, True, color=(188, 187, 180), mat=PAINT, ao=0.6, light=0.0022, prog=WITH_LAMPS)
+    flatten(p.b, soffit, lambda q: np.stack([q[:, 0], np.full(len(q), SOFFIT), -q[:, 1]], 1), -UP, True, ao=0.6, **lit(dict(color=(188, 187, 180), mat=PAINT), 0.001))
     run(p.b, EAVES, [(-0.16, 0.0), (-0.1, 0.0), (-0.1, 0.30), (0.0, 0.33), (0.03, 0.66), (-0.08, 0.69)], SOFFIT, **WHITISH)
     lid(p.b, poly([*offset(EAVES, -0.08), far(43.4, 13.2), far(41.0, 13.2), far(41.0, 7.1), far(6.2, 7.1), far(5.2, 5.8), (8.8, 6.5), (9.26, 0.05), (0.0, 0.0), (0.0, -9.3)]).buffer(0), EAVE, **GREY)
     for a, c in (((0.0, -9.3), (2.05, -9.3)), (far(43.45, -1.5), far(43.45, 0.0))):
@@ -229,7 +236,7 @@ def wreath(b, f, s, h, out, R=0.515, r=0.16):
         v, w = P[which], N[which]
         t = (flower[None] + 6 * np.arange(len(v))[:, None, None]).reshape(-1, 3)
         shade = np.tile([1.0, 0.72, 0.72, 0.72, 0.72, 0.72], len(v))
-        b.add(place(v), w.reshape(-1, 3) @ M, t, color=color, mat=MATTE, ao=shade, **SOFT)
+        b.add(place(v), w.reshape(-1, 3) @ M, t, ao=shade, **lit(dict(color=color, mat=MATTE), 0.001))
     ring = shapely.Point(0, 0).buffer(R + r * 0.8, 10).difference(shapely.Point(0, 0).buffer(R - r * 0.8, 10))
     f.sheet(shapely.affinity.translate(ring, s, h), out + 0.02, out - 0.1, color=(96, 22, 26), mat=MATTE)
 
@@ -389,8 +396,8 @@ def hotel(p):
     f.hollow(16.4, 18.0, -0.5, 3.7, 0.9, sides="lrt", **wall)
     g = f.sub(16.4, 18.0, -0.9)
     y = f.highest(16.4, 18.0) + 0.06
-    door(g, 0.0, 1.6, y, y + 2.2, 0.0, (70, 62, 52), NIGHT, 2, use=CIVIC, level=0.03)
-    glass(g, 0.0, 1.6, y + 2.2, 3.7, 0.0, 2, 1, (70, 62, 52), use=CIVIC, level=0.03)
+    door(g, 0.0, 1.6, y, y + 2.2, 0.0, (70, 62, 52), NIGHT, 2, use=CIVIC, level=0.017)
+    glass(g, 0.0, 1.6, y + 2.2, 3.7, 0.0, 2, 1, (70, 62, 52), use=CIVIC, level=0.017)
     canopy(f, 15.8, 18.6, 3.85, 1.2, 0.2, BLACK, rods=2)
     belt(f, 4.5, 0.18, 0.06, trim)
     f.wall(0, f.L, 7.45, top, 0.0, **wall)

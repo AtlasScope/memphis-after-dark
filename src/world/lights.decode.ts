@@ -91,7 +91,7 @@ export function decodeLamps(raw: ArrayBuffer): Lamps {
 }
 
 /** How long a kind stays when lamps are thinned out in the distance, relative to its number. */
-export const WEIGHT: Record<string, number> = { tower: 40, stadium: 40, skycop: 12, highmast: 10, billboard: 3, mast: 8, town: 5, highway: 1.7, arterial: 1.4, shoebox: 1.3, canopy: 1, cobra: 0.85, teardrop: 0.7, pendant: 0.5, acorn: 0.4, posttop: 0.4, yard: 0.7, works: 0.4, wallpack: 0.3, globe: 0.25, lantern: 0.25, path: 0.2 }
+export const WEIGHT: Record<string, number> = { tower: 40, stadium: 40, skycop: 12, highmast: 10, billboard: 3, mast: 8, town: 5, highway: 1.7, arterial: 1.4, shoebox: 1.3, canopy: 1, cobra: 0.85, teardrop: 0.7, twin: 0.6, pendant: 0.5, acorn: 0.4, posttop: 0.4, yard: 0.7, works: 0.4, wallpack: 0.3, globe: 0.25, lantern: 0.25, path: 0.2 }
 
 /** The lamps as their sprites need them, in each cell sorted by their place in the order of thinning. */
 export interface Arranged {

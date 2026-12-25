@@ -18,6 +18,10 @@ const page = await browser.newPage({ viewport: { width: +opt('w', 1280), height:
 const problems = []
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(m.text().slice(0, 1800)) })
 page.on('pageerror', (e) => problems.push('pageerror ' + String(e).slice(0, 1200)))
+page.on('crash', () => {
+  console.log('The page crashed, most likely for want of memory')
+  process.exit(1)
+})
 const base = opt('url', 'http://127.0.0.1:5173/')
 const t0 = Date.now()
 await page.goto(`${base}?hold=1&q=${opt('q', 'high')}${opt('params', '')}`, { waitUntil: 'load' })

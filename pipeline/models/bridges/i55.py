@@ -89,13 +89,13 @@ def arch(site, f, crown, depth, run, drop, arms, wide=0.4):
     if wide < 0.5:  # it stands on the flange, between the angles of the arms
         floor = up(crown + depth / 2)
         shape = filled(feet(1.25, deep / 2 + 0.02) + [box(-0.86, floor, 0.86, floor + 0.05), box(-0.3, floor, 0.3, 0.2)], 0.42).intersection(box(-2, floor, 2, 3))
-        framework(q, f.at(0.0, foot[1]), T3, f.rise, shape, f.n, P, half=0.014, smooth=0.015, rivets=0.95)
+        framework(q, f.at(0.0, foot[1]), T3, f.rise, shape, f.n, P, half=0.014, smooth=0.015, rivets=0.95, faces=(1,))
         return
     # In front of both flanges, as deep as the arch and up between the arms
     low = up(crown - depth / 2)
     shape = filled(feet(0.95, deep / 2) + [box(-0.70, low, 0.70, 0.1)], 0.3).intersection(box(-3, low, 3, 3))
     for e in (1, -1):
-        framework(q, f.at(0.0, foot[1]) + f.n * e * (wide / 2 + 0.012), T3, f.rise, shape, f.n, P, half=0.012, smooth=0.015, rivets=0.95)
+        framework(q, f.at(0.0, foot[1]) + f.n * e * (wide / 2 + 0.012), T3, f.rise, shape, f.n, P, half=0.012, smooth=0.015, rivets=0.95, faces=(e,))
 
 
 def portal(site, f, crown, road):

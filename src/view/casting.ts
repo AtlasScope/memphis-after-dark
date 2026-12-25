@@ -1,6 +1,6 @@
 /**
- * Picks the minute for the night shot of the old bridges: a freight train over the river if one comes while the last
- * light show plays, and in any case a minute when no boat runs where the camera waits, low over the water.
+ * Picks the minute for the night shot of the old bridges: while the last light show plays, the one in which the lit front
+ * of a freight engine is longest in the picture, and in any case one when no boat runs where the camera waits.
  */
 import { openingMoment } from '../city/evening'
 import { usualStage } from '../city/stage'
@@ -12,9 +12,11 @@ const SECOND = 1000
 /** The show runs for ten minutes from 10:30 pm; the shot is planned for its first minute and has to end before it does. */
 const LATEST = 530 * SECOND
 const STEP = 10 * SECOND
-/** Metres: a freight train, not the tram, that has passed the middle of the river and fills the bridge behind it. No train gets through that stretch between two looks. */
+/** Metres: a freight train, not the tram; and how far from the middle of the river an engine is still among the steel. */
 const LONG = 250
-const PAST = [120, 350] as const
+const SPAN = 540
+/** By night the cars are black in front of black: what shows a train is its headlight. The camera at moments of the shot, seconds before and after the one it is planned by. */
+const WATCH = [-15, -12, -9, -6, -3, 0, 3, 6].map((after) => ({ after: after * SECOND, eye: filmPose((BRIDGES + after) / FILM_SECONDS, 1, 0) }))
 /** Metres of open water to keep between the camera and any boat or barge. */
 const BERTH = 40
 /** Moments looked at per frame. All of them at once would be felt as a hitch. */
@@ -23,7 +25,8 @@ const LOOKS = 2
 export class Casting {
   private readonly plan: number
   private turn = 0
-  private free: number | undefined
+  private best: number | undefined
+  private most = 0
 
   constructor(
     private world: World,
@@ -32,22 +35,21 @@ export class Casting {
     this.plan = film.bridges
   }
 
-  /** Looks a little further into the show. The first train found gets the part. */
+  /** Looks a little further into the show. At its end the best moment gets the part. */
   look(): void {
     const { film, plan } = this
     try {
       for (let i = 0; i < LOOKS && !film.cast; i++) {
         const ms = plan + this.turn++ * STEP
         if (ms > plan + LATEST) {
-          // No train tonight: the planned moment, or the next one with open water.
-          if (this.free !== undefined) film.bridges = this.free
+          // Without a train the first moment with open water; without that the planned one.
+          if (this.best !== undefined) film.bridges = this.best
           film.cast = true
         } else if (this.open(ms)) {
-          this.free ??= ms
-          if (this.crossing(ms)) {
-            film.bridges = ms
-            film.cast = true
-          }
+          const seen = this.engine(ms)
+          if (this.best !== undefined && seen <= this.most) continue
+          this.best = ms
+          this.most = seen
         }
       }
     } catch {
@@ -56,16 +58,23 @@ export class Casting {
     }
   }
 
-  private crossing(ms: number): boolean {
-    return this.world.followables(ms).some((f) => {
-      if (f.channel !== 'rail' || f.length < LONG) return false
-      const from = (t: number) => {
-        const p = f.pose(t)
-        return p ? Math.hypot(p.x - RAIL_CROSSING.east, p.z + RAIL_CROSSING.north) : Infinity
-      }
-      const now = from(ms)
-      return now > PAST[0] && now < PAST[1] && now > from(ms - STEP)
-    })
+  /** At how many moments of the shot, taken at this time, the front of an engine is in the picture and turned towards it. */
+  private engine(ms: number): number {
+    let most = 0
+    for (const f of this.world.followables(ms)) {
+      if (f.channel !== 'rail' || f.length < LONG) continue
+      const seen = WATCH.filter(({ after, eye }) => {
+        const p = f.pose(ms + after)
+        if (!p || Math.hypot(p.x - RAIL_CROSSING.east, p.z + RAIL_CROSSING.north) > SPAN) return false
+        const east = eye.east - p.x
+        const north = eye.north + p.z
+        const away = Math.hypot(east, north)
+        // Within 14 degrees of the middle, where every screen shows it, and the camera at most 80 degrees off its bow.
+        return -(east * Math.sin(eye.yaw) + north * Math.cos(eye.yaw)) > 0.97 * away && east * Math.sin(p.heading) + north * Math.cos(p.heading) > 0.17 * away
+      })
+      most = Math.max(most, seen.length)
+    }
+    return most
   }
 
   /** Whether the water round the camera stays clear of boats and tows if the shot is taken at this moment. */

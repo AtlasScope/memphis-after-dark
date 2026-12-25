@@ -13,7 +13,8 @@
  */
 import { LIGHT, type Network } from '../city/network'
 import { hash32 } from '../core/random'
-import { KIND, make } from '../world/traffic/fleet'
+import { school } from '../city/road'
+import { bell, KIND, make } from '../world/traffic/fleet'
 import { SEG, TRAIT, type Streets } from './traffic.streets'
 
 /** Seconds a window lasts, seconds of practice before a block, and how many windows make a block. */
@@ -55,6 +56,8 @@ export interface Obstacles {
   /** Weather: factor on speeds, and on how close drivers follow. */
   speed: number
   headway: number
+  /** Blocks on which everybody has to crawl, and at how many metres a second. */
+  slow: readonly (readonly [number, number])[]
 }
 
 /** Trips that are on the road during a window. */
@@ -273,7 +276,8 @@ const MOST = 24576
 
 export function createCore(net: Network, streets: Streets): Core {
   const { rules, routes } = streets
-  const { blocks: lanes, length: pieceLength, limit, first: segFirst, segs, traits, to, foes, foe, mine, theirs, zip, zips, gate, gateAt, signal, wait } = rules
+  const limit = rules.limit.slice()
+  const { blocks: lanes, length: pieceLength, first: segFirst, segs, traits, to, foes, foe, mine, theirs, zip, zips, gate, gateAt, signal, wait } = rules
   const pieces = pieceLength.length
   const links = pieces - lanes
   const { base, clock: clockOf, cycles, state: lit, red } = lamps(net, streets)
@@ -414,6 +418,26 @@ export function createCore(net: Network, streets: Streets): Core {
       if (b >= 0) return space + pos[b]! - len[b]! - segs[h * SIZE + FROM]! + (v[b]! * v[b]!) / 5 - (p < lanes ? booked[p]! : 0) >= need
       space += segs[h * SIZE + TO]! - segs[h * SIZE + FROM]!
       if (space - (p < lanes ? booked[p]! : 0) >= need) return true
+    }
+    return true
+  }
+
+  /** Where there is no room to wait between one crossing and the next, nobody starts before both are free. `far`: metres to the first. */
+  const beyond = (i: number, g: number, far: number): boolean => {
+    const need = Math.min(len[i]!, 15) + 1.5
+    let space = 0
+    let there = far + segs[g * SIZE + TO]! - segs[g * SIZE + FROM]!
+    for (let h = g + 1; h <= last[i]!; h++) {
+      const p = segs[h * SIZE]! | 0
+      if (p >= lanes && trait[p - lanes]! & 15) {
+        const r = rankOf(p - lanes)
+        if (r === 0) return false
+        if (trait[p - lanes]! & TRAIT.foes && !clear(i, p - lanes, Math.min(r & 7, 3), there)) return false
+      }
+      const size = segs[h * SIZE + TO]! - segs[h * SIZE + FROM]!
+      space += size
+      there += size
+      if (space >= need) return true
     }
     return true
   }
@@ -580,14 +604,15 @@ export function createCore(net: Network, streets: Streets): Core {
                 if (fits(i, g)) {
                   if (waitsAt[k]! < step - 1) waits[k] = step
                   waitsAt[k] = step
-                  go = halted[i]! > 0 && clear(i, k, 1, Math.max(line, 0))
+                  go = halted[i]! > 0 && clear(i, k, 1, Math.max(line, 0)) && beyond(i, g, Math.max(line, 0))
                 } else go = false
               } else go = false
             } else if (t & TRAIT.foes && line < speed * (r === 3 ? 2.5 : 4) + 8) go = clear(i, k, r, Math.max(line, 0))
-            if (go && r !== 1 && t & 15 && line < speed * 2 + 5) go = fits(i, g)
+            if (go && r !== 1 && t & 15 && line < speed * 2 + 5) go = fits(i, g) && beyond(i, g, Math.max(line, 0))
             if (!go) {
-              if (lastStep) reason = `line ${k} rank ${r}${fits(i, g) ? '' : ` full behind ${blocker(i, g)}`}`
-              if (r !== 0 && line < 3 && speed < 1) refused[i] = Math.min(refused[i]! + 1, 60000)
+              if (lastStep) reason = `line ${k} rank ${r}${fits(i, g) ? '' : ` full behind ${blocker(i, g)}`}${r && !clear(i, k, r & 3 || 3, Math.max(line, 0)) ? ' crossed' : ''}${beyond(i, g, Math.max(line, 0)) ? '' : ' no room between'}`
+              // Whoever stands in the middle of a junction squeezes through soon, or two such would wait for each other
+              if (r !== 0 && line < 3 && speed < 1) refused[i] = Math.min(refused[i]! + (p0 < lanes && pieceLength[p0]! < len[i]! ? 7 + (i & 3) : 1), 60000)
               want = line < 0.3 ? 0 : Math.min(want, -soft + Math.sqrt(soft * soft + 2 * SOFT * line))
               break
             }
@@ -654,6 +679,11 @@ export function createCore(net: Network, streets: Streets): Core {
         }
       }
       // Bus stops
+      if (bus[i]) {
+        // Where nobody waits it only stops if it is ahead of the timetable
+        const { stops } = scripts[i]!
+        while (stop[i]! < stops.length && stood[i] === 0 && stops[stop[i]!]!.stands === 0 && stops[stop[i]!]!.at - d[i]! < look && now >= stops[stop[i]!]!.leaves) stop[i] = stop[i]! + 1
+      }
       if (bus[i] && stop[i]! < scripts[i]!.stops.length) {
         const h = scripts[i]!.stops[stop[i]!]!
         const at = h.at - d[i]!
@@ -756,6 +786,8 @@ export function createCore(net: Network, streets: Streets): Core {
     bt = BRAKE * tau
     soft = SOFT * tau
     gates = obstacles.gates
+    limit.set(rules.limit)
+    for (const [k, v] of obstacles.slow) limit[k] = Math.min(limit[k]!, v)
     trait.set(traits)
     // Without power every junction is an all-way stop
     if (obstacles.dark) for (let k = 0; k < links; k++) if (trait[k]! & TRAIT.signal && obstacles.dark.has(signal[k]!)) trait[k] = (trait[k]! & ~TRAIT.signal) | TRAIT.stop
@@ -767,7 +799,7 @@ export function createCore(net: Network, streets: Streets): Core {
     for (const p of list) {
       if (known === MOST - 1) break
       const i = known
-      const m = make(p.kind, p.dice)
+      const m = make(p.kind, p.kind === KIND.single ? bell(p.dice, school(p.at * 1000)) : p.dice)
       const pacing = m.pace * obstacles.speed
       const end = segFirst[p.route + 1]! - 1
       let g = segFirst[p.route]!

@@ -7,7 +7,7 @@ import type { LightField, LightSpec } from '../src/render/Lights'
 import { decodeAirfield, heightOn, type AirfieldData } from '../src/workers/airfield.decode'
 import { decodeCraft, type CraftData } from '../src/workers/craft.decode'
 import { decodeApron, type Apron } from '../src/world/air/apron'
-import { fillAround, type Around } from '../src/world/air/around'
+import { addAround, lampsAround, type Around } from '../src/world/air/around'
 import { addSlopeLights, endsOf, gateFloods, inUse } from '../src/world/air/field'
 import { addShades, MAST, type Floods } from '../src/world/air/lamps'
 import { lanes } from '../src/world/air/lanes'
@@ -215,6 +215,39 @@ describe('the files of the airport', () => {
     expect(field.loops.from.length).toBe(field.stands.length + 1)
   })
 
+  it('carries every aircraft level over the road below the airfield', () => {
+    let crossed = 0
+    let steepest = 0
+    let where = ''
+    for (const v of apron.visits.filter((_, i) => i % 3 === 0))
+      for (const [f, from, to] of [
+        [v.arrival, v.arrival?.event ?? 0, v.parked],
+        [v.departure, v.leaves, v.departure?.event ?? 0],
+      ] as const) {
+        if (!f) continue
+        const own = { flight: f } as Craft
+        let last: [number, number, number] | null = null
+        let over = false
+        for (let t = from; t < to; t += 1.5) {
+          const c = traffic.one(f, t, own)
+          if (!c) {
+            last = null
+            continue
+          }
+          const way = last ? Math.hypot(c.x - last[0], c.y - last[1]) : 0
+          if (last && way > 1 && Math.abs(c.z - last[2]) / way > steepest) {
+            steepest = Math.abs(c.z - last[2]) / way
+            where = `${f.type.model} at ${c.x.toFixed(0)}, ${c.y.toFixed(0)}`
+          }
+          over ||= c.y < -10215 && c.y > -10275 && c.x > 6700 && c.x < 8300 && c.z > 26.5
+          last = [c.x, c.y, c.z]
+        }
+        if (over) crossed++
+      }
+    expect(steepest, where).toBeLessThan(0.06)
+    expect(crossed).toBeGreaterThan(20)
+  }, 30000)
+
   it('leaves room around the aircraft that only stand there', () => {
     expect(field.masts.length).toBe(297 * 3)
     for (const [model, , e, n, , scale] of field.residents) {
@@ -281,17 +314,25 @@ describe('the files of the airport', () => {
 
   it('flashes the masts at night and shows the pads', () => {
     const a = JSON.parse(data('air/lights.json').toString()) as Around
-    const l = lights()
-    fillAround(l.field, a, { dusk: true, dark: true }, [])
-    expect(l.list.length).toBeLessThan(1700)
-    expect(l.list.filter((s) => s.period === 2).length).toBeGreaterThan(150)
-    for (const s of l.list) {
+    const night = lampsAround(a, { dusk: true, dark: true }, [])
+    expect(night.length).toBeLessThan(1700)
+    expect(night.filter((s) => s.period === 2).length).toBeGreaterThan(150)
+    for (const s of night) {
       expect(Number.isFinite(s.x + s.y + s.z)).toBe(true)
       // The shared clock wraps every eight hours.
       if (s.period) expect((28800 / s.period) % 1).toBe(0)
     }
-    fillAround(l.field, a, { dusk: false, dark: false }, [])
-    expect(l.list.length).toBeGreaterThan(20)
-    expect(l.list.every((s) => s.period === 1.5)).toBe(true)
+    const day = lampsAround(a, { dusk: false, dark: false }, [])
+    expect(day.length).toBeGreaterThan(20)
+    expect(day.every((s) => s.period === 1.5)).toBe(true)
+    // From downtown all flashing lamps of the region show, small ones far away only through a long lens.
+    const seen = (deg: number) => {
+      const l = lights()
+      addAround(l.field, night, new Vector3(-600, 120, 200), Math.tan((deg * Math.PI) / 360))
+      return l.list
+    }
+    expect(seen(46).filter((s) => s.period).length).toBe(night.filter((s) => s.period).length)
+    expect(seen(46).length).toBeLessThan(night.length)
+    expect(seen(8).length).toBeGreaterThan(seen(46).length)
   })
 })

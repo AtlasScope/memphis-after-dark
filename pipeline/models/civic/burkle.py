@@ -6,54 +6,66 @@ of windows and the sign on the lawn can be seen. Back and sides are reconstructe
 """
 from town import *
 
-BOARD, TRIM = dict(color=(226, 226, 220), mat=WOOD), dict(color=(232, 232, 226), mat=PAINT)
-GREEN = dict(color=(92, 118, 102), mat=METAL)
+BOARD, TRIM = (226, 226, 220), dict(color=(232, 232, 226), mat=PAINT)
+GREEN = dict(color=(84, 112, 96), mat=PAINT)
 FLOOR = 1.95
+SILL, HEAD = FLOOR + 0.45, FLOOR + 2.6
 
 
-def house(m, r, eaves, ridge, along, windows, tall):
-    """Boarded walls on a painted footing under a gabled roof. windows: how many on each side, None where the caller draws
-    them; along: 0 for a ridge from west to east, 1 from south to north."""
+def boarded(m, f, a, c, outline, windows=()):
+    """A boarded wall on a painted footing. outline: (metres along, height) of its upper edge from right to left; windows:
+    [(metres along, pattern)...], each pattern with its casing, standing between the usual sill and head unless a door."""
+    n = axes(a, c)[2]
+    wall(m, a, c, -0.6, FLOOR - 0.1, color=(214, 214, 206), mat=MATTE)
+    holes = []
+    for s, part in windows:
+        w, h = m.presets[part - 1][:2]
+        y = FLOOR - 0.1 if h > 2.5 else SILL - 0.12
+        holes.append(box(s - w / 2, y, s + w / 2, y + h))
+        t = axes(a, c)[0]
+        P = lambda x: np.asarray(a, float) + t * x
+        wall(m, P(s - w / 2), P(s + w / 2), y, y + h, part=part, cols=1, rows=1, **TRIM)
+        # Casing, and a head that throws a shadow.
+        ribs(f, a, c, [s - w / 2 + 0.05, s + w / 2 - 0.05], y, y + h, 0.10, 0.025, color=TRIM["color"], mat=PAINT)
+        rails(f, P(s - w / 2 - 0.05), P(s + w / 2 + 0.05), [y + h - 0.10], 0.14, 0.05, **TRIM)
+        if h < 2.5:
+            rails(f, P(s - w / 2 - 0.05), P(s + w / 2 + 0.05), [y + 0.02], 0.07, 0.06, **TRIM)
+    weatherboards(m, f, a, c, Polygon([(0, FLOOR - 0.1), (n, FLOOR - 0.1), *outline(n)]), holes, color=BOARD)
+
+
+def house(m, f, r, eaves, ridge, along, windows, tall):
+    """Four boarded walls under a gabled roof. windows: how many on each side, or their places; along: 0 for a ridge from
+    west to east, 1 from south to north."""
     for i, k in enumerate(windows):
         a, c = side(r, i)
-        wall(m, a, c, -0.6, FLOOR - 0.1, color=(214, 214, 206), mat=MATTE)
-        kw = dict(part=tall(axes(a, c)[2] / k), cols=k, rows=1) if k else {}
-        if k is not None:
-            wall(m, a, c, FLOOR - 0.1, FLOOR + 2.95, **kw, **BOARD)
-        wall(m, a, c, FLOOR + 2.95, eaves, **BOARD)
+        n = axes(a, c)[2]
+        marks = [(n * (j + 0.5) / k, tall) for j in range(k)] if isinstance(k, int) else k
+        level = lambda n: [(n, eaves), (0, eaves)]
+        point = lambda n: [(n, eaves), (n / 2, ridge), (0, eaves)]
+        boarded(m, f, a, c, point if i % 2 != along else level, marks)
     u0, v0, u1, v1 = r[0][0], r[0][1], r[2][0], r[2][1]
-    gable(m, r if along == 0 else [(u1, v0), (u1, v1), (u0, v1), (u0, v0)], eaves, ridge - eaves, over=0.3, thick=0.12, wall=BOARD["color"], **GREEN)
+    gable(m, r if along == 0 else [(u1, v0), (u1, v1), (u0, v1), (u0, v0)], eaves, ridge - eaves, over=0.3, thick=0.12, **GREEN)
 
 
 def build(m, f):
-    kinds = {}
-
-    def tall(bay):
-        key = round(bay, 2)
-        if key not in kinds:
-            kinds[key] = m.glazing(bay, 3.05, 0.92, 2.15, lift=0.1, recess=0.1, mull=(0.46, 1.07), bar=0.035, frame=(236, 236, 230), use=CIVIC, blinds=0.7, level=0.004)
-        return kinds[key]
-
-    front = rect(-8.6, -6.0, -2.6, 7.5)
-    house(m, rect(-2.8, -0.6, 8.2, 7.3), 5.05, 6.75, 0, (3, 0, 4, 0), tall)
-    house(m, rect(2.6, -6.4, 8.2, -0.4), 4.95, 5.95, 1, (2, 0, 0, 2), tall)
-    house(m, rect(-2.8, -6.0, 0.2, -0.4), 4.95, 5.6, 1, (1, 1, 0, 0), tall)
-    house(m, front, 5.4, 7.2, 1, (2, 0, 2, None), tall)
-    # The front to the street, drawn window by window: two on each side of the porch, two and a door behind it.
-    a, c = side(front, 3)
+    tall = m.glazing(1.16, 2.39, 0.92, 2.15, recess=0.1, mull=(0.46, 1.07), bar=0.035, frame=(236, 236, 230), use=CIVIC, blinds=0.7, level=0.004)
+    door = m.glazing(1.79, 2.87, 1.55, 2.75, lift=-0.04, recess=0.12, mull=(0.42, 2.3), bar=0.06, frame=(228, 228, 222), glass=(30, 30, 32), use=CIVIC, blinds=0.0, level=0.004)
+    house(m, f, rect(-2.8, -0.6, 8.2, 7.3), 5.05, 6.75, 0, (3, 0, 4, 0), tall)
+    house(m, f, rect(2.6, -6.4, 8.2, -0.4), 4.95, 5.95, 1, (2, 0, 0, 2), tall)
+    house(m, f, rect(-2.8, -6.0, 0.2, -0.4), 4.95, 5.6, 1, (1, 1, 0, 0), tall)
+    # The front to the street: two windows on each side of the porch, two and a door behind it.
     s = lambda v: 7.5 - v
-    door = m.glazing(1.9, 3.05, 1.55, 2.75, lift=-0.13, recess=0.12, mull=(0.42, 2.3), bar=0.06, frame=(228, 228, 222), glass=(30, 30, 32), use=CIVIC, blinds=0.0, level=0.004)
-    cells(m, a, c, FLOOR - 0.1, FLOOR + 2.95, [(s(6.3), 1.5, tall(1.5)), (s(4.5), 1.5, tall(1.5)), (s(2.5), 1.3, tall(1.3)), (s(0.5), 1.9, door), (s(-1.4), 1.3, tall(1.3)), (s(-3.4), 1.5, tall(1.5)), (s(-5.1), 1.5, tall(1.5))], **BOARD)
-    lintels(f, a, c, [s(6.3), s(4.5), s(-3.4), s(-5.1)], 0.92, FLOOR + 0.42, FLOOR + 2.6, color=(232, 232, 226), sill=0.08, head=0.16, d=0.05, mat=PAINT)
+    front = [(s(6.3), tall), (s(4.5), tall), (s(2.5), tall), (s(0.5), door), (s(-1.4), tall), (s(-3.4), tall), (s(-5.1), tall)]
+    house(m, f, rect(-8.6, -6.0, -2.6, 7.5), 5.4, 7.2, 1, (2, 0, 2, front), tall)
     # Kitchen side under a lean-to roof.
     r = rect(8.2, -6.4, 10.8, 7.1)
-    for i in (0, 1, 2):
-        wall(m, *side(r, i), -0.6, 3.9, **BOARD)
+    for i, outline in ((0, lambda n: [(n, 3.9), (0, 4.6)]), (1, lambda n: [(n, 3.9), (0, 3.9)]), (2, lambda n: [(n, 4.6), (0, 3.9)])):
+        boarded(m, f, *side(r, i), outline)
     slope(m, [(8.2, -6.6, 4.62), (11.1, -6.6, 3.92), (11.1, 7.3, 3.92), (8.2, 7.3, 4.62)], 0.1, **GREEN)
-    for p, q, r_ in (((8.2, -6.4), (10.8, -6.4), (8.2, -6.4)), ((10.8, 7.1), (8.2, 7.1), (8.2, 7.1))):
-        m.flat([up(p, 3.9), up(q, 3.9), up(r_, 4.6)], [(0, 1, 2)], **BOARD)
     # Porch: floor, steps, four square columns in pairs, a low hipped roof.
-    blk(m, -11.1, -8.6, -2.4, 3.4, 0.4, FLOOR, color=(206, 204, 196), mat=WOOD)
+    blk(m, -11.1, -8.6, -2.4, 3.4, 0.4, FLOOR, skip="bt", **TRIM)
+    lid(m, rect(-11.16, -2.46, -8.6, 3.46), FLOOR, color=(176, 172, 162), mat=WOOD)
+    rails(f, (-11.1, 3.4), (-11.1, -2.4), [FLOOR - 0.06], 0.06, 0.06, color=(176, 172, 162), mat=PAINT)
     stairs(m, (-12.5, 0.5), (-11.1, 0.5), 1.1, FLOOR, 2.3, color=(150, 122, 100), mat=WOOD)
     for v in (-2.15, -1.35, 2.35, 3.15):
         blk(m, -11.0, -10.76, v - 0.12, v + 0.12, FLOOR, 4.85, **TRIM)
@@ -68,6 +80,9 @@ def build(m, f):
     lamp(f, (-8.45, -0.7), 4.1, candela=90)
     for v, u in ((5.6, -6.2), (4.0, 1.0)):
         blk(m, u - 0.32, u + 0.32, v - 0.32, v + 0.32, 6.0, 7.75, color=(150, 92, 78), mat=BRICK)
+    # Clipped evergreens beside the steps, as in the photograph.
+    for k, (u, v, w, h) in enumerate(((-10.4, 5.3, 0.95, 1.6), (-12.1, -1.75, 0.62, 1.1), (-12.0, -2.85, 0.66, 1.15), (-11.9, -3.95, 0.6, 1.05))):
+        bush(f, (u, v), 1.02, w, h, seed=k + 3)
     # The board on the lawn.
     x, v = -21.0, 5.5
     for dv in (-1.35, 1.35):

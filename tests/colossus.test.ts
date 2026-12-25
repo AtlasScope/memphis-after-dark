@@ -1,14 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { Scene, Vector3, type Mesh } from 'three'
+import { BufferAttribute, BufferGeometry, OrthographicCamera, PerspectiveCamera, Scene, Vector3, type Camera, type InstancedBufferGeometry, type Material, type Mesh } from 'three'
 import { describe, expect, it } from 'vitest'
 import { companyAt, fogBetween, parked, standing, steamAt, STOOD, temporaryTurbines, turbinesAtWork } from '../src/city/colossus'
 import { colossus1, colossus2 } from '../src/city/power'
+import { hash01 } from '../src/core/random'
 import { fromLocal } from '../src/core/time'
 import { LAYER_SHADOW } from '../src/render/Shadows'
 import type { Context } from '../src/world/World'
-import type { Copies } from '../src/world/colossus/Copies'
+import { broad } from '../src/world/colossus/casters'
+import { Copies } from '../src/world/colossus/Copies'
 import { Fleet } from '../src/world/colossus/Fleet'
+import { merge, narrow } from '../src/world/colossus/merge'
+import { View } from '../src/world/colossus/view'
 import type { Manifest } from '../src/world/colossus/manifest'
 import { ageAt, radiusAt, rise } from '../src/world/colossus/plumeShape'
 import { along, Way, type Pose } from '../src/world/colossus/ways'
@@ -87,26 +91,123 @@ describe('the machines', () => {
   it('throw shadows whenever they are drawn as one mesh', () => {
     const scene = new Scene()
     const site = sites.sites.find((s) => s.name === 'one')!
-    const fleet = new Fleet(site, sites.groups, sites.units, { quality: { highShadows: true }, engine: { scene } } as unknown as Context)
-    fleet.build(models, true)
+    const fleet = new Fleet(site, sites.groups, sites.units, { quality: { highShadows: true, shadowSize: 2048 }, engine: { scene } } as unknown as Context)
     fleet.build(models, false)
-    const drawn = () => {
-      const names: string[] = []
+    fleet.build(models, true)
+    /** Triangles that a camera of the given layer gets to draw. */
+    const drawn = (camera: Camera, layer: number) => {
+      let n = 0
       scene.traverseVisible((o) => {
-        if ((o as Mesh).isMesh) names.push(`${o.name}${o.layers.isEnabled(LAYER_SHADOW) ? ' shadow' : ''}`)
+        const m = o as Mesh
+        if (!m.isMesh || !m.layers.isEnabled(layer)) return
+        m.onBeforeRender(null!, scene, camera, m.geometry, m.material as Material, null!)
+        const { start, count } = m.geometry.drawRange
+        n += Math.max(0, Math.min(start + count, m.geometry.index!.count) - start) / 3
       })
-      return names
+      return n
     }
-    expect(drawn()).toEqual([])
+    const at = new Vector3(site.origin[0], 10, -site.origin[1])
+    const sun = (r: number) => {
+      const c = new OrthographicCamera(-r, r, r, -r, 1, 9000)
+      c.position.copy(at).add(new Vector3(-1500, 2500, 1500))
+      c.lookAt(at)
+      c.updateMatrixWorld()
+      return c
+    }
+    const eye = sun(3000)
+    expect(drawn(eye, 0)).toBe(0)
+    expect(drawn(sun(100), LAYER_SHADOW)).toBe(0)
     fleet.show(100, 1, true)
-    expect(drawn()).toEqual(['colossus.one.fleet', 'colossus.one.fleet shadow'])
+    const plain = drawn(eye, 0)
+    expect(plain).toBeGreaterThan(40000)
+    // Around the viewer the plain models, and only those within the map; further out boxes
+    expect(drawn(sun(100), LAYER_SHADOW)).toBeGreaterThan(1000)
+    expect(drawn(sun(100), LAYER_SHADOW)).toBeLessThan(plain * 0.75)
     fleet.show(5000, 1, true)
-    expect(drawn()).toEqual(['colossus.one.blocks', 'colossus.one.blocks shadow'])
+    const boxes = drawn(eye, 0)
+    expect(boxes).toBeLessThan(plain * 0.5)
+    expect(drawn(sun(3000), LAYER_SHADOW)).toBe(boxes)
+    fleet.show(100, 1, true)
+    expect(drawn(sun(3000), LAYER_SHADOW)).toBe(boxes)
+  })
+
+  it('are drawn wherever a camera looks, although each pass takes only a piece of the list', () => {
+    const site = sites.sites.find((s) => s.name === 'two')!
+    const fleet = new Fleet(site, sites.groups, sites.units, { quality: { highShadows: true, shadowSize: 2048 }, engine: { scene: new Scene() } } as unknown as Context)
+    const joined = merge(fleet.members.map((m) => ({ ...m, model: models.get(`${m.unit}.far`)! })))
+    const { geometry } = joined
+    const place = geometry.getAttribute('position').array
+    const unit = geometry.getAttribute('aUnit').array
+    const index = geometry.index!.array
+    let share = 0
+    const views = 24
+    for (let k = 0; k < views; k++) {
+      const m = fleet.members[Math.floor(hash01(k, 1) * fleet.members.length)]!
+      const camera = k % 3 ? new PerspectiveCamera(30 + 40 * hash01(k, 2), 0.5 + 1.5 * hash01(k, 3), 0.5, 50000) : new OrthographicCamera(-150, 150, 150, -150, 1, 9000)
+      camera.position.set(m.x, m.y + 2 + 60 * hash01(k, 4), m.z)
+      const turn = 2 * Math.PI * hash01(k, 5)
+      const ahead = new Vector3(Math.sin(turn) * 100, -30 * hash01(k, 6), Math.cos(turn) * 100)
+      if (!(k % 3)) camera.position.addScaledVector(ahead, -20).setY(2500)
+      camera.lookAt(new Vector3(m.x, m.y, m.z).add(ahead))
+      camera.updateMatrixWorld()
+      narrow(joined, camera)
+      const { start, count } = geometry.drawRange
+      const drawn = new Set<number>()
+      for (let i = start; i < Math.min(start + count, index.length); i += 3) drawn.add(unit[index[i]!]!)
+      share += drawn.size / fleet.members.length / views
+      const v = new Vector3()
+      const lost = new Set<number>()
+      for (let i = k % 7; i < unit.length; i += 7) {
+        if (drawn.has(unit[i]!)) continue
+        v.set(place[i * 4]!, place[i * 4 + 1]!, place[i * 4 + 2]!).applyMatrix4(camera.matrixWorldInverse)
+        if (k % 3 && v.z > 0) continue
+        v.applyMatrix4(camera.projectionMatrix)
+        if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1) lost.add(unit[i]!)
+      }
+      expect([...lost]).toEqual([])
+    }
+    expect(share).toBeLessThan(0.65)
+  })
+
+  it('stand in full only where they are in the picture', () => {
+    const c = new Copies(models.get('pickup')!, 8, { quality: { highShadows: true, shadowSize: 2048 } } as unknown as Context)
+    const camera = new PerspectiveCamera(50, 1.5, 0.5, 5000)
+    camera.position.set(1000, 12, 2000)
+    camera.lookAt(1000, 10, 1900) // north
+    camera.updateMatrixWorld()
+    const at = (x: number, z: number, seed: number) => c.add({ x, y: 10, z, heading: 1, scale: 1, paint: [seed, 0, 0], seed })
+    c.begin()
+    at(1000, 2030, 0.1) // behind
+    at(1000, 1960, 0.2) // ahead
+    at(1200, 1960, 0.3) // to the right of the picture
+    at(1000, 2001, 0.4) // the camera stands in it
+    c.show(new View(camera))
+    const shown = () => Array.from({ length: (c.mesh.geometry as InstancedBufferGeometry).instanceCount }, (_, i) => +c.mesh.geometry.getAttribute('iTint').getW(i).toFixed(2))
+    expect(shown()).toEqual([0.2, 0.4])
+    camera.lookAt(1000, 10, 2100)
+    camera.updateMatrixWorld()
+    c.show(new View(camera))
+    expect(shown()).toEqual([0.1, 0.4])
+    c.show()
+    expect(shown()).toEqual([0.1, 0.2, 0.3, 0.4])
+    c.begin()
+    c.show(new View(camera))
+    expect(c.mesh.visible).toBe(false)
+  })
+
+  it('leave the narrow parts of a site to the finer shadow maps', () => {
+    const g = new BufferGeometry()
+    // A wall of 10 by 3 m and a post 0.3 m wide, in steps of 5 cm
+    const quad = (x: number, w: number, h: number) => [x, 0, 0, 0, x + w, 0, 0, 0, x + w, h, 0, 0, x, h, 0, 0]
+    for (const name of ['position', 'aPos', 'aNrm', 'aGlow']) g.setAttribute(name, new BufferAttribute(new Uint16Array([...quad(0, 200, 60), ...quad(300, 6, 60)]), 4))
+    g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7])
+    expect([...broad(g, 0.05, 1).index!.array]).toEqual([0, 1, 2, 0, 2, 3])
+    expect(broad(g, 0.05, 0.2).index!.count).toBe(12)
   })
 
   it('are all there from afar, also right after the camera stood among them and when the date changes', () => {
     const site = sites.sites.find((s) => s.name === 'two')!
-    const fleet = new Fleet(site, sites.groups, sites.units, { quality: { highShadows: true }, engine: { scene: new Scene() } } as unknown as Context)
+    const fleet = new Fleet(site, sites.groups, sites.units, { quality: { highShadows: true, shadowSize: 2048 }, engine: { scene: new Scene() } } as unknown as Context)
     const { bytes } = fleet as unknown as { bytes: Uint8Array }
     const drawn = () => fleet.members.filter((_, i) => bytes[i * 4]! > 0).length
     let full = 0

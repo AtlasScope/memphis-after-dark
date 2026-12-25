@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 
 from arch import arch_shape, cut_wall, equipment
-from mesh_format import BRICK, CONCRETE, FLATS, GLASS, PAINT, STONE
+from mesh_format import BRICK, CONCRETE, FLATS, GLASS, OFFICE, PAINT, STONE
 
 from .parts import Site, deck, tip, urn
 
@@ -196,21 +196,21 @@ def shaft(b, fine, s, g):
         if side == "E":
             top_middle(b, fine, w, g)
             for part in (cols[:3], cols[6:]):
-                _storeys(b, fine, w, g, part, 0, 1)
+                _storeys(b, fine, w, g, part, 0, 1, ENDS[side])
         else:
-            _storeys(b, fine, w, g, cols, 0, 1)
+            _storeys(b, fine, w, g, cols, 0, 1, ENDS[side])
         balcony(b, fine, w, heads, seed=len(cols) + ord(side), ends=ENDS[side])
         eaves(b, fine, w, heads)
         w.wall(b, -0.0, w.length, 65.9, 67.4, d=0.0, **brick)
         w.boxes(b, [(0, w.length, 67.35, 67.55, -0.4, 0.12)], skip="", color=COPPER, mat=PAINT)
 
 
-def _storeys(b, fine, w, g, cols, k0, k1):
+def _storeys(b, fine, w, g, cols, k0, k1, ends):
     """The two storeys under the cornice: flush brick, no piers."""
-    z0, z1 = 58.3, 64.7
+    z0, z1 = 57.9, 64.7
     lo, hi = cols[0][0] - 3.1, cols[-1][0] + 3.1
     lo, hi = (0.0 if cols[0][0] < 5 else lo + 0.85), (w.length if cols[-1][0] > w.length - 5 else hi - 0.85)
-    w.boxes(b, [(lo - (0.3 if lo == 0 else 0), hi + (0.3 if hi == w.length else 0), z0, z1, -0.1, 0.3)], skip="TB", color=BROWN, mat=BRICK)
+    w.boxes(b, [(lo - (0.3 * ends[0] if lo == 0 else 0), hi + (0.3 * ends[1] if hi == w.length else 0), z0, z1, -0.1, 0.3)], skip="TB", color=BROWN, mat=BRICK)
     for c, q, n, _ in cols:
         for k in range(k0, k1 + 1):
             a, z = q / 2 + 0.15, ROW(k)
@@ -226,7 +226,7 @@ def top_middle(b, fine, w, g):
     white = dict(color=TERRA, mat=CONCRETE)
     z0, z1 = 58.3, 64.7
     a, c = 15.0, 30.8
-    w.wall(b, a, c, z0, z1, d=0.02, **white)
+    w.wall(b, a, c, 57.3, z1, d=0.02, **white)
     for m, q, n, _ in LONG[3:6]:
         for k in (0, 1):
             w.wall(b, m - q / 2, m + q / 2, ROW(k) - H / 2, ROW(k) + H / 2, d=0.03, part=g[("fit", q)], cols=1, rows=1, color=WHITE, mat=PAINT)
@@ -281,6 +281,8 @@ def rear(b, fine, s, g):
         w.wall(b, 0, w.length, base, lo, **white)
         w.wall(b, 0, w.length, lo, LINE(1), part=g["court"], cols=2, rows=k1, **white)
     f.wall(b, a, c, 59.9, 70.6, **brick)
+    for p, q in (((U0, COURT[0] - 0.4), (9.9, COURT[0] - 0.4)), ((9.9, 8.4), (U0, 8.4))):  # towards the slopes of the mansards
+        s.face(p, q).wall(b, 0, 9.9 - U0, 66.4, 70.35, **brick)
     f.boxes(b, [(a - 0.2, c + 0.2, 59.75, 60.15, -0.4, 0.12)], skip="", color=(206, 196, 178), mat=STONE)
     b.prism(s.polygon((U0, COURT[0]), (U0 + d, COURT[0]), (U0 + d, COURT[1]), (U0, COURT[1])), s.y(59.89), s.y(59.9), top=False, bottom=True, color=(150, 146, 140), ao=0.4)
     m = (a + c) / 2
@@ -409,6 +411,108 @@ def portal(b, fine, w, stone):
     w.boxes(b, [(21.6, 24.2, 2.33, 2.36, d + 0.1, d + 1.2)], skip="TFLR", color=(255, 226, 184), light=0.02)
 
 
+def neighbour(b, fine, s):
+    """The Court Square Building, which leans on the west side of the tower. Returns its plan.
+
+    The generic outline reaches under the tower and would take over its height. Front from a photograph of October 1981 in
+    the nomination of the historic district, plan, roof and penthouses from lidar; the colour of the brick, the south side
+    and the shop fronts are guesses.
+    """
+    u0, v0, u1, v1, foot, gap = -24.2, 1.2, U0 - 0.02, 22.4, -1.5, 3.09
+    brick, trim = dict(color=(122, 92, 80), mat=BRICK), dict(color=TERRA, mat=CONCRETE)
+    granite, roof = dict(color=(146, 128, 116), mat=STONE), dict(color=(150, 147, 140))
+    kw = dict(frame=WHITE, glass=(38, 41, 45), use=OFFICE)
+    four = b.glazing(bay=4.89, storey=gap, w=4.76, h=2.05, recess=0.1, mull=(1.19, 1.025), bar=0.06, blinds=0.45, seed=0.61, **kw)
+    one = b.glazing(bay=2.4, storey=gap, w=1.15, h=1.9, recess=0.14, mull=(0, 0.95), bar=0.05, blinds=0.45, seed=0.62, **kw)
+    shop = b.glazing(bay=2.3, storey=3.4, w=2.2, h=3.3, recess=0.08, mull=(1.1, 2.4), bar=0.045, blinds=0.3, seed=0.63, shop=True, level=0.012, frame=(70, 64, 58), glass=(34, 36, 38))
+    w = s.face((u1, v1), (u0, v1))
+    L = w.length
+    sills, head = 4.4 + gap * np.arange(5), 19.33
+    for a, c in ((0.75, 5.64), (6.54, L - 0.75)):  # two bays of five rows, four sashes wide
+        w.wall(b, a, c, head - 5 * gap, head, d=-0.24, part=four, cols=1, rows=5, **brick)
+        w.wall(b, a, c, head, 22.0, d=-0.24, **brick)
+        w.boxes(b, [(a, c, z - 0.14, z, -0.24, -0.08) for z in sills], skip="LR", **trim)
+        w.moulds(b, a, c, 19.4, [(-0.24, 0), (-0.02, 0.1), (0.05, 0.3), (0.05, 0.38), (-0.24, 0.42)], ends=False, **trim)
+        w.boxes(b, [(a, c, 21.05, 21.3, -0.24, -0.06)], skip="LR", **trim)
+        w.boxes(fine, [(q - 0.09, q + 0.09, 20.87, 21.05, -0.24, -0.09) for q in np.arange(a + 0.22, c - 0.1, 0.36)], skip="T", **trim)
+    w.boxes(b, [(0, 0.75, 3.3, 22.0, -0.24, 0), (5.64, 6.54, 3.3, 22.0, -0.24, 0), (L - 0.75, L, 3.3, 22.0, -0.24, 0)], skip="TB", **brick)
+    w.boxes(b, [(0, L, 22.0, 22.2, -0.4, 0.05)], skip="", back=True, **trim)
+    # Shops behind a front of granite, with a pale moulding over it.
+    w.wall(b, 0, L, foot, 0.5, d=-0.4, **granite)
+    w.wall(b, 0, L, 0.5, 3.3, d=-0.4, part=shop, cols=5, rows=2.8 / 3.4, color=(60, 55, 50), mat=PAINT)
+    w.boxes(b, [(p, q, foot, 3.0, -0.4, 0.04) for p, q in ((0, 0.95), (5.45, 6.75), (L - 0.95, L))], skip="TB", **granite)
+    w.boxes(b, [(0, L, 3.0, 3.65, -0.4, 0.04)], skip="", **granite)
+    w.moulds(b, 0, L, 3.65, [(0.04, 0), (0.16, 0.06), (0.18, 0.2), (-0.24, 0.27)], **trim)
+    w.boxes(fine, [(q - 0.07, q + 0.07, 3.72, 3.84, 0.16, 0.2) for q in np.arange(0.3, L, 0.55)], skip="", **trim)
+    # The other sides are plain; the roof falls to the south.
+    west, south, east = s.face((u0, v1), (u0, v0)), s.face((u0, v0), (u1, v0)), s.face((u1, v0), (u1, COURT[1] + 0.3))
+    west.wall(b, 0, west.length, foot, 22.2, **brick)
+    west.boxes(b, [(0.4, west.length, 20.0, 22.2, -0.35, 0)], skip="FB", back=True, **brick)
+    east.wall(b, 0, east.length, foot, 21.2, **brick)
+    south.wall(b, 0, south.length, foot, 0.8, **brick)
+    south.wall(b, 0, south.length, 0.8, 0.8 + 6 * gap, part=one, cols=5, rows=6, **brick)
+    south.wall(b, 0, south.length, 0.8 + 6 * gap, 20.8, **brick)
+    south.boxes(b, [(0, south.length, 20.0, 20.8, -0.35, 0)], skip="FB", back=True, **brick)
+    w.boxes(b, [(0, L, 20.0, 22.0, -0.4, -0.24)], skip="FTB", back=True, **brick)
+    b.flat([s.at(u0, v0, 20.3), s.at(u1, v0, 20.3), s.at(u1, v1, 21.6), s.at(u0, v1, 21.6)], [(0, 1, 2, 3)], **roof)
+    s.box(b, -15.9, 6.8, u1, 14.8, 20.5, 25.6, **brick)
+    s.box(b, -19.0, 13.0, -14.5, 19.0, 21.0, 23.2, color=(168, 164, 154))
+    equipment(fine, s.rect(-23.2, 2.6, -16.8, 12.0), s.y(20.75), seed=9, density=1.5, big=False)
+    return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+
+
+def cast_front(b, fine, s):
+    """119 South Court Avenue, the next house: about 1890, its front of cast stone with tall pilasters about 1925. Returns its plan.
+
+    Front rectified from the same set of photographs, walls and roof from lidar. The generic outline lies 3.7 m too far east
+    and would stand in the middle of its neighbour. The other sides, the brick and the present shop front are guesses.
+    """
+    u0, v0, u1, v1, foot = -35.3, -0.4, -24.22, 22.4, -1.5
+    cast, black = dict(color=(206, 201, 188), mat=STONE), dict(color=(34, 33, 34), mat=STONE)
+    brick, dark, steel = dict(color=(116, 90, 78), mat=BRICK), (70, 66, 62), (194, 196, 196)
+    kw = dict(glass=(34, 37, 41), blinds=0.45, use=OFFICE)
+    sash = b.glazing(bay=0.92, storey=2.8, w=0.92, h=2.8, recess=0.04, mull=(0, 1.4), bar=0.05, frame=dark, seed=0.64, **kw)
+    rear = b.glazing(bay=2.75, storey=4.2, w=1.1, h=2.3, recess=0.14, mull=(0, 1.15), bar=0.05, frame=WHITE, seed=0.65, **kw)
+    panes = b.glazing(bay=0.9, storey=2.67, w=0.9, h=2.67, recess=0.03, mull=(0, 0.89), bar=0.03, frame=steel, glass=(30, 33, 36), blinds=0.2, shop=True, level=0.012, seed=0.66)
+    w = s.face((u1, v1), (u0, v1))
+    L = w.length
+    x, rows = (1.62, 4.2, 6.8, 9.42), ((6.9, 9.9), (11.5, 14.3), (15.5, 18.0))
+    hole = lambda a, c, lo, hi: shapely.box(a, s.y(lo), c, s.y(hi))
+    cut_wall(b, w.plan(0), w.plan(L), s.y(6.3), s.y(19.4), [hole(q - 0.46, q + 0.46, *r) for q in x for r in rows], depth=0.26, behind=dict(part=sash, color=dark, mat=PAINT), **cast)
+    w.boxes(b, [(q - 0.62, q + 0.62, lo - 0.16, lo, 0, 0.12) for q in x for lo, _ in rows], skip="", **cast)
+    # Five pilasters through three storeys, fluted, on plain blocks and under plain capitals.
+    posts = [(c, 0.62) for c in (2.91, 5.51, 8.11)] + [(0.51, 0.5), (L - 0.51, 0.5)]
+    for c, h in posts:
+        flutes = [(q, 0.2 - 0.06 * (i % 2)) for i, q in enumerate(np.linspace(0.1 - h, h - 0.1, 11))]
+        w.shafts(b, c, [(-h, 0), (-h, 0.2), *flutes, (h, 0.2), (h, 0)], 7.0, 17.9, top=False, **cast)
+    w.boxes(b, [(c - h - 0.05, c + h + 0.05, 6.5, 7.0, 0, 0.26) for c, h in posts], skip="B", **cast)
+    w.moulds(b, [c - h for c, h in posts], [c + h for c, h in posts], 17.9, [(0, 0), (0.2, 0), (0.22, 0.25), (0.32, 0.6), (0.32, 0.95), (0, 0.95)], **cast)
+    swag = shapely.union_all([shapely.Point(0, 0.12).buffer(0.13, quad_segs=3)] + [shapely.Point(q, 0.02 + 0.5 * abs(abs(q) - 0.28)).buffer(0.065, quad_segs=2) for q in np.linspace(-0.5, 0.5, 13)])
+    w.plate(fine, swag, 0.0, 0.07, at=[(q, 18.25) for q in x], **cast)
+    w.moulds(b, 0, L, 18.85, [(0, 0), (0.24, 0), (0.24, 0.28), (0.18, 0.31), (0.18, 0.66), (0.3, 0.7), (0.3, 0.84), (0.62, 0.92), (0.7, 1.12), (0, 1.17)], **cast)
+    w.boxes(fine, [(q - 0.06, q + 0.06, 19.56, 19.69, 0.3, 0.38) for q in np.arange(0.12, L, 0.25)], skip="", **cast)
+    w.boxes(fine, [(q - 0.09, q + 0.09, 19.8, 20.02, 0.6, 0.74) for q in np.arange(0.2, L, 0.42)], skip="", **cast)
+    # Black granite with a door and one large window.
+    door, shop = (1.79, 3.65, 0.4, 3.7), (5.44, 9.91, 1.13, 3.8)
+    w.boxes(b, [(0, L, 6.27, 6.5, -0.26, 0.16)], skip="", **cast)
+    cut_wall(b, w.plan(0), w.plan(L), s.y(foot), s.y(6.27), [hole(*door), hole(*shop)], depth=0.2, **black)
+    w.wall(b, *shop, d=-0.2, part=panes, cols=5, rows=1, color=steel, mat=PAINT)
+    w.wall(b, *door, d=-0.2, part=panes, cols=2, rows=1, color=steel, mat=PAINT)
+    w.boxes(b, [(0.93, 4.38, 3.92, 4.06, 0, 0.35)], skip="", color=steel, mat=PAINT)
+    w.boxes(b, [(0, 1.79, foot, 1.05, 0, 0.05), (3.65, 5.44, foot, 1.05, 0, 0.05), (5.44, 9.91, foot, 1.13, 0, 0.05), (9.91, L, foot, 1.05, 0, 0.05)], **cast)
+    # Behind it a plain house whose roof falls to the south.
+    w.boxes(b, [(0, L, 19.0, 20.02, -0.35, 0)], skip="FB", back=True, **cast)
+    b.flat([s.at(u0, v1, foot), s.at(u0, v0, foot), s.at(u0, v0, 18.5), s.at(u0, v1, 19.5)], [(0, 1, 2, 3)], **brick)
+    b.flat([s.at(u1, v0, foot), s.at(u1, 1.4, foot), s.at(u1, 1.4, 18.6), s.at(u1, v0, 18.5)], [(0, 1, 2, 3)], **brick)
+    south = s.face((u0, v0), (u1, v0))
+    south.wall(b, 0, south.length, foot, 0.9, **brick)
+    south.wall(b, 0, south.length, 0.9, 17.7, part=rear, cols=4, rows=4, **brick)
+    south.wall(b, 0, south.length, 17.7, 18.5, **brick)
+    b.flat([s.at(u0, v0, 18.45), s.at(u1, v0, 18.45), s.at(u1, v1, 19.45), s.at(u0, v1, 19.45)], [(0, 1, 2, 3)], color=(146, 143, 136))
+    s.box(b, -27.0, 16.0, u1, 20.0, 18.9, 22.4, **brick)
+    return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+
+
 def build(b, fine, origin):
     s = Site("exchange", origin)
     s.start(b, fine)
@@ -425,4 +529,10 @@ def build(b, fine, origin):
     base(b, fine, s, g)
     ring = [(U0, V0), (U1, V0), (U1, V1), (U0, V1)]
     detail = "1910, N. M. Woods Jr., 19 stories, built for the Memphis Merchants Exchange. Now apartments."
-    return [s.place("Exchange Building", detail, ring, 76.5)], [s.world.ring(*ring)]
+    side = neighbour(b, fine, s)
+    next_door = cast_front(b, fine, s)
+    small = [
+        s.place("Court Square Building", "About 1927, six stories of brick and terra cotta at 123 South Court Avenue.", side, 23.5, key="courtsq_bldg"),
+        s.place("119 South Court Avenue", "A house of about 1890 that got its front of cast stone and tall pilasters about 1925.", next_door, 20.5, key="court119"),
+    ]
+    return [s.place("Exchange Building", detail, ring, 76.5), *small], [s.world.ring(*q) for q in (ring, side, next_door)]

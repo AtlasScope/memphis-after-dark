@@ -37,7 +37,7 @@ def nave(m, f):
         # A pale board under the eaves, and the broad gutter behind the parapet.
         rails(m, a, c, [10.3], 1.4, 0.12, ends=False, color=PALE, mat=PAINT)
         rails(m, a, c, [EAVE], 0.18, 0.3, back=0.1, ends=False, color=PALE, mat=PAINT)
-    for v0, v1 in ((S, S + 1.7), (N - 1.7, N)):
+    for v0, v1 in ((S, S + 1.85), (N - 1.85, N)):
         lid(m, rect(W, v0, E - 2.6, v1), EAVE + 0.1, color=PALE)
     R = dict(color=SLATE, mat=MATTE)
     up3 = lambda u, v, y: up((u, v), y)
@@ -84,9 +84,13 @@ def east_front(m, f):
         v = S if not flip else N
         ends = ((E - 2.6, v), (E, v)) if not flip else ((E, v), (E - 2.6, v))
         wall(m, *ends, FOOT, 12.0, **B)
-        w = lambda u, k: up((u, S + (k if not flip else n - k)), 11.8 + slope * k)
+        w = lambda u, k: up((u, S + (k if not flip else n - k)), 11.88 + slope * k)
         quad = [w(E - 2.6, 0), w(E, 0), w(E, t0), w(E - 2.6, t0)]
         m.flat(quad if not flip else quad[::-1], [(0, 1, 2, 3)], color=SLATE, mat=MATTE)
+        # The bay's roof is flatter than the nave's, so it shows an edge above the nave's foot.
+        k = t0 if not flip else n - t0
+        step = [up((E - 2.6, v), 11.4), w(E - 2.6, 0), w(E - 2.6, t0), up((E - 2.6, S + k), 11.4)]
+        m.flat(step[::-1] if flip else step, [(0, 1, 2, 3)], color=RED, mat=MATTE)
     wall(m, a, c, FOOT, 1.3, out=0.12, **B)
 
 
@@ -122,16 +126,17 @@ def tower(m, f):
         wall(m, inner[1], inner[0], top, 27.3, **B)
         for s in (n / 2 - 1.35, n / 2, n / 2 + 1.35):
             blk_on(m, a, c, s, 0.72, 27.3, 28.1, 0.45, **B)
-            blk_on(m, a, c, s, 0.86, 28.1, 28.26, 0.55, color=LIME)
+            blk_on(m, a, c, s, 0.86, 28.1, 28.26, 0.55, skip=(), color=LIME)
     # Where the tower stands out in front of the church its sides come down to the ground.
     wall(m, (E - 0.5, v0), (u1, v0), FOOT, 11.0, **B)
     wall(m, (u1, v1), (E - 0.5, v1), FOOT, 11.0, **B)
     lid(m, grow(ring, -0.4), 26.9, color=TAR)
+    lid(m, Polygon(ring, [grow(ring, -0.46)]), 27.3, color=LIME)
     # Eight-sided piers at the corners, each with a stone cap.
     for u, v in ring:
         cu, cv = u + (0.25 if u < 19 else -0.25), v + (0.25 if v < 11 else -0.25)
         m.lathe([(0.78, FOOT if u > 19 else 12.0), (0.78, 28.6)], center=(cu, 0, -cv), sides=8, smooth=False, **B)
-        m.lathe([(0.92, 28.6), (0.92, 28.95), (0.42, 29.3), (0.42, 29.7), (0.0, 30.1)], center=(cu, 0, -cv), sides=8, smooth=False, color=LIME)
+        m.lathe([(0.78, 28.6), (0.92, 28.6), (0.92, 28.95), (0.42, 29.3), (0.42, 29.7), (0.0, 30.1)], center=(cu, 0, -cv), sides=8, smooth=False, color=LIME)
     # East face: buttresses with stone caps, the traceried window and the deep portal.
     a, c = side(ring, 1)
     q, right = on_wall(a, c, 0, 0)
@@ -165,11 +170,11 @@ def tower(m, f):
         blk(m, u1, u1 + 1.5 - k * 0.4, v0 + 1.3, v1 - 1.3, FOOT, 0.2 + k * 0.2, skip="wb", color=(176, 170, 160), mat=CONCRETE)
 
 
-def blk_on(b, a, c, s, w, y0, y1, d, **kw):
+def blk_on(b, a, c, s, w, y0, y1, d, skip=("-y",), **kw):
     """A block on top of a wall, its outer face with the wall's."""
     t, o, _ = axes(a, c)
     p = np.asarray(a, float) + t * s - o * d / 2
-    return b.box(up(p, (y0 + y1) / 2), (w, y1 - y0, d), yaw=-float(np.arctan2(-t[1], t[0])), skip=("-y",), **kw)
+    return b.box(up(p, (y0 + y1) / 2), (w, y1 - y0, d), yaw=-float(np.arctan2(-t[1], t[0])), skip=skip, **kw)
 
 
 def friary(m, f):
@@ -189,10 +194,15 @@ def friary(m, f):
     top, half = 20.2, 8.6
     v0, v1 = MID - half, MID + half
     base = eave + 0.9
-    slope(m, [(W0 - o, v0 + 1, eave - 0.1), (W0 - o, S0 - 0.3, eave - 0.1), (um, S0 - 0.3, ridge), (um, v0 + 1, ridge)], **R)
+    slope(m, [(W0 - o, v0, eave - 0.1), (W0 - o, S0 - 0.3, eave - 0.1), (um, S0 - 0.3, ridge), (um, v0, ridge)], **R)
+    foot = eave - 0.1 + (ridge - eave + 0.1) * o / (um - W0 + o)
+    m.flat([U(W0, v0, foot), U(um, v0, ridge), U(um, v0 + 3.4, ridge), U(W0, v0 + 3.4, foot)], [(0, 1, 2, 3)], **R)
     slope(m, [(W1 + o, S0 - 0.3, eave - 0.1), (W1 + o, S, eave - 0.1), (um, S, ridge), (um, S0 - 0.3, ridge)], **R)
     at = lambda u: eave - 0.1 + (ridge - eave + 0.1) * (W1 + o - u) / (W1 + o - um)
-    m.flat([U(um, S, ridge), U(W, S, at(W)), U(W, v0 + 1, at(W)), U(um, v0 + 1, ridge)], [(0, 1, 2, 3)], **R)
+    m.flat([U(um, S, ridge), U(W, S, at(W)), U(W, v0 + 3.4, at(W)), U(um, v0 + 3.4, ridge)], [(0, 1, 2, 3)], **R)
+    # Where the lower roof stands above the nave's.
+    wall(m, (W, S), (W, v0 + 3.4), 9.4, at(W), color=RED, mat=MATTE)
+    m.flat([U(-12.55, S, EAVE), U(W, S, EAVE), U(W, S, at(W) - 0.05)], [(0, 1, 2)], color=RED, mat=MATTE)
     # South end: gable, then a lower lean-to.
     gable = Polygon([(0, FOOT), (W1 - W0, FOOT), (W1 - W0, eave), (um - W0, ridge), (0, eave)])
     pierced(m, (W0, S0), (W1, S0), gable, [], **B)

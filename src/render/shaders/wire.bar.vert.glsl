@@ -10,7 +10,7 @@ uniform vec4 uSteps; // metres: small parts end, single members end, whole stree
 uniform float uStreet; // number of the first street pole
 in uint aBar;        // support, and in the lowest 15 bits the bar
 out vec3 vWorld;
-out vec4 vPlace;     // THIN: pixels from the middle line, half the width in pixels, metres along. SOLID: turn round the bar, metres along it, radius, place across a face
+out vec4 vPlace;     // THIN: pixels from the middle line, half the width in pixels, metres along, metres of one pixel. SOLID: turn round the bar or number of the side, metres along it, radius, place across a side or, on angle steel, how open the spot is to the sky
 out float vUp;       // metres above the foot
 flat out vec3 vAxis;
 flat out vec4 vLook; // material, solidity, tone of the support, seed
@@ -19,6 +19,17 @@ out vec3 vNormal;
 #endif
 
 const float ENOUGH = 2.2; // pixels across from which a bar shows its sides
+
+#ifdef SOLID
+// Section of angle steel in half widths: two flanges that meet in the heel at (1, 1)
+const vec2 ANGLE[7] = vec2[7](vec2(1.0, 1.0), vec2(-1.0, 1.0), vec2(-1.0, 0.83), vec2(0.83, 0.83), vec2(0.83, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0));
+/** Corner i of the section of a bar: 0 round with eight, 1 square with four, 2 angle steel with six. */
+vec2 section(int shape, int i) {
+  if (shape == 2) return ANGLE[min(i, 6)];
+  float a = shape == 1 ? (float(min(i, 4)) + 0.5) * PI * 0.5 : (float(i) + 0.5) * PI * 0.25;
+  return vec2(cos(a), sin(a)) * (shape == 1 ? 1.41421 : 1.0);
+}
+#endif
 
 void main() {
   int id = int(aBar >> 15), n = int(aBar & 32767u) * 3;
@@ -40,7 +51,8 @@ void main() {
   float girth = max(A.w, B.w);
   // A lattice beam shows its four faces while its own bars are more than a pixel wide; a fence never has sides
   float member = stuff == LACE ? 0.075 : stuff == MESH ? 0.0 : girth;
-  bool solid = level != 3 && 2.0 * member > ENOUGH * max(away - 0.5 * distance(a, b), 0.4) * uPixel;
+  // Insulators stay ribbons, which can follow the outline of every disc
+  bool solid = level != 3 && stuff != STRING && stuff != HANGER && 2.0 * member > ENOUGH * max(away - 0.5 * distance(a, b), 0.4) * uPixel;
 #ifdef SOLID
   if (!solid) return;
 #else
@@ -54,19 +66,31 @@ void main() {
 #ifdef SOLID
   vec3 ref = abs(axis.y) > 0.94 ? turned(vec3(0.0, 0.0, 1.0), s.heading) : vec3(0.0, 1.0, 0.0);
   vec3 u = normalize(cross(axis, ref)), w = cross(u, axis);
-  bool square = (look & SQUARE) != 0;
-  // Eight corners round the bar; a square one uses each of its four twice
-  float k = position.y, turn = square ? (floor(k * 0.5) + 0.5) * PI * 0.5 : (k + 0.5) * PI * 0.25;
-  vec3 o = u * cos(turn) + w * sin(turn);
-  p += o * r * (square ? 1.41421 : 1.0) * (position.z > 0.5 ? 0.0 : 1.0);
-  vNormal = position.z > 0.5 ? axis * (t * 2.0 - 1.0) : o;
-  vPlace = vec4(turn, t * distance(a, b), r, mod(k, 2.0) < 0.5 ? 1.0 : -1.0);
+  int shape = (look & SQUARE) == 0 ? 0 : stuff <= RUST ? 2 : 1;
+  if (shape == 2) {
+    // The heel points away from the middle of the tower, so that legs close its corners and braces lie flat in its faces
+    vec3 o = vec3(mid.x - s.at.x, 0.0, mid.z - s.at.z);
+    if (dot(u, o) < 0.0) u = -u;
+    if (dot(w, o) < 0.0) w = -w;
+  }
+  // Every side has its own corners, so that flat ones are lit flat. part: first and second edge of a side, rim and middle of an end
+  int side = int(position.y + 0.5), part = int(position.z + 0.5), i = side + (part == 1 ? 1 : 0);
+  vec2 q = part == 3 ? (shape == 2 ? ANGLE[3] : vec2(0.0)) : section(shape, i), n2 = q;
+  if (shape > 0) {
+    vec2 d = section(shape, side + 1) - section(shape, side);
+    n2 = vec2(d.y, -d.x) / max(length(d), 1e-3);
+  }
+  p += (u * q.x + w * q.y) * r;
+  vNormal = part > 1 ? axis * (t * 2.0 - 1.0) : u * n2.x + w * n2.y;
+  vPlace = vec4(stuff == LACE ? float(side) : (float(i) + 0.5) * PI * (shape == 0 ? 0.25 : 0.5), t * distance(a, b), r, part == 1 ? 1.0 : -1.0);
+  if (shape == 2) vPlace.w = part < 2 && i == 3 ? 0.45 : 1.0;
 #else
   vec3 toCam = uCam - p;
   float dist = max(length(toCam), 0.05), px = dist * uPixel;
   vec3 side = cross(axis, toCam / dist);
   side /= max(length(side), 1e-3);
-  if ((look & SQUARE) != 0 && stuff != LACE) r *= 1.2;
+  // Half the width a square bar and an angle show on average, seen from all around
+  if ((look & SQUARE) != 0 && stuff != LACE) r *= stuff <= RUST ? 1.09 : 1.25;
   if (stuff == MESH) side = vec3(0.0, 1.0, 0.0);
   float hp = r / px;
   p += side * position.y * (hp + 1.0) * px;

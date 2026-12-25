@@ -105,7 +105,7 @@ def marker(S, F, u, v):
 def front(S, F):
     """The theater's street front to the west, s from its north corner."""
     b, d = S.main, S.fine
-    f = S.face(F(-13.3, 5.1), F(-13.3, -4.35), Y0)
+    f = S.face(F(-13.3, 4.35), F(-13.3, -5.1), Y0)
     a0, a1, TOP = 1.72, 7.52, 7.12
     alcove = shapely.box(a0, -0.4, a1, 2.95)
     field = shapely.box(0, -1.0, f.L, TOP).difference(alcove)
@@ -164,14 +164,14 @@ def front(S, F):
         f.blocks([(s0, s1, -0.5, 1.36)], 1.1, 0.24, faces="flrt", **CREAM)
         g = S.face(f.plan(s0, 1.1), f.plan(s1, 1.1), Y0)
         record(g, g.L / 2 - 0.06, 0.68, 0.53)
-    marker(S, F, -15.6, 2.45)
+    marker(S, F, -15.6, 1.7)
     return f
 
 
 def annex(S, F):
     """The office beside it, behind a plain wall of mottled brick."""
     b, d = S.main, S.fine
-    f = S.face(F(-11.0, -4.9), F(-11.0, -17.2), Y0)
+    f = S.face(F(-11.0, -5.15), F(-11.0, -17.7), Y0)
     TOP = 4.7
     f.wall(0, f.L, -1.0, TOP, **RED)
     dark = [(62, 45, 42), (78, 52, 46), (118, 80, 62), (52, 42, 42), (126, 92, 74)]
@@ -195,35 +195,34 @@ def annex(S, F):
     for s0, s1 in ((3.9, dr - 1.05), (dr + 1.05, f.L + 0.3)):
         f.blocks([(s0, s1, -0.4, 0.55)], 0.85, 0.0, faces="flrt", **GREEN_BRICK)
     for s in (4.45, 5.55):
-        turned(b, f.plan(s, 0.42), [(0.3, Y0 + 0.5), (0.36, Y0 + 0.8), (0.33, Y0 + 1.25), (0.2, Y0 + 1.75), (0.0, Y0 + 2.05)], 9, color=(52, 66, 34), mat=PLANTING)
+        turned(b, f.plan(s, 0.42), [(0.3, Y0 + 0.5), (0.36, Y0 + 0.8), (0.33, Y0 + 1.25), (0.2, Y0 + 1.75), (0.0, Y0 + 2.05)], 9, color=(52, 66, 34), mat=PLANTING, mark=LEAFY)
     # Flat roofs behind the wall and the old house with its hipped roof that they lean against.
-    ring = F.ring((-11.0, -17.2), (-9.6, -17.2), (-9.6, -9.2), (-1.0, -9.0), (-1.0, -4.9), (-11.0, -4.9))
+    ring = F.ring((-11.0, -17.7), (-9.6, -17.7), (-9.6, -9.0), (-1.4, -9.0), (-1.4, -5.15), (-11.0, -5.15))
     walls(b, ring, Y0 - 1.0, Y0 + 3.75, skip=[5], **RED)
     deck(b, ring, Y0 + 3.7, Y0 + 3.75, 0.2, dict(color=(188, 188, 184), mat=MATTE), RED)
-    H = S.frame(1511, -3765 - 12.7)
-    ring = H.rect(-9.4, -4.1, 9.8, 4.1)
-    walls(b, ring, Y0 - 1.0, Y0 + 3.6, **BLOCK)
-    pitched(b, H, -9.4, 9.8, -4.1, 4.1, Y0 + 3.6, Y0 + 5.45, eaves=0.4, ends=0.3, thick=0.08, roof=ROOF, hip=(1.5, 5.2))
+    ring = F.rect(-9.6, -17.6, 9.2, -9.0)
+    walls(b, ring, Y0 - 1.0, Y0 + 3.5, **BLOCK)
+    pitched(b, F, -9.6, 9.2, -17.6, -9.0, Y0 + 3.45, Y0 + 5.7, eaves=0.4, ends=0.3, thick=0.08, roof=ROOF, gable=(BLOCK, None), hip=(0.0, 4.2))
     for s in (0.9, 2.6, 9.7, 11.3):
         post(b, f.plan(s, 3.3), Y0 - 0.2, Y0 + 0.8, 0.06, 8, **BLACK)
 
 
 def build(S):
-    F = S.frame(1511, -3765)
+    F = S.frame(1511, -3765, -1.35)
     b, d = S.on(Y0)
     front(S, F)
-    ring = F.rect(-13.3, -4.35, 16.6, 5.0)
-    walls(b, ring, Y0 - 1.0, Y0 + 5.6, skip=[3], **BLOCK)
-    for v in (5.0, -4.35):  # the side walls step down behind the front
-        b.box(F.at(-12.6, v - 0.12 * np.sign(v), Y0 + 6.3), (1.4, 1.5, 0.24), **BLOCK)
-    b.box(F.at(-13.1, 0.35, Y0 + 6.6), (0.3, 1.0, 9.3), **TAN)
-    pitched(b, F, -12.9, 16.6, -4.35, 5.0, Y0 + 5.65, Y0 + 7.15, vr=0.2, eaves=0.25, ends=0.2, thick=0.08, roof=ROOF, gable=(BLOCK, None), hip=(0.0, 1.5))
-    for (u0, v0, u1, v1), h in (((16.6, -4.35, 21.9, 1.4), 5.1), ((21.9, -4.6, 28.6, 3.6), 3.2), ((3.2, 5.0, 7.2, 7.9), 3.0), ((15.2, 5.0, 19.2, 6.3), 3.3)):
+    ring = F.rect(-13.3, -5.1, 18.5, 4.55)
+    walls(b, ring, Y0 - 1.0, Y0 + 5.48, skip=[3], **BLOCK)
+    for v in (4.4, -4.95):  # the side walls step down behind the front
+        b.box(F.at(-11.2, v, Y0 + 6.2), (4.2, 1.7, 0.24), np.radians(1.35), **BLOCK)
+    b.box(F.at(-13.1, -0.4, Y0 + 6.6), (0.3, 1.0, 9.3), np.radians(1.35), **TAN)
+    pitched(b, F, -12.9, 18.5, -5.1, 4.55, Y0 + 5.46, Y0 + 7.2, vr=-0.3, eaves=0.12, ends=0.1, thick=0.08, roof=ROOF, gable=(BLOCK, None), hip=(0.0, 4.2))
+    for (u0, v0, u1, v1), h in (((18.5, -3.4, 22.2, 1.3), 5.1), ((18.5, -5.2, 22.2, -3.4), 3.35), ((22.2, -5.2, 28.4, 4.9), 3.05), ((28.4, -0.6, 31.2, 1.8), 2.35), ((2.6, 4.55, 9.2, 7.8), 2.8), ((13.6, 4.55, 18.6, 6.2), 3.25)):
         q = F.rect(u0, v0, u1, v1)
         walls(b, q, Y0 - 1.0, Y0 + h, **BLOCK)
         deck(b, q, Y0 + h - 0.1, Y0 + h, 0.15, ROOF, BLOCK)
-    side = S.face(F(-13.3, -4.35), F(16.6, -4.35), Y0)
+    side = S.face(F(-13.3, -5.1), F(18.5, -5.1), Y0)
     side.blocks([(2.5, 3.2, 3.9, 4.4)], 0.4, 0.0, color=(168, 166, 158), mat=METAL)
     annex(S, F)
-    S.place("royal-studios", "Royal Studios", "Built as a theater in 1915, a recording studio since the 1950s. Willie Mitchell made Al Green's records here; his family still runs it.", F.ring((-13.8, -4.6), (28.8, -4.8), (28.8, 6.4), (-13.8, 5.4)), Y0, Y0 + 7.9)
-    S.clear(F.ring((-11.2, -17.4), (10.0, -17.4), (10.0, -8.4), (-0.8, -4.7), (-11.2, -4.7)))
+    S.place("royal-studios", "Royal Studios", "Built as a theater in 1915, a recording studio since the 1950s. Willie Mitchell made Al Green's records here; his family still runs it.", F.ring((-13.8, -5.4), (31.2, -5.4), (31.2, 5.1), (9.4, 5.1), (9.4, 8.0), (2.4, 8.0), (2.4, 4.9), (-13.8, 4.7)), Y0, Y0 + 7.9)
+    S.clear(F.ring((-11.2, -17.9), (9.5, -17.9), (9.5, -8.7), (-1.2, -8.7), (-1.2, -5.3), (-11.2, -5.3)))

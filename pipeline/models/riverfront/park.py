@@ -9,6 +9,7 @@ from shapely.geometry import Polygon
 
 from . import emblem
 from .kit import *
+from .plants import leafy, mound
 from .skin import lay
 
 Y = lambda z: z - NAVD
@@ -122,18 +123,19 @@ def flags(b, fine):
     y = Y(72.85)
     bed = [(56.0, -70.4), (60.4, -71.2), (63.0, -74.8), (62.2, -79.4), (57.2, -79.6), (55.4, -75.4)]
     slab(b, bed, y - 0.5, y + 0.42, color=(150, 126, 104), mat=CONCRETE)
-    floor(b, Polygon(grow(ccw(bed), -0.3)), y + 0.44, color=(70, 84, 48), mat=PLANTING)
+    floor(b, Polygon(grow(ccw(bed), -0.3)), y + 0.44, color=(70, 78, 46), mat=PLANTING, uv=leafy)
     rng = np.random.default_rng(4)
     for k in range(22):
         e, n = rng.uniform((56.4, -79), (62, -71.4))
         if Polygon(grow(ccw(bed), -0.7)).contains(shapely.Point(e, n)):
             r = rng.uniform(0.45, 0.8)
-            fine.lathe([(r * 0.8, 0.0), (r, r * 0.6), (r * 0.6, r * 1.2), (0, r * 1.4)], (e, y + 0.4, -n), sides=8, color=[(66, 84, 44), (112, 108, 44), (54, 70, 46)][k % 3], mat=PLANTING)
+            mound(fine, (e, n), y + 0.4, r, 1.35 * r, [(62, 78, 42), (96, 96, 48), (52, 68, 44)][k % 3], rng)
     for e, n in ((56.2, -69.6), (60.8, -70.9), (54.6, -74.4), (64.0, -76.6), (57.3, -80.0), (62.1, -81.0), (60.2, -85.4)):
         c = np.array((59.2, -75.5))
         yaw = float(np.arctan2(e - c[0], -(n - c[1])))
-        b.box((e, y + 0.45, -n), (0.95, 0.9, 1.5), yaw=yaw + np.pi / 2, color=(222, 214, 192), mat=CONCRETE)
-        fine.box((e, y + 0.92, -n), (0.7, 0.05, 1.1), yaw=yaw + np.pi / 2, color=(70, 60, 50), mat=METAL)
+        b.box((e, y + 0.1, -n), (0.85, 1.4, 1.4), yaw=yaw + np.pi / 2, color=(206, 198, 178), mat=STONE)
+        b.box((e, y + 0.86, -n), (0.97, 0.12, 1.52), yaw=yaw + np.pi / 2, color=(212, 205, 186), mat=STONE)
+        fine.box((e, y + 0.94, -n), (0.7, 0.04, 1.1), yaw=yaw + np.pi / 2, color=(70, 60, 50), mat=METAL)
     for k, ((e, n), h) in enumerate(POLES):
         b.tube([(e, y - 0.3, -n), (e, y + h * 0.4, -n), (e, y + h, -n)], [0.17, 0.13, 0.06], sides=8, color=(26, 26, 28), mat=PAINT)
         b.lathe([(0.0, -0.2), (0.14, -0.14), (0.2, 0.0), (0.14, 0.14), (0.0, 0.2)], (e, y + h + 0.15, -n), sides=10, color=(206, 208, 210), mat=METAL)

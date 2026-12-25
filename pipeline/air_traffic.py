@@ -105,9 +105,47 @@ def decode(f):
     return p
 
 
+def mended(f, field):
+    """The track with what the receivers missed on the runway: the run of a take-off that was first heard in the air, and
+    the end of a landing that fell silent while the aircraft was still fast."""
+    p = decode(f)
+    if f["k"] not in "AD" or not f.get("rw"):
+        return p
+    t = p[:, 0]
+    along, across = field.frame(f["rw"], p[:, 1], p[:, 2])
+    if f["k"] == "A":
+        if along[-1] - along[-2] < 26 * (t[-1] - t[-2]):
+            return p
+        heard = int((t <= max(f["ob"][1], f["ev"])).sum())
+        t, along, across, high = t[:heard], along[:heard], across[:heard], p[heard - 1, 3]
+        speed = min((along[-1] - along[-2]) / (t[-1] - t[-2]), 82.0)
+        # Brakes as usual, harder where the runway would end first.
+        brake = max((speed**2 - 20.0**2) / (2 * max(field.ends[f["rw"]][4] - 250 - along[-1], 300)), 1.9)
+        s = np.r_[np.arange(3, (speed - 20) / brake, 3), (speed - 20) / brake]
+        far = along[-1] + speed * s - brake * s**2 / 2
+        side = across[-1] * np.exp(-s / 6)
+        return np.r_[p[:heard], np.stack([t[-1] + s, *field.back(f["rw"], far, side), np.full(len(s), high)], 1)]
+    if f["ev"] > t[0]:
+        return p
+    lifts, leaves, begins = 2100.0, 85.0, 110.0
+    speed = (along[1] - along[0]) / (t[1] - t[0])
+    climb = 2 * (along[0] - lifts) / (leaves + speed)
+    run = 2 * (lifts - begins) / leaves
+    f["ev"] = float(t[0] - climb)
+    f["roll"] = f["ev"] - run
+    s = np.linspace(0, 1, 12)[:-1]
+    floor = float(field.surface(f["rw"], np.array([lifts]))[0]) + ANTENNA.get(f.get("c") or "ga", 3.0)
+    rise = (p[1, 3] - p[0, 3]) / (t[1] - t[0]) * climb
+    up = floor + (p[0, 3] - floor) * (3 * s**2 - 2 * s**3) + 8 * climb * (s**3 - 2 * s**2 + s) + rise * (s**3 - s**2)
+    before = np.stack([f["roll"] + run * s, begins + (lifts - begins) * s**2, np.zeros(11), np.full(11, floor)])
+    after = np.stack([f["ev"] + climb * s, lifts + climb * (leaves * s + (speed - leaves) * s**2 / 2), across[0] * s**2, up])
+    q = np.concatenate([[[f["roll"] - 6], [begins], [0], [floor]], before, after], 1)
+    return np.r_[np.stack([q[0], *field.back(f["rw"], q[1], q[2]), q[3]], 1), p]
+
+
 def cleaned(f, field, ground):
     """One flight ready to publish: wheels instead of antenna, on the centre line where it lands or takes off."""
-    p = decode(f)
+    p = mended(f, field)
     name, model, scale = kind_of(f)
     k = f["k"]
     at_mem = k in "ADL" and f.get("rw")
@@ -168,8 +206,8 @@ def on_pad(f, t):
     return f["cls"] == "heli" and any(pad and near < 45 for pad, near in zip(f["pads"] or (), (t - first, last - t)))
 
 
-def hermite(p, t):
-    """Positions on the published curve, as the browser draws it."""
+def hermite(p, t, rest=False):
+    """Positions on the published curve, as the browser draws it. rest: it sets off from standing still."""
     T, V = p[:, 0], p[:, 1:]
     n = len(T)
     if n < 2:
@@ -177,6 +215,8 @@ def hermite(p, t):
     d = np.diff(V, axis=0) / np.diff(T)[:, None]
     m = np.empty_like(V)
     m[0], m[-1] = d[0], d[-1]
+    if rest:
+        m[0, :2] = 0
     if n > 2:
         h = np.diff(T)[:, None]
         m[1:-1] = (d[:-1] * h[1:] + d[1:] * h[:-1]) / (h[:-1] + h[1:])
@@ -190,7 +230,7 @@ def hermite(p, t):
     return (2 * s**3 - 3 * s**2 + 1) * V[i] + (s**3 - 2 * s**2 + s) * m[i] * h + (3 * s**2 - 2 * s**3) * V[i + 1] + (s**3 - s**2) * m[i + 1] * h
 
 
-def thinned(p, flat, high, fixed=()):
+def thinned(p, flat, high, fixed=(), rest=False):
     """Drops knots the curve does not need, keeping the error under `flat` metres sideways and `high` metres in height.
 
     Those limits hold near downtown and the airport and widen with distance, where nobody can tell.
@@ -211,7 +251,7 @@ def thinned(p, flat, high, fixed=()):
             t0, t1 = p[keep[max(k - 2, 0)], 0], p[keep[min(k + 2, len(keep) - 1)], 0]
             t = np.linspace(t0, t1, 25)
             trial = keep[a:k] + keep[k + 1: b + 1]
-            e = hermite(p[trial], t) - hermite(p, t)
+            e = hermite(p[trial], t, rest and trial[0] == 0) - hermite(p, t, rest)
             k_ = ease[keep[k]]
             if np.hypot(e[:, 0], e[:, 1]).max() < flat * k_ and np.abs(e[:, 2]).max() < high * k_:
                 keep.pop(k)
@@ -443,7 +483,7 @@ def main():
             def fitted(rows, room, steps):
                 """The most exact version of the night that keeps within its share of the budget."""
                 for flat in steps:
-                    data = pack_night(date, [dict(flights[i], p=thinned(flights[i]["p"], flat, flat * 0.25, fixed[i])) for i in rows], j["meta"])
+                    data = pack_night(date, [dict(flights[i], p=thinned(flights[i]["p"], flat, flat * 0.25, fixed[i], flights[i]["kind"] == "D" and bool(flights[i]["roll"]))) for i in rows], j["meta"])
                     if len(data) <= room:
                         break
                 return data, flat

@@ -57,7 +57,7 @@ vec4 feather(vec3 d, vec4 cl) {
 void main() {
   vec3 d = normalize(vDir);
   vec3 sky = skyRadiance(d) * uExposure;
-  if (d.y < -0.02 - min(uCloudDip.x, uCloudDip.y)) { outColor = vec4(lens(sky), 1.0); return; }
+  if (d.y < -0.02 - min(uCloudDip.x, uCloudDip.y)) { outColor = vec4(lens(throughFog(sky, d)), 1.0); return; }
   float airmass = 1.0 / (max(d.y, 0.0) + 0.15 * pow(max(93.885 - degrees(acos(clamp(d.y, 0.0, 1.0))), 1.0), -1.253));
   // Milky Way band in galactic latitude, faint enough to need a dark city.
   vec3 eq = uStarMat * d;
@@ -86,5 +86,5 @@ void main() {
     float f = exp(-off * 70.0) + 0.30 * exp(-off * 9.0) * smoothstep(0.28, 0.75, lumps) + 0.012;
     sky += vec3(0.72, 0.8, 1.0) * uFlash.w * f * (0.12 + (1.0 - cl.a) * (0.45 + lumps));
   }
-  outColor = vec4(lens(sky), 1.0);
+  outColor = vec4(lens(throughFog(sky, d)), 1.0);
 }

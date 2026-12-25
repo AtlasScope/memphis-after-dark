@@ -4,15 +4,17 @@ Masses follow the relief of 2017 (ground_detail/hall.py), details photographs by
 The floating dock is a mesh of its own (moving.py), because it rides on the river.
 """
 import hall
+import roof_lamps
 
 from .kit import *
 from .pavilions import cafe_set, curve as bend
 from .play import stand
 
-CONC, CONC_DARK, SOFFIT = (184, 178, 166), (150, 146, 138), (196, 190, 178)
+CONC, CONC_DARK = (184, 178, 166), (150, 146, 138)
 RED, RED_DARK = OXBLOOD, (74, 24, 28)
 GALV = (150, 154, 156)
-LAMP_WARM = (255, 196, 128)
+LAMP_WARM = (255, 214, 166)
+LINING = (196, 180, 154)  # the ceiling and the back walls of the hall, plain concrete in warm light
 AMBER = (255, 158, 58)
 PANELS = [((140, 30, 34), 9), ((96, 26, 32), 5), ((34, 36, 62), 4), ((46, 28, 40), 2), ((178, 84, 40), 1), ((190, 146, 52), 1)]
 PICTURE = (-60.0, -620.0, 200.0, -350.0)
@@ -80,7 +82,7 @@ def lawn(b, site):
 def ceiling(b, site):
     """Soffit with the bright line behind the rim and small lamps let into it."""
     def under(us, lo, hi, n, sides):
-        g, ao = [], []
+        g, glow, ao = [], [], []
         for u in us:
             h = hall.edges(u)[2]
             lip = section(0, u)[3]
@@ -88,8 +90,9 @@ def ceiling(b, site):
                 v = lo(u) + (hi(u) - lo(u)) * t
                 g.append(site.p(*hall.at(u, v), h - lip - 0.17 - NAVD))
                 near = min([abs(v - hall.edges(u)[s]) for s in sides])
-                ao.append(0.42 + 0.33 * np.exp(-near / 2.2))
-        cloth(b, np.array(g).reshape(len(us), n, 3), flip=True, color=SOFFIT, mat=CONCRETE, uv=np.array([[(u + 60, 40 + 3 * k) for k in range(n)] for u in us]).reshape(-1, 2), ao=np.array(ao), light=lambda p: np.array([0.0065 * (a - 0.3) for a in ao]))
+                ao.append(0.64 + 0.24 * np.exp(-near / 2.2))
+                glow.append(0.00055 + 0.0016 * np.exp(-near / 1.7))  # thrown back by the floor, and the bright line at the rim
+        cloth(b, np.array(g).reshape(len(us), n, 3), flip=True, color=LINING, mat=CONCRETE, uv=np.array([[(u + 60, 40 + 3 * k) for k in range(n)] for u in us]).reshape(-1, 2), ao=np.array(ao), light=np.array(glow))
 
     r, s = lambda u: hall.edges(u)[0], lambda u: hall.edges(u)[1]
     under(np.linspace(6.6, hall.HALL[1] - 1.0, 9), lambda u: r(u) + 0.02, lambda u: s(u) - 0.02, 9, (0, 1))
@@ -103,11 +106,11 @@ def ceiling(b, site):
                 p, inward, h, lip, _ = section(side, u)
                 v.append(site.p(*(p + inward * i), h - lip - 0.18 - NAVD))
             n = np.cross(np.subtract(v[1], v[0]), np.subtract(v[2], v[0]))
-            quad(b, v if n[1] < 0 else v[::-1], color=LAMP_WARM, mat=LAMP, light=1.6, prog=WITH_LAMPS)
-    for u in np.arange(10, 31, 3.4):
-        for v in np.arange(r(u) + 3, s(u) - 2, 3.4):
-            x, y, z = site.p(*hall.at(u, v), hall.edges(u)[2] - section(0, u)[3] - 0.185 - NAVD)
-            quad(b, [(x - 0.11, y, z - 0.11), (x + 0.11, y, z - 0.11), (x + 0.11, y, z + 0.11), (x - 0.11, y, z + 0.11)], color=LAMP_WARM, mat=LAMP, light=5.0, prog=WITH_LAMPS)
+            quad(b, v if n[1] < 0 else v[::-1], color=LAMP_WARM, mat=LAMP, light=0.8, prog=WITH_LAMPS)
+    for u, v in roof_lamps.ceiling():
+        x, y, z = site.p(*hall.at(u, v), roof_lamps.soffit(u) - 0.015 - NAVD)
+        for size, h, look in ((0.13, 0.0, dict(color=(70, 72, 74), mat=PAINT)), (0.09, 0.004, dict(color=LAMP_WARM, mat=LAMP, light=2.4, prog=WITH_LAMPS))):
+            quad(b, [(x - size, y - h, z - size), (x + size, y - h, z - size), (x + size, y - h, z + size), (x - size, y - h, z + size)], **look)
 
 
 def front(b, f, site):
@@ -133,7 +136,7 @@ def front(b, f, site):
 
     def solid(p0, p1, y):
         a, c = site.p(*p0, 0), site.p(*p1, 0)
-        b.wall((a[0], a[2]), (c[0], c[2]), floor - site.y - 0.2, y - site.y, color=SOFFIT, mat=CONCRETE, ao=0.62, light=lit(SOFFIT, 0.7))
+        b.wall((a[0], a[2]), (c[0], c[2]), floor - site.y - 0.2, y - site.y, color=LINING, mat=CONCRETE, ao=0.75, light=lit(LINING, 0.3))
 
     sw, rw = 2.4, 2.7  # how far the glass stands back on the street side and on the river side
     street = lambda u, i=sw: (hall.at(u, hall.edges(u)[1] - i), top(u))
@@ -153,7 +156,7 @@ def front(b, f, site):
         vs = np.linspace(v0, v1, n + 1)
         for a, c in zip(vs, vs[1:]):
             v = [site.p(*hall.at(u_foot, a), floor - 0.1), site.p(*hall.at(u_foot, c), floor - 0.1), site.p(*hall.at(u_top, c), top(u_top) + 0.1), site.p(*hall.at(u_top, a), top(u_top) + 0.1)]
-            quad(b, v if sign * (v1 - v0) < 0 else v[::-1], color=SOFFIT, mat=CONCRETE, ao=0.6, uv=[(a + 40, 0), (c + 40, 0), (c + 40, 4), (a + 40, 4)] if sign * (v1 - v0) < 0 else [(a + 40, 4), (c + 40, 4), (c + 40, 0), (a + 40, 0)], light=lit(SOFFIT, 0.7))
+            quad(b, v if sign * (v1 - v0) < 0 else v[::-1], color=LINING, mat=CONCRETE, ao=0.72, uv=[(a + 40, 0), (c + 40, 0), (c + 40, 4), (a + 40, 4)] if sign * (v1 - v0) < 0 else [(a + 40, 4), (c + 40, 4), (c + 40, 0), (a + 40, 0)], light=lit(LINING, 0.3))
         for v, out in ((v0, -1), (v1, 1)):
             ring = [site.p(*hall.at(u_top, v), top(u_top) + 0.1), site.p(*hall.at(u_foot, v), floor - 0.1), site.p(*hall.at(u_back, v), floor - 0.1), site.p(*hall.at(u_back, v), top(u_back) + 0.1)]
             quad(b, ring, both=True, color=CONC, mat=CONCRETE, ao=0.85)
@@ -211,10 +214,10 @@ def tower(b, f, site):
         rt = np.array([right[0], 0, -right[1]])
         at = np.array(site.p(e, n, 0)) * [1, 0, 1]
         for k, word in enumerate(("Beale", "Street", "Landing")):
-            f.text(word, tuple(at + rt * 0.25 + np.array([0, y1 - 1.75 - 0.72 * k, 0])), right=tuple(rt), cap=0.46, font="archivo-black", align="left", depth=0.05, color=(236, 236, 232), mat=PAINT, light=0.012, prog=WITH_LAMPS)
+            f.text(word, tuple(at + rt * 0.25 + np.array([0, y1 - 1.75 - 0.72 * k, 0])), right=tuple(rt), cap=0.46, font="archivo-black", align="left", depth=0.05, color=(236, 236, 232), mat=LIGHTBOX, light=0.012, prog=WITH_LAMPS)
         m = lambda s, y: tuple(at + rt * s + np.array([0, y1 - 3.2 + y, 0]) + np.array([o_ for o_ in ((hall.U[0], 0, -hall.U[1]) if v == 0 else (hall.V[0], 0, -hall.V[1]))]) * 0.05)
         for tri in ([(-2.5, 0), (-1.95, 0), (-1.15, 1.75), (-1.15, 2.2)], [(-1.15, 2.2), (-1.15, 1.75), (-0.42, 0.62), (-0.10, 0.62)], [(-1.75, 0.0), (-0.10, 0.0), (-0.10, 0.34), (-1.60, 0.34)]):
-            quad(f, [m(*t) for t in tri], both=True, color=(236, 236, 232), mat=PAINT, light=0.012, prog=WITH_LAMPS)
+            quad(f, [m(*t) for t in tri], both=True, color=(236, 236, 232), mat=LIGHTBOX, light=0.012, prog=WITH_LAMPS)
     deck = [(29.6, -521.9), (38.4, -513.6), (43.8, -514.5), (46.7, -517.0), (53.0, -521.1), (48.0, -527.8), (42.1, -533.2), (34.6, -527.8)]
     lift = 79.95 - NAVD - site.y
     b.prism(shapely.Polygon(site.ring(deck)), lift - 0.9, lift, color=CONC_DARK, mat=CONCRETE)
@@ -242,7 +245,7 @@ def drum(b, f, site):
     y = start - fall * a / (2 * np.pi)
     n = len(a)
     rows = lambda *pairs: np.array([[P(a[i], r, y[i] + h) for r, h in pairs] for i in range(n)])
-    glow = np.repeat(np.full(n, lit(RED, 1.0)), 2)
+    glow = np.repeat(np.full(n, lit(RED, 0.3)), 2)
     cloth(b, rows((r_in, 0), (r_out - 0.1, 0)), color=(120, 62, 60), mat=PAINT, ao=np.tile([0.45, 0.62], n) * np.repeat(np.where(a < 2 * np.pi, 1.4, 1.0), 2))
     cloth(b, rows((r_in, -0.28), (r_out - 0.1, -0.28)), flip=True, color=RED_DARK, mat=PAINT, ao=0.4)
     def ring_wall(r, lo, hi, out, color, **kw):
@@ -267,7 +270,7 @@ def drum(b, f, site):
             out = [L(p, o * (w + 0.14), h0 - 0.66), L(q, o * (w + 0.14), h1 - 0.66), L(q, o * (w + 0.14), h1 + 1.1), L(p, o * (w + 0.14), h0 + 1.1)]
             inn = [L(p, o * w, h0), L(q, o * w, h1), L(q, o * w, h1 + 1.1), L(p, o * w, h0 + 1.1)]
             cap = [L(p, o * w, h0 + 1.1), L(q, o * w, h1 + 1.1), L(q, o * (w + 0.14), h1 + 1.1), L(p, o * (w + 0.14), h0 + 1.1)]
-            quad(b, out if o > 0 else out[::-1], color=RED, mat=PAINT, light=lit(RED, 0.75))
+            quad(b, out if o > 0 else out[::-1], color=RED, mat=PAINT, light=lit(RED, 0.24))
             quad(b, inn[::-1] if o > 0 else inn, color=RED, mat=PAINT, ao=0.85)
             quad(b, cap[::-1] if o < 0 else cap, color=(126, 46, 48), mat=PAINT)
     for e, n_ in ((22.3, -487.2), (19.9, -472.6)):

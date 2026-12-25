@@ -5,7 +5,8 @@
 Input: plan.json (trace.py) and the lidar ground. Output: public/data/models/parks.ground.bin, one mesh per stretch of
 the shore. Every material is a set of polygons draped a hand's breadth above the ground; around them runs a shoulder of
 lawn or planting that hides the blurred edge the aerial picture has there. Attributes, as park.vert.glsl reads them:
-colour, material number in alpha, uv in quarter metres along and across, openness = distance from the paving (shoulder only).
+colour, material number in alpha, uv in quarter metres along and across, openness = distance from the paving (shoulder only),
+luminance = light in thousands of lux of the lamps under a roof (roof_lamps.py).
 """
 import json
 import sys
@@ -21,6 +22,8 @@ sys.path[:0] = [str(HERE.parent), str(HERE)]
 from common import GAUGE_ZERO, OUT, RAW  # noqa: E402
 from mesh_format import MeshBuilder, save_bundle  # noqa: E402
 
+import flyway  # noqa: E402
+import roof_lamps  # noqa: E402
 import shape  # noqa: E402
 
 # Numbers and usual colours (sRGB) of the materials; keep the numbers in step with park.frag.glsl
@@ -28,12 +31,13 @@ CONCRETE, ASPHALT, FINES, CHIPS, RUBBER, TURF, PAINT, PAVERS, BOARDS, FLAGS, PEB
 LOOK = dict(
     pale=(CONCRETE, (143, 139, 129)), rose=(CONCRETE, (134, 121, 110)), curb=(CONCRETE, (142, 138, 130)), worn=(CONCRETE, (126, 119, 108)), old=(CONCRETE, (134, 128, 117)), asphalt=(ASPHALT, (86, 84, 83)), court=(ASPHALT, (78, 78, 82)),
     fines=(FINES, (139, 131, 117)), chips=(CHIPS, (102, 78, 58)), sage=(RUBBER, (118, 132, 129)), blue=(RUBBER, (62, 102, 114)), turf=(TURF, (58, 92, 44)),
-    green=(RUBBER, (58, 104, 62)), sky=(RUBBER, (48, 92, 138)), sand=(RUBBER, (170, 146, 112)), mat=(PAVERS, (138, 132, 121)), setts=(PAVERS, (134, 121, 107)), brown=(PAVERS, (126, 106, 92)), rollin=(PAVERS, (92, 94, 118)), boards=(BOARDS, (122, 106, 88)), flags=(FLAGS, (142, 119, 90)), sandy=(CONCRETE, (150, 134, 113)), tan=(PAVERS, (134, 118, 102)), slate=(PAVERS, (94, 97, 98)), pebbles=(PEBBLES, (150, 146, 138)), broken=(PEBBLES, (124, 121, 113)),
+    green=(RUBBER, (58, 104, 62)), sky=(RUBBER, (48, 92, 138)), sand=(RUBBER, (170, 146, 112)), mat=(PAVERS, (138, 132, 121)), setts=(PAVERS, (134, 121, 107)), brown=(PAVERS, (126, 106, 92)), rollin=(PAVERS, (92, 94, 118)), boards=(BOARDS, (122, 106, 88)), flags=(FLAGS, (142, 119, 90)), sandy=(CONCRETE, (150, 134, 113)), tan=(PAVERS, (134, 118, 102)), slate=(PAVERS, (94, 97, 98)), pebbles=(PEBBLES, (150, 146, 138)), broken=(PEBBLES, (124, 121, 113)), limestone=(PEBBLES, (158, 157, 153)), mulch=(CHIPS, (84, 61, 47)),
 )
-STYLE = dict(sage=1, rollin=1, curb=1, broken=1)  # a second look of the same material
+STYLE = dict(sage=1, rollin=1, curb=1, broken=1, limestone=1)  # a second look of the same material
+RAISED = 2  # style of concrete that hangs in the air: no saw cuts along it, and from afar no ground shows through
 LAID = (CONCRETE, PAVERS, BOARDS)  # materials whose pattern follows the path
 # What lies on top where two shapes meet, strongest first
-ORDER = "paint turf curb mat green sky sand blue sage sandy chips boards flags slate tan rollin setts brown pale worn old rose court asphalt pebbles broken fines".split()
+ORDER = "paint turf curb mat green sky sand blue sage sandy chips boards flags slate tan rollin setts brown pale worn old rose court asphalt pebbles limestone broken fines mulch".split()
 LIFT = 0.045
 # Stretches of the shore, each one draw call: name and the northing where it starts
 STRETCHES = [("garden", 60.0), ("quay", -360.0), ("landing", -590.0), ("gateway", -772.0), ("court", -1012.0), ("batture", -1300.0), ("south", -1600.0), ("martyrs", -2100.0), ("museum", -9999.0)]
@@ -119,17 +123,23 @@ class Sheet:
         name = next(n for n, low in STRETCHES if north > low)
         return self.parts.setdefault(name, MeshBuilder(name))
 
-    def lay(self, g, material, color, uv, lift=LIFT, size=5.0, style=0):
-        """Drapes a polygon. uv: function of points (n, 2) giving metres along and across."""
+    def lay(self, g, material, color, uv, lift=LIFT, size=5.0, style=0, level=None):
+        """Drapes a polygon. uv: function of points (n, 2) giving metres along and across; level: height of a floor that
+        does not follow the ground. Where lamps hang under a roof the floor is cut finer, because it carries their light."""
+        roofs = roof_lamps.roofs()
         for piece in polygons(g):
             for c in cells(piece, size):
-                t = triangles(shapely.segmentize(c, 2.6))
+                x, y = shapely.get_coordinates(shapely.centroid(c))[0]
+                if shapely.contains_xy(roofs, x, y):
+                    t = np.concatenate([triangles(shapely.segmentize(q, 1.5)) for q in cells(c, 1.45)])
+                else:
+                    t = triangles(shapely.segmentize(c, 2.6))
                 if not len(t):
                     continue
                 p = t.reshape(-1, 2)
-                y = self.ground.at(p) + lift
+                y = level(p) if level else self.ground.at(p) + lift
                 k = np.clip((uv(p) + 128.0) * 4, 0, 2047) if material in LAID else np.zeros_like(p)
-                self.of(p[:, 1].mean()).add(np.stack([p[:, 0], y, -p[:, 1]], 1), self.ground.normal(p), np.arange(len(p)).reshape(-1, 3), color=color, mat=material, uv=k, prog=style)
+                self.of(p[:, 1].mean()).add(np.stack([p[:, 0], y, -p[:, 1]], 1), self.ground.normal(p), np.arange(len(p)).reshape(-1, 3), color=color, mat=material, uv=k, prog=style, light=roof_lamps.lux(p, y))
 
     def shoulder(self, whole, reach=0.75, over=0.07):
         """A strip along the outer edge of all paving: uv points outwards, openness runs from the paving to the terrain."""
@@ -178,6 +188,15 @@ def main():
     for g, rgb in paint:
         sheet.lay(g, PAINT, rgb, lambda p: p * 0, size=9.0)
     whole = [painted]
+    # Deck of the Memphis Flyway and the floor before it. Joints run across the walk, and across the river side of the loop
+    concrete = LOOK["pale"][1]
+    walk = [(-618.0, -1472.65), *[tuple((np.array(a) + b) / 2) for a, b in zip(flyway.LEFT, flyway.RIGHT) if a[0] > -672]]
+    deck, street = flyway.deck(), shapely.box(-669.5, -1500, -600, -1440)
+    sheet.lay(shapely.intersection(deck, street), CONCRETE, concrete, lambda p: along(walk, p), size=2.9, style=RAISED, level=lambda p: flyway.level(p) - GAUGE_ZERO)
+    sheet.lay(shapely.difference(deck, street), CONCRETE, concrete, lambda p: (p - [-678.0, -1469.0])[:, ::-1], size=2.9, style=RAISED, level=lambda p: flyway.level(p) - GAUGE_ZERO)
+    approach = shapely.Polygon(flyway.APPROACH)
+    sheet.lay(approach, CONCRETE, concrete, lambda p: along(walk, p), size=1.3, style=RAISED, level=lambda p: flyway.approach_level(p, ground.at))
+    taken = shapely.union_all([taken, approach])
     for kind in ORDER:
         if kind not in layers:
             continue

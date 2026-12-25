@@ -22,10 +22,13 @@ const BACK: Record<string, number> = { cobra: 0.55, arterial: 0.5, highway: 0.5,
 export class LampField {
   readonly mesh: Mesh
   readonly material: ShaderMaterial
-  readonly reach = new Vector4(9000, 1, 0.8, 0)
+  /** Distance up to which all lamps are drawn, share of LED in the city's, nothing, twinkle. */
+  readonly reach = new Vector4(9000, 1, 0, 0)
   /** Floodlights at the ballpark and at the stadium, camera boxes put up so far, 1 when nothing shall flash. */
   readonly game = new Vector4()
   drawn = 0
+  /** Where the distance in `reach` is heading. */
+  private goal = 9000
   private geometry = new InstancedBufferGeometry()
   private head: InstancedBufferAttribute
   private lamp: InstancedBufferAttribute
@@ -105,6 +108,25 @@ export class LampField {
     return total
   }
 
+  /** The longest distance up to `most` with no more than `room` lamps, found closely enough that it glides along with the camera. */
+  private fit(most: number, inView: number, room: number): number {
+    if (this.within(most, inView) <= room) return most
+    let less = 0
+    let more = most
+    for (let i = 0; i < 14; i++) {
+      const mid = (less + more) / 2
+      if (this.within(mid, inView) > room) more = mid
+      else less = mid
+    }
+    this.within(less, inView)
+    return less
+  }
+
+  /** Lets the thinning follow the last choice within half a second, so that no lamp comes or goes at once. */
+  ease(dt: number, instant: boolean): void {
+    this.reach.x = instant ? this.goal : lerp(this.goal, this.reach.x, Math.exp(-dt * 5))
+  }
+
   /** Copies the lamps in view into the buffer that is drawn, nearer cells with more of their lamps. */
   select(f: Frame, dead: number): void {
     const cam = f.camera
@@ -132,19 +154,10 @@ export class LampField {
       seen[inView] = i
       far[inView++] = Math.max(d, 1) ** 2
     }
-    let reach = this.want * Math.min(lens, 4)
-    if (this.within(reach, inView) > this.capacity) {
-      // The longest reach that fits, found closely enough that it glides along with the camera.
-      let less = 0
-      for (let i = 0; i < 14; i++) {
-        const mid = (less + reach) / 2
-        if (this.within(mid, inView) > this.capacity) reach = mid
-        else less = mid
-      }
-      reach = less
-      this.within(reach, inView)
-    }
-    this.reach.x = reach
+    this.goal = this.fit(this.want * Math.min(lens, 4), inView, this.capacity * 0.92)
+    // The buffer holds a few more: those that fade in on the way to the next choice, or fade out because fewer fit than before.
+    const held = this.fit(Math.max(this.goal * 1.04, this.reach.x), inView, this.capacity)
+    if (held < this.reach.x) this.reach.x = held
     const { heads: allHeads, bytes, luck: chance } = this.all
     let at = 0
     const heads = this.head.array as Float32Array
@@ -180,8 +193,8 @@ const lensOf = (fov: number) => 0.4245 / Math.tan((fov * Math.PI) / 360)
 G.tLight.value = blankLightMap()
 
 const SODIUM = new Vector3(1.34, 0.74, 0.2)
-/** Lamps of 3000 K as a camera set to about 4000 K sees them, before the white balance of the night in Lighting.ts. */
-const LED = new Vector3(1.25, 0.84, 0.46)
+/** Lamps of 3000 K as a camera set to about 3500 K sees them, before the white balance of the night in Lighting.ts. */
+const LED = new Vector3(1.17, 0.92, 0.65)
 
 export class StreetLights implements System {
   readonly name = 'streetlights'
@@ -194,7 +207,7 @@ export class StreetLights implements System {
   private ctx: Context | null = null
   private near = { e: 0, n: 0 }
   private middle = { e: 0, n: 0 }
-  private lit = { through: 0, led: 0, dead: 0, game: 0 }
+  private lit = { through: 0, led: 0, dead: 0, game: 0, old: 0 }
   private look = new Vector3()
   private metered = { at: new Vector3(1e9, 0, 0), look: new Vector3(), lens: 1, version: -1, open: 1 }
 
@@ -255,6 +268,7 @@ export class StreetLights implements System {
     lit.through = 0.14 + 0.44 * G.uSeason.value.y
     lit.led = led
     lit.dead = dead
+    lit.old = 1 - ledSharePrivate(f.ms)
     lit.game = (game.ballpark > 0.5 ? 1 : 0) + (game.stadium > 0.5 ? 2 : 0)
     map.update(this.near, this.middle, lit, f.dt, f.still)
     this.adapt(f, map)
@@ -264,16 +278,17 @@ export class StreetLights implements System {
     const half = Math.atan(Math.tan((c.fov * Math.PI) / 360) * c.aspect)
     for (const p of this.posts) {
       if (this.festive) p.show(this.festive.extras)
+      p.dead = dead
       p.update(c.position, this.look, lens, half)
     }
 
     field.mesh.visible = G.uLampOn.value > 0
     if (field.mesh.visible) {
       field.reach.y = led
-      field.reach.z = ledSharePrivate(f.ms)
       field.reach.w = this.calm || f.still || f.rate > 4 ? 0 : 0.35
       field.game.set(game.ballpark, game.stadium, cameraShare(f.ms), this.calm || f.rate > 6 ? 1 : 0)
       field.select(f, dead)
+      field.ease(f.dt, f.still)
     }
   }
 

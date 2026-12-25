@@ -20,7 +20,9 @@ import { engineLamps, LAMPS, tailLamp } from './trains/lamps'
 import { dress, type Look } from './trains/looks'
 import { pose, Rail, seat, spot, sway, through, type Box } from './trains/ride'
 import { routesOf } from './trains/routes'
+import { Shade, type Shape } from './trains/Shade'
 import { blank, Stock, type StockOptions } from './trains/Stock'
+import type { Ground } from './ground'
 import { loadLookup } from './loader'
 import type { Context, Followable, Frame, Pick, System } from './World'
 
@@ -32,13 +34,15 @@ const EDGE = 150
 const LONGEST = 29
 /** Ways that end in a yard do not fade there. */
 const YARD = /sargent|ramp|yard|forrest|leewood/
+/** Metres from the top of the rail down to the ties. */
+const BED = 0.165
 /** Railroads that burn the headlight above the windshield; the others have it in the nose. */
 const ROOF = new Set(['NS', 'CN', 'CSX'])
 
+type Pictures = globalThis.Pick<StockOptions, 'letters' | 'graffiti'>
+let pictures: Promise<Pictures> | null = null
 /** The lettering and the paintings, shared by trains and trolleys. */
-let pictures: Promise<Pick2> | null = null
-type Pick2 = globalThis.Pick<StockOptions, 'letters' | 'graffiti'>
-export const stockPictures = (ctx: Context): Promise<Pick2> =>
+export const stockPictures = (ctx: Context): Promise<Pictures> =>
   (pictures ??= Promise.all([
     loadLookup(ctx.loader.base + 'models/trains.letters.webp', { mipmaps: true, anisotropy: 8 }),
     loadLookup(ctx.loader.base + 'models/trains.graffiti.webp', { mipmaps: true, anisotropy: 8 }),
@@ -58,6 +62,7 @@ export class Trains implements System {
   private lamps!: LightField
   private gear!: Gear
   private beams = new Beams()
+  private shade = new Shade('rail')
   private routes!: PathField
   private rails: Rail[] = []
   private looks = new Map<string, Look[]>()
@@ -65,6 +70,11 @@ export class Trains implements System {
   private ms = 0
   private copy = blank()
   private wheels = blank()
+  /** Model of the box on the last coupler. */
+  private box = 0
+  private under = pose()
+  private shape: Shape = { half: 9, wide: 1.55, low: 1.15, high: 4.7, trucks: 6 }
+  private readonly at: [number, number, number] = [0, 0, 0]
   private size = new Vector2()
 
   async load(ctx: Context): Promise<void> {
@@ -83,7 +93,7 @@ export class Trains implements System {
     this.box = this.stock.model('tail')
     this.routes = new PathField({ channel: 'rail', color: '#D9A066', width: 1.7, span: 1500, speed: 11, steady: 0.16, even: true }).addTo(ctx.engine.scene)
     this.routes.set(routesOf(ways, WAYS, DAILY))
-    ctx.engine.scene.add(this.stock.mesh, this.lamps.mesh)
+    ctx.engine.scene.add(this.stock.mesh, this.lamps.mesh, this.shade.mesh)
     ctx.city.add(railChannel(ways.masts))
   }
 
@@ -94,6 +104,7 @@ export class Trains implements System {
     this.seen = []
     this.stock.begin()
     this.lamps.begin()
+    this.shade.begin()
     let nearest: Shining | null = null
     if (city.visible('rail'))
       for (const t of trains(f.ms, city.levers)) {
@@ -104,6 +115,7 @@ export class Trains implements System {
     this.beams.update(nearest, eye, f.dt, f.still)
     this.stock.end()
     this.lamps.end()
+    this.shade.end()
     if (LENS.rail.value > 0) engine.renderer.getDrawingBufferSize(this.size)
     this.routes.update((((f.ms / 1000) % 86400) + 86400) % 86400, this.size)
   }
@@ -200,6 +212,12 @@ export class Trains implements System {
           stock.add(w)
         }
       }
+      if (away < 1200) {
+        this.shape.half = half
+        this.shape.high = look.high
+        this.shape.trucks = look.trucks
+        this.shade.add(p, this.shape, BED, fade * this.grounded(p), away)
+      }
       if (away < 12000) this.seen.push({ train: t, car: i, x: p.x, y: p.y, z: p.z, heading: p.heading, half, high: look.high })
       if (bits) {
         p.heading = heading
@@ -229,10 +247,12 @@ export class Trains implements System {
     }
     return shining
   }
-  private under = pose()
-  /** Model of the box on the last coupler. */
-  private box = 0
-  private readonly at: [number, number, number] = [0, 0, 0]
+
+  /** 1 for a car on the ground, 0 on a bridge or a trestle, whose open deck takes no shade. */
+  private grounded(p: { x: number; y: number; z: number }): number {
+    const ground = this.ctx.world?.get<Ground>('ground')?.terrain?.heightAt(p.x, -p.z)
+    return ground === undefined ? 1 : clamp(2.4 - (p.y - ground), 0, 1)
+  }
 
   /** The car under the pointer; far away the whole width of the train answers. */
   pick(ray: Ray, pixel: number): Pick | null {
@@ -267,18 +287,19 @@ export class Trains implements System {
     return t.number ? (calls(this.ms - 7200000, this.ms + 7200000).find((c) => c.number === t.number) ?? null) : null
   }
   private told(t: Train, car?: number): globalThis.Pick<Pick, 'title' | 'detail' | 'basis'> {
-    return { title: titleOf(t), detail: tell(t, this.call(t), this.ms, car), basis: 'simulated' }
+    // Amtrak runs by its printed timetable, freight trains only as often as the inventory counts them.
+    return { title: titleOf(t), detail: tell(t, this.call(t), this.ms, car), basis: t.number ? 'reconstructed' : 'simulated' }
   }
 
   private follow(t: Train): Followable {
     const rail = new Rail(this.rails[t.way]!.points)
-    const { title, detail } = this.told(t)
+    const { title, detail, basis } = this.told(t)
     return {
       id: t.id,
       channel: 'rail',
       title,
       detail,
-      basis: 'simulated',
+      basis: basis!,
       length: t.length,
       pose: (ms) => {
         const now = trainAt(t.id, ms)

@@ -228,8 +228,10 @@ class Raster:
         if nearest:
             c, r = np.round(c), np.round(r)
         out = np.full((len(c), len(self.band)), np.nan, np.float32)
-        ok = np.flatnonzero((c > -0.5) & (r > -0.5) & (c < self.d.width - 0.5) & (r < self.d.height - 0.5))
-        c, r = np.maximum(c[ok], 0), np.maximum(r[ok], 0)
+        # the rim of the outermost pixels counts as well, or streets that end exactly there would have no height
+        w, h = self.d.width - 1, self.d.height - 1
+        ok = np.flatnonzero((c > -1.5) & (r > -1.5) & (c < w + 1.5) & (r < h + 1.5))
+        c, r = np.clip(c[ok], 0, w), np.clip(r[ok], 0, h)
         ci, ri = c.astype(np.int64), r.astype(np.int64)
         fc, fr = (c - ci).astype(np.float32), (r - ri).astype(np.float32)
         key = (ri // self.n) * 100000 + ci // self.n

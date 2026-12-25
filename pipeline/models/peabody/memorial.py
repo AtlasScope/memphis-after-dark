@@ -7,8 +7,8 @@ The sculptures of both parks are protected works; what stands here in their plac
 """
 from kit import *
 
-ROCK = {"color": (154, 138, 110), "mat": STONE}
-SMOOTH = {"color": (168, 154, 128), "mat": STONE}
+ROCK = {"color": (136, 125, 105), "mat": STONE}
+SMOOTH = {"color": (150, 139, 118), "mat": STONE}
 SOOTY = {"color": (84, 58, 48), "mat": BRICK}
 CHAR = (26, 24, 23)
 TAN = {"color": (120, 94, 72), "mat": BRICK}
@@ -441,8 +441,9 @@ def clayborn_temple():
 
 
 # I AM A MAN Plaza ----------------------------------------------------------------------------------------------------------
-def ribbon(b, line, height, foot, thick, n=28, **kw):
-    """A curved wall whose top sweeps up and down along its length. height and foot: functions of the way along, 0 to 1."""
+def ribbon(b, line, height, foot, thick, n=28, flutes=0, **kw):
+    """A curved wall whose top sweeps up and down along its length. height and foot: functions of the way along, 0 to 1.
+    flutes: long hollows in both faces that follow the sweep and close up towards the low end."""
     line = shapely.LineString(line)
     q = np.array([line.interpolate(k / n, normalized=True).coords[0] for k in range(n + 1)])
     t = np.gradient(q, axis=0)
@@ -452,8 +453,13 @@ def ribbon(b, line, height, foot, thick, n=28, **kw):
     y1 = y0 + np.array([height(k / n) for k in range(n + 1)])
     for i in range(n):
         A, B, Cc, D = q[i] + o[i], q[i + 1] + o[i + 1], q[i] - o[i], q[i + 1] - o[i + 1]
-        b.flat([up(A, y0[i] - 0.4), up(B, y0[i + 1] - 0.4), up(B, y1[i + 1]), up(A, y1[i])], [(0, 1, 2, 3)], **kw)
-        b.flat([up(D, y0[i + 1] - 0.4), up(Cc, y0[i] - 0.4), up(Cc, y1[i]), up(D, y1[i + 1])], [(0, 1, 2, 3)], **kw)
+        rows = 2 * flutes or 1
+        for k in range(rows):
+            l, h = (np.array([y0[i:i + 2] + (y1 - y0)[i:i + 2] * e / rows]).ravel() - (0.4 if e == 0 else 0) for e in (k, k + 1))
+            s, t = (1 - (0.12 if flutes and e % 2 else 0) for e in (k, k + 1))  # how far out the face stands there
+            face = lambda p, m, r, j: up(q[m] + (p - q[m]) * r, j)
+            b.flat([face(A, i, s, l[0]), face(B, i + 1, s, l[1]), face(B, i + 1, t, h[1]), face(A, i, t, h[0])], [(0, 1, 2, 3)], **kw)
+            b.flat([face(D, i + 1, s, l[1]), face(Cc, i, s, l[0]), face(Cc, i, t, h[0]), face(D, i + 1, t, h[1])], [(0, 1, 2, 3)], **kw)
         b.flat([up(A, y1[i]), up(B, y1[i + 1]), up(D, y1[i + 1]), up(Cc, y1[i])], [(0, 1, 2, 3)], **kw)
     for i, s in ((0, 1), (n, -1)):
         A, Cc = q[i] + o[i], q[i] - o[i]
@@ -498,16 +504,24 @@ def i_am_a_man_plaza():
     for p in d_ring[:-1]:
         d.lathe([(0.11, 0.0), (0.11, 0.05), (0.0, 0.05)], center=up(p, y + 0.1), sides=8, color=(255, 246, 230), mat=LAMP, light=6.0)
     # White walls that rise out of the ground like a page turning
-    marble = {"color": (214, 212, 206), "mat": STONE}
+    marble = {"color": (196, 195, 190), "mat": PAINT}
     foot = lambda q: S.ground(q)
     wave = lambda t: 0.12 + 2.1 * np.exp(-((t - 0.1) / 0.32) ** 2) + 0.35 * np.exp(-((t - 0.95) / 0.2) ** 2)
     west, north = curve([(-15.2, 10.8), (-13.0, 10.9), (-11.0, 9.2), (-10.6, 5.0), (-12.4, 0.6)]), curve([(-7.6, 17.4), (-7.0, 14.4), (-5.4, 12.8), (-2.4, 12.2), (2.7, 12.9)])
-    ribbon(b, west, wave, foot, 0.55, **marble)
-    ribbon(b, north, wave, foot, 0.55, **marble)
+    ribbon(b, west, wave, foot, 0.55, flutes=7, **marble)
+    ribbon(b, north, wave, foot, 0.55, flutes=7, **marble)
     for q in (west, north):  # lamps along their feet
         for p in q[1:-1:3]:
             g = float(S.ground([p])[0])
             d.lathe([(0.08, 0.0), (0.08, 0.06), (0.0, 0.06)], center=up(p + (0.9, 0.3), g + 0.06), sides=6, color=(255, 236, 206), mat=LAMP, light=4.0)
+    # Square granite posts along the kerb: six seen on the aerial, the others between the beds as in a photograph of 2018
+    for p in [(-14.2, v) for v in (22.4, 20.9, 19.4, 17.3, 15.3, 13.3)] + [(-17.2, 8.6 - 2.05 * k) for k in range(8)]:
+        g = float(S.ground([p])[0])
+        for y0, y1, w in ((-0.2, 0.74, 0.42), (0.74, 0.78, 0.37), (0.78, 1.06, 0.42)):
+            d.box(up(p, g + (y0 + y1) / 2), (w, y1 - y0, w), color=(92, 98, 106), mat=CONCRETE, skip=("-y",))
+    for bed in ([(-16.2, 0.4), (-12.9, 0.6), (-11.9, 5.0), (-12.8, 8.6), (-15.2, 8.7)], [(-16.4, -4.6), (-14.6, -4.6), (-14.2, -0.4), (-16.2, -0.2)]):
+        S.carpet(bed, 0.12, 4.0, color=(70, 56, 46))
+        grasses(S, bed)
     # Low wall round the lawn and the black slab at the entrance
     k = np.linspace(2.9, 2 * np.pi + 0.35, 40)
     rim = oval(20.1, 12.4)

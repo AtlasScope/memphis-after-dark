@@ -570,7 +570,7 @@ def brinkley_gar(p):
 def union88(p):
     """88 Union Center, 1927: red-brown brick over limestone, a pale crown whose ornament drips down the piers, an empty sign frame."""
     b, d = p.b, p.d
-    red, lime, pale = brick(168, 116, 88), stone(204, 200, 188), stone(206, 198, 182)
+    red, lime, pale = brick(170, 122, 95), stone(204, 200, 188), stone(206, 198, 182)
     frame = (112, 62, 50)
     u, v = 10.35, 11.4
     S, E, N, W = p.faces((-u, -v, u, v))

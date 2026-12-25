@@ -5,6 +5,7 @@ import { localHour, localParts } from '../core/time'
 import type { ChannelId } from '../city/types'
 import type { Traffic } from '../world/Traffic'
 import type { Followable, World } from '../world/World'
+import { busesNear } from './buses'
 import { Commuters } from './commuters'
 import { Drivers } from './drivers'
 import { placeOf, type Here } from './listener'
@@ -103,9 +104,8 @@ export class Ears {
 
   constructor(readonly world: World) {
     // Asked for each time, because the streets arrive long after the rest. The brackets reach past `private`: nobody else on the page needs the simulation itself.
-    const traffic = (): Traffic | undefined => world.get<Traffic>('traffic')
-    this.drivers = new Drivers(() => traffic()?.['core'] ?? null)
-    this.commuters = new Commuters(() => traffic()?.['wide'] ?? null)
+    this.drivers = new Drivers(() => world.get<Traffic>('traffic')?.['core'] ?? null)
+    this.commuters = new Commuters(() => world.get<Traffic>('traffic')?.['wide'] ?? null)
   }
 
   activity(id: ChannelId, ms: number): number {
@@ -137,11 +137,21 @@ export class Ears {
     return out
   }
 
+  /** 0..1: how far somebody so many metres above the street hears the cars around one by one. */
+  singly(up: number): number {
+    const traffic = this.world.get<Traffic>('traffic')
+    return traffic?.['core'] || traffic?.['wide'] ? 1 - smoothstep(ABOVE / 4, ABOVE, up) : 0
+  }
+
   /** Everything that moves and could be heard by somebody who stands here: also whoever drives past in the street. */
   around(h: Here): Followable[] {
-    const all = this.travellers(h.ms)
-    if (h.up > ABOVE || all.some((f) => f.channel === 'road')) return all
-    return [...this.drivers.near(h.ms, h.x, h.z, STREET), ...this.commuters.near(h.ms, h.x, h.z, STREET), ...all]
+    // The traffic offers a few of its vehicles for a ride. Here everybody counts who is near, and nobody who is not.
+    const rest = this.travellers(h.ms).filter((f) => !f.id.startsWith('road-'))
+    if (h.up > ABOVE) return rest
+    const traffic = this.world.get<Traffic>('traffic')
+    const [core, buses] = [traffic?.['core'], traffic?.['buses']]
+    const riding = core && buses ? busesNear(buses, core, h.ms, h.x, h.z, STREET) : []
+    return [...this.drivers.near(h.ms, h.x, h.z, STREET), ...this.commuters.near(h.ms, h.x, h.z, STREET), ...riding, ...rest]
   }
 
   /**

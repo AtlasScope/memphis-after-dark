@@ -6,7 +6,8 @@ import { openingMoment } from '../src/city/evening'
 import { M_BRIDGE_ROOM, riverChannel } from '../src/city/river'
 import { usualStage } from '../src/city/stage'
 import { formatDate, fromLocal, localHour } from '../src/core/time'
-import { fix, recordedAt, Traffic, waterShares, type DayFile, type RiverIndex } from '../src/sim/river'
+import { berthAt, GANGWAY, landingAt } from '../src/sim/landing'
+import { fix, recordedAt, Traffic, waterShares, type Choice, type DayEntry, type DayFile, type RiverIndex } from '../src/sim/river'
 import { buildTow, PITCH } from '../src/sim/tow'
 import { decodeFleet } from '../src/workers/fleet.decode'
 import { Extras } from '../src/world/vessels/extras'
@@ -23,6 +24,8 @@ beforeAll(() => {
   for (const d of index.days) traffic.put(JSON.parse(gunzipSync(data(`river/${d.file}`)).toString()) as DayFile)
 })
 const choose = (ms: number, closed = false) => traffic.choose(ms, closed, openingMoment, usualStage)
+/** A moment of a recorded day itself. */
+const on = (entry: DayEntry, t: number): Choice => ({ entry, t, exact: true, loop: false, day: entry.day, water: entry.stage })
 
 describe('the clock of the recorded river', () => {
   it('opens every December evening with the northbound tow below the M bridge', () => {
@@ -137,7 +140,7 @@ describe('the tracks', () => {
         const next = day.vessels[k + 1]!
         expect([next.joins?.[0], next.name, next.model]).toEqual([at, raw.name, raw.model])
         for (const stage of [day.entry.stage, 5, 38]) {
-          const seen = (t: number) => traffic.boats({ entry: day.entry, t, exact: true, loop: false }, stage, k)!
+          const seen = (t: number) => traffic.boats(on(day.entry, t), stage, k)!
           const [a, b] = [seen(at - 0.5), seen(at + 0.5)]
           expect([a.length, b.length, a[0]?.raw, b[0]?.raw], `${raw.name} at ${at}`).toEqual([1, 1, raw, next])
           expect(a[0]!.id).toBe(b[0]!.id)
@@ -167,8 +170,7 @@ describe('the tracks', () => {
           if (gate === null) continue
           for (let dt = -240; dt <= 240; dt += 20) {
             const t = gate + dt
-            const choice = { entry: day.entry, t, exact: true, loop: false }
-            const boat = traffic.boats(choice, stage, k)?.[0]
+            const boat = traffic.boats(on(day.entry, t), stage, k)?.[0]
             if (!boat) continue
             const { e, n, h } = boat.at
             for (const [pe, pn, r] of piers) {
@@ -186,6 +188,142 @@ describe('the tracks', () => {
     }
     expect(checked).toBeGreaterThan(10000)
   }, 60000)
+})
+
+describe('the riverboat landing', () => {
+  const RAD = Math.PI / 180
+  const HALF: Record<string, [half: number, astern: number, ahead: number]> = {
+    landing_old: [4.25, 22, 22],
+    landing_long: [4.25, 22, 22],
+    landing_walk: [2.4, 27.5, 0],
+    landing_work: [4, 18.4, 18.4],
+    island: [4.6, 15.5, 15.5],
+    queen: [4.5, 15.5, 15.5],
+    showboat: [6.35, 18, 15.2],
+    little: [4.25, 12.5, 10.6],
+    yacht: [3.6, 16, 16.2],
+    cruiser: [1.6, 4.7, 4.7],
+    houseboat: [2.2, 7.5, 7.5],
+  }
+  /** Excursion boats of all days with a berth there. */
+  const berthed = () =>
+    [...traffic.days.values()].flatMap((day) =>
+      day.vessels.flatMap((raw, k) => (raw.kind === 'excursion' && raw.name && berthAt(traffic.index.landings, day.entry.day, day.entry.stage, raw.name) ? [{ day, raw, k }] : [])),
+    )
+
+  it('floats at every stage, with the gangway on the stones', () => {
+    for (const day of ['2011-05-10', '2023-10-17', '2026-12-24'])
+      for (let stage = -12; stage <= 48; stage += 0.5)
+        for (const l of landingAt(traffic.index.landings, day, stage)) {
+          const above = l.foot - stage * 0.3048
+          expect(above, `${day} at ${stage} ft`).toBeGreaterThan(0.3)
+          expect(above, `${day} at ${stage} ft`).toBeLessThan(2.6)
+          expect(Math.abs(above + 0.55 - l.plan.gangway[3]) / GANGWAY).toBeLessThan(0.2)
+        }
+  })
+
+  it('moves up and down the stones without a jump', () => {
+    for (const day of ['2023-10-17', '2026-12-24']) {
+      let last = landingAt(traffic.index.landings, day, -12)
+      for (let stage = -12; stage <= 48; stage += 0.05) {
+        const now = landingAt(traffic.index.landings, day, stage)
+        for (const l of now) {
+          const old = last.find((o) => o.plan === l.plan)
+          if (!old) expect(l.share).toBeLessThan(0.02)
+          else expect(Math.hypot(l.e - old.e, l.n - old.n)).toBeLessThan(0.3)
+        }
+        expect(now.reduce((sum, l) => sum + l.share, 0)).toBeCloseTo(1, 6)
+        last = now
+      }
+    }
+  })
+
+  it('has the Island Queen lie with her bow to the stones', () => {
+    for (const plan of traffic.index.landings) {
+      const boat = plan.boats.find(([name]) => name === 'Island Queen')!
+      expect(Math.cos((boat[5] - plan.way - 180) * RAD)).toBeGreaterThan(0.9)
+    }
+  })
+
+  it('has every recorded riverboat rest at her berth, also when the river stands higher or lower', () => {
+    const boats = berthed()
+    expect(boats.length).toBeGreaterThan(3)
+    for (const { day, raw, k } of boats) {
+      const model = traffic.index.models[raw.model]!
+      const ahead = (model.length / 2 - model.antenna) * raw.scale
+      let rests = 0
+      for (const stage of [day.entry.stage, 2, 14, 30])
+        for (let t = 0; t < day.entry.span; t += 300) {
+          const boat = traffic.boats(on(day.entry, t), day.entry.closed ? day.entry.stage : stage, k)?.[0]
+          if (!boat || Math.hypot(boat.at.ve, boat.at.vn) > 0.005) continue
+          const spot = berthAt(traffic.index.landings, day.entry.day, day.entry.closed ? day.entry.stage : stage, raw.name!)!
+          const [e, n] = [boat.at.e - Math.sin(boat.at.h) * ahead, boat.at.n - Math.cos(boat.at.h) * ahead]
+          if (Math.hypot(e - spot.e, n - spot.n) > 200) continue
+          rests++
+          expect(Math.hypot(e - spot.e, n - spot.n), `${raw.name} on ${day.entry.day} at ${stage} ft, ${t} s`).toBeLessThan(1.5)
+          expect(Math.cos(boat.at.h - spot.h)).toBeGreaterThan(0.999)
+        }
+      expect(rests, `${raw.name} on ${day.entry.day}`).toBeGreaterThan(10)
+    }
+  })
+
+  it('is left and reached without touching a barge or another boat', () => {
+    const touched: string[] = []
+    for (const { day, raw, k } of berthed()) {
+      const model = traffic.index.models[raw.model]!
+      const antenna = (model.length / 2 - model.antenna) * raw.scale
+      const lying = landingAt(traffic.index.landings, day.entry.day, day.entry.stage)[0]!
+      const out = new Set(day.vessels.map((v) => v.name))
+      const boxes = [
+        ...lying.plan.parts.map(([m, e, n, h]) => ({ m, e, n, h, scale: 1 })),
+        ...lying.plan.boats.filter(([name]) => !out.has(name)).map(([, m, , e, n, h, scale]) => ({ m, e, n, h, scale })),
+      ]
+      for (let t = 0; t < day.entry.span; t += 15) {
+        const boat = traffic.boats(on(day.entry, t), day.entry.stage, k)?.[0]
+        if (!boat || Math.hypot(boat.at.e - 270, boat.at.n) > 260) continue
+        const { h } = boat.at
+        const [half, astern, ahead] = HALF[raw.model]!
+        for (const along of [-astern, -astern / 2, 0, ahead / 2, ahead - 2.5])
+          for (const side of [-1, 1]) {
+            const y = along * raw.scale - antenna
+            const x = side * (along > ahead / 2 ? half * 0.6 : half) * raw.scale
+            const [e, n] = [boat.at.e + Math.sin(h) * y + Math.cos(h) * x, boat.at.n + Math.cos(h) * y - Math.sin(h) * x]
+            for (const b of boxes) {
+              const [dx, dy] = [e - b.e - lying.e, n - b.n - lying.n]
+              const [s, c] = [Math.sin(b.h * RAD), Math.cos(b.h * RAD)]
+              const [r, back, front] = HALF[b.m]!.map((v) => v * b.scale) as [number, number, number]
+              const [right, forward] = [dx * c - dy * s, dx * s + dy * c]
+              if (Math.abs(right) < r - 0.7 && forward > -back + 0.7 && forward < front - 0.7) touched.push(`${raw.name} on ${day.entry.day} at ${t} s: ${b.m} at ${b.e} ${b.n}`)
+            }
+          }
+      }
+    }
+    expect(touched).toEqual([])
+  })
+
+  it('turns the paddle wheels by the way made through the water', () => {
+    for (const { day, k } of berthed()) {
+      const track = day.tracks[k]!
+      const here = fix()
+      let last = track.through(track.first)
+      let sum = 0
+      let least = Infinity
+      let most = 0
+      for (let t = track.first + 5; t < track.last; t += 5) {
+        const now = track.through(t)
+        track.at(t - 2.5, here)
+        sum += Math.hypot(here.ve - here.ce, here.vn - here.cn) * 5
+        least = Math.min(least, now - last)
+        most = Math.max(most, now - last)
+        last = now
+      }
+      // Never backwards, never faster than such a boat runs, and as far in all as she went.
+      expect(least).toBeGreaterThanOrEqual(0)
+      expect(most).toBeLessThan(5 * 6.5)
+      expect(last / sum).toBeGreaterThan(0.95)
+      expect(last / sum).toBeLessThan(1.05)
+    }
+  })
 })
 
 describe('tows', () => {

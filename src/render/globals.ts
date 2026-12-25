@@ -41,6 +41,8 @@ export const G = {
   uEnvScale: u(1),
   uHaze: u(new Vector4(3.4e-5, 1100, 0, 30)),
   uFog: u(new Vector4(3, 1, 1, 0)),
+  /** Sunlight that falls on ground fog from above, as the fog sends it on in every direction, kcd/m2. */
+  uFogSun: u(new Vector3(0, 0, 0)),
   tCityGlow: u<Texture>(BLACK),
   uGlowRect: u(new Vector4(-20000, -20000, 1 / 40000, 1 / 40000)),
 
@@ -69,6 +71,8 @@ export const G = {
   uWindowLevel: u(0),
   uBeamAt: u([new Vector4(), new Vector4()]), // the two nearest searchlights: place, thousands of candela
   uBeamTo: u([new Vector4(), new Vector4()]), // their direction, and the cosine of the half angle
+  uBurstAt: u([new Vector4(), new Vector4()]), // fireworks: middle of the light, thousands of candela
+  uBurstColor: u([new Vector4(), new Vector4()]), // their colour, and how wide the ball of stars is
   uHour: u(20),
   uNight: u(1),
 
@@ -130,6 +134,7 @@ export const SKY: GlobalName[] = [
   'uEnvScale',
   'uHaze',
   'uFog',
+  'uFogSun',
   'tCityGlow',
   'uGlowRect',
   'tFeeder',
@@ -149,6 +154,8 @@ export const SURFACE: GlobalName[] = [
   'uLightFarRect',
   'uBeamAt',
   'uBeamTo',
+  'uBurstAt',
+  'uBurstColor',
   'uLampColor',
   'uLampLevel',
   'uWarmLevel',

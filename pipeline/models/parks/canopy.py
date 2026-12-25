@@ -4,18 +4,11 @@ Own axes: x towards the bluff, z = minus the way north along the roof, heights a
 architects' drawings, checked against the aerial picture of 2025: coffers of 4.185 metres, long axis on heading 23.
 """
 from .kit import *
+from roof_lamps import C, CELLS, FRAME, LIT, OPEN, ROWS  # noqa: E402,F401
+from roof_lamps import coffer as middle  # noqa: E402
 
-C = 4.185
-ROWS = {0: (3, 5), 1: (3, 5), 2: (3, 7), **{r: (0, 8) for r in range(3, 10)}, 10: (2, 6), 11: (4, 6), 12: (4, 6)}
-OPEN = [(1, 4), (4, 1), (4, 7), (8, 1), (8, 7), (11, 5)]
-CELLS = {(r, c) for r, (a, z) in ROWS.items() for c in range(a, z + 1)}
 SOFFIT, EDGE, EAVE, APEX, NECK, TIP = 7.72, 8.34, 9.08, 10.72, 11.4, 14.25
 SLATS = 8
-LIT = [(r, c) for r, c in sorted(CELLS) if (r * 5 + c * 3) % 8 in (0, 3) and (r, c) not in OPEN]
-
-
-def middle(r, c):
-    return np.array([(c - 4) * C, (r - 6) * C])  # x, z
 
 
 def corner(i, j):
@@ -29,17 +22,22 @@ def low(i, j):
 
 
 def glow(p):
-    """Warm light of the small lamps on the timber around them: a pool at every lamp, dusk in between, as photographed."""
-    out = np.zeros(len(p))
+    """Warm light of the small lamps on the timber around them: a pool at every lamp, dusk in between, as photographed.
+
+    A lamp close to a surface lights it with the fourth power of the distance; the rest is what the court throws back."""
+    out = np.full(len(p), 0.00012)
     for r, c in LIT:
         x, z = middle(r, c)
         d2 = (p[:, 0] - x) ** 2 + (p[:, 2] - z) ** 2 + (p[:, 1] - 9.0) ** 2
-        out += 0.011 / (d2 + 1.6)
+        out += 0.0021 * (2.1 / (d2 + 2.1)) ** 2
     for r, c in OPEN:
         x, z = middle(r, c)
         d2 = (p[:, 0] - x) ** 2 + (p[:, 2] - z) ** 2 + (p[:, 1] - 8.2) ** 2
-        out += 0.018 / (d2 + 4.0)
+        out += 0.0013 * (3.0 / (d2 + 3.0)) ** 2
     return out
+
+
+BOUNCE = 0.0002  # what the court throws back at the undersides of the beams, which hang below the lamps
 
 
 def coffer(b, r, c):
@@ -121,7 +119,7 @@ def frame(b):
                 v = [a + la - s, c + lc - s, c + lc + s, a + la + s]
                 if np.cross(v[1] - v[0], v[2] - v[0])[1] > 0:
                     v = v[::-1]
-                quad(b, v, uv=[(0, 0), (L, 0), (L, 0.26), (0, 0.26)], color=(38, 46, 60) if steel else GLULAM, mat=PAINT if steel else WOOD, light=0.0 if steel else glow)
+                quad(b, v, uv=[(0, 0), (L, 0), (L, 0.26), (0, 0.26)], color=(38, 46, 60) if steel else GLULAM, mat=PAINT if steel else WOOD, light=0.0 if steel else BOUNCE)
                 if inside == 1:
                     # Steel edge, folded outwards at the top
                     out = np.array([0, 0, -1.0 if two in CELLS else 1.0]) if dj else np.array([-1.0 if two in CELLS else 1.0, 0, 0])
@@ -258,5 +256,3 @@ def build():
             f.tube([(-20.4, 0.0, z + s), (-20.4, 0.95, z + s), (-23.2, 0.55, z + s), (-23.2, -0.4, z + s)], 0.022, sides=6, color=(150, 154, 156), mat=METAL)
     return b, f
 
-
-FRAME = (-290.6, -916.5, 113.0 - 90.0)  # middle, and the heading of the own -z axis

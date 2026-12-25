@@ -16,6 +16,7 @@ export class City {
   /** Goes up whenever a lever, fader, solo or mute changes. */
   version = 0
   private listeners: (() => void)[] = []
+  private silent = new Set<string>()
 
   add(channel: Channel): void {
     this.channels.set(channel.id, channel)
@@ -61,8 +62,17 @@ export class City {
 
   happenings(from: number, to: number): Happening[] {
     const out: Happening[] = []
-    for (const c of this.channels.values()) out.push(...(c.happenings?.(from, to) ?? []))
-    for (const f of this.others) out.push(...f(from, to))
+    const ask = (who: string, answer: () => Happening[]): void => {
+      try {
+        out.push(...answer())
+      } catch (e) {
+        // The others still have something to tell.
+        if (!this.silent.has(who)) console.error(`${who} has no happenings to tell`, e)
+        this.silent.add(who)
+      }
+    }
+    for (const c of this.channels.values()) ask(c.id, () => c.happenings?.(from, to) ?? [])
+    for (const [i, f] of this.others.entries()) ask(`source ${i + 1}`, () => f(from, to))
     return out.sort((a, b) => a.ms - b.ms)
   }
 

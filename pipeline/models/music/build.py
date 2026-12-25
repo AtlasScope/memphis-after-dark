@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from mesh_format import OUT, save_area, save_replaced  # noqa: E402
-from music.kit import Packed, Sheet  # noqa: E402
+from music.kit import Builder, Sheet  # noqa: E402
 
 CLOSE = 45.0  # metres within which wires, grilles and handwriting are drawn
 
@@ -21,6 +21,7 @@ AREAS = {
     "music": (5200.0, 260.0, [("sun-studio", 2027, -640, ["sun"])]),
     "music.stax": (4200.0, 260.0, [("stax", 2585, -3245, ["stax"])]),
     "music.graceland": (4200.0, 240.0, [("graceland", 3340, -10990, ["graceland", "garden", "gate"]), ("graceland-west", 3165, -10910, ["gate.west", "jets"])]),
+    "music.graceland.xmas": (None, 320.0, [("graceland-xmas", 3345, -11002, ["gate.winter"])]),
     "music.complex": (4200.0, 240.0, [("graceland-complex", 2930, -10990, ["complex"])]),
     "music.guesthouse": (4200.0, 240.0, [("guest-house", 3360, -10600, ["guesthouse"])]),
     "music.crosstown": (None, 300.0, [("crosstown", 4130, 780, ["crosstown"])]),
@@ -39,6 +40,7 @@ AREAS = {
 }
 # Two small sheets that share one main mesh: a draw call less in every pass, while the fine work of each still comes and goes by itself.
 SHARED = {"overton-lake": "overton-golf"}
+SEASONS = {"music.graceland.xmas": (1119, 108)}  # first and last day as month and day: from the lighting ceremony to Elvis's birthday
 # What lights the parts marked SHOW of a sheet: src/city/gameNights.ts knows when.
 SHOWS = {"overton-park": "shell", "stadium": "stadium", "clark-tower": "crown"}
 
@@ -81,12 +83,12 @@ def build(only=()):
             if row[0] in SHARED:
                 host = drawn[SHARED[row[0]]]
                 host.main.merge(S.main, offset=(S.origin[0] - host.origin[0], 0.0, host.origin[1] - S.origin[1]))
-                S.main = Packed(row[0])
+                S.main = Builder(row[0])
             # No water near by: nothing here needs to be drawn once more for the river's mirror image.
             meshes += [{"mesh": S.main, "at": at, "reflect": False}, {"mesh": S.fine, "at": at, "fine": True, "near": near}, {"mesh": S.close, "at": at, "fine": True, "near": CLOSE}]
             places += S.places
             plans += S.plans
-        save_area(area, [m for m in meshes if m["mesh"].count], places, near=near, reach=reach)
+        save_area(area, [m for m in meshes if m["mesh"].count], places, near=near, reach=reach, season=SEASONS.get(area))
         light(area)
     if not only:
         save_replaced("music", plans)

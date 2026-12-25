@@ -60,11 +60,11 @@ def plate(solid, center, axis, up, size, mat, paint, normal_out, thick=0.03, cut
         solid.quad(back[i], back[j], front[j], front[i], mat, paint, uv=[[9, 9], [9, 9], [9, 9], [9, 9]])
 
 
-def framework(solid, origin, across, down, shape, n, paint, half=0.18, smooth=0.02, holes=False, rivets=None):
-    """Plate work of any outline, openings included: two faces and the edge between them. shape: a shapely area in
+def framework(solid, origin, across, down, shape, n, paint, half=0.18, smooth=0.02, holes=False, rivets=None, faces=(1, -1)):
+    """Plate work of any outline, openings included: its faces and the edge between them. shape: a shapely area in
     metres across and down from `origin`; half: half its thickness along n; smooth: how far a curve may stray from its
     line; holes: a row of ovals along every straight edge, as in the covers of a box girder; rivets: how far from the
-    origin they reach."""
+    origin they reach. Thin plates need one face only: it is drawn from both sides."""
     import shapely
 
     o, x, y, n = (np.asarray(v, float) for v in (origin, across, down, n))
@@ -74,7 +74,7 @@ def framework(solid, origin, across, down, shape, n, paint, half=0.18, smooth=0.
         tri = np.array([np.array(t.exterior.coords)[:3] for t in shapely.constrained_delaunay_triangles(poly).geoms])
         flat = tri.reshape(-1, 2)
         uv = np.hstack([flat, np.full((len(flat), 2), rivets or 9.0)])
-        for side in (1, -1):
+        for side in faces:
             p = place(flat, side).reshape(-1, 3, 3)
             turn = np.sum(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]) * n * side, 1) < 0
             ix = np.arange(len(flat)).reshape(-1, 3)
@@ -82,16 +82,20 @@ def framework(solid, origin, across, down, shape, n, paint, half=0.18, smooth=0.
             solid.raw(p.reshape(-1, 3), n * side, uv, ix, PLATE, paint)
         for ring_ in (poly.exterior, *poly.interiors):
             p = np.array(ring_.coords)
-            for a, b in zip(p[:-1], p[1:]):
-                q = np.array([a, b])
-                d = b - a
-                out = x * d[1] - y * d[0]
-                front, back = place(q, 1), place(q, -1)
-                c, long = [back[0], back[1], front[1], front[0]], np.linalg.norm(d)
-                uv = [[e * long / 2, v * half, -long, half] if holes and long > 1.5 else [9, 9, 9, 9] for e, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-                if np.dot(np.cross(c[1] - c[0], c[3] - c[0]), out) < 0:
-                    c, uv = c[::-1], uv[::-1]
-                solid.quad(*c, PLATE, paint, uv=uv)
+            d = np.diff(p, axis=0)
+            long = np.linalg.norm(d, axis=1)
+            out = (x * d[:, 1:] - y * d[:, :1]) / long[:, None]
+            # Where the outline bends gently the light runs on over the bend, and the corners can be shared
+            bend = unit(out + np.roll(out, 1, 0))
+            soft = np.sum(out * np.roll(out, 1, 0), 1) > 0.77
+            first, last = np.where(soft[:, None], bend, out), np.where(np.roll(soft, -1)[:, None], np.roll(bend, -1, 0), out)
+            front, back = place(p, 1), place(p, -1)
+            for i in range(len(d)):
+                c, nrm = [back[i], back[i + 1], front[i + 1], front[i]], [first[i], last[i], last[i], first[i]]
+                uv = [[e * long[i] / 2, v * half, -long[i], half] if holes and long[i] > 1.5 else [9, 9, 9, 9] for e, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                if np.dot(np.cross(c[1] - c[0], c[3] - c[0]), out[i]) < 0:
+                    c, nrm, uv = c[::-1], nrm[::-1], uv[::-1]
+                solid.raw(c, nrm, uv, [0, 1, 2, 0, 2, 3], PLATE, paint)
 
 
 def gusset(solid, at, x, y, stubs, paint, reach=1.2, hollow=0.3, half=0.012, planes=(0.0,), area=None, smooth=0.03):
@@ -108,11 +112,11 @@ def gusset(solid, at, x, y, stubs, paint, reach=1.2, hollow=0.3, half=0.012, pla
             parts.append(shapely.LineString([(0, 0), unit(d) * min(reach, long)]).buffer(deep, cap_style="flat"))
     if len(parts) < 2:
         return
-    shape = shapely.union_all(parts).buffer(hollow, quad_segs=4).buffer(-hollow, quad_segs=4)
+    shape = shapely.union_all(parts).buffer(hollow, quad_segs=3).buffer(-hollow, quad_segs=3)
     shape = shape if area is None else shape.intersection(area)
     n = np.cross(x, y)
     for e in planes:
-        framework(solid, at + n * e, x, y, shape, n, paint, half=half, smooth=smooth, rivets=reach)
+        framework(solid, at + n * e, x, y, shape, n, paint, half=half, smooth=smooth, rivets=reach, faces=(1 if e >= 0 else -1,))
 
 
 def meeting(points, a, b, deep, near=0.6):

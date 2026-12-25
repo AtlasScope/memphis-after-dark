@@ -15,7 +15,7 @@ LOG = (142, 104, 84)
 LOG_END = (150, 114, 98)
 SIDING = (124, 96, 76)
 EDGE_ = (74, 58, 48)  # weathered fascia along the slopes
-ROOF = (76, 108, 86)
+ROOF = (68, 90, 80)
 MULLION = (104, 116, 106)
 FRONT, LIP, RIDGE, K, HALF = -79.6, -81.1, 17.9, 0.5, 30.5
 POSTS = (6.1, 13.85, 19.8, 23.4)
@@ -36,13 +36,12 @@ def part_of(a, c, z0, z1=30.0):
 
 def roofs(b, fine):
     """Two green slopes that run back into the steel, dark edges over long logs, purlins that look out below."""
-    roof = dict(color=ROOF, mat=CORRUGATED)
 
     def slope(s, reach, v0, v1):
         n = reach * np.hypot(1, K)
         q = [(0, RIDGE, -v0), (s * reach, top(reach), -v0), (s * reach, top(reach), -v1), (0, RIDGE, -v1)]
-        uv = [(0, 0), (0, n), (v1 - v0, n), (v1 - v0, 0)]
-        quad(b, q if s > 0 else q[::-1], uv=uv if s > 0 else uv[::-1], **roof)
+        uv = [seam(200 + s * v, w) for v, w in ((v0, 0), (v0, n), (v1, n), (v1, 0))]
+        quad(b, q[::s], uv=uv[::s], color=ROOF, mat=MIRROR)
         quad(b, [(p[0], p[1] - 0.3, p[2]) for p in (q[::-1] if s > 0 else q)], color=(150, 122, 94), mat=WOOD, ao=0.9)
 
     for s in (-1, 1):
@@ -52,12 +51,12 @@ def roofs(b, fine):
         slope(s, 5.0, -64.0, -62.3)
         b.beam((0, RIDGE - 0.05, -LIP), (s * HALF, top(HALF) - 0.05, -LIP), 0.12, 0.42, caps=True, color=EDGE_, mat=WOOD)
         b.beam((0, RIDGE - 0.42, -LIP - 0.1), (s * HALF, top(HALF) - 0.42, -LIP - 0.1), 0.1, 0.3, caps=True, color=(96, 70, 54), mat=WOOD)
-        log(b, [(0, RIDGE - 0.82, -LIP - 0.4), (s * HALF, top(HALF) - 0.82, -LIP - 0.4)], 0.27, sides=8, color=LOG)
+        log(b, [(0, RIDGE - 0.82, -LIP - 0.4), (s * HALF, top(HALF) - 0.82, -LIP - 0.4)], 0.27, color=LOG)
         for u in (6.1, 13.9, 19.8, 25.9):
-            log(b, [(s * u, top(u) - 0.8, -LIP + 0.6), (s * u, top(u) - 0.8, -FRONT)], 0.36, sides=8, color=LOG_END)
+            log(b, [(s * u, top(u) - 0.8, -LIP + 0.6), (s * u, top(u) - 0.8, -FRONT)], 0.36, color=LOG_END)
         b.beam((s * HALF, top(HALF) - 0.16, -LIP), (s * HALF, top(HALF) - 0.16, 73.6), 0.2, 0.36, caps=True, color=(40, 62, 54), mat=PAINT)
         snow_guards(fine, s, -80.4, -74.2, 0.36 * HALF, HALF - 0.5, top)
-    log(b, [(0, RIDGE - 0.85, -LIP + 0.6), (0, RIDGE - 0.85, -FRONT)], 0.36, sides=8, color=LOG_END)
+    log(b, [(0, RIDGE - 0.85, -LIP + 0.6), (0, RIDGE - 0.85, -FRONT)], 0.36, color=LOG_END)
 
 
 def snow_guards(fine, s, v0, v1, u0, u1, height):
@@ -80,7 +79,7 @@ def front(b, fine):
     # Behind a whole field of glass lies one hall, so a field is one window with many bars. The seed makes all of them
     # evenly bright and warm; the level is what the panes have in a photograph of August 2024.
     def hall(w, n, h, rows, level):
-        return b.glazing(bay=w * n, storey=h * rows, w=w * n, h=h * rows, mull=(w, h), bar=0.03, recess=0.08, frame=MULLION, glass=(28, 27, 25), mirror=0.03, blinds=0.0, level=level, cool=0.0, use=SHOP, shop=True, seed=0.02)
+        return b.glazing(bay=w * n, storey=h * rows, w=w * n, h=h * rows, mull=(w, h), bar=0.03, recess=0.08, frame=MULLION, glass=(28, 27, 25), mirror=0.03, blinds=0.0, level=level, cool=0.0, use=SHOP, seed=0.391)
     high, mid, low, wide = hall(1.32, 6, 2.03, 5, 0.0045), hall(1.32, 6, 2.3, 3, 0.0045), hall(1.24, 6, 1.62, 4, 0.0065), hall(1.24, 10, 1.62, 4, 0.0065)
     plain = dict(color=SIDING, ao=0.92)
 
@@ -119,15 +118,15 @@ def front(b, fine):
     wood = dict(color=LOG)
     for s in (-1, 1):
         for u in POSTS[:3]:
-            log(b, [(s * u, BASE, 0.22 - FRONT), (s * u, under(u) - 0.25, 0.22 - FRONT)], 0.33, sides=9, **wood)
+            log(b, [(s * u, BASE, 0.22 - FRONT), (s * u, under(u) - 0.25, 0.22 - FRONT)], 0.33, **wood)
         for u, z in ((POSTS[3], 4.7), (11.55, 4.45)):
-            log(b, [(s * u, BASE, 0.22 - FRONT), (s * u, z - 0.25, 0.22 - FRONT), (s * u, z, 0.22 - FRONT)], [0.33, 0.33, 0.2], sides=9, **wood)
+            log(b, [(s * u, BASE, 0.22 - FRONT), (s * u, z - 0.25, 0.22 - FRONT), (s * u, z, 0.22 - FRONT)], [0.33, 0.33, 0.2], **wood)
     beams = [(-6.1, 6.1, 9.85)] + [(s * u0, s * u1, z) for s in (-1, 1) for u0, u1, z in ((6.1, 13.85, 7.45), (13.85, 18.9, 7.45), (6.1, 13.85, 4.55), (13.85, 19.8, 4.55), (19.8, 24.9, 4.55))]
     for u0, u1, z in beams:  # they taper where they butt into the posts
         u0, u1 = min(u0, u1), max(u0, u1)
-        log(b, [(u0 + 0.26, z, 0.24 - FRONT), (u0 + 0.62, z, 0.24 - FRONT), (u1 - 0.62, z, 0.24 - FRONT), (u1 - 0.26, z, 0.24 - FRONT)], [0.2, 0.31, 0.31, 0.2], sides=9, **wood)
+        log(b, [(u0 + 0.26, z, 0.24 - FRONT), (u0 + 0.62, z, 0.24 - FRONT), (u1 - 0.62, z, 0.24 - FRONT), (u1 - 0.26, z, 0.24 - FRONT)], [0.2, 0.31, 0.31, 0.2], **wood)
     for s in (-1, 1):  # a log follows the porch roof down the wall
-        log(b, [(s * 6.4, 6.95, 0.2 - FRONT), (s * 10.4, 4.82, 0.2 - FRONT)], 0.24, sides=8, **wood)
+        log(b, [(s * 6.4, 6.95, 0.2 - FRONT), (s * 10.4, 4.82, 0.2 - FRONT)], 0.24, **wood)
 
 
 # The bald cypress of the medallion, traced from the drone photograph; metres from the middle of the disc.
@@ -218,8 +217,8 @@ def porch(b, fine):
     for s in (-1, 1):
         q = [(0, ridge, -v0), (s * half, top(half), -v0), (s * half, top(half), -v1), (0, ridge, -v1)]
         w = half * np.hypot(1, K)
-        uv = [(0, 0), (0, w), (v1 - v0, w), (v1 - v0, 0)]
-        quad(b, q if s > 0 else q[::-1], uv=uv if s > 0 else uv[::-1], color=ROOF, mat=CORRUGATED)
+        uv = [seam(200 + s * v, d) for v, d in ((v0, 0), (v0, w), (v1, w), (v1, 0))]
+        quad(b, q[::s], uv=uv[::s], color=ROOF, mat=MIRROR)
         # its ceiling of pale boards, in the light of the lamps that hang there
         U, V = np.meshgrid(np.linspace(0, half, 5), np.linspace(v0, v1, 9), indexing="ij")
         P = np.stack([s * U, top(U) - 0.2, -V], -1).reshape(-1, 3)
@@ -227,18 +226,18 @@ def porch(b, fine):
         tri = [t for g in grid for t in ((g[0], g[1], g[2]), (g[0], g[2], g[3]))]
         b.add(P, np.tile(np.array([-s * K, -1, 0]) / np.hypot(1, K), (len(P), 1)), [t[::-1] if s > 0 else t for t in tri], uv=np.stack([V.ravel() - v0, U.ravel() * np.hypot(1, K)], 1), color=(168, 142, 110), mat=WOOD, light=glow_, prog=WITH_LAMPS)
         b.beam((0, ridge - 0.05, -v0), (s * half, top(half) - 0.05, -v0), 0.12, 0.4, caps=True, color=EDGE_, mat=WOOD)
-        log(b, [(0, ridge - 0.65, -v0 - 0.35), (s * half, top(half) - 0.65, -v0 - 0.35)], 0.26, sides=8, color=LOG)
+        log(b, [(0, ridge - 0.65, -v0 - 0.35), (s * half, top(half) - 0.65, -v0 - 0.35)], 0.26, color=LOG)
         b.beam((s * half, top(half) - 0.16, -v0), (s * half, top(half) - 0.16, -v1), 0.16, 0.36, caps=True, color=(40, 62, 54), mat=PAINT)
         for u in (4.6, 9.2):
-            log(b, [(s * u, top(u) - 0.55, -v0 + 0.5), (s * u, top(u) - 0.55, -v1)], 0.27, sides=8, color=LOG_END)
+            log(b, [(s * u, top(u) - 0.55, -v0 + 0.5), (s * u, top(u) - 0.55, -v1)], 0.27, color=LOG_END)
         snow_guards(fine, s, v0 + 0.6, v1 - 0.4, 4.2, half - 0.4, top)
         for v in np.arange(v0 + 2.0, v1 - 1.0, 3.55):  # rafter ends below the eaves
-            log(b, [(s * (half - 2.4), top(half - 2.4) - 0.52, -v), (s * (half + 0.1), top(half + 0.1) - 0.52, -v)], 0.2, sides=7, color=LOG_END)
+            log(b, [(s * (half - 2.4), top(half - 2.4) - 0.52, -v), (s * (half + 0.1), top(half + 0.1) - 0.52, -v)], 0.2, color=LOG_END)
         for k, v in enumerate((-100.2, -91.6, -83.0)):  # piers taper upwards, a log post stands on each
             p = (s * 8.3, -v)
             stonework.pier(b, fine, p, 1.2, 0.82, -2.4, 2.6, seed=11 + 3 * s + k, ground=-1.9)
-            log(b, [(p[0], 2.5, p[1]), (p[0], top(8.3) - 0.4, p[1])], 0.36, sides=9, color=LOG)
-    log(b, [(0, ridge - 0.5, -v0 + 0.6), (0, ridge - 0.5, -v1)], 0.3, sides=8, color=LOG_END)
+            log(b, [(p[0], 2.5, p[1]), (p[0], top(8.3) - 0.4, p[1])], 0.36, color=LOG)
+    log(b, [(0, ridge - 0.5, -v0 + 0.6), (0, ridge - 0.5, -v1)], 0.3, color=LOG_END)
     # stacked logs close the gable three and a half metres back; the letters stand on the lowest
     v, low = -99.1, 3.42
     panel = Polygon([(-8.4, low), (8.4, low), (8.4, top(8.4) - 0.3), (0, ridge - 0.3), (-8.4, top(8.4) - 0.3)])
@@ -246,7 +245,7 @@ def porch(b, fine):
         sheet(b, panel, (0, 0, -v), (r, 0, 0), (0, 1, 0), 0.08, color=(92, 64, 50), mat=WOOD, ao=0.7)
     for y in np.arange(low + 0.02, ridge - 0.75, 0.27):
         u = min((ridge - 0.45 - y) / K, 8.4)
-        log(b, [(-u, y, -v), (u, y, -v)], 0.16, sides=8, color=LOG, ao=0.85)
+        log(b, [(-u, y, -v), (u, y, -v)], 0.16, color=LOG, ao=0.85)
     lit = dict(color=(240, 238, 230), mat=PAINT, light=0.03, prog=WITH_POWER)
     for s, x0, x1 in (("Outdoor", -5.88, 0.6), ("World", 1.37, 5.97)):
         for g in word(s, "vollkorn", 800, x0, x1, 3.5, 5.02):
@@ -290,10 +289,3 @@ def draw(b, fine):
     signboards(b, fine)
     porch(b, fine)
     chimney(b, fine)
-
-
-def build():
-    b, fine = MeshBuilder("lodge"), MeshBuilder("lodge-fine")
-    b.ground = fine.ground = -1.0
-    draw(b, fine)
-    return b, fine

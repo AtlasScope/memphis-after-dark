@@ -21,6 +21,7 @@ import numpy as np
 import shapely
 from numba import njit
 from PIL import Image, ImageDraw
+from scipy.ndimage import grey_closing
 
 import kit
 from mesh_format import METAL, PAINT, linear
@@ -112,6 +113,7 @@ class Face:
         self.painted = []  # (shape, colour) in the order in which they cover each other
         self.lights = []  # panels
         self.share = None  # another face with the same layout, whose light can be used again
+        self.glow = 1.0  # how strongly its tubes light the board itself
         sign.faces.append(self)
 
     def u(self, u):
@@ -125,8 +127,9 @@ class Face:
         return self.at(x, y, d) - self.off
 
     # Painted sheet ------------------------------------------------------------
-    def paint(self, shape, color, d=0.0, thick=0.0, mat=PAINT, light=0.0, fine=False, edge=None, glow=True, **kw):
-        """A flat painted shape in face coordinates, standing d metres before the sheet."""
+    def paint(self, shape, color, d=0.0, thick=0.0, mat=PAINT, light=0.0, fine=False, edge=None, glow=True, back=None, **kw):
+        """A flat painted shape in face coordinates, standing d metres before the sheet. back: colour of its rear side, for
+        boards that people also see from behind."""
         import mapbox_earcut as earcut
 
         b = self.f if fine else self.b
@@ -142,6 +145,8 @@ class Face:
             t = np.where((e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0] < 0)[:, None], t[:, ::-1], t)
             p = np.array([self.local(*k, d) for k in q])
             b.add(p, np.tile(self.normal, (len(p), 1)), t, uv=q - q.min(0), color=color, mat=mat, light=light, **kw)
+            if back is not None:
+                b.add(p - self.normal * thick, np.tile(-self.normal, (len(p), 1)), t[:, ::-1], uv=q - q.min(0), color=back, mat=mat)
             if thick:
                 for r in rings:
                     for i in range(len(r)):
@@ -395,6 +400,8 @@ def pieces(sign, step=0.12, face=None, hidden=True, gain=1.0):
         if face is not None and fc is not face:
             continue
         c = gas(color)
+        if fc is not None and (p[0] - fc.corner) @ fc.normal < -0.02:
+            fc = None  # it stands free between the two faces of its sign and shines to both sides
         if len(p) == 1:
             out.append((p[0], np.zeros(3), c * 60.0 * (r / 0.026) ** 2, prog, phase, fc))
             continue
@@ -580,7 +587,7 @@ def bake_board(face, atlas, sheets, res=0.025):
             for q in getattr(clip, "geoms", [clip]):
                 if q.geom_type != "Polygon" or q.area < 1e-5:
                     continue
-                add_shape(sheets, g, q, lambda x, y: ((x - x0) / res - i0 + at[0], (y - y0) / res - j0 + at[1]), BOARD, prog, phase, top, 0.016)
+                add_shape(sheets, g, q, lambda x, y: ((x - x0) / res - i0 + at[0], (y - y0) / res - j0 + at[1]), BOARD, prog, phase, top * face.glow, 0.016)
 
 
 def circuit(face, prog, phase):
@@ -699,24 +706,42 @@ def bake_wall(sign, atlas, sheets, res=0.22, reach=5.5):
 
 
 def behind(mid, e, n):
-    """Whether a house stands between a lamp and points of the ground."""
+    """Points of the ground that a lamp does not reach: those under a house and those with a house before them."""
     if not HOUSES:
-        rings = [s["ring"] for key, s in kit.SITE.items() if s.get("roof") and key not in OPEN]
-        HOUSES.append(shapely.union_all([shapely.Polygon(r).buffer(-0.45) for r in rings]))
+        rings = [s["ring"] for key, s in kit.SITE.items() if (s.get("roof") or key in SHUT) and key not in OPEN]
+        # Neighbours are joined so that no light falls through the seams.
+        HOUSES.append(shapely.union_all([shapely.Polygon(r).buffer(0.15) for r in rings]).buffer(-0.23))
         shapely.prepare(HOUSES[0])
-    if HOUSES[0].contains(shapely.Point(mid[0], -mid[2])):  # a lamp under the eaves
-        return np.zeros(np.shape(e), bool)
     p = np.stack([np.ravel(e), np.ravel(n)], 1)
-    a = np.broadcast_to([mid[0], -mid[2]], p.shape)
-    return shapely.intersects(HOUSES[0], shapely.linestrings(np.stack([a, p], 1))).reshape(np.shape(e))
+    dark = shapely.contains_xy(HOUSES[0], p)
+    lamp = np.array([mid[0], -mid[2]])
+    if HOUSES[0].contains(shapely.Point(lamp)):
+        out = np.array(shapely.shortest_line(shapely.Point(lamp), HOUSES[0].boundary).coords)[1] - lamp
+        far = np.linalg.norm(out)
+        if far > 1.5:  # the middle of a line of lamps that goes round a corner
+            return dark.reshape(np.shape(e))
+        lamp = lamp + out * (1 + 0.05 / max(far, 0.01))  # a sign in a window shines out of it
+    lines = shapely.linestrings(np.stack([np.broadcast_to(lamp, p.shape), p], 1))
+    return (dark | shapely.intersects(HOUSES[0], lines)).reshape(np.shape(e))
 
 
 HOUSES = []
 OPEN = ("marquee", "lansky_terrace", "alfreds_patio", "tin_roof_yard")  # roofs and decks that one can walk under
+SHUT = ("alfreds_back", "handy_house")  # houses whose roofs the table does not describe
+
+
+def clusters(P, size=3.0):
+    """Numbers of the lamps that hang close together, so that each group has its own shadow of the houses."""
+    left = np.arange(len(P))
+    while len(left):
+        near = np.hypot(*(P[left] - P[left[0]])[:, [0, 2]].T) < size
+        yield left[near]
+        left = left[~near]
 
 
 def bake_floor(sign, atlas, sheets, floor, reach=7.0, res=0.35, cell=2.2):
-    """The same on the pavement and the street. floor(e, n) gives the height of the paving."""
+    """The same on the pavement and the street. floor(e, n) gives the height of the paving. The patch lies on it; that kerbs
+    and lawns rise a little above it is a matter for neon.sheet.vert.glsl."""
     src = pieces(sign, 0.4, gain=PAVING)
     if not src:
         return None
@@ -730,16 +755,21 @@ def bake_floor(sign, atlas, sheets, floor, reach=7.0, res=0.35, cell=2.2):
     gx, gz = np.meshgrid(np.linspace(x0, x1, nx), np.linspace(z0, z1, nz))
     y = floor(gx, -gz)
     pts = np.stack([gx, y, gz], -1).reshape(-1, 3)
-    E = light_at(pts, np.tile([0.0, 1.0, 0.0], (len(pts), 1)), src).reshape(nz, nx, 3)
+    up = np.tile([0.0, 1.0, 0.0], (len(pts), 1))
+    E = np.zeros((nz, nx, 3))
+    for k in clusters(P):
+        one = light_at(pts, up, [src[i] for i in k]).reshape(nz, nx, 3)
+        # Neither face of a sign lights the strip right below its box; from the ends of the tubes some light gets there.
+        E += grey_closing(one, (3, 3, 1)) * ~behind(P[k].mean(0), gx, -gz)[..., None]
     r = np.sqrt(np.maximum(np.abs(gx - (x0 + x1) / 2) / ((x1 - x0) / 2), 0) ** 4 + np.maximum(np.abs(gz - (z0 + z1) / 2) / ((z1 - z0) / 2), 0) ** 4)
-    E *= (np.clip((1 - r) / 0.35, 0, 1) * ~behind(mid, gx, -gz))[..., None]
+    E *= np.clip((1 - r) / 0.35, 0, 1)[..., None]
     if E.max() < 3:
         return mid
     img, top = encode_patch(E / 1000)
     at = atlas.put(img)
     cx, cz = max(2, int((x1 - x0) / cell) + 1), max(2, int((z1 - z0) / cell) + 1)
     vx, vz = np.meshgrid(np.linspace(x0, x1, cx), np.linspace(z0, z1, cz))
-    vy = floor(vx, -vz) + 0.03
+    vy = floor(vx, -vz)
     pos = np.stack([vx, vy, vz], -1).reshape(-1, 3)
     uv = np.stack([(vx - x0) / (x1 - x0) * (nx - 1) + at[0], (vz - z0) / (z1 - z0) * (nz - 1) + at[1]], -1).reshape(-1, 2)
     i = np.arange(cx * cz).reshape(cz, cx)
@@ -819,7 +849,7 @@ def spill(atlas, sheets, index, floor, reach=5.0, res=0.3):
         cx, cy = max(2, int((s1 - s0) / 2.0) + 1), max(2, int((o1 - o0) / 2.0) + 1)
         vs, vo = np.meshgrid(np.linspace(s0, s1, cx), np.linspace(o0, o1, cy))
         v = at(vs, vo)
-        v[..., 1] = floor(v[..., 0], -v[..., 2]) + 0.03
+        v[..., 1] = floor(v[..., 0], -v[..., 2])
         uv = np.stack([(vs - s0) / (s1 - s0) * (nx - 1) + a[0], (vo - o0) / (o1 - o0) * (ny - 1) + a[1]], -1).reshape(-1, 2)
         i = np.arange(cx * cy).reshape(cy, cx)
         q0, q1, q2, q3 = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()

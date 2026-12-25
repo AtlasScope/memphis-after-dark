@@ -1,5 +1,5 @@
 /** The river, the rain on it, and what propellers and paddles do to it. */
-import { TAU, addLoop, between, betweenLog, breathe, gauss, levelled, loopSize, noiseLoop, pick, rng, spectrum, wander, type Clip, type Rng } from './core'
+import { Biquad, TAU, addLoop, bands, between, betweenLog, breathe, db, gauss, levelled, loopSize, noiseLoop, pick, rng, spectrum, wander, type Clip, type Rng } from './core'
 
 /** Bubbles are most of what water has to say. One closing under the surface rings at 3.26 / radius and rises a little as it goes. */
 function bubble(rate: number, r: Rng, radius: number, rise = 0.1): Float32Array {
@@ -14,6 +14,15 @@ function bubble(rate: number, r: Rng, radius: number, rise = 0.1): Float32Array 
     phase += (TAU * f0 * (1 + up * t)) / rate
     x[i] = Math.sin(phase) * Math.exp(-damping * t) * Math.min(1, i / (0.0006 * rate))
   }
+  return x
+}
+
+/** The same noise with an effective value of one. */
+function even(x: Float32Array): Float32Array {
+  let e = 0
+  for (const v of x) e += v * v
+  const g = 1 / Math.sqrt(e / x.length)
+  for (let i = 0; i < x.length; i++) x[i]! *= g
   return x
 }
 
@@ -44,42 +53,84 @@ export function wash(rate: number): Clip {
   return levelled(rate, x)
 }
 
-/** Small waves arriving at a stone bank, one after another and never quite in time. */
+/** Where the splashes of a small wave sit, and how much each kind has to say. */
+const SPLASHES = [
+  [420, 0.5],
+  [800, 0.85],
+  [1500, 1.15],
+  [2700, 1.2],
+  [4600, 1.05],
+  [7400, 0.9],
+] as const
+
+/**
+ * Small waves arriving at a stone bank, one after another and never quite in time. After a ship's wake recorded on the levee
+ * of New Orleans: a wave is not one rush but a hundred splashes, first the heavy ones, then spray, then foam that fizzes out.
+ */
 export function laps(rate: number): Clip {
   const n = loopSize(22, rate)
   const out = [new Float32Array(n), new Float32Array(n)]
   const r = rng(21)
-  const hiss = noiseLoop(n, rate, 22, spectrum([
-    [120, -20],
-    [500, -4],
-    [1100, 0],
-    [2400, -5],
-    [6000, -16],
-    [11000, -30],
+  const hiss = noiseLoop(n, rate, 22, bands([
+    [100, -13],
+    [200, -6],
+    [315, -3],
+    [500, -1.5],
+    [800, 0],
+    [2000, 0],
+    [3150, -1.5],
+    [5000, -4],
+    [8000, -6.5],
+    [11000, -9],
   ]))
+  for (const x of hiss) even(x)
+  // Every splash is a breath of noise with a pitch of its own, cut from one of these.
+  const spray = SPLASHES.map(([hz], k) => even(noiseLoop(2 ** 15, rate, 23 + k, (f) => 1 / (1 + (2.2 * Math.log2(f / hz)) ** 4))[0]))
   const swell = [new Float32Array(n), new Float32Array(n)]
-  // Waves run about a second apart along the bank and break a little to one side of each other.
-  for (let t = 0; t < n / rate - 0.4; t += between(r, 0.55, 1.5)) {
-    const size = Math.pow(r(), 1.4) * 0.85 + 0.15
-    const pan = between(r, -0.9, 0.9)
-    const rise = between(r, 0.05, 0.16)
-    const fall = between(r, 0.14, 0.42)
-    const env = new Float32Array(Math.round((rise + fall * 5) * rate))
-    for (let i = 0; i < env.length; i++) {
+  const foam = [new Float32Array(n), new Float32Array(n)]
+  for (let t = 0; t < n / rate - 0.6; t += between(r, 0.65, 1.9)) {
+    const size = Math.pow(r(), 1.15) * 0.75 + 0.25
+    const pan = between(r, -0.8, 0.8)
+    const rise = between(r, 0.12, 0.3)
+    const fall = between(r, 0.16, 0.4)
+    const rush = new Float32Array(Math.round((rise + fall * 5) * rate))
+    const fizz = new Float32Array(Math.round((rise + fall * 9) * rate))
+    // The front of a wave reaches one stone after another, so it never swells smoothly.
+    const rough = wander(fizz.length, rate, 40 + Math.round(t * 100), 4, 28)
+    for (let i = 0; i < fizz.length; i++) {
       const s = i / rate
-      env[i] = s < rise ? Math.sin((s / rise) * (Math.PI / 2)) ** 2 : Math.exp(-(s - rise) / fall)
+      const shape = s < rise ? Math.sin((s / rise) * (Math.PI / 2)) ** 2 : Math.exp(-(s - rise) / fall)
+      if (i < rush.length) rush[i] = shape * db(3.2 * rough[i]!)
+      fizz[i] = (s < rise ? shape : Math.exp(-(s - rise) / (fall * 2))) * (1 + 0.25 * rough[i]!)
     }
-    panned(swell, env, t * rate, size * 0.5, pan)
+    panned(swell, rush, t * rate, size, pan)
+    panned(foam, fizz, (t + 0.08) * rate, size * size, pan)
+    const splashes = Math.round(24 + 110 * size)
+    for (let k = 0; k < splashes; k++) {
+      const late = Math.pow(r(), 1.5)
+      const when = t + rise * between(r, 0.3, 1) + late * fall * 2.8
+      // Heavy water falls first, spray hangs in the air a little longer.
+      const kind = Math.min(SPLASHES.length - 1, Math.floor(SPLASHES.length * Math.pow(r(), 1.25 - 0.6 * late)))
+      const [hz, weight] = SPLASHES[kind]!
+      const tail = between(r, 0.7, 1.6) * 0.03 * Math.pow(420 / hz, 0.55)
+      const x = new Float32Array(Math.round(tail * 6 * rate))
+      const from = Math.floor(r() * 2 ** 15)
+      for (let i = 0; i < x.length; i++) x[i] = spray[kind]![(from + i) % 2 ** 15]! * Math.exp(-i / (tail * rate)) * Math.min(1, i / (0.0015 * rate))
+      panned(out, x, when * rate, 0.3 * weight * size * Math.pow(r(), 2.2) * (1 - 0.5 * late), pan + between(r, -0.3, 0.3))
+    }
     const count = Math.round(6 + 26 * size)
     for (let k = 0; k < count; k++) {
       const when = t + rise * 0.6 + Math.pow(r(), 1.6) * fall * 2.6
-      const radius = betweenLog(r, 0.0016, 0.0075)
-      panned(out, bubble(rate, r, radius, between(r, 0.05, 0.35)), when * rate, size * between(r, 0.05, 0.4) * Math.pow(radius / 0.004, 0.8), pan + between(r, -0.25, 0.25))
+      const radius = betweenLog(r, 0.0016, 0.0105)
+      panned(out, bubble(rate, r, radius, between(r, 0.05, 0.35)), when * rate, size * between(r, 0.03, 0.22) * Math.pow(radius / 0.004, 0.6), pan + between(r, -0.25, 0.25))
     }
   }
   // Between the waves the water still runs back through the stones.
   for (let k = 0; k < (n / rate) * 9; k++) panned(out, bubble(rate, r, betweenLog(r, 0.0012, 0.004), between(r, 0.05, 0.3)), r() * n, 0.02 + 0.09 * Math.pow(r(), 3), between(r, -1, 1))
-  for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c]![i]! += hiss[c]![i]! * (0.045 + swell[c]![i]!) * 0.55
+  for (let c = 0; c < 2; c++) {
+    const high = Biquad.high(rate, 3600, 0.7).runLoop(hiss[1 - c]!.slice())
+    for (let i = 0; i < n; i++) out[c]![i]! += 0.085 * hiss[c]![i]! * (0.3 + swell[c]![i]!) + 0.1 * high[i]! * foam[c]![i]!
+  }
   return levelled(rate, out, -23)
 }
 

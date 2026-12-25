@@ -198,9 +198,12 @@ def carve(name, whole, res, ground, reach, block=2048, pad=96):
             wet_still = mask(trees[1], still) & ~wet_river
             if wet_river.any():
                 bed = read("river/bed.tif", b, shape, how=Resampling.bilinear if res < 10 else Resampling.average)
-                # Upstream and downstream of the survey, give the river a plain trough.
+                # Upstream and downstream of the survey, give the river a plain trough. A tributary above the reach of
+                # the Mississippi's backwater keeps to its own level.
                 inside = distance_transform_edt(wet_river).astype(np.float32) * res
-                bed = np.where(wet_river & np.isnan(bed), GAUGE_ZERO + 1.0 - np.minimum(inside * 0.09, 12), bed)
+                own = np.clip((z - GAUGE_ZERO - 7.0) / 3.0, 0, 1)
+                trough = (GAUGE_ZERO + 1.0 - np.minimum(inside * 0.09, 12)) * (1 - own) + (z - np.minimum(inside * 0.12, STILL_DEPTH)) * own
+                bed = np.where(wet_river & np.isnan(bed), trough, bed)
                 z = sink(z, wet_river, bed, res, reach)
                 edge = np.abs(gaussian_filter(wet_river.astype(np.float32), 1.5) - 0.5) < 0.45
                 z = np.where(edge, gaussian_filter(np.nan_to_num(z, nan=GAUGE_ZERO), 0.8), z)

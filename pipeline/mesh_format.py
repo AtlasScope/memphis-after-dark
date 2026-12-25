@@ -61,7 +61,7 @@ class MeshBuilder:
         pane in kcd/m2. The wall's uv must be metres with (0, 0) at the lower left corner of a cell: see wall().
         """
         if level is None:
-            level = 0.013 if deck else 0.030 if shop else 0.019 if use in (OFFICE, CIVIC, HOSPITAL, SCHOOL) else 0.0095
+            level = 0.013 if deck else 0.0095 if shop else 0.019 if use in (OFFICE, CIVIC, HOSPITAL, SCHOOL) else 0.0095
         if cool is None:
             cool = 1.0 if deck or shop or use in (OFFICE, CIVIC, HOSPITAL, SCHOOL) else 0.0
         v = [bay, storey, w / 2, h / 2, lift, recess, *mull, *linear(frame), bar, *linear(glass), mirror, blinds, arch, level, cool, use, float(shop), float(deck), seed]

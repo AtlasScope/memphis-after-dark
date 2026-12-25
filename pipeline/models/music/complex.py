@@ -1,7 +1,7 @@
 """Elvis Presley's Memphis, the visitors' quarter of 2017 west of the boulevard: ticket hall, soundstage, museums, restaurants.
 
-Outlines are those of OpenStreetMap (2026), roof and parapet heights come from the lidar of 2017, paving, canopies and parasols
-from the aerial photograph of June 2025, the ticket hall's front from a photograph. The other fronts, their colours and the
+Outlines follow OpenStreetMap (2026), set to the walls and roof heights of the lidar of 2017; paving, canopies and parasols are
+those of the aerial photograph of June 2025, the ticket hall's front from a photograph. The other fronts, their colours and the
 lettering of the signs are reconstructed: only the names on them are known. The exhibition hall in the west is younger than
 the survey, its height is estimated.
 """
@@ -18,18 +18,18 @@ ROOF = dict(color=(186, 186, 182), mat=MATTE)
 CLOTH = dict(color=(22, 40, 92), mat=MATTE)
 ROAD = dict(color=(34, 36, 42), mat=MATTE)
 PAVE = dict(color=(142, 132, 116), mat=CONCRETE)
-STORE = dict(frame=(170, 172, 172), glass=(26, 30, 34), shop=True, use=SHOP, level=0.028, cool=0.3)
+STORE = dict(frame=(170, 172, 172), glass=(26, 30, 34), shop=True, use=SHOP, level=0.0115, cool=0.3)
 Y = 23.05
 
-SOUND = [(2883.3, -10923.9), (2883.9, -10964.8), (2945.5, -10964.8), (2946.3, -10923.8)]
-SHOPS = [(2946.3, -10923.8), (2945.6, -10960.8), (2949.0, -10960.8), (2957.2, -10953.0), (2957.2, -10948.8), (2965.6, -10948.6), (2965.7, -10923.9)]
-SMOKE = [(2989.9, -10923.8), (2989.9, -10949.2), (2998.2, -10949.2), (2998.2, -10952.8), (3006.8, -10960.8), (3023.6, -10960.8), (3023.7, -10923.9)]
-EXHIBIT = [(2883.7, -11039.9), (2919.9, -11036.1), (2920.1, -10964.8), (2883.9, -10964.8)]
-CAREER = [(2834.0, -11102.3), (2921.8, -11102.4), (2921.6, -11052.7), (2930.7, -11052.7), (2930.7, -11036.1), (2916.8, -11036.1), (2916.8, -11040.0), (2834.0, -11039.9)]
-MIDDLE = [(2921.7, -11089.6), (2999.6, -11089.4), (2999.6, -11052.7), (2921.6, -11052.7)]
-MOTORS = [(2999.6, -11102.0), (3038.2, -11102.0), (3038.2, -11052.6), (2999.6, -11052.6)]
-CORNER = [(3010.8, -11047.9), (3043.5, -11036.0), (3052.4, -11060.3), (3038.2, -11065.5), (3010.8, -11065.5)]
-TICKETS = [(2944.7, -11016.4), (2944.7, -10985.2), (2961.2, -10985.2), (2961.2, -10977.0), (2994.1, -10977.0), (2994.1, -10985.2), (3003.1, -10985.2), (3003.1, -11016.4), (2993.7, -11016.4), (2993.7, -11034.3), (2963.0, -11034.3), (2963.0, -11016.4)]
+SOUND = [(2883.0, -10923.4), (2883.0, -10961.1), (2920.0, -10961.1), (2920.0, -10964.7), (2944.9, -10964.7), (2944.9, -10923.4)]
+SHOPS = [(2944.9, -10923.4), (2944.9, -10961.0), (2949.3, -10961.0), (2957.4, -10953.0), (2957.4, -10948.8), (2966.1, -10948.6), (2966.1, -10923.4)]
+SMOKE = [(2989.4, -10923.4), (2989.4, -10949.2), (2998.2, -10949.2), (2998.2, -10952.8), (3006.8, -10961.3), (3024.0, -10961.3), (3024.0, -10923.4)]
+EXHIBIT = [(2882.8, -11039.6), (2916.8, -11036.1), (2920.2, -11036.1), (2920.2, -10961.1), (2882.8, -10961.1)]
+CAREER = [(2833.8, -11101.9), (2920.2, -11101.9), (2920.2, -11052.2), (2929.0, -11052.2), (2929.0, -11036.1), (2916.8, -11036.1), (2916.8, -11039.4), (2833.8, -11039.4)]
+MIDDLE = [(2920.2, -11089.5), (2998.3, -11089.5), (2998.3, -11052.2), (2920.2, -11052.2)]
+MOTORS = [(2998.3, -11102.1), (3036.0, -11102.1), (3036.0, -11052.0), (2998.3, -11052.0)]
+CORNER = [(3010.8, -11047.9), (3043.5, -11036.0), (3052.4, -11060.3), (3038.2, -11065.5), (3036.0, -11065.5), (3036.0, -11052.0), (3010.8, -11052.0)]
+TICKETS = [(2943.4, -11016.2), (2943.4, -10984.2), (2962.1, -10984.2), (2962.1, -10976.7), (2993.4, -10976.7), (2993.4, -10984.2), (3002.6, -10984.2), (3002.6, -11016.2), (2993.4, -11016.2), (2993.4, -11034.5), (2962.1, -11034.5), (2962.1, -11016.2)]
 SHELTER = [(3010.0, -10975.0), (3026.0, -10975.0), (3025.8, -11016.3), (3034.3, -11039.3), (3019.1, -11044.8), (3009.6, -11017.1)]
 HALL = [(2722.4, -11012.8), (2722.4, -10902.6), (2790.6, -10902.6), (2790.6, -11012.8)]
 
@@ -90,28 +90,28 @@ def tickets(S):
     """The hall in the middle; its north front greets those who come from the car park."""
     b, d = S.main, S.fine
     S.on(Y)
-    middle = [(2961.2, -11016.4), (2961.2, -10985.2), (2994.1, -10985.2), (2994.1, -11016.4)]
-    west = [(2944.7, -11016.4), (2944.7, -10985.2), (2961.2, -10985.2), (2961.2, -11016.4)]
-    east = [(2994.1, -11016.4), (2994.1, -10985.2), (3003.1, -10985.2), (3003.1, -11016.4)]
-    south = [(2963.0, -11034.3), (2963.0, -11016.4), (2993.7, -11016.4), (2993.7, -11034.3)]
+    middle = [(2962.1, -11016.2), (2962.1, -10984.2), (2993.4, -10984.2), (2993.4, -11016.2)]
+    west = [(2943.4, -11016.2), (2943.4, -10984.2), (2962.1, -10984.2), (2962.1, -11016.2)]
+    east = [(2993.4, -11016.2), (2993.4, -10984.2), (3002.6, -10984.2), (3002.6, -11016.2)]
+    south = [(2962.1, -11034.5), (2962.1, -11016.2), (2993.4, -11016.2), (2993.4, -11034.5)]
     hall(S, middle, 6.6, 9.0, UNITS["TICKETS"])
     W = hall(S, west, 6.6, 7.95)
     hall(S, east, 6.7, 7.95)
     diner = hall(S, south, 6.95, 7.95)
     # North front: navy fascia over a deep porch with seven white posts.
-    f = S.face(*S.local([(2994.1, -10977.0), (2961.2, -10977.0)]), Y)
+    f = S.face(*S.local([(2993.4, -10976.7), (2962.1, -10976.7)]), Y)
     L = f.L
-    f.blocks([(0, L, 4.05, 6.15)], 0.0, -8.2, faces="flrt", **NAVY)
-    f.blocks([(0, L, 4.05, 6.15)], 0.0, -8.2, faces="b", color=(150, 152, 156), mat=PAINT, ao=0.6)
-    f.blocks([(0, 1.3, -1.5, 4.05), (L - 1.3, L, -1.5, 4.05)], -0.05, -8.2, faces="flr", **NAVY)
+    f.blocks([(0, L, 4.05, 6.15)], 0.0, -7.5, faces="flrt", **NAVY)
+    f.blocks([(0, L, 4.05, 6.15)], 0.0, -7.5, faces="b", color=(150, 152, 156), mat=PAINT, ao=0.6)
+    f.blocks([(0, 1.3, -1.5, 4.05), (L - 1.3, L, -1.5, 4.05)], -0.05, -7.5, faces="flr", **NAVY)
     S_ = [2.4 + (L - 4.8) * k / 6 for k in range(7)]
     for s in S_:
         post(b, f.plan(s, -1.0), Y - 0.5, Y + 4.05, 0.14, 12, **WHITE_)
-    g = f.sub(1.3, L - 1.3, -8.0)
+    g = f.sub(1.3, L - 1.3, -7.4)
     m = g.L / 2
     g.wall(0, g.L, -0.5, 4.05, color=(54, 56, 62), mat=CLADDING)
     g.blocks([(0, m - 6.2, -0.5, 1.05), (m + 6.2, g.L, -0.5, 1.05)], 0.06, 0.0, faces="ft", color=(92, 92, 92), mat=CONCRETE)
-    g.pane(m - 6.0, m + 6.0, 0.05, 3.1, 0.04, (12, 3), bar=0.08, **(STORE | dict(frame=(206, 208, 208), level=0.036)))
+    g.pane(m - 6.0, m + 6.0, 0.05, 3.1, 0.04, (12, 3), bar=0.08, **(STORE | dict(frame=(206, 208, 208), level=0.014)))
     for s in (m - 1.55, m + 1.55):
         g.blocks([(s - 1.0, s - 0.9, 0, 2.2), (s + 0.9, s + 1.0, 0, 2.2), (s - 0.05, s + 0.05, 0, 2.2), (s - 1.0, s + 1.0, 2.1, 2.22), (s - 1.0, s + 1.0, 0, 0.25)], 0.1, 0.04, faces="flrtb", fine=True, **WHITE_)
     g.blocks([(m - 6.4, m + 6.4, 3.15, 3.85)], 0.1, 0.0, faces="flrtb", color=(150, 150, 148), mat=PAINT)
@@ -148,7 +148,7 @@ def tickets(S):
     w_ = [q for q in W if q.o[0] < -0.9][0]
     doors(w_, w_.L * 0.5, 5.0, 2.95, 4)
     awn(S, -3.2, 3.2, S.frame(*np.add(w_.plan(w_.L * 0.5, 1.2), S.origin), 90), Y + 3.1, 2.4)
-    p = S.local([(3003.0, -11007.6), (3009.9, -11007.6), (3009.9, -10994.3), (3003.0, -10994.3)])
+    p = S.local([(3002.6, -11007.6), (3009.9, -11007.6), (3009.9, -10994.3), (3002.6, -10994.3)])
     prism(b, p, Y + 4.1, Y + 4.6, bottom=True, **TRIM)
     S.place("graceland-tickets", "Elvis Presley's Memphis", "Visitors' quarter of Graceland, opened in March 2017: museums, restaurants and a soundstage around a paved street.", S.local(TICKETS), Y, Y + 9.0)
 
@@ -264,7 +264,7 @@ def fronts(S):
     n_.text("AUTOMOBILE MUSEUM", x, 4.6, 0.7, 0.4, "jost", weight=700, spacing=0.08, wide=9.4, depth=0.08, color=(200, 60, 46), **(lit | dict(light=0.2)))
     doors(n_, x, 6.0, 3.0, 4)
     n_.blocks([(x - 3.6, x + 3.6, 3.12, 3.4)], 2.2, 0.0, faces="flrtb", **TRIM)
-    S.place("presley-motors", "Automobile museum", "Holds Elvis Presley's pink Cadillac of 1955 and other cars and motorcycles he owned.", S.local(MOTORS), Y, Y + 9.8)
+    S.place("presley-motors", "Automobile museum", "Shows the pink Cadillac Fleetwood of 1955 that Elvis Presley gave to his mother, and other cars and motorcycles he owned.", S.local(MOTORS), Y, Y + 9.8)
     F = hall(S, CORNER, 6.4, 7.2)
     f = side(F, (-0.34, 0.94))
     doors(f, f.L * 0.45, 9.0, 2.9, 6)
@@ -278,7 +278,7 @@ def fronts(S):
         e.pane(x - 3.6, x + 3.6, 6.6, 8.8, 0.04, (5, 1), bar=0.08, **(STORE | dict(glass=(74, 104, 128), level=0.012)))
     doors(e, e.L * 0.86, 11.0, 3.1, 8)
     e.blocks([(e.L * 0.86 - 6.6, e.L * 0.86 + 6.6, 3.3, 3.7)], 4.5, 0.0, faces="flrtb", **TRIM)
-    S.place("graceland-exhibition", "Graceland Exhibition Center", "Hall for travelling exhibitions west of the museums, built after 2017.", S.local(HALL), Y, Y + 10.2)
+    S.place("graceland-exhibition", "Graceland Exhibition Center", "Hall of 80,000 square feet for travelling exhibitions, opened on 25 May 2019.", S.local(HALL), Y, Y + 10.2)
 
 
 def parasol(S, p, y, color=(150, 26, 26)):

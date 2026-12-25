@@ -21,12 +21,12 @@ def arrive(p):
     f.cut(shapes, 4.95, top, 0.5, reveal=white, **wall)
     for c, g in zip(C, shapes):
         ring = g.buffer(0.42, join_style="mitre", mitre_limit=2).difference(g).intersection(box(0, 5.15, f.L, 20))
-        f.sheet(ring, 0.12, 0.0, light=lambda x: 0.012 * np.exp(-(x[:, 1] - 5) / 8.0) + 0.002, prog=WITH_LAMPS, **white)
+        f.sheet(ring, 0.12, 0.0, light=lambda x: 0.0013 * np.exp(-(x[:, 1] - 5) / 8.0) + 0.0002, prog=WITH_LAMPS, **white)
         for k in range(4):
             y = 5.15 + st * k
             f.blocks([(c - w / 2, c + w / 2, y, y + 0.55)], -0.32, -0.45, faces="ft", **tone(wall, 0.8))
             glass(f, c - w / 2, c + w / 2, y + 0.55, y + st if k < 3 else spring + rise, -0.42, 4, 3 if k < 3 else 4, STEEL["color"], NIGHT, use=HOTEL, level=0.015, blinds=0.35)
-    ground(f, [(c - 1.9, c + 1.9, 4.0, kinds, dict(depth=0.5, transom=0.9, lights=4, frame=STEEL["color"], stall=wall, use=SHOP, level=0.024, blinds=0.1)) for c, kinds in zip(C, ([("g", 1), ("D", 1), ("g", 1)], [("G", 1), ("D", 1.1), ("G", 1)], [("g", 1), ("g", 1)]))], 4.45, wall)
+    ground(f, [(c - 1.9, c + 1.9, 4.0, kinds, dict(depth=0.5, transom=0.9, lights=4, frame=STEEL["color"], stall=wall, use=SHOP, level=0.013, blinds=0.1)) for c, kinds in zip(C, ([("g", 1), ("D", 1), ("g", 1)], [("G", 1), ("D", 1.1), ("G", 1)], [("g", 1), ("g", 1)]))], 4.45, wall)
     trim(f, wall, white)
     canopy(f, 5.6, 10.2, 3.55, 1.4, 0.2, STEEL, rods=2, lamps=3)
     f.text("HUSTLE & DOUGH", 2.95, 3.62, 0.24, 0.12, "josefin-sans", weight=700, fine=True, color=(255, 246, 232), mat=LAMP, light=0.6, prog=WITH_POWER, depth=0.03, curve=2)
@@ -50,7 +50,7 @@ def arrive(p):
     hung(side, small, -0.28, STEEL["color"], 1, 2, use=HOTEL, level=0.015)
     sills(side, small, CREAM)
     stair_bay(p, side, *bay, 5.15, 17.7)
-    ground(side, [(1.1, 7.2, 4.0, [("g", 1), ("d", 0.6), ("g", 1)], dict(depth=0.4, transom=0.9, lights=6, frame=STEEL["color"], stall=wall, use=SHOP, level=0.024, blinds=0.1)), (9.4, 13.8, 4.0, [("g", 1), ("g", 1)], dict(depth=0.3, frame=STEEL["color"], stall=wall, use=SHOP, level=0.018)), (24.0, 26.2, 3.4, [("D", 1)], dict(depth=0.3, frame=STEEL["color"], use=SHOP))], 4.45, wall)
+    ground(side, [(1.1, 7.2, 4.0, [("g", 1), ("d", 0.6), ("g", 1)], dict(depth=0.4, transom=0.9, lights=6, frame=STEEL["color"], stall=wall, use=SHOP, level=0.013, blinds=0.1)), (9.4, 13.8, 4.0, [("g", 1), ("g", 1)], dict(depth=0.3, frame=STEEL["color"], stall=wall, use=SHOP, level=0.018)), (24.0, 26.2, 3.4, [("D", 1)], dict(depth=0.3, frame=STEEL["color"], use=SHOP))], 4.45, wall)
     trim(side, wall, white)
     for g in (p.face((15.8, 50.0), (0.3, 49.2)), p.face((0.3, 49.2), (0, 0))):
         g.win(0, g.L, 5.0, top - 0.6, 4, max(2, int(g.L / 5.2)), dict(w=1.25, h=1.85, recess=0.2, mull=(0, 0.92), bar=0.05, frame=STEEL["color"], use=HOTEL, level=0.015), **wall)
@@ -153,9 +153,9 @@ def bbq(p):
     f = p.face((0, 0), (30.53, 0))
     # Western half as in a photograph taken across the car park: single windows over a blue belt. The entrance is a guess.
     holes = [(s - 0.62, s + 0.62, 1.98, 3.5) for s in np.arange(15.4, 29.6, 2.25)]
-    ground(f, [(3.2, 7.2, 3.0, [("g", 1.2), ("D", 1.6), ("g", 1.2)], dict(depth=0.3, transom=0.6, frame=(196, 196, 190), stall=cobalt, level=0.03, blinds=0.05))], 4.6, wall, s1=13.6)
+    ground(f, [(3.2, 7.2, 3.0, [("g", 1.2), ("D", 1.6), ("g", 1.2)], dict(depth=0.3, transom=0.6, frame=(196, 196, 190), stall=cobalt, level=0.017, blinds=0.05))], 4.6, wall, s1=13.6)
     opened(f, holes, -1.6, 4.6, 0.14, s0=13.6, **wall)
-    hung(f, holes, -0.1, (112, 122, 134), 1, 2, use=SHOP, level=0.024, blinds=0.1)
+    hung(f, holes, -0.1, (112, 122, 134), 1, 2, use=SHOP, level=0.013, blinds=0.1)
     parapet(f, stepped(f.L, 5.45, [(0.0, 0.0), (10.2, 0.4), (20.4, 0.0)]), 4.6, wall, 0.3, cobalt)
     f.blocks([(13.6, f.L, 1.78, 1.96)], 0.05, faces="flrtb", **cobalt)
     f.sheet(shapely.union_all([box(0, -1.2, 3.1, 0.55), box(7.3, -1.2, f.L, 0.55), box(8.4, 0.5, 13.6, 4.4)]), 0.02, **cobalt)
@@ -170,7 +170,7 @@ def bbq(p):
     # Barrel roof between two gables.
     v = np.linspace(21.0, 33.0, 13)
     h = 5.6 + 4.5 * (1 - ((v - 27.0) / 6.0) ** 2) ** 0.62
-    quads(p.b, [[up((30.5, a), y), up((0, a), y), up((0, b), z), up((30.5, b), z)] for a, b, y, z in zip(v, v[1:], h, h[1:])], [[(0, 0), (30, 0), (30, 1), (0, 1)]] * 12, color=blue["color"], mat=METAL)
+    quads(p.b, [[up((0, a), y), up((30.5, a), y), up((30.5, b), z), up((0, b), z)] for a, b, y, z in zip(v, v[1:], h, h[1:])], [[(0, 0), (30, 0), (30, 1), (0, 1)]] * 12, color=blue["color"], mat=METAL)
     arc = poly([(21.0, 4.0), *zip(v, h), (33.0, 4.0)])
     p.face((30.53, 0), (30.53, 40)).sheet(arc, 0.02, **wall)
     p.face((-0.03, 40), (-0.03, 0)).sheet(shapely.affinity.scale(arc, -1, 1, origin=(20, 0)), 0.02, **wall)
@@ -230,10 +230,10 @@ def powerhouse(p):
         glazed = i in (1, 2)
         opened(f, [(1.2, f.L - 1.2, 0.0, 3.3), (2.0, f.L - 2.0, 5.2, 7.0)] if glazed else [], -2.0, 8.2, 0.25, **grey)
         if glazed:
-            shopfront(f, 1.2, f.L - 1.2, 3.3, [("G", 1), ("D", 1), ("G", 1)], depth=0.25, transom=0.8, frame=(44, 46, 48), use=SHOP, level=0.042, blinds=0.0)
-            glass(f, 2.0, f.L - 2.0, 5.2, 7.0, -0.2, 4, 1, (44, 46, 48), use=SHOP, level=0.03, blinds=0.0)
+            shopfront(f, 1.2, f.L - 1.2, 3.3, [("G", 1), ("D", 1), ("G", 1)], depth=0.25, transom=0.8, frame=(44, 46, 48), use=SHOP, level=0.023, blinds=0.0)
+            glass(f, 2.0, f.L - 2.0, 5.2, 7.0, -0.2, 4, 1, (44, 46, 48), use=SHOP, level=0.017, blinds=0.0)
             canopy(f, 0.4, f.L - 0.4, 3.6, 1.9, 0.5, tar, lamps=4)
-            f.text("CINEMA", f.L / 2, 3.68, 0.36, 1.93, "archivo-black", spacing=0.12, color=(255, 170, 50), mat=LAMP, light=1.2, prog=WITH_POWER, depth=0.05)
+            f.text("CINEMA", f.L / 2, 3.68, 0.36, 1.93, "archivo-black", spacing=0.12, color=(255, 150, 44), mat=LIGHTBOX, light=0.03, prog=WITH_POWER, depth=0.05)
     walls(p.b, rect(21.1, -15.6, 35.5, -3.3), 8.35, 8.7, **tar)
     lid(p.b, rect(21.1, -15.6, 35.5, -3.3), 8.7, **tar)
     flatten(p.b, box(21.1, -15.6, 35.5, -3.3), lambda q: np.stack([q[:, 0], np.full(len(q), 8.35), -q[:, 1]], 1), -UP, True, color=(150, 146, 138), mat=PAINT, ao=0.55)
@@ -248,7 +248,7 @@ def powerhouse(p):
     s = f.L - 25.0
     f.blocks([(s - 1.3, s + 1.3, -1.5, 13.0)], 0.7, 0.0, faces="flrt", **new)
     for k, ch in enumerate("CINEMA"):
-        f.text(ch, s, 9.0 - k * 1.05, 0.72, 0.82, "archivo-black", color=(255, 200, 46), mat=PAINT, depth=0.1, light=0.9, prog=WITH_POWER, curve=4)
+        f.text(ch, s, 9.0 - k * 1.05, 0.72, 0.82, "archivo-black", color=(255, 138, 40), mat=LIGHTBOX, depth=0.1, light=0.03, prog=WITH_POWER, curve=4)
     f.blocks([(s - 0.75, s + 0.75, 3.4, 10.1)], 0.76, 0.7, faces="flrtb", **tar)
     for i, q in enumerate(((-20, 9, 4, 2.4, 1.9), (-8, 9, 4, 2.4, 1.9), (-28, 9, 3, 2, 1.6))):
         unit(p, *q[:4], 11.0, 11.0 + q[4])
@@ -276,20 +276,20 @@ def hall(p, ring, top, wall, tar):
 
 
 def chimney(p, c, wall):
-    """Eight-sided brick stack on a square foot; white MALCO down its street side under a yellow bolt, bulbs up its edges."""
+    """Eight-sided brick stack on a square foot; MALCO down its street side under a bolt: white letters by day, their orange tubes at night."""
     p.b.box(up(c, 8.6), (3.1, 3.6, 3.1), skip=("-y",), **wall)
     p.b.box(up(c, 10.5), (3.35, 0.3, 3.35), **wall)
     r = lambda y: 1.38 - 0.55 * (y - 10.6) / 27.2
     cone(p.b, c, [(r(10.6), 10.6), (r(24.0), 24.0), (r(36.6), 36.6), (r(36.6) + 0.1, 36.7), (r(36.6) + 0.12, 37.6), (0.55, 37.8)], sides=8, **wall)
     # The flat towards the avenue; the stack leans back a little as it narrows.
     f = p.face((c[0] + 1.2, c[1]), (c[0] - 1.2, c[1]))
-    white = dict(color=(224, 224, 218), mat=PAINT, light=0.5, prog=WITH_POWER, depth=0.14)
+    white = dict(color=(224, 224, 218), mat=PAINT, depth=0.14)
     for k, ch in enumerate("MALCO"):
         y = 24.0 - k * 2.25
         f.text(ch, 1.2, y, 1.45, r(y) + 0.12, "archivo-black", **white)
-        f.text(ch, 1.2, y, 1.45, r(y) + 0.28, "archivo-black", fine=True, line=0.03, color=(255, 196, 80), mat=LAMP, light=1.6, prog=WITH_POWER, depth=0.0, curve=2)
+        f.text(ch, 1.2, y, 1.45, r(y) + 0.28, "archivo-black", line=0.1, color=(255, 112, 34), mat=LIGHTBOX, light=0.03, prog=WITH_POWER, depth=0.0, curve=3)
     bolt = poly([(1.05, 29.6), (1.55, 29.6), (1.32, 28.55), (1.62, 28.55), (0.98, 26.6), (1.15, 27.95), (0.86, 27.95)])
-    f.sheet(bolt, r(28) + 0.2, r(28) + 0.05, side=paint(150, 110, 30), color=(255, 206, 58), mat=PAINT, light=0.9, prog=WITH_POWER)
+    f.sheet(bolt, r(28) + 0.2, r(28) + 0.05, side=paint(150, 110, 30), color=(255, 136, 44), mat=LIGHTBOX, light=0.03, prog=WITH_POWER)
     pts = [up((c[0] + (r(y) + 0.05) * np.cos(a), c[1] + (r(y) + 0.05) * np.sin(a)), y) for a in (np.pi / 4, 3 * np.pi / 4) for y in np.arange(11.0, 36.4, 0.55)]
     pips(p.d, pts, 0.05, (255, 222, 160), 5.0, WITH_POWER, 0.0)
 
@@ -376,7 +376,7 @@ def artspace(p):
     for i, f in enumerate(p.faces(q)):
         if i in (0, 2):
             n = int(round(f.L / 3.55))
-            shopfront(f, 0.6, f.L - 0.6, 3.5, [("G", 2), ("D", 1), ("G", 2)] * 4, depth=0.5, transom=0.8, lights=24, frame=(70, 74, 78), use=SHOP, level=0.024, blinds=0.15)
+            shopfront(f, 0.6, f.L - 0.6, 3.5, [("G", 2), ("D", 1), ("G", 2)] * 4, depth=0.5, transom=0.8, lights=24, frame=(70, 74, 78), use=SHOP, level=0.013, blinds=0.15)
             opened(f, [(0.6, f.L - 0.6, -3, 3.5)], -1.5, 4.2, 0.0, **dict(color=(84, 88, 96), mat=PAINT))
             f.win(0, f.L, 4.2, 13.8, 3, n, dict(w=1.55, h=1.5, recess=0.2, mull=(0, 0.75), bar=0.075, frame=lime, use=FLATS, blinds=0.35), **rib)
         else:
@@ -533,7 +533,7 @@ def wiseacre(p):
     lid(p.b, ccw(soffit), 0.55, color=(120, 98, 74), mat=WOOD)
     # Planted wall east of the porch under a row of small floods.
     f = p.face(P(ps + 0.3, 0), P(Ls - 6.0, 0))
-    f.blocks([(0, f.L, 0.0, 8.8)], 0.35, 0.0, faces="flrt", color=(46, 78, 36), mat=PLANTING, light=lambda x: 0.006 * np.clip((x[:, 1] - 1) / 8, 0, 1), prog=WITH_LAMPS)
+    f.blocks([(0, f.L, 0.0, 8.8)], 0.35, 0.0, faces="flrt", color=(46, 78, 36), mat=PLANTING, light=lambda x: 0.0005 * np.clip((x[:, 1] - 1) / 8, 0, 1), prog=WITH_LAMPS)
     for x in f.row(3.0):
         f.d.beam(f.at(x, 9.4, 0.0), f.at(x, 9.5, 0.9), 0.05, 0.05, **steel)
         p.d.box(f.at(x, 9.4, 0.95), (0.16, 0.12, 0.16), color=(255, 250, 240), mat=LAMP, light=6.0, prog=WITH_LAMPS)
@@ -550,10 +550,10 @@ def wiseacre(p):
 def porch_wall(f, rib):
     """Behind the mesh: white framed shop glass, above it broad bands of green, drawn anew and not after the mural there."""
     f.wall(0, f.L, -1.5, 0.55, 0.0, **rib)
-    shop = dict(use=SHOP, shop=True, level=0.048, blinds=0.0)
+    shop = dict(use=SHOP, shop=True, level=0.026, blinds=0.0)
     shopfront(f, 0.6, f.L - 0.6, 4.7, [("G", 2), ("D", 1), ("G", 2), ("G", 2)], depth=0.12, transom=1.6, lights=int(f.L / 1.3), frame=(208, 208, 202), h0=0.55, **{k: v for k, v in shop.items() if k != "shop"})
     opened(f, [(0.6, f.L - 0.6, 0, 4.7)], 0.55, 5.0, 0.0, **rib)
-    glowing = dict(light=0.035, prog=WITH_LAMPS)
+    glowing = dict(light=0.0004, prog=WITH_LAMPS)
     f.wall(0, f.L, 5.0, 12.1, 0.0, color=(34, 92, 66), mat=PAINT, **glowing)
     layers = []
     x = np.linspace(0, f.L, max(24, int(f.L * 1.6)))

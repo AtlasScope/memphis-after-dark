@@ -15,7 +15,8 @@ POLE = dict(color=(118, 40, 32), mat=PAINT)
 JADE = dict(color=(48, 132, 112), mat=PAINT)
 RED, TEAL, GOLD, INK, BLUE, PALE = (118, 42, 33), (44, 124, 106), (190, 150, 66), (48, 38, 32), (52, 92, 122), (206, 202, 190)
 MIX = (RED, TEAL, GOLD, INK, RED, TEAL)
-TOP, LEAN = 11.25, 0.115  # height of the pylons below the cornice, how far the fronts lean back per metre
+TOP, LEAN = 11.25, 0.128  # height of the pylons below the cornice, how far the fronts lean back per metre
+WEST, EAST = (-28.0, 7.05, -7.75, 35.5), (6.75, 7.05, 27.6, 35.5)  # the houses behind the gate
 
 
 class Lean(Face):
@@ -147,11 +148,12 @@ def pylon(S, Z, u0, u1, flip):
     b, d = S.main, S.fine
     side = 0.2 * TOP
     outer, inner = (u0, u1) if flip > 0 else (u1, u0)
-    lo = [(u0, -1.9), (u1, -1.9), (u1, 3.9), (u0, 3.9)]
-    t0, t1 = u0 + side * (1 if flip > 0 else 0.55), u1 - side * (0.55 if flip > 0 else 1)
-    hi = [(t0, -1.9 + LEAN * TOP), (t1, -1.9 + LEAN * TOP), (t1, 3.9 - LEAN * TOP), (t0, 3.9 - LEAN * TOP)]
+    v0, v1 = -1.0, 3.7
+    lo = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+    t0, t1 = u0 + side * 0.6, u1 - side * 0.6
+    hi = [(t0, v0 + LEAN * TOP), (t1, v0 + LEAN * TOP), (t1, v1 - LEAN * TOP), (t0, v1 - LEAN * TOP)]
     base = [(p[0] + (p[0] - q[0]) * 1.2 / TOP, p[1] + (p[1] - q[1]) * 1.2 / TOP) for p, q in zip(lo, hi)]
-    f = Lean(S.main, S.fine, Z(u0, -1.9), Z(u1, -1.9), Y, S.close)
+    f = Lean(S.main, S.fine, Z(u0, v0), Z(u1, v0), Y, S.close)
     # The front with its low service door near the gate.
     m = (inner - flip * 3.6) - u0
     g = shapely.Polygon([(-0.24, -1.2), (u1 - u0 + 0.24, -1.2), (t1 - u0, TOP), (t0 - u0, TOP)])
@@ -200,14 +202,14 @@ def pylon(S, Z, u0, u1, flip):
 def gate(S, Z):
     """The lower wall between the towers with its three portals."""
     b, d = S.main, S.fine
-    f = S.face(Z(-8.8, -2.05), Z(8.0, -2.05), Y)
+    f = S.face(Z(-8.8, -0.6), Z(8.0, -0.6), Y)
     M, H = f.L / 2, 7.55
     doors = [M - 4.65, M, M + 4.65]
     holes = [shapely.box(x - 1.32, -1.2, x + 1.32, 5.75) for x in doors]
     f.cut(shapely.box(0, -1.2, f.L, H), holes, depth=3.4, **SAND, light=0.0014, prog=WITH_LAMPS)
-    k = S.face(Z(8.0, 1.6), Z(-8.8, 1.6), Y)
+    k = S.face(Z(8.0, 2.95), Z(-8.8, 2.95), Y)
     k.cut(shapely.box(0, -1.2, k.L, H), [shapely.box(k.L - x - 1.32, -1.2, k.L - x + 1.32, 5.75) for x in doors], depth=0.05, **SAND)
-    r = [Z(-8.8, -2.05), Z(8.0, -2.05), Z(8.0, 1.6), Z(-8.8, 1.6)]
+    r = [Z(-8.8, -0.6), Z(8.0, -0.6), Z(8.0, 2.95), Z(-8.8, 2.95)]
     run(b, r[:2], [(0.0, 0.0), (0.09, 0.03), (0.12, 0.09), (0.09, 0.15), (0.02, 0.18), (0.05, 0.36), (0.14, 0.52), (0.36, 0.62), (0.36, 0.78), (0.0, 0.78)], Y + H, **CAP)
     run(b, r[2:], [(0.0, 0.0), (0.05, 0.36), (0.36, 0.62), (0.36, 0.78), (0.0, 0.78)], Y + H, **CAP)
     lid(b, r, Y + H + 0.74, color=(150, 142, 130), mat=MATTE)
@@ -230,7 +232,6 @@ def gate(S, Z):
         f.blocks([(x - 1.32, x + 1.32, h, h + 0.09) for h in (0.12, 1.5, 2.55)] + [(x + s - 0.05, x + s + 0.05, 0.05, 2.7) for s in (-1.27, -0.05, 0.05, 1.27)], -0.9, -0.98, faces="flrtb", **JADE)
         s = x - 1.2 + np.arange(20) * 0.1265
         f.blocks([(q - 0.014, q + 0.014, 0.2, 2.56) for q in s], -0.92, -0.95, faces="flr", fine=True, **JADE)
-    c = Z(-0.4, -0.2)
     for x in doors:
         S.close.box(f.at(x, 5.7, -1.7), (0.4, 0.08, 0.4), yaw=Z.heading, color=(255, 214, 160), mat=LAMP, light=1.2, prog=WITH_LAMPS)
     for x in (M - 6.9, M + 6.9):
@@ -277,11 +278,11 @@ def animals(S, Z):
             plate(d, put(shapely.Point(eye).buffer(0.014, quad_segs=2)), at + out * 0.22, right, depth=0.005, color=INK, mat=MATTE)
 
 
-def court(S, Z):
-    """The two houses behind the gate, the avenue between them and the brick square before it."""
+def court(S, Z, A):
+    """The two houses behind the gate, the avenue between them and the brick square before it. A: frame of the paving."""
     b, d = S.main, S.fine
-    for ring in (Z.rect(-29.0, 6.4, -8.1, 36.4), Z.rect(6.9, 6.8, 28.2, 37.0)):
-        r = ccw(ring)
+    for ring in (WEST, EAST):
+        r = ccw(Z.rect(*ring))
         walls(b, r, Y - 1.5, Y + 7.2, **SAND)
         run(b, r, [(0.0, 0.0), (0.09, 0.03), (0.09, 0.14), (0.02, 0.17), (0.05, 0.36), (0.14, 0.52), (0.36, 0.62), (0.36, 0.8), (0.0, 0.8)], Y + 7.2, closed=True, **CAP)
         deck(b, r, Y + 7.6, Y + 8.0, 0.4, roof=dict(color=(92, 92, 90), mat=MATTE), wall=CAP)
@@ -293,30 +294,30 @@ def court(S, Z):
                 if i % 2 == 0:
                     f.pane(p + 1.1, q - 1.1, 0.15, 3.0, 0.02, mull=(2, 1), frame=(60, 52, 44), glass=(26, 30, 32), use=SHOP, level=0.006, cool=0.1, bar=0.06, blinds=0.1)
             f.blocks([(0, f.L, 0.0, 0.5), (0, f.L, 5.0, 5.12)], 0.05, 0.0, faces="ft", fine=True, **SAND2)
-    carpet(b, Z.rect(-8.1, 1.7, 6.9, 46.0), S.origin, 0.13, 6.0, holes=[Z.rect(-2.9, 23.6, 1.3, 36.4)], color=(150, 106, 78), mat=BRICK)
-    y = S.ground(Z(-0.8, 30.0)) + 0.35
-    prism(b, Z.rect(-2.9, 23.6, 1.3, 36.4), y - 0.9, y, top=False, **GREY)
-    lid(b, Z.rect(-2.9, 23.6, 1.3, 36.4), y, holes=[Z.rect(-2.4, 24.1, 0.8, 35.9)], **GREY)
-    lid(b, Z.rect(-2.4, 24.1, 0.8, 35.9), y - 0.12, color=(38, 78, 98), mat=POOL)
-    square = [Z(u, v) for u, v in ((-24.0, -2.0), (22.8, -2.0), (22.8, -12.0), (21.0, -30.0), (21.5, -44.0), (-14.0, -46.0), (-19.5, -34.0), (-21.5, -16.0))]
+    carpet(b, Z.rect(-7.75, 3.0, 6.75, 46.0), S.origin, 0.13, 6.0, holes=[A.rect(-2.9, 23.6, 1.3, 36.4)], color=(150, 106, 78), mat=BRICK)
+    y = S.ground(A(-0.8, 30.0)) + 0.35
+    prism(b, A.rect(-2.9, 23.6, 1.3, 36.4), y - 0.9, y, top=False, **GREY)
+    lid(b, A.rect(-2.9, 23.6, 1.3, 36.4), y, holes=[A.rect(-2.4, 24.1, 0.8, 35.9)], **GREY)
+    lid(b, A.rect(-2.4, 24.1, 0.8, 35.9), y - 0.12, color=(38, 78, 98), mat=POOL)
+    square = [A(u, v) for u, v in ((-24.0, -2.0), (22.8, -2.0), (22.8, -12.0), (21.0, -30.0), (21.5, -44.0), (-14.0, -46.0), (-19.5, -34.0), (-21.5, -16.0))]
     carpet(b, square, S.origin, 0.13, 8.0, skirt=0.4, color=(120, 92, 79), mat=BRICK)
     at = lambda q: GROUND.many(np.asarray(q, float) + np.asarray(S.origin))
     for v in np.arange(-8.0, -44.0, -6.0):
-        ribbon(d, [Z(-13.8, v + 3.0), Z(13.4, v + 3.0)], 0.35, at, 0.16, step=6.0, color=(96, 66, 58), mat=BRICK)
+        ribbon(d, [A(-13.8, v + 3.0), A(13.4, v + 3.0)], 0.35, at, 0.16, step=6.0, color=(96, 66, 58), mat=BRICK)
     for u in (-8.2, 7.4):
-        ribbon(d, [Z(u, -2.4), Z(u, -44.0)], 0.35, at, 0.155, step=6.0, color=(96, 66, 58), mat=BRICK)
+        ribbon(d, [A(u, -2.4), A(u, -44.0)], 0.35, at, 0.155, step=6.0, color=(96, 66, 58), mat=BRICK)
 
 
 def build(S):
-    Z = S.frame(5984, 555, 15.5)
+    Z, way = S.frame(5984, 555, 16.45), S.frame(5984, 555, 15.5)
     S.on(Y)
     pylon(S, Z, -24.0, -7.8, 1)
     pylon(S, Z, 7.0, 23.0, -1)
     gate(S, Z)
-    animals(S, Z)
-    court(S, Z)
+    animals(S, way)
+    court(S, Z, way)
     S.place("memphis-zoo-gate", "Memphis Zoo, Egyptian gate", "Entrance of 1990 in the form of a temple gate, a play on the city's name. Its painted signs tell of the zoo and name its animals; the way to it is lined with white cut-out beasts. The zoo goes back to 1906 and to Natch, a bear kept on a chain in Overton Park.",
-            Z.rect(-24.4, -2.4, 23.4, 4.2), Y, Y + 12.2)
-    S.place("memphis-zoo-court", "Memphis Zoo, Avenue of the Animals", "The two houses behind the gate frame the first court of the zoo.", Z.rect(-29.0, 6.4, 28.2, 37.0), Y, Y + 8.0, basis="inferred", clear=False)
-    S.clear(Z.rect(-29.0, 6.4, -8.1, 36.4))
-    S.clear(Z.rect(6.9, 6.8, 28.2, 37.0))
+            Z.rect(-24.2, -1.3, 23.2, 4.0), Y, Y + 12.2)
+    S.place("memphis-zoo-court", "Memphis Zoo, Avenue of the Animals", "The two houses behind the gate frame the first court of the zoo.", Z.rect(-28.2, 6.9, 27.8, 35.7), Y, Y + 8.0, basis="inferred", clear=False)
+    S.clear(Z.rect(*WEST))
+    S.clear(Z.rect(*EAST))

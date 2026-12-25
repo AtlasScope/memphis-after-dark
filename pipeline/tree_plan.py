@@ -15,7 +15,9 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+from PIL import Image
 from rasterio.enums import Resampling
+from rasterio.windows import from_bounds
 from scipy import ndimage
 
 import tree_forms as tf
@@ -94,6 +96,9 @@ def evergreen(t, green):
     # odds that the lidar gives for a tree on ground that green.
     odds = np.interp(green, (0.45, 0.525, 0.575, 0.625, 0.70), (0.03, 0.10, 0.25, 0.48, 0.75))
     score = np.where(np.isnan(t["opaque"]), np.where(noise(t["e"], t["n"], 13) < odds, 0.8, 0.2), score)
+    # A crown that fills a good part of a pixel of the satellite and leaves it brown is bare, whatever stopped the lidar.
+    best = np.max([winter_green(t["e"] + x, t["n"] + y) for x in (-7, 0, 7) for y in (-7, 0, 7)], 0)
+    score = np.where((best < 0.36) & (t["radius"] > 3), np.minimum(score, 0.3), score)
     return np.where(t["young"] > 0, 0.08, score)
 
 
@@ -123,15 +128,15 @@ def kinds(t, place, ever):
             if not len(m):
                 continue
             names = list(weights)
-            fit = np.stack([np.exp(-((slim[m] - np.log(SHAPE[a][1] / SHAPE[a][0])) ** 2) / 0.2) for a in names], 1)
+            fit = np.stack([np.exp(-((slim[m] - np.log(SHAPE[a][1] / SHAPE[a][0])) ** 2) / 0.11) for a in names], 1)
             p = fit * np.array([weights[a] for a in names]) + 1e-6
             c = np.cumsum(p, 1) / p.sum(1, keepdims=True)
             out[m] = np.array(names, dtype=object)[(c < pick[m][:, None]).sum(1).clip(0, len(names) - 1)]
     green = ever > 0.5
     tall = (t["skirt"] > 0.4) & (h > 9) | (h > 17.5)
     broad = r / np.maximum(h, 1) > 0.3
-    # No pine is nearly as wide as it is tall.
-    tall &= r / np.maximum(h, 1) < np.where(h < 20, 0.42, 0.6)
+    # A broad one is an old magnolia; what is broad and too tall for that is several pines.
+    tall &= (r / np.maximum(h, 1) < 0.4) | (h > 21)
     out[green & tall] = "pine"
     out[green & ~tall & broad & (h > 5)] = "magnolia"
     out[green & ~tall & ~(broad & (h > 5))] = "cedar"
@@ -143,6 +148,35 @@ def kinds(t, place, ever):
     out[(out == "shrub") & (h > 5.5)] = "cedar"
     out[(out == "cedar") & ~green] = np.where(np.isin(place, ("bottom", "shore", "swamp")), "willow", "small")[(out == "cedar") & ~green]
     return out
+
+
+# How much wider for its height than its model a tree of each kind may be, before it is more likely several.
+WIDEST = {"oak": 1.7, "vase": 1.65, "upright": 1.6, "bottom": 1.6, "willow": 1.4, "cypress": 1.6, "pine": 1.4, "magnolia": 1.45, "small": 1.5, "pear": 1.4,
+          "cedar": 1.4, "young": 1.6, "shrub": 1.25}
+
+
+def parted(t):
+    """What the survey drew as one crown may be several, and a model pulled much wider than it was grown looks like a bean or a
+    lollipop: two to four trees of the kind that fill the same circle take its place, as far as walls and roads let them."""
+    pull = t["radius"] / (np.array([SHAPE[k][1] / SHAPE[k][0] for k in t["kind"]]) * t["height"])
+    most = np.array([WIDEST[k] for k in t["kind"]])
+    # Beds of Tom Lee Park have their sizes from the plan; thickets that only the picture shows were laid as wide discs.
+    wide = (pull > most) & ((t["young"] == 0) | np.isin(t["kind"], ("shrub", "willow")))
+    a = pick(t, wide)
+    n = np.clip(np.ceil((pull / most)[wide] ** 2 * 1.2), 2, 4).astype(int)
+    parts = []
+    for j in range(4):
+        m = n > j
+        p = pick(a, m)
+        turn = 2 * np.pi * (noise(p["e"], p["n"], 41) + (j + 0.5 * noise(p["e"], p["n"], 42 + j)) / n[m])
+        size = np.array([1, 1, 0.66, 0.58, 0.53])[n[m]] * (0.88 + 0.24 * noise(p["e"], p["n"], 46 + j))
+        off = p["radius"] * np.clip(1 - size, 0.2, 0.6)
+        up = 1.0 if j == 0 else 0.76 + 0.24 * noise(p["e"], p["n"], 50 + j)
+        parts.append(p | {"e": p["e"] + np.cos(turn) * off, "n": p["n"] + np.sin(turn) * off, "radius": p["radius"] * size, "height": p["height"] * up})
+    parts = join(parts)
+    placed = place_all(parts)
+    print(f"{wide.sum()} crowns too wide for one tree became {len(placed['e'])} trees of {len(parts['e'])} tried")
+    return join((pick(t, ~wide), {k: placed[k] for k in t}))
 
 
 def habitat(site, t):
@@ -282,6 +316,40 @@ def wider():
     return t
 
 
+def brush(like):
+    """Weeds, vines and saplings, as high as a man by June, close the wild banks of the river wherever no crown does. The picture
+    of June 2025 shows where, as light green that is neither lawn nor crown; the single plants and their heights are made up."""
+    c, (x0, y0, x1, y1) = 4, (-1700, R0[1], 700, R0[3])
+    shape = ((y1 - y0) // c, (x1 - x0) // c)
+
+    def read(path, band=1):
+        with rasterio.open(path) as d:
+            return d.read(band, window=from_bounds(x0, y0, x1, y1, d.transform), out_shape=shape, resampling=Resampling.average).astype(np.float32)
+
+    red, near = (read(RAW / "imagery/r0_2025_030.tif", b) for b in (1, 4))
+    crown = read(WORK / "canopy.tif") / 255
+    # surface.py knows the lawns, the fields and what is paved, in cells of 2 m.
+    code = np.asarray(Image.open(OUT / "ground/surface.webp").convert("L"))[1::2, 1::2][:, (x0 - R0[0]) // c :][:, : shape[1]]
+    grown = ((near - red) / np.maximum(near + red, 12) > 0.25) & (crown < 0.35) & (ndimage.uniform_filter(crown, 5) < 0.5) & np.isin(code, (0, 2, 3, 5, 6, 7))
+    n, e = np.mgrid[y0 + 1.5 : y1 : 2.8, x0 + 1.6 : x1 : 3.2]
+    e[1::2] += 1.6
+    e, n = e.ravel(), n.ravel()
+    e, n = e + 1.8 * (noise(e, n, 61) - 0.5), n + 1.8 * (noise(e, n, 62) - 0.5)
+    ok = grown[((y1 - n) / c).astype(int).clip(0, shape[0] - 1), ((e - x0) / c).astype(int).clip(0, shape[1] - 1)] & (noise(e, n, 63) < 0.9)
+    e, n = e[ok], n[ok]
+    ground = sample(RAW / "ground/r1_4m.tif", e, n)
+    low = ground - GAUGE_ZERO < 13.5  # as in habitat()
+    e, n, ground = e[low], n[low], ground[low]
+    one = np.ones(len(e))
+    h = 1.4 + 1.3 * patchy(e, n, 17, 64) ** 1.5 + 0.8 * noise(e, n, 65) ** 2
+    t = {k: 0 * one for k in like} | {"e": e, "n": n, "height": h, "radius": 0.7 * h + 0.35, "ground": ground}
+    t |= {"look": one, "young": one, "bright": 255 * one, "core": one, "kind": np.full(len(e), "shrub", dtype=object)}
+    t = place_all(t)
+    t = pick(t, np.isin(t["place"], ("bottom", "shore", "swamp")))
+    print(len(t["e"]), "plants of brush on the banks of the river")
+    return {k: t[k] for k in like}
+
+
 def squeeze(data):
     """gzip for numbers that are mostly small differences: up to 6 % less than with the usual strategy."""
     z = zlib.compressobj(9, zlib.DEFLATED, 31, 8, zlib.Z_FILTERED)
@@ -327,7 +395,10 @@ def models(t):
     tint = np.digitize(b, np.nanquantile(b, (0.2, 0.5, 0.8))) if len(b) > 20 else np.ones(len(b), int)
     host = np.isin(t["kind"], ("oak", "vase", "upright", "bottom")) & (t["height"] > 13)
     ball = host & (noise(t["e"], t["n"], 31) < 0.24)
-    return m | tint << 5 | ball.astype(int) << 7
+    # On small plants the same bit marks the wild and the native ones: redbuds, not crepe myrtles, and bushes that winter bares.
+    wild = np.isin(t["place"], ("bottom", "shore", "swamp")) | t["wild"].astype(bool) if "wild" in t else np.zeros(len(b), bool)
+    own = (t["kind"] == "small") & (wild | (t["young"] > 0)) | (t["kind"] == "shrub") & wild & (t["ever"] <= 0.5) if "wild" in t else wild
+    return m | tint << 5 | (ball | own).astype(int) << 7
 
 
 def publish(out=None):
@@ -345,9 +416,10 @@ def publish(out=None):
     # Crepe myrtles and Bradford pears are planted; what is as small as they are in a wood is a young tree.
     k, wild = single["kind"], single["wild"].astype(bool)
     single["kind"] = np.where(wild & (k == "small"), "young", np.where(wild & (k == "pear"), "upright", k))
-    # What the survey took for one crown may be several; a model pulled wider than this looks it.
+    single = parted(single)
     slim = np.array([SHAPE[k][1] / SHAPE[k][0] for k in single["kind"]])
-    single["radius"] = np.minimum(single["radius"], 1.8 * slim * single["height"])
+    single["radius"] = np.minimum(single["radius"], 1.7 * slim * single["height"])
+    single = join((single, brush(single)))
     beyond = wider()
     beyond["ground"] = np.full(len(beyond["e"]), np.nan)
     for a in (single, beyond):

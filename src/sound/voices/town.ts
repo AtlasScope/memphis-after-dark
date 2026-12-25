@@ -33,7 +33,8 @@ export class Town {
     // How built-up it is around here: downtown and midtown roar, the fields across the river do not.
     const built = clamp(1 - Math.hypot(h.east - 1500, h.north) / 9000) * smoothstep(-2200, 500, h.east)
     const snow = 1 - 0.5 * h.snow
-    const roar = 37 + 9 * built + 15 * traffic * (0.35 + 0.65 * built) - 5 * h.outage - 6 * Math.log10(1 + h.up / 160) + 3 * h.canyon
+    // Down in the street half of what one hears are the cars that go past, and those are heard for themselves.
+    const roar = 37 + (9 - 7 * h.singly) * built + 15 * traffic * (0.35 + 0.65 * built) - 5 * h.outage - 6 * Math.log10(1 + h.up / 160) + 3 * h.canyon
     this.hum.set({ level: heard(roar) * (0.3 + 0.7 * still) * snow, cutoff: (2600 / (1 + h.up / 700)) * snow, wet: 0.08 }, h.now)
 
     // The sound of power itself: every transformer hums at 120 hertz, between B flat and B. It is only missed when it stops.
@@ -92,11 +93,13 @@ export class Town {
       if (level < 24) return
       const buffer = this.booth.bakery.get('joint', { seed: Math.floor(heavy * 3) }, 3)
       if (!buffer) return
-      const { road } = this.booth.graph.field
-      const pan = this.booth.pan(p.pan, road.dry)
-      const tone = this.booth.filter('lowpass', airCutoff(p.distance), 0.6, pan)
-      pan.connect(this.booth.gain(0.5, road.wet))
-      this.booth.shot(buffer, at + hash01(slot, 500 + k) * 0.27 + p.distance / SPEED_OF_SOUND, heard(level), tone, { rate: 0.9 + 0.2 * hash01(slot, 510 + k), steady: true, own: true })
+      this.booth.event(buffer, at + hash01(slot, 500 + k) * 0.27 + p.distance / SPEED_OF_SOUND, this.booth.graph.field.road, {
+        level: heard(level),
+        pan: p.pan,
+        cutoff: airCutoff(p.distance),
+        wet: 0.35,
+        rate: 0.9 + 0.2 * hash01(slot, 510 + k),
+      })
     })
   }
 }

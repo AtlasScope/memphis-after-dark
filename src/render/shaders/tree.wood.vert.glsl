@@ -6,7 +6,7 @@ out vec2 vLine;       // distance from the middle, half width, both in pixels
 #else
 out vec3 vWorld;
 out vec3 vSideways, vToward;
-out vec4 vStem;       // across -1..1, along in metres, radius, height
+out vec4 vStem;       // across and along in metres, radius, height
 out float vOpen;
 out float vFoot;      // height above the lowest line of the trunk, as the eye sees it; 9 further up
 flat out vec4 vBase;  // colour of the bark; fade
@@ -83,7 +83,7 @@ void main() {
   vWorld = w;
   vSideways = across;
   vToward = to;
-  vStem = vec4(side, float(q.w) * 0.002 + sunk, r, h);
+  vStem = vec4(side * r, float(q.w) * 0.002 * t.scale.y + sunk, r, h); // not -1..1 across, or a strip that widens would bend its furrows
   vOpen = shade * inside.y;
   vFoot = above;
   vBase = vec4(bark * mix(1.0, inside.x, 0.7 - 0.7 * leaves), fade); // leaves throw their shade into the shadow maps

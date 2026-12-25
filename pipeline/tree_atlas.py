@@ -602,7 +602,7 @@ def pack_sprays():
     save('spray', lambda f: np.vstack([np.sqrt(np.clip(f(full[0]), 0, 1)), f(full[1]), np.hstack([f(half[0]), f(half[1])]), np.hstack([f(half[2]), f(half[3])])]), 66)
 
 
-def pack(quality=62, quality_aux=70):
+def pack(quality=62, quality_aux=60):
     """Lays the pictures out in one sheet and writes everything the browser needs to draw a tree."""
     from common import OUT
 

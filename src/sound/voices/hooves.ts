@@ -49,16 +49,18 @@ export class Carriage extends Mover {
     if (this.trodden < this.walked - 1) this.trodden = this.walked
     const { stride, beats } = speed > 2.8 ? TROT : WALK
     const step = stride / beats
-    const { rhythm } = this.booth.graph.field
     for (let n = Math.floor(this.trodden / step) + 1; n * step <= until; n++) {
       const b = this.shoe(n % 4)
       if (!b) continue
-      const pan = this.booth.pan(clamp(p.pan, -0.9, 0.9), rhythm.dry)
-      const tone = this.booth.filter('lowpass', airCutoff(d), 0.6, pan)
-      tone.connect(this.booth.gain(farWet(d) + 0.3 * h.canyon, rhythm.wet))
       // No horse is a clock.
       const late = 0.03 * hash01(n, this.own, 41)
-      this.booth.shot(b, h.now + (n * step - this.walked) / (speed * h.rate) + late + d / SPEED_OF_SOUND, heard(level) * share * (0.75 + 0.5 * hash01(n, this.own, 42)), tone, { rate: 0.95 + 0.1 * hash01(n % 4, this.own, 43), steady: true, own: true })
+      this.booth.event(b, h.now + (n * step - this.walked) / (speed * h.rate) + late + d / SPEED_OF_SOUND, this.booth.graph.field.rhythm, {
+        level: heard(level) * share * (0.75 + 0.5 * hash01(n, this.own, 42)),
+        pan: clamp(p.pan, -0.9, 0.9),
+        cutoff: airCutoff(d),
+        wet: farWet(d) + 0.3 * h.canyon,
+        rate: 0.95 + 0.1 * hash01(n % 4, this.own, 43),
+      })
     }
     this.trodden = until
   }

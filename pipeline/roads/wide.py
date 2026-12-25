@@ -21,8 +21,12 @@ from .sections import OLD, arc, at, normals
 
 LEVEL = 5  # 2560 m tiles
 STEP = 0.0425
-INNER = (-9600.0, -14000.0, 14000.0, 8000.0)  # all streets inside, only the main roads outside
+INNER = ((-9600.0, -14000.0, 14000.0, 8000.0), (-1000.0, -20500.0, 5600.0, -14000.0))  # all streets inside, only the main roads outside; the second box is the country around Colossus 2
 CUT = 48.0  # also in src/workers/roads.decode.ts
+
+
+def inner(x, y):
+    return any(a < x < c and b < y < d for a, b, c, d in INNER)
 
 
 def trail(t):
@@ -39,7 +43,7 @@ def wanted(w):
     if h in source.MAINS or trail(t):
         return True
     c = shapely.centroid(w["g"])
-    if not (INNER[0] < c.x < INNER[2] and INNER[1] < c.y < INNER[3]):
+    if not inner(c.x, c.y):
         return False
     # drives and aisles stay with the picture, which shows them as well from above
     return h in ("residential", "unclassified", "living_street", "pedestrian", "busway") or h == "service" and (t.get("service") in ("alley", "bus") or "name" in t) and w["g"].length > 45
@@ -242,7 +246,7 @@ class Wide(Core):
             if r > best.get(a, (-1,))[0]:
                 best[a] = (r, ids[b])
         x, y = (self.box[0] + self.box[2]) / 2, (self.box[1] + self.box[3]) / 2
-        loose = 0.15 if INNER[0] < x < INNER[2] and INNER[1] < y < INNER[3] else 0.35
+        loose = 0.15 if inner(x, y) else 0.35
         for k, g in enumerate(whole):
             r, i = best.get(k, (0, None))
             col = np.mean(self.tone_at[i], 0) if i in self.tone_at else self.usual

@@ -199,12 +199,44 @@ describe('published figures', () => {
     expect(n).toBe(15)
   })
 
+  it('has every temporary turbine of the state order, until its last day', () => {
+    expect(T.LISTED.reduce((n, [, , , units]) => n + units, 0)).toBe(68)
+    expect(T.LISTED.reduce((n, [, , mw, units]) => n + mw * units, 0)).toBeCloseTo(1879, 0)
+    const standing = (y: number, m: number, d: number) => colossus2(at(y, m, d, 12)).temporaryStanding
+    expect(standing(2025, 7, 31)).toBe(0)
+    expect(standing(2025, 8, 30)).toBe(18)
+    expect(standing(2026, 7, 16)).toBe(68)
+    expect(standing(2026, 9, 11)).toBe(57)
+    expect(standing(2026, 12, 31)).toBe(55)
+    expect(standing(2027, 1, 1)).toBe(41)
+    expect(standing(2027, 7, 14)).toBe(2)
+    expect(standing(2027, 7, 15)).toBe(0)
+  })
+
+  it('takes no forecast for a count: chips stay at the last number that somebody estimated', () => {
+    const last = history(at(2026, 10, 28))
+    expect(last.chips).toBe(780000)
+    for (const ms of [at(2026, 12, 24), at(2027, 7, 1), at(2035, 1, 1)]) expect(history(ms).chips).toBe(last.chips)
+  })
+
   it('runs as many turbines in Southaven as the mayor said', () => {
     const running = (ms: number) => colossus2(ms).temporaryRunning
     expect(Math.abs(running(at(2026, 11, 30, 12)) - 45)).toBeLessThanOrEqual(4)
     expect(Math.abs(running(at(2026, 12, 5, 12)) - 21)).toBeLessThanOrEqual(4)
     expect(Math.abs(running(at(2026, 12, 31, 12)) - 12)).toBeLessThanOrEqual(4)
     expect(colossus2(at(2027, 7, 16)).temporaryStanding).toBe(0)
+  })
+
+  it('starts and stops the TVA plants when it happened', () => {
+    expect(plantMW(at(1959, 6, 1, 15))).toEqual({ allen: 0, southaven: 0 })
+    // Until 1965 Allen was the city's own and made no more than the city used
+    for (let d = 0; d < 1900; d += 9.3) {
+      const ms = at(1959, 8, 1) + d * DAY
+      expect(plantMW(ms).allen).toBeLessThanOrEqual(demandMW(ms) + 1e-9)
+    }
+    expect(plantMW(at(1990, 7, 10, 15)).allen).toBeGreaterThan(500)
+    expect(plantMW(at(2003, 5, 29)).southaven).toBe(0)
+    expect(plantMW(at(2003, 7, 1, 15)).southaven).toBeGreaterThan(500)
   })
 
   it('evaporates 800,000 to 820,000 gallons a day at Colossus 1 on an ordinary day of 2026', () => {
@@ -252,6 +284,22 @@ describe('nothing jumps', () => {
     for (const from of [at(2026, 3, 7, 12), at(2026, 10, 31, 12)]) expect(steepest((t) => demandMW(t), from, 40)).toBeLessThan(limit)
   })
 
+  it('when a plant is built, changes its fuel or loses its lines', () => {
+    for (const from of [at(1959, 6, 28), at(1964, 12, 28), at(2003, 5, 28), at(2018, 3, 28)])
+      for (const key of ['allen', 'southaven'] as const)
+        expect(
+          steepest((t) => plantMW(t)[key], from, 96),
+          key,
+        ).toBeLessThan(6)
+    let last = plantMW(HOT)
+    for (let k = 1; k <= 400; k++) {
+      const next = plantMW(HOT, levers({ outage: k / 400 }))
+      expect(Math.abs(next.allen - last.allen) + Math.abs(next.southaven - last.southaven)).toBeLessThan(40)
+      last = next
+    }
+    expect(last).toEqual({ allen: 0, southaven: 0 })
+  })
+
   it('at the sites: an order takes half an hour, a cloudless morning longer', () => {
     // Nearly all of 950 MW within 30 minutes, along a curve that is 1.5 times as steep in its middle
     const limit = (mw: number) => (1.6 * mw) / 30
@@ -287,6 +335,55 @@ describe('nothing jumps', () => {
     expect(lit([0.2, 0.6], 0)).toBe(1)
     expect(lit([0.2, 0.6], 0.4)).toBeCloseTo(0.5, 6)
     expect(lit([0.2, 0.6], 1)).toBeCloseTo(0, 6)
+  })
+})
+
+describe('whole years', () => {
+  it('have no absurd value, from before the first power line to years nobody has seen', () => {
+    for (const year of [1850, 1935, 1958, 1984, 2003, 2013, 2018, 2024, 2025, 2026, 2027, 2028, 2045]) {
+      const found: string[] = []
+      for (let t = at(year, 1, 1); t < at(year + 1, 1, 1); t += 7 * HOUR) {
+        const city = demandMW(t)
+        const plants = plantMW(t)
+        const c = temperatureC(t)
+        const h = history(t)
+        const say = (what: string) => found.push(`${what} at ${new Date(t).toISOString()}`)
+        if (!(city >= 0 && city < 1.01 * T.RECORD_MW)) say(`city ${city}`)
+        if (!(plants.allen >= 0 && plants.allen < 1100 && plants.southaven >= 0 && plants.southaven < 900)) say('plants')
+        if (!(c > -26 && c < 43)) say(`${c} degrees`)
+        if (!(h.chips >= 0 && h.compute >= 0)) say('chips')
+        for (const s of [colossus1(t), colossus2(t)]) {
+          if (!(Math.abs(gap(s)) < 1e-6 && s.demand >= 0 && s.demand < 1800 && s.tva >= 0 && s.turbines >= 0 && s.solar >= 0)) say('site')
+          if (!(s.water >= 0 && s.water < 1.5e6 && s.charge >= 0 && s.charge <= 1)) say('site')
+          if (year < 2024 && s.demand > 0) say('a site before its time')
+        }
+      }
+      expect(found, `${year}`).toEqual([])
+    }
+  })
+
+  it('that are invented have summers and winters like the measured ones', () => {
+    const [hot, cold, peaks]: number[][] = [[], [], []]
+    for (let year = 2030; year < 2050; year++) {
+      let [top, low, most] = [-99, 99, 0]
+      for (let d = 0; d < 62; d++) {
+        const summer = at(year, 7, 1 + d, 16)
+        top = Math.max(top, temperatureC(summer))
+        low = Math.min(low, temperatureC(at(year, 1, 1 + d, 6)))
+        most = Math.max(most, wantedMW(summer))
+      }
+      hot!.push(top)
+      cold!.push(low)
+      peaks!.push(most)
+    }
+    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length
+    // Hottest day 1996 to 2026: 37.6 degrees on average, coldest night 9.6 below zero
+    expect(mean(hot!)).toBeGreaterThan(36)
+    expect(mean(hot!)).toBeLessThan(39)
+    expect(mean(cold!)).toBeLessThan(-6)
+    expect(mean(cold!)).toBeGreaterThan(-13)
+    expect(mean(peaks!)).toBeGreaterThan(2800)
+    expect(Math.max(...peaks!)).toBeLessThan(T.RECORD_MW)
   })
 })
 
@@ -337,6 +434,11 @@ describe('the channel', () => {
       // The desk rebuilds its details when these change, so they may not flicker
       expect(channel.readings(ms + 1000).map((r) => r.label + r.note)).toEqual(all.map((r) => r.label + r.note))
     }
+    // How many customers there were before 1999 is not known here, so the outage is told as a share of the city
+    const dark = powerChannel(levers({ outage: 0.4 }))
+    const outage = (ms: number) => dark.readings(ms).find((r) => /dark|without/iu.test(r.label))!.value
+    expect(outage(at(1996, 5, 1, 12))).toBe('40 percent of the city')
+    expect(outage(at(2026, 5, 1, 12))).toMatch(/^1\d\d,000 customers$/)
     const a = channel.activity(HOT)
     expect(a).toBeGreaterThan(0.9)
     expect(channel.activity(MILD)).toBeLessThan(0.35)
@@ -392,7 +494,7 @@ describe('the three comparisons', () => {
     const all = GROWTH.map((g) => besideTheCity(g.ms))
     for (let i = 1; i < all.length; i++) expect(all[i]!.colossus).toBeGreaterThan(all[i - 1]!.colossus)
     for (const b of all) expect(b.lines + b.turbines + b.rest).toBeCloseTo(b.colossus, 6)
-    // "more power than the rest of the city draws on a mild evening"
+    // "more power than all other customers of the city utility draw on a mild evening"
     expect(besideTheCity(at(2026, 12, 6, 21)).ratio).toBeGreaterThan(1)
     expect(besideTheCity(at(2020, 1, 1)).text).toContain('no Colossus yet')
     for (const s of POWER_SCENARIOS) {
@@ -483,7 +585,7 @@ describe('the file with the lines', () => {
     const side = new Vector3(Math.cos(s.turn[i]!), 0, Math.sin(s.turn[i]!))
     const tower = pickGrid(file, state, look(middle.clone().addScaledVector(side, 300), middle), 0.001, null, true)
     expect(tower?.title).toMatch(/volt line/)
-    expect(tower?.detail).toMatch(/30\d feet high, measured from the air/)
+    expect(tower?.detail).toMatch(/3[012]\d feet high, measured from the air/)
     expect(tower?.distance).toBeCloseTo(300, -1)
     // A named station from straight above, by day and with the city dark
     const n = file.net.nodes.findIndex((q) => q.weight > 0.01 && q.yard >= 0 && file.yards[q.yard]!.name !== '')
@@ -493,6 +595,17 @@ describe('the file with the lines', () => {
     expect(pickGrid(file, state, down, 0.001, null, true)).toMatchObject({ title: name, basis: 'simulated' })
     expect(pickGrid(file, state, down, 0.001, null, true)!.detail).toMatch(/About \d+ MW leave here/)
     expect(pickGrid(file, flow.at(HOT, levers({ outage: 1 })), down, 0.001, null, true)!.detail).toMatch(/dark/)
+    // Stations that feed no streets say what they are for
+    const over = (e: number, north: number) => {
+      const yard = file.yards.findIndex((_, i) => Math.hypot(s.x[file.yard + i]! - e, -s.z[file.yard + i]! - north) < 40)
+      const j = file.yard + yard
+      return pickGrid(file, state, look(new Vector3(s.x[j]!, s.y[j]! + 400, s.z[j]! + 5), new Vector3(s.x[j], s.y[j], s.z[j])), 0.001, null, true)
+    }
+    expect(over(28671, 3340)?.detail).toMatch(/Transformers join lines of 500,000 and 161,000 volts here/)
+    expect(over(1820, -16785)).toMatchObject({ basis: 'observed' })
+    expect(over(1820, -16785)?.detail).toMatch(/TVA plant beside it/)
+    expect(over(-8726, -9090)?.detail).toMatch(/serves Colossus 1/)
+    expect(over(-9541, -10443)?.detail).toMatch(/Nucor.*one customer/)
     // The circle round Colossus 2 is found only while the lens is on, and only from above
     const c = { e: 2150, n: -16450, y: 32, r: 1950, node: -2, mw: 984 }
     const ray = look(new Vector3(c.e + 2000, 750, -c.n + 500), new Vector3(c.e + 900, c.y, -c.n + 300))

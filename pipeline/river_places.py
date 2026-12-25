@@ -9,6 +9,7 @@ import json
 import numpy as np
 
 from common import GAUGE_ZERO, RAW, to_local
+from river_landing import landings
 
 STAGES = (-12, -5, 3, 11, 20, 30, 40, 48)
 
@@ -42,21 +43,15 @@ FLEETS = [
     ("Memphis Marine", -7845, -6625, 165, 1, 2, "hopper", "ow"),
 ]
 
-# Floating docks and boats that lie at them: model, east, north, heading, scale.
+# Floating docks: model, east, north, heading, scale. The riverboats' landing is in river_landing.py.
 DOCKS = [
     ("cover_mud", 316, 733, 17, 1.0),
     ("cover_mud", 359, 704, 15, 1.0),
     ("cover_harbor", 755, 1703, 128, 1.0),
     ("cover_harbor", 732, 1660, 128, 1.0),
     ("fingers", 318, 640, 17, 1.0),
-    ("landing", 289, -14, 8, 1.0),
     ("supply", -1505, -2290, 40, 1.0),
 ]
-
-# The excursion boats at the cobblestones when they are not out: name, east, north, heading.
-# The names are those of the Memphis Riverboats fleet; which berth each one uses is reconstructed from the photograph.
-BERTHS = [("Island Queen", 281, 27, 275), ("Memphis Queen III", 278, -12, 278), ("Belle of Memphis", 292, 10, 278)]
-
 
 # Masonry piers of the three old bridges: east, north, length, width at the water. All stand along the current.
 MASONRY = [
@@ -174,7 +169,7 @@ def places(line):
         "lanes": lanes(line),
         "fleets": [list(f) for f in FLEETS],
         "docks": [list(d) for d in DOCKS],
-        "berths": [list(b) for b in BERTHS],
+        "landings": landings(),
         "buoys": buoys(),
         "lights": shore_lights(),
     }

@@ -61,18 +61,20 @@ void main() {
   float tall = 0.0, wide = 0.0, chance = 1.0;
   vec3 base = o.rgb;
   bool leaf = false;
-  float bare = max(uSeason.x, uSeason.y);
+  // Weeds dry up one after the other through the autumn.
+  float bare = max(max(uSeason.x, uSeason.y), uSeason.z > 0.0 ? smoothstep(h.y - 0.25, h.y + 0.25, uSeason.z * 0.85) : 0.0);
   float fallen = max(uSeason.y * 0.9, uSeason.z * 0.55) * (code == 3 ? 1.0 : 0.16 * smoothstep(0.45, 0.75, patchy) * smoothstep(0.14, 0.34, veg));
   if (uRings.w == 0 && ring < 2 && h.w < fallen) {
     leaf = true;
   } else if (code == 3 || wild > 0.5) {
     if (veg < 0.3) return;
     if (bank > h.z * 1.1) { card = 31; tall = mix(0.5, 1.7, h.w * clump); wide = 0.55; chance = 0.55 * smoothstep(0.35, 0.6, clump); }
-    else if (code == 3) { // herbs, and here and there brush as high as a man and higher
+    else if (code == 3) { // herbs, and here and there brush as high as a man and higher; without a roof of leaves it closes
+      float shade = smoothstep(0.2, 0.6, woods);
       card = 31;
       tall = mix(0.25, 1.1, h.w * h.w) + 1.7 * smoothstep(0.84, 1.0, h.w);
       wide = 0.7;
-      chance = 0.13 * smoothstep(0.42, 0.65, clump);
+      chance = mix(0.45, 0.13, shade) * smoothstep(mix(0.15, 0.42, shade), mix(0.45, 0.65, shade), clump);
     }
     else {
       card = 30;

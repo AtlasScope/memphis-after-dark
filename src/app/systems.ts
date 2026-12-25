@@ -6,6 +6,7 @@ import { Air } from '../world/Air'
 import { Bridges } from '../world/Bridges'
 import { Buildings } from '../world/Buildings'
 import { Colossus } from '../world/Colossus'
+import { Fireworks } from '../world/Fireworks'
 import { Grid } from '../world/Grid'
 import { Ground } from '../world/ground'
 import { Heavens } from '../world/Heavens'
@@ -41,6 +42,7 @@ export const SYSTEMS: readonly (() => System)[] = [
   () => new Weather(),
   // After the weather, whose wind carries the steam.
   () => new Plumes(),
+  () => new Fireworks(),
   // After the boats, whose searchlights share their two beams with the engines.
   () => new Trains(),
   () => new Trolleys(),

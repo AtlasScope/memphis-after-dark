@@ -18,7 +18,7 @@ ABOVE = 72
 BOX = 11.0  # metres to either side in which points are counted
 NEAR, REACH = 4.5, 4.4  # points nearer than this along the line show steel, up to twice as far wires
 FALL = 0.055  # how steeply wires leave a support
-LOW = 2.5  # metres above ground from which points count
+LOW = 5.0  # metres above ground from which points count: below are slopes, cars and shrubs
 BALL = np.ones((3, 3, 3), bool)
 
 
@@ -69,7 +69,7 @@ class Room:
             for j in np.flatnonzero(d > 0):
                 face = ((np.abs(x[:, None] - w[j]) < 0.3) & (z[None] < w[j] + 0.3)) | ((np.abs(z[None] - w[j]) < 0.3) & (x[:, None] < w[j] + 0.3))
                 cls[:, j][face & (cls[:, j] == 0)] = 2
-        self.cls = cls.ravel()
+        self.cls, self.lattice = cls.ravel(), lattice
         self.size = [np.concatenate([[0], np.cumsum((cls == k).sum((0, 2)))]) for k in (1, 2)]
         self.wires, self.spots = wires.ravel(), int(wires.sum())
 
@@ -87,9 +87,8 @@ class Room:
 
 # Kinds whose strings always lie in the line, and those where they can only hang
 PULLED = {"strain", "corner", "three115", "three161", "singleend"}
-STIFF = {"post", "tripost"}  # insulators that stand out from the pole look the same either way
 # How low and how high each kind was seen or can sensibly be
-RANGE = dict(double=(21, 95), strain=(19, 95), angle=(21, 95), anglewide=(21, 95), waist=(14, 45), umbrella=(16, 45), umbrellathree=(16, 45), hframe115=(11, 24), hframe161=(11, 27), hframeopen=(11, 27), hframe230=(20, 40), three115=(11, 24), three161=(11, 27), single=(16, 48), singlestrut=(16, 48), singleend=(16, 48), post=(16, 42), tripost=(14, 36), tee=(12, 28), davit=(20, 52), delta=(24, 95), deltaend=(24, 95), corner=(24, 95))
+RANGE = dict(double=(21, 62), doubleslim=(20, 62), strain=(19, 62), angle=(21, 62), anglewide=(21, 62), doubletall=(55, 95), waist=(14, 45), umbrella=(16, 45), umbrellathree=(16, 45), hframe115=(11, 24), hframe161=(11, 27), hframeopen=(11, 27), hframe230=(20, 40), three115=(11, 24), three161=(11, 27), single=(16, 48), singlestrut=(16, 48), singleend=(16, 48), post=(16, 42), tripost=(14, 36), tee=(12, 28), davit=(20, 52), delta=(24, 62), deltaend=(24, 62), corner=(24, 62), deltatall=(62, 100))
 ONE_SIDED = {"single", "singlestrut", "singleend", "post", "tripost", "tee", "umbrellathree"}
 
 
@@ -120,6 +119,11 @@ class Cloud:
         mid = near[(np.abs(near[:, 0] - ACROSS / 2) < 8 / STEP)]
         self.high = float(np.sort(mid[:, 1])[-3] * STEP) if len(mid) > 5 else 0.0
         self.near = near[near[:, 1] * STEP < self.high + 3]
+        # Cells from a level upwards, within three metres to either side and two along the line
+        n = np.zeros((ACROSS, 480))
+        slim = near[(np.abs(near[:, 2] - ALONG / 2) < 2 / STEP) & (near[:, 1] < 480)]
+        np.add.at(n, (slim[:, 0], slim[:, 1]), 1)
+        self.over = uniform_filter(np.cumsum(n[:, ::-1], 1)[:, ::-1], (25, 1), mode="constant") * 25
         self.few = self.near[np.random.default_rng(len(near)).permutation(len(self.near))[:FEW]]
         self.whole = 2 * BOX / STEP * ALONG * max((self.high + 3 - LOW) / STEP, 1)
         # Wires: cells through which something runs for several metres, in open air
@@ -138,6 +142,8 @@ class Cloud:
         s, h = (q.ravel() for q in np.meshgrid(sides, tops, indexing="ij"))
         # A scanner looks down: the top of a tower is what it sees best, so a top with nothing on it is unlikely
         out = -BARE * min(len(self.near) / 150, 1) * np.clip(h * STEP - self.high - 0.75, 0, 6)
+        # ... and nothing of it is higher than its top
+        out -= np.minimum(self.over[np.clip(s + ACROSS // 2, 0, ACROSS - 1), np.clip(h + 5, 0, 479)], OVER)
         if len(self.near) >= 12:
             p = self.few if quick else self.near
             at = p[:, 0] * DEEP * ALONG + (ABOVE - p[:, 1]) * ALONG + p[:, 2]
@@ -153,21 +159,46 @@ class Cloud:
             out += WIRES_SAY * self.runs.sum() * gain([f], [room.spots], 2 * BOX / STEP * max((self.high - 6) / STEP, 40))
         return out.reshape(len(sides), len(tops))
 
+    def body(self, side):
+        """How thick it is along the line below half its height, where arms and wires do not reach, and how many levels tell:
+        a pole is a column, a tower with four legs a metre and more to either side. Levels at which something wider than
+        any tower stands beside it are left out, those are trees and cars."""
+        x, y, z = ((self.near[:, i] + 0.5) * STEP - o for i, o in ((0, 17 + side), (1, 0), (2, 4.5)))
+        wide = []
+        for low in np.arange(LOW, 0.5 * self.high, 1.0):
+            m = (y >= low) & (y < low + 1)
+            own, beside = m & (np.abs(x) < 5), (m & (np.abs(x) > 6) & (np.abs(x) < 10)).sum()
+            if own.sum() > 1 and beside <= 0.8 * own.sum() + 2:
+                wide.append(np.percentile(np.abs(z[own]), 75))
+        return float(np.median(wide)) if wide else 0.0, len(wide)
+
+    def crossed(self, side, top):
+        """Whether two poles have a cross between them: 1, -1 for none, 0 where too little was seen of them."""
+        x, y = np.abs((self.near[:, 0] + 0.5) * STEP - 17 - side), top - (self.near[:, 1] + 0.5) * STEP
+        m = (np.abs((self.near[:, 2] + 0.5) * STEP - 4.5) < 0.9) & (y > 3) & (y < 6.8)
+        poles, cross = (m & (np.abs(x - 2.2) < 0.45)).sum(), (m & (x < 1.7) & (np.abs(x - np.abs(4.4 * (y - 2.9) / 3.9 - 2.2)) < 0.45)).sum()
+        return 0 if poles < 6 else 1 if cross > 0.3 * poles else -1 if cross < 0.15 * poles else 0
+
 
 # How much of the evidence counts: neighbouring points say nearly the same, and no two towers are exactly alike
 STEEL_SAYS, WIRES_SAY = 0.10, 0.30
 BARE = 2.0  # what a metre of tower above the highest point costs
+OVER = 15.0  # cells above the top cost one each, up to this many: some towers carry the antennas of a telephone company
+SLIM, LEGS = 40.0, 8.0  # what it costs to take one pole for a tower with four legs, and the other way round: trees fool that
+POLES = ("single", "singlestrut", "singleend", "post", "tripost", "tee", "davit")
+CROSS = 6.0  # what a cross between two poles, or none, is worth
 FEW = 260  # cells that are enough to find the place
 
 
 def match(p, a0, shapes, allowed):
     """Best place and height of every allowed kind, the likeliest first: list of dict(kind, gain, height, side, along, flip,
-    pull, strung). gain is the evidence for it against mere noise; strung tells for each phase whether a wire was seen."""
+    pull, strung, points, legs). gain is the evidence for it against mere noise; strung tells for each phase whether a wire
+    was seen, legs whether a body with four legs was."""
     c = Cloud(p, a0)
     if len(c.near) < 12 and len(c.wires) < 3:
         return []
     high = max(c.high, float(c.wires[:, 1].max() * STEP) if len(c.wires) else 0)
-    tops = np.arange(int(max(high - 13, 9) / STEP), int(min(high + 6, 93) / STEP) + 1, 2)
+    tops = np.arange(int(max(high - 13, 9) / STEP), int(min(high + 6, 99) / STEP) + 1, 2)
     sides = np.arange(-20, 21, 2)
     out = []
     for name in allowed:
@@ -184,6 +215,13 @@ def match(p, a0, shapes, allowed):
             if best is None or q[i, j] > best[0]:
                 best = (float(q[i, j]), room, int(fine_s[i]), int(fine_h[j]))
         g, room, s, h = best
+        thick, levels = c.body(s * STEP)
+        if room.lattice and levels >= 6 and thick < 0.5:
+            g -= SLIM
+        if name in POLES and levels >= 6 and thick > 0.8:
+            g -= LEGS
+        if name in ("hframe161", "hframeopen"):
+            g += CROSS * c.crossed(s * STEP, h * STEP) * (1 if name == "hframe161" else -1)
         strung = []
         for x, d in room.holds:
             if len(c.wires):
@@ -191,5 +229,5 @@ def match(p, a0, shapes, allowed):
                 strung.append(round(min(float(c.runs[m].sum()) / 8.0, 1.0), 2))
             else:
                 strung.append(0.0)
-        out.append(dict(kind=name, gain=g, height=h * STEP, side=s * STEP, along=a0, flip=room.flip, pull=room.pull, strung=strung, points=len(c.near), runs=float(c.runs.sum())))
+        out.append(dict(kind=name, gain=g, height=h * STEP, side=s * STEP, along=a0, flip=room.flip, pull=room.pull, strung=strung, points=len(c.near), legs=levels >= 5 and thick > 0.8))
     return sorted(out, key=lambda b: -b["gain"])

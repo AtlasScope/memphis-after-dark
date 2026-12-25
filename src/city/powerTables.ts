@@ -79,14 +79,20 @@ export const YEARLY_ENERGY: Readonly<Record<number, number>> = {
   2019: 13998, 2020: 13246,
 }
 
-/** The day the gas plant at Allen took over from coal, and about when the one in Southaven opened (TVA). */
+/**
+ * The city built the coal plant at Allen itself: work began in 1956, power came in 1959. TVA leased it in 1965 and bought
+ * it in 1984. Coal ended on 31 March 2018, gas has done the work since the end of April. Southaven opened on 30 May 2003 (TVA).
+ */
+export const ALLEN_FIRST = on('1959-07-01')
+export const ALLEN_LEASED = on('1965-01-01')
 export const ALLEN_GAS = on('2018-04-30')
-export const SOUTHAVEN_OPEN = on('2003-06-01')
+export const SOUTHAVEN_OPEN = on('2003-05-30')
 
 /** The highest hour ever: 15 August 2007 (MLGW Facts and Figures 2024). A press release the next day said 3,484. */
 export const RECORD_MW = 3533
-/** Average number of electric customers in 2024, and before the storm of 2003 (339,000 were "more than 80 percent" of them). */
+/** Average number of electric customers in 2024 (Facts and Figures), in July 2013 (MLGW), and before the storm of 2003 (339,000 were "more than 80 percent" of them). */
 export const CUSTOMERS_2024 = 439607
+export const CUSTOMERS_2013 = 421000
 export const CUSTOMERS_2003 = 420000
 /** Street lights MLGW looks after, end of 2024 (Facts and Figures 2024). */
 export const STREET_LIGHTS = 111145
@@ -118,7 +124,11 @@ export const STORM_2003 = [338, 230, 200, 176, 134, 110, 81, 74, 69, 59, 47, 26,
 
 // ---- Colossus ---------------------------------------------------------------------------------------------------
 
-/** Power the installed computers can draw, MW. Epoch AI (CC BY 4.0), estimated from satellite images; 2027 is its projection. */
+/**
+ * Power the installed computers can draw, MW. Epoch AI (CC BY 4.0), estimated from satellite images. Between two pictures
+ * the halls fill evenly (assumed). After the last one, of 28 October 2026, nothing is added until the two weeks before the
+ * dates that Epoch AI expects for the next halls, 5 February and 5 March 2027: no source confirms that they started earlier.
+ */
 export const COMPUTE_1 = dated(['2024-07-03', 0], ['2024-08-11', 35], ['2024-09-02', 139], ['2025-02-17', 278], ['2025-07-22', 340], ['2025-09-17', 268], ['2025-11-07', 340])
 export const COMPUTE_2 = dated(
   ['2025-08-01', 0],
@@ -127,41 +137,67 @@ export const COMPUTE_2 = dated(
   ['2026-06-15', 946],
   ['2026-09-16', 1119],
   ['2026-10-28', 1246],
+  ['2027-01-22', 1246],
   ['2027-02-05', 1511],
+  ['2027-02-19', 1511],
   ['2027-03-05', 1776],
 )
-/** Chips. Epoch AI and the company's stock prospectus; 25 September 2026 is the company's count, the last figure is Elon Musk's and nobody has checked it. */
+/**
+ * Chips. Epoch AI and the company's stock prospectus; the last figure for Colossus 2, of 25 September 2026, is Elon Musk's.
+ * He also named 1.2 million for the end of 2026. Nobody has counted those, so the number stays where it is.
+ */
 export const CHIPS_1 = dated(['2024-07-03', 0], ['2024-07-22', 32000], ['2024-09-02', 100000], ['2025-02-17', 200000], ['2025-07-22', 230000])
-export const CHIPS_2 = dated(['2025-09-15', 0], ['2026-01-31', 110000], ['2026-04-30', 220000], ['2026-06-30', 440000], ['2026-09-25', 550000], ['2026-12-31', 1200000])
+export const CHIPS_2 = dated(['2025-09-15', 0], ['2026-01-31', 110000], ['2026-04-30', 220000], ['2026-06-30', 440000], ['2026-09-25', 550000])
 
 /** Turbines standing at Colossus 1: up to 35 in the first year, a county permit for 15 on 2 July 2025, 12 counted in images of 2026. The growth in between is assumed. */
 export const STANDING_1 = dated(['2024-07-03', 0], ['2024-09-02', 18], ['2025-03-31', 35], ['2025-06-15', 35], ['2025-07-22', 15], ['2026-01-31', 12])
-/** Temporary turbines on the state's list for the Southaven plant (Mississippi DEQ, agreed orders of 30 July and 11 September 2026), and their rated MW. Dates after AS_OF are deadlines. */
+/**
+ * The temporary turbines of the Southaven plant as the state lists them: day added, last day, MW by the maker, how many.
+ * Mississippi DEQ, agreed order 7739-26 of 30 July 2026 as amended on 11 September 2026, appendix A, which has 68 units and
+ * one that never came. Last days after AS_OF are deadlines.
+ */
 // prettier-ignore
-export const TEMPORARY_2 = dated(
-  ['2025-08-01', 1], ['2025-08-31', 18], ['2025-12-18', 26], ['2026-01-06', 27], ['2026-03-31', 34], ['2026-05-15', 57], ['2026-06-15', 59], ['2026-07-15', 68],
-  ['2026-09-01', 57], ['2026-12-24', 55], ['2027-01-01', 41], ['2027-04-30', 25], ['2027-05-31', 11], ['2027-07-15', 0],
-)
-// prettier-ignore
-export const RATED_2 = dated(
-  ['2025-08-01', 26], ['2025-08-31', 465], ['2025-12-18', 627], ['2026-01-06', 643], ['2026-03-31', 873], ['2026-05-15', 1561], ['2026-06-15', 1614], ['2026-07-15', 1879],
-  ['2026-09-01', 1529], ['2026-12-24', 1463], ['2027-01-01', 1239], ['2027-04-30', 755], ['2027-05-31', 332], ['2027-07-15', 0],
-)
-/** Permanent turbines standing there: 34 of the 41 permitted ones on 28 October 2026 (counted in the image Epoch AI shows). */
+export const LISTED: readonly (readonly [added: string, last: string, mw: number, units: number])[] = [
+  ['2025-08-01', '2026-12-31', 16, 3], ['2025-08-18', '2026-12-31', 16, 1], ['2025-08-19', '2026-12-31', 16, 1], ['2025-08-19', '2026-08-18', 35, 1],
+  ['2025-08-20', '2026-12-31', 16, 1], ['2025-08-21', '2026-12-31', 16, 1], ['2025-08-23', '2026-08-22', 35, 1], ['2025-08-25', '2026-08-24', 35, 1],
+  ['2025-08-26', '2026-08-25', 30.988, 2], ['2025-08-27', '2026-08-26', 30.988, 1], ['2025-08-28', '2026-08-27', 30.988, 2], ['2025-08-28', '2027-05-05', 30.988, 1],
+  ['2025-08-28', '2027-05-08', 30.988, 1], ['2025-08-29', '2026-08-28', 30.988, 1], ['2025-11-30', '2026-12-31', 16, 3], ['2025-12-03', '2026-12-31', 16, 1],
+  ['2025-12-05', '2026-12-31', 16, 1], ['2025-12-07', '2026-12-31', 16, 1], ['2025-12-18', '2026-12-17', 35, 1], ['2025-12-18', '2026-12-17', 30.988, 1],
+  ['2026-01-06', '2026-12-31', 16, 1], ['2026-03-24', '2027-03-23', 29.4, 1], ['2026-03-25', '2027-03-24', 36.9, 1], ['2026-03-25', '2027-03-24', 35, 2],
+  ['2026-03-25', '2027-03-24', 29.4, 2], ['2026-03-27', '2027-03-26', 35, 1], ['2026-04-03', '2027-04-02', 36.9, 1], ['2026-04-03', '2027-04-02', 29.4, 2],
+  ['2026-04-23', '2027-04-22', 29.4, 1], ['2026-04-27', '2027-04-26', 35, 1], ['2026-04-28', '2027-04-27', 29.4, 2], ['2026-04-28', '2027-04-27', 22.5, 2],
+  ['2026-05-01', '2027-04-30', 22.5, 2], ['2026-05-02', '2027-05-01', 30.988, 1], ['2026-05-02', '2027-05-01', 35, 3], ['2026-05-02', '2027-05-01', 36.9, 1],
+  ['2026-05-03', '2027-05-02', 35, 1], ['2026-05-06', '2027-05-05', 22.5, 1], ['2026-05-06', '2026-08-27', 29.4, 1], ['2026-05-07', '2027-05-06', 30.988, 1],
+  ['2026-05-09', '2026-08-27', 29.4, 1], ['2026-05-09', '2027-05-08', 29.4, 2], ['2026-06-09', '2027-06-08', 30.988, 1], ['2026-06-10', '2027-06-09', 22.5, 1],
+  ['2026-07-09', '2027-07-08', 29.4, 3], ['2026-07-10', '2027-07-09', 29.4, 3], ['2026-07-14', '2027-07-13', 29.4, 1], ['2026-07-15', '2027-07-14', 29.4, 2],
+]
+/** What the units on the list add up to, as a series that changes at midnight. */
+function listed(of: (mw: number, units: number) => number): Dated {
+  const HALF = 12 * 3600000
+  const units = LISTED.map(([added, last, mw, n]) => [on(added) - HALF, on(last) + HALF, of(mw, n)] as const)
+  const sum = (ms: number) => units.reduce((s, [from, until, v]) => (ms > from && ms <= until ? s + v : s), 0)
+  const days = [...new Set(units.flatMap(([from, until]) => [from, until]))].sort((a, b) => a - b)
+  return days.flatMap((ms) => [[ms, sum(ms)] as const, [ms + 1, sum(ms + 1)] as const])
+}
+/** How many temporary turbines stand there, and their MW together. */
+export const TEMPORARY_2 = listed((_, units) => units)
+export const RATED_2 = listed((mw, units) => mw * units)
+/** Permanent turbines standing there: 34 of the 41 permitted ones on 28 October 2026 (counted in the image Epoch AI shows). All 41 by July 2027 is assumed. */
 export const PERMANENT_2 = dated(['2026-03-11', 0], ['2026-10-28', 34], ['2027-07-15', 41])
 export const PERMANENT_MW = 1200 / 41
 
 /**
  * What the public grid can bring, MW. Colossus 1: 8 at first, 150 since its own substation of May 2025 (MLGW). TVA approved
- * another 150 in February 2026; it is assumed to flow once the turbine permit ends in January 2027.
+ * another 150 in February 2026; it is assumed to flow by the start of January 2027, when the county permit for the turbines ends.
  */
-export const GRID_1 = dated(['2024-07-03', 0], ['2024-07-22', 8], ['2025-04-28', 8], ['2025-05-01', 150], ['2027-01-02', 150], ['2027-01-31', 300])
+export const GRID_1 = dated(['2024-07-03', 0], ['2024-07-22', 8], ['2025-04-28', 8], ['2025-05-01', 150], ['2026-12-30', 150], ['2027-01-02', 300])
 /**
  * Colossus 2: next to nothing until the 500,000-volt line of 29 November 2026. TVA gave no figure for it, Elon Musk said
  * "almost a gigawatt". The steps are set so that the number of running turbines meets what the mayor of Southaven
- * said: 45 on 30 November, then 21 on 5 December and 12 at the end of the month (both forecasts).
+ * said: 45 on 30 November, then 21 on 5 December and 12 at the end of the month (both forecasts). The gigawatt is assumed
+ * to be nearly reached when the next halls draw power, in March 2027.
  */
-export const GRID_2 = dated(['2025-08-01', 0.5], ['2026-11-29', 8], ['2026-11-30', 110], ['2026-12-05', 720], ['2026-12-31', 950])
+export const GRID_2 = dated(['2025-08-01', 0.5], ['2026-11-29', 8], ['2026-11-30', 30], ['2026-12-05', 600], ['2026-12-31', 820], ['2027-03-05', 950])
 export const LINE_500 = on('2026-11-29')
 
 /** Battery cabinets: 240 at Colossus 1 (the company, and counted), 720 and later 1,377 at Colossus 2 (counted). MWh each from 2.8 GWh for 720 (Canary Media). */

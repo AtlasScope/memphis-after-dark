@@ -3,6 +3,7 @@
  * amber playhead that can be dragged, thrown, stepped and wound.
  */
 import { clamp, lerp, smoothstep } from '../core/math'
+import { knownAs } from '../city/calendar'
 import { CHANNELS, type ChannelId } from '../city/types'
 import type { Mark } from '../app/moments'
 import { fill, h, setAttr, setText } from './dom'
@@ -257,7 +258,7 @@ export class Tape {
     const mark = this.markAt(at)
     const ms = this.held ? this.clock.ms : (mark?.ms ?? momentAt(this.day, at / this.width))
     const fine = this.held && fineness(this.above) < 1
-    const text = fine ? preciseTime(ms) : timeText(ms)
+    const text = fine ? preciseTime(ms) : timeText(mark && !this.held ? knownAs(mark) : ms)
     const more = fine ? 'Fine winding' : this.track && !this.held ? this.loudness(this.track, ms) : (mark?.label ?? this.busiest(ms))
     if (this.shown.text !== text + more) {
       this.shown.text = text + more

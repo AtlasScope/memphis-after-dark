@@ -9,7 +9,7 @@ import numpy as np
 
 from mesh_format import CORRUGATED, GLASS, METAL, PAINT, RUBBER
 
-from parts import (CAP, DECK, DOOR, GLASSY, GREY, HOUSE, HULL, PLATE, RAIL, SOOT, STACK, STRIPE, TRIM, WALKED, WHITE, Vessel, at, bitts, board, boxes, bulwark, dome,
+from parts import (CAP, DECK, DOOR, GLASSY, GREY, HOUSE, HULL, INSTRUMENTS, PLATE, RAIL, SOOT, STACK, STRIPE, TRIM, WALKED, WHITE, Vessel, at, bitts, board, boxes, bulwark, dome,
                    door, edges, frame_on, kevel, ladder, lamp, lifering, on_wall, plating, post, quad, rail, ring_of, slab, solid, staff, stair, tire, vent, winch, window)
 
 BLACK = (24, 25, 27)
@@ -174,7 +174,7 @@ def wheelhouse(b, s, y):
                 quad(b, [(*lo[0], y + base), (*lo[1], y + base), (*hi[1], y + base + tall), (*hi[0], y + base + tall)], color=GREY, mat=PAINT, part=DOOR)
                 continue
             # prog 8 is the shader's word for the dim glow of instruments.
-            quad(b, [(*lo[0], y + base), (*lo[1], y + base), (*hi[1], y + base + tall), (*hi[0], y + base + tall)], color=GLASSY, mat=GLASS, light=0.0009, prog=8, ao=0.95)
+            quad(b, [(*lo[0], y + base), (*lo[1], y + base), (*hi[1], y + base + tall), (*hi[0], y + base + tall)], color=GLASSY, mat=GLASS, light=INSTRUMENTS, prog=8, ao=0.95)
             if b.lod < 2:
                 b.beam(at(*(a + (c - a) * u0), y + base), at(*(p + (q - p) * u0), y + base + tall), 0.1, 0.09, up=(1, 0, 0), color=WHITE, mat=PAINT, part=HOUSE)
         if b.lod < 2:

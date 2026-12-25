@@ -128,6 +128,9 @@ export function updateLighting(ms: number, inputs: LightInputs, post: Post): Lig
     G.uKeyDir.value.set(0, 1, 0)
   }
   G.uCloudShadow.value = inputs.sunThroughClouds
+  // A thick fog returns about seven tenths of the light on its upper side, whitened on the way.
+  const above = key.y * Math.max(G.uKeyDir.value.y, 0.02) * inputs.sunThroughClouds * 0.22
+  G.uFogSun.value.copy(key).multiplyScalar(above / Math.max(key.y, 1e-9)).lerp(tmp.set(above, above, above), 0.35)
 
   // Exposure follows the scene; lamps and windows take over as the sky goes dark. Without power the eye opens to the moonlight.
   const sky = Math.pow(10, curve(SCENE, sunAlt)) * lerp(0.35, 1, inputs.sunThroughClouds)

@@ -136,9 +136,14 @@ CORE = (-4346.0, -4596.0, 3846.0, 3596.0)  # downtown and its riverfront
 def reach(c, src, b, cell, name, wider=None):
     """Writes one shore map and returns the arrival steps on the working grid, rows from the north."""
     n = int(round((b[2] - b[0]) / cell))
-    crest = read(src, b, (n, n), how=Resampling.max if cell <= 10 else Resampling.average)
+    def ground(how):
+        a = read(src, b, (n, n), how=how)
+        # The survey of downtown ends a little inside its map: the coarser one of the city goes on from there.
+        return a if wider is None else np.where(np.isnan(a), read("ground/r1_4m.tif", b, (n, n), how=Resampling.bilinear), a)
+
+    crest = ground(Resampling.max if cell <= 10 else Resampling.average)
     if cell <= 10:  # keep narrow channels open: only ridges count at their full height
-        mean = read(src, b, (n, n), how=Resampling.average)
+        mean = ground(Resampling.average)
         smooth = gaussian_filter(np.nan_to_num(mean, nan=GAUGE_ZERO + 40), 40 / cell)
         crest = np.where(mean > smooth + 0.4, crest, mean)
     rel = np.nan_to_num(crest, nan=GAUGE_ZERO + 60) - GAUGE_ZERO - coarse_lift(c, b, (n, n))
@@ -159,7 +164,7 @@ def reach(c, src, b, cell, name, wider=None):
     k = n // SIZE
     value = value[: SIZE * k, : SIZE * k].reshape(SIZE, k, SIZE, k).mean((1, 3))
     code = np.clip(np.round((value + 8) * 10.2), 0, 255).astype(np.uint8)[::-1]  # row 0 is south
-    save(code, f"shore_{name}.webp", lossless=False, quality=72)
+    save(code, f"shore_{name}.webp", lossless=False, quality=88)
     return first, b, cell
 
 

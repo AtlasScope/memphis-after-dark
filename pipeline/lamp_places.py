@@ -112,7 +112,12 @@ class Kerbs:
 def settle(t, kind, street, kerbs, walls, rails, water):
     """Moves posts to where they can stand. `t` is the table of lamps, `kind` its kinds by name, `street` those that belong
     to a street. Returns the table without the lamps for which there is no place, and what happened, in words."""
-    own = (t["flags"] & 9) == 0
+    # A post with two lamps is stored as two lamps back to back. The first leads.
+    pair = np.flatnonzero(kind == "twin")
+    _, first, of = np.unique(np.round(np.c_[t["e"][pair], t["n"][pair]], 2), axis=0, return_index=True, return_inverse=True)
+    lead = np.arange(len(kind))
+    lead[pair] = pair[first[of.ravel()]]
+    own = ((t["flags"] & 9) == 0) & (lead == np.arange(len(kind)))
     post = own & np.isin(kind, ("cobra", "arterial", "highway", "highmast", "posttop", "acorn", "pendant", "teardrop", "twin", "shoebox", "mast", "path", "globe", "lantern", "yard"))
     xy = np.c_[t["e"], t["n"]].astype(np.float64)
     tree = dict(wall=shapely.STRtree(walls), rail=shapely.STRtree(rails), water=shapely.STRtree(water))
@@ -167,9 +172,9 @@ def settle(t, kind, street, kerbs, walls, rails, water):
     near = np.isfinite(d) & (d > 0.05)
     turned, to = turned[near], to[near]
     t["az"][turned] = np.arctan2(to[:, 1] - xy[turned, 1], to[:, 0] - xy[turned, 0])
-    t["e"], t["n"] = xy[:, 0], xy[:, 1]
-    keep = np.ones(len(xy), bool)
-    keep[gone] = False
+    t["az"] = np.where(lead == np.arange(len(kind)), t["az"], t["az"][lead] + np.pi).astype(t["az"].dtype)
+    t["e"], t["n"] = xy[lead, 0], xy[lead, 1]
+    keep = ~np.isin(lead, gone)
     return {k: v[keep] for k, v in t.items()}, ", ".join(said)
 
 

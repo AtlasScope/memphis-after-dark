@@ -193,6 +193,8 @@ export function decodeNight(buffer: ArrayBuffer, runways: readonly string[]): Ni
     slopes(t, night.x, night.mx, from, to)
     slopes(t, night.y, night.my, from, to)
     steadied(t, night.x, night.y, night.mx, night.my, from, to)
+    // The run of a take-off begins from standing still.
+    if (run[i]!) night.mx[from] = night.my[from] = 0
     slopes(t, night.z, night.mz, from, to)
     const o = op[i]! ? head.ops[op[i]! - 1]! : ['', '']
     const f: Flight = {

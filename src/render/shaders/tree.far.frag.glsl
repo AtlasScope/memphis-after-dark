@@ -9,12 +9,33 @@ out vec4 outColor;
 float inside(vec2 p) { vec2 a = abs(p - 0.5); return step(max(a.x, a.y), 0.5); }
 /**
  * Leaves that nearly close a crown close it: it hides what stands behind it, so the least gap would let the bright sky shine.
- * Only pines stay as airy as they are. As the inside of a crown close by the picture is read so coarsely that nothing but
- * the thick middle is left of it: the rim belongs to the sprays.
+ * As the inside of a crown close by the picture is read so coarsely that nothing but the thick middle is left of it, and gets
+ * leaves of its own that the sheet is too coarse to hold: the rim belongs to the sprays. Pines are airier, and closed only in
+ * the thick of each tier.
  */
-float closed(float leaves) { return mix(min(leaves * (vLod.w > 15.5 ? 1.0 : 1.2), 1.0), smoothstep(0.62, 0.88, leaves), vMix.w); }
-float coarser() { return 3.0 * vMix.w; }
+bool pine() { return vLod.w > 31.5; }
+float closed(float leaves) { return mix(min(leaves * (pine() ? 1.0 : 1.2), 1.0), pine() ? smoothstep(0.70, 0.94, leaves) : smoothstep(0.62, 0.88, leaves), vMix.w); }
+float coarser() { return (pine() ? 2.0 : 3.0) * vMix.w; }
 float clear(vec2 p) { vec2 a = 0.5 - abs(p - 0.5); return mix(1.0, smoothstep(0.05, 0.14, min(a.x, a.y)), vMix.w); }
+vec2 toss(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+/** Leaves that lie about at random, one in each unit: how bright the one on top is, 0 in the gaps. */
+float leafy(vec2 at) {
+  vec2 i = floor(at - 0.5);
+  float best = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 c = i + vec2(k & 1, k >> 1), r = toss(c), d = at - c - 0.5 - (r - 0.5) * 0.7;
+    float a = (r.x * 7.0 + r.y * 13.0) * 6.2831853, ca = cos(a), sa = sin(a), u = (d.x * ca + d.y * sa) * 1.45, v = (d.y * ca - d.x * sa) * 2.7;
+    best = max(best, (1.0 - smoothstep(0.62, 1.0, sqrt(u * u + v * v) + 0.25 * u)) * (0.35 + 0.65 * fract(r.x * 31.0 + r.y * 17.0)));
+  }
+  return best;
+}
+/** Two layers of them, `at` in texels: one is about a hand wide. */
+float foliage(vec2 at) { return max(leafy(at / 1.35), 0.62 * leafy(mat2(0.8, -0.6, 0.6, 0.8) * at + vec2(17.0, 5.0))); }
+float spots(vec2 u0, vec2 u1, float w0, float w1) {
+  if (vMix.w == 0.0) return 0.5;
+  vec2 size = vec2(textureSize(tFar, 0));
+  return w0 * foliage(u0 * size) + (w1 > 0.0 ? w1 * foliage(u1 * size) : 0.0);
+}
 #ifdef SHADOW
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main() {
@@ -36,6 +57,7 @@ void main() {
     float when = mix(textureLod(tFarLeaf, u0, vLod.x - 1.0).a, textureLod(tFarLeaf, u1, vLod.y - 1.0).a, w1 / max(w0 + w1, 1e-3));
     c.g *= smoothstep(when - 0.3, when + 0.3, vMix.z * 1.6 - 0.3);
   }
+  c.g += 0.3 * vMix.w * (spots(u0, u1, w0, w1) - 0.5);
   if ((1.0 - (1.0 - c.r * (1.0 - vMix.w)) * (1.0 - closed(c.g))) * vMix.y < 0.995) discard;
   outColor = vec4(0.0);
 }
@@ -51,6 +73,11 @@ flat in vec4 vL, vWood;
 flat in vec3 vLeaf;
 flat in vec4 vBloom;
 
+/** Flowers: plumes a hand or two long at the ends of the outer twigs, from afar only their share; on bare twigs all along. */
+float flowers(vec2 at, float open, float order) {
+  float plume = mix(smoothstep(0.10, 0.40, leafy(at / 4.5)), 0.5, smoothstep(0.6, 1.8, vLod.x));
+  return mix(plume, 1.0, smoothstep(1.0, 1.8, vBloom.a)) * smoothstep(-0.25, 0.25, vBloom.a * smoothstep(0.15, 0.6, open) * 1.2 - order);
+}
 /** Two of the channels hold a direction, which turns with its picture. */
 vec4 aim(vec4 v, bool mirrored, bool spun) {
   v.xy = v.xy * 2.0 - 1.0;
@@ -74,7 +101,8 @@ void main() {
     bare = mix(bare, aim(textureLod(tFarBare, u1, vLod.y - 1.0), (how & 2) != 0, (how & 8) != 0), k);
     leaf = mix(leaf, aim(textureLod(tFarLeaf, u1, vLod.y - 1.0), (how & 2) != 0, (how & 8) != 0), k);
   }
-  float L = closed(c.g * (vMix.z >= 0.995 ? 1.0 : smoothstep(leaf.a - 0.3, leaf.a + 0.3, vMix.z * 1.6 - 0.3))), mist = bare.a * vLod.z * (1.0 - vMix.w);
+  float spot = spots(u0, u1, w0, w1);
+  float L = closed(c.g * (vMix.z >= 0.995 ? 1.0 : smoothstep(leaf.a - 0.3, leaf.a + 0.3, vMix.z * 1.6 - 0.3)) + 0.3 * vMix.w * (spot - 0.5)), mist = bare.a * vLod.z * (1.0 - vMix.w);
   c.r *= 1.0 - vMix.w;
   float a = (1.0 - (1.0 - max(c.r, mist)) * (1.0 - L)) * vMix.y;
 #if defined(MIRROR)
@@ -99,7 +127,7 @@ void main() {
     up = n.y * vSky.w + n.z * vSide.w;
     float nl = dot(n, vL.xyz), open = leaf.b;
     vec3 base = mix(vLeaf * mix(0.72, 1.28, leaf.a), MISTLETOE, mist * (1.0 - L));
-    float flower = vBloom.a > 0.0 ? smoothstep(-0.08, 0.08, vBloom.a * smoothstep(0.1, 0.5, open) - leaf.a) : 0.0;
+    float flower = vBloom.a > 0.0 ? flowers(u0 * vec2(textureSize(tFar, 0)), open, leaf.a) : 0.0;
     base = mix(base, vBloom.rgb, flower);
     base = mix(base, SNOW, uSnow * 0.6 * smoothstep(0.0, 0.8, up));
     float direct = mix(max(nl, 0.0), saturate(nl * 0.5 + 0.5) * 0.75, 0.45) * mix(0.30, 1.0, smoothstep(0.12, 0.62, open));
@@ -107,8 +135,9 @@ void main() {
     sky = mix(vSide.rgb, vSky.rgb, saturate(up * 0.5 + 0.5)) * mix(0.32, 1.0, open);
     vec3 e = vSun.rgb * (direct + HANDED * (0.4 + 0.6 * open)) + sky + lampsOn(vCity, h, up) * mix(0.5, 1.0, open);
     vec3 green = base * e + base * mix(GLOW * sheer(vLeaf), vec3(1.0), flower) * vSun.rgb * through;
-    lit = mix(lit * mix(1.0, 0.45, L), green, saturate((L + mist) / max(a / max(vMix.y, 1e-3), 1e-3)));
+    // Twigs in leaf stand in their shade. Those of an evergreen are all but hidden, or a pine would look rusty from afar.
+    lit = mix(lit * ((how & 16) != 0 ? mix(1.0, 0.1, smoothstep(0.0, 0.5, L)) : mix(1.0, 0.45, L)), green, saturate((L + mist) / max(a / max(vMix.y, 1e-3), 1e-3)));
   }
-  outColor = vec4(lens(lit * mix(1.0, 0.45, vMix.w) * vThrough.rgb + vAdd.rgb), a);
+  outColor = vec4(lens(lit * mix(1.0, 0.16 + 0.62 * spot, vMix.w) * vThrough.rgb + vAdd.rgb), a);
 }
 #endif

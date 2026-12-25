@@ -28,6 +28,7 @@ import {
 import { belongs, G, globals, SURFACE, type U } from '../../render/globals'
 import { LAYER_REFLECT, LAYER_SHADOW, LAYER_SHADOW_FAR } from '../../render/Shadows'
 import { BOX, CHUNK, LEVELS, MESH_WIDTH, type ModelInfo, type VehicleData } from '../../workers/traffic.decode'
+import { signTexture } from './signs'
 import vert from '../../render/shaders/traffic.body.vert.glsl?raw'
 import frag from '../../render/shaders/traffic.body.frag.glsl?raw'
 
@@ -60,7 +61,6 @@ export interface BodiesOptions {
   detail: number
   /** Triangles that one picture may use. */
   triangles: number
-  signs?: Texture
 }
 
 /** Pixels a metre must cover for the near, middle and far level and for the box. */
@@ -92,6 +92,8 @@ export class Bodies {
   private readonly shade: Drawn
   private readonly shadeFar: Drawn
   private pass: 'main' | 'reflection' = 'main'
+  /** What the signs of the buses say, see signs.ts. Dark until the timetable has come. */
+  readonly signs: U<Texture> = { value: signTexture([['', '']]) }
   /** Told which vehicles are near enough to darken and light the road. */
   floor: { begin(): void; push(slot: number): void; end(): void } | null = null
   private readonly planes = new Float64Array(20)
@@ -126,9 +128,9 @@ export class Bodies {
         glslVersion: GLSL3,
         vertexShader: vert,
         fragmentShader: frag,
-        defines: { ...(o.highShadows ? { HIGH_SHADOWS: 1 } : {}), ...(o.signs ? { SIGNS: 1 } : {}) },
+        defines: o.highShadows ? { HIGH_SHADOWS: 1 } : {},
         side: FrontSide,
-        uniforms: { ...globals(...SURFACE, 'uBendCenter'), ...belongs('road'), ...shared, tList: list, ...(o.signs ? { tSigns: { value: o.signs } } : {}) },
+        uniforms: { ...globals(...SURFACE, 'uBendCenter'), ...belongs('road'), ...shared, tList: list, tSigns: this.signs },
       })
     const dark = (list: U<unknown>): ShaderMaterial =>
       new ShaderMaterial({

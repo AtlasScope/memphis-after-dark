@@ -82,12 +82,12 @@ def shaft(S, F):
         f.text("Hilton", f.L / 2, neck + 2.1, 3.2, 0.12, "bevan", wide=f.L * 0.93, color=(74, 78, 84), mat=PAINT, light=0.09, prog=WITH_LAMPS, depth=0.18, side=(48, 50, 54), curve=2)
     # Dark slot between tower and cylinder with the landings' windows.
     slot = F.rect(X1 - 0.02, -5.0, -14.2, 1.2)
-    walls(b, slot, foot, Z(164.4), skip=[1, 3], color=(26, 28, 30), mat=PAINT)
+    walls(b, slot, foot, Z(164.0), skip=[1, 3], color=(26, 28, 30), mat=PAINT)
     for f in S.faces(slot, 0.0)[0::2]:
         f.win(0.25, f.L - 0.25, foot + 1.0, Z(164.0), 27, 2, dict(w=0.9, h=1.5, lift=0.6, recess=0.0, bar=0.0, frame=(30, 30, 32), glass=(40, 46, 50), mirror=0.25, blinds=0.75, use=HOTEL, level=0.012), out=0.02, color=(26, 28, 30), mat=PAINT)
-    lid(b, F.rect(X1 - 0.4, -5.6, -13.4, 1.8), Z(165.0), **WHITE)
-    walls(b, F.rect(X1 - 0.4, -5.6, -13.4, 1.8), Z(164.4), Z(165.0), color=(60, 62, 62), mat=METAL)
-    under(b, F.rect(X1 - 0.4, -5.6, -13.4, 1.8), Z(164.4), color=(60, 60, 60))
+    lid(b, F.rect(X1 - 0.4, -5.6, -13.4, 1.8), Z(164.6), **WHITE)
+    walls(b, F.rect(X1 - 0.4, -5.6, -13.4, 1.8), Z(164.0), Z(164.6), color=(60, 62, 62), mat=METAL)
+    under(b, F.rect(X1 - 0.4, -5.6, -13.4, 1.8), Z(164.0), color=(60, 60, 60))
 
 
 def hall(S):

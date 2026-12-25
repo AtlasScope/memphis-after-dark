@@ -69,7 +69,6 @@ class Site:
         self.y0 = self.row["ground"] - ZERO
         self.frame = Frame(self.row["e"], self.row["n"], self.row["turn"])
         self.places, self.plans = [], []
-        self.stalls = []  # rows of parking on open decks
         self.fences = []  # chain link: metres high, corners along the ground in the scene
         self.guests = []  # meshes that come and go: (builder, metres within which they show, (first hour, last hour) or a programme of light)
 
@@ -508,14 +507,50 @@ def lid(b, shape, y, holes=(), down=False, **kw):
     return b
 
 
+def grasses(S, plan, high=0.95, pitch=0.5, color=(140, 126, 90), seed=5):
+    """A bed of tall ornamental grass: a dense low mass for the look from afar, and in the fine mesh a fountain of thin bent
+    blades to every half metre."""
+    rng = np.random.default_rng(seed)
+    g = Polygon(plan).buffer(-0.3, join_style="mitre")
+    if g.is_empty:
+        return
+    color = np.asarray(color, float)
+    heart = dict(color=color * 0.6, mat=PLANTING)
+    lid(S.b, g.buffer(-0.2, join_style="mitre"), lambda u, v: float(S.ground([(u, v)])[0]) + high * 0.34, **heart)
+    r, t = ccw(g), ccw(g.buffer(-0.2, join_style="mitre"))
+    if len(r) == len(t):
+        t = np.roll(t, -int(np.argmin(np.linalg.norm(t - r[0], axis=1))), 0)
+        y, z = S.ground(r), S.ground(t) + high * 0.34
+        for i in range(len(r)):
+            j = (i + 1) % len(r)
+            S.b.flat([up(r[i], y[i]), up(r[j], y[j]), up(t[j], z[j]), up(t[i], z[i])], [(0, 1, 2, 3)], **(heart | {"color": color * 0.45}))
+    x0, y0, x1, y1 = g.bounds
+    u, v = np.meshgrid(np.arange(x0, x1, pitch), np.arange(y0, y1, pitch * 0.87))
+    u[1::2] += pitch / 2
+    p = np.stack([u, v], 2).reshape(-1, 2) + rng.normal(0, pitch * 0.13, (u.size, 2))
+    p = np.repeat(p[shapely.contains_xy(g, p[:, 0], p[:, 1])], 14, 0)  # 14 blades to a tuft
+    n = len(p)
+    tuft = np.repeat(rng.uniform(0.8, 1.15, (n // 14, 2)), 14, 0)
+    a, far = rng.uniform(0, 2 * np.pi, n), np.sqrt(rng.random(n))
+    o, side = np.stack([np.cos(a), np.sin(a)], 1), np.stack([-np.sin(a), np.cos(a)], 1)
+    h, reach = high * tuft[:, 0] * rng.uniform(0.8, 1.1, n) * (1.05 - 0.25 * far), high * 0.55 * far
+    foot = S.ground(p)
+    at = lambda s, w, y: np.stack([(p + o * (reach * s)[:, None] + side * w)[:, 0], foot + h * y, -(p + o * (reach * s)[:, None] + side * w)[:, 1]], 1)
+    v = np.stack([at(0.12, -0.02, 0.0), at(0.12, 0.02, 0.0), at(0.42, -0.021, 0.68), at(0.42, 0.021, 0.68), at(1.0, 0.0, 1.0)], 1)
+    n3 = np.stack([o[:, 0] * 0.5, np.full(n, 0.85), -o[:, 1] * 0.5], 1)
+    k = np.array([(0, 1, 3), (0, 3, 2), (2, 3, 4)])
+    shade = np.array([0.4, 0.4, 0.9, 0.9, 1.25])[None, :, None] * tuft[:, 1][:, None, None]
+    S.d.add(v.reshape(-1, 3), np.repeat(n3, 5, 0), (np.arange(n)[:, None, None] * 5 + np.concatenate([k, k[:, ::-1]])).reshape(-1, 3), color=np.clip(color * shade, 0, 255).reshape(-1, 3), mat=PLANTING)
+
+
 class Stalls:
     """The painted top deck of a car park. The rows are cut out of the deck, so that nothing lies on top of anything else;
-    the lines themselves are drawn by the material. S.stalls keeps the rows for those who park cars there."""
+    the lines themselves are drawn by the material. rows keeps them for the cars: noses from, to, the way out, number."""
 
     def __init__(self, S, y, lamps=(), high=8.0, lux=21.0, **skin):
         """y: a height or a function of (u, v). lamps: plan points of masts this high, with so much light right under them.
         skin: colour of the deck."""
-        self.S, self.lamps, self.taken = S, np.asarray(lamps, float).reshape(-1, 2), []
+        self.S, self.lamps, self.taken, self.rows = S, np.asarray(lamps, float).reshape(-1, 2), [], []
         self.y = y if callable(y) else lambda u, v: float(y)
         self.skin = skin | (dict(light=self.pool, prog=WITH_LAMPS) if len(self.lamps) else {})
         self.high, self.lux, self.shine = high, lux, 0.28 / np.pi / 1000  # what grey concrete makes of a lux, in kcd/m2
@@ -525,10 +560,9 @@ class Stalls:
         d2 = ((np.asarray(pos)[:, None, [0, 2]] - self.lamps * [1, -1]) ** 2).sum(2) / self.high**2
         return (self.lux * (1 + d2) ** -1.5).sum(1) * self.shine
 
-    def row(self, a, c, n, deep=5.4, lean=0.0, both=False, use=None):
+    def row(self, a, c, n, deep=5.4, lean=0.0, both=False):
         """n stalls between a and c, where the noses of the cars are, deep metres long to the left of that line; both: a second
-        row on the right. lean: how far the lines drift along the row on their way out. use: whose cars they are, a ParkingUse
-        of src/city/road.ts; rows with a use are published for the traffic."""
+        row on the right. lean: how far the lines drift along the row on their way out."""
         a, c = np.asarray(a, float), np.asarray(c, float)
         t = (c - a) / np.linalg.norm(c - a)
         out, pitch, edge = np.array([-t[1], t[0]]) * deep + t * lean, np.linalg.norm(c - a) / n, 0.14
@@ -542,10 +576,7 @@ class Stalls:
             f = f if foot > head else [q[::-1] for q in f]
             self.S.b.add(np.array([up(p, self.y(*p)) for p in plan]), np.tile([0, 1.0, 0], (2 * m, 1)), f, uv=uv, mat=STALLS, **self.skin)
             self.taken.append(Polygon([plan[0], plan[parts], plan[-1], plan[m]]).buffer(0))
-            if use:
-                e = [p + o / 2 for p in (a, c)]
-                at = lambda p, *h: [round(float(x), 2) for x in (*self.S.frame(*p), *h)]
-                self.S.stalls.append(dict(a=at(e[0], self.S.y0 + self.y(*e[0])), b=at(e[1], self.S.y0 + self.y(*e[1])), c=at(a + o), stalls=n, use=use))
+            self.rows.append((a, c, o, n))
         return self
 
     def line(self, pts, closed=False):

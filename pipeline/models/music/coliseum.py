@@ -7,7 +7,7 @@ from .kit import *  # noqa: F403
 
 G = 93.0 - NAVD  # the drive on the west side
 BASE = 98.8 - NAVD  # roof of the lower storey
-RIMH = 109.7 - NAVD
+RIMH = 108.7 - NAVD
 TOP = 124.6 - NAVD
 WHITE = dict(color=(186, 183, 172), mat=MATTE)
 FIN = dict(color=(192, 189, 178), mat=MATTE)
@@ -24,6 +24,7 @@ def dome(S, c):
     r = np.array([50.6, 46, 41, 35, 28, 20, 12, 3.6])
     line = [(x, TOP - R + np.sqrt(R * R - x * x)) for x in r]
     turned(b, c, [(51.0, RIMH - 0.5), (51.0, RIMH - 0.05), (50.6, RIMH)], 60, soft=False, **(DOME | dict(color=(150, 150, 146))))
+    turned(b, c, [(50.4, RIMH - 0.5), (51.0, RIMH - 0.5)], 60, soft=False, ao=0.6, **DOME)
     turned(b, c, line, 60, **(DOME | dict(mat=CORRUGATED)), grain=0.45)
     turned(b, c, [(3.9, line[-1][1] - 0.2), (3.9, line[-1][1] + 1.7), (3.6, line[-1][1] + 1.9), (0.0, line[-1][1] + 2.1)], 20, soft=False, **DOME)
 
@@ -33,10 +34,10 @@ def ring(S, c):
     b, d = S.main, S.fine
     turned(b, c, [(43.6, BASE - 0.4), (43.6, BASE + 1.0)], N * 2, soft=False, color=(96, 99, 102), mat=CORRUGATED)
     turned(b, c, [(43.6, BASE + 1.0), (43.6, BASE + 2.7)], N * 2, soft=False, **TAN)
-    turned(b, c, [(43.6, BASE + 2.7), (47.0, BASE + 4.7), (49.0, BASE + 7.0), (49.6, BASE + 8.8), (49.7, BASE + 9.4)], N * 2, soft=False, ao=0.92, **WHITE)
-    turned(b, c, [(50.4, BASE + 9.4), (50.7, RIMH - 0.4)], N * 2, soft=False, **FIN)
-    turned(b, c, [(49.7, BASE + 9.4), (50.4, BASE + 9.4)], N * 2, soft=False, ao=0.6, **FIN)
-    side = shapely.Polygon([(43.4, BASE - 0.2), (46.4, BASE - 0.2), (51.1, RIMH - 0.4), (49.4, RIMH - 0.4), (48.4, BASE + 7.0), (45.2, BASE + 3.4), (43.4, BASE + 1.6)])
+    turned(b, c, [(43.6, BASE + 2.7), (47.0, BASE + 4.6), (49.0, BASE + 6.7), (49.6, BASE + 8.0), (49.7, BASE + 8.5)], N * 2, soft=False, ao=0.92, **WHITE)
+    turned(b, c, [(50.4, BASE + 8.5), (50.7, RIMH - 0.4)], N * 2, soft=False, **FIN)
+    turned(b, c, [(49.7, BASE + 8.5), (50.4, BASE + 8.5)], N * 2, soft=False, ao=0.6, **FIN)
+    side = shapely.Polygon([(43.4, BASE - 0.2), (46.4, BASE - 0.2), (51.1, RIMH - 0.4), (49.4, RIMH - 0.4), (48.4, BASE + 6.7), (45.2, BASE + 3.4), (43.4, BASE + 1.6)])
     for k in range(N):
         a = 2 * np.pi * (k + 0.5) / N
         e, t = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
@@ -123,7 +124,7 @@ def canopy(S, c, F):
 
 
 def build(S):
-    c = tuple(S.local([(7258.0, -2955.5)])[0])
+    c = tuple(S.local([(7257.9, -2955.3)])[0])
     F = S.frame(7258.0, -2955.5, 0.0)
     S.on(G)
     dome(S, c)

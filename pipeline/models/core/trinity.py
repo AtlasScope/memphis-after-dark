@@ -10,8 +10,8 @@ from .churches import STAINED
 from .kit import *  # noqa: F403
 from .site import rect
 
-ROUGH, CUT, CAST = stone(164, 152, 128), stone(180, 168, 144), matte(168, 156, 134)
-CREAM, SHINGLE, ROOF = paint(204, 192, 168), paint(196, 186, 166), matte(132, 129, 124)
+ROUGH, CUT, CAST = stone(143, 132, 111), stone(158, 147, 126), matte(147, 136, 117)
+CREAM, SHINGLE, ROOF = paint(186, 175, 153), paint(178, 169, 151), matte(126, 123, 118)
 OAK, IRON, PLATE = wood(116, 80, 54), paint(36, 37, 39), metal(178, 168, 140)
 LEAD, CAME = dict(color=(30, 32, 34), mat=GLASS), matte(98, 98, 94)
 W0, E0, MID = -0.65, 12.65, 6.0  # the side walls and the ridge

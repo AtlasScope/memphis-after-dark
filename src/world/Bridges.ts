@@ -63,6 +63,7 @@ const STAGES: Record<string, Stage> = {
   rods: [fromLocal(2021, 6, 20), fromLocal(2021, 7, 7), true],
   cover: [fromLocal(2021, 6, 27), Infinity, false],
 }
+const stands = (stage: Stage, ms: number, torn: boolean) => ms >= stage[0] && ms < stage[1] && (!stage[2] || torn)
 /** From then on the torn part is cut out and covered. */
 const REPAIRED = fromLocal(2021, 6, 24)
 /** First and last day of the tram. */
@@ -119,6 +120,8 @@ export class Bridges implements System {
   private lit = false
   /** Zones of steel that stood for a few weeks in 2021 only. */
   private stages: { zone: number; stage: Stage }[] = []
+  /** The machines of the repair crew on the closed lanes. */
+  private crew: Mesh | null = null
   private pose: Pose = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }
   /** The ground as the engine knows it while this system is loaded: with the decks. */
   private paved: ((east: number, north: number) => number) | null = null
@@ -190,6 +193,7 @@ export class Bridges implements System {
       castShadow(mesh, tram ? depth(true) : cast)
       scene.add(mesh)
       this.solids.push({ mesh, data: s })
+      if (s.name === 'repair') this.crew = mesh
     }
     if (head.atlas && file.atlas) scene.add(signs(file, shared, ctx.quality.highShadows))
     this.place(head.lights)
@@ -248,7 +252,8 @@ export class Bridges implements System {
     // The crack: a hairline on film from 2019, torn wide open when it was found, gone with the repair
     const torn = f.ms >= CLOSED && !levers.i40
     this.uniforms.uCrack.value.w = f.ms < CRACK_SEEN || f.ms >= REPAIRED ? 0 : torn ? 1 : 0.35
-    for (const { zone, stage } of this.stages) steel.show(zone, f.ms >= stage[0] && f.ms < stage[1] && (!stage[2] || torn))
+    for (const { zone, stage } of this.stages) steel.show(zone, stands(stage, f.ms, torn))
+    if (this.crew) this.crew.visible = stands(STAGES.platform!, f.ms, torn)
 
     if (this.cars) {
       const a = this.cars.array
@@ -337,12 +342,12 @@ export class Bridges implements System {
     const hit = steel.pick(ray, pixel)
     let distance = hit?.distance ?? Infinity
     let id: Part | null = hit ? (ZONES[steel.file.head.zones[hit.zone]![0]] ?? 'hernando_de_soto') : null
-    for (const { data } of this.solids) {
-      if (data.name === 'tram') continue
+    for (const { mesh, data } of this.solids) {
+      if (data.name === 'tram' || !mesh.visible) continue
       const t = strike(ray, data)
       if (t < distance) {
         distance = t
-        id = data.name === 'deso' ? 'hernando_de_soto' : data.name === 'mud' ? 'mud_island' : this.which(ray.at(t, new Vector3()))
+        id = data.name === 'deso' || data.name === 'repair' ? 'hernando_de_soto' : data.name === 'mud' ? 'mud_island' : this.which(ray.at(t, new Vector3()))
       }
     }
     if (!id) return null

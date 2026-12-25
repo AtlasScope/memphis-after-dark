@@ -41,6 +41,17 @@ vec3 hsv(vec3 c) {
   return c.z * mix(vec3(1.0), saturate(p - 1.0), c.y);
 }
 
+/** A folded leaf of a clipped shrub, one to a cell at any angle: its shade, the way it leans, how much of it is here. bare: share of empty cells. */
+vec4 leafAt(vec2 q, float bare) {
+  vec3 h = hash32(floor(q));
+  vec2 d = fract(q) - 0.5 - 0.36 * (h.yz - 0.5);
+  float c = cos(h.x * 6.2832), n = sin(h.x * 6.2832);
+  d = vec2(c * d.x + n * d.y, c * d.y - n * d.x);
+  vec2 e = abs(d) / (vec2(0.6, 0.33) * (0.84 + 0.32 * fract(h.x * 7.0)));
+  float here = step(bare, fract(h.x * 13.0)) * (1.0 - smoothstep(0.75, 1.0, pow(e.x, 1.6) + pow(e.y, 1.3)));
+  return vec4((0.72 + 0.6 * h.y) * (1.0 + 0.22 * clamp(60.0 * d.y, -1.0, 1.0)), h.yz - 0.5, here);
+}
+
 void main() {
 #ifdef FADED
   if (uFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= uFade) discard;
@@ -73,11 +84,14 @@ void main() {
   else if (mat == 8) {
     s.translucency = 0.35; s.rough = 1.0; s.albedo *= 0.75 + 0.5 * vnoise(w.xz * 3.0 + w.y * 2.0);
     if (min(vUv.x, vUv.y) > 1900.0) {
-      // Clipped shrubs, marked by uv raised by 1950: leaves of some 4 cm with dark gaps between them, gone before they flicker.
-      vec2 q = (vUv - 1950.0) * 23.0;
-      float leaf = 0.6 * vnoise(q) + 0.4 * vnoise(q * 2.3 + 7.0), keep = saturate(1.5 - 18.0 * max(px.x, px.y));
-      s.albedo *= mix(1.0, 0.3 + 1.4 * smoothstep(0.28, 0.72, leaf), keep);
-      s.normal = normalize(s.normal + 1.2 * keep * (vec3(vnoise(q + 31.0), vnoise(q + 57.0), vnoise(q + 83.0)) - 0.5));
+      // Clipped shrubs, marked by uv raised by 1950: three layers of leaves over the dark inside, gone before they flicker.
+      vec2 q = (vUv - 1900.0) * 26.0;
+      vec4 a = leafAt(mat2(0.8, -0.6, 0.6, 0.8) * q, 0.0), b = leafAt(q * 0.84 + 17.3, 0.08), c = leafAt(mat2(0.316, -1.085, 1.085, 0.316) * q + 41.7, 0.3);
+      vec3 leaf = mix(mix(mix(vec3(0.37, 0.0, 0.0), a.xyz * vec3(0.82, 1.0, 1.0), a.w), b.xyz * vec3(1.13, 1.0, 1.0), b.w), c.xyz * vec3(1.46, 1.0, 1.0), c.w);
+      float keep = saturate(1.4 - 36.0 * max(px.x, px.y));
+      s.albedo *= mix(1.0, leaf.x, keep);
+      s.normal = normalize(s.normal + 1.1 * keep * leaf.yzz * vec3(1.0, 1.0, -1.0));
+      s.rough = mix(1.0, 0.75, keep * c.w);
     }
   }
   else if (mat == 9) {
@@ -102,27 +116,27 @@ void main() {
     s.albedo *= (0.88 + 0.24 * fbm(vUv * vec2(0.5, 0.18) + 3.0)) * (1.0 - max(0.68 * cut.y, 0.4 * keep * cut.x));
   }
   else if (mat == 10 && vUv.x > 1024.0) {
-    // Rock-faced ashlar, marked by uv.x raised by 1024: courses of three heights, stones of uneven length with wandering
-    // joints, each broken to a tone and a tilt of its own, standing out from its joints.
+    // Rock-faced ashlar, marked by uv.x raised by 1024: four courses of uneven height in every 0.9 m, stones of uneven length
+    // with wandering joints, each broken to a tone and a tilt of its own. Fades to its mean before it could flicker.
     vec2 q = vec2(vUv.x - 1024.0, vUv.y);
-    float foot = max(px.x, px.y), c = q.y / 1.1, id = 3.0 * floor(c), lo = 0.0, hi = 0.41;
-    c = fract(c);
-    if (c > 0.65) { id += 2.0; lo = 0.65; hi = 1.0; } else if (c > 0.41) { id += 1.0; lo = 0.41; hi = 0.65; }
-    float run = mix(0.45, 0.95, hash11(id + 3.0)), x = q.x / run + 17.0 * hash11(id + 0.5), k = floor(x);
-    float a = k + 0.4 * (hash12(vec2(k, id)) - 0.5), b = k + 1.0 + 0.4 * (hash12(vec2(k + 1.0, id)) - 0.5);
-    if (x < a) { k -= 1.0; b = a; a = k + 0.4 * (hash12(vec2(k, id)) - 0.5); }
-    else if (x > b) { k += 1.0; a = b; b = k + 1.0 + 0.4 * (hash12(vec2(k + 1.0, id)) - 0.5); }
-    vec4 edge = vec4((x - a) * run, (b - x) * run, (c - lo) * 1.1, (hi - c) * 1.1);
-    float gap = min(min(edge.x, edge.y), min(edge.z, edge.w)), keep = saturate(1.6 - 8.0 * foot), fine = saturate(1.5 - 40.0 * foot);
-    float joint = saturate((0.009 + 0.5 * max(foot, 0.006) - gap) / max(foot, 0.006)) * min(1.0, 0.018 / foot);
+    float foot = max(px.x, px.y), c = fract(q.y / 0.9);
+    vec3 over = step(vec3(0.3, 0.5, 0.76), vec3(c));
+    float id = 4.0 * floor(q.y / 0.9) + over.x + over.y + over.z, lo = dot(over, vec3(0.3, 0.2, 0.26)), hi = lo + 0.3 - dot(over, vec3(0.1, -0.06, 0.02));
+    float run = mix(0.36, 0.74, hash11(id + 3.0)), x = q.x / run + 17.0 * hash11(id + 0.5), k = floor(x);
+    float a = k + 0.5 * (hash12(vec2(k, id)) - 0.5), b = k + 1.0 + 0.5 * (hash12(vec2(k + 1.0, id)) - 0.5);
+    if (x < a) { k -= 1.0; b = a; a = k + 0.5 * (hash12(vec2(k, id)) - 0.5); }
+    else if (x > b) { k += 1.0; a = b; b = k + 1.0 + 0.5 * (hash12(vec2(k + 1.0, id)) - 0.5); }
+    vec4 edge = vec4((x - a) * run, (b - x) * run, (c - lo) * 0.9, (hi - c) * 0.9);
+    float gap = min(min(edge.x, edge.y), min(edge.z, edge.w)), keep = saturate(1.5 - 11.0 * foot), fine = saturate(1.5 - 40.0 * foot);
+    float joint = saturate((0.007 + 0.5 * max(foot, 0.005) - gap) / max(foot, 0.005)) * min(1.0, 0.014 / foot);
     vec3 h = hash32(vec2(k, id));
-    vec2 chip = vec2(vnoise(q * 9.0 + 31.0 * h.x), vnoise(q * 11.0 + 57.0 * h.y)) - 0.5;
-    s.albedo *= 1.0 + keep * (0.44 * (h.x - 0.5) + 0.3 * fine * chip.x);
-    s.albedo *= mix(vec3(1.0), mix(vec3(0.94, 1.0, 1.1), vec3(1.05, 0.99, 0.88), h.y), keep);
-    s.albedo *= (0.86 + 0.28 * fbm(w.xz * 0.35 + w.y * 0.3)) * (1.0 - 0.5 * keep * joint);
+    vec2 chip = vec2(vnoise(q * vec2(9.0, 14.0) + 31.0 * h.x), vnoise(q * vec2(13.0, 19.0) + 57.0 * h.y)) - 0.5;
+    s.albedo *= 1.0 + keep * (0.24 * (h.x - 0.5) - 0.16 * step(0.94, h.y) + 0.22 * fine * chip.x);
+    s.albedo *= mix(vec3(1.0), mix(vec3(0.97, 1.0, 1.05), vec3(1.03, 0.995, 0.94), h.z), keep);
+    s.albedo *= (0.86 + 0.28 * fbm(w.xz * 0.35 + w.y * 0.3)) * (1.0 - 0.45 * keep * joint);
     vec3 T = normalize(vec3(s.normal.z, 0.0, -s.normal.x) + vec3(1e-5, 0.0, 0.0)), B = cross(s.normal, T);
-    vec2 lift = smoothstep(vec2(0.07), vec2(0.0), edge.yw) - smoothstep(vec2(0.07), vec2(0.0), edge.xz);
-    vec2 tilt = 0.45 * (h.yz - 0.5) + fine * (0.55 * lift + 0.9 * chip);
+    vec2 lift = smoothstep(vec2(0.06), vec2(0.0), edge.yw) - smoothstep(vec2(0.06), vec2(0.0), edge.xz);
+    vec2 tilt = 0.3 * (h.yz - 0.5) + fine * (0.5 * lift + 0.9 * chip);
     s.normal = normalize(s.normal + keep * (T * tilt.x + B * tilt.y));
   }
   else if (mat == 10 || mat == 11) {
@@ -167,8 +181,20 @@ void main() {
   else if (mat == 14 && vUv.x > 1536.0) {
     // Painted parts of the Pyramid in the light of coloured lamps: uv carries the hue, green to blue, and how strong.
     float k = vUv.y / 1024.0;
-    s.rough = 0.6;
-    if (uLampOn > 0.0) s.emissive = mix(vec3(0.003, 1.0, 0.24), vec3(0.0, 0.14, 1.0), (vUv.x - 1536.0) / 256.0) * k * k * 0.016 * on(vKind.z);
+    s.rough = 0.8;
+    if (uLampOn > 0.0) s.emissive = mix(vec3(0.003, 1.0, 0.24), vec3(0.0, 0.14, 1.0), (vUv.x - 1537.0) / 255.0) * k * k * 0.016 * on(vKind.z);
+  }
+  else if (mat == 14 && vUv.y > 1792.0) {
+    // Standing seam metal on the lodge: uv in metres, along the eave and down the slope. A rib every 0.444 m, measured in the
+    // photograph; each flank and the shade beside it are exact averages over the pixel, so that the roof turns plain with distance.
+    const vec3 at = vec3(-0.05, 0.05, 0.0), wide = vec3(0.05, 0.05, 0.17);
+    float foot = max(px.x / 0.444, 1e-3);
+    vec3 e = vUv.x / 0.444 - at + 0.5 * foot, f = e - foot, k = floor(e + 0.5), l = floor(f + 0.5);
+    vec3 cover = saturate((2.0 * wide * (k - l) + clamp(e - k, -wide, wide) - clamp(f - l, -wide, wide)) / foot);
+    vec3 T = normalize(vec3(s.normal.z, 0.0, -s.normal.x) + vec3(1e-5, 0.0, 0.0));
+    s.normal = normalize(s.normal + T * 1.3 * (cover.y - cover.x));
+    s.albedo *= (1.0 - 0.4 * max(cover.z - cover.x - cover.y, 0.0)) * (1.0 - 0.18 * near * smoothstep(0.45, 0.8, grime));
+    s.rough = 0.42;
   }
   else if (mat == 14 && vUv.y > 1536.0) {
     // The Pyramid's glass tip: slim white uprights every 1.263 m, dark level bars every 1.95 m, and behind the clear panes a
@@ -192,6 +218,7 @@ void main() {
     // Polished steel sheets 1.6 wide and 3.3 tall in uv, each a hair out of true, hung in strips. The level joints are
     // raised battens: a half round lip that catches the sun along its whole length and reads as a thin dark line without it.
     // uv.y raised by 320 sheets: the piece behind a sign, whose ao channel says how close the light at its back is.
+    if (px.y < 2e-4 && fwidth(w.y) > 0.03) discard; // a raised batten less than two pixels thick: the pattern below it is smoother
     bool behind = vUv.y > 1024.0;
     vec2 size = vec2(1.6, 3.3), lay = vec2(vUv.x, vUv.y - (behind ? 1056.0 : 0.0)), c = lay / size, foot = max(px / size, vec2(1e-4)), f = fract(c) - 0.5;
     float keep = saturate(1.6 - 2.4 * max(foot.x, foot.y));
@@ -203,11 +230,13 @@ void main() {
     s.normal = normalize(s.normal + T * bow.x + B * bow.y);
     s.metal = 1.0;
     s.rough = mix(0.2, 0.12, keep);
-    // Under a clear high sun the sheets show the deep blue overhead stronger than the sky model has it there: the ratios
-    // are those of a photograph of February 2026 to a still of the same minute.
-    s.albedo *= mix(vec3(1.0), vec3(1.06, 1.33, 1.48), smoothstep(25.0, 70.0, uKeyColor.g * uCloudShadow));
+    // Under a clear high sun the sheets show the deep blue overhead stronger than the sky model has it there. Seen at a
+    // slant they mirror the low sky, whose polarised light steel swallows in part. Both ratios are those of a photograph of
+    // February 2026 to a still of the same minute.
+    float high = smoothstep(0.3, 0.85, reflect(normalize(w - uCam), flatN).y);
+    s.albedo *= mix(vec3(1.0), mix(vec3(0.55, 0.85, 1.1), vec3(1.06, 1.33, 1.48), high), smoothstep(25.0, 70.0, uKeyColor.g * uCloudShadow));
     // How much of the pixel a batten covers: the exact average of a pulse, so that lines thin out without flicker.
-    const float wide = 0.017;
+    const float wide = 0.0095;
     vec2 e = c.y + foot.y * vec2(0.5, -0.5), k = floor(e + 0.5), q = 2.0 * wide * k + clamp(e - k, -wide, wide);
     float lip = saturate((q.x - q.y) / foot.y);
     // The upright joints are flat seams; caulk and dust make some of them show as fine pale lines.
@@ -224,24 +253,24 @@ void main() {
       s.emissive += vec3(0.78, 0.77, 0.75) * uKeyColor * uCloudShadow * sunny * lip * 0.09 * a2 / (spread * sqrt(spread));
     }
     bool south = flatN.z > 0.6, faced = south || flatN.x < -0.6;
-    float x = mod(lay.x, 1024.0) * 0.789375 - 80.0, z = (lay.y - 9.9) * 1.10606 + 14.14; // metres from the middle and up
+    float x = lay.x * 0.789375 - 80.0, z = (lay.y - 9.9) * 1.10606 + 14.14; // metres from the middle and up
     float dust = 0.0;
-    if (faced && z > 11.0) {
-      // Rain washes dust down from the decks and the signs: groups of long fine runs, as on the photograph.
-      float e = (x - 0.3) / 16.5, brim = 55.15 - 9.4 * sqrt(max(1.0 - e * e, 0.0));
-      dust = (1.0 - smoothstep(8.0, 13.0, abs(x + 1.5))) * exp((min(z, 75.0) - 75.0) / (south ? 9.0 : 16.0));
-      if (south) {
-        dust = max(dust, 0.75 * (1.0 - smoothstep(0.9, 1.15, abs(e))) * (1.0 - smoothstep(brim - 1.0, brim + 0.5, z)));
-        dust = max(dust, (1.0 - smoothstep(17.0, 23.0, abs(x - 0.5))) * (1.0 - smoothstep(25.0, 30.0, z)));
-      }
-      float run = 0.5 * vnoise(vec2(x * 0.42 + 3.7, z * 0.025)) + 0.3 * vnoise(vec2(x * 2.1, z * 0.05 + 1.3));
-      run += 0.34 * mix(0.5, vnoise(vec2(x * 8.0, z * 0.09)), saturate(1.4 - 5.0 * px.x));
-      dust *= smoothstep(0.42, 0.95, run) * 0.24;
+    if (faced && z > 11.0 && z < 75.5) {
+      // Rain washes dust down from the decks. Where the runs lie on the south face, how wide and how strong they are was
+      // measured in the photograph of February 2026; the west face is taken as its mirror image.
+      const vec3 RUNS[10] = vec3[10](vec3(-22.3, 0.6, 0.06), vec3(-14.4, 1.3, 0.14), vec3(-10.9, 0.9, 0.2), vec3(-8.4, 1.0, 0.06), vec3(-6.1, 0.5, 0.12),
+        vec3(-4.1, 0.6, 0.22), vec3(2.7, 1.3, 0.16), vec3(7.2, 1.1, 0.25), vec3(11.8, 0.9, 0.08), vec3(19.4, 0.8, 0.06));
+      float a = south ? x : -x;
+      for (int i = 0; i < 10; i++) { float d = (a - RUNS[i].x) / RUNS[i].y; dust += RUNS[i].z * max(1.0 - d * d, 0.0); }
+      vec3 n = vec3(vnoise(vec2(a * 6.0 + 8.1, z * 0.06 + 3.0)), vnoise(vec2(a * 2.3 + 1.3, z * 0.03 + 0.5)), vnoise(vec2(a * 1.6 + 5.0, z * 0.5 + 1.8)));
+      n = mix(vec3(0.5), n, saturate(1.6 - px.x * vec3(6.2, 2.4, 1.6)));
+      dust *= (0.25 + 1.9 * smoothstep(0.25, 0.95, n.x)) * (0.55 + 0.9 * n.z);
+      dust += 0.09 * smoothstep(0.72, 0.98, n.y) * smoothstep(0.3, 0.9, n.x) * (1.0 - smoothstep(20.0, 27.0, abs(a)));
+      dust *= (0.65 + 0.35 * saturate((75.0 - z) / 50.0)) * (1.0 - smoothstep(74.6, 75.4, z));
     }
-    dust = max(dust, 0.2 * seam);
+    dust = max(dust, 0.12 * seam);
     s.metal *= 1.0 - dust; s.rough = mix(s.rough, 0.6, dust);
-    s.albedo = mix(s.albedo, vec3(0.62, 0.64, 0.66), dust);
-    if (vUv.x > 1024.0) s.ao = 1.0 / max(vShine.y, 0.05);
+    s.albedo = mix(s.albedo, vec3(0.57, 0.64, 0.69), dust);
     if (behind) s.ao = 1.0 / max(vShine.y, 0.05);
     if (uLampOn > 0.0) {
       // Lamps at the foot throw narrow coloured beams up the south and west faces; the oval and the decks light the sheets
@@ -262,7 +291,7 @@ void main() {
           beam += LAMPS[i].z * exp(-0.5 * d * d - 0.46 * h / (1.0 + 0.03 * h)) * smoothstep(0.0, 0.7, h);
         }
         // Brushed steel seen almost edge on throws the light of the whole row forward, up to the top.
-        beam = beam * (1.0 + 1.5 * lip) + 0.9 * pow(1.0 - slant, 12.0) * exp((14.0 - z) / 150.0);
+        beam = beam * (1.0 + 2.7 * lip) + 0.9 * pow(1.0 - slant, 12.0) * exp((14.0 - z) / 150.0);
         lit += beam * vec2(0.3 * (1.0 - blue), blue); // green looks as bright at a third of the power, and stays green
         lit += vec2(0.9, 0.3) * (0.06 * exp(-ridge / 3.0 + (24.0 - z) / 12.0) + 0.035 * exp(-ridge / 25.0));
         lit += vec2(0.3, 0.5) * exp(-16.0 * ridge * ridge) * smoothstep(18.0, 26.0, z);
@@ -341,7 +370,9 @@ void main() {
     g.frame = c.rgb; g.bar = c.a; g.glass = d.rgb; g.mirror = d.a;
     g.blinds = e.x; g.arch = e.y; g.level = e.z; g.cool = e.w;
     g.use = int(f.x + 0.5); g.shop = f.y > 0.5; g.deck = f.z > 0.5; g.seed = f.w;
+    if (g.shop) g.level = min(g.level, 0.0095); // what the street camera can hold
     vec2 q = vUv / g.size;
+    gFoot = vHeight - (fract(q.y) - 0.5) * g.size.y + g.lift - g.hw.y;
     glaze(s, g, floor(q), (fract(q) - 0.5) * g.size, px, normalize(w - uCam), 1.0, dist, g.use == 6 ? 1.0 : powerAt(w.xz));
   }
 #endif

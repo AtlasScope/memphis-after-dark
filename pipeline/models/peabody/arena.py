@@ -4,6 +4,7 @@ Masses, the dome and the step of the ribs: 2017 lidar. Bays, bands and signs: pu
 from the lidar so that the walls could be straightened and measured. Dome lettering and the east wall: June 2025 aerial.
 What no photograph shows, the south side and the yard, is kept plain.
 """
+from cars import rows as standing
 from kit import *
 from offices import decks
 
@@ -377,8 +378,11 @@ def side_blocks(S):
     block = rect(66, -57, 85.2, -34)
     for i, f in enumerate(S.faces(block)):
         if i < 3:
-            f.plane(FOOT, 15.8, **CLAY)
-    S.face(block[1], block[2]).grid(4.5, 14.5, 4, 2, 1.6, 1.6, 0.35, 1.5, 21, win=dict(mull=(1.2, 0.9), frame=IRON, level=0.008, seed=0.6), **CLAY)
+            for y0, y1 in ((FOOT, 4.5), (14.5, 15.8)) if i == 1 else ((FOOT, 15.8),):
+                f.plane(y0, y1, **CLAY)
+    f = S.face(block[1], block[2])
+    f.grid(4.5, 14.5, 4, 2, 1.6, 1.6, 0.35, 1.5, 21, win=dict(mull=(1.2, 0.9), frame=IRON, level=0.008, seed=0.6), **CLAY)
+    f.plane(4.5, 14.5, 0, 1.5, **CLAY).plane(4.5, 14.5, 21, f.n, **CLAY)
     lid(b, Polygon(block).difference(shapely.Point(C).buffer(R - 0.5)), 15.6, color=(206, 204, 198))
     yard = rect(47.5, -70, 85.6, -57)
     for f in S.faces(yard):
@@ -460,21 +464,11 @@ def plaza(S):
         S.carpet(q, 0.14, 4.0, color=(78, 92, 48) if kind == "lawn" else (70, 56, 46), mat=TURF if kind == "lawn" else MATTE)
         r = ccw(q)
         for p, c in zip(r, np.roll(r, -1, 0)):
+            t = (c - p) / np.linalg.norm(c - p) * 0.13  # closes the corners
             y = S.ground([p, c]) + 0.2
-            b.beam(up(p, y[0]), up(c, y[1]), 0.3, 0.5, **clay)
-        if kind == "soil":  # ornamental grass, cut back in spring
-            g = Polygon(r).buffer(-0.5)
-            x0, y0, x1, y1 = g.bounds
-            for _ in range(int(g.area * 1.3)):
-                p = np.array([rng.uniform(x0, x1), rng.uniform(y0, y1)])
-                if g.contains(shapely.Point(p)):
-                    h, w = rng.uniform(0.6, 1.1), rng.uniform(0.3, 0.55)
-                    y = float(S.ground([p])[0]) + 0.1
-                    for a in rng.uniform(0, 2 * np.pi, 16):
-                        o, side = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)]) * 0.035
-                        r, k = np.sqrt(rng.random()), rng.uniform(0.7, 1.15)
-                        foot, bend, tip = p + o * 0.1 * r, p + o * w * 0.45 * r, p + o * w * r
-                        d.flat([up(foot - side, y), up(foot + side, y), up(bend + side, y + h * 0.7), up(tip, y + h * (1.05 - 0.35 * r)), up(bend - side, y + h * 0.7)], [(0, 1, 2, 4), (2, 3, 4), (4, 2, 1, 0), (4, 3, 2)], color=(136 * k, 112 * k, 76 * k), mat=PLANTING)
+            b.beam(up(p - t, y[0]), up(c + t, y[1]), 0.3, 0.5, **clay)
+        if kind == "soil":  # dense and brown in the winter photograph
+            grasses(S, r)
     # Brick walls with rounded ends, steps and handrails between them
     along = np.array([-0.3814, -0.9244])
     for row, start, n, gap, tread, length in ((0, np.array([-105.9, 67.6]), 5, 8.15, 0.42, 5.2), (1, np.array([-74.6, 64.3]), 5, 8.3, 0.36, 3.7)):
@@ -512,10 +506,11 @@ def plaza(S):
     posts = [(np.array(p) + along * step * k, k + j) for p, step, n, j in (((-106.4, 69.8), 8.15, 4, 0), ((-99.9, 67.2), 8.15, 4, 1), ((-76.4, 65.8), 8.3, 5, 0), ((-71.2, 63.4), 8.3, 5, 1)) for k in range(n)]
     for p, k in posts:
         y = float(S.ground([p])[0])
-        glass = (255, 196, 40) if k % 2 == 0 else (30, 170, 235)
+        glass = (250, 212, 36) if k % 2 == 0 else (30, 170, 235)
         b.tube([up(p, y - 0.2), up(p, y + 4.4)], [0.09, 0.07], sides=6, color=(172, 174, 174), mat=PAINT)
         b.lathe([(0.12, 0), (0.22, 0.1), (0.22, 0.6), (0.14, 0.68)], center=up(p, y + 4.36), sides=8, color=glass, mat=LIGHTBOX, light=2.4)
         b.lathe([(0.22, 0), (0.6, 0.02), (0.58, 0.06), (0.1, 0.15), (0.0, 0.16)], center=up(p, y + 4.9), sides=10, color=glass, mat=LIGHTBOX, light=0.3)
+        d.lathe([(0.0, 0.0), (0.2, 0.01)], center=up(p, y + 4.35), sides=8, color=(255, 236, 200), mat=LAMP, light=5.0)  # what lights the paving
         d.box(up(p + OUT * 0.33, y + 3.7), (0.36, 0.5, 0.36), yaw=0.4, color=(30, 31, 33), mat=PAINT)
         o = along * 0.12
         d.flat([up(p + o, y + 2.3), up(p + o * 7, y + 2.3), up(p + o * 7, y + 4.0), up(p + o, y + 4.0)], [(0, 1, 2, 3), (3, 2, 1, 0)], color=(58, 78, 120))
@@ -596,15 +591,15 @@ def forum_garage():
     masts = [(u, v) for u in (-54, -35, -16.5, 1.5, 20) for v in (39.5, 16.5)] + [(u, -2) for u in (-16.5, 1.5, 20)] + [(-16.5, -20), (1.5, -20), (38.5, 8.0)]
     roofs = Stalls(S, 13.9, masts, color=floor["color"])
     for u, lo, n in ((-53.1, 15.4, 10), (-34.4, 15.4, 10), (-15.9, -28.65, 27), (2.4, -20.88, 24), (20.9, -5.34, 18), (39.2, 8.7, 6)):
-        roofs.row((u, lo), (u, lo + 2.59 * n), n, 5.6, both=True, use="arena")
+        roofs.row((u, lo), (u, lo + 2.59 * n), n, 5.6, both=True)
     for a, c, n, deep in (((20.9, -10.52), (20.9, -5.34), 2, 5.6), ((56.3, 14.3), (56.3, 29.84), 6, 4.6), ((-71.3, 45.4), (-71.3, 9.14), 14, 5.0),
                           ((-33.4, 4.0), (-33.4, -27.08), 12, 4.6), ((-64.95, 4.8), (-36.46, 4.8), 11, 4.3), ((7.4, 54.1), (-46.99, 54.1), 21, 5.2)):
-        roofs.row(a, c, n, deep, use="arena")
+        roofs.row(a, c, n, deep)
     edge = shapely.LineString(inner).offset_curve(0.45)
     fan = [np.array(edge.interpolate(s).coords[0]) for s in np.arange(7.0, 84.0, 2.64 * 3)]
     for p, q in zip(fan, fan[1:]):  # in threes round the curve
         t = (q - p) / np.linalg.norm(q - p) * 0.35
-        roofs.row(p + t, q - t, 3, 4.9, use="arena")
+        roofs.row(p + t, q - t, 3, 4.9)
     roofs.line([(-21.4, -28.9), (-20.2, -31.2), (-16, -32), (-11.6, -31.2), (-10.3, -28.9)]).line([(-3.1, -21), (-2.6, -25.4), (0, -25.7), (2.6, -24.1), (8, -21)])
     roofs.line([(26.4, -5.5), (26.1, -6.9), (19, -13.3), (16.4, -13.2), (15.3, -11)]).line([(33.6, 8.6), (33.8, 5.6), (35.6, 4), (38.4, 4), (40.9, 6.4), (44.8, 8.6)])
     roofs.line([(33.6, 24.4), (33.6, 25.5), (44.8, 25.5), (44.8, 24.4)]).line([(-36.3, 9), (-32.6, 8.6), (-29.6, 6.8), (-28.8, 4.2)]).line([(-71.2, 48), (-66.3, 48), (-66.3, 45.6)])
@@ -706,6 +701,9 @@ def forum_garage():
         roof(b, ring, y, 0.35, 0.2, (206, 204, 198), (190, 182, 166), CONCRETE)
     for p in masts:
         deck_lamp(S, p, 13.9)
+    # Empty on the aerial of a Tuesday in June; when there is a game the roof fills up. Which car stands where is invented
+    rng = np.random.default_rng(41)
+    S.guests.append((standing(S, roofs.y, [(a, c, o, "".join(rng.choice(list("wkgsbrmt."), n, p=(0.24, 0.21, 0.16, 0.12, 0.09, 0.07, 0.02, 0.02, 0.07)))) for a, c, o, n in roofs.rows], "arena-cars")[0], 450, "arena"))
     # Stair and lift tower at the plaza: grey blocks with lit landings, and a wall of glass
     A = Site("fedexforum").frame
     t = [S.to(*A(u, v)) for u, v in ((-111.5, -2.2), (-97.5, -13.8), (-93.1, -8.4), (-107.1, 3.1))]

@@ -3,14 +3,14 @@
  * list them among the things that can be followed. Here those around the listener are picked out of the simulation and given
  * a name and a way.
  */
-import { WINDOW, type CoreWindow } from '../workers/traffic.core'
+import { TRIP, WINDOW, type CoreWindow } from '../workers/traffic.core'
 import type { Course } from '../workers/traffic.streets'
 import { MODELS, lengthOf, type Model } from '../world/traffic/fleet'
 import { Track as Lane } from '../world/traffic/track'
 import type { Followable } from '../world/World'
 
 /** Five minutes of the simulation, as far as they matter here. */
-export type Minutes = Pick<CoreWindow, 'from' | 'count' | 'id' | 'route' | 'model' | 'trailer' | 'begin' | 'first' | 'metres'>
+export type Minutes = Pick<CoreWindow, 'from' | 'count' | 'id' | 'route' | 'model' | 'trailer' | 'begin' | 'first' | 'metres' | 'flags'>
 
 /** What the traffic system knows about downtown. */
 export interface Roads {
@@ -79,7 +79,8 @@ export class Drivers {
     sheet.ms = ms
     const out: Followable[] = []
     for (let k = 0; k < w.count; k++) {
-      if (ms < until[k]!) continue
+      // Buses are known by their rides, see buses.ts.
+      if (ms < until[k]! || w.flags[k]! & TRIP.bus) continue
       const p = this.at(sheet, k, ms)
       if (!p) continue
       if (Math.hypot(p.x - x, p.z - z) > reach) {

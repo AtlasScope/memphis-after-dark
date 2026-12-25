@@ -238,7 +238,7 @@ def roofs(p):
     white = dict(color=(206, 206, 200), mat=MATTE)
     lid(p.b, rect(8.2, -25.6, 23.2, -9.5), 20.7, **white)
     house(p.b, rect(8.4, -19.4, 23.1, -12.4), 20.7, 23.2, RED, (150, 160, 156), 0.05)
-    lid(p.b, rect(9.6, -18.4, 22.6, -13.2), 23.35, color=(60, 104, 100), mat=GLASS, light=0.01, prog=WITH_POWER)
+    lid(p.b, rect(9.6, -18.4, 22.6, -13.2), 23.35, color=(60, 104, 100), mat=GLASS, light=0.0016, prog=WITH_POWER)
     for u in np.arange(10.6, 22.6, 1.3):
         p.d.box(up((u, -15.8), 23.4), (0.08, 0.1, 5.2), skip=("-y",), **paint(188, 192, 188))
     for v in (-22.4, -12.3):
@@ -321,10 +321,10 @@ def tower(p, f, a, t):
     v0, v1 = -5.0 - 2.1, -5.0 + 2.1
     for c0, c1 in (((8.4, v1), (23.6, v1)), ((23.6, v0), (8.4, v0))):
         g = p.face(c0, c1)
-        g.wall(0, g.L, -2.5, 4.4, 0.0, light=lambda q: 0.004 + 0.012 * np.exp(-((q[:, 1] - 1.6) / 1.2) ** 2), prog=WITH_LAMPS, **DARKRED)
+        g.wall(0, g.L, -2.5, 4.4, 0.0, light=lambda q: 0.0002 + 0.0006 * np.exp(-((q[:, 1] - 1.6) / 1.2) ** 2), prog=WITH_LAMPS, **DARKRED)
         for s in (4.0, 8.0, 12.0):
             sconce(g, [s], 2.0, IRON, 1.2, 0.35)
-    flatten(p.b, box(8.4, v0, 23.6, v1), lambda q: np.stack([q[:, 0], np.full(len(q), 4.35), -q[:, 1]], 1), -UP, True, color=(120, 84, 66), mat=BRICK, light=0.006, prog=WITH_LAMPS, ao=0.7)
+    flatten(p.b, box(8.4, v0, 23.6, v1), lambda q: np.stack([q[:, 0], np.full(len(q), 4.35), -q[:, 1]], 1), -UP, True, color=(120, 84, 66), mat=BRICK, light=0.0003, prog=WITH_LAMPS, ao=0.7)
     g = p.face((15.0, v0), (15.0, v1))
     g.blocks([(s, s + 0.03, -1.0, 2.6) for s in np.arange(0.05, 4.2, 0.16)] + [(0, 4.2, -0.9, -0.84), (0, 4.2, 1.2, 1.26), (0, 4.2, 2.5, 2.56)], 0.02, -0.02, faces="flrt", fine=True, **IRON)
     b = p.face((8.4, -0.6), (8.4, -9.4))
@@ -460,9 +460,9 @@ def behind(p):
     f = p.face((-23.2, 8.4), (-23.2, -8.0))
     c = [f.L / 2 - 4.6, f.L / 2, f.L / 2 + 4.6]
     for g, at in ((f, 0.0), (p.face((-22.8, -8.0), (-22.8, 8.4)), 0.0)):
-        g.cut([arch_shape(s, 3.0, 0.2, 5.0, 1.5, 10) for s in c], -4.0, 7.0, 0.4, 0, g.L, at, light=lambda q: 0.004 * np.clip(1.4 - q[:, 1] / 6, 0, 1), prog=WITH_LAMPS, **wall)
+        g.cut([arch_shape(s, 3.0, 0.2, 5.0, 1.5, 10) for s in c], -4.0, 7.0, 0.4, 0, g.L, at, light=lambda q: 0.0005 * np.clip(1.4 - q[:, 1] / 6, 0, 1), prog=WITH_LAMPS, **wall)
     lid(p.b, rect(-23.2, -8.0, -22.8, 8.4), 7.0, **SAND)
-    lid(p.b, rect(-22.8, -8.0, 8.4, 8.6), 0.25, color=(150, 112, 92), mat=BRICK, light=0.004, prog=WITH_LAMPS)
+    lid(p.b, rect(-22.8, -8.0, 8.4, 8.6), 0.25, color=(150, 112, 92), mat=BRICK, light=0.0003, prog=WITH_LAMPS)
     for u in (-17.0, -10.5, -4.0, 2.5):
         a, b, mid = np.array([u, -7.9]), np.array([u, 8.5]), 0.3
         low, high = 8.6, 12.4
@@ -582,7 +582,7 @@ def brewery_phase_2(p):
         f.wall(0, f.L, top - 0.7, top, 0.0, **pale)
     lid(p.b, ring, top - 0.3, holes=[court], color=(208, 210, 206), mat=MATTE)
     lid(p.b, court, 0.3, holes=[rect(-9.0, -3.5, 7.0, 3.0)], color=(178, 170, 154), mat=CONCRETE)
-    lid(p.b, rect(-9.0, -3.5, 7.0, 3.0), 0.2, color=(70, 184, 190), mat=POOL, light=0.03, prog=WITH_POWER)
+    lid(p.b, rect(-9.0, -3.5, 7.0, 3.0), 0.2, color=(70, 184, 190), mat=POOL, light=0.0035, prog=WITH_POWER)
     for u in np.arange(-36, 37, 3.4):
         for v in (-15.0, 14.5):
             p.d.box(up((u, v), top + 0.1), (2.0, 0.9, 0.9), skip=("-y",), color=(112, 110, 106), mat=METAL)
@@ -616,7 +616,7 @@ def bottle_shop(p):
     west.wall(0, west.L, y0 + 3 * st, top + 0.4, 0.0, **metal_)
     west.wall(0, 0.5, y0, y0 + 3 * st, 0.0, **metal_)
     west.wall(west.L - 0.5, west.L, y0, y0 + 3 * st, 0.0, **metal_)
-    doors = [(0.8 + w * k, 0.8 + w * (k + 1) - 0.6, 3.1, [("G", 1), ("D", 0.9), ("G", 1)], dict(depth=0.3, transom=0.6, frame=dark["color"], use=SHOP, level=0.039, blinds=0.0)) for k in range(4)]
+    doors = [(0.8 + w * k, 0.8 + w * (k + 1) - 0.6, 3.1, [("G", 1), ("D", 0.9), ("G", 1)], dict(depth=0.3, transom=0.6, frame=dark["color"], use=SHOP, level=0.021, blinds=0.0)) for k in range(4)]
     ground(west, doors, y0, block_, s1=west.L - 7.0)
     # Open corner with the way into the garage.
     for f, s0, s1 in ((west, west.L - 7.0, west.L), (south, 0.0, 7.5)):
@@ -626,8 +626,8 @@ def bottle_shop(p):
         c = (s0 + s1) / 2
         f.text("P  PARKING  >", c, 3.48, 0.34, 0.07, "barlow", weight=600, color=(238, 238, 234), mat=PAINT, light=0.1, prog=WITH_POWER, depth=0.02, curve=3)
         g = f.sub(s0, s1, -3.95)
-        g.wall(0, g.L, -1.5, 3.3, 0.0, light=0.008, prog=WITH_LAMPS, **block_)
-        glass(g, 1.2, 3.6, -0.6, 2.6, 0.05, 2, 1, dark["color"], use=SHOP, level=0.039)
+        g.wall(0, g.L, -1.5, 3.3, 0.0, light=0.0005, prog=WITH_LAMPS, **block_)
+        glass(g, 1.2, 3.6, -0.6, 2.6, 0.05, 2, 1, dark["color"], use=SHOP, level=0.021)
     disc = shapely.Point(0, 0).buffer(0.7, 16)
     f = Face(p.b, p.d, west.plan(west.L - 6.4, 0.2), west.plan(west.L - 6.4, 2.2))
     for g in (f, Face(p.b, p.d, west.plan(west.L - 6.34, 2.2), west.plan(west.L - 6.34, 0.2))):
@@ -792,7 +792,7 @@ def lofts_south_bluffs(p):
     # Two white boards at the corner of Tennessee Street and G.E. Patterson Avenue.
     south, east = p.faces(q)[0], p.faces(q)[1]
     for f, s in ((south, south.L - 1.5), (east, 1.5)):
-        f.blocks([(s - 0.6, s + 0.6, 6.4, 14.0)], 0.32, 0.1, faces="flrtb", light=0.02, prog=WITH_POWER, **paint(222, 222, 218))
+        f.blocks([(s - 0.6, s + 0.6, 6.4, 14.0)], 0.32, 0.1, faces="flrtb", light=0.0035, prog=WITH_POWER, **paint(222, 222, 218))
         for k, ch in enumerate("LOFTS"):
             f.text(ch, s, 12.65 - 1.42 * k, 1.05, 0.33, "archivo-black", color=(26, 26, 28), mat=PAINT, depth=0.02, curve=3)
     p.place(q, 23.9, basis="measured")

@@ -8,9 +8,9 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[1])]
 
-from core import alleys, bluff, churches, court_square, dermon, east, front_street, hotel_indigo, main_street, site, st_peter, tennessee_club, third_street, trinity  # noqa: E402
+from core import alleys, bluff, churches, court_square, dermon, east, front_street, hotel_indigo, main_street, scimitar, site, st_peter, tennessee_club, third_street, trinity  # noqa: E402
 
-MODULES = (bluff, churches, court_square, dermon, east, front_street, hotel_indigo, main_street, st_peter, tennessee_club, third_street, trinity)
+MODULES = (bluff, churches, court_square, dermon, east, front_street, hotel_indigo, main_street, scimitar, st_peter, tennessee_club, third_street, trinity)
 BUILDINGS = {i: getattr(m, i) for i in site.PLOTS for m in MODULES if hasattr(m, i)}
 
 

@@ -1,18 +1,27 @@
 /** Streets, bridges and people. */
-import { Biquad, TAU, addLoop, between, breathe, edges, gauss, levelled, loopSize, noiseLoop, pick, rng, spectrum, struck, wander, type Clip } from './core'
+import { Biquad, LOOP_LUFS, TAU, addLoop, bands, between, breathe, edges, gauss, levelled, loopSize, noiseLoop, pick, rng, spectrum, struck, wander, type Clip } from './core'
 
-/** Everything in a city that is too far away to name. */
+/**
+ * Everything in a city that is too far away to name, shaped like a recording from the bluff in South Memphis: a low shoulder
+ * of engines, a dip where the ground swallows the sound, and over it the tyres of a thousand cars.
+ */
 export function hum(rate: number): Clip {
   const n = loopSize(11, rate)
-  const x = noiseLoop(n, rate, 201, spectrum([
-    [22, -12],
-    [55, -3],
-    [110, 0],
-    [240, -3],
-    [520, -8],
-    [1000, -13],
-    [2200, -24],
-    [6000, -44],
+  const x = noiseLoop(n, rate, 201, bands([
+    [31, -14],
+    [63, -5],
+    [90, -2.5],
+    [130, -3.5],
+    [200, -8],
+    [280, -10],
+    [400, -9],
+    [630, -6.5],
+    [850, -6.5],
+    [1100, -9],
+    [1600, -14.5],
+    [2500, -21],
+    [4000, -27],
+    [6000, -34],
   ]))
   x.forEach((c, i) => breathe(c, wander(n, rate, 202 + i, 0.09, 0.5), 1.4))
   return levelled(rate, x)
@@ -35,18 +44,25 @@ export function mains(rate: number): Clip {
   return levelled(rate, [x])
 }
 
-/** A highway heard from a few hundred metres: single cars rise out of the rush and sink back. */
+/** A highway heard from a few hundred metres: single cars rise out of the rush and sink back. After the spectrum that noise barriers are tested with. */
 export function highway(rate: number): Clip {
   const n = loopSize(11, rate)
-  const x = noiseLoop(n, rate, 211, spectrum([
-    [40, -14],
-    [110, -6],
-    [300, -5],
-    [800, 0],
-    [1500, -3],
-    [2800, -11],
-    [6000, -24],
-    [11000, -42],
+  const x = noiseLoop(n, rate, 211, bands([
+    [31, -14],
+    [50, -7],
+    [80, -4.5],
+    [125, -5.5],
+    [200, -7.5],
+    [280, -9.5],
+    [400, -9],
+    [630, -8],
+    [850, -7],
+    [1100, -8],
+    [1600, -11],
+    [2500, -15.5],
+    [4000, -20.5],
+    [6300, -26.5],
+    [10000, -36],
   ]))
   const r = rng(212)
   const env = [new Float32Array(n).fill(0.42), new Float32Array(n).fill(0.42)]
@@ -69,21 +85,26 @@ export function highway(rate: number): Clip {
   x.forEach((c, s) => {
     for (let i = 0; i < n; i++) c[i]! *= env[s]![i]!
   })
-  return levelled(rate, x)
+  // Rumble moves the meter more than the ear.
+  return levelled(rate, x, LOOP_LUFS + 2)
 }
 
 /** One vehicle's tyres on a dry road. */
 export function tyres(rate: number): Clip {
   const n = loopSize(5.5, rate)
-  const [x] = noiseLoop(n, rate, 221, spectrum([
-    [40, -16],
-    [120, -8],
+  const [x] = noiseLoop(n, rate, 221, bands([
+    [40, -20],
+    [125, -9],
+    [250, -6],
     [400, -5],
+    [630, -2.5],
     [850, 0],
-    [1300, -2],
-    [2600, -10],
-    [6000, -24],
-    [11000, -40],
+    [1100, 0],
+    [1600, -3.5],
+    [2500, -8.5],
+    [4000, -14.5],
+    [6300, -21],
+    [10000, -30],
   ]))
   breathe(x, wander(n, rate, 222, 1, 14), 1)
   return levelled(rate, [x])

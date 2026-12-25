@@ -380,6 +380,20 @@ export interface Block {
   w: [number, number, number, number]
   /** How far the roof next door lies below this one's edge at most, on sides that run into a neighbour. */
   step: [number, number, number, number]
+  /** Stretches of each side along which such neighbours stand, as `onSide` counts them. */
+  shut: [number, number][][]
+}
+
+/** The stretches of a side that are open to the air. */
+export function clear(k: Block, side: number, len: number): [number, number][] {
+  const out: [number, number][] = []
+  let from = 0
+  for (const [a, b] of k.shut[side]!) {
+    if (a - from > 0.05) out.push([from, a])
+    from = Math.max(from, b)
+  }
+  if (len - from > 0.05) out.push([from, len])
+  return out
 }
 
 export function insetOf(k: Block, u: number, v: number): number {
@@ -411,39 +425,103 @@ export function blocksOf(s: Site): Block[] {
   for (let i = t.firstBlock[b]!; i < t.firstBlock[b + 1]!; i++) {
     const u = t.bu[i]! * STEP, v = t.bv[i]! * STEP, hu = t.hu[i]! * STEP, hv = t.hv[i]! * STEP
     const form = t.bForm[i]!
-    out.push({ u0: u - hu, v0: v - hv, u1: u + hu, v1: v + hv, kind: form & 7, hips: (form >> 3) & 3, role: form >> 5, eave: t.eave[i]! * STEP, slope: t.slope[i]! / 150, back: [0, 0, 0, 0], w: [0, 0, 0, 0], step: [0, 0, 0, 0] })
+    out.push({ u0: u - hu, v0: v - hv, u1: u + hu, v1: v + hv, kind: form & 7, hips: (form >> 3) & 3, role: form >> 5, eave: t.eave[i]! * STEP, slope: t.slope[i]! / 150, back: [0, 0, 0, 0], w: [0, 0, 0, 0], step: [0, 0, 0, 0], shut: [[], [], [], []] })
   }
+  for (const k of out) if (k.role !== BlockRole.Body) nestle(k, out)
   for (const k of out) {
     const small = Math.min(k.u1 - k.u0, k.v1 - k.v0)
     const over = k.kind === Roof.Flat && !s.house ? 0 : Math.min(look.eaves, small * 0.16)
+    const edge = [k.u0, k.v0, k.u1, k.v1]
     for (let side = 0; side < 4; side++) {
-      // A side whose whole outside is covered by other blocks belongs to the inside of the house, unless their roofs are lower.
-      let inside = out.length > 1
+      const len = sideLength(edge, side)
+      const shut: [number, number][] = []
       let step = 0
-      const n = Math.max(5, Math.min(24, Math.ceil((side & 1 ? k.u1 - k.u0 : k.v1 - k.v0) / 0.7)))
-      for (let q = 0; q < n && inside; q++) {
-        const f = (q + 0.5) / n
-        const u = side === 0 ? k.u1 + 0.35 : side === 2 ? k.u0 - 0.35 : k.u0 + (k.u1 - k.u0) * f
-        const v = side === 1 ? k.v1 + 0.35 : side === 3 ? k.v0 - 0.35 : k.v0 + (k.v1 - k.v0) * f
-        const own = roofAt(k, Math.max(k.u0, Math.min(k.u1, u)), Math.max(k.v0, Math.min(k.v1, v)))
-        inside = false
-        let next = -99
-        for (const j of out) {
-          if (j === k || j.role !== BlockRole.Body || u <= j.u0 || u >= j.u1 || v <= j.v0 || v >= j.v1) continue
-          const h = roofAt(j, u, v)
-          if (h <= own - 0.35) continue
-          inside = true
-          next = Math.max(next, h - 0.35 * j.slope)
+      for (const j of out) {
+        if (j === k || j.role !== BlockRole.Body) continue
+        const at = side & 1 ? (side === 1 ? k.v1 + 0.35 : k.v0 - 0.35) : side === 0 ? k.u1 + 0.35 : k.u0 - 0.35
+        if (side & 1 ? at <= j.v0 || at >= j.v1 : at <= j.u0 || at >= j.u1) continue
+        const lo = side === 0 ? j.v0 - k.v0 : side === 1 ? k.u1 - j.u1 : side === 2 ? k.v1 - j.v1 : j.u0 - k.u0
+        const a = Math.max(0, lo)
+        const b = Math.min(len, lo + (side & 1 ? j.u1 - j.u0 : j.v1 - j.v0))
+        if (b - a < 0.1) continue
+        // Next to a lower roof the side stays an outside wall.
+        let deep = 0
+        for (const f of [0.03, 0.25, 0.5, 0.75, 0.97]) {
+          const [u, v] = onSide(edge, side, a + (b - a) * f)
+          const [p, q] = onSide(edge, side, a + (b - a) * f, 0.35)
+          const down = roofAt(k, u, v) - roofAt(j, p, q)
+          deep = Math.max(deep, down)
         }
-        step = Math.max(step, own - next)
+        if (deep >= 0.35) continue
+        shut.push([a, b])
+        step = Math.max(step, deep + 0.35 * j.slope)
       }
-      // There the walls run on until they are well inside the neighbour, whose own stand back under its eaves.
-      k.back[side] = inside ? -(look.eaves + 0.1) : over
-      k.step[side] = inside ? step : 0
+      shut.sort((p, q) => p[0] - q[0])
+      let free = 0
+      let end = 0
+      for (const [a, b] of shut) {
+        free += Math.max(0, a - end)
+        end = Math.max(end, b)
+      }
+      free += Math.max(0, len - end)
+      // A side with other blocks along its whole length belongs to the inside of the house. There the walls run on until
+      // they are well inside the neighbour, whose own stand back under its eaves.
+      k.back[side] = shut.length > 0 && free < 0.25 ? -(look.eaves + 0.1) : over
+      k.step[side] = step
+      k.shut[side] = shut
     }
     k.w = [k.u0 + k.back[2]!, k.v0 + k.back[3]!, k.u1 - k.back[0]!, k.v1 - k.back[1]!]
   }
   return out
+}
+
+/** Height of the house's roof above a point of its frame, or -1 beside it. */
+const houseRoof = (blocks: Block[], u: number, v: number): number => {
+  let h = -1
+  for (const j of blocks) if (j.role === BlockRole.Body && u > j.u0 && u < j.u1 && v > j.v0 && v < j.v1) h = Math.max(h, roofAt(j, u, v))
+  return h
+}
+
+/**
+ * Lets the roof of a porch or carport meet the roof of the house. Both were measured on their own, so one often ended in the
+ * air above the other: a lean-to is laid flatter until it reaches the eaves, a gable or a level roof runs on until it dies away.
+ */
+function nestle(k: Block, blocks: Block[]): void {
+  const edge = [k.u0, k.v0, k.u1, k.v1]
+  if (k.kind >= Roof.ShedU0 && k.kind <= Roof.ShedV1) {
+    const side = k.kind === Roof.ShedU0 ? 0 : k.kind === Roof.ShedV0 ? 1 : k.kind === Roof.ShedU1 ? 2 : 3
+    const len = sideLength(edge, side)
+    const deep = side & 1 ? k.v1 - k.v0 : k.u1 - k.u0
+    let low = 99
+    for (const f of [0.06, 0.28, 0.5, 0.72, 0.94]) {
+      const [u, v] = onSide(edge, side, len * f, 0.1)
+      const h = houseRoof(blocks, u, v)
+      if (h > 0) low = Math.min(low, h + 0.03)
+    }
+    if (k.eave + k.slope * deep <= low || low < k.eave - 0.4) return
+    k.slope = Math.max((low - k.eave) / deep, 0.03)
+    k.eave = Math.min(k.eave, low - k.slope * deep)
+    return
+  }
+  for (const side of k.kind === Roof.GableU ? [0, 2] : k.kind === Roof.GableV ? [1, 3] : [0, 1, 2, 3]) {
+    if (k.kind !== Roof.Flat && !gabled(k, side)) continue
+    const len = sideLength(edge, side)
+    const top = k.kind === Roof.Flat ? k.eave : k.eave + (k.slope * len) / 2
+    const from = onSide(edge, side, len / 2, 0.1)
+    const first = houseRoof(blocks, from[0], from[1])
+    if (first < 0 || first > top || first < k.eave - 0.8) continue
+    for (let d = 0.25; d < 3.2; d += 0.15) {
+      const [u, v] = onSide(edge, side, len / 2, d)
+      const h = houseRoof(blocks, u, v)
+      if (h < 0) break
+      if (h < top) continue
+      if (side === 0) k.u1 += d
+      else if (side === 1) k.v1 += d
+      else if (side === 2) k.u0 -= d
+      else k.v0 -= d
+      break
+    }
+  }
 }
 
 /** The part of a porch or carport that stands clear of the walls of the house, and which of its sides are open. */
@@ -509,6 +587,10 @@ export interface Stretch {
   b: number
   foot: number
   len: number
+  /** The wall ends here at the latest, where it only closes a slot next to a lower block. */
+  top?: number
+  /** How far the wall stands behind the line that `onSide` walks along. */
+  behind?: number
 }
 
 /** Point on side `side` of a wall rectangle, `t` metres along it and `out` metres in front. */
@@ -522,17 +604,26 @@ export const sideLength = (w: readonly number[], side: number): number => (side 
 export const OUT_U = [1, 0, -1, 0] as const
 export const OUT_V = [0, 1, 0, -1] as const
 
+/** Under eaves a wall ends inside the thickness of the roof: ending on its surface it would sparkle through. */
+const under = (k: Block, side: number): number => (Math.abs(k.back[side]!) > 0.04 ? 0.03 + 0.03 * k.slope : 0)
+
+/** Where the slopes of a gable end begin on its two sides, how high the wall is there and up to where all of it is level. */
+function gableEnd(k: Block, side: number): { a: number; b: number; ha: number; hb: number; base: number } {
+  // Where the house goes on beside it, the wall runs further than the roof above it.
+  const p = k.back[(side + 3) % 4]!
+  const q = k.back[(side + 1) % 4]!
+  const ha = k.eave + k.slope * Math.max(p, 0) - under(k, side)
+  const hb = k.eave + k.slope * Math.max(q, 0) - under(k, side)
+  return { a: Math.max(-p, 0), b: sideLength(k.w, side) - Math.max(-q, 0), ha, hb, base: Math.min(ha, hb) }
+}
+
 /** Height of a house's wall at a point of one side: under the roof there. */
 function wallTop(k: Block, side: number, t: number): number {
   if (k.kind === Roof.Flat) return k.eave - (k.back[side]! > 0 ? 0.18 : 0)
-  const [u, v] = onSide(k.w, side, t)
   // On a gable end the wall proper stops at the eaves and the gable is added on top.
-  const gable = (k.kind === Roof.GableU && (side === 0 || side === 2)) || (k.kind === Roof.GableV && (side === 1 || side === 3))
-  if (gable) {
-    const o = k.kind === Roof.GableU ? Math.max(k.back[1]!, k.back[3]!, 0) : Math.max(k.back[0]!, k.back[2]!, 0)
-    return k.eave + k.slope * o
-  }
-  return roofAt(k, Math.max(k.u0, Math.min(k.u1, u)), Math.max(k.v0, Math.min(k.v1, v)))
+  if (k.kind === Roof.GableU ? !(side & 1) : k.kind === Roof.GableV && side & 1) return gableEnd(k, side).base
+  const [u, v] = onSide(k.w, side, t)
+  return roofAt(k, Math.max(k.u0, Math.min(k.u1, u)), Math.max(k.v0, Math.min(k.v1, v))) - under(k, side)
 }
 
 export function stretches(blocks: Block[]): Stretch[] {
@@ -542,6 +633,11 @@ export function stretches(blocks: Block[]): Stretch[] {
     for (let side = 0; side < 4; side++) {
       const len = sideLength(k.w, side)
       if (len < 0.4) continue
+      if (k.back[side]! < 0) {
+        // Inside the house nobody sees a wall. Only a corner between two neighbours needs one (see nook).
+        if (k.back[(side + 1) % 4]! < 0) nook(out, blocks, i, side)
+        continue
+      }
       const cuts = [0, len]
       const over: [number, number, Block][] = []
       for (const j of blocks) {
@@ -574,8 +670,7 @@ export function stretches(blocks: Block[]): Stretch[] {
           }
           foot = Math.max(foot, low)
         }
-        // On an inner side a board under the edge of the roof closes the step (see edges).
-        if (foot > Math.min(wallTop(k, side, a), wallTop(k, side, b)) - 0.12 || (k.back[side]! < 0 && foot > 0.6)) {
+        if (foot > Math.min(wallTop(k, side, a), wallTop(k, side, b)) - 0.12) {
           last = null
           continue
         }
@@ -604,19 +699,46 @@ function bridge(out: Stretch[], blocks: Block[], i: number, side: number): void 
     if (n === i || j.role !== BlockRole.Body || j.back[across]! < 0) continue
     const apart = side === 0 ? j.u0 - k.u1 : side === 1 ? j.v0 - k.v1 : side === 2 ? k.u0 - j.u1 : k.v0 - j.v1
     const gap = apart + k.back[side]! + j.back[across]!
-    if (Math.abs(apart) > 0.7 || gap < 0.03) continue
-    const [k0, k1, j0, j1] = odd ? [k.u0, k.u1, j.u0, j.u1] : [k.v0, k.v1, j.v0, j.v1]
-    if (Math.min(k1, j1) - Math.max(k0, j0) < 0.3) continue
+    if (apart < -0.7 || apart > 0.4 || gap < 0.03) continue
+    const [k0, k1, j0, j1] = odd ? [k.w[0], k.w[2], j.w[0], j.w[2]] : [k.w[1], k.w[3], j.w[1], j.w[3]]
+    if (Math.min(k1, j1) - Math.max(k0, j0) < 0.05) continue
     for (const low of [true, false]) {
       const by = low ? k0 - j0 : j1 - k1
-      if (by < -0.05 || (by < 0.05 && i > n)) continue
+      if (by < -0.005 || (by < 0.005 && i > n)) continue
       const round = odd ? (low ? 2 : 0) : low ? 3 : 1
       if (k.back[round]! < 0) continue
       const len = sideLength(k.w, round)
       const [a, b] = round === (side + 3) % 4 ? [len, len + gap] : [-gap, 0]
-      out.push({ block: i, side: round, a, b, foot: 0, len: gap })
+      const [u, v] = onSide(k.w, round, (a + b) / 2)
+      const top = roofAt(j, Math.max(j.u0, Math.min(j.u1, u)), Math.max(j.v0, Math.min(j.v1, v))) - 0.05
+      out.push({ block: i, side: round, a, b, foot: 0, len: gap, top })
     }
   }
+}
+
+/**
+ * Where a block touches one neighbour on this side and another on the next, the walls of both stand back under their eaves
+ * and leave its corner open. Two short walls lead theirs on until they meet.
+ */
+function nook(out: Stretch[], blocks: Block[], i: number, side: number): void {
+  const k = blocks[i]!
+  const next = (side + 1) % 4
+  const edge = [k.u0, k.v0, k.u1, k.v1]
+  const len = sideLength(edge, side)
+  const [pu, pv] = onSide(edge, side, len + 0.35, 0.35)
+  if (houseRoof(blocks, pu, pv) >= 0) return
+  const run = -k.back[side]!
+  const over = run - 0.1
+  let top = 99
+  for (const [t, o] of [[len - over, -over], [len + 0.1, -over], [len - over, 0.1]] as const) {
+    const [u, v] = onSide(edge, side, t, o)
+    const h = houseRoof(blocks, u, v)
+    if (h > 0) top = Math.min(top, h - 0.05)
+  }
+  const wide = run + over
+  const end = sideLength(k.w, side)
+  out.push({ block: i, side, a: end - wide, b: end, foot: 0, len: wide, top, behind: wide })
+  out.push({ block: i, side: next, a: 0, b: wide, foot: 0, len: wide, top, behind: wide })
 }
 
 /** Where the front door is and how the porch lies. The close-up set asks the same question, so the two agree. */
@@ -699,6 +821,7 @@ const K_EARLY = kindIndex('office_early')
 const K_CHURCH = kindIndex('church')
 const K_PARKING = kindIndex('parking')
 
+const gabled = (k: Block, side: number): boolean => k.kind <= Roof.GableV && !HIPPED(k, side)
 const HIPPED = (k: Block, side: number): boolean => (k.kind === Roof.GableU ? (side === 0 ? (k.hips & 2) !== 0 : side === 2 ? (k.hips & 1) !== 0 : true) : k.kind === Roof.GableV ? (side === 1 ? (k.hips & 2) !== 0 : side === 3 ? (k.hips & 1) !== 0 : true) : true)
 
 /** Roof planes of a block and, close up, the boards along its edges and the boxed eaves below. */
@@ -826,38 +949,53 @@ function roofOf(m: Sheet, s: Site, k: Block, level: number): void {
 
 /** Fascia and rake boards round the edge of a roof, and the soffit behind them. The ring runs counter-clockwise. */
 function edges(m: Sheet, ring: [number, number, number][], k: Block, thick: number): void {
+  const walked = [0, 0, 0, 0]
   for (let i = 0; i < ring.length; i++) {
-    const [ua, va, ha] = ring[i]!
-    const [ub, vb, hb] = ring[(i + 1) % ring.length]!
-    const l = Math.hypot(ub - ua, vb - va)
+    const [pu, pv, ph] = ring[i]!
+    const [qu, qv, qh] = ring[(i + 1) % ring.length]!
+    const l = Math.hypot(qu - pu, qv - pv)
     if (l < 0.05) continue
-    const nu = (vb - va) / l
-    const nv = -(ub - ua) / l
+    const du = (qu - pu) / l
+    const dv = (qv - pv) / l
+    const nu = dv
+    const nv = -du
     const side = nu > 0.7 ? 0 : nv > 0.7 ? 1 : nu < -0.7 ? 2 : 3
+    const rise = (qh - ph) / l
+    const start = walked[side]!
+    walked[side] = start + l
     const back = k.back[side]!
-    if (back < 0) {
+    const low = k.step[side]! + 0.05
+    const whole = start + l
+    const open = back < 0 ? [] : clear(k, side, whole)
+    if (low > 0.07) {
       // The roof next door may lie a hand's breadth lower: nobody shall look under this one there.
-      const low = k.step[side]! + 0.05
-      if (low < 0.07) continue
       m.face(Mat.Pitched, nu, nv, 0, 0, 0.8)
-      m.quad(nu, nv, 0, ua, va, ha - low, 0, ub, vb, hb - low, l, ub, vb, hb - 0.02, l, ua, va, ha - 0.02, 0)
-      continue
+      for (const [x, y] of back < 0 ? [[start, whole] as const] : k.shut[side]!) {
+        const a = Math.max(x, start) - start, b = Math.min(y, whole) - start
+        if (b - a < 0.05) continue
+        const ha = ph + rise * a, hb = ph + rise * b
+        m.quad(nu, nv, 0, pu + du * a, pv + dv * a, ha - low, 0, pu + du * b, pv + dv * b, hb - low, l, pu + du * b, pv + dv * b, hb - 0.02, l, pu + du * a, pv + dv * a, ha - 0.02, 0)
+      }
     }
-    m.face(Mat.Trim, nu, nv, 0)
-    m.quad(nu, nv, 0, ua, va, ha - thick, 0, ub, vb, hb - thick, l, ub, vb, hb, l, ua, va, ha, 0)
-    if (back < 0.04) continue
-    // Behind the board: level under the eaves, along the slope at a gable.
-    const o = back + 0.02
-    m.face(Mat.Soffit, 0, 0, -1, 0, 0.75)
-    m.quad(0, 0, -1, ua, va, ha - thick, 0, ub, vb, hb - thick, 0, ub - nu * o, vb - nv * o, hb - thick, 0, ua - nu * o, va - nv * o, ha - thick, 0)
-    // At the foot of a gable the boxed eaves show their end: a small triangle between the board and the wall.
-    const rise = (hb - ha) / l
-    const reach = Math.min(k.back[(side + (rise > 0 ? 3 : 1)) % 4]!, l)
-    if (Math.abs(rise) < 0.1 || reach < 0.04) continue
-    const du = (ub - ua) / l, dv = (vb - va) / l
-    m.face(Mat.Trim, nu, nv, 0)
-    if (rise > 0) m.tri(nu, nv, 0, ua, va, ha - thick, 0, ua + du * reach, va + dv * reach, ha - thick, reach, ua + du * reach, va + dv * reach, ha - thick + rise * reach, reach)
-    else m.tri(nu, nv, 0, ub - du * reach, vb - dv * reach, hb - thick, 0, ub, vb, hb - thick, reach, ub - du * reach, vb - dv * reach, hb - thick - rise * reach, 0)
+    for (const [x, y] of open) {
+      const a = Math.max(x, start) - start, b = Math.min(y, whole) - start
+      if (b - a < 0.05) continue
+      const ua = pu + du * a, va = pv + dv * a, ha = ph + rise * a
+      const ub = pu + du * b, vb = pv + dv * b, hb = ph + rise * b
+      m.face(Mat.Trim, nu, nv, 0)
+      m.quad(nu, nv, 0, ua, va, ha - thick, a, ub, vb, hb - thick, b, ub, vb, hb, b, ua, va, ha, a)
+      if (back < 0.04) continue
+      // Behind the board: level under the eaves, along the slope at a gable.
+      const o = back + 0.02
+      m.face(Mat.Soffit, 0, 0, -1, 0, 0.75)
+      m.quad(0, 0, -1, ua, va, ha - thick, 0, ub, vb, hb - thick, 0, ub - nu * o, vb - nv * o, hb - thick, 0, ua - nu * o, va - nv * o, ha - thick, 0)
+      // At the foot of a gable the boxed eaves show their end: a small triangle between the board and the wall.
+      const reach = Math.min(k.back[(side + (rise > 0 ? 3 : 1)) % 4]!, b - a)
+      if (Math.abs(rise) < 0.1 || reach < 0.04 || (rise > 0 ? a > 0.01 : b < l - 0.01)) continue
+      m.face(Mat.Trim, nu, nv, 0)
+      if (rise > 0) m.tri(nu, nv, 0, ua, va, ha - thick, 0, ua + du * reach, va + dv * reach, ha - thick, reach, ua + du * reach, va + dv * reach, ha - thick + rise * reach, reach)
+      else m.tri(nu, nv, 0, ub - du * reach, vb - dv * reach, hb - thick, 0, ub, vb, hb - thick, reach, ub - du * reach, vb - dv * reach, hb - thick - rise * reach, 0)
+    }
   }
 }
 
@@ -891,57 +1029,98 @@ function houseWalls(m: Sheet, s: Site, blocks: Block[], level: number): void {
       m.upright(Mat.Wall, ua, va, ua + iu, va + iv, s.floor0 - 0.1, top, id, 0.8)
       m.upright(Mat.Wall, ub + iu, vb + iv, ub, vb, s.floor0 - 0.1, top, id, 0.8)
       porchBox(m, s, k, w.side, r, top)
-      for (const [p, q, deep] of parts) if (q - p > 0.25) plainStretch(m, s, k, w, p, q, deep, role | bits | (deep ? WallBit.Porch : 0), deep ? 0.5 : -1)
+      for (const [p, q, deep] of parts) if (q - p > 0.25) plainStretch(m, s, blocks, w, p, q, deep, role | bits | (deep ? WallBit.Porch : 0), deep ? 0.5 : -1)
       return
     }
     if (r) porchBox(m, s, k, w.side, r, wallTop(k, w.side, w.len / 2) - 0.02)
     let g = 0
     if (isDoor && s.garage && w.len > 11 && !r) g = s.garage === 1 ? WallBit.GarageLeft : WallBit.GarageRight
     const own = isDoor && door.porch >= 0 ? WallBit.Porch : r ? WallBit.Porch : 0
-    plainStretch(m, s, k, w, a, b, r ? r.deep : 0, role | bits | g | own, isDoor ? door.at : -1)
+    plainStretch(m, s, blocks, w, a, b, r ? r.deep : 0, role | bits | g | own, isDoor ? door.at : -1)
   })
   // Gables above the walls.
-  for (const k of blocks) {
+  for (let n = 0; n < blocks.length; n++) {
+    const k = blocks[n]!
     if (k.role !== BlockRole.Body || k.kind > Roof.GableV) continue
     for (let side = 0; side < 4; side++) {
       if (HIPPED(k, side)) continue
       const len = sideLength(k.w, side)
-      const base = wallTop(k, side, 0)
+      const { a, b, ha, hb, base } = gableEnd(k, side)
       const half = (side & 1 ? k.u1 - k.u0 : k.v1 - k.v0) / 2
-      const deep = side & 1 ? k.v1 - k.v0 : k.u1 - k.u0
-      const peak = k.eave + k.slope * (k.hips ? Math.min(half, deep) : half)
-      if (peak - base < 0.08 || k.back[side]! < 0) continue
-      const mid = (side & 1 ? (k.u0 + k.u1) / 2 - k.w[0] : (k.v0 + k.v1) / 2 - k.w[1]) * 1
-      const t = side === 1 || side === 2 ? len - mid : mid
-      const [ua, va] = onSide(k.w, side, 0)
-      const [ub, vb] = onSide(k.w, side, len)
-      const id = m.addWall(len, base, 0, 0, 0, 0, (side === s.front ? Role.Front : Role.Yard) | WallBit.Upper, 0, Door.Gable, peak - base, s.seed)
-      m.face(Mat.Wall, OUT_U[side]!, OUT_V[side]!, 0, id)
       // A hip that comes from the far end can cut the gable off below its ridge.
-      const flat = k.hips && deep < half ? half - deep : 0
+      const deep = (side & 1 ? k.v1 - k.v0 : k.u1 - k.u0) - k.back[side]!
+      const flat = k.hips ? Math.max(half - deep, 0) : 0
+      const peak = k.eave + k.slope * (half - flat) - under(k, side)
+      if (peak - base < 0.08 || k.back[side]! < 0) continue
+      const mid = side & 1 ? (k.u0 + k.u1) / 2 - k.w[0] : (k.v0 + k.v1) / 2 - k.w[1]
+      const t = side === 1 || side === 2 ? len - mid : mid
+      const nu = OUT_U[side]!, nv = OUT_V[side]!
+      const [ua, va] = onSide(k.w, side, a)
+      const [ub, vb] = onSide(k.w, side, b)
       const [uc, vc] = onSide(k.w, side, t + flat)
+      const [ud, vd] = onSide(k.w, side, t - flat)
+      const id = m.addWall(len, base, 0, 0, 0, 0, (side === s.front ? Role.Front : Role.Yard) | WallBit.Upper, 0, Door.Gable, peak - base, s.seed)
+      m.face(Mat.Wall, nu, nv, 0, id)
+      if (ha - base > 0.02) m.tri(nu, nv, 0, ua, va, base, a, ud, vd, peak, t - flat, ua, va, ha, a)
+      if (hb - base > 0.02) m.tri(nu, nv, 0, ub, vb, base, b, ub, vb, hb, b, uc, vc, peak, t + flat)
       if (flat > 0.05) {
-        const [ud, vd] = onSide(k.w, side, t - flat)
-        m.quad(OUT_U[side]!, OUT_V[side]!, 0, ua, va, base, 0, ub, vb, base, len, uc, vc, peak - 0.02, t + flat, ud, vd, peak - 0.02, t - flat)
-      } else m.tri(OUT_U[side]!, OUT_V[side]!, 0, ua, va, base, 0, ub, vb, base, len, uc, vc, peak - 0.02, t)
+        m.quad(nu, nv, 0, ua, va, base, a, ub, vb, base, b, uc, vc, peak, t + flat, ud, vd, peak, t - flat)
+        continue
+      }
+      // With a corner wherever the wall below has one, or light would sparkle through the seam.
+      const seams = [b]
+      walls.forEach((w, i) => {
+        if (w.block !== n || w.side !== side) return
+        seams.push(w.a, w.b)
+        if (i === door.wall && door.recess && !door.recess.full && level > 0) seams.push(door.recess.a, door.recess.b)
+      })
+      seams.sort((x, y) => x - y)
+      let from = a
+      for (const to of seams) {
+        if (to - from < 0.02 || to > b) continue
+        const [p, q] = onSide(k.w, side, from)
+        const [x, y] = onSide(k.w, side, to)
+        m.tri(nu, nv, 0, p, q, base, from, x, y, base, to, uc, vc, peak, t)
+        from = to
+      }
     }
   }
 }
 
-function plainStretch(m: Sheet, s: Site, k: Block, w: Stretch, a: number, b: number, deep: number, role: number, doorAt: number): void {
-  const [ua, va] = onSide(k.w, w.side, a, -deep)
-  const [ub, vb] = onSide(k.w, w.side, b, -deep)
+function plainStretch(m: Sheet, s: Site, blocks: Block[], w: Stretch, a: number, b: number, deep: number, role: number, doorAt: number): void {
+  const k = blocks[w.block]!
+  const back = deep + (w.behind ?? 0)
+  const at = (t: number): [number, number] => onSide(k.w, w.side, t, -back)
+  const top = (t: number): number => Math.min(wallTop(k, w.side, t), w.top ?? 99)
+  const [ua, va] = at(a)
+  const [ub, vb] = at(b)
   const len = b - a
-  const ha = wallTop(k, w.side, a)
-  const hb = wallTop(k, w.side, b)
-  const gA = s.ground(ua, va)
-  const gB = s.ground(ub, vb)
-  const id = m.addWall(len, Math.min(ha, hb), w.foot, gA, gB, columns(len, s.bay), role, Math.max(doorAt, 0), doorAt >= 0 ? Door.House : Door.None, 0, s.seed + w.side * 31 + w.block * 7)
+  const id = m.addWall(len, Math.min(top(a), top(b)), w.foot, s.ground(ua, va), s.ground(ub, vb), columns(len, s.bay), role, Math.max(doorAt, 0), doorAt >= 0 ? Door.House : Door.None, 0, s.seed + w.side * 31 + w.block * 7)
   const low = w.foot > 0.6 ? w.foot - 0.4 : deep ? Math.min(s.floor0, 9) - 0.15 : -0.6
   const nu = OUT_U[w.side]!
   const nv = OUT_V[w.side]!
   m.face(Mat.Wall, nu, nv, 0, id, deep ? 0.75 : 1)
-  m.quad(nu, nv, 0, ua, va, low, 0, ub, vb, low, len, ub, vb, hb, len, ua, va, ha, 0)
+  const piece = (from: number, to: number, h0: number, h1: number): void => {
+    const [u0, v0] = at(from)
+    const [u1, v1] = at(to)
+    m.quad(nu, nv, 0, u0, v0, low, from - a, u1, v1, low, to - a, u1, v1, h1, to - a, u0, v0, h0, from - a)
+  }
+  let from = a
+  let to = b
+  if (!back) {
+    // Where the wall runs on into the block next door it stays below the roof there.
+    const p = -k.back[(w.side + 3) % 4]!
+    const q = sideLength(k.w, w.side) + k.back[(w.side + 1) % 4]!
+    for (const [x, y] of [[a, p], [q, b]] as const) {
+      if (y - x < 0.05 || x < a || y > b) continue
+      const h = Math.min(...[x + 0.02, y - 0.02].map((t) => houseRoof(blocks, ...at(t)))) - 0.05
+      if (h < low + 0.5 || h > top(x) - 0.02) continue
+      piece(x, y, h, h)
+      if (x === a) from = y
+      else to = x
+    }
+  }
+  piece(from, to, top(from), top(to))
 }
 
 /** Height of the upper floor of a porch two storeys tall, as in Harbor Town and on the great houses; 0 for any other. */
@@ -994,7 +1173,7 @@ function openBlock(m: Sheet, s: Site, k: Block, blocks: Block[]): void {
     m.upright(Mat.Trim, a, b, c, d, e - h, e + 0.05)
     m.upright(Mat.Trim, c - nu * 0.15, d - nv * 0.15, a - nu * 0.15, b - nv * 0.15, e - h, e)
     // Between the beam and a roof that climbs along this side there is a wall: the triangle of a gable or of a lean-to.
-    const mid = (side & 1 ? (k.u0 + k.u1) / 2 - u0 : (k.v0 + k.v1) / 2 - v0)
+    const mid = side & 1 ? (k.u0 + k.u1) / 2 - u0 : (k.v0 + k.v1) / 2 - v0
     const ridge = side === 0 || side === 3 ? mid : len - mid
     const stops = k.kind <= Roof.GableV && !HIPPED(k, side) && ridge > 0.1 && ridge < len - 0.1 ? [0, ridge, len] : [0, len]
     const tops = stops.map((t) => {

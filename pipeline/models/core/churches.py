@@ -26,7 +26,7 @@ def stained(f, c, w, h0, h1, out, lights=3, rise=None, kcd=0.01):
 def calvary(p):
     """Calvary Episcopal, 1843, the oldest public building in the city: pink-brown brick, a battlemented tower, grey metal roofs."""
     b, d = p.b, p.d
-    red, old = brick(149, 110, 97), brick(160, 103, 82)
+    red, old = brick(156, 130, 114), brick(166, 126, 101)  # much light mortar in both
     white, stucco, chalk = stone(200, 189, 170), matte(196, 184, 162), paint(234, 233, 228)  # weathered stone; the great window and the louvres are painted
     steel = metal(122, 126, 128) | {"mat": PAINT}
     mid, half, eave, ridge = 4.0, 8.35, 7.4, 17.0
@@ -62,7 +62,7 @@ def calvary(p):
     peak = lambda f, lo: shapely.Polygon([(0, lo), (f.L, lo), (f.L, eave), (f.L / 2, ridge - 0.05), (0, eave)])
     west.sheet(peak(west, -1.5), 0.0, **red)
     east = p.face((u1, v0), (u1, v1))
-    east.sheet(peak(east, 7.2), 0.0, **wood(150, 92, 54))
+    east.sheet(peak(east, 7.2), 0.0, **wood(106, 73, 51))
     # Chancel: steep roof in the middle, flatter ones over the sides, and the great three-light window.
     c1, h_mid, h_side = 21.6, 10.2, 7.9
     a = [(v0 - 0.45, h_side), (mid - 3.9, h_mid), (mid, 14.1), (mid + 3.9, h_mid), (v1 + 0.45, h_side)]
@@ -166,7 +166,7 @@ def calvary(p):
             b.beam(west.at(c + e * 1.15, 3.2, 0.3), west.at(c, 4.35, 0.3), 0.55, 0.14, up=(0, 1, 0), **white)
         west.blocks([(s0, s1, 7.0, 7.2)], 0.12, 0.0, faces="ftb", **white)
         west.blocks([(c - 0.06, c + 0.06, 7.2, 8.4), (c - 0.32, c + 0.32, 7.85, 7.98)], 0.1, 0.0, **white)
-    house_ring = _parish_house(p, old, white)
+    house_ring = _parish_house(p, brick(158, 114, 96), white)
     # Low iron fence along the pavement of Second Street.
     line = [(-24.6, 13.5), (-24.6, 7.2)], [(-24.6, 1.2), (-24.6, -4.5)]
     for q0, q1 in line:

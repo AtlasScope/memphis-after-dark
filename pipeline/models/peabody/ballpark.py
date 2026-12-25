@@ -147,10 +147,7 @@ def outfield(S):
         f.text(f.n * (1 - s), y, words, 0.85, 0.03, font="oswald", weight=600, depth=0.02, color=(226, 190, 52))
     # The low wall in front of the seats, dugouts, and the net behind the plate
     tier(b, 0, END, [(0.0, LOW), (0.0, -0.85), (0.25, -0.85)], **pad)
-    for s0, s1 in ((37.5, 57.5), (S2 + 4.5, S2 + 26.3)):
-        q = stations(s0, s1)
-        a, c = bowl(q[0], -0.05), bowl(q[-1], -0.05)
-        f = S.face(tuple(c), tuple(a))
+    for f in dugouts(S):
         f.plane(-3.1, -1.05, color=(14, 18, 18))
         f.block(0, f.n, -1.05, -0.8, 0.35, -2.3, color=(40, 84, 88), mat=PAINT)
         f.rails([-2.2], 0.08, 0.05, b=d, color=(150, 156, 156), mat=METAL)
@@ -214,6 +211,13 @@ def outfield(S):
     f = S.face((78, -28.8), (94, -28.8))
     for k in range(7):  # brick bleacher steps towards Fourth Street
         f.block(0, 16, 0.8, 2.2 - k * 0.2, 0.9 + k * 1.1, k * 1.1 - 0.2, skip="b", color=WALL, mat=BRICK)
+
+
+def dugouts(S):
+    """The front walls of the two dugouts; their roofs reach 2.3 m back from them."""
+    for s0, s1 in ((37.5, 57.5), (S2 + 4.5, S2 + 26.3)):
+        q = stations(s0, s1)
+        yield S.face(tuple(bowl(q[-1], -0.05)), tuple(bowl(q[0], -0.05)))
 
 
 def facing_field(rows):
@@ -333,6 +337,8 @@ def stands(S):
             if a > 1.5 and c < 174:
                 seats(a + 0.62, c - 0.62, back + 0.55 + 0.95 * k, 5.35 + 0.42 * k)
     places = np.concatenate(places)
+    roofs = shapely.union_all([Polygon([f.p(0, 0.35), f.p(f.n, 0.35), f.p(f.n, -2.3), f.p(0, -2.3)]).buffer(0.3) for f in dugouts(S)])
+    places = places[~(shapely.contains_xy(roofs, places[:, 0], places[:, 1]) & (places[:, 4] < 1))]
     folded_seats(d, places)
     crowd(S, places)
     for a in AISLES[1:-1]:  # hand rails up the middle of the aisles

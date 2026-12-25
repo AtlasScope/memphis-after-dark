@@ -20,6 +20,7 @@ import {
 import { belongs, globals, SKY } from '../../render/globals'
 import { LAYER_REFLECT } from '../../render/Shadows'
 import type { Bodies } from './Bodies'
+import light from '../../render/shaders/traffic.light.glsl?raw'
 import vert from '../../render/shaders/traffic.lamp.vert.glsl?raw'
 import frag from '../../render/shaders/traffic.lamp.frag.glsl?raw'
 import floorVert from '../../render/shaders/traffic.floor.vert.glsl?raw'
@@ -38,11 +39,11 @@ const blank = (vertices: number): InstancedBufferGeometry => {
 }
 
 /** Everything the sprites of lamps have in common, for those of the core and those of the wide city. */
-export function lampMaterial(vertexShader: string, own: ShaderMaterial['uniforms'], defines: Record<string, number> = {}): ShaderMaterial {
+export function lampMaterial(vertexShader: string, own: ShaderMaterial['uniforms'], defines: Record<string, number> = {}, fragmentShader = frag): ShaderMaterial {
   return new ShaderMaterial({
     glslVersion: GLSL3,
     vertexShader,
-    fragmentShader: frag,
+    fragmentShader,
     defines,
     uniforms: { ...globals(...SKY, 'uBendCenter', 'uPixel', 'uClipY', 'uWet'), ...belongs('road'), ...own },
     transparent: true,
@@ -57,7 +58,7 @@ export class Lamps {
   readonly trim = new Vector4(1, 260, 0, 0)
 
   constructor(private readonly bodies: Bodies) {
-    this.mesh = new Mesh(blank(QUADS * 6), lampMaterial(vert, { tCars: { value: bodies.texture }, tKinds: { value: bodies.kinds }, uTrim: { value: this.trim } }))
+    this.mesh = new Mesh(blank(QUADS * 6), lampMaterial(light + vert, { tCars: { value: bodies.texture }, tKinds: { value: bodies.kinds }, uTrim: { value: this.trim } }))
     this.mesh.name = 'vehicle lamps'
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 601

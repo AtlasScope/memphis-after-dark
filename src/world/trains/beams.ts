@@ -10,9 +10,9 @@ import { aim, LAMPS } from './lamps'
 import { spot, type Pose } from './ride'
 import type { StockLamp } from './Stock'
 
-/** Thousands of candela: two lamps of 200 each, and what the ditch lights spill to the sides close by. */
+/** Thousands of candela: two lamps of 200 each, and what the ditch lights spill onto the ballast ahead of the engine. */
 const POWER = 400
-const SPILL = 46
+const SPILL = 13
 /** Beyond this nobody sees the pool. */
 const REACH = 1500
 
@@ -48,8 +48,8 @@ export class Beams {
       spot(s.pose, 0, lamp[2], lamp[3] - 0.4, this.at)
       const near = 1 - Math.min(1, Math.max(0, (s.away - REACH * 0.6) / (REACH * 0.4)))
       from.set(this.at[0], this.at[1], this.at[2], (wide ? SPILL : POWER) * near * near * (taken ? 2 * share - 1 : 1))
-      const [x, y, z] = aim(s.pose, -1, 0, wide ? -0.07 : -0.013)
-      to.set(x, y, z, wide ? 0.92 : 0.9935)
+      const [x, y, z] = aim(s.pose, -1, 0, wide ? -0.035 : -0.013)
+      to.set(x, y, z, wide ? 0.95 : 0.9935)
     }
   }
 }

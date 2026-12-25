@@ -14,6 +14,8 @@ import { STOP, TILT, TURN, type Slopes } from './Grip'
 const HOUR = 3600000
 /** Share of its head start the clock gives back to the film each second. */
 const CATCH_UP = 0.05
+/** Per second: how quickly the camera of the film goes after the river when a lever moves it at a stroke. */
+const FLOAT = 2.4
 
 /** What a course may ask of the rig. */
 export interface Aid {
@@ -61,6 +63,7 @@ export class Take implements Course {
   /** Whether the clock still follows the film. */
   leads = true
   private play = new Spring()
+  private river = new Tow()
   /** How far the clock was from the film's when the journey to it began, milliseconds. */
   private lag = 0
   /** The city does not stand still while the film gathers way: seconds the clock is ahead of it for that. */
@@ -112,7 +115,10 @@ export class Take implements Course {
       this.film = new Film(film.stops.at(-1)!.ms)
       this.casting = null
     }
-    return { pose: filmPose(this.at / FILM_SECONDS, this.aid.aspect(), this.aid.land.water(0, 0)), reach: 250 }
+    const level = this.aid.land.water(0, 0)
+    if (dt > 0) this.river.step(level, FLOAT, dt)
+    else this.river.set(level)
+    return { pose: filmPose(this.at / FILM_SECONDS, this.aid.aspect(), this.river.value), reach: 250 }
   }
 
   /** Time and speed of the clock at this point of the film. */

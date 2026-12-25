@@ -1,6 +1,7 @@
 // Lamps of vehicles as points of the right brightness. Six quads for each vehicle: two lamps in front, two behind, the pool
 // of light on the road ahead (from far away), and an indicator or a flashing light. While time runs fast the point is drawn
-// out along the way that it covers during one picture, and its light is spread over that way.
+// out along the way that it covers during one picture, and its light is spread over that way. traffic.light.glsl comes
+// before this file.
 #include <mad_sky>
 #include <mad_vertex>
 #ifndef WIDE
@@ -76,7 +77,7 @@ void main() {
     at = vec3(side * rear.x, rear.y, rear.z);
   } else if (quad == 4) {
     if (!head || !lit) return;
-    at = vec3(0.0, 0.15, -0.5 * size.x - 9.0);
+    at = vec3(0.0, 0.15, -0.5 * size.x - 7.5);
     radius = 4.5;
   } else {
     bool left = (state & LEFT) != 0;
@@ -94,22 +95,10 @@ void main() {
   own.xz = turned(own.xz, -place.w);
   own.yz = turned(own.yz, -pose.x);
 
-  if (quad < 2) {
-    // Low beam: bright below its edge, a glare for those who look into it, and little for whoever flies above
-    float ahead = smoothstep(-0.1, 0.45, -own.z), up = own.y;
-    float cd = lit ? 0.075 + 0.55 * exp(-max(up, 0.0) / 0.14) + 7.0 * (1.0 - smoothstep(-0.02, 0.012, up)) * exp(-own.x * own.x * 20.0) : 0.55 * exp(-up * up / 0.05);
-    vec3 tint = seed * 13.0 - floor(seed * 13.0) < 0.42 ? vec3(1.22, 0.98, 0.62) : vec3(0.95, 1.0, 1.12);
-    power = tint * cd * ahead;
-  } else if (quad < 4) {
-    float behind = smoothstep(-0.12, 0.4, own.z);
-    bool brake = (state & BRAKE) != 0;
-    float cd = (lit ? 0.014 : 0.0) + (brake ? 0.11 : 0.0);
-    power = vec3(4.2, 0.13, 0.05) * cd * behind * (0.3 + 0.7 * exp(-own.y * own.y / 0.07));
-  } else if (quad == 4) {
-    // About two thousand lumens fall on asphalt that returns a twelfth of them
-    float shown = smoothstep(uTrim.y * 0.6, uTrim.y, d);
-    power = vec3(1.02, 1.0, 0.93) * 0.05 * max(v.y, 0.0) * shown * (1.0 - 0.5 * uWet);
-  } else if ((state & ALARM) != 0) {
+  if (quad < 2) power = headlamp(own, lit, seed);
+  else if (quad < 4) power = taillamp(own, lit, (state & BRAKE) != 0);
+  else if (quad == 4) power = pool(v.y, uWet) * smoothstep(uTrim.y * 0.6, uTrim.y, d);
+  else if ((state & ALARM) != 0) {
     float beat = fract(uTime * 1.6 + seed);
     bool red = beat < 0.5;
     power = (red ? vec3(4.2, 0.13, 0.05) : vec3(0.25, 0.6, 9.0)) * (red ? 0.5 : 0.16) * step(0.5, fract(beat * 6.0));
@@ -165,11 +154,16 @@ void main() {
   vP = vec2(corner.x > 0.0 && run > 0.0 ? 1.0 + run : corner.x, corner.y);
   vCore = quad == 4 ? 0.0 : radius / (d * uPixel) / r; // the pool of light has no edge, a lamp has one
   vec2 off = along * corner.x + vec2(-along.y, along.x) * corner.y;
-  if (quad == 4 && run == 0.0) {
-    // It lies on the road, so the eye sees it as flat as it looks down on it
-    float flat_ = clamp(v.y, 0.12, 1.0);
-    off.y *= flat_;
-    vL /= flat_;
+  if (quad == 4 && run == 0.0 && r > 1.8) {
+    // It lies on the road in front of the bumper
+    const float LONG = 8.0, WIDE_ = 2.9;
+    vec3 to = vec3(0.0, 0.0, -1.0), aside = vec3(1.0, 0.0, 0.0);
+    to.yz = turned(to.yz, pose.x);
+    to.xz = turned(to.xz, place.w);
+    aside.xz = turned(aside.xz, place.w);
+    vL *= px * px / (LONG * WIDE_) / max(v.y, 0.12);
+    gl_Position = projectionMatrix * viewMatrix * vec4(bend(w + to * corner.y * LONG + aside * corner.x * WIDE_) + lift, 1.0);
+    return;
   }
   c0.xy += off * r * dot_ * c0.w;
   gl_Position = c0;

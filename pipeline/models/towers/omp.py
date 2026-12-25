@@ -8,7 +8,7 @@ import numpy as np
 
 from mesh_format import CONCRETE, GLASS, LAMP, MATTE, METAL, MIRROR, OFFICE, PAINT, STONE
 
-from .parts import Site, beacon, deck, parapet
+from .parts import Site, beacon, deck, parapet, ribbon
 
 FRAME, PANE, SPANDREL, COPING = (44, 58, 104), (86, 100, 110), (152, 174, 190), (196, 204, 212)
 CREAM, ROOF, PLANT, GRANITE = (232, 222, 200), (58, 62, 70), (66, 78, 96), (74, 72, 74)
@@ -28,12 +28,12 @@ def windows(b):
     kw = dict(frame=FRAME, glass=PANE, mirror=1.0, blinds=0.12, bar=0.03, recess=0.0, use=OFFICE)
     h = 3.3 * 2.65 / S
     return {
-        "skin": b.glazing(bay=1.6, storey=3.3, w=1.57, h=h, lift=(3.3 - h) / 2, seed=0.51, **kw),
-        "top": b.glazing(bay=1.6, storey=3.3, w=1.57, h=3.3 * 3.2 / 6.4, lift=-0.4 * 3.3 / 6.4, seed=0.53, **kw),
+        "skin": ribbon(b, 1.6, 3.3, h, lift=(3.3 - h) / 2, seed=0.51, **kw),
+        "top": ribbon(b, 1.6, 3.3, 3.3 * 3.2 / 6.4, lift=-0.4 * 3.3 / 6.4, seed=0.53, **kw),
         # The narrow columns at the corners stay dark: they show the same rooms as their neighbours.
-        "edge": b.glazing(bay=1.6, storey=3.3, w=1.57, h=h, lift=(3.3 - h) / 2, seed=0.51, level=0.0, **kw),
-        "edge top": b.glazing(bay=1.6, storey=3.3, w=1.57, h=3.3 * 3.2 / 6.4, lift=-0.4 * 3.3 / 6.4, seed=0.53, level=0.0, **kw),
-        "lobby": b.glazing(bay=1.6, storey=3.3, w=1.56, h=3.2, mull=(0, 1.66), seed=0.55, **(kw | dict(blinds=0.0, mirror=0.55, level=0.05, glass=(70, 82, 92)))),
+        "edge": ribbon(b, 1.6, 3.3, h, lift=(3.3 - h) / 2, seed=0.51, level=0.0, **kw),
+        "edge top": ribbon(b, 1.6, 3.3, 3.3 * 3.2 / 6.4, lift=-0.4 * 3.3 / 6.4, seed=0.53, level=0.0, **kw),
+        "lobby": ribbon(b, 1.6, 3.3, 3.2, across=1.66, seed=0.55, **(kw | dict(blinds=0.0, mirror=0.55, level=0.05, glass=(70, 82, 92)))),
         "low": b.glazing(bay=1.5, storey=3.0, w=1.46, h=2.9, recess=0.12, mull=(0, 2.2), frame=(60, 64, 74), glass=(40, 48, 56), bar=0.03, mirror=0.3, use=OFFICE, level=0.04, seed=0.57),
     }
 
@@ -44,7 +44,7 @@ def sheets(b, w, s0, s1, z0, z1, part, cols, rows):
     n = (rows + 8) // 9
     cut = [round(rows * i / n) for i in range(n + 1)]
     for i, (p, q) in enumerate(zip(cut, cut[1:])):
-        w.wall(b, s0, s1, z0 + (z1 - z0) * p / rows, z0 + (z1 - z0) * q / rows, part=part, cols=cols, rows=q - p, color=SPANDREL, mat=MIRROR)
+        w.wall(b, s0, s1, z0 + (z1 - z0) * p / rows, z0 + (z1 - z0) * q / rows, part=part, cols=cols / 2, rows=q - p, color=SPANDREL, mat=MIRROR)
         b.uv[-1] = b.uv[-1] + (102.4 * i, 1026.3)
 
 
@@ -191,7 +191,8 @@ def pavilion(b, fine, s, g):
         x = np.linspace(0, L, n + 1)
         for a, c in zip(x, x[1:]):
             w.wall(b, a + 0.3, c - 0.3, 0.3, 4.2, d=-0.25, part=g["low"], cols=2, rows=1, color=(60, 64, 74), mat=PAINT)
-        w.boxes(b, [(a - 0.3, a + 0.3, 0.3, 4.2, -0.3, 0.0) for a in x], skip="TB", **stone)
+        w.boxes(b, [(max(a - 0.3, 0.0), min(a + 0.3, L), 0.3, 4.2, -0.3, 0.0) for a in x], skip="TB", **stone)
+        w.boxes(b, [(0, L, 4.2, 4.22, -0.3, 0.0), (0, L, 0.28, 0.3, -0.3, 0.0)], skip="FLR", **stone)  # lintels from below, sills from above
         w.boxes(b, [(0, L, 6.3, 6.42, -0.3, 0.05)], skip="B", color=(226, 224, 216), mat=PAINT)
         w.boxes(b, [(0, L, 5.95, 6.42, -0.3, 0.0)], skip="FTB", back=True, color=(206, 200, 186), mat=PAINT)
     s.box(b, 14.9, 6.5, 17.3, 22.2, 6.0, 6.45, color=(232, 232, 228), mat=PAINT)

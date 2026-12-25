@@ -197,6 +197,7 @@ class Rails:
                 f = np.clip(1 - np.abs(s[k] - s) / 120, 0, 1)
                 v = np.where(held, own, v + (own[k] - v[k]) * f * f * (3 - 2 * f))
             self.lines.append(dict(p=p, who=who, h=v, s=s, chain=c, held=held))
+        self.touch()
         self.meet()
 
     def cut(self, box, margin=60):
@@ -213,6 +214,28 @@ class Rails:
         out.edges = [e if i in used else no_edge for i, e in enumerate(self.edges)]
         out.next = out.through = out.at = out.chains = None
         return out
+
+    def touch(self):
+        """The end of a track lies on the track it leaves, also where that one was moved in its turn. Returns how far each end went."""
+        whole = np.array([shapely.LineString(l["p"]) for l in self.lines], dtype=object)
+        tree, moved = shapely.STRtree(whole), []
+        for k, l in enumerate(self.lines):
+            for end in (0, -1):
+                q = shapely.Point(l["p"][end])
+                on = [j for j in tree.query(q, predicate="dwithin", distance=1.6) if j != k]
+                if not on:
+                    continue
+                g = min((whole[j] for j in on), key=q.distance)
+                d = np.asarray(shapely.line_interpolate_point(g, shapely.line_locate_point(g, q)).coords[0])[:2] - l["p"][end]
+                if np.hypot(*d) < 0.02:
+                    continue
+                r = l["s"] if end == 0 else l["s"][-1] - l["s"]
+                f = np.clip(1 - r / min(30.0, 0.8 * r.max() + 0.01), 0, 1)
+                l["p"] = l["p"] + d * (f * f * (3 - 2 * f))[:, None]
+                l["s"] = arc(l["p"])
+                whole[k] = shapely.LineString(l["p"])
+                moved.append((*l["p"][end], np.hypot(*d)))
+        return moved
 
     def meet(self):
         """Where a siding leaves, both tracks get one height."""
@@ -246,6 +269,31 @@ class Rails:
                     r = l["s"] if end == 0 else l["s"][-1] - l["s"]
                     f = np.clip(1 - r / min(45.0, l["s"][-1]), 0, 1)
                     l["h"] = l["h"] + d * f * f * (3 - 2 * f)
+        for _ in range(6):  # a neighbour may have moved in its turn
+            if not self.climb():
+                break
+
+    def climb(self):
+        """A track that leaves the bank of a main line runs down to the level ground slowly. Returns the places."""
+        place, found = {i: k for k, l in enumerate(self.lines) for i, _ in l["chain"]}, []
+        for (i, end), on in self.next.items():
+            j = next((j for j, _ in on if j in place and place[j] != place.get(i)), None)
+            if i not in place or j is None or self.through.get((i, end)):
+                continue
+            l, m = self.lines[place[i]], self.lines[place[j]]
+            (a, ahead), (b, on_) = l["chain"][0], l["chain"][-1]
+            tip = 0 if (i, end) == (a, 0 if ahead else 1) else -1 if (i, end) == (b, 1 if on_ else 0) else None
+            if tip is None:
+                continue
+            g, q = shapely.LineString(m["p"]), shapely.Point(l["p"][tip])
+            d = np.interp(shapely.line_locate_point(g, q), m["s"], m["h"]) - l["h"][tip]
+            if abs(d) < 0.05 or g.distance(q) > 0.3:
+                continue
+            r = l["s"] if tip == 0 else l["s"][-1] - l["s"]
+            f = np.clip(1 - r / min(max(45.0, 45 * abs(d)), l["s"][-1]), 0, 1)
+            l["h"] = l["h"] + d * f * f * (3 - 2 * f)
+            found.append((place[i], *l["p"][tip], d, l["s"][-1]))
+        return found
 
     def segments(self, pavement, own, longest=60):
         """Pieces of one kind each inside the box `own`: (kind, points, heights, edge id, line, arc lengths).

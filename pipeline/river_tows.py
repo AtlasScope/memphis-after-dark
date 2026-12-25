@@ -18,7 +18,8 @@ MODELS = {
     "push_d": {"length": 32.0, "width": 10.4, "antenna": 9.5},
     "tug_e": {"length": 20.0, "width": 8.0, "antenna": 6.0},
     "tender": {"length": 22.9, "width": 6.7, "antenna": 9.0},
-    "queen": {"length": 30.5, "width": 9.1, "antenna": 8.0},
+    "island": {"length": 31.0, "width": 9.5, "antenna": 8.9},
+    "queen": {"length": 31.0, "width": 9.1, "antenna": 12.0},
     "viking": {"length": 137.0, "width": 23.0, "antenna": 24.0},
     "dredge": {"length": 107.0, "width": 21.0, "antenna": 30.0},
     "cruiser": {"length": 9.5, "width": 3.1, "antenna": 4.5},
@@ -47,6 +48,8 @@ SIZES = {
 }
 
 
+# Length over all of the excursion boats of Memphis, measured in NAIP photographs, metres.
+RIVERBOATS = {"ISLAND QUEEN": 31.0, "BELLE OF MEMPHIS": 25.8, "MEMPHIS QUEEN III": 32.5}
 # AIS names end after twenty letters. The first is known from the accident report NTSB MIR-26-14, of the other only what is certain is kept.
 CUT = {"LCPL PHILLIP C GEORG": "LCPL PHILLIP C GEORGE", "CAPT GEORGE B. CUMMI": "CAPT GEORGE B."}
 
@@ -57,6 +60,7 @@ def name_case(name):
     name = CUT.get(name, name)
     small = lambda w: w if re.fullmatch(r"(II|III|IV|SCF|[A-Z]{1,3}\d+|[A-Z]\.?|LCPL|USCG|ACBL|JB)", w) else w.title()  # noqa: E731
     out = " ".join(small(w) for w in name.split())
+    out = re.sub(r"(?<= )(Of|The|And)\b", lambda m: m[0].lower(), out)
     return re.sub(r"\bMc([a-z])", lambda m: "Mc" + m[1].upper(), out)
 
 
@@ -120,7 +124,9 @@ def compose(v, way, pace, stage, roam, closed):
         length = 73.5
     elif 60 <= kind < 70:
         big = length >= 80
-        craft.update(name=name_case(name), model="viking" if big else "queen", kind="cruise" if big else "excursion")
+        craft.update(name=name_case(name), model="viking" if big else "island" if name == "ISLAND QUEEN" else "queen", kind="cruise" if big else "excursion")
+        if name in RIVERBOATS:  # the size that is sent leaves out the wheel
+            length = RIVERBOATS[name]
     elif kind == 33 and length > 60:
         craft.update(name=name_case(name), model="dredge", kind="dredge")
     else:
@@ -143,7 +149,8 @@ def compose(v, way, pace, stage, roam, closed):
             craft["tow"] = tow
     model = MODELS[craft["model"]]
     most = {"cruiser": 1.8, "line_a": 1.21}.get(craft["model"], 1.12)
-    scale = min(most, max(0.85, length / model["length"])) if length else 1.0
+    least = 0.8 if craft["model"] == "queen" else 0.85
+    scale = min(most, max(least, length / model["length"])) if length else 1.0
     craft["scale"] = round(scale, 3)
     craft["draft"] = v["draft"] if 0.5 < v["draft"] < 6 else 0
     craft["reach"] = outline_of(craft)

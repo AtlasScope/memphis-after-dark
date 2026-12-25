@@ -21,7 +21,7 @@ from air_traffic import Columns, packed
 from common import GAUGE_ZERO, OUT, RAW
 from mesh_format import lettering
 
-from . import apron
+from . import apron, crossings
 
 CELL = 24.0
 FT = 0.3048
@@ -206,6 +206,10 @@ def heights(box):
         win = from_bounds(e0 - 100, n0 - 100, e1 + 100, n1 + 100, f.transform).round_offsets().round_lengths()
         z = f.read(1, window=win).astype(np.float64)
         t = f.window_transform(win)
+    r, c = np.mgrid[:z.shape[0], :z.shape[1]] + 0.5
+    e, n = t * (c, r)
+    # Runways and taxiways cross Winchester Road on roofs and bridges.
+    z = crossings.closed(e, n, z - GAUGE_ZERO) + GAUGE_ZERO
     z = gaussian_filter(np.where(z > -100, z, np.nanmedian(z[z > -100])), 1.6)
     E, N = np.arange(e0, e1 + 1, CELL), np.arange(n0, n1 + 1, CELL)
     ee, nn = np.meshgrid(E, N)
@@ -279,6 +283,8 @@ def layout(j):
             paint.line(q, 0.62, BLACK)
             paint.line(q, 0.30, YELLOW)
     stops = holds(paint, on, strips, names, taxi)
+    for a, b in crossings.bars():
+        paint.line([a, b], 0.9, YELLOW)
 
     return dict(paint=paint, strips=strips, names=names, runs=runs, taxi=taxi, aprons=aprons, pad=pad, box=box, stops=stops)
 
@@ -321,13 +327,16 @@ def build():
             paint.line([at(3, side * 5), at(-10, side * 7), at(-18, side * 19.5), at(-40, side * 19.5)], 0.16, WHITE, DASHED)
 
     z = heights(box)
+    level = lambda p: map_coordinates(z, [(p[:, 1] - box[1]) / CELL, (p[:, 0] - box[0]) / CELL], order=1)
     c = Columns()
     zz = np.round(z * 20).astype(int)
     c.add(np.diff(zz[:, 0], prepend=0))
     c.add(np.diff(zz, axis=1).ravel())
     surfaces, count = [], 0
     ramps = aprons.buffer(0.6).buffer(-0.6).intersection(taxi)
-    for kind, area in ((0, ramps), (3, taxi.difference(ramps)), (1, runs), (2, pad)):
+    # Above the road the ground itself is part of the airfield's model.
+    soil = crossings.roofs().difference(shapely.unary_union([taxi, runs, pad]))
+    for kind, area in ((0, ramps), (3, taxi.difference(ramps)), (1, runs), (2, pad), (4, soil)):
         v, t = cut_up(area, box)
         t = turned(t, v)
         # Order vertices by first use, which makes the differences small.
@@ -366,6 +375,9 @@ def build():
     groups = []
     for name, p in j["lights"].items():
         p = np.asarray(p, float).reshape(-1, 3)
+        # Taxiway lights on the bridges were measured on the ground below them.
+        over = shapely.contains_xy(crossings.roofs(), p[:, 0] / 10, p[:, 1] / 10)
+        p[over, 2] = np.maximum(p[over, 2], (level(p[over, :2] / 10) + GAUGE_ZERO + (0.35 if name == "taxi_blue" else 0.05)) * 10)
         groups.append([name, len(p)])
         for k, off in ((0, box[0] * 10), (1, box[1] * 10), (2, GAUGE_ZERO * 10)):
             c.add(np.diff(np.round(p[:, k] - off).astype(int), prepend=0))

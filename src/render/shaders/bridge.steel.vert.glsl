@@ -13,7 +13,7 @@ out vec2 vShow;          // place in the light show
 out float vLamp;         // klx from the roadway lamps
 flat out vec4 fFace;     // half the face across, length, period of the pattern, cover
 flat out vec4 fNormal;   // outward normal, seed
-flat out vec4 fAxis;     // along the bar, 1 on the inner side of a hollow section
+flat out vec4 fAxis;     // along the bar, 1 on the inner side of a hollow section (THIN: the share of such sides)
 flat out ivec4 fKind;    // pattern, shape, paint and above it the open sky in 1/31, light group
 flat out vec3 fGlow0, fGlow1; // show light at both ends, klx
 flat out float vBelong;
@@ -77,11 +77,9 @@ void main() {
       fNormal.xyz = normalize(cross(side, r.a));
       fKind.x = r.pat.x == LEDS ? LEDS : PLAIN;
     } else {
-      int lid = dot(r.b, V) > 0.0 ? r.pat.y : r.pat.z;
-      float cn = meanCover(r.pat.x, 0.5 * r.d, r.period), cb = meanCover(lid, 0.5 * r.w, r.period);
-      // Through the holes in one side the other side shows
-      if (r.shape == OPEN) { cn = 1.0 - (1.0 - cn) * (1.0 - cn); cb = 1.0 - (1.0 - cb) * (1.0 - cb); }
-      cover = (cn * faceN + cb * faceB) / max(faceN + faceB, 1e-4);
+      vec2 c = coverOf(r, V, faceN, faceB);
+      cover = c.x;
+      fAxis.w = c.y;
       fNormal.xyz = normalize(r.n * sign(dot(r.n, V)) * faceN + r.b * sign(dot(r.b, V)) * faceB + 1e-5);
       p += V * min(0.5 * min(r.w, r.d), 0.3 * dist);
     }
@@ -162,9 +160,11 @@ void main() {
         o = r.b * sd * hd; n = r.b * sb; across = r.n; h = hw; pat = EDGES;
         inner = q == 0 ? 1.0 : 0.0;
       } else {
-        o = r.n * sn * r.w * (float(q - 1) / 3.0 - 0.5);
+        vec2 c = r.pat.y == EDGES ? chainOf(r.period) : vec2(0.0, 4.0);
+        o = r.n * sn * ((r.w - c.x) * (float(q - 1) / 3.0 - 0.5) + 0.5 * c.x);
         n = r.n * sn;
         inner = q == 4 ? 0.0 : 0.6;
+        drawn = c.y > 2.5 || q == 1 || q == 4;
       }
     }
     if (pat == NONE) drawn = false;

@@ -193,4 +193,5 @@ def plant(y):
     """Yards that belong to a power plant or a single large customer feed no streets."""
     e, n = y["e"], y["n"]
     spots = [(-7976, -8662, 160), (1820, -16785, 200), (-8488, -9129, 160), (-8493, -9178, 160), (-8780, -9045, 200), (-8545, -9534, 200), (-10508, -20961, 500)]
+    spots += [(-3683, -7993, 60), (-9541, -10443, 60), (-9368, -10400, 60)]  # Hyosung HICO, Nucor Steel, Praxair
     return any(np.hypot(e - a, n - b) < r for a, b, r in spots)

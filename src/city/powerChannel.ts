@@ -25,7 +25,10 @@ import type { Basis, Channel, Happening, Reading, ViewSpec } from './types'
 
 export const POWER_COLOR = '#F26B3A'
 
-const DAY = 86400000
+const HOUR = 3600000
+const DAY = 24 * HOUR
+/** No count of customers from before this day is at hand. */
+const COUNTED = fromLocal(1999, 1, 1)
 /** The sun is this low when most photocells have switched the street lights on. */
 const LAMPS = -2.4
 /** The storm of 2003 reached downtown at 6:45 in the morning. */
@@ -52,7 +55,7 @@ const DATED: readonly { ms: number; title: string; detail: string; basis: Basis;
   {
     ms: STORM_MS,
     title: '338,000 customers lose power',
-    detail: 'A line of storms crosses the county in half an hour. More than 80 percent of the customers are dark, over 1,300 poles are down, and the last homes wait two weeks.',
+    detail: 'A line of storms crosses the county in half an hour. More than 80 percent of the customers are dark. Over 1,300 poles have to be repaired or replaced, and the last homes wait two weeks.',
     basis: 'observed',
     view: POWER_VIEWS.city,
     hours: 12,
@@ -60,13 +63,13 @@ const DATED: readonly { ms: number; title: string; detail: string; basis: Basis;
   {
     ms: fromLocal(2025, 5, 1, 12),
     title: 'Colossus 1 gets its own substation',
-    detail: 'TVA had approved 150 MW on condition that the site can leave the grid within 30 minutes of a call.',
+    detail: 'It can now take 150 MW from the grid instead of 8. TVA had approved that in November 2024, on condition that the site can cut its load within 30 minutes of a call.',
     basis: 'reconstructed',
     view: POWER_VIEWS.allen,
   },
   {
     ms: fromLocal(2025, 1, 22, 8),
-    title: 'The whole TVA region sets its record: 35,319 MW',
+    title: 'The whole TVA region sets a record: 35,319 MW',
     detail: 'A cold morning in all seven states that TVA serves. The figure is preliminary.',
     basis: 'observed',
     view: POWER_VIEWS.allen,
@@ -74,21 +77,21 @@ const DATED: readonly { ms: number; title: string; detail: string; basis: Basis;
   {
     ms: T.LINE_500,
     title: 'Colossus 2 is connected at 500,000 volts',
-    detail: 'TVA confirmed the connection and gave no figure. Elon Musk wrote that it brings almost a gigawatt; the mayor of Southaven said fewer turbines would run.',
+    detail: 'TVA confirmed the connection and gave no figure. Elon Musk wrote that it brings almost a gigawatt. The mayor of Southaven said that fewer gas turbines would run.',
     basis: 'observed',
     view: POWER_VIEWS.freeport,
   },
   ...(
     [
       [2027, 1, 1, 41],
-      [2027, 4, 30, 25],
-      [2027, 5, 31, 11],
+      [2027, 4, 28, 25],
+      [2027, 5, 9, 11],
       [2027, 7, 15, 0],
     ] as const
   ).map(([y, m, d, n]) => ({
     ms: fromLocal(y, m, d),
-    title: n ? `Deadline: no more than ${n} temporary turbines` : 'Deadline: the last temporary turbine is gone',
-    detail: 'A date in the order that the state of Mississippi and the company signed. The 41 permanent turbines at the same plant stay.',
+    title: n ? `Deadline: no more than ${n} temporary turbines` : 'Deadline: no temporary turbine is left',
+    detail: 'From the order that the state of Mississippi and the company signed in July 2026 for the plant in Southaven. The 41 permanent turbines that the state approved there are not part of it.',
     basis: 'simulated' as const,
     view: POWER_VIEWS.southaven,
   })),
@@ -117,15 +120,15 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
         label: 'City load',
         value: megawatts(demandMW(ms, levers)),
         basis: 'simulated',
-        note: `Worked out from the hour, the weekday and the ${measured ? 'temperature measured that day' : 'usual temperature for the season'}. MLGW publishes the peak of each year; the record is ${RECORD_MW.toLocaleString('en-US')} MW, on August 15, 2007. With power alone on the desk, a circle of light lies round every substation, three acres for each megawatt used there.`,
+        note: `Worked out from the hour, the weekday and the ${measured ? 'temperature measured that day' : 'usual temperature for the season'}, without the Colossus sites. MLGW publishes the peak of each year; its record is ${RECORD_MW.toLocaleString('en-US')} MW, on August 15, 2007 (3,484 in a first count the next day). With power alone on the desk, a circle of light lies round every substation, three acres for each megawatt used there.`,
       },
     ]
     if (levers.outage > 0.005)
       out.push({
         label: 'Without power',
-        value: `${customersDark(ms, levers).toLocaleString('en-US')} customers`,
+        value: ms < COUNTED ? `${Math.round(100 * levers.outage)} percent of the city` : `${customersDark(ms, levers).toLocaleString('en-US')} customers`,
         basis: Math.abs(ms - STORM_MS - 7 * DAY) < 8 * DAY ? 'reconstructed' : 'simulated',
-        note: `Of about ${round(customers(ms), 1000)} that MLGW supplies. Around every substation the districts go dark one after the other.`,
+        note: `${ms < COUNTED ? '' : `Of about ${round(customers(ms), 1000)} that MLGW supplies. `}Around every substation the districts go dark one after the other.`,
       })
     if (one.compute > 0) {
       const both = two.compute > 0
@@ -134,7 +137,7 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
       out.push({ label: both ? 'Both Colossus sites' : 'Colossus 1', value: megawatts(one.demand + two.demand), basis: one.basis, note: both ? two.note : one.note })
       if (one.curtailed || two.curtailed) {
         const now = one.tva + two.tva
-        const usual = colossus1(ms - 12 * 3600000, levers).tva + colossus2(ms - 12 * 3600000, levers).tva
+        const usual = colossus1(ms - 12 * HOUR, levers).tva + colossus2(ms - 12 * HOUR, levers).tva
         out.push({
           label: 'Asked to cut back',
           value: `${megawatts(Math.max(0, usual - now))} less from the lines`,
@@ -143,10 +146,10 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
         })
       } else
         out.push({
-          label: 'Their gas turbines',
+          label: 'Gas turbines on site',
           value: `${running} of ${standing} running`,
           basis: one.basis,
-          note: 'Counted on the list of the state of Mississippi, on a county permit and in pictures from above. How many run follows from what the lines bring.',
+          note: `Counted on the list of the state of Mississippi, on a county permit and in pictures from above. How many run is worked out from what the lines bring${both ? '; the mayor of Southaven said that 45 of the temporary ones ran on November 30, 2026' : ''}.`,
         })
     } else {
       const p = plantMW(ms, levers)
@@ -155,7 +158,7 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
           label: 'TVA Allen and Southaven',
           value: megawatts(p.allen + p.southaven),
           basis: 'simulated',
-          note: 'The two power plants beside the city. Hourly records of 2025 show both running nearly all year, hardest on summer afternoons.',
+          note: 'The two gas plants beside the city. Hourly records of 2025 show both running nearly all year, hardest on summer afternoons.',
         })
     }
     if (out.length < 4)
@@ -195,7 +198,7 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
         add(`peak-${key}`, {
           ms: peak.ms,
           title: `The record: ${RECORD_MW.toLocaleString('en-US')} MW`,
-          detail: `${why} The city never drew more in one hour, before or since.`,
+          detail: `${why} It is still the highest hour on MLGW\u2019s list, which goes up to 2024.`,
           basis: 'observed',
           view: POWER_VIEWS.city,
         })
@@ -214,8 +217,8 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
         add(`dark-${key}`, {
           ms: dusk,
           until: lampsAt(fromLocal(p.year, p.month, p.day + 1, 12), true),
-          title: `Night falls on ${dark.toLocaleString('en-US')} customers without power`,
-          detail: 'Their street lights, signals and windows stay dark. The districts on the far ends of the lines wait longest.',
+          title: noon < COUNTED ? `Night falls and ${Math.round(100 * levers.outage)} percent of the city has no power` : `Night falls on ${dark.toLocaleString('en-US')} customers without power`,
+          detail: 'Their street lights, signals and windows stay dark. Crews first mend the lines that serve the most people, so small groups of homes wait longest.',
           basis: 'simulated',
           view: POWER_VIEWS.city,
         })
@@ -223,22 +226,22 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
         add(`lamps-${key}`, {
           ms: dusk,
           title: 'The street lights come on',
-          detail: `Each lamp has its own photocell, so they light one by one as the sky dims. MLGW looks after ${T.STREET_LIGHTS.toLocaleString('en-US')} of them.`,
+          detail: `Each lamp has its own photocell, so they light one by one as the sky dims. MLGW counted ${T.STREET_LIGHTS.toLocaleString('en-US')} of them in 2024.`,
           basis: 'simulated',
           view: POWER_VIEWS.streets,
         })
       add(`dawn-${key}`, {
         ms: dawn,
         title: 'The street lights go out',
-        detail: 'The photocells see enough sky. The city is already on its way up to the morning peak.',
+        detail: `The photocells see enough sky.${demandMW(dawn + 2 * HOUR, levers) > demandMW(dawn, levers) * 1.02 ? ' The city wakes up and draws more power by the minute.' : ''}`,
         basis: 'simulated',
         view: POWER_VIEWS.streets,
       })
 
       const order = orderOn(noon, levers)
       if (order) {
-        const middle = order.from + (ORDER_HOURS / 2) * 3600000
-        const before = order.from - 3600000
+        const middle = order.from + (ORDER_HOURS / 2) * HOUR
+        const before = order.from - HOUR
         const second = colossus2(before, levers).tva
         const less = colossus1(before, levers).tva + second - colossus1(middle, levers).tva - colossus2(middle, levers).tva
         const who = second > 50 ? 'both Colossus sites take' : 'Colossus 1 takes'
@@ -247,14 +250,14 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
           ms: order.from,
           until: order.until,
           title: 'Data centers are asked to cut back',
-          detail: `Within half an hour ${who} ${megawatts(less)} less from the lines and ${live} on batteries and turbines. MLGW gave 15 such orders by September 2026 without naming the days; this is a day like them.`,
+          detail: `Within half an hour ${who} ${megawatts(less)} less from the lines and ${live} on batteries and turbines. MLGW gave 15 such orders in 2026 up to September 1 and did not name the days; this one is a guess.`,
           basis: 'simulated',
           view: POWER_VIEWS.allen,
         })
       }
     }
     for (const d of DATED)
-      add(`dated-${d.ms}`, { ms: d.ms, title: d.title, detail: d.detail, basis: d.basis, view: d.view, ...(d.hours ? { until: d.ms + d.hours * 3600000 } : {}) })
+      add(`dated-${d.ms}`, { ms: d.ms, title: d.title, detail: d.detail, basis: d.basis, view: d.view, ...(d.hours ? { until: d.ms + d.hours * HOUR } : {}) })
     return out
   }
 

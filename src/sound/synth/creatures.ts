@@ -1,5 +1,5 @@
 /** What sings, saws, croaks and honks through the year. */
-import { Biquad, TAU, add, addLoop, between, edges, gauss, levelled, loopSize, rng, struck, type Clip, type Rng } from './core'
+import { Biquad, TAU, add, addLoop, bands, between, edges, gauss, levelled, loopSize, noiseLoop, rng, struck, wander, type Clip, type Rng } from './core'
 
 function spread(out: readonly Float32Array[], x: Float32Array, at: number, gain: number, pan: number): void {
   const a = ((pan + 1) * Math.PI) / 4
@@ -56,39 +56,66 @@ export function crickets(rate: number): Clip {
   return levelled(rate, out)
 }
 
-/** The katydids of the South in July: two camps in the trees, answering each other all night. */
+/**
+ * The katydids of the South in July: two camps in the trees, answering each other all night. After a recording from the
+ * Ohio valley: a hoarse band from two to six kilohertz with a dip in the middle, and behind the near ones hundreds that
+ * nobody can tell apart.
+ */
 export function katydids(rate: number): Clip {
   const n = loopSize(11, rate)
-  const out = [new Float32Array(n), new Float32Array(n)]
+  const out = noiseLoop(n, rate, 312, bands([
+    [1300, -40],
+    [2000, -9],
+    [2600, 0],
+    [3300, -4],
+    [4000, -8],
+    [5100, -5],
+    [6300, -14],
+    [9000, -40],
+  ]))
   const r = rng(311)
-  const calls = Math.round((n / rate) * 1.12)
-  for (let k = 0; k < 22; k++) {
+  const calls = Math.round((n / rate) * 0.95)
+  const beat = n / calls
+  out.forEach((x, c) => {
+    // The far ones keep time as well, only not together, so what arrives is a slow pulse.
+    const sway = wander(n, rate, 313 + c, 1.2, 7)
+    let e = 0
+    for (const v of x) e += v * v
+    const g = 0.055 / Math.sqrt(e / n)
+    for (let i = 0; i < n; i++) x[i]! *= g * (1 + 0.28 * Math.sin((TAU * 2 * i) / beat + c) + 0.16 * sway[i]!)
+  })
+  for (let k = 0; k < 16; k++) {
     const camp = k % 2
     const near = Math.pow(r(), 1.8)
-    const f = between(r, 2900, 3500)
+    const f = between(r, 2350, 2950)
     const pan = between(r, -1, 1)
     const late = between(r, -0.05, 0.05)
     for (let c = 0; c < calls; c++) {
       if (r() < 0.12) continue
-      const at = ((c + camp * 0.5 + late + between(r, -0.02, 0.02)) * n) / calls
       const parts = r() < 0.7 ? 3 : 2
       let t = 0
       for (let p = 0; p < parts; p++) {
-        const length = Math.round((p === parts - 1 ? 0.062 : 0.045) * rate)
+        const length = Math.round((p === parts - 1 ? 0.115 : 0.085) * between(r, 0.92, 1.08) * rate)
         const x = new Float32Array(length)
-        // A file of teeth drawn over a scraper: sixty or so clicks, each ringing the wing.
-        const teeth = p === parts - 1 ? 26 : 18
+        // A file of teeth drawn over a scraper: forty or so clicks, each ringing the wing, none quite like the last.
+        const teeth = p === parts - 1 ? 46 : 34
         for (let q = 0; q < teeth; q++) {
-          const s = Math.round((q / teeth) * length)
-          const g = Math.sin((Math.PI * (q + 1)) / (teeth + 1)) * between(r, 0.6, 1)
-          for (let i = 0; s + i < length && i < 0.005 * rate; i++) x[s + i]! += Math.sin((TAU * f * i) / rate) * Math.exp(-i / (0.0009 * rate)) * g + 0.5 * Math.sin((TAU * f * 1.72 * i) / rate) * Math.exp(-i / (0.0006 * rate)) * g
+          const s = Math.round(((q + between(r, -0.45, 0.45)) / teeth) * length)
+          const g = Math.sin((Math.PI * (q + 1)) / (teeth + 1)) * between(r, 0.35, 1)
+          const ring = f * between(r, 0.94, 1.06)
+          const wing = f * between(r, 1.9, 2.15)
+          for (let i = Math.max(0, -s); s + i < length && i < 0.005 * rate; i++) x[s + i]! += g * (Math.sin((TAU * ring * i) / rate) * Math.exp(-i / (0.0011 * rate)) + 0.8 * Math.sin((TAU * wing * i) / rate) * Math.exp(-i / (0.0006 * rate)))
         }
-        spread(out, edges(x, rate, 0.001, 0.004), at + t, 0.12 + 0.88 * near, pan)
-        t += length + between(r, 0.045, 0.06) * rate
+        spread(out, edges(x, rate, 0.004, 0.008), ((c + camp * 0.5 + late + between(r, -0.015, 0.015)) * n) / calls + t, 0.1 + 0.9 * near, pan)
+        t += length + between(r, 0.1, 0.13) * rate
       }
     }
   }
-  for (const x of out) Biquad.low(rate, 7000, 0.6).runLoop(x)
+  for (const x of out) {
+    Biquad.low(rate, 7000, 0.6).runLoop(x)
+    Biquad.high(rate, 1700, 0.8).runLoop(x)
+    Biquad.high(rate, 1700, 0.8).runLoop(x)
+  }
   return levelled(rate, out)
 }
 

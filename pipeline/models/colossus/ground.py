@@ -99,6 +99,8 @@ def paint(b, name):
         b.area([plan.ring(key)], kind, soft=1.0, wander=0.8, seed=seed)
     for path, width, kind, opt in yards.ROADS:
         b.road(path, width, kind, **opt)
+    for rings, seed, spacing in yards.WORKED:
+        b.traffic(rings, seed, spacing)
     for key, kind, seed in (("c2_ponds", "water_green", 310), ("pp_ponds", "water_green", 311)):
         for i, r in enumerate(plan.rings(key)):
             brown = (key, i) in (("c2_ponds", 1), ("c2_ponds", 2), ("pp_ponds", 1))

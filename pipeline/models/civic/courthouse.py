@@ -166,7 +166,12 @@ def door(m, f, v):
     wall(m, (-0.99, v), (0.99, v), 10.35, 12.65, out=0.01, part=top, cols=1, rows=1, **P)
     # The lantern in the porch.
     f.beam((0, HEAD - 0.1, -1.2), (0, 9.0, -1.2), 0.03, 0.03, color=BRONZE, mat=METAL)
-    m.lathe([(0.0, 0), (0.24, 0.1), (0.30, 0.55), (0.12, 0.85), (0.0, 0.95)], center=(0, 8.1, -1.2), sides=8, color=(255, 226, 180), mat=LAMP, light=2.6, prog=WITH_POWER)
+    hang = dict(center=(0, 8.1, -1.2), sides=12)
+    m.lathe([(0.0, 0.06), (0.16, 0.08), (0.25, 0.2), (0.285, 0.38), (0.29, 0.62)], color=(255, 226, 180), mat=LAMP, light=2.6, prog=WITH_POWER, **hang)
+    f.lathe([(0.0, -0.06), (0.05, -0.03), (0.05, 0.03), (0.12, 0.05), (0.12, 0.09)], color=BRONZE, mat=METAL, **hang)
+    f.lathe([(0.29, 0.56), (0.325, 0.56), (0.325, 0.66), (0.24, 0.74), (0.16, 0.86), (0.05, 0.92), (0.04, 1.0)], color=BRONZE, mat=METAL, **hang)
+    for k in np.arange(6) * np.pi / 3:
+        f.tube([(r * np.cos(k), 8.1 + y, -1.2 + r * np.sin(k)) for r, y in ((0.12, 0.05), (0.262, 0.2), (0.297, 0.38), (0.302, 0.6))], 0.014, sides=4, color=BRONZE, mat=METAL)
 
 
 def approach(m, f, low):
@@ -190,7 +195,7 @@ SEAT, TALL = 4.15, 1.72  # height of the figures' feet, and how much larger than
 def seated(m, f, name, at, facing):
     """A figure on its throne."""
     at = (*np.asarray(at, float), SEAT)
-    place_both(m, f, name, at, facing, TALL, 1000, 9000, color=FIGURE)
+    place_both(m, f, name, at, facing, TALL, 1000, 13000, color=FIGURE)
     throne(m, f, at, facing, TALL, CHAIR)
 
 

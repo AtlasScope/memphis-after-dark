@@ -8,7 +8,7 @@ Where no survey reaches, the neighbours on the line decide alone.
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-from grid_match import PULLED, STEP
+from grid_match import PULLED, STEP, match, rooms
 
 
 def steel_at(p):
@@ -23,22 +23,54 @@ def steel_at(p):
 
 
 # Kinds that replace each other within one line, and the height of each where nothing was seen
-FAMILY = dict(double="lattice", strain="lattice", angle="lattice", anglewide="lattice", waist="waist", umbrella="umbrella", umbrellathree="umbrella", hframe115="frame", hframe161="frame", hframeopen="frame", three115="frame", three161="frame", hframe230="large", single="pole", singlestrut="pole", singleend="pole", post="post", tripost="slim", tee="tee", davit="davit", delta="delta", deltaend="delta", corner="delta")
-TYPICAL = dict(double=37.0, strain=38.0, angle=39.0, anglewide=40.0, waist=26.0, umbrella=25.0, umbrellathree=25.0, hframe115=18.0, hframe161=16.5, hframeopen=16.5, three115=17.5, three161=17.5, hframe230=28.5, single=30.0, singlestrut=30.0, singleend=30.0, post=29.0, tripost=22.5, tee=20.0, davit=30.5, delta=37.0, deltaend=36.0, corner=40.0)
-# Above these heights the bodies differ
-TALL = dict(double=("doubletall", 57.0), strain=("doubletall", 57.0), angle=("doubletall", 57.0), anglewide=("doubletall", 57.0), delta=("deltatall", 58.0), deltaend=("deltatall", 58.0), corner=("deltatall", 58.0))
+FAMILY = dict(double="lattice", doubleslim="lattice", strain="lattice", angle="lattice", anglewide="lattice", doubletall="lattice", waist="waist", umbrella="umbrella", umbrellathree="umbrella", hframe115="frame", hframe161="frame", hframeopen="frame", three115="frame", three161="frame", hframe230="large", single="pole", singlestrut="pole", singleend="pole", post="post", tripost="slim", tee="tee", davit="davit", delta="delta", deltaend="delta", corner="delta", deltatall="delta")
+TYPICAL = dict(doubletall=76.0, deltatall=92.0, double=37.0, doubleslim=35.0, strain=38.0, angle=39.0, anglewide=40.0, waist=26.0, umbrella=25.0, umbrellathree=25.0, hframe115=18.0, hframe161=16.5, hframeopen=16.5, three115=17.5, three161=17.5, hframe230=28.5, single=30.0, singlestrut=30.0, singleend=30.0, post=29.0, tripost=22.5, tee=20.0, davit=30.5, delta=37.0, deltaend=36.0, corner=40.0)
 LATTICE = {"lattice", "waist", "umbrella", "delta"}
 
-NORMAL = 8.0  # evidence from which a support speaks for itself
+PLAIN = 8.0  # evidence from which a support speaks for itself
+READ = 99.0  # the mark of a support that was read by eye
+
+# The eight towers beside the Mississippi and McKellar Lake, read by eye from their points: kind, height over the level
+# around them, metres across the line and along it from where the map has them, and on which of its six arms, left ones
+# first, a wire hangs. They are too large for grid_match.py.
+WATER = {
+    (-194284, -146187): ("deltatall", 88.2, 4.5, 1.0),
+    (-195895, -133464): ("deltatall", 98.3, 4.1, 2.9),
+    (-207847, -95332): ("deltatall", 95.2, 4.3, -10.8),
+    (-222354, -87622): ("deltatall", 91.8, 0.4, 9.1),
+    (-164098, -129256): ("doubletall", 63.1, 0.1, -0.8, [1, 1, 0, 1, 0, 0]),
+    (-165186, -139881): ("doubletall", 76.8, 2.5, -1.3, [1, 1, 0, 1, 0, 0]),
+    (-166215, -148683): ("doubletall", 78.1, -2.4, -2.2, [1, 0, 0, 1, 1, 0]),
+    (-167334, -159675): ("doubletall", 76.4, 0.0, 1.3, [1, 1, 0, 1, 0, 0]),
+}
+
+
+def look(p, shapes, kinds):
+    """Results of grid_match.match for the points of one support. Where a line ends or two lines meet, a tower may stand at
+    another angle than its line lets one expect. So if four legs were seen and no kind fits them well, the points are
+    turned step by step, and `turn` says by how many degrees they fit best."""
+    fits = match(p, steel_at(p), shapes, kinds)
+    lattice = [k for k in kinds if FAMILY[k] in LATTICE]
+    legs = [f for f in fits if f["kind"] in lattice]
+    if not legs or not legs[0]["legs"] or legs[0]["points"] < 120 or legs[0]["gain"] > 0.09 * legs[0]["points"] + 8:
+        return fits
+    best, own = None, legs[0]["gain"]
+    for turn in np.arange(22.5, 180, 22.5):
+        c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))
+        q = np.stack([c * p[:, 0] + s * p[:, 1], c * p[:, 1] - s * p[:, 0], p[:, 2]], 1)
+        f = match(q, steel_at(q), shapes, lattice)
+        if f and f[0]["gain"] > max(own + 12, 1.35 * own) and (not best or f[0]["gain"] > best[0]["gain"]):
+            best = [r | dict(turn=float(turn)) for r in f]
+    return best or fits
 
 
 def candidates(kv):
     """Kinds that make sense for a voltage; every one of them was found around Memphis at that voltage."""
     if kv >= 400:
-        return ["delta", "deltaend", "corner"]
+        return ["delta", "deltaend", "corner", "deltatall"]
     if kv >= 130 or kv == 0:
-        return ["double", "strain", "angle", "anglewide", "waist", "umbrella", "single", "singlestrut", "singleend", "post", "tripost", "tee", "davit", "hframe161", "hframeopen", "three161"] + (["hframe230"] if kv >= 200 else [])
-    return ["hframe115", "hframe161", "hframeopen", "three115", "umbrella", "umbrellathree", "waist", "double", "strain", "angle", "single", "singlestrut", "singleend", "post", "tripost", "davit"]
+        return ["doubletall", "double", "doubleslim", "strain", "angle", "anglewide", "waist", "umbrella", "single", "singlestrut", "singleend", "post", "tripost", "tee", "davit", "hframe161", "hframeopen", "three161"] + (["hframe230"] if kv >= 200 else [])
+    return ["hframe115", "hframe161", "hframeopen", "three115", "umbrella", "umbrellathree", "waist", "double", "doubleslim", "strain", "angle", "single", "singlestrut", "singleend", "post", "tripost", "davit"]
 
 
 def body(p):
@@ -52,6 +84,15 @@ def body(p):
             m = p[(np.abs(p[:, 0] - a) < 2.5) & (np.abs(p[:, 1] - c) < 2.5)]
             best = max(best, len(np.unique(np.floor(m[:, 2] - low))) / np.ceil(high - low))
     return best
+
+
+def stands(s, fits):
+    """Whether what was found between two mapped towers is a tower: it has a body and clearly looks like one of the kinds,
+    and it is not the next tower itself, mapped a little beside its place. Checked against the photograph of 2025."""
+    p = s["lidar"][0][2] / 20.0
+    if len(p) < 100 or min(s["way"], 1 - s["way"]) * s["length"] < 80:
+        return False
+    return body(p) >= 0.4 and max((f["gain"] for f in fits), default=0) >= 28
 
 
 def tops(seen):
@@ -96,7 +137,7 @@ class Lines:
 
 def decide(supports, fits, kv, turn, ends, tops):
     """Kind, height and offset for every support. fits: key -> results of grid_match.match; turn: degrees by which the line
-    bends there; ends: whether it ends. Returns key -> dict(kind, height, side, along, flip, pull, strung, seen)."""
+    bends there; ends: whether it ends. Returns key -> dict(kind, height, side, along, flip, pull, strung, seen, turn)."""
     names = list(FAMILY)
     fam = sorted(set(FAMILY.values()))
     of = np.array([fam.index(FAMILY[n]) for n in names])
@@ -153,27 +194,43 @@ def decide(supports, fits, kv, turn, ends, tops):
     out = {}
     for i, k in enumerate(lines.ks):
         b = next((b for b in fits.get(k, []) if b["kind"] == pick[i]), None)
-        if b and b["gain"] > NORMAL and b["height"] >= least(kv[k]):
-            out[k] = {q: b[q] for q in ("kind", "height", "side", "along", "flip", "pull", "strung")} | dict(seen=True, gain=b["gain"])
+        if k in WATER:
+            kind, height, across, along, *arms = WATER[k]
+            out[k] = dict(kind=kind, height=height, side=across, along=along, flip=1, strung=arms[0] if arms else [], seen=True, gain=READ, turn=0.0)
+        elif b and b["gain"] > PLAIN and b["height"] >= least(kv[k]):
+            out[k] = {q: b[q] for q in ("kind", "height", "side", "along", "flip", "strung")} | dict(seen=True, gain=b["gain"], turn=b.get("turn", 0.0))
+            if abs(b["along"]) > 5 and b["gain"] < 60:
+                out[k]["along"] = 0.0  # that may be a tree
             sure[i], high[i], side[i] = True, b["height"], b["flip"]
+
+    def neighbours(i, least):
+        """Middle height and usual side of the measured neighbours of the same family, or None where there are too few."""
+        j, w = lines.rows[i]
+        ok = sure[j] & np.array([FAMILY[pick[q]] == FAMILY[pick[i]] for q in j], bool) if len(j) else np.zeros(0, bool)
+        if ok.sum() < least:
+            return None
+        j, w = j[ok], w[ok]
+        order = np.argsort(high[j])
+        return float(high[j][order][np.searchsorted(np.cumsum(w[order]), w.sum() / 2)]), 1 if (side[j] * w).sum() >= 0 else -1
+
+    # Among trees a pole can be taken for a lower one. With little evidence a height far from that of the neighbours does not count
+    far = []
+    for i, k in enumerate(lines.ks):
+        near = neighbours(i, 4) if sure[i] and k not in WATER and out[k]["gain"] < 35 else None
+        if near and not 0.8 < high[i] / near[0] < 1.25:
+            far.append(i)
+    for i in far:
+        sure[i] = False
+        del out[lines.ks[i]]
     for i, k in enumerate(lines.ks):
         if k in out:
             continue
-        j, w = lines.rows[i]
-        ok = sure[j] & np.array([FAMILY[pick[q]] == FAMILY[pick[i]] for q in j], bool) if len(j) else np.zeros(0, bool)
-        h, flip = TYPICAL[pick[i]], 1
-        if ok.sum() > 1:
-            j, w = j[ok], w[ok]
-            order = np.argsort(high[j])
-            h = float(high[j][order][np.searchsorted(np.cumsum(w[order]), w.sum() / 2)])
-            flip = 1 if (side[j] * w).sum() >= 0 else -1
+        h, flip = neighbours(i, 2) or (TYPICAL[pick[i]], 1)
         # The points did not show a kind, but the highest of them can still tell the height
         seen = k in tops and max(0.72 * h, least(kv[k])) < tops[k] < 1.3 * h
-        out[k] = dict(kind=str(pick[i]), height=tops[k] + 0.3 if seen else h, side=0.0, along=0.0, flip=flip, pull=False, strung=[], seen=seen, gain=0.0)
+        out[k] = dict(kind=str(pick[i]), height=tops[k] + 0.3 if seen else h, side=0.0, along=0.0, flip=flip, strung=[], seen=seen, gain=0.0, turn=0.0)
     for k, b in out.items():
         b["pull"] = b["kind"] in PULLED
-        if b["kind"] in TALL and b["height"] > TALL[b["kind"]][1]:
-            b["kind"] = TALL[b["kind"]][0]
     return out
 
 
@@ -184,7 +241,6 @@ def main():
     import time
 
     from common import RAW
-    from grid_match import match, rooms
     from grid_osm import read, volts
     from models.grid import structures as S
 
@@ -205,7 +261,7 @@ def main():
         p = max(s["lidar"], key=lambda t: len(t[2]))[2] / 20.0 if s["lidar"] else np.zeros((0, 3))
         p = p[p[:, 2] < 115]
         kv = max(volts(way[w]["tags"]) for w in s["line"])
-        done[k] = match(p, steel_at(p), shapes, candidates(kv)) if len(p) >= 20 else []
+        done[k] = look(p, shapes, candidates(kv)) if len(p) >= 20 else []
         n += 1
         if n % 200 == 0:
             f.write_bytes(pickle.dumps(done))

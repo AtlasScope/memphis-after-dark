@@ -56,10 +56,10 @@ def body(S, F, pts, top, look=TAN, roof=ROOF, wall=True):
 def armory(S, F):
     """The hall with its clerestory, the drill hall behind it and the later parts on both sides."""
     b, d = S.main, S.fine
-    aisle = [(-23, 7.6), (-23, 11.6), (-13, 11.6), (-13, 9.7), (-11.3, 9.7), (-11.3, 11.6), (-3.1, 11.6), (-3.1, 9.7), (0.1, 9.7), (0.1, 11.6), (8.9, 11.6), (8.9, 9.7), (11.5, 9.7), (11.5, 18.6), (13.6, 20.5), (20.0, 20.5), (28.0, 11.3), (43.3, 11.3), (43.3, 7.6)]
-    body(S, F, aisle, 100.05)
+    aisle = [(-22.8, 6.9), (-22.8, 11.3), (-13, 11.3), (-13, 9.7), (-11.3, 9.7), (-11.3, 11.3), (-3.1, 11.3), (-3.1, 9.7), (0.1, 9.7), (0.1, 11.3), (8.9, 11.3), (8.9, 9.7), (11.0, 9.7), (11.0, 18.8), (13.6, 20.5), (20.0, 20.5), (28.0, 11.3), (42.6, 11.3), (42.6, 6.9)]
+    body(S, F, aisle, 100.4)
     # Clerestory under a flat roof with a red edge.
-    nave = [(-24.4, -2.4), (17.4, -2.4), (17.4, -4.4), (42.7, -4.4), (42.7, 7.4), (-24.4, 7.4)]
+    nave = [(-24.0, -3.2), (17.4, -3.2), (17.4, -3.9), (42.2, -3.9), (42.2, 6.7), (-24.0, 6.7)]
     r = [F(u, v) for u, v in nave]
     for f in S.faces(r, 0.0):
         f.wall(0, f.L, G - 1.5, Z(100.2), 0.0, **TAN)
@@ -68,24 +68,26 @@ def armory(S, F):
     e = grow(ccw(r), 0.9)
     prism(b, e, Z(101.95), Z(102.5), bottom=True, **RED)
     lid(b, grow(ccw(r), 0.6), Z(102.52), **ROOF)
-    body(S, F, [(-24.6, -2.4), (-24.6, -30.4), (17.2, -30.4), (17.2, -2.4)], 103.1, look=BUFF)
-    body(S, F, [(17.2, -2.4), (17.2, -25.8), (25.4, -25.8), (25.4, -4.4), (17.4, -4.4)], 100.2, look=BUFF)
-    body(S, F, [(25.4, -4.4), (25.4, -25.8), (43.0, -25.8), (43.0, -4.4)], 100.6, look=BUFF)
-    front = body(S, F, [(25.4, -25.8), (25.4, -37.0), (42.4, -37.0), (42.4, -25.8)], 97.1, look=BUFF)
-    body(S, F, [(-58.6, 28.4), (-58.6, 9.6), (-55.2, 9.6), (-55.2, -2.4), (-29.6, -2.4), (-29.6, 20.6), (-35.0, 21.5), (-40.0, 25.0), (-43.0, 28.4)], 98.95, look=dict(color=(92, 86, 80), mat=BRICK))
-    body(S, F, [(-55.6, -2.4), (-55.6, -7.5), (-24.6, -7.5), (-24.6, -2.4)], 97.6, look=dict(color=(124, 118, 108), mat=CONCRETE))
-    body(S, F, [(-50.0, -7.3), (-50.0, -23.8), (-34.0, -23.8), (-34.0, -7.3)], 99.7, look=BUFF)
-    body(S, F, [(-51.4, -23.8), (-51.4, -31.8), (-34.0, -31.8), (-34.0, -23.8)], 96.9, look=BUFF)
-    body(S, F, [(-34.0, -7.3), (-34.0, -22.6), (-24.6, -22.6), (-24.6, -7.3)], 100.3, look=BUFF)
+    body(S, F, [(-24.4, -3.2), (-24.4, -30.8), (17.6, -30.8), (17.6, -3.2)], 103.15, look=BUFF)
+    body(S, F, [(17.6, -3.2), (17.6, -24.9), (25.6, -24.9), (25.6, -3.9), (17.6, -3.9)], 100.3, look=BUFF)
+    body(S, F, [(25.6, -3.9), (25.6, -25.2), (42.6, -25.2), (42.6, -3.9)], 100.6, look=BUFF)
+    front = body(S, F, [(25.6, -25.2), (25.6, -36.4), (42.4, -36.4), (42.4, -25.2)], 97.1, look=BUFF)
+    body(S, F, [(42.6, -9.0), (45.4, -9.0), (45.4, 14.0), (42.6, 14.0)], 97.5, look=TAN)
+    body(S, F, [(-60.0, 27.9), (-60.0, 7.9), (-56.5, 7.9), (-56.5, -4.0), (-30.2, -4.0), (-30.2, 19.8), (-38.0, 20.2), (-40.0, 22.5), (-42.0, 25.5), (-44.5, 27.9)], 98.95, look=dict(color=(92, 86, 80), mat=BRICK))
+    body(S, F, [(-56.5, -4.0), (-56.5, -8.4), (-24.4, -8.4), (-24.4, -4.0)], 97.85, look=dict(color=(124, 118, 108), mat=CONCRETE))
+    body(S, F, [(-50.4, -8.3), (-50.4, -25.2), (-34.1, -25.2), (-34.1, -8.3)], 99.8, look=BUFF)
+    body(S, F, [(-51.4, -25.2), (-51.4, -33.5), (-34.0, -33.5), (-34.0, -25.2)], 97.0, look=BUFF)
+    body(S, F, [(-34.1, -8.3), (-34.1, -24.0), (-24.4, -24.0), (-24.4, -8.3)], 100.5, look=BUFF)
+    body(S, F, [(30.2, -28.0), (37.4, -28.0), (37.4, -25.2), (30.2, -25.2)], 99.1, look=BUFF)
     # Air handlers and skylights where the aerial photograph shows them.
-    for u, v, w, l, h, top in ((2.0, -8.0, 3.6, 3.6, 1.6, 102.75), (-7.0, -23.6, 4.0, 3.2, 1.8, 102.75), (33.4, -12.8, 4.6, 3.6, 1.7, 100.25), (23.0, -8.0, 5.6, 3.6, 1.8, 99.85), (22.8, 9.6, 3.4, 3.0, 2.2, 99.7), (-50.0, 18.0, 2.6, 1.8, 1.2, 98.6), (-48.8, 0.6 + 8, 3.0, 1.8, 1.2, 98.6), (-34.6, 8.0, 3.0, 1.8, 1.2, 98.6)):
+    for u, v, w, l, h, top in ((0.6, -10.2, 4.6, 4.4, 1.85, 102.8), (-8.4, -24.2, 3.2, 3.8, 1.8, 102.8), (31.8, -14.4, 5.0, 5.2, 1.6, 100.2), (21.9, -7.2, 7.4, 4.0, 1.6, 99.9), (22.6, -15.0, 4.6, 2.0, 1.4, 99.9), (20.8, 8.4, 2.6, 3.4, 1.9, 99.95), (-50.0, 17.1, 2.6, 1.8, 1.0, 98.5), (-48.8, 7.7, 3.0, 1.8, 1.0, 98.5), (-34.6, 7.3, 3.0, 1.8, 1.0, 98.5)):
         p = F(u, v)
         b.box((p[0], Z(top) + h / 2, -p[1]), (w, h, l), color=(142, 146, 146), mat=METAL)
     for u in (-12.0, 3.4):
-        p = F(u, -14.6)
+        p = F(u, -17.0)
         b.box((p[0], Z(102.75) + 0.35, -p[1]), (8.6, 0.7, 0.9), color=(120, 124, 124), mat=GLASS)
     # South side, plain: piers on the drill hall, windows and a door in the low front.
-    for f in S.faces([F(-24.6, -30.4), F(17.2, -30.4), F(17.2, -29.0), F(-24.6, -29.0)], G):
+    for f in S.faces([F(-24.4, -30.8), F(17.6, -30.8), F(17.6, -29.0), F(-24.4, -29.0)], G):
         if f.L > 20 and f.o[1] < -0.9:
             f.blocks([(s - 0.35, s + 0.35, -1.0, 9.4) for s in f.row(5.2)], 0.25, 0.0, faces="flrt", **BUFF)
             f.wall(0, f.L, 8.6, 9.0, 0.02, color=(168, 162, 148), mat=STONE)
@@ -94,28 +96,28 @@ def armory(S, F):
             f.win(1.0, f.L - 1.0, 0.0, 3.3, 1, 5, dict(w=2.2, h=1.7, lift=0.9, recess=0.12, mull=(1.1, 0), bar=0.05, frame=(150, 148, 140), glass=(28, 34, 36), use=CIVIC, level=0.010), out=0.02, **BUFF)
     # Entrance walk under a translucent vault, and the green roof beside it.
     a = np.linspace(0, np.pi, 9)
-    V = np.array([[[F(21.2 - 2.75 * np.cos(t), v)[0], Z(95.8) + 1.35 * np.sin(t), -F(21.2, v)[1]] for t in a] for v in np.linspace(-37.9, -25.9, 5)])
+    V = np.array([[[F(21.9 - 2.75 * np.cos(t), v)[0], Z(95.8) + 1.35 * np.sin(t), -F(21.9, v)[1]] for t in a] for v in np.linspace(-37.4, -25.2, 5)])
     skin(b, V, color=(116, 152, 150), mat=PAINT, light=0.004, prog=WITH_LAMPS)
     skin(b, V - [0, 0.04, 0], turn=True, color=(140, 164, 160), mat=PAINT, light=0.006, prog=WITH_LAMPS)
-    for v in (-37.7, -33.8, -29.9):
-        for u in (18.6, 23.8):
+    for v in (-37.2, -33.4, -29.5):
+        for u in (19.3, 24.5):
             post(b, F(u, v), G - 0.5, Z(95.85), 0.08, 8, color=(150, 154, 154), mat=METAL)
     green = dict(color=(30, 74, 62), mat=CORRUGATED)
     q = lambda u, v, y: (*[F(u, v)[0]], Z(y), -F(u, v)[1])
-    quads(b, [[q(10.2, -40.6, 101.1), q(14.0, -40.6, 101.1), q(14.0, -30.4, 101.1), q(10.2, -30.4, 101.1)], [q(14.0, -40.6, 101.1), q(17.0, -40.6, 97.6), q(17.0, -30.4, 97.6), q(14.0, -30.4, 101.1)], [q(7.0, -40.6, 97.6), q(10.2, -40.6, 101.1), q(10.2, -30.4, 101.1), q(7.0, -30.4, 97.6)]], **green)
-    for f in S.faces([F(7.2, -40.4), F(16.8, -40.4), F(16.8, -30.4), F(7.2, -30.4)], G):
+    quads(b, [[q(10.9, -40.6, 101.1), q(14.7, -40.6, 101.1), q(14.7, -30.4, 101.1), q(10.9, -30.4, 101.1)], [q(14.7, -40.6, 101.1), q(17.7, -40.6, 97.6), q(17.7, -30.4, 97.6), q(14.7, -30.4, 101.1)], [q(7.7, -40.6, 97.6), q(10.9, -40.6, 101.1), q(10.9, -30.4, 101.1), q(7.7, -30.4, 97.6)]], **green)
+    for f in S.faces([F(7.9, -40.4), F(17.5, -40.4), F(17.5, -30.4), F(7.9, -30.4)], G):
         if f.o[1] < -0.9:
             f.sheet(shapely.Polygon([(0, -1.0), (f.L, -1.0), (f.L, 4.4), (f.L - 2.9, 7.9), (2.9, 7.9), (0, 4.4)]), 0.0, **BUFF)
             f.pane(2.4, f.L - 2.4, 0.1, 3.4, 0.03, mull=(4, 1), bar=0.08, color=(104, 26, 36), mat=PAINT, **LIGHTS)
         elif abs(f.o[1]) < 0.5:
             f.wall(0, f.L, -1.0, 4.4, 0.0, **BUFF)
-    ball(b, F(7.6, -36.0), Z(99.6), 1.5, 14, 9, color=(166, 82, 78), mat=PAINT)
+    ball(b, F(8.3, -36.0), Z(99.6), 1.5, 14, 9, color=(166, 82, 78), mat=PAINT)
 
 
 def letters_(S, F):
     """Toy blocks with letters on the north side."""
     for ch, (u0, u1), col in BLOCKS:
-        f = S.face(F(u1, 11.6), F(u0, 11.6), G)
+        f = S.face(F(u1, 11.3), F(u0, 11.3), G)
         L = f.L
         frame = shapely.box(0.15, -0.6, L - 0.15, 7.25).difference(shapely.box(1.25, 0.85, L - 1.25, 6.35))
         f.sheet(frame, 0.45, 0.0, color=col, mat=PAINT)
@@ -131,7 +133,7 @@ def letters_(S, F):
 def hall(S, F):
     """The glass hall under a roof shaped like a leaf, eight curved shields in front of its morning side."""
     b, d = S.main, S.fine
-    A, B_ = np.array([12.6, 33.2]), np.array([33.3, 11.3])
+    A, B_ = np.array([12.2, 32.9]), np.array([32.6, 11.6])
     M, c = (A + B_) / 2, np.hypot(*(B_ - A))
     t = (B_ - A) / c
     n = np.array([-t[1], t[0]])  # to the north-east
@@ -188,7 +190,7 @@ def hall(S, F):
             for u0, u1 in zip(line[::2], line[2::2]):
                 d.beam(up(F(*(u0 + dirn * 0.02 - along * 0.02)), G + h), up(F(*(u1 + dirn * 0.02 - along * 0.02)), G + h), 0.03, 0.05, caps=False, **EDGE)
     # The bay between the hall and the corner: red window boxes, a steel canopy and a porthole.
-    f = S.face(F(43.3, 11.3), F(33.6, 11.3), G)
+    f = S.face(F(42.6, 11.3), F(32.9, 11.3), G)
     red = dict(color=(118, 24, 36), mat=PAINT)
     f.pane(2.2, 6.4, 0.1, 3.5, 0.35, mull=(4, 3), bar=0.16, color=red["color"], mat=PAINT, **LIGHTS)
     f.blocks([(2.0, 2.2, 0, 3.7), (6.4, 6.6, 0, 3.7)], 0.4, 0.0, faces="flr", **red)
@@ -305,16 +307,16 @@ def yard(S):
 
 
 def build(S):
-    F = S.frame(7585.0, -2210.0, 0.0)
+    F = S.frame(7585.0, -2210.0, -1.1)
     S.on(G)
     armory(S, F)
     letters_(S, F)
     hall(S, F)
-    c = tuple(F(-29.0, 35.5))
+    c = tuple(S.frame(7585.0, -2210.0)(-29.0, 35.5))
     carousel(S, c)
     yard(S)
     S.place("childrens-museum", "Children's Museum of Memphis", "In a National Guard armory of the early 1940s since 16 June 1990; the hall with the leaf-shaped roof and the glass front came with the extension of 2002.",
-            [F(u, v) for u, v in ((-25, -31), (43, -38), (43.5, 11.5), (34, 12), (30, 25), (13, 34), (11, 10), (-25, 12))], G, Z(103))
+            [F(u, v) for u, v in ((-24.8, -31), (7.5, -31), (7.5, -40.6), (18.1, -40.6), (18.1, -36.6), (42.8, -36.6), (42.8, -9.2), (45.6, -9.2), (45.6, 14.2), (33.5, 12.4), (30, 25), (12.6, 33.6), (10.8, 11.6), (-24.8, 11.6))], G, Z(103))
     S.place("grand-carousel", "Memphis Grand Carousel", "Forty-eight wooden horses carved by the Dentzel company in 1909. They ran at the Fairgrounds until Libertyland closed and turn again here since December 2017.",
             arc(c, 16.0, 0, 360, 16)[:-1], G, Z(104.3))
-    S.clear([F(u, v) for u, v in ((-60, 30), (-60, -33), (44, -42), (44, 12), (34, 32), (-20, 30))], 0)
+    S.clear([F(u, v) for u, v in ((-60.4, 28.3), (-60.4, -8.8), (-52, -34), (44, -42), (46, 14.4), (34, 32), (-20, 30))], 0)

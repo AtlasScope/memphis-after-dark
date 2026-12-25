@@ -22,7 +22,7 @@ def old_dominick(p):
             w = f.L / n
             wall = GREY if ring is not c else brick(120, 72, 58)
             tall = h - 1.9
-            f.win(0, f.L, 0.9, 0.9 + tall, 1, n, dict(w=w - 1.0, h=tall - 0.1, mull=((w - 1.0) / 4, 0.92), recess=0.25, level=0.027 if east else 0.05) | pane, **wall)
+            f.win(0, f.L, 0.9, 0.9 + tall, 1, n, dict(w=w - 1.0, h=tall - 0.1, mull=((w - 1.0) / 4, 0.92), recess=0.25, level=0.015 if east else 0.05) | pane, **wall)
             f.wall(0, f.L, -4.5, 0.9, 0.0, **wall)
             f.wall(0, f.L, 0.9 + tall, h + 0.5, 0.0, **wall)
             f.blocks([(max(0, w * k - 0.42), min(f.L, w * k + 0.42), -3.0, 0.9 + tall + 0.25) for k in range(n + 1)], 0.1, faces="flrt", **(conc if ring is a else wall))
@@ -32,7 +32,7 @@ def old_dominick(p):
     # Black shop front on Front Street with the name over it.
     f = p.face((26.55, -14.0), (26.55, 13.1))
     opened(f, [(9.0, 19.0, -3, 3.6)], -2.0, 4.6, 0.0, s0=8.2, s1=19.8, out=0.14, **DARK)
-    shopfront(f, 9.0, 19.0, 3.6, [("g", 2), ("D", 1.4), ("g", 2)], depth=0.2, transom=0.9, lights=8, frame=DARK["color"], use=SHOP, level=0.048, blinds=0.0, out=0.12)
+    shopfront(f, 9.0, 19.0, 3.6, [("g", 2), ("D", 1.4), ("g", 2)], depth=0.2, transom=0.9, lights=8, frame=DARK["color"], use=SHOP, level=0.026, blinds=0.0, out=0.12)
     f.blocks([(8.2, 19.8, 4.6, 4.75)], 0.3, faces="flrtb", **DARK)
     f.text("OLD DOMINICK DISTILLERY", 14.0, 3.85, 0.42, 0.16, "alfa-slab-one", wide=9.4, color=(218, 214, 204), mat=PAINT, light=0.006, prog=WITH_LAMPS, depth=0.04, curve=3)
     canopy(f, 9.6, 18.4, 3.62, 1.6, 0.16, DARK, rods=2, lamps=3)
@@ -181,7 +181,7 @@ def guss(p):
     y = f.lowest(3, 6)
     f.blocks([(3.4, 5.0, y, y + 2.35)], 0.06, faces="flrt", **yellow)
     f.blocks([(3.55, 4.85, y + 0.05, y + 2.2)], 0.09, faces="f", **tone(yellow, 1.08))
-    glass(f, 3.85, 4.55, y + 1.3, y + 1.85, 0.1, 2, 1, (222, 200, 46), use=SHOP, level=0.036, fine=True)
+    glass(f, 3.85, 4.55, y + 1.3, y + 1.85, 0.1, 2, 1, (222, 200, 46), use=SHOP, level=0.020, fine=True)
     f.awning(2.2, 6.4, y + 3.15, 1.5, 0.6, (214, 210, 196), 0.3)
     stripes = [(2.2 + 0.42 * k, 2.41 + 0.42 * k) for k in range(10)]
     for a, b in stripes:
@@ -223,7 +223,7 @@ def the_oliver(p):
         f.wall(0, f.L, -8.0, 3.5, 0.0, **brick(120, 72, 58))
         railing(p.d, [(*q, 3.5) for q in ((u0 + 0.1, a), (u0 + 0.1, b))], 1.1, 1.8, "glass", (150, 154, 156), METAL)
     pool = rect(-14.0, 12.5, 0.0, 20.0)
-    lid(p.b, pool, 3.62, color=(70, 186, 196), mat=POOL, light=0.03, prog=WITH_POWER)
+    lid(p.b, pool, 3.62, color=(70, 186, 196), mat=POOL, light=0.0035, prog=WITH_POWER)
     for c, a, b in (((u0, v1), (1, 0), (0, -1)), ((u0, v0), (1, 0), (0, 1))):
         corner_balconies(p, c, a, b, 5, 3.05, 6.45)
     for u, v in [(u, v) for v in (v1 - 9.5, -1.5, v0 + 9.5) for u in np.arange(-22, 24, 4.6)] + [(18.5, v) for v in np.arange(-40, 40, 4.6)]:

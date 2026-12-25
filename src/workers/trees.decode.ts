@@ -10,6 +10,8 @@ export interface TreeTiles {
 
 export const TREE_WORDS = 4
 const BYTES = 9
+/** Above the weight of any tree: 255 by 255 steps, times the largest share. */
+const HEAVIEST = 2 ** 23
 const mix = (a: number, b: number, c: number) => hash32(Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791))
 
 /**
@@ -29,12 +31,15 @@ export const CROWDED = 0.6
 const UNDER = 20
 /** Their numbers in the list of models. */
 export const THICKET = { small: 12, young: 15, shrub: 16 }
+/** Height, in steps of 0.2 m, below which a plant is brush: a bank full of it is no closed wood. */
+const BRUSH = 17
 
 /**
  * File, all little endian: int32 magic, tiles, trees, 0; for each tile int32 level, x, y, trees; then one byte plane
  * after another over all trees: differences along the tile, zigzag coded, of east and north in 1/8 m from its south-west
  * corner and of ground height in 5 cm (low and high bytes apart), height and crown radius in 0.2 m, and a code: model in
- * five bits (see UNDER), brightness in two, mistletoe in the last.
+ * five bits (see UNDER), brightness in two, mistletoe in the last. Mistletoe grows on large trees only. On small ones that
+ * bit means a wild plant: a redbud where it would be a crepe myrtle, a bush that is bare in winter where it would be privet.
  */
 export function decodeTrees(data: ArrayBuffer, rootMin: number, rootSize: number): TreeTiles {
   const head = new Int32Array(data, 0, 4)
@@ -60,11 +65,14 @@ export function decodeTrees(data: ArrayBuffer, rootMin: number, rootSize: number
     const s = rootSize / (1 << level)
     const e0 = rootMin + tx * s
     const n0 = rootMin + ty * s
-    const crowd = crowdOf(count, s)
+    let trees = 0
+    for (let i = 0; i < count; i++) if (b[6 * n + first + i]! >= BRUSH) trees++
+    const crowd = crowdOf(trees, s)
     let e = 0
     let nn = 0
     let g = 0
-    const weight = new Float32Array(count)
+    // Weight and place in one number, for the numeric sort is many times faster than one that asks which comes first.
+    const order = new Float64Array(count)
     const raw = new Uint32Array(count * TREE_WORDS * 2)
     const rawF = new Float32Array(raw.buffer)
     let more = count
@@ -86,18 +94,22 @@ export function decodeTrees(data: ArrayBuffer, rootMin: number, rootSize: number
       raw[i * 4 + 2] = (Math.min(65535, Math.max(0, Math.round((g * 0.05 + 60) / 0.005))) | (height << 16) | (radius << 24)) >>> 0
       // Model in the low five bits, then mistletoe and the crowd; rank; turn; brightness; how late in the year.
       const tint = Math.min(15, 4 + ((c >> 5) & 3) * 2 + (h & 3))
-      raw[i * 4 + 3] = (model | ((c >> 7) << 5) | (crowd << 6) | (((h >>> 8) & 255) << 16) | (tint << 24) | (((h >>> 20) & 15) << 28)) >>> 0
-      weight[i] = height * radius * (0.35 + 1.3 * ((h >>> 12) & 255) / 255)
+      const low = model === THICKET.small || model === THICKET.shrub
+      let late = (h >>> 20) & 15
+      if (low && c >> 7) late = model === THICKET.small ? late | 1 : late >> 2
+      raw[i * 4 + 3] = (model | (low ? 0 : (c >> 7) << 5) | (crowd << 6) | (((h >>> 8) & 255) << 16) | (tint << 24) | (late << 28)) >>> 0
+      order[i] = (HEAVIEST - Math.round(height * radius * (0.35 + 1.3 * ((h >>> 12) & 255) / 255) * 64)) * 65536 + i
       if (wild) thicket(raw, rawF, more++ * 4, i * 4, mix(h, 17, 3), crowd)
     }
-    const order = Array.from(weight.keys()).sort((p, q) => weight[q]! - weight[p]!)
-    order.forEach((from, to) => {
+    order.sort()
+    for (let to = 0; to < count; to++) {
+      const from = order[to]! % 65536
       const at = (out + to) * 4
       asFloat[at] = rawF[from * 4]!
       asFloat[at + 1] = rawF[from * 4 + 1]!
       records[at + 2] = raw[from * 4 + 2]!
-      records[at + 3] = (raw[from * 4 + 3]! | (Math.min(255, Math.floor((to / Math.max(1, count)) * 256)) << 8)) >>> 0
-    })
+      records[at + 3] = (raw[from * 4 + 3]! | (Math.min(255, Math.floor((to / count) * 256)) << 8)) >>> 0
+    }
     records.set(raw.subarray(count * 4, more * 4), (out + count) * 4)
     tiles.set([level, tx, ty, out, more, count], k * 6)
     first += count

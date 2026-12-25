@@ -72,7 +72,7 @@ def diner_window(f, s0, s1, lights):
     s = a
     for w in lights:
         t = s + (b - a) * w
-        glass(f, s, t, y0, y1, -0.1, 1, 1, SILVER["color"], NIGHT, bar=0.05, use=SHOP, shop=True, level=0.036, blinds=0.05)
+        glass(f, s, t, y0, y1, -0.1, 1, 1, SILVER["color"], NIGHT, bar=0.05, use=SHOP, shop=True, level=0.020, blinds=0.05)
         s = t
 
 
@@ -132,7 +132,7 @@ def arcaderow(p):
         tiled(cut, a, b, 1.05, 3.9, step=2.0, rows=(1.58, 2.06, 2.54, 3.02, 3.46))
     y = cut.highest(0.9, L - 0.9) + 0.03
     cut.hollow(0.85, L - 0.85, -1.0, 3.9, 1.0, sides="lrt", **GLOSS)
-    shop = dict(use=SHOP, shop=True, level=0.036, blinds=0.0)
+    shop = dict(use=SHOP, shop=True, level=0.020, blinds=0.0)
     cut.blocks([(0.85, L - 0.85, -1.6, y)], 0.02, -1.0, faces="ft", color=(120, 112, 104), mat=STONE)
     glass(cut, 0.85, 1.4, y + 0.1, 3.0, -0.95, 1, 1, SILVER["color"], **shop)
     glass(cut, L - 1.4, L - 0.85, y + 0.1, 3.0, -0.95, 1, 1, SILVER["color"], **shop)
@@ -184,7 +184,7 @@ def marquee(p, north, cut, main):
     P = [A, a, c0, c1, b, B]
     body = ccw([*P, (0.4, 0.4), (-2.6, 2.4)])
     lid(p.b, body, y1 - 0.05, color=(150, 146, 140), mat=METAL)
-    flatten(p.b, poly(body), lambda q: np.stack([q[:, 0], np.full(len(q), y0), -q[:, 1]], 1), -UP, True, color=(196, 178, 140), mat=PAINT, light=0.02, prog=WITH_POWER, ao=0.7)
+    flatten(p.b, poly(body), lambda q: np.stack([q[:, 0], np.full(len(q), y0), -q[:, 1]], 1), -UP, True, color=(196, 178, 140), mat=PAINT, light=0.0024, prog=WITH_POWER, ao=0.7)
     for k, (q, r) in enumerate(zip(P, P[1:])):
         f = p.face(q, r)
         L = f.L
@@ -207,10 +207,10 @@ def marquee(p, north, cut, main):
             neon(f, "Arcade", L / 2, y1 + 0.24, 0.7, AQUA, 3.2, "pacifico", out=0.12, tube=0.02, wide=2.9, curve=3)
     ring = poly(body).buffer(-0.3, join_style="mitre")
     line = np.array(ring.exterior.coords)
-    p.d.tube([up(c, y0 - 0.03) for c in line], 0.014, sides=5, caps=False, color=(255, 240, 214), mat=LAMP, light=2.6, prog=WITH_POWER)
+    p.d.tube([up(c, y0 - 0.03) for c in line], 0.014, sides=5, caps=False, color=(255, 240, 214), mat=LAMP, light=0.3, prog=WITH_POWER)
     for t in (0.15, 0.38, 0.62, 0.85):
         c = q0 + (q1 - q0) * t - np.array([cut.t[1], -cut.t[0]]) * 0.95
-        p.d.box(up(c, y0 - 0.02), (0.26, 0.03, 0.26), skip=("+y",), color=(255, 238, 210), mat=LAMP, light=2.0, prog=WITH_POWER)
+        p.d.box(up(c, y0 - 0.02), (0.26, 0.03, 0.26), skip=("+y",), color=(255, 238, 210), mat=LAMP, light=0.3, prog=WITH_POWER)
     for s in (0.8, cut.L - 0.8):
         p.d.beam(cut.at(s, 5.2, 0.05), cut.at(s, y1, 1.5), 0.03, 0.03, **IRON)
 

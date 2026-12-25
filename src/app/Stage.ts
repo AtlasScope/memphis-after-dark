@@ -16,6 +16,7 @@ const STREET = 15
 
 export class Stage {
   light!: LightState
+  private rate = 0
   private forward = new Vector3()
 
   constructor(
@@ -30,6 +31,7 @@ export class Stage {
   update(ms: number, dt: number, rate: number, still: boolean): Frame {
     const { engine, city } = this
     this.lens(dt, still)
+    this.rate = rate
     const out = G.uOutage
     out.value = still ? city.levers.outage : damp(out.value, city.levers.outage, 3, dt)
     const air = this.world.get<Weather>('weather')?.air
@@ -67,7 +69,8 @@ export class Stage {
   }
 
   render(still = false): void {
-    this.engine.render(this.light.moon.illumination, 0, still)
+    // With a racing clock the clouds have to be drawn faster, or they fall hours behind.
+    this.engine.render(this.light.moon.illumination, still ? 0 : clamp((Math.abs(this.rate) - 300) / 3000), still)
   }
 
   private lens(dt: number, still: boolean): void {

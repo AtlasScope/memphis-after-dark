@@ -49,6 +49,32 @@ def sash(m, bay, storey, w, h, lift=0.0, frame=(206, 200, 190), rail=True, **kw)
     return m.glazing(bay, storey, w, h, lift=lift, mull=kw.pop("mull", (0, h / 2 if rail else 0)), frame=frame, **kw)
 
 
+def weatherboards(m, f, a, c, shape, holes=(), pitch=0.14, color=(226, 226, 220), low=None):
+    """A wall of painted boards. shape: its outline in metres along the wall and in height; holes: left free for windows.
+
+    The main mesh has soft level bands, the ribs of CORRUGATED laid on their side, which last from afar without flicker;
+    the fine one adds the thin shadow under the edge of every board.
+    """
+    at, right = on_wall(a, c, 0.0, 0.0)
+    q = shape.difference(shapely.union_all(holes)) if holes else shape
+    low = q.bounds[1] if low is None else low
+    for g in getattr(q, "geoms", [q]):
+        flat, k = cut(g)
+        lay = lambda s, y, d: np.asarray(at) + np.outer(s, right) + np.outer(y, (0, 1, 0)) + np.array([-right[2], 0, right[0]]) * d
+        n = np.array([-right[2], 0, right[0]])
+        m.add(lay(flat[:, 0], flat[:, 1], 0), np.tile(n, (len(flat), 1)), k, uv=np.stack([(flat[:, 1] - low) * 0.28 / pitch, flat[:, 0]], 1), color=color, mat=CORRUGATED)
+        x0, y0, x1, y1 = g.bounds
+        for y in np.arange(low + pitch, y1 - 0.02, pitch):
+            if y < y0:
+                continue
+            cross = g.intersection(shapely.LineString([(x0 - 1, y), (x1 + 1, y)]))
+            for e in getattr(cross, "geoms", [cross]):
+                if e.length > 0.05 and e.geom_type == "LineString":
+                    s0, s1 = sorted(p[0] for p in e.coords)
+                    f.add(lay(np.array([s0, s1, s1, s0]), np.array([y - 0.006] * 2 + [y + 0.006] * 2), 0.003), np.tile(n, (4, 1)), [(0, 1, 2), (0, 2, 3)], color=color, mat=PAINT, ao=0.42)
+    return m
+
+
 def clear_wall(m, f, a, c, shape, holes, depth=0.3, pane=(0.5, 0.7), frame=(206, 200, 190), bar=0.06, **kw):
     """A wall with openings of any outline, filled with plain glass between bars. shape: as for pierced(), or two heights."""
     if not hasattr(shape, "geom_type"):

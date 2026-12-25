@@ -2,6 +2,7 @@
  * The fixed lights of the sky over the whole region: red lamps on masts, chimneys and towers, green rims of hospital
  * pads, the small airfields and the turning beacons of all of them. Written by pipeline/models/air/around.py.
  */
+import type { Vector3 } from 'three'
 import { hash01 } from '../../core/random'
 import { TINT, type LightField, type LightSpec } from '../../render/Lights'
 
@@ -19,7 +20,9 @@ export interface Around {
 const TURN = 5
 const RAD = Math.PI / 180
 const YELLOW = [1.75, 0.86, 0.06] as const
-const spec: LightSpec = { x: 0, y: 0, z: 0, color: TINT.white, candela: 0 }
+/** Light that nobody sees any more on a phone or a screen, in lux at the eye, through a lens of 46 degrees. */
+const FAINT = 1.6e-7
+const LENS46 = Math.tan(23 * RAD)
 
 export interface AroundState {
   /** Red lamps come on when the northern sky falls below about 650 lux, a little before sunset. */
@@ -28,11 +31,11 @@ export interface AroundState {
   dark: boolean
 }
 
-export function fillAround(out: LightField, a: Around, s: AroundState, beacons: readonly (readonly [number, number, number])[]): void {
-  out.begin()
+/** All lamps that burn in this state of the day. The list only changes when the state does. */
+export function lampsAround(a: Around, s: AroundState, beacons: readonly (readonly [number, number, number])[]): LightSpec[] {
+  const out: LightSpec[] = []
   const put = (x: number, y: number, z: number, color: LightSpec['color'], candela: number, size: number, more?: Partial<LightSpec>) => {
-    Object.assign(spec, { x, y, z, color, candela, size, dir: undefined, cone: 0, spill: 0.03, period: 0, duty: 0.5, phase: 0 }, more)
-    out.add(spec)
+    out.push({ x, y, z, color, candela, size, spill: 0.03, ...more })
   }
   a.masts.forEach(([e, n, ground, tall, code, kind], i) => {
     const white = code === 'M' || code === 'S' || (!s.dusk && (code === 'D' || code === 'H'))
@@ -78,5 +81,14 @@ export function fillAround(out: LightField, a: Around, s: AroundState, beacons: 
       put(e, y, -n, TINT.green, 12000, 0.25, { period: TURN, duty: 0.035, phase: phase + 0.5 })
     })
   }
-  out.end()
+  return out
+}
+
+/** Puts those lamps into a field that can be seen from `cam`; `tan` is that of half the angle of view. */
+export function addAround(out: LightField, lamps: readonly LightSpec[], cam: Vector3, tan: number): void {
+  const least = FAINT * (tan / LENS46) ** 2
+  for (const l of lamps) {
+    const d2 = (l.x - cam.x) ** 2 + (l.y - cam.y) ** 2 + (l.z - cam.z) ** 2
+    if (l.candela > least * d2) out.add(l)
+  }
 }

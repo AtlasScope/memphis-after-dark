@@ -1,9 +1,10 @@
 """Publishes the power network around Memphis as the page draws it: public/data/grid/grid.bin.
 
     python pipeline/grid_lidar.py towers     once, half an hour; downloads are kept
+    python pipeline/grid_lidar.py tall       once: the eight towers beside the river and the lake in a wider window
     python pipeline/grid_lidar.py gaps       once, ten minutes: towers that are not on the map
     python pipeline/grid_lidar.py yards      once
-    python pipeline/grid_towers.py           once: which kind of tower stands where
+    python pipeline/grid_towers.py           once, an hour: which kind of tower stands where
     python pipeline/models/grid/units.py     the transformers of the substations
     python pipeline/models/grid/plants.py    both gas plants beside the city, and where their lamps are
     python pipeline/grid.py                  three minutes; "grid.py renew" only takes over lamps and solar rows
@@ -29,7 +30,7 @@ from grid_ground import Ground
 from grid_lidar import supports
 from grid_net import build as build_net
 from grid_osm import EXTENT, SHIFT, circuits, high_voltage, key, read, volts
-from grid_towers import decide, stands, tops
+from grid_towers import READ, decide, stands, tops
 from grid_yards import BEAM, build as build_yards
 from models.grid import structures as S
 
@@ -219,12 +220,13 @@ def high(ground, kinds, yards):
         if s["kind"] == "portal":
             y = beam(lidar[2] / 20.0) if lidar else None
             big = kv[k] >= 400
-            b = dict(kind="portal500" if big else "portal161", height=(y or (28.0 if big else 17.0)) + (1.6 if big else 1.2), side=0.0, along=0.0, flip=1, pull=True, strung=[], seen=y is not None)
+            b = dict(kind="portal500" if big else "portal161", height=(y or (28.0 if big else 17.0)) + (1.6 if big else 1.2), side=0.0, along=0.0, flip=1, pull=True, strung=[], seen=y is not None, turn=0.0)
         else:
             b = chosen[k]
-        de, dn = turned(s["d"], b["side"], b["along"] if abs(b["along"]) < 5 else 0.0)
-        d = s["d"] * b["flip"]
-        out.append(b | dict(key=k, e=s["e"] + de, n=s["n"] + dn, d=d, kv=kv[k], pull=bool(b["pull"] or ends[k]), base=lidar[1] - GAUGE_ZERO if lidar and b["seen"] else None, mapped=s["kind"], line=s["line"]))
+        c, q = np.cos(np.radians(b["turn"])), np.sin(np.radians(b["turn"]))
+        d = np.array([c * s["d"][0] + q * s["d"][1], c * s["d"][1] - q * s["d"][0]])
+        de, dn = turned(d, b["side"], b["along"])
+        out.append(b | dict(key=k, e=s["e"] + de, n=s["n"] + dn, d=d * b["flip"], kv=kv[k], pull=bool(b["pull"] or ends[k]), base=lidar[1] - GAUGE_ZERO if lidar and b["seen"] else None, mapped=s["kind"], line=s["line"]))
     foot = ground([s["e"] for s in out], [s["n"] for s in out])
     for s, y in zip(out, foot):
         s["y"] = float(y)
@@ -248,15 +250,16 @@ def slots(s, kind):
     return out
 
 
-def sides(way, at, sup, kinds):
-    """Single circuits on towers for two: which side each line uses, as seen in its own direction. The survey tells where
-    wires were seen; lines that share towers take different sides."""
+def arms(way, at, sup, kinds):
+    """Which of the six arms of a tower for two circuits a line uses, left ones first and seen in its own direction, and for
+    each support whether it looks the same way as the line. Where one circuit hangs, the survey tells on which side.
+    Sometimes it uses both sides, and sometimes the map knows of two circuits although one side is empty. Lines that share
+    towers take different sides."""
     taken, out = {}, {}
     for l in sorted(way.values(), key=lambda l: -len(l["chain"])):
         if len(l["chain"]) < 2:
             continue
-        vote, both, n = np.zeros(2), 0.0, 0
-        dirs = {}
+        seen, less, dirs = [], np.zeros(2), {}
         for i, k in enumerate(l["chain"]):
             s = sup[at[k]]
             a, b = l["chain"][max(i - 1, 0)], l["chain"][min(i + 1, len(l["chain"]) - 1)]
@@ -265,18 +268,25 @@ def sides(way, at, sup, kinds):
             if len(kinds[s["kind"]].holds) != 8:
                 continue
             if len(s["strung"]) == 6:
-                left, right = np.mean(s["strung"][:3]), np.mean(s["strung"][3:])
-                if dirs[k] < 0:
-                    left, right = right, left
-                vote += (left, right)
-                both += min(left, right) > 0.35
-                n += max(left, right) > 0.35
+                seen.append(np.roll(s["strung"], 0 if dirs[k] > 0 else 3))
             for side in taken.get(k, ()):
-                vote[0 if side * dirs[k] < 0 else 1] -= 3
-        side = -1 if vote[0] > vote[1] else 1
+                less[0 if side * dirs[k] < 0 else 1] += 3
+        v = np.array(seen) if seen else np.zeros((1, 6))
+        halves = np.stack([v[:, :3].mean(1), v[:, 3:].mean(1)], 1)
+        side = 0 if halves[:, 0].sum() - less[0] > halves[:, 1].sum() - less[1] else 1
         for k in l["chain"]:
-            taken.setdefault(k, []).append(side * dirs[k])
-        out[l["id"]] = (side, dirs, both > 0.5 * max(n, 1) and n > 1 and not any(len(taken[k]) > 1 for k in l["chain"]))
+            taken.setdefault(k, []).append((-1, 1)[side] * dirs[k])
+        alone = all(len(taken[k]) == 1 for k in l["chain"])
+        n, both = (halves.max(1) > 0.35).sum(), (halves.min(1) > 0.35).sum()
+        two = circuits(l["tags"]) > 1 or (both > 0.5 * n and n > 1 and alone)
+        mean = v.mean(0)
+        best = np.argsort(-mean)
+        if two and alone and len(seen) >= 8 and halves.mean(0).min() < 0.04 and halves.mean(0).max() > 0.25:
+            two = False
+        use = np.ones(6, bool) if two else np.arange(6) // 3 == side
+        if not two and alone and len(seen) >= 5 and mean[best[2]] > 0.25 and mean[best[3]] < 0.1:
+            use = np.isin(np.arange(6), best[:3])
+        out[l["id"]] = (use, dirs, not two and alone)
     return out
 
 
@@ -284,20 +294,28 @@ def string_up(sup, way, kinds):
     """Wires between neighbouring supports: rows of (a, b, hold a, hold b, kind of wire, way), and the loops that lead the
     current round supports which take the pull: (a, middle, b, hold a, hold middle, hold b, kind, way)."""
     at = {s["key"]: i for i, s in enumerate(sup)}
-    use = sides(way, at, sup, kinds)
+    uses = arms(way, at, sup, kinds)
     ways = [l for l in way.values() if len(l["chain"]) > 1]
     spans, loops, done = [], [], set()
     for w, l in enumerate(ways):
-        side, dirs, both = use[l["id"]]
-        two = circuits(l["tags"]) > 1 or both
+        use, dirs, one = uses[l["id"]]
         big = volts(l["tags"]) >= 400
         thick = 1 if big else 6 if volts(l["tags"]) < 130 and volts(l["tags"]) > 0 else 0
         held = {}
         for k in l["chain"]:
             s = sup[at[k]]
             q = slots(s, kinds[s["kind"]])
-            if len(q) == 8 and not two:
-                q = [h for h in q if h[1] * side * dirs[k] > 0]
+            if len(q) == 8:
+                mine = np.roll(use, 0 if dirs[k] > 0 else 3)
+                if one and s.get("gain") == READ:
+                    mine = np.array(s["strung"]) > 0
+                elif one and s.get("turn") and len(s["strung"]) == 6 and use.sum() == 3:
+                    # A tower that stands across its line has no left and right as the line sees it
+                    mine = np.arange(6) // 3 == int(np.sum(s["strung"][3:]) > np.sum(s["strung"][:3]))
+                six = [h for h in q if h[5] == S.PHASE]
+                six = [h for h, yes in zip(six, mine) if yes]
+                # A wire against lightning runs over every side that carries power
+                q = six + [h for h in q if h[5] == S.SHIELD and any(h[1] * p[1] > 0 for p in six)]
             held[k] = q
         before = {}
         for a, b in zip(l["chain"], l["chain"][1:]):
@@ -619,7 +637,7 @@ def main():
     pack.add("branch_path", np.concatenate([b["path"] for b in branches if b["path"]]), "u2", True)
     net = dict(nodes=[[round(v["e"]), round(v["n"]), v["kv"], v["yard"], round(v["weight"], 5), int(v["ours"]), v["dark"]] for v in nodes], x=[float(f"{b['x']:.4g}") for b in branches], mw=[b["mw"] for b in branches])
     table = [dict(name=l["tags"].get("name") or l["tags"].get("ref") or "", kv=volts(l["tags"]), circuits=circuits(l["tags"]), id=l["id"]) for l in ways]
-    extra = dict(net=net, kinds=info, towers=len(sup), campus=[[n, [len(sup) + k for k in ks]] for n, ks in chains], yards=[dict(name=y["name"], owner=y.get("owner", ""), kv=y.get("kv", 0), seen=y.get("seen", True), r=round(float(np.sqrt(y["outline"].area / np.pi)))) for y in yards], ways=table)
+    extra = dict(net=net, kinds=info, towers=len(sup), campus=[[n, [len(sup) + k for k in ks]] for n, ks in chains], yards=[dict(name=y["name"], owner=y.get("owner", "").replace("Utiliy", "Utility"), kv=y.get("kv", 0), seen=y.get("seen", True), r=round(float(np.sqrt(y["outline"].area / np.pi)))) for y in yards], ways=table)
     extra |= dict(lamps=given["lamps"], panels=given.get("panels", []))
     raw = pack.bytes(extra)
     f = OUT / "grid" / "grid.bin"

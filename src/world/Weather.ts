@@ -15,8 +15,10 @@ import sheetFrag from '../render/shaders/sheet.frag.glsl?raw'
 interface Air extends CloudState {
   /** Aerosol extinction near the ground, 1/m. */
   haze: number
-  /** Extra extinction in ground fog, 1/m. */
+  /** Extra extinction in ground fog at the river, 1/m. */
   fog: number
+  /** Height over which that fog thins to a third, metres. */
+  deep: number
   wet: number
   /** Share of direct sun or moon that gets through. */
   sun: number
@@ -44,6 +46,7 @@ const AIR: Record<WeatherKind, Air> = {
     turmoil: 0,
     haze: 2.4e-5,
     fog: 0,
+    deep: 36,
     rain: 0,
     snow: 0,
     wet: 0,
@@ -65,6 +68,7 @@ const AIR: Record<WeatherKind, Air> = {
     turmoil: 0,
     haze: 3.4e-5,
     fog: 0,
+    deep: 36,
     rain: 0,
     snow: 0,
     wet: 0,
@@ -86,6 +90,7 @@ const AIR: Record<WeatherKind, Air> = {
     turmoil: 0.12,
     haze: 6e-5,
     fog: 0,
+    deep: 36,
     rain: 0,
     snow: 0,
     wet: 0.1,
@@ -107,6 +112,7 @@ const AIR: Record<WeatherKind, Air> = {
     turmoil: 0.4,
     haze: 1.4e-4,
     fog: 0,
+    deep: 36,
     rain: 0.6,
     snow: 0,
     wet: 1,
@@ -128,6 +134,7 @@ const AIR: Record<WeatherKind, Air> = {
     turmoil: 1,
     haze: 9e-5,
     fog: 0,
+    deep: 36,
     rain: 1,
     snow: 0,
     wet: 1,
@@ -148,7 +155,9 @@ const AIR: Record<WeatherKind, Air> = {
     seed: 1,
     turmoil: 0,
     haze: 6e-5,
-    fog: 4.5e-3,
+    // One sees 500 m on the river and 1 km on Main Street; the tops of the towers stand clear of it.
+    fog: 8e-3,
+    deep: 36,
     rain: 0,
     snow: 0,
     wet: 0.35,
@@ -170,6 +179,7 @@ const AIR: Record<WeatherKind, Air> = {
     turmoil: 0.25,
     haze: 1.7e-4,
     fog: 0,
+    deep: 36,
     rain: 0,
     snow: 0.8,
     wet: 0.2,
@@ -344,7 +354,7 @@ export class Weather implements System {
     for (const k of Object.keys(goal) as (keyof Air)[]) a[k] = jump || k === 'seed' ? goal[k] : damp(a[k], goal[k], 1.4, f.dt)
     const heaps = l.weather === 'fair' || l.weather === 'clear' ? cumulus(f.ms) : 1
     this.ctx.engine.sky.setClouds(heaps === 1 ? a : { ...a, cover: a.cover * heaps, thickness: a.thickness * (0.45 + 0.55 * heaps) })
-    G.uHaze.value.set(a.haze * lerp(haziness(f.ms), 1, Math.min(1, 2 * (a.rain + a.snow))), 1100, a.fog, 26)
+    G.uHaze.value.set(a.haze * lerp(haziness(f.ms), 1, Math.min(1, 2 * (a.rain + a.snow))), 1100, a.fog, a.deep)
     G.uFog.value.x = G.uWaterLevel.value
     G.uFog.value.z = lerp(0.13, 1, a.sun)
     // Below freezing the river is never cold enough to hold snow; roofs and lawns are.

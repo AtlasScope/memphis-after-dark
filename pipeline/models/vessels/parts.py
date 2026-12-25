@@ -19,6 +19,7 @@ WHITE = (226, 228, 226)
 DARK = (34, 36, 38)
 GREY = (128, 131, 132)
 GLASSY = (40, 50, 56)
+INSTRUMENTS = 0.00012  # kcd/m2 on the panes of a dark wheelhouse: enough to be seen from the next deck, not from the bank
 
 
 class Vessel(MeshBuilder):

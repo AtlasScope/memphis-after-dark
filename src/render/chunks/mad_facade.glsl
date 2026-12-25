@@ -27,6 +27,9 @@ struct Glazing {
 /** Light that sunlit ground and the walls across the street throw back into the shade, per unit of albedo, kcd/m2. The probe of the sky knows a dark average ground only. */
 vec3 bounced(vec3 N, float ao) { return uKeyColor * uCloudShadow * max(uKeyDir.y, 0.0) * 0.15 * (0.5 - 0.5 * N.y) * mix(0.35, 1.0, ao) / PI; }
 
+/** Height of the pane's lower edge above the street, metres: goods are only set out where people walk past. */
+float gFoot = 0.0;
+
 float band(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x)); }
 
 /** Light from a simple furnished room behind the glass, relative to a fully lit pane. */
@@ -98,7 +101,7 @@ float rect(vec2 q, vec2 h, vec2 a) { return stripe(q.x, h.x, a.x) * stripe(q.y, 
 
 // Ways to divide a window. 0 leaves it to the spacing in Glazing.mull.
 const int PANES_SPACED = 0, PANES_SASH = 1, PANES_SASH2 = 2, PANES_SASH6 = 3, PANES_STEEL = 4, PANES_CASEMENT = 5, PANES_PICTURE = 6, PANES_RIBBON = 7, PANES_CURTAIN = 8,
-  PANES_FIXED = 9, PANES_SLIDER = 10, PANES_DECK = 11, PANES_STAINED = 12, PANES_LOFT = 13, PANES_SLIT = 14, PANES_PAIR = 15, PANES_SHOP = 16, PANES_DOORS = 17, PANES_OVER1 = 18;
+  PANES_FIXED = 9, PANES_SLIDER = 10, PANES_DECK = 11, PANES_STAINED = 12, PANES_LOFT = 13, PANES_SLIT = 14, PANES_PAIR = 15, PANES_SHOP = 16, PANES_DOORS = 17, PANES_OVER1 = 18, PANES_OLD_SHOP = 19;
 
 /** Share of a pixel covered by the bars of a window. q: metres from its centre, h: its half size. */
 float paneBars(int panes, vec2 q, vec2 h, vec2 a, float bar) {
@@ -118,6 +121,12 @@ float paneBars(int panes, vec2 q, vec2 h, vec2 a, float bar) {
   else if (panes == PANES_LOFT) b = max(stripe(abs(q.x) - h.x * 0.5, 0.045, a.x), max(stripe(q.y - h.y * 0.42, 0.035, a.y), stripe(q.y + h.y * 0.18, 0.025, a.y) * step(h.x * 0.5, abs(q.x))));
   else if (panes == PANES_PAIR) b = max(rail, stripe(q.x, 0.07, a.x));
   else if (panes == PANES_SHOP) b = max(stripes(q.x + h.x, 2.0 * h.x / max(round(h.x * 1.1), 1.0), 0.028, a.x), 0.0);
+  else if (panes == PANES_OLD_SHOP) {
+    // Plate glass, and a row of small lights above the bar that carries the awning
+    float up = q.y + h.y - 2.02;
+    b = up > 0.0 ? stripes(q.x + h.x, 2.0 * h.x / max(round(h.x * 4.4), 1.0), 0.014, a.x) : stripes(q.x + h.x, 2.0 * h.x / max(round(h.x * 1.1), 1.0), 0.028, a.x);
+    b = max(b, stripe(up, 0.07, a.y));
+  }
   else if (panes == PANES_DOORS) b = max(max(stripe(q.x, 0.05, a.x), stripe(abs(q.x) - h.x, 0.09, a.x)), max(stripe(q.y + h.y, 0.2, a.y), stripe(q.y - h.y, 0.09, a.y)));
   // The frame itself.
   float frame = 1.0 - stripe(q.x, h.x - bar, a.x) * stripe(q.y, h.y - bar, a.y);
@@ -161,6 +170,202 @@ vec4 shopWindow(vec2 gp, vec2 hw, vec3 v, float shop, float pane, vec2 px) {
   return vec4(mix(vec3(0.24, 0.20, 0.15), dye, body) * 0.45, max(stage, body));
 }
 
+/** Goods on shelves: u along the wall and y above the floor, metres. */
+vec3 shelves(float u, float y, float seed, float a) {
+  const float ROW = 0.42;
+  float j = floor(y / ROW), up = y - j * ROW, w = 0.15 + 0.2 * hash12(vec2(j, seed * 7.0)), i = floor(u / w);
+  vec3 r = hash32(vec2(i + j * 37.0, seed * 91.0)), dye = 0.03 + 0.5 * pow(hash32(vec2(i * 3.1 + j * 11.0, seed * 53.0)), vec3(2.0));
+  float tall = ROW * (0.4 + 0.45 * r.x);
+  dye = mix(vec3(0.50, 0.44, 0.35) * (0.15 + 0.85 * r.y * r.y), dye, r.z < 0.3 ? 0.6 : 0.15);
+  vec3 c = mix(vec3(0.075, 0.065, 0.052), dye, rect(vec2((fract(u / w) - 0.5) * w, up - tall * 0.5), vec2(w * 0.43, tall * 0.5), vec2(a)));
+  c *= 1.0 - 0.5 * smoothstep(0.55, 1.0, up / ROW); // the shelf above throws its shadow
+  return mix(c, vec3(0.40, 0.36, 0.30), max(stripe(up, 0.018, a), stripe(up - ROW, 0.018, a)));
+}
+
+/** Clothes on a rail: shirts and coats side by side, most of them dark or white. */
+vec3 rail(float u, float y, float seed, float a, out float cover) {
+  float i = floor(u / 0.075);
+  vec3 r = hash32(vec2(i, seed * 91.0)), dye = pow(hash32(vec2(floor(i / 7.0) * 3.1, seed * 53.0)), vec3(2.0)) * 0.5;
+  float hem = 0.62 + 0.25 * hash12(vec2(floor(i / 7.0), seed)) + 0.05 * r.x, x = fract(u / 0.075) - 0.5;
+  cover = max(stripe(y - (hem + 1.42) * 0.5, (1.42 - hem) * 0.5, a), stripe(y - 1.5, 0.014, a));
+  return y > 1.47 ? vec3(0.35) : mix(vec3(0.55, 0.52, 0.48) * r.y * r.y, dye, r.z < 0.5 ? 0.75 : 0.25) * (0.55 + 0.6 * (0.5 - abs(x)) + 0.25 * (y - 1.0));
+}
+
+/** Somebody seen across a room, standing or on a chair. p: metres from the middle and above the floor. Colour, and in a how much they cover. */
+vec4 somebody(vec2 p, vec3 r, bool sits, float a) {
+  float drop = sits ? 0.36 : 0.0;
+  p.y += drop;
+  p.x += 0.05 * (r.y - 0.5) * smoothstep(0.8, 1.6, p.y);
+  float head = 1.0 - smoothstep(0.1, 0.1 + a, length((p - vec2(0.0, 1.6)) * vec2(1.15, 0.95)));
+  float slope = 0.225 - 0.10 * smoothstep(1.32, 1.46, p.y) - 0.05 * (1.0 - smoothstep(0.95, 1.2, p.y));
+  float body = stripe(p.x, slope, a) * stripe(p.y - 1.14, 0.32, a), legs = stripe(p.x, 0.15, a) * stripe(p.y - 0.42, 0.42, a);
+  vec3 skin = mix(vec3(0.075, 0.042, 0.028), vec3(0.42, 0.28, 0.20), r.x * r.x), cloth = 0.022 + 0.2 * pow(hash32(vec2(r.z * 91.0, r.y * 57.0)), vec3(2.4));
+  cloth = mix(vec3(luma(cloth)), cloth, 0.45);
+  vec3 c = p.y > 1.47 ? mix(skin, vec3(0.02), step(0.66 + 0.3 * r.y, p.y - 0.93)) : p.y > 0.83 ? cloth : cloth.zxy * 0.35;
+  return vec4(c, max(head, max(body, legs)));
+}
+
+float segment(vec2 p, vec2 a, vec2 b) { p -= a; b -= a; return length(p - b * saturate(dot(p, b) / dot(b, b))); }
+/** The little sign in the window that says OPEN, red in a blue ring. q: metres from its middle. */
+vec3 openSign(vec2 q, float a) {
+  if (abs(q.x) > 0.42 || abs(q.y) > 0.24) return vec3(0.0);
+  float ring = abs(length(q / vec2(0.36, 0.18)) - 1.0) * 0.2, d = abs(length((q - vec2(-0.20, 0.0)) / vec2(0.05, 0.075)) - 1.0) * 0.06;
+  vec2 p = q + vec2(0.07, 0.0), e = q - vec2(0.06, 0.0), n = q - vec2(0.19, 0.0);
+  d = min(d, min(segment(p, vec2(-0.045, -0.075), vec2(-0.045, 0.075)), min(segment(p, vec2(-0.045, 0.075), vec2(0.025, 0.065)), min(segment(p, vec2(0.035, 0.055), vec2(0.03, 0.01)), segment(p, vec2(0.025, 0.0), vec2(-0.045, 0.0))))));
+  d = min(d, min(segment(e, vec2(-0.045, -0.075), vec2(-0.045, 0.075)), min(segment(e, vec2(-0.045, 0.075), vec2(0.035, 0.075)), min(segment(e, vec2(-0.045, 0.0), vec2(0.025, 0.0)), segment(e, vec2(-0.045, -0.075), vec2(0.035, -0.075))))));
+  d = min(d, min(segment(n, vec2(-0.045, -0.075), vec2(-0.045, 0.075)), min(segment(n, vec2(-0.045, 0.075), vec2(0.04, -0.075)), segment(n, vec2(0.04, -0.075), vec2(0.04, 0.075)))));
+  float w = 0.007, k = w / (w + a * 0.5);
+  return k * (vec3(9.0, 0.7, 0.35) * (1.0 - smoothstep(w, w + a, d)) + vec3(0.5, 1.6, 9.0) * (1.0 - smoothstep(w, w + a, ring))) + 0.25 * exp(-d * 30.0) * vec3(1.0, 0.08, 0.04);
+}
+
+/**
+ * A bar, a store or a lobby behind its window. gp: metres from the middle of the pane, x: metres from the left wall of the shop,
+ * `wide` its width, top and low: ceiling and floor from the middle of the pane, v: direction into the building, h: what kind of
+ * shop it is, busy: share of the places taken. Light relative to a fully lit pane.
+ */
+vec3 shopInside(vec2 gp, float x, float wide, float top, float low, vec3 v, vec3 h, float busy, vec2 px) {
+  bool bar = h.x < 0.42, store = !bar && h.x < 0.76, clothes = store && h.x > 0.60;
+  float deep = bar ? 8.0 + 5.0 * h.y : store ? 9.0 + 6.0 * h.y : 6.0 + 3.0 * h.y, seed = h.z * 7.0 + h.y;
+  vec3 d = vec3(abs(v.x) < 1e-3 ? 1e-3 : v.x, abs(v.y) < 1e-3 ? 1e-3 : v.y, max(v.z, 0.06));
+  float tx = ((d.x > 0.0 ? wide : 0.0) - x) / d.x, ty = ((d.y > 0.0 ? top : low) - gp.y) / d.y, tz = deep / d.z, t = min(min(tx, ty), tz);
+  vec3 q = vec3(x, gp.y - low, 0.0) + d * t;
+  float high = top - low, a = 0.012 + 2.0 * max(px.x, px.y) + 0.004 * t;
+  vec3 paint = mix(vec3(0.5, 0.47, 0.41), hash32(vec2(seed * 31.0, 8.0)) * 0.55, bar ? 0.6 : 0.2), c;
+  // Lamps hang over the tables of a bar and in rows along a store; a lobby has panels in its ceiling.
+  vec2 cell = bar ? vec2(1.9, 2.3) : store ? vec2(2.4, 1.5) : vec2(1.8, 2.4), off = (fract(q.xz / cell) - 0.5) * cell;
+  float pool = exp(-dot(off, off) * 1.3), dusk = bar ? 0.10 : 0.42;
+  if (t == ty && d.y > 0.0) {
+    c = paint * (bar ? 0.10 : 0.30);
+    if (store) c += 7.0 * stripe(off.x, 0.06, a);
+    else if (!bar) c += 3.5 * rect(off, vec2(0.3, 0.6), vec2(a));
+  } else if (t == ty) {
+    vec3 boards = bar ? vec3(0.13, 0.08, 0.05) * (0.7 + 0.6 * hash12(vec2(floor(q.x / 0.13), seed))) : mix(vec3(0.20, 0.19, 0.175), vec3(0.24, 0.17, 0.11), step(0.5, h.y));
+    c = boards * (dusk + (bar ? 1.5 : 0.6) * pool);
+  } else {
+    bool back = t == tz;
+    float u = back ? q.x : q.z + (d.x > 0.0 ? 50.0 : 0.0);
+    c = paint * (dusk * 1.6 + 0.35 * (1.0 - smoothstep(high * 0.4, high, q.y)));
+    if (clothes) {
+      float hung;
+      vec3 cloth = rail(u, q.y, seed, a, hung);
+      c = mix(c * 0.8, cloth, hung * step(0.25, hash12(vec2(floor(u / 2.1), seed * 5.0))));
+    } else if (store && q.y < 2.3) c = shelves(u, q.y, seed, a) * (0.7 + 0.5 * q.y / 2.3);
+    else if (bar && back) {
+      // Bottles in front of a lit mirror, the counter below them.
+      float y = q.y - 1.25, j = floor(y / 0.42), i = floor(q.x / 0.09);
+      vec3 r = hash32(vec2(i + j * 19.0, seed * 17.0));
+      if (y > 0.0 && y < 1.26 && abs(q.x - wide * 0.5) < wide * 0.36) {
+        float bottle = rect(vec2((fract(q.x / 0.09) - 0.5) * 0.09, fract(y / 0.42) * 0.42 - 0.13), vec2(0.032, 0.11 + 0.05 * r.x), vec2(a)) * step(r.y, 0.86);
+        c = mix(vec3(1.5, 1.15, 0.7), mix(vec3(0.35, 0.14, 0.03), vec3(0.10, 0.22, 0.09), step(0.6, r.z)) * (0.6 + 1.4 * r.z), bottle) * (0.5 + 0.5 * exp(-fract(y / 0.42) * 2.5));
+        c = mix(c, vec3(0.05), stripe(fract(y / 0.42) * 0.42, 0.02, a));
+      } else if (q.y < 1.08) c = vec3(0.16, 0.085, 0.045) * (0.35 + 0.8 * smoothstep(0.98, 1.06, q.y));
+    } else {
+      // Pictures on the wall, each with its own small light.
+      float w = bar ? 1.7 : 2.6, k = floor(u / w), m = (fract(u / w) - 0.5) * w;
+      vec3 r = hash32(vec2(k, seed * 23.0));
+      float frame = rect(vec2(m, q.y - 1.65), vec2(0.26 + 0.3 * r.x, 0.24 + 0.2 * r.y), vec2(a)) * step(0.3, r.z), art = rect(vec2(m, q.y - 1.65), vec2(0.21 + 0.3 * r.x, 0.19 + 0.2 * r.y), vec2(a)) * step(0.3, r.z);
+      c *= 1.0 + 1.2 * exp(-dot(vec2(m, q.y - 1.9), vec2(m, q.y - 1.9)) * 2.0) * step(0.3, r.z);
+      c = mix(mix(c, vec3(0.05), frame), mix(vec3(0.16), 0.03 + 0.4 * hash32(vec2(k * 5.0 + floor(m * 4.0), seed * 3.0 + floor(q.y * 5.0))), 0.5), art);
+    }
+  }
+  // Less light where two walls meet: the middle one of the distances to walls, floor and back.
+  vec3 rim = vec3(min(q.x, wide - q.x), min(q.y, high - q.y), deep - q.z);
+  c *= 1.0 - 0.4 * exp(-3.0 * (rim.x + rim.y + rim.z - max(rim.x, max(rim.y, rim.z)) - min(rim.x, min(rim.y, rim.z))));
+  // What stands in the room, in three rows one behind the other.
+  for (int i = 0; i < 3; i++) {
+    float z = bar ? 1.15 + 2.3 * float(i) : 2.0 + 2.5 * float(i), tp = z / d.z;
+    if (tp >= t) break;
+    vec2 p = vec2(x + d.x * tp, gp.y + d.y * tp - low);
+    float w = bar ? 1.9 : store ? 3.2 : 2.7, k = floor(p.x / w), m = (p.x / w - k - 0.5) * w, light = bar ? 0.32 + 0.8 * exp(-pow(p.y - 0.95, 2.0) * 2.0 - m * m * 0.7) : 0.7;
+    vec3 r = hash32(vec2(k * 3.0 + float(i) * 29.0, seed * 41.0)), r2 = hash32(vec2(k * 5.0 + float(i) * 13.0, seed * 67.0));
+    vec4 it = vec4(0.0);
+    if (bar) {
+      // A table for two, the lamp over it, and whoever sits there
+      it = vec4(vec3(0.17, 0.10, 0.06) * 1.6, max(rect(vec2(m, p.y - 0.735), vec2(0.40, 0.022), vec2(a)), rect(vec2(m, p.y - 0.36), vec2(0.03, 0.36), vec2(a))));
+      for (int j = 0; j < 2; j++) {
+        float side = j == 0 ? -0.62 : 0.62;
+        float seat = max(rect(vec2(m - side * 1.28, p.y - 0.66), vec2(0.02, 0.26), vec2(a)), rect(vec2(m - side, p.y - 0.44), vec2(0.2, 0.02), vec2(a)));
+        it = mix(it, vec4(0.07, 0.045, 0.03, 1.0), seat * (1.0 - it.a));
+        vec3 who = j == 0 ? r : r2;
+        if (who.z < busy) { vec4 one = somebody(vec2(m - side, p.y), who.yxz, true, a); it = mix(it, vec4(one.rgb, 1.0), one.a); }
+      }
+      float lampY = min(high - 0.5, 2.05), shade = rect(vec2(m, p.y - lampY), vec2(0.13 - 0.5 * (p.y - lampY), 0.075), vec2(a)), wire = rect(vec2(m, (p.y + high) * 0.5 - (lampY + high) * 0.5), vec2(0.008, (high - lampY) * 0.25), vec2(a));
+      c = mix(c, vec3(0.03), 0.6 * wire);
+      it = mix(it, vec4(vec3(9.0, 7.6, 5.4) / light, 1.0), shade);
+    } else if (store) {
+      float gap = step(abs(m), 1.12), tall = 1.05 + 0.4 * r.x;
+      if (clothes) {
+        float hung;
+        vec3 cloth = rail(p.x + 7.0 * float(i), p.y, seed + float(i), a, hung);
+        it = vec4(mix(vec3(0.3), cloth, hung), max(hung * gap, stripe(abs(m) - 1.12, 0.014, a) * step(p.y, 1.5)));
+      } else if (gap > 0.0 && p.y < tall + a) it = vec4(shelves(p.x + 7.0 * float(i), p.y, seed + float(i), a), stripe(p.y - tall * 0.5, tall * 0.5, a));
+      if (r2.z < busy * 0.6) { vec4 one = somebody(vec2(m - (r2.x < 0.5 ? -1.0 : 1.0) * (0.9 + 0.5 * r2.y), p.y), r2.yxz, false, a); it = mix(it, vec4(one.rgb, 1.0), one.a); }
+    } else if (i == 0 || r.z < 0.4) {
+      // A sofa, a plant in a pot, a desk further in
+      if (r.x < 0.5) it = vec4(mix(vec3(0.09, 0.085, 0.08), r2 * r2 * 0.3, 0.4), max(rect(vec2(m, p.y - 0.42), vec2(0.85, 0.2), vec2(a)), max(rect(vec2(m, p.y - 0.6), vec2(0.78, 0.24), vec2(a)), rect(vec2(abs(m) - 0.86, p.y - 0.42), vec2(0.09, 0.26), vec2(a)))));
+      else {
+        float leaf = fbm(vec2(m * 5.0 + r.y * 40.0, p.y * 4.0)), crown = length(vec2(m, (p.y - 1.25) * 0.62));
+        it = vec4(vec3(0.045, 0.085, 0.03) * (0.6 + leaf), smoothstep(0.50, 0.62, leaf + 0.42 - crown) * step(0.5, p.y));
+        it = mix(it, vec4(0.35, 0.33, 0.30, 1.0), rect(vec2(m, p.y - 0.25), vec2(0.17, 0.25), vec2(a)));
+      }
+      if (r2.z < busy * 0.35) { vec4 one = somebody(vec2(m - 0.9 + r2.x * 0.6, p.y), r2.yxz, false, a); it = mix(it, vec4(one.rgb, 1.0), one.a); }
+    }
+    c = mix(c, it.rgb * light, it.a);
+    if (it.a > 0.98) break;
+  }
+  vec3 mean = bar ? vec3(0.20, 0.17, 0.13) : store ? vec3(0.27, 0.25, 0.22) : vec3(0.34, 0.32, 0.29);
+  c = mix(c, mean, smoothstep(0.05, 0.22, max(px.x, px.y)));
+  if (h.y > 0.45) c += openSign(vec2(x + d.x * 0.12 / d.z - wide * 0.27, gp.y + d.y * 0.12 / d.z - low - 1.75), max(px.x, px.y) * 1.5) * step(0.02, busy);
+  return c * (bar ? blackbody(2450.0 + 350.0 * h.y) : store ? blackbody(3400.0 + 1300.0 * h.y) : blackbody(3000.0 + 900.0 * h.y));
+}
+
+/**
+ * An open parking level behind its opening: slabs, columns, lamps in a row over the lane and the cars on both sides of it.
+ * gp: metres from the middle of the opening, at: metres along the wall, top and low: heights of the two slabs, v: direction
+ * into the building, px: metres per pixel. Returns the light of the lamps, `day` how much daylight comes back out.
+ */
+vec3 parkingLevel(vec2 gp, float at, float top, float low, vec3 v, float seed, vec2 px, out vec3 day) {
+  const float LANE = 8.7, DEEP = 17.4, APART = 7.6, STALL = 2.75;
+  vec3 d = vec3(v.xy, max(v.z, 0.06)), slab = vec3(0.30, 0.29, 0.27), c;
+  float rise = abs(d.y) < 1e-3 ? 1e-3 : d.y, ty = ((rise > 0.0 ? top : low) - gp.y) / rise, tz = DEEP / d.z, t = min(ty, tz);
+  vec3 q = vec3(at, gp.y, 0.0) + d * t;
+  vec2 lamp = vec2((fract(q.x / APART + seed * 9.0) - 0.5) * APART, q.z - LANE);
+  float near = exp(-dot(lamp, lamp) * 0.22), a = 0.02 + 2.5 * max(px.x, px.y) + 0.01 * t;
+  day = slab;
+  if (tz < ty) c = q.y < low + 1.05 ? slab * 0.35 : vec3(0.012); // the parapet across, and the night above it
+  else if (rise > 0.0) c = slab * (0.14 + 0.5 * near) + 13.0 * stripe(lamp.y, 0.09, a) * stripe(lamp.x, 0.6, a);
+  else c = slab * (0.24 + 0.9 * near) * mix(1.0, 0.6, stripes(q.x, STALL, 0.05, a) * step(3.2, abs(lamp.y)));
+  // Cars that stand with their noses to the edge, a column between every three of them, and the row across the lane
+  float full = mix(0.28, 0.82, gate(uHour, 7.6, 17.4, 1.2));
+  for (int i = 0; i < 3; i++) {
+    float z = i == 0 ? 1.7 : i == 1 ? 5.9 : 12.6, tp = z / d.z;
+    if (tp >= t) break;
+    vec2 p = vec2(at + d.x * tp, gp.y + d.y * tp - low);
+    float stall = floor(p.x / STALL), x = (p.x / STALL - stall - 0.5) * STALL;
+    if (i == 1) {
+      if (abs(p.x / (3.0 * STALL) - round(p.x / (3.0 * STALL))) * 3.0 * STALL > 0.26) continue;
+      c = slab * 0.4;
+    } else {
+      vec3 h = hash32(vec2(stall * 1.7 + 40.0 * float(i), seed * 71.0 + low));
+      float tall = h.y < 0.45 ? 1.45 : 1.8, belt = tall * 0.62, up = (p.y - belt) / (tall - belt);
+      // The body with its shoulders, and the cabin that leans in towards the roof
+      float side = up > 0.0 ? 0.80 - 0.17 * up - 0.12 * up * up * up * up : 0.91 - 0.10 * smoothstep(-0.25, 0.0, up);
+      if (h.x > full || p.y > tall || p.y < 0.17 || abs(x) > side) continue;
+      vec3 dye = h.z < 0.86 ? vec3(0.02 + 0.5 * step(0.3, h.z) * fract(h.z * 7.0) * fract(h.z * 7.0)) : h.z < 0.93 ? vec3(0.16, 0.025, 0.022) : vec3(0.035, 0.055, 0.11);
+      if (up > 0.12 && up < 0.86 && abs(x) < side - 0.07) dye = vec3(0.02);
+      else if (p.y < 0.42) dye = vec3(0.025);
+      else if (abs(abs(x) - 0.72) < 0.13 && abs(up + 0.18) < 0.11) dye = h.y < 0.7 ? vec3(0.22, 0.01, 0.01) : vec3(0.5);
+      day = dye * 0.6;
+      c = dye * (i == 0 ? 0.05 + 0.45 * smoothstep(tall - 0.09, tall, p.y) : 0.7);
+      q.z = z;
+    }
+    break;
+  }
+  float fine = 1.0 - smoothstep(0.12, 0.4, max(px.x, px.y));
+  day = mix(vec3(0.1), day * exp(-0.3 * q.z), fine) * 0.6;
+  return mix(vec3(0.15), c, fine) * (fract(seed * 7.3) < 0.75 ? blackbody(4300.0) : blackbody(2300.0));
+}
+
 /**
  * Puts one window cell into a wall. p: metres from the cell centre, px: metres per pixel, V: from eye to surface,
  * right: +1 when p.x grows to the viewer's right, -1 otherwise. Returns the share of the pixel that is opening.
@@ -201,24 +406,33 @@ float glaze(inout Surface s, Glazing g, int panes, vec2 cell, vec2 p, vec2 px, v
   vec3 pane = mix(g.glass, vec3(0.34, 0.32, 0.28), blind * mix(0.55, 0.15, g.mirror));
 
   vec4 goods = vec4(0.0);
-  if (g.shop && panes != PANES_DOORS && dist < 140.0) {
+  if (g.shop && panes != PANES_DOORS && gFoot < 1.3 && dist < 140.0) {
     goods = shopWindow(gp, g.hw, vt, g.seed, cell.x, px);
     goods.a *= 1.0 - smoothstep(90.0, 140.0, dist);
     pane = mix(pane, goods.rgb, goods.a);
   }
 
   // Lamps inside.
-  vec2 lit = occupancy(g.use, g.shop, cell, g.seed, rnd);
+  // A shop is one room behind two or three panes, lit or dark as a whole.
+  float panesWide = g.size.x > 3.4 ? 2.0 : 3.0, unit = floor(cell.x / panesWide);
+  vec3 trade = hash32(vec2(unit * 7.7 + 3.0, g.seed * 173.0 + dot(floor(N.xz * 4.0), vec2(5.0, 11.0))));
+  vec2 lit = occupancy(g.use, g.shop, g.shop ? vec2(unit, 5.0) : cell, g.seed, rnd);
   bool office = g.cool > 0.5;
   vec3 tint = office ? mix(blackbody(3500.0), blackbody(4600.0), rnd.z) : mix(blackbody(2500.0), blackbody(3300.0), rnd.z);
   float full = g.level * uWindowLevel * grid;
   float level = lit.x * full * mix(0.35, 1.5, rnd.x * rnd.x);
   vec3 inside = tint * 0.55;
   if (g.deck) {
-    // Open deck: columns, a dark void and strip lights under each slab.
-    inside = blackbody(4300.0) * (0.10 + 0.9 * exp(-pow((gp.y - g.hw.y * 0.8) / 0.25, 2.0)) * (0.35 + 0.65 * band(fract(gp.x / 6.0 + rnd.x), 0.2, 0.5, 0.05)));
+    float storey = max(g.size.y, 2.6);
+    inside = parkingLevel(gp, (cell.x + 0.5) * g.size.x + gp.x, storey * 0.5 - g.lift - 0.35, -storey * 0.5 - g.lift, vt, g.seed, px, pane);
     level = full * mix(0.45, 1.0, uNight);
-    pane = vec3(0.03);
+  } else if (g.shop && dist < 260.0) {
+    // After closing time a single lamp is left on at the back.
+    float low = max(-g.size.y * 0.5, -g.hw.y - g.lift - 0.7) - g.lift, late = uHour < 12.0 ? uHour + 24.0 : uHour;
+    float busy = lit.x * (trade.x < 0.40 ? 0.12 + 0.6 * gate(late, 17.6, 25.0, 1.2) : 0.5 * gate(late, 9.5, 20.0, 1.0));
+    inside = shopInside(gp, (cell.x + 0.5 - unit * panesWide) * g.size.x + gp.x, panesWide * g.size.x, max(g.size.y * 0.5 - g.lift - 0.4, g.hw.y + 0.15), low, vt, trade, busy, px);
+    inside = mix(inside, blackbody(3000.0) * goods.rgb * 1.3, goods.a);
+    level = full * mix(0.06, 0.65 + 0.6 * trade.z, lit.x);
   } else {
     if (dist < 420.0) inside = mix(room(gp, g.size, vt, rnd, tint, office), inside, smoothstep(250.0, 420.0, dist));
     inside = mix(inside, tint * vec3(0.62, 0.56, 0.46), blind * 0.8);
@@ -245,6 +459,12 @@ float glaze(inout Surface s, Glazing g, int panes, vec2 cell, vec2 p, vec2 px, v
   if (g.mirror > 0.0) s.albedo = mix(s.albedo, max(g.glass * 5.0, vec3(0.18)), g0 * g.mirror * 0.8);
   s.normal = normalize(mix(N, GN, g0 * (1.0 - average)));
   s.emissive += emit * g0;
+  if (g.shop && panes == PANES_DOORS && jamb > 0.0) {
+    // The way in lies between slanting show windows, lit from inside as well
+    float post = stripe(abs(off.x) - g.hw.x, 0.06, a.x);
+    s.albedo = mix(s.albedo, mix(vec3(0.02), g.frame, post), jamb);
+    s.emissive += emit * jamb * 0.8 * (1.0 - post) * smoothstep(-g.hw.y + 0.35, -g.hw.y + 0.4, off.y);
+  }
   return open;
 }
 float glaze(inout Surface s, Glazing g, vec2 cell, vec2 p, vec2 px, vec3 V, float right, float dist, float grid) {

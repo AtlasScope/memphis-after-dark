@@ -45,6 +45,11 @@ export class Tow {
     return this.load.step(this.rope.step(target, rate, dt), rate, dt)
   }
 
+  set(value: number): void {
+    this.rope.set(value)
+    this.load.set(value)
+  }
+
   /** Moves both ends at once, as a hand does that takes hold of the load. */
   shift(by: number): void {
     this.rope.value += by

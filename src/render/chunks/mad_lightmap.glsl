@@ -6,7 +6,7 @@
 #include <mad_sky>
 uniform highp sampler2DArray tLight;     // share of 100, 250 and 100 lux; alpha = share of the sky seen in this season
 uniform vec4 uLightRect;                 // fine square: east and north of its middle, half width, 1 when there is one
-uniform vec4 uLightFarRect;              // middle square likewise; the last number is 2 more when the outer one is ready
+uniform vec4 uLightFarRect;              // middle square likewise; the last number is 2 more when the outer one is ready, and up to 0.4 more: the share of private lamps that are not LED yet
 uniform vec3 uLampColor;
 uniform float uLampLevel, uWarmLevel;    // klx for 1.0 of what lightMapAt returns
 
@@ -18,6 +18,21 @@ uniform float uLampLevel, uWarmLevel;    // klx for 1.0 of what lightMapAt retur
 
 /** Set by the functions that read the map: 1 beside the interstates whose lamps are still sodium, 0 elsewhere. */
 float lightSodium = 0.0;
+/** Set by them as well: colour of the white lamps there. */
+vec3 lightYard = vec3(0.93, 1.0, 0.98);
+
+/** 1 where the owner of a car park or yard has not changed to LED yet. */
+float yardAge(vec2 en) {
+  float old = min(fract(uLightFarRect.w) * 2.5, 1.0);
+  float edge = mix(0.66 * sqrt(old), 1.0 - 0.66 * sqrt(1.0 - old), smoothstep(0.35, 0.65, old)); // so that this share of the city lies below it
+  return old > 0.0 ? 1.0 - smoothstep(edge - 0.02, edge + 0.02, vnoise(en / 260.0 + 71.3)) : 0.0;
+}
+
+/** Colour of the lamps of a car park or yard. Every owner buys his own, so it changes from lot to lot, not from post to post: neutral or cool LED, and among the old ones greenish metal halide or sodium. */
+vec3 yardColour(vec2 en) {
+  float hue = vnoise(en / 170.0 + 13.1);
+  return mix(mix(vec3(1.06, 0.99, 0.86), vec3(0.96, 1.0, 1.12), smoothstep(0.25, 0.75, hue)), mix(vec3(1.95, 0.82, 0.12), vec3(0.93, 1.04, 0.92), smoothstep(0.48, 0.54, hue)), yardAge(en));
+}
 
 bool beside(vec2 en, vec4 line) {
   vec2 b = line.zw - line.xy, c = en - line.xy;
@@ -35,7 +50,7 @@ float sodiumAt(vec2 en) {
 /** Share shown of the middle square at a place, 0 beyond it. */
 float middleSquare(vec2 en) {
   vec2 a = abs(en - uLightFarRect.xy);
-  return mod(uLightFarRect.w, 2.0) * (1.0 - smoothstep(uLightFarRect.z * 0.8, uLightFarRect.z, max(a.x, a.y)));
+  return floor(mod(uLightFarRect.w, 2.0)) * (1.0 - smoothstep(uLightFarRect.z * 0.8, uLightFarRect.z, max(a.x, a.y)));
 }
 
 /** The map as it is stored: street lamps, white lamps and warm light as shares of 100, 250 and 100 lux, sky view. */
@@ -58,6 +73,7 @@ vec4 lightTexel(vec2 xz) {
   }
   if (fine > 0.0) m = mix(m, LIGHT_TAP(en, 2560.0, 0.0), fine);
   lightSodium = m.b > 0.002 ? sodiumAt(en) : 0.0;
+  if (m.g > 0.0004 && uLampLevel > 0.0) lightYard = yardColour(en);
   return m;
 }
 
@@ -68,7 +84,7 @@ vec3 lightMapAt(vec2 xz) {
 }
 
 /** Colour and strength of all lamps for the texel of the map read last, klx on level ground. */
-vec3 lampLight(vec4 m) { return (m.r * 3.3333 * uLampColor + m.g * 8.3333 * vec3(0.93, 1.0, 0.98) + m.b * 3.3333 * lightSodium * vec3(1.34, 0.74, 0.2)) * uLampLevel; }
+vec3 lampLight(vec4 m) { return (m.r * 3.3333 * uLampColor + m.g * 8.3333 * lightYard + m.b * 3.3333 * lightSodium * vec3(1.34, 0.74, 0.2)) * uLampLevel; }
 
 /** Warm light of shopfronts and signs for the texel read last, klx in front of them. */
 float warmLight(vec4 m) { return m.b * (1.0 - lightSodium) * 2.0 * uWarmLevel; }
@@ -90,6 +106,7 @@ vec4 lightAround(vec2 xz) {
   if (middleSquare(en) > 0.5) m = textureLod(tLight, vec3(en / 10240.0, 1.0), 3.0);
   else if (uLightFarRect.w > 1.5 && max(a.x, a.y) < 20480.0) m = textureLod(tLight, vec3(en / 40960.0, 2.0), 1.0);
   lightSodium = m.b > 0.002 ? sodiumAt(en) : 0.0;
+  if (m.g > 0.0004 && uLampLevel > 0.0) lightYard = yardColour(en);
   return m;
 }
 #define MAD_LAMPS_AROUND

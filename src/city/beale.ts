@@ -6,10 +6,12 @@
  * printed, so the usual hours of such a house. Tennessee lets the bars of this street pour until five in the morning.
  * Christmas: B.B. King's announced that it opens at four on 25 December 2026 and stayed shut on Christmas Eve the year
  * before; what the others do on those two days is an assumption. The crowd is a drawn curve and not a count: Friday and
- * Saturday towards midnight are the fullest, summer beats winter, and the street's own festivals beat both.
+ * Saturday towards midnight are the fullest, summer beats winter, and the street's own festivals beat both. Home games of
+ * the Grizzlies come from gameNights.ts.
  */
 import { clamp, curve, smoothstep } from '../core/math'
 import { fromLocal, localHour, localParts } from '../core/time'
+import { tipOff } from './gameNights'
 import type { Levers } from './levers'
 
 export type Trade = 'club' | 'bar' | 'food' | 'shop' | 'museum' | 'always'
@@ -87,6 +89,7 @@ export type PlaceId = keyof typeof HOUSES
 interface Day {
   /** Month and day as one number, 1224 for Christmas Eve. */
   md: number
+  year: number
   month: number
   day: number
   weekday: number
@@ -94,7 +97,7 @@ interface Day {
 
 function dayOf(ms: number): Day {
   const p = localParts(ms)
-  return { md: p.month * 100 + p.day, month: p.month, day: p.day, weekday: new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() }
+  return { md: p.month * 100 + p.day, year: p.year, month: p.month, day: p.day, weekday: new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() }
 }
 
 /** These few keep the lights on when everybody else has gone home for Christmas. */
@@ -231,8 +234,9 @@ export function crowd(ms: number, levers?: Pick<Levers, 'event' | 'weather'>): n
   if (event === 'newyear') peak = 1
   const busy = smoothstep(0.3, 0.75, peak)
   let v = peak * (curve(EARLY, t) * (1 - busy) + curve(NIGHT, t) * busy)
-  // Before the game along the street, and all at once when the arena empties at half past nine.
-  if (event === 'grizzlies') v += 0.16 * smoothstep(16.5, 18.2, t) * (1 - smoothstep(18.9, 19.6, t)) + 0.36 * smoothstep(21.4, 21.9, t) * (1 - smoothstep(22.6, 25.5, t))
+  // The arena is a block away: along the street before the game, and all at once when it empties two and a half hours later.
+  const game = tipOff(d, event)
+  if (game !== null) v += 0.16 * smoothstep(game - 2.5, game - 0.8, t) * (1 - smoothstep(game - 0.1, game + 0.6, t)) + 0.36 * smoothstep(game + 2.4, game + 2.9, t) * (1 - smoothstep(game + 3.6, game + 6.5, t))
   if (event === 'newyear') v = Math.max(v, smoothstep(17, 23.4, t) * (1 - smoothstep(24.6, 28, t)))
   const w = levers?.weather
   v *= w === 'storm' ? 0.25 : w === 'rain' ? 0.5 : w === 'snow' ? 0.4 : 1

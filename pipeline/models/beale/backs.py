@@ -44,7 +44,7 @@ def kitchens(bl):
     gate, doors = rect(9.7, -0.3, 13.0, 3.5), [rect(5.6, -0.3, 6.7, 2.25), rect(14.5, -0.3, 15.6, 2.25), rect(16.0, -0.3, 17.4, 2.4)]
     up = [sash(fr, x, 5.7, 1.05, 1.5, frame=(120, 116, 108), sill=0.08, level=0.004, seed=0.13 * k, boarded=(96, 88, 78) if k in (1, 5) else None) for k, x in enumerate((2.5, 6.0, 7.9, 10.4, 12.3, 15.8, 20.2, 24.6))]
     holes = [gate, *doors, *up]
-    fr.weather(eave, holes, wall, 0.5)
+    fr.weather(eave - 0.62, holes, wall, 0.5)
     fr.wall(-SUNK, eave, holes, 0.25, color=wall, mat=BRICK, behind={"color": (58, 54, 52), "mat": MATTE})
     fr.sheet(b, rect(9.7, 0, 13.0, 3.5), -0.18, color=(150, 152, 150), mat=CORRUGATED)
     for d in doors:

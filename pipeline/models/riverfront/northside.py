@@ -16,7 +16,7 @@ BOARDS = (108, 92, 80)
 CHINK = (168, 158, 142)
 STAIN = (112, 68, 46)
 TRUNK = (74, 54, 42)
-ROOF = (76, 108, 86)
+ROOF = (68, 90, 80)
 GREEN = (26, 66, 58)
 BONE = (214, 204, 184)
 GROUND, SOFFIT = -1.1, 9.05
@@ -52,7 +52,7 @@ def logs(b, fine):
     ends = ((EAST, 0.15 - BACK, (0, 0, -1)), (WEST, -BOX, (0, 0, 1)))  # both return walls, from their left edge
     for u, z, r in ends:
         sheet(b, box(0, y0, BOX - BACK + 0.15, SOFFIT), (u, 0, z), r, (0, 1, 0), **kw)
-        log(b, [(u, y0, -BOX + 0.1), (u, SOFFIT, -BOX + 0.1)], 0.24, sides=8, caps=False, color=TRUNK, ao=0.8)
+        log(b, [(u, y0, -BOX + 0.1), (u, SOFFIT, -BOX + 0.1)], 0.24, caps=False, color=TRUNK, ao=0.8)
     line = dict(color=CHINK, mat=MATTE, ao=0.75)
     for y in np.arange(GROUND + 0.35, SOFFIT - 0.1, 0.4):
         for x0, x1 in ((-EAST + 0.25, -5.4), (6.1, -WEST - 0.25)) if y < 5.2 else ((-EAST + 0.25, -WEST - 0.25),):
@@ -70,31 +70,31 @@ def gable(b, fine):
     for s in (-1, 1):
         e = mid + s * half
         q = [(mid, ridge, -lip), (e, top(e), -lip), (e, top(e), -BOX), (mid, ridge, -BOX)]  # west plane first turn
-        uv = [(0, 0), (0, w), (lip - BOX, w), (lip - BOX, 0)]
-        quad(b, q if s < 0 else q[::-1], uv=uv if s < 0 else uv[::-1], color=ROOF, mat=CORRUGATED)
+        uv = [seam(200 + s * v, d) for v, d in ((lip, 0), (lip, w), (BOX, w), (BOX, 0))]
+        quad(b, q[::-s], uv=uv[::-s], color=ROOF, mat=MIRROR)
         quad(b, [(p[0], p[1] - 0.26, p[2]) for p in (q[::-1] if s < 0 else q)], color=(84, 60, 46), mat=WOOD, ao=0.5)
         b.beam((mid, ridge - 0.06, -lip), (e, top(e) - 0.06, -lip), 0.12, 0.4, color=(52, 40, 34), mat=PAINT)
-        log(b, [(mid, ridge - 0.62, 0.3 - lip), (e, top(e) - 0.62, 0.3 - lip)], 0.2, sides=8, color=TRUNK)
-        log(b, [(mid + s * (half - 0.75), top(mid + s * (half - 0.75)) - 0.5, -lip - 0.15), (mid + s * (half - 0.75), top(mid + s * (half - 0.75)) - 0.5, -FRONT)], 0.24, sides=8, color=(104, 76, 58))
+        log(b, [(mid, ridge - 0.62, 0.3 - lip), (e, top(e) - 0.62, 0.3 - lip)], 0.2, color=TRUNK)
+        log(b, [(mid + s * (half - 0.75), top(mid + s * (half - 0.75)) - 0.5, -lip - 0.15), (mid + s * (half - 0.75), top(mid + s * (half - 0.75)) - 0.5, -FRONT)], 0.24, color=(104, 76, 58))
         b.beam((e, top(e) - 0.13, -lip), (e, top(e) - 0.13, -BOX), 0.16, 0.3, caps=True, color=(36, 58, 50), mat=PAINT)
         g = 5.35 if s > 0 else -6.05
         p, r = ((g, -FRONT), (g, -BOX)) if s < 0 else ((g, -BOX), (g, -FRONT))
         b.wall(p, r, y0, top(g) - 0.2, color=STAIN, mat=WOOD, ao=0.75)
         fine.tube([(e - s * 0.05, top(e) - 0.2, 0.15 - BOX - 0.3), (g + s * 0.1, top(g) - 1.0, 0.1 - BOX - 0.3), (g + s * 0.1, GROUND, 0.1 - BOX - 0.3)], 0.05, sides=5, caps=False, color=(120, 124, 122), mat=PAINT)
-    log(b, [(mid, ridge - 0.55, -lip - 0.15), (mid, ridge - 0.55, -FRONT)], 0.24, sides=8, color=(104, 76, 58))
+    log(b, [(mid, ridge - 0.55, -lip - 0.15), (mid, ridge - 0.55, -FRONT)], 0.24, color=(104, 76, 58))
 
     # boards above the long log, doors below it
     field = Polygon([(-5.35, 2.3), (6.05, 2.3), (6.05, top(-6.05) - 0.2), (-mid, ridge - 0.25), (-5.35, top(5.35) - 0.2)])
     north(b, field, FRONT, color=STAIN, mat=WOOD, ao=0.85)
     dark = dict(color=TRUNK, mat=WOOD)
     north(b, box(-5.35, y0, 6.05, 2.3), FRONT - 0.22, ao=0.6, **dark)
-    log(b, [(5.75, 2.3, -FRONT - 0.1), (-6.45, 2.3, -FRONT - 0.1)], 0.23, sides=8, color=TRUNK)
+    log(b, [(5.75, 2.3, -FRONT - 0.1), (-6.45, 2.3, -FRONT - 0.1)], 0.23, color=TRUNK)
     for u in (5.35, 0.28, -2.98, -6.05):
-        log(b, [(u, y0, -FRONT - 0.02), (u, top(u) - 0.3 if abs(u) > 5 else 2.2, -FRONT - 0.02)], 0.24 if abs(u) > 5 else 0.17, sides=8, caps=False, color=TRUNK)
-    slide = b.glazing(bay=1.13, storey=2.62, w=1.05, h=2.54, lift=0.03, recess=0.03, mull=(0.52, 0.63), bar=0.04, frame=GREEN, glass=(30, 34, 34), mirror=0.12, blinds=0.0, level=0.018, cool=0.0, use=SHOP, shop=True)
-    leaf = b.glazing(bay=1.02, storey=2.82, w=0.74, h=2.3, lift=0.12, recess=0.03, mull=(0.37, 0.57), bar=0.035, frame=(158, 104, 62), glass=(74, 46, 26), mirror=0.05, blinds=0.0, level=0.02, cool=0.0, use=SHOP, shop=True)
+        log(b, [(u, y0, -FRONT - 0.02), (u, top(u) - 0.3 if abs(u) > 5 else 2.2, -FRONT - 0.02)], 0.24 if abs(u) > 5 else 0.17, caps=False, color=TRUNK)
+    slide = b.glazing(bay=4.53, storey=2.62, w=4.45, h=2.54, lift=0.03, recess=0.03, mull=(0.566, 0.63), bar=0.04, frame=GREEN, glass=(30, 34, 34), mirror=0.12, blinds=0.0, level=0.018, cool=0.0, use=SHOP, seed=0.396)
+    leaf = b.glazing(bay=1.02, storey=2.82, w=0.74, h=2.3, lift=0.12, recess=0.03, mull=(0.37, 0.57), bar=0.035, frame=(158, 104, 62), glass=(74, 46, 26), mirror=0.05, blinds=0.0, level=0.02, cool=0.0, use=SHOP, seed=0.342)  # a seed that lights both leaves
     door = lambda u0, u1, y1, part, cols, c: b.wall((u0, 0.12 - FRONT), (u1, 0.12 - FRONT), GROUND, y1, part=part, cols=cols, rows=1, color=c, mat=PAINT, ao=0.85)
-    door(4.53, 0.0, 1.52, slide, 4, GREEN)
+    door(4.53, 0.0, 1.52, slide, 1, GREEN)
     north(b, box(-4.53, 1.52, 0.0, 1.8), FRONT, -0.1, -0.22, color=GREEN, mat=PAINT)
     door(-0.65, -2.7, 1.73, leaf, 2, (158, 104, 62))
     door(-3.3, -5.35, 1.73, leaf, 2, (158, 104, 62))

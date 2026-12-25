@@ -377,14 +377,14 @@ def majestic():
     for h in holes:
         x0, y0, x1, y1 = h.bounds
         wide = x1 - x0 > 2
-        f.plane(y0, y1, x0, x1, out=-0.4, win=dict(bay=0.9375 if wide else 1.0, storey=1.4375 if wide and y1 < 7 else 1.25, w=0.9 if wide else 0.96, h=1.4 if wide and y1 < 7 else 1.2, mull=(0, 0), frame=(196, 190, 176), glass=(40, 38, 34), use=SHOP, level=0.02, seed=0.3 + 0.1 * y0 % 1), cols=5 if wide else 1, rows=max(1, round((y1 - y0) / 1.4)), color=(196, 190, 176))
+        f.plane(y0, y1, x0, x1, out=-0.4, win=dict(bay=0.9375 if wide else 1.0, storey=1.4375 if wide and y1 < 7 else 1.25, w=0.9 if wide else 0.96, h=1.4 if wide and y1 < 7 else 1.2, mull=(0, 0), recess=0.05, blinds=0.0, frame=(196, 190, 176), glass=(24, 28, 32), use=CIVIC, level=0.004, seed=0.3 + 0.1 * y0 % 1), cols=5 if wide else 1, rows=max(1, round((y1 - y0) / 1.4)), color=(196, 190, 176))
         for s, t in ((x0, 1), (x1, -1)):
             q = (f.p(s, 0), f.p(s, -0.4)) if t > 0 else (f.p(s, -0.4), f.p(s, 0))
             S.face(*q).plane(y0, y1, **white)
         f.block(x0, x1, y0 - 0.02, y0, 0.0, -0.4, "lrb", **white)
         if wide:  # white posts lit from below
             for s in np.linspace(x0, x1, 6):
-                f.block(s - 0.11, s + 0.11, y0, min(y1, float(crown(s)) - 1.6), 0.04, -0.4, "tb", light=0.012, prog=WITH_LAMPS, **white)
+                f.block(s - 0.11, s + 0.11, y0, min(y1, float(crown(s)) - 1.6), -0.24, -0.4, "tb", light=0.012, prog=WITH_LAMPS, **white)
     ring = lambda g, t, o, **kw: f.poly(g.buffer(t, join_style="mitre").difference(g), o, 0.0, b=b, **kw)
     ring(box(c - 2.35, 3.75, c + 2.35, 6.6), 0.3, 0.14, **green)
     ring(box(c - 2.35, 6.95, c + 2.35, 8.95), 0.22, 0.12, **green)
@@ -471,7 +471,9 @@ def majestic():
     side = {"color": (150, 118, 100), "mat": BRICK}
     for u0, u1, y in ((4.0, 27.4, 9.3), (27.4, 38.2, 10.5), (38.2, 50.0, 11.75)):
         roof(b, rect(u0, -66.5, u1, -53.4), y, 0.25, color=(198, 194, 186), wall=side["color"], coping=(190, 184, 172))
-        for q in S.faces((u0, -66.5, u1, -53.4)):
+        ends = S.faces((u0, -66.5, 50.28 if u1 == 50.0 else u1, -53.4))
+        ends[1] = S.face((min(u1, 49.7), -66.5), (min(u1, 49.7), -53.4))  # the last one stays behind the glass of the front
+        for q in ends:
             q.plane(FOOT, y + 0.25, **side)
     b.flat([f.at(s, y, -0.3) for s, y in [(L, 11.8), (0, 11.8), (0, 12.3), *line, (L, 12.3)]], [tuple(range(len(line) + 4))], **side)
     equipment(d, rect(6, -65, 26, -55), 9.3, seed=57, density=1.2)

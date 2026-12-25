@@ -198,7 +198,8 @@ def drive(S):
     road = shapely.Polygon([*rim, *side, *S.local(FRONT), *down, *door]).buffer(0).difference(shapely.Polygon(lawn).buffer(0)).difference(shapely.Polygon(patch).buffer(0))
     carpet(b, road, S.origin, 0.2, 5.0, height=ground, skirt=0.5, color=(66, 64, 62), mat=CONCRETE, grain=0.31)
     apron = S.local([(3196.8, -10930.4), (3204.2, -10932.4), (3204.2, -10944.6), (3196.8, -10947.6)])
-    carpet(b, apron, S.origin, 0.17, 3.0, height=ground, skirt=0.3, color=(150, 142, 128), mat=CONCRETE)
+    edge_ = lambda q: ground(q) - 0.13 * np.clip((3199.0 - S.origin[0] - np.asarray(q, float)[..., 0]) / 2.2, 0, 1)  # down to the street
+    carpet(b, apron, S.origin, 0.17, 1.5, height=edge_, skirt=0.3, color=(150, 142, 128), mat=CONCRETE)
     kerb = dict(color=(206, 204, 196), mat=PAINT)
     for line in (rim[3:], side, down, lawn, [*patch, patch[0]]):
         ribbon(b, line, 0.26, ground, 0.2, 0.15, **kerb)
@@ -222,7 +223,9 @@ def deer(b, p, y, heading, k=1.0, **look):
 
 
 def winter(S):
-    """Life-size crib on the lawn before the house, and a sleigh with four reindeer."""
+    """Life-size crib on the lawn before the house, and a sleigh with four reindeer: a sheet of its own that is shown only in
+    the weeks around Christmas, and such a sheet holds fine work only."""
+    S.main = S.fine
     b, d = S.main, S.fine
     glow_ = dict(light=0.0035, prog=WITH_LAMPS)
     F = S.frame(3349.5, -11009.6, 14.0)
@@ -232,15 +235,18 @@ def winter(S):
     for x in (-2.4, 0.0, 2.4):  # stable, open to the west where the drive is
         b.beam(up(F(-1.3, x), y - 0.3), up(F(-1.3, x), y + 2.5), 0.14, 0.14, up=(1, 0, 0), **wood)
     back = S.face(F(1.2, -2.5), F(1.2, 2.5), y)
-    back.blocks([(0, 5.0, -0.3, 2.05)], 0.0, -0.1, **(wood | glow_))
+    back.blocks([(0, 5.0, -0.3, 2.05)], 0.0, -0.1, faces="flrtb", **(wood | glow_))
     for s in (-2.5, 2.4):
         prism(b, F.rect(-1.0, s, 1.2, s + 0.1), y - 0.3, y + 2.1, **(wood | glow_))
     facing(b, [up(F(-1.8, -2.9), y + 2.55), up(F(-1.8, 2.9), y + 2.55), up(F(1.6, 2.9), y + 2.05), up(F(1.6, -2.9), y + 2.05)], UP, color=(120, 96, 62), mat=WOOD)
     facing(b, [up(F(-1.8, -2.9), y + 2.47), up(F(-1.8, 2.9), y + 2.47), up(F(1.6, 2.9), y + 1.97), up(F(1.6, -2.9), y + 1.97)], -UP, ao=0.6, **wood)
-    for u, v, h, c, turn, arms in ((0.0, 0.75, 1.62, (60, 88, 150), 200, "pray"), (0.2, -0.8, 1.74, (120, 84, 60), 165, "pray"), (-1.9, 2.0, 1.72, (150, 60, 52), 250, "down"), (-2.5, 2.7, 1.74, (90, 60, 120), 235, "down"),
-                                   (-3.0, 1.6, 1.70, (170, 130, 50), 260, "down"), (-1.8, -2.1, 1.7, (122, 108, 84), 120, "down"), (-2.6, -2.7, 1.6, (110, 92, 70), 110, "down")):
+    for i, (u, v, h, c, turn, arms) in enumerate(((0.0, 0.75, 1.62, (60, 88, 150), 200, "pray"), (0.2, -0.8, 1.74, (120, 84, 60), 165, "pray"), (-1.9, 2.0, 1.72, (150, 60, 52), 250, "down"), (-2.5, 2.7, 1.74, (90, 60, 120), 235, "down"),
+                                   (-3.0, 1.6, 1.70, (170, 130, 50), 260, "down"), (-1.8, -2.1, 1.7, (122, 108, 84), 120, "down"), (-2.6, -2.7, 1.6, (110, 92, 70), 110, "down"))):
         figure(d, F(u - 0.2, v), y, h, turn, arms, color=c, mat=MATTE, **glow_)
-        ball(d, F(u - 0.2, v), y + 1.57 * h / 1.7, 0.122 * h / 1.7, 7, 5, color=(190, 146, 118), **glow_)
+        a = np.radians(turn)  # the face looks out of a hood of the colour of the coat
+        ball(d, np.array(F(u - 0.2, v)) + 0.026 * h * np.array([np.cos(a), np.sin(a)]), y + 0.921 * h, 0.06 * h, 9, 7, color=(190, 146, 118), **glow_)
+        if i in (2, 3, 4):  # the kings
+            turned(d, F(u - 0.2, v), [(0.071 * h, y + 0.945 * h), (0.082 * h, y + 1.02 * h), (0.066 * h, y + 1.0 * h)], 9, color=(178, 136, 48), mat=METAL, **glow_)
     prism(d, F.rect(-0.75, -0.35, -0.25, 0.35), y + 0.1, y + 0.45, **(wood | glow_))
     ball(d, F(-0.5, 0.0), y + 0.5, 0.14, 7, 5, color=(226, 214, 190), **glow_)
     for u, v in ((-1.5, -1.4), (-2.2, 0.2), (-1.4, 1.3)):  # sheep
@@ -263,8 +269,12 @@ def winter(S):
         for u in (-0.6, 0.4):
             d.beam(up(G(u, v), y + 0.08), up(G(u, v), y + 0.5), 0.03, 0.03, up=(1, 0, 0), **gold)
     figure(d, G(-0.15, 0.0), y + 0.55, 1.45, 12, "down", color=(150, 26, 30), mat=MATTE, **glow_)
-    turned(d, G(-0.15, 0.0), [(0.125, y + 1.9), (0.13, y + 1.97), (0.02, y + 2.2)], 8, color=(150, 26, 30), **glow_)
-    ball(d, G(-0.06, 0.0), y + 1.82, 0.115, 7, 5, color=(226, 222, 214), **glow_)
+    fleece = dict(color=(226, 222, 214), **glow_)
+    ball(d, G(-0.13, 0.0), y + 1.885, 0.105, 8, 6, color=(190, 146, 118), **glow_)
+    ball(d, G(-0.04, 0.0), y + 1.8, 0.095, 7, 5, **fleece)
+    turned(d, G(-0.15, 0.0), [(0.1, y + 1.93), (0.125, y + 1.94), (0.125, y + 1.98), (0.1, y + 1.99)], 9, **fleece)
+    turned(d, G(-0.15, 0.0), [(0.115, y + 1.97), (0.09, y + 2.08), (0.02, y + 2.2)], 9, color=(150, 26, 30), **glow_)
+    ball(d, G(-0.15, 0.0), y + 2.22, 0.035, 5, 4, **fleece)
     prism(d, G.rect(-0.95, -0.4, -0.45, 0.4), y + 0.62, y + 1.65, color=(100, 66, 44), mat=MATTE, **glow_)
     fur = dict(color=(120, 86, 58), mat=MATTE) | glow_
     for u in (2.9, 5.1):
@@ -272,6 +282,7 @@ def winter(S):
             deer(d, G(u, v), at(G(u, v)), 12, 0.95, **fur)
     for v in (-0.55, 0.55):
         d.tube([up(G(1.1, v * 0.7), y + 0.9), up(G(2.9, v), at(G(2.9, v)) + 1.1), up(G(5.4, v), at(G(5.4, v)) + 1.15)], 0.012, sides=4, color=(90, 30, 26), mat=PAINT)
+    S.main = Builder(S.name)
 
 
 def west(S):
@@ -282,4 +293,3 @@ def west(S):
 
 def build(S):
     drive(S)
-    winter(S)

@@ -270,6 +270,34 @@ def curves(G):
     return sorted({(a, b) for way, *_ in lines(G) for a, b in zip(way[:-1], way[1:]) if not linked(a, b)})
 
 
+TROLLEY = 4
+
+
+def mall(p):
+    """Main Street between the two ends of the car traffic belongs to walkers and the trolley. The bus that stands in for it
+    drives over the track on its right-hand side: points of that track beside the line `p`, or None anywhere else."""
+    c = net().c
+    first = np.r_[0, np.cumsum(c["track.points"])].astype(int)
+    line, best = shapely.LineString(p), None
+    for i in np.flatnonzero(c["track.kind"] == TROLLEY):
+        a, b = first[i], first[i + 1]
+        q = np.c_[c["rail.x"][a:b], c["rail.y"][a:b], c["rail.h"][a:b]]
+        if b - a < 2 or np.median(shapely.distance(shapely.LineString(q[:, :2]), shapely.points(p))) > 6:
+            continue
+        along = shapely.line_locate_point(line, shapely.points(q[:, :2]))
+        q, along = q[(along > 1) & (along < line.length - 1)], along[(along > 1) & (along < line.length - 1)]
+        if len(q) < 2:
+            continue
+        q = q[np.argsort(along)]
+        x, m = q[len(q) // 2, :2], np.sort(along)[len(q) // 2]
+        u = shapely.get_coordinates(shapely.line_interpolate_point(line, [m - 5, m + 5]))
+        d, v = u[1] - u[0], x - u.mean(0)
+        right = v[0] * d[1] - v[1] * d[0]
+        if best is None or right > best[0]:
+            best = (right, q)
+    return None if best is None else best[1]
+
+
 def main(path):
     from traffic_net import columns
 
@@ -297,8 +325,10 @@ def main(path):
             if isinstance(x, list):
                 p = P[max(x[0] - 1, 0) : x[1] + 2]
                 p = shapely.get_coordinates(shapely.simplify(shapely.LineString(p if len(p) > 1 else np.repeat(p, 2, 0)), 0.8))
-                c["free.points"].append(len(p)), c["free.x"].extend(p[:, 0]), c["free.y"].extend(p[:, 1])
-                c["free.h"].extend(np.nan_to_num(ground(p[:, 0], p[:, 1]) - 56.092))
+                track = mall(p) if x[1] - x[0] > 5 else None
+                h = np.nan_to_num(ground(p[:, 0], p[:, 1]) - 56.092) if track is None else track[:, 2]
+                p = p if track is None else track
+                c["free.points"].append(len(p)), c["free.x"].extend(p[:, 0]), c["free.y"].extend(p[:, 1]), c["free.h"].extend(h)
         runs = [(first, n) for first, n in inside(G, seq)]
         c["shape.runs"].append(len(runs))
         for first, n in runs:

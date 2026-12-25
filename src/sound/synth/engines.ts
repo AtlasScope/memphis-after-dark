@@ -1,5 +1,5 @@
 /** Engines, built up from their explosions. */
-import { Biquad, TAU, addLoop, between, breathe, gauss, levelled, loopSize, noiseLoop, rng, spectrum, wander, type Clip, type Rng } from './core'
+import { Biquad, TAU, addLoop, between, breathe, edges, gauss, levelled, loopSize, noiseLoop, rng, spectrum, struck, wander, type Clip, type Rng } from './core'
 
 export interface Engine {
   /** Full firing cycles a second: rpm / 60 for a two-stroke, rpm / 120 for a four-stroke. */
@@ -42,15 +42,15 @@ const ENGINES: Record<EngineName, Engine> = {
     cylinders: 16,
     uneven: 0.5,
     stack: [
-      [66, 2, 0.9],
+      [66, 1.6, 1.3],
       [118, 2.2, 1],
       [215, 1.8, 0.6],
       [390, 1.4, 0.4],
       [820, 1.1, 0.2],
     ],
-    clatter: 0.34,
+    clatter: 0.28,
     turbo: 2350,
-    bright: 3200,
+    bright: 3000,
   },
   // A four-stroke twelve: fewer, bigger explosions. Railwaymen call them chuggers.
   ge: {
@@ -58,15 +58,15 @@ const ENGINES: Record<EngineName, Engine> = {
     cylinders: 12,
     uneven: 0.8,
     stack: [
-      [48, 1.8, 1],
-      [90, 2, 0.95],
+      [48, 1.6, 1.2],
+      [90, 1.6, 1.1],
       [170, 1.8, 0.6],
       [330, 1.4, 0.36],
       [700, 1.1, 0.18],
     ],
-    clatter: 0.3,
+    clatter: 0.25,
     turbo: 1900,
-    bright: 2800,
+    bright: 2700,
   },
   truck: {
     cycle: 11.8,
@@ -78,9 +78,9 @@ const ENGINES: Record<EngineName, Engine> = {
       [260, 1.6, 0.5],
       [600, 1.2, 0.25],
     ],
-    clatter: 0.4,
+    clatter: 0.36,
     turbo: 3100,
-    bright: 3600,
+    bright: 2900,
   },
   // Six small cylinders at 2,000 rpm under a lined hood, with a silencer behind them. Heard when it pulls away, hardly ever else.
   car: {
@@ -156,7 +156,10 @@ export function engine(rate: number, name: EngineName): Clip {
   Biquad.peak(rate, e.cycle * e.cylinders, 6, e.cylinders > 6 ? -6.5 : -2).runLoop(x)
   let a = 0
   let b = 0
+  // Gas tearing out of the stack lies below the valves and gears. Without it an engine is a hum with a rattle on top.
+  const gas = Biquad.band(rate, 460, 0.45).runLoop(knock.slice())
   Biquad.band(rate, 1500, 0.5).runLoop(knock)
+  for (let i = 0; i < n; i++) knock[i] = 0.55 * knock[i]! + 1.15 * gas[i]!
   for (let i = 0; i < n; i++) {
     a += x[i]! ** 2
     b += knock[i]! ** 2
@@ -228,6 +231,23 @@ export function compressor(rate: number): Clip {
   }
   Biquad.low(rate, 1200).runLoop(x)
   return levelled(rate, [x])
+}
+
+/** A bus or a truck has stopped and lets go of the air that held its brakes: the valve snaps open and the rush runs dry. */
+export function airBrake(rate: number, seed: number): Clip {
+  const r = rng(seed + 151)
+  const x = new Float32Array(Math.round(0.95 * rate))
+  const tank = between(r, 0.085, 0.16)
+  const rush = Biquad.band(rate, between(r, 2300, 2900), 0.5)
+  const edge = Biquad.band(rate, between(r, 5200, 6400), 0.9)
+  const pipe = Biquad.band(rate, 640, 1.2)
+  for (let i = 0; i < x.length; i++) {
+    const t = i / rate
+    const w = gauss(r)
+    // The high part goes first, as the pressure falls.
+    x[i] = (1 - Math.exp(-t / 0.003)) * (rush.step(w) * Math.exp(-t / tank) + 0.8 * edge.step(w) * Math.exp(-t / (tank * 0.6)) + 0.5 * pipe.step(w) * Math.exp(-t / 0.03))
+  }
+  return struck(rate, [edges(x, rate, 0.0005, 0.1)])
 }
 
 /** Where in its cycle the second cylinder of a forty-five degree V-twin fires. Two beats close together and a gap: that is the limp. */

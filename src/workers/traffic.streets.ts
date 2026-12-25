@@ -33,6 +33,8 @@ export interface Course {
   routeLength: Float32Array
   /** 1 for routes that come from outside, plus 2 for those that lead there. */
   ends: Uint8Array
+  /** 1 for routes that lead to the middle of the city, 2 for those that lead away from it, 0 for the others. */
+  toward: Uint8Array
 }
 
 /**
@@ -41,6 +43,8 @@ export interface Course {
  */
 export interface Rules {
   blocks: number
+  /** Block of every lane. */
+  block: Int32Array
   length: Float32Array
   limit: Float32Array
   /** Segments of route r: from first[r] to first[r + 1], five numbers each, see `SEG`. */
@@ -80,6 +84,8 @@ export const SEG = { size: 5, piece: 0, from: 1, to: 2, end: 3, at: 4 } as const
 export const TRAIT = { signal: 1, stop: 2, yield: 4, foes: 8, zip: 16, left: 32, right: 64 } as const
 
 export interface Streets extends Course {
+  /** Number of each lane in the network; the lanes of the river bridges come after all of those. */
+  lane: Int32Array
   rules: Rules
   routes: Routes
 }
@@ -462,7 +468,8 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
   const most = new Float32Array(links.length)
   for (let k = 0; k < links.length; k++) {
     const t = traits[k]!
-    most[k] = t & TRAIT.signal ? greenShare(net, signal[from[k]!]!, axis[from[k]!]!, (t & TRAIT.left) > 0) * 1750 : t & TRAIT.stop ? 420 : t & TRAIT.yield ? 700 : 1750
+    const small = [from[k]!, to[k]!].some((l) => street[l]! >= 0 && net.street.class[street[l]!]! >= SERVICE)
+    most[k] = small ? 210 : t & TRAIT.signal ? greenShare(net, signal[from[k]!]!, axis[from[k]!]!, (t & TRAIT.left) > 0) * 1750 : t & TRAIT.stop ? 420 : t & TRAIT.yield ? 700 : 1750
   }
   for (let round = 0; round < 4; round++) {
     const load = loads()
@@ -488,6 +495,7 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
   const rules = coarse({ nl, R, limit, length, leave, enter, from, to, traits, signal, axis, wait, segFirst, segPiece, segFrom, segTo, segAt, segEnd, ...rails, ...met })
   return {
     lanes: nl,
+    lane: Int32Array.from(lanes),
     first,
     step: every,
     length,
@@ -501,6 +509,7 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
     segTo,
     routeLength,
     ends: Uint8Array.from(ends),
+    toward: Uint8Array.from(file.get('route.toward')),
     rules,
     routes: {
       count: R,
@@ -659,6 +668,7 @@ function coarse(d: Fine): Rules {
   })
   return {
     blocks: B,
+    block,
     length: size,
     limit: speed,
     first,
@@ -742,6 +752,8 @@ function settle(net: Network, lanes: number[], control: Uint8Array, length: Floa
     }
   }
 }
+/** Classes of the network from which on a street is an alley, a drive or the aisle of a car park. */
+const SERVICE = 14
 /** Classes of the network that are ramps, see `STREETS`. */
 const RAMP: ReadonlySet<number> = new Set([1, 3, 5, 7, 9])
 

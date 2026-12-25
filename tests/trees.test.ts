@@ -76,6 +76,27 @@ describe('tree tiles', () => {
     expect((dense.records[3]! >>> 5) & 1).toBe(1)
   })
 
+  it('does not take a bank full of brush for a wood, and keeps the kind of its small plants', () => {
+    const { small, shrub } = THICKET
+    const bank = decodeTrees(pack([{ level: 8, x: 128, y: 127, trees: Array.from({ length: 1000 }, (_, i) => [i * 2, i, 0, 10, 8, (i % 2 ? small : shrub) | (i % 3 ? 128 : 0)]) }]), -40960, 81920)
+    let privet = 0
+    for (let i = 0; i < 1000; i++) {
+      const code = bank.records[i * 4 + 3]!
+      const late = code >>> 28
+      expect((code >>> 5) & 7).toBe(0) // neither mistletoe nor a crowd
+      const at = Math.round((new Float32Array(bank.records.buffer)[i * 4]! - -40960 - 128 * 320) * 4)
+      if (at % 3 && (code & 31) === small) expect(late & 1).toBe(1)
+      if (at % 3 && (code & 31) === shrub) expect(late).toBeLessThan(4)
+      if (at % 3 === 0 && (code & 31) === shrub && late > 7) privet++
+    }
+    expect(privet).toBeGreaterThan(40)
+    // A bush that drops its leaves has none in January, privet some.
+    const f = foliageOf(fromLocal(2026, 1, 15, 12), ['shrub'])
+    const kept = (late: number) => f.early[3]! + (f.late[3]! - f.early[3]!) * (late / 15)
+    expect(kept(3)).toBeLessThan(0.01)
+    expect(kept(12)).toBeGreaterThan(0.3)
+  })
+
   it('lets a thicket grow under the trees of a wood, last in rank and close to their trunks', () => {
     const wood = decodeTrees(pack([{ level: 8, x: 128, y: 127, trees: Array.from({ length: 400 }, (_, i) => [(i % 20) * 60, Math.floor(i / 20) * 60, 300, 90, 30, i % 2 ? 20 + (i % 10) : 3]) }]), -40960, 81920)
     expect([...wood.tiles]).toEqual([8, 128, 127, 0, 600, 400])
@@ -219,16 +240,20 @@ describe('leaves through the year', () => {
   })
 
   it('never jumps from one day to the next', () => {
+    let share = 0
+    let colour = 0
     for (const kind of Object.values(KINDS)) {
       for (const late of [0, 0.5, 1]) {
         for (let d = 1; d <= 366; d++) {
           const a = leavesOf(kind, d, late)
           const b = leavesOf(kind, d === 366 ? 1 : d + 1, late)
-          expect(Math.abs(a.share - b.share)).toBeLessThan(0.13)
-          if (a.share > 0.05) for (let c = 0; c < 3; c++) expect(Math.abs(a.colour[c]! - b.colour[c]!)).toBeLessThan(0.045)
+          share = Math.max(share, Math.abs(a.share - b.share))
+          if (a.share > 0.05) for (let c = 0; c < 3; c++) colour = Math.max(colour, Math.abs(a.colour[c]! - b.colour[c]!))
         }
       }
     }
+    expect(share).toBeLessThan(0.13)
+    expect(colour).toBeLessThan(0.045)
   })
 
   it('has pears white in mid March, redbuds late in March and crepe myrtles in flower in July', () => {

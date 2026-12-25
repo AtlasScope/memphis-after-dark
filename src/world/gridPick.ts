@@ -18,19 +18,39 @@ export function lineName(raw: string): string {
   return /[a-z]/iu.test(s) ? s : ''
 }
 
+/** What people see, by the beginning of the kind's name in pipeline/models/grid/structures.py: longer names first. */
 const KINDS: readonly [start: string, words: string][] = [
+  ['hframe230', 'Two tall poles with one long arm'],
   ['h', 'Two wooden poles with a crossarm'],
-  ['three', 'Three wooden poles'],
-  ['single', 'A single pole'],
-  ['davit', 'A tapered steel pole'],
-  ['comb', 'A steel pole'],
-  ['flat', 'A steel tower'],
-  ['delta', 'A steel lattice tower'],
-  ['double', 'A steel lattice tower for two lines'],
-  ['strain', 'A strong tower where the line bends'],
+  ['three', 'Three wooden poles side by side, one for each wire'],
+  ['singleend', 'A strong steel pole that takes the pull of the wires'],
+  ['single', 'A steel pole with all its arms on one side'],
+  ['post', 'A steel pole whose insulators reach out to the wires'],
+  ['tripost', 'A slender pole with its three wires in a triangle'],
+  ['tee', 'A pole with two level arms'],
+  ['davit', 'A steel pole with arms on both sides'],
+  ['comb', 'A steel pole with many short arms'],
+  ['doubletall', 'A lattice tower that lifts the wires over the lake'],
+  ['double', 'A steel lattice tower with room for two lines'],
+  ['strain', 'A heavy lattice tower that takes the pull of the wires'],
+  ['angle', 'A heavy lattice tower that takes the pull of the wires'],
+  ['waist', 'A lattice tower for one line, narrow at the waist'],
+  ['umbrella', 'A small lattice tower with drooping arms'],
+  ['corner', 'A heavy lattice tower where the line bends'],
+  ['deltatall', 'A lattice tower that lifts the wires over the water'],
+  ['delta', 'A steel lattice tower with its three wires side by side'],
   ['portal', 'The gantry where the line ends'],
   ['gantry', 'The gantry where the line ends'],
 ]
+
+/** Stations that serve one place only: where, within how many metres, and what they are for. */
+const PLACES: readonly [e: number, n: number, r: number, text: string][] = [
+  [-8610, -9140, 260, 'It serves Colossus 1, the data center beside it.'],
+  [-7976, -8662, 160, 'Here the power from the TVA plant beside it goes onto the lines.'],
+  [1820, -16785, 200, 'Here the power from the TVA plant beside it goes onto the lines.'],
+]
+/** Owners that sell power; every other owner runs a station for itself. */
+const UTILITY = /MLGW|Memphis Light|Entergy|Tennessee Valley|West Memphis/u
 
 const SCALE = ' The circle of light covers three acres for every megawatt.'
 
@@ -67,7 +87,7 @@ export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: numb
   }
   const flows = (line: number): string => {
     const mw = mwOf(line)
-    return mw >= 1 ? ` About ${count(mw)} MW run through the line at this moment.` : ''
+    return mw >= 1 ? ` By calculation about ${count(mw)} MW run through the line at this moment.` : ''
   }
   const voltage = (kv: number): string => (kv ? `${count(kv * 1000)}-volt line` : 'High voltage line')
   const titleOf = (line: number): string => voltage(file.lines[line]?.kv ?? 0)
@@ -105,7 +125,7 @@ export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: numb
       detail:
         i >= file.towers
           ? `${words}, about ${feet(h)} feet high, seen from above in October 2026. It carries power from the gas turbines in Southaven to the data center.`
-          : `${name ? `${name}. ` : ''}${words}, ${measured ? '' : 'about '}${feet(h)} feet high${measured ? ', measured from the air' : ' (typical for its kind)'}.${line >= 0 ? flows(line) : ''}`,
+          : `${name ? `${name}. ` : ''}${words}. ${measured ? `It is ${feet(h)} feet high, measured from the air.` : `It is about ${feet(h)} feet high, like others of its kind.`}${line >= 0 ? flows(line) : ''}`,
       basis: i >= file.towers || !measured ? 'reconstructed' : 'observed',
       channel: 'power',
       at: new Vector3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t),
@@ -113,20 +133,31 @@ export function pickGrid(file: GridFile, state: GridState, ray: Ray, pixel: numb
     }
   }
 
+  /** What a station is there for. */
+  const purpose = (yard: number, e: number, n: number, feeds: boolean): string => {
+    const place = PLACES.find((p) => Math.hypot(e - p[0], n - p[1]) < p[2])
+    if (place) return place[3]
+    const { kv, owner } = file.yards[yard]!
+    if (owner && !UTILITY.test(owner)) return 'It serves this one customer.'
+    const volts = (v: number): string => count(Math.round(v) * 1000)
+    // Where lines of two voltages end, transformers join them
+    const levels = [...new Set(file.net.nodes.filter((q) => q.yard === yard).map((q) => q.kv))].sort((a, b) => b - a)
+    if (levels.length > 1) return `Transformers join lines of ${levels.slice(0, -1).map(volts).join(', ')} and ${volts(levels.at(-1)!)} volts here.`
+    if (!kv) return 'Transformers change the voltage of the lines here.'
+    if (kv < 50) return `A small station on the ${volts(kv)}-volt network that also feeds the streets.`
+    return `The lines arrive at ${volts(kv)} volts${feeds ? ' and leave at a few thousand' : ''}.`
+  }
+
   const station = (yard: number, node: number, at: Vector3, distance: number): Pick => {
     const y = file.yards[yard]
+    const k = file.yard + yard
     const out = state.taken[node] ?? 0
-    const weight = file.net.nodes[node]?.weight ?? 0
-    const units =
-      weight > 0.002
-        ? out >= 1
-          ? ` About ${count(out)} MW leave here for the streets around, judged by the size of the buildings nearest to it.`
-          : ' The streets around it are dark.'
-        : ''
+    const feeds = (file.net.nodes[node]?.weight ?? 0) > 0.002
+    const units = feeds ? (out >= 1 ? ` About ${count(out)} MW leave here for the streets around, judged by the size of the buildings nearest to it.` : ' The streets around it are dark.') : ''
     return {
       title: y?.name || 'Substation',
-      detail: `${y?.owner ? `${y.owner}. ` : ''}${y?.kv ? `The lines arrive at ${count(y.kv * 1000)} volts and leave at a few thousand.` : 'Here high voltage is brought down for the streets.'}${units}${ponds && units ? SCALE : ''}`,
-      basis: 'simulated',
+      detail: `${y?.owner ? `${y.owner}. ` : ''}${purpose(yard, s.x[k]!, -s.z[k]!, feeds)}${units}${ponds && units ? SCALE : ''}`,
+      basis: units ? 'simulated' : 'observed',
       channel: 'power',
       at,
       distance,

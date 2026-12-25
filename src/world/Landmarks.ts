@@ -6,7 +6,7 @@
  */
 import type { Mesh, Ray } from 'three'
 import { Vector3, Vector4 } from 'three'
-import { showLight, type ShowName } from '../city/gameNights'
+import { crowded, showLight, type ShowName } from '../city/gameNights'
 import type { Basis } from '../city/types'
 import { localParts } from '../core/time'
 import type { U } from '../render/globals'
@@ -42,7 +42,7 @@ interface MeshEntry {
   show?: ShowName
   /** First hour of the day it is there and the hour it leaves, in Memphis: [17, 11] stays overnight. For fine meshes only. */
   hours?: [number, number]
-  /** Only there while its `show` is on: people in the stands. For fine meshes only. */
+  /** Only there while people have come for its `show`: they themselves in the stands, their cars on the roof. For fine meshes only. */
   during?: boolean
 }
 
@@ -66,7 +66,7 @@ interface Fine {
   near: number
   fade: U<number>
   hours?: [number, number]
-  during?: U<Vector4>
+  during?: ShowName
 }
 
 /** Whether an hour of the day lies between two others; the first may be the later one. */
@@ -94,7 +94,7 @@ class Area {
     this.asked[0] = file.meshes.every((m) => m.near !== undefined)
   }
 
-  update(eye: Vector3, detail: number, day: number, hour: number): void {
+  update(eye: Vector3, detail: number, day: number, hour: number, full: ReadonlySet<ShowName>): void {
     const s = this.file.season
     // A last day before the first one lies in the next year.
     if (s && (s[0] <= s[1] ? day < s[0] || day > s[1] : day < s[0] && day > s[1])) {
@@ -109,7 +109,7 @@ class Area {
       const far = f.near * detail
       const t = (far - Math.max(0, eye.distanceTo(f.center) - f.radius)) / (far * 0.18)
       f.fade.value = Math.min(1, Math.max(0, t))
-      f.mesh.visible = t > 0 && (!f.hours || within(hour, f.hours)) && (!f.during || f.during.value.w > 0.5)
+      f.mesh.visible = t > 0 && (!f.hours || within(hour, f.hours)) && (!f.during || full.has(f.during))
     }
   }
 
@@ -128,7 +128,7 @@ class Area {
         engine.scene.add(mesh)
         if (!fade) continue
         const [x, y, z, radius] = d.sphere
-        this.fine.push({ mesh, fade, radius, near: e.near!, hours: e.hours, during: e.during && e.show ? this.shows.get(e.show) : undefined, center: new Vector3(x, y, z).add(mesh.position) })
+        this.fine.push({ mesh, fade, radius, near: e.near!, hours: e.hours, during: e.during ? e.show : undefined, center: new Vector3(x, y, z).add(mesh.position) })
       }
     })
   }
@@ -138,6 +138,8 @@ export class Landmarks implements System {
   readonly name = 'landmarks'
   private areas: Area[] = []
   private shows = new Map<ShowName, U<Vector4>>()
+  /** The programmes that have an audience at the moment. */
+  private full = new Set<ShowName>()
   private ctx!: Context
   private detail = 1
   private hour = NaN
@@ -177,9 +179,15 @@ export class Landmarks implements System {
     }
     if (this.shows.size) {
       const { ballpark, stadium } = floodlights(localParts(frame.ms))
-      for (const [name, u] of this.shows) u.value.set(...showLight(name, frame.ms, frame.light.lamps, name === 'stadium' ? stadium : ballpark, this.ctx.city.levers.event))
+      const { event } = this.ctx.city.levers
+      this.full.clear()
+      for (const [name, u] of this.shows) {
+        const floodlit = name === 'stadium' ? stadium : ballpark
+        u.value.set(...showLight(name, frame.ms, frame.light.lamps, floodlit, event))
+        if (crowded(name, frame.ms, floodlit, event)) this.full.add(name)
+      }
     }
-    for (const a of this.areas) a.update(frame.camera.position, this.detail, this.day, this.clock)
+    for (const a of this.areas) a.update(frame.camera.position, this.detail, this.day, this.clock, this.full)
   }
 
   /** Every landmark that can be pointed at. */

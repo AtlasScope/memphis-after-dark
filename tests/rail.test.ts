@@ -1,16 +1,17 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Texture } from 'three'
 import { describe, expect, it } from 'vitest'
 import { tracks } from '../src/city/crossings'
 import { STOCK } from '../src/city/consist'
 import { fromLocal, localParts } from '../src/core/time'
-import { lengthOfPath, placeOnPath, readNetwork } from '../src/city/network'
+import { lengthOfPath, placeOnPath } from '../src/city/network'
 import { approaching, arms, bridgeLoad, calls, closing, closings, CROSSINGS, DIAMONDS, doorsOpen, occupied, passages, trainAt, trains, WAYS, WAY_LENGTH, warningOf, type Train } from '../src/city/rail'
 import { railChannel } from '../src/city/railChannel'
 import { readRailWays } from '../src/city/railWays'
-import { running, trolleyNote, trolleys } from '../src/city/trolley'
+import { inShed, running, trolleyNote, trolleys } from '../src/city/trolley'
 import { decodeFleet } from '../src/workers/fleet.decode'
+import { decodeStreets, TRACK } from '../src/workers/roads.decode'
 import { platformDoors } from '../src/world/trains/doors'
 import { dress } from '../src/world/trains/looks'
 import { pose, Rail, seat, spot } from '../src/world/trains/ride'
@@ -31,48 +32,50 @@ describe('ways', () => {
     WAYS.forEach((n, i) => expect(Math.abs(lengthOfPath(ways.path(n)) - WAY_LENGTH[i]!), n).toBeLessThan(0.6))
   })
 
-  it('lie on the rails of the streets and of the bridges', () => {
-    const net = readNetwork(open('roads/network.bin'))
-    const cell = new Map<string, number[]>()
-    const at = (e: number, n: number) => `${Math.floor(e / 20)},${Math.floor(n / 20)}`
-    const add = (e: number, n: number, up: number) => {
-      const k = at(e, n)
-      const l = cell.get(k) ?? []
-      l.push(e, n, up)
-      cell.set(k, l)
+  // When this fails the streets were built again: run pipeline/rail_paths.py, which takes the heights of their rails.
+  it('lie on the rails that are drawn in the streets', () => {
+    type Piece = readonly [number, number, number, number, number, number]
+    const cells = new Map<string, Piece[]>()
+    const cell = (e: number, n: number) => `${Math.floor(e / 20)},${Math.floor(n / 20)}`
+    const folder = new URL('../public/data/roads/near/', import.meta.url)
+    for (const file of readdirSync(folder).filter((f) => f.endsWith('.bin'))) {
+      const t = decodeStreets(open(`roads/near/${file}`))
+      let first = 0
+      t.col['track.n']!.forEach((n, i) => {
+        // In paving the line is the top of the rail, elsewhere the rails stand on the ties.
+        const kind = t.col['track.kind']![i]!
+        const base = t.base + (kind === TRACK.street || kind === TRACK.crossing ? 0 : 0.165)
+        const point = (k: number) => [t.east + t.col['track.x']![k]! * t.step, t.north + t.col['track.y']![k]! * t.step, base + t.col['track.h']![k]! * t.stepH] as const
+        for (let k = first + 1; k < first + n; k++) {
+          const p = [...point(k - 1), ...point(k)] as const
+          const long = Math.hypot(p[3] - p[0], p[4] - p[1])
+          const met = new Set<string>()
+          for (let s = 0; s <= long + 5; s += 5) met.add(cell(p[0] + ((p[3] - p[0]) * Math.min(s, long)) / (long || 1), p[1] + ((p[4] - p[1]) * Math.min(s, long)) / (long || 1)))
+          for (const c of met) cells.set(c, [...(cells.get(c) ?? []), p])
+        }
+        first += n
+      })
     }
-    for (let t = 0; t < net.track.count; t++) {
-      const p = net.trackPath(t)
-      for (let m = 0; m < lengthOfPath(p); m += 1) {
-        const q = placeOnPath(p, m)
-        if (Math.hypot(q.east, q.north) < 7000) add(q.east, q.north, q.up)
-      }
-    }
-    const bridge = tracks().map((t) => ({ box: [Math.min(...t.points.map((p) => p[0])), Math.max(...t.points.map((p) => p[0]))] as const, points: t.points }))
-    let worst = 0
-    let sum = 0
-    let count = 0
-    for (const name of WAYS) {
-      const path = ways.path(name)
-      for (let m = 0; m < lengthOfPath(path); m += 37) {
-        const q = placeOnPath(path, m)
-        if (Math.hypot(q.east, q.north) > 6900) continue
-        // Within 130 metres of a bridge the rails of the streets still have to be led onto those of the bridge.
-        if (bridge.some((b) => q.east > b.box[0] - 130 && q.east < b.box[1] + 130 && q.north < -700 && q.north > -2400)) continue
-        let best = 9
+    const off: number[] = []
+    for (const name of WAYS)
+      for (let m = 0; m < lengthOfPath(ways.path(name)); m += 17) {
+        const q = ways.place(name, m)
+        let best = Infinity
         for (let i = -1; i < 2; i++)
-          for (let j = -1; j < 2; j++) {
-            const l = cell.get(at(q.east + i * 20, q.north + j * 20)) ?? []
-            for (let k = 0; k < l.length; k += 3) best = Math.min(best, Math.hypot(Math.max(0, Math.hypot(l[k]! - q.east, l[k + 1]! - q.north) - 0.5), l[k + 2]! - q.up))
-          }
-        worst = Math.max(worst, best)
-        sum += best
-        count++
+          for (let j = -1; j < 2; j++)
+            for (const [e, n, h, e2, n2, h2] of cells.get(cell(q.east + i * 20, q.north + j * 20)) ?? []) {
+              const f = Math.min(1, Math.max(0, ((q.east - e) * (e2 - e) + (q.north - n) * (n2 - n)) / ((e2 - e) ** 2 + (n2 - n) ** 2 || 1)))
+              const aside = Math.hypot(q.east - e - (e2 - e) * f, q.north - n - (n2 - n) * f)
+              if (aside < 1) best = Math.min(best, Math.abs(q.up - h - (h2 - h) * f))
+            }
+        if (best < 9) off.push(best)
       }
-    }
-    expect(count).toBeGreaterThan(5000)
-    expect(sum / count).toBeLessThan(0.03)
-    expect(worst).toBeLessThan(0.6)
+    off.sort((x, y) => x - y)
+    expect(off.length).toBeGreaterThan(5000)
+    expect(off[off.length >> 1]).toBeLessThan(0.02)
+    expect(off[Math.floor(off.length * 0.9)]).toBeLessThan(0.06)
+    // The rest are streets below the rails that the map does not know as underpasses: the drawn rails sag there, trains do not.
+    expect(off[off.length - 1]).toBeLessThan(3.2)
   })
 
   it('carry trains across the river exactly on the tracks of the bridges', () => {
@@ -321,7 +324,7 @@ describe('cars', () => {
         })
       }
     // Every model of a car or an engine is met sooner or later.
-    const all = stock.models.filter((m) => !/^(mast|machine|arm|truck)/.test(m))
+    const all = stock.models.filter((m) => !/^(mast|machine|arm|truck|tail)/.test(m))
     expect(all.filter((m) => !seen.has(m))).toEqual([])
   })
 
@@ -382,8 +385,11 @@ describe('trolleys', () => {
   it('stand in the barn today and say so', () => {
     const ms = fromLocal(2026, 12, 24, 20)
     const list = trolleys(ms)
-    expect(list).toHaveLength(4)
+    expect(list).toHaveLength(5)
     expect(list.every((t) => t.line === 'barn' && t.speed === 0)).toBe(true)
+    // One of them, the same every day, can be seen: it stands on the loop behind the barn.
+    expect(list.filter((t) => !inShed(t)).map((t) => t.car.number)).toEqual(['455'])
+    expect(trolleys(fromLocal(2025, 5, 2, 9)).filter((t) => !inShed(t)).map((t) => t.car.number)).toEqual(['455'])
     expect(trolleyNote(ms)).toMatch(/August 18, 2024/)
   })
 

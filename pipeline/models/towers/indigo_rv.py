@@ -8,7 +8,7 @@ import shapely
 
 from mesh_format import BRICK, CONCRETE, CORRUGATED, FLATS, LAMP, MATTE, METAL, OFFICE, PAINT, PARKING
 
-from .parts import Site, deck, parapet
+from .parts import Site, deck, parapet, ribbon
 
 TAUPE, STRIPE, NAVY, GREY, CORE = (193, 186, 172), (150, 156, 161), (50, 76, 124), (156, 162, 164), (222, 206, 182)
 SPANDREL, PIER, RIBS, INFILL = (184, 176, 160), (168, 163, 151), (146, 138, 122), (96, 88, 80)
@@ -33,11 +33,11 @@ def windows(b):
     dark = dict(frame=(70, 72, 76), glass=(40, 45, 50), blinds=0.45, use=FLATS, bar=0.05)
     return {
         "strip": b.glazing(bay=1.0, storey=S, w=0.86, h=1.95, lift=0.2, recess=0.1, mull=(0, 0.62), seed=0.31, level=0.006, **kw),
-        "slide": b.glazing(bay=1.22, storey=S, w=1.16, h=2.2, lift=-0.1, recess=0.05, seed=0.33, level=0.006, **dark),
-        "top": b.glazing(bay=0.93, storey=1.75, w=0.9, h=1.72, recess=0.06, seed=0.35, **kw),
+        "slide": ribbon(b, 1.22, S, 2.2, lift=-0.1, recess=0.05, seed=0.33, level=0.006, **dark),
+        "top": ribbon(b, 0.93, 1.75, 1.72, recess=0.06, seed=0.35, **kw),
         "deck": b.glazing(bay=5.65, storey=2.7, w=5.6, h=2.66, recess=0.35, frame=(120, 114, 102), glass=(8, 8, 8), bar=0.02, deck=True, level=0.012, use=PARKING, seed=0.37),
         "grille": b.glazing(bay=5.65, storey=1.5, w=5.6, h=1.46, recess=0.5, frame=(92, 58, 42), glass=(8, 8, 8), bar=0.03, deck=True, level=0.008, use=PARKING, seed=0.39),
-        "office": b.glazing(bay=2.8, storey=2.8, w=2.7, h=2.7, recess=0.25, mull=(1.35, 0), frame=(150, 150, 146), glass=(20, 24, 30), blinds=0.08, bar=0.05, seed=0.43, use=OFFICE),
+        "office": ribbon(b, 1.4, 2.8, 2.7, recess=0.25, frame=(150, 150, 146), glass=(20, 24, 30), blinds=0.08, bar=0.05, seed=0.43, use=OFFICE),
         "shop": b.glazing(bay=1.5, storey=3.0, w=1.44, h=2.9, recess=0.08, mull=(0, 2.2), frame=(60, 60, 62), glass=(34, 38, 42), bar=0.04, shop=True, seed=0.41),
     }
 
@@ -71,7 +71,7 @@ def front(b, fine, s, g, west):
     back = -0.16
     for a, c in spans:
         m = (a + c) / 2
-        w.wall(b, a, c, SLAB(18), SLAB(18) + 19 * S, d=back, part=g["slide"], cols=8, rows=19, color=(150, 140, 124), mat=PAINT, ao=0.62)
+        w.wall(b, a, c, SLAB(18), SLAB(18) + 19 * S, d=back, part=g["slide"], cols=4, rows=19, color=(150, 140, 124), mat=PAINT, ao=0.62)
         w.wall(b, a, c, ROOF - 0.1, SLAB(18), **stone)
         w.boxes(b, [(x, x + 0.04, SLAB(18), SOFFIT, back, -0.01) for x in (a - 0.04, c)], skip="FTB", color=TAUPE, mat=PAINT, ao=0.7)  # cheeks
         z = [SLAB(k) for k in range(19)]
@@ -158,10 +158,10 @@ def crown(b, fine, s, g):
             for a, c, k in zip(x, x[1:], kind):
                 w.boxes(b, [(a - 0.1, a + 0.1, z0, z1, -1.6, 0.02)], skip="TB", color=GREY, mat=PAINT)
                 if k:
-                    w.wall(b, a + 0.1, c - 0.1, z0, z1, d=-0.12, part=g["top"], cols=4, rows=1, color=(196, 196, 190), mat=PAINT)
+                    w.wall(b, a + 0.1, c - 0.1, z0, z1, d=-0.12, part=g["top"], cols=2, rows=1, color=(196, 196, 190), mat=PAINT)
                     w.boxes(fine, [(a + 0.1, c - 0.1, z0 + q, z0 + q + 0.05, -0.02, 0.03) for q in (0.25, 0.85)], skip="LR", color=(56, 62, 76), mat=PAINT)
                     continue
-                w.wall(b, a + 0.1, c - 0.1, z0, z1, d=-1.6, part=g["slide"], cols=4, rows=1, color=(120, 108, 96), mat=PAINT, ao=0.5)
+                w.wall(b, a + 0.1, c - 0.1, z0, z1, d=-1.6, part=g["slide"], cols=2, rows=1, color=(120, 108, 96), mat=PAINT, ao=0.5)
                 b.flat([w.pts(a, z0 + 0.01, 0), w.pts(c, z0 + 0.01, 0), w.pts(c, z0 + 0.01, -1.6), w.pts(a, z0 + 0.01, -1.6)], [(0, 1, 2, 3)], color=(110, 108, 104), ao=0.5)
                 b.flat([w.pts(a, z1 - 0.01, -1.6), w.pts(c, z1 - 0.01, -1.6), w.pts(c, z1 - 0.01, 0), w.pts(a, z1 - 0.01, 0)], [(0, 1, 2, 3)], color=(96, 82, 70), ao=0.4)
                 w.boxes(b, [(a + 0.1, c - 0.1, z0 + 0.95, z0 + 1.0, -0.06, 0.0)], skip="LR", color=(56, 62, 76), mat=PAINT)
@@ -264,7 +264,7 @@ def front_street(b, fine, s, g, w):
             w.boxes(fine, [(q - 0.025, q + 0.025, *DECKS[2], 0.02, 0.07) for q in np.arange(a + 0.1, e, 0.2)], skip="TB", color=(96, 60, 42), mat=METAL)
             w.boxes(b, [(a, e, -1.5, 1.6, 0, 0.1)], skip="LRB", **face)
     a, e = 0.65, 27.1
-    w.wall(b, a, e, -1.5, 4.7, d=-0.6, color=(136, 134, 128), mat=PAINT)
+    w.wall(b, a, e, -1.5, 5.4, d=-0.6, color=(136, 134, 128), mat=PAINT)
     w.boxes(b, [(a - 0.3, a, -1.5, 4.7, -0.6, 0.0), (e, e + 0.3, -1.5, 4.7, -0.6, 0.0)], skip="FTB", color=(136, 134, 128), mat=PAINT)
     w.wall(b, a + 2.2, a + 11.5, -0.2, 3.6, d=-0.55, part=g["shop"], cols=6, rows=1, color=(120, 124, 122), mat=PAINT)
     w.boxes(b, [(12.9, 16.4, -0.5, 3.7, -0.6, -0.5)], color=(32, 34, 38), mat=PAINT)

@@ -193,7 +193,7 @@ void main() {
     float shade = step(who, 0.38);
     s.albedo = mix(s.albedo, mix(vec3(0.012, 0.014, 0.017), vec3(0.55), shade * 0.8), pane);
     s.rough = mix(s.rough, 0.07, pane * (1.0 - shade));
-    float glow = vLook.z * mix(0.055 * (0.6 + 0.8 * fract(who * 17.0)), 0.012, shade);
+    float glow = vLook.z * mix(0.030 * (0.6 + 0.8 * fract(who * 17.0)), 0.007, shade);
     s.emissive += vec3(1.0, 0.86, 0.68) * glow * pane;
   } else if (mat == 22) {
     s.rough = 0.42;
@@ -254,7 +254,7 @@ void main() {
   if (fin && vLook.w > 0.0) {
     vec4 a = texelFetch(tJoints, ivec2(1, model), 0);
     float y = saturate((vModel.y - a.x) / (a.w - a.x));
-    s.emissive += s.albedo / PI * vec3(1.0, 0.95, 0.86) * vLook.w * 0.085 * mix(1.0, 0.25, smoothstep(0.1, 1.0, y));
+    s.emissive += s.albedo / PI * vec3(1.0, 0.95, 0.86) * vLook.w * 0.013 * mix(1.0, 0.25, smoothstep(0.1, 1.0, y));
   }
   if (uLampOn > 0.0 && mat != 26) {
     vec4 flood = gateLight(w, vState.w);

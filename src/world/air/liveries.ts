@@ -29,6 +29,8 @@ export interface Livery {
 }
 
 const WHITE: RGB = [214, 216, 220]
+/** Letters on a coloured skin: a plain bright white, or they would look grey beside light blue. */
+const CHALK: RGB = [246, 247, 248]
 // Paint is darker than the colour of the brand on paper: these are read from photographs of the aircraft in daylight.
 const PURPLE: RGB = [62, 20, 112]
 const ORANGE: RGB = [234, 82, 12]
@@ -36,13 +38,13 @@ const SILVER: RGB = [196, 202, 208]
 
 export const LIVERIES: Record<string, Livery> = {
   fedex: { fedex: true, body: WHITE, rear: PURPLE, belly: [204, 207, 211], cowl: WHITE, tip: PURPLE },
-  southwest: { title: 'southwest', pattern: PATTERN.bands, body: [48, 76, 178], rear: [48, 76, 178], belly: [40, 62, 150], cowl: [48, 76, 178], tip: [213, 43, 30], ink: WHITE, more: [[213, 43, 30], [255, 182, 18], [190, 196, 204]] },
+  southwest: { title: 'southwest', pattern: PATTERN.bands, body: [48, 76, 178], rear: [48, 76, 178], belly: [40, 62, 150], cowl: [48, 76, 178], tip: [213, 43, 30], ink: CHALK, more: [[213, 43, 30], [255, 182, 18], [190, 196, 204]] },
   american: { title: 'american', pattern: PATTERN.flag, body: SILVER, rear: SILVER, belly: [178, 184, 190], cowl: SILVER, tip: SILVER, ink: [58, 76, 100], more: [[190, 30, 45], [0, 62, 126], [226, 229, 233]] },
   delta: { title: 'delta', pattern: PATTERN.widget, body: WHITE, rear: [0, 48, 100], belly: [0, 48, 100], cowl: [0, 48, 100], tip: WHITE, ink: [0, 48, 100], more: [[200, 16, 46], [150, 14, 38], [0, 48, 100]], line: -1.25 },
   united: { title: 'united', pattern: PATTERN.globe, body: WHITE, rear: [0, 82, 166], belly: [176, 182, 190], cowl: [0, 60, 130], tip: [0, 82, 166], ink: [0, 60, 130], more: [[60, 140, 210], [0, 60, 130], WHITE], line: -0.75 },
   allegiant: { title: 'allegiant', pattern: PATTERN.sun, body: WHITE, rear: [0, 72, 150], belly: [226, 229, 233], cowl: [0, 72, 150], tip: [240, 130, 30], ink: [0, 72, 150], more: [[250, 170, 30], [240, 120, 30], [0, 72, 150]] },
   frontier: { title: 'frontier', pattern: PATTERN.sun, body: WHITE, rear: [30, 110, 70], belly: [210, 216, 214], cowl: WHITE, tip: [30, 110, 70], ink: [0, 90, 60], more: [[90, 140, 90], [200, 190, 150], [30, 110, 70]] },
-  breeze: { title: 'breeze', pattern: PATTERN.plain, body: [120, 196, 232], rear: [16, 60, 140], belly: [16, 60, 140], cowl: [16, 60, 140], tip: [16, 60, 140], ink: WHITE, line: -0.9 },
+  breeze: { title: 'breeze', pattern: PATTERN.plain, body: [120, 196, 232], rear: [16, 60, 140], belly: [16, 60, 140], cowl: [16, 60, 140], tip: [16, 60, 140], ink: CHALK, line: -0.9 },
   ups: { title: 'ups', pattern: PATTERN.gold, body: WHITE, rear: [72, 44, 26], belly: [72, 44, 26], cowl: WHITE, tip: [72, 44, 26], ink: [72, 44, 26], more: [[250, 184, 30], [72, 44, 26], [250, 184, 30]], line: -1.7 },
   kalitta: { title: 'kalitta', pattern: PATTERN.gold, body: WHITE, rear: [140, 22, 32], belly: [200, 204, 208], cowl: WHITE, tip: [140, 22, 32], ink: [140, 22, 32], more: [[214, 160, 60], [140, 22, 32], [214, 160, 60]], line: -1.9 },
   airforce: { title: 'force', body: [118, 123, 126], rear: [118, 123, 126], belly: [118, 123, 126], cowl: [118, 123, 126], tip: [118, 123, 126], ink: [46, 50, 54] },

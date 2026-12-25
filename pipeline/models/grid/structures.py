@@ -283,9 +283,10 @@ def bend(name="corner", top=40.0, string=4.4):
     return s
 
 
-def delta(name="delta", top=34.5, beam=5.15, reach=12.5, phase=9.2, waist=15.45, foot=4.4, neck=2.5, string=4.6, peak=7.2, vee=True, leg=0.095):
+def delta(name="delta", top=34.5, beam=5.15, reach=12.5, phase=9.2, waist=15.45, foot=4.4, neck=2.5, string=4.6, peak=7.2, vee=True, leg=0.095, legs=(7.65, 5.6), horn=(4.6, 6.6), crotch=12.0):
     """500 kV, one circuit, three phases side by side under a bridge that stands on a V. Read from 290 of them: most hang
-    their wires on single strings at the ends of the bridge, a quarter in a V of two strings nearer to the middle."""
+    their wires on single strings at the ends of the bridge, a quarter in a V of two strings nearer to the middle. legs:
+    where the outer legs and the uprights meet the bridge; horn: its foot; crotch: how far the V starts under the bridge."""
     s = Structure(name, top, waist=waist, foot=foot, neck=neck)
     cage(s, [(y, lerp(foot, neck, y / waist), lerp(foot, neck, y / waist)) for y in panels(waist, foot, neck, 0.75, 4)], leg=leg, brace=0.045)
     yb = top - beam  # lower edge of the bridge
@@ -295,11 +296,11 @@ def delta(name="delta", top=34.5, beam=5.15, reach=12.5, phase=9.2, waist=15.45,
     knee = yb - 5.2  # where the two legs of a side meet; from there on one leg and an upright carry the bridge
     for side in (-1, 1):
         for z in (-1, 1):
-            o0, o1 = np.array((side * neck, waist, z * deep(waist))), np.array((side * 7.65, yb, z * d))
+            o0, o1 = np.array((side * neck, waist, z * deep(waist))), np.array((side * legs[0], yb, z * d))
             joint = lerp(o0, o1, (knee - waist) / (yb - waist))
-            i0 = np.array((0.0, yb - 12.0, z * deep(yb - 12.0) * 0.97))
+            i0 = np.array((0.0, yb - crotch, z * deep(yb - crotch) * 0.97))
             s.bar(tuple(o0), tuple(o1), 0.075, level=MAIN).bar(tuple(i0), tuple(joint), 0.065, level=MAIN)
-            s.bar(tuple(o0), tuple(i0), 0.055, level=MAIN).bar(tuple(joint), (side * 5.6, yb, z * d), 0.05, level=MAIN)
+            s.bar(tuple(o0), tuple(i0), 0.055, level=MAIN).bar(tuple(joint), (side * legs[1], yb, z * d), 0.05, level=MAIN)
             for j in range(5):
                 f, g = j / 5, (j + 1) / 5
                 p, q, r, u = lerp(o0, joint, f), lerp(i0, joint, f), lerp(o0, joint, g), lerp(i0, joint, g)
@@ -308,17 +309,17 @@ def delta(name="delta", top=34.5, beam=5.15, reach=12.5, phase=9.2, waist=15.45,
                     s.bar(tuple(r), tuple(u), 0.035)
             for j in range(3):
                 f, g = j / 3, (j + 1) / 3
-                p, q = np.array((side * 5.6, yb, z * d)), o1
+                p, q = np.array((side * legs[1], yb, z * d)), o1
                 s.bar(tuple(lerp(joint, q if j % 2 else p, f)), tuple(lerp(joint, p if j % 2 else q, g)), 0.03, level=FINE)
         for j in range(5):
             f, g = j / 5, (j + 1) / 5
-            o0, o1 = np.array((side * neck, waist, -deep(waist))), np.array((side * 7.65, yb, -d))
+            o0, o1 = np.array((side * neck, waist, -deep(waist))), np.array((side * legs[0], yb, -d))
             p, q = lerp(o0, o1, f), lerp(o0, o1, g) * (1, 1, -1)
             s.bar(tuple(p), tuple(q), 0.03, level=FINE).bar(tuple(p * (1, 1, -1)), tuple(q * (1, 1, -1)), 0.03, level=FINE)
-        s.bar((side * (neck * 0.5 + 0.2), waist + 1.2, 0), (side * 5.9, knee, 0), 1.25, 0.3, level=FAR, dense=0.38)
-        s.bar((side * 5.9, knee, 0), (side * 6.7, yb, 0), 0.25, 1.0, level=FAR, dense=0.3)
+        s.bar((side * (neck * 0.5 + 0.2), waist + 1.2, 0), (joint[0], knee, 0), 1.25, 0.3, level=FAR, dense=0.38)
+        s.bar((joint[0], knee, 0), (side * sum(legs) / 2, yb, 0), 0.25, 1.0, level=FAR, dense=0.3)
         # Horns for the shield wires, leaning outwards
-        inner, outer = (5.9, 8.7) if peak > 9 else (peak - 2.6, peak - 0.6)
+        inner, outer = horn
         for z in (-d, d):
             s.bar((side * inner, yb + up, z), (side * peak, top, 0), 0.045, level=MAIN).bar((side * outer, yb + up, z), (side * peak, top, 0), 0.045, level=MAIN)
             for f, g in ((0.0, 0.35), (0.35, 0.7)):
@@ -329,7 +330,8 @@ def delta(name="delta", top=34.5, beam=5.15, reach=12.5, phase=9.2, waist=15.45,
     # The bridge: a box girder that narrows towards both ends
     n = 14
     xs = np.linspace(-reach, reach, n + 1)
-    h = np.where(np.abs(xs) > 8.7, up * (1 - 0.85 * (np.abs(xs) - 8.7) / (reach - 8.7)), up)
+    end = max(8.7, horn[1])
+    h = np.where(np.abs(xs) > end, up * (1 - 0.85 * (np.abs(xs) - end) / (reach - end)), up)
     for j in range(n):
         for z in (-d, d):
             s.bar((xs[j], yb, z), (xs[j + 1], yb, z), 0.055, level=MAIN).bar((xs[j], yb + h[j], z), (xs[j + 1], yb + h[j + 1], z), 0.055, level=MAIN)
@@ -555,17 +557,21 @@ def towers():
     strain = dict(arms=((5.2, 6.2), (5.8, 10.8), (5.2, 15.3)), cap=5.4, head=2.0, foot=5.3, neck=1.35, string=1.5, rise=2.0, leg=0.1, brace=0.045, knee=(2.8, 0.7))
     k = [
         double(),
+        # The lighter one, nearly as common in the west of the city: 260 of them
+        double("doubleslim", 35.0, ((3.65, 4.8), (4.45, 9.25), (3.65, 13.2)), 4.4, 1.7, 2.95, 0.9, 2.1, 0.5, 0.065, 0.032),
         # Where the line bends sharply or ends (214 of them), and two that lean their strings into a gentle bend (103, 73)
         double("strain", 38.0, **strain),
         double("angle", 38.0, ((5.2, 4.5), (6.1, 10.0), (5.2, 15.0)), 6.1, 2.3, 4.1, 1.15, 2.9, 2.3, 0.085, 0.04, (2.8, 0.95)),
         double("anglewide", 38.0, ((6.05, 4.5), (6.65, 10.6), (5.95, 16.2)), 6.8, 2.3, 4.1, 1.35, 3.0, 2.3, 0.09, 0.042, (2.9, 0.95)),
-        double("doubletall", 76.0, foot=7.3, neck=1.15, leg=0.12, brace=0.05),
+        # Beside the lake south of the city: 62 to 77 m, four of them
+        double("doubletall", 76.0, ((5.85, 4.75), (7.2, 11.75), (5.8, 18.0)), 7.3, 2.6, 7.7, 1.45, 2.5, 2.2, 0.12, 0.05, (3.0, 0.8)),
         waisted(),
         umbrella(),
         umbrella("umbrellathree", three=True),
-        delta(),
-        delta("deltaend", phase=12.1, peak=10.0, vee=False),
-        delta("deltatall", 90.0, waist=70.9, foot=9.4, neck=3.4, phase=12.1, string=5.0, peak=10.0, vee=False, leg=0.15),
+        delta(legs=(5.9, 3.5), crotch=11.3),
+        delta("deltaend", phase=12.1, peak=10.0, vee=False, horn=(5.9, 8.7), crotch=11.3),
+        # On both banks of the Mississippi and of the lake: 88 to 94 m, the tallest four
+        delta("deltatall", 92.0, 4.75, 15.9, 15.5, 73.6, 10.8, 3.1, 4.5, 11.0, False, 0.15, (8.7, 6.0), (7.6, 10.2), 13.4),
         bend(),
         frame("hframe115", 18.0, 1.95, 4.0, 3.75, 1.9, 1.75, (3.5, 6.6), True),
         frame(),

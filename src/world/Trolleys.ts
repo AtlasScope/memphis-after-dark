@@ -4,7 +4,8 @@
  */
 import { Vector2, Vector3, type Ray } from 'three'
 import { loadRailWays, type RailWays } from '../city/railWays'
-import { LENGTH, tellTrolley, trolleyAt, trolleys, type Trolley, type TrolleyType } from '../city/trolley'
+import { inShed, LENGTH, tellTrolley, trolleyAt, trolleys, type Trolley, type TrolleyType } from '../city/trolley'
+import { clamp } from '../core/math'
 import { hash01 } from '../core/random'
 import { LENS } from '../render/globals'
 import { LightField } from '../render/Lights'
@@ -14,11 +15,14 @@ import { stockPictures } from './Trains'
 import { aim } from './trains/lamps'
 import { pose, seatOn, spot, sway, through, type Box, type Pose } from './trains/ride'
 import { routesOf } from './trains/routes'
+import { Shade, type Shape } from './trains/Shade'
 import { blank, Stock } from './trains/Stock'
 import type { Context, Followable, Frame, Pick, System } from './World'
 
-/** Beyond this a car is a pixel or two. */
+/** Metres. Beyond the first a car is a pixel or two. One out of service is a small matter and goes earlier, and those in the shed show only from close by. */
 const REACH = 7000
+const STORED = 1100
+const SHED = 80
 const PAINT = ['red', 'green', 'white', 'blue', 'lilac', 'gold', 'orange', 'ochre'] as const
 const SIGN = { main: 'MAIN STREET', riverfront: 'RIVERFRONT LOOP', madison: 'MEDICAL CENTER', barn: 'NOT IN SERVICE' } as const
 /** The tracks of each line, for the lens; the barn is none. */
@@ -38,6 +42,7 @@ export class Trolleys implements System {
   private ctx!: Context
   private ways!: RailWays
   private lamps!: LightField
+  private shade = new Shade('rail', 32)
   private routes!: PathField
   private shown = ''
   private size = new Vector2()
@@ -45,14 +50,17 @@ export class Trolleys implements System {
   private seen: Seen[] = []
   private ms = 0
   private copy = blank()
+  private under = pose()
+  private shape: Shape = { half: 7, wide: 1.32, low: 0.75, high: 3.6, trucks: 4 }
   private at: [number, number, number] = [0, 0, 0]
 
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
     this.ways = await loadRailWays(ctx.loader.base)
-    this.lamps = new LightField(96, true, true, 'rail')
+    // A phone has no calls to spare for trolleys in puddles.
+    this.lamps = new LightField(96, true, ctx.quality.tier !== 'low', 'rail')
     this.lamps.mesh.visible = false
-    ctx.engine.scene.add(this.lamps.mesh)
+    ctx.engine.scene.add(this.lamps.mesh, this.shade.mesh)
     this.routes = new PathField({ channel: 'rail', color: '#D9A066', width: 1.7, span: 500, speed: 5, steady: 0.2, even: true }).addTo(ctx.engine.scene)
     this.routes.set([])
   }
@@ -62,7 +70,7 @@ export class Trolleys implements System {
     const { loader, pool, quality, engine } = this.ctx
     loader.add('models/trolleys.bin', 1, async (r) => {
       const [data, images] = await Promise.all([r.arrayBuffer().then((b) => pool.run<FleetData>('fleet', b)), stockPictures(this.ctx)])
-      this.stock = new Stock(data, 128, { channel: 'rail', highShadows: quality.highShadows, detail: quality.detail, ...images })
+      this.stock = new Stock(data, 128, { channel: 'rail', highShadows: quality.highShadows, detail: quality.detail, reflect: quality.tier !== 'low', ...images })
       this.stock.mesh.visible = false
       engine.scene.add(this.stock.mesh)
     })
@@ -83,7 +91,7 @@ export class Trolleys implements System {
         for (const track of TRACKS[t.line]) lines.add(track)
         const p = seatOn(this.ways, t.way, t.metres, TRUCKS[t.car.type], pose())
         const away = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
-        if (away < REACH) list.push({ t, p, away })
+        if (away < (t.line !== 'barn' ? REACH : inShed(t) ? SHED : STORED)) list.push({ t, p, away })
       }
     if (list.length && !this.asked) this.fetch()
     // The lens shows the lines whose cars are out at this moment.
@@ -100,9 +108,11 @@ export class Trolleys implements System {
     if (!stock) return
     stock.begin()
     lamps.begin()
+    this.shade.begin()
     for (const { t, p, away } of list) this.car(stock, t, p, away, f.light.lamps)
     stock.end()
     lamps.end()
+    this.shade.end()
   }
 
   private car(stock: Stock, t: Trolley, p: Pose, away: number, dark: number): void {
@@ -134,13 +144,17 @@ export class Trolleys implements System {
     c.scheme = stock.scheme(car.type)
     c.number = Number(car.number)
     c.seed = hash01(Number(car.number), 3)
-    c.fade = 1
+    c.fade = serves ? 1 : clamp((STORED - away) / (STORED * 0.25), 0, 1)
     c.lit = lit
     c.words = stock.word(SIGN[t.line]) + (t.second ? 32768 : 0)
     c.boxes = -1
     c.lead = -1
     const body = stock.add(c)
     c.lead = body
+    const { shape } = this
+    shape.half = LENGTH[car.type] / 2
+    shape.trucks = TRUCKS[car.type]
+    this.shade.add(p, shape, 0, c.fade, away)
     if (away < stock.reach() + 20) {
       const glass = `${car.type}.glass`
       c.model = stock.model(glass)
@@ -172,7 +186,6 @@ export class Trolleys implements System {
     }
     this.seen.push({ id: car.number, car: 0, trolley: t, x: p.x, y: p.y, z: p.z, heading, half: LENGTH[car.type] / 2, high: 4 })
   }
-  private under = pose()
 
   beforePass(_camera: unknown, pass: 'main' | 'reflection'): void {
     this.stock?.beforePass(pass)
@@ -211,6 +224,15 @@ export class Trolleys implements System {
         const p = seatOn(this.ways, now.way, now.metres, TRUCKS[now.car.type], pose())
         const out = now.speed < 0 // backing out of the barn against the count of the metres
         return { x: p.x, y: p.y + 1.6, z: p.z, heading: out ? p.heading + Math.PI : p.heading, speed: Math.abs(now.speed) }
+      },
+      inside: (at) => {
+        const now = trolleyAt(t.id, at)
+        const eye = this.stock?.about(this.stock.model(t.car.type)).marks.eye
+        if (!now || !eye) return null
+        // Standing in the aisle towards the rear, so that the whole car lies ahead.
+        const p = seatOn(this.ways, now.way, now.metres, TRUCKS[now.car.type], pose())
+        const [x, y, z] = spot(p, 0, eye[1]!, Math.abs(eye[2]!) * 0.8)
+        return { x, y, z, heading: p.heading }
       },
     }
   }

@@ -69,6 +69,15 @@ vec4 herring(vec2 p, float wide, float joint, float f) {
   return vec4(hash12(id + (lying ? 0.0 : 71.0)), 1.0 - smoothstep(joint * 0.5 - f * 0.5, joint * 0.5 + f * 0.5 + 1e-4, e), id);
 }
 
+/**
+ * Grain of cast concrete. The slabs of the shared sheet are five feet wide and have joints of their own, square to the
+ * compass; only the inside of one of its four slabs is used, mirrored where ours are larger, and ours have their joints.
+ */
+vec4 concrete(vec2 p, float id, vec2 dx, vec2 dy) {
+  vec2 k = 0.04 + 1.42 * abs(fract(p / 2.84) * 2.0 - 1.0);
+  return detailLayer(9, k + 1.5 * vec2(step(0.5, id), step(0.5, fract(id * 7.0))), dx, dy);
+}
+
 void main() {
   vec3 w = vWorld;
   vec2 en = vec2(w.x, -w.z);
@@ -107,12 +116,15 @@ void main() {
         float wheel = exp(-sq(abs(f) - 0.265) / 0.006);
         albedo *= 1.0 + show * worn * (slab ? -0.20 * oil - 0.10 * wheel : -0.15 * oil + 0.07 * wheel);
         rough -= 0.10 * wheel * show;
-        snowy = 1.0 - 0.75 * wheel - 0.35 * oil;
+        // In snow the tracks wander, and lanes that few use stay white.
+        float drift = (vnoise(vec2(s * 0.06, floor(t) * 5.0)) - 0.5) * 0.22, used = smoothstep(0.15, 0.75, vnoise(vec2(s * 0.011, floor(t) * 3.0 + 60.0)));
+        snowy = 1.0 - (0.62 * exp(-sq(abs(f - drift) - 0.265) / 0.011) + 0.22 * exp(-sq(f - drift) / 0.03)) * used * (0.7 + 0.6 * vnoise(vec2(s * 0.5, t * 6.0)));
       } else albedo *= 1.0 + 0.10 * show;
     }
+    float id = 0.0;
     if (slab) {
       float j = max(stripes(s + 0.4, 4.57, 0.02, length(vec2(ux.x, uy.x))), lanes > 0.5 ? stripes(t + 0.003, 1.0, 0.006, length(vec2(ux.y, uy.y))) : 0.0);
-      float id = hash12(floor(vec2(s / 4.57 + 0.0875, t)));
+      id = hash12(floor(vec2(s / 4.57 + 0.0875, t)));
       albedo *= (1.0 + 0.10 * (id - 0.5) * mid) * (1.0 - 0.55 * j);
       cavity = 1.0 - 0.5 * j;
     } else if (stamped) {
@@ -153,7 +165,7 @@ void main() {
           rough -= 0.3 * bead * tired * close;
         }
       }
-      vec4 d = detailLayer(slab ? 9 : 8, en, ex, ey);
+      vec4 d = slab ? concrete(en, id, ex, ey) : detailLayer(8, en, ex, ey);
       albedo *= mix(1.0, 2.0 * d.b, close * 0.9);
       N = normalize(N + vec3(-(d.r - 0.5), 0.0, d.g - 0.5) * 2.2 * close);
       cavity *= mix(1.0, saturate(0.5 + d.a), close * 0.6);
@@ -177,7 +189,7 @@ void main() {
     rough = 0.88;
     if (close > 0.0) {
       // The face of a kerb stands upright: seen in plan its grain would run down it in streaks.
-      vec4 d = vKind == 2 ? detailLayer(9, en, ex, ey) : detailLayer(9, vUv, ux, uy);
+      vec4 d = vKind == 2 ? concrete(fract(q / size) * 1.42, age, ex, ey) : concrete(vUv + vec2(0.0, 0.6), age, ux, uy);
       albedo *= mix(1.0, 2.0 * d.b, close * 0.7);
       N = normalize(N + vec3(-(d.r - 0.5), 0.0, d.g - 0.5) * 1.2 * close);
       // Gum and drips

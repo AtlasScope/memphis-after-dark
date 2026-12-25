@@ -11,7 +11,7 @@ import signs_east as se
 import signs_west as sw
 from kit import *
 from kit import BLACK, LIT, SITE
-from mesh_format import BRICK, CONCRETE, CORRUGATED, FLATS, GLASS, LAMP, LATTICE, MATTE, METAL, PAINT, STONE, WAREHOUSE, WITH_LAMPS, WOOD
+from mesh_format import BRICK, CONCRETE, CORRUGATED, FLATS, GLASS, LAMP, MATTE, METAL, PAINT, STONE, WAREHOUSE, WITH_LAMPS, WOOD
 from neon import Sign
 
 
@@ -34,14 +34,16 @@ def lights(fr, s0, s1, n, y0, y1, frame, place, look, gap=0.12, depth=0.16, spli
 
 
 def table(b, fr, s, out, color=(196, 60, 50)):
-    """Pub table with two chairs."""
+    """Pub table with two steel chairs."""
     c = fr.at(s, 0, out)
     b.lathe([(0.26, 0.0), (0.05, 0.04), (0.035, 0.7), (0.34, 0.71), (0.34, 0.75), (0.0, 0.75)], center=c, sides=8, color=color, mat=PAINT)
     for k in (-1, 1):
         q = fr.at(s + 0.62 * k, 0.24, out)
         b.box(q + [0, 0.2, 0], (0.4, 0.05, 0.4), yaw=fr.yaw, color=(44, 60, 96), mat=PAINT)
         b.box(q + fr.right * 0.19 * k + [0, 0.45, 0], (0.05, 0.5, 0.4), yaw=fr.yaw, color=(44, 60, 96), mat=PAINT)
-        b.box(q, (0.3, 0.46, 0.3), yaw=fr.yaw, color=(20, 20, 22), mat=LATTICE)
+        for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            foot, seat = fr.at(s + 0.62 * k + 0.19 * x, 0.0, out + 0.19 * z), fr.at(s + 0.62 * k + 0.16 * x, 0.43, out + 0.16 * z)
+            b.beam(foot, seat, 0.024, 0.024, color=(44, 46, 50), mat=METAL)
 
 
 def bb_kings(bl):
@@ -290,6 +292,7 @@ def schwab_front(fr, xs, w, y0, h, arched_, top, S, board, entry):
                 u, v = v, u
             part2 = pane(b, out, 2.4, white, bar=0.03, level=0.0, blinds=0.0)
             b.wall((u[0], -u[1]), (v[0], -v[1]), fr.y + 0.58, fr.y + 2.98, part=part2, cols=1, rows=1, color=white, mat=PAINT)
+            Rooms.add(Front(fr.block, u + fr.block.origin, v + fr.block.origin, fr.y), 0.03, out - 0.03, 0.62, 2.94, 0.014, "a-schwab", "shop")
     shopfront(fr, e0, e1, 3.0, [("DD", 1.0)], "a-schwab", "shop", green, transom=False, deep=1.2)
     return stone
 

@@ -8,6 +8,56 @@ export interface Job {
   signal: AbortController
 }
 
+/** How long a download may stand still before it is asked for again, milliseconds. */
+const PATIENCE = 40_000
+
+/** One attempt at a download. A connection that has died without a word would hold its place in the queue for good, so silence ends it. */
+class Line {
+  private end = new AbortController()
+  private timer: ReturnType<typeof setTimeout> | undefined
+
+  constructor(
+    private job: AbortSignal,
+    private patience: number,
+  ) {
+    if (job.aborted) this.end.abort()
+    job.addEventListener('abort', this.stop)
+    this.wait()
+  }
+
+  get signal(): AbortSignal {
+    return this.end.signal
+  }
+
+  private stop = (): void => this.end.abort()
+
+  private wait(): void {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(this.stop, this.patience)
+  }
+
+  /** The same response, with every arriving piece counted as a sign of life. What follows the last piece is our own work and may take its time. */
+  watch(r: Response): Response {
+    if (!r.body) {
+      clearTimeout(this.timer)
+      return r
+    }
+    const heard = new TransformStream<Uint8Array, Uint8Array>({
+      transform: (piece, out) => {
+        this.wait()
+        out.enqueue(piece)
+      },
+      flush: () => clearTimeout(this.timer),
+    })
+    return new Response(r.body.pipeThrough(heard), { status: r.status, headers: r.headers })
+  }
+
+  close(): void {
+    clearTimeout(this.timer)
+    this.job.removeEventListener('abort', this.stop)
+  }
+}
+
 export class Loader {
   private queue: Job[] = []
   private active = 0
@@ -50,11 +100,12 @@ export class Loader {
 
   private async start(job: Job): Promise<void> {
     for (let attempt = 0; attempt < 3; attempt++) {
+      const line = new Line(job.signal.signal, PATIENCE * 2 ** attempt)
       try {
-        const r = await fetch(this.base + job.url, { signal: job.signal.signal })
+        const r = await fetch(this.base + job.url, { signal: line.signal })
         if (!r.ok) throw new Error(`${r.status} ${job.url}`)
         this.bytes += Number(r.headers.get('content-length') ?? 0)
-        await job.run(r)
+        await job.run(line.watch(r))
         break
       } catch (e) {
         if (job.signal.signal.aborted) break
@@ -62,6 +113,8 @@ export class Loader {
           this.failures++
           console.warn('Could not load', job.url, e)
         } else await new Promise((ok) => setTimeout(ok, 400 * (attempt + 1)))
+      } finally {
+        line.close()
       }
     }
     this.active--

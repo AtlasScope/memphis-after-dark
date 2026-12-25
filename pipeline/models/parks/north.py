@@ -314,7 +314,7 @@ def garden(b, f, site):
     m.lathe([(1.7, 0.04), (0.0, 0.0)], sides=16, color=(80, 62, 46), mat=WOOD)
     for k in range(7):
         a = k * 0.9 + 0.2
-        m.tube([(1.25 * np.cos(a), 0.05, 1.25 * np.sin(a)), (1.55 * np.cos(a + 0.12), -2.7, 1.55 * np.sin(a + 0.12))], [0.09, 0.12], sides=6, caps=False, color=(120, 100, 80), mat=WOOD)
+        timber(m, [(1.25 * np.cos(a), 0.05, 1.25 * np.sin(a)), (1.55 * np.cos(a + 0.12), -2.7, 1.55 * np.sin(a + 0.12))], [0.09, 0.12], sides=6, seed=k, caps=False)
     place(b, m, 431.4, 305.6, g0 + 2.5, 0, site)
     place(f, h, 431.4, 305.6, g0 + 2.5, 0, site)
     for e, n, r, gap, turn, seed in ((452.8, 308.4, 2.1, 2.2, 200, 31), (437.4, 299.4, 1.6, 1.7, 20, 32), (424.0, 304.2, 1.5, 2.0, 100, 33)):

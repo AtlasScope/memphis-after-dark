@@ -28,6 +28,7 @@ import { lampMaterial } from './Lamps'
 import { Listed } from './Listed'
 import { TONES, type Tones } from './tones'
 import find from '../../render/shaders/traffic.wide.glsl?raw'
+import light from '../../render/shaders/traffic.light.glsl?raw'
 import lampVert from '../../render/shaders/traffic.lamp.vert.glsl?raw'
 import boxVert from '../../render/shaders/traffic.box.vert.glsl?raw'
 import boxFrag from '../../render/shaders/traffic.box.frag.glsl?raw'
@@ -89,7 +90,7 @@ export class Wide {
       uNear: { value: o.near },
     }
     this.lamps = new Listed(12288, 12, (tPick) =>
-      lampMaterial(find + lampVert, { ...shared, tPick, uTrim: { value: this.trim }, uDark: { value: this.dark }, uOpen: this.open, uMore: { value: o.more } }, { WIDE: 1 }),
+      lampMaterial(find + light + lampVert, { ...shared, tPick, uTrim: { value: this.trim }, uDark: { value: this.dark }, uOpen: this.open, uMore: { value: o.more } }, { WIDE: 1 }),
     )
     this.lamps.mesh.name = 'lamps of the wide city'
     this.lamps.mesh.renderOrder = 600.5
@@ -362,6 +363,48 @@ export class Wide {
     bodies.add(who, hx - (tx / tl) * m, hy - Math.tan(slope) * m, hz - (tz / tl) * m, turn, slope, 0, 0, metres, this.tones.paints[trailer * TONES + tone]!, trailer, state & ~STATE.driver, shown * this.level, seed, 0, 0, ex, ey, ez, speed)
   }
 
+  /** Who row r of the window at a moment is. */
+  traveller(r: number, t: number): Traveller | null {
+    const w = this.window(Math.floor(t / WINDOW))
+    if (!w) return null
+    const word = w.rows[r * 4]!
+    const model = (word >>> 21) & 31
+    const seed = (w.rows[r * 4 + 2]! >>> 16) / 65536
+    return { strand: word & 65535, number: w.rows[r * 4 + 3]!, model, trailer: word >>> 26, paint: this.tones.paints[model * TONES + Math.floor(seed * 63.99)]!, seed }
+  }
+
+  private readonly pose = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 0 }
+  /** Where somebody is at a moment within the windows at hand. */
+  where(strand: number, number: number, t: number): Wide['pose'] | null {
+    const index = Math.floor(t / WINDOW)
+    const w = this.window(index)
+    if (!w) return null
+    const { rows, nodes } = w
+    const now = t - index * WINDOW
+    const { p, pose } = this
+    for (let r = w.first[strand]!; r < w.first[strand + 1]!; r++) {
+      if (rows[r * 4 + 3] !== number) continue
+      const f = rows[r * 4 + 1]!
+      const last = f + ((rows[r * 4]! >>> 16) & 31)
+      let n = f
+      while (n < last - 1 && nodeTime(nodes[n + 1]!) < now) n++
+      if (nodeTime(nodes[n]!) > now || nodeTime(nodes[n + 1]!) < now) return null
+      const metres = this.along(nodes, n, now)
+      const half = this.bodies.models[(rows[r * 4]! >>> 21) & 31]!.size[0] / 2
+      this.at(strand, metres - half - 1.5)
+      const { x, y, z } = p
+      this.at(strand, metres - half + 1.5)
+      pose.heading = Math.atan2(p.x - x, z - p.z)
+      pose.pitch = Math.atan2(p.y - y, 3)
+      pose.x = (x + p.x) / 2
+      pose.y = (y + p.y) / 2
+      pose.z = (z + p.z) / 2
+      pose.speed = Math.max(0, this.course(nodes, f, n, now + 0.5) - this.course(nodes, f, n, now - 0.5))
+      return pose
+    }
+    return null
+  }
+
   /** Metres driven at a moment that may lie on one of the neighbouring parts of the course. */
   private course(nodes: Uint32Array, first: number, n: number, now: number): number {
     while (n > first && now < nodeTime(nodes[n]!)) n--
@@ -377,6 +420,16 @@ export class Wide {
     const t1 = nodeTime(nodes[n + 1]!)
     return (nodePlace(nodes[n + 1]!) - this.along(nodes, n, t1 - 0.2)) / 0.2
   }
+}
+
+/** Somebody in the wide city: `number` stays the same from window to window. */
+export interface Traveller {
+  strand: number
+  number: number
+  model: number
+  trailer: number
+  paint: number
+  seed: number
 }
 
 /** First place from lo to hi at which a list that only grows is not below x. */

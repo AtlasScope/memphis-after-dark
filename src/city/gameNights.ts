@@ -85,6 +85,11 @@ export function showLight(name: ShowName, ms: number, lamps: number, floodlit: n
   return [1.36, 0.94, 0.52, lamps * arenaLight(ms, event)]
 }
 
+/** Whether the audience is in its seats, or its cars on the decks beside, by day as well as under lamps. */
+export function crowded(name: ShowName, ms: number, floodlit: number, event: Levers['event'] = 'none'): boolean {
+  return (name === 'arena' ? arenaLight(ms, event) : showLight(name, ms, 1, floodlit, event)[3]) > 0.5
+}
+
 /** The next game after a moment, for a line of text or a scenario. */
 export function nextGame(ms: number): number | null {
   for (let i = 0; i < 200; i++) {

@@ -54,6 +54,9 @@ export interface BridgeFile {
   girth: Float32Array
   /** Level of detail, shape in the upper half. */
   kind: Uint8Array
+  /** What lies on what: 1 to 6 upwards through the deck of a railway bridge, 0 all else on the three old bridges, 7 the
+   *  bridges north of them. */
+  layer: Uint8Array
   solids: BridgeSolid[]
   atlas: Uint8Array | null
 }
@@ -64,7 +67,7 @@ export const TABLE_WIDTH = 1536
 const bits = new Float32Array(1)
 const asBits = new Uint32Array(bits.buffer)
 
-function readBars(raw: ArrayBuffer, at: number, head: BridgeHead): Pick<BridgeFile, 'table' | 'rows' | 'place' | 'girth' | 'kind'> {
+function readBars(raw: ArrayBuffer, at: number, head: BridgeHead): Pick<BridgeFile, 'table' | 'rows' | 'place' | 'girth' | 'kind' | 'layer'> {
   const n = head.bars
   let o = at
   const wide = (signed: boolean) => {
@@ -96,6 +99,7 @@ function readBars(raw: ArrayBuffer, at: number, head: BridgeHead): Pick<BridgeFi
   const place = new Float32Array(n * 4)
   const girth = new Float32Array(n * 2)
   const kind = new Uint8Array(n)
+  const layer = new Uint8Array(n)
   const float = (v: number) => {
     bits[0] = v
     return asBits[0]!
@@ -121,7 +125,7 @@ function readBars(raw: ArrayBuffer, at: number, head: BridgeHead): Pick<BridgeFi
       table[t + 6] = float(z + ez)
       table[t + 7] = (nx[i]! & 0xffff) | (nz[i]! << 16)
       table[t + 8] = (shape[i]! & 0x7f) | (paint[i]! << 8) | ((cls[i]! >> 3) << 16) | (channel << 21) | (seed[i]! << 24)
-      table[t + 9] = p0[i]! | (p1[i]! << 8) | (p2[i]! << 16) | (period[i]! << 24)
+      table[t + 9] = (p0[i]! & 31) | (p1[i]! << 8) | (p2[i]! << 16) | (period[i]! << 24)
       table[t + 10] = u0[i]! | (u1[i]! << 16)
       table[t + 11] = v0[i]! | (v1[i]! << 8) | (l0[i]! << 16) | (l1[i]! << 24)
       place[i * 4] = x + ex / 2
@@ -131,9 +135,10 @@ function readBars(raw: ArrayBuffer, at: number, head: BridgeHead): Pick<BridgeFi
       girth[i * 2] = w[i]! / 1000
       girth[i * 2 + 1] = d[i]! / 1000
       kind[i] = (cls[i]! & 7) | ((shape[i]! & 7) << 4)
+      layer[i] = p0[i]! >> 5
     }
   }
-  return { table, rows, place, girth, kind }
+  return { table, rows, place, girth, kind, layer }
 }
 
 function readSolid(raw: ArrayBuffer, base: number, head: BridgeHead, name: string): BridgeSolid {
@@ -230,7 +235,7 @@ export function decodeBridges(raw: ArrayBuffer): BridgeFile {
 
 /** What may be handed over to the main thread without copying. */
 export function bridgeBuffers(f: BridgeFile): ArrayBufferLike[] {
-  const all = [f.table, f.place, f.girth, f.kind, ...f.solids.flatMap((s) => [s.position, s.normal, s.look, s.uv, s.index, s.cells])]
+  const all = [f.table, f.place, f.girth, f.kind, f.layer, ...f.solids.flatMap((s) => [s.position, s.normal, s.look, s.uv, s.index, s.cells])]
   if (f.atlas) all.push(f.atlas)
   return all.map((a) => a.buffer)
 }

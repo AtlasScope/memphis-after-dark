@@ -184,7 +184,7 @@ def _court_side(p):
     A.blocks([(0.1, L - 0.1, g - 0.5, g + 0.62)], 1.45, 0.55, **brick(206, 122, 104))
     A.blocks([(0.05, L - 0.05, g + 0.62, g + 0.7)], 1.5, 0.5, **brick(188, 104, 88))
     for k, s in enumerate(np.linspace(0.6, L - 0.6, 7)):
-        d.lathe([(0.12, 0), (0.34, 0.16), (0.3, 0.4), (0.0, 0.62 + 0.1 * (k % 3))], center=A.at(s, g + 0.68, 1.0), sides=6, color=(66, 86, 50), mat=PLANTING)
+        bush(d, A.at(s, g + 0.66, 1.0), 0.38, 0.6 + 0.1 * (k % 3), 41 + k)
     # Corbel table and battlements.
     A.run([(0, 0), (0.1, 0.03), (0.1, 0.12)], 14.0, **DEEP)
     crest(A, 14.12, "arch", 0.1, 0.26, 0.34, 0.12, look=DEEP)

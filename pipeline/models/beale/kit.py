@@ -162,28 +162,42 @@ class Front:
         bx, by = 0.215, 0.075
         tone = lambda k, warm=0.0: tuple(np.clip(np.array(color, float) * k * (1 + np.array([warm, 0, -warm])), 0, 255))
         for _ in range(int(L * y1 / 9 * amount)):
-            x, y = rng.uniform(0, L), rng.uniform(1.0, y1)
-            w, rows = rng.uniform(0.5, 2.4), int(rng.integers(3, 16))
+            x, y = round(rng.uniform(0, L) / bx) * bx, round((rng.uniform(1.0, y1) + SUNK) / by) * by - SUNK
+            w, rows = 2 * bx * round(rng.uniform(0.5, 2.4) / bx / 2), int(rng.integers(3, 16))
             bits = []
             for r in range(rows):  # the edge of a repair follows the bond
                 a, c = x - w / 2 + bx * (rng.integers(0, 3) / 2 + 0.5 * (r % 2)), x + w / 2 + bx * (rng.integers(0, 3) / 2 + 0.5 * (r % 2))
                 bits.append(rect(a, y + r * by * 2, c, y + (r + 1) * by * 2))
-            self.sheet(self.f, shapely.union_all(bits).intersection(free), 0.006, color=tone(rng.choice([0.72, 0.82, 0.9, 1.1, 1.18]), rng.uniform(-0.08, 0.08)), mat=BRICK)
+            self.sheet(self.f, shapely.union_all(bits).intersection(free), 0.006, color=tone(rng.choice([0.78, 0.84, 0.9, 1.1, 1.16]), rng.uniform(-0.08, 0.08)), mat=BRICK, uv0=(0.0, -SUNK))
         for h in holes:
             x0, y0, x1, _ = h.bounds
             if y0 < 2.5:
                 continue
             for x in (x0 + 0.06, x1 - 0.06):  # where the water runs off
-                d = rng.uniform(0.5, 1.5)
-                streak = shapely.Polygon([(x - 0.1, y0 - 0.12), (x + 0.1, y0 - 0.12), (x + 0.03, y0 - d), (x - 0.04, y0 - d * 0.9)])
-                self.sheet(self.f, streak.intersection(free), 0.004, color=tone(0.74), mat=BRICK)
-        x = 0.0
+                self.stain(x, y0 - 0.12, rng.uniform(0.22, 0.4), rng.uniform(0.5, 1.5), 0.66, color, free, 0.004)
+        x = 0.3
         while x < L:
             w = rng.uniform(0.5, 1.6)
-            drip = shapely.Polygon([(x, y1 - 0.05), (x + w, y1 - 0.05), (x + w * 0.8, y1 - rng.uniform(0.5, 1.5)), (x + w * 0.3, y1 - rng.uniform(0.4, 1.2))])
-            self.sheet(self.f, drip.intersection(free), 0.003, color=tone(rng.uniform(0.76, 0.92)), mat=BRICK)
-            x += w * rng.uniform(1.0, 2.2)
+            self.stain(x + w / 2, y1 - 0.06, w, rng.uniform(0.5, 1.6), rng.uniform(0.62, 0.85), color, free, 0.003)
+            x += w * rng.uniform(1.0, 1.8)
         return self
+
+    def stain(self, x, y, w, h, k, color, free, out):
+        """Dirt that water left: k times as bright as the wall at its upper edge, and gone at its sides and its foot."""
+        while h > 0.25 and not free.contains(rect(x - w / 2, y - h, x + w / 2, y)):
+            h *= 0.75
+        if h <= 0.25:
+            return
+        p, c, uv = [], [], []
+        for t in (0.0, 0.3, 0.65, 1.0):
+            for u in (-1.0, -0.4, 0.4, 1.0):
+                s, v = x + u * w / 2 * (1 - 0.55 * t), y - h * t
+                p.append(self.at(s, v, out))
+                uv.append((s, v + SUNK))  # the courses of the wall run on through it
+                c.append(np.array(color, float) * (1 - (1 - k) * (abs(u) < 1) * (1 - t) ** 1.3))
+        i = np.arange(16).reshape(4, 4)
+        a, b, d, e = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+        self.f.add(np.array(p), np.tile(self.face, (16, 1)), np.concatenate([np.stack([a, e, d], 1), np.stack([a, d, b], 1)]), uv=np.array(uv), color=np.array(c), mat=BRICK)
 
     # Solids ---------------------------------------------------------------------
     def box(self, b, s0, s1, y0, y1, out0, out1, skip=("-z",), **kw):
@@ -203,8 +217,9 @@ class Front:
             b.wall((a[0], -a[1]), (c[0], -c[1]), y0 + self.y, y1 + self.y, **kw)
         return self
 
-    def sheet(self, b, shape, out=0.0, both=False, thick=0.0, edge=None, **kw):
-        """A flat shape in (s, y) that stands `out` metres before the wall; thick gives it an edge down to out - thick."""
+    def sheet(self, b, shape, out=0.0, both=False, thick=0.0, edge=None, uv0=None, **kw):
+        """A flat shape in (s, y) that stands `out` metres before the wall; thick gives it an edge down to out - thick.
+        uv0: where the pattern of its material starts, else at the lower left corner of the shape."""
 
         for g in getattr(shape, "geoms", [shape]):
             if g.is_empty or g.geom_type != "Polygon" or g.area < 1e-6:
@@ -216,7 +231,7 @@ class Front:
             e1, e2 = q[t[:, 1]] - q[t[:, 0]], q[t[:, 2]] - q[t[:, 0]]
             t = np.where((e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0] < 0)[:, None], t[:, ::-1], t)
             p = np.array([self.at(*k, out) for k in q])
-            b.add(p, np.tile(self.face, (len(p), 1)), t, uv=q - q.min(0), **kw)
+            b.add(p, np.tile(self.face, (len(p), 1)), t, uv=q - (q.min(0) if uv0 is None else uv0), **kw)
             if both:
                 p = np.array([self.at(*k, out - max(thick, 0.004)) for k in q])
                 b.add(p, np.tile(-self.face, (len(p), 1)), t[:, ::-1], uv=q - q.min(0), **kw)
@@ -513,6 +528,8 @@ def shopfront(fr, s0, s1, top, plan, place, look="bar", color=(40, 44, 44), pane
             for u0, u1 in ((a0, m0), (m1, a1)):  # glass cheeks at an angle
                 p, q = fr.plan(u0, back if u0 == a0 else d), fr.plan(u1, d if u0 == a0 else back)
                 part = pane(b, float(np.hypot(*(q - p))), g1 - g0, frame, level=0.0, blinds=0.0)
+                cheek = Front(fr.block, p + fr.block.origin, q + fr.block.origin, fr.y)
+                Rooms.add(cheek, 0.03, cheek.length - 0.03, g0 + 0.04, g1 - 0.04, 0.014, place, look)
                 b.wall((p[0], -p[1]), (q[0], -q[1]), g0 + fr.y, g1 + fr.y, part=part, cols=1, rows=1, color=frame, mat=PAINT)
                 b.wall((p[0], -p[1]), (q[0], -q[1]), fr.y - 0.4, g0 + fr.y, color=panel, mat=PAINT)
                 b.wall((p[0], -p[1]), (q[0], -q[1]), g1 + fr.y, top + fr.y, color=panel, mat=PAINT)

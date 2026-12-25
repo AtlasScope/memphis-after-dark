@@ -11,6 +11,8 @@ import type { Basis, ViewSpec } from './types'
 
 export interface Moment {
   ms: number
+  /** The minute it goes by, where one should be there a little sooner to see it begin. */
+  known?: number
   label: string
   basis: Basis
   /** Id of the place where it can be seen. */
@@ -20,6 +22,8 @@ export interface Moment {
   /** One true sentence about it, where the one about the place would miss the point. */
   text?: string
 }
+
+export const knownAs = (m: Moment): number => m.known ?? m.ms
 
 type Day = readonly [year: number, month: number, day: number]
 
@@ -97,7 +101,7 @@ export const OCCASIONS: readonly Occasion[] = [
     what: {
       label: 'A record drops at Beale and Second',
       place: 'beale-street',
-      view: { from: [690, -592, 30], to: [599, -561, 29], fov: 54 },
+      view: { from: [690, -592, 30], to: [599, -561, 29], fov: 46 },
       text: 'A giant record comes down at midnight, in place of the disco ball of earlier years.',
     },
     at: once(fromLocal(2027, 1, 1)),
@@ -123,6 +127,7 @@ const trains = (from: number, to: number): Moment[] =>
     .map((c) => ({
       // Early enough to see it roll along the platform.
       ms: c.arrives - 30000,
+      known: c.arrives,
       label: c.number === '58' ? 'The night train to Chicago comes in' : 'The morning train to New Orleans comes in',
       basis: 'simulated',
       place: 'central-station',

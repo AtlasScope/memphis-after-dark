@@ -2,7 +2,7 @@
 import type { Levers } from '../city/levers'
 import type { Network } from '../city/network'
 import { closings, crossingAt } from '../city/rail'
-import { weatherOnRoads } from '../city/road'
+import { crossing, weatherOnRoads } from '../city/road'
 import { BLOCK, createCore, EARLIER, SAMPLES, WARM, WINDOW, type CoreWindow, type Scripted, type Snapshot, type Surroundings } from './traffic.core'
 import { demandFor } from './traffic.demand'
 import { seam } from './traffic.seam'
@@ -17,6 +17,13 @@ export interface Setting {
 
 /** Blocks begin five minutes before the full and the half hour, so that the moments people like to choose come early in one. */
 const SHIFT = 5
+/** Ways over the river, in the order of `routes.bridge`. */
+const OVER = [
+  ['i40', 'east'],
+  ['i40', 'west'],
+  ['i55', 'east'],
+  ['i55', 'west'],
+] as const
 /** Saved states: two blocks and a bit. */
 const KEEP = 16
 
@@ -43,8 +50,18 @@ export function createWindows(net: Network, streets: Streets): Windows {
     if (near !== null) gates.push({ gate: g, crossing: near })
   }
 
+  const ways = approaches(streets)
+
   const world = (from: number, to: number, setting: Setting): Surroundings => {
     const { levers } = setting
+    // Before a bridge that cannot take everybody the queue crawls, as fast as the bridge lets it go
+    const slow: [number, number][] = []
+    for (const [k, [bridge, toward]] of OVER.entries()) {
+      const c = crossing(bridge, toward, (from + to) * 500, levers)
+      if (c.metres < 40) continue
+      const crawl = Math.max(2.2, ((c.flow / 3600) * c.metres) / c.waiting)
+      for (const a of ways[k]!) if (a.near < c.metres + 500) slow.push([a.block, crawl + Math.max(0, a.near - c.metres) * 0.045])
+    }
     const w = weatherOnRoads(levers.weather)
     const shut = new Map<number, readonly number[]>()
     for (const g of gates) {
@@ -58,7 +75,7 @@ export function createWindows(net: Network, streets: Streets): Windows {
     }
     return {
       demand: demandFor(streets, from, to, levers, setting.flooded),
-      obstacles: { gates: shut, dark, speed: w.speed, headway: 1 + (1 / w.capacity - 1) * 1.4 },
+      obstacles: { gates: shut, dark, speed: w.speed, headway: 1 + (1 / w.capacity - 1) * 1.4, slow },
       scripted: all.buses(from - 3600, to),
     }
   }
@@ -117,6 +134,38 @@ export function createWindows(net: Network, streets: Streets): Windows {
     power: null,
   }
   return all
+}
+
+/** For each way over the river the blocks on which most are bound for it, and how many metres before it they end. */
+function approaches({ routes, rules, segFirst, segPiece, segAt, street, lanes }: Streets): { block: number; near: number }[][] {
+  const all = new Float32Array(rules.blocks)
+  const some = OVER.map(() => new Map<number, { near: number; weight: number }>())
+  for (let r = 0; r < routes.count; r++) {
+    const w = routes.weight[r]!
+    let until = -1
+    if (routes.bridge[r]) for (let k = segFirst[r]!; k < segFirst[r + 1]! && until < 0; k++) if (street[segPiece[k]!]! < 0) until = segAt[k]!
+    let last = -1
+    for (let k = segFirst[r]!; k < segFirst[r + 1]!; k++) {
+      const p = segPiece[k]!
+      if (p >= lanes || rules.block[p] === last) continue
+      last = rules.block[p]!
+      all[last]! += w
+    }
+    if (until < 0) continue
+    const to = some[routes.bridge[r]! - 1]!
+    last = -1
+    for (let k = segFirst[r]!; k < segFirst[r + 1]! && segAt[k]! < until; k++) {
+      const p = segPiece[k]!
+      if (p >= lanes) continue
+      const block = rules.block[p]!
+      const known = to.get(block) ?? { near: Infinity, weight: 0 }
+      known.near = Math.min(known.near, until - (segAt[k + 1] ?? until))
+      if (block !== last) known.weight += w
+      last = block
+      to.set(block, known)
+    }
+  }
+  return some.map((m) => [...m].filter(([block, x]) => x.weight > 0.6 * all[block]!).map(([block, x]) => ({ block, near: x.near })))
 }
 
 /** The railroad crossing at a place along a street. */

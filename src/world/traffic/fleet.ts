@@ -55,6 +55,12 @@ const RIGS: Share = [
   ['tank', 0.06],
 ]
 
+/** Number for `make` when the bells ring (`school` in src/city/road.ts, 0 to 1): then almost every second truck is a school bus, else none. */
+export const bell = (x: number, school: number): number => {
+  const s = 0.45 * school
+  return x < 1 - s ? (0.9 * x) / (1 - s) : 0.9 + (0.1 * (x - 1 + s)) / s
+}
+
 export const KIND = { car: 0, single: 1, rig: 2, bus: 3 } as const
 
 function choose(from: Share, x: number): Model {

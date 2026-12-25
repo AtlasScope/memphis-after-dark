@@ -86,8 +86,11 @@ describe('Beale Street crowd', () => {
   it('is fuller at weekends, in summer, and when the arena empties', () => {
     expect(crowd(saturday)).toBeGreaterThan(2 * crowd(at(7, 13, 23, 15)))
     expect(crowd(saturday)).toBeGreaterThan(crowd(at(1, 16, 23, 15)))
-    const game = at(12, 8, 22)
-    expect(crowd(game, { event: 'grizzlies', weather: 'fair' })).toBeGreaterThan(crowd(game) + 0.2)
+    // A Wednesday without a game, one with the lever pulled, and one from the published schedule
+    const quiet = at(12, 9, 22)
+    expect(crowd(quiet, { event: 'grizzlies', weather: 'fair' })).toBeGreaterThan(crowd(quiet) + 0.2)
+    expect(crowd(at(12, 16, 22))).toBeGreaterThan(crowd(quiet) + 0.2)
+    expect(crowd(at(12, 16, 18, 15))).toBeGreaterThan(crowd(at(12, 9, 18, 15)) + 0.1)
     expect(crowd(at(12, 31, 23, 55), { event: 'newyear', weather: 'fair' })).toBeGreaterThan(0.95)
     expect(crowd(saturday, { event: 'none', weather: 'storm' })).toBeLessThan(0.3)
   })

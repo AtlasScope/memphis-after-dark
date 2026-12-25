@@ -48,7 +48,7 @@ def bracket(solid, middle, across, along):
 
 def globe(solid, middle, radius):
     """A ball of white glass, smooth to the light."""
-    rings, slices = 7, 10
+    rings, slices = 5, 8
     a, b = np.linspace(0, 2 * np.pi, slices + 1), np.linspace(np.pi / 2, -np.pi / 2, rings)
     n = np.stack([np.cos(b)[:, None] * np.cos(a), np.broadcast_to(np.sin(b)[:, None], (rings, slices + 1)), np.cos(b)[:, None] * np.sin(a)], 2).reshape(-1, 3)
     at = lambda i, j: i * (slices + 1) + j
@@ -109,7 +109,7 @@ def build(site):
     b0, b1 = c[:-1][(near_ > 2) & (near_ < 6)], c[1:][(near_ > 2) & (near_ < 6)]
     side_ = L.right_of(unit(b1 - b0))
     for o in (-2.1, -0.7, 0.7, 2.1):
-        s.bars(b0 + side_ * o + UP * 0.05, b1 + side_ * o + UP * 0.05, side_, 0.1, 0.2, shape=IBEAM, paint="mud_soffit", cls=MINOR)
+        s.bars(b0 + side_ * o + UP * 0.05, b1 + side_ * o + UP * 0.05, side_, 0.1, 0.2, shape=IBEAM, paint="mud_soffit", cls=FINE)
     for e in (1, -1):
         s.bars(b0 + side_ * e * 3.1 - UP * 0.2, b1 - side_ * e * 3.1 - UP * 0.2, UP, 0.08, 0.08, paint="mud_steel", cls=FINE)
     posts = np.concatenate([np.array(f["members"], float) for f in M["members"] if f["name"] == "verticals"])
@@ -167,36 +167,48 @@ def build(site):
     # Piers: twin chamfered shafts with a recessed wall between them. Their joints lie ten feet apart and pass through
     # shafts and wall alike; they serve as a ruler in the photographs of 2008, which put the top of the wall higher than
     # the survey does. The third texture number is the distance of the joints, the fourth the height rain runs down from.
+    # The size of a shaft and the shape of its head and bearing were measured in a photograph with a fitted camera: it is
+    # 2.1 by 1.55 m and stands two feet outside the truss, so the bearing on top of it leans inward.
     joints, wall = 3.02, 28.5
+    shoulder, seat, chord = 31.89, 32.43, 33.45
     for pier in M["piers"]:
         ax = np.array(pier["axis_app"], float)
         middle = np.mean([[part["X"], part["Z"]] for part in pier["parts"] if part["type"] == "chamfered_box"], axis=0)
         for part in pier["parts"]:
             x, z, y0, y1 = part["X"], part["Z"], part["y0"], part["y1"]
             if part["type"] == "chamfered_box":
-                a, b, ch = part["size_along"] / 2, part["size_across"] / 2, part["chamfer"]
                 g = sample_ground(site.ground, x, z)
                 lo = min(y0, g - 1)
-                foot = y1 < 20
-                cap = y1 if foot else y1 - 0.8
-                if foot:
-                    block(q, x, z, lo, cap, a, b, "mud_concrete", ax=(ax[0], ax[2]), chamfer=ch, course=joints, top=y1)
-                else:  # below its head a shaft is a foot narrower on the inner side, to let the cars pass
-                    over = np.array([ax[2], -ax[0]])
-                    inner = 0.15 * np.sign(np.dot(np.array([x, z]) - middle, over)) * over
-                    slim = lambda y: rect(x + inner[0], z + inner[1], y, a, b - 0.15, (ax[0], ax[2]), ch)
-                    full = lambda y: rect(x, z, y, a, b, (ax[0], ax[2]), ch)
-                    more = [[joints, y1]] * 8
-                    q.prism(slim(lo), slim(cap - 1.1), CONCRETE, "mud_concrete", bottom=True, more=more, top=False)
-                    q.prism(slim(cap - 1.1), full(cap - 0.56), CONCRETE, "mud_concrete", more=more, top=False)
-                    q.prism(full(cap - 0.56), full(cap), CONCRETE, "mud_concrete", more=more)
-                a1, b1 = (1.2, 0.85) if foot else (a * 0.34, b * 0.34)
-                q.prism(rect(x, z, cap, a, b, (ax[0], ax[2]), ch), rect(x, z, cap + (0.62 if foot else 0.8), a1, b1, (ax[0], ax[2]), ch if foot else ch * 0.4), CONCRETE, "mud_concrete")
+                along = (ax[0], ax[2])
+                if y1 < 20:
+                    a, b, ch = part["size_along"] / 2, part["size_across"] / 2, part["chamfer"]
+                    block(q, x, z, lo, y1, a, b, "mud_concrete", ax=along, chamfer=ch, course=joints, top=y1)
+                    q.prism(rect(x, z, y1, a, b, along, ch), rect(x, z, y1 + 0.62, 1.2, 0.85, along, ch), CONCRETE, "mud_concrete")
+                    continue
+                # Below its head a shaft is a foot narrower on the inner side, to let the cars pass
+                a, b, ch = 1.05, 0.775, 0.05
+                over = np.array([ax[2], -ax[0]])
+                over = over * np.sign(np.dot(np.array([x, z]) - middle, over))
+                slim = lambda y: rect(x + 0.15 * over[0], z + 0.15 * over[1], y, a, b - 0.15, along, ch)
+                full = lambda y: rect(x, z, y, a, b, along, ch)
+                more = [[joints, y1]] * 8
+                q.prism(slim(lo), slim(shoulder - 1.1), CONCRETE, "mud_concrete", bottom=True, more=more, top=False)
+                q.prism(slim(shoulder - 1.1), full(shoulder - 0.56), CONCRETE, "mud_concrete", more=more, top=False)
+                q.prism(full(shoulder - 0.56), full(shoulder), CONCRETE, "mud_concrete", more=more, top=False)
+                q.prism(full(shoulder), rect(x - 0.16 * over[0], z - 0.16 * over[1], seat, 0.55, 0.49, along, ch), CONCRETE, "mud_concrete")
             elif part["type"] == "steel_pedestal":
-                n = np.array([-ax[2], 0, ax[0]])
+                # Two plates lean against each other below the double posts, each with a flange along its edges and a rib
+                out = np.array([x - middle[0], 0, z - middle[1]])
+                out = unit(out - ax * np.dot(out, ax))
                 o = np.array([x, 0, z])
                 for f in (-1, 1):
-                    s.bars([o + ax * f * 0.6 + UP * y0], [o + UP * (y1 + 0.1)], n, 0.42, 0.22, shape=IBEAM, paint="mud_steel", cls=BRACE)
+                    low = [o + ax * f * 0.48 + out * v + UP * (seat + 0.02) for v in (0.28, -0.14, -0.58)]
+                    high = [o + ax * f * 0.11 + out * v + UP * chord for v in (-0.47, -0.64, -0.80)]
+                    face = np.cross(low[2] - low[0], high[0] - low[0])
+                    corners = [low[0], low[2], high[2], high[0]]
+                    face = face if np.dot(face, ax) * f > 0 else -face
+                    q.raw(corners, face, [[9, 9, 9, 9]] * 4, outward_fan(corners, face), PLATE, "mud_steel")
+                    s.bars(low, high, ax, 0.12, 0.03, paint="mud_steel", cls=MINOR)
             else:
                 g = sample_ground(site.ground, x, z)
                 block(q, x, z, min(y0, g - 1), wall, part["size_along"] / 2, part["size_across"] / 2, "mud_concrete", ax=(ax[0], ax[2]), course=joints, top=wall)

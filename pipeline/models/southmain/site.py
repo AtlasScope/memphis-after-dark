@@ -13,8 +13,8 @@ from rasterio.windows import from_bounds
 from common import RAW
 from mesh_format import LAMP, LIGHTBOX, MATTE, METAL, PAINT, MeshBuilder, save_area, save_replaced
 
-from core.kit import Face, Frame, ccw, grow
-from southmain.kit import rect
+from core.kit import Frame, ccw, grow
+from southmain.kit import Face, rect
 
 HERE = Path(__file__).resolve().parent
 NAVD = 56.092  # NAVD88 height of the scene's zero
@@ -51,12 +51,12 @@ class Builder(MeshBuilder):
     """A mesh builder whose signs keep their colour by night.
 
     The night picture is exposed for the street: in the plain lamp material everything above about 0.01 kcd/m2 turns white.
-    A lamp should do that. A neon tube, a lit letter or an illuminated board must not, so they go into the light-box
+    A neon tube, a lit letter, a board or the globe of a lamp must not, so whatever glows evenly goes into the light-box
     material, which burns out at a fixed level and keeps the hue.
     """
 
     def add(self, pos, nrm, tri, color=(200, 200, 200), mat=MATTE, light=0.0, **kw):
-        if not callable(light) and np.any(light) and (mat in (PAINT, METAL) or mat == LAMP and np.ndim(color) == 1 and np.ptp(color) > 110):
+        if mat in (PAINT, METAL, LAMP) and not callable(light) and np.any(light):
             mat = LIGHTBOX
         return super().add(pos, nrm, tri, color=color, mat=mat, light=light, **kw)
 
@@ -71,8 +71,9 @@ class Plot:
         self.id, self.group, self.terrain, self.ground = id, group, terrain, ground
         self.b, self.d = Builder(id), Builder(id + "-fine")
         self.b.ground = self.d.ground = 0.0
-        self.frame = Frame(e, n, turn)
+        self.frame = self.b.frame = self.d.frame = Frame(e, n, turn)
         self.places, self.plans, self.lamps = [], [], []
+        self.skins = []  # sides of measured houses that a recipe draws itself, see close() in row.py
 
     def low(self, u, v):
         """Height of the ground at a point of the plan, above this plot's own zero."""

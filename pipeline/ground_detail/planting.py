@@ -21,6 +21,7 @@ from scipy import ndimage as nd
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
+import flyway  # noqa: E402
 import hall  # noqa: E402
 import quay  # noqa: E402
 from shape import plan  # noqa: E402
@@ -35,7 +36,7 @@ PARKS = {
 SHIFT = (0.82, -0.10)  # of the picture against the survey, see trace.py
 CELL = 0.3
 LAWN, ROUGH, ASPHALT, CONCRETE, GRAVEL, PAVERS, LITTER = 1, 2, 9, 10, 11, 12, 3
-CODE = dict(asphalt=ASPHALT, court=ASPHALT, fines=GRAVEL, pebbles=GRAVEL, broken=GRAVEL, chips=LITTER, setts=PAVERS, brown=PAVERS, rollin=PAVERS, mat=PAVERS, tan=PAVERS, slate=PAVERS, flags=PAVERS)
+CODE = dict(asphalt=ASPHALT, court=ASPHALT, fines=GRAVEL, pebbles=GRAVEL, broken=GRAVEL, limestone=GRAVEL, chips=LITTER, mulch=LITTER, setts=PAVERS, brown=PAVERS, rollin=PAVERS, mat=PAVERS, tan=PAVERS, slate=PAVERS, flags=PAVERS)
 
 
 def paving():
@@ -71,7 +72,8 @@ def rings(mask, t, least):
 
 
 def trace():
-    clear = shapely.union_all([g for g, _ in paving()]).buffer(0.25).buffer(-0.25)
+    # Shrubs may stand in the mulch below the Flyway, but nothing grows through its deck
+    clear = shapely.union_all([*(g for g, m in paving() if m != "mulch"), flyway.deck().buffer(0.6)]).buffer(0.25).buffer(-0.25)
     found = {"lawn": [], "bed": []}
     for name, ring in PARKS.items():
         park = shapely.Polygon(ring)
@@ -92,6 +94,7 @@ def trace():
         found["bed"] += rings(nd.binary_opening(free & ~lawn & (green > 0.0), iterations=2), t, 14)
     found["lawn"] += [shapely.Polygon(p) for p in quay.GRASS.values()]
     pack = lambda p: [[[round(x, 1), round(y, 1)] for x, y in r.coords[:-1]] for r in (p.exterior, *p.interiors)]
+    found["bed"] += [p for g, m in paving() if m == "mulch" for p in shapely.get_parts(shapely.difference(g, clear)) if p.geom_type == "Polygon" and p.area > 14]
     found["clear"] = shapely.get_parts(clear.simplify(0.25))
     (HERE / "planting.json").write_text(json.dumps({k: [pack(p) for p in v] for k, v in found.items()}, separators=(",", ":")) + "\n")
     return found
@@ -104,8 +107,8 @@ def onto(code, grid):
     for kind, value in (("bed", ROUGH), ("lawn", LAWN)):
         rasterize([(poly(p), value) for p in known[kind]], out=code, transform=grid)
     hard = paving()
-    rasterize([(g.buffer(0.6), CODE.get(m, CONCRETE)) for g, m in hard if m != "chips"], out=code, transform=grid, all_touched=abs(grid.a) > 1)
-    rasterize([(g, LITTER) for g, m in hard if m == "chips"], out=code, transform=grid)
+    rasterize([(g.buffer(0.6), CODE.get(m, CONCRETE)) for g, m in hard if m not in ("chips", "mulch")], out=code, transform=grid, all_touched=abs(grid.a) > 1)
+    rasterize([(g, LITTER) for g, m in hard if m in ("chips", "mulch")], out=code, transform=grid)
     return code
 
 

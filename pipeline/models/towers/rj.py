@@ -8,7 +8,7 @@ import shapely.affinity
 from arch import equipment
 from mesh_format import CONCRETE, CORRUGATED, GLASS, MATTE, METAL, MIRROR, OFFICE, PAINT, STONE
 
-from .parts import Site, beacon, deck, dish, grid, middles, parapet
+from .parts import Site, beacon, deck, dish, grid, middles, parapet, ribbon
 
 GRANITE, PALE, DARK = (136, 113, 102), (168, 145, 132), (100, 83, 75)
 PANE, STEEL = (30, 38, 50), (52, 60, 70)
@@ -28,10 +28,10 @@ def windows(b):
     return {
         "punched": b.glazing(bay=3.1, storey=STOREY, w=2.08, h=1.8, recess=0.32, mull=(0, 0), bar=0.05, seed=0.21, **kw),
         "tall": b.glazing(bay=6.35, storey=7.9, w=5.3, h=5.7, recess=0.35, mull=(2.65, 2.85), bar=0.09, seed=0.27, **kw),
-        "ribbon": b.glazing(bay=1.55, storey=STOREY, w=1.52, h=2.0, recess=0.02, mull=(0, 0), bar=0.03, seed=0.29, **kw),
+        "ribbon": ribbon(b, 1.55, STOREY, 2.0, panes=4, recess=0.02, bar=0.03, seed=0.29, **kw),
         "slot": b.glazing(bay=3.13, storey=7.9, w=1.5, h=5.7, recess=0.35, mull=(0, 2.85), bar=0.06, seed=0.28, **kw),
-        "lobby": b.glazing(bay=1.53, storey=4.6, w=1.46, h=4.45, recess=0.03, mull=(0, 1.2), bar=0.05, seed=0.31, **kw),
-        "strip": b.glazing(bay=1.5, storey=1.75, w=1.46, h=1.71, recess=0.02, bar=0.035, seed=0.33, **(kw | dict(frame=(96, 102, 108), mirror=0.45))),
+        "lobby": ribbon(b, 1.53, 4.6, 4.45, across=1.2, recess=0.03, bar=0.05, seed=0.31, **kw),
+        "strip": ribbon(b, 1.5, 1.75, 1.71, recess=0.02, bar=0.035, seed=0.33, **(kw | dict(frame=(96, 102, 108), mirror=0.45))),
         "base": b.glazing(bay=6.2, storey=4.4, w=5.2, h=3.0, recess=0.5, mull=(1.3, 0), bar=0.05, seed=0.35, **kw),
         "door": b.glazing(bay=3.1, storey=4.6, w=2.6, h=3.8, lift=-0.2, recess=0.6, mull=(1.3, 1.9), bar=0.05, seed=0.36, **kw),
     }
@@ -113,7 +113,7 @@ def bevel(b, fine, s, g):
     for s0, s1, k0, top in tops:
         rows = 17 - k0
         n = max(1, round((s1 - s0) / 1.55))
-        w.wall(b, s0, s1, foot, ROW(k0) + STOREY / 2, d=-0.35, part=g["ribbon"], cols=n, rows=rows, color=DARK)
+        w.wall(b, s0, s1, foot, ROW(k0) + STOREY / 2, d=-0.35, part=g["ribbon"], cols=n / 4, rows=rows, color=DARK)
         # Each band is a granite body between a pale bevelled sill and a pale strip that lies back a little.
         z = np.array([ROW(k) - STOREY + 1.0 for k in range(k0, 16)] + [foot - 1.2])
         sill = z + np.where(z > foot, 1.5, 1.865)
@@ -121,7 +121,7 @@ def bevel(b, fine, s, g):
         w.boxes(b, [(s0, s1, a, a + 0.42, -0.35, -0.09) for a in z], skip="LRT", color=PALE, mat=CONCRETE)
         w.moulds(b, np.full(len(z), s0), np.full(len(z), s1), sill, [(0.0, 0.0), (-0.34, 0.335)], ends=False, color=PALE, mat=CONCRETE)
         # The top band leans back into the terrace.
-        w.moulds(b, s0, s1, ROW(k0) + 1.0, [(-0.35, 0), (0, 0), (0, top - ROW(k0) - 2.1), (-0.85, top - ROW(k0) - 1.0), (-1.6, top - ROW(k0) - 1.0)], color=GRANITE, mat=CONCRETE)
+        w.moulds(b, s0, s1, ROW(k0) + 1.0, [(-0.35, 0), (0, 0), (0, top - ROW(k0) - 2.1), (-0.85, top - ROW(k0) - 1.0), (-1.6, top - ROW(k0) - 1.0), (-1.6, top - ROW(k0) - 2.0)], color=GRANITE, mat=CONCRETE)
         w.moulds(b, s0 + 0.4, s1 - 0.4, ROW(k0) + 1.0, [(0.02, top - ROW(k0) - 2.05), (-0.78, top - ROW(k0) - 1.02)], ends=False, color=PALE)
         below = foot if s1 == w.length else dict((t[1], t[3]) for t in ((None, cut[0], None, 69.2), (None, cut[1], None, 61.5)))[s1]
         w.boxes(b, [(s1 - 0.7, s1, below - 0.1, top - 0.4, -0.4, 0.04)], skip="B", color=GRANITE, mat=CONCRETE)
@@ -138,9 +138,9 @@ def bevel(b, fine, s, g):
     # The bevel stands on wide braces over the forecourt.
     lo = 1.2
     w.wall(b, -0.15, w.length, -1.5, 0.5, d=-4.2, color=DARK, mat=STONE)
-    w.wall(b, -0.15, w.length, 0.5, hi, d=-4.2, part=g["lobby"], cols=24, rows=2, color=DARK, mat=CONCRETE)
+    w.wall(b, -0.15, w.length, 0.5, hi, d=-4.2, part=g["lobby"], cols=12, rows=2, color=DARK, mat=CONCRETE)
     w.boxes(b, [(w.length, w.length + 0.02, -1.5, hi, -4.2, 0.0)], skip="FRTB", color=GRANITE, mat=CONCRETE)
-    w.boxes(b, [(-0.15, w.length, hi - 0.05, hi, -4.2, -0.02)], skip="FLRT", color=DARK, ao=0.4)
+    w.boxes(b, [(-0.15, w.length, hi - 0.05, hi, -4.2, -0.1)], skip="FLRT", color=DARK, ao=0.4)
     zigzag = [(2.2, lo), (11.0, hi), (19.8, lo), (28.4, hi), (35.6, lo)]
     for p, q in zip(zigzag, zigzag[1:]):
         b.beam(w.pts(*p, -0.5), w.pts(*q, -0.5), 0.9, 1.0, up=tuple(w.out), color=GRANITE, mat=CONCRETE)
@@ -157,7 +157,7 @@ def steps(b, fine, s, g):
         f = s.face((a, v - 2.1), (c, v - 2.1))
         n = round(f.length / 1.5)
         lo, hi = roof + 5.95, roof + 7.75
-        f.wall(b, 0, f.length, roof, lo, part=g["strip"], cols=n, rows=3, color=STEEL)
+        f.wall(b, 0, f.length, roof, lo, part=g["strip"], cols=n / 2, rows=3, color=STEEL)
         q = [f.pts(0, lo), f.pts(f.length, lo), f.pts(f.length, hi, -2.08), f.pts(0, hi, -2.08)]
         nrm = np.cross(q[1] - q[0], q[2] - q[0])
         run = float(np.linalg.norm(q[2] - q[1]))
@@ -169,10 +169,12 @@ def steps(b, fine, s, g):
         end = s.face((a, v), (a, v - 2.1))
         b.flat([end.pts(0, roof), end.pts(2.1, roof), end.pts(2.1, lo), end.pts(0, hi)], [(0, 1, 2, 3)], color=(52, 62, 72), mat=GLASS)
         s.box(b, c, v - 2.1, U1, v + 0.05, roof - 0.2, top, color=GRANITE, mat=CONCRETE)
-        ring = [(line(v), v), (line(v_next), v_next), (U1, v_next), (U1, v)]
+        # The roof ends under the leaning top band of the bevel.
+        ring = [(line(v) + 1.6, v), (line(v_next) + 1.6, v_next), (U1, v_next), (U1, v)]
         deck(b, s, ring, roof - 0.1, color=(158, 148, 138))
-        # The outer edge of each terrace is raised a step.
-        s.box(b, line(v_next) + 2.3, v_next + 0.05, U1 - 0.05, v_next + 2.3, roof - 0.2, roof + 0.85, color=(168, 158, 148), mat=CONCRETE)
+        # The outer edge of each terrace is raised a step; the east side has a plain parapet.
+        s.box(b, line(v_next) + 2.3, v_next + 0.01, U1 - 0.01, v_next + 2.3, roof - 0.2, roof + 0.85, color=(168, 158, 148), mat=CONCRETE)
+        s.box(b, U1 - 0.35, v_next + 2.3, U1 - 0.01, v - 2.1, roof - 0.2, roof + 0.84, color=(150, 127, 115), mat=CONCRETE)
 
 
 def crown(b, fine, s):
@@ -265,19 +267,19 @@ def crown(b, fine, s):
 def base(b, fine, s, g):
     foot = ROW(16) - STOREY / 2
     glass = dict(color=(120, 98, 86), mat=CONCRETE)
-    for a, c, n in (((U0, V1), (U0, VP), 3), ((U1, V1), (U0, V1), 7), ((U1, V0), (U1, V1), 7), ((BEVEL[1][0], V0), (U1, V0), 3)):
-        w = s.face(a, c)
-        w.wall(b, 0, w.length, -1.5, 0.5, d=0.05, color=DARK, mat=STONE)
+    for a, c, n, i, j in (((U0, V1), (U0, VP), 3, 1, 0), ((U1, V1), (U0, V1), 7, 1, 1), ((U1, V0), (U1, V1), 7, 1, 1), ((BEVEL[1][0], V0), (U1, V0), 3, 0, 1)):
+        w = s.face(a, c)  # i and j: whether the bands go round the corner at its left and right end
+        w.wall(b, -0.05 * i, w.length + 0.05 * j, -1.5, 0.5, d=0.05, color=DARK, mat=STONE)
         w.wall(b, 0, w.length, 0.4, 5.0, part=g["door"], cols=n * 2, rows=1, **glass)
         w.wall(b, 0, w.length, 5.0, foot, part=g["base"], cols=n, rows=1, color=GRANITE, mat=CONCRETE)
-        w.boxes(b, [(0, w.length, 4.9, 5.25, 0, 0.18), (0, w.length, foot - 0.2, foot + 0.1, 0, 0.14)], color=PALE, mat=CONCRETE)
+        w.boxes(b, [(-0.18 * i, w.length + 0.18 * j, 4.9, 5.25, 0, 0.18), (-0.14 * i, w.length + 0.14 * j, foot - 0.2, foot + 0.1, 0, 0.14)], skip="", color=PALE, mat=CONCRETE)
     # The bridge over Court Avenue's alley to the Riverview garage, and a low covered walk on the east side.
     br = dict(color=(150, 126, 110), mat=CONCRETE)
     e, w, n = s.face((20.0, V1), (20.0, 40.4)), s.face((15.2, 40.4), (15.2, V1)), s.face((20.0, 40.4), (15.2, 40.4))
     n.wall(b, 0, n.length, 5.6, 10.2, **br)
     for q in (e, w):
         q.wall(b, 0, q.length, 5.6, 6.7, **br)
-        q.wall(b, 0, q.length, 6.7, 9.3, part=g["ribbon"], cols=13, rows=1, color=DARK)
+        q.wall(b, 0, q.length, 6.7, 9.3, part=g["ribbon"], cols=13 / 4, rows=1, color=DARK)
         q.wall(b, 0, q.length, 9.3, 10.2, **br)
     s.box(b, 15.2, V1, 20.0, 40.4, 10.1, 10.2, skip=(), color=(150, 140, 130))
     s.box(b, 15.2, V1, 20.0, 40.4, 5.6, 5.62, skip=(), color=DARK)

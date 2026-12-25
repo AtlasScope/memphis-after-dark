@@ -7,6 +7,7 @@ import { lanes } from '../city/crossings'
 import { decodeVehicles, type VehicleData } from './traffic.decode'
 import type { CoreWindow } from './traffic.core'
 import { buildBuses, type BusLines } from './traffic.buses'
+import { RibbonMaker, type Ribbons } from './traffic.ribbons'
 import { buildStalls, type Stalls } from './traffic.stalls'
 import { buildStreets, type Course } from './traffic.streets'
 import { buildWide, type Strands, type Wide, type WideOptions, type WideWindow } from './traffic.wide'
@@ -19,8 +20,8 @@ export interface Wish {
 }
 
 export type TrafficAsk =
-  /** `lots`: car parks of the whole city, not only downtown. */
-  | { kind: 'start'; base: string; wide: WideOptions; lots: boolean }
+  /** `lots`: car parks of the whole city, not only downtown. `lines`: metres that a line of light may miss its lane. */
+  | { kind: 'start'; base: string; wide: WideOptions; lots: boolean; lines: readonly [number, number] }
   /** `stamp` counts the changes of the setting, `got` the windows that have arrived so far. */
   | { kind: 'want'; stamp: number; setting: Setting; windows: Wish[]; got: number }
 
@@ -32,6 +33,7 @@ export type TrafficSays =
   | { kind: 'buses'; buses: BusLines }
   | { kind: 'window'; index: number; stamp: number; window: CoreWindow }
   | { kind: 'strands'; strands: Strands }
+  | { kind: 'ribbons'; ribbons: Ribbons }
   | { kind: 'wide'; stamp: number; window: WideWindow }
   | { kind: 'stalls'; stalls: Stalls }
   | { kind: 'failed'; why: string }
@@ -129,7 +131,7 @@ async function work(): Promise<void> {
   }
 }
 
-async function start({ base, wide: o, lots }: Extract<TrafficAsk, { kind: 'start' }>): Promise<void> {
+async function start({ base, wide: o, lots, lines }: Extract<TrafficAsk, { kind: 'start' }>): Promise<void> {
   const data = decodeVehicles(await unpacked(base + 'models/vehicles.bin'))
   post({ kind: 'vehicles', data }, [data.corners])
   const [network, routes, flows, table] = await Promise.all([unpacked(base + 'roads/network.bin'), unpacked(base + 'traffic/routes.bin'), unpacked(base + 'traffic/flows.bin'), unpacked(base + 'traffic/buses.bin').catch(() => null)])
@@ -139,6 +141,8 @@ async function start({ base, wide: o, lots }: Extract<TrafficAsk, { kind: 'start
   windows = createWindows(net, streets)
   const buses = table && buildBuses(net, streets, readColumns(table))
   if (buses) windows.buses = buses.scripted
+  const maker = new RibbonMaker()
+  maker.downtown(net, streets, lines[0])
   const names: string[] = []
   const known = new Map<string, number>()
   const name = Int32Array.from(streets.street, (s) => {
@@ -166,6 +170,7 @@ async function start({ base, wide: o, lots }: Extract<TrafficAsk, { kind: 'start
     segTo: streets.segTo,
     routeLength: streets.routeLength,
     ends: streets.ends,
+    toward: streets.toward,
   }
   post({ kind: 'course', course, names, name }, [name, ...Object.values(course).filter((v): v is Float32Array | Int32Array | Uint8Array => ArrayBuffer.isView(v))])
   if (buses) post({ kind: 'buses', buses: buses.page }, [buses.page.points])
@@ -176,7 +181,10 @@ async function start({ base, wide: o, lots }: Extract<TrafficAsk, { kind: 'start
   wide = buildWide(net, readColumns(flows), o)
   wide.power = power
   const s = wide.strands
+  maker.outside(s, lines[1])
+  const ribbons = maker.done()
   post({ kind: 'strands', strands: s }, [s.points, s.sphere, s.cellFirst, s.cellStrand, s.cellFrom, s.cellTo])
+  post({ kind: 'ribbons', ribbons }, [ribbons.points])
   void work()
   await pause()
   const [stands, places] = await Promise.all([lots ? unpacked(base + 'traffic/lots.bin').catch(() => null) : null, unpacked(base + 'roads/parking.bin').catch(() => null)])

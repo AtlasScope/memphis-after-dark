@@ -14,8 +14,9 @@ vec4 orthoLayer(vec2 en, float layer, float level, vec2 dx, vec2 dy) {
   float g = s * 504.0 / 512.0;
   return textureGrad(tOrtho, vec3(uv, layer), vec2(dx.x, -dx.y) * g, vec2(dy.x, -dy.y) * g);
 }
-/** rgb albedo, a vegetation amount. `en` is east, north in metres. */
+/** rgb albedo, a vegetation amount. `en` is east, north in metres. Beyond its edge the map goes on as its own mirror image, see farLand.ts. */
 vec4 orthoGrad(vec2 en, vec2 dx, vec2 dy) {
+  if (max(abs(en.x), abs(en.y)) >= -ORTHO_MIN) en = clamp(-ORTHO_MIN - abs(mod(en - ORTHO_MIN, 2.0 * ORTHO_SIZE) - ORTHO_SIZE), ORTHO_MIN + 1.0, -ORTHO_MIN - 1.0);
   ivec2 c = ivec2(floor((en - ORTHO_MIN) * (512.0 / ORTHO_SIZE)));
   if (any(lessThan(c, ivec2(0))) || any(greaterThan(c, ivec2(511)))) return vec4(0.09, 0.10, 0.06, 0.6);
   vec4 e = floor(texelFetch(tOrthoIndex, c, 0) * 255.0 + 0.5);

@@ -4,13 +4,16 @@ As there, a Face is one side of a house: s metres from its left end, h metres up
 A front is built at two scales. What gives it its rhythm goes into the main mesh, what one only meets on the pavement
 (sills, brackets, door handles, the teeth of a stone surround) into the fine one.
 """
+import functools
+
 import numpy as np
 import shapely
 import shapely.affinity
 
+from core import kit as core
 from core.kit import (  # noqa: F401
     BRICK, CHURCH, CIVIC, CLADDING, CONCRETE, CORRUGATED, DARK, FLATS, GLASS, HOTEL, HOUSE, LAMP, LATTICE, MATTE, METAL, OFFICE, PAINT, PARKING, PLANTING,
-    SHOP, STONE, UP, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, Face, Frame, MeshBuilder, Stamp, arch_shape, arches, blade, brick, ccw, cladding, column, concrete,
+    SHOP, STONE, UP, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, Frame, MeshBuilder, Stamp, arch_shape, arches, blade, brick, ccw, cladding, column, concrete,
     cone, crest, decks, equipment, flag, flatten, gable, grow, hip, house, ladder, lantern, letters, lettering, lid, look_of, mast, matte, merlons, metal, ngon, offset,
     painted, paint, prism, quads, railing, roof, rosette, run, slopes, stairs, stone, sweep, tent, tone, turned, up, urn, walls, wood)
 from mesh_format import ALWAYS, LIGHTBOX, MIRROR, POOL, SCREEN, SHOW  # noqa: F401
@@ -22,21 +25,158 @@ RED, BROWN, BUFF, PALE = brick(134, 74, 58), brick(112, 72, 58), brick(182, 154,
 NIGHT = (24, 27, 29)  # unlit shop glass
 # Kitchens, bars and halls that are still open when the shops beside them leave one lamp on: the ids of their plots.
 LATE = frozenset("""orpheum amelia arcaderow m299 m303 m327 m345 m363 m396 m410 m495 m531 m314 m520 m522 m618 g78 g106 slider_inn vance115 wiseacre bbq
-    central_station arrive caption_hyatt powerhouse_cinema old_dominick""".split())
+    guss vault m516 central_station arrive caption_hyatt hyatt_centric powerhouse_cinema old_dominick""".split())
+# What one sees behind the panes: the kind of room, and what stands right behind the glass (None: a free view into the room).
+# The renderer furnishes a bar, a store, a clothes shop or a hall and draws goods, figures or a half curtain by chance, see units().
+ROOMS = dict(bar=(0.02, 0.40), store=(0.44, 0.58), clothes=(0.62, 0.74), hall=(0.79, 0.97))
+GOODS, MORE_GOODS, DRESSED, CURTAIN = 0.23, 0.45, 0.55, 0.57
+SHOWN = (
+    dict.fromkeys("m511 m515 m346 m414 m416".split(), ("clothes", DRESSED))
+    | dict.fromkeys("m327 m314 m522 m520 g78 vault".split(), ("bar", CURTAIN))
+    | dict.fromkeys("""amelia m299 m303 m345 m363 m385 m396 m410 m495 m505 m492 m531 g106 g124 slider_inn vance115 wiseacre bbq guss arcaderow
+        caption_hyatt arrive old_dominick central_station""".split(), ("bar", None))
+    | dict.fromkeys("""orpheum halloran m263 m311 m322 m371 m372 m387 m390 m413 m421 m431 m498 m500 m506 m508 m516 m518 m530 m574 m580 h115 g153 ambassador
+        hyatt_centric mobility_center chisca powerhouse_cinema candy_factory""".split(), ("hall", None))
+)
 
 
 def rect(u0, v0, u1, v1):
     return np.array([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], float)
 
 
-def near(x):
-    """The next size in a row that grows by a quarter each step."""
-    return round(0.4 * 1.25 ** round(np.log(max(x, 0.2) / 0.4) / np.log(1.25)), 3)
+def near(x, step=1.6):
+    """The next size in a row that grows by `step`."""
+    return round(0.4 * step ** round(np.log(max(x, 0.2) / 0.4) / np.log(step)), 3)
+
+
+def snap(c):
+    """The next of a few frame colours: grey steps of 24, tints in steps of 12, so that a warm white stays one."""
+    c = np.asarray(c, float)
+    grey = float(c @ (0.3, 0.59, 0.11))
+    return tuple(int(v) for v in np.clip(round(grey / 24) * 24 + np.round((c - grey) / 12) * 12, 0, 255))
+
+
+def hash32(x, y):
+    """hash32 of mad_common.glsl."""
+    p = np.array([x * 0.1031, y * 0.1030, x * 0.0973], np.float32)
+    p = p - np.floor(p)
+    p = p + np.dot(p, p[[1, 0, 2]] + np.float32(33.33))
+    q = (p[[0, 0, 1]] + p[[1, 2, 2]]) * p[[2, 1, 0]]
+    return q - np.floor(q)
+
+
+def hash13(x, y, z):
+    """hash13 of mad_common.glsl."""
+    p = np.array([x, y, z], np.float32) * np.float32(0.1031)
+    p = p - np.floor(p)
+    p = p + np.dot(p, p[::-1] + np.float32(31.32))
+    q = float((p[0] + p[1]) * p[2])
+    return q - np.floor(q)
+
+
+@functools.lru_cache(None)
+def steps(bay):
+    """Numbers of cells a pattern may be moved by: whole steps of the 1/32 m in which a file stores its uv."""
+    k = np.arange(1, max(2, int(1500 / bay)))
+    off = np.abs(k * bay * 32 - np.round(k * bay * 32))
+    good = k[off < 0.07]
+    return good if len(good) > 12 else k[np.argsort(off)[:40]]
+
+
+@functools.lru_cache(None)
+def units(seed, nx, nz, room, hours):
+    """Numbers under which the renderer gives a shop the wanted room and hours: it draws both by chance from the number.
+
+    A shop is one room behind two or three panes. hours: "late" open into the night, "evening" until half past ten, "shut" one
+    lamp left on at the back.
+    """
+    lo, hi = ROOMS[room]
+    r0, r1 = dict(late=(0.0, 0.24), evening=(0.27, 0.72), shut=(0.80, 1.0))[hours]
+    found = []
+    for u in range(1, 90):
+        trade = hash32(u * 7.7 + 3.0, seed * 173.0 + nx * 5 + nz * 11)
+        if lo < trade[0] < hi and r0 < hash13(u * 1.7 + 0.5, 9.0, seed * 311) < r1:
+            found.append(u)
+    return found
+
+
+@functools.lru_cache(None)
+def steady(bay, nx, nz, late):
+    """Cells of a plain pane, a transom over a shop, that are lit while the shop is, and evenly."""
+    k = [k for k in range(1, int(1500 / bay)) if 0.6 < 0.35 + 1.15 * hash32(k * 7.13 + 0.37 * 91.7, nx * 3 + nz * 7)[0] ** 2 < 1.0]
+    return [q for q in k if (0.0 if late else 0.12) < hash13(q * 1.7 + 0.5, 0.5, 0.37 * 311) < (0.1 if late else 0.55)] or k
+
+
+def facing(f):
+    """The direction of a wall in town as whole numbers, the way the renderer mixes it into its chances."""
+    frame = getattr(f.b, "frame", None)
+    away = frame.u * f.o[0] + frame.v * f.o[1] if frame else f.o
+    return int(np.floor(round(away[0] * 127) / 127 * 4)), int(np.floor(round(-away[1] * 127) / 127 * 4))
+
+
+def cell(f, bay, spot):
+    """Which cell of its pattern a window gets, so that no two in a wall share blinds and lamps."""
+    k = steps(bay)
+    p = f.plan(spot[0])
+    return int(k[int((abs(p[0]) * 41.7 + abs(p[1]) * 73.3 + spot[1] * 17.9 + len(f.b.name) * 5.3) * 10) % len(k)])
+
+
+def shop_cell(f, bay, seed, room, hours):
+    """The next pane of a shop: panes from left to right look into one room, after every second or third begins another."""
+    nx, nz = facing(f)
+    found = units(seed, nx, nz, room, hours) or units(seed, nx, nz, room, "evening") or [7]
+    seen = f.b.__dict__.setdefault("panes", {})
+    key = (nx, nz)
+    n = seen[key] = seen.get(key, -1) + 1
+    together = 2 if bay > 3.4 else 3
+    return found[(n // together + len(f.b.name) + sum(map(ord, f.b.name))) % len(found)] * together + n % together
+
+
+def eased(win):
+    """Shop windows as they look beside neon signs: strong values keep their order without burning out."""
+    if win.get("use") == SHOP and win.get("level", 0) > 0.004:
+        return win | {"level": round(0.003 + 0.25 * win["level"], 4)}
+    return win
+
+
+class Face(core.Face):
+    """A side of a house whose windows do not all begin with the same one."""
+
+    def win(self, s0, s1, h0, h1, rows, cols, win, out=0.0, fine=False, **kw):
+        super().win(s0, s1, h0, h1, rows, cols, eased(win), out=out, fine=fine, **kw)
+        m = self.d if fine else self.b
+        part = int(m.p[-1][0, 3])
+        if part:
+            bay = m.presets[part - 1][0]
+            m.uv[-1] = m.uv[-1] + (cell(self, round(bay, 4), (s0, h0)) * bay, 0)
+        return self
+
+    def sub(self, s0, s1, out=0.0):
+        return Face(self.b, self.d, self.plan(s0, out), self.plan(s1, out), self._low)
 
 
 # Openings ------------------------------------------------------------------------------------------------------------
-def opened(f, holes, h0, h1, depth=0.2, out=0.0, s0=0.0, s1=None, reveal=None, sides="lrtb", fine=False, **look):
-    """Wall with square openings [(s0, s1, h0, h1)...] as few plain faces, and the inner sides of the openings."""
+def luma(color):
+    """Luminance of a colour, 0 to 1."""
+    c = np.asarray(color, float) / 255
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) @ (0.2126, 0.7152, 0.0722)
+
+
+def lit(look, e, prog=WITH_LAMPS):
+    """A surface under lamps. e: what a white wall would show there, kcd/m2, a number or a function of the points.
+
+    `light` alone is what a surface sends out whatever its colour, so a brick wall would shine like a white one.
+    """
+    r = float(luma(look["color"]))
+    return {**look, "light": (lambda x: e(x) * r) if callable(e) else e * r, "prog": prog}
+
+
+def opened(f, holes, h0, h1, depth=0.2, out=0.0, s0=0.0, s1=None, reveal=None, sides="lrtb", fine=False, behind=None, **look):
+    """Wall with square openings [(s0, s1, h0, h1)...] as few plain faces, and the inner sides of the openings.
+
+    The faces meet at points where only one of them has a corner, which may leave a pixel open between them. A dark sheet
+    `behind` the glass (metres behind the wall, 0 none) keeps the sky out of such cracks.
+    """
     s1 = f.L if s1 is None else s1
     holes = [(max(a, s0), min(b, s1), max(c, h0), min(d, h1)) for a, b, c, d in holes]
     holes = [q for q in holes if q[1] - q[0] > 1e-3 and q[3] - q[2] > 1e-3]
@@ -57,6 +197,9 @@ def opened(f, holes, h0, h1, depth=0.2, out=0.0, s0=0.0, s1=None, reveal=None, s
             open_.setdefault(r, y0)
     rects += [(*r, y, h1) for r, y in open_.items()]
     f.blocks(rects, out, faces="f", fine=fine, **look)
+    behind = depth + 0.14 if behind is None and depth > 0 else behind
+    if behind and holes and s1 - s0 > 0.4:
+        f.wall(s0 + 0.02, s1 - 0.02, h0, h1, out - behind, fine=fine, color=(30, 28, 27), mat=MATTE, ao=0.3)
     if depth > 0:
         g = f if not out else f.sub(0, f.L, out)
         for a, b, c, d in holes:
@@ -64,14 +207,48 @@ def opened(f, holes, h0, h1, depth=0.2, out=0.0, s0=0.0, s1=None, reveal=None, s
     return f
 
 
-def glass(f, s0, s1, h0, h1, out=0.0, cols=1, rows=1, frame=(46, 47, 48), tint=NIGHT, bar=0.06, fine=False, ao=1.0, **win):
-    """Framed glass of cols x rows lights. A mesh holds only 255 window patterns, so sizes and frame colours snap to a few
-    of them and the pattern is stretched to fit, which moves the width of a bar by a tenth at most."""
-    w, h = near((s1 - s0) / cols), near((h1 - h0) / rows)
-    frame = tuple(int(round(c / 20) * 20) for c in frame)
-    if win.get("shop"):
-        win = {"level": 0.014 if f.b.name in LATE else 0.0036} | win
-    f.win(s0, s1, h0, h1, rows, cols, dict(bay=w, storey=h, w=w, h=h, recess=0.0, bar=bar, frame=frame, glass=tint, use=SHOP, blinds=0.1) | win, out=out, fine=fine, color=frame, mat=PAINT, ao=ao)
+def glass(f, s0, s1, h0, h1, out=0.0, cols=1, rows=1, frame=(46, 47, 48), tint=NIGHT, bar=0.06, fine=False, ao=1.0, plain=False, door=False, drop=0.0, **win):
+    """Framed glass of cols x rows lights in front of one room. plain: a transom, with a plain room behind it. door: nothing on show in it.
+    drop: how far the floor of a shop lies below the lower edge of its panes.
+
+    A mesh holds only 255 window patterns, so sizes and frame colours snap to a few of them and the pattern is stretched to
+    fit, which moves the width of a bar by a quarter at most. The renderer counts upright bars from the middle, so an odd
+    number of lights is part of a pattern with one more, and long bands repeat one of four.
+    """
+    m = f.d if fine else f.b
+    wide = cols if cols == 1 else 4 if cols > 8 else cols + cols % 2
+    # A file stores uv in steps of 1/32 m: a bay of whole steps keeps every copy of a pattern in place.
+    bay, h = round(near((s1 - s0) / cols) * wide * 32) / 32, near((h1 - h0) / rows)
+    w = bay / wide
+    look = eased(dict(use=SHOP, blinds=0.1) | win)
+    name, free, at = f.b.name, False, None
+    if look.get("shop"):
+        room, show = SHOWN.get(name, ("store", (GOODS, MORE_GOODS)[sum(map(ord, name)) % 2]))
+        hours = "late" if name in LATE else ("evening", "shut", "evening", "shut", "evening")[sum(map(ord, name)) % 5]
+        look |= dict(level={"late": 0.0055, "evening": 0.0045, "shut": 0.0045}[hours], cool=0.0 if room == "bar" else 1.0, blinds=0.0)
+        if plain:
+            look |= dict(shop=False, seed=0.37, use=SHOP, level=0.0 if hours == "shut" else round(look["level"] * 0.7, 4))
+            few = steady(bay, *facing(f), hours == "late")
+            at = few[int(abs(np.dot(f.plan(s0), (41.7, 73.3)))) % len(few)]
+        else:
+            free = door or show is None
+            look |= dict(use=SHOP if hours == "late" else OFFICE, seed=show or CURTAIN)
+            at = shop_cell(f, bay, look["seed"], room, hours)
+    drop = drop if look.get("shop") else 0.0
+    look = dict(bay=bay, storey=round(h * rows + 2 * drop, 3), w=bay, h=round(h * rows, 3), mull=(w if wide > 1 else 0, h if rows > 1 else 0), recess=0.0, bar=bar, frame=snap(frame), glass=tint) | look
+    part = m.glazing(**look)
+    at = (cell(f, bay, (s0, h0)) if at is None else at) * bay
+    n = np.arange(0, cols, wide)
+    a, k = s0 + (s1 - s0) * n / cols, np.minimum(wide, cols - n)
+    b = a + (s1 - s0) * k / cols
+    q = np.stack([f.at(a, h0, out), f.at(b, h0, out), f.at(b, h1, out), f.at(a, h1, out)], 1)
+    u, low, v = at + k * w, np.full(len(n), drop), np.full(len(n), look["storey"] - drop)
+    # The renderer sets out goods behind panes near the pavement only. Five metres more under them clear the view.
+    level = m.ground
+    if free and level is not None:
+        m.ground = level - 5.0
+    quads(m, q, np.stack([np.stack([0 * u + at, low], -1), np.stack([u, low], -1), np.stack([u, v], -1), np.stack([0 * u + at, v], -1)], 1), part=part, color=snap(frame), mat=PAINT, ao=ao)
+    m.ground = level
     return f
 
 
@@ -338,7 +515,7 @@ def door(f, s0, s1, h0, h1, out, frame=(46, 47, 48), tint=NIGHT, leaves=1, solid
                 frame_of_brick(f, a + 0.12, a + w - 0.12, h0 + (h1 - h0) * y0, h0 + (h1 - h0) * y1, 0.05, out + 0.03, **tone(solid, 0.85))
     else:
         f.wall(s0, s1, h0, h0 + 0.28, out, color=frame, mat=PAINT)
-        glass(f, s0, s1, h0 + 0.28, h1, out, leaves, 1, frame, tint, bar=0.12, **win)
+        glass(f, s0, s1, h0 + 0.28, h1, out, leaves, 1, frame, tint, bar=0.12, door=True, drop=0.25, **win)
     m = (s0 + s1) / 2
     pulls = [m - 0.1, m + 0.06] if leaves == 2 else [s1 - 0.17]
     f.blocks([(x, x + 0.04, h0 + 0.9, h0 + 1.3) for x in pulls], out + 0.07, out + 0.02, faces="flrtb", fine=True, color=(186, 178, 156), mat=METAL)
@@ -360,6 +537,13 @@ def shopfront(f, s0, s1, h1, bays, depth=0.3, transom=0.8, lights=0, riser=0.5, 
     t = h1 - transom
     unit = (s1 - s0) / sum(w for _, w in bays)
     s = s0
+    # The floor of the recess carries the pavement on up to the glass.
+    paving = dict(color=(122, 117, 108), mat=STONE)
+    step = lambda x: (f.low(x) if h0 is None else h0) + 0.04
+    ends = s0 + unit * np.concatenate([[0], np.cumsum([w for _, w in bays])])
+    for a, b in zip(ends, ends[1:]):
+        quads(f.b, [[f.at(a, step(a), 0), f.at(b, step(b), 0), f.at(b, step(b), -depth), f.at(a, step(a), -depth)]], ao=0.8, **paving)
+        quads(f.b, [[f.at(a, g[0] - 0.6, 0), f.at(b, g[0] - 0.6, 0), f.at(b, step(b), 0), f.at(a, step(a), 0)]], **paving)
     for kind, w in bays:
         a, b = s, s + w * unit
         s = b
@@ -370,7 +554,7 @@ def shopfront(f, s0, s1, h1, bays, depth=0.3, transom=0.8, lights=0, riser=0.5, 
             if sill and kind == "g":
                 f.blocks([(a, b, low, low + 0.06)], -depth + 0.12, -depth, faces="ftb", fine=True, **sill)
             n = max(1, int(round((b - a) / 1.7)))
-            glass(f, a, b, low, t, -depth, n, 1, frame, tint, **win)
+            glass(f, a, b, low, t, -depth, n, 1, frame, tint, drop=near(low - y), **win)
         elif kind == "e":
             deep, half = 1.35, min(0.52, (b - a) / 2 - 0.15)
             m = (a + b) / 2
@@ -378,21 +562,20 @@ def shopfront(f, s0, s1, h1, bays, depth=0.3, transom=0.8, lights=0, riser=0.5, 
             for p, q, r, o in ((a, m - half, -depth, -depth - deep), (m + half, b, -depth - deep, -depth)):
                 e = Face(f.b, f.d, f.plan(p, r), f.plan(q, o), f._low)
                 e.wall(0, e.L, g[0] - 0.6, y + riser, **stall)
-                glass(e, 0, e.L, y + riser, t, 0.0, 1, 1, frame, tint, **win)
+                glass(e, 0, e.L, y + riser, t, 0.0, 1, 1, frame, tint, drop=near(riser), **win)
             back = f.sub(0, f.L, -depth - deep)
             door(back, m - half, m + half, y + 0.03, min(y + 2.3, t - 0.1), 0.0, frame, tint, **win)
             if t - y > 2.45:
-                glass(back, m - half, m + half, y + 2.3, t, 0.0, 1, 1, frame, tint, **win)
-            quads(f.b, [[f.at(a, y + 0.03, -depth), f.at(b, y + 0.03, -depth), f.at(m + half, y + 0.03, -depth - deep), f.at(m - half, y + 0.03, -depth - deep)]], color=(128, 122, 112), mat=STONE, ao=0.7)
+                glass(back, m - half, m + half, y + 2.3, t, 0.0, 1, 1, frame, tint, plain=True, **win)
+            quads(f.b, [[f.at(a, step(a), -depth), f.at(b, step(b), -depth), f.at(m + half, y + 0.03, -depth - deep), f.at(m - half, y + 0.03, -depth - deep)]], ao=0.7, **paving)
             quads(f.b, [[f.at(m - half, t, -depth - deep), f.at(m + half, t, -depth - deep), f.at(b, t, -depth), f.at(a, t, -depth)]], color=(150, 146, 138), ao=0.45)
-            f.blocks([(a, b, g[0] - 0.6, y + 0.03)], -depth, -depth - 0.3, faces="f", color=(96, 92, 85), mat=STONE)
         elif kind in "dD":
             y = f.low((a + b) / 2) + 0.02 if h0 is None else h0
             tall = min(y + 2.35, t)
-            f.blocks([(a, b, g[0] - 0.6, y + 0.03)], 0.0, -depth, faces="ft", color=(96, 92, 85), mat=STONE)
+            f.wall(a, b, y - 0.2, y + 0.03, -depth, color=frame, mat=PAINT)
             door(f, a, b, y + 0.03, tall, -depth, frame, tint, 2 if kind == "D" else 1, **win)
             if t - tall > 0.12:
-                glass(f, a, b, tall, t, -depth, 1, 1, frame, tint, **win)
+                glass(f, a, b, tall, t, -depth, 1, 1, frame, tint, plain=True, **win)
         elif kind == "w":
             f.wall(a, b, g[0] - 0.6, t, -depth, **blind)
         elif kind == "r":
@@ -404,14 +587,14 @@ def shopfront(f, s0, s1, h1, bays, depth=0.3, transom=0.8, lights=0, riser=0.5, 
         if top:
             f.wall(s0, s1, t, h1, -depth, **top)
         else:
-            glass(f, s0, s1, t, h1, -depth, lights or max(1, int(round((s1 - s0) / 0.85))), 1, frame, tint, **win)
+            glass(f, s0, s1, t, h1, -depth, lights or max(1, int(round((s1 - s0) / 0.85))), 1, frame, tint, plain=True, **win)
         f.blocks([(s0, s1, t - 0.05, t + 0.05)], -depth + 0.07, -depth, faces="ftb", color=frame, mat=PAINT)
     return f
 
 
 def ground(f, shops, h, wall, foot=-2.0, s0=0.0, s1=None):
     """Ground floor of a house: its wall round the shopfronts [(s0, s1, head, bays, keywords of shopfront)...]."""
-    opened(f, [(a, b, foot - 1, y) for a, b, y, *_ in shops], foot, h, 0.0, s0=s0, s1=s1, **wall)
+    opened(f, [(a, b, foot - 1, y) for a, b, y, *_ in shops], foot, h, 0.0, s0=s0, s1=s1, behind=2.4, **wall)
     for a, b, y, bays, *kw in shops:
         shopfront(f, a, b, y, bays, **(kw[0] if kw else {}))
     return f

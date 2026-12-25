@@ -8,7 +8,7 @@ from southmain.site import landmark
 
 LIME, CAST = stone(178, 166, 142), stone(150, 146, 136)
 STEEL = (52, 56, 60)
-SHOPS = dict(use=SHOP, level=0.021, blinds=0.12)
+SHOPS = dict(use=SHOP, level=0.012, blinds=0.12)
 
 
 def pattern(w=1.35, h=2.1, arch=0.16, frame=STEEL, **kw):
@@ -373,7 +373,7 @@ def museum_lofts(p):
     flats(huling, [0, 4.6, 8.4, 16.2, 20.0, 23.4, 30.1, 33.5, 37.3, 45.1, 48.9, huling.L])
     flats(north, [0, 4.6, 8.4, 16.2, 20.0, 33.5, 37.3, 45.1, 48.9, north.L])
     # The podium: entrance and fitness room behind glass on Huling Avenue, open grilles to the cars on the lower side.
-    glazed = dict(depth=0.35, transom=0.7, lights=5, frame=(48, 52, 56), stall=base, use=OFFICE, level=0.03, blinds=0.1)
+    glazed = dict(depth=0.35, transom=0.7, lights=5, frame=(48, 52, 56), stall=base, use=OFFICE, level=0.017, blinds=0.1)
     ground(huling, [(24.0, 29.6, 2.6, [("G", 1), ("D", 1), ("G", 1)], glazed)] + [(a, a + 4.6, 2.5, [("g", 1), ("g", 1), ("g", 1)], glazed) for a in (31.2, 37.0, 42.8)], y0, base)
     canopy(huling, 23.6, 30.0, 2.62, 1.6, 0.2, dark, lamps=2)
     for f, n in ((martin, 7), (north, 8)):
@@ -383,7 +383,7 @@ def museum_lofts(p):
             holes.append((w * 3 + 0.3, w * 4 - 0.3, -2.4, 2.2))
         opened(f, holes, -4.0, y0, 0.5, **base)
         for a, b, c, d in holes:
-            f.wall(a, b, c, d, -0.5, color=(24, 25, 27), mat=MATTE, light=0.004, prog=WITH_LAMPS)
+            f.wall(a, b, c, d, -0.5, color=(24, 25, 27), mat=MATTE, light=0.0008, prog=WITH_LAMPS)
             f.blocks([(s - 0.03, s + 0.03, max(c, -1.6), d) for s in np.arange(a + 0.2, b, 0.2)], -0.1, -0.13, faces="flr", fine=True, **dark)
     mulberry.wall(0, mulberry.L, -4.0, y0, 0.0, **base)
     # The court on top of the podium.
@@ -422,7 +422,7 @@ def vance115(p):
     south, east, f, west = p.faces(main)
     h, n = 4.75, 3
     w = f.L / n
-    shop = dict(depth=0.3, transom=0.6, lights=4, frame=(30, 30, 32), stall=wall, use=SHOP, level=0.03, blinds=0.1)
+    shop = dict(depth=0.3, transom=0.6, lights=4, frame=(30, 30, 32), stall=wall, use=SHOP, level=0.017, blinds=0.1)
     ground(f, [(w * k + 0.4, w * (k + 1) - 0.4, 2.75, [("g", 1), ("g", 1)] if k != 1 else [("w", 0.5), ("D", 1), ("w", 0.5)], shop) for k in range(n)], 3.3, wall)
     parapet(f, stepped(f.L, h, [(0.0, 0.0), (f.L * 0.3, 0.45), (f.L * 0.7, 0.0)]), 3.3, wall, 0.3, CAST)
     f.awning(0.3, f.L - 0.3, 3.3, 1.3, 0.55, (30, 30, 33))
@@ -462,7 +462,7 @@ def slider_inn(p):
     ring = [(-6.8, -8.3), (12.6, -8.3), (12.6, 4.5), (-10.3, 4.5), (-10.3, -4.6)]
     talbot, east, back, west, corner = p.faces(ring)
     y, h = 4.5, 4.95
-    kinds = dict(depth=0.25, transom=0.6, lights=5, frame=(44, 46, 48), stall=wall, use=SHOP, level=0.042, blinds=0.0)
+    kinds = dict(depth=0.25, transom=0.6, lights=5, frame=(44, 46, 48), stall=wall, use=SHOP, level=0.023, blinds=0.0)
     for g, n, entry in ((talbot, 5, 2), (east, 3, 0), (back, 5, 3)):
         w = g.L / n
         ground(g, [(w * k + 0.45, w * (k + 1) - 0.45, 3.0, [("G", 1), ("G", 1), ("G", 1)] if k != entry else [("g", 0.6), ("D", 1), ("g", 0.6)], kinds) for k in range(n)], 3.6, wall)

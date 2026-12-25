@@ -392,18 +392,29 @@ def main10(p):
     W.studs(W.row(0.92), 0.34, eave - 0.6, eave - 0.24, 1.25, 0.25, fine=False, **tc)
     CONSOLE.press(d, W, [line[k] for k in range(7)], eave - 1.75, 0.1)
     LEAF.press(d, W, W.row(0.98), eave + 0.45, 1.3)
-    # Sides: glazed white brick on the south with three stacks of bay windows, darker brick behind.
-    att = 62.7
-    single = sash(1.25, 2.15, frame=dark, use=FLATS, lift=-0.05)
-    g = S.lowest(0, S.L)
-    S.wall(0, S.L, g - 1, 4.0, **tone(pale, 0.85))
-    S.win(0, S.L, 4.0, crown, 12, 16, single, **pale)
-    S.win(0, S.L, crown, h1 + 0.55, 2, 16, single, **pale)
-    S.win(0, S.L, h1 + 0.55, eave + 0.1, 1, 16, single | dict(h=1.3), **pale)
-    S.win(0, S.L, eave + 0.1, att, 1, 16, dict(w=0.75, h=0.75, arch=1.0, recess=0.2, bar=0.05, frame=dark, use=FLATS, lift=0.1), **pale)
-    for s in (13.0, 25.6, 35.6):
-        oriel(p, S, s, 3.3, 0.95, fl(5) + 0.4, crown + 3.4, 12, sash(1.35, 2.1, frame=dark, use=FLATS), tone(pale, 1.03), 0.75, sash(0.6, 2.1, frame=dark, use=FLATS))
-    S.run([(0, 0), (0.1, 0.03), (0.1, 0.2), (0, 0.25)], crown - 0.1, 3.2, **tone(pale, 0.9))
+    # South side, glazed brick: windows in six groups of three, measured in a street view of about 1910, and four stacks of bays.
+    att, trio = 62.7, 7.035
+    single = sash(1.45, 2.2, frame=dark, use=FLATS, lift=-0.05)
+    G = 0.842 + 7.496 * np.arange(6)
+    bands = ((4.0, 9.0, 1, dict(h=3.4)), (9.0, fl(4), 1, dict(lift=0.42)), (fl(4), fl(12), 8, {}), (fl(12), fl(13), 1, {}), (crown, h1, 2, {}), (h1, eave, 1, dict(h=1.3)))
+    S.wall(0, S.L, S.lowest(0, S.L) - 1, 4.0, **tone(pale, 0.85))
+    S.wall(0, S.L, fl(13), crown, **pale)
+    for y0, y1, rows, own in bands:
+        for k, q in enumerate(G):
+            S.wall(0 if k == 0 else G[k - 1] + trio, q, y0, y1, **pale)
+            if rows == 8 and 0 < k < 5:
+                for a in (q, q + trio - 2.02):
+                    S.win(a, a + 2.02, y0, y1, rows, 1, single | dict(w=1.1), **pale)
+                ring = oriel(p, S, q + trio / 2, 3.1, 0.95, y0, y1, rows, sash(1.15, 2.2, frame=dark, use=FLATS), tone(pale, 1.03), 0.78, sash(0.66, 2.2, frame=dark, use=FLATS))
+                run(b, ring, [(0, 0), (0.1, 0.04), (0.1, 0.24), (0, 0.3)], y1 - 0.26, caps=False, **tone(pale, 0.95))
+            else:
+                S.win(q, q + trio, y0, y1, rows, 3, single | own, **pale)
+        S.wall(G[-1] + trio, S.L, y0, y1, **pale)
+    a, c = G[0] + trio / 2 - 3.748, G[-1] + trio / 2 + 3.748
+    S.win(a, c, eave, att, 1, 6, dict(w=0.8, h=0.8, arch=1.0, recess=0.2, bar=0.05, frame=dark, use=FLATS, lift=0.1), **pale)
+    S.wall(0, a, eave, att, **pale).wall(c, S.L, eave, att, **pale)
+    for y in (crown - 0.1, h1 + 0.1, eave - 0.1):
+        S.run([(0, 0), (0.1, 0.03), (0.1, 0.2), (0, 0.25)], y, 3.2, **tone(pale, 0.92))
     g = E.lowest(0, E.L)
     E.wall(0, E.L, g - 1, 4.0, **dull)
     E.win(0, E.L, 4.0, att, 16, 6, pair(1.9, 2.0, frame=dark, use=FLATS), **dull)

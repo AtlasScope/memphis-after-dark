@@ -233,15 +233,15 @@ def galleries(S, B):
     walls(b, r, Y - 5.0, Y + 1.45, **LIME)
     deck(b, r, Y + 1.0, Y + 1.45, 0.3, roof=PAVE, wall=LIME, coping=TRIM)
     # The spine: a steep blue-grey slope between white end walls.
-    a0, a1, c0, c1 = (-24.2, 4.5), (12.6, -9.6), (-23.0, 7.3), (13.9, -7.1)
-    facing(b, [B.at(*a0, Y + 10.4), B.at(*a1, Y + 10.4), B.at(*c1, Y + 13.8), B.at(*c0, Y + 13.8)], UP, color=(92, 112, 122), mat=CORRUGATED)
+    a0, a1, c0, c1 = (-24.4, 4.1), (12.4, -10.0), (-23.0, 7.3), (13.9, -7.1)
+    facing(b, [B.at(*a0, Y + 12.1), B.at(*a1, Y + 12.1), B.at(*c1, Y + 15.4), B.at(*c0, Y + 15.4)], UP, color=(92, 112, 122), mat=CORRUGATED)
     out = np.array(B.at(0.356, 0.934, 0)) - np.array(B.at(0, 0, 0))
-    facing(b, [B.at(*c0, Y + 9.0), B.at(*c1, Y + 8.0), B.at(*c1, Y + 13.8), B.at(*c0, Y + 13.8)], out, **TRIM)
-    facing(b, [B.at(*a0, Y + 8.0), B.at(*a1, Y + 8.0), B.at(*a1, Y + 10.4), B.at(*a0, Y + 10.4)], -out, **TRIM)
+    facing(b, [B.at(*c0, Y + 9.0), B.at(*c1, Y + 8.0), B.at(*c1, Y + 15.4), B.at(*c0, Y + 15.4)], out, **TRIM)
+    facing(b, [B.at(*a0, Y + 8.0), B.at(*a1, Y + 8.0), B.at(*a1, Y + 12.1), B.at(*a0, Y + 12.1)], -out, **TRIM)
     along = np.array(B.at(0.934, -0.356, 0)) - np.array(B.at(0, 0, 0))
     for p, q, s in ((a0, c0, -1), (a1, c1, 1)):
         k = np.array([0.934, -0.356]) * s * 0.45
-        tri = [B.at(*p, Y + 8.0), B.at(*q, Y + 8.0), B.at(*q, Y + 14.1), B.at(*p, Y + 10.7)]
+        tri = [B.at(*p, Y + 8.0), B.at(*q, Y + 8.0), B.at(*q, Y + 15.75), B.at(*p, Y + 12.45)]
         off = np.array(B.at(*k, 0)) - np.array(B.at(0, 0, 0))
         T = np.array(tri)
         facing(b, T + off, along * s, **TRIM)

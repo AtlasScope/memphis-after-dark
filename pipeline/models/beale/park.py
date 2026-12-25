@@ -704,10 +704,26 @@ def police(bl):
     S = SITE["shed"]
     y = S["pavement"]
     bl.ground(y)
-    p = arch.ccw(bl.rel(S["ring"]))
-    arch.walls(b, p, y - SUNK, y + 2.35, color=(168, 176, 180), mat=CORRUGATED)
-    b.prism(shapely.Polygon(arch.grow(p, 0.12)), y + 2.35, y + 2.5, color=(150, 156, 160), mat=METAL, bottom=True)
-    bl.place("shed", "Storage container", "Container of the street management beside the police station.", top=2.5)
+    # A lean-to that opens towards the yard: the survey shows its roof fall from 2.6 m to 2 m, away from the yard.
+    sw, se_, ne, nw = (936.3, -618.0), (940.9, -618.4), (941.9, -606.4), (937.3, -606.1)
+    zinc, dull = (128, 134, 136), (112, 116, 116)
+    for a, c, h0, h1 in ((sw, se_, 2.52, 1.96), (se_, ne, 1.96, 1.96), (ne, nw, 1.96, 2.52)):
+        a, c = bl.rel(a), bl.rel(c)
+        out = [arch.up(a, y - 0.5), arch.up(c, y - 0.5), arch.up(c, y + h1), arch.up(a, y + h0)]
+        b.flat(out, [(0, 1, 2, 3)], color=dull, mat=CORRUGATED)
+        b.flat(out, [(3, 2, 1, 0)], color=(70, 70, 68), mat=CORRUGATED, ao=0.5)
+    over = [bl.rel(q) for q in ((935.9, -618.3), (941.3, -618.75), (942.3, -606.1), (936.95, -605.75))]
+    top_side = [np.array(arch.up(q, y + h)) for q, h in zip(over, (2.66, 2.0, 2.0, 2.66))]
+    b.flat(top_side, [(0, 1, 2, 3)], color=zinc, mat=CORRUGATED)
+    b.flat([v - [0, 0.05, 0] for v in top_side], [(3, 2, 1, 0)], color=(64, 64, 62), mat=CORRUGATED, ao=0.4)
+    for i in range(4):
+        b.beam(top_side[i] - [0, 0.03, 0], top_side[(i + 1) % 4] - [0, 0.03, 0], 0.05, 0.12, color=dull, mat=METAL)
+    for t in np.linspace(0.02, 0.98, 5):
+        q = bl.rel(np.array(sw) * (1 - t) + np.array(nw) * t)
+        b.beam(arch.up(q, y - 0.3), arch.up(q, y + 2.55), 0.11, 0.11, color=(92, 80, 68), mat=WOOD)
+    fence(f, bl, [(927.5, -617.45), (931.5, -617.7), (935.9, -618.05)], y, h=1.85, posts=2.1)
+    fence(f, bl, [(928.6, -605.3), (932.6, -605.3), (937.2, -605.6)], y, h=1.85, posts=2.1)
+    bl.place("shed", "Yard shelter", "Open lean-to beside the fenced yard of the police station.", top=2.6)
 
 
 def handy_house(bl):

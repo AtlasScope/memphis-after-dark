@@ -5,7 +5,7 @@
 import { guard } from '../app/guard'
 import type { Session } from '../app/Session'
 import { packLevers } from '../city/levers'
-import { CHANNELS, type ChannelId } from '../city/types'
+import { CHANNELS, type Channel, type ChannelId } from '../city/types'
 import { momentAt, type TapeDay } from './tapeModel'
 
 /** One sample every five minutes. */
@@ -14,35 +14,45 @@ const KEEP = 72
 
 export class Samples {
   private done = new Map<string, Float32Array>()
+  /** The last answer for each track of an evening, shown until a newer one is there. */
+  private latest = new Map<string, Float32Array>()
   private asked = 0
+  /**
+   * A number for every channel that was ever registered. A system registers a new one when more of its record has arrived,
+   * and what its earlier one answered no longer counts.
+   */
+  private issue = new WeakMap<Channel, number>()
+  private issues = 0
   private jobs: { key: string; id: ChannelId; day: TapeDay; at: number; out: Float32Array }[] = []
 
   constructor(private session: Session) {}
 
   private key(id: ChannelId, day: TapeDay): string {
-    const { scenario, byHand } = this.session
+    const { scenario, byHand, city } = this.session
     const l = this.session.leversFor(day.from)
-    return [id, this.session.city.channels.get(id)?.unit ?? '', day.from, scenario.id, packLevers({ ...l, ...byHand })].join('|')
+    const channel = city.channels.get(id)
+    if (channel && !this.issue.has(channel)) this.issue.set(channel, ++this.issues)
+    return [id, channel ? this.issue.get(channel) : '', day.from, scenario.id, packLevers({ ...l, ...byHand })].join('|')
   }
 
-  /** The samples of a day; channels still being worked out are missing. */
+  /** The samples of a day; channels that have never been worked out for it are missing. */
   get(day: TapeDay): Partial<Record<ChannelId, Float32Array>> {
     const out: Partial<Record<ChannelId, Float32Array>> = {}
     for (const id of CHANNELS) {
       const key = this.key(id, day)
       const hit = this.done.get(key)
       if (hit) {
-        out[id] = hit
         this.done.delete(key)
         this.done.set(key, hit)
-      } else if (this.session.city.channels.has(id) && !this.jobs.some((j) => j.key === key)) this.jobs.push({ key, id, day, at: 0, out: new Float32Array(COUNT) })
+      } else if (this.session.city.channels.has(id) && !this.jobs.some((j) => j.key === key)) {
+        // Whatever was being worked out for this track has just been overtaken.
+        this.jobs = this.jobs.filter((j) => j.id !== id || j.day.from !== day.from)
+        this.jobs.push({ key, id, day, at: 0, out: new Float32Array(COUNT) })
+      }
+      const before = hit ?? this.latest.get(`${id}|${day.from}`)
+      if (before) out[id] = before
     }
     return out
-  }
-
-  /** Forgets work that no longer matters, for instance while a lever is being dragged. */
-  drop(): void {
-    this.jobs.length = 0
   }
 
   /** Works for about `budget` milliseconds. True when a channel was finished. */
@@ -65,8 +75,9 @@ export class Samples {
       if (job.at < COUNT) continue
       this.jobs.shift()
       this.done.set(job.key, job.out)
+      this.latest.set(`${job.id}|${job.day.from}`, job.out)
       news = true
-      if (this.done.size > KEEP) this.done.delete(this.done.keys().next().value!)
+      for (const kept of [this.done, this.latest]) if (kept.size > KEEP) kept.delete(kept.keys().next().value!)
     }
     return news
   }

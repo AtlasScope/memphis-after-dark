@@ -85,7 +85,7 @@ def cliff():
     site = Site(-630.0, -1490.0, 20.0)
     f = Frame(-638.4, -1508.0)
     places = [
-        place_of("memphis-flyway", "Memphis Flyway", "Open since 12 June 2026: a walk of 67 metres that swings out over the willows and ends in a loop above the river. Drawn from photographs and OpenStreetMap; its exact height is not published.", shapely.get_coordinates(shapely.Polygon(bluff.LOOP).buffer(2.4).simplify(0.6))[:-1], bluff.END - NAVD - 0.9, bluff.END - NAVD + 0.95),
+        place_of("memphis-flyway", "Memphis Flyway", "Open since 12 June 2026: a walk of 67 metres by Studio Gang and SCAPE that swings out over the willows and ends in a loop above the river. Plan and height are measured in two photographs, because no survey shows it yet.", shapely.get_coordinates(shapely.Polygon([*flyway.LEFT[24:], *flyway.FRONT, *flyway.RIGHT[:23:-1]]).buffer(0).simplify(0.4).exterior)[:-1], flyway.END - NAVD - 0.9, flyway.END - NAVD + 0.95),
         place_of("bluff-walk-bridge", "Bluff Walk Footbridge", "Arched steel bridge that carries the Bluff Walk over Riverside Drive, with a row of globe lamps on either side.", [(-637.0, -1535.2), (-602.0, -1538.8), (-602.4, -1542.4), (-637.4, -1538.8)], 28.4, 30.7),
         place_of("ashburn-coppock-overlook", "Ashburn-Coppock Overlook", "Stone terrace at the edge of the bluff. To the north lie Tom Lee Park, the Pyramid and the Hernando de Soto Bridge.", f.ring((-6, -4.5), (-6, 1), (0.5, 7), (5.5, 5.5), (6.5, 0), (0, -6.5)), 26.0, ground((-638.4, -1508.0)) + 0.95),
     ]

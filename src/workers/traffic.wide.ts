@@ -11,10 +11,10 @@
  * share of the busiest place of the strand is above it, so it turns off, and others come in, where the counts change.
  */
 import { CONTROL, LIGHT, STREETS, TURN, type Columns, type Network, type Path } from '../city/network'
-import type { Levers } from '../city/levers'
-import { bprSpeed, inwardShare, rate, weatherOnRoads } from '../city/road'
+import { DEFAULT_LEVERS, type Levers } from '../city/levers'
+import { bprSpeed, bridgeFlow, inwardShare, rate, school, weatherOnRoads } from '../city/road'
 import { hash32 } from '../core/random'
-import { KIND, make } from '../world/traffic/fleet'
+import { bell, KIND, make } from '../world/traffic/fleet'
 import { glide, HOLD, NODE, PULL } from '../world/traffic/glide'
 
 /** Seconds a window lasts, the same as those of the core. */
@@ -36,8 +36,15 @@ export interface Strands {
   cellStrand: Uint16Array
   cellFrom: Float32Array
   cellTo: Float32Array
-  /** Street of the network at the beginning, for a name. */
+  /** Vehicles a day at the busiest place, metres a second with all the waiting, 1 on motorways, -1 to 1 towards the middle. */
+  day: Float32Array
+  pace: Float32Array
+  fast: Uint8Array
+  inward: Float32Array
+  /** Street of the network at the beginning, and its name as an index into `names`. */
   street: Int32Array
+  name: Uint16Array
+  names: string[]
 }
 
 /** The map in squares, to find the strands near the camera. */
@@ -208,6 +215,8 @@ export function buildWide(net: Network, flows: Columns, o: WideOptions): Wide {
   const busiest = new Float32Array(count)
   const inward = new Float32Array(count)
   const fast = new Uint8Array(count)
+  /** Motorways on the far side of the river: which bridge and direction they lead to, one more than in `OVER`, 0 for none. */
+  const river = new Uint8Array(count)
   const su = new Float32Array(count)
   const comb = new Float32Array(count)
   const travel = new Float32Array(count)
@@ -238,6 +247,11 @@ export function buildWide(net: Network, flows: Columns, o: WideOptions): Wide {
     inward[a] = Math.max(-1, Math.min(1, (toward / total) * 1.4))
     street[a] = net.lane.street[chain[0]!]!
     fast[a] = STREETS[S.class[street[a]!]!]!.startsWith('motorway') ? 1 : 0
+    const p = parts[0]!
+    const q = parts[parts.length - 1]!
+    const from = Math.abs(p[0]! - BANK)
+    const to = Math.abs(q[q.length - 4]! - BANK)
+    if (fast[a] && Math.min(from, to) < 400) river[a] = ((from < to ? p[1]! : q[q.length - 3]!) > 0 ? 1 : 3) + (from < to ? 1 : 0)
 
     // How much each lane may carry: what was counted, but not more than its light lets through
     const carry = chain.map((l) => {
@@ -336,7 +350,7 @@ export function buildWide(net: Network, flows: Columns, o: WideOptions): Wide {
   const nodeR = new Uint8Array(64)
 
   const wide: Wide = {
-    strands: { count, first, step, length, points, sphere, street, ...cells },
+    strands: { count, first, step, length, points, sphere, day: busiest, pace: length.map((l, a) => l / Math.max(travel[a]!, 1)), fast, inward, street, ...called(net, street), ...cells },
     power: null,
     *compute(index, levers) {
       const clock = performance.now()
@@ -365,12 +379,24 @@ export function buildWide(net: Network, flows: Columns, o: WideOptions): Wide {
         }
         return { all, swing, pace }
       })
+      const bells = Float32Array.from({ length: m }, (_, i) => school((since + i * 120) * 1000))
+      // Who would have come over a bridge that is closed comes over the other one
+      const over = OVER.map(([bridge, toward]) => {
+        const all = new Float32Array(m).fill(1)
+        if (levers.i40 && levers.i55) return all
+        for (let i = 0; i < m; i++) {
+          const ms = (since + i * 120) * 1000
+          all[i] = bridgeFlow(bridge, toward, ms, levers).all / Math.max(1, bridgeFlow(bridge, toward, ms, { ...levers, i40: DEFAULT_LEVERS.i40, i55: DEFAULT_LEVERS.i55 }).all)
+        }
+        return all
+      })
       passed.fill(-1e12)
       head.fill(0)
       let work = 0
       for (let a = 0; a < count; a++) {
         from[a] = nr / 4
         const c = curves[fast[a]!]!
+        const by = river[a] ? over[river[a]! - 1]! : null
         const most = busiest[a]! * PEAK * o.keep
         const every = 3600 / most
         // The first who can still be under way
@@ -386,14 +412,14 @@ export function buildWide(net: Network, flows: Columns, o: WideOptions): Wide {
           const x = (t - since) / 120
           const k = Math.max(0, Math.min(m - 2, Math.floor(x)))
           const f = Math.min(1, Math.max(0, x - k))
-          const demand = (c.all[k]! + (c.all[k + 1]! - c.all[k]!) * f) * (1 + inward[a]! * (c.swing[k]! + (c.swing[k + 1]! - c.swing[k]!) * f))
+          const demand = (c.all[k]! + (c.all[k + 1]! - c.all[k]!) * f) * (1 + inward[a]! * (c.swing[k]! + (c.swing[k + 1]! - c.swing[k]!) * f)) * (by ? by[k]! : 1)
           const h2 = hash32(h ^ 0x9e3779b9)
           if ((h2 & 0xfffff) / 1048576 >= demand / PEAK) continue
           const u = (h2 >>> 16) / 65536
           const h3 = hash32(h2 ^ 0x2545f491)
           const y = (h3 >>> 12) / 1048576
           const kind = y < comb[a]! ? KIND.rig : y < comb[a]! + su[a]! ? KIND.single : KIND.car
-          const v = make(kind, (h3 & 0xfff) / 4096)
+          const v = make(kind, kind === KIND.single ? bell((h3 & 0xfff) / 4096, bells[k]!) : (h3 & 0xfff) / 4096)
           const gap = kind === KIND.rig ? 3.1 : kind === KIND.single ? 2.6 : 1.9
           t = Math.max(t, ahead + gap * 0.75)
           ahead = t
@@ -564,6 +590,15 @@ export function buildWide(net: Network, flows: Columns, o: WideOptions): Wide {
 
 /** Vehicles in the busiest hour that the timetable has room for, as a share of the day; and in a usual busiest hour. */
 const PEAK = 0.135
+/** Where the part of the motorways west of the bridges begins that belongs to the wide city, metres east. */
+const BANK = -3400
+/** Ways over the river, as in src/workers/traffic.windows.ts. */
+const OVER = [
+  ['i40', 'east'],
+  ['i40', 'west'],
+  ['i55', 'east'],
+  ['i55', 'west'],
+] as const
 const PEAK_HOUR = 0.088
 /** Share of what a green light lets through that the counts may use, so that queues dissolve in every round. */
 const FULL = 0.62
@@ -644,4 +679,20 @@ function spacing(p: Float32Array): number {
     last = h
   }
   return Math.min(32, Math.max(8, Math.sqrt(1.6 / Math.max(bend, 1e-4))))
+}
+
+/** The names of the streets on which strands begin. */
+function called(net: Network, street: Int32Array): Pick<Strands, 'name' | 'names'> {
+  const names: string[] = []
+  const known = new Map<string, number>()
+  const name = Uint16Array.from(street, (s) => {
+    const n = net.streetName(s)
+    let k = known.get(n)
+    if (k === undefined) {
+      known.set(n, (k = names.length))
+      names.push(n)
+    }
+    return k
+  })
+  return { name, names }
 }

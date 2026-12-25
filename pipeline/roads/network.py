@@ -15,7 +15,7 @@ from scipy.spatial import cKDTree
 
 from common import GAUGE_ZERO, OUT, RAW, gz
 
-from . import changes, core, decks, earthworks, graph, rail, sections, source
+from . import changes, core, decks, earthworks, graph, rail, sections, signs, source
 from .control import Control, drivable, rank
 from .graph import CLASSES, CODE
 from .heights import along as walk, stations, surveyed
@@ -60,6 +60,17 @@ class Table:
         path.with_suffix(".part").replace(path)
         print(f"{path.name}: {len(data) / 1e6:.3f} MB", flush=True)
         return data
+
+
+def timing(T, lamps):
+    """The signals with their rounds. Also in the file that says what hangs over the streets, so that lamps and traffic agree."""
+    T.add("signal.x", [s["at"][0] for s in lamps], 0.1, True)
+    T.add("signal.y", [s["at"][1] for s in lamps], 0.1, True)
+    T.add("signal.offset", [s["offset"] for s in lamps], 0.1, True)
+    T.add("signal.phases", [len(s["phases"]) for s in lamps])
+    T.add("phase.group", [p[0] for s in lamps for p in s["phases"]])
+    for k, c in enumerate(("green", "yellow", "red")):
+        T.add(f"phase.{c}", [p[k + 1] for s in lamps for p in s["phases"]], 0.2, True)
 
 
 # Streets -----------------------------------------------------------------------------------------------------------
@@ -509,14 +520,31 @@ def switches(R):
                 ends.append(a + float(shapely.line_locate_point(near, shapely.Point(q))) if near.geom_type == "LineString" else guess)
             place[i] = (k, ends, fwd)
             s0 += S
+
+    def ending(k, s, j, t):
+        """If line k ends at s: that very end, and the place on line j where it lies."""
+        l = R.lines[k]
+        end = 0.0 if s < 3 else l["s"][-1] if l["s"][-1] - s < 3 else None
+        if end is None:
+            return None
+        q = shapely.Point(l["p"][0 if end == 0 else -1])
+        g = shapely.LineString(R.lines[j]["p"])
+        on = float(shapely.line_locate_point(g, q))
+        return (end, on) if g.distance(q) < 0.3 and abs(on - t) < 5 else None
+
     out = set()
     for a, bs in R.next.items():
         for b in bs:
             if a[0] not in place or b[0] not in place or R.through.get(a) == b:
                 continue
             x, y = place[a[0]], place[b[0]]
+            s, t = x[1][a[1]], y[1][b[1]]
+            if e := ending(x[0], s, y[0], t):
+                s, t = e
+            elif e := ending(y[0], t, x[0], s):
+                t, s = e
             # leaving a through its end; running into b away from that end
-            out.add((x[0], round(x[1][a[1]], 2), 1 if (a[1] == 1) == x[2] else 0, y[0], round(y[1][b[1]], 2), 1 if (b[1] == 0) == y[2] else 0))
+            out.add((x[0], round(s, 2), 1 if (a[1] == 1) == x[2] else 0, y[0], round(t, 2), 1 if (b[1] == 0) == y[2] else 0))
     return sorted(out)
 
 
@@ -628,7 +656,8 @@ def build(parts):
     write(E, nodes, control, L, lamps, group, R, top, gates, points)
     parking(parts)
     overhead(parts)
-    walks(parts, E, lamps, {**group, **{old: group[k] for old, k in control.stubs.items() if k in group}})
+    people = walks(parts, E, lamps, {**group, **{old: group[k] for old, k in control.stubs.items() if k in group}})
+    signs.gather(E, control, L, lamps, group, people, pose)
     return E, L
 
 
@@ -682,13 +711,7 @@ def write(E, nodes, control, L, lamps, group, R, top, gates, points):
     T.add("link.to", [new[j] for l in L for j, _ in l["links"]], wide=True)
     T.add("link.turn", [t for l in L for _, t in l["links"]])
     # signals
-    T.add("signal.x", [s["at"][0] for s in lamps], 0.1, True)
-    T.add("signal.y", [s["at"][1] for s in lamps], 0.1, True)
-    T.add("signal.offset", [s["offset"] for s in lamps], 0.1, True)
-    T.add("signal.phases", [len(s["phases"]) for s in lamps])
-    T.add("phase.group", [p[0] for s in lamps for p in s["phases"]])
-    for k, c in enumerate(("green", "yellow", "red")):
-        T.add(f"phase.{c}", [p[k + 1] for s in lamps for p in s["phases"]], 0.2, True)
+    timing(T, lamps)
     # tracks
     who = [R.edges[l["who"][len(l["who"]) // 2]]["tags"] for l in R.lines]
     keep = [thin(np.column_stack([l["p"], h]), np.array([0.04, 0.04, 0.03])) for l, h in zip(R.lines, top)]
@@ -917,3 +940,4 @@ def walks(parts, E, lamps, group):
         T.add("joint." + c, [j[k] for j in J], 0.1 if k % 2 else 1.0, True)
     print("walks", {n: sum(l["kind"] == k for l in L) for k, n in enumerate(("sidewalks", "paths", "crossings", "steps"))}, round(sum(l["g"].length for l in L) / 1000), "km,", len(J), "joints,", lit, "crossings with a signal", flush=True)
     T.write(OUT / "roads" / "walks.bin")
+    return L

@@ -227,7 +227,7 @@ def works(m, f):
 
 def warehouse(m, f):
     """One storey, 188 m long: red brick above, the snuff makers' yellow paint below."""
-    paint, x0, x1 = dict(color=(200, 152, 50), mat=BRICK), 43.6, 88.4
+    paint, x0, x1 = dict(color=(200, 158, 76), mat=BRICK), 43.6, 88.4
     ring = [(x0, -35.2), (x1, -35.2), (x1, 153.6), (x0, 147.2)]
     steps = [(0.0, 30.0, 6.0), (30.0, 63.0, 6.4), (63.0, 97.0, 6.9), (97.0, 130.0, 6.7), (130.0, 182.4, 7.1)]
     shutter = m.glazing(4.2, 4.0, 3.1, 3.0, lift=-0.35, recess=0.12, mull=(0, 0.33), bar=0.025, frame=(170, 172, 170), glass=(196, 198, 196), use=WAREHOUSE, level=0.0)

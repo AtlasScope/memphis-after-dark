@@ -7,12 +7,12 @@ white bowed front on Main Street and the glass room on two columns from street p
 import mapbox_earcut as earcut
 import numpy as np
 import shapely
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 from .convention import clad, letters
 from .kit import *
 
-STONE_TAN, SHELL, BRICK_RED = (212, 184, 142), (216, 217, 214), (122, 70, 60)
+STONE_TAN, SHELL, BRICK_RED = (206, 185, 152), (216, 217, 214), (122, 70, 60)
 ROOF_WHITE, FASCIA = (224, 222, 216), (222, 222, 218)
 WING, HOUSE, RING, BALLROOM, ARCADE = 14.5, 13.7, 18.05, 22.3, 6.4  # roof levels
 DARK = dict(frame=(70, 74, 78), glass=(30, 38, 42), bar=0.05, recess=0.08)
@@ -59,9 +59,13 @@ def ballroom(b, fine):
     brim = Polygon([*lip, *pts[::-1]])
     floor(b, brim, 7.5, color=FASCIA, mat=PAINT)
     foyer = 63.6
-    under(b, Polygon([*lip, (foyer, -71.2), (foyer, -113.4)]), 5.9, color=(196, 196, 190), mat=PAINT, ao=0.55, light=0.004, prog=WITH_POWER)
-    glass = b.glazing(1.6, 6.2, 1.55, 6.0, mull=(0, 2.8), blinds=0.0, mirror=0.25, level=0.024, cool=0.2, use=CIVIC, shop=True, **DARK)
-    face(b, (foyer, -113.4), (foyer, -71.2), -0.3, 5.9, part=glass, rows=1, color=(120, 122, 122), mat=PAINT)
+    soffit = Polygon([*lip, (foyer, -71.2), (foyer, -113.4)])
+    under(b, soffit, 5.9, color=(196, 196, 190), mat=PAINT, ao=0.55, light=0.0007, prog=WITH_POWER)
+    for u in np.arange(foyer + 1.6, foyer + 14, 3.2):  # downlights
+        for k in np.arange(-111.3, -72, 3.8):
+            if soffit.buffer(-0.6).contains(Point(u, k)):
+                under(b, Point(u, k).buffer(0.19, quad_segs=3), 5.88, color=(255, 230, 196), mat=LAMP, light=2.4)
+    glass_hall(b, (foyer, -113.4), (foyer, -71.2), -0.3, 5.9, (1.6, 2.8), 0.024, (120, 122, 122), mirror=0.25, cool=0.6, **DARK)
     for k in np.linspace(-110.0, -74.5, 5):
         b.lathe([(0.52, -0.3), (0.52, 5.9)], (bow(k, -0.9), 0, -k), sides=16, color=(176, 176, 174), mat=PAINT, ao=0.8)
     kw = dict(color=(172, 174, 176), mat=METAL)
@@ -114,20 +118,20 @@ def _ccw(p, t):
 
 def arcade(b, fine):
     """Glazed walk along Main Street and the round canopy at the corner of Poplar."""
-    glass = b.glazing(1.6, 5.4, 1.55, 5.2, mull=(0, 2.7), blinds=0.0, mirror=0.25, level=0.022, cool=0.2, use=CIVIC, shop=True, **DARK)
-    face(b, (66.2, -174.0), (66.2, -113.4), -0.3, 5.3, part=glass, rows=1, color=(128, 130, 128), mat=PAINT)
+    glass_hall(b, (66.2, -174.0), (66.2, -113.4), -0.3, 5.3, (1.6, 2.7), 0.022, (128, 130, 128), mirror=0.25, cool=0.6, **DARK)
     plate = [(61.0, -174.0), (67.5, -174.0), (67.5, -113.4), (61.0, -113.4)]
     slab(b, plate, 5.3, ARCADE, bottom=True, color=FASCIA, mat=PAINT)
     for v in np.arange(-171, -114, 7.0):
         b.lathe([(0.3, -0.3), (0.3, 5.3)], (66.9, 0, -v), sides=12, color=(186, 186, 182), mat=PAINT)
     edge = [(61.0, -192.0), (64.0, -191.6), (66.6, -189.4), (68.4, -185.6), (69.2, -181.0), (68.8, -176.6), (67.5, -174.0), (61.0, -174.0)]
     slab(b, edge, 3.9, 4.62, bottom=True, color=(176, 178, 178), mat=PAINT, ao=0.9)
-    under(b, Polygon(edge).buffer(-0.3), 3.88, color=(214, 212, 204), mat=PAINT, light=0.01, prog=WITH_POWER)
+    under(b, Polygon(edge).buffer(-0.3), 3.88, color=(214, 212, 204), mat=PAINT, light=0.0008, prog=WITH_POWER)
+    for u, v in ((62.8, -189.4), (62.8, -185.2), (62.8, -181.0), (62.8, -176.8), (65.8, -187.0), (66.2, -183.0), (66.2, -178.8)):  # downlights
+        under(b, Point(u, v).buffer(0.19, quad_segs=3), 3.86, color=(255, 226, 186), mat=LAMP, light=2.4)
     for u, v in ((66.6, -186.6), (67.6, -178.4)):
         b.lathe([(0.26, -0.3), (0.26, 3.9)], (u, 0, -v), sides=12, color=(186, 186, 182), mat=PAINT)
-    foot = b.glazing(1.6, 4.6, 1.55, 4.5, mull=(0, 2.4), blinds=0.0, mirror=0.2, level=0.026, cool=0.2, use=CIVIC, shop=True, **DARK)
-    face(b, (61.0, -188.3), (61.0, -174.0), -0.5, ARCADE - 0.6, part=foot, rows=1, color=(128, 130, 128), mat=PAINT)
-    face(b, (61.0, -174.0), (66.2, -174.0), -0.5, 5.3, part=foot, rows=1, color=(128, 130, 128), mat=PAINT)
+    glass_hall(b, (61.0, -188.3), (61.0, -174.0), -0.5, ARCADE - 0.6, (1.6, 2.4), 0.026, (128, 130, 128), mirror=0.2, cool=0.6, **DARK)
+    glass_hall(b, (61.0, -174.0), (66.2, -174.0), -0.5, 5.3, (1.6, 2.4), 0.026, (128, 130, 128), mirror=0.2, cool=0.6, **DARK)
     # screen on two posts at the corner
     for u in (67.4, 71.4):
         b.box((u, 3.2, 193.6), (0.3, 7.0, 0.3), color=(70, 74, 78), mat=PAINT)
@@ -192,7 +196,7 @@ def south_front(b, fine):
     ring_ = p[::-1]
     t = earcut.triangulate_float64(ring_, np.array([len(ring_)], np.uint32)).reshape(-1, 3)
     t = t if not _ccw(ring_, t[0]) else t[:, ::-1]
-    b.add([up(q, fall(q) - 0.95) for q in ring_], np.tile([0, -1, 0], (len(ring_), 1)), t, color=(214, 212, 206), mat=PAINT, ao=0.75, light=0.0035, prog=WITH_POWER)
+    b.add([up(q, fall(q) - 0.95) for q in ring_], np.tile([0, -1, 0], (len(ring_), 1)), t, color=(214, 212, 206), mat=PAINT, ao=0.75, light=0.0014, prog=WITH_POWER)
     for p, q in (((w, f), (e, f)), ((e, f), (e, r)), ((w + 2.9, r), (w, f))):
         o0, o1 = np.array(p), np.array(q)
         long = np.linalg.norm(o1 - o0)
@@ -214,7 +218,7 @@ def west_wing(b, fine):
     floor(b, Polygon(roof), WING, color=ROOF_WHITE, mat=MATTE)
     for p, q in ((roof[7], roof[0]), (roof[0], roof[1]), (roof[1], roof[2])):
         clad(b, p, q, 12.6, WING, w=2.4, h=1.9, color=FASCIA)
-    under(b, Polygon([(-21.3, -139.8), (-8.8, -140.6), (-8.8, end), (x, end), (x, -73.2), (-21.3, -73.2)]), 12.6, color=(206, 204, 198), mat=PAINT, ao=0.6, light=0.0025, prog=WITH_POWER)
+    under(b, Polygon([(-21.3, -139.8), (-8.8, -140.6), (-8.8, end), (x, end), (x, -73.2), (-21.3, -73.2)]), 12.6, color=(206, 204, 198), mat=PAINT, ao=0.6, light=0.0012, prog=WITH_POWER)
     b.lathe([(0.45, -0.5), (0.45, 12.6)], (-18.6, 0, 138.0), sides=16, color=(214, 214, 210), mat=PAINT)
 
     # the lower roof and what stands west of the hall
@@ -240,8 +244,7 @@ def west_wing(b, fine):
     under(b, Polygon(room), 7.4, color=(210, 206, 198), mat=PAINT, ao=0.6, light=0.006, prog=WITH_POWER)
     for u in (-4.6, 3.6):
         b.lathe([(0.62, 0.0), (0.62, 7.4)], (u, 0, 184.6), sides=18, color=(214, 212, 206), mat=PAINT)
-    doors = b.glazing(1.45, 6.6, 1.4, 6.5, mull=(0, 2.4), blinds=0.0, mirror=0.2, level=0.022, cool=0.2, use=CIVIC, shop=True, **DARK)
-    face(b, (-8.8, -174.0), (5.5, -174.0), 0.8, 7.4, part=doors, rows=1, color=(96, 98, 98), mat=PAINT)
+    glass_hall(b, (-8.8, -174.0), (5.5, -174.0), 0.8, 7.4, (1.45, 2.4), 0.022, (96, 98, 98), mirror=0.2, cool=0.6, **DARK)
     b.box((-1.0, 1.0, 188.4), (12.5, 1.0, 0.5), yaw=0.06, color=(214, 186, 134), mat=CONCRETE)
     for u in np.arange(-26, 4, 2.6):
         fine.lathe([(0.08, 0.6), (0.08, 1.75), (0.0, 1.78)], (u, 0, 190.6 + 0.02 * u), sides=8, color=(190, 192, 194), mat=METAL)

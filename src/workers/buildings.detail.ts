@@ -6,8 +6,8 @@
 import { BlockRole, Form, HEIGHT_OFFSET, Role, Roof, STEP, type BuildingTile } from './buildings.decode'
 import { kindIndex, Shop } from './buildings.looks'
 import {
-  BUILDING_WORDS, blocksOf, chance, columns, Door, drawnIn, edgesOf, entrance, finish, gallery, K_BUNGALOW, K_FOUR, K_HARBOR, K_LOFT, K_MAIN, K_RANCH, K_SHED, K_SHOTGUN, K_VILLA,
-  mainHeight, Mat, onSide, openPart, OUT_U, OUT_V, recordOf, Sheet, sideLength, siteOf, stretches, TABLE_WIDTH, wallPlan, type Block, type BuildingMesh, type Edge, type Recess, type Site,
+  BUILDING_WORDS, blocksOf, chance, clear, columns, Door, drawnIn, edgesOf, entrance, finish, gallery, K_BUNGALOW, K_FOUR, K_HARBOR, K_LOFT, K_MAIN, K_RANCH, K_SHED, K_SHOTGUN, K_VILLA,
+  mainHeight, Mat, onSide, openPart, OUT_U, OUT_V, recordOf, Sheet, sideLength, siteOf, stretches, TABLE_WIDTH, wallPlan, type Block, type BuildingMesh, type Edge, type Recess, type Site, type Stretch,
 } from './buildings.mesh' // prettier-ignore
 
 export interface DetailOptions {
@@ -177,11 +177,11 @@ function houseDetail(m: Sheet, s: Site): void {
         if (!eaves || k.back[side]! < 0.04) continue
         const f = flankOf([k.u0, k.v0, k.u1, k.v1], side)
         const len = sideLength([k.u0, k.v0, k.u1, k.v1], side)
-        slab(m, Mat.Trim, f, 0, len, 0.005, 0.115, k.eave - 0.15, k.eave - 0.03, 39)
-        const [a, b] = onSide(k.w, side, chance(s.seed, 50 + side) < 0.5 ? 0.12 : sideLength(k.w, side) - 0.12)
-        const g = s.ground(a, b)
-        const nu = OUT_U[side]!, nv = OUT_V[side]!
-        m.box(Mat.Trim, a + nu * 0.05 - 0.045, b + nv * 0.05 - 0.045, a + nu * 0.05 + 0.045, b + nv * 0.05 + 0.045, g + 0.1, k.eave - 0.1, 15)
+        for (const [a, b] of clear(k, side, len)) slab(m, Mat.Trim, f, a, b, 0.005, 0.115, k.eave - 0.15, k.eave - 0.03, 39)
+        const at = spoutAt(s, k, side, blocks, walls, door.recess)
+        if (at < 0) continue
+        const [a, b] = onSide(k.w, side, at, 0.05)
+        m.box(Mat.Trim, a - 0.045, b - 0.045, a + 0.045, b + 0.045, s.ground(a, b) + 0.1, k.eave - 0.1, 15)
       }
     }
   }
@@ -214,6 +214,21 @@ function houseDetail(m: Sheet, s: Site): void {
     const g = s.ground(u, v)
     slab(m, Mat.Machine, f, t - 0.38, t + 0.38, 0.45, 1.2, g - 0.1, g + 0.82, 31, Mat.Grate)
   }
+}
+
+/** Where the downspout of an eaves side comes down: at a corner of the house, not in the middle of a wall or on a porch. */
+function spoutAt(s: Site, k: Block, side: number, blocks: Block[], walls: Stretch[], recess: Recess | null): number {
+  const len = sideLength(k.w, side)
+  const first = chance(s.seed, 50 + side) < 0.5
+  for (const start of [first, !first]) {
+    const at = start ? 0.12 : len - 0.12
+    if (!walls.some((w) => blocks[w.block] === k && w.side === side && w.foot < 0.3 && at > w.a && at < w.b)) continue
+    // A porch across the whole front leaves no wall at the corners next to it.
+    if (recess?.full && blocks[recess.block] === k && (start ? (side + 3) % 4 : (side + 1) % 4) === s.front) continue
+    const near = [onSide(k.w, side, at, 0.15), onSide(k.w, side, start ? -0.4 : len + 0.4, 0.2), onSide(k.w, side, start ? -0.4 : len + 0.4, -0.2)]
+    if (!blocks.some((j) => j !== k && near.some(([u, v]) => u > j.u0 && u < j.u1 && v > j.v0 && v < j.v1))) return at
+  }
+  return -1
 }
 
 function porchPosts(m: Sheet, s: Site, r: [number, number, number, number], side: number, floor: number, top: number, rails: boolean, at: number, wall: Flank): void {

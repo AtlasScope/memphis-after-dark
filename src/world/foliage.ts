@@ -78,7 +78,7 @@ export const KINDS: Record<string, Kind> = {
   // Red cedar and holly.
   cedar: evergreen([0.165, 0.118, 0.092], 0.8, 0.018, [0.042, 0.06, 0.028], [0.054, 0.058, 0.03]),
   young: {
-    bark: [0.16, 0.142, 0.122], twig: 1, gloss: 0.008, green: [0.06, 0.1, 0.03], fresh: [0.13, 0.18, 0.05],
+    bark: [0.132, 0.117, 0.1], twig: 1.15, gloss: 0.008, green: [0.06, 0.1, 0.03], fresh: [0.13, 0.18, 0.05],
     turn: [[0.29, 0.165, 0.044], [0.23, 0.052, 0.036]], out: [82, 100], turning: [298, 314], fall: [308, 332], lag: [6, 12], stay: [-0.5, 0.18], dry: [0.135, 0.09, 0.05],
   },
   // Privet keeps part of its leaves all winter and is the green under the bare woods.
@@ -105,7 +105,7 @@ const BLOOMS: Record<string, readonly Bloom[]> = {
     { colour: [0.42, 0.135, 0.29], share: 0.55, days: [73, 83, 96, 106], half: 1 }, // redbud, one in three a dogwood
     { colour: [0.5, 0.12, 0.23], share: 0.5, days: [160, 178, 240, 268], half: 2 }, // crepe myrtle
   ],
-  pear: [{ colour: [0.74, 0.74, 0.69], share: 1, days: [66, 73, 82, 90], half: 0 }],
+  pear: [{ colour: [0.64, 0.64, 0.59], share: 1, days: [66, 73, 82, 90], half: 0 }],
   magnolia: [{ colour: [0.8, 0.78, 0.68], share: 0.07, days: [136, 146, 164, 178], half: 0 }],
   upright: [{ colour: [0.24, 0.05, 0.045], share: 0.42, days: [48, 60, 72, 84], half: 1 }], // red maple
 }

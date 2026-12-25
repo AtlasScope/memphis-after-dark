@@ -408,15 +408,12 @@ void facade(inout Surface s, vec3 w, float dist) {
         if (shopKind == SHOP_OLD) {
           float pan = rect(vec2((fract(x / 1.2 + 0.5) - 0.5) * 1.2, z - 0.28), vec2(0.5, 0.17), px);
           s.albedo *= 1.0 - 0.25 * pan * body;
-          float tr = rect(vec2(x, z - (head + 2.62) * 0.5), vec2(bw * 0.5 - 0.3, (head - 2.62) * 0.5 - 0.06), px); // transom lights
-          put(s, vec3(0.05, 0.06, 0.06), tr * (1.0 - stripes(x, 0.45, 0.012, px.x)), 0.12);
-          s.emissive += tr * blackbody(3000.0) * 0.35 * 0.03 * uWindowLevel * grid * occupancy(use, true, cell, gSeed, vec3(r)).x;
         }
-        float hgt = (shopKind == SHOP_OLD ? 2.5 : head - 0.1) - sill;
+        float hgt = head - 0.1 - sill;
         g.lift = sill + hgt * 0.5 - groundH * 0.5;
         hw = vec2(bw * 0.5 - 0.32, hgt * 0.5);
         p = vec2(x, z - groundH * 0.5);
-        panes = PANES_SHOP;
+        panes = shopKind == SHOP_OLD && head > 2.95 ? PANES_OLD_SHOP : PANES_SHOP;
         recess = 0.10;
         if (entry) {
           // The door stands back between slanting show windows.
@@ -429,7 +426,7 @@ void facade(inout Surface s, vec3 w, float dist) {
         }
         on = true;
       }
-      g.level = 0.030; g.cool = 1.0; g.blinds = 0.06; g.frame = shopKind == SHOP_OLD ? accent * 0.7 : vec3(0.16);
+      g.level = 0.0095; g.cool = 1.0; g.blinds = 0.06; g.frame = shopKind == SHOP_OLD ? accent * 0.7 : vec3(0.16);
     } else if (shopKind == SHOP_LOBBY) {
       float head = groundH - 0.85;
       if (inside && room0) {
@@ -468,7 +465,7 @@ void facade(inout Surface s, vec3 w, float dist) {
         panes = abs(q.x) < 3.0 ? PANES_DOORS : PANES_SHOP; recess = 0.6;
         on = abs(q.x) < wide0 * 0.5;
       }
-      g.level = 0.034; g.cool = 1.0; g.blinds = 0.0; g.frame = vec3(0.14);
+      g.level = 0.0115; g.cool = 1.0; g.blinds = 0.0; g.frame = vec3(0.14);
     } else if (shopKind == SHOP_RAMP) {
       // The way in, with its striped bar.
       vec2 q = vec2(u - clamp(doorAt, 4.0, max(len - 4.0, 4.0)), z - 1.45);

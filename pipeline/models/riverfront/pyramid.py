@@ -5,7 +5,7 @@ pulse back, their raised battens do. The signs are traced from a photograph set 
 Axes: u to the right of someone looking north at the entrance, v into the building; heights above the plaza (69.3 m NAVD88).
 """
 import numpy as np
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import Polygon, box
 
 from .kit import *
 
@@ -25,7 +25,7 @@ TRIM = (236, 237, 238)
 BRONZE = (152, 138, 127)
 BRONZE_SIDE = (74, 61, 52)
 PANE = (9, 33, 50)  # clear glass over a dark loft
-TEAL = (20, 84, 100)  # painted walls some way behind it
+TEAL = (12, 57, 69)  # painted walls some way behind it
 
 
 def out_at(z):
@@ -70,17 +70,25 @@ class Slope:
 
 
 def steel(b):
-    """The skin in rows of sheets. The uv counts sheets of 1.6 by 3.3, the pattern of the mirror material, which also draws
-    the dust that rain carries down from the decks and the signs."""
-    rows = [(FOOT, 14.14), (14.14, FRAME), (FRAME, 17.79)] + [(17.79 + JOINT * k, 17.79 + JOINT * (k + 1)) for k in range(16)]
+    """The skin. The uv counts sheets of 1.6 by 3.3, the pattern of the mirror material, which also draws the dust that rain
+    carries down from the decks and the signs.
+
+    Each face is one piece down to the corner frames and one narrower piece below: an edge between triangles along a batten
+    would break the batten into dashes, because the shader measures the size of a pixel from the uv around it.
+    """
     uv = lambda x, z: ((x + 80) / SHEET * 1.6, (z - 14.14) / JOINT * 3.3 + 9.9)
     for face in FACES:
-        for z0, z1 in rows:
-            (l0, r0), (l1, r1) = limits(face, z0), limits(face, z1)
-            if z0 < FRAME:
-                l0, l1, r0, r1 = -39.3, -39.3, 39.3, 39.3
-            p = [spot(face, l0, out_at(z0), z0), spot(face, r0, out_at(z0), z0), spot(face, r1, out_at(z1), z1), spot(face, l1, out_at(z1), z1)]
-            quad(b, p, uv=[uv(l0, z0), uv(r0, z0), uv(r1, z1), uv(l1, z1)], color=STEEL, mat=MIRROR)
+        (l0, r0), (l1, r1) = limits(face, FRAME), limits(face, CAP)
+        # The upper piece has corners where the lower one ends, or specks of sky would shine through between them.
+        upper = [(l1, CAP), (l0, FRAME), (-39.3, FRAME), (39.3, FRAME), (r0, FRAME), (r1, CAP)]
+        lower = [(-39.3, FRAME), (-39.3, FOOT), (39.3, FOOT), (39.3, FRAME)]
+        for line in (upper, lower):
+            p = np.array([spot(face, x, out_at(z), z) for x, z in line])
+            n = np.cross(p[2] - p[1], p[0] - p[1])
+            b.add(p, np.tile(n / np.linalg.norm(n), (len(p), 1)), [(0, k, k + 1) for k in range(1, len(p) - 1)], uv=[uv(x, z) for x, z in line], color=STEEL, mat=MIRROR)
+
+
+GUTTER, SHADE = (60, 66, 68), (24, 28, 36)
 
 
 def ridges(b, fine):
@@ -92,25 +100,28 @@ def ridges(b, fine):
         top, foot = 1.0, (APEX - 14.3) / rise
         edge, floor = 2.0 * rise, 2.0 * rise + 0.86
         lay = lambda q, **kw: quad(b, q, **kw)
-        # Ribbed floor, darker under the lip, between two cheeks. The southern one is plain steel; the northern one is a
-        # bright blue band in sunlight on two photographs. How it is lit at night is a guess: by the lamp at its foot.
+        # A dark ribbed floor between two cheeks. The southern one is plain steel and keeps the sun off a strip of the floor,
+        # too narrow for the shadow map, so that strip is painted dark. The northern one is a bright blue band in sunlight on
+        # two photographs and tints the floor beside it. How it is lit at night is a guess: by the lamp at its foot.
         n, north = 40, np.sign(c[1])
         for k in range(n):
             a0, a1 = foot + (top - foot) * k / n, foot + (top - foot) * (k + 1) / n
             g0, g1 = (np.exp(-(APEX - rise * a - 14.0) / 14.0) for a in (a0, a1))
-            lay([at(a0, -2, floor), at(a0, 2, floor), at(a1, 2, floor), at(a1, -2, floor)], color=(138, 142, 144), mat=MIRROR, ao=0.8, uv=washed(0.75, 0.24 * g0, 0.24 * g0, 0.24 * g1, 0.24 * g1))
+            for x0, x1, c0, c1, open_ in ((-2.0, -1.35, SHADE, SHADE, 0.45), (-1.35, 0.8, GUTTER, GUTTER, 0.8), (0.8, 2.0, GUTTER, (82, 122, 136), 0.8)):
+                x0, x1, c0, c1 = (x0, x1, c0, c1) if north > 0 else (-x1, -x0, c1, c0)
+                lay([at(a0, x0, floor), at(a0, x1, floor), at(a1, x1, floor), at(a1, x0, floor)], color=[c0, c1, c1, c0], mat=MIRROR, ao=open_, uv=washed(0.75, 0.24 * g0, 0.24 * g0, 0.24 * g1, 0.24 * g1))
             q = [at(a0, 1.8 * north, floor), at(a1, 1.8 * north, floor), at(a1, 2.03 * north, edge), at(a0, 2.03 * north, edge)]
             g0, g1 = 0.1 + 0.22 * g0, 0.1 + 0.22 * g1
             t = washed(0.7, g0, g1, g1, g0)
-            lay(q if north < 0 else q[::-1], uv=t if north < 0 else t[::-1], color=(30, 122, 178), mat=MIRROR)
+            lay(q if north < 0 else q[::-1], uv=t if north < 0 else t[::-1], color=(26, 108, 162), mat=MIRROR)
         q = [at(foot, -2 * north, floor), at(top, -2 * north, floor), at(top, -2 * north, edge), at(foot, -2 * north, edge)]
         lay(q if north > 0 else q[::-1], uv=[(0.8, 1.65)] * 4, color=(226, 228, 232), mat=MIRROR)
         for across, wide in ((-2.0 * north, 0.34), (2.1 * north, 0.14)):  # a broad pale edge on one side, a thin one on the other
-            b.beam(at(foot, across, edge - 0.05), at(top, across, edge - 0.05), wide, 0.26, up=(d[0], 1.1, -d[1]), color=TRIM, mat=METAL)
+            b.beam(at(foot, across, edge - 0.05), at(top, across, edge - 0.05), wide, 0.26, up=(d[0], 1.1, -d[1]), color=TRIM, mat=PAINT)
         length = (foot - top) * np.hypot(1, rise)
         for k in range(int(length / 0.762)):
             a = foot - (k + 0.5) * 0.762 / np.hypot(1, rise)
-            b.beam(at(a, -1.98, floor - 0.05), at(a, 1.98, floor - 0.05), 0.09, 0.11, up=(d[0], 1.1, -d[1]), color=(176, 180, 181), mat=PAINT)
+            fine.beam(at(a, -1.98, floor - 0.04), at(a, 1.98, floor - 0.04), 0.09, 0.09, up=(d[0], 1.1, -d[1]), color=(88, 95, 96), mat=PAINT)
         # the flat gap between the tips, with the twin lamp that warns aircraft
     b.block([(-1.35, 1.35), (1.35, 1.35), (1.35, -1.35), (-1.35, -1.35)], 94.0, 94.85, color=(120, 126, 132), mat=METAL, roof_color=(120, 124, 126))
     fine.tube([(0, 94.8, 0), (0, 96.6, 0)], 0.05, sides=6, color=(180, 180, 178), mat=PAINT)
@@ -138,7 +149,7 @@ def cap(b, fine):
     Two teal-walled floors around the lift head show through by day.
     """
     # the ao channel carries the light behind the panes, in steps of a 255th
-    low, high, bright, teal = (PANE, 2), (PANE, 1), (PANE, 200), (TEAL, 1)
+    low, high, bright, teal = (PANE, 2), (PANE, 1), (PANE, 84), (TEAL, 1)
     floors = shapely.unary_union([Polygon([(x0, y0), (x1, y0), (x1 - 0.7, y1), (x0 + 0.7, y1)]) for x0, x1, y0, y1 in ((-5.0, 5.0, 104.3, 107.3), (-4.2, 4.2, 108.2, 109.6), (-1.9, 1.9, 109.9, 111.4))])
     for face in FACES:
         p = Slope(face)
@@ -167,23 +178,15 @@ def cap(b, fine):
         p.bar(b, l + 0.2, t1, r - 0.2, t1, 0.36, 0.24, **steel_bar)
         for x0, x1 in ((a, c),) if hole.is_empty else ((a, -DECK["half"]), (DECK["half"], c)):
             p.bar(b, x0, t0 + 0.08, x1, t0 + 0.08, 0.26, 0.2, **steel_bar)
-        # glazing bars that stand proud, for whoever flies up to them
-        for k in range(1, 40):
-            x = first + k * SHEET
-            line = LineString([(x, t0), (x, t2)]).intersection(whole).difference(hole)
-            for g in getattr(line, "geoms", [line]):
-                if g.length > 0.4:
-                    (x0, y0), (x1, y1) = g.coords[0], g.coords[-1]
-                    p.bar(fine, x0, y0, x1, y1, 0.07, 0.06, color=(206, 208, 208), mat=PAINT)
         if face == "south":  # a single green lamp hangs inside, high on the right
-            p.sheet(b, box(5.1, 108.9, 5.8, 109.3), 0.06, color=(140, 255, 96), mat=LAMP, light=0.02, prog=WITH_POWER)
+            p.sheet(b, box(5.1, 108.9, 5.8, 109.3), 0.06, color=(34, 69, 21), mat=LAMP, light=0.02, prog=WITH_POWER)
 
 
 def decks(b, fine):
     """The two bowed observation decks, on the south and west faces only."""
     s = np.linspace(-DECK["half"], DECK["half"], 25)
     y = DECK["floor"]
-    wall = b.glazing(bay=1.26, storey=2.45, w=1.12, h=2.2, recess=0.1, mull=(0, 1.1), frame=TRIM, glass=(34, 48, 56), mirror=0.25, blinds=0.0, level=0.024, cool=0.0, use=SHOP, shop=True)
+    wall = b.glazing(bay=2 * DECK["wide"], storey=2.45, w=2 * DECK["wide"], h=2.32, recess=0.1, mull=(1.26, 1.1), bar=0.07, frame=TRIM, glass=(34, 48, 56), mirror=0.25, blinds=0.0, level=0.024, cool=0.0, use=SHOP, seed=0.396)
     for face in ("south", "west"):
         P = lambda a, o, z: spot(face, a, o, z)
         back = np.minimum(out_at(y), 40)
@@ -231,7 +234,7 @@ def decks(b, fine):
         # glazed front and cheeks of the room behind, under a broad white beam
         h, w = DECK["head"], DECK["wide"]
         c = lambda a, o: (P(a, o, 0)[0], P(a, o, 0)[2])
-        b.wall(c(-w, 14.8), c(w, 14.8), y, h, part=wall, cols=17, rows=1, color=TRIM, mat=PAINT)
+        b.wall(c(-w, 14.8), c(w, 14.8), y, h, part=wall, cols=1, rows=1, color=TRIM, mat=PAINT)
         for k in (-1, 1):
             q = [P(k * DECK["half"], out_at(y), y), P(k * w, 14.8, h), P(k * w, 14.8, y)]
             quad(b, q if k > 0 else q[::-1], color=PANE, mat=GLASS)
@@ -326,7 +329,8 @@ def glow(b, p, ring, fish, letters):
 
 
 def battens(fine):
-    """The raised joints themselves, seen from close by. The mirror material takes them for its own and lights them so."""
+    """The raised joints themselves, seen from close by. The mirror material takes them for its own and lights them so. It
+    knows them by a uv that does not change across them, and drops them where they are too slim to draw."""
     for face in FACES:
         p = Slope(face)
         for k in range(17):
@@ -335,8 +339,8 @@ def battens(fine):
             if z < FRAME:
                 l, r = -39.3, 39.3
             on = lambda x: ((x + 80) / SHEET * 1.6, k * 3.3 + 9.9)
-            low, high = z / SIN - 0.075, z / SIN + 0.075
-            for t0, d0, t1, d1 in ((low, 0.05, high, 0.05), (low, 0.0, low, 0.05), (high, 0.05, high, 0.0)):  # face, lower and upper edge
+            low, high, lift = z / SIN - 0.044, z / SIN + 0.044, 0.04
+            for t0, d0, t1, d1 in ((low, lift, high, lift), (low, 0.0, low, lift), (high, lift, high, 0.0)):  # face, lower and upper edge
                 quad(fine, [p.at(l, t0, d0), p.at(r, t0, d0), p.at(r, t1, d1), p.at(l, t1, d1)], uv=[on(l), on(r), on(r), on(l)], color=STEEL, mat=MIRROR)
 
 

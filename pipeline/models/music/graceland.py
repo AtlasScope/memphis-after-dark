@@ -6,7 +6,10 @@ drawn from photographs of 2010 to 2024. Parts of the north wing lie under trees 
 from .kit import *  # noqa: F403
 
 BASE = 32.1  # floor of the front terrace
-WIDTH, DEPTH = 19.2, 11.1
+BACK = 12.95  # rear wall of the stair hall's gable, metres behind the front
+WIDTH, DEPTH = 19.2, 10.1
+TURN = -84.15  # heading of the front from north to south, from the slopes of the roofs in the survey
+SIDE = TURN + 90.0  # and of its depth
 MID = 9.75  # middle of the portico
 
 ROCK = dict(color=(134, 124, 106), mat=STONE, grain=2.4)
@@ -21,7 +24,7 @@ SASH = dict(bar=0.045, frame=(220, 218, 210), glass=(26, 28, 30), use=HOUSE, bli
 TEAL = (24, 92, 92)
 
 
-def frame(S, east=3375.35, north=-10980.5, turn=-85.8):
+def frame(S, east=3375.35, north=-10980.5, turn=TURN):
     """u runs along the front from its north corner, v to the back."""
     return S.frame(east, north, turn)
 
@@ -96,7 +99,7 @@ def doorway(f):
     f.pane(c + 0.62, c + 0.98, 0.55, 2.2, -0.18, (1, 5), bar=0.03, frame=(60, 60, 58), glass=(20, 36, 92), use=HOUSE, blinds=0.0, level=0.02, cool=1.0)
     f.pane(c - 0.98, c + 0.98, 2.24, 2.6, -0.18, (6, 1), bar=0.03, frame=(60, 60, 58), glass=(24, 40, 96), use=HOUSE, blinds=0.0, level=0.02, cool=1.0)
     f.blocks([(c - 1.0, c - 0.6, 0.0, 0.55), (c + 0.6, c + 1.0, 0.0, 0.55), (c - 0.62, c - 0.52, 0, 2.24), (c + 0.52, c + 0.62, 0, 2.24), (c - 1.0, c + 1.0, 2.18, 2.26)], -0.08, -0.2, **WHITE)
-    f.pane(c - 0.52, c + 0.52, 0.02, 2.18, -0.17, (2, 1), bar=0.09, frame=(28, 30, 30), glass=(18, 19, 20), shop=True, use=HOUSE, level=0.012, cool=0.0)
+    f.pane(c - 0.52, c + 0.52, 0.02, 2.18, -0.17, (2, 1), bar=0.09, frame=(28, 30, 30), glass=(18, 19, 20), use=HOUSE, level=0.012, cool=0.0)
     grille(f, c - 0.5, c + 0.5, 0.06, 2.14, -0.1, (4, 7))
     for s in (c - 1.18, c + 1.18):
         f.blocks([(s - 0.15, s + 0.15, 0.0, 2.62)], 0.16, 0.0, **WHITE)
@@ -125,10 +128,10 @@ def doorway(f):
 
 def portico(S, M, f):
     b, d = S.main, S.fine
-    c, out = MID, 2.72
+    c, out = MID, 2.99
     lit = dict(light=0.004, prog=WITH_LAMPS)
     white = WHITE | lit
-    floor = [f.plan(s, o) for s, o in ((c - 3.35, 0.0), (c - 3.35, 3.2), (c + 3.35, 3.2), (c + 3.35, 0.0))]
+    floor = [f.plan(s, o) for s, o in ((c - 3.35, 0.0), (c - 3.35, 3.45), (c + 3.35, 3.45), (c + 3.35, 0.0))]
     prism(b, floor, BASE - 1.0, BASE + 0.02, color=(186, 178, 160), mat=STONE)
     col = Stamp(lambda m: column(m, 5.88, 0.245, "winds", 16, look=white))
     for s in (-2.86, -1.52, 1.52, 2.86):
@@ -173,15 +176,15 @@ def portico(S, M, f):
             q = k / n
             x, y = a[0] + (z[0] - a[0]) * q, a[1] + (z[1] - a[1]) * q - 0.27
             f.sheet(shapely.Polygon([(x - 0.055, y - 0.055 * -s * slope), (x + 0.055, y + 0.055 * -s * slope), (x + 0.055, y + 0.12 + 0.055 * -s * slope), (x - 0.055, y + 0.12 - 0.055 * -s * slope)]), out + 0.4, out + 0.24, fine=True, **white)
-    G = S.frame(M(c, 0)[0] + S.origin[0], M(c, 0)[1] + S.origin[1], 4.2)
+    G = S.frame(M(c, 0)[0] + S.origin[0], M(c, 0)[1] + S.origin[1], SIDE)
     pitched(b, G, -out - 0.3, 5.2, -3.3, 3.3, BASE + 6.98, BASE + 8.32, ends=0.36, eaves=0.2, thick=0.1, roof=SHINGLE, trim=WHITE)
 
 
-def chimney(S, f, s0, s1, out, h0, h1, shoulder=None):
+def chimney(S, f, s0, s1, out, h0, h1, shoulder=None, back=-0.3):
     """Stone stack on a gable end."""
     parts = [(s0, s1, h0, shoulder or h1)] + ([(s0 + 0.25, s1 - 0.25, shoulder, h1)] if shoulder else [])
     for a, c, y0, y1 in parts:
-        f.blocks([(a, c, y0, y1)], out, -0.3 if y1 == h1 else 0.0, faces="flrt", **ROCK)
+        f.blocks([(a, c, y0, y1)], out, back if y1 == h1 else 0.0, faces="flrtb", **ROCK)
         rubble(f.sub(a, c, out), shapely.box(0, max(y0, -0.2), c - a, y1), ROCKS, seed=int(y1 * 10))
     a, c = parts[-1][:2]
     f.blocks([(a - 0.08, c + 0.08, h1, h1 + 0.16)], out + 0.08, -0.4, color=(150, 140, 122), mat=STONE)
@@ -199,7 +202,7 @@ def block(S, M):
     portico(S, M, f)
     ridge = 9.42
     north, south, rear = S.face(M(0, DEPTH), M(0, 0), BASE), S.face(M(WIDTH, 0), M(WIDTH, DEPTH), BASE), S.face(M(WIDTH, DEPTH), M(0, DEPTH), BASE)
-    for g, s in ((north, 9.1), (south, 2.0)):
+    for g, s in ((north, 8.1), (south, 2.0)):
         shape = gable_shape(DEPTH, -1.5, 6.28, ridge)
         holes = [shapely.box(s - 0.5, 3.95, s + 0.5, 5.45)] + ([shapely.box(s - 0.5, 0.5, s + 0.5, 2.6)] if g is north else [])
         g.cut(shape, holes, 0.17, reveal=dict(color=(196, 190, 176), mat=MATTE), **ROCK)
@@ -209,17 +212,17 @@ def block(S, M):
             g.pane(x0, x1, y0, y1, -0.16, (3, 4), **SASH)
             shutters(g, x0, x1, y0, y1, color=DARK)
             g.blocks([(x0 - 0.08, x1 + 0.08, y0 - 0.09, y0)], 0.07, -0.16, **WHITE)
-    chimney(S, north, 4.45, 6.75, 0.8, -1.5, 10.35, 5.2)
+    chimney(S, north, 3.25, 5.5, 0.5, -1.5, 10.35, 5.2, back=-0.68)
     pitched(b, M, 0, WIDTH, 0, DEPTH, BASE + 6.28, BASE + ridge, ends=0.2, eaves=0.4, thick=0.15, roof=SHINGLE, trim=WHITE)
-    stack = S.face(M(14.7, 5.0), M(14.7, 6.6), BASE)
-    chimney(S, stack, 0.0, 1.6, 0.9, 8.8, 10.35)
+    stack = S.face(M(14.95, 5.0), M(14.95, 6.4), BASE)
+    chimney(S, stack, 0.0, 1.4, 0.9, 8.6, 10.35, back=-0.75)
     # Rear wall: white stucco, small windows in grilles, the gabled stair hall and a dormer.
     rear.wall(0, WIDTH, -1.5, 6.28, 0.0, **STUCCO)
     for s, h0, h1, w in ((1.9, 3.9, 5.3, 0.9), (3.9, 3.9, 5.3, 0.9), (16.3, 3.95, 5.4, 0.9), (2.6, 0.7, 2.5, 1.6)):
         rear.pane(s - w / 2, s + w / 2, h0, h1, 0.02, (3, 4), **SASH)
         rear.blocks([(s - w / 2 - 0.07, s + w / 2 + 0.07, h0 - 0.08, h0)], 0.08, 0.0, **WHITE)
         grille(rear, s - w / 2, s + w / 2, h0, h1, 0.1)
-    g0, g1, deep = 6.0, 13.1, 14.35
+    g0, g1, deep = 6.75, 13.85, BACK
     gable_ = S.face(M(g1, deep), M(g0, deep), BASE)
     L = g1 - g0
     half = shapely.Polygon(arc((L / 2, 6.55), 0.68, 0, 180, 12))
@@ -228,81 +231,85 @@ def block(S, M):
     gable_.sheet(shapely.union_all([shapely.box(L / 2 - 0.7, 6.55 + k * 0.11, L / 2 + 0.7, 6.55 + k * 0.11 + 0.045) for k in range(7)]).intersection(half), -0.07, fine=True, **WHITE)
     gable_.pane(1.1, 1.9, 3.7, 5.15, 0.02, (2, 4), **SASH)
     grille(gable_, 1.1, 1.9, 3.7, 5.15, 0.1)
-    gable_.pane(3.0, 4.1, 0.05, 2.3, 0.02, (2, 1), bar=0.1, frame=(210, 208, 200), glass=(24, 26, 28), shop=True, use=HOUSE, level=0.01, cool=0.0)
+    gable_.pane(3.0, 4.1, 0.05, 2.3, 0.02, (2, 1), bar=0.1, frame=(210, 208, 200), glass=(24, 26, 28), use=HOUSE, level=0.01, cool=0.0)
     for u, a, z in ((g0, deep, DEPTH), (g1, DEPTH, deep)):
         w = S.face(M(u, a), M(u, z), BASE)
         w.wall(0, w.L, -1.5, 6.2, 0.0, **STUCCO)
     e, n = (M((g0 + g1) / 2, 0)[k] + S.origin[k] for k in (0, 1))
-    pitched(b, S.frame(e, n, 4.2), 6.5, deep, -L / 2, L / 2, BASE + 6.2, BASE + 8.2, ends=0.25, eaves=0.25, thick=0.13, roof=SHINGLE, trim=WHITE)
-    e, n = (M(4.3, 0)[k] + S.origin[k] for k in (0, 1))
-    D = S.frame(e, n, 4.2)
-    pitched(b, D, 7.0, 9.55, -0.62, 0.62, BASE + 7.95, BASE + 8.35, ends=0.12, eaves=0.12, thick=0.08, roof=SHINGLE, trim=WHITE, gable=(None, WHITE), attic=BASE + 6.6)
-    face = S.face(M(4.92, 9.55), M(3.68, 9.55), BASE)
+    pitched(b, S.frame(e, n, SIDE), 6.5, deep, -L / 2, L / 2, BASE + 6.2, BASE + 8.2, ends=0.25, eaves=0.25, thick=0.13, roof=SHINGLE, trim=WHITE)
+    e, n = (M(5.25, 0)[k] + S.origin[k] for k in (0, 1))
+    D = S.frame(e, n, SIDE)
+    pitched(b, D, 6.6, 9.15, -0.62, 0.62, BASE + 7.95, BASE + 8.35, ends=0.12, eaves=0.12, thick=0.08, roof=SHINGLE, trim=WHITE, gable=(None, WHITE), attic=BASE + 6.6)
+    face = S.face(M(5.87, 9.15), M(4.63, 9.15), BASE)
     face.pane(0.22, 1.02, 6.85, 7.85, 0.02, (3, 3), **SASH)
-    for u, a, z in ((3.68, 9.55, 7.0), (4.92, 7.0, 9.55)):
+    for u, a, z in ((4.63, 9.15, 6.6), (5.87, 6.6, 9.15)):
         S.face(M(u, a), M(u, z), BASE).wall(0, 2.55, 6.6, 7.95, 0.0, **WHITE)
 
 
 def wings(S, M):
     b, d = S.main, S.fine
-    # Music room to the south under a hipped roof.
-    x0, x1 = WIDTH, WIDTH + 6.2
-    f = S.face(M(x0, 0.7), M(x1, 0.7), BASE)
-    f.cut(shapely.box(0, -1.5, 6.2, 3.2), [shapely.box(1.6, 0.7, 4.3, 2.55)], 0.14, **STUCCO)
-    f.pane(1.6, 4.3, 0.7, 2.55, -0.13, (4, 3), **SASH)
-    f.blocks([(1.45, 1.6, 0.6, 2.7), (4.3, 4.45, 0.6, 2.7), (1.45, 4.45, 2.55, 2.75), (1.4, 4.5, 0.58, 0.7)], 0.08, -0.1, **WHITE)
-    f.run(moulding("classical", 0.2, 0.2), 2.74, 1.4, 4.5, out=0.05, **WHITE)
-    f.studs(f.row(0.16, 1.5, 4.4), 0.08, 2.68, 2.76, 0.16, 0.0, **WHITE)
-    s = S.face(M(x1, 0.7), M(x1, 7.1), BASE)
-    s.wall(0, 6.4, -1.5, 3.2, 0.0, **STUCCO)
-    s.pane(2.4, 4.0, 0.7, 2.5, 0.02, (3, 4), **SASH)
-    shutters(s, 2.4, 4.0, 0.7, 2.5, color=DARK)
-    e = S.face(M(x1, 7.1), M(x0, 7.1), BASE)
-    e.wall(0, 6.2, -1.5, 3.2, 0.0, **STUCCO)
-    e.pane(1.8, 4.4, 0.6, 2.5, 0.02, (4, 3), **SASH)
-    grille(e, 1.8, 4.4, 0.6, 2.5, 0.08, (7, 4))
-    pitched(b, M, x0 - 0.1, x1, 0.7, 7.1, BASE + 3.2, BASE + 4.85, ends=0.3, eaves=0.35, thick=0.13, roof=SHINGLE, trim=WHITE, hip=(0.0, 2.4))
-    # North wing: low, white, with dark shutters.
-    n0 = -7.2
-    f = S.face(M(n0, 3.0), M(0, 3.0), BASE)
-    f.wall(0, 7.2, -1.5, 3.05, 0.0, **STUCCO)
+    # Music room to the south, and the covered way from its end to the trophy building.
+    x0, x1 = WIDTH, WIDTH + 5.1
+    f = S.face(M(x0, 0.5), M(x1, 0.5), BASE)
+    f.cut(shapely.box(0, -1.5, 5.1, 3.2), [shapely.box(1.2, 0.7, 3.9, 2.55)], 0.14, **STUCCO)
+    f.pane(1.2, 3.9, 0.7, 2.55, -0.13, (4, 3), **SASH)
+    f.blocks([(1.05, 1.2, 0.6, 2.7), (3.9, 4.05, 0.6, 2.7), (1.05, 4.05, 2.55, 2.75), (1.0, 4.1, 0.58, 0.7)], 0.08, -0.1, **WHITE)
+    f.run(moulding("classical", 0.2, 0.2), 2.74, 1.0, 4.1, out=0.05, **WHITE)
+    f.studs(f.row(0.16, 1.1, 4.0), 0.08, 2.68, 2.76, 0.16, 0.0, **WHITE)
+    s = S.face(M(x1, 0.5), M(x1, 5.5), BASE)
+    s.wall(0, 5.0, -1.5, 3.2, 0.0, **STUCCO)
+    s.pane(1.6, 2.6, 0.05, 2.15, 0.02, (2, 4), **SASH)
+    e = S.face(M(x1, 5.5), M(x0, 5.5), BASE)
+    e.wall(0, 5.1, -1.5, 3.2, 0.0, **STUCCO)
+    e.pane(1.3, 3.9, 0.6, 2.5, 0.02, (4, 3), **SASH)
+    grille(e, 1.3, 3.9, 0.6, 2.5, 0.08, (7, 4))
+    pitched(b, M, x0 - 0.1, x1, 0.5, 5.5, BASE + 3.2, BASE + 4.75, ends=0.3, eaves=0.35, thick=0.13, roof=SHINGLE, trim=WHITE, gable=(None, STUCCO))
+    pitched(b, M, x1, 31.0, 1.25, 3.95, BASE + 2.8, BASE + 3.35, ends=0.0, eaves=0.35, thick=0.1, roof=SHINGLE, trim=WHITE, gable=(WHITE, WHITE))
+    for u in (24.7, 26.8, 28.9, 30.8):
+        for v in (1.25, 3.95):
+            b.beam(up(M(u, v), BASE - 1.4), up(M(u, v), BASE + 2.8), 0.12, 0.12, up=(1, 0, 0), **WHITE)
+    prism(b, [M(x1, 1.0), M(31.0, 1.0), M(31.0, 4.2), M(x1, 4.2)], BASE - 1.8, BASE - 0.12, color=(122, 74, 60), mat=BRICK)
+    # North wing: low, white, with dark shutters, its roof stepping down once.
+    n0, n1 = -7.2, -17.75
+    f = S.face(M(n0, 4.35), M(0, 4.35), BASE)
+    f.wall(0, 7.2, -1.5, 3.0, 0.0, **STUCCO)
     for s in (1.9, 5.0):
         f.pane(s - 0.5, s + 0.5, 0.75, 2.35, 0.02, (3, 4), **SASH)
         shutters(f, s - 0.5, s + 0.5, 0.75, 2.35, color=DARK)
-    pitched(b, M, n0, 0.0, 3.0, 11.2, BASE + 3.05, BASE + 4.95, ends=0.0, eaves=0.35, thick=0.13, roof=SHINGLE, trim=WHITE)
-    # The hipped block at the end of the wing.
-    e_, n_ = (M(-13.4, 0)[k] + S.origin[k] for k in (0, 1))
-    H = S.frame(e_, n_, 4.2)
-    ring = H.rect(2.6, -6.0, 14.6, 6.0)
+    pitched(b, M, n0, 0.0, 4.35, 10.55, BASE + 2.98, BASE + 4.89, vr=7.45, ends=0.0, eaves=0.35, thick=0.13, roof=SHINGLE, trim=WHITE)
+    pitched(b, M, n1, n0, 4.95, 11.9, BASE + 2.4, BASE + 4.41, vr=8.2, ends=0.3, eaves=0.35, thick=0.13, roof=SHINGLE, trim=WHITE, gable=(STUCCO, None))
+    # Behind its end a broad gable runs back; H: u from the front to the back, v to the north of the ridge.
+    e_, n_ = (M(-12.45, 0)[k] + S.origin[k] for k in (0, 1))
+    H = S.frame(e_, n_, SIDE)
+    ring = H.rect(4.95, -6.1, 16.05, 5.05)
     for i, g in enumerate(S.faces(ring, BASE)):
-        g.wall(0, g.L, -1.5, 2.95, 0.0, **STUCCO)
-        for s in np.arange(2.0, g.L - 1.2, 3.4):
-            g.pane(s - 0.5, s + 0.5, 0.8, 2.35, 0.02, (3, 4), **SASH)
+        g.wall(0, g.L, -1.5, 2.4 if i == 3 else 2.57, 0.0, **STUCCO)
+        for s in np.arange(2.0, g.L - 1.2, 3.4) if i else ():
+            g.pane(s - 0.5, s + 0.5, 0.6, 1.95, 0.02, (3, 4), **SASH)
             if i == 3:
-                shutters(g, s - 0.5, s + 0.5, 0.8, 2.35, color=DARK)
-    pitched(b, H, 2.6, 14.6, -6.0, 6.0, BASE + 2.95, BASE + 4.5, ends=0.35, eaves=0.35, thick=0.13, roof=SHINGLE, trim=WHITE, hip=(4.6, 0.0), gable=(None, STUCCO))
+                shutters(g, s - 0.5, s + 0.5, 0.6, 1.95, color=DARK)
+    pitched(b, H, 8.4, 16.05, -6.1, 5.05, BASE + 2.57, BASE + 4.31, vr=0.0, ends=0.3, eaves=0.3, thick=0.13, roof=SHINGLE, trim=WHITE, gable=(None, STUCCO))
     white = dict(color=(196, 194, 188))
     # Carport and service roofs, flat and white.
-    for ring in (H.rect(14.6, -5.8, 27.6, 10.2), H.rect(27.6, -5.8, 32.5, 1.8), H.rect(8.0, 6.0, 14.6, 11.8)):
-        deck(b, ring, BASE + 2.36, BASE + 2.46, 0.3, white, WHITE)
-        run(b, ring, [(0.0, 0.0), (0.12, 0.0), (0.12, 0.3), (0.0, 0.3)], BASE + 2.16, closed=True, **WHITE)
-        under(b, ring, BASE + 2.16, color=(200, 198, 192))
-    for g, holes in ((S.face(H(27.6, -5.6), H(27.6, 10.0), BASE), ()), (S.face(H(14.6, -5.6), H(27.6, -5.6), BASE), (2.0, 6.0, 9.6)), (S.face(H(27.6, 10.0), H(14.8, 10.0), BASE), ())):
-        if holes:
-            g.wall(0, g.L, -1.5, 2.2, 0.0, **STUCCO)
-            for s in holes:
-                g.pane(s, s + 1.6, 0.7, 1.95, 0.02, (2, 2), **SASH)
-        else:
-            for s in np.linspace(0.2, g.L - 0.2, 4):
-                g.blocks([(s - 0.14, s + 0.14, -1.5, 2.2)], 0.0, -0.28, faces="flr", **BROWN | dict(color=(126, 72, 56), mat=BRICK))
-    inner = S.face(H(21.5, -5.6), H(21.5, 10.0), BASE)
-    inner.wall(0, inner.L, -1.5, 2.2, 0.0, ao=0.7, **STUCCO)
+    for ring in (H.rect(16.36, 0.2, 29.8, 9.45), H.rect(16.36, -7.55, 35.7, 0.2), H.rect(10.8, 5.05, 16.36, 11.95)):
+        deck(b, ring, BASE + 2.26, BASE + 2.36, 0.3, white, WHITE)
+        run(b, ring, [(0.0, 0.0), (0.12, 0.0), (0.12, 0.3), (0.0, 0.3)], BASE + 2.06, closed=True, **WHITE)
+        under(b, ring, BASE + 2.06, color=(200, 198, 192))
+    south = S.face(H(16.05, -7.3), H(29.6, -7.3), BASE)
+    south.wall(0, south.L, -1.5, 2.1, 0.0, **STUCCO)
+    for s in (2.0, 6.0, 9.6):
+        south.pane(s, s + 1.6, 0.7, 1.9, 0.02, (2, 2), **SASH)
+    for g in (S.face(H(35.5, -7.3), H(35.5, 0.7), BASE), S.face(H(29.6, 1.1), H(29.6, 9.25), BASE), S.face(H(29.6, 9.25), H(16.6, 9.25), BASE)):
+        for s in np.linspace(0.2, g.L - 0.2, 4):
+            g.blocks([(s - 0.14, s + 0.14, -1.5, 2.1)], 0.0, -0.28, faces="flr", **BROWN | dict(color=(126, 72, 56), mat=BRICK))
+    inner = S.face(H(23.2, -7.3), H(23.2, 9.25), BASE)
+    inner.wall(0, inner.L, -1.5, 2.1, 0.0, ao=0.7, **STUCCO)
 
 
 def den(S, M):
     """The den behind the house with its roof terrace, long canopy and grilled windows."""
     b, d = S.main, S.fine
-    u0, u1, v0, v1 = -7.2, 6.2, 10.9, 17.3
+    u0, u1, v0, v1 = -5.9, 7.65, 10.0, 16.4
     top = 3.55
     E = S.face(M(u1, v1), M(u0, v1), BASE)
     L = E.L
@@ -314,33 +321,34 @@ def den(S, M):
         m = (a + c) / 2
         E.blocks([(m - 0.42, m + 0.42, 0.28, 0.75)], 0.35, 0.0, color=(178, 176, 168), mat=PAINT)
         E.blocks([(m - 0.36, m + 0.36, h, h + 0.02) for h in np.arange(0.34, 0.7, 0.06)], 0.365, 0.35, faces="fb", fine=True, color=(90, 90, 86), mat=PAINT)
-    s = S.face(M(u1, 14.35), M(u1, v1), BASE)
+    s = S.face(M(u1, BACK), M(u1, v1), BASE)
     s.wall(0, s.L, -1.5, top, 0.0, **STUCCO)
-    s.pane(1.0, 1.95, 0.02, 2.2, 0.02, (1, 1), bar=0.1, frame=(40, 42, 42), glass=(24, 24, 24), shop=True, use=HOUSE, level=0.012, cool=0.0)
+    s.pane(1.0, 1.95, 0.02, 2.2, 0.02, (1, 1), bar=0.1, frame=(40, 42, 42), glass=(24, 24, 24), use=HOUSE, level=0.012, cool=0.0)
     ring = [M(u0, v0), M(u1, v0), M(u1, v1), M(u0, v1)]
     deck(b, ring, BASE + 3.4, BASE + top, 0.2, dict(color=(190, 188, 182)), STUCCO, WHITE)
-    run(b, [M(u1, 14.35), M(u1, v1), M(u0, v1)], moulding("plain", 0.2, 0.16), BASE + top - 0.2, **WHITE)
-    n = S.face(M(u0, v1), M(u0, 14.7), BASE)
+    run(b, [M(u1, BACK), M(u1, v1), M(u0, v1)], moulding("plain", 0.2, 0.16), BASE + top - 0.2, **WHITE)
+    n = S.face(M(u0, v1), M(u0, 15.0), BASE)
     n.wall(0, n.L, -1.5, top, 0.0, **STUCCO)
-    rail(d, [M(4.5, v1 - 0.25), M(u0 + 0.25, v1 - 0.25), M(u0 + 0.25, v0 + 0.3)], BASE + top, 1.0, 0.13, 0.016, 1.8, 0.04, (0.1, 1.0), **IRON)
+    rail(d, [M(6.05, v1 - 0.25), M(u0 + 0.25, v1 - 0.25), M(u0 + 0.25, v0 + 0.6)], BASE + top, 1.0, 0.13, 0.016, 1.8, 0.04, (0.1, 1.0), **IRON)
     # Stair to the roof: a plain white box beside the gable.
-    box = [M(4.5, 11.1), M(6.2, 11.1), M(6.2, 16.6), M(4.5, 16.6)]
+    box = [M(6.05, 11.0), M(7.65, 11.0), M(7.65, v1), M(6.05, v1)]
     prism(b, box, BASE + 3.4, BASE + 5.75, **STUCCO)
     run(b, box, [(0, 0), (0.09, 0), (0.09, 0.1), (0, 0.12)], BASE + 5.7, closed=True, **WHITE)
-    door = S.face(M(4.5, 16.6), M(4.5, 11.1), BASE)
+    door = S.face(M(6.05, v1), M(6.05, 11.0), BASE)
     door.pane(2.8, 3.7, 3.5, 5.4, 0.02, (1, 1), color=(214, 212, 204), mat=PAINT, frame=(200, 198, 190), glass=(190, 188, 182), use=HOUSE, level=0.0, blinds=1.0)
     # Canvas along the whole back, on iron posts where it covers the porch.
-    C = S.face(M(13.2, v1), M(u0, v1), BASE)
-    C.awning(0.0, C.L, 2.95, 1.5, 0.75, TEAL, 0.22, scallop=0.06)
-    quads(b, [[C.at(0, 2.95, -3.0), C.at(7.0, 2.95, -3.0), C.at(7.0, 2.95, 0.03), C.at(0, 2.95, 0.03)][::-1]], color=TEAL)
-    quads(b, [[C.at(0, 2.93, -3.0), C.at(7.0, 2.93, -3.0), C.at(7.0, 2.93, 0.03), C.at(0, 2.93, 0.03)]], color=np.array(TEAL) * 0.7, ao=0.6)
-    for s in (0.2, 2.4, 4.7, 6.9):
+    C = S.face(M(13.7, v1), M(u0, v1), BASE)
+    C.awning(0.0, C.L, 2.55, 1.15, 0.6, TEAL, 0.2, scallop=0.06)
+    deep = v1 - BACK
+    quads(b, [[C.at(0, 2.98, -deep), C.at(6.05, 2.98, -deep), C.at(6.05, 2.55, 0.03), C.at(0, 2.55, 0.03)][::-1]], color=TEAL)
+    quads(b, [[C.at(0, 2.96, -deep), C.at(6.05, 2.96, -deep), C.at(6.05, 2.53, 0.03), C.at(0, 2.53, 0.03)]], color=np.array(TEAL) * 0.7, ao=0.6)
+    for s in (0.2, 2.1, 4.0, 5.9):
         for x in (-0.12, 0.12):
-            d.beam(C.at(s + x, -0.1, 1.42), C.at(s + x, 2.2, 1.42), 0.025, 0.025, up=tuple(C.away), **IRON)
-        for h in np.arange(0.1, 2.0, 0.3):
-            d.beam(C.at(s - 0.12, h, 1.42), C.at(s + 0.12, h + 0.3, 1.42), 0.02, 0.02, up=tuple(C.away), **IRON)
-    prism(b, [C.plan(s, o) for s, o in ((-0.2, -3.0), (7.1, -3.0), (7.1, 1.7), (-0.2, 1.7))], BASE - 1.2, BASE - 0.16, color=(168, 150, 126), mat=STONE)
-    for s in (1.2, 2.9, 5.2):  # white iron seats on the porch
+            d.beam(C.at(s + x, -0.1, 1.05), C.at(s + x, 1.95, 1.05), 0.025, 0.025, up=tuple(C.away), **IRON)
+        for h in np.arange(0.1, 1.7, 0.3):
+            d.beam(C.at(s - 0.12, h, 1.05), C.at(s + 0.12, h + 0.3, 1.05), 0.02, 0.02, up=tuple(C.away), **IRON)
+    prism(b, [C.plan(s, o) for s, o in ((-0.2, -3.45), (6.05, -3.45), (6.05, 1.3), (-0.2, 1.3))], BASE - 1.2, BASE - 0.16, color=(168, 150, 126), mat=STONE)
+    for s in (0.6, 2.2, 3.9):  # white iron seats on the porch
         g = C.sub(s, s + 1.1, -0.6)
         g.base = BASE - 0.16
         g.blocks([(0, 1.1, 0.4, 0.44), (0, 1.1, 0.44, 0.85)], np.array([0.5, 0.04]), np.array([0.0, 0.0]), fine=True, **WHITE)
@@ -388,7 +396,7 @@ def terrace(S, M, f):
         hedge(b, [P(c + s * 3.7, 4.6), P(c + s * 6.5, 4.9), P(c + s * 9.6, 4.0)], BASE - 0.15, 0.3, 0.55, green)
         for o, r, h in ((3.9, 0.75, 1.7), (3.75, 0.5, 1.0)):
             q = P(c + s * (3.05 if r > 0.6 else 4.3), o)
-            turned(b, q, [(r * 0.7, BASE - 0.1), (r, BASE + h * 0.45), (r * 0.8, BASE + h * 0.8), (0.0, BASE + h)], 10, color=dark, mat=PLANTING)
+            turned(b, q, [(r * 0.7, BASE - 0.1), (r, BASE + h * 0.45), (r * 0.8, BASE + h * 0.8), (0.0, BASE + h)], 10, color=dark, mat=PLANTING, mark=LEAFY)
     walk = [P(s, o) for s, o in smooth([(c - 3.2, 3.9), (c - 5.2, 3.75), (c - 7.6, 3.4), (c - 10.0, 3.9), (c - 13.0, 5.6)], 0.7)]
     ribbon(b, walk, 1.5, lambda q: np.maximum(GROUND.many(np.asarray(q) + S.origin), BASE - 0.5), 0.14, color=(122, 74, 60), mat=BRICK)
 
@@ -400,4 +408,5 @@ def build(S):
     den(S, M)
     terrace(S, M, S.face(M(0, 0), M(WIDTH, 0), BASE))
     S.place("graceland", "Graceland", "Built in 1939 and bought by Elvis Presley on 19 March 1957. A museum since 7 June 1982, with about 600,000 visitors a year.",
-            [M(0, 0), M(6.3, 0), M(6.3, -3.1), M(13.2, -3.1), M(13.2, 0), M(WIDTH + 6.2, 0.7), M(WIDTH + 6.2, 7.1), M(WIDTH, 7.1), M(WIDTH, 11.1), M(13.1, 14.35), M(13.2, 18.7), M(-7.2, 18.7), M(-19.4, 14.6), M(-19.4, 2.6), M(-7.2, 3.0)], BASE, BASE + 9.6)
+            [M(0, 0), M(6.5, 0), M(6.5, -3.6), M(13.1, -3.6), M(13.1, 0), M(WIDTH, 0), M(WIDTH, 0.5), M(24.6, 0.5), M(24.6, 5.8), M(WIDTH, 5.8), M(WIDTH, 10.1), M(13.9, BACK), M(13.7, 17.6), M(-4.9, 17.6), M(-4.9, 35.7),
+             M(-13.4, 35.7), M(-13.4, 29.8), M(-21.9, 29.8), M(-21.9, 16.4), M(-24.4, 16.4), M(-24.4, 10.8), M(-18.0, 10.8), M(-18.0, 4.6), M(0, 4.3)], BASE, BASE + 9.6)

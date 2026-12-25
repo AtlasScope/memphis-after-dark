@@ -3,7 +3,7 @@
 Plans and heights come from the lidar of 2017 and the aerial photograph of June 2025, fronts and ornament from photographs.
 The sides that no photograph shows are plain and reconstructed.
 """
-from .graceland import DARK, IRON, SASH, STUCCO, WHITE, grille
+from .graceland import DARK, IRON, SASH, SIDE, STUCCO, WHITE, grille
 from .kit import *  # noqa: F403
 
 Z = 26.728  # the lidar heights below were read above this level
@@ -18,48 +18,48 @@ def trophy(S):
     """Long shingled room of the 1960s with two arms, white walls and a gable toward the pool."""
     b, d = S.main, S.fine
     S.on(Z + 4.4)
-    T = S.frame(3384.3, -11009.9, -85.8)
+    T = S.frame(3384.3, -11009.9, -83.2)
     floor = Z + 4.55
-    eave, ridge = floor + 2.55, floor + 4.0
-    walls_ = [((0, 0), (0, 13.0)), ((0, 13.0), (7.2, 13.0)), ((7.2, 13.0), (7.2, 8.8)), ((7.2, 8.8), (18.0, 8.8)), ((18.0, 8.8), (18.0, 16.8)), ((18.0, 16.8), (26.0, 16.8)),
-              ((26.0, 16.8), (26.0, 8.8)), ((27.2, 0), (0, 0))]
-    for i, (p, q) in enumerate(walls_):
+    u0, u1, v0, v1, mid, end = 1.2, 26.5, -4.5, 6.2, 0.85, 13.3  # the long room, its ridge, the end of the arms
+    arms = ((4.7, 3.17, 2.22, 4.09), (23.15, 3.07, 1.84, 3.87))  # ridge, half width, height of eave and ridge above the floor
+    outline = [(u0, v0), (u0, v1), (1.85, v1), (1.85, end), (7.55, end), (7.55, v1), (20.4, v1), (20.4, end), (25.95, end), (25.95, v1), (u1, v1)]
+    for i, (p, q) in enumerate([*zip(outline, outline[1:]), ((u1, v0), (u0, v0))]):
         f = S.face(T(*q), T(*p), floor)
-        f.wall(0, f.L, -2.2, 2.6, 0.0, **STUCCO)
+        f.wall(0, f.L, -2.2, 2.4 if i in (0, 5, 10) else 2.1, 0.0, **STUCCO)
         f.wall(0, f.L, -2.2, 0.75, 0.05, **RED)
-        for s in f.row(3.1, 0.6, f.L - 0.6) if f.L > 3 and i not in (1, 5) else ():
-            f.pane(s - 0.7, s + 0.7, 0.95, 2.05, 0.02, (2, 1), **SASH)
-            grille(f, s - 0.7, s + 0.7, 0.95, 2.05, 0.09, (4, 3))
-    for k, v in ((3.6, 13.0), (22.0, 16.8)):  # gables of the two arms, to the east
-        f = S.face(T(k + 3.75, v), T(k - 3.75, v), floor)
-        f.cut(gable_shape(7.5, 2.4, 2.6, 3.9), (), 0.0, **STUCCO)
-        P = lambda u, w, k=k: T(k - w, u)
-        ridge_roof(b, P, 4.4, v + 0.3, 3.95, eave - 0.05, ridge - 0.02)
-    ridge_roof(b, lambda u, w: T(u, 4.4 + w), -0.3, 27.5, 4.75, eave - 0.05, ridge)
-    north = S.face(T(0, 8.8), T(0, 0), floor)
-    north.cut(gable_shape(8.8, 2.4, 2.6, 3.95), (), 0.0, **STUCCO)
-    f = S.face(T(27.2, 0.0), T(27.2, 8.8), floor)
-    f.cut(gable_shape(8.8, -2.2, 2.6, 3.95), [shapely.box(3.1, 0.9, 6.4, 2.35), shapely.box(1.1, 0.0, 2.7, 2.1)], 0.12, **STUCCO)
-    f.wall(2.75, 8.8, -2.2, 0.8, 0.06, **RED)
+        for s in f.row(3.1, 0.6, f.L - 0.6) if f.L > 3 and i not in (0, 3, 7) else ():
+            f.pane(s - 0.7, s + 0.7, 0.9, 1.95, 0.02, (2, 1), **SASH)
+            grille(f, s - 0.7, s + 0.7, 0.9, 1.95, 0.09, (4, 3))
+    for k, half, low, high in arms:  # their gables, to the east
+        f = S.face(T(k + half - 0.3, end), T(k - half + 0.3, end), floor)
+        f.cut(gable_shape(2 * half - 0.6, 2.0, low + 0.2, high), (), 0.0, **STUCCO)
+        ridge_roof(b, lambda u, w, k=k: T(k - w, u), 1.5, end + 0.3, half, floor + low, floor + high)
+    ridge_roof(b, lambda u, w: T(u, mid + w), u0 - 0.3, u1 + 0.3, 5.85, floor + 2.33, floor + 3.91)
+    north = S.face(T(u0, v1), T(u0, v0), floor)
+    north.cut(gable_shape(v1 - v0, 2.3, 2.4, 3.85), (), 0.0, **STUCCO)
+    north.pane(8.7, 10.3, 0.05, 2.15, 0.02, (2, 1), bar=0.1, frame=(210, 208, 200), glass=(24, 26, 28), use=CIVIC, level=0.012, cool=0.0)
+    f = S.face(T(u1, v0), T(u1, v1), floor)
+    f.cut(gable_shape(v1 - v0, -2.2, 2.4, 3.85), [shapely.box(3.1, 0.9, 6.4, 2.35), shapely.box(1.1, 0.0, 2.7, 2.1)], 0.12, **STUCCO)
+    f.wall(2.75, f.L, -2.2, 0.8, 0.06, **RED)
     f.pane(3.1, 6.4, 0.9, 2.35, -0.1, (6, 1), bar=0.05, frame=(36, 36, 36), glass=(24, 26, 28), use=HOUSE, blinds=0.3, level=0.009)
     grille(f, 3.1, 6.4, 0.9, 2.35, 0.03, (9, 4))
-    f.pane(1.1, 2.7, 0.02, 2.1, -0.1, (2, 1), bar=0.08, frame=(30, 30, 30), glass=(20, 20, 20), shop=True, use=HOUSE, level=0.012, cool=0.0)
+    f.pane(1.1, 2.7, 0.02, 2.1, -0.1, (2, 1), bar=0.08, frame=(30, 30, 30), glass=(20, 20, 20), use=HOUSE, level=0.012, cool=0.0)
     grille(f, 1.1, 2.7, 0.02, 2.1, 0.02, (4, 6))
-    f.studs(f.row(0.55, 0.3, 8.5), 0.03, 2.62, 3.0, 0.02, **STUCCO)
+    f.studs(f.row(0.55, 0.3, f.L - 0.3), 0.03, 2.42, 2.75, 0.02, **STUCCO)
     # Glass doors at the corner toward the house, under a flat white roof.
-    porch = [T(-0.8, 11.6), T(5.4, 11.6), T(5.4, 15.8), T(-0.8, 15.8)]
-    y = Z + 8.05
+    porch = [T(1.15, end + 0.4), T(7.25, end + 0.4), T(7.25, 16.55), T(1.15, 16.55)]
+    y = floor + 2.8
     prism(b, porch, y - 0.35, y, bottom=True, **(WHITE | dict(color=(206, 204, 198))))
     for p in porch:
         post(b, tuple(np.array(p) + (np.mean(porch, 0) - p) * 0.06), Z + 4.0, y - 0.3, 0.09, 8, **WHITE)
-    e = S.face(T(5.2, 13.02), T(0.6, 13.02), floor)
-    e.pane(0.9, 3.7, 0.02, 2.3, 0.03, (4, 1), bar=0.07, frame=(40, 40, 40), glass=(26, 28, 30), shop=True, use=CIVIC, level=0.02, cool=0.1)
-    # Canvas over the way in to the wash rooms.
-    c = S.face(T(27.3, 9.4), T(27.3, 11.2), floor)
-    c.awning(0, 1.8, 2.55, 1.9, 0.35, TEAL, 0.3)
-    for s in (0.05, 1.75):
-        d.beam(c.at(s, -1.0, 1.85), c.at(s, 2.2, 1.85), 0.05, 0.05, up=tuple(c.away), **IRON)
-    S.clear([T(0, 0), T(27.2, 0), T(27.2, 8.8), T(26, 16.8), T(18, 16.8), T(18, 8.8), T(7.2, 13), T(0, 13)])
+    e = S.face(T(6.9, end + 0.02), T(2.3, end + 0.02), floor)
+    e.pane(0.9, 3.7, 0.02, 2.1, 0.03, (4, 1), bar=0.07, frame=(40, 40, 40), glass=(26, 28, 30), use=CIVIC, level=0.014, cool=0.1)
+    # Canvas over the way in to the wash rooms, beside the gable.
+    c = S.face(T(u1, 4.3), T(u1, 6.2), floor)
+    c.awning(0, 1.9, 2.45, 2.5, 0.35, TEAL, 0.3)
+    for s in (0.05, 1.85):
+        d.beam(c.at(s, -1.0, 2.45), c.at(s, 2.1, 2.45), 0.05, 0.05, up=tuple(c.away), **IRON)
+    S.clear([T(u0, v0), T(u1, v0), T(u1, end), T(20.4, end), T(20.4, v1), T(7.6, v1), T(7.6, 16.6), T(u0, 16.6)])
 
 
 def ridge_roof(b, P, u0, u1, half, eave, ridge, look=None, thick=0.12):
@@ -107,7 +107,7 @@ def pool(S):
     for e, n, a in ((3381.0, -11044.0, 80), (3381.2, -11047.4, 95), (3392.2, -11041.9, -100)):
         g = Face(b, d, *seat(S.local([(e, n)])[0], a, 1.3), y)
         bench(g, 1.3)
-    walls_ = S.local([(3383.0, -11036.2), (3389.6, -11036.2)])
+    walls_ = S.local([(3385.7, -11037.2), (3392.5, -11036.4)])
     f = S.face(walls_[0], walls_[1], y)
     f.blocks([(0, f.L, -0.4, 0.55)], 0.0, -0.35, **RED)
     f.blocks([(-0.03, f.L + 0.03, 0.55, 0.62)], 0.04, -0.39, color=(170, 160, 142), mat=STONE)
@@ -162,7 +162,7 @@ def meditation(S):
     y = Z + 2.92
     S.on(y - 0.1)
     c = np.array(S.local([(3390.6, -11062.9)])[0])
-    m = np.array(S.local([(3392.3, -11064.6)])[0])
+    m = np.array(S.local([(3391.07, -11063.94)])[0])  # middle of the pergola's circle, fitted to the survey
     path = shapely.Point(c).buffer(8.6, quad_segs=12).union(shapely.Point(m).buffer(6.6, quad_segs=12)).union(shapely.Polygon(S.local([(3380.4, -11056.4), (3391.4, -11054.6), (3394.2, -11056.6), (3390.0, -11062.0)])))
     lawn = shapely.Polygon([*arc(c, 3.35, 205, 338, 10), *arc(m, 4.6, 338, 197, 14)]).buffer(0)
     beds = [shapely.Polygon(smooth(S.local(r), 0.4, True)) for r in ([(3383.0, -11058.4), (3386.6, -11057.4), (3387.0, -11059.4), (3385.2, -11060.6)], [(3383.6, -11061.8), (3386.0, -11061.4), (3385.2, -11064.0), (3383.9, -11064.4)],
@@ -197,13 +197,13 @@ def meditation(S):
         turned(d, p, [(0.1, y + 0.95), (0.12, y + 1.1), (0.34, y + 1.42), (0.3, y + 1.42), (0.0, y + 1.3)], 10, **IRON)
     # Four bronze plates on granite between lawn and pool; the flame at the head of the second.
     for a, w in ((212, 1.0), (240, 1.18), (268, 1.0), (296, 1.0)):
-        p = c + 5.0 * np.array([np.cos(np.radians(a)), np.sin(np.radians(a))])
+        p = c + 4.85 * np.array([np.cos(np.radians(a)), np.sin(np.radians(a))])
         for grow_, h, look in ((0.0, 0.16, dict(color=(128, 124, 118), mat=STONE, grain=0.3)), (-0.11, 0.2, dict(color=(44, 34, 28), mat=METAL))):
             prism(b, box_at(p, w + 2 * grow_, a + 90, 2.3 + 2 * grow_), y, y + h, **look)
         for k in range(9):
-            q = c + (4.25 + 0.17 * k) * np.array([np.cos(np.radians(a)), np.sin(np.radians(a))])
+            q = c + (4.1 + 0.17 * k) * np.array([np.cos(np.radians(a)), np.sin(np.radians(a))])
             d.box((q[0], y + 0.205, -q[1]), (w * (0.62 if k % 3 else 0.42), 0.012, 0.05), yaw=np.radians(a - 90), color=(150, 120, 70), mat=METAL)
-    p = c + 3.55 * np.array([np.cos(np.radians(240)), np.sin(np.radians(240))])
+    p = c + 3.42 * np.array([np.cos(np.radians(240)), np.sin(np.radians(240))])
     prism(b, box_at(p, 0.42, 240), y, y + 0.55, color=(120, 116, 110), mat=STONE)
     turned(d, p, [(0.17, y + 0.55), (0.17, y + 0.95), (0.2, y + 0.95), (0.0, y + 1.05)], 6, color=(150, 160, 160), mat=GLASS)
     turned(d, p, [(0.05, y + 0.6), (0.06, y + 0.68), (0.0, y + 0.84)], 6, color=(255, 170, 70), mat=LAMP, light=2.2, prog=ALWAYS_)
@@ -218,9 +218,9 @@ def meditation(S):
     for s in (-0.12, f.L + 0.12):
         f.blocks([(s - 0.12, s + 0.12, -0.4, 0.75)], 2.0, -0.6, **WHITE)
     S.place("graceland-garden", "Meditation Garden", "Built in 1964 and 1965. Elvis Presley, his parents and his grandmother have been buried here since 1977 to 1980; an eternal flame burns at the head of his grave.",
-            [*arc(m, 8.6, 185, 360, 14), *S.local([(3401, -11058.5), (3391.0, -11055.0), (3382.0, -11056.4)])], Z + 2.4, Z + 5.8, clear=False)
+            [*arc(m, 9.0, 185, 360, 14), *S.local([(3401, -11058.5), (3391.0, -11055.0), (3382.0, -11056.4)])], Z + 2.4, Z + 5.8, clear=False)
     S.place("graceland-pool", "Pool and trophy building", "The kidney-shaped pool and its cut-stone patio date from 1957, the long building beside it was put up for a slot car track.",
-            S.local([(3380.0, -11037.0), (3384.4, -11010.0), (3397.4, -11009.4), (3401.6, -11035.0), (3395.6, -11043.0), (3390.6, -11055.0), (3382.6, -11054.4)]), Z + 3.0, Z + 8.7, clear=False)
+            S.local([(3380.0, -11037.0), (3380.2, -11010.8), (3401.2, -11008.4), (3400.6, -11034.4), (3395.6, -11043.0), (3390.6, -11055.0), (3382.6, -11054.4)]), Z + 3.0, Z + 8.7, clear=False)
 
 
 ALWAYS_ = 1  # program ALWAYS of mesh_format: a flame needs no electricity
@@ -236,11 +236,11 @@ def box_at(p, w, turn, long=None):
 def pergola(S, m, y):
     b, d = S.main, S.fine
     # Raised walk behind the graves.
-    g = shapely.Polygon([*arc(m, 8.0, 184, 358, 28), *arc(m, 5.2, 358, 184, 22)])
+    g = shapely.Polygon([*arc(m, 8.45, 184, 358, 28), *arc(m, 5.65, 358, 184, 22)])
     flatten(b, g, lambda q: up_all(q, y + 0.38), UP, **CONCRETE_)
     edge(b, g, lambda q, o: up_all(q, o), y - 0.6, y + 0.38, **RED)
     col = Stamp(lambda q: column(q, 2.02, 0.12, "ionic", 10, look=WHITE))
-    for r in (5.5, 6.5):
+    for r in (5.97, 6.83):
         for a in np.linspace(190, 352, 10):
             p = arc(m, r, a, a, 1)[0]
             t = np.radians(a)
@@ -250,16 +250,16 @@ def pergola(S, m, y):
         flatten(b, beam, lambda q: up_all(q, y + 2.4), -UP, turn=True, ao=0.6, **WHITE)
         edge(b, beam, lambda q, o: up_all(q, o), y + 2.4, y + 2.62, **WHITE)
     for a in np.linspace(187, 355, 43):
-        p, q = arc(m, 5.05, a, a, 1)[0], arc(m, 6.95, a, a, 1)[0]
+        p, q = arc(m, 5.74, a, a, 1)[0], arc(m, 7.06, a, a, 1)[0]
         b.beam(up(p, y + 2.69), up(q, y + 2.69), 0.07, 0.15, caps=True, **WHITE)
     # Brick wall that steps up toward its middle, with four arched windows of coloured glass.
     A = np.linspace(190, 352, 15)
     steps = [0.95, 1.15, 1.4, 1.65, 1.9, 2.15, 2.15, 2.15, 2.15, 1.9, 1.65, 1.4, 1.15, 0.95]
     colors = ((150, 46, 40), (40, 70, 150), (178, 128, 40), (44, 110, 76))
     for i, h in enumerate(steps):
-        p, q = arc(m, 8.05, A[i], A[i + 1], 1)
+        p, q = arc(m, 8.5, A[i], A[i + 1], 1)
         inner = S.face(q, p, y + 0.38)
-        outer = S.face(*[arc(m, 8.4, A[i + k], A[i + k], 1)[0] for k in (0, 1)], y + 0.38)
+        outer = S.face(*[arc(m, 8.85, A[i + k], A[i + k], 1)[0] for k in (0, 1)], y + 0.38)
         window = i in (4, 6, 7, 9)
         L = inner.L
         for f in (inner, outer):
@@ -273,9 +273,9 @@ def pergola(S, m, y):
                     s, z = f.L / 2 + 0.3 * np.cos(a0) * (k / 14), 0.45 + (h - 0.8) * (0.15 + 0.75 * ((k * 0.618) % 1))
                     pane = shapely.Point(s, z).buffer(0.13, quad_segs=2).intersection(hole)
                     f.sheet(pane, -0.15, fine=True, color=colors[(k + i) % 4], mat=GLASS, light=0.006, prog=WITH_LAMPS)
-        prism(b, [*arc(m, 8.02, A[i] - 0.9, A[i] + 0.9, 1), *arc(m, 8.45, A[i] + 0.9, A[i] - 0.9, 1)], y - 1.0, y + 0.38 + max(h, steps[max(i - 1, 0)]) + 0.14, **RED)
+        prism(b, [*arc(m, 8.47, A[i] - 0.9, A[i] + 0.9, 1), *arc(m, 8.9, A[i] + 0.9, A[i] - 0.9, 1)], y - 1.0, y + 0.38 + max(h, steps[max(i - 1, 0)]) + 0.14, **RED)
     for a in (200, 236, 306, 342):  # figures against the wall
-        p = arc(m, 7.55, a, a, 1)[0]
+        p = arc(m, 7.95, a, a, 1)[0]
         prism(b, box_at(p, 0.42, a), y + 0.38, y + 0.95, **MARBLE)
         figure(d, p, y + 0.95, 1.05, a + 180, "down", **MARBLE)
 
@@ -296,7 +296,7 @@ def racquetball(S):
         f.wall(0, f.L, -4.0, top, 0.0, **dry)
         f.run([(0, 0), (0.06, 0), (0.06, 0.25), (0, 0.25)], top - 0.25, **(dry | dict(color=(120, 104, 84))))
         if i == 0:
-            f.pane(1.2, 3.2, 0.05, 2.35, 0.03, (2, 1), bar=0.08, frame=(60, 48, 40), glass=(26, 28, 30), shop=True, use=CIVIC, level=0.015, cool=0.0)
+            f.pane(1.2, 3.2, 0.05, 2.35, 0.03, (2, 1), bar=0.08, frame=(60, 48, 40), glass=(26, 28, 30), use=CIVIC, level=0.015, cool=0.0)
             for s in (6.0, 8.6, 15.5):
                 f.pane(s, s + 1.2, 3.7, 5.0, 0.03, (2, 1), **SASH)
             f.awning(9.0, 13.6, 2.7, 1.5, 0.5, (140, 40, 36), 0.25)
@@ -322,42 +322,40 @@ def yard(S):
     S.on(Z + 5.2)
     white = dict(color=(198, 196, 190), mat=PAINT)
     base = Z + 5.3
-    O = S.frame(3417.0, -10971.6, 4.6)
-    for rect_, roof, ridge in ((O.rect(0, 0.6, 26.8, 10.4), (6, 5.5), 3.55), (O.rect(1.6, -7.2, 8.0, 0.6), None, 3.4)):
+    O = S.frame(3417.0, -10971.6, SIDE)
+    for rect_ in (O.rect(8.2, 0.55, 26.9, 8.55), O.rect(0.9, 0.3, 8.2, 8.5), O.rect(2.1, -7.3, 8.2, 0.55)):
         for f in S.faces(rect_, base):
-            f.wall(0, f.L, -1.4, 2.6, 0.0, **STUCCO)
+            f.wall(0, f.L, -1.4, 34.55 - base, 0.0, **STUCCO)
             for s in f.row(3.4, 0.6, f.L - 0.6):
-                f.pane(s - 0.55, s + 0.55, 0.9, 2.2, 0.02, (2, 2), **SASH)
-    ridge_roof(b, lambda u, w: O(u, 5.5 + w), -0.3, 27.1, 5.2, base + 2.6, base + 3.45, white)
-    ridge_roof(b, lambda u, w: O(4.8 - w, u), -7.5, 5.0, 3.5, base + 2.6, base + 3.35, white)
-    P = S.frame(3425.6, -10978.2, 3.4)
-    ring = P.rect(0, 0, 21.0, 5.6)
+                f.pane(s - 0.55, s + 0.55, 0.9, 2.1, 0.02, (2, 2), **SASH)
+    ridge_roof(b, lambda u, w: O(u, 4.6 + w), 4.6, 27.2, 4.4, 34.5, 35.6, white)
+    ridge_roof(b, lambda u, w: O(4.6 - w, u), 0.0, 8.85, 3.9, 34.58, 35.58, white)
+    ridge_roof(b, lambda u, w: O(5.15 - w, u), -7.6, 0.3, 3.3, 34.6, 35.5, white)
+    ring = O.rect(10.3, -8.0, 29.7, -3.7)
     for f in S.faces(ring, base - 0.4):
-        f.wall(0, f.L, -1.4, 2.7, 0.0, color=(170, 164, 150), mat=PAINT)
+        f.wall(0, f.L, -1.4, 34.5 - base + 0.4, 0.0, color=(170, 164, 150), mat=PAINT)
         for s in f.row(3.6, 0.6, f.L - 0.6):
             f.pane(s - 0.55, s + 0.55, 0.95, 2.1, 0.02, (2, 2), **SASH)
-    ridge_roof(b, lambda u, w: P(u, 2.8 + w), -0.3, 21.3, 3.1, base + 2.35, base + 3.15, dict(color=(86, 88, 92), mat=WOOD))
-    S.clear(O.rect(0, 0.6, 26.8, 10.4))
+    ridge_roof(b, lambda u, w: O(u, -5.55 + w), 10.0, 30.0, 2.65, 34.45, 35.32, dict(color=(86, 88, 92), mat=WOOD))
+    S.clear(O.rect(1.1, -7.3, 26.9, 8.55))
     S.clear(ring)
-    # Low houses with grey hipped roofs: pumps, stores.
-    for e, n, w, h in ((3403.2, -11058.7, 3.2, 3.6), (3377.2, -11056.2, 3.8, 4.2)):
-        H = S.frame(e, n, -4.0)
-        g = float(S.ground(H(0, 0)))
-        ring = H.rect(-w / 2, -h / 2, w / 2, h / 2)
-        for f in S.faces(ring, g):
-            f.wall(0, f.L, -0.6, 1.95, 0.0, **WHITE)
-            f.pane(f.L / 2 - 0.5, f.L / 2 + 0.5, 0.5, 1.7, 0.02, (1, 6), frame=(190, 188, 180), glass=(120, 120, 116), use=HOUSE, level=0.0, blinds=1.0)
-        pitched(b, H, -w / 2, w / 2, -h / 2, h / 2, g + 1.95, g + 2.75, ends=0.3, eaves=0.3, thick=0.08, roof=dict(color=(98, 98, 98), mat=WOOD), trim=WHITE, hip=(1.3, 1.3))
+    # Low house with a grey hipped roof east of the garden: pumps.
+    H = S.frame(3403.5, -11058.7, -4.0)
+    g = float(S.ground(H(0, 0)))
+    for f in S.faces(H.rect(-1.75, -1.3, 1.75, 1.3), g):
+        f.wall(0, f.L, -0.6, 1.8, 0.0, **WHITE)
+        f.pane(f.L / 2 - 0.45, f.L / 2 + 0.45, 0.5, 1.6, 0.02, (1, 6), frame=(190, 188, 180), glass=(120, 120, 116), use=HOUSE, level=0.0, blinds=1.0)
+    pitched(b, H, -1.75, 1.75, -1.3, 1.3, g + 1.8, g + 2.45, ends=0.3, eaves=0.3, thick=0.08, roof=dict(color=(98, 98, 98), mat=WOOD), trim=WHITE, hip=(1.0, 1.0))
     # Covered way from the back porch and the brick walks beyond.
     y = lambda q: GROUND.many(np.asarray(q) + S.origin)
-    way = S.local([(3391.2, -10992.0), (3392.2, -11003.4), (3394.9, -11006.7)])
-    l, r = offset(way, 1.05), offset(way, -1.05)
+    way = S.local([(3391.4, -10992.6), (3392.4, -11001.6), (3393.2, -11003.7), (3395.7, -11006.6)])
+    l, r = offset(way, 0.88), offset(way, -0.88)
     top = Z + 7.55
     roof = shapely.Polygon([*map(tuple, l), *map(tuple, r[::-1])]).buffer(0)
     flatten(b, roof, lambda q: up_all(q, top), UP, color=(204, 202, 196), mat=PAINT)
     flatten(b, roof, lambda q: up_all(q, top - 0.16), -UP, turn=True, ao=0.6, **WHITE)
     edge(b, roof, lambda q, o: up_all(q, o), top - 0.2, top, **WHITE)
-    for side in (offset(way, 0.95), offset(way, -0.95)):
+    for side in (offset(way, 0.78), offset(way, -0.78)):
         for p in shapely.get_coordinates(shapely.line_interpolate_point(shapely.LineString(side), np.linspace(0.02, 0.98, 6), normalized=True)):
             d.beam(up(p, Z + 4.6), up(p, top - 0.16), 0.06, 0.06, up=(1, 0, 0), **IRON)
     brick = dict(color=(136, 88, 68), mat=BRICK)

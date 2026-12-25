@@ -1,22 +1,33 @@
 /** Railways: wheels, joints, bridges, horns and bells. And a horse, for its shoes. */
 import { smoothstep } from '../../core/math'
-import { Biquad, Saturator, TAU, add, between, breathe, db, edges, gauss, levelled, loopSize, noiseLoop, rng, spectrum, struck, wander, addLoop, type Clip } from './core'
+import { Biquad, LOOP_LUFS, Saturator, TAU, add, bands, between, breathe, db, edges, gauss, levelled, loopSize, noiseLoop, rng, spectrum, struck, wander, addLoop, type Clip } from './core'
 
-/** Loaded cars on steel rail at walking-to-running pace. Meant to be sped up and slowed down with the train. */
+/**
+ * Loaded cars on steel rail at walking-to-running pace, shaped like freight trains recorded in two cities in Indiana: as much
+ * weight below as rush above. Meant to be sped up and slowed down with the train.
+ */
 export function rolling(rate: number): Clip {
   const n = loopSize(11, rate)
-  const x = noiseLoop(n, rate, 151, spectrum([
-    [30, -10],
-    [80, -3],
-    [220, 0],
-    [600, -1],
-    [1300, -5],
-    [2600, -11],
-    [5500, -23],
-    [11000, -40],
+  const x = noiseLoop(n, rate, 151, bands([
+    [31, -12],
+    [50, -5],
+    [80, -1.5],
+    [125, -2],
+    [200, -4],
+    [315, -5.5],
+    [500, -7.5],
+    [800, -10],
+    [1250, -11.5],
+    [2000, -12.5],
+    [3150, -14],
+    [4500, -16.5],
+    [6300, -20.5],
+    [8000, -25],
+    [11000, -33],
   ]))
   const r = rng(152)
-  x.forEach((c, i) => breathe(c, wander(n, rate, 153 + i, 0.3, 3.5), 2.6))
+  // No two cars weigh the same.
+  x.forEach((c, i) => breathe(c, wander(n, rate, 153 + i, 0.3, 3.5), 3.7))
   // Some wheels have worn flat in one place, and knock once a turn while their car goes by.
   for (let k = 0; k < 5; k++) {
     const from = r() * n
@@ -34,7 +45,8 @@ export function rolling(rate: number): Clip {
       addLoop(x[1], hit, at, gain * level * pan)
     }
   }
-  return levelled(rate, x)
+  // Rumble moves the meter more than the ear.
+  return levelled(rate, x, LOOP_LUFS + 3)
 }
 
 function rms(x: Float32Array): number {
@@ -138,22 +150,37 @@ export function squeal(rate: number): Clip {
 }
 
 const TABLE = 2048
+/** What the bells of a locomotive's horn let out of the pulses behind them, by pitch. After two horns on record: the second partials are the loudest. */
+const BRASS = spectrum([
+  [280, -8],
+  [400, -4],
+  [520, -2],
+  [650, 0],
+  [800, -2],
+  [1000, -8],
+  [1250, -14],
+  [2000, -22],
+  [3000, -27],
+  [6000, -38],
+])
 
-/** A blast of air horns: bells in hertz, and when each blast starts and how long it lasts, in seconds. */
-function blow(rate: number, bells: readonly number[], blasts: readonly (readonly [at: number, length: number])[], seed: number, bright: number): Float32Array {
+/** A blast of air horns: bells in hertz, and when each blast starts and how long it lasts, in seconds. `size` is how much bigger they are than a locomotive's. */
+function blow(rate: number, bells: readonly number[], blasts: readonly (readonly [at: number, length: number])[], seed: number, size: number): Float32Array {
   const r = rng(seed)
   const last = blasts[blasts.length - 1]!
   const x = new Float32Array(Math.round((last[0] + last[1] + 0.9) * rate))
+  const air = new Float32Array(x.length)
   for (const hz of bells) {
     const tune = between(r, 0.996, 1.004)
     const level = between(r, 0.8, 1.1)
     const drift = wander(x.length, rate, seed + Math.round(hz), 0.5, 6)
-    // A diaphragm slapping a nozzle is close to a train of pulses; the bell in front favours the middle. One turn of the
-    // wave is drawn twice: open, and with only its first two partials for when the horn is filling or emptying.
+    // Air never streams evenly through a nozzle. Its trembling runs the upper partials into each other; without it a horn is an organ.
+    const shake = wander(x.length, rate, seed + Math.round(hz) + 7, 6, 42)
+    // One turn of the wave is drawn twice: open, and with only its first two partials for when the horn is filling or emptying.
     const full = new Float32Array(TABLE + 1)
     const soft = new Float32Array(TABLE + 1)
-    for (let h = 1; h * hz < Math.min(rate * 0.45, bright * 3.2); h++) {
-      const a = (Math.pow(h, -0.55) / (1 + ((h * hz) / bright) ** 3)) * between(r, 0.75, 1.2)
+    for (let h = 1; h * hz < Math.min(rate * 0.45, 6500 / size); h++) {
+      const a = BRASS(h * hz * size) * between(r, 0.75, 1.2)
       for (let i = 0; i <= TABLE; i++) {
         const v = a * Math.sin((TAU * h * i) / TABLE)
         full[i]! += v
@@ -169,10 +196,11 @@ function blow(rate: number, bells: readonly number[], blasts: readonly (readonly
         const t = (i - s) / rate
         const off = t - length
         // Air takes a moment to fill the horn and to leave it: the note scoops up and sags away.
-        const bend = -0.045 * Math.exp(-t / 0.045) - (off > 0 ? 0.05 * (1 - Math.exp(-off / 0.12)) : 0)
-        phase += (hz * tune * (1 + bend + 0.0009 * drift[i]!)) / rate
+        const bend = -0.03 * Math.exp(-t / 0.045) - (off > 0 ? 0.022 * (1 - Math.exp(-off / 0.12)) : 0)
+        phase += (hz * tune * (1 + bend + 0.0009 * drift[i]! + 0.0028 * shake[i]!)) / rate
         phase -= Math.floor(phase)
-        const g = level * (1 - Math.exp(-t / speak)) * (off > 0 ? Math.exp(-off / 0.075) : 1) * (1 + 0.05 * drift[i]!)
+        const g = level * (1 - Math.exp(-t / speak)) * (off > 0 ? Math.exp(-off / 0.075) : 1) * (1 + 0.05 * drift[i]! + 0.15 * shake[(i + 5000) % x.length]!)
+        air[i]! += g
         const open = off > 0 ? Math.exp(-off / 0.05) : 1 - 0.7 * Math.exp(-t / 0.06)
         const k = Math.floor(phase * TABLE)
         const u = phase * TABLE - k
@@ -181,6 +209,13 @@ function blow(rate: number, bells: readonly number[], blasts: readonly (readonly
         x[i]! += (b + (a - b) * open) * g
       }
     }
+  }
+  // The air that rushes past the diaphragms.
+  const throat = Biquad.band(rate, 1000 / size, 0.5)
+  const lips = Biquad.band(rate, 2700 / size, 0.6)
+  for (let i = 0; i < x.length; i++) {
+    const w = r() - 0.5
+    x[i]! += (0.19 * throat.step(w) + 0.24 * lips.step(w)) * air[i]!
   }
   return x
 }
@@ -240,7 +275,7 @@ export function callFor(seed: number, left: number): { brisk: boolean; wait: num
 }
 
 export function crossingCall(rate: number, seed: number, brisk: boolean): Clip {
-  const x = blow(rate, FIVE_CHIME, callTimes(seed, brisk).blasts, seed + 180, 1500)
+  const x = blow(rate, FIVE_CHIME, callTimes(seed, brisk).blasts, seed + 180, 1)
   scaleTo(x, 0.5)
   new Saturator(1.4, 0.08).run(x)
   Biquad.high(rate, 180).run(x)
@@ -284,7 +319,7 @@ export function fogSignal(rate: number): Clip {
       [8.1, 1],
     ],
     190,
-    620,
+    2.3,
   )
   scaleTo(x, 0.5)
   new Saturator(1.3, 0.08).run(x)

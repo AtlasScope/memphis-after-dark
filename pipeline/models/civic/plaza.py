@@ -60,10 +60,16 @@ def paving(m, land, height, u0, v0, step=STEP, wide=0.34):
     for g in getattr(land, "geoms", [land]):
         g = shapely.geometry.polygon.orient(g)
         for ring in [g.exterior, *g.interiors]:
-            p = np.asarray(ring.segmentize(6.0).coords)
-            for s, e in zip(p, p[1:]):
-                hs, he = h(*s), h(*e)
-                m.flat([up(s, hs - 0.5), up(e, he - 0.5), up(e, he), up(s, hs)], [(0, 1, 2, 3)], color=GRANITE, mat=CONCRETE)
+            # The edge slopes down into the ground, as the paving has to lie a little higher than the street beside it.
+            p = np.asarray(ring.segmentize(6.0).coords)[:-1]
+            d = np.roll(p, -1, 0) - p
+            o = np.stack([d[:, 1], -d[:, 0]], 1) / np.linalg.norm(d, axis=1, keepdims=True)
+            o = (o + np.roll(o, 1, 0)) / np.maximum(1 + np.sum(o * np.roll(o, 1, 0), 1, keepdims=True), 0.25)
+            top = [up(s, h(*s)) for s in p]
+            foot = [up(s, h(*s) - 0.3) for s in p + 0.6 * o]
+            for i in range(len(p)):
+                k = (i + 1) % len(p)
+                m.flat([foot[i], foot[k], top[k], top[i]], [(0, 1, 2, 3)], color=BAND, mat=MATTE)
 
 
 def lawn(m, ring, top, color):
@@ -217,8 +223,9 @@ def bollard(m, f, p, y):
 
 def bowl(m, f, p, y, seed):
     """A cast bowl a metre and a half wide with evergreen in it."""
-    m.lathe([(0.32, 0.0), (0.62, 0.38), (0.8, 0.74), (0.7, 0.74), (0.66, 0.64)], center=up(p, y), sides=9, color=(136, 125, 116), mat=CONCRETE)
-    f.lathe([(0.55, 0.66), (0.52, 0.92), (0.3, 1.16), (0.0, 1.26)], center=up(p, y), sides=6, color=(58, 78, 44), mat=PLANTING)
+    m.lathe([(0.34, 0.0), (0.36, 0.05), (0.52, 0.24), (0.68, 0.5), (0.77, 0.74)], center=up(p, y), sides=16, color=(136, 125, 116), mat=MATTE)
+    m.lathe([(0.77, 0.74), (0.81, 0.75), (0.81, 0.81), (0.70, 0.81), (0.67, 0.68), (0.0, 0.70)], center=up(p, y), sides=16, color=(136, 125, 116), mat=MATTE, smooth=False)
+    bush(f, p, y + 0.64, 0.66, 0.68, seed)
 
 
 def build(m, f):

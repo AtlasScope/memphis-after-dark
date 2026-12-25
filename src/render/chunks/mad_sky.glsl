@@ -7,6 +7,7 @@ uniform sampler2D tIrradiance; // octahedral irradiance
 uniform float uEnvScale;       // current exposure / exposure the environment was baked with
 uniform vec4 uHaze;            // x aerosol extinction at ground (1/m), y aerosol scale height (m), z fog extinction (1/m), w fog scale height (m)
 uniform vec4 uFog;             // x fog base height, y city glow strength, z share of daylight that reaches the air under the clouds
+uniform vec3 uFogSun;          // sunlight that the fog sends on in every direction, kcd/m2
 uniform sampler2D tCityGlow;   // R very blurred city light, G share of direct light that gets past the clouds, world mapped
 uniform vec4 uGlowRect;        // minE, minN, 1/width, 1/height
 
@@ -92,6 +93,25 @@ vec3 lens(vec3 c) {
   return mix(c, mix(quiet, lit, BELONG), uLens.a);
 }
 
+/** Ground fog from within or from above: lit by the sky, by the sun on its upper side and by the lamps in it, brighter towards the light. */
+vec3 fogColour(vec3 air, vec3 glow) {
+  return skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.22 + air * 0.25 + uFogSun * uExposure + glow * 1.6;
+}
+/** Optical depth of the ground fog along a line of sight that leaves the city. Below the level it still grazes the fog, for the earth is round. */
+float fogDepth(vec3 d) {
+  float y = max(uCam.y - uFog.x, 0.0), half_ = sqrt(uHaze.w) * 3416.0; // half the way through the layer along the horizon, metres
+  if (d.y >= 0.0) return uHaze.z * exp(-y / uHaze.w) * min(uHaze.w / max(d.y, 1e-5), half_);
+  float sunk = d.y * d.y * 3.7e6; // how far below the eye the line comes closest to the ground
+  return uHaze.z * exp(-max(y - sunk, 0.0) / uHaze.w) * half_ * (1.0 + min(sunk / uHaze.w, 1.0));
+}
+/** What the fog leaves of the sky in one direction. Exposed colour in and out. */
+vec3 throughFog(vec3 sky, vec3 d) {
+  if (uHaze.z <= 0.0) return sky;
+  vec3 hd = normalize(vec3(d.x, max(d.y, 0.015), d.z));
+  vec3 glow = cityGlowAt(uCam.xz + d.xz * 1500.0) * uExposure;
+  return mix(fogColour(skyRadiance(hd) * uExposure * uFog.z, glow), sky, exp(-fogDepth(d)));
+}
+
 /** Aerial perspective: exposed colour in, exposed colour out. */
 vec3 applyAtmosphere(vec3 col, vec3 world) {
   vec3 v = world - uCam;
@@ -108,7 +128,6 @@ vec3 applyAtmosphere(vec3 col, vec3 world) {
   vec3 air = skyRadiance(hd) * uExposure * uFog.z;
   vec3 glow = cityGlowAt(mix(uCam.xz, world.xz, 0.6)) * uExposure;
   col = col * T + (air + glow * 0.35) * (1.0 - T);
-  vec3 fogCol = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.30 + glow * 1.6;
-  return lens(col * Tf + fogCol * (1.0 - Tf));
+  return lens(col * Tf + fogColour(air, glow) * (1.0 - Tf));
 }
 #endif

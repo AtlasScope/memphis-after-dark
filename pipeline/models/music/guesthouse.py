@@ -1,6 +1,6 @@
 """The Guest House at Graceland, the hotel of 2016 north of the house (HBG Design).
 
-Plan from OpenStreetMap, all heights from the lidar of 2017, looks and night light from two photographs of the builder's:
+Plan and heights from the points of the lidar of 2017, looks and night light from two photographs of the builder's:
 stone and white columns below, five floors of pale brick or white boards between white piers with dark louvres, a grey
 gabled roof over the middle, a white arcade before the door. What the photographs do not show repeats what they show.
 """
@@ -15,8 +15,10 @@ SHINGLE = dict(color=(58, 62, 68), mat=WOOD, grain=0.7)
 FLAT = dict(color=(178, 177, 172), mat=MATTE)
 PAVE = dict(color=(142, 131, 113), mat=CONCRETE)
 WINDOW_ = dict(w=1.5, h=1.8, lift=0.75, recess=0.14, mull=(0.5, 0.45), bar=0.045, frame=(214, 213, 207), glass=(26, 31, 36), blinds=0.35, use=HOTEL, level=0.0095, cool=0.05)
-SHOPPY = dict(frame=(206, 204, 196), glass=(28, 30, 32), shop=True, use=HOTEL, level=0.022, cool=0.0)
+SHOPPY = dict(frame=(206, 204, 196), glass=(28, 30, 32), shop=True, use=HOTEL, level=0.0095, cool=0.0)
 Y = 27.6  # the forecourt
+# Eaves of the porches on the drive side, from north to south, in metres south and east of the middle of the front.
+PORCH = [(-46.6, -17.1), (-26.1, -17.1), (-26.1, -4.1), (-9.7, -4.1), (-9.7, -6.2), (9.6, -6.2), (9.6, -4.1), (15.7, -4.1), (15.7, -7.2), (25.7, -7.2), (25.7, -12.8), (42.4, -12.8), (42.4, -4.4)]
 E0, FLOOR = 5.5, 3.08  # top of the ground floor, height of a floor
 GLOW = dict(prog=WITH_LAMPS)
 
@@ -78,23 +80,23 @@ def block(S, ring, base, foot, rows, eave, roof=None, wall=BOARDS, only=None, li
 def middle(S, F):
     """Six floors under the gabled roof."""
     b, d = S.main, S.fine
-    ring = F.rect(-22.7, 0.0, 22.5, 24.0)
+    ring = F.rect(-21.9, 0.7, 21.6, 22.4)
     G = S.faces(ring, Y)
     for i, f in enumerate(G):
         o = np.dot(f.o, F.v)
         if abs(o) > 0.9:
-            side(f, E0, 5, wall=BRICK_, bay=9.0, seed=20 + i)
+            side(f, E0, 5, wall=BRICK_, bay=9.0, eave=22.3, seed=20 + i)
         else:
-            f.wall(0, f.L, 15.0, 21.9, **BOARDS)
+            f.wall(0, f.L, 15.0, 22.3, **BOARDS)
     look = dict(roof=SHINGLE, trim=WHITE)
-    pitched(b, F, -22.7, 22.5, 0.0, 24.0, Y + 21.9, Y + 29.6, vr=11.9, ends=0.4, eaves=0.75, thick=0.2, gable=(BOARDS, BOARDS), **look)
-    for u, v in ((-22.9, 9.0),):
+    pitched(b, F, -21.9, 21.6, 0.7, 22.4, Y + 22.3, Y + 29.5, vr=11.5, ends=0.4, eaves=0.7, thick=0.2, gable=(BOARDS, BOARDS), **look)
+    for u, v in ((-22.1, 8.8),):
         c = F(u, v)
         b.box(up(c, Y + 27.2), (2.6, 10.6, 1.3), yaw=F.heading + np.pi / 2, **WHITE)
         b.box(up(c, Y + 32.6), (2.9, 0.35, 1.6), yaw=F.heading + np.pi / 2, **WHITE)
     # Machines sunk into the east slope.
     for u in np.arange(-18, 20, 5.2):
-        b.box(up(F(u, 19.2), Y + 25.6), (3.0, 1.8, 2.2), yaw=F.heading, color=(168, 170, 170), mat=METAL)
+        b.box(up(F(u, 18.4), Y + 25.6), (3.0, 1.8, 2.2), yaw=F.heading, color=(168, 170, 170), mat=METAL)
     return ring
 
 
@@ -130,7 +132,7 @@ def porch(S, F, line, twin=0.0, step=4.4, inset=0.45, h=3.7, w=0.42):
 def ground_floor(S, F):
     """Lobby, restaurant and porches: stone walls with tall glazed doors behind white columns."""
     b, d = S.main, S.fine
-    lobby = [(-46.0, 24.5), (-46.0, -10.2), (-27.4, -10.2), (-27.4, -0.2), (24.8, -0.2), (24.8, -8.4), (41.4, -8.4), (41.4, 0.5), (43.0, 0.5), (43.0, 20.0), (22.6, 20.0), (22.6, 24.2)]
+    lobby = [(-45.4, 23.1), (-45.4, -13.0), (-27.2, -13.0), (-27.2, 0.2), (16.8, 0.2), (16.8, -3.1), (26.8, -3.1), (26.8, -8.7), (41.3, -8.7), (41.3, 2.5), (42.1, 2.5), (42.1, 20.5), (21.6, 20.5), (21.6, 22.4), (-21.9, 22.4), (-21.9, 23.1)]
     ring = [F(u, v) for u, v in lobby]
     for f in S.faces(ring, Y):
         f.wall(0, f.L, -1.5, E0, **ROCK)
@@ -143,21 +145,17 @@ def ground_floor(S, F):
         d_ = [f.L * (k + 0.5) / n + f.L / n / 2 for k in range(n - 1)] if n > 1 else []
         f.blocks([(x - 0.13, x + 0.13, 2.0, 2.65) for x in d_], 0.2, 0.0, faces="flrtb", fine=True, color=(28, 28, 28), mat=PAINT)
         f.blocks([(x - 0.09, x + 0.09, 2.06, 2.55) for x in d_], 0.215, 0.2, faces="f", fine=True, color=(255, 214, 150), mat=LAMP, light=2.2, prog=WITH_LAMPS)
-    flat = [(-46.0, 24.5), (-46.0, -6.0), (-30.4, -6.0), (-30.4, 0.0), (22.5, 0.0), (28.0, 0.0), (28.0, -4.6), (38.4, -4.6), (38.4, 2.0), (22.6, 20.0)]
-    lid(b, [F(u, v) for u, v in flat], Y + 5.6, **FLAT)
+    flat = shapely.Polygon([(-60.0, 12.0)] + [(-60.0, PORCH[0][1])] + PORCH[1:-1] + [(PORCH[-1][0], 12.0)]).buffer(-4.55, join_style="mitre").intersection(shapely.box(-45.4, -20, 50, 3))
+    lid(b, [F(u, v) for u, v in ccw(flat)], Y + 5.6, **FLAT)
     # Porch on the front side: the walk goes from north to south, the house on its left.
-    west = [(-46.4, -14.2), (-26.4, -14.2), (-26.4, -4.4), (-11.6, -4.4)]
-    low_roof(S, F, west, 4.25, 5.95, 4.6)
-    porch(S, F, west)
-    west2 = [(11.2, -4.4), (25.4, -4.4), (25.4, -12.6), (43.4, -12.6), (43.4, -1.0)]
-    low_roof(S, F, west2, 4.25, 5.95, 4.6)
-    porch(S, F, west2)
-    low_roof(S, F, [(-11.6, -4.4), (11.2, -4.4)], 4.25, 5.95, 4.6)
-    east = [(42.6, 22.4), (22.9, 29.2), (-36.0, 29.2)]
-    low_roof(S, F, east[1:], 4.2, 5.4, 5.2)
-    porch(S, F, [(22.9, 29.2), (-36.0, 29.2)], 0.75, 8.8, w=0.5)
+    low_roof(S, F, PORCH, 4.2, 5.95, 4.6)
+    for line in ([PORCH[0], (-40.0, -17.1)], [(-28.0, -17.1), *PORCH[1:5], (-3.9, -6.2)], [(3.6, -6.2), *PORCH[5:11], (28.6, -12.8)], [(39.8, -12.8), *PORCH[11:]]):
+        porch(S, F, line)
+    east = [(21.6, 28.1), (-30.2, 28.1)]
+    low_roof(S, F, east, 4.1, 5.7, 5.7)
+    porch(S, F, east, 0.75, 8.8, w=0.5)
     # Gabled stone pavilions with a round-headed window to the drive.
-    for u0, u1, v, ridge in ((-41.7, -27.0, -16.8, 7.1), (28.6, 40.2, -13.5, 6.6)):
+    for u0, u1, v, ridge in ((-39.8, -28.2, -17.6, 7.2), (28.8, 39.6, -13.2, 7.0)):
         f = S.face(F(u0, v), F(u1, v), Y)
         m = f.L / 2
         hole = shapely.box(m - 1.9, 0.5, m + 1.9, 2.75).union(shapely.affinity.scale(shapely.Point(m, 3.15).buffer(1.9, quad_segs=8), 1, 0.92, origin=(m, 3.15)).intersection(shapely.box(0, 3.1, f.L, 9)))
@@ -169,9 +167,9 @@ def ground_floor(S, F):
         rays = shapely.union_all([shapely.LineString([(m, 3.15), (m + 2.1 * np.cos(a), 3.15 + 2.0 * np.sin(a))]).buffer(0.035) for a in np.radians(np.arange(22.5, 180, 22.5))] + [shapely.Point(m, 3.15).buffer(0.95).boundary.buffer(0.035)]).intersection(fan)
         g.sheet(rays, 0.03, fine=True, **WHITE)
         f.sheet(hole.buffer(0.16, join_style="mitre").difference(hole), 0.06, 0.0, **WHITE)
-        pitched(b, S.frame(*(np.array(F(u0, v)) + S.origin), np.degrees(np.arctan2(F.v[1], F.v[0]))), 0.0, 9.5, -(u1 - u0), 0.0, Y + 4.25, Y + ridge, ends=0.35, eaves=0.4, thick=0.16, roof=SHINGLE, trim=WHITE)
-        S.face(F(u0, v + 6), F(u0, v), Y).wall(0, 6.0, -1.5, 4.3, **ROCK)
-        S.face(F(u1, v), F(u1, v + 6), Y).wall(0, 6.0, -1.5, 4.3, **ROCK)
+        pitched(b, S.frame(*(np.array(F(u0, v)) + S.origin), np.degrees(np.arctan2(F.v[1], F.v[0]))), 0.0, 1.9, -(u1 - u0), 0.0, Y + 4.25, Y + ridge, ends=0.3, eaves=0.4, thick=0.16, roof=SHINGLE, trim=WHITE, gable=(None, BOARDS), attic=Y + 3.6)
+        S.face(F(u0, v + 4.6), F(u0, v), Y).wall(0, 4.6, -1.5, 4.3, **ROCK)
+        S.face(F(u1, v), F(u1, v + 4.6), Y).wall(0, 4.6, -1.5, 4.3, **ROCK)
     return ring
 
 
@@ -179,15 +177,15 @@ def arcade(S, F):
     """White porte-cochere: arches left and right, a pediment on paired columns in the middle, floodlit at night."""
     b, d = S.main, S.fine
     lit = dict(light=0.0095, **GLOW)
-    v0, v1, w = -27.0, -11.9, 11.0
+    v0, v1, w, half = -26.2, -12.2, 10.9, 2.9
     paint = WHITE | lit
     for sgn, v in ((1, v0), (-1, v1)):
         f = S.face(F(-w, v), F(w, v), Y) if sgn > 0 else S.face(F(w, v), F(-w, v), Y)
         m, hole = f.L / 2, []
         for k in range(3):
-            for s in (1.75 + 2.65 * k, f.L - 1.75 - 2.65 * k):
+            for s in (1.4 + 2.65 * k, f.L - 1.4 - 2.65 * k):
                 hole.append(arch_hole(s, 0.95, 3.1, 0.95))
-        for a, c in ((0.0, m - 3.7), (m + 3.7, f.L)):
+        for a, c in ((0.0, m - half), (m + half, f.L)):
             wall_ = shapely.box(a, -0.6, c, 5.2)
             f.cut(wall_, [h for h in hole if a < h.centroid.x < c], 0.55, **paint)
             f.run([(0, 0), (0.1, 0.0), (0.16, 0.1), (0.36, 0.2), (0.36, 0.42), (0, 0.42)], 5.2, a, c, **WHITE)
@@ -200,15 +198,15 @@ def arcade(S, F):
         if sgn < 0:
             continue
         # Middle bay with its pediment.
-        g = f.sub(m - 4.1, m + 4.1, 1.3)
-        for s in (0.55, 1.45, g.L - 1.45, g.L - 0.55):
+        g = f.sub(m - half, m + half, 1.1)
+        for s in (0.42, 1.2, g.L - 1.2, g.L - 0.42):
             Stamp(column, 5.0, 0.29, "tuscan", 14, paint).put(b, [g.at(s, 0.0, -0.45)], g.right, g.away)
         g.blocks([(0, g.L, 5.0, 5.95)], 0.0, -0.95, faces="flrtb", **paint)
         g.run([(0, 0), (0.12, 0), (0.3, 0.16), (0.3, 0.3), (0, 0.3)], 5.95, **WHITE)
         g.studs(g.row(0.3), 0.14, 5.78, 5.96, 0.12, faces="flrb", **WHITE)
-        tri = shapely.Polygon([(0, 6.2), (g.L, 6.2), (g.L / 2, 8.15)])
+        tri = shapely.Polygon([(0, 6.2), (g.L, 6.2), (g.L, 6.65), (g.L / 2, 8.3), (0, 6.65)])
         g.sheet(tri, -0.12, **paint)
-        crest = shapely.affinity.scale(shapely.Point(g.L / 2, 6.95).buffer(0.42), 1.25, 1.0)
+        crest = shapely.affinity.scale(shapely.Point(g.L / 2, 7.1).buffer(0.42), 1.25, 1.0)
         g.sheet(crest.difference(crest.buffer(-0.12)), 0.0, -0.12, fine=True, **WHITE)
     # Ends with a wide opening for the cars.
     for sgn, u in ((-1, -w), (1, w)):
@@ -219,14 +217,14 @@ def arcade(S, F):
     r = F.rect(-w, v0, w, v1)
     under(b, grow(ccw(r), -0.3), Y + 4.9, **(WHITE | dict(light=0.01, **GLOW)))
     deck(b, r, Y + 5.3, Y + 5.62, 0.3, FLAT, WHITE, WHITE)
-    T = S.frame(*(np.array(F(0, v0 - 1.3)) + S.origin), np.degrees(np.arctan2(F.v[1], F.v[0])))
-    pitched(b, T, 0.0, 18.2, -4.1, 4.1, Y + 6.2, Y + 8.2, ends=0.3, eaves=0.35, thick=0.14, roof=SHINGLE, trim=WHITE, gable=(None, BOARDS))
+    T = S.frame(*(np.array(F(0, v0 - 1.1)) + S.origin), np.degrees(np.arctan2(F.v[1], F.v[0])))
+    pitched(b, T, 0.0, 17.6, -half, half, Y + 6.65, Y + 8.35, ends=0.3, eaves=0.35, thick=0.14, roof=SHINGLE, trim=WHITE, gable=(None, BOARDS))
     for s in (-1, 1):
-        b.beam(up(T(1.0, s * 3.9), Y + 5.7), up(T(18.0, s * 3.9), Y + 5.7), 0.3, 1.1, **WHITE)
-    pitched(b, T, 18.2, 27.0, -4.1, 4.1, Y + 4.4, Y + 5.7, ends=0.0, eaves=0.3, thick=0.12, roof=SHINGLE, trim=WHITE)
-    under(b, [T(16.0, -4.0), T(27.0, -4.0), T(27.0, 4.0), T(16.0, 4.0)], Y + 4.3, **(WHITE | dict(light=0.012, **GLOW)))
+        b.beam(up(T(0.9, s * (half - 0.15)), Y + 5.8), up(T(17.6, s * (half - 0.15)), Y + 5.8), 0.3, 1.8, **WHITE)
+    pitched(b, T, 17.6, 24.0, -half, half, Y + 4.25, Y + 5.6, ends=0.0, eaves=0.3, thick=0.12, roof=SHINGLE, trim=WHITE)
+    under(b, [T(15.1, -half), T(24.0, -half), T(24.0, half), T(15.1, half)], Y + 4.15, **(WHITE | dict(light=0.012, **GLOW)))
     for u in (-7.4, 0.0, 7.4):
-        for v in (-23.0, -16.0):
+        for v in (-22.6, -15.8):
             lamp(d, F(u, v), Y + 4.55, 0.2, 3.0, (255, 228, 190))
     S.place("guest-house-portico", "Porte-cochere of the Guest House", "Its gable on white columns repeats the front of the house down the road.", r, Y, Y + 8.2, clear=False)
     return r
@@ -239,41 +237,53 @@ def arch_hole(s, half, spring, rise):
 
 def wings(S, F):
     b, d = S.main, S.fine
-    north = F.rect(-45.3, 1.8, -22.7, 24.6)
-    G = block(S, north, 5.0, E0, 5, 21.9, 21.05, lit=(0, 1, 2, 3))
-    south = F.rect(22.5, 2.0, 42.8, 20.2)
-    block(S, south, 5.0, E0, 5, 21.9, 21.05, lit=(0, 1, 2, 3))
+    north = F.ring((-44.3, 2.5), (-21.9, 2.5), (-21.9, 20.6), (-34.0, 20.6), (-34.0, 23.1), (-44.3, 23.1))
+    block(S, north, 5.0, E0, 5, 21.9, 21.05, lit=range(6))
+    south = F.rect(21.6, 2.5, 42.1, 20.5)
+    block(S, south, 5.0, E0, 5, 21.9, 21.05, lit=range(4))
     # Stone stair tower in the corner of the court.
-    t = F.rect(-40.0, 20.0, -31.0, 28.6)
+    t = F.rect(-40.0, 20.6, -30.1, 27.3)
     for f in S.faces(t, Y):
         f.win(0, f.L, 0.0, 18.5, 6, 1, WINDOW_ | dict(seed=51), **ROCK)
         f.wall(0, f.L, 18.5, 22.4, **WHITE)
         f.wall(0, f.L, -1.5, 0.0, **ROCK)
         f.run([(0, 0), (0.12, 0), (0.3, 0.2), (0.3, 0.4), (0, 0.4)], 22.1, **WHITE)
     deck(b, ccw(t), Y + 22.0, Y + 22.5, 0.3, FLAT, WHITE, WHITE)
-    ne = F.rect(-57.3, 24.9, -36.3, 85.0)
+    ne = S.local([(3356.2, -10564.6), (3368.7, -10564.6), (3368.7, -10566.6), (3403.3, -10566.6), (3403.3, -10564.6), (3415.8, -10564.6), (3415.8, -10557.8), (3418.8, -10557.8), (3418.8, -10548.7),
+                  (3415.8, -10548.7), (3415.8, -10547.0), (3403.3, -10547.0), (3403.3, -10545.2), (3368.7, -10545.2), (3368.7, -10547.2), (3356.2, -10547.2)])
     W = S.frame(3343.4, -10664.8, -30.3)
-    se = W.rect(0.0, 0.0, 78.0, 21.8)
+    se = W.rect(0.4, -0.4, 76.2, 21.1)
     for ring, seed in ((ne, 60), (se, 70)):
         for i, f in enumerate(S.faces(ring, Y)):
             f.wall(0, f.L, -7.5, 0.0, **ROCK)
-            f.win(0, f.L, 0.0, 3.3, 1, max(1, round(f.L / 4.4)), WINDOW_ | dict(seed=seed), **ROCK)
             f.run([(0, 0), (0.12, 0.04), (0.12, 0.2), (0, 0.24)], 3.2, **WHITE)
+            if f.L < 4:
+                f.wall(0, f.L, 0.0, 3.4, **ROCK)
+                f.wall(0, f.L, 3.4, 18.4, **BOARDS)
+                continue
+            f.win(0, f.L, 0.0, 3.4, 1, max(1, round(f.L / 4.4)), WINDOW_ | dict(seed=seed), **ROCK)
             side(f, 3.4, 4, wall=BOARDS, eave=18.4, lit=False, seed=seed + i)
         deck(b, ccw(ring), Y + 17.95, Y + 18.4, 0.35, FLAT, WHITE, WHITE)
-    for ring, n in ((ne, 7), (se, 9)):
+    for ring, n in ((S.local([(3357.0, -10565.0), (3418.0, -10565.0), (3418.0, -10547.0), (3357.0, -10547.0)]), 7), (se, 9)):
         r = ccw(ring)
         for k in range(n):
             for q in (0.3, 0.7):
                 p = r[0] * (1 - q) * (1 - (k + 0.5) / n) + r[1] * (1 - q) * ((k + 0.5) / n) + r[2] * q * ((k + 0.5) / n) + r[3] * q * (1 - (k + 0.5) / n)
                 d.box(up(p, Y + 18.25), (0.9, 0.6, 0.9), color=(160, 160, 156), mat=METAL)
-    link = S.local([(3340.0, -10644.6), (3351.6, -10644.4), (3360.0, -10652.8), (3347.6, -10658.8)])
+    link = S.local([(3342.5, -10644.0), (3346.6, -10644.0), (3354.6, -10654.8), (3346.6, -10659.0)])
     for f in S.faces(link, Y):
         f.win(0, f.L, 0.0, 15.4, 5, max(1, round(f.L / 3.6)), WINDOW_ | dict(seed=81), **BOARDS)
         f.wall(0, f.L, -1.5, 0.0, **ROCK)
         f.run([(0, 0), (0.3, 0.2), (0.3, 0.4), (0, 0.4)], 17.2, **WHITE)
         f.wall(0, f.L, 15.4, 17.3, **WHITE)
     deck(b, ccw(link), Y + 17.3, Y + 17.6, 0.3, FLAT, WHITE, WHITE)
+    foot = [(3335.0, -10644.0), (3335.0, -10650.6), (3335.9, -10656.6), (3339.2, -10660.3), (3344.8, -10660.0)]  # porch at the foot of the link
+    c, p = np.mean(S.local(foot), 0), S.local(foot)
+    under(b, ccw(p), Y + 4.0, **(WHITE | dict(light=0.004, **GLOW)))
+    low_roof(S, S.frame(*S.origin), [tuple(q) for q in p], 4.1, 5.7, 3.4)
+    lid(b, [q + (c - q) * 0.42 for q in p] + [S.local([(3344.0, -10650.0)])[0]], Y + 5.62, **FLAT)
+    for q in p[1:]:
+        b.box(up(q + (c - q) / np.hypot(*(c - q)) * 0.5, Y + 1.8), (0.42, 4.0, 0.42), **WHITE)
     for u in (-42.0, -37.0, 26.0, 31.0, 36.0):
         b.box(up(F(u, 11.0), Y + 21.8), (3.2, 1.5, 2.2), yaw=F.heading, color=(168, 170, 170), mat=METAL)
     return north, south, ne, se
@@ -282,7 +292,7 @@ def wings(S, F):
 def halls(S):
     """Ballroom and theatre on the north side: plain walls with white piers."""
     b, d = S.main, S.fine
-    ball_ = S.local([(3288.6, -10540.6), (3288.6, -10512.6), (3312.0, -10512.6), (3312.0, -10516.0), (3360.0, -10516.0), (3360.0, -10543.4), (3319.0, -10543.4), (3319.0, -10540.6)])
+    ball_ = S.local([(3289.5, -10540.0), (3289.5, -10512.1), (3293.9, -10512.1), (3293.9, -10509.2), (3314.2, -10509.2), (3314.2, -10514.5), (3360.0, -10514.5), (3360.0, -10542.3), (3312.6, -10542.3), (3312.6, -10540.0)])
     for f in S.faces(ball_, Y):
         f.wall(0, f.L, -4.5, 8.3, **BOARDS)
         f.wall(0, f.L, -4.5, 1.1, 0.06, **ROCK)
@@ -290,13 +300,13 @@ def halls(S):
         f.blocks([(s - 0.4, s + 0.4, 1.1, 7.7) for s in x], 0.14, 0.0, faces="flr", **WHITE)
         f.run([(0, 0), (0.1, 0), (0.34, 0.24), (0.34, 0.5), (0, 0.5)], 7.8, **WHITE)
     deck(b, ccw(ball_), Y + 8.0, Y + 8.35, 0.35, FLAT, WHITE, WHITE)
-    kitchen = S.local([(3319.4, -10503.2), (3363.6, -10504.0), (3363.4, -10512.7), (3368.8, -10512.8), (3368.2, -10543.4), (3360.0, -10543.4), (3360.0, -10516.0), (3319.3, -10516.0)])
+    kitchen = S.local([(3320.3, -10504.7), (3363.3, -10504.7), (3363.3, -10513.8), (3369.0, -10513.8), (3369.0, -10542.3), (3360.0, -10542.3), (3360.0, -10514.5), (3320.3, -10514.5)])
     for f in S.faces(kitchen, Y):
         f.wall(0, f.L, -6.6, 5.6, **BOARDS)
     deck(b, ccw(kitchen), Y + 5.1, Y + 5.7, 0.3, FLAT, WHITE, WHITE)
     for e in np.arange(3330.0, 3362.0, 6.0):
         b.box(up(S.local([(e, -10509.4)])[0], Y + 6.0), (3.6, 1.9, 4.2), color=(160, 162, 162), mat=METAL)
-    foyer = S.local([(3289.4, -10540.4), (3294.0, -10542.0), (3300.9, -10542.9), (3305.0, -10545.2), (3307.2, -10549.0), (3307.2, -10555.8), (3318.5, -10555.8), (3357.0, -10556.8), (3357.0, -10543.4), (3319.0, -10540.6)])
+    foyer = S.local([(3289.4, -10540.4), (3294.0, -10542.0), (3300.9, -10542.9), (3305.0, -10545.2), (3307.2, -10549.0), (3307.2, -10555.6), (3318.5, -10555.6), (3335.0, -10558.0), (3356.0, -10558.0), (3356.0, -10542.3), (3312.6, -10542.3), (3312.6, -10540.0)])
     for f in S.faces(foyer, Y):
         f.wall(0, f.L, -1.5, 5.6, **ROCK)
         n = int(f.L / 3.4)
@@ -351,21 +361,21 @@ def court(S, F):
         prism(b, g.exterior.coords[:-1], top - 3.0, top, **WHITE)
         carpet(b, shapely.Polygon(L(ring)).buffer(-0.2), S.origin, 0.2, 8.0, height=at, color=(86, 98, 50), mat=TURF)
     # Floor of the arcade and the walk to the door.
-    front = shapely.Polygon([F(u, v) for u, v in ((-11.6, -27.6), (11.6, -27.6), (11.6, -4.6), (-11.6, -4.6))]).union(shapely.Polygon([F(u, v) for u, v in ((-26.4, -5.2), (25.4, -5.2), (25.4, 0.0), (-26.4, 0.0))]))
+    front = shapely.Polygon([F(u, v) for u, v in ((-11.4, -27.6), (11.4, -27.6), (11.4, -4.6), (-11.4, -4.6))]).union(shapely.Polygon([F(u, v) for u, v in ((-26.1, -5.0), (25.7, -5.0), (25.7, 0.2), (-26.1, 0.2))]))
     carpet(b, front, S.origin, 0.22, 8.0, height=at, skirt=0.3, color=(128, 112, 96), mat=STONE, grain=2.0)
     for q in ((-9.0, -7.0), (9.0, -7.0)):
         urn(d, F(*q), Y + 0.1, 1.0, 10, (40, 60, 34), **WHITE)
 
 
 def build(S):
-    F = S.frame(3332.2, -10602.3, -91.2)
+    F = S.frame(3332.2, -10602.3, -90.0)
     S.on(Y)
     middle(S, F)
     ground_floor(S, F)
     arcade(S, F)
     north, south, ne, se = wings(S, F)
-    rings = [F.rect(-46.2, -17.0, 43.2, 24.6), ne, se, F.rect(-11.2, -28.6, 11.2, -11.0), *halls(S)]
-    S.place("guest-house-graceland", "The Guest House at Graceland", "Hotel with 450 rooms, opened in October 2016; its middle repeats the gable, stone and columns of the house down the road.", F.rect(-45.3, 0.0, 42.8, 24.6), Y, Y + 29.8, clear=False)
+    rings = [F.rect(-46.4, -17.8, 42.8, 23.2), ne, se, F.rect(-11.2, -27.8, 11.2, -11.0), *halls(S)]
+    S.place("guest-house-graceland", "The Guest House at Graceland", "Hotel with 450 rooms, opened in October 2016; its middle repeats the gable, stone and columns of the house down the road.", F.ring((-45.0, 1.8), (-22.0, 1.8), (-22.0, 0.0), (22.0, 0.0), (22.0, 1.8), (42.8, 1.8), (42.8, 21.2), (22.0, 21.2), (22.0, 23.1), (-22.0, 23.1), (-22.0, 21.0), (-30.0, 21.0), (-30.0, 27.4), (-40.0, 27.4), (-40.0, 23.8), (-45.0, 23.8)), Y, Y + 29.8, clear=False)
     for r in rings:
         S.clear(r)
     court(S, F)

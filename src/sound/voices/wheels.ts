@@ -3,7 +3,7 @@ import { clamp } from '../../core/math'
 import { hash01 } from '../../core/random'
 import type { Followable } from '../../world/World'
 import type { Here } from '../listener'
-import { airCutoff, fall, heard } from '../loudness'
+import { SPEED_OF_SOUND, airCutoff, fall, heard } from '../loudness'
 import type { Booth } from './booth'
 import { Loop } from './loop'
 import { Mover, farWet, trace } from './mover'
@@ -25,12 +25,22 @@ const MOTORS = {
   motorcycle: { loud: 60, strain: 9, tyres: -6, turns: [0.45, 0.62, 1.1] },
 } satisfies Record<string, Motor>
 
+/** Metres a second from one gear to the next, and by what part of that somebody slows down before changing back. */
+const GEAR = 7
+const SLACK = 0.25
+
+/** Which gear an engine is in at `v` metres a second: at a steady speed nobody changes back and forth. */
+export const shift = (gear: number, v: number): number => (v / GEAR > gear + 1 || v / GEAR < gear - SLACK ? Math.floor(v / GEAR) : gear)
+
 export class Wheels extends Mover {
   private readonly tyres: Loop
   private readonly spray: Loop
   private readonly engine: Loop | null
   private readonly own: number
   private readonly motor: Motor
+  private gear = Infinity
+  /** Under way: +1, standing: -1, not known yet: 0. */
+  private going = 0
 
   constructor(what: Followable, booth: Booth, kind: keyof typeof MOTORS) {
     super(what, booth)
@@ -65,10 +75,29 @@ export class Wheels extends Mover {
     const size = this.motor === MOTORS.truck && this.what.length < 9 ? 4 : 0
     const pull = clamp((p?.push ?? 0) / 1.5)
     const motor = fall(loud - size + 5 * clamp(v / 10) + strain * pull, d) - d / 400
-    // Two or three gears between standing and cruising.
-    const revs = v < 1 ? turns[0] : turns[1] + (turns[2] - turns[1]) * ((v / 7) % 1)
+    this.gear = shift(this.gear, v)
+    const revs = v < 1 ? turns[0] : turns[1] + (turns[2] - turns[1]) * clamp(v / GEAR - this.gear)
     this.engine?.set({ level: heard(motor) * share * 0.8, pan, cutoff, rate: revs * own * doppler, wet }, h.now)
     this.loud = p ? Math.max(level * rolling, this.engine ? motor : 0) : 0
+    if (this.motor === MOTORS.truck && size === 0) this.brakes(h, v, d, pan, share)
+  }
+
+  /** What is heavy brakes with air. It lets go of it once the wheels stand still, and of a little more before they turn again. */
+  private brakes(h: Here, v: number, d: number, pan: number, share: number): void {
+    // Ordered in good time, by the first bus or truck that comes near.
+    const b = this.booth.bakery.get('brake', { seed: this.own % 3 }, 3)
+    const going = v > 1 ? 1 : v < 0.15 ? -1 : this.going
+    if (b && this.going && going !== this.going && h.events && share > 0.5) {
+      const stopped = going < 0
+      this.booth.event(b, h.now + d / SPEED_OF_SOUND + (stopped ? 0.35 : 0.02), this.booth.graph.field.road, {
+        level: heard(fall(stopped ? 66 : 60, d) - d / 150),
+        pan,
+        cutoff: airCutoff(d),
+        wet: farWet(d) + 0.2 * h.canyon,
+        rate: stopped ? 0.9 + 0.2 * hash01(this.own, 32) : 1.25,
+      })
+    }
+    this.going = going
   }
 
   stop(): void {

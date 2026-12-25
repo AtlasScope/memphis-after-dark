@@ -7,6 +7,7 @@ river side of the red block (its windows stand 2, 2, 1, 2, 2) from an aerial pho
 import numpy as np
 from shapely.geometry import Polygon
 
+from .furniture import chair
 from .kit import *
 
 CENTER, GROUND = (463.6, 2.1, -18.1), 79.6
@@ -29,8 +30,8 @@ def patterned(b, p, q, y0, y1, **kw):
 
 
 def hall(b, fine):
-    black = b.glazing(1.98, 2.36, 1.94, 2.32, mull=(0, 0), bar=0.05, recess=0.06, frame=(150, 146, 140), glass=(9, 10, 11), mirror=0.35, blinds=0.0, level=0.014, cool=0.0, use=CIVIC, shop=True)
-    foot = b.glazing(1.98, 3.1, 1.94, 3.0, mull=(0, 1.05), bar=0.05, recess=0.06, frame=(70, 72, 74), glass=(14, 15, 16), mirror=0.3, blinds=0.0, level=0.02, cool=0.0, use=CIVIC, shop=True)
+    black = b.glazing(1.98, 2.36, 1.94, 2.32, mull=(0, 0), bar=0.05, recess=0.06, frame=(150, 146, 140), glass=(9, 10, 11), mirror=0.35, blinds=0.0, level=0.014, cool=0.0, use=OFFICE)
+    foot = b.glazing(1.98, 3.1, 1.94, 3.0, mull=(0, 1.05), bar=0.05, recess=0.06, frame=(70, 72, 74), glass=(14, 15, 16), mirror=0.3, blinds=0.0, level=0.02, cool=0.0, use=OFFICE)
     # Upper floor: dark glass over a low open brick screen, half a metre behind the fins.
     x = EDGE - 0.75
     face(b, (x, SOUTH + 0.3), (x, NORTH - 0.3), BASE + 1.0, TOP - 0.55, part=black, cols=18, rows=3, color=(150, 146, 140), mat=PAINT, ao=0.8)
@@ -55,7 +56,7 @@ def hall(b, fine):
     for p, q in zip(grow(ring_, -0.4), np.roll(grow(ring_, -0.4), -1, 0)):
         face(b, q, p, TOP - 0.3, TOP, **paint)
     floor(b, grow(ring_, -0.4), TOP - 0.28, color=(226, 224, 220), mat=MATTE)
-    under(b, Polygon(HALL), BASE, color=(206, 202, 194), mat=MATTE, ao=0.45, light=0.0025, prog=WITH_POWER)
+    under(b, Polygon(HALL), BASE, color=(206, 202, 194), mat=MATTE, ao=0.45, light=0.0013, prog=WITH_POWER)
     # Side walls hang above the sunken ground floor.
     patterned(b, (EDGE - 0.5, NORTH), (5.2, NORTH), BASE, TOP - 0.5)
     patterned(b, (-2.8, SOUTH), (EDGE - 0.5, SOUTH), BASE, TOP - 0.5)
@@ -77,7 +78,7 @@ def hall(b, fine):
                 p, q = (w, v), (w + 0.05, v)
                 face(b, *((p, q) if s > 0 else (q, p)), -1.0, BASE, **stone)
         else:
-            face(b, (w, a), (w, c), -0.1, BASE, part=b.glazing(1.9, 3.1, 1.86, 3.0, mull=(0.92, 2.2), bar=0.1, recess=0.06, frame=PALE, glass=(14, 15, 16), mirror=0.25, blinds=0.0, level=0.024, cool=0.0, use=CIVIC, shop=True), cols=2, rows=1, **paint)
+            face(b, (w, a), (w, c), -0.1, BASE, part=b.glazing(1.9, 3.1, 1.86, 3.0, mull=(0.92, 2.2), bar=0.1, recess=0.06, frame=PALE, glass=(14, 15, 16), mirror=0.25, blinds=0.0, level=0.024, cool=0.0, use=OFFICE), cols=2, rows=1, **paint)
     face(b, (w, NORTH - 2.2), (-0.0, NORTH - 2.2), -1.0, BASE, color=(150, 146, 138), mat=CONCRETE, ao=0.6)
     face(b, (-2.8, SOUTH + 0.4), (w, SOUTH + 0.4), -1.0, BASE, **stone)
     for s in (0.004, 0.177, 0.348, 0.517, 0.675, 0.832, 0.985):
@@ -106,7 +107,7 @@ def hall(b, fine):
 
 def roof(b):
     link = rect(0.0, 0.4, 7.2, 9.6)
-    for i, (p, q) in enumerate(zip(link, link[1:] + link[:1])):
+    for p, q in zip(link, link[1:] + link[:1]):
         patterned(b, p, q, TOP - 0.4, 13.7)
     flat_roof(b, link, 13.6, parapet=0.4, color=(228, 226, 222), wall=PALE, wall_mat=PAINT, coping=PALE, out=0.1)
     b.box((3.0, 11.9, 3.2), (4.8, 2.4, 3.4), color=(168, 172, 174), mat=PAINT)
@@ -144,7 +145,7 @@ def old(b, fine):
     band(b, ring_, 3.72, h=0.26, out=0.1, **dark)
     band(b, ring_, 8.05, h=0.34, out=0.14, **dark)
     band(b, ring_, 13.15, h=0.3, out=0.12, **red)
-    for i, (p, q) in enumerate(zip(ring_, np.roll(ring_, -1, 0))):  # corbels under the eaves
+    for p, q in zip(ring_, np.roll(ring_, -1, 0)):  # corbels under the eaves
         n = int(np.linalg.norm(q - p) / 0.62)
         t = (q - p) / np.linalg.norm(q - p)
         o = np.array([t[1], -t[0]])
@@ -161,18 +162,6 @@ def old(b, fine):
     fine.box((-30.0, 0.1, -v), (1.2, 0.34, 2.2), color=(170, 164, 152), mat=CONCRETE)
 
 
-def chair(b, p, turn, color):
-    c, s = np.cos(turn), np.sin(turn)
-    at_ = lambda x, z, y: (p[0] + c * x - s * z, y, -(p[1] + s * x + c * z))
-    kw = dict(color=color, mat=PAINT)
-    b.box(at_(0, 0, 0.45), (0.44, 0.04, 0.44), yaw=turn, **kw)
-    b.box(at_(-0.21, 0, 0.72), (0.04, 0.2, 0.44), yaw=turn, **kw)
-    for x, z in ((-0.2, -0.2), (-0.2, 0.2), (0.2, -0.2), (0.2, 0.2)):
-        b.beam(at_(x * 1.1, z * 1.1, 0.0), at_(x, z, 0.64 if x > 0 else 0.8), 0.035, 0.035, **kw)
-    for z in (-0.21, 0.21):
-        b.beam(at_(-0.2, z, 0.64), at_(0.2, z, 0.64), 0.04, 0.03, **kw)
-
-
 def terrace(b, fine):
     """Grey tables, orange-red and white chairs, the tall blue steel sculpture, benches."""
     rng = np.random.default_rng(1893)
@@ -184,17 +173,17 @@ def terrace(b, fine):
         w = 1.9 if long else 0.85
         c, s = np.cos(turn), np.sin(turn)
         grey = dict(color=(74, 82, 90), mat=PAINT)
-        fine.box((u, 0.79, -v), (w, 0.05, 0.8), yaw=turn, **grey)
+        fine.box((u, 0.75, -v), (w, 0.04, 0.8), yaw=-turn, **grey)
         for e in ((-w * 0.32, w * 0.32) if long else (0.0,)):
             x, y = u + c * e, v + s * e
-            fine.lathe([(0.28, 0.06), (0.05, 0.12), (0.05, 0.78)], (x, 0, -y), sides=8, **grey)
+            fine.lathe([(0.28, 0.06), (0.28, 0.08), (0.05, 0.12), (0.05, 0.74)], (x, 0, -y), sides=10, **grey)
         for k, e in enumerate((-w / 4, w / 4) if long else (0.0,)):
             for side in (-1, 1):
                 if rng.random() < 0.12:
                     continue
                 d = side * (0.62 + 0.2 * rng.random())
                 x, y = u + c * e - s * d, v + s * e + c * d
-                chair(fine, (x, y), turn - side * np.pi / 2 + 0.5 * (rng.random() - 0.5), orange if (i + k + (side > 0)) % 2 else cream)
+                chair(fine, (x, y), 0.06, turn - side * np.pi / 2 + 0.5 * (rng.random() - 0.5), color=orange if (i + k + (side > 0)) % 2 else cream, mat=PAINT)
     steel = dict(color=(52, 132, 196), mat=PAINT)
     c0 = np.array((31.6, 13.6))
     b.lathe([(1.25, -0.4), (1.25, 0.1), (0.0, 0.1)], (c0[0], 0, -c0[1]), sides=20, color=(176, 170, 158), mat=CONCRETE)

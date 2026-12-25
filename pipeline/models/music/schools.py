@@ -400,7 +400,7 @@ def plaza(S, F, Y):
         c = F(u, -50.2)
         turned(b, c, [(3.5, Y - 1.2), (3.5, Y + 0.05), (3.5, Y + 0.1)], 28, color=CAMPUS["color"], mat=BRICK)
         turned(b, c, [(3.5, Y + 0.1), (3.1, Y + 0.1)], 28, color=(150, 92, 74), mat=MATTE)
-        turned(b, c, [(3.1, Y + 0.1), (2.6, Y + 0.34), (1.4, Y + 0.4), (0.0, Y + 0.3)], 20, color=(44, 60, 36), mat=PLANTING)
+        turned(b, c, [(3.1, Y + 0.1), (2.6, Y + 0.34), (1.4, Y + 0.4), (0.0, Y + 0.3)], 20, color=(44, 60, 36), mat=PLANTING, mark=LEAFY)
     # Emblem of 5.2 m: an eye drawn in three greys round a brass plate.
     c = F(0.0, -52.3)
     ground = float(S.ground(c)) + 0.07
@@ -473,7 +473,7 @@ def normal(S):
     hip_ = [F.at(u, v, Y + h) for u, v, h in ((-6.7, -16.9, 13.0), (6.5, -16.9, 13.0), (6.5, -7.7, 13.0), (-6.7, -7.7, 13.0), (-2.2, -12.3, 15.2), (2.0, -12.3, 15.2))]
     glass = dict(color=(120, 132, 138), mat=GLASS)
     facing(b, [[hip_[i] for i in q] for q in ((0, 1, 5, 4), (1, 2, 5, 5), (2, 3, 4, 5), (3, 0, 4, 4))], UP, **glass)
-    for v0, v1, u0, u1, roof, top in ((-4.2, 20.2, -11.8, 11.4, 108.9, 109.5), (20.2, 33.4, -11.9, 11.5, 113.5, 114.2), (33.4, 43.0, -6.3, 11.5, 106.4, 106.9)):
+    for v0, v1, u0, u1, roof, top in ((-4.2, 20.2, -11.8, 11.4, 108.9, 109.5), (20.2, 33.4, -11.9, 11.5, 113.5, 114.2), (33.4, 42.95, -6.3, 9.1, 106.4, 106.9)):
         q = F.rect(u0, v0, u1, v1)
         shell(S, q, 93.0, roof, top, CAMPUS, TERRA, 0.35, DARK_ROOF)
     for u, k in ((11.45, 1), (-11.85, -1)):
@@ -483,7 +483,7 @@ def normal(S):
                 f.pane(c - 1.2, c + 1.2, h0, h1, 0.03, mull=(2, 2), bar=0.09, seed=52, **PALE)
                 f.blocks([(c - 1.35, c + 1.35, h0 - 0.18, h0), (c - 1.35, c + 1.35, h1, h1 + 0.2)], 0.1, 0.0, faces="ftb", **TERRA)
     light_roof = WHITE_ROOF
-    for u0, u1 in ((-48.4, -28.6), (32.0, 52.2)):
+    for u0, u1 in ((-48.4, -28.6), (32.2, 47.75)):
         q = F.rect(u0, 6.2, u1, 25.4)
         part = b.glazing(3.4, 4.2, 2.1, 2.2, recess=0.15, mull=(1.05, 1.1), bar=0.07, seed=8, **PALE)
         walls(b, q, Y - 1.5, Y + 13.8, part=part, cols=None, rows=None, **CAMPUS)
@@ -492,4 +492,4 @@ def normal(S):
     shell(S, F.rect(-27.6, -5.0, -14.0, 1.0), 93.0, 98.2, 98.6, CAMPUS)
     plaza(S, F, Y)
     S.place("uofm-administration", "University of Memphis, Administration Building", "Begun in 1911 for the West Tennessee State Normal School, which opened here in 1912 and became the University of Memphis.",
-            F.ring((-48.5, -31.6), (48.5, -31.6), (52.4, 25.6), (11.6, 43.2), (-11.9, 43.2), (-48.6, 25.6)), Y, Y + 20.0)
+            F.ring((-48.5, -31.6), (48.5, -31.6), (48.5, 25.6), (11.6, 43.2), (-11.9, 43.2), (-48.6, 25.6)), Y, Y + 20.0)

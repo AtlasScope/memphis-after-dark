@@ -243,5 +243,5 @@ def spans():
     p = L.monorail()[:, 0]
     s = L.along(p[:, None])
     q = lambda d: [round(float(np.interp(d, s, p[:, 0])), 1), round(float(-np.interp(d, s, p[:, 2])), 1)]
-    add("mud_island", "harbour span", q(109.2), q(203.7), 29.4, False, "underside of the suspended cars, estimated")
+    add("mud_island", "harbour span", q(109.2), q(203.7), 29.2, False, "underside of the suspended cars, estimated")
     return out

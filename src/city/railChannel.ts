@@ -1,7 +1,7 @@
 /** The RAIL channel: how busy the tracks are, what comes next, and what a long train does to the streets. */
 import { clamp } from '../core/math'
 import { formatTime } from '../core/time'
-import { calls, closedBy, closing, CROSSINGS, passages, trainAt, trains, type Closing, type Crossing, type Passage, type Train } from './rail'
+import { calls, closedBy, closing, CROSSINGS, passages, trainAt, trains, WAYS, type Closing, type Crossing, type Passage, type Train } from './rail'
 import { bound, longish, titleOf } from './railWords'
 import type { Mast } from './railWays'
 import { trolleyReading } from './trolley'
@@ -14,10 +14,10 @@ const DAY = 24 * HOUR
 const BRIDGE = { harahan: 'Harahan Bridge', frisco: 'Frisco Bridge' } as const
 
 const VIEWS: Record<'harahan' | 'frisco' | 'both' | 'station', ViewSpec> = {
-  harahan: { from: [-1120, -1960, 58], to: [-1720, -1640, 34], fov: 50 },
-  frisco: { from: [-1180, -2140, 52], to: [-1800, -1880, 32], fov: 50 },
-  both: { from: [-830, -1580, 150], to: [-1700, -2010, 25], fov: 44 },
-  station: { from: [70, -1585, 40], to: [24, -1505, 27], fov: 52 },
+  harahan: { from: [-1000, -2118, 50], to: [-1240, -1960, 38], fov: 50 },
+  frisco: { from: [-1020, -2235, 47], to: [-1230, -2040, 38], fov: 50 },
+  both: { from: [-975, -2152, 53], to: [-1300, -1925, 37], fov: 48 },
+  station: { from: [62, -1568, 37], to: [22, -1497, 28], fov: 50 },
 }
 
 const days = new Map<number, readonly Passage[]>()
@@ -83,6 +83,9 @@ const capital = (s: string): string => s[0]!.toUpperCase() + s.slice(1)
 
 /** Trains at least this long are told of when they come onto a bridge, metres. */
 const LONG = 1900
+/** Milliseconds from the moment an engine comes onto a bridge in Arkansas until its lamps are close to the other end. */
+const COMING = 100000
+
 /** A street shut for longer than this is blocked, in milliseconds. */
 const BLOCKED = 7 * 60000
 
@@ -114,17 +117,19 @@ function happenings(masts: readonly Mast[], from: number, to: number): Happening
   }
   const list = over(from - 90 * 60000, to)
   list.forEach((p, i) => {
-    if (!inside(p.from)) return
+    // The cameras stand at the Memphis end: of a train from Arkansas one sees nothing until it is nearly across.
+    const ms = p.from + (WAYS[p.way]!.endsWith('>') ? COMING : 0)
+    if (!inside(ms)) return
     const t = trainAt(p.train, p.from + 1000)
     if (!t) return
-    const other = list.slice(0, i).find((q) => q.to > p.from + 60000)
+    const other = list.slice(0, i).find((q) => q.to > ms + 60000)
     const met = other && trainAt(other.train, p.from + 1000)
     if (met) {
       const same = other.bridge === p.bridge
       out.push({
         id: `rail-meet-${p.train}`,
         channel: 'rail',
-        ms: p.from,
+        ms,
         until: Math.min(p.to, other.to),
         title: same ? 'Two trains side by side on the Harahan' : 'Trains on both old bridges at once',
         detail: `A ${titleOf(t)} for ${bound(t.way)} comes onto the ${BRIDGE[p.bridge]} while ${met.railroad === t.railroad ? 'another one' : `a ${titleOf(met)}`} is still over the river. Together they weigh ${Math.round(((t.consist.tonnes + met.consist.tonnes) * 1.10231) / 1000)},000 tons.`,
@@ -140,7 +145,7 @@ function happenings(masts: readonly Mast[], from: number, to: number): Happening
     out.push({
       id: `rail-over-${p.train}`,
       channel: 'rail',
-      ms: p.from,
+      ms,
       until: p.to,
       title: `${capital(longish(t.length))} of train on the ${BRIDGE[p.bridge]}`,
       detail: `A ${titleOf(t)} for ${bound(t.way)}: ${t.consist.cars.length - t.consist.engines} cars that need ${Math.round((p.to - p.from) / 60000)} minutes to clear the bridge.${effect}`,

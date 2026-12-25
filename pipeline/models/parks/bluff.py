@@ -1,16 +1,12 @@
-"""On and under the bluff south of the park: the Memphis Flyway of 2026, the arched footbridge, Ashburn-Coppock, Martyrs Park.
+"""On the bluff south of the park: the arched footbridge of the Bluff Walk, Ashburn-Coppock, Martyrs Park.
 
-The Flyway is younger than every survey: its line comes from OpenStreetMap, its shape from photographs, its height from the
-street it starts at and the grade a wheelchair can take. The footbridge and the overlook are in the aerial picture.
+The footbridge and the overlook are in the lidar survey and in the aerial picture.
 """
 from .figures import bronze
 from .kit import *
-from .play import handrail, spline, stand, wood_fence
-import tom_lee  # noqa: E402
+from .play import handrail, stand, wood_fence
+from .river_walk import flyway
 
-CORTEN, CORTEN_DARK = (92, 62, 48), (58, 42, 36)
-PICKET = (40, 38, 36)
-RAILWOOD = (150, 112, 80)
 LIMESTONE, CAP = (152, 142, 122), (118, 112, 103)
 FENCE = (34, 34, 34)
 
@@ -21,113 +17,6 @@ def offset(line, d):
     t = np.gradient(p, axis=0)
     t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
     return p + np.stack([t[:, 1], -t[:, 0]], 1) * d
-
-
-def picket_rail(b, f, site, line, ys, out, h=1.12, lean=0.22):
-    """Pickets that lean outwards under a broad timber rail, over a deep steel edge. out: +1 when outside is to the right."""
-    p = np.asarray(line, float)
-    ys = np.asarray(ys, float)
-    q = offset(p, out * lean)
-    e = offset(p, out * 0.05)
-    n = len(p)
-    P = lambda a, i, y: np.array(site.p(a[i][0], a[i][1], y))
-    way = lambda i: np.array([q[i][0] - p[i][0], 0, -(q[i][1] - p[i][1])])
-    for i in range(n - 1):
-        v = [P(e, i, ys[i] - 0.62), P(e, i + 1, ys[i + 1] - 0.62), P(e, i + 1, ys[i + 1] + 0.12), P(e, i, ys[i] + 0.12)]
-        m = np.cross(v[1] - v[0], v[2] - v[0])
-        quad(b, v if np.dot(m, way(i)) > 0 else v[::-1], color=CORTEN, mat=PAINT)
-        w = [P(p, i, ys[i]), P(p, i + 1, ys[i + 1]), P(p, i + 1, ys[i + 1] + 0.12), P(p, i, ys[i] + 0.12)]
-        m = np.cross(w[1] - w[0], w[2] - w[0])
-        quad(b, w[::-1] if np.dot(m, way(i)) > 0 else w, color=CORTEN, mat=PAINT)
-        a, c = P(q, i, ys[i] + h), P(q, i + 1, ys[i + 1] + h)
-        b.beam(tuple(a), tuple(c), 0.27, 0.065, color=RAILWOOD, mat=WOOD)
-        L = np.linalg.norm(c - a)
-        k = max(1, int(round(L / 0.125)))
-        for j in range(k):
-            t = (j + 0.5) / k
-            lo, hi = P(p, i, ys[i] + 0.1) * (1 - t) + P(p, i + 1, ys[i + 1] + 0.1) * t, a * (1 - t) + c * t
-            f.beam(tuple(lo), tuple(hi - [0, 0.03, 0]), 0.017, 0.04, up=tuple(c - a), color=PICKET, mat=PAINT)
-    return q
-
-
-# Middle of the walk from the street to the loop, and the outline and opening of the loop, metres east and north
-WALK = [(-612.0, -1457.7), (-615.6, -1455.3), (-619.8, -1453.3), (-627.6, -1452.0), (-635.6, -1451.4), (-642.6, -1449.6), (-649.2, -1445.9), (-654.6, -1441.8)]
-LOOP = [(-655.3, -1444.3), (-662.7, -1448.1), (-670.4, -1448.1), (-676.1, -1445.4), (-677.2, -1439.7), (-676.1, -1434.7), (-670.9, -1432.0), (-663.4, -1431.0), (-658.4, -1432.7), (-654.3, -1436.5)]
-START, END = 77.66, 75.7  # NAVD88 heights of the deck: a hand above the path it leaves, level round the loop
-
-
-def flyway(b, f, site):
-    line = spline(WALK, 34)
-    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
-    y = START + (END - START) * np.clip(s / s[-1], 0, 1) - NAVD
-    half = 1.95
-    end = END - NAVD
-    loop = shapely.Polygon(LOOP).buffer(2.5, quad_segs=6)
-    loop = loop.buffer(6).buffer(-6)
-    hole = shapely.Polygon([(-660.6, -1442.6), (-672.6, -1443.4), (-672.4, -1438.6), (-664.6, -1435.0)]).buffer(-0.8).buffer(0.8, quad_segs=4)
-    # Deck of the walk, then the loop
-    l, r = offset(line, -half), offset(line, half)
-    tone = (164, 158, 148)
-    for i in range(len(line) - 1):
-        P = lambda a, k, d=0.0: site.p(*a[k], y[k] + d)
-        quad(b, [P(l, i), P(r, i), P(r, i + 1), P(l, i + 1)], uv=[(0, s[i]), (2 * half, s[i]), (2 * half, s[i + 1]), (0, s[i + 1])], color=tone, mat=CONCRETE)
-        quad(b, [P(l, i + 1, -0.6), P(r, i + 1, -0.6), P(r, i, -0.6), P(l, i, -0.6)], color=CORTEN_DARK, mat=PAINT, ao=0.5)
-    walk = shapely.Polygon(np.concatenate([l, r[::-1]])).buffer(0)
-    deck = loop.difference(hole)
-    local = shapely.affinity.translate(deck, -site.e, -site.n)
-    b.prism(local, end - 0.60 - site.y, end + 0.004 - site.y, bottom=True, color=tone, mat=CONCRETE)
-    # Rails: both sides of the walk until it meets the loop, round the loop, round the opening
-    for side, edge in ((-1, l), (1, r)):
-        keep = [i for i in range(len(edge)) if not loop.buffer(-0.02).contains(shapely.Point(edge[i]))]
-        picket_rail(b, f, site, edge[keep], y[keep], side)
-    ring = shapely.get_coordinates(shapely.segmentize(loop.simplify(0.05).exterior, 1.6))
-    if loop.exterior.is_ccw:
-        ring = ring[::-1]
-    far = [not walk.buffer(0.05).contains(shapely.Point(p)) for p in ring[:-1]]
-    first = next(i for i in range(len(far)) if far[i] and not far[i - 1])
-    run_ = []
-    for k in range(len(far)):
-        i = (first + k) % len(far)
-        if not far[i]:
-            break
-        run_.append(ring[i])
-    picket_rail(b, f, site, run_, np.full(len(run_), end), -1)  # clockwise ring: outside is to the left
-    inner = shapely.get_coordinates(shapely.segmentize(hole.exterior, 1.4))
-    if not hole.exterior.is_ccw:
-        inner = inner[::-1]
-    picket_rail(b, f, site, inner, np.full(len(inner), end), 1, lean=0.10)
-    # Raking props in pairs and the ribs over them
-    def prop(p, tops, r=0.17):
-        g = site.on(*p, -0.6)
-        for q, h in tops:
-            b.tube([g, site.p(*q, h - 0.55)], r, sides=8, caps=False, color=CORTEN_DARK, mat=PAINT)
-    for t in (0.30, 0.52, 0.74):
-        i = int(t * (len(line) - 1))
-        prop(line[i], [(l[i], y[i]), (r[i], y[i]), (line[max(i - 4, 0)], y[max(i - 4, 0)]), (line[min(i + 4, len(line) - 1)], y[min(i + 4, len(line) - 1)])])
-    prop((-657.0, -1443.0), [((-655.2, -1446.2), end), ((-655.6, -1437.6), end), ((-662.4, -1447.4), end)], 0.20)
-    prop((-668.6, -1441.4), [((-675.6, -1446.6), end), ((-677.8, -1437.4), end), ((-668.6, -1448.8), end), ((-671.2, -1430.8), end)], 0.22)
-    prop((-663.6, -1436.4), [((-660.0, -1431.2), end), ((-666.4, -1430.2), end), ((-657.0, -1434.6), end)], 0.20)
-    # Warm lamps let into the edge, one every few metres
-    for a, k in ((l, 1), (r, -1)):
-        for i in range(2, len(line) - 4, 4):
-            x, yy, z = site.p(*(a[i] + (line[i] - a[i]) * 0.02), y[i] + 0.10)
-            b.box((x, yy, z), (0.10, 0.05, 0.10), color=(255, 206, 150), mat=LAMP, light=1.6, prog=WITH_LAMPS)
-    # A threshold of concrete lets the walk down to the path along the street
-    a, c = np.array([(-609.9, -1459.1)]), np.array(line[0])
-    d = (c - a[0]) / np.linalg.norm(c - a[0])
-    n = np.array([d[1], -d[0]]) * (half + 0.1)
-    low = ground(a[0]) + 0.05
-    quad(b, [site.p(*(a[0] - n), low), site.p(*(a[0] + n), low), site.p(*(c + n), y[0]), site.p(*(c - n), y[0])], color=tone, mat=CONCRETE)
-    for s_ in (-1, 1):
-        q = [a[0] + n * s_, c + n * s_]
-        toward(b, [site.p(*q[0], low - 0.6), site.p(*q[1], y[0] - 0.8), site.p(*q[1], y[0]), site.p(*q[0], low)], (n[0] * s_, 0, -n[1] * s_), color=tone, mat=CONCRETE)
-    # Bed of pale broken stone and drift logs in the clearing below
-    rng = np.random.default_rng(612)
-    bed = shapely.Polygon(tom_lee.FLYWAY_BED)
-    rubble(f, site, bed, 7.0, 612, low=0.10, high=0.26, colors=[(168, 166, 160), (150, 148, 144), (178, 175, 168)])
-    for e, n, turn, length in ((-637.0, -1439.0, 20, 5.2), (-629.4, -1440.6, 74, 4.4), (-645.6, -1439.6, 118, 6.0), (-623.0, -1444.0, 150, 3.4), (-641.8, -1436.4, 95, 4.6), (-649.6, -1450.6, 48, 5.6), (-633.4, -1436.8, 8, 3.8)):
-        d = np.array([np.sin(np.radians(turn)), np.cos(np.radians(turn))]) * length / 2
-        b.tube([site.on(e - d[0], n - d[1], 0.16), site.on(e, n, 0.17), site.on(e + d[0], n + d[1], 0.13)], [0.25, 0.21, 0.13], sides=7, color=(78, 66, 56), mat=WOOD)
 
 
 def acorn(b, x, y, z, k=1.0, color=(38, 36, 34)):
@@ -190,6 +79,7 @@ def footbridge(b, f, site):
             q = [p0, p1, (p1[0], p1[1] - 1.6, p1[2]), (p0[0], p0[1] - 1.6, p0[2])]
             quad(b, q, both=True, color=(150, 142, 130), mat=CONCRETE)
     # Piers and low wings of squared limestone at both ends
+    start = len(b.uv)
     for end, back in ((0, -1), (n, 1)):
         for o in (-1, 1):
             m = a + d * L * t[end] + s * o * (w + 0.55) + d * back * 0.1
@@ -202,6 +92,7 @@ def footbridge(b, f, site):
             x, yy, z = site.p(*q, y[end] - 0.1)
             b.box((x, yy, z), (0.46, 1.1, 2.4), yaw=np.radians(turn) + np.pi / 2, color=LIMESTONE, mat=STONE)
             b.box((x, yy + 0.6, z), (0.56, 0.11, 2.5), yaw=np.radians(turn) + np.pi / 2, color=CAP, mat=STONE)
+    rocky(b, start)
 
 
 def stone_wall(b, site, line, y0, y1, thick=0.46, seed=1, closed=False):

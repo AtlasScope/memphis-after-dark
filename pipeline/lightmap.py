@@ -473,8 +473,11 @@ def _warm(out, blocked, x0, y1, step, a):
 # ---------------------------------------------------------------------------------------------------------------------
 
 
-def lamp_rows(x0, y0, x1, y1, step, new=1):
-    """Lamps that reach a window, ready for _splat, and the pools of all kinds."""
+WIDE = np.array([k["size"] > 0.5 for k in KINDS])  # floodlights on masts, whose pools are wider than the dots of the sprites
+
+
+def lamp_rows(x0, y0, x1, y1, step, new=1, only=None):
+    """Lamps that reach a window, ready for _splat, and the pools of all kinds. `only` picks kinds."""
     t = np.load(RAW / "lights.npz")
     h = np.array([k["h"] for k in KINDS])[t["kind"]]
     arm = np.array([k["arm"] for k in KINDS])[t["kind"]]
@@ -482,6 +485,8 @@ def lamp_rows(x0, y0, x1, y1, step, new=1):
     e, n = t["e"] + np.cos(t["az"]) * arm, t["n"] + np.sin(t["az"]) * arm
     r = h * 7
     m = (e > x0 - r) & (e < x1 + r) & (n > y0 - r) & (n < y1 + r) & ~event
+    if only is not None:
+        m &= only[t["kind"]]
     # Lamps that are still sodium add to the warm channel and give what they always gave.
     amber = (t["flags"] & 4) > 0
     klm = np.where(amber, np.array([k["klm"][0] for k in KINDS])[t["kind"]], np.array([k["klm"][new] for k in KINDS])[t["kind"]]) * t["scale"]
@@ -516,14 +521,18 @@ def outside(p, roof, sigma):
 
 
 def sky_outside(G, B, T, res, m, step, px, dirs, far):
-    """Sky view of a square of texels, each the mean of four places in it that are not inside a wall. One place alone would leave
-    a row of dark specks along every wall that runs across the grid."""
+    """Sky view of a square of texels: the mean of the two more open ones of four places in it that are not inside a wall. Walls
+    are drawn in steps of a metre, and a place in the notch of such a step sees much less sky than the pavement does. Also the
+    texels without any such place."""
     fine = _sky(G, B, T, res, m, step / 2, px * 2, px * 2, dirs, far)
     c = np.minimum((((np.arange(px * 2) + 0.5) * step / 2 + m) / res).astype(int), G.shape[0] - 1)
-    way = (B[np.ix_(c, c)] <= G[np.ix_(c, c)] + 2).astype(np.float64)
-    fold = lambda a: a.reshape(px, 2, px, 2).sum((1, 3))
-    n = fold(way)
-    return np.stack([np.where(n > 0, fold(p * way) / np.maximum(n, 1), fold(p) / 4) for p in fine])
+    way = B[np.ix_(c, c)] <= G[np.ix_(c, c)] + 2
+    four = lambda a: a.reshape(px, 2, px, 2).transpose(0, 2, 1, 3).reshape(px, px, 4)
+    n, out = four(way).sum(-1), []
+    for p in fine:
+        best = np.sort(four(np.where(way, p, -1)), -1)
+        out.append(np.where(n > 1, (best[..., 3] + best[..., 2]) / 2, np.where(n == 1, best[..., 3], four(p).mean(-1))))
+    return np.stack(out), n == 0
 
 
 def near_tile(sf, shops, x, y):
@@ -532,14 +541,14 @@ def near_tile(sf, shops, x, y):
     m, res, step, pad = 240.0, 1.0, 2.5, 32
     x0, y0, x1, y1, px = x0 - pad * step, y0 - pad * step, x1 + pad * step, y1 + pad * step, 512 + 2 * pad
     G, B, T, known = sf.window(x0 - m, y0 - m, x1 + m, y1 + m, res)
-    sky = sky_outside(G, B, T, res, m, step, px, 12, 250.0)
+    sky, shut = sky_outside(G, B, T, res, m, step, px, 12, 250.0)
     c = ((np.arange(px) + 0.5) * step + m) / res
     ij = np.minimum(c.astype(int), G.shape[0] - 1)
     # Lamps shine through below a bridge. Of its deck only the ragged edge would throw shadows.
     edge = ndimage.binary_dilation(sf.deck, iterations=2)
     edge &= np.abs(B - ndimage.maximum_filter(np.where(sf.deck, G, -1000), 5)) < 2.5
     B = np.where(edge, -1000, B)
-    roof = B[np.ix_(ij, ij)] > G[np.ix_(ij, ij)] + 2
+    roof = shut | (B[np.ix_(ij, ij)] > G[np.ix_(ij, ij)] + 2)
     sky = np.stack([outside(p, roof, 0.7) for p in sky])
     out = np.zeros((3, px, px), np.float64)
     rows, pools = lamp_rows(x0, y0, x1, y1, step)
@@ -547,6 +556,7 @@ def near_tile(sf, shops, x, y):
     rim = ndimage.binary_dilation(sf.deck[np.ix_(ij, ij)], iterations=2)
     if rim.any():
         out = np.stack([np.where(rim, ndimage.median_filter(p, 3), p) for p in out])
+    out = np.stack([outside(p, roof, 0.6) for p in out])  # one ray per texel draws the edges of shadows as stairs
     warm = np.zeros((px, px), np.float64)
     near = (shops[:, 0] > x0 - 30) & (shops[:, 0] < x1 + 30) & (shops[:, 1] > y0 - 30) & (shops[:, 1] < y1 + 30)
     _warm(warm, roof, x0, y1, step, shops[near].astype(np.float64))
@@ -584,12 +594,12 @@ def city_tile(sf, shops, x, y):
     return [warm] + planes, known.mean()
 
 
-def lamps_flat(x0, y0, x1, y1, step):
+def lamps_flat(x0, y0, x1, y1, step, only=None):
     """Light of all lamps without shadows, for coarse maps: street, white, warm."""
     rows, cols = round((y1 - y0) / step), round((x1 - x0) / step)
     out = np.zeros((3, rows, cols), np.float64)
     e = np.zeros((2, 2), np.float64)
-    lamps, pools = lamp_rows(x0, y0, x1, y1, step)
+    lamps, pools = lamp_rows(x0, y0, x1, y1, step, only=only)
     _splat(out, np.zeros((rows, cols), bool), e, e, e, e > 0, 1.0, x0, y1, step, lamps, pools, False)
     return out
 
@@ -641,8 +651,9 @@ def main():
 
 
 def far_map(out, shops, quality):
-    """The whole region at 40 m."""
-    planes = np.zeros((5, 1024, 1024))
+    """The whole region at 40 m. The app shows 0.55 of this map, and the rest as a dot under each lamp, so that distant streets
+    stay strings of dots. The light of floodlights is not drawn as dots, so it is stored that much stronger."""
+    planes, wide = np.zeros((5, 1024, 1024)), np.zeros((3, 1024, 1024))
     planes[3:] = 1
     for y in range(8):
         for x in range(8):
@@ -654,11 +665,15 @@ def far_map(out, shops, quality):
             at = np.s_[(7 - y) * 128 : (8 - y) * 128, x * 128 : (x + 1) * 128]
             mean = lambda p: p.reshape(128, 4, 128, 4).mean((1, 3))
             planes[0][at], planes[1][at], planes[2][at] = mean(light[0]), mean(light[1]), mean(warm + light[2])
+            flood = lamps_flat(x0, y0, x1, y1, 10.0, WIDE)
+            for k in range(3):
+                wide[k][at] = mean(flood[k])
             f = SHADE / f"{x + 4}_{y + 4}.npy"
             if f.exists():
                 planes[3][at], planes[4][at] = np.load(f)
-    b = encode(list(planes), out / "far.webp", quality)
     np.save(RAW / "light_far.npy", planes.astype(np.float32))
+    planes[:3] += wide * (1 / 0.55 - 1)
+    b = encode(list(planes), out / "far.webp", quality)
     stamp(f"far: {b} bytes, means " + " ".join(f"{p.mean():.3f}" for p in planes))
 
 

@@ -33,16 +33,27 @@ def carts(fine, a, c, count):
 
 
 def rock(fine, c, size, height, color, seed):
-    """A half sunk boulder: a lumpy dome with broken faces."""
+    """A half sunk boulder: broken faces whose edges the weather has rounded."""
     rng = np.random.default_rng(seed)
-    rings = []
-    for f, h in ((1.0, -0.25), (1.05, 0.3), (0.78, 0.8), (0.3, 1.0)):
-        a = (np.arange(9) + rng.uniform(-0.25, 0.25, 9)) * 2 * np.pi / 9
-        r = f * rng.uniform(0.84, 1.12, 9)
-        rings.append([up((c[0] + size[0] * k * np.cos(t), c[1] + size[1] * k * np.sin(t)), c[2] + height * (h + rng.uniform(-0.07, 0.07))) for k, t in zip(r, a)])
-    p = [q for ring in rings for q in ring] + [up(c[:2], c[2] + height * 1.02)]
-    faces = [(i * 9 + k, i * 9 + (k + 1) % 9, i * 9 + 9 + (k + 1) % 9, i * 9 + 9 + k) for i in range(3) for k in range(9)]
-    fine.flat(p, faces + [(27 + k, 27 + (k + 1) % 9, 36) for k in range(9)], color=color, mat=CONCRETE)
+    n, m = 28, 13
+    t, h = np.meshgrid(np.arange(n) * 2 * np.pi / n, np.linspace(-0.45, np.pi / 2, m))
+    way = np.stack([np.cos(h) * np.cos(t), np.sin(h), -np.cos(h) * np.sin(t)], -1).reshape(-1, 3)
+    cut = rng.normal(size=(17, 3))
+    cut /= np.linalg.norm(cut, axis=1, keepdims=True)
+    near = np.maximum(way @ cut.T, 1e-3) / rng.uniform(0.8, 1.05, 17)  # planes around the middle, blended where they meet
+    r = np.sum(near**14, 1) ** (-1 / 14) * (1 + rng.normal(0, 0.012, len(way)))
+    p = way * np.minimum(r, 1.25)[:, None] * (size[0], height, size[1]) + up(c[:2], c[2])
+    i = np.arange(n * (m - 1)).reshape(m - 1, n)
+    j = np.roll(i, -1, 1)
+    tri = np.stack([i, j, j + n, i, j + n, i + n], -1).reshape(-1, 3)
+    way = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]])
+    normal = np.zeros_like(p)
+    for k in range(3):
+        np.add.at(normal, tri[:, k], way)
+    normal[-n:] = normal[-n:].sum(0)
+    p[-n:] = p[-n:].mean(0)
+    tone = np.array(color) * (1 + rng.normal(0, 0.05, (len(p), 1)) - 0.12 * (p[:, 1:2] < c[2] + 0.3 * height))
+    fine.add(p, normal / np.linalg.norm(normal, axis=1, keepdims=True), tri, color=np.clip(tone, 0, 255), mat=MATTE)
 
 
 def board(fine, c, heading, wide, tall, foot, face, frame=IRON):
@@ -82,10 +93,3 @@ def draw(b, fine):
     board(fine, (25.14, -96.03, -1.14), 170.0, 0.9, 1.15, 0.0, (150, 118, 82), (108, 82, 58))
     easel(fine, (12.79, -92.1, -1.1), -100.0, (72, 104, 138))
     easel(fine, (11.18, -99.13, -1.32), -80.0, (196, 200, 200))
-
-
-def build():
-    b, fine = MeshBuilder("forecourt"), MeshBuilder("forecourt-fine")
-    b.ground = fine.ground = -1.0
-    draw(b, fine)
-    return b, fine

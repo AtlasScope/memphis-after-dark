@@ -4,12 +4,16 @@ import { globals, ORTHO, SURFACE } from '../render/globals'
 import { LAYER_REFLECT, LAYER_SHADOW } from '../render/Shadows'
 import type { TerrainTileData } from '../workers/terrain.decode'
 import type { WorkerPool } from '../workers/pool'
+import { farLand } from './farLand'
 import type { Loader } from './loader'
 import { ROOT_MIN, TileIndex, tileKey, tileSize } from './quadtree'
 import vert from '../render/shaders/terrain.vert.glsl?raw'
 import frag from '../render/shaders/terrain.frag.glsl?raw'
 
 const ERROR = [60, 14, 8, 4.5, 2.4, 1.2, 0.55, 0.26, 0.13, 0.07]
+
+/** Lower than this the horizon lies on the map, metres. */
+const HIGH = 70
 
 /** Steps per tile side for height lookups. */
 const GRID = 128
@@ -31,6 +35,7 @@ export class Terrain {
   private shown: Mesh[] = []
   private grids = new Map<Node, Float32Array>()
   private busy = 0
+  private far: Mesh | null = null
   /** Allowed geometric error on screen, in pixels. */
   tolerance = 1.6
   triangles = 0
@@ -53,6 +58,8 @@ export class Terrain {
   async load(): Promise<void> {
     this.index = new TileIndex(await (await fetch(this.loader.base + 'terrain/index.json')).json())
     await new Promise<void>((ok) => this.request('base', 0, ok))
+    this.far = farLand((e, n) => this.heightAt(e, n), this.material)
+    this.group.add(this.far)
   }
 
   get settled(): boolean {
@@ -174,6 +181,7 @@ export class Terrain {
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.pv, camera.coordinateSystem, camera.reversedDepth)
     const k = 1 / (pixelAngle * this.tolerance * coarser)
+    if (this.far) this.far.visible = camera.position.y > HIGH // the camera of the mirror looks up from below the river
     for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) this.visit(1, x, y, camera, k)
   }
 

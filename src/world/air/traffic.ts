@@ -4,7 +4,7 @@
  */
 import { clamp, lerp, smoothstep } from '../../core/math'
 import { hash01 } from '../../core/random'
-import { onWay, onWays, type Apron, type GroundPose, type Visit, type Way } from './apron'
+import { along, onWay, onWays, type Apron, type GroundPose, type Visit, type Way } from './apron'
 import { LANDS, LEAVES, aloft, sample, type Flight, type Night, type Sample } from './night'
 import type { Strip } from './nights'
 
@@ -73,6 +73,10 @@ const S: Sample = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }
 const A: Sample = { ...S }
 const B: Sample = { ...S }
 const P: GroundPose = { x: 0, y: 0, heading: 0, speed: 0 }
+const Q: GroundPose = { ...P }
+/** Metres of taxiing over which the gap between recording and simulation melts away, behind a landing and before a take-off. */
+const AFTER = 220
+const BEFORE = 90
 const G9 = 9.81
 
 /** Height of the wheels `u` seconds before touchdown: a steady glide that loses `sink` metres a second, then the flare. */
@@ -297,6 +301,23 @@ export class Traffic {
     return true
   }
 
+  /**
+   * The simulated way starts and ends on the runway within a metre or two of the recording. A share `k` of that gap,
+   * taken at the moment `t` where the two meet, is added to the pose in `P`.
+   */
+  private meet(f: Flight, t: number, w: Way, k: number): void {
+    const r = this.lines.get(f.runway)
+    if (k <= 0 || !r) return
+    sample(this.night!, f, t, S)
+    onWay(w, along(w, t), Q)
+    const speed = Math.hypot(S.vx, S.vy)
+    const way = Math.atan2(r.ux, r.uy)
+    const off = speed > 2 ? clamp(turn(Math.atan2(S.vx, S.vy) - way), -0.12, 0.12) * smoothstep(8, 35, speed) : 0
+    P.x += (S.x - Q.x) * k
+    P.y += (S.y - Q.y) * k
+    P.heading += turn(way + off - Q.heading) * k
+  }
+
   private stay(v: Visit, t: number, c: Craft): boolean {
     const start = v.in[0]?.t[0] ?? v.parked
     const end = v.departure ? v.departure.t0 : v.leaves
@@ -312,6 +333,8 @@ export class Traffic {
     c.strobe = false
     if (t < v.parked && v.in.length) {
       onWays(v.in, t, P)
+      const w = v.in[0]!
+      if (v.arrival) this.meet(v.arrival, v.arrival.t1, w, 1 - smoothstep(0, AFTER, along(w, t) - along(w, v.arrival.t1)))
       c.phase = P.speed < -0.05 ? 'push' : 'taxi'
       const u = t - v.arrival!.event
       c.flaps = 1 - smoothstep(35, 62, u)
@@ -326,6 +349,7 @@ export class Traffic {
       c.phase = P.speed < -0.05 ? 'push' : 'taxi'
       const last = v.out[v.out.length - 1]!
       const first = v.out[0]!
+      if (v.departure && t >= last.t[0]!) this.meet(v.departure, v.departure.t0, last, 1 - smoothstep(0, BEFORE, along(last, v.departure.t0) - along(last, t)))
       const pushed = v.out.length > 1 ? last.t[0]! : first.t[0]!
       c.flaps = 0.42 * smoothstep(pushed + 20, pushed + 45, t)
       c.taxi = smoothstep(pushed - 12, pushed - 11, t)

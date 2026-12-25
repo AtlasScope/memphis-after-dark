@@ -8,6 +8,12 @@ out vec4 outColor;
 void main() {
   if (vWorld.y < uClipY) discard;
   float own = mix(1.0, uBelong, uLens.w), far = distance(vWorld, uCam);
+  if (vPower.y < -1.5) {
+    float s = vRay.x, end = min(s, vPower.z - s);
+    float pools = (0.86 + 0.14 * cos(6.2832 * (s / 10.05 - 0.25))) * (1.0 - 0.5 * exp(-end * 0.16)) * (1.0 - 0.25 * vRay.y * vRay.y);
+    outColor = vec4(vec3(1.0, 0.96, 0.88) * vPower.x * pools * (0.75 + 0.5 * vnoise(vWorld.xz * 1.3)) * uLampOn * powerAt(vWorld.xz) * uExposure * own, 0.0);
+    return;
+  }
   if (vPower.y < 0.0) {
     // A blurred propeller: hardly there, a little denser towards the hub, with a ring where the painted tips run.
     float r = length(vRay.xy);

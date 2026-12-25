@@ -1,6 +1,8 @@
 /** What every voice needs: the audio context, the desk, the shelf of finished sounds and the tape's speed. */
 import type { Bakery } from '../bake'
-import type { Graph } from '../graph'
+import type { Graph, Strip } from '../graph'
+import { OPEN } from '../loudness'
+import type { Sounding } from './loop'
 
 /** One value for every 128 samples is plenty for a tone or a place that glides, and costs a fraction of one for each. */
 function coarse(...params: AudioParam[]): void {
@@ -65,7 +67,7 @@ export class Booth {
    * Plays a finished sound once. Returns its gain, whose level is already set, so that the caller can shape the end.
    * `steady` sounds are left alone when the tape is pulled; `own` says that `to` was made for this sound only.
    */
-  shot(buffer: AudioBuffer, at: number, level: number, to: AudioNode, o: { rate?: number; offset?: number; seconds?: number; steady?: boolean; own?: boolean } = {}): { source: AudioBufferSourceNode; gain: GainNode } {
+  shot(buffer: AudioBuffer, at: number, level: number, to: AudioNode, o: { rate?: number | undefined; offset?: number; seconds?: number; steady?: boolean; own?: boolean } = {}): { source: AudioBufferSourceNode; gain: GainNode } {
     const source = this.ctx.createBufferSource()
     source.buffer = buffer
     if (o.rate) source.playbackRate.value = o.rate
@@ -84,5 +86,12 @@ export class Booth {
       if (o.own) to.disconnect()
     }
     return { source, gain }
+  }
+
+  /** The same for something that happens at a place in the scene: how loud it arrives, how dull, from which side and with how much of its surroundings. */
+  event(buffer: AudioBuffer, at: number, strip: Strip, s: Sounding): void {
+    const tone = this.filter('lowpass', s.cutoff ?? OPEN, 0.6, this.pan(s.pan ?? 0, strip.dry))
+    tone.connect(this.gain(s.wet ?? 0, strip.wet))
+    this.shot(buffer, at, s.level, tone, { rate: s.rate, steady: true, own: true })
   }
 }

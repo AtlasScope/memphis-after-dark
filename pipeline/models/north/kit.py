@@ -1,6 +1,7 @@
 """What the buildings of this area share beyond models/arch.py: sheets, smooth fronts, flat signs, cranes and lamps."""
 import json
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -491,11 +492,12 @@ class Drawn:
         return lambda points: read(*np.atleast_2d(np.asarray(points, float)).T)
 
 
-def carpet(b, ring, ground, origin, lift=0.05, step=3.0, holes=(), rim=None, **kw):
+def carpet(b, ring, ground, origin, lift=0.05, step=3.0, holes=(), rim=None, leafy=False, **kw):
     """Paving, lawn or bare soil laid over the ground: the plan cut into squares whose corners follow the terrain.
 
     ring and holes: plan coordinates of the sheet; ring may be a shape, too. ground: Drawn or Plain. rim: colour of an upright
-    edge that closes the gap below, where people can stand beside it. The aerial photograph under it is from June 2025.
+    edge that closes the gap below, where people can stand beside it. leafy: small leaves on PLANTING, for beds under 90 m.
+    The aerial photograph under it is from June 2025.
     """
     import mapbox_earcut as earcut
 
@@ -504,6 +506,7 @@ def carpet(b, ring, ground, origin, lift=0.05, step=3.0, holes=(), rim=None, **k
         g = g.difference(shapely.Polygon(ccw(h)).buffer(0))
     x0, y0, x1, y1 = g.bounds
     height = ground.patch(x0 + origin[0], y0 + origin[1], x1 + origin[0], y1 + origin[1])
+    shift = LEAFY - np.array([(x0 + x1) / 2, (y0 + y1) / 2]) if leafy else 0.0
     before = b.ground
     if rim:
         for part in getattr(g, "geoms", [g]):
@@ -533,7 +536,7 @@ def carpet(b, ring, ground, origin, lift=0.05, step=3.0, holes=(), rim=None, **k
                 cw = (d[:, 0] - a[:, 0]) * (e[:, 1] - a[:, 1]) - (d[:, 1] - a[:, 1]) * (e[:, 0] - a[:, 0]) < 0
                 t = np.where(cw[:, None], t[:, ::-1], t)
                 b.ground = float(y.mean()) - lift
-                b.add(np.stack([f[:, 0], y, -f[:, 1]], 1), np.tile([0, 1.0, 0], (len(f), 1)), t, uv=f, **kw)
+                b.add(np.stack([f[:, 0], y, -f[:, 1]], 1), np.tile([0, 1.0, 0], (len(f), 1)), t, uv=f + shift, **kw)
     b.ground = before
     return b
 
@@ -586,6 +589,20 @@ def fans(b, frame, u0, v0, u1, v1, y, rows, cols, r=1.6, color=(188, 190, 188), 
 
 
 LEAFY = 1950.0  # added to both uv of PLANTING, it makes solid.frag.glsl draw small leaves; uv in metres
+_PLANTS = {}
+
+
+def stamp(b, at, key, draw):
+    """Sets down the plant of this name, drawn once: a few shapes look like a hundred and pack into a fraction of the bytes.
+
+    draw: draws it at the origin, given a builder and a random generator of its own.
+    """
+    if key not in _PLANTS:
+        one = MeshBuilder("plant")
+        draw(one, np.random.default_rng(zlib.crc32(repr(key).encode())))
+        _PLANTS[key] = [np.concatenate(k) for k in (one.p, one.n, one.i, one.c, one.uv)]
+    p, n, i, c, uv = _PLANTS[key]
+    b.add(p[:, :3] + np.asarray(at, float), n, i, color=c[:, :3], mat=PLANTING, uv=uv)
 
 
 def sprays(b, at, out, tone, size, rng, uv=None):
@@ -615,15 +632,20 @@ def sprays(b, at, out, tone, size, rng, uv=None):
     b.add(v.reshape(-1, 3), np.repeat(light, 3, 0), np.arange(3 * n).reshape(-1, 3), color=np.repeat(np.clip(np.asarray(tone, float) * shade, 0, 255), 3, 0), mat=PLANTING, uv=uv)
 
 
-def bush(b, p, y, r, rng, sides=11, tone=None, leaves=55, tall=1.22, taper=0.0):
+def bush(b, p, y, r, rng, sides=11, tone=None, leaves=55, tall=1.22, taper=0.0, rows=6):
     """Clipped evergreen: a dark lumpy body and so many sprays of leaves to the square metre, which break its outline.
 
-    tall: height over radius; taper: how much narrower it gets towards the top (0 to 1).
+    tall: height over radius; taper: how much narrower it gets towards the top (0 to 1). Sizes go in steps of seven centimetres.
     """
+    r = round(0.07 * max(3, round(r / 0.07)), 2)
+    key = ("bush", r, sides, tone, leaves, tall, taper, rows, int(rng.integers(0, 4)))
+    stamp(b, up(p, y), key, lambda one, own: _bush(one, r, own, sides, tone, leaves, tall, taper, rows))
+
+
+def _bush(b, r, rng, sides, tone, leaves, tall, taper, rows):
     if tone is None:
         k, olive = (int(rng.integers(0, 3)) for _ in range(2))
         tone = (54 + 6 * k + 5 * olive, 68 + 6 * k, 43 + 4 * k)
-    rows = 6
     phi = np.linspace(-0.35, np.pi / 2, rows)[:, None]
     th = np.linspace(0, 2 * np.pi, sides, endpoint=False)[None] + rng.random()
     lump = 1 + rng.normal(0, 0.08, (rows, sides)).clip(-0.15, 0.15)
@@ -631,7 +653,7 @@ def bush(b, p, y, r, rng, sides=11, tone=None, leaves=55, tall=1.22, taper=0.0):
     h = r * tall
     n = np.stack([np.cos(phi) * np.cos(th), np.broadcast_to(np.sin(phi), lump.shape), np.cos(phi) * np.sin(th)], -1)
     slim = 1 - taper * np.clip(np.sin(phi) + 0.35, 0, 1.35) / 1.35
-    q = n * np.stack([r * slim, np.full_like(slim, h * 0.7), r * slim], -1) * lump[..., None] + np.array(up(p, y + h * 0.3))
+    q = n * np.stack([r * slim, np.full_like(slim, h * 0.7), r * slim], -1) * lump[..., None] + (0, h * 0.3, 0)
     i, j = np.meshgrid(np.arange(rows - 1), np.arange(sides), indexing="ij")
     k = lambda i, j: (i * sides + j % sides).ravel()
     tri = np.concatenate([np.stack([k(i, j), k(i + 1, j), k(i + 1, j + 1)], 1), np.stack([k(i, j), k(i + 1, j + 1), k(i, j + 1)], 1)])
@@ -653,6 +675,56 @@ def bush(b, p, y, r, rng, sides=11, tone=None, leaves=55, tall=1.22, taper=0.0):
     a, c, d = (v[tri[pick, x]] for x in range(3))
     out, skin = (k[tri[pick, 0]] * (1 - s - t) + k[tri[pick, 1]] * s + k[tri[pick, 2]] * t for k in (m, skin))
     sprays(b, a + (c - a) * s + (d - a) * t, out / np.linalg.norm(out, axis=1, keepdims=True), tone, (0.6 + 0.28 * r) / np.sqrt(leaves), rng, skin)
+
+
+def tuft(b, p, y, rng, blades=26, tall=1.0):
+    """Tall ornamental grass, straw-coloured from the first frost to spring: thin stiff blades, a third of them with a plume. p: plan point."""
+
+    def draw(one, own):
+        t, lean, h = own.uniform(0, 2 * np.pi, blades), own.uniform(0.05, 0.42, blades) * tall, own.uniform(0.55, 1.1, blades) * tall
+        way = np.stack([np.cos(t), np.zeros(blades), np.sin(t)], 1)
+        turn = own.uniform(0, np.pi, blades)
+        wide = np.stack([np.cos(turn), np.zeros(blades), np.sin(turn)], 1)
+        foot = way * own.uniform(0, 0.1, (blades, 1))
+        tip = foot + way * lean[:, None] + np.stack([np.zeros(blades), h, np.zeros(blades)], 1)
+        out = way * 0.6 + (0, 0.8, 0)
+        both = np.concatenate([np.arange(3 * blades).reshape(-1, 3), np.arange(3 * blades).reshape(-1, 3)[:, ::-1]])
+        tone = own.uniform(0.86, 1.1, (blades, 1))
+        one.add(np.stack([foot - wide * 0.013, foot + wide * 0.013, tip], 1).reshape(-1, 3), np.repeat(out, 3, 0), both, color=np.stack([tone * (138, 112, 74)] * 2 + [tone * (206, 180, 130)], 1).reshape(-1, 3))
+        k = h > np.quantile(h, 0.66)
+        a, w = tip[k], wide[k] * 0.022
+        up_ = (tip - foot)[k] / np.linalg.norm((tip - foot)[k], axis=1, keepdims=True)
+        n = len(a)
+        four = np.concatenate([[(4 * i, 4 * i + 1, 4 * i + 2), (4 * i, 4 * i + 2, 4 * i + 3)] for i in range(n)])
+        one.add(np.stack([a - up_ * 0.06, a + up_ * 0.05 + w, a + up_ * 0.24, a + up_ * 0.05 - w], 1).reshape(-1, 3), np.repeat(out[k], 4, 0), np.concatenate([four, four[:, ::-1]]), color=(216, 196, 158))
+
+    stamp(b, up(p, y), ("tuft", blades, tall, int(rng.integers(0, 6))), draw)
+
+
+def pansies(b, p, y, rng):
+    """A clump of pansies half a metre wide, which flower through a Memphis winter: a low cushion of leaves, the flowers just above it."""
+
+    def draw(one, own):
+        th = np.linspace(0, 2 * np.pi, 7, endpoint=False) + own.uniform(0, 1)
+        rim = np.stack([np.cos(th), np.zeros(7), np.sin(th)], 1) * own.uniform(0.25, 0.34, (7, 1))
+        v = np.concatenate([rim - (0, 0.03, 0), rim * 0.72 + (0, 0.07, 0) + own.normal(0, 0.012, (7, 3)), [(0, 0.09, 0)]])
+        k = np.arange(7)
+        tri = np.concatenate([np.stack([k, k + 7, (k + 1) % 7 + 7], 1), np.stack([k, (k + 1) % 7 + 7, (k + 1) % 7], 1), np.stack([k + 7, np.full(7, 14), (k + 1) % 7 + 7], 1)])
+        nrm = np.concatenate([rim * 2 + (0, 0.6, 0), rim * 0.8 + (0, 1, 0), [(0, 1, 0)]])
+        one.add(v, nrm / np.linalg.norm(nrm, axis=1, keepdims=True), tri, color=(66, 92, 44), uv=LEAFY + v[:, (0, 2)] * 1.5)
+        for _ in range(9):
+            a, r = own.uniform(0, 2 * np.pi), 0.29 * np.sqrt(own.uniform())
+            n = own.normal(0, 0.4, 3) + (0, 1, 0)
+            n /= np.linalg.norm(n)
+            s = np.cross(n, (1.0, 0.0, 0.0))
+            s /= np.linalg.norm(s)
+            t = np.linspace(0, 2 * np.pi, 5, endpoint=False) + own.uniform(0, 1)
+            at = np.array([r * np.cos(a), 0.12 - 0.09 * (r / 0.29) ** 2 + own.uniform(0, 0.03), r * np.sin(a)])
+            face = at + own.uniform(0.028, 0.037) * (np.outer(np.cos(t), s) + np.outer(np.sin(t), np.cross(n, s)))
+            tone = np.array([(240, 196, 40), (232, 178, 28), (244, 214, 96)][own.integers(0, 3)])
+            one.add([at, *face], np.tile(n, (6, 1)), [(0, 1 + i, 1 + (i + 1) % 5) for i in range(5)], color=np.concatenate([[(86, 30, 26)], np.tile(tone, (5, 1))]))
+
+    stamp(b, up(p, y), ("pansies", int(rng.integers(0, 6))), draw)
 
 
 def seat(f, F, u, v, y, turn, color):

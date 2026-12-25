@@ -1,14 +1,18 @@
+import { Ray, Vector3 } from 'three'
 import { expect, test, vi } from 'vitest'
 import { FIRST_MOMENT, LAST_MOMENT, packPose, packState, packTime, unpackPose, unpackState, unpackTime, wideLens, type LinkState } from '../src/app/share'
 import { City } from '../src/city/City'
 import { Clock } from '../src/city/clock'
 import { openingMoment } from '../src/city/evening'
 import { leversAt, scenarioById, SCENARIOS } from '../src/city/scenarios'
+import type { Channel } from '../src/city/types'
 import { Session, TONIGHT, type DeskRig } from '../src/app/Session'
 import { fromLocal } from '../src/core/time'
+import { Samples } from '../src/ui/samples'
+import { tapeDay } from '../src/ui/tapeModel'
 import { lensFor } from '../src/view/film'
 import type { CameraPose } from '../src/view/types'
-import type { World } from '../src/world/World'
+import { World, type Context, type Followable } from '../src/world/World'
 
 const pose: CameraPose = { east: -523.4, north: 331.2, up: 9, yaw: 0.71, pitch: -0.12, fov: 46 }
 const NOW = Date.parse('2026-12-24T20:00:00Z')
@@ -189,4 +193,48 @@ test('a fault in one system leaves the desk working and is reported once', () =>
   }
   expect(heard).toHaveBeenCalledTimes(3)
   heard.mockRestore()
+})
+
+test('the tape asks a system again once more of its record has arrived', () => {
+  const { session, city, clock } = visit()
+  const river = (busy: number): Channel => ({ id: 'river', name: 'River', color: '#6FB7C9', unit: 'tows an hour', activity: () => busy, readings: () => [] })
+  const samples = new Samples(session)
+  const day = tapeDay(clock.ms)
+  const settled = () => {
+    let news = false
+    samples.get(day)
+    for (let i = 0; i < 400 && !news; i++) news = samples.work(20)
+    return samples.get(day).river![100]
+  }
+  city.add(river(0.25))
+  expect(samples.get(day).river).toBeUndefined()
+  expect(settled()).toBe(0.25)
+  // The guess stays on the tape until the answer is there.
+  city.add(river(0.75))
+  expect(samples.get(day).river![100]).toBe(0.25)
+  expect(settled()).toBe(0.75)
+  // Asked once more without news, it does not start again.
+  expect(samples.work(20)).toBe(false)
+})
+
+test('a fault in one system does not silence the others', () => {
+  const told = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const broken = () => {
+    throw new Error('no data')
+  }
+  const world = new World({} as Context)
+  const at = { title: 'The Pyramid', at: new Vector3(), distance: 700 }
+  world.add({ name: 'broken', pick: broken, followables: broken })
+  world.add({ name: 'landmarks', pick: () => at, followables: () => [{ id: 'tow' } as Followable] })
+  for (let i = 0; i < 3; i++) expect(world.pick(new Ray(), 0.001)).toBe(at)
+  expect(world.followables(0).map((f) => f.id)).toEqual(['tow'])
+
+  const { city } = visit()
+  const news = { id: 'a', channel: 'rail', ms: 5, title: 'A train', detail: 'It passes.', basis: 'simulated' } as const
+  city.add({ id: 'river', name: 'River', color: '#6FB7C9', unit: 'tows', activity: () => 0, readings: () => [], happenings: broken })
+  city.others.push(() => [news])
+  for (let i = 0; i < 3; i++) expect(city.happenings(0, 10)).toEqual([news])
+  // Once each, not with every frame.
+  expect(told).toHaveBeenCalledTimes(2)
+  told.mockRestore()
 })

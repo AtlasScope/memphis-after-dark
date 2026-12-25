@@ -101,6 +101,11 @@ export class Veils extends Strips {
     this.put(x, y, z, turn, dx, dy, dz, radius, -1)
   }
 
+  /** Lamp light on a level strip of road from (x, z) along (dx, dz): thousands of candela per square metre that come off it. */
+  strip(x: number, y: number, z: number, dx: number, dz: number, long: number, half: number, kcd: number): void {
+    this.put(x, y, z, kcd, dx, 0, dz, long, -2 - half)
+  }
+
   private put(x: number, y: number, z: number, k: number, dx: number, dy: number, dz: number, long: number, spread: number): void {
     if (this.n >= this.capacity) return
     const i = this.n++

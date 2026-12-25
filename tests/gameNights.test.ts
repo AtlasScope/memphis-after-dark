@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arenaLight, nextGame, showLight, tipOff } from '../src/city/gameNights'
+import { arenaLight, crowded, nextGame, showLight, tipOff } from '../src/city/gameNights'
 import { fromLocal } from '../src/core/time'
 
 describe('evenings at the arena', () => {
@@ -33,6 +33,13 @@ describe('evenings at the arena', () => {
   it('follows the lamps and the ballpark', () => {
     expect(showLight('arena', fromLocal(2026, 12, 29, 20), 0, 0)[3]).toBe(0)
     expect(showLight('ballpark', fromLocal(2026, 7, 1, 20), 1, 0.5)).toEqual([1, 1, 1, 0.5])
+  })
+
+  it('knows when the audience is there, on an afternoon too', () => {
+    expect(crowded('arena', fromLocal(2026, 12, 20, 15, 30), 0)).toBe(true)
+    expect(crowded('arena', fromLocal(2026, 12, 21, 15, 30), 0)).toBe(false)
+    expect(crowded('ballpark', fromLocal(2026, 7, 1, 20), 1)).toBe(true)
+    expect(crowded('ballpark', fromLocal(2026, 7, 1, 20), 0)).toBe(false)
   })
 
   it('lights the Overton Park Shell on concert evenings only', () => {

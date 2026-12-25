@@ -35,10 +35,10 @@ def patterns(b):
     door = PANE | dict(frame=BRONZE, blinds=0.1)
     return dict(
         arch=b.glazing(4.55, BASE - PLINTH, 2.0, 3.7, lift=-0.1, recess=0.75, mull=(1.0, 1.3), bar=0.1, arch=1.0, level=0.012, cool=0.1, use=SCHOOL, **PANE),
-        front=b.glazing(4.9, BASE - PLINTH, 2.6, 4.6, lift=-0.1, recess=0.8, mull=(1.3, 1.5), bar=0.14, arch=1.0, level=0.02, cool=0.0, use=SCHOOL, shop=True, **door),
+        front=b.glazing(4.9, BASE - PLINTH, 2.6, 4.6, lift=-0.1, recess=0.8, mull=(1.3, 1.5), bar=0.14, arch=1.0, level=0.02, cool=0.0, use=SHOP, **door),
         second=b.glazing(4.55, 4.5, 1.95, 4.1, lift=-0.05, recess=0.5, mull=(0.97, 1.36), bar=0.1, level=0.015, cool=0.4, use=SCHOOL, **PANE),
         third=b.glazing(4.55, 3.8, 1.95, 2.45, lift=0.35, recess=0.5, mull=(0.95, 1.2), bar=0.09, level=0.015, cool=0.4, use=SCHOOL, **PANE),
-        wide=b.glazing(7.44, STRING, 3.7, 5.3, lift=-0.4, recess=0.8, mull=(1.23, 2.6), bar=0.16, arch=1.0, level=0.017, cool=0.0, use=SCHOOL, shop=True, **PANE),
+        wide=b.glazing(7.44, STRING, 3.7, 5.3, lift=-0.4, recess=0.8, mull=(1.23, 2.6), bar=0.16, arch=1.0, level=0.017, cool=0.0, use=SHOP, **PANE),
         pair=b.glazing(2.45, 5.2, 1.5, 3.5, lift=0.05, recess=0.6, mull=(0, 1.7), bar=0.08, arch=1.0, level=0.015, cool=0.2, use=SCHOOL, **PANE),
         triple=b.glazing(1.75, 4.0, 1.2, 2.5, lift=0.15, recess=0.5, mull=(0, 1.25), bar=0.08, level=0.015, cool=0.2, use=SCHOOL, **PANE))
 
@@ -191,7 +191,7 @@ def middle(b, fine, w):
             face(b, p, q, 20.0, high, **lime)
             continue
         quad(b, [up(p, low), up(q, low), up(q, sill), up(p, sill)], uv=[(0, 0), (1, 0), (1, 1), (0, 1)], color=(34, 48, 48), mat=GLASS)
-        quad(b, [up(p, sill), up(q, sill), up(c, high), up(a, high)], uv=[(0, 0), (1, 0), (1, 1), (0, 1)], light=0.004, prog=WITH_POWER, **glass)
+        quad(b, [up(p, sill), up(q, sill), up(c, high), up(a, high)], uv=[(0, 0), (1, 0), (1, 1), (0, 1)], light=0.0014, prog=WITH_POWER, **glass)
         m = int(round(np.linalg.norm(q - p) / 1.45))
         for k in range(m + 1):
             f = k / m
@@ -227,7 +227,7 @@ def courts(b, fine, w):
         u0, u1, x0, x1, eave, ridge = (-12.0, -5.6, v0 + 0.8, v1 - 0.4, 9.0, 10.0) if v0 < 0 else (-10.6, -7.0, v0 + 0.8, v1 - 0.6, 9.0, 9.6)
         m = (u0 + u1) / 2
         walls(b, rect(u0, x0, u1, x1), 8.0, eave, **(lime | dict(mat=PAINT)))
-        pane = dict(color=(78, 104, 104), mat=GLASS, light=0.004, prog=WITH_POWER)
+        pane = dict(color=(78, 104, 104), mat=GLASS, light=0.0014, prog=WITH_POWER)
         quad(b, [up((u0, x1), eave), up((u0, x0), eave), up((m, x0), ridge), up((m, x1), ridge)], **pane)
         quad(b, [up((u1, x0), eave), up((u1, x1), eave), up((m, x1), ridge), up((m, x0), ridge)], **pane)
         for x, y in (((u0, x0), (u1, x0)), ((u1, x1), (u0, x1))):
@@ -269,8 +269,7 @@ def terrace(b, fine):
     """River terrace: a thin canopy on posts, the curved white stair, rows of rusted steel plates along the edge."""
     pale = dict(color=(232, 231, 226), mat=PAINT)
     b.box((-20.9, 4.15, -3.0), (4.6, 0.24, 40.0), **pale)
-    glass = b.glazing(2.5, 3.6, 2.4, 3.4, mull=(1.2, 0), mirror=0.2, blinds=0.1, level=0.016, cool=0.1, use=SCHOOL, frame=(46, 46, 48), glass=(26, 30, 32), shop=True)
-    face(b, (-19.0, 22.6), (-19.0, -13.0), 0.0, 3.9, part=glass, rows=1, color=(120, 120, 118), mat=PAINT)
+    glass_hall(b, (-19.0, 22.6), (-19.0, -13.0), 0.0, 3.9, (1.25, 0), 0.016, (120, 120, 118), mirror=0.2, cool=0.6, frame=(46, 46, 48), glass=(26, 30, 32))
     for v, p, q in ((-13.0, -19.0, -15.0), (22.6, -15.0, -19.0)):
         face(b, (p, v), (q, v), -0.5, 4.03, color=(120, 120, 118), mat=PAINT)
     for v in np.arange(-16.4, 23, 4.9):

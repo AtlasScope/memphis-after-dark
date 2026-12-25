@@ -3,7 +3,6 @@
  * (src/sim/river.ts); hulls are drawn in one call (vessels/Fleet.ts), their lights in another.
  */
 import { Vector3, type PerspectiveCamera, type Ray } from 'three'
-import type { Basis } from '../city/types'
 import { openingMoment } from '../city/evening'
 import { riverChannel } from '../city/river'
 import { usualStage } from '../city/stage'
@@ -12,11 +11,12 @@ import { hash01 } from '../core/random'
 import { G } from '../render/globals'
 import { LightField, TINT } from '../render/Lights'
 import { PITCH } from '../sim/tow'
-import { Traffic, type Boat, type Choice, type DayFile, type RiverIndex } from '../sim/river'
+import { fix, Traffic, type Boat, type Choice, type DayFile, type RiverIndex } from '../sim/river'
 import type { FleetData } from '../workers/fleet.decode'
 import { Extras, type Dredge } from './vessels/extras'
 import { Fleet } from './vessels/Fleet'
 import { Flow } from './vessels/flow'
+import { Landing, type Standing } from './vessels/Landing'
 import { floods, moored, running } from './vessels/lamps'
 import { Names } from './vessels/names'
 import { Searchlights } from './vessels/search'
@@ -55,6 +55,7 @@ export class Vessels implements System {
   private search!: Searchlights
   private extras!: Extras
   private flow!: Flow
+  private landing!: Landing
   private dredge: Dredge | null = null
   private asked = new Map<string, { wait: number; again: number }>()
   private leaving: { day: string; closed: boolean } | null = null
@@ -83,9 +84,16 @@ export class Vessels implements System {
     const level = (e: number, n: number) => this.levelAt(e, n)
     this.extras = new Extras(this.yard, this.fleet, this.traffic, level, this.names)
     this.flow = new Flow(this.traffic, level, ctx.engine.scene)
+    this.landing = new Landing(this.yard, this.fleet, this.names, index.landings, level)
     ctx.engine.scene.add(this.fleet.mesh, this.lamps.mesh, this.search.mesh)
     // Without the river itself (while working on boats alone) a straight line stands in for the measured flow.
-    ctx.city.add(riverChannel(ctx.city, { traffic: this.traffic, discharge: (ft) => this.river?.dischargeAt(ft) ?? 3e5 + 19000 * ft }))
+    this.join()
+  }
+
+  /** Once at the start and again with every recorded day that arrives: until then the tape has only a guess for its hours. */
+  private join(): void {
+    const { city } = this.ctx
+    city.add(riverChannel(city, { traffic: this.traffic, discharge: (ft) => this.river?.dischargeAt(ft) ?? 3e5 + 19000 * ft, need: (day) => void this.need(day) }))
   }
 
   levelAt(east: number, north: number): number {
@@ -106,7 +114,9 @@ export class Vessels implements System {
       const entry = this.traffic.index.days.find((d) => d.day === day)!
       this.ctx.loader.add(`river/${entry.file}`, 1, async (r) => {
         const file = JSON.parse(new TextDecoder().decode(await gunzip(r))) as DayFile
-        if (!this.traffic.days.has(day)) this.traffic.put(file)
+        if (this.traffic.days.has(day)) return
+        this.traffic.put(file)
+        this.join()
       })
     }
     return false
@@ -179,7 +189,8 @@ export class Vessels implements System {
       const fade = boat.fade * share * (boat.raw.model === 'dredge' && !worksHere(boat) ? 1 - this.extras.digging(this.ctx.city.stageFt(this.ms)) : 1)
       if (fade <= 0) continue
       const speed = Math.hypot(boat.at.ve - boat.at.ce, boat.at.vn - boat.at.cn)
-      this.yard.boat(hull, spot, fade, lit, seconds, speed, away < 1500)
+      this.yard.boat(hull, spot, fade, lit, seconds, speed, away < 1500, boat.track.through(boat.t))
+      if (away < 700 && hull.riders) this.yard.riders(hull, spot, fade * aboard(boat), lit)
       if (away < FLAGS) this.yard.flag(hull.model, spot, boat.raw.scale, hull.seed, boat.at.ve, boat.at.vn, seconds, fade, lit)
       this.yard.tow(hull, spot, fade * boat.load, lit, away < 420)
       if (lit > 0 && away < 16000) {
@@ -251,7 +262,7 @@ export class Vessels implements System {
     this.search.end()
   }
 
-  /** What stays in its place: rafts, docks, berthed boats, buoys. */
+  /** What stays in its place: rafts, docks, the riverboats' landing, buoys. */
   private still(eye: Vector3, lit: number, seconds: number): void {
     const { index } = this.traffic
     const near = (s: Spot) => Math.hypot(s.x - eye.x, s.z - eye.z) < FLAGS
@@ -264,20 +275,7 @@ export class Vessels implements System {
     // A boat lies at her berth unless the recording shows her under way or somewhere else.
     const out = new Map<string, number>()
     for (const { boat } of this.afloat) if (boat.raw.name) out.set(boat.raw.name.toLowerCase(), boat.fade)
-    index.berths.forEach(([name, e, n, heading], k) => {
-      const fade = 1 - (out.get(name.toLowerCase()) ?? 0)
-      if (fade <= 0) return
-      const y = this.levelAt(e, n)
-      const h = heading * RAD
-      const sway = 0.003 * Math.sin(seconds / 6 + k * 2)
-      const spot: Spot = { x: e, y, z: -n, h, sin: Math.sin(h), cos: Math.cos(h) }
-      const model = this.fleet.model('queen')
-      const paint = this.fleet.paint(k === 1 ? 'belle' : 'queen')
-      this.yard.fixed('queen', spot.x, y, spot.z, h, { roll: sway, paint, name: this.names.cell(name.toUpperCase()), seed: hash01(k, 501), lit, fade })
-      this.yard.wheel(spot, 1, this.fleet.about(model).marks.wheel!, 0.3 + k, fade)
-      if (near(spot)) this.yard.flag(model, spot, 1, 11 + k, 0, 0, seconds, fade, lit)
-      if (lit > 0) floods(this.lamps, spot, 1, this.fleet.about(model), lit * 0.8 * fade)
-    })
+    this.landing.draw(this.choice.day, out, this.lamps, lit, eye, seconds, FLAGS)
     if (!out.has('kankakee')) {
       const spot = this.dock('tender', 838, 1575, 50 * RAD, 1, 3, lit, eye)
       if (near(spot)) this.yard.flag(this.fleet.model('tender'), spot, 1, 5, 0, 0, seconds, 1, lit)
@@ -346,23 +344,15 @@ export class Vessels implements System {
   }
 
   /** What lies still and can be asked about. */
-  private standing(): { spot: Spot; box: Box; title: string; detail: string; basis: Basis }[] {
+  private standing(): Standing[] {
     const { index } = this.traffic
     const place = (e: number, n: number, h: number): Spot => ({ x: e, y: this.levelAt(e, n), z: -n, h, sin: Math.sin(h), cos: Math.cos(h) })
-    const list = index.fleets.map(([owner, e, n, heading, rows, abreast, kind]) => {
+    const list: Standing[] = index.fleets.map(([owner, e, n, heading, rows, abreast, kind]) => {
       const [long, wide] = PITCH[kind]
-      return { spot: place(e, n, heading * RAD), box: [(abreast * wide) / 2, 5, (-rows * long) / 2, (rows * long) / 2] as Box, ...describeRaft(owner, rows * abreast, kind) }
+      return { spot: place(e, n, heading * RAD), box: [(abreast * wide) / 2, 5, (-rows * long) / 2, (rows * long) / 2], ...describeRaft(owner, rows * abreast, kind) }
     })
     const out = new Set(this.afloat.map((a) => a.boat.raw.name?.toLowerCase()))
-    for (const [name, e, n, heading] of index.berths)
-      if (!out.has(name.toLowerCase()))
-        list.push({
-          spot: place(e, n, heading * RAD),
-          box: [5, 11, -16, 16],
-          title: `${name} riverboat`,
-          detail: 'Tied up at the cobblestones. Her sailings appear on days when they were recorded.',
-          basis: 'reconstructed',
-        })
+    list.push(...this.landing.standing(this.choice.day, out))
     if (!out.has('kankakee'))
       list.push({
         spot: place(838, 1575, 50 * RAD),
@@ -412,6 +402,14 @@ export class Vessels implements System {
       .map((a) => this.follow(a))
   }
 }
+
+/** Guests come on board a few minutes before an excursion boat leaves and go ashore after she is back: how many of them are there. */
+function aboard({ track, t }: Boat): number {
+  const [a, b] = [track.at(t - 600, before), track.at(t + 900, after)]
+  return smoothstep(15, 60, Math.hypot(b.e - a.e, b.n - a.n))
+}
+const before = fix()
+const after = fix()
 
 /** Big tows near the middle of the city first. */
 function rank(a: Afloat): number {

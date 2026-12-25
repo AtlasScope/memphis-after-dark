@@ -11,6 +11,7 @@ from shapely.geometry import LineString, Polygon
 from skimage.measure import find_contours
 
 from .kit import *
+from .plants import mound
 from .skin import Ground, bevel, edge, lay, rings_of
 
 CHANNEL = np.array(load("channel.json")["channel"])
@@ -285,7 +286,7 @@ def footbridge(b, at, long, turn, height):
 
 def globes(b, fine, height, hard):
     """Black poles with white globes, planters beside every other one, reading boards along the river."""
-    line = LineString(CHANNEL)
+    line, rng = LineString(CHANNEL), np.random.default_rng(1982)
     for i, p in enumerate(SEEN + HIDDEN):
         if not hard.buffer(0.3).contains(shapely.Point(p)):
             continue
@@ -296,7 +297,7 @@ def globes(b, fine, height, hard):
             if hard.contains(shapely.Point(m)):
                 y = float(height(*m))
                 fine.lathe([(0.40, 0.0), (0.50, 0.75), (0.50, 0.82), (0.42, 0.82), (0.40, 0.7), (0.0, 0.7)], up(m, y), sides=14, color=(212, 202, 184), mat=CONCRETE)
-                fine.lathe([(0.40, 0.7), (0.44, 0.95), (0.25, 1.15), (0.0, 1.2)], up(m, y), sides=9, color=(72, 82, 50), mat=PLANTING)
+                mound(fine, m, y + 0.68, 0.42, 0.52, (72, 82, 50), rng, sides=9, size=0.09, leaves=70)
     for s in np.arange(9.0, line.length, 19.0):
         q, r = np.asarray(line.interpolate(s).coords[0]), np.asarray(line.interpolate(s + 0.5).coords[0])
         t = (r - q) / np.linalg.norm(r - q)

@@ -14,7 +14,7 @@ import shapely.ops
 
 from common import GAUGE_ZERO, RAW
 from mesh_format import ALWAYS, CLADDING, CONCRETE, CORRUGATED, GLASS, LAMP, MATTE, METAL, OFFICE, CIVIC, PAINT, WAREHOUSE, WITH_LAMPS, WITH_POWER, MeshBuilder, lettering, save_area, save_replaced
-from models.air import apron
+from models.air import apron, crossings
 from models.arch import Frame, ccw, equipment, flat_roof, grow, up, walls
 
 HUB = np.array([8760.0, -9150.0])
@@ -413,13 +413,17 @@ def umbrella(b, c, half, y0, rim, dish):
     ys = [y0, y0 + 0.5, low - 0.6, low + 0.25]
     size = [0.44, 0.40, 0.48, 0.66]
     rings = [np.array([up(c + corner[i] * w, y) for i in range(4)]) for w, y in zip(size, ys)]
-    glow = lambda v: 0.0035 + 0.055 * np.exp(-(((v[:, 0] - c[0]) ** 2 + (-v[:, 2] - c[1]) ** 2) / 5.5 + ((v[:, 1] - low - 0.4) / 2.6) ** 2))
-    kw = dict(color=(236, 224, 200), mat=CONCRETE, prog=WITH_LAMPS)
+    # The lamps are yellow. A surface glows in the colour it is painted, so the concrete is a little creamier close to them.
+    near = lambda v: np.exp(-(((v[:, 0] - c[0]) ** 2 + (-v[:, 2] - c[1]) ** 2) / 9.0 + ((v[:, 1] - low - 0.4) / 3.2) ** 2))
+    glow = lambda v: 0.0010 + 0.021 * near(v) ** 1.6
+    tone = lambda v: np.array([236, 222, 194]) + np.array([8, -10, -56]) * near(v)[:, None] ** 0.6
+    kw = dict(mat=CONCRETE, prog=WITH_LAMPS)
     for a, d in zip(rings, rings[1:]):
         for i in range(4):
             k = (i + 1) % 4
-            b.flat([a[i], a[k], d[k], d[i]], [(0, 1, 2, 3)], light=glow, **kw)
-    n = 4
+            p = np.array([a[i], a[k], d[k], d[i]])
+            b.flat(p, [(0, 1, 2, 3)], light=glow, color=tone(p), **kw)
+    n = 5
     g = np.linspace(0, 1, n)
     rise = rim - 0.42 - low
     for sx, sy in corner:
@@ -430,7 +434,7 @@ def umbrella(b, c, half, y0, rim, dish):
         nn = np.stack([sx * rise * (1 - vv) / half[0], -np.ones_like(uu), -sy * rise * (1 - uu) / half[1]], -1).reshape(-1, 3)
         nn /= np.linalg.norm(nn, axis=1, keepdims=True)
         tri = [t for i in range(n - 1) for k in range(n - 1) for m in [i * n + k] for t in ((m, m + n, m + n + 1), (m, m + n + 1, m + 1))]
-        b.add(q, nn, tri if sx * sy > 0 else [t[::-1] for t in tri], light=glow, **kw)
+        b.add(q, nn, tri if sx * sy > 0 else [t[::-1] for t in tri], light=glow, color=tone(q), **kw)
     edge = np.array([up(c + corner[i] * half, rim - 0.42) for i in range(4)])
     top = np.array([up(c + corner[i] * half, rim) for i in range(4)])
     middle = up(c, dish)
@@ -511,8 +515,10 @@ def jet_bridge(b, fine, head, door, y0):
     turn = float(np.arctan2(d[0], d[1]))
     yaw = turn
     floor0, floor1 = y0 + 4.7, y0 + 3.3
-    white = dict(color=(206, 208, 206), mat=CORRUGATED)
-    b.lathe([(1.9, -0.3), (1.9, 2.9), (0.0, 3.1)], center=up(door + d * 2.0, floor0), sides=14, color=(200, 202, 200), mat=PAINT)
+    # Lamps on the roof edge of the concourse shine along the tunnels; the map of light on the ground does not know them.
+    flood = lambda v: 0.0013 * np.clip((v[:, 1] - y0 - 2.0) / 5.0, 0.12, 1.0)
+    white = dict(color=(206, 208, 206), mat=CORRUGATED, light=flood, prog=WITH_LAMPS)
+    b.lathe([(1.9, -0.3), (1.9, 2.9), (0.0, 3.1)], center=up(door + d * 2.0, floor0), sides=14, color=(200, 202, 200), mat=PAINT, light=flood, prog=WITH_LAMPS)
     b.lathe([(0.45, 0), (0.45, floor0 - y0)], center=up(door + d * 2.0, y0), sides=10, color=(170, 172, 172), mat=PAINT)
     mid = 0.56
     for s0, s1, w, h in ((3.4 / L, mid, 2.6, 2.55), (mid - 0.03, 1 - 2.4 / L, 2.95, 2.85)):
@@ -520,18 +526,32 @@ def jet_bridge(b, fine, head, door, y0):
         f0, f1 = floor0 + (floor1 - floor0) * s0, floor0 + (floor1 - floor0) * s1
         b.beam(up(p, f0 + h / 2 - 0.1), up(q, f1 + h / 2 - 0.1), w, h, caps=True, **white)
         side = np.array([d[1], -d[0]])
+        # Panes in a dark frame: the lamps hang under the ceiling, so what one sees through them is darker towards the floor.
+        a, c = p + d * 0.5, q - d * 0.5
+        panes = max(2, round(float(np.linalg.norm(c - a)) / 1.35))
+        at = lambda s, o, y: up(a + (c - a) * s + o, f0 + (f1 - f0) * s + y)
         for k in (-1, 1):
-            o = side * k * (w / 2 + 0.03)
-            v = [up(p + o + d * 0.5, f0 + 1.0), up(q + o - d * 0.5, f1 + 1.0), up(q + o - d * 0.5, f1 + 2.0), up(p + o + d * 0.5, f0 + 2.0)]
-            b.flat(v if k > 0 else v[::-1], [(0, 1, 2, 3)], color=(255, 236, 200), mat=GLASS, light=0.010, prog=WITH_POWER)
-    b.box(up(head - d * 0.9, floor1 + 1.4), (3.5, 3.1, 3.0), yaw=yaw, color=(196, 198, 198), mat=PAINT)
+            o = side * k * (w / 2 + 0.02)
+            v = [at(0, o, 0.95), at(1, o, 0.95), at(1, o, 2.05), at(0, o, 2.05)]
+            b.flat(v[::k], [(0, 1, 2, 3)], color=(46, 48, 50), mat=METAL)
+            o = side * k * (w / 2 + 0.04)
+            for i in range(panes):
+                left, right = (i + 0.045) / panes, (i + 0.955) / panes
+                lamp = 0.0105 * (0.8 + 0.4 * ((i * 7 + k) % 5) / 4)
+                for foot, top, dim, bright in ((1.0, 1.36, 0.16, 0.34), (1.42, 2.0, 0.38, 1.0)):
+                    v = [at(left, o, foot), at(right, o, foot), at(right, o, top), at(left, o, top)]
+                    light = np.array([dim, dim, bright, bright]) * lamp
+                    b.flat(v[::k], [(0, 1, 2, 3)], color=(255, 232, 198), mat=GLASS, light=light[::k], prog=WITH_POWER)
+    b.box(up(head - d * 0.9, floor1 + 1.4), (3.5, 3.1, 3.0), yaw=yaw, color=(196, 198, 198), mat=PAINT, light=flood, prog=WITH_LAMPS)
     b.box(up(head + d * 0.75, floor1 + 1.35), (2.9, 2.6, 0.5), yaw=yaw, color=(38, 38, 40), mat=RUBBERISH)
     leg = head - d * 5.2
     lf = floor1 + 0.4
     for k in (-1, 1):
         o = np.array([d[1], -d[0]]) * k * 1.9
-        b.box(up(leg + o, (y0 + lf) / 2 + 0.6), (0.42, lf - y0 - 0.9, 0.42), yaw=yaw, color=(150, 152, 150), mat=PAINT, skip=("-y",))
-        fine.box(up(leg + o * 0.55, y0 + 0.55), (0.5, 1.1, 1.1), yaw=yaw, color=(30, 30, 30), mat=RUBBERISH)
+        b.box(up(leg + o, (y0 + lf) / 2 + 0.6), (0.42, lf - y0 - 0.9, 0.42), yaw=yaw, color=(150, 152, 150), mat=PAINT, skip=("-y",), light=flood, prog=WITH_LAMPS)
+        axle = np.array([d[1], -d[0]]) * k
+        fine.tube([up(leg + axle * 0.78, y0 + 0.55), up(leg + axle * 1.3, y0 + 0.55)], 0.55, sides=14, color=(34, 34, 35), mat=RUBBERISH)
+        fine.tube([up(leg + axle * 1.28, y0 + 0.55), up(leg + axle * 1.33, y0 + 0.55)], 0.27, sides=10, color=(150, 152, 150), mat=PAINT)
     b.box(up(leg, y0 + 1.15), (4.4, 0.35, 0.6), yaw=yaw, color=(150, 152, 150), mat=PAINT)
     b.box(up(head - d * 1.0, floor1 + 3.05), (0.5, 0.18, 0.5), yaw=yaw, color=(255, 240, 210), mat=LAMP, light=3.0, prog=WITH_POWER)
 
@@ -821,9 +841,14 @@ def build():
         (e0, e1), (n0, n1) = roof["e"], roof["n"]
         place(f"airport-terminal-{roof['name'].lower()}", "Passenger terminal", "Concrete umbrellas on slender stems, which Memphis calls the martini glasses. Since August 2026 the airport is named after Frederick W. Smith, who founded FedEx.", [(e0, n0), (e1, n0), (e1, n1), (e0, n1)], 90, 109)
     place("airport-concourse-b", "Concourse B", "All airlines leave from this Y-shaped concourse, which reopened after its rebuilding in February 2022.", np.reshape(j["buildings"][45]["rings"][0], (-1, 2)) / 10, 91, 110)
+    way, way_fine, houses = crossings.build()
+    at = (crossings.AT[0], 0, crossings.AT[1])
+    under = [dict(id="airport-tunnel", name="Winchester Road tunnel", detail="Runway 18C/36C and two taxiways cross over the road here, on a roof a thousand feet long.", basis="reconstructed", ring=list(crossings.lid().exterior.coords)[:4], base=19.8, top=29.2)]
+    under += [dict(id=f"airport-bridge-{k}", name="Taxiway bridge", detail="Jets on their way to and from the runways cross Winchester Road here.", basis="reconstructed", ring=d, base=f, top=31.5) for k, (d, f, _) in crossings.DECKS.items()]
+    save_area("airport.road", [{"mesh": plain(way), "at": at, "reflect": False}, {"mesh": plain(way_fine), "at": at, "fine": True, "near": 400}], under, reach=5200)
     at_hub = [p for p in places if p["id"].startswith(("airport-s2", "airport-ramp"))]
     save_area("airport", meshes, [p for p in places if p not in at_hub], reach=6500)
     save_area("airport.hub", halls_, at_hub, reach=6500)
     for name, group in groups.items():
         save_area(f"airport.signs.{name}", group)
-    save_replaced("airport", [*plans, *more, *[np.reshape(b_["rings"][0], (-1, 2)) / 10 for b_ in j["buildings"] if b_["i"] in (11, 31, 32)]])
+    save_replaced("airport", [*plans, *more, *houses, *[np.reshape(b_["rings"][0], (-1, 2)) / 10 for b_ in j["buildings"] if b_["i"] in (11, 31, 32)]])

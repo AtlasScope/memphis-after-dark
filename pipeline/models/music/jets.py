@@ -209,15 +209,15 @@ def lisa_marie(S):
     for a0, a1 in ((52, 87), (93, 128)):
         P = H.points(np.array([[1.95, 1.95], [2.75, 2.9]]), np.radians([[a0, a1], [a0 + 2 if a0 < 90 else a0, a1 if a0 < 90 else a1 - 2]]), 0.03)[0]
         facing(b, [P[0, 0], P[0, 1], P[1, 1], P[1, 0]], np.array([1.0, 1.0, 0]), color=(24, 28, 32), mat=GLASS)
-    wing = lambda s: [(0.9, 10.8, 11.1, 2.42, 1.0), (8.4, 16.7, 5.2, 3.2, 0.5), (17.6, 24.0, 3.1, 3.75, 0.26), (18.2, 24.8, 2.3, 3.8, 0.1)]
+    wing = lambda s: [(0.9, 11.5, 10.45, 2.42, 1.0), (5.6, 15.2, 6.75, 2.9, 0.68), (8.4, 17.4, 5.9, 3.2, 0.5), (17.6, 24.7, 3.15, 3.75, 0.26), (18.2, 25.4, 2.4, 3.8, 0.1)]
     tail = [(0.3, 32.3, 4.9, 4.55, 0.36), (6.6, 36.9, 2.1, 4.85, 0.14)]
     for s in (-1, 1):
         plane_wing(b, F, y, wing(s), s)
         plane_wing(b, F, y, tail, s)
-        for v, nose in ((6.85, 12.2), (12.6, 16.4)):
+        for v, nose in ((6.75, 12.5), (12.65, 16.8)):
             h = np.interp(v, [6.0, 17.6], [2.85, 3.75])
             nacelle(b, F, y, nose, s * v, h - 1.05, 4.5, 0.62)
-            edge_ = np.interp(v, [0.9, 8.4, 17.6], [10.8, 16.7, 24.0])
+            edge_ = np.interp(v, [0.9, 8.4, 17.6], [11.5, 17.4, 24.7])
             fin(b, F, y, [(h - 0.5, nose + 1.0, 4.0, 0.2), (h + 0.05, edge_ + 0.15, 3.2, 0.2)], v=s * v)
         wheels(b, F, y - 0.05, 20.4, s * 2.9, 0.5, 0.36, (-0.6, 0.6))
         b.beam(up(F(20.4, s * 2.9), y + 0.5), up(F(20.2, s * 2.7), y + 2.6), 0.26, 0.26, up=(1, 0, 0), **GREY)
@@ -232,7 +232,7 @@ def lisa_marie(S):
     # Two covered stairs on the north side.
     for u in (5.05, 29.6):
         stairs_up(S, F, u, -8.6, -1.75, y, 2.5)
-    ring = [F(-0.3, 0), F(1, 1), F(11.5, 1.8), F(24.3, 18.3), F(27.2, 18.3), F(22, 2), F(32.5, 1.5), F(36.9, 6.6), F(39.1, 6.6), F(38, 0), F(39.1, -6.6), F(36.9, -6.6), F(32.5, -1.5), F(22, -2), F(27.2, -18.3), F(24.3, -18.3), F(11.5, -1.8), F(1, -1)]
+    ring = [F(-0.3, 0), F(1, 1), F(11.5, 1.8), F(25.0, 18.3), F(27.9, 18.3), F(22, 2), F(32.5, 1.5), F(36.9, 6.6), F(39.1, 6.6), F(38, 0), F(39.1, -6.6), F(36.9, -6.6), F(32.5, -1.5), F(22, -2), F(27.9, -18.3), F(25.0, -18.3), F(11.5, -1.8), F(1, -1)]
     S.place("lisa-marie", "Lisa Marie", "Convair 880 of 1958, bought by Elvis Presley in April 1975 and named after his daughter. Beside the boulevard since February 1984.", ring, y, y + 11.4)
 
 
@@ -321,7 +321,7 @@ def ground(S):
         f.wall(0, f.L, -1.0, 4.9, 0.0, **TAN)
         f.run([(0, 0), (0.12, 0.05), (0.12, 0.4), (0, 0.42)], 4.5, **(TAN | dict(color=(136, 124, 106))))
         if i == 0:  # a porch toward the aircraft
-            f.pane(7.0, 17.5, 0.1, 2.6, 0.03, (5, 1), bar=0.06, frame=(60, 56, 50), glass=(28, 30, 32), shop=True, use=SHOP, level=0.03, cool=0.2)
+            f.pane(7.0, 17.5, 0.1, 2.6, 0.03, (5, 1), bar=0.06, frame=(60, 56, 50), glass=(28, 30, 32), shop=True, use=SHOP, level=0.0115, cool=0.2)
             roof = [f.plan(s, o) for s, o in ((5.2, 0.0), (19.4, 0.0), (19.4, 2.85), (5.2, 2.85))]
             prism(b, ccw(roof), y + 3.35, y + 3.7, bottom=True, **(TAN | dict(color=(136, 124, 106))))
             for s in np.linspace(5.5, 19.1, 6):

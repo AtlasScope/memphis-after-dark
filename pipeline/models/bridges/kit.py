@@ -305,7 +305,7 @@ def pack_steel(rec, zones):
         np.round(r["w"] * 1000).astype(np.uint16), np.round(r["d"] * 1000).astype(np.uint16),
         np.round(show[:, 0] * 65535).astype(np.uint16), np.round(show[:, 2] * 65535).astype(np.uint16),
         (r["shape"] | r["under"] << 3 | r["group"] << 4).astype(np.uint8), r["paint"].astype(np.uint8), (r["cls"] | np.clip(np.round(r["open"] * 31), 1, 31).astype(int) << 3).astype(np.uint8), seed.astype(np.uint8),
-        r["pat"][:, 0].astype(np.uint8), r["pat"][:, 1].astype(np.uint8), r["pat"][:, 2].astype(np.uint8), np.clip(np.round(r["period"] / 0.02), 1, 255).astype(np.uint8),
+        (r["pat"][:, 0] | r["layer"] << 5).astype(np.uint8), r["pat"][:, 1].astype(np.uint8), r["pat"][:, 2].astype(np.uint8), np.clip(np.round(r["period"] / 0.02), 1, 255).astype(np.uint8),
         np.round(show[:, 1] * 255).astype(np.uint8), np.round(show[:, 3] * 255).astype(np.uint8), lamp_code(r["lamp"][:, 0]), lamp_code(r["lamp"][:, 1]),
     ]
     return table, b"".join(c.astype(c.dtype.newbyteorder("<")).tobytes() for c in cols), n

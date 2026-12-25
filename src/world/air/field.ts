@@ -22,6 +22,11 @@ export const ARMS = [
   [7192, 11407, 7352, 11575],
 ] as const
 export const ROOF = 45.4
+/**
+ * The road under runway 18C and its taxiways, as in pipeline/models/air/crossings.py: middle of its western mouth (east,
+ * height, south), direction, length, and the middle and half the width of the roadways on either side.
+ */
+export const TUNNEL = { x: 7480.8, y: 19.98, z: 10278.3, dx: 0.99409, dz: -0.10854, long: 331.7, off: 7.45, half: 6.85 } as const
 /** Metres from the middle line of the concourse to its roof edge, and between the floodlights on it. */
 const EDGE = 14
 const APART = 38
@@ -136,6 +141,29 @@ export function fillField(out: LightField, d: AirfieldData, s: FieldState): void
   }
   gateLamps(out)
   out.end()
+}
+
+/** Metres to the middle line of the two arms of the concourse that have gates. */
+export function gateDistance(east: number, north: number): number {
+  let least = Infinity
+  for (const [x0, z0, x1, z1] of [ARMS[0], ARMS[2]]) {
+    const [dx, dz] = [x1 - x0, z1 - z0]
+    const s = clamp(((east - x0) * dx + (-north - z0) * dz) / (dx * dx + dz * dz), 0, 1)
+    least = Math.min(least, Math.hypot(east - x0 - dx * s, -north - z0 - dz * s))
+  }
+  return least
+}
+
+/** Lux on the pavement from the ramp masts (east, north, ground height each) and from the lamps on the concourse, as gates.glsl has it. */
+export function lampLux(masts: ArrayLike<number>, east: number, north: number): number {
+  let sum = 0
+  for (let i = 0; i < masts.length; i += 3) {
+    const d2 = (masts[i]! - east) ** 2 + (masts[i + 1]! - north) ** 2
+    if (d2 < 14400) sum += (42000 * 25) / (d2 + 625) ** 1.5
+  }
+  const d = gateDistance(east, north)
+  const off = Math.max(d - 14, 0)
+  return sum + 26 * Math.exp(-(((off - 9) / 33) ** 2)) * smoothstep(8, 13, d)
 }
 
 /** The four of those floodlights that light a gate most: how far east and south of it they hang. False away from the gates. */

@@ -21,7 +21,7 @@ def river_tower(p):
     south, east, north, west = p.faces((u0, v0, u1, v1))
     door = dict(bay=4.0, storey=st, w=3.3, h=2.5, lift=-0.12, recess=0.1, mull=(1.1, 0), bar=0.07, frame=(168, 172, 172), glass=(40, 52, 66), use=FLATS, blinds=0.45)
     band = dict(bay=4.0, storey=st, w=3.9, h=1.75, lift=0.1, recess=0.03, mull=(1.3, 0.87), bar=0.07, frame=(190, 192, 190), glass=(44, 54, 66), mirror=0.25, use=FLATS, blinds=0.25)
-    lobby = dict(bay=4.0, storey=g0, w=3.7, h=3.9, lift=-0.1, recess=0.4, mull=(1.23, 2.6), bar=0.08, frame=(60, 62, 64), use=FLATS, shop=True, level=0.03, blinds=0.1)
+    lobby = dict(bay=4.0, storey=g0, w=3.7, h=3.9, lift=-0.1, recess=0.4, mull=(1.23, 2.6), bar=0.08, frame=(60, 62, 64), use=FLATS, shop=True, level=0.017, blinds=0.1)
     end, blank = 8.6, 8.2
     for f in (north, south):
         L = f.L
@@ -305,7 +305,7 @@ def portico(p, eave):
     quads(p.b, [[f.at(-0.45, eave + 0.2, 0.4), f.at(L / 2, top + 0.1, 0.4), f.at(L / 2, top + 0.1, -10.4), f.at(-0.45, eave + 0.2, -5.0)], [f.at(L / 2, top + 0.1, 0.4), f.at(L + 0.45, eave + 0.2, 0.4), f.at(L + 0.45, eave + 0.2, -5.0), f.at(L / 2, top + 0.1, -10.4)]], **SLATE)
     ring = shapely.Point(L / 2, eave + 1.35)
     f.sheet(ring.buffer(0.62, 6).difference(ring.buffer(0.42, 6)), 0.12, 0.02, **BUFF_)
-    f.sheet(ring.buffer(0.42, 6), 0.08, 0.06, color=(255, 206, 140), mat=LAMP, light=0.02, prog=WITH_LAMPS)
+    f.sheet(ring.buffer(0.42, 6), 0.08, 0.06, color=(255, 206, 140), mat=LAMP, light=0.006, prog=WITH_LAMPS)
     g = p.face((-6.4, -24.05), (5.2, -24.05))
     for s in (2.3, 5.8, 9.3):
         g.pane(s - 0.62, s + 0.62, floor + 0.05, floor + 2.75, 0.03, (2, 4), use=FLATS, blinds=0.3, frame=(212, 209, 198))
@@ -553,7 +553,7 @@ def super8(p):
         f.blocks([(s, s + 0.95, y + 0.03, y + 2.1) for s, y in doors], 0.03 - back, faces="f", fine=True, **paint(74, 82, 100))
         # Slabs with a deep white edge, two thin rails above them, a lamp by every second door.
         f.blocks([(0, L, st * k - 0.42, st * k + 0.02) for k in range(0 if south else 1, n)], 0.0, -back, faces="ft", **white)
-        f.blocks([(0, L, st * k - 0.42, st * k - 0.4) for k in range(0 if south else 1, n)], 0.0, -back, faces="b", light=0.012, prog=WITH_LAMPS, **white)
+        f.blocks([(0, L, st * k - 0.42, st * k - 0.4) for k in range(0 if south else 1, n)], 0.0, -back, faces="b", light=0.0008, prog=WITH_LAMPS, **white)
         f.blocks([(0, L, st * k + h, st * k + h + 0.045) for k in range(0 if south else 1, n) for h in (0.55, 1.02)], -0.03, -0.08, faces="ftb", fine=True, **white)
         f.blocks([(s - 0.02, s + 0.02, st * k, st * k + 1.02) for k in range(0 if south else 1, n) for s in np.arange(w / 2, L, w)], -0.03, faces="f", fine=True, **white)
         f.blocks([(s - 0.12, s + 0.12, y + 2.2, y + 2.36) for s, y in doors[::2]], 0.1 - back, 0.02 - back, faces="fb", fine=True, color=(255, 226, 180), mat=LAMP, light=2.2, prog=WITH_LAMPS)

@@ -1,6 +1,6 @@
 #include <mad_lightmap>
 uniform vec3 uKeyDir, uKeyColor;
-uniform float uCloudShadow, uClipY;
+uniform float uCloudShadow, uClipY, uPixel;
 #include <wire_light>
 in vec3 vWorld;
 in vec3 vAlong;
@@ -27,7 +27,11 @@ void main() {
     albedo = vec3(0.20, 0.17, 0.155);
     shine = 0.10; spread = 0.25;
   }
-  float cover = coverOf(vPlace.x, r / px) * vLoad.y;
+  // The eye tells finer lines apart than a screen does, so what is thinner than a pixel is drawn up to 1.7 times as wide:
+  // then a wire stays as plain against the sky as it is to somebody who stands there
+  float wide = r / px;
+  wide *= mix(clamp(uPixel / 0.00038, 1.0, 1.7), 1.0, smoothstep(0.15, 0.6, wide));
+  float cover = coverOf(vPlace.x, wide) * vLoad.y;
   if (cover < 0.0015) discard;
   vec3 V = normalize(uCam - vWorld), T = normalize(vAlong);
   vec3 c = cylinder(albedo, shine, spread, T, V, cloudShadeAt(vWorld.xz));

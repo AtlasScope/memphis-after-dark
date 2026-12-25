@@ -246,7 +246,7 @@ def cottage(S):
     walls(b, ring, FL - 0.12, EAVE, **BOARDS)
     for s in (1.15, 3.1):
         opening(west, s, 0.85, FL + 0.5, FL + 2.2)
-    opening(west, 4.8, 1.0, FL, FL + 2.25, door=True, level=0.03)
+    opening(west, 4.8, 1.0, FL, FL + 2.25, door=True, level=0.014)
     opening(west, 6.85, 1.25, FL + 0.5, FL + 2.2)
     west.blocks([(5.6, 6.0, FL + 1.35, FL + 1.85)], 0.04, 0.0, color=(70, 48, 34), mat=PAINT)
     for f in (west, north):

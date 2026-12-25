@@ -17,6 +17,8 @@ export interface RiverSource {
   traffic: Traffic
   /** Mean speed ft/s and flow ft3/s by stage, from the measurements at the Memphis gauge. */
   discharge(stage: number): number
+  /** Asks for a recorded day. The channel is registered anew once it is there, so that whoever has drawn the river asks again. */
+  need?(day: string): void
 }
 
 interface Passage {
@@ -281,7 +283,11 @@ export function riverChannel(city: City, source: RiverSource): Channel {
     activity: (ms) => {
       if (city.levers.riverClosed) return 0.04
       const list = passages(ms - 5400000, ms + 5400000)
-      if (!list.length && !traffic.days.has(choose(ms).entry.day)) return 0.3
+      const { day } = choose(ms).entry
+      if (!list.length && !traffic.days.has(day)) {
+        source.need?.(day)
+        return 0.3
+      }
       // Big tows count for more; each is felt for about an hour and a half around its passage.
       const sum = list.reduce((t, p) => t + Math.exp(-(((ms - p.ms) / 2700000) ** 2)) * (0.45 + (p.tow?.barges.length ?? 0) / 40), 0)
       return clamp(0.08 + sum * 0.55, 0, 1.2)

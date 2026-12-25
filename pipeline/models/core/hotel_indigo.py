@@ -1,6 +1,6 @@
 """Hotel Indigo, built in 1963 as the Sterick North Garage and Hotel: six parking decks under three floors of rooms round a pool.
 
-The west front is measured in a street photograph of 2023, whose camera follows from the surveyed Dermon Building behind
+The west front is measured in a street photograph of May 2026, whose camera follows from the surveyed Dermon Building behind
 it. The other sides and the plan come from the photographs and floor plans of the National Register nomination of 2017.
 """
 import numpy as np
@@ -15,7 +15,7 @@ FLOOR, STOREY, TOP = 26.2, 2.66, 34.2  # first floor of rooms, one storey, roof
 LOW, HIGH = (4.5, 9.8), (20.1, 25.4)  # the two bands of concrete fins, all cast to one length
 COLUMNS = np.array([1.0, 7.15, 13.35, 19.6, 25.8, 32.0, 38.2])  # north and south sides, counted from the west
 
-WHITE, SHADE, FIN = matte(226, 227, 225), matte(150, 151, 150), paint(236, 237, 235)
+WHITE, SHADE, FIN = matte(207, 209, 208), matte(140, 141, 141), paint(221, 223, 222)
 PANEL, PIPE, GLAZED = paint(204, 213, 218), paint(214, 216, 214), (62, 64, 66)
 ROOM = dict(w=1.07, h=1.5, lift=0.08, recess=0.06, bar=0.045, frame=(214, 215, 213), use=HOTEL, blinds=0.62)
 GLOBE = Stamp(lambda b: b.lathe([(0.0, -0.17), (0.12, -0.12), (0.17, 0.0), (0.12, 0.12), (0.0, 0.17)], sides=8, color=(255, 226, 180), mat=LAMP, light=0.9, prog=WITH_POWER))
@@ -30,9 +30,9 @@ def _deck(f, s0, s1, k, beam=1.1, deep=0.95, gap=0.5, rail=True):
     """One parking level: the edge of its floor, the beam set back below it, and the dark gap up to the next one."""
     y = _level(k)
     ceiling = (FLOOR - 0.2 if k == DECKS - 1 else y + RISE) - beam
-    f.blocks([(s0, s1, y, y + EDGE)], 0.0, -deep - gap, faces="fbt", **WHITE)
+    f.blocks([(s0, s1, y, y + EDGE)], 0.0, -deep - gap, faces="fbt", soft=0.4, **WHITE)
     if beam:
-        f.blocks([(s0, s1, ceiling, ceiling + beam)], -deep, -deep - gap, faces="fb", **WHITE)
+        f.blocks([(s0, s1, ceiling, ceiling + beam)], -deep, -deep - gap, faces="fb", soft=0.35, ao=0.6, **WHITE)
     n = max(1, round((s1 - s0) / 7.6))
     f.win(s0, s1, y + EDGE, ceiling, 1, n, dict(w=(s1 - s0) / n - 0.02, h=ceiling - y - EDGE - 0.02, recess=0.9, bar=0.002, frame=SHADE["color"], deck=True, use=PARKING),
           out=-deep - gap, **SHADE)
@@ -176,15 +176,13 @@ def _street(p, W):
     W.blocks([(40.95, L - 0.8, g - 1, head)], in_ + 0.05, in_ - 0.4, faces="fl", **WHITE)
     W.blocks([(L - 0.8, L, g - 1, head + 0.1)], 0.0, -1.4, faces="flr", **WHITE)
     W.blocks([(L - 0.62, L - 0.2, 2.28, 2.56)], 0.012, 0.0, faces="f", fine=True, **paint(150, 34, 34))
-    W.text("F.D.C.", L - 0.41, 2.36, 0.11, 0.016, "archivo-black", True, depth=0.002, color=(240, 238, 232), mat=PAINT)
+    W.text("F.D.C.", L - 0.41, 2.38, 0.08, 0.016, "archivo-black", True, depth=0.002, color=(240, 238, 232), mat=PAINT)
     for s in (12.9, 18.2, 31.3):  # planters at the kerb side of the walk
         y = W.low(s, 1.7)
         W.blocks([(s - 0.85, s + 0.85, y - 0.1, y + 0.85)], 2.1, 1.35, faces="flrtbi", **paint(58, 64, 70))
-        W.studs(np.linspace(s - 0.62, s + 0.62, 5), 0.3, y + 0.85, y + 1.2, 1.95, 1.5, "flrti", True, **planting(74, 84, 52))
-
-
-def planting(*c):
-    return {"color": c, "mat": PLANTING}
+        W.blocks([(s - 0.8, s + 0.8, y + 0.6, y + 0.78)], 2.05, 1.4, faces="t", fine=True, **matte(58, 46, 36))
+        for k in range(3):
+            bush(d, W.at(s - 0.5 + 0.5 * k, y + 0.74, 1.72), 0.27, 0.42 + 0.14 * (k % 2), 60 + k + int(s), (78, 90, 54), 7, 22)
 
 
 def _signs(p, W):
@@ -199,12 +197,11 @@ def _signs(p, W):
         if (np.array(f.o) @ (a - (q + r) / 2)) < 0:
             f = p.face(tuple(c), tuple(a))
         f.wall(0, f.L, h0, h1, **ink)
-        for words, h, font in (("hotel", h1 - 1.22, "josefin-sans"), ("INDIGO", h0 + 1.62, "josefin-sans")):
-            b.text(words, f.at(f.L / 2 - 0.24, h, 0.03), right=(0, -1, 0), up=f.right, cap=0.56, font=font, weight=700, depth=0.06, side=(150, 152, 152), light=0.12, prog=WITH_POWER, **pale)
+        for words, h in (("hotel", h1 - 1.07), ("INDIGO", h1 - 3.59)):
+            b.text(words, f.at(f.L / 2 - 0.22, h, 0.03), right=(0, -1, 0), up=f.right, cap=0.44, font="josefin-sans", weight=700, depth=0.06, side=(150, 152, 152), light=0.12, prog=WITH_POWER, **pale)
         for k in range(6):  # the flower between the two words
             e = np.radians(60 * k + 20)
-            b.flat([f.at(f.L / 2 + 0.05 * np.cos(e), h1 - 2.3 + 0.05 * np.sin(e), 0.05), f.at(f.L / 2 + 0.3 * np.cos(e - 0.32), h1 - 2.3 + 0.3 * np.sin(e - 0.32), 0.05),
-                    f.at(f.L / 2 + 0.3 * np.cos(e + 0.32), h1 - 2.3 + 0.3 * np.sin(e + 0.32), 0.05)], [(0, 1, 2)], light=0.12, prog=WITH_POWER, **pale)
+            b.flat([f.at(f.L / 2 + r * np.cos(e + x), h1 - 2.09 + r * np.sin(e + x), 0.05) for r, x in ((0.05, 0), (0.25, -0.32), (0.25, 0.32))], [(0, 1, 2)], light=0.12, prog=WITH_POWER, **pale)
     front = p.face(tuple(r - t), tuple(r + t))
     front = front if np.array(front.o) @ np.array(W.o) > 0 else p.face(tuple(r + t), tuple(r - t))
     front.blocks([(0, front.L, h0, h1)], 0.0, far - near, faces="ftb", **ink)
@@ -227,13 +224,12 @@ def _signs(p, W):
         f.text("& JAMS", m, h - 0.34, 0.17, 0.018, "alfa-slab-one", True, depth=0.004, color=(176, 84, 52), mat=PAINT)
     d.beam(W.at(s, h, 0.1), W.at(s, h, o - rx + 0.03), 0.16, 0.2, **ink)
     # The name on the edge of the roof.
-    look = dict(font="josefin-sans", weight=700, side=(40, 42, 46), depth=0.16, light=0.3, prog=WITH_POWER, mat=PAINT, color=(236, 237, 236))
-    W.text("hotel", 2.55, TOP + 0.35, 1.42, -0.12, **{k: v for k, v in look.items()})
-    W.text("INDIGO", 10.95, TOP + 0.35, 1.5, -0.12, spacing=0.14, **look)
+    look = dict(font="josefin-sans", weight=700, side=(40, 42, 46), depth=0.16, light=0.2, prog=WITH_POWER, mat=PAINT, color=(236, 237, 236))
+    W.text("hotel", 2.5, TOP + 0.35, 1.42, -0.12, **look)
+    W.text("INDIGO", 11.1, TOP + 0.35, 1.47, -0.12, **look)
     for k in range(6):
         e = np.radians(60 * k + 20)
-        b.flat([W.at(5.95 + 0.12 * np.cos(e), TOP + 1.15 + 0.12 * np.sin(e), 0.04), W.at(5.95 + 0.72 * np.cos(e - 0.32), TOP + 1.15 + 0.72 * np.sin(e - 0.32), 0.04),
-                W.at(5.95 + 0.72 * np.cos(e + 0.32), TOP + 1.15 + 0.72 * np.sin(e + 0.32), 0.04)], [(0, 1, 2)], light=0.3, prog=WITH_POWER, mat=PAINT, color=(236, 237, 236))
+        b.flat([W.at(5.95 + r * np.cos(e + x), TOP + 1.15 + r * np.sin(e + x), 0.04) for r, x in ((0.12, 0), (0.72, -0.32), (0.72, 0.32))], [(0, 1, 2)], light=0.2, prog=WITH_POWER, mat=PAINT, color=(236, 237, 236))
     W.blocks([(0.2, 15.2, TOP + 0.2, TOP + 0.28)], -0.1, -0.2, faces="ftbi", fine=True, **ink)
 
 
@@ -327,7 +323,11 @@ def _south(p, S):
     S.win(8.8, L, FLOOR - 0.2, TOP, 3, 8, dict(w=2.6, h=1.3, lift=0.1, recess=0.1, mull=(0.65, 0.65), bar=0.05, frame=(96, 98, 98), use=HOTEL, blinds=0.5), **WHITE)
     S.blocks([(0, L, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftb", **WHITE)
     # Steel bridge to the garage of the Sterick Building, and the low roof over the way to the lifts.
-    p.b.box(up((-7.7, V0 - 2.15), 17.1), (2.6, 3.8, 4.7), **(metal(82, 66, 56) | {"mat": PAINT}))
+    for q, r in (((-9.0, V0), (-9.0, V0 - 4.5)), ((-6.4, V0 - 4.5), (-6.4, V0))):
+        f = p.face(q, r)
+        f.wall(0, f.L, 15.2, 19.0, color=(104, 92, 82), mat=CORRUGATED)
+    lid(p.b, rect(-9.1, V0 - 4.5, -6.3, V0), 19.02, **paint(74, 66, 60))
+    p.b.box(up((-7.7, V0 - 2.25), 15.05), (2.7, 0.5, 4.5), **paint(44, 38, 34))
     p.b.box(up((-12.6, V0 - 2.1), 5.3), (6.4, 0.25, 4.2), **paint(70, 70, 70))
 
 
@@ -366,7 +366,7 @@ def _roof(p):
         d.box(up((-2.9, 13.1), y + STOREY - 0.05), (4.4, 0.12, 1.7), **steel)
     for u, v in ((-5.1, 13.8), (-0.7, 13.8), (-5.1, 9.5), (-0.7, 9.5)):
         d.box(up((u, v), FLOOR + 3.2), (0.14, 6.4, 0.14), **steel)
-    deck = matte(222, 219, 215)
+    deck = matte(198, 196, 192)
     ring = rect(U0, V0, U1, V1)
     lid(b, ring, TOP, [court], **deck)
     for r, h in ((rect(-20.6, -22.9, -16.0, -16.9), 39.3), (rect(8.6, 7.6, 15.2, 11.6), 37.0)):
