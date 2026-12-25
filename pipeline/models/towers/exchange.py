@@ -13,6 +13,13 @@ from .parts import Site, deck, tip, urn
 
 BROWN, SPANDREL, TERRA, BASE, WHITE = (146, 123, 109), (131, 111, 98), (232, 226, 210), (224, 216, 198), (236, 238, 236)
 COPPER, DARK, STUCCO = (128, 184, 164), (52, 92, 84), (232, 230, 222)
+# The two strips of worn copper on the river side, from north to south, as in the drone photograph of February 2026.
+WORN = (
+    [(121, 168, 145), (144, 162, 147), (136, 143, 135), (135, 150, 136), (108, 108, 104), (115, 116, 107), (118, 114, 114), (98, 98, 95),
+     (110, 114, 109), (128, 146, 127), (113, 150, 125), (66, 149, 121), (63, 138, 120), (86, 171, 152), (91, 165, 146), (116, 190, 166)],
+    [(121, 162, 144), (153, 183, 165), (170, 197, 172), (168, 198, 172), (167, 178, 163), (185, 194, 170), (159, 161, 157), (148, 154, 149),
+     (134, 144, 141), (125, 136, 131), (140, 162, 149), (137, 195, 174), (123, 191, 168), (140, 202, 181), (131, 180, 160), (137, 194, 174)],
+)
 S, ROW0 = 3.45, 62.75
 ROW = lambda k: ROW0 - k * S     # middle of the k-th row of windows from the top
 LINE = lambda k: ROW(k) + S / 2  # floor line above it
@@ -81,7 +88,6 @@ def balcony(b, fine, w, heads, seed, ends):
     """White balcony on scrolled brackets; part of its balustrade has gone and shows the wood behind."""
     white = dict(color=TERRA, mat=CONCRETE)
     over = lambda q: (-q * ends[0], w.length + q * ends[1])
-    w.moulds(b, *over(0.95), 53.55, [(0, 0), (0.35, 0.0), (0.45, 0.25), (0.85, 0.32), (0.95, 0.42), (0.95, 0.72), (0, 0.78)], **white)
     scroll = [(0.0, 0.0), (0.22, 0.05), (0.3, 0.5), (0.24, 0.8), (0.5, 1.25), (0.74, 1.4), (0.74, 1.62), (0.0, 1.62)]
     heads = np.asarray(heads)
     w.moulds(b, heads - 0.26, heads + 0.26, 51.95, scroll, **white)
@@ -96,16 +102,36 @@ def balcony(b, fine, w, heads, seed, ends):
     w.boxes(fine, [(x - 0.08, x + 0.08, 54.3, 55.06, 0.76, 0.9) for x in s[here]], skip="TB", color=(236, 230, 214), mat=CONCRETE)
     w.boxes(fine, [(x - 0.03, x + 0.03, 54.3, 55.06, 0.8, 0.86) for x in s[~here]], skip="TB", color=(196, 160, 108), mat=PAINT)
     w.boxes(b, [(c - 0.24, c + 0.24, 54.3, 55.3, 0.62, 0.96) for c in heads], **white)
-    # Moulding above the storey behind the balcony.
-    w.moulds(b, *over(0.75), 57.1, [(0.3, 0), (0.42, 0.0), (0.42, 0.35), (0.62, 0.45), (0.75, 0.62), (0.75, 0.85), (0.3, 1.0)], **white)
+
+
+def running(b, s):
+    """What runs round the tower: the cornice of the base, the moulding of the ornamented storey, the balcony, the moulding over
+    the storey behind it and the copper cornice, black underneath. That one turns both western corners and ends two metres on;
+    between its ends the river side has a flat copper band in two strips."""
+    street = [(U0, V0), (U1, V0), (U1, V1), (U0, V1)]
+    d, terra, copper = 0.42, dict(color=TERRA, mat=CONCRETE), dict(color=COPPER, mat=PAINT)
+    s.mould(b, street, 13.3, [(d, 0), (d + 0.12, 0.05), (d + 0.12, 0.35), (d + 0.28, 0.42), (d + 0.28, 0.8), (d + 0.62, 0.92), (d + 0.75, 1.15), (d + 0.75, 1.32), (0.3, 1.45)], color=BASE, mat=STONE)
+    s.mould(b, street, 19.65, [(0.36, 0), (0.6, 0.12), (0.6, 0.35), (0.3, 0.45)], **terra)
+    s.mould(b, street, 53.55, [(0, 0), (0.35, 0.0), (0.45, 0.25), (0.85, 0.32), (0.95, 0.42), (0.95, 0.72), (0, 0.78)], **terra)
+    s.mould(b, street, 57.1, [(0.3, 0), (0.42, 0.0), (0.42, 0.35), (0.62, 0.45), (0.75, 0.62), (0.75, 0.85), (0.3, 1.0)], **terra)
+    path = [(U0, V0 + 2.0), *street, (U0, V1 - 2.0)]
+    soffit, front = [(0.0, 0.0), (0.4, 0.05), (0.4, 0.5), (0.86, 0.62)], [(0.86, 0.62), (0.9, 0.92), (0.98, 1.14), (0.98, 1.24), (0.0, 1.4)]
+    s.mould(b, path, 64.65, soffit, ends=False, color=DARK, mat=PAINT, ao=0.7)
+    s.mould(b, path, 64.65, front, ends=False, **copper)
+    for p, q in ((V0 + 2.02, V0 + 2.0), (V1 - 2.0, V1 - 2.02)):
+        s.mould(b, [(U0, p), (U0, q)], 64.65, soffit + front[1:], **copper)
+    w = s.faces(U0, V0, U1, V1)["W"]
+    at = np.array([0.35, 1.55, w.length - 1.55, w.length - 0.35])
+    w.moulds(b, at - 0.2, at + 0.2, 63.75, [(0.0, 0.0), (0.48, 0.1), (0.44, 0.6), (0.8, 1.15), (0.8, 1.5), (0.0, 1.5)], color=DARK, mat=PAINT)
+    x = np.linspace(2.0, w.length - 2.0, len(WORN[0]) + 1)
+    for x0, x1, upper, lower in zip(x, x[1:], *WORN):
+        w.moulds(b, x0, x1, 64.72, [(0.06, 0.0), (0.34, 0.06), (0.34, 0.24), (0.0, 0.93)], ends=False, color=upper, mat=PAINT)
+        w.boxes(b, [(x0, x1, 63.95, 64.74, 0, 0.08)], skip="LRT", color=lower, mat=PAINT)
 
 
 def eaves(b, fine, w, heads):
-    """Copper cornice on brackets, black underneath, green on top."""
-    copper = dict(color=COPPER, mat=PAINT)
+    """Brackets and small blocks under the copper cornice."""
     heads = np.asarray(heads)
-    w.moulds(b, -0.95, w.length + 0.95, 64.65, [(0.3, 0), (0.4, 0.05), (0.4, 0.5), (0.86, 0.62)], color=DARK, mat=PAINT, ao=0.7)
-    w.moulds(b, -0.95, w.length + 0.95, 65.27, [(0.86, 0), (0.9, 0.3), (0.98, 0.52), (0.98, 0.62), (0.0, 0.78)], **copper)
     w.moulds(b, heads - 0.2, heads + 0.2, 63.75, [(0.3, 0.0), (0.48, 0.1), (0.44, 0.6), (0.8, 1.15), (0.8, 1.5), (0.3, 1.5)], color=DARK, mat=PAINT)
     n = int(w.length / 0.72)
     x = (np.arange(n) + 0.5) * w.length / n
@@ -113,7 +139,7 @@ def eaves(b, fine, w, heads):
 
 
 def dormer(b, fine, w, s, middle, g):
-    """Round-headed window in a copper frame; the middle one of three carries a pediment."""
+    """Round-headed window in a copper frame; towards the streets the middle one of three carries a pediment."""
     copper, deep = dict(color=(120, 176, 156), mat=PAINT), 1.75
     frame = arch_shape(0, 2.6, 67.5, 71.05, steps=8).difference(arch_shape(0, 1.7, 67.3, 70.6, steps=8))
     w.plate(b, frame, -deep, 0.12, at=((s, 0.0),), **copper)
@@ -160,7 +186,7 @@ def mansard(b, fine, s, v0, v1, g, dormers):
                 tone = 1 + 0.022 * streak[k] * (0.4 + r / m) + 0.018 * rng.normal()
                 x, y = (k + 0.5) / n, (r + 0.5) / m
                 worn = np.clip(1.15 - ((x - 0.5) / 0.52) ** 2 - ((y - 0.62) / 0.6) ** 2, 0, 1)
-                base = np.array(COPPER) * tone + np.array([40, 12, -52]) * warm * worn
+                base = np.array(COPPER) * tone + np.array([35, 8, -42]) * warm * worn
                 b.flat([pt(k / n, r / m), pt((k + 1) / n, r / m), pt((k + 1) / n, (r + 1) / m), pt(k / n, (r + 1) / m)], [(0, 1, 2, 3)], color=np.clip(base, 0, 255), mat=PAINT)
         nrm = np.cross(np.array(s.at(*c, z0)) - s.at(*a, z0), np.array(s.at(*p, z1)) - s.at(*a, z0))
         nrm /= np.linalg.norm(nrm)
@@ -182,7 +208,7 @@ def mansard(b, fine, s, v0, v1, g, dormers):
     for side, centres in dormers.items():
         w = s.faces(*foot)[side]
         for k, c in enumerate(centres):
-            dormer(b, fine, w, c, k == 1, g)
+            dormer(b, fine, w, c, k == 1 and side != "W", g)
 
 
 def shaft(b, fine, s, g):
@@ -280,7 +306,8 @@ def rear(b, fine, s, g):
         w = s.face(p, q)
         w.wall(b, 0, w.length, base, lo, **white)
         w.wall(b, 0, w.length, lo, LINE(1), part=g["court"], cols=2, rows=k1, **white)
-    f.wall(b, a, c, 59.9, 70.6, **brick)
+    f.wall(b, a, c, 59.9, 67.4, **brick)
+    f.wall(b, at(8.42), at(COURT[0] - 0.42), 67.4, 70.6, **brick)  # up to the feet of both mansards
     for p, q in (((U0, COURT[0] - 0.4), (9.9, COURT[0] - 0.4)), ((9.9, 8.4), (U0, 8.4))):  # towards the slopes of the mansards
         s.face(p, q).wall(b, 0, 9.9 - U0, 66.4, 70.35, **brick)
     f.boxes(b, [(a - 0.2, c + 0.2, 59.75, 60.15, -0.4, 0.12)], skip="", color=(206, 196, 178), mat=STONE)
@@ -291,10 +318,11 @@ def rear(b, fine, s, g):
             for i in (-0.55, 0.55):
                 f.wall(b, q + i - 0.42, q + i + 0.42, z - 0.95, z + 0.95, d=0.03, part=g["slim"], cols=1, rows=1, color=(150, 140, 130), mat=PAINT)
             f.boxes(b, [(q - 1.05, q + 1.05, z - 1.1, z - 0.96, 0, 0.1)], color=(196, 190, 178), mat=STONE)
-    f.boxes(b, [(a, c, 64.9, 65.5, 0, 0.35)], skip="", color=(120, 100, 84), mat=PAINT)
-    f.boxes(b, [(a, c, 70.4, 70.7, -0.4, 0.15)], skip="", color=(122, 80, 66), mat=PAINT)
-    for p, q in ((-0.95, a), (c, f.length + 0.95)):
-        f.moulds(b, p, q, 64.75, [(0, 0), (0.3, 0.1), (0.7, 0.5), (0.82, 0.8), (0.82, 1.0), (0, 1.15)], color=COPPER, mat=PAINT)
+        # Round windows between the pairs.
+        f.plate(b, shapely.Point(0, 0).buffer(0.56, quad_segs=4), 0.0, 0.07, at=[(m - 2.35, z + 0.35), (m + 2.35, z + 0.35)], color=(196, 190, 178), mat=STONE)
+        f.plate(b, shapely.Point(0, 0).buffer(0.38, quad_segs=4), 0.07, 0.08, at=[(m - 2.35, z + 0.35), (m + 2.35, z + 0.35)], color=(40, 40, 42), mat=GLASS)
+    for p, q, tone in ((at(8.42), 28.7, (120, 96, 92)), (28.7, at(COURT[0] - 0.42), (150, 204, 186))):
+        f.boxes(b, [(p, q, 70.4, 70.7, -0.4, 0.15)], skip="", color=tone, mat=PAINT)
 
 
 def roofs(b, fine, s):
@@ -355,8 +383,7 @@ def base(b, fine, s, g):
         w.plate(fine, shapely.union_all([*fan, half, shapely.box(-1.2, 10.93, 1.2, 11.07)]).intersection(shapely.box(-2, 10.9, 2, 13)), d - 0.5, d - 0.42, at=[(c, 0) for c in arched], color=(58, 42, 36), mat=PAINT)
         for c in plain:  # cartouche over the plain windows
             w.plate(fine, shapely.box(-0.85, -0.65, 0.85, 0.65).difference(shapely.box(-0.55, -0.4, 0.55, 0.4)), d, d + 0.1, at=((c, 11.6),), **stone)
-        # Main cornice with dentils.
-        w.moulds(b, *over(d + 0.75), 13.3, [(d, 0), (d + 0.12, 0.05), (d + 0.12, 0.35), (d + 0.28, 0.42), (d + 0.28, 0.8), (d + 0.62, 0.92), (d + 0.75, 1.15), (d + 0.75, 1.32), (0.3, 1.45)], **stone)
+        # Dentils of the main cornice.
         s0, s1 = over(d)
         n = int((s1 - s0) / 0.42)
         t = s0 + (np.arange(n) + 0.5) * (s1 - s0) / n
@@ -372,7 +399,6 @@ def base(b, fine, s, g):
         strip = shapely.box(-0.26, 15.5, 0.26, 18.3)
         w.plate(fine, strip.difference(shapely.box(-0.18, 15.6, 0.18, 18.2)), 0.36, 0.44, at=[(q, 0) for q in gaps], color=(238, 232, 218), mat=CONCRETE)
         w.plate(fine, shapely.union_all([shapely.Point(0, 15.85 + 0.36 * i).buffer(0.14, quad_segs=2) for i in range(7)]), 0.36, 0.46, at=[(q, 0) for q in gaps], color=(238, 232, 218), mat=CONCRETE)
-        w.moulds(b, *over(0.6), 19.65, [(0.36, 0), (0.6, 0.12), (0.6, 0.35), (0.3, 0.45)], color=TERRA, mat=CONCRETE)
         w.boxes(b, [(*over(0.45), 18.6, 18.72, 0.3, 0.45)], skip="", color=TERRA, mat=CONCRETE)
         n = int(w.length / 1.05)
         swag = shapely.Polygon([(-0.5, 0.2), (-0.3, -0.12), (0, -0.24), (0.3, -0.12), (0.5, 0.2), (0.3, 0.1), (0, 0.0), (-0.3, 0.1)])
@@ -449,12 +475,13 @@ def neighbour(b, fine, s):
     west.wall(b, 0, west.length, foot, 22.2, **brick)
     west.boxes(b, [(0.4, west.length, 20.0, 22.2, -0.35, 0)], skip="FB", back=True, **brick)
     east.wall(b, 0, east.length, foot, 21.2, **brick)
+    east.boxes(b, [(0, east.length, 20.0, 21.2, -0.35, 0)], skip="FB", back=True, **brick)
     south.wall(b, 0, south.length, foot, 0.8, **brick)
     south.wall(b, 0, south.length, 0.8, 0.8 + 6 * gap, part=one, cols=5, rows=6, **brick)
     south.wall(b, 0, south.length, 0.8 + 6 * gap, 20.8, **brick)
     south.boxes(b, [(0, south.length, 20.0, 20.8, -0.35, 0)], skip="FB", back=True, **brick)
     w.boxes(b, [(0, L, 20.0, 22.0, -0.4, -0.24)], skip="FTB", back=True, **brick)
-    b.flat([s.at(u0, v0, 20.3), s.at(u1, v0, 20.3), s.at(u1, v1, 21.6), s.at(u0, v1, 21.6)], [(0, 1, 2, 3)], **roof)
+    b.flat([s.at(u0, v0, 20.3), s.at(u1, v0, 20.3), s.at(u1, v1 - 0.4, 21.57), s.at(u0, v1 - 0.4, 21.57)], [(0, 1, 2, 3)], **roof)
     s.box(b, -15.9, 6.8, u1, 14.8, 20.5, 25.6, **brick)
     s.box(b, -19.0, 13.0, -14.5, 19.0, 21.0, 23.2, color=(168, 164, 154))
     equipment(fine, s.rect(-23.2, 2.6, -16.8, 12.0), s.y(20.75), seed=9, density=1.5, big=False)
@@ -520,6 +547,7 @@ def build(b, fine, origin):
     for i, (w, n) in enumerate(((2.65, 3), (3.3, 3), (4.7, 4), (2.35, 2), (2.6, 3))):  # the same sashes without wall round them
         g[("fit", w)] = b.glazing(bay=w, storey=H, w=w - 0.02, h=H - 0.02, mull=(w / n if n % 2 == 0 else 0, H / 2), frame=WHITE, glass=(40, 42, 46), blinds=0.6, use=FLATS, bar=0.05, recess=0.06, seed=0.51 + 0.02 * i)
     shaft(b, fine, s, g)
+    running(b, s)
     rear(b, fine, s, g)
     roofs(b, fine, s)
     e = [c for c, *_ in LONG]

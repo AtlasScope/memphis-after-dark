@@ -159,10 +159,10 @@ def tower(m, f):
         blk(m, p[0] - 0.11, p[0] + 0.11, p[1] - 0.11, p[1] + 0.11, y0, 13.9, skip="tb", **STEEL)
     for y in (12.66, 13.02):
         for p, q in zip(posts, posts[1:] + posts[:1]):
-            m.beam(up(p, y), up(q, y), 0.09, 0.10, **STEEL)
+            m.beam(up(p, y), up(q, y), 0.09, 0.10, caps=True, **STEEL)
     for p in posts:  # struts under the roof's edge
         out = (p[0] + np.sign(p[0] + 33.1) * 0.45, p[1] + np.sign(p[1] + 55.4) * 0.45)
-        f.beam(up(p, 12.9), up(out, 13.72), 0.07, 0.07, **STEEL)
+        f.beam(up(p, 12.9), up(out, 13.72), 0.07, 0.07, caps=True, **STEEL)
     tilt = lambda u: 14.20 + (u + 31.25) * 0.075
     plate = [(-35.15, -57.38), (-31.22, -57.38), (-31.22, -53.18), (-35.15, -53.18)]
     slope(m, [(*p, tilt(p[0])) for p in plate], thick=0.36, **STEEL)
@@ -170,17 +170,17 @@ def tower(m, f):
     m.flat([up(p, tilt(p[0]) + 0.03) for p in inner], [(0, 1, 2, 3)], color=(214, 212, 206), mat=MATTE)
     m.flat([up(p, tilt(p[0]) - 0.39) for p in grow(plate, -0.05)], [(3, 2, 1, 0)], color=(206, 200, 198), mat=PAINT, light=0.0008, prog=WITH_LAMPS)
     for v in np.linspace(-57.0, -53.6, 8):
-        f.beam(up((-35.05, v), tilt(-35.0) - 0.40), up((-31.3, v), tilt(-31.4) - 0.40), 0.05, 0.03, color=(176, 168, 166), mat=PAINT)
+        f.beam(up((-35.05, v), tilt(-35.0) - 0.40), up((-31.3, v), tilt(-31.4) - 0.40), 0.05, 0.03, caps=True, color=(176, 168, 166), mat=PAINT)
     c, bronze = (-33.1, -55.25), dict(color=(78, 74, 66), mat=PAINT)
     spun(m, [(0.55, 11.74), (0.575, 11.77), (0.52, 11.90), (0.44, 12.05), (0.385, 12.25), (0.36, 12.42), (0.27, 12.53), (0.0, 12.57)], up(c, 0), **bronze)
     soffit(m, [(c[0] + 0.55 * np.cos(a), c[1] + 0.55 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 16, endpoint=False)], 11.76, color=(26, 25, 24), mat=MATTE)
-    f.beam(up((-34.6, c[1]), 12.66), up((-31.62, c[1]), 12.66), 0.12, 0.14, **STEEL)
+    f.beam(up((-34.6, c[1]), 12.66), up((-31.62, c[1]), 12.66), 0.12, 0.14, caps=True, **STEEL)
     ringed, u, iron = np.linspace(0, 2 * np.pi, 25), c[0] + 0.70, dict(color=(66, 62, 60), mat=PAINT)
     f.tube([up((u, c[1] + 0.60 * np.cos(a)), 11.98 + 0.60 * np.sin(a)) for a in ringed], [0.03] * 25, sides=6, **iron)
     for a in ringed[:-1:6]:
         f.beam(up((u, c[1]), 11.98), up((u, c[1] + 0.58 * np.cos(a + 0.4)), 11.98 + 0.58 * np.sin(a + 0.4)), 0.04, 0.03, **iron)
     for s in (-0.9, -0.35, 0.35, 0.9):  # rods from the yoke up to the roof
-        f.beam(up((c[0], c[1] + 0.1 * s), 12.70), up((c[0], c[1] + 0.9 * s), 13.66), 0.045, 0.045, **STEEL)
+        f.beam(up((c[0], c[1] + 0.1 * s), 12.70), up((c[0], c[1] + 0.9 * s), 13.66), 0.045, 0.045, caps=True, **STEEL)
     for y in (13.35, 12.62, 11.85):  # floodlights and loudspeakers on the north-east post
         f.tube([up((us[1], vs[1] + 0.12), y), up((us[1] + 0.04, vs[1] + 0.30), y), up((us[1] + 0.10, vs[1] + 0.55), y - 0.10)], [0.03, 0.09, 0.15], sides=8, color=(60, 64, 66), mat=PAINT)
 

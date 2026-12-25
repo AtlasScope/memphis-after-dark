@@ -4,7 +4,7 @@ Read by hand from the federal aerial photograph of 10 June 2025 (NAIP, 0.3 m, pu
 map of the airborne laser survey of 2017 (state of Tennessee and USGS, public domain). Radii of columns are those of the
 vessel without its platforms, taken as two thirds of what the laser saw. Names of units come from the air permit of 2023.
 """
-from kit import ALU, OLD_ALU, SILVER, WHITE
+from kit import WHITE
 
 # Columns: east, north, radius, top
 COLUMNS = [

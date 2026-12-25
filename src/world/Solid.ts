@@ -134,7 +134,8 @@ export function solidMesh(d: MeshData, ctx: Context, o: SolidOptions = {}): Mesh
   mesh.renderOrder = 20
   if (o.reflect ?? true) mesh.layers.enable(LAYER_REFLECT)
   dropTiny(mesh, d)
-  if (o.shadow ?? true) dropTiny(castShadow(mesh, m.depth), d)
+  // What dissolves with distance is far too small for the widest shadow map.
+  if (o.shadow ?? true) dropTiny(castShadow(mesh, m.depth, !o.fade), d)
   return mesh
 }
 

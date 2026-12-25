@@ -6,8 +6,8 @@ suggested in flat shapes. Sides and back are reconstructed. Heights are metres a
 from .kit import *  # noqa: F403
 
 Y0 = 89.6 - NAVD
-TAN = dict(color=(126, 94, 60), mat=BRICK)
-RED = dict(color=(98, 57, 45), mat=BRICK)
+TAN = dict(color=(132, 98, 70), mat=BRICK)
+RED = dict(color=(106, 65, 52), mat=BRICK)
 BLOCK = dict(color=(150, 146, 136), mat=CONCRETE)
 GREEN = dict(color=(32, 70, 56), mat=PAINT)
 GREEN_BRICK = dict(color=(30, 66, 53), mat=BRICK)

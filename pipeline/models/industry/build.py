@@ -20,7 +20,7 @@ from kit import MeshBuilder, lamp_list  # noqa: E402
 from mesh_format import save_area, save_replaced  # noqa: E402
 
 # Part: module and the distance from its middle within which it is fetched
-PARTS = {"refinery": ("refinery", 5200)}
+PARTS = {"refinery": ("refinery", 5200), "island": ("island", 5200), "mill": ("mill", 4800), "steel": ("steel", 5000), "works": ("works", 4800), "bank": ("bank", 5200)}
 KEEP = HERE.parent.parent / ".cache/industry"  # what single parts leave behind for the shared files
 
 

@@ -8,7 +8,7 @@ import numpy as np
 from . import plan
 from .kit import BLACK, C, DARK, GALV, LOUVRE, PANEL, RIBBED, fillet, rail, xbrace
 from arch import ccw, up
-from mesh_format import MATTE, PAINT
+from mesh_format import GLASS, MATTE, PAINT
 
 G = dict(color=C["steel_galv"], mat=GALV)
 PORCELAIN = (128, 84, 70)
@@ -389,19 +389,47 @@ def cooler_frame(b, fine, ring, y, deck_y, casing_y, turn=0.0, bay=(8.3, 7.5), l
     return f, (u0, v0, u1, v1)
 
 
+def extruded(b, at, side, x0, x1, **kw):
+    """Convex side outline [(forward, height)...] drawn out between two distances to the right; at(forward, right, height) gives the point."""
+    n = len(side)
+    v = np.array([at(f, x, h) for x in (x0, x1) for f, h in side])
+    mid, faces = v.mean(0), []
+    for q in [tuple(range(n)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]:
+        m = v[list(q)]
+        faces.append(q if np.cross(m[1] - m[0], m[2] - m[0]) @ (m.mean(0) - mid) > 0 else q[::-1])
+    b.flat(v, faces, **kw)
+
+
 def crane(b, p, heading, y, boom=35.0, angle=64.0, color=None):
     """Crawler crane with a lattice boom."""
     color = color or C["stair_yellow"]
     p = np.asarray(p, float)
     a = np.radians(heading)
     d, s = np.array([np.sin(a), np.cos(a)]), np.array([np.cos(a), -np.sin(a)])
+    on = lambda f, r, h: up(p + d * f + s * r, y + h)
+    dull, tone = tuple(int(c * 0.82) for c in color), dict(color=color, mat=PAINT)
+    # Two tracks with their rollers and frames
+    belt = [(-3.35, 0.02), (3.35, 0.02), (3.8, 0.3), (3.9, 0.62), (3.75, 0.96), (3.35, 1.18), (-3.35, 1.18), (-3.75, 0.96), (-3.9, 0.62), (-3.8, 0.3)]
     for k in (-1, 1):
-        q = p + s * k * 2.4
-        b.box(up(q, y + 0.6), (0.9, 1.2, 7.4), yaw=a, color=(44, 44, 46), mat=MATTE, skip=("-y",))
-    b.box(up(p, y + 1.5), (3.6, 0.7, 3.6), yaw=a, color=DARK, mat=PAINT)
-    b.box(up(p - d * 1.6, y + 2.9), (3.3, 2.1, 6.4), yaw=a, color=color, mat=PAINT)
-    b.box(up(p - d * 4.9, y + 2.7), (3.9, 1.7, 1.5), yaw=a, color=(56, 58, 60), mat=PAINT)
-    b.box(up(p + d * 2.2 + s * 1.5, y + 3.0), (1.0, 2.0, 2.1), yaw=a, color=(36, 46, 52), mat=PAINT)
+        extruded(b, on, belt, k * 1.95, k * 2.85, color=(46, 45, 44), mat=MATTE)
+        extruded(b, on, [(-2.9, 0.42), (2.9, 0.42), (2.9, 0.86), (-2.9, 0.86)], k * 2.85, k * 2.92, color=dull, mat=PAINT)
+        for f in (-3.3, 3.3):
+            b.tube([on(f, k * 2.85, 0.62), on(f, k * 2.95, 0.62)], 0.4, sides=10, color=(84, 82, 78), mat=PAINT)
+    extruded(b, on, [(-1.5, 0.5), (1.5, 0.5), (1.5, 1.25), (-1.5, 1.25)], -1.95, 1.95, color=DARK, mat=PAINT)
+    b.lathe([(1.25, 1.2), (1.25, 1.62)], center=up(p, y), sides=16, color=DARK, mat=PAINT)
+    # Upper works: deck, engine house with louvres, drums of rope, slabs of counterweight, the cab in front on the right
+    extruded(b, on, [(-5.0, 1.6), (3.0, 1.6), (3.0, 1.95), (-5.0, 1.95)], -1.5, 1.5, color=DARK, mat=PAINT)
+    extruded(b, on, [(-4.7, 1.95), (-1.5, 1.95), (-1.5, 3.95), (-1.8, 4.1), (-4.4, 4.1), (-4.7, 3.9)], -1.6, 1.6, **tone)
+    for k in (-1, 1):
+        extruded(b, on, [(-4.2, 2.4), (-2.1, 2.4), (-2.1, 3.6), (-4.2, 3.6)], k * 1.6, k * 1.63, color=(60, 62, 62), mat=LOUVRE)
+        extruded(b, on, [(-1.3, 1.95), (1.0, 1.95), (0.6, 2.9), (-1.0, 2.9)], k * 0.95, k * 1.05, **tone)
+    for f in (-0.75, 0.45):
+        b.tube([on(f, -0.94, 2.45), on(f, 0.94, 2.45)], 0.42, sides=12, color=(70, 66, 60), mat=GALV)
+    for k in range(4):
+        extruded(b, on, [(-6.3, 1.75 + 0.55 * k), (-4.85, 1.75 + 0.55 * k), (-4.85, 2.26 + 0.55 * k), (-6.3, 2.26 + 0.55 * k)], -2.1 + 0.12 * k, 2.1 - 0.12 * k, color=(66, 68, 70), mat=PAINT)
+    extruded(b, on, [(1.0, 1.75), (3.0, 1.75), (3.25, 2.5), (2.75, 3.95), (1.0, 3.95)], 1.55, 2.6, **tone)
+    extruded(b, on, [(1.25, 2.45), (3.14, 2.45), (3.19, 2.55), (2.76, 3.78), (1.25, 3.78)], 1.53, 2.62, color=(20, 24, 28), mat=GLASS)
+    extruded(b, on, [(3.02, 2.02), (3.29, 2.52), (2.82, 3.8), (2.6, 3.8)], 1.66, 2.49, color=(20, 24, 28), mat=GLASS)
     e = np.radians(angle)
     foot, tip = p + d * 1.6, p + d * (1.6 + boom * np.cos(e))
     y0, y1 = y + 2.4, y + 2.4 + boom * np.sin(e)

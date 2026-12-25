@@ -261,7 +261,8 @@ def thomas_bldg(p):
         f.studs(X, 0.14, crate - 0.15, top - 1.1, 0.12, -0.3, "f", False, **tone(cast, 0.8))
         for q, r in ((c, corner), (L - corner, L - c)):
             f.wall(q, r, g - 1, top - 1.1, out=-0.25, **tone(cast, 0.66))
-        f.blocks([(corner, L - corner, band, crate)], 0.0, -0.62, faces="fblr", **cast)
+        f.blocks([(corner, L - corner, band, crate)], 0.0, -0.62, faces="flr", **cast)
+        f.blocks([(corner, L - corner, band, band)], 0.0, -1.55, faces="b", **cast)  # soffit as deep as the openings below it
         f.blocks([(c + 0.12, L - c - 0.12, top - 1.1, top)], 0.26, -0.4, faces="fblr", **cast)
         # Ground floor: dark glass on the street sides, garage shutters on the others.
         bays = np.linspace(corner, L - corner, 8)

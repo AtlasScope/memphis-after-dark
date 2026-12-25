@@ -37,7 +37,12 @@ def trail(t):
     return h == "cycleway" or h in ("path", "footway") and (t.get("bicycle") in ("yes", "designated") or t.get("name") is not None)
 
 
+ELSEWHERE = {1537700644}  # the Memphis Flyway: the map has it 15 m off, pipeline/models/parks draws it where it stands
+
+
 def wanted(w):
+    if w["id"] in ELSEWHERE:
+        return False
     t = w["tags"]
     h = t.get("highway")
     if h in source.MAINS or trail(t):

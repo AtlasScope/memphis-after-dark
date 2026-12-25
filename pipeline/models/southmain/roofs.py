@@ -25,6 +25,7 @@ CELL = 0.5
 SOLID = (MATTE, PAINT, METAL, CONCRETE, CORRUGATED, STONE, CLADDING)
 LEAN = lambda h: (0.9 + 0.49 * h, 1.0)  # metres east and north by which a roof of height h stands off its walls in the photograph
 LUMA = np.array((0.2126, 0.7152, 0.0722))
+WHITE = np.array((1.078, 0.988, 0.90))  # hue of the white membranes on old roofs, luminance 1
 # Red, green and blue of the photograph on sunlit roofs, and what the albedo picture shows there: medians of 72,000 cells on
 # houses that stood when the survey was flown.
 SUN = (0, 119, 136, 153, 167, 185, 202, 217, 229, 255)
@@ -118,6 +119,8 @@ def tops(p):
             got = linear(np.array([np.interp(v, SUN, b) for v, b in zip(raw, BARE)]) / 255)
         if keys[k, 3] == METAL:  # part of what a metal roof sends up is sky
             got = np.sqrt(got * linear(keys[k, :3] / 255))
+        elif LUMA @ got > 0.25 and np.ptp(coded(got)) < 0.14:  # a breath of green or blue on a white roof is haze
+            got = 0.3 * got + 0.7 * (LUMA @ got) * WHITE
         rows.append((keys[k, :4], keys[k, 4], size, got, 1 - old.sum() / m.sum()))
     return rows
 

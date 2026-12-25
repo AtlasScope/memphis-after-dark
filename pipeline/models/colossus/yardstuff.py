@@ -6,13 +6,13 @@ single pieces are arranged by a fixed seed.
 import numpy as np
 
 from .halls import shade
-from .kit import C, DARK, PANEL, container
+from .kit import BOARDS, C, DARK, PANEL, WRAPPED, container
 from .heights import ground_at
 from . import plan
 from arch import up
 from mesh_format import MATTE, PAINT, RUBBER
 
-WHITE, CREAM, GREEN, BLUE, RED, TAN, BROWN = (226, 228, 226), (214, 206, 180), (66, 118, 72), (44, 86, 150), (150, 58, 46), (184, 164, 128), (120, 92, 66)
+WHITE, CREAM, GREEN, BLUE, RED, TAN, BROWN = (226, 228, 226), (214, 206, 180), (70, 100, 76), (44, 86, 150), (150, 58, 46), (184, 164, 128), (120, 92, 66)
 
 
 def level(p):
@@ -66,7 +66,8 @@ def crates(b, e, n, turn, rows, cols, size=(2.4, 1.2, 1.4), gap=0.35, colors=(TA
                 continue
             q = np.array([e, n]) + u * (i - (rows - 1) / 2) * (size[0] + gap) + v * (j - (cols - 1) / 2) * (size[1] + gap)
             h = size[2] * rng.uniform(0.6, 1.1)
-            b.box(up(q, y + h / 2), (size[0], h, size[1]), yaw=float(np.arctan2(-u[1], u[0])) + rng.normal(0, 0.03), color=shade(colors[int(rng.integers(len(colors)))], rng.uniform(0.88, 1.06)), mat=PAINT, skip=("-y",))
+            c = colors[int(rng.integers(len(colors)))]
+            b.box(up(q, y + h / 2), (size[0], h, size[1]), yaw=float(np.arctan2(-u[1], u[0])) + rng.normal(0, 0.03), color=shade(c, rng.uniform(0.88, 1.06)), mat=BOARDS if c in (TAN, BROWN) else WRAPPED, skip=("-y",))
 
 
 def reels(b, e, n, turn, count, r=1.25, w=1.3, color=(170, 136, 96), pitch=2.9):

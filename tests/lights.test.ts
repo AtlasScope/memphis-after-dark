@@ -11,7 +11,7 @@ import { floodlights, strings } from '../src/world/Festive'
 import { LampPosts } from '../src/world/LampPosts'
 import { LampField, streetStops } from '../src/world/StreetLights'
 import type { Context, Frame } from '../src/world/World'
-import { arrangeLamps, cameraShare, composeTile, decodeLamps, glassColour, GUARD, ledShare, LINEAR, luxAt, poolOf, type LampKind, type LightInfo, type Planes } from '../src/world/lights.decode'
+import { again, arrangeLamps, cameraShare, composeTile, decodeLamps, glassColour, GUARD, ledShare, LINEAR, luxAt, poolOf, type LampKind, type LightInfo, type Planes } from '../src/world/lights.decode'
 
 const cobra: LampKind = { name: 'cobra', h: 8.3, arm: 2, spread: [2.1, 1.35, 0.85, 0.25, 2.6], klm: [5.8, 5.4], size: 0.17, own: 'city', map: 0, cd: [[0.2, 0.42, 0.1, 0.018], [0.22, 0.42, 0.03, 0.0015]] }
 const info: LightInfo = { glow: [], full: [100, 250, 100], cut: 9, amber: [], kinds: [cobra], near: [], city: [] }
@@ -57,6 +57,17 @@ describe('lamp file', () => {
   })
   it('refuses something else', () => {
     expect(() => decodeLamps(new ArrayBuffer(32))).toThrow()
+  })
+})
+
+describe('downloads', () => {
+  it('are tried three times before they are given up', async () => {
+    let calls = 0
+    const flaky = (good: number) => () => (++calls >= good ? Promise.resolve(calls) : Promise.reject(new Error('lost')))
+    expect(await again(flaky(3), 1)).toBe(3)
+    calls = 0
+    await expect(again(flaky(4), 1)).rejects.toThrow('lost')
+    expect(calls).toBe(3)
   })
 })
 
@@ -191,7 +202,7 @@ describe('lamp posts', () => {
     Object.assign(p.burn, { night: true, led: 0 })
     expect(glass()).toEqual([255, 173, 70, 200])
     p.burn.led = 1
-    expect(glass()).toEqual([255, 238, 208, 200])
+    expect(glass()).toEqual([255, 239, 208, 200])
   })
   it('have the same colour near by as the points of light far away', () => {
     const lot = { own: 'private', map: 1 } as const

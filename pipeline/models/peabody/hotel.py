@@ -357,7 +357,7 @@ def roofs(S):
         f.poly(arched(s, 4.4, 49.6, 51.6, 0.9, 10), 0.2, 0.12, color=BRICK_, mat=BRICK)
     house((-10, 24.8, 9, 30), 43, 47.45)
     f = S.face((-10, 30), (-10, 24.8))
-    f.plane(43.0, 45.5, 0.8, 4.4, 0.03, win=dict(bay=1.8, storey=2.5, w=1.6, h=2.4, mull=(0.8, 0), frame=(40, 40, 42), use=HOTEL, level=0.02, shop=True), color=(40, 40, 42))
+    f.plane(43.0, 45.5, 0.8, 4.4, 0.03, win=dict(bay=1.8, storey=2.5, w=1.6, h=2.4, mull=(0.8, 0), frame=(40, 40, 42), use=HOTEL + ONE_ROOM, level=0.02, shop=True), color=(40, 40, 42))
 
 
 def signs(S):

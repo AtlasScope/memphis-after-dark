@@ -10,8 +10,8 @@ from pathlib import Path
 import numpy as np
 import shapely
 
-from kit import ALU, CONC, GALV, GRATE, OLD_ALU, ROOF, RUST, SHEET, STEEL, WHITE, Works, bars, boxes, capsules, level, quads, shell, tubes
-from quay import RIVER, P, bins, block, bridge, cell, chutes, dolphins, float_, heap, lattice, leg, silos, spout, truss, way
+from kit import CONC, GALV, OLD_ALU, ROOF, RUST, STEEL, WHITE, Works, boxes, level, quads, shell, tubes
+from quay import RIVER, P, bins, block, bridge, cell, chutes, dolphins, float_, lattice, leg, silos, spout, truss, way
 
 TANKS = json.loads((Path(__file__).with_name("tanks.json")).read_text())
 DOCK = (150, 158, 156)
@@ -341,6 +341,3 @@ def upper():
 
 def build():
     return [east(), middle(), cement(), upper()]
-
-
-__all__ = ["build", "farm", "pipeway", "jetty", "arms", "platform", "paint", "TANKS", "ALU", "GRATE", "RUST", "SHEET", "bars", "capsules", "heap"]

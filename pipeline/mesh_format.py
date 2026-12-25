@@ -29,6 +29,7 @@ WITH_LAMPS, ALWAYS, WITH_POWER, SHOW, TAIL, BRAKE, HEAD, TURN_LEFT, TURN_RIGHT =
 
 # Who uses the rooms behind a window, see mad_occupancy.glsl
 HOUSE, OFFICE, SHOP, WAREHOUSE, CIVIC, HOTEL, HOSPITAL, CHURCH, FLATS, PARKING, SCHOOL = range(11)
+ONE_ROOM = 16  # added to the use of a shop front: one long room behind all its panes instead of shops drawn by lot. SHOP a restaurant, CIVIC a hall with people, else a lobby
 MAX_GLAZING = 255
 
 

@@ -80,8 +80,9 @@ def normals(p, closed):
     return np.stack([d[:, 1], -d[:, 0]], 1)  # to the right
 
 
-def snap(pic, p, out, reach, closed, flag=None):
-    """Moves points along their outward normals onto the clearest edge within `reach` metres."""
+def snap(pic, p, out, reach, closed, flag=None, even=1.4):
+    """Moves points along their outward normals onto the clearest edge within `reach` metres. even: over how many metres the
+    move is smoothed."""
     if reach <= 0 or len(p) < 5:
         return p
     o = REACH[np.abs(REACH) <= reach + 0.3]
@@ -106,7 +107,7 @@ def snap(pic, p, out, reach, closed, flag=None):
         path[k] = j
         j = back[k][j]
     d = o[path]
-    d = nd.gaussian_filter1d(d, 1.4 / STEP, mode="wrap" if closed else "nearest")
+    d = nd.gaussian_filter1d(d, even / STEP, mode="wrap" if closed else "nearest")
     return p + out * d[:, None]
 
 
@@ -121,8 +122,9 @@ def solve(pic, s):
         half = np.interp(np.arange(len(p)), kp, w) / 2 if np.ndim(w) else np.full(len(p), w / 2)
         half = nd.gaussian_filter1d(half, 2.0 / STEP, mode="nearest")
         n = normals(p, False)
-        l = snap(pic, p - n * half[:, None], -n, s["snap"], False)
-        r = snap(pic, p + n * half[:, None], n, s["snap"], False)
+        # The sides of a path stand in long forms: shadows and grass that hang over them must not make them wave
+        l = snap(pic, p - n * half[:, None], -n, s["snap"], False, even=5.0)
+        r = snap(pic, p + n * half[:, None], n, s["snap"], False, even=5.0)
         g = shapely.Polygon(np.vstack([l, r[::-1]]))
         if not g.is_valid:
             q = [shapely.Polygon([l[i], l[i + 1], r[i + 1], r[i]]) for i in range(len(p) - 1)]

@@ -12,9 +12,10 @@ from .play import stand
 
 CONC, CONC_DARK = (184, 178, 166), (150, 146, 138)
 RED, RED_DARK = OXBLOOD, (74, 24, 28)
+RED_LIT = (108, 20, 25)  # the same paint where red lamps shine on it after dark: purer, or the light would look pink
 GALV = (150, 154, 156)
-LAMP_WARM = (255, 214, 166)
-LINING = (196, 180, 154)  # the ceiling and the back walls of the hall, plain concrete in warm light
+LAMP_WARM = (255, 206, 146)
+LINING = (204, 186, 156)  # the ceiling and the back walls of the hall, plain concrete in warm light
 AMBER = (255, 158, 58)
 PANELS = [((140, 30, 34), 9), ((96, 26, 32), 5), ((34, 36, 62), 4), ((46, 28, 40), 2), ((178, 84, 40), 1), ((190, 146, 52), 1)]
 PICTURE = (-60.0, -620.0, 200.0, -350.0)
@@ -90,8 +91,8 @@ def ceiling(b, site):
                 v = lo(u) + (hi(u) - lo(u)) * t
                 g.append(site.p(*hall.at(u, v), h - lip - 0.17 - NAVD))
                 near = min([abs(v - hall.edges(u)[s]) for s in sides])
-                ao.append(0.64 + 0.24 * np.exp(-near / 2.2))
-                glow.append(0.00055 + 0.0016 * np.exp(-near / 1.7))  # thrown back by the floor, and the bright line at the rim
+                ao.append(0.86 + 0.14 * np.exp(-near / 2.2))
+                glow.append(0.00045 + 0.0012 * np.exp(-near / 1.7))  # thrown back by the floor, and the bright line at the rim
         cloth(b, np.array(g).reshape(len(us), n, 3), flip=True, color=LINING, mat=CONCRETE, uv=np.array([[(u + 60, 40 + 3 * k) for k in range(n)] for u in us]).reshape(-1, 2), ao=np.array(ao), light=np.array(glow))
 
     r, s = lambda u: hall.edges(u)[0], lambda u: hall.edges(u)[1]
@@ -109,32 +110,35 @@ def ceiling(b, site):
             quad(b, v if n[1] < 0 else v[::-1], color=LAMP_WARM, mat=LAMP, light=0.8, prog=WITH_LAMPS)
     for u, v in roof_lamps.ceiling():
         x, y, z = site.p(*hall.at(u, v), roof_lamps.soffit(u) - 0.015 - NAVD)
-        for size, h, look in ((0.13, 0.0, dict(color=(70, 72, 74), mat=PAINT)), (0.09, 0.004, dict(color=LAMP_WARM, mat=LAMP, light=2.4, prog=WITH_LAMPS))):
+        for size, h, look in ((0.13, 0.0, dict(color=(70, 72, 74), mat=PAINT)), (0.09, 0.004, dict(color=(255, 240, 218), mat=LAMP, light=1.2, prog=WITH_LAMPS))):
             quad(b, [(x - size, y - h, z - size), (x + size, y - h, z - size), (x + size, y - h, z + size), (x - size, y - h, z + size)], **look)
 
 
 def front(b, f, site):
     """Glass on three sides of the hall's southern half, plain concrete beyond it, raking walls at the ends."""
     floor = hall.FLOOR - NAVD
-    pane = b.glazing(bay=1.5, storey=5.6, w=1.44, h=5.5, recess=0.05, mull=(0, 2.2), bar=0.05, frame=GALV, glass=(38, 46, 50), mirror=0.12, blinds=0.0, use=SHOP, shop=True, level=0.034, cool=0.1)
+    # The seed is chosen so that every room behind the glass is a lobby and none a shop: the hall is let for events
+    pane = b.glazing(bay=4.4, storey=5.6, w=4.34, h=5.5, recess=0.05, mull=(0, 2.2), bar=0.05, frame=GALV, glass=(38, 46, 50), mirror=0.12, blinds=0.0, use=CIVIC, shop=True, level=0.022, cool=0.1, seed=0.869)
     top = lambda u: hall.edges(u)[2] - section(0, u)[3] - 0.12 - NAVD
     b.ground = floor - site.y
 
     def run(line, make):
-        for (p0, h0), (p1, h1) in zip(line, line[1:]):
-            make(p0, p1, min(h0, h1) + 0.35)
+        for k, ((p0, h0), (p1, h1)) in enumerate(zip(line, line[1:])):
+            make(p0, p1, min(h0, h1) + 0.35, k)
 
-    def glass(p0, p1, y):
+    def glass(p0, p1, y, k):
         a, c = site.p(*p0, 0), site.p(*p1, 0)
         n = max(1, round(np.hypot(c[0] - a[0], c[2] - a[2]) / 1.5))
-        b.wall((a[0], a[2]), (c[0], c[2]), floor - site.y, y - site.y, part=pane, cols=n, rows=1, color=(120, 122, 122), mat=METAL, ao=0.8)
+        y0, y1 = floor - site.y, y - site.y
+        # One wide pane per bend of the wall, counted along the run, because two of them together show one room
+        quad(b, [(a[0], y0, a[2]), (c[0], y0, c[2]), (c[0], y1, c[2]), (a[0], y1, a[2])], uv=[(4.4 * k, 0), (4.4 * (k + 1), 0), (4.4 * (k + 1), 5.6), (4.4 * k, 5.6)], part=pane, color=(120, 122, 122), mat=METAL, ao=0.8)
         for k in range(n + 1):
             x, z = a[0] + (c[0] - a[0]) * k / n, a[2] + (c[2] - a[2]) * k / n
             t = np.array([c[0] - a[0], c[2] - a[2]]) / max(np.hypot(c[0] - a[0], c[2] - a[2]), 1e-6)
             o = np.array([-t[1], t[0]])
             b.beam((x + o[0] * 0.12, floor - site.y, z + o[1] * 0.12), (x + o[0] * 0.12, y - site.y - 0.3, z + o[1] * 0.12), 0.05, 0.24, up=(o[0], 0, o[1]), color=GALV, mat=METAL)
 
-    def solid(p0, p1, y):
+    def solid(p0, p1, y, k):
         a, c = site.p(*p0, 0), site.p(*p1, 0)
         b.wall((a[0], a[2]), (c[0], c[2]), floor - site.y - 0.2, y - site.y, color=LINING, mat=CONCRETE, ao=0.75, light=lit(LINING, 0.3))
 
@@ -235,7 +239,6 @@ def drum(b, f, site):
     """Red steel drum: a ramp winds down round a closed core, so that people can board at any height of the river."""
     e0, n0, r_in, r_out, turn, fall, start = DRUM
     per = 30
-    red_light = lambda y: 0.010
     P = lambda a, r, y: site.p(e0 + r * np.cos(a), n0 + r * np.sin(a), y - NAVD)
     b.tube([site.p(e0, n0, 55.0 - NAVD), site.p(e0, n0, 71.7 - NAVD)], r_in, sides=32, caps=False, color=RED_DARK, mat=PAINT, ao=0.55)
     ang = np.linspace(0, 2 * np.pi, 33)
@@ -245,8 +248,9 @@ def drum(b, f, site):
     y = start - fall * a / (2 * np.pi)
     n = len(a)
     rows = lambda *pairs: np.array([[P(a[i], r, y[i] + h) for r, h in pairs] for i in range(n)])
-    glow = np.repeat(np.full(n, lit(RED, 0.3)), 2)
-    cloth(b, rows((r_in, 0), (r_out - 0.1, 0)), color=(120, 62, 60), mat=PAINT, ao=np.tile([0.45, 0.62], n) * np.repeat(np.where(a < 2 * np.pi, 1.4, 1.0), 2))
+    # Small red lights stand inside the parapet: the ramp and the inner faces catch them, the outside only a trace
+    trace = np.tile([0.13, 0.05], n) * lit(RED_LIT, 1.0)
+    cloth(b, rows((r_in, 0), (r_out - 0.1, 0)), color=(116, 48, 46), mat=PAINT, light=np.tile([0.08, 0.30], n) * lit(RED_LIT, 1.0), ao=np.tile([0.45, 0.62], n) * np.repeat(np.where(a < 2 * np.pi, 1.4, 1.0), 2))
     cloth(b, rows((r_in, -0.28), (r_out - 0.1, -0.28)), flip=True, color=RED_DARK, mat=PAINT, ao=0.4)
     def ring_wall(r, lo, hi, out, color, **kw):
         nr = np.array([[np.cos(t), 0, -np.sin(t)] for t in a]) * out
@@ -254,8 +258,8 @@ def drum(b, f, site):
         k = np.arange(n - 1) * 2
         tri = np.concatenate([np.stack([k, k + 2, k + 3], 1), np.stack([k, k + 3, k + 1], 1)])
         b.add(v, np.repeat(nr, 2, 0), tri if out > 0 else tri[:, ::-1], color=color, mat=PAINT, **kw)
-    ring_wall(r_out, -0.36, 1.08, 1, RED, light=glow, ao=np.tile([0.72, 1.0], n))
-    ring_wall(r_out - 0.10, 0.0, 1.08, -1, RED, ao=0.6)
+    ring_wall(r_out, -0.36, 1.08, 1, RED_LIT, light=trace, ao=np.tile([0.72, 1.0], n))
+    ring_wall(r_out - 0.10, 0.0, 1.08, -1, RED_LIT, ao=0.6, light=np.tile([0.45, 0.16], n) * lit(RED_LIT, 1.0))
     cloth(b, rows((r_out - 0.11, 1.08), (r_out + 0.01, 1.08)), color=(126, 46, 48), mat=PAINT)
     # Trough bridge from the terrace; it opens into the drum where the ramp begins
     line, ys = np.array(TROUGH)[:, :2], [p[2] for p in TROUGH]
@@ -270,8 +274,8 @@ def drum(b, f, site):
             out = [L(p, o * (w + 0.14), h0 - 0.66), L(q, o * (w + 0.14), h1 - 0.66), L(q, o * (w + 0.14), h1 + 1.1), L(p, o * (w + 0.14), h0 + 1.1)]
             inn = [L(p, o * w, h0), L(q, o * w, h1), L(q, o * w, h1 + 1.1), L(p, o * w, h0 + 1.1)]
             cap = [L(p, o * w, h0 + 1.1), L(q, o * w, h1 + 1.1), L(q, o * (w + 0.14), h1 + 1.1), L(p, o * (w + 0.14), h0 + 1.1)]
-            quad(b, out if o > 0 else out[::-1], color=RED, mat=PAINT, light=lit(RED, 0.24))
-            quad(b, inn[::-1] if o > 0 else inn, color=RED, mat=PAINT, ao=0.85)
+            quad(b, out if o > 0 else out[::-1], color=RED_LIT, mat=PAINT, light=lit(RED_LIT, 0.08))
+            quad(b, inn[::-1] if o > 0 else inn, color=RED_LIT, mat=PAINT, ao=0.85, light=lit(RED_LIT, 0.3))
             quad(b, cap[::-1] if o < 0 else cap, color=(126, 46, 48), mat=PAINT)
     for e, n_ in ((22.3, -487.2), (19.9, -472.6)):
         b.tube([site.p(e, n_, ground((e, n_)) - 1.0), site.p(e, n_, 70.6 - NAVD)], 0.46, sides=14, caps=False, color=RED, mat=PAINT)

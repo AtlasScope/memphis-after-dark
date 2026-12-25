@@ -522,10 +522,10 @@ export const carpPerMinute = (ms: number): number => 9 * season('carp', ms)
 
 /** Moths and beetles around a lamp, 0 to 1: warm nights from April to October, never in rain. */
 export function moths(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): number {
-  if (levers.weather === 'rain' || levers.weather === 'storm' || levers.weather === 'snow') return 0
+  if (wet(levers)) return 0
   return smoothstep(12, 22, temperatureC(ms, levers)) * (1 - smoothstep(-7, -2, altitude(ms))) * smoothstep(9, 4, levers.windSpeed)
 }
-export const MOTHS = 'Moths take the lamp for the sky and fly in circles around it.'
+export const MOTHS = { title: 'Moths', detail: 'Moths keep their backs to the light, which has always meant the sky. Beside a lamp that turns their flight into circles.' }
 
 /**
  * Fireflies, 0 to 1: Photinus pyralis, the common big dipper. Males fly from about sunset for an hour, in May and June and
@@ -545,7 +545,7 @@ export function fireflies(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS)
     ],
     day,
   )
-  if (!year || p.hour < 18 || levers.weather === 'rain' || levers.weather === 'storm' || levers.weather === 'snow') return 0
+  if (!year || p.hour < 18 || wet(levers)) return 0
   const after = (ms - sunCrossing(ms, -0.83)) / 60000
   const evening = smoothstep(4, 26, after) * (1 - smoothstep(58, 100, after))
   return year * evening * smoothstep(13, 20, temperatureC(ms, levers)) * (1 - smoothstep(4, 8, levers.windSpeed))
@@ -555,14 +555,34 @@ export const FIREFLY = {
   detail: 'The common big dipper. Every six seconds a male dips and lights up as he climbs again, so that each flash writes a J in the air. A female in the grass answers with one short flash two seconds later.',
 }
 
-/** The Mississippi at Memphis in the middle of each month, Celsius (USGS and Corps of Engineers records, see research on the river). */
-const WATER = [3.8, 4.6, 9.9, 15, 19, 25.2, 28.7, 28.5, 25.8, 18, 11.5, 6.5]
-export function waterC(ms: number): number {
+/** Share of the year's best month, from numbers in the middle of each month. */
+function byMonth(months: readonly number[], ms: number): number {
   const p = localParts(ms)
   const m = p.month - 1 + (p.day - 15.5) / 30.4
   const a = Math.floor(m)
-  return lerp(WATER[(a + 12) % 12]!, WATER[(a + 13) % 12]!, m - a)
+  return lerp(months[(a + 12) % 12]!, months[(a + 13) % 12]!, m - a)
 }
+const wet = (levers: Readonly<Levers>): boolean => levers.weather === 'rain' || levers.weather === 'storm' || levers.weather === 'snow'
+
+/** Dragonflies at the water's edge, 0 to 1. The months follow 859 dated finds within thirty kilometers (iNaturalist and others, on GBIF.org). */
+export function dragonflies(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): number {
+  if (wet(levers)) return 0
+  return byMonth([0, 0, 0.12, 0.6, 0.75, 1, 1, 0.8, 0.55, 0.3, 0.03, 0], ms) * smoothstep(10, 26, altitude(ms)) * smoothstep(16, 25, temperatureC(ms, levers)) * (1 - smoothstep(6, 10, levers.windSpeed))
+}
+export const DRAGONFLY = { title: 'Dragonflies', detail: 'Each has a stretch of bank of its own. It hangs in the air there, darts after a midge or a rival, and is back in the same place a second later.' }
+
+/** Monarch butterflies on their way, 0 to 1, by 194 dated finds within thirty kilometers: a few going north in April, most going south in September and October. */
+export function monarchs(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): number {
+  if (wet(levers)) return 0
+  return byMonth([0, 0.02, 0.06, 0.35, 0.05, 0.06, 0.12, 0.35, 0.7, 1, 0.1, 0], ms) * smoothstep(6, 18, altitude(ms)) * smoothstep(12, 18, temperatureC(ms, levers)) * (1 - smoothstep(6, 9, levers.windSpeed))
+}
+/** Where they are bound, clockwise from north in radians: for Canada in spring, for the mountains of Mexico from August on. */
+export const monarchsHead = (ms: number): number => (localParts(ms).month < 7 ? 0.6 : 3.9)
+export const MONARCH = { title: 'Monarch butterflies', detail: 'They drift southwest one by one, a few miles an hour when the wind is kind. In November they will hang in their millions from the firs of a mountainside in Mexico.' }
+
+/** The Mississippi at Memphis in the middle of each month, Celsius (USGS and Corps of Engineers records, see research on the river). */
+const WATER = [3.8, 4.6, 9.9, 15, 19, 25.2, 28.7, 28.5, 25.8, 18, 11.5, 6.5]
+export const waterC = (ms: number): number => byMonth(WATER, ms)
 
 export interface Mist {
   /** 0 none, 1 as thick as steam on the river gets here. */
@@ -574,9 +594,15 @@ export interface Mist {
   basis: Basis
 }
 /**
+ * How many degrees warmer than the air the river has to be before it steams, by month. Cold dry air takes up more water, so
+ * that winter needs more. Chosen so that as many mornings of each month steam as the weather records of the airport, held
+ * against the temperature of the river, say: sixteen a year, most of them from August to November.
+ */
+const STEAMS = [12.3, 13.5, 11.8, 9, 6.4, 7.6, 9, 7.3, 9.4, 11, 10.3, 12.8]
+
+/**
  * Steam on the river: it needs water much warmer than the air, a clear night that has cooled the land, hardly any wind and
- * damp air. The sun eats it up within two hours. On some thirteen mornings of a year it is thick (counted from the weather
- * records of the airport against the temperature of the river). With the weather set to fog it lies there at any hour.
+ * damp air. The sun eats it up within two hours. With the weather set to fog it lies there at any hour.
  */
 export function mist(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): Mist {
   const warmer = waterC(ms) - temperatureC(ms, levers)
@@ -584,7 +610,8 @@ export function mist(ms: number, levers: Readonly<Levers> = DEFAULT_LEVERS): Mis
   const still = 1 - smoothstep(3.2, 7, levers.windSpeed)
   const eaten = 1 - smoothstep(3, 15, sun)
   const open = levers.weather === 'clear' || levers.weather === 'fair' ? 1 : levers.weather === 'overcast' ? 0.35 : levers.weather === 'fog' ? 1 : 0
-  const steam = smoothstep(6.5, 13, warmer) * still * eaten * open * smoothstep(0.55, 0.8, humidity(ms, levers))
+  const need = byMonth(STEAMS, ms)
+  const steam = smoothstep(need - 2.5, need + 2, warmer) * still * eaten * open * smoothstep(0.55, 0.8, humidity(ms, levers))
   const fog = levers.weather === 'fog' ? 0.8 : 0
   const much = Math.max(steam, fog)
   return { much, high: lerp(3.5, 11, much), warmer, basis: 'simulated' }

@@ -72,7 +72,7 @@ def build(m, f):
         for y, w in ((FLOOR, 0.17), (4.68, 0.18)):
             blk(f, -10.88 - w, -10.88 + w, v - w, v + w, y, y + 0.16, skip="", **TRIM)
     blk(m, -11.15, -8.6, -2.45, 3.45, 4.85, 5.25, skip="", **TRIM)
-    soffit(m, rect(-11.4, -2.7, -8.6, 3.7), 5.24, **TRIM)
+    soffit(m, rect(-11.4, -2.7, -8.6, 3.7), 5.25, **TRIM)
     hip(m, rect(-11.4, -2.7, -8.0, 3.7), 5.25, 0.75, 0.0, **GREEN)
     for v in (-0.7, 1.7):
         railing(f, [(-12.5, v, 1.1), (-11.1, v, FLOOR)], h=0.9, post=1.4, kind="bars", color=(34, 34, 36))

@@ -232,6 +232,7 @@ def gun_range(s):
         c = r.mean(0)
         y = g(c)
         L, wd = r.max(0) - r.min(0)
+        m.box(up(c, y + 0.1), (L - 0.5, 0.7, wd - 0.5), color=(74, 75, 74), mat=PAINT, skip=("-y", "+y"))  # steel skid
         m.box(up(c, y + 1.75), (L - 0.3, 2.9, wd - 0.3), color=(214, 216, 210), mat=PANEL, skip=("-y",))
         m.box(up(c, y + 3.28), (L, 0.16, wd), color=C["roof_sage"], mat=RIBBED)
         n = int(max(L, wd) // 3)

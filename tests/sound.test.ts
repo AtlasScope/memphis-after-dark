@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, test, vi } from 'vitest'
 import { City } from '../src/city/City'
 import { colossus1 } from '../src/city/power'
@@ -29,7 +30,7 @@ import { engineRoom } from '../src/sound/voices/tow'
 import { footing, shift } from '../src/sound/voices/wheels'
 import { leaving } from '../src/sound/voices/trolley'
 import { rejoice } from '../src/sound/voices/beale'
-import { aloft, applause, cheering, gatherings } from '../src/sound/voices/evenings'
+import { RINK, aloft, applause, cheering, gatherings, skating } from '../src/sound/voices/evenings'
 import { talking } from '../src/sound/voices/flocks'
 import { splash } from '../src/sound/voices/fountains'
 import { quacking, sinceTest, sirensAround, spin, strokes } from '../src/sound/voices/hours'
@@ -960,7 +961,8 @@ describe('evenings unlike the others', () => {
   })
 
   test('people gather where the city turns on the lights', () => {
-    const at = (month: number, day: number, hour: number, minute: number, event: 'none' | 'grizzlies' = 'none') => gatherings(fromLocal(month < 3 ? 2027 : 2026, month, day, hour, minute), event)
+    // Everybody but the skaters, who are out on all of these evenings until ten.
+    const at = (month: number, day: number, hour: number, minute: number, event: 'none' | 'grizzlies' = 'none') => gatherings(fromLocal(month < 3 ? 2027 : 2026, month, day, hour, minute), event).filter((g) => g.at !== RINK.at)
     // The team plays at home on the 29th and nobody does on the 30th, unless the visitor asks for a game.
     expect(at(12, 29, 20, 0).map((g) => g.indoors)).toEqual([true])
     expect(at(12, 30, 20, 0)).toEqual([])
@@ -1007,6 +1009,18 @@ describe('evenings unlike the others', () => {
     expect(names(7, 17, 20)).not.toContain('Overton Park Shell')
     // They stand along the street, a few steps from its middle.
     for (const s of playing(fromLocal(2026, 12, 11, 22), false)) expect(toSegment(s.at[0], s.at[1], BEALE).distance).toBeLessThan(40)
+  })
+
+  test('blades are heard where and when people skate', () => {
+    const file = JSON.parse(readFileSync('public/data/models/peabody.diamond.area.json', 'utf8')) as { season: number[]; rink: { at: number[]; hours: number[] } }
+    expect(RINK.season).toEqual(file.season)
+    expect(RINK.hours).toEqual(file.rink.hours)
+    expect(Math.hypot(RINK.at[0] - file.rink.at[0]!, RINK.at[1] - file.rink.at[2]!)).toBeLessThan(5)
+    expect(skating(fromLocal(2026, 12, 24, 18))).toBe(true)
+    expect(gatherings(fromLocal(2026, 12, 24, 18), 'none').map((g) => g.at)).toEqual([RINK.at])
+    expect(gatherings(fromLocal(2026, 12, 24, 22, 5), 'none')).toEqual([])
+    expect(skating(fromLocal(2027, 1, 3, 21, 59))).toBe(true)
+    for (const ms of [fromLocal(2026, 12, 24, 17), fromLocal(2026, 12, 24, 22), fromLocal(2027, 1, 4, 18), fromLocal(2026, 7, 4, 18)]) expect(skating(ms)).toBe(false)
   })
 
   test('the flocks that are drawn are the flocks that are heard', () => {
@@ -1183,7 +1197,7 @@ describe('levels', () => {
 describe('the workshop', () => {
   const finite = (c: Clip): boolean => c.channels.every((x) => x.every(Number.isFinite))
 
-  test.each(['wash', 'rain', 'wind', 'mains', 'tyres', 'streetcar', 'turbines', 'fans', 'cheer', 'siren', 'crickets', 'katydids', 'combs', 'toads', 'pebbles', 'cicadas', 'crossing', 'fountain', 'motorcycle', 'bikes'] as const)('makes a loop of %s that closes without a seam and is as loud as the others', (name) => {
+  test.each(['wash', 'rain', 'wind', 'mains', 'tyres', 'streetcar', 'turbines', 'fans', 'cheer', 'skates', 'siren', 'crickets', 'katydids', 'combs', 'toads', 'pebbles', 'cicadas', 'crossing', 'fountain', 'motorcycle', 'bikes'] as const)('makes a loop of %s that closes without a seam and is as loud as the others', (name) => {
     const c = cook('loop', { name }, 48000)
     expect(finite(c)).toBe(true)
     expect(Math.abs(loudness(c.channels, c.rate) - LOOP_LUFS)).toBeLessThan(0.6)
@@ -1198,7 +1212,7 @@ describe('the workshop', () => {
   test('makes the same sound twice, and no sound that would upset a loudspeaker', () => {
     const a = cook('engine', { name: 'tow' }, 48000)
     expect(cook('engine', { name: 'tow' }, 48000).channels[0]).toEqual(a.channels[0])
-    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('hoof', { seed: 1 }, 48000), cook('brake', { seed: 1 }, 48000), cook('mortar', { seed: 1 }, 48000), cook('shell', { seed: 1, salute: false }, 48000), cook('shell', { seed: 0, salute: true }, 48000), ...(['crackle', 'split', 'sizzle'] as const).map((name) => cook('stars', { name, seed: 0 }, 48000)), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), ...(['crow', 'gull', 'nighthawk', 'swift'] as const).map((name) => cook('bird', { name, seed: 0 }, 48000)), cook('horn', { seed: 0, brisk: false }, 48000), cook('horn', { seed: 1, brisk: true }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
+    for (const c of [a, cook('clack', { seed: 1 }, 48000), cook('joint', { seed: 1 }, 48000), cook('gong', { seed: 0 }, 48000), cook('hoof', { seed: 1 }, 48000), cook('brake', { seed: 1 }, 48000), cook('halt', { seed: 1 }, 48000), cook('mortar', { seed: 1 }, 48000), cook('shell', { seed: 1, salute: false }, 48000), cook('shell', { seed: 0, salute: true }, 48000), ...(['crackle', 'split', 'sizzle'] as const).map((name) => cook('stars', { name, seed: 0 }, 48000)), cook('bell', { seed: 0 }, 48000), cook('bird', { name: 'wren', seed: 1 }, 48000), cook('bird', { name: 'duck', seed: 0 }, 48000), ...(['crow', 'gull', 'nighthawk', 'swift'] as const).map((name) => cook('bird', { name, seed: 0 }, 48000)), cook('horn', { seed: 0, brisk: false }, 48000), cook('horn', { seed: 1, brisk: true }, 48000), cook('tap', { seed: 2 }, 48000), cook('hat', { seed: 1, open: 0 }, 48000)]) {
       expect(finite(c)).toBe(true)
       let sum = 0
       for (const v of c.channels[0]!) sum += v

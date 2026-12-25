@@ -104,7 +104,7 @@ def archives(m, f):
     mid = (C0 + C1) / 2
     for v, s in ((S0, 1), (N0, -1)):  # the triangle over each front has a moulded edge and a round window
         for d in (-1, 1):
-            m.beam(up((mid + d * 7.95, v - 0.3 * s), EAVE - 0.17), up((mid, v - 0.3 * s), RIDGE - 0.21), 0.62, 0.36, **P)
+            m.beam(up((mid + d * 7.95, v - 0.3 * s), EAVE - 0.17), up((mid, v - 0.3 * s), RIDGE - 0.21), 0.62, 0.36, caps=True, **P)
         disc(m, up((mid, v), EAVE + 1.35), (s, 0, 0), 0.62, 0.07, sides=16, color=(60, 62, 62), mat=GLASS)
         disc(m, up((mid, v), EAVE + 1.35), (s, 0, 0), 0.84, 0.12, sides=16, r0=0.62, **P)
     # The way in on Washington Avenue: a door at the head of a stoop, between two arched windows.

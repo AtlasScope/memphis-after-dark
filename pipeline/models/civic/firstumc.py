@@ -155,7 +155,7 @@ def nave(m, f):
         rails(m, p, q, [h(e0) - 0.34], 0.3, 0.1, back=0.8, color=IRON, mat=PAINT)
     # Copings of the west gable.
     for v0, v1 in ((NORTH + 0.2, MID), (MID, SOUTH + 1.8)):
-        m.beam(up((WEST + 0.1, v0), h(v0) + 0.55), up((WEST + 0.1, v1), h(v1) + 0.55), 0.62, 0.16, color=(120, 116, 112), mat=PAINT)
+        m.beam(up((WEST + 0.1, v0), h(v0) + 0.55), up((WEST + 0.1, v1), h(v1) + 0.55), 0.62, 0.16, caps=True, color=(120, 116, 112), mat=PAINT)
 
 
 def cross_wing(m, f):
@@ -178,7 +178,7 @@ def cross_wing(m, f):
         t, o, _ = axes(a, c)
         y = lambda s: ridge + 0.5 - abs(s - 3.8) * k
         for p, q in ((0, 3.8), (3.8, 7.6)):
-            m.beam(up(np.asarray(a) + t * p - o * 0.1, y(p)), up(np.asarray(a) + t * q - o * 0.1, y(q)), 0.6, 0.16, **coping)
+            m.beam(up(np.asarray(a) + t * p - o * 0.1, y(p)), up(np.asarray(a) + t * q - o * 0.1, y(q)), 0.6, 0.16, caps=True, **coping)
     for u, du in ((u0, 1), (u1, -1)):  # piers clasp the corners and end in stone caps, like those of the west front
         for v, dv in ((v0, 1), (v1, -1)):
             for lo, hi, d, kw in ((FOOT, 2.25, 0.6, dict(color=RUBBLE, mat=STONE)), (2.25, 13.9, 0.4, D), (13.9, 14.4, 0.46, dict(color=CAPSTONE)), (14.4, 15.2, 0.36, D)):
@@ -196,7 +196,7 @@ def cross_wing(m, f):
         sheet(m, s, at, right, (0, 1, 0), -0.3, color=(40, 42, 48), mat=GLASS, light=0.003, prog=WITH_LAMPS)
         sheet(f, s.buffer(0.22, join_style="mitre").difference(s), at, right, (0, 1, 0), 0.05, 0.0, **D)
     for s0, y0, s1, y1 in ((mid - half - 0.1, eave, mid, RIDGE + 0.45), (mid, RIDGE + 0.45, mid + half + 0.1, eave)):
-        m.beam(up((u1 - 0.1, v0 + s0), y0), up((u1 - 0.1, v0 + s1), y1), 0.6, 0.16, **coping)
+        m.beam(up((u1 - 0.1, v0 + s0), y0), up((u1 - 0.1, v0 + s1), y1), 0.6, 0.16, caps=True, **coping)
     wall(m, (u0, v1), (u0, MID + 5.2), FOOT, eave, **T)
     wall(m, (u0, MID - 5.2), (u0, v0), FOOT, eave, **T)
     R = dict(color=SLATE, mat=MATTE)
@@ -236,7 +236,7 @@ def school(m, f):
     behind(m, a, c, shape, 0.35, top - 0.3, **pale)
     for v, w in ((-7.3, -10.45), (-10.45, NORTH)):
         y = lambda v: 12.3 - abs(v + 10.45) * 0.334
-        m.beam(up((front + 0.14, v), y(v)), up((front + 0.14, w), y(w)), 0.56, 0.16, color=(206, 200, 186))
+        m.beam(up((front + 0.14, v), y(v)), up((front + 0.14, w), y(w)), 0.56, 0.16, caps=True, color=(206, 200, 186))
     at, right = on_wall(a, c, 0, 0)
     sheet(m, win, at, right, (0, 1, 0), -0.3, color=(60, 62, 66), mat=GLASS, light=0.006, prog=WITH_LAMPS)
     sheet(f, win.buffer(0.3, join_style="mitre").difference(win), at, right, (0, 1, 0), 0.06, 0.0, **D)

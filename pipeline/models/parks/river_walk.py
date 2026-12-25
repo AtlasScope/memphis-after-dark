@@ -31,6 +31,24 @@ def smooth(line, closed, step):
     return q, np.stack([-d[:, 1], d[:, 0]], 1)
 
 
+def few(p, slack=0.007):
+    """Which points of a line in space are needed so that it stays within `slack` metres: many in the bends, few between."""
+    keep = np.zeros(len(p), bool)
+    todo = [(0, len(p) - 1)]
+    while todo:
+        a, c = todo.pop()
+        keep[[a, c]] = True
+        if c - a < 2:
+            continue
+        t = (p[c] - p[a]) / max(np.linalg.norm(p[c] - p[a]), 1e-9)
+        q = p[a + 1 : c] - p[a]
+        away = np.linalg.norm(q - (q @ t)[:, None] * t, axis=1)
+        if away.max() > slack or c - a > 7:
+            k = a + 1 + int(away.argmax()) if away.max() > slack else (a + c) // 2
+            todo += [(a, k), (k, c)]
+    return np.flatnonzero(keep)
+
+
 def rail(b, f, site, line, closed, lean, edge):
     """Steel edge, cap and bars along one line of caps; edge: how far the steel hangs below the deck."""
     cap, out = smooth(line, closed, 0.6)
@@ -39,13 +57,14 @@ def rail(b, f, site, line, closed, lean, edge):
     y = plan.level(foot) - NAVD
     at = lambda p, h: np.stack([p[:, 0] - site.e, y + h - site.y, site.n - p[:, 1]], 1)
     kw = dict(closed=closed, mat=PAINT)
-    sweep(b, at(foot, 0), way, [(0.03, -edge), (0.03, 0.03), (-0.02, 0.03), (-0.02, -0.03)], color=STEEL, **kw)
-    sweep(b, at(foot, 0), way, [(-0.08, -edge - 0.035), (0.085, -edge - 0.035), (0.085, -edge), (0.03, -edge)], color=LIP, **kw)
+    c = few(at(cap, 0))
+    sweep(b, at(foot, 0)[c], way[c], [(0.03, -edge), (0.03, 0.03), (-0.02, 0.03), (-0.02, -0.03)], color=STEEL, **kw)
+    sweep(b, at(foot, 0)[c], way[c], [(-0.08, -edge - 0.035), (0.085, -edge - 0.035), (0.085, -edge), (0.03, -edge)], color=LIP, **kw)
     # The cap leans in, so that arms lie well on it
-    a, c, d, e = (-0.093, -0.019), (0.093, 0.019), (0.093, 0.064), (-0.093, 0.026)
-    top = at(cap, HIGH - 0.045)
-    sweep(b, top, way, [d, e], closed=closed, wide=0.72, color=TIMBER, mat=WOOD)
-    sweep(b, top, way, [e, a, c, d], closed=closed, wide=0.72, color=TIMBER, mat=WOOD, ao=0.8)
+    corners = (-0.093, 0.026), (-0.093, -0.019), (0.093, 0.019), (0.093, 0.064)
+    top = at(cap, HIGH - 0.045)[c]
+    sweep(b, top, way[c], [corners[3], corners[0]], closed=closed, wide=0.72, color=TIMBER, mat=WOOD)
+    sweep(b, top, way[c], corners, closed=closed, wide=0.72, color=TIMBER, mat=WOOD, ao=0.8)
     # Round bars in a zigzag, two to each point of the edge; one of them runs down over the steel to the lip
     low, high = at(foot + out * 0.045, -0.02), at(cap, HIGH - 0.03)
     if closed:
@@ -127,7 +146,7 @@ def columns(b, site):
                 joist(b, site.p(*p, h), site.p(*q, h), 0.36, 0.56, ao=0.6, **kw)
 
 
-def girders(b, site, deck):
+def girders(b, f, site, deck):
     """Three plate girders with their stiffeners, beams across between them, and brackets out to the edges."""
     kw = dict(color=STEEL, mat=PAINT)
     lines = plan.girders()
@@ -140,13 +159,13 @@ def girders(b, site, deck):
         y = plan.level(line) - NAVD
         path = np.stack([line[:, 0] - site.e, y - site.y, site.n - line[:, 1]], 1)
         way = np.stack([out[:, 0], np.zeros(len(out)), -out[:, 1]], 1)
-        k = np.unique(np.r_[np.arange(0, len(line), 2), len(line) - 1])
+        k = few(path)
         sweep(b, path[k], way[k], [(-0.016, -0.17), (-0.016, -0.75), (-0.20, -0.75), (-0.20, -0.785), (0.20, -0.785), (0.20, -0.75), (0.016, -0.75), (0.016, -0.17)], ao=0.7, **kw)
         for i in range(2, len(line), 4):
             p, q, h = line[i], out[i], y[i]
             for o in (-1, 1):
                 v = [site.p(*(p + q * o * a), h + c) for a, c in ((0.016, -0.17), (0.016, -0.75), (0.19, -0.75), (0.19, -0.17))]
-                quad(b, v, both=True, ao=0.6, **kw)
+                quad(f, v, both=True, ao=0.6, **kw)
         for i, o in ((0, -1), (-1, 1)):
             v = [site.p(*(line[i] + out[i] * a), y[i] + c) for a, c in ((-0.20, -0.17), (-0.20, -0.785), (0.20, -0.785), (0.20, -0.17))]
             toward(b, v, np.array([d[i][0], 0, -d[i][1]]) * o, ao=0.7, **kw)
@@ -164,7 +183,7 @@ def girders(b, site, deck):
                     continue  # the walk's beams run from edge to edge and are drawn once
                 a, c = shapely.get_coordinates(g)[[0, -1]]
                 h = [float(plan.level(q)[0]) - NAVD - 0.29 for q in (a, c)]
-                b.beam(site.p(*a, h[0]), site.p(*c, h[1]), 0.09, 0.24, ao=0.55, **kw)
+                f.beam(site.p(*a, h[0]), site.p(*c, h[1]), 0.09, 0.24, ao=0.55, **kw)
     # Where the walk forks, a deep beam on the heads of two columns
     fork = np.mean([q[3:] for q in (plan.COLUMNS[0], plan.COLUMNS[2])], 0)
     a, c = (line[np.argmin(np.linalg.norm(line - fork, axis=1))] for line in lines[:2])
@@ -249,10 +268,10 @@ def flyway(b, f, site):
             to = np.array([d[1], -d[0]]) * -inwards
             y = float(plan.level(p)[0]) - NAVD
             f.beam(site.p(*(p + to * plan.LEAN), y - 0.15), site.p(*p, y + HIGH - 0.03), 0.05 if s else 0.10, 0.025 if s else 0.05, up=(d[0], 0, -d[1]), caps=True, color=STEEL, mat=PAINT)
-    girders(b, site, deck)
+    girders(b, f, site, deck)
     columns(b, site)
     approach(b, site)
     clearing(b, f, site)
     panel(f, site)
     for e, n, y, de, dn in plan.lamps():
-        f.box(site.p(e, n, y), (0.05, 0.022, 0.34), yaw=np.arctan2(de, dn), color=(255, 198, 134), mat=LAMP, light=0.9, prog=WITH_LAMPS)
+        f.box(site.p(e, n, y), (0.05, 0.022, 0.34), yaw=np.arctan2(de, dn), color=(255, 190, 120), mat=LAMP, light=0.15, prog=WITH_LAMPS)

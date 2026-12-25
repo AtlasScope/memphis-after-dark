@@ -67,7 +67,7 @@ def build(m, f):
     for k in range(steps):
         y0, y1 = 2.7 + (TOP - 2.7) * k / steps, 2.7 + (TOP - 2.7) * (k + 1) / steps
         d = 0.85 if k % 2 else -0.85
-        m.beam((us - d, y0, -vs), (us + d, y1, -vs), 0.7, 0.12, **rust)
+        m.beam((us - d, y0, -vs), (us + d, y1, -vs), 0.7, 0.12, caps=True, **rust)
         f.beam((us - d, y0 + 1.0, -vs + 0.35), (us + d, y1 + 1.0, -vs + 0.35), 0.05, 0.05, **rust)
     for du in (-0.95, 0.95):
         m.beam((us + du, 0.0, -vs + 0.4), (us + du, TOP + 1.0, -vs + 0.4), 0.1, 0.1, **rust)

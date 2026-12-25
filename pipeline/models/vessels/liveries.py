@@ -31,7 +31,7 @@ LIVERIES = {
     "orange": boat((204, 92, 34), stack=(34, 34, 36), cap=(34, 34, 36), stripe=(204, 92, 34), deck=GREY),
     "teal": boat((20, 104, 118), stack=WHITE, cap=(20, 104, 118), deck=(120, 72, 58), roof=(140, 104, 88)),
     # Excursion boats and the cruise ship
-    "island": boat((172, 30, 36), stack=(24, 25, 27), cap=(172, 30, 36), stripe=(172, 30, 36), hull=(28, 29, 31), deck=(150, 152, 150), roof=(66, 101, 137), letter=(20, 20, 24)),
+    "island": boat((172, 30, 36), stack=(24, 25, 27), cap=(172, 30, 36), stripe=(172, 30, 36), hull=(28, 29, 31), deck=(150, 152, 150), roof=(62, 92, 120), letter=(20, 20, 24)),
     "queen": boat((30, 30, 32), stack=(24, 25, 27), cap=(30, 30, 32), stripe=(30, 30, 32), hull=(28, 29, 31), deck=(146, 150, 150), roof=(152, 158, 160), letter=(20, 20, 24)),
     "showboat": boat((172, 30, 36), stack=(24, 25, 27), cap=(172, 30, 36), stripe=(172, 30, 36), hull=(28, 29, 31), deck=(150, 152, 150), roof=(146, 148, 150), letter=(20, 20, 24)),
     "belle": boat((172, 30, 36), stack=(24, 25, 27), cap=(172, 30, 36), stripe=(172, 30, 36), hull=(30, 34, 52), deck=(140, 146, 150), roof=(196, 198, 194), letter=(150, 26, 34)),

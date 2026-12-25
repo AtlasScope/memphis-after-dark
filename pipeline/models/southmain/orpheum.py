@@ -439,7 +439,7 @@ def halloran(p):
         f.wall(0, f.L, 9.6, top, **white)
         y = f.low(f.L / 2)
         f.wall(0, f.L, -1.5, y + 0.05, **precast)
-        f.win(0, f.L, y + 0.05, 3.3, 1, max(2, int(f.L / 1.6)), clear | dict(shop=True), color=(206, 208, 206), mat=PAINT)
+        f.win(0, f.L, y + 0.05, 3.3, 1, max(2, int(f.L / 1.6)), clear | dict(shop=True, use=CIVIC), color=(206, 208, 206), mat=PAINT)
     f = p.face(corner[1], corner[2])
     canopy(f, -1.2, f.L + 1.2, 3.35, 2.2, 0.32, look=white, under=(214, 214, 210), lamps=6)
     f.text("HALLORAN CENTRE", f.L / 2, 3.86, 0.4, 2.12, "josefin-sans", weight=600, fine=True, color=(66, 70, 72), mat=METAL, depth=0.06, wide=5.6, light=0.006, prog=WITH_LAMPS)

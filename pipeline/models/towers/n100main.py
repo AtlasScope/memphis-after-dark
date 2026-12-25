@@ -192,7 +192,9 @@ def garage(b, fine, s):
     at = lambda u: u + 46.5
     end = w.length
     posts = [q for q in 25.6 - 5.92 * np.arange(13) if q > -46.3]
-    w.wall(b, 0, end, -1.5, DECKS[0], d=-6.0, color=(46, 44, 41), ao=0.5)
+    # Below the ribbed wall everything ends where the glass on Main Street stands, 0.9 m behind the piers.
+    w.wall(b, 0.92, end, -1.5, FOOT, d=-6.0, color=(46, 44, 41), ao=0.5)
+    w.wall(b, 0.1, end, FOOT, DECKS[0], d=-6.0, color=(46, 44, 41), ao=0.5)
     w.boxes(b, [(0, end, z - 0.28, z - 0.02, -6.0, -0.25) for z in DECKS], skip="FLR", color=(118, 109, 96), mat=CONCRETE, ao=0.5)
     w.boxes(b, [(0, end, z - 0.3, z, -0.25, 0.0) for z in DECKS], skip="LR", **white)
     w.boxes(b, [(at(q) - 0.17, at(q) + 0.17, -1.5, EDGE + 0.5, -0.4, 0.06) for q in posts], skip="B", **white)
@@ -205,7 +207,7 @@ def garage(b, fine, s):
     w.boxes(b, [(at(-15.3), at(12.2), 6.2, 10.2, 0.0, 0.35)], skip="", color=(212, 212, 209), mat=CORRUGATED)
     w.boxes(b, [(at(-9.8), at(-3.5), DECKS[3], DECKS[2] - 0.3, -0.6, -0.1)], color=(216, 216, 213), mat=PAINT)
     # Ground floor: rough panels, a navy wall under an open strip, bent pipes that once held an awning.
-    w.boxes(b, [(0.15, at(-2.0), -1.5, 5.9, -1.6, -1.4), (at(16.4), end, 3.85, 5.5, -0.6, -0.5)], **rough)
+    w.boxes(b, [(0.92, at(-2.0), -1.5, 5.9, -1.6, -1.4), (at(16.4), end, 3.85, 5.5, -0.6, -0.5)], **rough)
     w.boxes(b, [(at(16.4), end, -1.5, 3.85, -0.6, -0.45)], **white)
     w.boxes(b, [(at(-2.0), at(16.4), -1.5, 5.0, -1.2, -0.9)], color=(27, 34, 84), mat=PAINT)
     for q in np.arange(-1.2, 12.5, 1.55):

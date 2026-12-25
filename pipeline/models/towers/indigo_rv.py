@@ -203,7 +203,8 @@ def podium(b, fine, s, g):
     s.face((7.0, 15.9), (-12.3, 15.9)).wall(b, 0, 19.3, 11.0, 16.0, **plain)
     s.face((7.0, 32.7), (7.0, 15.9)).wall(b, 0, 16.8, 11.0, 15.76, **plain)
     for u0, u1 in ((-1.4, 1.4), (3.0, 4.9)):  # plant on the lower roof
-        s.box(b, u0, 35.0, u1, 37.4, 11.0, 14.7, color=(166, 166, 162), mat=CORRUGATED)
+        s.box(b, u0, 35.0, u1, 37.4, 11.0, 14.65, color=(166, 166, 162), mat=CORRUGATED)
+        s.box(b, u0 - 0.06, 34.94, u1 + 0.06, 37.46, 14.55, 14.7, color=(176, 176, 172), mat=PAINT)
 
 
 def garage(b, fine, s, g, w, n, kinds):

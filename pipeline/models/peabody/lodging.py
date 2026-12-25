@@ -84,7 +84,7 @@ def holiday_inn():
         f.plane(FOOT, 0.7, color=(176, 158, 126), mat=BRICK)
         if f.n > 5:
             k = max(2, round(f.n / 5.6))
-            shopfront(f, 0, f.n, 0.7, 3.7, 2.8, out=-0.6, color=(56, 52, 46), seed=0.7 + 0.1 * i, level=0.03)
+            shopfront(f, 0, f.n, 0.7, 3.7, 2.8, out=-0.6, color=(56, 52, 46), seed=0.7 + 0.1 * i, level=0.03, use=HOTEL + ONE_ROOM)
             f.ribs(np.linspace(0.45, f.n - 0.45, k + 1), 0.7, 3.7, 0.9, 0.0, -0.6, "tb", **cream)
             for m in range(k):
                 s0, s1 = 0.45 + (f.n - 0.9) * m / k + 0.6, 0.45 + (f.n - 0.9) * (m + 1) / k - 0.6
@@ -178,12 +178,12 @@ def canopy_hilton():
         f.block(0, f.n, foot - 0.35, foot, 0.0, -1.0, "lrt", color=(40, 42, 44), mat=PAINT)
         f.plane(FOOT, 0.4, out=-0.4, color=(120, 118, 114), mat=STONE)
         if i == 1:
-            shopfront(f, 0, 21, 0.2, foot - 0.3, 3.0, out=-0.9, seed=0.6, level=0.03)
+            shopfront(f, 0, 21, 0.2, foot - 0.3, 3.0, out=-0.9, seed=0.6, level=0.03, use=HOTEL + ONE_ROOM)
             f.block(21, 27.5, FOOT, foot - 0.1, 0.05, -0.9, "b", color=(120, 58, 34), mat=WOOD)
             f.disc(24.2, 2.2, 0.8, 0.12, 14, color=(40, 26, 20))
             f.block(27.5, f.n, FOOT, foot, 0.0, -0.9, "b", color=(176, 170, 160), mat=STONE)
         elif i == 0:
-            shopfront(f, 0, f.n, 0.2, foot - 0.3, 3.0, out=-0.9, seed=0.65, level=0.03)
+            shopfront(f, 0, f.n, 0.2, foot - 0.3, 3.0, out=-0.9, seed=0.65, level=0.03, use=HOTEL + ONE_ROOM)
         else:
             f.plane(FOOT, foot, **brick)
     for s in np.arange(1.0, 21, 5.0):
@@ -233,7 +233,7 @@ def doubletree():
         f.rails([first - 0.45], 0.45, 0.35, **cream)
         f.rails([3.95], 0.3, 0.2, **cream)
         f.plane(FOOT, 0.4, **cream)
-        f.cut([box(s - min(1.7, f.n / n / 2 - 0.45), 0.4, s + min(1.7, f.n / n / 2 - 0.45), 3.6) for s in at], 0.4, 4.0, depth=0.45, behind=dict(win=dict(bay=1.75, storey=3.25, w=1.7, h=3.15, mull=(0, 2.3), frame=(60, 52, 46), glass=(28, 32, 34), use=SHOP, shop=True, level=0.02, seed=0.55), color=(60, 52, 46)), **cream)
+        f.cut([box(s - min(1.7, f.n / n / 2 - 0.45), 0.4, s + min(1.7, f.n / n / 2 - 0.45), 3.6) for s in at], 0.4, 4.0, depth=0.45, behind=dict(win=dict(bay=1.75, storey=3.25, w=1.7, h=3.15, mull=(0, 2.3), frame=(60, 52, 46), glass=(28, 32, 34), use=HOTEL + ONE_ROOM, shop=True, level=0.02, seed=0.55), color=(60, 52, 46)), **cream)
         f.moulding([(0, 0), (0.2, 0.05), (0.35, 0.25), (0.35, 0.45), (0, 0.5)], eaves - 0.1, **brick)
         if 3 < f.n < 6.5 and f.o[1] > 0.4:  # carved pediment over the corner
             m = f.n / 2
@@ -349,7 +349,7 @@ def garden_inn():
                 f.block(a + w / 2 - 0.7, a + w / 2 + 0.7, first + 0.25 + st * j, first + 0.68 + st * j, out + 0.03, out, b=d, color=(70, 66, 62), mat=CORRUGATED)
         f.plane(0.4, first, s0, s1, out, **white)
         f.ribs([s0 + w * k for k in range(cols + 1)], 0.0, first, 0.7, out + 0.05, out - 0.3, "tb", b=d, **taupe)
-        shopfront(f, s0 + 0.4, s1 - 0.4, 0.5, 3.6, 3.0, out=out + 0.04, seed=seed + 0.03, level=0.02)
+        shopfront(f, s0 + 0.4, s1 - 0.4, 0.5, 3.6, 3.0, out=out + 0.04, seed=seed + 0.03, level=0.02, use=HOTEL + ONE_ROOM)
         f.plane(FOOT, 0.4, s0, s1, out, **taupe)
         if out:
             f.returns(FOOT, y1, out, s0, s1, **taupe)
@@ -387,7 +387,7 @@ def garden_inn():
         g.poly(petals, o + 0.14, o, b=b, color=(216, 54, 78), **lit(sign | {"light": 0.3}))
     # Restaurant under a hung canopy at the corner
     for g, s0, s1, o in ((f, n - 11.4, n + 1.8, 1.3), (w, -0.6, 8.0, 0.0)):
-        shopfront(g, max(s0, 0), min(s1, g.n), 0.3, 3.7, 2.8, out=o - 0.1, color=(70, 52, 40), seed=0.55, level=0.05)
+        shopfront(g, max(s0, 0), min(s1, g.n), 0.3, 3.7, 2.8, out=o - 0.1, color=(70, 52, 40), seed=0.55, level=0.05, use=HOTEL + ONE_ROOM)
         g.plane(FOOT, 0.3, max(s0, 0), min(s1, g.n), o, **grey)
         g.plane(3.7, first, max(s0, 0), min(s1, g.n), o, **grey)
         g.block(s0, s1, 3.75, 3.95, o + 2.2, o - 0.1, b=b, color=(124, 126, 128), mat=PAINT)
@@ -460,7 +460,7 @@ def hampton():
                 f.moulding([(0, 0), (0.15, 0.03), (0.45, 0.3), (0.45, 0.5), (-0.3, 0.52)], top + 0.03, s, e, **pale)
             f.plane(FOOT, 0.4, s, e, 0.05, **brick)
             doors = spread(s, e, max(1, round((e - s) / 4.6)), ends=False)
-            f.cut([box(a - 1.7, 0.4, a + 1.7, 3.8) for a in doors], 0.4, 4.7, s, e, 0.05, depth=0.4, behind=dict(win=dict(bay=1.125, storey=1.6875, w=1.08, h=1.64, frame=(40, 40, 42), glass=(30, 34, 38), use=SHOP, shop=True, level=0.02, seed=seed + 0.15), color=(40, 40, 42)), **brick)
+            f.cut([box(a - 1.7, 0.4, a + 1.7, 3.8) for a in doors], 0.4, 4.7, s, e, 0.05, depth=0.4, behind=dict(win=dict(bay=1.125, storey=1.6875, w=1.08, h=1.64, frame=(40, 40, 42), glass=(30, 34, 38), use=HOTEL + ONE_ROOM, shop=True, level=0.02, seed=seed + 0.15), color=(40, 40, 42)), **brick)
             f.block(s, e, 4.7, first, 0.16, 0.0, "lr", **band)
             s = e
 
@@ -573,7 +573,7 @@ def hampton():
     door = arc(c, R + 0.05, 12, 78, 7)
     for p, r in zip(door, door[1:]):
         f = S.face(p, r)
-        shopfront(f, 0.1, f.n - 0.1, 0.1, 2.9, 1.2, out=0.06, color=(220, 220, 214), seed=0.8, level=0.05)
+        shopfront(f, 0.1, f.n - 0.1, 0.1, 2.9, 1.2, out=0.06, color=(220, 220, 214), seed=0.8, level=0.05, use=HOTEL + ONE_ROOM)
     # Lobby wing with a glass vault towards the court, bridge to the garage over Peabody Place
     low_box(S, [(-12.5, -14), (8.2, -13.4), (5.6, -1), (-12.5, -1)], 5.05, brick["color"], (176, 178, 178), 0.3, BRICK)
     k = np.radians(np.linspace(0, 180, 9))
@@ -678,7 +678,7 @@ def westin():
     # Its stone foot with the restaurant, a dark canopy with a green tube along the edge
     foot = [(23.1, -20.6), (31.2, -20.4), (32.0, -8.0)]
     for i, g in enumerate((S.face(foot[0], foot[1]), S.face(foot[1], foot[2]))):
-        g.cut([box(0.8, 0.0, 6.6, 3.1)] if i == 0 else [box(s - 1.2, 0.0, s + 1.2, 3.1) for s in spread(0, g.n, 4, ends=False)], FOOT, sill - 0.2, depth=0.7, behind=dict(win=dict(bay=1.4375, storey=3.09375, w=1.36, h=3.0, mull=(0, 2.3), frame=(50, 52, 50), glass=(32, 38, 38), use=SHOP, shop=True, level=0.045, seed=0.6), color=(50, 52, 50)), **buff)
+        g.cut([box(0.8, 0.0, 6.6, 3.1)] if i == 0 else [box(s - 1.2, 0.0, s + 1.2, 3.1) for s in spread(0, g.n, 4, ends=False)], FOOT, sill - 0.2, depth=0.7, behind=dict(win=dict(bay=1.4375, storey=3.09375, w=1.36, h=3.0, mull=(0, 2.3), frame=(50, 52, 50), glass=(32, 38, 38), use=SHOP + ONE_ROOM, shop=True, level=0.045, seed=0.6), color=(50, 52, 50)), **buff)
         for s in spread(0, g.n, 4 if i else 3, ends=False):
             g.block(s - 0.5, s + 0.5, 4.2, 5.0, 0.03, 0.0, b=d, color=(30, 34, 36), mat=GLASS)
         out = 1.9 if i else 1.5
@@ -693,7 +693,7 @@ def westin():
     equipment(d, rect(26, -5, 31, 13), deck, seed=113, density=1.0)
     w = S.face((34.6, -7.6), (36.4, 15.4))
     mids = spread(0, w.n, 4, ends=False)
-    w.cut([box(s - 2.0, 0.3, s + 2.0, 4.0) for s in mids], FOOT, 5.75, depth=0.5, behind=dict(win=dict(bay=2.0, storey=3.6875, w=1.9, h=3.5, mull=(0.95, 2.6), frame=(50, 52, 50), glass=(32, 38, 38), use=SHOP, shop=True, level=0.03, seed=0.7), color=(50, 52, 50)), **buff)
+    w.cut([box(s - 2.0, 0.3, s + 2.0, 4.0) for s in mids], FOOT, 5.75, depth=0.5, behind=dict(win=dict(bay=2.0, storey=3.6875, w=1.9, h=3.5, mull=(0.95, 2.6), frame=(50, 52, 50), glass=(32, 38, 38), use=SHOP + ONE_ROOM, shop=True, level=0.03, seed=0.7), color=(50, 52, 50)), **buff)
     w.moulding([(0, 0), (0.18, 0.05), (0.18, 0.3), (0, 0.35)], 5.4, **buff)
     for s in mids:
         w.awning(s - 2.1, s + 2.1, 3.9, 1.3, 0.8, False, (24, 58, 44))
@@ -717,7 +717,7 @@ def westin():
         b.beam((u, -0.5, 24.0), (u, 4.7, 24.0), 0.16, 0.16, color=(200, 202, 202), mat=METAL)
     porch = rect(3.4, -19.6, 8.4, -15.0)
     for i, g in enumerate(S.faces((3.4, -19.6, 8.4, -15.0))):
-        g.plane(FOOT, 3.6, win=dict(bay=2.5, storey=3.5, w=1.9, h=2.9, mull=(0.95, 0), frame=(220, 220, 216), glass=(40, 46, 48), use=SHOP, shop=True, level=0.06, seed=0.85) if i in (0, 3) else None, cols=2, rows=1, **white)
+        g.plane(FOOT, 3.6, win=dict(bay=2.5, storey=3.5, w=1.9, h=2.9, mull=(0.95, 0), frame=(220, 220, 216), glass=(40, 46, 48), use=HOTEL + ONE_ROOM, shop=True, level=0.06, seed=0.85) if i in (0, 3) else None, cols=2, rows=1, **white)
     lid(b, porch, 3.6, **white)
     for u in (-2, 1.5, 5):
         d.box((u, 4.5, 21.5), (0.5, 0.06, 2.6), color=(255, 244, 226), mat=LAMP, light=3.0)

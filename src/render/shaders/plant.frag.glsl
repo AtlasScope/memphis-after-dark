@@ -49,6 +49,12 @@ void ribs(inout Surface s, vec3 w, float period, float top, float lean, vec2 px)
   s.ao *= 1.0 - 0.12 * mix(1.0, 1.0 - share(vUv.x, period, flank, flank + top, px.x), keep);
 }
 
+/** Leans the normal as a rough surface with these two slopes along the pattern would. */
+void tilt(inout Surface s, vec3 w, vec2 slope) {
+  vec3 t = across(w, s.normal);
+  s.normal = normalize(s.normal - t * slope.x - cross(s.normal, t) * slope.y);
+}
+
 void main() {
 #ifdef FADED
   if (uFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= uFade) discard;
@@ -69,7 +75,7 @@ void main() {
   else if (mat == 2) { s.metal = 1.0; s.rough = 0.36; }
   else if (mat == 3) { s.albedo *= 0.08; s.rough = 0.05; dirt = 0.3; }
   else if (mat == 5) { s.albedo = vInst.rgb; s.rough = 0.22; dirt = 0.35; }
-  else if (mat == 6) { s.rough = 0.95; }
+  else if (mat == 6) { s.rough = 0.95; dirt = 0.4; }
   else if (mat == 7) {
     vec2 cell = floor(vUv / vec2(2.4, 3.0));
     float r = hash12(cell + floor(w.xz * 0.2) + floor(vNormal.xz * 3.0));
@@ -192,7 +198,30 @@ void main() {
     s.metal = 0.35 * cap;
     s.rough = mix(0.62, 0.34, cap); dirt = 0.0;
   }
-  else { s.albedo *= 1.0 - 0.16 * near * smoothstep(0.4, 0.8, grime); }
+  else if (mat == 48) {
+    // Freight under film or tarpaulin: slack folds, creases down the corners, two straps around it, skids below the hem.
+    vec2 q = vUv * vec2(1.5, 0.6) + w.xz * 0.37;
+    float slack = fbm(q), keep = saturate(1.5 - 8.0 * max(px.x, px.y));
+    if (keep > 0.0) tilt(s, w, 3.2 * keep * vec2(fbm(q + vec2(0.1, 0.0)) - slack, fbm(q + vec2(0.0, 0.1)) - slack));
+    float strap = lines(vUv.x - 0.5, 1.15, 0.05, px.x), side = step(abs(vNormal.y), 0.5);
+    float under = side * band(vUv.y, -1.0, 0.11, px.y);
+    s.albedo *= (0.82 + 0.34 * slack) * (1.0 - 0.45 * strap) * (1.0 - 0.8 * under);
+    s.rough = mix(0.34, 0.6, slack); dirt = 0.6;
+  }
+  else if (mat == 49) {
+    // Timber crate: level boards with dark gaps between them, upright battens nailed over them, skids at the foot.
+    float k = floor(vUv.y / 0.14), side = step(abs(vNormal.y), 0.5);
+    float gap = lines(vUv.y, 0.14, 0.014, px.y), batten = lines(vUv.x - 0.06, 1.1, 0.1, px.x), edge = lines(vUv.x - 0.12, 1.1, 0.025, px.x);
+    float tone = mix(0.5, hash12(vec2(k, floor(vUv.x / 2.4 + hash11(k)))), saturate(1.4 - 7.0 * px.y));
+    float grain = fbm(vec2(vUv.x * 0.9 + k * 5.0, vUv.y * 19.0));
+    float under = side * band(vUv.y, -1.0, 0.1, px.y) * (1.0 - lines(vUv.x - 0.06, 1.1, 0.16, px.x));
+    s.albedo *= (0.78 + 0.34 * tone) * (0.84 + 0.32 * grain) * mix(1.0 - 0.7 * gap, 1.12, batten) * (1.0 - 0.45 * edge) * (1.0 - 0.8 * under);
+    s.rough = 0.9; dirt = 0.7;
+  }
+  else {
+    dirt = mix(0.4, 1.0, smoothstep(0.02, 0.2, luma(s.albedo))); // black cloth and rubber stay darker than the ground they stand on
+    s.albedo *= 1.0 - 0.16 * near * smoothstep(0.4, 0.8, grime);
+  }
 
   // Fresh white paint and roofing give back four fifths of the light, after a year in the open two thirds.
   s.albedo *= 1.0 - 0.2 * smoothstep(0.4, 0.85, luma(s.albedo));

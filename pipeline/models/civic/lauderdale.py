@@ -45,9 +45,9 @@ def row(m, f, n, length, depth, storeys, ridge, porch):
     flats = max(2, int(round(length / 6.0)))
     if porch:
         d = 2.0
-        m.flat(order([up(line(-u + 0.2, d), eave - 0.75), up(line(u - 0.2, d), eave - 0.75), up(line(u - 0.2, 0), eave - 0.1), up(line(-u + 0.2, 0), eave - 0.1)]), [(0, 1, 2, 3)], color=MINT, mat=PAINT)
-        p = order([up(line(-u + 0.2, d), eave - 0.95), up(line(u - 0.2, d), eave - 0.95), up(line(u - 0.2, d), eave - 0.75), up(line(-u + 0.2, d), eave - 0.75)])
-        m.flat(p, [(0, 1, 2, 3)], color=TRIM, mat=PAINT)
+        slope(m, order([(*line(-u + 0.2, d), eave - 0.75), (*line(u - 0.2, d), eave - 0.75), (*line(u - 0.2, 0), eave - 0.1), (*line(-u + 0.2, 0), eave - 0.1)]), 0.1, color=MINT, mat=PAINT)
+        x0, x1 = line(-u + 0.2, d - 0.1), line(u - 0.2, d + 0.01)
+        blk(m, x0[0], x1[0], min(x0[1], x1[1]), max(x0[1], x1[1]), eave - 0.98, eave - 0.76, skip="", color=TRIM, mat=PAINT)
         for k in range(flats + 1):
             c = line(-u + 0.4 + (length - 0.8) * k / flats, d - 0.12)
             blk(f, c[0] - 0.06, c[0] + 0.06, c[1] - 0.06, c[1] + 0.06, 0.0, eave - 0.9, skip="tb", color=TRIM, mat=PAINT)

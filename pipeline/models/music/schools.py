@@ -6,7 +6,7 @@ university's front a photograph of 2020 and postcards of 1913 to 1922. Sides and
 from .brooks import balustrade, baluster
 from .kit import *  # noqa: F403
 
-BRICK_ = dict(color=(104, 60, 49), mat=BRICK)
+BRICK_ = dict(color=(104, 69, 59), mat=BRICK)
 TRIM = dict(color=(172, 164, 146), mat=MATTE)
 ASHLAR = dict(color=(168, 160, 142), mat=STONE)
 SASH = dict(frame=(150, 146, 134), glass=(26, 30, 36), use=SCHOOL, level=0.012, cool=0.8, blinds=0.6)
@@ -191,7 +191,7 @@ def central(S):
             prism(b, F.rect(u0, v0 + 0.1, u1, v1 - 0.1), Y + 3.0, top - NAVD, **BRICK_)
     prism(b, F.rect(15.7, -15.0, 18.0, -12.7), Y + 7.0, 114.4 - NAVD, **BRICK_)
     # Later halls behind.
-    plain = dict(color=(116, 74, 60), mat=BRICK)
+    plain = dict(color=(114, 78, 65), mat=BRICK)
     shell(S, F.ring((16.8, -21.5), (21.6, -21.5), (21.6, -29.2), (30.8, -29.2), (30.8, 29.6), (16.8, 29.6)), 88.0, 99.2, 99.6, plain)
     shell(S, F.rect(30.8, -18.2, 82.0, 15.6), 86.0, 103.7, 104.1, plain)
     shell(S, F.rect(30.8, 15.6, 82.4, 28.2), 86.0, 98.0, 98.5, plain)
@@ -212,11 +212,11 @@ def central(S):
 
 # The university's first building ---------------------------------------------------------------------------------------
 TERRA = dict(color=(186, 178, 156), mat=MATTE)
-CAMPUS = dict(color=(114, 68, 55), mat=BRICK)
+CAMPUS = dict(color=(130, 90, 72), mat=BRICK)
 GROOVE = dict(color=(66, 38, 32), mat=MATTE)
 PALE = dict(frame=(182, 180, 172), glass=(26, 30, 36), use=SCHOOL, level=0.012, cool=0.8, blinds=0.6)
 DARK_ROOF = dict(color=(62, 68, 78), mat=MATTE)
-WALK = dict(color=(150, 138, 116), mat=CONCRETE)
+WALK = dict(color=(160, 148, 126), mat=CONCRETE)
 
 
 def entablature(S, line, Y, h, closed=False, frieze=0.55, tall=1.0, out=1.3, course=0.45):
@@ -401,13 +401,17 @@ def plaza(S, F, Y):
         turned(b, c, [(3.5, Y - 1.2), (3.5, Y + 0.05), (3.5, Y + 0.1)], 28, color=CAMPUS["color"], mat=BRICK)
         turned(b, c, [(3.5, Y + 0.1), (3.1, Y + 0.1)], 28, color=(150, 92, 74), mat=MATTE)
         turned(b, c, [(3.1, Y + 0.1), (2.6, Y + 0.34), (1.4, Y + 0.4), (0.0, Y + 0.3)], 20, color=(44, 60, 36), mat=PLANTING, mark=LEAFY)
-    # Emblem of 5.2 m: an eye drawn in three greys round a brass plate.
+    # Paved court and the broad walk it opens on, traced from the aerial photograph of June 2025.
+    court = S.local([(11101.6, -2922.0), (11101.4, -2936.0), (11100.0, -2939.5), (11096.0, -2941.8), (11080.0, -2942.1), (11075.0, -2941.0), (11071.5, -2937.0), (11070.4, -2930.0), (11070.5, -2921.5),
+                     (11066.0, -2921.5), (11065.8, -2936.0), (11062.5, -2940.6), (11056.0, -2941.6), (11056.0, -2949.6), (11098.0, -2950.2), (11155.4, -2951.2), (11155.4, -2944.0), (11141.0, -2943.6), (11137.5, -2941.2), (11135.4, -2937.5), (11134.9, -2930.0), (11134.9, -2922.0)])
+    carpet(b, court, S.origin, 0.06, 4.0, **WALK)
+    # Emblem of 5.2 m, flush with the paving: an eye drawn in three greys round a brass plate.
     c = F(0.0, -52.3)
-    ground = float(S.ground(c)) + 0.07
+    ground = float(S.ground(c)) + 0.09
     disk = lambda r, q=10: shapely.Point(0, 0).buffer(r, quad_segs=q)
     lens = lambda r, k, a: shapely.affinity.rotate(shapely.Point(0, k).buffer(r, quad_segs=10).intersection(shapely.Point(0, -k).buffer(r, quad_segs=10)), a, origin=(0, 0))
     put = lambda y: (lambda q: np.stack([c[0] + q[:, 0], np.full(len(q), y), -(c[1] + q[:, 1])], 1))
-    turned(b, c, [(2.7, ground - 0.6), (2.7, ground)], 40, color=(60, 66, 76), mat=CONCRETE)
+    turned(b, c, [(2.7, ground - 0.04), (2.7, ground)], 40, color=(60, 66, 76), mat=CONCRETE)
     for i, (g, tint) in enumerate(((disk(2.7), (66, 73, 84)), (disk(2.5).difference(disk(2.42)), (108, 116, 126)), (lens(2.9, 1.5, 0).difference(lens(2.75, 1.6, 0)), (122, 130, 138)), (lens(2.75, 1.6, 0).difference(disk(1.25)), (84, 92, 103)),
                                    (disk(1.32).difference(disk(1.2)), (130, 138, 146)), (lens(1.45, 0.8, 90).difference(lens(1.3, 0.8, 90)), (128, 136, 144)), (shapely.box(-0.62, -0.42, 0.62, 0.42), (152, 112, 52)))):
         flatten(b if i in (0, 2, 6) else d, g, put(ground + 0.004 * i), UP, color=tint, mat=METAL if i == 6 else CONCRETE)

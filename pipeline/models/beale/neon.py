@@ -963,7 +963,7 @@ def publish(floor, extra_lamps=()):
             s.centre, s.flux = (P * w).sum(0) / w.sum(), F.sum(0)
             s.radius = float(np.linalg.norm(P - s.centre, axis=1).max())
             c = s.flux / s.flux.max()
-            lamps.append({"e": round(float(s.centre[0]), 2), "n": round(float(-s.centre[2]), 2), "height": round(float(s.centre[1] - (s.floor if s.floor is not None else 18.0)), 2), "kind": s.key, "rgb": [round(float(v), 3) for v in c], "lumens": round(float(s.flux @ [0.2126, 0.7152, 0.0722]) * REST)})
+            lamps.append({"e": round(float(s.centre[0]), 2), "n": round(float(-s.centre[2]), 2), "height": round(float(s.centre[1] - (s.floor if s.floor is not None else 18.0)), 2), "kind": s.key, "rgb": [round(float(v), 3) for v in c], "lumens": round(float(s.flux @ [0.2126, 0.7152, 0.0722]) * REST * s.lift)})
         else:
             s.centre, s.flux, s.radius = np.zeros(3), np.zeros(3), 0.0
     rooms(sheets, index)

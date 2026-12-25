@@ -412,7 +412,12 @@ describe('the wide city', () => {
         const from = nodeTime(p)
         const to = nodeTime(q)
         if (t < from || t > to || to <= from) continue
-        out.set(`${w.rows[r]! & 0xffff} ${w.rows[r + 3]! & 0xffffff}`, nodePlace(p) + glide(t - from, to - from, nodePlace(q) - nodePlace(p), nodeRest(p), nodeRest(q)))
+        const { first, step, points } = wide().strands
+        const a = w.rows[r]! & 0xffff
+        const m = nodePlace(p) + glide(t - from, to - from, nodePlace(q) - nodePlace(p), nodeRest(p), nodeRest(q))
+        // Where a street carries less than its busiest part some of them have turned off
+        const share = points[(first[a]! + Math.min(Math.floor(m / step[a]!), first[a + 1]! - first[a]! - 1)) * 4 + 3]!
+        if ((w.rows[r + 2]! & 0xffff) / 65536 < share) out.set(`${a} ${w.rows[r + 3]! & 0xffffff}`, m)
         break
       }
     }

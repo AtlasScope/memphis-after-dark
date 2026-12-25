@@ -82,7 +82,8 @@ def steel(members, fence, e, n, kv):
         elif kind == POST:
             s = insulator(kv, top)
             mid = head - (0, 0, s)
-            bar(foot, mid, 0.085, 0.085, STEEL, BRACE)
+            r = 0.085 if top < 9 else 0.17
+            bar(foot, mid, r, r, STEEL, BRACE)
             bar(mid, head, 0.11, 0.11, STRING, FINE)
         elif kind == GEAR:
             # Breakers and instruments: a tank on legs for every phase, and insulators that carry the current in and out

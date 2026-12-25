@@ -38,6 +38,8 @@ function open(d: MeshData): Model {
   return { count, position, normal, color: d.color, glow: d.glow, uv: d.uv, index: d.index }
 }
 
+/** A quarter of a kcd/m2 in the code of the mesh format: burnt out in any night picture. The light in the glass is that of the sprite in front of it, and more would turn its halo white. */
+const GLASS = 187
 const srgb = (x: number): number => (x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055)
 
 /** Something that stands on certain evenings: name of the model, foot and direction as for a lamp. */
@@ -269,13 +271,13 @@ export class LampPosts {
       const { dead, led, old, night } = this.burn
       const dark = kind !== null && (lamps.lum[i] === 0 || (kind.own === 'city' && lamps.luck[i]! < dead))
       if (night && kind && !dark && kind.own !== 'police') {
-        const c = glassColour(kind, x.e, x.n, (lamps.flags[i]! & 4) !== 0, lamps.luck[i]!, led, old)
-        const most = Math.max(...c)
-        for (let k = 0; k < 3; k++) c[k] = Math.round(255 * srgb(c[k]! / most))
-        for (let j = 0; j < m.count; j++) if (m.glow[j * 4]! > 0) data.color.set(c, (v + j) * 4)
+        const light = glassColour(kind, x.e, x.n, (lamps.flags[i]! & 4) !== 0, lamps.luck[i]!, led, old)
+        const most = Math.max(...light)
+        const glass = light.map((c) => Math.round(255 * srgb(c / most)))
+        for (let j = 0; j < m.count; j++) if (m.glow[j * 4]! > 0) data.color.set(glass, (v + j) * 4)
       }
       for (let j = 0; j < m.count; j++) {
-        data.glow[(v + j) * 4] = dark ? 0 : m.glow[j * 4]!
+        data.glow[(v + j) * 4] = dark ? 0 : kind ? Math.min(m.glow[j * 4]!, GLASS) : m.glow[j * 4]!
         data.glow[(v + j) * 4 + 1] = m.glow[j * 4 + 1]!
         data.glow[(v + j) * 4 + 2] = m.glow[j * 4 + 2]!
       }

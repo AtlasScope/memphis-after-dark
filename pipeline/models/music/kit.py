@@ -673,9 +673,10 @@ class Stamp:
         return self.put(b, face.at(S, h, out), face.right, face.away, scale, color)
 
 
-def column(b, H, r, style="ionic", sides=14, look=None, taper=0.86):
-    """A free-standing round column H metres high for Stamp or merge, about the middle of its foot."""
+def column(b, H, r, style="ionic", sides=14, look=None, taper=0.86, crown=None):
+    """A free-standing round column H metres high for Stamp or merge, about the middle of its foot. crown: look of its capital."""
     look = look or dict(color=(226, 224, 216), mat=PAINT)
+    crown = crown or look
     o = (0.0, 0.0)
     b.box((0, 0.2 * r, 0), (r * 2.7, 0.4 * r, r * 2.7), **look)
     t = r * taper
@@ -691,10 +692,10 @@ def column(b, H, r, style="ionic", sides=14, look=None, taper=0.86):
             quads(b, [[p[0] - s, p[0] + s, p[1] + s, p[1] - s], [p[1] - s, p[1] + s, p[2] + s * 0.5, p[2] - s * 0.5]], **look)
         b.box((0, H - 0.15 * r, 0), (r * 2.6, 0.3 * r, r * 2.6), **look)
     elif style == "ionic":
-        turned(b, o, [(t, y + 0.12 * r), (r * 1.12, y + 0.5 * r)], sides, **look)
+        turned(b, o, [(t, y + 0.12 * r), (r * 1.12, y + 0.5 * r)], sides, **crown)
         for x in (-1, 1):
-            b.tube([(x * r * 1.02, y + 0.48 * r, -r * 0.95), (x * r * 1.02, y + 0.48 * r, r * 0.95)], r * 0.4, sides=8, **look)
-        b.box((0, H - 0.12 * r, 0), (r * 2.5, 0.24 * r, r * 2.4), **look)
+            b.tube([(x * r * 1.02, y + 0.48 * r, -r * 0.95), (x * r * 1.02, y + 0.48 * r, r * 0.95)], r * 0.4, sides=8, **crown)
+        b.box((0, H - 0.12 * r, 0), (r * 2.5, 0.24 * r, r * 2.4), **crown)
     else:
         turned(b, o, [(t, y + 0.12 * r), (r * 1.24, y + 0.55 * r)], sides, **look)
         b.box((0, H - 0.2 * r, 0), (r * 2.6, 0.4 * r, r * 2.6), **look)

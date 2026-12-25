@@ -203,6 +203,33 @@ void main() {
     s.albedo *= (1.0 - 0.4 * max(cover.z - cover.x - cover.y, 0.0)) * (1.0 - 0.18 * near * smoothstep(0.45, 0.8, grime));
     s.rough = 0.42;
   }
+  else if (mat == 14 && vUv.y > 1700.0) {
+    // Ribbed brick of the art museum: long bricks eleven centimetres tall, each course standing out over a deep shadow line.
+    // Courses follow the height, so that they meet at every corner; uv.x runs along the wall. Marked by uv.y 1750, bricks one
+    // above the other, or 1770, laid in bond. Exact averages over the pixel, so that the lines fade without flicker.
+    const float tall = 0.11, size = 0.61, slit = 0.13, gap = 0.009;
+    float row = w.y / tall, foot = max(fwidth(row), 1e-3), id = floor(row), keep = saturate(1.5 - 2.2 * foot);
+    vec2 e = row + foot * vec2(0.5, -0.5), k = floor(e + 0.5), q = 2.0 * slit * k + clamp(e - k, -slit, slit);
+    float line = saturate((q.x - q.y) / foot), x = vUv.x / size + (vUv.y > 1760.0 ? hash11(id + 0.5) : 0.0), wide = max(px.x / size, 1e-3);
+    e = x + wide * vec2(0.5, -0.5); k = floor(e + 0.5); q = 2.0 * gap * k + clamp(e - k, -gap, gap);
+    float upright = saturate((q.x - q.y) / wide) * saturate(1.5 - 1.6 * foot);
+    float tone = hash12(vec2(floor(x), id)) - 0.5, cloud = fbm(vec2(vUv.x * 0.16, w.y * 0.5));
+    s.albedo *= (1.0 + 0.16 * tone * keep * saturate(1.5 - 2.0 * wide)) * (0.93 + 0.14 * cloud);
+    s.albedo *= 1.0 - max(0.74 * line, 0.45 * upright);
+    s.normal = normalize(s.normal + vec3(0.0, 0.5 * keep * (fract(row) - 0.5) * (1.0 - line), 0.0));
+    s.rough = 0.85;
+    mat = 9; // light that falls on it at night shows the courses
+  }
+  else if (mat == 14 && vUv.y > 1640.0) {
+    // Smooth painted or anodised sheets with fine dark joints, one size in uv as for the cladding below: 1.25 wide, 2.6 tall.
+    vec2 size = vec2(1.25, 2.6), c = vec2(vUv.x, vUv.y - 1650.0) / size, foot = max(px / size, vec2(1e-3));
+    const vec2 slit = vec2(0.008, 0.004);
+    vec2 e = c + 0.5 * foot, f = c - 0.5 * foot, k = floor(e + 0.5), l = floor(f + 0.5);
+    vec2 cut = saturate((2.0 * slit * (k - l) + clamp(e - k, -slit, slit) - clamp(f - l, -slit, slit)) / foot);
+    float keep = saturate(1.5 - 2.5 * max(foot.x, foot.y));
+    s.metal = 0.12; s.rough = 0.4;
+    s.albedo *= (1.0 + 0.05 * keep * (hash12(floor(c)) - 0.5)) * (1.0 - 0.7 * max(cut.x, cut.y)) * (1.0 - 0.1 * near * smoothstep(0.4, 0.8, grime));
+  }
   else if (mat == 14 && vUv.y > 1536.0) {
     // The Pyramid's glass tip: slim white uprights every 1.263 m, dark level bars every 1.95 m, and behind the clear panes a
     // hint of the steelwork. All lines are exact averages over the pixel: sunlit white swells to twice its width if it is
@@ -380,7 +407,7 @@ void main() {
     if (g.shop) g.level = min(g.level, 0.0095); // what the street camera can hold
     vec2 q = vUv / g.size;
     gFoot = vHeight - (fract(q.y) - 0.5) * g.size.y + g.lift - g.hw.y;
-    glaze(s, g, floor(q), (fract(q) - 0.5) * g.size, px, normalize(w - uCam), 1.0, dist, g.use == 6 ? 1.0 : powerAt(w.xz));
+    glaze(s, g, floor(q), (fract(q) - 0.5) * g.size, px, normalize(w - uCam), 1.0, dist, (g.use == 6 ? 1.0 : powerAt(w.xz)) * (vKind.z == 3 ? uShow.a : 1.0)); // rooms of a building that dresses for the evening
   }
 #endif
 

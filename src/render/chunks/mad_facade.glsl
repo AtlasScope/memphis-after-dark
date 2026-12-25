@@ -18,7 +18,7 @@ struct Glazing {
   float arch;     // 0 flat head, 1 round arch
   float level;    // luminance of a fully lit pane, kcd/m2
   float cool;     // 0 household lamps, 1 office light
-  int use;
+  int use;        // see mad_occupancy; 16 more behind shop panes: a known room instead of one drawn by lot, see glaze()
   bool shop;
   bool deck;      // open parking deck instead of glass
   float seed;
@@ -238,8 +238,8 @@ vec3 openSign(vec2 q, float a) {
  * shop it is, busy: share of the places taken. Light relative to a fully lit pane.
  */
 vec3 shopInside(vec2 gp, float x, float wide, float top, float low, vec3 v, vec3 h, float busy, vec2 px) {
-  bool bar = h.x < 0.42, store = !bar && h.x < 0.76, clothes = store && h.x > 0.60;
-  float deep = bar ? 8.0 + 5.0 * h.y : store ? 9.0 + 6.0 * h.y : 6.0 + 3.0 * h.y, seed = h.z * 7.0 + h.y;
+  bool bar = h.x < 0.42, store = !bar && h.x < 0.76, clothes = store && h.x > 0.60, hall = h.x > 0.93;
+  float deep = bar ? 8.0 + 5.0 * h.y : store ? 9.0 + 6.0 * h.y : hall ? 11.0 : 6.0 + 3.0 * h.y, seed = h.z * 7.0 + h.y;
   vec3 d = vec3(abs(v.x) < 1e-3 ? 1e-3 : v.x, abs(v.y) < 1e-3 ? 1e-3 : v.y, max(v.z, 0.06));
   float tx = ((d.x > 0.0 ? wide : 0.0) - x) / d.x, ty = ((d.y > 0.0 ? top : low) - gp.y) / d.y, tz = deep / d.z, t = min(min(tx, ty), tz);
   vec3 q = vec3(x, gp.y - low, 0.0) + d * t;
@@ -268,7 +268,7 @@ vec3 shopInside(vec2 gp, float x, float wide, float top, float low, vec3 v, vec3
       // Bottles in front of a lit mirror, the counter below them.
       float y = q.y - 1.25, j = floor(y / 0.42), i = floor(q.x / 0.09);
       vec3 r = hash32(vec2(i + j * 19.0, seed * 17.0));
-      if (y > 0.0 && y < 1.26 && abs(q.x - wide * 0.5) < wide * 0.36) {
+      if (y > 0.0 && y < 1.26 && abs(q.x - wide * 0.5) < min(wide * 0.36, 6.5)) {
         float bottle = rect(vec2((fract(q.x / 0.09) - 0.5) * 0.09, fract(y / 0.42) * 0.42 - 0.13), vec2(0.032, 0.11 + 0.05 * r.x), vec2(a)) * step(r.y, 0.86);
         c = mix(vec3(1.5, 1.15, 0.7), mix(vec3(0.35, 0.14, 0.03), vec3(0.10, 0.22, 0.09), step(0.6, r.z)) * (0.6 + 1.4 * r.z), bottle) * (0.5 + 0.5 * exp(-fract(y / 0.42) * 2.5));
         c = mix(c, vec3(0.05), stripe(fract(y / 0.42) * 0.42, 0.02, a));
@@ -314,6 +314,12 @@ vec3 shopInside(vec2 gp, float x, float wide, float top, float low, vec3 v, vec3
         it = vec4(mix(vec3(0.3), cloth, hung), max(hung * gap, stripe(abs(m) - 1.12, 0.014, a) * step(p.y, 1.5)));
       } else if (gap > 0.0 && p.y < tall + a) it = vec4(shelves(p.x + 7.0 * float(i), p.y, seed + float(i), a), stripe(p.y - tall * 0.5, tall * 0.5, a));
       if (r2.z < busy * 0.6) { vec4 one = somebody(vec2(m - (r2.x < 0.5 ? -1.0 : 1.0) * (0.9 + 0.5 * r2.y), p.y), r2.yxz, false, a); it = mix(it, vec4(one.rgb, 1.0), one.a); }
+    } else if (hall) {
+      // People stand about in twos and threes
+      for (int j = 0; j < 3; j++) {
+        vec3 who = j == 0 ? r : j == 1 ? r2 : fract(r + r2);
+        if (who.z < busy) { vec4 one = somebody(vec2(m - 0.8 + 0.8 * float(j) + 0.5 * (who.x - 0.5), p.y), who.yxz, false, a); it = mix(it, vec4(one.rgb, 1.0), one.a); }
+      }
     } else if (i == 0 || r.z < 0.4) {
       // A sofa, a plant in a pot, a desk further in
       if (r.x < 0.5) it = vec4(mix(vec3(0.09, 0.085, 0.08), r2 * r2 * 0.3, 0.4), max(rect(vec2(m, p.y - 0.42), vec2(0.85, 0.2), vec2(a)), max(rect(vec2(m, p.y - 0.6), vec2(0.78, 0.24), vec2(a)), rect(vec2(abs(m) - 0.86, p.y - 0.42), vec2(0.09, 0.26), vec2(a)))));
@@ -419,15 +425,20 @@ float glaze(inout Surface s, Glazing g, int panes, vec2 cell, vec2 p, vec2 px, v
   if (panes != PANES_SPACED && g.cool < 0.5 && !g.shop && rnd.x < 0.55) blind = max(blind, smoothstep(g.hw.x * (0.35 + rnd.z * 0.5), g.hw.x * (0.4 + rnd.z * 0.5), abs(gp.x)) * 0.9);
   vec3 pane = mix(g.glass, vec3(0.34, 0.32, 0.28), blind * mix(0.55, 0.15, g.mirror));
 
+  // A use raised by 16 names the room behind shop panes: one long room along the whole wall, a restaurant where the use is 2,
+  // a hall with people standing about where it is 4, a lobby else. It has no goods in the window, and never stands empty.
+  bool known = g.use > 15;
+  if (known) g.use -= 16;
   // A shop is one room behind two or three panes, lit or dark as a whole, and what it is shows in its window: paper on the
   // glass where nobody rents it, a curtain in a bar, goods or dressed figures in a store. Offices and hotels have a lobby.
   float panesWide = g.size.x > 3.4 ? 2.0 : 3.0, unit = floor(cell.x / panesWide), front = fract(g.seed + unit * 0.377);
   float shown = hash32(vec2(front * 61.7, 3.0)).x;
   vec3 trade = hash32(vec2(unit * 7.7 + 3.0, g.seed * 173.0 + dot(floor(N.xz * 4.0), vec2(5.0, 11.0))));
-  bool vacant = shown < 0.14, lobby = !vacant && trade.x > 0.45 && (g.use == 1 || (g.use > 3 && g.use != 9));
-  trade.x = lobby ? 0.9 : shown < 0.34 ? 0.41 * trade.x : shown < 0.72 ? 0.42 + 0.18 * trade.x : 0.60 + 0.15 * trade.x;
+  bool vacant = !known && shown < 0.14, lobby = known ? g.use != 2 : !vacant && trade.x > 0.45 && (g.use == 1 || (g.use > 3 && g.use != 9));
+  if (known) { unit = 0.0; trade = vec3(0.2, 0.4 * fract(g.seed * 3.7), fract(g.seed * 7.3)); }
+  trade.x = known && g.use == 4 ? 0.95 : lobby ? 0.9 : known ? trade.x : shown < 0.34 ? 0.41 * trade.x : shown < 0.72 ? 0.42 + 0.18 * trade.x : 0.60 + 0.15 * trade.x;
   vec4 goods = vec4(0.0);
-  if (g.shop && panes != PANES_DOORS && !lobby && gFoot < 1.3 && dist < 140.0) {
+  if (g.shop && panes != PANES_DOORS && !lobby && !known && gFoot < 1.3 && dist < 140.0) {
     goods = shopWindow(gp, g.hw, vt, front, cell.x, px);
     goods.a *= 1.0 - smoothstep(90.0, 140.0, dist);
     pane = mix(pane, goods.rgb, goods.a);
@@ -435,6 +446,7 @@ float glaze(inout Surface s, Glazing g, int panes, vec2 cell, vec2 p, vec2 px, v
 
   // Lamps inside.
   vec2 lit = occupancy(g.use, g.shop, g.shop ? vec2(unit, 5.0) : cell, g.seed, rnd);
+  if (known) lit.x = saturate(lit.y * 1.3);
   bool office = g.cool > 0.5;
   vec3 tint = office ? mix(blackbody(3500.0), blackbody(4600.0), rnd.z) : mix(blackbody(2500.0), blackbody(3300.0), rnd.z);
   float full = g.level * uWindowLevel * grid;
@@ -448,8 +460,9 @@ float glaze(inout Surface s, Glazing g, int panes, vec2 cell, vec2 p, vec2 px, v
     // After closing time a single lamp is left on at the back.
     float low = gFoot < 3.4 ? -g.hw.y - max(gFoot, 0.0) : max(-g.size.y * 0.5, -g.hw.y - g.lift - 0.7) - g.lift, late = uHour < 12.0 ? uHour + 24.0 : uHour;
     float high = max(max(g.size.y * 0.5 - g.lift - 0.4, g.hw.y + 0.15), low + 3.1);
-    float busy = vacant ? 0.0 : lit.x * (trade.x < 0.42 ? 0.12 + 0.6 * gate(late, 17.6, 25.0, 1.2) : 0.5 * gate(late, 9.5, 20.0, 1.0));
-    inside = shopInside(gp, (cell.x + 0.5 - unit * panesWide) * g.size.x + gp.x, panesWide * g.size.x, high, low, vt, trade, busy, px);
+    float busy = vacant ? 0.0 : lit.x * (trade.x < 0.42 ? 0.12 + 0.6 * gate(late, 17.6, 25.0, 1.2) : trade.x > 0.93 ? 0.7 * grid * grid * gate(late, 9.5, 23.0, 1.0) : 0.5 * gate(late, 9.5, 20.0, 1.0));
+    float left = known ? 500.0 : 0.0; // no side walls in a long room
+    inside = shopInside(gp, left + (cell.x + 0.5 - unit * panesWide) * g.size.x + gp.x, known ? 1000.0 : panesWide * g.size.x, high, low, vt, trade, busy, px);
     inside = mix(inside, blackbody(3000.0) * goods.rgb * 1.3, goods.a);
     level = vacant ? full * 0.01 : full * mix(0.06, 0.65 + 0.6 * trade.z, lit.x);
   } else {

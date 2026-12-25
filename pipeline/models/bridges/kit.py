@@ -50,9 +50,10 @@ class Paints:
     def __init__(self):
         self.names, self.rows = [], []
 
-    def add(self, name, rgb, rough=0.55, metal=0.0, rust=0.2, chalk=0.3):
+    def add(self, name, rgb, rough=0.55, metal=0.0, rust=0.2, chalk=0.3, red=0.0):
+        """red: how far rust has turned what faces the sky."""
         self.names.append(name)
-        self.rows.append([*(round(c / 255, 4) for c in rgb), rough, metal, rust, chalk, 0])
+        self.rows.append([*(round(c / 255, 4) for c in rgb), rough, metal, rust, chalk, red])
 
     def __getitem__(self, name):
         return self.names.index(name)

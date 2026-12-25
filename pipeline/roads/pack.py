@@ -5,6 +5,7 @@ per step in plan, metres per step in height), number of columns; then per column
 then the data. Type 0 holds bytes, type 1 holds 16-bit numbers as zig-zag differences (modulo 65536)
 with all low bytes before all high bytes, which gzip likes.
 """
+import gzip
 import struct
 
 import numpy as np
@@ -55,25 +56,46 @@ class Tile:
 
     def write(self):
         y0 = np.floor(self.low) - 1
-        head = struct.pack("<4s5fI", b"MRD2", self.e, self.n, y0, self.step, self.step_h, len(COLUMNS))
-        types, data = [], []
+        cols = []
         for c in COLUMNS:
             v = np.concatenate(self.cols[c]) if self.cols[c] else np.zeros(0)
             if c.endswith(".h") or c == "pier.top":
                 v = (v - y0) / self.step_h
-            v = np.round(v).astype(np.int64)
-            if c in BYTES:
-                assert len(v) == 0 or (v.min() >= 0 and v.max() <= 255), (c, v.min(), v.max())
-                types.append(struct.pack("<II", 0, len(v)))
-                data.append(v.astype(np.uint8).tobytes())
-            else:
-                assert len(v) == 0 or (v.min() >= 0 and v.max() <= 65535), (c, v.min(), v.max())
-                d = np.diff(np.r_[0, v]) & 0xFFFF
-                d = np.where(d > 32767, d - 65536, d)
-                z = np.where(d >= 0, d * 2, -d * 2 - 1).astype(np.uint16)
-                types.append(struct.pack("<II", 1, len(v)))
-                data.append((z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes())
-        return gz(head + b"".join(types) + b"".join(data))
+            cols.append(np.round(v).astype(np.int64))
+        return encode((self.e, self.n, y0, self.step, self.step_h), cols)
+
+
+def encode(head, cols):
+    """A finished tile from its origin, its steps and whole numbers for every column."""
+    types, data = [], []
+    for c, v in zip(COLUMNS, cols):
+        assert len(v) == 0 or (v.min() >= 0 and v.max() <= (255 if c in BYTES else 65535)), (c, v.min(), v.max())
+        if c in BYTES:
+            types.append(struct.pack("<II", 0, len(v)))
+            data.append(v.astype(np.uint8).tobytes())
+        else:
+            d = np.diff(np.r_[0, v]) & 0xFFFF
+            d = np.where(d > 32767, d - 65536, d)
+            z = np.where(d >= 0, d * 2, -d * 2 - 1).astype(np.uint16)
+            types.append(struct.pack("<II", 1, len(v)))
+            data.append((z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes())
+    return gz(struct.pack("<4s5fI", b"MRD2", *head, len(COLUMNS)) + b"".join(types) + b"".join(data))
+
+
+def decode(raw):
+    """What `encode` was given."""
+    b = gzip.decompress(raw)
+    magic, *head, count = struct.unpack("<4s5fI", b[:28])
+    assert magic == b"MRD2" and count == len(COLUMNS)
+    at, cols = 28 + 8 * count, []
+    for kind, m in struct.iter_unpack("<II", b[28:at]):
+        v = np.frombuffer(b, np.uint8, m * (1 + kind), at).astype(np.int64)
+        at += len(v)
+        if kind:
+            z = v[:m] | v[m:] << 8
+            v = np.cumsum(np.where(z & 1, -(z + 1) // 2, z // 2)) & 0xFFFF
+        cols.append(v)
+    return tuple(head), cols
 
 
 def thin(v, tol):

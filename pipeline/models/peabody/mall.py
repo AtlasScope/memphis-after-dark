@@ -30,7 +30,7 @@ def front(f, top, bay=9.2, levels=(), seed=0.3, shops=False, rails=(6.2, 11.9), 
         sill = [np.ceil((g + 0.35) * 8) / 8 for g in foot]
         f.cut([box(k * w + 1.1, sill[k], (k + 1) * w - 1.1, belt - 0.7) for k in range(n)], LOW, belt, depth=0.5, **stone)
         for k in range(n):
-            shopfront(f, k * w + 1.0, (k + 1) * w - 1.0, sill[k] - 0.05, belt - 0.65, 2.4, out=-0.48, seed=seed + 0.02 * k, level=0.012)
+            shopfront(f, k * w + 1.0, (k + 1) * w - 1.0, sill[k] - 0.05, belt - 0.65, 2.4, out=-0.48, seed=seed + 0.02 * k, level=0.012, use=OFFICE + ONE_ROOM)
     else:
         f.plane(LOW, belt, **stone)
     f.moulding([(0, 0), (0.22, 0.08), (0.22, 0.4), (0, 0.5)], belt, **pale)
@@ -205,7 +205,7 @@ def drum(S):
         if i in (0, 7, 11):
             f.plane(LOW, 2.7, **stone)
         else:
-            f.cut([box(1.1, -1.4, f.n - 1.1, 1.9)], LOW, 2.7, depth=0.4, behind=dict(win=dict(bay=2.96875, storey=3.3125, w=2.9, h=3.2, mull=(1.45, 2.4), frame=INK, glass=(26, 30, 34), use=SHOP, shop=True, level=0.01, seed=0.3), color=INK), **stone)
+            f.cut([box(1.1, -1.4, f.n - 1.1, 1.9)], LOW, 2.7, depth=0.4, behind=dict(win=dict(bay=2.96875, storey=3.3125, w=2.9, h=3.2, mull=(1.45, 2.4), frame=INK, glass=(26, 30, 34), use=OFFICE + ONE_ROOM, shop=True, level=0.01, seed=0.3), color=INK), **stone)
         for s in np.arange(0.4, f.n, 0.42):
             f.block(s - 0.07, s + 0.07, 2.95, 3.65, -0.04, -0.18, "tb", b=d, **pale)
         if i % 2:

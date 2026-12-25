@@ -5,13 +5,14 @@ traced from the aerial photograph of June 2025. The crib and the sleigh are anno
 they stand on the lawn is a guess.
 """
 from . import handwriting
-from .garden import RED, up_all
+from .garden import up_all
 from .graceland import IRON, STUCCO, WHITE
 from .kit import *  # noqa: F403
 
 GREEN = dict(color=(22, 48, 36), mat=PAINT)
 WIRE = dict(color=(214, 216, 212), mat=PAINT)
 LEAF = 2.62
+PIER = dict(color=(98, 74, 67), mat=BRICK)  # browner than one remembers: measured against the concrete beside it in a photograph of 2012
 
 # The drive: its rim from the gate up the north side, round by the yard and the house and back down; the lawn inside the loop.
 RIM = [(3204.2, -10933.4), (3208.5, -10935.0), (3213.0, -10938.3), (3217.8, -10942.2), (3226.6, -10950.9), (3231.3, -10955.3), (3238.6, -10963.4), (3245.0, -10970.3), (3252.5, -10976.3), (3262.0, -10983.6),
@@ -94,7 +95,7 @@ def leaf(S, f, middle, sign):
 def ball_pier(S, p, w, y, h, stone):
     b = S.main
     ring = [(p[0] - w / 2, p[1] - w / 2), (p[0] + w / 2, p[1] - w / 2), (p[0] + w / 2, p[1] + w / 2), (p[0] - w / 2, p[1] + w / 2)]
-    prism(b, ring, y - 0.8, y + h, **RED)
+    prism(b, ring, y - 0.8, y + h, **PIER)
     prism(b, grow(ring, 0.07), y + h, y + h + 0.13, bottom=True, **stone)
     turned(b, p, [(0.12, y + h + 0.13), (0.09, y + h + 0.2)], 10, **stone)
     ball(b, p, y + h + 0.36, 0.18, 10, 7, **stone)
@@ -148,9 +149,9 @@ def gates(S):
         scoop = shapely.affinity.scale(shapely.Point(w / 2, h).buffer(1.32, quad_segs=10), 1.0, 0.74, origin=(w / 2, h))
         wall_ = shapely.box(0, -0.8, w, h).difference(scoop)
         for q in getattr(wall_, "geoms", [wall_]):
-            g.sheet(q, 0.0, -0.36, **RED)
+            g.sheet(q, 0.0, -0.36, **PIER)
         back = S.face(*S.local([(3203.9, c[1] + 0.45), (3203.9, a[1] - 0.5)]), y)
-        back.sheet(wall_, 0.0, **RED)
+        back.sheet(wall_, 0.0, **PIER)
         rim = scoop.boundary.intersection(shapely.box(0, 0, w, h - 0.001))
         cap = rim.buffer(0.055, cap_style="flat").intersection(shapely.box(0, 0, w, h + 0.02))
         g.sheet(cap, 0.05, -0.41, **(stone | dict(color=(190, 186, 176))))
@@ -167,13 +168,13 @@ def guard(S, y):
     b = S.main
     ring = S.local([(3204.7, -10944.9), (3209.0, -10944.9), (3209.0, -10941.2), (3204.7, -10941.2)])
     for i, f in enumerate(S.faces(ring, y)):
-        f.wall(0, f.L, -0.8, 2.5, 0.0, **RED)
+        f.wall(0, f.L, -0.8, 2.5, 0.0, **PIER)
         for s in f.row(2.0, 0.3, f.L - 0.3):
             f.pane(s - 0.5, s + 0.5, 0.95, 2.1, 0.02, (2, 2), bar=0.05, frame=(214, 212, 204), glass=(26, 28, 30), use=HOUSE, level=0.02, cool=0.4, blinds=0.2)
     roof = S.local([(3204.4, -10945.2), (3209.3, -10945.2), (3209.3, -10939.4), (3204.4, -10939.4)])
     prism(b, roof, y + 2.48, y + 2.82, bottom=True, **WHITE)
     for p in S.local([(3204.7, -10939.7), (3209.0, -10939.7)]):
-        prism(b, [(p[0] - 0.16, p[1] - 0.16), (p[0] + 0.16, p[1] - 0.16), (p[0] + 0.16, p[1] + 0.16), (p[0] - 0.16, p[1] + 0.16)], y - 0.5, y + 2.5, **RED)
+        prism(b, [(p[0] - 0.16, p[1] - 0.16), (p[0] + 0.16, p[1] - 0.16), (p[0] + 0.16, p[1] + 0.16), (p[0] - 0.16, p[1] + 0.16)], y - 0.5, y + 2.5, **PIER)
     lamp(b, S.local([(3206.8, -10940.3)])[0], y + 2.4, 0.12, 0.9, (255, 224, 180), WITH_LAMPS)
     S.clear(ring)
 

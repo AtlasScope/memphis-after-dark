@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 
 from common import GAUGE_ZERO, RAW
-from mesh_format import CONCRETE, GLASS, LAMP, METAL, PAINT, PARKING, SHOW, STALLS, WITH_LAMPS, WITH_POWER, MeshBuilder
+from mesh_format import CIVIC, CONCRETE, LAMP, METAL, PAINT, PARKING, SHOW, STALLS, WITH_LAMPS, WITH_POWER, MeshBuilder
 from models.arch import ccw, up
 
 ORIGIN = np.array([7180.0, -11100.0])
@@ -79,8 +79,11 @@ STEM = 0.6
 # A quarter of the stem's plan: each face has a groove down its middle.
 FLUTE = [(-STEM, -STEM), (-0.17, -STEM), (-0.12, -STEM + 0.09), (0.12, -STEM + 0.09), (0.17, -STEM)]
 PLAN = np.array([(x * c - y * s, x * s + y * c) for c, s in ((1, 0), (0, 1), (-1, 0), (0, -1)) for x, y in FLUTE])
-# Closer together near the stem, where the light of the lamps falls off fastest.
-STEPS = np.array([0.0, 0.11, 0.25, 0.5, 1.0])
+# Where the dish begins on the stem, and how the way from there to its edge is divided: closer together near the stem,
+# where the light of the lamps falls off fastest.
+NECK = HEAD + 0.24
+STEPS = np.array([0.0, 0.09, 0.22, 0.5, 1.0])
+CREAM = (250, 246, 236)  # the drive below is pale and throws more daylight up than the ground of the scene does
 
 
 def umbrella(b, fine, c, half, lit):
@@ -88,27 +91,32 @@ def umbrella(b, fine, c, half, lit):
     warped quarters. They are straight along their ribs and meet the thick edge of the roof all round. lit: how the lamps
     colour the concrete."""
     c = np.asarray(c, float)
-    far = lambda v: np.hypot(v[:, 0] - c[0], -v[:, 2] - c[1])
-    stem = lambda v: 0.0042 + 0.0075 * np.exp((v[:, 1] - HEAD) / 2.4)
+    stem = lambda v: 0.0036 + 0.011 * np.exp((v[:, 1] - HEAD) / 1.9)
     # Every lamp stands before the middle of a face, so most light runs out along the four ribs.
-    along = lambda v: (lambda e, n: 1 - np.minimum(e, n) / np.maximum(np.maximum(e, n), 0.1))(np.abs(v[:, 0] - c[0]), np.abs(-v[:, 2] - c[1]))
-    dish = lambda v: 0.0010 + 0.021 * (1 + 0.8 * along(v) ** 2) / (1 + (np.maximum(far(v), 0.7) / 1.45) ** 2)
-    ys = [ROAD - 0.5, DECK + 1.0, HEAD - 2.6, HEAD, HEAD + 0.8]
+    near = lambda v, k, s: np.maximum(np.abs(s * v[:, k] - c[k // 2]) - STEM, 0)
+    def dish(v):
+        e, n = near(v, 0, 1), near(v, 2, -1)
+        along = 1 - np.minimum(e, n) / np.maximum(np.maximum(e, n), 0.1)
+        return 0.0009 + 0.042 * (0.55 + 0.9 * along**2) / (1 + (np.hypot(e, n) / 0.95) ** 1.9)
+    ys = [ROAD - 0.5, DECK + 1.0, HEAD - 2.6, HEAD - 0.7, NECK]
     P = np.array([up(c + q, y) for y in ys for q in PLAN])
     k = len(PLAN)
     side = [(i + r * k, (i + 1) % k + r * k, (i + 1) % k + (r + 1) * k, i + (r + 1) * k) for r in range(len(ys) - 1) for i in range(k)]
     b.flat(P, side, light=stem, color=PALE, **lit)
     square = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)], float)
-    rise = SOFFIT - HEAD
-    n = len(STEPS)
-    uu, vv = np.meshgrid(STEPS, STEPS)
+    # The first row and column lie over the stem: from there on the surface climbs in every direction.
+    rise, at = SOFFIT - NECK, np.r_[0.0, STEPS]
+    n = len(at)
+    uu, vv = np.meshgrid(at, at)
+    off = lambda k: np.where(np.arange(n) == 0, 0.0, STEM + at * (half[k] - STEM))
+    ee, nn_ = np.meshgrid(off(0), off(1))
     for sx, sy in square:
-        h = HEAD + rise * (1 - (1 - uu) * (1 - vv))
-        q = np.stack([c[0] + sx * half[0] * uu, h, -(c[1] + sy * half[1] * vv)], -1).reshape(-1, 3)
-        nn = np.stack([sx * rise * (1 - vv) / half[0], -np.ones_like(uu), -sy * rise * (1 - uu) / half[1]], -1).reshape(-1, 3)
+        h = NECK + rise * (1 - (1 - uu) * (1 - vv))
+        q = np.stack([c[0] + sx * ee, h, -(c[1] + sy * nn_)], -1).reshape(-1, 3)
+        nn = np.stack([sx * rise * (1 - vv) / (half[0] - STEM) * (ee > 0), -np.ones_like(uu), -sy * rise * (1 - uu) / (half[1] - STEM) * (nn_ > 0)], -1).reshape(-1, 3)
         nn /= np.linalg.norm(nn, axis=1, keepdims=True)
-        tri = [t for i in range(n - 1) for j in range(n - 1) for m in [i * n + j] for t in ((m, m + n, m + 1), (m + 1, m + n, m + n + 1))]
-        b.add(q, nn, tri if sx * sy > 0 else [t[::-1] for t in tri], light=dish(q), color=PALE, **lit)
+        tri = [t for i in range(n - 1) for j in range(n - 1) if i or j for m in [i * n + j] for t in ((m, m + n, m + 1), (m + 1, m + n, m + n + 1))]
+        b.add(q, nn, tri if sx * sy > 0 else [t[::-1] for t in tri], light=dish(q), color=CREAM, **lit)
     top = np.array([up(c + q * half, RIM) for q in square])
     for i in range(4):
         b.flat([top[i], top[(i + 1) % 4], up(c, DISH)], [(0, 1, 2)], color=[(216, 213, 205), (216, 213, 205), (186, 182, 172)], mat=CONCRETE)
@@ -121,8 +129,8 @@ def umbrella(b, fine, c, half, lit):
         ring = [c + (d + s) * r, c + (d - s) * r, c + (d - s) * STEM, c + (d + s) * STEM]
         fine.flat([up(p, HEAD + 0.22) for p in ring], [(3, 2, 1, 0)], color=BRONZE, mat=METAL)
         fine.flat([up(p, HEAD - 0.02) for p in ring], [(0, 1, 2, 3)], color=BRONZE, mat=METAL)
-        bulb = [c + d * (r - 0.03) + s * 0.3, c + d * (r - 0.03) - s * 0.3, c + d * STEM - s * 0.3, c + d * STEM + s * 0.3]
-        fine.flat([up(p, HEAD + y) for p, y in zip(bulb, (0.25, 0.25, 0.36, 0.36))], [(3, 2, 1, 0)], color=(255, 236, 170) if lit is GOLD else (255, 246, 226), mat=LAMP, light=5.0, prog=WITH_LAMPS if lit is GOLD else WITH_POWER)
+        lamp = c + d * (r + 0.015)
+        panel(fine, lamp + s * 0.34, lamp - s * 0.34, HEAD + 0.07, HEAD + 0.21, color=(255, 236, 170) if lit is GOLD else (255, 246, 226), mat=LAMP, light=5.0, prog=WITH_LAMPS if lit is GOLD else WITH_POWER)
 
 
 def rim(b, e, n):
@@ -210,11 +218,12 @@ def wing(b, x0, n0, x1, n1):
         level(b, shapely.box(x0, n1 - 0.1, x1, n1 + max(out, 0.12)), y, color=SAND, **kw)
     level(b, shapely.box(x0, n0, x1, n1).difference(shapely.box(x0 + 0.35, n0 + 0.35, x1 - 0.35, n1 - 0.35)), WING, color=SAND, **kw)
     level(b, shapely.box(x0 + 0.35, n0 + 0.35, x1 - 0.35, n1 - 0.35), WING - 0.5, color=(224, 220, 210), **kw)
-    # Doors to the drive.
+    # Doors to the drive, two leaves of dark glass each, with little light behind them.
+    doors = b.glazing(bay=1.55, storey=2.35, w=1.37, h=2.2, lift=-0.07, recess=0.22, mull=(0, 0), bar=0.05, frame=(44, 39, 33), glass=(24, 26, 28), blinds=0.0, level=0.0035, cool=0.15, use=CIVIC, seed=0.71)
     m = (x0 + x1) / 2
     for x in (m - 5.4, m, m + 5.4):
         if x0 + 2 < x < x1 - 2:
-            panel(b, (x + 1.5, n1 + 0.03), (x - 1.5, n1 + 0.03), DECK, DECK + 2.1, color=(28, 32, 36), mat=GLASS, light=0.004, prog=WITH_POWER)
+            panel(b, (x + 1.55, n1 + 0.03), (x - 1.55, n1 + 0.03), DECK, DECK + 2.35, color=BRONZE, mat=METAL, part=doors, cols=2, rows=1)
 
 
 # Car park -------------------------------------------------------------------

@@ -24,6 +24,7 @@ from arch import *  # noqa: E402,F403
 from arch import Frame, ccw, up  # noqa: E402
 from common import RAW  # noqa: E402
 import shape  # noqa: E402
+import roof_lamps  # noqa: E402
 
 NAVD = 56.092  # NAVD88 height of the scene's zero
 BOUNDS = (-1500, -2640, 640, 720)
@@ -132,6 +133,24 @@ def lit(color, level):
     370 is the exposure the camera settles at downtown after dark."""
     c = (np.asarray(color, float) / 255) ** 2.2
     return level * float(c @ (0.2126, 0.7152, 0.0722)) / (370 * c.max())
+
+
+def lamplight(b, site):
+    """Lets the lamps under the roofs shine on whatever stands below them and has no light of its own yet. The light maps of the
+    city do not know these lamps, so without this the furniture would stand black on a bright floor."""
+    if not b.count:
+        return
+    p, n, c, g = (np.concatenate(v) for v in (b.p, b.n, b.c, b.g))
+    at = np.stack([site.e + p[:, 0], site.n - p[:, 2], site.y + p[:, 1]], 1)
+    reach = shapely.buffer(roof_lamps.roofs(), 8.0)
+    shapely.prepare(reach)
+    k = np.flatnonzero((g[:, 0] == 0) & ~np.isin(c[:, 3], (LAMP, GLASS, MIRROR)) & shapely.contains_xy(reach, at[:, 0], at[:, 1]))
+    shade = ((c[k, :3] / 255) ** 2.2) @ (0.2126, 0.7152, 0.0722) / np.pi
+    light = roof_lamps.shine(at[k], np.stack([n[k, 0], -n[k, 2], n[k, 1]], 1)) * shade * (1 - 0.6 * g[k, 2] / 255)
+    seen = light > 1.5e-5
+    g[k[seen], 0] = [glow(v) for v in np.minimum(light[seen], 0.004)]
+    g[k[seen], 1] = WITH_LAMPS
+    b.g = np.split(g, np.cumsum([len(v) for v in b.g])[:-1])
 
 
 def weather(b):

@@ -1,5 +1,5 @@
 /** Streets, bridges and people. */
-import { Biquad, LOOP_LUFS, TAU, addLoop, bands, between, breathe, edges, gauss, levelled, loopSize, noiseLoop, pick, rng, spectrum, struck, wander, type Clip } from './core'
+import { Biquad, LOOP_LUFS, TAU, addLoop, bands, between, breathe, edges, gauss, levelled, loopSize, noiseLoop, pick, rng, spectrum, spread, struck, wander, type Clip } from './core'
 
 /**
  * Everything in a city that is too far away to name, shaped like a recording from the bluff in South Memphis: a low shoulder
@@ -123,6 +123,49 @@ export function spray(rate: number): Clip {
   ]))
   breathe(x, wander(n, rate, 232, 1, 18), 1.4)
   return levelled(rate, [x])
+}
+
+/** Forty pairs of blades on ice: every push a scrape that swells and breaks off. */
+export function skates(rate: number): Clip {
+  const n = loopSize(5.5, rate)
+  const out = [new Float32Array(n), new Float32Array(n)]
+  const r = rng(241)
+  for (let k = 0; k < 40; k++) {
+    const near = 0.12 + 0.88 * r() ** 2.4
+    const pan = between(r, -0.9, 0.9)
+    const tone = between(r, 2100, 3900)
+    // A whole number of pushes, about one a second, so that the loop closes.
+    const pushes = Math.round((n / rate) * between(r, 0.85, 1.25))
+    for (let p = 0; p < pushes; p++) {
+      const x = new Float32Array(Math.round(between(r, 0.2, 0.42) * rate))
+      const edge = Biquad.band(rate, tone * between(r, 0.88, 1.12), 0.9)
+      const ice = Biquad.band(rate, tone * 0.24, 1.6)
+      for (let i = 0; i < x.length; i++) {
+        const u = i / x.length
+        const g = gauss(r)
+        x[i] = (edge.step(g) + 0.45 * ice.step(g)) * Math.pow(u, 1.3) * Math.min(1, (1 - u) / 0.14)
+      }
+      spread(out, x, ((p + between(r, -0.12, 0.12) + k * 0.618) / pushes) * n, near * between(r, 0.5, 1), pan)
+    }
+  }
+  return levelled(rate, out)
+}
+
+/** Somebody stops: both blades across the ice, chattering, and the snow flies. */
+export function halt(rate: number, seed: number): Clip {
+  const r = rng(seed + 257)
+  const x = new Float32Array(Math.round(between(r, 0.42, 0.75) * rate))
+  const edge = Biquad.band(rate, between(r, 2900, 4300), 0.8)
+  const ice = Biquad.band(rate, between(r, 700, 950), 1.4)
+  const chatter = between(r, 38, 62)
+  for (let i = 0; i < x.length; i++) {
+    const u = i / x.length
+    const g = gauss(r)
+    // The blades bite harder as the skater slows, and the chatter slows with them.
+    const bite = 1 + 0.45 * Math.sin((TAU * chatter * (i - (0.3 * i * i) / x.length)) / rate)
+    x[i] = (edge.step(g) + 0.5 * ice.step(g)) * bite * Math.min(1, u / 0.18) * Math.pow(1 - u, 0.8)
+  }
+  return struck(rate, [edges(x, rate, 0.004, 0.05)])
 }
 
 /** Two axles over the finger joint of a long bridge, heard from under the deck. */

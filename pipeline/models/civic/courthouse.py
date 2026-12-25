@@ -406,6 +406,49 @@ def walk(m, f, u0, u1, v0, v1, top, foot, run, steps_at):
         lamp_post(m, tuple(p), 2.95, 2.5, globe=0.27, kcd=5.0, color=(24, 25, 26))
 
 
+def low_walls(m):
+    """The low stone walls along the sidewalks, which hold the lawns and rail off the sunken yards: from corner to corner, and
+    the height of the top at both ends, after the lidar."""
+    w, x, y, s, n = 0.23, -49.25, 48.95, -55.15, 40.1
+    for a, c, y0, y1 in (((x + w, s), (-41.1, s), 1.90, 1.90), ((-21.4, s), (20.8, s), 0.98, 0.98), ((40.6, s), (y - w, s), 0.16, 0.16),
+                         ((x, s - w), (x, -36.3), 1.90, 1.90), ((x, -20.0), (x, n + w), 1.26, -0.68), ((x + w, n), (-10.6, n), -0.68, -1.17),
+                         ((10.6, n), (y - w, n), -1.40, -1.88), ((y, s - w), (y, -34.4), 0.16, -0.28), ((y, -21.8), (y, n + w), -1.15, -1.88)):
+        a, c = np.array(a), np.array(c)
+        t = (c - a) / np.linalg.norm(c - a)
+        o = np.array([t[1], -t[0]])
+        for half, low, high, style in ((w, -3.6, -0.11, W), (w + 0.03, -0.11, 0.0, P)):
+            p = [up(q + k * half * o, (h + z) if z > -3 else -4.2) for z in (low, high) for q, h, k in ((a, y0, 1), (c, y1, 1), (c, y1, -1), (a, y0, -1))]
+            m.flat(p, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7), *([(3, 2, 1, 0)] if style is P else [])], **style)
+
+
+def lawn_sign(m, f):
+    """The county's sign by the crossing, turned towards it. Size, place and words from a photograph whose camera was found."""
+    turn = np.radians(18)
+    r = np.array([np.cos(turn), 0, np.sin(turn)])  # along the words
+    out = np.cross(r, (0, 1, 0))
+    at = np.array([-46.1, 0, 52.1])
+    box = lambda b, x0, x1, y0, y1, d, back=0.0, **kw: b.box(at + r * (x0 + x1) / 2 + (0, (y0 + y1) / 2, 0) - out * (back + d / 2), (x1 - x0, y1 - y0, d), yaw=turn, **kw)
+    brown = dict(color=(97, 83, 67), mat=PAINT)
+    box(m, -0.93, 0.93, 2.12, 3.01, 0.24, **brown)
+    box(m, -0.80, 0.84, 1.90, 2.11, 0.18, 0.03, **(brown | {"color": (74, 63, 50)}))
+    for x in (-0.52, 0.58):
+        box(f, x - 0.025, x + 0.025, 1.45, 1.90, 0.12, 0.05, skip=("-y",), **(brown | {"color": (60, 51, 42)}))
+    gold = dict(color=(214, 192, 154), mat=PAINT)
+    for words, cap, low, wide in (("JUDGE D'ARMY BAILEY COURTHOUSE", 0.112, 2.335, 1.74), ("140 ADAMS", 0.10, 2.19, 0.54)):
+        shapes, n = lettering(words, "libre-franklin", 500, cap, 0.0, 2)
+        g = shapely.affinity.translate(shapely.affinity.scale(shapely.union_all(shapes), wide / n, 1, origin=(0, 0)), -wide / 2)
+        sheet(f, g, at + (0, low, 0), r, (0, 1, 0), 0.035, -0.01, **gold)
+    seal = at + (0, 2.71, 0) - r * 0.02
+    disc(f, seal, r, 0.18, 0.035, **gold)
+    ring = shapely.Point(0, 0).buffer(0.135, 8).difference(shapely.Point(0, 0).buffer(0.125, 8))
+    # The photograph does not resolve the seal; the plough, sheaf, cotton and boat of the state's own stand in for it.
+    marks = [ring, shapely.box(-0.105, -0.004, 0.105, 0.004), *(shapely.Polygon(p) for p in (
+        [(-0.092, 0.016), (-0.050, 0.016), (-0.040, 0.040), (-0.058, 0.032), (-0.082, 0.062)], [(-0.018, 0.012), (0.018, 0.012), (0.010, 0.042), (0.026, 0.084), (-0.026, 0.084), (-0.010, 0.042)],
+        [(0.056, 0.012), (0.064, 0.012), (0.064, 0.034), (0.088, 0.050), (0.074, 0.068), (0.048, 0.068), (0.034, 0.050), (0.056, 0.034)],
+        [(-0.080, -0.050), (0.070, -0.050), (0.056, -0.072), (-0.066, -0.072)], [(-0.052, -0.046), (0.040, -0.046), (0.040, -0.030), (-0.052, -0.030)], [(-0.036, -0.028), (-0.022, -0.028), (-0.022, -0.012), (-0.036, -0.012)]))]
+    sheet(f, shapely.union_all(marks), seal, r, (0, 1, 0), 0.05, color=(150, 128, 92), mat=PAINT)
+
+
 def build(m, f):
     g = windows(m)
     colonnade_south(m, f, g)
@@ -446,12 +489,7 @@ def build(m, f):
         blk(m, -45.6, -43.6, v - 0.42, v + 0.42, -2.6, 2.75, **W)
         blk(m, -49.4, -45.6, v - 0.42, v + 0.42, -2.6, 2.25, **W)
         lamp_post(m, (-44.6, v), 2.75, 2.5, globe=0.27, kcd=5.0, color=(24, 25, 26))
-    # The sign on the lawn.
-    blk(m, -45.9, -42.1, -50.4, -50.0, 0.8, 1.7, color=(150, 126, 96), mat=BRICK)
-    blk(m, -46.1, -41.9, -50.5, -49.9, 1.7, 3.6, color=(96, 70, 48), mat=PAINT)
-    kw = dict(color=(226, 214, 184), mat=PAINT, depth=0.03, curve=2, font="cinzel")
-    for y, s, h in ((3.05, "JUDGE D'ARMY BAILEY", 0.24), (2.62, "COURTHOUSE", 0.30), (2.12, "140 ADAMS", 0.24)):
-        f.text(s, (-43.6, y, 50.52), (1, 0, 0), cap=h, **kw)
-    disc(f, (-45.35, 2.65, 50.52), (1, 0, 0), 0.42, 0.03, color=(226, 206, 150), mat=PAINT)
+    low_walls(m)
+    lawn_sign(m, f)
     outline = [(-40.4, -41.4), (40.4, -41.4), (40.4, 39.1), (-40.4, 39.1)]
     return dict(places={"courthouse": (outline, 19.0)})

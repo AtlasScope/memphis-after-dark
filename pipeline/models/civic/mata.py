@@ -101,9 +101,9 @@ def bays(m, f):
     low = lambda u: 7.75 if u < 15 else 7.75 + (u - 14.2) * 0.02
     for i, v in enumerate(rows):
         P = lambda u, h: (u, h, -v)
-        m.beam(P(-3.4, 7.75), P(18.6, low(18.6)), 0.16, 0.2, **rust)
-        m.beam(P(-5.8, height(-5.8)), P(-2.7, height(-2.7)), 0.16, 0.2, **rust)
-        m.beam(P(-2.7, height(-2.7)), P(20.4, height(20.4)), 0.16, 0.2, **rust)
+        m.beam(P(-3.4, 7.75), P(18.6, low(18.6)), 0.16, 0.2, caps=True, **rust)
+        m.beam(P(-5.8, height(-5.8)), P(-2.7, height(-2.7)), 0.16, 0.2, caps=True, **rust)
+        m.beam(P(-2.7, height(-2.7)), P(20.4, height(20.4)), 0.16, 0.2, caps=True, **rust)
         b = m if i in (0, len(rows) - 1) else f
         for k, u in enumerate(knots):
             if u >= -3.4:
@@ -174,9 +174,9 @@ def platform(m, f):
     for v in (1.4, 8.0, 14.7, 21.6):
         for u in (-35.9, -30.4):
             m.beam((u, 0.8, -v), (u, 7.2, -v), 0.18, 0.18, **white)
-        f.beam((-38.0, 5.2, -v), (-35.9, 5.85, -v), 0.1, 0.16, **white)
-        f.beam((-28.8, 5.2, -v), (-30.4, 5.85, -v), 0.1, 0.16, **white)
-        f.beam((-35.9, 6.0, -v), (-30.4, 6.0, -v), 0.12, 0.16, **white)
+        f.beam((-38.0, 5.2, -v), (-35.9, 5.85, -v), 0.1, 0.16, caps=True, **white)
+        f.beam((-28.8, 5.2, -v), (-30.4, 5.85, -v), 0.1, 0.16, caps=True, **white)
+        f.beam((-35.9, 6.0, -v), (-30.4, 6.0, -v), 0.12, 0.16, caps=True, **white)
     for v in (4.7, 18.2):
         blk(f, -34.8, -31.6, v - 0.2, v + 0.2, 1.0, 1.5, color=(90, 84, 78), mat=WOOD)
     m.box((-33.15, 5.88, -(v0 + v1) / 2), (0.5, 0.05, v1 - v0 - 3), color=(255, 238, 210), mat=LAMP, light=0.4, prog=WITH_LAMPS)

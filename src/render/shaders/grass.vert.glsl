@@ -6,7 +6,7 @@
 #include <mad_ortho>
 #include <mad_detail>
 #include <mad_shore>
-uniform highp sampler2D tLand; // around the viewer, one texel for 2 m, wrapping round: height, share of land under crowns
+uniform highp sampler2D tLand; // around the viewer, one texel for 2 m, wrapping round: height, share of land under crowns, paved squares
 uniform vec4 uSeason;          // dormant grass, bare trees, autumn, fresh green
 uniform vec2 uWind;
 uniform float uFall;
@@ -25,6 +25,13 @@ float landAt(vec2 xz) {
   float a = texelFetch(tLand, i & 63, 0).r, b = texelFetch(tLand, (i + ivec2(1, 0)) & 63, 0).r;
   float c = texelFetch(tLand, (i + ivec2(0, 1)) & 63, 0).r, d = texelFetch(tLand, (i + 1) & 63, 0).r;
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+/** Streets, walks and car parks, to half a metre. */
+bool pavedAt(vec2 xz) {
+  vec2 p = xz * 0.5;
+  ivec2 i = ivec2(floor(p)), f = ivec2(fract(p) * 4.0);
+  return (int(texelFetch(tLand, i & 63, 0).b) >> (f.y * 4 + f.x) & 1) == 1;
 }
 
 void main() {
@@ -48,7 +55,7 @@ void main() {
   float veg = o.a, y = landAt(xz);
   if (y < uWaterLevel + uFall + 0.05) return;
   int code = groundCode(en);
-  if (code > 7 || code == 4) return;
+  if (code > 7 || code == 4 || pavedAt(xz)) return;
   float lawnNoise = fbm(en * 0.011) * 0.65 + fbm(en * 0.045 + 9.0) * 0.35;
   float woods = texelFetch(tLand, ivec2(floor(xz * 0.5)) & 63, 0).g;
   if (code < 3 && h.z < smoothstep(0.55, 0.8, woods)) code = 3;

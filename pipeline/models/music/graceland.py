@@ -274,7 +274,7 @@ def wings(S, M):
     for u in (24.7, 26.8, 28.9, 30.8):
         for v in (1.25, 3.95):
             b.beam(up(M(u, v), BASE - 1.4), up(M(u, v), BASE + 2.8), 0.12, 0.12, up=(1, 0, 0), **WHITE)
-    prism(b, [M(x1, 1.0), M(31.0, 1.0), M(31.0, 4.2), M(x1, 4.2)], BASE - 1.8, BASE - 0.12, color=(122, 74, 60), mat=BRICK)
+    prism(b, [M(x1, 1.0), M(31.0, 1.0), M(31.0, 4.2), M(x1, 4.2)], BASE - 1.8, BASE - 0.12, color=(120, 80, 67), mat=BRICK)
     # North wing: low, white, with dark shutters, its roof stepping down once.
     n0, n1 = -7.2, -17.75
     f = S.face(M(n0, 4.35), M(0, 4.35), BASE)
@@ -307,7 +307,7 @@ def wings(S, M):
         south.pane(s, s + 1.6, 0.7, 1.9, 0.02, (2, 2), **SASH)
     for g in (S.face(H(35.5, -7.3), H(35.5, 0.7), BASE), S.face(H(29.6, 1.1), H(29.6, 9.25), BASE), S.face(H(29.6, 9.25), H(16.6, 9.25), BASE)):
         for s in np.linspace(0.2, g.L - 0.2, 4):
-            g.blocks([(s - 0.14, s + 0.14, -1.5, 2.1)], 0.0, -0.28, faces="flr", **BROWN | dict(color=(126, 72, 56), mat=BRICK))
+            g.blocks([(s - 0.14, s + 0.14, -1.5, 2.1)], 0.0, -0.28, faces="flr", **BROWN | dict(color=(124, 80, 65), mat=BRICK))
     inner = S.face(H(23.2, -7.3), H(23.2, 9.25), BASE)
     inner.wall(0, inner.L, -1.5, 2.1, 0.0, ao=0.7, **STUCCO)
 
@@ -404,7 +404,7 @@ def terrace(S, M, f):
             q = P(c + s * (3.05 if r > 0.6 else 4.3), o)
             turned(b, q, [(r * 0.7, BASE - 0.1), (r, BASE + h * 0.45), (r * 0.8, BASE + h * 0.8), (0.0, BASE + h)], 10, color=dark, mat=PLANTING, mark=LEAFY)
     walk = [P(s, o) for s, o in smooth([(c - 3.2, 3.9), (c - 5.2, 3.75), (c - 7.6, 3.4), (c - 10.0, 3.9), (c - 13.0, 5.6)], 0.7)]
-    ribbon(b, walk, 1.5, lambda q: np.maximum(GROUND.many(np.asarray(q) + S.origin), BASE - 0.5), 0.06, color=(122, 74, 60), mat=BRICK)
+    ribbon(b, walk, 1.5, lambda q: np.maximum(GROUND.many(np.asarray(q) + S.origin), BASE - 0.5), 0.06, color=(120, 80, 67), mat=BRICK)
 
 
 def build(S):

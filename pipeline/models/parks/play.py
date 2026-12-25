@@ -44,33 +44,25 @@ def body(b, spine, sides=12, color=FUR, mat=MATTE, up_=(0, 1, 0), planks=None, s
     ang = np.linspace(0, 2 * np.pi, sides + 1)
     n = len(s)
     ring = np.array([[c[i] + side[i] * np.cos(a) * w[i] + top[i] * np.sin(a) * h[i] for a in ang] for i in range(n)])
+    nrm = np.array([[side[i] * np.cos(a) / w[i] + top[i] * np.sin(a) / h[i] for a in ang] for i in range(n)])
+    nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
+    cells = [(i, j) for i in range(n - 1) for j in range(sides) if not (skip and skip((i + 0.5) / (n - 1), (ang[j] + ang[j + 1]) / 2))]
+    tri = np.array([t for i, j in cells for p, q in ((i * (sides + 1) + j, (i + 1) * (sides + 1) + j),) for t in ((p, q + 1, p + 1), (p, q, q + 1))])
     if planks is None:
-        nrm = np.array([[side[i] * np.cos(a) / w[i] + top[i] * np.sin(a) / h[i] for a in ang] for i in range(n)])
-        nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
-        tri = []
-        for i in range(n - 1):
-            for j in range(sides):
-                if skip and skip((i + 0.5) / (n - 1), (ang[j] + ang[j + 1]) / 2):
-                    continue
-                p, q = i * (sides + 1) + j, (i + 1) * (sides + 1) + j
-                tri += [(p, q + 1, p + 1), (p, q, q + 1)]
         shade = lambda v: np.clip(0.62 + 0.35 * (v[:, 1] - c[:, 1].min()) / max(np.ptp(c[:, 1]) + h.max(), 0.1) + 0.25, 0.4, 1)
         b.add(ring.reshape(-1, 3), nrm.reshape(-1, 3), tri, color=color, mat=mat, ao=shade)
     else:
-        for i in range(n - 1):
-            for j in range(sides):
-                if skip and skip((i + 0.5) / (n - 1), (ang[j] + ang[j + 1]) / 2):
-                    continue
-                g = 0.05
-                m = lambda r, k: ring[r, j] * (1 - k) + ring[r, j + 1] * k
-                L = np.linalg.norm(ring[i + 1, j] - ring[i, j])
-                quad(b, [m(i, g), m(i + 1, g), m(i + 1, 1 - g), m(i, 1 - g)], uv=[(2.6 * j + i * 0.4, 0.022), (2.6 * j + i * 0.4 + min(L, 0.38), 0.022), (2.6 * j + i * 0.4 + min(L, 0.38), 0.118), (2.6 * j + i * 0.4, 0.118)], color=planks((i + 0.5) / (n - 1), j), mat=WOOD)
-        inner = c[:, None, :] + (ring - c[:, None, :]) * 0.93
-        for i in range(n - 1):
-            for j in range(sides):
-                if skip and skip((i + 0.5) / (n - 1), (ang[j] + ang[j + 1]) / 2):
-                    continue
-                quad(b, [inner[i, j], inner[i, j + 1], inner[i + 1, j + 1], inner[i + 1, j]], both=True, color=(58, 46, 36), mat=MATTE, ao=0.45)
+        for i, j in cells:
+            g = 0.05
+            m = lambda r, k: ring[r, j] * (1 - k) + ring[r, j + 1] * k
+            L = np.linalg.norm(ring[i + 1, j] - ring[i, j])
+            quad(b, [m(i, g), m(i + 1, g), m(i + 1, 1 - g), m(i, 1 - g)], uv=[(2.6 * j + i * 0.4, 0.022), (2.6 * j + i * 0.4 + min(L, 0.38), 0.022), (2.6 * j + i * 0.4 + min(L, 0.38), 0.118), (2.6 * j + i * 0.4, 0.118)], color=planks((i + 0.5) / (n - 1), j), mat=WOOD)
+        # A closed skin under the boards: the dark in the gaps from close by, and all that is left of the animal from afar
+        inner = (c[:, None, :] + (ring - c[:, None, :]) * 0.955).reshape(-1, 3)
+        tone = np.mean([planks((i + 0.5) / (n - 1), j) for i, j in cells], 0) * 0.55
+        b.add(inner, nrm.reshape(-1, 3), tri, color=tone, mat=MATTE, ao=0.6)
+        if not caps:  # one can look, and crawl, inside
+            b.add(inner, -nrm.reshape(-1, 3), tri[:, ::-1], color=tone, mat=MATTE, ao=0.45)
     if caps:
         for i, sign in ((0, -1), (n - 1, 1)):
             r = ring[i][:-1]

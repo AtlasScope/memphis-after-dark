@@ -22,6 +22,8 @@ type Span = readonly [from: string, done: string, leaving?: string, gone?: strin
 export const STOOD: Readonly<Record<string, Span>> = {
   // Colossus 1, in the former Electrolux factory
   c1_works: ['2024-05-25', '2024-07-20'],
+  c1_sub1: ['2024-08-20', '2025-03-06'],
+  c1_island: ['2025-03-05', '2025-03-06'],
   c1_evap: ['2024-06-20', '2024-08-25'],
   c1_turbines_south: ['2024-06-25', '2024-10-15'],
   c1_turbines_north: ['2024-06-25', '2024-10-15'],
@@ -32,7 +34,7 @@ export const STOOD: Readonly<Record<string, Span>> = {
   c1_batt_first: ['2024-12-10', '2025-03-01'],
   c1_batt_2025: ['2025-11-10', '2026-02-05'],
   c1_sub2: ['2025-04-01', '2025-08-10'],
-  c1_bus_north: ['2025-05-15', '2025-08-25'],
+  c1_bus_north: ['2025-03-06', '2025-06-10'],
   c1_towers: ['2025-04-20', '2025-09-05'],
   c1_bus_south: ['2025-10-25', '2026-01-25'],
   c1_bus_south_east: ['2025-10-25', '2026-01-25'],
@@ -231,10 +233,20 @@ export function changing(ms: number): number {
   return Math.max(near(5.6, 6.9), near(18.3, 20.1))
 }
 
-/** Share of the marked places that are taken, by hour: shifts change around six in the morning and seven in the evening (seen on photographs). */
-export function parked(ms: number, night = 0.2): number {
+/** The factory closed in 2020; an aerial photograph of 2023 shows not one car. The conversion began in spring 2024. */
+const EMPTY = [on('2020-06-30'), on('2020-12-31'), on('2024-05-01'), on('2024-07-20')] as const
+
+/**
+ * Share of the marked places that are taken, by hour. Shifts begin at six in the morning and six in the evening, by the company's
+ * job advertisements. Photographs taken near sunset in September 2026 show fewer than 50 cars at Colossus 1, on 260 places, and
+ * full rows at Colossus 2, where the building work goes on at night.
+ */
+export function parked(ms: number, building = false): number {
   const h = localHour(ms)
   const day = smoothstep(5.3, 7.2, h) * (1 - smoothstep(16.8, 19.2, h))
-  const change = Math.exp(-(((h - 6.1) / 0.5) ** 2)) + Math.exp(-(((h - 18.4) / 0.5) ** 2))
-  return clamp(night + (0.9 - night) * day + 0.12 * change)
+  const both = Math.exp(-(((h - 6.1) / 0.5) ** 2)) + Math.exp(-(((h - 18.5) / 0.55) ** 2))
+  if (building) return clamp(0.72 + 0.18 * day + 0.25 * both)
+  const [closing, closed, opening, open] = EMPTY
+  const staff = 1 - smoothstep(closing, closed, ms) * (1 - smoothstep(opening, open, ms))
+  return clamp(0.14 + 0.76 * day + 0.08 * both) * staff
 }

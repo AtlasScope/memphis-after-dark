@@ -135,7 +135,8 @@ def nose_gear(b, z, top, wheel_r, wheel_w, pair=0.3, fine=True, doors=None, lamp
     pipe(b, (0.0, wheel_r, z), (0.0, wheel_r + (top - wheel_r) * 0.5, z + 0.05), (0.07 if fine else 0.09) * min(1, wheel_r / 0.35), color=(205, 208, 212), mat=METAL, sides=8)
     pipe(b, (0.0, wheel_r + (top - wheel_r) * 0.48, z + 0.05), (0.0, top, z + 0.12), (0.115 if fine else 0.13) * min(1, wheel_r / 0.35), sides=8)
     if fine:
-        pipe(b, (0, wheel_r, z), (pair, wheel_r, z), 0.06, sides=8)
+        if pair:
+            pipe(b, (0, wheel_r, z), (pair, wheel_r, z), 0.06, sides=8)
         pipe(b, (0.0, wheel_r + (top - wheel_r) * 0.6, z), (0.0, top - 0.02, z - 1.3 * min(1, wheel_r / 0.42) if wheel_r > 0.25 else z + 0.35), 0.055 * min(1, wheel_r / 0.35), sides=6)
         b.beam((0.0, wheel_r + 0.12, z + 0.14), (0.0, wheel_r + 0.45, z + 0.32), 0.1, 0.04, color=STRUT, mat=PAINT)
     if lamps:

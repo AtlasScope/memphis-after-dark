@@ -221,7 +221,7 @@ export class Colossus implements System {
 
   /** Share of the parking places taken: Colossus 1 is run by few people at night, at the building sites the work goes on. */
   private busy(site: SiteName): number {
-    return parked(this.ms, site === 'one' ? undefined : 0.72)
+    return parked(this.ms, site !== 'one')
   }
 
   private choose(eye: Vector3, detail: number, dated: boolean): void {

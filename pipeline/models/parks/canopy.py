@@ -21,23 +21,20 @@ def low(i, j):
     return SOFFIT if all((i - a, j - b) in CELLS for a in (0, 1) for b in (0, 1)) else EDGE
 
 
-def glow(p):
-    """Warm light of the small lamps on the timber around them: a pool at every lamp, dusk in between, as photographed.
+def glow(cell, share=1.0):
+    """Warm light on the timber of one coffer: a pool round its lamp if it has one, dusk if not, as photographed.
 
-    A lamp close to a surface lights it with the fourth power of the distance; the rest is what the court throws back."""
-    out = np.full(len(p), 0.00012)
-    for r, c in LIT:
-        x, z = middle(r, c)
-        d2 = (p[:, 0] - x) ** 2 + (p[:, 2] - z) ** 2 + (p[:, 1] - 9.0) ** 2
-        out += 0.0021 * (2.1 / (d2 + 2.1)) ** 2
-    for r, c in OPEN:
-        x, z = middle(r, c)
-        d2 = (p[:, 0] - x) ** 2 + (p[:, 2] - z) ** 2 + (p[:, 1] - 8.2) ** 2
-        out += 0.0013 * (3.0 / (d2 + 3.0)) ** 2
-    return out
+    The beams hide a lamp from the next coffer, so all it gets from there is what the court throws back."""
+    x, z = middle(*cell)
+
+    def at(p):
+        d = np.sqrt((p[:, 0] - x) ** 2 + (p[:, 2] - z) ** 2 + (p[:, 1] - 9.0) ** 2)
+        return 0.00014 + (0.00095 * share * (1.96 / np.maximum(d, 1.96)) ** 3 if cell in LIT else 0.0)
+
+    return at
 
 
-BOUNCE = 0.0002  # what the court throws back at the undersides of the beams, which hang below the lamps
+BOUNCE = 0.00026  # what the court throws back at the undersides of the beams, which hang below the lamps
 
 
 def coffer(b, r, c):
@@ -64,7 +61,7 @@ def coffer(b, r, c):
             quad(b, q, uv=uv, color=np.array((122, 106, 90)) * tint, mat=WOOD)
             under = [q[3], q[2], q[1], q[0]]
             under = [p - [0, 0.04, 0] for p in under]
-            quad(b, under, uv=uv, color=np.array((116, 61, 41)) * tint, mat=WOOD, ao=0.62, light=glow)
+            quad(b, under, uv=uv, color=np.array((116, 61, 41)) * tint, mat=WOOD, ao=0.62, light=glow((r, c), 0.3))
             lip = [q[3], q[2]]
             drop = np.array([0, 0.05, 0])
             v = [lip[0] - drop, lip[1] - drop, lip[1], lip[0]]
@@ -115,7 +112,13 @@ def frame(b):
                         v = [v[1], v[0], v[3], v[2]]
                     cell = two if (s * sign)[2 if dj else 0] > 0 else one
                     dark = cell in OPEN
-                    quad(b, v, uv=[(0, 0), (L, 0), (L, 1.3), (0, 1.3)], color=(38, 46, 60) if dark else GLULAM, mat=PAINT if dark else WOOD, ao=lambda p, y0=y0: np.clip(0.95 - 0.35 * (p[:, 1] - y0) / 1.3, 0.5, 1), light=0.0 if dark else glow)
+                    # Four pieces round a lamp, so that its light can fall off towards the corners
+                    n_ = 4 if cell in LIT else 1
+                    v = np.array(v)
+                    for k in range(n_):
+                        k0, k1 = k / n_, (k + 1) / n_
+                        part = [v[0] + (v[1] - v[0]) * k0, v[0] + (v[1] - v[0]) * k1, v[3] + (v[2] - v[3]) * k1, v[3] + (v[2] - v[3]) * k0]
+                        quad(b, part, uv=[(L * k0, 0), (L * k1, 0), (L * k1, 1.3), (L * k0, 1.3)], color=(38, 46, 60) if dark else GLULAM, mat=PAINT if dark else WOOD, ao=lambda p, y0=y0: np.clip(0.95 - 0.35 * (p[:, 1] - y0) / 1.3, 0.5, 1), light=0.0 if dark else glow(cell))
                 v = [a + la - s, c + lc - s, c + lc + s, a + la + s]
                 if np.cross(v[1] - v[0], v[2] - v[0])[1] > 0:
                     v = v[::-1]
@@ -150,7 +153,9 @@ def bundle(b, f, r, c, foot, hammocks=False):
         q = np.array([x, NECK, z]) + t * neck
         way = (q - p) / (NECK - foot)
         end = q + way * (TIP - NECK + 0.35 * ((k * 7 + r) % 3 - 1) * 0.5)
-        b.tube([p - way * 0.3, end], [0.185, 0.185], sides=10, color=STEEL, mat=PAINT)
+        # Rings on the way up, because their light at night comes from the lamps in the roof and falls off downwards
+        rings = [p - way * 0.3, *(p + way * (y - foot) for y in (2.4, 5.4, 7.8)), end]
+        b.tube(rings, [0.185] * 5, sides=10, color=STEEL, mat=PAINT)
         b.lathe([(0.0, 0.012), (0.15, 0.012)], center=end, sides=8, color=(14, 15, 17))
         f.lathe([(0.33, 0.0), (0.33, 0.035), (0.20, 0.05)], center=p, sides=12, color=(54, 58, 64), mat=PAINT)
         feet.append((p, way))
@@ -188,7 +193,7 @@ def hammock(f, a, e, colour):
 
 def platform(b, x0, z0, x1, z1, h=0.48):
     """Low timber stage round the feet of the pipes."""
-    b.flat([(x0, h, z1), (x1, h, z1), (x1, h, z0), (x0, h, z0)], [(0, 1, 2, 3)], color=DECK, mat=WOOD)
+    patch(b, [(x0, h, z1), (x1, h, z1), (x1, h, z0), (x0, h, z0)], max(1, round((x1 - x0) / 1.8)), max(1, round((z1 - z0) / 1.8)), color=DECK, mat=WOOD)
     ring = [(x0, z1), (x1, z1), (x1, z0), (x0, z0)]
     for p, q in zip(ring, ring[1:] + ring[:1]):
         L = np.hypot(q[0] - p[0], q[1] - p[1])
@@ -243,7 +248,7 @@ def build():
         sec = [(x - 1.35, 0.0), (x - 0.35, 0.86), (x, 0.86), (x, 0.44), (x + 0.72, 0.44), (x + 0.72, 0.0)]
         for (xa, ya), (xb, yb) in zip(sec, sec[1:]):
             L = z1 - z0
-            quad(b, [(xa, ya, z1), (xb, yb, z1), (xb, yb, z0), (xa, ya, z0)], uv=[(L, 0), (L, np.hypot(xb - xa, yb - ya)), (0, np.hypot(xb - xa, yb - ya)), (0, 0)], color=DECK, mat=WOOD)
+            patch(b, [(xa, ya, z1), (xb, yb, z1), (xb, yb, z0), (xa, ya, z0)], 1, round(L / 3), uv=[(L, 0), (L, np.hypot(xb - xa, yb - ya)), (0, np.hypot(xb - xa, yb - ya)), (0, 0)], color=DECK, mat=WOOD)
         for z, order in ((z0, -1), (z1, 1)):
             v = [(x_, y_, z) for x_, y_ in sec]
             b.flat(v, [tuple(range(len(v)))[::-order]], color=(128, 96, 70), mat=WOOD)

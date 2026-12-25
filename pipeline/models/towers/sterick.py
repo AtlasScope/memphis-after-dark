@@ -12,10 +12,10 @@ from mesh_format import BRICK, CONCRETE, CORRUGATED, GLASS, MATTE, METAL, OFFICE
 
 from .parts import Site, bays, deck, flood, lancet, middles, painted, parapet, reflect, rounded, shine, tip, urn, wash
 
-CREAM, BUFF, TERRA, PANEL = (223, 210, 190), (212, 202, 182), (104, 80, 66), (146, 121, 98)
-HEAD, TURRET, LACE = (156, 128, 106), (124, 97, 79), (168, 146, 122)  # LACE: panels under cream tracery as they look from afar
+CREAM, BUFF, TERRA, PANEL = (223, 210, 190), (212, 202, 182), (104, 75, 60), (146, 121, 98)
+HEAD, TURRET, LACE = (158, 125, 98), (124, 97, 79), (168, 146, 122)  # LACE: panels under cream tracery as they look from afar
 BASE, GRANITE, STEEL = (166, 136, 108), (142, 140, 138), (66, 72, 74)
-TAN, GOLD, TURQUOISE, LIME, CREST = (170, 164, 154), (190, 160, 118), (88, 166, 154), (148, 186, 150), (200, 192, 176)
+TAN, GOLD, TURQUOISE, LIME, CREST = (170, 164, 154), (190, 160, 118), (64, 152, 139), (148, 186, 150), (200, 192, 176)
 S, ROW0 = 3.304, 96.8
 ROW = lambda k: ROW0 - k * S     # middle of the k-th row of windows from the top
 LINE = lambda k: ROW(k) + S / 2  # floor line above it
@@ -35,7 +35,7 @@ def windows(b):
     return {
         "pair": b.glazing(bay=3.83, storey=S, w=2.36, h=1.92, recess=0.22, mull=(1.18, 0.96), seed=0.41, **kw),
         "one": b.glazing(bay=2.7, storey=S, w=1.12, h=1.92, recess=0.22, mull=(0, 0.96), seed=0.43, **kw),
-        "wide": b.glazing(bay=3.83, storey=S, w=2.52, h=2.0, recess=0.22, mull=(0.84, 1.5), seed=0.45, **kw),
+        "wide": b.glazing(bay=3.83, storey=S, w=2.52, h=2.0, recess=0.22, mull=(0, 1.5), seed=0.45, **kw),
         "plain": b.glazing(bay=4.0, storey=S, w=2.36, h=1.86, recess=0.2, mull=(1.18, 0.93), seed=0.47, **kw),
         "small": b.glazing(bay=4.0, storey=S, w=1.0, h=1.6, recess=0.2, mull=(0, 0.8), seed=0.49, **kw),
     }
@@ -159,14 +159,26 @@ def turrets(b, fine, w, e, n, m, g, ends=(1, 1)):
     return b
 
 
+# Bays of the highest three storeys, from the left, whose pair of windows has given way to one wide pane: west and north in
+# photographs of 2023 and 2026, the south side like the north one.
+WIDE = {"W": ((4, 5, 6), range(7), (4, 5, 6)), "N": ((), (0, 3), ()), "S": ((), (0, 3), ())}
+
+
 def top(b, fine, s, g):
-    """The highest three storeys have single wide windows; above them the crown. Returns where the light on the roof comes from."""
+    """The highest three storeys, with cream tracery on the panels under their windows, and the crown.
+
+    Returns where the light on the roof comes from.
+    """
     for side, n, m in (("W", 7, 0.5), ("S", 4, 1.1), ("N", 4, 1.1)):
         w = s.faces(W, -V, E, V)[side]
         lo, hi = LINE(2) - S, LINE(0) - 1.0
         e = bays(n, w.length, m)
         w.wall(b, 0, w.length, lo, hi, color=CREAM, mat=CONCRETE)
-        w.wall(b, m, w.length - m, lo, LINE(0), d=0.01, part=g["wide"], cols=n, rows=3, color=LACE, mat=CONCRETE)
+        for k in range(3):
+            for i, (x0, x1) in enumerate(zip(e, e[1:])):
+                w.wall(b, x0, x1, LINE(k) - S, LINE(k), d=0.01, part=g["wide" if i in WIDE[side][k] else "pair"], cols=1, rows=1, color=LACE if k < 2 else PANEL, mat=CONCRETE)
+        slim = [((x0 + x1) / 2, k) for k in range(3) for i, (x0, x1) in enumerate(zip(e, e[1:])) if i not in WIDE[side][k]]
+        w.boxes(b, [(x - 0.13, x + 0.13, LINE(k) - S - (0.0 if k == 2 else 0.35), min(LINE(k) - 0.35, 97.6), 0, 0.14) for x, k in slim], color=CREAM, mat=CONCRETE)
         w.shafts(b, e[1:-1], PIER, lo, 97.5, top=False, color=CREAM, mat=CONCRETE)
         ends = SIDES[side]
         a, c = -0.3 * ends[0], w.length + 0.3 * ends[1]

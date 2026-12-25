@@ -72,7 +72,7 @@ def cotton_exchange():
         at = [w * (k + 0.5) for k in range(cols)]
         doors = (4, 5) if f is N else (3,)
         holes = [arched(s, 2.3, 0.45 if k not in doors else 0.0, 4.9) for k, s in enumerate(at) if k not in blind]
-        glass = dict(win=dict(bay=2.3125, storey=4.4375, w=2.3, h=4.4, lift=0, mull=(0.76, 1.1), bar=0.09, frame=TEAL, glass=(24, 28, 32), blinds=0, shop=True, use=SHOP, level=0.022, seed=0.8), color=TEAL)
+        glass = dict(win=dict(bay=2.3125, storey=4.4375, w=2.3, h=4.4, lift=0, mull=(0.76, 1.1), bar=0.09, frame=TEAL, glass=(24, 28, 32), blinds=0, shop=True, use=OFFICE + ONE_ROOM, level=0.022, seed=0.8), color=TEAL)
         f.cut(holes, FOOT, 5.7, -0.3, f.n + 0.3, depth=0.55, out=0.3, behind=glass, **GRANITE)
         for k, s in enumerate(at):
             if k in blind:
@@ -475,7 +475,7 @@ def barboro_flats():
     def ground_floor(f, foot, seed):
         """Dark steel and glass along the pavement, two levels of parking behind."""
         n = max(1, round(f.n / 6.2))
-        f.grid(0.2 + foot, 4.6, n, 1, 0.7, 0.7, 0.45, lead=0.08, sill=0.2, foot=FOOT + min(0, foot), win=dict(mull=(1.5, 2.6), bar=0.1, frame=(40, 42, 46), glass=(30, 34, 36), blinds=0.1, shop=True, use=SHOP, level=0.018, seed=seed), **dark)
+        f.grid(0.2 + foot, 4.6, n, 1, 0.7, 0.7, 0.45, lead=0.08, sill=0.2, foot=FOOT + min(0, foot), win=dict(mull=(1.5, 2.6), bar=0.1, frame=(40, 42, 46), glass=(30, 34, 36), blinds=0.1, shop=True, use=FLATS + ONE_ROOM, level=0.018, seed=seed), **dark)
         f.plane(FOOT + min(0, foot), 0.25 + foot, out=-0.4, color=(110, 106, 100), mat=CONCRETE)
         f.plane(4.6, Y0, **dark)
         f.block(0, f.n, 6.2, Y0 + 0.05, 0.25, 0.0, "", b=b, color=(96, 104, 118), mat=PAINT)

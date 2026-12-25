@@ -120,7 +120,7 @@ def police(m, f):
     sheet(m, blob(ends), (mid, EAVE, -vp - 0.8), (-1, 0, 0), (0, 1, 0), front=0.0, **L)
     lip = [(-7.7, 1.95), (-6.4, 1.95), (0, 3.35), (6.4, 1.95), (7.7, 1.95)]
     for (a0, h0), (a1, h1) in zip(lip, lip[1:]):
-        m.beam((mid + a0, EAVE + h0 + 0.05, -vp - 0.45), (mid + a1, EAVE + h1 + 0.05, -vp - 0.45), 0.95, 0.26, **A)
+        m.beam((mid + a0, EAVE + h0 + 0.05, -vp - 0.45), (mid + a1, EAVE + h1 + 0.05, -vp - 0.45), 0.95, 0.26, caps=True, **A)
     f.lathe([(0.0, -1.0), (0.45, -0.8), (0.62, 0.0), (0.48, 0.75), (0.2, 1.0), (0.0, 1.35)], center=(mid, EAVE + 1.85, -vp - 0.1), sides=10, **P)
     for s in (-1, 1):
         scroll(f, (mid + s * 0.95, EAVE + 1.2, -vp - 0.08), (s, 0, 0), 0.42, hand=s, out=0.12, **P)

@@ -1,25 +1,31 @@
 /**
- * Heights of the ground around the viewer, and how wooded it is, as a small texture that wraps round, so that shaders can
- * stand things on it.
+ * Heights of the ground around the viewer, how wooded it is and where it is paved, as a small texture that wraps round, so
+ * that shaders can stand things on it.
  */
-import { DataTexture, FloatType, NearestFilter, RGFormat } from 'three'
+import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three'
+import { SURFACE } from '../workers/roads.decode'
 
 export type HeightAt = (east: number, north: number) => number
+/** Calls back for each triangle of street around a place: what it is made of, then east and north of its corners. */
+export type EachSurface = (east: number, north: number, reach: number, visit: (kind: number, ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => void) => void
 
 /** Cells along each side. Shaders find a cell by its number modulo this. */
 export const SIDE = 64
 /** Cells to each side over which the share of ground under crowns is averaged: a wood fills them, a street tree does not. */
 const AROUND = 7
+/** Pavement is known for so many squares along each side of a cell: the strip of grass beside a kerb is narrower than a cell. */
+const FINE = 4
 
 export class LandWindow {
-  /** Height of the ground, share of the land around that is under crowns. */
-  private data = new Float32Array(SIDE * SIDE * 2)
-  readonly texture = new DataTexture(this.data, SIDE, SIDE, RGFormat, FloatType)
+  /** Height of the ground, share of the land around that is under crowns, one bit for every paved square of the cell. */
+  private data = new Float32Array(SIDE * SIDE * 4)
+  readonly texture = new DataTexture(this.data, SIDE, SIDE, RGBAFormat, FloatType)
   /** Which cell of the city each texel holds. */
   private held = new Int32Array(SIDE * SIDE * 2).fill(1 << 30)
   private next = 0
   private crowns = new Uint8Array(SIDE * SIDE)
   private sums = new Uint32Array((SIDE + 1) * (SIDE + 1))
+  private paved = new Uint16Array(SIDE * SIDE)
 
   /** `cell`: metres from one height to the next. `again`: how many are read once more in every frame. */
   constructor(
@@ -39,7 +45,7 @@ export class LandWindow {
         if (!all && this.held[k * 2] === i && this.held[k * 2 + 1] === j) continue
         this.held[k * 2] = i
         this.held[k * 2 + 1] = j
-        this.data[k * 2] = heightAt(i * this.cell, -j * this.cell)
+        this.data[k * 4] = heightAt(i * this.cell, -j * this.cell)
         changed = true
       }
     }
@@ -48,8 +54,8 @@ export class LandWindow {
       const k = this.next
       this.next = (this.next + 1) % (SIDE * SIDE)
       const h = heightAt(this.held[k * 2]! * this.cell, -this.held[k * 2 + 1]! * this.cell)
-      if (Math.abs(h - this.data[k * 2]!) < 0.005) continue
-      this.data[k * 2] = h
+      if (Math.abs(h - this.data[k * 4]!) < 0.005) continue
+      this.data[k * 4] = h
       changed = true
     }
     if (changed) this.texture.needsUpdate = true
@@ -58,7 +64,40 @@ export class LandWindow {
   /** Share of the land around a place inside the window that lies under crowns, as wood() last found it. */
   woodAt(x: number, z: number): number {
     const j = Math.floor(z / this.cell) & (SIDE - 1)
-    return this.data[(j * SIDE + (Math.floor(x / this.cell) & (SIDE - 1))) * 2 + 1]!
+    return this.data[(j * SIDE + (Math.floor(x / this.cell) & (SIDE - 1))) * 4 + 1]!
+  }
+
+  /** Marks what streets, walks and car parks cover, so that nothing grows out of them. */
+  pave(x: number, z: number, eachSurface: EachSurface | undefined): void {
+    const { cell, paved, data } = this
+    const side = SIDE * FINE
+    const fine = cell / FINE
+    const x0 = (Math.floor(x / cell) - SIDE / 2) * cell
+    const z0 = (Math.floor(z / cell) - SIDE / 2) * cell
+    paved.fill(0)
+    eachSurface?.(x, -z, (SIDE * cell) / 2, (kind, ax, ay, bx, by, cx, cy) => {
+      if (kind === SURFACE.verge || kind === SURFACE.dirt) return
+      // In squares from the corner of the window, rows going south.
+      const [ai, bi, ci] = [(ax - x0) / fine - 0.5, (bx - x0) / fine - 0.5, (cx - x0) / fine - 0.5]
+      const [aj, bj, cj] = [(-ay - z0) / fine - 0.5, (-by - z0) / fine - 0.5, (-cy - z0) / fine - 0.5]
+      const area = (bi - ai) * (cj - aj) - (bj - aj) * (ci - ai)
+      if (Math.abs(area) < 1e-6) return
+      const sign = Math.sign(area)
+      const last = Math.min(side - 1, Math.max(ai, bi, ci))
+      for (let j = Math.max(0, Math.ceil(Math.min(aj, bj, cj))); j <= Math.min(side - 1, Math.max(aj, bj, cj)); j++) {
+        for (let i = Math.max(0, Math.ceil(Math.min(ai, bi, ci))); i <= last; i++) {
+          const inside =
+            ((bi - ai) * (j - aj) - (bj - aj) * (i - ai)) * sign >= 0 && ((ci - bi) * (j - bj) - (cj - bj) * (i - bi)) * sign >= 0 && ((ai - ci) * (j - cj) - (aj - cj) * (i - ci)) * sign >= 0
+          if (inside) paved[Math.floor(j / FINE) * SIDE + Math.floor(i / FINE)]! |= 1 << ((j % FINE) * FINE + (i % FINE))
+        }
+      }
+    })
+    const i0 = x0 / cell
+    const j0 = z0 / cell
+    for (let j = 0; j < SIDE; j++) {
+      for (let i = 0; i < SIDE; i++) data[(((j + j0) & (SIDE - 1)) * SIDE + ((i + i0) & (SIDE - 1))) * 4 + 2] = paved[j * SIDE + i]!
+    }
+    this.texture.needsUpdate = true
   }
 
   /** Works out where woods are from `count` trees in the table of Trees.ts: x and z in `place`, crown radius in `records`. */
@@ -92,7 +131,7 @@ export class LandWindow {
         const l = Math.max(0, i - AROUND)
         const r = Math.min(SIDE, i + AROUND + 1)
         const k = ((j + z0) & (SIDE - 1)) * SIDE + ((i + x0) & (SIDE - 1))
-        data[k * 2 + 1] = ((sums[b + r]! - sums[a + r]! - sums[b + l]! + sums[a + l]!) * wide) / ((b - a) * (r - l))
+        data[k * 4 + 1] = ((sums[b + r]! - sums[a + r]! - sums[b + l]! + sums[a + l]!) * wide) / ((b - a) * (r - l))
       }
     }
     this.texture.needsUpdate = true

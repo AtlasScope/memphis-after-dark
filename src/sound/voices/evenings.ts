@@ -1,5 +1,5 @@
 /** Evenings unlike the others: fireworks over the city, and people by the thousand at a game. */
-import { smoothstep } from '../../core/math'
+import { clamp, smoothstep } from '../../core/math'
 import { hash01 } from '../../core/random'
 import { localParts } from '../../core/time'
 import { backyards, bursts, showsAt, type Burst, type Kind, type SiteName } from '../../city/celebrations'
@@ -13,6 +13,7 @@ import type { Point } from '../places'
 import type { Stars } from '../synth/bangs'
 import type { Booth } from './booth'
 import { Loop } from './loop'
+import { Slots } from './slots'
 
 /** dB(A) at thirty metres of a bursting four-inch shell and of the mortar that throws it. */
 const BURST = 112
@@ -58,6 +59,20 @@ const LOOKOUTS: Partial<Record<SiteName, readonly [at: Point, up: number, level:
   graceland: [[2900, -11080], 36, 60],
 }
 
+/** The ice on the field of AutoZone Park at the holidays: place, days and hours of public/data/models/peabody.diamond.area.json. */
+export const RINK = { at: [1007.6, -195.7] as Point, up: 13.2, season: [1121, 103], hours: [17.5, 22] } as const
+/** dB(A) at thirty metres of all blades together, and of one skater who stops. */
+const BLADES = 54
+const HALT = 55
+
+/** Whether people are skating. */
+export function skating(ms: number): boolean {
+  const p = localParts(ms)
+  const day = p.month * 100 + p.day
+  const hour = p.hour + p.minute / 60
+  return (day >= RINK.season[0] || day <= RINK.season[1]) && hour >= RINK.hours[0] && hour < RINK.hours[1]
+}
+
 /** Hours from the tip-off to the final buzzer. */
 const GAME = 2.4
 
@@ -81,6 +96,7 @@ export function gatherings(ms: number, event: City['levers']['event']): Gatherin
     const leaving = smoothstep(GAME - 0.05, GAME + 0.3, t) * (1 - smoothstep(GAME + 0.7, GAME + 1.6, t))
     if (leaving > 0.02) out.push({ at: [800, -690], up: 24, level: 50 + 15 * Math.sqrt(leaving), lively: 0.03, indoors: false })
   }
+  if (skating(ms)) out.push({ at: RINK.at, up: RINK.up, level: 53, lively: 0.05, indoors: false })
   if (showLight('shell', ms, 1, 0)[3] > 0.5) out.push({ at: [5965, 25], up: 27, level: 58, lively: 0.12, indoors: false })
   for (const s of showsAt(ms)) {
     const from = LOOKOUTS[s.site]
@@ -116,22 +132,29 @@ export function cheering(ms: number, lively: number): number {
 export class Evenings {
   private readonly crowd: Loop
   private readonly cheer: Loop
+  private readonly blades: Loop
+  private readonly halts = new Slots(1700)
   private readonly heard = new Set<string>()
   private asked = -1
   private looked = -1
   private place: Gathering | null = null
+  /** How thickly the bangs fall, about as many as in the last second, and when the last one was due. */
+  private thick = 0
+  private due = 0
 
   constructor(
     private readonly booth: Booth,
     private readonly world: World,
   ) {
     const strip = booth.graph.field.rhythm
-    this.crowd = new Loop(booth, () => booth.bakery.get('loop', { name: 'crowd' }), strip, { glide: 0.6 })
+    this.crowd = new Loop(booth, () => booth.bakery.get('loop', { name: 'crowd' }), strip, { twin: true, glide: 0.6 })
     this.cheer = new Loop(booth, () => booth.bakery.get('loop', { name: 'cheer' }), strip, { glide: 0.16 })
+    this.blades = new Loop(booth, () => booth.bakery.get('loop', { name: 'skates' }), strip, { twin: true, glide: 0.4 })
   }
 
   update(h: Here, still: number): void {
     this.people(h, still)
+    this.ice(h)
     this.fireworks(h)
   }
 
@@ -156,6 +179,23 @@ export class Evenings {
     this.crowd.set({ level: heard(level) * still, ...where }, h.now)
     const loud = h.events ? Math.max(cheering(h.ms, g.lively), g.ends ? applause((h.ms - g.ends) / 1000) : 0) : 0
     this.cheer.set({ level: loud > 0.02 ? heard(level + 13) * loud * still : 0, ...where }, h.now)
+  }
+
+  private ice(h: Here): void {
+    const p = bearing(h, RINK.at[0], RINK.up, -RINK.at[1])
+    const d = Math.hypot(p.distance, 14)
+    const level = d < 700 && skating(h.ms) ? fall(BLADES, d) - d / 150 : 0
+    const cutoff = airCutoff(d)
+    const side = p.pan * smoothstep(10, 60, p.distance) * 0.8
+    this.blades.set({ level: heard(level) * h.motion, pan: side, cutoff, wet: 0.25 }, h.now)
+    if (level < 30) return
+    this.halts.due(h, (slot, at) => {
+      if (hash01(slot, 631) > 0.45) return
+      const b = this.booth.bakery.get('halt', { seed: Math.floor(hash01(slot, 632) * 4) }, 3)
+      if (!b) return
+      const aside = clamp(side + (hash01(slot, 633) - 0.5) * 1.2 * smoothstep(160, 20, p.distance), -0.9, 0.9)
+      this.booth.event(b, at + 0.8 * hash01(slot, 634), this.booth.graph.field.rhythm, { level: heard(level + HALT - BLADES - 9 * hash01(slot, 635)) * h.motion, pan: aside, cutoff, rate: 0.9 + 0.2 * hash01(slot, 636), wet: 0.25 })
+    })
   }
 
   /** The flash is there at once and the bang three seconds a kilometre later, so what burst a while ago may still be on its way. */
@@ -193,8 +233,12 @@ export class Evenings {
     const buffer = level > b.least + (this.booth.light ? 8 : 0) ? b.sound() : null
     if (!buffer || wait > NOTICE) return
     this.heard.add(b.key)
-    this.booth.event(buffer, h.now + Math.max(0, wait), this.booth.graph.field.rhythm, {
-      level: heard(level) * 1.15,
+    const at = h.now + Math.max(0, wait)
+    // In a finale they share the loudness, as an ear would make them after the first few.
+    this.thick = this.thick * Math.exp(-Math.max(0, at - this.due) / 0.9) + 1
+    this.due = Math.max(this.due, at)
+    this.booth.event(buffer, at, this.booth.graph.field.rhythm, {
+      level: heard(level) * 1.15 * Math.pow(this.thick, -0.2),
       pan: p.pan * 0.75,
       cutoff: airCutoff(p.distance),
       wet: 0.3,

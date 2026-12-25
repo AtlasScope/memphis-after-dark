@@ -310,7 +310,7 @@ def portico(p, eave):
     for s in (2.3, 5.8, 9.3):
         g.pane(s - 0.62, s + 0.62, floor + 0.05, floor + 2.75, 0.03, (2, 4), use=FLATS, blinds=0.3, frame=(212, 209, 198))
         g.blocks([(s - 0.8, s + 0.8, floor + 2.75, floor + 3.0)], 0.1, faces="flrtb", fine=True, **BUFF_)
-    g.pane(4.9, 6.7, 0.0, 2.5, 0.03, (2, 2), use=FLATS, blinds=0.1, shop=True, frame=(212, 209, 198))
+    g.pane(4.9, 6.7, 0.0, 2.5, 0.03, (2, 2), use=FLATS, blinds=0.1, frame=(212, 209, 198))
     for s in (3.8, 7.8):
         g.blocks([(s - 0.1, s + 0.1, floor + 2.0, floor + 2.4)], 0.2, 0.04, faces="flr", fine=True, color=(255, 214, 150), mat=LAMP, light=1.6, prog=WITH_LAMPS)
     for s in (3.7, 7.9):

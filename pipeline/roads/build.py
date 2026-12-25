@@ -6,7 +6,7 @@ from multiprocessing import get_context
 
 from common import OUT, fresh_dir, write_index
 
-from . import core, earthworks, network, paint, signs, source, wide
+from . import core, corners, earthworks, network, paint, signs, source, wide
 
 # Workers start small instead of inheriting everything that the main process has read, and give memory back at once.
 os.environ.setdefault("MALLOC_MMAP_THRESHOLD_", "262144")
@@ -18,6 +18,9 @@ CLEAN.set_forkserver_preload(["roads.core", "roads.wide"])
 def publish(folder, level, tiles):
     """Writes finished tiles {(x, y): bytes} and their index in one go."""
     (OUT / "roads").mkdir(parents=True, exist_ok=True)
+    cut = corners.meet(tiles)
+    if cut:
+        print(f"{folder}: {cut} crosswalks stop where another one begins", flush=True)
     with fresh_dir(OUT / "roads" / folder) as d:
         for (x, y), b in tiles.items():
             (d / f"{x}_{y}.bin").write_bytes(b)

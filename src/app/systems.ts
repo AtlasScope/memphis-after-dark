@@ -7,11 +7,13 @@ import { Birds } from '../world/Birds'
 import { Bridges } from '../world/Bridges'
 import { Buildings } from '../world/Buildings'
 import { Colossus } from '../world/Colossus'
+import { Fireflies } from '../world/Fireflies'
 import { Fireworks } from '../world/Fireworks'
 import { Grid } from '../world/Grid'
 import { Ground } from '../world/ground'
 import { Heavens } from '../world/Heavens'
 import { Landmarks } from '../world/Landmarks'
+import { Mist } from '../world/Mist'
 import { Neon } from '../world/Neon'
 import { People } from '../world/People'
 import { Plumes } from '../world/Plumes'
@@ -42,11 +44,14 @@ export const SYSTEMS: readonly (() => System)[] = [
   () => new Trees(),
   () => new Grid(),
   () => new Weather(),
+  // After the weather, whose fog it adds to.
+  () => new Mist(),
   // After the weather, whose wind carries the steam.
   () => new Plumes(),
   () => new Fireworks(),
   // After the boats, which some gulls follow.
   () => new Birds(),
+  () => new Fireflies(),
   // After the boats, whose searchlights share their two beams with the engines.
   () => new Trains(),
   () => new Trolleys(),

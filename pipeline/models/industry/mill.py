@@ -1,108 +1,105 @@
-"""The great corn mill at the head of the island's port road, and the stiff-leg derrick up the bank from it.
+"""What is left of the great corn mill at the head of the island's port road, and the stiff-leg derrick up the bank from it.
 
-Outlines from the aerial pictures of 10 June 2025 (USGS NAIP), heights from the 2017 laser survey. Two things the survey still
-shows, a round store and a hall at the east end, are gone in the picture and are left out.
+The mill closed in January 2015. A picture of October 2023 (USGS NAIP) still shows all of it; in the one of 10 June 2025 the
+mill house, the cookers and the bins are cleared away, and Sentinel-2 pictures show the shadow of the silos whole on 20 December
+2025 and, a year later to the day, that of one narrow tower about 40 m high. The corn oil refinery beside it still has its cars,
+tank wagons and barges. So this is the site as it stood on 20 December 2026; heights are from the 2017 laser survey.
 """
 import numpy as np
 
-from island import arms, farm, jetty, pipeway, platform
-from kit import CONC, DARK, GALV, GRATE, OLD_ALU, ROOF, SILVER, STEEL, WHITE, YELLOW, Works, bars, boxes, level, quads, shell, tubes
-from quay import RIVER, P, block, bridge, cell, chutes, dolphins, float_, jib, lattice, leg, silos, truss, way
+from island import farm, pipeway
+from kit import CONC, Works, bars, boxes, level, shell, tubes
+from quay import RIVER, P, block, bridge, cell, float_, jib, lattice, truss, way
 
 PALE = (190, 184, 170)
+BRIGHT = (206, 206, 200)
 
 
 def mill():
     w = Works("industry.mill", -6790, -7000, mid=None, fine=650)
     g = float(level(-6780, -7000))
-    run = np.radians(70.3)  # the mill's long axis
-    d, o = way(run)
-    base = np.array([-6800.0, -6945.0])
-    at = lambda a, s: base + d * a + o * s
-    blk = lambda a, s, L, W, y0, y1, **k: block(w, *at(a, s), L, W, g + y0, g + y1, run, color=k.pop("color", PALE), **k)
-    # The mill house in its steps, west to east.
-    blk(-38, 2, 26, 24, -0.5, 19.5, storeys=4)
-    blk(-8, 2, 34, 26, -0.5, 19, storeys=4, color=(202, 200, 192), mat=1)
-    blk(28, 0, 38, 30, -0.5, 18.4, storeys=4, color=(206, 206, 200), mat=1)
-    blk(-44, 6, 10, 10, 19.5, 31, storeys=2)
-    blk(-20, 10, 9, 8, 19, 27.5, storeys=2)
-    blk(8, 12, 10, 7, 19, 27, storeys=1, color=(170, 172, 168), mat=12)
-    blk(-66, -2, 11, 14, -0.5, 25.5, storeys=5)
-    blk(-48, -20, 12, 12, -0.5, 31.5, storeys=6)
-    # Feed house and stores north of it.
-    blk(-20, -33, 32, 18, -0.5, 13.6, storeys=2, color=(206, 206, 200), mat=1)
-    blk(10, -46, 26, 24, -0.5, 13.4, storeys=2, color=(208, 208, 204), mat=1)
-    blk(18, -28, 20, 12, -0.5, 11.6, storeys=2, color=(196, 196, 190), mat=1)
-    blk(-10, -56, 13, 20, -0.5, 17.6, storeys=4)
-    blk(2, -68, 14, 12, -0.5, 26, storeys=6)
-    blk(-8, -24, 16, 7, 13.6, 22.4, storeys=2)
-    blk(8, -88, 12, 5, -0.5, 12, storeys=2, color=(150, 152, 148), mat=12)
-    # Dryers and cookers, open to the air.
-    w.frame(-6892, -7012, -6870, -6978, (6, 12, 18), ground=g, fill=0.5, bay=7.5)
-    w.frame(-6866, -7004, -6838, -6978, (6, 12, 17), ground=g, fill=0.5, bay=7.5)
-    w.frame(-6836, -6990, -6806, -6966, (6, 12, 18, 24), ground=g, fill=0.45, bay=7.5)
-    w.frame(-6746, -7122, -6706, -7086, (5.5, 11, 16), ground=g, fill=0.5, bay=8)
-    for e, n, r, h in ((-6857, -6992, 2.6, 26), (-6848, -6996, 2.4, 25), (-6836, -6992, 1.6, 45), (-6794, -6980, 2.2, 26), (-6822, -6974, 2.6, 27), (-6805, -6972, 2.2, 23), (-6858, -6958, 1.4, 37)):
-        w.stack(e, n, r, h, base=g, color=(176, 178, 174), decks=(0.6,), mouth=h > 30, tint="led")
-    for e, n, r, h in ((-6752, -6930, 5.2, 22), (-6742, -6924, 4.6, 24), (-6729, -6943, 4.2, 20), (-6712, -6946, 4.6, 22), (-6700, -6943, 4.8, 22), (-6720, -6922, 6.0, 20), (-6728, -6906, 4.4, 24)):
-        w.tank(e, n, r, h, "cone", rise=1.2, color=(204, 204, 196), stair=False, girder=False, base=g)
-    # The stack of the boiler house and what stands round it.
-    w.stack(-6835, -7049, 2.3, 60, base=g, color=(150, 146, 138), r1=1.8, decks=(0.5, 0.92), tint="led")
-    block(w, -6819, -7055, 18, 16, g - 0.5, g + 15.5, run, color=(178, 178, 172), storeys=3, mat=12)
-    block(w, -6799, -7052, 18, 20, g - 0.5, g + 28, run, color=(170, 170, 164), storeys=5, mat=12)
-    block(w, -6806, -7033, 26, 12, g - 0.5, g + 21, run, color=(182, 180, 172), storeys=4)
-    block(w, -6779, -7040, 17, 22, g - 0.5, g + 13.5, run, color=(212, 212, 208), storeys=2, mat=1)
-    block(w, -6766, -7019, 14, 16, g - 0.5, g + 24, run, color=PALE, storeys=5)
-    # Nine silos under a headhouse sixty metres high: the tallest thing on the island.
-    silos(w, -6727, -7006.5, run, 4, 3, 5.0, 42, gallery=(9, 3.2), color=(196, 190, 176), base=g)
-    block(w, -6750, -7014, 12, 15, g - 0.5, g + 55, run, color=(194, 188, 174), storeys=9)
-    block(w, -6748, -7021, 7, 7, g + 55, g + 60, run, color=(194, 188, 174), storeys=1)
-    w.lamp(-6748, -7021, g + 62, "led", 500)
-    # Belts: from the house over the yard to the frame by the bank, and the covered gallery to the river.
-    bridge(w, (-6799, -6954, g + 26), (-6771, -7036, g + 25), 2.6, 2.4, skin=(158, 162, 160), bents=40, lamps=40)
-    bridge(w, (-6771, -7036, g + 25), (-6745, -7098, g + 15), 2.6, 2.4, skin=(158, 162, 160), bents=26, lamps=40)
-    bridge(w, (-6757, -7074, g + 12), (-6779, -7176, 29), 4.6, 3.4, skin=(158, 172, 190), bents=30, lamps=26)
+    run = np.radians(70.3)  # the long axis everything here was laid out on
+    # Refinery of corn oil: white blocks round a court full of tall process floors.
+    put = lambda e, n, L, W, y0, y1, **k: block(w, e, n, L, W, g + y0, g + y1, run, **{"color": BRIGHT, "mat": 1, **k})
+    put(-6833, -6923, 34, 21, -0.5, 13, storeys=2)
+    put(-6782, -6897, 30, 26, -0.5, 13.4, storeys=2)
+    put(-6783, -6917, 32, 9, -0.5, 8, storeys=1)
+    put(-6806, -6916, 20, 9, -0.5, 23, storeys=5, color=PALE, mat=11)
+    put(-6809, -6884, 20, 18, -0.5, 18, storeys=4, color=PALE, mat=11)
+    put(-6807, -6881, 12, 10, 18, 22.6, storeys=1, color=(170, 172, 168), mat=12)
+    put(-6791, -6879, 11, 10, -0.5, 30, storeys=7, color=PALE, mat=11)
+    put(-6815, -6901, 17, 12, -0.5, 15.5, storeys=3)
+    w.frame(-6760, -6899, -6752, -6888, (4, 8, 11), ground=g, fill=0.5)
+    for ring, h, k in (([(-6966, -6943), (-6938, -6963), (-6929, -6946), (-6957, -6926)], 6.8, 2), ([(-6957, -6924), (-6909, -6952), (-6890, -6894), (-6932, -6866)], 8.0, 5),
+                       ([(-6862, -6905), (-6845, -6910), (-6814, -6852), (-6838, -6843)], 5.2, 3), ([(-6783, -6853), (-6733, -6880), (-6728, -6849), (-6780, -6838)], 5.0, 5),
+                       ([(-6847, -6836), (-6829, -6841), (-6826, -6826), (-6844, -6822)], 5.4, 1), ([(-6679, -7132), (-6651, -7139), (-6647, -7123), (-6674, -7116)], 19, 2),
+                       ([(-6908, -7000), (-6900, -7006), (-6892, -6992), (-6902, -6988)], 7.5, 1)):
+        w.hall(ring, h, wall=(204, 204, 198), roof=(210, 211, 207), pitch=0.8, doors=k)
+    block(w, -6822, -6834, 14, 14, g - 0.5, g + 12, run, color=(178, 180, 176), storeys=2, mat=12)
+    for i, e in enumerate((-6812, -6806.5, -6801)):
+        w.tank(e, -6832.5 - i * 1.6, 2.6, 13.5, "cone", rise=1.2, color=(196, 198, 192), stair=False, girder=False, base=g)
+    for e, n in ((-6791, -6838), (-6789, -6848)):
+        w.tank(e, n, 5.4, 12, "cone", rise=2.2, color=(196, 198, 194), stair=False, girder=False, base=g)
+    bridge(w, (-6813, -6842, g + 11), (-6797, -6872, g + 12), 2.6, 2.4, skin=(178, 180, 176), bents=30, lamps=0)
+    # Pipes along the spur, over the cleared ground of the mill house and down to the tanks.
+    w.rack([(-6890, -6949), (-6852, -6936), (-6833, -6985), (-6838, -7041), (-6806, -7041)], 2.6, (6.4,), lamps=30, trays=1)
+    w.rack([(-6892, -7050), (-6846, -7050), (-6838, -7041)], 3.4, (5, 7), lamps=22, trays=0)
+    # Where rail cars were filled, and the last piece of the silos.
+    w.hall([(-6777, -6978), (-6747, -6968), (-6742, -6982), (-6772, -6992)], 12.5, wall=(150, 152, 148), roof=(168, 172, 172), pitch=1.2)
+    block(w, -6750, -7013, 16, 16, g - 0.5, g + 40, run, color=(192, 185, 170), storeys=0)
+    for i in range(6):  # torn edges where the floors went on
+        boxes(w.b, w.p(-6744 + (i % 3) * 2.2, -7006 - i * 2.4, g + 6 + i * 6.2), (3.0, 0.5, 2.6), heading=run + i, color=(150, 142, 128), mat=11)
+    # Boiler house: half of its steel stands open.
+    w.frame(-6806, -7058, -6786, -7038, (7, 14, 21, 28), ground=g, fill=0.55, bay=7)
+    block(w, -6777, -7040, 20, 25, g - 0.5, g + 13.6, run, color=(212, 212, 208), storeys=2, mat=1)
+    block(w, -6791, -7069, 12, 16, g - 0.5, g + 9.5, run, color=(208, 208, 202), storeys=2, mat=1)
+    w.frame(-6818, -7034, -6792, -7020, (6, 12), ground=g, fill=0.5, bay=7)
+    for e, n, r, h in ((-6796, -7060, 1.5, 34), (-6789, -7036, 0.9, 27)):
+        w.stack(e, n, r, h, base=g, color=(150, 146, 138), decks=(), mouth=h > 30)
+    # Belts over the yard, and the covered gallery to the river.
+    bridge(w, (-6786, -7013, g + 25), (-6763, -7058, g + 17), 2.6, 2.4, bents=40, lamps=0, color=(110, 108, 102))
+    bridge(w, (-6763, -7058, g + 17), (-6748, -7098, g + 11.5), 2.6, 2.4, bents=26, lamps=0, color=(110, 108, 102))
+    bridge(w, (-6797, -7089, g + 15), (-6763, -7096, g + 12), 2.4, 2.2, skin=(196, 170, 164), bents=30, lamps=0)
+    bridge(w, (-6757, -7074, g + 12), (-6779, -7176, 29), 4.6, 3.4, skin=(158, 172, 190), bents=30, lamps=40)
     lattice(w, -6780, -7182, 10, 10, -6, 38, 0.2, step=6.2, leg=0.45, color=(146, 150, 148), both=True)
     block(w, -6780, -7183, 9, 9, 27, 39, 0.2, color=(170, 172, 166), storeys=2, mat=12)
     truss(w, (-6780, -7188, 30), (-6777, -7204, 27), 2.4, 2.2, color=(146, 150, 148))
     shell(w.b, w.p(-6777, -7203, 0), [(0.9, 12), (0.9, 13), (0.45, 14), (0.45, 27)], 8, color=(120, 116, 108), mat=1)
-    w.lamp(-6777, -7203, 28, "led", 1400)
+    boxes(w.b, w.p(-6773, -7183, 9.6), (28, 1.2, 9), heading=0.2, color=(158, 150, 134), mat=11)
     row = [(-6838, -7171), (-6805, -7178), (-6757, -7187), (-6733, -7195), (-6677, -7207)]
     for e, n in row:
-        cell(w, e, n, 4.2, 15.2)
-    for a, c in zip(row[:-1], row[1:-1]):
-        truss(w, (*a, 15.9), (*c, 15.9), 1.4, 1.2)
-    # Tanks for syrup and oil along the bank, bullets and small stuff between them.
-    for e, n, r, h in ((-6924, -7080, 7, 15), (-6910, -7083, 6.6, 15.6), (-6897, -7086, 6.0, 17)):
+        cell(w, e, n, 3.8, 15.2)
+    # Steep house with its floors open to the weather, and what stands east of it.
+    w.frame(-6746, -7122, -6706, -7086, (5.5, 11, 16), ground=g, fill=0.5, bay=8)
+    block(w, -6697, -7092, 12, 10, g - 0.5, g + 12, run, color=(178, 178, 172), storeys=2, mat=12)
+    # Tanks for oil and sweetener along the bank: three big ones, twelve in a block, a tall one by itself.
+    for e, n, r, h in ((-6924, -7080, 7, 15), (-6911, -7083, 6.8, 15.4), (-6897, -7086, 6.6, 14.6)):
         w.tank(e, n, r, h, "cone", rise=0.8, color=(204, 198, 184), top_color=(212, 206, 194), base=g)
-    for i, (e, n) in enumerate([(-6884, -7072), (-6874, -7071), (-6863, -7070), (-6852, -7070), (-6883, -7084), (-6873, -7083), (-6862, -7082), (-6851, -7081), (-6879, -7093), (-6871, -7094), (-6861, -7093), (-6851, -7092)]):
-        w.tank(e, n, 4.5, 12.6, "cone", rise=0.7, color=(210, 206, 194) if i % 5 else (196, 176, 150), stair=False, girder=False, base=g)
-    for e, n, r, h in ((-6813, -7089, 5, 22), (-6795, -7092, 5.2, 17), (-6784, -7095, 5.2, 17), (-6888, -7067, 2.6, 23)):
-        w.tank(e, n, r, h, "cone", rise=1.0, color=(196, 194, 186), stair=False, girder=False, base=g)
-    w.rack([(-6892, -7050), (-6846, -7050), (-6846, -7030)], 3.4, (5, 7), lamps=22, trays=0)
-    for ring, h, k in (([(-6925, -7047), (-6901, -7047), (-6901, -7031), (-6925, -7031)], 10, 1), ([(-6924, -7063), (-6896, -7063), (-6896, -7050), (-6924, -7050)], 13, 1),
-                       ([(-6966, -6943), (-6938, -6963), (-6929, -6946), (-6957, -6926)], 6.4, 2), ([(-6957, -6924), (-6909, -6952), (-6890, -6894), (-6932, -6866)], 8.4, 5),
-                       ([(-6862, -6905), (-6845, -6910), (-6814, -6852), (-6838, -6843)], 5.6, 3), ([(-6783, -6853), (-6733, -6880), (-6728, -6849), (-6780, -6838)], 5.4, 5),
-                       ([(-6843, -6838), (-6819, -6844), (-6815, -6830), (-6840, -6821)], 6.2, 1), ([(-6681, -7129), (-6654, -7136), (-6648, -7120), (-6674, -7112)], 18, 2)):
-        w.hall(ring, h, wall=(204, 204, 198), roof=(206, 208, 204), pitch=0.8, doors=k)
-    w.hall([(-6634, -7034), (-6588, -6986), (-6603, -6971), (-6650, -7018)], 7.4, wall=(176, 178, 176), roof=(168, 172, 176), pitch=2.0, doors=4)
-    block(w, -6815, -6834, 14, 9, g - 0.5, g + 12.4, run + np.pi / 2, color=(178, 178, 172), storeys=2, mat=12)
-    for e in np.arange(-6806, -6786, 6.0):
-        w.tank(e, -6833 - (e + 6806) * 0.35, 3.2, 14.5, "cone", rise=1.6, color=(190, 192, 188), stair=False, girder=False, base=g)
-    leg(w, -6888, -7060, 48, 0.2, 4, base=g)
+    for i, (e, n) in enumerate([(-6884, -7074), (-6874, -7073), (-6864, -7072), (-6853, -7072), (-6884, -7085), (-6873, -7084), (-6863, -7083), (-6852, -7082), (-6880, -7093), (-6872, -7094), (-6861, -7093), (-6851, -7092)]):
+        w.tank(e, n, 4.9 if i != 8 else 3.2, 12.6, "cone", rise=0.7, color=(210, 206, 194) if i % 5 else (196, 176, 150), stair=False, girder=False, base=g)
+    w.tank(-6812, -7089, 5.6, 34, "cone", rise=1.0, color=(198, 192, 178), stair=False, girder=False, base=g)
+    for e, n, r, h in ((-6797, -7092, 5.4, 16.5), (-6785, -7096, 6.0, 15), (-6951, -7058, 4.4, 9.5)):
+        w.tank(e, n, r, h, "cone", rise=0.8, color=(200, 198, 190), stair=False, girder=False, base=g)
+    w.frame(-6816, -7106, -6794, -7098, (5, 11, 17), ground=g, fill=0.5, bay=7)
+    for ring, h, k in (([(-6925, -7047), (-6901, -7047), (-6901, -7033), (-6925, -7033)], 10, 1), ([(-6922, -7064), (-6897, -7064), (-6897, -7049), (-6922, -7049)], 12, 1)):
+        w.hall(ring, h, wall=(196, 198, 192), roof=(196, 198, 194) if h < 11 else (84, 88, 92), doors=k)
     pipeway(w, [(-6940, -7074), (-6936, -7098), (-6840, -7112), (-6760, -7112)], 5)
+    # The long shed beside the cleared ground.
+    w.hall([(-6634, -7034), (-6588, -6986), (-6603, -6971), (-6650, -7018)], 7.4, wall=(176, 178, 176), roof=(196, 198, 196), pitch=2.0, doors=4)
     # A second landing with a roof over its deck.
-    m, d1, o1, h1, y = float_(w, (-6648, -7214), (-6612, -7220), 14, color=(176, 180, 182), house=(-2, 30, 11, 6.5, (212, 214, 212)), lamps=2)
+    float_(w, (-6648, -7214), (-6612, -7220), 14, color=(176, 180, 182), house=(-2, 30, 11, 6.5, (212, 214, 212)), lamps=2)
     truss(w, (-6597, -7155, float(level(-6597, -7155)) + 1), (-6609, -7214, RIVER + 2.4), 2.2, 2.0)
     # Brenntag's and Vertex's tanks at the west fence.
     farm(w, (-7070, -6990, -6995, -6880), guess=12.5)
     for i in range(8):
         w.tank(-7021 + i * 1.5, -6812 - i * 5.0, 2.4, 11, "cone", rise=0.5, color=(212, 214, 210), stair=False, girder=False)
         w.tank(-7044 + i * 1.5, -6822 - i * 5.0, 2.4, 9.4, "cone", rise=0.5, color=(212, 214, 210), stair=False, girder=False)
-    w.hall([(-7013, -6806), (-6976, -6795), (-6968, -6845), (-6999, -6852)], 5.6, wall=(200, 200, 194), roof=(176, 178, 176), pitch=1.0, doors=4)
-    w.place("corn-mill", "Cargill's corn mill", "The wet corn mill closed in January 2015 and its headhouse, 60 metres high, has been dark since. The corn oil refinery on the site went on working.",
-            "Outlines from aerial pictures of June 2025, heights from the 2017 laser survey; closure as announced by the company in 2014. Machinery reconstructed, state of 2026 not confirmed.",
-            [(-6900, -7110), (-6690, -7130), (-6690, -6890), (-6860, -6860), (-6900, -6950)], g + 62)
+    w.hall([(-7013, -6806), (-6976, -6795), (-6968, -6845), (-6999, -6852)], 5.6, wall=(200, 200, 194), roof=(208, 210, 206), pitch=1.0, doors=4)
+    # Whatever the city's list of buildings still has here is gone or stands above.
+    w.plans.append([(-6970, -6945), (-6935, -6860), (-6850, -6815), (-6725, -6830), (-6700, -6960), (-6580, -6970), (-6640, -7150), (-6960, -7105)])
+    w.place("corn-mill", "What is left of the corn mill", "Cargill closed the wet corn mill in January 2015. The mill house was cleared away by June 2025 and its silos, 42 metres high, fell in 2026, all but one tower. The corn oil refinery next to it works on.",
+            "Closure as announced by the company in 2014. State from the aerial picture of June 2025 and from Sentinel-2 pictures of 20 December 2025 and 2026; heights from the 2017 laser survey. Machinery reconstructed.",
+            [(-6960, -7100), (-6690, -7135), (-6690, -6990), (-6760, -6960), (-6725, -6850), (-6850, -6815), (-6965, -6940)], g + 40)
     return w
 
 
@@ -155,6 +152,3 @@ def derrick():
 
 def build():
     return [mill(), derrick()]
-
-
-__all__ = ["build", "DARK", "GALV", "GRATE", "OLD_ALU", "ROOF", "SILVER", "STEEL", "WHITE", "YELLOW", "quads", "arms", "jetty", "platform", "chutes", "dolphins"]

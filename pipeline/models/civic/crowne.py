@@ -74,14 +74,14 @@ def build(m, f):
     ground = 0.42
     m.flat([up(p, ground + 0.06) for p in rect(-22.4, -28.3, -10.8, -22.3)], [(0, 1, 2, 3)], color=(74, 150, 164), mat=POOL)
     for a_, c_ in zip(rect(-22.7, -28.6, -10.5, -22.0), np.roll(rect(-22.7, -28.6, -10.5, -22.0), -1, 0)):
-        m.beam(up(a_, ground + 0.02), up(c_, ground + 0.02), 0.32, 0.24, color=(206, 200, 190), mat=CONCRETE)
+        m.beam(up(a_, ground + 0.02), up(c_, ground + 0.02), 0.32, 0.24, caps=True, color=(206, 200, 190), mat=CONCRETE)
     for u in (-6.9, -0.6):
         for v in (-26.0, -21.0):
             m.beam(up((u, v), 0.0), up((u, v), 3.05), 0.22, 0.22, up=(1, 0, 0), **kw)
     for v in (-26.0, -21.0):
-        m.beam(up((-7.4, v), 3.1), up((-0.1, v), 3.1), 0.14, 0.24, **kw)
+        m.beam(up((-7.4, v), 3.1), up((-0.1, v), 3.1), 0.14, 0.24, caps=True, **kw)
     for u in grid(-7.2, -0.3, 13):
-        f.beam(up((u, -26.5), 3.28), up((u, -20.5), 3.28), 0.07, 0.14, **kw)
+        f.beam(up((u, -26.5), 3.28), up((u, -20.5), 3.28), 0.07, 0.14, caps=True, **kw)
     # The name stands on a white box on the roof's south edge.
     a, c = (3.6, S - 0.02), (20.5, S - 0.02)
     blk(m, a[0], c[0], S - 0.02, -9.7, ROOF, 35.75, **kw)

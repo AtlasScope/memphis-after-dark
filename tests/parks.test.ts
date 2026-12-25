@@ -73,3 +73,18 @@ describe('places people walk into', () => {
     expect(free(-1350, -2495, 30.5, [-1405, -2495])).toBeLessThan(0.6)
   })
 })
+
+describe('shaders of the park ground', () => {
+  const plain = (file: string) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
+  const whole = (file: string): string => plain(file).replace(/^#include <(\w+)>/gm, (_, name: string) => whole(`render/chunks/${name}.glsl`))
+  const declared = (code: string) => new Set([...code.matchAll(/\buniform\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+([^;]+);/g)].flatMap((m) => m[1]!.split(',').map((n) => n.replace(/\[.*/, '').trim())))
+
+  it.each(['vert', 'frag'])('%s: declares every uniform it uses, and is given it', (stage) => {
+    const file = `render/shaders/park.${stage}.glsl`
+    const code = whole(file)
+    const known = declared(code)
+    expect([...new Set([...code.matchAll(/\bu[A-Z]\w*/g)].map((m) => m[0]))].filter((n) => !known.has(n))).toEqual([])
+    const system = plain('world/Riverside.ts')
+    expect([...declared(plain(file))].filter((n) => !new RegExp(`\\b${n}\\b`).test(system))).toEqual([])
+  })
+})

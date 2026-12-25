@@ -225,6 +225,8 @@ def spans():
         s = L.S[key]
         y = [min(m[1], m[4]) for g in s["members"] if g["name"].startswith("bottom_chord") or g["name"] == "floorbeams" for m in g["members"]]
         depth = max(s["sections"][g["section"]]["d"] for g in s["members"] if g["name"].startswith("bottom_chord"))
+        # The chords of the youngest of the three hang where its diagonals meet; see settle() in lines.py
+        basis = "bottom chord where the diagonals in lidar meet, less half its depth; published: 112 feet" if key == "memphis_arkansas" else "bottom chord in lidar less half its depth"
         piers = s["frame"]["pier_u"]
         for i in range(3):
             a, b = piers[i], piers[i + 1]
@@ -238,7 +240,7 @@ def spans():
                     if a + 15 < u < b - 15:
                         near.append(min(m[1], m[4]) - d)
             low = min(near) if near else min(y) - depth / 2
-            add(key, ("east", "middle", "west")[i] + " span", flat(L.uv(a, v)), flat(L.uv(b, v)), round(float(low), 2), i < 2, "bottom chord in lidar less half its depth")
+            add(key, ("east", "middle", "west")[i] + " span", flat(L.uv(a, v)), flat(L.uv(b, v)), round(float(low), 2), i < 2, basis)
     m = L.S["mud_island"]
     p = L.monorail()[:, 0]
     s = L.along(p[:, None])

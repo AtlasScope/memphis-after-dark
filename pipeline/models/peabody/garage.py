@@ -204,8 +204,8 @@ def shops(S):
             f.plane(9.0, 12.2, **CREAM)
             continue
         f.cut([box(0.9, 1.0, f.n - 0.9, 5.0), box(0.9, 6.0, f.n - 0.9, 11.2)], LOW, 12.2, depth=0.4, **CREAM)
-        shopfront(f, 0.9, f.n - 0.9, 1.0, 5.0, 2.1, out=-0.4, color=(46, 82, 76), seed=0.81 + 0.02 * i, level=0.025)
-        f.plane(6.0, 11.2, 0.9, f.n - 0.9, -0.4, win=dict(bay=2.0, storey=2.59375, w=1.96, h=2.55, mull=(1.0, 0), frame=(46, 82, 76), glass=(32, 44, 48), recess=0.03, level=0.02, use=SHOP, shop=True, seed=0.84), color=(46, 82, 76))
+        shopfront(f, 0.9, f.n - 0.9, 1.0, 5.0, 2.1, out=-0.4, color=(46, 82, 76), seed=0.81 + 0.02 * i, level=0.025, use=OFFICE + ONE_ROOM)
+        f.plane(6.0, 11.2, 0.9, f.n - 0.9, -0.4, win=dict(bay=2.0, storey=2.59375, w=1.96, h=2.55, mull=(1.0, 0), frame=(46, 82, 76), glass=(32, 44, 48), recess=0.03, level=0.02, use=OFFICE + ONE_ROOM, shop=True, seed=0.84), color=(46, 82, 76))
         f.block(0.4, f.n - 0.4, 4.95, 5.15, 1.7, 0.0, **GREEN)
     barrel(b, hall, 12.15, 1.45, "v", over=0.3)
 

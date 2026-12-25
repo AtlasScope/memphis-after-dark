@@ -75,7 +75,7 @@ def front_street(S):
     for e in (-4.7, 4.7):  # plates with half a sun
         f.block(s + e - 0.55, s + e + 0.55, 7.12, 7.92, 0.26, 0.2, b=d, color=(150, 118, 54), mat=PAINT)
         f.poly(shapely.Point(s + e, 7.25).buffer(0.34, quad_segs=5).intersection(box(s + e - 1, 7.25, s + e + 1, 9)), 0.29, b=d, color=GOLD, mat=PAINT)
-    f.sub(s - 2.9, s + 2.9, 0.12).plane(3.0, 6.75, win=dict(bay=1.4375, storey=3.75, w=1.36, h=3.6, mull=(0.68, 2.5), bar=0.1, frame=(150, 52, 30), glass=(34, 30, 28), use=SHOP, shop=True, level=0.03, seed=0.62), rows=1, color=(150, 52, 30))
+    f.sub(s - 2.9, s + 2.9, 0.12).plane(3.0, 6.75, win=dict(bay=1.4375, storey=3.75, w=1.36, h=3.6, mull=(0.68, 2.5), bar=0.1, frame=(150, 52, 30), glass=(34, 30, 28), use=OFFICE + ONE_ROOM, shop=True, level=0.03, seed=0.62), rows=1, color=(150, 52, 30))
 
 
 def main_street(S):
@@ -431,7 +431,7 @@ def majestic():
         bulbs(S, f, [(s0, 3.75), (s0, 11.5), (s1, 11.5), (s1, 3.75)])
     # Dark shopfront, awnings, a bowed canopy with the name in blue neon
     f.plane(FOOT, MAIN + 0.7, **navy)
-    f.plane(MAIN + 0.7, 2.8, out=-0.05, win=dict(bay=2.1875, storey=3.59375, w=1.7, h=3.3, mull=(0, 2.5), bar=0.09, frame=(24, 24, 32), glass=(30, 28, 30), use=SHOP, shop=True, level=0.035, seed=0.55), rows=1, color=(24, 24, 32))
+    f.plane(MAIN + 0.7, 2.8, out=-0.05, win=dict(bay=2.1875, storey=3.59375, w=1.7, h=3.3, mull=(0, 2.5), bar=0.09, frame=(24, 24, 32), glass=(30, 28, 30), use=SHOP + ONE_ROOM, shop=True, level=0.035, seed=0.55), rows=1, color=(24, 24, 32))
     f.block(0, L, 2.8, 3.45, 0.4, 0.0, **navy)
     f.block(0, L, 3.02, 3.1, 0.43, 0.4, b=d, color=(150, 152, 160), mat=METAL)
     f.awning(0.4, 3.2, 2.7, 1.4, 1.0, False, (44, 42, 46), valance=0.15)

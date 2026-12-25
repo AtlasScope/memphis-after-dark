@@ -450,13 +450,13 @@ function floats(data: Float32Array<ArrayBuffer>, width: number, height: number):
   return t
 }
 
-/** Two rows: linear colour and roughness, then metal, rust and chalk. */
+/** Two rows: linear colour and roughness, then metal, rust, chalk and how red its upper sides are. */
 function paints(all: number[][]): DataTexture {
   const n = all.length
   const a = new Float32Array(n * 8)
   all.forEach((p, i) => {
     a.set([linear(p[0]!), linear(p[1]!), linear(p[2]!), p[3]!], i * 4)
-    a.set([p[4]!, p[5]!, p[6]!, 0], (n + i) * 4)
+    a.set([p[4]!, p[5]!, p[6]!, p[7]!], (n + i) * 4)
   })
   return floats(a, n, 2)
 }

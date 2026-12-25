@@ -6,7 +6,7 @@ restoration of 2022 and an old postcard; terrace, walks and awnings follow image
 from .kit import *  # noqa: F403
 
 TURN = -40.0
-WALL = dict(color=(96, 60, 51), mat=BRICK)
+WALL = dict(color=(98, 67, 60), mat=BRICK)
 CAST = dict(color=(166, 158, 142), mat=MATTE)
 SLATE = dict(color=(70, 74, 79), mat=MATTE)
 CREAM = dict(color=(178, 168, 146), mat=PAINT)
@@ -150,7 +150,7 @@ def terrace(S, F, Y):
     moon = np.stack([0.6 + 5.3 * np.cos(a), -6.6 + 5.3 * np.sin(a)], 1)
     lay([(-20.0, -7.9), (-20.2, -10.2), (-3.2, -10.2), *moon[7:18], (4.6, -10.0), (16.0, -10.0), (16.0, -7.7), (5.6, -7.6), (4.2, -6.6), (-3.2, -6.6), (-4.6, -7.9)], 0.09, rim=True, **PAVED)
     lay([(8.6, -7.0), (16.2, -7.0), (17.4, -4.2), (15.6, -4.6), (8.6, -4.9)], 0.09, rim=True, **PAVED)
-    lay([(-0.9, -11.7), (2.1, -11.7), (2.1, -17.7), (-0.9, -17.7)], 0.07, rim=True, color=(118, 74, 62), mat=BRICK)
+    lay([(-0.9, -11.7), (2.1, -11.7), (2.1, -17.7), (-0.9, -17.7)], 0.07, rim=True, color=(118, 80, 68), mat=BRICK)
     lay([(-4.4, 9.2), (1.9, 9.8), (1.9, 12.1), (-2.0, 12.1), (-4.0, 11.0)], 0.08, rim=True, **PAVED)
     r = np.random.default_rng(1926)
     for u0, v0, u1, v1, n in ((-14.0, -7.7, -4.6, -6.4, 17), (-15.0, 8.95, -5.4, 10.8, 18), (4.4, -7.3, 8.4, -4.7, 12), (8.6, -4.8, 12.3, -4.1, 8), (12.3, -3.8, 13.4, 8.4, 12)):

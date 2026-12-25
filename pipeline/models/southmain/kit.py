@@ -16,29 +16,30 @@ from core.kit import (  # noqa: F401
     SHOP, STONE, UP, WAREHOUSE, WITH_LAMPS, WITH_POWER, WOOD, Frame, MeshBuilder, Stamp, arch_shape, arches, blade, brick, ccw, cladding, column, concrete,
     cone, crest, decks, equipment, flag, flatten, gable, grow, hip, house, ladder, lantern, letters, lettering, lid, look_of, mast, matte, merlons, metal, ngon, offset,
     painted, paint, prism, quads, railing, roof, rosette, run, slopes, stairs, stone, sweep, tent, tone, turned, up, urn, walls, wood)
-from mesh_format import ALWAYS, LIGHTBOX, MIRROR, POOL, SCREEN, SHOW  # noqa: F401
+from mesh_format import ALWAYS, LIGHTBOX, MIRROR, ONE_ROOM, POOL, SCREEN, SHOW  # noqa: F401
 
 box = shapely.box
 poly = shapely.Polygon
 BLACK, WHITE, IRON = paint(34, 35, 36), paint(214, 211, 203), paint(40, 42, 44)
 RED, BROWN, BUFF, PALE = brick(134, 74, 58), brick(112, 72, 58), brick(182, 154, 116), stone(204, 197, 182)
 NIGHT = (24, 27, 29)  # unlit shop glass
+F32 = np.float32
 WARM = 10  # program of walls and ceilings in the light of warm lamps, see `on` in solid.frag.glsl
 # Kitchens, bars and halls that are still open when the shops beside them leave one lamp on: the ids of their plots.
 LATE = frozenset("""orpheum amelia arcaderow m299 m303 m327 m345 m363 m396 m410 m495 m531 m314 m520 m522 m618 g78 g106 slider_inn vance115 wiseacre bbq
     guss vault m516 central_station arrive caption_hyatt hyatt_centric powerhouse_cinema old_dominick""".split())
-# What one sees behind the panes: the kind of room, and what stands right behind the glass (None: a free view into the room).
-# The renderer furnishes a bar, a store, a clothes shop or a hall and draws goods, figures or a half curtain by chance, see units().
-ROOMS = dict(bar=(0.02, 0.40), store=(0.44, 0.58), clothes=(0.62, 0.74), hall=(0.79, 0.97))
-GOODS, MORE_GOODS, DRESSED, CURTAIN = 0.23, 0.45, 0.55, 0.57
-SHOWN = (
-    dict.fromkeys("m511 m515 m346 m414 m416".split(), ("clothes", DRESSED))
-    | dict.fromkeys("m327 m314 m522 m520 g78 vault".split(), ("bar", CURTAIN))
+# What one sees behind the panes; a store with goods in the window where nothing is said. "cafe": a bar with half curtains.
+ROOM = (
+    dict.fromkeys("m511 m515 m346 m414 m416".split(), "clothes")
+    | dict.fromkeys("m327 m314 m522 m520 g78 vault".split(), "cafe")
     | dict.fromkeys("""amelia m299 m303 m345 m363 m385 m396 m410 m495 m505 m492 m531 g106 g124 slider_inn vance115 wiseacre bbq guss arcaderow
-        caption_hyatt arrive old_dominick central_station""".split(), ("bar", None))
+        caption_hyatt arrive old_dominick central_station""".split(), "bar")
     | dict.fromkeys("""orpheum halloran m263 m311 m322 m371 m372 m387 m390 m413 m421 m431 m498 m500 m506 m508 m516 m518 m530 m574 m580 h115 g153 ambassador
-        hyatt_centric mobility_center chisca powerhouse_cinema candy_factory""".split(), ("hall", None))
+        hyatt_centric mobility_center chisca powerhouse_cinema candy_factory""".split(), "hall")
 )
+CROWDS = {"orpheum", "powerhouse_cinema", "halloran"}  # halls where people stand about before the show
+SEEDS = (0.89, 0.07)  # of the hundred, the two that offer every kind of room towards nearly all sides
+PAINTS = dict(bar=(0.22, 0.59, 0.38), hall=(0.80,))  # seeds that give a long room red, ochre, green or cream walls
 
 
 def rect(u0, v0, u1, v1):
@@ -57,22 +58,30 @@ def snap(c):
     return tuple(int(v) for v in np.clip(round(grey / 24) * 24 + np.round((c - grey) / 12) * 12, 0, 255))
 
 
+def fract(x):
+    return x - np.floor(x)
+
+
 def hash32(x, y):
-    """hash32 of mad_common.glsl."""
-    p = np.array([x * 0.1031, y * 0.1030, x * 0.0973], np.float32)
-    p = p - np.floor(p)
-    p = p + np.dot(p, p[[1, 0, 2]] + np.float32(33.33))
-    q = (p[[0, 0, 1]] + p[[1, 2, 2]]) * p[[2, 1, 0]]
-    return q - np.floor(q)
+    """hash32 of mad_common.glsl in the same single precision: it tears apart what differs in the seventh digit."""
+    x, y = np.asarray(x, F32), np.asarray(y, F32)
+    a, b, c = fract(x * F32(0.1031)), fract(y * F32(0.1030)), fract(x * F32(0.0973))
+    d = a * (b + F32(33.33)) + b * (a + F32(33.33)) + c * (c + F32(33.33))
+    a, b, c = a + d, b + d, c + d
+    return fract((a + b) * c), fract((a + c) * b), fract((b + c) * a)
 
 
 def hash13(x, y, z):
     """hash13 of mad_common.glsl."""
-    p = np.array([x, y, z], np.float32) * np.float32(0.1031)
-    p = p - np.floor(p)
-    p = p + np.dot(p, p[::-1] + np.float32(31.32))
-    q = float((p[0] + p[1]) * p[2])
-    return q - np.floor(q)
+    a, b, c = (fract(np.asarray(q, F32) * F32(0.1031)) for q in (x, y, z))
+    d = a * (c + F32(31.32)) + b * (b + F32(31.32)) + c * (a + F32(31.32))
+    return fract((a + d + (b + d)) * (c + d))
+
+
+def mad(a, b, c, fused):
+    """a * b + c as graphics cards do it: rounded once or twice."""
+    a, b, c = np.asarray(a, F32), F32(b), np.asarray(c, F32)
+    return np.asarray(a.astype(float) * float(b) + c, F32) if fused else a * b + c
 
 
 @functools.lru_cache(None)
@@ -85,27 +94,35 @@ def steps(bay):
 
 
 @functools.lru_cache(None)
-def units(seed, nx, nz, room, hours, sign, most):
+def units(seed, nx, nz, room, hours, sign):
     """Numbers under which the renderer gives a shop the wanted room and hours: it draws both by chance from the number.
 
-    A shop is one room behind two or three panes. hours: "late" open into the night, "evening" until half past ten, "shut" one
-    lamp left on at the back. sign: whether a small neon sign in it says that it is open.
+    A shop is one room behind two or three panes, see `glaze` in mad_facade.glsl and `litShare` in mad_occupancy.glsl. hours:
+    "late" open into the night, "evening" until half past ten, "shut" one lamp left on at the back. sign: whether a small neon
+    sign in it says that it is open.
     """
-    lo, hi = ROOMS[room]
-    r0, r1 = dict(late=(0.0, 0.24), evening=(0.27, 0.72), shut=(0.80, 1.0))[hours]
-    found = []
-    for u in range(1, most):
-        trade = hash32(u * 7.7 + 3.0, seed * 173.0 + nx * 5 + nz * 11)
-        if lo < trade[0] < hi and (trade[1] > 0.46) == sign and r0 < hash13(u * 1.7 + 0.5, 9.0, seed * 311) < r1:
-            found.append(u)
-    return found
+    u, good = np.arange(1, 240), True
+    lo, hi = dict(bar=(0.14, 0.34), store=(0.34, 0.72), clothes=(0.72, 1.1), hall=(0.14, 1.1))[room]
+    r0, r1 = dict(late=(0.0, 0.19) if room == "hall" else (0.30, 0.97), evening=(0.25, 0.62), shut=(0.80, 1.0))[hours]
+    for fused in (False, True):
+        shown = hash32(fract(mad(u, 0.377, seed, fused)) * F32(61.7), 3.0)[0]
+        trade = hash32(mad(u, 7.7, 3.0, fused), mad(seed, 173.0, nx * 5 + nz * 11, fused))
+        r = hash13(mad(u, 1.7, 0.5, fused), 9.0, F32(seed) * F32(311.0))
+        good &= (lo + 0.012 < shown) & (shown < hi - 0.012) & (r0 < r) & (r < r1)
+        good &= trade[1] > 0.46 if sign else trade[1] < 0.44
+        good &= trade[0] > 0.46 if room == "hall" else trade[0] < 0.44 if hours != "late" else True
+    return u[good].tolist()
 
 
 @functools.lru_cache(None)
 def steady(bay, nx, nz, late):
     """Cells of a plain pane, a transom over a shop, that are lit while the shop is, and evenly."""
-    k = [k for k in range(1, int(1500 / bay)) if 0.6 < 0.35 + 1.15 * hash32(k * 7.13 + 0.37 * 91.7, nx * 3 + nz * 7)[0] ** 2 < 1.0]
-    return [q for q in k if (0.0 if late else 0.12) < hash13(q * 1.7 + 0.5, 0.5, 0.37 * 311) < (0.1 if late else 0.55)] or k
+    k, good = np.arange(1, int(1500 / bay)), True
+    for fused in (False, True):
+        level = 0.35 + 1.15 * hash32(mad(k, 7.13, F32(0.37) * F32(91.7), fused), nx * 3 + nz * 7)[0] ** 2
+        r = hash13(mad(k, 1.7, 0.5, fused), 0.5, F32(0.37) * F32(311.0))
+        good &= (0.6 < level) & (level < 1.0) & ((r < 0.085) if late else (0.12 < r) & (r < 0.55))
+    return k[good].tolist() or [1]
 
 
 def facing(f):
@@ -125,16 +142,28 @@ def cell(f, bay, spot):
     return int(k[int((abs(p[0]) * 41.7 + abs(p[1]) * 73.3 + spot[1] * 17.9 + len(f.b.name) * 5.3) * 10) % len(k)])
 
 
-def shop_cell(f, bay, seed, room, hours):
-    """The next pane of a shop: panes from left to right look into one room, after every second or third begins another."""
+def interior(f, bay, room, hours, n):
+    """Use, seed and cell numbers of the next n panes of a shop, so that the renderer shows the wanted room behind them.
+
+    Bars, halls and lobbies that are open are one long room each. All other shops are drawn by lot: panes from left to right
+    look into one room, after every second or third begins another.
+    """
     nx, nz = facing(f)
-    own = sum(map(ord, f.b.name))
-    together = 2 if bay > 3.4 else 3
-    most = min(200, int(1900 / (bay * together)))
-    found = units(seed, nx, nz, room, hours, own % 4 == 0, most) or units(seed, nx, nz, room, "evening", False, most) or [7]
+    name, own = f.b.name, sum(map(ord, f.b.name))
     seen = f.b.__dict__.setdefault("panes", {})
-    n = seen[nx, nz] = seen.get((nx, nz), -1) + 1
-    return found[(n // together + own) % len(found)] * together + n % together
+    k = seen.get((nx, nz), 0) + np.arange(n)
+    seen[nx, nz] = int(k[-1]) + 1
+    late, look = hours == "late", "bar" if room == "cafe" else room
+    if room in PAINTS and hours != "shut":
+        use = SHOP if room == "bar" else CIVIC if name in CROWDS else OFFICE
+        return use + ONE_ROOM, PAINTS[room][own % len(PAINTS[room])], own % 40 + k
+    together, sign = 2 if bay > 3.4 else 3, look != "hall" and own % 4 == 0
+    for want in ((hours, sign), (hours, False), (hours, look != "hall"), ("evening", False)):
+        for seed in SEEDS:
+            found = np.array([u for u in units(seed, nx, nz, look, *want) if u * together * bay < 1900])  # a file has room for 2048 m
+            if len(found):
+                return SHOP if late and look != "hall" else OFFICE, seed, found[(k // together + own) % len(found)] * together + k % together
+    raise ValueError(f"{name}: no {room} to be seen from {nx}, {nz}")
 
 
 def eased(win):
@@ -148,7 +177,10 @@ class Face(core.Face):
     """A side of a house whose windows do not all begin with the same one."""
 
     def win(self, s0, s1, h0, h1, rows, cols, win, out=0.0, fine=False, **kw):
-        super().win(s0, s1, h0, h1, rows, cols, eased(win), out=out, fine=fine, **kw)
+        win = eased(win)
+        if win.get("shop"):
+            win = win | {"use": win.get("use", OFFICE) + ONE_ROOM, "seed": PAINTS["hall"][0]}
+        super().win(s0, s1, h0, h1, rows, cols, win, out=out, fine=fine, **kw)
         m = self.d if fine else self.b
         part = int(m.p[-1][0, 3])
         if part:
@@ -237,35 +269,35 @@ def glass(f, s0, s1, h0, h1, out=0.0, cols=1, rows=1, frame=(46, 47, 48), tint=N
     bay, h = round(near((s1 - s0) / cols) * wide * 32) / 32, near((h1 - h0) / rows)
     w = bay / wide
     look = eased(dict(use=SHOP, blinds=0.1) | win)
-    name, free, at = f.b.name, False, None
+    name, n = f.b.name, np.arange(0, cols, wide)
     if look.get("shop"):
-        room, show = SHOWN.get(name, ("store", (GOODS, MORE_GOODS)[sum(map(ord, name)) % 2]))
-        if show == DRESSED and h * rows < 1.9:  # a figure needs its head
-            show = GOODS
+        room = ROOM.get(name, "store")
+        if room == "clothes" and h * rows < 1.9:  # a figure needs its head
+            room = "store"
         hours = "late" if name in LATE else ("evening", "shut", "evening", "shut", "evening")[sum(map(ord, name)) % 5]
-        look |= dict(level={"late": 0.0055, "evening": 0.0045, "shut": 0.0045}[hours], cool=0.0 if room == "bar" else 1.0, blinds=0.0)
+        look |= dict(level=0.0055 if hours == "late" else 0.0045, cool=0.0 if room in ("bar", "cafe") else 1.0, blinds=0.0)
         if plain:
             look |= dict(shop=False, seed=0.37, use=SHOP, level=0.0 if hours == "shut" else round(look["level"] * 0.7, 4))
             few = steady(bay, *facing(f), hours == "late")
             at = few[int(abs(np.dot(f.plan(s0), (41.7, 73.3)))) % len(few)]
         else:
-            free = door or show is None
-            look |= dict(use=SHOP if hours == "late" else OFFICE, seed=show or CURTAIN)
-            at = shop_cell(f, bay, look["seed"], room, hours)
+            use, seed, at = interior(f, bay, room, hours, len(n))
+            look |= dict(use=use, seed=seed)
+    else:
+        at = cell(f, bay, (s0, h0))
     drop = drop if look.get("shop") else 0.0
     look = dict(bay=bay, storey=round(h * rows + 2 * drop, 3), w=bay, h=round(h * rows, 3), mull=(w if wide > 1 else 0, h if rows > 1 else 0), recess=0.0, bar=bar, frame=snap(frame), glass=tint) | look
     part = m.glazing(**look)
-    at = (cell(f, bay, (s0, h0)) if at is None else at) * bay
-    n = np.arange(0, cols, wide)
+    at = np.full(len(n), at) * bay
     a, k = s0 + (s1 - s0) * n / cols, np.minimum(wide, cols - n)
     b = a + (s1 - s0) * k / cols
     q = np.stack([f.at(a, h0, out), f.at(b, h0, out), f.at(b, h1, out), f.at(a, h1, out)], 1)
     u, low, v = at + k * w, np.full(len(n), drop), np.full(len(n), look["storey"] - drop)
-    # The renderer sets out goods behind panes near the pavement only. Five metres more under them clear the view.
+    # The renderer sets out goods behind panes near the pavement only. Five metres more under a door keep them out of it.
     level = m.ground
-    if free and level is not None:
+    if door and level is not None:
         m.ground = level - 5.0
-    quads(m, q, np.stack([np.stack([0 * u + at, low], -1), np.stack([u, low], -1), np.stack([u, v], -1), np.stack([0 * u + at, v], -1)], 1), part=part, color=snap(frame), mat=PAINT, ao=ao)
+    quads(m, q, np.stack([np.stack([at, low], -1), np.stack([u, low], -1), np.stack([u, v], -1), np.stack([at, v], -1)], 1), part=part, color=snap(frame), mat=PAINT, ao=ao)
     m.ground = level
     return f
 

@@ -4,7 +4,8 @@ import { fromLocal } from '../src/core/time'
 import { foliageOf, KINDS, leavesOf } from '../src/world/foliage'
 import { thicker, Trees } from '../src/world/Trees'
 import { List } from '../src/world/treeDrawing'
-import { LandWindow, SIDE } from '../src/world/landWindow'
+import { LandWindow, SIDE, type EachSurface } from '../src/world/landWindow'
+import { SURFACE } from '../src/workers/roads.decode'
 import { crowdOf, decodeForms, decodeTrees, octa, THICKET, type FormInfo } from '../src/workers/trees.decode'
 
 const zig = (v: number) => ((v << 1) ^ (v >> 31)) & 0xffff
@@ -131,7 +132,7 @@ describe('tree tiles', () => {
 describe('the ground around the viewer', () => {
   const at = (w: LandWindow, x: number, z: number) => {
     const k = (Math.floor(z / 2) & (SIDE - 1)) * SIDE + (Math.floor(x / 2) & (SIDE - 1))
-    return [...(w.texture.image.data as unknown as Float32Array).subarray(k * 2, k * 2 + 2)] as [number, number]
+    return [...(w.texture.image.data as unknown as Float32Array).subarray(k * 4, k * 4 + 3)] as [number, number, number]
   }
   /** A table of trees with crowns of 6 m radius. */
   const table = (places: [number, number][]) => {
@@ -159,6 +160,29 @@ describe('the ground around the viewer', () => {
       expect(w.woodAt(x, z)).toBe(at(w, x, z)[1])
       expect(at(w, x - 60, z)[1]).toBeLessThan(0.55)
       expect(at(w, x, z)[0]).toBeCloseTo(Math.floor(x / 2) * 0.02 - Math.floor(z / 2) * 0.04, 4)
+    }
+  })
+
+  it('knows the street to half a metre, and that a verge is no pavement', () => {
+    for (const [x, z] of [[1003, -2041], [-517, 333]] as const) {
+      const w = new LandWindow(2, 0)
+      w.update(x, z, () => 0, false)
+      // A walk 1.5 m wide from north to south, 10 m east of the viewer, and grass beside it; one triangle the wrong way round.
+      const e = Math.floor(x / 2) * 2 + 10
+      const strip = (kind: number, from: number, to: number, visit: Parameters<EachSurface>[3]) => {
+        visit(kind, from, -z - 300, to, -z - 300, to, -z + 300)
+        visit(kind, from, -z - 300, from, -z + 300, to, -z + 300)
+      }
+      w.pave(x, z, (_e, _n, _reach, visit) => {
+        strip(SURFACE.sidewalk, e, e + 1.5, visit)
+        strip(SURFACE.verge, e + 1.5, e + 8, visit)
+      })
+      const row = 0b0111
+      for (const dz of [-50, 0, 50]) expect(at(w, e, z + dz)[2]).toBe(row | (row << 4) | (row << 8) | (row << 12))
+      expect(at(w, e + 2, z)[2]).toBe(0)
+      expect(at(w, e - 2, z)[2]).toBe(0)
+      w.pave(x, z, undefined)
+      expect(at(w, e, z)[2]).toBe(0)
     }
   })
 })

@@ -1,17 +1,21 @@
 """Public works: the Corps of Engineers' yard at Ensley, the two treatment plants of the city, and what is left of the old Allen
 power station.
 
-Outlines from the aerial pictures of 10 June 2025 (USGS NAIP) and OpenStreetMap, heights from the 2017 laser survey.
+Outlines from aerial pictures (USGS NAIP, 10 June 2025), a satellite picture of 20 December 2026 (Sentinel-2) and OpenStreetMap,
+heights from the 2017 laser survey.
 """
 import numpy as np
 import shapely
 
-from island import farm, jetty, pipeway, platform
-from kit import ALU, CONC, DARK, GALV, GLASS, GRATE, OLD_CONC, PAINT, POOL, RUST, STEEL, WHITE, Works, bars, boxes, level, quads, shell, tubes
+from island import arms, farm, pipeway, platform
+from kit import ALU, CONC, GALV, GLASS, OLD_CONC, PAINT, RUST, WHITE, Works, bars, boxes, level, quads, shell, tubes
+from mesh_format import POOL
 from quay import RIVER, P, block, crane, float_, heap, lattice, truss, way
 
 RED = (150, 74, 60)
 CREAM = (214, 210, 196)
+YELLOW_ = (196, 170, 70)
+HURLEY = (-5958, -7868)  # a free berth on the landing's river side, long enough for the dredge
 
 
 def sheds(w, rows, **k):
@@ -60,9 +64,11 @@ def mississippi(w, e, n, h):
     decks(w, (e, n), h, [(-3, 58, 15.4, y, 3.0, white), (-3, 54, 14.6, y + 3.0, 2.9, white), (-1, 46, 13.4, y + 5.9, 2.9, white), (4, 30, 11.6, y + 8.8, 2.8, white), (12, 9, 8.6, y + 11.6, 2.9, white)])
     m = np.array([e, n])
     boxes(w.b, w.p(*(m + d * 12), y + 13.4), (8.8, 1.3, 9.2), heading=h, color=(40, 48, 54), mat=GLASS)
+    for s in (-1, 0, 1):
+        q = m - d * 19 + o * s * 5.0
+        boxes(w.b, w.p(*q, y + 10.4), (2.2, 5.0, 6.4), heading=h, color=RED)
+        boxes(w.b, w.p(*q, y + 13.0), (1.8, 0.3, 5.6), heading=h, color=(40, 40, 42))
     for s in (-1, 1):
-        q = m - d * 15 + o * s * 3.6
-        shell(w.b, w.p(*q, 0), [(0.9, y + 8.8), (0.8, y + 14.5)], 10, color=RED, mat=PAINT)
         boxes(w.b, w.p(*(m + d * 35.8 + o * s * 4.5), y + 1.4), (1.6, 4.6, 1.8), heading=h, color=(60, 60, 62))
         for t in (-24, 0, 20):
             w.lamp(*(m + d * t + o * s * 8), y + 5.4, "ledWarm", 160)
@@ -92,10 +98,26 @@ def hurley(w, e, n, h):
         w.lamp(*(m + d * t + o * 7.6), y + 6, "ledWarm", 200)
 
 
+# What lay at the yard on 10 June 2025: middle, length, width, freeboard, colour, turned a quarter to the landing, house as
+# (along, length, width, height, colour).
+RUSTY, BROWN, DECK, PINK, PALE = (142, 92, 76), (132, 116, 92), (118, 112, 108), (178, 120, 112), (206, 206, 200)
+FLEET = (
+    (-6322, -7770, 60, 10, 1.6, RUSTY, 0, None), (-6300, -7794, 54, 9, 1.4, BROWN, 0, None), (-6296, -7808, 104, 9, 1.9, RUSTY, 0, (12, 16, 7, 3.4, PALE)),
+    (-6207, -7785, 39, 11, 2.0, RUSTY, 0, (-2, 9, 6, 2.8, PALE)), (-6209, -7795, 37, 9, 1.0, BROWN, 0, None), (-6210, -7805, 39, 11, 2.0, RUSTY, 0, None),
+    (-6199, -7819, 60, 11, 1.8, (134, 108, 98), 0, (14, 9, 7, 2.6, (150, 150, 146))), (-6192, -7830, 38, 10, 1.6, RUSTY, 0, None),
+    (-6141, -7817, 36, 14, 2.0, (216, 218, 214), 1, None), (-6110, -7845, 52, 8, 1.7, RUSTY, 0, (-16, 12, 4, 2.6, PALE)), (-6052, -7857, 62, 9, 1.7, (150, 104, 88), 0, None),
+    (-6012, -7864, 34, 8, 1.8, RUSTY, 0, (0, 24, 6, 2.4, PALE)), (-5878, -7885, 40, 22, 2.2, RUSTY, 0, None), (-5833, -7893, 38, 21, 2.0, (214, 214, 204), 0, None),
+    (-5824, -7875, 27, 13, 1.8, RUSTY, 0, (4, 8, 6, 2.6, PALE)), (-5724, -7913, 54, 11, 2.0, RUSTY, 0, (-18, 10, 7, 3.0, (214, 200, 150))), (-5654, -7923, 35, 15, 1.7, (140, 116, 104), 0, None),
+    (-5540, -7950, 110, 9, 1.7, (146, 134, 118), 0, None), (-5367, -7994, 37, 11, 1.8, DECK, 0, (0, 34, 9.6, 4.2, (212, 214, 212))), (-5328, -7981, 40, 15, 1.2, (150, 96, 64), 1, None),
+    (-5297, -7994, 62, 22, 2.0, RUSTY, 0, None), (-5301, -8029, 36, 14, 1.8, (176, 160, 128), 0, (-4, 20, 5, 2.8, PALE)), (-5254, -8037, 18, 16, 2.0, (196, 164, 74), 0, (-3, 6, 6, 3, PALE)),
+    (-5187, -8028, 47, 9, 1.1, (150, 96, 70), 0, None), (-5170, -8041, 60, 8, 1.6, (176, 136, 120), 0, None), (-5122, -8038, 46, 18, 1.8, RUSTY, 0, (-10, 9, 9, 4.6, PALE)), (-5097, -8058, 32, 10, 1.6, DECK, 0, (0, 30, 8.6, 3.6, (196, 200, 200))),
+)
+
+
 def ensley():
     w = Works("industry.ensley", -5520, -8110, mid=None, fine=600)
-    # A kilometre and a half of steel deck barges, end to end: the fleet that sinks concrete mats against the river's bank.
-    a, c = np.array([-6300.0, -7822.0]), np.array([-4950.0, -8106.0])
+    # The landing: a kilometre and a half of steel deck barges, end to end, with cranes and boats along its river side.
+    a, c = np.array([-6352.0, -7812.0]), np.array([-5000.0, -8088.0])
     L = float(np.linalg.norm(c - a))
     d = (c - a) / L
     o = np.array([d[1], -d[0]])
@@ -104,40 +126,53 @@ def ensley():
     k = int(L / 38)
     M, S, K = [], [], []
     for i in range(k):
-        q = a + d * L * (i + 0.5) / k + o * r.uniform(-0.8, 0.8)
-        col = np.array(r.choice([[158, 156, 150], [146, 142, 136], [150, 112, 98], [166, 160, 150]], p=[0.4, 0.25, 0.2, 0.15]))
-        hi = r.uniform(1.5, 2.3)
-        M.append((*q, RIVER + hi - 1.6)), S.append((14.5 if i % 5 else 17, 3.2, 37.2)), K.append(col)
-        if r.random() < 0.35:  # stacks of mats, sheds, reels
-            M.append((*(q + d * r.uniform(-9, 9) + o * r.uniform(-2, 2)), RIVER + hi + 1.0)), S.append((r.uniform(4, 9), r.uniform(1.4, 3.4), r.uniform(6, 16))), K.append(col * r.uniform(0.8, 1.2))
+        q = a + d * L * (i + 0.5) / k + o * r.uniform(-0.6, 0.6)
+        col = np.array(r.choice([[112, 108, 106], [126, 118, 110], [138, 112, 102], [132, 130, 124]]))
+        hi = r.uniform(1.6, 2.1)
+        M.append((*q, RIVER + hi - 1.6)), S.append((13 if i % 5 else 16, 3.2, 37.4)), K.append(col)
     boxes(w.b, P(w, M), np.array(S), heading=h, color=np.array(K), mat=PAINT)
     t = np.arange(1, k)[:, None] * L / k
-    E = a + d * t - o * 8.4
+    E = a + d * t + o * 8.4
     tubes(w.b, w.p(*E.T, -6), w.p(*E.T, RIVER + 5.5), 0.35, sides=6, color=(80, 70, 62), mat=PAINT)
     for x in range(1, k, 4):
         w.lamp(*(a + d * L * x / k + o * 5), RIVER + 9, "sodium" if x % 3 else "led", 700)
-    # The dry dock with a boat inside, the mat boat and the crane beside it.
-    m = np.array([-5456.0, -7948.0])
-    dl, wd = 100, 34
+    for e, n, long_, wide, high, col, across, house in FLEET:
+        u = o if across else d
+        m = np.array([e, n], float)
+        if long_ < 45 and not house:
+            boxes(w.b, w.p(e, n, RIVER + high / 2 - 0.6), (wide, high + 1.2, long_), heading=h + across * np.pi / 2, color=col)
+            boxes(w.b, w.p(e, n, RIVER + high + 0.03), (wide - 0.9, 0.06, long_ - 0.9), heading=h + across * np.pi / 2, color=tuple(v * 0.78 for v in col))
+        else:
+            float_(w, m - u * long_ / 2, m + u * long_ / 2, wide, high=high, color=col, house=house, lamps=0, rails=bool(house))
+    for m, y, hd, boom, angle, col, big in ((( -5880, -7886), 2.2, h - 0.5, 34, 28, (176, 40, 34), 1.5), ((-6139, -7806), 2.0, 0.3, 26, 22, (60, 96, 124), 0.9), ((-6176, -7825), 1.8, h, 22, 30, (190, 160, 60), 0.8), ((-5114, -8041), 1.8, h, 26, 40, (186, 70, 50), 0.9)):
+        crane(w, *m, RIVER + y, hd, boom=boom, angle=angle, color=col, crawler=True, size=big)
+    # Two white workboats side by side across the landing, and the yellow frames of the barge that carries the mats' reels.
+    d2, o2 = hull(w, (-6155, -7818), h - np.pi / 2, 35, 10.5, 2.2, (206, 208, 206), deck=(196, 198, 196))
+    decks(w, (-6157, -7826), h - np.pi / 2, [(0, 13, 7.6, RIVER + 2.2, 2.7, (222, 222, 216)), (-1, 6.5, 6, RIVER + 4.9, 2.6, (222, 222, 216))])
+    for x in (-5842, -5824):
+        q = np.array([x, -7891.0 - (x + 5833) * 0.2])
+        bars(w.b, w.p(*(q - o * 9), RIVER + 3), w.p(*(q + o * 9), RIVER + 3), 0.8, 1.4, color=(206, 176, 60))
+    # The floating dry dock, with a barge full of bunks for the mat crews between its walls.
+    m = np.array([-5452.0, -7954.0])
+    dl, wd = 95, 35
     pt = lambda x, s, z: w.p(*(m + d * x + o * s), RIVER + z)
-    boxes(w.b, pt(0, 0, 0.1), (wd, 1.6, dl), heading=h, color=(176, 120, 108))
+    boxes(w.b, pt(0, 0, 0.1), (wd, 1.6, dl), heading=h, color=(158, 100, 88))
     for s in (-1, 1):
-        boxes(w.b, pt(0, s * (wd / 2 - 1.6), 4.6), (3.2, 8.2, dl), heading=h, color=(166, 108, 96))
+        boxes(w.b, pt(0, s * (wd / 2 - 1.6), 4.6), (3.2, 8.2, dl), heading=h, color=PINK)
         w.rails([(*(m + d * x + o * s * (wd / 2 - 0.2)), RIVER + 8.7) for x in (-dl / 2, dl / 2)], color=YELLOW_, mid=False)
         for x in (-36, 0, 36):
             w.lamp(*(m + d * x + o * s * (wd / 2 - 1.6)), RIVER + 11, "led", 900)
-    d2, o2 = hull(w, m + d * 12, h, 44, 12, 5.5, (120, 74, 62))
-    decks(w, m + d * 4, h, [(0, 24, 9, RIVER + 5.5, 2.8, CREAM), (4, 14, 8, RIVER + 8.3, 2.7, CREAM)])
-    float_(w, (-5409, -7977), (-5393, -7922), 9.5, color=(170, 104, 78), house=(-20, 7, 5, 3, CREAM), lamps=1)
-    crane(w, -5398, -7940, RIVER + 1.8, 2.9, boom=26, angle=52, color=(196, 150, 60), crawler=True, size=0.9)
-    for (x0, y0), (x1, y1), wide, col in (((-5318, -7992), (-5286, -8003), 14, (166, 96, 80)), ((-5275, -8004), (-5230, -8018), 13, (176, 140, 98)), ((-5148, -8030), (-5102, -8042), 17, (180, 164, 128)), ((-5046, -8053), (-5000, -8066), 17, (186, 150, 100))):
-        float_(w, (x0, y0), (x1, y1), wide, color=col, house=(-9, 11, wide * 0.55, 4.6, CREAM), lamps=1)
-    crane(w, -5126, -8036, RIVER + 1.8, 0.9, boom=28, angle=40, color=(180, 60, 48), crawler=True, size=0.9)
+    float_(w, m - d * 60, m + d * 60, 11.4, high=3.2, color=(188, 150, 84), house=(-2, 92, 10.2, 5.4, (198, 202, 204)), lamps=0)
+    # Workshop afloat: a grey roof over a red deck.
+    for x, l, hh, col in ((-14, 14, 7.0, (214, 216, 212)), (4, 26, 6.0, (150, 158, 162))):
+        q = np.array([-5297.0, -7994.0]) + d * x
+        boxes(w.b, w.p(*q, RIVER + 2 + hh / 2), (15, hh, l), heading=h, color=col, mat=12)
+        w.lamp(*(q - o * 8), RIVER + 2 + hh, "led", 500)
     # Two long gangways that follow the river up and down.
-    for x, y in (((-6153, -7862), (-6167, -7930)), ((-5408, -8000), (-5428, -8112)), ((-5271, -8026), (-5292, -8140))):
-        truss(w, (*x, RIVER + 2.4), (*y, float(level(*y)) + 0.3), 4.6, 2.4, color=(120, 122, 118), step=3.6)
-    mississippi(w, -5836, -7900, h)
-    hurley(w, -6076, -7848, h)
+    for x, y in (((-6153, -7850), (-6170, -7924)), ((-5402, -8000), (-5424, -8100))):
+        truss(w, (*x, RIVER + 2.2), (*y, float(level(*y)) + 0.3), 4.6, 2.4, color=(120, 122, 118), step=3.6)
+    mississippi(w, -6065, -7839, h)
+    hurley(w, *HURLEY, h)
     # The yard behind the bank: shops, stores, offices.
     pale, grey = (206, 204, 194), (176, 178, 174)
     sheds(w, [(-5695, -8166, 52, 26, 97, 7, 2.0, 4, pale, (198, 196, 186)), (-5541, -8141, 46, 22, 97, 6.4, 0, 3, (188, 178, 160), (176, 160, 130)), (-5446, -8196, 104, 27, 97, 8.6, 2.6, 6, pale, (200, 200, 192)),
@@ -153,16 +188,14 @@ def ensley():
     for i in range(9):
         w.drums(np.array([-5634 + i * 3.6]), np.array([-8213 - i * 0.45]), 9, 1.3, 7, 1.9, color=WHITE)
     w.place("ensley-yard", "Ensley Engineer Yard", "Home of the Corps of Engineers' Memphis fleet. The long row of flat barges belongs to the crews that lay concrete mats on the riverbed each autumn.",
-            "Barges, dry dock and buildings as in the aerial picture of June 2025; they are rearranged through the year. Yard and docks from the Corps' port series.",
-            [(-6305, -7850), (-4945, -8135), (-4945, -8060), (-5380, -7900), (-5520, -7910), (-6295, -7790)], 16)
+            "Barges, dry dock and buildings as in the aerial picture of 10 June 2025; they are rearranged through the year. Yard and docks from the Corps' port series.",
+            [(-6352, -7826), (-5000, -8102), (-5000, -8040), (-5380, -7930), (-5520, -7910), (-6345, -7760)], 16)
     w.place("mv-mississippi", "M/V Mississippi", "The largest towboat on the river, 73 metres long. Twice a year the Mississippi River Commission holds public hearings on board; between trips it lies here.",
-            "Size as published by the Corps of Engineers. The berth is assumed: in the picture of June 2025 the boat is not at the yard.", w.rect(-5836, -7900, 74, 19, h), 24, 0)
+            "Size as published by the Corps of Engineers. A white vessel of just this size with three stacks abreast lies at this place in the aerial picture of 10 June 2025.", w.rect(-6065, -7839, 74, 19, h), 24, 0)
     w.place("dredge-hurley", "Dredge Hurley", "A dustpan dredge that keeps the channel open at low water: it sucks sand from the bed and blows it aside through a floating pipe.",
-            "Length 348 and beam 58 feet as published by the Corps of Engineers in 2024; shape simplified, berth assumed: the season usually ends in December.", w.rect(-6076, -7848, 106, 19, h), 22, 0)
+            "Length 348 and beam 58 feet as published by the Corps of Engineers in 2024; shape simplified, berth assumed: the season usually ends in December.", w.rect(*HURLEY, 106, 19, h), 22, 0)
     return w
 
-
-YELLOW_ = (196, 170, 70)
 
 
 # Treatment plants -----------------------------------------------------------------------------------
@@ -294,24 +327,53 @@ def stiles():
     return w
 
 
-def arms(w, e, n, y, heading, k):
-    from island import arms as f
-    f(w, e, n, y, heading, k)
+def aeros(w, y):
+    """Six small turbines of the aircraft kind on the ground of the sixteen that went in 2024. The satellite shows their row
+    and its rhythm on 20 December 2026; how far each has come, and all sizes, are assumed from units of the same make."""
+    pale, grey = (206, 208, 204), (166, 172, 174)
+    for i in range(6):
+        e = -7826 + i * 25.2
+        done = (6, 6, 5, 4, 3, 2)[i]  # the row grows from the west
+        b = w.b
+        boxes(b, w.p(e, -8092, y + 0.4), (9, 0.8, 52), color=CONC, mat=11)
+        if done > 1:  # turbine and generator in their sound-proof house
+            boxes(b, w.p(e, -8078, y + 3.0), (4.2, 4.4, 15), color=pale)
+        if done > 2:  # the filter house on its legs over it
+            boxes(b, w.p(e, -8075, y + 9.0), (8.4, 5.2, 6.4), color=grey, mat=12)
+            for x in (-3.6, 3.6):
+                for z in (-8077.6, -8072.4):
+                    boxes(b, w.p(e + x, z, y + 3.6), (0.4, 6.0, 0.4), color=GALV)
+        if done > 3:  # the long casing of the catalyst, widening from the exhaust
+            boxes(b, w.p(e, -8096, y + 5.4), (5.6, 8.6, 16), color=(150, 156, 158), mat=12)
+            boxes(b, w.p(e, -8087, y + 3.8), (3.8, 4.6, 3.4), color=(150, 156, 158), mat=12)
+            w.rails([(e - 3, -8104, y + 9.8), (e + 3, -8104, y + 9.8), (e + 3, -8088, y + 9.8), (e - 3, -8088, y + 9.8), (e - 3, -8104, y + 9.8)])
+        if done > 4:
+            w.stack(e, -8109, 1.65, 24.5, base=y + 0.6, color=(168, 172, 172), decks=(0.72,), mouth=False, tint="led")
+        elif done == 4:
+            shell(b, w.p(e, -8109, 0), [(1.65, y + 0.6), (1.65, y + 11)], 12, color=(168, 172, 172), mat=PAINT)
+        w.block(shapely.box(e - 3, -8104, e + 3, -8070), y + 8)
+        w.lamp(e + 9, -8094, y + 9, "led", 900 if done < 6 else 420)
+    crane(w, -7737, -8118, y + 0.2, 0.3, boom=44, angle=66, color=(200, 60, 44), crawler=True, size=1.0)
+    w.hall([(-7786, -8061), (-7750, -8061), (-7750, -8046), (-7786, -8046)], 6.4, wall=(212, 213, 208), roof=(214, 215, 211), doors=2)
+    w.hall([(-7913, -8020), (-7881, -8020), (-7881, -7996), (-7913, -7996)], 7, wall=(212, 213, 208), roof=(214, 215, 211), pitch=1.6, doors=2)
 
 
 def allen():
-    """The cleared ground of the coal plant: oil tanks, a few of the old gas turbines, the pond, and heaps of ash being dug out."""
+    """The cleared ground of the coal plant: two oil tanks, the last two old gas turbines, the row that is being built, and
+    heaps of ash being dug out."""
     w = Works("industry.allen", -7720, -8060, mid=None, fine=600)
-    for e, n, c in ((-7767, -8179, (166, 110, 84)), (-7729, -8182, (170, 122, 98)), (-7691, -8186, WHITE), (-7653, -8190, WHITE)):
-        w.tank(e, n, 17, 13, "cone", rise=1.4, color=(206, 200, 190), top_color=c)
+    for e, n in ((-7691, -8186), (-7653, -8190)):
+        w.tank(e, n, 17, 13, "cone", rise=1.4, color=(206, 200, 190), top_color=WHITE)
     g = float(level(-7660, -8090))
-    for i, e in enumerate((-7667, -7643, -7622, -7594)):  # four of twenty peaking turbines of 1971
-        for j, n in enumerate((-8078, -8095, -8110)[: 3 if i < 3 else 2]):
-            boxes(w.b, w.p(e, n, g + 2.2), (11, 4.4, 6.5), color=(196, 192, 178))
-            boxes(w.b, w.p(e - 3.5, n, g + 5.6), (3.4, 3.2, 5.2), color=(150, 152, 148))
-            boxes(w.b, w.p(e + 7.5, n, g + 1.6), (3.2, 3.2, 3.4), color=(120, 130, 124))
-            shell(w.b, w.p(e + 2.6, n, 0), [(1.7, g + 4.4), (1.7, g + 11)], 12, color=(140, 136, 128), mat=PAINT)
-            w.block(shapely.box(e - 6, n - 4, e + 6, n + 4), g + 5)
+    aeros(w, float(level(-7765, -8085)))
+    for e in (-7622, -7594):  # units 19 and 20 of 1971
+        boxes(w.b, w.p(e, -8110, g + 3.4), (10.5, 6.8, 18), color=(208, 204, 190))
+        boxes(w.b, w.p(e, -8094, g + 2.4), (4.6, 4.8, 13), color=(186, 186, 178))
+        boxes(w.b, w.p(e - 1.5, -8111, g + 7.4), (6.4, 1.2, 9), color=(150, 110, 92))
+        shell(w.b, w.p(e, -8086, 0), [(2.0, g + 3), (2.0, g + 11)], 12, color=(140, 136, 128), mat=PAINT)
+        boxes(w.b, w.p(e + 3, -8066, g + 2.4), (5, 4.8, 7), color=(172, 178, 174))
+        w.block(shapely.box(e - 5, -8119, e + 5, -8088), g + 6)
+        w.lamp(e + 6, -8098, g + 8, "sodium", 420)
     for e0, n0, e1, n1, h in ((-7576, -8140, -7552, -8110, 5), (-7582, -8072, -7570, -8054, 4), (-7528, -7898, -7498, -7864, 7), (-7494, -7928, -7466, -7908, 5), (-7638, -7946, -7618, -7922, 5), (-7908, -7900, -7886, -7866, 6), (-8206, -7936, -8186, -7900, 6)):
         w.hall([(e0, n0), (e1, n0), (e1, n1), (e0, n1)], h, wall=(206, 206, 200), roof=(208, 208, 204), doors=1)
     w.tank(-7489, -7879, 7.6, 9, "cone", rise=0.8, color=(150, 170, 164))
@@ -333,8 +395,8 @@ def allen():
     for i in range(7):
         boxes(w.b, w.p(-8071 + i * 6, -7704, q + 1.6), (3.2, 2.4, 5), color=(130, 70, 58) if i % 2 else (150, 150, 144))
     w.rails([(-8075, -7698, q + 0.5), (-8031, -7698, q + 0.5), (-8031, -7720, q + 0.5), (-8075, -7720, q + 0.5), (-8075, -7698, q + 0.5)])
-    w.place("allen-old", "Where the Allen coal plant stood", "The coal plant of 1959 made its last power in 2018, and its three stacks, 122 metres high, were brought down in February 2023. Four oil tanks and a few old gas turbines are left, and its ash is still being dug out.",
-            "Aerial picture of June 2025; closure from TVA, stacks from the Daily Memphian, 2 February 2023. Whether the clearing is finished in December 2026 could not be confirmed.",
+    w.place("allen-old", "Where the Allen coal plant stood", "The coal plant of 1959 made its last power in 2018, and its three stacks, 122 metres high, were brought down in February 2023. Six new gas turbines are being built beside it, due in July 2027, and its ash is still being dug out.",
+            "Halls and roads from the aerial picture of June 2025, tanks and the row of new turbines from a Sentinel-2 picture of 20 December 2026; how far each turbine has come is assumed. Dates from TVA's inspector general, 21 July 2026, and the Daily Memphian, 2 February 2023.",
             [(-8230, -7990), (-7690, -8000), (-7540, -8210), (-7540, -7810), (-8230, -7770)], g + 16)
     return w
 
@@ -346,5 +408,3 @@ def build():
 def north():
     return [stiles()]
 
-
-__all__ = ["build", "north", "STEEL", "DARK", "GRATE", "jetty"]

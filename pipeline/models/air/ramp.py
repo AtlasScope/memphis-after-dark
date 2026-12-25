@@ -122,11 +122,15 @@ def full():
     return b
 
 
-def far(name, boxes):
-    """A few boxes that stand in for a machine more than half a kilometre away."""
+def far(name, shapes):
+    """A few boxes that stand in for a machine more than a hundred metres away: (middle, size, colour), or for something that
+    slopes (from, to, (width, depth), colour)."""
     b = Craft(f"{name}@1")
-    for centre, size, color in boxes:
-        b.box(centre, size, color=color, mat=PAINT, skip=("-y",))
+    for s in shapes:
+        if len(s) == 3:
+            b.box(s[0], s[1], color=s[2], mat=PAINT, skip=("-y",))
+        else:
+            b.beam(s[0], s[1], *s[2], color=s[3], mat=PAINT)
     return b
 
 
@@ -345,4 +349,9 @@ FAR = {
     "tanker": [((0, 1.7, 1.0), (2.4, 1.9, 8.0), WHITE), ((0, 1.5, -3.7), (2.2, 1.9, 1.2), WHITE), ((0, 1.05, -4.8), (1.9, 0.9, 1.4), WHITE)],
     "van": [((0, 1.2, 0.2), (1.95, 1.7, 5.0), WHITE)],
     "bags": [((0, 1.2, 0), (1.5, 1.6, 3.1), (110, 126, 150))],
+    "tug": [((0, 0.8, 0), (2.9, 0.96, 7.6), WHITE), ((0, 1.77, -2.7), (2.2, 1.03, 1.7), (92, 96, 100)), ((0, 1.38, 1.2), (2.3, 0.25, 4.2), GREY)],
+    "cart": [((0, 0.95, 0), (1.6, 1.34, 2.9), YELLOW)],
+    "belt": [((0, 0.6, 0.3), (1.9, 0.64, 6.4), WHITE), ((0.42, 1.0, 3.9), (0.42, 2.05, -3.9), (0.86, 0.3), YELLOW)],
+    "stairs": [((0, 0.5, 3.1), (0, 4.5, -3.1), (1.5, 0.3), WHITE), ((0, 4.6, -3.9), (1.6, 0.1, 1.7), GREY), ((0, 0.42, 0.2), (1.7, 0.2, 6.2), GREY)]
+    + [((x, 1.62, 3.1), (x, 5.62, -3.1), (0.05, 0.07), ALU) for x in (-0.72, 0.72)] + [((x, 0.4, -2.4), (x, 4.4, -2.4), (0.13, 0.13), GREY) for x in (-0.7, 0.7)],
 }

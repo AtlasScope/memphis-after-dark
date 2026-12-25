@@ -4,8 +4,9 @@ Masses, the dome and the step of the ribs: 2017 lidar. Bays, bands and signs: pu
 from the lidar so that the walls could be straightened and measured. Dome lettering and the east wall: June 2025 aerial.
 What no photograph shows, the south side and the yard, is kept plain.
 """
+import figures
 from cars import rows as standing
-from lamps import overhead, shine
+from lamps import Lamps, overhead, shine
 from kit import *
 from offices import decks
 
@@ -183,24 +184,24 @@ def pavilion(S):
     t = (FRONT[1] - FRONT[0]) / np.linalg.norm(FRONT[1] - FRONT[0])
     P0, P1 = np.array([-59.3, 66.85]), FRONT[1] - OUT * 2.4 - t * 0.2
     tiers = [(0.0, 4.75), (5.25, 9.85), (10.45, 14.8)]
-    pane = dict(bar=0.06, frame=(168, 170, 168), glass=(34, 40, 42), mirror=0.22, blinds=0.0, use=SHOP, shop=True, recess=0.05)
+    pane = dict(bar=0.06, frame=(168, 170, 168), glass=(34, 40, 42), mirror=0.22, blinds=0.0, use=CIVIC + ONE_ROOM, shop=True, recess=0.05)
     front, north = S.face(P0, P1), S.face((-35.3, 66.85), P0)
     for f, s0, bays, seed in ((front, 0.0, 7, 0.2), (north, 4.4, 3, 0.45)):
         w = (f.n - s0) / bays
         q = round(w * 32) / 32
         for k, (y0, y1) in enumerate(tiers):
             h = round((y1 - y0) * 32) / 32
-            win = pane | dict(bay=q, storey=h, w=q - 0.5, h=h - 0.1, mull=((q - 0.5) / 3, 0.62), level=(0.026, 0.006, 0.0025)[k], seed=seed + 0.1 * k)
+            win = pane | dict(bay=q, storey=h, w=q - 0.5, h=h - 0.1, mull=((q - 0.5) / 3, 0.62), level=(0.0095, 0.0016, 0.0006)[k], seed=seed + 0.1 * k)
             if k == 0:  # white doors under the canopy
                 doors = (1, 5) if bays == 7 else (1, 3)
                 for a, c in ((0, doors[0]), (doors[1], bays)):
                     f.plane(FOOT, y0, s0 + a * w, s0 + c * w, **iron)
-                    f.plane(y0, y1, s0 + a * w, s0 + c * w, win=win, cols=c - a, rows=1, cell=(a, 0), color=IRON)
+                    f.plane(y0, y1, s0 + a * w, s0 + c * w, win=win, cols=c - a, rows=1, cell=(a, 0), color=IRON, prog=SHOW)
                 a, c = doors
-                f.plane(FOOT, 2.7, s0 + a * w, s0 + c * w, win=pane | dict(bay=1.03125, storey=4.1875, w=0.97, h=2.6, lift=0.75, mull=(0, 0), bar=0.11, frame=(214, 214, 208), level=0.04, seed=seed + 0.05), cols=round((c - a) * w / 1.03), rows=1, color=IRON)
-                f.plane(2.7, y1, s0 + a * w, s0 + c * w, win=win | dict(storey=2.0625, h=1.9, seed=seed + 0.07), cols=c - a, rows=1, cell=(a, 0), color=IRON)
+                f.plane(FOOT, 2.7, s0 + a * w, s0 + c * w, win=pane | dict(bay=1.03125, storey=4.1875, w=0.97, h=2.6, lift=0.75, mull=(0, 0), bar=0.11, frame=(214, 214, 208), level=0.0095, seed=seed + 0.05), cols=round((c - a) * w / 1.03), rows=1, color=IRON, prog=SHOW)
+                f.plane(2.7, y1, s0 + a * w, s0 + c * w, win=win | dict(storey=2.0625, h=1.9, seed=seed + 0.07), cols=c - a, rows=1, cell=(a, 0), color=IRON, prog=SHOW)
             else:
-                f.plane(y0, y1, s0, f.n, win=win, cols=bays, rows=1, cell=(0, k), color=IRON)
+                f.plane(y0, y1, s0, f.n, win=win, cols=bays, rows=1, cell=(0, k), color=IRON, prog=SHOW)
         for y0, y1 in ((4.75, 5.25), (9.85, 10.45), (14.8, 16.3)):
             f.block(s0, f.n, y0, y1, 0.16, 0.0, "lr", **iron)
         f.ribs([s0 + w * k for k in range(bays + 1)], FOOT, 16.2, 0.42, 0.38, 0.0, "tb", **iron)
@@ -453,7 +454,7 @@ def pylon(S):
 
 def plaza(S):
     """Concrete terraces stepping up from B.B. King Boulevard to the doors: two flights between brick walls, planting beds,
-    lantern posts and a line of round bollards."""
+    lantern posts and a line of round bollards. Returns the places where nobody can stand."""
     b, d = S.b, S.d
     beds = [([(-120, 39.2), (-117.6, 42.4), (-108.3, 38.0), (-113.4, 33.6)], "soil"), ([(-112.2, 31.4), (-105.5, 36.4), (-96.9, 32.7), (-104.6, 26.0), (-107.2, 27.0)], "lawn"), ([(-104.2, 25.4), (-96.7, 32.4), (-92.0, 30.6), (-100.4, 22.8)], "soil"),
             ([(-92.0, 30.4), (-88.6, 29.4), (-91.2, 23.4), (-97.2, 19.0), (-100.2, 22.4)], "lawn"), ([(-127.4, 28.0), (-120.2, 25.0), (-120.6, 21.8), (-128.2, 24.9)], "lawn"), ([(-117.6, 22.2), (-115.4, 22.6), (-101.2, 14.2), (-101.6, 12.6), (-118.0, 20.2)], "lawn")]
@@ -461,6 +462,7 @@ def plaza(S):
     ground = Polygon(edge).buffer(0)
     pave = {"color": (152, 146, 134), "mat": CONCRETE}
     S.carpet(ground, 0.06, 4.0, holes=[q for q, _ in beds], turn=66.5, **pave)
+    taken = [Polygon(q).buffer(0.5) for q, _ in beds]
     clay = {"color": (126, 62, 50), "mat": BRICK}
     rng = np.random.default_rng(5)
     for q, kind in beds:
@@ -482,6 +484,7 @@ def plaza(S):
             p, q = m + OUT * length / 2, m - OUT * length / 2
             yp, yq = S.ground([p, q])
             y = max(yp, yq) + 0.75
+            taken.append(shapely.LineString([p + OUT * 0.8, q - OUT * 0.8]).buffer(1.0))
             f = S.face(p + along * 0.55, q + along * 0.55)
             for g in (S.face(p - along * 0.55, p + along * 0.55), f, S.face(q + along * 0.55, q - along * 0.55), S.face(q - along * 0.55, p - along * 0.55)):
                 g.plane(min(yp, yq) - 0.4, y, **clay)
@@ -490,6 +493,7 @@ def plaza(S):
                 break
             c0, c1 = m + along * 0.6, m + along * (gap - 0.6)
             half = tread * 2
+            taken.append(shapely.LineString([c0, c1]).buffer(half + 1.0))
             ys = S.ground([(c0 + c1) / 2 + OUT * (half + 0.4), (c0 + c1) / 2 - OUT * (half + 0.4)])
             rise = ys[1] - ys[0]
             steps = max(2, int(round(rise / 0.16)))
@@ -556,6 +560,47 @@ def plaza(S):
             d.beam(up(m - across * 0.8, y + 0.4), up(m + across * 0.8, y + 0.4), 0.05, 0.07, color=(40, 42, 44), mat=PAINT)
             for s in (-1, 1):
                 d.beam(up(m + across * s * 0.62, y), up(m + across * s * 0.2, y + 0.72), 0.05, 0.07, color=(40, 42, 44), mat=PAINT)
+        taken.append(shapely.Point(p).buffer(1.5))
+    return shapely.union_all(taken)
+
+
+def fans(S, front, taken):
+    """People before a game: in line at the doors and the box office, in twos and threes on the terraces. They are there only
+    while the arena wears its evening dress. A photograph of a wet game night shows such a crowd; who stands where is invented."""
+    b, rng = MeshBuilder("arena-fans"), np.random.default_rng(901)
+    poses = [figures.standing(*q) for q in ((0.0, 0.0), (0.12, 0.0), (0.22, 0.0), (0.1, 0.7), (-0.18, 0.35), (-0.08, 0.0))]
+    coats = figures.COATS + [(24, 32, 66), (24, 32, 66), (70, 98, 140)]  # blue is worn a little more often here
+    here = []
+
+    def one(p, facing, loose=0.25):
+        p, y = np.asarray(p), float(S.ground([p])[0]) + 0.07
+        a = np.arctan2(facing[1], facing[0]) + rng.normal(0, loose)
+        b.ground = y - 0.05
+        figures.put(b, poses[rng.integers(6)], p, (np.cos(a), np.sin(a)), y, [c[rng.integers(len(c))] for c in (coats, figures.TROUSERS, figures.SKIN, figures.HAIR, [(26, 26, 28), (70, 52, 38), (196, 194, 188)])])
+        here.append(p)
+
+    for s in (11.0, 16.4, 22.2, 28.0, 33.6):  # one line to every pair of open doors
+        for k in range(rng.integers(3, 8)):
+            one(front.p(s + rng.normal(0, 0.14), 1.7 + 0.86 * k + rng.normal(0, 0.1)), -OUT)
+    c, r = np.array([-80.9, 4.2]), 12.7
+    for a in (148, 168, 198):  # at the windows of the box office
+        n = np.array([np.cos(np.radians(a)), np.sin(np.radians(a))])
+        for k in range(rng.integers(1, 4)):
+            one(c + n * (r + 0.55 + 0.9 * k), -n)
+    for _ in range(400):
+        if len(here) > 74:
+            break
+        m = np.array(front.p(rng.uniform(0, front.n), rng.choice([rng.uniform(5, 11.5), rng.uniform(16.5, 40)])))
+        if taken.distance(shapely.Point(m)) < 0.9 or min(np.linalg.norm(m - q) for q in here) < 2.2:
+            continue
+        n, turn = rng.integers(2, 5), rng.uniform(0, 2 * np.pi)
+        for k in range(n):
+            o = np.array([np.cos(turn + 2 * np.pi * k / n), np.sin(turn + 2 * np.pi * k / n)])
+            one(m + o * (0.42 + 0.07 * n), -o)
+    light = Lamps()
+    for s in np.arange(9.6, 42, 4.1):
+        light.add(front.at(s, 4.8, 2.3), 260, (255, 214, 160), 0.6)
+    S.guests.append((shine(b, light, WITH_POWER), 260, "arena"))
 
 
 def smooth(points, step=3.0):
@@ -608,17 +653,15 @@ def forum_garage():
     roofs.line([(33.6, 24.4), (33.6, 25.5), (44.8, 25.5), (44.8, 24.4)]).line([(-36.3, 9), (-32.6, 8.6), (-29.6, 6.8), (-28.8, 4.2)]).line([(-71.2, 48), (-66.3, 48), (-66.3, 45.6)])
     for k in range(4):
         roofs.line([(-70.9 + 1.3 * k, 47.9), (-69.9 + 1.3 * min(k, 2.7), 45.6)])
-    roofs.deck(deck, holes=[ramp_w])
+    line = smooth([(-24, -51, 13.9), (-5, -46, 12.7), (10, -40, 11.2), (25, -32, 10.0), (40, -20.8, 8.3), (55, -6.6, 7.1), (65.5, 6.5, 5.9), (69.3, 17.5, 4.9), (66, 27.4, 4.1), (57, 29.4, 3.7)], 4.0)
+    roofs.deck(deck, holes=[ramp_w, shapely.LineString(line[:, :2]).buffer(4.6, cap_style="flat")])
     # The cut in the deck where the west ramp comes up: a wall on the deck's side, the dark of the floor below at its foot
     f = S.face((-36, 4.6), (-36, -28))
     f.poly(Polygon([(0, 10.2), (f.n, 13.6), (f.n, 13.9), (0, 13.9)]), **band)
     f.block(0, 24.5, 13.9, 14.95, 0.0, -0.22, "", b=b, **band)
     S.face((-46.1, 4.6), (-36, 4.6)).plane(9.8, 13.9, color=(16, 16, 17)).block(0, 10.1, 13.9, 14.95, 0.0, -0.22, "", b=b, **band)
     # Ramps: the straight one on the west side, the long one round the outside
-    ways = [[(-41, 4.4, 10.6), (-41, -28, 13.9)], None]
-    line = smooth([(-24, -51, 13.9), (-5, -46, 12.7), (10, -40, 11.2), (25, -32, 10.0), (40, -20.8, 8.3), (55, -6.6, 7.1), (65.5, 6.5, 5.9), (69.3, 17.5, 4.9), (66, 27.4, 4.1), (57, 29.4, 3.7)], 4.0)
-    ways[1] = line
-    for way, half in zip(ways, (5.0, 4.6)):
+    for way, half in (([(-41, 4.4, 10.6), (-41, -28, 13.9)], 5.0), (line, 4.6)):
         q = np.asarray(way, float)
         t = np.gradient(q[:, :2], axis=0)
         t /= np.linalg.norm(t, axis=1)[:, None]
@@ -626,7 +669,7 @@ def forum_garage():
         for lo, side in ((0.0, 1), (0.55, -1)):
             for i in range(len(q) - 1):
                 v = [up(q[i, :2] - n[i], q[i, 2] - lo), up(q[i + 1, :2] - n[i + 1], q[i + 1, 2] - lo), up(q[i + 1, :2] + n[i + 1], q[i + 1, 2] - lo), up(q[i, :2] + n[i], q[i, 2] - lo)]
-                b.flat(v, [(0, 1, 2, 3) if side > 0 else (3, 2, 1, 0)], **floor, ao=1.0 if side > 0 else 0.5)
+                b.flat(v, [(0, 1, 2, 3) if side > 0 else (3, 2, 1, 0)], **floor, ao=1.0 if side > 0 else 0.5, light=0.0004 if side > 0 else 0.0)
         for e in ((-1, 1) if half == 5.0 else (-1,)):
             for i in range(len(q) - 1):
                 p0, p1 = q[i, :2] + n[i] * e, q[i + 1, :2] + n[i + 1] * e
@@ -638,9 +681,9 @@ def forum_garage():
                     b.flat(v if front else v[::-1], [(0, 1, 2, 3)], **band)
                 v = [up(p0, y0 + 1.05), up(p1, y1 + 1.05), up(p1 - n[i + 1] / half * e * 0.22, y1 + 1.05), up(p0 - n[i] / half * e * 0.22, y0 + 1.05)]
                 b.flat(v if e < 0 else v[::-1], [(0, 1, 2, 3)], **band)
-    # Brick piers carry the outer edge of the ramp
+    # Brick piers carry the outer edge of the ramp once it has left the front of the decks
     length = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line[:, :2], axis=0), axis=1))])
-    for s in np.arange(3.0, length[-1] - 1, 8.5):
+    for s in np.arange(11.5, length[-1] - 1, 8.5):
         p = np.array([np.interp(s, length, line[:, k]) for k in range(3)])
         q = np.array([np.interp(s + 0.5, length, line[:, k]) for k in range(3)])
         t = (q - p)[:2] / np.linalg.norm((q - p)[:2])
@@ -739,7 +782,7 @@ def rock_n_soul():
     b, d = S.b, S.d
     brick, trim = {"color": (138, 74, 58), "mat": BRICK}, {"color": (200, 190, 170), "mat": STONE}
     pane = dict(mull=(0, 0.95), bar=0.05, frame=(196, 190, 176), glass=(44, 52, 58), mirror=0.15, blinds=0.35, use=OFFICE)
-    shop = dict(mull=(1.0, 0.9), bar=0.06, frame=(186, 184, 176), glass=(34, 38, 40), use=SHOP, shop=True, level=0.03, blinds=0)
+    shop = dict(mull=(1.0, 0.9), bar=0.06, frame=(186, 184, 176), glass=(34, 38, 40), use=OFFICE + ONE_ROOM, shop=True, level=0.03, blinds=0)
     top, right = 19.2, 20.0
     rows = [(14.6, 1.8), (10.3, 1.8), (6.2, 1.8)]
     NW, NE = (-11.5, 28.6), (3.1, 30.9)
@@ -832,11 +875,11 @@ def fedexforum():
     drum(S)
     ring(S)
     big_roof(S)
-    pavilion(S)
+    front, _ = pavilion(S)
     side_blocks(S)
     box_office(S)
     pylon(S)
-    plaza(S)
+    fans(S, front, plaza(S))
     bent_text(S.b, "FedExForum", C, R + 0.12, 3.0, 8.4, 5.5, "jost", weight=800, spacing=-0.02, depth=0.3, color=(236, 236, 232), mat=PAINT, light=0.04, prog=WITH_LAMPS, side=(150, 150, 146), curve=4)
     body = [*arc(C, 71.4, -60, 60, 12), (63.5, 77.3), (-5, 77.3), (-5, 67), (-35.3, 68), *FRONT, (-88, -9.9), (-54.3, -25.5), (-32.2, -35.4), (-25.3, -57.4), (17.2, -76), (47.5, -70)]
     S.place(body, 41)

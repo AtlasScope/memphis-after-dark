@@ -390,12 +390,12 @@ export class Rig implements LiveRig {
     const next = this.arc ? this.arc.at(x, end) : end.pose
     const rate = Math.max(2.2, 9 / this.seconds)
     for (const k of AXES) next[k] += this.offset[k].step(0, rate, dt)
-    next.pitch = brake(this.pose.pitch, next.pitch, LOWEST, HIGHEST, STOP, dt)
+    next.pitch = end.elsewhere ? clamp(next.pitch, LOWEST, HIGHEST) : brake(this.pose.pitch, next.pitch, LOWEST, HIGHEST, STOP, dt)
     next.fov = clamp(next.fov, 5, 90)
     Object.assign(this.pose, next)
     this.rest = next.up
     if (end.elsewhere) {
-      // The heights of the old place mean nothing here.
+      // Neither the tilt nor the heights of the old place mean anything here.
       this.settle()
       Object.assign(before, this.pose)
     }

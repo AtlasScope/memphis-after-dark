@@ -9,11 +9,12 @@ float coverOf(float x, float halfWide) { return below(x + halfWide) - below(x - 
 
 /** Cover of a line `d` metres away and `r` thick to either side, where a pixel measures `px` metres. */
 float thread(float d, float r, float px) { return coverOf(d / px, r / px); }
-/** How much wider things thinner than a pixel are drawn. The eye tells finer lines apart than a screen does: this way wires
- *  and steel stand as plainly against the sky as they do for somebody who is there. */
-float plainer() { return clamp(uPixel / 0.00038, 1.0, 1.7); }
-/** Half the width in pixels at which something `wide` pixels to either side is drawn. */
-float plain(float wide) { return wide * mix(plainer(), 1.0, smoothstep(0.15, 0.6, wide)); }
+/** How much wider things thinner than a pixel are drawn. The eye blurs a line over about one minute of arc, a pixel is up
+ *  to four times as coarse and would pale it as much more. This way wires and steel stand as plainly against the sky as
+ *  they do for somebody who is there. */
+float plainer() { return clamp(uPixel / 0.00033, 1.0, 3.2); }
+/** Half the width in pixels at which something `wide` pixels to either side is drawn: never more than a whole pixel of it. */
+float plain(float wide) { float w = wide * plainer(); return max(wide, w / sqrt(1.0 + 4.0 * w * w)); }
 
 /**
  * Cover of one face of a lattice beam: two chords and the zigzag between them. at.x metres from the middle line, at.y

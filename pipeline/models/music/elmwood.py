@@ -13,7 +13,7 @@ IRON = dict(color=(26, 26, 28), mat=PAINT)
 RED = dict(color=(104, 44, 39), mat=CORRUGATED)
 WHITE = dict(color=(212, 209, 200), mat=PAINT)
 BOARDS = dict(color=(128, 124, 124), mat=WOOD)
-BRICKS = dict(color=(116, 66, 52), mat=BRICK)
+BRICKS = dict(color=(114, 74, 61), mat=BRICK)
 WARM = dict(use=HOUSE, level=0.012, cool=0.0)
 
 ROAD = PchipInterpolator(*np.array([(-14, 8.5), (-11, 8.8), (-8, 9.05), (-5, 9.33), (-2, 9.64), (1, 9.93), (4, 10.16), (7, 10.35), (10, 10.46), (13, 10.51), (16, 10.5), (19, 10.39), (22, 10.2), (25, 10.0), (28, 9.73), (31, 9.45), (34, 9.18), (37, 8.95), (40, 8.72), (44, 8.45)]).T)

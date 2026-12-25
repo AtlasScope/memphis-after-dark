@@ -64,7 +64,7 @@ void main() {
   vec3 p = mix(a, b, t);
   vAxis = axis;
   // The share of steel in what stands for many bars gains as much as single thin bars do, see plainer() in wire_light
-  float dense = C.y < 0.95 ? 1.0 - pow(1.0 - C.y, clamp(uPixel / 0.00038, 1.0, 1.7)) : C.y;
+  float dense = C.y < 0.95 ? 1.0 - pow(1.0 - C.y, clamp(uPixel / 0.00033, 1.0, 3.2)) : C.y;
   vLook = vec4(float(look), dense * fade, s.tone, fract(float(id) * 0.61803 + float(n) * 0.137));
 #ifdef SOLID
   vec3 ref = abs(axis.y) > 0.94 ? turned(vec3(cos(C.w), 0.0, sin(C.w)), s.heading) : vec3(0.0, 1.0, 0.0);

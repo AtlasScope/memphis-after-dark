@@ -26,15 +26,18 @@ def _level(k):
     return DECK + RISE * k
 
 
-def _deck(f, s0, s1, k, beam=1.1, deep=0.95, gap=0.5, rail=True):
-    """One parking level: the edge of its floor, the beam set back below it, and the dark gap up to the next one."""
+def _deck(f, s0, s1, k, beam=1.1, deep=0.95, gap=0.5, rail=True, ends=(0.0, 0.0)):
+    """One parking level: the edge of its floor, the beam set back below it, and the dark gap up to the next one.
+
+    ends: how far the back stays away from a corner where the decks run on round the building.
+    """
     y = _level(k)
     ceiling = (FLOOR - 0.2 if k == DECKS - 1 else y + RISE) - beam
-    f.blocks([(s0, s1, y, y + EDGE)], 0.0, -deep - gap, faces="fbt", soft=0.4, **WHITE)
+    f.blocks([(s0, s1, y, y + EDGE)], 0.0, -deep - gap, faces="fbti", soft=0.4, **WHITE)
     if beam:
-        f.blocks([(s0, s1, ceiling, ceiling + beam)], -deep, -deep - gap, faces="fb", soft=0.35, ao=0.6, **WHITE)
-    n = max(1, round((s1 - s0) / 7.6))
-    f.win(s0, s1, y + EDGE, ceiling, 1, n, dict(w=(s1 - s0) / n - 0.02, h=ceiling - y - EDGE - 0.02, recess=0.9, bar=0.002, frame=SHADE["color"], deck=True, use=PARKING),
+        f.blocks([(s0, s1, ceiling, ceiling + beam)], -deep, -deep - gap, faces="fbi", soft=0.35, ao=0.6, **WHITE)
+    n, a, c = max(1, round((s1 - s0) / 7.6)), s0 + ends[0], s1 - ends[1]
+    f.win(a, c, y + EDGE, ceiling, 1, n, dict(w=(c - a) / n - 0.02, h=ceiling - y - EDGE - 0.02, recess=0.9, bar=0.002, frame=SHADE["color"], deck=True, use=PARKING),
           out=-deep - gap, **SHADE)
     if rail:
         _rail(f, s0, s1, y + EDGE)
@@ -92,18 +95,19 @@ def _west(p, W):
     g = W.lowest(0, L)
     middle = 22.85
     for k in range(DECKS):
-        _deck(W, 0, L, k)
+        _deck(W, 0, L, k, ends=(2.1, 0.0))
         for c in (0.62, middle, L - 0.62):
             _haunch(W, c, _level(k + 1) - 1.1 if k < DECKS - 1 else FLOOR - 1.3, 0.48, -0.72, -1.3)
-    W.blocks([(c - 0.48, c + 0.48, g - 1, FLOOR) for c in (0.62, middle, L - 0.62)], -0.72, -1.45, faces="flr", **WHITE)
+    W.blocks([(c - 0.48, c + 0.48, g - 1, FLOOR) for c in (0.62, middle, L - 0.62)], -0.72, -1.45, faces="flri", **WHITE)
     W.blocks([(0, L, 4.45, DECK)], 0.0, -1.2, faces="fb", **WHITE)
+    W.blocks([(0, L, FLOOR - 0.2, FLOOR - 0.2)], 0.0, -1.45, faces="b", **WHITE)
     _fins(W, 0.05, L - 0.4, LOW, at=(DECK + 0.1, _level(1) + 0.1))
     _fins(W, 0.05, 37.2, HIGH, at=(_level(5) + 0.1, HIGH[1] - 0.25))
     _fins(W, 37.4, L - 0.4, (HIGH[0], TOP + 0.35), at=(_level(5) + 0.1, FLOOR, FLOOR + STOREY, FLOOR + 2 * STOREY))
     W.blocks([(L - 0.42, L + 0.05, LOW[0] - 0.05, LOW[1] + 0.1), (L - 0.42, L + 0.05, HIGH[0] - 0.25, TOP + 0.4)], 0.72, 0.0, faces="flrtb", **WHITE)
     # The blind corner of the hotel: cast panels, four of them swung out along one edge.
     W.wall(0, 8.7, FLOOR - 0.2, TOP, **WHITE)
-    W.blocks([(0, 8.7, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftb", **WHITE)
+    W.blocks([(0, 8.7, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftbi", **WHITE)
     W.blocks([(s - 0.012, s + 0.012, FLOOR, TOP - 0.05) for s in (2.17, 4.35, 6.52)] + [(0, 8.7, y - 0.012, y + 0.012) for y in (29.25, 31.85)], 0.004, 0.0, faces="f", **SHADE)
     for a in (0.06, 2.24, 4.42, 6.6):
         q = [W.at(a, 29.28, 0.3), W.at(a + 2.03, 29.28, 0.01), W.at(a + 2.03, 31.82, 0.01), W.at(a, 31.82, 0.3), W.at(a, 29.28, 0.0), W.at(a, 31.82, 0.0)]
@@ -117,7 +121,7 @@ def _west(p, W):
     W.wall(37.4, L, FLOOR, TOP, -2.2, **tone(WHITE, 0.92))
     W.hollow(37.4, L, FLOOR, TOP - 0.05, 2.2, "lrt", **WHITE)
     W.blocks([(q, q + 0.95, FLOOR + STOREY * k + 0.1, FLOOR + STOREY * k + 2.15) for q in (39.1, 42.0) for k in range(3)], -2.17, -2.2, faces="f", **paint(88, 92, 96))
-    W.blocks([(37.4, L, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftb", **WHITE)
+    W.blocks([(37.4, L, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftbi", **WHITE)
     # White pipe that runs under the second deck.
     d.beam(W.at(24.6, 7.85, -0.3), W.at(44.2, 7.85, -0.3), 0.2, 0.2, **PIPE)
     d.beam(W.at(44.2, 7.9, -0.3), W.at(44.2, 6.9, -0.3), 0.2, 0.2, **PIPE)
@@ -225,11 +229,13 @@ def _signs(p, W):
     d.beam(W.at(s, h, 0.1), W.at(s, h, o - rx + 0.03), 0.16, 0.2, **ink)
     # The name on the edge of the roof.
     look = dict(font="josefin-sans", weight=700, side=(40, 42, 46), depth=0.16, light=0.2, prog=WITH_POWER, mat=PAINT, color=(236, 237, 236))
+    n = len(b.p)
     W.text("hotel", 2.5, TOP + 0.35, 1.42, -0.12, **look)
     W.text("INDIGO", 11.1, TOP + 0.35, 1.47, -0.12, **look)
     for k in range(6):
         e = np.radians(60 * k + 20)
         b.flat([W.at(5.95 + r * np.cos(e + x), TOP + 1.15 + r * np.sin(e + x), 0.04) for r, x in ((0.12, 0), (0.72, -0.32), (0.72, 0.32))], [(0, 1, 2)], light=0.2, prog=WITH_POWER, mat=PAINT, color=(236, 237, 236))
+    backs(b, n, W.away, 0.16, **ink)
     W.blocks([(0.2, 15.2, TOP + 0.2, TOP + 0.28)], -0.1, -0.2, faces="ftbi", fine=True, **ink)
 
 
@@ -243,14 +249,14 @@ def _north(p, N):
     N.wall(4.7, 9.1, TOP, TOP + 2.5, **WHITE)
     N.blocks([(4.7, 4.7, 4.45, TOP)], 0.0, -2.0, faces="r", **WHITE)
     for k in range(DECKS):
-        _deck(N, 4.7, L, k, beam=0.0, deep=1.6, rail=False)
+        _deck(N, 4.7, L, k, beam=0.0, deep=1.6, rail=False, ends=(0.0, 1.45))
         for a, c in zip(stops, stops[1:]):
             if c - a > 1.5:
                 _rail(N, a + 0.3, c - 0.3, _level(k) + EDGE)
         y = _level(k + 1) if k < DECKS - 1 else FLOOR - 0.2
         N.blocks([(c - 0.28, c + 0.28, y - 0.85, y) for c in C], -0.2, -2.1, faces="lrb", **WHITE)  # stems of the floor's beams
     N.blocks([(4.7, L, FLOOR - 0.2, FLOOR)], 0.0, -2.1, faces="fb", **WHITE)
-    N.blocks([(c - 0.28, c + 0.28, g - 1, FLOOR - 0.2) for c in C], 0.3, -0.35, faces="flr", **WHITE)
+    N.blocks([(c - 0.28, c + 0.28, g - 1, FLOOR - 0.2) for c in C], 0.3, -0.35, faces="flri", **WHITE)
     N.blocks([(0, L, 4.45, DECK)], 0.0, -1.0, faces="fb", **WHITE)
     for a, c in zip(stops, stops[1:]):
         if c - a > 1.5:
@@ -261,12 +267,13 @@ def _north(p, N):
     for a, c in ((L - 7.15 + 0.28, L - 1.28), (L - 13.35 + 0.28, L - 7.43)):
         low = N.lowest(a, c)
         N.blocks([(a, c, low - 1, 1.3)], -0.5, -0.6, faces="ft", **WHITE)
+        N.hollow(a, c, low - 1, 4.45, 0.6, "lr", **WHITE)
         N.pane(a, c, 1.3, 3.05, -0.6, (4, 1), bar=0.09, **glass)
         N.pane(a, c, 3.05, 4.45, -0.6, (4, 1), bar=0.09, **glass)
     q, r = L - 38.2 + 0.28, L - 13.35 - 0.28
     N.win(q, r, g, 4.45, 1, 4, dict(w=(r - q) / 4 - 0.02, h=4.4 - g, recess=1.2, bar=0.002, frame=SHADE["color"], deck=True, use=PARKING), out=-3.2, **SHADE)
     N.blocks([(q, r, 4.45, 4.5)], -1.0, -3.2, faces="b", **SHADE)
-    N.blocks([(r, r, g - 1, 4.45)], 0.0, -3.2, faces="r", **WHITE).blocks([(q, q, g - 1, 4.45)], 0.0, -3.2, faces="l", **WHITE)
+    N.blocks([(r, r, g - 1, 4.45)], 0.0, -3.2, faces="l", **WHITE).blocks([(q, q, g - 1, 4.45)], 0.0, -3.2, faces="r", **WHITE)
     N.wall(0, q - 0.56, g - 1, 4.45, -0.1, **tone(WHITE, 0.96))
     y = N.low(5)
     N.pane(2.1, 4.9, y + 0.3, 3.0, -0.08, (3, 1), bar=0.08, **glass)
@@ -279,19 +286,21 @@ def _east(p, E):
     g = E.lowest(0, L)
     s0 = L - 5.9
     for k in range(DECKS):
-        _deck(E, 0, s0, k)
+        _deck(E, 0, s0, k, ends=(2.1 if k else 0.0, 0.0))
+    E.blocks([(0, 0, g - 1, _level(1))], 0.0, -1.6, faces="r", **WHITE)
     E.wall(s0, L, g - 1, TOP + 2.5, **WHITE)
-    E.blocks([(s0, s0, 4.45, TOP)], 0.0, -1.6, faces="l", **WHITE)
+    E.blocks([(s0, s0, g - 1, TOP)], 0.0, -1.6, faces="l", **WHITE)
     E.wall(L - 6.0, s0, TOP, TOP + 2.5, **WHITE)
-    E.blocks([(c - 0.45, c + 0.45, g - 1, FLOOR - 0.2) for c in (0.5, 22.9)], -0.7, -1.45, faces="flr", **WHITE)
+    E.blocks([(c - 0.45, c + 0.45, g - 1, FLOOR - 0.2) for c in (0.5, 22.9)], -0.7, -1.45, faces="flri", **WHITE)
     E.blocks([(0, L, 4.45, DECK)], -0.05, -1.45, faces="fb", **WHITE)
     E.win(0, s0, g, 4.45, 1, 5, dict(w=s0 / 5 - 0.02, h=4.4 - g, recess=1.2, bar=0.002, frame=SHADE["color"], deck=True, use=PARKING), out=-1.6, **SHADE)
     E.blocks([(0, s0, FLOOR - 1.0, FLOOR - 0.15)], 0.0, -1.5, faces="ftb", **WHITE)
     E.studs(np.arange(2.4, s0, 4.7), 0.3, FLOOR - 1.35, FLOOR - 1.0, -0.05, -0.95, "flrb", False, **WHITE)
     E.wall(0, 7.0, FLOOR - 0.15, TOP, **WHITE)
     E.wall(37.0, s0, FLOOR - 0.15, TOP, **WHITE)
-    E.blocks([(0, 7.0, TOP - 0.02, TOP + 0.12), (37.0, s0, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftb", **WHITE)
+    E.blocks([(0, 7.0, TOP - 0.02, TOP + 0.12), (37.0, s0, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftbi", **WHITE)
     E.hollow(7.0, 37.0, FLOOR - 0.15, TOP, 1.5, "lr", **WHITE)
+    E.blocks([(7.0, 37.0, TOP - 0.24, TOP + 0.02)], 0.0, -1.5, faces="fb", **WHITE)  # the roof reaches out over the gallery
     E.blocks([(7.0, 37.0, FLOOR - 0.16, FLOOR - 0.15)], 0.0, -1.5, faces="t", **SHADE)
     _rooms(E, 7.0, 37.0, [7.9, 17.3, 26.7, 36.1], out=-1.5)
     # Posts and pipes along the alley.
@@ -309,24 +318,27 @@ def _south(p, S):
     L = S.L
     g = S.lowest(0, L)
     C = np.array([13.35, 19.6, 25.8, 32.0, 38.2])
-    S.wall(0, 8.8, g - 1, TOP, **WHITE)
+    S.blocks([(0, 8.8, g - 1, TOP)], 0.0, -0.25, faces="fil", **WHITE)
     S.blocks([(8.8, 8.8, 8.8, FLOOR)], 0.0, -2.1, faces="r", **WHITE)
     S.win(8.8, L, g - 1, _level(1), 1, 6, dict(w=0.9, h=1.0, lift=2.2, recess=0.12, mull=(0, 0.5), bar=0.05, frame=(120, 122, 122), use=OFFICE, level=0.004), **WHITE)
     stops = [8.8, *C, L]
     for k in range(1, DECKS):
-        _deck(S, 8.8, L, k, beam=0.0, deep=1.6, rail=False)
+        _deck(S, 8.8, L, k, beam=0.0, deep=1.6, rail=False, ends=(0.0, 1.45))
         for a, c in zip(stops, stops[1:]):
             _rail(S, a + 0.3, c - 0.3, _level(k) + EDGE)
         y = _level(k + 1) if k < DECKS - 1 else FLOOR - 0.2
         S.blocks([(c - 0.28, c + 0.28, y - 0.85, y) for c in C], -0.2, -2.1, faces="lrb", **WHITE)
-    S.blocks([(c - 0.28, c + 0.28, g - 1, FLOOR - 0.2) for c in C], 0.3, -0.35, faces="flr", **WHITE)
+    S.blocks([(c - 0.28, c + 0.28, g - 1, FLOOR - 0.2) for c in C], 0.3, -0.35, faces="flri", **WHITE)
     S.win(8.8, L, FLOOR - 0.2, TOP, 3, 8, dict(w=2.6, h=1.3, lift=0.1, recess=0.1, mull=(0.65, 0.65), bar=0.05, frame=(96, 98, 98), use=HOTEL, blinds=0.5), **WHITE)
-    S.blocks([(0, L, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftb", **WHITE)
+    S.blocks([(0, L, TOP - 0.02, TOP + 0.12)], 0.1, 0.0, faces="ftbi", **WHITE)
+    S.blocks([(8.8, L, FLOOR - 0.2, FLOOR - 0.2)], 0.0, -2.1, faces="b", **WHITE)
     # Steel bridge to the garage of the Sterick Building, and the low roof over the way to the lifts.
     for q, r in (((-9.0, V0), (-9.0, V0 - 4.5)), ((-6.4, V0 - 4.5), (-6.4, V0))):
         f = p.face(q, r)
         f.wall(0, f.L, 15.2, 19.0, color=(104, 92, 82), mat=CORRUGATED)
+        p.face(r, q).wall(0, f.L, 15.2, 19.0, ao=0.4, color=(104, 92, 82), mat=CORRUGATED)
     lid(p.b, rect(-9.1, V0 - 4.5, -6.3, V0), 19.02, **paint(74, 66, 60))
+    S.blocks([(-9.0 - U0, -6.4 - U0, 19.0, 19.0)], 4.5, 0.0, faces="b", **paint(74, 66, 60))
     p.b.box(up((-7.7, V0 - 2.25), 15.05), (2.7, 0.5, 4.5), **paint(44, 38, 34))
     p.b.box(up((-12.6, V0 - 2.1), 5.3), (6.4, 0.25, 4.2), **paint(70, 70, 70))
 

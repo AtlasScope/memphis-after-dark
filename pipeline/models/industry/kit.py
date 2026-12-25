@@ -24,9 +24,9 @@ for q in (HERE, HERE.parent, HERE.parent.parent):
     if str(q) not in sys.path:
         sys.path.insert(0, str(q))
 
-from arch import ccw, gable, grow, up, walls  # noqa: E402
+from arch import ccw, gable, grow, walls  # noqa: E402
 from common import RAW  # noqa: E402
-from mesh_format import CLADDING, CONCRETE, CORRUGATED, GLASS, LATTICE, MATTE, METAL, PAINT, POOL, WAREHOUSE, OFFICE, MeshBuilder, glow  # noqa: E402
+from mesh_format import CLADDING, CONCRETE, CORRUGATED, GLASS, MATTE, METAL, PAINT, OFFICE, MeshBuilder  # noqa: E402
 from shapes import bars, boxes, capsules, offset, pipe, quads, shell, tubes  # noqa: E402
 
 GAUGE = 56.092  # height of the scene's zero, the river gauge's, in NAVD88
@@ -729,9 +729,8 @@ class Works:
                 self.f.prism(small, y0 + h - 0.45, y0 + h - 0.4 + pitch * 0.4, color=roof, mat=MATTE)
 
     def rect(self, e, n, length, width, heading):
-        """Corners of a plan given by its middle, its length along a heading (degrees clockwise from north) and its width."""
-        h = np.radians(heading)
-        u, v = np.array([np.sin(h), np.cos(h)]) * length / 2, np.array([np.cos(h), -np.sin(h)]) * width / 2
+        """Corners of a plan given by its middle, its length along a heading (radians clockwise from north) and its width."""
+        u, v = np.array([np.sin(heading), np.cos(heading)]) * length / 2, np.array([np.cos(heading), -np.sin(heading)]) * width / 2
         c = np.array([e, n])
         return [tuple(c - u - v), tuple(c - u + v), tuple(c + u + v), tuple(c + u - v)]
 
@@ -836,7 +835,3 @@ def lamp_list(sites):
         for e, y, n, tint, cd in w.lamps:
             rows.setdefault((tint, int(round(cd / 40) * 40)), []).append([round(e, 1), round(y, 1), round(n, 1)])
     return [{"tint": t, "candela": c, "at": a} for (t, c), a in sorted(rows.items())]
-
-
-__all__ = ["Works", "level", "lamp_list", "circle", "bars", "boxes", "capsules", "offset", "pipe", "quads", "shell", "tubes", "ccw", "gable", "grow", "up", "walls", "ALU", "OLD_ALU", "SILVER", "WHITE", "STEEL", "GALV", "DARK", "RUST", "CONC",
-           "OLD_CONC", "YELLOW", "GRATE", "CREAM", "TAN", "SHEET", "ROOF", "CLADDING", "CONCRETE", "CORRUGATED", "GLASS", "LATTICE", "MATTE", "METAL", "PAINT", "POOL", "WAREHOUSE", "OFFICE", "MeshBuilder", "glow", "GAUGE"]

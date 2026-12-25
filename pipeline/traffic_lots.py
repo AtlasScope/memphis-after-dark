@@ -317,10 +317,10 @@ def main(path):
 
 
 def occupied(share):
-    """Which part of the stalls is taken when a share of the ground is restless: a car stirs the picture as far as the stalls
-    beside and in front of it, three and a half in all. The picture was taken by day, when most places are a fifth short of
-    their busiest hour."""
-    return float(np.clip(1.2 * (1 - (1 - min(max(share - 0.05, 0) / 0.95, 0.999)) ** (1 / 3.5)), 0.01, 1))
+    """Which part of the stalls is taken on a busy day where a share of the ground is restless. Full rows with their aisles
+    reach four fifths (counted at Poplar Plaza and on Covington Pike). The picture was taken by day, when most places are a
+    fifth short of their busiest hour."""
+    return float(np.clip(1.2 * max((share - 0.06) / 0.74, 0) ** 1.25, 0.01, 1))
 
 
 def publish(path, T, rows, kept, drives):
@@ -336,13 +336,13 @@ def publish(path, T, rows, kept, drives):
     cut = np.flatnonzero((np.diff(kept[:, 0]) != 0) | (np.diff(kept[:, 1]) != 1)) + 1
     start = np.r_[0, cut]
     n = np.diff(np.r_[start, len(kept)])
-    # At most 32 in a run; single stalls between bushes are rarely real
+    # At most eight in a run; single stalls between bushes are rarely real
     r, k0, c, full = [], [], [], []
     for s, m in zip(start, n):
         if m < 2:
             continue
-        for q in range(0, m, 16):
-            r.append(kept[s, 0]), k0.append(kept[s, 1] + q), c.append(min(16, m - q))
+        for q in range(0, m, 8):
+            r.append(kept[s, 0]), k0.append(kept[s, 1] + q), c.append(min(8, m - q))
             full.append(occupied(kept[s + q : s + q + c[-1], 2].mean() / 1000))
     r, k0, c, full = np.array(r), np.array(k0), np.array(c), np.array(full)
     u = rows[r, 2:4]
@@ -384,24 +384,25 @@ def publish(path, T, rows, kept, drives):
     same = use[i] == use[j]
     i, j = i[same], j[same]
     _, group = connected_components(sp.coo_matrix((np.ones(len(i)), (i, j)), (len(m), len(m))), directed=False)
-    # Those who come first stand near the door. Where the picture shows no car nobody ever stands, so that only as many
-    # stalls stay as a busy day needs, and a third more.
-    ra, rb, stays = np.zeros(len(m)), np.zeros(len(m)), np.zeros(len(m), bool)
+    # Where the picture shows no car nobody ever stands. In every square of 70 metres only as many stalls stay as a busy day
+    # needs, and a fifth more, first those where cars are to be seen.
     chance = np.random.default_rng(7).random(len(m))
-    order = np.argsort(group, kind="stable")
-    for k in np.split(order, np.flatnonzero(np.diff(group[order])) + 1):
-        far = (da[k] + db_[k]) / 2 - 90 * full[k] + 25 * chance[k]
-        k = k[np.argsort(far)]
+    stays = np.zeros(len(m), bool)
+    square = np.unique(np.c_[group, np.floor(m / 70).astype(int)], axis=0, return_inverse=True)[1].ravel()
+    order = np.argsort(square, kind="stable")
+    for k in np.split(order, np.flatnonzero(np.diff(square[order])) + 1):
+        k = k[np.argsort((da[k] + db_[k]) / 600 - full[k] + 0.25 * chance[k])]
         cars = (c[k] * full[k]).sum()
-        before = np.cumsum(c[k]) - c[k]
-        k = k[before < max(cars * 1.35, 2)]
-        stays[k] = True
-        total = c[k].sum()
-        v = np.sort(np.concatenate([np.linspace(da[x], db_[x], c[x]) for x in k]))
-        share = min(1.0, cars / total)
-        for out, d in ((ra, da), (rb, db_)):
-            out[k] = 1 - (1 - np.searchsorted(v, d[k], "left" if out is ra else "right") / len(v)) * share
+        stays[k[(np.cumsum(c[k]) - c[k] < 1.2 * cars) & (cars > 1.5)]] = True
     print(int(c.sum()), "stalls,", int(c[stays].sum()), "of them used", flush=True)
+    # Those who come first stand near the door
+    ra, rb = np.zeros(len(m)), np.zeros(len(m))
+    order = np.flatnonzero(stays)[np.argsort(group[stays], kind="stable")]
+    for k in np.split(order, np.flatnonzero(np.diff(group[order])) + 1):
+        v = np.sort(np.concatenate([np.linspace(da[x], db_[x], c[x]) for x in k]))
+        share = min(1.0, (c[k] * full[k]).sum() / c[k].sum())
+        ra[k] = 1 - (1 - np.searchsorted(v, da[k]) / len(v)) * share
+        rb[k] = 1 - (1 - np.searchsorted(v, db_[k], "right") / len(v)) * share
     a, b, c, turn, use, ra, rb = (v[stays] for v in (a, b, c, turn, use, ra, rb))
 
     # One or two cars at the far end of driveways

@@ -4,7 +4,7 @@
 flat in float vBelong;
 #define BELONG vBelong
 #include <mad_surface>
-uniform highp sampler2D tPaints; // a column a paint: linear colour and roughness; metal, rust, chalk
+uniform highp sampler2D tPaints; // a column a paint: linear colour and roughness; metal, rust, chalk, red upper sides
 uniform sampler2D tHang;         // the hangers of the M bridge as a screen: one column a hanger, tie to arch
 uniform float uLampOn;
 uniform vec4 uCrack;             // place of the fracture of 2021 and how far it is shown
@@ -76,7 +76,7 @@ Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f, float slant) {
     float H = 2.0 * (h - edge), y = abs(p.y);
     if (pat == DIAMONDS) { edge = 0.03; H = 2.0 * (h - edge); }
     float c = pat == LATTICE ? max(H * 0.86, 0.3) : pat == STRIPS ? H * 0.86 : pat == ZIGZAG ? max(P, H * 0.9) : P;
-    float bar = pat == DIAMONDS ? 0.045 : pat == STRIPS ? 0.075 : lacingOf(h), lean = c / H;
+    float bar = pat == DIAMONDS ? 0.045 : pat == STRIPS ? 0.13 : lacingOf(h), lean = c / H;
     float a, b;
     if (pat == ZIGZAG) {
       // One bar leaning each way in turn
@@ -151,7 +151,7 @@ Skin skinOf(int pat, vec2 p, float h, float len, float P, vec2 f, float slant) {
     if (abs(p.y) < h - 0.03) rivet(k, vec2(p.x - g * (floor(p.x / g) + 0.5), p.y - g * round(p.y / g)), 0.017, fine);
     ledge(k, 0.02 - min(h - abs(p.y), min(p.x, len - p.x)), vec2(0.0), fine);
   } else if (pat == PICKETS) {
-    k.cover = max(stripes(p.x, P, 0.022, f.x), max(1.0 - band(p.y, h - 0.03, f.y), 0.0));
+    k.cover = max(stripes(p.x, P, 0.026, f.x), max(1.0 - band(p.y, h - 0.12 * h, f.y), 0.0));
   } else if (pat == MESH) {
     // Posts and rails with a coarse grille between them: what shows of it in photographs is two thirds steel
     float frame = max(stripes(p.x + 0.025, P, 0.05, f.x), 1.0 - band(p.y, h - 0.03, f.y));
@@ -252,6 +252,8 @@ void main() {
   albedo = mix(albedo, chalked(albedo), chalk * 0.75);
   // Dust and droppings lie grey on top of dark steel
   albedo = mix(albedo, vec3(0.155, 0.135, 0.128), lie * wear.z * (1.0 - smoothstep(0.08, 0.25, paint.g)) * (0.9 + 0.9 * blotch));
+  // On the chords of the two railway bridges rain and sun have left bare rust, brick red
+  albedo = mix(albedo, vec3(0.150, 0.052, 0.040) * (0.8 + 0.4 * blotch), lie * wear.w * (0.7 + 0.3 * blotch));
   // No two members were painted, washed or bleached alike
   albedo *= 1.0 + wear.z * 0.24 * (fract(seed * 5.77) - 0.5);
   albedo = mix(albedo, albedo * vec3(0.66, 0.74, 0.70), wear.z * falling(0.25, 0.62, blotch) * 0.5);
@@ -269,6 +271,7 @@ void main() {
     float fibre = vnoise(vec2(p.x * 3.0 + seed * 40.0, p.y * 70.0)), split = vnoise(vec2(p.x * 1.6 + seed * 17.0, p.y * 23.0));
     albedo = mix(vec3(0.030, 0.025, 0.021), vec3(0.075, 0.064, 0.054), age * age) * (0.86 + 0.28 * blotch);
     albedo *= mix(1.0, (0.74 + 0.52 * fibre) * (1.0 - 0.7 * smoothstep(0.68, 0.78, split + 0.14 * ends)), close);
+    if (wear.w > 0.0) albedo = mix(albedo, paint.rgb * (0.7 + 0.6 * blotch), wear.w * lie * (0.75 + 0.25 * smoothstep(0.5, 1.1, abs(p.x - 0.5 * len)))); // in ballast: dust
   }
 
   Surface s;
@@ -307,6 +310,7 @@ void main() {
   } else if (fKind.w == NORTH) E += mix(fGlow0, fGlow1, p.x / len) * climb(vShow.y) * (1.0 - 0.3 * inner);
   else if (fKind.w == FENCE) E += mix(fGlow0, fGlow1, p.x / len) * 0.34 / (0.05 + p.y * p.y); // the strip runs just outside
   s.emissive = s.albedo / PI * E * (E == vec3(0.0) ? 0.0 : powerAt(w.xz));
+  if (uKeyColor.g > 0.0) s.emissive += s.albedo / PI * uKeyColor * uCloudShadow * mirrored(w, N, uKeyDir, uWaterLevel, uTime, footprint) * mix(0.35, 1.0, s.ao) * (1.0 - 0.8 * inner);
   if (fKind.w == ROPE || fKind.w == STRIP) {
     // Lamps in a row: candela a metre over the width of the line, gathered into dots close by
     vec3 line = fKind.w == STRIP ? mix(fGlow0, fGlow1, p.x / len) : hang(vShow);

@@ -82,6 +82,8 @@ export class Roads implements System {
   /** Contact wires come first in the list, then arms, hangers and stays. */
   private spans = [0, 0] as [number, number]
   private signs: Signs | null = null
+  /** Goes up whenever the detailed tiles come or go, for those who keep something made with eachSurface(). */
+  changes = 0
 
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
@@ -217,6 +219,7 @@ export class Roads implements System {
       box.min.set(m.east + m.min[0] - 1, m.base + m.min[1] - 1, -(m.north + m.max[2]) - 1)
       box.max.set(m.east + m.max[0] + 1, m.base + m.max[1] + 1, -(m.north + m.min[2]) + 1)
       tile.mesh = this.build(m, set, box)
+      if (near) this.changes++
       tile.index = m.index
       tile.cells = m.cells
       engine.scene.add(tile.mesh)
@@ -319,7 +322,28 @@ export class Roads implements System {
     return want !== 0
   }
 
+  /** Calls back for each triangle of the detailed surfaces, without paint, around a place: what it is made of, then east and north of its corners. */
+  eachSurface(east: number, north: number, reach: number, visit: (kind: number, ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => void): void {
+    for (const t of this.tiles.values()) {
+      if (t.set !== 'near' || !t.mesh) continue
+      const p = t.mesh.geometry.getAttribute('position').array
+      const m = t.mesh.matrix.elements
+      const s = tileSize(t.level) / SIDE
+      for (let c = 0; c < SIDE * SIDE; c++) {
+        // Triangles are sorted by their middle and may stand out of their square a little.
+        const x = ROOT_MIN + (t.x * SIDE + (c % SIDE) + 0.5) * s - east
+        const y = ROOT_MIN + (t.y * SIDE + Math.floor(c / SIDE) + 0.5) * s - north
+        if (Math.max(Math.abs(x), Math.abs(y)) > reach + s / 2 + 12) continue
+        for (let k = t.cells[c]!; k < t.cells[c + 1]!; k += 3) {
+          const [a, b, d] = [t.index[k]! * 4, t.index[k + 1]! * 4, t.index[k + 2]! * 4]
+          visit(p[a + 3]!, m[12]! + p[a]! * m[0]!, m[14]! + p[a + 2]! * m[10]!, m[12]! + p[b]! * m[0]!, m[14]! + p[b + 2]! * m[10]!, m[12]! + p[d]! * m[0]!, m[14]! + p[d + 2]! * m[10]!)
+        }
+      }
+    }
+  }
+
   private drop(t: Tile): void {
+    if (t.set === 'near') this.changes++
     t.mesh?.removeFromParent()
     t.mesh?.geometry.dispose()
     t.paint?.removeFromParent()

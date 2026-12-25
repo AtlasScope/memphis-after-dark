@@ -232,13 +232,14 @@ def grounds(s):
     on_wall(m, a + d * 7, d, 3.4, y, y + 3.6, color=(120, 86, 58), mat=RIBBED)
     door(near, a + d * 14, d, y)
     gate_house(m, near)
-    # Dock face of the paved east yard: kerbs of the island
+    # The island in the entrance drive: grass until it was paved black
     from .ground import teardrop
 
     tr = teardrop(48)
     mid = tr.mean(0)
     y = g(mid) + 0.05
-    m.prism(shapely.Polygon(tr), y - 0.4, y + 0.12, color=C["sign_black"], mat=PAINT)
+    black = s.main("c1_island")
+    black.prism(shapely.Polygon(tr), y - 0.4, y + 0.12, color=C["sign_black"], mat=PAINT)
     o = O["c1_logo_island"]
     h = np.radians(o["heading_deg"])
     a, k = np.array([np.sin(h), np.cos(h)]), np.array([np.cos(h), -np.sin(h)])
@@ -247,8 +248,9 @@ def grounds(s):
     # A plain abstract mark: two crossing strokes, not anybody's logo
     for pts in ([(-9, -11), (-5.4, -11), (9, 11), (5.4, 11)], [(-9, 11), (-5.4, 11), (-1.9, 5.6), (-3.7, 2.9)], [(9, -11), (5.4, -11), (1.9, -5.6), (3.7, -2.9)]):
         q = [mk(z, x) for x, z in pts]
-        m.prism(shapely.Polygon(q), y + 0.12, y + 0.15, color=C["sign_white"], mat=PAINT)
+        black.prism(shapely.Polygon(q), y + 0.12, y + 0.15, color=C["sign_white"], mat=PAINT)
     # Staff gate
+    m, near = s.main("c1_works"), s.fine("grounds", "c1_works")
     gate = O["c1_staff_gate"]
     a, c = (np.asarray(p, float) for p in gate["posts"])
     y = plan.y(64.5)
@@ -267,8 +269,8 @@ def grounds(s):
 
 
 def power(s):
-    """Yards that take 161 kV: the northern ones served the factory too; the south-eastern one came in 2025."""
-    for name, when, turn, bays, lines, seed in (("c1_sub_north", "always", -3.7, 3, 2, 1), ("c1_sub_northeast", "always", -5.2, 2, 1, 2), ("c1_sub_southeast", "c1_sub2", -3.7, 3, 1, 3)):
+    """Yards that take 161 kV: the one in the north-east served the factory; where the northern one stands trucks were parked until 2023."""
+    for name, when, turn, bays, lines, seed in (("c1_sub_north", "c1_sub1", -3.7, 3, 2, 1), ("c1_sub_northeast", "always", -5.2, 2, 1, 2), ("c1_sub_southeast", "c1_sub2", -3.7, 3, 1, 3)):
         o = O[name]
         y = plan.y(o["base_elev_m"])
         m, near = s.main(when), s.fine("power", when)

@@ -47,7 +47,7 @@ def fedex_logistics():
         for a, e in spans:
             n = max(1, round((e - a) / 1.55))
             w = round((e - a) / n * 32) / 32
-            f.plane(base, 3.75, a, e, -0.55, win=PANE | dict(bay=w, storey=3.3125, w=w - 0.1, h=3.2, mull=(0, 2.3), use=SHOP, shop=True, blinds=0, level=0.02, seed=0.5), cols=n, rows=1, cell=(int(a), 0), color=(34, 34, 35))
+            f.plane(base, 3.75, a, e, -0.55, win=PANE | dict(bay=w, storey=3.3125, w=w - 0.1, h=3.2, mull=(0, 2.3), use=OFFICE + ONE_ROOM, shop=True, blinds=0, level=0.02, seed=0.5), cols=n, rows=1, cell=(int(a), 0), color=(34, 34, 35))
             f.block(a, e, 3.75, 4.15, -0.2, -0.55, "lr", **IRON)
             f.block(a, e, low, base, -0.1, -0.6, "lrb", **FOOTING)
             f.block((a + e) / 2 - 0.14, (a + e) / 2 + 0.14, base, 3.75, -0.12, -0.55, "tb", **IRON)
@@ -87,7 +87,7 @@ def fedex_logistics():
             g.plane(9.0, 12.0, s - half, s + half, -0.14, **BRICKS)
             g.plane(12.0, 12.4, s - half, s + half, -0.1, **IRON)
     for a, e in gate:
-        g.plane(-0.9, 4.15, a, e, -3.4, win=PANE | dict(bay=1.5, storey=5.0625, w=1.4, h=4.9, mull=(0, 2.5), use=SHOP, shop=True, blinds=0, level=0.02, seed=0.62), cols=3, rows=1, cell=(int(a), 0), color=(34, 34, 35))
+        g.plane(-0.9, 4.15, a, e, -3.4, win=PANE | dict(bay=1.5, storey=5.0625, w=1.4, h=4.9, mull=(0, 2.5), use=OFFICE + ONE_ROOM, shop=True, blinds=0, level=0.02, seed=0.62), cols=3, rows=1, cell=(int(a), 0), color=(34, 34, 35))
         b.flat([g.at(a, 4.15, -3.4), g.at(e, 4.15, -3.4), g.at(e, 4.15, 0), g.at(a, 4.15, 0)], [(0, 1, 2, 3)], color=(40, 40, 40), ao=0.7)
         b.flat([g.at(a, base - 0.15, 0), g.at(e, base - 0.15, 0), g.at(e, base - 0.15, -3.4), g.at(a, base - 0.15, -3.4)], [(0, 1, 2, 3)], color=(150, 146, 138), mat=CONCRETE)
         g.block(a, e, low, base, -0.1, -0.6, "lrb", **FOOTING)
@@ -141,7 +141,7 @@ def fedex_logistics():
     for i, (x, y) in enumerate(zip(hall, hall[1:])):
         f = S.face(*(c + (r - 4.6) * np.array([np.cos(np.radians(e)), np.sin(np.radians(e))]) for e in (x, y)))
         w = round(f.n * 32) / 32
-        f.plane(0.2, 3.95, win=PANE | dict(bay=w, storey=3.75, w=w - 0.1, h=3.7, mull=(0, 1.3), use=SHOP, shop=True, blinds=0, level=0.03, seed=0.66), cols=1, rows=1, cell=(i, 0), color=(34, 34, 35))
+        f.plane(0.2, 3.95, win=PANE | dict(bay=w, storey=3.75, w=w - 0.1, h=3.7, mull=(0, 1.3), use=OFFICE + ONE_ROOM, shop=True, blinds=0, level=0.03, seed=0.66), cols=1, rows=1, cell=(i, 0), color=(34, 34, 35))
     whole = np.linspace(0, 103.8, 17)
     sector(b, c, [(r - 0.12, 12.7), (r - 0.12, 13.9)], whole, color=(92, 93, 94), mat=PAINT)
     sector(b, c, [(r, 12.7), (r, 12.9), (r - 0.12, 12.9)], whole, **IRON)
@@ -158,14 +158,14 @@ def fedex_logistics():
     f = S.face((0, 38), (0, 23))
     f.cut([box(0.8, 5.6, 5.4, 9.4), box(0.4, low, 14.4, 4.0)], low, 12.7, depth=0.4, **BRICKS)
     f.plane(5.6, 9.4, 0.8, 5.4, -0.35, win=PANE | dict(bay=2.3125, storey=3.8125, w=2.2, h=3.7, mull=(1.1, 0.9), seed=0.8), cols=2, rows=1, color=(34, 34, 35))
-    f.plane(-0.4, 4.0, 0.4, 14.4, -0.35, win=PANE | dict(bay=2.34375, storey=4.375, w=2.0, h=4.2, mull=(1.0, 0.9), use=SHOP, shop=True, level=0.02, seed=0.82), cols=6, rows=1, color=(34, 34, 35))
+    f.plane(-0.4, 4.0, 0.4, 14.4, -0.35, win=PANE | dict(bay=2.34375, storey=4.375, w=2.0, h=4.2, mull=(1.0, 0.9), use=OFFICE + ONE_ROOM, shop=True, level=0.02, seed=0.82), cols=6, rows=1, color=(34, 34, 35))
     attic(f, 12.7, 13.9, 3.0)
     cube = [(-13, 4), (0, 4), (0, 23), (-13, 23)]
     for a, e, n in ((cube[2], cube[3], 4), (cube[3], cube[0], 6)):
         f = S.face(a, e)
         w = round(f.n / n * 32) / 32
         f.plane(low, 11.4, color=(52, 48, 45), mat=PAINT)
-        f.plane(0.6, 3.4, 0.0, f.n, 0.02, win=PANE | dict(bay=w, storey=2.8125, w=w - 0.4, h=2.7, mull=((w - 0.4) / 2, 0), use=SHOP, shop=True, level=0.02, seed=0.84), cols=n, rows=1, color=(52, 48, 45))
+        f.plane(0.6, 3.4, 0.0, f.n, 0.02, win=PANE | dict(bay=w, storey=2.8125, w=w - 0.4, h=2.7, mull=((w - 0.4) / 2, 0), use=OFFICE + ONE_ROOM, shop=True, level=0.02, seed=0.84), cols=n, rows=1, color=(52, 48, 45))
         f.plane(4.9, 7.5, 0.0, f.n, 0.02, win=PANE | dict(bay=w, storey=2.59375, w=w - 0.4, h=2.5, mull=((w - 0.4) / 2, 0.6), seed=0.86), cols=n, rows=1, color=(52, 48, 45))
         f.ribs([f.n / n * k for k in range(n + 1)], low, 11.4, 0.34, 0.2, 0.0, "b", **IRON)
         f.rails([4.0, 10.0, 11.1], 0.3, 0.14, **IRON)
@@ -256,7 +256,7 @@ def garden_roof(S, c, r):
     lid(b, lawn, y + 0.08, color=(58, 96, 40), mat=TURF)
     upright(b, grow(ccw(ring), -0.25), y, 13.95, inward=True, color=(70, 70, 70), mat=PAINT)
     seam = {"color": (52, 52, 53), "mat": CORRUGATED}
-    pane = PANE | dict(bay=1.5, storey=2.8125, w=1.42, h=2.75, mull=(0, 0), use=SHOP, shop=True, blinds=0, level=0.02, seed=0.97)
+    pane = PANE | dict(bay=1.5, storey=2.8125, w=1.42, h=2.75, mull=(0, 0), use=OFFICE + ONE_ROOM, shop=True, blinds=0, level=0.02, seed=0.97)
     for q, glass in ((rect(12.2, 29.2, 33.2, 36.2), (0, 1, 2)), (rect(34, 5, 46, 29), (1,))):
         for i, f in enumerate(S.faces(q)):
             f.plane(y, 16.6, **seam)

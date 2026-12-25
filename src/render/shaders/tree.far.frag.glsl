@@ -41,6 +41,21 @@ float spots(vec2 u0, vec2 u1, float w0, float w1, float big) {
   if (finer > 0.0) s += finer * (w0 * foliage(u0 * size * 2.0) + (w1 > 0.0 ? w1 * foliage(u1 * size * 2.0) : 0.0));
   return s;
 }
+/** Smooth noise, two numbers from 0 to 1. */
+vec2 soft(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  f *= f * (3.0 - 2.0 * f);
+  return mix(mix(toss(i), toss(i + vec2(1.0, 0.0)), f.x), mix(toss(i + vec2(0.0, 1.0)), toss(i + 1.0), f.x), f.y);
+}
+/**
+ * Clumps of leaves as small as can still be told apart: a picture that shrinks loses them, and a crown without them looks like
+ * a cushion. They stay where they are in the picture, `at` in texels, and one size melts into the next. About -0.4 to 0.4.
+ */
+vec2 tufts(vec2 at) {
+  float l = clamp(vLod.x + 1.5, 0.0, 7.0), k = floor(l), f = l - k; // two to four pixels wide: smaller ones would flicker
+  vec2 p = mat2(0.83, 0.56, -0.56, 0.83) * at * exp2(-k); // askew, or rows would show
+  return ((soft(p + k * 5.3) - 0.5) * (1.0 - f) + (soft(p * 0.5 + (k + 1.0) * 5.3) - 0.5) * f) / sqrt(1.0 - 2.0 * f + 2.0 * f * f);
+}
 /** Close by the soft rim of a crown breaks up into single leaves, the more of them the thicker it is; none float in the air beyond it. */
 float broken(float leaves, float spot) { return smoothstep(-0.12, 0.12, spot - 1.0 + 1.34 * leaves - 0.3 * (1.0 - smoothstep(0.0, 0.4, leaves))); }
 #ifdef SHADOW
@@ -109,9 +124,21 @@ void main() {
     leaf = mix(leaf, aim(textureLod(tFarLeaf, u1, vLod.y - 1.0), (how & 2) != 0, (how & 8) != 0), k);
   }
   float big = magnified(), spot = spots(u0, u1, w0, w1, big);
+  bool brush = (how & 64) != 0;
+  vec2 tuft = vec2(0.0);
+#ifndef MIRROR
+  if (vMix.w < 1.0 && vMix.z > 0.0) {
+    vec2 size = vec2(textureSize(tFar, 0));
+    tuft = tufts(u0 * size);
+    if (vMix.x > 0.0) tuft = mix(tuft, tufts(u1 * size), w1 / max(w0 + w1, 1e-3));
+    // Far away a clump would be as large as a crown.
+    tuft *= (1.0 - vMix.w) * (1.0 - big) * mix(1.0, 0.5, smoothstep(2.2, 4.2, vLod.x)) * (brush ? 1.25 : 1.0);
+  }
+#endif
   c.g *= vMix.z >= 0.995 ? 1.0 : smoothstep(leaf.a - 0.3, leaf.a + 0.3, vMix.z * 1.6 - 0.3);
   float L = closed(c.g + 0.3 * vMix.w * (spot - 0.5)), mist = bare.a * vLod.z * (1.0 - vMix.w);
   if (big > 0.0) L = mix(L, broken(c.g, spot), big);
+  if (brush) L = mix(L, broken(c.g, 0.5 + 1.2 * tuft.x), 0.8 * (1.0 - big)); // no smooth cushions
   c.r *= 1.0 - vMix.w;
   float a = (1.0 - (1.0 - max(c.r, mist)) * (1.0 - L)) * vMix.y;
 #if defined(MIRROR)
@@ -132,10 +159,10 @@ void main() {
 
   // Leaves: soft clumps with dark insides, glowing when the light comes from behind.
   if (L + mist > 0.002) {
-    n = whole(leaf.rg);
+    n = whole(leaf.rg + tuft * 1.1);
     up = n.y * vSky.w + n.z * vSide.w;
-    float nl = dot(n, vL.xyz), open = (how & 64) != 0 ? mix(leaf.b, 1.0, 0.5) : leaf.b; // the dark foot of a bush is hidden by the next one
-    vec3 base = mix(vLeaf * mix(0.72, 1.28, leaf.a) * mix(1.0, 0.60 + 0.76 * spot, big), MISTLETOE, mist * (1.0 - L));
+    float nl = dot(n, vL.xyz), open = brush ? mix(leaf.b, 1.0, 0.5) : leaf.b; // the dark foot of a bush is hidden by the next one
+    vec3 base = mix(vLeaf * (mix(0.72, 1.28, leaf.a) + 0.9 * (tuft.x + tuft.y)) * mix(1.0, 0.60 + 0.76 * spot, big), MISTLETOE, mist * (1.0 - L));
     float flower = vBloom.a > 0.0 ? flowers(u0 * vec2(textureSize(tFar, 0)), open, leaf.a) : 0.0;
     base = mix(base, vBloom.rgb, flower);
     base = mix(base, SNOW, uSnow * 0.6 * smoothstep(0.0, 0.8, up));

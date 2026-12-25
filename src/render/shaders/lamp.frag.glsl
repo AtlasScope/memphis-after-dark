@@ -13,5 +13,6 @@ void main() {
     float b = max(all * vShape.z, 0.12);
     c += vHalo * max(1.0 / b - 1.0 / vShape.z, 0.0);
   }
-  outColor = vec4(min(c, vec3(6000.0)), 0.0);
+  // The bloom cuts each colour off at 600. A lamp near by is much brighter, and would have a white halo whatever its colour.
+  outColor = vec4(c * min(1.0, 500.0 / max(max(c.r, max(c.g, c.b)), 1e-3)), 0.0);
 }

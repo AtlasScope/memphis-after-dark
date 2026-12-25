@@ -330,7 +330,8 @@ def build(b, fine, origin):
     plan = [(U0, VP), (U1, VP), (U1, V1), (U0, V1)]
     deck(b, s, plan, 84.18, color=(150, 146, 138))
     parapet(b, s, plan, 84.18, PARAPET - 84.18, color=GRANITE, coping=PALE)
-    s.box(b, -10.5, 3.6, -4.6, 15.5, 84.1, 86.6, color=(176, 168, 158), mat=CORRUGATED)
+    s.box(b, -10.5, 3.6, -4.6, 15.5, 84.1, 86.55, color=(176, 168, 158), mat=CORRUGATED)
+    s.box(b, -10.58, 3.52, -4.52, 15.58, 86.45, 86.6, color=(184, 178, 168), mat=PAINT)
     equipment(fine, s.rect(-24.5, 1.5, -11, 20), s.y(84.18), seed=21, density=2.0, big=False)
     # White dishes before the crown, as in the drone photograph; how far from the edge they stand is assumed.
     for v, top, r in ((12.7, 87.4, 0.8), (11.3, 87.3, 0.7), (7.2, 87.5, 0.85), (5.7, 87.2, 0.75), (4.1, 86.8, 0.5)):

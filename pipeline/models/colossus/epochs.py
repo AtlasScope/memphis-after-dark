@@ -139,7 +139,7 @@ def cut(level, x, y, sources):
         k = k * k * (3 - 2 * k)
         a, have = picture(name, b, TILE_PX)
         if not have.all():
-            a, _ = np.where(have, a, city(b, TILE_PX)), None
+            a = np.where(have, a, city(b, TILE_PX))
         img = img * (1 - k) + a * k
     return np.concatenate([img[:3], np.maximum(vegetation(img[3].astype(np.float32), level), 1 / 255)[None]])
 

@@ -459,10 +459,17 @@ def mobility_center(p):
     floors, storey, h0 = 5, 3.1, 4.2
     beale, main, peabody, front = p.faces((0, 0, U, V))
 
-    def seep(x, k=1.0):
-        """Lamps under every deck shine through the holes: brightest just below each slab."""
-        t = ((x[:, 1] - h0) / storey) % 1.0
-        return k * (0.0002 + 0.001 * t**2)
+    def veil(f, shape, look, k=1.0):
+        """The perforated sheet. Lamps under every deck shine through its holes, brightest just below each slab, so it is cut into level bands."""
+        k *= min(1.0, 0.25 + 2.0 * float(luma(look["color"])))
+        s0, y0, s1, y1 = shape.bounds
+        for i in range(-1, floors + 1):
+            y = h0 + storey * i
+            for a, c, lo, hi in ((0.0, 0.55, 0.0001, 0.0002), (0.55, 1.0, 0.0002, 0.0011)):
+                a, c = y + storey * a, y + storey * c
+                part = shape.intersection(box(s0, a, s1, c))
+                if not part.is_empty:
+                    f.sheet(part, 0.0, 0.0, light=lambda x: k * np.interp(x[:, 1], (a, c), (lo, hi)) * (0.15 if i == floors else 1.0), prog=WARM, **look)
 
     deck = dict(recess=1.4, deck=True, use=PARKING, bar=0.002)
     for f in (beale, main, peabody, front):
@@ -476,7 +483,7 @@ def mobility_center(p):
         """Folded sheet: a ribbed panel from afar, single blades from near."""
         L = s1 - s0
         n = max(1, int(round(L / step)))
-        f.sheet(box(s0, y0, s1, y1).difference(slits) if slits is not None else box(s0, y0, s1, y1), 0.0, 0.0, light=lambda x: seep(x, k * min(1.0, 0.25 + 2.0 * float(luma(look["color"])))), prog=WARM, **look)
+        veil(f, box(s0, y0, s1, y1).difference(slits) if slits is not None else box(s0, y0, s1, y1), look, k)
         f.blocks([(s0 + L * (i + 0.5) / n - 0.035, s0 + L * (i + 0.5) / n + 0.035, y0 - 0.1, y1 + 0.1) for i in range(n)], out, 0.0, faces="flr", fine=True, **(look | dict(mat=PAINT)))
 
     def dashes(s0, s1, seed):
@@ -489,7 +496,7 @@ def mobility_center(p):
     q = dashes(18.0, 97.0, 6)
     cut = poly([(36.0, h0 - 0.5), (52.0, h0 - 0.5), (46.0, top + 1), (41.5, top + 1)])
     s = box(0, h0 - 0.2, peabody.L - 9.0, top + 0.2).difference(cut).difference(q)
-    peabody.sheet(s, 0.0, 0.0, light=lambda x: seep(x, 0.4), prog=WARM, **rust)
+    veil(peabody, s, rust)
     blades = [x for x in np.arange(0.3, peabody.L - 9.2, 0.42)]
     rows = []
     for x in blades:
@@ -521,6 +528,10 @@ def mobility_center(p):
             p.b.beam(up(q, h0 + storey * floors), up(q, h0 + storey * floors + 7.2), 0.14, 0.14, **paint(196, 198, 198))
             p.b.box(up(q, h0 + storey * floors + 7.2), (1.5, 0.14, 0.36), color=(255, 252, 244), mat=LAMP, light=5.0, prog=WITH_LAMPS)
             p.lamp("led", 900, up(q, h0 + storey * floors + 7.1))
+    for f, s0, s1 in ((front, 10.0, front.L - 2.0), (peabody, 3.0, peabody.L - 12.0), (main, 3.0, main.L - 3.0), (beale, 80.0, 96.0)):
+        for k in range(floors):  # the lamps themselves, seen through the holes
+            for s in np.arange(s0 + 9.0 * (k % 2), s1, 18.0):
+                p.lamp("led", 70, f.at(s, h0 + storey * (k + 1) - 0.5, 0.3))
     p.place((0, 0, U, V), top)
 
 
@@ -570,7 +581,7 @@ def zigzag(p, f, conc):
                 p.b.beam(f.at(a, max(ya, 1.6) + 2.95, o), f.at(b, yb + 2.95, o), 0.1, 0.36, **steel)
             quads(p.b, [[f.at(b, yb + 3.1, lo - 0.2), f.at(a, max(ya, 1.6) + 3.1, lo - 0.2), f.at(a, max(ya, 1.6) + 3.1, hi + 0.35), f.at(b, yb + 3.1, hi + 0.35)]], **steel)
             quads(p.b, [[f.at(a, max(ya, 1.6) + 2.9, lo - 0.2), f.at(b, yb + 2.9, lo - 0.2), f.at(b, yb + 2.9, hi + 0.35), f.at(a, max(ya, 1.6) + 2.9, hi + 0.35)]], light=0.0011, prog=WARM, **soffit)
-        p.b.beam(f.at(a, ya - 0.5, hi + 0.06), f.at(b, yb - 0.5, hi + 0.06), 0.05, 0.05, color=(255, 252, 246), mat=LAMP, light=2.2, prog=WITH_LAMPS)
+        p.b.beam(f.at(a, ya - 0.5, hi + 0.06), f.at(b, yb - 0.5, hi + 0.06), 0.05, 0.05, color=(255, 224, 164), mat=LAMP, light=2.2, prog=WITH_LAMPS)
         if abs(yb - ya) < 0.01:
             for s in (a - 0.3, b + 0.3):
                 p.b.beam(f.at(s, ya - 0.3, lo + 0.3), f.at(s, ya - 0.3, -0.7), 0.3, 0.4, **conc)

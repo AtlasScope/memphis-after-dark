@@ -306,7 +306,7 @@ def autozone_garage():
     screens(f.sub(0, 29.5), [(0.8, 4.95), (5.85, 10.0), (14.6, 18.75), (19.65, 23.8), (24.7, 28.85)])
     f.cut([box(34.2, 1.9 + DECK * k, 34.9, 2.6 + DECK * k) for k in range(5)], 0.0, 14.9, s0=29.5, depth=0.3, behind=dict(color=(40, 44, 50), mat=GLASS), **SKIN)
     doors = [(a + 0.1, c - 0.1) for a, c in ((0.8, 4.95), (5.85, 10.0), (14.6, 18.75), (19.65, 23.8), (24.7, 28.85))]
-    f.cut([box(a, -7.4, c, -3.3) for a, c in doors], foot, 0.0, out=0.12, depth=0.9, behind=dict(win=SASH | dict(bay=3.9375, storey=4.09375, w=3.8, h=3.9, mull=(1.3, 1.5), use=SHOP, shop=True, recess=0.05, seed=0.3), color=INK), **SKIN)
+    f.cut([box(a, -7.4, c, -3.3) for a, c in doors], foot, 0.0, out=0.12, depth=0.9, behind=dict(win=SASH | dict(bay=3.9375, storey=4.09375, w=3.8, h=3.9, mull=(1.3, 1.5), use=OFFICE + ONE_ROOM, shop=True, level=0.004, recess=0.05, seed=0.3), color=INK), **SKIN)
     f.block(0, f.n, -0.05, 0.0, 0.12, 0.0, "b", **SKIN)
     # South: five decks of long slots, and below them a row of small vents
     rows = [13.3 - DECK * k for k in range(5)]

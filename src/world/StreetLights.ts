@@ -7,10 +7,10 @@ import { LightMap, blankLightMap } from '../render/LightMap'
 import { LAYER_REFLECT } from '../render/Shadows'
 import vert from '../render/shaders/lamp.vert.glsl?raw'
 import frag from '../render/shaders/lamp.frag.glsl?raw'
-import { WEIGHT, cameraShare, deadShare, ledShare, ledSharePrivate, type Arranged, type LampKind, type Lamps, type LightInfo } from './lights.decode'
+import { WEIGHT, again, cameraShare, deadShare, ledShare, ledSharePrivate, type Arranged, type LampKind, type Lamps, type LightInfo } from './lights.decode'
 import { Festive, clock, floodlights } from './Festive'
 import { LampPosts } from './LampPosts'
-import { gunzip, loadLookup } from './loader'
+import { gunzip, loadLookup, type LookupOptions } from './loader'
 import { loadBundle } from './Solid'
 import type { Ground } from './ground'
 import type { Context, Frame, System } from './World'
@@ -32,7 +32,7 @@ export class LampField {
   private geometry = new InstancedBufferGeometry()
   private head: InstancedBufferAttribute
   private lamp: InstancedBufferAttribute
-  private cells: { start: number; count: number; box: Box3 }[]
+  readonly cells: { start: number; count: number; box: Box3 }[]
   private frustum = new Frustum()
   private grown = new Matrix4()
   private look = new Vector3()
@@ -44,7 +44,7 @@ export class LampField {
 
   constructor(
     lamps: Lamps,
-    private all: Arranged,
+    readonly all: Arranged,
     kinds: LampKind[],
     private capacity: number,
   ) {
@@ -210,17 +210,28 @@ export class StreetLights implements System {
   private lit = { through: 0, led: 0, dead: 0, game: 0, old: 0 }
   private look = new Vector3()
   private metered = { at: new Vector3(1e9, 0, 0), look: new Vector3(), lens: 1, version: -1, out: 0, open: 1, lit: 1 }
+  private feeders: Texture | null = null
   private districts: Districts | null = null
 
   async load(ctx: Context): Promise<void> {
     this.ctx = ctx
     const base = ctx.loader.base + 'light/'
     const small = ctx.quality.textureScale < 1
-    const info = await fetch(base + 'light.json').then((r) => r.json() as Promise<LightInfo>)
+    const info = await again(async () => {
+      const r = await fetch(base + 'light.json')
+      if (!r.ok) throw new Error(`light.json: ${r.status}`)
+      return (await r.json()) as LightInfo
+    })
     const map = new LightMap(ctx.engine.renderer, new URL(base, location.href).href, info, small ? 64 : 128)
-    const [glow, feeders, { lamps, arranged }] = await Promise.all([loadLookup(base + 'glow.webp', { anisotropy: 4 }), loadLookup(base + 'feeders.png', { codes: true }), map.lamps])
-    G.tCityGlow.value = glow
-    G.tFeeder.value = feeders
+    // Without the glow over the city and the map of its power districts the lamps still burn.
+    const extra = (name: string, o: LookupOptions) =>
+      again(() => loadLookup(base + name, o)).catch((e: unknown) => {
+        console.warn('Could not load', name, e)
+        return null
+      })
+    const [glow, feeders, { lamps, arranged }] = await Promise.all([extra('glow.webp', { anisotropy: 4 }), extra('feeders.png', { codes: true }), map.lamps])
+    if (glow) G.tCityGlow.value = glow
+    if (feeders) G.tFeeder.value = this.feeders = feeders
     const [e0, n0, e1, n1] = info.glow as [number, number, number, number]
     G.uGlowRect.value.set(e0, n0, 1 / (e1 - e0), 1 / (n1 - n0))
     this.field = new LampField(lamps, arranged, info.kinds, small ? 15000 : 60000)
@@ -322,7 +333,7 @@ export class StreetLights implements System {
       const low = 1 - smoothstep(60, 220, above)
       const flat = Math.hypot(this.look.x, this.look.z) || 1
       const places = low > 0 ? AHEAD.length * 2 : 0
-      if (out > 0) this.districts ??= new Districts(G.tFeeder.value)
+      if (out > 0 && this.feeders) this.districts ??= new Districts(this.feeders)
       let sum = 0
       let known = 0
       let on = 0
@@ -331,7 +342,7 @@ export class StreetLights implements System {
         const side = (i & 1 ? 8 : -8) / flat
         const east = c.x + this.look.x * ahead + this.look.z * side
         const north = -(c.z + this.look.z * ahead - this.look.x * side)
-        on += out > 0 ? this.districts!.on(east, north, out) : 1
+        on += out > 0 && this.districts ? this.districts.on(east, north, out) : 1
         const lux = map.luxAt(east, north)
         if (!lux) continue
         sum += Math.log(lux.lamps + lux.shops * openShops(G.uHour.value) + 0.5)
@@ -377,8 +388,9 @@ class Districts {
   on(east: number, north: number, outage: number): number {
     if (!this.g) return 1
     const r = G.uFeederRect.value
-    const x = Math.floor((east - r.x) * r.z * this.g.canvas.width)
-    const y = Math.floor((north - r.y) * r.w * this.g.canvas.height)
+    const { width, height } = this.g.canvas
+    const x = clamp(Math.floor((east - r.x) * r.z * width), 0, width - 1)
+    const y = clamp(Math.floor((north - r.y) * r.w * height), 0, height - 1)
     return this.g.getImageData(x, y, 1, 1).data[0]! / 255 >= outage ? 1 : 0
   }
 }

@@ -14,8 +14,8 @@ from guests import person
 from parts import (CAP, DARK, DECK, GREY, HOUSE, HULL, INSTRUMENTS, PLATE, RIBS, ROOF, STACK, TRIM, WALKED, WHITE, Vessel, at, board, door, edges, frame_on, lamp, lifering, on_wall, plating, quad,
                    rail, ring_of, slab, solid, staff, stair, window)
 
-RED, BLUE, BLACK, BARREL = (172, 30, 36), (66, 101, 137), (26, 27, 29), (28, 92, 168)
-TIMBER, PALE, ROOF_RED = (112, 88, 66), (206, 206, 198), (138, 52, 55)
+RED, BLUE, BLACK, BARREL = (172, 30, 36), (62, 92, 120), (26, 27, 29), (28, 92, 168)
+TIMBER, PALE, ROOF_RED = (97, 83, 70), (206, 206, 198), (146, 72, 76)
 
 
 def boat_hull(b, stations, low=-0.8, slot=None, white=None):
@@ -560,7 +560,8 @@ def gable(b, e0, e1, n0, n1, eave, ridge, color=ROOF_RED, over=0.35):
         b.flat([at(*q) for q in p], [(0, 1, 2)], color=WHITE, mat=PAINT)
 
 
-def pontoon_deck(b, e, n, w, l, deck, low=-0.5, color=(150, 152, 148), side=(52, 50, 50)):
+def pontoon_deck(b, e, n, w, l, deck, low=-0.5, color=(101, 108, 113), side=(52, 50, 50)):
+    """A barge deck, slate grey as the aerial photographs show the landing."""
     solid(b, e, n, low, w, l, deck - low - 0.01, skip=("-y", "+y"), color=side, mat=PLATE)
     quad(b, [(e - w / 2, n - l / 2, deck), (e + w / 2, n - l / 2, deck), (e + w / 2, n + l / 2, deck), (e - w / 2, n + l / 2, deck)], color=color, mat=WALKED)
 
@@ -592,7 +593,7 @@ def landing_long(name, lod, old=False):
     2024 two short ones, now a single red roof with tables under it."""
     b = Vessel(name, lod)
     posts = {"color": WHITE, "mat": PAINT}
-    pontoon_deck(b, 0, 0, 8.5, 44.0, 1.1, low=-0.7)
+    pontoon_deck(b, 0, 0, 8.5, 44.0, 1.1, low=-0.7, color=(101, 108, 113) if old else (122, 128, 131))
     if old:
         for s, n in ((8.0, 21.0), (-11.4, 1.8)):
             gable(b, -4.0, -0.3, s, n, 3.7, 4.5)
@@ -639,7 +640,7 @@ def landing_walk(name, lod):
         for n in (-5, -15, -25):
             b.beam(at(2.35, n, 0.75), at(2.35, n, 2.65), 0.06, 0.06, up=(1, 0, 0), color=GREY, mat=PAINT)
     rooms(b, -2.15, 3.55, -57.8, -35.4, 1.0, 3.5, step=2.6, doors=(1, 5), lit=0.008)
-    gable(b, -2.15, 3.55, -57.8, -35.4, 3.5, 4.7, color=(140, 58, 60))
+    gable(b, -2.15, 3.55, -57.8, -35.4, 3.5, 4.7, color=(148, 80, 82))
     if lod == 0:
         for n in np.arange(-25.5, 0, 5.2):  # bollards and boxes along the walkway
             solid(b, -1.8, n, 0.75, 0.34, 0.34, 0.6, color=(40, 40, 42))
@@ -658,7 +659,7 @@ def landing_work(name, lod):
     """The old deck barge full of gear nearest to the stones: planks, a red and white roof at its far end, a skiff on deck."""
     b = Vessel(name, lod)
     pontoon_deck(b, 0, 0, 8.0, 36.8, 1.15, low=-0.6, color=TIMBER, side=(104, 66, 48))
-    for (n0, n1), color in (((9.6, 18.0), PALE), ((-1.8, 9.0), (146, 62, 60))):
+    for (n0, n1), color in (((9.6, 18.0), PALE), ((-1.8, 9.0), (152, 80, 78))):
         for a, c in edges([(-3.6, n0), (3.6, n0), (3.6, n1), (-3.6, n1)]):
             plating(b, a, c, 1.15, 3.3, part=0, color=(212, 208, 198))
         gable(b, -3.6, 3.6, n0, n1, 3.3, 3.95, color=color, over=0.2)
@@ -676,7 +677,7 @@ def landing_shed(name, lod):
     b = Vessel(name, lod)
     pontoon_deck(b, 0, 0, 4.3, 16.5, 0.6)
     rooms(b, -1.25, 1.25, -2.9, 8.0, 0.6, 2.7, step=2.7, doors=(2,), lit=0.0)
-    gable(b, -1.25, 1.25, -2.9, 8.0, 2.7, 3.35, color=(140, 50, 56))
+    gable(b, -1.25, 1.25, -2.9, 8.0, 2.7, 3.35, color=(148, 70, 76))
     if lod < 2:
         simple = [(-1.05, -7.6), (1.05, -7.6), (1.05, -4.9), (0.35, -3.7), (-0.35, -3.7), (-1.05, -4.9)]
         for a, c in edges(simple):

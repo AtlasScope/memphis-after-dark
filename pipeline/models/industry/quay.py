@@ -6,8 +6,7 @@ run clockwise from north in radians. River landings are floats, so they lie on t
 import numpy as np
 import shapely
 
-from kit import (ALU, CLADDING, CONC, CONCRETE, CORRUGATED, DARK, GALV, GRATE, GLASS, MATTE, OLD_CONC, PAINT, POOL, RUST, SHEET, STEEL, YELLOW, bars, boxes,
-                 capsules, level, offset, quads, shell, tubes)
+from kit import CONC, CONCRETE, CORRUGATED, DARK, GALV, GLASS, GRATE, MATTE, PAINT, RUST, STEEL, YELLOW, bars, boxes, level, quads, shell, tubes
 
 RIVER = 3.35
 SHEET_PILE = (120, 92, 74)
@@ -385,7 +384,3 @@ def crane(w, e, n, y, heading, boom=30.0, angle=55.0, tower=0.0, color=YELLOW, c
     w.block(shapely.Point(e, n).buffer(3 * size), Y + 2.4 * size)
     bars(w.f, P(w, foot), P(w, tip), 0.8 * size, color=color)
     return tip
-
-
-__all__ = ["RIVER", "SHEET_PILE", "way", "P", "truss", "lattice", "bridge", "spout", "silos", "block", "bins", "leg", "chutes", "cell", "dolphins", "float_", "heap", "jib", "crane",
-           "ALU", "CLADDING", "POOL", "SHEET", "OLD_CONC", "capsules", "offset"]

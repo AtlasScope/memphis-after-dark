@@ -39,7 +39,7 @@ def _street_floor(p, f, bays, door):
             _entrance(p, f, s0, s1, g)
             continue
         f.shop(s0, s1, 2.92, 0.32, FOOT - 0.33, 0.0, 2, None, (150, 141, 122), PLINTH, TERRA, h0=0.33, use=SHOP, level=0.02)
-        f.hollow(s0, s1, 2.92, SHOP_TOP, 0.32, "lrt", **TERRA)
+        f.hollow(s0, s1, 2.92, SHOP_TOP, 0.32, "lrtb", **TERRA)
         f.pane(s0, s1, 2.98, SHOP_TOP, -0.32, (4, 1), bar=0.12, frame=FRAME, glass=(24, 27, 29), use=SHOP, shop=True, level=0.02, seed=(0.37, 0.58, 0.79)[f.lot(s0) % 3])
         f.blocks([(s0, s1, 2.84, 2.98)], -0.24, -0.32, faces="ftb", color=FRAME, mat=PAINT)
     # Fine lines cut into the terracotta: a long panel with a pointed foot on every pier, level ones in the frieze.

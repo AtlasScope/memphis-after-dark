@@ -1,5 +1,5 @@
 /** Unpacks the lamp inventory and paints tiles of the light map from it and from the baked pictures, off the main thread. */
-import { arrangeLamps, composeTile, decodeLamps, type Arranged, type Lamps, type LightInfo, type Planes, type TileRequest } from '../world/lights.decode'
+import { again, arrangeLamps, composeTile, decodeLamps, type Arranged, type Lamps, type LightInfo, type Planes, type TileRequest } from '../world/lights.decode'
 
 export type LightWorkerRequest = { kind: 'start'; base: string; info: LightInfo; keep: number } | { kind: 'tile'; id: number; tile: TileRequest }
 export type LightWorkerReply = { kind: 'lamps'; lamps: Lamps; arranged: Arranged } | { kind: 'failed'; why: string } | { kind: 'tile'; id: number; copies: Uint8Array[] }
@@ -15,26 +15,25 @@ const pictures = new Map<string, Promise<Planes | null>>()
 /** A grey picture as plain numbers. Without a canvas to read it back the map does with the lamps alone. */
 async function load(name: string): Promise<Planes | null> {
   if (typeof OffscreenCanvas === 'undefined') return null
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
+  try {
+    const bitmap = await again(async () => {
       const r = await fetch(base + name)
       if (!r.ok) throw new Error(`${r.status} ${name}`)
-      const bitmap = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-      const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d', { willReadFrequently: true })
-      if (!g) return null
-      g.drawImage(bitmap, 0, 0)
-      const d = g.getImageData(0, 0, bitmap.width, bitmap.height).data
-      const data = new Uint8Array(bitmap.width * bitmap.height)
-      for (let i = 0; i < data.length; i++) data[i] = d[i * 4]!
-      const px = bitmap.width
-      bitmap.close()
-      return { px, data }
-    } catch (e) {
-      if (attempt === 2) console.warn('Could not load', name, e)
-      else await new Promise((ok) => setTimeout(ok, 500 * (attempt + 1)))
-    }
+      return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+    })
+    const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d', { willReadFrequently: true })
+    if (!g) return null
+    g.drawImage(bitmap, 0, 0)
+    const d = g.getImageData(0, 0, bitmap.width, bitmap.height).data
+    const data = new Uint8Array(bitmap.width * bitmap.height)
+    for (let i = 0; i < data.length; i++) data[i] = d[i * 4]!
+    const px = bitmap.width
+    bitmap.close()
+    return { px, data }
+  } catch (e) {
+    console.warn('Could not load', name, e)
+    return null
   }
-  return null
 }
 
 function picture(name: string, known: boolean): Promise<Planes | null> {
@@ -49,9 +48,12 @@ function picture(name: string, known: boolean): Promise<Planes | null> {
 
 /** The lamps, with a copy for the main thread; tiles wait for them. */
 async function start(): Promise<void> {
-  const r = await fetch(base + 'lamps.bin')
-  if (!r.ok || !r.body) throw new Error(`lamps.bin: ${r.status}`)
-  lamps = decodeLamps(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  const file = await again(async () => {
+    const r = await fetch(base + 'lamps.bin')
+    if (!r.ok || !r.body) throw new Error(`lamps.bin: ${r.status}`)
+    return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  })
+  lamps = decodeLamps(file)
   const arranged = arrangeLamps(lamps, info.kinds)
   const copy: Lamps = { ...lamps, e: lamps.e.slice(), n: lamps.n.slice(), y: lamps.y.slice(), kind: lamps.kind.slice(), az: lamps.az.slice(), lum: lamps.lum.slice(), flags: lamps.flags.slice(), luck: lamps.luck.slice() }
   const reply: LightWorkerReply = { kind: 'lamps', lamps: copy, arranged }

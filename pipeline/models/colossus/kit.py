@@ -7,7 +7,7 @@ from arch import ccw, up
 from mesh_format import CORRUGATED, MATTE, PAINT, RUBBER
 
 # Materials that only src/render/shaders/plant.frag.glsl knows; all of them read uv in metres.
-MEMBRANE, PANEL, TILTUP, RIBBED, SOLAR, GALV, COIL, LOUVRE, FABRIC, WORN, CABINET, TINTED, FANTOP, CHILLER, FANDECK, SEAMED = range(32, 48)
+MEMBRANE, PANEL, TILTUP, RIBBED, SOLAR, GALV, COIL, LOUVRE, FABRIC, WORN, CABINET, TINTED, FANTOP, CHILLER, FANDECK, SEAMED, WRAPPED, BOARDS = range(32, 50)
 
 C = {k: tuple(v) for k, v in ((n, plan.colour(n)) for n in plan.materials())}
 BLACK, DARK, STEEL, RUST = (22, 23, 25), (52, 55, 58), (150, 156, 158), (122, 96, 78)
@@ -104,11 +104,22 @@ def rail(b, pts, h=1.07, post=2.4, color=None, mat=GALV):
     return b
 
 
-def wheels(b, z, half=1.15, r=0.5, w=0.55, sides=10):
-    """One axle with twin tyres under a trailer."""
+def disc(b, x, y, z, r, face, sides=12, **kw):
+    """Round plate square to the axle x, facing +x or -x."""
+    ring = [(x, y + r * np.sin(t), z + r * np.cos(t)) for t in np.linspace(0, 2 * np.pi, sides + 1)[:-1]]
+    return b.flat(ring, [tuple(range(sides - 1, -1, -1)) if face > 0 else tuple(range(sides))], **kw)
+
+
+def wheels(b, z, half=1.15, r=0.5, w=0.55, sides=12):
+    """One axle with twin tyres under a trailer: round shoulders, a pale rim with its hub sunk into the outer face."""
     for s in (-1, 1):
-        x0, x1 = s * (half - w), s * half
-        b.tube([(min(x0, x1), r, z), (max(x0, x1), r, z)], r, sides=sides, color=(26, 26, 27), mat=RUBBER)
+        x = lambda k: s * (half - w * (1 - k))
+        b.tube([(x(0), r, z), (x(0.05), r, z), (x(0.93), r, z), (x(1), r, z)], [r * 0.93, r, r, r * 0.93], sides=sides, caps=False, color=(30, 30, 32), mat=RUBBER)
+        disc(b, x(0), r, z, r * 0.93, -s, sides, color=(20, 20, 21), mat=RUBBER, ao=0.5)
+        disc(b, x(1), r, z, r * 0.93, s, sides, color=(27, 27, 29), mat=RUBBER)
+        disc(b, x(1) + s * 0.006, r, z, r * 0.56, s, 10, color=(150, 152, 153), mat=PAINT)
+        disc(b, x(1) + s * 0.012, r, z, r * 0.40, s, 8, color=(74, 75, 77), mat=PAINT)
+        b.tube([(x(1), r, z), (x(1) + s * 0.07, r, z)], r * 0.19, sides=6, color=(120, 121, 122), mat=PAINT)
     return b
 
 

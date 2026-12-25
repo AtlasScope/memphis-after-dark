@@ -21,17 +21,31 @@ const int CONCRETE = 0, STONE = 1, ROADWAY = 2, ASPHALT = 3, PLATE = 4, PLANKS =
 const int LINES = 12; // as in pipeline/models/bridges/roads.py
 const float RECORD = 14.84; // the highest water ever measured here, 48.7 feet on 10 February 1937
 
-/** Share of a pier's round end that rust from the bridge above has turned red, read off photographs pier by pier. x: metres
- *  along the bridge, y: height, z: 1 on the Frisco, 0 on the Harahan. Its long sides are red all over. */
-float rustOfNose(vec3 p, float edge) {
-  if (p.z > 0.5) {
-    // A slab keeps the rain off the lower noses: pale down to a ragged edge, then as red as the rest
-    if (p.y > 14.6) return 0.42;
-    return p.x > 700.0 ? 0.14 : mix(0.84, 0.05, edge);
-  }
-  float high = smoothstep(15.0, 29.5, p.y);
-  if (p.x < 150.0) return mix(0.5, 0.25, high); // on the bank in Memphis
-  return p.x > 700.0 ? mix(0.7, 0.1, high) : mix(0.97, 0.74, high);
+/** What a century of trains has left on the granite piers of the two railway bridges, read off photographs pier by pier:
+ *  share of rust (x) and of soot (y). u: metres along the bridge, y: height, wall: 1 on the long sides and 0 at the noses,
+ *  over: 1 above the ragged line down to which the slab on the lower noses keeps the rain off them. */
+vec2 stainOf(float u, float y, float wall, float over, bool frisco) {
+  float high = smoothstep(17.0, 27.0, y);
+  vec2 nose, side = vec2(1.0, 0.25 * smoothstep(24.0, 30.0, y));
+  if (frisco) {
+    nose = y > 14.6 ? vec2(0.10, 0.80) : mix(vec2(0.60, 0.60), vec2(0.05, 0.25), over);
+    if (u > 700.0) { nose = vec2(0.10, 0.12); side = vec2(0.42 - 0.2 * high, 0.15); } // the last pier, of paler stone
+  } else if (u < 150.0) nose = vec2(0.30, 0.35); // on the bank in Memphis
+  else if (u > 700.0) {
+    nose = mix(vec2(0.55, 0.20), vec2(0.10, 0.10), high) + vec2(0.0, high * (1.0 - high));
+    side = mix(vec2(1.0, 0.0), vec2(0.60, 0.20), high);
+  } else nose = mix(vec2(0.97, 0.15), vec2(0.50, 0.50), high);
+  return mix(nose, side, wall);
+}
+
+/** Masons cut no two blocks alike. x: along a course, in blocks of mean length; row: number of the course. Gives the left
+ *  and the right end of the block there and its number. */
+vec3 blockAt(float x, float row) {
+  float c = floor(x), a = c + 0.34 * (hash12(vec2(c + 40.0, row)) - 0.5);
+  if (x < a) return vec3(c - 1.0 + 0.34 * (hash12(vec2(c + 39.0, row)) - 0.5), a, c - 1.0);
+  float b = c + 1.0 + 0.34 * (hash12(vec2(c + 41.0, row)) - 0.5);
+  if (x >= b) return vec3(b, c + 2.0 + 0.34 * (hash12(vec2(c + 42.0, row)) - 0.5), c + 1.0);
+  return vec3(a, b, c);
 }
 
 /** Paint on a stretch of deck: colour and coverage. uv: metres right of the centre line, metres along, metres inside the
@@ -133,7 +147,12 @@ void main() {
       float groove = 1.0 - smoothstep(0.004, 0.012, f.y);
       if (groove > 0.0) { float a = sin(y * 2.0 * PI / 0.025); s.albedo *= 1.0 - 0.10 * groove * smoothstep(0.2, 1.0, a); }
     }
-    if (stones) s.albedo *= mix(0.42, 1.0, smoothstep(0.7, 1.7, abs(t) + 0.3 * mottle)); // oil and brake dust under the trains
+    if (stones) {
+      s.albedo *= mix(0.42, 1.0, smoothstep(0.7, 1.7, abs(t) + 0.3 * mottle)); // oil and brake dust under the trains
+      // A bed of stones is never even: from where single ones no longer show it still looks coarse
+      float grain = (vnoise(en * 4.3) - 0.5) * (1.0 - smoothstep(0.10, 0.30, foot)) + (vnoise(en * 9.7 + 5.0) - 0.5) * (1.0 - smoothstep(0.04, 0.12, foot));
+      s.albedo *= 1.0 + 0.55 * grain;
+    }
     if (close > 0.0) {
       vec4 d = detailLayer(stones ? 10 : slab ? 9 : 8, en, ex, ey);
       s.albedo *= mix(1.0, 2.0 * d.b, close * (stones ? 1.0 : 0.85));
@@ -183,22 +202,23 @@ void main() {
     }
   } else if (mat == STONE) {
     // Coursed blocks with rock faces, joints staggered. The third texture number is the height of a course, the fourth
-    // what has run down the wall: rust above zero, soot below
-    float y = w.y, course = vUv.z > 0.1 ? vUv.z : 0.61, row = floor(y / course), fy = y / course - row;
-    float shift = hash12(vec2(row, 7.0)), block = course * (1.75 + 0.8 * hash12(vec2(row, 3.0)));
-    float x = vUv.x / block + shift, col = floor(x), fx = x - col;
-    float id = hash12(vec2(col, row));
-    float seen = 1.0 - smoothstep(0.06, 0.45, foot);
-    float joint = max(1.0 - band((fy - 0.5) * course, 0.5 * course - 0.012, f.y), 1.0 - band((fx - 0.5) * block, 0.5 * block - 0.012, f.x));
+    // what has run down the wall: on granite 1 along the sides and 0 at the noses, on limestone soot below zero
+    float y = w.y, course = vUv.z > 0.1 ? vUv.z : 0.61, row = floor(y / course), up = y - (row + 0.5) * course;
+    float block = course * (1.75 + 0.8 * hash12(vec2(row, 3.0))), x = vUv.x / block + hash12(vec2(row, 7.0));
+    vec3 at = blockAt(x, row);
+    float half_ = 0.5 * (at.y - at.x) * block, off = (x - at.x) * block - half_, id = hash12(vec2(at.z, row));
+    bool sooty = vUv.w < 0.0, granite = wear.y > 0.5 && !sooty;
+    float seen = 1.0 - smoothstep(0.06, 0.45, foot), gap = sooty ? 0.020 : 0.012;
+    float joint = max(1.0 - band(up, 0.5 * course - gap, f.y), 1.0 - band(off, half_ - gap, f.x));
     // Broken faces stand out from their joints and shade them: a hand's breadth of dusk round every block
-    float shade = max(smoothstep(0.5 * course - 0.09 - f.y, 0.5 * course, abs(fy - 0.5) * course), smoothstep(0.5 * block - 0.09 - f.x, 0.5 * block, abs(fx - 0.5) * block));
-    if (upright > 0.5) {
-      s.albedo *= (1.0 + seen * (0.34 * (id - 0.5)) - 0.36 * joint * seen) * (1.0 - 0.26 * shade * seen);
+    float shade = max(smoothstep(0.5 * course - 0.09 - f.y, 0.5 * course, abs(up)), smoothstep(half_ - 0.09 - f.x, half_, abs(off)));
+    if (abs(N.y) < 0.8) { // shoulders are laid in courses like the walls
+      s.albedo *= (1.0 + seen * (0.34 * (id - 0.5)) - 0.36 * joint * seen) * (1.0 - (sooty ? 0.38 : 0.26) * shade * seen);
       s.albedo = mix(s.albedo, s.albedo * vec3(1.06, 0.98, 0.86), seen * step(0.7, id));
       float rough = 1.0 - smoothstep(0.02, 0.12, foot);
       if (rough > 0.0) {
         // The face of a block bulges between its drafted margins, broken in broad and in small flakes
-        vec2 g = vec2(fx - 0.5, fy - 0.5), e = smoothstep(0.32, 0.5, abs(g)) * sign(g), q = vec2(vUv.x, y) * 3.3 + id * 40.0;
+        vec2 g = vec2(0.5 * off / half_, up / course), e = smoothstep(0.32, 0.5, abs(g)) * sign(g), q = vec2(vUv.x, y) * 3.3 + id * 40.0;
         float small = 0.55 * (1.0 - smoothstep(0.015, 0.045, foot));
         vec2 o = vec2(vnoise(q) - 0.5 + small * (vnoise(q * 4.1) - 0.5), vnoise(q + 19.0) - 0.5 + small * (vnoise(q * 4.1 + 19.0) - 0.5));
         vec3 T = normalize(vec3(N.z, 0.0, -N.x) + 1e-5);
@@ -206,25 +226,30 @@ void main() {
         s.albedo *= 1.0 + rough * 0.2 * (o.x + o.y);
       }
       float run = vnoise(vec2(round_ * 1.7, y * 0.07 + 5.0)), broad = vnoise(vec2(round_ * 0.5 + 31.0, y * 0.05));
-      s.albedo *= 1.0 - 0.24 * smoothstep(0.5, 0.85, run);
-      // Rust from the steel above; the river has painted the lower courses with the same colour. The fourth number falls
-      // from 1 on the long sides of the railway piers to 0 at their noses
-      vec2 from = w.xz - vec2(-1160.0, 2090.0); // the frame of the old bridges, as in pipeline/models/bridges/lines.py
-      bool old = w.z > 900.0 && vUv.w >= 0.0 && wear.y > 0.0, frisco = dot(from, vec2(0.69107, -0.72279)) < 10.0;
-      float amount = vUv.w;
-      if (old) {
+      s.albedo *= 1.0 - (sooty ? 0.10 : 0.24) * smoothstep(0.5, 0.85, run);
+      float soot = 0.0;
+      if (granite) {
+        vec2 from = w.xz - vec2(-1160.0, 2090.0); // the frame of the old bridges, as in pipeline/models/bridges/lines.py
+        float u = dot(from, vec2(-0.72279, -0.69107));
+        bool frisco = dot(from, vec2(0.69107, -0.72279)) < 10.0;
         float ragged = y - 11.8 + 1.3 * (vnoise(vec2(round_ * 1.1, 3.0)) - 0.5) + 0.8 * (vnoise(vec2(round_ * 4.3, 8.0)) - 0.5);
-        amount = mix(rustOfNose(vec3(dot(from, vec2(-0.72279, -0.69107)), y, frisco ? 1.0 : 0.0), smoothstep(-0.3 - f.y, 0.3 + f.y, ragged)), 1.0, amount);
+        vec2 stain = stainOf(u, y, vUv.w, smoothstep(-0.3 - f.y, 0.3 + f.y, ragged), frisco);
+        if (frisco && u > 700.0) s.albedo *= vec3(1.44, 1.65, 2.0);
+        // Rust of the steel above has soaked into the stone, block by block
+        float iron = clamp(stain.x * (0.8 + 0.4 * broad), 0.0, 1.0) * mix(1.0, 0.80 + 0.40 * hash12(vec2(at.z + 5.0, row)), seen);
+        vec3 rust = mix(vec3(0.112, 0.060, 0.033), vec3(0.086, 0.031, 0.018), smoothstep(0.35, 0.85, iron));
+        s.albedo = mix(s.albedo, rust * (0.74 + 0.52 * mid) * (1.0 - 0.35 * joint * seen), 0.96 * smoothstep(0.0, 0.8, iron));
+        soot = stain.y * (0.7 + 0.6 * run);
+      } else if (sooty) {
+        // Under the trusses the exhaust of seventy years has settled, in broad soft patches that change from block to
+        // block. Floods wash it off below, and leave their silt
+        float patchy = 0.55 + 0.9 * vnoise(vec2(round_ * 0.33 + 9.0, y * 0.21)) + seen * 0.5 * (id - 0.5);
+        soot = -vUv.w * patchy * mix(0.18, 1.0, smoothstep(9.5, 17.0, y + 3.0 * (broad - 0.5)));
+        s.albedo *= mix(vec3(0.80, 0.65, 0.50), vec3(1.0), smoothstep(7.5, 11.0, y + 1.6 * (mid - 0.5)));
       }
-      float iron = max(amount * (0.78 + 0.42 * broad), wear.y * 0.8 * falling(9.0, 15.5, y + 3.0 * mid) * (0.5 + 0.7 * broad) * smoothstep(0.3, 0.75, amount));
-      iron = clamp(iron, 0.0, 1.0) * mix(0.9, 0.62 + 0.45 * hash12(vec2(col + 5.0, row)), seen);
-      vec3 stain = mix(vec3(0.130, 0.072, 0.040), vec3(0.068, 0.031, 0.018), smoothstep(0.35, 0.85, iron));
-      s.albedo = mix(s.albedo, stain * (0.72 + 0.56 * mid) * (1.0 - 0.35 * joint * seen), 0.9 * iron);
-      float soot = clamp(-vUv.w * (0.7 + 0.7 * broad) * smoothstep(5.0, 21.0, y + 7.0 * (run - 0.5)), 0.0, 1.0);
-      // More than a century of smoke has blackened the tops of the two railway bridges, and lime runs from their copings
-      if (old) soot = max(max(soot, smoothstep(24.0, 30.2, y + 2.4 * (run - 0.5)) * (0.12 + 0.38 * vUv.w)), frisco && y > 14.6 ? 0.42 * (1.0 - vUv.w) * (0.6 + 0.8 * broad) : 0.0);
-      s.albedo *= mix(vec3(1.0), vec3(0.17, 0.16, 0.155), soot);
-      if (old) s.albedo = mix(s.albedo, vec3(0.42, 0.39, 0.35), 0.55 * smoothstep(0.80, 0.95, vnoise(vec2(round_ * 2.6, y * 0.05 + 9.0))) * smoothstep(23.0, 29.4, y));
+      s.albedo *= mix(vec3(1.0), vec3(0.17, 0.16, 0.155), clamp(soot, 0.0, 1.0));
+      // Lime runs from the copings
+      if (granite) s.albedo = mix(s.albedo, vec3(0.42, 0.39, 0.35), 0.55 * smoothstep(0.80, 0.95, vnoise(vec2(round_ * 2.6, y * 0.05 + 9.0))) * smoothstep(23.0, 29.4, y));
     } else s.albedo *= 0.86;
     s.rough = 0.95;
   } else if (mat == PLATE) {
@@ -336,5 +361,6 @@ void main() {
     E += flood(3, u) * 0.5 * 2.0 * 0.6 / d;
   }
   s.emissive += s.albedo / PI * E * power;
+  if (uKeyColor.g > 0.0) s.emissive += s.albedo / PI * uKeyColor * uCloudShadow * mirrored(w, N, uKeyDir, uWaterLevel, uTime, foot) * mix(0.35, 1.0, s.ao);
   outColor = vec4(shadeSurface(s, w + N * clearOf(w, N)), 1.0);
 }

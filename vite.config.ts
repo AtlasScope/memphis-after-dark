@@ -3,6 +3,7 @@ import { readdirSync, readFile, readFileSync, renameSync, stat } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
+import { tidyShader } from './tools/tidyShader.ts'
 
 const TYPES: Record<string, string> = { '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp' }
 
@@ -45,7 +46,9 @@ function fingerprintData(folder = 'public/data'): Plugin {
           if (req.headers['if-none-match'] === tag) return void res.writeHead(304).end()
           readFile(path, (error, bytes) => {
             if (error) return missing()
-            res.writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream', 'Content-Length': bytes.length, ETag: tag, 'Cache-Control': 'no-cache' }).end(bytes)
+            res
+              .writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream', 'Content-Length': bytes.length, ETag: tag, 'Cache-Control': 'no-cache' })
+              .end(bytes)
           })
         })
       })
@@ -53,9 +56,22 @@ function fingerprintData(folder = 'public/data'): Plugin {
   }
 }
 
+/** Shaders travel without comments and indentation: they are a good part of the script. */
+function tidyShaders(): Plugin {
+  return {
+    name: 'tidy-shaders',
+    apply: 'build',
+    enforce: 'pre',
+    load(id) {
+      const [path, query] = id.split('?')
+      return path!.endsWith('.glsl') && query === 'raw' ? `export default ${JSON.stringify(tidyShader(readFileSync(path!, 'utf8')))}` : null
+    },
+  }
+}
+
 export default defineConfig({
   base: './',
-  plugins: [fingerprintData()],
+  plugins: [fingerprintData(), tidyShaders()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
     target: 'es2022',
@@ -63,7 +79,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 900,
     sourcemap: false,
   },
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [tidyShaders()] },
   // Several people and scripts may use one dev server at once: HMR=0 keeps pages from reloading under them.
   server: { host: '127.0.0.1', port: 5173, hmr: process.env['HMR'] === '0' ? false : undefined },
 })

@@ -6,8 +6,8 @@ from the port series of the Corps of Engineers.
 import numpy as np
 
 from island import arms, farm, jetty, pipeway, platform
-from kit import GALV, RUST, STEEL, WHITE, Works, bars, boxes, level, tubes
-from quay import RIVER, P, bridge, crane, dolphins, float_, heap, lattice, truss, way
+from kit import RUST, STEEL, Works, bars, boxes, level
+from quay import bridge, crane, dolphins, float_, heap, lattice, truss, way
 
 STONE = (118, 122, 126)
 
@@ -101,6 +101,3 @@ def stone():
 
 def build():
     return [terminals(), stone()]
-
-
-__all__ = ["build", "GALV", "RIVER", "P", "tubes"]

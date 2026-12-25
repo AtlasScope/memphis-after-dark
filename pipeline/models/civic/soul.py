@@ -47,7 +47,7 @@ def build(m, f):
     m.prism(Polygon(r), 6.05, 6.3, bottom=True, top=True, **black)
     for s in (40.8, 45.0):
         q = P(s, 2.7)
-        m.beam((q[0], 2.4, -q[1]), (q[0], 6.05, -q[1]), 0.1, 0.1, **black)
+        m.beam((q[0], 2.4, -q[1]), (q[0], 6.05, -q[1]), 0.1, 0.1, caps=True, **black)
     # Yard to the north under a brown roof, and the wing behind it.
     blk(m, 14.0, 26.0, 17.4, 21.4, 6.0, 6.2, skip="", color=(126, 88, 66), mat=WOOD)
     for u in (14.3, 20.0, 25.7):

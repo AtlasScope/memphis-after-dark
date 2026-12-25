@@ -39,6 +39,14 @@ vec4 cells(vec2 p) {
   return vec4(e, hash12(n + mg), mr);
 }
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+/** Concrete of the shared set without its joints: the inside of one of its slabs, folded back and forth. The joints of these
+ *  paths are drawn here, along the paths and not along the compass. */
+vec4 poured(vec2 en, vec2 ex, vec2 ey) {
+  vec2 q = fract(en / 2.76) * 2.0, way = 1.0 - 2.0 * step(1.0, q); // 1.38 m there and 1.38 m back
+  vec4 d = textureGrad(tDetail, vec3(0.02 + 0.46 * (1.0 - abs(q - 1.0)), 9.0), ex / 3.0, ey / 3.0);
+  d.rg = 0.5 + (d.rg - 0.5) * way;
+  return d;
+}
 
 void main() {
   vec3 w = vWorld;
@@ -181,7 +189,7 @@ void main() {
     wetness = 1.0 - 0.7 * veg;
   }
   if (layer >= 0 && mid > 0.0) {
-    vec4 d = detailLayer(layer, en * scale, ex * scale, ey * scale);
+    vec4 d = layer == 9 ? poured(en * scale, ex * scale, ey * scale) : detailLayer(layer, en * scale, ex * scale, ey * scale);
     albedo *= mix(1.0, 2.0 * d.b, speck * mix(mid * 0.5, 1.0, close));
     N = normalize(N + vec3(-(d.r - 0.5), 0.0, d.g - 0.5) * relief * close);
     cavity *= mix(1.0, saturate(0.5 + d.a), close * 0.5);

@@ -617,18 +617,18 @@ def main():
     for k in ("near", "city", "far", "index", "check"):
         a.add_argument("--" + k, action="store_true")
     a.add_argument("--out", default=str(OUT / "light"))
-    a.add_argument("--only", help="x,y of one tile, for trying things out")
+    a.add_argument("--only", nargs="+", help="only these tiles, each as x,y")
     a.add_argument("--quality", type=int, default=62)
     o = a.parse_args()
     out = Path(o.out)
     sf = Surface()
     stamp(f"lidar sets: {[r for r, _ in sf.sets]}")
     shops = shopfronts()
-    only = tuple(map(int, o.only.split(","))) if o.only else None
+    only = [tuple(map(int, t.split(","))) for t in o.only or []]
     if o.near:
         (out / "near").mkdir(parents=True, exist_ok=True)
         total = 0
-        for x, y in [only] if only else NEAR:
+        for x, y in only or NEAR:
             planes, known = near_tile(sf, shops, x, y)
             if known < 0.35:
                 (out / f"near/{x}_{y}.webp").unlink(missing_ok=True)
@@ -640,7 +640,7 @@ def main():
     if o.city:
         (out / "city").mkdir(parents=True, exist_ok=True)
         total = 0
-        for x, y in [only] if only else [(x, y) for y in range(4, 13) for x in range(4, 13)]:
+        for x, y in only or [(x, y) for y in range(4, 13) for x in range(4, 13)]:
             planes, known = city_tile(sf, shops, x, y)
             if known < 0.02 and planes[0].max() < 0.5:  # woods and fields: the far map will do
                 (out / f"city/{x}_{y}.webp").unlink(missing_ok=True)
@@ -660,7 +660,8 @@ def main():
 
 def far_map(out, shops, quality):
     """The whole region at 40 m. The app shows 0.55 of this map, and the rest as a dot under each lamp, so that distant streets
-    stay strings of dots. The light of floodlights is not drawn as dots, so it is stored that much stronger."""
+    stay strings of dots. Only 0.2 of the light of floodlights is drawn as dots, the bright middle of their wide pools, so it
+    is stored that much stronger."""
     planes, wide = np.zeros((5, 1024, 1024)), np.zeros((3, 1024, 1024))
     planes[3:] = 1
     for y in range(8):
@@ -680,7 +681,7 @@ def far_map(out, shops, quality):
             if f.exists():
                 planes[3][at], planes[4][at] = np.load(f)
     np.save(RAW / "light_far.npy", planes.astype(np.float32))
-    planes[:3] += wide * (1 / 0.55 - 1)
+    planes[:3] += wide * (0.8 / 0.55 - 1)
     b = encode(list(planes), out / "far.webp", quality)
     stamp(f"far: {b} bytes, means " + " ".join(f"{p.mean():.3f}" for p in planes))
 

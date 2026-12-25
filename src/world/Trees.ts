@@ -14,9 +14,10 @@ import { CROWDED, type Skeletons, type TreeTiles } from '../workers/trees.decode
 import { foliageOf, KINDS } from './foliage'
 import { ROOT_MIN, ROOT_SIZE, tileSize } from './quadtree'
 import { BLOCK, TreeDrawing, type Forms, type List } from './treeDrawing'
-import type { HeightAt } from './landWindow'
+import type { EachSurface, HeightAt } from './landWindow'
 import { Undergrowth } from './Undergrowth'
 import type { Ground } from './ground'
+import type { Roads } from './Roads'
 import type { Context, Frame, System } from './World'
 
 interface Limits {
@@ -117,7 +118,8 @@ export class Trees implements System {
   private circle = 1
   private signature = [0, 0]
   private heightAt: HeightAt | undefined
-  private stood = new Float64Array(4)
+  private stood = new Float64Array(5)
+  private readonly eachSurface: EachSurface = (...a) => this.ctx.world?.get<Roads>('roads')?.eachSurface(...a)
   private look = new Vector3()
   private cascades = RADII.map(() => new Float64Array(8))
   private seenFrom = new Float64Array(12)
@@ -229,6 +231,7 @@ export class Trees implements System {
     now[1] = Math.round(y / 8)
     now[2] = Math.round(z / 8)
     now[3] = this.tiles.length
+    now[4] = this.ctx.world?.get<Roads>('roads')?.changes ?? 0
     if (!moved(this.stood, now, 0)) return
     const { place } = d
     feet.count = 0
@@ -242,6 +245,7 @@ export class Trees implements System {
     }
     feet.commit()
     land.wood(x, z, feet.data, feet.count, place, d.records)
+    land.pave(x, z, this.eachSurface)
   }
 
   /** Under a closed roof of leaves the aperture opens by day, as a photographer's would and as it does in dark streets at night. */

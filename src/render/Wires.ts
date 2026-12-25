@@ -6,8 +6,8 @@
  * draw calls, a new view only means a new list, and nothing is stored for a tower but its place and height.
  *
  * Whatever is thinner than a pixel is drawn a pixel wide and pale: as much of the background is covered as the real thing
- * would cover, or up to 1.7 times as much where a pixel is coarser than the eye (plain() in wire_light). That neither
- * flickers nor turns a fine wire into a black line.
+ * would cover, or as many times more as a pixel is coarser than the eye, so that a far wire stands as plainly against the
+ * sky as it does for somebody who is there (plain() in wire_light). That neither flickers nor makes a black line of it.
  */
 import {
   CustomBlending,

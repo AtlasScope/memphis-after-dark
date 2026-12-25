@@ -36,7 +36,7 @@ class Lamps:
     def add(self, at, candela, color=(255, 206, 140), size=0.5):
         c = linear(color)
         self.at.append(at), self.power.append(candela), self.size.append(size)
-        self.tint.append(0.45 + 0.55 * c / (c @ LUMA))
+        self.tint.append(0.45 * np.array([1.0, 1.03, 0.8]) + 0.55 * c / (c @ LUMA))
 
     def __call__(self, p, n):
         """Lux on faces at p that look along n, and the tint of that light."""
@@ -45,7 +45,7 @@ class Lamps:
         slant = (way * np.asarray(n, float)[:, None]).sum(2) / np.sqrt(far + 1e-6)
         lux = np.array(self.power) * np.clip(0.12 + 0.88 * slant, 0, 1) / (far + np.array(self.size) ** 2)
         total = lux.sum(1)
-        return np.maximum(0, total - DIM), lux @ np.array(self.tint) / np.maximum(total, 1e-9)[:, None]
+        return np.maximum(0, total - DIM), (lux @ np.array(self.tint) + DIM) / (total + DIM)[:, None]  # where they hardly reach, things keep their colour
 
 
 def shine(b, light, prog=WITH_LAMPS):

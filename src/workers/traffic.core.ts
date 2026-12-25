@@ -210,7 +210,7 @@ export interface Snapshot {
   vehicles: readonly ArrayLike<number>[]
   scripts: (Scripted | null)[]
   streets: readonly ArrayLike<number>[]
-  /** Those who mesh at ramps: ramp, vehicle, link and seconds, four numbers each, for the two last steps. */
+  /** Those who mesh: lane, vehicle, link and metres, four numbers each, for the two last steps. */
   ramps: readonly number[][]
   /** Buses that have left, and when. */
   gone: ReadonlyMap<number, number>
@@ -279,10 +279,15 @@ const MOST = 24576
 export function createCore(net: Network, streets: Streets): Core {
   const { rules, routes } = streets
   const limit = rules.limit.slice()
-  const { blocks: lanes, length: pieceLength, first: segFirst, segs, traits, to, foes, foe, mine, theirs, zip, zips, gate, gateAt, signal, wait } = rules
+  const { blocks: lanes, length: pieceLength, first: segFirst, segs, traits, from, to, foes, foe, mine, theirs, zip, zips, gate, gateAt, signal, wait } = rules
   const pieces = pieceLength.length
   const links = pieces - lanes
   const { base, clock: clockOf, cycles, state: lit, red } = lamps(net, streets)
+  // Links that end in each block
+  const intoFirst = new Int32Array(lanes + 1)
+  for (let k = 0; k < links; k++) intoFirst[to[k]! + 1]!++
+  for (let p = 0; p < lanes; p++) intoFirst[p + 1]! += intoFirst[p]!
+  const into = Int32Array.from({ length: links }, (_, k) => k).sort((a, b) => to[a]! - to[b]! || a - b)
 
   // Vehicles
   const seg = new Int32Array(MOST)
@@ -324,10 +329,10 @@ export function createCore(net: Network, streets: Streets): Core {
   const etaAt = [new Int32Array(links), new Int32Array(links)] as const
   const waits = new Int32Array(links)
   const waitsAt = new Int32Array(links)
-  // Ramps: who comes, how far away, how soon
+  // Lanes that several links end in: who comes, over which of them, and how far he still has to go
   const zipCount = [new Uint8Array(zips), new Uint8Array(zips)] as const
   const zipWho = [new Int32Array(zips * Z), new Int32Array(zips * Z)] as const
-  const zipEta = [new Float32Array(zips * Z), new Float32Array(zips * Z)] as const
+  const zipFar = [new Float32Array(zips * Z), new Float32Array(zips * Z)] as const
   const zipLink = [new Int32Array(zips * Z), new Int32Array(zips * Z)] as const
   const phase = new Int32Array(cycles.length)
   const trait = new Uint8Array(links)
@@ -444,6 +449,19 @@ export function createCore(net: Network, streets: Streets): Core {
     return true
   }
 
+  /** Whether those in front of somebody who stands wait for each other in a ring, so that nobody would ever move again. */
+  const ring = (i: number): boolean => {
+    let j = i
+    for (let n = 0; n < 32; n++) {
+      let f = ahead[j]!
+      for (let h = seg[j]! + 1; f < 0 && h <= last[j]!; h++) f = back[segs[h * SIZE]!]!
+      if (f < 0 || v[f]! > 0.3) return false
+      if (f === i) return true
+      j = f
+    }
+    return false
+  }
+
   /** Who stands in the way there, for tests. */
   const blocker = (i: number, g: number): number => {
     for (let h = g + 1; h <= last[i]!; h++) if (back[segs[h * SIZE]!]! >= 0) return back[segs[h * SIZE]!]!
@@ -484,6 +502,15 @@ export function createCore(net: Network, streets: Streets): Core {
     if (p >= lanes) booked[to[p - lanes]!]! -= len[i]! + 2.5
   }
 
+  /** Who is farthest along on a piece. */
+  const foremost = (p: number): number => {
+    let w = back[p]!
+    while (w >= 0 && ahead[w]! >= 0) w = ahead[w]!
+    return w
+  }
+  /** Distance that vehicle w needs to somebody in front of him who has this speed. */
+  const reach = (w: number, speed: number): number => room[w]! + v[w]! * tau + Math.max(0, (v[w]! * v[w]! - speed * speed) / (2 * BRAKE))
+
   /** Lets vehicle i in where he belongs if nobody is in the way. */
   const enter = (i: number, speed: number, least: number): boolean => {
     const p = segs[seg[i]! * SIZE]! | 0
@@ -503,8 +530,22 @@ export function createCore(net: Network, streets: Streets): Core {
       if (l >= 0 && state[l] === 1) gap = pieceLength[p]! + d[l]! - leftAt[p]! - len[l]! - pos[i]! - room[i]!
     }
     if (gap < least) return false
+    // Nor may anybody be about to come round the corner
+    if (a < 0 && p < lanes && booked[p]! > 0.1 && pos[i]! - len[i]! < 3) return false
     // Whoever comes from behind must be able to stop
-    if (a >= 0 && pos[i]! - len[i]! - pos[a]! < room[a]! + v[a]! * tau + Math.max(0, (v[a]! * v[a]! - speed * speed) / (2 * BRAKE))) return false
+    const tail = pos[i]! - len[i]!
+    if (a >= 0) {
+      if (tail - pos[a]! < reach(a, speed)) return false
+    } else if (p < lanes) {
+      for (let q = intoFirst[p]!; q < intoFirst[p + 1]!; q++) {
+        const k = into[q]!
+        const on = foremost(lanes + k)
+        const w = on >= 0 ? on : foremost(from[k]!)
+        if (w < 0 || (on < 0 && (seg[w]! >= last[w]! || segs[(seg[w]! + 1) * SIZE]! !== lanes + k))) continue
+        const there = (on >= 0 ? 0 : pieceLength[from[k]!]!) + pieceLength[lanes + k]! - pos[w]!
+        if (there + tail < reach(w, speed)) return false
+      }
+    }
     v[i] = Math.min(speed, Math.max(0, -bt + Math.sqrt(bt * bt + there * there + 2 * BRAKE * gap)))
     state[i] = 1
     enqueue(i, p)
@@ -512,18 +553,48 @@ export function createCore(net: Network, streets: Streets): Core {
     return true
   }
 
+  /**
+   * Speed at which vehicle i finds his place where two streams become one, `far` metres ahead. Whoever can be there first
+   * leads, and everybody else follows him as if he were already in the same lane, so that the gap is there in time.
+   */
+  const mesh = (i: number, k: number, far: number): number => {
+    const is = (step & 1) as 0 | 1
+    const was = (is ^ 1) as 0 | 1
+    const z = zip[k]!
+    const o = z * Z
+    const comers = zipWho[was]
+    const speed = v[i]!
+    const mine = Math.sqrt(speed * speed + 4 * far) - speed
+    let best = FAR
+    for (let q = o, e = o + zipCount[was][z]!; q < e; q++) {
+      const w = comers[q]!
+      if (zipLink[was][q] === k || state[w] !== 1) continue
+      const pace_ = v[w]!
+      const there = zipFar[was][q]! - pace_
+      if (there <= 0) continue
+      const their = Math.sqrt(pace_ * pace_ + 4 * there) - pace_
+      if (their > mine || (their === mine && w > i)) continue
+      const gap = far - there - len[w]! - room[i]!
+      const keep = -bt + Math.sqrt(bt * bt + pace_ * pace_ + 2 * BRAKE * Math.max(gap, 0))
+      best = Math.min(best, far > 12 ? Math.max(keep, speed - 2.5) : keep)
+    }
+    const c = zipCount[is][z]!
+    if (c < Z) {
+      zipWho[is][o + c] = i
+      zipFar[is][o + c] = far
+      zipLink[is][o + c] = k
+      zipCount[is][z] = c + 1
+    }
+    return best
+  }
+
   /** What everybody does next, from what all see now. */
   const decide = (): void => {
     const is = step & 1
-    const was = is ^ 1
     const etas = eta[is]
     const stamps = etaAt[is]
-    const counts = zipCount[is]
-    const comers = zipWho[is]
-    const soon = zipEta[is]
-    const ways = zipLink[is]
     const lastStep = reasons
-    counts.fill(0)
+    zipCount[is].fill(0)
     for (let a = 0; a < count; a++) {
       const i = active[a]!
       const speed = v[i]!
@@ -561,10 +632,12 @@ export function createCore(net: Network, streets: Streets): Core {
         const e = segs[j + END]!
         want = Math.min(want, -soft + Math.sqrt(soft * soft + e * e + 2 * SOFT * Math.max(rem, 0)))
       }
-      // Whoever is in front
+      // Whoever is in front. The tail of the one who left this piece last may still be on it, but behind him somebody else may
+      // have come out of another street, so that the search goes on until there is a vehicle on a piece.
       let gap = FAR
       let front = -1
-      if (lead >= 0) {
+      let found = lead >= 0
+      if (found) {
         gap = pos[lead]! - len[lead]! - x
         front = lead
       } else {
@@ -579,6 +652,10 @@ export function createCore(net: Network, streets: Streets): Core {
       }
       if (p0 < lanes && gate[p0]! >= 0 && x < gateAt[p0]! + 0.5) {
         want = Math.min(want, rails(gate[p0]!, gateAt[p0]! - x, speed))
+        coast = false
+      }
+      if (p0 >= lanes && zip[p0 - lanes]! >= 0) {
+        want = Math.min(want, mesh(i, p0 - lanes, rem))
         coast = false
       }
       const end = last[i]!
@@ -611,6 +688,8 @@ export function createCore(net: Network, streets: Streets): Core {
               } else go = false
             } else if (t & TRAIT.foes && line < speed * (r === 3 ? 2.5 : 4) + 8) go = clear(i, k, r, Math.max(line, 0))
             if (go && r !== 1 && t & 15 && line < speed * 2 + 5) go = fits(i, g) && beyond(i, g, Math.max(line, 0))
+            // One of a ring has to give in and to squeeze into the junction
+            if (!go && r !== 0 && speed < 0.3 && refused[i]! > 20 && line < 3) go = ring(i)
             if (!go) {
               if (lastStep) reason = `line ${k} rank ${r}${fits(i, g) ? '' : ` full behind ${blocker(i, g)}`}${r && !clear(i, k, r & 3 || 3, Math.max(line, 0)) ? ' crossed' : ''}${beyond(i, g, Math.max(line, 0)) ? '' : ' no room between'}`
               // Whoever stands in the middle of a junction squeezes through soon, or two such would wait for each other
@@ -626,46 +705,22 @@ export function createCore(net: Network, streets: Streets): Core {
                 etas[k] = s
               }
             }
-            if (t & TRAIT.zip) {
-              const z = zip[k]!
-              const my = (rem + size) / Math.max(speed, 1.5)
-              // Those of the other stream who are there first
-              const o = z * Z
-              for (let q = o, e = o + zipCount[was][z]!; q < e; q++) {
-                const w = zipWho[was][q]!
-                if (zipLink[was][q] === k || state[w] !== 1) continue
-                const their = zipEta[was][q]! - 1
-                if (their > my || (their === my && w > i)) continue
-                const after = their + (len[w]! + room[i]!) / Math.max(v[w]!, 1.5) + 0.7
-                if (my < after) want = Math.min(want, Math.max((rem + size) / after, speed - 2.4, 1))
-              }
-              const c = counts[z]!
-              if (c < Z) {
-                comers[o + c] = i
-                soon[o + c] = my
-                ways[o + c] = k
-                counts[z] = c + 1
-              }
-            }
+            if (zip[k]! >= 0) want = Math.min(want, mesh(i, k, rem + size))
           }
         } else if (gate[p]! >= 0 && gateAt[p]! > begins) {
           want = Math.min(want, rails(gate[p]!, rem + gateAt[p]! - begins, speed))
           coast = false
         }
-        if (front < 0) {
+        if (!found) {
           let b = back[p]!
           while (b >= 0 && pos[b]! < begins) b = ahead[b]!
-          if (b >= 0) {
-            gap = rem + pos[b]! - begins - len[b]!
-            front = b
-          } else {
-            const l = left[p]!
-            if (l >= 0 && state[l] === 1) {
-              const tail = d[l]! - leftAt[p]! - len[l]!
-              if (tail < 4) {
-                gap = rem + size + tail
-                front = l
-              }
+          const l = b >= 0 ? b : left[p]!
+          if (l >= 0 && state[l] === 1) {
+            const tail = b >= 0 ? pos[b]! - begins - len[b]! : size + d[l]! - leftAt[p]! - len[l]!
+            found = b >= 0
+            if (rem + tail < gap && (found || tail < size + 4)) {
+              gap = rem + tail
+              front = l
             }
           }
         }
@@ -747,6 +802,21 @@ export function createCore(net: Network, streets: Streets): Core {
       active[kept++] = i
     }
     count = kept
+    // Where two streams met side by side, whoever is ahead now leads
+    for (let a = 0; a < count; a++) {
+      const i = active[a]!
+      const f = ahead[i]!
+      if (f < 0 || pos[f]! >= pos[i]!) continue
+      const next_ = ahead[f]!
+      const b = behind[i]!
+      ahead[i] = next_
+      behind[i] = f
+      ahead[f] = i
+      behind[f] = b
+      if (next_ >= 0) behind[next_] = i
+      if (b >= 0) ahead[b] = f
+      else back[piece[i]!] = f
+    }
   }
   const grow = (): void => {
     cap *= 2
@@ -955,7 +1025,7 @@ export function createCore(net: Network, streets: Streets): Core {
     streets: street.map((a) => a.slice()),
     ramps: zipCount.map((c, s) => {
       const out: number[] = []
-      for (let z = 0; z < zips; z++) for (let q = z * Z; q < z * Z + c[z]!; q++) out.push(z, zipWho[s as 0]![q]!, zipLink[s as 0]![q]!, zipEta[s as 0]![q]!)
+      for (let z = 0; z < zips; z++) for (let q = z * Z; q < z * Z + c[z]!; q++) out.push(z, zipWho[s as 0]![q]!, zipLink[s as 0]![q]!, zipFar[s as 0]![q]!)
       return out
     }),
   })
@@ -1025,7 +1095,7 @@ export function createCore(net: Network, streets: Streets): Core {
           const q = z * Z + c[z]!++
           zipWho[i as 0]![q] = list[j + 1]!
           zipLink[i as 0]![q] = list[j + 2]!
-          zipEta[i as 0]![q] = list[j + 3]!
+          zipFar[i as 0]![q] = list[j + 3]!
         }
       })
     },

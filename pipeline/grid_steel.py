@@ -23,6 +23,8 @@ BEAM, TUBE, COLUMN, POST, MAST, WIRE, GEAR, RAIL, LEG = range(9)
 HOME = RAW / "power"
 CELL = 0.25  # for the sections of beams
 HIGH = 10.5  # what is thin and higher than this hangs, what is lower lies on posts
+# Trees inside the outline of a yard that later photographs do not show: left, right, bottom, top in metres from its middle
+TREES = {90962732: (-60.0, 30.0, 270.0, 420.0)}
 
 
 def rows_of(p):
@@ -109,14 +111,106 @@ class Yard:
         return k, np.stack([x @ u, x @ np.array([-u[1], u[0]]), self.p[k, 2]], 1)
 
 
+def ways(rows):
+    """The directions steel runs in, radians from east to north, each good for its right angle too: strongest first."""
+    d = np.array([(r[1] - r[0])[:2] for r in rows]).reshape(-1, 2)
+    long, turn = np.hypot(*d.T), np.degrees(np.arctan2(d[:, 1], d[:, 0])) % 90
+    out, weight = [], np.where(long > 5, long, 0)
+    total = weight.sum()
+    for _ in range(6):
+        pile = np.histogram(turn, bins=np.arange(0, 91), weights=weight)[0]
+        pile = pile + np.roll(pile, 1) + np.roll(pile, -1)
+        off = (turn - pile.argmax() - 0.5 + 45) % 90 - 45
+        k = np.abs(off) < 1.5
+        if weight[k].sum() < max(40, 0.04 * total):
+            break
+        middle = np.average(off[k], weights=weight[k])
+        k2 = np.abs(off - middle) < 0.7
+        out.append(np.radians(pile.argmax() + 0.5 + (np.average(off[k2], weights=weight[k2]) if weight[k2].sum() else middle)))
+        weight = np.where(np.abs(off) < 3, 0, weight)
+    return out
+
+
+def bands(p, turn, dense):
+    """Lattice beams along one direction. The surveys often show only the zigzag of one, which is no row: a band of points
+    two or three metres wide and up to two deep, without gaps, with nothing beside it. dense: points a metre that a beam
+    has at least. Ends, half width and points of each."""
+    c, s = np.cos(turn), np.sin(turn)
+    q = np.stack([p[:, 0] * c + p[:, 1] * s, -p[:, 0] * s + p[:, 1] * c, p[:, 2]], 1)
+    high = np.flatnonzero(q[:, 2] > 5)
+    if len(high) < 30:
+        return []
+    lo = q[high].min(0) - 3
+    i, j, k = np.floor((q[high] - lo) / (1.0, 0.5, 0.5)).astype(int).T
+    n = np.zeros((j.max() + 8, k.max() + 8, i.max() + 4), np.uint16)
+    np.add.at(n, (j, k, i), 1)
+    add = np.cumsum(np.cumsum(np.pad(n, ((1, 0), (1, 0), (0, 0))), 0, np.int32), 1, np.int32)
+    del n
+    box = lambda a, b, w, h: add[a + w, b + h] - add[a, b + h] - add[a + w, b] + add[a, b]
+    found = []
+    total = add.sum(2)
+    for wide in (4, 6):
+        sums = total[wide:, 4:] - total[:-wide, 4:] - total[wide:, :-4] + total[:-wide, :-4]
+        for a, b in np.argwhere(sums[2 : -wide - 3, 2:-7] >= 7 * dense) + 2:
+            inside = box(a, b, wide, 4)
+            full = np.flatnonzero(inside > 0)
+            if len(full) < 7:
+                continue
+            for run in np.split(full, np.flatnonzero(np.diff(full) > 3) + 1):
+                u0, u1 = run[0], run[-1] + 1
+                count = int(inside[u0:u1].sum())
+                if u1 - u0 < 7 or len(run) < 0.75 * (u1 - u0) or count < dense * (u1 - u0):
+                    continue
+                # Wires hang below it, so only its sides and what is above it have to be free
+                round_ = box(a - 2, b, wide + 4, 6)[u0:u1] - inside[u0:u1]
+                if round_.sum() < 0.35 * count:
+                    found.append((count - 0.5 * round_.sum(), count, a, b, u0, u1, wide / 2))
+    free, out = np.ones(len(high), bool), []
+    for _, count, a, b, u0, u1, wide in sorted(found, reverse=True):
+        x = q[high] - lo
+        k = np.flatnonzero(free & (x[:, 1] > a * 0.5 - 0.3) & (x[:, 1] < a * 0.5 + wide + 0.3) & (x[:, 2] > b * 0.5 - 0.3) & (x[:, 2] < b * 0.5 + 2.3) & (x[:, 0] >= u0) & (x[:, 0] < u1))
+        if len(k) < 0.7 * count:
+            continue
+        v, z = x[k, 1], x[k, 2]
+        (v0, v1), (z0, z1) = np.percentile(v, [4, 96]), np.percentile(z, [4, 96])
+        core = k[(v > v0 - 0.25) & (v < v1 + 0.25) & (z > z0 - 0.25) & (z < z1 + 0.25)]
+        t = np.unique(x[core, 0].astype(int))
+        # Bundles of wires are narrow, and so is a bus with its fittings. A wire that climbs through the band is narrow in
+        # every single piece of it, a beam is as wide in each as it is in all
+        piece = (x[core, 0] / 2).astype(int)
+        near = [np.ptp(x[core[piece == m], 1:3], axis=0).max() for m in np.unique(piece)]
+        if len(t) < 0.7 * (u1 - u0) or max(v1 - v0, z1 - z0) < 0.6 or np.median(near) < max(0.6, 0.62 * max(v1 - v0, z1 - z0)):
+            continue
+        if u1 - u0 < 10 and len(core) < max(60, 2 * dense * (u1 - u0)):
+            continue
+        # Three phases side by side are flat and leave gaps between them. The zigzag of a beam fills its middle: 34 beams of
+        # Cordova and Freeport have 8 percent of their points or more in the emptiest third of their width, tubes 6 or less
+        flat = np.mean(np.abs(x[core, 2] - np.median(x[core, 2])) < 0.2)
+        line = x[core, 1] - np.polyval(np.polyfit(x[core, 0], x[core, 1], 1), x[core, 0])
+        left, right = np.percentile(line, [5, 95])
+        pile = np.sort(np.histogram(line, bins=np.linspace(left, right, max(6, int((right - left) / 0.1)) + 1))[0])
+        gaps = pile[: max(2, len(pile) // 3)].sum() / max(pile.sum(), 1)
+        if gaps < (0.1 if flat > 0.7 else 0.075):
+            continue
+        free[core] = False
+        # Its true direction, from its own points
+        w = np.polyfit(x[core, 0], x[core, 1], 1) if u1 - u0 > 14 else (0.0, (v0 + v1) / 2)
+        w = (0.0, (v0 + v1) / 2) if abs(w[0]) > 0.03 else w
+        ends = [np.array([t_, np.polyval(w, t_), (z0 + z1) / 2]) + lo for t_ in (x[core, 0].min(), x[core, 0].max())]
+        a_, b_ = (np.array([e[0] * c - e[1] * s, e[0] * s + e[1] * c, e[2]]) for e in ends)
+        out.append((a_, b_, (max(v1 - v0, 0.4) + max(z1 - z0, 0.4)) / 4 + 0.05, high[core]))
+    return out
+
+
 def section(yard, a, b):
     """The lattice beam a row from a to b belongs to: the box round all steel that runs beside it and is tied to it, left,
-    right, bottom and top in metres from the row. None for a tube or a single piece of steel."""
+    right, bottom and top in metres from the row. None for a tube or a single piece of steel. A fifth number that is not
+    zero says that it is no beam but two conductors side by side, that far from each other, as the high voltages have them."""
     L = np.hypot(*(b - a)[:2])
-    k, q = yard.beside(a, b, 2.4)
+    k, q = yard.beside(a, b, 3.4)
     s, z = q[:, 1], q[:, 2] - (a[2] + (b[2] - a[2]) * np.clip(q[:, 0] / L, 0, 1))
-    ok = (q[:, 0] > -0.3) & (q[:, 0] < L + 0.3) & (np.abs(s) < 2.3) & (np.abs(z) < 2.3)
-    n, bins = 21, max(2, int(round(L)))
+    ok = (q[:, 0] > -0.3) & (q[:, 0] < L + 0.3) & (np.abs(s) < 3.3) & (np.abs(z) < 3.3)
+    n, bins = 29, max(2, int(round(L)))
     i, j = np.round(s[ok] / CELL).astype(int) + n // 2, np.round(z[ok] / CELL).astype(int) + n // 2
     t = np.clip(q[ok, 0] / L * bins, 0, bins - 1).astype(int)
     full = np.zeros((n, n, bins), bool)
@@ -129,20 +223,44 @@ def section(yard, a, b):
         return None
     lo, hi = (part.min(0) - n // 2) * CELL, (part.max(0) - n // 2) * CELL
     side = max(hi - lo)
-    # Lattice beams are deep enough to be told from a tube, not deeper than a man is tall and a bit, and long for their size
-    if not 0.4 < side <= 2.3 or L < max(3.6, 2.6 * side):
+    inner = (s[ok] > lo[0] - 0.2) & (s[ok] < hi[0] + 0.2) & (z[ok] > lo[1] - 0.2) & (z[ok] < hi[1] + 0.2)
+    spread = np.hypot(s[ok][inner].std(), z[ok][inner].std())
+    # Lattice beams are deep enough to be told from a tube, not deeper than a man is tall and a bit, and long for their
+    # size. The points on a tube scatter a hand's breadth round its axis, those on the angles of a beam lie at its corners
+    if not 0.4 < side <= 2.3 or L < max(3.6, 2.6 * side) or spread < 0.19:
         return None
-    return float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1])
+    # It stands free. In a rack full of steel every long piece has others beside it, and none of them is a beam of its own
+    w = (np.arange(n) - n // 2) * CELL
+    out = [np.maximum(np.maximum(l - w, w - h), 0) for l, h in zip(lo, hi)]
+    ring = np.maximum(out[0][:, None], out[1][None])
+    if share[(ring > 0.4) & (ring < 0.9)].mean() > 0.14:
+        return None
+    x, y = s[ok][inner], z[ok][inner]
+    halves = [np.median(x[x < x.mean()]), np.median(x[x >= x.mean()])]
+    if side < 1.1 and L > 7 and y.std() < 0.13 and np.minimum(np.abs(x - halves[0]), np.abs(x - halves[1])).std() < 0.09:
+        return float(halves[0]), float(halves[1]), float(np.median(y)), float(np.median(y)), float(halves[1] - halves[0])
+    # No beam that slender carries itself so far
+    if side < 0.8 and L > 28 * side:
+        return None
+    return float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1]), 0.0
 
 
 def level(yard, rows):
     """Beams, tubes, single rails and hanging wires out of the rows, the longest first; what lies inside a beam goes with it."""
-    rows = [r for r in rows if np.hypot(*(r[1] - r[0])[:2]) > 1.8]
+    out, used = [], np.zeros(len(yard.p), bool)
+    thin = [len(k) / np.hypot(*(b - a)[:2]) for a, b, k in rows if np.hypot(*(b - a)[:2]) > 8]
+    for turn in ways(rows):
+        for t in (turn, turn + np.pi / 2):
+            left = np.flatnonzero(~used)
+            for a, b, half, k in bands(yard.p[left], t, 3.2 * np.median(thin) if thin else 3.0):
+                out.append([BEAM, a, b, half, 0.0])
+                used[left[k]] = True
+    rows = [r for r in rows if np.hypot(*(r[1] - r[0])[:2]) > 1.8 and used[r[2]].mean() < 0.5]
     rows.sort(key=lambda r: -np.hypot(*(r[1] - r[0])[:2]))
     A, B = np.array([r[0] for r in rows]).reshape(-1, 3), np.array([r[1] for r in rows]).reshape(-1, 3)
     D = (B - A)[:, :2]
     D /= np.maximum(np.hypot(*D.T), 1e-6)[:, None]
-    free, out = np.ones(len(rows), bool), []
+    free = np.ones(len(rows), bool)
     for i in range(len(rows)):
         if not free[i]:
             continue
@@ -151,8 +269,8 @@ def level(yard, rows):
         v = np.array([-u[1], u[0]])
         slope = (b[2] - a[2]) / np.hypot(*(b - a)[:2])
         box = section(yard, a, b) if abs(slope) < 0.06 else None
-        beam = box is not None
-        left, right, low, top = box or (0.0, 0.0, 0.0, 0.0)
+        left, right, low, top, pair = box or (0.0, 0.0, 0.0, 0.0, 0.0)
+        beam = box is not None and not pair
         s0, s1, z0, z1 = left - 0.35, right + 0.35, low - 0.35, top + 0.35
         t = np.array([0.0, np.hypot(*(b - a)[:2])])
         near = np.flatnonzero(free & (np.abs(D @ u) > 0.996))
@@ -178,8 +296,30 @@ def level(yard, rows):
         w, h, L = right - left, top - low, np.hypot(*(b - a)[:2])
         # Buses run long and high; short and low pieces are the frames on which switches and breakers stand
         kind = BEAM if beam else RAIL if max(a[2], b[2]) < 5.4 and L < 9 or L < 3.2 else TUBE
-        out.append([kind, a, b, (max(w, 0.3) + max(h, 0.3)) / 4 + 0.05 if beam else 0.055 if kind == TUBE else 0.08])
+        out.append([kind, a, b, (max(w, 0.3) + max(h, 0.3)) / 4 + 0.05 if beam else 0.055 if kind == TUBE else 0.08, pair])
     return out
+
+
+def framed(flat):
+    """Conductors of different phases never touch. What crosses others at its own height again and again is the steel of a
+    rack, not a bus."""
+    a, b = np.array([m[1] for m in flat]).reshape(-1, 3), np.array([m[2] for m in flat]).reshape(-1, 3)
+    d = (b - a)[:, :2]
+    long = np.hypot(*d.T)
+    cross = lambda p, q: p[..., 0] * q[..., 1] - p[..., 1] * q[..., 0]
+    for i, m in enumerate(flat):
+        if m[0] != TUBE:
+            continue
+        den = cross(d[i], d)
+        square = np.abs(den) > 0.8 * long[i] * long
+        den = np.where(square, den, 1.0)
+        r = a[:, :2] - a[i, :2]
+        t, s = cross(r, d) / den, cross(r, d[i]) / den
+        same = np.abs((a[:, 2] + (b - a)[:, 2] * s) - (a[i, 2] + (b - a)[i, 2] * t)) < 0.25
+        n = np.sum(square & same & (np.abs(t - 0.5) < 0.5 + 0.4 / long[i]) & (np.abs(s - 0.5) < 0.5 + 0.4 / long))
+        if n >= max(2, long[i] / 5):
+            m[0], m[3] = RAIL, 0.09
+    return flat
 
 
 def squared(flat):
@@ -213,6 +353,47 @@ def sag(yard, a, b):
     below = a[2] + (b[2] - a[2]) * t - q[:, 2]
     ok = (np.abs(q[:, 1]) < 0.35) & (t > 0.15) & (t < 0.85) & (np.abs(below) < 0.06 * L + 0.3)
     return float(np.clip(np.median(below[ok] / (4 * t[ok] * (1 - t[ok]))), 0, 0.06 * L)) if ok.sum() > 4 else 0.012 * L
+
+
+def hanging(high):
+    """Wires of a yard: a long one hangs so deep that it was read as several rows, one behind the other in one upright
+    plane. Joins them and returns the two ends of each wire, and how far apart its two conductors are."""
+    rows = sorted(((m[1], m[2], m[4]) for m in high), key=lambda r: -np.hypot(*(r[1] - r[0])[:2]))
+    out = []
+    while rows:
+        a, b, pair = rows.pop(0)
+        more = True
+        while more:
+            more = False
+            u = (b - a)[:2] / np.hypot(*(b - a)[:2])
+            v, L = np.array([-u[1], u[0]]), np.hypot(*(b - a)[:2])
+            for k, (c, d, q) in enumerate(rows):
+                w = (d - c)[:2] / np.hypot(*(d - c)[:2])
+                if abs(w @ u) < 0.9996 or max(abs((c - a)[:2] @ v), abs((d - a)[:2] @ v)) > 0.45:
+                    continue
+                if w @ u < 0:
+                    c, d = d, c
+                s, e = (c - a)[:2] @ u, (d - a)[:2] @ u
+                if s > L - 1 and s < L + 7 and abs(c[2] - b[2]) < 0.9:
+                    b = d
+                elif e < 1 and e > -7 and abs(d[2] - a[2]) < 0.9:
+                    a = c
+                else:
+                    continue
+                rows.pop(k)
+                more, pair = True, max(pair, q)
+                break
+        out.append((a, b, pair))
+    return out
+
+
+def beside(a, b, c, d):
+    """Whether the piece from a to b lies near that from c to d, in its direction or square to it."""
+    u, w = (b - a)[:2] / np.hypot(*(b - a)[:2]), (d - c)[:2]
+    L = np.hypot(*w)
+    w = w / L
+    t, s = ((a + b) / 2 - c)[:2] @ w, abs(((a + b) / 2 - c)[:2] @ [-w[1], w[0]])
+    return min(abs(u @ w), abs(u @ [-w[1], w[0]])) < 0.06 and -15 < t < L + 15 and s < 25
 
 
 def rising(yard, a, b, half, top):
@@ -254,10 +435,8 @@ def stand(yard, flat, keep_out):
         feet.append([kind, e, n, top, half, turn, seen])
 
     beams = [m for m in flat if m[0] == BEAM]
-    for kind, a, b, half in sorted(flat, key=lambda m: (m[0] != BEAM, m[0] != TUBE, -np.hypot(*(m[2] - m[1])[:2]))):
+    for kind, a, b, half, *_ in sorted(flat, key=lambda m: (m[0] != BEAM, m[0] != TUBE, -np.hypot(*(m[2] - m[1])[:2]))):
         L, z = np.hypot(*(b - a)[:2]), (a[2] + b[2]) / 2
-        if kind == TUBE and max(a[2], b[2]) > HIGH:
-            continue
         u, turn = (b - a)[:2] / L, float(np.arctan2(*(b - a)[:2][::-1]))
         beam, foot = kind == BEAM, COLUMN if kind == BEAM else LEG if kind == RAIL else POST
         bottom = z - half - 0.3
@@ -285,7 +464,7 @@ def stand(yard, flat, keep_out):
                 if -1.5 < t < L + 1.5 and abs((x - a[:2]) @ v) < 1.5:
                     held.append(float(np.clip(t, 0, L)))
         held.sort()
-        step = 22.0 if beam else 11.0
+        step = 22.0 if beam else 8.0 if kind == RAIL else 11.0 if z < HIGH else 17.0
         # Where nothing was seen: a foot at each end, and between feet that are too far apart
         want = [t for t in (min(0.5, L / 2), max(L - 0.5, L / 2)) if not any(abs(t - h) < (0.3 * L if L < 12 else 4.0) for h in held)]
         if L < 3 and (held or len(want) > 1):
@@ -302,7 +481,7 @@ def stand(yard, flat, keep_out):
 def rest_of(yard, flat, feet):
     """Points that none of the members explains."""
     p, left = yard.p, np.ones(len(yard.p), bool)
-    for kind, a, b, half in flat:
+    for kind, a, b, half, *_ in flat:
         k, q = yard.beside(a, b, half + 0.6)
         L = np.hypot(*(b - a)[:2])
         z = q[:, 2] - (a[2] + (b[2] - a[2]) * np.clip(q[:, 0] / max(L, 1e-6), 0, 1))
@@ -313,7 +492,7 @@ def rest_of(yard, flat, feet):
     return left
 
 
-def alone(p, main):
+def alone(p, main, massive):
     """What stands by itself: masts, instruments on posts, and breakers, as boxes along the main directions of the yard."""
     out = []
     if len(p) < 12:
@@ -336,6 +515,9 @@ def alone(p, main):
         top, filled = float(np.percentile(z, 98)), len(np.unique((z / 0.5).astype(int))) / max(1, (z.max() - 1.0) / 0.5)
         x, y = (a + b) / 2
         at = (float(x * c - y * s), float(x * s + y * c))
+        # A bush or a tree lets some points through and looks loose there. What is no steel lies all round it
+        if massive.n and len(massive.query_ball_point((*at, top / 2 + 0.6), 0.5 * max(w, d) + 1.8)) > 0.25 * len(k):
+            continue
         if top > 9 and filled > 0.45 and max(w, d) < 2.4:
             out.append((MAST, *at, top, float(max(w, d) / 2), main, True))
         elif 2.2 < top < 9 and max(w, d) < 1.3 and filled > 0.4:
@@ -370,27 +552,43 @@ def read_yard(points, steel, outline, towers):
         return [], 0.0
     yard = Yard(p)
     massive = cKDTree(points[~steel & (points[:, 2] > 1.2)].astype(float))
-    flat = squared([m for m in level(yard, rows_of(p)) if not against(massive, m)])
-    beams = [m for m in flat if m[0] == BEAM and (m[1][2] + m[2][2]) / 2 > 6]
+    flat = framed(squared([m for m in level(yard, rows_of(p)) if not against(massive, m)]))
+    beams = [m[:4] for m in flat if m[0] == BEAM and (m[1][2] + m[2][2]) / 2 > 6]
     edge = outline.exterior if outline.geom_type == "Polygon" else outline.boundary
-    keep = []
+    keep, high = [], []
     for m in flat:
-        kind, a, b, half = m
-        L = np.hypot(*(b - a)[:2])
-        if max(a[2], b[2]) > HIGH and kind == TUBE:
-            # Wires that come in are strung from their towers. Those between two beams of the yard belong to it
-            hung = [on_beam(q, beams) for q in (a, b)]
-            if L > 5 and all(h is not None for h in hung) and np.hypot(*(hung[0] - hung[1])[:2]) > 5:
-                keep.append([WIRE, *hung, 0.02, sag(yard, *hung)])
-            continue
+        kind, a, b = m[:3]
         if kind == TUBE and a[2] < 3.2 and edge.distance(shapely.LineString([a[:2], b[:2]])) < 1.6:
             continue  # the fence
-        keep.append(m)
+        if kind != BEAM and max(a[2], b[2]) > HIGH:
+            high.append(m)
+        else:
+            keep.append(m)
+    # High up run rigid buses of 500 kV, as level as a floor, and wires, which hang. A wire is told from a bus by its whole
+    # length: a short piece of it is as straight as a tube
+    long = lambda a, b: np.hypot(*(b - a)[:2])
+    rigid, wires, short = [], [], []
+    for a, b, pair in hanging(high):
+        flatness = abs(b[2] - a[2]) + 2 * sag(yard, a, b)
+        (short if long(a, b) < 14 else rigid if flatness < 0.3 + 0.003 * long(a, b) else wires).append((a, b, pair))
+    for a, b, pair in short:
+        near = any(abs(c[2] - a[2]) + abs(d[2] - b[2]) < 0.6 and beside(a, b, c, d) for c, d, _ in rigid)
+        (rigid if near and long(a, b) > 3 else wires).append((a, b, pair))
+    keep += [[TUBE, a, b, 0.09, pair] for a, b, pair in rigid]
+    for m in [m for m in keep if m[4]]:
+        v = np.r_[(m[2] - m[1])[1], -(m[2] - m[1])[0], 0] / np.hypot(*(m[2] - m[1])[:2]) * m[4] / 2
+        keep.append([m[0], m[1] - v, m[2] - v, m[3]])
+        m[1], m[2] = m[1] + v, m[2] + v
+    for a, b, _ in wires:
+        # Wires that come in are strung from their towers. Those between two beams of the yard belong to it
+        hung = [on_beam(q, beams) for q in (a, b)]
+        if long(a, b) > 4 and all(h is not None for h in hung) and np.hypot(*(hung[0] - hung[1])[:2]) > 5:
+            keep.append([WIRE, *hung, 0.02, sag(yard, *hung)])
     feet = stand(yard, [m for m in keep if m[0] != WIRE], [(e, n, 6.0) for e, n in towers])
     left = rest_of(yard, keep, feet)
     main = direction(keep) if keep else 0.0
     k = left & (edge_distance(edge, p) > 1.6)
-    return [tuple(m) for m in keep] + [tuple(f) for f in feet] + alone(p[k], main), main
+    return [tuple(m) for m in keep] + [tuple(f) for f in feet] + alone(p[k], main, massive), main
 
 
 def on_beam(q, beams):
@@ -436,7 +634,11 @@ def main():
         g = max(g.geoms, key=lambda q: q.area) if g.geom_type != "Polygon" else g
         near = masts[np.hypot(masts[:, 0] - s["e"], masts[:, 1] - s["n"]) < 500] - (s["e"], s["n"])
         near = near[shapely.contains_xy(g.buffer(6), near[:, 0], near[:, 1])] if len(near) else near
-        m, turn = read_yard(s["points"], s["steel"], g, near)
+        q, steel = s["points"], s["steel"]
+        if a["id"] in TREES:
+            w, r, b, t = TREES[a["id"]]
+            steel = steel & ~((q[:, 0] > w) & (q[:, 0] < r) & (q[:, 1] > b) & (q[:, 1] < t))
+        m, turn = read_yard(q, steel, g, near)
         done[a["id"]] = dict(survey=s["survey"], e=s["e"], n=s["n"], turn=turn, members=m)
         n = [sum(1 for q in m if q[0] == k) for k in range(9)]
         print(a["id"], a["tags"].get("name"), round(s["e"]), round(s["n"]), len(s["points"]), "points:", *(f"{x} {w}" for x, w in zip(n, ("beams", "tubes", "columns", "posts", "masts", "wires", "gear", "rails", "legs"))), f"{time.time() - start:.0f} s", flush=True)

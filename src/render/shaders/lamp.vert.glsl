@@ -42,8 +42,8 @@ void main() {
   float front = dot(vec2(v.x, -v.z), vec2(cos(turn), sin(turn))) / max(length(v.xz), 1e-3);
   c *= mix(mix(about.w, 1.0, smoothstep(-0.35, 0.45, front)), 1.0, saturate(t * 1.4 - 0.4));
   float I = c * klm; // kcd
-  // Beyond the detailed part of the light map the pool under the lamp is drawn here, as a soft dot. The wide pools of floodlights are in the map alone.
-  if (about.z < 0.5) I += klm * 0.12 / PI * 0.45 * max(v.y, 0.0) * (1.0 - middleSquare(en));
+  // Beyond the detailed part of the light map the pool under the lamp is drawn here, as a soft dot. Of the wide pools of floodlights it is only the middle.
+  I += klm * 0.12 / PI * (about.z < 0.5 ? 0.45 : 0.2) * max(v.y, 0.0) * (1.0 - middleSquare(en));
 
   float on = more.x > 2.5 ? uGame.y : more.x > 1.5 ? uGame.x : saturate(uLampOn * 1.6 - 0.6 * seed);
   if (more.x > 3.5) {

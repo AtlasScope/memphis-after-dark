@@ -69,7 +69,7 @@ void main() {
     float lit = lens == 0 ? vLit.r : lens == 1 ? vLit.g : vLit.b;
     s.albedo = mix(vec3(0.018), vec3(0.012) + 0.03 * tint, glass);
     s.rough = mix(0.5, 0.2, glass);
-    s.emissive = burning(tint * shape * lit * (lens == 1 ? 11.0 : 5.6) * powerAt(vWorld.xz), 5.0);
+    s.emissive = burning(tint * shape * lit * (lens == 1 ? 11.0 : 5.6) * powerAt(vWorld.xz), 2.9);
   }
   else if (paint == 8) {
     // On the left the hand or the walker, on the right the seconds that are left to reach the other side.
@@ -89,7 +89,7 @@ void main() {
     }
     s.albedo = vec3(0.016);
     s.rough = 0.3;
-    s.emissive = burning(E * powerAt(vWorld.xz), 3.6);
+    s.emissive = burning(E * powerAt(vWorld.xz), 3.0);
   }
   outColor = vec4(shadeSurface(s, vWorld), 1.0);
 }

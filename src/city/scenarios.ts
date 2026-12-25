@@ -13,9 +13,9 @@ export type { Moment } from './calendar'
 
 /**
  * simulation: computed from typical patterns. reconstruction: a dated event rebuilt from sources.
- * observation: a dated record shown as it was measured.
+ * observation: a dated record shown as it was measured. live: read from a public service a moment ago, see src/app/live.ts.
  */
-export type ScenarioKind = 'simulation' | 'reconstruction' | 'observation'
+export type ScenarioKind = 'simulation' | 'reconstruction' | 'observation' | 'live'
 
 /** Levers that hold from one moment to another. */
 export interface Span {

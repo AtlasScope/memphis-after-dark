@@ -23,11 +23,11 @@ def sheer(f, y0, y1, bay, storey, s0=0.0, s1=None, out=0.0, glass=BLUE, frame=IN
     return f.plane(y0, y1, s0, s1, out, win=win, cols=cols, rows=rows, cell=cell, b=b, color=frame, **kw)
 
 
-def shopfront(f, s0, s1, y0, y1, bay=3.2, out=-0.25, color=INK, level=0.02, seed=0.5, b=None):
-    """Glazed ground floor with a stall riser and a transom."""
+def shopfront(f, s0, s1, y0, y1, bay=3.2, out=-0.25, color=INK, level=0.02, seed=0.5, b=None, use=SHOP):
+    """Glazed ground floor with a stall riser and a transom. use: shops drawn by lot, or a room of one kind (+ ONE_ROOM)."""
     n = max(1, round((s1 - s0) / bay))
     w, h = round((s1 - s0) / n * 32) / 32, round((y1 - y0) * 32) / 32
-    win = dict(bay=w, storey=h, w=w - 0.12, h=h - 0.35, lift=0.1, mull=(w / 2, max(0.5, h - 1.25)), bar=0.04, frame=color, glass=(26, 30, 34), recess=0.05, use=SHOP, shop=True, level=level, seed=seed)
+    win = dict(bay=w, storey=h, w=w - 0.12, h=h - 0.35, lift=0.1, mull=(w / 2, max(0.5, h - 1.25)), bar=0.04, frame=color, glass=(26, 30, 34), recess=0.05, use=use, shop=True, level=level, seed=seed)
     return f.plane(y0, y1, s0, s1, out, win=win, cols=n, rows=1, b=b, color=color)
 
 
@@ -74,7 +74,7 @@ def waterford():
                     f.plane(y + 0.08, y + 1.02, s0, s1, o, b=d, color=(34, 34, 36), mat=LATTICE)
                     S.face(f.p(s0, -0.4), f.p(s0, o)).plane(y + 0.08, y + 1.05, b=d, color=(34, 34, 36), mat=LATTICE)
             # Ground floor
-            shopfront(f, 2.7, f.n - 0.1, -0.2, 3.2, 2.6, out=-0.9, level=0.012) if side == 0 else f.plane(-2, first, 2.6, f.n, out=-0.3, **skin)
+            shopfront(f, 2.7, f.n - 0.1, -0.2, 3.2, 2.6, out=-0.9, level=0.012, use=FLATS + ONE_ROOM) if side == 0 else f.plane(-2, first, 2.6, f.n, out=-0.3, **skin)
             f.plane(-2, -0.2, 2.6, f.n, out=-0.3, **skin)
     # Ends: blank cream walls with one column of slots
     for a, c in (((5.2, 33.4), (-14.8, 33.4)), ((-2.7, -33.6), (16.9, -33.6))):
@@ -110,7 +110,7 @@ def waterford():
     f.text(4.0, 3.92, "Waterford Plaza", 0.62, 0.06, font="lobster", depth=0.05, color=(110, 104, 98), mat=PAINT)
     f = S.face((-8.0, -2.4), (-8.0, -10.4))
     f.block(2.2, 5.8, -1, 3.3, 0.15, -0.2, **skin)
-    shopfront(f, 2.6, 5.4, 0.0, 2.5, 1.4, out=0.17, level=0.03)
+    shopfront(f, 2.6, 5.4, 0.0, 2.5, 1.4, out=0.17, level=0.03, use=FLATS + ONE_ROOM)
     f.text(4.0, 2.72, "200", 0.34, 0.18, font="lora", weight=700, depth=0.03, color=(90, 84, 76))
     S.place(hull.convex_hull, 48)
     return S
@@ -178,7 +178,7 @@ def tower():
         f.block(-0.1, f.n + 0.1, high - 0.1, high + 0.5, 0.45, -1.0, **trim)
         # Base: a giant order of piers three storeys high, open behind the arcades
         n = 6 if half else 4
-        f.grid(-0.2, first - 0.4, n, 1, 1.9, 1.4, 0.9, sill=0.15, foot=FOOT - 1, win=dict(mull=(1.7, 3.3), bar=0.12, frame=(50, 54, 58), glass=(26, 30, 34), use=SHOP, shop=True, level=0.018, seed=0.5 + 0.1 * i), **trim)
+        f.grid(-0.2, first - 0.4, n, 1, 1.9, 1.4, 0.9, sill=0.15, foot=FOOT - 1, win=dict(mull=(1.7, 3.3), bar=0.12, frame=(50, 54, 58), glass=(26, 30, 34), use=OFFICE + ONE_ROOM, shop=True, level=0.018, seed=0.5 + 0.1 * i), **trim)
         f.plane(FOOT - 1, -0.2, out=-0.5, **trim)
         for k in range(n + 1):
             s0, s1 = max(k * f.n / n - 0.97, -0.03), min(k * f.n / n + 0.97, f.n + 0.03)
@@ -197,7 +197,7 @@ def tower():
         for q in (S.face(g.p(0, -2.0), g.p(0)), S.face(g.p(g.n), g.p(g.n, -2.0))):
             q.plane(high, top + 0.1, **trim)
     # Eight-sided turrets of dark glass on a stone foot, a metre behind the walls between them
-    door = dict(bay=1.5, storey=6.5, w=1.46, h=6.4, mull=(0.73, 3.2), bar=0.08, frame=(50, 54, 58), glass=(26, 30, 34), use=SHOP, shop=True, level=0.02, seed=0.52, recess=0.04)
+    door = dict(bay=1.5, storey=6.5, w=1.46, h=6.4, mull=(0.73, 3.2), bar=0.08, frame=(50, 54, 58), glass=(26, 30, 34), use=OFFICE + ONE_ROOM, shop=True, level=0.02, seed=0.52, recess=0.04)
     pane2 = dict(bay=1.40625, storey=1.5, w=1.38, h=1.47, mull=(0, 0), frame=(60, 64, 68), glass=(24, 40, 54), level=0.02, seed=0.58, recess=0.04)
     for k, c in enumerate(((-12.95, -19.1), (12.95, -19.1), (12.95, 19.1), (-12.95, 19.1))):
         q = arc(c, 4.7 / np.cos(np.pi / 8), 22.5, 337.5, 7)

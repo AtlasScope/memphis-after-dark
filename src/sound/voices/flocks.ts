@@ -18,11 +18,11 @@ import { farWet, trace } from './mover'
 import { Slots } from './slots'
 import { astern } from './tow'
 
-/** Lines that talk all the way: the loop, dB(A) at thirty metres, and how many birds it takes to be so loud. */
+/** Lines that talk all the way: the loop, dB(A) at thirty metres, and how many birds it takes to be so loud. A few decibels above nature, as attention lifts a voice out of the hum. */
 const LINES: Partial<Record<Species, readonly [loop: LoopName, level: number, birds: number]>> = {
-  snowGoose: ['snowGeese', 69, 60],
-  canadaGoose: ['honkers', 67, 11],
-  crane: ['cranes', 78, 24],
+  snowGoose: ['snowGeese', 75, 60],
+  canadaGoose: ['honkers', 72, 11],
+  crane: ['cranes', 80, 24],
 }
 /** Those that call one by one: the song, dB(A) at thirty metres, and seconds between two calls of the same bird. */
 const SINGLE: Partial<Record<Species, readonly [song: Bird, level: number, every: number]>> = {

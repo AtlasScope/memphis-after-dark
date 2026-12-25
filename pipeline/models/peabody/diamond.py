@@ -15,7 +15,7 @@ ICE = GRASS + 0.22
 LONG, WIDE, ROUND = 48.8, 18.3, 6.0  # 160 by 60 feet
 RINK = np.array([2.0, 47.0])
 TREE = np.array([9.0, 15.0])
-WARM, GOLD, WHITE, PURPLE, RUBY = (255, 206, 140), (255, 178, 84), (214, 230, 255), (176, 92, 255), (255, 60, 44)
+WARM, GOLD, WHITE, PURPLE, RUBY = (255, 212, 148), (255, 178, 84), (214, 230, 255), (176, 92, 255), (255, 60, 44)
 PIPE = {"color": (222, 220, 212), "mat": PAINT}
 GILT = {"color": (190, 150, 70), "mat": PAINT}
 CLOTH = {"color": (228, 226, 218), "mat": MATTE}
@@ -85,7 +85,7 @@ def tiles(b, shape, y, size=1.7, **kw):
 def lawn(g):
     """Grass and dirt once more, a finger higher, as far as the lamps reach: it is there to carry their light."""
     dirt, track, chalk, turf = field_plan()
-    dry = lambda c: coded(np.array([1.42, 1.12, 0.66]) * (0.5 * (linear(c) @ LUMA) + 0.0525))  # what the season makes of grass
+    dry = lambda c: coded(0.65 * np.array([1.42, 1.12, 0.66]) * (0.5 * (linear(c) @ LUMA) + 0.0525) + 0.35 * linear(c))  # what the season makes of grass
     e = np.linspace(0, SQUARE, 6)
     x, y = (q.ravel()[:, None] for q in np.meshgrid(e, e))
     k = (np.arange(5)[:, None] * 6 + np.arange(5)).ravel()
@@ -311,7 +311,7 @@ def fire(g, c, k):
         for _ in range(5):
             a, q = rng.uniform(0, 6.28), rng.uniform(0.0, 0.2)
             b.lathe([(0.0, 0), (0.09, 0.12), (0.0, rng.uniform(0.35, 0.6))], center=up(c + q * np.array([np.cos(a), np.sin(a)]), GRASS + 0.32), sides=5, color=(255, 150, 52), mat=LAMP, light=0.3, prog=WITH_POWER)
-        g.lamps.add(up(c, GRASS + 0.75), 42, (255, 136, 60), 0.5)
+        g.lamps.add(up(c, GRASS + 0.75), 42, (255, 150, 72), 0.5)
     for p, d in seats(c, k):
         lounger(b, p, d)
 

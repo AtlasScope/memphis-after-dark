@@ -9,12 +9,11 @@ from common import OUT
 from mesh_format import save_bundle
 
 from .kit import *
-from .landing import GALV, RED, RED_DARK
+from .landing import GALV, RED, RED_DARK, RED_LIT
 
 # Middle, heading of its long axis (degrees clockwise from north) and size of the dock of 2014, from the aerial picture
 DOCK = dict(east=46.7, north=-415.7, heading=48.7, length=124.4, width=8.4, deck=1.3)
 SHELTERS = -6.0, 2.5
-RED_LIGHT = lit(RED, 0.3)  # floodlit red after dark, as photographed in 2014 and 2016
 
 
 def fender(b, x, z, side):
@@ -23,12 +22,14 @@ def fender(b, x, z, side):
     y0, y1 = 0.2, 2.75
     p = lambda dx, y, dz: (x + s * dx, y, z + dz)
     a = 0.62
-    glow = dict(color=RED, mat=PAINT, light=RED_LIGHT)
-    quad(b, [p(0.42, y0, a), p(0.42, y0, -a), p(0.42, y1, -a), p(0.42, y1, a)][:: 1 if s > 0 else -1], **glow)
-    quad(b, [p(0.0, y1 - 1.35, -a), p(0.0, y1 - 1.35, a), p(0.30, y1, a), p(0.30, y1, -a)][:: 1 if s > 0 else -1], **glow)
-    quad(b, [p(0.30, y1, a), p(0.42, y1, a), p(0.42, y1, -a), p(0.30, y1, -a)][:: 1 if s > 0 else -1], both=True, **glow)
+    # Lamps at their feet on the deck shine red up the inside, as photographed in 2016; the river side stays dark
+    up_ = lambda k: lambda q: lit(RED_LIT, k) * np.clip(1.15 - 0.42 * (q[:, 1] - y0), 0.15, 1)
+    glow = lambda k: dict(color=RED_LIT, mat=PAINT, light=up_(k))
+    quad(b, [p(0.42, y0, a), p(0.42, y0, -a), p(0.42, y1, -a), p(0.42, y1, a)][:: 1 if s > 0 else -1], **glow(0.04))
+    quad(b, [p(0.0, y1 - 1.35, -a), p(0.0, y1 - 1.35, a), p(0.30, y1, a), p(0.30, y1, -a)][:: 1 if s > 0 else -1], **glow(0.55))
+    quad(b, [p(0.30, y1, a), p(0.42, y1, a), p(0.42, y1, -a), p(0.30, y1, -a)][:: 1 if s > 0 else -1], both=True, **glow(0.1))
     for dz in (-a, a):
-        quad(b, [p(0.42, y0, dz), p(0.42, y1, dz), p(0.30, y1, dz), p(-0.05, y0, dz)], both=True, **glow)
+        quad(b, [p(0.42, y0, dz), p(0.42, y1, dz), p(0.30, y1, dz), p(-0.05, y0, dz)], both=True, **glow(0.22))
 
 
 def winch(b, z):
@@ -63,7 +64,7 @@ def dock():
         for k in range(n):
             z0, z1 = -h + L * k / n, -h + L * (k + 1) / n
             v = [(x, -1.4, z1), (x, -1.4, z0), (x, 1.12, z0), (x, 1.12, z1)]
-            quad(b, v if s > 0 else v[::-1], light=lambda p: lit(RED, 0.15) * np.clip(p[:, 1], 0, 1), color=np.array(RED) * (0.94 + 0.10 * (k % 2)), mat=PAINT, ao=0.9)
+            quad(b, v if s > 0 else v[::-1], light=lambda p: lit(RED, 0.02) * np.clip(p[:, 1], 0, 1), color=np.array(RED) * (0.94 + 0.10 * (k % 2)), mat=PAINT, ao=0.9)
             b.box((x + s * 0.05, 0.1, z0), (0.10, 2.0, 0.14), skip=("-y", "+y"), **hull)
         b.box((x, 1.2, 0), (0.34, 0.24, L), **hull)
     for z, s in ((h, 1), (-h, -1)):

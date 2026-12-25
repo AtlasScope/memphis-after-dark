@@ -5,6 +5,18 @@
 import { clamp, lerp, smoothstep } from '../core/math'
 import { hash01 } from '../core/random'
 
+/** Tries a download three times: a phone on the move loses its connection now and then. */
+export async function again<T>(what: () => Promise<T>, pause = 500): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await what()
+    } catch (e) {
+      if (attempt === 3) throw e
+      await new Promise((ok) => setTimeout(ok, pause * attempt))
+    }
+  }
+}
+
 /** One kind of lamp, as pipeline/lights.py describes it. */
 export interface LampKind {
   name: string
@@ -197,7 +209,7 @@ export function yardAge(east: number, north: number, old: number): number {
   return smoothstep(1, 1.1, ramps) * (1 - smoothstep(edge - 0.02, edge + 0.02, vnoise(east / 260 + 71.3, north / 260 + 71.3)))
 }
 
-type Colour = [r: number, g: number, b: number]
+type Colour = readonly [r: number, g: number, b: number]
 const SODIUM: Colour = [1.95, 0.82, 0.12]
 const WARM_LED: Colour = [1.14, 0.98, 0.72]
 const mix3 = (a: Colour, b: Colour, t: number): Colour => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]

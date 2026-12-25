@@ -6,8 +6,8 @@ type Voice = readonly number[]
 
 // Read from recordings: snow geese in flight, a pair of Canada geese going over a lake, a crow, a crane in a clearing.
 const SNOW: Voice = [-13, 0, -12, -11, -19, -21, -22, -26, -29, -32]
-const LOW: Voice = [-5, 0, -4, -24, -26, -30, -34]
-const HIGH: Voice = [-5, 0, -21, -27, -32, -36]
+const LOW: Voice = [-3, 0, -4, -22, -26, -30, -34]
+const HIGH: Voice = [-1, 0, -21, -27, -32, -36]
 const CROW: Voice = [-30, -20, 0, -13, -20, -24, -25, -27, -28, -29, -30, -32]
 const CRANE: Voice = [0, -7, -13, -13, -14, -19]
 // This one is not measured.
@@ -62,7 +62,7 @@ export const honkers = (rate: number): Clip =>
     const his = own < 0.55
     const f = (his ? 590 + 110 * own : 640 + 110 * own) * between(r, 0.98, 1.02)
     const x = new Float32Array(Math.round(0.42 * rate))
-    if (his) add(x, note(rate, r, 0.12, LOW, (u) => f * (0.68 + 0.1 * u), (u) => 0.8 * arc(u, 0.3, 0.12), 0.7), 0)
+    if (his) add(x, note(rate, r, 0.12, LOW, (u) => f * (0.68 + 0.1 * u), (u) => arc(u, 0.3, 0.12), 0.7), 0)
     add(x, note(rate, r, between(r, 0.14, 0.24), HIGH, (u) => f * (0.93 + 0.08 * Math.min(1, u / 0.1) - 0.1 * u * u), (u) => arc(u, 0.07, 0.45), 0.35), his ? 0.108 * rate : 0)
     return x
   })
@@ -97,7 +97,7 @@ export function caws(rate: number, r: Rng): Float32Array {
   const times = 2 + Math.floor(r() * 3)
   const length = between(r, 0.2, 0.27)
   const x = new Float32Array(Math.round(times * 0.5 * rate))
-  for (let k = 0; k < times; k++) add(x, note(rate, r, length, CROW, (u) => f * (0.84 + 0.16 * Math.sin(Math.PI * Math.pow(u, 0.72))), (u) => arc(u, 0.2, 0.55), 0.5), k * 0.43 * rate, 1 - 0.07 * k)
+  for (let k = 0; k < times; k++) add(x, note(rate, r, length, CROW, (u) => f * (0.81 + 0.19 * Math.sin(Math.PI * Math.pow(u, 0.72))), (u) => arc(u, 0.25, 0.6), 1.1), k * 0.43 * rate, 1 - 0.07 * k)
   return x
 }
 
@@ -108,7 +108,7 @@ export function cries(rate: number, r: Rng): Float32Array {
   const x = new Float32Array(Math.round((times * 0.44 + 0.1) * rate))
   for (let k = 0; k < times; k++) {
     const length = between(r, 0.26, 0.38)
-    add(x, note(rate, r, length, GULL, (u) => f * (u < 0.18 ? 0.72 + 0.32 * Math.sin((Math.PI / 2) * (u / 0.18)) : 1.04 - 0.24 * ((u - 0.18) / 0.82) ** 1.5), (u) => arc(u, 0.1, 0.5), 0.4), k * 0.44 * rate, 1 - 0.12 * k)
+    add(x, note(rate, r, length, GULL, (u) => f * (u < 0.14 ? 0.78 + 0.26 * Math.sin((Math.PI / 2) * (u / 0.14)) : 1.04 - 0.17 * ((u - 0.14) / 0.86) ** 1.3), (u) => arc(u, 0.1, 0.5), 0.4), k * 0.44 * rate, 1 - 0.12 * k)
   }
   return x
 }

@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 
 import refinery_plan as plan
-from kit import ALU, CONC, CONCRETE, DARK, GALV, GRATE, HERE, MATTE, OLD_ALU, PAINT, RUST, SILVER, STEEL, WHITE, Works, bars, boxes, capsules, level, pipe, quads, shell, tubes
+from kit import ALU, CONC, CONCRETE, DARK, GALV, GRATE, HERE, OLD_ALU, PAINT, SILVER, STEEL, WHITE, Works, bars, boxes, capsules, level, pipe, quads, shell, tubes
 
 
 def works():
@@ -360,6 +360,3 @@ def places(mid, west, east):
         east.place(f"refinery-sphere-{int(-e)}", "Pressure sphere", "Holds liquefied gas under pressure. A ball needs the least steel for its volume and has no corner to give way.", "measured",
                    [(e + r * np.cos(a), n + r * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)], y + top, y - 2)
     east.place("refinery-rail", "Refinery sidings", "Six tracks of tank cars beside the loading rack.", basis, [(-1850, -6600), (-1500, -6600), (-1500, -6562), (-1850, -6562)], y + 5, y - 2)
-
-
-__all__ = ["build", "cell", "truss", "basin", "MATTE"]

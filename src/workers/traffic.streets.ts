@@ -67,7 +67,7 @@ export interface Rules {
   /** Last metre of the shared place, on the link itself and on the other one. */
   mine: Float32Array
   theirs: Float32Array
-  /** Links whose traffic merges like a zipper: number of the group, or -1. */
+  /** Links that end in the same lane: number of the group, or -1. */
   zip: Int32Array
   zips: number
   /** Seconds one usually waits before link k. */
@@ -460,7 +460,7 @@ export function buildStreets(net: Network, file: Columns, bridges: readonly Brid
     traits[k] =
       (lit ? TRAIT.signal : c === CONTROL.stop || c === CONTROL.signal ? TRAIT.stop : c === CONTROL.yield ? TRAIT.yield : 0) |
       (met.foes[k + 1]! > met.foes[k]! ? TRAIT.foes : 0) |
-      (met.zip[k]! >= 0 ? TRAIT.zip : 0) |
+      (met.equal[k] ? TRAIT.zip : 0) |
       (t === TURN.left ? TRAIT.left : t === TURN.right ? TRAIT.right : 0)
     wait[k] = lit ? meanWait(net, signal[from[k]!]!, axis[from[k]!]!, t === TURN.left) : c === CONTROL.stop ? 5 : c === CONTROL.yield ? 1.5 : 0
   }
@@ -772,7 +772,7 @@ interface Drawn {
 }
 
 /** Which turns at a junction get in each other's way, and where. */
-function conflicts(d: Drawn): Pick<Rules, 'foes' | 'foe' | 'mine' | 'theirs' | 'zip' | 'zips'> {
+function conflicts(d: Drawn): Pick<Rules, 'foes' | 'foe' | 'mine' | 'theirs' | 'zip' | 'zips'> & { equal: Uint8Array } {
   const near = 2.3
   const n = d.from.length
   const at = new Map<number, number[]>()
@@ -784,6 +784,8 @@ function conflicts(d: Drawn): Pick<Rules, 'foes' | 'foe' | 'mine' | 'theirs' | '
   const found: number[][] = Array.from({ length: n }, () => [])
   const zip = new Int32Array(n).fill(-1)
   let zips = 0
+  // Whether two streams of equal right become one there
+  const equal = new Uint8Array(n)
   const group = new Map<number, number>()
   const free = (k: number): boolean => d.control[d.from[k]!] === CONTROL.free
   /** Both have green at the same time. */
@@ -828,13 +830,15 @@ function conflicts(d: Drawn): Pick<Rules, 'foes' | 'foe' | 'mine' | 'theirs' | '
         const i = list[a]!
         const j = list[b]!
         if (d.from[i] === d.from[j]) continue
-        const same = d.to[i] === d.to[j]
-        if (same && ((free(i) && free(j)) || together(i, j))) {
-          // Nobody has to stop for the other: the two streams mesh
+        if (d.to[i] === d.to[j]) {
           let g = group.get(d.to[i]!)
           if (g === undefined) group.set(d.to[i]!, (g = zips++))
           zip[i] = zip[j] = g
-          continue
+          if ((free(i) && free(j)) || together(i, j)) {
+            // Nobody has to stop for the other: the two streams mesh
+            equal[i] = equal[j] = 1
+            continue
+          }
         }
         const p = lines[a]!
         const q = lines[b]!
@@ -868,7 +872,7 @@ function conflicts(d: Drawn): Pick<Rules, 'foes' | 'foe' | 'mine' | 'theirs' | '
       theirs[foes[k]! + i] = f[i * 3 + 2]!
     }
   })
-  return { foes, foe, mine, theirs, zip, zips }
+  return { foes, foe, mine, theirs, zip, zips, equal }
 }
 
 /** Lanes that wait at a railroad crossing, and where. */

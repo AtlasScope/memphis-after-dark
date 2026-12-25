@@ -6,7 +6,7 @@ plans follow the laser. Where a pipe runs and what stands inside the baghouse is
 import numpy as np
 import shapely
 
-from kit import CONC, CORRUGATED, GALV, OLD_ALU, PAINT, RUST, STEEL, WHITE, Works, bars, boxes, level, shell, tubes
+from kit import CORRUGATED, OLD_ALU, PAINT, STEEL, WHITE, Works, bars, boxes, level, shell, tubes
 from quay import P, bridge, heap, lattice, leg, truss, way
 
 TAN = (182, 170, 152)
@@ -181,6 +181,3 @@ def mill():
 
 def build():
     return [mill()]
-
-
-__all__ = ["build", "CONC", "GALV", "RUST"]

@@ -74,7 +74,7 @@ def east_front(m, f):
             sheet(f, shapely.box(h.bounds[0] - 0.25, h.bounds[1] - 0.26, h.bounds[2] + 0.25, h.bounds[1]), q, right, (0, 1, 0), 0.12, 0.0, color=LIME)
         x0, x1 = (0.0, t0) if not flip else (n, n - t0)
         p, r = up((E - 0.1, S + x0), 12.05), up((E - 0.1, S + x1), 15.55)
-        m.beam(p, r, 0.75, 0.22, color=LIME, mat=MATTE)
+        m.beam(p, r, 0.75, 0.22, caps=True, color=LIME, mat=MATTE)
         s = 0.5 if not flip else n - 0.5
         ribs(m, a, c, [s], FOOT, 12.4, 1.15, 0.5, back=0.6, **B)
         m.box(up((E, S + s), 12.7), (1.3, 0.6, 1.3), color=LIME, mat=MATTE)
@@ -244,7 +244,7 @@ def friary(m, f):
     sheet(m, door, q, right, (0, 1, 0), -0.3, color=(96, 70, 58), mat=WOOD)
     for s0, y0, s1, y1 in ((n - 6.0, 9.4, mid, 14.2), (mid, 14.2, n - 0.6, 9.4)):
         t = lambda s, y: up((W - s, N0 + 0.1), y)
-        m.beam(t(s0, y0 + 0.1), t(s1, y1 + 0.1), 0.5, 0.22, **kw)
+        m.beam(t(s0, y0 + 0.1), t(s1, y1 + 0.1), 0.5, 0.22, caps=True, **kw)
         for k in range(1, 6):
             p = t(s0 + (s1 - s0) * k / 6, y0 + (y1 - y0) * k / 6 + 0.35)
             f.box(p, (0.24, 0.3, 0.24), **kw)

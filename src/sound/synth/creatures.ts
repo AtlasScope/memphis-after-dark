@@ -480,8 +480,12 @@ const SONGS: Record<Bird, (rate: number, r: Rng) => Float32Array> = {
   },
 }
 
+/** They call from the open sky, where nothing answers. */
+const ALOFT: readonly Bird[] = ['crow', 'gull', 'nighthawk', 'swift']
+
 export function bird(rate: number, name: Bird, seed: number): Clip {
   const song = SONGS[name](rate, rng(seed * 17 + name.length))
+  if (ALOFT.includes(name)) return struck(rate, [edges(song, rate, 0.002, 0.03)])
   // Leaves, trunks and walls smear a song on its way.
   const r = rng(seed + 900)
   const x = new Float32Array(song.length + Math.round(0.5 * rate))

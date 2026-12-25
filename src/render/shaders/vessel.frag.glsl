@@ -158,9 +158,11 @@ void main() {
     s.rough = 0.62;
   } else if (mat == 34) {
     // Deck paint worn by boots, wires and rain.
-    float worn = fbm(q * 0.55), spots = fbm(q * 2.4);
+    float worn = fbm(q * 0.55), spots = fbm(q * 2.4), stain = worn * 0.6 + spots * 0.45;
     s.albedo *= 0.82 + 0.4 * worn;
-    s.albedo = mix(s.albedo, RUST * (0.8 + 0.6 * spots), 0.62 * smoothstep(0.52, 0.72, worn * 0.6 + spots * 0.45));
+    // Rust bleeds into the paint around it before it breaks through.
+    s.albedo *= mix(vec3(1.0), vec3(0.98, 0.78, 0.58), smoothstep(0.46, 0.62, stain));
+    s.albedo = mix(s.albedo, RUST * (0.8 + 0.6 * spots), 0.62 * smoothstep(0.54, 0.76, stain));
     s.rough = mix(0.62, 0.34, smoothstep(0.5, 0.62, fbm(q * 0.3 + 4.0)));
     s.normal = normalize(s.normal + (tu * (vnoise(q * 9.0) - 0.5) + tv * (vnoise(q * 9.0 + 5.0) - 0.5)) * 0.10 * fine);
   } else if (mat >= 35 && mat <= 37) {

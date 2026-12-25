@@ -92,7 +92,7 @@ def stair_tower(m, f, a, c, y0, y1, storeys, depth, style, split=(0.27, 0.66), h
         d = -0.75 if k % 2 else -1.75
         lo, hi = (s0 + 0.9, s1 - 0.9) if k % 2 else (s1 - 0.9, s0 + 0.9)
         p, q = P(lo, d), P(hi, d)
-        m.beam((p[0], ya, -p[1]), (q[0], yb, -q[1]), 0.95, 0.22, **white)
+        m.beam((p[0], ya, -p[1]), (q[0], yb, -q[1]), 0.95, 0.22, caps=True, **white)
         e = (hi, s1 - 0.02) if hi > lo else (s0 + 0.02, hi)
         r = [P(e[0], -0.2), P(e[1], -0.2), P(e[1], -depth + 0.1), P(e[0], -depth + 0.1)]
         m.prism(Polygon([(x, y) for x, y in ccw(r)]), yb - 0.2, yb, bottom=True, top=True, **white)

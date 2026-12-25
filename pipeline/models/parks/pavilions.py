@@ -106,10 +106,10 @@ def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
             if not (out == 1 and slot[0] < s < slot[1]):
                 h = H(line, s) - 0.09
                 foot, top = p + o * (0.50 + rng.uniform(-0.03, 0.03)), p + o * 0.25
-                log(b, site.p(*foot, y0 - 0.3), site.p(*(top + rng.uniform(-0.03, 0.03, 2)), y0 + h), r, seed * 100 + k)
+                log(f, site.p(*foot, y0 - 0.3), site.p(*(top + rng.uniform(-0.03, 0.03, 2)), y0 + h), r, seed * 100 + k)
             s += r * 1.93
             k += 1
-        # What closes the wall behind the logs, and the logs seen from inside the room
+        # What closes the wall behind the logs: from afar it stands for them. Then the logs seen from inside the room
         n = 14
         t = np.linspace(0, line.length, n)
         for a, c in zip(t, t[1:]):
@@ -119,6 +119,9 @@ def pavilion(b, f, site, front, back, slot, court, seed, room=6.2):
             v = [site.p(*p, y0 - 0.2), site.p(*q, y0 - 0.2), site.p(*q, y0 + H(line, c) - 0.1), site.p(*p, y0 + H(line, a) - 0.1)]
             warm = c < room + 0.8
             patch(b, v, 1, 1, both=True, uv=[(0, 0), (0, c - a), (3.6, c - a), (3.6, 0)], color=(40, 33, 27), mat=WOOD)
+            o, g = (np.array([-d[1], d[0]]) * out for d in (at(line, a)[1], at(line, c)[1]))
+            skin = [site.p(*(p + o * 0.40), y0 - 0.2), site.p(*(q + g * 0.40), y0 - 0.2), site.p(*(q + g * 0.16), y0 + H(line, c) - 0.1), site.p(*(p + o * 0.16), y0 + H(line, a) - 0.1)]
+            toward(b, skin, (o[0], 0, -o[1]), uv=[(PEELED + a, 0), (PEELED + c, 0), (PEELED + c, 3.4), (PEELED + a, 3.4)], color=np.array(LOG) * 0.80, mat=MIRROR, ao=0.85)
             if warm:
                 (p, d), (q, e) = at(line, a), at(line, c)
                 i, j = np.array([d[1], -d[0]]) * out * 0.03, np.array([e[1], -e[0]]) * out * 0.03

@@ -15,6 +15,7 @@ export const KIND: Record<ScenarioKind, { word: string; meaning: string; sign: B
   simulation: { word: 'Simulation', sign: 'simulated', meaning: 'Computed from typical patterns.' },
   reconstruction: { word: 'Reconstruction', sign: 'reconstructed', meaning: 'A dated event rebuilt from sources.' },
   observation: { word: 'Observation', sign: 'observed', meaning: 'A dated record, shown as it was measured.' },
+  live: { word: 'Live', sign: 'live', meaning: 'Read from public services a moment ago.' },
 }
 
 const WEATHER: readonly (readonly [WeatherKind, string])[] = [

@@ -69,8 +69,8 @@ float meanCover(int pat, float h, float period) {
   if (pat == NONE) return 0.0;
   if (pat == SLOT) return 1.0 - 0.13 / (2.0 * h);
   if (pat == GROOVE) return 1.0 - 0.33 / (2.0 * h);
-  if (pat == STRIPS) return 1.0 - 0.38 / (2.0 * h);
-  if (pat == PICKETS) return 0.24;
+  if (pat == STRIPS) return 1.0 - 0.18 / (2.0 * h);
+  if (pat == PICKETS) return 0.29;
   if (pat == MESH) return 0.66;
   if (pat == TIES) return 0.58;
   if (pat == GRATE) return 0.6;

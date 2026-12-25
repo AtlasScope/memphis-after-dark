@@ -116,6 +116,7 @@ function lampsAt(noon: number, morning: boolean): number {
 export function powerChannel(levers: Readonly<Levers>): Channel {
   const readings = (ms: number): Reading[] => {
     const measured = temperatureIsMeasured(ms) && levers.weather === 'fair'
+    const storm = stormOf2003((ms - STORM_MS) / DAY)
     const one = colossus1(ms, levers)
     const two = colossus2(ms, levers)
     const out: Reading[] = [
@@ -130,7 +131,7 @@ export function powerChannel(levers: Readonly<Levers>): Channel {
       out.push({
         label: 'Without power',
         value: ms < COUNTED ? `${Math.round(100 * levers.outage)} percent of the city` : `${customersDark(ms, levers).toLocaleString('en-US')} customers`,
-        basis: levers.outage < 0.9 && Math.abs(levers.outage - stormOf2003((ms - STORM_MS) / DAY)) < 0.03 ? 'reconstructed' : 'simulated',
+        basis: storm > 0 && Math.abs(levers.outage - storm) < 0.03 ? 'reconstructed' : 'simulated',
         note: `${ms < COUNTED ? '' : `Of about ${round(customers(ms), 1000)} that MLGW supplies. `}Around every substation the districts go dark one after the other.`,
       })
     if (one.compute > 0) {

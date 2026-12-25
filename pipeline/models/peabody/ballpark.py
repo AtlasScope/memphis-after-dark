@@ -591,7 +591,7 @@ def ticket_house(S, f, y0, plaza, steel, pale):
     b, d = S.b, S.d
     if not plaza:
         k = max(1, round(f.n / 2.6))
-        f.cut([box(s - 0.8, 1.05 + y0, s + 0.8, 2.6 + y0) for s in spread(0, f.n, k, ends=False)], LOW, y0 + 4.2, depth=0.3, color=WALL, mat=BRICK, behind=dict(win=dict(bay=1.6, storey=1.55, w=1.6, h=1.55, mull=(0.8, 0), frame=(40, 60, 54), use=SHOP, shop=True, level=0.02), color=(40, 58, 52)))
+        f.cut([box(s - 0.8, 1.05 + y0, s + 0.8, 2.6 + y0) for s in spread(0, f.n, k, ends=False)], LOW, y0 + 4.2, depth=0.3, color=WALL, mat=BRICK, behind=dict(win=dict(bay=1.6, storey=1.55, w=1.6, h=1.55, mull=(0.8, 0), frame=(40, 60, 54), use=OFFICE + ONE_ROOM, shop=True, level=0.02), color=(40, 58, 52)))
         f.block(-0.5, f.n + 0.5, y0 + 3.0, y0 + 3.14, 1.0, **steel)
         return
     door, sheet = f.n * 0.2, f.n * 0.63

@@ -132,6 +132,17 @@ def craggy(b, first=0, scale=(1.0, 1.0), look=None):
     return b
 
 
+def backs(b, first, out, thick, **look):
+    """Closes letters that stand free on a roof: the fronts drawn since `first` (they look along `out`) once more, turned round."""
+    out = np.asarray(out, float)
+    for i in range(first, len(b.p)):
+        if (b.n[i] @ out).min() > 0.999:
+            start = b.count  # the triangles of a piece count from the first vertex of the whole mesh
+            b.add(b.p[i][:, :3] - out * thick, -b.n[i], (b.i[i] - b.i[i].min())[:, ::-1], **look)
+            assert b.count - start == len(b.p[i]) and b.i[i].max() - b.i[i].min() < len(b.p[i])
+    return b
+
+
 def offset(line, d):
     """An open line of a plan moved d metres outwards (left to right seen from outside) with mitred corners."""
     p = np.asarray(line, float)

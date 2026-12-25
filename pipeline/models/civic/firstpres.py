@@ -79,13 +79,15 @@ def front(m, f):
         ribs(m, a, c, [s], 8.0, 9.0, 0.95, 0.42, **B)
         pinnacle(m, (F0 + s, FRONT - 0.05), 9.0, 2.3, **T)
     for d in (-1, 1):
-        m.beam(up((MID + d * (n / 2 + 0.15), FRONT + 0.2), 8.25), up((MID, FRONT + 0.2), 18.05), 0.72, 0.26, **T)
+        m.beam(up((MID + d * (n / 2 + 0.15), FRONT + 0.2), 8.25), up((MID, FRONT + 0.2), 18.05), 0.72, 0.26, caps=True, **T)
     f.lathe([(0.16, 0), (0.10, 0.25), (0.26, 0.5), (0.0, 0.85)], center=up((MID, FRONT + 0.1), 18.1), sides=8, **T)
     stairs(m, (MID, FRONT - 3.0), (MID, FRONT - 0.9), 0.0, 0.75, 6.2, color=(176, 172, 162), mat=CONCRETE)
     blk(m, MID - 3.1, MID + 3.1, FRONT - 0.9, FRONT, -0.5, 0.75, color=(176, 172, 162), mat=CONCRETE)
     # Behind the gable the hall is a short wing with its own roof.
-    for q in (((F0, -14.6), (F0, FRONT)), ((F1, FRONT), (F1, -18.6))):
+    for q in (((F0, -14.3), (F0, FRONT)), ((F1, FRONT), (F1, -18.6))):
         wall(m, *q, FOOT_, 7.8, **B)
+    for u in (F0, F1 - 0.4):  # the shoulders of the front, seen from the side
+        blk(m, u, u + 0.4, FRONT + 0.01, FRONT + 0.41, 7.4, 8.3, **B)
     gable(m, [(F1, FRONT + 0.4), (F1, -14.3), (F0, -14.3), (F0, FRONT + 0.4)], 7.75, 9.6, over=0.12, thick=0.2, **ROOF)
     sheet(m, blob([(0, FOOT_), (2.8, FOOT_), (2.8, 7.8), (0, 10.4)]), up((-2.1, -14.3), 0.0), (-1, 0, 0), (0, 1, 0), **B)
 
@@ -122,7 +124,7 @@ def sanctuary(m, f):
         sheet(m, shapely.Point(n / 2, 17.6).buffer(0.55, 4), at, right, (0, 1, 0), front=-0.25, color=(34, 30, 32), mat=GLASS)
         for d in (-1, 1):
             p, q = up((8.35 + d * 10.75, a[1] + 0.15 * flip), eave + 0.02), up((8.35, a[1] + 0.15 * flip), ridge + 0.5)
-            m.beam(p, q, 0.6, 0.24, **T)
+            m.beam(p, q, 0.6, 0.24, caps=True, **T)
             for i in range(9):  # steps of brick under the slope
                 x, y = 8.35 + d * (0.7 + i * 0.75), ridge - 0.55 - (0.7 + i * 0.75) * 0.99
                 f.box(up((x, a[1] - 0.09 * flip), y), (0.34, 0.5, 0.18), **DARK)
@@ -193,7 +195,7 @@ def wings(m, f):
     rails(m, a, c, [4.95, 8.6], 0.16, 0.08, **DARK)
     buttress(m, a, c, [0.35, n - 0.35], 0.75, [(3.7, 0.75), (7.5, 0.45)], FOOT_, TRIM, slope=1.6, **B)
     for d in (-1, 1):
-        m.beam(up((u1 - 0.12, v0 + h + d * (h + 0.2)), eave), up((u1 - 0.12, v0 + h), ridge + 0.55), 0.6, 0.22, **T)
+        m.beam(up((u1 - 0.12, v0 + h + d * (h + 0.2)), eave), up((u1 - 0.12, v0 + h), ridge + 0.55), 0.6, 0.22, caps=True, **T)
     wall(m, (u1, v1), (-13.4, v1), FOOT_, 0.4, **B)
     wall(m, (u1, v1), (-13.4, v1), 0.4, eave, part=sash, cols=9, rows=2, **B)
     wall(m, (u0, v1), (u0, 7.9), FOOT_, 0.4, **B)
@@ -249,7 +251,7 @@ def chapel(m, f):
     sheet(m, cross, at, right, (0, 1, 0), front=0.12, back=0.0, **T)
     for d in (-1, 1):
         p, q = up((-15.9 + d * 4.8, v0 - 0.3), 10.12), up((-15.9, v0 - 0.3), 11.82)
-        m.beam(p, q, 0.6, 0.22, **T)
+        m.beam(p, q, 0.6, 0.22, caps=True, **T)
         s0, s1 = (0.0, n / 2) if d < 0 else (n / 2, n)
         cuts = [arch_shape(s0 + 0.31 + 0.58 * i, 0.38, 0, 10.0 + (1 - abs(s0 + 0.31 + 0.58 * i - n / 2) / (n / 2)) * 1.6 - 0.42, steps=4) for i in range(8)]
         slant = blob([(s0, 9.35 if d < 0 else 11.0), (s1, 11.0 if d < 0 else 9.35), (s1, 11.75 if d < 0 else 10.1), (s0, 10.1 if d < 0 else 11.75)])

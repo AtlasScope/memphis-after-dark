@@ -411,8 +411,8 @@ def main10(p):
             if rows == 8 and 0 < k < 5:
                 for a in (q, q + trio - 2.02):
                     S.win(a, a + 2.02, y0, y1, rows, 1, single | dict(w=1.1), **pale)
-                ring = oriel(p, S, q + trio / 2, 3.1, 0.95, y0, y1, rows, sash(1.15, 2.2, frame=dark, use=FLATS), tone(pale, 1.03), 0.78, sash(0.66, 2.2, frame=dark, use=FLATS))
-                run(b, ring, [(0, 0), (0.1, 0.04), (0.1, 0.24), (0, 0.3)], y1 - 0.26, caps=False, **tone(pale, 0.95))
+                bow = oriel(p, S, q + trio / 2, 3.1, 0.95, y0, y1, rows, sash(1.15, 2.2, frame=dark, use=FLATS), tone(pale, 1.03), 0.78, sash(0.66, 2.2, frame=dark, use=FLATS))
+                run(b, bow, [(0, 0), (0.1, 0.04), (0.1, 0.24), (0, 0.3)], y1 - 0.26, caps=False, **tone(pale, 0.95))
             else:
                 S.win(q, q + trio, y0, y1, rows, 3, single | own, **pale)
         S.wall(G[-1] + trio, S.L, y0, y1, **pale)

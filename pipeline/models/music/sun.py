@@ -8,9 +8,9 @@ from .kit import *  # noqa: F403
 PLAN = dict(A=(2019.7, -640.5), J=(2024.4, -645.5), C1=(2030.65, -652.2), C2=(2033.05, -651.3), R1=(2036.7, -630.3), R2=(2033.0, -628.2), B1=(2027.6, -625.6), B2=(2024.0, -631.9))
 BASE = 28.15  # the pavement at the corner
 
-BRICKS = dict(color=(112, 74, 58), mat=BRICK)
+BRICKS = dict(color=(116, 84, 67), mat=BRICK)
 PAINTED = dict(color=(146, 108, 96), mat=BRICK)  # the lane side has been painted over
-WEST = dict(color=(96, 62, 54), mat=BRICK)
+WEST = dict(color=(98, 70, 61), mat=BRICK)
 TEETH = dict(color=(76, 50, 42), mat=BRICK)
 STONEWORK = dict(color=(176, 168, 150), mat=STONE)
 WHITE = dict(color=(226, 224, 216), mat=PAINT)

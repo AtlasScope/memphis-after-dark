@@ -319,7 +319,7 @@ def _madison(p, f, conc):
     # Box lamps that wash the wall and the ground before it.
     for s in (3.2, 10.0, 13.1, 18.4):
         f.blocks([(s - 0.55, s + 0.55, 7.72, 8.0)], 0.42, 0.0, faces="flrt", fine=True, **paint(64, 58, 52))
-        quads(p.d, [[f.at(s - 0.55, 7.72, 0.0), f.at(s + 0.55, 7.72, 0.0), f.at(s + 0.55, 7.72, 0.42), f.at(s - 0.55, 7.72, 0.42)]], color=(255, 220, 170), mat=LAMP, light=1.0, prog=WITH_LAMPS)
+        quads(p.d, [[f.at(s - 0.55, 7.72, 0.0), f.at(s + 0.55, 7.72, 0.0), f.at(s + 0.55, 7.72, 0.42), f.at(s - 0.55, 7.72, 0.42)]], color=(255, 220, 170), mat=LAMP, light=0.5, prog=WITH_LAMPS)
         p.lamp(*f.plan(s, 0.5), 7.6, 420.0, "ledWarm")
     # Upright PARK sign: cream letters on coral discs that stand out from a blue blade.
     blue, coral, cream = from_photo(34, 66, 140), from_photo(222, 138, 116), from_photo(244, 236, 212)

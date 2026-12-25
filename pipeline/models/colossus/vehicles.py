@@ -1,7 +1,7 @@
 """Parked vehicles, with bodies from the city's traffic, and the machines that work in the yards. No make."""
 import numpy as np
 
-from .kit import BLACK
+from .kit import BLACK, disc
 from mesh_format import CARPAINT, GLASS, LAMP, MATTE, METAL, PAINT, RUBBER
 
 YELLOW, ORANGE = (222, 164, 28), (214, 88, 28)
@@ -44,6 +44,7 @@ def wheels(b, zs, x, r=0.36, w=0.24, sides=14):
                 n = sides if k > 0.5 else 6
                 ring = [(s * (x + q), r + k * r * np.sin(t), z + k * r * np.cos(t)) for t in np.linspace(0, 2 * np.pi, n + 1)[:-1]]
                 b.flat(ring, [tuple(range(n)) if s < 0 else tuple(range(n - 1, -1, -1))], color=color, mat=mat)
+            disc(b, s * (x - w), r, z, r, -s, sides, color=(18, 18, 19), mat=RUBBER, ao=0.5)
 
 
 def lights(b, z0, z1, w, y):
@@ -68,12 +69,14 @@ def parked(name):
     """A body from the city's traffic (pipeline/models/vehicles) at its middle or plainest level, its lamps dark."""
     def make(b, fine):
         from vehicles import saloon
+        from vehicles.cars import PLASTIC
 
         m, c = saloon.car(name, 1 if fine else 2)
         for k, (at, col, g) in enumerate(zip(m.p, m.c, m.g)):
             at[:, 3] = 0  # which wheel it belongs to
             if (col[:, :3] == (38, 39, 40)).all() and (m.n[k][:, 0] * at[:, 0] > 0.5).all():  # the sides of an open bed look inwards
                 m.n[k], m.i[k] = -m.n[k], m.i[k][:, ::-1]
+            col[(col == (*PLASTIC["color"], PLASTIC["mat"])).all(1)] = (255, 255, 255, CARPAINT)  # so far off the sill is painted, not half the door
             lamp = col[:, 3] == LAMP
             col[lamp, :3] *= 0.7
             col[lamp, 3] = PAINT
@@ -81,6 +84,13 @@ def parked(name):
         if not fine:
             bonnet(m, c)
         b.merge(m)
+        if fine:  # the far wheels seen under the body, and the shade it stands in
+            x, w = c.W / 2 - 0.27, c.W / 2 - 0.16
+            for z in c.axles:
+                for s in (-1, 1):
+                    disc(b, s * (x - 0.01), c.r, z, c.r * 0.96, -s, 10, color=(16, 16, 17), mat=RUBBER, ao=0.4)
+            z0, z1 = c.z0 + 0.22, -c.z0 - 0.22
+            b.flat([(-w, 0.025, z0), (w, 0.025, z0), (w, 0.025, z1), (-w, 0.025, z1)], [(3, 2, 1, 0)], color=(20, 19, 18), mat=MATTE, ao=0.35)
     return make
 
 

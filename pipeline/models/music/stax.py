@@ -7,8 +7,8 @@ gable, the marquee's plan and the lattice mast are measured in the lidar of 2017
 from .kit import *  # noqa: F403
 
 ZERO = 93.9 - NAVD  # the lidar tables were read from this height
-TAN = dict(color=(160, 124, 92), mat=BRICK)
-MIXED = dict(color=(134, 84, 66), mat=BRICK)
+TAN = dict(color=(156, 126, 101), mat=BRICK)
+MIXED = dict(color=(132, 90, 74), mat=BRICK)
 CREAM = dict(color=(214, 204, 178), mat=PAINT)
 TRIM = dict(color=(222, 216, 200), mat=PAINT)
 SHINGLE = dict(color=(62, 60, 58), mat=MATTE)

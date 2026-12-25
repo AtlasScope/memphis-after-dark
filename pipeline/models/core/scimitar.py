@@ -358,6 +358,8 @@ def _shop(p, W, N, M):
     N.hollow(a, e, g - 0.02, under, 2.2, sides="lrt", **IRON)
     N.blocks([(a, e, g - 1, g + 0.03)], 0.0, -2.2, faces="ft", **stone(120, 118, 112))
     N.win(a, e, g + 0.03, under, 1, 2, glass | dict(w=(e - a) / 2, h=under - g - 0.03, bar=0.07, mull=((e - a) / 4, 0)), out=-2.2, color=FRAME, mat=PAINT)
+    for f, a, e in ((W, 0.0, end), (N, M(far), M(0.0))):  # closed above the glass, where the canopy hides it only from above
+        f.blocks([(a, e, under, top)], -0.02, -0.3, faces="fb", **IRON)
     # Canopy with its mitred corner, bulbs along the edge.
     run(b, line, [(0.0, 0.05), (1.5, 0.05), (1.5, 0.0), (1.7, 0.0), (1.7, 0.2), (1.76, 0.24), (1.76, 0.38), (0, 0.4)], under, **IRON)
     for f, a, e in ((W, -1.6, end), (N, M(far), N.L + 1.6)):

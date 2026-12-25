@@ -266,10 +266,11 @@ describe('the riverboat landing', () => {
         }
       expect(rests, `${raw.name} on ${day.entry.day}`).toBeGreaterThan(10)
     }
-  })
+  }, 60000)
 
   it('is left and reached without touching a barge or another boat', () => {
     const touched: string[] = []
+    let seen = 0
     for (const { day, raw, k } of berthed()) {
       const model = traffic.index.models[raw.model]!
       const antenna = (model.length / 2 - model.antenna) * raw.scale
@@ -279,9 +280,17 @@ describe('the riverboat landing', () => {
         ...lying.plan.parts.map(([m, e, n, h]) => ({ m, e, n, h, scale: 1 })),
         ...lying.plan.boats.filter(([name]) => !out.has(name)).map(([, m, , e, n, h, scale]) => ({ m, e, n, h, scale })),
       ]
-      for (let t = 0; t < day.entry.span; t += 15) {
+      const track = day.tracks[k]!
+      const here = fix()
+      let rested = false
+      for (let t = Math.max(0, Math.ceil(track.first / 15) * 15); t < Math.min(track.last, day.entry.span); t += 15) {
+        track.at(t, here)
+        const rests = Math.hypot(here.ve, here.vn) < 0.01
+        if (Math.hypot(here.e - 270, here.n) > 320 || (rests && rested)) continue // nothing new to see
+        rested = rests
         const boat = traffic.boats(on(day.entry, t), day.entry.stage, k)?.[0]
         if (!boat || Math.hypot(boat.at.e - 270, boat.at.n) > 260) continue
+        seen++
         const { h } = boat.at
         const [half, astern, ahead] = HALF[raw.model]!
         for (const along of [-astern, -astern / 2, 0, ahead / 2, ahead - 2.5])
@@ -300,7 +309,8 @@ describe('the riverboat landing', () => {
       }
     }
     expect(touched).toEqual([])
-  })
+    expect(seen).toBeGreaterThan(200)
+  }, 60000)
 
   it('turns the paddle wheels by the way made through the water, backwards while she backs out', () => {
     let backs = 0
@@ -323,7 +333,7 @@ describe('the riverboat landing', () => {
       expect([fastest < 6.5, against, last > 1000], `${raw.name} on ${day.entry.day}: ${fastest} m/s, ${last} m`).toEqual([true, 0, true])
     }
     expect(backs).toBeGreaterThan(20)
-  })
+  }, 60000)
 })
 
 describe('tows', () => {

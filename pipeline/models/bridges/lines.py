@@ -37,6 +37,25 @@ def to_uv(p):
     return d @ AXIS, d @ SIDE
 
 
+def settle(bridge, low=2.0, guess=1.35):
+    """No lidar sees the lower chord of the Memphis & Arkansas Bridge under its deck, so the survey hung it 1.35 m below
+    the road. Its diagonals, which lie open to the lidar, aim at a point 0.64 m further down (median of 129). A photograph
+    from the river (2023) puts the chord 2.0 to 2.1 m below the road, and only there does the lowest steel leave the
+    published clearance of 112 feet. Every end of a member that sits on the chord moves along."""
+    road = np.array(bridge["alignment"]["points"], float)
+    u, _ = to_uv(road)
+    for g in bridge["members"]:
+        if g["name"] in ("bottom_chord", "end_posts", "diagonals", "verticals", "pier_posts", "floorbeams"):
+            m = np.array(g["members"], float)
+            for i in (0, 3):
+                on = np.abs(np.interp(to_uv(m[:, i:i + 3])[0], u, road[:, 1]) - guess - m[:, i + 1]) < 0.4
+                m[on, i + 1] -= low - guess
+            g["members"] = m.tolist()
+
+
+settle(S["memphis_arkansas"])
+
+
 def directions(p):
     """Level unit direction of travel along points (n, 3)."""
     t = np.gradient(np.asarray(p, float)[:, [0, 2]], axis=0)
