@@ -1,0 +1,15 @@
+node_modules
+dist
+.vite
+.vercel
+*.log
+.DS_Store
+.env
+.env.*
+test-results
+playwright-report
+pipeline/.cache
+pipeline/work
+__pycache__
+*.pyc
+.ruff_cache

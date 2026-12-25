@@ -1,0 +1,213 @@
+.dock {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: var(--transport);
+  width: clamp(21.5rem, 27vw, 27rem);
+  padding-right: env(safe-area-inset-right);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  background: var(--panel);
+  border-left: 1px solid var(--hair);
+  box-sizing: border-box;
+  animation: dock-in 240ms var(--ease);
+}
+
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    transform: translateX(1.2rem);
+  }
+}
+
+.dock.small {
+  top: auto;
+  bottom: calc(var(--transport) + 0.6rem);
+  right: var(--right);
+  width: 21rem;
+  max-height: calc(100% - var(--transport) - 1.2rem);
+  border: 1px solid var(--hair);
+}
+
+.dock-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.3rem;
+  padding: 0 0.55rem 0 1.25rem;
+}
+
+.dock-head h2 {
+  font-size: var(--xl);
+  font-weight: 650;
+  font-stretch: 112%;
+  letter-spacing: -0.004em;
+  outline: none;
+}
+
+.dock-grip {
+  display: none;
+}
+
+.dock-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(214 190 140 / 0.35) transparent;
+  padding: 0 1.25rem 1.8rem;
+  touch-action: pan-y;
+  /* What goes on below the edge fades out instead of being cut. */
+  mask-image: linear-gradient(to top, transparent, #000 1.5rem);
+  /* The keyboard stops clear of the tabs above and of the fading edge. */
+  scroll-padding: 3.6rem 0 2.2rem;
+}
+
+.dock h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+  font-size: var(--l);
+  font-weight: 640;
+}
+
+.dock h3 .quiet {
+  font-weight: 420;
+  font-size: var(--s);
+}
+
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 0.2rem;
+  margin: 0 -1.25rem 1rem;
+  padding: 0 0.6rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+}
+
+.tab {
+  padding: 0 0.65rem;
+  color: var(--paper-2);
+  font-weight: 540;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--paper);
+}
+
+.tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 0.65rem;
+  right: 0.65rem;
+  bottom: -1px;
+  height: 2px;
+  background: var(--amber);
+}
+
+.key.wide {
+  width: 100%;
+  border: 1px solid var(--hair-2);
+  font-weight: 560;
+}
+
+.key.wide:hover:not(:disabled) {
+  border-color: var(--brass);
+}
+
+.key.wide:active:not(:disabled) {
+  background: var(--ink-3);
+}
+
+/* Upright phones: a sheet that can be pulled. The tape stays in reach below it. */
+@media (max-width: 700px) and (orientation: portrait), (max-width: 460px) {
+  .dock,
+  .dock.small {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: var(--transport);
+    width: auto;
+    height: var(--sheet, 52dvh);
+    max-height: calc(100dvh - var(--transport) - 3rem);
+    padding-right: 0;
+    border: 0;
+    border-top: 1px solid var(--hair-2);
+    animation-name: sheet-in;
+    transition: height 260ms var(--ease);
+  }
+  .dock.small {
+    height: auto;
+  }
+  /* The strips down to their names, on short phones too. */
+  .dock[data-panel='desk'] {
+    height: var(--sheet, max(52dvh, 27.5rem));
+  }
+  .dock.pulled {
+    transition: none;
+  }
+  .dock-head {
+    cursor: grab;
+    touch-action: none;
+    padding-top: 0.5rem;
+  }
+  .dock-grip {
+    position: absolute;
+    display: block;
+    inset: 0 0 auto;
+    height: 1rem;
+  }
+  .dock-grip i {
+    position: absolute;
+    left: 50%;
+    top: 0.45rem;
+    width: 2.4rem;
+    height: 3px;
+    margin-left: -1.2rem;
+    background: var(--brass);
+    opacity: 0.7;
+  }
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(2rem);
+    }
+  }
+}
+
+@media (max-height: 480px) and (min-width: 461px) {
+  .dock {
+    width: min(24rem, 60vw);
+  }
+  .dock-head {
+    min-height: 2.6rem;
+  }
+  .dock-body {
+    mask-image: linear-gradient(to top, transparent, #000 0.7rem);
+  }
+  /* Short lists fit without scrolling. */
+  .dock.small .dock-body {
+    padding-bottom: 0.7rem;
+  }
+}
+
+@media (max-height: 380px) and (min-width: 461px) {
+  .dock.small {
+    bottom: var(--transport);
+    max-height: calc(100% - var(--transport));
+  }
+  .dock.small .dock-body {
+    padding-bottom: 0;
+  }
+  .dock .share {
+    padding-bottom: 0.7rem;
+  }
+}

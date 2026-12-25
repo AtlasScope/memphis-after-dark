@@ -1,0 +1,284 @@
+{
+ "orpheum": {
+  "e": 408.3,
+  "n": -530.9,
+  "turn": -17.7,
+  "ground": 80.4
+ },
+ "halloran": {
+  "e": 411.1,
+  "n": -607.4,
+  "turn": 59.2,
+  "ground": 80.3
+ },
+ "lorraine": {
+  "e": 219.26,
+  "n": -1152.24,
+  "turn": -120.4,
+  "ground": 77.1
+ },
+ "lorraine_sign": {
+  "e": 178.7,
+  "n": -1199.8,
+  "turn": -30.4,
+  "ground": 77.1
+ },
+ "central_station": {
+  "e": 77.66,
+  "n": -1439.6,
+  "turn": 88.6,
+  "ground": 78.5
+ },
+ "station_platform": {
+  "e": 31.4,
+  "n": -1526.8,
+  "turn": 89.0,
+  "ground": 78.5
+ },
+ "arrive": {
+  "e": 84.1,
+  "n": -1186.6,
+  "turn": 88.55,
+  "ground": 82.4
+ },
+ "powerhouse_cinema": {
+  "e": -30.9,
+  "n": -1378.5,
+  "turn": -1.2,
+  "ground": 80.3
+ },
+ "market": {
+  "e": -15.0,
+  "n": -1455.0,
+  "turn": -0.66,
+  "ground": 79.7
+ },
+ "artspace": {
+  "e": 182.3,
+  "n": -1446.3,
+  "turn": -0.6,
+  "ground": 77.9
+ },
+ "south_line": {
+  "e": -50.0,
+  "n": -1590.0,
+  "turn": 0.0,
+  "ground": 80.6
+ },
+ "wiseacre": {
+  "e": 489.1,
+  "n": -1180.7,
+  "turn": -6.0,
+  "ground": 76.8
+ },
+ "hyatt_centric": {
+  "e": 293.0,
+  "n": -534.4,
+  "turn": 56.0,
+  "ground": 77.7
+ },
+ "caption_hyatt": {
+  "e": 237.7,
+  "n": -557.3,
+  "turn": -30.8,
+  "ground": 80.1
+ },
+ "landing_residences": {
+  "e": 99.2,
+  "n": -621.5,
+  "turn": -30.5,
+  "ground": 80.8
+ },
+ "mobility_center": {
+  "e": 375.0,
+  "n": -477.8,
+  "turn": -18.1,
+  "ground": 81.3
+ },
+ "mlgw": {
+  "e": 440.3,
+  "n": -638.0,
+  "turn": -30.8,
+  "ground": 81.5
+ },
+ "candy_factory": {
+  "e": 187.4,
+  "n": -591.7,
+  "turn": -30.7,
+  "ground": 80.2
+ },
+ "chisca": {
+  "e": 395.9,
+  "n": -734.1,
+  "turn": -30.2,
+  "ground": 78.5
+ },
+ "chisca_annex": {
+  "e": 372.5,
+  "n": -773.7,
+  "turn": -30.3,
+  "ground": 78.8
+ },
+ "lofts_266": {
+  "e": 275.0,
+  "n": -675.2,
+  "turn": -30.0,
+  "ground": 81.9
+ },
+ "old_dominick": {
+  "e": 149.9,
+  "n": -723.0,
+  "turn": -31.0,
+  "ground": 84.9
+ },
+ "guss": {
+  "e": 198.6,
+  "n": -747.2,
+  "turn": -30.7,
+  "ground": 85.2
+ },
+ "the_oliver": {
+  "e": 32.9,
+  "n": -785.7,
+  "turn": -32.0,
+  "ground": 85.2
+ },
+ "museum_lofts": {
+  "e": 268.0,
+  "n": -1083.8,
+  "turn": -30.4,
+  "ground": 76.2
+ },
+ "vance115": {
+  "e": 308.8,
+  "n": -914.0,
+  "turn": -30.6,
+  "ground": 77.8
+ },
+ "slider_inn": {
+  "e": 269.3,
+  "n": -974.0,
+  "turn": -30.4,
+  "ground": 78.9
+ },
+ "tennessee_brewery": {
+  "e": -267.0,
+  "n": -1218.2,
+  "turn": -1.4,
+  "ground": 83.9
+ },
+ "wash_house": {
+  "e": -266.2,
+  "n": -1177.0,
+  "turn": -1.3,
+  "ground": 84.0
+ },
+ "brewery_phase_2": {
+  "e": -185.8,
+  "n": -1182.5,
+  "turn": -0.5,
+  "ground": 83.0
+ },
+ "bottle_shop": {
+  "e": -221.4,
+  "n": -1222.5,
+  "turn": -1.7,
+  "ground": 83.0
+ },
+ "brewery_garage": {
+  "e": -182.0,
+  "n": -1223.0,
+  "turn": -1.5,
+  "ground": 83.0
+ },
+ "lofts_south_bluffs": {
+  "e": -273.9,
+  "n": -1290.2,
+  "turn": -1.0,
+  "ground": 83.9
+ },
+ "emerge": {
+  "e": -211.9,
+  "n": -1312.4,
+  "turn": -1.4,
+  "ground": 83.4
+ },
+ "south_bluffs": {
+  "e": -400.0,
+  "n": -1330.0,
+  "turn": 0.0,
+  "ground": 85.0
+ },
+ "bluff_terrace": {
+  "e": -10.0,
+  "n": -725.0,
+  "turn": -30.5,
+  "ground": 84.5
+ },
+ "bluff_terrace_south": {
+  "e": -96.0,
+  "n": -862.0,
+  "turn": -30.5,
+  "ground": 84.5
+ },
+ "bluff_green": {
+  "e": -388.0,
+  "n": -1532.0,
+  "turn": 0.0,
+  "ground": 84.6
+ },
+ "river_tower": {
+  "e": -693.0,
+  "n": -1658.3,
+  "turn": -1.8,
+  "ground": 86.3
+ },
+ "artesian": {
+  "e": -736.1,
+  "n": -1838.1,
+  "turn": -2.0,
+  "ground": 85.5
+ },
+ "marine_residence": {
+  "e": -1289.8,
+  "n": -2376.6,
+  "turn": -2.6,
+  "ground": 86.4
+ },
+ "church_on_river": {
+  "e": -1107.0,
+  "n": -1972.5,
+  "turn": 21.2,
+  "ground": 83.2
+ },
+ "metal_museum_bluff": {
+  "e": -1322.9,
+  "n": -2367.0,
+  "turn": 0.0,
+  "ground": 86.4
+ },
+ "super8": {
+  "e": -1203.0,
+  "n": -2321.0,
+  "turn": -1.5,
+  "ground": 86.6
+ },
+ "ncrm_admin": {
+  "e": 280.06,
+  "n": -1139.09,
+  "turn": -120.9,
+  "ground": 74.8
+ },
+ "mlgw_garage": {
+  "e": 291.7,
+  "n": -600.8,
+  "turn": -31.0,
+  "ground": 80.3
+ },
+ "station_yard": {
+  "e": 73.85,
+  "n": -1662.0,
+  "turn": 88.786,
+  "ground": 78.5
+ }
+}

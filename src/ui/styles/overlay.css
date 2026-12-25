@@ -1,0 +1,458 @@
+/* Upper left: the credit while it opens, later only what is out of the ordinary. */
+.slate {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: calc(var(--top) + env(safe-area-inset-top)) var(--right) 3.2rem var(--left);
+  transition: opacity var(--calm);
+}
+
+/* The sky is held back behind the credit alone, evenly across the picture as with a graduated filter. What comes later stands on plates. */
+.slate::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 14rem;
+  z-index: -1;
+  opacity: 0;
+  background: linear-gradient(
+    rgb(7 11 20 / var(--shade)) 5rem,
+    rgb(7 11 20 / calc(var(--shade) * 0.86)) 6.2rem,
+    rgb(7 11 20 / calc(var(--shade) * 0.62)) 7.8rem,
+    rgb(7 11 20 / calc(var(--shade) * 0.34)) 9.8rem,
+    rgb(7 11 20 / calc(var(--shade) * 0.13)) 11.8rem,
+    transparent
+  );
+  transition: opacity 900ms;
+}
+
+.slate.credit::before {
+  opacity: 1;
+}
+
+.slate-title {
+  opacity: 0;
+  height: 0;
+  transition: opacity 900ms;
+}
+
+.credit .slate-title {
+  opacity: 1;
+  height: auto;
+}
+
+.slate h1 {
+  font-size: clamp(1.45rem, 1.1rem + 1vw, 2.1rem);
+  font-weight: 720;
+  font-stretch: 116%;
+  letter-spacing: -0.014em;
+  line-height: 1.1;
+}
+
+.slate-wait {
+  color: var(--paper-2);
+  opacity: 0;
+}
+
+.loading .slate-wait {
+  animation: late 1s 5s forwards;
+}
+
+@keyframes late {
+  to {
+    opacity: 1;
+  }
+}
+
+.slate-when {
+  margin-top: 0.35rem;
+  text-wrap: balance;
+  color: var(--paper-2);
+}
+
+/* The title keeps its place in the flow only while it shows, so plates start at the top edge later. */
+.credit .slate-title:not(:last-child) {
+  margin-bottom: 1.1rem;
+}
+
+/* One strip: a paper label at its left end, then what there is to say, then the key that undoes it. */
+.slate-line:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: min(44rem, calc(100vw - 2 * var(--edge)));
+  box-sizing: border-box;
+  padding-right: 0.95rem;
+  background: rgb(7 11 20 / 0.88);
+  pointer-events: auto;
+  transition: opacity var(--calm);
+}
+
+.slate-line:not([hidden]) ~ .slate-line:not([hidden]) {
+  margin-top: 0.4rem;
+}
+
+.slate-line p {
+  display: flex;
+  align-items: center;
+  white-space: pre-wrap;
+}
+
+.slate-line .tag {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  margin-right: 0.8rem;
+  padding: 0.68rem 0.8rem 0.6rem;
+  font-size: var(--m);
+}
+
+.slate-line .tag:last-child {
+  margin-right: 0;
+}
+
+/* On a second row they stand under the lettering of the label. */
+.slate-line > :is(.link, .quiet) {
+  align-self: center;
+  margin: 0.3rem 0 0.3rem 0.8rem;
+}
+
+.asleep .slate:not(.credit) .slate-line:not(.slate-sky) {
+  opacity: 0;
+}
+
+.asleep .slate,
+.asleep .slate-line {
+  pointer-events: none;
+}
+
+/* Lower left: one short text at a time, under a paper label with its name. */
+.caption {
+  position: absolute;
+  left: var(--left);
+  bottom: calc(var(--transport) + 1.1rem);
+  width: min(25rem, calc(100vw - 2.2rem));
+  box-sizing: border-box;
+  padding: 0 1.05rem 0.95rem;
+  background: rgb(7 11 20 / 0.88);
+  pointer-events: auto;
+  animation: caption-in 320ms var(--ease);
+  transition:
+    opacity var(--calm),
+    transform var(--calm) var(--ease);
+}
+
+@keyframes caption-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+}
+
+:is(.caption, .pick-plate) h2 {
+  margin: 0 1.9rem 0.6rem -1.05rem;
+}
+
+:is(.caption, .pick-plate) h2 .tag {
+  padding: 0.62rem 0.9rem 0.54rem 1.05rem;
+  font-size: var(--l);
+  line-height: 1.15;
+}
+
+.caption > .link {
+  margin: 0.5rem 1.3rem 0 0;
+}
+
+@media (pointer: coarse) {
+  .caption > .link {
+    margin: 0 1.3rem -0.5rem 0;
+  }
+}
+
+.caption-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1.2rem;
+  margin-top: 0.45rem;
+  font-size: var(--s);
+}
+
+.caption[data-card='find'] .caption-foot {
+  justify-content: space-between;
+}
+
+.caption-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: var(--paper-2);
+}
+
+.caption-close .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.caption[data-card='hint'],
+.caption[data-card='stand'] {
+  width: auto;
+  max-width: min(25rem, calc(100vw - 2.2rem));
+  padding: 0.62rem 3rem 0.68rem 1.05rem;
+}
+
+/* Two lines of one length, instead of a long one and a word. */
+.caption[data-card='hint'] p,
+.caption[data-card='stand'] p {
+  text-wrap: balance;
+}
+
+.asleep .caption {
+  opacity: 0;
+  transform: translateY(calc(var(--transport) - 2rem));
+  pointer-events: none;
+}
+
+/* What a ride or a find has to say stays readable while the controls are away. */
+.asleep .caption:is([data-card='find'], [data-card='hint'], [data-card='place']) {
+  opacity: 1;
+}
+
+/* The name of what the mouse rests on. */
+.hover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 20rem;
+  overflow: hidden;
+  box-shadow:
+    inset 0 2px var(--c),
+    0 1px 5px rgb(7 11 20 / 0.5);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.asleep .hover,
+.scrubbing .hover {
+  opacity: 0;
+}
+
+/* The name of what was tapped. */
+.pick {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.pick > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.pick-line {
+  width: 1px;
+  height: 1px;
+  background: var(--paper);
+  transform-origin: 0 50%;
+  box-shadow: 0 0 3px rgb(7 11 20 / 0.8);
+}
+
+.pick-dot {
+  width: 9px;
+  height: 9px;
+  margin: -5.5px 0 0 -5.5px;
+  border: 1px solid var(--paper);
+  background: var(--c);
+  box-shadow: 0 0 0 2px rgb(7 11 20 / 0.55);
+}
+
+.pick-plate {
+  box-sizing: border-box;
+  max-width: min(20rem, calc(100vw - 1.3rem));
+  padding: 0 1.05rem 0.75rem;
+  background: rgb(7 11 20 / 0.93);
+  pointer-events: auto;
+}
+
+.pick-plate.bare {
+  padding-top: 0.6rem;
+}
+
+.pick-plate h2 {
+  margin-right: 0;
+}
+
+.pick-plate p {
+  color: var(--paper-2);
+}
+
+.pick-plate .pick-why {
+  margin-top: 0.25rem;
+  font-size: var(--s);
+  line-height: 1.32;
+}
+
+.pick-keys {
+  display: flex;
+  gap: 1.1rem;
+}
+
+.pick-plate :is(h2, p) + .pick-keys {
+  margin-top: 0.35rem;
+}
+
+/* A short note over the picture. */
+.note {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--transport) + 1.1rem);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(30rem, calc(100vw - 2rem));
+  padding: 0.6rem 1.05rem;
+  background: rgb(7 11 20 / 0.92);
+  border: 1px solid var(--hair);
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, 0.5rem);
+  transition:
+    opacity 260ms,
+    transform 260ms var(--ease);
+}
+
+.note.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (max-width: 700px) and (orientation: portrait), (max-width: 460px) {
+  .caption {
+    right: var(--left);
+    width: auto;
+  }
+  /* With a sheet open the caption would lie under it. */
+  .docked :is(.caption, .note) {
+    bottom: auto;
+    top: calc(1rem + env(safe-area-inset-top));
+  }
+}
+
+@media (max-height: 480px) {
+  .caption {
+    max-width: 46vw;
+    bottom: calc(var(--transport) + 0.6rem);
+  }
+  /* One line is enough where height is short; the clock below shows the date anyway. */
+  .slate-line .tag {
+    padding-block: 0.5rem 0.42rem;
+  }
+}
+
+/* The transport says the date as well. */
+@media (max-height: 480px), (max-width: 560px) {
+  .slate-scene > .quiet {
+    display: none;
+  }
+}
+
+/* Beside an open panel. */
+.console .slate-line:not([hidden]) {
+  max-width: calc(100vw - clamp(21.5rem, 27vw, 27rem) - 2 * var(--edge));
+}
+
+@media (max-width: 700px) and (orientation: portrait), (max-width: 460px) {
+  .console .slate-line:not([hidden]) {
+    max-width: calc(100vw - 2 * var(--edge));
+  }
+}
+
+@media (prefers-contrast: more) {
+  :is(.slate-line, .caption, .hover, .pick-plate, .note) {
+    background: var(--ink);
+    outline: 1px solid var(--hair-2);
+  }
+}
+
+/* Behind the lettering until the first picture is finished. */
+#curtain {
+  z-index: 0;
+  transition: opacity 2.2s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+#curtain.up {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.calm #curtain {
+  transition-duration: 0.4s;
+}
+
+/* When there is no picture. */
+#problem {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: rgb(7 11 20 / 0.72);
+  color: var(--paper);
+  font: 420 1rem/1.5 var(--font);
+}
+
+.problem-plate {
+  box-sizing: border-box;
+  max-width: 34rem;
+  padding: 1.6rem 1.8rem 1.7rem;
+  background: var(--panel);
+  border: 1px solid var(--hair-2);
+}
+
+.problem-plate h1 {
+  margin: 0;
+  font-size: var(--xl);
+  font-weight: 680;
+  font-stretch: 112%;
+  line-height: 1.25;
+}
+
+.problem-plate p {
+  margin: 0.7rem 0 1.3rem;
+  color: var(--paper-2);
+}
+
+.problem-plate .key {
+  background: none;
+  border: 1px solid var(--hair-2);
+  border-radius: 2px;
+  color: inherit;
+  font: 600 1rem/1 var(--font);
+  padding: 0 1.2rem;
+  cursor: pointer;
+}
+
+.problem-plate .key:is(:hover, :focus-visible) {
+  border-color: var(--amber);
+  outline: none;
+}
+
+#bench {
+  position: fixed;
+  left: 1rem;
+  top: 1rem;
+  z-index: 2;
+  margin: 0;
+  max-width: calc(100vw - 2rem);
+  box-sizing: border-box;
+  padding: 0.9rem 1.1rem;
+  overflow: auto;
+  background: rgb(7 11 20 / 0.88);
+  color: var(--paper);
+  font: 500 0.92rem/1.55 var(--font);
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+}

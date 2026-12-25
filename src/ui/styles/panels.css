@@ -1,0 +1,1004 @@
+/* Scenarios, on shelves. */
+.shelf + .shelf {
+  margin-top: 1.7rem;
+}
+
+.dock .shelf h3 {
+  font-size: var(--s);
+  font-weight: 560;
+  color: var(--brass);
+}
+
+.scenarios > li {
+  position: relative;
+  border-bottom: 1px solid var(--hair);
+}
+
+.scenario {
+  display: grid;
+  grid-template-columns: 1fr;
+  width: 100%;
+  padding: 0.8rem 0 0.85rem;
+}
+
+.scenario-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.scenario b {
+  font-size: var(--l);
+  font-weight: 640;
+  line-height: 1.4;
+}
+
+.scenario .quiet {
+  font-size: var(--s);
+}
+
+.scenario .text {
+  margin-top: 0.3rem;
+  font-size: var(--m);
+  color: var(--paper-2);
+}
+
+.on > .scenario .text {
+  color: var(--paper);
+}
+
+/* The same lamp as under a key that is down. */
+.on > .scenario b {
+  box-shadow: 0 2px var(--amber);
+}
+
+.on > .scenario .scenario-head {
+  margin-bottom: 0.25rem;
+}
+
+.scenario:hover b {
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.24em;
+}
+
+.scenario[aria-busy='true'] .quiet {
+  color: var(--amber);
+}
+
+.scenario-more {
+  padding-bottom: 0.95rem;
+}
+
+/* A timetable: every row can be pressed, and says so when the pointer comes near. */
+.timetable {
+  line-height: 1.35;
+}
+
+.timetable li {
+  position: relative;
+  border-top: 1px solid var(--hair);
+}
+
+.timetable li:first-child {
+  border-top-color: transparent;
+}
+
+.entry {
+  display: flex;
+  align-items: baseline;
+  gap: 0 0.9rem;
+  width: 100%;
+  padding: 0.42rem 0 0.46rem;
+}
+
+.entry .what {
+  flex: 1;
+  text-wrap: pretty;
+}
+
+.entry .when {
+  min-width: 4.4rem;
+  color: var(--paper-2);
+}
+
+.entry .quiet {
+  text-align: right;
+}
+
+/* Where columns can be shared, the figures get exactly the room they need. */
+@supports (grid-template-columns: subgrid) {
+  .timetable {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: 0.9rem;
+  }
+  .timetable.notched,
+  .timetable.noted {
+    grid-template-columns: max-content auto 1fr;
+  }
+  .timetable li,
+  .entry {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+  }
+  .entry .when {
+    min-width: 0;
+  }
+}
+
+.entry:hover .what {
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.24em;
+}
+
+/* The notch it has on the tape. */
+.notch {
+  --tall: 0.7rem;
+  align-self: start;
+  width: 2px;
+  height: var(--tall);
+  /* Level with the first line of what it stands for. */
+  margin-top: 0.3rem;
+  margin-top: calc((1lh - var(--tall)) / 2);
+  background: var(--paper);
+}
+
+.notch.sky {
+  background: #ffe2b0;
+}
+
+.notch.event {
+  --tall: 1rem;
+  background: var(--amber);
+}
+
+.timetable .past :is(.what, .notch) {
+  opacity: 0.72;
+}
+
+/* The playhead, lying down between what has been and what is to come. */
+.timetable li.next {
+  border-top-color: var(--amber);
+}
+
+.timetable .next::before {
+  content: '';
+  position: absolute;
+  left: -0.35rem;
+  top: calc(-0.31rem - 0.5px);
+  width: 0.5rem;
+  height: 0.62rem;
+  background: var(--amber);
+  clip-path: polygon(0 0, 45% 0, 100% 50%, 45% 100%, 0 100%);
+}
+
+.timetable .next .when {
+  margin-left: 0;
+}
+
+.sources {
+  margin-top: 0.55rem;
+  font-size: var(--s);
+  line-height: 1.45;
+  color: var(--paper-2);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.sources a {
+  color: var(--paper-2);
+}
+
+/* Levers. */
+.levers section {
+  padding: 0 0 1.15rem;
+  margin-bottom: 1.05rem;
+  border-bottom: 1px solid var(--hair);
+}
+
+.levers section > h3 {
+  margin-bottom: 0.5rem;
+}
+
+.lever-line {
+  display: grid;
+  grid-template-columns: 3.4rem 1fr;
+  align-items: center;
+}
+
+.radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0;
+  margin: 0 calc(-1 * var(--room)) 0.3rem;
+  --room: 0.65rem;
+}
+
+/* Seven kinds of weather on one line. */
+.radios.close {
+  --room: 0.42rem;
+}
+
+.radios .key {
+  min-height: 2.35rem;
+  padding: 0 var(--room);
+  color: var(--paper-2);
+  font-weight: 520;
+}
+
+.radios .key[aria-checked='true'] {
+  color: var(--paper);
+}
+
+.radios .lamp::after {
+  left: var(--room);
+  right: var(--room);
+  bottom: 0.32rem;
+}
+
+/* Seven detents on a ruler, backwards to the left, like the shuttle of a tape machine. */
+.radios.shuttle {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0;
+  margin: 0.7rem 0 0;
+  border-top: 1px solid var(--hair-2);
+}
+
+.shuttle .key {
+  align-items: start;
+  min-height: 3.2rem;
+  padding: 0.7rem 0 0;
+  font-size: var(--s);
+  line-height: 1.2;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.shuttle .key::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 1px;
+  height: 0.4rem;
+  background: var(--brass);
+}
+
+.shuttle .lamp::after {
+  left: 50%;
+  right: auto;
+  top: -0.28rem;
+  bottom: auto;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-left: calc(0.5px - 0.35rem);
+  opacity: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%);
+}
+
+.shuttle .lamp[aria-checked='true']::after {
+  opacity: 1;
+}
+
+.shuttle .key:hover::before {
+  height: 0.6rem;
+}
+
+.shuttle .lamp:hover:not([aria-checked='true'])::after {
+  opacity: 0;
+}
+
+.switch {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 2.5rem;
+}
+
+.switch-name small {
+  margin-left: 0.25rem;
+  color: var(--paper-2);
+}
+
+.switch-state {
+  color: var(--paper-2);
+}
+
+.switch-body {
+  position: relative;
+  width: 2.3rem;
+  height: 1.1rem;
+  background: #02040a;
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  border-radius: 2px;
+}
+
+.switch-body::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  bottom: 2px;
+  width: 0.95rem;
+  background: #8c8677;
+  border-radius: 1px;
+  transition:
+    transform var(--quick) var(--ease),
+    background var(--quick);
+}
+
+.switch[aria-checked='true'] .switch-body::after {
+  transform: translateX(calc(2.3rem - 0.95rem - 4px));
+  background: #e4dccb;
+}
+
+.switch:hover .switch-body {
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+
+/* The gauge: black figures on a white staff, and brown water in front of it. */
+.gauge {
+  --gauge-unit: max(1px, 0.0625rem);
+  --lead: 1.1rem;
+  display: grid;
+  grid-template-columns: 4.6rem 1fr;
+  gap: 0 var(--lead);
+}
+
+.gauge-staff {
+  width: 4.6rem;
+  background: var(--paper);
+  overflow: hidden;
+  cursor: ns-resize;
+}
+
+.gauge-paint i {
+  position: absolute;
+  left: 0;
+  width: 0.7rem;
+  height: 3px;
+  margin-top: -1.5px;
+  background: #14100a;
+}
+
+.gauge-paint .ten {
+  width: 1.3rem;
+}
+
+.gauge-paint b {
+  position: absolute;
+  left: 1.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--l);
+  font-weight: 760;
+  font-stretch: 84%;
+  line-height: 1;
+  font-style: normal;
+  color: #14100a;
+}
+
+.gauge-water {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--v) * 100%);
+  /* Like tinted glass: the staff turns brown, its figures stay black. */
+  background: linear-gradient(#c7a677, #a48257);
+  mix-blend-mode: multiply;
+}
+
+.gauge-line {
+  position: absolute;
+  inset: auto 0 calc(var(--v) * 100%);
+  height: 3px;
+  margin-bottom: -1.5px;
+  background: var(--amber);
+  box-shadow: 0 0 0 1px rgb(20 16 10 / 0.55);
+}
+
+.gauge-side {
+  position: relative;
+}
+
+.gauge-value {
+  position: absolute;
+  left: 0;
+  top: 33%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.gauge-value b {
+  display: block;
+  font-size: var(--xxl);
+  font-weight: 600;
+  font-stretch: 94%;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.gauge-marks {
+  position: relative;
+}
+
+.gauge-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: 3.3rem 1fr;
+  gap: 0.4rem;
+  height: var(--room);
+  margin-top: calc(var(--room) / -2);
+  align-items: center;
+  font-size: var(--s);
+}
+
+.gauge-leads {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  width: var(--lead);
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.gauge-leads path {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.gauge-mark b {
+  text-align: right;
+  font-weight: 580;
+}
+
+.gauge-mark span {
+  color: var(--paper-2);
+  white-space: nowrap;
+}
+
+.gauge-mark:hover span {
+  color: var(--paper);
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+}
+
+.gauge-effect {
+  grid-column: 1 / -1;
+  min-height: 2.7em;
+  margin-top: 0.75rem;
+  font-size: var(--m);
+}
+
+.gauge > .link {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 0.3rem;
+}
+
+/* Places. */
+.places h3,
+.rides h3 {
+  margin: 1.35rem 0 0.2rem;
+  color: var(--brass);
+  font-size: var(--m);
+}
+
+.places h3:first-child {
+  margin-top: 0;
+}
+
+.place {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3rem;
+  border-top: 1px solid var(--hair);
+}
+
+.places ul li:first-child {
+  border-top: 0;
+}
+
+.place-go {
+  flex: 1;
+  padding: 0.62rem 0 0.68rem;
+}
+
+.place-go b {
+  display: block;
+  font-weight: 620;
+  font-size: var(--l);
+}
+
+.place-go span {
+  display: block;
+  font-size: var(--s);
+  line-height: 1.4;
+  color: var(--paper-2);
+}
+
+.place-go:hover b,
+.ride:hover b {
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.24em;
+}
+
+.place .icon-key {
+  margin: 0.35rem -0.7rem 0 0;
+  color: var(--paper-2);
+}
+
+.rides h3 {
+  margin-bottom: 0.35rem;
+}
+
+.rides .rest {
+  margin-top: 0.45rem;
+  font-size: var(--s);
+}
+
+.ride {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 0.9rem;
+  width: 100%;
+  padding: 0.6rem 0 0.64rem;
+  border-top: 1px solid var(--hair);
+}
+
+.rides li:first-child .ride {
+  border-top: 0;
+}
+
+.ride b {
+  font-weight: 600;
+}
+
+.ride span:nth-child(2) {
+  grid-column: 1;
+  font-size: var(--s);
+  color: var(--paper-2);
+}
+
+.ride .speed {
+  grid-area: 1 / 2 / 3;
+  align-self: center;
+  color: var(--paper-2);
+}
+
+.ride[aria-pressed='true'] b span:first-child {
+  box-shadow: 0 2px var(--amber);
+}
+
+.find {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--hair);
+}
+
+.finds {
+  margin-top: 0.8rem;
+}
+
+.find h3 {
+  font-size: var(--l);
+  font-weight: 620;
+}
+
+.find p {
+  font-size: var(--m);
+}
+
+.find.open p {
+  color: var(--paper-2);
+}
+
+/* The file on Colossus. */
+.dossier-head {
+  display: flex;
+  align-items: center;
+  margin: 0 -0.6rem 0 0;
+}
+
+.dossier-head .time-date {
+  flex: 1;
+}
+
+.dossier .chart {
+  height: 5.6rem;
+}
+
+.chart-legend .source {
+  flex: 0 0 100%;
+}
+
+.dossier-event {
+  /* Room for the longest event, so that nothing below jumps while the strip is dragged. */
+  min-height: 4.3em;
+  font-size: var(--m);
+}
+
+.dossier-event b {
+  font-weight: 620;
+}
+
+.dossier-event a,
+.dossier .last {
+  white-space: nowrap;
+}
+
+.dossier-ways {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 0.7rem;
+  gap: 0.2rem 1.4rem;
+}
+
+.dossier section {
+  margin-top: 1.7rem;
+}
+
+.dossier section > h3 {
+  margin-bottom: 0.5rem;
+}
+
+.dossier > .quiet {
+  margin: 1.2rem 0 0.9rem;
+  font-size: var(--s);
+}
+
+.dispute {
+  padding: 0.75rem 0 0.85rem;
+  border-top: 1px solid var(--hair);
+}
+
+.dispute h4 {
+  margin-bottom: 0.3rem;
+  font-size: var(--l);
+  font-weight: 620;
+}
+
+.dispute dl > div {
+  margin-bottom: 0.45rem;
+  font-size: var(--m);
+}
+
+.dispute dt,
+.dispute dd {
+  display: inline;
+}
+
+.dispute dt {
+  margin-right: 0.35em;
+  font-weight: 620;
+}
+
+.dispute dt::after {
+  content: ':';
+}
+
+.dispute > p {
+  font-size: var(--m);
+  color: var(--paper-2);
+}
+
+.fold {
+  border-top: 1px solid var(--hair);
+}
+
+.fold summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.6rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--l);
+  font-weight: 580;
+}
+
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold summary .quiet {
+  font-size: var(--s);
+  font-weight: 420;
+}
+
+.fold summary::after {
+  content: '';
+  width: 0.42rem;
+  height: 0.42rem;
+  margin: -0.2rem 0.35rem 0 auto;
+  border: solid var(--brass);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.fold[open] summary::after {
+  margin-top: 0.2rem;
+  transform: rotate(225deg);
+}
+
+.fold summary:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--brass);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.24em;
+}
+
+.facts {
+  padding: 0.1rem 0 0.9rem;
+}
+
+.facts li {
+  padding: 0.55rem 0 0.6rem;
+}
+
+.facts li + li {
+  border-top: 1px solid var(--hair);
+}
+
+.facts .sources {
+  margin-top: 0.25rem;
+}
+
+.dossier-labels {
+  padding-bottom: 0.9rem;
+  font-size: var(--s);
+}
+
+.dossier-labels > div {
+  padding: 0.35rem 0;
+}
+
+.dossier-labels dt {
+  font-weight: 580;
+}
+
+.dossier-labels dd {
+  color: var(--paper-2);
+}
+
+/* Date and time. */
+.time section {
+  margin-top: 1.4rem;
+}
+
+.time-date {
+  font-size: var(--xl);
+  font-weight: 580;
+  line-height: 1.25;
+}
+
+.time-set {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0.7rem 0 0 -0.55rem;
+}
+
+.time-set .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.time-set .icon-key {
+  width: 2.2rem;
+}
+
+/* The browser's own clock button only takes room the figures need. */
+.time-set input[type='time']::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.ui input {
+  min-width: 0;
+  height: 2.4rem;
+  box-sizing: border-box;
+  padding: 0 0.6rem;
+  background: #02040a;
+  border: 1px solid var(--hair-2);
+  border-radius: 2px;
+  color-scheme: dark;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ui input:hover {
+  border-color: var(--brass);
+}
+
+.time-set input[type='date'] {
+  flex: 1.4;
+}
+
+.time-set input[type='time'] {
+  flex: 1;
+  margin-left: 0.3rem;
+}
+
+/* The narrowest phones: the hour under the date, so that the year stays readable. */
+@media (max-width: 374px) {
+  .time-set {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+  }
+  .time-set input[type='time'] {
+    grid-column: 2;
+    margin-left: 0;
+  }
+}
+
+.time-level {
+  margin: 0.15rem 0 0.7rem;
+}
+
+.time-level b {
+  font-weight: 640;
+}
+
+.chart {
+  position: relative;
+  height: 4.6rem;
+  background: #02040a;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.time-river .chart:last-of-type {
+  height: 5.6rem;
+}
+
+.chart canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.chart-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--amber);
+  pointer-events: none;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 0.25rem 0 0.8rem;
+  font-size: var(--xs);
+  color: var(--paper-2);
+}
+
+.time section > .quiet {
+  margin-top: 0.8rem;
+  font-size: var(--s);
+}
+
+.time section > h3 {
+  margin-bottom: 0.45rem;
+}
+
+/* Keep this moment, and More. */
+.share {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.share-link {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.link-field {
+  width: 100%;
+  font-size: var(--s);
+  color: var(--paper-2);
+}
+
+.more-item {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  width: 100%;
+  min-height: max(3rem, 46px);
+  border-top: 1px solid var(--hair);
+  font-size: var(--l);
+}
+
+@media (max-height: 480px) {
+  .more-item {
+    min-height: max(2.7rem, 44px);
+  }
+  /* The keys say it well enough where there is hardly room for them. */
+  .share > .quiet {
+    display: none;
+  }
+}
+
+.more-item .icon {
+  color: var(--brass);
+}
+
+.more-item[aria-pressed='true'] .icon {
+  color: var(--amber);
+}
+
+@media (pointer: coarse) {
+  .fold summary {
+    min-height: max(2.75rem, 44px);
+  }
+  .ui input {
+    height: max(2.75rem, 44px);
+    /* Smaller than 16 px makes phones zoom the page when the field is touched. */
+    font-size: 16px;
+  }
+  .switch,
+  .radios .key {
+    min-width: 44px;
+    min-height: max(2.75rem, 44px);
+  }
+  .time-set .icon-key::before {
+    content: '';
+    position: absolute;
+    inset: 0 -0.45rem;
+  }
+  /* By padding, not by height: a shared grid leaves its lines at the top. */
+  .entry {
+    padding-block: 0.76rem;
+    padding-block: max(0.46rem, calc((44px - 1lh) / 2));
+  }
+  /* The staff's own marks a fingertip apart, and the reading in the gap that leaves. */
+  .gauge {
+    --lead: 2.3rem;
+  }
+  .gauge-value {
+    top: 49%;
+  }
+  /* A source is a short line of small type: the room above and below belongs to it. */
+  .sources a,
+  .dossier-event a {
+    position: relative;
+    display: inline-block;
+  }
+  .dossier-ways {
+    margin-top: 1.2rem;
+  }
+  .sources a::before,
+  .dossier-event a::before {
+    content: '';
+    position: absolute;
+    inset: min(-1.1rem, (1lh - 44px) / 2) -0.7rem;
+  }
+  .sources:has(a + a) {
+    margin-top: 0;
+  }
+  .sources:has(a + a) a {
+    padding: 0.95rem 0;
+  }
+  .sources:has(a + a) a::before {
+    inset: 0 -0.2rem;
+  }
+}

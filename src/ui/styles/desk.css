@@ -1,0 +1,605 @@
+.bank {
+  /* Heights that the scale at the side has to know as well. */
+  --value: 4.1rem;
+  --keys: 1.5rem;
+  --between: 0.2rem;
+  --over: 0.25rem;
+  --under: 0.5rem;
+  --fader: 9.2rem;
+  position: relative;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: 1.35rem repeat(6, minmax(0, 1fr));
+  margin: 0 -1.25rem;
+  padding: 0 0.7rem 0 0.35rem;
+}
+
+.strip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  border-left: 1px solid var(--hair);
+  transition: opacity var(--quick);
+}
+
+/* Out of the mix, but still legible: 0.64 keeps the figures above 4.5:1. */
+.strip:is(.out, .silent) :is(.strip-value, .strip-fader) {
+  opacity: 0.64;
+}
+
+.strip-value {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: var(--value);
+  padding: 0.55rem 0 0 0.4rem;
+  overflow: hidden;
+}
+
+.strip-value b {
+  display: block;
+  font-size: var(--xl);
+  font-weight: 620;
+  font-stretch: 86%;
+  letter-spacing: -0.01em;
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+
+.strip-value b.long {
+  font-size: var(--l);
+  font-stretch: 74%;
+}
+
+.strip-value .unit {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--xs);
+  font-stretch: 80%;
+  line-height: 0.95rem;
+  color: var(--paper-2);
+}
+
+.strip-value .unit i {
+  display: block;
+}
+
+.strip-value .mark {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.3rem;
+}
+
+.strip-value .basis {
+  width: 0.38rem;
+  height: 0.38rem;
+  border-width: 1px;
+  margin: 0;
+  vertical-align: top;
+}
+
+.strip-keys {
+  display: grid;
+  gap: var(--between);
+  padding: var(--over) 0.3rem var(--under);
+}
+
+/* Lettered as on every desk. */
+.square {
+  height: var(--keys);
+  text-align: center;
+  font-size: var(--xs);
+  font-weight: 640;
+  font-stretch: 78%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--paper-2);
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  transition:
+    background var(--quick),
+    color var(--quick);
+}
+
+.square:hover {
+  color: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+
+.solo[aria-pressed='true'] {
+  background: var(--c);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+.mute[aria-pressed='true'] {
+  background: var(--mute);
+  color: #fff;
+  box-shadow: none;
+}
+
+.strip-fader {
+  position: relative;
+  height: var(--fader);
+  display: flex;
+  justify-content: center;
+}
+
+.bank-scale {
+  position: relative;
+  height: var(--fader);
+  margin-top: calc(var(--value) + 2 * var(--keys) + var(--between) + var(--over) + var(--under));
+}
+
+.bank-scale span {
+  position: absolute;
+  right: 0.28rem;
+  bottom: calc(0.55rem + (100% - 1.1rem) * var(--at));
+  transform: translateY(50%);
+  font-size: var(--xs);
+  font-stretch: 84%;
+  line-height: 1;
+  color: var(--paper-2);
+}
+
+.slider {
+  position: relative;
+  cursor: pointer;
+  touch-action: none;
+  border-radius: 2px;
+}
+
+.slider > * {
+  pointer-events: none;
+}
+
+.fader {
+  width: 100%;
+  height: 100%;
+  cursor: ns-resize;
+}
+
+/* The slot, with the console's printed ticks either side of it. */
+.fader .slot {
+  position: absolute;
+  left: 50%;
+  top: 0.55rem;
+  bottom: 0.55rem;
+  width: 3px;
+  margin-left: -1.5px;
+  background: #02040a;
+  box-shadow: 0 0 0 1px var(--hair);
+}
+
+.fader::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0.55rem;
+  bottom: 0.55rem;
+  width: 1.7rem;
+  margin-left: -0.85rem;
+  background:
+    linear-gradient(var(--hair-2), var(--hair-2)) 0 33.33% / 100% 1px,
+    linear-gradient(var(--hair), var(--hair)) 0 0 / 100% 1px,
+    linear-gradient(var(--hair), var(--hair)) 0 66.66% / 100% 1px,
+    linear-gradient(var(--hair), var(--hair)) 0 83.33% / 100% 1px,
+    linear-gradient(var(--hair), var(--hair)) 0 100% / 100% 1px;
+  background-repeat: no-repeat;
+}
+
+.fader .cap-body {
+  position: absolute;
+  left: 50%;
+  bottom: calc((100% - 1.1rem) * var(--v));
+  width: 1.55rem;
+  height: 1.1rem;
+  margin-left: -0.775rem;
+  background: linear-gradient(var(--ink) 0 0) center / 100% 2px no-repeat #e4dccb;
+  border-radius: 1.5px;
+  box-shadow:
+    0 0 0 1px rgb(2 4 10 / 0.8),
+    0 2px 5px rgb(0 0 0 / 0.55);
+}
+
+.fader:hover .cap-body,
+.fader.held .cap-body {
+  background-color: #fffaf0;
+}
+
+.meter {
+  position: absolute;
+  pointer-events: none;
+  right: 0.32rem;
+  top: 0.55rem;
+  bottom: 0.55rem;
+  width: 4px;
+  background: repeating-linear-gradient(to top, rgb(241 234 219 / 0.12) 0 3px, transparent 3px 5px);
+}
+
+.meter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to top, var(--c) 0 3px, transparent 3px 5px);
+  clip-path: inset(calc(100% - 100% * var(--l, 0)) 0 0 0);
+}
+
+/* One length of paper tape across all six channels, lettered by hand on a real desk. */
+.scribble {
+  position: relative;
+  height: 1.75rem;
+  margin-top: 0.55rem;
+  text-align: center;
+  background: var(--label);
+  color: var(--label-ink);
+  border-radius: 0;
+  font-size: var(--s);
+  font-weight: 680;
+  font-stretch: 84%;
+  letter-spacing: 0.005em;
+}
+
+.strip {
+  margin-left: 0;
+}
+
+.scribble::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--c);
+}
+
+.strip:last-child .scribble {
+  margin-right: 0;
+}
+
+.scribble[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 0.9rem;
+  height: 0.45rem;
+  margin-left: -0.45rem;
+  background: var(--label);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.scribble:hover {
+  background: #fff8ea;
+}
+
+/* Under the six channels: what comes in from outside, lettered on the same tape. */
+.aux:not([hidden]) {
+  display: grid;
+  grid-template-columns: 3.1rem 1fr auto;
+  align-items: center;
+  gap: 0 0.7rem;
+  margin: 0.95rem -0.75rem 0 0;
+}
+
+.aux .scribble {
+  margin: 0;
+}
+
+.aux .scribble[aria-pressed='true']::after {
+  left: 100%;
+  top: 50%;
+  width: 0.45rem;
+  height: 0.9rem;
+  margin: -0.45rem 0 0;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.aux-value {
+  font-size: var(--s);
+  line-height: 1.2;
+  color: var(--paper-2);
+}
+
+.aux-value .last {
+  white-space: nowrap;
+}
+
+.aux-value b {
+  font-size: var(--l);
+  font-weight: 620;
+  font-stretch: 86%;
+  color: var(--paper);
+}
+
+.aux .key {
+  font-size: var(--s);
+}
+
+.detail {
+  margin-top: 1.15rem;
+  min-height: 9rem;
+}
+
+.detail h3 {
+  color: var(--c);
+}
+
+.detail dl {
+  margin: 0.45rem 0 0.6rem;
+}
+
+/* A long figure goes under its name instead of squeezing it. */
+.detail dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.8rem;
+  padding: 0.42rem 0;
+  border-top: 1px solid var(--hair);
+}
+
+.detail dd {
+  text-align: right;
+}
+
+.detail .value {
+  font-weight: 600;
+}
+
+.detail .why {
+  flex-basis: 100%;
+  text-align: left;
+  font-size: var(--s);
+  line-height: 1.3;
+  color: var(--paper-2);
+}
+
+.detail > .quiet {
+  font-size: var(--s);
+}
+
+.master {
+  display: grid;
+  grid-template-columns: auto 1fr 1.5fr;
+  align-items: center;
+  gap: 0 0.9rem;
+  margin: 1.1rem -0.75rem 0;
+  padding: 0.35rem 0.75rem 0.35rem 0;
+  border-block: 1px solid var(--hair);
+}
+
+.master .key {
+  font-weight: 600;
+}
+
+.master-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.master-line .slider {
+  flex: 1;
+}
+
+.master.off .master-line {
+  opacity: 0.62;
+}
+
+/* Sliders that lie down. */
+.slider.line {
+  --knob: 0.7rem;
+  height: 2rem;
+  min-width: 3rem;
+  cursor: ew-resize;
+}
+
+.slider.line::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 2px;
+  margin-top: -1px;
+  background: linear-gradient(90deg, var(--paper) calc(var(--v) * 100%), rgb(241 234 219 / 0.24) 0);
+}
+
+.slider.line.center::before {
+  background: rgb(241 234 219 / 0.3);
+}
+
+.slider.line::after {
+  content: '';
+  position: absolute;
+  left: calc((100% - var(--knob)) * var(--v));
+  top: 50%;
+  width: var(--knob);
+  height: 1.2rem;
+  margin-top: -0.6rem;
+  background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ink) 0 calc(50% + 1px), transparent 0) #e4dccb;
+  border-radius: 1.5px;
+  box-shadow: 0 0 0 1px rgb(2 4 10 / 0.8);
+}
+
+.sends-box {
+  margin-top: 1.3rem;
+}
+
+.send {
+  padding: 0.8rem 0 0.9rem;
+  border-top: 1px solid var(--hair);
+}
+
+.sends {
+  margin-top: 0.7rem;
+}
+
+.send.past {
+  color: var(--paper-2);
+}
+
+.send.past .tag {
+  opacity: 0.78;
+}
+
+/* A patch: from one label to the other. */
+.send-route {
+  display: flex;
+  align-items: center;
+  font-size: var(--s);
+  color: var(--paper-2);
+}
+
+.send-route .tag {
+  padding: 0.3rem 0.45rem 0.24rem;
+  font-size: var(--xs);
+}
+
+.send-route .from {
+  display: flex;
+  align-items: center;
+}
+
+.send-route .from::after {
+  content: '';
+  width: 1.5rem;
+  height: 0.5rem;
+  background: var(--brass);
+  clip-path: polygon(0 calc(50% - 0.5px), 72% calc(50% - 0.5px), 72% 0, 100% 50%, 72% 100%, 72% calc(50% + 0.5px), 0 calc(50% + 0.5px));
+}
+
+.send-route .when {
+  margin-left: auto;
+  color: var(--paper-2);
+}
+
+.send-route .when:hover {
+  color: var(--paper);
+  text-decoration: underline;
+}
+
+.send.on .when {
+  color: var(--amber);
+}
+
+.send h4 {
+  margin: 0.45rem 0 0.15rem;
+  font-size: var(--l);
+  font-weight: 620;
+  line-height: 1.3;
+}
+
+.send p {
+  font-size: var(--s);
+  line-height: 1.38;
+  color: var(--paper-2);
+}
+
+.send .link {
+  margin-top: 0.35rem;
+  font-size: var(--s);
+}
+
+@media (pointer: coarse) {
+  .bank {
+    --keys: max(2.6rem, 44px);
+    --between: 4px;
+    --over: 0rem;
+    --fader: 7.9rem;
+  }
+  .scribble {
+    height: max(2.6rem, 44px);
+  }
+  .slider.line {
+    height: max(2.75rem, 44px);
+  }
+  .send-route .when {
+    --reach: max(0.95rem, calc((44px - 1lh) / 2));
+    position: relative;
+    z-index: 1;
+    min-width: 44px;
+    padding: var(--reach) 0 var(--reach) 0.8rem;
+    margin-block: calc(-1 * var(--reach));
+    text-align: right;
+  }
+  .aux-value {
+    position: relative;
+  }
+  .aux-value::before {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+}
+
+/* Narrow desks: a figure of four digits still has to stay inside its strip. */
+@container (max-width: 24rem) {
+  .strip-value {
+    padding-left: 0.28rem;
+  }
+  .strip-value b {
+    font-size: var(--l);
+    font-stretch: 78%;
+  }
+  .strip-value b.long {
+    font-stretch: 64%;
+  }
+  .strip-value .unit {
+    font-stretch: 72%;
+  }
+  .strip-keys {
+    padding-inline: 2px;
+  }
+  .scribble {
+    font-stretch: 76%;
+  }
+}
+
+/* Low windows: shorter faders and one line for the unit. */
+@media (max-height: 480px) {
+  .bank {
+    --value: 2.5rem;
+    --keys: 1.4rem;
+    --over: 0rem;
+    --under: 0.2rem;
+    --fader: 5rem;
+  }
+  .strip-value {
+    padding-top: 0.1rem;
+  }
+  .strip-value b,
+  .strip-value b.long {
+    font-size: var(--l);
+    line-height: 1.3rem;
+  }
+  .strip-value .unit {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  .strip-value .unit i {
+    display: none;
+  }
+  .scribble {
+    margin-top: 0.25rem;
+  }
+  .bank-scale span:is(:nth-child(3), :nth-child(4)) {
+    display: none;
+  }
+}
+
+@media (max-height: 480px) and (pointer: coarse) {
+  .bank {
+    --value: 2.4rem;
+    --keys: 44px;
+    --fader: 3.7rem;
+  }
+}
+
+@media (max-height: 380px) and (pointer: coarse) {
+  .bank {
+    --fader: 3rem;
+  }
+}

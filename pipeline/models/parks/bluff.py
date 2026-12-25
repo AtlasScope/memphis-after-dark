@@ -1,0 +1,174 @@
+"""On the bluff south of the park: Ashburn-Coppock, whose overlook the lidar shows, and Martyrs Park."""
+from . import footbridge
+from .figures import bronze
+from .kit import *
+from .play import handrail, stand, wood_fence
+from .river_walk import flyway
+
+LIMESTONE, CAP = (152, 142, 122), (118, 112, 103)
+FENCE = (34, 34, 34)
+
+
+def offset(line, d):
+    """The same line moved d metres to the right, point by point."""
+    p = np.asarray(line, float)
+    t = np.gradient(p, axis=0)
+    t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+    return p + np.stack([t[:, 1], -t[:, 0]], 1) * d
+
+
+def acorn(b, x, y, z, k=1.0, color=(38, 36, 34)):
+    """Globe in the shape of an acorn on a short neck, as along the bluff."""
+    b.lathe([(0.07 * k, 0.0), (0.05 * k, 0.12 * k), (0.12 * k, 0.17 * k)], center=(x, y, z), sides=8, color=color, mat=PAINT)
+    b.lathe([(0.11 * k, 0.17 * k), (0.21 * k, 0.36 * k), (0.19 * k, 0.58 * k), (0.07 * k, 0.78 * k), (0.0, 0.84 * k)], center=(x, y, z), sides=10, color=(255, 192, 104), mat=LAMP, light=3.0, prog=WITH_LAMPS)
+
+
+def stone_wall(b, site, line, y0, y1, thick=0.46, seed=1, closed=False):
+    """Wall of squared limestone of many sizes under a darker cap, drawn stone by stone on both faces."""
+    rng = np.random.default_rng(seed)
+    p = np.asarray(line, float)
+    if closed:
+        p = np.concatenate([p, p[:1]])
+    for a, c in zip(p, p[1:]):
+        L = float(np.linalg.norm(c - a))
+        d = (c - a) / L
+        o = np.array([d[1], -d[0]]) * thick / 2
+        turn = np.arctan2(d[0], d[1])
+        x, yy, z = site.p(*((a + c) / 2), (y0 + y1) / 2)
+        b.box((x, yy, z), (thick - 0.05, y1 - y0, L + thick * 0.6), yaw=turn, color=np.array(LIMESTONE) * 0.62, mat=STONE)
+        b.box((site.p(*((a + c) / 2), 0)[0], y1 - site.y + 0.05, z), (thick + 0.12, 0.10, L + thick * 0.9), yaw=turn, color=CAP, mat=STONE)
+        for side in (-1, 1):
+            h = max(y0, y1 - 1.35)
+            while h < y1 - 0.05:
+                hh = min(rng.choice([0.16, 0.24, 0.31]), y1 - h)
+                u = 0.0
+                while u < L - 0.05:
+                    uu = min(u + rng.uniform(0.28, 0.72), L)
+                    if L - uu < 0.2:
+                        uu = L
+                    g, r = 0.012, rng.uniform(0.0, 0.025)
+                    A, B = a + d * (u + g) + o * side * (1 + r * 4), a + d * (uu - g) + o * side * (1 + r * 4)
+                    v = [site.p(*A, h + g), site.p(*B, h + g), site.p(*B, h + hh - g), site.p(*A, h + hh - g)]
+                    if side < 0:
+                        v = v[::-1]
+                    m = np.cross(np.subtract(v[1], v[0]), np.subtract(v[2], v[0]))
+                    if np.dot(m, [o[0] * side, 0, -o[1] * side]) < 0:
+                        v = v[::-1]
+                    quad(b, v, color=np.clip(np.array(LIMESTONE) * rng.uniform(0.82, 1.14) * (1, rng.uniform(0.97, 1.0), rng.uniform(0.9, 1.0)), 0, 255), mat=MATTE)
+                    u = uu
+                h += hh
+
+
+def overlook(b, f, site):
+    """Ashburn-Coppock: many-sided stone terrace on the edge of the bluff, floor of brown exposed concrete."""
+    floor = 84.0 - NAVD
+    ring = [(-644.2, -1510.4), (-643.4, -1507.3), (-637.6, -1501.4), (-633.4, -1502.6), (-632.5, -1507.4), (-634.4, -1511.4), (-638.2, -1513.6)]
+    g = shapely.Polygon(ring + [(-640.6, -1514.8)])
+    b.prism(shapely.affinity.translate(g, -site.e, -site.n), floor - 3.0 - site.y, floor + 0.35 - site.y, color=(118, 100, 84), mat=CONCRETE)
+    stone_wall(b, site, ring, floor - 0.2, floor + 1.45, seed=5)
+    stone_wall(b, site, [(-640.4, -1511.0), (-638.0, -1509.6), (-636.2, -1506.0)], floor, floor + 1.1, seed=6)
+    m = MeshBuilder("sign")
+    m.lathe([(0.0, 0.0), (0.42, 0.0), (0.42, 0.06), (0.0, 0.06)], sides=14, color=(150, 146, 138), mat=CONCRETE)
+    t = np.linspace(0, 2 * np.pi, 21)[:-1]
+    oval = np.stack([np.cos(t) * 0.17, np.sin(t) * 0.70 + 0.76], 1)
+    m.prism(shapely.Polygon(oval), 0, 0.05, bottom=True, color=(132, 62, 76), mat=PAINT)
+    post = MeshBuilder("post")
+    post.merge(m)
+    b2 = MeshBuilder("sign2")
+    b2.lathe([(0.0, 0.0), (0.42, 0.0), (0.42, 0.06), (0.0, 0.06)], sides=14, color=(150, 146, 138), mat=CONCRETE)
+    front = [(x, yy + 0.04) for x, yy in oval]
+    for z, sgn in ((0.03, 1), (-0.03, -1)):
+        pts = np.array([(x, yy, z) for x, yy in front])
+        tri = [(0, i, i + 1) for i in range(1, len(pts) - 1)]
+        b2.add(pts, np.tile([0, 0, sgn], (len(pts), 1)), tri if sgn > 0 else [q[::-1] for q in tri], color=(132, 62, 76), mat=PAINT)
+    for i in range(len(front)):
+        j = (i + 1) % len(front)
+        quad(b2, [(*front[i], 0.03), (*front[i], -0.03), (*front[j], -0.03), (*front[j], 0.03)], color=(112, 52, 64), mat=PAINT)
+    boards = MeshBuilder("boards")
+    for word, x, yy, ang, wide in (("ASHBURN", -0.25, 1.98, -14, 1.55), ("-COPPOCK", 0.12, 1.60, 7, 1.62), ("PARK", 0.62, 1.22, -24, 0.86)):
+        a = np.radians(ang)
+        r, u = np.array([np.cos(a), np.sin(a), 0]), np.array([-np.sin(a), np.cos(a), 0])
+        c = np.array([x, yy, 0.045])
+        v = [c - r * wide / 2 - u * 0.19, c + r * wide / 2 - u * 0.19, c + r * wide / 2 + u * 0.19, c - r * wide / 2 + u * 0.19]
+        quad(boards, v, both=True, color=(222, 221, 216), mat=PAINT)
+        boards.text(word, tuple(c - u * 0.10 + [0, 0, 0.004]), right=tuple(r), up=tuple(u), cap=0.205, font="archivo-black", align="center", depth=0.004, color=(20, 20, 22), mat=PAINT)
+        boards.text(word, tuple(c - u * 0.10 - [0, 0, 0.004]), right=tuple(-r), up=tuple(u), cap=0.205, font="archivo-black", align="center", depth=0.004, color=(20, 20, 22), mat=PAINT)
+    stand(b, b2, site, -628.5, -1522.5, 205)
+    stand(f, boards, site, -628.5, -1522.5, 205)
+
+
+def rail_and_lamps(b, f, site, line, gap=26.0, offset_=1.7, lamps=True, h=1.07):
+    """Black iron rail on the river side of the Bluff Walk with a lamp every few steps on the other."""
+    p = np.asarray(line, float)
+    edge = offset(p, offset_)
+    pts = shapely.get_coordinates(shapely.segmentize(shapely.LineString(edge), 2.4))
+    y = ground(pts)
+    railing(f, [(*(q - (site.e, site.n)), v - site.y) for q, v in zip(pts, y)], h=h, post=2.4, step=0.24, color=FENCE)
+    if lamps:
+        for e, n, head in along(p, gap, offset=-offset_ - 0.4):
+            m = MeshBuilder("lamp")
+            m.lathe([(0.16, 0), (0.16, 0.5), (0.07, 0.62), (0.055, 3.4)], sides=8, color=(38, 62, 52), mat=PAINT)
+            acorn(m, 0, 3.4, 0, 0.9, (38, 62, 52))
+            stand(b, m, site, e, n, 0)
+
+
+def martyrs(b, f, site):
+    """Memorial to those who stayed in the yellow fever of 1878. Two concrete fins under a lintel; between them people in three
+    tiers. The figures are new and plainer than those of the sculptor."""
+    e0, n0 = -965.5, -1811.5
+    y0 = 84.1 - NAVD
+    m, q = MeshBuilder("monument"), MeshBuilder("figures")
+    conc = dict(color=(178, 172, 160), mat=CONCRETE)
+    m.lathe([(2.3, -0.4), (2.3, 0.45), (2.1, 0.55), (0.0, 0.55)], sides=28, **conc)
+    for s in (-1, 1):
+        lo, hi = 0.50, 0.50  # the fins widen upwards and outwards
+        a = [(s * lo, -0.40), (s * (lo + 0.52), -0.40), (s * (lo + 0.52), 0.40), (s * lo, 0.40)]
+        c = [(s * hi, -0.55), (s * (hi + 0.86), -0.55), (s * (hi + 0.86), 0.55), (s * hi, 0.55)]
+        for k in range(4):
+            j = (k + 1) % 4
+            v = [(a[k][0], 0.5, a[k][1]), (a[j][0], 0.5, a[j][1]), (c[j][0], 5.1, c[j][1]), (c[k][0], 5.1, c[k][1])]
+            nrm = np.cross(np.subtract(v[1], v[0]), np.subtract(v[2], v[0]))
+            mid = np.mean(v, 0) - np.array([s * (lo + 0.35), 0, 0])
+            quad(m, v if np.dot(nrm, [mid[0], 0, mid[2]]) > 0 else v[::-1], uv=[(0, 0), (0.9, 0), (0.9, 4.6), (0, 4.6)], **conc)
+    m.box((0, 5.42, 0), (3.05, 0.64, 1.45), **conc)
+    rng = np.random.default_rng(1878)
+    k = 0
+    for tier, (base, count) in enumerate(((0.55, 4), (2.05, 3), (3.45, 3))):
+        for i in range(count):
+            x = (i - (count - 1) / 2) * (0.92 / count) + rng.uniform(-0.03, 0.03)
+            bronze(q, f"tall{(k * 2 + tier) % 5}", 520, at=(x, base, 0.16 * (-1) ** i), scale=0.86 - 0.05 * tier, turn=rng.uniform(-35, 35) + (180 if i % 2 else 0), color=(62, 50, 40))
+            k += 1
+        if tier:
+            m.box((0, base - 0.03, 0), (0.98, 0.06, 0.34), color=(58, 48, 40), mat=PAINT)
+    stand(b, m, site, e0, n0, 330)
+    stand(b, q, site, e0, n0, 330)
+    for k in range(5):
+        a = np.radians(60 + k * 60)
+        t = MeshBuilder("seat")
+        t.box((0, 0.42, 0), (1.7, 0.06, 0.45), color=(34, 34, 36), mat=PAINT)
+        t.box((0, 0.72, 0.24), (1.7, 0.36, 0.05), color=(34, 34, 36), mat=PAINT)
+        for x in (-0.7, 0.7):
+            t.box((x, 0.2, 0.05), (0.07, 0.42, 0.42), color=(34, 34, 36), mat=PAINT)
+        stand(b, t, site, e0 + 7.2 * np.sin(a), n0 + 7.2 * np.cos(a), 60 + k * 60 + 180)
+    for a in (0.6, 2.4):
+        p = (e0 + 9.0 * np.cos(a + 3.4), n0 + 9.0 * np.sin(a + 3.4))
+        x, y, z = site.on(*p, 0.18)
+        b.box((x, y, z), (0.24, 0.30, 0.24), color=(46, 74, 56), mat=PAINT)
+        b.box((x, y + 0.16, z), (0.18, 0.02, 0.18), color=(255, 220, 170), mat=LAMP, light=6.0, prog=WITH_LAMPS)
+
+
+def build(site):
+    b, f = MeshBuilder("bluff"), MeshBuilder("bluff-fine")
+    flyway(b, f, site)
+    footbridge.build(b, f, site)
+    overlook(b, f, site)
+    martyrs(b, f, site)
+    for line in ([(-540.1, -1352.8), (-554.2, -1373.2), (-587.6, -1413.7)], [(-640.8, -1513.1), (-656.4, -1527.7), (-661.5, -1537.1)]):
+        rail_and_lamps(b, f, site, line)
+    # Tables on the terrace at the southern end of Tom Lee Park
+    from .pavilions import picnic
+
+    t = picnic(2.4, top=(150, 118, 86))
+    for e, n, turn in ((-607.3, -1354.2, 20), (-607.4, -1357.4, 20), (-607.6, -1360.6, 20), (-620.0, -1370.0, 60)):
+        stand(b, t, site, e, n, turn)
+    return b, f

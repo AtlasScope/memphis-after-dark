@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Memphis After Dark</title>
+    <meta
+      name="description"
+      content="Memphis, Tennessee, from the river at blue hour: the bridges, the bluff, Beale Street, the trains and the night flights, at any hour of any evening since 1885."
+    />
+    <meta name="theme-color" content="#070b14" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Memphis After Dark" />
+    <meta property="og:description" content="The Memphis riverfront in three dimensions, from the recorded river to the last flight of the night." />
+    <meta property="og:image" content="./social.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The M bridge lit white over the Mississippi at nightfall, with the Memphis Pyramid beyond it" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      /* Only what is needed before the stylesheet arrives: an ink page instead of a white flash. */
+      html {
+        background: #070b14;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+      #curtain {
+        position: fixed;
+        inset: 0;
+        background: #070b14;
+      }
+      noscript p {
+        position: fixed;
+        inset: auto 1.5rem 1.5rem;
+        max-width: 32rem;
+        color: #f1eadb;
+        font: 1.05rem/1.5 system-ui, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas id="view" tabindex="0" role="application" aria-label="Memphis in three dimensions" aria-describedby="view-help"></canvas>
+    </main>
+    <p id="view-help" hidden>A model of the city you can move through. All controls are also in the desk below: places, time, scenarios. Press question mark for the keys.</p>
+    <div id="curtain"></div>
+    <noscript><p>Memphis After Dark draws the city in your browser and needs JavaScript for it. Please switch it on and load the page again.</p></noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
